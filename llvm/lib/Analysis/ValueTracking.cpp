@@ -124,34 +124,35 @@ static const Instruction *safeCtxI(const Value *V, const Instruction *CtxI) {
 
 static void computeKnownBits(const Value *V, const APInt &DemandedElts,
                              KnownBits &Known, const SimplifyQuery &Q,
-                             unsigned Depth);
+                             unsigned MaxRecurse);
 
 void llvm::computeKnownBits(const Value *V, KnownBits &Known,
-                            const SimplifyQuery &Q, unsigned Depth) {
+                            const SimplifyQuery &Q, unsigned MaxRecurse) {
   // Since the number of lanes in a scalable vector is unknown at compile time,
   // we track one bit which is implicitly broadcast to all lanes.  This means
   // that all lanes in a scalable vector are considered demanded.
   auto *FVTy = dyn_cast<FixedVectorType>(V->getType());
   APInt DemandedElts =
       FVTy ? APInt::getAllOnes(FVTy->getNumElements()) : APInt(1, 1);
-  ::computeKnownBits(V, DemandedElts, Known, Q, Depth);
+  ::computeKnownBits(V, DemandedElts, Known, Q, MaxRecurse);
 }
 
 void llvm::computeKnownBits(const Value *V, KnownBits &Known,
                             const DataLayout &DL, AssumptionCache *AC,
                             const Instruction *CtxI, const DominatorTree *DT,
-                            bool UseInstrInfo, unsigned Depth) {
+                            bool UseInstrInfo, unsigned MaxRecurse) {
   computeKnownBits(V, Known,
                    SimplifyQuery(DL, DT, AC, safeCtxI(V, CtxI), UseInstrInfo),
-                   Depth);
+                   MaxRecurse);
 }
 
 KnownBits llvm::computeKnownBits(const Value *V, const DataLayout &DL,
                                  AssumptionCache *AC, const Instruction *CtxI,
                                  const DominatorTree *DT, bool UseInstrInfo,
-                                 unsigned Depth) {
+                                 unsigned MaxRecurse) {
   return computeKnownBits(
-      V, SimplifyQuery(DL, DT, AC, safeCtxI(V, CtxI), UseInstrInfo), Depth);
+      V, SimplifyQuery(DL, DT, AC, safeCtxI(V, CtxI), UseInstrInfo),
+      MaxRecurse);
 }
 
 static NoCommonBitsSetResult
@@ -273,73 +274,74 @@ bool llvm::isOnlyUsedInZeroEqualityComparison(const Instruction *I) {
 }
 
 static bool isKnownNonZero(const Value *V, const APInt &DemandedElts,
-                           const SimplifyQuery &Q, unsigned Depth);
+                           const SimplifyQuery &Q, unsigned MaxRecurse);
 
 bool llvm::isKnownNonNegative(const Value *V, const SimplifyQuery &SQ,
-                              unsigned Depth) {
-  return computeKnownBits(V, SQ, Depth).isNonNegative();
+                              unsigned MaxRecurse) {
+  return computeKnownBits(V, SQ, MaxRecurse).isNonNegative();
 }
 
 bool llvm::isKnownPositive(const WithCache<const Value *> &V,
-                           const SimplifyQuery &SQ, unsigned Depth) {
+                           const SimplifyQuery &SQ, unsigned MaxRecurse) {
   if (auto *CI = dyn_cast<ConstantInt>(V.getValue()))
     return CI->getValue().isStrictlyPositive();
 
   // If `isKnownNonNegative` ever becomes more sophisticated, make sure to keep
   // this updated.
-  KnownBits Known = Depth == 0 ? V.getKnownBits(SQ)
-                               : computeKnownBits(V.getValue(), SQ, Depth);
+  KnownBits Known = MaxRecurse == MaxAnalysisRecursionDepth
+                        ? V.getKnownBits(SQ)
+                        : computeKnownBits(V.getValue(), SQ, MaxRecurse);
   return Known.isNonNegative() &&
-         (Known.isNonZero() || isKnownNonZero(V.getValue(), SQ, Depth));
+         (Known.isNonZero() || isKnownNonZero(V.getValue(), SQ, MaxRecurse));
 }
 
 bool llvm::isKnownNegative(const WithCache<const Value *> &V,
-                           const SimplifyQuery &SQ, unsigned Depth) {
-  if (Depth == 0)
+                           const SimplifyQuery &SQ, unsigned MaxRecurse) {
+  if (MaxRecurse == MaxAnalysisRecursionDepth)
     return V.getKnownBits(SQ).isNegative();
-  return computeKnownBits(V.getValue(), SQ, Depth).isNegative();
+  return computeKnownBits(V.getValue(), SQ, MaxRecurse).isNegative();
 }
 
 static bool isKnownNonEqual(const Value *V1, const Value *V2,
                             const APInt &DemandedElts, const SimplifyQuery &Q,
-                            unsigned Depth);
+                            unsigned MaxRecurse);
 
 static bool isTruePredicate(CmpInst::Predicate Pred, const Value *LHS,
                             const Value *RHS);
 
 bool llvm::isKnownNonEqual(const Value *V1, const Value *V2,
-                           const SimplifyQuery &Q, unsigned Depth) {
+                           const SimplifyQuery &Q, unsigned MaxRecurse) {
   // We don't support looking through casts.
   if (V1 == V2 || V1->getType() != V2->getType())
     return false;
   auto *FVTy = dyn_cast<FixedVectorType>(V1->getType());
   APInt DemandedElts =
       FVTy ? APInt::getAllOnes(FVTy->getNumElements()) : APInt(1, 1);
-  return ::isKnownNonEqual(V1, V2, DemandedElts, Q, Depth);
+  return ::isKnownNonEqual(V1, V2, DemandedElts, Q, MaxRecurse);
 }
 
 bool llvm::MaskedValueIsZero(const Value *V, const APInt &Mask,
-                             const SimplifyQuery &SQ, unsigned Depth) {
+                             const SimplifyQuery &SQ, unsigned MaxRecurse) {
   KnownBits Known(Mask.getBitWidth());
-  computeKnownBits(V, Known, SQ, Depth);
+  computeKnownBits(V, Known, SQ, MaxRecurse);
   return Mask.isSubsetOf(Known.Zero);
 }
 
 static unsigned computeNumSignBits(const Value *V, const APInt &DemandedElts,
-                                   const SimplifyQuery &Q, unsigned Depth);
+                                   const SimplifyQuery &Q, unsigned MaxRecurse);
 
 unsigned llvm::computeNumSignBits(const Value *V, const SimplifyQuery &Q,
-                                  unsigned Depth) {
+                                  unsigned MaxRecurse) {
   auto *FVTy = dyn_cast<FixedVectorType>(V->getType());
   APInt DemandedElts =
       FVTy ? APInt::getAllOnes(FVTy->getNumElements()) : APInt(1, 1);
-  return ::computeNumSignBits(V, DemandedElts, Q, Depth);
+  return ::computeNumSignBits(V, DemandedElts, Q, MaxRecurse);
 }
 
 unsigned llvm::ComputeMaxSignificantBits(const Value *V,
                                          const SimplifyQuery &SQ,
-                                         unsigned Depth) {
-  unsigned SignBits = computeNumSignBits(V, SQ, Depth);
+                                         unsigned MaxRecurse) {
+  unsigned SignBits = computeNumSignBits(V, SQ, MaxRecurse);
   return V->getType()->getScalarSizeInBits() - SignBits + 1;
 }
 
@@ -366,7 +368,7 @@ static void computeKnownBitsFromLerpPattern(const Value *Op0, const Value *Op1,
                                             const APInt &DemandedElts,
                                             KnownBits &KnownOut,
                                             const SimplifyQuery &Q,
-                                            unsigned Depth) {
+                                            unsigned MaxRecurse) {
 
   Type *Ty = Op0->getType();
   const unsigned BitWidth = Ty->getScalarSizeInBits();
@@ -431,7 +433,7 @@ static void computeKnownBitsFromLerpPattern(const Value *Op0, const Value *Op1,
   const auto ComputeKnownBitsOrOne = [&](const Value *V) {
     // For some of the values we use the convention of leaving
     // it nullptr to signify an implicit constant 1.
-    return V ? computeKnownBits(V, DemandedElts, Q, Depth + 1)
+    return V ? computeKnownBits(V, DemandedElts, Q, MaxRecurse - 1)
              : KnownBits::makeConstant(APInt(BitWidth, 1));
   };
 
@@ -444,11 +446,11 @@ static void computeKnownBitsFromLerpPattern(const Value *Op0, const Value *Op1,
   if (!KnownD.isNonNegative())
     return;
 
-  const KnownBits KnownB = computeKnownBits(B, DemandedElts, Q, Depth + 1);
+  const KnownBits KnownB = computeKnownBits(B, DemandedElts, Q, MaxRecurse - 1);
   if (!KnownB.isNonNegative())
     return;
 
-  const KnownBits KnownC = computeKnownBits(C, DemandedElts, Q, Depth + 1);
+  const KnownBits KnownC = computeKnownBits(C, DemandedElts, Q, MaxRecurse - 1);
   if (!KnownC.isNonNegative())
     return;
 
@@ -485,7 +487,7 @@ static void computeKnownBitsFromEuclideanRem(const Value *Op0, const Value *Op1,
                                              const APInt &DemandedElts,
                                              KnownBits &KnownOut,
                                              const SimplifyQuery &Q,
-                                             unsigned Depth) {
+                                             unsigned MaxRecurse) {
   const Value *Divisor = nullptr, *Cond = nullptr, *Remainder = nullptr,
               *AdjustmentValue = nullptr;
   CmpPredicate Pred;
@@ -510,7 +512,8 @@ static void computeKnownBitsFromEuclideanRem(const Value *Op0, const Value *Op1,
   // For vectors, only check the demanded elements.
   bool IsPositiveDivisorCase =
       Divisor == AdjustmentValue &&
-      computeKnownBits(Divisor, DemandedElts, Q, Depth + 1).isNonNegative();
+      computeKnownBits(Divisor, DemandedElts, Q, MaxRecurse - 1)
+          .isNonNegative();
   bool IsAbsoluteValueCase =
       match(AdjustmentValue,
             m_Intrinsic<Intrinsic::abs>(m_Specific(Divisor), m_Value()));
@@ -521,8 +524,9 @@ static void computeKnownBitsFromEuclideanRem(const Value *Op0, const Value *Op1,
   // Repeated uses must agree. An undef value could break this relationship.
   // For vectors, this check is conservative (checks the entire vector, not just
   // the demanded elements).
-  if (!isGuaranteedNotToBeUndef(Remainder, Q.AC, Q.CtxI, Q.DT, Depth + 1) ||
-      !isGuaranteedNotToBeUndef(Divisor, Q.AC, Q.CtxI, Q.DT, Depth + 1))
+  if (!isGuaranteedNotToBeUndef(Remainder, Q.AC, Q.CtxI, Q.DT,
+                                MaxRecurse - 1) ||
+      !isGuaranteedNotToBeUndef(Divisor, Q.AC, Q.CtxI, Q.DT, MaxRecurse - 1))
     return;
 
   // For Y other than signed minimum, adding abs(Y) to a negative remainder
@@ -536,8 +540,9 @@ static void computeKnownBitsAddSub(bool Add, const Value *Op0, const Value *Op1,
                                    bool NSW, bool NUW,
                                    const APInt &DemandedElts,
                                    KnownBits &KnownOut, KnownBits &Known2,
-                                   const SimplifyQuery &Q, unsigned Depth) {
-  computeKnownBits(Op1, DemandedElts, KnownOut, Q, Depth + 1);
+                                   const SimplifyQuery &Q,
+                                   unsigned MaxRecurse) {
+  computeKnownBits(Op1, DemandedElts, KnownOut, Q, MaxRecurse - 1);
 
   if (KnownOut.isUnknown() && !NSW && !NUW) {
     if (Add) {
@@ -545,12 +550,12 @@ static void computeKnownBitsAddSub(bool Add, const Value *Op0, const Value *Op1,
       // pattern can establish non-negativity through the operands'
       // relationship.
       computeKnownBitsFromEuclideanRem(Op0, Op1, DemandedElts, KnownOut, Q,
-                                       Depth);
+                                       MaxRecurse);
     }
     return;
   }
 
-  computeKnownBits(Op0, DemandedElts, Known2, Q, Depth + 1);
+  computeKnownBits(Op0, DemandedElts, Known2, Q, MaxRecurse - 1);
   KnownOut = KnownBits::computeForAddSub(Add, NSW, NUW, Known2, KnownOut);
 
   if (!Add && NSW && !KnownOut.isNonNegative() &&
@@ -561,20 +566,21 @@ static void computeKnownBitsAddSub(bool Add, const Value *Op0, const Value *Op1,
 
   if (Add) {
     // Try to match lerp pattern and combine results
-    computeKnownBitsFromLerpPattern(Op0, Op1, DemandedElts, KnownOut, Q, Depth);
+    computeKnownBitsFromLerpPattern(Op0, Op1, DemandedElts, KnownOut, Q,
+                                    MaxRecurse);
 
     // Use the relationship between the remainder and its adjustment.
     computeKnownBitsFromEuclideanRem(Op0, Op1, DemandedElts, KnownOut, Q,
-                                     Depth);
+                                     MaxRecurse);
   }
 }
 
 static void computeKnownBitsMul(const Value *Op0, const Value *Op1, bool NSW,
                                 bool NUW, const APInt &DemandedElts,
                                 KnownBits &Known, KnownBits &Known2,
-                                const SimplifyQuery &Q, unsigned Depth) {
-  computeKnownBits(Op1, DemandedElts, Known, Q, Depth + 1);
-  computeKnownBits(Op0, DemandedElts, Known2, Q, Depth + 1);
+                                const SimplifyQuery &Q, unsigned MaxRecurse) {
+  computeKnownBits(Op1, DemandedElts, Known, Q, MaxRecurse - 1);
+  computeKnownBits(Op0, DemandedElts, Known2, Q, MaxRecurse - 1);
 
   bool isKnownNegative = false;
   bool isKnownNonNegative = false;
@@ -611,11 +617,12 @@ static void computeKnownBitsMul(const Value *Op0, const Value *Op1, bool NSW,
   bool SelfMultiply = Op0 == Op1;
   if (SelfMultiply)
     SelfMultiply &=
-        isGuaranteedNotToBeUndef(Op0, Q.AC, Q.CtxI, Q.DT, Depth + 1);
+        isGuaranteedNotToBeUndef(Op0, Q.AC, Q.CtxI, Q.DT, MaxRecurse - 1);
   Known = KnownBits::mul(Known, Known2, SelfMultiply);
 
   if (SelfMultiply) {
-    unsigned SignBits = computeNumSignBits(Op0, DemandedElts, Q, Depth + 1);
+    unsigned SignBits =
+        computeNumSignBits(Op0, DemandedElts, Q, MaxRecurse - 1);
     unsigned TyBits = Op0->getType()->getScalarSizeInBits();
     unsigned OutValidBits = 2 * (TyBits - SignBits + 1);
 
@@ -1083,14 +1090,13 @@ static void computeKnownBitsFromICmpCond(const Value *V, ICmpInst *Cmp,
 
 static void computeKnownBitsFromCond(const Value *V, Value *Cond,
                                      KnownBits &Known, const SimplifyQuery &SQ,
-                                     bool Invert, unsigned Depth) {
+                                     bool Invert, unsigned MaxRecurse) {
   Value *A, *B;
-  if (Depth < MaxAnalysisRecursionDepth &&
-      match(Cond, m_LogicalOp(m_Value(A), m_Value(B)))) {
+  if (MaxRecurse > 0 && match(Cond, m_LogicalOp(m_Value(A), m_Value(B)))) {
     KnownBits Known2(Known.getBitWidth());
     KnownBits Known3(Known.getBitWidth());
-    computeKnownBitsFromCond(V, A, Known2, SQ, Invert, Depth + 1);
-    computeKnownBitsFromCond(V, B, Known3, SQ, Invert, Depth + 1);
+    computeKnownBitsFromCond(V, A, Known2, SQ, Invert, MaxRecurse - 1);
+    computeKnownBitsFromCond(V, B, Known3, SQ, Invert, MaxRecurse - 1);
     if (Invert ? match(Cond, m_LogicalOr(m_Value(), m_Value()))
                : match(Cond, m_LogicalAnd(m_Value(), m_Value())))
       Known2 = Known2.unionWith(Known3);
@@ -1120,15 +1126,16 @@ static void computeKnownBitsFromCond(const Value *V, Value *Cond,
     return;
   }
 
-  if (Depth < MaxAnalysisRecursionDepth && match(Cond, m_Not(m_Value(A))))
-    computeKnownBitsFromCond(V, A, Known, SQ, !Invert, Depth + 1);
+  if (MaxRecurse > 0 && match(Cond, m_Not(m_Value(A))))
+    computeKnownBitsFromCond(V, A, Known, SQ, !Invert, MaxRecurse - 1);
 }
 
 void llvm::computeKnownBitsFromContext(const Value *V, KnownBits &Known,
-                                       const SimplifyQuery &Q, unsigned Depth) {
+                                       const SimplifyQuery &Q,
+                                       unsigned MaxRecurse) {
   // Handle injected condition.
   if (Q.CC && Q.CC->AffectedValues.contains(V))
-    computeKnownBitsFromCond(V, Q.CC->Cond, Known, Q, Q.CC->Invert, Depth);
+    computeKnownBitsFromCond(V, Q.CC->Cond, Known, Q, Q.CC->Invert, MaxRecurse);
 
   if (!Q.CtxI)
     return;
@@ -1139,12 +1146,12 @@ void llvm::computeKnownBitsFromContext(const Value *V, KnownBits &Known,
       BasicBlockEdge Edge0(BI->getParent(), BI->getSuccessor(0));
       if (Q.DT->dominates(Edge0, Q.CtxI->getParent()))
         computeKnownBitsFromCond(V, BI->getCondition(), Known, Q,
-                                 /*Invert*/ false, Depth);
+                                 /*Invert*/ false, MaxRecurse);
 
       BasicBlockEdge Edge1(BI->getParent(), BI->getSuccessor(1));
       if (Q.DT->dominates(Edge1, Q.CtxI->getParent()))
         computeKnownBitsFromCond(V, BI->getCondition(), Known, Q,
-                                 /*Invert*/ true, Depth);
+                                 /*Invert*/ true, MaxRecurse);
     }
 
     if (Known.hasConflict())
@@ -1222,7 +1229,7 @@ void llvm::computeKnownBitsFromContext(const Value *V, KnownBits &Known,
     }
 
     // The remaining tests are all recursive, so bail out if we hit the limit.
-    if (Depth == MaxAnalysisRecursionDepth)
+    if (MaxRecurse == 0)
       continue;
 
     ICmpInst *Cmp = dyn_cast<ICmpInst>(Arg);
@@ -1251,23 +1258,23 @@ void llvm::computeKnownBitsFromContext(const Value *V, KnownBits &Known,
 /// combined for all permitted shift amounts.
 static void computeKnownBitsFromShiftOperator(
     const Operator *I, const APInt &DemandedElts, KnownBits &Known,
-    KnownBits &Known2, const SimplifyQuery &Q, unsigned Depth,
+    KnownBits &Known2, const SimplifyQuery &Q, unsigned MaxRecurse,
     function_ref<KnownBits(const KnownBits &, const KnownBits &, bool)> KF) {
-  computeKnownBits(I->getOperand(0), DemandedElts, Known2, Q, Depth + 1);
-  computeKnownBits(I->getOperand(1), DemandedElts, Known, Q, Depth + 1);
+  computeKnownBits(I->getOperand(0), DemandedElts, Known2, Q, MaxRecurse - 1);
+  computeKnownBits(I->getOperand(1), DemandedElts, Known, Q, MaxRecurse - 1);
   // To limit compile-time impact, only query isKnownNonZero() if we know at
   // least something about the shift amount.
   bool ShAmtNonZero =
       Known.isNonZero() ||
       (Known.getMaxValue().ult(Known.getBitWidth()) &&
-       isKnownNonZero(I->getOperand(1), DemandedElts, Q, Depth + 1));
+       isKnownNonZero(I->getOperand(1), DemandedElts, Q, MaxRecurse - 1));
   Known = KF(Known2, Known, ShAmtNonZero);
 }
 
 static KnownBits
 getKnownBitsFromAndXorOr(const Operator *I, const APInt &DemandedElts,
                          const KnownBits &KnownLHS, const KnownBits &KnownRHS,
-                         const SimplifyQuery &Q, unsigned Depth) {
+                         const SimplifyQuery &Q, unsigned MaxRecurse) {
   unsigned BitWidth = KnownLHS.getBitWidth();
   KnownBits KnownOut(BitWidth);
   bool IsAnd = false;
@@ -1324,7 +1331,7 @@ getKnownBitsFromAndXorOr(const Operator *I, const APInt &DemandedElts,
        match(I, m_c_BinOp(m_Value(X), m_Sub(m_Deferred(X), m_Value(Y)))) ||
        match(I, m_c_BinOp(m_Value(X), m_Sub(m_Value(Y), m_Deferred(X)))))) {
     KnownBits KnownY(BitWidth);
-    computeKnownBits(Y, DemandedElts, KnownY, Q, Depth + 1);
+    computeKnownBits(Y, DemandedElts, KnownY, Q, MaxRecurse - 1);
     if (KnownY.countMinTrailingOnes() > 0) {
       if (IsAnd)
         KnownOut.Zero.setBit(0);
@@ -1337,7 +1344,7 @@ getKnownBitsFromAndXorOr(const Operator *I, const APInt &DemandedElts,
 
 static KnownBits computeKnownBitsForHorizontalOperation(
     const Operator *I, const APInt &DemandedElts, const SimplifyQuery &Q,
-    unsigned Depth,
+    unsigned MaxRecurse,
     const function_ref<KnownBits(const KnownBits &, const KnownBits &)>
         KnownBitsFunc) {
   APInt DemandedEltsLHS, DemandedEltsRHS;
@@ -1346,10 +1353,10 @@ static KnownBits computeKnownBitsForHorizontalOperation(
                                       DemandedEltsRHS);
 
   const auto ComputeForSingleOpFunc =
-      [Depth, &Q, KnownBitsFunc](const Value *Op, APInt &DemandedEltsOp) {
+      [MaxRecurse, &Q, KnownBitsFunc](const Value *Op, APInt &DemandedEltsOp) {
         return KnownBitsFunc(
-            computeKnownBits(Op, DemandedEltsOp, Q, Depth + 1),
-            computeKnownBits(Op, DemandedEltsOp << 1, Q, Depth + 1));
+            computeKnownBits(Op, DemandedEltsOp, Q, MaxRecurse - 1),
+            computeKnownBits(Op, DemandedEltsOp << 1, Q, MaxRecurse - 1));
       };
 
   if (DemandedEltsRHS.isZero())
@@ -1366,13 +1373,13 @@ KnownBits llvm::analyzeKnownBitsFromAndXorOr(const Operator *I,
                                              const KnownBits &KnownLHS,
                                              const KnownBits &KnownRHS,
                                              const SimplifyQuery &SQ,
-                                             unsigned Depth) {
+                                             unsigned MaxRecurse) {
   auto *FVTy = dyn_cast<FixedVectorType>(I->getType());
   APInt DemandedElts =
       FVTy ? APInt::getAllOnes(FVTy->getNumElements()) : APInt(1, 1);
 
   return getKnownBitsFromAndXorOr(I, DemandedElts, KnownLHS, KnownRHS, SQ,
-                                  Depth);
+                                  MaxRecurse);
 }
 
 ConstantRange llvm::getVScaleRange(const Function *F, unsigned BitWidth) {
@@ -1432,14 +1439,15 @@ static ConstantRange getRISCVVLENBRange(const IntrinsicInst &II,
 
 void llvm::adjustKnownBitsForSelectArm(KnownBits &Known, Value *Cond,
                                        Value *Arm, bool Invert,
-                                       const SimplifyQuery &Q, unsigned Depth) {
+                                       const SimplifyQuery &Q,
+                                       unsigned MaxRecurse) {
   // If we have a constant arm, we are done.
   if (Known.isConstant())
     return;
 
   // See what condition implies about the bits of the select arm.
   KnownBits CondRes(Known.getBitWidth());
-  computeKnownBitsFromCond(Arm, Cond, CondRes, Q, Invert, Depth + 1);
+  computeKnownBitsFromCond(Arm, Cond, CondRes, Q, Invert, MaxRecurse - 1);
   // If we don't get any information from the condition, no reason to
   // proceed.
   if (CondRes.isUnknown())
@@ -1456,7 +1464,7 @@ void llvm::adjustKnownBitsForSelectArm(KnownBits &Known, Value *Cond,
 
   // Finally make sure the information we found is valid. This is relatively
   // expensive so it's left for the very end.
-  if (!isGuaranteedNotToBeUndef(Arm, Q.AC, Q.CtxI, Q.DT, Depth + 1))
+  if (!isGuaranteedNotToBeUndef(Arm, Q.AC, Q.CtxI, Q.DT, MaxRecurse - 1))
     return;
 
   // Finally, we know we get information from the condition and its valid,
@@ -1525,7 +1533,7 @@ static void unionWithMinMaxIntrinsicClamp(const IntrinsicInst *II,
 static void computeKnownBitsForRecurrenceOperands(
     const PHINode *P, Value *Start, Value *Step, const APInt &DemandedElts,
     KnownBits &KnownStart, KnownBits &KnownStep, const SimplifyQuery &Q,
-    unsigned Depth) {
+    unsigned MaxRecurse) {
   // Change the context instruction to the "edge" that flows into the phi. This
   // is important because that is where the value is actually "evaluated" even
   // though it is used later somewhere else. (see also D69571).
@@ -1533,17 +1541,17 @@ static void computeKnownBitsForRecurrenceOperands(
   unsigned OpNum = P->getOperand(0) == Start ? 0 : 1;
 
   RecQ.CtxI = P->getIncomingBlock(OpNum)->getTerminator();
-  computeKnownBits(Start, DemandedElts, KnownStart, RecQ, Depth + 1);
+  computeKnownBits(Start, DemandedElts, KnownStart, RecQ, MaxRecurse - 1);
 
   RecQ.CtxI = P->getIncomingBlock(1 - OpNum)->getTerminator();
-  computeKnownBits(Step, DemandedElts, KnownStep, RecQ, Depth + 1);
+  computeKnownBits(Step, DemandedElts, KnownStep, RecQ, MaxRecurse - 1);
 }
 
 static void computeKnownBitsFromOperator(const Operator *I,
                                          const APInt &DemandedElts,
                                          KnownBits &Known,
                                          const SimplifyQuery &Q,
-                                         unsigned Depth) {
+                                         unsigned MaxRecurse) {
   unsigned BitWidth = Known.getBitWidth();
 
   KnownBits Known2(BitWidth);
@@ -1555,40 +1563,43 @@ static void computeKnownBitsFromOperator(const Operator *I,
       computeKnownBitsFromRangeMetadata(*MD, Known);
     break;
   case Instruction::And:
-    computeKnownBits(I->getOperand(1), DemandedElts, Known, Q, Depth + 1);
-    computeKnownBits(I->getOperand(0), DemandedElts, Known2, Q, Depth + 1);
+    computeKnownBits(I->getOperand(1), DemandedElts, Known, Q, MaxRecurse - 1);
+    computeKnownBits(I->getOperand(0), DemandedElts, Known2, Q, MaxRecurse - 1);
 
-    Known = getKnownBitsFromAndXorOr(I, DemandedElts, Known2, Known, Q, Depth);
+    Known =
+        getKnownBitsFromAndXorOr(I, DemandedElts, Known2, Known, Q, MaxRecurse);
     break;
   case Instruction::Or:
-    computeKnownBits(I->getOperand(1), DemandedElts, Known, Q, Depth + 1);
-    computeKnownBits(I->getOperand(0), DemandedElts, Known2, Q, Depth + 1);
+    computeKnownBits(I->getOperand(1), DemandedElts, Known, Q, MaxRecurse - 1);
+    computeKnownBits(I->getOperand(0), DemandedElts, Known2, Q, MaxRecurse - 1);
 
-    Known = getKnownBitsFromAndXorOr(I, DemandedElts, Known2, Known, Q, Depth);
+    Known =
+        getKnownBitsFromAndXorOr(I, DemandedElts, Known2, Known, Q, MaxRecurse);
     break;
   case Instruction::Xor:
-    computeKnownBits(I->getOperand(1), DemandedElts, Known, Q, Depth + 1);
-    computeKnownBits(I->getOperand(0), DemandedElts, Known2, Q, Depth + 1);
+    computeKnownBits(I->getOperand(1), DemandedElts, Known, Q, MaxRecurse - 1);
+    computeKnownBits(I->getOperand(0), DemandedElts, Known2, Q, MaxRecurse - 1);
 
-    Known = getKnownBitsFromAndXorOr(I, DemandedElts, Known2, Known, Q, Depth);
+    Known =
+        getKnownBitsFromAndXorOr(I, DemandedElts, Known2, Known, Q, MaxRecurse);
     break;
   case Instruction::Mul: {
     bool NSW = Q.IIQ.hasNoSignedWrap(cast<OverflowingBinaryOperator>(I));
     bool NUW = Q.IIQ.hasNoUnsignedWrap(cast<OverflowingBinaryOperator>(I));
     computeKnownBitsMul(I->getOperand(0), I->getOperand(1), NSW, NUW,
-                        DemandedElts, Known, Known2, Q, Depth);
+                        DemandedElts, Known, Known2, Q, MaxRecurse);
     break;
   }
   case Instruction::UDiv: {
-    computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, Depth + 1);
-    computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q, Depth + 1);
+    computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, MaxRecurse - 1);
+    computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q, MaxRecurse - 1);
     Known =
         KnownBits::udiv(Known, Known2, Q.IIQ.isExact(cast<BinaryOperator>(I)));
     break;
   }
   case Instruction::SDiv: {
-    computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, Depth + 1);
-    computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q, Depth + 1);
+    computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, MaxRecurse - 1);
+    computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q, MaxRecurse - 1);
     Known =
         KnownBits::sdiv(Known, Known2, Q.IIQ.isExact(cast<BinaryOperator>(I)));
     break;
@@ -1596,8 +1607,9 @@ static void computeKnownBitsFromOperator(const Operator *I,
   case Instruction::Select: {
     auto ComputeForArm = [&](Value *Arm, bool Invert) {
       KnownBits Res(Known.getBitWidth());
-      computeKnownBits(Arm, DemandedElts, Res, Q, Depth + 1);
-      adjustKnownBitsForSelectArm(Res, I->getOperand(0), Arm, Invert, Q, Depth);
+      computeKnownBits(Arm, DemandedElts, Res, Q, MaxRecurse - 1);
+      adjustKnownBitsForSelectArm(Res, I->getOperand(0), Arm, Invert, Q,
+                                  MaxRecurse);
       return Res;
     };
     // Only known if known in both the LHS and RHS.
@@ -1614,7 +1626,7 @@ static void computeKnownBitsFromOperator(const Operator *I,
     // leaves negative normals as the only class that can produce a defined
     // negative result.
     KnownFPClass SrcFPClass = computeKnownFPClass(
-        I->getOperand(0), DemandedElts, fcNegNormal, Q, Depth + 1);
+        I->getOperand(0), DemandedElts, fcNegNormal, Q, MaxRecurse - 1);
     if (SrcFPClass.isKnownNever(fcNegNormal))
       Known.makeNonNegative();
     break;
@@ -1644,7 +1656,7 @@ static void computeKnownBitsFromOperator(const Operator *I,
 
     assert(SrcBitWidth && "SrcBitWidth can't be zero");
     Known = Known.anyextOrTrunc(SrcBitWidth);
-    computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, Depth + 1);
+    computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, MaxRecurse - 1);
     if (auto *Inst = dyn_cast<PossiblyNonNegInst>(I);
         Inst && Inst->hasNonNeg() && !Known.isNegative())
       Known.makeNonNegative();
@@ -1657,7 +1669,7 @@ static void computeKnownBitsFromOperator(const Operator *I,
         // TODO: For now, not handling conversions like:
         // (bitcast i64 %x to <2 x i32>)
         !I->getType()->isVectorTy()) {
-      computeKnownBits(I->getOperand(0), Known, Q, Depth + 1);
+      computeKnownBits(I->getOperand(0), Known, Q, MaxRecurse - 1);
       break;
     }
 
@@ -1667,7 +1679,7 @@ static void computeKnownBitsFromOperator(const Operator *I,
         V->getType()->isFPOrFPVectorTy()) {
       Type *FPType = V->getType()->getScalarType();
       KnownFPClass Result =
-          computeKnownFPClass(V, DemandedElts, fcAllFlags, Q, Depth + 1);
+          computeKnownFPClass(V, DemandedElts, fcAllFlags, Q, MaxRecurse - 1);
 
       Known = Result.toKnownBits(FPType->getFltSemantics());
 
@@ -1711,7 +1723,7 @@ static void computeKnownBitsFromOperator(const Operator *I,
       KnownBits KnownSrc(SubBitWidth);
       for (unsigned i = 0; i != SubScale; ++i) {
         computeKnownBits(I->getOperand(0), SubDemandedElts.shl(i), KnownSrc, Q,
-                         Depth + 1);
+                         MaxRecurse - 1);
         unsigned ShiftElt = IsLE ? i : SubScale - 1 - i;
         Known.insertBits(KnownSrc, ShiftElt * SubBitWidth);
       }
@@ -1724,7 +1736,7 @@ static void computeKnownBitsFromOperator(const Operator *I,
       APInt SubDemandedElts =
           APIntOps::ScaleBitMask(DemandedElts, NumElts / SubScale);
       computeKnownBits(I->getOperand(0), SubDemandedElts, KnownSrc, Q,
-                       Depth + 1);
+                       MaxRecurse - 1);
 
       Known.setAllConflict();
       for (unsigned i = 0; i != NumElts; ++i) {
@@ -1744,7 +1756,7 @@ static void computeKnownBitsFromOperator(const Operator *I,
     unsigned SrcBitWidth = I->getOperand(0)->getType()->getScalarSizeInBits();
 
     Known = Known.trunc(SrcBitWidth);
-    computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, Depth + 1);
+    computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, MaxRecurse - 1);
     // If the sign bit of the input is known set or clear, then we know the
     // top bits of the result.
     Known = Known.sext(BitWidth);
@@ -1757,13 +1769,13 @@ static void computeKnownBitsFromOperator(const Operator *I,
                          bool ShAmtNonZero) {
       return KnownBits::shl(KnownVal, KnownAmt, NUW, NSW, ShAmtNonZero);
     };
-    computeKnownBitsFromShiftOperator(I, DemandedElts, Known, Known2, Q, Depth,
-                                      KF);
+    computeKnownBitsFromShiftOperator(I, DemandedElts, Known, Known2, Q,
+                                      MaxRecurse, KF);
     // X << X is even: X is either zero or shifts by at least one bit. Both
     // uses must observe the same value, so X must not be undef.
     if (I->getOperand(0) == I->getOperand(1) &&
         isGuaranteedNotToBeUndef(I->getOperand(0), Q.AC, Q.CtxI, Q.DT,
-                                 Depth + 1))
+                                 MaxRecurse - 1))
       Known.Zero.setBit(0);
 
     // Trailing zeros of a right-shifted constant never decrease.
@@ -1792,8 +1804,8 @@ static void computeKnownBitsFromOperator(const Operator *I,
                       bool ShAmtNonZero) {
       return KnownBits::lshr(KnownVal, KnownAmt, ShAmtNonZero, Exact);
     };
-    computeKnownBitsFromShiftOperator(I, DemandedElts, Known, Known2, Q, Depth,
-                                      KF);
+    computeKnownBitsFromShiftOperator(I, DemandedElts, Known, Known2, Q,
+                                      MaxRecurse, KF);
     // Leading zeros of a left-shifted constant never decrease.
     const APInt *C;
     if (match(I->getOperand(0), m_APInt(C)))
@@ -1806,33 +1818,33 @@ static void computeKnownBitsFromOperator(const Operator *I,
                       bool ShAmtNonZero) {
       return KnownBits::ashr(KnownVal, KnownAmt, ShAmtNonZero, Exact);
     };
-    computeKnownBitsFromShiftOperator(I, DemandedElts, Known, Known2, Q, Depth,
-                                      KF);
+    computeKnownBitsFromShiftOperator(I, DemandedElts, Known, Known2, Q,
+                                      MaxRecurse, KF);
     break;
   }
   case Instruction::Sub: {
     bool NSW = Q.IIQ.hasNoSignedWrap(cast<OverflowingBinaryOperator>(I));
     bool NUW = Q.IIQ.hasNoUnsignedWrap(cast<OverflowingBinaryOperator>(I));
     computeKnownBitsAddSub(false, I->getOperand(0), I->getOperand(1), NSW, NUW,
-                           DemandedElts, Known, Known2, Q, Depth);
+                           DemandedElts, Known, Known2, Q, MaxRecurse);
     break;
   }
   case Instruction::Add: {
     bool NSW = Q.IIQ.hasNoSignedWrap(cast<OverflowingBinaryOperator>(I));
     bool NUW = Q.IIQ.hasNoUnsignedWrap(cast<OverflowingBinaryOperator>(I));
     computeKnownBitsAddSub(true, I->getOperand(0), I->getOperand(1), NSW, NUW,
-                           DemandedElts, Known, Known2, Q, Depth);
+                           DemandedElts, Known, Known2, Q, MaxRecurse);
     break;
   }
   case Instruction::SRem:
-    computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, Depth + 1);
-    computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q, Depth + 1);
+    computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, MaxRecurse - 1);
+    computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q, MaxRecurse - 1);
     Known = KnownBits::srem(Known, Known2);
     break;
 
   case Instruction::URem:
-    computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, Depth + 1);
-    computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q, Depth + 1);
+    computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, MaxRecurse - 1);
+    computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q, MaxRecurse - 1);
     Known = KnownBits::urem(Known, Known2);
     break;
   case Instruction::Alloca:
@@ -1841,7 +1853,7 @@ static void computeKnownBitsFromOperator(const Operator *I,
   case Instruction::GetElementPtr: {
     // Analyze all of the subscripts of this getelementptr instruction
     // to determine if we can prove known low zero bits.
-    computeKnownBits(I->getOperand(0), Known, Q, Depth + 1);
+    computeKnownBits(I->getOperand(0), Known, Q, MaxRecurse - 1);
     // Accumulate the constant indices in a separate variable
     // to minimize the number of calls to computeForAddSub.
     unsigned IndexWidth = Q.DL.getIndexTypeSizeInBits(I->getType());
@@ -1909,7 +1921,7 @@ static void computeKnownBitsFromOperator(const Operator *I,
       }
 
       KnownBits IndexBits =
-          computeKnownBits(Index, Q, Depth + 1).sextOrTrunc(IndexWidth);
+          computeKnownBits(Index, Q, MaxRecurse - 1).sextOrTrunc(IndexWidth);
       KnownBits ScalingFactor(IndexWidth);
       // Multiply by current sizeof type.
       // &A[i] == A + i * sizeof(*A[i]).
@@ -1965,7 +1977,7 @@ static void computeKnownBitsFromOperator(const Operator *I,
         // add sufficient tests to cover.
         SimplifyQuery RecQ = Q.getWithoutCondContext();
         RecQ.CtxI = P;
-        computeKnownBits(Start, DemandedElts, KnownStart, RecQ, Depth + 1);
+        computeKnownBits(Start, DemandedElts, KnownStart, RecQ, MaxRecurse - 1);
         switch (Opcode) {
         case Instruction::Shl:
           // A shl recurrence will only increase the tailing zeros
@@ -1991,8 +2003,8 @@ static void computeKnownBitsFromOperator(const Operator *I,
         // Bits that are zero in the start value stay zero, and bits that are
         // one in both the start value and the step stay one.
         KnownBits KnownStep(BitWidth);
-        computeKnownBitsForRecurrenceOperands(P, Start, Step, DemandedElts,
-                                              KnownStart, KnownStep, Q, Depth);
+        computeKnownBitsForRecurrenceOperands(
+            P, Start, Step, DemandedElts, KnownStart, KnownStep, Q, MaxRecurse);
         Known.Zero |= KnownStart.Zero;
         Known.One |= KnownStart.One & KnownStep.One;
         break;
@@ -2002,8 +2014,8 @@ static void computeKnownBitsFromOperator(const Operator *I,
         // Bits that are zero in both the start value and the step stay zero,
         // and bits that are one in the start value stay one.
         KnownBits KnownStep(BitWidth);
-        computeKnownBitsForRecurrenceOperands(P, Start, Step, DemandedElts,
-                                              KnownStart, KnownStep, Q, Depth);
+        computeKnownBitsForRecurrenceOperands(
+            P, Start, Step, DemandedElts, KnownStart, KnownStep, Q, MaxRecurse);
         Known.Zero |= KnownStart.Zero & KnownStep.Zero;
         Known.One |= KnownStart.One;
         break;
@@ -2018,8 +2030,8 @@ static void computeKnownBitsFromOperator(const Operator *I,
         // Ok, we have a recurrence of the form {Start,op,Step}. Check for low
         // zero bits.
         KnownBits KnownStep(BitWidth);
-        computeKnownBitsForRecurrenceOperands(P, Start, Step, DemandedElts,
-                                              KnownStart, KnownStep, Q, Depth);
+        computeKnownBitsForRecurrenceOperands(
+            P, Start, Step, DemandedElts, KnownStart, KnownStep, Q, MaxRecurse);
 
         Known.Zero.setLowBits(std::min(KnownStart.countMinTrailingZeros(),
                                        KnownStep.countMinTrailingZeros()));
@@ -2085,8 +2097,9 @@ static void computeKnownBitsFromOperator(const Operator *I,
         Intrinsic::ID IntrinsicID = II->getIntrinsicID();
         if (IntrinsicID == Intrinsic::umin || IntrinsicID == Intrinsic::umax) {
           KnownBits KnownStep(BitWidth);
-          computeKnownBitsForRecurrenceOperands(
-              P, Start, Step, DemandedElts, KnownStart, KnownStep, Q, Depth);
+          computeKnownBitsForRecurrenceOperands(P, Start, Step, DemandedElts,
+                                                KnownStart, KnownStep, Q,
+                                                MaxRecurse);
 
           if (IntrinsicID == Intrinsic::umin) {
             Known.Zero.setHighBits(KnownStart.countMinLeadingZeros());
@@ -2114,7 +2127,7 @@ static void computeKnownBitsFromOperator(const Operator *I,
         unsigned StartIdx = P->getIncomingValue(0) == Start ? 0 : 1;
         SimplifyQuery RecQ = Q.getWithoutCondContext();
         RecQ.CtxI = P->getIncomingBlock(StartIdx)->getTerminator();
-        computeKnownBits(Start, DemandedElts, KnownStart, RecQ, Depth + 1);
+        computeKnownBits(Start, DemandedElts, KnownStart, RecQ, MaxRecurse - 1);
         Known.Zero.setLowBits(
             std::min(KnownStart.countMinTrailingZeros(),
                      Log2(GEP->getMaxPreservedAlignment(Q.DL))));
@@ -2127,7 +2140,7 @@ static void computeKnownBitsFromOperator(const Operator *I,
 
     // Otherwise take the unions of the known bit sets of the operands,
     // taking conservative care to avoid excessive recursion.
-    if (Depth < MaxAnalysisRecursionDepth - 1 && Known.isUnknown()) {
+    if (MaxRecurse > 1 && Known.isUnknown()) {
       // Skip if every incoming value references to ourself.
       if (isa_and_nonnull<UndefValue>(P->hasConstantValue()))
         break;
@@ -2154,8 +2167,7 @@ static void computeKnownBitsFromOperator(const Operator *I,
         // want to waste time spinning around in loops.
         // TODO: See if we can base recursion limiter on number of incoming phi
         // edges so we don't overly clamp analysis.
-        computeKnownBits(IncValue, DemandedElts, Known2, RecQ,
-                         MaxAnalysisRecursionDepth - 1);
+        computeKnownBits(IncValue, DemandedElts, Known2, RecQ, 1);
 
         // See if we can further use a conditional branch into the phi
         // to help us determine the range of the value.
@@ -2176,8 +2188,7 @@ static void computeKnownBitsFromOperator(const Operator *I,
               // ICMP_NE does not usefully bound the range.
               if (Pred != CmpInst::ICMP_NE) {
                 KnownBits RHSKnown =
-                    computeKnownBits(RHSValue, DemandedElts, RecQ,
-                                     MaxAnalysisRecursionDepth - 1);
+                    computeKnownBits(RHSValue, DemandedElts, RecQ, 1);
                 if (!RHSKnown.isUnknown()) {
                   ConstantRange RHSRange = ConstantRange::fromKnownBits(
                       RHSKnown, ICmpInst::isSigned(Pred));
@@ -2225,7 +2236,7 @@ static void computeKnownBitsFromOperator(const Operator *I,
 
     if (const Value *RV = CB->getReturnedArgOperand()) {
       if (RV->getType() == I->getType()) {
-        computeKnownBits(RV, Known2, Q, Depth + 1);
+        computeKnownBits(RV, Known2, Q, MaxRecurse - 1);
         Known = Known.unionWith(Known2);
         // If the function doesn't return properly for all input values
         // (e.g. unreachable exits) then there might be conflicts between the
@@ -2240,27 +2251,32 @@ static void computeKnownBitsFromOperator(const Operator *I,
       default:
         break;
       case Intrinsic::abs: {
-        computeKnownBits(I->getOperand(0), DemandedElts, Known2, Q, Depth + 1);
+        computeKnownBits(I->getOperand(0), DemandedElts, Known2, Q,
+                         MaxRecurse - 1);
         bool IntMinIsPoison = match(II->getArgOperand(1), m_One());
         Known = Known.unionWith(Known2.abs(IntMinIsPoison));
         break;
       }
       case Intrinsic::bitreverse:
-        computeKnownBits(I->getOperand(0), DemandedElts, Known2, Q, Depth + 1);
+        computeKnownBits(I->getOperand(0), DemandedElts, Known2, Q,
+                         MaxRecurse - 1);
         Known = Known.unionWith(Known2.reverseBits());
         break;
       case Intrinsic::bswap:
-        computeKnownBits(I->getOperand(0), DemandedElts, Known2, Q, Depth + 1);
+        computeKnownBits(I->getOperand(0), DemandedElts, Known2, Q,
+                         MaxRecurse - 1);
         Known = Known.unionWith(Known2.byteSwap());
         break;
       case Intrinsic::ctlz: {
-        computeKnownBits(I->getOperand(0), DemandedElts, Known2, Q, Depth + 1);
+        computeKnownBits(I->getOperand(0), DemandedElts, Known2, Q,
+                         MaxRecurse - 1);
         bool ZeroIsPoison = match(II->getArgOperand(1), m_One());
         Known = Known.unionWith(Known2.ctlz(ZeroIsPoison));
         break;
       }
       case Intrinsic::cttz: {
-        computeKnownBits(I->getOperand(0), DemandedElts, Known2, Q, Depth + 1);
+        computeKnownBits(I->getOperand(0), DemandedElts, Known2, Q,
+                         MaxRecurse - 1);
         // If we have a known 1, its position is our upper bound.
         unsigned PossibleTZ = Known2.countMaxTrailingZeros();
         // If this call is poison for 0 input, the result will be less than 2^n.
@@ -2271,7 +2287,8 @@ static void computeKnownBitsFromOperator(const Operator *I,
         break;
       }
       case Intrinsic::ctpop: {
-        computeKnownBits(I->getOperand(0), DemandedElts, Known2, Q, Depth + 1);
+        computeKnownBits(I->getOperand(0), DemandedElts, Known2, Q,
+                         MaxRecurse - 1);
         // We can bound the space the count needs.  Also, bits known to be zero
         // can't contribute to the population.
         unsigned BitsPossiblySet = Known2.countMaxPopulation();
@@ -2288,62 +2305,82 @@ static void computeKnownBitsFromOperator(const Operator *I,
           break;
 
         KnownBits Known3(BitWidth);
-        computeKnownBits(I->getOperand(0), DemandedElts, Known2, Q, Depth + 1);
-        computeKnownBits(I->getOperand(1), DemandedElts, Known3, Q, Depth + 1);
+        computeKnownBits(I->getOperand(0), DemandedElts, Known2, Q,
+                         MaxRecurse - 1);
+        computeKnownBits(I->getOperand(1), DemandedElts, Known3, Q,
+                         MaxRecurse - 1);
         Known = II->getIntrinsicID() == Intrinsic::fshl
                     ? KnownBits::fshl(Known2, Known3, *SA)
                     : KnownBits::fshr(Known2, Known3, *SA);
         break;
       }
       case Intrinsic::clmul:
-        computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, Depth + 1);
-        computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q, Depth + 1);
+        computeKnownBits(I->getOperand(0), DemandedElts, Known, Q,
+                         MaxRecurse - 1);
+        computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q,
+                         MaxRecurse - 1);
         Known = KnownBits::clmul(Known, Known2);
         break;
       case Intrinsic::pext:
-        computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, Depth + 1);
-        computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q, Depth + 1);
+        computeKnownBits(I->getOperand(0), DemandedElts, Known, Q,
+                         MaxRecurse - 1);
+        computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q,
+                         MaxRecurse - 1);
         Known = KnownBits::pext(Known, Known2);
         break;
       case Intrinsic::pdep:
-        computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, Depth + 1);
-        computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q, Depth + 1);
+        computeKnownBits(I->getOperand(0), DemandedElts, Known, Q,
+                         MaxRecurse - 1);
+        computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q,
+                         MaxRecurse - 1);
         Known = KnownBits::pdep(Known, Known2);
         break;
       case Intrinsic::smulh:
-        computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, Depth + 1);
-        computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q, Depth + 1);
+        computeKnownBits(I->getOperand(0), DemandedElts, Known, Q,
+                         MaxRecurse - 1);
+        computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q,
+                         MaxRecurse - 1);
         Known = KnownBits::mulhs(Known, Known2);
         break;
       case Intrinsic::umulh:
-        computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, Depth + 1);
-        computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q, Depth + 1);
+        computeKnownBits(I->getOperand(0), DemandedElts, Known, Q,
+                         MaxRecurse - 1);
+        computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q,
+                         MaxRecurse - 1);
         Known = KnownBits::mulhu(Known, Known2);
         break;
       case Intrinsic::uadd_sat:
-        computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, Depth + 1);
-        computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q, Depth + 1);
+        computeKnownBits(I->getOperand(0), DemandedElts, Known, Q,
+                         MaxRecurse - 1);
+        computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q,
+                         MaxRecurse - 1);
         Known = KnownBits::uadd_sat(Known, Known2);
         break;
       case Intrinsic::usub_sat:
-        computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, Depth + 1);
-        computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q, Depth + 1);
+        computeKnownBits(I->getOperand(0), DemandedElts, Known, Q,
+                         MaxRecurse - 1);
+        computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q,
+                         MaxRecurse - 1);
         Known = KnownBits::usub_sat(Known, Known2);
         break;
       case Intrinsic::sadd_sat:
-        computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, Depth + 1);
-        computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q, Depth + 1);
+        computeKnownBits(I->getOperand(0), DemandedElts, Known, Q,
+                         MaxRecurse - 1);
+        computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q,
+                         MaxRecurse - 1);
         Known = KnownBits::sadd_sat(Known, Known2);
         break;
       case Intrinsic::ssub_sat:
-        computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, Depth + 1);
-        computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q, Depth + 1);
+        computeKnownBits(I->getOperand(0), DemandedElts, Known, Q,
+                         MaxRecurse - 1);
+        computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q,
+                         MaxRecurse - 1);
         Known = KnownBits::ssub_sat(Known, Known2);
         break;
         // Vec reverse preserves bits from input vec.
       case Intrinsic::vector_reverse:
         computeKnownBits(I->getOperand(0), DemandedElts.reverseBits(), Known, Q,
-                         Depth + 1);
+                         MaxRecurse - 1);
         break;
         // for min/max/and/or reduce, any bit common to each element in the
         // input vec is set in the output.
@@ -2353,10 +2390,10 @@ static void computeKnownBitsFromOperator(const Operator *I,
       case Intrinsic::vector_reduce_umin:
       case Intrinsic::vector_reduce_smax:
       case Intrinsic::vector_reduce_smin:
-        computeKnownBits(I->getOperand(0), Known, Q, Depth + 1);
+        computeKnownBits(I->getOperand(0), Known, Q, MaxRecurse - 1);
         break;
       case Intrinsic::vector_reduce_xor: {
-        computeKnownBits(I->getOperand(0), Known, Q, Depth + 1);
+        computeKnownBits(I->getOperand(0), Known, Q, MaxRecurse - 1);
         // The zeros common to all vecs are zero in the output.
         // If the number of elements is odd, then the common ones remain. If the
         // number of elements is even, then the common ones becomes zeros.
@@ -2374,38 +2411,47 @@ static void computeKnownBitsFromOperator(const Operator *I,
         auto *VecTy = dyn_cast<FixedVectorType>(I->getOperand(0)->getType());
         if (!VecTy)
           break;
-        computeKnownBits(I->getOperand(0), Known, Q, Depth + 1);
+        computeKnownBits(I->getOperand(0), Known, Q, MaxRecurse - 1);
         Known = Known.reduceAdd(VecTy->getNumElements());
         break;
       }
       case Intrinsic::umin:
-        computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, Depth + 1);
-        computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q, Depth + 1);
+        computeKnownBits(I->getOperand(0), DemandedElts, Known, Q,
+                         MaxRecurse - 1);
+        computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q,
+                         MaxRecurse - 1);
         Known = KnownBits::umin(Known, Known2);
         break;
       case Intrinsic::umax:
-        computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, Depth + 1);
-        computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q, Depth + 1);
+        computeKnownBits(I->getOperand(0), DemandedElts, Known, Q,
+                         MaxRecurse - 1);
+        computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q,
+                         MaxRecurse - 1);
         Known = KnownBits::umax(Known, Known2);
         break;
       case Intrinsic::smin:
-        computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, Depth + 1);
-        computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q, Depth + 1);
+        computeKnownBits(I->getOperand(0), DemandedElts, Known, Q,
+                         MaxRecurse - 1);
+        computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q,
+                         MaxRecurse - 1);
         Known = KnownBits::smin(Known, Known2);
         unionWithMinMaxIntrinsicClamp(II, Known);
         break;
       case Intrinsic::smax:
-        computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, Depth + 1);
-        computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q, Depth + 1);
+        computeKnownBits(I->getOperand(0), DemandedElts, Known, Q,
+                         MaxRecurse - 1);
+        computeKnownBits(I->getOperand(1), DemandedElts, Known2, Q,
+                         MaxRecurse - 1);
         Known = KnownBits::smax(Known, Known2);
         unionWithMinMaxIntrinsicClamp(II, Known);
         break;
       case Intrinsic::ptrmask: {
-        computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, Depth + 1);
+        computeKnownBits(I->getOperand(0), DemandedElts, Known, Q,
+                         MaxRecurse - 1);
 
         const Value *Mask = I->getOperand(1);
         Known2 = KnownBits(Mask->getType()->getScalarSizeInBits());
-        computeKnownBits(Mask, DemandedElts, Known2, Q, Depth + 1);
+        computeKnownBits(Mask, DemandedElts, Known2, Q, MaxRecurse - 1);
         // TODO: 1-extend would be more precise.
         Known &= Known2.anyextOrTrunc(BitWidth);
         break;
@@ -2418,7 +2464,7 @@ static void computeKnownBitsFromOperator(const Operator *I,
       case Intrinsic::x86_avx2_phadd_d:
       case Intrinsic::x86_avx2_phadd_w: {
         Known = computeKnownBitsForHorizontalOperation(
-            I, DemandedElts, Q, Depth,
+            I, DemandedElts, Q, MaxRecurse,
             [](const KnownBits &KnownLHS, const KnownBits &KnownRHS) {
               return KnownBits::add(KnownLHS, KnownRHS);
             });
@@ -2427,7 +2473,7 @@ static void computeKnownBitsFromOperator(const Operator *I,
       case Intrinsic::x86_ssse3_phadd_sw_128:
       case Intrinsic::x86_avx2_phadd_sw: {
         Known = computeKnownBitsForHorizontalOperation(
-            I, DemandedElts, Q, Depth, KnownBits::sadd_sat);
+            I, DemandedElts, Q, MaxRecurse, KnownBits::sadd_sat);
         break;
       }
       case Intrinsic::x86_ssse3_phsub_d_128:
@@ -2435,7 +2481,7 @@ static void computeKnownBitsFromOperator(const Operator *I,
       case Intrinsic::x86_avx2_phsub_d:
       case Intrinsic::x86_avx2_phsub_w: {
         Known = computeKnownBitsForHorizontalOperation(
-            I, DemandedElts, Q, Depth,
+            I, DemandedElts, Q, MaxRecurse,
             [](const KnownBits &KnownLHS, const KnownBits &KnownRHS) {
               return KnownBits::sub(KnownLHS, KnownRHS);
             });
@@ -2444,7 +2490,7 @@ static void computeKnownBitsFromOperator(const Operator *I,
       case Intrinsic::x86_ssse3_phsub_sw_128:
       case Intrinsic::x86_avx2_phsub_sw: {
         Known = computeKnownBitsForHorizontalOperation(
-            I, DemandedElts, Q, Depth, KnownBits::ssub_sat);
+            I, DemandedElts, Q, MaxRecurse, KnownBits::ssub_sat);
         break;
       }
       case Intrinsic::amdgcn_mbcnt_hi:
@@ -2454,7 +2500,7 @@ static void computeKnownBitsFromOperator(const Operator *I,
         KnownBits MbcntKnown(BitWidth);
         MbcntKnown.Zero.setBitsFrom(
             II->getIntrinsicID() == Intrinsic::amdgcn_mbcnt_lo ? 6 : 5);
-        computeKnownBits(I->getOperand(1), Known2, Q, Depth + 1);
+        computeKnownBits(I->getOperand(1), Known2, Q, MaxRecurse - 1);
         Known = Known.unionWith(KnownBits::add(MbcntKnown, Known2));
         break;
       }
@@ -2495,7 +2541,7 @@ static void computeKnownBitsFromOperator(const Operator *I,
   }
   case Instruction::ShuffleVector: {
     if (auto *Splat = getSplatValue(I)) {
-      computeKnownBits(Splat, Known, Q, Depth + 1);
+      computeKnownBits(Splat, Known, Q, MaxRecurse - 1);
       break;
     }
 
@@ -2515,14 +2561,14 @@ static void computeKnownBitsFromOperator(const Operator *I,
     Known.setAllConflict();
     if (!!DemandedLHS) {
       const Value *LHS = Shuf->getOperand(0);
-      computeKnownBits(LHS, DemandedLHS, Known, Q, Depth + 1);
+      computeKnownBits(LHS, DemandedLHS, Known, Q, MaxRecurse - 1);
       // If we don't know any bits, early out.
       if (Known.isUnknown())
         break;
     }
     if (!!DemandedRHS) {
       const Value *RHS = Shuf->getOperand(1);
-      computeKnownBits(RHS, DemandedRHS, Known2, Q, Depth + 1);
+      computeKnownBits(RHS, DemandedRHS, Known2, Q, MaxRecurse - 1);
       Known = Known.intersectWith(Known2);
     }
     break;
@@ -2546,14 +2592,14 @@ static void computeKnownBitsFromOperator(const Operator *I,
 
     Known.setAllConflict();
     if (NeedsElt) {
-      computeKnownBits(Elt, Known, Q, Depth + 1);
+      computeKnownBits(Elt, Known, Q, MaxRecurse - 1);
       // If we don't know any bits, early out.
       if (Known.isUnknown())
         break;
     }
 
     if (!DemandedVecElts.isZero()) {
-      computeKnownBits(Vec, DemandedVecElts, Known2, Q, Depth + 1);
+      computeKnownBits(Vec, DemandedVecElts, Known2, Q, MaxRecurse - 1);
       Known = Known.intersectWith(Known2);
     }
     break;
@@ -2573,7 +2619,7 @@ static void computeKnownBitsFromOperator(const Operator *I,
     APInt DemandedVecElts = APInt::getAllOnes(NumElts);
     if (CIdx && CIdx->getValue().ult(NumElts))
       DemandedVecElts = APInt::getOneBitSet(NumElts, CIdx->getZExtValue());
-    computeKnownBits(Vec, DemandedVecElts, Known, Q, Depth + 1);
+    computeKnownBits(Vec, DemandedVecElts, Known, Q, MaxRecurse - 1);
     break;
   }
   case Instruction::ExtractValue:
@@ -2587,18 +2633,19 @@ static void computeKnownBitsFromOperator(const Operator *I,
         case Intrinsic::sadd_with_overflow:
           computeKnownBitsAddSub(
               true, II->getArgOperand(0), II->getArgOperand(1), /*NSW=*/false,
-              /* NUW=*/false, DemandedElts, Known, Known2, Q, Depth);
+              /* NUW=*/false, DemandedElts, Known, Known2, Q, MaxRecurse);
           break;
         case Intrinsic::usub_with_overflow:
         case Intrinsic::ssub_with_overflow:
           computeKnownBitsAddSub(
               false, II->getArgOperand(0), II->getArgOperand(1), /*NSW=*/false,
-              /* NUW=*/false, DemandedElts, Known, Known2, Q, Depth);
+              /* NUW=*/false, DemandedElts, Known, Known2, Q, MaxRecurse);
           break;
         case Intrinsic::umul_with_overflow:
         case Intrinsic::smul_with_overflow:
           computeKnownBitsMul(II->getArgOperand(0), II->getArgOperand(1), false,
-                              false, DemandedElts, Known, Known2, Q, Depth);
+                              false, DemandedElts, Known, Known2, Q,
+                              MaxRecurse);
           break;
         }
       }
@@ -2606,8 +2653,8 @@ static void computeKnownBitsFromOperator(const Operator *I,
     break;
   case Instruction::Freeze:
     if (isGuaranteedNotToBePoison(I->getOperand(0), Q.AC, Q.CtxI, Q.DT,
-                                  Depth + 1))
-      computeKnownBits(I->getOperand(0), Known, Q, Depth + 1);
+                                  MaxRecurse - 1))
+      computeKnownBits(I->getOperand(0), Known, Q, MaxRecurse - 1);
     break;
   }
 }
@@ -2615,18 +2662,18 @@ static void computeKnownBitsFromOperator(const Operator *I,
 /// Determine which bits of V are known to be either zero or one and return
 /// them.
 KnownBits llvm::computeKnownBits(const Value *V, const APInt &DemandedElts,
-                                 const SimplifyQuery &Q, unsigned Depth) {
+                                 const SimplifyQuery &Q, unsigned MaxRecurse) {
   KnownBits Known(getBitWidth(V->getType(), Q.DL));
-  ::computeKnownBits(V, DemandedElts, Known, Q, Depth);
+  ::computeKnownBits(V, DemandedElts, Known, Q, MaxRecurse);
   return Known;
 }
 
 /// Determine which bits of V are known to be either zero or one and return
 /// them.
 KnownBits llvm::computeKnownBits(const Value *V, const SimplifyQuery &Q,
-                                 unsigned Depth) {
+                                 unsigned MaxRecurse) {
   KnownBits Known(getBitWidth(V->getType(), Q.DL));
-  computeKnownBits(V, Known, Q, Depth);
+  computeKnownBits(V, Known, Q, MaxRecurse);
   return Known;
 }
 
@@ -2647,7 +2694,7 @@ KnownBits llvm::computeKnownBits(const Value *V, const SimplifyQuery &Q,
 /// for all of the demanded elements in the vector specified by DemandedElts.
 void computeKnownBits(const Value *V, const APInt &DemandedElts,
                       KnownBits &Known, const SimplifyQuery &Q,
-                      unsigned Depth) {
+                      unsigned MaxRecurse) {
   if (!DemandedElts) {
     // No demanded elts, better to assume we don't know anything.
     Known.resetAll();
@@ -2655,7 +2702,7 @@ void computeKnownBits(const Value *V, const APInt &DemandedElts,
   }
 
   assert(V && "No Value?");
-  assert(Depth <= MaxAnalysisRecursionDepth && "Limit Search Depth");
+  assert(MaxRecurse <= MaxAnalysisRecursionDepth && "Limit Search Depth");
 
 #ifndef NDEBUG
   Type *Ty = V->getType();
@@ -2753,20 +2800,20 @@ void computeKnownBits(const Value *V, const APInt &DemandedElts,
     if (std::optional<ConstantRange> Range = A->getRange())
       Known = Range->toKnownBits();
 
-  // All recursive calls that increase depth must come after this.
-  if (Depth == MaxAnalysisRecursionDepth)
+  // All recursive calls that decrement MaxRecurse must come after this.
+  if (MaxRecurse == 0)
     return;
 
   // A weak GlobalAlias is totally unknown. A non-weak GlobalAlias has
   // the bits of its aliasee.
   if (const GlobalAlias *GA = dyn_cast<GlobalAlias>(V)) {
     if (!GA->isInterposable())
-      computeKnownBits(GA->getAliasee(), Known, Q, Depth + 1);
+      computeKnownBits(GA->getAliasee(), Known, Q, MaxRecurse - 1);
     return;
   }
 
   if (const Operator *I = dyn_cast<Operator>(V))
-    computeKnownBitsFromOperator(I, DemandedElts, Known, Q, Depth);
+    computeKnownBitsFromOperator(I, DemandedElts, Known, Q, MaxRecurse);
   else if (const GlobalValue *GV = dyn_cast<GlobalValue>(V)) {
     if (std::optional<ConstantRange> CR = GV->getAbsoluteSymbolRange())
       Known = CR->toKnownBits();
@@ -2782,13 +2829,13 @@ void computeKnownBits(const Value *V, const APInt &DemandedElts,
   // Therefore, we run them after computeKnownBitsFromOperator.
 
   // Check whether we can determine known bits from context such as assumes.
-  computeKnownBitsFromContext(V, Known, Q, Depth);
+  computeKnownBitsFromContext(V, Known, Q, MaxRecurse);
 }
 
 /// Try to detect a recurrence that the value of the induction variable is
 /// always a power of two (or zero).
 static bool isPowerOfTwoRecurrence(const PHINode *PN, bool OrZero,
-                                   SimplifyQuery &Q, unsigned Depth) {
+                                   SimplifyQuery &Q, unsigned MaxRecurse) {
   BinaryOperator *BO = nullptr;
   Value *Start = nullptr, *Step = nullptr;
   if (!matchSimpleRecurrence(PN, BO, Start, Step))
@@ -2800,7 +2847,7 @@ static bool isPowerOfTwoRecurrence(const PHINode *PN, bool OrZero,
       // Initial value comes from a different BB, need to adjust context
       // instruction for analysis.
       Q.CtxI = PN->getIncomingBlock(U)->getTerminator();
-      if (!isKnownToBeAPowerOfTwo(Start, OrZero, Q, Depth))
+      if (!isKnownToBeAPowerOfTwo(Start, OrZero, Q, MaxRecurse))
         return false;
     }
   }
@@ -2816,7 +2863,7 @@ static bool isPowerOfTwoRecurrence(const PHINode *PN, bool OrZero,
     // Power of two is closed under multiplication.
     return (OrZero || Q.IIQ.hasNoUnsignedWrap(BO) ||
             Q.IIQ.hasNoSignedWrap(BO)) &&
-           isKnownToBeAPowerOfTwo(Step, OrZero, Q, Depth);
+           isKnownToBeAPowerOfTwo(Step, OrZero, Q, MaxRecurse);
   case Instruction::SDiv:
     // No lane of the start value may be signmask for signed division, so simply
     // being a power of two is not sufficient, and it has to be a constant.
@@ -2828,7 +2875,7 @@ static bool isPowerOfTwoRecurrence(const PHINode *PN, bool OrZero,
     // If OrZero is false, cannot guarantee induction variable is non-zero after
     // division, same for Shr, unless it is exact division.
     return (OrZero || Q.IIQ.isExact(BO)) &&
-           isKnownToBeAPowerOfTwo(Step, false, Q, Depth);
+           isKnownToBeAPowerOfTwo(Step, false, Q, MaxRecurse);
   case Instruction::Shl:
     return OrZero || Q.IIQ.hasNoUnsignedWrap(BO) || Q.IIQ.hasNoSignedWrap(BO);
   case Instruction::AShr:
@@ -2865,8 +2912,8 @@ static bool isImpliedToBeAPowerOfTwoFromCond(const Value *V, bool OrZero,
 /// be a power of two when defined. Supports values with integer or pointer
 /// types and vectors of integers.
 bool llvm::isKnownToBeAPowerOfTwo(const Value *V, bool OrZero,
-                                  const SimplifyQuery &Q, unsigned Depth) {
-  assert(Depth <= MaxAnalysisRecursionDepth && "Limit Search Depth");
+                                  const SimplifyQuery &Q, unsigned MaxRecurse) {
+  assert(MaxRecurse <= MaxAnalysisRecursionDepth && "Limit Search Depth");
 
   if (isa<Constant>(V))
     return OrZero ? match(V, m_Power2OrZero()) : match(V, m_Power2());
@@ -2928,40 +2975,42 @@ bool llvm::isKnownToBeAPowerOfTwo(const Value *V, bool OrZero,
     return true;
 
   // The remaining tests are all recursive, so bail out if we hit the limit.
-  if (Depth++ == MaxAnalysisRecursionDepth)
+  if (MaxRecurse-- == 0)
     return false;
 
   switch (I->getOpcode()) {
   case Instruction::ZExt:
-    return isKnownToBeAPowerOfTwo(I->getOperand(0), OrZero, Q, Depth);
+    return isKnownToBeAPowerOfTwo(I->getOperand(0), OrZero, Q, MaxRecurse);
   case Instruction::Trunc:
-    return OrZero && isKnownToBeAPowerOfTwo(I->getOperand(0), OrZero, Q, Depth);
+    return OrZero &&
+           isKnownToBeAPowerOfTwo(I->getOperand(0), OrZero, Q, MaxRecurse);
   case Instruction::Shl:
     if (OrZero || Q.IIQ.hasNoUnsignedWrap(I) || Q.IIQ.hasNoSignedWrap(I))
-      return isKnownToBeAPowerOfTwo(I->getOperand(0), OrZero, Q, Depth);
+      return isKnownToBeAPowerOfTwo(I->getOperand(0), OrZero, Q, MaxRecurse);
     return false;
   case Instruction::LShr:
     if (OrZero || Q.IIQ.isExact(cast<BinaryOperator>(I)))
-      return isKnownToBeAPowerOfTwo(I->getOperand(0), OrZero, Q, Depth);
+      return isKnownToBeAPowerOfTwo(I->getOperand(0), OrZero, Q, MaxRecurse);
     return false;
   case Instruction::UDiv:
     if (Q.IIQ.isExact(cast<BinaryOperator>(I)))
-      return isKnownToBeAPowerOfTwo(I->getOperand(0), OrZero, Q, Depth);
+      return isKnownToBeAPowerOfTwo(I->getOperand(0), OrZero, Q, MaxRecurse);
     return false;
   case Instruction::Mul:
-    return isKnownToBeAPowerOfTwo(I->getOperand(1), OrZero, Q, Depth) &&
-           isKnownToBeAPowerOfTwo(I->getOperand(0), OrZero, Q, Depth) &&
-           (OrZero || isKnownNonZero(I, Q, Depth));
+    return isKnownToBeAPowerOfTwo(I->getOperand(1), OrZero, Q, MaxRecurse) &&
+           isKnownToBeAPowerOfTwo(I->getOperand(0), OrZero, Q, MaxRecurse) &&
+           (OrZero || isKnownNonZero(I, Q, MaxRecurse));
   case Instruction::And:
     // A power of two and'd with anything is a power of two or zero.
-    if (OrZero &&
-        (isKnownToBeAPowerOfTwo(I->getOperand(1), /*OrZero*/ true, Q, Depth) ||
-         isKnownToBeAPowerOfTwo(I->getOperand(0), /*OrZero*/ true, Q, Depth)))
+    if (OrZero && (isKnownToBeAPowerOfTwo(I->getOperand(1), /*OrZero*/ true, Q,
+                                          MaxRecurse) ||
+                   isKnownToBeAPowerOfTwo(I->getOperand(0), /*OrZero*/ true, Q,
+                                          MaxRecurse)))
       return true;
     // X & (-X) is always a power of two or zero.
     if (match(I->getOperand(0), m_Neg(m_Specific(I->getOperand(1)))) ||
         match(I->getOperand(1), m_Neg(m_Specific(I->getOperand(0)))))
-      return OrZero || isKnownNonZero(I->getOperand(0), Q, Depth);
+      return OrZero || isKnownNonZero(I->getOperand(0), Q, MaxRecurse);
     return false;
   case Instruction::Add: {
     // Adding a power-of-two or zero to the same power-of-two or zero yields
@@ -2971,19 +3020,19 @@ bool llvm::isKnownToBeAPowerOfTwo(const Value *V, bool OrZero,
         Q.IIQ.hasNoSignedWrap(VOBO)) {
       if (match(I->getOperand(0),
                 m_c_And(m_Specific(I->getOperand(1)), m_Value())) &&
-          isKnownToBeAPowerOfTwo(I->getOperand(1), OrZero, Q, Depth))
+          isKnownToBeAPowerOfTwo(I->getOperand(1), OrZero, Q, MaxRecurse))
         return true;
       if (match(I->getOperand(1),
                 m_c_And(m_Specific(I->getOperand(0)), m_Value())) &&
-          isKnownToBeAPowerOfTwo(I->getOperand(0), OrZero, Q, Depth))
+          isKnownToBeAPowerOfTwo(I->getOperand(0), OrZero, Q, MaxRecurse))
         return true;
 
       unsigned BitWidth = V->getType()->getScalarSizeInBits();
       KnownBits LHSBits(BitWidth);
-      computeKnownBits(I->getOperand(0), LHSBits, Q, Depth);
+      computeKnownBits(I->getOperand(0), LHSBits, Q, MaxRecurse);
 
       KnownBits RHSBits(BitWidth);
-      computeKnownBits(I->getOperand(1), RHSBits, Q, Depth);
+      computeKnownBits(I->getOperand(1), RHSBits, Q, MaxRecurse);
       // If i8 V is a power of two or zero:
       //  ZeroBits: 1 1 1 0 1 1 1 1
       // ~ZeroBits: 0 0 0 1 0 0 0 0
@@ -3001,8 +3050,8 @@ bool llvm::isKnownToBeAPowerOfTwo(const Value *V, bool OrZero,
     return false;
   }
   case Instruction::Select:
-    return isKnownToBeAPowerOfTwo(I->getOperand(1), OrZero, Q, Depth) &&
-           isKnownToBeAPowerOfTwo(I->getOperand(2), OrZero, Q, Depth);
+    return isKnownToBeAPowerOfTwo(I->getOperand(1), OrZero, Q, MaxRecurse) &&
+           isKnownToBeAPowerOfTwo(I->getOperand(2), OrZero, Q, MaxRecurse);
   case Instruction::PHI: {
     // A PHI node is power of two if all incoming values are power of two, or if
     // it is an induction variable where in each step its value is a power of
@@ -3011,12 +3060,12 @@ bool llvm::isKnownToBeAPowerOfTwo(const Value *V, bool OrZero,
     SimplifyQuery RecQ = Q.getWithoutCondContext();
 
     // Check if it is an induction variable and always power of two.
-    if (isPowerOfTwoRecurrence(PN, OrZero, RecQ, Depth))
+    if (isPowerOfTwoRecurrence(PN, OrZero, RecQ, MaxRecurse))
       return true;
 
     // Recursively check all incoming values. Limit recursion to 2 levels, so
     // that search complexity is limited to number of operands^2.
-    unsigned NewDepth = std::max(Depth, MaxAnalysisRecursionDepth - 1);
+    unsigned NewDepth = std::min(MaxRecurse, 1u);
     return llvm::all_of(PN->operands(), [&](const Use &U) {
       // Value is power of 2 if it is coming from PHI node itself by induction.
       if (U.get() == PN)
@@ -3036,18 +3085,22 @@ bool llvm::isKnownToBeAPowerOfTwo(const Value *V, bool OrZero,
       case Intrinsic::smax:
       case Intrinsic::umin:
       case Intrinsic::smin:
-        return isKnownToBeAPowerOfTwo(II->getArgOperand(1), OrZero, Q, Depth) &&
-               isKnownToBeAPowerOfTwo(II->getArgOperand(0), OrZero, Q, Depth);
+        return isKnownToBeAPowerOfTwo(II->getArgOperand(1), OrZero, Q,
+                                      MaxRecurse) &&
+               isKnownToBeAPowerOfTwo(II->getArgOperand(0), OrZero, Q,
+                                      MaxRecurse);
       // bswap/bitreverse just move around bits, but don't change any 1s/0s
       // thus dont change pow2/non-pow2 status.
       case Intrinsic::bitreverse:
       case Intrinsic::bswap:
-        return isKnownToBeAPowerOfTwo(II->getArgOperand(0), OrZero, Q, Depth);
+        return isKnownToBeAPowerOfTwo(II->getArgOperand(0), OrZero, Q,
+                                      MaxRecurse);
       case Intrinsic::fshr:
       case Intrinsic::fshl:
         // If Op0 == Op1, this is a rotate. is_pow2(rotate(x, y)) == is_pow2(x)
         if (II->getArgOperand(0) == II->getArgOperand(1))
-          return isKnownToBeAPowerOfTwo(II->getArgOperand(0), OrZero, Q, Depth);
+          return isKnownToBeAPowerOfTwo(II->getArgOperand(0), OrZero, Q,
+                                        MaxRecurse);
         break;
       case Intrinsic::riscv_vsetvlimax:
         // VLMAX is VLEN * LMUL / SEW, which is always a non-zero power of two
@@ -3080,7 +3133,7 @@ bool llvm::isKnownToBeAPowerOfTwo(const Value *V, bool OrZero,
 ///
 /// Currently this routine does not support vector GEPs.
 static bool isGEPKnownNonNull(const GEPOperator *GEP, const SimplifyQuery &Q,
-                              unsigned Depth) {
+                              unsigned MaxRecurse) {
   const Function *F = nullptr;
   if (const Instruction *I = dyn_cast<Instruction>(GEP))
     F = I->getFunction();
@@ -3097,7 +3150,7 @@ static bool isGEPKnownNonNull(const GEPOperator *GEP, const SimplifyQuery &Q,
 
   // If the base pointer is non-null, we cannot walk to a null address with an
   // inbounds GEP in address space zero.
-  if (isKnownNonZero(GEP->getPointerOperand(), Q, Depth))
+  if (isKnownNonZero(GEP->getPointerOperand(), Q, MaxRecurse))
     return true;
 
   // Walk the GEP operands and see if any operand introduces a non-zero offset.
@@ -3121,22 +3174,23 @@ static bool isGEPKnownNonNull(const GEPOperator *GEP, const SimplifyQuery &Q,
       continue;
 
     // Fast path the constant operand case both for efficiency and so we don't
-    // increment Depth when just zipping down an all-constant GEP.
+    // decrement MaxRecurse when just zipping down an all-constant GEP.
     if (ConstantInt *OpC = dyn_cast<ConstantInt>(GTI.getOperand())) {
       if (!OpC->isZero())
         return true;
       continue;
     }
 
-    // We post-increment Depth here because while isKnownNonZero increments it
-    // as well, when we pop back up that increment won't persist. We don't want
-    // to recurse 10k times just because we have 10k GEP operands. We don't
-    // bail completely out because we want to handle constant GEPs regardless
-    // of depth.
-    if (Depth++ >= MaxAnalysisRecursionDepth)
+    // We decrement MaxRecurse here because while isKnownNonZero decrements it
+    // as well, when we pop back up that decrement won't persist. We don't want
+    // to recurse 10k times just because we have 10k GEP operands. We don't bail
+    // completely out because we want to handle constant GEPs regardless of
+    // depth.
+    if (MaxRecurse == 0)
       continue;
+    --MaxRecurse;
 
-    if (isKnownNonZero(GTI.getOperand(), Q, Depth))
+    if (isKnownNonZero(GTI.getOperand(), Q, MaxRecurse))
       return true;
   }
 
@@ -3340,7 +3394,7 @@ static bool isNonZeroAddrPlusOffset(const SimplifyQuery &Q, Value *X,
 
 static bool isNonZeroAdd(const APInt &DemandedElts, const SimplifyQuery &Q,
                          unsigned BitWidth, Value *X, Value *Y, bool NSW,
-                         bool NUW, unsigned Depth) {
+                         bool NUW, unsigned MaxRecurse) {
   if (isNonZeroAddrPlusOffset(Q, X, Y) || isNonZeroAddrPlusOffset(Q, Y, X))
     return true;
 
@@ -3349,17 +3403,17 @@ static bool isNonZeroAdd(const APInt &DemandedElts, const SimplifyQuery &Q,
     return true;
 
   if (NUW)
-    return isKnownNonZero(Y, DemandedElts, Q, Depth) ||
-           isKnownNonZero(X, DemandedElts, Q, Depth);
+    return isKnownNonZero(Y, DemandedElts, Q, MaxRecurse) ||
+           isKnownNonZero(X, DemandedElts, Q, MaxRecurse);
 
-  KnownBits XKnown = computeKnownBits(X, DemandedElts, Q, Depth);
-  KnownBits YKnown = computeKnownBits(Y, DemandedElts, Q, Depth);
+  KnownBits XKnown = computeKnownBits(X, DemandedElts, Q, MaxRecurse);
+  KnownBits YKnown = computeKnownBits(Y, DemandedElts, Q, MaxRecurse);
 
   // If X and Y are both non-negative (as signed values) then their sum is not
   // zero unless both X and Y are zero.
   if (XKnown.isNonNegative() && YKnown.isNonNegative())
-    if (isKnownNonZero(Y, DemandedElts, Q, Depth) ||
-        isKnownNonZero(X, DemandedElts, Q, Depth))
+    if (isKnownNonZero(Y, DemandedElts, Q, MaxRecurse) ||
+        isKnownNonZero(X, DemandedElts, Q, MaxRecurse))
       return true;
 
   // If X and Y are both negative (as signed values) then their sum is not
@@ -3378,10 +3432,10 @@ static bool isNonZeroAdd(const APInt &DemandedElts, const SimplifyQuery &Q,
 
   // The sum of a non-negative number and a power of two is not zero.
   if (XKnown.isNonNegative() &&
-      isKnownToBeAPowerOfTwo(Y, /*OrZero*/ false, Q, Depth))
+      isKnownToBeAPowerOfTwo(Y, /*OrZero*/ false, Q, MaxRecurse))
     return true;
   if (YKnown.isNonNegative() &&
-      isKnownToBeAPowerOfTwo(X, /*OrZero*/ false, Q, Depth))
+      isKnownToBeAPowerOfTwo(X, /*OrZero*/ false, Q, MaxRecurse))
     return true;
 
   return KnownBits::add(XKnown, YKnown, NSW, NUW).isNonZero();
@@ -3389,7 +3443,7 @@ static bool isNonZeroAdd(const APInt &DemandedElts, const SimplifyQuery &Q,
 
 static bool isNonZeroSub(const APInt &DemandedElts, const SimplifyQuery &Q,
                          unsigned BitWidth, Value *X, Value *Y,
-                         unsigned Depth) {
+                         unsigned MaxRecurse) {
   // (X - (X != 0)) is non zero
   // ((X != 0) - X) is non zero
   if (matchOpWithOpEqZero(X, Y))
@@ -3397,30 +3451,30 @@ static bool isNonZeroSub(const APInt &DemandedElts, const SimplifyQuery &Q,
 
   // TODO: Move this case into isKnownNonEqual().
   if (auto *C = dyn_cast<Constant>(X))
-    if (C->isNullValue() && isKnownNonZero(Y, DemandedElts, Q, Depth))
+    if (C->isNullValue() && isKnownNonZero(Y, DemandedElts, Q, MaxRecurse))
       return true;
 
-  return ::isKnownNonEqual(X, Y, DemandedElts, Q, Depth);
+  return ::isKnownNonEqual(X, Y, DemandedElts, Q, MaxRecurse);
 }
 
 static bool isNonZeroMul(const APInt &DemandedElts, const SimplifyQuery &Q,
                          unsigned BitWidth, Value *X, Value *Y, bool NSW,
-                         bool NUW, unsigned Depth) {
+                         bool NUW, unsigned MaxRecurse) {
   // If X and Y are non-zero then so is X * Y as long as the multiplication
   // does not overflow.
   if (NSW || NUW)
-    return isKnownNonZero(X, DemandedElts, Q, Depth) &&
-           isKnownNonZero(Y, DemandedElts, Q, Depth);
+    return isKnownNonZero(X, DemandedElts, Q, MaxRecurse) &&
+           isKnownNonZero(Y, DemandedElts, Q, MaxRecurse);
 
   // If either X or Y is odd, then if the other is non-zero the result can't
   // be zero.
-  KnownBits XKnown = computeKnownBits(X, DemandedElts, Q, Depth);
+  KnownBits XKnown = computeKnownBits(X, DemandedElts, Q, MaxRecurse);
   if (XKnown.One[0])
-    return isKnownNonZero(Y, DemandedElts, Q, Depth);
+    return isKnownNonZero(Y, DemandedElts, Q, MaxRecurse);
 
-  KnownBits YKnown = computeKnownBits(Y, DemandedElts, Q, Depth);
+  KnownBits YKnown = computeKnownBits(Y, DemandedElts, Q, MaxRecurse);
   if (YKnown.One[0])
-    return XKnown.isNonZero() || isKnownNonZero(X, DemandedElts, Q, Depth);
+    return XKnown.isNonZero() || isKnownNonZero(X, DemandedElts, Q, MaxRecurse);
 
   // If there exists any subset of X (sX) and subset of Y (sY) s.t sX * sY is
   // non-zero, then X * Y is non-zero. We can find sX and sY by just taking
@@ -3433,7 +3487,7 @@ static bool isNonZeroMul(const APInt &DemandedElts, const SimplifyQuery &Q,
 
 static bool isNonZeroShift(const Operator *I, const APInt &DemandedElts,
                            const SimplifyQuery &Q, const KnownBits &KnownVal,
-                           unsigned Depth) {
+                           unsigned MaxRecurse) {
   auto ShiftOp = [&](const APInt &Lhs, const APInt &Rhs) {
     switch (I->getOpcode()) {
     case Instruction::Shl:
@@ -3463,7 +3517,7 @@ static bool isNonZeroShift(const Operator *I, const APInt &DemandedElts,
     return false;
 
   KnownBits KnownCnt =
-      computeKnownBits(I->getOperand(1), DemandedElts, Q, Depth);
+      computeKnownBits(I->getOperand(1), DemandedElts, Q, MaxRecurse);
   APInt MaxShift = KnownCnt.getMaxValue();
   unsigned NumBits = KnownVal.getBitWidth();
   if (MaxShift.uge(NumBits))
@@ -3476,7 +3530,7 @@ static bool isNonZeroShift(const Operator *I, const APInt &DemandedElts,
   // non-zero then at least one non-zero bit must remain.
   if (InvShiftOp(KnownVal.Zero, NumBits - MaxShift)
           .eq(InvShiftOp(APInt::getAllOnes(NumBits), NumBits - MaxShift)) &&
-      isKnownNonZero(I->getOperand(0), DemandedElts, Q, Depth))
+      isKnownNonZero(I->getOperand(0), DemandedElts, Q, MaxRecurse))
     return true;
 
   return false;
@@ -3484,7 +3538,8 @@ static bool isNonZeroShift(const Operator *I, const APInt &DemandedElts,
 
 static bool isKnownNonZeroFromOperator(const Operator *I,
                                        const APInt &DemandedElts,
-                                       const SimplifyQuery &Q, unsigned Depth) {
+                                       const SimplifyQuery &Q,
+                                       unsigned MaxRecurse) {
   unsigned BitWidth = getBitWidth(I->getType()->getScalarType(), Q.DL);
   switch (I->getOpcode()) {
   case Instruction::Alloca:
@@ -3492,7 +3547,7 @@ static bool isKnownNonZeroFromOperator(const Operator *I,
     return I->getType()->getPointerAddressSpace() == 0;
   case Instruction::GetElementPtr:
     if (I->getType()->isPointerTy())
-      return isGEPKnownNonNull(cast<GEPOperator>(I), Q, Depth);
+      return isGEPKnownNonNull(cast<GEPOperator>(I), Q, MaxRecurse);
     break;
   case Instruction::BitCast: {
     // We need to be a bit careful here. We can only peek through the bitcast
@@ -3525,7 +3580,7 @@ static bool isKnownNonZeroFromOperator(const Operator *I,
     Type *FromTy = I->getOperand(0)->getType();
     if ((FromTy->isIntOrIntVectorTy() || FromTy->isPtrOrPtrVectorTy()) &&
         (BitWidth % getBitWidth(FromTy->getScalarType(), Q.DL)) == 0)
-      return isKnownNonZero(I->getOperand(0), Q, Depth);
+      return isKnownNonZero(I->getOperand(0), Q, MaxRecurse);
   } break;
   case Instruction::IntToPtr:
     // Note that we have to take special care to avoid looking through
@@ -3534,24 +3589,24 @@ static bool isKnownNonZeroFromOperator(const Operator *I,
     if (!isa<ScalableVectorType>(I->getType()) &&
         Q.DL.getTypeSizeInBits(I->getOperand(0)->getType()).getFixedValue() <=
             Q.DL.getTypeSizeInBits(I->getType()).getFixedValue())
-      return isKnownNonZero(I->getOperand(0), DemandedElts, Q, Depth);
+      return isKnownNonZero(I->getOperand(0), DemandedElts, Q, MaxRecurse);
     break;
   case Instruction::PtrToAddr:
     // isKnownNonZero() for pointers refers to the address bits being non-zero,
     // so we can directly forward.
-    return isKnownNonZero(I->getOperand(0), DemandedElts, Q, Depth);
+    return isKnownNonZero(I->getOperand(0), DemandedElts, Q, MaxRecurse);
   case Instruction::PtrToInt:
     // For inttoptr, make sure the result size is >= the address size. If the
     // address is non-zero, any larger value is also non-zero.
     if (Q.DL.getAddressSizeInBits(I->getOperand(0)->getType()) <=
         I->getType()->getScalarSizeInBits())
-      return isKnownNonZero(I->getOperand(0), DemandedElts, Q, Depth);
+      return isKnownNonZero(I->getOperand(0), DemandedElts, Q, MaxRecurse);
     break;
   case Instruction::Trunc:
     // nuw/nsw trunc preserves zero/non-zero status of input.
     if (auto *TI = dyn_cast<TruncInst>(I))
       if (TI->hasNoSignedWrap() || TI->hasNoUnsignedWrap())
-        return isKnownNonZero(TI->getOperand(0), DemandedElts, Q, Depth);
+        return isKnownNonZero(TI->getOperand(0), DemandedElts, Q, MaxRecurse);
     break;
 
   // Iff x - y != 0, then x ^ y != 0
@@ -3559,49 +3614,49 @@ static bool isKnownNonZeroFromOperator(const Operator *I,
   case Instruction::Xor:
   case Instruction::Sub:
     return isNonZeroSub(DemandedElts, Q, BitWidth, I->getOperand(0),
-                        I->getOperand(1), Depth);
+                        I->getOperand(1), MaxRecurse);
   case Instruction::Or:
     // (X | (X != 0)) is non zero
     if (matchOpWithOpEqZero(I->getOperand(0), I->getOperand(1)))
       return true;
     // X | Y != 0 if X != Y.
     if (isKnownNonEqual(I->getOperand(0), I->getOperand(1), DemandedElts, Q,
-                        Depth))
+                        MaxRecurse))
       return true;
     // X | Y != 0 if X != 0 or Y != 0.
-    return isKnownNonZero(I->getOperand(1), DemandedElts, Q, Depth) ||
-           isKnownNonZero(I->getOperand(0), DemandedElts, Q, Depth);
+    return isKnownNonZero(I->getOperand(1), DemandedElts, Q, MaxRecurse) ||
+           isKnownNonZero(I->getOperand(0), DemandedElts, Q, MaxRecurse);
   case Instruction::SExt:
   case Instruction::ZExt:
     // ext X != 0 if X != 0.
-    return isKnownNonZero(I->getOperand(0), DemandedElts, Q, Depth);
+    return isKnownNonZero(I->getOperand(0), DemandedElts, Q, MaxRecurse);
 
   case Instruction::Shl: {
     // shl nsw/nuw can't remove any non-zero bits.
     const OverflowingBinaryOperator *BO = cast<OverflowingBinaryOperator>(I);
     if (Q.IIQ.hasNoUnsignedWrap(BO) || Q.IIQ.hasNoSignedWrap(BO))
-      return isKnownNonZero(I->getOperand(0), DemandedElts, Q, Depth);
+      return isKnownNonZero(I->getOperand(0), DemandedElts, Q, MaxRecurse);
 
     // shl X, Y != 0 if X is odd.  Note that the value of the shift is undefined
     // if the lowest bit is shifted off the end.
     KnownBits Known(BitWidth);
-    computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, Depth);
+    computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, MaxRecurse);
     if (Known.One[0])
       return true;
 
-    return isNonZeroShift(I, DemandedElts, Q, Known, Depth);
+    return isNonZeroShift(I, DemandedElts, Q, Known, MaxRecurse);
   }
   case Instruction::LShr:
   case Instruction::AShr: {
     // shr exact can only shift out zero bits.
     const PossiblyExactOperator *BO = cast<PossiblyExactOperator>(I);
     if (BO->isExact())
-      return isKnownNonZero(I->getOperand(0), DemandedElts, Q, Depth);
+      return isKnownNonZero(I->getOperand(0), DemandedElts, Q, MaxRecurse);
 
     // shr X, Y != 0 if X is negative.  Note that the value of the shift is not
     // defined if the sign bit is shifted off the end.
     KnownBits Known =
-        computeKnownBits(I->getOperand(0), DemandedElts, Q, Depth);
+        computeKnownBits(I->getOperand(0), DemandedElts, Q, MaxRecurse);
     if (Known.isNegative())
       return true;
 
@@ -3609,35 +3664,35 @@ static bool isKnownNonZeroFromOperator(const Operator *I,
     // position >= C, because the sum >= max(A, B).
     Value *A, *B;
     uint64_t C;
-    if (Depth + 1 < MaxAnalysisRecursionDepth &&
+    if (MaxRecurse > 1 &&
         match(I->getOperand(0), m_NUWAdd(m_Value(A), m_Value(B))) &&
         match(I->getOperand(1), m_ShiftAmt(C))) {
-      KnownBits KnownA = computeKnownBits(A, DemandedElts, Q, Depth + 1);
+      KnownBits KnownA = computeKnownBits(A, DemandedElts, Q, MaxRecurse - 1);
       if (!KnownA.One.lshr(C).isZero())
         return true;
-      KnownBits KnownB = computeKnownBits(B, DemandedElts, Q, Depth + 1);
+      KnownBits KnownB = computeKnownBits(B, DemandedElts, Q, MaxRecurse - 1);
       if (!KnownB.One.lshr(C).isZero())
         return true;
     }
 
-    return isNonZeroShift(I, DemandedElts, Q, Known, Depth);
+    return isNonZeroShift(I, DemandedElts, Q, Known, MaxRecurse);
   }
   case Instruction::UDiv:
   case Instruction::SDiv: {
     // X / Y
     // div exact can only produce a zero if the dividend is zero.
     if (cast<PossiblyExactOperator>(I)->isExact())
-      return isKnownNonZero(I->getOperand(0), DemandedElts, Q, Depth);
+      return isKnownNonZero(I->getOperand(0), DemandedElts, Q, MaxRecurse);
 
     KnownBits XKnown =
-        computeKnownBits(I->getOperand(0), DemandedElts, Q, Depth);
+        computeKnownBits(I->getOperand(0), DemandedElts, Q, MaxRecurse);
     // If X is fully unknown we won't be able to figure anything out so don't
     // both computing knownbits for Y.
     if (XKnown.isUnknown())
       return false;
 
     KnownBits YKnown =
-        computeKnownBits(I->getOperand(1), DemandedElts, Q, Depth);
+        computeKnownBits(I->getOperand(1), DemandedElts, Q, MaxRecurse);
     if (I->getOpcode() == Instruction::SDiv) {
       // For signed division need to compare abs value of the operands.
       XKnown = XKnown.abs(/*IntMinIsPoison*/ false);
@@ -3657,13 +3712,13 @@ static bool isKnownNonZeroFromOperator(const Operator *I,
     auto *BO = cast<OverflowingBinaryOperator>(I);
     return isNonZeroAdd(DemandedElts, Q, BitWidth, I->getOperand(0),
                         I->getOperand(1), Q.IIQ.hasNoSignedWrap(BO),
-                        Q.IIQ.hasNoUnsignedWrap(BO), Depth);
+                        Q.IIQ.hasNoUnsignedWrap(BO), MaxRecurse);
   }
   case Instruction::Mul: {
     const OverflowingBinaryOperator *BO = cast<OverflowingBinaryOperator>(I);
     return isNonZeroMul(DemandedElts, Q, BitWidth, I->getOperand(0),
                         I->getOperand(1), Q.IIQ.hasNoSignedWrap(BO),
-                        Q.IIQ.hasNoUnsignedWrap(BO), Depth);
+                        Q.IIQ.hasNoUnsignedWrap(BO), MaxRecurse);
   }
   case Instruction::Select: {
     // (C ? X : Y) != 0 if X != 0 and Y != 0.
@@ -3676,7 +3731,7 @@ static bool isKnownNonZeroFromOperator(const Operator *I,
       Value *Op;
       Op = IsTrueArm ? I->getOperand(1) : I->getOperand(2);
       // Op is trivially non-zero.
-      if (isKnownNonZero(Op, DemandedElts, Q, Depth))
+      if (isKnownNonZero(Op, DemandedElts, Q, MaxRecurse))
         return true;
 
       // The condition of the select dominates the true/false arm. Check if the
@@ -3704,7 +3759,7 @@ static bool isKnownNonZeroFromOperator(const Operator *I,
 
     // Check if all incoming values are non-zero using recursion.
     SimplifyQuery RecQ = Q.getWithoutCondContext();
-    unsigned NewDepth = std::max(Depth, MaxAnalysisRecursionDepth - 1);
+    unsigned NewDepth = std::min(MaxRecurse, 1u);
     return llvm::all_of(PN->operands(), [&](const Use &U) {
       if (U.get() == PN)
         return true;
@@ -3753,9 +3808,9 @@ static bool isKnownNonZeroFromOperator(const Operator *I,
 
     // Result is zero if Elt is non-zero and rest of the demanded elts in Vec
     // are non-zero.
-    return (SkipElt || isKnownNonZero(Elt, Q, Depth)) &&
+    return (SkipElt || isKnownNonZero(Elt, Q, MaxRecurse)) &&
            (DemandedVecElts.isZero() ||
-            isKnownNonZero(Vec, DemandedVecElts, Q, Depth));
+            isKnownNonZero(Vec, DemandedVecElts, Q, MaxRecurse));
   }
   case Instruction::ExtractElement:
     if (const auto *EEI = dyn_cast<ExtractElementInst>(I)) {
@@ -3767,7 +3822,7 @@ static bool isKnownNonZeroFromOperator(const Operator *I,
         APInt DemandedVecElts = APInt::getAllOnes(NumElts);
         if (CIdx && CIdx->getValue().ult(NumElts))
           DemandedVecElts = APInt::getOneBitSet(NumElts, CIdx->getZExtValue());
-        return isKnownNonZero(Vec, DemandedVecElts, Q, Depth);
+        return isKnownNonZero(Vec, DemandedVecElts, Q, MaxRecurse);
       }
     }
     break;
@@ -3782,14 +3837,14 @@ static bool isKnownNonZeroFromOperator(const Operator *I,
       break;
     // If demanded elements for both vecs are non-zero, the shuffle is non-zero.
     return (DemandedRHS.isZero() ||
-            isKnownNonZero(Shuf->getOperand(1), DemandedRHS, Q, Depth)) &&
+            isKnownNonZero(Shuf->getOperand(1), DemandedRHS, Q, MaxRecurse)) &&
            (DemandedLHS.isZero() ||
-            isKnownNonZero(Shuf->getOperand(0), DemandedLHS, Q, Depth));
+            isKnownNonZero(Shuf->getOperand(0), DemandedLHS, Q, MaxRecurse));
   }
   case Instruction::Freeze:
-    return isKnownNonZero(I->getOperand(0), Q, Depth) &&
+    return isKnownNonZero(I->getOperand(0), Q, MaxRecurse) &&
            isGuaranteedNotToBePoison(I->getOperand(0), Q.AC, Q.CtxI, Q.DT,
-                                     Depth);
+                                     MaxRecurse);
   case Instruction::Load: {
     auto *LI = cast<LoadInst>(I);
     // A Load tagged with nonnull or dereferenceable with null pointer undefined
@@ -3817,14 +3872,14 @@ static bool isKnownNonZeroFromOperator(const Operator *I,
         return isNonZeroAdd(DemandedElts, Q, BitWidth, WO->getArgOperand(0),
                             WO->getArgOperand(1),
                             /*NSW=*/false,
-                            /*NUW=*/false, Depth);
+                            /*NUW=*/false, MaxRecurse);
       case Instruction::Sub:
         return isNonZeroSub(DemandedElts, Q, BitWidth, WO->getArgOperand(0),
-                            WO->getArgOperand(1), Depth);
+                            WO->getArgOperand(1), MaxRecurse);
       case Instruction::Mul:
         return isNonZeroMul(DemandedElts, Q, BitWidth, WO->getArgOperand(0),
                             WO->getArgOperand(1),
-                            /*NSW=*/false, /*NUW=*/false, Depth);
+                            /*NSW=*/false, /*NUW=*/false, MaxRecurse);
         break;
       }
     }
@@ -3839,7 +3894,7 @@ static bool isKnownNonZeroFromOperator(const Operator *I,
       if (I->getType()->isPointerTy())
         if (const auto *RP = getArgumentAliasingToReturnedPointer(
                 Call, /*MustPreserveOffset=*/true))
-          return isKnownNonZero(RP, Q, Depth);
+          return isKnownNonZero(RP, Q, MaxRecurse);
     } else {
       if (MDNode *Ranges = Q.IIQ.getMetadata(Call, LLVMContext::MD_range))
         return rangeMetadataExcludesValue(Ranges, APInt::getZero(BitWidth));
@@ -3849,7 +3904,7 @@ static bool isKnownNonZeroFromOperator(const Operator *I,
           return true;
       }
       if (const Value *RV = Call->getReturnedArgOperand())
-        if (RV->getType() == I->getType() && isKnownNonZero(RV, Q, Depth))
+        if (RV->getType() == I->getType() && isKnownNonZero(RV, Q, MaxRecurse))
           return true;
     }
 
@@ -3861,7 +3916,8 @@ static bool isKnownNonZeroFromOperator(const Operator *I,
       case Intrinsic::bitreverse:
       case Intrinsic::bswap:
       case Intrinsic::ctpop:
-        return isKnownNonZero(II->getArgOperand(0), DemandedElts, Q, Depth);
+        return isKnownNonZero(II->getArgOperand(0), DemandedElts, Q,
+                              MaxRecurse);
         // NB: We don't do usub_sat here as in any case we can prove its
         // non-zero, we will fold it to `sub nuw` in InstCombine.
       case Intrinsic::ssub_sat:
@@ -3871,22 +3927,22 @@ static bool isKnownNonZeroFromOperator(const Operator *I,
         if (BitWidth == 1)
           return false;
         return isNonZeroSub(DemandedElts, Q, BitWidth, II->getArgOperand(0),
-                            II->getArgOperand(1), Depth);
+                            II->getArgOperand(1), MaxRecurse);
       case Intrinsic::sadd_sat:
         return isNonZeroAdd(DemandedElts, Q, BitWidth, II->getArgOperand(0),
                             II->getArgOperand(1),
-                            /*NSW=*/true, /* NUW=*/false, Depth);
+                            /*NSW=*/true, /* NUW=*/false, MaxRecurse);
         // Vec reverse preserves zero/non-zero status from input vec.
       case Intrinsic::vector_reverse:
         return isKnownNonZero(II->getArgOperand(0), DemandedElts.reverseBits(),
-                              Q, Depth);
+                              Q, MaxRecurse);
         // umin/smin/smax/smin/or of all non-zero elements is always non-zero.
       case Intrinsic::vector_reduce_or:
       case Intrinsic::vector_reduce_umax:
       case Intrinsic::vector_reduce_umin:
       case Intrinsic::vector_reduce_smax:
       case Intrinsic::vector_reduce_smin:
-        return isKnownNonZero(II->getArgOperand(0), Q, Depth);
+        return isKnownNonZero(II->getArgOperand(0), Q, MaxRecurse);
       case Intrinsic::umax:
       case Intrinsic::uadd_sat:
         // umax(X, (X != 0)) is non zero
@@ -3894,8 +3950,10 @@ static bool isKnownNonZeroFromOperator(const Operator *I,
         if (matchOpWithOpEqZero(II->getArgOperand(0), II->getArgOperand(1)))
           return true;
 
-        return isKnownNonZero(II->getArgOperand(1), DemandedElts, Q, Depth) ||
-               isKnownNonZero(II->getArgOperand(0), DemandedElts, Q, Depth);
+        return isKnownNonZero(II->getArgOperand(1), DemandedElts, Q,
+                              MaxRecurse) ||
+               isKnownNonZero(II->getArgOperand(0), DemandedElts, Q,
+                              MaxRecurse);
       case Intrinsic::smax: {
         // If either arg is strictly positive the result is non-zero. Otherwise
         // the result is non-zero if both ops are non-zero.
@@ -3903,18 +3961,18 @@ static bool isKnownNonZeroFromOperator(const Operator *I,
                              const KnownBits &OpKnown) {
           if (!OpNonZero.has_value())
             OpNonZero = OpKnown.isNonZero() ||
-                        isKnownNonZero(Op, DemandedElts, Q, Depth);
+                        isKnownNonZero(Op, DemandedElts, Q, MaxRecurse);
           return *OpNonZero;
         };
         // Avoid re-computing isKnownNonZero.
         std::optional<bool> Op0NonZero, Op1NonZero;
         KnownBits Op1Known =
-            computeKnownBits(II->getArgOperand(1), DemandedElts, Q, Depth);
+            computeKnownBits(II->getArgOperand(1), DemandedElts, Q, MaxRecurse);
         if (Op1Known.isNonNegative() &&
             IsNonZero(II->getArgOperand(1), Op1NonZero, Op1Known))
           return true;
         KnownBits Op0Known =
-            computeKnownBits(II->getArgOperand(0), DemandedElts, Q, Depth);
+            computeKnownBits(II->getArgOperand(0), DemandedElts, Q, MaxRecurse);
         if (Op0Known.isNonNegative() &&
             IsNonZero(II->getArgOperand(0), Op0NonZero, Op0Known))
           return true;
@@ -3925,11 +3983,11 @@ static bool isKnownNonZeroFromOperator(const Operator *I,
         // If either arg is negative the result is non-zero. Otherwise
         // the result is non-zero if both ops are non-zero.
         KnownBits Op1Known =
-            computeKnownBits(II->getArgOperand(1), DemandedElts, Q, Depth);
+            computeKnownBits(II->getArgOperand(1), DemandedElts, Q, MaxRecurse);
         if (Op1Known.isNegative())
           return true;
         KnownBits Op0Known =
-            computeKnownBits(II->getArgOperand(0), DemandedElts, Q, Depth);
+            computeKnownBits(II->getArgOperand(0), DemandedElts, Q, MaxRecurse);
         if (Op0Known.isNegative())
           return true;
 
@@ -3938,24 +3996,29 @@ static bool isKnownNonZeroFromOperator(const Operator *I,
       }
         [[fallthrough]];
       case Intrinsic::umin:
-        return isKnownNonZero(II->getArgOperand(0), DemandedElts, Q, Depth) &&
-               isKnownNonZero(II->getArgOperand(1), DemandedElts, Q, Depth);
+        return isKnownNonZero(II->getArgOperand(0), DemandedElts, Q,
+                              MaxRecurse) &&
+               isKnownNonZero(II->getArgOperand(1), DemandedElts, Q,
+                              MaxRecurse);
       case Intrinsic::cttz:
-        return computeKnownBits(II->getArgOperand(0), DemandedElts, Q, Depth)
+        return computeKnownBits(II->getArgOperand(0), DemandedElts, Q,
+                                MaxRecurse)
             .Zero[0];
       case Intrinsic::ctlz:
-        return computeKnownBits(II->getArgOperand(0), DemandedElts, Q, Depth)
+        return computeKnownBits(II->getArgOperand(0), DemandedElts, Q,
+                                MaxRecurse)
             .isNonNegative();
       case Intrinsic::fshr:
       case Intrinsic::fshl:
         // If Op0 == Op1, this is a rotate. rotate(x, y) != 0 iff x != 0.
         if (II->getArgOperand(0) == II->getArgOperand(1))
-          return isKnownNonZero(II->getArgOperand(0), DemandedElts, Q, Depth);
+          return isKnownNonZero(II->getArgOperand(0), DemandedElts, Q,
+                                MaxRecurse);
         break;
       case Intrinsic::vscale:
         return true;
       case Intrinsic::experimental_get_vector_length:
-        return isKnownNonZero(I->getOperand(0), Q, Depth);
+        return isKnownNonZero(I->getOperand(0), Q, MaxRecurse);
       default:
         break;
       }
@@ -3967,7 +4030,7 @@ static bool isKnownNonZeroFromOperator(const Operator *I,
   }
 
   KnownBits Known(BitWidth);
-  computeKnownBits(I, DemandedElts, Known, Q, Depth);
+  computeKnownBits(I, DemandedElts, Known, Q, MaxRecurse);
   return Known.One != 0;
 }
 
@@ -3979,11 +4042,11 @@ static bool isKnownNonZeroFromOperator(const Operator *I,
 /// Supports values with integer or pointer type and vectors of integers or
 /// pointers.
 bool isKnownNonZero(const Value *V, const APInt &DemandedElts,
-                    const SimplifyQuery &Q, unsigned Depth) {
+                    const SimplifyQuery &Q, unsigned MaxRecurse) {
   Type *Ty = V->getType();
 
 #ifndef NDEBUG
-  assert(Depth <= MaxAnalysisRecursionDepth && "Limit Search Depth");
+  assert(MaxRecurse <= MaxAnalysisRecursionDepth && "Limit Search Depth");
 
   if (auto *FVTy = dyn_cast<FixedVectorType>(Ty)) {
     assert(
@@ -4019,7 +4082,7 @@ bool isKnownNonZero(const Value *V, const APInt &DemandedElts,
 
     // Constant ptrauth can be null, iff the base pointer can be.
     if (auto *CPA = dyn_cast<ConstantPtrAuth>(V))
-      return isKnownNonZero(CPA->getPointer(), DemandedElts, Q, Depth);
+      return isKnownNonZero(CPA->getPointer(), DemandedElts, Q, MaxRecurse);
 
     // A global variable is non null unless extern weak or an absolute symbol
     // reference. An alias is also excluded, as it may resolve to a weak
@@ -4050,7 +4113,7 @@ bool isKnownNonZero(const Value *V, const APInt &DemandedElts,
     return true;
 
   // Some of the tests below are recursive, so bail out if we hit the limit.
-  if (Depth++ >= MaxAnalysisRecursionDepth)
+  if (MaxRecurse-- == 0)
     return false;
 
   // Check for pointer simplifications.
@@ -4069,7 +4132,7 @@ bool isKnownNonZero(const Value *V, const APInt &DemandedElts,
   }
 
   if (const auto *I = dyn_cast<Operator>(V))
-    if (isKnownNonZeroFromOperator(I, DemandedElts, Q, Depth))
+    if (isKnownNonZeroFromOperator(I, DemandedElts, Q, MaxRecurse))
       return true;
 
   if (!isa<Constant>(V) &&
@@ -4077,17 +4140,17 @@ bool isKnownNonZero(const Value *V, const APInt &DemandedElts,
     return true;
 
   if (const Value *Stripped = stripNullTest(V))
-    return isKnownNonZero(Stripped, DemandedElts, Q, Depth);
+    return isKnownNonZero(Stripped, DemandedElts, Q, MaxRecurse);
 
   return false;
 }
 
 bool llvm::isKnownNonZero(const Value *V, const SimplifyQuery &Q,
-                          unsigned Depth) {
+                          unsigned MaxRecurse) {
   auto *FVTy = dyn_cast<FixedVectorType>(V->getType());
   APInt DemandedElts =
       FVTy ? APInt::getAllOnes(FVTy->getNumElements()) : APInt(1, 1);
-  return ::isKnownNonZero(V, DemandedElts, Q, Depth);
+  return ::isKnownNonZero(V, DemandedElts, Q, MaxRecurse);
 }
 
 /// If the pair of operators are the same invertible function, return the
@@ -4215,7 +4278,8 @@ getInvertibleOperands(const Operator *Op1,
 /// implies V2 != V1.
 static bool isModifyingBinopOfNonZero(const Value *V1, const Value *V2,
                                       const APInt &DemandedElts,
-                                      const SimplifyQuery &Q, unsigned Depth) {
+                                      const SimplifyQuery &Q,
+                                      unsigned MaxRecurse) {
   const BinaryOperator *BO = dyn_cast<BinaryOperator>(V1);
   if (!BO)
     return false;
@@ -4235,7 +4299,7 @@ static bool isModifyingBinopOfNonZero(const Value *V1, const Value *V2,
       Op = BO->getOperand(0);
     else
       return false;
-    return isKnownNonZero(Op, DemandedElts, Q, Depth + 1);
+    return isKnownNonZero(Op, DemandedElts, Q, MaxRecurse - 1);
   }
   return false;
 }
@@ -4244,13 +4308,13 @@ static bool isModifyingBinopOfNonZero(const Value *V1, const Value *V2,
 /// the multiplication is nuw or nsw.
 static bool isNonEqualMul(const Value *V1, const Value *V2,
                           const APInt &DemandedElts, const SimplifyQuery &Q,
-                          unsigned Depth) {
+                          unsigned MaxRecurse) {
   if (auto *OBO = dyn_cast<OverflowingBinaryOperator>(V2)) {
     const APInt *C;
     return match(OBO, m_Mul(m_Specific(V1), m_APInt(C))) &&
            (OBO->hasNoUnsignedWrap() || OBO->hasNoSignedWrap()) &&
            !C->isZero() && !C->isOne() &&
-           isKnownNonZero(V1, DemandedElts, Q, Depth + 1);
+           isKnownNonZero(V1, DemandedElts, Q, MaxRecurse - 1);
   }
   return false;
 }
@@ -4259,19 +4323,19 @@ static bool isNonEqualMul(const Value *V1, const Value *V2,
 /// the shift is nuw or nsw.
 static bool isNonEqualShl(const Value *V1, const Value *V2,
                           const APInt &DemandedElts, const SimplifyQuery &Q,
-                          unsigned Depth) {
+                          unsigned MaxRecurse) {
   if (auto *OBO = dyn_cast<OverflowingBinaryOperator>(V2)) {
     const APInt *C;
     return match(OBO, m_Shl(m_Specific(V1), m_APInt(C))) &&
            (OBO->hasNoUnsignedWrap() || OBO->hasNoSignedWrap()) &&
-           !C->isZero() && isKnownNonZero(V1, DemandedElts, Q, Depth + 1);
+           !C->isZero() && isKnownNonZero(V1, DemandedElts, Q, MaxRecurse - 1);
   }
   return false;
 }
 
 static bool isNonEqualPHIs(const PHINode *PN1, const PHINode *PN2,
                            const APInt &DemandedElts, const SimplifyQuery &Q,
-                           unsigned Depth) {
+                           unsigned MaxRecurse) {
   // Check two PHIs are in same block.
   if (PN1->getParent() != PN2->getParent())
     return false;
@@ -4293,7 +4357,7 @@ static bool isNonEqualPHIs(const PHINode *PN1, const PHINode *PN2,
 
     SimplifyQuery RecQ = Q.getWithoutCondContext();
     RecQ.CtxI = IncomBB->getTerminator();
-    if (!isKnownNonEqual(IV1, IV2, DemandedElts, RecQ, Depth + 1))
+    if (!isKnownNonEqual(IV1, IV2, DemandedElts, RecQ, MaxRecurse - 1))
       return false;
     UsedFullRecursion = true;
   }
@@ -4302,7 +4366,7 @@ static bool isNonEqualPHIs(const PHINode *PN1, const PHINode *PN2,
 
 static bool isNonEqualSelect(const Value *V1, const Value *V2,
                              const APInt &DemandedElts, const SimplifyQuery &Q,
-                             unsigned Depth) {
+                             unsigned MaxRecurse) {
   const SelectInst *SI1 = dyn_cast<SelectInst>(V1);
   if (!SI1)
     return false;
@@ -4312,12 +4376,14 @@ static bool isNonEqualSelect(const Value *V1, const Value *V2,
     const Value *Cond2 = SI2->getCondition();
     if (Cond1 == Cond2)
       return isKnownNonEqual(SI1->getTrueValue(), SI2->getTrueValue(),
-                             DemandedElts, Q, Depth + 1) &&
+                             DemandedElts, Q, MaxRecurse - 1) &&
              isKnownNonEqual(SI1->getFalseValue(), SI2->getFalseValue(),
-                             DemandedElts, Q, Depth + 1);
+                             DemandedElts, Q, MaxRecurse - 1);
   }
-  return isKnownNonEqual(SI1->getTrueValue(), V2, DemandedElts, Q, Depth + 1) &&
-         isKnownNonEqual(SI1->getFalseValue(), V2, DemandedElts, Q, Depth + 1);
+  return isKnownNonEqual(SI1->getTrueValue(), V2, DemandedElts, Q,
+                         MaxRecurse - 1) &&
+         isKnownNonEqual(SI1->getFalseValue(), V2, DemandedElts, Q,
+                         MaxRecurse - 1);
 }
 
 // Check to see if A is both a GEP and is the incoming value for a PHI in the
@@ -4373,7 +4439,8 @@ static bool isNonEqualPointersWithRecursiveGEP(const Value *A, const Value *B,
 }
 
 static bool isKnownNonEqualFromContext(const Value *V1, const Value *V2,
-                                       const SimplifyQuery &Q, unsigned Depth) {
+                                       const SimplifyQuery &Q,
+                                       unsigned MaxRecurse) {
   if (!Q.CtxI)
     return false;
 
@@ -4385,14 +4452,14 @@ static bool isKnownNonEqualFromContext(const Value *V1, const Value *V2,
         BasicBlockEdge Edge0(BI->getParent(), BI->getSuccessor(0));
         if (Q.DT->dominates(Edge0, Q.CtxI->getParent()) &&
             isImpliedCondition(Cond, ICmpInst::ICMP_NE, V1, V2, Q.DL,
-                               /*LHSIsTrue=*/true, Depth)
+                               /*LHSIsTrue=*/true, MaxRecurse)
                 .value_or(false))
           return true;
 
         BasicBlockEdge Edge1(BI->getParent(), BI->getSuccessor(1));
         if (Q.DT->dominates(Edge1, Q.CtxI->getParent()) &&
             isImpliedCondition(Cond, ICmpInst::ICMP_NE, V1, V2, Q.DL,
-                               /*LHSIsTrue=*/false, Depth)
+                               /*LHSIsTrue=*/false, MaxRecurse)
                 .value_or(false))
           return true;
       }
@@ -4420,7 +4487,7 @@ static bool isKnownNonEqualFromContext(const Value *V1, const Value *V2,
            "must be an assume intrinsic");
 
     if (isImpliedCondition(I->getArgOperand(0), ICmpInst::ICMP_NE, V1, V2, Q.DL,
-                           /*LHSIsTrue=*/true, Depth)
+                           /*LHSIsTrue=*/true, MaxRecurse)
             .value_or(false) &&
         isValidAssumeForContext(I, Q))
       return true;
@@ -4448,14 +4515,14 @@ static bool isNonEqualURem(const Value *X, const Value *Rem,
 /// Return true if it is known that V1 != V2.
 static bool isKnownNonEqual(const Value *V1, const Value *V2,
                             const APInt &DemandedElts, const SimplifyQuery &Q,
-                            unsigned Depth) {
+                            unsigned MaxRecurse) {
   if (V1 == V2)
     return false;
   if (V1->getType() != V2->getType())
     // We can't look through casts yet.
     return false;
 
-  if (Depth >= MaxAnalysisRecursionDepth)
+  if (MaxRecurse == 0)
     return false;
 
   // See if we can recurse through (exactly one of) our operands.  This
@@ -4466,43 +4533,43 @@ static bool isKnownNonEqual(const Value *V1, const Value *V2,
   if (O1 && O2 && O1->getOpcode() == O2->getOpcode()) {
     if (auto Values = getInvertibleOperands(O1, O2))
       return isKnownNonEqual(Values->first, Values->second, DemandedElts, Q,
-                             Depth + 1);
+                             MaxRecurse - 1);
 
     if (const PHINode *PN1 = dyn_cast<PHINode>(V1)) {
       const PHINode *PN2 = cast<PHINode>(V2);
       // FIXME: This is missing a generalization to handle the case where one is
       // a PHI and another one isn't.
-      if (isNonEqualPHIs(PN1, PN2, DemandedElts, Q, Depth))
+      if (isNonEqualPHIs(PN1, PN2, DemandedElts, Q, MaxRecurse))
         return true;
     };
   }
 
-  if (isModifyingBinopOfNonZero(V1, V2, DemandedElts, Q, Depth) ||
-      isModifyingBinopOfNonZero(V2, V1, DemandedElts, Q, Depth))
+  if (isModifyingBinopOfNonZero(V1, V2, DemandedElts, Q, MaxRecurse) ||
+      isModifyingBinopOfNonZero(V2, V1, DemandedElts, Q, MaxRecurse))
     return true;
 
-  if (isNonEqualMul(V1, V2, DemandedElts, Q, Depth) ||
-      isNonEqualMul(V2, V1, DemandedElts, Q, Depth))
+  if (isNonEqualMul(V1, V2, DemandedElts, Q, MaxRecurse) ||
+      isNonEqualMul(V2, V1, DemandedElts, Q, MaxRecurse))
     return true;
 
-  if (isNonEqualShl(V1, V2, DemandedElts, Q, Depth) ||
-      isNonEqualShl(V2, V1, DemandedElts, Q, Depth))
+  if (isNonEqualShl(V1, V2, DemandedElts, Q, MaxRecurse) ||
+      isNonEqualShl(V2, V1, DemandedElts, Q, MaxRecurse))
     return true;
 
   if (V1->getType()->isIntOrIntVectorTy()) {
     // Are any known bits in V1 contradictory to known bits in V2? If V1
     // has a known zero where V2 has a known one, they must not be equal.
-    KnownBits Known1 = computeKnownBits(V1, DemandedElts, Q, Depth);
+    KnownBits Known1 = computeKnownBits(V1, DemandedElts, Q, MaxRecurse);
     if (!Known1.isUnknown()) {
-      KnownBits Known2 = computeKnownBits(V2, DemandedElts, Q, Depth);
+      KnownBits Known2 = computeKnownBits(V2, DemandedElts, Q, MaxRecurse);
       if (Known1.Zero.intersects(Known2.One) ||
           Known2.Zero.intersects(Known1.One))
         return true;
     }
   }
 
-  if (isNonEqualSelect(V1, V2, DemandedElts, Q, Depth) ||
-      isNonEqualSelect(V2, V1, DemandedElts, Q, Depth))
+  if (isNonEqualSelect(V1, V2, DemandedElts, Q, MaxRecurse) ||
+      isNonEqualSelect(V2, V1, DemandedElts, Q, MaxRecurse))
     return true;
 
   if (isNonEqualPointersWithRecursiveGEP(V1, V2, Q) ||
@@ -4514,12 +4581,12 @@ static bool isKnownNonEqual(const Value *V1, const Value *V2,
   // Check PtrToInt type matches the pointer size.
   if (match(V1, m_PtrToIntSameSize(Q.DL, m_Value(A))) &&
       match(V2, m_PtrToIntSameSize(Q.DL, m_Value(B))))
-    return isKnownNonEqual(A, B, DemandedElts, Q, Depth + 1);
+    return isKnownNonEqual(A, B, DemandedElts, Q, MaxRecurse - 1);
 
   if (isNonEqualURem(V1, V2, Q) || isNonEqualURem(V2, V1, Q))
     return true;
 
-  if (isKnownNonEqualFromContext(V1, V2, Q, Depth))
+  if (isKnownNonEqualFromContext(V1, V2, Q, MaxRecurse))
     return true;
 
   return false;
@@ -4554,11 +4621,13 @@ static unsigned computeNumSignBitsVectorConstant(const Value *V,
 
 static unsigned computeNumSignBitsImpl(const Value *V,
                                        const APInt &DemandedElts,
-                                       const SimplifyQuery &Q, unsigned Depth);
+                                       const SimplifyQuery &Q,
+                                       unsigned MaxRecurse);
 
 static unsigned computeNumSignBits(const Value *V, const APInt &DemandedElts,
-                                   const SimplifyQuery &Q, unsigned Depth) {
-  unsigned Result = computeNumSignBitsImpl(V, DemandedElts, Q, Depth);
+                                   const SimplifyQuery &Q,
+                                   unsigned MaxRecurse) {
+  unsigned Result = computeNumSignBitsImpl(V, DemandedElts, Q, MaxRecurse);
   assert(Result > 0 && "At least one sign bit needs to be present!");
   return Result;
 }
@@ -4572,10 +4641,11 @@ static unsigned computeNumSignBits(const Value *V, const APInt &DemandedElts,
 /// elements in the vector specified by DemandedElts.
 static unsigned computeNumSignBitsImpl(const Value *V,
                                        const APInt &DemandedElts,
-                                       const SimplifyQuery &Q, unsigned Depth) {
+                                       const SimplifyQuery &Q,
+                                       unsigned MaxRecurse) {
   Type *Ty = V->getType();
 #ifndef NDEBUG
-  assert(Depth <= MaxAnalysisRecursionDepth && "Limit Search Depth");
+  assert(MaxRecurse <= MaxAnalysisRecursionDepth && "Limit Search Depth");
 
   if (auto *FVTy = dyn_cast<FixedVectorType>(Ty)) {
     assert(
@@ -4602,7 +4672,7 @@ static unsigned computeNumSignBitsImpl(const Value *V,
   // Note that ConstantInt is handled by the general computeKnownBits case
   // below.
 
-  if (Depth == MaxAnalysisRecursionDepth)
+  if (MaxRecurse == 0)
     return 1;
 
   if (auto *U = dyn_cast<Operator>(V)) {
@@ -4630,7 +4700,7 @@ static unsigned computeNumSignBitsImpl(const Value *V,
         unsigned Scale = SrcBits / TyBits;
         APInt SrcDemandedElts = APIntOps::ScaleBitMask(
             DemandedElts, DemandedElts.getBitWidth() / Scale);
-        Tmp = computeNumSignBits(Src, SrcDemandedElts, Q, Depth + 1);
+        Tmp = computeNumSignBits(Src, SrcDemandedElts, Q, MaxRecurse - 1);
         if (Tmp == SrcBits)
           return TyBits;
       }
@@ -4638,7 +4708,8 @@ static unsigned computeNumSignBitsImpl(const Value *V,
     }
     case Instruction::SExt:
       Tmp = TyBits - U->getOperand(0)->getType()->getScalarSizeInBits();
-      return computeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1) +
+      return computeNumSignBits(U->getOperand(0), DemandedElts, Q,
+                                MaxRecurse - 1) +
              Tmp;
 
     case Instruction::SDiv: {
@@ -4651,8 +4722,8 @@ static unsigned computeNumSignBitsImpl(const Value *V,
           break;
 
         // Calculate the incoming numerator bits.
-        unsigned NumBits =
-            computeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
+        unsigned NumBits = computeNumSignBits(U->getOperand(0), DemandedElts, Q,
+                                              MaxRecurse - 1);
 
         // Add floor(log(C)) bits to the numerator bits.
         return std::min(TyBits, NumBits + Denominator->logBase2());
@@ -4661,7 +4732,8 @@ static unsigned computeNumSignBitsImpl(const Value *V,
     }
 
     case Instruction::SRem: {
-      Tmp = computeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
+      Tmp =
+          computeNumSignBits(U->getOperand(0), DemandedElts, Q, MaxRecurse - 1);
 
       const APInt *Denominator;
       // srem X, C -> we know that the result is within [-C+1,C) when C is a
@@ -4692,7 +4764,8 @@ static unsigned computeNumSignBitsImpl(const Value *V,
     }
 
     case Instruction::AShr: {
-      Tmp = computeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
+      Tmp =
+          computeNumSignBits(U->getOperand(0), DemandedElts, Q, MaxRecurse - 1);
       // ashr X, C   -> adds C sign bits.  Vectors too.
       const APInt *ShAmt;
       if (match(U->getOperand(1), m_APInt(ShAmt))) {
@@ -4713,11 +4786,11 @@ static unsigned computeNumSignBitsImpl(const Value *V,
         // all extended bits are shifted out.
         if (match(U->getOperand(0), m_ZExt(m_Value(X))) &&
             ShAmt >= TyBits - X->getType()->getScalarSizeInBits()) {
-          Tmp = computeNumSignBits(X, DemandedElts, Q, Depth + 1);
+          Tmp = computeNumSignBits(X, DemandedElts, Q, MaxRecurse - 1);
           Tmp += TyBits - X->getType()->getScalarSizeInBits();
         } else
-          Tmp =
-              computeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
+          Tmp = computeNumSignBits(U->getOperand(0), DemandedElts, Q,
+                                   MaxRecurse - 1);
         if (ShAmt >= Tmp)
           break; // Shifted all sign bits out.
         return Tmp - ShAmt;
@@ -4728,9 +4801,11 @@ static unsigned computeNumSignBitsImpl(const Value *V,
     case Instruction::Or:
     case Instruction::Xor: // NOT is handled here.
       // Logical binary ops preserve the number of sign bits at the worst.
-      Tmp = computeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
+      Tmp =
+          computeNumSignBits(U->getOperand(0), DemandedElts, Q, MaxRecurse - 1);
       if (Tmp != 1) {
-        Tmp2 = computeNumSignBits(U->getOperand(1), DemandedElts, Q, Depth + 1);
+        Tmp2 = computeNumSignBits(U->getOperand(1), DemandedElts, Q,
+                                  MaxRecurse - 1);
         FirstAnswer = std::min(Tmp, Tmp2);
         // We computed what we know about the sign bits as our first
         // answer. Now proceed to the generic code that uses
@@ -4746,24 +4821,28 @@ static unsigned computeNumSignBitsImpl(const Value *V,
       if (isSignedMinMaxClamp(U, X, CLow, CHigh))
         return std::min(CLow->getNumSignBits(), CHigh->getNumSignBits());
 
-      Tmp = computeNumSignBits(U->getOperand(1), DemandedElts, Q, Depth + 1);
+      Tmp =
+          computeNumSignBits(U->getOperand(1), DemandedElts, Q, MaxRecurse - 1);
       if (Tmp == 1)
         break;
-      Tmp2 = computeNumSignBits(U->getOperand(2), DemandedElts, Q, Depth + 1);
+      Tmp2 =
+          computeNumSignBits(U->getOperand(2), DemandedElts, Q, MaxRecurse - 1);
       return std::min(Tmp, Tmp2);
     }
 
     case Instruction::Add:
       // Add can have at most one carry bit.  Thus we know that the output
       // is, at worst, one more bit than the inputs.
-      Tmp = computeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
+      Tmp =
+          computeNumSignBits(U->getOperand(0), DemandedElts, Q, MaxRecurse - 1);
       if (Tmp == 1) break;
 
       // Special case decrementing a value (ADD X, -1):
       if (const auto *CRHS = dyn_cast<Constant>(U->getOperand(1)))
         if (CRHS->isAllOnesValue()) {
           KnownBits Known(TyBits);
-          computeKnownBits(U->getOperand(0), DemandedElts, Known, Q, Depth + 1);
+          computeKnownBits(U->getOperand(0), DemandedElts, Known, Q,
+                           MaxRecurse - 1);
 
           // If the input is known to be 0 or 1, the output is 0/-1, which is
           // all sign bits set.
@@ -4776,13 +4855,15 @@ static unsigned computeNumSignBitsImpl(const Value *V,
             return Tmp;
         }
 
-      Tmp2 = computeNumSignBits(U->getOperand(1), DemandedElts, Q, Depth + 1);
+      Tmp2 =
+          computeNumSignBits(U->getOperand(1), DemandedElts, Q, MaxRecurse - 1);
       if (Tmp2 == 1)
         break;
       return std::min(Tmp, Tmp2) - 1;
 
     case Instruction::Sub:
-      Tmp2 = computeNumSignBits(U->getOperand(1), DemandedElts, Q, Depth + 1);
+      Tmp2 =
+          computeNumSignBits(U->getOperand(1), DemandedElts, Q, MaxRecurse - 1);
       if (Tmp2 == 1)
         break;
 
@@ -4790,7 +4871,8 @@ static unsigned computeNumSignBitsImpl(const Value *V,
       if (const auto *CLHS = dyn_cast<Constant>(U->getOperand(0)))
         if (CLHS->isNullValue()) {
           KnownBits Known(TyBits);
-          computeKnownBits(U->getOperand(1), DemandedElts, Known, Q, Depth + 1);
+          computeKnownBits(U->getOperand(1), DemandedElts, Known, Q,
+                           MaxRecurse - 1);
           // If the input is known to be 0 or 1, the output is 0/-1, which is
           // all sign bits set.
           if ((Known.Zero | 1).isAllOnes())
@@ -4807,7 +4889,8 @@ static unsigned computeNumSignBitsImpl(const Value *V,
 
       // Sub can have at most one carry bit.  Thus we know that the output
       // is, at worst, one more bit than the inputs.
-      Tmp = computeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
+      Tmp =
+          computeNumSignBits(U->getOperand(0), DemandedElts, Q, MaxRecurse - 1);
       if (Tmp == 1)
         break;
       return std::min(Tmp, Tmp2) - 1;
@@ -4816,11 +4899,11 @@ static unsigned computeNumSignBitsImpl(const Value *V,
       // The output of the Mul can be at most twice the valid bits in the
       // inputs.
       unsigned SignBitsOp0 =
-          computeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
+          computeNumSignBits(U->getOperand(0), DemandedElts, Q, MaxRecurse - 1);
       if (SignBitsOp0 == 1)
         break;
       unsigned SignBitsOp1 =
-          computeNumSignBits(U->getOperand(1), DemandedElts, Q, Depth + 1);
+          computeNumSignBits(U->getOperand(1), DemandedElts, Q, MaxRecurse - 1);
       if (SignBitsOp1 == 1)
         break;
       unsigned OutValidBits =
@@ -4843,8 +4926,9 @@ static unsigned computeNumSignBitsImpl(const Value *V,
       for (unsigned i = 0, e = NumIncomingValues; i != e; ++i) {
         if (Tmp == 1) return Tmp;
         RecQ.CtxI = PN->getIncomingBlock(i)->getTerminator();
-        Tmp = std::min(Tmp, computeNumSignBits(PN->getIncomingValue(i),
-                                               DemandedElts, RecQ, Depth + 1));
+        Tmp = std::min(Tmp,
+                       computeNumSignBits(PN->getIncomingValue(i), DemandedElts,
+                                          RecQ, MaxRecurse - 1));
       }
       return Tmp;
     }
@@ -4853,7 +4937,8 @@ static unsigned computeNumSignBitsImpl(const Value *V,
       // If the input contained enough sign bits that some remain after the
       // truncation, then we can make use of that. Otherwise we don't know
       // anything.
-      Tmp = computeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
+      Tmp =
+          computeNumSignBits(U->getOperand(0), DemandedElts, Q, MaxRecurse - 1);
       unsigned OperandTyBits = U->getOperand(0)->getType()->getScalarSizeInBits();
       if (Tmp > (OperandTyBits - TyBits))
         return Tmp - (OperandTyBits - TyBits);
@@ -4865,14 +4950,14 @@ static unsigned computeNumSignBitsImpl(const Value *V,
       const Value *Vec = U->getOperand(0);
       auto *VecTy = dyn_cast<FixedVectorType>(Vec->getType());
       if (!VecTy)
-        return computeNumSignBits(Vec, Q, Depth + 1);
+        return computeNumSignBits(Vec, Q, MaxRecurse - 1);
 
       unsigned NumElts = VecTy->getNumElements();
       APInt DemandedVecElts = APInt::getAllOnes(NumElts);
       if (auto *CIdx = dyn_cast<ConstantInt>(U->getOperand(1)))
         if (CIdx->getValue().ult(NumElts))
           DemandedVecElts = APInt::getOneBitSet(NumElts, CIdx->getZExtValue());
-      return computeNumSignBits(Vec, DemandedVecElts, Q, Depth + 1);
+      return computeNumSignBits(Vec, DemandedVecElts, Q, MaxRecurse - 1);
     }
 
     case Instruction::ShuffleVector: {
@@ -4891,7 +4976,7 @@ static unsigned computeNumSignBitsImpl(const Value *V,
       Tmp = std::numeric_limits<unsigned>::max();
       if (!!DemandedLHS) {
         const Value *LHS = Shuf->getOperand(0);
-        Tmp = computeNumSignBits(LHS, DemandedLHS, Q, Depth + 1);
+        Tmp = computeNumSignBits(LHS, DemandedLHS, Q, MaxRecurse - 1);
       }
       // If we don't know anything, early out and try computeKnownBits
       // fall-back.
@@ -4899,7 +4984,7 @@ static unsigned computeNumSignBitsImpl(const Value *V,
         break;
       if (!!DemandedRHS) {
         const Value *RHS = Shuf->getOperand(1);
-        Tmp2 = computeNumSignBits(RHS, DemandedRHS, Q, Depth + 1);
+        Tmp2 = computeNumSignBits(RHS, DemandedRHS, Q, MaxRecurse - 1);
         Tmp = std::min(Tmp, Tmp2);
       }
       // If we don't know anything, early out and try computeKnownBits
@@ -4915,8 +5000,8 @@ static unsigned computeNumSignBitsImpl(const Value *V,
         default:
           break;
         case Intrinsic::abs:
-          Tmp =
-              computeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
+          Tmp = computeNumSignBits(U->getOperand(0), DemandedElts, Q,
+                                   MaxRecurse - 1);
           if (Tmp == 1)
             break;
 
@@ -4944,7 +5029,7 @@ static unsigned computeNumSignBitsImpl(const Value *V,
     return VecSignBits;
 
   KnownBits Known(TyBits);
-  computeKnownBits(V, DemandedElts, Known, Q, Depth);
+  computeKnownBits(V, DemandedElts, Known, Q, MaxRecurse);
 
   // If we know that the sign bit is either zero or one, determine the number of
   // identical bits in the top of the input value.
@@ -6613,8 +6698,8 @@ static bool programUndefinedIfUndefOrPoison(const Value *V, bool PoisonOnly);
 
 static bool isGuaranteedNotToBeUndefOrPoison(
     const Value *V, AssumptionCache *AC, const Instruction *CtxI,
-    const DominatorTree *DT, unsigned Depth, UndefPoisonKind Kind) {
-  if (Depth >= MaxAnalysisRecursionDepth)
+    const DominatorTree *DT, unsigned MaxRecurse, UndefPoisonKind Kind) {
+  if (MaxRecurse == 0)
     return false;
 
   if (isa<MetadataAsValue>(V))
@@ -6665,7 +6750,7 @@ static bool isGuaranteedNotToBeUndefOrPoison(
       } else if (auto *CA = dyn_cast<ConstantAggregate>(C)) {
         return all_of(CA->operands(), [&](const Use &Op) {
           return isGuaranteedNotToBeUndefOrPoison(Op.get(), AC, CtxI, DT,
-                                                  Depth + 1, Kind);
+                                                  MaxRecurse - 1, Kind);
         });
       }
     }
@@ -6685,7 +6770,8 @@ static bool isGuaranteedNotToBeUndefOrPoison(
     return true;
 
   auto OpCheck = [&](const Value *V) {
-    return isGuaranteedNotToBeUndefOrPoison(V, AC, CtxI, DT, Depth + 1, Kind);
+    return isGuaranteedNotToBeUndefOrPoison(V, AC, CtxI, DT, MaxRecurse - 1,
+                                            Kind);
   };
 
   if (auto *Opr = dyn_cast<Operator>(V)) {
@@ -6711,7 +6797,7 @@ static bool isGuaranteedNotToBeUndefOrPoison(
             continue;
           auto *TI = PN->getIncomingBlock(i)->getTerminator();
           if (!isGuaranteedNotToBeUndefOrPoison(PN->getIncomingValue(i), AC, TI,
-                                                DT, Depth + 1, Kind)) {
+                                                DT, MaxRecurse - 1, Kind)) {
             IsWellDefined = false;
             break;
           }
@@ -6789,28 +6875,30 @@ static bool isGuaranteedNotToBeUndefOrPoison(
 bool llvm::isGuaranteedNotToBeUndefOrPoison(const Value *V, AssumptionCache *AC,
                                             const Instruction *CtxI,
                                             const DominatorTree *DT,
-                                            unsigned Depth) {
-  return ::isGuaranteedNotToBeUndefOrPoison(V, AC, CtxI, DT, Depth,
+                                            unsigned MaxRecurse) {
+  return ::isGuaranteedNotToBeUndefOrPoison(V, AC, CtxI, DT, MaxRecurse,
                                             UndefPoisonKind::UndefOrPoison);
 }
 
 bool llvm::isGuaranteedNotToBeUndefOrPoison(
     const Value *V, UndefPoisonKind Kind, AssumptionCache *AC,
-    const Instruction *CtxI, const DominatorTree *DT, unsigned Depth) {
-  return ::isGuaranteedNotToBeUndefOrPoison(V, AC, CtxI, DT, Depth, Kind);
+    const Instruction *CtxI, const DominatorTree *DT, unsigned MaxRecurse) {
+  return ::isGuaranteedNotToBeUndefOrPoison(V, AC, CtxI, DT, MaxRecurse, Kind);
 }
 
 bool llvm::isGuaranteedNotToBePoison(const Value *V, AssumptionCache *AC,
                                      const Instruction *CtxI,
-                                     const DominatorTree *DT, unsigned Depth) {
-  return ::isGuaranteedNotToBeUndefOrPoison(V, AC, CtxI, DT, Depth,
+                                     const DominatorTree *DT,
+                                     unsigned MaxRecurse) {
+  return ::isGuaranteedNotToBeUndefOrPoison(V, AC, CtxI, DT, MaxRecurse,
                                             UndefPoisonKind::PoisonOnly);
 }
 
 bool llvm::isGuaranteedNotToBeUndef(const Value *V, AssumptionCache *AC,
                                     const Instruction *CtxI,
-                                    const DominatorTree *DT, unsigned Depth) {
-  return ::isGuaranteedNotToBeUndefOrPoison(V, AC, CtxI, DT, Depth,
+                                    const DominatorTree *DT,
+                                    unsigned MaxRecurse) {
+  return ::isGuaranteedNotToBeUndefOrPoison(V, AC, CtxI, DT, MaxRecurse,
                                             UndefPoisonKind::UndefOnly);
 }
 
@@ -8535,10 +8623,10 @@ isImpliedCondICmps(CmpPredicate LPred, const Value *L0, const Value *L1,
     // several regressions related to not transforming `multi_use(A + C0) eq/ne
     // C1` (see discussion: D58633).
     SimplifyQuery SQ(DL);
-    ConstantRange LCR = computeConstantRange(L1, ICmpInst::isSigned(LPred), SQ,
-                                             MaxAnalysisRecursionDepth - 1);
-    ConstantRange RCR = computeConstantRange(R1, ICmpInst::isSigned(RPred), SQ,
-                                             MaxAnalysisRecursionDepth - 1);
+    ConstantRange LCR =
+        computeConstantRange(L1, ICmpInst::isSigned(LPred), SQ, 1);
+    ConstantRange RCR =
+        computeConstantRange(R1, ICmpInst::isSigned(RPred), SQ, 1);
 
     // Even if L1/R1 are not both constant, we can still sometimes deduce
     // relationship from a single constant. For example X u> Y implies X != 0.
@@ -8687,14 +8775,14 @@ isImpliedCondFCmps(FCmpInst::Predicate LPred, const Value *L0, const Value *L1,
 static std::optional<bool>
 isImpliedCondAndOr(const Instruction *LHS, CmpPredicate RHSPred,
                    const Value *RHSOp0, const Value *RHSOp1,
-                   const DataLayout &DL, bool LHSIsTrue, unsigned Depth) {
+                   const DataLayout &DL, bool LHSIsTrue, unsigned MaxRecurse) {
   // The LHS must be an 'or', 'and', or a 'select' instruction.
   assert((LHS->getOpcode() == Instruction::And ||
           LHS->getOpcode() == Instruction::Or ||
           LHS->getOpcode() == Instruction::Select) &&
          "Expected LHS to be 'and', 'or', or 'select'.");
 
-  assert(Depth <= MaxAnalysisRecursionDepth && "Hit recursion limit");
+  assert(MaxRecurse <= MaxAnalysisRecursionDepth && "Hit recursion limit");
 
   // If the result of an 'or' is false, then we know both legs of the 'or' are
   // false.  Similarly, if the result of an 'and' is true, then we know both
@@ -8704,10 +8792,10 @@ isImpliedCondAndOr(const Instruction *LHS, CmpPredicate RHSPred,
       (LHSIsTrue && match(LHS, m_LogicalAnd(m_Value(ALHS), m_Value(ARHS))))) {
     // FIXME: Make this non-recursion.
     if (std::optional<bool> Implication = isImpliedCondition(
-            ALHS, RHSPred, RHSOp0, RHSOp1, DL, LHSIsTrue, Depth + 1))
+            ALHS, RHSPred, RHSOp0, RHSOp1, DL, LHSIsTrue, MaxRecurse - 1))
       return Implication;
     if (std::optional<bool> Implication = isImpliedCondition(
-            ARHS, RHSPred, RHSOp0, RHSOp1, DL, LHSIsTrue, Depth + 1))
+            ARHS, RHSPred, RHSOp0, RHSOp1, DL, LHSIsTrue, MaxRecurse - 1))
       return Implication;
     return std::nullopt;
   }
@@ -8717,9 +8805,10 @@ isImpliedCondAndOr(const Instruction *LHS, CmpPredicate RHSPred,
 std::optional<bool>
 llvm::isImpliedCondition(const Value *LHS, CmpPredicate RHSPred,
                          const Value *RHSOp0, const Value *RHSOp1,
-                         const DataLayout &DL, bool LHSIsTrue, unsigned Depth) {
+                         const DataLayout &DL, bool LHSIsTrue,
+                         unsigned MaxRecurse) {
   // Bail out when we hit the limit.
-  if (Depth == MaxAnalysisRecursionDepth)
+  if (MaxRecurse == 0)
     return std::nullopt;
 
   // A mismatch occurs when we compare a scalar cmp to a vector cmp, for
@@ -8758,14 +8847,15 @@ llvm::isImpliedCondition(const Value *LHS, CmpPredicate RHSPred,
          LHSI->getOpcode() == Instruction::Or ||
          LHSI->getOpcode() == Instruction::Select))
       return isImpliedCondAndOr(LHSI, RHSPred, RHSOp0, RHSOp1, DL, LHSIsTrue,
-                                Depth);
+                                MaxRecurse);
   }
   return std::nullopt;
 }
 
 std::optional<bool> llvm::isImpliedCondition(const Value *LHS, const Value *RHS,
                                              const DataLayout &DL,
-                                             bool LHSIsTrue, unsigned Depth) {
+                                             bool LHSIsTrue,
+                                             unsigned MaxRecurse) {
   // LHS ==> RHS by definition
   if (LHS == RHS)
     return LHSIsTrue;
@@ -8782,19 +8872,19 @@ std::optional<bool> llvm::isImpliedCondition(const Value *LHS, const Value *RHS,
   Value *RHSOp0, *RHSOp1;
   if (match(RHS, m_ICmpLike(RHSPred, m_Value(RHSOp0), m_Value(RHSOp1)))) {
     if (auto Implied = isImpliedCondition(LHS, RHSPred, RHSOp0, RHSOp1, DL,
-                                          LHSIsTrue, Depth))
+                                          LHSIsTrue, MaxRecurse))
       return InvertRHS ? !*Implied : *Implied;
     return std::nullopt;
   }
   if (const FCmpInst *RHSCmp = dyn_cast<FCmpInst>(RHS)) {
     if (auto Implied = isImpliedCondition(
             LHS, RHSCmp->getPredicate(), RHSCmp->getOperand(0),
-            RHSCmp->getOperand(1), DL, LHSIsTrue, Depth))
+            RHSCmp->getOperand(1), DL, LHSIsTrue, MaxRecurse))
       return InvertRHS ? !*Implied : *Implied;
     return std::nullopt;
   }
 
-  if (Depth == MaxAnalysisRecursionDepth)
+  if (MaxRecurse == 0)
     return std::nullopt;
 
   // LHS ==> (RHS1 || RHS2) if LHS ==> RHS1 or LHS ==> RHS2
@@ -8802,21 +8892,21 @@ std::optional<bool> llvm::isImpliedCondition(const Value *LHS, const Value *RHS,
   const Value *RHS1, *RHS2;
   if (match(RHS, m_LogicalOr(m_Value(RHS1), m_Value(RHS2)))) {
     if (std::optional<bool> Imp =
-            isImpliedCondition(LHS, RHS1, DL, LHSIsTrue, Depth + 1))
+            isImpliedCondition(LHS, RHS1, DL, LHSIsTrue, MaxRecurse - 1))
       if (*Imp == true)
         return !InvertRHS;
     if (std::optional<bool> Imp =
-            isImpliedCondition(LHS, RHS2, DL, LHSIsTrue, Depth + 1))
+            isImpliedCondition(LHS, RHS2, DL, LHSIsTrue, MaxRecurse - 1))
       if (*Imp == true)
         return !InvertRHS;
   }
   if (match(RHS, m_LogicalAnd(m_Value(RHS1), m_Value(RHS2)))) {
     if (std::optional<bool> Imp =
-            isImpliedCondition(LHS, RHS1, DL, LHSIsTrue, Depth + 1))
+            isImpliedCondition(LHS, RHS1, DL, LHSIsTrue, MaxRecurse - 1))
       if (*Imp == false)
         return InvertRHS;
     if (std::optional<bool> Imp =
-            isImpliedCondition(LHS, RHS2, DL, LHSIsTrue, Depth + 1))
+            isImpliedCondition(LHS, RHS2, DL, LHSIsTrue, MaxRecurse - 1))
       if (*Imp == false)
         return InvertRHS;
   }
@@ -9304,10 +9394,10 @@ static void setLimitForFPToI(const Instruction *I, APInt &Lower, APInt &Upper) {
 
 ConstantRange llvm::computeConstantRange(const Value *V, bool ForSigned,
                                          const SimplifyQuery &SQ,
-                                         unsigned Depth) {
+                                         unsigned MaxRecurse) {
   assert(V->getType()->isIntOrIntVectorTy() && "Expected integer instruction");
 
-  if (Depth == MaxAnalysisRecursionDepth)
+  if (MaxRecurse == 0)
     return ConstantRange::getFull(V->getType()->getScalarSizeInBits());
 
   if (auto *C = dyn_cast<Constant>(V))
@@ -9326,28 +9416,28 @@ ConstantRange llvm::computeConstantRange(const Value *V, bool ForSigned,
     CR = getRangeForIntrinsic(*II, SQ.IIQ.UseInstrInfo);
   else if (auto *SI = dyn_cast<SelectInst>(V)) {
     ConstantRange CRTrue =
-        computeConstantRange(SI->getTrueValue(), ForSigned, SQ, Depth + 1);
-    ConstantRange CRFalse =
-        computeConstantRange(SI->getFalseValue(), ForSigned, SQ, Depth + 1);
+        computeConstantRange(SI->getTrueValue(), ForSigned, SQ, MaxRecurse - 1);
+    ConstantRange CRFalse = computeConstantRange(SI->getFalseValue(), ForSigned,
+                                                 SQ, MaxRecurse - 1);
     CR = CRTrue.unionWith(CRFalse, ForSigned ? ConstantRange::Signed
                                              : ConstantRange::Unsigned);
     CR = CR.intersectWith(getRangeForSelectPattern(*SI, SQ.IIQ));
   } else if (auto *TI = dyn_cast<TruncInst>(V)) {
     ConstantRange SrcCR =
-        computeConstantRange(TI->getOperand(0), ForSigned, SQ, Depth + 1);
+        computeConstantRange(TI->getOperand(0), ForSigned, SQ, MaxRecurse - 1);
     CR = SrcCR.truncate(BitWidth);
   } else if (auto *ZExt = dyn_cast<ZExtInst>(V)) {
-    ConstantRange SrcCR =
-        computeConstantRange(ZExt->getOperand(0), ForSigned, SQ, Depth + 1);
+    ConstantRange SrcCR = computeConstantRange(ZExt->getOperand(0), ForSigned,
+                                               SQ, MaxRecurse - 1);
     CR = SrcCR.zeroExtend(BitWidth);
   } else if (auto *SExt = dyn_cast<SExtInst>(V)) {
-    ConstantRange SrcCR =
-        computeConstantRange(SExt->getOperand(0), ForSigned, SQ, Depth + 1);
+    ConstantRange SrcCR = computeConstantRange(SExt->getOperand(0), ForSigned,
+                                               SQ, MaxRecurse - 1);
     CR = SrcCR.signExtend(BitWidth);
   } else if (match(V, m_ElementWiseBitCast(m_Value(BitCastSrc))) &&
              BitCastSrc->getType()->isFPOrFPVectorTy()) {
     KnownFPClass KnownSrc =
-        computeKnownFPClass(BitCastSrc, fcAllFlags, SQ, Depth + 1);
+        computeKnownFPClass(BitCastSrc, fcAllFlags, SQ, MaxRecurse - 1);
     CR = ConstantRange::fromKnownFPClass(
         KnownSrc, BitCastSrc->getType()->getScalarType()->getFltSemantics(),
         ForSigned);
@@ -9377,7 +9467,7 @@ ConstantRange llvm::computeConstantRange(const Value *V, bool ForSigned,
       // only computes the range assuming standard subnormal handling.
       if (APFloat::isIEEELikeFP(FltSem)) {
         KnownFPClass KnownSrc = computeKnownFPClass(
-            FrexpSrc, fcSubnormal | fcZero | fcNan | fcInf, SQ, Depth + 1);
+            FrexpSrc, fcSubnormal | fcZero | fcNan | fcInf, SQ, MaxRecurse - 1);
 
         // The exponent of frexp(NaN) and frexp(Inf) is unspecified. Only
         // constrain its range when the source can be neither.
@@ -9440,7 +9530,7 @@ ConstantRange llvm::computeConstantRange(const Value *V, bool ForSigned,
       // TODO: Set "ForSigned" parameter via Cmp->isSigned()?
       ConstantRange RHS =
           computeConstantRange(Cmp->getOperand(1), /*ForSigned=*/false,
-                               SQ.getWithInstruction(I), Depth + 1);
+                               SQ.getWithInstruction(I), MaxRecurse - 1);
       CR = CR.intersectWith(
           ConstantRange::makeAllowedICmpRegion(Cmp->getCmpPredicate(), RHS));
     }

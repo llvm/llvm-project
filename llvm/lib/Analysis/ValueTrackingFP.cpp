@@ -52,24 +52,24 @@
 using namespace llvm;
 using namespace llvm::PatternMatch;
 
-static void computeKnownFPClassFromCond(const Value *V, Value *Cond,
-                                        bool CondIsTrue,
-                                        const Instruction *CtxI,
-                                        KnownFPClass &KnownFromContext,
-                                        unsigned Depth = 0) {
+static void
+computeKnownFPClassFromCond(const Value *V, Value *Cond, bool CondIsTrue,
+                            const Instruction *CtxI,
+                            KnownFPClass &KnownFromContext,
+                            unsigned MaxRecurse = MaxAnalysisRecursionDepth) {
   Value *A, *B;
-  if (Depth < MaxAnalysisRecursionDepth &&
+  if (MaxRecurse > 0 &&
       (CondIsTrue ? match(Cond, m_LogicalAnd(m_Value(A), m_Value(B)))
                   : match(Cond, m_LogicalOr(m_Value(A), m_Value(B))))) {
     computeKnownFPClassFromCond(V, A, CondIsTrue, CtxI, KnownFromContext,
-                                Depth + 1);
+                                MaxRecurse - 1);
     computeKnownFPClassFromCond(V, B, CondIsTrue, CtxI, KnownFromContext,
-                                Depth + 1);
+                                MaxRecurse - 1);
     return;
   }
-  if (Depth < MaxAnalysisRecursionDepth && match(Cond, m_Not(m_Value(A)))) {
+  if (MaxRecurse > 0 && match(Cond, m_Not(m_Value(A)))) {
     computeKnownFPClassFromCond(V, A, !CondIsTrue, CtxI, KnownFromContext,
-                                Depth + 1);
+                                MaxRecurse - 1);
     return;
   }
   CmpPredicate Pred;
@@ -155,31 +155,31 @@ static KnownFPClass computeKnownFPClassFromContext(const Value *V,
 void llvm::adjustKnownFPClassForSelectArm(KnownFPClass &Known, Value *Cond,
                                           Value *Arm, bool Invert,
                                           const SimplifyQuery &SQ,
-                                          unsigned Depth) {
+                                          unsigned MaxRecurse) {
 
   KnownFPClass KnownSrc;
   computeKnownFPClassFromCond(Arm, Cond,
                               /*CondIsTrue=*/!Invert, SQ.CtxI, KnownSrc,
-                              Depth + 1);
+                              MaxRecurse - 1);
   KnownSrc = KnownSrc.unionWith(Known);
   if (KnownSrc.isUnknown())
     return;
 
-  if (isGuaranteedNotToBeUndef(Arm, SQ.AC, SQ.CtxI, SQ.DT, Depth + 1))
+  if (isGuaranteedNotToBeUndef(Arm, SQ.AC, SQ.CtxI, SQ.DT, MaxRecurse - 1))
     Known = KnownSrc;
 }
 
 void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
                          FPClassTest InterestedClasses, KnownFPClass &Known,
-                         const SimplifyQuery &Q, unsigned Depth);
+                         const SimplifyQuery &Q, unsigned MaxRecurse);
 
 static void computeKnownFPClass(const Value *V, KnownFPClass &Known,
                                 FPClassTest InterestedClasses,
-                                const SimplifyQuery &Q, unsigned Depth) {
+                                const SimplifyQuery &Q, unsigned MaxRecurse) {
   auto *FVTy = dyn_cast<FixedVectorType>(V->getType());
   APInt DemandedElts =
       FVTy ? APInt::getAllOnes(FVTy->getNumElements()) : APInt(1, 1);
-  computeKnownFPClass(V, DemandedElts, InterestedClasses, Known, Q, Depth);
+  computeKnownFPClass(V, DemandedElts, InterestedClasses, Known, Q, MaxRecurse);
 }
 
 static void computeKnownFPClassForFPTrunc(const Operator *Op, RoundingMode RM,
@@ -187,14 +187,14 @@ static void computeKnownFPClassForFPTrunc(const Operator *Op, RoundingMode RM,
                                           FPClassTest InterestedClasses,
                                           KnownFPClass &Known,
                                           const SimplifyQuery &Q,
-                                          unsigned Depth) {
+                                          unsigned MaxRecurse) {
   if ((InterestedClasses & (KnownFPClass::OrderedLessThanZeroMask | fcNan)) ==
       fcNone)
     return;
 
   KnownFPClass KnownSrc;
   computeKnownFPClass(Op->getOperand(0), DemandedElts, InterestedClasses,
-                      KnownSrc, Q, Depth + 1);
+                      KnownSrc, Q, MaxRecurse - 1);
 
   const fltSemantics &DstTy = Op->getType()->getScalarType()->getFltSemantics();
   const fltSemantics &SrcTy =
@@ -214,7 +214,7 @@ static void
 computeKnownFPClassForFAddSub(const Operator *Op, const APInt &DemandedElts,
                               FPClassTest InterestedClasses,
                               KnownFPClass &Known, const SimplifyQuery &Q,
-                              unsigned Depth, bool IsAdd, bool IsStrict) {
+                              unsigned MaxRecurse, bool IsAdd, bool IsStrict) {
   const Value *LHS = Op->getOperand(0);
   const Value *RHS = Op->getOperand(1);
 
@@ -240,11 +240,11 @@ computeKnownFPClassForFAddSub(const Operator *Op, const APInt &DemandedElts,
   if (InterestedClasses & fcNan)
     InterestedSrcs |= fcInf;
   computeKnownFPClass(RHS, DemandedElts, InterestedSrcs, KnownRHS, Q,
-                      Depth + 1);
+                      MaxRecurse - 1);
 
   // Special case fadd x, x, which is the canonical form of fmul x, 2.
   bool Self = LHS == RHS &&
-              isGuaranteedNotToBeUndef(LHS, Q.AC, Q.CtxI, Q.DT, Depth + 1);
+              isGuaranteedNotToBeUndef(LHS, Q.AC, Q.CtxI, Q.DT, MaxRecurse - 1);
   if (Self)
     KnownLHS = KnownRHS;
 
@@ -267,7 +267,7 @@ computeKnownFPClassForFAddSub(const Operator *Op, const APInt &DemandedElts,
 
       if (!Self) {
         computeKnownFPClass(LHS, DemandedElts, InterestedSrcs, KnownLHS, Q,
-                            Depth + 1);
+                            MaxRecurse - 1);
       }
 
       if (const APFloat *CRHS; IsAdd && match(RHS, m_APFloat(CRHS))) {
@@ -286,11 +286,10 @@ computeKnownFPClassForFAddSub(const Operator *Op, const APInt &DemandedElts,
   }
 }
 
-static void computeKnownFPClassForFRem(const Operator *Op,
-                                       const APInt &DemandedElts,
-                                       FPClassTest InterestedClasses,
-                                       KnownFPClass &Known,
-                                       const SimplifyQuery &Q, unsigned Depth) {
+static void
+computeKnownFPClassForFRem(const Operator *Op, const APInt &DemandedElts,
+                           FPClassTest InterestedClasses, KnownFPClass &Known,
+                           const SimplifyQuery &Q, unsigned MaxRecurse) {
   const Value *LHS = Op->getOperand(0);
   const Value *RHS = Op->getOperand(1);
 
@@ -326,13 +325,13 @@ static void computeKnownFPClassForFRem(const Operator *Op,
   KnownFPClass KnownLHS;
   if (InterestedLHS != fcNone)
     computeKnownFPClass(LHS, DemandedElts, InterestedLHS, KnownLHS, Q,
-                        Depth + 1);
+                        MaxRecurse - 1);
 
   KnownFPClass KnownRHS;
   // RHS is only useful for refining NaN classes.
   if (InterestedRHS != fcNone && KnownLHS.isKnownNever(fcSNan))
     computeKnownFPClass(RHS, DemandedElts, InterestedRHS, KnownRHS, Q,
-                        Depth + 1);
+                        MaxRecurse - 1);
 
   Known = KnownFPClass::frem(KnownLHS, KnownRHS, Mode);
 }
@@ -375,7 +374,7 @@ static bool isAbsoluteValueULEOne(const Value *V) {
 
 void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
                          FPClassTest InterestedClasses, KnownFPClass &Known,
-                         const SimplifyQuery &Q, unsigned Depth) {
+                         const SimplifyQuery &Q, unsigned MaxRecurse) {
   assert(Known.isUnknown() && "should not be called with known information");
 
   if (!DemandedElts) {
@@ -384,7 +383,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     return;
   }
 
-  assert(Depth <= MaxAnalysisRecursionDepth && "Limit Search Depth");
+  assert(MaxRecurse <= MaxAnalysisRecursionDepth && "Limit Search Depth");
 
   if (auto *CFP = dyn_cast<ConstantFP>(V)) {
     Known = KnownFPClass(CFP->getValueAPF());
@@ -488,15 +487,15 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
   if (!Op)
     return;
 
-  // All recursive calls that increase depth must come after this.
-  if (Depth == MaxAnalysisRecursionDepth)
+  // All recursive calls that decrement MaxRecurse must come after this.
+  if (MaxRecurse == 0)
     return;
 
   const unsigned Opc = Op->getOpcode();
   switch (Opc) {
   case Instruction::FNeg: {
     computeKnownFPClass(Op->getOperand(0), DemandedElts, InterestedClasses,
-                        Known, Q, Depth + 1);
+                        Known, Q, MaxRecurse - 1);
     Known.fneg();
     break;
   }
@@ -504,9 +503,9 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     auto ComputeForArm = [&](Value *Arm, bool Invert) {
       KnownFPClass Res;
       computeKnownFPClass(Arm, DemandedElts, InterestedClasses, Res, Q,
-                          Depth + 1);
+                          MaxRecurse - 1);
       adjustKnownFPClassForSelectArm(Res, Op->getOperand(0), Arm, Invert, Q,
-                                     Depth);
+                                     MaxRecurse);
       return Res;
     };
     // Only known if known in both the LHS and RHS.
@@ -535,7 +534,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
         // If we only care about the sign bit we don't need to inspect the
         // operand.
         computeKnownFPClass(II->getArgOperand(0), DemandedElts,
-                            InterestedClasses, Known, Q, Depth + 1);
+                            InterestedClasses, Known, Q, MaxRecurse - 1);
       }
 
       Known.fabs();
@@ -545,9 +544,9 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
       KnownFPClass KnownSign;
 
       computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedClasses,
-                          Known, Q, Depth + 1);
+                          Known, Q, MaxRecurse - 1);
       computeKnownFPClass(II->getArgOperand(1), DemandedElts, InterestedClasses,
-                          KnownSign, Q, Depth + 1);
+                          KnownSign, Q, MaxRecurse - 1);
       Known.copysign(KnownSign);
       break;
     }
@@ -586,8 +585,9 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
         KnownNotSrc |= fcInf;
 
       // FIXME: A0 == A1 should check isGuaranteedNotToBeUndef
-      if (A0 == A1 || (NegSrc && isGuaranteedNotToBeUndef(NegSrc, Q.AC, Q.CtxI,
-                                                          Q.DT, Depth + 1))) {
+      if (A0 == A1 ||
+          (NegSrc && isGuaranteedNotToBeUndef(NegSrc, Q.AC, Q.CtxI, Q.DT,
+                                              MaxRecurse - 1))) {
         const Value *Src = NegSrc ? NegSrc : A0;
 
         FPClassTest InterestedSquared = InterestedClasses;
@@ -601,9 +601,9 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
 
         KnownFPClass KnownSrc, KnownAddend;
         computeKnownFPClass(II->getArgOperand(2), DemandedElts,
-                            InterestedAddend, KnownAddend, Q, Depth + 1);
+                            InterestedAddend, KnownAddend, Q, MaxRecurse - 1);
         computeKnownFPClass(Src, DemandedElts, InterestedSquared, KnownSrc, Q,
-                            Depth + 1);
+                            MaxRecurse - 1);
 
         const Function *F = II->getFunction();
         const fltSemantics &FltSem =
@@ -629,7 +629,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
       KnownFPClass KnownSrc[3];
       for (int I = 0; I != 3; ++I) {
         computeKnownFPClass(II->getArgOperand(I), DemandedElts,
-                            InterestedClasses, KnownSrc[I], Q, Depth + 1);
+                            InterestedClasses, KnownSrc[I], Q, MaxRecurse - 1);
         if (KnownSrc[I].isUnknown())
           return;
 
@@ -650,14 +650,14 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     case Intrinsic::experimental_constrained_fadd:
     case Intrinsic::experimental_constrained_fsub: {
       computeKnownFPClassForFAddSub(
-          Op, DemandedElts, InterestedClasses, Known, Q, Depth,
+          Op, DemandedElts, InterestedClasses, Known, Q, MaxRecurse,
           /*IsAdd=*/IID == Intrinsic::experimental_constrained_fadd,
           /*IsStrict=*/true);
       break;
     }
     case Intrinsic::experimental_constrained_frem: {
       computeKnownFPClassForFRem(Op, DemandedElts, InterestedClasses, Known, Q,
-                                 Depth);
+                                 MaxRecurse);
       break;
     }
     case Intrinsic::sqrt:
@@ -684,7 +684,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
       }
 
       computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedSrcs,
-                          KnownSrc, Q, Depth + 1);
+                          KnownSrc, Q, MaxRecurse - 1);
 
       Known = KnownFPClass::sqrt(KnownSrc, Mode, HasNSZ);
 
@@ -693,21 +693,21 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     case Intrinsic::sin: {
       KnownFPClass KnownSrc;
       computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedClasses,
-                          KnownSrc, Q, Depth + 1);
+                          KnownSrc, Q, MaxRecurse - 1);
       Known = KnownFPClass::sin(KnownSrc);
       break;
     }
     case Intrinsic::cos: {
       KnownFPClass KnownSrc;
       computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedClasses,
-                          KnownSrc, Q, Depth + 1);
+                          KnownSrc, Q, MaxRecurse - 1);
       Known = KnownFPClass::cos(KnownSrc);
       break;
     }
     case Intrinsic::tan: {
       KnownFPClass KnownSrc;
       computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedClasses,
-                          KnownSrc, Q, Depth + 1);
+                          KnownSrc, Q, MaxRecurse - 1);
       Known = KnownFPClass::tan(
           KnownSrc, II->getType()->getScalarType()->getFltSemantics());
       break;
@@ -715,42 +715,42 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     case Intrinsic::sinh: {
       KnownFPClass KnownSrc;
       computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedClasses,
-                          KnownSrc, Q, Depth + 1);
+                          KnownSrc, Q, MaxRecurse - 1);
       Known = KnownFPClass::sinh(KnownSrc);
       break;
     }
     case Intrinsic::cosh: {
       KnownFPClass KnownSrc;
       computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedClasses,
-                          KnownSrc, Q, Depth + 1);
+                          KnownSrc, Q, MaxRecurse - 1);
       Known = KnownFPClass::cosh(KnownSrc);
       break;
     }
     case Intrinsic::tanh: {
       KnownFPClass KnownSrc;
       computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedClasses,
-                          KnownSrc, Q, Depth + 1);
+                          KnownSrc, Q, MaxRecurse - 1);
       Known = KnownFPClass::tanh(KnownSrc);
       break;
     }
     case Intrinsic::asin: {
       KnownFPClass KnownSrc;
       computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedClasses,
-                          KnownSrc, Q, Depth + 1);
+                          KnownSrc, Q, MaxRecurse - 1);
       Known = KnownFPClass::asin(KnownSrc);
       break;
     }
     case Intrinsic::acos: {
       KnownFPClass KnownSrc;
       computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedClasses,
-                          KnownSrc, Q, Depth + 1);
+                          KnownSrc, Q, MaxRecurse - 1);
       Known = KnownFPClass::acos(KnownSrc);
       break;
     }
     case Intrinsic::atan: {
       KnownFPClass KnownSrc;
       computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedClasses,
-                          KnownSrc, Q, Depth + 1);
+                          KnownSrc, Q, MaxRecurse - 1);
       Known = KnownFPClass::atan(KnownSrc);
       break;
     }
@@ -772,9 +772,9 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
 
       KnownFPClass KnownY, KnownX;
       computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedY,
-                          KnownY, Q, Depth + 1);
+                          KnownY, Q, MaxRecurse - 1);
       computeKnownFPClass(II->getArgOperand(1), DemandedElts, InterestedX,
-                          KnownX, Q, Depth + 1);
+                          KnownX, Q, MaxRecurse - 1);
 
       const Function *F = II->getFunction();
       DenormalMode Mode =
@@ -792,9 +792,9 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     case Intrinsic::maximumnum: {
       KnownFPClass KnownLHS, KnownRHS;
       computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedClasses,
-                          KnownLHS, Q, Depth + 1);
+                          KnownLHS, Q, MaxRecurse - 1);
       computeKnownFPClass(II->getArgOperand(1), DemandedElts, InterestedClasses,
-                          KnownRHS, Q, Depth + 1);
+                          KnownRHS, Q, MaxRecurse - 1);
 
       const Function *F = II->getFunction();
 
@@ -811,7 +811,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     case Intrinsic::canonicalize: {
       KnownFPClass KnownSrc;
       computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedClasses,
-                          KnownSrc, Q, Depth + 1);
+                          KnownSrc, Q, MaxRecurse - 1);
 
       const Function *F = II->getFunction();
       const fltSemantics &Flt =
@@ -831,7 +831,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
       // so we can infer and class information that is common to all elements.
       KnownFPClass KnownSrc =
           computeKnownFPClass(II->getArgOperand(0), II->getFastMathFlags(),
-                              InterestedClasses, Q, Depth + 1);
+                              InterestedClasses, Q, MaxRecurse - 1);
 
       const Function *F = II->getFunction();
       DenormalMode Mode =
@@ -850,7 +850,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     case Intrinsic::vector_reverse:
       Known = computeKnownFPClass(
           II->getArgOperand(0), DemandedElts.reverseBits(),
-          II->getFastMathFlags(), InterestedClasses, Q, Depth + 1);
+          II->getFastMathFlags(), InterestedClasses, Q, MaxRecurse - 1);
       break;
     case Intrinsic::trunc:
     case Intrinsic::floor:
@@ -871,7 +871,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
         InterestedSrcs |= fcPosFinite | fcNegSubnormal;
 
       computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedSrcs,
-                          KnownSrc, Q, Depth + 1);
+                          KnownSrc, Q, MaxRecurse - 1);
 
       const Function *F = II->getFunction();
       DenormalMode Mode =
@@ -904,7 +904,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     case Intrinsic::amdgcn_exp2: {
       KnownFPClass KnownSrc;
       computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedClasses,
-                          KnownSrc, Q, Depth + 1);
+                          KnownSrc, Q, MaxRecurse - 1);
 
       Known = KnownFPClass::exp(KnownSrc);
 
@@ -919,7 +919,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
       RoundingMode RM =
           *convertStrToRoundingMode(cast<MDString>(MD)->getString());
       computeKnownFPClassForFPTrunc(Op, RM, DemandedElts, InterestedClasses,
-                                    Known, Q, Depth);
+                                    Known, Q, MaxRecurse);
       break;
     }
     case Intrinsic::log:
@@ -954,7 +954,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
       KnownFPClass KnownSrc;
       if (InterestedSrcs != fcNone)
         computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedSrcs,
-                            KnownSrc, Q, Depth + 1);
+                            KnownSrc, Q, MaxRecurse - 1);
       const Function *F = II->getFunction();
       DenormalMode Mode =
           F ? F->getDenormalMode(
@@ -989,7 +989,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
 
       KnownFPClass KnownLHS;
       computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedLHS,
-                          KnownLHS, Q, Depth + 1);
+                          KnownLHS, Q, MaxRecurse - 1);
 
       // If the LHS is unknown, then querying the RHS is only useful for rare
       // edge cases.
@@ -998,7 +998,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
 
       KnownFPClass KnownRHS;
       computeKnownFPClass(II->getArgOperand(1), DemandedElts, InterestedRHS,
-                          KnownRHS, Q, Depth + 1);
+                          KnownRHS, Q, MaxRecurse - 1);
       Known = KnownFPClass::pow(KnownLHS, KnownRHS);
       break;
     }
@@ -1009,7 +1009,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
       // The exponent is always a scalar, even when raising a vector to a power.
       const Value *Exp = II->getArgOperand(1);
       KnownBits ExponentKnownBits =
-          computeKnownBits(Exp, APInt(1, 1), Q, Depth + 1);
+          computeKnownBits(Exp, APInt(1, 1), Q, MaxRecurse - 1);
 
       FPClassTest InterestedSrcs = fcNone;
       if (InterestedClasses & fcNan)
@@ -1024,7 +1024,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
       KnownFPClass KnownSrc;
       if (InterestedSrcs != fcNone)
         computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedSrcs,
-                            KnownSrc, Q, Depth + 1);
+                            KnownSrc, Q, MaxRecurse - 1);
 
       Known = KnownFPClass::powi(KnownSrc, ExponentKnownBits);
       break;
@@ -1032,14 +1032,15 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     case Intrinsic::ldexp: {
       KnownFPClass KnownSrc;
       computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedClasses,
-                          KnownSrc, Q, Depth + 1);
+                          KnownSrc, Q, MaxRecurse - 1);
       // Can refine inf/zero handling based on the exponent operand.
       const FPClassTest ExpInfoMask = fcZero | fcSubnormal | fcInf;
 
       const Value *ExpArg = II->getArgOperand(1);
       ConstantRange ExpKnownRange =
           !KnownSrc.isKnownNever(ExpInfoMask)
-              ? computeConstantRange(ExpArg, /*ForSigned=*/true, Q, Depth + 1)
+              ? computeConstantRange(ExpArg, /*ForSigned=*/true, Q,
+                                     MaxRecurse - 1)
               : ConstantRange::getFull(
                     ExpArg->getType()->getScalarSizeInBits());
 
@@ -1056,7 +1057,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     }
     case Intrinsic::arithmetic_fence: {
       computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedClasses,
-                          Known, Q, Depth + 1);
+                          Known, Q, MaxRecurse - 1);
       break;
     }
     case Intrinsic::experimental_constrained_sitofp:
@@ -1082,7 +1083,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
       if (InterestedClasses & fcNan) {
         KnownFPClass KnownSrc;
         computeKnownFPClass(II->getArgOperand(0), DemandedElts,
-                            InterestedClasses, KnownSrc, Q, Depth + 1);
+                            InterestedClasses, KnownSrc, Q, MaxRecurse - 1);
 
         if (KnownSrc.isKnownNeverInfOrNaN())
           Known.knownNot(fcNan);
@@ -1095,7 +1096,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     case Intrinsic::amdgcn_rcp: {
       KnownFPClass KnownSrc;
       computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedClasses,
-                          KnownSrc, Q, Depth + 1);
+                          KnownSrc, Q, MaxRecurse - 1);
 
       Known.propagateNonNaN(KnownSrc);
 
@@ -1128,7 +1129,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
       Known.knownNot(fcNegZero | fcNegSubnormal | fcNegNormal);
 
       computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedClasses,
-                          KnownSrc, Q, Depth + 1);
+                          KnownSrc, Q, MaxRecurse - 1);
 
       // Negative -> nan
       if (KnownSrc.isKnownNeverNaN() && KnownSrc.cannotBeOrderedLessThanZero())
@@ -1213,7 +1214,8 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
   case Instruction::FAdd:
   case Instruction::FSub: {
     computeKnownFPClassForFAddSub(Op, DemandedElts, InterestedClasses, Known, Q,
-                                  Depth, /*IsAdd=*/Opc == Instruction::FAdd,
+                                  MaxRecurse,
+                                  /*IsAdd=*/Opc == Instruction::FAdd,
                                   /*IsStrict=*/false);
     break;
   }
@@ -1231,7 +1233,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     if (LHS == RHS) {
       KnownFPClass KnownSrc;
       computeKnownFPClass(LHS, DemandedElts, fcAllFlags, KnownSrc, Q,
-                          Depth + 1);
+                          MaxRecurse - 1);
       Known = KnownFPClass::square(KnownSrc, Mode);
       break;
     }
@@ -1242,10 +1244,10 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
 
     if (match(Op, m_c_FMul(m_Value(Src),
                            m_Instruction(Neg, m_FNeg(m_Deferred(Src))))) &&
-        isGuaranteedNotToBeUndef(Src, Q.AC, Q.CtxI, Q.DT, Depth + 1)) {
+        isGuaranteedNotToBeUndef(Src, Q.AC, Q.CtxI, Q.DT, MaxRecurse - 1)) {
       KnownFPClass KnownSrc;
       computeKnownFPClass(Src, DemandedElts, fcAllFlags, KnownSrc, Q,
-                          Depth + 1);
+                          MaxRecurse - 1);
       Known = KnownFPClass::neg_square(KnownSrc, Mode);
       break;
     }
@@ -1255,17 +1257,17 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     const APFloat *CRHS;
     if (match(RHS, m_APFloat(CRHS))) {
       computeKnownFPClass(LHS, DemandedElts, fcAllFlags, KnownLHS, Q,
-                          Depth + 1);
+                          MaxRecurse - 1);
       Known = KnownFPClass::fmul(KnownLHS, *CRHS, Mode);
     } else {
       computeKnownFPClass(RHS, DemandedElts, fcAllFlags, KnownRHS, Q,
-                          Depth + 1);
+                          MaxRecurse - 1);
       // TODO: Improve accuracy in unfused FMA pattern. We can prove an
       // additional not-nan if the addend is known-not negative infinity if the
       // multiply is known-not infinity.
 
       computeKnownFPClass(LHS, DemandedElts, fcAllFlags, KnownLHS, Q,
-                          Depth + 1);
+                          MaxRecurse - 1);
       Known = KnownFPClass::fmul(KnownLHS, KnownRHS, Mode);
     }
 
@@ -1294,7 +1296,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
 
     KnownFPClass KnownLHS, KnownRHS;
     computeKnownFPClass(Op->getOperand(1), DemandedElts, fcAllFlags, KnownRHS,
-                        Q, Depth + 1);
+                        Q, MaxRecurse - 1);
 
     bool KnowSomethingUseful =
         KnownRHS.isKnownNever(fcSNan) ||
@@ -1303,20 +1305,20 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
 
     if (KnowSomethingUseful)
       computeKnownFPClass(Op->getOperand(0), DemandedElts, fcAllFlags, KnownLHS,
-                          Q, Depth + 1);
+                          Q, MaxRecurse - 1);
 
     Known = KnownFPClass::fdiv(KnownLHS, KnownRHS, Mode);
     break;
   }
   case Instruction::FRem: {
     computeKnownFPClassForFRem(Op, DemandedElts, InterestedClasses, Known, Q,
-                               Depth);
+                               MaxRecurse);
     break;
   }
   case Instruction::FPExt: {
     KnownFPClass KnownSrc;
     computeKnownFPClass(Op->getOperand(0), DemandedElts, InterestedClasses,
-                        KnownSrc, Q, Depth + 1);
+                        KnownSrc, Q, MaxRecurse - 1);
 
     const fltSemantics &DstTy =
         Op->getType()->getScalarType()->getFltSemantics();
@@ -1336,7 +1338,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
   case Instruction::FPTrunc: {
     computeKnownFPClassForFPTrunc(Op, RoundingMode::NearestTiesToEven,
                                   DemandedElts, InterestedClasses, Known, Q,
-                                  Depth);
+                                  MaxRecurse);
     break;
   }
   case Instruction::SIToFP:
@@ -1359,7 +1361,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
       break;
 
     KnownBits IntKnown =
-        computeKnownBits(Op->getOperand(0), DemandedElts, Q, Depth + 1);
+        computeKnownBits(Op->getOperand(0), DemandedElts, Q, MaxRecurse - 1);
 
     // If the integer is non-zero, the result cannot be +0.0
     if (IntKnown.isNonZero())
@@ -1413,7 +1415,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     }
 
     return computeKnownFPClass(Vec, DemandedVecElts, InterestedClasses, Known,
-                               Q, Depth + 1);
+                               Q, MaxRecurse - 1);
   }
   case Instruction::InsertElement: {
     if (isa<ScalableVectorType>(Op->getType()))
@@ -1433,7 +1435,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
 
     // Do we demand the inserted element?
     if (NeedsElt) {
-      computeKnownFPClass(Elt, Known, InterestedClasses, Q, Depth + 1);
+      computeKnownFPClass(Elt, Known, InterestedClasses, Q, MaxRecurse - 1);
       // If we don't know any bits, early out.
       if (Known.isUnknown())
         break;
@@ -1445,7 +1447,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     if (!DemandedVecElts.isZero()) {
       KnownFPClass Known2;
       computeKnownFPClass(Vec, DemandedVecElts, InterestedClasses, Known2, Q,
-                          Depth + 1);
+                          MaxRecurse - 1);
       Known |= Known2;
     }
 
@@ -1454,7 +1456,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
   case Instruction::ShuffleVector: {
     // Handle vector splat idiom
     if (Value *Splat = getSplatValue(V)) {
-      computeKnownFPClass(Splat, Known, InterestedClasses, Q, Depth + 1);
+      computeKnownFPClass(Splat, Known, InterestedClasses, Q, MaxRecurse - 1);
       break;
     }
 
@@ -1469,7 +1471,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     if (!!DemandedLHS) {
       const Value *LHS = Shuf->getOperand(0);
       computeKnownFPClass(LHS, DemandedLHS, InterestedClasses, Known, Q,
-                          Depth + 1);
+                          MaxRecurse - 1);
 
       // If we don't know any bits, early out.
       if (Known.isUnknown())
@@ -1482,7 +1484,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
       KnownFPClass Known2;
       const Value *RHS = Shuf->getOperand(1);
       computeKnownFPClass(RHS, DemandedRHS, InterestedClasses, Known2, Q,
-                          Depth + 1);
+                          MaxRecurse - 1);
       Known |= Known2;
     }
 
@@ -1518,7 +1520,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
 
           KnownFPClass KnownSrc;
           computeKnownFPClass(II->getArgOperand(0), DemandedElts,
-                              InterestedSrcs, KnownSrc, Q, Depth + 1);
+                              InterestedSrcs, KnownSrc, Q, MaxRecurse - 1);
 
           const Function *F = cast<Instruction>(Op)->getFunction();
           const fltSemantics &FltSem =
@@ -1538,7 +1540,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
 
           KnownFPClass KnownSrc;
           computeKnownFPClass(II->getArgOperand(0), DemandedElts,
-                              InterestedSrcs, KnownSrc, Q, Depth + 1);
+                              InterestedSrcs, KnownSrc, Q, MaxRecurse - 1);
 
           const bool IsMultiUnitFPType =
               V->getType()->getScalarType()->isMultiUnitFPType();
@@ -1556,7 +1558,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     }
 
     computeKnownFPClass(Src, DemandedElts, InterestedClasses, Known, Q,
-                        Depth + 1);
+                        MaxRecurse - 1);
     break;
   }
   case Instruction::PHI: {
@@ -1567,9 +1569,9 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
 
     // Otherwise take the unions of the known bit sets of the operands,
     // taking conservative care to avoid excessive recursion.
-    const unsigned PhiRecursionLimit = MaxAnalysisRecursionDepth - 2;
+    const unsigned PhiRecursionLimit = 2;
 
-    if (Depth < PhiRecursionLimit) {
+    if (MaxRecurse > PhiRecursionLimit) {
       // Skip if every incoming value references to ourself.
       if (isa_and_nonnull<UndefValue>(P->hasConstantValue()))
         break;
@@ -1627,9 +1629,9 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
             break;
           KnownFPClass KnownStart;
           computeKnownFPClass(Init, DemandedElts, InterestedClasses, KnownStart,
-                              Q, Depth + 1);
+                              Q, MaxRecurse - 1);
           if (KnownStart.cannotBeOrderedLessThanZero() && L == R &&
-              isGuaranteedNotToBeUndef(L, Q.AC, Q.CtxI, Q.DT, Depth + 1))
+              isGuaranteedNotToBeUndef(L, Q.AC, Q.CtxI, Q.DT, MaxRecurse - 1))
             Known.knownNot(KnownFPClass::OrderedLessThanZeroMask);
           break;
         }
@@ -1654,10 +1656,10 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
         CastLHS->getType() == Ty && CastRHS->getType() == Ty) {
       KnownFPClass KnownLHS, KnownRHS;
       computeKnownFPClass(CastRHS, DemandedElts, InterestedClasses, KnownRHS, Q,
-                          Depth + 1);
+                          MaxRecurse - 1);
       if (!KnownRHS.isUnknown()) {
         computeKnownFPClass(CastLHS, DemandedElts, InterestedClasses, KnownLHS,
-                            Q, Depth + 1);
+                            Q, MaxRecurse - 1);
         Known = KnownLHS | KnownRHS;
       }
 
@@ -1665,7 +1667,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     }
 
     const Type *EltTy = Ty->getScalarType();
-    KnownBits Bits = computeKnownBits(Src, DemandedElts, Q, Depth + 1);
+    KnownBits Bits = computeKnownBits(Src, DemandedElts, Q, MaxRecurse - 1);
 
     Known = KnownFPClass::bitcast(EltTy->getFltSemantics(), Bits);
     break;
@@ -1679,33 +1681,33 @@ KnownFPClass llvm::computeKnownFPClass(const Value *V,
                                        const APInt &DemandedElts,
                                        FPClassTest InterestedClasses,
                                        const SimplifyQuery &SQ,
-                                       unsigned Depth) {
+                                       unsigned MaxRecurse) {
   KnownFPClass KnownClasses;
   ::computeKnownFPClass(V, DemandedElts, InterestedClasses, KnownClasses, SQ,
-                        Depth);
+                        MaxRecurse);
   return KnownClasses;
 }
 
 KnownFPClass llvm::computeKnownFPClass(const Value *V,
                                        FPClassTest InterestedClasses,
                                        const SimplifyQuery &SQ,
-                                       unsigned Depth) {
+                                       unsigned MaxRecurse) {
   KnownFPClass Known;
-  ::computeKnownFPClass(V, Known, InterestedClasses, SQ, Depth);
+  ::computeKnownFPClass(V, Known, InterestedClasses, SQ, MaxRecurse);
   return Known;
 }
 
 KnownFPClass
 llvm::computeKnownFPClass(const Value *V, const APInt &DemandedElts,
                           FastMathFlags FMF, FPClassTest InterestedClasses,
-                          const SimplifyQuery &SQ, unsigned Depth) {
+                          const SimplifyQuery &SQ, unsigned MaxRecurse) {
   if (FMF.noNaNs())
     InterestedClasses &= ~fcNan;
   if (FMF.noInfs())
     InterestedClasses &= ~fcInf;
 
   KnownFPClass Result =
-      computeKnownFPClass(V, DemandedElts, InterestedClasses, SQ, Depth);
+      computeKnownFPClass(V, DemandedElts, InterestedClasses, SQ, MaxRecurse);
 
   if (FMF.noNaNs())
     Result.knownNot(fcNan);
@@ -1717,37 +1719,37 @@ llvm::computeKnownFPClass(const Value *V, const APInt &DemandedElts,
 KnownFPClass llvm::computeKnownFPClass(const Value *V, FastMathFlags FMF,
                                        FPClassTest InterestedClasses,
                                        const SimplifyQuery &SQ,
-                                       unsigned Depth) {
+                                       unsigned MaxRecurse) {
   auto *FVTy = dyn_cast<FixedVectorType>(V->getType());
   APInt DemandedElts =
       FVTy ? APInt::getAllOnes(FVTy->getNumElements()) : APInt(1, 1);
   return computeKnownFPClass(V, DemandedElts, FMF, InterestedClasses, SQ,
-                             Depth);
+                             MaxRecurse);
 }
 
 bool llvm::cannotBeNegativeZero(const Value *V, const SimplifyQuery &SQ,
-                                unsigned Depth) {
-  KnownFPClass Known = computeKnownFPClass(V, fcNegZero, SQ, Depth);
+                                unsigned MaxRecurse) {
+  KnownFPClass Known = computeKnownFPClass(V, fcNegZero, SQ, MaxRecurse);
   return Known.isKnownNever(fcNegZero);
 }
 
 bool llvm::cannotBeOrderedLessThanZero(const Value *V, const SimplifyQuery &SQ,
-                                       unsigned Depth) {
-  KnownFPClass Known =
-      computeKnownFPClass(V, KnownFPClass::OrderedLessThanZeroMask, SQ, Depth);
+                                       unsigned MaxRecurse) {
+  KnownFPClass Known = computeKnownFPClass(
+      V, KnownFPClass::OrderedLessThanZeroMask, SQ, MaxRecurse);
   return Known.cannotBeOrderedLessThanZero();
 }
 
 bool llvm::isKnownNeverInfinity(const Value *V, const SimplifyQuery &SQ,
-                                unsigned Depth) {
-  KnownFPClass Known = computeKnownFPClass(V, fcInf, SQ, Depth);
+                                unsigned MaxRecurse) {
+  KnownFPClass Known = computeKnownFPClass(V, fcInf, SQ, MaxRecurse);
   return Known.isKnownNeverInfinity();
 }
 
 /// Return true if the floating-point value can never contain a NaN or infinity.
 bool llvm::isKnownNeverInfOrNaN(const Value *V, const SimplifyQuery &SQ,
-                                unsigned Depth) {
-  KnownFPClass Known = computeKnownFPClass(V, fcInf | fcNan, SQ, Depth);
+                                unsigned MaxRecurse) {
+  KnownFPClass Known = computeKnownFPClass(V, fcInf | fcNan, SQ, MaxRecurse);
   return Known.isKnownNeverNaN() && Known.isKnownNeverInfinity();
 }
 
@@ -1755,8 +1757,8 @@ bool llvm::isKnownNeverInfOrNaN(const Value *V, const SimplifyQuery &SQ,
 /// floating-point vector value has no NaN elements. Return false if a value
 /// could ever be NaN.
 bool llvm::isKnownNeverNaN(const Value *V, const SimplifyQuery &SQ,
-                           unsigned Depth) {
-  KnownFPClass Known = computeKnownFPClass(V, fcNan, SQ, Depth);
+                           unsigned MaxRecurse) {
+  KnownFPClass Known = computeKnownFPClass(V, fcNan, SQ, MaxRecurse);
   return Known.isKnownNeverNaN();
 }
 
@@ -1765,8 +1767,8 @@ bool llvm::isKnownNeverNaN(const Value *V, const SimplifyQuery &SQ,
 /// Otherwise return std::nullopt.
 std::optional<bool> llvm::computeKnownFPSignBit(const Value *V,
                                                 const SimplifyQuery &SQ,
-                                                unsigned Depth) {
-  KnownFPClass Known = computeKnownFPClass(V, fcAllFlags, SQ, Depth);
+                                                unsigned MaxRecurse) {
+  KnownFPClass Known = computeKnownFPClass(V, fcAllFlags, SQ, MaxRecurse);
   return Known.getSignBit();
 }
 

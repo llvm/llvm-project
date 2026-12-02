@@ -4598,12 +4598,12 @@ Instruction *InstCombinerImpl::foldSelectICmp(CmpPredicate Pred, SelectInst *SI,
 
 // Returns whether V is a Mask ((X + 1) & X == 0) or ~Mask (-Pow2OrZero)
 static bool isMaskOrZero(const Value *V, bool Not, const SimplifyQuery &Q,
-                         unsigned Depth = 0) {
+                         unsigned MaxRecurse = MaxAnalysisRecursionDepth) {
   if (Not ? match(V, m_NegatedPower2OrZero()) : match(V, m_LowBitMaskOrZero()))
     return true;
   if (V->getType()->getScalarSizeInBits() == 1)
     return true;
-  if (Depth++ >= MaxAnalysisRecursionDepth)
+  if (MaxRecurse-- == 0)
     return false;
   Value *X;
   const Instruction *I = dyn_cast<Instruction>(V);
@@ -4612,22 +4612,22 @@ static bool isMaskOrZero(const Value *V, bool Not, const SimplifyQuery &Q,
   switch (I->getOpcode()) {
   case Instruction::ZExt:
     // ZExt(Mask) is a Mask.
-    return !Not && isMaskOrZero(I->getOperand(0), Not, Q, Depth);
+    return !Not && isMaskOrZero(I->getOperand(0), Not, Q, MaxRecurse);
   case Instruction::SExt:
     // SExt(Mask) is a Mask.
     // SExt(~Mask) is a ~Mask.
-    return isMaskOrZero(I->getOperand(0), Not, Q, Depth);
+    return isMaskOrZero(I->getOperand(0), Not, Q, MaxRecurse);
   case Instruction::And:
   case Instruction::Or:
     // Mask0 | Mask1 is a Mask.
     // Mask0 & Mask1 is a Mask.
     // ~Mask0 | ~Mask1 is a ~Mask.
     // ~Mask0 & ~Mask1 is a ~Mask.
-    return isMaskOrZero(I->getOperand(1), Not, Q, Depth) &&
-           isMaskOrZero(I->getOperand(0), Not, Q, Depth);
+    return isMaskOrZero(I->getOperand(1), Not, Q, MaxRecurse) &&
+           isMaskOrZero(I->getOperand(0), Not, Q, MaxRecurse);
   case Instruction::Xor:
     if (match(V, m_Not(m_Value(X))))
-      return isMaskOrZero(X, !Not, Q, Depth);
+      return isMaskOrZero(X, !Not, Q, MaxRecurse);
 
     // (X ^ -X) is a ~Mask
     if (Not)
@@ -4637,29 +4637,29 @@ static bool isMaskOrZero(const Value *V, bool Not, const SimplifyQuery &Q,
       return match(V, m_c_Xor(m_Value(X), m_Add(m_Deferred(X), m_AllOnes())));
   case Instruction::Select:
     // c ? Mask0 : Mask1 is a Mask.
-    return isMaskOrZero(I->getOperand(1), Not, Q, Depth) &&
-           isMaskOrZero(I->getOperand(2), Not, Q, Depth);
+    return isMaskOrZero(I->getOperand(1), Not, Q, MaxRecurse) &&
+           isMaskOrZero(I->getOperand(2), Not, Q, MaxRecurse);
   case Instruction::Shl:
     // (~Mask) << X is a ~Mask.
-    return Not && isMaskOrZero(I->getOperand(0), Not, Q, Depth);
+    return Not && isMaskOrZero(I->getOperand(0), Not, Q, MaxRecurse);
   case Instruction::LShr:
     // Mask >> X is a Mask.
-    return !Not && isMaskOrZero(I->getOperand(0), Not, Q, Depth);
+    return !Not && isMaskOrZero(I->getOperand(0), Not, Q, MaxRecurse);
   case Instruction::AShr:
     // Mask s>> X is a Mask.
     // ~Mask s>> X is a ~Mask.
-    return isMaskOrZero(I->getOperand(0), Not, Q, Depth);
+    return isMaskOrZero(I->getOperand(0), Not, Q, MaxRecurse);
   case Instruction::Add:
     // Pow2 - 1 is a Mask.
     if (!Not && match(I->getOperand(1), m_AllOnes()))
       return isKnownToBeAPowerOfTwo(I->getOperand(0), /*OrZero=*/true, Q,
-                                    Depth);
+                                    MaxRecurse);
     break;
   case Instruction::Sub:
     // -Pow2 is a ~Mask.
     if (Not && match(I->getOperand(0), m_Zero()))
       return isKnownToBeAPowerOfTwo(I->getOperand(1), /*OrZero=*/true, Q,
-                                    Depth);
+                                    MaxRecurse);
     break;
   case Instruction::Call: {
     if (auto *II = dyn_cast<IntrinsicInst>(I)) {
@@ -4670,12 +4670,12 @@ static bool isMaskOrZero(const Value *V, bool Not, const SimplifyQuery &Q,
       case Intrinsic::smax:
       case Intrinsic::umin:
       case Intrinsic::smin:
-        return isMaskOrZero(II->getArgOperand(1), Not, Q, Depth) &&
-               isMaskOrZero(II->getArgOperand(0), Not, Q, Depth);
+        return isMaskOrZero(II->getArgOperand(1), Not, Q, MaxRecurse) &&
+               isMaskOrZero(II->getArgOperand(0), Not, Q, MaxRecurse);
 
         // In the context of masks, bitreverse(Mask) == ~Mask
       case Intrinsic::bitreverse:
-        return isMaskOrZero(II->getArgOperand(0), !Not, Q, Depth);
+        return isMaskOrZero(II->getArgOperand(0), !Not, Q, MaxRecurse);
       default:
         break;
       }

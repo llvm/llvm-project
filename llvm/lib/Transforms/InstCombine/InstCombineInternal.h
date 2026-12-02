@@ -601,23 +601,22 @@ public:
 
   /// Attempts to replace I with a simpler value based on the demanded
   /// bits.
-  Value *SimplifyDemandedUseBits(Instruction *I, const APInt &DemandedMask,
-                                 KnownBits &Known, const SimplifyQuery &Q,
-                                 unsigned Depth = 0);
+  Value *
+  SimplifyDemandedUseBits(Instruction *I, const APInt &DemandedMask,
+                          KnownBits &Known, const SimplifyQuery &Q,
+                          unsigned MaxRecurse = MaxAnalysisRecursionDepth);
   using InstCombiner::SimplifyDemandedBits;
-  bool SimplifyDemandedBits(Instruction *I, unsigned Op,
-                            const APInt &DemandedMask, KnownBits &Known,
-                            const SimplifyQuery &Q,
-                            unsigned Depth = 0) override;
+  bool SimplifyDemandedBits(
+      Instruction *I, unsigned Op, const APInt &DemandedMask, KnownBits &Known,
+      const SimplifyQuery &Q,
+      unsigned MaxRecurse = MaxAnalysisRecursionDepth) override;
 
   /// Helper routine of SimplifyDemandedUseBits. It computes KnownZero/KnownOne
   /// bits. It also tries to handle simplifications that can be done based on
   /// DemandedMask, but without modifying the Instruction.
-  Value *SimplifyMultipleUseDemandedBits(Instruction *I,
-                                         const APInt &DemandedMask,
-                                         KnownBits &Known,
-                                         const SimplifyQuery &Q,
-                                         unsigned Depth = 0);
+  Value *SimplifyMultipleUseDemandedBits(
+      Instruction *I, const APInt &DemandedMask, KnownBits &Known,
+      const SimplifyQuery &Q, unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
   /// Helper routine of SimplifyDemandedUseBits. It tries to simplify demanded
   /// bit for "r1 = shr x, c1; r2 = shl r1, c2" instruction sequence.
@@ -636,18 +635,20 @@ public:
 
   /// Attempts to replace V with a simpler value based on the demanded
   /// floating-point classes
-  Value *SimplifyDemandedUseFPClass(Instruction *I, FPClassTest DemandedMask,
-                                    KnownFPClass &Known, const SimplifyQuery &Q,
-                                    unsigned Depth = 0);
+  Value *
+  SimplifyDemandedUseFPClass(Instruction *I, FPClassTest DemandedMask,
+                             KnownFPClass &Known, const SimplifyQuery &Q,
+                             unsigned MaxRecurse = MaxAnalysisRecursionDepth);
   Value *SimplifyMultipleUseDemandedFPClass(Instruction *I,
                                             FPClassTest DemandedMask,
                                             KnownFPClass &Known,
                                             const SimplifyQuery &Q,
-                                            unsigned Depth);
+                                            unsigned MaxRecurse);
 
   bool SimplifyDemandedFPClass(Instruction *I, unsigned Op,
                                FPClassTest DemandedMask, KnownFPClass &Known,
-                               const SimplifyQuery &Q, unsigned Depth = 0);
+                               const SimplifyQuery &Q,
+                               unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
   bool SimplifyDemandedInstructionFPClass(Instruction &Inst);
 
