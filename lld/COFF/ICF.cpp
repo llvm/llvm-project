@@ -22,6 +22,7 @@
 #include "Chunks.h"
 #include "Symbols.h"
 #include "lld/Common/Timer.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/Support/Parallel.h"
 #include "llvm/Support/TimeProfiler.h"
 #include "llvm/Support/xxhash.h"
@@ -364,10 +365,11 @@ void ICF::run() {
     keys[i] = uint64_t(h) << 32 | i;
   });
   parallelSort(keys.begin(), keys.end());
-  std::vector<SectionChunk *> sorted(numChunks);
+  // Keep the candidates in input order for logging.
+  std::vector<SectionChunk *> inputOrder(numChunks);
+  inputOrder.swap(chunks);
   parallelFor(0, numChunks,
-              [&](size_t i) { sorted[i] = chunks[uint32_t(keys[i])]; });
-  chunks = std::move(sorted);
+              [&](size_t i) { chunks[i] = inputOrder[uint32_t(keys[i])]; });
 
   // Compare static contents and assign unique IDs for each static content.
   forEachClass([&](size_t begin, size_t end) { segregate<true>(begin, end); });
@@ -383,15 +385,25 @@ void ICF::run() {
 
   // Merge sections in the same classes.
   forEachClass([&](size_t begin, size_t end) {
-    if (end - begin == 1)
-      return;
-
-    Log(ctx) << "Selected " << chunks[begin]->getDebugName();
-    for (size_t i = begin + 1; i < end; ++i) {
-      Log(ctx) << "  Removed " << chunks[i]->getDebugName();
+    for (size_t i = begin + 1; i < end; ++i)
       chunks[begin]->replace(chunks[i]);
-    }
   });
+
+  // Log classes in input order, independent of the hash.
+  if (ctx.config.verbose) {
+    DenseMap<SectionChunk *, SmallVector<SectionChunk *, 0>> folded;
+    for (SectionChunk *sc : inputOrder)
+      if (sc->repl != sc)
+        folded[sc->repl].push_back(sc);
+    for (SectionChunk *sc : inputOrder) {
+      auto it = folded.find(sc);
+      if (it == folded.end())
+        continue;
+      Log(ctx) << "Selected " << sc->getDebugName();
+      for (SectionChunk *removed : it->second)
+        Log(ctx) << "  Removed " << removed->getDebugName();
+    }
+  }
 }
 
 // Entry point to ICF.
