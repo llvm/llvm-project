@@ -51,9 +51,9 @@ define void @test_i32_trunc_f32_s(ptr %p) {
   store volatile i32 %t0, ptr %p
   %t1 = call i32 @llvm.wasm.trunc.signed.i32.f32(float -0.0)
   store volatile i32 %t1, ptr %p
-  %t2 = call i32 @llvm.wasm.trunc.signed.i32.f32(float 0x36a0000000000000); 0x1p-149
+  %t2 = call i32 @llvm.wasm.trunc.signed.i32.f32(float f0x00000001); 0x1p-149
   store volatile i32 %t2, ptr %p
-  %t3 = call i32 @llvm.wasm.trunc.signed.i32.f32(float 0xb6a0000000000000); -0x1p-149
+  %t3 = call i32 @llvm.wasm.trunc.signed.i32.f32(float f0x80000001); -0x1p-149
   store volatile i32 %t3, ptr %p
   %t4 = call i32 @llvm.wasm.trunc.signed.i32.f32(float 1.0)
   store volatile i32 %t4, ptr %p
@@ -131,9 +131,9 @@ define void @test_i32_trunc_f32_u(ptr %p) {
   store volatile i32 %t0, ptr %p
   %t1 = call i32 @llvm.wasm.trunc.unsigned.i32.f32(float -0.0)
   store volatile i32 %t1, ptr %p
-  %t2 = call i32 @llvm.wasm.trunc.unsigned.i32.f32(float 0x36a0000000000000); 0x1p-149
+  %t2 = call i32 @llvm.wasm.trunc.unsigned.i32.f32(float f0x00000001); 0x1p-149
   store volatile i32 %t2, ptr %p
-  %t3 = call i32 @llvm.wasm.trunc.unsigned.i32.f32(float 0xb6a0000000000000); -0x1p-149
+  %t3 = call i32 @llvm.wasm.trunc.unsigned.i32.f32(float f0x80000001); -0x1p-149
   store volatile i32 %t3, ptr %p
   %t4 = call i32 @llvm.wasm.trunc.unsigned.i32.f32(float 1.0)
   store volatile i32 %t4, ptr %p
@@ -395,9 +395,9 @@ define void @test_i64_trunc_f32_s(ptr %p) {
   store volatile i64 %t0, ptr %p
   %t1 = call i64 @llvm.wasm.trunc.signed.i64.f32(float -0.0)
   store volatile i64 %t1, ptr %p
-  %t2 = call i64 @llvm.wasm.trunc.signed.i64.f32(float 0x36a0000000000000); 0x1p-149
+  %t2 = call i64 @llvm.wasm.trunc.signed.i64.f32(float f0x00000001); 0x1p-149
   store volatile i64 %t2, ptr %p
-  %t3 = call i64 @llvm.wasm.trunc.signed.i64.f32(float 0xb6a0000000000000); -0x1p-149
+  %t3 = call i64 @llvm.wasm.trunc.signed.i64.f32(float f0x80000001); -0x1p-149
   store volatile i64 %t3, ptr %p
   %t4 = call i64 @llvm.wasm.trunc.signed.i64.f32(float 1.0)
   store volatile i64 %t4, ptr %p
@@ -477,9 +477,9 @@ define void @test_i64_trunc_f32_u(ptr %p) {
   store volatile i64 %t0, ptr %p
   %t1 = call i64 @llvm.wasm.trunc.unsigned.i64.f32(float -0.0)
   store volatile i64 %t1, ptr %p
-  %t2 = call i64 @llvm.wasm.trunc.unsigned.i64.f32(float 0x36a0000000000000); 0x1p-149
+  %t2 = call i64 @llvm.wasm.trunc.unsigned.i64.f32(float f0x00000001); 0x1p-149
   store volatile i64 %t2, ptr %p
-  %t3 = call i64 @llvm.wasm.trunc.unsigned.i64.f32(float 0xb6a0000000000000); -0x1p-149
+  %t3 = call i64 @llvm.wasm.trunc.unsigned.i64.f32(float f0x80000001); -0x1p-149
   store volatile i64 %t3, ptr %p
   %t4 = call i64 @llvm.wasm.trunc.unsigned.i64.f32(float 1.0)
   store volatile i64 %t4, ptr %p
