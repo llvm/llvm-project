@@ -412,7 +412,7 @@ bool RISCVTargetLowering::lowerDeinterleaveIntrinsicToLoad(
 
   Type *PtrTy = Ptr->getType();
   unsigned AS = PtrTy->getPointerAddressSpace();
-  if (!isLegalInterleavedAccessType(ResVTy, Factor, Alignment, AS, DL))
+  if (!isLegalInterleavedAccessType(ResVTy, MaskFactor, Alignment, AS, DL))
     return false;
 
   if (NonSegmented) {

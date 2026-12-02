@@ -9,44 +9,9 @@
 define <8 x i32> @deinterleave5_one_active(ptr %ptr) {
 ; CHECK-LABEL: deinterleave5_one_active:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -160
-; CHECK-NEXT:    .cfi_def_cfa_offset 160
-; CHECK-NEXT:    lui a1, 270600
-; CHECK-NEXT:    addi a1, a1, 1057
-; CHECK-NEXT:    vsetvli a2, zero, e32, m8, ta, ma
-; CHECK-NEXT:    vmv.s.x v0, a1
-; CHECK-NEXT:    vle32.v v8, (a0), v0.t
-; CHECK-NEXT:    vsetivli zero, 1, e32, mf2, ta, ma
-; CHECK-NEXT:    vmv.v.i v0, 8
-; CHECK-NEXT:    addi a0, a0, 128
-; CHECK-NEXT:    vsetvli a1, zero, e32, m8, ta, ma
-; CHECK-NEXT:    vle32.v v16, (a0), v0.t
-; CHECK-NEXT:    addi a0, sp, 128
-; CHECK-NEXT:    vs1r.v v16, (a0)
-; CHECK-NEXT:    addi a0, sp, 144
-; CHECK-NEXT:    vs1r.v v17, (a0)
-; CHECK-NEXT:    addi a0, sp, 112
-; CHECK-NEXT:    vs1r.v v15, (a0)
-; CHECK-NEXT:    addi a0, sp, 96
-; CHECK-NEXT:    vs1r.v v14, (a0)
-; CHECK-NEXT:    addi a0, sp, 80
-; CHECK-NEXT:    vs1r.v v13, (a0)
-; CHECK-NEXT:    mv a1, sp
-; CHECK-NEXT:    vs1r.v v8, (a1)
-; CHECK-NEXT:    addi a2, sp, 64
-; CHECK-NEXT:    vs1r.v v12, (a2)
-; CHECK-NEXT:    addi a2, sp, 48
-; CHECK-NEXT:    vs1r.v v11, (a2)
-; CHECK-NEXT:    addi a2, sp, 32
-; CHECK-NEXT:    vs1r.v v10, (a2)
-; CHECK-NEXT:    addi a2, sp, 16
-; CHECK-NEXT:    vs1r.v v9, (a2)
-; CHECK-NEXT:    li a2, 20
-; CHECK-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
-; CHECK-NEXT:    vlse32.v v9, (a0), a2
-; CHECK-NEXT:    vlse32.v v8, (a1), a2
-; CHECK-NEXT:    addi sp, sp, 160
-; CHECK-NEXT:    .cfi_def_cfa_offset 0
+; CHECK-NEXT:    li a1, 20
+; CHECK-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
+; CHECK-NEXT:    vlse32.v v8, (a0), a1
 ; CHECK-NEXT:    ret
   %mask = call <40 x i1> @llvm.vector.interleave5.v8i1(<8 x i1> splat (i1 true), <8 x i1> zeroinitializer, <8 x i1> zeroinitializer, <8 x i1> zeroinitializer, <8 x i1> zeroinitializer)
   %wide = call <40 x i32> @llvm.masked.load.v40i32.p0(ptr align 4 %ptr, <40 x i1> %mask, <40 x i32> poison)
@@ -58,45 +23,9 @@ define <8 x i32> @deinterleave5_one_active(ptr %ptr) {
 define { <8 x i32>, <8 x i32> } @deinterleave5_two_active(ptr %ptr) {
 ; CHECK-LABEL: deinterleave5_two_active:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -160
-; CHECK-NEXT:    .cfi_def_cfa_offset 160
-; CHECK-NEXT:    lui a1, 811801
-; CHECK-NEXT:    addi a1, a1, -925
-; CHECK-NEXT:    vsetvli a2, zero, e32, m8, ta, ma
-; CHECK-NEXT:    vmv.s.x v0, a1
-; CHECK-NEXT:    vle32.v v8, (a0), v0.t
-; CHECK-NEXT:    li a1, 24
-; CHECK-NEXT:    vmv.s.x v0, a1
-; CHECK-NEXT:    addi a0, a0, 128
-; CHECK-NEXT:    vle32.v v16, (a0), v0.t
-; CHECK-NEXT:    mv a0, sp
-; CHECK-NEXT:    vs1r.v v8, (a0)
-; CHECK-NEXT:    addi a1, sp, 64
-; CHECK-NEXT:    vs1r.v v12, (a1)
-; CHECK-NEXT:    addi a1, sp, 48
-; CHECK-NEXT:    vs1r.v v11, (a1)
-; CHECK-NEXT:    addi a1, sp, 32
-; CHECK-NEXT:    vs1r.v v10, (a1)
-; CHECK-NEXT:    addi a1, sp, 16
-; CHECK-NEXT:    vs1r.v v9, (a1)
-; CHECK-NEXT:    addi a1, sp, 128
-; CHECK-NEXT:    vs1r.v v16, (a1)
-; CHECK-NEXT:    addi a1, sp, 144
-; CHECK-NEXT:    vs1r.v v17, (a1)
-; CHECK-NEXT:    addi a1, sp, 112
-; CHECK-NEXT:    vs1r.v v15, (a1)
-; CHECK-NEXT:    addi a1, sp, 96
-; CHECK-NEXT:    vs1r.v v14, (a1)
-; CHECK-NEXT:    addi a1, sp, 80
-; CHECK-NEXT:    vs1r.v v13, (a1)
-; CHECK-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
-; CHECK-NEXT:    vlseg5e32.v v16, (a0)
-; CHECK-NEXT:    vlseg5e32.v v10, (a1)
-; CHECK-NEXT:    vmv2r.v v8, v16
-; CHECK-NEXT:    vmv1r.v v9, v10
-; CHECK-NEXT:    vmv1r.v v10, v17
-; CHECK-NEXT:    addi sp, sp, 160
-; CHECK-NEXT:    .cfi_def_cfa_offset 0
+; CHECK-NEXT:    li a1, 20
+; CHECK-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
+; CHECK-NEXT:    vlsseg2e32.v v8, (a0), a1
 ; CHECK-NEXT:    ret
   %mask = call <40 x i1> @llvm.vector.interleave5.v8i1(<8 x i1> splat (i1 true), <8 x i1> splat (i1 true), <8 x i1> zeroinitializer, <8 x i1> zeroinitializer, <8 x i1> zeroinitializer)
   %wide = call <40 x i32> @llvm.masked.load.v40i32.p0(ptr align 4 %ptr, <40 x i1> %mask, <40 x i32> poison)
