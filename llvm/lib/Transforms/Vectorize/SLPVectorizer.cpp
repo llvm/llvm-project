@@ -31704,7 +31704,7 @@ void BoUpSLP::computeMinimumValueSizes() {
     }
     for (Instruction *I : PendingWrapFlagUsers) {
       assert(isa<OverflowingBinaryOperator>(I) &&
-            "Expected overflowing operator.");
+             "Expected overflowing operator.");
       I->dropPoisonGeneratingAnnotations();
     }
   }
