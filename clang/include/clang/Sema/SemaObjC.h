@@ -143,6 +143,194 @@ public:
       IdentifierInfo *II, SourceLocation IdLoc,
       RedeclarationKind Redecl = RedeclarationKind::NotForRedeclaration);
 
+  /// \name Objective-C lookups
+  ///
+  /// These only search the classes, categories, class extensions and protocols
+  /// that are visible.
+  ///
+  /// Implementations are in SemaObjC.cpp
+  ///@{
+
+  /// Determine whether a lookup should search \p Container, which was reached
+  /// through a class or protocol: a category or class extension must be
+  /// visible, and a protocol must have a visible definition.
+  bool isSearchedByLookup(const ObjCContainerDecl *Container) const;
+
+  /// The visible categories and class extensions of \p IFace.
+  auto VisibleCategories(const ObjCInterfaceDecl *IFace) const {
+    return llvm::make_filter_range(
+        IFace->known_categories(), [this](const ObjCCategoryDecl *Cat) {
+          return !Cat->isInvalidDecl() && SemaRef.isVisible(Cat);
+        });
+  }
+
+  /// The visible class extensions of \p IFace.
+  auto VisibleExtensions(const ObjCInterfaceDecl *IFace) const {
+    return llvm::make_filter_range(
+        IFace->known_extensions(),
+        [this](const ObjCCategoryDecl *Ext) { return SemaRef.isVisible(Ext); });
+  }
+
+  /// Look up a method declared directly in \p Container. A protocol without a
+  /// visible definition has no methods.
+  ObjCMethodDecl *GetMethod(const ObjCContainerDecl *Container, Selector Sel,
+                            bool IsInstance) const;
+  ObjCMethodDecl *GetInstanceMethod(const ObjCContainerDecl *Container,
+                                    Selector Sel) const {
+    return GetMethod(Container, Sel, /*IsInstance=*/true);
+  }
+  ObjCMethodDecl *GetClassMethod(const ObjCContainerDecl *Container,
+                                 Selector Sel) const {
+    return GetMethod(Container, Sel, /*IsInstance=*/false);
+  }
+
+  /// Look up a method by searching \p IFace, its visible categories and class
+  /// extensions, the protocols they adopt, and its superclasses, see
+  /// ObjCInterfaceDecl::lookupInContainers(). When \p ExcludedCategory is
+  /// given, an implicit method found in that category (or a protocol it
+  /// adopts) is ignored.
+  ObjCMethodDecl *
+  LookupMethod(const ObjCInterfaceDecl *IFace, Selector Sel, bool IsInstance,
+               bool ShallowCategoryLookup = false, bool FollowSuper = true,
+               const ObjCCategoryDecl *ExcludedCategory = nullptr) const;
+  ObjCMethodDecl *LookupInstanceMethod(const ObjCInterfaceDecl *IFace,
+                                       Selector Sel) const {
+    return LookupMethod(IFace, Sel, /*IsInstance=*/true);
+  }
+  ObjCMethodDecl *LookupClassMethod(const ObjCInterfaceDecl *IFace,
+                                    Selector Sel) const {
+    return LookupMethod(IFace, Sel, /*IsInstance=*/false);
+  }
+
+  /// Look up a method by searching \p Proto and the protocols it inherits,
+  /// skipping protocols without a visible definition.
+  ObjCMethodDecl *LookupMethod(const ObjCProtocolDecl *Proto, Selector Sel,
+                               bool IsInstance) const;
+  ObjCMethodDecl *LookupInstanceMethod(const ObjCProtocolDecl *Proto,
+                                       Selector Sel) const {
+    return LookupMethod(Proto, Sel, /*IsInstance=*/true);
+  }
+  ObjCMethodDecl *LookupClassMethod(const ObjCProtocolDecl *Proto,
+                                    Selector Sel) const {
+    return LookupMethod(Proto, Sel, /*IsInstance=*/false);
+  }
+
+  /// Look up a property getter or setter in the class hierarchy, including all
+  /// visible categories except \p Cat.
+  ObjCMethodDecl *LookupPropertyAccessor(const ObjCInterfaceDecl *IFace,
+                                         Selector Sel,
+                                         const ObjCCategoryDecl *Cat,
+                                         bool IsClassProperty) const {
+    return LookupMethod(IFace, Sel, !IsClassProperty,
+                        /*ShallowCategoryLookup=*/false, /*FollowSuper=*/true,
+                        Cat);
+  }
+
+  /// Look up a method in the implementations of the visible categories of
+  /// \p IFace.
+  ObjCMethodDecl *GetCategoryMethod(const ObjCInterfaceDecl *IFace,
+                                    Selector Sel, bool IsInstance) const;
+  ObjCMethodDecl *GetCategoryInstanceMethod(const ObjCInterfaceDecl *IFace,
+                                            Selector Sel) const {
+    return GetCategoryMethod(IFace, Sel, /*IsInstance=*/true);
+  }
+  ObjCMethodDecl *GetCategoryClassMethod(const ObjCInterfaceDecl *IFace,
+                                         Selector Sel) const {
+    return GetCategoryMethod(IFace, Sel, /*IsInstance=*/false);
+  }
+
+  /// Look up a method in the implementations of \p IFace, its visible
+  /// categories, and its superclasses, see
+  /// ObjCInterfaceDecl::lookupPrivateMethod().
+  ObjCMethodDecl *LookupPrivateMethod(const ObjCInterfaceDecl *IFace,
+                                      Selector Sel, bool Instance = true) const;
+  ObjCMethodDecl *LookupPrivateClassMethod(const ObjCInterfaceDecl *IFace,
+                                           Selector Sel) const {
+    return LookupPrivateMethod(IFace, Sel, /*Instance=*/false);
+  }
+
+  /// Look up an instance variable in \p IFace, its visible class extensions,
+  /// and its superclasses. \p ClassDeclared receives the class that declares
+  /// it.
+  ObjCIvarDecl *LookupInstanceVariable(const ObjCInterfaceDecl *IFace,
+                                       IdentifierInfo *IVarName,
+                                       ObjCInterfaceDecl *&ClassDeclared) const;
+  ObjCIvarDecl *LookupInstanceVariable(const ObjCInterfaceDecl *IFace,
+                                       IdentifierInfo *IVarName) const {
+    ObjCInterfaceDecl *ClassDeclared;
+    return LookupInstanceVariable(IFace, IVarName, ClassDeclared);
+  }
+
+  /// Look up a property in \p Container and the visible containers that it
+  /// inherits from, see ObjCContainerDecl::lookupPropertyInContainers().
+  ObjCPropertyDecl *
+  FindPropertyDeclaration(const ObjCContainerDecl *Container,
+                          const IdentifierInfo *PropertyId,
+                          ObjCPropertyQueryKind QueryKind) const;
+
+  /// Look up a property in \p DC and, if it's a class, its visible class
+  /// extensions, see ObjCPropertyDecl::findPropertyDecl().
+  ObjCPropertyDecl *FindPropertyDecl(const DeclContext *DC,
+                                     const IdentifierInfo *PropertyId,
+                                     ObjCPropertyQueryKind QueryKind) const;
+
+  /// Look up a property in \p IFace, its visible class extensions, and the
+  /// protocols they adopt, but not in its categories or superclasses, see
+  /// ObjCInterfaceDecl::FindPropertyVisibleInPrimaryClass().
+  ObjCPropertyDecl *
+  FindPropertyVisibleInPrimaryClass(const ObjCInterfaceDecl *IFace,
+                                    const IdentifierInfo *PropertyId,
+                                    ObjCPropertyQueryKind QueryKind) const;
+
+  /// Find the visible category of \p IFace named \p CategoryId.
+  ObjCCategoryDecl *
+  FindCategoryDeclaration(const ObjCInterfaceDecl *IFace,
+                          const IdentifierInfo *CategoryId) const;
+
+  /// Find the visible category that \p CatImpl implements, see
+  /// ObjCCategoryImplDecl::getCategoryDecl().
+  ObjCCategoryDecl *GetCategoryDecl(const ObjCCategoryImplDecl *CatImpl) const;
+
+  /// Get the designated initializers of \p IFace that are declared in it, or
+  /// the superclass it inherits them from, or a visible class extension.
+  void GetDesignatedInitializers(
+      const ObjCInterfaceDecl *IFace,
+      SmallVectorImpl<const ObjCMethodDecl *> &Methods) const;
+
+  /// Determine whether \p Sel is a designated initializer of \p IFace, see
+  /// GetDesignatedInitializers().
+  bool
+  IsDesignatedInitializer(const ObjCInterfaceDecl *IFace, Selector Sel,
+                          const ObjCMethodDecl **InitMethod = nullptr) const;
+
+  /// Determine whether \p Method is a designated initializer of its class,
+  /// see ObjCMethodDecl::isDesignatedInitializerForTheInterface().
+  bool IsDesignatedInitializerForTheInterface(
+      const ObjCMethodDecl *Method,
+      const ObjCMethodDecl **InitMethod = nullptr) const;
+
+  /// Determine whether there's a user declared setter for \p Property in
+  /// \p Container, its visible categories, its protocols, or its superclasses,
+  /// see ObjCContainerDecl::HasUserDeclaredSetterMethod().
+  bool HasUserDeclaredSetterMethod(const ObjCContainerDecl *Container,
+                                   const ObjCPropertyDecl *Property) const;
+
+  /// Determine whether \p IFace, its superclasses, or (if \p LookupCategory)
+  /// their visible categories adopt \p Proto, see
+  /// ObjCInterfaceDecl::ClassImplementsProtocol().
+  bool ClassImplementsProtocol(const ObjCInterfaceDecl *IFace,
+                               ObjCProtocolDecl *Proto, bool LookupCategory,
+                               bool RHSIsQualifiedID = false) const;
+
+  /// Collect the protocols that \p CDecl adopts or inherits, including through
+  /// its visible categories and its superclasses, see
+  /// ASTContext::CollectInheritedProtocols().
+  void CollectInheritedProtocols(
+      const Decl *CDecl,
+      llvm::SmallPtrSet<ObjCProtocolDecl *, 8> &Protocols) const;
+
+  ///@}
+
   bool isObjCWritebackConversion(QualType FromType, QualType ToType,
                                  QualType &ConvertedType);
 
