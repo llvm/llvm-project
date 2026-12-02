@@ -234,8 +234,8 @@ bool RISCVCodeGenPrepareImpl::widenVPMerge(Instruction *Root) {
 
   if (!Phi->hasOneUse() || Phi->getNumIncomingValues() != 2)
     return false;
-  unsigned StartIdx = match(Phi->getIncomingValue(0), m_Zero()) ? 0 : 1;
-  unsigned BackedgeIdx = 1 - StartIdx;
+  unsigned BackedgeIdx = Phi->getIncomingValue(1) == Root ? 1 : 0;
+  unsigned StartIdx = 1 - BackedgeIdx;
   if (!match(Phi->getIncomingValue(StartIdx), m_Zero()) ||
       Phi->getIncomingValue(BackedgeIdx) != Root)
     return false;
