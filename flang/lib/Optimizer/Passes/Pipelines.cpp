@@ -176,6 +176,11 @@ void addCompilerGeneratedNamesConversionPass(mlir::PassManager &pm) {
 void registerDefaultInlinerPass(MLIRToLLVMPassPipelineConfig &config) {
   config.registerFIRInlinerCallback(
       [](mlir::PassManager &pm, llvm::OptimizationLevel level) {
+        // Make the ownership of the declarations by the runtime instance of
+        // their procedure explicit before the inliner may combine several
+        // procedures in one function. A callback that registers another
+        // inliner must add this pass before it.
+        pm.addNestedPass<mlir::func::FuncOp>(fir::createAttachDeclareScope());
         llvm::StringMap<mlir::OpPassManager> pipelines;
         // The default inliner pass adds the canonicalizer pass with the default
         // configuration.
@@ -325,13 +330,6 @@ void createHLFIRToFIRPassPipeline(mlir::PassManager &pm,
   llvm::OptimizationLevel optLevel = config.OptLevel;
 
   config.invokeHLFIROptEarlyEPCallbacks(pm, optLevel);
-
-  // Make the ownership of the declarations by the runtime instance of their
-  // procedure explicit, before anything may combine several procedures in one
-  // function (i.e. the inlining). A callback that inlines procedures must add
-  // this pass before the inliner.
-  if (optLevel != llvm::OptimizationLevel::O0)
-    pm.addNestedPass<mlir::func::FuncOp>(fir::createAttachDeclareScope());
 
   if (config.optimizeArrayExpression) {
     addNestedPassToAllTopLevelOperations<PassConstructor>(

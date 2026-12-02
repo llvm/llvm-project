@@ -453,7 +453,8 @@ def AttachDeclareScope
     after inlining, e.g. for an ASSOCIATE name that follows an inlined call.
 
     The pass only handles functions with a single fir.dummy_scope operation,
-    and must run before any inlining. It skips the declarations nested in
+    and must run before any inlining: it is added by the FIR inliner callback,
+    right before the inliner. It skips the declarations nested in
     operations that may be outlined (e.g. OpenMP, OpenACC, CUDA Fortran regions
     and DO CONCURRENT), which keep relying on the dominating fir.dummy_scope.
   }];
