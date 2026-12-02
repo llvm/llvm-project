@@ -5018,6 +5018,8 @@ InstructionCost AArch64TTIImpl::getVectorInstrCostHelper(
       return false;
 
     if (Scalar) {
+      unsigned EC = cast<FixedVectorType>(Ty)->getNumElements();
+      assert(Index < EC && "Extract with index outside of vector");
       DenseMap<User *, unsigned> UserToExtractIdx;
       for (auto *U : Scalar->users()) {
         if (!IsUserFMulScalarTy(U))
@@ -5029,6 +5031,7 @@ InstructionCost AArch64TTIImpl::getVectorInstrCostHelper(
       if (UserToExtractIdx.empty())
         return false;
       for (auto &[S, U, L] : ScalarUserAndIdx) {
+        assert(L < EC && "Extract with index outside of vector");
         for (auto *U : S->users()) {
           if (UserToExtractIdx.contains(U)) {
             auto *FMul = cast<BinaryOperator>(U);
