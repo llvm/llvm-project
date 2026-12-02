@@ -1845,6 +1845,10 @@ private:
     /// that is known, or a SCEVCouldNotCompute. Lazily computed on first query.
     const SCEV *SymbolicMax = nullptr;
 
+    /// Cached result of getExact; the minimum over all exit counts is
+    /// expensive to build for loops with many exits.
+    mutable const SCEV *Exact = nullptr;
+
     /// True iff the backedge is taken either exactly Max or zero times.
     bool MaxOrZero = false;
 

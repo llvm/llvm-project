@@ -8754,7 +8754,9 @@ const SCEV *ScalarEvolution::BackedgeTakenInfo::getExact(
   // If an earlier exit exits on the first iteration (exit count zero), then
   // a later poison exit count should not propagate into the result. This are
   // exactly the semantics provided by umin_seq.
-  return SE->getUMinFromMismatchedTypes(Ops, /* Sequential */ true);
+  if (!Exact)
+    Exact = SE->getUMinFromMismatchedTypes(Ops, /* Sequential */ true);
+  return Exact;
 }
 
 const ScalarEvolution::ExitNotTakenInfo *
