@@ -287,6 +287,8 @@ bool X86PreTileConfigImpl::runOnMachineFunction(MachineFunction &MF) {
       X86FI->getACEProgModel() != ACEProgModelEnum::ACE_ManagedRA)
     return false;
 
+  bool IsACE = X86FI->getACEProgModel() == ACEProgModelEnum::ACE_ManagedRA;
+
   const X86Subtarget &ST = MF.getSubtarget<X86Subtarget>();
   const TargetInstrInfo *TII = ST.getInstrInfo();
   const TargetRegisterInfo *TRI = ST.getRegisterInfo();
@@ -421,9 +423,15 @@ bool X86PreTileConfigImpl::runOnMachineFunction(MachineFunction &MF) {
       if (VisitedOrInserted.insert(I).second) {
         MachineBasicBlock::iterator II =
             I.MI ? std::next(I.MI->getIterator()) : I.MBB->getFirstNonPHI();
-        addFrameReference(BuildMI(*I.MBB, II, DL, TII->get(X86::PLDTILECFGV)),
-                          SS)
-            ->setImplicitPhysRegDefsDead();
+        MachineInstr *Cfg = addFrameReference(
+            BuildMI(*I.MBB, II, DL, TII->get(X86::PLDTILECFGV)), SS);
+        Cfg->setImplicitPhysRegDefsDead();
+        // ldtilecfg resets the BSR, so say so. The helper above only covers
+        // the operands the descriptor declares.
+        if (IsACE)
+          Cfg->addOperand(MachineOperand::CreateReg(
+              X86::BSR0, /*isDef=*/true, /*isImp=*/true, /*isKill=*/false,
+              /*isDead=*/true));
       }
     }
   }
@@ -466,10 +474,11 @@ bool X86PreTileConfigImpl::runOnMachineFunction(MachineFunction &MF) {
   }
   // Fill in the palette first.
   // Use Palette 2 for ACE v1, Palette 1 for AMX.
-  int PaletteId =
-      X86FI->getACEProgModel() == ACEProgModelEnum::ACE_ManagedRA ? 2 : 1;
+  int PaletteId = IsACE ? 2 : 1;
   addFrameReference(BuildMI(MBB, MI, DL, TII->get(X86::MOV8mi)), SS)
       .addImm(PaletteId);
+
+  X86FI->preserveBSRAcrossTileConfig(MF, TRI);
 
   return true;
 }

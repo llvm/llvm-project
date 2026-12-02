@@ -620,6 +620,11 @@ bool X86FastPreTileConfigImpl::configBasicBlock(MachineBasicBlock &MBB) {
     LastTileCfg = addFrameReference(
         BuildMI(MBB, Before, DebugLoc(), TII->get(X86::PLDTILECFGV)), CfgSS);
     LastTileCfg->setImplicitPhysRegDefsDead();
+    // The helper above only covers the operands the descriptor declares.
+    if (IsACEManaged)
+      LastTileCfg->addOperand(MachineOperand::CreateReg(
+          X86::BSR0, /*isDef=*/true, /*isImp=*/true, /*isKill=*/false,
+          /*isDead=*/true));
     LastShapeMI = nullptr;
     Change = true;
   };
@@ -663,6 +668,11 @@ bool X86FastPreTileConfigImpl::configBasicBlock(MachineBasicBlock &MBB) {
         auto UseIt = MI.getIterator();
         while (UseIt != MBB.end()) {
           if (HasTileOperand(MRI, *UseIt))
+            break;
+          // Sinking past a BSR write would reset what that write just stored,
+          // so stop there. ACE has no shape to wait for, so this costs nothing.
+          if (IsACEManaged && UseIt->getOpcode() != X86::PLDTILECFGV &&
+              UseIt->definesRegister(X86::BSR0, TRI))
             break;
           ++UseIt;
         }
@@ -808,8 +818,10 @@ bool X86FastPreTileConfigImpl::runOnMachineFunction(MachineFunction &MFunc) {
     Change |= configBasicBlock(*MBB);
   }
 
-  if (Change)
+  if (Change) {
     InitializeTileConfigStackSpace();
+    X86FI->preserveBSRAcrossTileConfig(MFunc, TRI);
+  }
 
   StackSlotForVirtReg.clear();
   return Change;

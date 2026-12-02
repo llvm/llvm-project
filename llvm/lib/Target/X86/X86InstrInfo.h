@@ -492,6 +492,11 @@ public:
                         unsigned Opc, Register Reg, int FrameIdx,
                         bool isKill = false) const;
 
+  /// Spill or reload bsr0 to \p FrameIdx. The register moves in halves, so
+  /// either direction takes two instructions.
+  void loadStoreBSRReg(MachineBasicBlock &MBB, MachineBasicBlock::iterator MI,
+                       int FrameIdx, bool IsLoad) const;
+
   bool expandPostRAPseudo(MachineInstr &MI) const override;
 
   /// Check whether the target can fold a load that feeds a subreg operand
