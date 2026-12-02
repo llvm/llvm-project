@@ -431,7 +431,6 @@ void llvm::createMemCpyLoopKnownSize(Instruction *InsertBefore, Value *SrcAddr,
 
     // Fill MainLoopBB
     IRBuilder<> MainLoopBuilder(LEI.MainLoopIP);
-    MainLoopBuilder.disableGEPCanonicalization();
     Align PartDstAlign(commonAlignment(DstAlign, LoopOpSize));
     Align PartSrcAlign(commonAlignment(SrcAlign, LoopOpSize));
 
@@ -471,7 +470,6 @@ void llvm::createMemCpyLoopKnownSize(Instruction *InsertBefore, Value *SrcAddr,
     return;
 
   IRBuilder<> RBuilder(InsertBefore);
-  RBuilder.disableGEPCanonicalization();
   SmallVector<Type *, 5> RemainingOps;
   TTI.getMemcpyLoopResidualLoweringType(RemainingOps, Ctx, RemainingBytes,
                                         SrcAS, DstAS, SrcAlign, DstAlign,
@@ -555,7 +553,6 @@ void llvm::createMemCpyLoopUnknownSize(
 
   // Fill MainLoopBB
   IRBuilder<> MainLoopBuilder(LEI.MainLoopIP);
-  MainLoopBuilder.disableGEPCanonicalization();
   Align PartSrcAlign(commonAlignment(SrcAlign, LoopOpSize));
   Align PartDstAlign(commonAlignment(DstAlign, LoopOpSize));
 
@@ -592,7 +589,6 @@ void llvm::createMemCpyLoopUnknownSize(
   Align ResDstAlign(commonAlignment(PartDstAlign, ResidualLoopOpSize));
 
   IRBuilder<> ResLoopBuilder(LEI.ResidualLoopIP);
-  ResLoopBuilder.disableGEPCanonicalization();
   Value *ResSrcGEP = ResLoopBuilder.CreateInBoundsGEP(Int8Type, SrcAddr,
                                                       LEI.ResidualLoopIndex);
   LoadInst *ResLoad = ResLoopBuilder.CreateAlignedLoad(
@@ -788,7 +784,6 @@ static void createMemMoveLoopUnknownSize(Instruction *InsertBefore,
       BasicBlock *ResidualLoopBB = BasicBlock::Create(
           F->getContext(), "memmove_bwd_residual_loop", F, MainLoopBB);
       IRBuilder<> ResidualLoopBuilder(ResidualLoopBB);
-      ResidualLoopBuilder.disableGEPCanonicalization();
       ResidualLoopBuilder.SetCurrentDebugLocation(DbgLoc);
       PHINode *ResidualLoopPhi = ResidualLoopBuilder.CreatePHI(ILengthType, 0);
       Value *ResidualIndex = ResidualLoopBuilder.CreateSub(
@@ -833,7 +828,6 @@ static void createMemMoveLoopUnknownSize(Instruction *InsertBefore,
 
     // main loop
     IRBuilder<> MainLoopBuilder(MainLoopBB);
-    MainLoopBuilder.disableGEPCanonicalization();
     MainLoopBuilder.SetCurrentDebugLocation(DbgLoc);
     PHINode *MainLoopPhi = MainLoopBuilder.CreatePHI(ILengthType, 0);
     Value *MainIndex =
@@ -865,7 +859,6 @@ static void createMemMoveLoopUnknownSize(Instruction *InsertBefore,
     BasicBlock *MainLoopBB =
         BasicBlock::Create(F->getContext(), "memmove_fwd_main_loop", F, ExitBB);
     IRBuilder<> MainLoopBuilder(MainLoopBB);
-    MainLoopBuilder.disableGEPCanonicalization();
     MainLoopBuilder.SetCurrentDebugLocation(DbgLoc);
     PHINode *MainLoopPhi =
         MainLoopBuilder.CreatePHI(ILengthType, 0, "fwd_main_index");
@@ -910,7 +903,6 @@ static void createMemMoveLoopUnknownSize(Instruction *InsertBefore,
 
       // Residual loop
       IRBuilder<> ResidualLoopBuilder(ResidualLoopBB);
-      ResidualLoopBuilder.disableGEPCanonicalization();
       ResidualLoopBuilder.SetCurrentDebugLocation(DbgLoc);
       PHINode *ResidualLoopPhi =
           ResidualLoopBuilder.CreatePHI(ILengthType, 0, "fwd_residual_index");
@@ -1025,7 +1017,6 @@ static void createMemMoveLoopKnownSize(Instruction *InsertBefore,
     // load/store pair so that each one is inserted before the previous one
     // instead of after it.
     IRBuilder<> BwdResBuilder(CopyBackwardsBB->getFirstNonPHIIt());
-    BwdResBuilder.disableGEPCanonicalization();
     BwdResBuilder.SetCurrentDebugLocation(DbgLoc);
     SmallVector<Type *, 5> RemainingOps;
     TTI.getMemcpyLoopResidualLoweringType(RemainingOps, Ctx, RemainingBytes,
@@ -1049,7 +1040,6 @@ static void createMemMoveLoopKnownSize(Instruction *InsertBefore,
       CopyBackwardsBB->setName("memmove_bwd_loop");
     }
     IRBuilder<> LoopBuilder(LoopBB->getTerminator());
-    LoopBuilder.disableGEPCanonicalization();
     LoopBuilder.SetCurrentDebugLocation(DbgLoc);
     PHINode *LoopPhi = LoopBuilder.CreatePHI(ILengthType, 0);
     Value *Index = LoopBuilder.CreateSub(LoopPhi, CILoopOpSize, "bwd_index");
@@ -1084,7 +1074,6 @@ static void createMemMoveLoopKnownSize(Instruction *InsertBefore,
       FwdResidualBB = SuccBB;
     }
     IRBuilder<> LoopBuilder(LoopBB->getTerminator());
-    LoopBuilder.disableGEPCanonicalization();
     LoopBuilder.SetCurrentDebugLocation(DbgLoc);
     PHINode *LoopPhi = LoopBuilder.CreatePHI(ILengthType, 0, "fwd_index");
     Value *LoadGEP = LoopBuilder.CreateInBoundsGEP(Int8Type, SrcAddr, LoopPhi);
@@ -1110,7 +1099,6 @@ static void createMemMoveLoopKnownSize(Instruction *InsertBefore,
     // Residual code is required to move the remaining bytes. In the forward
     // case, we emit it in the normal order.
     IRBuilder<> FwdResBuilder(FwdResidualBB->getTerminator());
-    FwdResBuilder.disableGEPCanonicalization();
     FwdResBuilder.SetCurrentDebugLocation(DbgLoc);
     SmallVector<Type *, 5> RemainingOps;
     TTI.getMemcpyLoopResidualLoweringType(RemainingOps, Ctx, RemainingBytes,
@@ -1169,7 +1157,7 @@ static Value *createBoundedMemSetSplat(IRBuilderBase &B, Value *SetValue,
 static void
 createMemSetLoopKnownSize(Instruction *InsertBefore, Value *DstAddr,
                           ConstantInt *Len, Value *SetValue, Align DstAlign,
-                          bool IsVolatile, const TargetTransformInfo *TTI,
+                          bool IsVolatile, const TargetTransformInfo &TTI,
                           std::optional<uint64_t> AverageTripCount) {
   // No need to expand zero length memsets.
   if (Len->isZero())
@@ -1186,13 +1174,10 @@ createMemSetLoopKnownSize(Instruction *InsertBefore, Value *DstAddr,
   Type *Int8Type = Type::getInt8Ty(Ctx);
   assert(SetValue->getType() == Int8Type && "Can only set bytes");
 
-  Type *LoopOpType = Int8Type;
-  if (TTI) {
-    // Use the same memory access type as for a memcpy with the same Dst and Src
-    // alignment and address space.
-    LoopOpType = TTI->getMemcpyLoopLoweringType(
-        Ctx, Len, DstAS, DstAS, DstAlign, DstAlign, std::nullopt);
-  }
+  // Use the same memory access type as for a memcpy with the same Dst and Src
+  // alignment and address space.
+  Type *LoopOpType = TTI.getMemcpyLoopLoweringType(
+      Ctx, Len, DstAS, DstAS, DstAlign, DstAlign, std::nullopt);
   TypeSize LoopOpSize = DL.getTypeStoreSize(LoopOpType);
   assert(LoopOpSize.isFixed() && "LoopOpType cannot be a scalable vector type");
 
@@ -1216,7 +1201,6 @@ createMemSetLoopKnownSize(Instruction *InsertBefore, Value *DstAddr,
 
     // Fill MainLoopBB
     IRBuilder<> MainLoopBuilder(LEI.MainLoopIP);
-    MainLoopBuilder.disableGEPCanonicalization();
     Align PartDstAlign(commonAlignment(DstAlign, LoopOpSize));
 
     Value *DstGEP =
@@ -1235,13 +1219,11 @@ createMemSetLoopKnownSize(Instruction *InsertBefore, Value *DstAddr,
     return;
 
   IRBuilder<> RBuilder(InsertBefore);
-  RBuilder.disableGEPCanonicalization();
 
-  assert(TTI && "there cannot be a residual loop without TTI");
   SmallVector<Type *, 5> RemainingOps;
-  TTI->getMemcpyLoopResidualLoweringType(RemainingOps, Ctx, RemainingBytes,
-                                         DstAS, DstAS, DstAlign, DstAlign,
-                                         std::nullopt);
+  TTI.getMemcpyLoopResidualLoweringType(RemainingOps, Ctx, RemainingBytes,
+                                        DstAS, DstAS, DstAlign, DstAlign,
+                                        std::nullopt);
 
   Type *PreviousOpTy = nullptr;
   Value *SplatSetValue = nullptr;
@@ -1270,7 +1252,7 @@ createMemSetLoopKnownSize(Instruction *InsertBefore, Value *DstAddr,
 static void
 createMemSetLoopUnknownSize(Instruction *InsertBefore, Value *DstAddr,
                             Value *Len, Value *SetValue, Align DstAlign,
-                            bool IsVolatile, const TargetTransformInfo *TTI,
+                            bool IsVolatile, const TargetTransformInfo &TTI,
                             std::optional<uint64_t> AverageTripCount) {
   BasicBlock *PreLoopBB = InsertBefore->getParent();
   Function *ParentFunc = PreLoopBB->getParent();
@@ -1282,11 +1264,8 @@ createMemSetLoopUnknownSize(Instruction *InsertBefore, Value *DstAddr,
   Type *Int8Type = Type::getInt8Ty(Ctx);
   assert(SetValue->getType() == Int8Type && "Can only set bytes");
 
-  Type *LoopOpType = Int8Type;
-  if (TTI) {
-    LoopOpType = TTI->getMemcpyLoopLoweringType(
-        Ctx, Len, DstAS, DstAS, DstAlign, DstAlign, std::nullopt);
-  }
+  Type *LoopOpType = TTI.getMemcpyLoopLoweringType(
+      Ctx, Len, DstAS, DstAS, DstAlign, DstAlign, std::nullopt);
   TypeSize LoopOpSize = DL.getTypeStoreSize(LoopOpType);
   assert(LoopOpSize.isFixed() && "LoopOpType cannot be a scalable vector type");
 
@@ -1307,7 +1286,6 @@ createMemSetLoopUnknownSize(Instruction *InsertBefore, Value *DstAddr,
 
   // Fill MainLoopBB
   IRBuilder<> MainLoopBuilder(LEI.MainLoopIP);
-  MainLoopBuilder.disableGEPCanonicalization();
   Align PartDstAlign(commonAlignment(DstAlign, LoopOpSize));
 
   Value *DstGEP =
@@ -1322,7 +1300,6 @@ createMemSetLoopUnknownSize(Instruction *InsertBefore, Value *DstAddr,
   Align ResDstAlign(commonAlignment(PartDstAlign, ResidualLoopOpSize));
 
   IRBuilder<> ResLoopBuilder(LEI.ResidualLoopIP);
-  ResLoopBuilder.disableGEPCanonicalization();
 
   Value *ResDstGEP = ResLoopBuilder.CreateInBoundsGEP(Int8Type, DstAddr,
                                                       LEI.ResidualLoopIndex);
@@ -1333,7 +1310,7 @@ createMemSetLoopUnknownSize(Instruction *InsertBefore, Value *DstAddr,
 static void createMemSetPatternLoop(Instruction *InsertBefore, Value *DstAddr,
                                     Value *Len, Value *SetValue, Align DstAlign,
                                     bool IsVolatile,
-                                    const TargetTransformInfo *TTI,
+                                    const TargetTransformInfo &TTI,
                                     std::optional<uint64_t> AverageTripCount) {
   // No need to expand zero length memset.pattern.
   if (auto *CLen = dyn_cast<ConstantInt>(Len))
@@ -1347,11 +1324,8 @@ static void createMemSetPatternLoop(Instruction *InsertBefore, Value *DstAddr,
 
   unsigned DstAS = cast<PointerType>(DstAddr->getType())->getAddressSpace();
 
-  Type *PreferredLoopOpType = SetValue->getType();
-  if (TTI) {
-    PreferredLoopOpType = TTI->getMemcpyLoopLoweringType(
-        Ctx, Len, DstAS, DstAS, DstAlign, DstAlign, std::nullopt);
-  }
+  Type *PreferredLoopOpType = TTI.getMemcpyLoopLoweringType(
+      Ctx, Len, DstAS, DstAS, DstAlign, DstAlign, std::nullopt);
   TypeSize PreferredLoopOpStoreSize = DL.getTypeStoreSize(PreferredLoopOpType);
   assert(PreferredLoopOpStoreSize.isFixed() &&
          "PreferredLoopOpType cannot be a scalable vector type");
@@ -1409,7 +1383,6 @@ static void createMemSetPatternLoop(Instruction *InsertBefore, Value *DstAddr,
 
     // Fill MainLoopBB
     IRBuilder<> MainLoopBuilder(LEI.MainLoopIP);
-    MainLoopBuilder.disableGEPCanonicalization();
     Value *DstGEP = MainLoopBuilder.CreateInBoundsGEP(MainLoopType, DstAddr,
                                                       LEI.MainLoopIndex);
     MainLoopBuilder.CreateAlignedStore(MainLoopSetValue, DstGEP, PartDstAlign,
@@ -1424,7 +1397,6 @@ static void createMemSetPatternLoop(Instruction *InsertBefore, Value *DstAddr,
       commonAlignment(PartDstAlign, DL.getTypeAllocSize(ResidualLoopType)));
 
   IRBuilder<> ResLoopBuilder(LEI.ResidualLoopIP);
-  ResLoopBuilder.disableGEPCanonicalization();
   Value *ResDstGEP = ResLoopBuilder.CreateInBoundsGEP(ResidualLoopType, DstAddr,
                                                       LEI.ResidualLoopIndex);
   ResLoopBuilder.CreateAlignedStore(SetValue, ResDstGEP, ResDstAlign,
@@ -1537,7 +1509,7 @@ bool llvm::expandMemMoveAsLoop(MemMoveInst *Memmove,
 }
 
 void llvm::expandMemSetAsLoop(MemSetInst *Memset,
-                              const TargetTransformInfo *TTI) {
+                              const TargetTransformInfo &TTI) {
   auto AverageTripCount = getAverageMemOpLoopTripCount(*Memset);
   if (ConstantInt *CI = dyn_cast<ConstantInt>(Memset->getLength())) {
     createMemSetLoopKnownSize(
@@ -1562,9 +1534,29 @@ void llvm::expandMemSetAsLoop(MemSetInst *Memset,
   }
 }
 
-void llvm::expandMemSetAsLoop(MemSetInst *MemSet,
-                              const TargetTransformInfo &TTI) {
-  expandMemSetAsLoop(MemSet, &TTI);
+/// Return the VP (value profiling) memop size data of a bounded memset as
+/// prefix sums sorted by value, dropping values the expansion can't see.
+static SmallVector<InstrProfValueData>
+getBoundedMemSetPrefixSum(const Instruction &MemSet, uint64_t MinLen,
+                          uint64_t MaxLen, uint64_t MinStoreSize) {
+  uint64_t TotalCount = 0;
+  SmallVector<InstrProfValueData> ProfData = getValueProfDataFromInst(
+      MemSet, InstrProfValueKind::IPVK_MemOPSize,
+      /*MaxNumValueData=*/std::numeric_limits<uint32_t>::max(), TotalCount);
+  llvm::sort(ProfData,
+             [](const InstrProfValueData &A, const InstrProfValueData &B) {
+               return A.Value < B.Value;
+             });
+  SmallVector<InstrProfValueData> MemSetPrefixSum;
+  uint64_t TotalSeenWeight = 0;
+  for (const InstrProfValueData &SizeWeight : ProfData) {
+    if (SizeWeight.Value > MaxLen || SizeWeight.Value < MinLen ||
+        (SizeWeight.Value != 0 && SizeWeight.Value < MinStoreSize))
+      continue;
+    TotalSeenWeight = SaturatingAdd(SizeWeight.Count, TotalSeenWeight);
+    MemSetPrefixSum.push_back({SizeWeight.Value, TotalSeenWeight});
+  }
+  return MemSetPrefixSum;
 }
 
 static MDNode *
@@ -1661,23 +1653,8 @@ void llvm::expandBoundedMemSet(MemSetInst *MemSet, uint64_t MinLen,
   //     br label %memset_done
   uint64_t TopSize = llvm::bit_floor(MaxLen);
   Instruction *InsertBefore = MemSet;
-  uint64_t TotalCount = 0;
-  SmallVector<InstrProfValueData> ProfData = getValueProfDataFromInst(
-      *MemSet, InstrProfValueKind::IPVK_MemOPSize,
-      /*MaxNumValueData=*/std::numeric_limits<uint32_t>::max(), TotalCount);
-  llvm::sort(ProfData,
-             [](const InstrProfValueData &A, const InstrProfValueData &B) {
-               return A.Value < B.Value;
-             });
-  SmallVector<InstrProfValueData> MemSetPrefixSum;
-  uint64_t TotalSeenWeight = 0;
-  for (const InstrProfValueData &SizeWeight : ProfData) {
-    if (SizeWeight.Value > MaxLen || SizeWeight.Value < MinLen ||
-        (SizeWeight.Value != 0 && SizeWeight.Value < MinStoreSize))
-      continue;
-    TotalSeenWeight = SaturatingAdd(SizeWeight.Count, TotalSeenWeight);
-    MemSetPrefixSum.push_back({SizeWeight.Value, TotalSeenWeight});
-  }
+  SmallVector<InstrProfValueData> MemSetPrefixSum =
+      getBoundedMemSetPrefixSum(*MemSet, MinLen, MaxLen, MinStoreSize);
   for (uint64_t Size = TopSize; Size >= MinStoreSize; Size /= 2) {
     Instruction *StoreBefore = InsertBefore;
     if (MinLen < Size) {
@@ -1721,7 +1698,7 @@ void llvm::expandBoundedMemSet(MemSetInst *MemSet, uint64_t MinLen,
 }
 
 void llvm::expandMemSetPatternAsLoop(MemSetPatternInst *Memset,
-                                     const TargetTransformInfo *TTI) {
+                                     const TargetTransformInfo &TTI) {
   createMemSetPatternLoop(
       /*InsertBefore=*/Memset,
       /*DstAddr=*/Memset->getRawDest(),
@@ -1731,11 +1708,6 @@ void llvm::expandMemSetPatternAsLoop(MemSetPatternInst *Memset,
       /*IsVolatile=*/Memset->isVolatile(),
       /*TTI=*/TTI,
       /*AverageTripCount=*/getAverageMemOpLoopTripCount(*Memset));
-}
-
-void llvm::expandMemSetPatternAsLoop(MemSetPatternInst *MemSet,
-                                     const TargetTransformInfo &TTI) {
-  expandMemSetPatternAsLoop(MemSet, &TTI);
 }
 
 void llvm::expandAtomicMemCpyAsLoop(AnyMemCpyInst *AtomicMemcpy,

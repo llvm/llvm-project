@@ -18,7 +18,10 @@
   define void @disp_minus128() nounwind {
     ret void
   }
-
+  define void @disp128_dst_base() nounwind {
+    ret void
+  }
+...
 ---
 name:            disp128
 tracksRegLiveness: false
@@ -66,4 +69,19 @@ body:             |
     ; CHECK-NEXT: JMP64r renamable $rax
     renamable $rax = LEA64r renamable $rdi, 1, renamable $rsi, -128, $noreg
     JMP64r renamable $rax
+...
+---
+name:            disp128_dst_base
+body:             |
+  bb.0:
+    liveins: $rax, $rcx
+
+    ; CHECK-LABEL: name: disp128_dst_base
+    ; CHECK: liveins: $rax, $rcx
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: $rax = SUB64ri32 $rax, -128, implicit-def $eflags
+    ; CHECK-NEXT: $rax = ADD64rr $rax, $rcx, implicit-def $eflags
+    ; CHECK-NEXT: RET64 implicit $rax
+    $rax = LEA64r $rax, 1, $rcx, 128, $noreg
+    RET64 implicit $rax
 ...

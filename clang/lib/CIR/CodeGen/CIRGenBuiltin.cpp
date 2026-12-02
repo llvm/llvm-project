@@ -378,8 +378,8 @@ mlir::Value CIRGenFunction::makeBinaryAtomicValue(cir::AtomicFetchKind kind,
 
   auto rmwi = cir::AtomicFetchOp::create(
       builder, cgf.getLoc(expr->getSourceRange()), destValue, val, kind,
-      ordering, cir::SyncScopeKind::System, false, /* is volatile */
-      true);                                       /* fetch first */
+      ordering, cir::SyncScopeKind::System, /*alignment=*/nullptr,
+      /*is_volatile=*/false, /*fetch_first=*/true);
   return rmwi->getResult(0);
 }
 
@@ -439,7 +439,8 @@ static RValue emitAtomicXchg(CIRGenFunction &cgf, const CallExpr *e,
 
   auto xchg = cir::AtomicXchgOp::create(
       builder, cgf.getLoc(e->getSourceRange()), destValue, val, ordering,
-      cir::SyncScopeKind::System, /*is_volatile=*/false);
+      cir::SyncScopeKind::System, /*alignment=*/nullptr,
+      /*is_volatile=*/false);
   return RValue::get(xchg.getResult());
 }
 
@@ -470,7 +471,8 @@ static void emitAtomicFenceOp(CIRGenFunction &cgf, const CallExpr *expr,
         cir::SyncScopeKindAttr::get(&cgf.getMLIRContext(), syncScope));
   };
 
-  cgf.emitAtomicExprWithMemOrder(expr->getArg(0), /*isStore*/ false,
+  CIRGenFunction::EmittedOrderOrScope order(cgf, expr->getArg(0));
+  cgf.emitAtomicExprWithMemOrder(order, /*isStore*/ false,
                                  /*isLoad*/ false, /*isFence*/ true,
                                  emitAtomicOpCallBackFn);
 }
@@ -632,7 +634,8 @@ static RValue emitTernaryMaybeConstrainedFPBuiltin(CIRGenFunction &cgf,
   mlir::Type ty = cgf.convertType(e.getType());
 
   auto call = Op::create(cgf.getBuilder(), loc, ty, arg0, arg1, arg2,
-                         cgf.getBuilder().getConstrainedFPAttr());
+                         cgf.getBuilder().getConstrainedFPAttr(),
+                         cgf.getBuilder().getFastMathFlagsAttr());
   return RValue::get(call->getResult(0));
 }
 
@@ -859,8 +862,14 @@ static RValue tryEmitFPMathIntrinsic(CIRGenFunction &cgf, const CallExpr *e,
   case Builtin::BI__builtin_exp10f16:
   case Builtin::BI__builtin_exp10l:
   case Builtin::BI__builtin_exp10f128:
-  case Builtin::BI__builtin_elementwise_exp10:
-    return emitUnaryMaybeConstrainedFPBuiltin<cir::Exp10Op>(cgf, *e);
+  case Builtin::BI__builtin_elementwise_exp10: {
+    // LLVM has no constrained exp10 intrinsic, so a constrained FP environment
+    // falls back to the library call, as in classic codegen.
+    CIRGenFunction::CIRGenFPOptionsRAII fpOptsRAII(cgf, e);
+    if (cgf.getBuilder().getIsFPConstrained())
+      break;
+    return emitUnaryFPBuiltin<cir::Exp10Op>(cgf, *e);
+  }
   case Builtin::BIfabs:
   case Builtin::BIfabsf:
   case Builtin::BIfabsl:
@@ -1176,6 +1185,13 @@ decodeFixedType(CIRGenFunction &cgf,
     mlir::Type elementType = decodeFixedType(cgf, infos, overloadTys, context);
     unsigned numElements = descriptor.VectorWidth.getFixedValue();
     return cir::VectorType::getFixed(elementType, numElements);
+  }
+  case IITDescriptor::Struct: {
+    SmallVector<mlir::Type, 8> members;
+    for (unsigned i = 0; i < descriptor.StructNumElements; ++i)
+      members.push_back(decodeFixedType(cgf, infos, overloadTys, context));
+    return cgf.getBuilder().getAnonRecordTy(
+        members, /*packed=*/false, cir::RecordType::getAllDataKinds(members));
   }
   case IITDescriptor::Pointer: {
     mlir::Builder builder(context);
@@ -1553,6 +1569,16 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
                           cir::AssumeBundleKind::Dereferenceable,
                           mlir::ValueRange{ptrValue, sizeValue});
     return RValue::get(nullptr);
+  }
+
+  case Builtin::BI__builtin_annotation: {
+    mlir::Value value = emitScalarExpr(e->getArg(0));
+    StringRef str =
+        cast<StringLiteral>(e->getArg(1)->IgnoreParenCasts())->getString();
+    auto annotation = cir::AnnotationAttr::get(
+        &getMLIRContext(), builder.getStringAttr(str), /*args=*/{});
+    return RValue::get(cir::AnnotationOp::create(
+        builder, getLoc(e->getExprLoc()), value, annotation));
   }
 
   case Builtin::BI__assume:
@@ -1961,22 +1987,22 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
     mlir::Value cmpResult;
     switch (builtinID) {
     case Builtin::BI__builtin_isgreater:
-      cmpResult = builder.createCompare(loc, cir::CmpOpKind::gt, lhs, rhs);
+      cmpResult = builder.createFCompare(loc, cir::FCmpOpKind::ogt, lhs, rhs);
       break;
     case Builtin::BI__builtin_isgreaterequal:
-      cmpResult = builder.createCompare(loc, cir::CmpOpKind::ge, lhs, rhs);
+      cmpResult = builder.createFCompare(loc, cir::FCmpOpKind::oge, lhs, rhs);
       break;
     case Builtin::BI__builtin_isless:
-      cmpResult = builder.createCompare(loc, cir::CmpOpKind::lt, lhs, rhs);
+      cmpResult = builder.createFCompare(loc, cir::FCmpOpKind::olt, lhs, rhs);
       break;
     case Builtin::BI__builtin_islessequal:
-      cmpResult = builder.createCompare(loc, cir::CmpOpKind::le, lhs, rhs);
+      cmpResult = builder.createFCompare(loc, cir::FCmpOpKind::ole, lhs, rhs);
       break;
     case Builtin::BI__builtin_islessgreater:
-      cmpResult = builder.createCompare(loc, cir::CmpOpKind::one, lhs, rhs);
+      cmpResult = builder.createFCompare(loc, cir::FCmpOpKind::one, lhs, rhs);
       break;
     case Builtin::BI__builtin_isunordered:
-      cmpResult = builder.createCompare(loc, cir::CmpOpKind::uno, lhs, rhs);
+      cmpResult = builder.createFCompare(loc, cir::FCmpOpKind::uno, lhs, rhs);
       break;
     default:
       llvm_unreachable("Unknown ordered comparison");
@@ -2287,6 +2313,17 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
   case Builtin::BI__builtin_masked_store:
   case Builtin::BI__builtin_masked_compress_store:
   case Builtin::BI__builtin_masked_scatter:
+  case Builtin::BIcoop_mat_load:
+  case Builtin::BIcoop_mat_store:
+  case Builtin::BIcoop_mat_mulAdd:
+  case Builtin::BIcoop_mat_binary_add:
+  case Builtin::BIcoop_mat_binary_sub:
+  case Builtin::BIcoop_mat_binary_mul:
+  case Builtin::BIcoop_mat_binary_div:
+  case Builtin::BIcoop_mat_scalar_mul:
+  case Builtin::BIcoop_mat_scalar_neg:
+  case Builtin::BIcoop_mat_init:
+  case Builtin::BIcoop_mat_length:
     return errorBuiltinNYI(*this, e, builtinID);
   case Builtin::BI__builtin_isinf_sign: {
     CIRGenFunction::CIRGenFPOptionsRAII FPOptsRAII(*this, e);
@@ -2823,7 +2860,6 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
   }
   case Builtin::BI__warn_memset_zero_len:
   case Builtin::BI__annotation:
-  case Builtin::BI__builtin_annotation:
     return errorBuiltinNYI(*this, e, builtinID);
 
   case Builtin::BI__builtin_addcb:
@@ -3375,10 +3411,11 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
   if (std::optional<mlir::Value> rst =
           emitTargetBuiltinExpr(builtinID, e, returnValue)) {
     mlir::Value v = rst.value();
-    // CIR dialect operations may have no results, no values will be returned
-    // even if it executes successfully.
+    // A null value means either a void builtin or an already diagnosed NYI.
+    // In the case of a void builtin, getUndefRValue returns
+    // `RValue::get(nullptr)`.
     if (!v)
-      return RValue::get(nullptr);
+      return getUndefRValue(e->getType());
 
     switch (evalKind) {
     case cir::TEK_Scalar:
@@ -3440,7 +3477,6 @@ emitTargetArchBuiltinExpr(CIRGenFunction *cgf, unsigned builtinID,
   case llvm::Triple::ppcle:
   case llvm::Triple::ppc64:
   case llvm::Triple::ppc64le:
-  case llvm::Triple::r600:
     // These are actually NYI, but that will be reported by emitBuiltinExpr.
     // At this point, we don't even know that the builtin is target-specific.
     return std::nullopt;
@@ -3464,7 +3500,9 @@ emitTargetArchBuiltinExpr(CIRGenFunction *cgf, unsigned builtinID,
   case llvm::Triple::spirv64:
     if (cgf->getTarget().getTriple().getOS() == llvm::Triple::OSType::AMDHSA)
       return cgf->emitAMDGPUBuiltinExpr(builtinID, e);
-    return std::nullopt;
+    [[fallthrough]];
+  case llvm::Triple::spirv:
+    return cgf->emitSPIRVBuiltinExpr(builtinID, e);
   default:
     return std::nullopt;
   }
@@ -3596,9 +3634,10 @@ mlir::Value CIRGenFunction::emitBuiltinObjectSize(const Expr *e, unsigned type,
         assert(declIter != localDeclMap.end());
         Address addr = declIter->second;
 
-        return emitLoadOfScalar(addr, /*volatile=*/false,
-                                getContext().getSizeType(), e->getBeginLoc(),
-                                LValueBaseInfo(AlignmentSource::Decl));
+        return emitLoadOfScalar(
+            addr, /*volatile=*/false, getContext().getSizeType(),
+            e->getBeginLoc(), LValueBaseInfo(AlignmentSource::Decl),
+            cgm.getTBAAAccessInfo(getContext().getSizeType()));
       }
     }
   }

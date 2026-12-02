@@ -185,6 +185,21 @@ private:
     return Cost;
   }
 
+  /// Estimate the cost of casting the offset of a bitinsert or bitextract on
+  /// \p IntTy to the shift amount type.
+  InstructionCost
+  getBitOffsetCastOverhead(Type *IntTy, TTI::TargetCostKind CostKind,
+                           TTI::OperandValueInfo OffsetInfo) const {
+    // The i32 offset needs a zext or a trunc to the shift type.
+    unsigned BitWidth = IntTy->getScalarSizeInBits();
+    if (!IntTy->isVectorTy() || BitWidth == 32 || OffsetInfo.isConstant() ||
+        OffsetInfo.isUniform())
+      return TTI::TCC_Free;
+    return thisT()->getCastInstrCost(
+        BitWidth > 32 ? Instruction::ZExt : Instruction::Trunc, IntTy,
+        IntTy->getWithNewBitWidth(32), TTI::CastContextHint::None, CostKind);
+  }
+
   /// Local query method delegates up to T which *must* implement this!
   const TargetSubtargetInfo *getST() const {
     return static_cast<const T *>(this)->getST();
@@ -572,6 +587,8 @@ public:
   }
 
   unsigned getRegUsageForType(Type *Ty) const override {
+    if (!getTypeLegalizationCost(Ty).first.isValid())
+      return 0;
     EVT ETy = getTLI()->getValueType(DL, Ty);
     return getTLI()->getNumRegisters(Ty->getContext(), ETy);
   }
@@ -1080,8 +1097,9 @@ public:
       unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind,
       TTI::OperandValueInfo Opd1Info = {TTI::OK_AnyValue, TTI::OP_None},
       TTI::OperandValueInfo Opd2Info = {TTI::OK_AnyValue, TTI::OP_None},
-      ArrayRef<const Value *> Args = {},
-      const Instruction *CtxI = nullptr) const override {
+      ArrayRef<const Value *> Args = {}, const Instruction *CtxI = nullptr,
+      const TargetLibraryInfo *TLibInfo = nullptr,
+      ArrayRef<const Value *> Scalars = {}) const override {
     // Check if any of the operands are vector operands.
     const TargetLoweringBase *TLI = getTLI();
     int ISD = TLI->InstructionOpcodeToISD(Opcode);
@@ -1089,9 +1107,9 @@ public:
 
     // TODO: Handle more cost kinds.
     if (CostKind != TTI::TCK_RecipThroughput)
-      return BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind,
-                                           Opd1Info, Opd2Info,
-                                           Args, CtxI);
+      return BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Opd1Info,
+                                           Opd2Info, Args, CtxI, TLibInfo,
+                                           Scalars);
 
     std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(Ty);
 
@@ -1141,8 +1159,8 @@ public:
     // similarly to what getCastInstrCost() does.
     if (auto *VTy = dyn_cast<FixedVectorType>(Ty)) {
       InstructionCost Cost = thisT()->getArithmeticInstrCost(
-          Opcode, VTy->getScalarType(), CostKind, Opd1Info, Opd2Info,
-          Args, CtxI);
+          Opcode, VTy->getScalarType(), CostKind, Opd1Info, Opd2Info, Args,
+          CtxI, TLibInfo, Scalars);
       // Return the cost of multiple scalar invocation plus the cost of
       // inserting and extracting the values.
       SmallVector<Type *> Tys(Args.size(), Ty);
@@ -1574,6 +1592,58 @@ public:
                                               /*Insert*/ true,
                                               /*Extract*/ false, CostKind);
 
+    return Cost;
+  }
+
+  InstructionCost getBitInsertCost(Type *Base, Type *Val,
+                                   TTI::TargetCostKind CostKind,
+                                   TTI::OperandValueInfo OffsetInfo,
+                                   ArrayRef<const Value *> Args,
+                                   const Instruction *CtxI) const override {
+    const DataLayout &DL = this->getDataLayout();
+    Type *IntTy = Type::getIntFromByteType(Base);
+    Type *IntValTy = IntTy->getWithNewBitWidth(
+        DL.getTypeSizeInBits(Val->getScalarType()).getFixedValue());
+
+    // bitinsert: (Base & ~(Mask << Offset)) | (zext(Val) << Offset)
+    InstructionCost Cost = 0;
+    Cost += thisT()->getArithmeticInstrCost(Instruction::And, IntTy, CostKind);
+    Cost += thisT()->getArithmeticInstrCost(Instruction::Shl, IntTy, CostKind,
+                                            {}, OffsetInfo);
+    Cost += thisT()->getArithmeticInstrCost(Instruction::Or, IntTy, CostKind);
+    Cost += getBitOffsetCastOverhead(IntTy, CostKind, OffsetInfo);
+    if (IntValTy != IntTy)
+      Cost += thisT()->getCastInstrCost(Instruction::ZExt, IntTy, IntValTy,
+                                        TTI::CastContextHint::None, CostKind);
+
+    // A variable offset shifts and inverts the mask at run time.
+    if (!OffsetInfo.isConstant()) {
+      Cost += thisT()->getArithmeticInstrCost(Instruction::Shl, IntTy, CostKind,
+                                              {}, OffsetInfo);
+      Cost +=
+          thisT()->getArithmeticInstrCost(Instruction::Xor, IntTy, CostKind);
+    }
+    return Cost;
+  }
+
+  InstructionCost getBitExtractCost(Type *Dst, Type *Src,
+                                    TTI::TargetCostKind CostKind,
+                                    TTI::OperandValueInfo OffsetInfo,
+                                    ArrayRef<const Value *> Args,
+                                    const Instruction *CtxI) const override {
+    const DataLayout &DL = this->getDataLayout();
+    Type *IntTy = Type::getIntFromByteType(Src);
+    Type *IntDstTy = IntTy->getWithNewBitWidth(
+        DL.getTypeSizeInBits(Dst->getScalarType()).getFixedValue());
+
+    // bitextract: trunc(Src >> Offset)
+    InstructionCost Cost = 0;
+    Cost += thisT()->getArithmeticInstrCost(Instruction::LShr, IntTy, CostKind,
+                                            {}, OffsetInfo);
+    Cost += getBitOffsetCastOverhead(IntTy, CostKind, OffsetInfo);
+    if (IntDstTy != IntTy)
+      Cost += thisT()->getCastInstrCost(Instruction::Trunc, IntDstTy, IntTy,
+                                        TTI::CastContextHint::None, CostKind);
     return Cost;
   }
 
@@ -2378,6 +2448,12 @@ public:
     case Intrinsic::ldexp:
       ISD = ISD::FLDEXP;
       break;
+    case Intrinsic::frexp:
+      ISD = ISD::FFREXP;
+      break;
+    case Intrinsic::powi:
+      ISD = ISD::FPOWI;
+      break;
     case Intrinsic::fabs:
       ISD = ISD::FABS;
       break;
@@ -2587,10 +2663,13 @@ public:
       if (!PtrsTy)
         return InstructionCost::getInvalid();
 
+      FixedVectorType *MaskTy = cast<FixedVectorType>(ICA.getArgTypes()[2]);
+      Type *MaskEltTy = MaskTy->getScalarType();
+
       Align Alignment = thisT()->DL.getABITypeAlign(EltTy);
       InstructionCost Cost = 0;
-      Cost += thisT()->getVectorInstrCost(Instruction::ExtractElement, PtrsTy,
-                                          CostKind, 1, nullptr, nullptr);
+
+      // Cost the main load->update->store sequence, for one element.
       Cost += thisT()->getMemoryOpCost(Instruction::Load, EltTy, Alignment, 0,
                                        CostKind);
       switch (IID) {
@@ -2618,7 +2697,26 @@ public:
       }
       Cost += thisT()->getMemoryOpCost(Instruction::Store, EltTy, Alignment, 0,
                                        CostKind);
+
+      // Add the cost of a compare + branch for the mask; for a type-only cost
+      // we cannot check whether the mask is all-true.
+      Cost += thisT()->getCmpSelInstrCost(
+          Instruction::ICmp, MaskEltTy, MaskEltTy, CmpInst::ICMP_EQ, CostKind);
+      Cost += thisT()->getCFInstrCost(Instruction::CondBr, CostKind);
+
+      // Multiply to find the cost for all elements.
       Cost *= PtrsTy->getNumElements();
+
+      // Add in the cost of the extracts; the lanes may have different costs.
+      for (unsigned Lane = 0; Lane < PtrsTy->getNumElements(); ++Lane) {
+        // Pointer extract.
+        Cost += thisT()->getVectorInstrCost(Instruction::ExtractElement, PtrsTy,
+                                            CostKind, Lane, nullptr, nullptr);
+        // Mask extract.
+        Cost += thisT()->getVectorInstrCost(Instruction::ExtractElement, MaskTy,
+                                            CostKind, Lane, nullptr, nullptr);
+      }
+
       return Cost;
     }
     case Intrinsic::experimental_cttz_elts: {
@@ -2695,7 +2793,7 @@ public:
         break;
 
       // Scalar types are lowered as a not.
-      if (!LT.second.isVector())
+      if (!LT.second.isVector() || LT.second == MVT::v1i1)
         return LT.first *
                thisT()->getArithmeticInstrCost(
                    Instruction::Xor, RetTy->getScalarType(), CostKind);
@@ -2754,6 +2852,12 @@ public:
     case Intrinsic::usub_sat:
       ISD = ISD::USUBSAT;
       break;
+    case Intrinsic::sshl_sat:
+      ISD = ISD::SSHLSAT;
+      break;
+    case Intrinsic::ushl_sat:
+      ISD = ISD::USHLSAT;
+      break;
     case Intrinsic::smul_fix:
       ISD = ISD::SMULFIX;
       break;
@@ -2793,9 +2897,6 @@ public:
     }
     case Intrinsic::ctpop:
       ISD = ISD::CTPOP;
-      // In case of legalization use TCC_Expensive. This is cheaper than a
-      // library call but still not a cheap instruction.
-      SingleCallCost = TargetTransformInfo::TCC_Expensive;
       break;
     case Intrinsic::ctlz:
       ISD = ISD::CTLZ;
@@ -3046,6 +3147,27 @@ public:
                                       CmpInst::BAD_ICMP_PREDICATE, CostKind);
       return Cost;
     }
+    case Intrinsic::sshl_sat:
+    case Intrinsic::ushl_sat: {
+      Type *CondTy = RetTy->getWithNewBitWidth(1);
+      bool IsSigned = IID == Intrinsic::sshl_sat;
+      InstructionCost Cost = 0;
+      Cost +=
+          thisT()->getArithmeticInstrCost(Instruction::Shl, RetTy, CostKind);
+      Cost += thisT()->getArithmeticInstrCost(
+          IsSigned ? Instruction::AShr : Instruction::LShr, RetTy, CostKind);
+      if (IsSigned) {
+        Cost += thisT()->getCmpSelInstrCost(Instruction::ICmp, RetTy, CondTy,
+                                            CmpInst::ICMP_SLT, CostKind);
+        Cost += thisT()->getCmpSelInstrCost(Instruction::Select, RetTy, CondTy,
+                                            CmpInst::ICMP_SLT, CostKind);
+      }
+      Cost += thisT()->getCmpSelInstrCost(Instruction::ICmp, RetTy, CondTy,
+                                          CmpInst::ICMP_NE, CostKind);
+      Cost += thisT()->getCmpSelInstrCost(Instruction::Select, RetTy, CondTy,
+                                          CmpInst::ICMP_NE, CostKind);
+      return Cost;
+    }
     case Intrinsic::smul_fix:
     case Intrinsic::umul_fix: {
       unsigned ExtSize = RetTy->getScalarSizeInBits() * 2;
@@ -3188,6 +3310,44 @@ public:
         return LT.first + FCanonicalizeCost * 2;
       }
       break;
+    }
+    case Intrinsic::ctpop: {
+      // This cost model should match the expansion in
+      // TargetLowering::expandCTPOP. Vectors are scalarized below.
+      if (RetTy->isVectorTy())
+        break;
+      unsigned BW = RetTy->getScalarSizeInBits();
+      if (BW > 128 || BW % 8 != 0)
+        break;
+      InstructionCost AndCost =
+          thisT()->getArithmeticInstrCost(Instruction::And, RetTy, CostKind);
+      InstructionCost AddCost =
+          thisT()->getArithmeticInstrCost(Instruction::Add, RetTy, CostKind);
+      InstructionCost SubCost =
+          thisT()->getArithmeticInstrCost(Instruction::Sub, RetTy, CostKind);
+      InstructionCost LShrCost =
+          thisT()->getArithmeticInstrCost(Instruction::LShr, RetTy, CostKind);
+
+      // v = v - ((v >> 1) & 0x55...)
+      // v = (v & 0x33...) + ((v >> 2) & 0x33...)
+      // v = (v + (v >> 4)) & 0x0F...
+      InstructionCost Cost = 3 * LShrCost + 4 * AndCost + SubCost + 2 * AddCost;
+      if (BW == 8)
+        return Cost;
+      // v = (v + (v >> 8)) & 0xFF
+      if (BW == 16)
+        return Cost + LShrCost + AddCost + AndCost;
+      // v = (v * 0x0101...) >> (BW - 8), with the multiply done as shifts and
+      // adds if there is no multiply.
+      InstructionCost MulCost =
+          thisT()->getArithmeticInstrCost(Instruction::Mul, RetTy, CostKind);
+      InstructionCost ShlCost =
+          thisT()->getArithmeticInstrCost(Instruction::Shl, RetTy, CostKind);
+      if (getTLI()->isOperationLegalOrCustomOrPromote(ISD::MUL, LT.second))
+        Cost += MulCost;
+      else
+        Cost += Log2_32(BW / 8) * (ShlCost + AddCost);
+      return Cost + LShrCost;
     }
     case Intrinsic::clmul: {
       // This cost model should match the expansion in

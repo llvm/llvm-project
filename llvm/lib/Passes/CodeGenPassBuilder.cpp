@@ -167,6 +167,15 @@ CodeGenPassBuilder::CodeGenPassBuilder(TargetMachine &TM,
     Opt.OptimizeRegAlloc =
         Optimized ? cl::boolOrDefault::BOU_TRUE : cl::boolOrDefault::BOU_FALSE;
   }
+
+  // These passes require NoVRegs, which a target keeping virtual registers
+  // never reaches.
+  if (!TM.usesPhysRegsForValues())
+    disablePass<FuncletLayoutPass, ImplicitNullChecksPass,
+                MachineCopyPropagationPass, MachineLateInstrsCleanupPass,
+                PatchableFunctionPass, PostRAMachineSinkingPass,
+                PostRASchedulerPass, RemoveLoadsIntoFakeUsesPass,
+                ShrinkWrapPass, StackMapLivenessPass>();
 }
 
 // Out-of-line to anchor the vtable in this translation unit.
@@ -229,6 +238,23 @@ void CodeGenPassBuilder::flushFPMsToMPM(PassManagerWrapper &PMW,
   PMW.FPM = FunctionPassManager();
 }
 
+Error CodeGenPassBuilder::registerAsmPrinter(ModuleAnalysisManager &MAM,
+                                             raw_pwrite_stream &Out,
+                                             raw_pwrite_stream *DwoOut,
+                                             CodeGenFileType FileType,
+                                             MCContext &Ctx) {
+  Expected<std::unique_ptr<MCStreamer>> MCStreamerOrErr =
+      TM.createMCStreamer(Out, DwoOut, FileType, Ctx);
+  if (!MCStreamerOrErr)
+    return MCStreamerOrErr.takeError();
+  std::unique_ptr<AsmPrinter> Printer(
+      TM.getTarget().createAsmPrinter(TM, std::move(*MCStreamerOrErr)));
+  if (!Printer)
+    return createStringError("failed to create AsmPrinter");
+  MAM.registerPass([&] { return AsmPrinterAnalysis(std::move(Printer)); });
+  return Error::success();
+}
+
 Error CodeGenPassBuilder::buildPipeline(
     ModulePassManager &MPM, ModuleAnalysisManager &MAM, raw_pwrite_stream &Out,
     raw_pwrite_stream *DwoOut, CodeGenFileType FileType, MCContext &Ctx) {
@@ -238,10 +264,19 @@ Error CodeGenPassBuilder::buildPipeline(
   setStartStopPasses(*StartStopInfo);
 
   CompletesPipeline = StartStopInfo->StopPass.empty();
-  bool PrintAsm = CompletesPipeline;
-  bool PrintMIR = !PrintAsm && FileType != CodeGenFileType::Null;
 
   PassManagerWrapper PMW(MPM);
+  if (auto Err = buildPipelineImpl(PMW, MAM, Out, DwoOut, FileType, Ctx))
+    return Err;
+
+  return verifyStartStop(*StartStopInfo);
+}
+
+Error CodeGenPassBuilder::buildPipelineImpl(
+    PassManagerWrapper &PMW, ModuleAnalysisManager &MAM, raw_pwrite_stream &Out,
+    raw_pwrite_stream *DwoOut, CodeGenFileType FileType, MCContext &Ctx) {
+  bool PrintAsm = CompletesPipeline;
+  bool PrintMIR = !PrintAsm && FileType != CodeGenFileType::Null;
 
   addModulePass(RequireAnalysisPass<MachineModuleAnalysis, Module>(), PMW,
                 /*Force=*/true);
@@ -258,15 +293,8 @@ Error CodeGenPassBuilder::buildPipeline(
   flushFPMsToMPM(PMW);
 
   if (PrintAsm) {
-    Expected<std::unique_ptr<MCStreamer>> MCStreamerOrErr =
-        TM.createMCStreamer(Out, DwoOut, FileType, Ctx);
-    if (!MCStreamerOrErr)
-      return MCStreamerOrErr.takeError();
-    std::unique_ptr<AsmPrinter> Printer(
-        TM.getTarget().createAsmPrinter(TM, std::move(*MCStreamerOrErr)));
-    if (!Printer)
-      return createStringError("failed to create AsmPrinter");
-    MAM.registerPass([&] { return AsmPrinterAnalysis(std::move(Printer)); });
+    if (auto Err = registerAsmPrinter(MAM, Out, DwoOut, FileType, Ctx))
+      return Err;
     addAsmPrinterBegin(PMW);
   }
 
@@ -291,7 +319,7 @@ Error CodeGenPassBuilder::buildPipeline(
   else if (PrintMIR)
     addModulePass(PrintMIRPass(Out), PMW, /*Force=*/true);
 
-  return verifyStartStop(*StartStopInfo);
+  return Error::success();
 }
 
 void CodeGenPassBuilder::setStartStopPasses(
@@ -368,7 +396,7 @@ void CodeGenPassBuilder::addISelPasses(PassManagerWrapper &PMW) {
     addFunctionPass(ObjCARCContractPass(), PMW);
     flushFPMsToMPM(PMW);
   }
-  addModulePass(PreISelIntrinsicLoweringPass(&TM), PMW);
+  addModulePass(PreISelIntrinsicLoweringPass(TM), PMW);
   addFunctionPass(ExpandIRInstsPass(TM, getOptLevel()), PMW);
 
   addIRPasses(PMW);
@@ -847,8 +875,8 @@ Error CodeGenPassBuilder::addRegAssignAndRewriteFast(PassManagerWrapper &PMW) {
   return Error::success();
 }
 
-Expected<bool>
-CodeGenPassBuilder::addRegAssignAndRewriteOptimized(PassManagerWrapper &PMW) {
+Error CodeGenPassBuilder::addRegAssignAndRewriteOptimized(
+    PassManagerWrapper &PMW) {
   // Add the selected register allocation pass.
   addRegAllocPass(PMW, true);
 
@@ -858,15 +886,19 @@ CodeGenPassBuilder::addRegAssignAndRewriteOptimized(PassManagerWrapper &PMW) {
   // Finally rewrite virtual registers.
   addMachineFunctionPass(VirtRegRewriterPass(), PMW);
 
-  return true;
+  return Error::success();
 }
 
 /// Add the minimum set of target-independent passes that are required for
 /// register allocation. No coalescing or scheduling.
 Error CodeGenPassBuilder::addFastRegAlloc(PassManagerWrapper &PMW) {
   addMachineFunctionPass(PHIEliminationPass(), PMW);
-  if (!TM.enableTiedFastRegAlloc())
+  // RegAllocFast rewrites tied operands itself, but only when it runs.
+  bool RunRegAlloc = TM.usesPhysRegsForValues();
+  if (!RunRegAlloc || !TM.enableTiedFastRegAlloc())
     addMachineFunctionPass(TwoAddressInstructionPass(), PMW);
+  if (!RunRegAlloc)
+    return Error::success();
   return addRegAssignAndRewriteFast(PMW);
 }
 
@@ -911,11 +943,10 @@ Error CodeGenPassBuilder::addOptimizedRegAlloc(PassManagerWrapper &PMW) {
   // PreRA instruction scheduling.
   addMachineFunctionPass(MachineSchedulerPass(&TM), PMW);
 
-  Expected<bool> AddedPasses = addRegAssignAndRewriteOptimized(PMW);
-  if (!AddedPasses)
-    return AddedPasses.takeError();
-  if (!AddedPasses.get())
+  if (!TM.usesPhysRegsForValues())
     return Error::success();
+  if (Error Err = addRegAssignAndRewriteOptimized(PMW))
+    return Err;
 
   addMachineFunctionPass(StackSlotColoringPass(), PMW);
 
