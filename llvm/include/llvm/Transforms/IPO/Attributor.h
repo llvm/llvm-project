@@ -5104,26 +5104,6 @@ struct AAPotentialConstantValues
   LLVM_ABI static AAPotentialConstantValues &
   createForPosition(const IRPosition &IRP, Attributor &A);
 
-  /// Return assumed constant for the associated value
-  std::optional<Constant *>
-  getAssumedConstant(Attributor &A, const Instruction *CtxI = nullptr) const {
-    if (!isValidState())
-      return nullptr;
-    if (getAssumedSet().size() == 1) {
-      Type *Ty = getAssociatedValue().getType();
-      return cast_or_null<Constant>(AA::getWithType(
-          *ConstantInt::get(Ty->getContext(), *(getAssumedSet().begin())),
-          *Ty));
-    }
-    if (getAssumedSet().size() == 0) {
-      if (undefIsContained())
-        return UndefValue::get(getAssociatedValue().getType());
-      return std::nullopt;
-    }
-
-    return nullptr;
-  }
-
   /// Return the minimum trailing zeros of potential constants
   unsigned getAssumedMinTrailingZeros() const {
     if (!isValidState() || getAssumedSet().empty())
