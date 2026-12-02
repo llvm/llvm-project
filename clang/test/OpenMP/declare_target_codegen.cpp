@@ -51,8 +51,11 @@
 // CHECK-DAG: @exec_env ={{ protected | }}global { ptr, i32 } { ptr null, i32 79 },
 // CHECK-DAG: @exec_env_swapped ={{ protected | }}global %struct.ExecEnvSwapped { i32 79, ptr null },
 // CHECK-DAG: @exec_env_padded ={{ protected | }}global %struct.ExecEnvPadded { ptr null, i32 79, i32 0 },
+// CHECK-DAG: @flex ={{ protected | }}global { i32, [2 x i32] } { i32 2, [2 x i32] [i32 10, i32 20] },
 
 // HOST5-DAG: @exec_env ={{.*}} global { ptr, i32 } { ptr null, i32 79 },
+// HOST5-DAG: @flex ={{.*}} global { i32, [2 x i32] } { i32 2, [2 x i32] [i32 10, i32 20] },
+// HOST5-DAG: @.offloading.entry.flex = weak constant %struct.__tgt_offload_entry { i64 0, i16 1, i16 1, i32 0, ptr @flex, ptr @.offloading.entry_name{{.*}}, i64 12, i64 0, ptr null }, section "llvm_offload_entries"
 // HOST5-DAG: @.offloading.entry.exec_env = weak constant %struct.__tgt_offload_entry { i64 0, i16 1, i16 1, i32 0, ptr @exec_env, ptr @.offloading.entry_name{{.*}}, i64 16, i64 0, ptr null }, section "llvm_offload_entries"
 // HOST5-DAG: @.offloading.entry.exec_env_swapped = weak constant %struct.__tgt_offload_entry { i64 0, i16 1, i16 1, i32 0, ptr @exec_env_swapped, ptr @.offloading.entry_name{{.*}}, i64 16, i64 0, ptr null }, section "llvm_offload_entries"
 // HOST5-DAG: @.offloading.entry.exec_env_padded = weak constant %struct.__tgt_offload_entry { i64 0, i16 1, i16 1, i32 0, ptr @exec_env_padded, ptr @.offloading.entry_name{{.*}}, i64 16, i64 0, ptr null }, section "llvm_offload_entries"
@@ -291,7 +294,7 @@ struct PAIR {
 PAIR pair __attribute__((address_space(3), loader_uninitialized));
 #pragma omp end declare target
 
-// GH84942: the constant initializer's type differs from the packed record type.
+// GH84942: the constant initializer's type (and size, for flex) differs from the record type.
 struct ExecEnv {
   char *envp{nullptr};
   int limit{79};
@@ -305,10 +308,15 @@ struct ExecEnvPadded {
   int limit{79};
   int pad{0};
 };
+struct Flex {
+  int n;
+  int data[];
+};
 #pragma omp declare target
 ExecEnv exec_env;
 ExecEnvSwapped exec_env_swapped;
 ExecEnvPadded exec_env_padded;
+Flex flex = {2, {10, 20}};
 #pragma omp end declare target
 
 #endif // HEADER
