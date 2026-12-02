@@ -53,14 +53,13 @@ class _RemovedDecorator:
 
     _plugin_decorator = True
 
-    def __init__(self, owner: str, name: str) -> None:
-        self.owner = owner
+    def __init__(self, name: str) -> None:
         self.name = name
 
     def __get__(self, obj: Any, objtype: Any = None) -> Any:
         raise AttributeError(
-            f"`{self.owner}` has no `@{self.name}` decorator: its `plugins` record "
-            "replaces the parent's and does not list one"
+            f"`{(objtype or type(obj)).__name__}` has no `@{self.name}` "
+            "decorator: its `plugins` record does not list one"
         )
 
 
@@ -68,21 +67,20 @@ class BaseDSL:
     """A DSL's decorator lifecycle and dialect-independent tracing services."""
 
     plugins: ClassVar[PluginSet] = PluginSet()
+    _dsl: ClassVar[Any] = None
     _name_mangling_prefix: ClassVar[str] = ""
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         """Install the decorators of a record defined on this class.
 
-        A subclass without its own record inherits the parent's record and
-        decorators. A record defined on a subclass replaces the parent's: a
-        parent's decorator it does not list is removed from the subclass. To
-        add to the parent's set, list it:
+        A record defined on a subclass replaces the parent's. A subclass
+        without its own record inherits the record of its first parent. A
+        parent's decorator the record does not list is removed from the
+        subclass. To add to the parent's set, list it:
         ``PluginSet(decorators=[*Parent.plugins.decorators, Foo()])``.
         """
         super().__init_subclass__(**kwargs)
-        record = cls.__dict__.get("plugins")
-        if record is None:
-            return
+        record = cls.plugins
         if not isinstance(record, PluginSet):
             raise DSLRuntimeError(
                 f"`{cls.__name__}.plugins` must be a `PluginSet`, not a "
@@ -95,27 +93,29 @@ class BaseDSL:
             return next((k.__dict__[name] for k in parents if name in k.__dict__), None)
 
         listed = {plugin.decorator_name: plugin for plugin in record.decorators}
-        for name, plugin in listed.items():
-            if name in cls.__dict__:
-                continue  # the class defines its own on purpose
-            attr = inherited(name)
-            if attr is not None and not _is_plugin_decorator(attr):
+        for name, plugin in listed.items() if "plugins" in cls.__dict__ else ():
+            if hasattr(BaseDSL, name):
                 raise DSLRuntimeError(
                     f"`{type(plugin).__name__}` adds a decorator `@{name}`, but "
                     f"`{name}` is already a `BaseDSL` attribute; pick another "
                     "`decorator_name`"
                 )
+            attr = inherited(name)
+            if name in cls.__dict__ or not (attr is None or _is_plugin_decorator(attr)):
+                continue  # a hand-written decorator is kept
             setattr(cls, name, cls.make_decorator(name))
         for parent in parents:
             replaced = parent.__dict__.get("plugins")
-            for plugin in replaced.decorators if replaced else ():
+            for plugin in (
+                replaced.decorators if isinstance(replaced, PluginSet) else ()
+            ):
                 name = plugin.decorator_name
                 if (
                     name not in listed
                     and name not in cls.__dict__
                     and _is_plugin_decorator(inherited(name))
                 ):
-                    setattr(cls, name, _RemovedDecorator(cls.__name__, name))
+                    setattr(cls, name, _RemovedDecorator(name))
 
     def __init__(self, *, name: str | None = None) -> None:
         """``name`` prefixes the environment switches (``<NAME>_PRINT_IR``); by
@@ -194,7 +194,7 @@ class BaseDSL:
 
     @classmethod
     def make_decorator(cls, kind: str) -> Any:
-        """The ``@kind`` decorator of a decorator plugin. As a classmethod it
+        """The ``@kind`` decorator of a decorator plugin: a classmethod, so it
         binds the class it is accessed through, a subclass included."""
 
         def decorator(dsl_cls: type["BaseDSL"], *args: Any, **kwargs: Any) -> Any:
@@ -354,11 +354,10 @@ class BaseDSL:
     ) -> ir.Module:
         """Trace one function into a fresh module and verify the completed IR."""
         declared = sig.return_annotation
-        if declared not in (inspect.Signature.empty, None):
+        if declared not in (inspect.Signature.empty, None, type(None)):
             raise DSLUserCodeError(
                 DiagId.TYPE_RETURN_MISMATCH,
-                got=f"the declared return type `{getattr(declared, '__name__', declared)}`",
-                detail="",
+                got=f"the declared return type `{inspect.formatannotation(declared)}`",
             )
         loc = self.get_ir_location(location)
         module = ir.Module.create(loc=loc)
@@ -370,7 +369,6 @@ class BaseDSL:
                 raise DSLUserCodeError(
                     DiagId.TYPE_RETURN_MISMATCH,
                     got=f"a `{type(result).__name__}` from the body",
-                    detail="",
                 )
             with ir.InsertionPoint(entry_block):
                 entry.generate_return(func_op, [], loc=loc)

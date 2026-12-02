@@ -62,6 +62,20 @@ expect_error("NOT_STRING", lambda: PluginSet(decorators=[NotString()]))
 # CHECK-NEXT: NOT_STRING DSLRuntimeError: `NotString.decorator_name` must be a Python identifier, not None
 
 
+# A decorator cannot take the name of a core attribute.
+class Reserved(func.Jit):
+    decorator_name = "plugins"
+
+
+def reserved():
+    class ReservedDSL(BaseDSL):
+        plugins = PluginSet(decorators=[Reserved()])
+
+
+expect_error("RESERVED", reserved)
+# CHECK-NEXT: RESERVED DSLRuntimeError: `Reserved` adds a decorator `@plugins`, but `plugins` is already a `BaseDSL` attribute; pick another `decorator_name`
+
+
 # ===----------------------------------------------------------------------===
 # ===----               DSL Names                                  ====----===
 # ===----------------------------------------------------------------------===
@@ -146,15 +160,27 @@ def decorators(cls):
     return f"{cls.__name__}: {' '.join(names)}"
 
 
-for cls in (ParentDSL, InheritDSL, ReplaceDSL, AddDSL, RelistDSL):
+class KernelDSL(BaseDSL):
+    plugins = PluginSet(decorators=[Kernel()])
+
+
+# Without a record, the first parent's record decides.
+class FirstParentDSL(ParentDSL, KernelDSL):
+    pass
+
+
+for cls in (ParentDSL, InheritDSL, ReplaceDSL, AddDSL, RelistDSL, FirstParentDSL):
     print(decorators(cls))
 expect_error("REPLACED", lambda: ReplaceDSL.jit)
+expect_error("FIRST_PARENT", lambda: FirstParentDSL.kernel)
 # CHECK: ParentDSL: jit
 # CHECK-NEXT: InheritDSL: jit
 # CHECK-NEXT: ReplaceDSL: kernel
 # CHECK-NEXT: AddDSL: jit kernel
 # CHECK-NEXT: RelistDSL: jit
-# CHECK-NEXT: REPLACED AttributeError: `ReplaceDSL` has no `@jit` decorator: its `plugins` record replaces the parent's and does not list one
+# CHECK-NEXT: FirstParentDSL: jit
+# CHECK-NEXT: REPLACED AttributeError: `ReplaceDSL` has no `@jit` decorator: its `plugins` record does not list one
+# CHECK-NEXT: FIRST_PARENT AttributeError: `FirstParentDSL` has no `@kernel` decorator: its `plugins` record does not list one
 
 
 # A decorator a class defines itself is not a plugin's: it is never removed.
@@ -170,5 +196,10 @@ class OwnChildDSL(OwnDSL):
     plugins = PluginSet(decorators=[Kernel()])
 
 
-print("OWN", OwnChildDSL.jit(None))
-# CHECK: OWN own
+# The additive spelling keeps a hand-written decorator of the parent.
+class OwnAddDSL(OwnDSL):
+    plugins = PluginSet(decorators=[*OwnDSL.plugins.decorators, Kernel()])
+
+
+print("OWN", OwnChildDSL.jit(None), OwnAddDSL.jit(None), hasattr(OwnAddDSL, "kernel"))
+# CHECK: OWN own own True

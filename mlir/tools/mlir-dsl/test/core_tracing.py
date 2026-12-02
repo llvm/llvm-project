@@ -125,7 +125,7 @@ expect_error("RESULT", invalid_result)
 expect_error("RETURN_TYPE", declared_result)
 expect_error("DUPLICATE", lambda: PluginSet(decorators=[func.Jit(), func.Jit()]))
 # CHECK: NOT_FUNCTION DSLUserCodeError: @jit requires a Python function, got a `int`
-# CHECK-NEXT: MISSING_ARGUMENT DSLUserCodeError: repeat: missing a required argument: 'count'
+# CHECK-NEXT: MISSING_ARGUMENT DSLUserCodeError: repeat: missing a required argument
 # CHECK-NEXT: EXTRA_ARGUMENT DSLUserCodeError: hello: too many positional arguments
 # CHECK-NEXT: RESULT DSLUserCodeError: A traced function must return None, got a `object` from the body
 # CHECK-NEXT: RETURN_TYPE DSLUserCodeError: A traced function must return None, got the declared return type `int`

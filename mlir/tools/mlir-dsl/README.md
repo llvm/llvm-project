@@ -37,8 +37,9 @@ module {
 
 The Python argument specializes IR construction and is part of the function
 symbol. Calls to other decorated functions inside the body inline their
-builders into the active trace. Functions currently return `None`; no runtime arguments, compiler or
-execution engine are required. Emitting a print operation does not execute it.
+builders into the active trace. Functions currently return `None`; no runtime
+arguments, compiler or execution engine are required. Emitting a print
+operation does not execute it.
 
 Enable `MLIR_ENABLE_BINDINGS_PYTHON` and `MLIR_ENABLE_PYTHON_DSL` when building
 MLIR, then run `check-mlir-dsl` to exercise the tracing tests.

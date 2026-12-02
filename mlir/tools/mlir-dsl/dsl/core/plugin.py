@@ -48,7 +48,8 @@ class DecoratorPlugin(Plugin):
 
     def call(self, dsl: BaseDSL, func: Any, *args: Any, **kwargs: Any) -> Any:
         """Runs when a decorated function is called outside a trace. The
-        default traces ``func`` into a new module; the result is the call's."""
+        default traces ``func`` into a new module. The return value is what
+        the user's call returns."""
         return dsl.run(self, func, *args, **kwargs)
 
     def launch(self, dsl: BaseDSL, func: Any, *args: Any, **kwargs: Any) -> Any:
