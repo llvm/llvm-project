@@ -7789,22 +7789,20 @@ static bool simplifySwitchLookup(SwitchInst *SI, IRBuilder<> &Builder,
       // wouldFitInRegister.
       // TODO: Consider growing the table also when it doesn't fit in a register
       // if no optsize is specified.
-      uint64_t UpperBound = CR.getUpper().getLimitedValue();
-      // For a full set, the upper bound is the maximum value, which is itself
-      // a possible index. Avoid wrapping to 0 for i64 and wider indices.
-      if (CR.isFullSet() && UpperBound != std::numeric_limits<uint64_t>::max())
-        ++UpperBound;
-      if (!CR.isUpperWrapped() &&
-          all_of(ResultTypes, [&](const auto &ResultType) {
-            return SwitchReplacement::wouldFitInRegister(DL, UpperBound,
-                                                         ResultType);
-          })) {
-        // There may be some case index larger than the UpperBound (unreachable
-        // case), so make sure the table size does not get smaller.
-        TableSize = std::max(UpperBound, TableSize);
-        // The default branch is unreachable after we enlarge the lookup table.
-        // Adjust DefaultIsReachable to reuse code path.
-        DefaultIsReachable = false;
+      if (!CR.isEmptySet()) {
+        uint64_t MaxIndex = CR.getUnsignedMax().getLimitedValue();
+        if (MaxIndex != UINT64_MAX &&
+            all_of(ResultTypes, [&](const auto &ResultType) {
+              return SwitchReplacement::wouldFitInRegister(DL, MaxIndex + 1,
+                                                           ResultType);
+            })) {
+          // There may be some case index larger than MaxIndex (unreachable
+          // case), so make sure the table size does not get smaller.
+          TableSize = std::max(MaxIndex + 1, TableSize);
+          // The default branch is unreachable after we enlarge the lookup
+          // table. Adjust DefaultIsReachable to reuse code path.
+          DefaultIsReachable = false;
+        }
       }
     }
   }
