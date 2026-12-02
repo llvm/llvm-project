@@ -13,6 +13,7 @@
 #include "llvm/Transforms/Instrumentation/SanitizerCoverage.h"
 #include "InstrumentationOptions.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Analysis/GlobalsModRef.h"
 #include "llvm/Analysis/PostDominators.h"
@@ -188,10 +189,9 @@ private:
   GlobalVariable *CreateFunctionLocalArrayInSection(size_t NumElements,
                                                     Function &F, Type *Ty,
                                                     const char *Section);
-  GlobalVariable *CreatePCArray(Function &F, ArrayRef<BasicBlock *> AllBlocks);
+  void CreatePCArray(Function &F, ArrayRef<BasicBlock *> AllBlocks);
   void CreateFunctionLocalArrays(Function &F, ArrayRef<BasicBlock *> AllBlocks);
-  Instruction *CreateGateBranch(Function &F, Value *&FunctionGateCmp,
-                                Instruction *I);
+  void CreateGateBranch(Function &F, Value *&FunctionGateCmp, IRBuilder<> &IRB);
   Value *CreateFunctionLocalGateCmp(IRBuilder<> &IRB);
   void InjectCoverageAtBlock(Function &F, BasicBlock &BB, size_t Idx,
                              Value *&FunctionGateCmp, bool IsLeafFunc);
@@ -235,7 +235,6 @@ private:
   GlobalVariable *FunctionGuardArray;       // for trace-pc-guard.
   GlobalVariable *Function8bitCounterArray; // for inline-8bit-counters.
   GlobalVariable *FunctionBoolArray;        // for inline-bool-flag.
-  GlobalVariable *FunctionPCsArray;         // for pc-table.
   GlobalVariable *FunctionCFsArray;         // for control flow table
   // Runtime calls inserted into the current function, for
   // addFuncletBundles().
@@ -361,7 +360,6 @@ bool ModuleSanitizerCoverage::instrumentModule() {
   FunctionGuardArray = nullptr;
   Function8bitCounterArray = nullptr;
   FunctionBoolArray = nullptr;
-  FunctionPCsArray = nullptr;
   FunctionCFsArray = nullptr;
   IntptrTy = Type::getIntNTy(*C, DL->getPointerSizeInBits());
   PtrTy = PointerType::getUnqual(*C);
@@ -710,14 +708,15 @@ CallInst *ModuleSanitizerCoverage::createRuntimeCall(IRBuilder<> &IRB,
 // integer or makes an indirect call would lose its body. Give each runtime
 // call the bundle of the funclet it is in.
 void ModuleSanitizerCoverage::addFuncletBundles(Function &F) {
-  SmallVector<CallInst *, 16> Calls;
-  std::swap(Calls, RuntimeCalls);
-  if (Calls.empty() || !F.hasPersonalityFn() ||
+  if (RuntimeCalls.empty())
+    return;
+  llvm::scope_exit ClearCalls([&] { RuntimeCalls.clear(); });
+  if (!F.hasPersonalityFn() ||
       !isScopedEHPersonality(classifyEHPersonality(F.getPersonalityFn())))
     return;
 
   DenseMap<BasicBlock *, ColorVector> BlockColors = colorEHFunclets(F);
-  for (CallInst *CI : Calls) {
+  for (CallInst *CI : RuntimeCalls) {
     const ColorVector &Colors = BlockColors[CI->getParent()];
     // Unreachable blocks have no color; they are deleted later.
     if (Colors.empty())
@@ -729,7 +728,7 @@ void ModuleSanitizerCoverage::addFuncletBundles(Function &F) {
     }
     BasicBlock *Color = Colors.front();
     BasicBlock::iterator Pad = Color->getFirstNonPHIIt();
-    if (Pad == Color->end() || !Pad->isEHPad())
+    if (Pad == Color->end() || !isa<FuncletPadInst>(Pad))
       continue;
     OperandBundleDef OB("funclet", &*Pad);
     CallBase *NewCall = CallBase::addOperandBundle(CI, LLVMContext::OB_funclet,
@@ -771,9 +770,8 @@ GlobalVariable *ModuleSanitizerCoverage::CreateFunctionLocalArrayInSection(
   return Array;
 }
 
-GlobalVariable *
-ModuleSanitizerCoverage::CreatePCArray(Function &F,
-                                       ArrayRef<BasicBlock *> AllBlocks) {
+void ModuleSanitizerCoverage::CreatePCArray(Function &F,
+                                            ArrayRef<BasicBlock *> AllBlocks) {
   size_t N = AllBlocks.size();
   assert(N);
   SmallVector<Constant *, 32> PCs;
@@ -794,8 +792,6 @@ ModuleSanitizerCoverage::CreatePCArray(Function &F,
   PCArray->setInitializer(
       ConstantArray::get(ArrayType::get(PtrTy, N * 2), PCs));
   PCArray->setConstant(true);
-
-  return PCArray;
 }
 
 void ModuleSanitizerCoverage::CreateFunctionLocalArrays(
@@ -812,7 +808,7 @@ void ModuleSanitizerCoverage::CreateFunctionLocalArrays(
         AllBlocks.size(), F, Int1Ty, SanCovBoolFlagSectionName);
 
   if (Options.PCTable)
-    FunctionPCsArray = CreatePCArray(F, AllBlocks);
+    CreatePCArray(F, AllBlocks);
 }
 
 Value *ModuleSanitizerCoverage::CreateFunctionLocalGateCmp(IRBuilder<> &IRB) {
@@ -823,9 +819,9 @@ Value *ModuleSanitizerCoverage::CreateFunctionLocalGateCmp(IRBuilder<> &IRB) {
   return Cmp;
 }
 
-Instruction *ModuleSanitizerCoverage::CreateGateBranch(Function &F,
-                                                       Value *&FunctionGateCmp,
-                                                       Instruction *IP) {
+void ModuleSanitizerCoverage::CreateGateBranch(Function &F,
+                                               Value *&FunctionGateCmp,
+                                               IRBuilder<> &IRB) {
   if (!FunctionGateCmp) {
     // Create this in the entry block
     BasicBlock &BB = F.getEntryBlock();
@@ -838,7 +834,10 @@ Instruction *ModuleSanitizerCoverage::CreateGateBranch(Function &F,
   // gate is turned off, allowing the default enablement of this
   // instrumentation with as little of a performance cost as possible
   auto Weights = MDBuilder(*C).createBranchWeights(1, 100000);
-  return SplitBlockAndInsertIfThen(FunctionGateCmp, IP, false, Weights);
+  DebugLoc DL = IRB.getCurrentDebugLocation();
+  IRB.SetInsertPoint(SplitBlockAndInsertIfThen(
+      FunctionGateCmp, &*IRB.GetInsertPoint(), false, Weights));
+  IRB.SetCurrentDebugLocation(DL);
 }
 
 bool ModuleSanitizerCoverage::InjectCoverage(Function &F,
@@ -915,13 +914,9 @@ void ModuleSanitizerCoverage::InjectTraceForSwitch(
           *CurModule, ArrayOfInt64Ty, false, GlobalVariable::InternalLinkage,
           ConstantArray::get(ArrayOfInt64Ty, Initializers),
           "__sancov_gen_cov_switch_values");
-      if (Options.GatedCallbacks) {
-        auto GateBranch = CreateGateBranch(F, FunctionGateCmp, I);
-        IRBuilder<> GateIRB(GateBranch);
-        createRuntimeCall(GateIRB, SanCovTraceSwitchFunction, {Cond, GV});
-      } else {
-        createRuntimeCall(IRB, SanCovTraceSwitchFunction, {Cond, GV});
-      }
+      if (Options.GatedCallbacks)
+        CreateGateBranch(F, FunctionGateCmp, IRB);
+      createRuntimeCall(IRB, SanCovTraceSwitchFunction, {Cond, GV});
     }
   }
 }
@@ -1027,17 +1022,11 @@ void ModuleSanitizerCoverage::InjectTraceForCmp(
       }
 
       auto Ty = Type::getIntNTy(*C, TypeSize);
-      if (Options.GatedCallbacks) {
-        auto GateBranch = CreateGateBranch(F, FunctionGateCmp, I);
-        IRBuilder<> GateIRB(GateBranch);
-        createRuntimeCall(GateIRB, CallbackFunc,
-                          {GateIRB.CreateIntCast(A0, Ty, true),
-                           GateIRB.CreateIntCast(A1, Ty, true)});
-      } else {
-        createRuntimeCall(
-            IRB, CallbackFunc,
-            {IRB.CreateIntCast(A0, Ty, true), IRB.CreateIntCast(A1, Ty, true)});
-      }
+      if (Options.GatedCallbacks)
+        CreateGateBranch(F, FunctionGateCmp, IRB);
+      createRuntimeCall(
+          IRB, CallbackFunc,
+          {IRB.CreateIntCast(A0, Ty, true), IRB.CreateIntCast(A1, Ty, true)});
     }
   }
 }
@@ -1071,14 +1060,13 @@ void ModuleSanitizerCoverage::InjectCoverageAtBlock(Function &F, BasicBlock &BB,
   if (Options.TracePCGuard) {
     auto GuardPtr = IRB.CreateConstInBoundsGEP2_64(
         FunctionGuardArray->getValueType(), FunctionGuardArray, 0, Idx);
+    DebugLoc DL = IRB.getCurrentDebugLocation();
+    if (Options.GatedCallbacks)
+      CreateGateBranch(F, FunctionGateCmp, IRB);
+    createRuntimeCall(IRB, SanCovTracePCGuard, GuardPtr)->setCannotMerge();
     if (Options.GatedCallbacks) {
-      Instruction *I = &*IP;
-      auto GateBranch = CreateGateBranch(F, FunctionGateCmp, I);
-      IRBuilder<> GateIRB(GateBranch);
-      createRuntimeCall(GateIRB, SanCovTracePCGuard, GuardPtr)
-          ->setCannotMerge();
-    } else {
-      createRuntimeCall(IRB, SanCovTracePCGuard, GuardPtr)->setCannotMerge();
+      IRB.SetInsertPoint(&*IP);
+      IRB.SetCurrentDebugLocation(DL);
     }
   }
   if (Options.Inline8bitCounters) {

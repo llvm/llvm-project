@@ -106,6 +106,8 @@ defm : OptionalValueField<"force-target-num-scalar-regs", "unsigned",
   "A flag that overrides the target's number of scalar registers">;
 defm : OptionalValueField<"force-target-num-vector-regs", "unsigned",
   "A flag that overrides the target's number of vector registers">;
+defm : BoolField<"force-vplan-cost-model", "false",
+  "Force the VPlan cost model instead of using legacy costs">;
 defm : OptionalBoolField<"force-widen-divrem-via-masked-intrinsic",
   "Override cost based masked intrinsic widening for div/rem instructions">;
 defm : BoolField<"interleave-loops", "true",
@@ -295,6 +297,8 @@ defm : ValueField<"slp-runtime-alias-checks-max-scalar-cost-percent", "unsigned"
 // range. This limit is way higher than needed by real-world functions.
 defm : ValueField<"slp-schedule-budget", "int", "200000",
   "Limit the size of the SLP scheduling region per block">;
+defm : BoolField<"slp-sese-region-vectorization", "true",
+  "Vectorize non-schedulable instructions from different control equivalent blocks of the same loop (or out of loops) in the block of one of them, which dominates the others">;
 defm : BoolField<"slp-split-alternate-instructions", "true",
   "Improve the code quality by splitting alternate instructions">;
 defm : OptionalValueField<"slp-threshold", "int",
