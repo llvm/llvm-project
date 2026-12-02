@@ -845,12 +845,18 @@ mlir::Value OpenACCMappableModel<Ty>::generatePrivateInit(
       !boundsAreAllConstants(bounds);
   if (!bounds.empty() && !isDynamicSectionOfStaticSizeArray) {
     allocateSection = true;
-    hlfir::DesignateOp::Subscripts triplets;
+    //hlfir::DesignateOp::Subscripts triplets;
     std::tie(tempShape, tempExtents) =
         computeSectionShapeAndExtents(builder, loc, bounds);
-    triplets = genTripletsFromAccBounds(builder, loc, bounds, dereferencedVar);
-    privatizedVar = genDesignateWithTriplets(builder, loc, dereferencedVar,
-                                             triplets, tempShape, tempExtents);
+    //triplets = genTripletsFromAccBounds(builder, loc, bounds, dereferencedVar);
+    //privatizedVar = genDesignateWithTriplets(builder, loc, dereferencedVar,
+    //                                         triplets, tempShape, tempExtents);
+    // Step 4 rebuilds the descriptor with the input's extents, so the storage
+    // must have the input's strides: keep the whole extent of every dimension
+    // but the last, and only shrink the last one to the section.
+    for (unsigned dim = 0; dim + 1 < tempExtents.size(); ++dim)
+      tempExtents[dim] = hlfir::genExtent(loc, builder, dereferencedVar, dim);
+    tempShape = fir::ShapeOp::create(builder, loc, tempExtents);
   } else if (privatizedVar.getRank() > 0) {
     mlir::Value shape = hlfir::genShape(loc, builder, privatizedVar);
     tempExtents = hlfir::getExplicitExtentsFromShape(shape, builder);
@@ -859,6 +865,18 @@ mlir::Value OpenACCMappableModel<Ty>::generatePrivateInit(
   llvm::SmallVector<mlir::Value> typeParams;
   hlfir::genLengthParameters(loc, builder, privatizedVar, typeParams);
   mlir::Type baseType = privatizedVar.getElementOrSequenceType();
+  if (allocateSection) {
+    fir::SequenceType::Shape allocShape;
+    for (mlir::Value extent : tempExtents) {
+      std::optional<llvm::APInt> cstExtent = fir::getIntIfConstant(extent);
+      std::optional<std::int64_t> cstExtent64 =
+          cstExtent ? cstExtent->trySExtValue() : std::nullopt;
+      allocShape.push_back(
+          cstExtent64.value_or(fir::SequenceType::getUnknownExtent()));
+    }
+    baseType = fir::SequenceType::get(allocShape,
+                                      dereferencedVar.getFortranElementType());
+  }
   // Step2: Create a temporary allocation for the privatized part.
 
   // Create a `var_name` attribute with a placeholder value to be
