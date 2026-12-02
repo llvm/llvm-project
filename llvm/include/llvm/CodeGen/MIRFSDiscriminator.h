@@ -9,7 +9,8 @@
 // This file contains the supporting functions for adding Machine level IR
 // Flow Sensitive discriminators to the instruction debug information. With
 // this, a cloned machine instruction in a different MachineBasicBlock will
-// have its own discriminator value.
+// have its own discriminator value. This is done in a MIRAddFSDiscriminators
+// pass.
 //
 //===----------------------------------------------------------------------===//
 
@@ -51,6 +52,11 @@ public:
   MIRAddFSDiscriminatorsLegacy(
       FSDiscriminatorPass P = FSDiscriminatorPass::Pass1)
       : MachineFunctionPass(ID), Pass(P) {}
+
+  void getAnalysisUsage(AnalysisUsage &AU) const override {
+    AU.setPreservesCFG();
+    MachineFunctionPass::getAnalysisUsage(AU);
+  }
 
   StringRef getPassName() const override {
     return "Add FS discriminators in MIR";
