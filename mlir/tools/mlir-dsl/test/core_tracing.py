@@ -131,9 +131,9 @@ expect_error("DUPLICATE", lambda: PluginSet(decorators=[func.Jit(), func.Jit()])
 # CHECK-NEXT: RETURN_TYPE DSLUserCodeError: A traced function returns one DSL scalar or None, got `None` while it declares the return type `int`
 # CHECK-NEXT: DUPLICATE DSLRuntimeError: a record has more than one @jit decorator
 
-# An error with a missing template field is still built and printed.
+# A missing template field prints as the field name.
 print("MISSING_FIELD:", DSLUserCodeError(DiagId.CALL_ARGUMENTS, function_name="f"))
-# CHECK: MISSING_FIELD: CALL_ARGUMENTS (function_name='f')
+# CHECK: MISSING_FIELD: f: {detail}
 
 
 class ChildDSL(PrintDSL):
