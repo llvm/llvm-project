@@ -162,6 +162,22 @@ formLCSSAForInstructionsImpl(SmallVectorImpl<Instruction *> &Worklist,
 
     const DomTreeNode *DomNode = DT.getNode(DomBB);
 
+    SmallVector<DbgVariableRecord *, 4> DbgVariableRecords;
+    llvm::findDbgValues(I, DbgVariableRecords);
+
+    // Blocks containing a use or a debug value to rewrite. An exit block
+    // without successors only needs a PHI if it is one of them.
+    SmallPtrSet<BasicBlock *, 8> UseBlocks;
+    for (Use *U : UsesToRewrite) {
+      Instruction *User = cast<Instruction>(U->getUser());
+      if (auto *PN = dyn_cast<PHINode>(User))
+        UseBlocks.insert(PN->getIncomingBlock(*U));
+      else
+        UseBlocks.insert(User->getParent());
+    }
+    for (DbgVariableRecord *DVR : DbgVariableRecords)
+      UseBlocks.insert(DVR->getMarker()->getParent());
+
     SmallVector<PHINode *, 16> AddedPHIs;
     SmallVector<PHINode *, 8> PostProcessPHIs;
 
@@ -180,6 +196,12 @@ formLCSSAForInstructionsImpl(SmallVectorImpl<Instruction *> &Worklist,
       // If we already inserted something for this BB, don't reprocess it.
       if (SSAUpdate.HasValueForBlock(ExitBB))
         continue;
+
+      // Nothing is reachable from an exit block without successors, so a PHI
+      // in it would only be used by the block itself.
+      if (succ_empty(ExitBB) && !UseBlocks.contains(ExitBB))
+        continue;
+
       PHINode *PN = PHINode::Create(I->getType(), PredCache.size(ExitBB),
                                     I->getName() + ".lcssa");
       PN->insertBefore(ExitBB->begin());
@@ -261,9 +283,6 @@ formLCSSAForInstructionsImpl(SmallVectorImpl<Instruction *> &Worklist,
       // Otherwise, do full PHI insertion.
       SSAUpdate.RewriteUse(*UseToRewrite);
     }
-
-    SmallVector<DbgVariableRecord *, 4> DbgVariableRecords;
-    llvm::findDbgValues(I, DbgVariableRecords);
 
     // Update pre-existing debug value uses that reside outside the loop.
     for (DbgVariableRecord *DVR : DbgVariableRecords) {
