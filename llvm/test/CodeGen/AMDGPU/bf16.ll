@@ -8103,33 +8103,32 @@ define <32 x double> @global_extload_v32bf16_to_v32f64(ptr addrspace(1) %ptr) #0
 ; GFX8-LABEL: global_extload_v32bf16_to_v32f64:
 ; GFX8:       ; %bb.0:
 ; GFX8-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX8-NEXT:    buffer_store_dword v40, off, s[0:3], s32 offset:8 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v41, off, s[0:3], s32 offset:4 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v42, off, s[0:3], s32 ; 4-byte Folded Spill
-; GFX8-NEXT:    v_add_u32_e32 v3, vcc, 2, v1
-; GFX8-NEXT:    v_addc_u32_e32 v4, vcc, 0, v2, vcc
-; GFX8-NEXT:    v_add_u32_e32 v5, vcc, 4, v1
-; GFX8-NEXT:    v_addc_u32_e32 v6, vcc, 0, v2, vcc
-; GFX8-NEXT:    v_add_u32_e32 v7, vcc, 6, v1
-; GFX8-NEXT:    v_addc_u32_e32 v8, vcc, 0, v2, vcc
-; GFX8-NEXT:    v_add_u32_e32 v9, vcc, 8, v1
-; GFX8-NEXT:    v_addc_u32_e32 v10, vcc, 0, v2, vcc
-; GFX8-NEXT:    v_add_u32_e32 v11, vcc, 10, v1
-; GFX8-NEXT:    v_addc_u32_e32 v12, vcc, 0, v2, vcc
-; GFX8-NEXT:    v_add_u32_e32 v13, vcc, 12, v1
-; GFX8-NEXT:    v_addc_u32_e32 v14, vcc, 0, v2, vcc
-; GFX8-NEXT:    v_add_u32_e32 v15, vcc, 14, v1
-; GFX8-NEXT:    v_addc_u32_e32 v16, vcc, 0, v2, vcc
-; GFX8-NEXT:    v_add_u32_e32 v17, vcc, 16, v1
-; GFX8-NEXT:    v_addc_u32_e32 v18, vcc, 0, v2, vcc
-; GFX8-NEXT:    v_add_u32_e32 v19, vcc, 18, v1
+; GFX8-NEXT:    buffer_store_dword v40, off, s[0:3], s32 offset:4 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v41, off, s[0:3], s32 ; 4-byte Folded Spill
+; GFX8-NEXT:    v_add_u32_e32 v19, vcc, 2, v1
 ; GFX8-NEXT:    v_addc_u32_e32 v20, vcc, 0, v2, vcc
-; GFX8-NEXT:    v_add_u32_e32 v21, vcc, 20, v1
+; GFX8-NEXT:    v_add_u32_e32 v13, vcc, 4, v1
+; GFX8-NEXT:    v_addc_u32_e32 v14, vcc, 0, v2, vcc
+; GFX8-NEXT:    v_add_u32_e32 v3, vcc, 6, v1
+; GFX8-NEXT:    v_addc_u32_e32 v4, vcc, 0, v2, vcc
+; GFX8-NEXT:    v_add_u32_e32 v5, vcc, 8, v1
+; GFX8-NEXT:    v_addc_u32_e32 v6, vcc, 0, v2, vcc
+; GFX8-NEXT:    v_add_u32_e32 v9, vcc, 10, v1
+; GFX8-NEXT:    v_addc_u32_e32 v10, vcc, 0, v2, vcc
+; GFX8-NEXT:    v_add_u32_e32 v15, vcc, 12, v1
+; GFX8-NEXT:    v_addc_u32_e32 v16, vcc, 0, v2, vcc
+; GFX8-NEXT:    v_add_u32_e32 v21, vcc, 14, v1
 ; GFX8-NEXT:    v_addc_u32_e32 v22, vcc, 0, v2, vcc
-; GFX8-NEXT:    v_add_u32_e32 v23, vcc, 22, v1
-; GFX8-NEXT:    v_addc_u32_e32 v24, vcc, 0, v2, vcc
-; GFX8-NEXT:    v_add_u32_e32 v25, vcc, 24, v1
+; GFX8-NEXT:    v_add_u32_e32 v25, vcc, 16, v1
 ; GFX8-NEXT:    v_addc_u32_e32 v26, vcc, 0, v2, vcc
+; GFX8-NEXT:    v_add_u32_e32 v7, vcc, 18, v1
+; GFX8-NEXT:    v_addc_u32_e32 v8, vcc, 0, v2, vcc
+; GFX8-NEXT:    v_add_u32_e32 v11, vcc, 20, v1
+; GFX8-NEXT:    v_addc_u32_e32 v12, vcc, 0, v2, vcc
+; GFX8-NEXT:    v_add_u32_e32 v17, vcc, 22, v1
+; GFX8-NEXT:    v_addc_u32_e32 v18, vcc, 0, v2, vcc
+; GFX8-NEXT:    v_add_u32_e32 v23, vcc, 24, v1
+; GFX8-NEXT:    v_addc_u32_e32 v24, vcc, 0, v2, vcc
 ; GFX8-NEXT:    v_add_u32_e32 v27, vcc, 26, v1
 ; GFX8-NEXT:    v_addc_u32_e32 v28, vcc, 0, v2, vcc
 ; GFX8-NEXT:    v_add_u32_e32 v29, vcc, 28, v1
@@ -8180,26 +8179,26 @@ define <32 x double> @global_extload_v32bf16_to_v32f64(ptr addrspace(1) %ptr) #0
 ; GFX8-NEXT:    v_addc_u32_e32 v34, vcc, 0, v2, vcc
 ; GFX8-NEXT:    flat_load_ushort v31, v[31:32]
 ; GFX8-NEXT:    flat_load_ushort v32, v[33:34]
-; GFX8-NEXT:    flat_load_ushort v33, v[3:4]
-; GFX8-NEXT:    v_add_u32_e32 v3, vcc, 32, v1
-; GFX8-NEXT:    v_addc_u32_e32 v4, vcc, 0, v2, vcc
-; GFX8-NEXT:    flat_load_ushort v34, v[5:6]
-; GFX8-NEXT:    flat_load_ushort v41, v[3:4]
+; GFX8-NEXT:    flat_load_ushort v33, v[19:20]
+; GFX8-NEXT:    v_add_u32_e32 v19, vcc, 32, v1
+; GFX8-NEXT:    v_addc_u32_e32 v20, vcc, 0, v2, vcc
+; GFX8-NEXT:    flat_load_ushort v13, v[13:14]
+; GFX8-NEXT:    flat_load_ushort v14, v[19:20]
 ; GFX8-NEXT:    v_add_u32_e32 v1, vcc, 30, v1
 ; GFX8-NEXT:    v_addc_u32_e32 v2, vcc, 0, v2, vcc
-; GFX8-NEXT:    flat_load_ushort v42, v[1:2]
-; GFX8-NEXT:    flat_load_ushort v7, v[7:8]
-; GFX8-NEXT:    flat_load_ushort v9, v[9:10]
-; GFX8-NEXT:    flat_load_ushort v11, v[11:12]
-; GFX8-NEXT:    flat_load_ushort v13, v[13:14]
+; GFX8-NEXT:    flat_load_ushort v19, v[1:2]
+; GFX8-NEXT:    flat_load_ushort v20, v[3:4]
+; GFX8-NEXT:    flat_load_ushort v34, v[5:6]
+; GFX8-NEXT:    flat_load_ushort v41, v[9:10]
 ; GFX8-NEXT:    flat_load_ushort v15, v[15:16]
-; GFX8-NEXT:    flat_load_ushort v16, v[17:18]
-; GFX8-NEXT:    flat_load_ushort v10, v[29:30]
-; GFX8-NEXT:    flat_load_ushort v17, v[19:20]
-; GFX8-NEXT:    flat_load_ushort v18, v[21:22]
-; GFX8-NEXT:    flat_load_ushort v19, v[23:24]
-; GFX8-NEXT:    flat_load_ushort v14, v[25:26]
-; GFX8-NEXT:    flat_load_ushort v12, v[27:28]
+; GFX8-NEXT:    flat_load_ushort v16, v[21:22]
+; GFX8-NEXT:    flat_load_ushort v21, v[25:26]
+; GFX8-NEXT:    flat_load_ushort v9, v[29:30]
+; GFX8-NEXT:    flat_load_ushort v22, v[7:8]
+; GFX8-NEXT:    flat_load_ushort v25, v[11:12]
+; GFX8-NEXT:    flat_load_ushort v17, v[17:18]
+; GFX8-NEXT:    flat_load_ushort v18, v[23:24]
+; GFX8-NEXT:    flat_load_ushort v11, v[27:28]
 ; GFX8-NEXT:    s_waitcnt vmcnt(14)
 ; GFX8-NEXT:    v_lshlrev_b32_e32 v1, 16, v39
 ; GFX8-NEXT:    v_cvt_f64_f32_e32 v[1:2], v1
@@ -8264,54 +8263,54 @@ define <32 x double> @global_extload_v32bf16_to_v32f64(ptr addrspace(1) %ptr) #0
 ; GFX8-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:144
 ; GFX8-NEXT:    v_cvt_f64_f32_e32 v[1:2], v4
 ; GFX8-NEXT:    s_waitcnt vmcnt(14)
-; GFX8-NEXT:    v_lshlrev_b32_e32 v6, 16, v41
+; GFX8-NEXT:    v_lshlrev_b32_e32 v6, 16, v14
 ; GFX8-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:140
 ; GFX8-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:136
 ; GFX8-NEXT:    v_cvt_f64_f32_e32 v[1:2], v6
-; GFX8-NEXT:    v_lshlrev_b32_e32 v8, 16, v42
+; GFX8-NEXT:    v_lshlrev_b32_e32 v8, 16, v19
 ; GFX8-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:132
 ; GFX8-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:128
 ; GFX8-NEXT:    v_cvt_f64_f32_e32 v[1:2], v8
-; GFX8-NEXT:    v_lshlrev_b32_e32 v10, 16, v10
+; GFX8-NEXT:    v_lshlrev_b32_e32 v9, 16, v9
 ; GFX8-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:124
 ; GFX8-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:120
-; GFX8-NEXT:    v_cvt_f64_f32_e32 v[1:2], v10
-; GFX8-NEXT:    v_lshlrev_b32_e32 v12, 16, v12
+; GFX8-NEXT:    v_cvt_f64_f32_e32 v[1:2], v9
+; GFX8-NEXT:    v_lshlrev_b32_e32 v11, 16, v11
 ; GFX8-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:116
 ; GFX8-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:112
-; GFX8-NEXT:    v_cvt_f64_f32_e32 v[1:2], v12
-; GFX8-NEXT:    v_lshlrev_b32_e32 v14, 16, v14
+; GFX8-NEXT:    v_cvt_f64_f32_e32 v[1:2], v11
+; GFX8-NEXT:    v_lshlrev_b32_e32 v14, 16, v18
 ; GFX8-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:108
 ; GFX8-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:104
 ; GFX8-NEXT:    v_cvt_f64_f32_e32 v[1:2], v14
-; GFX8-NEXT:    v_lshlrev_b32_e32 v20, 16, v15
-; GFX8-NEXT:    v_lshlrev_b32_e32 v15, 16, v19
+; GFX8-NEXT:    v_lshlrev_b32_e32 v5, 16, v13
+; GFX8-NEXT:    v_lshlrev_b32_e32 v13, 16, v15
+; GFX8-NEXT:    v_lshlrev_b32_e32 v15, 16, v17
 ; GFX8-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:100
 ; GFX8-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:96
 ; GFX8-NEXT:    v_cvt_f64_f32_e32 v[1:2], v15
-; GFX8-NEXT:    v_lshlrev_b32_e32 v15, 16, v18
-; GFX8-NEXT:    v_lshlrev_b32_e32 v17, 16, v17
+; GFX8-NEXT:    v_lshlrev_b32_e32 v17, 16, v21
+; GFX8-NEXT:    v_lshlrev_b32_e32 v15, 16, v25
+; GFX8-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:92
+; GFX8-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:88
+; GFX8-NEXT:    v_cvt_f64_f32_e32 v[1:2], v17
+; GFX8-NEXT:    v_lshlrev_b32_e32 v17, 16, v22
 ; GFX8-NEXT:    v_lshlrev_b32_e32 v19, 16, v16
 ; GFX8-NEXT:    v_cvt_f64_f32_e32 v[15:16], v15
 ; GFX8-NEXT:    v_cvt_f64_f32_e32 v[17:18], v17
-; GFX8-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:92
-; GFX8-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:88
-; GFX8-NEXT:    v_cvt_f64_f32_e32 v[1:2], v19
 ; GFX8-NEXT:    v_lshlrev_b32_e32 v3, 16, v33
-; GFX8-NEXT:    v_lshlrev_b32_e32 v5, 16, v34
-; GFX8-NEXT:    v_lshlrev_b32_e32 v7, 16, v7
-; GFX8-NEXT:    v_lshlrev_b32_e32 v9, 16, v9
-; GFX8-NEXT:    v_lshlrev_b32_e32 v11, 16, v11
-; GFX8-NEXT:    v_lshlrev_b32_e32 v13, 16, v13
+; GFX8-NEXT:    v_lshlrev_b32_e32 v7, 16, v20
+; GFX8-NEXT:    v_lshlrev_b32_e32 v10, 16, v34
+; GFX8-NEXT:    v_lshlrev_b32_e32 v12, 16, v41
 ; GFX8-NEXT:    v_cvt_f64_f32_e32 v[3:4], v3
 ; GFX8-NEXT:    v_cvt_f64_f32_e32 v[5:6], v5
 ; GFX8-NEXT:    v_cvt_f64_f32_e32 v[7:8], v7
-; GFX8-NEXT:    v_cvt_f64_f32_e32 v[9:10], v9
-; GFX8-NEXT:    v_cvt_f64_f32_e32 v[11:12], v11
+; GFX8-NEXT:    v_cvt_f64_f32_e32 v[9:10], v10
+; GFX8-NEXT:    v_cvt_f64_f32_e32 v[11:12], v12
 ; GFX8-NEXT:    v_cvt_f64_f32_e32 v[13:14], v13
 ; GFX8-NEXT:    buffer_store_dword v16, v0, s[0:3], 0 offen offset:84
 ; GFX8-NEXT:    buffer_store_dword v15, v0, s[0:3], 0 offen offset:80
-; GFX8-NEXT:    v_cvt_f64_f32_e32 v[15:16], v20
+; GFX8-NEXT:    v_cvt_f64_f32_e32 v[15:16], v19
 ; GFX8-NEXT:    buffer_store_dword v18, v0, s[0:3], 0 offen offset:76
 ; GFX8-NEXT:    buffer_store_dword v17, v0, s[0:3], 0 offen offset:72
 ; GFX8-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:68
@@ -8330,9 +8329,8 @@ define <32 x double> @global_extload_v32bf16_to_v32f64(ptr addrspace(1) %ptr) #0
 ; GFX8-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:16
 ; GFX8-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:12
 ; GFX8-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:8
-; GFX8-NEXT:    buffer_load_dword v42, off, s[0:3], s32 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v41, off, s[0:3], s32 offset:4 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v40, off, s[0:3], s32 offset:8 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v41, off, s[0:3], s32 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v40, off, s[0:3], s32 offset:4 ; 4-byte Folded Reload
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
 ; GFX8-NEXT:    s_setpc_b64 s[30:31]
 ;

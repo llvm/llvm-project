@@ -317,46 +317,46 @@ define amdgpu_kernel void @test_mfma_f32_32x32x1f32_inline_asm_virtual_agpr(ptr 
 ; GFX908-NEXT:    v_mfma_f32_32x32x1f32 a[0:31], v0, v1, a[0:31]
 ; GFX908-NEXT:    s_nop 15
 ; GFX908-NEXT:    s_nop 1
-; GFX908-NEXT:    v_accvgpr_read_b32 v3, a27
-; GFX908-NEXT:    v_accvgpr_read_b32 v2, a26
-; GFX908-NEXT:    v_accvgpr_read_b32 v1, a25
-; GFX908-NEXT:    v_accvgpr_read_b32 v0, a24
-; GFX908-NEXT:    v_accvgpr_read_b32 v4, a31
-; GFX908-NEXT:    v_accvgpr_read_b32 v8, a19
-; GFX908-NEXT:    global_store_dwordx4 v32, v[0:3], s[0:1] offset:96
-; GFX908-NEXT:    v_accvgpr_read_b32 v12, a23
-; GFX908-NEXT:    v_accvgpr_read_b32 v3, a30
-; GFX908-NEXT:    v_accvgpr_read_b32 v2, a29
-; GFX908-NEXT:    v_accvgpr_read_b32 v1, a28
-; GFX908-NEXT:    v_accvgpr_read_b32 v16, a11
-; GFX908-NEXT:    v_accvgpr_read_b32 v20, a15
-; GFX908-NEXT:    v_accvgpr_read_b32 v24, a3
-; GFX908-NEXT:    v_accvgpr_read_b32 v28, a7
-; GFX908-NEXT:    v_accvgpr_read_b32 v7, a18
-; GFX908-NEXT:    v_accvgpr_read_b32 v6, a17
-; GFX908-NEXT:    v_accvgpr_read_b32 v5, a16
-; GFX908-NEXT:    v_accvgpr_read_b32 v11, a22
-; GFX908-NEXT:    v_accvgpr_read_b32 v10, a21
-; GFX908-NEXT:    v_accvgpr_read_b32 v9, a20
-; GFX908-NEXT:    v_accvgpr_read_b32 v15, a10
-; GFX908-NEXT:    v_accvgpr_read_b32 v14, a9
-; GFX908-NEXT:    v_accvgpr_read_b32 v13, a8
-; GFX908-NEXT:    v_accvgpr_read_b32 v19, a14
-; GFX908-NEXT:    v_accvgpr_read_b32 v18, a13
-; GFX908-NEXT:    v_accvgpr_read_b32 v17, a12
-; GFX908-NEXT:    v_accvgpr_read_b32 v23, a2
-; GFX908-NEXT:    v_accvgpr_read_b32 v22, a1
-; GFX908-NEXT:    v_accvgpr_read_b32 v21, a0
-; GFX908-NEXT:    v_accvgpr_read_b32 v27, a6
-; GFX908-NEXT:    v_accvgpr_read_b32 v26, a5
-; GFX908-NEXT:    v_accvgpr_read_b32 v25, a4
-; GFX908-NEXT:    global_store_dwordx4 v32, v[1:4], s[0:1] offset:112
-; GFX908-NEXT:    global_store_dwordx4 v32, v[5:8], s[0:1] offset:64
-; GFX908-NEXT:    global_store_dwordx4 v32, v[9:12], s[0:1] offset:80
-; GFX908-NEXT:    global_store_dwordx4 v32, v[13:16], s[0:1] offset:32
-; GFX908-NEXT:    global_store_dwordx4 v32, v[17:20], s[0:1] offset:48
-; GFX908-NEXT:    global_store_dwordx4 v32, v[21:24], s[0:1]
-; GFX908-NEXT:    global_store_dwordx4 v32, v[25:28], s[0:1] offset:16
+; GFX908-NEXT:    v_accvgpr_read_b32 v27, a27
+; GFX908-NEXT:    v_accvgpr_read_b32 v3, a31
+; GFX908-NEXT:    v_accvgpr_read_b32 v26, a26
+; GFX908-NEXT:    v_accvgpr_read_b32 v25, a25
+; GFX908-NEXT:    v_accvgpr_read_b32 v24, a24
+; GFX908-NEXT:    v_accvgpr_read_b32 v2, a30
+; GFX908-NEXT:    v_accvgpr_read_b32 v1, a29
+; GFX908-NEXT:    v_accvgpr_read_b32 v0, a28
+; GFX908-NEXT:    v_accvgpr_read_b32 v7, a19
+; GFX908-NEXT:    v_accvgpr_read_b32 v11, a23
+; GFX908-NEXT:    v_accvgpr_read_b32 v15, a11
+; GFX908-NEXT:    v_accvgpr_read_b32 v19, a15
+; GFX908-NEXT:    v_accvgpr_read_b32 v23, a3
+; GFX908-NEXT:    global_store_dwordx4 v32, v[24:27], s[0:1] offset:96
+; GFX908-NEXT:    v_accvgpr_read_b32 v6, a18
+; GFX908-NEXT:    v_accvgpr_read_b32 v27, a7
+; GFX908-NEXT:    v_accvgpr_read_b32 v5, a17
+; GFX908-NEXT:    v_accvgpr_read_b32 v4, a16
+; GFX908-NEXT:    v_accvgpr_read_b32 v10, a22
+; GFX908-NEXT:    v_accvgpr_read_b32 v9, a21
+; GFX908-NEXT:    v_accvgpr_read_b32 v8, a20
+; GFX908-NEXT:    v_accvgpr_read_b32 v14, a10
+; GFX908-NEXT:    v_accvgpr_read_b32 v13, a9
+; GFX908-NEXT:    v_accvgpr_read_b32 v12, a8
+; GFX908-NEXT:    v_accvgpr_read_b32 v18, a14
+; GFX908-NEXT:    v_accvgpr_read_b32 v17, a13
+; GFX908-NEXT:    v_accvgpr_read_b32 v16, a12
+; GFX908-NEXT:    v_accvgpr_read_b32 v22, a2
+; GFX908-NEXT:    v_accvgpr_read_b32 v21, a1
+; GFX908-NEXT:    v_accvgpr_read_b32 v20, a0
+; GFX908-NEXT:    v_accvgpr_read_b32 v26, a6
+; GFX908-NEXT:    v_accvgpr_read_b32 v25, a5
+; GFX908-NEXT:    v_accvgpr_read_b32 v24, a4
+; GFX908-NEXT:    global_store_dwordx4 v32, v[0:3], s[0:1] offset:112
+; GFX908-NEXT:    global_store_dwordx4 v32, v[4:7], s[0:1] offset:64
+; GFX908-NEXT:    global_store_dwordx4 v32, v[8:11], s[0:1] offset:80
+; GFX908-NEXT:    global_store_dwordx4 v32, v[12:15], s[0:1] offset:32
+; GFX908-NEXT:    global_store_dwordx4 v32, v[16:19], s[0:1] offset:48
+; GFX908-NEXT:    global_store_dwordx4 v32, v[20:23], s[0:1]
+; GFX908-NEXT:    global_store_dwordx4 v32, v[24:27], s[0:1] offset:16
 ; GFX908-NEXT:    s_endpgm
 bb:
   %acc = call i32 asm sideeffect "; def $0", "={a0}"()
@@ -423,46 +423,46 @@ define amdgpu_kernel void @test_mfma_f32_32x32x1f32_inline_asm_phys_agpr(ptr add
 ; GFX908-NEXT:    v_mfma_f32_32x32x1f32 a[0:31], v0, v1, a[0:31]
 ; GFX908-NEXT:    s_nop 15
 ; GFX908-NEXT:    s_nop 1
-; GFX908-NEXT:    v_accvgpr_read_b32 v3, a27
-; GFX908-NEXT:    v_accvgpr_read_b32 v2, a26
-; GFX908-NEXT:    v_accvgpr_read_b32 v1, a25
-; GFX908-NEXT:    v_accvgpr_read_b32 v0, a24
-; GFX908-NEXT:    v_accvgpr_read_b32 v4, a31
-; GFX908-NEXT:    v_accvgpr_read_b32 v8, a19
-; GFX908-NEXT:    global_store_dwordx4 v32, v[0:3], s[0:1] offset:96
-; GFX908-NEXT:    v_accvgpr_read_b32 v12, a23
-; GFX908-NEXT:    v_accvgpr_read_b32 v3, a30
-; GFX908-NEXT:    v_accvgpr_read_b32 v2, a29
-; GFX908-NEXT:    v_accvgpr_read_b32 v1, a28
-; GFX908-NEXT:    v_accvgpr_read_b32 v16, a11
-; GFX908-NEXT:    v_accvgpr_read_b32 v20, a15
-; GFX908-NEXT:    v_accvgpr_read_b32 v24, a3
-; GFX908-NEXT:    v_accvgpr_read_b32 v28, a7
-; GFX908-NEXT:    v_accvgpr_read_b32 v7, a18
-; GFX908-NEXT:    v_accvgpr_read_b32 v6, a17
-; GFX908-NEXT:    v_accvgpr_read_b32 v5, a16
-; GFX908-NEXT:    v_accvgpr_read_b32 v11, a22
-; GFX908-NEXT:    v_accvgpr_read_b32 v10, a21
-; GFX908-NEXT:    v_accvgpr_read_b32 v9, a20
-; GFX908-NEXT:    v_accvgpr_read_b32 v15, a10
-; GFX908-NEXT:    v_accvgpr_read_b32 v14, a9
-; GFX908-NEXT:    v_accvgpr_read_b32 v13, a8
-; GFX908-NEXT:    v_accvgpr_read_b32 v19, a14
-; GFX908-NEXT:    v_accvgpr_read_b32 v18, a13
-; GFX908-NEXT:    v_accvgpr_read_b32 v17, a12
-; GFX908-NEXT:    v_accvgpr_read_b32 v23, a2
-; GFX908-NEXT:    v_accvgpr_read_b32 v22, a1
-; GFX908-NEXT:    v_accvgpr_read_b32 v21, a0
-; GFX908-NEXT:    v_accvgpr_read_b32 v27, a6
-; GFX908-NEXT:    v_accvgpr_read_b32 v26, a5
-; GFX908-NEXT:    v_accvgpr_read_b32 v25, a4
-; GFX908-NEXT:    global_store_dwordx4 v32, v[1:4], s[0:1] offset:112
-; GFX908-NEXT:    global_store_dwordx4 v32, v[5:8], s[0:1] offset:64
-; GFX908-NEXT:    global_store_dwordx4 v32, v[9:12], s[0:1] offset:80
-; GFX908-NEXT:    global_store_dwordx4 v32, v[13:16], s[0:1] offset:32
-; GFX908-NEXT:    global_store_dwordx4 v32, v[17:20], s[0:1] offset:48
-; GFX908-NEXT:    global_store_dwordx4 v32, v[21:24], s[0:1]
-; GFX908-NEXT:    global_store_dwordx4 v32, v[25:28], s[0:1] offset:16
+; GFX908-NEXT:    v_accvgpr_read_b32 v27, a27
+; GFX908-NEXT:    v_accvgpr_read_b32 v3, a31
+; GFX908-NEXT:    v_accvgpr_read_b32 v26, a26
+; GFX908-NEXT:    v_accvgpr_read_b32 v25, a25
+; GFX908-NEXT:    v_accvgpr_read_b32 v24, a24
+; GFX908-NEXT:    v_accvgpr_read_b32 v2, a30
+; GFX908-NEXT:    v_accvgpr_read_b32 v1, a29
+; GFX908-NEXT:    v_accvgpr_read_b32 v0, a28
+; GFX908-NEXT:    v_accvgpr_read_b32 v7, a19
+; GFX908-NEXT:    v_accvgpr_read_b32 v11, a23
+; GFX908-NEXT:    v_accvgpr_read_b32 v15, a11
+; GFX908-NEXT:    v_accvgpr_read_b32 v19, a15
+; GFX908-NEXT:    v_accvgpr_read_b32 v23, a3
+; GFX908-NEXT:    global_store_dwordx4 v32, v[24:27], s[0:1] offset:96
+; GFX908-NEXT:    v_accvgpr_read_b32 v6, a18
+; GFX908-NEXT:    v_accvgpr_read_b32 v27, a7
+; GFX908-NEXT:    v_accvgpr_read_b32 v5, a17
+; GFX908-NEXT:    v_accvgpr_read_b32 v4, a16
+; GFX908-NEXT:    v_accvgpr_read_b32 v10, a22
+; GFX908-NEXT:    v_accvgpr_read_b32 v9, a21
+; GFX908-NEXT:    v_accvgpr_read_b32 v8, a20
+; GFX908-NEXT:    v_accvgpr_read_b32 v14, a10
+; GFX908-NEXT:    v_accvgpr_read_b32 v13, a9
+; GFX908-NEXT:    v_accvgpr_read_b32 v12, a8
+; GFX908-NEXT:    v_accvgpr_read_b32 v18, a14
+; GFX908-NEXT:    v_accvgpr_read_b32 v17, a13
+; GFX908-NEXT:    v_accvgpr_read_b32 v16, a12
+; GFX908-NEXT:    v_accvgpr_read_b32 v22, a2
+; GFX908-NEXT:    v_accvgpr_read_b32 v21, a1
+; GFX908-NEXT:    v_accvgpr_read_b32 v20, a0
+; GFX908-NEXT:    v_accvgpr_read_b32 v26, a6
+; GFX908-NEXT:    v_accvgpr_read_b32 v25, a5
+; GFX908-NEXT:    v_accvgpr_read_b32 v24, a4
+; GFX908-NEXT:    global_store_dwordx4 v32, v[0:3], s[0:1] offset:112
+; GFX908-NEXT:    global_store_dwordx4 v32, v[4:7], s[0:1] offset:64
+; GFX908-NEXT:    global_store_dwordx4 v32, v[8:11], s[0:1] offset:80
+; GFX908-NEXT:    global_store_dwordx4 v32, v[12:15], s[0:1] offset:32
+; GFX908-NEXT:    global_store_dwordx4 v32, v[16:19], s[0:1] offset:48
+; GFX908-NEXT:    global_store_dwordx4 v32, v[20:23], s[0:1]
+; GFX908-NEXT:    global_store_dwordx4 v32, v[24:27], s[0:1] offset:16
 ; GFX908-NEXT:    s_endpgm
 bb:
   call void asm sideeffect "; use $0", "{a[100:131]}"(<32 x float> poison)

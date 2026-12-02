@@ -1086,48 +1086,48 @@ define amdgpu_kernel void @srem_v4i32(ptr addrspace(1) %out, ptr addrspace(1) %i
 ; TONGA-NEXT:    flat_load_dwordx4 v[0:3], v[4:5]
 ; TONGA-NEXT:    v_add_u32_e32 v4, vcc, 16, v4
 ; TONGA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v5, vcc
-; TONGA-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
-; TONGA-NEXT:    v_mov_b32_e32 v8, s0
-; TONGA-NEXT:    v_mov_b32_e32 v9, s1
+; TONGA-NEXT:    flat_load_dwordx4 v[6:9], v[4:5]
+; TONGA-NEXT:    v_mov_b32_e32 v4, s0
+; TONGA-NEXT:    v_mov_b32_e32 v5, s1
 ; TONGA-NEXT:    s_waitcnt vmcnt(1)
 ; TONGA-NEXT:    v_sub_u32_e32 v11, vcc, 0, v0
 ; TONGA-NEXT:    v_ashrrev_i32_e32 v10, 31, v0
 ; TONGA-NEXT:    v_ashrrev_i32_e32 v13, 31, v1
 ; TONGA-NEXT:    v_max_i32_e32 v0, v11, v0
 ; TONGA-NEXT:    s_waitcnt vmcnt(0)
-; TONGA-NEXT:    v_sub_u32_e32 v12, vcc, 0, v4
-; TONGA-NEXT:    v_max_i32_e32 v4, v12, v4
-; TONGA-NEXT:    v_cvt_f32_u32_e32 v12, v4
-; TONGA-NEXT:    v_sub_u32_e32 v14, vcc, 0, v5
-; TONGA-NEXT:    v_sub_u32_e32 v15, vcc, 0, v6
-; TONGA-NEXT:    v_max_i32_e32 v5, v14, v5
-; TONGA-NEXT:    v_max_i32_e32 v6, v15, v6
-; TONGA-NEXT:    v_cvt_f32_u32_e32 v15, v5
+; TONGA-NEXT:    v_sub_u32_e32 v12, vcc, 0, v6
+; TONGA-NEXT:    v_max_i32_e32 v6, v12, v6
+; TONGA-NEXT:    v_cvt_f32_u32_e32 v12, v6
+; TONGA-NEXT:    v_sub_u32_e32 v14, vcc, 0, v7
+; TONGA-NEXT:    v_sub_u32_e32 v15, vcc, 0, v8
+; TONGA-NEXT:    v_max_i32_e32 v7, v14, v7
+; TONGA-NEXT:    v_max_i32_e32 v8, v15, v8
+; TONGA-NEXT:    v_cvt_f32_u32_e32 v15, v7
 ; TONGA-NEXT:    v_rcp_f32_e32 v12, v12
-; TONGA-NEXT:    v_cvt_f32_u32_e32 v17, v6
-; TONGA-NEXT:    v_sub_u32_e32 v16, vcc, 0, v7
-; TONGA-NEXT:    v_max_i32_e32 v7, v16, v7
+; TONGA-NEXT:    v_cvt_f32_u32_e32 v17, v8
+; TONGA-NEXT:    v_sub_u32_e32 v16, vcc, 0, v9
+; TONGA-NEXT:    v_max_i32_e32 v9, v16, v9
 ; TONGA-NEXT:    v_rcp_f32_e32 v15, v15
 ; TONGA-NEXT:    v_mul_f32_e32 v12, 0x4f7ffffe, v12
-; TONGA-NEXT:    v_cvt_f32_u32_e32 v19, v7
+; TONGA-NEXT:    v_cvt_f32_u32_e32 v19, v9
 ; TONGA-NEXT:    v_rcp_f32_e32 v17, v17
 ; TONGA-NEXT:    v_cvt_u32_f32_e32 v12, v12
-; TONGA-NEXT:    v_sub_u32_e32 v14, vcc, 0, v4
+; TONGA-NEXT:    v_sub_u32_e32 v14, vcc, 0, v6
 ; TONGA-NEXT:    v_mul_f32_e32 v15, 0x4f7ffffe, v15
 ; TONGA-NEXT:    v_rcp_f32_e32 v19, v19
 ; TONGA-NEXT:    v_mul_f32_e32 v17, 0x4f7ffffe, v17
 ; TONGA-NEXT:    v_mul_lo_u32 v14, v14, v12
 ; TONGA-NEXT:    v_cvt_u32_f32_e32 v15, v15
 ; TONGA-NEXT:    v_cvt_u32_f32_e32 v17, v17
-; TONGA-NEXT:    v_sub_u32_e32 v16, vcc, 0, v5
-; TONGA-NEXT:    v_sub_u32_e32 v18, vcc, 0, v6
+; TONGA-NEXT:    v_sub_u32_e32 v16, vcc, 0, v7
+; TONGA-NEXT:    v_sub_u32_e32 v18, vcc, 0, v8
 ; TONGA-NEXT:    v_mul_f32_e32 v19, 0x4f7ffffe, v19
 ; TONGA-NEXT:    v_mul_hi_u32 v14, v12, v14
 ; TONGA-NEXT:    v_mul_lo_u32 v16, v16, v15
 ; TONGA-NEXT:    v_cvt_u32_f32_e32 v19, v19
 ; TONGA-NEXT:    v_mul_lo_u32 v18, v18, v17
 ; TONGA-NEXT:    v_add_u32_e32 v12, vcc, v12, v14
-; TONGA-NEXT:    v_sub_u32_e32 v14, vcc, 0, v7
+; TONGA-NEXT:    v_sub_u32_e32 v14, vcc, 0, v9
 ; TONGA-NEXT:    v_mul_hi_u32 v16, v15, v16
 ; TONGA-NEXT:    v_mul_lo_u32 v14, v14, v19
 ; TONGA-NEXT:    v_mul_hi_u32 v18, v17, v18
@@ -1142,52 +1142,52 @@ define amdgpu_kernel void @srem_v4i32(ptr addrspace(1) %out, ptr addrspace(1) %i
 ; TONGA-NEXT:    v_mul_hi_u32 v15, v1, v15
 ; TONGA-NEXT:    v_max_i32_e32 v2, v18, v2
 ; TONGA-NEXT:    v_mul_hi_u32 v14, v2, v14
-; TONGA-NEXT:    v_mul_lo_u32 v12, v12, v4
-; TONGA-NEXT:    v_mul_lo_u32 v15, v15, v5
+; TONGA-NEXT:    v_mul_lo_u32 v12, v12, v6
+; TONGA-NEXT:    v_mul_lo_u32 v15, v15, v7
 ; TONGA-NEXT:    v_add_u32_e32 v11, vcc, v19, v11
-; TONGA-NEXT:    v_mul_lo_u32 v14, v14, v6
+; TONGA-NEXT:    v_mul_lo_u32 v14, v14, v8
 ; TONGA-NEXT:    v_sub_u32_e32 v0, vcc, v0, v12
 ; TONGA-NEXT:    v_sub_u32_e32 v1, vcc, v1, v15
 ; TONGA-NEXT:    v_sub_u32_e32 v12, vcc, 0, v3
 ; TONGA-NEXT:    v_sub_u32_e32 v2, vcc, v2, v14
-; TONGA-NEXT:    v_sub_u32_e32 v14, vcc, v0, v4
-; TONGA-NEXT:    v_sub_u32_e32 v15, vcc, v1, v5
-; TONGA-NEXT:    v_cmp_ge_u32_e32 vcc, v0, v4
+; TONGA-NEXT:    v_sub_u32_e32 v14, vcc, v0, v6
+; TONGA-NEXT:    v_sub_u32_e32 v15, vcc, v1, v7
+; TONGA-NEXT:    v_cmp_ge_u32_e32 vcc, v0, v6
 ; TONGA-NEXT:    v_cndmask_b32_e32 v0, v0, v14, vcc
-; TONGA-NEXT:    v_sub_u32_e32 v14, vcc, v2, v6
+; TONGA-NEXT:    v_sub_u32_e32 v14, vcc, v2, v8
 ; TONGA-NEXT:    v_max_i32_e32 v12, v12, v3
-; TONGA-NEXT:    v_cmp_ge_u32_e32 vcc, v1, v5
+; TONGA-NEXT:    v_cmp_ge_u32_e32 vcc, v1, v7
 ; TONGA-NEXT:    v_mul_hi_u32 v11, v12, v11
 ; TONGA-NEXT:    v_cndmask_b32_e32 v1, v1, v15, vcc
-; TONGA-NEXT:    v_cmp_ge_u32_e32 vcc, v2, v6
+; TONGA-NEXT:    v_cmp_ge_u32_e32 vcc, v2, v8
 ; TONGA-NEXT:    v_cndmask_b32_e32 v2, v2, v14, vcc
-; TONGA-NEXT:    v_sub_u32_e32 v14, vcc, v0, v4
-; TONGA-NEXT:    v_cmp_ge_u32_e32 vcc, v0, v4
-; TONGA-NEXT:    v_sub_u32_e64 v4, s[0:1], v1, v5
+; TONGA-NEXT:    v_sub_u32_e32 v14, vcc, v0, v6
+; TONGA-NEXT:    v_cmp_ge_u32_e32 vcc, v0, v6
+; TONGA-NEXT:    v_sub_u32_e64 v6, s[0:1], v1, v7
 ; TONGA-NEXT:    v_cndmask_b32_e32 v0, v0, v14, vcc
-; TONGA-NEXT:    v_cmp_ge_u32_e32 vcc, v1, v5
-; TONGA-NEXT:    v_cndmask_b32_e32 v1, v1, v4, vcc
-; TONGA-NEXT:    v_mul_lo_u32 v4, v11, v7
-; TONGA-NEXT:    v_sub_u32_e64 v15, s[0:1], v2, v6
-; TONGA-NEXT:    v_cmp_ge_u32_e32 vcc, v2, v6
+; TONGA-NEXT:    v_cmp_ge_u32_e32 vcc, v1, v7
+; TONGA-NEXT:    v_cndmask_b32_e32 v1, v1, v6, vcc
+; TONGA-NEXT:    v_mul_lo_u32 v6, v11, v9
+; TONGA-NEXT:    v_sub_u32_e64 v15, s[0:1], v2, v8
+; TONGA-NEXT:    v_cmp_ge_u32_e32 vcc, v2, v8
 ; TONGA-NEXT:    v_cndmask_b32_e32 v2, v2, v15, vcc
 ; TONGA-NEXT:    v_xor_b32_e32 v0, v0, v10
 ; TONGA-NEXT:    v_xor_b32_e32 v1, v1, v13
 ; TONGA-NEXT:    v_xor_b32_e32 v2, v2, v17
-; TONGA-NEXT:    v_sub_u32_e32 v4, vcc, v12, v4
+; TONGA-NEXT:    v_sub_u32_e32 v6, vcc, v12, v6
 ; TONGA-NEXT:    v_sub_u32_e32 v0, vcc, v0, v10
 ; TONGA-NEXT:    v_sub_u32_e32 v1, vcc, v1, v13
 ; TONGA-NEXT:    v_sub_u32_e32 v2, vcc, v2, v17
-; TONGA-NEXT:    v_sub_u32_e32 v5, vcc, v4, v7
-; TONGA-NEXT:    v_cmp_ge_u32_e32 vcc, v4, v7
-; TONGA-NEXT:    v_cndmask_b32_e32 v4, v4, v5, vcc
-; TONGA-NEXT:    v_sub_u32_e32 v5, vcc, v4, v7
-; TONGA-NEXT:    v_cmp_ge_u32_e32 vcc, v4, v7
+; TONGA-NEXT:    v_sub_u32_e32 v7, vcc, v6, v9
+; TONGA-NEXT:    v_cmp_ge_u32_e32 vcc, v6, v9
+; TONGA-NEXT:    v_cndmask_b32_e32 v6, v6, v7, vcc
+; TONGA-NEXT:    v_sub_u32_e32 v7, vcc, v6, v9
+; TONGA-NEXT:    v_cmp_ge_u32_e32 vcc, v6, v9
 ; TONGA-NEXT:    v_ashrrev_i32_e32 v3, 31, v3
-; TONGA-NEXT:    v_cndmask_b32_e32 v4, v4, v5, vcc
-; TONGA-NEXT:    v_xor_b32_e32 v4, v4, v3
-; TONGA-NEXT:    v_sub_u32_e32 v3, vcc, v4, v3
-; TONGA-NEXT:    flat_store_dwordx4 v[8:9], v[0:3]
+; TONGA-NEXT:    v_cndmask_b32_e32 v6, v6, v7, vcc
+; TONGA-NEXT:    v_xor_b32_e32 v6, v6, v3
+; TONGA-NEXT:    v_sub_u32_e32 v3, vcc, v6, v3
+; TONGA-NEXT:    flat_store_dwordx4 v[4:5], v[0:3]
 ; TONGA-NEXT:    s_endpgm
 ;
 ; EG-LABEL: srem_v4i32:

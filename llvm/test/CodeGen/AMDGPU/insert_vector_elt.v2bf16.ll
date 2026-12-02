@@ -1764,98 +1764,98 @@ define amdgpu_kernel void @v_insertelement_v16bf16_dynamic(ptr addrspace(1) %out
 ; SI-NEXT:    s_load_dwordx2 s[6:7], s[8:9], 0x4
 ; SI-NEXT:    s_mov_b32 s3, 0x100f000
 ; SI-NEXT:    s_mov_b32 s2, 0
-; SI-NEXT:    v_lshlrev_b32_e32 v8, 5, v0
+; SI-NEXT:    v_lshlrev_b32_e32 v7, 5, v0
 ; SI-NEXT:    s_waitcnt lgkmcnt(0)
 ; SI-NEXT:    s_mov_b64 s[0:1], s[14:15]
-; SI-NEXT:    v_mov_b32_e32 v9, 0
-; SI-NEXT:    buffer_load_dwordx4 v[0:3], v[8:9], s[0:3], 0 addr64
-; SI-NEXT:    buffer_load_dwordx4 v[4:7], v[8:9], s[0:3], 0 addr64 offset:16
+; SI-NEXT:    v_mov_b32_e32 v8, 0
+; SI-NEXT:    buffer_load_dwordx4 v[9:12], v[7:8], s[0:3], 0 addr64
+; SI-NEXT:    buffer_load_dwordx4 v[0:3], v[7:8], s[0:3], 0 addr64 offset:16
 ; SI-NEXT:    s_cmp_eq_u32 s7, 6
-; SI-NEXT:    v_mov_b32_e32 v10, s6
+; SI-NEXT:    v_mov_b32_e32 v13, s6
 ; SI-NEXT:    s_cselect_b64 vcc, -1, 0
 ; SI-NEXT:    s_cmp_eq_u32 s7, 7
 ; SI-NEXT:    s_mov_b64 s[14:15], s[2:3]
 ; SI-NEXT:    s_waitcnt vmcnt(1)
-; SI-NEXT:    v_cndmask_b32_e32 v11, v3, v10, vcc
+; SI-NEXT:    v_cndmask_b32_e32 v4, v12, v13, vcc
 ; SI-NEXT:    s_cselect_b64 vcc, -1, 0
 ; SI-NEXT:    s_cmp_eq_u32 s7, 4
+; SI-NEXT:    v_lshrrev_b32_e32 v5, 16, v12
 ; SI-NEXT:    s_cselect_b64 s[0:1], -1, 0
 ; SI-NEXT:    s_cmp_eq_u32 s7, 5
-; SI-NEXT:    v_lshrrev_b32_e32 v3, 16, v3
-; SI-NEXT:    v_lshrrev_b32_e32 v12, 16, v2
-; SI-NEXT:    v_cndmask_b32_e64 v2, v2, v10, s[0:1]
+; SI-NEXT:    v_lshrrev_b32_e32 v6, 16, v11
+; SI-NEXT:    v_cndmask_b32_e64 v11, v11, v13, s[0:1]
 ; SI-NEXT:    s_cselect_b64 s[0:1], -1, 0
 ; SI-NEXT:    s_cmp_eq_u32 s7, 2
+; SI-NEXT:    v_cndmask_b32_e32 v5, v5, v13, vcc
 ; SI-NEXT:    s_cselect_b64 s[2:3], -1, 0
 ; SI-NEXT:    s_cmp_eq_u32 s7, 3
-; SI-NEXT:    v_cndmask_b32_e32 v3, v3, v10, vcc
-; SI-NEXT:    v_lshrrev_b32_e32 v13, 16, v1
-; SI-NEXT:    v_cndmask_b32_e64 v1, v1, v10, s[2:3]
+; SI-NEXT:    v_and_b32_e32 v4, 0xffff, v4
+; SI-NEXT:    v_lshlrev_b32_e32 v5, 16, v5
+; SI-NEXT:    v_cndmask_b32_e64 v18, v6, v13, s[0:1]
+; SI-NEXT:    v_lshrrev_b32_e32 v12, 16, v10
+; SI-NEXT:    v_cndmask_b32_e64 v10, v10, v13, s[2:3]
 ; SI-NEXT:    s_cselect_b64 s[2:3], -1, 0
 ; SI-NEXT:    s_cmp_eq_u32 s7, 0
 ; SI-NEXT:    v_and_b32_e32 v11, 0xffff, v11
-; SI-NEXT:    v_lshlrev_b32_e32 v3, 16, v3
-; SI-NEXT:    v_cndmask_b32_e64 v12, v12, v10, s[0:1]
+; SI-NEXT:    v_or_b32_e32 v6, v4, v5
+; SI-NEXT:    v_lshlrev_b32_e32 v4, 16, v18
 ; SI-NEXT:    s_cselect_b64 s[4:5], -1, 0
-; SI-NEXT:    v_or_b32_e32 v3, v11, v3
-; SI-NEXT:    v_lshlrev_b32_e32 v11, 16, v12
-; SI-NEXT:    v_cndmask_b32_e64 v12, v13, v10, s[2:3]
+; SI-NEXT:    v_or_b32_e32 v5, v11, v4
+; SI-NEXT:    v_and_b32_e32 v4, 0xffff, v10
+; SI-NEXT:    v_cndmask_b32_e64 v10, v12, v13, s[2:3]
 ; SI-NEXT:    s_cmp_eq_u32 s7, 1
-; SI-NEXT:    v_lshrrev_b32_e32 v14, 16, v0
-; SI-NEXT:    v_and_b32_e32 v1, 0xffff, v1
-; SI-NEXT:    v_lshlrev_b32_e32 v12, 16, v12
+; SI-NEXT:    v_lshrrev_b32_e32 v14, 16, v9
+; SI-NEXT:    v_lshlrev_b32_e32 v10, 16, v10
 ; SI-NEXT:    s_cselect_b64 vcc, -1, 0
 ; SI-NEXT:    s_cmp_eq_u32 s7, 14
-; SI-NEXT:    v_cndmask_b32_e64 v0, v0, v10, s[4:5]
-; SI-NEXT:    v_or_b32_e32 v1, v1, v12
-; SI-NEXT:    v_cndmask_b32_e32 v12, v14, v10, vcc
+; SI-NEXT:    v_cndmask_b32_e64 v9, v9, v13, s[4:5]
+; SI-NEXT:    v_or_b32_e32 v4, v4, v10
+; SI-NEXT:    v_cndmask_b32_e32 v10, v14, v13, vcc
 ; SI-NEXT:    s_cselect_b64 vcc, -1, 0
 ; SI-NEXT:    s_cmp_eq_u32 s7, 15
 ; SI-NEXT:    s_waitcnt vmcnt(0)
-; SI-NEXT:    v_lshrrev_b32_e32 v15, 16, v7
-; SI-NEXT:    v_and_b32_e32 v0, 0xffff, v0
-; SI-NEXT:    v_lshlrev_b32_e32 v12, 16, v12
-; SI-NEXT:    v_cndmask_b32_e32 v7, v7, v10, vcc
+; SI-NEXT:    v_lshrrev_b32_e32 v15, 16, v3
+; SI-NEXT:    v_and_b32_e32 v9, 0xffff, v9
+; SI-NEXT:    v_lshlrev_b32_e32 v10, 16, v10
+; SI-NEXT:    v_cndmask_b32_e32 v11, v3, v13, vcc
 ; SI-NEXT:    s_cselect_b64 vcc, -1, 0
 ; SI-NEXT:    s_cmp_eq_u32 s7, 12
-; SI-NEXT:    v_or_b32_e32 v0, v0, v12
-; SI-NEXT:    v_cndmask_b32_e32 v12, v15, v10, vcc
+; SI-NEXT:    v_or_b32_e32 v3, v9, v10
+; SI-NEXT:    v_cndmask_b32_e32 v10, v15, v13, vcc
 ; SI-NEXT:    s_cselect_b64 vcc, -1, 0
 ; SI-NEXT:    s_cmp_eq_u32 s7, 13
-; SI-NEXT:    v_lshrrev_b32_e32 v16, 16, v6
-; SI-NEXT:    v_and_b32_e32 v7, 0xffff, v7
-; SI-NEXT:    v_lshlrev_b32_e32 v12, 16, v12
-; SI-NEXT:    v_cndmask_b32_e32 v6, v6, v10, vcc
+; SI-NEXT:    v_lshrrev_b32_e32 v16, 16, v2
+; SI-NEXT:    v_and_b32_e32 v9, 0xffff, v11
+; SI-NEXT:    v_lshlrev_b32_e32 v10, 16, v10
+; SI-NEXT:    v_cndmask_b32_e32 v2, v2, v13, vcc
 ; SI-NEXT:    s_cselect_b64 vcc, -1, 0
 ; SI-NEXT:    s_cmp_eq_u32 s7, 10
-; SI-NEXT:    v_or_b32_e32 v7, v7, v12
-; SI-NEXT:    v_cndmask_b32_e32 v12, v16, v10, vcc
+; SI-NEXT:    v_or_b32_e32 v12, v9, v10
+; SI-NEXT:    v_cndmask_b32_e32 v9, v16, v13, vcc
 ; SI-NEXT:    s_cselect_b64 vcc, -1, 0
 ; SI-NEXT:    s_cmp_eq_u32 s7, 11
-; SI-NEXT:    v_lshrrev_b32_e32 v17, 16, v5
-; SI-NEXT:    v_and_b32_e32 v6, 0xffff, v6
-; SI-NEXT:    v_lshlrev_b32_e32 v12, 16, v12
-; SI-NEXT:    v_cndmask_b32_e32 v5, v5, v10, vcc
+; SI-NEXT:    v_lshrrev_b32_e32 v17, 16, v1
+; SI-NEXT:    v_and_b32_e32 v2, 0xffff, v2
+; SI-NEXT:    v_lshlrev_b32_e32 v9, 16, v9
+; SI-NEXT:    v_cndmask_b32_e32 v1, v1, v13, vcc
 ; SI-NEXT:    s_cselect_b64 vcc, -1, 0
 ; SI-NEXT:    s_cmp_eq_u32 s7, 8
-; SI-NEXT:    v_and_b32_e32 v2, 0xffff, v2
-; SI-NEXT:    v_or_b32_e32 v6, v6, v12
-; SI-NEXT:    v_cndmask_b32_e32 v12, v17, v10, vcc
+; SI-NEXT:    v_or_b32_e32 v11, v2, v9
+; SI-NEXT:    v_cndmask_b32_e32 v2, v17, v13, vcc
 ; SI-NEXT:    s_cselect_b64 vcc, -1, 0
 ; SI-NEXT:    s_cmp_eq_u32 s7, 9
-; SI-NEXT:    v_or_b32_e32 v2, v2, v11
-; SI-NEXT:    v_lshrrev_b32_e32 v11, 16, v4
-; SI-NEXT:    v_cndmask_b32_e32 v4, v4, v10, vcc
+; SI-NEXT:    v_lshrrev_b32_e32 v18, 16, v0
+; SI-NEXT:    v_and_b32_e32 v1, 0xffff, v1
+; SI-NEXT:    v_lshlrev_b32_e32 v2, 16, v2
+; SI-NEXT:    v_cndmask_b32_e32 v0, v0, v13, vcc
 ; SI-NEXT:    s_cselect_b64 vcc, -1, 0
-; SI-NEXT:    v_cndmask_b32_e32 v10, v11, v10, vcc
-; SI-NEXT:    v_and_b32_e32 v5, 0xffff, v5
-; SI-NEXT:    v_lshlrev_b32_e32 v12, 16, v12
-; SI-NEXT:    v_and_b32_e32 v4, 0xffff, v4
-; SI-NEXT:    v_lshlrev_b32_e32 v10, 16, v10
-; SI-NEXT:    v_or_b32_e32 v5, v5, v12
-; SI-NEXT:    v_or_b32_e32 v4, v4, v10
-; SI-NEXT:    buffer_store_dwordx4 v[4:7], v[8:9], s[12:15], 0 addr64 offset:16
-; SI-NEXT:    buffer_store_dwordx4 v[0:3], v[8:9], s[12:15], 0 addr64
+; SI-NEXT:    v_or_b32_e32 v10, v1, v2
+; SI-NEXT:    v_cndmask_b32_e32 v1, v18, v13, vcc
+; SI-NEXT:    v_and_b32_e32 v0, 0xffff, v0
+; SI-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
+; SI-NEXT:    v_or_b32_e32 v9, v0, v1
+; SI-NEXT:    buffer_store_dwordx4 v[9:12], v[7:8], s[12:15], 0 addr64 offset:16
+; SI-NEXT:    buffer_store_dwordx4 v[3:6], v[7:8], s[12:15], 0 addr64
 ; SI-NEXT:    s_endpgm
 ;
 ; VI-LABEL: v_insertelement_v16bf16_dynamic:
@@ -1866,14 +1866,14 @@ define amdgpu_kernel void @v_insertelement_v16bf16_dynamic(ptr addrspace(1) %out
 ; VI-NEXT:    s_add_i32 s12, s12, s17
 ; VI-NEXT:    s_mov_b32 flat_scratch_lo, s13
 ; VI-NEXT:    s_waitcnt lgkmcnt(0)
-; VI-NEXT:    v_mov_b32_e32 v0, s3
-; VI-NEXT:    v_add_u32_e32 v4, vcc, s2, v8
+; VI-NEXT:    v_mov_b32_e32 v1, s3
+; VI-NEXT:    v_add_u32_e32 v0, vcc, s2, v8
 ; VI-NEXT:    s_lshr_b32 flat_scratch_hi, s12, 8
-; VI-NEXT:    v_addc_u32_e32 v5, vcc, 0, v0, vcc
-; VI-NEXT:    flat_load_dwordx4 v[0:3], v[4:5]
-; VI-NEXT:    v_add_u32_e32 v4, vcc, 16, v4
-; VI-NEXT:    v_addc_u32_e32 v5, vcc, 0, v5, vcc
-; VI-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
+; VI-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
+; VI-NEXT:    flat_load_dwordx4 v[4:7], v[0:1]
+; VI-NEXT:    v_add_u32_e32 v0, vcc, 16, v0
+; VI-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
+; VI-NEXT:    flat_load_dwordx4 v[0:3], v[0:1]
 ; VI-NEXT:    v_mov_b32_e32 v9, s1
 ; VI-NEXT:    s_and_b32 s1, s5, 3
 ; VI-NEXT:    v_add_u32_e32 v8, vcc, s0, v8
@@ -1901,17 +1901,17 @@ define amdgpu_kernel void @v_insertelement_v16bf16_dynamic(ptr addrspace(1) %out
 ; VI-NEXT:    s_cselect_b32 s0, s0, 0
 ; VI-NEXT:    v_addc_u32_e32 v11, vcc, 0, v9, vcc
 ; VI-NEXT:    s_waitcnt vmcnt(1)
-; VI-NEXT:    v_bfi_b32 v3, s3, v12, v3
-; VI-NEXT:    v_bfi_b32 v2, s5, v13, v2
-; VI-NEXT:    v_bfi_b32 v1, s4, v12, v1
-; VI-NEXT:    v_bfi_b32 v0, s6, v13, v0
+; VI-NEXT:    v_bfi_b32 v7, s3, v12, v7
+; VI-NEXT:    v_bfi_b32 v6, s5, v13, v6
+; VI-NEXT:    v_bfi_b32 v5, s4, v12, v5
+; VI-NEXT:    v_bfi_b32 v4, s6, v13, v4
 ; VI-NEXT:    s_waitcnt vmcnt(0)
-; VI-NEXT:    v_bfi_b32 v7, s7, v12, v7
-; VI-NEXT:    v_bfi_b32 v6, s8, v13, v6
-; VI-NEXT:    v_bfi_b32 v5, s1, v12, v5
-; VI-NEXT:    v_bfi_b32 v4, s0, v13, v4
-; VI-NEXT:    flat_store_dwordx4 v[10:11], v[4:7]
-; VI-NEXT:    flat_store_dwordx4 v[8:9], v[0:3]
+; VI-NEXT:    v_bfi_b32 v3, s7, v12, v3
+; VI-NEXT:    v_bfi_b32 v2, s8, v13, v2
+; VI-NEXT:    v_bfi_b32 v1, s1, v12, v1
+; VI-NEXT:    v_bfi_b32 v0, s0, v13, v0
+; VI-NEXT:    flat_store_dwordx4 v[10:11], v[0:3]
+; VI-NEXT:    flat_store_dwordx4 v[8:9], v[4:7]
 ; VI-NEXT:    s_endpgm
 ;
 ; GFX900-LABEL: v_insertelement_v16bf16_dynamic:

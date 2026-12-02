@@ -2592,57 +2592,57 @@ define amdgpu_kernel void @global_zextload_v32i8_to_v32i32(ptr addrspace(1) %out
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s3, 0xf000
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s10, 0
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s11, s3
-; GCN-NOHSA-SI-NEXT:    v_lshlrev_b32_e32 v4, 5, v0
+; GCN-NOHSA-SI-NEXT:    v_lshlrev_b32_e32 v0, 5, v0
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NOHSA-SI-NEXT:    s_mov_b64 s[8:9], s[6:7]
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v5, 0
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[0:3], v[4:5], s[8:11], 0 addr64
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[4:7], v[4:5], s[8:11], 0 addr64 offset:16
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v1, 0
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[16:19], v[0:1], s[8:11], 0 addr64
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[20:23], v[0:1], s[8:11], 0 addr64 offset:16
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s2, -1
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s0, s4
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s1, s5
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt vmcnt(1)
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v11, 24, v0
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v3, 24, v16
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt vmcnt(0)
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v35, 24, v7
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v33, v7, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v32, 0xff, v7
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v34, v7, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v9, v0, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v15, 24, v1
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v13, v1, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v19, 24, v2
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v17, v2, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v23, 24, v3
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v21, v3, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v8, 0xff, v0
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v10, v0, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v12, 0xff, v1
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v14, v1, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v16, 0xff, v2
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v18, v2, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v20, 0xff, v3
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v22, v3, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v3, 24, v4
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v1, v4, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v27, 24, v5
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v25, v5, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v31, 24, v6
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v29, v6, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v0, 0xff, v4
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v2, v4, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v24, 0xff, v5
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v26, v5, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v28, 0xff, v6
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v30, v6, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v35, 24, v23
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v33, v23, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v32, 0xff, v23
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v34, v23, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v1, v16, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v7, 24, v17
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v5, v17, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v11, 24, v18
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v9, v18, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v15, 24, v19
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v13, v19, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v0, 0xff, v16
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v2, v16, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v4, 0xff, v17
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v6, v17, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v8, 0xff, v18
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v10, v18, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v12, 0xff, v19
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v14, v19, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v19, 24, v20
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v17, v20, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v27, 24, v21
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v25, v21, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v31, 24, v22
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v29, v22, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v16, 0xff, v20
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v18, v20, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v24, 0xff, v21
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v26, v21, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v28, 0xff, v22
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v30, v22, 16, 8
 ; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[32:35], off, s[0:3], 0 offset:112
 ; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[28:31], off, s[0:3], 0 offset:96
 ; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[24:27], off, s[0:3], 0 offset:80
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0 offset:64
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[20:23], off, s[0:3], 0 offset:48
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[16:19], off, s[0:3], 0 offset:32
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[12:15], off, s[0:3], 0 offset:16
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[8:11], off, s[0:3], 0
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[16:19], off, s[0:3], 0 offset:64
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[12:15], off, s[0:3], 0 offset:48
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[8:11], off, s[0:3], 0 offset:32
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[4:7], off, s[0:3], 0 offset:16
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0
 ; GCN-NOHSA-SI-NEXT:    s_endpgm
 ;
 ; GCN-HSA-LABEL: global_zextload_v32i8_to_v32i32:
@@ -2654,12 +2654,12 @@ define amdgpu_kernel void @global_zextload_v32i8_to_v32i32(ptr addrspace(1) %out
 ; GCN-HSA-NEXT:    s_lshr_b32 flat_scratch_hi, s12, 8
 ; GCN-HSA-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v1, s3
-; GCN-HSA-NEXT:    v_add_i32_e32 v4, vcc, s2, v0
-; GCN-HSA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
-; GCN-HSA-NEXT:    flat_load_dwordx4 v[0:3], v[4:5]
-; GCN-HSA-NEXT:    v_add_i32_e32 v4, vcc, 16, v4
-; GCN-HSA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v5, vcc
-; GCN-HSA-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
+; GCN-HSA-NEXT:    v_add_i32_e32 v0, vcc, s2, v0
+; GCN-HSA-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
+; GCN-HSA-NEXT:    flat_load_dwordx4 v[4:7], v[0:1]
+; GCN-HSA-NEXT:    v_add_i32_e32 v0, vcc, 16, v0
+; GCN-HSA-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
+; GCN-HSA-NEXT:    flat_load_dwordx4 v[0:3], v[0:1]
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 48
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v15, s3
@@ -2677,61 +2677,61 @@ define amdgpu_kernel void @global_zextload_v32i8_to_v32i32(ptr addrspace(1) %out
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v13, s1
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v12, s0
 ; GCN-HSA-NEXT:    s_waitcnt vmcnt(1)
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v11, 24, v3
-; GCN-HSA-NEXT:    v_bfe_u32 v9, v3, 8, 8
-; GCN-HSA-NEXT:    v_and_b32_e32 v8, 0xff, v3
-; GCN-HSA-NEXT:    v_bfe_u32 v10, v3, 16, 8
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[14:15], v[8:11]
-; GCN-HSA-NEXT:    v_mov_b32_e32 v15, s3
-; GCN-HSA-NEXT:    v_mov_b32_e32 v14, s2
-; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0x60
-; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v11, 24, v2
-; GCN-HSA-NEXT:    v_bfe_u32 v9, v2, 8, 8
-; GCN-HSA-NEXT:    v_and_b32_e32 v8, 0xff, v2
-; GCN-HSA-NEXT:    v_bfe_u32 v10, v2, 16, 8
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[16:17], v[8:11]
-; GCN-HSA-NEXT:    v_mov_b32_e32 v17, s3
-; GCN-HSA-NEXT:    v_mov_b32_e32 v16, s2
-; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0x50
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v11, 24, v1
-; GCN-HSA-NEXT:    v_bfe_u32 v9, v1, 8, 8
-; GCN-HSA-NEXT:    v_and_b32_e32 v8, 0xff, v1
-; GCN-HSA-NEXT:    v_bfe_u32 v10, v1, 16, 8
-; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[18:19], v[8:11]
-; GCN-HSA-NEXT:    s_add_u32 s0, s0, 64
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v11, 24, v0
-; GCN-HSA-NEXT:    v_bfe_u32 v9, v0, 8, 8
-; GCN-HSA-NEXT:    v_and_b32_e32 v8, 0xff, v0
-; GCN-HSA-NEXT:    v_bfe_u32 v10, v0, 16, 8
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[12:13], v[8:11]
-; GCN-HSA-NEXT:    s_addc_u32 s1, s1, 0
-; GCN-HSA-NEXT:    s_waitcnt vmcnt(4)
 ; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v11, 24, v7
 ; GCN-HSA-NEXT:    v_bfe_u32 v9, v7, 8, 8
 ; GCN-HSA-NEXT:    v_and_b32_e32 v8, 0xff, v7
 ; GCN-HSA-NEXT:    v_bfe_u32 v10, v7, 16, 8
 ; GCN-HSA-NEXT:    flat_store_dwordx4 v[14:15], v[8:11]
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v14, 24, v6
-; GCN-HSA-NEXT:    v_bfe_u32 v12, v6, 8, 8
-; GCN-HSA-NEXT:    v_and_b32_e32 v11, 0xff, v6
-; GCN-HSA-NEXT:    v_bfe_u32 v13, v6, 16, 8
+; GCN-HSA-NEXT:    v_mov_b32_e32 v15, s3
+; GCN-HSA-NEXT:    v_mov_b32_e32 v14, s2
+; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0x60
+; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v10, 24, v6
+; GCN-HSA-NEXT:    v_bfe_u32 v8, v6, 8, 8
+; GCN-HSA-NEXT:    v_and_b32_e32 v7, 0xff, v6
+; GCN-HSA-NEXT:    v_bfe_u32 v9, v6, 16, 8
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[16:17], v[7:10]
+; GCN-HSA-NEXT:    v_mov_b32_e32 v17, s3
+; GCN-HSA-NEXT:    v_mov_b32_e32 v16, s2
+; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0x50
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v9, 24, v5
+; GCN-HSA-NEXT:    v_bfe_u32 v7, v5, 8, 8
+; GCN-HSA-NEXT:    v_and_b32_e32 v6, 0xff, v5
+; GCN-HSA-NEXT:    v_bfe_u32 v8, v5, 16, 8
+; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[18:19], v[6:9]
+; GCN-HSA-NEXT:    v_and_b32_e32 v5, 0xff, v4
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v8, 24, v4
+; GCN-HSA-NEXT:    v_bfe_u32 v6, v4, 8, 8
+; GCN-HSA-NEXT:    v_bfe_u32 v7, v4, 16, 8
+; GCN-HSA-NEXT:    s_add_u32 s0, s0, 64
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[12:13], v[5:8]
+; GCN-HSA-NEXT:    s_waitcnt vmcnt(4)
+; GCN-HSA-NEXT:    v_and_b32_e32 v4, 0xff, v3
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v7, 24, v3
+; GCN-HSA-NEXT:    v_bfe_u32 v5, v3, 8, 8
+; GCN-HSA-NEXT:    v_bfe_u32 v6, v3, 16, 8
+; GCN-HSA-NEXT:    s_addc_u32 s1, s1, 0
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[14:15], v[4:7]
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v15, 24, v2
+; GCN-HSA-NEXT:    v_bfe_u32 v13, v2, 8, 8
+; GCN-HSA-NEXT:    v_and_b32_e32 v12, 0xff, v2
+; GCN-HSA-NEXT:    v_bfe_u32 v14, v2, 16, 8
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v19, s3
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v18, s2
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v3, 24, v4
-; GCN-HSA-NEXT:    v_bfe_u32 v1, v4, 8, 8
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v10, 24, v5
-; GCN-HSA-NEXT:    v_bfe_u32 v8, v5, 8, 8
-; GCN-HSA-NEXT:    v_and_b32_e32 v0, 0xff, v4
-; GCN-HSA-NEXT:    v_bfe_u32 v2, v4, 16, 8
-; GCN-HSA-NEXT:    v_and_b32_e32 v7, 0xff, v5
-; GCN-HSA-NEXT:    v_bfe_u32 v9, v5, 16, 8
-; GCN-HSA-NEXT:    v_mov_b32_e32 v5, s1
-; GCN-HSA-NEXT:    v_mov_b32_e32 v4, s0
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[16:17], v[11:14]
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[18:19], v[7:10]
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[4:5], v[0:3]
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v11, 24, v0
+; GCN-HSA-NEXT:    v_bfe_u32 v9, v0, 8, 8
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v6, 24, v1
+; GCN-HSA-NEXT:    v_bfe_u32 v4, v1, 8, 8
+; GCN-HSA-NEXT:    v_and_b32_e32 v8, 0xff, v0
+; GCN-HSA-NEXT:    v_bfe_u32 v10, v0, 16, 8
+; GCN-HSA-NEXT:    v_and_b32_e32 v3, 0xff, v1
+; GCN-HSA-NEXT:    v_bfe_u32 v5, v1, 16, 8
+; GCN-HSA-NEXT:    v_mov_b32_e32 v0, s0
+; GCN-HSA-NEXT:    v_mov_b32_e32 v1, s1
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[16:17], v[12:15]
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[18:19], v[3:6]
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[0:1], v[8:11]
 ; GCN-HSA-NEXT:    s_endpgm
 ;
 ; GCN-NOHSA-VI-LABEL: global_zextload_v32i8_to_v32i32:
@@ -2740,56 +2740,56 @@ define amdgpu_kernel void @global_zextload_v32i8_to_v32i32(ptr addrspace(1) %out
 ; GCN-NOHSA-VI-NEXT:    v_lshlrev_b32_e32 v0, 5, v0
 ; GCN-NOHSA-VI-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v1, s3
-; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v4, vcc, s2, v0
-; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
-; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[0:3], v[4:5]
-; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v4, vcc, 16, v4
-; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v5, vcc, 0, v5, vcc
-; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
+; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v0, vcc, s2, v0
+; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
+; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[4:7], v[0:1]
+; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v0, vcc, 16, v0
+; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
+; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[8:11], v[0:1]
 ; GCN-NOHSA-VI-NEXT:    s_mov_b32 s3, 0xf000
 ; GCN-NOHSA-VI-NEXT:    s_mov_b32 s2, -1
 ; GCN-NOHSA-VI-NEXT:    s_waitcnt vmcnt(1)
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v23, 24, v3
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v20, 0xff, v3
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v21, 8, v3
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v22, v3, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v11, 24, v0
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v8, 0xff, v0
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v9, 8, v0
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v10, v0, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v15, 24, v1
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v12, 0xff, v1
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v13, 8, v1
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v14, v1, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v19, 24, v2
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v16, 0xff, v2
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v17, 8, v2
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v18, v2, 16, 8
-; GCN-NOHSA-VI-NEXT:    s_waitcnt vmcnt(0)
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v23, 24, v7
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v20, 0xff, v7
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v21, 8, v7
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v22, v7, 16, 8
 ; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v3, 24, v4
 ; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v0, 0xff, v4
 ; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v1, 8, v4
 ; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v2, v4, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v27, 24, v5
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v24, 0xff, v5
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v25, 8, v5
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v26, v5, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v31, 24, v6
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v28, 0xff, v6
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v29, 8, v6
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v30, v6, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v35, 24, v7
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v32, 0xff, v7
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v33, 8, v7
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v34, v7, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v15, 24, v5
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v12, 0xff, v5
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v13, 8, v5
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v14, v5, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v19, 24, v6
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v16, 0xff, v6
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v17, 8, v6
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v18, v6, 16, 8
+; GCN-NOHSA-VI-NEXT:    s_waitcnt vmcnt(0)
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v7, 24, v8
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v4, 0xff, v8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v5, 8, v8
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v6, v8, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v27, 24, v9
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v24, 0xff, v9
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v25, 8, v9
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v26, v9, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v31, 24, v10
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v28, 0xff, v10
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v29, 8, v10
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v30, v10, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v35, 24, v11
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v32, 0xff, v11
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v33, 8, v11
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v34, v11, 16, 8
 ; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[20:23], off, s[0:3], 0 offset:48
 ; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[16:19], off, s[0:3], 0 offset:32
 ; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[12:15], off, s[0:3], 0 offset:16
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[8:11], off, s[0:3], 0
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0
 ; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[32:35], off, s[0:3], 0 offset:112
 ; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[28:31], off, s[0:3], 0 offset:96
 ; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[24:27], off, s[0:3], 0 offset:80
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0 offset:64
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[4:7], off, s[0:3], 0 offset:64
 ; GCN-NOHSA-VI-NEXT:    s_endpgm
 ;
 ; EG-LABEL: global_zextload_v32i8_to_v32i32:
@@ -2982,57 +2982,57 @@ define amdgpu_kernel void @global_sextload_v32i8_to_v32i32(ptr addrspace(1) %out
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s3, 0xf000
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s10, 0
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s11, s3
-; GCN-NOHSA-SI-NEXT:    v_lshlrev_b32_e32 v4, 5, v0
+; GCN-NOHSA-SI-NEXT:    v_lshlrev_b32_e32 v0, 5, v0
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NOHSA-SI-NEXT:    s_mov_b64 s[8:9], s[6:7]
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v5, 0
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[0:3], v[4:5], s[8:11], 0 addr64
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[4:7], v[4:5], s[8:11], 0 addr64 offset:16
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v1, 0
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[7:10], v[0:1], s[8:11], 0 addr64
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[11:14], v[0:1], s[8:11], 0 addr64 offset:16
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s2, -1
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s0, s4
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s1, s5
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt vmcnt(1)
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v11, 24, v0
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v3, 24, v7
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt vmcnt(0)
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v35, 24, v7
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v34, v7, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v33, v7, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v32, v7, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v10, v0, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v9, v0, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v8, v0, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v15, 24, v1
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v14, v1, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v13, v1, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v12, v1, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v19, 24, v2
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v18, v2, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v17, v2, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v16, v2, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v23, 24, v3
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v22, v3, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v21, v3, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v20, v3, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v3, 24, v4
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v2, v4, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v1, v4, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v0, v4, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v27, 24, v5
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v26, v5, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v25, v5, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v24, v5, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v31, 24, v6
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v30, v6, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v29, v6, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v28, v6, 0, 8
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[32:35], off, s[0:3], 0 offset:112
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[28:31], off, s[0:3], 0 offset:96
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[24:27], off, s[0:3], 0 offset:80
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0 offset:64
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[20:23], off, s[0:3], 0 offset:48
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[16:19], off, s[0:3], 0 offset:32
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[12:15], off, s[0:3], 0 offset:16
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[8:11], off, s[0:3], 0
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v34, 24, v14
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v33, v14, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v32, v14, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v31, v14, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v2, v7, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v1, v7, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v0, v7, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v7, 24, v8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v6, v8, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v5, v8, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v4, v8, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v18, 24, v9
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v17, v9, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v16, v9, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v15, v9, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v22, 24, v10
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v21, v10, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v20, v10, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v19, v10, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v26, 24, v11
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v25, v11, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v24, v11, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v23, v11, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v11, 24, v12
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v10, v12, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v9, v12, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v8, v12, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v30, 24, v13
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v29, v13, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v28, v13, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v27, v13, 0, 8
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[31:34], off, s[0:3], 0 offset:112
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[27:30], off, s[0:3], 0 offset:96
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[8:11], off, s[0:3], 0 offset:80
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[23:26], off, s[0:3], 0 offset:64
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[19:22], off, s[0:3], 0 offset:48
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[15:18], off, s[0:3], 0 offset:32
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[4:7], off, s[0:3], 0 offset:16
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0
 ; GCN-NOHSA-SI-NEXT:    s_endpgm
 ;
 ; GCN-HSA-LABEL: global_sextload_v32i8_to_v32i32:
@@ -3044,12 +3044,12 @@ define amdgpu_kernel void @global_sextload_v32i8_to_v32i32(ptr addrspace(1) %out
 ; GCN-HSA-NEXT:    s_lshr_b32 flat_scratch_hi, s12, 8
 ; GCN-HSA-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v1, s3
-; GCN-HSA-NEXT:    v_add_i32_e32 v4, vcc, s2, v0
-; GCN-HSA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
-; GCN-HSA-NEXT:    flat_load_dwordx4 v[0:3], v[4:5]
-; GCN-HSA-NEXT:    v_add_i32_e32 v4, vcc, 16, v4
-; GCN-HSA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v5, vcc
-; GCN-HSA-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
+; GCN-HSA-NEXT:    v_add_i32_e32 v0, vcc, s2, v0
+; GCN-HSA-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
+; GCN-HSA-NEXT:    flat_load_dwordx4 v[4:7], v[0:1]
+; GCN-HSA-NEXT:    v_add_i32_e32 v0, vcc, 16, v0
+; GCN-HSA-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
+; GCN-HSA-NEXT:    flat_load_dwordx4 v[0:3], v[0:1]
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 48
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v15, s3
@@ -3067,61 +3067,61 @@ define amdgpu_kernel void @global_sextload_v32i8_to_v32i32(ptr addrspace(1) %out
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v13, s1
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v12, s0
 ; GCN-HSA-NEXT:    s_waitcnt vmcnt(1)
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v11, 24, v3
-; GCN-HSA-NEXT:    v_bfe_i32 v10, v3, 16, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v9, v3, 8, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v8, v3, 0, 8
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[14:15], v[8:11]
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v10, 24, v7
+; GCN-HSA-NEXT:    v_bfe_i32 v9, v7, 16, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v8, v7, 8, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v7, v7, 0, 8
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[14:15], v[7:10]
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v15, s3
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v14, s2
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0x60
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v11, 24, v2
-; GCN-HSA-NEXT:    v_bfe_i32 v10, v2, 16, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v9, v2, 8, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v8, v2, 0, 8
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[16:17], v[8:11]
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v9, 24, v6
+; GCN-HSA-NEXT:    v_bfe_i32 v8, v6, 16, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v7, v6, 8, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v6, v6, 0, 8
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[16:17], v[6:9]
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v17, s3
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v16, s2
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0x50
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v8, 24, v5
+; GCN-HSA-NEXT:    v_bfe_i32 v7, v5, 16, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v6, v5, 8, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v5, v5, 0, 8
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v11, 24, v1
-; GCN-HSA-NEXT:    v_bfe_i32 v10, v1, 16, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v9, v1, 8, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v8, v1, 0, 8
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v3, 24, v0
-; GCN-HSA-NEXT:    v_bfe_i32 v2, v0, 16, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v1, v0, 8, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v0, v0, 0, 8
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[18:19], v[5:8]
 ; GCN-HSA-NEXT:    s_add_u32 s0, s0, 64
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[12:13], v[0:3]
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v7, 24, v4
+; GCN-HSA-NEXT:    v_bfe_i32 v6, v4, 16, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v5, v4, 8, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v4, v4, 0, 8
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[12:13], v[4:7]
 ; GCN-HSA-NEXT:    s_addc_u32 s1, s1, 0
-; GCN-HSA-NEXT:    s_waitcnt vmcnt(3)
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v3, 24, v7
-; GCN-HSA-NEXT:    v_bfe_i32 v2, v7, 16, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v1, v7, 8, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v0, v7, 0, 8
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[14:15], v[0:3]
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v15, 24, v6
-; GCN-HSA-NEXT:    v_bfe_i32 v14, v6, 16, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v13, v6, 8, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v12, v6, 0, 8
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[18:19], v[8:11]
+; GCN-HSA-NEXT:    s_waitcnt vmcnt(4)
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v6, 24, v3
+; GCN-HSA-NEXT:    v_bfe_i32 v5, v3, 16, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v4, v3, 8, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v3, v3, 0, 8
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[14:15], v[3:6]
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v15, 24, v2
+; GCN-HSA-NEXT:    v_bfe_i32 v14, v2, 16, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v13, v2, 8, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v12, v2, 0, 8
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v19, s3
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v18, s2
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v11, 24, v4
-; GCN-HSA-NEXT:    v_bfe_i32 v10, v4, 16, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v9, v4, 8, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v8, v4, 0, 8
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v3, 24, v5
-; GCN-HSA-NEXT:    v_bfe_i32 v2, v5, 16, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v1, v5, 8, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v0, v5, 0, 8
-; GCN-HSA-NEXT:    v_mov_b32_e32 v5, s1
-; GCN-HSA-NEXT:    v_mov_b32_e32 v4, s0
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v11, 24, v0
+; GCN-HSA-NEXT:    v_bfe_i32 v10, v0, 16, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v9, v0, 8, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v8, v0, 0, 8
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v6, 24, v1
+; GCN-HSA-NEXT:    v_bfe_i32 v5, v1, 16, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v4, v1, 8, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v3, v1, 0, 8
+; GCN-HSA-NEXT:    v_mov_b32_e32 v0, s0
+; GCN-HSA-NEXT:    v_mov_b32_e32 v1, s1
 ; GCN-HSA-NEXT:    flat_store_dwordx4 v[16:17], v[12:15]
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[18:19], v[0:3]
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[4:5], v[8:11]
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[18:19], v[3:6]
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[0:1], v[8:11]
 ; GCN-HSA-NEXT:    s_endpgm
 ;
 ; GCN-NOHSA-VI-LABEL: global_sextload_v32i8_to_v32i32:
@@ -3130,38 +3130,41 @@ define amdgpu_kernel void @global_sextload_v32i8_to_v32i32(ptr addrspace(1) %out
 ; GCN-NOHSA-VI-NEXT:    v_lshlrev_b32_e32 v0, 5, v0
 ; GCN-NOHSA-VI-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v1, s3
-; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v4, vcc, s2, v0
-; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
-; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[0:3], v[4:5]
-; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v4, vcc, 16, v4
-; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v5, vcc, 0, v5, vcc
-; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
+; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v0, vcc, s2, v0
+; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
+; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[8:11], v[0:1]
+; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v0, vcc, 16, v0
+; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
+; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[4:7], v[0:1]
 ; GCN-NOHSA-VI-NEXT:    s_mov_b32 s3, 0xf000
 ; GCN-NOHSA-VI-NEXT:    s_mov_b32 s2, -1
 ; GCN-NOHSA-VI-NEXT:    s_waitcnt vmcnt(1)
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v9, 8, v3
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v17, v9, 0, 8
-; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v19, 24, v3
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v18, v3, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v16, v3, 0, 8
-; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v15, 24, v1
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v14, v1, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v12, v1, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v1, 8, v11
+; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v15, 24, v9
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v14, v9, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v12, v9, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v17, v1, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v19, 24, v11
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v18, v11, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v16, v11, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v1, 8, v10
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v9, 8, v9
 ; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[16:19], off, s[0:3], 0 offset:48
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v1, 8, v1
-; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v19, 24, v2
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v18, v2, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v16, v2, 0, 8
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v2, 8, v2
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v9, 8, v0
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v17, v2, 0, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v13, v1, 0, 8
-; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v11, 24, v0
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v10, v0, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v8, v0, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v21, 8, v8
+; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v19, 24, v10
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v18, v10, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v16, v10, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v17, v1, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v13, v9, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v3, 24, v8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v2, v8, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v0, v8, 0, 8
 ; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[16:19], off, s[0:3], 0 offset:32
+; GCN-NOHSA-VI-NEXT:    s_waitcnt vmcnt(2)
+; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v11, 24, v4
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v10, v4, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v8, v4, 0, 8
 ; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[12:15], off, s[0:3], 0 offset:16
-; GCN-NOHSA-VI-NEXT:    s_waitcnt vmcnt(3)
 ; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v19, 24, v6
 ; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v15, 24, v5
 ; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v14, v5, 16, 8
@@ -3174,20 +3177,17 @@ define amdgpu_kernel void @global_sextload_v32i8_to_v32i32(ptr addrspace(1) %out
 ; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v7, 8, v7
 ; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v6, 8, v6
 ; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v5, 8, v5
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v1, 8, v4
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v9, v9, 0, 8
-; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v3, 24, v4
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v2, v4, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v0, v4, 0, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v1, v1, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v4, 8, v4
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v1, v21, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v9, v4, 0, 8
 ; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v13, v5, 0, 8
 ; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v17, v6, 0, 8
 ; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v21, v7, 0, 8
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[8:11], off, s[0:3], 0
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0
 ; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[20:23], off, s[0:3], 0 offset:112
 ; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[16:19], off, s[0:3], 0 offset:96
 ; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[12:15], off, s[0:3], 0 offset:80
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0 offset:64
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[8:11], off, s[0:3], 0 offset:64
 ; GCN-NOHSA-VI-NEXT:    s_endpgm
 ;
 ; EG-LABEL: global_sextload_v32i8_to_v32i32:
@@ -3437,102 +3437,101 @@ define amdgpu_kernel void @global_zextload_v64i8_to_v64i32(ptr addrspace(1) %out
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s11, s3
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NOHSA-SI-NEXT:    s_mov_b64 s[8:9], s[6:7]
-; GCN-NOHSA-SI-NEXT:    v_lshlrev_b32_e32 v12, 6, v0
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v13, 0
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[0:3], v[12:13], s[8:11], 0 addr64
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[4:7], v[12:13], s[8:11], 0 addr64 offset:16
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[8:11], v[12:13], s[8:11], 0 addr64 offset:32
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[12:15], v[12:13], s[8:11], 0 addr64 offset:48
+; GCN-NOHSA-SI-NEXT:    v_lshlrev_b32_e32 v0, 6, v0
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v1, 0
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[20:23], v[0:1], s[8:11], 0 addr64
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[40:43], v[0:1], s[8:11], 0 addr64 offset:16
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[36:39], v[0:1], s[8:11], 0 addr64 offset:32
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[16:19], v[0:1], s[8:11], 0 addr64 offset:48
 ; GCN-NOHSA-SI-NEXT:    s_addc_u32 s13, s13, 0
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s2, -1
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s0, s4
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s1, s5
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt vmcnt(3)
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v19, 24, v1
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v17, v1, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v16, 0xff, v1
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v18, v1, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v23, 24, v0
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v21, v0, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v27, 24, v3
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v25, v3, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v31, 24, v2
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v29, v2, 8, 8
-; GCN-NOHSA-SI-NEXT:    buffer_store_dword v16, off, s[12:15], 0 ; 4-byte Folded Spill
-; GCN-NOHSA-SI-NEXT:    buffer_store_dword v17, off, s[12:15], 0 offset:4 ; 4-byte Folded Spill
-; GCN-NOHSA-SI-NEXT:    buffer_store_dword v18, off, s[12:15], 0 offset:8 ; 4-byte Folded Spill
-; GCN-NOHSA-SI-NEXT:    buffer_store_dword v19, off, s[12:15], 0 offset:12 ; 4-byte Folded Spill
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v20, 0xff, v0
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v22, v0, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v24, 0xff, v3
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v26, v3, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v28, 0xff, v2
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v30, v2, 16, 8
-; GCN-NOHSA-SI-NEXT:    s_waitcnt vmcnt(4)
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v3, 24, v14
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v1, v14, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v0, 0xff, v14
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v2, v14, 16, 8
-; GCN-NOHSA-SI-NEXT:    s_waitcnt expcnt(0)
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v19, 24, v5
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v17, v5, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v35, 24, v4
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v33, v4, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v39, 24, v7
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v37, v7, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v43, 24, v6
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v41, v6, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v16, 0xff, v5
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v18, v5, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v32, 0xff, v4
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v34, v4, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v36, 0xff, v7
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v38, v7, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v40, 0xff, v6
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v42, v6, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v7, 24, v9
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v5, v9, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v47, 24, v8
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v45, v8, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v51, 24, v11
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v49, v11, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v55, 24, v10
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v53, v10, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v4, 0xff, v9
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v6, v9, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v44, 0xff, v8
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v46, v8, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v48, 0xff, v11
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v50, v11, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v52, 0xff, v10
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v54, v10, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v11, 24, v13
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v9, v13, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v59, 24, v12
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v57, v12, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v63, 24, v15
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v61, v15, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v8, 0xff, v13
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v10, v13, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v56, 0xff, v12
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v58, v12, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v60, 0xff, v15
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v62, v15, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v3, 24, v21
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v1, v21, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v0, 0xff, v21
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v2, v21, 16, 8
+; GCN-NOHSA-SI-NEXT:    buffer_store_dword v0, off, s[12:15], 0 ; 4-byte Folded Spill
+; GCN-NOHSA-SI-NEXT:    buffer_store_dword v1, off, s[12:15], 0 offset:4 ; 4-byte Folded Spill
+; GCN-NOHSA-SI-NEXT:    buffer_store_dword v2, off, s[12:15], 0 offset:8 ; 4-byte Folded Spill
+; GCN-NOHSA-SI-NEXT:    buffer_store_dword v3, off, s[12:15], 0 offset:12 ; 4-byte Folded Spill
+; GCN-NOHSA-SI-NEXT:    s_waitcnt vmcnt(4) expcnt(0)
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v3, 24, v18
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v1, v18, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v0, 0xff, v18
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v2, v18, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v7, 24, v20
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v5, v20, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v11, 24, v23
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v9, v23, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v15, 24, v22
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v13, v22, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v4, 0xff, v20
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v6, v20, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v8, 0xff, v23
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v10, v23, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v12, 0xff, v22
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v14, v22, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v23, 24, v41
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v21, v41, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v27, 24, v40
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v25, v40, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v31, 24, v43
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v29, v43, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v35, 24, v42
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v33, v42, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v20, 0xff, v41
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v22, v41, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v24, 0xff, v40
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v26, v40, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v28, 0xff, v43
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v30, v43, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v32, 0xff, v42
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v34, v42, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v43, 24, v37
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v41, v37, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v47, 24, v36
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v45, v36, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v51, 24, v39
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v49, v39, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v55, 24, v38
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v53, v38, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v40, 0xff, v37
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v42, v37, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v44, 0xff, v36
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v46, v36, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v48, 0xff, v39
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v50, v39, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v52, 0xff, v38
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v54, v38, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v39, 24, v17
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v37, v17, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v59, 24, v16
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v57, v16, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v63, 24, v19
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v61, v19, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v36, 0xff, v17
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v38, v17, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v56, 0xff, v16
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v58, v16, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v60, 0xff, v19
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v62, v19, 16, 8
 ; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0 offset:224
 ; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[60:63], off, s[0:3], 0 offset:240
 ; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[56:59], off, s[0:3], 0 offset:192
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[8:11], off, s[0:3], 0 offset:208
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[36:39], off, s[0:3], 0 offset:208
 ; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[52:55], off, s[0:3], 0 offset:160
 ; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[48:51], off, s[0:3], 0 offset:176
 ; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[44:47], off, s[0:3], 0 offset:128
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[4:7], off, s[0:3], 0 offset:144
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[40:43], off, s[0:3], 0 offset:96
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[36:39], off, s[0:3], 0 offset:112
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[32:35], off, s[0:3], 0 offset:64
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[16:19], off, s[0:3], 0 offset:80
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[28:31], off, s[0:3], 0 offset:32
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[24:27], off, s[0:3], 0 offset:48
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[20:23], off, s[0:3], 0
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[40:43], off, s[0:3], 0 offset:144
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[32:35], off, s[0:3], 0 offset:96
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[28:31], off, s[0:3], 0 offset:112
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[24:27], off, s[0:3], 0 offset:64
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[20:23], off, s[0:3], 0 offset:80
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[12:15], off, s[0:3], 0 offset:32
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[8:11], off, s[0:3], 0 offset:48
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[4:7], off, s[0:3], 0
 ; GCN-NOHSA-SI-NEXT:    buffer_load_dword v0, off, s[12:15], 0 ; 4-byte Folded Reload
 ; GCN-NOHSA-SI-NEXT:    buffer_load_dword v1, off, s[12:15], 0 offset:4 ; 4-byte Folded Reload
 ; GCN-NOHSA-SI-NEXT:    buffer_load_dword v2, off, s[12:15], 0 offset:8 ; 4-byte Folded Reload
@@ -3550,18 +3549,18 @@ define amdgpu_kernel void @global_zextload_v64i8_to_v64i32(ptr addrspace(1) %out
 ; GCN-HSA-NEXT:    s_lshr_b32 flat_scratch_hi, s12, 8
 ; GCN-HSA-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v1, s3
-; GCN-HSA-NEXT:    v_add_i32_e32 v12, vcc, s2, v0
-; GCN-HSA-NEXT:    v_addc_u32_e32 v13, vcc, 0, v1, vcc
-; GCN-HSA-NEXT:    flat_load_dwordx4 v[0:3], v[12:13]
-; GCN-HSA-NEXT:    v_add_i32_e32 v4, vcc, 48, v12
-; GCN-HSA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v13, vcc
+; GCN-HSA-NEXT:    v_add_i32_e32 v4, vcc, s2, v0
+; GCN-HSA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
+; GCN-HSA-NEXT:    flat_load_dwordx4 v[12:15], v[4:5]
+; GCN-HSA-NEXT:    v_add_i32_e32 v0, vcc, 48, v4
+; GCN-HSA-NEXT:    v_addc_u32_e32 v1, vcc, 0, v5, vcc
+; GCN-HSA-NEXT:    flat_load_dwordx4 v[8:11], v[0:1]
+; GCN-HSA-NEXT:    v_add_i32_e32 v0, vcc, 16, v4
+; GCN-HSA-NEXT:    v_addc_u32_e32 v1, vcc, 0, v5, vcc
+; GCN-HSA-NEXT:    v_add_i32_e32 v4, vcc, 32, v4
+; GCN-HSA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v5, vcc
+; GCN-HSA-NEXT:    flat_load_dwordx4 v[0:3], v[0:1]
 ; GCN-HSA-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
-; GCN-HSA-NEXT:    v_add_i32_e32 v8, vcc, 16, v12
-; GCN-HSA-NEXT:    v_addc_u32_e32 v9, vcc, 0, v13, vcc
-; GCN-HSA-NEXT:    v_add_i32_e32 v12, vcc, 32, v12
-; GCN-HSA-NEXT:    v_addc_u32_e32 v13, vcc, 0, v13, vcc
-; GCN-HSA-NEXT:    flat_load_dwordx4 v[12:15], v[12:13]
-; GCN-HSA-NEXT:    flat_load_dwordx4 v[8:11], v[8:9]
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 32
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v21, s3
@@ -3569,145 +3568,144 @@ define amdgpu_kernel void @global_zextload_v64i8_to_v64i32(ptr addrspace(1) %out
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 48
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
 ; GCN-HSA-NEXT:    s_waitcnt vmcnt(3)
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v19, 24, v2
-; GCN-HSA-NEXT:    v_bfe_u32 v17, v2, 8, 8
-; GCN-HSA-NEXT:    v_and_b32_e32 v16, 0xff, v2
-; GCN-HSA-NEXT:    v_bfe_u32 v18, v2, 16, 8
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v19, 24, v14
+; GCN-HSA-NEXT:    v_bfe_u32 v17, v14, 8, 8
+; GCN-HSA-NEXT:    v_and_b32_e32 v16, 0xff, v14
+; GCN-HSA-NEXT:    v_bfe_u32 v18, v14, 16, 8
 ; GCN-HSA-NEXT:    flat_store_dwordx4 v[20:21], v[16:19]
-; GCN-HSA-NEXT:    v_mov_b32_e32 v2, s2
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v19, 24, v3
-; GCN-HSA-NEXT:    v_bfe_u32 v17, v3, 8, 8
-; GCN-HSA-NEXT:    v_and_b32_e32 v16, 0xff, v3
-; GCN-HSA-NEXT:    v_bfe_u32 v18, v3, 16, 8
-; GCN-HSA-NEXT:    v_mov_b32_e32 v3, s3
+; GCN-HSA-NEXT:    v_mov_b32_e32 v14, s2
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v19, 24, v15
+; GCN-HSA-NEXT:    v_bfe_u32 v17, v15, 8, 8
+; GCN-HSA-NEXT:    v_and_b32_e32 v16, 0xff, v15
+; GCN-HSA-NEXT:    v_bfe_u32 v18, v15, 16, 8
+; GCN-HSA-NEXT:    v_mov_b32_e32 v15, s3
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 16
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[2:3], v[16:19]
-; GCN-HSA-NEXT:    v_mov_b32_e32 v3, s1
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v19, 24, v0
-; GCN-HSA-NEXT:    v_bfe_u32 v17, v0, 8, 8
-; GCN-HSA-NEXT:    v_and_b32_e32 v16, 0xff, v0
-; GCN-HSA-NEXT:    v_bfe_u32 v18, v0, 16, 8
-; GCN-HSA-NEXT:    v_mov_b32_e32 v2, s0
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[14:15], v[16:19]
+; GCN-HSA-NEXT:    v_bfe_u32 v15, v12, 8, 8
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v17, 24, v12
+; GCN-HSA-NEXT:    v_and_b32_e32 v14, 0xff, v12
+; GCN-HSA-NEXT:    v_bfe_u32 v16, v12, 16, 8
+; GCN-HSA-NEXT:    v_mov_b32_e32 v19, s1
+; GCN-HSA-NEXT:    v_mov_b32_e32 v18, s0
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[2:3], v[16:19]
-; GCN-HSA-NEXT:    v_mov_b32_e32 v0, s2
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v19, 24, v1
-; GCN-HSA-NEXT:    v_bfe_u32 v17, v1, 8, 8
-; GCN-HSA-NEXT:    v_and_b32_e32 v16, 0xff, v1
-; GCN-HSA-NEXT:    v_bfe_u32 v18, v1, 16, 8
-; GCN-HSA-NEXT:    v_mov_b32_e32 v1, s3
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[18:19], v[14:17]
+; GCN-HSA-NEXT:    v_mov_b32_e32 v12, s2
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v17, 24, v13
+; GCN-HSA-NEXT:    v_bfe_u32 v15, v13, 8, 8
+; GCN-HSA-NEXT:    v_and_b32_e32 v14, 0xff, v13
+; GCN-HSA-NEXT:    v_bfe_u32 v16, v13, 16, 8
+; GCN-HSA-NEXT:    v_mov_b32_e32 v13, s3
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0xe0
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    v_mov_b32_e32 v21, s3
-; GCN-HSA-NEXT:    v_mov_b32_e32 v20, s2
+; GCN-HSA-NEXT:    v_mov_b32_e32 v19, s3
+; GCN-HSA-NEXT:    v_mov_b32_e32 v18, s2
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0xf0
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[0:1], v[16:19]
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[12:13], v[14:17]
 ; GCN-HSA-NEXT:    s_waitcnt vmcnt(6)
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v3, 24, v6
+; GCN-HSA-NEXT:    v_bfe_u32 v13, v10, 8, 8
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v17, s3
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v16, s2
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0xc0
-; GCN-HSA-NEXT:    v_bfe_u32 v1, v6, 8, 8
-; GCN-HSA-NEXT:    v_and_b32_e32 v0, 0xff, v6
-; GCN-HSA-NEXT:    v_bfe_u32 v2, v6, 16, 8
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v15, 24, v10
+; GCN-HSA-NEXT:    v_and_b32_e32 v12, 0xff, v10
+; GCN-HSA-NEXT:    v_bfe_u32 v14, v10, 16, 8
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[20:21], v[0:3]
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v19, 24, v4
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v3, 24, v7
-; GCN-HSA-NEXT:    v_bfe_u32 v1, v7, 8, 8
-; GCN-HSA-NEXT:    v_and_b32_e32 v0, 0xff, v7
-; GCN-HSA-NEXT:    v_bfe_u32 v2, v7, 16, 8
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[16:17], v[0:3]
-; GCN-HSA-NEXT:    v_bfe_u32 v17, v4, 8, 8
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v3, 24, v5
-; GCN-HSA-NEXT:    v_bfe_u32 v1, v5, 8, 8
-; GCN-HSA-NEXT:    v_and_b32_e32 v0, 0xff, v5
-; GCN-HSA-NEXT:    v_bfe_u32 v2, v5, 16, 8
-; GCN-HSA-NEXT:    v_and_b32_e32 v16, 0xff, v4
-; GCN-HSA-NEXT:    v_bfe_u32 v18, v4, 16, 8
-; GCN-HSA-NEXT:    v_mov_b32_e32 v5, s3
-; GCN-HSA-NEXT:    v_mov_b32_e32 v4, s2
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[18:19], v[12:15]
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v18, 24, v8
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v15, 24, v11
+; GCN-HSA-NEXT:    v_bfe_u32 v13, v11, 8, 8
+; GCN-HSA-NEXT:    v_and_b32_e32 v12, 0xff, v11
+; GCN-HSA-NEXT:    v_bfe_u32 v14, v11, 16, 8
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[16:17], v[12:15]
+; GCN-HSA-NEXT:    v_bfe_u32 v16, v8, 8, 8
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v14, 24, v9
+; GCN-HSA-NEXT:    v_bfe_u32 v12, v9, 8, 8
+; GCN-HSA-NEXT:    v_and_b32_e32 v11, 0xff, v9
+; GCN-HSA-NEXT:    v_bfe_u32 v13, v9, 16, 8
+; GCN-HSA-NEXT:    v_and_b32_e32 v15, 0xff, v8
+; GCN-HSA-NEXT:    v_bfe_u32 v17, v8, 16, 8
+; GCN-HSA-NEXT:    v_mov_b32_e32 v9, s3
+; GCN-HSA-NEXT:    v_mov_b32_e32 v8, s2
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0xd0
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    v_mov_b32_e32 v21, s3
-; GCN-HSA-NEXT:    v_mov_b32_e32 v20, s2
+; GCN-HSA-NEXT:    v_mov_b32_e32 v20, s3
+; GCN-HSA-NEXT:    v_mov_b32_e32 v19, s2
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0xa0
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[4:5], v[16:19]
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[20:21], v[0:3]
-; GCN-HSA-NEXT:    v_mov_b32_e32 v17, s3
-; GCN-HSA-NEXT:    v_mov_b32_e32 v16, s2
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[8:9], v[15:18]
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[19:20], v[11:14]
+; GCN-HSA-NEXT:    v_mov_b32_e32 v16, s3
+; GCN-HSA-NEXT:    v_mov_b32_e32 v15, s2
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0xb0
-; GCN-HSA-NEXT:    s_waitcnt vmcnt(9)
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v3, 24, v14
-; GCN-HSA-NEXT:    v_bfe_u32 v1, v14, 8, 8
-; GCN-HSA-NEXT:    v_and_b32_e32 v0, 0xff, v14
-; GCN-HSA-NEXT:    v_bfe_u32 v2, v14, 16, 8
+; GCN-HSA-NEXT:    s_waitcnt vmcnt(8)
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v14, 24, v6
+; GCN-HSA-NEXT:    v_bfe_u32 v12, v6, 8, 8
+; GCN-HSA-NEXT:    v_and_b32_e32 v11, 0xff, v6
+; GCN-HSA-NEXT:    v_bfe_u32 v13, v6, 16, 8
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[16:17], v[0:3]
-; GCN-HSA-NEXT:    v_mov_b32_e32 v14, s2
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v3, 24, v15
-; GCN-HSA-NEXT:    v_bfe_u32 v1, v15, 8, 8
-; GCN-HSA-NEXT:    v_and_b32_e32 v0, 0xff, v15
-; GCN-HSA-NEXT:    v_bfe_u32 v2, v15, 16, 8
-; GCN-HSA-NEXT:    v_mov_b32_e32 v15, s3
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[15:16], v[11:14]
+; GCN-HSA-NEXT:    v_mov_b32_e32 v6, s2
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v14, 24, v7
+; GCN-HSA-NEXT:    v_bfe_u32 v12, v7, 8, 8
+; GCN-HSA-NEXT:    v_and_b32_e32 v11, 0xff, v7
+; GCN-HSA-NEXT:    v_bfe_u32 v13, v7, 16, 8
+; GCN-HSA-NEXT:    v_mov_b32_e32 v7, s3
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0x80
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[14:15], v[0:3]
-; GCN-HSA-NEXT:    v_mov_b32_e32 v15, s3
-; GCN-HSA-NEXT:    v_mov_b32_e32 v14, s2
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[6:7], v[11:14]
+; GCN-HSA-NEXT:    v_mov_b32_e32 v7, s3
+; GCN-HSA-NEXT:    v_mov_b32_e32 v6, s2
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0x90
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v3, 24, v12
-; GCN-HSA-NEXT:    v_bfe_u32 v1, v12, 8, 8
-; GCN-HSA-NEXT:    v_and_b32_e32 v0, 0xff, v12
-; GCN-HSA-NEXT:    v_bfe_u32 v2, v12, 16, 8
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[14:15], v[0:3]
-; GCN-HSA-NEXT:    v_mov_b32_e32 v12, s2
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v3, 24, v13
-; GCN-HSA-NEXT:    v_bfe_u32 v1, v13, 8, 8
-; GCN-HSA-NEXT:    v_and_b32_e32 v0, 0xff, v13
-; GCN-HSA-NEXT:    v_bfe_u32 v2, v13, 16, 8
-; GCN-HSA-NEXT:    v_mov_b32_e32 v13, s3
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v14, 24, v4
+; GCN-HSA-NEXT:    v_bfe_u32 v12, v4, 8, 8
+; GCN-HSA-NEXT:    v_and_b32_e32 v11, 0xff, v4
+; GCN-HSA-NEXT:    v_bfe_u32 v13, v4, 16, 8
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v18, 24, v5
+; GCN-HSA-NEXT:    v_bfe_u32 v16, v5, 8, 8
+; GCN-HSA-NEXT:    v_and_b32_e32 v15, 0xff, v5
+; GCN-HSA-NEXT:    v_bfe_u32 v17, v5, 16, 8
+; GCN-HSA-NEXT:    v_mov_b32_e32 v5, s3
+; GCN-HSA-NEXT:    v_mov_b32_e32 v4, s2
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0x60
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[12:13], v[0:3]
-; GCN-HSA-NEXT:    s_waitcnt vmcnt(12)
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v24, 24, v10
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v10, 24, v1
+; GCN-HSA-NEXT:    v_bfe_u32 v8, v1, 8, 8
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[6:7], v[11:14]
+; GCN-HSA-NEXT:    v_and_b32_e32 v7, 0xff, v1
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v14, 24, v0
+; GCN-HSA-NEXT:    v_bfe_u32 v12, v0, 8, 8
+; GCN-HSA-NEXT:    v_bfe_u32 v9, v1, 16, 8
+; GCN-HSA-NEXT:    v_and_b32_e32 v11, 0xff, v0
+; GCN-HSA-NEXT:    v_bfe_u32 v13, v0, 16, 8
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v0, s2
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v1, s3
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0x70
-; GCN-HSA-NEXT:    v_bfe_u32 v22, v10, 8, 8
-; GCN-HSA-NEXT:    v_and_b32_e32 v21, 0xff, v10
-; GCN-HSA-NEXT:    v_bfe_u32 v23, v10, 16, 8
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[4:5], v[15:18]
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v6, 24, v2
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v18, 24, v3
+; GCN-HSA-NEXT:    v_bfe_u32 v16, v3, 8, 8
+; GCN-HSA-NEXT:    v_bfe_u32 v4, v2, 8, 8
+; GCN-HSA-NEXT:    v_and_b32_e32 v15, 0xff, v3
+; GCN-HSA-NEXT:    v_bfe_u32 v17, v3, 16, 8
+; GCN-HSA-NEXT:    v_and_b32_e32 v3, 0xff, v2
+; GCN-HSA-NEXT:    v_bfe_u32 v5, v2, 16, 8
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[0:1], v[21:24]
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[0:1], v[3:6]
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v0, s2
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v1, s3
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 64
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v20, 24, v11
-; GCN-HSA-NEXT:    v_bfe_u32 v18, v11, 8, 8
-; GCN-HSA-NEXT:    v_and_b32_e32 v17, 0xff, v11
-; GCN-HSA-NEXT:    v_bfe_u32 v19, v11, 16, 8
 ; GCN-HSA-NEXT:    s_add_u32 s0, s0, 0x50
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v16, 24, v8
-; GCN-HSA-NEXT:    v_bfe_u32 v14, v8, 8, 8
-; GCN-HSA-NEXT:    v_and_b32_e32 v13, 0xff, v8
-; GCN-HSA-NEXT:    v_bfe_u32 v15, v8, 16, 8
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[0:1], v[17:20]
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[0:1], v[15:18]
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v0, s2
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v1, s3
 ; GCN-HSA-NEXT:    s_addc_u32 s1, s1, 0
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v6, 24, v9
-; GCN-HSA-NEXT:    v_bfe_u32 v4, v9, 8, 8
-; GCN-HSA-NEXT:    v_and_b32_e32 v3, 0xff, v9
-; GCN-HSA-NEXT:    v_bfe_u32 v5, v9, 16, 8
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[0:1], v[13:16]
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[0:1], v[11:14]
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v0, s0
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v1, s1
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[0:1], v[3:6]
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[0:1], v[7:10]
 ; GCN-HSA-NEXT:    s_endpgm
 ;
 ; GCN-NOHSA-VI-LABEL: global_zextload_v64i8_to_v64i32:
@@ -3716,104 +3714,104 @@ define amdgpu_kernel void @global_zextload_v64i8_to_v64i32(ptr addrspace(1) %out
 ; GCN-NOHSA-VI-NEXT:    v_lshlrev_b32_e32 v0, 6, v0
 ; GCN-NOHSA-VI-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v1, s3
-; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v12, vcc, s2, v0
-; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v13, vcc, 0, v1, vcc
-; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v4, vcc, 16, v12
-; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v5, vcc, 0, v13, vcc
-; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v8, vcc, 32, v12
-; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v9, vcc, 0, v13, vcc
-; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[0:3], v[12:13]
-; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v12, vcc, 48, v12
-; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v13, vcc, 0, v13, vcc
-; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
-; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[8:11], v[8:9]
-; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[12:15], v[12:13]
+; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v0, vcc, s2, v0
+; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
+; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v2, vcc, 16, v0
+; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v3, vcc, 0, v1, vcc
+; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[4:7], v[0:1]
+; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[36:39], v[2:3]
+; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v2, vcc, 32, v0
+; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v3, vcc, 0, v1, vcc
+; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v0, vcc, 48, v0
+; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
+; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[32:35], v[2:3]
+; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[8:11], v[0:1]
 ; GCN-NOHSA-VI-NEXT:    s_mov_b32 s3, 0xf000
 ; GCN-NOHSA-VI-NEXT:    s_mov_b32 s2, -1
 ; GCN-NOHSA-VI-NEXT:    s_waitcnt vmcnt(3)
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v19, 24, v1
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v16, 0xff, v1
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v17, 8, v1
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v18, v1, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v23, 24, v0
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v20, 0xff, v0
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v21, 8, v0
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v22, v0, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v27, 24, v3
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v24, 0xff, v3
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v25, 8, v3
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v26, v3, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v3, 24, v2
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v0, 0xff, v2
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v1, 8, v2
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v2, v2, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v31, 24, v6
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v28, 0xff, v6
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v29, 8, v6
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v30, v6, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v3, 24, v5
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v0, 0xff, v5
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v1, 8, v5
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v2, v5, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v15, 24, v4
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v12, 0xff, v4
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v13, 8, v4
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v14, v4, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v23, 24, v7
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v20, 0xff, v7
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v21, 8, v7
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v22, v7, 16, 8
 ; GCN-NOHSA-VI-NEXT:    s_waitcnt vmcnt(2)
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v31, 24, v5
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v28, 0xff, v5
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v29, 8, v5
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v30, v5, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v35, 24, v4
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v32, 0xff, v4
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v33, 8, v4
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v34, v4, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v39, 24, v7
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v36, 0xff, v7
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v37, 8, v7
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v38, v7, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v7, 24, v6
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v4, 0xff, v6
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v5, 8, v6
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v6, v6, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v7, 24, v37
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v4, 0xff, v37
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v5, 8, v37
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v6, v37, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v19, 24, v36
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v16, 0xff, v36
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v17, 8, v36
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v18, v36, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v27, 24, v39
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v24, 0xff, v39
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v25, 8, v39
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v26, v39, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v39, 24, v38
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v36, 0xff, v38
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v37, 8, v38
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v38, v38, 16, 8
 ; GCN-NOHSA-VI-NEXT:    s_waitcnt vmcnt(1)
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v43, 24, v9
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v40, 0xff, v9
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v41, 8, v9
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v42, v9, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v47, 24, v8
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v44, 0xff, v8
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v45, 8, v8
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v46, v8, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v51, 24, v11
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v48, 0xff, v11
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v49, 8, v11
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v50, v11, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v43, 24, v33
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v40, 0xff, v33
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v41, 8, v33
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v42, v33, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v47, 24, v32
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v44, 0xff, v32
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v45, 8, v32
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v46, v32, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v51, 24, v35
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v48, 0xff, v35
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v49, 8, v35
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v50, v35, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v35, 24, v34
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v32, 0xff, v34
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v33, 8, v34
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v34, v34, 16, 8
+; GCN-NOHSA-VI-NEXT:    s_waitcnt vmcnt(0)
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v55, 24, v9
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v52, 0xff, v9
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v53, 8, v9
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v54, v9, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v59, 24, v8
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v56, 0xff, v8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v57, 8, v8
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v58, v8, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v63, 24, v11
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v60, 0xff, v11
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v61, 8, v11
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v62, v11, 16, 8
 ; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v11, 24, v10
 ; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v8, 0xff, v10
 ; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v9, 8, v10
 ; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v10, v10, 16, 8
-; GCN-NOHSA-VI-NEXT:    s_waitcnt vmcnt(0)
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v55, 24, v13
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v52, 0xff, v13
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v53, 8, v13
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v54, v13, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v59, 24, v12
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v56, 0xff, v12
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v57, 8, v12
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v58, v12, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v63, 24, v15
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v60, 0xff, v15
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v61, 8, v15
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v62, v15, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v15, 24, v14
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v12, 0xff, v14
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v13, 8, v14
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v14, v14, 16, 8
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0 offset:32
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[24:27], off, s[0:3], 0 offset:48
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[20:23], off, s[0:3], 0
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[16:19], off, s[0:3], 0 offset:16
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[12:15], off, s[0:3], 0 offset:224
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[28:31], off, s[0:3], 0 offset:32
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[20:23], off, s[0:3], 0 offset:48
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[12:15], off, s[0:3], 0
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0 offset:16
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[8:11], off, s[0:3], 0 offset:224
 ; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[60:63], off, s[0:3], 0 offset:240
 ; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[56:59], off, s[0:3], 0 offset:192
 ; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[52:55], off, s[0:3], 0 offset:208
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[8:11], off, s[0:3], 0 offset:160
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[32:35], off, s[0:3], 0 offset:160
 ; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[48:51], off, s[0:3], 0 offset:176
 ; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[44:47], off, s[0:3], 0 offset:128
 ; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[40:43], off, s[0:3], 0 offset:144
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[4:7], off, s[0:3], 0 offset:96
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[36:39], off, s[0:3], 0 offset:112
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[32:35], off, s[0:3], 0 offset:64
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[28:31], off, s[0:3], 0 offset:80
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[36:39], off, s[0:3], 0 offset:96
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[24:27], off, s[0:3], 0 offset:112
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[16:19], off, s[0:3], 0 offset:64
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[4:7], off, s[0:3], 0 offset:80
 ; GCN-NOHSA-VI-NEXT:    s_endpgm
 ;
 ; EG-LABEL: global_zextload_v64i8_to_v64i32:
@@ -4170,102 +4168,101 @@ define amdgpu_kernel void @global_sextload_v64i8_to_v64i32(ptr addrspace(1) %out
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s11, s3
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NOHSA-SI-NEXT:    s_mov_b64 s[8:9], s[6:7]
-; GCN-NOHSA-SI-NEXT:    v_lshlrev_b32_e32 v12, 6, v0
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v13, 0
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[0:3], v[12:13], s[8:11], 0 addr64
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[4:7], v[12:13], s[8:11], 0 addr64 offset:16
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[8:11], v[12:13], s[8:11], 0 addr64 offset:32
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[12:15], v[12:13], s[8:11], 0 addr64 offset:48
+; GCN-NOHSA-SI-NEXT:    v_lshlrev_b32_e32 v0, 6, v0
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v1, 0
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[10:13], v[0:1], s[8:11], 0 addr64
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[38:41], v[0:1], s[8:11], 0 addr64 offset:16
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[32:35], v[0:1], s[8:11], 0 addr64 offset:32
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[16:19], v[0:1], s[8:11], 0 addr64 offset:48
 ; GCN-NOHSA-SI-NEXT:    s_addc_u32 s13, s13, 0
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s2, -1
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s0, s4
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s1, s5
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt vmcnt(3)
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v19, 24, v1
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v18, v1, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v17, v1, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v16, v1, 0, 8
-; GCN-NOHSA-SI-NEXT:    buffer_store_dword v16, off, s[12:15], 0 ; 4-byte Folded Spill
-; GCN-NOHSA-SI-NEXT:    buffer_store_dword v17, off, s[12:15], 0 offset:4 ; 4-byte Folded Spill
-; GCN-NOHSA-SI-NEXT:    buffer_store_dword v18, off, s[12:15], 0 offset:8 ; 4-byte Folded Spill
-; GCN-NOHSA-SI-NEXT:    buffer_store_dword v19, off, s[12:15], 0 offset:12 ; 4-byte Folded Spill
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v23, 24, v0
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v22, v0, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v21, v0, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v20, v0, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v27, 24, v3
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v26, v3, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v25, v3, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v24, v3, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v31, 24, v2
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v30, v2, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v29, v2, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v28, v2, 0, 8
-; GCN-NOHSA-SI-NEXT:    s_waitcnt vmcnt(4)
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v3, 24, v14
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v2, v14, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v1, v14, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v0, v14, 0, 8
-; GCN-NOHSA-SI-NEXT:    s_waitcnt expcnt(0)
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v19, 24, v5
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v18, v5, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v17, v5, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v16, v5, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v35, 24, v4
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v34, v4, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v33, v4, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v32, v4, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v39, 24, v7
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v38, v7, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v37, v7, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v36, v7, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v43, 24, v6
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v42, v6, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v41, v6, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v40, v6, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v7, 24, v9
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v6, v9, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v5, v9, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v4, v9, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v47, 24, v8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v46, v8, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v45, v8, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v44, v8, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v51, 24, v11
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v50, v11, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v49, v11, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v48, v11, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v55, 24, v10
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v54, v10, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v53, v10, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v52, v10, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v3, 24, v11
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v2, v11, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v1, v11, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v0, v11, 0, 8
+; GCN-NOHSA-SI-NEXT:    buffer_store_dword v0, off, s[12:15], 0 ; 4-byte Folded Spill
+; GCN-NOHSA-SI-NEXT:    buffer_store_dword v1, off, s[12:15], 0 offset:4 ; 4-byte Folded Spill
+; GCN-NOHSA-SI-NEXT:    buffer_store_dword v2, off, s[12:15], 0 offset:8 ; 4-byte Folded Spill
+; GCN-NOHSA-SI-NEXT:    buffer_store_dword v3, off, s[12:15], 0 offset:12 ; 4-byte Folded Spill
+; GCN-NOHSA-SI-NEXT:    s_waitcnt vmcnt(4) expcnt(0)
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v3, 24, v18
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v2, v18, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v1, v18, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v0, v18, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v7, 24, v10
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v6, v10, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v5, v10, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v4, v10, 0, 8
 ; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v11, 24, v13
 ; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v10, v13, 16, 8
 ; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v9, v13, 8, 8
 ; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v8, v13, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v59, 24, v12
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v58, v12, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v57, v12, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v56, v12, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v63, 24, v15
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v62, v15, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v61, v15, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v60, v15, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v15, 24, v12
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v14, v12, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v13, v12, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v12, v12, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v23, 24, v39
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v22, v39, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v21, v39, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v20, v39, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v27, 24, v38
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v26, v38, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v25, v38, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v24, v38, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v31, 24, v41
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v30, v41, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v29, v41, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v28, v41, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v39, 24, v40
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v38, v40, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v37, v40, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v36, v40, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v43, 24, v33
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v42, v33, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v41, v33, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v40, v33, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v47, 24, v32
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v46, v32, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v45, v32, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v44, v32, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v51, 24, v35
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v50, v35, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v49, v35, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v48, v35, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v55, 24, v34
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v54, v34, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v53, v34, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v52, v34, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v35, 24, v17
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v34, v17, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v33, v17, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v32, v17, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v59, 24, v16
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v58, v16, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v57, v16, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v56, v16, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v63, 24, v19
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v62, v19, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v61, v19, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v60, v19, 0, 8
 ; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0 offset:224
 ; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[60:63], off, s[0:3], 0 offset:240
 ; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[56:59], off, s[0:3], 0 offset:192
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[8:11], off, s[0:3], 0 offset:208
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[32:35], off, s[0:3], 0 offset:208
 ; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[52:55], off, s[0:3], 0 offset:160
 ; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[48:51], off, s[0:3], 0 offset:176
 ; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[44:47], off, s[0:3], 0 offset:128
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[4:7], off, s[0:3], 0 offset:144
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[40:43], off, s[0:3], 0 offset:96
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[36:39], off, s[0:3], 0 offset:112
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[32:35], off, s[0:3], 0 offset:64
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[16:19], off, s[0:3], 0 offset:80
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[28:31], off, s[0:3], 0 offset:32
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[24:27], off, s[0:3], 0 offset:48
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[20:23], off, s[0:3], 0
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[40:43], off, s[0:3], 0 offset:144
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[36:39], off, s[0:3], 0 offset:96
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[28:31], off, s[0:3], 0 offset:112
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[24:27], off, s[0:3], 0 offset:64
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[20:23], off, s[0:3], 0 offset:80
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[12:15], off, s[0:3], 0 offset:32
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[8:11], off, s[0:3], 0 offset:48
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[4:7], off, s[0:3], 0
 ; GCN-NOHSA-SI-NEXT:    buffer_load_dword v0, off, s[12:15], 0 ; 4-byte Folded Reload
 ; GCN-NOHSA-SI-NEXT:    buffer_load_dword v1, off, s[12:15], 0 offset:4 ; 4-byte Folded Reload
 ; GCN-NOHSA-SI-NEXT:    buffer_load_dword v2, off, s[12:15], 0 offset:8 ; 4-byte Folded Reload
@@ -4283,18 +4280,18 @@ define amdgpu_kernel void @global_sextload_v64i8_to_v64i32(ptr addrspace(1) %out
 ; GCN-HSA-NEXT:    s_lshr_b32 flat_scratch_hi, s12, 8
 ; GCN-HSA-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v1, s3
-; GCN-HSA-NEXT:    v_add_i32_e32 v12, vcc, s2, v0
-; GCN-HSA-NEXT:    v_addc_u32_e32 v13, vcc, 0, v1, vcc
-; GCN-HSA-NEXT:    flat_load_dwordx4 v[0:3], v[12:13]
-; GCN-HSA-NEXT:    v_add_i32_e32 v4, vcc, 48, v12
-; GCN-HSA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v13, vcc
+; GCN-HSA-NEXT:    v_add_i32_e32 v4, vcc, s2, v0
+; GCN-HSA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
+; GCN-HSA-NEXT:    flat_load_dwordx4 v[12:15], v[4:5]
+; GCN-HSA-NEXT:    v_add_i32_e32 v0, vcc, 48, v4
+; GCN-HSA-NEXT:    v_addc_u32_e32 v1, vcc, 0, v5, vcc
+; GCN-HSA-NEXT:    flat_load_dwordx4 v[8:11], v[0:1]
+; GCN-HSA-NEXT:    v_add_i32_e32 v0, vcc, 16, v4
+; GCN-HSA-NEXT:    v_addc_u32_e32 v1, vcc, 0, v5, vcc
+; GCN-HSA-NEXT:    v_add_i32_e32 v4, vcc, 32, v4
+; GCN-HSA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v5, vcc
+; GCN-HSA-NEXT:    flat_load_dwordx4 v[0:3], v[0:1]
 ; GCN-HSA-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
-; GCN-HSA-NEXT:    v_add_i32_e32 v8, vcc, 16, v12
-; GCN-HSA-NEXT:    v_addc_u32_e32 v9, vcc, 0, v13, vcc
-; GCN-HSA-NEXT:    v_add_i32_e32 v12, vcc, 32, v12
-; GCN-HSA-NEXT:    v_addc_u32_e32 v13, vcc, 0, v13, vcc
-; GCN-HSA-NEXT:    flat_load_dwordx4 v[12:15], v[12:13]
-; GCN-HSA-NEXT:    flat_load_dwordx4 v[8:11], v[8:9]
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 32
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v21, s3
@@ -4302,56 +4299,56 @@ define amdgpu_kernel void @global_sextload_v64i8_to_v64i32(ptr addrspace(1) %out
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 48
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
 ; GCN-HSA-NEXT:    s_waitcnt vmcnt(3)
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v19, 24, v2
-; GCN-HSA-NEXT:    v_bfe_i32 v18, v2, 16, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v17, v2, 8, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v16, v2, 0, 8
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v19, 24, v14
+; GCN-HSA-NEXT:    v_bfe_i32 v18, v14, 16, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v17, v14, 8, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v16, v14, 0, 8
 ; GCN-HSA-NEXT:    flat_store_dwordx4 v[20:21], v[16:19]
-; GCN-HSA-NEXT:    v_mov_b32_e32 v2, s2
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v19, 24, v3
-; GCN-HSA-NEXT:    v_bfe_i32 v18, v3, 16, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v17, v3, 8, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v16, v3, 0, 8
-; GCN-HSA-NEXT:    v_mov_b32_e32 v3, s3
+; GCN-HSA-NEXT:    v_mov_b32_e32 v20, s3
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v18, 24, v15
+; GCN-HSA-NEXT:    v_bfe_i32 v17, v15, 16, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v16, v15, 8, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v15, v15, 0, 8
+; GCN-HSA-NEXT:    v_mov_b32_e32 v19, s2
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 16
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[2:3], v[16:19]
-; GCN-HSA-NEXT:    v_mov_b32_e32 v3, s1
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v19, 24, v0
-; GCN-HSA-NEXT:    v_bfe_i32 v18, v0, 16, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v17, v0, 8, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v16, v0, 0, 8
-; GCN-HSA-NEXT:    v_mov_b32_e32 v2, s0
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[19:20], v[15:18]
+; GCN-HSA-NEXT:    v_bfe_i32 v14, v12, 0, 8
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v17, 24, v12
+; GCN-HSA-NEXT:    v_bfe_i32 v16, v12, 16, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v15, v12, 8, 8
+; GCN-HSA-NEXT:    v_mov_b32_e32 v19, s1
+; GCN-HSA-NEXT:    v_mov_b32_e32 v18, s0
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[2:3], v[16:19]
-; GCN-HSA-NEXT:    v_mov_b32_e32 v0, s2
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v19, 24, v1
-; GCN-HSA-NEXT:    v_bfe_i32 v18, v1, 16, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v17, v1, 8, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v16, v1, 0, 8
-; GCN-HSA-NEXT:    v_mov_b32_e32 v1, s3
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[18:19], v[14:17]
+; GCN-HSA-NEXT:    v_mov_b32_e32 v18, s3
+; GCN-HSA-NEXT:    v_mov_b32_e32 v17, s2
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0xe0
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    v_mov_b32_e32 v21, s3
-; GCN-HSA-NEXT:    v_mov_b32_e32 v20, s2
+; GCN-HSA-NEXT:    v_mov_b32_e32 v20, s3
+; GCN-HSA-NEXT:    v_mov_b32_e32 v19, s2
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0xf0
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v16, 24, v13
+; GCN-HSA-NEXT:    v_bfe_i32 v15, v13, 16, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v14, v13, 8, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v13, v13, 0, 8
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[0:1], v[16:19]
-; GCN-HSA-NEXT:    s_waitcnt vmcnt(6)
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v3, 24, v6
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[17:18], v[13:16]
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v17, s3
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v16, s2
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0xc0
-; GCN-HSA-NEXT:    v_bfe_i32 v2, v6, 16, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v1, v6, 8, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v0, v6, 0, 8
+; GCN-HSA-NEXT:    s_waitcnt vmcnt(6)
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v15, 24, v10
+; GCN-HSA-NEXT:    v_bfe_i32 v14, v10, 16, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v13, v10, 8, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v12, v10, 0, 8
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[20:21], v[0:3]
-; GCN-HSA-NEXT:    v_bfe_i32 v6, v4, 16, 8
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v3, 24, v7
-; GCN-HSA-NEXT:    v_bfe_i32 v2, v7, 16, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v1, v7, 8, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v0, v7, 0, 8
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[16:17], v[0:3]
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[19:20], v[12:15]
+; GCN-HSA-NEXT:    v_bfe_i32 v10, v8, 16, 8
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v14, 24, v11
+; GCN-HSA-NEXT:    v_bfe_i32 v13, v11, 16, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v12, v11, 8, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v11, v11, 0, 8
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[16:17], v[11:14]
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v17, s3
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v16, s2
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0xd0
@@ -4359,89 +4356,87 @@ define amdgpu_kernel void @global_sextload_v64i8_to_v64i32(ptr addrspace(1) %out
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v19, s3
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v18, s2
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0xa0
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v3, 24, v5
-; GCN-HSA-NEXT:    v_bfe_i32 v2, v5, 16, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v1, v5, 8, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v0, v5, 0, 8
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v7, 24, v4
-; GCN-HSA-NEXT:    v_bfe_i32 v5, v4, 8, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v4, v4, 0, 8
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v15, 24, v9
+; GCN-HSA-NEXT:    v_bfe_i32 v14, v9, 16, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v13, v9, 8, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v12, v9, 0, 8
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v11, 24, v8
+; GCN-HSA-NEXT:    v_bfe_i32 v9, v8, 8, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v8, v8, 0, 8
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[16:17], v[4:7]
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[16:17], v[8:11]
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v17, s3
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v16, s2
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0xb0
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[18:19], v[0:3]
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[18:19], v[12:15]
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    s_waitcnt vmcnt(9)
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v3, 24, v14
-; GCN-HSA-NEXT:    v_bfe_i32 v2, v14, 16, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v1, v14, 8, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v0, v14, 0, 8
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[16:17], v[0:3]
-; GCN-HSA-NEXT:    v_mov_b32_e32 v14, s2
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v3, 24, v15
-; GCN-HSA-NEXT:    v_bfe_i32 v2, v15, 16, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v1, v15, 8, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v0, v15, 0, 8
-; GCN-HSA-NEXT:    v_mov_b32_e32 v15, s3
+; GCN-HSA-NEXT:    s_waitcnt vmcnt(8)
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v15, 24, v6
+; GCN-HSA-NEXT:    v_bfe_i32 v14, v6, 16, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v13, v6, 8, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v12, v6, 0, 8
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[16:17], v[12:15]
+; GCN-HSA-NEXT:    v_mov_b32_e32 v6, s2
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v15, 24, v7
+; GCN-HSA-NEXT:    v_bfe_i32 v14, v7, 16, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v13, v7, 8, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v12, v7, 0, 8
+; GCN-HSA-NEXT:    v_mov_b32_e32 v7, s3
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0x80
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[14:15], v[0:3]
-; GCN-HSA-NEXT:    v_mov_b32_e32 v15, s3
-; GCN-HSA-NEXT:    v_mov_b32_e32 v14, s2
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[6:7], v[12:15]
+; GCN-HSA-NEXT:    v_mov_b32_e32 v7, s3
+; GCN-HSA-NEXT:    v_mov_b32_e32 v6, s2
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0x90
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v3, 24, v12
-; GCN-HSA-NEXT:    v_bfe_i32 v2, v12, 16, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v1, v12, 8, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v0, v12, 0, 8
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v15, 24, v4
+; GCN-HSA-NEXT:    v_bfe_i32 v14, v4, 16, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v13, v4, 8, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v12, v4, 0, 8
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    s_waitcnt vmcnt(10)
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v7, 24, v9
-; GCN-HSA-NEXT:    v_bfe_i32 v6, v9, 16, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v5, v9, 8, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v4, v9, 0, 8
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[14:15], v[0:3]
-; GCN-HSA-NEXT:    v_mov_b32_e32 v9, s3
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v3, 24, v8
-; GCN-HSA-NEXT:    v_bfe_i32 v2, v8, 16, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v1, v8, 8, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v0, v8, 0, 8
-; GCN-HSA-NEXT:    v_mov_b32_e32 v8, s2
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v11, 24, v1
+; GCN-HSA-NEXT:    v_bfe_i32 v10, v1, 16, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v9, v1, 8, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v8, v1, 0, 8
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[6:7], v[12:15]
+; GCN-HSA-NEXT:    v_mov_b32_e32 v1, s3
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v15, 24, v0
+; GCN-HSA-NEXT:    v_bfe_i32 v14, v0, 16, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v13, v0, 8, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v12, v0, 0, 8
+; GCN-HSA-NEXT:    v_mov_b32_e32 v0, s2
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0x60
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v16, 24, v13
-; GCN-HSA-NEXT:    v_bfe_i32 v15, v13, 16, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v14, v13, 8, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v13, v13, 0, 8
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v19, 24, v5
+; GCN-HSA-NEXT:    v_bfe_i32 v18, v5, 16, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v17, v5, 8, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v16, v5, 0, 8
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[8:9], v[13:16]
-; GCN-HSA-NEXT:    v_mov_b32_e32 v9, s3
-; GCN-HSA-NEXT:    v_mov_b32_e32 v8, s2
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[0:1], v[16:19]
+; GCN-HSA-NEXT:    v_mov_b32_e32 v0, s2
+; GCN-HSA-NEXT:    v_mov_b32_e32 v1, s3
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0x70
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v18, 24, v10
-; GCN-HSA-NEXT:    v_bfe_i32 v17, v10, 16, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v16, v10, 8, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v15, v10, 0, 8
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v19, 24, v2
+; GCN-HSA-NEXT:    v_bfe_i32 v18, v2, 16, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v17, v2, 8, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v16, v2, 0, 8
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[8:9], v[15:18]
-; GCN-HSA-NEXT:    v_mov_b32_e32 v9, s3
-; GCN-HSA-NEXT:    v_mov_b32_e32 v8, s2
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[0:1], v[16:19]
+; GCN-HSA-NEXT:    v_mov_b32_e32 v0, s2
+; GCN-HSA-NEXT:    v_mov_b32_e32 v1, s3
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 64
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v14, 24, v11
-; GCN-HSA-NEXT:    v_bfe_i32 v13, v11, 16, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v12, v11, 8, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v11, v11, 0, 8
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v6, 24, v3
+; GCN-HSA-NEXT:    v_bfe_i32 v5, v3, 16, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v4, v3, 8, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v3, v3, 0, 8
 ; GCN-HSA-NEXT:    s_add_u32 s0, s0, 0x50
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[8:9], v[11:14]
-; GCN-HSA-NEXT:    v_mov_b32_e32 v9, s3
-; GCN-HSA-NEXT:    v_mov_b32_e32 v8, s2
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[0:1], v[3:6]
+; GCN-HSA-NEXT:    v_mov_b32_e32 v0, s2
+; GCN-HSA-NEXT:    v_mov_b32_e32 v1, s3
 ; GCN-HSA-NEXT:    s_addc_u32 s1, s1, 0
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[8:9], v[0:3]
-; GCN-HSA-NEXT:    s_nop 0
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[0:1], v[12:15]
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v0, s0
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v1, s1
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[0:1], v[4:7]
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[0:1], v[8:11]
 ; GCN-HSA-NEXT:    s_endpgm
 ;
 ; GCN-NOHSA-VI-LABEL: global_sextload_v64i8_to_v64i32:
@@ -4450,119 +4445,119 @@ define amdgpu_kernel void @global_sextload_v64i8_to_v64i32(ptr addrspace(1) %out
 ; GCN-NOHSA-VI-NEXT:    v_lshlrev_b32_e32 v0, 6, v0
 ; GCN-NOHSA-VI-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v1, s3
-; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v12, vcc, s2, v0
-; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v13, vcc, 0, v1, vcc
-; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[0:3], v[12:13]
-; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v4, vcc, 48, v12
-; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v5, vcc, 0, v13, vcc
-; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
-; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v8, vcc, 32, v12
-; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v9, vcc, 0, v13, vcc
-; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[8:11], v[8:9]
-; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v12, vcc, 16, v12
-; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v13, vcc, 0, v13, vcc
-; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[12:15], v[12:13]
+; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v0, vcc, s2, v0
+; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
+; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[12:15], v[0:1]
+; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v2, vcc, 48, v0
+; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v3, vcc, 0, v1, vcc
+; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[8:11], v[2:3]
+; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v2, vcc, 32, v0
+; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v3, vcc, 0, v1, vcc
+; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[4:7], v[2:3]
+; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v0, vcc, 16, v0
+; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
+; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[0:3], v[0:1]
 ; GCN-NOHSA-VI-NEXT:    s_mov_b32 s3, 0xf000
 ; GCN-NOHSA-VI-NEXT:    s_mov_b32 s2, -1
 ; GCN-NOHSA-VI-NEXT:    s_waitcnt vmcnt(3)
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v16, 8, v2
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v16, 8, v14
 ; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v17, v16, 0, 8
-; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v19, 24, v2
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v18, v2, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v16, v2, 0, 8
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v2, 8, v3
+; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v19, 24, v14
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v18, v14, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v16, v14, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v14, 8, v15
 ; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[16:19], off, s[0:3], 0 offset:32
 ; GCN-NOHSA-VI-NEXT:    s_waitcnt vmcnt(2)
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v20, 8, v10
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v17, v2, 0, 8
-; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v19, 24, v3
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v18, v3, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v16, v3, 0, 8
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v2, 8, v0
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[16:19], off, s[0:3], 0 offset:48
-; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v3, 24, v1
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v17, v2, 0, 8
-; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v19, 24, v0
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v18, v0, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v16, v0, 0, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v2, v1, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v0, v1, 0, 8
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v1, 8, v1
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[16:19], off, s[0:3], 0
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v1, v1, 0, 8
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v16, 8, v6
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v17, 8, v7
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0 offset:16
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v17, v17, 0, 8
-; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v3, 24, v6
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v2, v6, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v0, v6, 0, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v1, v16, 0, 8
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0 offset:224
-; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v19, 24, v7
-; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v3, 24, v5
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v2, v5, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v0, v5, 0, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v18, v7, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v16, v7, 0, 8
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v1, 8, v4
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v5, 8, v5
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[16:19], off, s[0:3], 0 offset:240
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v24, 8, v9
-; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v19, 24, v4
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v18, v4, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v16, v4, 0, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v17, v1, 0, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v1, v5, 0, 8
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[16:19], off, s[0:3], 0 offset:192
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0 offset:208
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v17, v20, 0, 8
-; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v19, 24, v10
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v18, v10, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v16, v10, 0, 8
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v1, 8, v11
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v5, 8, v8
-; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v3, 24, v8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v2, v8, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v0, v8, 0, 8
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[16:19], off, s[0:3], 0 offset:160
-; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v7, 24, v9
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v17, v1, 0, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v1, v5, 0, 8
-; GCN-NOHSA-VI-NEXT:    s_waitcnt vmcnt(9)
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v5, 8, v14
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v6, v9, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v4, v9, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v20, 8, v6
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v16, v14, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v18, 24, v15
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v17, v15, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v15, v15, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v14, 8, v12
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[15:18], off, s[0:3], 0 offset:48
 ; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v19, 24, v11
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v15, v14, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v17, 24, v12
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v16, v12, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v14, v12, 0, 8
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[14:17], off, s[0:3], 0
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v12, v13, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v15, 24, v13
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v14, v13, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v13, 8, v13
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v16, 8, v10
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v17, 8, v11
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v13, v13, 0, 8
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[12:15], off, s[0:3], 0 offset:16
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v17, v17, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v13, v16, 0, 8
 ; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v18, v11, 16, 8
 ; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v16, v11, 0, 8
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0 offset:128
-; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v23, 24, v14
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v22, v14, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v20, v14, 0, 8
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v14, 8, v15
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v1, 8, v12
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v9, 8, v13
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v21, v5, 0, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v5, v24, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v15, 24, v10
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v14, v10, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v12, v10, 0, 8
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[16:19], off, s[0:3], 0 offset:240
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[12:15], off, s[0:3], 0 offset:224
+; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v19, 24, v8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v18, v8, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v16, v8, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v8, 8, v8
+; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v15, 24, v9
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v14, v9, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v12, v9, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v9, 8, v9
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v17, v8, 0, 8
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[16:19], off, s[0:3], 0 offset:192
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v13, v9, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v17, v20, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v19, 24, v6
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v18, v6, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v16, v6, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v6, 8, v7
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v9, 8, v4
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[12:15], off, s[0:3], 0 offset:208
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[16:19], off, s[0:3], 0 offset:160
+; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v15, 24, v4
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v14, v4, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v12, v4, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v19, 24, v7
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v18, v7, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v16, v7, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v24, 8, v5
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v17, v6, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v13, v9, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v11, 24, v5
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v10, v5, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v8, v5, 0, 8
 ; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[16:19], off, s[0:3], 0 offset:176
-; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v11, 24, v13
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v10, v13, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v8, v13, 0, 8
-; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v3, 24, v12
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v2, v12, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v0, v12, 0, 8
-; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v19, 24, v15
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v18, v15, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v16, v15, 0, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v9, v9, 0, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v1, v1, 0, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v17, v14, 0, 8
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[4:7], off, s[0:3], 0 offset:144
+; GCN-NOHSA-VI-NEXT:    s_waitcnt vmcnt(10)
+; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v7, 24, v1
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v6, v1, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v4, v1, 0, 8
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[12:15], off, s[0:3], 0 offset:128
+; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v19, 24, v3
+; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v15, 24, v0
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v14, v0, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v12, v0, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v18, v3, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v16, v3, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_ashrrev_i32_e32 v23, 24, v2
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v22, v2, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v20, v2, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v2, 8, v2
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v3, 8, v3
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v0, 8, v0
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v1, 8, v1
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v9, v24, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v5, v1, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v13, v0, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v17, v3, 0, 8
+; GCN-NOHSA-VI-NEXT:    v_bfe_i32 v21, v2, 0, 8
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[8:11], off, s[0:3], 0 offset:144
 ; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[20:23], off, s[0:3], 0 offset:96
 ; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[16:19], off, s[0:3], 0 offset:112
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0 offset:64
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[8:11], off, s[0:3], 0 offset:80
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[12:15], off, s[0:3], 0 offset:64
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[4:7], off, s[0:3], 0 offset:80
 ; GCN-NOHSA-VI-NEXT:    s_endpgm
 ;
 ; EG-LABEL: global_sextload_v64i8_to_v64i32:
@@ -6447,54 +6442,54 @@ define amdgpu_kernel void @global_zextload_v16i8_to_v16i64(ptr addrspace(1) %out
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s3, 0xf000
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s10, 0
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s11, s3
-; GCN-NOHSA-SI-NEXT:    v_lshlrev_b32_e32 v0, 4, v0
+; GCN-NOHSA-SI-NEXT:    v_lshlrev_b32_e32 v8, 4, v0
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NOHSA-SI-NEXT:    s_mov_b64 s[8:9], s[6:7]
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v1, 0
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[3:6], v[0:1], s[8:11], 0 addr64
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v9, 0
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[15:18], v[8:9], s[8:11], 0 addr64
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s2, -1
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v11, v9
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s0, s4
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s1, s5
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v32, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v34, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v28, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v30, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v24, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v26, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v20, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v22, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v16, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v18, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v8, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v10, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v12, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v14, v1
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v32, v9
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v34, v9
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v28, v9
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v30, v9
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v24, v9
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v26, v9
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v20, v9
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v22, v9
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v13, v9
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v1, v9
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v3, v9
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v5, v9
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v7, v9
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt vmcnt(0)
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v2, 24, v5
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v9, v3, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v7, 0xff, v3
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v29, 24, v3
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v27, v3, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v0, v5, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v3, v1
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v13, v4, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v11, 0xff, v4
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v17, v6, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v15, 0xff, v6
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v21, v5, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v19, 0xff, v5
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v25, 24, v4
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v23, v4, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v33, 24, v6
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v31, v6, 16, 8
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0 offset:80
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v10, 24, v17
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v8, v17, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v2, v15, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v6, v16, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v4, 0xff, v16
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v0, 0xff, v15
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v14, v18, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v12, 0xff, v18
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v21, v17, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v19, 0xff, v17
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v25, 24, v16
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v23, v16, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v29, 24, v15
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v27, v15, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v33, 24, v18
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v31, v18, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v15, v9
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[8:11], off, s[0:3], 0 offset:80
 ; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[31:34], off, s[0:3], 0 offset:112
 ; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[27:30], off, s[0:3], 0 offset:16
 ; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[23:26], off, s[0:3], 0 offset:48
 ; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[19:22], off, s[0:3], 0 offset:64
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[15:18], off, s[0:3], 0 offset:96
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[7:10], off, s[0:3], 0
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[11:14], off, s[0:3], 0 offset:32
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[12:15], off, s[0:3], 0 offset:96
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[4:7], off, s[0:3], 0 offset:32
 ; GCN-NOHSA-SI-NEXT:    s_endpgm
 ;
 ; GCN-HSA-LABEL: global_zextload_v16i8_to_v16i64:
@@ -6586,54 +6581,54 @@ define amdgpu_kernel void @global_zextload_v16i8_to_v16i64(ptr addrspace(1) %out
 ; GCN-NOHSA-VI:       ; %bb.0:
 ; GCN-NOHSA-VI-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x24
 ; GCN-NOHSA-VI-NEXT:    v_lshlrev_b32_e32 v0, 4, v0
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v29, 0
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v31, v29
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v25, v29
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v32, 0
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v34, v32
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v28, v32
 ; GCN-NOHSA-VI-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v1, s3
 ; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v0, vcc, s2, v0
 ; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
-; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[0:3], v[0:1]
+; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[11:14], v[0:1]
 ; GCN-NOHSA-VI-NEXT:    s_mov_b32 s3, 0xf000
 ; GCN-NOHSA-VI-NEXT:    s_mov_b32 s2, -1
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v27, v29
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v21, v29
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v23, v29
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v17, v29
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v19, v29
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v13, v29
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v15, v29
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v9, v29
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v11, v29
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v5, v29
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v7, v29
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v30, v32
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v24, v32
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v26, v32
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v20, v32
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v22, v32
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v16, v32
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v18, v32
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v9, v32
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v5, v32
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v7, v32
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v1, v32
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v3, v32
 ; GCN-NOHSA-VI-NEXT:    s_waitcnt vmcnt(0)
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v30, 24, v3
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v28, v3, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v4, 0xff, v0
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v6, 8, v0
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v8, 0xff, v1
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v10, 8, v1
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v12, 0xff, v3
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v14, 8, v3
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v16, 0xff, v2
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v18, 8, v2
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v22, 24, v0
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v20, v0, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v26, 24, v2
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v24, v2, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v2, 24, v1
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v0, v1, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v1, v29
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v3, v29
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[28:31], off, s[0:3], 0 offset:112
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0 offset:48
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[24:27], off, s[0:3], 0 offset:80
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[20:23], off, s[0:3], 0 offset:16
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[16:19], off, s[0:3], 0 offset:64
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[12:15], off, s[0:3], 0 offset:96
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[8:11], off, s[0:3], 0 offset:32
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[4:7], off, s[0:3], 0
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v33, 24, v14
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v31, v14, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v0, 0xff, v11
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v2, 8, v11
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v4, 0xff, v12
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v6, 8, v12
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v8, 0xff, v14
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v10, 8, v14
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v15, 0xff, v13
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v17, 8, v13
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v21, 24, v11
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v19, v11, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v25, 24, v13
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v23, v13, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v29, 24, v12
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v27, v12, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v11, v32
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[31:34], off, s[0:3], 0 offset:112
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[27:30], off, s[0:3], 0 offset:48
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[23:26], off, s[0:3], 0 offset:80
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[19:22], off, s[0:3], 0 offset:16
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[15:18], off, s[0:3], 0 offset:64
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[8:11], off, s[0:3], 0 offset:96
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[4:7], off, s[0:3], 0 offset:32
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0
 ; GCN-NOHSA-VI-NEXT:    s_endpgm
 ;
 ; EG-LABEL: global_zextload_v16i8_to_v16i64:
@@ -6819,64 +6814,64 @@ define amdgpu_kernel void @global_sextload_v16i8_to_v16i64(ptr addrspace(1) %out
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NOHSA-SI-NEXT:    s_mov_b64 s[8:9], s[6:7]
 ; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v1, 0
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[0:3], v[0:1], s[8:11], 0 addr64
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[2:5], v[0:1], s[8:11], 0 addr64
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s2, -1
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s0, s4
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s1, s5
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt vmcnt(0)
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v5, 16, v3
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v7, v5, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v11, 8, v3
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v12, 16, v2
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v10, 31, v3
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v9, 24, v3
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v8, 31, v7
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v13, 24, v2
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[7:10], off, s[0:3], 0 offset:112
-; GCN-NOHSA-SI-NEXT:    s_waitcnt expcnt(0)
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v7, v12, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v12, v11, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v10, v3, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v9, v13, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v11, 31, v10
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v13, 31, v12
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v14, 16, v1
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v16, 8, v1
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[10:13], off, s[0:3], 0 offset:96
-; GCN-NOHSA-SI-NEXT:    s_waitcnt expcnt(0)
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v11, v1, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v22, 31, v1
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v21, 24, v1
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v1, 8, v2
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v15, 16, v0
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v17, 24, v0
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v6, 8, v0
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v4, v0, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v1, 16, v5
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v6, 8, v2
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v15, 16, v2
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v16, 24, v2
 ; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v0, v2, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v2, v1, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v6, v6, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v2, v6, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v6, v1, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v10, 8, v5
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v11, 16, v4
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v9, 31, v5
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v8, 24, v5
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v7, 31, v6
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v12, 24, v4
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[6:9], off, s[0:3], 0 offset:112
+; GCN-NOHSA-SI-NEXT:    s_waitcnt expcnt(0)
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v6, v11, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v11, v10, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v9, v5, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v8, v12, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v10, 31, v9
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v12, 31, v11
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v1, 8, v4
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v13, 16, v3
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v14, 8, v3
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[9:12], off, s[0:3], 0 offset:96
+; GCN-NOHSA-SI-NEXT:    s_waitcnt expcnt(0)
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v9, 31, v8
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v7, 31, v6
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v17, v4, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v19, v1, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v5, v3, 0, 8
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[6:9], off, s[0:3], 0 offset:80
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v11, v16, 0, 8
+; GCN-NOHSA-SI-NEXT:    s_waitcnt expcnt(0)
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v9, v15, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v7, v14, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v13, v13, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v18, 31, v17
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v20, 31, v19
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v16, 31, v3
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v15, 24, v3
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v1, 31, v0
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v6, 31, v5
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v3, 31, v2
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v12, 31, v11
 ; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v10, 31, v9
 ; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v8, 31, v7
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v17, v17, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v15, v15, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v13, v16, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v19, v14, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v1, 31, v0
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v3, 31, v2
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[7:10], off, s[0:3], 0 offset:80
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v5, 31, v4
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v12, 31, v11
-; GCN-NOHSA-SI-NEXT:    s_waitcnt expcnt(0)
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v7, 31, v6
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v18, 31, v17
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v16, 31, v15
 ; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v14, 31, v13
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v20, 31, v19
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0 offset:64
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[19:22], off, s[0:3], 0 offset:48
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[11:14], off, s[0:3], 0 offset:32
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[15:18], off, s[0:3], 0 offset:16
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[4:7], off, s[0:3], 0
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[17:20], off, s[0:3], 0 offset:64
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[13:16], off, s[0:3], 0 offset:48
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[5:8], off, s[0:3], 0 offset:32
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[9:12], off, s[0:3], 0 offset:16
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0
 ; GCN-NOHSA-SI-NEXT:    s_endpgm
 ;
 ; GCN-HSA-LABEL: global_sextload_v16i8_to_v16i64:
@@ -6893,12 +6888,12 @@ define amdgpu_kernel void @global_sextload_v16i8_to_v16i64(ptr addrspace(1) %out
 ; GCN-HSA-NEXT:    flat_load_dwordx4 v[0:3], v[0:1]
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0x70
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    v_mov_b32_e32 v9, s3
-; GCN-HSA-NEXT:    v_mov_b32_e32 v8, s2
-; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0x60
-; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v11, s3
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v10, s2
+; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0x60
+; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
+; GCN-HSA-NEXT:    v_mov_b32_e32 v13, s3
+; GCN-HSA-NEXT:    v_mov_b32_e32 v12, s2
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0x50
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v15, s3
@@ -6913,8 +6908,8 @@ define amdgpu_kernel void @global_sextload_v16i8_to_v16i64(ptr addrspace(1) %out
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v18, s2
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 32
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    v_mov_b32_e32 v13, s1
-; GCN-HSA-NEXT:    v_mov_b32_e32 v12, s0
+; GCN-HSA-NEXT:    v_mov_b32_e32 v5, s1
+; GCN-HSA-NEXT:    v_mov_b32_e32 v4, s0
 ; GCN-HSA-NEXT:    s_add_u32 s0, s0, 16
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v21, s3
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v20, s2
@@ -6922,56 +6917,56 @@ define amdgpu_kernel void @global_sextload_v16i8_to_v16i64(ptr addrspace(1) %out
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v23, s1
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v22, s0
 ; GCN-HSA-NEXT:    s_waitcnt vmcnt(0)
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v4, 16, v3
-; GCN-HSA-NEXT:    v_bfe_i32 v4, v4, 0, 8
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v7, 31, v3
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v6, 24, v3
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v5, 31, v4
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[8:9], v[4:7]
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v8, 16, v0
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v4, 8, v3
-; GCN-HSA-NEXT:    v_bfe_i32 v5, v4, 0, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v3, v3, 0, 8
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v4, 31, v3
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v6, 31, v5
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[10:11], v[3:6]
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v7, 8, v1
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v3, 16, v2
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v4, 24, v2
-; GCN-HSA-NEXT:    v_bfe_i32 v5, v4, 0, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v3, v3, 0, 8
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v6, 31, v5
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v4, 31, v3
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[14:15], v[3:6]
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v9, 24, v0
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v3, 8, v2
-; GCN-HSA-NEXT:    v_bfe_i32 v4, v3, 0, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v2, v2, 0, 8
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v6, 16, v1
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v3, 31, v2
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v5, 31, v4
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[16:17], v[2:5]
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v10, 8, v0
-; GCN-HSA-NEXT:    v_bfe_i32 v2, v6, 0, 8
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v5, 31, v1
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v4, 24, v1
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v3, 31, v2
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[18:19], v[2:5]
-; GCN-HSA-NEXT:    v_bfe_i32 v6, v7, 0, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v4, v1, 0, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v0, v0, 0, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v2, v10, 0, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v10, v9, 0, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v8, v8, 0, 8
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v5, 31, v4
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v6, 16, v3
+; GCN-HSA-NEXT:    v_bfe_i32 v6, v6, 0, 8
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v9, 31, v3
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v8, 24, v3
 ; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v7, 31, v6
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[10:11], v[6:9]
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v10, 16, v1
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v6, 8, v3
+; GCN-HSA-NEXT:    v_bfe_i32 v8, v6, 0, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v6, v3, 0, 8
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v7, 31, v6
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v9, 31, v8
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[12:13], v[6:9]
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v3, 16, v2
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v6, 24, v2
+; GCN-HSA-NEXT:    v_bfe_i32 v8, v6, 0, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v6, v3, 0, 8
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v9, 31, v8
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v7, 31, v6
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v3, 8, v2
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[14:15], v[6:9]
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v11, 8, v1
+; GCN-HSA-NEXT:    v_bfe_i32 v8, v3, 0, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v6, v2, 0, 8
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v7, 31, v6
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v9, 31, v8
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[16:17], v[6:9]
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v3, 16, v0
+; GCN-HSA-NEXT:    v_bfe_i32 v6, v10, 0, 8
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v9, 31, v1
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v8, 24, v1
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v7, 31, v6
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v12, 24, v0
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v2, 8, v0
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[18:19], v[6:9]
+; GCN-HSA-NEXT:    v_bfe_i32 v0, v0, 0, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v6, v1, 0, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v8, v11, 0, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v2, v2, 0, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v12, v12, 0, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v10, v3, 0, 8
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v7, 31, v6
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v9, 31, v8
 ; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v1, 31, v0
 ; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v3, 31, v2
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v13, 31, v12
 ; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v11, 31, v10
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v9, 31, v8
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[20:21], v[4:7]
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[22:23], v[8:11]
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[12:13], v[0:3]
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[20:21], v[6:9]
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[22:23], v[10:13]
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[4:5], v[0:3]
 ; GCN-HSA-NEXT:    s_endpgm
 ;
 ; GCN-NOHSA-VI-LABEL: global_sextload_v16i8_to_v16i64:
@@ -7238,99 +7233,99 @@ define amdgpu_kernel void @global_zextload_v32i8_to_v32i64(ptr addrspace(1) %out
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NOHSA-SI-NEXT:    s_mov_b64 s[8:9], s[6:7]
 ; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v1, 0
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[2:5], v[0:1], s[8:11], 0 addr64
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[6:9], v[0:1], s[8:11], 0 addr64 offset:16
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[18:21], v[0:1], s[8:11], 0 addr64
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[43:46], v[0:1], s[8:11], 0 addr64 offset:16
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s2, -1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v55, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v57, v1
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s0, s4
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s1, s5
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v37, v1
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v39, v1
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v57, v1
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v59, v1
 ; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v34, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v36, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v52, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v31, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v49, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v28, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v25, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v46, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v42, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v44, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v38, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v40, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v22, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v18, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v20, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v11, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v13, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v15, v1
-; GCN-NOHSA-SI-NEXT:    s_waitcnt vmcnt(1)
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v35, 24, v5
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v33, v5, 16, 8
-; GCN-NOHSA-SI-NEXT:    s_waitcnt vmcnt(0)
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v56, 24, v8
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v54, v8, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v32, 24, v4
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v30, v4, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v53, 24, v7
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v51, v7, 16, 8
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[54:57], off, s[0:3], 0 offset:208
-; GCN-NOHSA-SI-NEXT:    s_waitcnt expcnt(0)
 ; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v54, v1
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[33:36], off, s[0:3], 0 offset:112
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v31, v1
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v51, v1
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v28, v1
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v48, v1
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v41, v1
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v24, v1
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v26, v1
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v22, v1
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v3, v1
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v16, v1
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v12, v1
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v14, v1
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v8, v1
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v10, v1
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v5, v1
+; GCN-NOHSA-SI-NEXT:    s_waitcnt vmcnt(1)
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v38, 24, v20
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v36, v20, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v35, 24, v19
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v33, v19, 16, 8
+; GCN-NOHSA-SI-NEXT:    s_waitcnt vmcnt(0)
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v58, 24, v45
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v56, v45, 16, 8
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[36:39], off, s[0:3], 0 offset:80
+; GCN-NOHSA-SI-NEXT:    s_waitcnt expcnt(0)
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v36, v1
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v32, 24, v18
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v30, v18, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v55, 24, v44
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v53, v44, 16, 8
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[56:59], off, s[0:3], 0 offset:208
+; GCN-NOHSA-SI-NEXT:    s_waitcnt expcnt(0)
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v56, v1
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[33:36], off, s[0:3], 0 offset:48
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt expcnt(0)
 ; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v33, v1
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v29, 24, v3
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v27, v3, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v50, 24, v6
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v48, v6, 16, 8
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[51:54], off, s[0:3], 0 offset:176
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v7, 0xff, v19
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v29, v45, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v27, 0xff, v45
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v52, 24, v43
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v50, v43, 16, 8
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[53:56], off, s[0:3], 0 offset:176
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt expcnt(0)
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v51, v1
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[30:33], off, s[0:3], 0 offset:80
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v53, v1
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[30:33], off, s[0:3], 0 offset:16
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt expcnt(0)
 ; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v30, v1
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v12, v3, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v10, 0xff, v3
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v19, v4, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v17, 0xff, v4
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v23, v5, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v21, 0xff, v5
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v26, 24, v2
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v24, v2, 16, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v39, v6, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v37, 0xff, v6
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v47, v8, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v45, 0xff, v8
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v5, v9, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v3, 0xff, v9
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[48:51], off, s[0:3], 0 offset:144
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[27:30], off, s[0:3], 0 offset:48
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v9, v19, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v6, v18, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v4, 0xff, v18
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v13, v20, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v11, 0xff, v20
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v17, v21, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v15, 0xff, v21
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v49, 24, v21
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v47, v21, 16, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v2, 24, v46
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v21, v43, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v19, 0xff, v43
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v25, v44, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v23, 0xff, v44
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v42, v46, 8, 8
+; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v40, 0xff, v46
+; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v0, v46, 16, 8
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[50:53], off, s[0:3], 0 offset:144
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt expcnt(0)
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v27, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v4, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v6, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v48, v1
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v16, v2, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v14, 0xff, v2
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v2, 24, v9
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v43, v7, 8, 8
-; GCN-NOHSA-SI-NEXT:    v_and_b32_e32 v41, 0xff, v7
-; GCN-NOHSA-SI-NEXT:    v_bfe_u32 v0, v9, 16, 8
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[24:27], off, s[0:3], 0 offset:16
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[3:6], off, s[0:3], 0 offset:224
-; GCN-NOHSA-SI-NEXT:    s_waitcnt expcnt(0)
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v3, v1
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v24, v1
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[45:48], off, s[0:3], 0 offset:192
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[41:44], off, s[0:3], 0 offset:160
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[37:40], off, s[0:3], 0 offset:128
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v50, v1
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v43, v1
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v20, v1
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v18, v1
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[27:30], off, s[0:3], 0 offset:192
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[23:26], off, s[0:3], 0 offset:160
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[19:22], off, s[0:3], 0 offset:128
 ; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0 offset:240
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[21:24], off, s[0:3], 0 offset:96
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[17:20], off, s[0:3], 0 offset:64
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[10:13], off, s[0:3], 0 offset:32
-; GCN-NOHSA-SI-NEXT:    s_waitcnt expcnt(1)
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v17, v1
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[14:17], off, s[0:3], 0
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[15:18], off, s[0:3], 0 offset:96
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[11:14], off, s[0:3], 0 offset:64
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[7:10], off, s[0:3], 0 offset:32
+; GCN-NOHSA-SI-NEXT:    s_waitcnt expcnt(0)
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v7, v1
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[47:50], off, s[0:3], 0 offset:112
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[40:43], off, s[0:3], 0 offset:224
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[4:7], off, s[0:3], 0
 ; GCN-NOHSA-SI-NEXT:    s_endpgm
 ;
 ; GCN-HSA-LABEL: global_zextload_v32i8_to_v32i64:
@@ -7342,131 +7337,133 @@ define amdgpu_kernel void @global_zextload_v32i8_to_v32i64(ptr addrspace(1) %out
 ; GCN-HSA-NEXT:    s_lshr_b32 flat_scratch_hi, s12, 8
 ; GCN-HSA-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v1, s3
-; GCN-HSA-NEXT:    v_add_i32_e32 v4, vcc, s2, v0
-; GCN-HSA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
-; GCN-HSA-NEXT:    flat_load_dwordx4 v[0:3], v[4:5]
-; GCN-HSA-NEXT:    v_add_i32_e32 v4, vcc, 16, v4
-; GCN-HSA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v5, vcc
-; GCN-HSA-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
+; GCN-HSA-NEXT:    v_add_i32_e32 v0, vcc, s2, v0
+; GCN-HSA-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
+; GCN-HSA-NEXT:    flat_load_dwordx4 v[2:5], v[0:1]
+; GCN-HSA-NEXT:    v_add_i32_e32 v0, vcc, 16, v0
+; GCN-HSA-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
+; GCN-HSA-NEXT:    flat_load_dwordx4 v[6:9], v[0:1]
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0x70
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
 ; GCN-HSA-NEXT:    s_add_u32 s4, s0, 0x50
 ; GCN-HSA-NEXT:    s_addc_u32 s5, s1, 0
-; GCN-HSA-NEXT:    v_mov_b32_e32 v8, 0
-; GCN-HSA-NEXT:    v_mov_b32_e32 v14, s5
-; GCN-HSA-NEXT:    v_mov_b32_e32 v13, s4
+; GCN-HSA-NEXT:    v_mov_b32_e32 v1, 0
+; GCN-HSA-NEXT:    v_mov_b32_e32 v15, s5
+; GCN-HSA-NEXT:    v_mov_b32_e32 v14, s4
 ; GCN-HSA-NEXT:    s_add_u32 s4, s0, 48
-; GCN-HSA-NEXT:    v_mov_b32_e32 v10, v8
-; GCN-HSA-NEXT:    v_mov_b32_e32 v12, v8
+; GCN-HSA-NEXT:    v_mov_b32_e32 v11, v1
+; GCN-HSA-NEXT:    v_mov_b32_e32 v13, v1
 ; GCN-HSA-NEXT:    s_addc_u32 s5, s1, 0
-; GCN-HSA-NEXT:    v_mov_b32_e32 v15, v8
-; GCN-HSA-NEXT:    v_mov_b32_e32 v17, v8
+; GCN-HSA-NEXT:    v_mov_b32_e32 v17, v1
 ; GCN-HSA-NEXT:    s_waitcnt vmcnt(1)
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v11, 24, v2
-; GCN-HSA-NEXT:    v_bfe_u32 v9, v2, 16, 8
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[13:14], v[9:12]
-; GCN-HSA-NEXT:    v_mov_b32_e32 v14, s5
-; GCN-HSA-NEXT:    v_mov_b32_e32 v13, s4
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v12, 24, v4
+; GCN-HSA-NEXT:    v_bfe_u32 v10, v4, 16, 8
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[14:15], v[10:13]
+; GCN-HSA-NEXT:    v_mov_b32_e32 v15, s5
+; GCN-HSA-NEXT:    v_mov_b32_e32 v14, s4
 ; GCN-HSA-NEXT:    s_add_u32 s4, s0, 16
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v11, 24, v1
-; GCN-HSA-NEXT:    v_bfe_u32 v9, v1, 16, 8
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v12, 24, v3
+; GCN-HSA-NEXT:    v_bfe_u32 v10, v3, 16, 8
 ; GCN-HSA-NEXT:    s_addc_u32 s5, s1, 0
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[13:14], v[9:12]
-; GCN-HSA-NEXT:    v_mov_b32_e32 v14, s5
-; GCN-HSA-NEXT:    v_mov_b32_e32 v13, s4
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[14:15], v[10:13]
+; GCN-HSA-NEXT:    v_mov_b32_e32 v15, s5
+; GCN-HSA-NEXT:    v_mov_b32_e32 v14, s4
 ; GCN-HSA-NEXT:    s_add_u32 s4, s0, 0xf0
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v11, 24, v0
-; GCN-HSA-NEXT:    v_bfe_u32 v9, v0, 16, 8
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v12, 24, v2
+; GCN-HSA-NEXT:    v_bfe_u32 v10, v2, 16, 8
 ; GCN-HSA-NEXT:    s_addc_u32 s5, s1, 0
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[13:14], v[9:12]
-; GCN-HSA-NEXT:    v_mov_b32_e32 v14, s5
-; GCN-HSA-NEXT:    v_mov_b32_e32 v13, s4
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[14:15], v[10:13]
+; GCN-HSA-NEXT:    v_mov_b32_e32 v15, s5
+; GCN-HSA-NEXT:    v_mov_b32_e32 v14, s4
 ; GCN-HSA-NEXT:    s_add_u32 s4, s0, 0xd0
 ; GCN-HSA-NEXT:    s_waitcnt vmcnt(3)
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v11, 24, v7
-; GCN-HSA-NEXT:    v_bfe_u32 v9, v7, 16, 8
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v12, 24, v9
+; GCN-HSA-NEXT:    v_bfe_u32 v10, v9, 16, 8
 ; GCN-HSA-NEXT:    s_addc_u32 s5, s1, 0
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[13:14], v[9:12]
-; GCN-HSA-NEXT:    v_mov_b32_e32 v14, s5
-; GCN-HSA-NEXT:    v_mov_b32_e32 v13, s4
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[14:15], v[10:13]
+; GCN-HSA-NEXT:    v_mov_b32_e32 v15, s5
+; GCN-HSA-NEXT:    v_mov_b32_e32 v14, s4
 ; GCN-HSA-NEXT:    s_add_u32 s4, s0, 0xb0
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v11, 24, v6
-; GCN-HSA-NEXT:    v_bfe_u32 v9, v6, 16, 8
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v12, 24, v8
+; GCN-HSA-NEXT:    v_bfe_u32 v10, v8, 16, 8
 ; GCN-HSA-NEXT:    s_addc_u32 s5, s1, 0
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[13:14], v[9:12]
-; GCN-HSA-NEXT:    v_mov_b32_e32 v14, s5
-; GCN-HSA-NEXT:    v_mov_b32_e32 v13, s4
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[14:15], v[10:13]
+; GCN-HSA-NEXT:    v_mov_b32_e32 v15, s5
+; GCN-HSA-NEXT:    v_mov_b32_e32 v14, s4
 ; GCN-HSA-NEXT:    s_add_u32 s4, s0, 0x90
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v11, 24, v5
-; GCN-HSA-NEXT:    v_bfe_u32 v9, v5, 16, 8
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v12, 24, v7
+; GCN-HSA-NEXT:    v_bfe_u32 v10, v7, 16, 8
 ; GCN-HSA-NEXT:    s_addc_u32 s5, s1, 0
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[13:14], v[9:12]
-; GCN-HSA-NEXT:    v_mov_b32_e32 v14, s5
-; GCN-HSA-NEXT:    v_mov_b32_e32 v13, s4
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[14:15], v[10:13]
+; GCN-HSA-NEXT:    v_mov_b32_e32 v15, s5
+; GCN-HSA-NEXT:    v_mov_b32_e32 v14, s4
 ; GCN-HSA-NEXT:    s_add_u32 s4, s0, 0x60
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v11, 24, v4
-; GCN-HSA-NEXT:    v_bfe_u32 v9, v4, 16, 8
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v12, 24, v6
+; GCN-HSA-NEXT:    v_bfe_u32 v10, v6, 16, 8
 ; GCN-HSA-NEXT:    s_addc_u32 s5, s1, 0
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[13:14], v[9:12]
-; GCN-HSA-NEXT:    v_mov_b32_e32 v14, s5
-; GCN-HSA-NEXT:    v_mov_b32_e32 v13, s4
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[14:15], v[10:13]
+; GCN-HSA-NEXT:    v_mov_b32_e32 v15, s5
+; GCN-HSA-NEXT:    v_mov_b32_e32 v14, s4
 ; GCN-HSA-NEXT:    s_add_u32 s4, s0, 64
-; GCN-HSA-NEXT:    v_bfe_u32 v11, v3, 8, 8
-; GCN-HSA-NEXT:    v_and_b32_e32 v9, 0xff, v3
+; GCN-HSA-NEXT:    v_bfe_u32 v12, v5, 8, 8
+; GCN-HSA-NEXT:    v_and_b32_e32 v10, 0xff, v5
 ; GCN-HSA-NEXT:    s_addc_u32 s5, s1, 0
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[13:14], v[9:12]
-; GCN-HSA-NEXT:    v_mov_b32_e32 v14, s5
-; GCN-HSA-NEXT:    v_mov_b32_e32 v13, s4
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[14:15], v[10:13]
+; GCN-HSA-NEXT:    v_mov_b32_e32 v15, s5
+; GCN-HSA-NEXT:    v_mov_b32_e32 v14, s4
 ; GCN-HSA-NEXT:    s_add_u32 s4, s0, 32
-; GCN-HSA-NEXT:    v_bfe_u32 v11, v2, 8, 8
-; GCN-HSA-NEXT:    v_and_b32_e32 v9, 0xff, v2
+; GCN-HSA-NEXT:    v_bfe_u32 v12, v4, 8, 8
+; GCN-HSA-NEXT:    v_and_b32_e32 v10, 0xff, v4
 ; GCN-HSA-NEXT:    s_addc_u32 s5, s1, 0
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[13:14], v[9:12]
-; GCN-HSA-NEXT:    v_mov_b32_e32 v2, s5
-; GCN-HSA-NEXT:    v_bfe_u32 v11, v1, 8, 8
-; GCN-HSA-NEXT:    v_and_b32_e32 v9, 0xff, v1
-; GCN-HSA-NEXT:    v_mov_b32_e32 v1, s4
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[14:15], v[10:13]
+; GCN-HSA-NEXT:    v_mov_b32_e32 v4, s5
+; GCN-HSA-NEXT:    v_bfe_u32 v12, v3, 8, 8
+; GCN-HSA-NEXT:    v_and_b32_e32 v10, 0xff, v3
+; GCN-HSA-NEXT:    v_mov_b32_e32 v3, s4
 ; GCN-HSA-NEXT:    s_add_u32 s4, s0, 0xe0
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[1:2], v[9:12]
-; GCN-HSA-NEXT:    v_mov_b32_e32 v1, s1
-; GCN-HSA-NEXT:    v_bfe_u32 v11, v0, 8, 8
-; GCN-HSA-NEXT:    v_and_b32_e32 v9, 0xff, v0
-; GCN-HSA-NEXT:    v_mov_b32_e32 v0, s0
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[3:4], v[10:13]
+; GCN-HSA-NEXT:    v_mov_b32_e32 v3, s1
+; GCN-HSA-NEXT:    v_bfe_u32 v12, v2, 8, 8
+; GCN-HSA-NEXT:    v_and_b32_e32 v10, 0xff, v2
+; GCN-HSA-NEXT:    v_mov_b32_e32 v2, s0
 ; GCN-HSA-NEXT:    s_addc_u32 s5, s1, 0
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[0:1], v[9:12]
-; GCN-HSA-NEXT:    v_mov_b32_e32 v0, s4
-; GCN-HSA-NEXT:    v_bfe_u32 v11, v7, 8, 8
-; GCN-HSA-NEXT:    v_and_b32_e32 v9, 0xff, v7
-; GCN-HSA-NEXT:    v_mov_b32_e32 v1, s5
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[0:1], v[9:12]
-; GCN-HSA-NEXT:    v_bfe_u32 v13, v4, 8, 8
-; GCN-HSA-NEXT:    v_and_b32_e32 v11, 0xff, v4
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v9, 24, v3
-; GCN-HSA-NEXT:    v_bfe_u32 v7, v3, 16, 8
-; GCN-HSA-NEXT:    v_mov_b32_e32 v4, s3
-; GCN-HSA-NEXT:    v_mov_b32_e32 v3, s2
-; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0xc0
-; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[3:4], v[7:10]
-; GCN-HSA-NEXT:    v_mov_b32_e32 v4, s3
-; GCN-HSA-NEXT:    v_mov_b32_e32 v3, s2
-; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0xa0
-; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    v_bfe_u32 v16, v6, 8, 8
-; GCN-HSA-NEXT:    v_and_b32_e32 v14, 0xff, v6
-; GCN-HSA-NEXT:    s_add_u32 s0, s0, 0x80
-; GCN-HSA-NEXT:    v_bfe_u32 v2, v5, 8, 8
-; GCN-HSA-NEXT:    v_and_b32_e32 v0, 0xff, v5
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[3:4], v[14:17]
-; GCN-HSA-NEXT:    v_mov_b32_e32 v1, v8
-; GCN-HSA-NEXT:    v_mov_b32_e32 v3, v8
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[2:3], v[10:13]
+; GCN-HSA-NEXT:    v_mov_b32_e32 v2, s4
+; GCN-HSA-NEXT:    v_bfe_u32 v11, v9, 8, 8
+; GCN-HSA-NEXT:    v_and_b32_e32 v9, 0xff, v9
+; GCN-HSA-NEXT:    v_mov_b32_e32 v10, v1
+; GCN-HSA-NEXT:    v_mov_b32_e32 v12, v1
+; GCN-HSA-NEXT:    v_mov_b32_e32 v3, s5
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[2:3], v[9:12]
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v2, 24, v5
+; GCN-HSA-NEXT:    v_bfe_u32 v0, v5, 16, 8
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v5, s3
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v4, s2
-; GCN-HSA-NEXT:    s_addc_u32 s1, s1, 0
+; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0xc0
+; GCN-HSA-NEXT:    v_mov_b32_e32 v3, v1
+; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
 ; GCN-HSA-NEXT:    flat_store_dwordx4 v[4:5], v[0:3]
-; GCN-HSA-NEXT:    v_mov_b32_e32 v14, v8
+; GCN-HSA-NEXT:    v_bfe_u32 v16, v8, 8, 8
+; GCN-HSA-NEXT:    v_mov_b32_e32 v2, s2
+; GCN-HSA-NEXT:    v_mov_b32_e32 v3, s3
+; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0xa0
+; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
+; GCN-HSA-NEXT:    s_add_u32 s0, s0, 0x80
+; GCN-HSA-NEXT:    v_and_b32_e32 v14, 0xff, v8
+; GCN-HSA-NEXT:    v_mov_b32_e32 v15, v1
+; GCN-HSA-NEXT:    s_addc_u32 s1, s1, 0
+; GCN-HSA-NEXT:    v_bfe_u32 v9, v7, 8, 8
+; GCN-HSA-NEXT:    v_bfe_u32 v13, v6, 8, 8
+; GCN-HSA-NEXT:    v_and_b32_e32 v11, 0xff, v6
+; GCN-HSA-NEXT:    v_and_b32_e32 v7, 0xff, v7
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[2:3], v[14:17]
+; GCN-HSA-NEXT:    v_mov_b32_e32 v8, v1
+; GCN-HSA-NEXT:    v_mov_b32_e32 v2, s2
+; GCN-HSA-NEXT:    v_mov_b32_e32 v3, s3
+; GCN-HSA-NEXT:    v_mov_b32_e32 v14, v1
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v0, s0
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v1, s1
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[2:3], v[7:10]
 ; GCN-HSA-NEXT:    flat_store_dwordx4 v[0:1], v[11:14]
 ; GCN-HSA-NEXT:    s_endpgm
 ;
@@ -7474,98 +7471,98 @@ define amdgpu_kernel void @global_zextload_v32i8_to_v32i64(ptr addrspace(1) %out
 ; GCN-NOHSA-VI:       ; %bb.0:
 ; GCN-NOHSA-VI-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x24
 ; GCN-NOHSA-VI-NEXT:    v_lshlrev_b32_e32 v0, 5, v0
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v52, 0
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v48, v52
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v50, v52
 ; GCN-NOHSA-VI-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v1, s3
-; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v4, vcc, s2, v0
-; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
-; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v0, vcc, 16, v4
-; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v1, vcc, 0, v5, vcc
-; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[0:3], v[0:1]
-; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
+; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v0, vcc, s2, v0
+; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
+; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v2, vcc, 16, v0
+; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v3, vcc, 0, v1, vcc
+; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[12:15], v[2:3]
+; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[21:24], v[0:1]
 ; GCN-NOHSA-VI-NEXT:    s_mov_b32 s3, 0xf000
 ; GCN-NOHSA-VI-NEXT:    s_mov_b32 s2, -1
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v27, v52
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v29, v52
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v45, v52
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v24, v52
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v42, v52
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v21, v52
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v39, v52
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v35, v52
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v37, v52
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v31, v52
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v33, v52
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v54, v52
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v18, v52
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v15, v52
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v12, v52
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v9, v52
 ; GCN-NOHSA-VI-NEXT:    s_waitcnt vmcnt(1)
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v28, 24, v3
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v33, 24, v14
 ; GCN-NOHSA-VI-NEXT:    s_waitcnt vmcnt(0)
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v49, 24, v6
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v47, v6, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v26, v3, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v46, 24, v4
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v44, v4, 16, 8
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[47:50], off, s[0:3], 0 offset:80
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v25, 24, v2
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v47, v52
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v23, v2, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v41, 0xff, v7
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v43, 8, v7
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[26:29], off, s[0:3], 0 offset:240
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[44:47], off, s[0:3], 0 offset:16
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v26, v52
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v44, v52
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v17, 0xff, v3
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v22, 24, v0
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v20, v0, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v38, 0xff, v6
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v40, 8, v6
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[23:26], off, s[0:3], 0 offset:208
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[41:44], off, s[0:3], 0 offset:96
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v23, v52
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v41, v52
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v14, 0xff, v2
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v16, 8, v2
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v19, 8, v3
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v30, 0xff, v4
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v32, 8, v4
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v34, 0xff, v5
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v36, 8, v5
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v53, 24, v7
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v51, v7, 16, 8
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[20:23], off, s[0:3], 0 offset:144
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v11, 0xff, v1
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v20, v52
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[38:41], off, s[0:3], 0 offset:64
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[34:37], off, s[0:3], 0 offset:32
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[30:33], off, s[0:3], 0
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[51:54], off, s[0:3], 0 offset:112
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[17:20], off, s[0:3], 0 offset:224
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v13, 8, v1
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v17, v52
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[14:17], off, s[0:3], 0 offset:192
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v8, 0xff, v0
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v14, v52
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v10, 8, v0
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v2, 24, v1
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v0, v1, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v6, 24, v5
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v4, v5, 16, 8
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v5, v52
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v7, v52
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v1, v52
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v3, v52
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[11:14], off, s[0:3], 0 offset:160
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[4:7], off, s[0:3], 0 offset:48
-; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v11, v52
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0 offset:176
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[8:11], off, s[0:3], 0 offset:128
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v17, 0xff, v22
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v19, 8, v22
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v53, 24, v22
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v51, v22, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v22, 0
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v31, v14, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v32, v22
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v34, v22
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v30, 24, v12
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v28, v12, 16, 8
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[31:34], off, s[0:3], 0 offset:208
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v29, v22
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v31, v22
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v9, 0xff, v15
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v25, 0xff, v23
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v27, 8, v23
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[28:31], off, s[0:3], 0 offset:144
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v26, v22
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v28, v22
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v0, 0xff, v12
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v2, 8, v12
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v3, 0xff, v13
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v5, 8, v13
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v6, 0xff, v14
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v8, 8, v14
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v11, 8, v15
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v40, 24, v13
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v38, v13, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v43, 24, v15
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v41, v15, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v13, 0xff, v21
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v15, 8, v21
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v35, 0xff, v24
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v37, 8, v24
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v47, 24, v21
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v45, v21, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v50, 24, v23
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v48, v23, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v23, 24, v24
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v21, v24, 16, 8
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v52, v22
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v54, v22
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v42, v22
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v44, v22
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v18, v22
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v20, v22
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v14, v22
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v16, v22
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v24, v22
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v10, v22
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v12, v22
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v7, v22
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[25:28], off, s[0:3], 0 offset:64
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[17:20], off, s[0:3], 0 offset:32
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[13:16], off, s[0:3], 0
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[21:24], off, s[0:3], 0 offset:112
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[9:12], off, s[0:3], 0 offset:224
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[51:54], off, s[0:3], 0 offset:48
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v9, v22
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[41:44], off, s[0:3], 0 offset:240
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v39, v22
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v41, v22
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v49, v22
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v51, v22
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[6:9], off, s[0:3], 0 offset:192
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v4, v22
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v6, v22
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[38:41], off, s[0:3], 0 offset:176
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[48:51], off, s[0:3], 0 offset:80
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v46, v22
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v48, v22
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v36, v22
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v38, v22
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[3:6], off, s[0:3], 0 offset:160
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v1, v22
+; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v3, v22
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[45:48], off, s[0:3], 0 offset:16
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[35:38], off, s[0:3], 0 offset:96
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0 offset:128
 ; GCN-NOHSA-VI-NEXT:    s_endpgm
 ;
 ; EG-LABEL: global_zextload_v32i8_to_v32i64:
@@ -7891,128 +7888,128 @@ define amdgpu_kernel void @global_sextload_v32i8_to_v32i64(ptr addrspace(1) %out
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s3, 0xf000
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s10, 0
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s11, s3
-; GCN-NOHSA-SI-NEXT:    v_lshlrev_b32_e32 v4, 5, v0
+; GCN-NOHSA-SI-NEXT:    v_lshlrev_b32_e32 v0, 5, v0
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NOHSA-SI-NEXT:    s_mov_b64 s[8:9], s[6:7]
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v5, 0
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[0:3], v[4:5], s[8:11], 0 addr64 offset:16
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[4:7], v[4:5], s[8:11], 0 addr64
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v1, 0
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[4:7], v[0:1], s[8:11], 0 addr64 offset:16
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[0:3], v[0:1], s[8:11], 0 addr64
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s2, -1
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s0, s4
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s1, s5
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt vmcnt(1)
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v8, 16, v3
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v8, 16, v7
 ; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v8, v8, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v12, 8, v3
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v11, 31, v3
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v10, 24, v3
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v12, 8, v7
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v11, 31, v7
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v10, 24, v7
 ; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v9, 31, v8
 ; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[8:11], off, s[0:3], 0 offset:240
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt expcnt(0)
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v10, v12, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v8, v3, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v13, 16, v2
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v14, 24, v2
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v9, v12, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v7, v7, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v13, 16, v6
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v14, 24, v6
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v8, 31, v7
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v10, 31, v9
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[7:10], off, s[0:3], 0 offset:224
+; GCN-NOHSA-SI-NEXT:    s_waitcnt expcnt(0)
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v9, v14, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v7, v13, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v15, 8, v6
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v10, 31, v9
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v8, 31, v7
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[7:10], off, s[0:3], 0 offset:208
+; GCN-NOHSA-SI-NEXT:    s_waitcnt expcnt(0)
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v8, v15, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v6, v6, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v16, 16, v5
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v7, 31, v6
 ; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v9, 31, v8
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v11, 31, v10
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[8:11], off, s[0:3], 0 offset:224
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[6:9], off, s[0:3], 0 offset:192
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt expcnt(0)
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v10, v14, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v8, v13, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v15, 8, v2
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v11, 31, v10
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v9, 31, v8
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[8:11], off, s[0:3], 0 offset:208
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v6, v16, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v17, 8, v5
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v9, 31, v5
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v8, 24, v5
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v7, 31, v6
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[6:9], off, s[0:3], 0 offset:176
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt expcnt(0)
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v10, v15, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v8, v2, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v16, 16, v1
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v9, 31, v8
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v11, 31, v10
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[8:11], off, s[0:3], 0 offset:192
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v7, v17, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v5, v5, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v18, 16, v4
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v19, 24, v4
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v6, 31, v5
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v8, 31, v7
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[5:8], off, s[0:3], 0 offset:160
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt expcnt(0)
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v8, v16, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v17, 8, v1
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v11, 31, v1
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v10, 24, v1
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v9, 31, v8
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[8:11], off, s[0:3], 0 offset:176
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v7, v19, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v5, v18, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v11, 8, v4
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v8, 31, v7
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v6, 31, v5
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[5:8], off, s[0:3], 0 offset:144
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt expcnt(0)
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v10, v17, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v8, v1, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v18, 16, v0
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v19, 24, v0
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v9, 31, v8
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v11, 31, v10
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v20, 8, v0
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[8:11], off, s[0:3], 0 offset:160
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v7, v4, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v9, v11, 0, 8
+; GCN-NOHSA-SI-NEXT:    s_waitcnt vmcnt(7)
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v12, 16, v3
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v8, 31, v7
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v10, 31, v9
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v13, 8, v3
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[7:10], off, s[0:3], 0 offset:128
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt expcnt(0)
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v10, v19, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v8, v18, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v11, 31, v10
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v9, 31, v8
-; GCN-NOHSA-SI-NEXT:    s_waitcnt vmcnt(6)
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v1, 8, v4
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v0, v0, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v2, v20, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v12, 16, v7
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[8:11], off, s[0:3], 0 offset:144
-; GCN-NOHSA-SI-NEXT:    s_waitcnt expcnt(0)
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v10, v1, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v1, 31, v0
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v3, 31, v2
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v13, 8, v7
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0 offset:128
-; GCN-NOHSA-SI-NEXT:    s_waitcnt expcnt(0)
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v0, v12, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v14, 16, v4
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v3, 31, v7
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v2, 24, v7
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v1, 31, v0
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v7, v12, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v14, 16, v0
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v10, 31, v3
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v9, 24, v3
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v8, 31, v7
 ; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v13, v13, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v11, v7, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v21, 16, v6
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v15, 24, v6
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0 offset:112
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v11, v3, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v20, 16, v2
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v15, 24, v2
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[7:10], off, s[0:3], 0 offset:112
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt expcnt(0)
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v0, v14, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v8, v14, 0, 8
 ; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v12, 31, v11
 ; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v14, 31, v13
 ; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[11:14], off, s[0:3], 0 offset:96
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt expcnt(0)
 ; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v13, v15, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v11, v21, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v1, 8, v6
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v16, 16, v5
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v17, 8, v5
-; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v9, 24, v4
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v8, v4, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v11, v20, 0, 8
 ; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v14, 31, v13
 ; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v12, 31, v11
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v4, v6, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v6, v1, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v2, v9, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v16, 16, v1
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v17, 8, v1
 ; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[11:14], off, s[0:3], 0 offset:80
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt expcnt(0)
-; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v12, v5, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v12, v1, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v19, 31, v1
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v18, 24, v1
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v1, 8, v2
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v5, 24, v0
+; GCN-NOHSA-SI-NEXT:    v_lshrrev_b32_e32 v6, 8, v0
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v4, v0, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v0, v2, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v2, v1, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v6, v6, 0, 8
+; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v10, v5, 0, 8
 ; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v14, v17, 0, 8
 ; GCN-NOHSA-SI-NEXT:    v_bfe_i32 v16, v16, 0, 8
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v19, 31, v5
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v18, 24, v5
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v1, 31, v0
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v3, 31, v2
 ; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v5, 31, v4
 ; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v7, 31, v6
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v9, 31, v8
 ; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v11, 31, v10
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v3, 31, v2
-; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v1, 31, v0
+; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v9, 31, v8
 ; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v13, 31, v12
 ; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v15, 31, v14
 ; GCN-NOHSA-SI-NEXT:    v_ashrrev_i32_e32 v17, 31, v16
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[4:7], off, s[0:3], 0 offset:64
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0 offset:64
 ; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[16:19], off, s[0:3], 0 offset:48
 ; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[12:15], off, s[0:3], 0 offset:32
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0 offset:16
-; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[8:11], off, s[0:3], 0
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[8:11], off, s[0:3], 0 offset:16
+; GCN-NOHSA-SI-NEXT:    buffer_store_dwordx4 v[4:7], off, s[0:3], 0
 ; GCN-NOHSA-SI-NEXT:    s_endpgm
 ;
 ; GCN-HSA-LABEL: global_sextload_v32i8_to_v32i64:
@@ -10765,12 +10762,12 @@ define amdgpu_kernel void @global_zextload_v32i8_to_v32i16(ptr addrspace(1) %out
 ; GCN-HSA-NEXT:    s_lshr_b32 flat_scratch_hi, s12, 8
 ; GCN-HSA-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v1, s3
-; GCN-HSA-NEXT:    v_add_i32_e32 v4, vcc, s2, v0
-; GCN-HSA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
-; GCN-HSA-NEXT:    flat_load_dwordx4 v[0:3], v[4:5]
-; GCN-HSA-NEXT:    v_add_i32_e32 v4, vcc, 16, v4
-; GCN-HSA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v5, vcc
-; GCN-HSA-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
+; GCN-HSA-NEXT:    v_add_i32_e32 v0, vcc, s2, v0
+; GCN-HSA-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
+; GCN-HSA-NEXT:    flat_load_dwordx4 v[4:7], v[0:1]
+; GCN-HSA-NEXT:    v_add_i32_e32 v0, vcc, 16, v0
+; GCN-HSA-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
+; GCN-HSA-NEXT:    flat_load_dwordx4 v[0:3], v[0:1]
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 16
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v13, s3
@@ -10778,72 +10775,72 @@ define amdgpu_kernel void @global_zextload_v32i8_to_v32i16(ptr addrspace(1) %out
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 48
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
 ; GCN-HSA-NEXT:    s_waitcnt vmcnt(1)
-; GCN-HSA-NEXT:    v_and_b32_e32 v8, 0xff00, v2
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v9, 24, v2
-; GCN-HSA-NEXT:    v_and_b32_e32 v10, 0xff00, v3
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v11, 24, v3
-; GCN-HSA-NEXT:    v_and_b32_e32 v16, 0xff, v3
-; GCN-HSA-NEXT:    v_and_b32_e32 v17, 0xff, v2
+; GCN-HSA-NEXT:    v_and_b32_e32 v8, 0xff00, v6
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v9, 24, v6
+; GCN-HSA-NEXT:    v_and_b32_e32 v10, 0xff00, v7
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v11, 24, v7
+; GCN-HSA-NEXT:    v_and_b32_e32 v16, 0xff, v7
+; GCN-HSA-NEXT:    v_and_b32_e32 v17, 0xff, v6
 ; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v10, 8, v10
 ; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v8, 8, v8
-; GCN-HSA-NEXT:    v_alignbit_b32 v3, v11, v3, 16
-; GCN-HSA-NEXT:    v_alignbit_b32 v2, v9, v2, 16
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v15, 24, v0
+; GCN-HSA-NEXT:    v_alignbit_b32 v7, v11, v7, 16
+; GCN-HSA-NEXT:    v_alignbit_b32 v6, v9, v6, 16
 ; GCN-HSA-NEXT:    v_or_b32_e32 v10, v16, v10
 ; GCN-HSA-NEXT:    v_or_b32_e32 v8, v17, v8
-; GCN-HSA-NEXT:    v_and_b32_e32 v16, 0xff00, v1
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v17, 24, v1
-; GCN-HSA-NEXT:    v_and_b32_e32 v11, 0xff00ff, v3
-; GCN-HSA-NEXT:    v_and_b32_e32 v9, 0xff00ff, v2
-; GCN-HSA-NEXT:    s_waitcnt vmcnt(0)
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v2, 24, v6
-; GCN-HSA-NEXT:    v_and_b32_e32 v14, 0xff00, v0
-; GCN-HSA-NEXT:    v_and_b32_e32 v3, 0xff, v1
-; GCN-HSA-NEXT:    v_and_b32_e32 v18, 0xff, v0
+; GCN-HSA-NEXT:    v_and_b32_e32 v11, 0xff00ff, v7
+; GCN-HSA-NEXT:    v_and_b32_e32 v9, 0xff00ff, v6
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v15, 24, v4
+; GCN-HSA-NEXT:    v_and_b32_e32 v16, 0xff00, v5
 ; GCN-HSA-NEXT:    flat_store_dwordx4 v[12:13], v[8:11]
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v12, 24, v4
-; GCN-HSA-NEXT:    v_alignbit_b32 v1, v17, v1, 16
-; GCN-HSA-NEXT:    v_alignbit_b32 v0, v15, v0, 16
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v13, 24, v5
-; GCN-HSA-NEXT:    v_alignbit_b32 v21, v2, v6, 16
-; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v2, 8, v16
-; GCN-HSA-NEXT:    v_and_b32_e32 v8, 0xff00, v6
-; GCN-HSA-NEXT:    v_and_b32_e32 v9, 0xff00, v7
-; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v10, 24, v7
-; GCN-HSA-NEXT:    v_and_b32_e32 v11, 0xff00, v4
-; GCN-HSA-NEXT:    v_and_b32_e32 v15, 0xff00, v5
-; GCN-HSA-NEXT:    v_and_b32_e32 v17, 0xff, v5
-; GCN-HSA-NEXT:    v_and_b32_e32 v19, 0xff, v4
-; GCN-HSA-NEXT:    v_alignbit_b32 v5, v13, v5, 16
-; GCN-HSA-NEXT:    v_alignbit_b32 v4, v12, v4, 16
-; GCN-HSA-NEXT:    v_or_b32_e32 v2, v3, v2
-; GCN-HSA-NEXT:    v_and_b32_e32 v3, 0xff00ff, v1
-; GCN-HSA-NEXT:    v_and_b32_e32 v1, 0xff00ff, v0
+; GCN-HSA-NEXT:    s_waitcnt vmcnt(1)
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v12, 24, v0
+; GCN-HSA-NEXT:    v_and_b32_e32 v14, 0xff00, v4
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v17, 24, v5
+; GCN-HSA-NEXT:    v_and_b32_e32 v7, 0xff, v5
+; GCN-HSA-NEXT:    v_and_b32_e32 v6, 0xff, v4
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v9, 24, v2
+; GCN-HSA-NEXT:    v_and_b32_e32 v18, 0xff00, v0
+; GCN-HSA-NEXT:    v_alignbit_b32 v4, v15, v4, 16
+; GCN-HSA-NEXT:    v_and_b32_e32 v15, 0xff00, v1
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v13, 24, v1
+; GCN-HSA-NEXT:    v_and_b32_e32 v19, 0xff, v0
+; GCN-HSA-NEXT:    v_alignbit_b32 v21, v12, v0, 16
+; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v0, 8, v16
+; GCN-HSA-NEXT:    v_and_b32_e32 v8, 0xff00, v2
+; GCN-HSA-NEXT:    v_and_b32_e32 v10, 0xff00, v3
+; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v11, 24, v3
+; GCN-HSA-NEXT:    v_alignbit_b32 v5, v17, v5, 16
+; GCN-HSA-NEXT:    v_and_b32_e32 v17, 0xff, v1
+; GCN-HSA-NEXT:    v_alignbit_b32 v20, v13, v1, 16
+; GCN-HSA-NEXT:    v_alignbit_b32 v9, v9, v2, 16
+; GCN-HSA-NEXT:    v_and_b32_e32 v23, 0xff, v2
+; GCN-HSA-NEXT:    v_or_b32_e32 v2, v7, v0
+; GCN-HSA-NEXT:    v_and_b32_e32 v1, 0xff00ff, v4
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v13, s1
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v12, s0
 ; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v0, 8, v14
+; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v4, 8, v15
 ; GCN-HSA-NEXT:    s_add_u32 s0, s0, 32
-; GCN-HSA-NEXT:    v_alignbit_b32 v20, v10, v7, 16
-; GCN-HSA-NEXT:    v_and_b32_e32 v10, 0xff, v7
-; GCN-HSA-NEXT:    v_and_b32_e32 v22, 0xff, v6
-; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v6, 8, v15
-; GCN-HSA-NEXT:    v_or_b32_e32 v0, v18, v0
-; GCN-HSA-NEXT:    v_and_b32_e32 v7, 0xff00ff, v5
-; GCN-HSA-NEXT:    v_and_b32_e32 v5, 0xff00ff, v4
+; GCN-HSA-NEXT:    v_alignbit_b32 v11, v11, v3, 16
+; GCN-HSA-NEXT:    v_and_b32_e32 v22, 0xff, v3
+; GCN-HSA-NEXT:    v_and_b32_e32 v3, 0xff00ff, v5
+; GCN-HSA-NEXT:    v_or_b32_e32 v0, v6, v0
+; GCN-HSA-NEXT:    v_or_b32_e32 v6, v17, v4
 ; GCN-HSA-NEXT:    s_addc_u32 s1, s1, 0
-; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v4, 8, v11
-; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v9, 8, v9
+; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v4, 8, v18
+; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v10, 8, v10
 ; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v8, 8, v8
-; GCN-HSA-NEXT:    v_or_b32_e32 v6, v17, v6
+; GCN-HSA-NEXT:    v_and_b32_e32 v7, 0xff00ff, v20
+; GCN-HSA-NEXT:    v_and_b32_e32 v5, 0xff00ff, v21
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v15, s3
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v14, s2
 ; GCN-HSA-NEXT:    v_or_b32_e32 v4, v19, v4
-; GCN-HSA-NEXT:    v_or_b32_e32 v10, v10, v9
-; GCN-HSA-NEXT:    v_and_b32_e32 v11, 0xff00ff, v20
-; GCN-HSA-NEXT:    v_and_b32_e32 v9, 0xff00ff, v21
+; GCN-HSA-NEXT:    v_or_b32_e32 v10, v22, v10
+; GCN-HSA-NEXT:    v_and_b32_e32 v11, 0xff00ff, v11
+; GCN-HSA-NEXT:    v_and_b32_e32 v9, 0xff00ff, v9
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v17, s1
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v16, s0
-; GCN-HSA-NEXT:    v_or_b32_e32 v8, v22, v8
+; GCN-HSA-NEXT:    v_or_b32_e32 v8, v23, v8
 ; GCN-HSA-NEXT:    flat_store_dwordx4 v[12:13], v[0:3]
 ; GCN-HSA-NEXT:    flat_store_dwordx4 v[14:15], v[8:11]
 ; GCN-HSA-NEXT:    flat_store_dwordx4 v[16:17], v[4:7]
@@ -10855,61 +10852,61 @@ define amdgpu_kernel void @global_zextload_v32i8_to_v32i16(ptr addrspace(1) %out
 ; GCN-NOHSA-VI-NEXT:    v_lshlrev_b32_e32 v0, 5, v0
 ; GCN-NOHSA-VI-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v1, s3
-; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v4, vcc, s2, v0
-; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
-; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[0:3], v[4:5]
-; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v4, vcc, 16, v4
-; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v5, vcc, 0, v5, vcc
-; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
+; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v0, vcc, s2, v0
+; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
+; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[10:13], v[0:1]
+; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v0, vcc, 16, v0
+; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
+; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[3:6], v[0:1]
 ; GCN-NOHSA-VI-NEXT:    s_mov_b32 s2, 0x5040c00
 ; GCN-NOHSA-VI-NEXT:    s_mov_b32 s3, 0xf000
 ; GCN-NOHSA-VI-NEXT:    s_waitcnt vmcnt(1)
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v9, 24, v2
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v12, v3, 8, 8
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v13, 16, v3
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v15, 24, v3
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v8, 8, v0
-; GCN-NOHSA-VI-NEXT:    v_perm_b32 v14, v12, v3, s2
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v3, 24, v0
-; GCN-NOHSA-VI-NEXT:    v_alignbit_b32 v20, v9, v2, 16
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v8, v13, 8, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v1, 24, v12
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v7, 8, v12
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v0, 8, v10
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v2, v11, 8, 8
+; GCN-NOHSA-VI-NEXT:    v_perm_b32 v9, v8, v13, s2
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v8, 24, v10
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v14, 16, v13
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v16, 24, v13
+; GCN-NOHSA-VI-NEXT:    v_perm_b32 v2, v2, v11, s2
+; GCN-NOHSA-VI-NEXT:    v_perm_b32 v0, v0, v10, s2
+; GCN-NOHSA-VI-NEXT:    v_perm_b32 v7, v7, v12, s2
+; GCN-NOHSA-VI-NEXT:    v_alignbit_b32 v8, v8, v10, 16
+; GCN-NOHSA-VI-NEXT:    v_alignbit_b32 v12, v1, v12, 16
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v1, 16, v11
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v10, 24, v11
 ; GCN-NOHSA-VI-NEXT:    s_waitcnt vmcnt(0)
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v9, 8, v6
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v11, 8, v2
-; GCN-NOHSA-VI-NEXT:    v_perm_b32 v8, v8, v0, s2
-; GCN-NOHSA-VI-NEXT:    v_alignbit_b32 v17, v3, v0, 16
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v0, 8, v4
-; GCN-NOHSA-VI-NEXT:    v_perm_b32 v16, v9, v6, s2
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v9, 24, v4
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v10, v1, 8, 8
-; GCN-NOHSA-VI-NEXT:    v_perm_b32 v12, v11, v2, s2
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v2, v5, 8, 8
-; GCN-NOHSA-VI-NEXT:    v_perm_b32 v0, v0, v4, s2
-; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v11, v7, 8, 8
-; GCN-NOHSA-VI-NEXT:    v_alignbit_b32 v4, v9, v4, 16
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v9, 24, v6
-; GCN-NOHSA-VI-NEXT:    v_perm_b32 v10, v10, v1, s2
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v3, 16, v1
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v1, 24, v1
-; GCN-NOHSA-VI-NEXT:    v_perm_b32 v2, v2, v5, s2
-; GCN-NOHSA-VI-NEXT:    v_perm_b32 v18, v11, v7, s2
-; GCN-NOHSA-VI-NEXT:    v_alignbit_b32 v6, v9, v6, 16
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v9, 16, v7
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v7, 24, v7
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v19, 16, v5
-; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v5, 24, v5
-; GCN-NOHSA-VI-NEXT:    v_perm_b32 v11, v1, v3, s2
-; GCN-NOHSA-VI-NEXT:    v_perm_b32 v15, v15, v13, s2
-; GCN-NOHSA-VI-NEXT:    v_perm_b32 v3, v5, v19, s2
-; GCN-NOHSA-VI-NEXT:    v_perm_b32 v19, v7, v9, s2
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v11, 8, v3
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v13, v4, 8, 8
+; GCN-NOHSA-VI-NEXT:    v_bfe_u32 v17, v6, 8, 8
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v18, 24, v3
+; GCN-NOHSA-VI-NEXT:    v_perm_b32 v13, v13, v4, s2
+; GCN-NOHSA-VI-NEXT:    v_perm_b32 v11, v11, v3, s2
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b16_e32 v15, 8, v5
+; GCN-NOHSA-VI-NEXT:    v_perm_b32 v17, v17, v6, s2
+; GCN-NOHSA-VI-NEXT:    v_alignbit_b32 v19, v18, v3, 16
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v3, 24, v5
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v18, 16, v6
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v6, 24, v6
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v20, 16, v4
+; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v4, 24, v4
+; GCN-NOHSA-VI-NEXT:    v_perm_b32 v15, v15, v5, s2
+; GCN-NOHSA-VI-NEXT:    v_alignbit_b32 v5, v3, v5, 16
+; GCN-NOHSA-VI-NEXT:    v_perm_b32 v3, v10, v1, s2
+; GCN-NOHSA-VI-NEXT:    v_perm_b32 v10, v16, v14, s2
+; GCN-NOHSA-VI-NEXT:    v_perm_b32 v14, v4, v20, s2
+; GCN-NOHSA-VI-NEXT:    v_perm_b32 v18, v6, v18, s2
 ; GCN-NOHSA-VI-NEXT:    s_mov_b32 s2, -1
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v13, 0xff00ff, v20
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v9, 0xff00ff, v17
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v1, 0xff00ff, v4
-; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v17, 0xff00ff, v6
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[12:15], off, s[0:3], 0 offset:16
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[8:11], off, s[0:3], 0
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[16:19], off, s[0:3], 0 offset:48
-; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0 offset:32
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v1, 0xff00ff, v8
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v8, 0xff00ff, v12
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v12, 0xff00ff, v19
+; GCN-NOHSA-VI-NEXT:    v_and_b32_e32 v16, 0xff00ff, v5
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[7:10], off, s[0:3], 0 offset:16
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[15:18], off, s[0:3], 0 offset:48
+; GCN-NOHSA-VI-NEXT:    buffer_store_dwordx4 v[11:14], off, s[0:3], 0 offset:32
 ; GCN-NOHSA-VI-NEXT:    s_endpgm
 ;
 ; EG-LABEL: global_zextload_v32i8_to_v32i16:
@@ -11239,12 +11236,12 @@ define amdgpu_kernel void @global_sextload_v32i8_to_v32i16(ptr addrspace(1) %out
 ; GCN-HSA-NEXT:    s_lshr_b32 flat_scratch_hi, s12, 8
 ; GCN-HSA-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v1, s3
-; GCN-HSA-NEXT:    v_add_i32_e32 v4, vcc, s2, v0
-; GCN-HSA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
-; GCN-HSA-NEXT:    flat_load_dwordx4 v[0:3], v[4:5]
-; GCN-HSA-NEXT:    v_add_i32_e32 v4, vcc, 16, v4
-; GCN-HSA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v5, vcc
-; GCN-HSA-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
+; GCN-HSA-NEXT:    v_add_i32_e32 v0, vcc, s2, v0
+; GCN-HSA-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
+; GCN-HSA-NEXT:    flat_load_dwordx4 v[4:7], v[0:1]
+; GCN-HSA-NEXT:    v_add_i32_e32 v0, vcc, 16, v0
+; GCN-HSA-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
+; GCN-HSA-NEXT:    flat_load_dwordx4 v[0:3], v[0:1]
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 16
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v9, s3
@@ -11252,95 +11249,95 @@ define amdgpu_kernel void @global_sextload_v32i8_to_v32i16(ptr addrspace(1) %out
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 48
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
 ; GCN-HSA-NEXT:    s_waitcnt vmcnt(1)
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v11, 24, v3
-; GCN-HSA-NEXT:    v_bfe_i32 v12, v3, 16, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v13, v3, 8, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v3, v3, 0, 8
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v14, 24, v2
-; GCN-HSA-NEXT:    v_bfe_i32 v15, v2, 16, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v16, v2, 8, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v2, v2, 0, 8
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v10, 24, v1
-; GCN-HSA-NEXT:    v_bfe_i32 v17, v1, 16, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v18, v1, 8, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v19, v1, 0, 8
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v20, 24, v0
-; GCN-HSA-NEXT:    v_bfe_i32 v21, v0, 16, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v22, v0, 8, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v23, v0, 0, 8
-; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v0, 16, v11
-; GCN-HSA-NEXT:    v_and_b32_e32 v1, 0xffff, v12
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v11, 24, v7
+; GCN-HSA-NEXT:    v_bfe_i32 v12, v7, 16, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v13, v7, 8, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v7, v7, 0, 8
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v14, 24, v6
+; GCN-HSA-NEXT:    v_bfe_i32 v15, v6, 16, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v16, v6, 8, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v6, v6, 0, 8
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v10, 24, v5
+; GCN-HSA-NEXT:    v_bfe_i32 v17, v5, 16, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v18, v5, 8, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v19, v5, 0, 8
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v20, 24, v4
+; GCN-HSA-NEXT:    v_bfe_i32 v21, v4, 16, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v22, v4, 8, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v23, v4, 0, 8
+; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v4, 16, v11
+; GCN-HSA-NEXT:    v_and_b32_e32 v5, 0xffff, v12
 ; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v11, 16, v13
-; GCN-HSA-NEXT:    v_and_b32_e32 v12, 0xffff, v3
+; GCN-HSA-NEXT:    v_and_b32_e32 v12, 0xffff, v7
 ; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v13, 16, v14
 ; GCN-HSA-NEXT:    v_and_b32_e32 v14, 0xffff, v15
 ; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v15, 16, v16
-; GCN-HSA-NEXT:    v_and_b32_e32 v16, 0xffff, v2
-; GCN-HSA-NEXT:    v_or_b32_e32 v3, v1, v0
-; GCN-HSA-NEXT:    v_or_b32_e32 v2, v12, v11
-; GCN-HSA-NEXT:    v_or_b32_e32 v1, v14, v13
-; GCN-HSA-NEXT:    v_or_b32_e32 v0, v16, v15
-; GCN-HSA-NEXT:    flat_store_dwordx4 v[8:9], v[0:3]
-; GCN-HSA-NEXT:    s_waitcnt vmcnt(1)
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v25, 24, v6
-; GCN-HSA-NEXT:    v_bfe_i32 v26, v6, 16, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v27, v6, 8, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v28, v6, 0, 8
+; GCN-HSA-NEXT:    v_and_b32_e32 v16, 0xffff, v6
+; GCN-HSA-NEXT:    v_or_b32_e32 v7, v5, v4
+; GCN-HSA-NEXT:    v_or_b32_e32 v6, v12, v11
+; GCN-HSA-NEXT:    v_or_b32_e32 v5, v14, v13
+; GCN-HSA-NEXT:    v_or_b32_e32 v4, v16, v15
+; GCN-HSA-NEXT:    s_waitcnt vmcnt(0)
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v11, 24, v1
+; GCN-HSA-NEXT:    v_bfe_i32 v12, v1, 16, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v13, v1, 8, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v14, v1, 0, 8
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v15, 24, v0
+; GCN-HSA-NEXT:    v_bfe_i32 v16, v0, 16, 8
+; GCN-HSA-NEXT:    flat_store_dwordx4 v[8:9], v[4:7]
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v24, 24, v2
+; GCN-HSA-NEXT:    v_bfe_i32 v4, v0, 8, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v5, v0, 0, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v25, v2, 16, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v26, v2, 8, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v27, v2, 0, 8
 ; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v0, 16, v10
 ; GCN-HSA-NEXT:    v_and_b32_e32 v1, 0xffff, v17
 ; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v2, 16, v18
-; GCN-HSA-NEXT:    v_and_b32_e32 v6, 0xffff, v19
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v11, 24, v5
-; GCN-HSA-NEXT:    v_bfe_i32 v12, v5, 16, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v13, v5, 8, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v5, v5, 0, 8
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v14, 24, v4
-; GCN-HSA-NEXT:    v_bfe_i32 v15, v4, 16, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v8, v4, 8, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v4, v4, 0, 8
-; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v9, 24, v7
-; GCN-HSA-NEXT:    v_bfe_i32 v16, v7, 16, 8
+; GCN-HSA-NEXT:    v_and_b32_e32 v10, 0xffff, v19
+; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v6, 24, v3
+; GCN-HSA-NEXT:    v_bfe_i32 v7, v3, 16, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v8, v3, 8, 8
+; GCN-HSA-NEXT:    v_bfe_i32 v9, v3, 0, 8
 ; GCN-HSA-NEXT:    v_or_b32_e32 v3, v1, v0
-; GCN-HSA-NEXT:    v_or_b32_e32 v2, v6, v2
+; GCN-HSA-NEXT:    v_or_b32_e32 v2, v10, v2
 ; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v0, 16, v20
 ; GCN-HSA-NEXT:    v_and_b32_e32 v1, 0xffff, v21
-; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v6, 16, v22
-; GCN-HSA-NEXT:    v_and_b32_e32 v10, 0xffff, v23
-; GCN-HSA-NEXT:    v_bfe_i32 v24, v7, 8, 8
-; GCN-HSA-NEXT:    v_bfe_i32 v7, v7, 0, 8
+; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v10, 16, v22
+; GCN-HSA-NEXT:    v_and_b32_e32 v17, 0xffff, v23
 ; GCN-HSA-NEXT:    v_or_b32_e32 v1, v1, v0
-; GCN-HSA-NEXT:    v_or_b32_e32 v0, v10, v6
-; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v6, 16, v11
-; GCN-HSA-NEXT:    v_and_b32_e32 v10, 0xffff, v12
-; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v11, 16, v13
-; GCN-HSA-NEXT:    v_and_b32_e32 v5, 0xffff, v5
-; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v12, 16, v14
+; GCN-HSA-NEXT:    v_or_b32_e32 v0, v17, v10
+; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v10, 16, v11
+; GCN-HSA-NEXT:    v_and_b32_e32 v11, 0xffff, v12
 ; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v8, 16, v8
-; GCN-HSA-NEXT:    v_and_b32_e32 v4, 0xffff, v4
-; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v9, 16, v9
-; GCN-HSA-NEXT:    v_and_b32_e32 v14, 0xffff, v16
-; GCN-HSA-NEXT:    v_and_b32_e32 v13, 0xffff, v15
-; GCN-HSA-NEXT:    v_and_b32_e32 v16, 0xffff, v7
-; GCN-HSA-NEXT:    v_or_b32_e32 v7, v10, v6
-; GCN-HSA-NEXT:    v_or_b32_e32 v6, v5, v11
-; GCN-HSA-NEXT:    v_or_b32_e32 v4, v4, v8
-; GCN-HSA-NEXT:    v_or_b32_e32 v11, v14, v9
-; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v8, 16, v25
-; GCN-HSA-NEXT:    v_and_b32_e32 v9, 0xffff, v26
-; GCN-HSA-NEXT:    v_or_b32_e32 v5, v13, v12
+; GCN-HSA-NEXT:    v_and_b32_e32 v9, 0xffff, v9
+; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v12, 16, v13
+; GCN-HSA-NEXT:    v_and_b32_e32 v13, 0xffff, v14
+; GCN-HSA-NEXT:    v_and_b32_e32 v18, 0xffff, v7
+; GCN-HSA-NEXT:    v_or_b32_e32 v7, v11, v10
+; GCN-HSA-NEXT:    v_or_b32_e32 v10, v9, v8
+; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v8, 16, v24
+; GCN-HSA-NEXT:    v_and_b32_e32 v9, 0xffff, v25
+; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v17, 16, v6
+; GCN-HSA-NEXT:    v_or_b32_e32 v6, v13, v12
 ; GCN-HSA-NEXT:    v_or_b32_e32 v9, v9, v8
-; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v8, 16, v27
-; GCN-HSA-NEXT:    v_and_b32_e32 v12, 0xffff, v28
-; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v15, 16, v24
+; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v8, 16, v26
+; GCN-HSA-NEXT:    v_and_b32_e32 v12, 0xffff, v27
 ; GCN-HSA-NEXT:    v_or_b32_e32 v8, v12, v8
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v13, s1
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v12, s0
 ; GCN-HSA-NEXT:    s_add_u32 s0, s0, 32
-; GCN-HSA-NEXT:    v_or_b32_e32 v10, v16, v15
+; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v14, 16, v15
+; GCN-HSA-NEXT:    v_and_b32_e32 v15, 0xffff, v16
+; GCN-HSA-NEXT:    v_lshlrev_b32_e32 v4, 16, v4
+; GCN-HSA-NEXT:    v_and_b32_e32 v16, 0xffff, v5
+; GCN-HSA-NEXT:    v_or_b32_e32 v11, v18, v17
 ; GCN-HSA-NEXT:    flat_store_dwordx4 v[12:13], v[0:3]
 ; GCN-HSA-NEXT:    s_addc_u32 s1, s1, 0
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v0, s2
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v1, s3
+; GCN-HSA-NEXT:    v_or_b32_e32 v5, v15, v14
+; GCN-HSA-NEXT:    v_or_b32_e32 v4, v16, v4
 ; GCN-HSA-NEXT:    flat_store_dwordx4 v[0:1], v[8:11]
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v0, s0
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v1, s1
