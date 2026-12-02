@@ -6,8 +6,16 @@
 //
 //===----------------------------------------------------------------------===//
 // Caches KnownBits for Values, and invalidates the cached results on IR
-// updates by walking the dataflow graph. Provides a custom Map-like container
-// with lookup and insertion APIs.
+// updates by walking the dataflow graph using ValueHandles to be notified on IR
+// manipulation events. Provides a custom Map-like container with lookup and
+// insertion APIs. The use of ValueHandles means that any user must call
+// ValueHandle events when performing direct use-list manipulation using
+// setOperand and friends. It also means that flag manipulation does not fire
+// invalidation events, and the usage of the analysis is restricted to contexts
+// in UseInstrInfo is not set, effectively requesting the KnownBits computation
+// to ignore all flags. The use of a context-instruction is supported in
+// computations, and we store the context-instruction along with each cached
+// KnownBits entry.
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_ANALYSIS_KNOWNBITSDATAFLOW_H
@@ -99,8 +107,10 @@ using DenseMapForVH =
     DenseMap<KnownBitsDataflowVH, ValueT, DenseMapInfo<const Value *>>;
 
 /// The ValueT of our DenseMap is actually a KnownBits augmented with
-/// context-instruction information.
-class KnownBitsWithCtxI : private CallbackVH, public KnownBits {
+/// context-instruction information. Our use of ValueHandles here is to account
+/// for the fact that the context-instruction may itself be manipulated, in
+/// which case the associated cached KnownBits is invalidated.
+class LLVM_ABI KnownBitsWithCtxI : private CallbackVH, public KnownBits {
   virtual void anchor() override;
   virtual void deleted() override {
     resetAll();
