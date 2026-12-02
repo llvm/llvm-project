@@ -1,7 +1,6 @@
 # RUN: llc -mtriple=x86_64-apple-darwin -verify-machineinstrs -run-pass=stackmap-liveness %s -o - | FileCheck %s
 # RUN: llc -mtriple=x86_64-apple-darwin -passes=stackmap-liveness %s -o - | FileCheck %s
-# Verify that both pass managers attach the expected live-out mask to a
-# PATCHPOINT and that the machine verifier accepts it without an explicit result.
+
 --- |
 
   define void @small_patchpoint_codegen(i64 %p1, i64 %p2, i64 %p3, i64 %p4) {
