@@ -244,9 +244,10 @@ class NoUnwindLibcall<FuncArgType RetType, list<FuncArgType> ArgTypes = []>
 // Integer
 foreach IntTy = [TypeSuffix<"I16", Int16>, TypeSuffix<"I32", Int32>,
                  TypeSuffix<"I64", Int64>, TypeSuffix<"I128", Int128>] in {
-  def SHL_#IntTy.Suffix : PureLibcall<IntTy.Type, [IntTy.Type, Int]>;
-  def SRL_#IntTy.Suffix : PureLibcall<IntTy.Type, [IntTy.Type, Int]>;
-  def SRA_#IntTy.Suffix : PureLibcall<IntTy.Type, [IntTy.Type, Int]>;
+  // libgcc's shift libcalls take a word-sized shift count.
+  def SHL_#IntTy.Suffix : PureLibcall<IntTy.Type, [IntTy.Type, ShiftCount]>;
+  def SRL_#IntTy.Suffix : PureLibcall<IntTy.Type, [IntTy.Type, ShiftCount]>;
+  def SRA_#IntTy.Suffix : PureLibcall<IntTy.Type, [IntTy.Type, ShiftCount]>;
 }
 
 foreach IntTy = [TypeSuffix<"I8", Int8>, TypeSuffix<"I16", Int16>,
