@@ -911,14 +911,14 @@ def _executeShCmd(cmd, shenv, results, timeoutHelper):
                 out = ""
             else:
                 out = out.decode("utf-8", errors="replace")
-        except:
+        except (AttributeError, TypeError, UnicodeError):
             out = str(out)
         try:
             if err is None:
                 err = ""
             else:
                 err = err.decode("utf-8", errors="replace")
-        except:
+        except (AttributeError, TypeError, UnicodeError):
             err = str(err)
 
         # Gather the redirected output files for failed commands.
@@ -929,7 +929,7 @@ def _executeShCmd(cmd, shenv, results, timeoutHelper):
                     try:
                         with open(path, "rb") as f:
                             data = f.read()
-                    except:
+                    except OSError:
                         data = None
                     if data is not None:
                         output_files.append((name, path, data))
