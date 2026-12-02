@@ -14,9 +14,11 @@
 #include "mlir/IR/BuiltinAttributes.h"
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/Transforms/WalkPatternRewriteDriver.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/FormatVariadic.h"
+#include "llvm/Support/raw_ostream.h"
 
 using namespace mlir;
 using namespace emitc;
@@ -115,17 +117,15 @@ class MLGOAddReflectionMapPass
 /// emitc.class @foo {
 ///   emitc.field @fieldName0 : !emitc.array<1xf32> {emitc.field_ref =
 ///   ["another_feature"]} emitc.field @reflectionMap : !emitc.opaque<"const
-///   std::map<std::string, char*>"> =
+///   std::map<std::string, std::pair<char*, size_t>>"> =
 ///     #emitc.opaque<"{ { \"another_feature\",
-///     reinterpret_cast<char*>(&fieldName0) } }">
-///   emitc.field @reflectionSizeMap : !emitc.opaque<"const
-///   std::map<std::string, size_t>"> =
-///     #emitc.opaque<"{ { \"another_feature\", sizeof(fieldName0) } }">
+///     { reinterpret_cast<char*>(&fieldName0), sizeof(fieldName0) } } }">
 ///   emitc.func @getBufferForName(%name: !emitc.opaque<"std::string">) ->
 ///   !emitc.ptr<!emitc.opaque<"char">> {
-///     %map = get_field @reflectionMap : !emitc.opaque<"const
-///     std::map<std::string, char*>"> %ptr = member_call_opaque %map
-///     "at"(%name) : ... return %ptr : !emitc.ptr<!emitc.opaque<"char">>
+///     %map = get_field @reflectionMap : ...
+///     %entry = member_call_opaque %map "at"(%name) : ...
+///     %ptr = member %entry "first" : ...
+///     return %ptr : !emitc.ptr<!emitc.opaque<"char">>
 ///   }
 ///   emitc.func @bar() { return }
 /// }
@@ -141,10 +141,12 @@ public:
                                 PatternRewriter &rewriter) const override {
     MLIRContext *context = rewriter.getContext();
 
-    emitc::OpaqueType mapType = mlir::emitc::OpaqueType::get(
-        context, "const std::map<std::string, char*>");
-    emitc::OpaqueType sizeMapType = mlir::emitc::OpaqueType::get(
-        context, "const std::map<std::string, size_t>");
+    emitc::OpaqueType entryType =
+        emitc::OpaqueType::get(context, "std::pair<char*, size_t>");
+    emitc::OpaqueType mapType = emitc::OpaqueType::get(
+        context,
+        llvm::formatv("const std::map<std::string, {0}>", entryType.getValue())
+            .str());
 
     // Collect the names of all FieldOps that have one of the attributes in
     // includedFieldAttrs to use the first element of the array attribute
@@ -171,24 +173,14 @@ public:
 
     // Create reflection map contents
     std::string reflectionMapContents;
-    std::string reflectionSizeMapContents;
-    reflectionMapContents += "{ ";
-    reflectionSizeMapContents += "{ ";
-    bool first = true;
-    for (const auto &[name, value] : fieldNames) {
-      if (!first) {
-        reflectionMapContents += ", ";
-        reflectionSizeMapContents += ", ";
-      }
-
-      first = false;
-      reflectionMapContents += llvm::formatv(
-          "{ \"{0}\", reinterpret_cast<char*>(&{1}) }", name, value);
-      reflectionSizeMapContents +=
-          llvm::formatv("{ \"{0}\", sizeof({1}) }", name, value);
-    }
-    reflectionMapContents += " }";
-    reflectionSizeMapContents += " }";
+    llvm::raw_string_ostream os(reflectionMapContents);
+    os << "{ ";
+    llvm::interleaveComma(fieldNames, os, [&](const auto &field) {
+      os << llvm::formatv(
+          "{ \"{0}\", { reinterpret_cast<char*>(&{1}), sizeof({1}) } }",
+          field.first, field.second);
+    });
+    os << " }";
 
     // Set insertion point before the first function or after all fields
     // if there are no functions within the class
@@ -200,22 +192,17 @@ public:
       rewriter.setInsertionPointToEnd(&classOp.getBlock());
 
     // To generate the following C++ code
-    // const std::map<std::string, char*> reflectionMap = {
-    //  { "another_feature", reinterpret_cast<char*>(&fieldName0) },
-    //  { "some_feature", reinterpret_cast<char*>(&fieldName1) },
+    // const std::map<std::string, std::pair<char*, size_t>> reflectionMap = {
+    //  { "another_feature",
+    //    { reinterpret_cast<char*>(&fieldName0), sizeof(fieldName0) } },
     //  ...
     // };
-    // This can be used to retrieve a pointer to the field's contents given the
-    // attribute string identifying the field
+    // This can be used to retrieve a pointer to the field contents and its
+    // byte size given the attribute string identifying the field
     FieldOp reflectionMapField = FieldOp::create(
         rewriter, classOp.getLoc(), rewriter.getStringAttr("reflectionMap"),
         /*sym_visibility=*/nullptr, TypeAttr::get(mapType),
         emitc::OpaqueAttr::get(context, reflectionMapContents));
-
-    FieldOp::create(rewriter, classOp.getLoc(),
-                    rewriter.getStringAttr("reflectionSizeMap"),
-                    /*sym_visibility=*/nullptr, TypeAttr::get(sizeMapType),
-                    emitc::OpaqueAttr::get(context, reflectionSizeMapContents));
 
     // Create getBufferForName method
     emitc::OpaqueType nameType =
@@ -236,10 +223,13 @@ public:
         rewriter, reflectionMapField->getLoc(), mapType, "reflectionMap");
     Value nameArg = body->getArgument(0);
     MemberCallOpaqueOp lookupCall = MemberCallOpaqueOp::create(
-        rewriter, reflectionMapField->getLoc(), valType, mapField.getResult(),
+        rewriter, reflectionMapField->getLoc(), entryType, mapField.getResult(),
         "at", ArrayAttr{}, ArrayAttr{}, ValueRange{nameArg});
+    MemberOp bufferPtr =
+        MemberOp::create(rewriter, reflectionMapField->getLoc(), valType,
+                         "first", lookupCall.getResult(0));
     ReturnOp::create(rewriter, reflectionMapField->getLoc(),
-                     lookupCall.getResult(0));
+                     bufferPtr.getResult());
 
     return success();
   }
