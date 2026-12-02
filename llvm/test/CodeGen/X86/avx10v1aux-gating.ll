@@ -1,20 +1,20 @@
 ; RUN: split-file %s %t
 
-; RUN: llc < %t/aux.ll -mtriple=x86_64-- -mattr=+avx10v1aux --show-mc-encoding | FileCheck %s --check-prefix=EVEX
-; RUN: llc < %t/aux.ll -mtriple=x86_64-- -mattr=+avx10.2 --show-mc-encoding | FileCheck %s --check-prefix=EVEX
-; RUN: llc < %t/aux.ll -mtriple=x86_64-- -mattr=+avx10v1aux,+avxvnniint8,+avxvnniint16 --show-mc-encoding | FileCheck %s --check-prefix=VEX
-; RUN: llc < %t/aux.ll -mtriple=x86_64-- -mcpu=diamondrapids --show-mc-encoding | FileCheck %s --check-prefix=VEX
+; RUN: llc < %t/v1aux.ll -mtriple=x86_64-- -mattr=+avx10v1aux --show-mc-encoding | FileCheck %s --check-prefix=EVEX
+; RUN: llc < %t/v1aux.ll -mtriple=x86_64-- -mattr=+avx10.2 --show-mc-encoding | FileCheck %s --check-prefix=EVEX
+; RUN: llc < %t/v1aux.ll -mtriple=x86_64-- -mattr=+avx10v1aux,+avxvnniint8,+avxvnniint16 --show-mc-encoding | FileCheck %s --check-prefix=VEX
+; RUN: llc < %t/v1aux.ll -mtriple=x86_64-- -mcpu=diamondrapids --show-mc-encoding | FileCheck %s --check-prefix=VEX
 
-; RUN: not --crash llc < %t/aux.ll -mtriple=x86_64-- -mattr=+avx10.1 -o /dev/null 2>&1 | FileCheck %s --check-prefix=ERR
-; RUN: not --crash llc < %t/aux.ll -mtriple=x86_64-- -mattr=+avx10.2,-avx10v1aux -o /dev/null 2>&1 | FileCheck %s --check-prefix=ERR
-; RUN: not --crash llc < %t/aux.ll -mtriple=x86_64-- -mattr=+avx10v1aux,-avx10.1 -o /dev/null 2>&1 | FileCheck %s --check-prefix=ERR
+; RUN: not --crash llc < %t/v1aux.ll -mtriple=x86_64-- -mattr=+avx10.1 -o /dev/null 2>&1 | FileCheck %s --check-prefix=ERR
+; RUN: not --crash llc < %t/v1aux.ll -mtriple=x86_64-- -mattr=+avx10.2,-avx10v1aux -o /dev/null 2>&1 | FileCheck %s --check-prefix=ERR
+; RUN: not --crash llc < %t/v1aux.ll -mtriple=x86_64-- -mattr=+avx10v1aux,-avx10.1 -o /dev/null 2>&1 | FileCheck %s --check-prefix=ERR
 
 ; RUN: llc < %t/dpph.ll -mtriple=x86_64-- -mattr=+avx10.2 | FileCheck %s --check-prefix=DPPH
 ; RUN: not --crash llc < %t/dpph.ll -mtriple=x86_64-- -mattr=+avx10v1aux -o /dev/null 2>&1 | FileCheck %s --check-prefix=ERR
 
 ; ERR: Cannot select
 
-;--- aux.ll
+;--- v1aux.ll
 define <4 x i32> @vnni8_128(<4 x i32> %a, <16 x i8> %b, <16 x i8> %c) {
 ; EVEX-LABEL: vnni8_128:
 ; EVEX:       vpdpbssd %xmm2, %xmm1, %xmm0 # encoding: [0x62,
