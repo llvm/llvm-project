@@ -1,7 +1,7 @@
 # Ensure that the HLX Copy (LX_assign) is restored when a call that is passing
 # arguments through loaded register is present within the same bundle.
 
-# RUN: llc -march=hexagon -mcpu=hexagonv85 -mattr=+hlx -run-pass global-schedV2 -verify-machineinstrs -o - %s | FileCheck %s
+# RUN: llc -enable-global-sched=true -march=hexagon -mcpu=hexagonv85 -mattr=+hlx -run-pass global-schedV2 -verify-machineinstrs -o - %s | FileCheck %s
 
 # CHECK: $l6 = LX_L16b_tmp
 # CHECK-NEXT: $l6 = LX_assign
