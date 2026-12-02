@@ -173,6 +173,18 @@ def one() -> Int32:
     return Int32(1)
 
 
+# A record on a subclass replaces the parent's: without a compiler in it the
+# call only traces.
+class TraceOnlyDSL(ExecDSL):
+    plugins = PluginSet(
+        type_ops=UpstreamDialectTypeOps(scalars=arith), decorators=[func.Jit()]
+    )
+
+
+# CHECK: TRACE ONLY: None
+print("TRACE ONLY:", TraceOnlyDSL.jit(one)())
+
+
 def expect_error(label, fn):
     try:
         fn()

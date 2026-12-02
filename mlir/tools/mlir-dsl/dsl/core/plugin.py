@@ -57,14 +57,16 @@ class CompilerPlugin(Plugin):
     role: ClassVar[str] = "compiler"
 
     def compile_and_jit(self, module: ir.Module, pipeline: str) -> Any:
-        """Lower ``module`` in place and build its engine."""
+        """Runs once per call, on the verified module of the trace. Lower
+        ``module`` in place with ``pipeline``; return the engine for ``load``."""
         return self._unsupported("compile_and_jit")
 
     def load(
         self, engine: Any, function_name: str, *, result_ctype: type | None = None
     ) -> Any:
-        """A callable over the compiled entry ``function_name``: it takes the
-        arguments of the call and returns the ``result_ctype`` scalar."""
+        """Runs after ``compile_and_jit``, with its ``engine``. Return a callable
+        over the entry ``function_name``: it takes the arguments of the call and
+        returns the ``result_ctype`` scalar, None without a ``result_ctype``."""
         return self._unsupported("load")
 
 

@@ -310,6 +310,11 @@ class NoOpsDSL(NoTypeOpsDSL):
     plugins = PluginSet(type_ops=TypeOpsPlugin(), decorators=[func.Jit()])
 
 
+# A record on a subclass replaces the parent's: the type ops are gone.
+class ReplacedDSL(ArithDSL):
+    plugins = PluginSet(decorators=[func.Jit()])
+
+
 def add(a: Int32, b: Int32) -> Int32:
     return a + b
 
@@ -352,6 +357,7 @@ expect_error("NO_RESULT", lambda: no_result(1))
 expect_error("PYTHON_RESULT", lambda: python_result(1))
 expect_error("OUTSIDE", lambda: Int32.mlir_type)
 expect_error("NO_TYPE_OPS", lambda: NoTypeOpsDSL.jit(add)(2, 3))
+expect_error("REPLACED", lambda: ReplacedDSL.jit(add)(2, 3))
 expect_error("NO_SCALARS", lambda: NoScalarsDSL.jit(add)(2, 3))
 expect_error("NO_OPS", lambda: NoOpsDSL.jit(add)(2, 3))
 expect_error("NOT_TYPE_OPS", lambda: PluginSet(type_ops=func.Jit()))
@@ -366,6 +372,7 @@ expect_error("NOT_TYPE_OPS", lambda: PluginSet(type_ops=func.Jit()))
 # CHECK-NEXT: PYTHON_RESULT TYPE_RETURN_MISMATCH
 # CHECK-NEXT: OUTSIDE CALL_OUTSIDE_JIT
 # CHECK-NEXT: NO_TYPE_OPS DSLRuntimeError
+# CHECK-NEXT: REPLACED DSLRuntimeError
 # CHECK-NEXT: NO_SCALARS CALL_PLUGIN_REQUIRED
 # CHECK-NEXT: NO_OPS DSLRuntimeError
 # CHECK-NEXT: NOT_TYPE_OPS DSLRuntimeError

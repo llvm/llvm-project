@@ -24,34 +24,51 @@ class OpEmitter:
     """
 
     def mlir_type(self, dtype: Any) -> ir.Type:
-        """The SSA type of a scalar dtype; its builtin MLIR type by default."""
+        """Runs when a trace asks the type of the scalar ``dtype``. Return its
+        SSA type; the builtin MLIR type by default."""
         return dtype.scalar_mlir_type
 
     def const(self, *args: Any, **kwargs: Any) -> Any:
+        """Runs when a trace needs the SSA value of a Python scalar ``value``.
+        Return an ``ir.Value`` of the dtype ``ty``; pass an ``ir.Value`` through."""
         return self._unsupported("const")
 
     def add(self, *args: Any, **kwargs: Any) -> Any:
+        """Runs for ``lhs + rhs`` when an operand is traced; both have one type.
+        Return the ``ir.Value`` of the sum."""
         return self._unsupported("add")
 
     def sub(self, *args: Any, **kwargs: Any) -> Any:
+        """Runs for ``lhs - rhs``, as ``add``. Return the difference."""
         return self._unsupported("sub")
 
     def mul(self, *args: Any, **kwargs: Any) -> Any:
+        """Runs for ``lhs * rhs``, as ``add``. Return the product."""
         return self._unsupported("mul")
 
     def cmp(self, *args: Any, **kwargs: Any) -> Any:
+        """Runs for a comparison, as ``add``; ``pred`` is ``lt``, ``le``, ``gt``,
+        ``ge``, ``eq`` or ``ne``. Return the ``ir.Value`` of the truth value."""
         return self._unsupported("cmp")
 
     def cvtf(self, *args: Any, **kwargs: Any) -> Any:
+        """Runs when a traced float converts to a float type of another width.
+        Return ``src`` converted to ``res_elem_type``."""
         return self._unsupported("cvtf")
 
     def fptoi(self, *args: Any, **kwargs: Any) -> Any:
+        """Runs when a traced float converts to an integer type. Return
+        ``src`` converted to ``res_elem_type``."""
         return self._unsupported("fptoi")
 
     def itofp(self, *args: Any, **kwargs: Any) -> Any:
+        """Runs when a traced integer converts to a float type. Return
+        ``src`` converted to ``res_elem_type``."""
         return self._unsupported("itofp")
 
     def int_to_int(self, *args: Any, **kwargs: Any) -> Any:
+        """Runs when a traced integer converts to an integer dtype of another
+        width. Return ``a`` converted to the type of ``dst_elem_type``."""
         return self._unsupported("int_to_int")
 
 

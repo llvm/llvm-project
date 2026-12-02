@@ -77,10 +77,10 @@ class BaseDSL:
     def __init_subclass__(cls, **kwargs: Any) -> None:
         """Install the decorators of the record of this class.
 
-        A record defined on a subclass replaces the parent's. A subclass
-        without its own record inherits the nearest record of its parents. A
-        parent's decorator the record does not list is removed from the
-        subclass. To add to the parent's set, list it:
+        A record defined on a subclass replaces the parent's, its type ops
+        and compiler included. A subclass without its own record inherits the
+        nearest record of its parents. A parent's decorator the record does
+        not list is removed from the subclass. To add to the parent's set, list it:
         ``PluginSet(decorators=[*Parent.plugins.decorators, Foo()])``.
         """
         super().__init_subclass__(**kwargs)
