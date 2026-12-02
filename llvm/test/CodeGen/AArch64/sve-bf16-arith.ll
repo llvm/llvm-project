@@ -531,7 +531,8 @@ define <vscale x 2 x bfloat> @fmla_nxv2bf16(<vscale x 2 x bfloat> %a, <vscale x 
 ; B16B16-LABEL: fmla_nxv2bf16:
 ; B16B16:       // %bb.0:
 ; B16B16-NEXT:    ptrue p0.d
-; B16B16-NEXT:    bfmla z0.h, p0/m, z1.h, z2.h
+; B16B16-NEXT:    bfmla z2.h, p0/m, z0.h, z1.h
+; B16B16-NEXT:    mov z0.d, z2.d
 ; B16B16-NEXT:    ret
   %res = call <vscale x 2 x bfloat> @llvm.fma.nxv2bf16(<vscale x 2 x bfloat> %a, <vscale x 2 x bfloat> %b, <vscale x 2 x bfloat> %c)
   ret <vscale x 2 x bfloat> %res
@@ -549,7 +550,8 @@ define <vscale x 4 x bfloat> @fmla_nxv4bf16(<vscale x 4 x bfloat> %a, <vscale x 
 ; B16B16-LABEL: fmla_nxv4bf16:
 ; B16B16:       // %bb.0:
 ; B16B16-NEXT:    ptrue p0.s
-; B16B16-NEXT:    bfmla z0.h, p0/m, z1.h, z2.h
+; B16B16-NEXT:    bfmla z2.h, p0/m, z0.h, z1.h
+; B16B16-NEXT:    mov z0.d, z2.d
 ; B16B16-NEXT:    ret
   %res = call <vscale x 4 x bfloat> @llvm.fma.nxv4bf16(<vscale x 4 x bfloat> %a, <vscale x 4 x bfloat> %b, <vscale x 4 x bfloat> %c)
   ret <vscale x 4 x bfloat> %res
@@ -576,7 +578,8 @@ define <vscale x 8 x bfloat> @fmla_nxv8bf16(<vscale x 8 x bfloat> %a, <vscale x 
 ; B16B16-LABEL: fmla_nxv8bf16:
 ; B16B16:       // %bb.0:
 ; B16B16-NEXT:    ptrue p0.h
-; B16B16-NEXT:    bfmla z0.h, p0/m, z1.h, z2.h
+; B16B16-NEXT:    bfmla z2.h, p0/m, z0.h, z1.h
+; B16B16-NEXT:    mov z0.d, z2.d
 ; B16B16-NEXT:    ret
 ;
 ; NOB16B16-STREAMING-LABEL: fmla_nxv8bf16:
