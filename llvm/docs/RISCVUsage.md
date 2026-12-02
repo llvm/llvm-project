@@ -334,8 +334,9 @@ Supported
 
 `Zalrsc`
 
-: With `Zalrsc` alone, LLVM can lower atomic read-modify-write operations such
-  as fetch-add to load-reserved/store-conditional loops.
+: When `Zalrsc` is enabled and `Zaamo` is absent, LLVM can lower atomic
+  read-modify-write operations such as fetch-add to load-reserved/store-conditional
+  loops.
 
 ## Atomics ABIs
 
