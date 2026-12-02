@@ -1167,6 +1167,11 @@ Similarly, a few transformations are performed during deserialization:
     block that uses them, since `spirv.Constant` cannot hold undefined values.
     Such composites are not supported as variable initializers or
     `OpSpecConstantOp` operands.
+*   `OpSpecConstantComposite` vectors, arrays, and structs with constituents
+    such as `OpConstant`, `OpSpecConstantOp`, or `OpUndef` are materialized the
+    same way, since `spirv.SpecConstantComposite` can only reference
+    `spirv.SpecConstant` and `spirv.SpecConstantComposite` symbols. The same
+    restrictions apply, and such composites cannot be decorated.
 *   `OpVariable` instructions will be converted to `spirv.GlobalVariable` ops if
     in module-level; otherwise they will be converted into `spirv.Variable` ops.
 *   Every use of a module-level `OpVariable` instruction will materialize a

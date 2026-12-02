@@ -623,25 +623,117 @@ TEST_F(DeserializationTest, ConstantCompositeNonConstantConstituentFailure) {
 }
 
 TEST_F(DeserializationTest,
-       SpecConstantCompositeSpecConstantOpConstituentFailure) {
+       SpecConstantCompositeNonConstantConstituentFailure) {
   addHeader();
   auto int32Type = addIntType(32);
   auto vectorType = addVectorType(int32Type, 2);
   auto specConst = nextID++;
   addInstruction(spirv::Opcode::OpSpecConstant, {int32Type, specConst, 1});
-  auto specConstOp = nextID++;
-  addInstruction(spirv::Opcode::OpSpecConstantOp,
-                 {int32Type, specConstOp,
-                  static_cast<uint32_t>(spirv::Opcode::OpIAdd), specConst,
-                  specConst});
   addInstruction(spirv::Opcode::OpSpecConstantComposite,
-                 {vectorType, nextID++, specConst, specConstOp});
+                 {vectorType, nextID++, specConst, int32Type});
 
   ASSERT_FALSE(deserialize());
   expectDiagnostic(("OpSpecConstantComposite component #1 <id> " +
-                    Twine(specConstOp) +
+                    Twine(int32Type) + " must come from a constant or OpUndef")
+                       .str());
+}
+
+TEST_F(DeserializationTest,
+       VariableDeferredSpecConstantCompositeInitializerFailure) {
+  addHeader();
+  auto voidType = addVoidType();
+  auto int32Type = addIntType(32);
+  auto vectorType = addVectorType(int32Type, 2);
+  auto one = addIntConstant(int32Type, 1);
+  auto specConst = nextID++;
+  addInstruction(spirv::Opcode::OpSpecConstant, {int32Type, specConst, 1});
+  auto composite = nextID++;
+  addInstruction(spirv::Opcode::OpSpecConstantComposite,
+                 {vectorType, composite, specConst, one});
+  auto storageClass = static_cast<uint32_t>(spirv::StorageClass::Function);
+  auto ptrType = nextID++;
+  addInstruction(spirv::Opcode::OpTypePointer,
+                 {ptrType, storageClass, vectorType});
+  auto fnType = addFunctionType(voidType, {});
+  addFunction(voidType, fnType);
+  addInstruction(spirv::Opcode::OpLabel, {nextID++});
+  addInstruction(spirv::Opcode::OpVariable,
+                 {ptrType, nextID++, storageClass, composite});
+  addReturn();
+  addFunctionEnd();
+
+  ASSERT_FALSE(deserialize());
+  expectDiagnostic(("OpVariable initializer <id> " + Twine(composite) +
+                    " is an OpSpecConstantComposite built as "
+                    "spirv.CompositeConstruct, which cannot be represented in "
+                    "spirv.Variable")
+                       .str());
+}
+
+TEST_F(DeserializationTest, SpecConstantCompositeRuntimeArrayConstantFailure) {
+  addHeader();
+  auto int32Type = addIntType(32);
+  auto runtimeArrayType = nextID++;
+  addInstruction(spirv::Opcode::OpTypeRuntimeArray,
+                 {runtimeArrayType, int32Type});
+  auto one = addIntConstant(int32Type, 1);
+  auto specConst = nextID++;
+  addInstruction(spirv::Opcode::OpSpecConstant, {int32Type, specConst, 1});
+  addInstruction(spirv::Opcode::OpSpecConstantComposite,
+                 {runtimeArrayType, nextID++, specConst, one});
+
+  ASSERT_FALSE(deserialize());
+  expectDiagnostic(("OpSpecConstantComposite component #1 <id> " + Twine(one) +
                     " cannot be represented in spirv.SpecConstantComposite")
                        .str());
+}
+
+TEST_F(DeserializationTest, DecoratedDeferredSpecConstantCompositeFailure) {
+  addHeader();
+  auto int32Type = addIntType(32);
+  auto vectorType = addVectorType(int32Type, 3);
+  auto composite = nextID++;
+  addInstruction(spirv::Opcode::OpDecorate,
+                 {composite, static_cast<uint32_t>(spirv::Decoration::BuiltIn),
+                  static_cast<uint32_t>(spirv::BuiltIn::WorkgroupSize)});
+  auto one = addIntConstant(int32Type, 1);
+  auto specConst = nextID++;
+  addInstruction(spirv::Opcode::OpSpecConstant, {int32Type, specConst, 64});
+  addInstruction(spirv::Opcode::OpSpecConstantComposite,
+                 {vectorType, composite, specConst, one, one});
+
+  ASSERT_FALSE(deserialize());
+  expectDiagnostic(("decorated OpSpecConstantComposite <id> " +
+                    Twine(composite) +
+                    " cannot be represented in spirv.SpecConstantComposite")
+                       .str());
+}
+
+TEST_F(DeserializationTest,
+       DeferredSpecConstantCompositeInvalidConstituentFailure) {
+  addHeader();
+  auto voidType = addVoidType();
+  auto int32Type = addIntType(32);
+  auto vectorType = addVectorType(int32Type, 2);
+  auto one = addIntConstant(int32Type, 1);
+  auto undefinedID = nextID++;
+  auto specConstOp = nextID++;
+  addInstruction(spirv::Opcode::OpSpecConstantOp,
+                 {int32Type, specConstOp,
+                  static_cast<uint32_t>(spirv::Opcode::OpIAdd), undefinedID,
+                  one});
+  auto composite = nextID++;
+  addInstruction(spirv::Opcode::OpSpecConstantComposite,
+                 {vectorType, composite, specConstOp, one});
+  auto fnType = addFunctionType(voidType, {});
+  addFunction(voidType, fnType);
+  addInstruction(spirv::Opcode::OpLabel, {nextID++});
+  addInstruction(spirv::Opcode::OpCompositeExtract,
+                 {int32Type, nextID++, composite, 0});
+  addReturn();
+  addFunctionEnd();
+
+  ASSERT_FALSE(deserialize());
 }
 
 TEST_F(DeserializationTest,
