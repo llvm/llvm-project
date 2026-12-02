@@ -585,19 +585,20 @@ recordNarrowOperandWidths(MachineFunction &MF, const MachineRegisterInfo &MRI) {
   for (MachineBasicBlock &MBB : MF) {
     for (MachineInstr &MI : MBB) {
       if (isSpvIntrinsic(MI, Intrinsic::spv_bitcast)) {
+        Register Dst = MI.getOperand(0).getReg();
+        Register Src = MI.getOperand(2).getReg();
+        LLT DstTy = MRI.getType(Dst);
+        LLT SrcTy = MRI.getType(Src);
         // Widening each element of a vector moves the bits of all but the
         // first one, so the bitcast would no longer reinterpret the same bits.
-        for (unsigned OpIdx : {0u, 2u}) {
-          LLT Ty = MRI.getType(MI.getOperand(OpIdx).getReg());
+        for (LLT Ty : {DstTy, SrcTy}) {
           unsigned EltWidth = Ty.getScalarSizeInBits();
           if (Ty.isVector() && widenBitWidthToNextPow2(EltWidth) != EltWidth)
             reportFatalUsageError(
                 "bitcast of a vector of non-standard width integers requires "
                 "SPV_ALTERA_arbitrary_precision_integers");
         }
-        Register ScalarReg = MRI.getType(MI.getOperand(2).getReg()).isVector()
-                                 ? MI.getOperand(0).getReg()
-                                 : MI.getOperand(2).getReg();
+        Register ScalarReg = SrcTy.isVector() ? Dst : Src;
         if (std::optional<unsigned> W = getNarrowScalarWidth(ScalarReg, MRI))
           Info.VectorBitcastWorklist.emplace_back(&MI, *W);
         continue;
@@ -787,8 +788,6 @@ static void widenVectorBitcastOps(SPIRVGlobalRegistry *GR,
       continue;
     unsigned NewWidth = widenBitWidthToNextPow2(OldWidth);
     unsigned EltWidth = VecTy.getScalarSizeInBits();
-    unsigned NumElts = VecTy.getNumElements();
-    unsigned WideNumElts = NewWidth / EltWidth;
 
     MIB.setInstrAndDebugLoc(*MI);
     auto CreateIntVecReg = [&](unsigned N) {
@@ -803,6 +802,8 @@ static void widenVectorBitcastOps(SPIRVGlobalRegistry *GR,
       MIB.buildIntrinsic(Intrinsic::spv_bitcast, ArrayRef<Register>{Res})
           .addUse(Op);
     };
+    unsigned NumElts = VecTy.getNumElements();
+    unsigned WideNumElts = NewWidth / EltWidth;
     Register IntVec = CreateIntVecReg(NumElts);
     Register WideIntVec = CreateIntVecReg(WideNumElts);
 
