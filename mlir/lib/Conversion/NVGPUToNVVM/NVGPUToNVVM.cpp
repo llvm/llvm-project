@@ -475,6 +475,12 @@ struct MmaBlockScaleOpToNVVM
       return LLVM::ConstantOp::create(b, b.getI16Type(),
                                       b.getI16IntegerAttr(value));
     };
+    // Create the selectors in separate statements so that their order does
+    // not depend on the compiler's order of evaluating call arguments.
+    Value byteIdA = makeI16(op.getByteIdA());
+    Value threadIdA = makeI16(op.getThreadIdA());
+    Value byteIdB = makeI16(op.getByteIdB());
+    Value threadIdB = makeI16(op.getThreadIdB());
     SmallVector<int64_t> mmaShape =
         llvm::map_to_vector(op.getMmaShape(), [](Attribute a) {
           return cast<IntegerAttr>(a).getInt();
@@ -483,10 +489,8 @@ struct MmaBlockScaleOpToNVVM
     Type desiredRetTy = typeConverter->convertType(op.getType());
     Type intrinsicResTy = inferIntrinsicResultType(desiredRetTy);
     Value intrinsicResult = NVVM::MmaBlockScaleOp::create(
-        b, intrinsicResTy, matA, matB, matC, adaptor.getScaleA(),
-        makeI16(op.getByteIdA()), makeI16(op.getThreadIdA()),
-        adaptor.getScaleB(), makeI16(op.getByteIdB()),
-        makeI16(op.getThreadIdB()), mmaShape,
+        b, intrinsicResTy, matA, matB, matC, adaptor.getScaleA(), byteIdA,
+        threadIdA, adaptor.getScaleB(), byteIdB, threadIdB, mmaShape,
         std::array<NVVM::MMATypes, 2>{ptxTypeA, ptxTypeB}, op.getScaleVecSize(),
         op.getBlockScaleFormat(), op.getKind());
     rewriter.replaceOp(op, convertIntrinsicResult(op.getLoc(), intrinsicResTy,
