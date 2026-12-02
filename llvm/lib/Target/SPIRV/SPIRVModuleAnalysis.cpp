@@ -1128,8 +1128,8 @@ void RequirementHandler::initAvailableCapabilitiesForVulkan(
   // Became core in Vulkan 1.2
   if (ST.isAtLeastSPIRVVer(VersionTuple(1, 5))) {
     addAvailableCaps(
-        {Capability::Int64Atomics, Capability::ShaderNonUniformEXT,
-         Capability::RuntimeDescriptorArrayEXT,
+        {Capability::Int64Atomics, Capability::ShaderLayer,
+         Capability::ShaderNonUniformEXT, Capability::RuntimeDescriptorArrayEXT,
          Capability::InputAttachmentArrayDynamicIndexingEXT,
          Capability::UniformTexelBufferArrayDynamicIndexingEXT,
          Capability::StorageTexelBufferArrayDynamicIndexingEXT,
@@ -1183,8 +1183,9 @@ static bool isDecoratingOutputVariable(const MachineInstr &MI) {
 
 // Returns true if the module containing MI has an HLSL vertex, hull or
 // domain shader entry point. Outputs of these stages need
-// ShaderViewportIndexLayerEXT to write ViewportIndex or Layer, while a geometry
-// shader writes them with the base MultiViewport capability.
+// ShaderViewportIndexLayerEXT (or ShaderLayer for Layer from SPIR-V 1.5) to
+// write ViewportIndex or Layer, while a geometry shader writes them with the
+// base MultiViewport or Geometry capability.
 static bool hasVertexOrTessellationEntryPoint(const MachineInstr &MI) {
   return llvm::any_of(
       *MI.getMF()->getFunction().getParent(), [](const Function &F) {
@@ -1241,14 +1242,23 @@ static void addOpDecorateReqs(const MachineInstr &MI, unsigned DecIndex,
                                  SPIRV::Extension::SPV_KHR_multiview);
       break;
     case SPIRV::BuiltIn::ViewportIndex:
+    case SPIRV::BuiltIn::Layer:
       // Only vertex and tessellation outputs need the extension. Geometry
-      // outputs and fragment inputs use the base MultiViewport capability.
+      // outputs and fragment inputs use the base MultiViewport (ViewportIndex)
+      // or Geometry (Layer) capability.
       if (isDecoratingOutputVariable(MI) &&
           hasVertexOrTessellationEntryPoint(MI)) {
+        // SPIR-V 1.5 promoted writing Layer from these stages to the core
+        // ShaderLayer capability, which does not need the extension.
+        if (BuiltIn == SPIRV::BuiltIn::Layer &&
+            ST.isAtLeastSPIRVVer(VersionTuple(1, 5))) {
+          Reqs.addCapability(SPIRV::Capability::ShaderLayer);
+          break;
+        }
         if (!ST.canUseExtension(
                 SPIRV::Extension::SPV_EXT_shader_viewport_index_layer))
           report_fatal_error(
-              "Writing ViewportIndex requires the following SPIR-V "
+              "Writing ViewportIndex or Layer requires the following SPIR-V "
               "extension: SPV_EXT_shader_viewport_index_layer",
               false);
         Reqs.addCapability(SPIRV::Capability::ShaderViewportIndexLayerEXT);
