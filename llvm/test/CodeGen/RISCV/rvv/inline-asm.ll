@@ -485,3 +485,31 @@ entry:
   tail call void asm "vsseg7e8.v $0, ($1)", "^vr,r"(target("riscv.vector.tuple", <vscale x 8 x i8>, 7) %val3, ptr %base)
   ret void
 }
+
+define void @explicit_reg_fractional_lmul(<vscale x 1 x i32> %v) nounwind {
+; CHECK-LABEL: explicit_reg_fractional_lmul:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 1, e8, m1, ta, ma
+; CHECK-NEXT:    vmv1r.v v1, v8
+; CHECK-NEXT:    #APP
+; CHECK-NEXT:    # v1
+; CHECK-NEXT:    #NO_APP
+; CHECK-NEXT:    ret
+  call void asm sideeffect "# $0", "{v1}"(<vscale x 1 x i32> %v)
+  ret void
+}
+
+define void @explicit_reg_tuple(target("riscv.vector.tuple", <vscale x 2 x i8>, 3) %v) nounwind {
+; CHECK-LABEL: explicit_reg_tuple:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 1, e8, m1, ta, ma
+; CHECK-NEXT:    vmv1r.v v1, v8
+; CHECK-NEXT:    vmv1r.v v2, v9
+; CHECK-NEXT:    vmv1r.v v3, v10
+; CHECK-NEXT:    #APP
+; CHECK-NEXT:    # v1
+; CHECK-NEXT:    #NO_APP
+; CHECK-NEXT:    ret
+  call void asm sideeffect "# $0", "{v1}"(target("riscv.vector.tuple", <vscale x 2 x i8>, 3) %v)
+  ret void
+}
