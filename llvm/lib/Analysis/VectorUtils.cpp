@@ -18,7 +18,6 @@
 #include "llvm/Analysis/DemandedBits.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/LoopIterator.h"
-#include "llvm/Analysis/MetadataUtils.h"
 #include "llvm/Analysis/ScalarEvolution.h"
 #include "llvm/Analysis/ScalarEvolutionExpressions.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
@@ -1657,16 +1656,3 @@ void InterleavedAccessInfo::invalidateGroupsRequiringScalarEpilogue() {
   (void)ReleasedGroup;
   RequiresScalarEpilogue = false;
 }
-
-template <typename InstT>
-void InterleaveGroup<InstT>::addMetadata(InstT *NewInst) const {
-  llvm_unreachable("addMetadata can only be used for Instruction");
-}
-
-namespace llvm {
-template <>
-void InterleaveGroup<Instruction>::addMetadata(Instruction *NewInst) const {
-  SmallVector<Value *, 4> VL(make_second_range(Members));
-  propagateMetadataForVectorization(NewInst, VL);
-}
-} // namespace llvm

@@ -6,14 +6,12 @@
 //
 //===----------------------------------------------------------------------===//
 
-#ifndef LLVM_ANALYSIS_METADATAUTILS_H
-#define LLVM_ANALYSIS_METADATAUTILS_H
+#ifndef LLVM_TRANSFORMS_UTILS_METADATAUTILS_H
+#define LLVM_TRANSFORMS_UTILS_METADATAUTILS_H
 
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Support/Compiler.h"
-#include <cstdint>
-#include <optional>
 #include <utility>
 
 namespace llvm {
@@ -73,7 +71,7 @@ LLVM_ABI MDNode *intersectAccessGroups(const Instruction *Inst1,
 /// Add metadata from \p Inst to \p Metadata, if it can be preserved after
 /// vectorization. It can be preserved after vectorization if the kind is one of
 /// [MD_tbaa, MD_alias_scope, MD_noalias, MD_fpmath, MD_nontemporal,
-/// MD_access_group, MD_mmra].
+/// MD_access_group, MD_mmra, MD_invariant_load].
 LLVM_ABI void getMetadataForVectorization(
     Instruction *Inst,
     SmallVectorImpl<std::pair<unsigned, MDNode *>> &Metadata);
@@ -86,4 +84,4 @@ LLVM_ABI Instruction *propagateMetadataForVectorization(Instruction *I,
 
 } // namespace llvm
 
-#endif // LLVM_ANALYSIS_METADATAUTILS_H
+#endif // LLVM_TRANSFORMS_UTILS_METADATAUTILS_H

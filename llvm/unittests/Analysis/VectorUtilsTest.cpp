@@ -18,6 +18,7 @@
 #include "llvm/IR/Verifier.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/SourceMgr.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include "gtest/gtest.h"
 
 using namespace llvm;

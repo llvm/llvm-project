@@ -22,6 +22,7 @@
 #include "llvm/IR/Verifier.h"
 #include "llvm/SandboxIR/Function.h"
 #include "llvm/SandboxIR/Instruction.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include <optional>
 
 namespace llvm::sandboxir {

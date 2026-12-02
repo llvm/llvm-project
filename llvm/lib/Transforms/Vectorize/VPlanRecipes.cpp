@@ -41,6 +41,7 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
 #include "llvm/Transforms/Utils/LoopUtils.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include <cassert>
 
 using namespace llvm;
@@ -4911,6 +4912,7 @@ void VPInterleaveRecipe::execute(VPTransformState &State) {
   assert((!needsMaskForGaps() || !State.VF.isScalable()) &&
          "Masking gaps for scalable vectors is not yet supported.");
   const InterleaveGroup<Instruction> *Group = getInterleaveGroup();
+  SmallVector<Value *, 4> GroupMembers(Group->members());
   Instruction *Instr = Group->getInsertPos();
 
   // Prepare for the vector type of the interleaved load/store.
@@ -4968,7 +4970,7 @@ void VPInterleaveRecipe::execute(VPTransformState &State) {
                                                 Group->getAlign(), "wide.vec");
     applyMetadata(*NewLoad);
     // TODO: Also manage existing metadata using VPIRMetadata.
-    Group->addMetadata(NewLoad);
+    propagateMetadataForVectorization(NewLoad, GroupMembers);
 
     ArrayRef<VPRecipeValue *> VPDefs = definedValues();
     if (VecTy->isScalableTy()) {
@@ -5072,7 +5074,7 @@ void VPInterleaveRecipe::execute(VPTransformState &State) {
 
   applyMetadata(*NewStoreInstr);
   // TODO: Also manage existing metadata using VPIRMetadata.
-  Group->addMetadata(NewStoreInstr);
+  propagateMetadataForVectorization(NewStoreInstr, GroupMembers);
 }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
@@ -5111,6 +5113,7 @@ void VPInterleaveEVLRecipe::execute(VPTransformState &State) {
   assert(!needsMaskForGaps() &&
          "Masking gaps for scalable vectors is not yet supported.");
   const InterleaveGroup<Instruction> *Group = getInterleaveGroup();
+  SmallVector<Value *, 4> GroupMembers(Group->members());
   Instruction *Instr = Group->getInsertPos();
 
   // Prepare for the vector type of the interleaved load/store.
@@ -5148,7 +5151,7 @@ void VPInterleaveEVLRecipe::execute(VPTransformState &State) {
 
     applyMetadata(*NewLoad);
     // TODO: Also manage existing metadata using VPIRMetadata.
-    Group->addMetadata(NewLoad);
+    propagateMetadataForVectorization(NewLoad, GroupMembers);
 
     // Scalable vectors cannot use arbitrary shufflevectors (only splats),
     // so must use intrinsics to deinterleave.
@@ -5213,7 +5216,7 @@ void VPInterleaveEVLRecipe::execute(VPTransformState &State) {
 
   applyMetadata(*NewStore);
   // TODO: Also manage existing metadata using VPIRMetadata.
-  Group->addMetadata(NewStore);
+  propagateMetadataForVectorization(NewStore, GroupMembers);
 }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
