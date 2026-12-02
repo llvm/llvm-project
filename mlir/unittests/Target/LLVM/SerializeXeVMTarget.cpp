@@ -17,6 +17,8 @@ using namespace mlir;
 // The compiler info is either empty (no compiler found) or a version string.
 TEST(MLIRTargetLLVMXeVM, CompilerInfo) {
   std::string info = xevm::SerializeGPUModuleBase::getCompilerInfo();
-  if (!info.empty())
+  if (info.empty())
+    GTEST_SKIP() << "ocloc not found, skipping test.";
+  EXPECT_TRUE(llvm::Regex("^[0-9]+(\\.[0-9]+)+$").match(info)) << info;
     EXPECT_TRUE(llvm::Regex("^[0-9]+(\\.[0-9]+)+$").match(info)) << info;
 }
