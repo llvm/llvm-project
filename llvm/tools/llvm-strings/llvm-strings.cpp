@@ -543,10 +543,11 @@ struct CharSet {
     void writeString(raw_ostream &OS, StringRef Str) {
       const char *Cur = Str.begin(), *End = Str.end();
       CharT UCh;
-      while (readChar(Cur, End, /*AtEOF=*/true, UCh))
+      while (readChar(Cur, End, /*AtEOF=*/true, UCh)) {
+        assert(UCh && "If a string was initially valid, it cannot become "
+                      "invalid when re-reading");
         writeChar(OS, UCh);
-      assert(Cur == End && "If a string was initially valid, it cannot become "
-                           "invalid when re-reading");
+      }
     }
 
     void endString(raw_ostream &OS) {
