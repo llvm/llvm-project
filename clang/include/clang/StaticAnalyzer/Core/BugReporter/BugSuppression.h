@@ -44,7 +44,7 @@ public:
   /// An empty `CheckerNames` means all checkers are suppressed in that range.
   struct Suppression {
     SourceRange Range;
-    llvm::SmallVector<llvm::StringRef, 2> CheckerNames;
+    llvm::SmallVector<llvm::StringRef, 1> CheckerNames;
   };
 
 private:
