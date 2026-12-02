@@ -1459,14 +1459,21 @@ std::error_code SampleProfileReaderExtBinaryBase::readOneSharedSection(
     break;
   case SecNameTable:
     NameTable = Sec.NameTable;
-    SharedMD5SampleContextStart =
-        Sec.SharedMD5Table ? Sec.SharedMD5Table->data() : nullptr;
-    MD5SampleContextStart = Sec.MD5SampleContextStart;
+    if (!ProfileIsCS) {
+      SharedMD5SampleContextStart =
+          Sec.SharedMD5Table ? Sec.SharedMD5Table->data() : nullptr;
+      MD5SampleContextStart = Sec.MD5SampleContextStart;
+    }
     ProfileIsMD5 = ProfileIsMD5 || Sec.SectionUseMD5;
     FunctionSamples::HasUniqSuffix = Sec.SectionHasUniqSuffix;
     Data = End;
     break;
   case SecCSNameTable:
+    CSNameTable = Sec.CSNameTable;
+    if (ProfileIsCS && Sec.SharedMD5Table) {
+      SharedMD5SampleContextStart = Sec.SharedMD5Table->data();
+      MD5SampleContextStart = nullptr;
+    }
     Data = End;
     break;
   case SecLBRProfile:
@@ -2634,6 +2641,7 @@ std::error_code SharedSampleProfile::populateExtBinary() {
   const uint8_t *BufStart =
       reinterpret_cast<const uint8_t *>(Buffer->getBufferStart());
   uint64_t BufSize = Buffer->getBufferSize();
+  bool ParsedNonCSNameTable = false;
 
   for (size_t I = 0; I < SecHdrTable.size(); ++I) {
     const SecHdrTableEntry &Entry = SecHdrTable[I];
@@ -2668,8 +2676,11 @@ std::error_code SharedSampleProfile::populateExtBinary() {
         return EC;
       if (hasSecFlag(Entry, SecProfSummaryFlags::SecFlagPartial))
         Helper.Summary->setPartialProfile(true);
-      if (hasSecFlag(Entry, SecProfSummaryFlags::SecFlagFullContext))
-        return sampleprof_error::unrecognized_format;
+      if (hasSecFlag(Entry, SecProfSummaryFlags::SecFlagFullContext)) {
+        if (ParsedNonCSNameTable)
+          return sampleprof_error::malformed;
+        Helper.ProfileIsCS = Sec.ProfileIsCS = true;
+      }
       if (hasSecFlag(Entry, SecProfSummaryFlags::SecFlagIsPreInlined))
         Helper.ProfileIsPreInlined = Sec.ProfileIsPreInlined = true;
       if (hasSecFlag(Entry, SecProfSummaryFlags::SecFlagFSDiscriminator))
@@ -2696,19 +2707,30 @@ std::error_code SharedSampleProfile::populateExtBinary() {
               Helper.readNameTableSec(UseMD5, FixedLengthMD5, IsEytzinger))
         return EC;
       Sec.NameTable = Helper.NameTable;
-      if (!Helper.MD5SampleContextTable.empty() &&
-          Helper.MD5SampleContextStart == Helper.MD5SampleContextTable.data()) {
-        Sec.SharedMD5Table = buildSharedMD5Table(Helper.MD5SampleContextTable);
-        Helper.SharedMD5SampleContextStart = Sec.SharedMD5Table->data();
-        Sec.MD5SampleContextStart = nullptr;
-      } else {
-        Sec.MD5SampleContextStart = Helper.MD5SampleContextStart;
+      if (!Helper.ProfileIsCS) {
+        ParsedNonCSNameTable = true;
+        if (!Helper.MD5SampleContextTable.empty() &&
+            Helper.MD5SampleContextStart ==
+                Helper.MD5SampleContextTable.data()) {
+          Sec.SharedMD5Table =
+              buildSharedMD5Table(Helper.MD5SampleContextTable);
+          Helper.SharedMD5SampleContextStart = Sec.SharedMD5Table->data();
+          Sec.MD5SampleContextStart = nullptr;
+        } else {
+          Sec.MD5SampleContextStart = Helper.MD5SampleContextStart;
+        }
       }
       break;
     }
     case SecCSNameTable:
       if (std::error_code EC = Helper.readCSNameTableSec())
         return EC;
+      Sec.CSNameTable = Helper.CSNameTable;
+      if (Helper.ProfileIsCS && !Helper.MD5SampleContextTable.empty()) {
+        Sec.SharedMD5Table = buildSharedMD5Table(Helper.MD5SampleContextTable);
+        Helper.SharedMD5SampleContextStart = Sec.SharedMD5Table->data();
+        Helper.MD5SampleContextStart = nullptr;
+      }
       break;
     case SecLBRProfile:
     case SecCompositeProfile:

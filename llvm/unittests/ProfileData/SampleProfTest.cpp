@@ -37,6 +37,9 @@
 #include <optional>
 #include <string>
 #include <system_error>
+#if LLVM_ENABLE_THREADS
+#include <thread>
+#endif
 #include <vector>
 
 #if defined(_WIN32)
@@ -1486,16 +1489,21 @@ TEST_F(SampleProfTest, SharedSampleProfileExtBinaryParity) {
     bool UseEytzinger;
     bool UseComposite;
     bool UseRemap;
+    bool UseCS;
   };
   const Config Configs[] = {
-      {false, false, false, false, false}, {false, false, false, false, true},
-      {true, true, false, false, false},   {true, true, true, false, false},
-      {true, true, true, true, false},
+      {false, false, false, false, false, false},
+      {false, false, false, false, true, false},
+      {true, true, false, false, false, false},
+      {true, true, true, false, false, false},
+      {true, true, true, true, false, false},
+      {false, false, false, false, false, true},
+      {true, true, false, false, false, true},
   };
 
   auto FS = vfs::getRealFileSystem();
   for (const Config &Cfg : Configs) {
-    ScopedProfileFlags FlagsScope(/*Probe=*/true, /*CS=*/false);
+    ScopedProfileFlags FlagsScope(/*Probe=*/true, Cfg.UseCS);
     TempFile ProfileFile("shared_profile", "", "", /*Unique=*/true);
     createWriter(SampleProfileFormat::SPF_Ext_Binary, ProfileFile.path());
     if (llvm::compression::zlib::isAvailable())
@@ -1511,10 +1519,15 @@ TEST_F(SampleProfTest, SharedSampleProfileExtBinaryParity) {
       Writer->setUseCompositeProfile(true);
     }
 
+    std::list<SampleContextFrameVector> CSNameTable;
     SampleProfileMap Profiles;
     StringRef FooName("_Z3fooi");
     FunctionSamples FooSamples;
-    FooSamples.setFunction(FunctionId(FooName));
+    if (Cfg.UseCS) {
+      FooSamples.setContext(SampleContext("[_Z3fooi]", CSNameTable));
+    } else {
+      FooSamples.setFunction(FunctionId(FooName));
+    }
     FooSamples.addTotalSamples(7711);
     FooSamples.addHeadSamples(610);
     FooSamples.addBodySamples(1, 0, 610);
@@ -1523,12 +1536,27 @@ TEST_F(SampleProfTest, SharedSampleProfileExtBinaryParity) {
 
     StringRef BarName("_Z3bari");
     FunctionSamples BarSamples;
-    BarSamples.setFunction(FunctionId(BarName));
+    if (Cfg.UseCS) {
+      BarSamples.setContext(SampleContext("[_Z3bari]", CSNameTable));
+    } else {
+      BarSamples.setFunction(FunctionId(BarName));
+    }
     BarSamples.addTotalSamples(20301);
     BarSamples.addHeadSamples(1437);
     BarSamples.addBodySamples(1, 0, 1437);
     BarSamples.setFunctionHash(0xabcdef01ULL);
     Profiles[BarSamples.getContext()] = std::move(BarSamples);
+
+    if (Cfg.UseCS) {
+      FunctionSamples FooBazSamples;
+      FooBazSamples.setContext(
+          SampleContext("[_Z3fooi:2 @ _Z3bazi]", CSNameTable));
+      FooBazSamples.addTotalSamples(420);
+      FooBazSamples.addHeadSamples(42);
+      FooBazSamples.addBodySamples(1, 0, 420);
+      FooBazSamples.setFunctionHash(0xfeedfaceULL);
+      Profiles[FooBazSamples.getContext()] = std::move(FooBazSamples);
+    }
 
     ProfileSymbolList SymList;
     SymList.add("_Z3fooi", true);
@@ -1589,12 +1617,16 @@ TEST_F(SampleProfTest, SharedSampleProfileExtBinaryParity) {
                       It->second.getFunctionHash());
           }
 
-          FunctionSamples *SharedSamp = SharedReader->getSamplesFor(PresentFn);
-          FunctionSamples *RefSamp = RefReader->getSamplesFor(PresentFn);
-          ASSERT_NE(SharedSamp, nullptr);
-          ASSERT_NE(RefSamp, nullptr);
-          EXPECT_EQ(RefSamp->getTotalSamples(), SharedSamp->getTotalSamples());
-          EXPECT_EQ(nullptr, SharedReader->getSamplesFor(AbsentFn));
+          if (!Cfg.UseCS) {
+            FunctionSamples *SharedSamp =
+                SharedReader->getSamplesFor(PresentFn);
+            FunctionSamples *RefSamp = RefReader->getSamplesFor(PresentFn);
+            ASSERT_NE(SharedSamp, nullptr);
+            ASSERT_NE(RefSamp, nullptr);
+            EXPECT_EQ(RefSamp->getTotalSamples(),
+                      SharedSamp->getTotalSamples());
+            EXPECT_EQ(nullptr, SharedReader->getSamplesFor(AbsentFn));
+          }
           OutReader = std::move(SharedReader);
         };
 
@@ -1603,12 +1635,16 @@ TEST_F(SampleProfTest, SharedSampleProfileExtBinaryParity) {
     std::unique_ptr<SampleProfileReader> R1;
     VerifyModuleParity(M1, ModuleFoo, BarName, R1);
     ASSERT_NE(R1, nullptr);
+    if (Cfg.UseCS)
+      EXPECT_EQ(2u, R1->getProfiles().size());
 
     Module M2("mod2", Context);
     M2.getOrInsertFunction(BarName, FnTy);
     std::unique_ptr<SampleProfileReader> R2;
     VerifyModuleParity(M2, BarName, ModuleFoo, R2);
     ASSERT_NE(R2, nullptr);
+    if (Cfg.UseCS)
+      EXPECT_EQ(1u, R2->getProfiles().size());
 
     std::shared_ptr<const ProfileSymbolList> PSL1 =
         R1->takeSharedProfileSymbolList();
@@ -1720,5 +1756,108 @@ TEST_F(SampleProfTest, SharedSampleProfileEmptyEytzinger) {
   EXPECT_TRUE(Reader->getProfiles().empty());
   EXPECT_EQ(nullptr, Reader->getSamplesFor("_Z3bari"));
 }
+
+#if LLVM_ENABLE_THREADS
+TEST_F(SampleProfTest, SharedSampleProfileConcurrentReaders) {
+  auto FS = vfs::getRealFileSystem();
+  constexpr int NumFuncs = 32;
+  constexpr int NumThreads = 8;
+
+  for (bool UseCS : {false, true}) {
+    for (bool UseMD5 : {false, true}) {
+      ScopedProfileFlags FlagsScope(/*Probe=*/false, UseCS);
+      TempFile ProfileFile("concurrent_profile", "", "", /*Unique=*/true);
+      createWriter(SampleProfileFormat::SPF_Ext_Binary, ProfileFile.path());
+      if (llvm::compression::zlib::isAvailable())
+        Writer->setToCompressAllSections();
+      if (UseMD5) {
+        Writer->setUseMD5();
+        Writer->setUseMD5ProfileSymbolList();
+      }
+
+      std::list<SampleContextFrameVector> CSNameTable;
+      std::vector<std::string> CSContextStrs;
+      CSContextStrs.reserve(NumFuncs);
+      SampleProfileMap Profiles;
+      std::vector<std::string> FuncNames;
+      FuncNames.reserve(NumFuncs);
+      for (int I = 0; I < NumFuncs; ++I) {
+        FuncNames.push_back("func_" + std::to_string(I));
+        FunctionSamples Samples;
+        if (UseCS) {
+          CSContextStrs.push_back("[" + FuncNames.back() + "]");
+          Samples.setContext(SampleContext(CSContextStrs.back(), CSNameTable));
+        } else {
+          Samples.setFunction(FunctionId(FuncNames.back()));
+        }
+        Samples.addTotalSamples(100 + I);
+        Samples.addHeadSamples(10 + I);
+        Samples.addBodySamples(1, 0, 100 + I);
+        Profiles[Samples.getContext()] = std::move(Samples);
+      }
+
+      ProfileSymbolList SymList;
+      for (const std::string &Name : FuncNames)
+        SymList.add(Name, true);
+      Writer->setProfileSymbolList(&SymList);
+
+      ASSERT_TRUE(NoError(Writer->write(Profiles)));
+      Writer->getOutputStream().flush();
+
+      auto SharedOrErr = SharedSampleProfile::create(ProfileFile.path(), *FS);
+      ASSERT_TRUE(NoError(SharedOrErr.getError()));
+      std::shared_ptr<const SharedSampleProfile> Shared =
+          std::move(*SharedOrErr);
+
+      std::vector<std::thread> Threads;
+      Threads.reserve(NumThreads);
+      for (int T = 0; T < NumThreads; ++T) {
+        Threads.emplace_back([&, T]() {
+          LLVMContext ThreadCtx;
+          Module M("thread_mod_" + std::to_string(T), ThreadCtx);
+          FunctionType *FnTy =
+              FunctionType::get(Type::getVoidTy(ThreadCtx), {}, false);
+          // Assign overlapping slices across workers to contend on table
+          // lookups and lazy MD5/NameSet caches.
+          for (int Offset = 0; Offset < NumFuncs / NumThreads + 2; ++Offset) {
+            int Idx = (T * (NumFuncs / NumThreads) + Offset) % NumFuncs;
+            M.getOrInsertFunction(FuncNames[Idx], FnTy);
+          }
+
+          auto ReaderOrErr =
+              SampleProfileReader::create(Shared, ThreadCtx, *FS);
+          ASSERT_TRUE(NoError(ReaderOrErr.getError()));
+          std::unique_ptr<SampleProfileReader> ThreadReader =
+              std::move(*ReaderOrErr);
+          ThreadReader->setModule(&M);
+          ASSERT_TRUE(NoError(ThreadReader->read()));
+
+          if (UseCS) {
+            EXPECT_EQ(static_cast<size_t>(NumFuncs / NumThreads + 2),
+                      ThreadReader->getProfiles().size());
+          } else {
+            for (int Offset = 0; Offset < NumFuncs / NumThreads + 2; ++Offset) {
+              int Idx = (T * (NumFuncs / NumThreads) + Offset) % NumFuncs;
+              EXPECT_TRUE(ThreadReader->contains(FuncNames[Idx]));
+              FunctionSamples *FSamp =
+                  ThreadReader->getSamplesFor(FuncNames[Idx]);
+              ASSERT_NE(FSamp, nullptr);
+              EXPECT_EQ(static_cast<uint64_t>(100 + Idx),
+                        FSamp->getTotalSamples());
+            }
+          }
+          std::shared_ptr<const ProfileSymbolList> PSL =
+              ThreadReader->takeSharedProfileSymbolList();
+          ASSERT_NE(PSL, nullptr);
+          EXPECT_TRUE(PSL->contains("func_0"));
+          EXPECT_FALSE(PSL->contains("nonexistent_func"));
+        });
+      }
+      for (std::thread &Th : Threads)
+        Th.join();
+    }
+  }
+}
+#endif // LLVM_ENABLE_THREADS
 
 } // end anonymous namespace
