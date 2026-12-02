@@ -83,3 +83,18 @@ ValueLifetime::ValueLifetime(Function &F, ArrayRef<Value *> Values) {
     ValueLiveness[V] = Liveness;
   }
 }
+
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+void ValueLifetime::dump() {
+  dbgs() << "ValueLifetime:\n";
+  for (auto &Entry : ValueLiveness) {
+    Entry.first->dump();
+    for (size_t I = 0; I < Entry.second.size(); I++) {
+      if ((I % 8) == 0)
+        dbgs() << " ";
+      dbgs() << (Entry.second[I] ? "1" : "0");
+    }
+    dbgs() << "\n";
+  }
+}
+#endif

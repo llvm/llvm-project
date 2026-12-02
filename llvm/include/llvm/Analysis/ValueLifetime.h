@@ -61,6 +61,10 @@ public:
   bool lifetimeIntersects(Value *A, Value *B) {
     return ValueLiveness.at(A).anyCommon(ValueLiveness.at(B));
   }
+
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+  void dump();
+#endif
 };
 
 } // end namespace llvm
