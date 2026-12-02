@@ -26212,6 +26212,11 @@ static SDValue scalarizeSubByteExtract(SDNode *ExtElt, SelectionDAG &DAG,
       TLI.isTypeLegal(VecVT) || !DAG.getDataLayout().isLittleEndian())
     return SDValue();
 
+  // A single element vector is scalarized, which drops the index.
+  if (TLI.getTypeAction(*DAG.getContext(), VecVT) ==
+      TargetLowering::TypeScalarizeVector)
+    return SDValue();
+
   // Bitcasting a non bitcast source (e.g. a setcc) to integer words would
   // need to pack every element, which costs more than the default lowering.
   if (Vec.getOpcode() != ISD::BITCAST)
