@@ -2333,3 +2333,39 @@ define {<4 x i32>, <4 x i32>} @maskedload_factor3_maskfactor2(ptr %ptr) {
   %res1 = insertvalue {<4 x i32>, <4 x i32>} %res0, <4 x i32> %v1, 1
   ret {<4 x i32>, <4 x i32>} %res1
 }
+
+define {<4 x i32>, <4 x i32>} @maskedload_factor2_maskfactor1_shuffle(ptr %ptr) {
+; CHECK-LABEL: maskedload_factor2_maskfactor1_shuffle:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
+; CHECK-NEXT:    vlseg2e32.v v8, (a0)
+; CHECK-NEXT:    ret
+  %wide = call <8 x i32> @llvm.masked.load.v8i32.p0(ptr align 4 %ptr, <8 x i1> <i1 true, i1 false, i1 true, i1 false, i1 true, i1 false, i1 true, i1 false>, <8 x i32> poison)
+  %second = shufflevector <8 x i32> %wide, <8 x i32> poison, <4 x i32> <i32 1, i32 3, i32 5, i32 7>
+  %first = shufflevector <8 x i32> %wide, <8 x i32> poison, <4 x i32> <i32 0, i32 2, i32 4, i32 6>
+  %result = insertvalue {<4 x i32>, <4 x i32>} poison, <4 x i32> %first, 0
+  %complete = insertvalue {<4 x i32>, <4 x i32>} %result, <4 x i32> %second, 1
+  ret {<4 x i32>, <4 x i32>} %complete
+}
+
+define {<4 x i32>, <4 x i32>} @vpload_factor2_maskfactor1_deinterleave(ptr %ptr, i32 zeroext %evl) {
+; RV32-LABEL: vpload_factor2_maskfactor1_deinterleave:
+; RV32:       # %bb.0:
+; RV32-NEXT:    slli a1, a1, 1
+; RV32-NEXT:    srli a1, a1, 1
+; RV32-NEXT:    vsetvli zero, a1, e32, m1, ta, ma
+; RV32-NEXT:    vlseg2e32.v v8, (a0)
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: vpload_factor2_maskfactor1_deinterleave:
+; RV64:       # %bb.0:
+; RV64-NEXT:    slli a1, a1, 33
+; RV64-NEXT:    srli a1, a1, 33
+; RV64-NEXT:    vsetvli zero, a1, e32, m1, ta, ma
+; RV64-NEXT:    vlseg2e32.v v8, (a0)
+; RV64-NEXT:    ret
+  %wide.evl = shl i32 %evl, 1
+  %wide = call <8 x i32> @llvm.vp.load.v8i32.p0(ptr align 4 %ptr, <8 x i1> <i1 true, i1 false, i1 true, i1 false, i1 true, i1 false, i1 true, i1 false>, i32 %wide.evl)
+  %result = call {<4 x i32>, <4 x i32>} @llvm.vector.deinterleave2.v8i32(<8 x i32> %wide)
+  ret {<4 x i32>, <4 x i32>} %result
+}
