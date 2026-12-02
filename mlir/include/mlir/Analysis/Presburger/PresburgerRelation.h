@@ -234,13 +234,20 @@ public:
   [[nodiscard]] PresburgerRelation gist(const IntegerRelation &context) const;
 
   /// Same as above, but for a context that is a union of disjuncts (ISL's
-  /// `isl_map_gist`). A context with a single disjunct is used directly.
-  /// Otherwise, `this` is simplified in the context of a convex
-  /// over-approximation of `context` that consists of all the constraints of
-  /// the disjuncts of `context` and of `this` that are valid for every
-  /// disjunct of `context`. This replaces ISL's
-  /// `isl_map_unshifted_simple_hull_from_map_list`: the constraints are not
-  /// shifted, but checked for validity with a Simplex per disjunct.
+  /// `isl_map_gist`). Unlike the single-disjunct `IntegerRelation` overload,
+  /// when either `this` or `context` does not have exactly one disjunct (and
+  /// `this` has only division locals), this overload first checks
+  /// `context.isSubsetOf(*this)` and returns the universe if it holds—so a
+  /// union covering `context` (or an empty `context`) can simplify to the
+  /// universe even when simplifying each disjunct separately would not.
+  ///
+  /// Otherwise, a context with a single disjunct is used directly, and a
+  /// multi-disjunct context is approximated by a convex over-approximation
+  /// consisting of all the constraints of the disjuncts of `context` and of
+  /// `this` that are valid for every non-empty disjunct of `context`. This
+  /// replaces ISL's `isl_map_unshifted_simple_hull_from_map_list`: the
+  /// constraints are not shifted, but checked for validity with a Simplex per
+  /// disjunct.
   [[nodiscard]] PresburgerRelation
   gist(const PresburgerRelation &context) const;
 
