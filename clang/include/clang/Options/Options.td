@@ -1288,7 +1288,7 @@ defm offload_embed_virtual_arch : BoolOptionWithoutMarshalling<"",
   "offload-embed-virtual-arch",
   PosFlag<SetTrue, [], [ClangOption], "Embed the virtual architecture image "
     "alongside native code compiled for a real architecture (default on for "
-    "SYCL)">,
+    "SYCL, off for CUDA). For CUDA, it works like --cuda-include-ptx=all">,
   NegFlag<SetFalse, [], [ClangOption], "Do not embed the virtual architecture "
     "image alongside native code compiled for a real architecture">,
   BothFlags<[]>, ["--"]>;

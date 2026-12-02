@@ -411,7 +411,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Added `--[no-]offload-embed-virtual-arch`, which controls whether the virtual
   architecture image is embedded alongside native code compiled for a real
-  architecture. It is on by default for SYCL.
+  architecture. It is on by default for SYCL. For CUDA, it is off by default
+  and works like `--[no-]cuda-include-ptx=all`, which stays as the per-GPU
+  form. As with `--cuda-include-ptx=`, PTX is only included without
+  `-fgpu-rdc`.
 
 - Added `-fpch-base-dir-is-cwd` to serialize precompiled header input paths
   relative to the current working directory. Paths resolve against the

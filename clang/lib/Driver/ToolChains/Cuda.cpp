@@ -532,20 +532,25 @@ void NVPTX::Assembler::ConstructJob(Compilation &C, const JobAction &JA,
       Exec, CmdArgs, Inputs, Output));
 }
 
+/// \return true if PTX for \p InputArch should be included in the fat binary.
+/// --[no-]offload-embed-virtual-arch works like --[no-]cuda-include-ptx=all,
+/// and the last option that applies to \p InputArch wins. PTX is not included
+/// by default.
 static bool shouldIncludePTX(const ArgList &Args, StringRef InputArch) {
-  bool includePTX = false;
+  bool IncludePTX = false;
   for (Arg *A : Args.filtered(options::OPT_cuda_include_ptx_EQ,
-                              options::OPT_no_cuda_include_ptx_EQ)) {
+                              options::OPT_no_cuda_include_ptx_EQ,
+                              options::OPT_offload_embed_virtual_arch,
+                              options::OPT_no_offload_embed_virtual_arch)) {
     A->claim();
-    const StringRef ArchStr = A->getValue();
-    if (A->getOption().matches(options::OPT_cuda_include_ptx_EQ) &&
-        (ArchStr == "all" || ArchStr == InputArch))
-      includePTX = true;
-    else if (A->getOption().matches(options::OPT_no_cuda_include_ptx_EQ) &&
-             (ArchStr == "all" || ArchStr == InputArch))
-      includePTX = false;
+    // --[no-]offload-embed-virtual-arch has no value and applies to all GPUs.
+    StringRef Arch = A->getNumValues() ? A->getValue() : "all";
+    if (Arch == "all" || Arch == InputArch)
+      IncludePTX =
+          A->getOption().matches(options::OPT_cuda_include_ptx_EQ) ||
+          A->getOption().matches(options::OPT_offload_embed_virtual_arch);
   }
-  return includePTX;
+  return IncludePTX;
 }
 
 // All inputs to this linker must be from CudaDeviceActions, as we need to look
