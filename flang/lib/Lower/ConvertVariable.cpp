@@ -617,12 +617,13 @@ fir::GlobalOp Fortran::lower::defineGlobal(
       });
     }
   } else if (Fortran::evaluate::IsCoarray(sym)) {
-    if (oeDetails && oeDetails->init() && var.isModuleOrSubmoduleVariable())
+    if (oeDetails && oeDetails->init() && var.isModuleOrSubmoduleVariable()) {
       // A module coarray is currently allocated by the compilation unit
       // using the module, and the .mod file does not carry the initializer.
       // The defining unit will need to own allocation and initialization
       // before this can be implemented.
       TODO(loc, "coarray: initialization of module or submodule variable.");
+    }
 
     createGlobalInitialization(builder, global, [&](fir::FirOpBuilder &b) {
       mlir::Value box =
