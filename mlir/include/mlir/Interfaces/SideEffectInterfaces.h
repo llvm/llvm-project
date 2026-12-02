@@ -628,18 +628,18 @@ getEffectsRecursively(Operation *rootOp);
 /// An operation can indicate that it is speculatable by implementing the
 /// getSpeculatability hook in the ConditionallySpeculatable op interface.
 ///
-/// The getSpeculatabilityWithAnalysis hook can use the optional analysis
-/// manager `actx`. If `actx` is null, this query conservatively returns false
-/// when proving speculatability requires an analysis.
+/// If supplied, `actx` must be anchored on `op` or one of its ancestors.
+/// The caller must ensure that analyses used by the hook are valid for the
+/// current IR. IR edits do not automatically invalidate cached analyses during
+/// a pass. Speculation hooks must treat a null analysis manager conservatively.
 bool isSpeculatable(Operation *op, AnalysisManager *actx = nullptr);
 
 /// Returns true if the given operation is pure, i.e., is speculatable that does
 /// not touch memory.
 ///
 /// This function is the C++ equivalent of the `Pure` trait.
-/// The optional analysis manager `actx` is used to check speculatability.
-/// If `actx` is null, this query conservatively returns false when proving
-/// speculatability requires an analysis.
+/// The optional analysis manager `actx` has the same requirements as in
+/// `isSpeculatable`. Speculation hooks must treat a null manager conservatively.
 bool isPure(Operation *op, AnalysisManager *actx = nullptr);
 } // namespace mlir
 

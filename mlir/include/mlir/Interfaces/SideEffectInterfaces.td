@@ -143,9 +143,12 @@ def ConditionallySpeculatable : OpInterface<"ConditionallySpeculatable"> {
       }],
       "::mlir::Speculation::Speculatability", "getSpeculatability", (ins)>,
     InterfaceMethod<[{
-        Returns the speculatability of this operation. The analysis manager may
-        be null. In that case, use only facts available without analyses and
-        return `NotSpeculatable` if they are insufficient to prove safety.
+        Returns the speculatability of this operation. If supplied, the analysis
+        manager must be anchored on this operation or one of its ancestors.
+        The caller must ensure that analyses used by the hook are valid for the
+        current IR. IR edits do not automatically invalidate cached analyses
+        during a pass.
+        The hook must treat a null analysis manager conservatively.
       }], "::mlir::Speculation::Speculatability", "getSpeculatabilityWithAnalysis",
       (ins "::mlir::AnalysisManager *":$actx), [{}], [{
         if constexpr (ConcreteOp::template hasTrait<
