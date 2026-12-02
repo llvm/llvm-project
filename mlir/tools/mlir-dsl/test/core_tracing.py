@@ -47,7 +47,7 @@ def repeat(count, *, text="hello"):
         gpu.printf(text)
 
 
-# CHECK-LABEL: func.func @repeat_2()
+# CHECK-LABEL: func.func @repeat_2_again()
 # CHECK: gpu.printf "again"
 # CHECK-NEXT: gpu.printf "again"
 # CHECK-NEXT: return
@@ -62,12 +62,24 @@ def print_parts(*texts, **named):
         gpu.printf(text)
 
 
-# CHECK-LABEL: func.func @print_parts
+# CHECK-LABEL: func.func @print_parts_left_right_end_last()
 # CHECK: gpu.printf "left"
 # CHECK-NEXT: gpu.printf "right"
 # CHECK-NEXT: gpu.printf "last"
 # CHECK-NEXT: return
 print_parts("left", "right", end="last")
+
+
+@PrintDSL.jit
+def symbol(*values, flag=False, **named):
+    pass
+
+
+# Every argument is part of the symbol, in signature order.
+# CHECK-LABEL: func.func @symbol_1_2_False()
+symbol(1, 2)
+# CHECK-LABEL: func.func @symbol_1_3_True_a_4_b_5()
+symbol(1, 3, flag=True, b=5, a=4)
 
 
 @PrintDSL.jit
@@ -92,7 +104,7 @@ def expect_error(label, fn):
     try:
         fn()
     except (DSLUserCodeError, DSLRuntimeError) as exc:
-        print(label, type(exc).__name__)
+        print(f"{label} {type(exc).__name__}: {exc}")
     else:
         raise AssertionError(f"{label}: expected an error")
     assert get_current_dsl() is None
@@ -103,16 +115,23 @@ def invalid_result():
     return object()
 
 
+@PrintDSL.jit
+def declared_result() -> int:
+    return None
+
+
 expect_error("NOT_FUNCTION", lambda: PrintDSL.jit()(7))
 expect_error("MISSING_ARGUMENT", repeat)
 expect_error("EXTRA_ARGUMENT", lambda: hello(7))
 expect_error("RESULT", invalid_result)
+expect_error("RETURN_TYPE", declared_result)
 expect_error("DUPLICATE", lambda: PluginSet(decorators=[func.Jit(), func.Jit()]))
-# CHECK: NOT_FUNCTION DSLUserCodeError
-# CHECK-NEXT: MISSING_ARGUMENT DSLUserCodeError
-# CHECK-NEXT: EXTRA_ARGUMENT DSLUserCodeError
-# CHECK-NEXT: RESULT DSLUserCodeError
-# CHECK-NEXT: DUPLICATE DSLRuntimeError
+# CHECK: NOT_FUNCTION DSLUserCodeError: @jit requires a Python function, got a `int`
+# CHECK-NEXT: MISSING_ARGUMENT DSLUserCodeError: repeat: missing a required argument: 'count'
+# CHECK-NEXT: EXTRA_ARGUMENT DSLUserCodeError: hello: too many positional arguments
+# CHECK-NEXT: RESULT DSLUserCodeError: A traced function must return None, got a `object` from the body
+# CHECK-NEXT: RETURN_TYPE DSLUserCodeError: A traced function must return None, got the declared return type `int`
+# CHECK-NEXT: DUPLICATE DSLRuntimeError: a record has more than one @jit decorator
 
 
 class ChildDSL(PrintDSL):

@@ -225,17 +225,17 @@ class BaseDSL:
     def _get_function_bound_args(
         self, sig: inspect.Signature, function_name: str, *args: Any, **kwargs: Any
     ) -> inspect.BoundArguments:
-        """Bind supplied arguments and apply defaults; missing values are checked later."""
+        """Bind the call's arguments to the signature and apply defaults."""
         try:
-            bound_args = sig.bind_partial(*args, **kwargs)
-            bound_args.apply_defaults()
+            bound_args = sig.bind(*args, **kwargs)
         except TypeError as e:
             raise DSLUserCodeError(
                 DiagId.CALL_ARGUMENTS,
                 function_name=function_name,
-                detail=f"{len(args)} positional and {len(kwargs)} keyword argument(s) do not bind to its runtime parameters ({e})",
+                detail=str(e),
                 cause=e,
             ) from e
+        bound_args.apply_defaults()
         return bound_args
 
     def _canonicalize_args(
@@ -243,36 +243,6 @@ class BaseDSL:
     ) -> tuple[tuple[Any, ...], dict[str, Any]]:
         """Separate bound arguments into positional and keyword arguments."""
         return bound_args.args, bound_args.kwargs
-
-    def _check_arg_count(
-        self,
-        sig: inspect.Signature,
-        bound_args: inspect.BoundArguments,
-        function_name: str,
-    ) -> bool:
-        """Raise ``CALL_ARGUMENTS`` for a parameter without default that
-        ``bound_args`` leaves unbound.
-
-        :return: Whether the signature has ``*args`` or ``**kwargs``
-        """
-        has_varargs = False
-        for param in sig.parameters.values():
-            if param.kind in (
-                inspect.Parameter.VAR_POSITIONAL,
-                inspect.Parameter.VAR_KEYWORD,
-            ):
-                has_varargs = True
-                continue
-            if (
-                param.default is inspect.Parameter.empty
-                and param.name not in bound_args.arguments
-            ):
-                raise DSLUserCodeError(
-                    DiagId.CALL_ARGUMENTS,
-                    function_name=function_name,
-                    detail=f"no value for `{param.name}`",
-                )
-        return has_varargs
 
     def _get_signature(self, func: Callable[..., Any]) -> inspect.Signature:
         """Read the function signature and resolve string annotations."""
@@ -286,11 +256,20 @@ class BaseDSL:
                 cause=e,
             ) from e
 
-    def mangle_name(
-        self, function_name: str, args: tuple[Any, ...], sig: inspect.Signature
-    ) -> str:
-        """Include compile-time positional arguments in the function symbol."""
-        for _, arg in zip(sig.parameters.values(), args):
+    def mangle_name(self, function_name: str, bound: inspect.BoundArguments) -> str:
+        """Append each Python argument to the function symbol, in signature
+        order: every ``*args`` value, then ``**kwargs`` as sorted key and value."""
+        values: list[Any] = []
+        for name, arg in bound.arguments.items():
+            kind = bound.signature.parameters[name].kind
+            if kind is inspect.Parameter.VAR_POSITIONAL:
+                values.extend(arg)
+            elif kind is inspect.Parameter.VAR_KEYWORD:
+                for key in sorted(arg):
+                    values.extend((key, arg[key]))
+            else:
+                values.append(arg)
+        for arg in values:
             if isinstance(arg, type):
                 function_name = f"{function_name}_{arg.__name__}"
             elif isinstance(arg, (list, tuple)):
@@ -337,20 +316,24 @@ class BaseDSL:
         location: DSLLocation | None = None,
     ) -> ir.Module:
         """Trace one function into a fresh module and verify the completed IR."""
+        declared = sig.return_annotation
+        if declared not in (inspect.Signature.empty, None):
+            raise DSLUserCodeError(
+                DiagId.TYPE_RETURN_MISMATCH,
+                got=f"the declared return type `{getattr(declared, '__name__', declared)}`",
+                detail="",
+            )
         loc = self.get_ir_location(location)
         module = ir.Module.create(loc=loc)
         with ir.InsertionPoint(module.body):
             func_op, entry_block, result = self.trace_body(
                 entry, function_name, func, args, kwonlyargs, sig, [], [], loc=loc
             )
-            if result is not None or sig.return_annotation not in (
-                inspect.Signature.empty,
-                None,
-            ):
+            if result is not None:
                 raise DSLUserCodeError(
                     DiagId.TYPE_RETURN_MISMATCH,
-                    got=f"a `{type(result).__name__}`",
-                    detail=" (only functions returning None are supported)",
+                    got=f"a `{type(result).__name__}` from the body",
+                    detail="",
                 )
             with ir.InsertionPoint(entry_block):
                 entry.generate_return(func_op, [], loc=loc)
@@ -367,7 +350,6 @@ class BaseDSL:
         """Bind Python arguments, trace the function, and optionally print its IR."""
         sig = self._get_signature(func)
         bound = self._get_function_bound_args(sig, func.__name__, *args, **kwargs)
-        self._check_arg_count(sig, bound, func.__name__)
         args, kwargs = self._canonicalize_args(bound)
         # An SSA value from another context is not a Python specialization.
         # SSA operands passed between helpers inside a trace bypass this entry.
@@ -377,7 +359,7 @@ class BaseDSL:
                 function_name=func.__name__,
                 detail="the host entry accepts only compile-time Python arguments",
             )
-        function_name = self.mangle_name(func.__name__, args, sig)
+        function_name = self.mangle_name(func.__name__, bound)
         with active_dsl(self), ir.Context() as ctx:
             ctx.enable_multithreading(False)
             with self.get_ir_location(func._decorator_location):
