@@ -18,6 +18,7 @@
 #include "llvm/ProfileData/SampleProfReader.h"
 #include "llvm/ProfileData/SampleProfWriter.h"
 #include "llvm/Support/Casting.h"
+#include "llvm/Support/Compression.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/ErrorOr.h"
 #include "llvm/Support/FileSystem.h"
@@ -1450,5 +1451,274 @@ TEST(SampleProfCanonicalNameTest, InvalidPolicyDeathTest) {
                "unknown suffix elision policy");
 }
 #endif
+
+struct ScopedProfileFlags {
+  bool OldProbe;
+  bool OldCS;
+  bool OldPreInlined;
+  bool OldUseMD5;
+  bool OldHasUniqSuffix;
+  bool OldFS;
+  ScopedProfileFlags(bool Probe = false, bool CS = false)
+      : OldProbe(FunctionSamples::ProfileIsProbeBased),
+        OldCS(FunctionSamples::ProfileIsCS),
+        OldPreInlined(FunctionSamples::ProfileIsPreInlined),
+        OldUseMD5(FunctionSamples::UseMD5),
+        OldHasUniqSuffix(FunctionSamples::HasUniqSuffix),
+        OldFS(FunctionSamples::ProfileIsFS) {
+    FunctionSamples::ProfileIsProbeBased = Probe;
+    FunctionSamples::ProfileIsCS = CS;
+  }
+  ~ScopedProfileFlags() {
+    FunctionSamples::ProfileIsProbeBased = OldProbe;
+    FunctionSamples::ProfileIsCS = OldCS;
+    FunctionSamples::ProfileIsPreInlined = OldPreInlined;
+    FunctionSamples::UseMD5 = OldUseMD5;
+    FunctionSamples::HasUniqSuffix = OldHasUniqSuffix;
+    FunctionSamples::ProfileIsFS = OldFS;
+  }
+};
+
+TEST_F(SampleProfTest, SharedSampleProfileExtBinaryParity) {
+  struct Config {
+    bool UseMD5;
+    bool UseMD5ProfSymList;
+    bool UseEytzinger;
+    bool UseComposite;
+    bool UseRemap;
+  };
+  const Config Configs[] = {
+      {false, false, false, false, false}, {false, false, false, false, true},
+      {true, true, false, false, false},   {true, true, true, false, false},
+      {true, true, true, true, false},
+  };
+
+  auto FS = vfs::getRealFileSystem();
+  for (const Config &Cfg : Configs) {
+    ScopedProfileFlags FlagsScope(/*Probe=*/true, /*CS=*/false);
+    TempFile ProfileFile("shared_profile", "", "", /*Unique=*/true);
+    createWriter(SampleProfileFormat::SPF_Ext_Binary, ProfileFile.path());
+    if (llvm::compression::zlib::isAvailable())
+      Writer->setToCompressAllSections();
+    if (Cfg.UseMD5)
+      Writer->setUseMD5();
+    if (Cfg.UseMD5ProfSymList)
+      Writer->setUseMD5ProfileSymbolList();
+    if (Cfg.UseEytzinger)
+      Writer->setUseMD5IndexedTables();
+    if (Cfg.UseComposite) {
+      Writer->setFormatVersion(CompositeProfileVersion);
+      Writer->setUseCompositeProfile(true);
+    }
+
+    SampleProfileMap Profiles;
+    StringRef FooName("_Z3fooi");
+    FunctionSamples FooSamples;
+    FooSamples.setFunction(FunctionId(FooName));
+    FooSamples.addTotalSamples(7711);
+    FooSamples.addHeadSamples(610);
+    FooSamples.addBodySamples(1, 0, 610);
+    FooSamples.setFunctionHash(0x12345678ULL);
+    Profiles[FooSamples.getContext()] = std::move(FooSamples);
+
+    StringRef BarName("_Z3bari");
+    FunctionSamples BarSamples;
+    BarSamples.setFunction(FunctionId(BarName));
+    BarSamples.addTotalSamples(20301);
+    BarSamples.addHeadSamples(1437);
+    BarSamples.addBodySamples(1, 0, 1437);
+    BarSamples.setFunctionHash(0xabcdef01ULL);
+    Profiles[BarSamples.getContext()] = std::move(BarSamples);
+
+    ProfileSymbolList SymList;
+    SymList.add("_Z3fooi", true);
+    SymList.add("_Z3bari", true);
+    SymList.add("cold_sym", true);
+    Writer->setProfileSymbolList(&SymList);
+
+    ASSERT_TRUE(NoError(Writer->write(Profiles)));
+    Writer->getOutputStream().flush();
+
+    TempFile RemapFile(createRemapFile());
+    StringRef RemapPath = Cfg.UseRemap ? RemapFile.path() : StringRef("");
+
+    auto SharedOrErr = SharedSampleProfile::create(ProfileFile.path(), *FS);
+    ASSERT_TRUE(NoError(SharedOrErr.getError()));
+    std::shared_ptr<const SharedSampleProfile> Shared = std::move(*SharedOrErr);
+
+    FunctionType *FnTy = FunctionType::get(Type::getVoidTy(Context), {}, false);
+    StringRef ModuleFoo = Cfg.UseRemap ? "_Z4fauxi" : "_Z3fooi";
+
+    auto VerifyModuleParity =
+        [&](Module &M, StringRef PresentFn, StringRef AbsentFn,
+            std::unique_ptr<SampleProfileReader> &OutReader) {
+          auto SharedReaderOrErr = SampleProfileReader::create(
+              Shared, Context, *FS, FSDiscriminatorPass::Base, RemapPath);
+          ASSERT_TRUE(NoError(SharedReaderOrErr.getError()));
+          std::unique_ptr<SampleProfileReader> SharedReader =
+              std::move(*SharedReaderOrErr);
+          SharedReader->setModule(&M);
+          ASSERT_TRUE(NoError(SharedReader->read()));
+
+          auto RefReaderOrErr =
+              SampleProfileReader::create(ProfileFile.path(), Context, *FS,
+                                          FSDiscriminatorPass::Base, RemapPath);
+          ASSERT_TRUE(NoError(RefReaderOrErr.getError()));
+          std::unique_ptr<SampleProfileReader> RefReader =
+              std::move(*RefReaderOrErr);
+          RefReader->setModule(&M);
+          ASSERT_TRUE(NoError(RefReader->read()));
+
+          EXPECT_EQ(Cfg.UseComposite,
+                    SharedReader->hasCompositeProfileSection());
+          EXPECT_EQ(RefReader->hasCompositeProfileSection(),
+                    SharedReader->hasCompositeProfileSection());
+          EXPECT_EQ(RefReader->getSummary().getTotalCount(),
+                    SharedReader->getSummary().getTotalCount());
+
+          const SampleProfileMap &RefProfiles = RefReader->getProfiles();
+          const SampleProfileMap &SharedProfiles = SharedReader->getProfiles();
+          ASSERT_EQ(RefProfiles.size(), SharedProfiles.size());
+          for (const auto &KV : RefProfiles) {
+            auto It = SharedProfiles.find(KV.second.getContext());
+            ASSERT_NE(It, SharedProfiles.end());
+            EXPECT_EQ(KV.second.getTotalSamples(),
+                      It->second.getTotalSamples());
+            EXPECT_EQ(KV.second.getHeadSamples(), It->second.getHeadSamples());
+            EXPECT_EQ(KV.second.getFunctionHash(),
+                      It->second.getFunctionHash());
+          }
+
+          FunctionSamples *SharedSamp = SharedReader->getSamplesFor(PresentFn);
+          FunctionSamples *RefSamp = RefReader->getSamplesFor(PresentFn);
+          ASSERT_NE(SharedSamp, nullptr);
+          ASSERT_NE(RefSamp, nullptr);
+          EXPECT_EQ(RefSamp->getTotalSamples(), SharedSamp->getTotalSamples());
+          EXPECT_EQ(nullptr, SharedReader->getSamplesFor(AbsentFn));
+          OutReader = std::move(SharedReader);
+        };
+
+    Module M1("mod1", Context);
+    M1.getOrInsertFunction(ModuleFoo, FnTy);
+    std::unique_ptr<SampleProfileReader> R1;
+    VerifyModuleParity(M1, ModuleFoo, BarName, R1);
+    ASSERT_NE(R1, nullptr);
+
+    Module M2("mod2", Context);
+    M2.getOrInsertFunction(BarName, FnTy);
+    std::unique_ptr<SampleProfileReader> R2;
+    VerifyModuleParity(M2, BarName, ModuleFoo, R2);
+    ASSERT_NE(R2, nullptr);
+
+    std::shared_ptr<const ProfileSymbolList> PSL1 =
+        R1->takeSharedProfileSymbolList();
+    std::shared_ptr<const ProfileSymbolList> PSL2 =
+        R2->takeSharedProfileSymbolList();
+    ASSERT_NE(PSL1, nullptr);
+    EXPECT_EQ(PSL1.get(), PSL2.get());
+    EXPECT_TRUE(PSL1->contains("cold_sym"));
+    EXPECT_FALSE(PSL1->contains("missing_sym"));
+    EXPECT_EQ(R1->getSummary().getTotalCount(),
+              R2->getSummary().getTotalCount());
+  }
+}
+
+TEST_F(SampleProfTest, SharedSampleProfileInvalidInputs) {
+  auto FS = vfs::getRealFileSystem();
+
+  auto TextBuf = MemoryBuffer::getMemBufferCopy("foo:10:1\n 1: 10\n", "text");
+  auto TextOrErr = SharedSampleProfile::create(std::move(TextBuf));
+  EXPECT_EQ(TextOrErr.getError(), sampleprof_error::unrecognized_format);
+
+  auto GarbageBuf = MemoryBuffer::getMemBufferCopy("not a profile", "garbage");
+  auto GarbageOrErr = SharedSampleProfile::create(std::move(GarbageBuf));
+  EXPECT_EQ(GarbageOrErr.getError(), sampleprof_error::unrecognized_format);
+
+  auto NullOrErr = SampleProfileReader::create(
+      std::shared_ptr<const SharedSampleProfile>{}, Context, *FS);
+  EXPECT_EQ(NullOrErr.getError(), sampleprof_error::malformed);
+}
+
+TEST_F(SampleProfTest, SharedSampleProfileSymbolListLifetime) {
+  ScopedProfileFlags FlagsScope;
+  auto FS = vfs::getRealFileSystem();
+  TempFile ProfileFile("shared_psl_lifetime", "", "", /*Unique=*/true);
+  createWriter(SampleProfileFormat::SPF_Ext_Binary, ProfileFile.path());
+  if (llvm::compression::zlib::isAvailable())
+    Writer->setToCompressAllSections();
+  Writer->setUseMD5();
+  Writer->setUseMD5ProfileSymbolList();
+
+  SampleProfileMap Profiles;
+  FunctionSamples FooSamples;
+  FooSamples.setFunction(FunctionId("_Z3fooi"));
+  FooSamples.addTotalSamples(100);
+  Profiles[FooSamples.getContext()] = std::move(FooSamples);
+
+  ProfileSymbolList SymList;
+  SymList.add("_Z3fooi", true);
+  SymList.add("cold_sym", true);
+  Writer->setProfileSymbolList(&SymList);
+
+  ASSERT_TRUE(NoError(Writer->write(Profiles)));
+  Writer->getOutputStream().flush();
+
+  auto SharedOrErr = SharedSampleProfile::create(ProfileFile.path(), *FS);
+  ASSERT_TRUE(NoError(SharedOrErr.getError()));
+  std::shared_ptr<const SharedSampleProfile> Shared = std::move(*SharedOrErr);
+
+  auto ReaderOrErr = SampleProfileReader::create(Shared, Context, *FS);
+  ASSERT_TRUE(NoError(ReaderOrErr.getError()));
+  std::unique_ptr<SampleProfileReader> Reader = std::move(*ReaderOrErr);
+  ASSERT_TRUE(NoError(Reader->read()));
+
+  std::shared_ptr<const ProfileSymbolList> PSL =
+      Reader->takeSharedProfileSymbolList();
+  ASSERT_NE(PSL, nullptr);
+
+  // Drop both the reader and the caller's SharedSampleProfile handle; the
+  // aliasing shared_ptr must keep SharedSampleProfile's backing buffer alive.
+  Reader.reset();
+  Shared.reset();
+
+  EXPECT_TRUE(PSL->contains("_Z3fooi"));
+  EXPECT_TRUE(PSL->contains("cold_sym"));
+  EXPECT_FALSE(PSL->contains("missing_sym"));
+}
+
+TEST_F(SampleProfTest, SharedSampleProfileEmptyEytzinger) {
+  ScopedProfileFlags FlagsScope;
+  auto FS = vfs::getRealFileSystem();
+  TempFile ProfileFile("empty_eytzinger_profile", "", "", /*Unique=*/true);
+  createWriter(SampleProfileFormat::SPF_Ext_Binary, ProfileFile.path());
+  Writer->setUseMD5();
+  Writer->setUseMD5IndexedTables();
+
+  SampleProfileMap EmptyProfiles;
+  ASSERT_TRUE(NoError(Writer->write(EmptyProfiles)));
+  Writer->getOutputStream().flush();
+
+  auto SharedOrErr = SharedSampleProfile::create(ProfileFile.path(), *FS);
+  ASSERT_TRUE(NoError(SharedOrErr.getError()));
+  std::shared_ptr<const SharedSampleProfile> Shared = std::move(*SharedOrErr);
+
+  auto ReaderOrErr = SampleProfileReader::create(Shared, Context, *FS);
+  ASSERT_TRUE(NoError(ReaderOrErr.getError()));
+  std::unique_ptr<SampleProfileReader> Reader = std::move(*ReaderOrErr);
+
+  Module M("empty_eytzinger_mod", Context);
+  FunctionType *FnTy = FunctionType::get(Type::getVoidTy(Context), {}, false);
+  M.getOrInsertFunction("_Z3fooi", FnTy);
+  Reader->setModule(&M);
+  ASSERT_TRUE(NoError(Reader->read()));
+  EXPECT_TRUE(Reader->getProfiles().empty());
+  EXPECT_EQ(nullptr, Reader->getSamplesFor("_Z3fooi"));
+
+  DenseSet<StringRef> FuncsToUse;
+  FuncsToUse.insert("_Z3bari");
+  ASSERT_TRUE(NoError(Reader->read(FuncsToUse)));
+  EXPECT_TRUE(Reader->getProfiles().empty());
+  EXPECT_EQ(nullptr, Reader->getSamplesFor("_Z3bari"));
+}
 
 } // end anonymous namespace
