@@ -10951,12 +10951,7 @@ bool ScalarEvolution::SimplifyICmpOperands(CmpPredicate &Pred, SCEVUse &LHS,
   for (bool Swapped : {false, true}) {
     auto *UMin = dyn_cast<SCEVUMinExpr>(Swapped ? RHS : LHS);
     const SCEV *E = Swapped ? LHS : RHS;
-    if (!UMin)
-      continue;
-    SmallVector<SCEVUse, 4> Others(UMin->operands());
-    erase(Others, E);
-    // The operands are unique, so at most one was removed.
-    if (Others.size() == UMin->getNumOperands())
+    if (!UMin || !is_contained(UMin->operands(), E))
       continue;
     CmpPredicate P = Swapped ? ICmpInst::getSwappedCmpPredicate(Pred) : Pred;
     switch (P) {
@@ -10975,6 +10970,9 @@ bool ScalarEvolution::SimplifyICmpOperands(CmpPredicate &Pred, SCEVUse &LHS,
     default:
       continue;
     }
+    SmallVector<SCEVUse, 4> Others;
+    copy_if(UMin->operands(), std::back_inserter(Others),
+            [E](SCEVUse Op) { return Op != E; });
     LHS = getUMinExpr(Others);
     RHS = E;
     Pred = P;
