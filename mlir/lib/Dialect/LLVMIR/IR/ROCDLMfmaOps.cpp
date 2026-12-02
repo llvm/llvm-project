@@ -1,4 +1,4 @@
-//===- ROCDLOps.cpp - ROCDL operation definitions ------------------------===//
+//===- ROCDLMfmaOps.cpp - ROCDL dialect MFMA ops --------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -6,11 +6,10 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "mlir/Dialect/LLVMIR/ROCDLDialect.h"
-
-#include "IR/ROCDLOps.h"
+#include "mlir/Dialect/LLVMIR/ROCDLMfmaOps.h"
 
 using namespace mlir;
-using namespace ROCDL;
+using namespace mlir::ROCDL;
 
-#include "mlir/Dialect/LLVMIR/ROCDLOps.cpp.inc"
+#define GET_OP_CLASSES
+#include "mlir/Dialect/LLVMIR/ROCDLMfmaOps.cpp.inc"

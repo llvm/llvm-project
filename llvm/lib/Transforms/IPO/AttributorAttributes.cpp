@@ -10979,6 +10979,9 @@ struct AAPotentialValuesImpl : AAPotentialValues {
     };
   };
 
+  /// Add the simplified values of \p IRP in scope \p S to our state. Return
+  /// false, and add nothing, if \p IRP could not be simplified or if it has
+  /// more than a few values.
   bool recurseForValue(Attributor &A, const IRPosition &IRP, AA::ValueScope S) {
     SmallMapVector<AA::ValueAndContext, int, 8> ValueScopeMap;
     for (auto CS : {AA::Intraprocedural, AA::Interprocedural}) {
@@ -10993,6 +10996,14 @@ struct AAPotentialValuesImpl : AAPotentialValues {
 
       for (auto &It : Values)
         ValueScopeMap[It] |= CS;
+
+      // Take at most seven value and context pairs. If there are more, the
+      // caller uses the value of IRP itself. Without a limit, the sets can grow
+      // with each step of a chain, and each step then needs one more fixpoint
+      // iteration. 7 is a magic number here, but it is sufficient for most
+      // cases.
+      if (ValueScopeMap.size() > 7)
+        return false;
     }
     for (auto &It : ValueScopeMap)
       addValue(A, getState(), *It.first.getValue(), It.first.getCtxI(),
