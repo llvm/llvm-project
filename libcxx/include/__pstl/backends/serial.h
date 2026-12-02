@@ -21,6 +21,8 @@
 #include <__algorithm/min_element.h>
 #include <__algorithm/minmax_element.h>
 #include <__algorithm/mismatch.h>
+#include <__algorithm/partial_sort.h>
+#include <__algorithm/partial_sort_copy.h>
 #include <__algorithm/partition.h>
 #include <__algorithm/partition_copy.h>
 #include <__algorithm/reverse.h>
@@ -295,7 +297,7 @@ struct __transform_exclusive_scan<__serial_backend_tag, _ExecutionPolicy> {
             class _Tp,
             class _BinaryOperation,
             class _UnaryOperation>
-  _LIBCPP_HIDE_FROM_ABI optional<_ForwardIterator2> operator()(
+  optional<_ForwardIterator2> operator()(
       _Policy&&,
       _ForwardIterator1 __first,
       _ForwardIterator1 __last,
@@ -321,7 +323,7 @@ struct __transform_inclusive_scan_init<__serial_backend_tag, _ExecutionPolicy> {
             class _BinaryOperation,
             class _UnaryOperation,
             class _Tp>
-  _LIBCPP_HIDE_FROM_ABI optional<_ForwardIterator2> operator()(
+  optional<_ForwardIterator2> operator()(
       _Policy&&,
       _ForwardIterator1 __first,
       _ForwardIterator1 __last,
@@ -504,7 +506,7 @@ struct __set_intersection<__serial_backend_tag, _ExecutionPolicy> {
 template <class _ExecutionPolicy>
 struct __partition<__serial_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _Predicate>
-  _LIBCPP_HIDE_FROM_ABI optional<_ForwardIterator>
+  optional<_ForwardIterator>
   operator()(_Policy&&, _ForwardIterator __first, _ForwardIterator __last, _Predicate __pred) const noexcept {
     return std::partition(std::move(__first), std::move(__last), std::move(__pred));
   }
@@ -541,10 +543,39 @@ struct __partition_copy<__serial_backend_tag, _ExecutionPolicy> {
 template <class _ExecutionPolicy>
 struct __copy_if<__serial_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _ForwardOutIterator, class _Predicate>
-  _LIBCPP_HIDE_FROM_ABI optional<_ForwardOutIterator> operator()(
+  optional<_ForwardOutIterator> operator()(
       _Policy&&, _ForwardIterator __first, _ForwardIterator __last, _ForwardOutIterator __out_it, _Predicate __pred)
       const noexcept {
     return std::copy_if(std::move(__first), std::move(__last), std::move(__out_it), std::move(__pred));
+  }
+};
+
+template <class _ExecutionPolicy>
+struct __partial_sort<__serial_backend_tag, _ExecutionPolicy> {
+  template <class _Policy, class _RandomAccessIterator, class _Comp>
+  _LIBCPP_HIDE_FROM_ABI optional<__empty>
+  operator()(_Policy&&,
+             _RandomAccessIterator __first,
+             _RandomAccessIterator __middle,
+             _RandomAccessIterator __last,
+             _Comp __comp) const noexcept {
+    std::partial_sort(std::move(__first), std::move(__middle), std::move(__last), std::move(__comp));
+    return __empty{};
+  }
+};
+
+template <class _ExecutionPolicy>
+struct __partial_sort_copy<__serial_backend_tag, _ExecutionPolicy> {
+  template <class _Policy, class _ForwardIterator, class _RandomAccessIterator, class _Comp>
+  _LIBCPP_HIDE_FROM_ABI optional<_RandomAccessIterator>
+  operator()(_Policy&&,
+             _ForwardIterator __first,
+             _ForwardIterator __last,
+             _RandomAccessIterator __result_first,
+             _RandomAccessIterator __result_last,
+             _Comp __comp) const noexcept {
+    return std::partial_sort_copy(
+        std::move(__first), std::move(__last), std::move(__result_first), std::move(__result_last), std::move(__comp));
   }
 };
 

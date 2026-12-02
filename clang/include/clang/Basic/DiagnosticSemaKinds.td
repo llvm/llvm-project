@@ -1225,6 +1225,9 @@ def warn_pragma_pack_invalid_alignment : Warning<
   InGroup<IgnoredPragmas>;
 def err_pragma_pack_invalid_alignment : Error<
   warn_pragma_pack_invalid_alignment.Summary>;
+def warn_pragma_pack_fpack_struct : Warning<
+  "#pragma pack has no effect with -fpack-struct; ignored">,
+  InGroup<IgnoredPragmas>;
 def warn_pragma_pack_non_default_at_include : Warning<
   "non-default #pragma pack value changes the alignment of struct or union "
   "members in the included file">, InGroup<PragmaPackSuspiciousInclude>,
