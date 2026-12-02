@@ -99,6 +99,30 @@ int main() {
   TEST(character1 == anotherCharacter1);
   TEST(!(character1 == character2));
 
+  // The real and imaginary parts of the same value are different.
+  const auto &complexType{
+      scope.MakeNumericType(TypeCategory::Complex, MakeDefaultIntegerExpr(4))};
+  auto &z{scope.MakeSymbol(Fortran::parser::CharBlock{"z", 1}, {},
+      Fortran::semantics::ObjectEntityDetails{})};
+  z.get<Fortran::semantics::ObjectEntityDetails>().set_type(complexType);
+  Expr<Type<TypeCategory::Complex>> zExpr{
+      Designator<Type<TypeCategory::Complex>>{4, DataRef{z}}};
+  ComplexComponent realPart{false, zExpr};
+  ComplexComponent anotherRealPart{false, zExpr};
+  ComplexComponent imaginaryPart{true, zExpr};
+  TEST(realPart == anotherRealPart);
+  TEST(!(realPart == imaginaryPart));
+
+  // Substrings of separate but identical literals are equal.
+  auto makeLiteralSubstring{[](const std::string &literal) {
+    StaticDataObject::Pointer data{StaticDataObject::Create()};
+    data->set_itemBytes(1).Push(literal);
+    return Substring{
+        std::move(data), MakeSubscriptIntExpr(1), MakeSubscriptIntExpr(1)};
+  }};
+  TEST(makeLiteralSubstring("ab") == makeLiteralSubstring("ab"));
+  TEST(!(makeLiteralSubstring("ab") == makeLiteralSubstring("ac")));
+
   auto asExpr{[](const CoarrayRef &ref) {
     return DefaultIntegerExpr{Designator<DefaultIntegerExpr::Result>{
         defaultIntegerKind, DataRef{ref}}};

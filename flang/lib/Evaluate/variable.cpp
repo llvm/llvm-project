@@ -761,8 +761,18 @@ bool DataRef::operator==(const DataRef &that) const {
   return TestVariableEquality(*this, that);
 }
 bool Substring::operator==(const Substring &that) const {
-  return parent_ == that.parent_ && lower_ == that.lower_ &&
-      upper_ == that.upper_;
+  // Each literal has its own StaticDataObject, so compare their contents.
+  if (const auto *literal{GetParentIf<StaticDataObject::Pointer>()}) {
+    const auto *thatLiteral{that.GetParentIf<StaticDataObject::Pointer>()};
+    if (!thatLiteral ||
+        (*literal)->itemBytes() != (*thatLiteral)->itemBytes() ||
+        (*literal)->data() != (*thatLiteral)->data()) {
+      return false;
+    }
+  } else if (!(parent_ == that.parent_)) {
+    return false;
+  }
+  return lower_ == that.lower_ && upper_ == that.upper_;
 }
 bool ComplexPart::operator==(const ComplexPart &that) const {
   return part_ == that.part_ && complex_ == that.complex_;
