@@ -82,6 +82,10 @@
     ret void
   }
 
+  define void @invariant_multibb_loop() {
+    ret void
+  }
+
   define void @critical_edge() {
     ret void
   }
@@ -628,6 +632,103 @@ body: |
     PseudoBR %bb.2
 
   bb.2:
+    liveins: $v8m2
+    PseudoRET implicit $v8m2
+...
+---
+name: invariant_multibb_loop
+noPhis: true
+body: |
+  ; CHECK-LABEL: name: invariant_multibb_loop
+  ; CHECK: bb.0:
+  ; CHECK-NEXT:   successors: %bb.1(0x80000000)
+  ; CHECK-NEXT:   liveins: $x10, $x11, $x12
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gpr = COPY $x10
+  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gprnox0 = COPY $x11
+  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:gpr = COPY $x12
+  ; CHECK-NEXT:   dead $x0 = PseudoVSETIVLI 8, 209 /* e32, m2, ta, ma */, implicit-def $vl, implicit-def $vtype
+  ; CHECK-NEXT:   $v8m2 = PseudoVMV_V_I_M2 undef $v8m2, 0, 8 /* vl */, 5 /* e32 */, 0 /* tu, mu */, implicit $vl, implicit $vtype
+  ; CHECK-NEXT:   PseudoBR %bb.1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1:
+  ; CHECK-NEXT:   successors: %bb.2(0x40000000), %bb.3(0x40000000)
+  ; CHECK-NEXT:   liveins: $v8m2
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   dead $x0 = PseudoVSETVLIX0X0 killed $x0, 200 /* e16, m1, ta, ma */, implicit-def $vl, implicit-def $vtype, implicit $vl
+  ; CHECK-NEXT:   $v10 = PseudoVLE8_V_MF2 undef $v10, [[COPY]], 8 /* vl */, 3 /* e8 */, 3 /* ta, ma */, implicit $vl, implicit $vtype
+  ; CHECK-NEXT:   early-clobber $v12 = PseudoVSEXT_VF2_M1 undef $v12, $v10, 8 /* vl */, 4 /* e16 */, 3 /* ta, ma */, implicit $vl, implicit $vtype
+  ; CHECK-NEXT:   BNE [[COPY2]], $x0, %bb.2
+  ; CHECK-NEXT:   PseudoBR %bb.3
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.2:
+  ; CHECK-NEXT:   successors: %bb.4(0x80000000)
+  ; CHECK-NEXT:   liveins: $v8m2, $v12
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   $v12 = PseudoVADD_VV_M1 undef $v12, $v12, $v12, 8 /* vl */, 4 /* e16 */, 3 /* ta, ma */, implicit $vl, implicit $vtype
+  ; CHECK-NEXT:   PseudoBR %bb.4
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.3:
+  ; CHECK-NEXT:   successors: %bb.4(0x80000000)
+  ; CHECK-NEXT:   liveins: $v8m2, $v12
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   $v12 = PseudoVSUB_VV_M1 undef $v12, $v12, $v12, 8 /* vl */, 4 /* e16 */, 3 /* ta, ma */, implicit $vl, implicit $vtype
+  ; CHECK-NEXT:   PseudoBR %bb.4
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.4:
+  ; CHECK-NEXT:   successors: %bb.1(0x40000000), %bb.5(0x40000000)
+  ; CHECK-NEXT:   liveins: $v8m2, $v12
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   early-clobber $v8m2 = PseudoVWMACCSU_VV_M1 $v8m2, $v12, $v12, 8 /* vl */, 4 /* e16 */, 3 /* ta, ma */, implicit $vl, implicit $vtype
+  ; CHECK-NEXT:   BNE [[COPY1]], $x0, %bb.1
+  ; CHECK-NEXT:   PseudoBR %bb.5
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.5:
+  ; CHECK-NEXT:   liveins: $v8m2
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   PseudoRET implicit $v8m2
+  bb.0:
+    successors: %bb.1
+    liveins: $x10, $x11, $x12
+
+    %0:gpr = COPY $x10
+    %1:gprnox0 = COPY $x11
+    %2:gpr = COPY $x12
+    $v8m2 = PseudoVMV_V_I_M2 undef $v8m2, 0, 8, 5, 0
+    PseudoBR %bb.1
+
+  bb.1:
+    successors: %bb.2, %bb.3
+    liveins: $v8m2
+
+    $v10 = PseudoVLE8_V_MF2 undef $v10, %0, 8, 3, 3
+    early-clobber $v12 = PseudoVSEXT_VF2_M1 undef $v12, $v10, 8, 4, 3
+    BNE %2, $x0, %bb.2
+    PseudoBR %bb.3
+
+  bb.2:
+    successors: %bb.4
+    liveins: $v8m2, $v12
+
+    $v12 = PseudoVADD_VV_M1 undef $v12, $v12, $v12, 8, 4, 3
+    PseudoBR %bb.4
+
+  bb.3:
+    successors: %bb.4
+    liveins: $v8m2, $v12
+
+    $v12 = PseudoVSUB_VV_M1 undef $v12, $v12, $v12, 8, 4, 3
+    PseudoBR %bb.4
+
+  bb.4:
+    successors: %bb.1, %bb.5
+    liveins: $v8m2, $v12
+
+    early-clobber $v8m2 = PseudoVWMACCSU_VV_M1 $v8m2, $v12, $v12, 8, 4, 3
+    BNE %1, $x0, %bb.1
+    PseudoBR %bb.5
+
+  bb.5:
     liveins: $v8m2
     PseudoRET implicit $v8m2
 ...
