@@ -94,6 +94,7 @@
 ; O2-NEXT:     wasm-cfg-sort
 ; O2-NEXT:     wasm-cfg-stackify
 ; O2-NEXT:     wasm-explicit-locals
+; O2-NEXT:     wasm-remove-zero-local-sets
 ; O2-NEXT:     wasm-lower-br-unless
 ; O2-NEXT:     wasm-peephole
 ; O2-NEXT:     wasm-reg-numbering
