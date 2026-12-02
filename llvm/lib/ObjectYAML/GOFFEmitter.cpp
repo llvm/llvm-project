@@ -291,25 +291,26 @@ void GOFFState::writeESD(const GOFFYAML::ESDRecord &Sym) {
 
   // 69 bytes of fixed fields (after the 3 byte record prefix), then the name.
   GW.makeNewRecord(GOFF::RT_ESD, 69 + Name.size());
-  GW << binaryBe(static_cast<uint8_t>(Sym.SymbolType)) // Symbol type.
-     << binaryBe(Sym.ESDID)                            // ESDID.
-     << binaryBe(Sym.ParentESDID.value_or(0))          // Parent ESDID.
-     << zeros(4)                                       // Reserved.
-     << binaryBe(Sym.Offset.value_or(0))               // Offset.
-     << zeros(4)                                       // Reserved.
-     << binaryBe(Sym.Length.value_or(0))               // Length.
+  GW << binaryBe(static_cast<uint8_t>(Sym.SymbolType))   // Symbol type.
+     << binaryBe(Sym.ESDID)                              // ESDID.
+     << binaryBe(Sym.ParentESDID.value_or(0))            // Parent ESDID.
+     << zeros(4)                                         // Reserved.
+     << binaryBe(Sym.Offset.value_or(0))                 // Offset.
+     << zeros(4)                                         // Reserved.
+     << binaryBe(Sym.Length.value_or(0))                 // Length.
      << binaryBe(Sym.ExtendedAttributeESDID.value_or(0)) // Extended attributes.
-     << binaryBe(Sym.ExtendedAttributeDataOffset.value_or(0)) // Extended attributes data offset.
-     << zeros(4)                                       // Reserved.
-     << binaryBe(valueOf<uint8_t>(Sym.NameSpace))      // Name space ID.
-     << binaryBe(static_cast<uint8_t>(SymFlags))       // Flags.
-     << binaryBe(Sym.FillByteValue.value_or(0))        // Fill byte value.
-     << zeros(1)                                       // Reserved.
-     << binaryBe(Sym.ADAESDID.value_or(0))             // ADA ESDID.
-     << binaryBe(Sym.SortPriority.value_or(0))         // Sort priority.
-     << zeros(8);                                      // Reserved.
+     << binaryBe(Sym.ExtendedAttributeDataOffset.value_or(
+            0))  // Extended attributes data offset.
+     << zeros(4) // Reserved.
+     << binaryBe(valueOf<uint8_t>(Sym.NameSpace)) // Name space ID.
+     << binaryBe(static_cast<uint8_t>(SymFlags))  // Flags.
+     << binaryBe(Sym.FillByteValue.value_or(0))   // Fill byte value.
+     << zeros(1)                                  // Reserved.
+     << binaryBe(Sym.ADAESDID.value_or(0))        // ADA ESDID.
+     << binaryBe(Sym.SortPriority.value_or(0))    // Sort priority.
+     << zeros(8);                                 // Reserved.
   for (const GOFF::Flags &Attr : BA.Attr)
-    GW << binaryBe(static_cast<uint8_t>(Attr)); // Behavioral attributes.
+    GW << binaryBe(static_cast<uint8_t>(Attr));      // Behavioral attributes.
   GW << binaryBe(static_cast<uint16_t>(Name.size())) // Name length.
      << Name;                                        // Name.
 }
