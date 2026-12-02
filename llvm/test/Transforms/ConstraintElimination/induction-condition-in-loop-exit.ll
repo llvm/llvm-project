@@ -889,8 +889,7 @@ define void @latch_cmp_outer_phi_first_operand(i64 %n) {
 ; CHECK-NEXT:    br i1 [[O_POS]], label %[[INNER:.*]], label %[[EXIT:.*]]
 ; CHECK:       [[INNER]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[OUTER]] ], [ [[I_NEXT:%.*]], %[[INNER]] ]
-; CHECK-NEXT:    [[T:%.*]] = icmp ult i64 [[I]], [[O]]
-; CHECK-NEXT:    call void @use(i1 [[T]])
+; CHECK-NEXT:    call void @use(i1 true)
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw i64 [[I]], 1
 ; CHECK-NEXT:    [[C:%.*]] = icmp ugt i64 [[O]], [[I_NEXT]]
 ; CHECK-NEXT:    br i1 [[C]], label %[[INNER]], label %[[OUTER_LATCH]]
