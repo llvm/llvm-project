@@ -255,7 +255,7 @@ def ParallelOp : OpenMP_Op<"parallel", traits = [
   let hasRegionVerifier = 1;
 }
 
-def TerminatorOp : OpenMP_Op<"terminator", [Terminator, Pure]> {
+def TerminatorOp : OpenMP_Op<"terminator", [Terminator, Pure, RegionBranchTerminatorOpInterface]> {
   let summary = "terminator for OpenMP regions";
   let description = [{
     A terminator operation for regions that appear in the body of OpenMP
@@ -1413,6 +1413,18 @@ def MapBoundsOp : OpenMP_Op<"map.bounds",
     requirement in data clauses - since a `lower_bound` of 0 means looking
     at data at the zero offset from pointer.
 
+    For target-update translation, bounds are ordered from fastest to slowest
+    varying dimension. With `stride_in_bytes`, `stride` is the byte distance
+    between adjacent elements of that source dimension, including any faster
+    varying dimensions. Otherwise strides are measured in scalar elements.
+    When the mapped type is a nested LLVM array, translation reconstructs the
+    physical element strides from its complete shape; this also supports
+    existing static-array bounds that carry unit strides. When only the scalar
+    element type is available, each explicit element stride must already
+    include the complete source extents of faster varying dimensions. Selected
+    section lengths must not replace those source extents when computing a
+    physical stride. Explicit byte strides take precedence over the type shape.
+
     This operation must have an `upper_bound` or `extent` (or both are allowed -
     but not checked for consistency). When the source language's arrays are
     not zero-based, the `start_idx` must specify the zero-position index.
@@ -1538,7 +1550,8 @@ def MapInfoOp : OpenMP_Op<"map.info", [AttrSizedOperandSegments]> {
 //===---------------------------------------------------------------------===//
 
 def TargetDataOp: OpenMP_Op<"target_data", traits = [
-    AttrSizedOperandSegments, DeclareOpInterfaceMethods<ComposableOpInterface>
+    AttrSizedOperandSegments, DeclareOpInterfaceMethods<ComposableOpInterface>,
+    DeclareOpInterfaceMethods<RegionBranchOpInterface>
   ], clauses = [
     OpenMP_DeviceClause, OpenMP_IfClause, OpenMP_MapClause,
     OpenMP_UseDeviceAddrClause, OpenMP_UseDevicePtrClause
@@ -1701,8 +1714,10 @@ def TargetUpdateOp: OpenMP_Op<"target_update", traits = [
 
 def TargetOp : OpenMP_Op<"target", traits = [
     AttrSizedOperandSegments, BlockArgOpenMPOpInterface,
-    DeclareOpInterfaceMethods<ComposableOpInterface>, IsolatedFromAbove,
-    OutlineableOpenMPOpInterface
+    DeclareOpInterfaceMethods<ComposableOpInterface>,
+    DeclareOpInterfaceMethods<RegionBranchOpInterface,
+      ["getEntrySuccessorOperands", "getSuccessorInputs"]>,
+    IsolatedFromAbove, OutlineableOpenMPOpInterface
   ], clauses = [
     // TODO: Complete clause list (defaultmap, uses_allocators).
     OpenMP_AllocateClause, OpenMP_DependClause, OpenMP_DeviceClause,
@@ -1838,6 +1853,11 @@ def CriticalOp : OpenMP_Op<"critical", [
   }];
 
   let arguments = (ins OptionalAttr<FlatSymbolRefAttr>:$name);
+
+  let builders = [
+    OpBuilder<(ins "FlatSymbolRefAttr":$name,
+      "function_ref<void(OpBuilder &, Location)>":$bodyBuilder)>
+  ];
 
   let assemblyFormat = [{
     (`(` $name^ `)`)? $region attr-dict
@@ -2182,7 +2202,8 @@ def AtomicCompareOp : OpenMP_Op<"atomic.compare", traits = [
 //===----------------------------------------------------------------------===//
 
 def ThreadprivateOp : OpenMP_Op<"threadprivate",
-                                [AllTypesMatch<["sym_addr", "tls_addr"]>]> {
+                                [AllTypesMatch<["sym_addr", "tls_addr"]>,
+                                DeclareOpInterfaceMethods<MemoryEffectsOpInterface>]> {
   let summary = "threadprivate directive";
   let description = [{
     The threadprivate directive specifies that variables are replicated, with
