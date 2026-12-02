@@ -12,6 +12,7 @@
 #include "AArch64SMEAttributes.h"
 #include "MCTargetDesc/AArch64AddressingModes.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/bit.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
@@ -7566,27 +7567,27 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
              Mask, 3, SrcTy->getElementCount().getKnownMinValue() * 2)))
       return LT.first;
 
-    unsigned TpNumElts = Mask.size();
     unsigned LTNumElts = LT.second.getVectorNumElements();
-    unsigned NumVecs = (TpNumElts + LTNumElts - 1) / LTNumElts;
     VectorType *NTp = VectorType::get(SrcTy->getScalarType(),
                                       LT.second.getVectorElementCount());
     InstructionCost Cost;
-    std::map<std::tuple<unsigned, unsigned, SmallVector<int>>, InstructionCost>
-        PreviousCosts;
-    for (unsigned N = 0; N < NumVecs; N++) {
-      SmallVector<int> NMask;
-      // Split the existing mask into chunks of size LTNumElts. Track the source
-      // sub-vectors to ensure the result has at most 2 inputs.
+    SmallDenseSet<ArrayRef<int>> SeenMasks;
+    while (!Mask.empty()) {
+      ArrayRef<int> SubMask = Mask.take_front(LTNumElts);
+      Mask = Mask.drop_front(SubMask.size());
+      // Compare original lane indices so every source register is represented.
+      // A short final chunk is implicitly padded with poison.
+      while (!SubMask.empty() && SubMask.back() == PoisonMaskElem)
+        SubMask = SubMask.drop_back();
+      if (!SeenMasks.insert(SubMask).second)
+        continue;
+
+      SmallVector<int> NMask(SubMask);
       unsigned Source1 = -1U, Source2 = -1U;
       unsigned NumSources = 0;
-      for (unsigned E = 0; E < LTNumElts; E++) {
-        int MaskElt = (N * LTNumElts + E < TpNumElts) ? Mask[N * LTNumElts + E]
-                                                      : PoisonMaskElem;
-        if (MaskElt < 0) {
-          NMask.push_back(PoisonMaskElem);
+      for (int &MaskElt : NMask) {
+        if (MaskElt < 0)
           continue;
-        }
 
         // Calculate which source from the input this comes from and whether it
         // is new to us.
@@ -7601,36 +7602,20 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
           NumSources++;
         }
 
-        // Add to the new mask. For the NumSources>2 case these are not correct,
-        // but are only used for the modular lane number.
-        if (Source == Source1)
-          NMask.push_back(MaskElt % LTNumElts);
-        else if (Source == Source2)
-          NMask.push_back(MaskElt % LTNumElts + LTNumElts);
-        else
-          NMask.push_back(MaskElt % LTNumElts);
+        MaskElt %= LTNumElts;
+        if (Source == Source2)
+          MaskElt += LTNumElts;
       }
-      // Check if we have already generated this sub-shuffle, which means we
-      // will have already generated the output. For example a <16 x i32> splat
-      // will be the same sub-splat 4 times, which only needs to be generated
-      // once and reused.
-      auto Result =
-          PreviousCosts.insert({std::make_tuple(Source1, Source2, NMask), 0});
-      // Check if it was already in the map (already costed).
-      if (!Result.second)
-        continue;
+      NMask.resize(LTNumElts, PoisonMaskElem);
       // If the sub-mask has at most 2 input sub-vectors then re-cost it using
       // getShuffleCost. If not then cost it using the worst case as the number
       // of element moves into a new vector.
-      InstructionCost NCost =
-          NumSources <= 2
-              ? getShuffleCost(NumSources <= 1 ? TTI::SK_PermuteSingleSrc
-                                               : TTI::SK_PermuteTwoSrc,
-                               NTp, NTp, CostKind, NMask, 0, nullptr, Args,
-                               CtxI)
-              : LTNumElts;
-      Result.first->second = NCost;
-      Cost += NCost;
+      Cost += NumSources <= 2
+                  ? getShuffleCost(NumSources <= 1 ? TTI::SK_PermuteSingleSrc
+                                                   : TTI::SK_PermuteTwoSrc,
+                                   NTp, NTp, CostKind, NMask, 0, nullptr, Args,
+                                   CtxI)
+                  : LTNumElts;
     }
     return Cost;
   }

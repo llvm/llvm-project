@@ -492,6 +492,19 @@ define void @multipart() {
 }
 
 
+define void @multipart_three_sources(<16 x i32> %v, <7 x i32> %a, <7 x i32> %b) {
+; CHECK-LABEL: 'multipart_three_sources'
+; CHECK-NEXT:  Cost Model: Found costs of 8 for: %distinct = shufflevector <16 x i32> %v, <16 x i32> poison, <8 x i32> <i32 0, i32 4, i32 8, i32 3, i32 0, i32 4, i32 12, i32 3>
+; CHECK-NEXT:  Cost Model: Found costs of 4 for: %repeated = shufflevector <7 x i32> %a, <7 x i32> %b, <7 x i32> <i32 0, i32 4, i32 8, i32 poison, i32 0, i32 4, i32 8>
+; CHECK-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret void
+;
+  ; The chunks read lane zero from different third source registers.
+  %distinct = shufflevector <16 x i32> %v, <16 x i32> poison, <8 x i32> <i32 0, i32 4, i32 8, i32 3, i32 0, i32 4, i32 12, i32 3>
+  ; Padding the last chunk with one poison lane reproduces the first chunk.
+  %repeated = shufflevector <7 x i32> %a, <7 x i32> %b, <7 x i32> <i32 0, i32 4, i32 8, i32 poison, i32 0, i32 4, i32 8>
+  ret void
+}
+
 define void @vst3(ptr %p) {
 ; CHECK-LABEL: 'vst3'
 ; CHECK-NEXT:  Cost Model: Found costs of 8 for: %v8i8 = shufflevector <4 x i8> undef, <4 x i8> undef, <6 x i32> <i32 0, i32 2, i32 4, i32 1, i32 3, i32 5>
