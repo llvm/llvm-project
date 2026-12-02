@@ -4016,8 +4016,8 @@ TEST_F(ValueTrackingTest, ComputeConstantRange) {
     EXPECT_EQ(0xffffffff, CR2.getUpper());
 
     // Check the depth cutoff results in a conservative result (full set) by
-    // passing Depth == MaxDepth == 6.
-    ConstantRange CR3 = computeConstantRange(X2, /*ForSigned=*/false, SQ, 6);
+    // passing Depth == 0.
+    ConstantRange CR3 = computeConstantRange(X2, /*ForSigned=*/false, SQ, 0);
     EXPECT_TRUE(CR3.isFullSet());
   }
   {

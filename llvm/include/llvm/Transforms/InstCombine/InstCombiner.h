@@ -464,37 +464,38 @@ public:
   virtual Instruction *eraseInstFromFunction(Instruction &I) = 0;
 
   void computeKnownBits(const Value *V, KnownBits &Known,
-                        const Instruction *CtxI, unsigned Depth = 0) const {
+                        const Instruction *CtxI,
+                        unsigned Depth = MaxAnalysisRecursionDepth) const {
     llvm::computeKnownBits(V, Known, SQ.getWithInstruction(CtxI), Depth);
   }
 
   KnownBits computeKnownBits(const Value *V, const Instruction *CtxI,
-                             unsigned Depth = 0) const {
+                             unsigned Depth = MaxAnalysisRecursionDepth) const {
     return llvm::computeKnownBits(V, SQ.getWithInstruction(CtxI), Depth);
   }
 
   bool isKnownToBeAPowerOfTwo(const Value *V, bool OrZero = false,
                               const Instruction *CtxI = nullptr,
-                              unsigned Depth = 0) {
+                              unsigned Depth = MaxAnalysisRecursionDepth) {
     return llvm::isKnownToBeAPowerOfTwo(V, OrZero, SQ.getWithInstruction(CtxI),
                                         Depth);
   }
 
   bool MaskedValueIsZero(const Value *V, const APInt &Mask,
                          const Instruction *CtxI = nullptr,
-                         unsigned Depth = 0) const {
+                         unsigned Depth = MaxAnalysisRecursionDepth) const {
     return llvm::MaskedValueIsZero(V, Mask, SQ.getWithInstruction(CtxI), Depth);
   }
 
-  unsigned computeNumSignBits(const Value *Op,
-                              const Instruction *CtxI = nullptr,
-                              unsigned Depth = 0) const {
+  unsigned
+  computeNumSignBits(const Value *Op, const Instruction *CtxI = nullptr,
+                     unsigned Depth = MaxAnalysisRecursionDepth) const {
     return llvm::computeNumSignBits(Op, SQ.getWithInstruction(CtxI), Depth);
   }
 
-  unsigned ComputeMaxSignificantBits(const Value *Op,
-                                     const Instruction *CtxI = nullptr,
-                                     unsigned Depth = 0) const {
+  unsigned
+  ComputeMaxSignificantBits(const Value *Op, const Instruction *CtxI = nullptr,
+                            unsigned Depth = MaxAnalysisRecursionDepth) const {
     return llvm::ComputeMaxSignificantBits(Op, SQ.getWithInstruction(CtxI),
                                            Depth);
   }
@@ -549,10 +550,10 @@ public:
                                              SQ.getWithInstruction(CtxI));
   }
 
-  virtual bool SimplifyDemandedBits(Instruction *I, unsigned OpNo,
-                                    const APInt &DemandedMask, KnownBits &Known,
-                                    const SimplifyQuery &Q,
-                                    unsigned Depth = 0) = 0;
+  virtual bool
+  SimplifyDemandedBits(Instruction *I, unsigned OpNo, const APInt &DemandedMask,
+                       KnownBits &Known, const SimplifyQuery &Q,
+                       unsigned Depth = MaxAnalysisRecursionDepth) = 0;
 
   bool SimplifyDemandedBits(Instruction *I, unsigned OpNo,
                             const APInt &DemandedMask, KnownBits &Known) {
