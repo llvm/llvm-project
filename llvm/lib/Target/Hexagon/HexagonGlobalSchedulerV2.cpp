@@ -3073,14 +3073,15 @@ bool GreedyPullup::canCauseInterlockStall(MIInstIterType DestBundle,
         for (MCRegAliasIterator AI(TrueRegs[RegIdx], TRI, true);
              AI.isValid() && UseIdx == -1; ++AI)
           UseIdx = SrcMI->findRegisterUseOperandIdx(*AI, /*TRI=*/nullptr);
-        std::optional<unsigned> Latency =
+        std::optional<unsigned> OpLatency =
             QII->getOperandLatency(II, *DepTruePrev, DefIdx, *SrcMI, UseIdx);
-        if (!Latency) {
+        if (!OpLatency) {
           ++RegIdx;
           continue;
         }
-        Latency = MF.getSubtarget<HexagonSubtarget>().updateLatency(
-            *SrcMI, const_cast<MachineInstr &>(*DepTruePrev), false, *Latency);
+        int Latency = MF.getSubtarget<HexagonSubtarget>().updateLatency(
+            *SrcMI, const_cast<MachineInstr &>(*DepTruePrev), false,
+            *OpLatency);
         if (Latency > 1) {
           PrevOK = false;
           break;
