@@ -177,9 +177,6 @@ static bool resolveSymbols(llvm::sys::DynamicLibrary &Lib, const char *Name) {
 
       ODBG(OLDT_Init) << "Symbol '" << Sym
                       << "' is optional, continue without it";
-      // Leave the API as nullptr, should be guarded with
-      // api_helper::canCall<>()
-      *dlwrap::pointer(I) = nullptr;
       continue;
     }
 
