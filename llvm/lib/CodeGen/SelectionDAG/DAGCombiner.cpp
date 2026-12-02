@@ -8005,12 +8005,13 @@ SDValue DAGCombiner::visitAND(SDNode *N) {
         // type
         if (Splat->getAPIntValue().isMask(MemVT.getScalarSizeInBits())) {
           // The pass-through lanes need the same zero extension. When the load
-          // is frozen, freeze the pass-through too, so that a poison lane still
-          // gets zero upper bits. An undef pass-through needs no freeze, as the
-          // AND folds it to zero.
+          // is frozen, freeze the pass-through first, so that a poison lane
+          // still gets zero upper bits. A frozen undef or poison pass-through
+          // can take any value, so use zero instead.
           SDValue PassThru = MLoad->getPassThru();
-          if (Frozen && !PassThru.isUndef())
-            PassThru = DAG.getFreeze(PassThru);
+          if (Frozen)
+            PassThru = PassThru.isUndef() ? DAG.getConstant(0, DL, VT)
+                                          : DAG.getFreeze(PassThru);
           PassThru = DAG.getNode(ISD::AND, DL, VT, PassThru, N1);
           SDValue NewLoad = DAG.getMaskedLoad(
               VT, DL, MLoad->getChain(), MLoad->getBasePtr(),
@@ -17669,12 +17670,13 @@ SDValue DAGCombiner::visitSIGN_EXTEND_INREG(SDNode *N) {
         TLI.isLoadLegal(VT, ExtVT, Ld->getAlign(), Ld->getAddressSpace(),
                         ISD::SEXTLOAD, false)) {
       // The pass-through lanes need the same sign extension. When the load is
-      // frozen, freeze the pass-through too, so that a poison lane still gets
-      // sign-extended upper bits. An undef pass-through needs no freeze, as the
-      // extension folds it to zero.
+      // frozen, freeze the pass-through first, so that a poison lane still gets
+      // sign-extended upper bits. A frozen undef or poison pass-through can
+      // take any value, so use zero instead.
       SDValue PassThru = Ld->getPassThru();
-      if (Frozen && !PassThru.isUndef())
-        PassThru = DAG.getFreeze(PassThru);
+      if (Frozen)
+        PassThru = PassThru.isUndef() ? DAG.getConstant(0, DL, VT)
+                                      : DAG.getFreeze(PassThru);
       PassThru = DAG.getNode(ISD::SIGN_EXTEND_INREG, DL, VT, PassThru, N1);
       SDValue ExtMaskedLoad = DAG.getMaskedLoad(
           VT, DL, Ld->getChain(), Ld->getBasePtr(), Ld->getOffset(),
