@@ -15,6 +15,8 @@
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Memory.h"
 #include "llvm/Support/TimeProfiler.h"
+#include <memory>
+#include <new>
 #include <system_error>
 
 #if !defined(_MSC_VER) && !defined(__MINGW32__)
@@ -27,6 +29,23 @@ using namespace llvm;
 using namespace llvm::sys;
 
 namespace {
+#ifdef __MVS__
+// mmap() fails with EDC5157I on z/OS in some configurations, even for
+// anonymous mappings, so back in-memory buffers with the heap instead.
+class MemoryStorage {
+public:
+  MemoryStorage() = default;
+  explicit MemoryStorage(size_t Size)
+      : Data(new (std::nothrow) uint8_t[Size]()) {}
+  void *base() const { return Data.get(); }
+
+private:
+  std::unique_ptr<uint8_t[]> Data;
+};
+#else
+using MemoryStorage = OwningMemoryBlock;
+#endif
+
 // A FileOutputBuffer which creates a temporary file in the same directory
 // as the final output file. The final output file is atomically replaced
 // with the temporary file on commit().
@@ -75,9 +94,9 @@ private:
 // output file on commit(). This is used only when we cannot use OnDiskBuffer.
 class InMemoryBuffer : public FileOutputBuffer {
 public:
-  InMemoryBuffer(StringRef Path, MemoryBlock Buf, std::size_t BufSize,
+  InMemoryBuffer(StringRef Path, MemoryStorage Buf, std::size_t BufSize,
                  unsigned Mode)
-      : FileOutputBuffer(Path), Buffer(Buf), BufferSize(BufSize),
+      : FileOutputBuffer(Path), Buffer(std::move(Buf)), BufferSize(BufSize),
         Mode(Mode) {}
 
   uint8_t *getBufferStart() const override { return (uint8_t *)Buffer.base(); }
@@ -108,7 +127,7 @@ public:
 
 private:
   // Buffer may actually contain a larger memory block than BufferSize
-  OwningMemoryBlock Buffer;
+  MemoryStorage Buffer;
   size_t BufferSize;
   unsigned Mode;
 };
@@ -116,12 +135,19 @@ private:
 
 static Expected<std::unique_ptr<InMemoryBuffer>>
 createInMemoryBuffer(StringRef Path, size_t Size, unsigned Mode) {
+#ifdef __MVS__
+  MemoryStorage MB(Size);
+  if (!MB.base())
+    return errorCodeToError(make_error_code(errc::not_enough_memory));
+  return std::make_unique<InMemoryBuffer>(Path, std::move(MB), Size, Mode);
+#else
   std::error_code EC;
   MemoryBlock MB = Memory::allocateMappedMemory(
       Size, nullptr, sys::Memory::MF_READ | sys::Memory::MF_WRITE, EC);
   if (EC)
     return errorCodeToError(EC);
-  return std::make_unique<InMemoryBuffer>(Path, MB, Size, Mode);
+  return std::make_unique<InMemoryBuffer>(Path, MemoryStorage(MB), Size, Mode);
+#endif
 }
 
 static Expected<std::unique_ptr<FileOutputBuffer>>
