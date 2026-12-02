@@ -118,11 +118,28 @@ static Error diagnoseSemanticType(const SemanticSignatureElement &E) {
         (E.CompType != ElementType::I32 && E.CompType != ElementType::U32))
       return signatureError("SV_IsFrontFace requires a scalar 32-bit integer");
     break;
+  case dxbc::PSV::SemanticKind::Coverage:
+    if (E.Rows != 1 || E.Cols != 1 || E.CompType != ElementType::U32)
+      return signatureError(
+          "SV_Coverage requires a scalar 32-bit unsigned integer");
+    break;
   case dxbc::PSV::SemanticKind::StencilRef:
     if (E.Rows != 1 || E.Cols != 1 ||
         (E.CompType != ElementType::U16 && E.CompType != ElementType::U32))
       return signatureError(
           "SV_StencilRef requires a scalar 16- or 32-bit unsigned integer");
+    break;
+  case dxbc::PSV::SemanticKind::ViewPortArrayIndex:
+    if (E.Rows != 1 || E.Cols != 1 ||
+        (E.CompType != ElementType::U16 && E.CompType != ElementType::U32))
+      return signatureError("SV_ViewportArrayIndex requires a scalar 16- or "
+                            "32-bit unsigned integer");
+    break;
+  case dxbc::PSV::SemanticKind::RenderTargetArrayIndex:
+    if (E.Rows != 1 || E.Cols != 1 ||
+        (E.CompType != ElementType::U16 && E.CompType != ElementType::U32))
+      return signatureError("SV_RenderTargetArrayIndex requires a scalar 16- "
+                            "or 32-bit unsigned integer");
     break;
   case dxbc::PSV::SemanticKind::Barycentrics:
     if (E.Rows != 1 || E.Cols != 3 ||
@@ -163,9 +180,22 @@ static Error diagnoseSemanticIndex(const SemanticSignatureElement &E) {
     if (E.SemanticIndices.front() != 0)
       return signatureError("SV_IsFrontFace requires semantic index 0");
     break;
+  case dxbc::PSV::SemanticKind::Coverage:
+    if (E.SemanticIndices.front() != 0)
+      return signatureError("SV_Coverage requires semantic index 0");
+    break;
   case dxbc::PSV::SemanticKind::StencilRef:
     if (E.SemanticIndices.front() != 0)
       return signatureError("SV_StencilRef requires semantic index 0");
+    break;
+  case dxbc::PSV::SemanticKind::ViewPortArrayIndex:
+    if (E.SemanticIndices.front() != 0)
+      return signatureError("SV_ViewportArrayIndex requires semantic index 0");
+    break;
+  case dxbc::PSV::SemanticKind::RenderTargetArrayIndex:
+    if (E.SemanticIndices.front() != 0)
+      return signatureError(
+          "SV_RenderTargetArrayIndex requires semantic index 0");
     break;
   default:
     break;
@@ -589,6 +619,12 @@ static dxbc::D3DSystemValue getSystemValue(dxbc::PSV::SemanticKind Kind) {
     return dxbc::D3DSystemValue::PrimitiveID;
   case KindTy::StencilRef:
     return dxbc::D3DSystemValue::StencilRef;
+  case KindTy::ViewPortArrayIndex:
+    return dxbc::D3DSystemValue::ViewPortArrayIndex;
+  case KindTy::Coverage:
+    return dxbc::D3DSystemValue::Coverage;
+  case KindTy::RenderTargetArrayIndex:
+    return dxbc::D3DSystemValue::RenderTargetArrayIndex;
   default:
     llvm_unreachable("validated vertex/pixel signature semantic");
   }
@@ -627,6 +663,12 @@ static StringRef getContainerSemanticName(const SemanticSignatureElement &E) {
     return "SV_PrimitiveID";
   case Kind::StencilRef:
     return "SV_StencilRef";
+  case Kind::ViewPortArrayIndex:
+    return "SV_ViewportArrayIndex";
+  case Kind::Coverage:
+    return "SV_Coverage";
+  case Kind::RenderTargetArrayIndex:
+    return "SV_RenderTargetArrayIndex";
   default:
     llvm_unreachable("validated vertex/pixel signature semantic");
   }

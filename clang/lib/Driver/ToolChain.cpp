@@ -48,7 +48,6 @@
 #include "llvm/TargetParser/AArch64TargetParser.h"
 #include "llvm/TargetParser/AMDGPUTargetParser.h"
 #include "llvm/TargetParser/RISCVISAInfo.h"
-#include "llvm/TargetParser/TargetParser.h"
 #include "llvm/TargetParser/Triple.h"
 #include <cassert>
 #include <cstddef>
@@ -440,8 +439,13 @@ static void getRISCVMultilibFlags(const Driver &D, const llvm::Triple &Triple,
   // Canonicalize arch for easier matching
   auto ISAInfo = llvm::RISCVISAInfo::parseArchString(
       Arch, /*EnableExperimentalExtensions*/ true);
-  if (!llvm::errorToBool(ISAInfo.takeError()))
+  if (ISAInfo)
     Result.push_back("-march=" + (*ISAInfo)->toString());
+  else
+    handleAllErrors(ISAInfo.takeError(), [&](llvm::StringError &ErrMsg) {
+      D.Diag(diag::err_drv_invalid_riscv_arch_name)
+          << Arch << ErrMsg.getMessage();
+    });
 
   Result.push_back(("-mabi=" + riscv::getRISCVABI(Args, Triple)).str());
 
