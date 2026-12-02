@@ -12854,8 +12854,7 @@ private:
       // are not visible) proves nothing about itself, unless its memory is
       // already known to be constrained (e.g., a kernel argument).
       if (&V == &getAssociatedValue() && !isKnown(IS_LOCALLY_CONSTRAINED) &&
-          (getPositionKind() == IRP_FLOAT ||
-           getPositionKind() == IRP_ARGUMENT))
+          (getPositionKind() == IRP_FLOAT || getPositionKind() == IRP_ARGUMENT))
         return false;
       const auto *IsInvariantLoadPointer =
           A.getOrCreateAAFor<AAInvariantLoadPointer>(IRPosition::value(V), this,
