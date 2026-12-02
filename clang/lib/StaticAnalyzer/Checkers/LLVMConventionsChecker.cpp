@@ -197,8 +197,8 @@ static bool IsPartOfAST(const CXXRecordDecl *R) {
     return true;
 
   auto IsPartOfASTBase = [](const CXXBaseSpecifier &BS) {
-    const auto *baseD = BS.getType()->getAsCXXRecordDecl();
-    return baseD && IsPartOfAST(baseD);
+    const auto *BaseD = BS.getType()->getAsCXXRecordDecl();
+    return BaseD && IsPartOfAST(BaseD);
   };
   return llvm::any_of(R->bases(), IsPartOfASTBase);
 }
