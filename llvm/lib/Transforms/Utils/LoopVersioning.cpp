@@ -69,11 +69,17 @@ void LoopVersioning::versionLoop(
   BasicBlock *RuntimeCheckBB = VersionedLoop->getLoopPreheader();
   const auto &RtPtrChecking = *LAI.getRuntimePointerChecking();
 
-  SCEVExpander Exp2(*RtPtrChecking.getSE(), "induction");
+  // Both checks are expanded before either is tested, and the expressions may
+  // only be valid if the SCEV predicates hold (e.g. a divisor that is non-zero
+  // only when a symbolic stride is 1). Use SafeDivisorMode so they cannot
+  // cause UB.
+  SCEVExpander Exp2(*RtPtrChecking.getSE(), "induction",
+                    /*PreserveLCSSA=*/true, /*SafeDivisorMode=*/true);
   MemRuntimeCheck = addRuntimeChecks(RuntimeCheckBB->getTerminator(),
                                      VersionedLoop, AliasChecks, Exp2);
 
-  SCEVExpander Exp(*SE, "scev.check");
+  SCEVExpander Exp(*SE, "scev.check", /*PreserveLCSSA=*/true,
+                   /*SafeDivisorMode=*/true);
   SCEVRuntimeCheck =
       Exp.expandCodeForPredicate(&Preds, RuntimeCheckBB->getTerminator());
 
