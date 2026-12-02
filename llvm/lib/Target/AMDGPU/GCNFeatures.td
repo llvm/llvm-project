@@ -1343,6 +1343,12 @@ defm TransF16ToPartialVGPRWriteHazard : AMDGPUSubtargetFeature<"trans-f16-to-par
   /*GenPredicate=*/0
 >;
 
+defm VOPDSGPRFwdHazard : AMDGPUSubtargetFeature<"vopd-sgpr-fwd-hazard",
+  "Hazard when a recent scalar write of the high half of a 64-bit SGPR source "
+  "of a VOPD is forwarded to it",
+  /*GenPredicate=*/0
+>;
+
 defm SALUFloatInsts : AMDGPUSubtargetFeature<"salu-float",
   "Has SALU floating point instructions"
 >;
@@ -2618,6 +2624,7 @@ def FeatureISAVersion12_50_Common : FeatureSet<
 def FeatureISAVersion12_50_STRICT : FeatureSet<
   !listconcat(FeatureISAVersion12_50_Common.Features,
   [FeatureVOPD3F64OPYSrcHazard,
+   FeatureVOPDSGPRFwdHazard,
    FeatureGFX1250_STRICT,
    FeatureAddressableLocalMemorySize327680,
    FeatureLDSAllocGranularity2048,
@@ -2657,6 +2664,7 @@ def FeatureISAVersion12_50_STRICT : FeatureSet<
 def FeatureISAVersion12_50 : FeatureSet<
   !listconcat(FeatureISAVersion12_50_Common.Features,
   [FeatureVOPD3F64OPYSrcHazard,
+   FeatureVOPDSGPRFwdHazard,
    FeatureAddressableLocalMemorySize327680,
    FeatureLDSAllocGranularity2048,
    FeatureLDSEncodingGranularity2048,
@@ -2699,6 +2707,7 @@ def FeatureISAVersion12_50 : FeatureSet<
 def FeatureISAVersion12_51 : FeatureSet<
   !listconcat(FeatureISAVersion12_50_Common.Features,
   [FeatureVOPD3F64OPYSrcHazard,
+   FeatureVOPDSGPRFwdHazard,
    FeatureAddressableLocalMemorySize327680,
    FeatureLDSAllocGranularity2048,
    FeatureLDSEncodingGranularity2048,
@@ -2745,6 +2754,7 @@ def FeatureISAVersion12_Generic: FeatureSet<
 def FeatureISAVersion12_5_Generic: FeatureSet<
   !listconcat(FeatureISAVersion12_50_Common.Features,
   [FeatureVOPD3F64OPYSrcHazard,
+   FeatureVOPDSGPRFwdHazard,
    FeatureAddressableLocalMemorySize327680,
    FeatureLDSAllocGranularity2048,
    FeatureLDSEncodingGranularity2048,
