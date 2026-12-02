@@ -39,4 +39,23 @@ extern "C" int *__errno_location();
 
 #define errno (*__errno_location())
 
+namespace __sanitizer {
+
+// Saves errno on construction and restores it on destruction. Use around
+// libc calls that may fail with an unrelated errno on paths that run inside
+// user code (e.g. printing a report from an instrumentation callback).
+class ScopedPreserveErrno {
+ public:
+  ScopedPreserveErrno() : saved_errno_(errno) {}
+  ~ScopedPreserveErrno() { errno = saved_errno_; }
+
+ private:
+  int saved_errno_;
+
+  ScopedPreserveErrno(const ScopedPreserveErrno&) = delete;
+  void operator=(const ScopedPreserveErrno&) = delete;
+};
+
+}  // namespace __sanitizer
+
 #endif  // SANITIZER_ERRNO_H

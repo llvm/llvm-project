@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "sanitizer_common.h"
+#include "sanitizer_errno.h"
 #include "sanitizer_file.h"
 #include "sanitizer_flags.h"
 #include "sanitizer_procmaps.h"
@@ -72,6 +73,9 @@ void ReportErrorSummary(const char *error_type, const AddressInfo &info,
 bool ReportFile::SupportsColors() {
   SpinMutexLock l(mu);
   ReopenIfNecessary();
+  // isatty() sets errno (ENOTTY) when the report file is not a terminal, and
+  // reports may be printed from within user code.
+  ScopedPreserveErrno preserve_errno;
   return SupportsColoredOutput(fd);
 }
 
