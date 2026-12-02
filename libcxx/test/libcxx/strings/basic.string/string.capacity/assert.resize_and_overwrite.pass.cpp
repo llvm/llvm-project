@@ -8,8 +8,8 @@
 
 // REQUIRES: std-at-least-c++23
 // REQUIRES: can-test-hardening-assertions-fast
-// Execution would continue into an out-of-bounds write.
 // UNSUPPORTED: libcpp-assertion-semantic={{ignore|observe}}
+// With the ignore or observe semantic a failed assertion doesn't stop the program, which then writes out of bounds.
 
 // <string>
 
@@ -65,6 +65,7 @@ int main(int, char**) {
   test<std::basic_string<char, std::char_traits<char>, min_allocator<char> > >();
 #ifndef TEST_HAS_NO_WIDE_CHARACTERS
   test<std::wstring>();
+  test<std::basic_string<wchar_t, std::char_traits<wchar_t>, min_allocator<wchar_t> > >();
 #endif
 
   return 0;
