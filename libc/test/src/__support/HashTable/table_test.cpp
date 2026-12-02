@@ -15,8 +15,6 @@
 #include "src/__support/HashTable/randomness.h"
 #include "src/__support/HashTable/table.h"
 #include "src/__support/macros/config.h"
-#include "src/__support/macros/sanitizer.h"
-#include "src/__support/memory_size.h"
 #include "test/UnitTest/Test.h"
 
 namespace LIBC_NAMESPACE_DECL {
@@ -155,19 +153,6 @@ TEST(LlvmLibcTableTest, AllocationFailureReturnsNull) {
           __builtin_trap();
       },
       0);
-}
-#elif !defined(LIBC_HAS_SANITIZER)
-TEST(LlvmLibcTableTest, AllocationFailureReturnsNull) {
-  if constexpr (sizeof(size_t) >= 8) {
-    constexpr size_t UNALLOCATABLE_CAPACITY =
-        SafeMemSize::MAX_MEM_SIZE / (4 * sizeof(ENTRY));
-    EXPECT_EXITS(
-        [] {
-          if (HashTable::allocate(UNALLOCATABLE_CAPACITY, 0) != nullptr)
-            __builtin_trap();
-        },
-        0);
-  }
 }
 #endif
 

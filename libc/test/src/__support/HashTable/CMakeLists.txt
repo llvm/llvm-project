@@ -24,8 +24,6 @@ add_libc_test(
     libc.src.__support.HashTable.randomness
     libc.src.__support.HashTable.table
     libc.src.__support.common
-    libc.src.__support.macros.sanitizer
-    libc.src.__support.memory_size
 )
 
 add_libc_test(
