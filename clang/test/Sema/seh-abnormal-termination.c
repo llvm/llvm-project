@@ -2,6 +2,8 @@
 // RUN: %clang_cc1 -triple x86_64-windows -fms-extensions -fsyntax-only -verify -x c++ %s
 // RUN: %clang_cc1 -triple x86_64-windows -fms-extensions -fborland-extensions -fsyntax-only -verify %s
 
+int global_outside_finally = __abnormal_termination(); // expected-error{{only allowed in __finally block}}
+
 void outside_finally(void) {
   (void)__abnormal_termination(); // expected-error{{only allowed in __finally block}}
   (void)_abnormal_termination();  // expected-error{{only allowed in __finally block}}

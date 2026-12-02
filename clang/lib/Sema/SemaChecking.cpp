@@ -1795,8 +1795,7 @@ static bool BuiltinSEHFinallyCheck(Sema &SemaRef, CallExpr *TheCall) {
     return false;
 
   Scope *S = SemaRef.getCurScope();
-  if (!S)
-    return false;
+  assert(S && "Expected a scope when checking a builtin call");
 
   if (!SemaRef.CurrentSEHFinally.empty() &&
       SemaRef.CurrentSEHFinally.back()->getFnParent() == S->getFnParent())
@@ -1805,7 +1804,7 @@ static bool BuiltinSEHFinallyCheck(Sema &SemaRef, CallExpr *TheCall) {
   assert(TheCall->getCallee() && "Builtin call without a callee");
   auto *DRE = cast<DeclRefExpr>(TheCall->getCallee()->IgnoreParenCasts());
   return SemaRef.Diag(TheCall->getExprLoc(), diag::err_seh___finally_block)
-         << DRE->getDecl()->getIdentifier();
+         << DRE->getDecl();
 }
 
 // In OpenCL, __builtin_alloca_* should return a pointer to address space
