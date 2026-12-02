@@ -4938,6 +4938,7 @@ cc_shared_library(
         ":Remarks",
         ":SandboxIR",
         ":Scalar",
+        ":SparcTargetParser",
         ":Symbolize",
         ":Target",
         ":Telemetry",
