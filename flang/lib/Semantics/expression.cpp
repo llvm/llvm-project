@@ -1103,24 +1103,6 @@ static void WarnForNumericStorageSize(
   }
 }
 
-class NumericStorageSizeWarningVisitor {
-public:
-  explicit NumericStorageSizeWarningVisitor(
-      semantics::SemanticsContext &context)
-      : context_{context} {}
-  template <typename A> bool Pre(const A &) { return true; }
-  bool Pre(const parser::Name &name) {
-    if (!context_.HasError(name.symbol)) {
-      WarnForNumericStorageSize(context_, name);
-    }
-    return false;
-  }
-  template <typename A> void Post(const A &) {}
-
-private:
-  semantics::SemanticsContext &context_;
-};
-
 MaybeExpr ExpressionAnalyzer::Analyze(const parser::Name &n) {
   auto restorer{GetContextualMessages().SetLocation(n.source)};
   if (std::optional<int> kind{IsImpliedDo(n.source)}) {
@@ -1130,9 +1112,10 @@ MaybeExpr ExpressionAnalyzer::Analyze(const parser::Name &n) {
   if (context_.HasError(n.symbol)) { // includes case of no symbol
     return std::nullopt;
   } else {
-    // Most expression references are diagnosed here. Analyze(Expr) below
-    // performs the same check explicitly when returning a saved typed
-    // expression, since that path does not call Analyze(Name).
+    // Expression references are diagnosed here.  A saved typed expression
+    // needs no further check when Analyze(Expr) returns it later: unless an
+    // error stopped it early, the analysis that produced it has already been
+    // through here for its names.
     WarnForNumericStorageSize(context_, n);
     const Symbol &ultimate{n.symbol->GetUltimate()};
     if (ultimate.has<semantics::TypeParamDetails>()) {
@@ -2213,6 +2196,53 @@ static MaybeExpr ImplicitConvertTo(const Symbol &sym, Expr<SomeType> &&expr,
   return std::nullopt;
 }
 
+// Returns the value that default initialization gives to a component that has
+// no corresponding value in a structure constructor (F'2023 7.5.10 p3), if the
+// component has default initialization.  That is either its own initializer
+// or, for a nonpointer, nonallocatable component of derived type, the default
+// initialization of its type (7.5.4.6 p8, C7104).  In the latter case, the
+// value is a structure constructor, and no value is returned when a
+// nonpointer, nonallocatable subcomponent has no default value, because the
+// constructor would leave that subcomponent undefined.
+static std::optional<Expr<SomeType>> GetComponentDefaultInitialization(
+    const Symbol &component) {
+  if (const auto *object{
+          component.detailsIf<semantics::ObjectEntityDetails>()}) {
+    if (object->init()) {
+      return common::Clone(*object->init());
+    }
+    if (!IsAllocatableOrPointer(component)) {
+      if (const auto *derived{evaluate::GetDerivedTypeSpec(
+              evaluate::DynamicType::From(component))};
+          derived &&
+          derived->HasDefaultInitialization(
+              /*ignoreAllocatable=*/true, /*ignorePointer=*/true)) {
+        StructureConstructor value{*derived};
+        for (const Symbol &subcomponent :
+            semantics::OrderedComponentIterator{*derived}) {
+          if (subcomponent.test(Symbol::Flag::ParentComp)) {
+            continue;
+          }
+          if (auto init{GetComponentDefaultInitialization(subcomponent)}) {
+            value.Add(subcomponent, std::move(*init));
+          } else if (IsAllocatableOrPointer(subcomponent)) {
+            value.Add(subcomponent, Expr<SomeType>{NullPointer{}});
+          } else {
+            return std::nullopt;
+          }
+        }
+        return AsGenericExpr(
+            Expr<Type<TypeCategory::Derived>>{std::move(value)});
+      }
+    }
+  } else if (const auto *proc{
+                 component.detailsIf<semantics::ProcEntityDetails>()};
+      proc && proc->init() && *proc->init()) {
+    return Expr<SomeType>{ProcedureDesignator{**proc->init()}};
+  }
+  return std::nullopt;
+}
+
 MaybeExpr ExpressionAnalyzer::CheckStructureConstructor(
     parser::CharBlock typeName, const semantics::DerivedTypeSpec &spec0,
     std::list<ComponentSpec> &&componentSpecs) {
@@ -2522,14 +2552,8 @@ MaybeExpr ExpressionAnalyzer::CheckStructureConstructor(
   for (const Symbol &symbol : components) {
     if (!symbol.test(Symbol::Flag::ParentComp) &&
         unavailable.find(symbol.name()) == unavailable.cend()) {
-      if (const auto *object{
-              symbol.detailsIf<semantics::ObjectEntityDetails>()};
-          object && object->init()) {
-        result.Add(symbol, common::Clone(*object->init()));
-      } else if (const auto *proc{
-                     symbol.detailsIf<semantics::ProcEntityDetails>()};
-          proc && proc->init() && *proc->init()) {
-        result.Add(symbol, Expr<SomeType>{ProcedureDesignator{**proc->init()}});
+      if (auto init{GetComponentDefaultInitialization(symbol)}) {
+        result.Add(symbol, std::move(*init));
       } else if (IsAllocatableOrPointer(symbol)) {
         result.Add(symbol, Expr<SomeType>{NullPointer{}});
         if (IsPointer(symbol)) {
@@ -4880,10 +4904,6 @@ MaybeExpr ExpressionAnalyzer::Analyze(const parser::Expr &expr) {
   MaybeExpr result;
   if (useSavedTypedExprs_) {
     if (expr.typedExpr) {
-      // Returning a saved typed expression bypasses Analyze(Name), so walk the
-      // original expression to perform its numeric_storage_size checks.
-      NumericStorageSizeWarningVisitor visitor{context_};
-      parser::Walk(expr, visitor);
       return expr.typedExpr->v;
     }
     if (!wasIterativelyAnalyzing) {
