@@ -2779,6 +2779,18 @@ void addInstrRequirements(const MachineInstr &MI,
                             "following SPIR-V extension: SPV_INTEL_sigmoid");
       break;
     }
+    const MachineRegisterInfo &MRI = MI.getMF()->getRegInfo();
+    SPIRVTypeInst TypeDef = MRI.getVRegDef(MI.getOperand(1).getReg());
+    if (isVectorType(TypeDef))
+      TypeDef = MRI.getVRegDef(TypeDef->getOperand(1).getReg());
+    if (int64_t Bitwidth = TypeDef->getOperand(1).getImm();
+        TypeDef->getOpcode() != SPIRV::OpTypeFloat || isBFloat16Type(TypeDef) ||
+        (Bitwidth != 16 && Bitwidth != 32)) {
+      reportUnsupported(
+          MI, "OpFSigmoidINTEL requires a scalar or vector of "
+              "16-bit or 32-bit floating-point type (excluding bfloat16)");
+      break;
+    }
     Reqs.addExtension(SPIRV::Extension::SPV_INTEL_sigmoid);
     Reqs.addCapability(SPIRV::Capability::SigmoidINTEL);
     break;
