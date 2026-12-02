@@ -718,7 +718,8 @@ static Instruction *foldCtpop(IntrinsicInst &II, InstCombinerImpl &IC) {
   if (match(Op0, m_OneUse(m_And(m_OneUse(m_LShr(m_Value(X), m_APInt(C))),
                                 m_APInt(M)))) &&
       C->ult(BitWidth))
-    return IC.replaceOperand(II, 0, IC.Builder.CreateAnd(X, M->shl(*C)));
+    return CallInst::Create(II.getCalledFunction(),
+                            IC.Builder.CreateAnd(X, M->shl(*C)));
 
   // Add range attribute since known bits can't completely reflect what we know.
   if (BitWidth != 1) {
