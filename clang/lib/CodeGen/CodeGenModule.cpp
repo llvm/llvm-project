@@ -2503,8 +2503,7 @@ void CodeGenModule::setDLLImportDLLExport(llvm::GlobalValue *GV,
 
 void CodeGenModule::setDLLImportDLLExport(llvm::GlobalValue *GV,
                                           const NamedDecl *D) const {
-  // Local-linkage globals (e.g. `.inline` builtin clones) cannot carry a DLL
-  // storage class.
+  // Local-linkage globals cannot carry a DLL storage class.
   if (D && D->isExternallyVisible() && !GV->hasLocalLinkage()) {
     if (D->hasAttr<DLLImportAttr>())
       GV->setDLLStorageClass(llvm::GlobalVariable::DLLImportStorageClass);
@@ -7258,10 +7257,12 @@ void CodeGenModule::EmitGlobalFunctionDefinition(GlobalDecl GD,
     return Attr->DefaultPriority;
   };
 
-  if (const ConstructorAttr *CA = D->getAttr<ConstructorAttr>())
-    AddGlobalCtor(Fn, GetPriority(CA));
-  if (const DestructorAttr *DA = D->getAttr<DestructorAttr>())
-    AddGlobalDtor(Fn, GetPriority(DA), true);
+  if (!D->isInlineBuiltinDeclaration()) {
+    if (const ConstructorAttr *CA = D->getAttr<ConstructorAttr>())
+      AddGlobalCtor(Fn, GetPriority(CA));
+    if (const DestructorAttr *DA = D->getAttr<DestructorAttr>())
+      AddGlobalDtor(Fn, GetPriority(DA), true);
+  }
   if (getLangOpts().OpenMP && D->hasAttr<OMPDeclareTargetDeclAttr>())
     getOpenMPRuntime().emitDeclareTargetFunction(D, GV);
 }

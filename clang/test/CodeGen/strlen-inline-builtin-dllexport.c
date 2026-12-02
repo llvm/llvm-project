@@ -1,4 +1,5 @@
 // RUN: %clang_cc1 -triple x86_64-windows-gnu -DDLLEXPORT='__attribute__((dllexport))' -emit-llvm -disable-llvm-passes -o - %s | FileCheck %s
+// RUN: %clang_cc1 -triple x86_64-windows-msvc -DDLLEXPORT='__attribute__((dllimport))' -emit-llvm -disable-llvm-passes -o - %s | FileCheck %s
 // RUN: %clang_cc1 -triple powerpc64-ibm-aix -mdefault-visibility-export-mapping=all -DDLLEXPORT= -emit-llvm -disable-llvm-passes -o - %s | FileCheck %s
 //
 // The `.inline` clone of an inline builtin has internal linkage, so it must

@@ -448,6 +448,24 @@ public:
   }
 };
 
+class ConstantFunctionPointerPattern
+    : public SPIRVToLLVMConversion<spirv::INTELConstantFunctionPointerOp> {
+public:
+  using SPIRVToLLVMConversion<
+      spirv::INTELConstantFunctionPointerOp>::SPIRVToLLVMConversion;
+
+  LogicalResult
+  matchAndRewrite(spirv::INTELConstantFunctionPointerOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    Type dstType = getTypeConverter()->convertType(op.getType());
+    if (!dstType)
+      return rewriter.notifyMatchFailure(op, "type conversion failed");
+    rewriter.replaceOpWithNewOp<LLVM::AddressOfOp>(op, dstType,
+                                                   op.getFunction());
+    return success();
+  }
+};
+
 class BitFieldInsertPattern
     : public SPIRVToLLVMConversion<spirv::BitFieldInsertOp> {
 public:
@@ -1286,13 +1304,13 @@ public:
   }
 };
 
-class FunctionCallPattern
-    : public SPIRVToLLVMConversion<spirv::FunctionCallOp> {
+template <typename SPIRVOp>
+class FunctionCallPattern : public SPIRVToLLVMConversion<SPIRVOp> {
 public:
-  using SPIRVToLLVMConversion<spirv::FunctionCallOp>::SPIRVToLLVMConversion;
+  using SPIRVToLLVMConversion<SPIRVOp>::SPIRVToLLVMConversion;
 
   LogicalResult
-  matchAndRewrite(spirv::FunctionCallOp callOp, OpAdaptor adaptor,
+  matchAndRewrite(SPIRVOp callOp, typename SPIRVOp::Adaptor adaptor,
                   ConversionPatternRewriter &rewriter) const override {
     LLVM::CallOp::Properties properties{};
     SmallVector<NamedAttribute> discardableAttrs;
@@ -1311,7 +1329,7 @@ public:
     }
 
     // Function returns a single result.
-    auto dstType = getTypeConverter()->convertType(callOp.getType(0));
+    Type dstType = this->getTypeConverter()->convertType(callOp.getType(0));
     if (!dstType)
       return rewriter.notifyMatchFailure(callOp, "type conversion failed");
     rewriter.replaceOpWithNewOp<LLVM::CallOp>(
@@ -1910,10 +1928,35 @@ public:
   }
 };
 
+/// Converts `spirv.LifetimeStart` and `spirv.LifetimeStop`. The LLVM
+/// intrinsics take no size and only accept an alloca, so markers on other
+/// pointers or on part of an alloca are dropped.
+template <typename SPIRVOp, typename LLVMOp>
+class LifetimePattern : public SPIRVToLLVMConversion<SPIRVOp> {
+public:
+  using SPIRVToLLVMConversion<SPIRVOp>::SPIRVToLLVMConversion;
+
+  LogicalResult
+  matchAndRewrite(SPIRVOp op, typename SPIRVOp::Adaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    Value ptr = adaptor.getPointer();
+    auto alloca = ptr.getDefiningOp<LLVM::AllocaOp>();
+    uint32_t size = op.getSize();
+    if (alloca && (size == 0 || size == DataLayout::closest(op)
+                                            .getTypeSize(alloca.getElemType())
+                                            .getFixedValue()))
+      rewriter.replaceOpWithNewOp<LLVMOp>(op, ptr);
+    else
+      rewriter.eraseOp(op);
+    return success();
+  }
+};
+
 static LLVM::LLVMFuncOp
 lookupOrCreateSPIRVFn(Operation *symbolTable, StringRef name,
                       ArrayRef<Type> paramTypes, Type resultType,
-                      bool convergent = true, bool isVarArg = false) {
+                      bool convergent = true, bool isVarArg = false,
+                      bool noReturn = false) {
   auto func = dyn_cast_or_null<LLVM::LLVMFuncOp>(
       SymbolTable::lookupSymbolIn(symbolTable, name));
   if (func)
@@ -1926,7 +1969,8 @@ lookupOrCreateSPIRVFn(Operation *symbolTable, StringRef name,
   func.setCConv(LLVM::cconv::CConv::SPIR_FUNC);
   func.setConvergent(convergent);
   func.setNoUnwind(true);
-  func.setWillReturn(true);
+  func.setWillReturn(!noReturn);
+  func.setNoreturn(noReturn);
   return func;
 }
 
@@ -1938,6 +1982,7 @@ static LLVM::CallOp createSPIRVBuiltinCall(Location loc, OpBuilder &builder,
   call.setConvergentAttr(func.getConvergentAttr());
   call.setNoUnwindAttr(func.getNoUnwindAttr());
   call.setWillReturnAttr(func.getWillReturnAttr());
+  call.setNoreturnAttr(func.getNoreturnAttr());
   return call;
 }
 
@@ -2202,6 +2247,38 @@ constexpr StringRef
 ControlBarrierPattern<spirv::INTELControlBarrierWaitOp>::getFuncName() {
   return "_Z31__spirv_ControlBarrierWaitINTELiii";
 }
+
+class KHRAbortPattern : public SPIRVToLLVMConversion<spirv::KHRAbortOp> {
+public:
+  using SPIRVToLLVMConversion<spirv::KHRAbortOp>::SPIRVToLLVMConversion;
+
+  LogicalResult
+  matchAndRewrite(spirv::KHRAbortOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    Value message = adaptor.getMessage();
+    Type messageTy = message.getType();
+    if (!isa<IntegerType, Float16Type, Float32Type, Float64Type>(messageTy))
+      return rewriter.notifyMatchFailure(op, "unsupported message type");
+
+    SmallString<24> funcName("_Z16__spirv_AbortKHR");
+    funcName += getTypeMangling(messageTy, /*isSigned=*/false);
+
+    Operation *symbolTable = op->getParentWithTrait<OpTrait::SymbolTable>();
+    Type voidTy = rewriter.getType<LLVM::LLVMVoidType>();
+    LLVM::LLVMFuncOp func =
+        lookupOrCreateSPIRVFn(symbolTable, funcName, messageTy, voidTy,
+                              /*convergent=*/false, /*isVarArg=*/false,
+                              /*noReturn=*/true);
+    // The module may already declare this symbol with another signature.
+    if (func.getFunctionType() !=
+        LLVM::LLVMFunctionType::get(voidTy, messageTy))
+      return rewriter.notifyMatchFailure(op, "AbortKHR signature mismatch");
+
+    createSPIRVBuiltinCall(op.getLoc(), rewriter, func, message);
+    rewriter.replaceOpWithNewOp<LLVM::UnreachableOp>(op);
+    return success();
+  }
+};
 
 /// Converts `spirv.mlir.loop` to LLVM dialect. All blocks within selection
 /// should be reachable for conversion to succeed. The structure of the loop in
@@ -3049,8 +3126,11 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
 
       // Control Flow ops
       BranchConversionPattern, BranchConditionalConversionPattern,
-      SwitchConversionPattern, FunctionCallPattern, LoopPattern,
+      SwitchConversionPattern, FunctionCallPattern<spirv::FunctionCallOp>,
+      FunctionCallPattern<spirv::INTELFunctionPointerCallOp>, LoopPattern,
       SelectionPattern, ErasePattern<spirv::MergeOp>,
+      LifetimePattern<spirv::LifetimeStartOp, LLVM::LifetimeStartOp>,
+      LifetimePattern<spirv::LifetimeStopOp, LLVM::LifetimeEndOp>,
 
       // Entry points and execution mode are handled separately.
       EntryPointPattern, ExecutionModePattern,
@@ -3165,8 +3245,9 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
       PtrAccessChainPattern<spirv::InBoundsPtrAccessChainOp, /*InBounds=*/true>,
       IComparePattern<spirv::PtrEqualOp, LLVM::ICmpPredicate::eq>,
       IComparePattern<spirv::PtrNotEqualOp, LLVM::ICmpPredicate::ne>,
-      AddressOfPattern, CopyMemoryPattern, LoadStorePattern<spirv::LoadOp>,
-      LoadStorePattern<spirv::StoreOp>, VariablePattern,
+      AddressOfPattern, ConstantFunctionPointerPattern, CopyMemoryPattern,
+      LoadStorePattern<spirv::LoadOp>, LoadStorePattern<spirv::StoreOp>,
+      VariablePattern,
 
       // Miscellaneous ops
       CompositeConstructPattern, CompositeExtractPattern,
@@ -3189,6 +3270,9 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
 
       // Unreachable op
       UnreachablePattern,
+
+      // Abort op
+      KHRAbortPattern,
 
       // Barrier ops
       ControlBarrierPattern<spirv::ControlBarrierOp>,

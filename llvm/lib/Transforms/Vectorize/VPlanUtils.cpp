@@ -409,8 +409,8 @@ const SCEV *vputils::getSCEVExprForVPValue(const VPValue *V,
 std::optional<int64_t>
 vputils::getConstantStride(VPValue *Addr, Type *AccessTy,
                            PredicatedScalarEvolution &PSE, const Loop *L) {
-  assert(!hasIrregularType(AccessTy, L->getHeader()->getDataLayout()) &&
-         "should not try to widen irregular types");
+  if (hasIrregularType(AccessTy, L->getHeader()->getDataLayout()))
+    return {};
   const SCEV *AddrSCEV = getSCEVExprForVPValue(Addr, PSE, L);
   auto *AddRec = dyn_cast<SCEVAddRecExpr>(AddrSCEV);
   if (!AddRec)

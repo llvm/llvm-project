@@ -20,6 +20,6 @@ size_t call_strlen(const char *s) {
 // CHECK:    [[CALL:%.*]] = call i64 @strlen.inline(ptr noundef [[TMP0:%.*]]) #[[ATTR3:[0-9]+]]
 //
 //
-// CHECK: Function Attrs: alwaysinline nounwind
+// CHECK: Function Attrs: alwaysinline likely_module_local nounwind
 // CHECK-LABEL: define internal i64 @strlen.inline(
 // CHECK-SAME: ptr noundef [[S:%.*]]) #[[ATTR2:[0-9]+]] section "my_sec" {
