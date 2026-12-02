@@ -623,6 +623,8 @@ struct CharSet {
       const UTF16 *UTF16Cur = UTF16Buf;
       UTF16 *UTF16End = UTF16Buf;
       *UTF16End++ = support::endian::read<UTF16>(Cur, Endianness);
+      // ConvertUTF16toUTF32 reads at most two UTF16 values at a time (surrogate
+      // pairs) so we put two UTF16 values in the buffer when we can.
       if (size_t(End - Cur) >= 2 * sizeof(UTF16))
         *UTF16End++ =
             support::endian::read<UTF16>(Cur + sizeof(UTF16), Endianness);
