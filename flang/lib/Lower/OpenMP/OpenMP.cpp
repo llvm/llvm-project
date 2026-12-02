@@ -49,6 +49,7 @@
 #include "flang/Semantics/expression.h"
 #include "flang/Semantics/openmp-directive-sets.h"
 #include "flang/Semantics/openmp-dsa.h"
+#include "flang/Semantics/openmp-modifiers.h"
 #include "flang/Semantics/openmp-utils.h"
 #include "flang/Semantics/tools.h"
 #include "flang/Support/Flags.h"
@@ -4513,7 +4514,43 @@ genTargetOp(lower::AbstractConverter &converter, lower::SymMap &symTable,
     if (const semantics::Symbol *sym = object.sym())
       captureImplicitMap(*sym, /*forceAddressPreserving=*/true);
 
-  lower::pft::visitAllSymbols(eval, captureImplicitMap);
+  // The implicit data-mapping rules apply to the variables referenced in the
+  // region. This does not include variables listed in clauses associated with
+  // the `target` construct: those are evaluated on the host or have their own
+  // handling elsewhere (map, private, firstprivate). They should be skipped
+  // in either case.
+  const parser::OmpClauseList *ownClauses = nullptr;
+  if (const auto *ompConstruct = eval.getIf<parser::OpenMPConstruct>())
+    ownClauses =
+        &parser::omp::GetOmpDirectiveSpecification(*ompConstruct).Clauses();
+  auto appliesToTargetOnly = [&](const parser::OmpClause &clause) {
+    // An if clause with a directive-name-modifier applies to the construct it
+    // names. It is given to every leaf that accepts an if clause, so it cannot
+    // be told apart below.
+    if (const auto *ifClause = std::get_if<parser::OmpClause::If>(&clause.u)) {
+      const auto &modifiers = semantics::OmpGetModifiers(ifClause->v);
+      if (const auto *name =
+              semantics::OmpGetUniqueModifier<parser::OmpDirectiveNameModifier>(
+                  modifiers))
+        return name->v == llvm::omp::Directive::OMPD_target && ownClauses &&
+               llvm::any_of(ownClauses->v, [&](const parser::OmpClause &own) {
+                 return &own == &clause;
+               });
+    }
+    // Otherwise the clause applies to the leaf constructs it was given to.
+    auto appliesTo = [&](const UnitConstruct &leaf) {
+      return llvm::any_of(leaf.clauses, [&](const Clause &c) {
+        return c.id == clause.Id() && c.source.begin() == clause.source.begin();
+      });
+    };
+    if (!appliesTo(*item))
+      return false;
+    for (auto other = queue.begin(), end = queue.end(); other != end; ++other)
+      if (other != item && appliesTo(*other))
+        return false;
+    return true;
+  };
+  lower::pft::visitAllSymbols(eval, captureImplicitMap, appliesToTargetOnly);
 
   auto targetOp = mlir::omp::TargetOp::create(firOpBuilder, loc, clauseOps);
 

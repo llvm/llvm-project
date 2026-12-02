@@ -944,6 +944,12 @@ void visitAllSymbols(const FunctionLikeUnit &funit,
 void visitAllSymbols(const Evaluation &eval,
                      std::function<void(const semantics::Symbol &)> callBack);
 
+/// As above, but do not visit the OpenMP clauses for which \p skipClause
+/// returns true.
+void visitAllSymbols(const Evaluation &eval,
+                     std::function<void(const semantics::Symbol &)> callBack,
+                     std::function<bool(const parser::OmpClause &)> skipClause);
+
 /// Return true when \p eval is an unstructured DO or IF construct that can
 /// folded into a self-contained scf.execute_region. \p semaCtx is needed to
 /// determine how many loops a directive applies to.
