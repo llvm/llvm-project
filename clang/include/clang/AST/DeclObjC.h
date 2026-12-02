@@ -1084,6 +1084,13 @@ public:
   ObjCPropertyDecl *getProperty(const IdentifierInfo *Id,
                                 bool IsInstance) const;
 
+  /// Look up a property declared directly in this container (and not in any
+  /// of its extensions, categories, protocols or superclasses). If
+  /// \p QueryKind is unknown, an instance property is preferred over a class
+  /// property.
+  ObjCPropertyDecl *
+  findLocalPropertyDecl(const IdentifierInfo *PropertyId,
+                        ObjCPropertyQueryKind QueryKind) const;
   ObjCPropertyDecl *
   FindPropertyDeclaration(const IdentifierInfo *PropertyId,
                           ObjCPropertyQueryKind QueryKind) const;

@@ -194,7 +194,13 @@ ObjCPropertyDecl::findPropertyDecl(const DeclContext *DC,
         return PD;
   }
 
-  DeclContext::lookup_result R = DC->lookup(propertyID);
+  return cast<ObjCContainerDecl>(DC)->findLocalPropertyDecl(propertyID,
+                                                            queryKind);
+}
+
+ObjCPropertyDecl *ObjCContainerDecl::findLocalPropertyDecl(
+    const IdentifierInfo *propertyID, ObjCPropertyQueryKind queryKind) const {
+  DeclContext::lookup_result R = lookup(propertyID);
   ObjCPropertyDecl *classProp = nullptr;
   for (DeclContext::lookup_iterator I = R.begin(), E = R.end(); I != E;
        ++I)
@@ -245,71 +251,63 @@ ObjCPropertyDecl *ObjCContainerDecl::getProperty(const IdentifierInfo *Id,
 /// FindPropertyDeclaration - Finds declaration of the property given its name
 /// in 'PropertyId' and returns it. It returns 0, if not found.
 ObjCPropertyDecl *ObjCContainerDecl::FindPropertyDeclaration(
-    const IdentifierInfo *PropertyId,
-    ObjCPropertyQueryKind QueryKind) const {
-  // Don't find properties within hidden protocol definitions.
+    const IdentifierInfo *PropertyId, ObjCPropertyQueryKind QueryKind) const {
   if (const auto *Proto = dyn_cast<ObjCProtocolDecl>(this)) {
+    // Don't find properties within hidden protocol definitions.
     if (const ObjCProtocolDecl *Def = Proto->getDefinition())
       if (!Def->getASTContext().isDeclVisible(Def))
         return nullptr;
-  }
-
-  // Search the extensions of a class first; they override what's in
-  // the class itself.
-  if (const auto *ClassDecl = dyn_cast<ObjCInterfaceDecl>(this)) {
-    for (const auto *Ext : ClassDecl->visible_extensions()) {
-      if (auto *P = Ext->FindPropertyDeclaration(PropertyId, QueryKind))
+    if (ObjCPropertyDecl *PD = findLocalPropertyDecl(PropertyId, QueryKind))
+      return PD;
+    for (const auto *I : Proto->protocols())
+      if (ObjCPropertyDecl *P =
+              I->FindPropertyDeclaration(PropertyId, QueryKind))
         return P;
-    }
+    return nullptr;
   }
 
-  if (ObjCPropertyDecl *PD =
-        ObjCPropertyDecl::findPropertyDecl(cast<DeclContext>(this), PropertyId,
-                                           QueryKind))
-    return PD;
-
-  switch (getKind()) {
-    default:
-      break;
-    case Decl::ObjCProtocol: {
-      const auto *PID = cast<ObjCProtocolDecl>(this);
-      for (const auto *I : PID->protocols())
+  if (const auto *Cat = dyn_cast<ObjCCategoryDecl>(this)) {
+    if (ObjCPropertyDecl *PD = findLocalPropertyDecl(PropertyId, QueryKind))
+      return PD;
+    // Look through protocols, but not those of class extensions.
+    if (!Cat->IsClassExtension())
+      for (const auto *I : Cat->protocols())
         if (ObjCPropertyDecl *P = I->FindPropertyDeclaration(PropertyId,
                                                              QueryKind))
           return P;
-      break;
-    }
-    case Decl::ObjCInterface: {
-      const auto *OID = cast<ObjCInterfaceDecl>(this);
-      // Look through categories (but not extensions; they were handled above).
-      for (const auto *Cat : OID->visible_categories()) {
-        if (!Cat->IsClassExtension())
-          if (ObjCPropertyDecl *P = Cat->FindPropertyDeclaration(
-                                             PropertyId, QueryKind))
-            return P;
-      }
+    return nullptr;
+  }
 
-      // Look through protocols.
-      for (const auto *I : OID->all_referenced_protocols())
-        if (ObjCPropertyDecl *P = I->FindPropertyDeclaration(PropertyId,
-                                                             QueryKind))
+  const auto *OID = dyn_cast<ObjCInterfaceDecl>(this);
+  if (!OID)
+    return findLocalPropertyDecl(PropertyId, QueryKind);
+
+  for (; OID; OID = OID->getSuperClass()) {
+    // Search the extensions of a class first; they override what's in
+    // the class itself.
+    for (const auto *Ext : OID->visible_extensions())
+      if (ObjCPropertyDecl *P =
+              Ext->FindPropertyDeclaration(PropertyId, QueryKind))
+        return P;
+
+    if (ObjCPropertyDecl *PD =
+            OID->findLocalPropertyDecl(PropertyId, QueryKind))
+      return PD;
+
+    // Look through categories (but not extensions; they were handled above).
+    for (const auto *Cat : OID->visible_categories())
+      if (!Cat->IsClassExtension())
+        if (ObjCPropertyDecl *P =
+                Cat->FindPropertyDeclaration(PropertyId, QueryKind))
           return P;
 
-      // Finally, check the super class.
-      if (const ObjCInterfaceDecl *superClass = OID->getSuperClass())
-        return superClass->FindPropertyDeclaration(PropertyId, QueryKind);
-      break;
-    }
-    case Decl::ObjCCategory: {
-      const auto *OCD = cast<ObjCCategoryDecl>(this);
-      // Look through protocols.
-      if (!OCD->IsClassExtension())
-        for (const auto *I : OCD->protocols())
-          if (ObjCPropertyDecl *P = I->FindPropertyDeclaration(PropertyId,
-                                                               QueryKind))
-            return P;
-      break;
-    }
+    // Look through protocols.
+    for (const auto *I : OID->all_referenced_protocols())
+      if (ObjCPropertyDecl *P =
+              I->FindPropertyDeclaration(PropertyId, QueryKind))
+        return P;
+
+    // Finally, check the super class.
   }
   return nullptr;
 }
@@ -712,13 +710,13 @@ ObjCMethodDecl *ObjCInterfaceDecl::lookupMethod(Selector Sel,
   if (!hasDefinition())
     return nullptr;
 
-  const ObjCInterfaceDecl* ClassDecl = this;
   ObjCMethodDecl *MethodDecl = nullptr;
 
   if (data().ExternallyCompleted)
     LoadExternalDefinition();
 
-  while (ClassDecl) {
+  for (const ObjCInterfaceDecl *ClassDecl = this; ClassDecl;
+       ClassDecl = followSuper ? ClassDecl->getSuperClass() : nullptr) {
     // 1. Look through primary class.
     if ((MethodDecl = ClassDecl->getMethod(Sel, isInstance)))
       return MethodDecl;
@@ -736,22 +734,11 @@ ObjCMethodDecl *ObjCInterfaceDecl::lookupMethod(Selector Sel,
 
     // 4. Didn't find one yet - now look through categories' protocols
     if (!shallowCategoryLookup)
-      for (const auto *Cat : ClassDecl->visible_categories()) {
-        // Didn't find one yet - look through protocols.
-        const ObjCList<ObjCProtocolDecl> &Protocols =
-          Cat->getReferencedProtocols();
-        for (auto *Protocol : Protocols)
+      for (const auto *Cat : ClassDecl->visible_categories())
+        for (const auto *Protocol : Cat->getReferencedProtocols())
           if ((MethodDecl = Protocol->lookupMethod(Sel, isInstance)))
             if (C != Cat || !MethodDecl->isImplicit())
               return MethodDecl;
-      }
-
-
-    if (!followSuper)
-      return nullptr;
-
-    // 5. Get to the super class (if any).
-    ClassDecl = ClassDecl->getSuperClass();
   }
   return nullptr;
 }
