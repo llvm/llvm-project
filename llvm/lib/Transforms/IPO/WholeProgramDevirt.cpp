@@ -2559,21 +2559,30 @@ static GlobalValue *getFuncFromName(Module &M, StringRef Name) {
   return cast<GlobalValue>(FunctionVal);
 }
 
-void DevirtModule::importResolution(VTableSlot Slot, VTableSlotInfo &SlotInfo) {
+static const WholeProgramDevirtResolution *
+getSlotResolution(const VTableSlot &Slot,
+                  const ModuleSummaryIndex *ImportSummary) {
   auto *TypeId = dyn_cast<MDString>(Slot.TypeID);
   if (!TypeId)
-    return;
+    return nullptr;
   const TypeIdSummary *TidSummary =
       ImportSummary->getTypeIdSummary(TypeId->getString());
   if (!TidSummary)
-    return;
+    return nullptr;
   auto ResI = TidSummary->WPDRes.find(Slot.ByteOffset);
   if (ResI == TidSummary->WPDRes.end())
-    return;
-  const WholeProgramDevirtResolution &Res = ResI->second;
+    return nullptr;
+  return &ResI->second;
+}
 
-  if (Res.TheKind == WholeProgramDevirtResolution::SingleImpl) {
-    GlobalValue *SingleImpl = getFuncFromName(M, Res.SingleImplName);
+void DevirtModule::importResolution(VTableSlot Slot, VTableSlotInfo &SlotInfo) {
+  const WholeProgramDevirtResolution *Res =
+      getSlotResolution(Slot, ImportSummary);
+  if (!Res)
+    return;
+
+  if (Res->TheKind == WholeProgramDevirtResolution::SingleImpl) {
+    GlobalValue *SingleImpl = getFuncFromName(M, Res->SingleImplName);
 
     // This is the import phase so we should not be exporting anything.
     bool IsExported = false;
@@ -2581,11 +2590,11 @@ void DevirtModule::importResolution(VTableSlot Slot, VTableSlotInfo &SlotInfo) {
     assert(!IsExported);
   }
 
-  if (Res.TheKind == WholeProgramDevirtResolution::Speculative) {
-    assert(!Res.SpeculatedFnNames.empty());
+  if (Res->TheKind == WholeProgramDevirtResolution::Speculative) {
+    assert(!Res->SpeculatedFnNames.empty());
     SetVector<GlobalValue *> SpeculativeTargets;
 
-    for (const std::string &FnName : Res.SpeculatedFnNames)
+    for (const std::string &FnName : Res->SpeculatedFnNames)
       SpeculativeTargets.insert(getFuncFromName(M, FnName));
 
     // This is the import phase so we should not be exporting anything.
@@ -2595,8 +2604,8 @@ void DevirtModule::importResolution(VTableSlot Slot, VTableSlotInfo &SlotInfo) {
   }
 
   for (auto &CSByConstantArg : SlotInfo.ConstCSInfo) {
-    auto I = Res.ResByArg.find(CSByConstantArg.first);
-    if (I == Res.ResByArg.end())
+    auto I = Res->ResByArg.find(CSByConstantArg.first);
+    if (I == Res->ResByArg.end())
       continue;
     auto &ResByArg = I->second;
     // FIXME: We should figure out what to do about the "function name" argument
@@ -2626,7 +2635,7 @@ void DevirtModule::importResolution(VTableSlot Slot, VTableSlotInfo &SlotInfo) {
     }
   }
 
-  if (Res.TheKind == WholeProgramDevirtResolution::BranchFunnel) {
+  if (Res->TheKind == WholeProgramDevirtResolution::BranchFunnel) {
     // The type of the function is irrelevant, because it's bitcast at calls
     // anyhow.
     auto *JT = cast<Function>(
@@ -2742,7 +2751,22 @@ bool DevirtModule::run() {
     scanTypeCheckedLoadUsers(TypeCheckedLoadRelativeFunc);
 
   if (ImportSummary) {
-    for (auto &S : CallSlots)
+    auto OrderedCallSlots = CallSlots.takeVector();
+
+    // A single virtual call may be associated with multiple vtable slots (when
+    // there are multiple type tests for the call). When these slots have
+    // different resolutions, we want to apply the single-implementation one
+    // over the speculative one to the calls.
+    if (DevirtSpeculatively) {
+      std::stable_partition(
+          OrderedCallSlots.begin(), OrderedCallSlots.end(), [&](const auto &S) {
+            const auto *Res = getSlotResolution(S.first, ImportSummary);
+            return !Res ||
+                   Res->TheKind != WholeProgramDevirtResolution::Speculative;
+          });
+    }
+
+    for (auto &S : OrderedCallSlots)
       importResolution(S.first, S.second);
 
     removeRedundantTypeTests();
@@ -2807,10 +2831,21 @@ bool DevirtModule::run() {
     }
   }
 
+  // A single virtual call may be associated with multiple vtable slots (when
+  // there are multiple type tests for the call). When these slots have
+  // different resolutions, we want to apply the single-implementation one
+  // over the speculative one to the calls.
+  auto OrderedCallSlots = CallSlots.takeVector();
+  if (DevirtSpeculatively)
+    llvm::stable_sort(OrderedCallSlots, [&](const auto &LHS, const auto &RHS) {
+      return TypeIdMap[LHS.first.TypeID].size() <
+             TypeIdMap[RHS.first.TypeID].size();
+    });
+
   // For each (type, offset) pair:
   bool DidVirtualConstProp = false;
   std::map<std::string, GlobalValue *> DevirtTargets;
-  for (auto &S : CallSlots) {
+  for (auto &S : OrderedCallSlots) {
     // Search each of the members of the type identifier for the virtual
     // function implementation at offset S.first.ByteOffset, and add to
     // TargetsForSlot.
