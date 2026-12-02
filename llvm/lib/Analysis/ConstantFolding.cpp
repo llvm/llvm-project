@@ -268,6 +268,13 @@ Constant *FoldBitCast(Constant *C, Type *DestTy, const DataLayout &DL) {
   Type *SrcEltTy = cast<VectorType>(C->getType())->getElementType();
   Type *DstEltTy = DestVTy->getElementType();
 
+  // Pointer elements have a primitive size of 0, so the packing loop
+  // below would never terminate when forming a pointer vector, and the
+  // byte-destination path would recurse through an invalid integer
+  // vector bitcast.
+  if (SrcEltTy->isPointerTy() || DstEltTy->isPointerTy())
+    return ConstantExpr::getBitCast(C, DestTy);
+
   // Otherwise, we're changing the number of elements in a vector, which
   // requires endianness information to do the right thing.  For example,
   //    bitcast (<2 x i64> <i64 0, i64 1> to <4 x i32>)
