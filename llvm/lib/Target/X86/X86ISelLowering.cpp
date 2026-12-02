@@ -47022,6 +47022,7 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
   case X86ISD::SETCC:
   case X86ISD::SETCC_CARRY:
     return true;
+  //case X86ISD::PCMPEQ:
   case X86ISD::PCMPGT:
   case X86ISD::VSHLI:
   case X86ISD::VSRAI:
