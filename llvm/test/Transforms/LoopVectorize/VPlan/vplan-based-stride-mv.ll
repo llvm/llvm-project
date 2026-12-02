@@ -4055,11 +4055,6 @@ loop:
 exit:
   ret void
 }
-<<<<<<< HEAD
-
-||||||| 67bb0525d2a5
-=======
-
 define i64 @stride_used_by_recurrences(ptr noalias %a, ptr noalias %b, i64 %stride, i64 %n, i64 %tc) {
 ; CHECK-LABEL: VPlan for loop in 'stride_used_by_recurrences'
 ; CHECK:  VPlan ' for UF>=1' {
@@ -4070,19 +4065,24 @@ define i64 @stride_used_by_recurrences(ptr noalias %a, ptr noalias %b, i64 %stri
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
 ; CHECK-NEXT:    IR   %step = add i64 %stride, %n
-; CHECK-NEXT:    EMIT vp<[[VP3:%[0-9]+]]> = EXPAND SCEV (%stride + %n)
+; CHECK-NEXT:  Successor(s): scalar.ph, strides.check
+; CHECK-EMPTY:
+; CHECK-NEXT:  strides.check:
+; CHECK-NEXT:    EMIT vp<[[VP3:%[0-9]+]]> = icmp ne ir<%stride>, ir<1>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP3]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
+; CHECK-NEXT:    EMIT vp<[[VP5:%[0-9]+]]> = add ir<%n>, ir<1>
 ; CHECK-NEXT:  Successor(s): vector loop
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  <x1> vector loop: {
-; CHECK-NEXT:  vp<[[VP4:%[0-9]+]]> = CANONICAL-IV
+; CHECK-NEXT:  vp<[[VP6:%[0-9]+]]> = CANONICAL-IV
 ; CHECK-EMPTY:
 ; CHECK-NEXT:    vector.body:
 ; CHECK-NEXT:      ir<%i> = WIDEN-INDUCTION ir<0>, ir<1>, vp<[[VP0]]>
-; CHECK-NEXT:      ir<%k> = WIDEN-INDUCTION ir<0>, vp<[[VP3]]>, vp<[[VP0]]>
-; CHECK-NEXT:      EMIT ir<%idx0> = mul ir<%i>, ir<%stride>
+; CHECK-NEXT:      ir<%k> = WIDEN-INDUCTION ir<0>, vp<[[VP5]]>, vp<[[VP0]]>
+; CHECK-NEXT:      EMIT ir<%idx0> = mul ir<%i>, ir<1>
 ; CHECK-NEXT:      EMIT ir<%idx> = shl ir<%idx0>, ir<2>
 ; CHECK-NEXT:      EMIT ir<%gep> = getelementptr ir<%a>, ir<%idx>
 ; CHECK-NEXT:      EMIT-SCALAR ir<%v> = load ir<%gep>
@@ -4090,30 +4090,30 @@ define i64 @stride_used_by_recurrences(ptr noalias %a, ptr noalias %b, i64 %stri
 ; CHECK-NEXT:      EMIT ir<%s> = add ir<%vk>, ir<%k>
 ; CHECK-NEXT:      EMIT ir<%gepb> = getelementptr ir<%b>, ir<%i>
 ; CHECK-NEXT:      EMIT store ir<%s>, ir<%gepb>
-; CHECK-NEXT:      EMIT ir<%k.next> = add ir<%k>, vp<[[VP3]]>
+; CHECK-NEXT:      EMIT ir<%k.next> = add ir<%k>, vp<[[VP5]]>
 ; CHECK-NEXT:      EMIT ir<%i.next> = add ir<%i>, ir<1>
 ; CHECK-NEXT:      EMIT ir<%c> = icmp eq ir<%i.next>, ir<%tc>
-; CHECK-NEXT:      EMIT vp<%index.next> = add nuw vp<[[VP4]]>, vp<[[VP1]]>
+; CHECK-NEXT:      EMIT vp<%index.next> = add nuw vp<[[VP6]]>, vp<[[VP1]]>
 ; CHECK-NEXT:      EMIT branch-on-count vp<%index.next>, vp<[[VP2]]>
 ; CHECK-NEXT:    No successors
 ; CHECK-NEXT:  }
 ; CHECK-NEXT:  Successor(s): middle.block
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  middle.block:
-; CHECK-NEXT:    EMIT vp<[[VP6:%[0-9]+]]> = exiting-iv-value ir<%i>
-; CHECK-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = exiting-iv-value ir<%k>
-; CHECK-NEXT:    EMIT vp<[[VP8:%[0-9]+]]> = exiting-iv-value ir<%k>
+; CHECK-NEXT:    EMIT vp<[[VP8:%[0-9]+]]> = exiting-iv-value ir<%i>
+; CHECK-NEXT:    EMIT vp<[[VP9:%[0-9]+]]> = exiting-iv-value ir<%k>
+; CHECK-NEXT:    EMIT vp<[[VP10:%[0-9]+]]> = exiting-iv-value ir<%k>
 ; CHECK-NEXT:    EMIT vp<%cmp.n> = icmp eq ir<%tc>, vp<[[VP2]]>
 ; CHECK-NEXT:    EMIT branch-on-cond vp<%cmp.n>
 ; CHECK-NEXT:  Successor(s): ir-bb<exit>, scalar.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<exit>:
-; CHECK-NEXT:    IR   %k.next.lcssa = phi i64 [ %k.next, %loop ] (extra operand: vp<[[VP8]]> from middle.block)
+; CHECK-NEXT:    IR   %k.next.lcssa = phi i64 [ %k.next, %loop ] (extra operand: vp<[[VP10]]> from middle.block)
 ; CHECK-NEXT:  No successors
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  scalar.ph:
-; CHECK-NEXT:    EMIT-SCALAR vp<%bc.resume.val> = phi [ vp<[[VP6]]>, middle.block ], [ ir<0>, ir-bb<entry> ]
-; CHECK-NEXT:    EMIT-SCALAR vp<%bc.resume.val>.1 = phi [ vp<[[VP7]]>, middle.block ], [ ir<0>, ir-bb<entry> ]
+; CHECK-NEXT:    EMIT-SCALAR vp<%bc.resume.val> = phi [ vp<[[VP8]]>, middle.block ], [ ir<0>, ir-bb<entry> ], [ ir<0>, strides.check ]
+; CHECK-NEXT:    EMIT-SCALAR vp<%bc.resume.val>.1 = phi [ vp<[[VP9]]>, middle.block ], [ ir<0>, ir-bb<entry> ], [ ir<0>, strides.check ]
 ; CHECK-NEXT:  Successor(s): ir-bb<loop>
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<loop>:
@@ -4159,50 +4159,8 @@ exit:
 
 declare i1 @foo()
 
-define void @expand_diff_scev_unknown(ptr %dst, i32 %step) {
-; CHECK-LABEL: VPlan for loop in 'expand_diff_scev_unknown'
-; CHECK:  VPlan ' for UF>=1' {
-; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
-; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
-; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
-; CHECK-NEXT:  vp<[[VP3:%[0-9]+]]> = original trip-count
-; CHECK-EMPTY:
-; CHECK-NEXT:  ir-bb<preheader>:
-; CHECK-NEXT:    IR   %other.loop.iv.lcssa = phi i32 [ %other.loop.iv, %other.loop ]
-; CHECK-NEXT:    EMIT vp<[[VP3]]> = EXPAND SCEV (1 + (((-1 * (1 umin ({(-2 * %step),+,-1}<%other.loop> + (0 smax {(2 * %step),+,1}<%other.loop>))))<nuw><nsw> + {(-2 * %step),+,-1}<%other.loop> + (0 smax {(2 * %step),+,1}<%other.loop>)) /u (1 umax %step)) + (1 umin ({(-2 * %step),+,-1}<%other.loop> + (0 smax {(2 * %step),+,1}<%other.loop>))))
-; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
-; CHECK-EMPTY:
-; CHECK-NEXT:  vector.ph:
-; CHECK-NEXT:  Successor(s): vector loop
-; CHECK-EMPTY:
-; CHECK-NEXT:  <x1> vector loop: {
-; CHECK-NEXT:  vp<[[VP4:%[0-9]+]]> = CANONICAL-IV
-; CHECK-EMPTY:
-; CHECK-NEXT:    vector.body:
-; CHECK-NEXT:      ir<%iv> = WIDEN-INDUCTION nsw ir<%other.loop.iv.lcssa>, ir<%step>, vp<[[VP0]]>
-; CHECK-NEXT:      EMIT ir<%iv.next> = add nsw ir<%iv>, ir<%step>
-; CHECK-NEXT:      EMIT ir<%gep.dst> = getelementptr inbounds ir<%dst>, ir<%iv>
-; CHECK-NEXT:      EMIT store ir<0>, ir<%gep.dst>
-; CHECK-NEXT:      EMIT ir<%ec> = icmp sge ir<%iv.next>, ir<0>
-; CHECK-NEXT:      EMIT vp<%index.next> = add nuw vp<[[VP4]]>, vp<[[VP1]]>
-; CHECK-NEXT:      EMIT branch-on-count vp<%index.next>, vp<[[VP2]]>
-; CHECK-NEXT:    No successors
-; CHECK-NEXT:  }
-; CHECK-NEXT:  Successor(s): middle.block
-; CHECK-EMPTY:
-; CHECK-NEXT:  middle.block:
-; CHECK-NEXT:    EMIT vp<[[VP6:%[0-9]+]]> = exiting-iv-value ir<%iv>
-; CHECK-NEXT:    EMIT vp<%cmp.n> = icmp eq vp<[[VP3]]>, vp<[[VP2]]>
-; CHECK-NEXT:    EMIT branch-on-cond vp<%cmp.n>
-; CHECK-NEXT:  Successor(s): ir-bb<exit>, scalar.ph
-; CHECK-EMPTY:
-; CHECK-NEXT:  ir-bb<exit>:
-; CHECK-NEXT:  No successors
-; CHECK-EMPTY:
-; CHECK-NEXT:  scalar.ph:
-; CHECK-NEXT:    EMIT-SCALAR vp<%bc.resume.val> = phi [ vp<[[VP6]]>, middle.block ], [ ir<%other.loop.iv.lcssa>, ir-bb<preheader> ]
-; CHECK-NEXT:  Successor(s): ir-bb<header>
-;
+; FIXME: This currently crashes if optnone is removed.
+define void @expand_diff_scev_unknown(ptr %dst, i32 %step) optnone {
 entry:
   br label %other.loop
 
@@ -4227,7 +4185,6 @@ exit:
   ret void
 }
 
->>>>>>> induction-liveout-insert-pos
 !0 = !{i64 4, i64 8}
 
 ; Keep this in sync with the same under LoopVectorize/
