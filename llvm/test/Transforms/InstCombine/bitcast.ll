@@ -175,6 +175,71 @@ define <4 x float> @bitcasts_xor_bitcast_to_fp(<2 x double> %a, <8 x i16> %b) {
   ret <4 x float> %bc3
 }
 
+; The logic op can move to wider lanes only if they fit in the lanes of the
+; old op or of the result. Otherwise poison in one lane spreads to others.
+
+define <2 x double> @bitcasts_and_bitcast_to_fp_wider_lanes(<2 x double> %a, <2 x i64> %b) {
+; CHECK-LABEL: @bitcasts_and_bitcast_to_fp_wider_lanes(
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <2 x double> [[A:%.*]] to <2 x i64>
+; CHECK-NEXT:    [[TMP2:%.*]] = and <2 x i64> [[B:%.*]], [[TMP1]]
+; CHECK-NEXT:    [[BC3:%.*]] = bitcast <2 x i64> [[TMP2]] to <2 x double>
+; CHECK-NEXT:    ret <2 x double> [[BC3]]
+;
+  %bc1 = bitcast <2 x double> %a to <4 x i32>
+  %bc2 = bitcast <2 x i64> %b to <4 x i32>
+  %and = and <4 x i32> %bc1, %bc2
+  %bc3 = bitcast <4 x i32> %and to <2 x double>
+  ret <2 x double> %bc3
+}
+
+; Negative test
+
+define <2 x float> @bitcasts_xor_bitcast_to_fp_scalar(<2 x float> %a, i64 %b) {
+; CHECK-LABEL: @bitcasts_xor_bitcast_to_fp_scalar(
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <2 x float> [[A:%.*]] to i64
+; CHECK-NEXT:    [[TMP2:%.*]] = xor i64 [[B:%.*]], [[TMP1]]
+; CHECK-NEXT:    [[BC3:%.*]] = bitcast i64 [[TMP2]] to <2 x float>
+; CHECK-NEXT:    ret <2 x float> [[BC3]]
+;
+  %bc1 = bitcast <2 x float> %a to <2 x i32>
+  %bc2 = bitcast i64 %b to <2 x i32>
+  %xor = xor <2 x i32> %bc1, %bc2
+  %bc3 = bitcast <2 x i32> %xor to <2 x float>
+  ret <2 x float> %bc3
+}
+
+; Negative test
+
+define <4 x float> @bitcasts_and_bitcast_to_fp_wider_lanes_mismatch(<4 x float> %a, <2 x i64> %b) {
+; CHECK-LABEL: @bitcasts_and_bitcast_to_fp_wider_lanes_mismatch(
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <4 x float> [[A:%.*]] to <2 x i64>
+; CHECK-NEXT:    [[TMP2:%.*]] = and <2 x i64> [[B:%.*]], [[TMP1]]
+; CHECK-NEXT:    [[BC3:%.*]] = bitcast <2 x i64> [[TMP2]] to <4 x float>
+; CHECK-NEXT:    ret <4 x float> [[BC3]]
+;
+  %bc1 = bitcast <4 x float> %a to <4 x i32>
+  %bc2 = bitcast <2 x i64> %b to <4 x i32>
+  %and = and <4 x i32> %bc1, %bc2
+  %bc3 = bitcast <4 x i32> %and to <4 x float>
+  ret <4 x float> %bc3
+}
+
+; Negative test
+
+define <4 x float> @bitcasts_or_bitcast_to_fp_wider_lanes_mismatch_commute(<4 x float> %a, <2 x i64> %b) {
+; CHECK-LABEL: @bitcasts_or_bitcast_to_fp_wider_lanes_mismatch_commute(
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <4 x float> [[A:%.*]] to <2 x i64>
+; CHECK-NEXT:    [[TMP2:%.*]] = or <2 x i64> [[B:%.*]], [[TMP1]]
+; CHECK-NEXT:    [[BC3:%.*]] = bitcast <2 x i64> [[TMP2]] to <4 x float>
+; CHECK-NEXT:    ret <4 x float> [[BC3]]
+;
+  %bc1 = bitcast <4 x float> %a to <4 x i32>
+  %bc2 = bitcast <2 x i64> %b to <4 x i32>
+  %or = or <4 x i32> %bc2, %bc1
+  %bc3 = bitcast <4 x i32> %or to <4 x float>
+  ret <4 x float> %bc3
+}
+
 ; Negative test
 
 define <4 x float> @bitcasts_and_bitcast_to_fp_multiuse(<4 x float> %a, <8 x i16> %b) {
