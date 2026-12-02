@@ -56,3 +56,7 @@ bool cir::acc::GlobalVariableModel::isCompilerGenerated(Operation *op) const {
   StringRef name = cast<GlobalOp>(op).getSymName();
   return name.starts_with(".") || name.starts_with("__const.");
 }
+
+bool cir::acc::GlobalVariableModel::hasLocalLinkage(Operation *op) const {
+  return cast<GlobalOp>(op).hasLocalLinkage();
+}
