@@ -3317,12 +3317,15 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
       GroupReducePattern<spirv::GroupNonUniformLogicalXorOp, /*Signed=*/false,
                          /*NonUniform=*/true>>(ctx, typeConverter);
 
+  // Global variable op
   patterns.add<GlobalVariablePattern>(clientAPI, ctx, typeConverter);
 
+  // GLSL radians op
   // pi / 180
   patterns.add<ScalePattern<spirv::GLRadiansOp>>(0.017453292519943295, ctx,
                                                  typeConverter);
 
+  // GLSL degrees ops
   // 180 / pi
   patterns.add<ScalePattern<spirv::GLDegreesOp>>(57.29577951308232, ctx,
                                                  typeConverter);
