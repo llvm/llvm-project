@@ -9,8 +9,7 @@
 // This file contains the supporting functions for adding Machine level IR
 // Flow Sensitive discriminators to the instruction debug information. With
 // this, a cloned machine instruction in a different MachineBasicBlock will
-// have its own discriminator value. This is done in a MIRAddFSDiscriminators
-// pass.
+// have its own discriminator value.
 //
 //===----------------------------------------------------------------------===//
 
@@ -20,6 +19,7 @@
 #include "llvm/ADT/StringRef.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
+#include "llvm/IR/PassManager.h"
 #include "llvm/Support/Discriminator.h"
 
 #include <cassert>
@@ -29,21 +29,28 @@ namespace llvm {
 class MachineFunction;
 
 using namespace sampleprof;
-class LLVM_ABI MIRAddFSDiscriminators : public MachineFunctionPass {
+class MIRAddFSDiscriminatorsPass
+    : public RequiredPassInfoMixin<MIRAddFSDiscriminatorsPass> {
+public:
+  FSDiscriminatorPass Stage;
+
+  MIRAddFSDiscriminatorsPass(FSDiscriminatorPass P = FSDiscriminatorPass::Pass1)
+      : Stage(P) {}
+
+  LLVM_ABI PreservedAnalyses
+  run(MachineFunction &MF, MachineFunctionAnalysisManager &MachineFunctionAM);
+};
+
+class LLVM_ABI MIRAddFSDiscriminatorsLegacy : public MachineFunctionPass {
   MachineFunction *MF = nullptr;
   FSDiscriminatorPass Pass;
-  unsigned LowBit;
-  unsigned HighBit;
 
 public:
   static char ID;
   /// PassNum is the sequence number this pass is called, start from 1.
-  MIRAddFSDiscriminators(FSDiscriminatorPass P = FSDiscriminatorPass::Pass1)
-      : MachineFunctionPass(ID), Pass(P) {
-    LowBit = getFSPassBitBegin(P);
-    HighBit = getFSPassBitEnd(P);
-    assert(LowBit < HighBit && "HighBit needs to be greater than Lowbit");
-  }
+  MIRAddFSDiscriminatorsLegacy(
+      FSDiscriminatorPass P = FSDiscriminatorPass::Pass1)
+      : MachineFunctionPass(ID), Pass(P) {}
 
   StringRef getPassName() const override {
     return "Add FS discriminators in MIR";
