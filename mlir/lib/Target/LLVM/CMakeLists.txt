@@ -219,6 +219,18 @@ if ("SPIRV" IN_LIST LLVM_TARGETS_TO_BUILD)
   )
 endif()
 
+set(MLIR_XEVM_OCLOC_LIB_AVAILABLE 0)
+if (NOT LLVM_BUILD_LLVM_DYLIB)
+  find_package(ocloc)
+  if (OCLOC_FOUND)
+    set(MLIR_XEVM_OCLOC_LIB_AVAILABLE 1)
+  else()
+    message(STATUS "ocloc not found, MLIRXeVMTarget will not be able to use ocloc for native binary compilation.")
+  endif()
+else()
+  message(WARNING "Dynamic linking with ocloc is not currently supported.")
+endif()
+
 add_mlir_dialect_library(MLIRXeVMTarget
   XeVM/Target.cpp
 
@@ -226,6 +238,7 @@ add_mlir_dialect_library(MLIRXeVMTarget
 
   LINK_COMPONENTS
   ${SPIRV_LIBS}
+  TargetParser
 
   LINK_LIBS PUBLIC
   MLIRIR
@@ -236,19 +249,9 @@ add_mlir_dialect_library(MLIRXeVMTarget
   MLIRXeVMToLLVMIRTranslation
 )
 
-if (NOT LLVM_BUILD_LLVM_DYLIB)
-  find_package(ocloc)
-  if (OCLOC_FOUND)
-    target_include_directories(MLIRXeVMTarget PRIVATE "${OCLOC_INCLUDE_DIR}")
-    target_link_libraries(MLIRXeVMTarget PRIVATE "${OCLOC_LIBRARY}")
-    set(MLIR_XEVM_OCLOC_LIB_AVAILABLE 1)
-  else()
-    set(MLIR_XEVM_OCLOC_LIB_AVAILABLE 0)
-    message(STATUS "ocloc not found, MLIRXeVMTarget will not be able to use ocloc for native binary compilation.")
-  endif()
-else()
-  set(MLIR_XEVM_OCLOC_LIB_AVAILABLE 0)
-  message(WARNING "Dynamic linking with ocloc is not currently supported.")
+if (MLIR_XEVM_OCLOC_LIB_AVAILABLE)
+  target_include_directories(MLIRXeVMTarget PRIVATE "${OCLOC_INCLUDE_DIR}")
+  target_link_libraries(MLIRXeVMTarget PRIVATE "${OCLOC_LIBRARY}")
 endif()
 
 target_compile_definitions(obj.MLIRXeVMTarget
