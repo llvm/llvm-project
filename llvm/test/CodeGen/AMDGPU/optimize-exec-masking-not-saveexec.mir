@@ -23,6 +23,24 @@ body: |
 ...
 
 ---
+name: xor_commuted
+liveins:
+  - { reg: '$sgpr0' }
+body: |
+  bb.0:
+    liveins: $sgpr0
+
+    ; CHECK-LABEL: name: xor_commuted
+    ; CHECK: liveins: $sgpr0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: renamable $sgpr2 = S_ANDN1_SAVEEXEC_B32 $sgpr0, implicit-def $exec, implicit-def $scc, implicit $exec
+    ; CHECK-NEXT: S_ENDPGM 0, implicit $sgpr2
+    renamable $sgpr1 = S_XOR_B32 -1, killed renamable $sgpr0, implicit-def dead $scc
+    renamable $sgpr2 = S_AND_SAVEEXEC_B32 killed renamable $sgpr1, implicit-def $exec, implicit-def $scc, implicit $exec
+    S_ENDPGM 0, implicit $sgpr2
+...
+
+---
 name: not
 liveins:
   - { reg: '$sgpr0' }

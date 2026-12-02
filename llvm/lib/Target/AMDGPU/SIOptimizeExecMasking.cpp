@@ -42,7 +42,8 @@ private:
 
   DenseMap<MachineInstr *, MachineInstr *> SaveExecVCmpMapping;
   SmallVector<std::pair<MachineInstr *, MachineInstr *>, 1> OrXors;
-  SmallVector<std::pair<MachineInstr *, MachineInstr *>, 1> NotSaveExecs;
+  SmallVector<std::tuple<MachineInstr *, Register, MachineInstr *>, 1>
+      NotSaveExecs;
 
   Register isCopyFromExec(const MachineInstr &MI) const;
   Register isCopyToExec(const MachineInstr &MI) const;
@@ -910,19 +911,27 @@ void SIOptimizeExecMasking::tryRecordNotAndSaveexecSequence(MachineInstr &MI) {
   if (!Not)
     return;
 
-  const bool IsNot = Not->getOpcode() == LMC.NotOpc;
-  const bool IsXorWithAllOnes = Not->getOpcode() == LMC.XorOpc &&
-                                Not->getOperand(2).isImm() &&
-                                Not->getOperand(2).getImm() == -1;
-  if ((!IsNot && !IsXorWithAllOnes) || Not->getOperand(0).getReg() != NotDst ||
-      !Not->getOperand(1).isReg())
+  // A NOT is either an s_not or an s_xor with -1 as either operand.
+  const MachineOperand *NotSrcOp = nullptr;
+  if (Not->getOpcode() == LMC.NotOpc) {
+    NotSrcOp = &Not->getOperand(1);
+  } else if (Not->getOpcode() == LMC.XorOpc) {
+    auto IsAllOnes = [](const MachineOperand &MO) {
+      return MO.isImm() && MO.getImm() == -1;
+    };
+    if (IsAllOnes(Not->getOperand(2)))
+      NotSrcOp = &Not->getOperand(1);
+    else if (IsAllOnes(Not->getOperand(1)))
+      NotSrcOp = &Not->getOperand(2);
+  }
+  if (!NotSrcOp || !NotSrcOp->isReg() || Not->getOperand(0).getReg() != NotDst)
     return;
 
   // The NOT input must still hold the same value at the saveexec. If the NOT
   // overwrites its input then removing it leaves the input in the register,
   // which is fine because the checks below ensure that the result has no other
   // uses.
-  Register NotSrc = Not->getOperand(1).getReg();
+  Register NotSrc = NotSrcOp->getReg();
   if (!findInstrBackwards(MI, [&](MachineInstr *Check) { return Check == Not; },
                           {NotSrc}))
     return;
@@ -935,13 +944,11 @@ void SIOptimizeExecMasking::tryRecordNotAndSaveexecSequence(MachineInstr &MI) {
   if (!MI.definesRegister(NotDst, TRI) && isRegisterInUseAfter(MI, NotDst))
     return;
 
-  NotSaveExecs.emplace_back(Not, &MI);
+  NotSaveExecs.emplace_back(Not, NotSrc, &MI);
 }
 
 bool SIOptimizeExecMasking::optimizeNotAndSaveexecSequences() {
-  for (auto [Not, SaveExec] : NotSaveExecs) {
-    Register NotSrc = Not->getOperand(1).getReg();
-
+  for (auto [Not, NotSrc, SaveExec] : NotSaveExecs) {
     // Kills of the NOT input between the NOT and the saveexec are no longer
     // valid once it is used by the saveexec. If the NOT overwrites its input
     // then there are no uses in between.
