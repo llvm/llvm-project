@@ -1024,6 +1024,16 @@ define i1 @or_disjoint_ult_with_constants(i8 %x) {
   ret i1 %cmp
 }
 
+define i1 @or_disjoint_sgt_with_constants(i8 %x) {
+; CHECK-LABEL: @or_disjoint_sgt_with_constants(
+; CHECK-NEXT:    [[CMP:%.*]] = icmp sgt i8 [[X:%.*]], 84
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %or = or disjoint i8 %x, 16
+  %cmp = icmp sgt i8 %or, 100
+  ret i1 %cmp
+}
+
 define i1 @or_disjoint_ugt_with_constants_not_disjoint(i8 %x) {
 ; CHECK-LABEL: @or_disjoint_ugt_with_constants_not_disjoint(
 ; CHECK-NEXT:    [[OR:%.*]] = or i8 [[X:%.*]], 16
