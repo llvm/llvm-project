@@ -346,8 +346,10 @@ define void @predicated_load(i1 %c, ptr %ptr, ptr %dst) {
 ; BEFORE-NEXT:    Successor(s): if.then.0
 ; BEFORE-EMPTY:
 ; BEFORE-NEXT:    if.then.0:
-; BEFORE-NEXT:      BLEND ir<%pred.val> = ir<0> vp<%13>/vp<[[VP9]]>
-; BEFORE-NEXT:      BLEND ir<%pred.val>.1 = ir<0> vp<%15>/vp<[[VP9]]>
+; BEFORE-NEXT:      EMIT vp<[[VP16:%[0-9]+]]> = pack vp<[[VP15]]>
+; BEFORE-NEXT:      EMIT vp<[[VP17:%[0-9]+]]> = pack vp<[[VP13]]>
+; BEFORE-NEXT:      BLEND ir<%pred.val> = ir<0> vp<%17>/vp<[[VP9]]>
+; BEFORE-NEXT:      BLEND ir<%pred.val>.1 = ir<0> vp<%16>/vp<[[VP9]]>
 ; BEFORE-NEXT:      CLONE ir<%gep.dst> = getelementptr ir<%dst>, vp<[[VP11]]>
 ; BEFORE-NEXT:      EMIT vp<[[VP16:%[0-9]+]]> = mul nuw nsw vp<[[VP0]]>, ir<1>
 ; BEFORE-NEXT:      vp<[[VP17:%[0-9]+]]> = vector-pointer i8, ir<%gep.dst>, ir<1>
@@ -802,8 +804,10 @@ define void @predicated_with_scalar_and_vector_users(i64 %n, ptr noalias %dst, p
 ; BEFORE-NEXT:    Successor(s): then.0.0
 ; BEFORE-EMPTY:
 ; BEFORE-NEXT:    then.0.0:
-; BEFORE-NEXT:      WIDEN ir<%c.1> = icmp ult vp<[[VP8]]>, ir<20> (!vplan.execution.frequency 9223372036854775807 (50%, estimated))
-; BEFORE-NEXT:      WIDEN ir<%c.1>.1 = icmp ult vp<[[VP9]]>, ir<20> (!vplan.execution.frequency 9223372036854775807 (50%, estimated))
+; BEFORE-NEXT:      EMIT vp<[[VP15:%[0-9]+]]> = pack vp<[[VP9]]>
+; BEFORE-NEXT:      EMIT vp<[[VP16:%[0-9]+]]> = pack vp<[[VP8]]>
+; BEFORE-NEXT:      WIDEN ir<%c.1> = icmp ult vp<[[VP16]]>, ir<20> (!vplan.execution.frequency 9223372036854775807 (50%, estimated))
+; BEFORE-NEXT:      WIDEN ir<%c.1>.1 = icmp ult vp<[[VP15]]>, ir<20> (!vplan.execution.frequency 9223372036854775807 (50%, estimated))
 ; BEFORE-NEXT:      EMIT vp<[[VP10:%[0-9]+]]> = logical-and ir<%c.0>, ir<%c.1>
 ; BEFORE-NEXT:      EMIT vp<[[VP11:%[0-9]+]]> = logical-and ir<%c.0>.1, ir<%c.1>.1
 ; BEFORE-NEXT:    Successor(s): pred.store
@@ -815,7 +819,7 @@ define void @predicated_with_scalar_and_vector_users(i64 %n, ptr noalias %dst, p
 ; BEFORE-EMPTY:
 ; BEFORE-NEXT:      pred.store.if:
 ; BEFORE-NEXT:        REPLICATE ir<%gep.dst.2> = getelementptr ir<%dst.2>, vp<[[VP6]]>
-; BEFORE-NEXT:        REPLICATE store vp<[[VP8]]>, ir<%gep.dst.2>
+; BEFORE-NEXT:        REPLICATE store vp<[[VP16]]>, ir<%gep.dst.2>
 ; BEFORE-NEXT:      Successor(s): pred.store.continue
 ; BEFORE-EMPTY:
 ; BEFORE-NEXT:      pred.store.continue:
@@ -830,7 +834,7 @@ define void @predicated_with_scalar_and_vector_users(i64 %n, ptr noalias %dst, p
 ; BEFORE-EMPTY:
 ; BEFORE-NEXT:      pred.store.if:
 ; BEFORE-NEXT:        REPLICATE ir<%gep.dst.2>.1 = getelementptr ir<%dst.2>, vp<[[VP7]]>
-; BEFORE-NEXT:        REPLICATE store vp<[[VP9]]>, ir<%gep.dst.2>.1
+; BEFORE-NEXT:        REPLICATE store vp<[[VP15]]>, ir<%gep.dst.2>.1
 ; BEFORE-NEXT:      Successor(s): pred.store.continue
 ; BEFORE-EMPTY:
 ; BEFORE-NEXT:      pred.store.continue:
@@ -839,8 +843,8 @@ define void @predicated_with_scalar_and_vector_users(i64 %n, ptr noalias %dst, p
 ; BEFORE-NEXT:    Successor(s): then.1.1
 ; BEFORE-EMPTY:
 ; BEFORE-NEXT:    then.1.1:
-; BEFORE-NEXT:      BLEND ir<%p> = ir<0> vp<%8>/ir<%c.0>
-; BEFORE-NEXT:      BLEND ir<%p>.1 = ir<0> vp<%9>/ir<%c.0>.1
+; BEFORE-NEXT:      BLEND ir<%p> = ir<0> vp<%11>/ir<%c.0>
+; BEFORE-NEXT:      BLEND ir<%p>.1 = ir<0> vp<%10>/ir<%c.0>.1
 ; BEFORE-NEXT:      CLONE ir<%gep.dst> = getelementptr ir<%dst>, vp<[[VP6]]>
 ; BEFORE-NEXT:      EMIT vp<[[VP12:%[0-9]+]]> = mul nuw nsw vp<[[VP0]]>, ir<1>
 ; BEFORE-NEXT:      vp<[[VP13:%[0-9]+]]> = vector-pointer i64, ir<%gep.dst>, ir<1>
@@ -1040,7 +1044,6 @@ define void @predicated_with_only_scalar_users(i64 %n, ptr noalias %dst) {
 ; VECTOR-EMPTY:
 ; VECTOR-NEXT:    pred.udiv.continue:
 ; VECTOR-NEXT:      EMIT-SCALAR vp<[[VP16:%[0-9]+]]> = phi [ ir<poison>, pred.udiv.continue ], [ ir<%d>.1, pred.udiv.if ]
-; VECTOR-NEXT:      EMIT vp<[[VP17:%[0-9]+]]> = buildvector vp<[[VP13]]>, vp<[[VP16]]>
 ; VECTOR-NEXT:      EMIT vp<[[VP18:%[0-9]+]]> = extractelement ir<%c.0>.1, ir<0>
 ; VECTOR-NEXT:      EMIT branch-on-cond vp<[[VP18]]>
 ; VECTOR-NEXT:    Successor(s): pred.udiv.if, pred.udiv.continue
@@ -1061,7 +1064,6 @@ define void @predicated_with_only_scalar_users(i64 %n, ptr noalias %dst) {
 ; VECTOR-EMPTY:
 ; VECTOR-NEXT:    pred.udiv.continue:
 ; VECTOR-NEXT:      EMIT-SCALAR vp<[[VP23:%[0-9]+]]> = phi [ ir<poison>, pred.udiv.continue ], [ ir<%d>.3, pred.udiv.if ]
-; VECTOR-NEXT:      EMIT vp<[[VP24:%[0-9]+]]> = buildvector vp<[[VP20]]>, vp<[[VP23]]>
 ; VECTOR-NEXT:      EMIT vp<[[VP25:%[0-9]+]]> = logical-and ir<%c.0>, ir<%c.1>
 ; VECTOR-NEXT:      EMIT vp<[[VP26:%[0-9]+]]> = logical-and ir<%c.0>.1, ir<%c.1>.1
 ; VECTOR-NEXT:      EMIT vp<[[VP27:%[0-9]+]]> = extractelement vp<[[VP25]]>, ir<0>
@@ -1070,8 +1072,7 @@ define void @predicated_with_only_scalar_users(i64 %n, ptr noalias %dst) {
 ; VECTOR-EMPTY:
 ; VECTOR-NEXT:    pred.store.if:
 ; VECTOR-NEXT:      CLONE ir<%gep.dst> = getelementptr ir<%dst>, vp<[[VP6]]>
-; VECTOR-NEXT:      EMIT vp<[[VP29:%[0-9]+]]> = extractelement vp<[[VP17]]>, ir<0>
-; VECTOR-NEXT:      CLONE store vp<[[VP29]]>, ir<%gep.dst>
+; VECTOR-NEXT:      CLONE store vp<[[VP13]]>, ir<%gep.dst>
 ; VECTOR-NEXT:    Successor(s): pred.store.continue
 ; VECTOR-EMPTY:
 ; VECTOR-NEXT:    pred.store.continue:
@@ -1081,8 +1082,7 @@ define void @predicated_with_only_scalar_users(i64 %n, ptr noalias %dst) {
 ; VECTOR-EMPTY:
 ; VECTOR-NEXT:    pred.store.if:
 ; VECTOR-NEXT:      CLONE ir<%gep.dst>.1 = getelementptr ir<%dst>, vp<[[VP7]]>
-; VECTOR-NEXT:      EMIT vp<[[VP32:%[0-9]+]]> = extractelement vp<[[VP17]]>, ir<1>
-; VECTOR-NEXT:      CLONE store vp<[[VP32]]>, ir<%gep.dst>.1
+; VECTOR-NEXT:      CLONE store vp<[[VP16]]>, ir<%gep.dst>.1
 ; VECTOR-NEXT:    Successor(s): pred.store.continue
 ; VECTOR-EMPTY:
 ; VECTOR-NEXT:    pred.store.continue:
@@ -1092,8 +1092,7 @@ define void @predicated_with_only_scalar_users(i64 %n, ptr noalias %dst) {
 ; VECTOR-EMPTY:
 ; VECTOR-NEXT:    pred.store.if:
 ; VECTOR-NEXT:      CLONE ir<%gep.dst>.2 = getelementptr ir<%dst>, vp<[[VP8]]>
-; VECTOR-NEXT:      EMIT vp<[[VP35:%[0-9]+]]> = extractelement vp<[[VP24]]>, ir<0>
-; VECTOR-NEXT:      CLONE store vp<[[VP35]]>, ir<%gep.dst>.2
+; VECTOR-NEXT:      CLONE store vp<[[VP20]]>, ir<%gep.dst>.2
 ; VECTOR-NEXT:    Successor(s): pred.store.continue
 ; VECTOR-EMPTY:
 ; VECTOR-NEXT:    pred.store.continue:
@@ -1103,8 +1102,7 @@ define void @predicated_with_only_scalar_users(i64 %n, ptr noalias %dst) {
 ; VECTOR-EMPTY:
 ; VECTOR-NEXT:    pred.store.if:
 ; VECTOR-NEXT:      CLONE ir<%gep.dst>.3 = getelementptr ir<%dst>, vp<[[VP10]]>
-; VECTOR-NEXT:      EMIT vp<[[VP38:%[0-9]+]]> = extractelement vp<[[VP24]]>, ir<1>
-; VECTOR-NEXT:      CLONE store vp<[[VP38]]>, ir<%gep.dst>.3
+; VECTOR-NEXT:      CLONE store vp<[[VP23]]>, ir<%gep.dst>.3
 ; VECTOR-NEXT:    Successor(s): pred.store.continue
 ; VECTOR-EMPTY:
 ; VECTOR-NEXT:    pred.store.continue:
@@ -1176,7 +1174,6 @@ define void @predicated_with_only_scalar_users(i64 %n, ptr noalias %dst) {
 ; VECTOR-UF1-EMPTY:
 ; VECTOR-UF1-NEXT:    pred.udiv.continue:
 ; VECTOR-UF1-NEXT:      EMIT-SCALAR vp<[[VP12:%[0-9]+]]> = phi [ ir<poison>, pred.udiv.continue ], [ ir<%d>.1, pred.udiv.if ]
-; VECTOR-UF1-NEXT:      EMIT vp<[[VP13:%[0-9]+]]> = buildvector vp<[[VP9]]>, vp<[[VP12]]>
 ; VECTOR-UF1-NEXT:      EMIT vp<[[VP14:%[0-9]+]]> = logical-and ir<%c.0>, ir<%c.1>
 ; VECTOR-UF1-NEXT:      EMIT vp<[[VP15:%[0-9]+]]> = extractelement vp<[[VP14]]>, ir<0>
 ; VECTOR-UF1-NEXT:      EMIT branch-on-cond vp<[[VP15]]>
@@ -1184,8 +1181,7 @@ define void @predicated_with_only_scalar_users(i64 %n, ptr noalias %dst) {
 ; VECTOR-UF1-EMPTY:
 ; VECTOR-UF1-NEXT:    pred.store.if:
 ; VECTOR-UF1-NEXT:      CLONE ir<%gep.dst> = getelementptr ir<%dst>, vp<[[VP5]]>
-; VECTOR-UF1-NEXT:      EMIT vp<[[VP17:%[0-9]+]]> = extractelement vp<[[VP13]]>, ir<0>
-; VECTOR-UF1-NEXT:      CLONE store vp<[[VP17]]>, ir<%gep.dst>
+; VECTOR-UF1-NEXT:      CLONE store vp<[[VP9]]>, ir<%gep.dst>
 ; VECTOR-UF1-NEXT:    Successor(s): pred.store.continue
 ; VECTOR-UF1-EMPTY:
 ; VECTOR-UF1-NEXT:    pred.store.continue:
@@ -1195,8 +1191,7 @@ define void @predicated_with_only_scalar_users(i64 %n, ptr noalias %dst) {
 ; VECTOR-UF1-EMPTY:
 ; VECTOR-UF1-NEXT:    pred.store.if:
 ; VECTOR-UF1-NEXT:      CLONE ir<%gep.dst>.1 = getelementptr ir<%dst>, vp<[[VP6]]>
-; VECTOR-UF1-NEXT:      EMIT vp<[[VP20:%[0-9]+]]> = extractelement vp<[[VP13]]>, ir<1>
-; VECTOR-UF1-NEXT:      CLONE store vp<[[VP20]]>, ir<%gep.dst>.1
+; VECTOR-UF1-NEXT:      CLONE store vp<[[VP12]]>, ir<%gep.dst>.1
 ; VECTOR-UF1-NEXT:    Successor(s): pred.store.continue
 ; VECTOR-UF1-EMPTY:
 ; VECTOR-UF1-NEXT:    pred.store.continue:
