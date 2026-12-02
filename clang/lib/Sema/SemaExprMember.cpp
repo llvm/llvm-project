@@ -522,26 +522,26 @@ CheckExtVectorComponent(Sema &S, QualType baseType, ExprValueKind &VK,
   return VT; // should never get here (a typedef type should always be found).
 }
 
-static Decl *FindGetterSetterNameDeclFromProtocolList(const ObjCProtocolDecl*PDecl,
-                                                IdentifierInfo *Member,
-                                                const Selector &Sel,
-                                                ASTContext &Context) {
+static Decl *FindGetterSetterNameDeclFromProtocolList(
+    SemaObjC &ObjC, const ObjCProtocolDecl *PDecl, IdentifierInfo *Member,
+    const Selector &Sel, ASTContext &Context) {
   if (Member)
-    if (ObjCPropertyDecl *PD = PDecl->FindPropertyDeclaration(
-            Member, ObjCPropertyQueryKind::OBJC_PR_query_instance))
+    if (ObjCPropertyDecl *PD = ObjC.FindPropertyDeclaration(
+            PDecl, Member, ObjCPropertyQueryKind::OBJC_PR_query_instance))
       return PD;
-  if (ObjCMethodDecl *OMD = PDecl->getInstanceMethod(Sel))
+  if (ObjCMethodDecl *OMD = ObjC.GetInstanceMethod(PDecl, Sel))
     return OMD;
 
   for (const auto *I : PDecl->protocols()) {
-    if (Decl *D = FindGetterSetterNameDeclFromProtocolList(I, Member, Sel,
+    if (Decl *D = FindGetterSetterNameDeclFromProtocolList(ObjC, I, Member, Sel,
                                                            Context))
       return D;
   }
   return nullptr;
 }
 
-static Decl *FindGetterSetterNameDecl(const ObjCObjectPointerType *QIdTy,
+static Decl *FindGetterSetterNameDecl(SemaObjC &ObjC,
+                                      const ObjCObjectPointerType *QIdTy,
                                       IdentifierInfo *Member,
                                       const Selector &Sel,
                                       ASTContext &Context) {
@@ -549,13 +549,13 @@ static Decl *FindGetterSetterNameDecl(const ObjCObjectPointerType *QIdTy,
   Decl *GDecl = nullptr;
   for (const auto *I : QIdTy->quals()) {
     if (Member)
-      if (ObjCPropertyDecl *PD = I->FindPropertyDeclaration(
-              Member, ObjCPropertyQueryKind::OBJC_PR_query_instance)) {
+      if (ObjCPropertyDecl *PD = ObjC.FindPropertyDeclaration(
+              I, Member, ObjCPropertyQueryKind::OBJC_PR_query_instance)) {
         GDecl = PD;
         break;
       }
     // Also must look for a getter or setter name which uses property syntax.
-    if (ObjCMethodDecl *OMD = I->getInstanceMethod(Sel)) {
+    if (ObjCMethodDecl *OMD = ObjC.GetInstanceMethod(I, Sel)) {
       GDecl = OMD;
       break;
     }
@@ -563,7 +563,8 @@ static Decl *FindGetterSetterNameDecl(const ObjCObjectPointerType *QIdTy,
   if (!GDecl) {
     for (const auto *I : QIdTy->quals()) {
       // Search in the protocol-qualifier list of current protocol.
-      GDecl = FindGetterSetterNameDeclFromProtocolList(I, Member, Sel, Context);
+      GDecl = FindGetterSetterNameDeclFromProtocolList(ObjC, I, Member, Sel,
+                                                       Context);
       if (GDecl)
         return GDecl;
     }
@@ -1374,7 +1375,8 @@ static ExprResult LookupMemberExpr(Sema &S, LookupResult &R,
       return ExprError();
 
     ObjCInterfaceDecl *ClassDeclared = nullptr;
-    ObjCIvarDecl *IV = IDecl->lookupInstanceVariable(Member, ClassDeclared);
+    ObjCIvarDecl *IV =
+        S.ObjC().LookupInstanceVariable(IDecl, Member, ClassDeclared);
 
     if (!IV) {
       // Attempt to correct for typos in ivar names.
@@ -1404,8 +1406,8 @@ static ExprResult LookupMemberExpr(Sema &S, LookupResult &R,
         assert(ClassDeclared && "cannot query interface");
       } else {
         if (IsArrow &&
-            IDecl->FindPropertyDeclaration(
-                Member, ObjCPropertyQueryKind::OBJC_PR_query_instance)) {
+            S.ObjC().FindPropertyDeclaration(
+                IDecl, Member, ObjCPropertyQueryKind::OBJC_PR_query_instance)) {
           S.Diag(MemberLoc, diag::err_property_found_suggest)
               << Member << BaseExpr.get()->getType()
               << FixItHint::CreateReplacement(OpLoc, ".");
@@ -1523,7 +1525,7 @@ static ExprResult LookupMemberExpr(Sema &S, LookupResult &R,
       // Check protocols on qualified interfaces.
       Selector Sel = S.PP.getSelectorTable().getNullarySelector(Member);
       if (Decl *PMDecl =
-              FindGetterSetterNameDecl(OPT, Member, Sel, S.Context)) {
+              FindGetterSetterNameDecl(S.ObjC(), OPT, Member, Sel, S.Context)) {
         if (ObjCPropertyDecl *PD = dyn_cast<ObjCPropertyDecl>(PMDecl)) {
           // Check the use of this declaration
           if (S.DiagnoseUseOfDecl(PD, MemberLoc))
@@ -1540,7 +1542,7 @@ static ExprResult LookupMemberExpr(Sema &S, LookupResult &R,
                                                    S.PP.getSelectorTable(),
                                                    Member);
           ObjCMethodDecl *SMD = nullptr;
-          if (Decl *SDecl = FindGetterSetterNameDecl(OPT,
+          if (Decl *SDecl = FindGetterSetterNameDecl(S.ObjC(), OPT,
                                                      /*Property id*/ nullptr,
                                                      SetterSel, S.Context))
             SMD = dyn_cast<ObjCMethodDecl>(SDecl);
@@ -1579,23 +1581,23 @@ static ExprResult LookupMemberExpr(Sema &S, LookupResult &R,
         goto fail;
 
       ObjCMethodDecl *Getter;
-      if ((Getter = IFace->lookupClassMethod(Sel))) {
+      if ((Getter = S.ObjC().LookupClassMethod(IFace, Sel))) {
         // Check the use of this method.
         if (S.DiagnoseUseOfDecl(Getter, MemberLoc))
           return ExprError();
       } else
-        Getter = IFace->lookupPrivateMethod(Sel, false);
+        Getter = S.ObjC().LookupPrivateMethod(IFace, Sel, false);
       // If we found a getter then this may be a valid dot-reference, we
       // will look for the matching setter, in case it is needed.
       Selector SetterSel =
         SelectorTable::constructSetterSelector(S.PP.getIdentifierTable(),
                                                S.PP.getSelectorTable(),
                                                Member);
-      ObjCMethodDecl *Setter = IFace->lookupClassMethod(SetterSel);
+      ObjCMethodDecl *Setter = S.ObjC().LookupClassMethod(IFace, SetterSel);
       if (!Setter) {
         // If this reference is in an @implementation, also check for 'private'
         // methods.
-        Setter = IFace->lookupPrivateMethod(SetterSel, false);
+        Setter = S.ObjC().LookupPrivateMethod(IFace, SetterSel, false);
       }
 
       if (Setter && S.DiagnoseUseOfDecl(Setter, MemberLoc))
