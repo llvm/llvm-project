@@ -48,7 +48,7 @@ TEST_F(FIROpenACCPointerViewOpInterfaceTest, ConvertForwardsSource) {
 
   auto view = dyn_cast<acc::PointerViewOpInterface>(convert.getOperation());
   ASSERT_TRUE(view);
-  EXPECT_EQ(view.getViewSource(convert.getResult()), entry->getArgument(0));
+  EXPECT_EQ(view.getViewSource(convert->getResult(0)), entry->getArgument(0));
 }
 
 TEST_F(FIROpenACCPointerViewOpInterfaceTest, CoordinateForwardsBase) {
@@ -63,7 +63,7 @@ TEST_F(FIROpenACCPointerViewOpInterfaceTest, CoordinateForwardsBase) {
 
   auto view = dyn_cast<acc::PointerViewOpInterface>(coordinate.getOperation());
   ASSERT_TRUE(view);
-  EXPECT_EQ(view.getViewSource(coordinate.getResult()), base);
+  EXPECT_EQ(view.getViewSource(coordinate->getResult(0)), base);
 }
 
 TEST_F(FIROpenACCPointerViewOpInterfaceTest, StoreIsNotAPointerView) {
