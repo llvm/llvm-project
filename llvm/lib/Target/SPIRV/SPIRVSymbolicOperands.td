@@ -417,6 +417,7 @@ defm SPV_KHR_compute_shader_derivatives : ExtensionOperand<145, [EnvVulkan]>;
 // that recognize only the INTEL name, until they transition to the EXT name.
 defm SPV_INTEL_bfloat16_arithmetic : ExtensionOperand<146, [EnvOpenCL]>;
 defm SPV_INTEL_device_barrier : ExtensionOperand<147, [EnvOpenCL]>;
+// TODO: add support for shader env as well
 defm SPV_INTEL_rounded_divide_sqrt : ExtensionOperand<148, [EnvOpenCL]>;
 
 //===----------------------------------------------------------------------===//
