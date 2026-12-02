@@ -125,16 +125,20 @@ void DataAccessProfData::merge(const DataAccessProfData &Other,
     if (IsStringLiteral) {
       RecordID = std::get<uint64_t>(SymHandleRef);
       Key = RecordID;
+      // Other has samples for this string literal, so it is no longer
+      // known-cold.
       KnownColdHashes.remove(RecordID);
     } else {
       StringRef CanonicalName = std::get<StringRef>(SymHandleRef);
       std::tie(Key, RecordID) =
           saveStringToMap(StrToIndexMap, Saver, CanonicalName);
+      // Other has samples for this symbol, so it is no longer known-cold.
       KnownColdSymbols.remove(CanonicalName);
     }
 
-    internal::DataAccessProfRecordRef &Record =
-        Records.try_emplace(Key, RecordID, 0, IsStringLiteral).first->second;
+    [[maybe_unused]] auto [Iter, Inserted] =
+        Records.try_emplace(Key, RecordID, 0, IsStringLiteral);
+    auto &Record = Iter->second;
     Record.AccessCount = SaturatingMultiplyAdd(RecordRef.AccessCount, Weight,
                                                Record.AccessCount);
 
