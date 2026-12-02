@@ -680,14 +680,12 @@ define float @test_ffromsi(i32 %a) #0 {
 define i32 @test_fasmconst(float %x) #0 {
 ; CHECK-LABEL: test_fasmconst:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    stwu 1, -32(1)
-; CHECK-NEXT:    stw 3, 24(1)
-; CHECK-NEXT:    stw 3, 20(1)
-; CHECK-NEXT:    lwz 3, 20(1)
+; CHECK-NEXT:    stwu 1, -16(1)
+; CHECK-NEXT:    stw 3, 8(1)
 ; CHECK-NEXT:    #APP
 ; CHECK-NEXT:    efsctsi 3, 3
 ; CHECK-NEXT:    #NO_APP
-; CHECK-NEXT:    addi 1, 1, 32
+; CHECK-NEXT:    addi 1, 1, 16
 ; CHECK-NEXT:    blr
 entry:
   %x.addr = alloca float, align 8
