@@ -1,6 +1,6 @@
 /// Tests for --[no-]offload-embed-virtual-arch with SYCL.
 
-/// By default, the SPIR-V is kept.
+/// By default, no embed-virtual-arch entry is recorded.
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-arch=xe-mtl-u -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=EMBED %s
@@ -28,10 +28,11 @@
 // DIRECT: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_30r,kind=sycl"{{$}}
 
 /// It still has no effect when one of the IGCA target's Intel GPUs is also
-/// given.
+/// given, so it is reported as unused.
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-arch=xe-mtl-u,igca_30r --no-offload-embed-virtual-arch \
-// RUN:   -c %s 2>&1 | FileCheck -check-prefix=EMBED %s
+// RUN:   -c %s 2>&1 | FileCheck -check-prefixes=UNUSED,BOTH %s
+// BOTH: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_30r,kind=sycl,code=xe-mtl-u"{{$}}
 
 /// With -Xarch_, it applies only to the device compile for that IGCA target.
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
@@ -47,7 +48,7 @@
 // RUN:   | FileCheck -check-prefixes=GENERIC,UNUSED %s
 // GENERIC: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=generic,kind=sycl"{{$}}
 
-/// It is SYCL only, so it is reported as unused for OpenMP.
+/// It has no effect for OpenMP currently, so it is reported as unused.
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fopenmp=libomp \
 // RUN:   --offload-arch=sm_70 -nogpulib --no-offload-embed-virtual-arch -c %s \
 // RUN:   2>&1 | FileCheck -check-prefix=UNUSED %s

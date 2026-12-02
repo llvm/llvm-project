@@ -409,6 +409,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 ### New Compiler Flags
 
+- Added `--[no-]offload-embed-virtual-arch`, which controls whether the virtual
+  architecture image is embedded alongside native code compiled for a real
+  architecture. It is on by default for SYCL.
+
 - Added `-fpch-base-dir-is-cwd` to serialize precompiled header input paths
   relative to the current working directory. Paths resolve against the
   consumer's working directory when loading the PCH, allowing a build tree

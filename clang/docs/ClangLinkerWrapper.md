@@ -92,28 +92,18 @@ Currently, only SYCL device code for Intel GPUs has a `code` list: the
 architecture is an IGCA target, e.g. `igca_30r`, and `code` lists its Intel
 GPUs, e.g. `xe-mtl-u`.
 
-`--no-offload-embed-virtual-arch` drops the SPIR-V from device code compiled
-ahead of time. Without the SPIR-V, a SYCL program can't set specialization
-constants to non-default values. The option only takes effect if every object
-that is linked for the same GPUs was compiled with it:
+## Virtual Architecture Images
 
-- If all of them were, the SPIR-V is dropped.
-- If only some were, the SPIR-V is kept, and a warning says so.
+The `embed-virtual-arch` string entry in an image's offload binary metadata
+records whether to embed the virtual architecture code (e.g. SPIR-V) alongside
+the code compiled ahead of time: `1` to embed it, `0` to drop it. A missing
+entry means the default for the image's offload kind.
 
-Generic archive members don't count, since they aren't compiled for any GPU.
-
-```console
-# SPIR-V dropped: a.o and b.o were both compiled with --no-offload-embed-virtual-arch.
-clang++ -fsycl --offload-arch=xe-mtl-u --no-offload-embed-virtual-arch -c a.cpp -o a.o
-clang++ -fsycl --offload-arch=xe-mtl-u --no-offload-embed-virtual-arch -c b.cpp -o b.o
-clang++ -fsycl --offload-arch=xe-mtl-u a.o b.o -o app
-
-# SPIR-V kept, with a warning: only a.o was.
-clang++ -fsycl --offload-arch=xe-mtl-u --no-offload-embed-virtual-arch -c a.cpp -o a.o
-clang++ -fsycl --offload-arch=xe-mtl-u -c b.cpp -o b.o
-clang++ -fsycl --offload-arch=xe-mtl-u a.o b.o -o app
-clang-linker-wrapper: warning: not all device code for 'igca_30r' was compiled with --no-offload-embed-virtual-arch; the device code for the virtual architecture is kept
-```
+Within a link group, generic images (`arch=generic`, e.g. archive members) are
+ignored. Currently only SYCL acts on this entry: if all other images ask to drop
+the virtual architecture code, the linker wrapper passes
+`--no-embed-virtual-arch` to `clang-sycl-linker`. If only some of them do, it
+warns and does not pass the flag.
 
 ## Debugging
 

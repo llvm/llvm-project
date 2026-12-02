@@ -192,11 +192,11 @@ __attribute__((visibility("protected"), used)) int x;
 // OPENMP-CODE-COUNT-2: clang{{.*}} --target=nvptx64-nvidia-cuda -march=sm_70 {{[^ ]*}}.o{{$}}
 // OPENMP-CODE-NOT:     --target=nvptx64-nvidia-cuda
 
-// The SPIR-V is dropped only if all device images that list real devices ask
-// for it. A generic archive member does not count.
+// --no-embed-virtual-arch is passed only if all non-generic device images ask
+// for it. A generic archive member is ignored.
 // SYCL-NO-EMBED-NOT: warning:
 // SYCL-NO-EMBED: clang{{.*}} -march=igca_30r {{.*}} --sycl-link -Xlinker --code=xe-mtl-u -Xlinker --no-embed-virtual-arch{{$}}
-// SYCL-SOME-NO-EMBED: warning: not all device code for 'igca_30r' was compiled with --no-offload-embed-virtual-arch; the device code for the virtual architecture is kept
+// SYCL-SOME-NO-EMBED: warning: not all device images for 'igca_30r' with code 'xe-mtl-u' were compiled with --no-offload-embed-virtual-arch; keeping the virtual architecture code
 // SYCL-SOME-NO-EMBED: clang{{.*}} -march=igca_30r {{.*}} --sycl-link -Xlinker --code=xe-mtl-u{{$}}
 
 // The replayed extraction of an image without "code" does not also match one

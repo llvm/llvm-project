@@ -85,8 +85,8 @@ def code_EQ : Joined<["--"], "code=">,
   HelpText<"A real device to compile an image ahead of time for">;
 def no_embed_virtual_arch : Flag<["--"], "no-embed-virtual-arch">,
   Flags<[DeviceOnlyOption, HelpHidden]>,
-  HelpText<"Drop the device code for the virtual architecture from device "
-           "code compiled ahead of time">;
+  HelpText<"Drop the virtual architecture code from device code compiled "
+           "ahead of time">;
 def whole_program : Flag<["--"], "whole-program">,
   Flags<[DeviceOnlyOption, HelpHidden]>,
   HelpText<"LTO has visibility of all input files">;

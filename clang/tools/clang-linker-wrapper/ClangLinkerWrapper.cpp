@@ -125,7 +125,7 @@ static std::string CudaBinaryPath;
 /// Mutex lock to protect writes to shared TempFiles in parallel.
 static std::mutex TempFilesMutex;
 
-/// Device links run in parallel, so warnings from them take turns.
+/// Serializes warnings emitted by device links that run in parallel.
 static std::mutex WarningMutex;
 
 /// Temporary files created by the linker wrapper.
@@ -675,6 +675,10 @@ SmallVector<StringRef> getCodeDevices(const OffloadBinary &Binary) {
   return Devices;
 }
 
+/// \return true if device code of offload kind \p Kind keeps the virtual
+/// architecture code by default when it is compiled ahead of time.
+bool embedsVirtualArchByDefault(OffloadKind Kind) { return Kind == OFK_SYCL; }
+
 /// \return the name to extract \p Binary to.
 std::string getExtractedFileName(const OffloadBinary &Binary) {
   std::string Name =
@@ -1102,26 +1106,32 @@ DerivedArgList getLinkerArgs(ArrayRef<OffloadFile> Input,
     DAL.AddJoinedArg(nullptr, Tbl.getOption(OPT_code_EQ),
                      Args.MakeArgString(Device));
 
-  // Drop the device code for the virtual architecture only if every device
-  // image that lists real devices in "code" asked for it with
-  // "embed-virtual-arch=0". Generic archive members list no devices, so they
-  // don't get a say.
-  auto HasCode = [](const OffloadFile &File) {
-    return !File.getBinary()->getString("code").empty();
-  };
-  auto AsksToDrop = [](const OffloadFile &File) {
-    return File.getBinary()->getString("embed-virtual-arch") == "0";
-  };
-  size_t NumWithCode = llvm::count_if(Input, HasCode);
-  size_t NumAskingToDrop = llvm::count_if(Input, AsksToDrop);
-  if (NumWithCode > 0 && NumAskingToDrop == NumWithCode)
+  // Pass --no-embed-virtual-arch only if there is at least one image other
+  // than generic ones (arch=generic, e.g. archive members), and all of them
+  // ask to drop the virtual architecture code. A missing "embed-virtual-arch"
+  // entry means the default for the image's offload kind.
+  size_t NumImages = 0;
+  size_t NumAskingToDrop = 0;
+  for (const OffloadFile &File : Input) {
+    const OffloadBinary &Image = *File.getBinary();
+    if (Image.getArch() == "generic")
+      continue;
+    ++NumImages;
+    StringRef Embed = Image.getString("embed-virtual-arch");
+    if (Embed.empty() ? !embedsVirtualArchByDefault(Image.getOffloadKind())
+                      : Embed == "0")
+      ++NumAskingToDrop;
+  }
+  if (NumImages > 0 && NumAskingToDrop == NumImages) {
     DAL.AddFlagArg(nullptr, Tbl.getOption(OPT_no_embed_virtual_arch));
-  else if (NumAskingToDrop > 0) {
+  } else if (NumAskingToDrop > 0) {
     std::scoped_lock<std::mutex> Lock(WarningMutex);
-    WithColor::warning(errs(), LinkerExecutable)
-        << "not all device code for '" << Binary.getArch()
-        << "' was compiled with --no-offload-embed-virtual-arch; the device "
-           "code for the virtual architecture is kept\n";
+    raw_ostream &Warning = WithColor::warning(errs(), LinkerExecutable);
+    Warning << "not all device images for '" << Binary.getArch() << "'";
+    if (StringRef Code = Binary.getString("code"); !Code.empty())
+      Warning << " with code '" << Code << "'";
+    Warning << " were compiled with --no-offload-embed-virtual-arch; keeping "
+               "the virtual architecture code\n";
   }
 
   // If every input file is bitcode we have whole program visibility as we

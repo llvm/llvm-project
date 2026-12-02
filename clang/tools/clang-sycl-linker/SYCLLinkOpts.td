@@ -55,8 +55,9 @@ def code_EQ : Joined<["--", "-"], "code=">,
                        "just-in-time compilation.">;
 def no_embed_virtual_arch : Flag<["--", "-"], "no-embed-virtual-arch">,
                             Flags<[LinkerOnlyOption]>,
-                            HelpText<"Drop the SPIR-V from a device image "
-                                     "compiled ahead of time for an Intel GPU">;
+                            HelpText<"Drop the virtual architecture code "
+                                     "from a device image compiled ahead of "
+                                     "time for an Intel GPU">;
 def triple_EQ : Joined<["--", "-"], "triple=">,
                 Flags<[LinkerOnlyOption]>,
                 MetaVarName<"<triple>">,
