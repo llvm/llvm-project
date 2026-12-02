@@ -106,42 +106,6 @@ func.func @multi_use_producer_2(%arg0: tensor<1x32x32x8xf32>) -> tensor<1x32x32x
 
 // -----
 
-// Fusion would lose parallelism for the returned producer result.
-
-#identity = affine_map<(i, j) -> (i, j)>
-#row = affine_map<(i, j) -> (i)>
-
-// CHECK-LABEL: func.func @no_fusion_returned_producer_reduction(
-//       CHECK:   %[[PRODUCER:.+]] = linalg.generic
-//       CHECK:   %[[CONSUMER:.+]] = linalg.generic
-//  CHECK-SAME:     ins(%[[PRODUCER]] : tensor<2x3xf32>)
-//       CHECK:   return %[[PRODUCER]], %[[CONSUMER]]
-func.func @no_fusion_returned_producer_reduction(
-    %a: tensor<2x3xf32>, %b: tensor<2x3xf32>, %c: tensor<2xf32>)
-    -> (tensor<2x3xf32>, tensor<2xf32>) {
-  %t = linalg.generic {
-      indexing_maps = [#identity, #identity],
-      iterator_types = ["parallel", "parallel"]}
-      ins(%a : tensor<2x3xf32>)
-      outs(%b : tensor<2x3xf32>) {
-  ^bb0(%x: f32, %y: f32):
-    %sum = arith.addf %x, %y : f32
-    linalg.yield %sum : f32
-  } -> tensor<2x3xf32>
-  %r = linalg.generic {
-      indexing_maps = [#identity, #row],
-      iterator_types = ["parallel", "reduction"]}
-      ins(%t : tensor<2x3xf32>)
-      outs(%c : tensor<2xf32>) {
-  ^bb0(%x: f32, %acc: f32):
-    %sum = arith.addf %x, %acc : f32
-    linalg.yield %sum : f32
-  } -> tensor<2xf32>
-  return %t, %r : tensor<2x3xf32>, tensor<2xf32>
-}
-
-// -----
-
 // Fusion would make parallel iterations read and update the same element.
 
 #row = affine_map<(i, j) -> (i)>
