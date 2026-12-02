@@ -8083,13 +8083,12 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
 
   // Honor -fpack-struct= and -fpack-struct, if given. Note that
   // -fno-pack-struct doesn't apply to -fpack-struct=.
-  if (Arg *A = Args.getLastArg(options::OPT_fpack_struct_EQ)) {
+  if (Arg *A = Args.getLastArg(options::OPT_fpack_struct_EQ))
     CmdArgs.push_back(
         Args.MakeArgString("-fpack-struct=" + Twine(A->getValue())));
-  } else if (Args.hasFlag(options::OPT_fpack_struct,
-                          options::OPT_fno_pack_struct, false)) {
-    CmdArgs.push_back("-fpack-struct=1");
-  }
+  if (Args.hasFlag(options::OPT_fpack_struct, options::OPT_fno_pack_struct,
+                   false))
+    CmdArgs.push_back("-fpack-struct");
 
   // Handle -fmax-type-align=N and -fno-type-align
   bool SkipMaxTypeAlign = Args.hasArg(options::OPT_fno_max_type_align);
