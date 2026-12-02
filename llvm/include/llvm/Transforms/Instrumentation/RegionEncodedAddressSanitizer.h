@@ -21,7 +21,8 @@ struct RegionEncodedAddressSanitizerOptions {
 struct RegionEncodedAddressSanitizerPass
     : public RequiredPassInfoMixin<RegionEncodedAddressSanitizerPass> {
   RegionEncodedAddressSanitizerPass() = default;
-  explicit RegionEncodedAddressSanitizerPass(RegionEncodedAddressSanitizerOptions Options)
+  explicit RegionEncodedAddressSanitizerPass(
+      RegionEncodedAddressSanitizerOptions Options)
       : Options(Options) {}
 
   LLVM_ABI PreservedAnalyses run(Module &M, ModuleAnalysisManager &MAM);

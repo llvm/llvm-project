@@ -134,15 +134,16 @@ static constexpr char kGlobalGuardName[] = "__reasan_guard";
 static constexpr char kNoEntryName[] = "__reasan_no_entry";
 static constexpr char kGlobalsSectionName[] = ".rodata.reasan.globals";
 static constexpr char kGlobalsDataSectionName[] = ".data.reasan.globals";
-static constexpr char kGlobalsRelRoSectionName[] = ".data.rel.ro.reasan.globals";
+static constexpr char kGlobalsRelRoSectionName[] =
+    ".data.rel.ro.reasan.globals";
 static constexpr char kGlobalsBssSectionName[] = ".sbss.reasan.globals";
 
 static cl::opt<bool> ClInstrumentReads("reasan-instrument-reads", cl::Hidden,
                                        cl::init(true));
 static cl::opt<bool> ClInstrumentWrites("reasan-instrument-writes", cl::Hidden,
                                         cl::init(true));
-static cl::opt<bool> ClInstrumentAtomics("reasan-instrument-atomics", cl::Hidden,
-                                         cl::init(true));
+static cl::opt<bool> ClInstrumentAtomics("reasan-instrument-atomics",
+                                         cl::Hidden, cl::init(true));
 static cl::opt<bool> ClRecover("reasan-recover", cl::Hidden, cl::init(false));
 static cl::opt<bool> ClTrapOnError("reasan-trap-on-error", cl::Hidden,
                                    cl::init(false));
@@ -186,7 +187,8 @@ using BuilderTy = IRBuilder<InstSimplifyFolder, NoSanitizeInserter>;
 
 class RegionEncodedAddressSanitizer {
 public:
-  RegionEncodedAddressSanitizer(Module &M, const RegionEncodedAddressSanitizerOptions &Opts)
+  RegionEncodedAddressSanitizer(
+      Module &M, const RegionEncodedAddressSanitizerOptions &Opts)
       : M(M), C(M.getContext()), DL(M.getDataLayout()),
         IntptrTy(DL.getIntPtrType(C)), Int32Ty(Type::getInt32Ty(C)),
         Recover(ClRecover.getNumOccurrences() ? ClRecover : Opts.Recover),
@@ -305,8 +307,8 @@ bool RegionEncodedAddressSanitizer::instrumentPointer(Value *Ptr) const {
   return !isa<AllocaInst>(Obj) && !isSpecialMemory(Obj);
 }
 
-void RegionEncodedAddressSanitizer::collect(Instruction &I,
-                                     SmallVectorImpl<Access> &Accesses) const {
+void RegionEncodedAddressSanitizer::collect(
+    Instruction &I, SmallVectorImpl<Access> &Accesses) const {
   auto Add = [&](Value *Ptr, Value *Len, uint64_t Fixed, MaybeAlign A,
                  bool IsWrite) {
     if (!(IsWrite ? ClInstrumentWrites : ClInstrumentReads))
@@ -386,13 +388,15 @@ RegionEncodedAddressSanitizer::sharedAllocSize(const GlobalVariable &G) const {
   return Size && Size <= UINT32_MAX ? Size : 0;
 }
 
-GlobalVariable *RegionEncodedAddressSanitizer::sizedSharedGV(const Value *P) const {
+GlobalVariable *
+RegionEncodedAddressSanitizer::sizedSharedGV(const Value *P) const {
   auto *GV = dyn_cast<GlobalVariable>(getUnderlyingObject(P));
   return GV && sharedAllocSize(*GV) ? const_cast<GlobalVariable *>(GV)
                                     : nullptr;
 }
 
-GlobalVariable *RegionEncodedAddressSanitizer::anySharedGV(const Value *P) const {
+GlobalVariable *
+RegionEncodedAddressSanitizer::anySharedGV(const Value *P) const {
   auto *GV = dyn_cast<GlobalVariable>(getUnderlyingObject(P));
   return GV && isLocalAS(GV->getAddressSpace())
              ? const_cast<GlobalVariable *>(GV)
@@ -400,7 +404,7 @@ GlobalVariable *RegionEncodedAddressSanitizer::anySharedGV(const Value *P) const
 }
 
 Bound RegionEncodedAddressSanitizer::heapBound(BuilderTy &IRB, Value *Base,
-                                        bool KnownMine) {
+                                               bool KnownMine) {
   // Compute the address in the metadata region and return its pointer bounds.
   // KnownMine means the caller already branched on membership, so the slot is
   // the only legal address and a select back to the zero word is dead.
@@ -439,14 +443,15 @@ Value *RegionEncodedAddressSanitizer::sharedIntPtr(BuilderTy &IRB, Value *P) {
 }
 
 Bound RegionEncodedAddressSanitizer::sharedBound(BuilderTy &IRB, Value *Ptr,
-                                          Value *Limit) {
+                                                 Value *Limit) {
   if (GlobalVariable *GV = sizedSharedGV(Ptr))
     return {ConstantExpr::getPtrToInt(GV, Int32Ty), int32(sharedAllocSize(*GV)),
             nullptr};
   return {int32(0), Limit, nullptr};
 }
 
-Value *RegionEncodedAddressSanitizer::groupSegmentLimit(BuilderTy &IRB, Function &F) {
+Value *RegionEncodedAddressSanitizer::groupSegmentLimit(BuilderTy &IRB,
+                                                        Function &F) {
   IRB.SetInsertPoint(&*F.getEntryBlock().getFirstInsertionPt());
   CallInst *Packet =
       IRB.CreateIntrinsicWithoutFolding(Intrinsic::amdgcn_dispatch_ptr, {});
@@ -466,7 +471,7 @@ Value *RegionEncodedAddressSanitizer::groupSegmentLimit(BuilderTy &IRB, Function
 }
 
 void RegionEncodedAddressSanitizer::splitTo(BuilderTy &IRB, Instruction *At,
-                                     Value *Bad, BasicBlock *Fail) {
+                                            Value *Bad, BasicBlock *Fail) {
   BasicBlock *Orig = At->getParent();
   Orig->splitBasicBlock(At, "reasan.cont");
   Instruction *Uncond = Orig->getTerminator();
@@ -489,9 +494,10 @@ BasicBlock *RegionEncodedAddressSanitizer::createTrap(Function &F) {
   return BB;
 }
 
-void RegionEncodedAddressSanitizer::emitReport(BuilderTy &IRB, Value *Addr, Value *Len,
-                                        Value *Start, Value *Size, bool Shared,
-                                        bool IsWrite) {
+void RegionEncodedAddressSanitizer::emitReport(BuilderTy &IRB, Value *Addr,
+                                               Value *Len, Value *Start,
+                                               Value *Size, bool Shared,
+                                               bool IsWrite) {
   // The access may sit in a chunk that describes another object, or has no
   // metadata mapped, so the handler reports against the bound the check used.
   Value *P = IRB.CreateIntToPtr(Addr, IRB.getPtrTy());
@@ -517,8 +523,8 @@ static Value *outOfBounds(BuilderTy &IRB, Value *Addr, Value *Len, Value *Start,
 }
 
 void RegionEncodedAddressSanitizer::check(BuilderTy &IRB, const Access &A,
-                                   const Bound &B, Instruction *At, bool Shared,
-                                   BasicBlock *Trap) {
+                                          const Bound &B, Instruction *At,
+                                          bool Shared, BasicBlock *Trap) {
   // Check if the given access fits within the known offset and size.
   setPoint(IRB, At);
   Value *Addr =
@@ -743,7 +749,8 @@ static bool isReservedName(StringRef N) {
   return N.starts_with("__reasan_") || N.starts_with("llvm.");
 }
 
-bool RegionEncodedAddressSanitizer::shouldPlaceGlobal(const GlobalVariable &G) const {
+bool RegionEncodedAddressSanitizer::shouldPlaceGlobal(
+    const GlobalVariable &G) const {
   if (!isGlobalAS(G.getAddressSpace()))
     return false;
   if (G.isDeclarationForLinker() || G.isThreadLocal() || G.hasCommonLinkage() ||
@@ -867,8 +874,8 @@ bool RegionEncodedAddressSanitizer::run() {
   return Changed;
 }
 
-PreservedAnalyses RegionEncodedAddressSanitizerPass::run(Module &M,
-                                                  ModuleAnalysisManager &MAM) {
+PreservedAnalyses
+RegionEncodedAddressSanitizerPass::run(Module &M, ModuleAnalysisManager &MAM) {
   if (checkIfAlreadyInstrumented(M, "nosanitize_region_encoded_address"))
     return PreservedAnalyses::all();
   if (M.getDataLayout().getPointerSizeInBits() != kWordBits)
