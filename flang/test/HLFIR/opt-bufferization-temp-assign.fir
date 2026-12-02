@@ -154,19 +154,22 @@ func.func @simple_constructor(%dest: !fir.ref<!fir.array<1xf64>>) {
   return
 }
 
-// Keep the temporary when a destination section bound is computed after the
-// allocation.
+// Hoist dependent destination section bounds computed after the allocation
+// and construct directly into the section.
 // CHECK-LABEL: func.func @section_constructor_late_bounds(
 // CHECK: %[[DEST:.*]]:2 = hlfir.declare
-// CHECK: %[[STORAGE:.*]] = fir.allocmem !fir.array<4xf32>
-// CHECK: %[[TMP:.*]]:2 = hlfir.declare %[[STORAGE]]
-// CHECK: %[[EXPR:.*]] = hlfir.as_expr %[[TMP]]#0 move
-// CHECK: %[[START:.*]] = arith.addi
-// CHECK: %[[END:.*]] = arith.addi %[[START]],
-// CHECK: %[[SECTION:.*]] = hlfir.designate %[[DEST]]#0 (%[[START]]:%[[END]]:%{{.*}})
-// CHECK: hlfir.assign %[[EXPR]] to %[[SECTION]] : !hlfir.expr<4xf32>, !fir.ref<!fir.array<4xf32>>
-// CHECK: hlfir.destroy %[[EXPR]] : !hlfir.expr<4xf32>
-// CHECK: return
+// CHECK-NEXT: %[[SHAPE:.*]] = fir.shape
+// CHECK-NEXT: %[[START:.*]] = arith.addi
+// CHECK-NEXT: %[[END:.*]] = arith.addi %[[START]],
+// CHECK-NEXT: %[[SECTION:.*]] = hlfir.designate %[[DEST]]#0 (%[[START]]:%[[END]]:%{{.*}})
+// CHECK-NEXT: %[[BOX:.*]] = fir.embox %[[SECTION]](%[[SHAPE]])
+// CHECK-NEXT: %[[SHIFT:.*]] = fir.shift %c1
+// CHECK-NEXT: %[[REBOX:.*]] = fir.rebox %[[BOX]](%[[SHIFT]])
+// CHECK-NEXT: fir.do_loop %[[I:.*]] =
+// CHECK-NEXT: %[[ELEMENT:.*]] = hlfir.designate %[[REBOX]] (%[[I]])
+// CHECK-NEXT: hlfir.assign %{{.*}} to %[[ELEMENT]] : f32, !fir.ref<f32>
+// CHECK-NEXT: }
+// CHECK-NEXT: return
 func.func @section_constructor_late_bounds(%dest: !fir.ref<!fir.array<8xf32>>, %offset: index) {
   %one = arith.constant 1 : index
   %three = arith.constant 3 : index
@@ -192,6 +195,102 @@ func.func @section_constructor_late_bounds(%dest: !fir.ref<!fir.array<8xf32>>, %
   return
 }
 
+// Hoist the section shape defined after the allocation and construct directly
+// into the destination section.
+// CHECK-LABEL: func.func @section_constructor_late_shape(
+// CHECK: %[[DEST:.*]]:2 = hlfir.declare
+// CHECK-NEXT: %[[SHAPE:.*]] = fir.shape %c1
+// CHECK-NEXT: %[[SECTION:.*]] = hlfir.designate %[[DEST]]#0 (%c2:%c2:%c1) shape %[[SHAPE]]
+// CHECK-NEXT: %[[BOX:.*]] = fir.embox %[[SECTION]](%[[SHAPE]])
+// CHECK-NEXT: %[[SHIFT:.*]] = fir.shift %c1
+// CHECK-NEXT: %[[REBOX:.*]] = fir.rebox %[[BOX]](%[[SHIFT]])
+// CHECK-NEXT: %[[ELEMENT:.*]] = hlfir.designate %[[REBOX]] (%c1)
+// CHECK-NEXT: hlfir.assign %arg1 to %[[ELEMENT]] : f32, !fir.ref<f32>
+// CHECK-NEXT: return
+func.func @section_constructor_late_shape(%dest: !fir.ref<!fir.array<2xf32>>, %value: f32) {
+  %one = arith.constant 1 : index
+  %two = arith.constant 2 : index
+  %must_free = arith.constant true
+  %dest_shape = fir.shape %two : (index) -> !fir.shape<1>
+  %dest_decl:2 = hlfir.declare %dest(%dest_shape) uniq_name("dest") : (!fir.ref<!fir.array<2xf32>>, !fir.shape<1>) -> (!fir.ref<!fir.array<2xf32>>, !fir.ref<!fir.array<2xf32>>)
+  %storage = fir.allocmem !fir.array<1xf32>
+  %shape = fir.shape %one : (index) -> !fir.shape<1>
+  %tmp:2 = hlfir.declare %storage(%shape) uniq_name("tmp") : (!fir.heap<!fir.array<1xf32>>, !fir.shape<1>) -> (!fir.heap<!fir.array<1xf32>>, !fir.heap<!fir.array<1xf32>>)
+  %element = hlfir.designate %tmp#0 (%one) : (!fir.heap<!fir.array<1xf32>>, index) -> !fir.ref<f32>
+  hlfir.assign %value to %element : f32, !fir.ref<f32>
+  %expr = hlfir.as_expr %tmp#0 move %must_free : (!fir.heap<!fir.array<1xf32>>, i1) -> !hlfir.expr<1xf32>
+  %section = hlfir.designate %dest_decl#0 (%two:%two:%one) shape %shape : (!fir.ref<!fir.array<2xf32>>, index, index, index, !fir.shape<1>) -> !fir.ref<!fir.array<1xf32>>
+  hlfir.assign %expr to %section : !hlfir.expr<1xf32>, !fir.ref<!fir.array<1xf32>>
+  hlfir.destroy %expr : !hlfir.expr<1xf32>
+  return
+}
+
+// A late bound load must not move before the store that changes its value.
+// CHECK-LABEL: func.func @section_constructor_loaded_bound(
+// CHECK: %[[SLOT:.*]] = fir.alloca index
+// CHECK: fir.allocmem
+// CHECK: fir.store %c2 to %[[SLOT]]
+// CHECK: %[[BOUND:.*]] = fir.load %[[SLOT]]
+// CHECK: %[[SECTION:.*]] = hlfir.designate {{.*}} (%[[BOUND]]:%[[BOUND]]:
+// CHECK: hlfir.assign %{{.*}} to %[[SECTION]] : !hlfir.expr<1xf32>
+// CHECK: hlfir.destroy
+func.func @section_constructor_loaded_bound(%dest: !fir.ref<!fir.array<2xf32>>, %value: f32) {
+  %one = arith.constant 1 : index
+  %two = arith.constant 2 : index
+  %true = arith.constant true
+  %dest_shape = fir.shape %two : (index) -> !fir.shape<1>
+  %dest_decl:2 = hlfir.declare %dest(%dest_shape) uniq_name("dest") : (!fir.ref<!fir.array<2xf32>>, !fir.shape<1>) -> (!fir.ref<!fir.array<2xf32>>, !fir.ref<!fir.array<2xf32>>)
+  %shape = fir.shape %one : (index) -> !fir.shape<1>
+  %slot = fir.alloca index
+  fir.store %one to %slot : !fir.ref<index>
+  %storage = fir.allocmem !fir.array<1xf32>
+  %tmp:2 = hlfir.declare %storage(%shape) uniq_name("tmp") : (!fir.heap<!fir.array<1xf32>>, !fir.shape<1>) -> (!fir.heap<!fir.array<1xf32>>, !fir.heap<!fir.array<1xf32>>)
+  %element = hlfir.designate %tmp#0 (%one) : (!fir.heap<!fir.array<1xf32>>, index) -> !fir.ref<f32>
+  hlfir.assign %value to %element : f32, !fir.ref<f32>
+  fir.store %two to %slot : !fir.ref<index>
+  %expr = hlfir.as_expr %tmp#0 move %true : (!fir.heap<!fir.array<1xf32>>, i1) -> !hlfir.expr<1xf32>
+  %bound = fir.load %slot : !fir.ref<index>
+  %section = hlfir.designate %dest_decl#0 (%bound:%bound:%one) shape %shape : (!fir.ref<!fir.array<2xf32>>, index, index, index, !fir.shape<1>) -> !fir.ref<!fir.array<1xf32>>
+  hlfir.assign %expr to %section : !hlfir.expr<1xf32>, !fir.ref<!fir.array<1xf32>>
+  hlfir.destroy %expr : !hlfir.expr<1xf32>
+  return
+}
+
+// Keep region-bearing bound producers in place: the fir.if captures a value
+// defined after the allocation, which is not one of its explicit operands.
+// CHECK-LABEL: func.func @late_bound_capture(
+// CHECK: fir.allocmem
+// CHECK: %[[EXPR:.*]] = hlfir.as_expr
+// CHECK: %[[LATE:.*]] = arith.addi
+// CHECK: %[[BOUND:.*]] = fir.if
+// CHECK: fir.result %[[LATE]] : index
+// CHECK: %[[SECTION:.*]] = hlfir.designate {{.*}} (%[[BOUND]]:%[[BOUND]]:
+// CHECK: hlfir.assign %[[EXPR]] to %[[SECTION]]
+// CHECK: hlfir.destroy %[[EXPR]]
+// CHECK: return
+func.func @late_bound_capture(%dest: !fir.ref<!fir.array<2xf32>>, %value: f32, %offset: index, %cond: i1) {
+  %one = arith.constant 1 : index
+  %two = arith.constant 2 : index
+  %true = arith.constant true
+  %dest_shape = fir.shape %two : (index) -> !fir.shape<1>
+  %dest_decl:2 = hlfir.declare %dest(%dest_shape) uniq_name("dest") : (!fir.ref<!fir.array<2xf32>>, !fir.shape<1>) -> (!fir.ref<!fir.array<2xf32>>, !fir.ref<!fir.array<2xf32>>)
+  %shape = fir.shape %one : (index) -> !fir.shape<1>
+  %storage = fir.allocmem !fir.array<1xf32>
+  %tmp:2 = hlfir.declare %storage(%shape) uniq_name("tmp") : (!fir.heap<!fir.array<1xf32>>, !fir.shape<1>) -> (!fir.heap<!fir.array<1xf32>>, !fir.heap<!fir.array<1xf32>>)
+  %element = hlfir.designate %tmp#0 (%one) : (!fir.heap<!fir.array<1xf32>>, index) -> !fir.ref<f32>
+  hlfir.assign %value to %element : f32, !fir.ref<f32>
+  %expr = hlfir.as_expr %tmp#0 move %true : (!fir.heap<!fir.array<1xf32>>, i1) -> !hlfir.expr<1xf32>
+  %late = arith.addi %offset, %one : index
+  %bound = fir.if %cond -> (index) {
+    fir.result %late : index
+  } else {
+    fir.result %one : index
+  }
+  %section = hlfir.designate %dest_decl#0 (%bound:%bound:%one) shape %shape : (!fir.ref<!fir.array<2xf32>>, index, index, index, !fir.shape<1>) -> !fir.ref<!fir.array<1xf32>>
+  hlfir.assign %expr to %section : !hlfir.expr<1xf32>, !fir.ref<!fir.array<1xf32>>
+  hlfir.destroy %expr : !hlfir.expr<1xf32>
+  return
+}
 
 // Keep the temporary when its lower bound is not one. Replacing it with the
 // one-based destination view would leave the construction subscript with
@@ -247,13 +346,14 @@ func.func @self_reference(%dest: !fir.ref<!fir.array<1xf64>>) {
   return
 }
 
-// Keep the temporary: escaped use of temporary.
+// Observe the original-base address without a call whose effects mask rejection.
 // CHECK-LABEL: func.func @escaped_buffer(
 // CHECK: fir.allocmem
 // CHECK: hlfir.as_expr
 // CHECK: hlfir.assign {{.*}} : !hlfir.expr<1xf64>
 // CHECK: hlfir.destroy
-func.func @escaped_buffer(%dest: !fir.ref<!fir.array<1xf64>>) {
+// CHECK: return
+func.func @escaped_buffer(%dest: !fir.ref<!fir.array<1xf64>>) -> i64 {
   %one = arith.constant 1 : index
   %zero = arith.constant 0.0 : f64
   %must_free = arith.constant true
@@ -262,11 +362,11 @@ func.func @escaped_buffer(%dest: !fir.ref<!fir.array<1xf64>>) {
   %tmp:2 = hlfir.declare %storage(%shape) uniq_name("tmp") : (!fir.heap<!fir.array<1xf64>>, !fir.shape<1>) -> (!fir.heap<!fir.array<1xf64>>, !fir.heap<!fir.array<1xf64>>)
   %element = hlfir.designate %tmp#0 (%one) : (!fir.heap<!fir.array<1xf64>>, index) -> !fir.ref<f64>
   hlfir.assign %zero to %element : f64, !fir.ref<f64>
-  fir.call @escape(%tmp#1) : (!fir.heap<!fir.array<1xf64>>) -> ()
+  %addr = fir.convert %tmp#1 : (!fir.heap<!fir.array<1xf64>>) -> i64
   %expr = hlfir.as_expr %tmp#0 move %must_free : (!fir.heap<!fir.array<1xf64>>, i1) -> !hlfir.expr<1xf64>
   hlfir.assign %expr to %dest : !hlfir.expr<1xf64>, !fir.ref<!fir.array<1xf64>>
   hlfir.destroy %expr : !hlfir.expr<1xf64>
-  return
+  return %addr : i64
 }
 
 // Keep the temporary: a call with unknown effects, even without a temporary use.
@@ -491,6 +591,28 @@ func.func @unknown_extent_tmp_known_dest(%dest: !fir.heap<!fir.array<1xf64>>, %n
   return
 }
 
-func.func private @escape(!fir.heap<!fir.array<1xf64>>)
+// Keep the temporary with lower bound zero even when as_expr uses the original
+// base (%tmp#1), whose type does not carry the declaration's lower bounds.
+// CHECK-LABEL: func.func @original_base_non_default_lower_bounds(
+// CHECK: fir.allocmem
+// CHECK: hlfir.as_expr
+// CHECK: hlfir.assign {{.*}} : !hlfir.expr<1xf64>, !fir.ref<!fir.array<1xf64>>
+// CHECK: hlfir.destroy
+// CHECK-NEXT: return
+func.func @original_base_non_default_lower_bounds(%dest: !fir.ref<!fir.array<1xf64>>, %value: f64) {
+  %zero = arith.constant 0 : index
+  %one = arith.constant 1 : index
+  %must_free = arith.constant true
+  %shape = fir.shape_shift %zero, %one : (index, index) -> !fir.shapeshift<1>
+  %storage = fir.allocmem !fir.array<1xf64>
+  %tmp:2 = hlfir.declare %storage(%shape) uniq_name("tmp") : (!fir.heap<!fir.array<1xf64>>, !fir.shapeshift<1>) -> (!fir.box<!fir.array<1xf64>>, !fir.heap<!fir.array<1xf64>>)
+  %element = hlfir.designate %tmp#0 (%zero) : (!fir.box<!fir.array<1xf64>>, index) -> !fir.ref<f64>
+  hlfir.assign %value to %element : f64, !fir.ref<f64>
+  %expr = hlfir.as_expr %tmp#1 move %must_free : (!fir.heap<!fir.array<1xf64>>, i1) -> !hlfir.expr<1xf64>
+  hlfir.assign %expr to %dest : !hlfir.expr<1xf64>, !fir.ref<!fir.array<1xf64>>
+  hlfir.destroy %expr : !hlfir.expr<1xf64>
+  return
+}
+
 func.func private @consume(f64)
 func.func private @use_expr(!hlfir.expr<1xf64>)

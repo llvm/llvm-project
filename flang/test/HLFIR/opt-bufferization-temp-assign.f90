@@ -54,3 +54,17 @@ subroutine section_non_default_lb(dest, source)
   real :: dest(-2:5), source(4)
   dest(2:5) = [source(4), source(3), source(2), source(1)]
 end subroutine
+
+! Assignments inside of do loops should have their temporaries removed.
+! Even when the intial code doesn't match the pattern.
+! CHECK-LABEL: func.func @_QPassign_in_loop(
+! CHECK-NOT: fir.allocmem
+! CHECK: return
+subroutine assign_in_loop(a, n, r)
+  real :: a(4), r
+  integer :: n, i
+  do i = 1, n
+    a = [real(i), real(2*i), real(3*i), real(4*i)]
+    r = r + a(4)
+  end do
+end subroutine

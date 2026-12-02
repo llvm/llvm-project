@@ -774,9 +774,10 @@ static bool hasOnlySupportedTemporaryUses(fir::AllocMemOp alloc,
                                           hlfir::DeclareOp expectedDeclare) {
   llvm::SmallVector<mlir::Value> worklist{alloc.getResult()};
   llvm::SmallPtrSet<mlir::Operation *, 4> visited;
-  auto enqueueAliases = [&](mlir::Operation *op) {
+  auto enqueueResults = [&](mlir::Operation *op) {
     if (visited.insert(op).second)
-      // Check every alias, including both results of a hlfir.declare.
+      // Check every result of the operation, including both results of a
+      // hlfir.declare.
       llvm::append_range(worklist, op->getResults());
   };
   while (!worklist.empty()) {
@@ -786,17 +787,18 @@ static bool hasOnlySupportedTemporaryUses(fir::AllocMemOp alloc,
         continue;
       // For a nested use, compare the enclosing operation in alloc's block
       // (e.g. the loop containing an element store) with the endpoints.
-      auto *ancestor = alloc->getBlock()->findAncestorOpInBlock(*user);
+      mlir::Operation *ancestor =
+          alloc->getBlock()->findAncestorOpInBlock(*user);
       if (!ancestor || !alloc->isBeforeInBlock(ancestor) ||
           !ancestor->isBeforeInBlock(asExpr))
         return false;
       if (auto declare = mlir::dyn_cast<hlfir::DeclareOp>(user)) {
-        // Ensure only a single declare consumes anything aliasing with the
-        // result of alloc.
+        // Ensure only a single declare consumes anything encountered while
+        // following uses of alloc through declarations and designators.
         if (declare != expectedDeclare)
           return false;
 
-        enqueueAliases(user);
+        enqueueResults(user);
         continue;
       }
 
@@ -805,7 +807,7 @@ static bool hasOnlySupportedTemporaryUses(fir::AllocMemOp alloc,
             (designate.getType() != fir::ReferenceType::get(elementType) &&
              designate.getType() != fir::BoxType::get(elementType)))
           return false;
-        enqueueAliases(user);
+        enqueueResults(user);
         continue;
       }
 
@@ -853,51 +855,71 @@ static bool isDestinationUntouchedAndLive(fir::AllocMemOp alloc,
   return true;
 }
 
-/// Checks if the designate operation can be moved before anchor in the same
-/// block.
-static bool canHoistDesignateBefore(hlfir::DesignateOp designate,
-                                    mlir::Operation *anchor) {
-  mlir::Operation *op = designate.getOperation();
+/// Recursively check if the operation and its operands can be moved before
+/// anchor in the same block.
+/// Return the operations to be hoisted in the order they should be hoisted.
+/// E.G. in the following code:
+/// 1: %1:2 = hlfir.declare
+/// 2: %2 = fir.allocmem
+/// 3: %3 = fir.shape
+/// 4: %4 = hlfir.designate %1#0 (...)  shape %3
+/// Trying to hoist operation 4 to before operation 2 would return:
+/// [operation 3, operation 4].
+/// An empty return value indicates the operation cannot be hoisted.
+llvm::SmallSetVector<mlir::Operation *, 8>
+canHoistOpBefore(mlir::Operation *op, mlir::Operation *anchor,
+                 mlir::DominanceInfo &dominance, int depthLimit) {
+  if (depthLimit <= 0) {
+    return {};
+  }
 
   if (op == anchor || op->getBlock() != anchor->getBlock() ||
-      !anchor->isBeforeInBlock(op))
-    return false;
+      !dominance.properlyDominates(anchor, op))
+    return {};
 
-  if (!mlir::isMemoryEffectFree(op))
-    return false;
+  // Region-bearing operations may capture values that are not explicit
+  // operands.
+  if (op->getNumRegions() != 0 || op->hasTrait<mlir::OpTrait::IsTerminator>() ||
+      !mlir::isMemoryEffectFree(op))
+    return {};
 
   // Every operand must be available immediately before anchor.
+  llvm::SmallSetVector<mlir::Operation *, 8> toHoist;
   for (mlir::Value operand : op->getOperands()) {
-    mlir::Operation *def = operand.getDefiningOp();
-    if (operand.getParentBlock() != anchor->getBlock() ||
-        (def && !def->isBeforeInBlock(anchor)))
-      return false;
+    if (!dominance.properlyDominates(operand, anchor)) {
+      llvm::SmallSetVector<mlir::Operation *, 8> result = canHoistOpBefore(
+          operand.getDefiningOp(), anchor, dominance, depthLimit - 1);
+      if (result.empty())
+        return {};
+      toHoist.insert(result.begin(), result.end());
+    }
   }
-  return true;
+  toHoist.insert(op);
+  return toHoist;
 }
 
 llvm::LogicalResult TemporaryAssignBufferization::matchAndRewrite(
     hlfir::AssignOp assign, mlir::PatternRewriter &rewriter) const {
   if (assign.isAllocatableAssignment())
     return rewriter.notifyMatchFailure(assign,
-                                       "Assign op mut be non-allocatable");
+                                       "Assign op must be non-allocatable");
   auto asExpr = assign.getRhs().getDefiningOp<hlfir::AsExprOp>();
   if (!asExpr || !asExpr.isMove())
     return rewriter.notifyMatchFailure(assign,
                                        "Assign op does not have a preceding "
                                        "as_expr move op");
 
-  // The temporary array must have default lower bounds.
-  if (hlfir::Entity{asExpr.getVar()}.mayHaveNonDefaultLowerBounds()) {
-    return rewriter.notifyMatchFailure(
-        assign, "expected temporary with default lower bounds");
-  }
-
   // Find the alloc creating the temporary.
   auto declare = asExpr.getVar().getDefiningOp<hlfir::DeclareOp>();
   if (!declare)
     return rewriter.notifyMatchFailure(assign,
                                        "expected temporary declaration");
+
+  // The temporary array must have default lower bounds.
+  if (hlfir::Entity{declare.getBase()}.mayHaveNonDefaultLowerBounds()) {
+    return rewriter.notifyMatchFailure(
+        assign, "expected temporary with default lower bounds");
+  }
 
   mlir::Value storage = declare.getMemref();
   auto alloc = storage.getDefiningOp<fir::AllocMemOp>();
@@ -945,21 +967,20 @@ llvm::LogicalResult TemporaryAssignBufferization::matchAndRewrite(
     return rewriter.notifyMatchFailure(
         assign, "temporary lifetime endpoints are not in the same block");
 
-  if (!alloc->isBeforeInBlock(asExpr.getOperation()) ||
-      !asExpr->isBeforeInBlock(assign.getOperation()) ||
-      !assign->isBeforeInBlock(destroy.getOperation()))
+  mlir::DominanceInfo dominance;
+  if (!dominance.properlyDominates(alloc.getOperation(), asExpr) ||
+      !dominance.properlyDominates(asExpr.getOperation(), assign) ||
+      !dominance.properlyDominates(assign, destroy))
     return rewriter.notifyMatchFailure(
         assign, "expected temporary lifetime order: alloc, as_expr, assign, "
                 "destroy");
 
   hlfir::DesignateOp designateToHoist;
+  llvm::SmallSetVector<mlir::Operation *, 8> opsToHoist;
   mlir::Value dest = assign.getLhs();
   // The destination address must be available when the temporary is
   // allocated.
-  mlir::Value lhs = assign.getLhs();
-  mlir::Operation *lhsDef = lhs.getDefiningOp();
-  if (lhs.getParentBlock() != alloc->getBlock() ||
-      (lhsDef && !lhsDef->isBeforeInBlock(alloc.getOperation()))) {
+  if (!dominance.properlyDominates(assign.getLhs(), alloc.getOperation())) {
     // Constructors for sections of an array may produce patterns of the form:
     //   %dest:2 = hlfir.declare
     //   ... initialize elements of %tmp ...
@@ -967,8 +988,8 @@ llvm::LogicalResult TemporaryAssignBufferization::matchAndRewrite(
     //   %section = hlfir.designate %dest#0
     //   hlfir.assign %expr to %section
     //   hlfir.destroy %expr
-    // Hoisting the designate to directly before the alloc creating the
-    // temporary may allow this pattern to apply.
+    // Hoisting the designate (and its operands) to directly before the alloc
+    // creating the temporary may allow this pattern to apply.
     auto destDesignate = assign.getLhs().getDefiningOp<hlfir::DesignateOp>();
     if (!destDesignate)
       return rewriter.notifyMatchFailure(
@@ -976,8 +997,9 @@ llvm::LogicalResult TemporaryAssignBufferization::matchAndRewrite(
 
     hlfir::DeclareOp destDeclare =
         destDesignate.getMemref().getDefiningOp<hlfir::DeclareOp>();
-    if (!destDeclare ||
-        !canHoistDesignateBefore(destDesignate, alloc.getOperation()))
+    opsToHoist =
+        canHoistOpBefore(destDesignate, alloc.getOperation(), dominance, 3);
+    if (!destDeclare || opsToHoist.empty())
       return rewriter.notifyMatchFailure(
           assign, "expected destination to properly dominate the temporary");
 
@@ -996,9 +1018,11 @@ llvm::LogicalResult TemporaryAssignBufferization::matchAndRewrite(
                 "temporary allocation and assignment");
 
   // Matching has succeeded.
-  if (designateToHoist)
-    rewriter.moveOpBefore(designateToHoist, alloc);
 
+  if (!opsToHoist.empty()) {
+    for (mlir::Operation *operation : opsToHoist)
+      rewriter.moveOpBefore(operation, alloc);
+  }
   // To account for destination arrays which have non-default lower bounds we
   // rebase their lower bounds to the default, matching the temporary.
   mlir::Location loc = alloc.getLoc();
