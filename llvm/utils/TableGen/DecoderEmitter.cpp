@@ -13,7 +13,6 @@
 
 #include "Common/CodeGenHwModes.h"
 #include "Common/CodeGenInstruction.h"
-#include "Common/CodeGenRegisters.h"
 #include "Common/CodeGenTarget.h"
 #include "Common/InfoByHwMode.h"
 #include "Common/InstructionEncoding.h"
@@ -25,7 +24,6 @@
 #include "llvm/ADT/APInt.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/STLExtras.h"
-#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallBitVector.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/Statistic.h"
@@ -36,10 +34,8 @@
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/Format.h"
-#include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/FormattedStream.h"
 #include "llvm/Support/KnownBits.h"
-#include "llvm/Support/MathExtras.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TableGen/Error.h"
 #include "llvm/TableGen/Record.h"
@@ -106,12 +102,6 @@ static cl::opt<bool> IgnoreNonDecodableOperands(
         "Do not issue an error if an operand cannot be decoded automatically."),
     cl::init(false), cl::cat(DisassemblerEmitterCat));
 
-static cl::opt<bool> IgnoreFullyDefinedOperands(
-    "ignore-fully-defined-operands",
-    cl::desc(
-        "Do not automatically decode operands with no '?' in their encoding."),
-    cl::init(false), cl::cat(DisassemblerEmitterCat));
-
 STATISTIC(NumEncodings, "Number of encodings considered");
 STATISTIC(NumEncodingsLackingDisasm,
           "Number of encodings without disassembler info");
@@ -165,8 +155,6 @@ class DecoderEmitter {
 
 public:
   explicit DecoderEmitter(const RecordKeeper &RK);
-
-  const CodeGenTarget &getTarget() const { return Target; }
 
   void emitInstrLenTable(formatted_raw_ostream &OS,
                          ArrayRef<unsigned> InstrLen) const;
@@ -708,9 +696,6 @@ static void emitBinaryParser(raw_ostream &OS, indent Indent,
   }
 
   if (OpInfo.Fields.empty()) {
-    // Only a constant part. The old behavior is to not decode this operand.
-    if (IgnoreFullyDefinedOperands)
-      return;
     // Initialize `tmp` with the constant part.
     OS << Indent << "tmp = " << format_hex(*OpInfo.InitValue, 0) << ";\n";
   } else if (OpInfo.Fields.size() == 1 && !OpInfo.InitValue.value_or(0)) {

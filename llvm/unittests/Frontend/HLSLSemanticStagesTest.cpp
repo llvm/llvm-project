@@ -79,7 +79,12 @@ constexpr SemanticKind SupportedKinds[] = {SemanticKind::Arbitrary,
                                            SemanticKind::StartInstanceLocation,
                                            SemanticKind::SampleIndex,
                                            SemanticKind::ViewID,
-                                           SemanticKind::PrimitiveID};
+                                           SemanticKind::PrimitiveID,
+                                           SemanticKind::StencilRef,
+                                           SemanticKind::ViewPortArrayIndex,
+                                           SemanticKind::Coverage,
+                                           SemanticKind::RenderTargetArrayIndex,
+                                           SemanticKind::InnerCoverage};
 
 // Ensure all stages return a valid SemanticInterpretation
 TEST(HLSLSemanticStagesTest, StagesAreValid) {
@@ -231,6 +236,68 @@ TEST(HLSLSemanticStagesTest, PrimitiveIDSignaturePoints) {
       {Triple::Pixel, IOType::In, SemanticInterpretation::SGV},
   };
   expectOnlySignaturePoints(SemanticKind::PrimitiveID, Valid);
+}
+
+// SV_IsFrontFace is written by the geometry shader and read by the pixel
+// shader. Valid on geometry outputs and pixel inputs, where it is a
+// system-generated value.
+TEST(HLSLSemanticStagesTest, IsFrontFaceSignaturePoints) {
+  const SignaturePoint Valid[] = {
+      {Triple::Geometry, IOType::Out, SemanticInterpretation::SGV},
+      {Triple::Pixel, IOType::In, SemanticInterpretation::SGV},
+  };
+  expectOnlySignaturePoints(SemanticKind::IsFrontFace, Valid);
+}
+
+// SV_StencilRef is written by the pixel shader. Valid only on pixel outputs,
+// where it is in the signature but not packed.
+TEST(HLSLSemanticStagesTest, StencilRefSignaturePoints) {
+  const SignaturePoint Valid[] = {
+      {Triple::Pixel, IOType::Out, SemanticInterpretation::NotPacked},
+  };
+  expectOnlySignaturePoints(SemanticKind::StencilRef, Valid);
+}
+
+// SV_ViewportArrayIndex is written by the vertex shader and read by the pixel
+// shader. A vertex input with this name is an arbitrary semantic.
+TEST(HLSLSemanticStagesTest, ViewPortArrayIndexSignaturePoints) {
+  const SignaturePoint Valid[] = {
+      {Triple::Vertex, IOType::In, SemanticInterpretation::Arbitrary},
+      {Triple::Vertex, IOType::Out, SemanticInterpretation::SV},
+      {Triple::Pixel, IOType::In, SemanticInterpretation::SV},
+  };
+  expectOnlySignaturePoints(SemanticKind::ViewPortArrayIndex, Valid);
+}
+
+// The SV_Coverage pixel input is read with a dedicated operation and is never
+// placed in a signature, while the pixel output is in the signature but not
+// packed.
+TEST(HLSLSemanticStagesTest, CoverageSignaturePoints) {
+  const SignaturePoint Valid[] = {
+      {Triple::Pixel, IOType::In, SemanticInterpretation::NotAllocated},
+      {Triple::Pixel, IOType::Out, SemanticInterpretation::NotPacked},
+  };
+  expectOnlySignaturePoints(SemanticKind::Coverage, Valid);
+}
+
+// SV_RenderTargetArrayIndex is written by the vertex shader and read by the
+// pixel shader. A vertex input with this name is an arbitrary semantic.
+TEST(HLSLSemanticStagesTest, RenderTargetArrayIndexSignaturePoints) {
+  const SignaturePoint Valid[] = {
+      {Triple::Vertex, IOType::In, SemanticInterpretation::Arbitrary},
+      {Triple::Vertex, IOType::Out, SemanticInterpretation::SV},
+      {Triple::Pixel, IOType::In, SemanticInterpretation::SV},
+  };
+  expectOnlySignaturePoints(SemanticKind::RenderTargetArrayIndex, Valid);
+}
+
+// SV_InnerCoverage is read with a dedicated operation and is never placed in a
+// signature. Valid only on pixel inputs.
+TEST(HLSLSemanticStagesTest, InnerCoverageSignaturePoints) {
+  const SignaturePoint Valid[] = {
+      {Triple::Pixel, IOType::In, SemanticInterpretation::NotAllocated},
+  };
+  expectOnlySignaturePoints(SemanticKind::InnerCoverage, Valid);
 }
 
 } // namespace

@@ -355,6 +355,9 @@ public:
               isOpenMPDistributeDirective(D->getDirectiveKind()));
     }
   }
+  // A metadirective has no associated statement; visit its variants and
+  // conditions.
+  void VisitOMPMetaDirective(const OMPMetaDirective *D) { VisitStmt(D); }
   void VisitCapturedStmt(const CapturedStmt *S) {
     if (!S)
       return;
@@ -632,6 +635,7 @@ static bool supportsSPMDExecutionMode(ASTContext &Ctx,
   case OMPD_target_teams_distribute_parallel_for:
   case OMPD_target_teams_distribute_parallel_for_simd:
   case OMPD_target_simd:
+  case OMPD_target_loop:
   case OMPD_target_teams_distribute_simd:
     return true;
   case OMPD_target_teams_distribute:
@@ -706,6 +710,44 @@ static bool supportsSPMDExecutionMode(ASTContext &Ctx,
       "Unknown programming model for OpenMP directive on NVPTX target.");
 }
 
+static const OMPLoopDirective *
+checkAndGetNoLoopDirective(ASTContext &Ctx, const OMPExecutableDirective &D) {
+  const LangOptions &LangOpts = Ctx.getLangOpts();
+  if (!LangOpts.OpenMPTeamSubscription || !LangOpts.OpenMPThreadSubscription)
+    return nullptr;
+
+  OpenMPDirectiveKind DKind = D.getDirectiveKind();
+  if (DKind != OMPD_target_teams_distribute_parallel_for &&
+      DKind != OMPD_target_teams_distribute_parallel_for_simd)
+    return nullptr;
+
+  const auto &LD = cast<OMPLoopDirective>(D);
+  // Do not filter out 'ordered' since Sema rejects it on these directives.
+  if (LD.getLoopsNumber() != 1 || LD.hasClausesOfKind<OMPNumTeamsClause>() ||
+      LD.hasClausesOfKind<OMPReductionClause>() ||
+      LD.hasClausesOfKind<OMPLastprivateClause>() ||
+      LD.hasClausesOfKind<OMPLinearClause>() ||
+      LD.getSingleClause<OMPScheduleClause>() ||
+      LD.getSingleClause<OMPDistScheduleClause>())
+    return nullptr;
+
+  for (const auto *C : LD.getClausesOfKind<OMPIfClause>()) {
+    if (C->getNameModifier() != OMPD_unknown &&
+        C->getNameModifier() != OMPD_parallel &&
+        C->getNameModifier() != OMPD_teams)
+      continue;
+    bool CondVal;
+    if (!C->getCondition()->EvaluateAsBooleanCondition(CondVal, Ctx) ||
+        !CondVal)
+      return nullptr;
+  }
+
+  if (const auto *TTD =
+          dyn_cast<OMPTargetTeamsDistributeParallelForDirective>(&LD))
+    return TTD->hasCancel() ? nullptr : &LD;
+  return &LD;
+}
+
 void CGOpenMPRuntimeGPU::emitNonSPMDKernel(const OMPExecutableDirective &D,
                                              StringRef ParentName,
                                              llvm::Function *&OutlinedFn,
@@ -766,6 +808,13 @@ void CGOpenMPRuntimeGPU::emitKernelInit(const OMPExecutableDirective &D,
   Attrs.ExecFlags =
       IsSPMD ? llvm::omp::OMPTgtExecModeFlags::OMP_TGT_EXEC_MODE_SPMD
              : llvm::omp::OMPTgtExecModeFlags::OMP_TGT_EXEC_MODE_GENERIC;
+
+  NoLoopDirective =
+      IsSPMD ? checkAndGetNoLoopDirective(CGM.getContext(), D) : nullptr;
+  if (NoLoopDirective)
+    Attrs.ExecFlags =
+        llvm::omp::OMPTgtExecModeFlags::OMP_TGT_EXEC_MODE_SPMD_NO_LOOP;
+
   computeMinAndMaxThreadsAndTeams(D, CGF, Attrs);
 
   CGBuilderTy &Bld = CGF.Builder;
@@ -1838,12 +1887,16 @@ void CGOpenMPRuntimeGPU::emitReduction(
       auto *CurFn = CGF.CurFn;
       CGF.CurFn = NewFunc;
 
-      // The helper has no DISubprogram of its own, so a debug location here
-      // would name the enclosing function's scope, which is invalid IR.
-      // Suppress them, as the other OpenMPIRBuilder-generated helpers do.
-      llvm::DebugLoc SavedDebugLoc = CGF.Builder.getCurrentDebugLocation();
-      CGF.Builder.SetCurrentDebugLocation(llvm::DebugLoc());
-      CGF.disableDebugInfo();
+      const bool DisableDebugInfo = !NewFunc->getSubprogram();
+      llvm::DebugLoc SavedDebugLoc;
+      if (DisableDebugInfo) {
+        // The helper has no DISubprogram of its own, so a debug location here
+        // would name the enclosing function's scope, which is invalid IR.
+        // Suppress them, as the other OpenMPIRBuilder-generated helpers do.
+        SavedDebugLoc = CGF.Builder.getCurrentDebugLocation();
+        CGF.Builder.SetCurrentDebugLocation({});
+        CGF.disableDebugInfo();
+      }
 
       *LHSPtr = CGF.GetAddrOfLocalVar(
                        cast<VarDecl>(cast<DeclRefExpr>(LHSExprs[I])->getDecl()))
@@ -1856,10 +1909,12 @@ void CGOpenMPRuntimeGPU::emitReduction(
                                   cast<DeclRefExpr>(LHSExprs[I]),
                                   cast<DeclRefExpr>(RHSExprs[I]));
 
-      CGF.enableDebugInfo();
-      CGF.Builder.SetCurrentDebugLocation(SavedDebugLoc);
-      CGF.CurFn = CurFn;
+      if (DisableDebugInfo) {
+        CGF.enableDebugInfo();
+        CGF.Builder.SetCurrentDebugLocation(SavedDebugLoc);
+      }
 
+      CGF.CurFn = CurFn;
       return CGF.Builder.GetInsertPoint();
     };
 
