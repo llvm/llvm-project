@@ -320,8 +320,7 @@ void RISCVAsmBackend::relaxInstruction(MCFragment &F) const {
 
   // A long branch is an inverted branch over a JAL. Under linker relaxation,
   // the inverted branch targets a symbol after the JAL so that the JAL can be
-  // relaxed. QC.E branches keep a fixed skip, which would otherwise need
-  // R_RISCV_QC_E_BRANCH.
+  // relaxed.
   switch (Inst.getOpcode()) {
   case RISCV::PseudoLongBEQ:
   case RISCV::PseudoLongBNE:
@@ -337,6 +336,12 @@ void RISCVAsmBackend::relaxInstruction(MCFragment &F) const {
   case RISCV::PseudoLongQC_BGEI:
   case RISCV::PseudoLongQC_BLTUI:
   case RISCV::PseudoLongQC_BGEUI:
+  case RISCV::PseudoLongQC_E_BEQI:
+  case RISCV::PseudoLongQC_E_BNEI:
+  case RISCV::PseudoLongQC_E_BLTI:
+  case RISCV::PseudoLongQC_E_BGEI:
+  case RISCV::PseudoLongQC_E_BLTUI:
+  case RISCV::PseudoLongQC_E_BGEUI:
   case RISCV::PseudoLongCV_BEQIMM:
   case RISCV::PseudoLongCV_BNEIMM:
     if (STI.hasFeature(RISCV::FeatureRelax)) {

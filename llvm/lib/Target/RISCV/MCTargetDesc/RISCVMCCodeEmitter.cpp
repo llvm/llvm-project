@@ -462,16 +462,13 @@ void RISCVMCCodeEmitter::expandQCLongCondBrImm(const MCInst &MI,
   // Emit inverted conditional branch to operand 3 if present, otherwise with
   // offset 8 (QC.BXXX(4) + JAL(4)) or 10 (QC.E.BXXX(6) + JAL(4)).
   bool HasSkip = MI.getNumOperands() > 3;
-  assert((Size == 4 || !HasSkip) && "QC.E branch cannot use a skip symbol");
+  MCOperand Skip = HasSkip ? MI.getOperand(3) : MCOperand::createImm(Size + 4);
+  MCInst TmpBr =
+      MCInstBuilder(InvOpc).addReg(SrcReg1).addImm(BrImm).addOperand(Skip);
   if (Size == 4) {
-    MCOperand Skip = HasSkip ? MI.getOperand(3) : MCOperand::createImm(8);
-    MCInst TmpBr =
-        MCInstBuilder(InvOpc).addReg(SrcReg1).addImm(BrImm).addOperand(Skip);
     uint32_t BrBinary = getBinaryCodeForInstr(TmpBr, Fixups, STI);
     support::endian::write(CB, BrBinary, llvm::endianness::little);
   } else {
-    MCInst TmpBr =
-        MCInstBuilder(InvOpc).addReg(SrcReg1).addImm(BrImm).addImm(10);
     uint64_t BrBinary =
         getBinaryCodeForInstr(TmpBr, Fixups, STI) & 0xffff'ffff'ffffu;
     SmallVector<char, 8> Encoding;

@@ -72,7 +72,9 @@ test:
 
 # CHECK-INST:         qc.e.beqi    a0, 0x51, 0x7a26
 # CHECK-INST-NEXT:    jal     zero, 0x8e76
-# CHECK-INST-RELAX:         qc.e.beqi    a0, 0x51, 0x7a26
+# CHECK-INST-RELAX:         qc.e.beqi    a0, 0x51, {{.*}}
+# CHECK-INST-RELAX-NEXT:    R_RISCV_VENDOR QUALCOMM{{$}}
+# CHECK-INST-RELAX-NEXT:    R_RISCV_QC_E_BRANCH .L0 {{$}}
 # CHECK-INST-RELAX-NEXT:    jal     zero, {{.*}}
    qc.e.bnei a0, 81, .L7
 .fill 1300, 4, 0
@@ -81,7 +83,9 @@ test:
 
 # CHECK-INST:         qc.e.bnei    a0, 0x3e, 0x8e82
 # CHECK-INST-NEXT:    jal     zero, 0xa2d2
-# CHECK-INST-RELAX:         qc.e.bnei    a0, 0x3e, 0x8e82
+# CHECK-INST-RELAX:         qc.e.bnei    a0, 0x3e, {{.*}}
+# CHECK-INST-RELAX-NEXT:    R_RISCV_VENDOR QUALCOMM{{$}}
+# CHECK-INST-RELAX-NEXT:    R_RISCV_QC_E_BRANCH .L0 {{$}}
 # CHECK-INST-RELAX-NEXT:    jal     zero, {{.*}}
    qc.e.beqi a0, 62, .L8
 .fill 1300, 4, 0
@@ -90,7 +94,9 @@ test:
 
 # CHECK-INST:         qc.e.bgei    a0, 0x5d, 0xa2de
 # CHECK-INST-NEXT:    jal     zero, 0xb72e
-# CHECK-INST-RELAX:         qc.e.bgei    a0, 0x5d, 0xa2de
+# CHECK-INST-RELAX:         qc.e.bgei    a0, 0x5d, {{.*}}
+# CHECK-INST-RELAX-NEXT:    R_RISCV_VENDOR QUALCOMM{{$}}
+# CHECK-INST-RELAX-NEXT:    R_RISCV_QC_E_BRANCH .L0 {{$}}
 # CHECK-INST-RELAX-NEXT:    jal     zero, {{.*}}
    qc.e.blti a0, 93, .L9
 .fill 1300, 4, 0
@@ -99,7 +105,9 @@ test:
 
 # CHECK-INST:         qc.e.blti    a0, 0x2c, 0xb73a
 # CHECK-INST-NEXT:    jal     zero, 0xcb8a
-# CHECK-INST-RELAX:         qc.e.blti    a0, 0x2c, 0xb73a
+# CHECK-INST-RELAX:         qc.e.blti    a0, 0x2c, {{.*}}
+# CHECK-INST-RELAX-NEXT:    R_RISCV_VENDOR QUALCOMM{{$}}
+# CHECK-INST-RELAX-NEXT:    R_RISCV_QC_E_BRANCH .L0 {{$}}
 # CHECK-INST-RELAX-NEXT:    jal     zero, {{.*}}
    qc.e.bgei a0, 44, .L10
 .fill 1300, 4, 0
@@ -108,7 +116,9 @@ test:
 
 # CHECK-INST:         qc.e.bgeui    a0, 0x37, 0xcb96
 # CHECK-INST-NEXT:    jal     zero, 0xdfe6
-# CHECK-INST-RELAX:         qc.e.bgeui    a0, 0x37, 0xcb96
+# CHECK-INST-RELAX:         qc.e.bgeui    a0, 0x37, {{.*}}
+# CHECK-INST-RELAX-NEXT:    R_RISCV_VENDOR QUALCOMM{{$}}
+# CHECK-INST-RELAX-NEXT:    R_RISCV_QC_E_BRANCH .L0 {{$}}
 # CHECK-INST-RELAX-NEXT:    jal     zero, {{.*}}
    qc.e.bltui a0, 55, .L11
 .fill 1300, 4, 0
@@ -117,7 +127,9 @@ test:
 
 # CHECK-INST:         qc.e.bltui    a0, 0x24, 0xdff2
 # CHECK-INST-NEXT:    jal     zero, 0xf442
-# CHECK-INST-RELAX:         qc.e.bltui    a0, 0x24, 0xdff2
+# CHECK-INST-RELAX:         qc.e.bltui    a0, 0x24, {{.*}}
+# CHECK-INST-RELAX-NEXT:    R_RISCV_VENDOR QUALCOMM{{$}}
+# CHECK-INST-RELAX-NEXT:    R_RISCV_QC_E_BRANCH .L0 {{$}}
 # CHECK-INST-RELAX-NEXT:    jal     zero, {{.*}}
    qc.e.bgeui a0, 36, .L12
 .fill 1300, 4, 0
