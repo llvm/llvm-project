@@ -53,6 +53,13 @@ class DSLRuntimeError(DSLBaseError):
     """A malformed DSL configuration or unsupported authoring request."""
 
 
+class _Fields(dict):
+    """Template fields; a missing one renders as ``{name}``."""
+
+    def __missing__(self, key: str) -> str:
+        return "{" + key + "}"
+
+
 class DSLUserCodeError(DSLBaseError):
     """An invalid decorated function or call, with a stable diagnostic ID."""
 
@@ -62,9 +69,4 @@ class DSLUserCodeError(DSLBaseError):
         self.fields = fields
 
     def __str__(self) -> str:
-        try:
-            return self.diag_id.value.format(**self.fields)
-        except (KeyError, IndexError):
-            # A field the template names is missing: show what was given.
-            given = ", ".join(f"{k}={v!r}" for k, v in self.fields.items())
-            return f"{self.diag_id.name} ({given})"
+        return self.diag_id.value.format_map(_Fields(self.fields))
