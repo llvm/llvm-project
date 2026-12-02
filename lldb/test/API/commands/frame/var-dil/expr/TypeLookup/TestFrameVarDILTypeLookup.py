@@ -9,7 +9,6 @@ from lldbsuite.test import lldbutil
 
 
 class TestTypeLookup(TestBase):
-
     # PDB doesn't support `using` directives.
     @skipIf(debug_info=["pdb"])
     def test_typelookup(self):

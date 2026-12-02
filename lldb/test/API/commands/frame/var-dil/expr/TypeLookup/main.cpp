@@ -17,9 +17,7 @@ struct Y {
 struct Bar {
   int i;
 };
-enum Enum {
-  eZero = 0
-};
+enum Enum { eZero = 0 };
 typedef int Int;
 typedef float Float;
 } // namespace A
