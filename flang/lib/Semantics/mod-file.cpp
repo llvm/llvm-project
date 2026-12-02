@@ -1420,20 +1420,28 @@ void ModFileWriter::PutObjectEntity(
       details.type()->category() == DeclTypeSpec::TypeDerived) {
     const Symbol &typeSymbol{details.type()->derivedTypeSpec().typeSymbol()};
     if (typeSymbol.get<DerivedTypeDetails>().isDECStructure()) {
-      // Write the STRUCTURE only if it is defined in this scope or a host of
-      // it. A USE-associated STRUCTURE is re-exported by a plain USE instead
-      // (see ClassifyUseItem).
-      bool definedHere{false};
+      // Write the STRUCTURE if it is defined in this scope or a host of it, or
+      // if it is USE-associated but PRIVATE here. A PUBLIC USE-associated
+      // STRUCTURE is re-exported by a plain USE instead (see ClassifyUseItem);
+      // a PRIVATE one gets no plain USE (see PutUse), so its definition is
+      // needed to keep the type reachable.
+      bool needsDefinition{false};
       for (const Scope *scope{&symbol.owner()};; scope = &scope->parent()) {
         if (scope == &typeSymbol.owner()) {
-          definedHere = true;
+          needsDefinition = true;
+          break;
+        }
+        auto iter{scope->find(typeSymbol.name())};
+        if (iter != scope->end() && iter->second->has<UseDetails>() &&
+            &iter->second->GetUltimate() == &typeSymbol) {
+          needsDefinition = iter->second->attrs().test(Attr::PRIVATE);
           break;
         }
         if (scope->IsGlobal()) {
           break;
         }
       }
-      if (definedHere) {
+      if (needsDefinition) {
         PutDerivedType(typeSymbol, &symbol.owner());
         if (emittedDECFields_.find(symbol) != emittedDECFields_.end()) {
           return; // symbol was emitted on STRUCTURE statement
