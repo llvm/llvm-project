@@ -287,7 +287,14 @@ public:
   // constraints should use 64-bit pointers.
   const TargetRegisterClass *getInlineAsmMemoryOperandRegClass(
       InlineAsm::ConstraintCode C) const override {
-    return &AMDGPU::VGPR_32RegClass;
+    switch (C) {
+    case InlineAsm::ConstraintCode::RF:
+    case InlineAsm::ConstraintCode::m:
+      // flat_load/flat_store require a 64-bit VGPR pair for the address.
+      return &AMDGPU::VReg_64RegClass;
+    default:
+      return &AMDGPU::VGPR_32RegClass;
+    }
   }
 
   const GCNSubtarget &getSubtarget() const {
@@ -1048,12 +1055,16 @@ public:
 
   static bool isMFMA(const MachineInstr &MI) {
     return isMAI(MI) && MI.getOpcode() != AMDGPU::V_ACCVGPR_WRITE_B32_e64 &&
-           MI.getOpcode() != AMDGPU::V_ACCVGPR_READ_B32_e64;
+           MI.getOpcode() != AMDGPU::V_ACCVGPR_READ_B32_e64 &&
+           MI.getOpcode() != AMDGPU::V_ACCVGPR_WRITE_B32_vi &&
+           MI.getOpcode() != AMDGPU::V_ACCVGPR_READ_B32_vi;
   }
 
   bool isMFMA(uint32_t Opcode) const {
     return isMAI(Opcode) && Opcode != AMDGPU::V_ACCVGPR_WRITE_B32_e64 &&
-           Opcode != AMDGPU::V_ACCVGPR_READ_B32_e64;
+           Opcode != AMDGPU::V_ACCVGPR_READ_B32_e64 &&
+           Opcode != AMDGPU::V_ACCVGPR_WRITE_B32_vi &&
+           Opcode != AMDGPU::V_ACCVGPR_READ_B32_vi;
   }
 
   static bool isDOT(const MachineInstr &MI) { return SIInstrFlags::isDOT(MI); }
@@ -1655,6 +1666,14 @@ public:
   void legalizeOperandsVALUt16(MachineInstr &Inst, unsigned OpIdx,
                                MachineRegisterInfo &MRI) const;
 
+  /// Build a 32-bit VGPR whose low half is the 16-bit value \p Src.SrcSubReg
+  /// and whose high half is undefined. The instructions are inserted before
+  /// \p I. \returns the new register.
+  Register buildVGPR32FromLo16(MachineBasicBlock &MBB,
+                               MachineBasicBlock::iterator I,
+                               const DebugLoc &DL, Register Src,
+                               unsigned SrcSubReg) const;
+
   /// Replace the instructions opcode with the equivalent VALU
   /// opcode.  This function will also move the users of MachineInstruntions
   /// in the \p WorkList to the VALU if necessary. If present, \p MDT is
@@ -1885,7 +1904,7 @@ public:
 
   void handleCopyToPhysHelper(
       SIInstrWorklist &Worklist, Register DstReg, MachineInstr &Inst,
-      MachineRegisterInfo &MRI,
+      MachineRegisterInfo &MRI, MachineDominatorTree *MDT,
       DenseMap<MachineInstr *, V2PhysSCopyInfo> &WaterFalls,
       DenseMap<MachineInstr *, bool> &V2SPhyCopiesToErase) const;
 
