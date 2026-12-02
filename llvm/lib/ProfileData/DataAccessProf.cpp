@@ -3,6 +3,7 @@
 #include "llvm/ProfileData/InstrProf.h"
 #include "llvm/Support/Compression.h"
 #include "llvm/Support/Endian.h"
+#include "llvm/Support/EndianStream.h"
 #include "llvm/Support/Errc.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/StringSaver.h"
@@ -133,9 +134,10 @@ Error DataAccessProfData::deserialize(const unsigned char *&Ptr) {
   return deserializeRecords(Ptr);
 }
 
-Error DataAccessProfData::serializeSymbolsAndFilenames(ProfOStream &OS) const {
-  OS.write(StrToIndexMap.size());
-  OS.write(KnownColdSymbols.size());
+Error DataAccessProfData::serializeSymbolsAndFilenames(raw_ostream &OS) const {
+  support::endian::Writer LE(OS, llvm::endianness::little);
+  LE.write<uint64_t>(StrToIndexMap.size());
+  LE.write<uint64_t>(KnownColdSymbols.size());
 
   std::vector<std::string> Strs;
   Strs.reserve(StrToIndexMap.size() + KnownColdSymbols.size());
@@ -151,15 +153,13 @@ Error DataAccessProfData::serializeSymbolsAndFilenames(ProfOStream &OS) const {
       return E;
   const uint64_t CompressedStringLen = CompressedStrings.length();
   // Record the length of compressed string.
-  OS.write(CompressedStringLen);
+  LE.write<uint64_t>(CompressedStringLen);
   // Write the chars in compressed strings.
-  for (char C : CompressedStrings)
-    OS.writeByte(static_cast<uint8_t>(C));
+  OS << CompressedStrings;
   // Pad up to a multiple of 8.
   // InstrProfReader could read bytes according to 'CompressedStringLen'.
   const uint64_t PaddedLength = alignTo(CompressedStringLen, 8);
-  for (uint64_t K = CompressedStringLen; K < PaddedLength; K++)
-    OS.writeByte(0);
+  OS.write_zeros(PaddedLength - CompressedStringLen);
   return Error::success();
 }
 
@@ -174,21 +174,22 @@ DataAccessProfData::getEncodedIndex(const SymbolHandleRef SymbolID) const {
   return Iter->second;
 }
 
-Error DataAccessProfData::serialize(ProfOStream &OS) const {
+Error DataAccessProfData::serialize(raw_ostream &OS) const {
   if (Error E = serializeSymbolsAndFilenames(OS))
     return E;
-  OS.write(KnownColdHashes.size());
+  support::endian::Writer LE(OS, llvm::endianness::little);
+  LE.write<uint64_t>(KnownColdHashes.size());
   for (const auto &Hash : KnownColdHashes)
-    OS.write(Hash);
-  OS.write((uint64_t)(Records.size()));
+    LE.write<uint64_t>(Hash);
+  LE.write<uint64_t>(Records.size());
   for (const auto &[Key, Rec] : Records) {
-    OS.write(getEncodedIndex(Rec.SymbolID));
-    OS.writeByte(Rec.IsStringLiteral);
-    OS.write(Rec.AccessCount);
-    OS.write(Rec.Locations.size());
+    LE.write<uint64_t>(getEncodedIndex(Rec.SymbolID));
+    LE.write<uint8_t>(Rec.IsStringLiteral);
+    LE.write<uint64_t>(Rec.AccessCount);
+    LE.write<uint64_t>(Rec.Locations.size());
     for (const auto &Loc : Rec.Locations) {
-      OS.write(getEncodedIndex(Loc.FileName));
-      OS.write32(Loc.Line);
+      LE.write<uint64_t>(getEncodedIndex(Loc.FileName));
+      LE.write<uint32_t>(Loc.Line);
     }
   }
   return Error::success();

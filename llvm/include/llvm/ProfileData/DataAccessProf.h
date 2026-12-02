@@ -17,12 +17,12 @@
 #ifndef LLVM_PROFILEDATA_DATAACCESSPROF_H_
 #define LLVM_PROFILEDATA_DATAACCESSPROF_H_
 
+#include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMapInfoVariant.h"
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
-#include "llvm/ProfileData/InstrProf.h"
 #include "llvm/Support/Allocator.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Error.h"
@@ -33,6 +33,8 @@
 #include <variant>
 
 namespace llvm {
+
+class raw_ostream;
 
 namespace memprof {
 
@@ -139,7 +141,7 @@ public:
   /// - Serialized strings.
   /// - The encoded hashes.
   /// - Records.
-  LLVM_ABI Error serialize(ProfOStream &OS) const;
+  LLVM_ABI Error serialize(raw_ostream &OS) const;
 
   /// Deserialize this class from the given buffer.
   LLVM_ABI Error deserialize(const unsigned char *&Ptr);
@@ -192,7 +194,7 @@ public:
 
 private:
   /// Serialize the symbol strings into the output stream.
-  Error serializeSymbolsAndFilenames(ProfOStream &OS) const;
+  Error serializeSymbolsAndFilenames(raw_ostream &OS) const;
 
   /// Deserialize the symbol strings from \p Ptr and increment \p Ptr to the
   /// start of the next payload.
