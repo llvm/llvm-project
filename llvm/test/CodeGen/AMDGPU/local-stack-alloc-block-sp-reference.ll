@@ -187,10 +187,10 @@ define amdgpu_kernel void @local_stack_offset_uses_sp(ptr addrspace(1) %out) #1 
 ; MUBUF-NEXT:    s_waitcnt vmcnt(0)
 ; MUBUF-NEXT:    buffer_store_dword v2, v1, s[0:3], 0 offen
 ; MUBUF-NEXT:    s_waitcnt vmcnt(0)
-; MUBUF-NEXT:    v_add_u32_e32 v1, s4, v3
-; MUBUF-NEXT:    buffer_load_dword v3, v1, s[0:3], 0 offen glc
+; MUBUF-NEXT:    v_add_u32_e32 v7, s4, v3
+; MUBUF-NEXT:    buffer_load_dword v3, v7, s[0:3], 0 offen glc
 ; MUBUF-NEXT:    s_waitcnt vmcnt(0)
-; MUBUF-NEXT:    buffer_load_dword v4, v1, s[0:3], 0 offen offset:4 glc
+; MUBUF-NEXT:    buffer_load_dword v4, v7, s[0:3], 0 offen offset:4 glc
 ; MUBUF-NEXT:    s_waitcnt vmcnt(0)
 ; MUBUF-NEXT:    buffer_load_dword v5, v0, s[0:3], 0 offen glc
 ; MUBUF-NEXT:    s_waitcnt vmcnt(0)
