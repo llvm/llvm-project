@@ -448,48 +448,6 @@ Value *InstCombinerImpl::simplifyIntToPtrRoundTripCast(Value *Val) {
   return nullptr;
 }
 
-/// Try to create X binop Y only if both are selects and either could
-/// imply the other's condition.
-static Value *reassociateBinOpImpliedSelects(BinaryOperator &I,
-                                             BinaryOperator *Inner,
-                                             InstCombinerImpl &IC, Value *X,
-                                             Value *Y) {
-
-  // Group selects when either condition implies the other. This can expose
-  // the select folds in SimplifySelectsFeedingBinaryOp.
-  auto haveImpliedSelectConditions = [&](Value *A, Value *B) {
-    auto *ASel = dyn_cast<SelectInst>(A);
-    auto *BSel = dyn_cast<SelectInst>(B);
-    if (!ASel || !BSel ||
-        ASel->getCondition()->getType() != BSel->getCondition()->getType())
-      return false;
-    Value *ACond = ASel->getCondition();
-    Value *BCond = BSel->getCondition();
-    const DataLayout &DL = IC.getDataLayout();
-    // Either arm of either select may determine the other's condition.
-    return isImpliedCondition(ACond, BCond, DL).has_value() ||
-           isImpliedCondition(ACond, BCond, DL, false).has_value() ||
-           isImpliedCondition(BCond, ACond, DL).has_value() ||
-           isImpliedCondition(BCond, ACond, DL, false).has_value();
-  };
-
-  // Keep an existing pair of related selects together to avoid
-  // repeatedly regrouping three selects.
-  if (!Inner->hasOneUse() || !haveImpliedSelectConditions(X, Y) ||
-      haveImpliedSelectConditions(Inner->getOperand(0), Inner->getOperand(1)) ||
-      (isa<FPMathOperator>(&I) && !Inner->isAssociative()))
-    return nullptr;
-
-  auto *NewOp = BinaryOperator::Create(I.getOpcode(), X, Y);
-  if (isa<FPMathOperator>(&I)) {
-    FastMathFlags FMF = I.getFastMathFlags() & Inner->getFastMathFlags();
-    NewOp->setFastMathFlags(FMF);
-    I.setFastMathFlags(FMF);
-  }
-  IC.InsertNewInstWith(NewOp, I.getIterator());
-  return NewOp;
-}
-
 /// This performs a few simplifications for operators that are associative or
 /// commutative:
 ///
@@ -506,13 +464,29 @@ static Value *reassociateBinOpImpliedSelects(BinaryOperator &I,
 ///
 ///  Associative and commutative operators:
 ///
-///  4. Transform: "(A op B) op C" ==> "(C op A) op B" if "C op A" simplifies.
-///  5. Transform: "A op (B op C)" ==> "B op (C op A)" if "C op A" simplifies.
+///  4. Transform: "(A op B) op C" ==> "(C op A) op B" if "C op A" simplifies,
+///     or if "A op C" folds through a select.
+///  5. Transform: "A op (B op C)" ==> "B op (C op A)" if "C op A" simplifies,
+///     or if "A op C" folds through a select.
 ///  6. Transform: "(A op C1) op (B op C2)" ==> "(A op B) op (C1 op C2)"
 ///     if C1 and C2 are constants.
 bool InstCombinerImpl::SimplifyAssociativeOrCommutative(BinaryOperator &I) {
   Instruction::BinaryOps Opcode = I.getOpcode();
   bool Changed = false;
+
+  // Fold "A op C", where A is an operand of the inner operation Inner, through
+  // a select (e.g. two selects with implied conditions), so that the result
+  // can replace Inner. SimplifySelectsFeedingBinaryOp uses the fast-math flags
+  // of I, which are only valid for the regrouped pair if Inner has the same
+  // flags.
+  auto FoldSelectsAcrossBinOp = [&](BinaryOperator &Inner, Value *A,
+                               Value *C) -> Value * {
+    if (!Inner.hasOneUse() ||
+        (isa<FPMathOperator>(I) &&
+         Inner.getFastMathFlags() != I.getFastMathFlags()))
+      return nullptr;
+    return SimplifySelectsFeedingBinaryOp(I, A, C);
+  };
 
   do {
     // Order operands such that they are listed from right (least complex) to
@@ -611,7 +585,7 @@ bool InstCombinerImpl::SimplifyAssociativeOrCommutative(BinaryOperator &I) {
       }
 
       // Transform: "(A op B) op C" ==> "(C op A) op B" if "C op A"
-      // simplifies, or group "A op C" if those are related selects.
+      // simplifies, or if "A op C" folds through a select.
       if (Op0 && Op0->getOpcode() == Opcode) {
         Value *A = Op0->getOperand(0);
         Value *B = Op0->getOperand(1);
@@ -626,7 +600,7 @@ bool InstCombinerImpl::SimplifyAssociativeOrCommutative(BinaryOperator &I) {
         // Does "C op A" simplify?
         Value *V = simplifyBinOp(Opcode, C, A, SQ.getWithInstruction(&I));
         if (!V)
-          V = reassociateBinOpImpliedSelects(I, Op0, *this, A, C);
+          V = FoldSelectsAcrossBinOp(*Op0, A, C);
         if (V) {
           // Form "V op B".
           replaceOperand(I, 0, V);
@@ -642,7 +616,7 @@ bool InstCombinerImpl::SimplifyAssociativeOrCommutative(BinaryOperator &I) {
       }
 
       // Transform: "A op (B op C)" ==> "B op (C op A)" if "C op A"
-      // simplifies, or group "A op C" if those are related selects.
+      // simplifies, or if "A op C" folds through a select.
       if (Op1 && Op1->getOpcode() == Opcode) {
         Value *A = I.getOperand(0);
         Value *B = Op1->getOperand(0);
@@ -657,7 +631,7 @@ bool InstCombinerImpl::SimplifyAssociativeOrCommutative(BinaryOperator &I) {
         // Does "C op A" simplify?
         Value *V = simplifyBinOp(Opcode, C, A, SQ.getWithInstruction(&I));
         if (!V)
-          V = reassociateBinOpImpliedSelects(I, Op1, *this, A, C);
+          V = FoldSelectsAcrossBinOp(*Op1, A, C);
         if (V) {
           // Form "B op V".
           replaceOperand(I, 0, B);
