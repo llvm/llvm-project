@@ -92,6 +92,14 @@ def interleave_store : GICombineRule<
   (apply [{ applyInterleavingStore(*${root}, MRI, B, ${matchinfo}); }])
 >;
 
+// Combines Mul(And(Srl(X, 15), 0x10001), 0xffff) into CMLTz
+def combine_mul_cmlt : GICombineRule<
+  (defs root:$root, register_matchinfo:$matchinfo),
+  (match (G_MUL $dst, $src1, $src2):$root,
+        [{ return AArch64GISelUtils::matchCombineMulCMLT(*${root}, MRI, ${matchinfo}); }]),
+  (apply [{ AArch64GISelUtils::applyCombineMulCMLT(*${root}, MRI, B, ${matchinfo}); }])
+>;
+
 def AArch64PreLegalizerCombiner: GICombiner<
   "AArch64PreLegalizerCombinerImpl", [all_combines,
                                       select_zero_true,
@@ -109,6 +117,7 @@ def AArch64PreLegalizerCombiner: GICombiner<
                                       simplify_uaddo,
                                       memcpy_family_combines,
                                       emit_bzero,
+                                      combine_mul_cmlt,
                                       deinterleave_load, interleave_store]> {
   let CombineAllMethodName = "tryCombineAllImpl";
 }
@@ -442,14 +451,6 @@ def trunc_or_to_addhn : GICombineRule<
   (apply (G_ADDHN $dst, $src1, $src2))
 >;
 
-// Combines Mul(And(Srl(X, 15), 0x10001), 0xffff) into CMLTz
-def combine_mul_cmlt : GICombineRule<
-  (defs root:$root, register_matchinfo:$matchinfo),
-  (match (G_MUL $dst, $src1, $src2):$root,
-        [{ return matchCombineMulCMLT(*${root}, MRI, ${matchinfo}); }]),
-  (apply [{ applyCombineMulCMLT(*${root}, MRI, B, ${matchinfo}); }])
->;
-
 // Post-legalization combines which should happen at all optimization levels.
 // (E.g. ones that facilitate matching for the selector) For example, matching
 // pseudos.
@@ -464,6 +465,16 @@ def AArch64PostLegalizerLowering
                         unmerge_duplanes]> {
 }
 
+// Turn an AND whose constant mask clears exactly one lane into an insert of
+// zero, which selects to a single "mov v.<T>[i], wzr". Skip ANDs that feed a
+// G_OR, since the AND/OR pair is better matched as a bitwise select.
+def and_clear_one_lane_matchdata : GIDefMatchData<"std::pair<Register, unsigned>">;
+def and_clear_one_lane : GICombineRule<
+  (defs root:$root, and_clear_one_lane_matchdata:$matchinfo),
+  (match (G_AND $dst, $lhs, $rhs):$root,
+         [{ return matchAndClearOneLane(*${root}, MRI, ${matchinfo}); }]),
+  (apply [{ applyAndClearOneLane(*${root}, MRI, B, ${matchinfo}); }])>;
+
 // Post-legalization combines which are primarily optimizations.
 def AArch64PostLegalizerCombiner
     : GICombiner<"AArch64PostLegalizerCombinerImpl",
@@ -476,6 +487,7 @@ def AArch64PostLegalizerCombiner
                         hoist_logic_op_with_same_opcode_hands,
                         redundant_and, xor_of_and_with_same_reg,
                         extractvecelt_pairwise_add, redundant_or,
+                        mul_by_zero_one_vector, and_clear_one_lane,
                         mul_const, redundant_sext_inreg,
                         redundant_zext_sext_inreg, redundant_aext_sext_inreg,
                         redundant_aext_unmerge_sext_inreg, redundant_zext_unmerge_sext_inreg,
@@ -495,5 +507,6 @@ def AArch64PostLegalizerCombiner
                         extmultomull, subaddmulreassoc, truncsat_combines,
                         lshr_of_trunc_of_lshr,
                         funnel_shift_from_or_shift_constants_are_legal,
-                        vashr_to_sshl, vlshr_to_ushl, simplify_demanded_bits]> {
+                        vashr_to_sshl, vlshr_to_ushl, simplify_demanded_bits,
+                        sdiv_by_const]> {
 }

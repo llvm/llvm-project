@@ -47,6 +47,7 @@
 #include "llvm/Support/DXILABI.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/FormatVariadic.h"
+#include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/Triple.h"
 #include <algorithm>
 #include <cmath>
@@ -986,8 +987,13 @@ void SemaHLSL::ActOnTopLevelFunction(FunctionDecl *FD) {
 }
 
 static bool isVkPipelineBuiltin(const ASTContext &AstContext, FunctionDecl *FD,
+                                const DeclaratorDecl *D,
                                 HLSLAppliedSemanticAttr *Semantic,
                                 bool IsInput) {
+  // Explicitly annotated built-ins skip location assignment
+  if (D->hasAttr<HLSLVkBuiltInAttr>())
+    return true;
+
   if (AstContext.getTargetInfo().getTriple().getOS() != llvm::Triple::Vulkan)
     return false;
 
@@ -1007,6 +1013,8 @@ static bool isVkPipelineBuiltin(const ASTContext &AstContext, FunctionDecl *FD,
     return true;
   case SemanticKind::InstanceID:
     return ST == llvm::Triple::Vertex && IsInput;
+  case SemanticKind::IsFrontFace:
+    return ST == llvm::Triple::Pixel && IsInput;
   case SemanticKind::ShadingRate:
     // Lowered to:
     //  - ShadingRateKHR built-in for fragment input.
@@ -1023,8 +1031,74 @@ static bool isVkPipelineBuiltin(const ASTContext &AstContext, FunctionDecl *FD,
     return ST == llvm::Triple::Vertex && IsInput;
   case SemanticKind::ViewID:
     return IsInput;
+  case SemanticKind::StencilRef:
+    return ST == llvm::Triple::Pixel && !IsInput;
+  case SemanticKind::ViewPortArrayIndex:
+  case SemanticKind::RenderTargetArrayIndex:
+    return (ST == llvm::Triple::Vertex && !IsInput) ||
+           (ST == llvm::Triple::Pixel && IsInput);
+  case SemanticKind::Coverage:
+    // Both the input and the output are the SampleMask built-in.
+    return ST == llvm::Triple::Pixel;
+  case SemanticKind::InnerCoverage:
+    return ST == llvm::Triple::Pixel && IsInput;
   default:
     return false;
+  }
+}
+
+static void validateVkBuiltinUsage(Sema &S, FunctionDecl *FD,
+                                   const DeclaratorDecl *D,
+                                   const HLSLVkBuiltInAttr *Attr,
+                                   IOType CurrentIOType) {
+  const ASTContext &AstContext = S.getASTContext();
+  if (AstContext.getTargetInfo().getTriple().getOS() != llvm::Triple::Vulkan)
+    return;
+
+  StringRef BuiltIn = Attr->getBuiltIn();
+
+  QualType T =
+      (D == FD ? FD->getReturnType() : D->getType()).getNonReferenceType();
+  const auto *ShaderAttr = FD->getAttr<HLSLShaderAttr>();
+  assert(ShaderAttr && "Entry point has no shader attribute");
+  llvm::Triple::EnvironmentType Stage = ShaderAttr->getType();
+  bool IsIn = any(CurrentIOType & IOType::In);
+  bool IsOut = any(CurrentIOType & IOType::Out);
+
+  if (BuiltIn == "PointSize") {
+    // Vulkan requires PointSize to be a 32-bit float
+    // (VUID-PointSize-PointSize-04317). Without native 16-bit types, `half` is
+    // lowered to a 32-bit float, so it is accepted as well.
+    bool Is32BitFloat = T->isSpecificBuiltinType(BuiltinType::Float) ||
+                        (T->isSpecificBuiltinType(BuiltinType::Half) &&
+                         !AstContext.getLangOpts().NativeHalfType);
+    if (!Is32BitFloat)
+      S.Diag(Attr->getLocation(), diag::err_hlsl_vk_builtin_wrong_type)
+          << BuiltIn << S.getASTContext().FloatTy;
+
+    // PointSize is a per-vertex value, so patch-constant (hull/domain)
+    // and per-primitive (mesh) data never carries it.
+    // Note: Sema does not set this bit yet.
+    bool IsPatchConstantOrPrimitive =
+        any(CurrentIOType & IOType::PatchConstantOrPrimitive);
+    bool LegalStage =
+        !IsPatchConstantOrPrimitive &&
+        ((Stage == llvm::Triple::Vertex && IsOut) ||
+         Stage == llvm::Triple::Hull || Stage == llvm::Triple::Domain ||
+         Stage == llvm::Triple::Geometry ||
+         (Stage == llvm::Triple::Mesh && IsOut) ||
+         // Allowed so a pixel shader can take the vertex shader's output
+         // struct. The SPIR-V backend rejects the module if the input is
+         // still used after optimization.
+         (Stage == llvm::Triple::Pixel && IsIn && !IsOut));
+    if (!LegalStage) {
+      StringRef IOTypeName = (IsIn && IsOut) ? "inputs and outputs"
+                             : IsIn          ? "inputs"
+                                             : "outputs";
+      S.Diag(Attr->getLocation(), diag::err_hlsl_vk_builtin_wrong_stage)
+          << BuiltIn << llvm::Triple::getEnvironmentTypeName(Stage)
+          << IOTypeName;
+    }
   }
 }
 
@@ -1075,8 +1149,14 @@ bool SemaHLSL::determineActiveSemanticOnScalar(FunctionDecl *FD,
 
   unsigned Location = ActiveSemantic.Index.value_or(0);
 
-  if (!isVkPipelineBuiltin(getASTContext(), FD, A,
-                           any(SC.CurrentIOType & IOType::In))) {
+  bool IsBuiltin = isVkPipelineBuiltin(getASTContext(), FD, D, A,
+                                       any(SC.CurrentIOType & IOType::In));
+  if (IsBuiltin) {
+    if (const auto *BuiltInAttr = D->getAttr<HLSLVkBuiltInAttr>())
+      validateVkBuiltinUsage(SemaRef, FD, D, BuiltInAttr, SC.CurrentIOType);
+  }
+
+  if (!IsBuiltin) {
     bool HasVkLocation = false;
     if (auto *A = D->getAttr<HLSLVkLocationAttr>()) {
       HasVkLocation = true;
@@ -1230,6 +1310,21 @@ void SemaHLSL::CheckEntryPoint(FunctionDecl *FD) {
 
     if (!determineActiveSemantic(FD, Param, Param, ActiveSemantic, SC)) {
       Diag(Param->getLocation(), diag::note_previous_decl) << Param;
+      FD->setInvalidDecl();
+    }
+  }
+
+  // A pixel shader can read either the coverage or the inner coverage from
+  // conservative rasterization, but not both.
+  if (ST == llvm::Triple::Pixel) {
+    auto Coverage = InputSC.ActiveSemantics.find("sv_coverage0");
+    auto InnerCoverage = InputSC.ActiveSemantics.find("sv_innercoverage0");
+    if (Coverage != InputSC.ActiveSemantics.end() &&
+        InnerCoverage != InputSC.ActiveSemantics.end()) {
+      Diag(InnerCoverage->second, diag::err_hlsl_semantic_mutually_exclusive)
+          << "SV_Coverage" << "SV_InnerCoverage"
+          << llvm::Triple::getEnvironmentTypeName(ST) << "inputs";
+      Diag(Coverage->second, diag::note_previous_use);
       FD->setInvalidDecl();
     }
   }
@@ -1417,6 +1512,8 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
   case SemanticKind::StartVertexLocation:
   case SemanticKind::StartInstanceLocation:
   case SemanticKind::ViewID:
+  case SemanticKind::Coverage:
+  case SemanticKind::InnerCoverage:
     if (DeclaredTy != T || !T->isScalarType() ||
         !isIntElementOfWidth(Ctx, T, 32))
       Diag(A->getLoc(), diag::err_hlsl_semantic_invalid_type)
@@ -1444,6 +1541,9 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
     return;
   case SemanticKind::SampleIndex:
   case SemanticKind::PrimitiveID:
+  case SemanticKind::StencilRef:
+  case SemanticKind::ViewPortArrayIndex:
+  case SemanticKind::RenderTargetArrayIndex:
     // SPIR-V declares these built-ins as 32-bit integers and converts 16-bit
     // declarations.
     if (!DeclaredTy->isScalarType() || !isIntUpTo32Element(Ctx, DeclaredTy))
@@ -1463,6 +1563,15 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
           << A->getAttrName() << /* scalar */ 0 << 1
           << /* 16 or 32 bit unsigned integer / 32 bit unsigned integer */
           (IsSPIRV ? 4 : 3) << DeclaredTy;
+    return;
+  case SemanticKind::IsFrontFace:
+    // Accept bool or int; SPIR-V FrontFacing BuiltIn is always a bool
+    // and CodeGen converts it to the declared type.
+    if (DeclaredTy != T || !T->isScalarType() ||
+        !(T->isBooleanType() || isIntElementOfWidth(Ctx, T, 32)))
+      Diag(A->getLoc(), diag::err_hlsl_semantic_invalid_type)
+          << A->getAttrName() << /* scalar */ 0 << 1
+          << /* bool or 32 bit integer */ 5 << DeclaredTy;
     return;
   default:
     // Other semantics only have the general signature type restrictions.
@@ -2240,8 +2349,51 @@ void SemaHLSL::handleVkLocationAttr(Decl *D, const ParsedAttr &AL) {
   if (!SemaRef.checkUInt32Argument(AL, AL.getArgAsExpr(0), Location))
     return;
 
+  // vk::builtin and vk::location mutually exclusive
+  if (const auto *BuiltIn = D->getAttr<HLSLVkBuiltInAttr>()) {
+    Diag(AL.getLoc(), diag::err_attributes_are_not_compatible)
+        << AL << BuiltIn
+        << (AL.isRegularKeywordAttribute() ||
+            BuiltIn->isRegularKeywordAttribute());
+    Diag(BuiltIn->getLocation(), diag::note_conflicting_attribute);
+  }
+
   D->addAttr(::new (getASTContext())
                  HLSLVkLocationAttr(getASTContext(), AL, Location));
+}
+
+void SemaHLSL::handleVkBuiltInAttr(Decl *D, const ParsedAttr &AL) {
+  StringRef BuiltIn;
+  SourceLocation ArgLoc;
+  if (!SemaRef.checkStringLiteralArgumentAttr(AL, 0, BuiltIn, &ArgLoc))
+    return;
+
+  static constexpr StringRef SupportedBuiltIns[] = {
+      "PointSize", // TODO: uncomment build-ins as they're fully implemented
+                   // "HelperInvocation", "BaseVertex", "BaseInstance",
+                   // "DrawIndex", "DeviceIndex", "ViewportMaskNV",
+  };
+  if (!llvm::is_contained(SupportedBuiltIns, BuiltIn)) {
+    std::string Quoted;
+    llvm::raw_string_ostream OS(Quoted);
+    llvm::interleaveComma(SupportedBuiltIns, OS,
+                          [&](StringRef S) { OS << "'" << S << "'"; });
+    Diag(ArgLoc, diag::err_hlsl_vk_builtin_unsupported_value)
+        << BuiltIn << Quoted;
+    return;
+  }
+
+  // vk::builtin and vk::location mutually exclusive.
+  if (const auto *Location = D->getAttr<HLSLVkLocationAttr>()) {
+    Diag(AL.getLoc(), diag::err_attributes_are_not_compatible)
+        << AL << Location
+        << (AL.isRegularKeywordAttribute() ||
+            Location->isRegularKeywordAttribute());
+    Diag(Location->getLoc(), diag::note_conflicting_attribute);
+  }
+
+  D->addAttr(::new (getASTContext())
+                 HLSLVkBuiltInAttr(getASTContext(), AL, BuiltIn));
 }
 
 void SemaHLSL::handleSemanticAttr(Decl *D, const ParsedAttr &AL) {
@@ -2260,20 +2412,14 @@ void SemaHLSL::handleSemanticAttr(Decl *D, const ParsedAttr &AL) {
 
   switch (Kind) {
   // FIXME: These semantics do not yet have CodeGen support.
-  case SemanticKind::RenderTargetArrayIndex:
-  case SemanticKind::ViewPortArrayIndex:
   case SemanticKind::ClipDistance:
   case SemanticKind::CullDistance:
   case SemanticKind::OutputControlPointID:
   case SemanticKind::DomainLocation:
   case SemanticKind::GSInstanceID:
-  case SemanticKind::IsFrontFace:
-  case SemanticKind::Coverage:
-  case SemanticKind::InnerCoverage:
   case SemanticKind::Depth:
   case SemanticKind::DepthLessEqual:
   case SemanticKind::DepthGreaterEqual:
-  case SemanticKind::StencilRef:
   case SemanticKind::TessFactor:
   case SemanticKind::InsideTessFactor:
   case SemanticKind::CullPrimitive:
@@ -3642,6 +3788,8 @@ bool SemaHLSL::ActOnResourceMemberAccessExpr(MemberExpr *ME) {
       E = SubME->getBase();
     } else if (const auto *ICE = dyn_cast<ImplicitCastExpr>(E)) {
       E = ICE->getSubExpr();
+    } else if (isa<CXXThisExpr>(E)) {
+      return true;
     } else {
       llvm_unreachable("unexpected expr type in resource member access");
     }
@@ -3825,11 +3973,12 @@ static bool CheckNoDoubleVectors(Sema *S, SourceLocation Loc, int ArgOrdinal,
   return false;
 }
 
-static bool CheckFloatingOrIntRepresentation(Sema *S, SourceLocation Loc,
-                                             int ArgOrdinal,
-                                             clang::QualType PassedType) {
-  if (!PassedType->hasIntegerRepresentation() &&
-      !PassedType->hasFloatingRepresentation())
+static bool CheckNumericRepresentation(Sema *S, SourceLocation Loc,
+                                       int ArgOrdinal,
+                                       clang::QualType PassedType) {
+  if (getScalarComponentType(PassedType)->isBooleanType() ||
+      (!PassedType->hasIntegerRepresentation() &&
+       !PassedType->hasFloatingRepresentation()))
     return S->Diag(Loc, diag::err_builtin_invalid_arg_type)
            << ArgOrdinal << /* scalar or vector of */ 5 << /* integer */ 1
            << /* fp */ 1 << PassedType;
@@ -5179,7 +5328,7 @@ bool SemaHLSL::CheckBuiltinFunctionCall(unsigned BuiltinID, CallExpr *TheCall) {
     if (SemaRef.PrepareBuiltinElementwiseMathOneArgCall(TheCall))
       return true;
     if (CheckAllArgTypesAreCorrect(&SemaRef, TheCall,
-                                   CheckFloatingOrIntRepresentation))
+                                   CheckNumericRepresentation))
       return true;
     SetElementTypeAsReturnType(&SemaRef, TheCall, getASTContext().IntTy);
     break;
@@ -5551,6 +5700,14 @@ bool SemaHLSL::CheckBuiltinFunctionCall(unsigned BuiltinID, CallExpr *TheCall) {
                                getASTContext().UnsignedIntTy);
     break;
   }
+  case Builtin::BI__builtin_hlsl_isdebuggingenabled: {
+    if (!getASTContext().getTargetInfo().getTriple().isDXIL()) {
+      SemaRef.Diag(TheCall->getBeginLoc(),
+                   diag::err_builtin_target_unsupported);
+      return true;
+    }
+    return false;
+  }
   }
   return false;
 }
@@ -5667,6 +5824,17 @@ bool SemaHLSL::IsTypedResourceElementCompatible(clang::QualType QT) {
   }
 
   return false;
+}
+
+bool SemaHLSL::IsVulkanTypedResourceElementCompatible(QualType QT) {
+  if (!IsTypedResourceElementCompatible(QT))
+    return false;
+
+  // Vulkan permits only 32-bit floats and 32-/64-bit integers as image
+  // Sampled Types (VUID-StandaloneSpirv-OpTypeImage-04656).
+  QualType EltTy = getElementTypeOf(QT, /*IncludeMatrix=*/false);
+  uint64_t Size = getASTContext().getTypeSize(EltTy);
+  return Size == 32 || (Size == 64 && EltTy->isIntegerType());
 }
 
 bool SemaHLSL::IsScalarizedLayoutCompatible(QualType T1, QualType T2) const {
