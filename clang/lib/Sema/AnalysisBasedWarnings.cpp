@@ -1355,7 +1355,7 @@ public:
   // Still walk other decls (notably VarDecl initializers) so fallthrough
   // attributes inside statement expressions used as initializers are seen.
   bool TraverseDecl(Decl *D) override {
-    if (isa<FunctionDecl>(D) || isa<TagDecl>(D) || isa<BlockDecl>(D))
+    if (!D || isa<FunctionDecl, TagDecl, BlockDecl>(D))
       return true;
     return DynamicRecursiveASTVisitor::TraverseDecl(D);
   }
