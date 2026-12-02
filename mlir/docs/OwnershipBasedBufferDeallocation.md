@@ -386,10 +386,12 @@ check whether two MemRef values come from the same allocation at runtime (when
 the `buffer-deallocation-simplification` pass wasn't able to determine it
 statically).
 
-Buffers that are not MemRefs, and MemRefs that are not deallocated with
-`memref.dealloc`, can be lowered by a pass created in C++ with
-`LowerDeallocationsOptions`: its functions build the deallocation of a buffer
-and the value that identifies the buffer's allocation.
+The pass, the `-ownership-based-buffer-deallocation` pass and the
+`-buffer-deallocation-pipeline` take an `allocation-op` option that names an
+operation implementing `AllocationOpInterface`, by default `memref.alloc`. A
+buffer that operation allocates is owned, a buffer any other operation
+allocates is not owned and thus not deallocated, and each deallocation is built
+by the named operation's `buildDealloc`.
 
 The same lowering of the `bufferization.dealloc` operation is also part of the
 `-convert-bufferization-to-memref` conversion pass which also lowers all the
