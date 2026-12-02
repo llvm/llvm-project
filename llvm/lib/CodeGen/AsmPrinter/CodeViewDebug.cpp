@@ -92,6 +92,10 @@ public:
     OS->emitIntValueInHex(Value, Size);
   }
 
+  void emitAPSIntValue(const APSInt &Value) override {
+    OS->emitIntValue(Value);
+  }
+
   void emitBinaryData(StringRef Data) override { OS->emitBinaryData(Data); }
 
   void AddComment(const Twine &T) override { OS->AddComment(T); }
@@ -1203,7 +1207,7 @@ void CodeViewDebug::emitDebugInfoForFunction(const Function *GV,
       ProcFlags |= ProcSymFlags::HasFP;
     if (GV->hasFnAttribute(Attribute::NoReturn))
       ProcFlags |= ProcSymFlags::IsNoReturn;
-    if (GV->hasFnAttribute(Attribute::NoInline))
+    if (GV->isNoInline())
       ProcFlags |= ProcSymFlags::IsNoInline;
     OS.emitInt8(static_cast<uint8_t>(ProcFlags));
     // Emit the function display name as a null-terminated string.
@@ -3400,8 +3404,8 @@ void CodeViewDebug::emitConstantSymbolRecord(const DIType *DTy, APSInt &Value,
 
   OS.AddComment("Value");
 
-  // Encoded integers shouldn't need more than 10 bytes.
-  uint8_t Data[10];
+  // Encoded integers shouldn't need more than 18 bytes.
+  uint8_t Data[18];
   BinaryStreamWriter Writer(Data, llvm::endianness::little);
   CodeViewRecordIO IO(Writer);
   cantFail(IO.mapEncodedInteger(Value));
