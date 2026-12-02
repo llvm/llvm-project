@@ -164,7 +164,7 @@ class KernelDSL(BaseDSL):
     plugins = PluginSet(decorators=[Kernel()])
 
 
-# Without a record, the first parent's record decides.
+# Without a record, the nearest record of the parents decides.
 class FirstParentDSL(ParentDSL, KernelDSL):
     pass
 

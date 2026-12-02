@@ -67,14 +67,13 @@ class BaseDSL:
     """A DSL's decorator lifecycle and dialect-independent tracing services."""
 
     plugins: ClassVar[PluginSet] = PluginSet()
-    _dsl: ClassVar[Any] = None
     _name_mangling_prefix: ClassVar[str] = ""
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
-        """Install the decorators of a record defined on this class.
+        """Install the decorators of the record of this class.
 
         A record defined on a subclass replaces the parent's. A subclass
-        without its own record inherits the record of its first parent. A
+        without its own record inherits the nearest record of its parents. A
         parent's decorator the record does not list is removed from the
         subclass. To add to the parent's set, list it:
         ``PluginSet(decorators=[*Parent.plugins.decorators, Foo()])``.
@@ -93,8 +92,8 @@ class BaseDSL:
             return next((k.__dict__[name] for k in parents if name in k.__dict__), None)
 
         listed = {plugin.decorator_name: plugin for plugin in record.decorators}
-        for name, plugin in listed.items() if "plugins" in cls.__dict__ else ():
-            if hasattr(BaseDSL, name):
+        for name, plugin in listed.items():
+            if hasattr(BaseDSL, name) or name == "_dsl":
                 raise DSLRuntimeError(
                     f"`{type(plugin).__name__}` adds a decorator `@{name}`, but "
                     f"`{name}` is already a `BaseDSL` attribute; pick another "
