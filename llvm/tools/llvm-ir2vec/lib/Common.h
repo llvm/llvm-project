@@ -60,7 +60,24 @@ using EntityList = std::vector<std::string>;
 
 /// Functionality shared by IR2VecTool and MIR2VecTool.
 class TripletGeneratorBase {
+public:
+  /// Operands at index \p N or above share the relation ArgN in generated
+  /// triplets, so that rare instructions with many operands do not introduce
+  /// a long tail of relations. 0 means no limit.
+  void setMaxArgIndex(unsigned N) { MaxArgIndex = N; }
+
 protected:
+  /// Operands at this index or above share one Arg relation (0 = no limit).
+  unsigned MaxArgIndex = 0;
+
+  /// Returns the relation of the operand at index \p ArgIndex, where
+  /// \p ArgRelation is the relation of the first operand.
+  unsigned getArgRelation(unsigned ArgRelation, unsigned ArgIndex) const {
+    if (MaxArgIndex)
+      ArgIndex = std::min(ArgIndex, MaxArgIndex);
+    return ArgRelation + ArgIndex;
+  }
+
   /// Writes a MAX_RELATION=N header followed by one
   /// "head<TAB>tail<TAB>relation" line per triplet.
   static void writeTriplets(const TripletResult &Result, raw_ostream &OS) {
