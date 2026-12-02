@@ -162,8 +162,7 @@ namespace {
     /// a simple branch. When there is more than one predecessor, we need to
     /// split the landing pad block after the landingpad instruction and jump
     /// to there.
-    void forwardResume(ResumeInst *RI,
-                       SmallPtrSetImpl<LandingPadInst*> &InlinedLPads);
+    void forwardResume(ResumeInst *RI);
 
     /// Add incoming-PHI values to the unwind destination block for the given
     /// basic block, using the values for the original invoke's source block.
@@ -234,8 +233,7 @@ BasicBlock *LandingPadInliningInfo::getInnerResumeDest() {
 /// When the landing pad block has only one predecessor, this is a simple
 /// branch. When there is more than one predecessor, we need to split the
 /// landing pad block after the landingpad instruction and jump to there.
-void LandingPadInliningInfo::forwardResume(
-    ResumeInst *RI, SmallPtrSetImpl<LandingPadInst *> &InlinedLPads) {
+void LandingPadInliningInfo::forwardResume(ResumeInst *RI) {
   BasicBlock *Dest = getInnerResumeDest();
   BasicBlock *Src = RI->getParent();
 
@@ -289,15 +287,15 @@ static Value *getUnwindDestTokenHelper(Instruction *EHPad,
           BasicBlock *HandlerBlock = *HI;
           auto *CatchPad =
               cast<CatchPadInst>(&*HandlerBlock->getFirstNonPHIIt());
-          for (User *Child : CatchPad->users()) {
+          for (Instruction *ChildPad : CatchPad->users()) {
             // Intentionally ignore invokes here -- since the catchswitch is
             // marked "unwind to caller", it would be a verifier error if it
             // contained an invoke which unwinds out of it, so any invoke we'd
             // encounter must unwind to some child of the catch.
-            if (!isa<CleanupPadInst>(Child) && !isa<CatchSwitchInst>(Child))
+            if (!isa<CleanupPadInst>(ChildPad) &&
+                !isa<CatchSwitchInst>(ChildPad))
               continue;
 
-            Instruction *ChildPad = cast<Instruction>(Child);
             auto Memo = MemoMap.find(ChildPad);
             if (Memo == MemoMap.end()) {
               // Haven't figured out this child pad yet; queue it.
@@ -323,7 +321,7 @@ static Value *getUnwindDestTokenHelper(Instruction *EHPad,
       }
     } else {
       auto *CleanupPad = cast<CleanupPadInst>(CurrentPad);
-      for (User *U : CleanupPad->users()) {
+      for (Instruction *U : CleanupPad->users()) {
         if (auto *CleanupRet = dyn_cast<CleanupReturnInst>(U)) {
           if (BasicBlock *RetUnwindDest = CleanupRet->getUnwindDest())
             UnwindDestToken = &*RetUnwindDest->getFirstNonPHIIt();
@@ -335,7 +333,7 @@ static Value *getUnwindDestTokenHelper(Instruction *EHPad,
         if (auto *Invoke = dyn_cast<InvokeInst>(U)) {
           ChildUnwindDestToken = &*Invoke->getUnwindDest()->getFirstNonPHIIt();
         } else if (isa<CleanupPadInst>(U) || isa<CatchSwitchInst>(U)) {
-          Instruction *ChildPad = cast<Instruction>(U);
+          Instruction *ChildPad = U;
           auto Memo = MemoMap.find(ChildPad);
           if (Memo == MemoMap.end()) {
             // Haven't resolved this child yet; queue it and keep searching.
@@ -523,19 +521,19 @@ static Value *getUnwindDestToken(Instruction *EHPad,
       assert(CatchSwitch->getUnwindDest() == nullptr && "Expected useless pad");
       for (BasicBlock *HandlerBlock : CatchSwitch->handlers()) {
         auto *CatchPad = &*HandlerBlock->getFirstNonPHIIt();
-        for (User *U : CatchPad->users()) {
+        for (Instruction *U : CatchPad->users()) {
           assert((!isa<InvokeInst>(U) ||
                   (getParentPad(&*cast<InvokeInst>(U)
                                       ->getUnwindDest()
                                       ->getFirstNonPHIIt()) == CatchPad)) &&
                  "Expected useless pad");
           if (isa<CatchSwitchInst>(U) || isa<CleanupPadInst>(U))
-            Worklist.push_back(cast<Instruction>(U));
+            Worklist.push_back(U);
         }
       }
     } else {
       assert(isa<CleanupPadInst>(UselessPad));
-      for (User *U : UselessPad->users()) {
+      for (Instruction *U : UselessPad->users()) {
         assert(!isa<CleanupReturnInst>(U) && "Expected useless pad");
         assert(
             (!isa<InvokeInst>(U) ||
@@ -544,7 +542,7 @@ static Value *getUnwindDestToken(Instruction *EHPad,
               UselessPad)) &&
             "Expected useless pad");
         if (isa<CatchSwitchInst>(U) || isa<CleanupPadInst>(U))
-          Worklist.push_back(cast<Instruction>(U));
+          Worklist.push_back(U);
       }
     }
   }
@@ -558,8 +556,7 @@ static Value *getUnwindDestToken(Instruction *EHPad,
 /// it rewrites them to be invokes that jump to InvokeDest and fills in the PHI
 /// nodes in that block with the values specified in InvokeDestPHIValues.
 static BasicBlock *HandleCallsInBlockInlinedThroughInvoke(
-    BasicBlock *BB, BasicBlock *UnwindEdge,
-    SmallSetVector<const Value *, 4> &OriginallyIndirectCalls,
+    BasicBlock *BB, BasicBlock *UnwindEdge, ClonedCodeInfo &InlinedCodeInfo,
     UnwindDestMemoTy *FuncletUnwindMap = nullptr) {
   for (Instruction &I : llvm::make_early_inc_range(*BB)) {
     // We only need to check for function calls: inlined invoke
@@ -605,10 +602,10 @@ static BasicBlock *HandleCallsInBlockInlinedThroughInvoke(
 #endif // NDEBUG
     }
 
-    bool WasIndirect = OriginallyIndirectCalls.remove(CI);
+    bool WasIndirect = InlinedCodeInfo.removeOriginallyIndirectCall(CI);
     changeToInvokeAndSplitBasicBlock(CI, UnwindEdge);
     if (WasIndirect)
-      OriginallyIndirectCalls.insert(BB->getTerminator());
+      InlinedCodeInfo.OriginallyIndirectCalls.insert(BB->getTerminator());
     return BB;
   }
   return nullptr;
@@ -631,8 +628,9 @@ static void HandleInlinedLandingPad(InvokeInst *II, BasicBlock *FirstNewBlock,
   // rewrite.
   LandingPadInliningInfo Invoke(II);
 
-  // Get all of the inlined landing pad instructions.
-  SmallPtrSet<LandingPadInst*, 16> InlinedLPads;
+  // Get all of the inlined landing pad instructions. Keep them in block order
+  // so the clauses appended below get a deterministic use-list order.
+  SmallSetVector<LandingPadInst *, 16> InlinedLPads;
   for (Function::iterator I = FirstNewBlock->getIterator(), E = Caller->end();
        I != E; ++I)
     if (InvokeInst *II = dyn_cast<InvokeInst>(I->getTerminator()))
@@ -654,15 +652,14 @@ static void HandleInlinedLandingPad(InvokeInst *II, BasicBlock *FirstNewBlock,
        BB != E; ++BB) {
     if (InlinedCodeInfo.ContainsCalls)
       if (BasicBlock *NewBB = HandleCallsInBlockInlinedThroughInvoke(
-              &*BB, Invoke.getOuterResumeDest(),
-              InlinedCodeInfo.OriginallyIndirectCalls))
+              &*BB, Invoke.getOuterResumeDest(), InlinedCodeInfo))
         // Update any PHI nodes in the exceptional block to indicate that there
         // is now a new entry in them.
         Invoke.addIncomingPHIValuesFor(NewBB);
 
     // Forward any resumes that are remaining here.
     if (ResumeInst *RI = dyn_cast<ResumeInst>(BB->getTerminator()))
-      Invoke.forwardResume(RI, InlinedLPads);
+      Invoke.forwardResume(RI);
   }
 
   // Now that everything is happy, we have one final detail.  The PHI nodes in
@@ -789,8 +786,7 @@ static void HandleInlinedEHPad(InvokeInst *II, BasicBlock *FirstNewBlock,
                             E = Caller->end();
          BB != E; ++BB)
       if (BasicBlock *NewBB = HandleCallsInBlockInlinedThroughInvoke(
-              &*BB, UnwindDest, InlinedCodeInfo.OriginallyIndirectCalls,
-              &FuncletUnwindMap))
+              &*BB, UnwindDest, InlinedCodeInfo, &FuncletUnwindMap))
         // Update any PHI nodes in the exceptional block to indicate that there
         // is now a new entry in them.
         UpdatePHINodes(NewBB);
@@ -1081,7 +1077,8 @@ static void PropagateInlinedFromMetadata(CallBase &CB, StringRef CalledFuncName,
 
 /// Bundle operands of the inlined function must be added to inlined call sites.
 static void PropagateOperandBundles(Function::iterator InlinedBB,
-                                    Instruction *CallSiteEHPad) {
+                                    Instruction *CallSiteEHPad,
+                                    ClonedCodeInfo &InlinedFunctionInfo) {
   for (Instruction &II : llvm::make_early_inc_range(*InlinedBB)) {
     CallBase *I = dyn_cast<CallBase>(&II);
     if (!I)
@@ -1104,6 +1101,7 @@ static void PropagateOperandBundles(Function::iterator InlinedBB,
     Instruction *NewInst = CallBase::Create(I, OpBundles, I->getIterator());
     NewInst->takeName(I);
     I->replaceAllUsesWith(NewInst);
+    InlinedFunctionInfo.replaceOriginallyIndirectCall(I, NewInst);
     I->eraseFromParent();
   }
 }
@@ -1834,7 +1832,7 @@ static void HandleByValArgumentInit(Type *ByValType, Value *Dst, Value *Src,
   IRBuilder<> Builder(InsertBlock->begin());
 
   Value *Size =
-      Builder.getInt64(M->getDataLayout().getTypeStoreSize(ByValType));
+      Builder.getInt64(M->getDataLayout().getTypeAllocSize(ByValType));
 
   Align DstAlign = Dst->getPointerAlignment(M->getDataLayout());
 
@@ -1903,33 +1901,6 @@ static Value *HandleByValArgument(Type *ByValType, Value *Arg,
   return NewAlloca;
 }
 
-// Check whether this Value is used by a lifetime intrinsic.
-static bool isUsedByLifetimeMarker(Value *V) {
-  for (User *U : V->users())
-    if (isa<LifetimeIntrinsic>(U))
-      return true;
-  return false;
-}
-
-// Check whether the given alloca already has
-// lifetime.start or lifetime.end intrinsics.
-static bool hasLifetimeMarkers(AllocaInst *AI) {
-  Type *Ty = AI->getType();
-  Type *Int8PtrTy =
-      PointerType::get(Ty->getContext(), Ty->getPointerAddressSpace());
-  if (Ty == Int8PtrTy)
-    return isUsedByLifetimeMarker(AI);
-
-  // Do a scan to find all the casts to i8*.
-  for (User *U : AI->users()) {
-    if (U->getType() != Int8PtrTy) continue;
-    if (U->stripPointerCasts() != AI) continue;
-    if (isUsedByLifetimeMarker(U))
-      return true;
-  }
-  return false;
-}
-
 /// Return the result of AI->isStaticAlloca() if AI were moved to the entry
 /// block. Allocas used in inalloca calls and allocas of dynamic array size
 /// cannot be static.
@@ -1951,7 +1922,8 @@ static DebugLoc inlineDebugLoc(
           : InlinedAt;
   DILocation *Result = DILocation::getDistinct(
       Ctx, OrigDL.getLine(), OrigDL.getCol(), OrigDL.getScope(), IA,
-      OrigDL.isImplicitCode(), OrigDL->getAtomGroup(), OrigDL->getAtomRank());
+      OrigDL.isImplicitCode(), OrigDL->getAtomGroup(), OrigDL->getAtomRank(),
+      OrigDL.getRawIRLayers());
   InlineLocs[OrigDL.get()] = Result;
   return DebugLoc(Result);
 }
@@ -1988,9 +1960,13 @@ static void fixupLineNumbers(Function *Fn, Function::iterator FI,
 
   // Create a unique call site, not to be confused with any other call from the
   // same location.
+  // Keep the call site's irlayers: this node ends the inlinedAt chain of
+  // every location inlined here.
   InlinedAtNode = DILocation::getDistinct(
       Ctx, InlinedAtNode->getLine(), InlinedAtNode->getColumn(),
-      InlinedAtNode->getScope(), InlinedAtNode->getInlinedAt());
+      InlinedAtNode->getScope(), InlinedAtNode->getInlinedAt(),
+      /*ImplicitCode=*/false, /*AtomGroup=*/0, /*AtomRank=*/0,
+      InlinedAtNode->getRawIRLayers());
 
   // Cache the inlined-at nodes as they're built so they are reused, without
   // this every instruction's inlined-at chain would become distinct from each
@@ -2261,32 +2237,33 @@ void llvm::updateProfileCallee(
 }
 
 /// An operand bundle "clang.arc.attachedcall" on a call indicates the call
-/// result is implicitly consumed by a call to retainRV or claimRV immediately
-/// after the call. This function inlines the retainRV/claimRV calls.
+/// result is implicitly consumed by a call to retainRV/claimRV/unsafeClaimRV
+/// immediately after the call. This function inlines those consuming calls.
 ///
 /// There are three cases to consider:
 ///
 /// 1. If there is a call to autoreleaseRV that takes a pointer to the returned
 ///    object in the callee return block, the autoreleaseRV call and the
-///    retainRV/claimRV call in the caller cancel out. If the call in the caller
-///    is a claimRV call, a call to objc_release is emitted.
+///    retainRV/claimRV/unsafeClaimRV call in the caller cancel out. If the call
+///    in the caller is an unsafeClaimRV call, a call to objc_release is
+///    emitted.
 ///
 /// 2. If there is a call in the callee return block that doesn't have operand
 ///    bundle "clang.arc.attachedcall", the operand bundle on the original call
 ///    is transferred to the call in the callee.
 ///
 /// 3. Otherwise, a call to objc_retain is inserted if the call in the caller is
-///    a retainRV call.
+///    not an unsafeClaimRV call.
 static void
 inlineRetainOrClaimRVCalls(CallBase &CB, objcarc::ARCInstKind RVCallKind,
-                           const SmallVectorImpl<ReturnInst *> &Returns) {
+                           const SmallVectorImpl<ReturnInst *> &Returns,
+                           ClonedCodeInfo &InlinedFunctionInfo) {
   assert(objcarc::isRetainOrClaimRV(RVCallKind) && "unexpected ARC function");
-  bool IsRetainRV = RVCallKind == objcarc::ARCInstKind::RetainRV,
-       IsUnsafeClaimRV = !IsRetainRV;
+  bool IsUnsafeClaimRV = RVCallKind == objcarc::ARCInstKind::UnsafeClaimRV;
 
   for (auto *RI : Returns) {
     Value *RetOpnd = objcarc::GetRCIdentityRoot(RI->getOperand(0));
-    bool InsertRetainCall = IsRetainRV;
+    bool InsertRetainCall = !IsUnsafeClaimRV;
     IRBuilder<> Builder(*RI->getModule());
 
     // Walk backwards through the basic block looking for either a matching
@@ -2305,10 +2282,10 @@ inlineRetainOrClaimRVCalls(CallBase &CB, objcarc::ARCInstKind RVCallKind,
           break;
 
         // If we've found a matching authoreleaseRV call:
-        // - If claimRV is attached to the call, insert a call to objc_release
-        //   and erase the autoreleaseRV call.
-        // - If retainRV is attached to the call, just erase the autoreleaseRV
-        //   call.
+        // - If unsafeClaimRV is attached to the call, insert a call to
+        //   objc_release and erase the autoreleaseRV call.
+        // - If retainRV/claimRV is attached to the call, just erase the
+        //   autoreleaseRV call.
         if (IsUnsafeClaimRV) {
           Builder.SetInsertPoint(II);
           Builder.CreateIntrinsic(Intrinsic::objc_release, RetOpnd);
@@ -2335,6 +2312,7 @@ inlineRetainOrClaimRVCalls(CallBase &CB, objcarc::ARCInstKind RVCallKind,
           CI, LLVMContext::OB_clang_arc_attachedcall, OB, CI->getIterator());
       NewCall->copyMetadata(*CI);
       CI->replaceAllUsesWith(NewCall);
+      InlinedFunctionInfo.replaceOriginallyIndirectCall(CI, NewCall);
       CI->eraseFromParent();
       InsertRetainCall = false;
       break;
@@ -2878,7 +2856,7 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
     // Insert retainRV/clainRV runtime calls.
     objcarc::ARCInstKind RVCallKind = objcarc::getAttachedARCFunctionKind(&CB);
     if (RVCallKind != objcarc::ARCInstKind::None)
-      inlineRetainOrClaimRVCalls(CB, RVCallKind, Returns);
+      inlineRetainOrClaimRVCalls(CB, RVCallKind, Returns, InlinedFunctionInfo);
 
     // Updated caller/callee profiles only when requested. For sample loader
     // inlining, the context-sensitive inlinee profile doesn't need to be
@@ -2944,6 +2922,7 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
         // this even if the call returns void.
         ICS->replaceAllUsesWith(NewI);
 
+        InlinedFunctionInfo.replaceOriginallyIndirectCall(ICS, NewI);
         VH = nullptr;
         ICS->eraseFromParent();
       }
@@ -3117,6 +3096,7 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
           NewCI->setAttributes(Attrs);
           NewCI->setCallingConv(CI->getCallingConv());
           CI->replaceAllUsesWith(NewCI);
+          InlinedFunctionInfo.replaceOriginallyIndirectCall(CI, NewCI);
           CI->eraseFromParent();
           CI = NewCI;
         }
@@ -3171,7 +3151,7 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
 
       // If the alloca is already scoped to something smaller than the whole
       // function then there's no need to add redundant, less accurate markers.
-      if (hasLifetimeMarkers(AI))
+      if (any_of(AI->users(), IsaPred<LifetimeIntrinsic>))
         continue;
 
       std::optional<TypeSize> Size = AI->getAllocationSize(AI->getDataLayout());
@@ -3235,7 +3215,7 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
                             E = Caller->end();
          BB != E; ++BB) {
       // Add bundle operands to inlined call sites.
-      PropagateOperandBundles(BB, IFI.CallSiteEHPad);
+      PropagateOperandBundles(BB, IFI.CallSiteEHPad, InlinedFunctionInfo);
 
       // It is problematic if the inlinee has a cleanupret which unwinds to
       // caller and we inline it into a call site which doesn't unwind but into
@@ -3361,7 +3341,7 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
     // was originally an indirect call (it may have become a direct call
     // during inlining).
     if (TrackInlineHistory ||
-        InlinedFunctionInfo.OriginallyIndirectCalls.contains(ICB)) {
+        InlinedFunctionInfo.isOriginallyIndirectCall(ICB)) {
       // !inline_history is {Callee, CB.inline_history, ICB.inline_history}.
       // Metadata nodes may be null if the referenced function was erased from
       // the module.

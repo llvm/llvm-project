@@ -45,7 +45,6 @@
 namespace llvm {
 
 class BasicBlock;
-class BlockAddress;
 class DataLayout;
 class DebugLoc;
 struct DenormalMode;
@@ -778,8 +777,8 @@ public:
   const TargetSubtargetInfo &getSubtarget() const { return STI; }
 
   /// getSubtarget - This method returns a pointer to the specified type of
-  /// TargetSubtargetInfo.  In debug builds, it verifies that the object being
-  /// returned is of the correct type.
+  /// TargetSubtargetInfo.
+  /// The behavior is undefined if the subtarget is not `STC`.
   template<typename STC> const STC &getSubtarget() const {
     return static_cast<const STC &>(STI);
   }
@@ -1339,6 +1338,10 @@ public:
   const std::vector<LandingPadInfo> &getLandingPads() const {
     return LandingPads;
   }
+
+  /// Forget the landing pads: a target turned them into ordinary blocks and
+  /// there is no exception table to emit.
+  void clearLandingPads() { LandingPads.clear(); }
 
   /// Provide the begin and end labels of an invoke style call and associate it
   /// with a try landing pad block.

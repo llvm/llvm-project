@@ -63,7 +63,6 @@ using namespace llvm;
 
 #define DEBUG_TYPE "asm-printer"
 
-extern cl::opt<bool> WasmKeepRegisters;
 static cl::opt<float>
     WasmHighBranchProb("wasm-branch-prob-high", cl::Hidden,
                        cl::desc("lowest branch probability to not be annotated "
@@ -74,7 +73,6 @@ static cl::opt<float>
                       cl::desc("highest branch probability to be annotated as "
                                "unlikely taken (range [0.0-1.0])"),
                       cl::init(0.05f));
-
 //===----------------------------------------------------------------------===//
 // Helpers.
 //===----------------------------------------------------------------------===//
@@ -177,12 +175,11 @@ MCSymbolWasm *WebAssemblyAsmPrinter::getMCSymbolForFunction(
     const Function *F, wasm::WasmSignature *Sig, bool &InvokeDetected) {
   MCSymbolWasm *WasmSym = nullptr;
 
-  // Prefer the "exception-model" module flag, else the TargetOptions default.
   ExceptionHandling EM = F->getParent()->getExceptionModel();
-  if (EM == ExceptionHandling::Default)
-    EM = TM.getExceptionModel();
-  const bool EnableEmEH =
-      EM == ExceptionHandling::Emscripten || WebAssembly::WasmEnableEmSjLj;
+  const bool EnableEmEH = EM == ExceptionHandling::Emscripten ||
+                          static_cast<const WebAssemblyTargetMachine &>(TM)
+                              .getCLOpts()
+                              .enable_emscripten_sjlj;
   if (EnableEmEH && isEmscriptenInvokeName(F->getName())) {
     assert(Sig);
     InvokeDetected = true;
