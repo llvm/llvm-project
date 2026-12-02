@@ -12665,6 +12665,10 @@ struct AAInvariantLoadPointerImpl
     return isAssumed(IS_NOALIAS | IS_NOEFFECT);
   }
 
+  bool isAssumedLocallyConstrained() const final {
+    return isAssumed(IS_LOCALLY_CONSTRAINED);
+  }
+
   ChangeStatus updateImpl(Attributor &A) override {
     ChangeStatus Changed = ChangeStatus::UNCHANGED;
 
@@ -12675,6 +12679,8 @@ struct AAInvariantLoadPointerImpl
     Changed |= updateNoEffect(A);
 
     Changed |= updateLocalInvariance(A);
+
+    Changed |= updateLocalConstraint(A);
 
     return Changed;
   }
@@ -12849,13 +12855,6 @@ private:
     const auto IsLocallyInvariantLoadIfPointer = [&](const Value &V) {
       if (!V.getType()->isPointerTy())
         return true;
-      // A floating value or an argument that is its own underlying object
-      // (e.g., a pointer loaded from memory, or an argument whose call sites
-      // are not visible) proves nothing about itself, unless its memory is
-      // already known to be constrained (e.g., a kernel argument).
-      if (&V == &getAssociatedValue() && !isKnown(IS_LOCALLY_CONSTRAINED) &&
-          (getPositionKind() == IRP_FLOAT || getPositionKind() == IRP_ARGUMENT))
-        return false;
       const auto *IsInvariantLoadPointer =
           A.getOrCreateAAFor<AAInvariantLoadPointer>(IRPosition::value(V), this,
                                                      DepClassTy::REQUIRED);
@@ -12863,9 +12862,9 @@ private:
       if (!IsInvariantLoadPointer)
         return false;
 
-      if (IsInvariantLoadPointer->isKnownInvariant())
+      if (IsInvariantLoadPointer->isKnownLocallyInvariant())
         return true;
-      if (!IsInvariantLoadPointer->isAssumedInvariant())
+      if (!IsInvariantLoadPointer->isAssumedLocallyInvariant())
         return false;
 
       UsedAssumedInformation = true;
@@ -12894,6 +12893,47 @@ private:
     }
 
     return ChangeStatus::UNCHANGED;
+  }
+
+  ChangeStatus updateLocalConstraint(Attributor &A) {
+    if (isKnown(IS_LOCALLY_CONSTRAINED) || !isAssumed(IS_LOCALLY_CONSTRAINED))
+      return ChangeStatus::UNCHANGED;
+
+    // The lifetime of the pointer's memory is only constrained within the
+    // function if that of all of its underlying objects is.
+    const auto IsLocallyConstrainedIfPointer = [&](const Value &V) {
+      if (!V.getType()->isPointerTy())
+        return true;
+      // A floating value or an argument that is its own underlying object
+      // (e.g., a pointer loaded from memory, or an argument whose call sites
+      // are not visible) proves nothing about itself.
+      if (&V == &getAssociatedValue() &&
+          (getPositionKind() == IRP_FLOAT || getPositionKind() == IRP_ARGUMENT))
+        return false;
+      const auto *IsInvariantLoadPointer =
+          A.getOrCreateAAFor<AAInvariantLoadPointer>(IRPosition::value(V), this,
+                                                     DepClassTy::REQUIRED);
+      return IsInvariantLoadPointer &&
+             IsInvariantLoadPointer->isAssumedLocallyConstrained();
+    };
+
+    const auto *AUO = A.getOrCreateAAFor<AAUnderlyingObjects>(
+        getIRPosition(), this, DepClassTy::REQUIRED);
+    bool IsConstrained =
+        AUO && AUO->forallUnderlyingObjects(IsLocallyConstrainedIfPointer);
+    if (IsConstrained) {
+      if (const auto *CB = dyn_cast<CallBase>(&getAnchorValue()))
+        if (isIntrinsicReturningPointerAliasingArgumentWithoutCapturing(
+                CB, /*MustPreserveOffset=*/false))
+          IsConstrained = all_of(CB->args(), [&](const Use &Arg) {
+            return IsLocallyConstrainedIfPointer(*Arg);
+          });
+    }
+    if (IsConstrained)
+      return ChangeStatus::UNCHANGED;
+
+    removeAssumedBits(IS_LOCALLY_CONSTRAINED);
+    return ChangeStatus::CHANGED;
   }
 };
 

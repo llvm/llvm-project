@@ -147,9 +147,8 @@ define i64 @read_loaded(ptr %t) {
   ret i64 %v
 }
 
-; The GEP is assumed dead while its load is simplified to the stored value, so
-; its set of underlying objects is empty at first. The memory is written before
-; the load, so the load must not be marked as !invariant.load.
+; The memory is written right before the load, so the load must not be marked
+; as !invariant.load.
 define void @store_then_load(i32 %x) {
 ; CHECK-LABEL: define void @store_then_load(
 ; CHECK-SAME: i32 [[X:%.*]]) {
@@ -168,6 +167,30 @@ define void @store_then_load(i32 %x) {
   store i32 %x, ptr %p1
   %p2 = load ptr, ptr %f
   %g = getelementptr inbounds i8, ptr %p2, i64 0
+  %v = load i32, ptr %g
+  call void @use(i32 %v)
+  ret void
+}
+
+; Same in a kernel, whose argument is known to be constrained. The GEP is
+; assumed dead while its load is simplified to the stored value, so its set of
+; underlying objects is empty at first; local invariance must not become known
+; from that.
+define spir_kernel void @kernel_store_then_load(ptr noalias %p, i32 %x) {
+; CHECK-LABEL: define spir_kernel void @kernel_store_then_load(
+; CHECK-SAME: ptr noalias nofree noundef nonnull align 4 captures(none) dereferenceable(4) [[P:%.*]], i32 [[X:%.*]]) {
+; CHECK-NEXT:    [[F:%.*]] = alloca ptr, align 8
+; CHECK-NEXT:    store ptr [[P]], ptr [[F]], align 8
+; CHECK-NEXT:    store i32 [[X]], ptr [[P]], align 4
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
+; CHECK-NEXT:    call void @use(i32 [[V]])
+; CHECK-NEXT:    ret void
+;
+  %f = alloca ptr
+  store ptr %p, ptr %f
+  store i32 %x, ptr %p
+  %q = load ptr, ptr %f
+  %g = getelementptr inbounds i8, ptr %q, i64 0
   %v = load i32, ptr %g
   call void @use(i32 %v)
   ret void
