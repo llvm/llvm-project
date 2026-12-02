@@ -1,8 +1,7 @@
 /// Test that a CFI directive at the end of the function isn't moved by BOLT.
 
-// REQUIRES: system-linux
-
-// RUN: %clang %cflags %s -o %t.exe -Wl,-q
+// RUN: llvm-mc -filetype=obj -triple aarch64 %s -o %t.o
+// RUN: %clang %cflags %t.o -o %t.exe -Wl,-q
 // RUN: llvm-bolt %t.exe -o %t.bolt
 // RUN: llvm-objdump --no-show-raw-insn --disassemble=main %t.bolt | \
 // RUN:     FileCheck %s --check-prefix=OBJDUMP

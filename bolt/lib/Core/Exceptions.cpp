@@ -576,8 +576,7 @@ bool CFIReaderWriter::fillCFIInfoFor(BinaryFunction &Function) const {
         // Support for pointer authentication:
         // We need to annotate instructions that modify the RA State, to work
         // out the state of each instruction in PointerAuthCFIAnalyzer Pass.
-        if (Offset != 0)
-          Function.setInstModifiesRAState(DW_CFA_remember_state, Offset);
+        Function.setInstModifiesRAState(DW_CFA_remember_state, Offset);
       }
       break;
     case DW_CFA_restore_state:
@@ -587,8 +586,7 @@ bool CFIReaderWriter::fillCFIInfoFor(BinaryFunction &Function) const {
         // Support for pointer authentication:
         // We need to annotate instructions that modify the RA State, to work
         // out the state of each instruction in PointerAuthCFIAnalyzer Pass.
-        if (Offset != 0)
-          Function.setInstModifiesRAState(DW_CFA_restore_state, Offset);
+        Function.setInstModifiesRAState(DW_CFA_restore_state, Offset);
       }
       break;
     case DW_CFA_def_cfa:
@@ -657,14 +655,12 @@ bool CFIReaderWriter::fillCFIInfoFor(BinaryFunction &Function) const {
         // mark that the instruction modifies the RA State. The actual state for
         // instructions are worked out in PointerAuthCFIAnalyzer based on these
         // annotations.
-        if (Offset != 0)
-          Function.setInstModifiesRAState(DW_CFA_AARCH64_negate_ra_state,
-                                          Offset);
-        else
-          // We cannot Annotate an instruction at Offset == 0.
-          // Instead, we save the initial (Signed) state, and push it to
-          // PointerAuthCFIAnalyzer's RAStateStack.
-          Function.setInitialRAState(true);
+        if (!Function.setInstModifiesRAState(DW_CFA_AARCH64_negate_ra_state,
+                                             Offset))
+          // We couldn't annotate an instruction. Instead, we save the initial
+          // (Signed) state, and push it to PointerAuthCFIAnalyzer's
+          // RAStateStack.
+          Function.setInitialRAState(!Function.getInitialRAState());
         break;
       }
       if (opts::Verbosity >= 1)

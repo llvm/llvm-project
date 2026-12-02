@@ -1783,13 +1783,12 @@ public:
 
   void setHasInferredProfile(bool Inferred) { HasInferredProfile = Inferred; }
 
-  /// Find corrected offset the same way addCFIInstruction does it to skip NOPs.
-  std::optional<uint64_t> getCorrectedCFIOffset(uint64_t Offset) {
+  InstrMapType::iterator getCFIInstructionInsertionPoint(uint64_t Offset) {
     assert(!Instructions.empty());
     auto I = Instructions.lower_bound(Offset);
-    // Offset can point to the end of the function if there are any trailing
-    // CFIs after the last instruction. These don't affect unwinding, but
-    // compilers can still generate them sometimes.
+    // Offset can point to the end of the function if there are trailing CFIs
+    // after the last instruction. These don't affect unwinding, but compilers
+    // can still generate them sometimes.
     if (Offset == getSize()) {
       assert(I == Instructions.end() && "unexpected iterator value");
     } else {
@@ -1797,55 +1796,43 @@ public:
              "CFI pointing to unknown instruction");
     }
 
-    while (I != Instructions.begin() && BC.MIB->isNoop(std::prev(I)->second)) {
-      --I;
-      Offset = I->first;
-    }
-    if (I == Instructions.begin())
-      return {};
-    return Offset;
-  }
-
-  void setInstModifiesRAState(uint8_t CFIOpcode, uint64_t Offset) {
-    std::optional<uint64_t> CorrectedOffset = getCorrectedCFIOffset(Offset);
-    if (CorrectedOffset) {
-      auto I = Instructions.lower_bound(*CorrectedOffset);
-      I--;
-
-      switch (CFIOpcode) {
-      case dwarf::DW_CFA_AARCH64_negate_ra_state:
-        BC.MIB->setNegateRAState(I->second);
-        break;
-      case dwarf::DW_CFA_remember_state:
-        BC.MIB->setRememberState(I->second);
-        break;
-      case dwarf::DW_CFA_restore_state:
-        BC.MIB->setRestoreState(I->second);
-        break;
-      default:
-        assert(0 && "CFI Opcode not covered by function");
-      }
-    }
-  }
-
-  void addCFIInstruction(uint64_t Offset, MCCFIInstruction &&Inst) {
-    assert(!Instructions.empty());
-
     // Fix CFI instructions skipping NOPs. We need to fix this because changing
-    // CFI state after a NOP, besides being wrong and inaccurate,  makes it
+    // CFI state after a NOP, besides being wrong and inaccurate, makes it
     // harder for us to recover this information, since we can create empty BBs
     // with NOPs and then reorder it away.
     // We fix this by moving the CFI instruction just before any NOPs.
-    auto I = Instructions.lower_bound(Offset);
-    // Offset can point to the end of the function if there are any trailing
-    // CFIs after the last instruction. These don't affect unwinding, but
-    // compilers can still generate them sometimes.
-    if (Offset == getSize()) {
-      assert(I == Instructions.end() && "unexpected iterator value");
-    } else {
-      assert(I != Instructions.end() && I->first == Offset &&
-             "CFI pointing to unknown instruction");
+    while (I != Instructions.begin() && BC.MIB->isNoop(std::prev(I)->second))
+      --I;
+    return I;
+  }
+
+  bool setInstModifiesRAState(uint8_t CFIOpcode, uint64_t Offset) {
+    auto I = getCFIInstructionInsertionPoint(Offset);
+    // We can't annotate any instructions if there isn't a non-NOP instruction
+    // before Offset.
+    if (I == Instructions.begin())
+      return false;
+    --I;
+
+    switch (CFIOpcode) {
+    case dwarf::DW_CFA_AARCH64_negate_ra_state:
+      BC.MIB->setNegateRAState(I->second);
+      break;
+    case dwarf::DW_CFA_remember_state:
+      BC.MIB->setRememberState(I->second);
+      break;
+    case dwarf::DW_CFA_restore_state:
+      BC.MIB->setRestoreState(I->second);
+      break;
+    default:
+      assert(0 && "CFI Opcode not covered by function");
     }
+    return true;
+  }
+
+  void addCFIInstruction(uint64_t Offset, MCCFIInstruction &&Inst) {
+    auto I = getCFIInstructionInsertionPoint(Offset);
+
     // When dealing with RememberState, we place this CFI in FrameInstructions.
     // We want to ensure RememberState and RestoreState CFIs are in the same
     // list in order to properly populate the StateStack.
@@ -1855,11 +1842,8 @@ public:
       return;
     }
 
-    while (I != Instructions.begin() && BC.MIB->isNoop(std::prev(I)->second)) {
-      --I;
-      Offset = I->first;
-    }
-    OffsetToCFI.emplace(Offset, FrameInstructions.size());
+    uint64_t InsertOffset = I == Instructions.end() ? getSize() : I->first;
+    OffsetToCFI.emplace(InsertOffset, FrameInstructions.size());
     FrameInstructions.emplace_back(std::forward<MCCFIInstruction>(Inst));
   }
 
