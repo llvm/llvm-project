@@ -210,12 +210,15 @@ static bool tryCombineRestoreWithPrevInst(MachineBasicBlock &MBB,
 
   const TargetInstrInfo *TII = Subtarget->getInstrInfo();
 
-  // The debug values that follow PrevInst and refer to the register it
-  // defines. The combined restore defines an output register of the caller's
-  // window instead, so they become invalid.
+  // The debug values between PrevInst and the restore that refer to the
+  // register PrevInst defines. The combined restore defines an output register
+  // of the caller's window instead, so they become invalid.
   SmallVector<MachineInstr *, 2> DbgValues;
-  if (PrevInst->getNumOperands())
-    PrevInst->collectDebugValues(DbgValues);
+  if (PrevInst->getNumOperands() && PrevInst->getOperand(0).isReg())
+    for (MachineInstr &MI : make_range(std::next(PrevInst), MBBI))
+      if (MI.isDebugValue() &&
+          MI.hasDebugOperandForReg(PrevInst->getOperand(0).getReg()))
+        DbgValues.push_back(&MI);
 
   bool Combined = false;
   switch (PrevInst->getOpcode()) {
