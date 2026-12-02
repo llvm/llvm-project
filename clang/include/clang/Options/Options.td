@@ -4359,7 +4359,7 @@ def fopenacc : Flag<["-"], "fopenacc">, Group<f_Group>,
 
 def fexperimental_openacc_exec : Flag<["-"], "fexperimental-openacc-exec">,
   Visibility<[FlangOption, FC1Option]>, Group<f_Group>, Flags<[HelpHidden]>,
-  HelpText<"Enable the experimental support for executing OpenACC constructs.">;
+  HelpText<"Enable experimental support for partially-supported OpenACC constructs.">;
 
 //===----------------------------------------------------------------------===//
 // Optimisation remark options

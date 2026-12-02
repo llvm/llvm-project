@@ -1,4 +1,4 @@
-! Test the flag that enables the experimental support for executing OpenACC
+! Test the flag that enables experimental support for executing OpenACC
 ! constructs. It is passed to the frontend, and it is off by default.
 
 ! RUN: %flang -### -fopenacc -fexperimental-openacc-exec %s 2>&1 \
