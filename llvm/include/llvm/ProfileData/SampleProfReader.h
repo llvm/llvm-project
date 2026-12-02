@@ -273,6 +273,7 @@
 #include "llvm/Support/Discriminator.h"
 #include "llvm/Support/ErrorOr.h"
 #include "llvm/Support/MemoryBuffer.h"
+#include "llvm/Support/Threading.h"
 #include "llvm/Support/VirtualFileSystemFwd.h"
 #include <array>
 #include <cstdint>
@@ -434,13 +435,15 @@ public:
     return contains(FunctionId(Key).getHashCode());
   }
   virtual bool contains(uint64_t GUID) const {
-    return getOrCreateSet(GUIDSet, *this, GetFunctionIdHash).contains(GUID);
+    return getOrCreateSet(GUIDSetOnce, GUIDSet, *this, GetFunctionIdHash)
+        .contains(GUID);
   }
 
   iterator begin() const { return iterator(this, 0); }
   iterator end() const { return iterator(this, size()); }
 
 protected:
+  mutable llvm::once_flag GUIDSetOnce;
   mutable std::optional<DenseSet<uint64_t>> GUIDSet;
 
   static constexpr auto GetFunctionIdHash = [](FunctionId F) {
@@ -451,14 +454,15 @@ protected:
   };
 
   template <typename SetT, typename RangeT, typename ProjT = llvm::identity>
-  static const SetT &getOrCreateSet(std::optional<SetT> &Set,
+  static const SetT &getOrCreateSet(llvm::once_flag &Flag,
+                                    std::optional<SetT> &Set,
                                     const RangeT &Range, ProjT Proj = ProjT()) {
-    if (!Set) {
+    llvm::call_once(Flag, [&]() {
       Set.emplace();
       Set->reserve(Range.size());
       for (const auto &Item : Range)
         Set->insert(Proj(Item));
-    }
+    });
     return *Set;
   }
 };
@@ -483,12 +487,13 @@ public:
   bool contains(uint64_t GUID) const override {
     ArrayRef<support::ulittle64_t> Table(
         reinterpret_cast<const support::ulittle64_t *>(Start), Size);
-    return getOrCreateSet(GUIDSet, Table).contains(GUID);
+    return getOrCreateSet(GUIDSetOnce, GUIDSet, Table).contains(GUID);
   }
 };
 
 class StringSampleProfileNameTable final : public SampleProfileNameTable {
   std::vector<FunctionId> Vec;
+  mutable llvm::once_flag NameSetOnce;
   mutable std::optional<DenseSet<StringRef>> NameSet;
 
 public:
@@ -505,7 +510,8 @@ public:
   }
 
   bool contains(StringRef Key) const override {
-    return getOrCreateSet(NameSet, Vec, GetFunctionIdString).contains(Key);
+    return getOrCreateSet(NameSetOnce, NameSet, Vec, GetFunctionIdString)
+        .contains(Key);
   }
 };
 
@@ -804,7 +810,8 @@ protected:
 
   // A map from a function's context hash to its meta data section range, used
   // for on-demand read function profile metadata.
-  DenseMap<uint64_t, std::pair<const uint8_t *, const uint8_t *>>
+  std::shared_ptr<
+      const DenseMap<uint64_t, std::pair<const uint8_t *, const uint8_t *>>>
       FuncMetadataIndex;
 
   /// A profile section retained for loading additional functions on demand.
@@ -867,6 +874,12 @@ protected:
   /// If SkipFlatProf is true, skip functions marked with !Flat in text mode or
   /// sections with SecFlagFlat flag in ExtBinary mode.
   bool SkipFlatProf = false;
+
+private:
+  static ErrorOr<std::unique_ptr<SampleProfileReader>>
+  finishCreate(std::unique_ptr<SampleProfileReader> Reader, LLVMContext &C,
+               vfs::FileSystem &FS, FSDiscriminatorPass P,
+               StringRef RemapFilename);
 };
 
 class LLVM_ABI SampleProfileReaderText : public SampleProfileReader {
@@ -996,11 +1009,11 @@ protected:
   const uint8_t *End = nullptr;
 
   /// Function name table.
-  std::unique_ptr<SampleProfileNameTable> NameTable;
+  std::shared_ptr<const SampleProfileNameTable> NameTable;
 
   /// CSNameTable is used to save full context vectors. It is the backing buffer
   /// for SampleContextFrames.
-  std::vector<SampleContextFrameVector> CSNameTable;
+  std::shared_ptr<const std::vector<SampleContextFrameVector>> CSNameTable;
 
   /// Table to cache MD5 values of sample contexts corresponding to
   /// readSampleContextFromTable(), used to index into Profiles or
@@ -1150,6 +1163,12 @@ private:
                                     const uint8_t *&DecompressBuf,
                                     uint64_t &DecompressBufSize);
 
+  std::error_code decompressSection(const uint8_t *SecStart,
+                                    const uint64_t SecSize,
+                                    const uint8_t *&DecompressBuf,
+                                    uint64_t &DecompressBufSize,
+                                    BumpPtrAllocator &TargetAllocator);
+
   BumpPtrAllocator Allocator;
 
 protected:
@@ -1191,11 +1210,12 @@ protected:
   /// The table mapping from a function context's MD5 to the offset of its
   /// FunctionSample towards file start.
   /// At most one of FuncOffsetTable and FuncOffsetList is populated.
-  std::optional<SampleProfileFuncOffsetTable> FuncOffsetTable;
+  std::shared_ptr<const SampleProfileFuncOffsetTable> FuncOffsetTable;
 
   /// The list version of FuncOffsetTable. This is used if every entry is
   /// being accessed.
-  std::vector<std::pair<SampleContext, uint64_t>> FuncOffsetList;
+  std::shared_ptr<const std::vector<std::pair<SampleContext, uint64_t>>>
+      FuncOffsetList;
 
   /// The set containing the functions to use when compiling a module.
   DenseSet<StringRef> FuncsToUse;
@@ -1203,9 +1223,9 @@ protected:
 public:
   SampleProfileReaderExtBinaryBase(std::unique_ptr<MemoryBuffer> B,
                                    LLVMContext &C, SampleProfileFormat Format)
-      : SampleProfileReaderBinary(std::move(B), C, Format) {
-    FuncOffsetTable.emplace(InMemoryMode);
-  }
+      : SampleProfileReaderBinary(std::move(B), C, Format),
+        FuncOffsetTable(
+            std::make_shared<SampleProfileFuncOffsetTable>(InMemoryMode)) {}
 
   /// Read sample profiles in extensible format from the associated file.
   std::error_code readImpl() override;

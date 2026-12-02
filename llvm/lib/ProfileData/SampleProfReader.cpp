@@ -643,11 +643,11 @@ SampleProfileReaderBinary::readContextFromTable(size_t *RetIdx) {
   auto ContextIdx = readNumber<size_t>();
   if (std::error_code EC = ContextIdx.getError())
     return EC;
-  if (*ContextIdx >= CSNameTable.size())
+  if (!CSNameTable || *ContextIdx >= CSNameTable->size())
     return sampleprof_error::truncated_name_table;
   if (RetIdx)
     *RetIdx = *ContextIdx;
-  return CSNameTable[*ContextIdx];
+  return (*CSNameTable)[*ContextIdx];
 }
 
 ErrorOr<std::pair<SampleContext, uint64_t>>
@@ -1160,8 +1160,8 @@ SampleProfileReaderExtBinaryBase::readEytzingerFuncOffsetTable(bool IsNested) {
   auto *Array = reinterpret_cast<const support::ulittle32_t *>(Data);
   ArrayRef<support::ulittle32_t> Offsets(Array, SpanSize);
 
-  FuncOffsetTable.emplace(EytzingerMode, NameTable->getEytzingerSpan(IsNested),
-                          Offsets);
+  FuncOffsetTable = std::make_shared<SampleProfileFuncOffsetTable>(
+      EytzingerMode, NameTable->getEytzingerSpan(IsNested), Offsets);
 
   Data = End;
   return sampleprof_error::success;
@@ -1171,17 +1171,23 @@ std::error_code SampleProfileReaderExtBinaryBase::readLegacyFuncOffsetTable() {
   // If there are more than one function offset section, the profile associated
   // with the previous section has to be done reading before next one is read.
   FuncOffsetTable.reset();
-  FuncOffsetList.clear();
+  FuncOffsetList.reset();
 
   auto Size = readNumber<uint64_t>();
   if (std::error_code EC = Size.getError())
     return EC;
 
   bool UseFuncOffsetList = useFuncOffsetList();
-  if (UseFuncOffsetList)
-    FuncOffsetList.reserve(*Size);
-  else
-    FuncOffsetTable.emplace(InMemoryMode, *Size);
+  std::shared_ptr<std::vector<std::pair<SampleContext, uint64_t>>> LocalList;
+  std::shared_ptr<SampleProfileFuncOffsetTable> LocalTable;
+  if (UseFuncOffsetList) {
+    LocalList =
+        std::make_shared<std::vector<std::pair<SampleContext, uint64_t>>>();
+    LocalList->reserve(*Size);
+  } else {
+    LocalTable =
+        std::make_shared<SampleProfileFuncOffsetTable>(InMemoryMode, *Size);
+  }
 
   for (uint64_t I = 0; I < *Size; ++I) {
     auto FContextHash(readSampleContextFromTable());
@@ -1194,13 +1200,15 @@ std::error_code SampleProfileReaderExtBinaryBase::readLegacyFuncOffsetTable() {
       return EC;
 
     if (UseFuncOffsetList)
-      FuncOffsetList.emplace_back(FContext, *Offset);
+      LocalList->emplace_back(FContext, *Offset);
     else
       // Because Porfiles replace existing value with new value if collision
       // happens, we also use the latest offset so that they are consistent.
-      FuncOffsetTable->insert(Hash, *Offset);
+      LocalTable->insert(Hash, *Offset);
   }
 
+  FuncOffsetList = std::move(LocalList);
+  FuncOffsetTable = std::move(LocalTable);
   return sampleprof_error::success;
 }
 
@@ -1245,30 +1253,32 @@ std::error_code SampleProfileReaderExtBinaryBase::readFuncProfiles(
     // traversing the trie, a link to the highest common ancestor node is
     // kept so that all of its decendants will be loaded.
     const SampleContext *CommonContext = nullptr;
-    for (const auto &NameOffset : FuncOffsetList) {
-      const auto &FContext = NameOffset.first;
-      FunctionId FName = FContext.getFunction();
-      StringRef FNameString;
-      if (!useMD5())
-        FNameString = FName.stringRef();
+    if (FuncOffsetList) {
+      for (const auto &NameOffset : *FuncOffsetList) {
+        const auto &FContext = NameOffset.first;
+        FunctionId FName = FContext.getFunction();
+        StringRef FNameString;
+        if (!useMD5())
+          FNameString = FName.stringRef();
 
-      // For function in the current module, keep its farthest ancestor
-      // context. This can be used to load itself and its child and
-      // sibling contexts.
-      if ((useMD5() && FuncGuidsToUse.count(FName.getHashCode())) ||
-          (!useMD5() && (FuncsToUse.count(FNameString) ||
-                         (Remapper && Remapper->exist(FNameString))))) {
-        if (!CommonContext || !CommonContext->isPrefixOf(FContext))
-          CommonContext = &FContext;
-      }
+        // For function in the current module, keep its farthest ancestor
+        // context. This can be used to load itself and its child and
+        // sibling contexts.
+        if ((useMD5() && FuncGuidsToUse.count(FName.getHashCode())) ||
+            (!useMD5() && (FuncsToUse.count(FNameString) ||
+                           (Remapper && Remapper->exist(FNameString))))) {
+          if (!CommonContext || !CommonContext->isPrefixOf(FContext))
+            CommonContext = &FContext;
+        }
 
-      if (CommonContext == &FContext ||
-          (CommonContext && CommonContext->isPrefixOf(FContext))) {
-        // Load profile for the current context which originated from
-        // the common ancestor.
-        const uint8_t *FuncProfileAddr = Start + NameOffset.second;
-        if (std::error_code EC = readFuncProfile(FuncProfileAddr))
-          return EC;
+        if (CommonContext == &FContext ||
+            (CommonContext && CommonContext->isPrefixOf(FContext))) {
+          // Load profile for the current context which originated from
+          // the common ancestor.
+          const uint8_t *FuncProfileAddr = Start + NameOffset.second;
+          if (std::error_code EC = readFuncProfile(FuncProfileAddr))
+            return EC;
+        }
       }
     }
   } else if (useMD5()) {
@@ -1283,24 +1293,26 @@ std::error_code SampleProfileReaderExtBinaryBase::readFuncProfiles(
     }
   } else if (Remapper) {
     assert(useFuncOffsetList());
-    for (auto NameOffset : FuncOffsetList) {
-      SampleContext FContext(NameOffset.first);
-      auto FuncName = FContext.getFunction();
-      StringRef FuncNameStr = FuncName.stringRef();
-      if (!FuncsToUse.count(FuncNameStr) && !Remapper->exist(FuncNameStr))
-        continue;
-      // This function may be called more than once on the same reader: once
-      // for the module's functions and then incrementally (e.g. by
-      // SampleProfileMatcher) for additional candidates. The remapper is
-      // cumulative, so names inserted by an earlier call still match here.
-      // Skip profiles that are already loaded; otherwise they would be read
-      // again and merged into themselves.
-      if (!AllowRereadLoadedProfile &&
-          Profiles.find(FContext) != Profiles.end())
-        continue;
-      const uint8_t *FuncProfileAddr = Start + NameOffset.second;
-      if (std::error_code EC = readFuncProfile(FuncProfileAddr, Profiles))
-        return EC;
+    if (FuncOffsetList) {
+      for (auto NameOffset : *FuncOffsetList) {
+        SampleContext FContext(NameOffset.first);
+        auto FuncName = FContext.getFunction();
+        StringRef FuncNameStr = FuncName.stringRef();
+        if (!FuncsToUse.count(FuncNameStr) && !Remapper->exist(FuncNameStr))
+          continue;
+        // This function may be called more than once on the same reader: once
+        // for the module's functions and then incrementally (e.g. by
+        // SampleProfileMatcher) for additional candidates. The remapper is
+        // cumulative, so names inserted by an earlier call still match here.
+        // Skip profiles that are already loaded; otherwise they would be read
+        // again and merged into themselves.
+        if (!AllowRereadLoadedProfile &&
+            Profiles.find(FContext) != Profiles.end())
+          continue;
+        const uint8_t *FuncProfileAddr = Start + NameOffset.second;
+        if (std::error_code EC = readFuncProfile(FuncProfileAddr, Profiles))
+          return EC;
+      }
     }
   } else {
     assert(!useFuncOffsetList());
@@ -1382,6 +1394,14 @@ SampleProfileReaderExtBinaryBase::readStringBasedProfileSymbolList() {
 std::error_code SampleProfileReaderExtBinaryBase::decompressSection(
     const uint8_t *SecStart, const uint64_t SecSize,
     const uint8_t *&DecompressBuf, uint64_t &DecompressBufSize) {
+  return decompressSection(SecStart, SecSize, DecompressBuf, DecompressBufSize,
+                           Allocator);
+}
+
+std::error_code SampleProfileReaderExtBinaryBase::decompressSection(
+    const uint8_t *SecStart, const uint64_t SecSize,
+    const uint8_t *&DecompressBuf, uint64_t &DecompressBufSize,
+    BumpPtrAllocator &TargetAllocator) {
   Data = SecStart;
   End = SecStart + SecSize;
   auto DecompressSize = readNumber<uint64_t>();
@@ -1396,7 +1416,7 @@ std::error_code SampleProfileReaderExtBinaryBase::decompressSection(
   if (!llvm::compression::zlib::isAvailable())
     return sampleprof_error::zlib_unavailable;
 
-  uint8_t *Buffer = Allocator.Allocate<uint8_t>(DecompressBufSize);
+  uint8_t *Buffer = TargetAllocator.Allocate<uint8_t>(DecompressBufSize);
   size_t UCSize = DecompressBufSize;
   llvm::Error E = compression::zlib::decompress(ArrayRef(Data, *CompressSize),
                                                 Buffer, UCSize);
@@ -1503,10 +1523,10 @@ std::error_code SampleProfileReaderBinary::readNameTable() {
     MD5SampleContextStart = MD5SampleContextTable.data();
   if (UseMD5)
     NameTable =
-        std::make_unique<MD5SampleProfileNameTable>(std::move(TableVec));
+        std::make_shared<MD5SampleProfileNameTable>(std::move(TableVec));
   else
     NameTable =
-        std::make_unique<StringSampleProfileNameTable>(std::move(TableVec));
+        std::make_shared<StringSampleProfileNameTable>(std::move(TableVec));
   return sampleprof_error::success;
 }
 
@@ -1548,7 +1568,7 @@ std::error_code SampleProfileReaderExtBinaryBase::readNameTableSecEytzinger(
   if (static_cast<size_t>(End - Data) < TotalEntries * sizeof(uint64_t))
     return sampleprof_error::truncated;
 
-  NameTable = std::make_unique<EytzingerSampleProfileNameTable>(
+  NameTable = std::make_shared<EytzingerSampleProfileNameTable>(
       reinterpret_cast<const support::ulittle64_t *>(Data), NumNested, NumFlat,
       NumInlinees);
 
@@ -1575,7 +1595,7 @@ SampleProfileReaderExtBinaryBase::readNameTableSecLegacy(bool IsMD5,
       return sampleprof_error::truncated;
 
     if (LazyLoadNameTable) {
-      NameTable = std::make_unique<LazySampleProfileNameTable>(Data, *Size);
+      NameTable = std::make_shared<LazySampleProfileNameTable>(Data, *Size);
     } else {
       std::vector<FunctionId> TableVec;
       TableVec.reserve(*Size);
@@ -1586,7 +1606,7 @@ SampleProfileReaderExtBinaryBase::readNameTableSecLegacy(bool IsMD5,
         TableVec.emplace_back(FunctionId(FID));
       }
       NameTable =
-          std::make_unique<MD5SampleProfileNameTable>(std::move(TableVec));
+          std::make_shared<MD5SampleProfileNameTable>(std::move(TableVec));
     }
     if (!ProfileIsCS)
       MD5SampleContextStart = reinterpret_cast<const uint64_t *>(Data);
@@ -1615,7 +1635,7 @@ SampleProfileReaderExtBinaryBase::readNameTableSecLegacy(bool IsMD5,
     if (!ProfileIsCS)
       MD5SampleContextStart = MD5SampleContextTable.data();
     NameTable =
-        std::make_unique<MD5SampleProfileNameTable>(std::move(TableVec));
+        std::make_shared<MD5SampleProfileNameTable>(std::move(TableVec));
     return sampleprof_error::success;
   }
 
@@ -1631,8 +1651,8 @@ std::error_code SampleProfileReaderExtBinaryBase::readCSNameTableSec() {
   if (std::error_code EC = Size.getError())
     return EC;
 
-  CSNameTable.clear();
-  CSNameTable.reserve(*Size);
+  auto LocalTable = std::make_shared<std::vector<SampleContextFrameVector>>();
+  LocalTable->reserve(*Size);
   if (ProfileIsCS) {
     // Delay MD5 computation of CS context until they are needed. Use 0 to
     // indicate MD5 value is to be calculated as no known string has a MD5
@@ -1642,7 +1662,7 @@ std::error_code SampleProfileReaderExtBinaryBase::readCSNameTableSec() {
     MD5SampleContextStart = MD5SampleContextTable.data();
   }
   for (size_t I = 0; I < *Size; ++I) {
-    CSNameTable.emplace_back(SampleContextFrameVector());
+    LocalTable->emplace_back(SampleContextFrameVector());
     auto ContextSize = readNumber<uint32_t>();
     if (std::error_code EC = ContextSize.getError())
       return EC;
@@ -1661,11 +1681,12 @@ std::error_code SampleProfileReaderExtBinaryBase::readCSNameTableSec() {
       if (std::error_code EC = Discriminator.getError())
         return EC;
 
-      CSNameTable.back().emplace_back(
+      LocalTable->back().emplace_back(
           FName.get(), LineLocation(LineOffset.get(), Discriminator.get()));
     }
   }
 
+  CSNameTable = std::move(LocalTable);
   return sampleprof_error::success;
 }
 
@@ -1725,12 +1746,12 @@ SampleProfileReaderExtBinaryBase::readFuncMetadata(FunctionSamples *FProfile) {
 
 std::error_code SampleProfileReaderExtBinaryBase::readFuncMetadata(
     DenseSet<FunctionSamples *> &Profiles) {
-  if (FuncMetadataIndex.empty())
+  if (!FuncMetadataIndex || FuncMetadataIndex->empty())
     return sampleprof_error::success;
 
   for (auto *FProfile : Profiles) {
-    auto R = FuncMetadataIndex.find(FProfile->getContext().getHashCode());
-    if (R == FuncMetadataIndex.end())
+    auto R = FuncMetadataIndex->find(FProfile->getContext().getHashCode());
+    if (R == FuncMetadataIndex->end())
       continue;
 
     Data = R->second.first;
@@ -1743,6 +1764,8 @@ std::error_code SampleProfileReaderExtBinaryBase::readFuncMetadata(
 }
 
 std::error_code SampleProfileReaderExtBinaryBase::readFuncMetadata() {
+  auto LocalIndex = std::make_shared<
+      DenseMap<uint64_t, std::pair<const uint8_t *, const uint8_t *>>>();
   while (Data < End) {
     auto FContextHash(readSampleContextFromTable());
     if (std::error_code EC = FContextHash.getError())
@@ -1757,9 +1780,10 @@ std::error_code SampleProfileReaderExtBinaryBase::readFuncMetadata() {
     if (std::error_code EC = readFuncMetadata(FProfile))
       return EC;
 
-    FuncMetadataIndex[FContext.getHashCode()] = {Start, Data};
+    (*LocalIndex)[FContext.getHashCode()] = {Start, Data};
   }
 
+  FuncMetadataIndex = std::move(LocalIndex);
   assert(Data == End && "More data is read than expected");
   return sampleprof_error::success;
 }
@@ -2404,6 +2428,28 @@ SampleProfileReaderItaniumRemapper::create(std::unique_ptr<MemoryBuffer> &B,
       std::move(B), std::move(Remappings), Reader);
 }
 
+ErrorOr<std::unique_ptr<SampleProfileReader>> SampleProfileReader::finishCreate(
+    std::unique_ptr<SampleProfileReader> Reader, LLVMContext &C,
+    vfs::FileSystem &FS, FSDiscriminatorPass P, StringRef RemapFilename) {
+  if (!RemapFilename.empty()) {
+    auto ReaderOrErr = SampleProfileReaderItaniumRemapper::create(
+        RemapFilename, FS, *Reader, C);
+    if (std::error_code EC = ReaderOrErr.getError()) {
+      std::string Msg = "Could not create remapper: " + EC.message();
+      C.diagnose(DiagnosticInfoSampleProfile(RemapFilename, Msg));
+      return EC;
+    }
+    Reader->Remapper = std::move(ReaderOrErr.get());
+  }
+
+  if (std::error_code EC = Reader->readHeader())
+    return EC;
+
+  Reader->setDiscriminatorMaskedBitFrom(P);
+
+  return std::move(Reader);
+}
+
 /// Create a sample profile reader based on the format of the input data.
 ///
 /// \param B The memory buffer to create the reader from (assumes ownership).
@@ -2431,24 +2477,7 @@ SampleProfileReader::create(std::unique_ptr<MemoryBuffer> &B, LLVMContext &C,
   else
     return sampleprof_error::unrecognized_format;
 
-  if (!RemapFilename.empty()) {
-    auto ReaderOrErr = SampleProfileReaderItaniumRemapper::create(
-        RemapFilename, FS, *Reader, C);
-    if (std::error_code EC = ReaderOrErr.getError()) {
-      std::string Msg = "Could not create remapper: " + EC.message();
-      C.diagnose(DiagnosticInfoSampleProfile(RemapFilename, Msg));
-      return EC;
-    }
-    Reader->Remapper = std::move(ReaderOrErr.get());
-  }
-
-  if (std::error_code EC = Reader->readHeader()) {
-    return EC;
-  }
-
-  Reader->setDiscriminatorMaskedBitFrom(P);
-
-  return std::move(Reader);
+  return finishCreate(std::move(Reader), C, FS, P, RemapFilename);
 }
 
 // For text and GCC file formats, we compute the summary after reading the
