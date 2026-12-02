@@ -1,5 +1,5 @@
 # RUN: llc -mtriple=amdgpu9.00-amd-amdhsa -stress-regalloc=4 \
-# RUN:   -run-pass=greedy,virt-reg-rewriter -verify-regalloc %s -o - | FileCheck %s
+# RUN:   -passes='greedy,virt-reg-rewriter' -verify-regalloc %s -o - | FileCheck %s
 
 # Verify that DefaultPriorityAdvisor::getPriority uses the number of disjoint
 # registers rather than the total allocation-order length for the ForceGlobal

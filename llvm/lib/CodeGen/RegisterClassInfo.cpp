@@ -16,6 +16,7 @@
 #include "llvm/CodeGen/RegisterClassInfo.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/BitVector.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
@@ -50,13 +51,13 @@ static unsigned computeNumDisjointRegs(const TargetRegisterInfo *TRI,
     // Iterate over the reg tuple twice.
     // Reject the register if a collision is detected by not setting the Seen
     // bitvector.
-    for (MCRegUnit U : TRI->regunits(Reg))
-      if (Seen.test(static_cast<unsigned>(U)))
-        goto next;
+    if (llvm::any_of(TRI->regunits(Reg), [&](MCRegUnit U) {
+          return Seen.test(static_cast<unsigned>(U));
+        }))
+      continue;
     for (MCRegUnit U : TRI->regunits(Reg))
       Seen.set(static_cast<unsigned>(U));
     ++N;
-  next:;
   }
   return N;
 }
