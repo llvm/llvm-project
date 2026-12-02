@@ -1,5 +1,5 @@
-// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.2-library -verify %s
-// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.2-library -fexperimental-new-constant-interpreter -verify %s
+// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.2-library -Wno-hlsl-202x-extensions -verify %s
+// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.2-library -fexperimental-new-constant-interpreter -Wno-hlsl-202x-extensions -verify %s
 
 void literal_assignments() {
   half h;

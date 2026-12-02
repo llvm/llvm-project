@@ -460,6 +460,9 @@ def err_unexpected_typedef_ident : Error<
 def warn_cxx98_compat_decltype : Warning<
   "'decltype' type specifier is incompatible with C++98">,
   InGroup<CXX98Compat>, DefaultIgnore;
+def ext_hlsl_decltype : ExtWarn<
+  "'decltype' type specifier is an HLSL 202x extension">,
+  InGroup<HLSL202x>;
 def err_unexpected_scope_on_base_decltype : Error<
   "unexpected namespace scope prior to decltype">;
 def err_expected_class_name : Error<"expected class name">;
