@@ -43,7 +43,7 @@ TosaSpecificationVersion getMinVersion(const Extension &extension) {
   case Extension::int16:
   case Extension::int4:
   case Extension::bf16:
-  case Extension::fp8e4m3:
+  case Extension::fp8e4m3fn:
   case Extension::fp8e5m2:
   case Extension::fft:
   case Extension::variable:
@@ -57,10 +57,10 @@ TosaSpecificationVersion getMinVersion(const Extension &extension) {
   case Extension::mxfp_conv:
   case Extension::shape:
   case Extension::mx_common:
-  case Extension::mx_fp4e2m1:
-  case Extension::mx_fp6e2m3:
-  case Extension::mx_fp6e3m2:
-  case Extension::mx_fp8e4m3:
+  case Extension::mx_fp4e2m1fn:
+  case Extension::mx_fp6e2m3fn:
+  case Extension::mx_fp6e3m2fn:
+  case Extension::mx_fp8e4m3fn:
   case Extension::mx_fp8e5m2:
   case Extension::mx_int8:
     return TosaSpecificationVersion(1, 1, true);
@@ -78,16 +78,16 @@ SmallVector<Profile, 2> getCooperativeProfiles(Extension ext) {
   case Extension::inexactround:
     return {Profile::pro_int};
   case Extension::bf16:
-  case Extension::fp8e4m3:
+  case Extension::fp8e4m3fn:
   case Extension::fp8e5m2:
   case Extension::fft:
   case Extension::mxfp:
   case Extension::mxfp_conv:
   case Extension::mx_common:
-  case Extension::mx_fp4e2m1:
-  case Extension::mx_fp6e2m3:
-  case Extension::mx_fp6e3m2:
-  case Extension::mx_fp8e4m3:
+  case Extension::mx_fp4e2m1fn:
+  case Extension::mx_fp6e2m3fn:
+  case Extension::mx_fp6e3m2fn:
+  case Extension::mx_fp8e4m3fn:
   case Extension::mx_fp8e5m2:
   case Extension::mx_int8:
     return {Profile::pro_fp};

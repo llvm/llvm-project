@@ -249,7 +249,7 @@ class Tosa_I32EnumAttr<string name, string description, string mnemonic,
 // INT16        : 16-bit integer operations.
 // INT4         : 4-bit integer weights.
 // BF16         : BFloat16 operations.
-// FP8E4M3      : 8-bit floating-point operations E4M3.
+// FP8E4M3FN    : 8-bit floating-point operations E4M3.
 // FP8E5M2      : 8-bit floating-point operations E5M2.
 // FFT          : Fast Fourier Transform operations.
 // VARIABLE     : Stateful variable operations.
@@ -261,10 +261,10 @@ class Tosa_I32EnumAttr<string name, string description, string mnemonic,
 // MXFP_CONV    : Microscaling format convolution. (Deprecated, this extension will be removed in the future.)
 // SHAPE        : Shape calcuation operators.
 // MX_COMMON    : Base for MXFP microscaling formats.
-// MX_FP4E2M1   : Microscaling format FP4E2M1.
-// MX_FP6E2M3   : Microscaling format FP6E2M3.
-// MX_FP6E3M2   : Microscaling format FP6E3M2.
-// MX_FP8E4M3   : Microscaling format FP8E4M3.
+// MX_FP4E2M1FN : Microscaling format FP4E2M1FN.
+// MX_FP6E2M3FN : Microscaling format FP6E2M3FN.
+// MX_FP6E3M2FN : Microscaling format FP6E3M2FN.
+// MX_FP8E4M3FN : Microscaling format FP8E4M3FN.
 // MX_FP8E5M2   : Microscaling format FP8E5M2.
 // MX_INT8      : Microscaling format INT8.
 //===----------------------------------------------------------------------===//
@@ -290,7 +290,7 @@ def Tosa_EXT_NONE         : I32EnumAttrCase<"none", 0>;
 def Tosa_EXT_INT16        : I32EnumAttrCase<"int16", 1>;
 def Tosa_EXT_INT4         : I32EnumAttrCase<"int4", 2>;
 def Tosa_EXT_BF16         : I32EnumAttrCase<"bf16", 3>;
-def Tosa_EXT_FP8E4M3      : I32EnumAttrCase<"fp8e4m3", 4>;
+def Tosa_EXT_FP8E4M3FN    : I32EnumAttrCase<"fp8e4m3fn", 4>;
 def Tosa_EXT_FP8E5M2      : I32EnumAttrCase<"fp8e5m2", 5>;
 def Tosa_EXT_FFT          : I32EnumAttrCase<"fft", 6>;
 def Tosa_EXT_VARIABLE     : I32EnumAttrCase<"variable", 7>;
@@ -303,10 +303,10 @@ def Tosa_EXT_INT64        : I32EnumAttrCase<"int64", 13>;
 def Tosa_EXT_MXFP_CONV    : I32EnumAttrCase<"mxfp_conv", 14>;
 def Tosa_EXT_SHAPE        : I32EnumAttrCase<"shape", 15>;
 def Tosa_EXT_MX_COMMON : I32EnumAttrCase<"mx_common", 16>;
-def Tosa_EXT_MX_FP4E2M1 : I32EnumAttrCase<"mx_fp4e2m1", 17>;
-def Tosa_EXT_MX_FP6E2M3 : I32EnumAttrCase<"mx_fp6e2m3", 18>;
-def Tosa_EXT_MX_FP6E3M2 : I32EnumAttrCase<"mx_fp6e3m2", 19>;
-def Tosa_EXT_MX_FP8E4M3 : I32EnumAttrCase<"mx_fp8e4m3", 20>;
+def Tosa_EXT_MX_FP4E2M1FN : I32EnumAttrCase<"mx_fp4e2m1fn", 17>;
+def Tosa_EXT_MX_FP6E2M3FN : I32EnumAttrCase<"mx_fp6e2m3fn", 18>;
+def Tosa_EXT_MX_FP6E3M2FN : I32EnumAttrCase<"mx_fp6e3m2fn", 19>;
+def Tosa_EXT_MX_FP8E4M3FN : I32EnumAttrCase<"mx_fp8e4m3fn", 20>;
 def Tosa_EXT_MX_FP8E5M2 : I32EnumAttrCase<"mx_fp8e5m2", 21>;
 def Tosa_EXT_MX_INT8 : I32EnumAttrCase<"mx_int8", 22>;
 
@@ -314,22 +314,22 @@ def Tosa_ExtensionAttr
     : Tosa_I32EnumAttr<
           "Extension", "supported TOSA extensions", "ext",
           [Tosa_EXT_NONE, Tosa_EXT_INT16, Tosa_EXT_INT4, Tosa_EXT_BF16,
-           Tosa_EXT_FP8E4M3, Tosa_EXT_FP8E5M2, Tosa_EXT_FFT, Tosa_EXT_VARIABLE,
+           Tosa_EXT_FP8E4M3FN, Tosa_EXT_FP8E5M2, Tosa_EXT_FFT, Tosa_EXT_VARIABLE,
            Tosa_EXT_CONTROLFLOW, Tosa_EXT_DOUBLEROUND, Tosa_EXT_INEXACTROUND,
            Tosa_EXT_DYNAMIC, Tosa_EXT_MXFP, Tosa_EXT_INT64, Tosa_EXT_MXFP_CONV,
-           Tosa_EXT_SHAPE, Tosa_EXT_MX_COMMON, Tosa_EXT_MX_FP4E2M1,
-           Tosa_EXT_MX_FP6E2M3, Tosa_EXT_MX_FP6E3M2, Tosa_EXT_MX_FP8E4M3,
+           Tosa_EXT_SHAPE, Tosa_EXT_MX_COMMON, Tosa_EXT_MX_FP4E2M1FN,
+           Tosa_EXT_MX_FP6E2M3FN, Tosa_EXT_MX_FP6E3M2FN, Tosa_EXT_MX_FP8E4M3FN,
            Tosa_EXT_MX_FP8E5M2, Tosa_EXT_MX_INT8]> {
   let extraClassDeclaration = [{
     static llvm::SmallVector<Extension, 22> getAllValues() {
       return {
         Extension::int16, Extension::int4, Extension::bf16,
-        Extension::fp8e4m3, Extension::fp8e5m2, Extension::fft,
+        Extension::fp8e4m3fn, Extension::fp8e5m2, Extension::fft,
         Extension::variable, Extension::controlflow, Extension::doubleround,
         Extension::inexactround, Extension::dynamic, Extension::mxfp,
         Extension::int64, Extension::mxfp_conv, Extension::shape,
-        Extension::mx_common, Extension::mx_fp4e2m1, Extension::mx_fp6e2m3,
-        Extension::mx_fp6e3m2, Extension::mx_fp8e4m3, Extension::mx_fp8e5m2,
+        Extension::mx_common, Extension::mx_fp4e2m1fn, Extension::mx_fp6e2m3fn,
+        Extension::mx_fp6e3m2fn, Extension::mx_fp8e4m3fn, Extension::mx_fp8e5m2,
         Extension::mx_int8
       };
     }

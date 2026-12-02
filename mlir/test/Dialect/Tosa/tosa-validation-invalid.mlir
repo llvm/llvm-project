@@ -1,4 +1,4 @@
-// RUN: mlir-opt %s -split-input-file -verify-diagnostics -tosa-attach-target="level=none specification_version=1.1.draft profiles=pro_int,pro_fp extensions=int16,int4,bf16,fp8e4m3,fp8e5m2,fft,variable,controlflow,dynamic,mx_common,mx_fp4e2m1,shape" -tosa-validate="validate-function-signature=false"
+// RUN: mlir-opt %s -split-input-file -verify-diagnostics -tosa-attach-target="level=none specification_version=1.1.draft profiles=pro_int,pro_fp extensions=int16,int4,bf16,fp8e4m3fn,fp8e5m2,fft,variable,controlflow,dynamic,mx_common,mx_fp4e2m1fn,shape" -tosa-validate="validate-function-signature=false"
 
 // -----
 

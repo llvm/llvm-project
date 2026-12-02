@@ -71,7 +71,7 @@ struct VersionedTypeInfo {
 template <typename T>
 struct OpComplianceInfo {
   // Certain operations require multiple modes enabled.
-  // e.g. cast bf16 to fp8e4m3 requires EXT-BF16 and EXT-FP8E4M3.
+  // e.g. cast bf16 to fp8e4m3 requires EXT-BF16 and EXT-FP8E4M3FN.
   SmallVector<T> mode;
   SmallVector<VersionedTypeInfo> operandTypeInfoSet;
   CheckCondition condition = CheckCondition::anyOf;
