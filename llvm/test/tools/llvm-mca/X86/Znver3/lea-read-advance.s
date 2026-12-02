@@ -95,12 +95,12 @@ leaq (%rdi,%rcx), %rcx
 
 # CHECK:      Iterations:        2
 # CHECK-NEXT: Instructions:      2
-# CHECK-NEXT: Total Cycles:      7
+# CHECK-NEXT: Total Cycles:      6
 # CHECK-NEXT: Total uOps:        4
 
 # CHECK:      Dispatch Width:    6
-# CHECK-NEXT: uOps Per Cycle:    0.57
-# CHECK-NEXT: IPC:               0.29
+# CHECK-NEXT: uOps Per Cycle:    0.67
+# CHECK-NEXT: IPC:               0.33
 # CHECK-NEXT: Block RThroughput: 0.3
 
 # CHECK:      Instruction Info:
@@ -148,10 +148,10 @@ leaq (%rdi,%rcx), %rcx
 # CHECK-NEXT:  -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     leaq	2(%rdi,%rcx), %rcx
 
 # CHECK:      Timeline view:
-# CHECK-NEXT: Index     0123456
+# CHECK-NEXT: Index     012345
 
-# CHECK:      [0,0]     DeeER..   leaq	2(%rdi,%rcx), %rcx
-# CHECK-NEXT: [1,0]     D==eeER   leaq	2(%rdi,%rcx), %rcx
+# CHECK:      [0,0]     DeeER.   leaq	2(%rdi,%rcx), %rcx
+# CHECK-NEXT: [1,0]     D=eeER   leaq	2(%rdi,%rcx), %rcx
 
 # CHECK:      Average Wait times (based on the timeline view):
 # CHECK-NEXT: [0]: Executions
@@ -160,7 +160,7 @@ leaq (%rdi,%rcx), %rcx
 # CHECK-NEXT: [3]: Average time elapsed from WB until retire stage
 
 # CHECK:            [0]    [1]    [2]    [3]
-# CHECK-NEXT: 0.     2     2.0    0.5    0.0       leaq	2(%rdi,%rcx), %rcx
+# CHECK-NEXT: 0.     2     1.5    0.5    0.0       leaq	2(%rdi,%rcx), %rcx
 
 # CHECK:      [2] Code Region
 
