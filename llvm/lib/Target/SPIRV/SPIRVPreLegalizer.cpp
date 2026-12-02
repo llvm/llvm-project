@@ -787,8 +787,6 @@ static void widenVectorBitcastOps(SPIRVGlobalRegistry *GR,
       continue;
     unsigned NewWidth = widenBitWidthToNextPow2(OldWidth);
     unsigned EltWidth = VecTy.getScalarSizeInBits();
-    if (NewWidth % EltWidth)
-      continue;
     unsigned NumElts = VecTy.getNumElements();
     unsigned WideNumElts = NewWidth / EltWidth;
 
