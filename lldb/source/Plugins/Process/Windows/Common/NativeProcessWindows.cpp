@@ -847,6 +847,9 @@ NativeProcessWindows::OnDebugException(bool first_chance,
                                        const ExceptionRecord &record) {
   llvm::sys::ScopedLock lock(m_mutex);
 
+  if (NativeThreadWindows *thread = GetThreadByID(record.GetThreadID()))
+    thread->GetRegisterContext().InvalidateAllRegisters();
+
   // Handle the exception first to keep track of the stop reason.
   ExceptionResult result;
   switch (record.GetExceptionValue()) {
