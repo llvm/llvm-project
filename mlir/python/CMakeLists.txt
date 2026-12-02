@@ -11,10 +11,6 @@ set(PYTHON_SOURCE_DIR "${MLIR_SOURCE_DIR}/lib/Bindings/Python")
 ################################################################################
 
 declare_mlir_python_sources(MLIRPythonSources)
-if(MLIR_ENABLE_PYTHON_DSL)
-  add_subdirectory("${MLIR_MAIN_SRC_DIR}/tools/mlir-dsl"
-                   "${CMAKE_CURRENT_BINARY_DIR}/mlir-dsl")
-endif()
 declare_mlir_python_sources(MLIRPythonSources.Dialects
   ADD_TO_PARENT MLIRPythonSources)
 declare_mlir_python_sources(MLIRPythonSources.Core
@@ -43,6 +39,22 @@ declare_mlir_python_sources(MLIRPythonSources.Core.Python.Extras
   SOURCES
     extras/types.py
     extras/meta.py
+)
+
+declare_mlir_python_sources(MLIRPythonSources.DSL
+  ROOT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/mlir"
+  ADD_TO_PARENT MLIRPythonSources
+  SOURCES
+    dsl/__init__.py
+    dsl/core/__init__.py
+    dsl/core/common.py
+    dsl/core/diagnostics.py
+    dsl/core/dsl.py
+    dsl/core/plugin.py
+    dsl/plugins/__init__.py
+    dsl/plugins/decorators/__init__.py
+    dsl/plugins/decorators/jit/__init__.py
+    dsl/plugins/decorators/jit/func.py
 )
 
 # Keep this source group unconditional because runtime/*.py contains generic

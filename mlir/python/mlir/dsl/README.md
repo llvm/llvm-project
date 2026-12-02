@@ -1,4 +1,4 @@
-# mlir-dsl
+# mlir.dsl
 
 `mlir.dsl` provides the decorator lifecycle and tracing services for Python
 DSLs that build MLIR. A `BaseDSL` subclass names the decorators it provides
@@ -41,5 +41,5 @@ builders into the active trace. Functions currently return `None`; no runtime
 arguments, compiler or execution engine are required. Emitting a print
 operation does not execute it.
 
-Enable `MLIR_ENABLE_BINDINGS_PYTHON` and `MLIR_ENABLE_PYTHON_DSL` when building
-MLIR, then run `check-mlir-dsl` to exercise the tracing tests.
+The package is part of the Python bindings (`MLIR_ENABLE_BINDINGS_PYTHON`);
+its tests are in `mlir/test/python/dsl`.
