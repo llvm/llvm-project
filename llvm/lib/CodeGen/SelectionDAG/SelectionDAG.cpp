@@ -9551,18 +9551,6 @@ SDValue SelectionDAG::getNode(unsigned Opcode, const SDLoc &DL, EVT VT,
            "the element type of the first operand and result!");
     break;
   }
-  case ISD::MASKED_UDIV:
-    if (VT == MVT::i1)
-      return N1;
-    break;
-  case ISD::MASKED_SDIV:
-  case ISD::MASKED_UREM:
-  case ISD::MASKED_SREM:
-    // For i1, 0 is the only non-UB result (unsigned x % 1 == 0; in 1-bit
-    // two's complement, 0 / -1 == 0 % -1 == 0 while -1 / -1 overflows).
-    if (VT == MVT::i1)
-      return getConstant(0, DL, VT);
-    break;
   }
 
   // Perform trivial constant folding for arithmetic operators.

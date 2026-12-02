@@ -5967,8 +5967,8 @@ public:
   SDValue expandLoopDependenceMask(SDNode *N, SelectionDAG &DAG) const;
 
   /// Expand MASKED_UDIV, MASKED_SDIV, MASKED_UREM, or MASKED_SREM nodes by
-  /// substituting 1 for the divisor on disabled lanes (freezing unpromoted
-  /// scalar i1 masks).
+  /// substituting 1 for the divisor on disabled lanes of the frozen mask. Nodes
+  /// with i1 elements fold to their only result without undefined behavior.
   SDValue expandMaskedBinOp(SDNode *N, SelectionDAG &DAG) const;
 
   /// Expand ABS nodes. Expands vector/scalar ABS nodes,
