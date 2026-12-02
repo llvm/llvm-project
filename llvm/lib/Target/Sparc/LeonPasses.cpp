@@ -180,10 +180,8 @@ static bool checkSeqTN0010(MachineBasicBlock::iterator I,
   // Check for branch to atomic instruction with load in delay slot
   if (I->isBranch() && I->getOperand(0).isMBB()) {
     MachineBasicBlock *TargetMBB = I->getOperand(0).getMBB();
-    MachineBasicBlock::iterator MI = TargetMBB->begin();
-
-    while (MI != TargetMBB->end() && MI->isMetaInstruction())
-      MI++;
+    MachineBasicBlock::iterator MI =
+        skipMetaInstructionsForward(TargetMBB->begin(), TargetMBB->end());
 
     if (MI == TargetMBB->end())
       return false;
@@ -206,9 +204,8 @@ static bool checkSeqTN0010(MachineBasicBlock::iterator I,
 // Do not allow functions to begin with an atomic instruction
 static bool checkSeqTN0010First(MachineBasicBlock &MBB,
                                 const TargetInstrInfo *TII) {
-  MachineBasicBlock::iterator I = MBB.begin();
-  while (I != MBB.end() && I->isMetaInstruction())
-    I++;
+  MachineBasicBlock::iterator I =
+      skipMetaInstructionsForward(MBB.begin(), MBB.end());
   if (I == MBB.end())
     return false;
   if (!isAtomic(I))
@@ -226,10 +223,8 @@ static bool checkSeqTN0012(MachineBasicBlock::iterator I,
     return false;
 
   MachineBasicBlock *TargetMBB = I->getOperand(0).getMBB();
-  MachineBasicBlock::iterator MI = TargetMBB->begin();
-
-  while (MI != TargetMBB->end() && MI->isMetaInstruction())
-    MI++;
+  MachineBasicBlock::iterator MI =
+      skipMetaInstructionsForward(TargetMBB->begin(), TargetMBB->end());
 
   if (MI == TargetMBB->end())
     return false;

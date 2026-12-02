@@ -3185,7 +3185,9 @@ static void getUnsignedMonotonicValues(SmallPtrSetImpl<Value *> &Res, Value *V,
       getUnsignedMonotonicValues(Res, I->getOperand(0), Type, Q, Depth);
       break;
     case Instruction::Call:
-      if (match(I, m_Intrinsic<Intrinsic::usub_sat>(m_Value(X))))
+      // usub.sat(X, Y) ule X, ctpop(X) ule X
+      if (match(I, m_Intrinsic<Intrinsic::usub_sat>(m_Value(X))) ||
+          match(I, m_Ctpop(m_Value(X))))
         getUnsignedMonotonicValues(Res, X, Type, Q, Depth);
       break;
     default:
@@ -4505,6 +4507,11 @@ static Value *simplifyWithOpsReplaced(Value *V,
     // a constant for a potentially poison value. To avoid this, implement only
     // a few non-refining but profitable transforms here.
 
+    // Replacement values are non-poison by assumption.
+    auto IsAssumedNonPoison = [&](Value *V) {
+      return any_of(Ops, [=](const auto &Rep) { return Rep.second == V; });
+    };
+
     if (auto *BO = dyn_cast<BinaryOperator>(I)) {
       unsigned Opcode = BO->getOpcode();
       // id op x -> x, x op id -> x
@@ -4535,8 +4542,7 @@ static Value *simplifyWithOpsReplaced(Value *V,
       // by assumption and this case never wraps, so nowrap flags can be
       // ignored.
       if ((Opcode == Instruction::Sub || Opcode == Instruction::Xor) &&
-          NewOps[0] == NewOps[1] &&
-          any_of(Ops, [=](const auto &Rep) { return NewOps[0] == Rep.second; }))
+          NewOps[0] == NewOps[1] && IsAssumedNonPoison(NewOps[0]))
         return Constant::getNullValue(I->getType());
 
       // If we are substituting an absorber constant into a binop and extra
@@ -4568,7 +4574,7 @@ static Value *simplifyWithOpsReplaced(Value *V,
       // `ucmp(x, x)` becomes `0`.
       if ((II->getIntrinsicID() == Intrinsic::scmp ||
            II->getIntrinsicID() == Intrinsic::ucmp) &&
-          NewOps[0] == NewOps[1])
+          NewOps[0] == NewOps[1] && IsAssumedNonPoison(NewOps[0]))
         return WithFlagsDropped(ConstantInt::get(I->getType(), 0));
 
       if (auto *MMI = dyn_cast<MinMaxIntrinsic>(II)) {
@@ -6377,9 +6383,12 @@ simplifyFDivInst(Value *Op0, Value *Op1, FastMathFlags FMF,
 
     // -X /  X -> -1.0 and
     //  X / -X -> -1.0 are legal when NaNs are ignored.
-    // We can ignore signed zeros because +-0.0/+-0.0 is NaN and ignored.
+    // We can ignore signed zeros because +-0.0/+-0.0 is NaN and ignored, so
+    // -X can be fneg X or fsub +-0.0, X.
     if (match(Op0, m_FNegNSZ(m_Specific(Op1))) ||
-        match(Op1, m_FNegNSZ(m_Specific(Op0))))
+        match(Op1, m_FNegNSZ(m_Specific(Op0))) ||
+        match(Op0, m_FNeg(m_Specific(Op1))) ||
+        match(Op1, m_FNeg(m_Specific(Op0))))
       return ConstantFP::get(Op0->getType(), -1.0);
 
     // nnan ninf X / [-]0.0 -> poison
@@ -7345,6 +7354,13 @@ static Value *simplifyBinaryIntrinsic(Intrinsic::ID IID, Type *ReturnType,
     break;
   case Intrinsic::ldexp:
     return simplifyLdexp(Op0, Op1, Q, false);
+  case Intrinsic::fptrunc_round:
+    // fptrunc_round ( fpext X, rm ) --> X, like fptrunc (fpext X).
+    // Only match with the default rounding mode.
+    if (match(Op0, m_FPExt(m_Value())))
+      return simplifyCastInst(Instruction::FPTrunc, Op0, ReturnType, Q,
+                              RecursionLimit);
+    break;
   case Intrinsic::copysign:
     // copysign X, X --> X
     if (Op0 == Op1)
