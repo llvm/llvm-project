@@ -173,7 +173,7 @@ LLVM_ABI void updateImpliedFeatures(StringRef Feature, bool Enabled,
 
 LLVM_ABI char getCPUDispatchMangling(StringRef Name);
 LLVM_ABI bool validateCPUSpecificCPUDispatch(StringRef Name);
-using CpuSupportsMask = std::array<uint32_t, 4>;
+using CpuSupportsMask = std::array<uint32_t, 8>;
 LLVM_ABI CpuSupportsMask getCpuSupportsMask(ArrayRef<StringRef> FeatureStrs);
 LLVM_ABI unsigned getFeaturePriority(ProcessorFeatures Feat);
 
