@@ -5006,6 +5006,7 @@ AMDGPU::AsyncStages SIInstrInfo::getAsyncStage(const MachineInstr &MI) const {
   switch (MI.getOpcode()) {
   // Keep in sync with FLATInstructions.td.
   case AMDGPU::GLOBAL_LOAD_ASYNC_TO_LDS_B8:
+  case AMDGPU::GLOBAL_LOAD_ASYNC_TO_LDS_B8_replay:
   case AMDGPU::GLOBAL_LOAD_ASYNC_TO_LDS_B8_SADDR:
   case AMDGPU::GLOBAL_LOAD_ASYNC_TO_LDS_B32:
   case AMDGPU::GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR:
@@ -5296,7 +5297,8 @@ bool SIInstrInfo::isImmOperandLegal(const MCInstrDesc &InstDesc, unsigned OpNo,
                                     int64_t ImmVal) const {
   const unsigned Opc = InstDesc.getOpcode();
   int Src1Idx = AMDGPU::getNamedOperandIdx(Opc, AMDGPU::OpName::src1);
-  if (Src1Idx != -1 && isDPP(Opc) && !ST.hasDPPSrc1SGPR() &&
+  if (Src1Idx != -1 && isDPP(Opc) &&
+      (!ST.hasDPPSrc1SGPR() || AMDGPU::isVOP3DPPSrc1RevOpc(ST, Opc)) &&
       OpNo == static_cast<unsigned>(Src1Idx))
     return false;
 
@@ -5388,9 +5390,12 @@ bool SIInstrInfo::isMaskedByExec(Register Reg, const MachineInstr &Use,
     return true;
 
   // Recurse into an operand, which must be a whole register to say anything
-  // about the whole lane mask.
+  // about the whole lane mask. A constant zero has no bits set for inactive
+  // lanes, so it is trivially masked. Any other immediate may set them.
   auto Recurse = [&](unsigned OpIdx) {
     const MachineOperand &MO = Def->getOperand(OpIdx);
+    if (std::optional<int64_t> Imm = getImmOrMaterializedImm(MRI, MO))
+      return *Imm == 0;
     return MO.isReg() && !MO.getSubReg() &&
            isMaskedByExec(MO.getReg(), Use, MRI, Depth + 1);
   };
@@ -5402,10 +5407,9 @@ bool SIInstrInfo::isMaskedByExec(Register Reg, const MachineInstr &Use,
     return true;
   if (Opc == LMC.AndN2Opc && Recurse(1))
     return true;
-  if ((Opc == LMC.OrOpc || Opc == LMC.XorOpc) && Recurse(1) && Recurse(2))
+  if ((Opc == LMC.OrOpc || Opc == LMC.XorOpc || Opc == LMC.CSelectOpc) &&
+      Recurse(1) && Recurse(2))
     return true;
-  // TODO: Sometimes we encounter "reg = S_CSELECT -1, 0". If Reg has no other
-  // uses this could be optimized to "reg = S_CSELECT $exec, 0".
 
   return false;
 }
@@ -5691,7 +5695,7 @@ bool SIInstrInfo::verifyInstruction(const MachineInstr &MI,
   if (!MRI.isSSA() && MI.isCopy())
     return verifyCopy(MI, MRI, ErrInfo);
 
-  if (SIInstrInfo::isGenericOpcode(Opcode) && !MI.isInlineAsm())
+  if (SIInstrInfo::isGenericOpcode(Opcode))
     return true;
 
   int Src0Idx = AMDGPU::getNamedOperandIdx(Opcode, AMDGPU::OpName::src0);
@@ -5953,7 +5957,10 @@ bool SIInstrInfo::verifyInstruction(const MachineInstr &MI,
     }
   }
 
-  if (isDPP(MI) && !ST.hasDPPSrc1SGPR() && Src1Idx != -1) {
+  // REV-type opcodes apply DPP to src1, so src1 must be a VGPR even on
+  // subtargets that otherwise permit an SGPR there.
+  if (isDPP(MI) && Src1Idx != -1 &&
+      (!ST.hasDPPSrc1SGPR() || AMDGPU::isVOP3DPPSrc1RevOpc(ST, Opcode))) {
     const MachineOperand &Src1MO = MI.getOperand(Src1Idx);
     if (Src1MO.isReg() && RI.isSGPRReg(MRI, Src1MO.getReg())) {
       ErrInfo = "DPP src1 cannot be SGPR on this subtarget";
@@ -6967,7 +6974,8 @@ bool SIInstrInfo::isLegalRegOperand(const MachineInstr &MI, unsigned OpIdx,
     if (Opc == AMDGPU::S_BITCMP0_B64 || Opc == AMDGPU::S_BITCMP1_B64)
       return false;
   }
-  if (!ST.hasDPPSrc1SGPR() && isDPP(MI) && RI.isSGPRReg(MRI, MO.getReg()) &&
+  if ((!ST.hasDPPSrc1SGPR() || AMDGPU::isVOP3DPPSrc1RevOpc(ST, Opc)) &&
+      isDPP(MI) && RI.isSGPRReg(MRI, MO.getReg()) &&
       (int)OpIdx == AMDGPU::getNamedOperandIdx(Opc, AMDGPU::OpName::src1))
     return false;
 
@@ -10605,6 +10613,8 @@ unsigned SIInstrInfo::getInstSizeInBytes(const MachineInstr &MI) const {
   unsigned Opc = MI.getOpcode();
   const MCInstrDesc &Desc = getMCOpcodeFromPseudo(Opc);
   unsigned DescSize = Desc.getSize();
+  if (Opc == AMDGPU::GLOBAL_LOAD_ASYNC_TO_LDS_B8_replay)
+    return DescSize + 12; // Three scalar moves around the load.
 
   // If we have a definitive size, we can use it. Otherwise we need to inspect
   // the operands to know the size.
@@ -10677,7 +10687,8 @@ unsigned SIInstrInfo::getInstSizeInBytes(const MachineInstr &MI) const {
   case TargetOpcode::INLINEASM_BR: {
     const MachineFunction *MF = MI.getMF();
     const char *AsmStr = MI.getOperand(0).getSymbolName();
-    return getInlineAsmLength(AsmStr, MF->getTarget().getMCAsmInfo(), &ST);
+    unsigned MaxLen = AMDGPU::getMaxInstLength(ST);
+    return getInlineAsmLength(AsmStr, MF->getTarget().getMCAsmInfo(), MaxLen);
   }
   default:
     if (MI.isMetaInstruction())
@@ -11037,7 +11048,7 @@ bool SIInstrInfo::isLegalFLATOffset(int64_t Offset, unsigned AddrSpace,
   using AMDGPU::FlatAddrSpace;
   if (ST.hasFlatSegmentOffsetBug() && FlatVariant == FlatAddrSpace::FLAT &&
       (AddrSpace == AMDGPUAS::FLAT_ADDRESS ||
-       AddrSpace == AMDGPUAS::GLOBAL_ADDRESS))
+       AMDGPU::isExtendedGlobalAddrSpace(AddrSpace)))
     return false;
 
   if (ST.hasNegativeUnalignedScratchOffsetBug() &&
@@ -11510,6 +11521,8 @@ unsigned SIInstrInfo::getInstrLatency(const InstrItineraryData *ItinData,
     MachineBasicBlock::const_instr_iterator E(MI.getParent()->instr_end());
     unsigned Lat = 0, Count = 0;
     for (++I; I != E && I->isBundledWithPred(); ++I) {
+      if (I->isMetaInstruction())
+        continue;
       ++Count;
       Lat = std::max(Lat, SchedModel.computeInstrLatency(&*I));
     }

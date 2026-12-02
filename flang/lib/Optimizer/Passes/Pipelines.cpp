@@ -210,7 +210,9 @@ void createDefaultFIRPreCFGOptimizerPassPipeline(
   if (pc.OptLevel != llvm::OptimizationLevel::O0) {
     // These passes may increase code size.
     pm.addPass(fir::createSimplifyIntrinsics());
-    pm.addPass(fir::createAlgebraicSimplificationPass(config));
+    // A complex power that is kept needs the conversion to a runtime call.
+    pm.addPass(fir::createAlgebraicSimplificationPass(
+        config, /*keepNegativeComplexPowi=*/!pc.SkipConvertComplexPow));
     if (enableConstantArgumentGlobalisation)
       pm.addPass(fir::createConstantArgumentGlobalisationOpt());
   }
@@ -251,6 +253,8 @@ void createDefaultFIRPreCFGOptimizerPassPipeline(
   // Run LICM after CSE, which may reduce the number of operations to hoist.
   if (!disableFirLICM && pc.OptLevel != llvm::OptimizationLevel::O0)
     pm.addPass(fir::createLoopInvariantCodeMotion());
+  if (pc.OptLevel != llvm::OptimizationLevel::O0)
+    pm.addPass(fir::createLoopIdiomRecognize());
 
   // Polymorphic types
   pm.addPass(fir::createPolymorphicOpConversion());
