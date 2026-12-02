@@ -2199,9 +2199,9 @@ static MaybeExpr ImplicitConvertTo(const Symbol &sym, Expr<SomeType> &&expr,
 namespace {
 struct NulledPointer {
   std::string path; // from the omitted component, e.g. "c%q"
-  // When the path goes through an array component, the length of the part of
-  // path that ends with the last one (e.g. 1 for "h%q"); otherwise 0.
-  std::size_t elementOf{0};
+  // For each array component on the path, outermost first, the length of the
+  // part of path that ends with it (e.g. {4, 6} for "list%h%q").
+  std::vector<std::size_t> arrayEnds;
   const Symbol *pointer{nullptr};
 };
 using NulledPointers = std::vector<NulledPointer>;
@@ -2264,7 +2264,7 @@ static std::optional<Expr<SomeType>> GetComponentDefaultInitialization(
             value.Add(subcomponent, Expr<SomeType>{NullPointer{}});
             if (nullPointers && IsPointer(subcomponent)) {
               nullPointers->push_back(NulledPointer{
-                  subcomponent.name().ToString(), 0, &subcomponent});
+                  subcomponent.name().ToString(), {}, &subcomponent});
             }
           } else {
             if (nullPointers) {
@@ -2277,10 +2277,12 @@ static std::optional<Expr<SomeType>> GetComponentDefaultInitialization(
           std::string prefix{component.name().ToString() + '%'};
           for (auto iter{nullPointers->begin() + firstNullPointer};
               iter != nullPointers->end(); ++iter) {
-            if (iter->elementOf > 0) {
-              iter->elementOf += prefix.size();
-            } else if (component.Rank() > 0) {
-              iter->elementOf = component.name().size();
+            for (std::size_t &end : iter->arrayEnds) {
+              end += prefix.size();
+            }
+            if (component.Rank() > 0) {
+              iter->arrayEnds.insert(
+                  iter->arrayEnds.begin(), component.name().size());
             }
             iter->path = prefix + iter->path;
           }
@@ -2614,12 +2616,24 @@ MaybeExpr ExpressionAnalyzer::CheckStructureConstructor(
       if (auto init{GetComponentDefaultInitialization(symbol, &nullPointers)}) {
         result.Add(symbol, std::move(*init));
         for (const NulledPointer &nulled : nullPointers) {
-          if (nulled.elementOf > 0) { // e.g. "h%q" is not a valid designator
+          if (!nulled.arrayEnds.empty()) {
+            // "h%q" is not a valid designator when h is an array, so name the
+            // arrays from the innermost out, e.g. "'h' in each element of
+            // 'list'" for "list%h%q".
+            const auto &ends{nulled.arrayEnds};
+            std::string arrays;
+            for (std::size_t j{ends.size()}; j-- > 0;) {
+              std::size_t start{j == 0 ? 0 : ends[j - 1] + 1};
+              if (!arrays.empty()) {
+                arrays += " in each element of ";
+              }
+              arrays +=
+                  '\'' + nulled.path.substr(start, ends[j] - start) + '\'';
+            }
             AttachDeclaration(
                 Warn(common::UsageWarning::DefaultInitNullPointer, typeName,
-                    "Default initialization of omitted component '%s' leaves pointer '%s' in each element of '%s' undefined, NULL() assumed"_warn_en_US,
-                    symbol.name(), nulled.path.substr(nulled.elementOf + 1),
-                    nulled.path.substr(0, nulled.elementOf)),
+                    "Default initialization of omitted component '%s' leaves pointer '%s' in each element of %s undefined, NULL() assumed"_warn_en_US,
+                    symbol.name(), nulled.path.substr(ends.back() + 1), arrays),
                 *nulled.pointer);
           } else {
             AttachDeclaration(

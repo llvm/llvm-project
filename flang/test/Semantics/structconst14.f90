@@ -41,6 +41,9 @@ module m
   type deeparray
     type(y2) :: s
   end type
+  type nestedarray
+    type(y2) :: arr(2)
+  end type
   type haszerosize
     type(t) :: empty(5:4)
     type(u) :: full
@@ -66,6 +69,7 @@ module m
     type(y2) :: oy
     type(hasarray) :: oa
     type(deeparray) :: od
+    type(nestedarray) :: ona
     type(haszerosize) :: oz
     type(hasnullproc) :: on
     type(z) :: ozz
@@ -86,6 +90,9 @@ module m
     !WARNING: Default initialization of omitted component 's' leaves pointer 's%g%q' undefined, NULL() assumed [-Wdefault-init-null-pointer]
     !WARNING: Default initialization of omitted component 's' leaves pointer 'q' in each element of 's%h' undefined, NULL() assumed [-Wdefault-init-null-pointer]
     od = deeparray()
+    !WARNING: Default initialization of omitted component 'arr' leaves pointer 'g%q' in each element of 'arr' undefined, NULL() assumed [-Wdefault-init-null-pointer]
+    !WARNING: Default initialization of omitted component 'arr' leaves pointer 'q' in each element of 'h' in each element of 'arr' undefined, NULL() assumed [-Wdefault-init-null-pointer]
+    ona = nestedarray()
     ! A zero-size array has no pointers to leave undefined.
     !WARNING: Default initialization of omitted component 'full' leaves pointer 'full%c%q' undefined, NULL() assumed [-Wdefault-init-null-pointer]
     oz = haszerosize()
