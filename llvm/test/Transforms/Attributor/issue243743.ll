@@ -22,10 +22,10 @@ define i1 @f(ptr %t, ptr %src) {
 ; TUNIT: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn
 ; TUNIT-LABEL: define i1 @f(
 ; TUNIT-SAME: ptr nofree readonly align 8 captures(none) [[T:%.*]], ptr nofree readonly captures(none) [[SRC:%.*]]) #[[ATTR1:[0-9]+]] {
-; TUNIT-NEXT:    [[P:%.*]] = call ptr @get(ptr nofree noundef readonly align 8 captures(none) [[T]]) #[[ATTR3:[0-9]+]]
+; TUNIT-NEXT:    [[P:%.*]] = call ptr @get(ptr nofree noundef readonly align 8 captures(none) [[T]]) #[[ATTR4:[0-9]+]]
 ; TUNIT-NEXT:    [[G:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; TUNIT-NEXT:    [[OLD:%.*]] = load i64, ptr [[G]], align 4
-; TUNIT-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr nofree noundef nonnull writeonly align 4 captures(none) dereferenceable(16) [[P]], ptr nofree readonly captures(none) [[SRC]], i64 noundef 16, i1 noundef false) #[[ATTR4:[0-9]+]]
+; TUNIT-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr nofree noundef nonnull writeonly align 4 captures(none) dereferenceable(16) [[P]], ptr nofree readonly captures(none) [[SRC]], i64 noundef 16, i1 noundef false) #[[ATTR5:[0-9]+]]
 ; TUNIT-NEXT:    [[NEW:%.*]] = load i64, ptr [[G]], align 4
 ; TUNIT-NEXT:    [[SAME:%.*]] = icmp eq i64 [[OLD]], [[NEW]]
 ; TUNIT-NEXT:    ret i1 [[SAME]]
@@ -33,10 +33,10 @@ define i1 @f(ptr %t, ptr %src) {
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define i1 @f(
 ; CGSCC-SAME: ptr nofree noundef nonnull readonly align 8 captures(none) dereferenceable(8) [[T:%.*]], ptr nofree readonly captures(none) [[SRC:%.*]]) #[[ATTR1:[0-9]+]] {
-; CGSCC-NEXT:    [[P:%.*]] = call nonnull align 4 dereferenceable(16) ptr @get(ptr nofree noundef nonnull readonly align 8 captures(none) dereferenceable(8) [[T]]) #[[ATTR3:[0-9]+]]
+; CGSCC-NEXT:    [[P:%.*]] = call nonnull align 4 dereferenceable(16) ptr @get(ptr nofree noundef nonnull readonly align 8 captures(none) dereferenceable(8) [[T]]) #[[ATTR4:[0-9]+]]
 ; CGSCC-NEXT:    [[G:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; CGSCC-NEXT:    [[OLD:%.*]] = load i64, ptr [[G]], align 4
-; CGSCC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr nofree noundef nonnull writeonly align 4 captures(none) dereferenceable(16) [[P]], ptr nofree readonly captures(none) [[SRC]], i64 noundef 16, i1 noundef false) #[[ATTR4:[0-9]+]]
+; CGSCC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr nofree noundef nonnull writeonly align 4 captures(none) dereferenceable(16) [[P]], ptr nofree readonly captures(none) [[SRC]], i64 noundef 16, i1 noundef false) #[[ATTR5:[0-9]+]]
 ; CGSCC-NEXT:    [[NEW:%.*]] = load i64, ptr [[G]], align 4
 ; CGSCC-NEXT:    [[SAME:%.*]] = icmp eq i64 [[OLD]], [[NEW]]
 ; CGSCC-NEXT:    ret i1 [[SAME]]
@@ -50,17 +50,144 @@ define i1 @f(ptr %t, ptr %src) {
   ret i1 %same
 }
 
+; The pointer returned by @get is passed to an internal function that reads
+; p[1]. The memory is overwritten between the two calls, so the read in
+; @read_internal must not be marked as !invariant.load.
+define internal i64 @read_internal(ptr %q) {
+; TUNIT: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn memory(argmem: read)
+; TUNIT-LABEL: define internal i64 @read_internal(
+; TUNIT-SAME: ptr nofree nonnull readonly align 4 captures(none) dereferenceable(16) [[Q:%.*]]) #[[ATTR0]] {
+; TUNIT-NEXT:    [[G:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 8
+; TUNIT-NEXT:    [[V:%.*]] = load i64, ptr [[G]], align 4
+; TUNIT-NEXT:    ret i64 [[V]]
+;
+; CGSCC: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn memory(argmem: read)
+; CGSCC-LABEL: define internal i64 @read_internal(
+; CGSCC-SAME: ptr nofree noundef nonnull readonly align 4 captures(none) dereferenceable(16) [[Q:%.*]]) #[[ATTR0]] {
+; CGSCC-NEXT:    [[G:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 8
+; CGSCC-NEXT:    [[V:%.*]] = load i64, ptr [[G]], align 4
+; CGSCC-NEXT:    ret i64 [[V]]
+;
+  %g = getelementptr inbounds i8, ptr %q, i64 8
+  %v = load i64, ptr %g
+  ret i64 %v
+}
+
+define i1 @f_internal(ptr %t, ptr %src) {
+; TUNIT: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn
+; TUNIT-LABEL: define i1 @f_internal(
+; TUNIT-SAME: ptr nofree readonly align 8 captures(none) [[T:%.*]], ptr nofree readonly captures(none) [[SRC:%.*]]) #[[ATTR1]] {
+; TUNIT-NEXT:    [[P:%.*]] = call ptr @get(ptr nofree noundef readonly align 8 captures(none) [[T]]) #[[ATTR4]]
+; TUNIT-NEXT:    [[OLD:%.*]] = call i64 @read_internal(ptr nofree readonly align 4 captures(none) [[P]]) #[[ATTR4]]
+; TUNIT-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr nofree writeonly align 4 captures(none) [[P]], ptr nofree readonly captures(none) [[SRC]], i64 noundef 16, i1 noundef false) #[[ATTR5]]
+; TUNIT-NEXT:    [[NEW:%.*]] = call i64 @read_internal(ptr nofree readonly align 4 captures(none) [[P]]) #[[ATTR4]]
+; TUNIT-NEXT:    [[SAME:%.*]] = icmp eq i64 [[OLD]], [[NEW]]
+; TUNIT-NEXT:    ret i1 [[SAME]]
+;
+; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
+; CGSCC-LABEL: define i1 @f_internal(
+; CGSCC-SAME: ptr nofree noundef nonnull readonly align 8 captures(none) dereferenceable(8) [[T:%.*]], ptr nofree readonly captures(none) [[SRC:%.*]]) #[[ATTR1]] {
+; CGSCC-NEXT:    [[P:%.*]] = call nonnull align 4 dereferenceable(16) ptr @get(ptr nofree noundef nonnull readonly align 8 captures(none) dereferenceable(8) [[T]]) #[[ATTR4]]
+; CGSCC-NEXT:    [[OLD:%.*]] = call i64 @read_internal(ptr nofree noundef nonnull readonly align 4 captures(none) dereferenceable(16) [[P]]) #[[ATTR4]]
+; CGSCC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr nofree noundef nonnull writeonly align 4 captures(none) dereferenceable(16) [[P]], ptr nofree readonly captures(none) [[SRC]], i64 noundef 16, i1 noundef false) #[[ATTR5]]
+; CGSCC-NEXT:    [[NEW:%.*]] = call i64 @read_internal(ptr nofree noundef nonnull readonly align 4 captures(none) dereferenceable(16) [[P]]) #[[ATTR5]]
+; CGSCC-NEXT:    [[SAME:%.*]] = icmp eq i64 [[OLD]], [[NEW]]
+; CGSCC-NEXT:    ret i1 [[SAME]]
+;
+  %p = call ptr @get(ptr %t)
+  %old = call i64 @read_internal(ptr %p)
+  call void @llvm.memcpy.p0.p0.i64(ptr %p, ptr %src, i64 16, i1 false)
+  %new = call i64 @read_internal(ptr %p)
+  %same = icmp eq i64 %old, %new
+  ret i1 %same
+}
+
+; A non-internal function reads p[1] through a GEP of its argument. A caller
+; may overwrite the memory between two calls, so the read must not be marked
+; as !invariant.load, with or without noalias.
+define i64 @read_arg(ptr %p) {
+; CHECK: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn memory(argmem: read)
+; CHECK-LABEL: define i64 @read_arg(
+; CHECK-SAME: ptr nofree nonnull readonly align 4 captures(none) dereferenceable(16) [[P:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
+; CHECK-NEXT:    [[V:%.*]] = load i64, ptr [[G]], align 4
+; CHECK-NEXT:    ret i64 [[V]]
+;
+  %g = getelementptr inbounds i8, ptr %p, i64 8
+  %v = load i64, ptr %g
+  ret i64 %v
+}
+
+define i64 @read_noalias_arg(ptr noalias %p) {
+; CHECK: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn memory(argmem: read)
+; CHECK-LABEL: define i64 @read_noalias_arg(
+; CHECK-SAME: ptr noalias nofree nonnull readonly align 4 captures(none) dereferenceable(16) [[P:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
+; CHECK-NEXT:    [[V:%.*]] = load i64, ptr [[G]], align 4
+; CHECK-NEXT:    ret i64 [[V]]
+;
+  %g = getelementptr inbounds i8, ptr %p, i64 8
+  %v = load i64, ptr %g
+  ret i64 %v
+}
+
+; A pointer loaded from memory does not prove anything about itself.
+define i64 @read_loaded(ptr %t) {
+; CHECK: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn memory(read)
+; CHECK-LABEL: define i64 @read_loaded(
+; CHECK-SAME: ptr nofree noundef nonnull readonly align 8 captures(none) dereferenceable(8) [[T:%.*]]) #[[ATTR2:[0-9]+]] {
+; CHECK-NEXT:    [[P:%.*]] = load ptr, ptr [[T]], align 8
+; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
+; CHECK-NEXT:    [[V:%.*]] = load i64, ptr [[G]], align 4
+; CHECK-NEXT:    ret i64 [[V]]
+;
+  %p = load ptr, ptr %t
+  %g = getelementptr inbounds i8, ptr %p, i64 8
+  %v = load i64, ptr %g
+  ret i64 %v
+}
+
+; The GEP is assumed dead while its load is simplified to the stored value, so
+; its set of underlying objects is empty at first. The memory is written before
+; the load, so the load must not be marked as !invariant.load.
+define void @store_then_load(i32 %x) {
+; CHECK-LABEL: define void @store_then_load(
+; CHECK-SAME: i32 [[X:%.*]]) {
+; CHECK-NEXT:    [[F:%.*]] = alloca ptr, align 8
+; CHECK-NEXT:    [[M:%.*]] = call noalias ptr @malloc(i64 noundef 4)
+; CHECK-NEXT:    store ptr [[M]], ptr [[F]], align 8
+; CHECK-NEXT:    store i32 [[X]], ptr [[M]], align 4
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[M]], align 4
+; CHECK-NEXT:    call void @use(i32 [[V]])
+; CHECK-NEXT:    ret void
+;
+  %f = alloca ptr
+  %m = call noalias ptr @malloc(i64 4)
+  store ptr %m, ptr %f
+  %p1 = load ptr, ptr %f
+  store i32 %x, ptr %p1
+  %p2 = load ptr, ptr %f
+  %g = getelementptr inbounds i8, ptr %p2, i64 0
+  %v = load i32, ptr %g
+  call void @use(i32 %v)
+  ret void
+}
+
+declare noalias ptr @malloc(i64)
+declare void @use(i32)
 declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)
 ;.
 ; TUNIT: attributes #[[ATTR0]] = { mustprogress nofree norecurse nosync nounwind willreturn memory(argmem: read) }
 ; TUNIT: attributes #[[ATTR1]] = { mustprogress nofree norecurse nosync nounwind willreturn }
-; TUNIT: attributes #[[ATTR2:[0-9]+]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }
-; TUNIT: attributes #[[ATTR3]] = { nofree nosync nounwind willreturn memory(read) }
-; TUNIT: attributes #[[ATTR4]] = { nofree willreturn }
+; TUNIT: attributes #[[ATTR2]] = { mustprogress nofree norecurse nosync nounwind willreturn memory(read) }
+; TUNIT: attributes #[[ATTR3:[0-9]+]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }
+; TUNIT: attributes #[[ATTR4]] = { nofree nosync nounwind willreturn memory(read) }
+; TUNIT: attributes #[[ATTR5]] = { nofree willreturn }
 ;.
 ; CGSCC: attributes #[[ATTR0]] = { mustprogress nofree norecurse nosync nounwind willreturn memory(argmem: read) }
 ; CGSCC: attributes #[[ATTR1]] = { mustprogress nofree nosync nounwind willreturn }
-; CGSCC: attributes #[[ATTR2:[0-9]+]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }
-; CGSCC: attributes #[[ATTR3]] = { nofree willreturn memory(read) }
-; CGSCC: attributes #[[ATTR4]] = { nofree willreturn }
+; CGSCC: attributes #[[ATTR2]] = { mustprogress nofree norecurse nosync nounwind willreturn memory(read) }
+; CGSCC: attributes #[[ATTR3:[0-9]+]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }
+; CGSCC: attributes #[[ATTR4]] = { nofree willreturn memory(read) }
+; CGSCC: attributes #[[ATTR5]] = { nofree willreturn }
 ;.

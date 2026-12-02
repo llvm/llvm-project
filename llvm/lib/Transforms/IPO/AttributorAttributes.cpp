@@ -12715,6 +12715,14 @@ private:
     const auto IsLocallyInvariantLoadIfPointer = [&](const Value &V) {
       if (!V.getType()->isPointerTy())
         return true;
+      // A floating value or an argument that is its own underlying object
+      // (e.g., a pointer loaded from memory, or an argument whose call sites
+      // are not visible) proves nothing about itself, unless its memory is
+      // already known to be constrained (e.g., a kernel argument).
+      if (&V == &getAssociatedValue() && !isKnown(IS_LOCALLY_CONSTRAINED) &&
+          (getPositionKind() == IRP_FLOAT ||
+           getPositionKind() == IRP_ARGUMENT))
+        return false;
       const auto *IsInvariantLoadPointer =
           A.getOrCreateAAFor<AAInvariantLoadPointer>(IRPosition::value(V), this,
                                                      DepClassTy::REQUIRED);
@@ -12722,22 +12730,15 @@ private:
       if (!IsInvariantLoadPointer)
         return false;
 
-      if (IsInvariantLoadPointer->isKnownLocallyInvariant())
+      if (IsInvariantLoadPointer->isKnownInvariant())
         return true;
-      if (!IsInvariantLoadPointer->isAssumedLocallyInvariant())
+      if (!IsInvariantLoadPointer->isAssumedInvariant())
         return false;
 
       UsedAssumedInformation = true;
       return true;
     };
-    // For an argument, look through call sites into the callers: a caller may
-    // overwrite the memory after the call. For other values, do not look into
-    // callees: memory that is not written in the callee may still be
-    // overwritten by the caller after the call returns.
-    AA::ValueScope Scope = getPositionKind() == IRP_ARGUMENT
-                               ? AA::Interprocedural
-                               : AA::Intraprocedural;
-    if (!AUO->forallUnderlyingObjects(IsLocallyInvariantLoadIfPointer, Scope))
+    if (!AUO->forallUnderlyingObjects(IsLocallyInvariantLoadIfPointer))
       return indicatePessimisticFixpoint();
 
     if (const auto *CB = dyn_cast<CallBase>(&getAnchorValue())) {
@@ -12750,7 +12751,10 @@ private:
       }
     }
 
-    if (!UsedAssumedInformation) {
+    // The set of underlying objects is itself only assumed until
+    // AAUnderlyingObjects reaches a fixpoint; e.g., it is empty while the
+    // position is assumed dead.
+    if (!UsedAssumedInformation && AUO->getState().isAtFixpoint()) {
       // Pointer is known and not just assumed to be locally invariant.
       addKnownBits(IS_LOCALLY_INVARIANT);
       return ChangeStatus::CHANGED;
