@@ -1484,6 +1484,8 @@ void SymtabSection::emitStabs() {
     stabs.emplace_back(std::move(astStab));
   }
 
+  // Cache each symbol's file ID for faster sorting, and its string table
+  // offset so we don't have to look up its name again.
   struct StabSymbol {
     Defined *defined;
     int fileId;
