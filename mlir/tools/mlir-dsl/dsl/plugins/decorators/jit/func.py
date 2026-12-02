@@ -13,7 +13,7 @@ from ....core.plugin import DecoratorPlugin
 
 class Jit(DecoratorPlugin):
     def generate_func_op(
-        self, name: str, arg_types: list[Any], arg_attrs: list[Any], loc: Any = None
+        self, name: str, arg_types: list[Any], loc: Any = None
     ) -> tuple[Any, ir.Block]:
         fop = func.FuncOp(name, (list(arg_types), []), loc=loc)
         return fop, fop.add_entry_block(arg_locs=[loc for _ in arg_types])

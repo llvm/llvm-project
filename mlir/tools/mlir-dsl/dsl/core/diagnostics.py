@@ -12,4 +12,4 @@ class DiagId(Enum):
     CALL_ARGUMENTS = "{function_name}: {detail}"
     CALL_PLUGIN_REQUIRED = "{name} needs {plugin}. {fix}"
     SCOPE_UNBOUND_NAME_IN_TRACE = "{function_name}: unbound name {var}"
-    TYPE_RETURN_MISMATCH = "A traced function must return None, got {got}{detail}"
+    TYPE_RETURN_MISMATCH = "A traced function must return None, got {got}"

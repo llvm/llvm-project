@@ -14,6 +14,8 @@ from typing import Any
 # Active Trace
 # ===----------------------------------------------------------------------===
 
+# The DSL that is tracing now. A decorated function called inside a trace
+# reads it to inline itself. A context variable keeps it per Python thread.
 _active_dsl: contextvars.ContextVar[Any] = contextvars.ContextVar(
     "active_dsl", default=None
 )
@@ -46,20 +48,25 @@ def active_dsl(dsl: Any) -> Generator[None, None, None]:
 class DSLBaseError(Exception):
     """Base exception for DSL configuration and user program errors."""
 
-    def __init__(self, message: str, *, cause: Exception | None = None) -> None:
-        self.message = message
-        self.cause = cause
-        super().__init__(message)
-
 
 class DSLRuntimeError(DSLBaseError):
     """A malformed DSL configuration or unsupported authoring request."""
 
 
+class _Fields(dict):
+    """Template fields; a missing one renders as ``{name}``."""
+
+    def __missing__(self, key: str) -> str:
+        return "{" + key + "}"
+
+
 class DSLUserCodeError(DSLBaseError):
     """An invalid decorated function or call, with a stable diagnostic ID."""
 
-    def __init__(self, diag_id: Any, *, cause: Exception | None = None, **fields: Any):
+    def __init__(self, diag_id: Any, **fields: Any) -> None:
+        super().__init__(diag_id)
         self.diag_id = diag_id
         self.fields = fields
-        super().__init__(diag_id.value.format(**fields), cause=cause)
+
+    def __str__(self) -> str:
+        return self.diag_id.value.format_map(_Fields(self.fields))

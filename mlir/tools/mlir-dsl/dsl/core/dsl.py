@@ -18,7 +18,7 @@ from functools import wraps
 from typing import Any, ClassVar
 
 from ... import ir
-from .common import DSLRuntimeError, DSLUserCodeError, active_dsl
+from .common import DSLRuntimeError, DSLUserCodeError, active_dsl, in_trace
 from .diagnostics import DiagId
 from .plugin import DecoratorPlugin, PluginSet
 
@@ -50,42 +50,58 @@ class BaseDSL:
     _name_mangling_prefix: ClassVar[str] = ""
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
-        """Install decorators from a record defined on this class.
+        """Install the decorators of the ``plugins`` record of this class.
 
-        Inherited records keep the parent's decorators.
+        A subclass without its own record inherits its parent's. A record on a
+        subclass lists every decorator of its parents; to add one:
+        ``PluginSet(decorators=[*Parent.plugins.decorators, Foo()])``.
         """
         super().__init_subclass__(**kwargs)
-        record = cls.__dict__.get("plugins")
-        if record is not None and not isinstance(record, PluginSet):
+        record = cls.plugins
+        if not isinstance(record, PluginSet):
             raise DSLRuntimeError(
                 f"`{cls.__name__}.plugins` must be a `PluginSet`, not a "
                 f"`{type(record).__name__}`: write "
                 "`plugins = PluginSet(decorators=[func.Jit()])`"
             )
-        if isinstance(record, PluginSet):
-            for plugin in record.decorators:
-                for name, decorator in plugin.decorators(cls).items():
-                    if name in cls.__dict__:
-                        continue  # the class defines its own on purpose
-                    inherited = next(
-                        (
-                            k.__dict__[name]
-                            for k in cls.__mro__[1:]
-                            if name in k.__dict__
-                        ),
-                        None,
-                    )
-                    if inherited is not None and not getattr(
-                        getattr(inherited, "__func__", None), "_plugin_decorator", False
-                    ):
-                        raise DSLRuntimeError(
-                            f"`{type(plugin).__name__}` adds a decorator `@{name}`, but "
-                            f"`{name}` is already a `BaseDSL` attribute; pick another "
-                            "`decorator_name`"
-                        )
-                    setattr(cls, name, decorator)
+        cls._check_inherited_decorators()
+        for plugin in record.decorators:
+            name = plugin.decorator_name
+            if hasattr(BaseDSL, name) or name == "_dsl":
+                raise DSLRuntimeError(
+                    f"`{type(plugin).__name__}` adds a decorator `@{name}`, but "
+                    f"`{name}` is already a `BaseDSL` attribute; pick another "
+                    "`decorator_name`"
+                )
+            if not hasattr(cls, name):  # an existing decorator is kept
+                setattr(cls, name, cls.make_decorator(name))
 
-    def __init__(self, *, name: str) -> None:
+    @classmethod
+    def _check_inherited_decorators(cls) -> None:
+        """Reject a ``plugins`` record that drops a decorator of a parent."""
+        for parent in cls.__mro__[1:]:
+            inherited = parent.__dict__.get("plugins")
+            if not isinstance(inherited, PluginSet):
+                continue
+            for plugin in inherited.decorators:
+                name = plugin.decorator_name
+                if cls.plugins.decorator(name) is None:
+                    raise DSLRuntimeError(
+                        f"`{cls.__name__}.plugins` does not list `@{name}` of "
+                        f"`{parent.__name__}`: write `plugins = PluginSet("
+                        f"decorators=[*{parent.__name__}.plugins.decorators, ...])`"
+                    )
+
+    def __init__(self, *, name: str | None = None) -> None:
+        """``name`` prefixes the environment switches (``<NAME>_PRINT_IR``); by
+        default it is the class name in UPPER_SNAKE (``PrintDSL``: ``PRINT_DSL``).
+        """
+        if name is None:
+            name = re.sub(
+                r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])",
+                "_",
+                type(self).__name__,
+            ).upper()
         if not name:
             raise DSLRuntimeError("a DSL needs a name: its environment prefix")
         self.name = name
@@ -101,9 +117,9 @@ class BaseDSL:
     # Decorator Lifecycle
     # ===------------------------------------------------------------------===
 
-    @staticmethod
+    @classmethod
     def jit_runner(
-        cls: type["BaseDSL"],
+        cls,
         kind: str,
         location: DSLLocation,
         *decorator_args: Any,
@@ -151,48 +167,35 @@ class BaseDSL:
             )
         return jit_runner_decorator  # `@jit()`
 
-    @staticmethod
-    def make_decorator(kind: str) -> Any:
-        """A decorator for a plugin's ``decorators`` mapping. As a classmethod
-        it binds the class it is accessed through, a subclass included."""
+    @classmethod
+    def make_decorator(cls, kind: str) -> Any:
+        """The ``@kind`` decorator of a decorator plugin: a classmethod, so it
+        binds the class it is accessed through, a subclass included."""
 
-        def decorator(cls: type["BaseDSL"], *args: Any, **kwargs: Any) -> Any:
-            location = cls.get_location_from_frame(inspect.currentframe().f_back)
-            return cls.jit_runner(cls, kind, location, *args, **kwargs)
+        def decorator(dsl_cls: type["BaseDSL"], *args: Any, **kwargs: Any) -> Any:
+            location = dsl_cls.get_location_from_frame(inspect.currentframe().f_back)
+            return dsl_cls.jit_runner(kind, location, *args, **kwargs)
 
         decorator.__name__ = kind
-        decorator._plugin_decorator = True
         return classmethod(decorator)
 
     @classmethod
-    def _decorator_plugin(cls, kind: str) -> DecoratorPlugin | None:
-        """Find a decorator in the class records before an instance exists."""
-        for klass in cls.__mro__:
-            record = klass.__dict__.get("plugins")
-            if isinstance(record, PluginSet):
-                plugin = record.decorator(kind)
-                if plugin is not None:
-                    return plugin
-        return None
-
-    @classmethod
     def _dispatch_decorated(cls, func: Any, *args: Any, **kwargs: Any) -> Any:
-        """Dispatch through the decorator plugin, diagnosing a missing one."""
+        """Dispatch to the decorator plugin: ``launch`` inside a trace, ``call``
+        outside one. A missing plugin is diagnosed."""
         dsl = cls._get_dsl()
         kind = func._decorator_kind
         plugin = dsl.plugins.decorator(kind)
         if plugin is None:
-            installed = cls._decorator_plugin(kind)
-            plugin_name = (
-                "DecoratorPlugin" if installed is None else type(installed).__name__
-            )
             raise DSLUserCodeError(
                 DiagId.CALL_PLUGIN_REQUIRED,
                 name=f"@{kind}",
-                plugin=f"the `{plugin_name}` plugin",
-                fix=f"plugins = PluginSet(decorators=[{plugin_name}()])",
+                plugin=f"a decorator plugin named `{kind}`",
+                fix=f"List it in `{cls.__name__}.plugins`.",
             )
-        return plugin._dispatch(dsl, func, *args, **kwargs)
+        if in_trace():
+            return plugin.launch(dsl, func, *args, **kwargs)
+        return plugin.call(dsl, func, *args, **kwargs)
 
     # ===------------------------------------------------------------------===
     # Source Locations
@@ -225,17 +228,16 @@ class BaseDSL:
     def _get_function_bound_args(
         self, sig: inspect.Signature, function_name: str, *args: Any, **kwargs: Any
     ) -> inspect.BoundArguments:
-        """Bind supplied arguments and apply defaults; missing values are checked later."""
+        """Bind the call's arguments to the signature and apply defaults."""
         try:
-            bound_args = sig.bind_partial(*args, **kwargs)
-            bound_args.apply_defaults()
+            bound_args = sig.bind(*args, **kwargs)
         except TypeError as e:
             raise DSLUserCodeError(
                 DiagId.CALL_ARGUMENTS,
                 function_name=function_name,
-                detail=f"{len(args)} positional and {len(kwargs)} keyword argument(s) do not bind to its runtime parameters ({e})",
-                cause=e,
+                detail=str(e),
             ) from e
+        bound_args.apply_defaults()
         return bound_args
 
     def _canonicalize_args(
@@ -243,36 +245,6 @@ class BaseDSL:
     ) -> tuple[tuple[Any, ...], dict[str, Any]]:
         """Separate bound arguments into positional and keyword arguments."""
         return bound_args.args, bound_args.kwargs
-
-    def _check_arg_count(
-        self,
-        sig: inspect.Signature,
-        bound_args: inspect.BoundArguments,
-        function_name: str,
-    ) -> bool:
-        """Raise ``CALL_ARGUMENTS`` for a parameter without default that
-        ``bound_args`` leaves unbound.
-
-        :return: Whether the signature has ``*args`` or ``**kwargs``
-        """
-        has_varargs = False
-        for param in sig.parameters.values():
-            if param.kind in (
-                inspect.Parameter.VAR_POSITIONAL,
-                inspect.Parameter.VAR_KEYWORD,
-            ):
-                has_varargs = True
-                continue
-            if (
-                param.default is inspect.Parameter.empty
-                and param.name not in bound_args.arguments
-            ):
-                raise DSLUserCodeError(
-                    DiagId.CALL_ARGUMENTS,
-                    function_name=function_name,
-                    detail=f"no value for `{param.name}`",
-                )
-        return has_varargs
 
     def _get_signature(self, func: Callable[..., Any]) -> inspect.Signature:
         """Read the function signature and resolve string annotations."""
@@ -283,14 +255,22 @@ class BaseDSL:
                 DiagId.SCOPE_UNBOUND_NAME_IN_TRACE,
                 var=getattr(e, "name", None) or "<annotation>",
                 function_name=getattr(func, "__name__", "<function>"),
-                cause=e,
             ) from e
 
-    def mangle_name(
-        self, function_name: str, args: tuple[Any, ...], sig: inspect.Signature
-    ) -> str:
-        """Include compile-time positional arguments in the function symbol."""
-        for _, arg in zip(sig.parameters.values(), args):
+    def mangle_name(self, function_name: str, bound: inspect.BoundArguments) -> str:
+        """Append each Python argument to the function symbol, in signature
+        order: every ``*args`` value, then ``**kwargs`` as sorted key and value."""
+        values: list[Any] = []
+        for name, arg in bound.arguments.items():
+            kind = bound.signature.parameters[name].kind
+            if kind is inspect.Parameter.VAR_POSITIONAL:
+                values.extend(arg)
+            elif kind is inspect.Parameter.VAR_KEYWORD:
+                for key in sorted(arg):
+                    values.extend((key, arg[key]))
+            else:
+                values.append(arg)
+        for arg in values:
             if isinstance(arg, type):
                 function_name = f"{function_name}_{arg.__name__}"
             elif isinstance(arg, (list, tuple)):
@@ -312,16 +292,11 @@ class BaseDSL:
         func: Callable[..., Any],
         args: tuple[Any, ...],
         kwonlyargs: dict[str, Any],
-        sig: inspect.Signature,
-        arg_types: list[Any],
-        arg_attrs: list[Any],
         *,
         loc: Any = None,
     ) -> tuple[Any, ir.Block, Any]:
         """Build the entry op and run the Python body at its insertion point."""
-        func_op, entry_block = entry.generate_func_op(
-            name, list(arg_types), list(arg_attrs), loc=loc
-        )
+        func_op, entry_block = entry.generate_func_op(name, [], loc=loc)
         with ir.InsertionPoint(entry_block):
             result = func(*args, **kwonlyargs)
         return func_op, entry_block, result
@@ -337,20 +312,22 @@ class BaseDSL:
         location: DSLLocation | None = None,
     ) -> ir.Module:
         """Trace one function into a fresh module and verify the completed IR."""
+        declared = sig.return_annotation
+        if declared not in (inspect.Signature.empty, None, type(None)):
+            raise DSLUserCodeError(
+                DiagId.TYPE_RETURN_MISMATCH,
+                got=f"the declared return type `{inspect.formatannotation(declared)}`",
+            )
         loc = self.get_ir_location(location)
         module = ir.Module.create(loc=loc)
         with ir.InsertionPoint(module.body):
             func_op, entry_block, result = self.trace_body(
-                entry, function_name, func, args, kwonlyargs, sig, [], [], loc=loc
+                entry, function_name, func, args, kwonlyargs, loc=loc
             )
-            if result is not None or sig.return_annotation not in (
-                inspect.Signature.empty,
-                None,
-            ):
+            if result is not None:
                 raise DSLUserCodeError(
                     DiagId.TYPE_RETURN_MISMATCH,
-                    got=f"a `{type(result).__name__}`",
-                    detail=" (only functions returning None are supported)",
+                    got=f"a `{type(result).__name__}` from the body",
                 )
             with ir.InsertionPoint(entry_block):
                 entry.generate_return(func_op, [], loc=loc)
@@ -367,7 +344,6 @@ class BaseDSL:
         """Bind Python arguments, trace the function, and optionally print its IR."""
         sig = self._get_signature(func)
         bound = self._get_function_bound_args(sig, func.__name__, *args, **kwargs)
-        self._check_arg_count(sig, bound, func.__name__)
         args, kwargs = self._canonicalize_args(bound)
         # An SSA value from another context is not a Python specialization.
         # SSA operands passed between helpers inside a trace bypass this entry.
@@ -377,7 +353,7 @@ class BaseDSL:
                 function_name=func.__name__,
                 detail="the host entry accepts only compile-time Python arguments",
             )
-        function_name = self.mangle_name(func.__name__, args, sig)
+        function_name = self.mangle_name(func.__name__, bound)
         with active_dsl(self), ir.Context() as ctx:
             ctx.enable_multithreading(False)
             with self.get_ir_location(func._decorator_location):
