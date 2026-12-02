@@ -947,6 +947,32 @@ public:
   static bool classofKind(Kind K) { return K == ObjCProperty; }
 };
 
+/// What an Objective-C lookup walk does after visiting a container, see
+/// ObjCInterfaceDecl::lookupInContainers().
+enum class ObjCLookupAction {
+  /// Keep searching, including the protocols that this container adopts or
+  /// inherits.
+  Continue,
+  /// Keep searching, but skip the protocols that this container adopts or
+  /// inherits when the walk gets to them, which can be after other containers.
+  SkipProtocols,
+  /// Stop searching.
+  Stop,
+};
+
+/// Function type used by ObjCInterfaceDecl::lookupInContainers() and
+/// ObjCProtocolDecl::lookupInContainers() to search a container.
+///
+/// \param Container the class, category, class extension, or protocol to
+/// search.
+///
+/// \param Category the category or class extension being searched, or the one
+/// that adopts the protocol being searched; null otherwise.
+///
+/// \returns what the walk should do next.
+using ObjCContainerVisitor = llvm::function_ref<ObjCLookupAction(
+    const ObjCContainerDecl *Container, const ObjCCategoryDecl *Category)>;
+
 /// ObjCContainerDecl - Represents a container for method declarations.
 /// Current sub-classes are ObjCInterfaceDecl, ObjCCategoryDecl,
 /// ObjCProtocolDecl, and ObjCImplDecl.
@@ -1091,6 +1117,27 @@ public:
   ObjCPropertyDecl *
   findLocalPropertyDecl(const IdentifierInfo *PropertyId,
                         ObjCPropertyQueryKind QueryKind) const;
+
+  /// Visit the containers that an Objective-C property lookup in this
+  /// container searches, in the order that it searches them, until \p Visit
+  /// returns ObjCLookupAction::Stop. For a class, and then each of its
+  /// superclasses:
+  ///
+  /// 1. its class extensions;
+  /// 2. the class itself;
+  /// 3. each of its categories, followed by the protocols that category adopts
+  ///    and the protocols they inherit;
+  /// 4. the protocols the class and its class extensions adopt, and the
+  ///    protocols they inherit.
+  ///
+  /// For a category, the category and then the protocols it adopts. For a
+  /// class extension, just the extension; the protocols it adopts are visited
+  /// as part of its class. For a protocol, the protocol and then the protocols
+  /// it inherits.
+  ///
+  /// \returns true if \p Visit returned ObjCLookupAction::Stop.
+  bool lookupPropertyInContainers(ObjCContainerVisitor Visit) const;
+
   ObjCPropertyDecl *
   FindPropertyDeclaration(const IdentifierInfo *PropertyId,
                           ObjCPropertyQueryKind QueryKind) const;
@@ -1510,6 +1557,14 @@ public:
   /// objc_runtime_name attribute or class name.
   StringRef getObjCRuntimeNameAsString() const;
 
+  /// Visit the interface that declares the designated initializers of this
+  /// interface (this one, or the superclass it inherits them from), and then
+  /// its class extensions.
+  ///
+  /// \returns true if \p Visit returned ObjCLookupAction::Stop.
+  bool
+  lookupInDesignatedInitializerContainers(ObjCContainerVisitor Visit) const;
+
   /// Returns the designated initializers for the interface.
   ///
   /// If this declaration does not have methods marked as designated
@@ -1848,6 +1903,23 @@ public:
   }
 
   ObjCProtocolDecl *lookupNestedProtocol(IdentifierInfo *Name);
+
+  /// Visit the containers that an Objective-C method lookup in this class
+  /// searches, in the order that it searches them, until \p Visit returns
+  /// ObjCLookupAction::Stop. For this class and then each of its superclasses:
+  ///
+  /// 1. the class itself;
+  /// 2. its categories and class extensions;
+  /// 3. the protocols the class adopts, and the protocols they inherit;
+  /// 4. unless \p ShallowCategoryLookup, the protocols the categories and class
+  ///    extensions adopt, and the protocols they inherit.
+  ///
+  /// The superclasses are only visited if \p FollowSuper.
+  ///
+  /// \returns true if \p Visit returned ObjCLookupAction::Stop.
+  bool lookupInContainers(ObjCContainerVisitor Visit,
+                          bool ShallowCategoryLookup = false,
+                          bool FollowSuper = true) const;
 
   // Lookup a method. First, we search locally. If a method isn't
   // found, we search referenced protocols and class categories.
@@ -2234,6 +2306,15 @@ public:
   void getImpliedProtocols(llvm::DenseSet<const ObjCProtocolDecl *> &IPs) const;
 
   ObjCProtocolDecl *lookupProtocolNamed(IdentifierInfo *PName);
+
+  /// Visit this protocol and then the protocols it inherits, until \p Visit
+  /// returns ObjCLookupAction::Stop, see
+  /// ObjCInterfaceDecl::lookupInContainers(). \p Category is passed through to
+  /// \p Visit.
+  ///
+  /// \returns true if \p Visit returned ObjCLookupAction::Stop.
+  bool lookupInContainers(ObjCContainerVisitor Visit,
+                          const ObjCCategoryDecl *Category = nullptr) const;
 
   // Lookup a method. First, we search locally. If a method isn't
   // found, we search referenced protocols and class categories.
