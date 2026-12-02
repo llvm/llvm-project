@@ -20492,11 +20492,18 @@ SDValue DAGCombiner::visitFDIV(SDNode *N) {
         AddToWorklist(RV.getNode());
         return DAG.getNode(ISD::FMUL, DL, VT, N0, RV);
       }
-    } else if (N1.getOpcode() == ISD::FMUL) {
+    } else if (N1.getOpcode() == ISD::FMUL || N1.getOpcode() == ISD::FADD) {
       // Look through an FMUL. Even though this won't remove the FDIV directly,
       // it's still worthwhile to get rid of the FSQRT if possible.
       SDValue Sqrt, Y;
-      if (N1.getOperand(0).getOpcode() == ISD::FSQRT) {
+      if (N1.getOpcode() == ISD::FADD) {
+        // Match a special-case: we convert sqrt(Z) * 2.0 into fadd.
+        if (N1.getOperand(0) == N1.getOperand(1) &&
+            N1.getOperand(0).getOpcode() == ISD::FSQRT) {
+          Sqrt = N1.getOperand(0);
+          Y = DAG.getConstantFP(2.0, SDLoc(N1), VT);
+        }
+      } else if (N1.getOperand(0).getOpcode() == ISD::FSQRT) {
         Sqrt = N1.getOperand(0);
         Y = N1.getOperand(1);
       } else if (N1.getOperand(1).getOpcode() == ISD::FSQRT) {
