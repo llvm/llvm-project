@@ -170,8 +170,13 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       {G_UADDSAT, G_SADDSAT, G_USUBSAT, G_SSUBSAT, G_SSHLSAT, G_USHLSAT})
       .lower();
 
+  LegalityPredicate ShiftAmtSameTypePred = [](const LegalityQuery &Query) {
+    return Query.Types[0] == Query.Types[1];
+  };
   getActionDefinitionsBuilder({G_SHL, G_ASHR, G_LSHR})
       .legalFor({{sXLen, sXLen}})
+      .legalIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
+                   ShiftAmtSameTypePred))
       .customFor(ST.is64Bit(), {{s32, s32}})
       .widenScalarToNextPow2(0)
       .clampScalar(1, sXLen, sXLen)
@@ -240,7 +245,7 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .legalIf(all(isScalar(0), isScalar(1), scalarNarrowerThan(0, XLen + 1)))
       // Wider ones (i128/f128, or f64/i64 on RV32) are split into XLen pieces.
       .narrowScalarIf(all(isScalar(0), isScalar(1), scalarWiderThan(0, XLen)),
-                      LegalizeMutations::changeTo(0, sXLen));
+                      LegalizeMutations::changeTo(0, iXLen));
 
   auto &BSWAPActions = getActionDefinitionsBuilder(G_BSWAP);
   if (ST.hasStdExtZbb() || ST.hasStdExtZbkb())
@@ -519,6 +524,7 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
   if (ST.hasStdExtZmmul()) {
     getActionDefinitionsBuilder(G_MUL)
         .legalFor({sXLen})
+        .legalIf(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST))
         .widenScalarToNextPow2(0)
         .clampScalar(0, sXLen, sXLen);
 
@@ -532,6 +538,7 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
   } else {
     getActionDefinitionsBuilder(G_MUL)
         .libcallFor({sXLen, sDoubleXLen})
+        .legalIf(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST))
         .widenScalarToNextPow2(0)
         .clampScalar(0, sXLen, sDoubleXLen);
 
@@ -543,25 +550,28 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
         // the low bits for the mul result and high bits to do the overflow
         // check.
         .widenScalarIf(typeIs(0, sXLen),
-                       LegalizeMutations::changeTo(0, sDoubleXLen))
+                       LegalizeMutations::changeTo(0, LLT::integer(2 * XLen)))
         .lower();
   }
 
   if (ST.hasStdExtM()) {
     getActionDefinitionsBuilder({G_SDIV, G_UDIV, G_UREM})
         .legalFor({sXLen})
+        .legalIf(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST))
         .customFor({s32})
         .libcallFor({sDoubleXLen})
         .clampScalar(0, s32, sDoubleXLen)
         .widenScalarToNextPow2(0);
     getActionDefinitionsBuilder(G_SREM)
         .legalFor({sXLen})
+        .legalIf(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST))
         .libcallFor({sDoubleXLen})
         .clampScalar(0, sXLen, sDoubleXLen)
         .widenScalarToNextPow2(0);
   } else {
     getActionDefinitionsBuilder({G_UDIV, G_SDIV, G_UREM, G_SREM})
         .libcallFor({sXLen, sDoubleXLen})
+        .legalIf(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST))
         .clampScalar(0, sXLen, sDoubleXLen)
         .widenScalarToNextPow2(0);
   }
@@ -826,8 +836,7 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
   auto &SplatActions =
       getActionDefinitionsBuilder(G_SPLAT_VECTOR)
           .legalIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
-                       typeIs(1, sXLen)))
-          .customIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST), typeIs(1, s1)));
+                       typeIs(1, sXLen)));
   // Handle case of s64 element vectors on RV32. If the subtarget does not have
   // f64, then try to lower it to G_SPLAT_VECTOR_SPLIT_64_VL. If the subtarget
   // does have f64, then we don't know whether the type is an f64 or an i64,
@@ -843,6 +852,8 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       SplatActions.customIf(all(
           typeInSet(0, {nxv1s64, nxv2s64, nxv4s64, nxv8s64}), typeIs(1, s64)));
   }
+  SplatActions.customIf(
+      all(typeIsLegalBoolVec(0, BoolVecTys, ST), typeIs(1, s1)));
 
   SplatActions.clampScalar(1, sXLen, sXLen);
 
