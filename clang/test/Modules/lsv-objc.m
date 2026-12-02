@@ -53,6 +53,11 @@ module M {
 + (void)subProtocolClassMethod;
 @end
 
+@protocol ExtensionProtocol
+- (void)extensionProtocolMethod;
++ (void)extensionProtocolClassMethod;
+@end
+
 @interface MyObject <SubProtocol> {
 @public
   int interfaceIvar;
@@ -87,7 +92,7 @@ module M {
 + (void)extraCategoryClassMethod;
 @end
 
-@interface MyObject () {
+@interface MyObject () <ExtensionProtocol> {
 @public
   int extensionIvar;
 }
@@ -119,6 +124,7 @@ static inline void test_typed_instance_A(MyObject *object) {
   [object extraProtocolMethod];
   object.baseProtocolProperty = 0;
   object.extraProtocolProperty = 0;
+  [object extensionProtocolMethod];
 }
 
 static inline void test_typed_class_A(void) {
@@ -133,6 +139,7 @@ static inline void test_typed_class_A(void) {
   [MyObject baseProtocolClassMethod];
   [MyObject subProtocolClassMethod];
   [MyObject extraProtocolClassMethod];
+  [MyObject extensionProtocolClassMethod];
 }
 
 static inline void test_id_A(id object) {
@@ -211,6 +218,7 @@ static inline void test_typed_instance_B(MyObject *object) {
   [object extraProtocolMethod]; // expected-warning {{instance method '-extraProtocolMethod' not found}}
   // expected-note@MyObject.h:* {{receiver is instance of class declared here}}
   object.baseProtocolProperty = 0;
+  [object extensionProtocolMethod]; // expected-warning {{'MyObject' may not respond to 'extensionProtocolMethod'}}
 }
 
 static inline void test_typed_class_B(void) {
@@ -223,6 +231,7 @@ static inline void test_typed_class_B(void) {
   [MyObject baseProtocolClassMethod];
   [MyObject subProtocolClassMethod];
   [MyObject extraProtocolClassMethod]; // expected-warning {{class method '+extraProtocolClassMethod' not found}}
+  [MyObject extensionProtocolClassMethod]; // expected-warning {{class method '+extensionProtocolClassMethod' not found (return type defaults to 'id')}}
 }
 
 static inline void test_id_B(id object) {
@@ -320,6 +329,7 @@ void test_typed_instance(MyObject *object) {
   object.baseProtocolProperty = 0;
   object.extraProtocolProperty = 0; // expected-error {{property 'extraProtocolProperty' not found on object of type 'MyObject *'}}
   // expected-note@MyObject.h:* {{'baseProtocolProperty' declared here}}
+  [object extensionProtocolMethod]; // expected-warning {{'MyObject' may not respond to 'extensionProtocolMethod'}}
 }
 
 void test_typed_class(void) {
@@ -334,6 +344,7 @@ void test_typed_class(void) {
   [MyObject baseProtocolClassMethod];
   [MyObject subProtocolClassMethod];
   [MyObject extraProtocolClassMethod]; // expected-warning {{class method '+extraProtocolClassMethod' not found}}
+  [MyObject extensionProtocolClassMethod]; // expected-warning {{class method '+extensionProtocolClassMethod' not found (return type defaults to 'id')}}
 }
 
 void test_id(id object) {
@@ -425,6 +436,7 @@ void test_typed_instance(MyObject *object) {
   [object extraProtocolMethod];
   object.baseProtocolProperty = 0;
   object.extraProtocolProperty = 0;
+  [object extensionProtocolMethod];
 }
 
 void test_typed_class(void) {
@@ -439,6 +451,7 @@ void test_typed_class(void) {
   [MyObject baseProtocolClassMethod];
   [MyObject subProtocolClassMethod];
   [MyObject extraProtocolClassMethod];
+  [MyObject extensionProtocolClassMethod];
 }
 
 void test_id(id object) {
@@ -530,6 +543,7 @@ void test_typed_instance(MyObject *object) {
   [object extraProtocolMethod];
   object.baseProtocolProperty = 0;
   object.extraProtocolProperty = 0;
+  [object extensionProtocolMethod];
 }
 
 void test_typed_class(void) {
@@ -544,6 +558,7 @@ void test_typed_class(void) {
   [MyObject baseProtocolClassMethod];
   [MyObject subProtocolClassMethod];
   [MyObject extraProtocolClassMethod];
+  [MyObject extensionProtocolClassMethod];
 }
 
 void test_id(id object) {
@@ -635,6 +650,7 @@ void test_typed_instance(MyObject *object) {
   [object extraProtocolMethod];
   object.baseProtocolProperty = 0;
   object.extraProtocolProperty = 0;
+  [object extensionProtocolMethod];
 }
 
 void test_typed_class(void) {
@@ -649,6 +665,7 @@ void test_typed_class(void) {
   [MyObject baseProtocolClassMethod];
   [MyObject subProtocolClassMethod];
   [MyObject extraProtocolClassMethod];
+  [MyObject extensionProtocolClassMethod];
 }
 
 void test_id(id object) {
@@ -740,6 +757,7 @@ void test_typed_instance(MyObject *object) {
   [object extraProtocolMethod];
   object.baseProtocolProperty = 0;
   object.extraProtocolProperty = 0;
+  [object extensionProtocolMethod];
 }
 
 void test_typed_class(void) {
@@ -754,6 +772,7 @@ void test_typed_class(void) {
   [MyObject baseProtocolClassMethod];
   [MyObject subProtocolClassMethod];
   [MyObject extraProtocolClassMethod];
+  [MyObject extensionProtocolClassMethod];
 }
 
 void test_id(id object) {
@@ -851,6 +870,7 @@ void test_typed_instance(MyObject *object) {
   object.baseProtocolProperty = 0;
   object.extraProtocolProperty = 0; // expected-error {{property 'extraProtocolProperty' not found on object of type 'MyObject *'}}
   // expected-note@MyObject.h:* {{'baseProtocolProperty' declared here}}
+  [object extensionProtocolMethod]; // expected-warning {{'MyObject' may not respond to 'extensionProtocolMethod'}}
 }
 
 void test_typed_class(void) {
@@ -865,6 +885,7 @@ void test_typed_class(void) {
   [MyObject baseProtocolClassMethod];
   [MyObject subProtocolClassMethod];
   [MyObject extraProtocolClassMethod]; // expected-warning {{class method '+extraProtocolClassMethod' not found}}
+  [MyObject extensionProtocolClassMethod]; // expected-warning {{class method '+extensionProtocolClassMethod' not found (return type defaults to 'id')}}
 }
 
 void test_id(id object) {
