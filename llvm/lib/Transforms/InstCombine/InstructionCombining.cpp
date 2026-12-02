@@ -3387,6 +3387,44 @@ static Instruction *foldGEPOfPhi(GetElementPtrInst &GEP, PHINode *PN,
   return NewGEP;
 }
 
+/// Return true if a `nusw` GEP has non-negative indices and every non-zero step
+/// produces a non-negative offset in the pointer index type, so `nuw` can be
+/// inferred.
+static bool canInferGEPNUWFromNUSW(const GetElementPtrInst &GEP,
+                                   const DataLayout &DL,
+                                   const SimplifyQuery &SQ) {
+  unsigned IdxWidth = DL.getIndexTypeSizeInBits(GEP.getType());
+  auto Query = SQ.getWithInstruction(&GEP);
+  for (gep_type_iterator GTI = gep_type_begin(GEP), GTE = gep_type_end(GEP);
+       GTI != GTE; ++GTI) {
+    Value *Idx = GTI.getOperand();
+    if (match(Idx, m_Zero()))
+      continue;
+
+    if (!isKnownNonNegative(Idx, Query))
+      return false;
+
+    if (StructType *STy = GTI.getStructTypeOrNull()) {
+      uint64_t ElementIdx = cast<ConstantInt>(Idx)->getZExtValue();
+      uint64_t FieldOffset =
+          DL.getStructLayout(STy)->getElementOffset(ElementIdx);
+      if (APInt(IdxWidth, FieldOffset, /*isSigned=*/false,
+                /*implicitTrunc=*/true)
+              .isNegative())
+        return false;
+      continue;
+    }
+
+    TypeSize Stride = GTI.getSequentialElementStride(DL);
+    if (Stride.isScalable() ||
+        APInt(IdxWidth, Stride.getFixedValue(), /*isSigned=*/false,
+              /*implicitTrunc=*/true)
+            .isNegative())
+      return false;
+  }
+  return true;
+}
+
 Instruction *InstCombinerImpl::visitGetElementPtrInst(GetElementPtrInst &GEP) {
   Value *PtrOp = GEP.getOperand(0);
   SmallVector<Value *, 8> Indices(GEP.indices());
@@ -3635,9 +3673,7 @@ Instruction *InstCombinerImpl::visitGetElementPtrInst(GetElementPtrInst &GEP) {
 
   // nusw + nneg -> nuw
   if (GEP.hasNoUnsignedSignedWrap() && !GEP.hasNoUnsignedWrap() &&
-      all_of(GEP.indices(), [&](Value *Idx) {
-        return isKnownNonNegative(Idx, SQ.getWithInstruction(&GEP));
-      })) {
+      canInferGEPNUWFromNUSW(GEP, DL, SQ)) {
     GEP.setNoWrapFlags(GEP.getNoWrapFlags() | GEPNoWrapFlags::noUnsignedWrap());
     return &GEP;
   }
