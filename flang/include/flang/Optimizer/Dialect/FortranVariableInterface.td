@@ -377,4 +377,44 @@ def fir_FortranObjectLoadOpInterface
   ];
 }
 
+def fir_FortranObjectStoreOpInterface
+    : OpInterface<"FortranObjectStoreOpInterface"> {
+  let description = [{
+    Interface for operations that store values into memory. It names the
+    bits an operation stores and the operands that receive them. The source
+    is an SSA operand, one dereference of an operand or symbol, a symbol's
+    address, or a source the operation cannot name. For example:
+    ```
+    // {Operand, %v} -> {%p}
+    fir.store %v to %p : !fir.ref<i32>
+    // {Operand | Contents, %x} -> {%y}
+    fir.copy %x to %y : !fir.ref<!t>, !fir.ref<!t>
+    ```
+    This is the storing counterpart of `FortranObjectLoadOpInterface`. It
+    lets an analysis tell an operand whose value may reach memory, e.g. an
+    address that escapes, from an operand that is only used to access
+    memory.
+
+    An operation reports every value that it stores, including the values
+    that a procedure it calls may store, e.g. a final subroutine that an
+    assignment calls. Bits computed from the value of an operand, e.g. an
+    address at an offset from it, have that operand as their source.
+    One dereference of a descriptor is the data that it describes.
+    Other bits have an unknown source, e.g. the data of a descriptor in memory,
+    which is two dereferences of its address, or a descriptor
+    that the operation builds for memory that it allocates, even
+    if its bounds come from an operand. `fir::getDataSource` gives the source
+    of the data of a Fortran entity. A location names the operand that
+    identifies the memory receiving the bits, e.g. the address of
+    `fir.store` or the variable on the left-hand side of `hlfir.assign`.
+  }];
+  let cppNamespace = "::fir";
+
+  let methods = [
+    InterfaceMethod<"Appends each value stored by this operation.",
+      "void", "getStoredValues",
+      (ins "::llvm::SmallVectorImpl<::fir::StoredValue> &":$stored)>,
+  ];
+}
+
 #endif  // FORTRANVARIABLEINTERFACE
