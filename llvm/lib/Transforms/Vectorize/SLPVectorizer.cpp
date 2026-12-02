@@ -3873,10 +3873,6 @@ private:
     /// its original width.
     SmallDenseMap<const TreeEntry *, std::pair<uint64_t, bool>> MinBWs;
 
-    // A set to determine if the wrap flags for users of I need to be removed
-    // during the minbitwidth analysis.
-    SmallPtrSet<Instruction *, 8> WrapFlagUsers;
-
     /// Final size of the reduced vector, if the current graph represents the
     /// input for the reduction and it was possible to narrow the size of the
     /// reduction.
@@ -3988,7 +3984,6 @@ private:
       CompressEntryToData.clear();
       PairedDivisions.clear();
       MinBWs.clear();
-      WrapFlagUsers.clear();
       ReductionBitWidth = 0;
       BaseGraphSize = 1;
       CastMaxMinBWSizes.reset();
@@ -27526,14 +27521,6 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
   // run, so moving the body into the fast-path block is safe, and the
   // dominator tree is updated for the rest of the run.
   versionBlocksForRuntimeChecks();
-
-  // Clear wrap flags before emitting vector code
-  for (Instruction *I : Candidate.WrapFlagUsers) {
-    assert(isa<OverflowingBinaryOperator>(I) &&
-           "Expected overflowing binary operator");
-    I->dropPoisonGeneratingAnnotations();
-  }
-
   if (ReductionRoot)
     Builder.SetInsertPoint(ReductionRoot->getIterator());
   else
@@ -27935,8 +27922,6 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
               Ex = EE;
             } else {
               auto *CloneInst = Inst->clone();
-              if (Candidate.WrapFlagUsers.contains(Inst))
-                Candidate.WrapFlagUsers.insert(CloneInst);
               CloneInst->insertBefore(Inst->getIterator());
               if (Inst->hasName())
                 CloneInst->takeName(Inst);
@@ -28096,14 +28081,6 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
             isReductionTree() && none_of(Scalar->users(), [&](llvm::User *U) {
               return Candidate.UserIgnoreSet.contains(U);
             });
-        for (llvm::User *U : Scalar->users()) {
-          auto *UI = dyn_cast<Instruction>(U);
-          if (!UI || !isa<OverflowingBinaryOperator>(UI))
-            continue;
-          if (!Candidate.WrapFlagUsers.contains(UI))
-            continue;
-          UI->dropPoisonGeneratingAnnotations();
-        }
         Scalar->replaceAllUsesWith(NewInst);
         if (NeedsProtection)
           if (auto *I = dyn_cast<Instruction>(NewInst))
@@ -28227,19 +28204,12 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
           User->replaceAllUsesWith(NewInst);
           eraseInstruction(cast<Instruction>(User));
         } else {
-          if (isa<OverflowingBinaryOperator>(UserI) &&
-              Candidate.WrapFlagUsers.contains(UserI))
-            UserI->dropPoisonGeneratingAnnotations();
           User->replaceUsesOfWith(Scalar, NewInst);
         }
       }
     } else {
       Builder.SetInsertPoint(F->getEntryBlock().begin());
       Value *NewInst = ExtractAndExtendIfNeeded(Vec);
-      if (auto *UserI = dyn_cast<Instruction>(User);
-          UserI && isa<OverflowingBinaryOperator>(UserI) &&
-          Candidate.WrapFlagUsers.contains(UserI))
-        UserI->dropPoisonGeneratingAnnotations();
       User->replaceUsesOfWith(Scalar, NewInst);
     }
 
@@ -31161,7 +31131,11 @@ void BoUpSLP::computeMinimumValueSizes() {
       Candidate.MinBWs.try_emplace(TE, std::min(OriginalWidth, MaxBitWidth),
                                    IsSignedEntry(*TE));
     }
-    Candidate.WrapFlagUsers.insert_range(PendingWrapFlagUsers);
+    for (Instruction *I : PendingWrapFlagUsers) {
+      assert(isa<OverflowingBinaryOperator>(I) &&
+            "Expected overflowing operator.");
+      I->dropPoisonGeneratingAnnotations();
+    }
   }
 }
 
