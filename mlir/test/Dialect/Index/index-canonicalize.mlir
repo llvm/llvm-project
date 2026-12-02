@@ -739,3 +739,11 @@ func.func @casts_to_index() -> index {
   %1 = index.casts %0 : i48 to index
   return %1 : index
 }
+
+// CHECK-LABEL: @sub_self
+func.func @sub_self(%arg0: index) -> index {
+  %0 = index.sub %arg0, %arg0
+  // CHECK: %[[ZERO:.*]] = index.constant 0
+  // CHECK-NEXT: return %[[ZERO]]
+  return %0 : index
+}
