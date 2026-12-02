@@ -18,7 +18,7 @@ from functools import wraps
 from typing import Any, ClassVar
 
 from ... import ir
-from .common import DSLRuntimeError, DSLUserCodeError, active_dsl
+from .common import DSLRuntimeError, DSLUserCodeError, active_dsl, in_trace
 from .diagnostics import DiagId
 from .plugin import DecoratorPlugin, PluginSet
 
@@ -64,26 +64,22 @@ class BaseDSL:
             )
         if isinstance(record, PluginSet):
             for plugin in record.decorators:
-                for name, decorator in plugin.decorators(cls).items():
-                    if name in cls.__dict__:
-                        continue  # the class defines its own on purpose
-                    inherited = next(
-                        (
-                            k.__dict__[name]
-                            for k in cls.__mro__[1:]
-                            if name in k.__dict__
-                        ),
-                        None,
+                name = plugin.decorator_name
+                if name in cls.__dict__:
+                    continue  # the class defines its own on purpose
+                inherited = next(
+                    (k.__dict__[name] for k in cls.__mro__[1:] if name in k.__dict__),
+                    None,
+                )
+                if inherited is not None and not getattr(
+                    getattr(inherited, "__func__", None), "_plugin_decorator", False
+                ):
+                    raise DSLRuntimeError(
+                        f"`{type(plugin).__name__}` adds a decorator `@{name}`, but "
+                        f"`{name}` is already a `BaseDSL` attribute; pick another "
+                        "`decorator_name`"
                     )
-                    if inherited is not None and not getattr(
-                        getattr(inherited, "__func__", None), "_plugin_decorator", False
-                    ):
-                        raise DSLRuntimeError(
-                            f"`{type(plugin).__name__}` adds a decorator `@{name}`, but "
-                            f"`{name}` is already a `BaseDSL` attribute; pick another "
-                            "`decorator_name`"
-                        )
-                    setattr(cls, name, decorator)
+                setattr(cls, name, cls.make_decorator(name))
 
     def __init__(self, *, name: str) -> None:
         if not name:
@@ -151,14 +147,14 @@ class BaseDSL:
             )
         return jit_runner_decorator  # `@jit()`
 
-    @staticmethod
-    def make_decorator(kind: str) -> Any:
-        """A decorator for a plugin's ``decorators`` mapping. As a classmethod
-        it binds the class it is accessed through, a subclass included."""
+    @classmethod
+    def make_decorator(cls, kind: str) -> Any:
+        """The ``@kind`` decorator of a decorator plugin. As a classmethod it
+        binds the class it is accessed through, a subclass included."""
 
-        def decorator(cls: type["BaseDSL"], *args: Any, **kwargs: Any) -> Any:
-            location = cls.get_location_from_frame(inspect.currentframe().f_back)
-            return cls.jit_runner(cls, kind, location, *args, **kwargs)
+        def decorator(dsl_cls: type["BaseDSL"], *args: Any, **kwargs: Any) -> Any:
+            location = dsl_cls.get_location_from_frame(inspect.currentframe().f_back)
+            return dsl_cls.jit_runner(dsl_cls, kind, location, *args, **kwargs)
 
         decorator.__name__ = kind
         decorator._plugin_decorator = True
@@ -177,7 +173,8 @@ class BaseDSL:
 
     @classmethod
     def _dispatch_decorated(cls, func: Any, *args: Any, **kwargs: Any) -> Any:
-        """Dispatch through the decorator plugin, diagnosing a missing one."""
+        """Dispatch to the decorator plugin: ``launch`` inside a trace, ``call``
+        outside one. A missing plugin is diagnosed."""
         dsl = cls._get_dsl()
         kind = func._decorator_kind
         plugin = dsl.plugins.decorator(kind)
@@ -192,7 +189,9 @@ class BaseDSL:
                 plugin=f"the `{plugin_name}` plugin",
                 fix=f"plugins = PluginSet(decorators=[{plugin_name}()])",
             )
-        return plugin._dispatch(dsl, func, *args, **kwargs)
+        if in_trace():
+            return plugin.launch(dsl, func, *args, **kwargs)
+        return plugin.call(dsl, func, *args, **kwargs)
 
     # ===------------------------------------------------------------------===
     # Source Locations
@@ -289,16 +288,11 @@ class BaseDSL:
         func: Callable[..., Any],
         args: tuple[Any, ...],
         kwonlyargs: dict[str, Any],
-        sig: inspect.Signature,
-        arg_types: list[Any],
-        arg_attrs: list[Any],
         *,
         loc: Any = None,
     ) -> tuple[Any, ir.Block, Any]:
         """Build the entry op and run the Python body at its insertion point."""
-        func_op, entry_block = entry.generate_func_op(
-            name, list(arg_types), list(arg_attrs), loc=loc
-        )
+        func_op, entry_block = entry.generate_func_op(name, [], loc=loc)
         with ir.InsertionPoint(entry_block):
             result = func(*args, **kwonlyargs)
         return func_op, entry_block, result
@@ -325,7 +319,7 @@ class BaseDSL:
         module = ir.Module.create(loc=loc)
         with ir.InsertionPoint(module.body):
             func_op, entry_block, result = self.trace_body(
-                entry, function_name, func, args, kwonlyargs, sig, [], [], loc=loc
+                entry, function_name, func, args, kwonlyargs, loc=loc
             )
             if result is not None:
                 raise DSLUserCodeError(

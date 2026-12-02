@@ -11,12 +11,13 @@ inside that function. This layer has no dependency on a particular dialect.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+import keyword
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from ... import ir
-from .common import DSLRuntimeError, in_trace
+from .common import DSLRuntimeError
 
 if TYPE_CHECKING:
     from .dsl import BaseDSL
@@ -33,8 +34,9 @@ class Plugin:
     role: ClassVar[str] = ""
 
     def _unsupported(self, what: str) -> Any:
+        kind = f"a `{self.role}` plugin" if self.role else "a plugin"
         raise DSLRuntimeError(
-            f"`{type(self).__name__}` ({self.role or 'plugin'}) does not implement `{what}`"
+            f"`{type(self).__name__}` ({kind}) does not implement `{what}`"
         )
 
 
@@ -44,29 +46,26 @@ class DecoratorPlugin(Plugin):
     role: ClassVar[str] = "decorators"
     decorator_name: ClassVar[str] = "jit"
 
-    def decorators(self, dsl_cls: type) -> dict[str, Callable[..., Any]]:
-        """Map the plugin's decorator name to a class-bound decorator."""
-        return {self.decorator_name: dsl_cls.make_decorator(self.decorator_name)}
-
-    def _dispatch(self, dsl: BaseDSL, func: Any, *args: Any, **kwargs: Any) -> Any:
-        """Dispatch to ``launch`` inside a trace, or ``call`` outside one."""
-        if in_trace():
-            return self.launch(dsl, func, *args, **kwargs)
-        return self.call(dsl, func, *args, **kwargs)
-
     def call(self, dsl: BaseDSL, func: Any, *args: Any, **kwargs: Any) -> Any:
+        """Runs when a decorated function is called outside a trace. The
+        default traces ``func`` into a new module; the result is the call's."""
         return dsl.run(self, func, *args, **kwargs)
 
     def launch(self, dsl: BaseDSL, func: Any, *args: Any, **kwargs: Any) -> Any:
-        """Inline a decorated helper into the active trace."""
+        """Runs when a decorated function is called inside a trace. The
+        default inlines the body: it calls ``func`` at the insertion point."""
         return func(*args, **kwargs)
 
     def generate_func_op(
-        self, name: str, arg_types: list[Any], arg_attrs: list[Any], loc: Any = None
+        self, name: str, arg_types: list[Any], loc: Any = None
     ) -> tuple[Any, ir.Block]:
+        """Runs once per trace, before the body. Create the function op ``name``
+        taking ``arg_types``; return it and its entry block."""
         return self._unsupported("generate_func_op")
 
     def generate_return(self, op: Any, values: list[Any], loc: Any = None) -> None:
+        """Runs once per trace, after the body, at the end of the entry
+        block. Create the terminator of ``op`` that returns ``values``."""
         self._unsupported("generate_return")
 
 
@@ -94,8 +93,15 @@ class PluginSet:
                     "PluginSet.decorators takes DecoratorPlugin instances"
                 )
             kind = plugin.decorator_name
-            if not kind:
-                raise DSLRuntimeError("a decorator plugin needs a decorator_name")
+            if not (
+                isinstance(kind, str)
+                and kind.isidentifier()
+                and not keyword.iskeyword(kind)
+            ):
+                raise DSLRuntimeError(
+                    f"`{type(plugin).__name__}.decorator_name` must be a Python "
+                    f"identifier, not {kind!r}"
+                )
             if kind in seen_decorator_names:
                 raise DSLRuntimeError(f"a record has more than one @{kind} decorator")
             seen_decorator_names.add(kind)
