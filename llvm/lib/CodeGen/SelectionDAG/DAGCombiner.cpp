@@ -26249,6 +26249,13 @@ static SDValue scalarizeSubByteExtract(SDNode *ExtElt, SelectionDAG &DAG,
   if (!WordBits)
     return SDValue();
 
+  // A word is poison if any source element in it is poison, but the extract
+  // only depends on the element it reads. Freeze the source if a word can
+  // hold more than one source element.
+  SDValue Src = Vec.getOperand(0);
+  if (Src.getScalarValueSizeInBits() < WordBits)
+    Src = DAG.getFreeze(Src, UndefPoisonKind::PoisonOnly);
+
   EVT IdxVT = Idx.getValueType();
   EVT WordVT = EVT::getIntegerVT(Ctx, WordBits);
   unsigned EltsPerWord = WordBits / EltBits;
@@ -26257,7 +26264,7 @@ static SDValue scalarizeSubByteExtract(SDNode *ExtElt, SelectionDAG &DAG,
   if (WordBits == VecBits) {
     // An out of range index is poison for both the extract and the shift, so
     // the index needs no masking here.
-    Word = DAG.getBitcast(WordVT, Vec);
+    Word = DAG.getBitcast(WordVT, Src);
     IdxInWord = Idx;
   } else {
     EVT WordsVT = EVT::getVectorVT(Ctx, WordVT, VecBits / WordBits);
@@ -26265,7 +26272,7 @@ static SDValue scalarizeSubByteExtract(SDNode *ExtElt, SelectionDAG &DAG,
         ISD::SRL, DL, IdxVT, Idx,
         DAG.getShiftAmountConstant(Log2_32(EltsPerWord), IdxVT, DL));
     Word = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL, WordVT,
-                       DAG.getBitcast(WordsVT, Vec), WordIdx);
+                       DAG.getBitcast(WordsVT, Src), WordIdx);
     IdxInWord = DAG.getNode(ISD::AND, DL, IdxVT, Idx,
                             DAG.getConstant(EltsPerWord - 1, DL, IdxVT));
   }
