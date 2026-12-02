@@ -1168,7 +1168,8 @@ static bool collectStrideLimits(const StencilDecomposition &D,
 
   for (const auto &[Stride, Coeff] : D.Coefficients) {
     APInt Limit = *OffsetLimit;
-    if (const auto *It = D.SExtLimits.find(Stride); It != D.SExtLimits.end())
+    const auto *It = D.SExtLimits.find(Stride);
+    if (It != D.SExtLimits.end())
       Limit = APIntOps::smin(Limit, APInt(BitWidth, It->second));
     const SCEV *LimitExpr = SE.getConstant(Limit);
     if (SE.isKnownNonPositive(Stride) ||

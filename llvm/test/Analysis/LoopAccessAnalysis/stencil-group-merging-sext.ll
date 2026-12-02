@@ -987,6 +987,12 @@ exit:
 ;; Test 8: offsets {0, sext(s), sext(4+4*s) + sext(2*s)}.
 ;;   sext(4+4*s): s <= 536870910 (chosen)
 ;;   sext(2*s):   s <= 1073741823
+;; The offsets as the merge sees them:
+;;   without the split:  0   A   B + C   (A, B, C are the three sexts)
+;;   with the split:     0   s   4 + 6*s
+;; Without the split, A, B and C are unrelated. Each needs a check, and
+;; the merge cannot tell if A or B + C is higher. So merging is not worth it.
+;; With the split, only s needs a check, and 4 + 6*s is the highest.
 define void @sext_two_limits_in_one_offset(ptr %src, ptr %dst0, ptr %dst1, i32 %s, i64 %n) {
 ; MERGE-LABEL: 'sext_two_limits_in_one_offset'
 ; MERGE-NEXT:    loop:
@@ -1284,6 +1290,15 @@ exit:
 ;;   sext(s+t):      s, t <= 1073741823
 ;;   sext(-1-(s+t)): s, t <= 1073741823
 ;;   sext(2*s-t):    s, t <= 1073741824
+;; The offsets as the merge sees them:
+;;   without the split:  1+A     B   C   D        E   (A to E are the sexts)
+;;   with the split:     1+s+t   s   t   -1-s-t   2*s-t
+;; Without the split, A to E are unrelated. Each needs a check, and the
+;; merge cannot tell which offset is lowest or highest. So merging is not
+;; worth it.
+;; With the split, only s and t need checks. -1-s-t is the lowest.
+;; The highest is 1+s+t or 2*s-t, depending on s and t, so High is the
+;; umax of these two.
 define void @sext_two_strides_star(ptr %src, ptr %dst0, ptr %dst1, i32 %s, i32 %t, i64 %n) {
 ; MERGE-LABEL: 'sext_two_strides_star'
 ; MERGE-NEXT:    loop:
