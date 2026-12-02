@@ -210,7 +210,8 @@ constexpr auto idVariable{construct<IdVariable>(scalarIntVariable)};
 //         SIZE = scalar-int-variable
 constexpr auto endLabel{construct<EndLabel>(label)};
 constexpr auto eorLabel{construct<EorLabel>(label)};
-TYPE_PARSER(first(construct<IoControlSpec>("UNIT =" >> ioUnit),
+TYPE_PARSER(first(construct<IoControlSpec>(
+                      applyFunction(IoUnitWithKeyword, "UNIT =" >> ioUnit)),
     construct<IoControlSpec>("FMT =" >> format),
     construct<IoControlSpec>("NML =" >> name),
     construct<IoControlSpec>(

@@ -195,7 +195,7 @@ page](https://llvm.org/releases/).
   `REWIND`, `FLUSH`, or `WAIT` statement, as the standard requires
   (e.g. F2023 C1204). A statement such as `OPEN(IOSTAT=ios, 10)`, which was
   accepted silently, is now an error; write `OPEN(10, IOSTAT=ios)` or
-  `OPEN(IOSTAT=ios, UNIT=10)` instead.
+  `OPEN(IOSTAT=ios, UNIT=10)` instead. No option restores the old behavior.
   A `READ` or `WRITE` statement in which `UNIT=` is followed by a format or
   namelist group name without `FMT=` or `NML=`, such as `WRITE(UNIT=6, *)`,
   is still accepted, and now gets a portability warning under `-pedantic`

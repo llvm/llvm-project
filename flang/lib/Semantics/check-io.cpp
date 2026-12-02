@@ -787,9 +787,13 @@ static void CheckUnitPosition(
 
 template <typename STMT>
 static void CheckFormatPosition(const STMT &stmt, SemanticsContext &context) {
-  // F'2023 C1218, C1219: accepted as an extension
+  // F2023 C1218, C1219: accepted as an extension
   if (stmt.iounit && stmt.iounit->hasUnitKeyword) {
-    context.Warn(common::LanguageFeature::PositionalFormatAfterUnitKeyword,
+    parser::CharBlock at{parser::FindSourceLocation(*stmt.iounit)};
+    if (at.empty()) { // UNIT=* has no source location of its own
+      at = *context.location();
+    }
+    context.Warn(common::LanguageFeature::PositionalFormatAfterUnitKeyword, at,
         "A format or namelist group name without FMT= or NML= should not follow UNIT="_port_en_US);
   }
 }
