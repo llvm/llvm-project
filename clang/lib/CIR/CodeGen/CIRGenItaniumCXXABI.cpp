@@ -921,36 +921,40 @@ void CIRGenItaniumRTTIBuilder::buildVTablePointer(mlir::Location loc,
   CIRGenBuilderTy &builder = cgm.getBuilder();
   const char *vTableName = vTableClassNameForType(cgm, ty);
 
-  // Check if the alias exists. If it doesn't, then get or create the global.
-  if (cgm.getLangOpts().RelativeCXXABIVTables) {
-    cgm.errorNYI("buildVTablePointer: isRelativeLayout");
-    return;
-  }
+  SmallVector<mlir::Attribute, 4> offsets{builder.getI32IntegerAttr(2)};
 
-  mlir::Type vtableGlobalTy = builder.getPointerTo(builder.getUInt8PtrTy());
-  llvm::Align align = cgm.getDataLayout().getABITypeAlign(vtableGlobalTy);
-  cir::GlobalOp vTable = cgm.createOrReplaceCXXRuntimeVariable(
-      loc, vTableName, vtableGlobalTy, cir::GlobalLinkageKind::ExternalLinkage,
-      CharUnits::fromQuantity(align));
-  // Note: createOrReplaceCXXRuntimeVariable isn't exactly what classic-codegen
-  // does here: it just does a getOrInsertGlobal at the module level. However,
-  // the above function does MOST of what we want, except it sets the global as
-  // constant, when we don't want that.  So set it here instead.
-  vTable.setConstant(false);
-
-  // The vtable address point is 2.
-  mlir::Attribute field{};
-  if (cgm.getLangOpts().RelativeCXXABIVTables) {
-    cgm.errorNYI("buildVTablePointer: isRelativeLayout");
+  // Classic codegen uses the alias of the vtable if there is one in this TU,
+  // which is the case when compiling the runtime library itself. Its global
+  // is the equivalent here, so address the address point inside of it.
+  cir::GlobalOp vTable;
+  if (cgm.getLangOpts().RelativeCXXABIVTables)
+    vTable = dyn_cast_if_present<cir::GlobalOp>(cgm.getGlobalValue(vTableName));
+  bool isAddressPoint =
+      vTable && mlir::isa<cir::RecordType>(vTable.getSymType());
+  if (isAddressPoint) {
+    // The first index is the vtable within the group.
+    offsets.insert(offsets.begin(), builder.getI32IntegerAttr(0));
   } else {
-    SmallVector<mlir::Attribute, 4> offsets{
-        cgm.getBuilder().getI32IntegerAttr(2)};
-    auto indices = mlir::ArrayAttr::get(builder.getContext(), offsets);
-    field = cgm.getBuilder().getGlobalViewAttr(cgm.getBuilder().getUInt8PtrTy(),
-                                               vTable, indices);
+    mlir::Type vtableGlobalTy =
+        cgm.getLangOpts().RelativeCXXABIVTables
+            ? mlir::Type(cir::ArrayType::get(builder.getSInt32Ty(), 0))
+            : mlir::Type(builder.getPointerTo(builder.getUInt8PtrTy()));
+    llvm::Align align = cgm.getDataLayout().getABITypeAlign(vtableGlobalTy);
+    vTable = cgm.createOrReplaceCXXRuntimeVariable(
+        loc, vTableName, vtableGlobalTy,
+        cir::GlobalLinkageKind::ExternalLinkage,
+        CharUnits::fromQuantity(align));
+    // Note: createOrReplaceCXXRuntimeVariable isn't exactly what
+    // classic-codegen does here: it just does a getOrInsertGlobal at the module
+    // level. However, the above function does MOST of what we want, except it
+    // sets the global as constant, when we don't want that.  So set it here
+    // instead.
+    vTable.setConstant(false);
   }
 
-  assert(field && "expected attribute");
+  auto indices = mlir::ArrayAttr::get(builder.getContext(), offsets);
+  mlir::Attribute field = builder.getGlobalViewAttr(
+      builder.getUInt8PtrTy(), vTable, indices, isAddressPoint);
   fields.push_back(field);
 }
 
