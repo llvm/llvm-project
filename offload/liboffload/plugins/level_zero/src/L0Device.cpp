@@ -414,11 +414,11 @@ Error L0DeviceTy::dataMemcpy3DImpl(const Copy3DDescTy &Copy,
   uint32_t SrcSlicePitch =
       static_cast<uint32_t>(std::min<size_t>(Copy.SrcSlicePitch, Max));
 
-  // A single slice is copied as a 2D region: fold the z offsets into the
-  // pointers instead of passing a nonzero z origin with a depth of one.
   void *DstPtr = Copy.DstPtr;
   const void *SrcPtr = Copy.SrcPtr;
   size_t DstZ = Copy.DstOffset[2], SrcZ = Copy.SrcOffset[2];
+
+  // For a single slice, move Z offsets into Src/Dst so the copy is 2D.
   if (Copy.Extent[2] == 1) {
     DstPtr = static_cast<char *>(DstPtr) + DstZ * Copy.DstSlicePitch;
     SrcPtr = static_cast<const char *>(SrcPtr) + SrcZ * Copy.SrcSlicePitch;
