@@ -2,11 +2,15 @@
 # See https://llvm.org/LICENSE.txt for license information.
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-"""Trace Python functions containing MLIR builders into verified modules.
+"""Trace Python functions into verified modules and hand them to a compiler.
 
-Python arguments specialize IR construction: the body receives them unchanged
-and returns None. A decorator plugin supplies the function op and terminator;
-builders in the body use the normal MLIR bindings and active insertion point.
+A parameter annotated with a DSL type, or given a DSL value, is a function
+argument: the body receives a DSL value over the block argument. Any other
+argument is a Python value that specializes IR construction. The body returns
+None or one DSL scalar. A decorator plugin supplies the function op and
+terminator; builders in the body use the normal MLIR bindings and active
+insertion point. A compiler plugin lowers the module through the passes of
+``BaseDSL.pipeline`` and runs it; without one a call only traces.
 """
 
 import inspect
@@ -18,6 +22,7 @@ from functools import wraps
 from typing import Any, ClassVar
 
 from ... import ir
+from ..types import typing as t
 from .common import DSLRuntimeError, DSLUserCodeError, active_dsl, in_trace
 from .diagnostics import DiagId
 from .plugin import DecoratorPlugin, PluginSet
@@ -55,6 +60,7 @@ class BaseDSL:
         A subclass without its own record inherits its parent's. A record on a
         subclass lists every decorator of its parents; to add one:
         ``PluginSet(decorators=[*Parent.plugins.decorators, Foo()])``.
+        The new record names the type ops and the compiler again to keep them.
         """
         super().__init_subclass__(**kwargs)
         record = cls.plugins
@@ -112,6 +118,10 @@ class BaseDSL:
         if "_dsl" not in cls.__dict__:
             cls._dsl = cls()
         return cls._dsl
+
+    def pipeline(self) -> list[str]:
+        """The passes that lower what the plugins of this DSL emit, in order."""
+        return []
 
     # ===------------------------------------------------------------------===
     # Decorator Lifecycle
@@ -240,6 +250,44 @@ class BaseDSL:
         bound_args.apply_defaults()
         return bound_args
 
+    def _convert_annotated_args(
+        self, sig: inspect.Signature, bound_args: inspect.BoundArguments
+    ) -> None:
+        """Convert the value of each parameter annotated with a DSL type to
+        that type, so that every function argument is a DSL value."""
+        for name, arg in bound_args.arguments.items():
+            param = sig.parameters[name]
+            dtype = param.annotation
+            if param.kind in (param.VAR_POSITIONAL, param.VAR_KEYWORD):
+                continue  # the value is a tuple or dict, not a scalar
+            if not isinstance(dtype, t.NumericMeta) or isinstance(arg, dtype):
+                continue
+            cause = None
+            # A family (`Integer`) names no dtype to convert a number to.
+            if not dtype.is_abstract:
+                try:
+                    value = dtype(arg)
+                except (DSLUserCodeError, ValueError, OverflowError) as e:
+                    cause = e
+                else:
+                    # A Python int must fit an integer dtype other than Boolean;
+                    # only an explicit `Int32(2**40)` wraps.
+                    changed = isinstance(arg, int) and value.value != arg
+                    if changed and issubclass(dtype, t.Integer) and dtype.width > 1:
+                        raise DSLUserCodeError(
+                            DiagId.TYPE_INT_LITERAL_OUT_OF_RANGE,
+                            value=arg,
+                            type=dtype.__name__,
+                        )
+                    bound_args.arguments[name] = value
+                    continue
+            raise DSLUserCodeError(
+                DiagId.ARG_ANNOTATION_MISMATCH,
+                arg_name=name,
+                expected=f"a `{dtype.__name__}`",
+                got=f"a `{type(arg).__name__}`",
+            ) from cause
+
     def _canonicalize_args(
         self, bound_args: inspect.BoundArguments
     ) -> tuple[tuple[Any, ...], dict[str, Any]]:
@@ -267,10 +315,13 @@ class BaseDSL:
                 values.extend(arg)
             elif kind is inspect.Parameter.VAR_KEYWORD:
                 for key in sorted(arg):
-                    values.extend((key, arg[key]))
+                    if not isinstance(arg[key], t.Numeric):
+                        values.extend((key, arg[key]))
             else:
                 values.append(arg)
         for arg in values:
+            if isinstance(arg, t.Numeric):
+                continue  # a function argument, not a specialization
             if isinstance(arg, type):
                 function_name = f"{function_name}_{arg.__name__}"
             elif isinstance(arg, (list, tuple)):
@@ -280,6 +331,54 @@ class BaseDSL:
         function_name = re.sub(r"0x[a-fA-F0-9]{8,16}", "", function_name)
         function_name = re.sub(r"[^a-zA-Z0-9_$.-]", "_", function_name)[:180]
         return self._name_mangling_prefix + function_name
+
+    # ===------------------------------------------------------------------===
+    # Function Arguments and Results
+    # ===------------------------------------------------------------------===
+
+    def generate_mlir_function_types(
+        self, args: tuple[Any, ...], kwonlyargs: dict[str, Any]
+    ) -> list[ir.Type]:
+        """The MLIR type of each function argument: one per DSL value."""
+        return [
+            type(arg).mlir_type
+            for arg in (*args, *kwonlyargs.values())
+            if isinstance(arg, t.Numeric)
+        ]
+
+    def generate_execution_arguments(
+        self, args: tuple[Any, ...], kwonlyargs: dict[str, Any], block: ir.Block
+    ) -> tuple[list[Any], dict[str, Any]]:
+        """The arguments of the traced body: each DSL value is rebuilt over
+        its block argument, each Python value is passed as is."""
+        block_args = iter(block.arguments)
+
+        def exec_arg(arg: Any) -> Any:
+            return type(arg)(next(block_args)) if isinstance(arg, t.Numeric) else arg
+
+        return (
+            [exec_arg(arg) for arg in args],
+            {name: exec_arg(arg) for name, arg in kwonlyargs.items()},
+        )
+
+    def _return_values(self, result: Any, sig: inspect.Signature) -> list[ir.Value]:
+        """The values the function returns for the body's result: None or one
+        DSL scalar."""
+        declared = sig.return_annotation
+        if result is None:
+            if declared not in (inspect.Signature.empty, None, type(None)):
+                raise DSLUserCodeError(
+                    DiagId.TYPE_RETURN_MISMATCH,
+                    got="`None` while it declares the return type "
+                    f"`{inspect.formatannotation(declared)}`",
+                )
+            return []
+        if not isinstance(result, t.Numeric):
+            raise DSLUserCodeError(
+                DiagId.TYPE_RETURN_MISMATCH,
+                got=f"a `{type(result).__name__}` from the body",
+            )
+        return [result.ir_value()]
 
     # ===------------------------------------------------------------------===
     # IR Tracing
@@ -292,13 +391,17 @@ class BaseDSL:
         func: Callable[..., Any],
         args: tuple[Any, ...],
         kwonlyargs: dict[str, Any],
+        arg_types: list[ir.Type],
         *,
         loc: Any = None,
     ) -> tuple[Any, ir.Block, Any]:
         """Build the entry op and run the Python body at its insertion point."""
-        func_op, entry_block = entry.generate_func_op(name, [], loc=loc)
+        func_op, entry_block = entry.generate_func_op(name, arg_types, loc=loc)
         with ir.InsertionPoint(entry_block):
-            result = func(*args, **kwonlyargs)
+            ir_args, ir_kwargs = self.generate_execution_arguments(
+                args, kwonlyargs, entry_block
+            )
+            result = func(*ir_args, **ir_kwargs)
         return func_op, entry_block, result
 
     def generate_original_ir(
@@ -310,29 +413,21 @@ class BaseDSL:
         kwonlyargs: dict[str, Any],
         sig: inspect.Signature,
         location: DSLLocation | None = None,
-    ) -> ir.Module:
-        """Trace one function into a fresh module and verify the completed IR."""
-        declared = sig.return_annotation
-        if declared not in (inspect.Signature.empty, None, type(None)):
-            raise DSLUserCodeError(
-                DiagId.TYPE_RETURN_MISMATCH,
-                got=f"the declared return type `{inspect.formatannotation(declared)}`",
-            )
+    ) -> tuple[ir.Module, Any]:
+        """Trace one function into a fresh verified module; return it and the
+        trace's Python result."""
         loc = self.get_ir_location(location)
         module = ir.Module.create(loc=loc)
         with ir.InsertionPoint(module.body):
+            types = self.generate_mlir_function_types(args, kwonlyargs)
             func_op, entry_block, result = self.trace_body(
-                entry, function_name, func, args, kwonlyargs, loc=loc
+                entry, function_name, func, args, kwonlyargs, types, loc=loc
             )
-            if result is not None:
-                raise DSLUserCodeError(
-                    DiagId.TYPE_RETURN_MISMATCH,
-                    got=f"a `{type(result).__name__}` from the body",
-                )
             with ir.InsertionPoint(entry_block):
-                entry.generate_return(func_op, [], loc=loc)
+                ret_values = self._return_values(result, sig)
+                entry.generate_return(func_op, ret_values, loc=loc)
         module.operation.verify()
-        return module
+        return module, result
 
     def run(
         self,
@@ -340,10 +435,13 @@ class BaseDSL:
         func: Callable[..., Any],
         *args: Any,
         **kwargs: Any,
-    ) -> None:
-        """Bind Python arguments, trace the function, and optionally print its IR."""
+    ) -> Any:
+        """Bind the arguments, trace the function, optionally print its IR,
+        then compile and run it through the compiler plugin. The result is a
+        DSL value holding a Python scalar; None without a compiler plugin."""
         sig = self._get_signature(func)
         bound = self._get_function_bound_args(sig, func.__name__, *args, **kwargs)
+        self._convert_annotated_args(sig, bound)
         args, kwargs = self._canonicalize_args(bound)
         # An SSA value from another context is not a Python specialization.
         # SSA operands passed between helpers inside a trace bypass this entry.
@@ -351,13 +449,13 @@ class BaseDSL:
             raise DSLUserCodeError(
                 DiagId.CALL_ARGUMENTS,
                 function_name=func.__name__,
-                detail="the host entry accepts only compile-time Python arguments",
+                detail="an SSA value of another trace cannot be an argument",
             )
         function_name = self.mangle_name(func.__name__, bound)
         with active_dsl(self), ir.Context() as ctx:
             ctx.enable_multithreading(False)
             with self.get_ir_location(func._decorator_location):
-                module = self.generate_original_ir(
+                module, result = self.generate_original_ir(
                     entry,
                     func,
                     function_name,
@@ -368,3 +466,16 @@ class BaseDSL:
                 )
                 if os.environ.get(f"{self.name}_PRINT_IR", "0") == "1":
                     print(module)
+                compiler = self.plugins.compiler
+                if compiler is None:
+                    return None  # the call only traces
+                result_type = None if result is None else type(result)
+                pipeline = "builtin.module(" + ",".join(self.pipeline()) + ")"
+                engine = compiler.compile_and_jit(module, pipeline)
+                jit_function = compiler.load(
+                    engine=engine,
+                    function_name=function_name,
+                    result_ctype=None if result_type is None else result_type.ctype,
+                )
+                raw = jit_function(*args, **kwargs)
+                return None if result_type is None else result_type(raw)

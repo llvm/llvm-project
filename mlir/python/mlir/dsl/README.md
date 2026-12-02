@@ -37,9 +37,86 @@ module {
 
 The Python argument specializes IR construction and is part of the function
 symbol. Calls to other decorated functions inside the body inline their
-builders into the active trace. Functions currently return `None`; no runtime
-arguments, compiler or execution engine are required. Emitting a print
-operation does not execute it.
+builders into the active trace. No compiler or execution engine is required.
+Emitting a print operation does not execute it.
+
+## Typed scalars
+
+A `type_ops` plugin gives the DSL scalar types. A parameter annotated with a
+type, or given a DSL value at the call, is a function argument; any other
+argument still specializes the trace. Operators on DSL values emit the ops the
+plugin chooses, and the scalar the body returns is the function result.
+
+The types are `Boolean`, `Int32`, `Int64`, `Float32` and `Float64`, with `+`,
+`-`, `*`, the comparisons and the conversions between them (`Float32(a)`). A
+Python number beside a DSL value is a `Boolean`, an `Int32` (`Int64` when it
+does not fit) or a `Float32`. Operands of different types convert to the wider
+one; an integer beside a float converts to the float of the wider width
+(`Int64 + Float32` is `Float64`). Operands that are both Python values fold in
+Python, a `Float32` at double precision.
+
+An annotation converts the argument at a call from Python, where a Python
+integer that does not fit an integer type is an error. A decorated function
+called inside a trace is inlined and receives its arguments unchanged. A return
+annotation is not applied to the result.
+
+The core names no dialect: a DSL with another `type_ops` plugin emits other ops
+for the same Python function. Without a compiler plugin the call only traces
+and returns `None`.
+
+## Execution
+
+A `compiler` plugin lowers the traced module with the passes the DSL lists in
+`pipeline()` and runs it. `execution_engine.Compiler` uses MLIR's pass manager
+and `ExecutionEngine`.
+
+```python
+from mlir.dsl import BaseDSL, PluginSet
+from mlir.dsl.plugins.compiler import execution_engine
+from mlir.dsl.plugins.decorators.jit import func
+from mlir.dsl.plugins.type_ops import UpstreamDialectTypeOps, arith
+from mlir.dsl.types.typing import Int32
+
+class CpuDSL(BaseDSL):
+    plugins = PluginSet(
+        type_ops=UpstreamDialectTypeOps(scalars=arith),
+        compiler=execution_engine.Compiler(),
+        decorators=[func.Jit()],
+    )
+
+    def pipeline(self):
+        return [
+            "convert-arith-to-llvm",
+            "convert-func-to-llvm",
+            "reconcile-unrealized-casts",
+        ]
+
+@CpuDSL.jit
+def scale(a: Int32, factor) -> Int32:
+    return a * factor + 1
+
+print(scale(4, 3))  # 13
+```
+
+The call traces `scale`, compiles the module and runs it on the CPU. The result
+is an `Int32` holding the Python value 13. With `CPU_DSL_PRINT_IR=1` the call
+also prints the traced module:
+
+```mlir
+module {
+  func.func @scale_3(%arg0: i32) -> i32 {
+    %c3_i32 = arith.constant 3 : i32
+    %0 = arith.muli %arg0, %c3_i32 : i32
+    %c1_i32 = arith.constant 1 : i32
+    %1 = arith.addi %0, %c1_i32 : i32
+    return %1 : i32
+  }
+}
+```
+
+Every call traces and compiles again. The core owns no pass: the DSL lists what
+lowers the ops its plugins emit.
 
 The package is part of the Python bindings (`MLIR_ENABLE_BINDINGS_PYTHON`);
-its tests are in `mlir/test/python/dsl`.
+its tests are in `mlir/test/python/dsl`. The execution test also needs
+`MLIR_ENABLE_EXECUTION_ENGINE`.

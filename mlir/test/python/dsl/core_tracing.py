@@ -127,8 +127,8 @@ expect_error("DUPLICATE", lambda: PluginSet(decorators=[func.Jit(), func.Jit()])
 # CHECK: NOT_FUNCTION DSLUserCodeError: @jit requires a Python function, got a `int`
 # CHECK-NEXT: MISSING_ARGUMENT DSLUserCodeError: repeat: missing a required argument
 # CHECK-NEXT: EXTRA_ARGUMENT DSLUserCodeError: hello: too many positional arguments
-# CHECK-NEXT: RESULT DSLUserCodeError: A traced function must return None, got a `object` from the body
-# CHECK-NEXT: RETURN_TYPE DSLUserCodeError: A traced function must return None, got the declared return type `int`
+# CHECK-NEXT: RESULT DSLUserCodeError: A traced function returns one DSL scalar or None, got a `object` from the body
+# CHECK-NEXT: RETURN_TYPE DSLUserCodeError: A traced function returns one DSL scalar or None, got `None` while it declares the return type `int`
 # CHECK-NEXT: DUPLICATE DSLRuntimeError: a record has more than one @jit decorator
 
 # A missing template field prints as the field name.

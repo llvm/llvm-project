@@ -2,11 +2,15 @@
 # See https://llvm.org/LICENSE.txt for license information.
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-"""Plugin lifecycle and the decorator entry protocol.
+"""Plugin lifecycle, the type-ops and compiler roles and the decorator entry
+protocol.
 
-A DSL names the decorators it provides in a PluginSet. The entry plugin
-creates a function op and its terminator; BaseDSL traces the Python body
-inside that function. This layer has no dependency on a particular dialect.
+A DSL names its type ops, its compiler and the decorators it provides in a
+PluginSet. The type-ops plugin answers the MLIR type of a DSL type and the op
+behind each operator. The entry plugin creates a function op and its
+terminator; BaseDSL traces the Python body inside that function. The compiler
+plugin lowers and runs the traced module; without one a call only traces. This
+layer has no dependency on a particular dialect.
 """
 
 from __future__ import annotations
@@ -18,6 +22,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from ... import ir
 from .common import DSLRuntimeError
+from .mlir_op import OpEmitter
 
 if TYPE_CHECKING:
     from .dsl import BaseDSL
@@ -38,6 +43,30 @@ class Plugin:
         raise DSLRuntimeError(
             f"`{type(self).__name__}` ({kind}) does not implement `{what}`"
         )
+
+
+class TypeOpsPlugin(Plugin, OpEmitter):
+    """The MLIR types of the DSL types and the ops behind their operators."""
+
+    role: ClassVar[str] = "type_ops"
+
+
+class CompilerPlugin(Plugin):
+    """Lowering and invocation of a traced module."""
+
+    role: ClassVar[str] = "compiler"
+
+    def compile_and_jit(self, module: ir.Module, pipeline: str) -> Any:
+        """Runs once per call, on the verified module of the trace. Lower
+        ``module`` in place with ``pipeline``; return the engine for ``load``."""
+        return self._unsupported("compile_and_jit")
+
+    def load(
+        self, engine: Any, function_name: str, *, result_ctype: type | None = None
+    ) -> Any:
+        """Runs after ``compile_and_jit``, with its ``engine``. Return a callable
+        that runs ``function_name`` on the call's arguments and returns its scalar."""
+        return self._unsupported("load")
 
 
 class DecoratorPlugin(Plugin):
@@ -77,11 +106,17 @@ class DecoratorPlugin(Plugin):
 
 @dataclass(frozen=True)
 class PluginSet:
-    """The plugins of a DSL: its decorators."""
+    """The plugins of a DSL: its type ops, its compiler and its decorators."""
 
+    type_ops: TypeOpsPlugin | None = None
+    compiler: CompilerPlugin | None = None
     decorators: Sequence[DecoratorPlugin] = ()
 
     def __post_init__(self) -> None:
+        if self.type_ops is not None and not isinstance(self.type_ops, TypeOpsPlugin):
+            raise DSLRuntimeError("PluginSet.type_ops takes a TypeOpsPlugin instance")
+        if self.compiler is not None and not isinstance(self.compiler, CompilerPlugin):
+            raise DSLRuntimeError("PluginSet.compiler takes a CompilerPlugin instance")
         if isinstance(self.decorators, (str, bytes)) or not isinstance(
             self.decorators, Sequence
         ):
