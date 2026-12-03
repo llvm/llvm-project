@@ -49,7 +49,7 @@ class FunctionTypesTestCase(TestBase):
         self.build()
         self.runToBreakpoint()
 
-        if self.getArchitecture() == "arm64e":
+        if self.getArchitecture().startswith("arm64e"):
             substrs = ["(int (*)(const char *)) $0 = ", "(actual=0x", "a.out`"]
         else:
             substrs = ["(int (*)(const char *)) $0 = ", "a.out`"]
