@@ -303,7 +303,8 @@ def fir_FortranObjectViewOpInterface
   let methods =
       [InterfaceMethod<
            /*desc=*/
-           [{ Returns the operand which the given OpResult is based on. }],
+           [{ Returns the operand which the given OpResult is based on,
+              or a null Value if that result has no view source. }],
            /*retTy=*/"::mlir::Value",
            /*methodName=*/"getViewSource",
            /*args=*/(ins "::mlir::OpResult":$resultView),

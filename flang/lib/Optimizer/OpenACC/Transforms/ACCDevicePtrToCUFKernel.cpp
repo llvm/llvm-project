@@ -52,6 +52,8 @@ static Value getMappedVar(Value value) {
       return value;
     if (auto view = dyn_cast_or_null<fir::FortranObjectViewOpInterface>(def)) {
       value = view.getViewSource(cast<OpResult>(value));
+      if (!value)
+        return {};
       continue;
     }
     // TODO: drop this case once (if) fir.emboxchar implements the
