@@ -43,10 +43,12 @@ def CC_SI_Gfx : CallingConv<[
 
 def RetCC_SI_Gfx : CallingConv<[
   CCIfType<[i1], CCPromoteToType<i32>>,
-  CCIfType<[i16, f16, bf16], CCIfInRegOrNoRealTrue16<CCPromoteToType<i32>>>,
+  // This overlap the callee saved VGPRs and results in inconsistent state if placing
+  // 16bit in lo16 of a vgpr32. Always promote to i32 even in true16 mode
+  CCIfType<[i16, f16, bf16], CCPromoteToType<i32>>,
   CCIfType<[i1, i16], CCIfExtend<CCPromoteToType<i32>>>,
 
-  CCIfNotInReg<CCIfType<[f32, i32, f16, i16, v2i16, v2f16, bf16, v2bf16] , CCAssignToReg<
+  CCIfNotInReg<CCIfType<[f32, i32, v2i16, v2f16, v2bf16] , CCAssignToReg<
     !foreach(i, !range(0, 136), !cast<Register>("VGPR"#i))  // VGPR0-135
   >>>,
 ]>;
