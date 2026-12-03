@@ -3996,7 +3996,7 @@ static StringRef getCanonicalArchString(Compilation &C,
         << "IGCA" << ArchStr;
     SmallVector<StringRef, 32> ValidList;
     llvm::IntelGPU::fillValidIGCATargetList(ValidList);
-    C.getDriver().Diag(clang::diag::note_valid_options)
+    C.getDriver().Diag(clang::diag::note_drv_valid_igca_targets)
         << llvm::join(ValidList, ", ");
     return StringRef();
   } else if (Kind == Action::OFK_SYCL && isPlainSPIRV(Triple) &&
