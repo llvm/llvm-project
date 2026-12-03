@@ -521,9 +521,11 @@ defm : BoolField<"schedmodel", "true",
 defm : BoolField<"store-sequencing", "true",
   "Enable the store-sequencing DAG construction algorithm. This can eliminate a large number of redundant control dependencies and spurious alias analysis queries at the cost of some unnecessary dependencies">;
 defm : ValueField<"store-sequencing-max-frontier-size", "unsigned", "500",
-  "With store-sequencing DAG construction, after the number of memops in a frontier reaches this threshold, automatically promote the next store and clear the frontier">;
+  "With store-sequencing DAG construction, after the number of active memops in a frontier reaches this threshold, automatically promote the next store and clear the frontier">;
 defm : ValueField<"store-sequencing-max-memops-in-flight", "unsigned", "3000",
   "With store-sequencing DAG construction, if the occupancy of all frontiers reaches this threshold, automatically promote the next memory operation to a global memory barrier and clear the frontiers">;
+defm : ValueField<"store-sequencing-max-load-ordering-stores", "unsigned", "500",
+  "With store-sequencing DAG construction, if a promotion leaves more than this many load-ordering stores in a frontier, drop them and order every later load in the frontier before the sequencing store until the frontier resets">;
 // TODO: Remove the old spellings after 2027-05.
 def : AliasOf<"enable-aa-sched-mi", "sched-mi-aa">;
 def : AliasOf<"enable-store-sequencing", "store-sequencing">;

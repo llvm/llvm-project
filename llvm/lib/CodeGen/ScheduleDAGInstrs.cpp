@@ -618,14 +618,23 @@ private:
   /// generate. However, doing so we necessarily overconstrain the DAG. Indeed,
   /// if we were to update the sequencing store every time we see a store
   /// instruction, the effect would be to linearize the stores.
+  ///
+  /// We refine these constraints for ordering loads by retaining the stores
+  /// from all previous frontiers for alias analysis, up to a threshold. Beyond
+  /// this threshold, the stores are dropped, and subsequent loads are
+  /// constrained conservatively.
   struct MemopFrontier {
     // The current sequencing store.
     SUnit *SequencingStore = nullptr;
-    /// The memory operations in the frontier.
+    /// The memory operations in the active frontier.
     SUList Stores, Loads;
+    /// Stores ordered after SequencingStore that incoming loads are checked
+    /// against, or std::nullopt once they have been dropped.
+    std::optional<SUList> LoadOrderingStores = SUList();
 
-    /// The number of memops in the frontier, excluding the sequencing store.
-    unsigned size() const;
+    /// The number of memops in the active frontier, excluding the sequencing
+    /// store and the load-ordering stores.
+    unsigned activeSize() const;
 
     /// Clears the frontier.
     void clear();
@@ -654,7 +663,7 @@ private:
   /// (transitive) edge from the incoming store to the current sequencing store.
   /// However, this process introduces spurious (transitive) barrier edges in
   /// the following cases:
-  /// 1. From all preceding loads to the new sequencing store;
+  /// 1. From preceding loads to the new sequencing store;
   /// 2. From the new sequencing store to all stores in the current frontier;
   /// 3. From all preceding unanalyzable stores to (a subset of) the same base
   ///    objects, independent of AA results;
@@ -689,7 +698,7 @@ private:
   unsigned MemOpsProcessed = 0;
 
   /// Tracks the total occupancy of all memop frontiers, including sequencing
-  /// stores.
+  /// stores and load-ordering stores.
   unsigned MemopsInFlight = 0;
 
 public:
@@ -743,7 +752,7 @@ public:
 };
 } // end namespace llvm
 
-unsigned ScheduleDAGDependencyBuilder::MemopFrontier::size() const {
+unsigned ScheduleDAGDependencyBuilder::MemopFrontier::activeSize() const {
   return Loads.size() + Stores.size();
 }
 
@@ -751,12 +760,13 @@ void ScheduleDAGDependencyBuilder::MemopFrontier::clear() {
   SequencingStore = nullptr;
   Stores.clear();
   Loads.clear();
+  LoadOrderingStores.emplace();
 }
 
 bool ScheduleDAGDependencyBuilder::shouldUpdate(const MemopFrontier &F) const {
   if (!Opts.store_sequencing)
     return false;
-  return F.size() >= Opts.store_sequencing_max_frontier_size;
+  return F.activeSize() >= Opts.store_sequencing_max_frontier_size;
 }
 
 bool ScheduleDAGDependencyBuilder::shouldUpdate(
@@ -804,8 +814,12 @@ void ScheduleDAGDependencyBuilder::addChainDependencies(SUnit *SU, SUList &SUs,
 void ScheduleDAGDependencyBuilder::addChainDependencies(SUnit *SU,
                                                         MemopFrontier &F,
                                                         bool IsStore) {
-  if (F.SequencingStore)
-    F.SequencingStore->addPredBarrier(SU);
+  if (F.SequencingStore) {
+    if (IsStore || !F.LoadOrderingStores)
+      F.SequencingStore->addPred(SDep(SU, SDep::Barrier));
+    else if (!addChainDependency(SU, F.SequencingStore, /*Latency=*/0))
+      addChainDependencies(SU, *F.LoadOrderingStores, /*Latency=*/0);
+  }
 
   addChainDependencies(SU, F.Stores, /*Latency=*/0);
   if (IsStore)
@@ -852,21 +866,31 @@ void ScheduleDAGDependencyBuilder::updateSequencingStore(
          "Only store instructions should be used as sequencing stores");
   LLVM_DEBUG(dbgs() << "Promoting " << *SU << " to sequencing store\n");
 
-  // Discount the memops we plan to clear.
-  MemopsInFlight -= F.size();
+  // Discount the loads we plan to clear.
+  MemopsInFlight -= F.Loads.size();
 
-  if (F.SequencingStore) {
+  if (F.SequencingStore)
     F.SequencingStore->addPredBarrier(SU);
-  } else {
-    // Account for the new sequencing store.
-    ++MemopsInFlight;
-  }
 
-  // Sequence all stores against the sequencing store and clear the map.
+  // Sequence all stores against the sequencing store.
   for (SUnit *S : F.Stores)
     S->addPredBarrier(SU);
 
-  F.Stores.clear();
+  if (F.LoadOrderingStores) {
+    // Keep the previous sequencing store and the active stores as load-ordering
+    // stores.
+    if (F.SequencingStore)
+      F.LoadOrderingStores->push_back(F.SequencingStore);
+    F.LoadOrderingStores->splice(F.LoadOrderingStores->end(), F.Stores);
+  } else {
+    assert(F.SequencingStore &&
+           "Dropped load-ordering stores without a sequencing store");
+    MemopsInFlight -= F.Stores.size() + 1;
+    F.Stores.clear();
+  }
+
+  // Account for the new sequencing store.
+  ++MemopsInFlight;
 
   if (PreserveNoAliasLoads) {
     // If asked, for loads, we can do slightly better. Rather than naively
@@ -890,6 +914,14 @@ void ScheduleDAGDependencyBuilder::updateSequencingStore(
       S->addPredBarrier(SU);
 
     F.Loads.clear();
+  }
+
+  // Bound the alias queries made against the load-ordering stores.
+  if (F.LoadOrderingStores &&
+      F.LoadOrderingStores->size() >
+          Opts.store_sequencing_max_load_ordering_stores) {
+    MemopsInFlight -= F.LoadOrderingStores->size();
+    F.LoadOrderingStores.reset();
   }
 
   F.SequencingStore = SU;

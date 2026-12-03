@@ -1521,9 +1521,9 @@ define <4 x i8> @shl_v4i8(<4 x i8> %op1, <4 x i8> %op2) {
 ; NONEON-NOSVE-NEXT:    stp d0, d1, [sp, #8]
 ; NONEON-NOSVE-NEXT:    ldrb w11, [sp, #22]
 ; NONEON-NOSVE-NEXT:    ldrh w12, [sp, #14]
-; NONEON-NOSVE-NEXT:    ldrb w8, [sp, #16]
-; NONEON-NOSVE-NEXT:    ldrb w9, [sp, #18]
 ; NONEON-NOSVE-NEXT:    ldrb w10, [sp, #20]
+; NONEON-NOSVE-NEXT:    ldrb w9, [sp, #18]
+; NONEON-NOSVE-NEXT:    ldrb w8, [sp, #16]
 ; NONEON-NOSVE-NEXT:    lsl w11, w12, w11
 ; NONEON-NOSVE-NEXT:    strh w11, [sp, #30]
 ; NONEON-NOSVE-NEXT:    ldrh w11, [sp, #12]
