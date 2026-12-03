@@ -5942,6 +5942,8 @@ bool SelectionDAG::isGuaranteedNotToBeUndefOrPoison(SDValue Op,
            isGuaranteedNotToBeUndefOrPoison(Op.getOperand(0), DemandedElts,
                                             Kind, Depth + 1);
 
+  case ISD::ABS:
+  case ISD::ABS_MIN_POISON:
   case ISD::BSWAP:
   case ISD::CTPOP:
   case ISD::BITREVERSE:
@@ -6011,9 +6013,10 @@ bool SelectionDAG::isGuaranteedNotToBeUndefOrPoison(SDValue Op,
             }
             return false;
           }
-        } else {
-          return IsSafe(Cst);
+          return true;
         }
+
+        return IsSafe(Cst);
       }
     }
     break;
@@ -6238,6 +6241,19 @@ bool SelectionDAG::canCreateUndefOrPoison(SDValue Op, const APInt &DemandedElts,
 
   case ISD::VECTOR_COMPRESS:
     return false;
+
+  case ISD::VECREDUCE_AND:
+  case ISD::VECREDUCE_OR:
+  case ISD::VECREDUCE_XOR:
+  case ISD::VECREDUCE_SMIN:
+  case ISD::VECREDUCE_SMAX:
+  case ISD::VECREDUCE_UMIN:
+  case ISD::VECREDUCE_UMAX:
+    // If the result type is wider than the element type, the top bits are
+    // undef.
+    return includesUndef(Kind) &&
+           Op.getScalarValueSizeInBits() >
+               Op.getOperand(0).getScalarValueSizeInBits();
 
   default:
     // Allow the target to implement this method for its nodes.
@@ -9199,6 +9215,11 @@ SDValue SelectionDAG::getNode(unsigned Opcode, const SDLoc &DL, EVT VT,
     case ISD::SMIN:
       // fold op(arg1, poison) -> poison, fold op(poison, arg2) -> poison.
       return N2.getOpcode() == ISD::POISON ? N2 : N1;
+    case ISD::ROTL:
+    case ISD::ROTR:
+      // fold op(arg1, poison) -> poison, fold op(poison, arg2) -> poison.
+      // NOTE: N2 ValueType might not match VT.
+      return getPOISON(VT);
     }
   }
 
@@ -9209,6 +9230,8 @@ SDValue SelectionDAG::getNode(unsigned Opcode, const SDLoc &DL, EVT VT,
     } else {
       switch (Opcode) {
       case ISD::PTRADD:
+      case ISD::ROTL:
+      case ISD::ROTR:
       case ISD::SUB:
         // fold op(undef, non_undef_arg2) -> undef.
         return N1;
@@ -9245,6 +9268,10 @@ SDValue SelectionDAG::getNode(unsigned Opcode, const SDLoc &DL, EVT VT,
     case ISD::SREM:
       // fold op(arg1, undef) -> poison.
       return getPOISON(VT);
+    case ISD::ROTL:
+    case ISD::ROTR:
+      // fold op(arg1, undef) -> arg1.
+      return N1;
     case ISD::MUL:
     case ISD::AND:
     case ISD::SSUBSAT:

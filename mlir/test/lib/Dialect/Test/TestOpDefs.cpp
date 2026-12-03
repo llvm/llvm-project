@@ -2218,8 +2218,7 @@ bool TestOwningAccess::loadsFrom(const MemorySlot &slot) {
 }
 
 bool TestOwningAccess::storesTo(const MemorySlot &slot) {
-  PromotableMemOpInterface access = getOwnedAccess(*this);
-  return access && access.storesTo(slot);
+  return ownsWrappedBlockingUses() && getOwnedAccess(*this).storesTo(slot);
 }
 
 Value TestOwningAccess::getStored(const MemorySlot &slot, OpBuilder &builder,
