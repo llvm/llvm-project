@@ -1230,6 +1230,12 @@ static void addOpDecorateReqs(const MachineInstr &MI, unsigned DecIndex,
           "DeviceBarrierExecutionValidINTEL built-in requires the following "
           "SPIR-V extension: SPV_INTEL_device_barrier",
           false);
+    if (BuiltIn == SPIRV::BuiltIn::FullyCoveredEXT &&
+        !ST.canUseExtension(SPIRV::Extension::SPV_EXT_fragment_fully_covered))
+      report_fatal_error(
+          "FullyCoveredEXT requires the following SPIR-V extension: "
+          "SPV_EXT_fragment_fully_covered",
+          false);
     switch (BuiltIn) {
     case SPIRV::BuiltIn::BaseVertex:
     case SPIRV::BuiltIn::BaseInstance:
@@ -2427,17 +2433,6 @@ void addInstrRequirements(const MachineInstr &MI,
     if (MI.getNumOperands() != MulAddMaxSize)
       break;
     const int64_t CoopOperands = MI.getOperand(MulAddMaxSize - 1).getImm();
-    if (CoopOperands &
-        SPIRV::CooperativeMatrixOperands::MatrixAAndBTF32ComponentsINTEL) {
-      if (!ST.canUseExtension(SPIRV::Extension::SPV_INTEL_joint_matrix))
-        report_fatal_error("MatrixAAndBTF32ComponentsINTEL type interpretation "
-                           "require the following SPIR-V extension: "
-                           "SPV_INTEL_joint_matrix",
-                           false);
-      Reqs.addExtension(SPIRV::Extension::SPV_INTEL_joint_matrix);
-      Reqs.addCapability(
-          SPIRV::Capability::CooperativeMatrixTF32ComponentTypeINTEL);
-    }
     if (CoopOperands & SPIRV::CooperativeMatrixOperands::
                            MatrixAAndBBFloat16ComponentsINTEL ||
         CoopOperands &

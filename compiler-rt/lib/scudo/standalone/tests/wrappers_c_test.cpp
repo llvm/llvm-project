@@ -76,6 +76,7 @@ int malloc_iterate(uintptr_t base, size_t size,
                    void *arg);
 void free_sized(void *ptr, size_t size);
 void free_aligned_sized(void *ptr, size_t alignment, size_t size);
+void *reallocarray(void *ptr, size_t nmemb, size_t size);
 void *valloc(size_t size);
 void *pvalloc(size_t size);
 
