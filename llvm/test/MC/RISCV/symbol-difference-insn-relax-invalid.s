@@ -13,6 +13,8 @@ li t0, 0f - 9f + 4        # expected-error {{unsupported symbol difference in in
 qc.e.li t0, 9f - 0f       # expected-error {{unsupported symbol difference in instruction}}
 beq a0, a1, 9f - 0f       # expected-error {{unsupported symbol difference in instruction}}
 jal 9f - 0f               # expected-error {{unsupported symbol difference in instruction}}
+## Only `sym - .` with `.` at the instruction itself is a reference to `sym`.
+beq a0, a1, . - 0f        # expected-error {{unsupported symbol difference in instruction}}
 0:
   call foo
 9:
