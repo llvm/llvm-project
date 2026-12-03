@@ -28,6 +28,7 @@ include "mlir/Interfaces/SideEffectInterfaces.td"
 
 def SPIRV_AddressOfOp : SPIRV_Op<"mlir.addressof",
     [DeclareOpInterfaceMethods<OpAsmOpInterface, ["getAsmResultNames"]>,
+     DeclareOpInterfaceMethods<SymbolUserOpInterface>,
      InFunctionScope, Pure]> {
   let summary = "Get the address of a global variable.";
 
@@ -52,7 +53,7 @@ def SPIRV_AddressOfOp : SPIRV_Op<"mlir.addressof",
   );
 
   let results = (outs
-    SPIRV_AnyPtr:$pointer
+    SPIRV_AnyPtrOrUntypedPtr:$pointer
   );
 
   let hasOpcode = 0;
@@ -62,6 +63,8 @@ def SPIRV_AddressOfOp : SPIRV_Op<"mlir.addressof",
   let builders = [OpBuilder<(ins "spirv::GlobalVariableOp":$var)>];
 
   let assemblyFormat = "$variable attr-dict `:` type($pointer)";
+
+  let hasVerifier = 0;
 }
 
 // -----
@@ -103,6 +106,7 @@ def SPIRV_ConstantOp : SPIRV_Op<"Constant",
     %0 = spirv.Constant true
     %1 = spirv.Constant dense<[2.0, 3.0]> : vector<2xf32>
     %2 = spirv.Constant [dense<3.0> : vector<2xf32>] : !spirv.array<1xvector<2xf32>>
+    %3 = spirv.Constant #spirv.null : !spirv.ptr<i32, CrossWorkgroup>
     ```
 
     TODO: support constant structs
@@ -290,7 +294,8 @@ def SPIRV_ExecutionModeOp : SPIRV_Op<"ExecutionMode", [InModuleScope]> {
 
 // -----
 
-def SPIRV_ExecutionModeIdOp : SPIRV_Op<"ExecutionModeId", []> {
+def SPIRV_ExecutionModeIdOp : SPIRV_Op<"ExecutionModeId", [
+    DeclareOpInterfaceMethods<SymbolUserOpInterface>]> {
   let summary = [{
     Declare an execution mode for an entry point, using <id>s as Extra
     Operands.
@@ -308,11 +313,15 @@ def SPIRV_ExecutionModeIdOp : SPIRV_Op<"ExecutionModeId", []> {
 
     <!-- End of AutoGen section -->
 
+    Specialization constant operands are symbol references. FPFastMathDefault
+    takes a scalar float type and an i32 constant.
+
     ```
     execution-mode ::= "Invocations" | "SpacingEqual" |
                            <and other SPIR-V execution modes...>
     execution-mode-id-op ::= `spirv.ExecutionMode ` ssa-use execution-mode
-                              symbol-reference (`, ` symbol-reference)*
+                              id-operand (`, ` id-operand)*
+    id-operand ::= symbol-reference | type | integer-attribute
     ```
 
     #### Example:
@@ -320,6 +329,7 @@ def SPIRV_ExecutionModeIdOp : SPIRV_Op<"ExecutionModeId", []> {
     ```mlir
     spirv.ExecutionModeId @foo "LocalSizeId" @var0, @var1, @var2
     spirv.ExecutionModeId @bar "LocalSizeHintId" @x, @y, @z
+    spirv.ExecutionModeId @baz "FPFastMathDefault" f32, 0 : i32
     ```
   }];
 
@@ -333,7 +343,7 @@ def SPIRV_ExecutionModeIdOp : SPIRV_Op<"ExecutionModeId", []> {
   let arguments = (ins
     FlatSymbolRefAttr:$fn,
     SPIRV_ExecutionModeAttr:$execution_mode, 
-    SymbolRefArrayAttr:$values
+    ArrayAttr:$values
   );
 
   let results = (outs);
@@ -465,17 +475,20 @@ def SPIRV_FuncOp : SPIRV_Op<"func", [
 
 // -----
 
-def SPIRV_GlobalVariableOp
-    : SPIRV_Op<"GlobalVariable", [InModuleScope, SymbolName, SymbolVisibility,
-                                  Symbol]> {
+def SPIRV_GlobalVariableOp : SPIRV_Op<"GlobalVariable", [
+    InModuleScope, SymbolName, SymbolVisibility, Symbol,
+    DeclareOpInterfaceMethods<SymbolUserOpInterface>]> {
   let summary = [{
     Allocate an object in memory at module scope. The object is
     referenced using a symbol name.
   }];
 
   let description = [{
-    The variable type must be an OpTypePointer. Its type operand is the type of
-    object in memory.
+    The variable type must be an OpTypePointer or an OpTypeUntypedPointerKHR.
+    For OpTypePointer, its type operand is the type of object in memory. For
+    OpTypeUntypedPointerKHR, the type of object in memory is given by the
+    optional `data_type`, which must be specified for the Private and
+    Workgroup storage classes.
 
     Storage Class is the Storage Class of the memory holding the object. It
     cannot be Generic. It must be the same as the Storage Class operand of
@@ -492,13 +505,15 @@ def SPIRV_GlobalVariableOp
 
     ```
     variable-op ::= `spirv.GlobalVariable` spirv-type symbol-ref-id
+                    (`data_type(` spirv-type `)`)?
                     (`initializer(` symbol-ref-id `)`)?
                     (`bind(` integer-literal, integer-literal `)`)?
                     (`built_in(` string-literal `)`)?
                     attribute-dict?
     ```
 
-    where `initializer` specifies initializer and `bind` specifies the
+    where `data_type` specifies the object type of an untyped pointer
+    variable, `initializer` specifies initializer and `bind` specifies the
     descriptor set and binding number. `built_in` specifies SPIR-V
     BuiltIn decoration associated with the op.
 
@@ -509,6 +524,7 @@ def SPIRV_GlobalVariableOp
     spirv.GlobalVariable @var1 initializer(@var0) : !spirv.ptr<f32, Output>
     spirv.GlobalVariable @var2 bind(1, 2) : !spirv.ptr<f32, Uniform>
     spirv.GlobalVariable @var3 built_in("GlobalInvocationId") : !spirv.ptr<vector<3xi32>, Input>
+    spirv.GlobalVariable @var4 data_type(f32) : !spirv.untyped_ptr<Workgroup>
     ```
   }];
 
@@ -521,7 +537,8 @@ def SPIRV_GlobalVariableOp
     OptionalAttr<I32Attr>:$descriptor_set,
     OptionalAttr<StrAttr>:$built_in,
     OptionalAttr<SPIRV_LinkageAttributesAttr>:$linkage_attributes,
-    OptionalAttr<StrAttr>:$sym_visibility
+    OptionalAttr<StrAttr>:$sym_visibility,
+    OptionalAttr<TypeAttrOf<SPIRV_Type>>:$data_type
   );
 
   let results = (outs);
@@ -562,6 +579,8 @@ def SPIRV_GlobalVariableOp
 
   let extraClassDeclaration = [{
     ::mlir::spirv::StorageClass storageClass() {
+      if (auto ptrType = ::llvm::dyn_cast<::mlir::spirv::UntypedPointerType>(this->getType()))
+        return ptrType.getStorageClass();
       return ::llvm::cast<::mlir::spirv::PointerType>(this->getType()).getStorageClass();
     }
   }];
@@ -659,7 +678,8 @@ def SPIRV_ModuleOp : SPIRV_Op<"module",
 
 // -----
 
-def SPIRV_ReferenceOfOp : SPIRV_Op<"mlir.referenceof", [Pure]> {
+def SPIRV_ReferenceOfOp : SPIRV_Op<"mlir.referenceof", [
+    DeclareOpInterfaceMethods<SymbolUserOpInterface>, Pure]> {
   let summary = "Reference a specialization constant.";
 
   let description = [{
@@ -692,6 +712,8 @@ def SPIRV_ReferenceOfOp : SPIRV_Op<"mlir.referenceof", [Pure]> {
   let autogenSerialization = 0;
 
   let assemblyFormat = "$spec_const attr-dict `:` type($reference)";
+
+  let hasVerifier = 0;
 }
 
 // -----
@@ -750,7 +772,8 @@ def SPIRV_SpecConstantOp
 // -----
 
 def SPIRV_SpecConstantCompositeOp : SPIRV_Op<"SpecConstantComposite", [
-    InModuleScope, SymbolName, SymbolVisibility, Symbol]> {
+    InModuleScope, SymbolName, SymbolVisibility, Symbol,
+    DeclareOpInterfaceMethods<SymbolUserOpInterface>]> {
   let summary = "Declare a new composite specialization constant.";
 
   let description = [{
@@ -806,7 +829,8 @@ def SPIRV_SpecConstantCompositeOp : SPIRV_Op<"SpecConstantComposite", [
 
 def SPIRV_EXTSpecConstantCompositeReplicateOp
     : SPIRV_ExtVendorOp<"SpecConstantCompositeReplicate",
-                        [InModuleScope, SymbolName, SymbolVisibility, Symbol]> {
+                        [InModuleScope, SymbolName, SymbolVisibility, Symbol,
+                         DeclareOpInterfaceMethods<SymbolUserOpInterface>]> {
   let summary = "Declare a new replicated composite specialization constant op.";
 
   let description = [{

@@ -2399,7 +2399,7 @@ entry:
 
 declare noalias ptr @malloc(i64) allockind("alloc,uninitialized") allocsize(0) "alloc-family"="malloc"
 
-declare void @free(ptr) allockind("free") "alloc-family"="malloc"
+declare void @free(ptr allocptr) allockind("free") "alloc-family"="malloc"
 
 define dso_local i32 @conditional_malloc(i32 %x) {
 ; CHECK-LABEL: define dso_local i32 @conditional_malloc(
@@ -3582,6 +3582,81 @@ define void @returnedPtrAccessesMultiple2(i32 %i) {
 
 declare void @llvm.assume(i1 noundef)
 
+; @passthrough_select returns one of its arguments, so the result of a call can
+; only be one of the pointers passed at that call. The load in
+; @passthrough_select_local only reads its allocas and folds to 1, even though
+; @passthrough_select_unknown passes an unknown pointer.
+define internal ptr @passthrough_select(i1 %c, ptr %P, ptr %Q) {
+; CHECK: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn memory(none)
+; CHECK-LABEL: define internal ptr @passthrough_select(
+; CHECK-SAME: i1 [[C:%.*]], ptr noalias nofree noundef nonnull readnone align 4 dereferenceable(4) "no-capture-maybe-returned" [[P:%.*]], ptr noalias nofree readnone "no-capture-maybe-returned" [[Q:%.*]]) #[[ATTR4]] {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[R:%.*]] = select i1 [[C]], ptr [[P]], ptr [[Q]]
+; CHECK-NEXT:    ret ptr [[R]]
+;
+entry:
+  %R = select i1 %c, ptr %P, ptr %Q
+  ret ptr %R
+}
+
+define i32 @passthrough_select_local(i1 %c) {
+; TUNIT: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn memory(none)
+; TUNIT-LABEL: define noundef i32 @passthrough_select_local(
+; TUNIT-SAME: i1 [[C:%.*]]) #[[ATTR4]] {
+; TUNIT-NEXT:  [[ENTRY:.*:]]
+; TUNIT-NEXT:    ret i32 1
+;
+; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
+; CGSCC-LABEL: define i32 @passthrough_select_local(
+; CGSCC-SAME: i1 [[C:%.*]]) #[[ATTR3]] {
+; CGSCC-NEXT:  [[ENTRY:.*:]]
+; CGSCC-NEXT:    [[A:%.*]] = alloca i32, align 4
+; CGSCC-NEXT:    [[B:%.*]] = alloca i32, align 4
+; CGSCC-NEXT:    store i32 1, ptr [[A]], align 4
+; CGSCC-NEXT:    store i32 1, ptr [[B]], align 4
+; CGSCC-NEXT:    [[CALL:%.*]] = call align 4 ptr @passthrough_select(i1 [[C]], ptr noalias nofree noundef nonnull readnone align 4 dereferenceable(4) [[A]], ptr noalias nofree noundef nonnull readnone align 4 dereferenceable(4) [[B]]) #[[ATTR28]]
+; CGSCC-NEXT:    [[VAL:%.*]] = load i32, ptr [[CALL]], align 4
+; CGSCC-NEXT:    ret i32 [[VAL]]
+;
+entry:
+  %A = alloca i32, align 4
+  %B = alloca i32, align 4
+  store i32 1, ptr %A, align 4
+  store i32 1, ptr %B, align 4
+  %call = call ptr @passthrough_select(i1 %c, ptr %A, ptr %B)
+  %val = load i32, ptr %call, align 4
+  ret i32 %val
+}
+
+define i32 @passthrough_select_unknown(i1 %c, ptr %P) {
+; TUNIT: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn memory(argmem: readwrite)
+; TUNIT-LABEL: define i32 @passthrough_select_unknown(
+; TUNIT-SAME: i1 [[C:%.*]], ptr nofree readonly captures(none) [[P:%.*]]) #[[ATTR1]] {
+; TUNIT-NEXT:  [[ENTRY:.*:]]
+; TUNIT-NEXT:    [[A:%.*]] = alloca i32, align 4
+; TUNIT-NEXT:    store i32 1, ptr [[A]], align 4
+; TUNIT-NEXT:    [[CALL:%.*]] = call ptr @passthrough_select(i1 [[C]], ptr noalias nofree noundef nonnull readnone align 4 dereferenceable(4) "no-capture-maybe-returned" [[A]], ptr noalias nofree readnone "no-capture-maybe-returned" [[P]]) #[[ATTR23]]
+; TUNIT-NEXT:    [[VAL:%.*]] = load i32, ptr [[CALL]], align 4
+; TUNIT-NEXT:    ret i32 [[VAL]]
+;
+; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
+; CGSCC-LABEL: define i32 @passthrough_select_unknown(
+; CGSCC-SAME: i1 [[C:%.*]], ptr nofree [[P:%.*]]) #[[ATTR3]] {
+; CGSCC-NEXT:  [[ENTRY:.*:]]
+; CGSCC-NEXT:    [[A:%.*]] = alloca i32, align 4
+; CGSCC-NEXT:    store i32 1, ptr [[A]], align 4
+; CGSCC-NEXT:    [[CALL:%.*]] = call align 4 ptr @passthrough_select(i1 [[C]], ptr noalias nofree noundef nonnull readnone align 4 dereferenceable(4) [[A]], ptr noalias nofree readnone [[P]]) #[[ATTR28]]
+; CGSCC-NEXT:    [[VAL:%.*]] = load i32, ptr [[CALL]], align 4
+; CGSCC-NEXT:    ret i32 [[VAL]]
+;
+entry:
+  %A = alloca i32, align 4
+  store i32 1, ptr %A, align 4
+  %call = call ptr @passthrough_select(i1 %c, ptr %A, ptr %P)
+  %val = load i32, ptr %call, align 4
+  ret i32 %val
+}
+
 
 !llvm.module.flags = !{!0, !1}
 !llvm.ident = !{!2}
@@ -3668,7 +3743,7 @@ declare void @llvm.assume(i1 noundef)
 ; CGSCC: attributes #[[ATTR21]] = { nofree nounwind willreturn memory(write) }
 ; CGSCC: attributes #[[ATTR22]] = { nocallback }
 ; CGSCC: attributes #[[ATTR23]] = { norecurse }
-; CGSCC: attributes #[[ATTR24]] = { nounwind }
+; CGSCC: attributes #[[ATTR24]] = { nounwind willreturn }
 ; CGSCC: attributes #[[ATTR25]] = { nofree nounwind }
 ; CGSCC: attributes #[[ATTR26]] = { nofree nounwind willreturn }
 ; CGSCC: attributes #[[ATTR27]] = { nofree }
