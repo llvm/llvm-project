@@ -97,7 +97,7 @@ in a future version of Clang.
 
 - Clang now mangles an original dependent enable_if attribute expression if
   the function is an instantiation. Previous instantiated expression mangling
-  results in infinite recursion if the expression contains a lambda. (#GH233087)
+  results in infinite recursion if the expression contains a lambda. (#GH233807)
 
 - Except on PlayStation, Clang now derives the x86-64 System V AVX ABI level
 for 256- and 512-bit vector arguments and returns from effective per-function
