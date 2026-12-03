@@ -124,6 +124,10 @@
 // RUN:   | FileCheck %s -check-prefix=novalake
 // novalake: "-target-cpu" "novalake"
 //
+// RUN: %clang --target=x86_64 -c -### %s -march=razorlake 2>&1 \
+// RUN:   | FileCheck %s -check-prefix=razorlake
+// razorlake: "-target-cpu" "razorlake"
+//
 // RUN: %clang --target=x86_64 -c -### %s -march=clearwaterforest 2>&1 \
 // RUN:   | FileCheck %s -check-prefix=clearwaterforest
 // clearwaterforest: "-target-cpu" "clearwaterforest"

@@ -648,6 +648,7 @@ void X86TargetInfo::getTargetDefines(const LangOptions &Opts,
   case CK_Pantherlake:
   case CK_Wildcatlake:
   case CK_Novalake:
+  case CK_Razorlake:
   case CK_Sierraforest:
   case CK_Grandridge:
   case CK_Graniterapids:
@@ -1661,6 +1662,7 @@ std::optional<unsigned> X86TargetInfo::getCPUCacheLineSize() const {
     case CK_Pantherlake:
     case CK_Wildcatlake:
     case CK_Novalake:
+    case CK_Razorlake:
     case CK_Sierraforest:
     case CK_Grandridge:
     case CK_Graniterapids:

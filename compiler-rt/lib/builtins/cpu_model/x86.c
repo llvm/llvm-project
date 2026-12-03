@@ -680,6 +680,16 @@ getIntelProcessorTypeAndSubtype(unsigned Family, unsigned Model,
       Type = INTEL_COREI7;
       Subtype = INTEL_COREI7_NOVALAKE;
       break;
+    // Razorlake desktop:
+    case 0x6:
+    case 0xa:
+    // Razorlake mobile:
+    case 0x7:
+    case 0x9:
+      CPU = "razorlake";
+      Type = INTEL_COREI7;
+      Subtype = INTEL_COREI7_NOVALAKE;
+      break;
     default: // Unknown family 0x12 CPU.
       break;
     }
