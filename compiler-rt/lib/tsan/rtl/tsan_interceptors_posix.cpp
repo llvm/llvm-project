@@ -862,6 +862,7 @@ template <class Mremap>
 static void* mremap_interceptor(ThreadState* thr, uptr pc, Mremap real_mremap,
                                 void* old_address, SIZE_T old_size,
                                 SIZE_T new_size, int flags, void* new_address) {
+  const int MREMAP_MAYMOVE = 1 << 0;
   const int MREMAP_FIXED = 1 << 1;
   const int MREMAP_DONTUNMAP = 1 << 2;
   const uptr page_size = GetPageSizeCached();
@@ -870,10 +871,16 @@ static void* mremap_interceptor(ThreadState* thr, uptr pc, Mremap real_mremap,
   if ((flags & MREMAP_FIXED) && aligned_new_size > 0 &&
       !fix_mmap_addr(&new_address, aligned_new_size, MAP_FIXED))
     return MAP_FAILED;
-  const bool fixed_unmap = (flags & MREMAP_FIXED) &&
-                           !(flags & MREMAP_DONTUNMAP) &&
-                           aligned_old_size > 0 && aligned_new_size > 0 &&
-                           IsAligned((uptr)old_address, page_size);
+  const uptr old_addr = (uptr)old_address;
+  const uptr new_addr = (uptr)new_address;
+  const bool non_overlapping = new_addr > old_addr
+                                   ? new_addr - old_addr >= aligned_old_size
+                                   : old_addr - new_addr >= aligned_new_size;
+  const bool fixed_unmap =
+      (flags & MREMAP_FIXED) && (flags & MREMAP_MAYMOVE) &&
+      !(flags & MREMAP_DONTUNMAP) && aligned_old_size > 0 &&
+      aligned_new_size > 0 && IsAligned(old_addr, page_size) &&
+      IsAligned(new_addr, page_size) && non_overlapping;
   const bool shrink_unmap =
       !(flags & MREMAP_FIXED) && !(flags & MREMAP_DONTUNMAP) &&
       aligned_new_size > 0 && aligned_new_size < aligned_old_size &&
