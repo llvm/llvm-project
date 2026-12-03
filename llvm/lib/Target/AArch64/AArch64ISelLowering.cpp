@@ -14047,7 +14047,10 @@ SDValue AArch64TargetLowering::LowerRETURNADDR(SDValue Op,
     // Return LR, which contains the return address. Mark it an implicit
     // live-in.
     Register Reg = MF.addLiveIn(AArch64::LR, &AArch64::GPR64RegClass);
-    ReturnAddress = DAG.getCopyFromReg(DAG.getEntryNode(), DL, Reg, VT);
+    ReturnAddress = SDValue(
+        DAG.getMachineNode(AArch64::RETADDR, DL, VT,
+                           DAG.getCopyFromReg(DAG.getEntryNode(), DL, Reg, VT)),
+        0);
   }
 
   // The XPACLRI instruction assembles to a hint-space instruction before

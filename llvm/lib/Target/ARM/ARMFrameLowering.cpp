@@ -1136,6 +1136,7 @@ void ARMFrameLowering::emitPrologue(MachineFunction &MF,
     if (ChkStkLibcall == RTLIB::Unsupported)
       reportFatalUsageError("no available implementation of __chkstk");
     const char *ChkStk = TLI->getLibcallImplName(ChkStkLibcall).data();
+    AFI->setLRClobberedOnEntry(true);
 
     switch (TM.getCodeModel()) {
     case CodeModel::Tiny:
@@ -3314,6 +3315,33 @@ void ARMFrameLowering::processFunctionBeforeFrameFinalized(
     MachineFunction &MF, RegScavenger *RS) const {
   TargetFrameLowering::processFunctionBeforeFrameFinalized(MF, RS);
   updateLRRestored(MF);
+}
+
+/// If a call made on entry to the function clobbers LR, RETADDR cannot use LR
+/// copied on entry. Load the return address from where the prologue saved LR
+/// instead. Otherwise RETADDR is removed in expandPostRAPseudo.
+void ARMFrameLowering::processFunctionBeforeFrameIndicesReplaced(
+    MachineFunction &MF, RegScavenger *RS) const {
+  if (!MF.getFrameInfo().isReturnAddressTaken() ||
+      !MF.getInfo<ARMFunctionInfo>()->isLRClobberedOnEntry())
+    return;
+
+  const auto &CSI = MF.getFrameInfo().getCalleeSavedInfo();
+  auto It = find_if(CSI, [](const CalleeSavedInfo &Info) {
+    return Info.getReg() == ARM::LR;
+  });
+  assert(It != CSI.end() && "LR must be saved if a call clobbers it");
+
+  const TargetInstrInfo *TII = MF.getSubtarget().getInstrInfo();
+  for (MachineBasicBlock &MBB : MF)
+    for (MachineInstr &MI : make_early_inc_range(MBB)) {
+      if (MI.getOpcode() != ARM::RETADDR)
+        continue;
+      TII->loadRegFromStackSlot(MBB, MI, MI.getOperand(0).getReg(),
+                                It->getFrameIdx(), &ARM::GPRRegClass,
+                                Register());
+      MI.eraseFromParent();
+    }
 }
 
 void ARMFrameLowering::getCalleeSaves(const MachineFunction &MF,

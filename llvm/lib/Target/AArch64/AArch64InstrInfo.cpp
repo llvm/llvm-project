@@ -2600,6 +2600,13 @@ bool AArch64InstrInfo::removeCmpToZeroOrOne(
 }
 
 bool AArch64InstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
+  // The return address is LR copied on entry to the function, which is tied to
+  // the result.
+  if (MI.getOpcode() == AArch64::RETADDR) {
+    MI.eraseFromParent();
+    return true;
+  }
+
   if (MI.getOpcode() != TargetOpcode::LOAD_STACK_GUARD &&
       MI.getOpcode() != AArch64::CATCHRET &&
       MI.getOpcode() != AArch64::STACK_GUARD_UNMIX)

@@ -65,6 +65,10 @@ class ARMFunctionInfo : public MachineFunctionInfo {
   /// any reason, so it's legal to emit an ARM::tBfar (i.e. "bl").
   bool LRSpilled = false;
 
+  /// True if a call made on entry to the function (__chkstk in the prologue)
+  /// clobbers LR before the return address is read from it.
+  bool LRClobberedOnEntry = false;
+
   /// FramePtrSpillOffset - If HasStackFrame, this records the frame pointer
   /// spill stack offset.
   unsigned FramePtrSpillOffset = 0;
@@ -196,6 +200,9 @@ public:
 
   bool isLRSpilled() const { return LRSpilled; }
   void setLRIsSpilled(bool s) { LRSpilled = s; }
+
+  bool isLRClobberedOnEntry() const { return LRClobberedOnEntry; }
+  void setLRClobberedOnEntry(bool s) { LRClobberedOnEntry = s; }
 
   unsigned getFramePtrSpillOffset() const { return FramePtrSpillOffset; }
   void setFramePtrSpillOffset(unsigned o) { FramePtrSpillOffset = o; }

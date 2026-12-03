@@ -6053,7 +6053,10 @@ SDValue ARMTargetLowering::LowerRETURNADDR(SDValue Op, SelectionDAG &DAG) const{
 
   // Return LR, which contains the return address. Mark it an implicit live-in.
   Register Reg = MF.addLiveIn(ARM::LR, getRegClassFor(MVT::i32));
-  return DAG.getCopyFromReg(DAG.getEntryNode(), dl, Reg, VT);
+  return SDValue(
+      DAG.getMachineNode(ARM::RETADDR, dl, VT,
+                         DAG.getCopyFromReg(DAG.getEntryNode(), dl, Reg, VT)),
+      0);
 }
 
 SDValue ARMTargetLowering::LowerADDROFRETURNADDR(SDValue Op,

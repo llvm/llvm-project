@@ -2132,6 +2132,14 @@ def : InstAlias<"autia1716", (AUTIA1716), 0>;
 def : InstAlias<"autib1716", (AUTIB1716), 0>;
 def : InstAlias<"xpaclri", (XPACLRI), 0>;
 
+// The return address. $src is LR copied on entry to the function. If a call
+// made on entry (such as to __chkstk) clobbers LR first, frame lowering
+// replaces this with a load of LR from where the prologue saved it, which is
+// not written after the prologue. Otherwise expandPostRAPseudo removes it.
+let hasSideEffects = 0, mayLoad = 0, mayStore = 0, isCodeGenOnly = 1,
+    Constraints = "$dst = $src" in
+def RETADDR : Pseudo<(outs GPR64:$dst), (ins GPR64:$src), []>, Sched<[]>;
+
 // Pseudos
 
 let Uses = [LR, SP], Defs = [LR] in {
