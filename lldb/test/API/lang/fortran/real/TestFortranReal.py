@@ -1,5 +1,5 @@
 """
-Tests that the real intrinsic type with different byte sizes works as expected
+Tests that the real intrinsic type with different byte sizes works as expected.
 """
 
 import lldbsuite.test.lldbutil as lldbutil
