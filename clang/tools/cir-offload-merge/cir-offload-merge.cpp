@@ -148,25 +148,24 @@ combineInputs(mlir::MLIRContext &context,
   return container;
 }
 
-// Runs the passes that need host and device code in one module. mem2reg and
-// sccp run on each nested module so that launch arguments reach the stub
-// calls as constants; the offload passes run on the container itself.
+// Runs the passes that need host and device code in one module. Raising the
+// launches to cir.offload.launch lets stock sccp propagate launch arguments into
+// kernels and stock symbol-dce erase kernels that are never launched.
 static mlir::LogicalResult
 runOffloadPasses(mlir::ModuleOp container,
                  const CIROffloadMergeOptions &Opts) {
   mlir::PassManager pm(container.getContext());
-  mlir::OpPassManager &nestedPM = pm.nest<mlir::ModuleOp>();
-  nestedPM.addPass(mlir::createMem2Reg());
-  nestedPM.addPass(mlir::createSCCPPass());
-
-  pm.addPass(mlir::createOffloadDeadKernelEliminationPass());
-  if (!Opts.disable_cir_prop_kernel_args)
-    pm.addPass(mlir::createOffloadKernelArgConstantPropagationPass());
+  // Argument propagation and dead kernel elimination both rest on the kernel
+  // being closed, so disabling one disables both.
+  pm.addPass(mlir::createOffloadRaisePass(!Opts.disable_cir_prop_kernel_args));
+  pm.addPass(mlir::createMem2Reg());
+  pm.addPass(mlir::createOffloadSCCPPass());
+  pm.addPass(mlir::createSymbolDCEPass());
   if (!Opts.disable_cir_infer_launch_bounds)
     pm.addPass(mlir::createOffloadLaunchBoundsPropagationPass());
-  // Pointer facts runs last, on the specialized kernels that survived DKE.
   if (!Opts.no_pointer_facts)
     pm.addPass(mlir::createOffloadPointerFactsPass());
+  pm.addPass(mlir::createOffloadLowerPass());
   return pm.run(container);
 }
 
@@ -251,6 +250,12 @@ static int splitInput(llvm::StringRef inputFileName,
   if (!(*container)->hasAttr(cir::CIRDialect::getOffloadContainerAttrName())) {
     mlir::emitError(container->getLoc(),
                     "expected input to be an offload container");
+    return 1;
+  }
+
+  if (cir::isLinkedOffloadContainer(*container)) {
+    mlir::emitError(container->getLoc(),
+                    "expected a flat offload container; run cir-offload-lower");
     return 1;
   }
 

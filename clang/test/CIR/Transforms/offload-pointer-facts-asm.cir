@@ -1,5 +1,5 @@
 // RUN: cir-opt %s -split-input-file \
-// RUN:   -pass-pipeline="builtin.module(cir-offload-pointer-facts)" | FileCheck %s
+// RUN:   -pass-pipeline="builtin.module(cir-offload-raise,cir-offload-pointer-facts,cir-offload-lower)" | FileCheck %s
 
 // Inline asm is opaque to the pass, so any asm in the kernel drops the facts.
 
@@ -7,12 +7,14 @@
 // CHECK-LABEL: cir.func @k(
 // CHECK-NOT: llvm.noalias
 // CHECK-SAME: cc(ptx_kernel)
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
 !s32i = !cir.int<s, 32>
 !u64i = !cir.int<u, 64>
 !void = !cir.void
 module attributes {cir.offload.container} {
   builtin.module @host attributes {cir.offload.kind = #cir.offload<host>} {
     cir.func private @cudaMalloc(!cir.ptr<!cir.ptr<!void>>, !u64i) -> !s32i
+    cir.func private @__cudaPushCallConfiguration(!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
     cir.func internal private @stub(%arg0: !cir.ptr<!cir.float>, %arg1: !cir.ptr<!cir.float>) attributes {cu.kernel_name = #cir.cu.kernel_name<"k">} {
       cir.return
     }
@@ -26,7 +28,15 @@ module attributes {cir.offload.container} {
       %eb = cir.call @cudaMalloc(%cb, %sz) : (!cir.ptr<!cir.ptr<!void>>, !u64i) -> !s32i
       %pa = cir.load %a : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
       %pb = cir.load %b : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
-      cir.call @stub(%pa, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!cir.ptr<!cir.float>, !cir.ptr<!cir.float>) -> ()
+      %dim0 = cir.const #cir.zero : !rec_dim3_t
+      %shm0 = cir.const #cir.int<0> : !cir.int<u, 64>
+      %str0 = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+      %cfg0 = cir.call @__cudaPushCallConfiguration(%dim0, %dim0, %shm0, %str0) : (!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
+      %cnd0 = cir.cast int_to_bool %cfg0 : !cir.int<s, 32> -> !cir.bool
+      cir.if %cnd0 {
+      } else {
+        cir.call @stub(%pa, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!cir.ptr<!cir.float>, !cir.ptr<!cir.float>) -> ()
+      }
       cir.return
     }
   }
@@ -49,12 +59,14 @@ module attributes {cir.offload.container} {
 // CHECK-LABEL: cir.func @k(
 // CHECK-NOT: llvm.noalias
 // CHECK-SAME: cc(ptx_kernel)
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
 !s32i = !cir.int<s, 32>
 !u64i = !cir.int<u, 64>
 !void = !cir.void
 module attributes {cir.offload.container} {
   builtin.module @host attributes {cir.offload.kind = #cir.offload<host>} {
     cir.func private @cudaMalloc(!cir.ptr<!cir.ptr<!void>>, !u64i) -> !s32i
+    cir.func private @__cudaPushCallConfiguration(!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
     cir.func internal private @stub(%arg0: !cir.ptr<!cir.float>, %arg1: !cir.ptr<!cir.float>) attributes {cu.kernel_name = #cir.cu.kernel_name<"k">} {
       cir.return
     }
@@ -68,7 +80,15 @@ module attributes {cir.offload.container} {
       %eb = cir.call @cudaMalloc(%cb, %sz) : (!cir.ptr<!cir.ptr<!void>>, !u64i) -> !s32i
       %pa = cir.load %a : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
       %pb = cir.load %b : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
-      cir.call @stub(%pa, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!cir.ptr<!cir.float>, !cir.ptr<!cir.float>) -> ()
+      %dim1 = cir.const #cir.zero : !rec_dim3_t
+      %shm1 = cir.const #cir.int<0> : !cir.int<u, 64>
+      %str1 = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+      %cfg1 = cir.call @__cudaPushCallConfiguration(%dim1, %dim1, %shm1, %str1) : (!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
+      %cnd1 = cir.cast int_to_bool %cfg1 : !cir.int<s, 32> -> !cir.bool
+      cir.if %cnd1 {
+      } else {
+        cir.call @stub(%pa, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!cir.ptr<!cir.float>, !cir.ptr<!cir.float>) -> ()
+      }
       cir.return
     }
   }

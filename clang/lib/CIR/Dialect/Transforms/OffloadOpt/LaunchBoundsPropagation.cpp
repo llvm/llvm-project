@@ -8,7 +8,7 @@
 
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
 #include "clang/CIR/Dialect/Passes.h"
-#include "clang/CIR/Dialect/Transforms/OffloadOpt/KernelBindingTable.h"
+#include "clang/CIR/Dialect/Transforms/OffloadOpt/OffloadLaunch.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/NVVMAttributes.h"
 
@@ -22,25 +22,23 @@ using namespace cir;
 
 namespace {
 
-// Threads per block for one launch, or nullopt when the geometry was not traced
-// or is not a compile-time value. Those are different answers -- see
-// `LaunchSite::Dim3` -- but neither yields a bound, so both stop here.
-static std::optional<uint64_t> constBlockSize(const cir::LaunchSite &site) {
-  if (!site.hasGeometry())
-    return std::nullopt;
-  cir::LaunchSite::Dim3 block = site.getBlockDim();
-  if (!block.isFullyConstant())
+// Threads per block for one launch, or nullopt when the block size is not a
+// compile-time value or could not be traced.
+static std::optional<uint64_t> constBlockSize(cir::OffloadLaunchOp launch) {
+  cir::Dim3 block = cir::traceDim3(launch.getBlock());
+  if (!block.isTraced())
     return std::nullopt;
 
-  auto asInt = [](mlir::TypedAttr a) -> std::optional<uint64_t> {
-    auto i = mlir::dyn_cast_or_null<cir::IntAttr>(a);
+  auto asInt = [](mlir::Value v) -> std::optional<uint64_t> {
+    auto cst = v.getDefiningOp<cir::ConstantOp>();
+    auto i = cst ? mlir::dyn_cast<cir::IntAttr>(cst.getValue()) : nullptr;
     if (!i)
       return std::nullopt;
     return i.getUInt();
   };
-  std::optional<uint64_t> x = asInt(block.constX());
-  std::optional<uint64_t> y = asInt(block.constY());
-  std::optional<uint64_t> z = asInt(block.constZ());
+  std::optional<uint64_t> x = asInt(block.x);
+  std::optional<uint64_t> y = asInt(block.y);
+  std::optional<uint64_t> z = asInt(block.z);
   if (!x || !y || !z)
     return std::nullopt;
 
@@ -49,13 +47,13 @@ static std::optional<uint64_t> constBlockSize(const cir::LaunchSite &site) {
   return *x * *y * *z;
 }
 
-// Largest block any visible launch uses. Null when a site's geometry is opaque:
-// an unseen launch may use a larger block, and the bound is a hard contract.
+// Largest block any launch uses. Null when one is not a constant: the bound is
+// a hard contract.
 static std::optional<uint64_t>
-maxBlockSize(llvm::ArrayRef<cir::LaunchSite> sites) {
+maxBlockSize(llvm::ArrayRef<cir::OffloadLaunchOp> launches) {
   uint64_t maxSize = 0;
-  for (const cir::LaunchSite &site : sites) {
-    std::optional<uint64_t> size = constBlockSize(site);
+  for (cir::OffloadLaunchOp launch : launches) {
+    std::optional<uint64_t> size = constBlockSize(launch);
     if (!size)
       return std::nullopt;
     maxSize = std::max(maxSize, *size);
@@ -96,27 +94,27 @@ struct OffloadLaunchBoundsPropagationPass
 };
 
 void OffloadLaunchBoundsPropagationPass::runOnOperation() {
-  cir::KernelBindingTable &table = getAnalysis<cir::KernelBindingTable>();
+  mlir::ModuleOp container = getOperation();
+  if (!cir::isLinkedOffloadContainer(container))
+    return;
   mlir::OpBuilder builder(&getContext());
   bool changed = false;
 
-  for (const auto &entry : table) {
-    const cir::KernelBinding &binding = entry.second;
-    llvm::ArrayRef<cir::LaunchSite> sites = binding.launchSites;
-
-    // A kernel launched nowhere in this TU says nothing about its geometry.
-    if (sites.empty())
-      continue;
-    if (!table.allLaunchSitesVisible(entry.first))
+  for (const auto &entry : cir::collectLaunches(container)) {
+    llvm::ArrayRef<cir::OffloadLaunchOp> launches = entry.second;
+    llvm::SmallVector<cir::FuncOp> kernels =
+        cir::getLaunchedKernels(launches.front());
+    // An open kernel may be launched elsewhere with a larger block.
+    if (kernels.empty() || !llvm::all_of(kernels, cir::isClosedKernel))
       continue;
 
-    std::optional<uint64_t> bound = maxBlockSize(sites);
+    std::optional<uint64_t> bound = maxBlockSize(launches);
     if (!bound)
       continue;
 
     // The launch configuration is host-side, so one bound applies to every
     // arch's copy of the kernel even when __CUDA_ARCH__ made the bodies differ.
-    for (cir::FuncOp kernel : binding.deviceKernels)
+    for (cir::FuncOp kernel : kernels)
       if (!kernel.isDeclaration() && setLaunchBound(kernel, *bound, builder))
         changed = true;
   }

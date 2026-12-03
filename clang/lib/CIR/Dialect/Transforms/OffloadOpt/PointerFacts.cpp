@@ -26,7 +26,7 @@
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
 #include "clang/CIR/Dialect/IR/CIROpsEnums.h"
 #include "clang/CIR/Dialect/Passes.h"
-#include "clang/CIR/Dialect/Transforms/OffloadOpt/KernelBindingTable.h"
+#include "clang/CIR/Dialect/Transforms/OffloadOpt/OffloadLaunch.h"
 #include "mlir/Dialect/LLVMIR/LLVMDialect.h"
 #include "mlir/IR/BuiltinAttributes.h"
 #include "mlir/IR/Dominance.h"
@@ -505,85 +505,57 @@ struct OffloadPointerFactsPass
 
 void OffloadPointerFactsPass::runOnOperation() {
   mlir::ModuleOp container = getOperation();
-  // The pass is anchored on a module, but only an offload container holds the
-  // host<->device correspondence it reasons about. Any other module is left
-  // alone, matching the other container passes.
-  if (!cir::isOffloadContainer(container))
+  // Launches are only visible as cir.offload.launch in a linked container.
+  if (!cir::isLinkedOffloadContainer(container))
     return;
 
   // Allocation and stub matching assume the Itanium ABI. MSVC hosts are not
   // handled yet.
-  mlir::ModuleOp host = cir::getOffloadContainerHostModule(container);
-  if (auto triple = host->getAttrOfType<mlir::StringAttr>(
+  if (auto triple = container->getAttrOfType<mlir::StringAttr>(
           cir::CIRDialect::getTripleAttrName());
       triple && llvm::Triple(triple.getValue()).isWindowsMSVCEnvironment()) {
     LDBG() << "skipped: MSVC host";
     return;
   }
 
-  cir::KernelBindingTable &table = getAnalysis<cir::KernelBindingTable>();
   DominanceInfo &dom = getAnalysis<DominanceInfo>();
   bool changed = false;
 
-  auto anchorOf = [](const cir::KernelBinding &binding) {
-    return binding.deviceKernels.empty() ? binding.hostStub
-                                         : binding.deviceKernels.front();
-  };
+  auto launchesByStub = cir::collectLaunches(container);
+  LDBG() << "container has " << launchesByStub.size() << " launched stub(s)";
 
-  LDBG() << "container has " << table.size() << " kernel binding(s)";
-
-  for (const auto &entry : table) {
-    llvm::StringRef kernelName = entry.first;
-    const cir::KernelBinding &binding = entry.second;
-
-    LDBG() << "kernel '" << kernelName << "': " << binding.launchSites.size()
-           << " launch site(s), " << binding.deviceKernels.size()
-           << " device kernel(s)";
-
-    // Closed-world gate: reuse the binding table's linkage/visibility predicate
-    // so this pass and the other container passes agree on which launches are
-    // observable. A kernel launched nowhere yields no launch-derived facts.
-    if (binding.launchSites.empty()) {
-      LDBG() << "  skipped: no launch site in this translation unit";
-      remarkSkipped(anchorOf(binding), kernelName,
-                    "no launch site in this translation unit",
-                    binding.launchSites.size());
-      ++numKernelsSkipped;
+  for (const auto &entry : launchesByStub) {
+    llvm::ArrayRef<cir::OffloadLaunchOp> launches = entry.second;
+    auto stub = mlir::SymbolTable::lookupNearestSymbolFrom<cir::FuncOp>(
+        container, entry.first);
+    llvm::SmallVector<cir::FuncOp> kernels =
+        cir::getLaunchedKernels(launches.front());
+    if (!stub || kernels.empty())
       continue;
-    }
-    if (binding.deviceKernels.empty()) {
-      LDBG() << "  skipped: no device kernel bound";
-      remarkSkipped(anchorOf(binding), kernelName, "no device kernel bound",
-                    binding.launchSites.size());
-      ++numKernelsSkipped;
-      continue;
-    }
-    if (!table.allLaunchSitesVisible(kernelName)) {
+    cir::FuncOp anchor = kernels.front();
+    llvm::StringRef kernelName = anchor.getSymName();
+
+    LDBG() << "kernel '" << kernelName << "': " << launches.size()
+           << " launch site(s), " << kernels.size() << " device kernel(s)";
+
+    if (!llvm::all_of(kernels, cir::isClosedKernel)) {
       LDBG() << "  skipped: launch sites not all visible";
-      remarkSkipped(anchorOf(binding), kernelName,
-                    "launch sites not all visible",
-                    binding.launchSites.size());
+      remarkSkipped(anchor, kernelName, "launch sites not all visible",
+                    launches.size());
       ++numKernelsSkipped;
       continue;
     }
 
     std::string reason;
-    bool kernelOk = true;
-    for (cir::FuncOp kernel : binding.deviceKernels)
-      if (!bodyAllowsNoalias(kernel)) {
-        kernelOk = false;
-        break;
-      }
+    bool kernelOk = llvm::all_of(kernels, bodyAllowsNoalias);
     if (!kernelOk) {
       LDBG() << "  skipped: kernel body has a drop-table violation";
-      remarkSkipped(anchorOf(binding), kernelName,
-                    "kernel body has a drop-table violation",
-                    binding.launchSites.size());
+      remarkSkipped(anchor, kernelName,
+                    "kernel body has a drop-table violation", launches.size());
       ++numKernelsSkipped;
       continue;
     }
 
-    cir::FuncOp stub = binding.hostStub;
     unsigned numArgs = stub.getNumArguments();
     llvm::SmallVector<bool> isPointer(numArgs, false);
     for (unsigned i = 0; i != numArgs; ++i)
@@ -591,19 +563,18 @@ void OffloadPointerFactsPass::runOnOperation() {
 
     // Meet across every launch: all pointer arguments must be provable and
     // pairwise distinct at every site, or the kernel gets no annotations.
-    for (const cir::LaunchSite &site : binding.launchSites) {
+    for (cir::OffloadLaunchOp launch : launches) {
       llvm::SmallVector<SlotRoot> roots(numArgs);
       for (unsigned i = 0; i != numArgs && kernelOk; ++i) {
         if (!isPointer[i])
           continue;
         SlotRoot root;
-        cir::CallOp launchCall = site.stubCall;
-        if (!resolveValueToRoot(site.getArg(i), root, dom, 0)) {
+        if (!resolveValueToRoot(launch.getArgs()[i], root, dom, 0)) {
           kernelOk = false;
           reason = "no allocation root for pointer argument " + std::to_string(i);
           break;
         }
-        if (allocationFreed(root.malloc, root.slot, launchCall.getOperation(),
+        if (allocationFreed(root.malloc, root.slot, launch.getOperation(),
                             dom)) {
           kernelOk = false;
           reason = "allocation freed before the launch for pointer argument " +
@@ -631,14 +602,13 @@ void OffloadPointerFactsPass::runOnOperation() {
     }
     if (!kernelOk) {
       LDBG() << "  skipped: " << reason;
-      remarkSkipped(anchorOf(binding), kernelName, reason,
-                    binding.launchSites.size());
+      remarkSkipped(anchor, kernelName, reason, launches.size());
       ++numKernelsSkipped;
       continue;
     }
 
     // In-place attachment on the existing kernel parameters; no clones.
-    for (cir::FuncOp kernel : binding.deviceKernels) {
+    for (cir::FuncOp kernel : kernels) {
       unsigned stamped = 0;
       for (unsigned i = 0; i != numArgs && i < kernel.getNumArguments(); ++i) {
         if (!isPointer[i] ||
@@ -652,12 +622,29 @@ void OffloadPointerFactsPass::runOnOperation() {
       if (stamped) {
         LDBG() << "  '" << kernel.getSymName() << "': stamped " << stamped
                << " pointer parameter(s)";
-        remarkStamped(kernel, kernelName, stamped, binding.launchSites.size());
+        remarkStamped(kernel, kernelName, stamped, launches.size());
         ++numKernelsNoalias;
         numParamsNoalias += stamped;
       }
     }
   }
+
+  // Kernels no launch refers to.
+  llvm::SmallPtrSet<mlir::Operation *, 8> launched;
+  for (const auto &entry : launchesByStub)
+    for (cir::FuncOp kernel : cir::getLaunchedKernels(entry.second.front()))
+      launched.insert(kernel);
+  for (mlir::ModuleOp device : cir::getOffloadContainerDeviceModules(container))
+    for (auto kernel : device.getOps<cir::FuncOp>()) {
+      cir::CallingConv cc = kernel.getCallingConv();
+      if ((cc != cir::CallingConv::PTXKernel &&
+           cc != cir::CallingConv::AMDGPUKernel) ||
+          launched.contains(kernel))
+        continue;
+      remarkSkipped(kernel, kernel.getSymName(),
+                    "no launch site in this translation unit", 0);
+      ++numKernelsSkipped;
+    }
 
   if (!changed)
     markAllAnalysesPreserved();

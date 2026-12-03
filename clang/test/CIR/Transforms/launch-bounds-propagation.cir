@@ -1,5 +1,5 @@
 // RUN: cir-opt %s -split-input-file \
-// RUN:   -pass-pipeline="builtin.module(cir-offload-launch-bounds-propagation)" \
+// RUN:   -pass-pipeline="builtin.module(cir-offload-raise,cir-offload-launch-bounds-propagation,cir-offload-lower)" \
 // RUN:   | FileCheck %s
 
 !s32i = !cir.int<s, 32>

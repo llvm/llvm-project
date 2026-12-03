@@ -17,8 +17,10 @@
 // COMBINED: cc(ptx_kernel)
 
 //--- host.cir
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
 module @old_host attributes {cir.lowering_options = #cir.lowering_options<exceptions = false, threadsafe_statics = true, cuda = true, cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false, gpu_rdc = false, openmp = false, openmp_is_target_device = false, clang_abi_compat = 17, long_double_size = 0, enable_noundef_attrs = false, no_trapping_math = true, ssp_buffer_size = 8>, cir.triple = "x86_64-unknown-linux-gnu"} {
   cir.func private @cudaMalloc(!cir.ptr<!cir.ptr<!cir.void>>, !cir.int<u, 64>) -> !cir.int<s, 32>
+  cir.func private @__cudaPushCallConfiguration(!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
   cir.func internal private @stub(%arg0: !cir.ptr<!cir.float>) attributes {cu.kernel_name = #cir.cu.kernel_name<"k">} {
     cir.return
   }
@@ -33,7 +35,15 @@ module @old_host attributes {cir.lowering_options = #cir.lowering_options<except
       cir.return
     }
     %p = cir.load %slot : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
-    cir.call @stub(%p) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!cir.ptr<!cir.float>) -> ()
+    %dim0 = cir.const #cir.zero : !rec_dim3_t
+    %shm0 = cir.const #cir.int<0> : !cir.int<u, 64>
+    %str0 = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+    %cfg0 = cir.call @__cudaPushCallConfiguration(%dim0, %dim0, %shm0, %str0) : (!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
+    %cnd0 = cir.cast int_to_bool %cfg0 : !cir.int<s, 32> -> !cir.bool
+    cir.if %cnd0 {
+    } else {
+      cir.call @stub(%p) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!cir.ptr<!cir.float>) -> ()
+    }
     cir.return
   }
 }

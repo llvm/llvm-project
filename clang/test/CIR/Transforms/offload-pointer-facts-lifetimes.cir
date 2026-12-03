@@ -1,5 +1,5 @@
 // RUN: cir-opt %s -split-input-file \
-// RUN:   -pass-pipeline="builtin.module(cir-offload-pointer-facts)" | FileCheck %s
+// RUN:   -pass-pipeline="builtin.module(cir-offload-raise,cir-offload-pointer-facts,cir-offload-lower)" | FileCheck %s
 
 // Lifetime markers are not escapes, and a cudaFree only invalidates the launched
 // pointer when it can run between the root malloc and the launch.
@@ -7,6 +7,7 @@
 // Lifetime markers on the device-pointer variables and a cleanup free nested
 // after the launch (the -O3 CIRGen shape) keep the fact.
 // CHECK-LABEL: cir.func @k(%arg0: !cir.ptr<!cir.float> {llvm.noalias}, %arg1: !cir.ptr<!cir.float> {llvm.noalias})
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
 !s32i = !cir.int<s, 32>
 !u64i = !cir.int<u, 64>
 !void = !cir.void
@@ -15,6 +16,7 @@ module attributes {cir.offload.container} {
     cir.func private @cudaMalloc(!cir.ptr<!cir.ptr<!void>>, !u64i) -> !s32i
     cir.func private @cudaFree(!cir.ptr<!void>) -> !s32i
     cir.func private @keep(!cir.ptr<!cir.ptr<!void>>)
+    cir.func private @__cudaPushCallConfiguration(!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
     cir.func internal private @stub(%arg0: !cir.ptr<!cir.float>, %arg1: !cir.ptr<!cir.float>) attributes {cu.kernel_name = #cir.cu.kernel_name<"k">} {
       cir.return
     }
@@ -30,7 +32,12 @@ module attributes {cir.offload.container} {
         %cb = cir.cast bitcast %b : !cir.ptr<!cir.ptr<!cir.float>> -> !cir.ptr<!cir.ptr<!void>>
         %eb = cir.call @cudaMalloc(%cb, %sz) : (!cir.ptr<!cir.ptr<!void>>, !u64i) -> !s32i
         cir.cleanup.scope {
-          cir.if %c {
+          %dim0 = cir.const #cir.zero : !rec_dim3_t
+          %shm0 = cir.const #cir.int<0> : !cir.int<u, 64>
+          %str0 = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+          %cfg0 = cir.call @__cudaPushCallConfiguration(%dim0, %dim0, %shm0, %str0) : (!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
+          %cnd0 = cir.cast int_to_bool %cfg0 : !cir.int<s, 32> -> !cir.bool
+          cir.if %cnd0 {
           } else {
             %pa = cir.load %a : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
             %pb = cir.load %b : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
@@ -68,6 +75,7 @@ module attributes {cir.offload.container} {
 // CHECK-LABEL: cir.func @k(
 // CHECK-NOT: llvm.noalias
 // CHECK-SAME: cc(ptx_kernel)
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
 !s32i = !cir.int<s, 32>
 !u64i = !cir.int<u, 64>
 !void = !cir.void
@@ -76,6 +84,7 @@ module attributes {cir.offload.container} {
     cir.func private @cudaMalloc(!cir.ptr<!cir.ptr<!void>>, !u64i) -> !s32i
     cir.func private @cudaFree(!cir.ptr<!void>) -> !s32i
     cir.func private @keep(!cir.ptr<!cir.ptr<!void>>)
+    cir.func private @__cudaPushCallConfiguration(!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
     cir.func internal private @stub(%arg0: !cir.ptr<!cir.float>, %arg1: !cir.ptr<!cir.float>) attributes {cu.kernel_name = #cir.cu.kernel_name<"k">} {
       cir.return
     }
@@ -92,7 +101,15 @@ module attributes {cir.offload.container} {
       %ra = cir.call @cudaFree(%fva) : (!cir.ptr<!void>) -> !s32i
       %pa = cir.load %a : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
       %pb = cir.load %b : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
-      cir.call @stub(%pa, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!cir.ptr<!cir.float>, !cir.ptr<!cir.float>) -> ()
+      %dim1 = cir.const #cir.zero : !rec_dim3_t
+      %shm1 = cir.const #cir.int<0> : !cir.int<u, 64>
+      %str1 = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+      %cfg1 = cir.call @__cudaPushCallConfiguration(%dim1, %dim1, %shm1, %str1) : (!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
+      %cnd1 = cir.cast int_to_bool %cfg1 : !cir.int<s, 32> -> !cir.bool
+      cir.if %cnd1 {
+      } else {
+        cir.call @stub(%pa, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!cir.ptr<!cir.float>, !cir.ptr<!cir.float>) -> ()
+      }
       cir.return
     }
   }
@@ -109,6 +126,7 @@ module attributes {cir.offload.container} {
 // CHECK-LABEL: cir.func @k(
 // CHECK-NOT: llvm.noalias
 // CHECK-SAME: cc(ptx_kernel)
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
 !s32i = !cir.int<s, 32>
 !u64i = !cir.int<u, 64>
 !void = !cir.void
@@ -117,6 +135,7 @@ module attributes {cir.offload.container} {
     cir.func private @cudaMalloc(!cir.ptr<!cir.ptr<!void>>, !u64i) -> !s32i
     cir.func private @cudaFree(!cir.ptr<!void>) -> !s32i
     cir.func private @keep(!cir.ptr<!cir.ptr<!void>>)
+    cir.func private @__cudaPushCallConfiguration(!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
     cir.func internal private @stub(%arg0: !cir.ptr<!cir.float>, %arg1: !cir.ptr<!cir.float>) attributes {cu.kernel_name = #cir.cu.kernel_name<"k">} {
       cir.return
     }
@@ -135,7 +154,15 @@ module attributes {cir.offload.container} {
       }
       %pa = cir.load %a : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
       %pb = cir.load %b : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
-      cir.call @stub(%pa, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!cir.ptr<!cir.float>, !cir.ptr<!cir.float>) -> ()
+      %dim2 = cir.const #cir.zero : !rec_dim3_t
+      %shm2 = cir.const #cir.int<0> : !cir.int<u, 64>
+      %str2 = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+      %cfg2 = cir.call @__cudaPushCallConfiguration(%dim2, %dim2, %shm2, %str2) : (!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
+      %cnd2 = cir.cast int_to_bool %cfg2 : !cir.int<s, 32> -> !cir.bool
+      cir.if %cnd2 {
+      } else {
+        cir.call @stub(%pa, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!cir.ptr<!cir.float>, !cir.ptr<!cir.float>) -> ()
+      }
       cir.return
     }
   }
@@ -150,6 +177,7 @@ module attributes {cir.offload.container} {
 
 // A free before the root malloc is replaced by it.
 // CHECK-LABEL: cir.func @k(%arg0: !cir.ptr<!cir.float> {llvm.noalias}, %arg1: !cir.ptr<!cir.float> {llvm.noalias})
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
 !s32i = !cir.int<s, 32>
 !u64i = !cir.int<u, 64>
 !void = !cir.void
@@ -158,6 +186,7 @@ module attributes {cir.offload.container} {
     cir.func private @cudaMalloc(!cir.ptr<!cir.ptr<!void>>, !u64i) -> !s32i
     cir.func private @cudaFree(!cir.ptr<!void>) -> !s32i
     cir.func private @keep(!cir.ptr<!cir.ptr<!void>>)
+    cir.func private @__cudaPushCallConfiguration(!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
     cir.func internal private @stub(%arg0: !cir.ptr<!cir.float>, %arg1: !cir.ptr<!cir.float>) attributes {cu.kernel_name = #cir.cu.kernel_name<"k">} {
       cir.return
     }
@@ -176,7 +205,15 @@ module attributes {cir.offload.container} {
       %ea2 = cir.call @cudaMalloc(%ca2, %sz) : (!cir.ptr<!cir.ptr<!void>>, !u64i) -> !s32i
       %pa = cir.load %a : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
       %pb = cir.load %b : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
-      cir.call @stub(%pa, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!cir.ptr<!cir.float>, !cir.ptr<!cir.float>) -> ()
+      %dim3 = cir.const #cir.zero : !rec_dim3_t
+      %shm3 = cir.const #cir.int<0> : !cir.int<u, 64>
+      %str3 = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+      %cfg3 = cir.call @__cudaPushCallConfiguration(%dim3, %dim3, %shm3, %str3) : (!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
+      %cnd3 = cir.cast int_to_bool %cfg3 : !cir.int<s, 32> -> !cir.bool
+      cir.if %cnd3 {
+      } else {
+        cir.call @stub(%pa, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!cir.ptr<!cir.float>, !cir.ptr<!cir.float>) -> ()
+      }
       cir.return
     }
   }
@@ -193,6 +230,7 @@ module attributes {cir.offload.container} {
 // CHECK-LABEL: cir.func @k(
 // CHECK-NOT: llvm.noalias
 // CHECK-SAME: cc(ptx_kernel)
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
 !s32i = !cir.int<s, 32>
 !u64i = !cir.int<u, 64>
 !void = !cir.void
@@ -201,6 +239,7 @@ module attributes {cir.offload.container} {
     cir.func private @cudaMalloc(!cir.ptr<!cir.ptr<!void>>, !u64i) -> !s32i
     cir.func private @cudaFree(!cir.ptr<!void>) -> !s32i
     cir.func private @keep(!cir.ptr<!cir.ptr<!void>>)
+    cir.func private @__cudaPushCallConfiguration(!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
     cir.func internal private @stub(%arg0: !cir.ptr<!cir.float>, %arg1: !cir.ptr<!cir.float>) attributes {cu.kernel_name = #cir.cu.kernel_name<"k">} {
       cir.return
     }
@@ -217,7 +256,15 @@ module attributes {cir.offload.container} {
       } body {
         %pa = cir.load %a : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
         %pb = cir.load %b : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
-        cir.call @stub(%pa, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!cir.ptr<!cir.float>, !cir.ptr<!cir.float>) -> ()
+        %dim4 = cir.const #cir.zero : !rec_dim3_t
+        %shm4 = cir.const #cir.int<0> : !cir.int<u, 64>
+        %str4 = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+        %cfg4 = cir.call @__cudaPushCallConfiguration(%dim4, %dim4, %shm4, %str4) : (!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
+        %cnd4 = cir.cast int_to_bool %cfg4 : !cir.int<s, 32> -> !cir.bool
+        cir.if %cnd4 {
+        } else {
+          cir.call @stub(%pa, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!cir.ptr<!cir.float>, !cir.ptr<!cir.float>) -> ()
+        }
         %fa = cir.load %a : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
         %fva = cir.cast bitcast %fa : !cir.ptr<!cir.float> -> !cir.ptr<!void>
         %ra = cir.call @cudaFree(%fva) : (!cir.ptr<!void>) -> !s32i
@@ -239,6 +286,7 @@ module attributes {cir.offload.container} {
 
 // A malloc in the same loop runs again before every launch.
 // CHECK-LABEL: cir.func @k(%arg0: !cir.ptr<!cir.float> {llvm.noalias}, %arg1: !cir.ptr<!cir.float> {llvm.noalias})
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
 !s32i = !cir.int<s, 32>
 !u64i = !cir.int<u, 64>
 !void = !cir.void
@@ -247,6 +295,7 @@ module attributes {cir.offload.container} {
     cir.func private @cudaMalloc(!cir.ptr<!cir.ptr<!void>>, !u64i) -> !s32i
     cir.func private @cudaFree(!cir.ptr<!void>) -> !s32i
     cir.func private @keep(!cir.ptr<!cir.ptr<!void>>)
+    cir.func private @__cudaPushCallConfiguration(!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
     cir.func internal private @stub(%arg0: !cir.ptr<!cir.float>, %arg1: !cir.ptr<!cir.float>) attributes {cu.kernel_name = #cir.cu.kernel_name<"k">} {
       cir.return
     }
@@ -263,7 +312,15 @@ module attributes {cir.offload.container} {
         %ea = cir.call @cudaMalloc(%ca, %sz) : (!cir.ptr<!cir.ptr<!void>>, !u64i) -> !s32i
         %pa = cir.load %a : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
         %pb = cir.load %b : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
-        cir.call @stub(%pa, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!cir.ptr<!cir.float>, !cir.ptr<!cir.float>) -> ()
+        %dim5 = cir.const #cir.zero : !rec_dim3_t
+        %shm5 = cir.const #cir.int<0> : !cir.int<u, 64>
+        %str5 = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+        %cfg5 = cir.call @__cudaPushCallConfiguration(%dim5, %dim5, %shm5, %str5) : (!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
+        %cnd5 = cir.cast int_to_bool %cfg5 : !cir.int<s, 32> -> !cir.bool
+        cir.if %cnd5 {
+        } else {
+          cir.call @stub(%pa, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!cir.ptr<!cir.float>, !cir.ptr<!cir.float>) -> ()
+        }
         %fa = cir.load %a : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
         %fva = cir.cast bitcast %fa : !cir.ptr<!cir.float> -> !cir.ptr<!void>
         %ra = cir.call @cudaFree(%fva) : (!cir.ptr<!void>) -> !s32i
@@ -287,6 +344,7 @@ module attributes {cir.offload.container} {
 // CHECK-LABEL: cir.func @k(
 // CHECK-NOT: llvm.noalias
 // CHECK-SAME: cc(ptx_kernel)
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
 !s32i = !cir.int<s, 32>
 !u64i = !cir.int<u, 64>
 !void = !cir.void
@@ -295,6 +353,7 @@ module attributes {cir.offload.container} {
     cir.func private @cudaMalloc(!cir.ptr<!cir.ptr<!void>>, !u64i) -> !s32i
     cir.func private @cudaFree(!cir.ptr<!void>) -> !s32i
     cir.func private @keep(!cir.ptr<!cir.ptr<!void>>)
+    cir.func private @__cudaPushCallConfiguration(!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
     cir.func internal private @stub(%arg0: !cir.ptr<!cir.float>, %arg1: !cir.ptr<!cir.float>) attributes {cu.kernel_name = #cir.cu.kernel_name<"k">} {
       cir.return
     }
@@ -311,7 +370,15 @@ module attributes {cir.offload.container} {
       cir.call @keep(%ca) : (!cir.ptr<!cir.ptr<!void>>) -> ()
       %pa = cir.load %a : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
       %pb = cir.load %b : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
-      cir.call @stub(%pa, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!cir.ptr<!cir.float>, !cir.ptr<!cir.float>) -> ()
+      %dim6 = cir.const #cir.zero : !rec_dim3_t
+      %shm6 = cir.const #cir.int<0> : !cir.int<u, 64>
+      %str6 = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+      %cfg6 = cir.call @__cudaPushCallConfiguration(%dim6, %dim6, %shm6, %str6) : (!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
+      %cnd6 = cir.cast int_to_bool %cfg6 : !cir.int<s, 32> -> !cir.bool
+      cir.if %cnd6 {
+      } else {
+        cir.call @stub(%pa, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!cir.ptr<!cir.float>, !cir.ptr<!cir.float>) -> ()
+      }
       cir.lifetime.end %b : !cir.ptr<!cir.ptr<!cir.float>>
       cir.lifetime.end %a : !cir.ptr<!cir.ptr<!cir.float>>
       cir.return
@@ -330,6 +397,7 @@ module attributes {cir.offload.container} {
 // CHECK-LABEL: cir.func @k(
 // CHECK-NOT: llvm.noalias
 // CHECK-SAME: cc(ptx_kernel)
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
 !s32i = !cir.int<s, 32>
 !u64i = !cir.int<u, 64>
 !void = !cir.void
@@ -338,6 +406,7 @@ module attributes {cir.offload.container} {
     cir.func private @cudaMalloc(!cir.ptr<!cir.ptr<!void>>, !u64i) -> !s32i
     cir.func private @cudaFree(!cir.ptr<!void>) -> !s32i
     cir.func private @keep(!cir.ptr<!cir.ptr<!void>>)
+    cir.func private @__cudaPushCallConfiguration(!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
     cir.func internal private @stub(%arg0: !cir.ptr<!cir.float>, %arg1: !cir.ptr<!cir.float>) attributes {cu.kernel_name = #cir.cu.kernel_name<"k">} {
       cir.return
     }
@@ -351,7 +420,15 @@ module attributes {cir.offload.container} {
       %eb = cir.call @cudaMalloc(%cb, %sz) : (!cir.ptr<!cir.ptr<!void>>, !u64i) -> !s32i
       %pa = cir.load %a : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
       %pb = cir.load %b : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
-      cir.call @stub(%pa, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!cir.ptr<!cir.float>, !cir.ptr<!cir.float>) -> ()
+      %dim7 = cir.const #cir.zero : !rec_dim3_t
+      %shm7 = cir.const #cir.int<0> : !cir.int<u, 64>
+      %str7 = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+      %cfg7 = cir.call @__cudaPushCallConfiguration(%dim7, %dim7, %shm7, %str7) : (!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
+      %cnd7 = cir.cast int_to_bool %cfg7 : !cir.int<s, 32> -> !cir.bool
+      cir.if %cnd7 {
+      } else {
+        cir.call @stub(%pa, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!cir.ptr<!cir.float>, !cir.ptr<!cir.float>) -> ()
+      }
       cir.lifetime.end %b : !cir.ptr<!cir.ptr<!cir.float>>
       cir.lifetime.end %a : !cir.ptr<!cir.ptr<!cir.float>>
       cir.return

@@ -52,6 +52,7 @@ module @d attributes {cir.lowering_options = #cir.lowering_options<exceptions = 
 
 // A = B; k(A, B); cudaMalloc(&A): the malloc does not reach the launch.
 //--- after-launch.cir
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
 !f = !cir.float
 !pf = !cir.ptr<!cir.float>
 !ppf = !cir.ptr<!cir.ptr<!cir.float>>
@@ -60,6 +61,7 @@ module @d attributes {cir.lowering_options = #cir.lowering_options<exceptions = 
 !s32 = !cir.int<s, 32>
 module @h attributes {cir.lowering_options = #cir.lowering_options<exceptions = false, threadsafe_statics = true, cuda = true, cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false, gpu_rdc = false, openmp = false, openmp_is_target_device = false, clang_abi_compat = 17, long_double_size = 0, enable_noundef_attrs = false, no_trapping_math = true, ssp_buffer_size = 8>, cir.triple = "x86_64-unknown-linux-gnu"} {
   cir.func private @cudaMalloc(!ppv, !u64) -> !s32
+  cir.func private @__cudaPushCallConfiguration(!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
   cir.func internal private @stub(%arg0: !pf, %arg1: !pf) attributes {cu.kernel_name = #cir.cu.kernel_name<"k">} {
     cir.return
   }
@@ -73,7 +75,15 @@ module @h attributes {cir.lowering_options = #cir.lowering_options<exceptions = 
     cir.store %bv, %a : !pf, !ppf
     %pa = cir.load %a : !ppf, !pf
     %pb = cir.load %b : !ppf, !pf
-    cir.call @stub(%pa, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!pf, !pf) -> ()
+    %dim0 = cir.const #cir.zero : !rec_dim3_t
+    %shm0 = cir.const #cir.int<0> : !cir.int<u, 64>
+    %str0 = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+    %cfg0 = cir.call @__cudaPushCallConfiguration(%dim0, %dim0, %shm0, %str0) : (!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
+    %cnd0 = cir.cast int_to_bool %cfg0 : !cir.int<s, 32> -> !cir.bool
+    cir.if %cnd0 {
+    } else {
+      cir.call @stub(%pa, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!pf, !pf) -> ()
+    }
     %ca = cir.cast bitcast %a : !ppf -> !ppv
     %ea = cir.call @cudaMalloc(%ca, %sz) : (!ppv, !u64) -> !s32
     cir.return
@@ -82,6 +92,7 @@ module @h attributes {cir.lowering_options = #cir.lowering_options<exceptions = 
 
 // A = B; if (c) cudaMalloc(&A); k(A, B): when !c, A == B at the launch.
 //--- conditional.cir
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
 !pf = !cir.ptr<!cir.float>
 !ppf = !cir.ptr<!cir.ptr<!cir.float>>
 !ppv = !cir.ptr<!cir.ptr<!cir.void>>
@@ -89,6 +100,7 @@ module @h attributes {cir.lowering_options = #cir.lowering_options<exceptions = 
 !s32 = !cir.int<s, 32>
 module @h attributes {cir.lowering_options = #cir.lowering_options<exceptions = false, threadsafe_statics = true, cuda = true, cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false, gpu_rdc = false, openmp = false, openmp_is_target_device = false, clang_abi_compat = 17, long_double_size = 0, enable_noundef_attrs = false, no_trapping_math = true, ssp_buffer_size = 8>, cir.triple = "x86_64-unknown-linux-gnu"} {
   cir.func private @cudaMalloc(!ppv, !u64) -> !s32
+  cir.func private @__cudaPushCallConfiguration(!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
   cir.func internal private @stub(%arg0: !pf, %arg1: !pf) attributes {cu.kernel_name = #cir.cu.kernel_name<"k">} {
     cir.return
   }
@@ -106,7 +118,15 @@ module @h attributes {cir.lowering_options = #cir.lowering_options<exceptions = 
     }
     %pa = cir.load %a : !ppf, !pf
     %pb = cir.load %b : !ppf, !pf
-    cir.call @stub(%pa, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!pf, !pf) -> ()
+    %dim1 = cir.const #cir.zero : !rec_dim3_t
+    %shm1 = cir.const #cir.int<0> : !cir.int<u, 64>
+    %str1 = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+    %cfg1 = cir.call @__cudaPushCallConfiguration(%dim1, %dim1, %shm1, %str1) : (!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
+    %cnd1 = cir.cast int_to_bool %cfg1 : !cir.int<s, 32> -> !cir.bool
+    cir.if %cnd1 {
+    } else {
+      cir.call @stub(%pa, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!pf, !pf) -> ()
+    }
     cir.return
   }
 }
@@ -114,6 +134,7 @@ module @h attributes {cir.lowering_options = #cir.lowering_options<exceptions = 
 // cudaMalloc(&A); for (...) { k(A, B); A = B; }: the malloc dominates the
 // launch, but A = B reaches it on the second iteration.
 //--- loop-backedge.cir
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
 !pf = !cir.ptr<!cir.float>
 !ppf = !cir.ptr<!cir.ptr<!cir.float>>
 !ppv = !cir.ptr<!cir.ptr<!cir.void>>
@@ -121,6 +142,7 @@ module @h attributes {cir.lowering_options = #cir.lowering_options<exceptions = 
 !s32 = !cir.int<s, 32>
 module @h attributes {cir.lowering_options = #cir.lowering_options<exceptions = false, threadsafe_statics = true, cuda = true, cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false, gpu_rdc = false, openmp = false, openmp_is_target_device = false, clang_abi_compat = 17, long_double_size = 0, enable_noundef_attrs = false, no_trapping_math = true, ssp_buffer_size = 8>, cir.triple = "x86_64-unknown-linux-gnu"} {
   cir.func private @cudaMalloc(!ppv, !u64) -> !s32
+  cir.func private @__cudaPushCallConfiguration(!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
   cir.func internal private @stub(%arg0: !pf, %arg1: !pf) attributes {cu.kernel_name = #cir.cu.kernel_name<"k">} {
     cir.return
   }
@@ -137,7 +159,15 @@ module @h attributes {cir.lowering_options = #cir.lowering_options<exceptions = 
     } body {
       %pa = cir.load %a : !ppf, !pf
       %pb = cir.load %b : !ppf, !pf
-      cir.call @stub(%pa, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!pf, !pf) -> ()
+      %dim2 = cir.const #cir.zero : !rec_dim3_t
+      %shm2 = cir.const #cir.int<0> : !cir.int<u, 64>
+      %str2 = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+      %cfg2 = cir.call @__cudaPushCallConfiguration(%dim2, %dim2, %shm2, %str2) : (!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
+      %cnd2 = cir.cast int_to_bool %cfg2 : !cir.int<s, 32> -> !cir.bool
+      cir.if %cnd2 {
+      } else {
+        cir.call @stub(%pa, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!pf, !pf) -> ()
+      }
       %bv = cir.load %b : !ppf, !pf
       cir.store %bv, %a : !pf, !ppf
       cir.yield
@@ -150,6 +180,7 @@ module @h attributes {cir.lowering_options = #cir.lowering_options<exceptions = 
 
 // cudaMalloc(&A); A = B; k(A, B): a write after the malloc overwrites it.
 //--- write-after-malloc.cir
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
 !pf = !cir.ptr<!cir.float>
 !ppf = !cir.ptr<!cir.ptr<!cir.float>>
 !ppv = !cir.ptr<!cir.ptr<!cir.void>>
@@ -157,6 +188,7 @@ module @h attributes {cir.lowering_options = #cir.lowering_options<exceptions = 
 !s32 = !cir.int<s, 32>
 module @h attributes {cir.lowering_options = #cir.lowering_options<exceptions = false, threadsafe_statics = true, cuda = true, cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false, gpu_rdc = false, openmp = false, openmp_is_target_device = false, clang_abi_compat = 17, long_double_size = 0, enable_noundef_attrs = false, no_trapping_math = true, ssp_buffer_size = 8>, cir.triple = "x86_64-unknown-linux-gnu"} {
   cir.func private @cudaMalloc(!ppv, !u64) -> !s32
+  cir.func private @__cudaPushCallConfiguration(!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
   cir.func internal private @stub(%arg0: !pf, %arg1: !pf) attributes {cu.kernel_name = #cir.cu.kernel_name<"k">} {
     cir.return
   }
@@ -172,13 +204,22 @@ module @h attributes {cir.lowering_options = #cir.lowering_options<exceptions = 
     cir.store %bv, %a : !pf, !ppf
     %pa = cir.load %a : !ppf, !pf
     %pb = cir.load %b : !ppf, !pf
-    cir.call @stub(%pa, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!pf, !pf) -> ()
+    %dim3 = cir.const #cir.zero : !rec_dim3_t
+    %shm3 = cir.const #cir.int<0> : !cir.int<u, 64>
+    %str3 = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+    %cfg3 = cir.call @__cudaPushCallConfiguration(%dim3, %dim3, %shm3, %str3) : (!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
+    %cnd3 = cir.cast int_to_bool %cfg3 : !cir.int<s, 32> -> !cir.bool
+    cir.if %cnd3 {
+    } else {
+      cir.call @stub(%pa, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!pf, !pf) -> ()
+    }
     cir.return
   }
 }
 
 // cudaMalloc(&A); C = A; k(C, A): both arguments resolve to the same malloc.
 //--- copy-same-root.cir
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
 !pf = !cir.ptr<!cir.float>
 !ppf = !cir.ptr<!cir.ptr<!cir.float>>
 !ppv = !cir.ptr<!cir.ptr<!cir.void>>
@@ -186,6 +227,7 @@ module @h attributes {cir.lowering_options = #cir.lowering_options<exceptions = 
 !s32 = !cir.int<s, 32>
 module @h attributes {cir.lowering_options = #cir.lowering_options<exceptions = false, threadsafe_statics = true, cuda = true, cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false, gpu_rdc = false, openmp = false, openmp_is_target_device = false, clang_abi_compat = 17, long_double_size = 0, enable_noundef_attrs = false, no_trapping_math = true, ssp_buffer_size = 8>, cir.triple = "x86_64-unknown-linux-gnu"} {
   cir.func private @cudaMalloc(!ppv, !u64) -> !s32
+  cir.func private @__cudaPushCallConfiguration(!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
   cir.func internal private @stub(%arg0: !pf, %arg1: !pf) attributes {cu.kernel_name = #cir.cu.kernel_name<"k">} {
     cir.return
   }
@@ -199,13 +241,22 @@ module @h attributes {cir.lowering_options = #cir.lowering_options<exceptions = 
     cir.store %av, %c : !pf, !ppf
     %pc = cir.load %c : !ppf, !pf
     %pa = cir.load %a : !ppf, !pf
-    cir.call @stub(%pc, %pa) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!pf, !pf) -> ()
+    %dim4 = cir.const #cir.zero : !rec_dim3_t
+    %shm4 = cir.const #cir.int<0> : !cir.int<u, 64>
+    %str4 = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+    %cfg4 = cir.call @__cudaPushCallConfiguration(%dim4, %dim4, %shm4, %str4) : (!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
+    %cnd4 = cir.cast int_to_bool %cfg4 : !cir.int<s, 32> -> !cir.bool
+    cir.if %cnd4 {
+    } else {
+      cir.call @stub(%pc, %pa) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!pf, !pf) -> ()
+    }
     cir.return
   }
 }
 
 // A = B; cudaMalloc(&A); k(A, B): the earlier write is overwritten.
 //--- realloc.cir
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
 !pf = !cir.ptr<!cir.float>
 !ppf = !cir.ptr<!cir.ptr<!cir.float>>
 !ppv = !cir.ptr<!cir.ptr<!cir.void>>
@@ -213,6 +264,7 @@ module @h attributes {cir.lowering_options = #cir.lowering_options<exceptions = 
 !s32 = !cir.int<s, 32>
 module @h attributes {cir.lowering_options = #cir.lowering_options<exceptions = false, threadsafe_statics = true, cuda = true, cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false, gpu_rdc = false, openmp = false, openmp_is_target_device = false, clang_abi_compat = 17, long_double_size = 0, enable_noundef_attrs = false, no_trapping_math = true, ssp_buffer_size = 8>, cir.triple = "x86_64-unknown-linux-gnu"} {
   cir.func private @cudaMalloc(!ppv, !u64) -> !s32
+  cir.func private @__cudaPushCallConfiguration(!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
   cir.func internal private @stub(%arg0: !pf, %arg1: !pf) attributes {cu.kernel_name = #cir.cu.kernel_name<"k">} {
     cir.return
   }
@@ -229,13 +281,22 @@ module @h attributes {cir.lowering_options = #cir.lowering_options<exceptions = 
     %ea2 = cir.call @cudaMalloc(%ca, %sz) : (!ppv, !u64) -> !s32
     %pa = cir.load %a : !ppf, !pf
     %pb = cir.load %b : !ppf, !pf
-    cir.call @stub(%pa, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!pf, !pf) -> ()
+    %dim5 = cir.const #cir.zero : !rec_dim3_t
+    %shm5 = cir.const #cir.int<0> : !cir.int<u, 64>
+    %str5 = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+    %cfg5 = cir.call @__cudaPushCallConfiguration(%dim5, %dim5, %shm5, %str5) : (!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
+    %cnd5 = cir.cast int_to_bool %cfg5 : !cir.int<s, 32> -> !cir.bool
+    cir.if %cnd5 {
+    } else {
+      cir.call @stub(%pa, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!pf, !pf) -> ()
+    }
     cir.return
   }
 }
 
 // if (c) cudaMemcpy(A, B): writes the buffers, not the slots.
 //--- memcpy-in-if.cir
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
 !pf = !cir.ptr<!cir.float>
 !pv = !cir.ptr<!cir.void>
 !ppf = !cir.ptr<!cir.ptr<!cir.float>>
@@ -245,6 +306,7 @@ module @h attributes {cir.lowering_options = #cir.lowering_options<exceptions = 
 module @h attributes {cir.lowering_options = #cir.lowering_options<exceptions = false, threadsafe_statics = true, cuda = true, cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false, gpu_rdc = false, openmp = false, openmp_is_target_device = false, clang_abi_compat = 17, long_double_size = 0, enable_noundef_attrs = false, no_trapping_math = true, ssp_buffer_size = 8>, cir.triple = "x86_64-unknown-linux-gnu"} {
   cir.func private @cudaMalloc(!ppv, !u64) -> !s32
   cir.func private @cudaMemcpy(!pv, !pv, !u64, !s32) -> !s32
+  cir.func private @__cudaPushCallConfiguration(!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
   cir.func internal private @stub(%arg0: !pf, %arg1: !pf) attributes {cu.kernel_name = #cir.cu.kernel_name<"k">} {
     cir.return
   }
@@ -266,13 +328,22 @@ module @h attributes {cir.lowering_options = #cir.lowering_options<exceptions = 
     }
     %pa = cir.load %a : !ppf, !pf
     %pb = cir.load %b : !ppf, !pf
-    cir.call @stub(%pa, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!pf, !pf) -> ()
+    %dim6 = cir.const #cir.zero : !rec_dim3_t
+    %shm6 = cir.const #cir.int<0> : !cir.int<u, 64>
+    %str6 = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+    %cfg6 = cir.call @__cudaPushCallConfiguration(%dim6, %dim6, %shm6, %str6) : (!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
+    %cnd6 = cir.cast int_to_bool %cfg6 : !cir.int<s, 32> -> !cir.bool
+    cir.if %cnd6 {
+    } else {
+      cir.call @stub(%pa, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!pf, !pf) -> ()
+    }
     cir.return
   }
 }
 
 // cudaMalloc(&A); cudaMalloc(&B); C = A; k(C, B): C forwards to A's malloc.
 //--- copy-distinct.cir
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
 !pf = !cir.ptr<!cir.float>
 !ppf = !cir.ptr<!cir.ptr<!cir.float>>
 !ppv = !cir.ptr<!cir.ptr<!cir.void>>
@@ -280,6 +351,7 @@ module @h attributes {cir.lowering_options = #cir.lowering_options<exceptions = 
 !s32 = !cir.int<s, 32>
 module @h attributes {cir.lowering_options = #cir.lowering_options<exceptions = false, threadsafe_statics = true, cuda = true, cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false, gpu_rdc = false, openmp = false, openmp_is_target_device = false, clang_abi_compat = 17, long_double_size = 0, enable_noundef_attrs = false, no_trapping_math = true, ssp_buffer_size = 8>, cir.triple = "x86_64-unknown-linux-gnu"} {
   cir.func private @cudaMalloc(!ppv, !u64) -> !s32
+  cir.func private @__cudaPushCallConfiguration(!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
   cir.func internal private @stub(%arg0: !pf, %arg1: !pf) attributes {cu.kernel_name = #cir.cu.kernel_name<"k">} {
     cir.return
   }
@@ -296,7 +368,15 @@ module @h attributes {cir.lowering_options = #cir.lowering_options<exceptions = 
     cir.store %av, %c : !pf, !ppf
     %pc = cir.load %c : !ppf, !pf
     %pb = cir.load %b : !ppf, !pf
-    cir.call @stub(%pc, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!pf, !pf) -> ()
+    %dim7 = cir.const #cir.zero : !rec_dim3_t
+    %shm7 = cir.const #cir.int<0> : !cir.int<u, 64>
+    %str7 = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+    %cfg7 = cir.call @__cudaPushCallConfiguration(%dim7, %dim7, %shm7, %str7) : (!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
+    %cnd7 = cir.cast int_to_bool %cfg7 : !cir.int<s, 32> -> !cir.bool
+    cir.if %cnd7 {
+    } else {
+      cir.call @stub(%pc, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!pf, !pf) -> ()
+    }
     cir.return
   }
 }
