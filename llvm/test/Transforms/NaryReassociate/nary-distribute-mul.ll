@@ -98,6 +98,44 @@ define i32 @distribute_debugloc(i32 %a, i32 %b, i32 %c) !dbg !5 {
   ret i32 %r
 }
 
+define void @tile_copy(ptr %dst, ptr %src, i32 %pitch, i32 %bid, i32 %ty, i32 %x) {
+; CHECK-LABEL: define void @tile_copy(
+; CHECK-SAME: ptr [[DST:%.*]], ptr [[SRC:%.*]], i32 [[PITCH:%.*]], i32 [[BID:%.*]], i32 [[TY:%.*]], i32 [[X:%.*]]) {
+; CHECK-NEXT:    [[TILE_ROW:%.*]] = shl nuw nsw i32 [[BID]], 5
+; CHECK-NEXT:    [[TILE_OFF:%.*]] = mul nsw i32 [[TILE_ROW]], [[PITCH]]
+; CHECK-NEXT:    [[TILE_OFF64:%.*]] = sext i32 [[TILE_OFF]] to i64
+; CHECK-NEXT:    [[TY_OFF:%.*]] = mul nsw i32 [[PITCH]], [[TY]]
+; CHECK-NEXT:    [[SRC_IDX:%.*]] = add nsw i32 [[X]], [[TY_OFF]]
+; CHECK-NEXT:    [[SRC_IDX64:%.*]] = sext i32 [[SRC_IDX]] to i64
+; CHECK-NEXT:    [[SRC_SUM:%.*]] = add nsw i64 [[TILE_OFF64]], [[SRC_IDX64]]
+; CHECK-NEXT:    [[SRC_PTR:%.*]] = getelementptr float, ptr [[SRC]], i64 [[SRC_SUM]]
+; CHECK-NEXT:    [[V:%.*]] = load float, ptr [[SRC_PTR]], align 4
+; CHECK-NEXT:    [[V2:%.*]] = fmul float [[V]], 2.000000e+00
+; CHECK-NEXT:    [[DST_IDX:%.*]] = add i32 [[SRC_IDX]], [[TILE_OFF]]
+; CHECK-NEXT:    [[DST_IDX64:%.*]] = sext i32 [[DST_IDX]] to i64
+; CHECK-NEXT:    [[DST_PTR:%.*]] = getelementptr float, ptr [[DST]], i64 [[DST_IDX64]]
+; CHECK-NEXT:    store float [[V2]], ptr [[DST_PTR]], align 4
+; CHECK-NEXT:    ret void
+;
+  %tile_row = shl nuw nsw i32 %bid, 5
+  %tile_off = mul nsw i32 %tile_row, %pitch
+  %tile_off64 = sext i32 %tile_off to i64
+  %ty_off = mul nsw i32 %pitch, %ty
+  %src_idx = add nsw i32 %x, %ty_off
+  %src_idx64 = sext i32 %src_idx to i64
+  %src_sum = add nsw i64 %tile_off64, %src_idx64
+  %src_ptr = getelementptr float, ptr %src, i64 %src_sum
+  %v = load float, ptr %src_ptr
+  %row = add nuw nsw i32 %tile_row, %ty
+  %v2 = fmul float %v, 2.0
+  %row_off = mul nsw i32 %row, %pitch
+  %dst_idx = add nsw i32 %row_off, %x
+  %dst_idx64 = sext i32 %dst_idx to i64
+  %dst_ptr = getelementptr float, ptr %dst, i64 %dst_idx64
+  store float %v2, ptr %dst_ptr
+  ret void
+}
+
 !llvm.dbg.cu = !{!0}
 !llvm.module.flags = !{!4}
 
