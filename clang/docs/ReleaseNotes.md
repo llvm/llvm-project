@@ -1487,6 +1487,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   subexpression, e.g. due to unclosed parenthesis. (#GH226555)
 - Fixed an assertion when emitting base destructor as alias on targets (such
   as AVR) which have different address spaces for code and data. (#GH236285)
+- Fixed an assertion when ``[[fallthrough]]`` appeared inside a GNU statement
+  expression used as a variable initializer, if another fallthrough annotation
+  appeared later in the same function. (#GH248006)
 
 ### OpenACC Specific Changes
 
