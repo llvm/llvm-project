@@ -1934,6 +1934,17 @@ RISCVFrameLowering::getFrameIndexReference(const MachineFunction &MF, int FI,
     return Offset;
   }
 
+  // Unlike the scalar callee-saved registers, the vector ones are saved after
+  // FP is set up, but before SP is realigned and BP is set up.
+  if (RI->hasStackRealignment(MF) && StackID == TargetStackID::ScalableVector &&
+      MFI.isCalleeSavedObjectIndex(FI)) {
+    FrameReg = FPReg;
+    int64_t StackAlignmentPadding = getStackSizeWithRVVPadding(MF) -
+                                    MFI.getStackSize() - RVFI->getRVVPadding();
+    return Offset + StackOffset::getFixed(-StackAlignmentPadding -
+                                          RVFI->getCalleeSavedStackSize());
+  }
+
   if (RI->hasStackRealignment(MF) && !MFI.isFixedObjectIndex(FI)) {
     // If the stack was realigned, the frame pointer is set in order to allow
     // SP to be restored, so we need another base register to record the stack
@@ -1967,17 +1978,6 @@ RISCVFrameLowering::getFrameIndexReference(const MachineFunction &MF, int FI,
     // |--------------------------| -- <-- BP (if var sized objects present)
     // | VarSize objects          | |
     // |--------------------------| -- <-- SP
-    if (StackID == TargetStackID::ScalableVector &&
-        MFI.isCalleeSavedObjectIndex(FI)) {
-      // The prologue saves these before it realigns SP and sets up BP.
-      FrameReg = FPReg;
-      int64_t ScalarLocalVarSize =
-          MFI.getStackSize() - RVFI->getCalleeSavedStackSize() -
-          RVFI->getVarArgsSaveSize() + RVFI->getRVVPadding();
-      return Offset + StackOffset::getFixed(ScalarLocalVarSize -
-                                            getStackSizeWithRVVPadding(MF) +
-                                            RVFI->getVarArgsSaveSize());
-    }
     if (hasBP(MF)) {
       FrameReg = RISCVABI::getBPReg();
     } else {
