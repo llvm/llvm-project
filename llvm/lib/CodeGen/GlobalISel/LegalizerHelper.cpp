@@ -7123,8 +7123,8 @@ LegalizerHelper::moreElementsVector(MachineInstr &MI, unsigned TypeIdx,
         return UnableToLegalize;
 
       if (CondTy.getSizeInBits() != 1) {
-        unsigned ScalarExt = MIRBuilder.getBoolExtOp(/*IsVec=*/false, false);
-        unsigned VectorExt = MIRBuilder.getBoolExtOp(/*IsVec=*/true, false);
+        unsigned ScalarExt = MIRBuilder.getBoolExtOp(/*IsVec=*/false);
+        unsigned VectorExt = MIRBuilder.getBoolExtOp(/*IsVec=*/true);
         if (ScalarExt != VectorExt) {
           switch (VectorExt) {
           case TargetOpcode::G_SEXT:
