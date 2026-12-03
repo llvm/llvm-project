@@ -173,4 +173,30 @@ TEST(TimePassesTest, CustomOut) {
   EXPECT_TRUE(TimePassesStr.str().contains("Pass2"));
 }
 
+TEST(TimePassesTest, PerRunJSON) {
+  PassInstrumentationCallbacks PIC;
+  PassInstrumentation PI(&PIC);
+
+  LLVMContext Context;
+  Module M("TestModule", Context);
+  MyPass1 Pass1;
+
+  TimePassesHandler TimePasses(/*Enabled=*/true, /*PerRun=*/true);
+  TimePasses.registerCallbacks(PIC);
+
+  PI.runBeforePass(Pass1, M);
+  PI.runAfterPass(Pass1, M, PreservedAnalyses::all());
+  PI.runBeforePass(Pass1, M);
+  PI.runAfterPass(Pass1, M, PreservedAnalyses::all());
+
+  SmallString<0> JsonStr;
+  raw_svector_ostream JsonStream(JsonStr);
+  TimerGroup::printAllJSONValues(JsonStream, "");
+
+  std::string PassName = Pass1.name().str();
+  EXPECT_TRUE(JsonStr.str().contains("\"time.pass." + PassName + "_1.wall\":"));
+  EXPECT_TRUE(JsonStr.str().contains("\"time.pass." + PassName + "_2.wall\":"));
+  EXPECT_FALSE(JsonStr.str().contains("\"time.pass." + PassName + ".wall\":"));
+}
+
 } // end anonymous namespace

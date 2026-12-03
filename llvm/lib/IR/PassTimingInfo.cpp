@@ -179,9 +179,10 @@ Timer &TimePassesHandler::getPassTimer(StringRef PassID, bool IsPass) {
   TimerVector &Timers = TimingData[PassID];
   unsigned Count = Timers.size() + 1;
 
+  std::string FullName = formatv("{0}_{1}", PassID, Count).str();
   std::string FullDesc = formatv("{0} #{1}", PassID, Count).str();
 
-  Timer *T = new Timer(PassID, FullDesc, TG);
+  Timer *T = new Timer(FullName, FullDesc, TG);
   Timers.emplace_back(T);
   assert(Count == Timers.size() && "Timers vector not adjusted correctly.");
 
