@@ -41,10 +41,11 @@ public:
 
   /// Struct representing a single `[[clang::suppress]]` attribute in the
   /// source: the source range it covers and the checkers it applies to.
-  /// An empty `CheckerNames` means all checkers are suppressed in that range.
+  /// An empty `CheckerNameSpecs` means all checkers are suppressed in that
+  /// range.
   struct Suppression {
     SourceRange Range;
-    llvm::SmallVector<llvm::StringRef, 1> CheckerNames;
+    llvm::SmallVector<llvm::StringRef, 1> CheckerNameSpecs;
   };
 
 private:

@@ -23,30 +23,28 @@ using Suppressions = llvm::SmallVectorImpl<BugSuppression::Suppression>;
 
 // Accept only exact or package matches.
 // E.g.: accept 'core.NullDereference' for the 'core' checker name spec.
-static bool checkerNameMatches(StringRef CheckerName, StringRef Identifier) {
-  if (CheckerName.consume_front(Identifier))
+bool checkerNameMatches(StringRef CheckerName, StringRef CheckerNameSpec) {
+  if (CheckerName.consume_front(CheckerNameSpec))
     return CheckerName.empty() || CheckerName.starts_with('.');
   return false;
 }
 
-using SuppressAttrs = llvm::SmallVector<const SuppressAttr *, 2>;
-
 // A node may carry several [[clang::suppress]] attributes, and each of them
-// contributes its own identifiers.
-inline SuppressAttrs getSuppressions(const Decl *D) {
-  SuppressAttrs Result;
-  for (const auto *A : D->specific_attrs<SuppressAttr>())
-    if (!A->isGSL())
-      Result.push_back(A);
-  return Result;
+// contributes its own checker name specs. These return lazy ranges over the
+// clang::suppress attributes of a node (gsl::suppress is ignored).
+auto getSuppressions(const Decl *D) {
+  return llvm::make_filter_range(
+      D->specific_attrs<SuppressAttr>(),
+      [](const SuppressAttr *A) { return !A->isGSL(); });
 }
-inline SuppressAttrs getSuppressions(const AttributedStmt *S) {
-  SuppressAttrs Result;
-  for (const Attr *A : S->getAttrs())
-    if (const auto *Suppression = dyn_cast<SuppressAttr>(A))
-      if (!Suppression->isGSL())
-        Result.push_back(Suppression);
-  return Result;
+
+auto getSuppressions(const AttributedStmt *S) {
+  auto Suppress = llvm::make_filter_range(S->getAttrs(), [](const Attr *A) {
+    const auto *SA = dyn_cast<SuppressAttr>(A);
+    return SA && !SA->isGSL();
+  });
+  return llvm::map_range(Suppress,
+                         [](const Attr *A) { return cast<SuppressAttr>(A); });
 }
 
 template <class NodeType> inline SourceRange getRange(const NodeType *Node) {
@@ -119,10 +117,10 @@ private:
     return true;
   }
 
-  void addRange(SourceRange R, ArrayRef<StringRef> Names) {
+  void addRange(SourceRange R, ArrayRef<StringRef> CheckerNameSpecs) {
     if (R.isValid()) {
-      Result.push_back(
-          BugSuppression::Suppression{R, {Names.begin(), Names.end()}});
+      Result.push_back(BugSuppression::Suppression{
+          R, {CheckerNameSpecs.begin(), CheckerNameSpecs.end()}});
     }
   }
 
@@ -337,10 +335,11 @@ bool BugSuppression::isSuppressed(const PathDiagnosticLocation &Location,
     if (!fullyContains(S.Range, BugRange, SM))
       return false;
     // No checker name means any checker.
-    if (S.CheckerNames.empty())
+    if (S.CheckerNameSpecs.empty())
       return true;
-    return llvm::any_of(S.CheckerNames, [CheckerName](StringRef Identifier) {
-      return checkerNameMatches(CheckerName, Identifier);
-    });
+    return llvm::any_of(
+        S.CheckerNameSpecs, [CheckerName](StringRef CheckerNameSpec) {
+          return checkerNameMatches(CheckerName, CheckerNameSpec);
+        });
   });
 }
