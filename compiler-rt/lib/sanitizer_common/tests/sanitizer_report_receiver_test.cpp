@@ -25,7 +25,7 @@ namespace {
 std::string Str(const char* s) { return s ? s : "<null>"; }
 
 // Records every event as a string.
-class RecordingReceiver : public ReportReceiver {
+class RecordingReceiver final : public ReportReceiver {
  public:
   void OnStart(const char* sanitizer, const char* type) override {
     events.push_back(std::string("start ") + sanitizer + " " + type);
