@@ -1121,6 +1121,8 @@ struct ExpandStridedMetadataPass final
 
 void ExpandStridedMetadataPass::runOnOperation() {
   RewritePatternSet patterns(&getContext());
+  memref::ExtractStridedMetadataOp::getCanonicalizationPatterns(patterns,
+                                                                &getContext());
   memref::populateExpandStridedMetadataPatterns(patterns);
   (void)applyPatternsGreedily(getOperation(), std::move(patterns));
 }

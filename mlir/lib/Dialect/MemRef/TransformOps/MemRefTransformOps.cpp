@@ -201,6 +201,8 @@ void transform::ApplyExpandOpsPatternsOp::populatePatterns(
 
 void transform::ApplyExpandStridedMetadataPatternsOp::populatePatterns(
     RewritePatternSet &patterns) {
+  memref::ExtractStridedMetadataOp::getCanonicalizationPatterns(patterns,
+                                                                getContext());
   memref::populateExpandStridedMetadataPatterns(patterns);
 }
 
