@@ -95,9 +95,12 @@ private:
   void DoEquivalenceSet(const EquivalenceSet &);
   SymbolAndOffset Resolve(const SymbolAndOffset &);
   std::size_t ComputeOffset(const EquivalenceObject &);
-  // Returns amount of padding that was needed for alignment
-  std::size_t DoSymbol(
-      Symbol &, std::optional<const size_t> newAlign = std::nullopt);
+  // Returns amount of padding that was needed for alignment.  If "packed" is
+  // true, no padding is inserted before the symbol, so this returns 0, but the
+  // alignment of the symbol still contributes to the alignment of the
+  // enclosing storage.
+  std::size_t DoSymbol(Symbol &,
+      std::optional<const size_t> newAlign = std::nullopt, bool packed = false);
   SizeAndAlignment GetSizeAndAlignment(const Symbol &, bool entire);
   std::size_t Align(std::size_t, std::size_t);
   std::optional<size_t> CompAlignment(const Symbol &);
@@ -321,13 +324,20 @@ void ComputeOffsetsHelper::DoCommonBlock(Symbol &commonBlock) {
   std::size_t minSize{0};
   std::size_t minAlignment{0};
   UnorderedSymbolSet previous;
+  // With -fno-align-commons the members are laid out back to back without
+  // padding.  A BIND(C) COMMON block must match a C struct, so it is always
+  // padded.
+  bool packed{!context_.languageFeatures().IsEnabled(
+                  common::LanguageFeature::AlignCommons) &&
+      !commonBlock.attrs().test(Attr::BIND_C)};
   for (auto object : details.objects()) {
     // Allow for host association when the common block is
     // OpenMP firstprivate.
     Symbol &symbol{object->GetUltimate()};
     auto errorSite{
         commonBlock.name().empty() ? symbol.name() : commonBlock.name()};
-    if (std::size_t padding{DoSymbol(symbol.GetUltimate())}) {
+    if (std::size_t padding{
+            DoSymbol(symbol.GetUltimate(), std::nullopt, packed)}) {
       context_.Warn(common::UsageWarning::CommonBlockPadding, errorSite,
           "COMMON block /%s/ requires %zd bytes of padding before '%s' for alignment"_port_en_US,
           commonBlock.name(), padding, symbol.name());
@@ -486,7 +496,7 @@ std::size_t ComputeOffsetsHelper::ComputeOffset(
 }
 
 std::size_t ComputeOffsetsHelper::DoSymbol(
-    Symbol &symbol, std::optional<const size_t> newAlign) {
+    Symbol &symbol, std::optional<const size_t> newAlign, bool packed) {
   if (!symbol.has<ObjectEntityDetails>() && !symbol.has<ProcEntityDetails>()) {
     return 0;
   }
@@ -504,7 +514,9 @@ std::size_t ComputeOffsetsHelper::DoSymbol(
   }
   std::size_t previousOffset{offset_};
   size_t alignVal{newAlign.value_or(s.alignment)};
-  offset_ = Align(offset_, alignVal);
+  if (!packed) {
+    offset_ = Align(offset_, alignVal);
+  }
   sizeOverflow_ |= IsTooBig(offset_);
   std::size_t padding{offset_ - previousOffset};
   symbol.set_size(s.size);
