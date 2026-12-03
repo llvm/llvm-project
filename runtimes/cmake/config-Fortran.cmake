@@ -101,7 +101,7 @@ if (CMAKE_Fortran_COMPILER)
       endif ()
     endif ()
   else ()
-    message(STATUS "Fortran support disabled: not enabled in CMake; Use CMAKE_Fortran_COMPILER_WORKS=yes if the issues is missing builtin modules")
+    message(STATUS "Fortran support disabled: not enabled in CMake; Use CMAKE_Fortran_COMPILER_WORKS=yes if the issue is missing builtin modules")
   endif ()
 else ()
   # Do not enable Fortran support unless a Fortran compiler is passed, i.e.
@@ -109,7 +109,7 @@ else ()
   # The automatically detected C/C++ and Fortran compiler may not play together.
   # An issue encountered is that CMake adds CMAKE_EXE_LINKER_FLAGS to the linker
   # line of C/C++ as well as Fortran programs, but the compiler drivers may not
-  # use accept the same flags. Specifically, LLVM adds -Wl,--color-diagnostics
+  # accept the same flags. Specifically, LLVM adds -Wl,--color-diagnostics
   # which is supported by lld, but the flag is not accepted by ld.bfd used by
   # gfortran's driver.
   message(STATUS "Fortran support disabled: CMAKE_Fortran_COMPILER is not set")
@@ -117,21 +117,20 @@ endif ()
 
 
 if (NOT RUNTIMES_ENABLE_FORTRAN)
-  # Meaningless default values in case they are still used
-  extend_path(RUNTIMES_OUTPUT_RESOURCE_MOD_DIR "${CMAKE_CURRENT_BINARY_DIR}" "finclude-${CMAKE_Fortran_COMPILER_ID}")
+  # Placeholder values in case they are still used
+  extend_path(RUNTIMES_OUTPUT_RESOURCE_MOD_DIR "${CMAKE_CURRENT_BINARY_DIR}" "finclude-disabled")
   set(RUNTIMES_INSTALL_RESOURCE_MOD_PATH "")
 
   # Substitute for the function is being redefined further below.
   # If it is still called it means that the caller did not check
-  # RUNTIMES_ENABLE_FORTRAN beforehand. Just emit an error n this case.
+  # RUNTIMES_ENABLE_FORTRAN beforehand. Just emit an error in this case.
   function (flang_module_target tgtname)
     message(FATAL_ERROR
       "Building ${tgtname} requires Fortran support, but is disabled\n"
-      " Possible reasons:\n"
+      " Possible reasons for this error:\n"
       " * A Fortran compiler has not been made available using e.g. CMAKE_Fortran_COMPILER=<path>/flang\n"
-      " * CMake considers CMAKE_Fortran_COMPILER to not work\n"
       " * An option that requires Fortran support is explicitly enabled such as LIBOMP_FORTRAN_MODULES=ON or FLANG_RT_FORTRAN_MODULES=ON\n"
-      "Check previous messages"
+      "See previous 'Fortran support disabled: ...' message"
     )
   endfunction ()
 
