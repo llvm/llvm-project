@@ -893,11 +893,7 @@ LogicalResult ACCAtomicOpConversion<AtomicOpTy>::tryEmitCaptureAtomicRMW(
   }
 
   captured = convertReadValue(read, captured, loc, rewriter);
-
-  if (!captured) {
-    return rewriter.notifyMatchFailure(
-        capture, "failed to convert the captured value to the type of `v`");
-  }
+  assert(captured && "failed to convert the captured value to the type of `v`");
 
   rewriter.replaceOpWithNewOp<LLVM::StoreOp>(capture, captured, vPtr);
   return success();
@@ -978,11 +974,7 @@ LogicalResult ACCAtomicOpConversion<AtomicCaptureOp>::matchAndRewrite(
   rewriter.setInsertionPoint(capture);
   storeVal = convertReadValue(capture.getAtomicReadOp(), storeVal,
                               capture.getLoc(), rewriter);
-
-  if (!storeVal) {
-    return rewriter.notifyMatchFailure(
-        capture, "failed to convert the captured value to the type of `v`");
-  }
+  assert(storeVal && "failed to convert the captured value to the type of `v`");
 
   rewriter.replaceOpWithNewOp<LLVM::StoreOp>(capture, storeVal, vPtr);
   return success();
