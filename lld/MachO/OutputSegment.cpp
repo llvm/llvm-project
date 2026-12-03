@@ -604,7 +604,6 @@ BranchExtensionPlanner::BranchExtensionPlanner(
     if (!section || !section->isNeeded())
       continue;
     uint64_t offset = 0;
-    SmallVector<Relocation *, 40> branches;
     for (auto *isec : section->inputs) {
       // ConcatOutputSections that cannot contain extenders defer input layout
       // until finalization, and evaluateLayout() skips their inputs. Initialize
@@ -613,23 +612,20 @@ BranchExtensionPlanner::BranchExtensionPlanner(
       // them.
       isec->outSecOff = alignToPowerOf2(offset, isec->align);
       offset = isec->outSecOff + isec->getSize();
-      branches.clear();
-      for (auto &reloc : isec->relocs)
-        if (target->hasAttr(reloc.type, RelocAttrBits::BRANCH))
-          branches.push_back(&reloc);
-      // Preserve callsite order for canonical target selection and demand.
-      stable_sort(branches, [](const Relocation *a, const Relocation *b) {
-        return a->offset < b->offset;
-      });
-      for (auto *reloc : branches) {
-        Symbol *sym = cast<Symbol *>(reloc->referent);
+      // Visit calls in address order, the order parseRelocations() stores
+      // relocations in: the first call to a callee decides which symbol
+      // represents it, and callees and callsites are planned in visit order.
+      for (Relocation &reloc : isec->relocs) {
+        if (!target->hasAttr(reloc.type, RelocAttrBits::BRANCH))
+          continue;
+        Symbol *sym = cast<Symbol *>(reloc.referent);
         auto &[callee, count] =
-            calleesByKey[makeCalleeKey(sym, reloc->getAddend())];
+            calleesByKey[makeCalleeKey(sym, reloc.getAddend())];
         if (!callee) {
-          callees.push_back(std::make_unique<Callee>(sym, reloc->getAddend()));
+          callees.push_back(std::make_unique<Callee>(sym, reloc.getAddend()));
           callee = callees.back().get();
         }
-        pendingCalls.push_back({callee, isec, reloc, count++});
+        pendingCalls.push_back({callee, isec, &reloc, count++});
       }
     }
   }
