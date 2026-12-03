@@ -1324,6 +1324,9 @@ def CPol_NonGLC_WithDefault : DefaultOperand<CPol_NonGLC, 0>;
 def IsAsync : NamedBitOperand<"isasync">;
 
 def TFE : NamedBitOperand<"tfe">;
+def TFE0 : ValuePredicatedOperand<TFE, "!Op.getImm()", 1>;
+def TFE1 : ValuePredicatedOperand<TFE, "Op.getImm()">;
+
 def UNorm : NamedBitOperand<"unorm">;
 def DA : NamedBitOperand<"da">;
 def R128A16 : CustomOperand<1, type=i1>;
