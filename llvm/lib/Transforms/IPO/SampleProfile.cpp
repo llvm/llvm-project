@@ -618,7 +618,8 @@ SampleProfileLoader::lookupCoroCloneSamples(const Function &F,
 
 FunctionSamples *SampleProfileLoader::prepareCoroutineSamples(Function &F) {
   CoroRampSamples = lookupCoroCloneSamples(F, "");
-  CoroResumeSamples = lookupCoroCloneSamples(F, ".resume");
+  CoroResumeSamples =
+      lookupCoroCloneSamples(F, FunctionSamples::CoroResumeSuffix);
 
   bool HasRampProfile = CoroRampSamples && !CoroRampSamples->empty();
   bool HasResumeProfile = CoroResumeSamples && !CoroResumeSamples->empty();
@@ -630,12 +631,14 @@ FunctionSamples *SampleProfileLoader::prepareCoroutineSamples(Function &F) {
   SyntheticCoroSamples.emplace();
   FunctionSamples &Merged = *SyntheticCoroSamples;
 
-  // Function entry comes from the .ramp function, never from .resume function
-  // because .resume entry count represents the number of coroutine suspend and
-  // resume dispatches rather than coroutine invocations.
+  // First merge the whole .ramp profile: its entry count, its name, and its
+  // own samples. The entry count must come from .ramp, because the entry count
+  // of .resume counts the suspend and resume dispatches, not the calls of the
+  // coroutine. The loop below adds only the body samples of .resume.
   if (CoroRampSamples) {
     Merged.merge(*CoroRampSamples, 1);
   } else {
+    // The ramp got no samples, but .resume did. Take only the name of .resume.
     Merged.setFunction(CoroResumeSamples->getFunction());
   }
 
@@ -680,8 +683,8 @@ SampleProfileLoader::queryCoroWrapperSamples(const CallBase &AwaitSuspendCB,
                                              const Function &WrapperFn) const {
   StringRef WrapperName = WrapperFn.getName();
 
-  static constexpr StringLiteral WrapperMarker(".__await_suspend_wrapper");
-  size_t MarkerPos = WrapperName.find(WrapperMarker);
+  size_t MarkerPos =
+      WrapperName.find(FunctionSamples::CoroAwaitSuspendWrapperMarker);
   if (MarkerPos == StringRef::npos)
     return 0;
   StringRef Prefix = WrapperName.substr(0, MarkerPos);

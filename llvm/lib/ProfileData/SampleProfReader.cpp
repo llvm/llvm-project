@@ -1143,11 +1143,12 @@ bool SampleProfileReaderExtBinaryBase::collectFuncsFromModule() {
     // The samples of a pre-split coroutine also come from its post-split
     // .resume function so add .resume to FuncsToUse.
     if (F.isPresplitCoroutine())
-      FuncsToUse.insert(Saver.save(CanonName + ".resume"));
+      FuncsToUse.insert(
+          Saver.save(CanonName + FunctionSamples::CoroResumeSuffix));
     // Await-suspend wrappers have ".__uniq.<hash_id>" in the middle of their
     // name but this unique hash id is not used in the sample PGO profile.
-    static constexpr StringLiteral WrapperMarker(".__await_suspend_wrapper");
-    size_t MarkerPos = F.getName().find(WrapperMarker);
+    size_t MarkerPos =
+        F.getName().find(FunctionSamples::CoroAwaitSuspendWrapperMarker);
     if (MarkerPos != StringRef::npos) {
       StringRef Prefix = F.getName().substr(0, MarkerPos);
       StringRef CanonPrefix = FunctionSamples::getCanonicalFnName(Prefix);
