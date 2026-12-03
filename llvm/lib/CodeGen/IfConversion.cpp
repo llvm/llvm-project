@@ -1711,11 +1711,10 @@ bool IfConverterImpl::IfConvertTriangle(BBInfo &BBI, IfcvtKind Kind) {
     //   Prob(BBI.BB, CvtMBB) * Prob(CvtMBB, NextMBB)
     // NewFalse = New_Prob(BBI.BB, CvtBBI->FalseBB) =
     //   Prob(BBI.BB, CvtMBB) * Prob(CvtMBB, CvtBBI->FalseBB)
-    auto NewTrueBB = getNextBlock(*BBI.BB);
     auto NewNext = BBNext + BBCvt * CvtNext;
-    auto NewTrueBBIter = find(BBI.BB->successors(), NewTrueBB);
-    if (NewTrueBBIter != BBI.BB->succ_end())
-      BBI.BB->setSuccProbability(NewTrueBBIter, NewNext);
+    auto NewNextIter = find(BBI.BB->successors(), &NextMBB);
+    if (NewNextIter != BBI.BB->succ_end())
+      BBI.BB->setSuccProbability(NewNextIter, NewNext);
 
     auto NewFalse = BBCvt * CvtFalse;
     TII->insertBranch(*BBI.BB, CvtBBI->FalseBB, nullptr, RevCond, dl);

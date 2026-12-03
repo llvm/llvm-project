@@ -59,7 +59,7 @@ bb4:
 ; CHECK-PIC-NEXT: ldreq
 ; CHECK-PIC-NEXT: it eq
 ; CHECK-PIC-NEXT: cmpeq
-; CHECK-PIC-NEXT: beq
+; CHECK-PIC-NEXT: bne
 ; CHECK-PIC: %bb6
 ; CHECK-PIC: mov
   ret i32 0
