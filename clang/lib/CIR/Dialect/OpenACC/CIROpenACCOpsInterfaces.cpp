@@ -15,48 +15,52 @@
 #include "clang/CIR/Dialect/IR/CIRTypes.h"
 #include "clang/CIR/Dialect/OpenACC/CIROpenACCUtils.h"
 
-using namespace mlir;
-using namespace cir;
+namespace cir::acc {
 
-SymbolRefAttr cir::acc::AddressOfGlobalModel::getSymbol(Operation *op) const {
-  return cast<GetGlobalOp>(op).getNameAttr();
+mlir::SymbolRefAttr AddressOfGlobalModel::getSymbol(mlir::Operation *op) const {
+  return llvm::cast<cir::GetGlobalOp>(op).getNameAttr();
 }
 
-bool cir::acc::GlobalVariableModel::isConstant(Operation *op) const {
-  return cast<GlobalOp>(op).getConstant();
+bool GlobalVariableModel::isConstant(mlir::Operation *op) const {
+  return llvm::cast<cir::GlobalOp>(op).getConstant();
 }
 
-bool cir::acc::GlobalVariableModel::hasInitializer(Operation *op) const {
-  return cast<GlobalOp>(op).hasInitializer();
+bool GlobalVariableModel::hasInitializer(mlir::Operation *op) const {
+  return llvm::cast<cir::GlobalOp>(op).hasInitializer();
 }
 
-Region *cir::acc::GlobalVariableModel::getInitRegion(Operation *op) const {
-  Region &ctorRegion = cast<GlobalOp>(op).getCtorRegion();
+mlir::Region *GlobalVariableModel::getInitRegion(mlir::Operation *op) const {
+  mlir::Region &ctorRegion = llvm::cast<cir::GlobalOp>(op).getCtorRegion();
   return ctorRegion.empty() ? nullptr : &ctorRegion;
 }
 
-bool cir::acc::GlobalVariableModel::isDeviceAccessible(Operation *op) const {
-  auto lang = dyn_cast_if_present<LangAddressSpaceAttr>(
-      cast<GlobalOp>(op).getAddrSpaceAttr());
+// Only language address spaces describe where data lives relative to the
+// device. A target address space is a target-defined number, typically picked
+// by the user through an attribute, so nothing is assumed about it: such a
+// global is reported as neither device accessible nor in device memory.
+bool GlobalVariableModel::isDeviceAccessible(mlir::Operation *op) const {
+  auto lang = llvm::dyn_cast_if_present<cir::LangAddressSpaceAttr>(
+      llvm::cast<cir::GlobalOp>(op).getAddrSpaceAttr());
   return lang && isDeviceAccessibleAddressSpace(lang.getValue());
 }
 
-bool cir::acc::GlobalVariableModel::isInDeviceMemory(Operation *op) const {
-  auto lang = dyn_cast_if_present<LangAddressSpaceAttr>(
-      cast<GlobalOp>(op).getAddrSpaceAttr());
+bool GlobalVariableModel::isInDeviceMemory(mlir::Operation *op) const {
+  auto lang = llvm::dyn_cast_if_present<cir::LangAddressSpaceAttr>(
+      llvm::cast<cir::GlobalOp>(op).getAddrSpaceAttr());
   return lang && isDeviceResidentAddressSpace(lang.getValue());
 }
 
-// A leading '.' marks a symbol that is not a source identifier. The
-// `__const.` prefix marks a materialized constant aggregate. Ideally this
-// should be a property of the global itself, but having a property puts
-// burden on every creation site to decide it and this is a reasonable
-// approximation for now.
-bool cir::acc::GlobalVariableModel::isCompilerGenerated(Operation *op) const {
-  StringRef name = cast<GlobalOp>(op).getSymName();
-  return name.starts_with(".") || name.starts_with("__const.");
+// A leading '.' marks a symbol that is not a source identifier. A leading `__`
+// marks a symbol reserved for the implementation. Ideally this should be a
+// property of the global itself, but having a property puts burden on every
+// creation site to decide it and this is a reasonable approximation for now.
+bool GlobalVariableModel::isCompilerGenerated(mlir::Operation *op) const {
+  llvm::StringRef name = llvm::cast<cir::GlobalOp>(op).getSymName();
+  return name.starts_with(".") || name.starts_with("__");
 }
 
-bool cir::acc::GlobalVariableModel::hasLocalLinkage(Operation *op) const {
-  return cast<GlobalOp>(op).hasLocalLinkage();
+bool GlobalVariableModel::hasLocalLinkage(mlir::Operation *op) const {
+  return llvm::cast<cir::GlobalOp>(op).hasLocalLinkage();
 }
+
+} // namespace cir::acc
