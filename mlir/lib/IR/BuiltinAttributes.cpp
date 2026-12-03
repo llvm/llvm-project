@@ -1096,7 +1096,7 @@ ArrayRef<StringRef> DenseElementsAttr::getRawStringData() const {
 /// `type` must have the element type of `attr` and, unless `attr` is a splat,
 /// the number of elements of `attr`.
 static DenseElementsAttr getWithType(DenseElementsAttr attr, ShapedType type) {
-  if (llvm::isa<DenseStringElementsAttr>(attr))
+  if (isa<DenseStringElementsAttr>(attr))
     return DenseStringElementsAttr::get(type, attr.getRawStringData());
   return DenseElementsAttr::getFromRawBuffer(type, attr.getRawData());
 }
