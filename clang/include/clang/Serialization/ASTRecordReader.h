@@ -22,6 +22,8 @@
 #include "llvm/ADT/APFloat.h"
 #include "llvm/ADT/APInt.h"
 #include "llvm/ADT/APSInt.h"
+#include "llvm/ADT/Twine.h"
+#include "llvm/Support/ErrorHandling.h"
 
 namespace clang {
 class OpenACCClause;
@@ -56,6 +58,14 @@ public:
 
   /// Retrieve the AST context that this AST reader supplements.
   ASTContext &getContext() { return Reader->getContext(); }
+
+  /// Report that the AST file being read is malformed or corrupted, with
+  /// \p Msg describing the problem, and stop. The rest of the record cannot be
+  /// decoded meaningfully, so this does not return.
+  [[noreturn]] void reportFatalError(StringRef Msg) {
+    llvm::reportFatalUsageError(
+        llvm::Twine("malformed or corrupted AST file: ") + Msg);
+  }
 
   /// The current position in this record.
   unsigned getIdx() const { return Idx; }

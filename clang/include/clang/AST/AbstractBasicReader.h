@@ -279,9 +279,11 @@ public:
         cur = NestedNameSpecifier(asImpl().readCXXRecordDeclRef());
         continue;
       case NestedNameSpecifier::Kind::Null:
-        llvm_unreachable("unexpected null nested name specifier");
+        break; // Not valid mid-chain; handled by the error path below.
       }
-      llvm_unreachable("bad nested name specifier kind");
+      // A Null or out-of-range kind only comes from a malformed or corrupted
+      // AST file, which cannot be decoded any further.
+      asImpl().reportFatalError("invalid serialized NestedNameSpecifier::Kind");
     }
 
     return cur;
