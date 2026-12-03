@@ -1559,7 +1559,8 @@ bool PISAPostLegalizerCombinerImpl::matchAddInt8Reduction(
     return false;
 
   std::array<Register, 4> Srcs;
-  // Helper to match anyext or zext of a register
+  // Match a balanced or left-associated sum of four G_ANYEXT or G_ZEXT
+  // inputs.
   if (!mi_match(MI, MRI,
                 m_any_of(m_GAdd(
                              m_OneNonDBGUse(m_GAdd(
