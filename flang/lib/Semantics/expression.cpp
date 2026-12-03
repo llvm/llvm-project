@@ -3031,12 +3031,16 @@ static bool CheckCompatibleArgument(bool isElemental,
                      characteristics::DummyDataObject::Attr::Pointer) ||
                     x.attrs.test(
                         characteristics::DummyDataObject::Attr::Allocatable) ||
-                    x.attrs.test(
-                        characteristics::DummyDataObject::Attr::Optional)) &&
+                    (x.attrs.test(
+                         characteristics::DummyDataObject::Attr::Optional) &&
+                        !x.type.attrs().test(characteristics::TypeAndShape::
+                                Attr::AssumedRank))) &&
                 IsBareNullPointer(expr)) {
               // NULL() without MOLD= is compatible with any dummy data pointer,
               // allocatable, or optional dummy (it is then treated as an
               // absent argument), but cannot be allowed to lead to ambiguity.
+              // MOLD= is required for an assumed-rank dummy (F2023 16.9.155
+              // p6), so optionality alone is not enough for those.
               return true;
             } else if (!isElemental && actual.Rank() != x.type.Rank() &&
                 !x.type.attrs().test(
