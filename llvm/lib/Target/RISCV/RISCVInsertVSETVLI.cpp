@@ -662,9 +662,9 @@ void RISCVInsertVSETVLIImpl::doPRE(MachineBasicBlock &MBB) {
   MachineBasicBlock *UnavailablePred = nullptr;
   VSETVLIInfo AvailableInfo;
   if (RatioOnly) {
-    // A loop header can have the same VL on entry and on the backedge, but
-    // different VTYPEs. Try making the backedge's configuration available in
-    // the preheader as well.
+    // The entry is only known by its SEW/LMUL ratio, e.g. a loop header whose
+    // preheader and backedge differ in VTYPE. Try this block's exit state; the
+    // predecessor loop below only proceeds if a single predecessor lacks it.
     AvailableInfo = BBInfo.Exit;
     if (!AvailableInfo.isKnown())
       return;
@@ -736,8 +736,10 @@ void RISCVInsertVSETVLIImpl::doPRE(MachineBasicBlock &MBB) {
       TransitionsRemoved--;
     transferAfter(CurInfo, MI);
     transferAfter(OldInfo, MI);
-    // For a ratio-only loop entry, only hoist an invariant configuration.
-    // Otherwise local coalescing may absorb the entry transition instead.
+    // A ratio-only entry always needs a transition, so only hoist when the
+    // candidate satisfies the whole block. Otherwise the entry transition may
+    // already be coalesced into a later one and the hoist would add a VSETVLI
+    // without removing one.
     if (RatioOnly && CurInfo != AvailableInfo)
       return;
     if (!RatioOnly && CurInfo == OldInfo)
@@ -759,8 +761,10 @@ void RISCVInsertVSETVLIImpl::doPRE(MachineBasicBlock &MBB) {
 
   // Note there's an implicit assumption here that terminators never use
   // or modify VL or VTYPE.  Also, fallthrough will return end().
-  // Use an explicit AVL so phase 3 can reconstruct the inserted configuration
-  // without needing to interpret a VL-preserving VSETVLI.
+  // Use an unknown current state so the VSETVLI is emitted with an explicit
+  // AVL. In the ratio-only case the predecessor's exit has the same AVL and
+  // VLMAX, which would otherwise select the VL-preserving form that phase 3
+  // cannot interpret.
   auto InsertPt = UnavailablePred->getFirstInstrTerminator();
   insertVSETVLI(*UnavailablePred, InsertPt,
                 UnavailablePred->findDebugLoc(InsertPt), AvailableInfo,
