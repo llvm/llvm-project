@@ -191,6 +191,10 @@ filtered to only show the coverage for the files listed in *SOURCE*....
 *BIN* may be an executable, object file, dynamic library, or archive (thin or
 otherwise).
 
+Only the first *BIN* may be given as a positional argument; pass any others
+with `-object`. Positional arguments after the first are treated as *SOURCE*
+files.
+
 To use {program}`llvm-cov show`, you need a program that is compiled with
 instrumentation to emit profile and coverage data. To build such a program with
 `clang` use the `-fprofile-instr-generate` and `-fcoverage-mapping`
@@ -287,6 +291,23 @@ Skip source code files with file paths that match the given regular expression.
 
 :::{option} -include-filename-regex=<PATTERN>
 Only include source code files with file paths that match the given regular expression.
+:::
+
+:::{option} -respect-coverage-exclusion-markers
+Exclude lines containing `LCOV_EXCL_LINE` and ranges delimited by
+`LCOV_EXCL_START`/`LCOV_EXCL_STOP`. These markers apply to all llvm-cov report
+formats, including text and HTML views, summaries, and JSON and LCOV exports.
+No external LCOV tool is required.
+The start-marker line is excluded; the stop-marker line is not. Unmatched or
+overlapping range markers are errors.
+Unlike LCOV, a function record is excluded only when all of its code regions
+in the reported file are excluded.
+Markers are respected by default. Use
+`--respect-coverage-exclusion-markers=false` to ignore them and report all
+instrumented coverage. When markers are enabled, source files are read at
+report time, and an unavailable source file needed for the requested output
+is an error. Disabling markers lets `report` and `export` work without source
+files.
 :::
 
 :::{option} -format=<FORMAT>
@@ -405,6 +426,10 @@ filtered to only show the coverage for the files listed in *SOURCE*....
 *BIN* may be an executable, object file, dynamic library, or archive (thin or
 otherwise).
 
+Only the first *BIN* may be given as a positional argument; pass any others
+with `-object`. Positional arguments after the first are treated as *SOURCE*
+files.
+
 If no source files are provided, a summary line is printed for each file in the
 coverage data. If any files are provided, summaries can be shown for each
 function in the listed files if the `-show-functions` option is enabled.
@@ -447,6 +472,23 @@ Show statistics for all function instantiations. Defaults to false.
 
 :::{option} -ignore-filename-regex=<PATTERN>
 Skip source code files with file paths that match the given regular expression.
+:::
+
+:::{option} -respect-coverage-exclusion-markers
+Exclude lines containing `LCOV_EXCL_LINE` and ranges delimited by
+`LCOV_EXCL_START`/`LCOV_EXCL_STOP`. These markers apply to all llvm-cov report
+formats, including text and HTML views, summaries, and JSON and LCOV exports.
+No external LCOV tool is required.
+The start-marker line is excluded; the stop-marker line is not. Unmatched or
+overlapping range markers are errors.
+Unlike LCOV, a function record is excluded only when all of its code regions
+in the reported file are excluded.
+Markers are respected by default. Use
+`--respect-coverage-exclusion-markers=false` to ignore them and report all
+instrumented coverage. When markers are enabled, source files are read at
+report time, and an unavailable source file needed for the requested output
+is an error. Disabling markers lets `report` and `export` work without source
+files.
 :::
 
 :::{option} -compilation-dir=<dir>
@@ -494,6 +536,10 @@ The {program}`llvm-cov export` command exports coverage data of the binaries
 *BIN*... using the profile data *PROFILE* in either JSON or lcov trace file
 format.
 
+Only the first *BIN* may be given as a positional argument; pass any others
+with `-object`. Positional arguments after the first are treated as *SOURCE*
+files.
+
 When exporting JSON, the regions, functions, branches, expansions, and
 summaries of the coverage data will be exported. When exporting an lcov trace
 file, the line-based coverage, branch coverage, and summaries will be exported.
@@ -528,6 +574,23 @@ format rather than text.
 
 :::{option} -ignore-filename-regex=<PATTERN>
 Skip source code files with file paths that match the given regular expression.
+:::
+
+:::{option} -respect-coverage-exclusion-markers
+Exclude lines containing `LCOV_EXCL_LINE` and ranges delimited by
+`LCOV_EXCL_START`/`LCOV_EXCL_STOP`. These markers apply to all llvm-cov report
+formats, including text and HTML views, summaries, and JSON and LCOV exports.
+No external LCOV tool is required.
+The start-marker line is excluded; the stop-marker line is not. Unmatched or
+overlapping range markers are errors.
+Unlike LCOV, a function record is excluded only when all of its code regions
+in the reported file are excluded.
+Markers are respected by default. Use
+`--respect-coverage-exclusion-markers=false` to ignore them and report all
+instrumented coverage. When markers are enabled, source files are read at
+report time, and an unavailable source file needed for the requested output
+is an error. Disabling markers lets `report` and `export` work without source
+files.
 :::
 
 :::{option} -skip-expansions
@@ -596,4 +659,3 @@ output file typically bears the {program}`.covmapping` extension.
 
 The {program}`.covmapping` files can be read back by `llvm-cov` just as
 ordinary binary files.
-
