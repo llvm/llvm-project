@@ -15,9 +15,7 @@
 #include "clang/Basic/Diagnostic.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/StringSwitch.h"
-#include "llvm/TargetParser/TargetParser.h"
 #include <cstdint>
-#include <cstring>
 #include <limits>
 #include <optional>
 
