@@ -378,7 +378,7 @@ bool llvm::runPassPipeline(
     StringRef Arg0, Module &M, TargetMachine *TM, TargetLibraryInfoImpl *TLII,
     ToolOutputFile *Out, ToolOutputFile *ThinLTOLinkOut,
     ToolOutputFile *OptRemarkFile, StringRef PassPipeline,
-    ArrayRef<PassPluginLibraryInfo> Extensions,
+    ArrayRef<std::unique_ptr<PassPlugin>> PassPlugins,
     ArrayRef<std::function<void(PassBuilder &)>> PassBuilderCallbacks,
     OutputKind OK, VerifierKind VK, bool ShouldPreserveAssemblyUseListOrder,
     bool ShouldPreserveBitcodeUseListOrder, bool EmitSummaryIndex,
@@ -482,9 +482,8 @@ bool llvm::runPassPipeline(
   registerEPCallbacks(PB);
 
   // Let plugins and linked extensions register pass builder callbacks.
-  for (const PassPluginLibraryInfo &Info : Extensions)
-    if (Info.RegisterPassBuilderCallbacks)
-      Info.RegisterPassBuilderCallbacks(PB);
+  for (auto &Plugin : PassPlugins)
+    Plugin->registerPassBuilderCallbacks(PB);
 
   // Load any explicitly specified plugins.
   for (auto &PassCallback : PassBuilderCallbacks)
