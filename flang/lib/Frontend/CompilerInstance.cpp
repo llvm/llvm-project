@@ -413,9 +413,10 @@ bool CompilerInstance::setUpTargetMachine() {
 }
 
 void CompilerInstance::passPluginArguments() {
-  const auto &args = getInvocation().getCodeGenOpts().LLVMPassPluginArgs;
+  const std::vector<std::string> &args =
+      getInvocation().getCodeGenOpts().LLVMPassPluginArgs;
   llvm::SmallVector<llvm::PassPluginLibraryInfo, 0> infos;
-  for (const auto &plugin : getPassPlugins())
+  for (const std::unique_ptr<llvm::PassPlugin> &plugin : getPassPlugins())
     infos.push_back(plugin->getInfo());
 #define HANDLE_EXTENSION(Ext) infos.push_back(get##Ext##PluginInfo());
 #include "llvm/Support/Extension.def"
