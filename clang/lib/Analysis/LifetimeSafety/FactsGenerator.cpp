@@ -1035,11 +1035,10 @@ void FactsGenerator::handleMovedArgsInCall(const FunctionDecl *FD,
       continue;
     // Skip lifetime annotated r-value reference parameters. Lifetime annotation
     // indicates that the parameter is borrowed (not consumed), so it should not
-    // be marked as moved even though it's an r-value reference. Similarly, a
-    // coro_lifetimebound call captures an r-value reference into the coroutine
-    // frame rather than consuming the object immediately at the call site.
-    if (PVD->hasAttr<LifetimeBoundAttr>() ||
-        PVD->hasAttr<LifetimeCaptureByAttr>() || isCoroLifetimeBoundCall(FD))
+    // be marked as moved even though it's an r-value reference. This includes
+    // coro_lifetimebound calls, which capture an r-value reference into the
+    // coroutine frame rather than consuming the object at the call site.
+    if (paramIsLifetimeBound(*PVD) || PVD->hasAttr<LifetimeCaptureByAttr>())
       continue;
     const Expr *Arg = Args[I];
     OriginList *MovedOrigins = getOriginsList(*Arg);

@@ -174,13 +174,11 @@ public:
           VerifiedLiftimeboundEscapes.insert(PVD);
       } else {
         // Otherwise, suggest lifetimebound for parameter escaping through
-        // return or a field in constructor (unless already covered by
-        // coro_lifetimebound).
-        if (auto *ReturnEsc = dyn_cast<ReturnEscapeFact>(OEF)) {
-          if (!isCoroLifetimeBoundCall(dyn_cast<FunctionDecl>(FD)))
-            AnnotationWarningsMap.try_emplace(PVD, ReturnEsc->getReturnExpr());
-        } else if (auto *FieldEsc = dyn_cast<FieldEscapeFact>(OEF);
-                   FieldEsc && isa<CXXConstructorDecl>(FD)) {
+        // return or a field in constructor.
+        if (auto *ReturnEsc = dyn_cast<ReturnEscapeFact>(OEF))
+          AnnotationWarningsMap.try_emplace(PVD, ReturnEsc->getReturnExpr());
+        else if (auto *FieldEsc = dyn_cast<FieldEscapeFact>(OEF);
+                 FieldEsc && isa<CXXConstructorDecl>(FD)) {
           // Disable inference for pointers being captured by an owner type,
           // as owners typically consume these pointers rather than borrow them.
           if (!isOwnerPtrCtor(dyn_cast<CXXConstructorDecl>(FD), PVD))
@@ -194,7 +192,7 @@ public:
       if (auto *ReturnEsc = dyn_cast<ReturnEscapeFact>(OEF)) {
         if (implicitObjectParamIsLifetimeBound(MD))
           VerifiedLiftimeboundEscapes.insert(MD);
-        else if (!isCoroLifetimeBoundCall(MD))
+        else
           AnnotationWarningsMap.try_emplace(MD, ReturnEsc->getReturnExpr());
       }
     };
@@ -205,8 +203,7 @@ public:
         return;
       // Lifetimebound marks the field as owned by *this (e.g., Vector::data()).
       const auto *MD = dyn_cast<CXXMethodDecl>(FD);
-      if (MD && (implicitObjectParamIsLifetimeBound(MD) ||
-                 isCoroLifetimeBoundCall(MD)))
+      if (MD && implicitObjectParamIsLifetimeBound(MD))
         return;
       if (auto *ReturnEsc = dyn_cast<ReturnEscapeFact>(OEF)) {
         // Ignore field loans in inner origins, e.g., returning a reference to

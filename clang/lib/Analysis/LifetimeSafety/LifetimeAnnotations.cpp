@@ -109,14 +109,34 @@ getImplicitObjectParamLifetimeBoundAttr(const FunctionDecl *FD) {
   return getImplicitObjectParamAttr<LifetimeBoundAttr>(FD);
 }
 
+static bool canBeGetReturnObject(const FunctionDecl *FD) {
+  return isa<CXXMethodDecl>(FD) && FD->param_empty() &&
+         FD->getDeclName().isIdentifier() &&
+         FD->getName() == "get_return_object";
+}
+
+// The implicit object parameter of a coro_lifetimebound call is lifetimebound,
+// except for the promise object in get_return_object() and the closure object
+// of a captureless lambda.
+static bool isCoroLifetimeBoundImplicitObjectParam(const FunctionDecl *FD) {
+  const auto *MD = dyn_cast<CXXMethodDecl>(FD);
+  return MD && MD->isImplicitObjectMemberFunction() &&
+         isCoroLifetimeBoundCall(MD) && !canBeGetReturnObject(MD) &&
+         !(MD->getParent()->isLambda() && MD->getParent()->capture_size() == 0);
+}
+
 bool implicitObjectParamIsLifetimeBound(const FunctionDecl *FD) {
   if (getImplicitObjectParamLifetimeBoundAttr(FD))
     return true;
-  return isNormalAssignmentOperator(FD);
+  return isNormalAssignmentOperator(FD) ||
+         isCoroLifetimeBoundImplicitObjectParam(FD);
 }
 
 bool paramIsLifetimeBound(const ParmVarDecl &PVD) {
   if (PVD.hasAttr<LifetimeBoundAttr>())
+    return true;
+  if (const auto *FD = dyn_cast<FunctionDecl>(PVD.getDeclContext());
+      FD && isCoroLifetimeBoundCall(FD))
     return true;
   return isa<CXXConstructorDecl>(PVD.getDeclContext()) &&
          llvm::any_of(PVD.specific_attrs<LifetimeCaptureByAttr>(),
@@ -162,12 +182,6 @@ const ParmVarDecl *getParamForArg(const FunctionDecl &FD, unsigned I) {
   return I < FD.getNumParams() ? FD.getParamDecl(I) : nullptr;
 }
 
-static bool canBeGetReturnObject(const FunctionDecl *FD) {
-  return isa<CXXMethodDecl>(FD) && FD->param_empty() &&
-         FD->getDeclName().isIdentifier() &&
-         FD->getName() == "get_return_object";
-}
-
 std::optional<LifetimeBoundParamInfo>
 getTrackedArgInfo(const FunctionDecl *FD, llvm::ArrayRef<const Expr *> Args,
                   unsigned I) {
@@ -175,14 +189,10 @@ getTrackedArgInfo(const FunctionDecl *FD, llvm::ArrayRef<const Expr *> Args,
   if (!FD || I >= Args.size())
     return std::nullopt;
 
-  bool IsCoroCall = isCoroLifetimeBoundCall(FD);
   if (I == 0 && hasObjectArg(*FD)) {
     const auto *Method = cast<CXXMethodDecl>(FD);
-    bool IsCoroObjArg = IsCoroCall && !canBeGetReturnObject(Method) &&
-                        !(Method->getParent()->isLambda() &&
-                          Method->getParent()->capture_size() == 0);
     bool TrackObject =
-        implicitObjectParamIsLifetimeBound(Method) || IsCoroObjArg ||
+        implicitObjectParamIsLifetimeBound(Method) ||
         shouldTrackImplicitObjectArg(*Args[0], Method,
                                      /*RunningUnderLifetimeSafety=*/true);
     if (hasImplicitObjectArg(*FD))
@@ -200,7 +210,7 @@ getTrackedArgInfo(const FunctionDecl *FD, llvm::ArrayRef<const Expr *> Args,
   }
 
   if (const ParmVarDecl *PVD = getParamForArg(*FD, I);
-      PVD && (paramIsLifetimeBound(*PVD) || IsCoroCall))
+      PVD && paramIsLifetimeBound(*PVD))
     return LifetimeBoundParamInfo(PVD);
 
   return std::nullopt;

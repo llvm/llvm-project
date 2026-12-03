@@ -61,12 +61,15 @@ getImplicitObjectParamLifetimeBoundAttr(const FunctionDecl *FD);
 
 /// Returns true if the implicit object parameter (this) should be considered
 /// lifetimebound, either due to an explicit lifetimebound attribute on the
-/// method or because it's a normal assignment operator.
+/// method, because it's a normal assignment operator, or because the method
+/// is a [[clang::coro_lifetimebound]] call (see isCoroLifetimeBoundCall()).
 bool implicitObjectParamIsLifetimeBound(const FunctionDecl *FD);
 
 /// Returns true if \p PVD should be considered lifetimebound, either due to an
-/// explicit lifetimebound attribute or because it is a constructor parameter
-/// marked `lifetime_capture_by(this)`, which has the same meaning.
+/// explicit lifetimebound attribute, because it is a parameter of a
+/// [[clang::coro_lifetimebound]] call (see isCoroLifetimeBoundCall()), or
+/// because it is a constructor parameter marked `lifetime_capture_by(this)`,
+/// which has the same meaning.
 bool paramIsLifetimeBound(const ParmVarDecl &PVD);
 
 /// Check if a function has a lifetime_capture_by attribute on its declaration
