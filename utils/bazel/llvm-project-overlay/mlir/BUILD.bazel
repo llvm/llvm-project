@@ -15438,10 +15438,12 @@ cc_binary(
     local_defines = ["MLIR_INCLUDE_TESTS"],
     stamp = 0,
     deps = [
+        ":AllExtensions",
         ":AllPassesAndDialects",
         ":IR",
         ":MlirReduceLib",
         ":RegisterAllDialects",
+        ":RegisterAllExtensions",
         ":RegisterAllPasses",
         "//mlir/test:TestDialect",
     ],
