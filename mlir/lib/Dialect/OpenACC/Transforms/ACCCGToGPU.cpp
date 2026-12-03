@@ -498,8 +498,17 @@ private:
   Value allocatePrivatizeHeapStorage(acc::PrivatizeOp privatize,
                                      MemRefType baseTy,
                                      ValueRange mappedDynamicSizes);
-  /// Reserve the slot cap of every distinct routine the region calls.
+  /// Reserve the slot bytes of every distinct routine the region calls.
   void reserveRoutineSlots();
+  /// Slot bytes of a called routine: what its device copy uses when that is
+  /// in this module, the cap otherwise.
+  int64_t getRoutineSlotBytes(StringAttr callee, GPUParallelDimAttr routineDim);
+  /// Slot size and alignment of a routine private, if it can have a slot.
+  std::optional<std::pair<int64_t, int64_t>>
+  getRoutineSlotSizeAndAlignment(MemRefType baseTy,
+                                 GPUParallelDimAttr routineDim);
+  /// Bytes of a routine's workgroup attributions, pointer slots aside.
+  std::optional<int64_t> getWorkgroupAttributionBytes(gpu::GPUFuncOp gpuFuncOp);
 
   /// Place static privatize storage of a routine in a workgroup attribution
   /// of its own, one copy per ThreadY row for a ThreadX routine; returns null
@@ -733,9 +742,9 @@ private:
   llvm::DenseMap<Type, Value> privatizeBroadcastCache;
 
   // Each gang or worker routine adds up to this many bytes of private data
-  // slots, and each vector routine as many per ThreadY row, reserved in the
-  // budget of its callers. Routines defined in other files are opaque, so
-  // the routines they call are not counted.
+  // slots, and each vector routine as many per ThreadY row. Callers reserve
+  // the cap for a routine defined in another file; the routines that one
+  // calls are not counted.
   static constexpr int64_t kMaxRoutineSharedSlotBytes = 256;
   static constexpr int64_t kMaxRoutineRowSlotBytes = 64;
   static constexpr int64_t kMaxThreadYRows = 32;
@@ -2796,7 +2805,8 @@ void ACCCGToGPULowering::reserveRoutineSlots() {
       if (!callee || !seen.insert(callee.getLeafReference()).second)
         return;
       slotBytes +=
-          getRoutineSlotCapBytes(getAccRoutineCallParDim(call, defaultPolicy));
+          getRoutineSlotBytes(callee.getLeafReference(),
+                              getAccRoutineCallParDim(call, defaultPolicy));
       // Count the slots of routines the callee calls when it is defined here.
       auto calleeFunc =
           SymbolTable::lookupNearestSymbolFrom<FunctionOpInterface>(call,
@@ -2812,32 +2822,97 @@ void ACCCGToGPULowering::reserveRoutineSlots() {
     sharedMemBudget.setMaxTotalBytes(sharedMemBudget.bytesUsed());
 }
 
-Value ACCCGToGPULowering::allocateRoutineSharedSlot(
-    acc::PrivatizeOp privatize, MemRefType baseTy, gpu::GPUFuncOp gpuFuncOp,
-    GPUParallelDimAttr routineDim) {
-  Location loc = privatize.getLoc();
+std::optional<std::pair<int64_t, int64_t>>
+ACCCGToGPULowering::getRoutineSlotSizeAndAlignment(
+    MemRefType baseTy, GPUParallelDimAttr routineDim) {
   Type elemTy = baseTy.getElementType();
   if (!baseTy.hasStaticShape() || !baseTy.getLayout().isIdentity() ||
       baseTy.getMemorySpace() || isa<BaseMemRefType>(elemTy))
-    return {};
+    return std::nullopt;
   // Query without a diagnostic: an unsized type keeps the heap path.
   std::optional<acc::TypeSizeAndAlignment> sizeAndAlignment =
       accSupport.getTypeSizeAndAlignment(
           elemTy, computeRegion->getParentOfType<ModuleOp>());
   if (!sizeAndAlignment)
-    return {};
+    return std::nullopt;
   int64_t bytes =
       sizeAndAlignment->first.getFixedValue() * baseTy.getNumElements();
   int64_t alignment = sizeAndAlignment->second.getFixedValue();
   if (bytes <= 0 || !llvm::isPowerOf2_64(alignment))
-    return {};
+    return std::nullopt;
   // At least 16, as for the broadcast slot: packed 16-byte stores misalign.
   alignment = std::max(alignment, SharedMemoryBudget::kDefaultAlignmentBytes);
   // ThreadY rows call a ThreadX routine independently: one copy per row.
+  if (routineDim.isThreadX())
+    bytes = llvm::alignTo(bytes, alignment) * kMaxThreadYRows;
+  return std::pair(bytes, alignment);
+}
+
+std::optional<int64_t>
+ACCCGToGPULowering::getWorkgroupAttributionBytes(gpu::GPUFuncOp gpuFuncOp) {
+  ModuleOp module = computeRegion->getParentOfType<ModuleOp>();
+  SharedMemoryBudget used(std::numeric_limits<int64_t>::max());
+  for (BlockArgument attribution : gpuFuncOp.getWorkgroupAttributionBBArgs()) {
+    auto attributionTy = cast<MemRefType>(attribution.getType());
+    if (isa<BaseMemRefType>(attributionTy.getElementType()))
+      continue;
+    std::optional<acc::TypeSizeAndAlignment> sizeAndAlignment =
+        accSupport.getTypeSizeAndAlignment(attributionTy.getElementType(),
+                                           module);
+    if (!sizeAndAlignment)
+      return std::nullopt;
+    used.tryAllocate(
+        sizeAndAlignment->first.getFixedValue() *
+            attributionTy.getNumElements(),
+        std::max<int64_t>(sizeAndAlignment->second.getFixedValue(),
+                          SharedMemoryBudget::kDefaultAlignmentBytes));
+  }
+  return used.bytesUsed();
+}
+
+int64_t ACCCGToGPULowering::getRoutineSlotBytes(StringAttr callee,
+                                                GPUParallelDimAttr routineDim) {
+  if (getRoutineSlotCapBytes(routineDim) == 0)
+    return 0;
+  ModuleOp module = computeRegion->getParentOfType<ModuleOp>();
+  gpu::GPUFuncOp routine;
+  for (gpu::GPUModuleOp gpuModule : module.getOps<gpu::GPUModuleOp>())
+    if ((routine = dyn_cast_if_present<gpu::GPUFuncOp>(
+             SymbolTable::lookupSymbolIn(gpuModule, callee))))
+      break;
+  std::optional<int64_t> used;
+  if (!routine || !isSpecializedAccRoutine(routine) ||
+      !(used = getWorkgroupAttributionBytes(routine)))
+    return getRoutineSlotCapBytes(routineDim);
+  // Slots it has, and those its privates not lowered yet can take.
+  routineDim = getSpecializedRoutineDim(routine, defaultPolicy);
+  SharedMemoryBudget slots(getRoutineSlotCapBytes(routineDim), *used);
+  routine.walk([&](acc::PrivatizeOp privatize) {
+    // A ThreadX private lives on the stack.
+    if (GPUParallelDimsAttr parDims = privatize.getParDimsAttr())
+      if (llvm::any_of(parDims.getArray(),
+                       [](GPUParallelDimAttr dim) { return dim.isThreadX(); }))
+        return;
+    MemRefType baseTy = getPrivateBaseMemRefType(
+        cast<acc::PrivateType>(privatize.getType()).getBaseTy(), module);
+    if (auto sizeAndAlignment =
+            getRoutineSlotSizeAndAlignment(baseTy, routineDim))
+      slots.tryAllocate(sizeAndAlignment->first, sizeAndAlignment->second);
+  });
+  return slots.bytesUsed();
+}
+
+Value ACCCGToGPULowering::allocateRoutineSharedSlot(
+    acc::PrivatizeOp privatize, MemRefType baseTy, gpu::GPUFuncOp gpuFuncOp,
+    GPUParallelDimAttr routineDim) {
+  Location loc = privatize.getLoc();
+  auto sizeAndAlignment = getRoutineSlotSizeAndAlignment(baseTy, routineDim);
+  if (!sizeAndAlignment)
+    return {};
+  int64_t bytes = sizeAndAlignment->first;
+  int64_t alignment = sizeAndAlignment->second;
   bool perRow = routineDim.isThreadX();
-  int64_t rowStride = llvm::alignTo(bytes, alignment);
-  if (perRow)
-    bytes = rowStride * kMaxThreadYRows;
+  int64_t rowStride = bytes / kMaxThreadYRows;
   // The slot is reused by the next call: every thread must reach the barrier
   // placed before this block's terminator on the way out.
   Block *slotBlock = rewriter.getInsertionBlock();
@@ -2862,23 +2937,10 @@ Value ACCCGToGPULowering::allocateRoutineSharedSlot(
   if (*routineCallsItself)
     return {};
   // Count the slots of earlier compute regions of this routine as well.
-  ModuleOp module = computeRegion->getParentOfType<ModuleOp>();
-  SharedMemoryBudget slotBudget(getRoutineSlotCapBytes(routineDim));
-  for (BlockArgument attribution : gpuFuncOp.getWorkgroupAttributionBBArgs()) {
-    auto attributionTy = cast<MemRefType>(attribution.getType());
-    if (isa<BaseMemRefType>(attributionTy.getElementType()))
-      continue;
-    std::optional<acc::TypeSizeAndAlignment> slotSizeAndAlignment =
-        accSupport.getTypeSizeAndAlignment(attributionTy.getElementType(),
-                                           module);
-    if (!slotSizeAndAlignment ||
-        !slotBudget.tryAllocate(
-            slotSizeAndAlignment->first.getFixedValue() *
-                attributionTy.getNumElements(),
-            std::max<int64_t>(slotSizeAndAlignment->second.getFixedValue(),
-                              SharedMemoryBudget::kDefaultAlignmentBytes)))
-      return {};
-  }
+  std::optional<int64_t> used = getWorkgroupAttributionBytes(gpuFuncOp);
+  if (!used)
+    return {};
+  SharedMemoryBudget slotBudget(getRoutineSlotCapBytes(routineDim), *used);
   if (!slotBudget.tryAllocate(bytes, alignment))
     return {};
 
