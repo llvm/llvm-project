@@ -448,7 +448,6 @@ TEST(ClangdAST, GetQualification) {
     ASSERT_EQ(InsertionPoints.size(), Case.Qualifications.size());
     for (size_t I = 0, E = InsertionPoints.size(); I != E; ++I) {
       const Decl *D = InsertionPoints[I];
-
       EXPECT_EQ(getQualification(AST.getASTContext(),
                                  D->getLexicalDeclContext(), D->getBeginLoc(),
                                  TargetDecl),
