@@ -340,7 +340,7 @@ def fcompensated_sum : Flag<["-"], "fcompensated-sum">, Group<f_Group>,
   DocBrief<[{Use a compensated summation algorithm for the SUM intrinsic on REAL and
 COMPLEX types. This algorithm tracks and compensates for rounding errors in
 floating-point summation, generally achieving higher accuracy than a simple
-summation algorithm. Disabled by default.}]>;
+summation algorithm. However, this algorithm is slower than a simple summation.}]>;
 
 defm fp_sum_reassociation
     : BoolOptionWithoutMarshalling<
