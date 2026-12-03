@@ -23,6 +23,7 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/MapVector.h"
+#include "llvm/ADT/PointerIntPair.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/SmallString.h"
@@ -285,17 +286,22 @@ namespace lld::macho {
 /// \endcode
 class InputSectionBoundary {
 public:
-  InputSectionBoundary(ConcatInputSection *isec, ConcatOutputSection *section)
-      : isec(isec), section(section) {}
+  InputSectionBoundary(ConcatOutputSection *osec, ConcatInputSection *isec,
+                       const uint64_t &isecVA)
+      : osec(osec), isec(isec), isecSize(isec->getSize()),
+        isecAlign(isec->align), isecVA(isecVA) {}
 
-  uint64_t getInputEndVA() const { return getInputVA() + isec->getSize(); }
+  uint64_t getInputVA() const { return isecVA; }
+  uint64_t getInputEndVA() const { return isecVA + isecSize; }
   uint64_t getNextExtensionVA(const BranchExtender &extender) const {
     return alignToPowerOf2(getInputEndVA() + getPlannedSize(),
                            extender.getAlign());
   }
+  ConcatOutputSection *const osec;
   ConcatInputSection *const isec;
-  ConcatOutputSection *const section;
-  uint64_t getInputVA() const { return isec->parent->addr + isec->outSecOff; }
+  // Copied from isec, so that evaluating a layout does not touch the inputs.
+  const uint64_t isecSize;
+  const uint32_t isecAlign;
 
   // Space retained from prior proposals to account for extensions when
   // computing callsite and callee addresses for the next planning pass.
@@ -310,6 +316,8 @@ public:
 
 private:
   friend class ::BoundaryTable;
+  // The isec's address under the current layout, kept in BoundaryTable.
+  const uint64_t &isecVA;
   BoundaryPlan *plan = nullptr;
 };
 } // namespace lld::macho
@@ -330,6 +338,9 @@ public:
   auto end() { return boundaries.end(); }
   bool empty() const { return boundaries.empty(); }
   size_t size() const { return boundaries.size(); }
+  const InputSectionBoundary &operator[](size_t i) const {
+    return boundaries[i];
+  }
 
   InputSectionBoundary *
   findExtenderPlacementInRange(uint64_t lowVA, uint64_t highVA,
@@ -353,9 +364,13 @@ public:
   }
 
 private:
+  friend class BranchExtensionPlanner;
   // Search coarse boundaries before the full table to concentrate extensions at
   // shared boundaries for locality.
   SmallVector<InputSectionBoundary, 0> boundaries;
+  // A flat table storing each isec's VA under the proposed layout, to avoid
+  // scattered memory accesses during planning.
+  SmallVector<uint64_t, 0> isecVAs;
   SmallVector<size_t, 0> coarseBoundaryIndices;
   // Each plan is registered once on first allocation. Inactive boundaries
   // need no per-pass reset or reservation-growth work.
@@ -374,6 +389,15 @@ BoundaryTable::BoundaryTable(ArrayRef<OutputSection *> sections,
   // extensions are reserved so the candidate set stays stable across retries.
   // The backend controls spacing; searches fall back to all input boundaries
   // when no coarse candidate fits, preserving placements in narrow ranges.
+  size_t numIsecs = 0;
+  for (auto *osec : sections)
+    if (auto *section = dyn_cast<ConcatOutputSection>(osec);
+        section && section->isNeeded() &&
+        osecAttrs.at(osec).containsBranchSource)
+      numIsecs += section->inputs.size();
+  isecVAs.resize(numIsecs);
+  boundaries.reserve(numIsecs);
+
   uint64_t va = sections.front()->parent->addr;
   uint64_t lastVA = va;
   for (auto *osec : sections) {
@@ -388,7 +412,10 @@ BoundaryTable::BoundaryTable(ArrayRef<OutputSection *> sections,
     }
     uint64_t sectionVA = va;
     for (auto *isec : section->inputs) {
-      boundaries.emplace_back(isec, section);
+      // For performance, borrow outSecOff to hold the input's position in the
+      // boundary table.
+      isec->outSecOff = boundaries.size();
+      boundaries.emplace_back(section, isec, isecVAs[boundaries.size()]);
       va = sectionVA + alignToPowerOf2(va - sectionVA, isec->align) +
            isec->getSize();
       if (coarseBoundaryIndices.empty() ||
@@ -463,20 +490,50 @@ BoundaryTable::findExtenderPlacementInRange(uint64_t lowVA, uint64_t highVA,
 }
 
 struct CallSite {
-  uint64_t getVA() const {
-    return isec.parent->addr + isec.outSecOff + reloc.offset;
-  }
-  // Whether a direct branch from this callsite reaches va.
-  bool canReach(uint64_t va) const { return inBranchRange(getVA(), va); }
-
-  const ConcatInputSection &isec;
   Relocation &reloc;
+  // Stored inline to avoid repeatedly dereferencing reloc.
+  const uint32_t relocOffset;
+  // The position of the callsite's input in BoundaryTable, or within its chunk
+  // while the callsite is in a CallChunk.
+  uint32_t isecIndex;
   // Selected first hop for this proposal. Null means a direct call.
   BranchExtension *extension = nullptr;
 };
 
+// Where a callee is: at an offset from an address that each layout updates, at
+// an address that no layout changes, or unknown.
+class CalleeLocation {
+public:
+  // Unknown.
+  CalleeLocation() = default;
+  static CalleeLocation getRelative(const uint64_t *baseVA, uint64_t offset) {
+    return {baseVA, /*isAbsolute=*/false, offset};
+  }
+  static CalleeLocation getAbsolute(uint64_t va) {
+    return {nullptr, /*isAbsolute=*/true, va};
+  }
+
+  // The VA under the current layout.
+  std::optional<uint64_t> getVA() const {
+    if (const auto *baseVA = baseVAAndIsAbsolute.getPointer())
+      return *baseVA + offset;
+    if (baseVAAndIsAbsolute.getInt())
+      return offset;
+    return std::nullopt;
+  }
+
+private:
+  CalleeLocation(const uint64_t *baseVA, bool isAbsolute, uint64_t offset)
+      : baseVAAndIsAbsolute(baseVA, isAbsolute), offset(offset) {}
+
+  // Without a base, the bit says whether offset is itself the VA.
+  PointerIntPair<const uint64_t *, 1, bool> baseVAAndIsAbsolute;
+  uint64_t offset = 0;
+};
+
 struct Callee {
-  Callee(Symbol *sym, int64_t addend) : sym(sym), addend(addend) {}
+  Callee(Symbol *sym, int64_t addend, CalleeLocation location)
+      : sym(sym), addend(addend), location(location) {}
 
   Symbol *const sym;
   const int64_t addend;
@@ -489,10 +546,10 @@ struct Callee {
   size_t farUpperBegin = 0;
   // Planned instances are rebuilt for each layout proposal.
   SmallVector<std::unique_ptr<BranchExtension>, 0> extensions;
-  // Used for branch extension planning. If unknown, pessimistically choose
-  // one hop of the enabled extender with the greatest reach. Otherwise,
-  // optimistically try extenders in ascending order of reach.
-  std::optional<uint64_t> va;
+  // If its VA is unknown, pessimistically choose one hop of the enabled
+  // extender with the greatest reach. Otherwise, optimistically try extenders
+  // in ascending order of reach.
+  const CalleeLocation location;
 };
 
 struct BranchExtension {
@@ -552,6 +609,14 @@ private:
   // Register these relocs to use extension so that reservation may be updated.
   DenseSet<const Relocation *> requiredExtenderRelocs;
 
+  uint64_t getCallVA(const CallSite &callsite) const {
+    return boundaries.isecVAs[callsite.isecIndex] + callsite.relocOffset;
+  }
+  // Whether a direct branch from the callsite reaches va.
+  bool canReachDirectly(const CallSite &callsite, uint64_t va) const {
+    return inBranchRange(getCallVA(callsite), va);
+  }
+
   template <typename Fn> void forEachExtenderHostOutputSections(Fn fn) {
     for (auto *osec : segment.getSections())
       if (auto *section = dyn_cast<ConcatOutputSection>(osec);
@@ -560,7 +625,7 @@ private:
         fn(section);
   }
 
-  std::optional<uint64_t> resolveCalleeVA(const Callee &) const;
+  CalleeLocation locateCallee(const Relocation &reloc) const;
   void
   evaluateLayout(function_ref<void(const InputSectionBoundary &, uint64_t &)>
                      preserveSpaceForBoundary);
@@ -613,10 +678,8 @@ static size_t getInputsPerChunk(size_t numInputs) {
 // callee is the first in the whole scan. A final sort puts the callees in the
 // order of their first calls.
 struct CallChunk {
-  // Each shard's calls in scan order, each with the position of its input in
-  // the chunk.
-  std::array<SmallVector<std::pair<CallSite, uint32_t>, 0>, numShards>
-      shardCalls;
+  // Each shard's calls, in scan order.
+  std::array<SmallVector<CallSite, 0>, numShards> shardCalls;
 };
 
 OutputSectionAttributes::OutputSectionAttributes() = default;
@@ -634,14 +697,29 @@ BranchExtensionPlanner::BranchExtensionPlanner(
     OutputSegment &segment, const OutputSectionAttributesMap &osecAttrs)
     : segment(segment), boundaries(segment.getSections(), osecAttrs),
       osecAttrs(osecAttrs) {
-  SmallVector<const CallChunk *, 0> callChunks;
+  // CallSite::isecIndex stores positions in boundaries in 32 bits for
+  // performance.
+  if (!isUInt<32>(boundaries.size()))
+    fatal("too many input sections (" + Twine(boundaries.size()) +
+          ") to plan branch extensions");
+
+  // Each chunk of calls, and where its inputs start in boundaries.
+  SmallVector<std::pair<const CallChunk *, uint32_t>, 0> callChunks;
   for (auto *osec : segment.getSections()) {
     if (!osec->isNeeded())
       continue;
     const auto &attrs = osecAttrs.at(osec);
-    if (attrs.containsBranchSource)
-      for (const auto &callChunk : attrs.callChunks)
-        callChunks.push_back(&callChunk);
+    if (!attrs.containsBranchSource)
+      continue;
+    ArrayRef<ConcatInputSection *> inputs =
+        cast<ConcatOutputSection>(osec)->inputs;
+    // outSecOff is borrowed to hold the input's position in the boundary table.
+    uint32_t firstIsecIndex = inputs.front()->outSecOff;
+    size_t inputsPerChunk = getInputsPerChunk(inputs.size());
+    for (const auto &callChunk : attrs.callChunks) {
+      callChunks.push_back({&callChunk, firstIsecIndex});
+      firstIsecIndex += inputsPerChunk;
+    }
   }
 
   // Each shard owns a contiguous range of the callsite storage.
@@ -649,7 +727,7 @@ BranchExtensionPlanner::BranchExtensionPlanner(
   size_t numCalls = 0;
   for (size_t shard = 0; shard != numShards; ++shard) {
     shardBase[shard] = numCalls;
-    for (const auto *callChunk : callChunks)
+    for (const auto *callChunk : make_first_range(callChunks))
       numCalls += callChunk->shardCalls[shard].size();
   }
   CallSite *storage = callsiteAllocator.Allocate(numCalls);
@@ -671,14 +749,16 @@ BranchExtensionPlanner::BranchExtensionPlanner(
   parallelFor(0, numShards, [&](size_t shard) {
     PendingCalleeMap pendingCallees;
     // Find the shard's callees, and count each callee's callsites.
-    for (auto [chunkIndex, callChunk] : enumerate(callChunks)) {
-      for (const auto &[callsite, inputIndex] : callChunk->shardCalls[shard]) {
+    for (auto [chunkIndex, callChunk] :
+         enumerate(make_first_range(callChunks))) {
+      for (const auto &callsite : callChunk->shardCalls[shard]) {
         auto *sym = cast<Symbol *>(callsite.reloc.referent);
         int64_t addend = callsite.reloc.getAddend();
         auto &pending = pendingCallees[makeCalleeKey(sym, addend)];
         if (!pending.callee)
-          pending = {std::make_unique<Callee>(sym, addend),
-                     uint32_t(chunkIndex), inputIndex, &callsite.reloc};
+          pending = {std::make_unique<Callee>(sym, addend,
+                                              locateCallee(callsite.reloc)),
+                     uint32_t(chunkIndex), callsite.isecIndex, &callsite.reloc};
         ++pending.numCallsites;
       }
     }
@@ -691,14 +771,14 @@ BranchExtensionPlanner::BranchExtensionPlanner(
       pending.numCallsites = 0;
     }
     // Fill in the callsites. A callee's count is the position of its next one.
-    for (const auto *callChunk : callChunks) {
-      for (const auto &callsite :
-           make_first_range(callChunk->shardCalls[shard])) {
+    for (const auto &[callChunk, firstIsecIndex] : callChunks) {
+      for (const auto &callsite : callChunk->shardCalls[shard]) {
         auto &pending = pendingCallees[makeCalleeKey(
             cast<Symbol *>(callsite.reloc.referent),
             callsite.reloc.getAddend())];
         new (pending.callee->callsites.data() + pending.numCallsites)
-            CallSite(callsite);
+            CallSite{callsite.reloc, callsite.relocOffset,
+                     firstIsecIndex + callsite.isecIndex};
         ++pending.numCallsites;
       }
     }
@@ -718,46 +798,56 @@ BranchExtensionPlanner::BranchExtensionPlanner(
     callees.push_back(std::move(pending.callee));
 }
 
-// Resolve callees against the current layout, including stubs anywhere in the
-// segment, without relying on their addresses having been finalized.
-std::optional<uint64_t>
-BranchExtensionPlanner::resolveCalleeVA(const Callee &callee) const {
-  // Try to resolve targets in the current segment, plus absolute symbols and
-  // finalized stubs; return nullopt for other targets.
-  Symbol *sym = callee.sym;
-  int64_t addend = callee.addend;
+// Locate the callee of a branch relocation, including stubs anywhere in the
+// segment, without relying on addresses having been finalized.
+CalleeLocation
+BranchExtensionPlanner::locateCallee(const Relocation &reloc) const {
+  // Try to locate targets in the current segment, plus absolute symbols and
+  // finalized stubs; other targets are unknown.
+  auto *sym = cast<Symbol *>(reloc.referent);
+  int64_t addend = reloc.getAddend();
 
   if (sym->isInStubs() && addend == 0) {
     if (in.stubs->isFinal)
-      return sym->getStubVA();
+      return CalleeLocation::getAbsolute(sym->getStubVA());
     if (in.stubs->isNeeded() && in.stubs->parent == &segment)
-      return in.stubs->addr + uint64_t(sym->stubsIndex) * target->stubSize;
-    return std::nullopt;
+      return CalleeLocation::getRelative(
+          &in.stubs->addr, uint64_t(sym->stubsIndex) * target->stubSize);
+    return {};
   }
 
   auto *defined = dyn_cast<Defined>(sym);
   if (!defined)
-    return std::nullopt;
+    return {};
 
   if (in.objcStubs && defined->isec() == in.objcStubs->isec &&
       in.objcStubs->isNeeded()) {
     if (in.objcStubs->isec->isFinal)
-      return defined->getVA() + addend;
+      return CalleeLocation::getAbsolute(defined->getVA() + addend);
     if (in.objcStubs->parent == &segment)
-      return in.objcStubs->addr + defined->value + addend;
-    return std::nullopt;
+      return CalleeLocation::getRelative(&in.objcStubs->addr,
+                                         defined->value + addend);
+    return {};
   }
 
   if (defined->isAbsolute())
-    return defined->getVA() + addend;
+    return CalleeLocation::getAbsolute(defined->getVA() + addend);
   if (auto *isec = dyn_cast_or_null<ConcatInputSection>(defined->isec());
       isec && isec->parent && isec->parent->isNeeded() &&
-      isec->parent->parent == &segment)
-    return isec->parent->addr + isec->outSecOff + defined->value + addend;
-  return std::nullopt;
+      isec->parent->parent == &segment) {
+    // For an input in the boundary table, outSecOff is borrowed to hold its
+    // position there.
+    if (isec->outSecOff < boundaries.size() &&
+        boundaries[isec->outSecOff].isec == isec)
+      return CalleeLocation::getRelative(&boundaries.isecVAs[isec->outSecOff],
+                                         defined->value + addend);
+    return CalleeLocation::getRelative(
+        &isec->parent->addr, isec->outSecOff + defined->value + addend);
+  }
+  return {};
 }
 
-// Recompute section and input addresses, then resolve callee VAs.
+// Recompute section and input addresses.
 // Addresses based on reserved space feed proposal building; addresses based
 // on planned extensions feed validation.
 void BranchExtensionPlanner::evaluateLayout(
@@ -777,21 +867,17 @@ void BranchExtensionPlanner::evaluateLayout(
       continue;
     }
 
-    while (boundaryIt != boundaries.end() && boundaryIt->section == osec) {
+    while (boundaryIt != boundaries.end() && boundaryIt->osec == osec) {
       auto &boundary = *boundaryIt++;
 
-      va = sectionVA + alignToPowerOf2(va - sectionVA, boundary.isec->align);
-      boundary.isec->outSecOff = va - sectionVA;
-      va += boundary.isec->getSize();
+      va = sectionVA + alignToPowerOf2(va - sectionVA, boundary.isecAlign);
+      boundaries.isecVAs[&boundary - boundaries.begin()] = va;
+      va += boundary.isecSize;
 
       preserveSpaceForBoundary(boundary, va);
     }
   }
   assert(boundaryIt == boundaries.end());
-
-  parallelForEach(callees, [&](const auto &callee) {
-    callee->va = resolveCalleeVA(*callee);
-  });
 }
 
 void BranchExtensionPlanner::computeCallsitesToVisit() {
@@ -801,22 +887,24 @@ void BranchExtensionPlanner::computeCallsitesToVisit() {
   parallelForEach(callees, [&](const auto &callee) {
     callee->farLowerEnd = 0;
     callee->farUpperBegin = 0;
-    if (!callee->va)
+    std::optional<uint64_t> va = callee->location.getVA();
+    if (!va)
       return;
 
-    const uint64_t calleeVA = *callee->va;
+    const uint64_t calleeVA = *va;
     MutableArrayRef<CallSite> callsites = callee->callsites;
     // Callsites are sorted by address, so the first and last decide the common
     // case of a callee that all of them reach directly.
-    if (!visitAll && callsites.front().canReach(calleeVA) &&
-        callsites.back().canReach(calleeVA)) {
+    if (!visitAll && canReachDirectly(callsites.front(), calleeVA) &&
+        canReachDirectly(callsites.back(), calleeVA)) {
       callee->farUpperBegin = callsites.size();
     } else {
-      size_t split = llvm::partition_point(callsites,
-                                           [&](const CallSite &callsite) {
-                                             return callsite.getVA() < calleeVA;
-                                           }) -
-                     callsites.begin();
+      size_t split =
+          llvm::partition_point(callsites,
+                                [&](const CallSite &callsite) {
+                                  return getCallVA(callsite) < calleeVA;
+                                }) -
+          callsites.begin();
       callee->farLowerEnd = callee->farUpperBegin = split;
       if (!visitAll) {
         // Those beyond direct range are a prefix of lower and a suffix of
@@ -824,13 +912,14 @@ void BranchExtensionPlanner::computeCallsitesToVisit() {
         callee->farLowerEnd =
             llvm::partition_point(callsites.take_front(split),
                                   [&](const CallSite &callsite) {
-                                    return !callsite.canReach(calleeVA);
+                                    return !canReachDirectly(callsite,
+                                                             calleeVA);
                                   }) -
             callsites.begin();
         callee->farUpperBegin =
             llvm::partition_point(callsites.drop_front(split),
                                   [&](const CallSite &callsite) {
-                                    return callsite.canReach(calleeVA);
+                                    return canReachDirectly(callsite, calleeVA);
                                   }) -
             callsites.begin();
       }
@@ -863,17 +952,18 @@ BranchExtensionPlanner::planRoute(Callee &callee, uint64_t callVA,
                                   const BranchExtender &extender) {
   if (extender.maxHops == 0)
     return nullptr;
-  if (callee.va) {
+  std::optional<uint64_t> calleeVA = callee.location.getVA();
+  if (calleeVA) {
     uint64_t distance =
-        callVA < *callee.va ? *callee.va - callVA : callVA - *callee.va;
+        callVA < *calleeVA ? *calleeVA - callVA : callVA - *calleeVA;
     // Optimistic: placement boundaries and alignment can require more hops.
     if (distance / extender.maxReach > extender.maxHops)
       return nullptr;
   }
   // An unknown target cannot anchor a chain. Use a single hop even when the
   // configured limit permits more; final relocations validate its reach.
-  const uint32_t maxHops = callee.va ? extender.maxHops : 1;
-  uint64_t tipVA = callee.va.value_or(0);
+  const uint32_t maxHops = calleeVA ? extender.maxHops : 1;
+  uint64_t tipVA = calleeVA.value_or(0);
   // The head of the extension chain.
   BranchExtension *tip = nullptr;
   SmallVector<std::unique_ptr<BranchExtension>, 4> route;
@@ -882,7 +972,7 @@ BranchExtensionPlanner::planRoute(Callee &callee, uint64_t callVA,
     if (maxHops > 1) {
       boundary = findChainBoundaryTowardCallsite(callVA, tipVA, extender);
     } else {
-      auto [low, high] = callee.va
+      auto [low, high] = calleeVA
                              ? extender.getSourceRange(tipVA)
                              : std::pair<uint64_t, uint64_t>{0, UINT64_MAX};
       // Known callee VA: [lowVA, highVA] = callsiteReachableRange ∩
@@ -917,7 +1007,7 @@ BranchExtensionPlanner::planRoute(Callee &callee, uint64_t callVA,
 template <typename CallSiteRange>
 void BranchExtensionPlanner::planSide(Callee &callee, CallSiteRange &&callsites,
                                       BoundaryPreference preference) {
-  std::optional<uint64_t> calleeVA = callee.va;
+  std::optional<uint64_t> calleeVA = callee.location.getVA();
   // Without a target VA we cannot plan a chain. Pessimistically choose the
   // enabled extender with the greatest reach and use one hop. Place it toward
   // the remaining callsites to maximize sharing. Final relocations check reach.
@@ -929,7 +1019,7 @@ void BranchExtensionPlanner::planSide(Callee &callee, CallSiteRange &&callsites,
       candidates = candidates.take_back(1);
   }
   for (auto &callsite : callsites) {
-    uint64_t callVA = callsite.getVA();
+    uint64_t callVA = getCallVA(callsite);
     if (calleeVA && inBranchRange(callVA, *calleeVA) &&
         !requiredExtenderRelocs.contains(&callsite.reloc))
       continue;
@@ -974,7 +1064,7 @@ void BranchExtensionPlanner::planExtensionsForCallee(Callee &callee) {
   // Sweep each side from farthest to nearest. Push single-hop extensions toward
   // the callsites still to be visited so they can share them.
   planSide(callee, lower, BoundaryPreference::highest);
-  std::optional<uint64_t> calleeVA = callee.va;
+  std::optional<uint64_t> calleeVA = callee.location.getVA();
   if (calleeVA)
     planSide(callee, reverse(upper), BoundaryPreference::lowest);
   else
@@ -1011,7 +1101,7 @@ bool BranchExtensionPlanner::isLayoutValid() {
   parallelForEach(callees, [&](const auto &callee) {
     if (!valid.load(std::memory_order_relaxed))
       return;
-    std::optional<uint64_t> calleeVA = callee->va;
+    std::optional<uint64_t> calleeVA = callee->location.getVA();
 
     // Every extension must still reach its next target after layout changes.
     for (const auto &extension : callee->extensions) {
@@ -1032,11 +1122,11 @@ bool BranchExtensionPlanner::isLayoutValid() {
     // rewritten relocation or the callee for a direct relocation.
     for (const auto &callsite : callee->callsites) {
       if (callsite.extension) {
-        if (!inBranchRange(callsite.getVA(), callsite.extension->va)) {
+        if (!canReachDirectly(callsite, callsite.extension->va)) {
           valid.store(false, std::memory_order_relaxed);
           return;
         }
-      } else if (calleeVA && !inBranchRange(callsite.getVA(), *calleeVA)) {
+      } else if (calleeVA && !canReachDirectly(callsite, *calleeVA)) {
         valid.store(false, std::memory_order_relaxed);
         return;
       }
@@ -1048,7 +1138,7 @@ bool BranchExtensionPlanner::isLayoutValid() {
 void BranchExtensionPlanner::instantiateExtension(BranchExtension &extension,
                                                   StringRef name,
                                                   bool includeInSymtab) {
-  auto *section = extension.boundary.section;
+  auto *section = extension.boundary.osec;
   auto *isec = makeSyntheticInputSection(segment.name, section->name);
   isec->parent = section;
   auto *sym = make<Defined>(
@@ -1107,7 +1197,7 @@ void BranchExtensionPlanner::finalize() {
   forEachExtenderHostOutputSections([&](ConcatOutputSection *section) {
     uint64_t va = section->addr;
     auto boundaryStart = boundaryIt;
-    while (boundaryIt != boundaries.end() && boundaryIt->section == section) {
+    while (boundaryIt != boundaries.end() && boundaryIt->osec == section) {
       const auto &boundary = *boundaryIt++;
       for (auto *extension : boundary.getPlannedExtensions()) {
         Symbol *bodyTarget = extension->inwardChainedExtension
@@ -1137,12 +1227,12 @@ void BranchExtensionPlanner::finalize() {
 bool BranchExtensionPlanner::promoteOutOfRangeDirectCalls() {
   bool promoted = false;
   for (const auto &callee : callees) {
-    std::optional<uint64_t> calleeVA = callee->va;
+    std::optional<uint64_t> calleeVA = callee->location.getVA();
     if (!calleeVA)
       continue;
 
     for (const auto &callsite : callee->callsites)
-      if (!callsite.extension && !inBranchRange(callsite.getVA(), *calleeVA)) {
+      if (!callsite.extension && !canReachDirectly(callsite, *calleeVA)) {
         bool inserted = requiredExtenderRelocs.insert(&callsite.reloc).second;
         assert(inserted && "direct call already requires an extension");
         promoted |= inserted;
@@ -1268,7 +1358,7 @@ findBranchTargets(ArrayRef<OutputSection *> sections,
       callChunks.size());
   parallelFor(0, callChunks.size(), [&](size_t chunkIndex) {
     for (const auto &calls : callChunks[chunkIndex]->shardCalls) {
-      for (const auto &callsite : make_first_range(calls)) {
+      for (const auto &callsite : calls) {
         auto *sym = cast<Symbol *>(callsite.reloc.referent);
         if (sym->isInStubs() && callsite.reloc.getAddend() == 0) {
           chunkTargets[chunkIndex].insert(in.stubs);
@@ -1332,7 +1422,8 @@ void OutputSegment::computeOsecAttrs(OutputSectionAttributesMap &osecAttrs) {
         // inside pendingCallees in BranchExtensionPlanner's constructor.
         uint32_t hash = DenseMapInfo<CalleeKey>::getHashValue(calleeKey);
         uint32_t shard = hash >> (32 - countr_zero(numShards));
-        callChunk->shardCalls[shard].push_back({{*isec, reloc}, inputIndex});
+        callChunk->shardCalls[shard].push_back(
+            {reloc, reloc.offset, inputIndex});
       }
       ++inputIndex;
     }
