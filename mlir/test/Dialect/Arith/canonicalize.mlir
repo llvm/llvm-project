@@ -3836,12 +3836,28 @@ func.func @test_addf_rounding_mode(%arg0 : f32) -> (f32, f32, f32) {
   // CHECK-NEXT: return %[[ARG0]], %[[UP]], %[[DOWN]]
   %a = arith.constant 1.0000001 : f32
   %b = arith.constant 1.0 : f32
-  // addf(x, -0) folds even with a rounding mode.
+  // addf(x, -0) folds under round-to-nearest-even.
   %c_neg0 = arith.constant -0.0 : f32
   %0 = arith.addf %arg0, %c_neg0 to_nearest_even : f32
   %1 = arith.addf %a, %b upward : f32
   %2 = arith.addf %a, %b downward : f32
   return %0, %1, %2 : f32, f32, f32
+}
+
+// -----
+
+// CHECK-LABEL: @test_addf_downward_zero(
+// CHECK-SAME: %[[ARG:.+]]: f32
+func.func @test_addf_downward_zero(%arg0: f32) -> (f32, f32, f32) {
+  // CHECK:      %[[NZ:.+]] = arith.constant -0.000000e+00 : f32
+  // CHECK-NEXT: %[[SUM:.+]] = arith.addf %[[ARG]], %[[NZ]] downward : f32
+  // CHECK-NEXT: return %[[SUM]], %[[NZ]], %[[ARG]]
+  %pz = arith.constant 0.0 : f32
+  %nz = arith.constant -0.0 : f32
+  %sum = arith.addf %arg0, %nz downward : f32
+  %zeros = arith.addf %pz, %nz downward : f32
+  %nsz = arith.addf %arg0, %nz downward fastmath<nsz> : f32
+  return %sum, %zeros, %nsz : f32, f32, f32
 }
 
 // -----
