@@ -8,7 +8,10 @@
 
 #include "mlir/Interfaces/SideEffectInterfaces.h"
 #include "mlir/Analysis/AnalysisManager.h"
+#include "mlir/Analysis/DataLayoutAnalysis.h"
 #include "mlir/Analysis/SymbolTableAnalysis.h"
+#include "mlir/Dialect/Arith/IR/Arith.h"
+#include "mlir/Dialect/DLTI/DLTI.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/Parser/Parser.h"
@@ -132,6 +135,70 @@ TEST(SideEffectResourceTest, DisjointnessAndGetParent) {
   EXPECT_FALSE(
       TestRootResource::get()->isSubresourceOf(TestChildResource::get()));
 }
+
+namespace {
+class ArithSpeculatabilityTest : public ::testing::Test {
+protected:
+  void SetUp() override {
+    context.loadDialect<arith::ArithDialect, DLTIDialect>();
+    module = parseSourceString<ModuleOp>(R"mlir(
+      module attributes {dlti.dl_spec = #dlti.dl_spec<index = 64 : i32>} {
+        %i = arith.constant 2 : i32
+        %x = arith.constant 4294967296 : index
+        %a = arith.divui %i, %i : i32
+        %b = arith.divui %x, %x : index
+      }
+    )mlir",
+                                         &context);
+    ASSERT_TRUE(module);
+    auto divs = module->getOps<arith::DivUIOp>();
+    auto it = divs.begin();
+    fixed = *it++;
+    index = *it;
+  }
+
+  MLIRContext context;
+  OwningOpRef<ModuleOp> module;
+  arith::DivUIOp fixed, index;
+};
+
+TEST_F(ArithSpeculatabilityTest, SpeculationWithoutAnalysisManager) {
+  auto fixedIface = cast<ConditionallySpeculatable>(fixed.getOperation());
+  EXPECT_EQ(fixedIface.getSpeculatability(), Speculation::Speculatable);
+  EXPECT_EQ(fixedIface.getSpeculatabilityWithAnalysis(nullptr),
+            Speculation::Speculatable);
+  EXPECT_TRUE(isPure(fixed));
+
+  // The divisor can truncate to zero when the caller supplies no layout.
+  auto indexIface = cast<ConditionallySpeculatable>(index.getOperation());
+  EXPECT_EQ(indexIface.getSpeculatability(), Speculation::NotSpeculatable);
+  EXPECT_EQ(indexIface.getSpeculatabilityWithAnalysis(nullptr),
+            Speculation::NotSpeculatable);
+  EXPECT_FALSE(isPure(index));
+}
+
+TEST_F(ArithSpeculatabilityTest, LazyDataLayoutAnalysis) {
+  struct LayoutObserver : AnalysisInstrumentor {
+    unsigned constructions = 0;
+    void runBeforeAnalysis(StringRef, TypeID id, Operation *) override {
+      if (id == TypeID::get<DataLayoutAnalysis>())
+        ++constructions;
+    }
+    void runAfterAnalysis(StringRef, TypeID, Operation *) override {}
+  } observer;
+  ModuleAnalysisManager owner(*module, &observer);
+  AnalysisManager am = owner;
+
+  EXPECT_TRUE(isPure(fixed, &am));
+  EXPECT_FALSE(am.getCachedAnalysis<DataLayoutAnalysis>());
+  EXPECT_TRUE(isPure(index, &am));
+  ASSERT_TRUE(am.getCachedAnalysis<DataLayoutAnalysis>());
+
+  AnalysisManager samePass = owner;
+  EXPECT_TRUE(isPure(index, &samePass));
+  EXPECT_EQ(observer.constructions, 1u);
+}
+} // namespace
 
 TEST(Speculatability, ExternalModelWithoutAnalysis) {
   struct RecursiveModel
