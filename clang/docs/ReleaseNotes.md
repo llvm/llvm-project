@@ -1515,6 +1515,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 #### X86 Support
 
 - Support `AVX10_V2_AUX` ISA (`-mavx10v2aux`).
+- Support `AVX10.3` ISA (`-mavx10.3`), including the `VPINTERLEAVE`
+  intrinsics.
 
 #### Arm and AArch64 Support
 

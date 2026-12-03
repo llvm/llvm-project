@@ -2392,11 +2392,14 @@ StringMap<bool> sys::getHostCPUFeatures() {
   int AVX10Ver = HasLeaf24 ? (EBX & 0xff) : 0;
   Features["avx10.1"] = HasAVX10 && AVX10Ver >= 1;
   Features["avx10.2"] = HasAVX10 && AVX10Ver >= 2;
+  Features["avx10.3"] = HasAVX10 && AVX10Ver >= 3;
 
   bool HasLeaf24Subleaf1 =
       HasLeaf24 && EAX >= 1 &&
       !getX86CpuIDAndInfoEx(0x24, 0x1, &EAX, &EBX, &ECX, &EDX);
-  Features["avx10v2aux"] = HasAVX10 && HasLeaf24Subleaf1 && ((ECX >> 3) & 1);
+  // AVX10.3 implies AVX10_V2_AUX.
+  Features["avx10v2aux"] =
+      HasAVX10 && (AVX10Ver >= 3 || (HasLeaf24Subleaf1 && ((ECX >> 3) & 1)));
 
   return Features;
 }

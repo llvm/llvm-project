@@ -737,6 +737,16 @@
 // NO-AVX10_V2_AUX-NOT: __AVX10_V2_AUX__
 // NO-AVX10_2: #define __AVX512F__ 1
 
+// RUN: %clang -target i686-unknown-linux-gnu -march=atom -mavx10.3 -x c -E -dM -o - %s | FileCheck  -check-prefix=AVX10_3 %s
+// RUN: %clang -target i686-unknown-linux-gnu -march=atom -mno-avx10.3 -x c -E -dM -o - %s | FileCheck  -check-prefix=NO-AVX10_3 %s
+// RUN: %clang -target i686-unknown-linux-gnu -march=atom -mavx10.3 -mno-avx10.2 -x c -E -dM -o - %s | FileCheck  -check-prefix=NO-AVX10_3 %s
+// RUN: %clang -target i686-unknown-linux-gnu -march=atom -mavx10.3 -mno-avx10v2aux -x c -E -dM -o - %s | FileCheck  -check-prefix=NO-AVX10_3 %s
+// AVX10_3-DAG: #define __AVX10_1__ 1
+// AVX10_3-DAG: #define __AVX10_2__ 1
+// AVX10_3-DAG: #define __AVX10_3__ 1
+// AVX10_3-DAG: #define __AVX10_V2_AUX__ 1
+// NO-AVX10_3-NOT: __AVX10_3__
+
 // RUN: %clang -target i686-unknown-linux-gnu -march=atom -musermsr -x c -E -dM -o - %s | FileCheck  -check-prefix=USERMSR %s
 // USERMSR: #define __USERMSR__ 1
 
