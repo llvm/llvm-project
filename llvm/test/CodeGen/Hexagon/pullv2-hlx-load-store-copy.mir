@@ -9,7 +9,7 @@
 
 # REQUIRES: asserts
 
-# RUN: llc -march=hexagon -mattr=+hlx -mcpu=hexagonv85 \
+# RUN: llc -enable-global-sched=true -march=hexagon -mattr=+hlx -mcpu=hexagonv85 \
 # RUN: -run-pass=global-schedV2 -verify-machineinstrs %s -o - | FileCheck %s
 
 # Check that LX_S16b_new is pulled up

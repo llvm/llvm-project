@@ -1644,14 +1644,9 @@ void ByteCodeExecutor::executeCreateOperation(PatternRewriter &rewriter,
   // indicates that the result types should be inferred.
   unsigned numResults = read();
   if (numResults == kInferTypesMarker) {
-    InferTypeOpInterface::Concept *inferInterface =
-        state.name.getInterface<InferTypeOpInterface>();
-    assert(inferInterface &&
-           "expected operation to provide InferTypeOpInterface");
-
     // TODO: Handle failure.
-    if (failed(inferInterface->inferReturnTypes(
-            state.getContext(), state.location, state.operands,
+    if (failed(InferTypeOpInterface::inferReturnTypes(
+            state.name, state.getContext(), state.location, state.operands,
             state.attributes.getDictionary(state.getContext()),
             state.getRawProperties(), state.regions, state.types)))
       return;
