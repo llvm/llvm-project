@@ -81,6 +81,7 @@ LLVM_ABI std::pair<Function *, Constant *>
 getFunctionAtVTableOffset(GlobalVariable *GV, uint64_t Offset, Module &M);
 
 /// Returns true if the vtable slot at Offset in GV is a NULL function pointer.
+/// NOTE: this function only handles absolute pointer slots, not relative ones.
 LLVM_ABI bool isNullVTableSlot(GlobalVariable *GV, uint64_t Offset, Module &M);
 
 /// Finds the same "relative pointer" pattern as described above, where the
