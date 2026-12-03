@@ -315,10 +315,9 @@ bool BugSuppression::isSuppressed(const PathDiagnosticLocation &Location,
   // Traversing AST of a function is not a heavy operation, but for
   // large functions with a lot of bugs it can make a dent in performance.
   // In order to avoid this scenario, we cache traversal results.
-  auto InsertionResult = CachedSuppressionLocations.insert(
-      std::make_pair(DeclWithIssue, CachedSuppressions{}));
-  CachedSuppressions &DeclSuppressions = InsertionResult.first->second;
-  if (InsertionResult.second) {
+  auto [It, Inserted] = CachedSuppressionLocations.try_emplace(DeclWithIssue);
+  CachedSuppressions &DeclSuppressions = It->second;
+  if (Inserted) {
     llvm::TimeTraceScope TimeScope(
         timeScopeName(DeclWithIssue),
         [DeclWithIssue]() { return getDeclTimeTraceMetadata(DeclWithIssue); });
