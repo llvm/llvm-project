@@ -132,7 +132,6 @@ void llvm::getMetadataForVectorization(
   }
 }
 
-/// \returns \p I after propagating metadata from \p VL.
 Instruction *llvm::propagateMetadataForVectorization(Instruction *Inst,
                                                      ArrayRef<Value *> VL) {
   if (VL.empty())
