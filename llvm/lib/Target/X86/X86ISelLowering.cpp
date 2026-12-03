@@ -5103,9 +5103,8 @@ static unsigned getTargetVShiftUniformOpcode(unsigned Opc, bool IsVariable) {
 static SDValue getTargetVShiftByConstNode(unsigned Opc, const SDLoc &dl, MVT VT,
                                           SDValue SrcOp, uint64_t ShiftAmt,
                                           SelectionDAG &DAG) {
-  assert(
-      (Opc == X86ISD::VSHLI || Opc == X86ISD::VSRLI || Opc == X86ISD::VSRAI) &&
-      "Unknown target vector shift-by-constant node");
+  // Change opcode to immediate version.
+  Opc = getTargetVShiftUniformOpcode(Opc, /*IsVariable=*/false);
 
   // Bitcast the source vector to the output type, this is mainly necessary for
   // vXi8/vXi64 shifts.
@@ -7909,7 +7908,7 @@ static SDValue EltsFromConsecutiveLoads(EVT VT, ArrayRef<SDValue> Elts,
     for (SDValue Elt : Elts)
       SrcElts.push_back(peekThroughFreeze(Elt));
     if (SDValue LD = EltsFromConsecutiveLoads(VT, SrcElts, DL, DAG, Subtarget,
-                                              IsAfterLegalize, Depth + 1))
+                                              IsAfterLegalize, Depth))
       return DAG.getFreeze(LD);
     return SDValue();
   }
@@ -23138,8 +23137,7 @@ SDValue X86TargetLowering::LowerBF16_TO_FP(SDValue Op,
     // Shift the bf16 bits into the high half of the f32.
     SDValue Vec = DAG.getNode(ISD::SCALAR_TO_VECTOR, DL, MVT::v8i16, Src);
     Vec = DAG.getBitcast(MVT::v4i32, Vec);
-    Vec =
-        getTargetVShiftByConstNode(X86ISD::VSHLI, DL, MVT::v4i32, Vec, 16, DAG);
+    Vec = getTargetVShiftByConstNode(ISD::SHL, DL, MVT::v4i32, Vec, 16, DAG);
     Vec = DAG.getBitcast(MVT::v4f32, Vec);
     Res = DAG.getExtractVectorElt(DL, MVT::f32, Vec, 0);
   }
@@ -31334,7 +31332,6 @@ static SDValue LowerShiftByScalarImmediate(SDValue Op, SelectionDAG &DAG,
   SDLoc dl(Op);
   SDValue R = Op.getOperand(0);
   SDValue Amt = Op.getOperand(1);
-  unsigned X86Opc = getTargetVShiftUniformOpcode(Op.getOpcode(), false);
   unsigned EltSizeInBits = VT.getScalarSizeInBits();
 
   auto ArithmeticShiftRight64 = [&](uint64_t ShiftAmt) {
@@ -31352,8 +31349,8 @@ static SDValue LowerShiftByScalarImmediate(SDValue Op, SelectionDAG &DAG,
     if (ShiftAmt >= 32) {
       // Splat sign to upper i32 dst, and SRA upper i32 src to lower i32.
       SDValue Upper =
-          getTargetVShiftByConstNode(X86ISD::VSRAI, dl, ExVT, Ex, 31, DAG);
-      SDValue Lower = getTargetVShiftByConstNode(X86ISD::VSRAI, dl, ExVT, Ex,
+          getTargetVShiftByConstNode(ISD::SRA, dl, ExVT, Ex, 31, DAG);
+      SDValue Lower = getTargetVShiftByConstNode(ISD::SRA, dl, ExVT, Ex,
                                                  ShiftAmt - 32, DAG);
       if (VT == MVT::v2i64)
         Ex = DAG.getVectorShuffle(ExVT, dl, Upper, Lower, {5, 1, 7, 3});
@@ -31362,10 +31359,10 @@ static SDValue LowerShiftByScalarImmediate(SDValue Op, SelectionDAG &DAG,
                                   {9, 1, 11, 3, 13, 5, 15, 7});
     } else {
       // SRA upper i32, SRL whole i64 and select lower i32.
-      SDValue Upper = getTargetVShiftByConstNode(X86ISD::VSRAI, dl, ExVT, Ex,
-                                                 ShiftAmt, DAG);
+      SDValue Upper =
+          getTargetVShiftByConstNode(ISD::SRA, dl, ExVT, Ex, ShiftAmt, DAG);
       SDValue Lower =
-          getTargetVShiftByConstNode(X86ISD::VSRLI, dl, VT, R, ShiftAmt, DAG);
+          getTargetVShiftByConstNode(ISD::SRL, dl, VT, R, ShiftAmt, DAG);
       Lower = DAG.getBitcast(ExVT, Lower);
       if (VT == MVT::v2i64)
         Ex = DAG.getVectorShuffle(ExVT, dl, Upper, Lower, {4, 1, 6, 3});
@@ -31392,7 +31389,7 @@ static SDValue LowerShiftByScalarImmediate(SDValue Op, SelectionDAG &DAG,
     return R;
 
   if (supportedVectorShiftWithImm(VT, Subtarget, Op.getOpcode()))
-    return getTargetVShiftByConstNode(X86Opc, dl, VT, R, ShiftAmt, DAG);
+    return getTargetVShiftByConstNode(Op.getOpcode(), dl, VT, R, ShiftAmt, DAG);
 
   // i64 SRA needs to be performed as partial shifts.
   if (((!Subtarget.hasXOP() && VT == MVT::v2i64) ||
@@ -31458,7 +31455,7 @@ static SDValue LowerShiftByScalarImmediate(SDValue Op, SelectionDAG &DAG,
 
     if (Op.getOpcode() == ISD::SHL) {
       // Make a large shift.
-      SDValue SHL = getTargetVShiftByConstNode(X86ISD::VSHLI, dl, ShiftVT, R,
+      SDValue SHL = getTargetVShiftByConstNode(Op.getOpcode(), dl, ShiftVT, R,
                                                ShiftAmt, DAG);
       SHL = DAG.getBitcast(VT, SHL);
       // Zero out the rightmost bits.
@@ -31467,7 +31464,7 @@ static SDValue LowerShiftByScalarImmediate(SDValue Op, SelectionDAG &DAG,
     }
     if (Op.getOpcode() == ISD::SRL) {
       // Make a large shift.
-      SDValue SRL = getTargetVShiftByConstNode(X86ISD::VSRLI, dl, ShiftVT, R,
+      SDValue SRL = getTargetVShiftByConstNode(Op.getOpcode(), dl, ShiftVT, R,
                                                ShiftAmt, DAG);
       SRL = DAG.getBitcast(VT, SRL);
       // Zero out the leftmost bits.
@@ -31505,12 +31502,11 @@ static SDValue LowerShiftByScalarVariable(SDValue Op, SelectionDAG &DAG,
   SDValue R = Op.getOperand(0);
   SDValue Amt = Op.getOperand(1);
   unsigned Opcode = Op.getOpcode();
-  unsigned X86OpcI = getTargetVShiftUniformOpcode(Opcode, false);
 
   int BaseShAmtIdx = -1;
   if (SDValue BaseShAmt = DAG.getSplatSourceVector(Amt, BaseShAmtIdx)) {
     if (supportedVectorShiftWithBaseAmnt(VT, Subtarget, Opcode))
-      return getTargetVShiftNode(X86OpcI, dl, VT, R, BaseShAmt, BaseShAmtIdx,
+      return getTargetVShiftNode(Opcode, dl, VT, R, BaseShAmt, BaseShAmtIdx,
                                  Subtarget, DAG);
 
     // vXi8 shifts - shift as v8i16 + mask result.
@@ -31522,23 +31518,22 @@ static SDValue LowerShiftByScalarVariable(SDValue Op, SelectionDAG &DAG,
       MVT ExtVT = MVT::getVectorVT(MVT::i16, NumElts / 2);
       if (supportedVectorShiftWithBaseAmnt(ExtVT, Subtarget, Opcode)) {
         unsigned LogicalOp = (Opcode == ISD::SHL ? ISD::SHL : ISD::SRL);
-        unsigned LogicalX86Op = getTargetVShiftUniformOpcode(LogicalOp, false);
 
         // Create the mask using vXi16 shifts. For shift-rights we need to move
         // the upper byte down before splatting the vXi8 mask.
         SDValue BitMask = DAG.getAllOnesConstant(dl, ExtVT);
-        BitMask = getTargetVShiftNode(LogicalX86Op, dl, ExtVT, BitMask,
-                                      BaseShAmt, BaseShAmtIdx, Subtarget, DAG);
+        BitMask = getTargetVShiftNode(LogicalOp, dl, ExtVT, BitMask, BaseShAmt,
+                                      BaseShAmtIdx, Subtarget, DAG);
         if (Opcode != ISD::SHL)
-          BitMask = getTargetVShiftByConstNode(LogicalX86Op, dl, ExtVT, BitMask,
-                                               8, DAG);
+          BitMask =
+              getTargetVShiftByConstNode(LogicalOp, dl, ExtVT, BitMask, 8, DAG);
         BitMask = DAG.getBitcast(VT, BitMask);
         BitMask = DAG.getVectorShuffle(VT, dl, BitMask, BitMask,
                                        SmallVector<int, 64>(NumElts, 0));
 
-        SDValue Res = getTargetVShiftNode(LogicalX86Op, dl, ExtVT,
-                                          DAG.getBitcast(ExtVT, R), BaseShAmt,
-                                          BaseShAmtIdx, Subtarget, DAG);
+        SDValue Res =
+            getTargetVShiftNode(LogicalOp, dl, ExtVT, DAG.getBitcast(ExtVT, R),
+                                BaseShAmt, BaseShAmtIdx, Subtarget, DAG);
         Res = DAG.getBitcast(VT, Res);
         Res = DAG.getNode(ISD::AND, dl, VT, Res, BitMask);
 
@@ -31547,7 +31542,7 @@ static SDValue LowerShiftByScalarVariable(SDValue Op, SelectionDAG &DAG,
           // SignMask = lshr(SignBit, Amt) - safe to do this with PSRLW.
           SDValue SignMask = DAG.getConstant(0x8080, dl, ExtVT);
           SignMask =
-              getTargetVShiftNode(LogicalX86Op, dl, ExtVT, SignMask, BaseShAmt,
+              getTargetVShiftNode(LogicalOp, dl, ExtVT, SignMask, BaseShAmt,
                                   BaseShAmtIdx, Subtarget, DAG);
           SignMask = DAG.getBitcast(VT, SignMask);
           Res = DAG.getNode(ISD::XOR, dl, VT, Res, SignMask);
@@ -32248,8 +32243,7 @@ static SDValue LowerShift(SDValue Op, const X86Subtarget &Subtarget,
     // the 3 lower bits of each byte. If the amount is even smaller, we can
     // shift the mask further and skip additional incremental shifts.
     Amt = DAG.getBitcast(ExtVT, Amt);
-    Amt = getTargetVShiftByConstNode(X86ISD::VSHLI, dl, ExtVT, Amt, 5 + MinLZ,
-                                     DAG);
+    Amt = getTargetVShiftByConstNode(ISD::SHL, dl, ExtVT, Amt, 5 + MinLZ, DAG);
     Amt = DAG.getBitcast(VT, Amt);
 
     if (Opc == ISD::SHL || Opc == ISD::SRL) {
@@ -32289,8 +32283,8 @@ static SDValue LowerShift(SDValue Op, const X86Subtarget &Subtarget,
       SDValue MLo, MHi;
       if (MinLZ < 1) {
         // r = VSELECT(r, shift(r, 4), a);
-        MLo = getTargetVShiftByConstNode(X86OpcI, dl, ExtVT, RLo, 4, DAG);
-        MHi = getTargetVShiftByConstNode(X86OpcI, dl, ExtVT, RHi, 4, DAG);
+        MLo = getTargetVShiftByConstNode(Opc, dl, ExtVT, RLo, 4, DAG);
+        MHi = getTargetVShiftByConstNode(Opc, dl, ExtVT, RHi, 4, DAG);
         RLo = SignBitSelect(ExtVT, ALo, MLo, RLo);
         RHi = SignBitSelect(ExtVT, AHi, MHi, RHi);
         // a += a
@@ -32299,8 +32293,8 @@ static SDValue LowerShift(SDValue Op, const X86Subtarget &Subtarget,
       }
       if (MinLZ < 2) {
         // r = VSELECT(r, shift(r, 2), a);
-        MLo = getTargetVShiftByConstNode(X86OpcI, dl, ExtVT, RLo, 2, DAG);
-        MHi = getTargetVShiftByConstNode(X86OpcI, dl, ExtVT, RHi, 2, DAG);
+        MLo = getTargetVShiftByConstNode(Opc, dl, ExtVT, RLo, 2, DAG);
+        MHi = getTargetVShiftByConstNode(Opc, dl, ExtVT, RHi, 2, DAG);
         RLo = SignBitSelect(ExtVT, ALo, MLo, RLo);
         RHi = SignBitSelect(ExtVT, AHi, MHi, RHi);
         // a += a
@@ -32308,8 +32302,8 @@ static SDValue LowerShift(SDValue Op, const X86Subtarget &Subtarget,
         AHi = DAG.getNode(ISD::ADD, dl, ExtVT, AHi, AHi);
       }
       // r = VSELECT(r, shift(r, 1), a);
-      MLo = getTargetVShiftByConstNode(X86OpcI, dl, ExtVT, RLo, 1, DAG);
-      MHi = getTargetVShiftByConstNode(X86OpcI, dl, ExtVT, RHi, 1, DAG);
+      MLo = getTargetVShiftByConstNode(Opc, dl, ExtVT, RLo, 1, DAG);
+      MHi = getTargetVShiftByConstNode(Opc, dl, ExtVT, RHi, 1, DAG);
       RLo = SignBitSelect(ExtVT, ALo, MLo, RLo);
       RHi = SignBitSelect(ExtVT, AHi, MHi, RHi);
 
@@ -32377,28 +32371,28 @@ static SDValue LowerShift(SDValue Op, const X86Subtarget &Subtarget,
     }
 
     // r = VSELECT(r, shift(r, 8), a);
-    SDValue M = getTargetVShiftByConstNode(X86OpcI, dl, VT, R, 8, DAG);
+    SDValue M = getTargetVShiftByConstNode(Opc, dl, VT, R, 8, DAG);
     R = SignBitSelect(Amt, M, R);
 
     // a += a
     Amt = DAG.getNode(ISD::ADD, dl, VT, Amt, Amt);
 
     // r = VSELECT(r, shift(r, 4), a);
-    M = getTargetVShiftByConstNode(X86OpcI, dl, VT, R, 4, DAG);
+    M = getTargetVShiftByConstNode(Opc, dl, VT, R, 4, DAG);
     R = SignBitSelect(Amt, M, R);
 
     // a += a
     Amt = DAG.getNode(ISD::ADD, dl, VT, Amt, Amt);
 
     // r = VSELECT(r, shift(r, 2), a);
-    M = getTargetVShiftByConstNode(X86OpcI, dl, VT, R, 2, DAG);
+    M = getTargetVShiftByConstNode(Opc, dl, VT, R, 2, DAG);
     R = SignBitSelect(Amt, M, R);
 
     // a += a
     Amt = DAG.getNode(ISD::ADD, dl, VT, Amt, Amt);
 
     // return VSELECT(r, shift(r, 1), a);
-    M = getTargetVShiftByConstNode(X86OpcI, dl, VT, R, 1, DAG);
+    M = getTargetVShiftByConstNode(Opc, dl, VT, R, 1, DAG);
     R = SignBitSelect(Amt, M, R);
     return R;
   }
@@ -32481,9 +32475,7 @@ static SDValue LowerFunnelShift(SDValue Op, const X86Subtarget &Subtarget,
       return DAG.getNode(ISD::OR, DL, VT, ShX, ShY);
     }
 
-    SDValue AmtMask = DAG.getConstant(EltSizeInBits - 1, DL, VT);
-    SDValue AmtMod = DAG.getNode(ISD::AND, DL, VT, Amt, AmtMask);
-    bool IsCst = ISD::isBuildVectorOfConstantSDNodes(AmtMod);
+    bool IsCst = ISD::isBuildVectorOfConstantSDNodes(Amt);
 
     // Constant vXi16 funnel shifts can be efficiently handled by default.
     if (IsCst && EltSizeInBits == 16)
@@ -32495,36 +32487,60 @@ static SDValue LowerFunnelShift(SDValue Op, const X86Subtarget &Subtarget,
 
     // Split 256-bit integers on XOP/pre-AVX2 targets.
     // Split 512-bit integers on non 512-bit BWI targets.
-    if ((VT.is256BitVector() && ((Subtarget.hasXOP() && EltSizeInBits < 16) ||
+    bool SplitOp =
+        (VT.is256BitVector() && ((Subtarget.hasXOP() && EltSizeInBits < 16) ||
                                  !Subtarget.hasAVX2())) ||
-        (VT.is512BitVector() && !Subtarget.useBWIRegs() &&
-         EltSizeInBits < 32)) {
-      // Pre-mask the amount modulo using the wider vector.
-      Op = DAG.getNode(Op.getOpcode(), DL, VT, Op0, Op1, AmtMod);
-      return splitVectorOp(Op, DAG, DL);
-    }
+        (VT.is512BitVector() && !Subtarget.useBWIRegs() && EltSizeInBits < 32);
 
     // Attempt to fold scalar shift as unpack(y,x) << zext(splat(z))
     if (supportedVectorShiftWithBaseAmnt(ExtVT, Subtarget, ShiftOpc)) {
       int ScalarAmtIdx = -1;
       if (SDValue ScalarAmt = DAG.getSplatSourceVector(Amt, ScalarAmtIdx)) {
+        if (SplitOp)
+          return splitVectorOp(Op, DAG, DL);
         MVT AmtVT = ScalarAmt.getSimpleValueType();
         assert(AmtVT.getScalarSizeInBits() == EltSizeInBits &&
                "Shift amount mismatch");
-        // Uniform vXi16 funnel shifts can be efficiently handled by default.
-        if (EltSizeInBits == 16)
-          return SDValue();
+        SDValue AmtMask = DAG.getConstant(EltSizeInBits - 1, DL, AmtVT);
+
+        // Uniform vXi16 funnel shifts custom handling:
+        // fshl: Op0 << (Amt % BW) | Op1 >> 1 >> (BW - 1 - (Amt % BW))
+        // fshr: Op1 >> (Amt % BW) | Op0 << 1 << (BW - 1 - (Amt % BW))
+        if (EltSizeInBits == 16) {
+          // (BW - 1) - (Amt % BW) -> ~Amt & (BW - 1)
+          unsigned InvShiftOpc = IsFSHR ? ISD::SHL : ISD::SRL;
+          SDValue InvScalarAmt = DAG.getNOT(DL, ScalarAmt, AmtVT);
+          InvScalarAmt =
+              DAG.getNode(ISD::AND, DL, AmtVT, InvScalarAmt, AmtMask);
+          ScalarAmt = DAG.getNode(ISD::AND, DL, AmtVT, ScalarAmt, AmtMask);
+          SDValue LHS = IsFSHR ? Op1 : Op0;
+          SDValue RHS = IsFSHR ? Op0 : Op1;
+          LHS = getTargetVShiftNode(ShiftOpc, DL, VT, LHS, ScalarAmt,
+                                    ScalarAmtIdx, Subtarget, DAG);
+          RHS = getTargetVShiftByConstNode(InvShiftOpc, DL, VT, RHS, 1, DAG);
+          RHS = getTargetVShiftNode(InvShiftOpc, DL, VT, RHS, InvScalarAmt,
+                                    ScalarAmtIdx, Subtarget, DAG);
+          return DAG.getNode(ISD::OR, DL, VT, LHS, RHS);
+        }
 
         SDValue Lo = DAG.getBitcast(ExtVT, getUnpackl(DAG, DL, VT, Op1, Op0));
         SDValue Hi = DAG.getBitcast(ExtVT, getUnpackh(DAG, DL, VT, Op1, Op0));
-        ScalarAmt = DAG.getNode(ISD::AND, DL, AmtVT, ScalarAmt,
-                                DAG.getConstant(EltSizeInBits - 1, DL, AmtVT));
+        ScalarAmt = DAG.getNode(ISD::AND, DL, AmtVT, ScalarAmt, AmtMask);
         Lo = getTargetVShiftNode(ShiftOpc, DL, ExtVT, Lo, ScalarAmt,
                                  ScalarAmtIdx, Subtarget, DAG);
         Hi = getTargetVShiftNode(ShiftOpc, DL, ExtVT, Hi, ScalarAmt,
                                  ScalarAmtIdx, Subtarget, DAG);
         return getPack(DAG, Subtarget, DL, VT, Lo, Hi, !IsFSHR);
       }
+    }
+
+    SDValue AmtMask = DAG.getConstant(EltSizeInBits - 1, DL, VT);
+    SDValue AmtMod = DAG.getNode(ISD::AND, DL, VT, Amt, AmtMask);
+
+    if (SplitOp) {
+      // Pre-mask the amount modulo using the wider vector.
+      Op = DAG.getNode(Op.getOpcode(), DL, VT, Op0, Op1, AmtMod);
+      return splitVectorOp(Op, DAG, DL);
     }
 
     MVT WideSVT = MVT::getIntegerVT(
@@ -40543,6 +40559,9 @@ void X86TargetLowering::computeKnownBitsForTargetNode(const SDValue Op,
   case X86ISD::VTRUNC:
   case X86ISD::VTRUNCS:
   case X86ISD::VTRUNCUS:
+  case X86ISD::VMTRUNC:
+  case X86ISD::VMTRUNCS:
+  case X86ISD::VMTRUNCUS:
   case X86ISD::CVTSI2P:
   case X86ISD::CVTUI2P:
   case X86ISD::CVTP2SI:
@@ -43647,6 +43666,15 @@ static SDValue canonicalizeShuffleWithOp(SDValue N, SelectionDAG &DAG,
   EVT ShuffleVT = N.getValueType();
   unsigned Opc = N.getOpcode();
 
+  auto IsUpperBitsZero = [&DAG](SDValue Op, unsigned NumHiBits) {
+    // Returns true if the NumHiBits TOTAL bits are known zero.
+    EVT VT = Op.getValueType();
+    unsigned NumEltBits = VT.getScalarSizeInBits();
+    return VT.isVector() && (NumHiBits % NumEltBits) == 0 &&
+           DAG.MaskedVectorIsZero(
+               Op, APInt::getHighBitsSet(VT.getVectorNumElements(),
+                                         NumHiBits / NumEltBits));
+  };
   auto IsMergeableWithShuffle = [Opc, &DAG](SDValue Op, bool FoldShuf = true) {
     // AllZeros/AllOnes constants are freely shuffled and will peek through
     // bitcasts. Other constant build vectors do not peek through bitcasts. Only
@@ -43766,14 +43794,18 @@ static SDValue canonicalizeShuffleWithOp(SDValue N, SelectionDAG &DAG,
   }
   // Shuffle With Zero - attempt to merge with logic ops.
   case X86ISD::VZEXT_MOVL: {
+    using namespace SDPatternMatch;
     SDValue N0 = N.getOperand(0);
     if (N0.hasOneUse()) {
       N0 = peekThroughOneUseBitcasts(N0);
       unsigned SrcOpcode = N0.getOpcode();
-      if (ISD::isBitwiseLogicOp(SrcOpcode)) {
+      if (ISD::isBitwiseLogicOp(SrcOpcode) && !sd_match(N0, m_Not(m_Value()))) {
+        unsigned NumHiBits =
+            ShuffleVT.getSizeInBits() - ShuffleVT.getScalarSizeInBits();
         SDValue Op00 = peekThroughOneUseBitcasts(N0.getOperand(0));
         SDValue Op01 = peekThroughOneUseBitcasts(N0.getOperand(1));
-        if (IsMergeableWithShuffle(Op00) && IsMergeableWithShuffle(Op01)) {
+        if (IsMergeableWithShuffle(Op00) || IsUpperBitsZero(Op00, NumHiBits) ||
+            IsMergeableWithShuffle(Op01) || IsUpperBitsZero(Op01, NumHiBits)) {
           EVT IntVT = ShuffleVT.changeTypeToInteger();
           Op00 = DAG.getBitcast(ShuffleVT, Op00);
           Op01 = DAG.getBitcast(ShuffleVT, Op01);
@@ -45719,10 +45751,13 @@ bool X86TargetLowering::SimplifyDemandedVectorEltsForTargetNode(
   }
   case X86ISD::VZEXT_MOVL: {
     // If upper demanded elements are already zero then we have nothing to do.
+    // KnownBits doesn't handle POISON/UNDEF values so check the source value.
     SDValue Src = Op.getOperand(0);
     APInt DemandedUpperElts = DemandedElts;
     DemandedUpperElts.clearLowBits(1);
-    if (TLO.DAG.MaskedVectorIsZero(Src, DemandedUpperElts, Depth + 1))
+    if (TLO.DAG.MaskedVectorIsZero(Src, DemandedUpperElts, Depth + 1) &&
+        TLO.DAG.isGuaranteedNotToBeUndefOrPoison(
+            Src, DemandedUpperElts, UndefPoisonKind::UndefOrPoison, Depth + 1))
       return TLO.CombineTo(Op, Src);
     break;
   }
@@ -46987,10 +47022,41 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
   case X86ISD::SETCC:
   case X86ISD::SETCC_CARRY:
     return true;
+  //case X86ISD::PCMPEQ:
+  case X86ISD::PCMPGT:
+  case X86ISD::VSHLI:
+  case X86ISD::VSRAI:
+  case X86ISD::VSRLI: {
+    // If Op can't create undef/poison and none of its operands are
+    // undef/poison then Op is never undef/poison. A difference from the default
+    // check, outside the switch, is that we handle elementwise operations for
+    // which the DemandedElts mask is valid for all operands here.
+    // TODO: Handle other opcodes when we have test coverage.
+    return !DAG.canCreateUndefOrPoison(Op, DemandedElts, Kind,
+                                       /*ConsiderFlags*/ true, Depth) &&
+           all_of(Op->ops(), [&](SDValue V) {
+             if (V.getValueType().isVector())
+               return DAG.isGuaranteedNotToBeUndefOrPoison(V, DemandedElts,
+                                                           Kind, Depth + 1);
+             return DAG.isGuaranteedNotToBeUndefOrPoison(V, Kind, Depth + 1);
+           });
+  }
+  case X86ISD::HADD:
+  case X86ISD::HSUB: {
+    APInt DemandedLHS, DemandedRHS;
+    getHorizDemandedElts(Op.getValueType(), DemandedElts, DemandedLHS,
+                         DemandedRHS);
+    return (!DemandedLHS ||
+            DAG.isGuaranteedNotToBeUndefOrPoison(Op.getOperand(0), DemandedLHS,
+                                                 Kind, Depth + 1)) &&
+           (!DemandedRHS ||
+            DAG.isGuaranteedNotToBeUndefOrPoison(Op.getOperand(1), DemandedRHS,
+                                                 Kind, Depth + 1));
+  }
   case X86ISD::PACKSS:
   case X86ISD::PACKUS: {
     APInt DemandedLHS, DemandedRHS;
-    getPackDemandedElts(Op.getSimpleValueType(), DemandedElts, DemandedLHS,
+    getPackDemandedElts(Op.getValueType(), DemandedElts, DemandedLHS,
                         DemandedRHS);
     return (!DemandedLHS ||
             DAG.isGuaranteedNotToBeUndefOrPoison(Op.getOperand(0), DemandedLHS,
@@ -46998,6 +47064,15 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
            (!DemandedRHS ||
             DAG.isGuaranteedNotToBeUndefOrPoison(Op.getOperand(1), DemandedRHS,
                                                  Kind, Depth + 1));
+  }
+  case X86ISD::PSADBW: {
+    unsigned NumSrcElts =
+        Op.getOperand(0).getValueType().getVectorNumElements();
+    APInt DemandedSrcElts = APIntOps::ScaleBitMask(DemandedElts, NumSrcElts);
+    return DAG.isGuaranteedNotToBeUndefOrPoison(
+               Op.getOperand(0), DemandedSrcElts, Kind, Depth + 1) &&
+           DAG.isGuaranteedNotToBeUndefOrPoison(
+               Op.getOperand(1), DemandedSrcElts, Kind, Depth + 1);
   }
   case X86ISD::INSERTPS:
   case X86ISD::BLENDI:
@@ -47051,6 +47126,63 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
     }
     return DAG.isGuaranteedNotToBeUndefOrPoison(Src, Kind, Depth + 1);
   }
+  case X86ISD::MOVQ2DQ: {
+    // Move from MMX to XMM. Upper half of XMM are known zero.
+    assert(Op.getValueType().is128BitVector() && "Unknown vector type");
+    if (DemandedElts.countr_zero() >= (NumElts / 2))
+      return true;
+    break;
+  }
+  case X86ISD::VTRUNC:
+  //case X86ISD::VTRUNCS:
+  //case X86ISD::VTRUNCUS:
+  case X86ISD::VMTRUNC:
+  case X86ISD::VMTRUNCS:
+  case X86ISD::VMTRUNCUS:
+  case X86ISD::CVTSI2P:
+  case X86ISD::CVTUI2P:
+  case X86ISD::CVTP2SI:
+  case X86ISD::CVTP2UI:
+  case X86ISD::MCVTP2SI:
+  case X86ISD::MCVTP2UI:
+  case X86ISD::CVTTP2SI:
+  case X86ISD::CVTTP2UI:
+  case X86ISD::MCVTTP2SI:
+  case X86ISD::MCVTTP2UI:
+  case X86ISD::MCVTSI2P:
+  case X86ISD::MCVTUI2P:
+  case X86ISD::VFPROUND:
+  case X86ISD::VMFPROUND:
+  case X86ISD::CVTPS2PH:
+  //case X86ISD::MCVTPS2PH:
+  //case X86ISD::MCVTTP2SIS:
+  //case X86ISD::MCVTTP2UIS:
+  {
+    // Truncations/Conversions - upper elements are known zero.
+    EVT SrcVT = Op.getOperand(0).getValueType();
+    if (SrcVT.isVector()) {
+      unsigned NumSrcElts = SrcVT.getVectorNumElements();
+      if (NumElts > NumSrcElts && DemandedElts.countr_zero() >= NumSrcElts)
+        return true;
+    }
+    break;
+  }
+  case X86ISD::STRICT_CVTTP2SI:
+  //case X86ISD::STRICT_CVTTP2UI:
+  //case X86ISD::STRICT_CVTSI2P:
+  //case X86ISD::STRICT_CVTUI2P:
+  //case X86ISD::STRICT_VFPROUND:
+  //case X86ISD::STRICT_CVTPS2PH:
+  {
+    // Strict Conversions - upper elements are known zero.
+    EVT SrcVT = Op.getOperand(1).getValueType();
+    if (SrcVT.isVector()) {
+      unsigned NumSrcElts = SrcVT.getVectorNumElements();
+      if (NumElts > NumSrcElts && DemandedElts.countr_zero() >= NumSrcElts)
+        return true;
+    }
+    break;
+  }
   case X86ISD::VZEXT_LOAD:
     // Upper elements are known zero.
     if (!DemandedElts[0])
@@ -47098,8 +47230,13 @@ bool X86TargetLowering::canCreateUndefOrPoisonForTargetNode(
   case X86ISD::PEXTRW:
     return false;
   // SSE vector multiplies are either inbounds or saturate.
+  case X86ISD::PMULUDQ:
   case X86ISD::VPMADDUBSW:
   case X86ISD::VPMADDWD:
+    return false;
+  // IFMA multiply-adds wrap.
+  case X86ISD::VPMADD52L:
+  case X86ISD::VPMADD52H:
     return false;
   // SSE vector shifts handle out of bounds shift amounts.
   case X86ISD::VSHLI:
@@ -47110,7 +47247,9 @@ bool X86TargetLowering::canCreateUndefOrPoisonForTargetNode(
   case X86ISD::BLENDI:
   case X86ISD::BLENDV:
     return false;
-  // SSE packs.
+  // SSE horizontal ops.
+  case X86ISD::HADD:
+  case X86ISD::HSUB:
   case X86ISD::PACKSS:
   case X86ISD::PACKUS:
     return false;
@@ -47880,8 +48019,7 @@ static SDValue combineBitcast(SDNode *N, SelectionDAG &DAG,
       SDLoc DL(N);
       SDValue Vec = DAG.getNode(ISD::SCALAR_TO_VECTOR, DL, MVT::v4f32, FpOp);
       Vec = DAG.getBitcast(MVT::v4i32, Vec);
-      Vec = getTargetVShiftByConstNode(X86ISD::VSRLI, DL, MVT::v4i32, Vec, 16,
-                                       DAG);
+      Vec = getTargetVShiftByConstNode(ISD::SRL, DL, MVT::v4i32, Vec, 16, DAG);
       return DAG.getExtractVectorElt(DL, VT, DAG.getBitcast(MVT::v8f16, Vec),
                                      0);
     }
@@ -49799,9 +49937,10 @@ static SDValue combineSelect(SDNode *N, SelectionDAG &DAG,
     if (LHS.getOpcode() == ISD::TRUNCATE) {
       SDValue TruncSrc = LHS.getOperand(0);
       EVT TruncSrcVT = TruncSrc.getValueType();
-      if ((VT == MVT::v8i16 && TruncSrcVT == MVT::v8i64) ||
-          (VT == MVT::v16i8 && TruncSrcVT == MVT::v16i32) ||
-          (VT == MVT::v16i16 && TruncSrcVT == MVT::v16i32))
+      if (((VT == MVT::v8i16 && TruncSrcVT == MVT::v8i64) ||
+           (VT == MVT::v16i8 && TruncSrcVT == MVT::v16i32) ||
+           (VT == MVT::v16i16 && TruncSrcVT == MVT::v16i32)) &&
+          TLI.isTypeLegal(TruncSrcVT))
         return DAG.getNode(X86ISD::VMTRUNC, DL, VT, TruncSrc, RHS, Cond);
     }
     Cond = DAG.getNode(ISD::SIGN_EXTEND, DL, VT, Cond);
@@ -52770,8 +52909,8 @@ combineVectorShiftUniformVar(SDNode *N, SelectionDAG &DAG,
   if (getTargetConstantBitsFromNode(N1, 64, UndefElts, EltBits,
                                     /*AllowWholeUndefs*/ true,
                                     /*AllowPartialUndefs*/ false)) {
-    unsigned X86Opc = getTargetVShiftUniformOpcode(N->getOpcode(), false);
-    return getTargetVShiftByConstNode(X86Opc, SDLoc(N), VT.getSimpleVT(), N0,
+    return getTargetVShiftByConstNode(N->getOpcode(), SDLoc(N),
+                                      VT.getSimpleVT(), N0,
                                       EltBits[0].getZExtValue(), DAG);
   }
 
@@ -63923,9 +64062,8 @@ static SDValue combineSCALAR_TO_VECTOR(SDNode *N, SelectionDAG &DAG,
           Src.hasOneUse()) {
         SDValue SrcVec =
             DAG.getNode(ISD::SCALAR_TO_VECTOR, DL, VT, Src.getOperand(0));
-        unsigned Opc = getTargetVShiftUniformOpcode(Src.getOpcode(), false);
-        return getTargetVShiftByConstNode(Opc, DL, VT.getSimpleVT(), SrcVec,
-                                          Amt->getZExtValue(), DAG);
+        return getTargetVShiftByConstNode(Src.getOpcode(), DL, VT.getSimpleVT(),
+                                          SrcVec, Amt->getZExtValue(), DAG);
       }
     }
     break;

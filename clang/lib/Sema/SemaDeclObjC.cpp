@@ -1292,16 +1292,16 @@ ObjCProtocolDecl *SemaObjC::ActOnStartProtocolInterface(
   return PDecl;
 }
 
-static bool NestedProtocolHasNoDefinition(ObjCProtocolDecl *PDecl,
-                                          ObjCProtocolDecl *&UndefinedProtocol) {
-  if (!PDecl->hasDefinition() ||
-      !PDecl->getDefinition()->isUnconditionallyVisible()) {
+static bool
+NestedProtocolHasNoDefinition(Sema &S, ObjCProtocolDecl *PDecl,
+                              ObjCProtocolDecl *&UndefinedProtocol) {
+  if (!PDecl->hasDefinition() || !S.isVisible(PDecl->getDefinition())) {
     UndefinedProtocol = PDecl;
     return true;
   }
 
   for (auto *PI : PDecl->protocols())
-    if (NestedProtocolHasNoDefinition(PI, UndefinedProtocol)) {
+    if (NestedProtocolHasNoDefinition(S, PI, UndefinedProtocol)) {
       UndefinedProtocol = PI;
       return true;
     }
@@ -1351,7 +1351,7 @@ void SemaObjC::FindProtocolDeclaration(bool WarnOnDeclarations,
     ObjCProtocolDecl *UndefinedProtocol;
 
     if (WarnOnDeclarations &&
-        NestedProtocolHasNoDefinition(PDecl, UndefinedProtocol)) {
+        NestedProtocolHasNoDefinition(SemaRef, PDecl, UndefinedProtocol)) {
       Diag(Pair.getLoc(), diag::warn_undef_protocolref)
           << Pair.getIdentifierInfo();
       Diag(UndefinedProtocol->getLocation(), diag::note_protocol_decl_undefined)
@@ -1481,7 +1481,7 @@ void SemaObjC::actOnObjCTypeArgsOrProtocolQualifiers(
       // FIXME: Recover nicely in the hidden case.
       ObjCProtocolDecl *forwardDecl = nullptr;
       if (warnOnIncompleteProtocols &&
-          NestedProtocolHasNoDefinition(proto, forwardDecl)) {
+          NestedProtocolHasNoDefinition(SemaRef, proto, forwardDecl)) {
         Diag(identifierLocs[i], diag::warn_undef_protocolref)
           << proto->getDeclName();
         Diag(forwardDecl->getLocation(), diag::note_protocol_decl_undefined)
@@ -3276,7 +3276,7 @@ bool SemaObjC::MatchTwoMethodDeclarations(const ObjCMethodDecl *left,
     return false;
 
   // If either is hidden, it is not considered to match.
-  if (!left->isUnconditionallyVisible() || !right->isUnconditionallyVisible())
+  if (!SemaRef.isVisible(left) || !SemaRef.isVisible(right))
     return false;
 
   if (left->isDirectMethod() != right->isDirectMethod())
@@ -3531,7 +3531,7 @@ bool SemaObjC::CollectMultipleMethodsInGlobalPool(
   ObjCMethodList &MethList = InstanceFirst ? Pos->second.first :
                              Pos->second.second;
   for (ObjCMethodList *M = &MethList; M; M = M->getNext())
-    if (M->getMethod() && M->getMethod()->isUnconditionallyVisible()) {
+    if (M->getMethod() && SemaRef.isVisible(M->getMethod())) {
       if (FilterMethodsByTypeBound(M->getMethod(), TypeBound))
         Methods.push_back(M->getMethod());
     }
@@ -3547,7 +3547,7 @@ bool SemaObjC::CollectMultipleMethodsInGlobalPool(
   ObjCMethodList &MethList2 = InstanceFirst ? Pos->second.second :
                               Pos->second.first;
   for (ObjCMethodList *M = &MethList2; M; M = M->getNext())
-    if (M->getMethod() && M->getMethod()->isUnconditionallyVisible()) {
+    if (M->getMethod() && SemaRef.isVisible(M->getMethod())) {
       if (FilterMethodsByTypeBound(M->getMethod(), TypeBound))
         Methods.push_back(M->getMethod());
     }
@@ -3593,7 +3593,7 @@ ObjCMethodDecl *SemaObjC::LookupMethodInGlobalPool(Selector Sel, SourceRange R,
   // Gather the non-hidden methods.
   ObjCMethodList &MethList = instance ? Pos->second.first : Pos->second.second;
   for (ObjCMethodList *M = &MethList; M; M = M->getNext()) {
-    if (M->getMethod() && M->getMethod()->isUnconditionallyVisible())
+    if (M->getMethod() && SemaRef.isVisible(M->getMethod()))
       return M->getMethod();
   }
   return nullptr;

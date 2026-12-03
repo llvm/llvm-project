@@ -118,7 +118,6 @@ bb:
   ret void
 }
 
-; FIXME: Should be able to eliminate the cast inside the loop
 define amdgpu_kernel void @loop() #0 {
 ; CHECK-LABEL: define amdgpu_kernel void @loop(
 ; CHECK-SAME: ) #[[ATTR0]] {
