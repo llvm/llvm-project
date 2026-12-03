@@ -68,29 +68,27 @@ ResultType valueOf(const std::optional<ValueType> &V) {
 
 // The GOFFOstream is responsible to write the data into the fixed physical
 // records of the format. A user of this class announces the start of a new
-// logical record and the size of its payload. While writing the payload, the
-// physical records are created for the data. Possible fill bytes at the end of
-// a physical record are written automatically.
+// logical record. The payload of the logical record is accumulated and then
+// split into physical records with the appropriate continued/continuation
+// flags and zero padding.
 class GOFFOstream : public raw_ostream {
 public:
-  explicit GOFFOstream(raw_ostream &OS)
-      : OS(OS), LogicalRecords(0), RemainingSize(0), NewLogicalRecord(false) {
-    SetBufferSize(GOFF::PayloadLength);
+  explicit GOFFOstream(raw_ostream &OS) : OS(OS), LogicalRecords(0) {
+    SetUnbuffered();
   }
 
-  ~GOFFOstream() override { finalize(); }
+  ~GOFFOstream() override {
+    assert(!HasActiveRecord && "Logical record was not emitted");
+  }
 
-  void makeNewRecord(GOFF::RecordType Type, size_t Size) {
-    fillRecord();
+  void newLogicalRecord(GOFF::RecordType Type) {
+    assert(!HasActiveRecord && "Previous logical record was not emitted");
     CurrentType = Type;
-    RemainingSize = Size;
-    if (size_t Gap = (RemainingSize % GOFF::PayloadLength))
-      RemainingSize += GOFF::PayloadLength - Gap;
-    NewLogicalRecord = true;
+    HasActiveRecord = true;
     ++LogicalRecords;
   }
 
-  void finalize() { fillRecord(); }
+  void emitPhysicalRecords() { splitIntoPhysicalRecords(); }
 
   uint32_t logicalRecords() { return LogicalRecords; }
 
@@ -101,76 +99,52 @@ private:
   // The number of logical records emitted so far.
   uint32_t LogicalRecords;
 
-  // The remaining size of this logical record, including fill bytes.
-  size_t RemainingSize;
-
   // The type of the current (logical) record.
   GOFF::RecordType CurrentType;
 
-  // Signals start of new record.
-  bool NewLogicalRecord;
+  // Whether a logical record is currently active.
+  bool HasActiveRecord = false;
 
-  // Return the number of bytes left to write until next physical record.
-  // Please note that we maintain the total number of bytes left, not the
-  // written size.
-  size_t bytesToNextPhysicalRecord() {
-    size_t Bytes = RemainingSize % GOFF::PayloadLength;
-    return Bytes ? Bytes : GOFF::PayloadLength;
-  }
+  // Buffer holding the payload of the current logical record.
+  SmallVector<char, 256> LogicalBuffer;
 
-  // Write the record prefix of a physical record, using the current record
-  // type.
-  static void writeRecordPrefix(raw_ostream &OS, GOFF::RecordType Type,
-                                size_t RemainingSize,
-                                uint8_t Flags = Rec_Continuation) {
-    uint8_t TypeAndFlags = Flags | (Type << 4);
-    if (RemainingSize > GOFF::RecordLength)
-      TypeAndFlags |= Rec_Continued;
-    OS << binaryBe(static_cast<unsigned char>(GOFF::PTVPrefix))
-       << binaryBe(static_cast<unsigned char>(TypeAndFlags))
-       << binaryBe(static_cast<unsigned char>(0));
-  }
+  // Splits the accumulated logical record into physical records and emits them.
+  void splitIntoPhysicalRecords() {
+    if (!HasActiveRecord)
+      return;
 
-  // Fill the last physical record of a logical record with zero bytes.
-  void fillRecord() {
-    assert((GetNumBytesInBuffer() <= RemainingSize) &&
-           "More bytes in buffer than expected");
-    size_t Remains = RemainingSize - GetNumBytesInBuffer();
-    if (Remains) {
-      assert((Remains < GOFF::RecordLength) &&
-             "Attempting to fill more than one physical record");
-      raw_ostream::write_zeros(Remains);
-    }
-    flush();
-    assert(RemainingSize == 0 && "Not fully flushed");
-    assert(GetNumBytesInBuffer() == 0 && "Buffer not fully empty");
+    size_t Remaining = LogicalBuffer.size();
+    size_t Offset = 0;
+    uint8_t Flags = 0;
+
+    do {
+      uint8_t TypeAndFlags = Flags | (CurrentType << 4);
+      if (Remaining > GOFF::PayloadLength)
+        TypeAndFlags |= Rec_Continued;
+
+      OS << binaryBe(static_cast<unsigned char>(GOFF::PTVPrefix))
+         << binaryBe(static_cast<unsigned char>(TypeAndFlags))
+         << binaryBe(static_cast<unsigned char>(0));
+
+      size_t ChunkSize =
+          std::min(Remaining, static_cast<size_t>(GOFF::PayloadLength));
+      if (ChunkSize > 0)
+        OS.write(LogicalBuffer.data() + Offset, ChunkSize);
+      if (ChunkSize < GOFF::PayloadLength)
+        OS.write_zeros(GOFF::PayloadLength - ChunkSize);
+
+      Remaining -= ChunkSize;
+      Offset += ChunkSize;
+      Flags = Rec_Continuation;
+    } while (Remaining > 0);
+
+    LogicalBuffer.clear();
+    HasActiveRecord = false;
   }
 
   // See raw_ostream::write_impl.
   void write_impl(const char *Ptr, size_t Size) override {
-    assert((RemainingSize >= Size) && "Attempt to write too much data");
-    assert(RemainingSize && "Logical record overflow");
-    if (!(RemainingSize % GOFF::PayloadLength)) {
-      writeRecordPrefix(OS, CurrentType, RemainingSize,
-                        NewLogicalRecord ? 0 : Rec_Continuation);
-      NewLogicalRecord = false;
-    }
-    assert(!NewLogicalRecord &&
-           "New logical record not on physical record boundary");
-
-    size_t Idx = 0;
-    while (Size > 0) {
-      size_t BytesToWrite = bytesToNextPhysicalRecord();
-      if (BytesToWrite > Size)
-        BytesToWrite = Size;
-      OS.write(Ptr + Idx, BytesToWrite);
-      Idx += BytesToWrite;
-      Size -= BytesToWrite;
-      RemainingSize -= BytesToWrite;
-      if (Size) {
-        writeRecordPrefix(OS, CurrentType, RemainingSize);
-      }
-    }
+    LogicalBuffer.append(Ptr, Ptr + Size);
   }
 
   // Return the current position within the stream, not counting the bytes
@@ -191,8 +165,6 @@ class GOFFState {
   GOFFState(raw_ostream &OS, GOFFYAML::Object &Doc,
             yaml::ErrorHandler ErrHandler)
       : GW(OS), Doc(Doc), ErrHandler(ErrHandler), HasError(false) {}
-
-  ~GOFFState() { GW.finalize(); }
 
   bool writeObject();
 
@@ -225,7 +197,7 @@ void GOFFState::writeHeader(GOFFYAML::FileHeader &FileHdr) {
     LangProd.resize(16);
   }
 
-  GW.makeNewRecord(GOFF::RT_HDR, GOFF::PayloadLength);
+  GW.newLogicalRecord(GOFF::RT_HDR);
   GW << zeros(1)                                // Reserved
      << binaryBe(FileHdr.TargetEnvironment)     // TargetEnvironment
      << binaryBe(FileHdr.TargetOperatingSystem) // TargetOperatingSystem
@@ -249,6 +221,7 @@ void GOFFState::writeHeader(GOFFYAML::FileHeader &FileHdr) {
     if (ModPropLen >= 3)
       GW << binaryBe(FileHdr.TargetSoftwareEnvironment.value_or(0));
   }
+  GW.emitPhysicalRecords();
 }
 
 void GOFFState::writeESD(const GOFFYAML::ESDRecord &Sym) {
@@ -289,8 +262,7 @@ void GOFFState::writeESD(const GOFFYAML::ESDRecord &Sym) {
   BA.setLinkageType(valueOf<GOFF::ESDLinkageType>(Sym.LinkageType));
   BA.setAlignment(valueOf<GOFF::ESDAlignment>(Sym.Alignment));
 
-  // 69 bytes of fixed fields (after the 3 byte record prefix), then the name.
-  GW.makeNewRecord(GOFF::RT_ESD, 69 + Name.size());
+  GW.newLogicalRecord(GOFF::RT_ESD);
   GW << binaryBe(static_cast<uint8_t>(Sym.SymbolType))   // Symbol type.
      << binaryBe(Sym.ESDID)                              // ESDID.
      << binaryBe(Sym.ParentESDID.value_or(0))            // Parent ESDID.
@@ -313,16 +285,16 @@ void GOFFState::writeESD(const GOFFYAML::ESDRecord &Sym) {
     GW << binaryBe(static_cast<uint8_t>(Attr));      // Behavioral attributes.
   GW << binaryBe(static_cast<uint16_t>(Name.size())) // Name length.
      << Name;                                        // Name.
+  GW.emitPhysicalRecords();
 }
 
 void GOFFState::writeEnd() {
-  GW.makeNewRecord(GOFF::RT_END, GOFF::PayloadLength);
+  GW.newLogicalRecord(GOFF::RT_END);
   GW << binaryBe(uint8_t(0)) // No entry point.
      << binaryBe(uint8_t(0)) // No AMODE.
      << zeros(3)             // Reserved.
      << binaryBe(GW.logicalRecords());
-  // No entry point yet. Automatically fill remaining space with zero bytes.
-  GW.finalize();
+  GW.emitPhysicalRecords();
 }
 
 bool GOFFState::writeObject() {
