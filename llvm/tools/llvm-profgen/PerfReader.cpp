@@ -11,6 +11,7 @@
 #include "ProfileGenerator.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ProfileData/ETMTraceDecoder.h"
+#include "llvm/Support/CheckedArithmetic.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/LineIterator.h"
 #include "llvm/Support/MemoryBuffer.h"
@@ -1004,6 +1005,25 @@ void PerfScriptReader::writeUnsymbolizedProfile(StringRef Filename) {
 // Use ordered map to make the output deterministic
 using OrderedCounterForPrint = std::map<std::string, SampleCounter *>;
 
+static uint64_t getRawProfileOffsetBase(ProfiledBinary *Binary) {
+  if (!UseOffset)
+    return 0;
+  return UseLoadableSegmentAsBase ? Binary->getFirstLoadableAddress()
+                                  : Binary->getPreferredBaseAddress();
+}
+
+static bool addBasicSample(BasicSample &Samples, uint64_t Address,
+                           uint64_t Count) {
+  if (Count == 0)
+    return true;
+  uint64_t &OldCount = Samples[Address];
+  auto NewCount = checkedAddUnsigned(OldCount, Count);
+  if (!NewCount)
+    return false;
+  OldCount = *NewCount;
+  return true;
+}
+
 void PerfScriptReader::writeUnsymbolizedProfile(raw_fd_ostream &OS) {
   OrderedCounterForPrint OrderedCounters;
   for (auto &CI : SampleCounters) {
@@ -1122,12 +1142,67 @@ void UnsymbolizedProfileReader::readSampleCounters(TraceStream &TraceIt,
     }
   };
 
+  if (Content == PerfContent::BasicEvent) {
+    BasicSample &Counter = SCounters.BasicSampleCounter.emplace();
+    uint64_t OffsetBase = getRawProfileOffsetBase(Binary);
+    uint64_t Num = 0;
+    ReadNumber(Num);
+    while (Num--) {
+      if (TraceIt.isAtEoF())
+        exitWithErrorForTraceLine(TraceIt);
+      StringRef Line = TraceIt.getCurrentLine().ltrim();
+
+      uint64_t Count = 0;
+      auto LineSplit = Line.split(":");
+      if (LineSplit.second.empty() || LineSplit.second.getAsInteger(10, Count))
+        exitWithErrorForTraceLine(TraceIt);
+
+      uint64_t SampleAddress = 0;
+      if (LineSplit.first.getAsInteger(16, SampleAddress))
+        exitWithErrorForTraceLine(TraceIt);
+
+      uint64_t RebasedAddress = SampleAddress + OffsetBase;
+      if (!Binary->addressIsCode(RebasedAddress))
+        exitWithErrorForTraceLine(TraceIt);
+      if (!addBasicSample(Counter, RebasedAddress, Count))
+        exitWithErrorForTraceLine(TraceIt);
+      TraceIt.advance();
+    }
+    return;
+  }
   ReadCounter(SCounters.RangeCounter, "-");
   ReadCounter(SCounters.BranchCounter, "->");
 }
 
 void UnsymbolizedProfileReader::readUnsymbolizedProfile(StringRef FileName) {
   TraceStream TraceIt(FileName);
+  StringRef ContentPrefix = "# llvm-profgen-content:";
+  if (!TraceIt.isAtEoF() &&
+      TraceIt.getCurrentLine().starts_with("# llvm-profgen-")) {
+    if (!TraceIt.getCurrentLine().starts_with(ContentPrefix))
+      exitWithError("Unsupported raw profile metadata");
+    StringRef ContentName =
+        TraceIt.getCurrentLine().drop_front(ContentPrefix.size()).trim();
+    if (ContentName != "basic-event")
+      exitWithError("Unsupported raw profile content");
+    Content = PerfContent::BasicEvent;
+    TraceIt.advance();
+  } else {
+    Content = PerfContent::LBR;
+  }
+
+  if (Content == PerfContent::BasicEvent) {
+    if (TraceIt.isAtEoF() || TraceIt.getCurrentLine().starts_with("["))
+      exitWithError("Invalid basic event raw profile");
+    auto Key = std::make_shared<StringBasedCtxKey>();
+    auto Ret = SampleCounters.try_emplace(Hashable<ContextKey>(Key));
+    readSampleCounters(TraceIt, Ret.first->second);
+    if (!TraceIt.isAtEoF())
+      exitWithError(
+          "Invalid basic event raw profile: unexpected trailing content");
+    return;
+  }
+
   while (true) {
     skipCommentLines(TraceIt);
     if (TraceIt.isAtEoF())

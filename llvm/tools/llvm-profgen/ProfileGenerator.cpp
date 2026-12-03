@@ -505,14 +505,22 @@ void ProfileGenerator::generateProfile() {
                      TimeProfGen);
   collectProfiledFunctions();
 
-  if (Binary->usePseudoProbes()) {
+  UsePseudoProbeProfile = Binary->usePseudoProbes();
+  if (SampleCounters)
+    for (const auto &CI : *SampleCounters)
+      if (CI.second.BasicSampleCounter) {
+        UsePseudoProbeProfile = false;
+        break;
+      }
+
+  if (UsePseudoProbeProfile) {
     Binary->decodePseudoProbe();
     if (LoadFunctionFromSymbol)
       Binary->loadSymbolsFromPseudoProbe();
   }
 
   if (SampleCounters) {
-    if (Binary->usePseudoProbes()) {
+    if (UsePseudoProbeProfile) {
       generateProbeBasedProfile();
     } else {
       generateLineNumBasedProfile();
@@ -558,8 +566,7 @@ void ProfileGenerator::generateLineNumBasedProfile() {
   assert(SampleCounters->size() == 1 &&
          "Must have one entry for profile generation.");
   const SampleCounter &SC = SampleCounters->begin()->second;
-  // Fill in function body samples
-  populateBodySamplesForAllFunctions(SC.RangeCounter);
+  populateBodySamplesForAllFunctions(SC);
   // Fill in boundary sample counts as well as call site samples for calls
   populateBoundarySamplesForAllFunctions(SC.BranchCounter);
   populateTypeSamplesForAllFunctions(SC.DataAccessCounter);
@@ -641,7 +648,7 @@ FunctionSamples &ProfileGenerator::getLeafProfileAndAddTotalSamples(
   FunctionSamples *FunctionProfile =
       &getTopLevelFunctionProfile(FrameVec[0].Func);
   FunctionProfile->addTotalSamples(Count);
-  if (Binary->usePseudoProbes()) {
+  if (UsePseudoProbeProfile) {
     const auto *FuncDesc = Binary->getFuncDescForGUID(
         FunctionProfile->getFunction().getHashCode());
     FunctionProfile->setFunctionHash(FuncDesc->FuncHash);
@@ -660,7 +667,7 @@ FunctionSamples &ProfileGenerator::getLeafProfileAndAddTotalSamples(
     }
     FunctionProfile = &Ret.first->second;
     FunctionProfile->addTotalSamples(Count);
-    if (Binary->usePseudoProbes()) {
+    if (UsePseudoProbeProfile) {
       const auto *FuncDesc = Binary->getFuncDescForGUID(
           FunctionProfile->getFunction().getHashCode());
       FunctionProfile->setFunctionHash(FuncDesc->FuncHash);
@@ -671,7 +678,8 @@ FunctionSamples &ProfileGenerator::getLeafProfileAndAddTotalSamples(
 }
 
 RangeSample
-ProfileGenerator::preprocessRangeCounter(const RangeSample &RangeCounter) {
+ProfileGenerator::preprocessRangeCounter(const RangeSample &RangeCounter,
+                                         const BasicSample *BasicSamples) {
   RangeSample Ranges(RangeCounter.begin(), RangeCounter.end());
   if (FillZeroForAllFuncs) {
     for (auto &FuncI : Binary->getAllBinaryFunctions()) {
@@ -689,6 +697,10 @@ ProfileGenerator::preprocessRangeCounter(const RangeSample &RangeCounter) {
       for (const auto &Range : Binary->getRanges(StartAddress))
         Ranges[{Range.first, Range.second - 1}] += 0;
     }
+    if (BasicSamples)
+      for (const auto &[Address, Count] : *BasicSamples)
+        for (const auto &Range : Binary->getRanges(Address))
+          Ranges[{Range.first, Range.second - 1}] += 0;
   }
   RangeSample DisjointRanges;
   findDisjointRanges(DisjointRanges, Ranges);
@@ -696,8 +708,29 @@ ProfileGenerator::preprocessRangeCounter(const RangeSample &RangeCounter) {
 }
 
 void ProfileGenerator::populateBodySamplesForAllFunctions(
-    const RangeSample &RangeCounter) {
-  for (const auto &Range : preprocessRangeCounter(RangeCounter)) {
+    const SampleCounter &SC) {
+  auto AddInstructionSample = [&](uint64_t Address, uint64_t Count) {
+    const SampleContextFrameVector FrameVec =
+        Binary->getFrameLocationStack(Address);
+    if (FrameVec.empty())
+      return;
+    // FIXME: As accumulating total count per instruction caused some
+    // regression, we changed to accumulate total count per byte as a
+    // workaround. Tuning hotness threshold on the compiler side might be
+    // necessary in the future.
+    FunctionSamples &FunctionProfile = getLeafProfileAndAddTotalSamples(
+        FrameVec, Count * Binary->getInstSize(Address));
+    updateBodySamplesforFunctionProfile(FunctionProfile, FrameVec.back(),
+                                        Count);
+  };
+
+  if (SC.BasicSampleCounter)
+    for (const auto &[Address, Count] : *SC.BasicSampleCounter)
+      AddInstructionSample(Address, Count);
+
+  for (const auto &Range : preprocessRangeCounter(
+           SC.RangeCounter,
+           SC.BasicSampleCounter ? &*SC.BasicSampleCounter : nullptr)) {
     uint64_t RangeBegin = Range.first.first;
     uint64_t RangeEnd = Range.first.second;
     uint64_t Count = Range.second;
@@ -710,18 +743,7 @@ void ProfileGenerator::populateBodySamplesForAllFunctions(
       continue;
 
     do {
-      const SampleContextFrameVector FrameVec =
-          Binary->getFrameLocationStack(IP.Address);
-      if (!FrameVec.empty()) {
-        // FIXME: As accumulating total count per instruction caused some
-        // regression, we changed to accumulate total count per byte as a
-        // workaround. Tuning hotness threshold on the compiler side might be
-        // necessary in the future.
-        FunctionSamples &FunctionProfile = getLeafProfileAndAddTotalSamples(
-            FrameVec, Count * Binary->getInstSize(IP.Address));
-        updateBodySamplesforFunctionProfile(FunctionProfile, FrameVec.back(),
-                                            Count);
-      }
+      AddInstructionSample(IP.Address, Count);
     } while (IP.advance() && IP.Address <= RangeEnd);
   }
 }
