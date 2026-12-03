@@ -145,6 +145,12 @@ functions:
     arguments:
       - type: const char *
       - type: int
+  - name: brk
+    standards:
+      - gnu
+    return_type: int
+    arguments:
+      - type: void *
   - name: chdir
     standards:
       - posix

@@ -1787,6 +1787,7 @@ if(LLVM_LIBC_FULL_BUILD)
 
     # unistd.h entrypoints
     libc.src.unistd._exit
+    libc.src.unistd.brk
     libc.src.unistd.confstr
     libc.src.unistd.environ
     libc.src.unistd.execl

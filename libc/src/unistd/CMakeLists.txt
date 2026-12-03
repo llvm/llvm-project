@@ -34,6 +34,13 @@ add_entrypoint_object(
 )
 
 add_entrypoint_object(
+  brk
+  ALIAS
+  DEPENDS
+    .${LIBC_TARGET_OS}.brk
+)
+
+add_entrypoint_object(
   chdir
   ALIAS
   DEPENDS

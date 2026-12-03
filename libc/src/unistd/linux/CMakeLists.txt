@@ -22,6 +22,20 @@ add_entrypoint_object(
 )
 
 add_entrypoint_object(
+  brk
+  SRCS
+    brk.cpp
+  HDRS
+    ../brk.h
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.src.__support.OSUtil.linux.syscall_wrappers.brk
+    libc.src.__support.error_or
+    libc.src.__support.libc_errno
+    libc.src.errno.errno
+)
+
+add_entrypoint_object(
   chdir
   SRCS
     chdir.cpp

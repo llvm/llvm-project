@@ -35,6 +35,22 @@ add_libc_test(
 )
 
 add_libc_test(
+  brk_test
+  SUITE
+    libc-unistd-tests
+  SRCS
+    brk_test.cpp
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.stdint_proxy
+    libc.src.__support.CPP.scope
+    libc.src.__support.OSUtil.linux.syscall_wrappers.brk
+    libc.src.unistd.brk
+    libc.test.UnitTest.ErrnoCheckingTest
+    libc.test.UnitTest.ErrnoSetterMatcher
+)
+
+add_libc_test(
   chdir_test
   SUITE
     libc-unistd-tests
