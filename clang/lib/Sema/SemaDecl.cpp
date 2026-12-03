@@ -8041,6 +8041,14 @@ NamedDecl *Sema::ActOnVariableDeclarator(
              "should have a 'template<>' for this decl");
     }
 
+    if ((IsVariableTemplate || IsVariableTemplateSpecialization) &&
+        D.getDeclSpec().hasTagDefinition()) {
+      TagDecl *Tag = cast<TagDecl>(D.getDeclSpec().getRepAsDecl());
+      Diag(Tag->getLocation(), diag::err_type_defined_in_variable_template)
+          << Context.getCanonicalTagType(Tag);
+      Invalid = true;
+    }
+
     bool IsExplicitSpecialization =
         IsVariableTemplateSpecialization && !IsPartialSpecialization;
 

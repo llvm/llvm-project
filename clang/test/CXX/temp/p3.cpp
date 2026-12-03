@@ -16,6 +16,24 @@ template<typename T> struct C { } // expected-error {{expected ';' after struct}
 
 A<int> c;
 
+namespace GH82499 {
+template <int>
+constexpr struct {} test; // expected-error {{cannot be defined in the type of a variable template}}
+
+template <int> struct {} *pointer; // expected-error {{cannot be defined in the type of a variable template}}
+
+template <int> struct {} array[3]; // expected-error {{cannot be defined in the type of a variable template}}
+
+template <int>
+struct {} const qualified{}; // expected-error {{cannot be defined in the type of a variable template}}
+
+using Next = int;
+template <int> struct MissingSemi {} // expected-error {{expected ';' after struct}}
+Next next;
+
+template <int> struct {}; // expected-error {{cannot declare a class template with no name}}
+}
+
 struct D {
   template<typename T> static const int x = 0, f(); // expected-error {{can only declare a single entity}}
 
