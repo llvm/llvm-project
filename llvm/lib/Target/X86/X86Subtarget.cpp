@@ -191,9 +191,8 @@ unsigned char
 X86Subtarget::classifyGlobalFunctionReference(const GlobalValue *GV,
                                               const Module &M) const {
   if (TM.shouldAssumeDSOLocal(GV)) {
-    // On 32-bit ELF PIC, calls to IFUNCs (including local/dso_local ones) must
-    // go through the PLT because GNU ld.bfd rejects R_386_PC32 against
-    // STT_GNU_IFUNC.
+    // i386 PIC PLT entries, including .iplt for IFUNCs, require %ebx to hold
+    // the GOT address; R_386_PC32 does not guarantee it.
     if (isPICStyleGOT() && isa_and_nonnull<GlobalIFunc>(GV))
       return X86II::MO_PLT;
     return X86II::MO_NO_FLAG;
