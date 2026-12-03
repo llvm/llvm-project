@@ -731,7 +731,7 @@ BitVector SIRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
   // During wwm-regalloc, reserve the registers for per-lane VGPR allocation.
   // The MFI->getPerLaneVGPRMask() field will have a valid bitmask only during
   // wwm-regalloc and it would be empty otherwise.
-  BitVector PerLaneVGPRMask = MFI->getPerLaneVGPRMask();
+  const BitVector &PerLaneVGPRMask = MFI->getPerLaneVGPRMask();
   if (!PerLaneVGPRMask.empty()) {
     for (unsigned RegI = AMDGPU::VGPR0, RegE = AMDGPU::VGPR0 + MaxNumVGPRs;
          RegI < RegE; ++RegI) {
