@@ -89,12 +89,6 @@ STATISTIC(NumAttributesValidFixpoint,
 STATISTIC(NumAttributesManifested,
           "Number of abstract attributes manifested in IR");
 
-static cl::opt<unsigned> MaxPotentialCopiesToFollow(
-    "attributor-max-potential-copies-to-follow", cl::Hidden,
-    cl::desc("Maximal number of potential copies of a stored value that are "
-             "followed when checking all uses of a value"),
-    cl::init(16));
-
 /// Logic operators for the change status enum class.
 ///
 ///{
@@ -1845,7 +1839,8 @@ bool Attributor::checkForAllUses(
         if (AA::getPotentialCopiesOfStoredValue(
                 *this, *SI, PotentialCopies, QueryingAA, UsedAssumedInformation,
                 /* OnlyExact */ true) &&
-            PotentialCopies.size() <= MaxPotentialCopiesToFollow) {
+            PotentialCopies.size() <=
+                Opts.attributor_max_potential_copies_to_follow) {
           DEBUG_WITH_TYPE(VERBOSE_DEBUG_TYPE,
                           dbgs()
                               << "[Attributor] Value is stored, continue with "
