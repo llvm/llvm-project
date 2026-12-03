@@ -569,6 +569,10 @@ static bool isInStackGrowingLoop(mlir::Block *block) {
     mlir::Operation *parent = block->getParentOp();
     if (!parent || mlir::isa<mlir::FunctionOpInterface>(parent))
       return false;
+    // OpenMP loop bodies run once per iteration, but they are neither a
+    // control flow graph loop nor a LoopLikeOpInterface.
+    if (mlir::isa<mlir::omp::LoopNestOp, mlir::omp::CanonicalLoopOp>(parent))
+      return true;
     // A loop whose body is an automatic allocation scope (acc.loop for
     // instance) gives its stack space back at the end of every iteration.
     if (mlir::isa<mlir::LoopLikeOpInterface>(parent))
