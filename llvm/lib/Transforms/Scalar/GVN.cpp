@@ -3384,7 +3384,12 @@ uint32_t GVNValueTable::phiTranslateImpl(const BasicBlock *Pred,
   }
 
   if (uint32_t NewNum = ExpressionNumbering[Exp]) {
-    if (Exp.Opcode == Instruction::Call && NewNum != Num)
+    // The memory that two calls read requires to be compared only under MDA.
+    // With MSSA, the memory state of a read-only call (i.e., its clobbering
+    // memory access) is already embedded in its VN expression. So, when such a
+    // call is phi-translated into a predecessor, and matches an existing call,
+    // the two are known to read the same memory state, and thus to be equal.
+    if (!IsMSSAEnabled && Exp.Opcode == Instruction::Call && NewNum != Num)
       return areCallValsEqual(Num, NewNum, Pred, PhiBlock, LeaderTable) ? NewNum
                                                                         : Num;
     return NewNum;
