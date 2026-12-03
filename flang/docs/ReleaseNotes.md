@@ -159,8 +159,8 @@ page](https://llvm.org/releases/).
   PowerPC vector locals (`vector(real(4))` etc.) are not initialized.
 
 - Added the clang-compatible `-fdiagnostics-absolute-paths` flag, which makes
-  flang print absolute paths in its diagnostics instead of the (relative) path
-  it was invoked with.
+  flang print absolute paths in its parser/semantic diagnostics and optimization
+ remarks instead of the (relative) path it was invoked with.
 
 ## Windows Support
 

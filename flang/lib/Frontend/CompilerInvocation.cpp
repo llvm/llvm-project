@@ -1186,10 +1186,8 @@ static bool parseDiagArgs(CompilerInvocation &res, llvm::opt::ArgList &args,
   res.getFrontendOpts().showColors = showColors;
 
   // -fdiagnostics-absolute-paths
-  bool absolutePath{
-      args.hasArg(clang::options::OPT_fdiagnostics_absolute_paths)};
-  diags.getDiagnosticOptions().AbsolutePath = absolutePath;
-  res.getDiagnosticOpts().AbsolutePath = absolutePath;
+  res.getDiagnosticOpts().AbsolutePath =
+      args.hasArg(clang::options::OPT_fdiagnostics_absolute_paths);
   return !diags.hasUncompilableErrorOccurred();
 }
 

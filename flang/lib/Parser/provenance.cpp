@@ -300,8 +300,7 @@ void AllSources::EmitMessage(llvm::raw_ostream &o,
             std::size_t offset{origin.covers.MemberOffset(range->start())};
             SourcePosition pos{inc.source.GetSourcePosition(offset)};
             // When -fdiagnostics-absolute-paths is in effect, resolve the
-            // source path to a simplified absolute path, mirroring the
-            // behaviour of clang's TextDiagnostic::emitFilename().
+            // source path to a simplified absolute path.
             llvm::StringRef path{pos.path.get()};
             llvm::SmallString<256> absPath;
             if (getShowAbsolutePaths() &&
