@@ -67,7 +67,7 @@
 //
 // Step4: Perform global+local scheduling of instructions.
 //   Global scheduling is done first followed by local.
-//   Global scheduling: globalPullup(SchedulingRegion &SR)
+//   Global scheduling: globalPullup(SchedulingRegion_t &SR)
 //   Speculative scheduling is done first followed by predicated scheduling.
 //     for each scheduling region
 //     for each MBB in a scheduling region
@@ -174,7 +174,7 @@
 // calls dstDependence() to check for dependencies.
 // int dstDependence(MICInstIterType DestBeg, MICInstIterType DestEnd,
 //                   MICInstIterType MII, MICInstIterType &DepTrue,
-//                   MICInstIterType &DepAnti, Register HLXUseReg = Register(),
+//                   MICInstIterType &DepAnti, unsigned HLXUseReg = 0,
 //                   bool isPullDown = false) const;
 //
 //===----------------------------------------------------------------------===//
@@ -186,7 +186,6 @@
 #include "HexagonSubtarget.h"
 #include "HexagonTargetMachine.h"
 #include "HexagonVLIWPacketizer.h"
-#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
@@ -199,11 +198,11 @@
 #include "llvm/CodeGen/MachineLoopInfo.h"
 #include "llvm/CodeGen/RegisterScavenging.h"
 #include "llvm/CodeGen/TargetRegisterInfo.h"
-#include "llvm/InitializePasses.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 
 #include <map>
+#include <unordered_map>
 
 #define DEBUG_TYPE "global_schedV2"
 
@@ -346,11 +345,11 @@ extern cl::opt<bool> OneComplexPerPacket;
 
 namespace {
 
-using MIIterType = MachineBasicBlock::iterator;
-using MICIterType = MachineBasicBlock::const_iterator;
-using MIInstIterType = MachineBasicBlock::instr_iterator;
-using MICInstIterType = MachineBasicBlock::const_instr_iterator;
-using MIRIterType = MachineBasicBlock::reverse_iterator;
+typedef MachineBasicBlock::iterator MIIterType;
+typedef MachineBasicBlock::const_iterator MICIterType;
+typedef MachineBasicBlock::instr_iterator MIInstIterType;
+typedef MachineBasicBlock::const_instr_iterator MICInstIterType;
+typedef MachineBasicBlock::reverse_iterator MIRIterType;
 
 // The Scheduler Class.
 class GlobalScheduler : public HexagonPacketizerList {
@@ -363,83 +362,124 @@ public:
     SmallVector<MachineOperand, 4> Cond;
     bool AnalysisValid;
     ABI()
-        : TBB(nullptr), FBB(nullptr), FirstTerm(nullptr), SecondTerm(nullptr),
+        : TBB(NULL), FBB(NULL), FirstTerm(NULL), SecondTerm(NULL),
           AnalysisValid(false) {}
     bool analyzeBranch(MachineBasicBlock *MBB, const HexagonInstrInfo *QII,
                        bool PostSched);
+    void dump() {
+      LLVM_DEBUG(if (TBB) dbgs() << "\nTBB: " << TBB->getNumber();
+                 if (FBB) dbgs() << ", FBB: " << FBB->getNumber();
+                 if (FirstTerm) dbgs() << ", FirstTerm: " << *FirstTerm;
+                 if (SecondTerm) dbgs() << ", SecondTerm: " << *SecondTerm);
+    }
   };
-  struct BranchInfoMap {
-    using BranchAnalysisMap = std::map<MachineBasicBlock *, ABI>;
-    BranchAnalysisMap BranchAnalyses;
+  struct AnalyzeBranchInfo_t {
+    typedef std::map<MachineBasicBlock *, ABI> BranchAnalyses_t;
+    BranchAnalyses_t BranchAnalyses;
 
     // It always returns an ABI so the caller should check if the
     // branch analysis was valid or not.
     ABI &getOrCreate(MachineBasicBlock *MBB, const HexagonInstrInfo *QII,
                      bool PostSched = false) {
-      ABI &Abi = BranchAnalyses[MBB];
-      if (!Abi.AnalysisValid)
-        Abi.analyzeBranch(MBB, QII, PostSched);
-      return Abi;
+      ABI &abi = BranchAnalyses[MBB];
+      if (!abi.AnalysisValid)
+        abi.analyzeBranch(MBB, QII, PostSched);
+      return abi;
     }
     void invalidate(MachineBasicBlock *MBB) {
-      auto It = BranchAnalyses.find(MBB);
-      assert((It != BranchAnalyses.end()) &&
+      iterator it = BranchAnalyses.find(MBB);
+      assert((it != BranchAnalyses.end()) &&
              "Cannot invalidate un-analyzed branch.");
-      BranchAnalyses.erase(It);
+      BranchAnalyses.erase(it);
     }
     bool hasABInfo(MachineBasicBlock *MBB) const {
       return BranchAnalyses.find(MBB) != BranchAnalyses.end();
     }
+
+    typedef BranchAnalyses_t::iterator iterator;
+    typedef BranchAnalyses_t::const_iterator const_iterator;
+    typedef BranchAnalyses_t::size_type size_type;
+
+    iterator begin() { return BranchAnalyses.begin(); }
+    const_iterator begin() const { return BranchAnalyses.begin(); }
+    iterator end() { return BranchAnalyses.end(); }
+    const_iterator end() const { return BranchAnalyses.end(); }
+    bool empty() const { return BranchAnalyses.empty(); }
+    void clear() { BranchAnalyses.clear(); }
+    size_type size() const { return BranchAnalyses.size(); }
   };
 
   // Data structure to store a scheduling region.
-  struct SchedulingRegion {
-    using MemberList = SmallVector<MachineBasicBlock *, 2>;
+  struct SchedulingRegion_t {
+    typedef SmallVector<MachineBasicBlock *, 2> SRMembers_t;
+    typedef MachineBasicBlock SRAtom_t;
     BranchProbability EdgeProb;
-    MemberList Members;
-    SchedulingRegion() : EdgeProb(BranchProbability::getZero()) {}
+    SRMembers_t Members;
+    SchedulingRegion_t() : EdgeProb(BranchProbability::getZero()) {}
 
     void addSRMember(MachineBasicBlock *MBB) { Members.push_back(MBB); }
 
     void dump() {
       SmallVector<MachineBasicBlock *, 2>::iterator MBBI = Members.begin();
       while (MBBI != Members.end()) {
-        LLVM_DEBUG(dbgs() << "\t" << printMBBReference(**MBBI););
+        LLVM_DEBUG(dbgs() << "\tBB#" << (*MBBI)->getNumber(););
         ++MBBI;
       }
     }
-    using reverse_iterator = MemberList::reverse_iterator;
+    typedef SRMembers_t::iterator iterator;
+    typedef SRMembers_t::reverse_iterator reverse_iterator;
+    typedef SRMembers_t::const_iterator const_iterator;
+    typedef SRMembers_t::const_reverse_iterator const_reverse_iterator;
+    typedef SRMembers_t::size_type size_type;
 
+    iterator begin() { return Members.begin(); }
+    const_iterator begin() const { return Members.begin(); }
     reverse_iterator rbegin() { return Members.rbegin(); }
+    const_reverse_iterator rbegin() const { return Members.rbegin(); }
+    iterator end() { return Members.end(); }
+    const_iterator end() const { return Members.end(); }
     reverse_iterator rend() { return Members.rend(); }
+    const_reverse_iterator rend() const { return Members.rend(); }
     bool empty() const { return Members.empty(); }
-    bool operator>(const SchedulingRegion &RHS) const {
+    void clear() { Members.clear(); }
+    size_type size() const { return Members.size(); }
+    bool operator<(const SchedulingRegion_t &RHS) {
+      return EdgeProb < RHS.EdgeProb;
+    }
+    bool operator<=(const SchedulingRegion_t &RHS) const {
+      return EdgeProb <= RHS.EdgeProb;
+    }
+    bool operator>(const SchedulingRegion_t &RHS) const {
       return EdgeProb > RHS.EdgeProb;
+    }
+    bool operator>=(const SchedulingRegion_t &RHS) const {
+      return EdgeProb >= RHS.EdgeProb;
     }
   };
 
   using Dependency = HexagonInstrInfo::Dependency;
 
   // Typedefs.
-  using SchedulingRegionList = SmallVector<SchedulingRegion, 2>;
-  using PulledUpMap =
-      DenseMap<MachineBasicBlock *, SmallVector<MachineInstr *, 1>>;
+  typedef SmallVector<SchedulingRegion_t, 2> SchedulingRegions_t;
+  typedef DenseMap<SchedulingRegion_t::SRAtom_t *,
+                   SmallVector<MachineInstr *, 1>>
+      PulledUpII;
 
   // Constructor.
-  GlobalScheduler(const HexagonTargetMachine *TM, const HexagonInstrInfo *QII,
-                  const HexagonRegisterInfo *TRI, MachineFunction &MF,
-                  MachineLoopInfo &MLI, AliasAnalysis *AA,
-                  const MachineBranchProbabilityInfo *MBPI,
-                  HexagonLiveVariables *HLV)
-      : HexagonPacketizerList(MF, MLI, AA, MBPI, false), TM(TM), QII(QII),
-        TRI(TRI), HLV(HLV), MF(MF), MLI(MLI), GlobalSpeculatedIns(0),
+  GlobalScheduler(const HexagonTargetMachine *tm, const HexagonInstrInfo *qii,
+                  const HexagonRegisterInfo *tri, MachineFunction &mf,
+                  MachineLoopInfo &mli, AliasAnalysis *aa,
+                  const MachineBranchProbabilityInfo *mbpi,
+                  HexagonLiveVariables *hlv)
+      : HexagonPacketizerList(mf, mli, aa, mbpi, false), TM(tm), QII(qii),
+        TRI(tri), HLV(hlv), MF(mf), MLI(mli), GlobalSpeculatedIns(0),
         GlobalPredicatedIns(0), LocalPullups(0), SafetyBuffer(200),
         SafetyBufferDelta(50) {
-    UseHVXOps = MF.getSubtarget<HexagonSubtarget>().useHVXOps();
-    UseHLXOps = MF.getSubtarget<HexagonSubtarget>().useHLXOps();
+    useHVXOps = mf.getSubtarget<HexagonSubtarget>().useHVXOps();
+    useHLXOps = mf.getSubtarget<HexagonSubtarget>().useHLXOps();
     // TinyCore has different scheduling constraints and resource limits.
     // Track this to adjust scheduling heuristics accordingly.
-    IsTinyCore = MF.getSubtarget<HexagonSubtarget>().isTinyCore();
+    IsTinyCore = mf.getSubtarget<HexagonSubtarget>().isTinyCore();
   }
 
   // Dummy addtoPacket to emulate packetization.
@@ -448,9 +488,9 @@ public:
   // Is it legal to packetize \p MI with instructions in DestPack.
   bool isLegalToPacketizeWith(MIIterType DestPack, MachineInstr *MI);
   // Mimics Packetizers isLegalToPacketizeTogether, plus some more checks.
-  bool isLegalToPacketizeTogetherMI(MachineInstr *BI, MachineInstr *MI);
+  inline bool isLegalToPacketizeTogetherMI(MachineInstr *BI, MachineInstr *MI);
   // Instructions for which pulled up is disabled
-  bool shouldNotBePulledUp(const MachineInstr *MI) const;
+  inline bool shouldNotBePulledUp(const MachineInstr *MI) const;
 
   /// Check if it is legal to pull up ToMove across MI during scheduling.
   /// This function determines if MI is a "barrier" instruction that ToMove
@@ -460,8 +500,9 @@ public:
   /// \param IsMIInDestBundle True if MI is in the destination bundle where
   ///        ToMove will be inserted
   /// \return true if ToMove should NOT cross MI (i.e., MI is a barrier)
-  bool shouldNotBeCrossed(const MachineInstr *MI, const MachineInstr *ToMove,
-                          bool IsMIInDestBundle = false) const;
+  inline bool shouldNotBeCrossed(const MachineInstr *MI,
+                                 const MachineInstr *ToMove,
+                                 bool IsMIInDestBundle = false) const;
   // Reserve the resources for Bundle in the resource tracker.
   // Make compound/duplex instructions when \p Squeeze=true.
   void getResourcesReadyForBundle(MIInstIterType MII, bool Squeeze = false,
@@ -475,33 +516,33 @@ public:
 
   // Functions to optimize for auto-and predicates
   bool failsSpecialConditions(MachineInstr *BundleMI, Register DestReg);
-  bool canNewifyPredReg(Register Reg, MICInstIterType Producer,
+  bool canNewifyPredReg(unsigned Reg, MICInstIterType Producer,
                         MICInstIterType Sentinel) const;
   bool getDefinitions(MachineInstr *MI, MachineInstr *&Def1,
                       MachineInstr *&Def2, MachineInstr *&Def3);
-  void generateAutoAndPredicates();
+  void generateAutoAndPredicates(MachineFunction &MF);
 
   void packetize();
   // Returns true if resources are available for MII in the current packet.
   // Takes into account const-extenders as well.
   bool canReserveResources(MIInstIterType MII) const;
   // The usage of \p Reg is replaced by \p ScratchReg.
-  void replaceUsageOfReg(Register Reg, Register ScratchReg,
+  void replaceUsageOfReg(unsigned Reg, unsigned ScratchReg,
                          MachineBasicBlock *MBB,
-                         const MachineInstr *ExceptMI = nullptr) const;
-  void markLiveInsAsUsed(std::unique_ptr<RegScavenger> &RS,
-                         MachineBasicBlock *MBB) const;
-  void markLiveOutsAsUsed(std::unique_ptr<RegScavenger> &RS,
-                          MachineBasicBlock *MBB) const;
+                         const MachineInstr *ExceptMI = NULL) const;
+  inline void markLiveInsAsUsed(std::unique_ptr<RegScavenger> &RS,
+                                MachineBasicBlock *MBB) const;
+  inline void markLiveOutsAsUsed(std::unique_ptr<RegScavenger> &RS,
+                                 MachineBasicBlock *MBB) const;
   void markAllRegsAsUsed(std::unique_ptr<RegScavenger> &RS,
                          const MachineBasicBlock *MBB) const;
   MachineBasicBlock *splitCriticalEdge(MachineBasicBlock *FromBB,
                                        MachineBasicBlock *ToBB,
                                        MachineBasicBlock *LP);
-  bool hasOneDef(const MachineInstr *MI, Register &DefR) const;
-  bool hasOneUse(const MachineInstr *MI, Register &UseR) const;
-  bool hasOneDefAndUse(const MachineInstr *MI, Register &Def,
-                       Register &Use) const;
+  bool hasOneDef(const MachineInstr *MI, unsigned &DefR) const;
+  bool hasOneUse(const MachineInstr *MI, unsigned &UseR) const;
+  bool hasOneDefAndUse(const MachineInstr *MI, unsigned &Def,
+                       unsigned &Use) const;
   MICInstIterType laterOfTheTwo(MICInstIterType I1, MICInstIterType I2,
                                 MICInstIterType Sentinel) const;
   // Supporting API to figure out if the branching instruction MII,
@@ -511,7 +552,9 @@ public:
   bool splitMBBAt(MIInstIterType MII, MachineBasicBlock *MBB);
 
   // Generates control flow by removing 3 way branching.
-  void generateCFG();
+  void generateCFG(MachineFunction &MF);
+
+  virtual void schedule() = 0;
 
   // Mostly branch related optimizations.
   void performExposedOptimizations();
@@ -540,22 +583,24 @@ public:
   //    worry about the loop as a special case.
   // 3. MBB with more than one predecessor:
   //    - Will always be (if at all) the HEAD of the scheduling region.
-  void formSchedulingRegions();
+  virtual void formSchedulingRegions(MachineFunction &MF);
 
   void printSchedulingRegions() {
-    LLVM_DEBUG(for (SchedulingRegion &SR : SchedulingRegions) {
+    LLVM_DEBUG(for (SchedulingRegions_t::iterator SRI =
+                        SchedulingRegions.begin();
+                    SRI != SchedulingRegions.end(); ++SRI) {
       dbgs() << "\nScheduling Region: ";
-      SR.dump();
+      SRI->dump();
     } dbgs() << "\nTotal Scheduling Regions: "
              << SchedulingRegions.size() << "\n";);
   }
 
   // PruneCriteria returns true if that scheduling region can be removed.
-  using PruneCriteriaFn = bool (GlobalScheduler::*)(SchedulingRegion &) const;
+  typedef bool (GlobalScheduler::*PruneCriteriaFP)(SchedulingRegion_t &) const;
 
   // Decides whether a scheduling region is to be kept for scheduling.
   // Returns true when it is okay to remove that region.
-  bool pruneCriteria(SchedulingRegion &SR) const {
+  bool pruneCriteria(SchedulingRegion_t &SR) const {
     assert(!SR.Members.empty() && "Empty Scheduling region.");
     if (SR.Members.size() == 1)
       return true;
@@ -565,40 +610,95 @@ public:
     MachineLoop *HeadLI = MLI.getLoopFor(SR.Members[0]);
     MachineLoop *LeafLI = MLI.getLoopFor(SR.Members[1]);
 
-    bool SpeculateInnerToOuter = false;
-    if (EnableSingleLoopSuperblock && UseHVXOps &&
+    bool speculateInnerToOuter = false;
+    if (EnableSingleLoopSuperblock && useHVXOps &&
         !DisableHVXLocalPullupAndSuperblock) {
       if (HeadLI != nullptr && LeafLI != nullptr) {
         if (HeadLI->getLoopDepth() < LeafLI->getLoopDepth())
-          SpeculateInnerToOuter = true;
+          speculateInnerToOuter = true;
       }
     }
 
-    if (HeadLI != LeafLI && !SpeculateInnerToOuter)
+    if (HeadLI != LeafLI && !speculateInnerToOuter)
       return true;
     return false;
   }
 
   // Removes scheduling regions which cannot/need-not be scheduled.
-  void pruneSchedulingRegions(PruneCriteriaFn PC);
+  virtual void pruneSchedulingRegions(PruneCriteriaFP PC);
 
   // Prefers scheduling regions with high branch probability.
-  void sortSchedulingRegions();
+  virtual void sortSchedulingRegions();
 
   bool isSuperblockLoop(MachineLoop *L);
-  bool isProfitableToScheduleHVX(MachineLoop *L);
-  bool isProfitableToScheduleHVX(MachineBasicBlock *MBB);
+  virtual bool isProfitableToScheduleHVX(MachineLoop *L);
+  virtual bool isProfitableToScheduleHVX(MachineBasicBlock *MBB);
 
-  void schedule() {
-    for (SchedulingRegion &SR : SchedulingRegions) {
-      [[maybe_unused]] unsigned CurrSpec = GlobalSpeculatedIns;
-      [[maybe_unused]] unsigned CurrPred = GlobalPredicatedIns;
-      globalPullup(SR);
-      LLVM_DEBUG(SR.dump(););
+protected:
+  // Member variables.
+  const HexagonTargetMachine *TM;
+  const HexagonInstrInfo *QII;
+  const HexagonRegisterInfo *TRI;
+  HexagonLiveVariables *HLV;
+  MachineFunction &MF;
+  MachineLoopInfo &MLI;
+
+  // Since we need to use analyze branch a lot. It is better to save the
+  // analyzeBranch information. Care, however, must be taken to update
+  // this object whenever a basic block is changed.
+  AnalyzeBranchInfo_t AnalyzeBranchInfo;
+  SchedulingRegions_t SchedulingRegions;
+  // Locations where more opportunities of packetization are possible.
+  SmallVector<MachineInstr *, 4> SpecPacketOpp;
+  // Set of bundles which have compound instructions. We need to generate
+  // compound because MCShuffler rejects bundles with five instructions.
+  SmallSetVector<MachineInstr *, 4> ToBeSqueezed;
+  // Ignore any post-sched opts on these MBBs.
+  SmallVector<MachineBasicBlock *, 1> IgnorePostSchedOpt;
+  // List of Speculated instructions inside each MBB (MBB is the destination)
+  PulledUpII SpeculatedIns;
+  // Global pull up from an MBB creates scope for local push-down.
+  // LocalMergePackCand keeps the list of MBBs from where MI was pulled-up.
+  SetVector<MachineBasicBlock *> LocalMergePackCand;
+  // Single block loops for HVX local pullup pass.
+  std::unordered_map<MachineBasicBlock *, float> ProfitableHVXBlocks;
+  unsigned GlobalSpeculatedIns;
+  unsigned GlobalPredicatedIns;
+  unsigned LocalPullups;
+  const unsigned SafetyBuffer;
+  // In case when MBBs are moved in between Jump and their targets.
+  int SafetyBufferDelta;
+  // Is HVX support enabled?
+  bool useHVXOps = false;
+  // Is HLX support enabled?
+  bool useHLXOps = false;
+  // Is target CPU TinyCore? TinyCore has reduced resources and different
+  // scheduling constraints compared to full Hexagon cores.
+  bool IsTinyCore = false;
+};
+
+class GreedyPullup : public GlobalScheduler {
+public:
+  GreedyPullup(const HexagonTargetMachine *tm, const HexagonInstrInfo *qii,
+               const HexagonRegisterInfo *tri, MachineFunction &mf,
+               MachineLoopInfo &mli, AliasAnalysis *aa,
+               const MachineBranchProbabilityInfo *mbpi,
+               HexagonLiveVariables *hlv)
+      : GlobalScheduler(tm, qii, tri, mf, mli, aa, mbpi, hlv) {}
+
+  void schedule() override {
+    for (SchedulingRegions_t::iterator SRI = SchedulingRegions.begin();
+         SRI != SchedulingRegions.end(); ++SRI) {
+      unsigned currSpec = GlobalSpeculatedIns;
+      unsigned currPred = GlobalPredicatedIns;
+      globalPullup(*SRI);
+      LLVM_DEBUG(SRI->dump(););
+      (void)currSpec;
+      (void)currPred;
       LLVM_DEBUG(
           dbgs() << "\n\nCurrent BB Global Pullup stats: Speculated Ins: "
-                 << GlobalSpeculatedIns - CurrSpec
-                 << ", Predicated Ins: " << GlobalPredicatedIns - CurrPred;);
+                 << GlobalSpeculatedIns - currSpec
+                 << ", Predicated Ins: " << GlobalPredicatedIns - currPred;);
     }
 
     MachineFunction::iterator MBBI = MF.begin();
@@ -607,7 +707,8 @@ public:
       while (MBBI != MF.end()) {
         LocalPullups = 0;
         if (!MBBI->empty() && // Empty elements in a scheduling region.
-            !is_contained(IgnorePostSchedOpt, &*MBBI)) { // Ignorable MBB?
+            std::find(IgnorePostSchedOpt.begin(), IgnorePostSchedOpt.end(),
+                      &*MBBI) == IgnorePostSchedOpt.end()) { // Ignorable MBB?
           localPullupHLX(&*MBBI);
           localPullup(&*MBBI);
           localPullupHVX(&*MBBI);
@@ -654,29 +755,29 @@ public:
   // RAW producers sharing a packet, one a .cur-able load) into \p DestBundle,
   // relocating the other producer via lastChanceGlobalPullup. Returns true if
   // the candidate was handled (moved); iterators are updated in place.
-  bool tryTwoLoadCurBypass(MIIterType &BI, MachineBasicBlock *SR,
+  bool tryTwoLoadCurBypass(MIIterType &BI, SchedulingRegion_t::SRAtom_t *SR,
                            MIInstIterType &DestBundle, MIIterType &SrcBundle,
-                           MIIterType &NextBI, bool IsNextBISrc,
+                           MIIterType &NextBI, bool isNextBISrc,
                            MIIterType &Next, MachineInstr *SrcMI,
                            SmallPtrSetImpl<MachineInstr *> &PulledUpSet);
-  void localPullupHVX(MachineBasicBlock *SR);
+  void localPullupHVX(SchedulingRegion_t::SRAtom_t *SR);
   // Shared local pullup engine used by localPullup (HVXMode=false) and
   // localPullupHVX (HVXMode=true).
-  void localPullupImpl(MachineBasicBlock *SR, bool HVXMode);
+  void localPullupImpl(SchedulingRegion_t::SRAtom_t *SR, bool HVXMode);
   // Pullup HLX instructions to eliminate copies inserted for
   // .new HLX store and .tmp HLX load
-  void localPullupHLX(MachineBasicBlock *SR);
-  void localPullupHLXLoadUses(MachineBasicBlock *SR, MachineInstr *HLXLoadMI,
-                              MachineInstr *HLXCopyMI);
-  void localPullupHLXStore(MachineBasicBlock *SR, MachineInstr *HLXStoreMI,
-                           MachineInstr *HLXCopyMI);
+  void localPullupHLX(SchedulingRegion_t::SRAtom_t *SR);
+  void localPullupHLXLoadUses(SchedulingRegion_t::SRAtom_t *SR,
+                              MachineInstr *HLXLoadMI, MachineInstr *HLXCopyMI);
+  void localPullupHLXStore(SchedulingRegion_t::SRAtom_t *SR,
+                           MachineInstr *HLXStoreMI, MachineInstr *HLXCopyMI);
   // Within an MBB
-  void localPullup(MachineBasicBlock *SR);
+  void localPullup(SchedulingRegion_t::SRAtom_t *SR);
   // Local push-down of MI into adjacent packets.
   bool mergePacketsAround(const SmallVectorImpl<MachineInstr *> &Candidates);
   bool mergePackets();
   // Across MBBs
-  void globalPullup(SchedulingRegion &SR);
+  void globalPullup(SchedulingRegion_t &SR);
   // Returns true if MI can be speculated (without predication)
   // from \p SrcBB to \p DstBB
   bool canMIBeSpeculated(MachineInstr *MI, MachineBasicBlock *SrcBB,
@@ -689,14 +790,14 @@ public:
                                  MachineBasicBlock *OtherBB,
                                  MIIterType &TargetPacket,
                                  unsigned ApproachNum);
-  bool preciousToSpeculate(const MachineInstr *MI,
-                           const MachineBasicBlock *SrcBB,
-                           const MachineBasicBlock *DstBB,
-                           const MachineBasicBlock *OtherBB) const;
-  bool preciousToPredicate(const MachineInstr *MI,
-                           const MachineBasicBlock *SrcBB,
-                           const MachineBasicBlock *DstBB,
-                           const MachineBasicBlock *OtherBB) const;
+  inline bool preciousToSpeculate(const MachineInstr *MI,
+                                  const MachineBasicBlock *SrcBB,
+                                  const MachineBasicBlock *DstBB,
+                                  const MachineBasicBlock *OtherBB) const;
+  inline bool preciousToPredicate(const MachineInstr *MI,
+                                  const MachineBasicBlock *SrcBB,
+                                  const MachineBasicBlock *DstBB,
+                                  const MachineBasicBlock *OtherBB) const;
 
   // Returns true if MI can be speculatively executed (with predication)
   // from \p SrcBB to \p DstBB
@@ -743,76 +844,36 @@ public:
   /// \return Dependency flags indicating type of dependencies found
   int dstDependence(MICInstIterType DestBeg, MICInstIterType DestEnd,
                     MICInstIterType MII, MICInstIterType &DepTrue,
-                    MICInstIterType &DepAnti, Register HLXUseReg = Register(),
+                    MICInstIterType &DepAnti, unsigned HLXUseReg = 0,
                     bool IsPullDown = false) const;
   // A more exhaustive dependence analysis for load bypass, more aggressive
   // moves, etc.  Used from the HVX local pullup.
   int dstDependence(MICInstIterType DestBeg, MICInstIterType DestEnd,
                     MICInstIterType MII,
-                    SmallVectorImpl<const MachineInstr *> &DepTrueVec,
-                    SmallVectorImpl<const MachineInstr *> &DepAntiVec,
-                    SmallVectorImpl<const MachineInstr *> &DepOutputVec,
-                    SmallVectorImpl<Register> *Regs = nullptr) const;
+                    std::vector<const MachineInstr *> &DepTrueVec,
+                    std::vector<const MachineInstr *> &DepAntiVec,
+                    std::vector<const MachineInstr *> &DepOutputVec,
+                    std::vector<unsigned> *Regs = nullptr) const;
   // Dependence within the same packet [SrcBeg, SrcEnd).
   int srcDependence(MIInstIterType SrcBeg, MIInstIterType SrcEnd,
                     MIInstIterType RMII,
                     SmallSetVector<MachineInstr *, 4> *DepSet = nullptr) const;
   bool singleTrueDep(MICInstIterType SrcBeg, MICInstIterType SrcEnd,
-                     MICInstIterType MII, Register &Reg) const;
+                     MICInstIterType MII, unsigned &Reg) const;
   bool lastChanceGlobalPullup(MIInstIterType &BundleHead,
                               MIInstIterType InstrToMove,
                               const MachineInstr *LoadBypassCand = nullptr);
   bool isLoopInvariant(MachineInstr &MI);
   MachineInstr *isLastChanceGlobalPullupCand(const MachineInstr *MI);
-
-protected:
-  // Member variables.
-  const HexagonTargetMachine *TM;
-  const HexagonInstrInfo *QII;
-  const HexagonRegisterInfo *TRI;
-  HexagonLiveVariables *HLV;
-  MachineFunction &MF;
-  MachineLoopInfo &MLI;
-
-  // Since we need to use analyze branch a lot. It is better to save the
-  // analyzeBranch information. Care, however, must be taken to update
-  // this object whenever a basic block is changed.
-  BranchInfoMap AnalyzeBranchInfo;
-  SchedulingRegionList SchedulingRegions;
-  // Locations where more opportunities of packetization are possible.
-  SmallVector<MachineInstr *, 4> SpecPacketOpp;
-  // Set of bundles which have compound instructions. We need to generate
-  // compound because MCShuffler rejects bundles with five instructions.
-  SmallSetVector<MachineInstr *, 4> ToBeSqueezed;
-  // Ignore any post-sched opts on these MBBs.
-  SmallVector<MachineBasicBlock *, 1> IgnorePostSchedOpt;
-  // List of Speculated instructions inside each MBB (MBB is the destination)
-  PulledUpMap SpeculatedIns;
-  // Global pull up from an MBB creates scope for local push-down.
-  // LocalMergePackCand keeps the list of MBBs from where MI was pulled-up.
-  SetVector<MachineBasicBlock *> LocalMergePackCand;
-  // Single block loops for HVX local pullup pass.
-  DenseMap<MachineBasicBlock *, float> ProfitableHVXBlocks;
-  unsigned GlobalSpeculatedIns;
-  unsigned GlobalPredicatedIns;
-  unsigned LocalPullups;
-  const unsigned SafetyBuffer;
-  // In case when MBBs are moved in between Jump and their targets.
-  int SafetyBufferDelta;
-  // Is HVX support enabled?
-  bool UseHVXOps = false;
-  // Is HLX support enabled?
-  bool UseHLXOps = false;
-  // Is target CPU TinyCore? TinyCore has reduced resources and different
-  // scheduling constraints compared to full Hexagon cores.
-  bool IsTinyCore = false;
 };
 
 class HexagonGlobalSchedulerV2 : public MachineFunctionPass {
 public:
   static char ID;
 
-  HexagonGlobalSchedulerV2() : MachineFunctionPass(ID) {}
+  HexagonGlobalSchedulerV2() : MachineFunctionPass(ID), GS(nullptr) {
+    initializeHexagonGlobalSchedulerV2Pass(*PassRegistry::getPassRegistry());
+  }
 
   StringRef getPassName() const override {
     return "Hexagon Global Scheduler V2";
@@ -826,17 +887,16 @@ public:
     MachineFunctionPass::getAnalysisUsage(AU);
   }
 
-  MachineFunctionProperties getRequiredProperties() const override {
-    return MachineFunctionProperties().setNoVRegs();
-  }
-
   bool runOnMachineFunction(MachineFunction &MF) override;
 
 private:
+  // Generates control flow by removing 3 way branching.
+  inline void generateCFG(MachineFunction &MF);
+
   // Run the machine verifier when -verify-global-sched is set.
-  bool verifyMachineFunction(MachineFunction &MF, StringRef Msg) {
+  bool verifyMachineFunction(MachineFunction &MF, StringRef msg) {
     if (VerifyGlobalSched)
-      MF.verify(this, Msg.data());
+      MF.verify(this, msg.data());
     return true;
   }
 
@@ -851,19 +911,13 @@ char HexagonGlobalSchedulerV2::ID = 0;
 
 } // namespace
 
-INITIALIZE_PASS_BEGIN(HexagonGlobalSchedulerV2, "global-schedV2",
-                      "Hexagon Global Scheduler V2", false, false)
-INITIALIZE_PASS_DEPENDENCY(AAResultsWrapperPass)
-INITIALIZE_PASS_DEPENDENCY(HexagonLiveVariables)
-INITIALIZE_PASS_DEPENDENCY(MachineBranchProbabilityInfoWrapperPass)
-INITIALIZE_PASS_DEPENDENCY(MachineLoopInfoWrapperPass)
-INITIALIZE_PASS_END(HexagonGlobalSchedulerV2, "global-schedV2",
-                    "Hexagon Global Scheduler V2", false, false)
+INITIALIZE_PASS(HexagonGlobalSchedulerV2, "global-schedV2",
+                "Hexagon Global Scheduler V2", false, false)
 
 //===----------------------------------------------------------------------===//
 //                    static/inline Functions
 //===----------------------------------------------------------------------===//
-static bool isSchedBarrier(const MachineInstr *MI) {
+static inline bool isSchedBarrier(const MachineInstr *MI) {
   return MI->getOpcode() == Hexagon::Y2_barrier;
 }
 
@@ -876,10 +930,11 @@ bool GlobalScheduler::isProfitableToScheduleHVX(MachineBasicBlock *MBB) {
     return It->second > HVXSchedProfitRatio;
 
   unsigned NumHVXInst = 0, NumTotalInst = 0;
-  for (const MachineInstr &MI : MBB->instrs()) {
-    if (MI.isBundle())
+  for (MIInstIterType II = MBB->instr_begin(), End = MBB->instr_end();
+       II != End; ++II) {
+    if (II->isBundle())
       continue;
-    if (QII->isHVXVec(MI))
+    if (QII->isHVXVec(*II))
       ++NumHVXInst;
     ++NumTotalInst;
   }
@@ -904,7 +959,7 @@ bool GlobalScheduler::isProfitableToScheduleHVX(MachineLoop *L) {
 // We allow single block innermost loops to be a part of the superblock to
 // attempt to schedule them,
 bool GlobalScheduler::isSuperblockLoop(MachineLoop *L) {
-  if (!EnableSingleLoopSuperblock || !UseHVXOps ||
+  if (!EnableSingleLoopSuperblock || !useHVXOps ||
       DisableHVXLocalPullupAndSuperblock)
     return false;
   if (!L || L->getNumBlocks() != 1 || !L->isInnermost())
@@ -982,24 +1037,25 @@ bool GlobalScheduler::shouldNotBeCrossed(const MachineInstr *MI,
   return QII->areMemAccessesDependent(AA, MI, ToMove);
 }
 
-static SmallVector<const MachineOperand *, 4>
+static std::vector<const MachineOperand *>
 collectRegmaskMOs(const MachineBasicBlock &MBB) {
-  SmallVector<const MachineOperand *, 4> RegmaskMOs;
-  for (const MachineInstr &MI : MBB.instrs()) {
-    if (MI.isBundle() || MI.isDebugInstr())
+  std::vector<const MachineOperand *> regmaskMOs;
+  for (MICInstIterType II = MBB.instr_begin(), End = MBB.instr_end(); II != End;
+       ++II) {
+    if (II->isBundle() || II->isDebugInstr())
       continue;
-    for (auto &MO : MI.operands())
+    for (auto &MO : II->operands())
       if (MO.isRegMask())
-        RegmaskMOs.push_back(&MO);
+        regmaskMOs.push_back(&MO);
   }
-  return RegmaskMOs;
+  return regmaskMOs;
 }
 
 // Check if MI is invariant in a single-block loop.
 // 1) All its uses are loop invariant
 // 2) It's not redefined
 // Call-clobbered registers are found from the regmask operands in the block.
-bool GlobalScheduler::isLoopInvariant(MachineInstr &MI) {
+bool GreedyPullup::isLoopInvariant(MachineInstr &MI) {
   auto *MBB = MI.getParent();
   MachineLoop *Loop = MLI.getLoopFor(MBB);
   if (!Loop)
@@ -1011,7 +1067,7 @@ bool GlobalScheduler::isLoopInvariant(MachineInstr &MI) {
   for (const MachineOperand &MO : MI.operands()) {
     if (!MO.isReg())
       continue;
-    Register Op = MO.getReg();
+    unsigned Op = MO.getReg();
     if (MO.isUse()) {
       if (HLV->isDefinedWithin(MBB->instr_begin(), MBB->instr_end(), Op,
                                DefUseR))
@@ -1030,9 +1086,9 @@ bool GlobalScheduler::isLoopInvariant(MachineInstr &MI) {
             return false;
       }
     }
-    auto RegmaskMOs = collectRegmaskMOs(*MBB);
-    for (auto *RegmaskMO : RegmaskMOs)
-      if (RegmaskMO->clobbersPhysReg(Op))
+    auto regmaskMOs = collectRegmaskMOs(*MBB);
+    for (auto *MO : regmaskMOs)
+      if (MO->clobbersPhysReg(Op))
         return false;
   }
   return true;
@@ -1076,11 +1132,11 @@ updateBundle(MachineInstr *BundleHead, const HexagonInstrInfo *QII,
 }
 
 // When MI is removed from a two-instruction bundle, the other instruction
-// becomes unbundled.  Return it in SingleInstr.
+// becomes unbundled.  Return it in singleInstr.
 static MachineInstr *
 removeMI(MachineInstr *MI, const HexagonInstrInfo *QII,
          SmallVectorImpl<MachineInstr *> *SpecPacketOpp = nullptr,
-         MachineInstr **SingleInstr = nullptr) {
+         MachineInstr **singleInstr = nullptr) {
   MachineInstr *NewSingleInstr = nullptr;
   MachineInstr *MIP = nullptr;
   if (MI->isBundled()) {
@@ -1090,15 +1146,15 @@ removeMI(MachineInstr *MI, const HexagonInstrInfo *QII,
   } else
     MIP = MI->removeFromParent();
 
-  if (SingleInstr)
-    *SingleInstr = NewSingleInstr;
+  if (singleInstr)
+    *singleInstr = NewSingleInstr;
   return MIP;
 }
 
 // TODO: Preprocess the MachineFunction to collect these
 // information so that we don't have to loop over and over again.
 // Use analyzebranch data (the cond vector)
-static bool endloopAfterMI(MachineBasicBlock::instr_iterator MII,
+inline bool endloopAfterMI(MachineBasicBlock::instr_iterator MII,
                            MachineBasicBlock *MBB) {
   while (MII != MBB->instr_end()) {
     if ((MII->getOpcode() == Hexagon::ENDLOOP0) ||
@@ -1112,9 +1168,11 @@ static bool endloopAfterMI(MachineBasicBlock::instr_iterator MII,
 static void transferLiveIns(const MachineBasicBlock *From,
                             MachineBasicBlock *To) {
   // Update liveins all at once.
-  for (const MachineBasicBlock::RegisterMaskPair &LI : From->liveins())
-    if (!To->isLiveIn(LI.PhysReg))
-      To->addLiveIn(LI);
+  for (MachineBasicBlock::livein_iterator it = From->livein_begin();
+       it != From->livein_end(); ++it) {
+    if (!To->isLiveIn((*it).PhysReg))
+      To->addLiveIn(*it);
+  }
 }
 
 // Returns true if Iter is a barrier and if there are other barriers
@@ -1146,8 +1204,12 @@ static bool isEmptyBlock(MachineBasicBlock *MBB) {
   if (MBB->isEHPad() || MBB->hasAddressTaken() || MBB->pred_size() != 1 ||
       MBB->succ_empty())
     return false;
-  return llvm::all_of(*MBB,
-                      [](const MachineInstr &MI) { return MI.isDebugInstr(); });
+  for (MachineBasicBlock::iterator MBBI = MBB->begin(), MBBE = MBB->end();
+       MBBI != MBBE; ++MBBI) {
+    if (!MBBI->isDebugInstr())
+      return false;
+  }
+  return true;
 }
 
 // When the DstBB does not contain SrcMI, start from the end.
@@ -1180,10 +1242,10 @@ bool GlobalScheduler::ABI::analyzeBranch(MachineBasicBlock *MBB,
     // Only the last element can be a conditional branching instruction.
     SmallVector<MachineInstr *, 2> Jumpers = QII->getBranchingInstrs(*MBB);
     if (!Jumpers.empty() && ((MBB->succ_size() == 2) || PostSched)) {
-      unsigned JumpersSize = Jumpers.size();
-      assert((JumpersSize == 1) || (JumpersSize == 2));
+      unsigned jumpers_size = Jumpers.size();
+      assert((jumpers_size == 1) || (jumpers_size == 2));
       FirstTerm = Jumpers.back();
-      if (JumpersSize == 2)
+      if (jumpers_size == 2)
         SecondTerm = Jumpers[0];
       if (MBB->succ_size() == 2) {
         FBB = *MBB->succ_begin();
@@ -1224,7 +1286,7 @@ bool GlobalScheduler::branchesInBetweenMBB(MIInstIterType MII,
 }
 
 bool GlobalScheduler::splitMBBAt(MIInstIterType MII, MachineBasicBlock *MBB) {
-  MachineBasicBlock *OrigTBB = nullptr, *OrigFBB = nullptr;
+  MachineBasicBlock *OrigTBB = NULL, *OrigFBB = NULL;
   SmallVector<MachineOperand, 4> OrigCond;
 
   // Not storing analyzeBranch info here because this will be stale soon.
@@ -1241,15 +1303,20 @@ bool GlobalScheduler::splitMBBAt(MIInstIterType MII, MachineBasicBlock *MBB) {
     OrigFBB = Succ1;
   }
 
-  const BasicBlock *IRBlock = MBB->getBasicBlock();
-  MachineBasicBlock *NewBlock = MF.CreateMachineBasicBlock(IRBlock);
+  const BasicBlock *IR_Block = MBB->getBasicBlock();
+  MachineFunction *MF = MBB->getParent();
+  MachineBasicBlock *NewBlock = MF->CreateMachineBasicBlock(IR_Block);
   MachineFunction::iterator MBBI = MBB->getIterator();
 
-  MF.insert(++MBBI, NewBlock);
+  MF->insert(++MBBI, NewBlock);
   NewBlock->splice(NewBlock->end(), MBB, MII, MBB->end());
 
-  [[maybe_unused]] MachineBasicBlock *FirstTBB = nullptr, *FirstFBB = nullptr;
-  [[maybe_unused]] SmallVector<MachineOperand, 4> FirstCond;
+  MachineBasicBlock *FirstTBB = NULL, *FirstFBB = NULL;
+  SmallVector<MachineOperand, 4> FirstCond;
+
+  (void)FirstTBB;
+  (void)FirstFBB;
+  (void)FirstCond;
   assert(!QII->analyzeBranch(*MBB, FirstTBB, FirstFBB, FirstCond, false));
 
   MBB->removeSuccessor(OrigFBB);
@@ -1264,7 +1331,7 @@ bool GlobalScheduler::splitMBBAt(MIInstIterType MII, MachineBasicBlock *MBB) {
 // with direct branching instructions.
 // Also, performs a small optimization of removing branches to immediate succ.
 // TODO: Some useful CFG optimizations can be done here to aid in scheduling.
-void GlobalScheduler::generateCFG() {
+void GlobalScheduler::generateCFG(MachineFunction &MF) {
   MachineFunction::iterator MBBI = MF.begin();
   while (MBBI != MF.end()) {
     MachineBasicBlock *MBB = &*MBBI;
@@ -1274,7 +1341,7 @@ void GlobalScheduler::generateCFG() {
       ++MII; // As MI might be removed.
       if (branchesInBetweenMBB(MI->getIterator(), MBB)) {
         // Splitting the MBB at MII.
-        LLVM_DEBUG(dbgs() << "\nSplitting the " << printMBBReference(*MBB)
+        LLVM_DEBUG(dbgs() << "\nSplitting the MBB#" << MBB->getNumber()
                           << " at: ";
                    MI->dump());
         if (!splitMBBAt(std::next(MI->getIterator()), MBB))
@@ -1320,8 +1387,8 @@ bool GlobalScheduler::makeAsLayoutSuccessor(MachineBasicBlock *BB1,
     return false;
   if (QII->isPredicated(*Jumpers[0]))
     return false;
-  LLVM_DEBUG(dbgs() << "\nMaking " << printMBBReference(*BB2)
-                    << " as LayoutSuccessor of " << printMBBReference(*BB1););
+  LLVM_DEBUG(dbgs() << "\nMaking MBB#" << BB2->getNumber()
+                    << " as LayoutSuccessor of " << BB1->getNumber(););
   MachineFunction::iterator BB1LS = BB1->getIterator();
   ++BB1LS; // Current layout successor of BB1
   if (BB1LS != MF.end()) {
@@ -1358,12 +1425,13 @@ bool GlobalScheduler::removeRedundantBranches(MachineBasicBlock *MBB,
                                               MachineInstr *SecondTerm) {
   bool Analyzed = false;
   LLVM_DEBUG(dbgs() << "\n[removeRedundantBranches]");
-  MachineInstr *Head = nullptr, *ToErase = nullptr;
+  MachineInstr *Head = NULL, *ToErase = NULL;
   if (!FBB && (FirstTerm->getOpcode() == Hexagon::J2_jump) &&
       MBB->isLayoutSuccessor(TBB)) {
     // Jmp layout_succ_basic_block <-- Remove
-    LLVM_DEBUG(dbgs() << "\nRemoving Uncond. jump to the layout successor in "
-                      << printMBBReference(*MBB));
+    LLVM_DEBUG(
+        dbgs() << "\nRemoving Uncond. jump to the layout successor in BB#"
+               << MBB->getNumber());
     ToErase = FirstTerm;
   } else if (SecondTerm && (TBB == FBB) &&
              (SecondTerm->getOpcode() == Hexagon::J2_jump)) {
@@ -1377,8 +1445,8 @@ bool GlobalScheduler::removeRedundantBranches(MachineBasicBlock *MBB,
         SecondTerm->getIterator();
     if (++FirstTermIter == SecondTermIter &&
         !QII->isCompoundBranchInstr(*FirstTerm)) {
-      LLVM_DEBUG(dbgs() << "\nRemoving multiple branching to same target in "
-                        << printMBBReference(*MBB));
+      LLVM_DEBUG(dbgs() << "\nRemoving multiple branching to same target in BB#"
+                        << MBB->getNumber());
       // TODO: This might make the `p' register assignment instruction dead.
       // and can be removed.
       ToErase = FirstTerm;
@@ -1387,8 +1455,8 @@ bool GlobalScheduler::removeRedundantBranches(MachineBasicBlock *MBB,
              FBB && MBB->isLayoutSuccessor(FBB)) {
     // Jmp_c t1
     // Jmp layout_succ_basic_block <-- Remove
-    LLVM_DEBUG(dbgs() << "\nRemoving fall through branch in "
-                      << printMBBReference(*MBB));
+    LLVM_DEBUG(dbgs() << "\nRemoving fall through branch in BB#"
+                      << MBB->getNumber());
     ToErase = SecondTerm;
   } else if (!SecondTerm && !FirstTerm->isUnconditionalBranch() &&
              MBB->isLayoutSuccessor(TBB)) {
@@ -1506,8 +1574,7 @@ MachineBasicBlock *GlobalScheduler::optimizeBranches(MachineBasicBlock *MBB,
                                                      MachineBasicBlock *FBB) {
   LLVM_DEBUG(dbgs() << "\n[optimizeBranches]");
   if ((TBB == MBB) || (FBB == MBB))
-    LLVM_DEBUG(dbgs() << "Cannot deal with loops in "
-                      << printMBBReference(*MBB););
+    LLVM_DEBUG(dbgs() << "Cannot deal with loops in BB#" << MBB->getNumber(););
 
   // { if(p) jump t1; }
   // t1: { jump t2; }
@@ -1520,7 +1587,7 @@ MachineBasicBlock *GlobalScheduler::optimizeBranches(MachineBasicBlock *MBB,
       MachineBasicBlock *NewTarget = TBBMIb->getOperand(0).getMBB();
       if (TBB->hasAddressTaken() || TBB->isEHPad() ||
           TBB == NewTarget /*Infinite loop*/ || (TBB->pred_size() != 1))
-        return nullptr;
+        return NULL;
 
       LLVM_DEBUG(dbgs() << "\nSuboptimal branching in TBB");
       // Check if the jump in the last instruction is within range.
@@ -1529,7 +1596,7 @@ MachineBasicBlock *GlobalScheduler::optimizeBranches(MachineBasicBlock *MBB,
       if (!QII->isJumpWithinBranchRange(*FirstTerm, Distance)) {
         LLVM_DEBUG(dbgs() << "\nUnconditional jump target:" << Distance
                           << " out of range.");
-        return nullptr;
+        return NULL;
       }
       MBB->ReplaceUsesOfBlockWith(TBB, NewTarget);
       // TBB has only one successor since only one J2_jump instr.
@@ -1541,10 +1608,10 @@ MachineBasicBlock *GlobalScheduler::optimizeBranches(MachineBasicBlock *MBB,
       SmallVector<MachineOperand, 4> PredCond;
       QII->findInstrPredicate(FirstTerm, PredCond);
       if (PredCond.empty())
-        return nullptr;
+        return NULL;
       unsigned Opcode = TBBMIb->getOpcode();
       if ((Opcode != Hexagon::PS_jmpret) && (Opcode != Hexagon::L4_return))
-        return nullptr;
+        return NULL;
       MachineInstr *NewMI = FirstTerm;
       bool NeedToNewify = QII->isPredicatedNew(*NewMI);
       // Since return instructions execute only in slot 0.
@@ -1556,15 +1623,15 @@ MachineBasicBlock *GlobalScheduler::optimizeBranches(MachineBasicBlock *MBB,
         if (QII->nonDbgBundleSize(*getBundleStart(It)) > 2)
           return nullptr;
       }
-      int Rem = NewMI->getNumOperands() - 1;
-      while (Rem >= 0) // Removing from back is faster.
-        NewMI->removeOperand(Rem--);
+      int rem = NewMI->getNumOperands() - 1;
+      while (rem >= 0) // Removing from back is faster.
+        NewMI->removeOperand(rem--);
       const MachineInstr *MI2Clone = TBBMIb;
       NewMI->setDesc(QII->get(MI2Clone->getOpcode()));
       unsigned NumOps = MI2Clone->getNumOperands();
-      unsigned Add = 0;
-      while (Add < NumOps)
-        NewMI->addOperand(MI2Clone->getOperand(Add++));
+      unsigned add = 0;
+      while (add < NumOps)
+        NewMI->addOperand(MI2Clone->getOperand(add++));
       if (!QII->PredicateInstruction(*NewMI, PredCond))
         llvm_unreachable("Instruction should have been predicable");
       if (NeedToNewify) {
@@ -1577,7 +1644,7 @@ MachineBasicBlock *GlobalScheduler::optimizeBranches(MachineBasicBlock *MBB,
           !TBB->hasAddressTaken() && TBB->pred_empty() && TBB->succ_empty())
         return TBB;
     }
-    return nullptr;
+    return NULL;
   }
   // { if(p) jump t1; } may contain more instructions
   // { jump t2; } --only one instruction
@@ -1593,9 +1660,9 @@ MachineBasicBlock *GlobalScheduler::optimizeBranches(MachineBasicBlock *MBB,
       MachineBasicBlock *NewTarget = FBBMIb->getOperand(0).getMBB();
       if (FBB->hasAddressTaken() || FBB->isEHPad() ||
           (FBB == NewTarget /*Infinite loop*/) || (FBB->pred_size() != 1))
-        return nullptr;
+        return NULL;
       if (!FBB->isLayoutSuccessor(TBB) && !makeAsLayoutSuccessor(FBB, TBB))
-        return nullptr;
+        return NULL;
       assert(FBB->isLayoutSuccessor(TBB));
       LLVM_DEBUG(dbgs() << "\nSuboptimal branching in FBB");
       // Check if the jump in the last instruction is within range.
@@ -1605,10 +1672,10 @@ MachineBasicBlock *GlobalScheduler::optimizeBranches(MachineBasicBlock *MBB,
       if (!QII->isJumpWithinBranchRange(*FirstTerm, Distance)) {
         LLVM_DEBUG(dbgs() << "\nUnconditional jump target:" << Distance
                           << " out of range.");
-        return nullptr;
+        return NULL;
       }
       if (!QII->invertAndChangeJumpTarget(*FirstTerm, NewTarget))
-        return nullptr;
+        return NULL;
       LLVM_DEBUG(dbgs() << "\nNew instruction:"; FirstTerm->dump(););
       MBB->ReplaceUsesOfBlockWith(FBB, NewTarget);
       FBB->removeSuccessor(FBB->succ_begin());
@@ -1616,7 +1683,7 @@ MachineBasicBlock *GlobalScheduler::optimizeBranches(MachineBasicBlock *MBB,
       return FBB;
     }
   }
-  return nullptr;
+  return NULL;
 }
 
 void GlobalScheduler::performExposedOptimizations() {
@@ -1627,9 +1694,11 @@ void GlobalScheduler::performExposedOptimizations() {
     ++MBBI; // MBB might be removed so incrementing early.
     // Empty BBs.
     if (isEmptyBlock(MBB)) {
-      for (MachineBasicBlock *Pred : MBB->predecessors())
-        if (AnalyzeBranchInfo.hasABInfo(Pred))
-          AnalyzeBranchInfo.invalidate(Pred);
+      for (MachineBasicBlock::pred_iterator pi = MBB->pred_begin(),
+                                            pe = MBB->pred_end();
+           pi != pe; ++pi)
+        if (AnalyzeBranchInfo.hasABInfo(*pi))
+          AnalyzeBranchInfo.invalidate(*pi);
 
       if (AnalyzeBranchInfo.hasABInfo(MBB))
         AnalyzeBranchInfo.invalidate(MBB);
@@ -1639,27 +1708,26 @@ void GlobalScheduler::performExposedOptimizations() {
   for (MBBI = MF.begin(); MBBI != MF.end();) {
     MachineBasicBlock *MBB = &*MBBI;
     ++MBBI; // MBB might be removed so incrementing early.
-    LLVM_DEBUG(dbgs() << "\nOptimizing Branches in "
-                      << printMBBReference(*MBB););
+    LLVM_DEBUG(dbgs() << "\nOptimizing Branches in MBB#" << MBB->getNumber(););
     // Don't perform optimizations on these MBBs.
-    if (is_contained(IgnorePostSchedOpt, MBB))
+    if (std::find(IgnorePostSchedOpt.begin(), IgnorePostSchedOpt.end(), MBB) !=
+        IgnorePostSchedOpt.end())
       continue;
     // Branch Optimizations.
-    ABI &Abi = AnalyzeBranchInfo.getOrCreate(MBB, QII, true);
-    if (!Abi.AnalysisValid)
+    ABI &abi = AnalyzeBranchInfo.getOrCreate(MBB, QII, true);
+    if (!abi.AnalysisValid)
       continue;
-    MachineBasicBlock *TBB = Abi.TBB, *FBB = Abi.FBB;
-    MachineInstr *FirstTerm = Abi.FirstTerm, *SecondTerm = Abi.SecondTerm;
+    MachineBasicBlock *TBB = abi.TBB, *FBB = abi.FBB;
+    MachineInstr *FirstTerm = abi.FirstTerm, *SecondTerm = abi.SecondTerm;
 
     // If there are two jump instructions then see if one can be removed.
     if (TBB && FirstTerm &&
         removeRedundantBranches(MBB, TBB, FirstTerm, FBB, SecondTerm)) {
-      LLVM_DEBUG(dbgs() << "\nRemoved redundant branches in "
-                        << printMBBReference(*MBB););
+      LLVM_DEBUG(dbgs() << "\nRemoved redundant branches in BB#"
+                        << MBB->getNumber(););
     } else if (FirstTerm && SecondTerm &&
                optimizeDualJumps(MBB, TBB, FirstTerm, FBB, SecondTerm)) {
-      LLVM_DEBUG(dbgs() << "\nRemoved dual jumps in "
-                        << printMBBReference(*MBB););
+      LLVM_DEBUG(dbgs() << "\nRemoved dual jumps in BB#" << MBB->getNumber(););
     } else if (TBB && FBB && FirstTerm && !SecondTerm) {
       MachineBasicBlock *BBToErase = optimizeBranches(MBB, TBB, FirstTerm, FBB);
       if (BBToErase) {
@@ -1671,8 +1739,7 @@ void GlobalScheduler::performExposedOptimizations() {
         // Also, this enables removal of branches which might
         // be redundant as a result of removing BBToErase.
         MBBI = MF.begin();
-        LLVM_DEBUG(dbgs() << "\nOptimized jump from "
-                          << printMBBReference(*MBB));
+        LLVM_DEBUG(dbgs() << "\nOptimized jump from BB#" << MBB->getNumber());
       }
     }
     // We know that MBB was analyzed.
@@ -1689,7 +1756,7 @@ void GlobalScheduler::performExposedOptimizations() {
 // 3. MBB with more than one predecessor:
 //    - Will always be (if at all) the HEAD of the scheduling region.
 // TODO: Use the dominator tree to construct regions.
-void GlobalScheduler::formSchedulingRegions() {
+void GlobalScheduler::formSchedulingRegions(MachineFunction &MF) {
   MachineFunction::iterator MBBI = MF.begin();
   // Populate the HEADs of scheduling regions.
   // We don't want to handle MBBs with >2 successors. This lets us
@@ -1699,7 +1766,7 @@ void GlobalScheduler::formSchedulingRegions() {
     unsigned MBBSuccSize = MBBI->succ_size();
     if (((MBBPredSize > 1) && ((MBBSuccSize == 1) || (MBBSuccSize == 2))) ||
         (MBBSuccSize == 2)) {
-      SchedulingRegion SR;
+      SchedulingRegion_t SR;
       SR.addSRMember(&*MBBI);
       SchedulingRegions.push_back(SR);
       // Push two HEADs so that two scheduling regions can be created.
@@ -1710,13 +1777,13 @@ void GlobalScheduler::formSchedulingRegions() {
     ++MBBI;
   }
   // For each HEAD, populate corresponding scheduling region.
-  SchedulingRegionList::iterator SRI = SchedulingRegions.begin();
-  SchedulingRegionList::iterator SRIPrev = SchedulingRegions.end();
+  SchedulingRegions_t::iterator SRI = SchedulingRegions.begin();
+  SchedulingRegions_t::iterator SRIPrev = SchedulingRegions.end();
   LLVM_DEBUG(dbgs() << "\nConstructing Scheduling Region for HEADs at";);
   while (SRI != SchedulingRegions.end()) {
     MachineBasicBlock *RegHead = SRI->Members[0];
     assert(RegHead);
-    LLVM_DEBUG(dbgs() << " " << printMBBReference(*RegHead););
+    LLVM_DEBUG(dbgs() << " BB#" << RegHead->getNumber(););
     MachineBasicBlock::succ_iterator MBBSucc = RegHead->succ_begin();
     // In case of multiple entries, the first HEAD will have the first succ.
     // in its region.
@@ -1748,27 +1815,32 @@ void GlobalScheduler::formSchedulingRegions() {
   }
 }
 
-void GlobalScheduler::pruneSchedulingRegions(PruneCriteriaFn PC) {
+void GlobalScheduler::pruneSchedulingRegions(PruneCriteriaFP PC) {
   LLVM_DEBUG(dbgs() << "\nErasing Scheduling Region with HEAD at";);
-  llvm::erase_if(SchedulingRegions, [&](SchedulingRegion &SR) {
-    if (!(this->*PC)(SR))
-      return false;
-    LLVM_DEBUG(dbgs() << "\t" << printMBBReference(*SR.Members[0]));
-    return true;
-  });
+  for (SchedulingRegions_t::iterator SRI = SchedulingRegions.begin();
+       SRI != SchedulingRegions.end();) {
+    if ((this->*PC)(*SRI)) {
+      LLVM_DEBUG(dbgs() << "\tBB#" << SRI->Members[0]->getNumber());
+      SRI = SchedulingRegions.erase(SRI);
+    } else {
+      ++SRI;
+    }
+  }
 }
 
 void GlobalScheduler::sortSchedulingRegions() {
-  for (SchedulingRegion &SR : SchedulingRegions) {
+  for (SchedulingRegions_t::iterator SRI = SchedulingRegions.begin();
+       SRI != SchedulingRegions.end(); ++SRI) {
+    SchedulingRegion_t &SR = *SRI;
     // The EdgeProb of a scheduling region is the same as the edge prob.
     // of the first two MBBs.
     SR.EdgeProb = MBPI->getEdgeProbability(SR.Members[0], SR.Members[1]);
     if (SR.EdgeProb.getCompl() == SR.EdgeProb) { // N = D/2;
-      ABI &Abi = AnalyzeBranchInfo.getOrCreate(SR.Members[0], QII);
-      if (!Abi.AnalysisValid)
+      ABI &abi = AnalyzeBranchInfo.getOrCreate(SR.Members[0], QII);
+      if (!abi.AnalysisValid)
         continue;
       // Increase the probability of TBB.
-      if (Abi.TBB == SR.Members[1])
+      if (abi.TBB == SR.Members[1])
         SR.EdgeProb = BranchProbability(2, 3); // N = 2D/3
       else
         SR.EdgeProb = BranchProbability(1, 3); // N = D/3
@@ -1778,7 +1850,7 @@ void GlobalScheduler::sortSchedulingRegions() {
   }
   // Sort in the decreasing order of edge probabilities.
   llvm::stable_sort(SchedulingRegions,
-                    std::greater<SchedulingRegionList::value_type>());
+                    std::greater<SchedulingRegions_t::value_type>());
 }
 
 MachineBasicBlock::iterator
@@ -1814,7 +1886,7 @@ bool GlobalScheduler::isLegalToPacketizeWith(MIIterType DestPack,
   // For all MIs in DestPack call isLegalToPacketizeTogetherMI.
   MIInstIterType BI = (&*DestPack)->getIterator();
   MachineBasicBlock *MBB = BI->getParent();
-  const MachineInstr *BranchMI = nullptr;
+  const MachineInstr *BranchMI = NULL;
   // skipping the bundle header.
   for (++BI; (BI != MBB->instr_end()) && BI->isInsideBundle(); ++BI) {
     // Remember the branch; its target may need a constant extender (below).
@@ -1828,12 +1900,13 @@ bool GlobalScheduler::isLegalToPacketizeWith(MIIterType DestPack,
   // When there is only one slot left we want to check if there's a
   // scope for const-extender.
   if ((NumI >= (HEXAGON_PACKET_SIZE - 1)) && BranchMI &&
-      (DisableHVXLocalPullupAndSuperblock || !UseHVXOps ||
+      (DisableHVXLocalPullupAndSuperblock || !useHVXOps ||
        !QII->isEndLoopN(BranchMI->getOpcode()))) {
-    for (const MachineOperand &MO : BranchMI->operands()) {
+    for (unsigned i = 0; i < BranchMI->getNumOperands(); ++i) {
+      const MachineOperand &MO = BranchMI->getOperand(i);
       if (MO.isMBB()) {
-        unsigned Dist = HLV->getDistanceBetween(MBB, MO.getMBB());
-        if (!QII->isJumpWithinBranchRange(*BranchMI, Dist + SafetyBuffer)) {
+        unsigned dist = HLV->getDistanceBetween(MBB, MO.getMBB());
+        if (!QII->isJumpWithinBranchRange(*BranchMI, dist + SafetyBuffer)) {
           LLVM_DEBUG(dbgs() << "\nBranch might be constant extended later";);
           return false;
         }
@@ -1873,8 +1946,8 @@ bool GlobalScheduler::isLegalToPacketizeTogetherMI(MachineInstr *BI,
       return false;
     }
     // loopN cannot be pulled too far.
-    unsigned Dist = HLV->getDistanceBetween(MBB, MI->getOperand(0).getMBB());
-    if (!QII->isJumpWithinBranchRange(*MI, Dist + SafetyBuffer)) {
+    unsigned dist = HLV->getDistanceBetween(MBB, MI->getOperand(0).getMBB());
+    if (!QII->isJumpWithinBranchRange(*MI, dist + SafetyBuffer)) {
       LLVM_DEBUG(dbgs() << "\nLoopN cannot be pulled too far";);
       return false;
     }
@@ -1927,7 +2000,7 @@ MachineInstr *GlobalScheduler::generateCompoundIfPossible(MIInstIterType MII,
                                                           MIInstIterType &GA,
                                                           MIInstIterType &GB) {
   assert(MII->isBundle());
-  MachineInstr *NewMI = nullptr;
+  MachineInstr *NewMI = NULL;
   MachineBasicBlock *MBB = MII->getParent();
   GA = MBB->instr_end();
   GB = MBB->instr_end();
@@ -1957,8 +2030,8 @@ MachineInstr *GlobalScheduler::generateCompoundIfPossible(MIInstIterType MII,
     if (CmpOpcode != -1) {
       LLVM_DEBUG(dbgs() << "\nFound Compound pair: " << *GA << *GB;);
       assert(GA->getNumOperands() == 3);
-      DebugLoc DL = GB->getDebugLoc();
-      NewMI = BuildMI(*MBB, GB, DL, QII->get(CmpOpcode));
+      DebugLoc dl = GB->getDebugLoc();
+      NewMI = BuildMI(*MBB, GB, dl, QII->get(CmpOpcode));
       Register PredReg = GA->getOperand(0).getReg();
       MachineOperand *PredUse =
           NewMI->findRegisterUseOperand(PredReg, /*TRI=*/nullptr);
@@ -1969,12 +2042,12 @@ MachineInstr *GlobalScheduler::generateCompoundIfPossible(MIInstIterType MII,
       NewMI->addOperand(GA->getOperand(2)); // RHS of compare
       // All the MIs in the HexagonII::HCG_B category have MBB as 2nd operand.
       NewMI->addOperand(GB->getOperand(1)); // The branch target.
-      unsigned Dist = HLV->getDistanceBetween(MBB, GB->getOperand(1).getMBB());
-      if (!QII->isJumpWithinBranchRange(*NewMI, Dist + SafetyBuffer +
+      unsigned dist = HLV->getDistanceBetween(MBB, GB->getOperand(1).getMBB());
+      if (!QII->isJumpWithinBranchRange(*NewMI, dist + SafetyBuffer +
                                                     SafetyBufferDelta)) {
         NewMI->eraseFromBundle();
         LLVM_DEBUG(dbgs() << ".....NO (Branch too far, cannot form)";);
-        return nullptr;
+        return NULL;
       }
       LLVM_DEBUG(dbgs() << "\nNew Compound Instruction:" << *NewMI;);
     }
@@ -1983,15 +2056,18 @@ MachineInstr *GlobalScheduler::generateCompoundIfPossible(MIInstIterType MII,
 }
 
 void GlobalScheduler::generateCompoundsPostSched() {
-  for (MachineInstr *Packet : ToBeSqueezed) {
-    auto MBB = Packet->getParent();
+  auto it = ToBeSqueezed.begin();
+  while (it != ToBeSqueezed.end()) {
+    auto MBB = (*it)->getParent();
     MIInstIterType GA = MBB->instr_end(), GB = MBB->instr_end();
-    [[maybe_unused]] MachineInstr *NewMI =
-        generateCompoundIfPossible(Packet->getIterator(), GA, GB);
+    MachineInstr *NewMI =
+        generateCompoundIfPossible((*it)->getIterator(), GA, GB);
+    (void)NewMI;
     assert(NewMI && "Wrong Analysis of compound packets.");
     GA->eraseFromBundle();
     GB->eraseFromBundle();
-    updateBundle(Packet, QII);
+    updateBundle(*it, QII);
+    ++it;
   }
 }
 
@@ -2050,7 +2126,7 @@ bool GlobalScheduler::failsSpecialConditions(MachineInstr *BundleMI,
 // i.e. it is a non-fake predicate register whose definition (Producer) is
 // not a late-predicate instruction (e.g. A4_addp_c, A4_subp_c).
 // Sentinel marks the end of the valid iterator range for Producer.
-bool GlobalScheduler::canNewifyPredReg(Register Reg, MICInstIterType Producer,
+bool GlobalScheduler::canNewifyPredReg(unsigned Reg, MICInstIterType Producer,
                                        MICInstIterType Sentinel) const {
   if (TRI->isFakeReg(Reg))
     return false;
@@ -2102,9 +2178,10 @@ bool GlobalScheduler::getDefinitions(MachineInstr *MI, MachineInstr *&Def1,
 // Exploits a feature of the Hexagon hardware that predicate instructions
 // in a packet are internally auto ANDed, so a later AND is unnecessary.
 // Updating liveness is not necessary.
-void GlobalScheduler::generateAutoAndPredicates() {
+void GlobalScheduler::generateAutoAndPredicates(MachineFunction &Fn) {
+
   SmallVector<MachineInstr *, 4> ToBeErased;
-  for (auto &MBB : MF) {
+  for (auto &MBB : Fn) {
     for (auto MII = MBB.instr_begin(), ME = MBB.instr_end(); MII != ME; ++MII) {
       unsigned OpC = MII->getOpcode();
       // TODO check for other opcode types too
@@ -2289,7 +2366,7 @@ void GlobalScheduler::getResourcesReadyForBundle(MIInstIterType MII,
   assert(MII->isBundle());
 
   bool GeneratedCompoundInstr = false;
-  MachineInstr *NewMI = nullptr;
+  MachineInstr *NewMI = NULL;
   MachineBasicBlock *MBB = MII->getParent();
   MIInstIterType GA = MBB->instr_end(), GB = MBB->instr_end();
   // MIs because they might be pointing to MIs which are removed from Bundle.
@@ -2299,7 +2376,7 @@ void GlobalScheduler::getResourcesReadyForBundle(MIInstIterType MII,
     // handle compound/duplex stuff.
     LLVM_DEBUG(dbgs() << "\nCompound can be made in this bundle.";);
     NewMI = generateCompoundIfPossible(MII, GA, GB);
-    if (NewMI != nullptr) {
+    if (NewMI != NULL) {
       GeneratedCompoundInstr = true;
       MIInstIterType GANext = std::next(GA);
       MIInstIterType GBNext = std::next(GB);
@@ -2357,14 +2434,17 @@ bool GlobalScheduler::canReserveResources(MIInstIterType MII) const {
 
 // The usage of \p Reg is replaced by \p ScratchReg.
 // @note: Does not do anything with the liveness.
-void GlobalScheduler::replaceUsageOfReg(Register Reg, Register ScratchReg,
+void GlobalScheduler::replaceUsageOfReg(unsigned Reg, unsigned ScratchReg,
                                         MachineBasicBlock *MBB,
                                         const MachineInstr *ExceptMI) const {
   assert(Reg != ScratchReg);
-  for (MachineInstr &MI : MBB->instrs()) {
-    if (&MI == ExceptMI)
+  for (MIInstIterType MII = MBB->instr_begin(), MIE = MBB->instr_end();
+       MII != MIE; ++MII) {
+    MachineInstr *MI = &*MII;
+    if (MI == ExceptMI)
       continue;
-    for (MachineOperand &MO : MI.operands()) {
+    for (unsigned i = 0; i < MI->getNumOperands(); ++i) {
+      MachineOperand &MO = MI->getOperand(i);
       if (MO.isReg() && (MO.getReg() == Reg))
         MO.setReg(ScratchReg);
     }
@@ -2373,10 +2453,10 @@ void GlobalScheduler::replaceUsageOfReg(Register Reg, Register ScratchReg,
 
 void GlobalScheduler::markLiveInsAsUsed(std::unique_ptr<RegScavenger> &RS,
                                         MachineBasicBlock *MBB) const {
-  for (MachineBasicBlock::livein_iterator Lit = MBB->livein_begin();
-       Lit != MBB->livein_end(); ++Lit) {
-    RS->setRegUsed((*Lit).PhysReg);
-    LLVM_DEBUG(dbgs() << printReg((*Lit).PhysReg, TRI););
+  for (MachineBasicBlock::livein_iterator lit = MBB->livein_begin();
+       lit != MBB->livein_end(); ++lit) {
+    RS->setRegUsed((*lit).PhysReg);
+    LLVM_DEBUG(dbgs() << printReg((*lit).PhysReg, TRI););
   }
 }
 
@@ -2398,10 +2478,10 @@ void GlobalScheduler::markAllRegsAsUsed(std::unique_ptr<RegScavenger> &RS,
   // defs and uses as 'used' in the RegScav.
   const MIUseDef_t &MIUseDefs = HLV->getMIUseDefs();
   BitVector MBBUseDef(TRI->getNumRegs());
-  for (const MachineInstr &MI : MBB->instrs()) {
-    if (MI.isBundle() || MI.isDebugInstr())
+  for (MICInstIterType I = MBB->instr_begin(); I != MBB->instr_end(); ++I) {
+    if (I->isBundle() || I->isDebugInstr())
       continue;
-    MIUseDef_t::const_iterator MIUseDef = MIUseDefs.find(&MI);
+    MIUseDef_t::const_iterator MIUseDef = MIUseDefs.find(&*I);
     assert(MIUseDef != MIUseDefs.end());
     MBBUseDef |= MIUseDef->second.first;
     MBBUseDef |= MIUseDef->second.second;
@@ -2416,16 +2496,16 @@ void GlobalScheduler::markAllRegsAsUsed(std::unique_ptr<RegScavenger> &RS,
 
 // We want to split the critical edge only when there is a predecessor of ToBB
 // which is also the layout predecessor of ToBB.
-static MachineBasicBlock *shouldSplitCriticalEdge(MachineBasicBlock *FromBB,
+static MachineBasicBlock *ShouldSplitCriticalEdge(MachineBasicBlock *FromBB,
                                                   MachineBasicBlock *ToBB) {
   // Find the layout predecessor of ToBB.
   assert(FromBB->isSuccessor(ToBB));
-  MachineBasicBlock *LP = nullptr;
-  for (MachineBasicBlock::pred_iterator Pi = ToBB->pred_begin(),
-                                        Pe = ToBB->pred_end();
-       Pi != Pe; ++Pi)
-    if ((*Pi)->isLayoutSuccessor(ToBB))
-      LP = *Pi;
+  MachineBasicBlock *LP = NULL;
+  for (MachineBasicBlock::pred_iterator pi = ToBB->pred_begin(),
+                                        pe = ToBB->pred_end();
+       pi != pe; ++pi)
+    if ((*pi)->isLayoutSuccessor(ToBB))
+      LP = *pi;
   return LP;
 }
 
@@ -2449,9 +2529,9 @@ MachineBasicBlock *GlobalScheduler::splitCriticalEdge(MachineBasicBlock *FromBB,
   // Jumpers.empty || Jumpers[0] is predicated => fall-through
   if ((LP != FromBB) &&
       (Jumpers.empty() || !Jumpers[0]->isUnconditionalBranch())) {
-    DebugLoc DL;
+    DebugLoc dl;
     MachineInstr *JumpMI =
-        BuildMI(*LP, LP->instr_end(), DL, QII->get(Hexagon::J2_jump))
+        BuildMI(*LP, LP->instr_end(), dl, QII->get(Hexagon::J2_jump))
             .addMBB(ToBB);
     // Update liveness.
     HLV->addNewMI(JumpMI, LP);
@@ -2459,9 +2539,9 @@ MachineBasicBlock *GlobalScheduler::splitCriticalEdge(MachineBasicBlock *FromBB,
   LLVM_DEBUG(dbgs() << "\nLayout Pred after update:" << *LP;);
 
   // We add a jump as a safe-measure, if this is redundant it will be removed.
-  DebugLoc DL;
+  DebugLoc dl;
   MachineInstr *JumpMI =
-      BuildMI(*NewBB, NewBB->instr_end(), DL, QII->get(Hexagon::J2_jump))
+      BuildMI(*NewBB, NewBB->instr_end(), dl, QII->get(Hexagon::J2_jump))
           .addMBB(ToBB);
   HLV->addNewMI(JumpMI, NewBB);
   // Update the branches in LP, invalidate the analyzeBranch of LP and of FromBB
@@ -2473,7 +2553,7 @@ MachineBasicBlock *GlobalScheduler::splitCriticalEdge(MachineBasicBlock *FromBB,
 }
 
 // The def should not have subregs.
-bool GlobalScheduler::hasOneDef(const MachineInstr *MI, Register &DefR) const {
+bool GlobalScheduler::hasOneDef(const MachineInstr *MI, unsigned &DefR) const {
   DefR = 0;
   const MIUseDef_t &MIUseDefs = HLV->getMIUseDefs();
   MIUseDef_t::const_iterator MIUseDef = MIUseDefs.find(MI);
@@ -2492,7 +2572,7 @@ bool GlobalScheduler::hasOneDef(const MachineInstr *MI, Register &DefR) const {
 }
 
 // The use should not have subregs.
-bool GlobalScheduler::hasOneUse(const MachineInstr *MI, Register &UseR) const {
+bool GlobalScheduler::hasOneUse(const MachineInstr *MI, unsigned &UseR) const {
   UseR = 0;
   const MIUseDef_t &MIUseDefs = HLV->getMIUseDefs();
   MIUseDef_t::const_iterator MIUseDef = MIUseDefs.find(MI);
@@ -2510,8 +2590,8 @@ bool GlobalScheduler::hasOneUse(const MachineInstr *MI, Register &UseR) const {
 
 // MI should have just one def and just one usage.
 // The def and use should not have subregs.
-bool GlobalScheduler::hasOneDefAndUse(const MachineInstr *MI, Register &Def,
-                                      Register &Use) const {
+bool GlobalScheduler::hasOneDefAndUse(const MachineInstr *MI, unsigned &Def,
+                                      unsigned &Use) const {
   return hasOneDef(MI, Def) && hasOneUse(MI, Use);
 }
 
@@ -2534,20 +2614,20 @@ MICInstIterType GlobalScheduler::laterOfTheTwo(MICInstIterType I1,
 
 // A more exhaustive dependence analysis for load bypass, more aggressive
 // moves, etc.  Used from the HVX local pullup.
-int GlobalScheduler::dstDependence(
-    MICInstIterType DestBeg, MICInstIterType DestEnd, MICInstIterType MII,
-    SmallVectorImpl<const MachineInstr *> &DepTrueVec,
-    SmallVectorImpl<const MachineInstr *> &DepAntiVec,
-    SmallVectorImpl<const MachineInstr *> &DepOutputVec,
-    SmallVectorImpl<Register> *Regs) const {
+int GreedyPullup::dstDependence(MICInstIterType DestBeg,
+                                MICInstIterType DestEnd, MICInstIterType MII,
+                                std::vector<const MachineInstr *> &DepTrueVec,
+                                std::vector<const MachineInstr *> &DepAntiVec,
+                                std::vector<const MachineInstr *> &DepOutputVec,
+                                std::vector<unsigned> *Regs) const {
 
   if (DestBeg == DestEnd)
     return 0;
 
-  unsigned Dep = Dependency::Independent;
+  unsigned dep = Dependency::Independent;
 
-  SmallVector<Register> UseRegs;
-  SmallVector<Register> DefRegs;
+  SmallVector<unsigned> UseRegs;
+  SmallVector<unsigned> DefRegs;
   for (const MachineOperand &MO : MII->operands()) {
     if (MO.isReg()) {
       if (MO.isUse())
@@ -2557,14 +2637,14 @@ int GlobalScheduler::dstDependence(
     }
   }
 
-  bool AddedTrueDep = false, AddedFalseDep = false;
+  bool addedTrueDep = false, addedFalseDep = false;
   auto I = DestEnd;
   auto &MIUseDefs = HLV->getMIUseDefs();
   do {
     --I;
     if (!I->isBundle()) {
       if (shouldNotBeCrossed(&*I, &*MII)) {
-        Dep = Dependency::Unknown;
+        dep = Dependency::Unknown;
         break;
       }
       if (I->isDebugInstr())
@@ -2576,15 +2656,15 @@ int GlobalScheduler::dstDependence(
             DepTrueVec.push_back(&*I);
             if (Regs)
               Regs->push_back(*RegI);
-            AddedTrueDep = true;
-            Dep |= Dependency::RAW;
+            addedTrueDep = true;
+            dep |= Dependency::RAW;
             break;
           }
         }
 
-        if (AddedTrueDep) {
+        if (addedTrueDep) {
           UseRegs.erase(RegI);
-          AddedTrueDep = false;
+          addedTrueDep = false;
           break;
         }
       }
@@ -2593,8 +2673,8 @@ int GlobalScheduler::dstDependence(
            ++RegI) {
         for (MCRegAliasIterator AI(*RegI, TRI, true); AI.isValid(); ++AI) {
           if (MIUseDefs[&*I].second[*AI]) { // WAW case is first
-            AddedFalseDep = true; // WAW prevents any movement, so stop
-            Dep |= Dependency::WAW;
+            addedFalseDep = true; // WAW prevents any movement, so stop
+            dep |= Dependency::WAW;
             DepOutputVec.push_back(&*I);
             break;
           }
@@ -2603,14 +2683,14 @@ int GlobalScheduler::dstDependence(
         for (MCRegAliasIterator AI(*RegI, TRI, true); AI.isValid(); ++AI) {
           if (MIUseDefs[&*I].first[*AI]) {
             DepAntiVec.push_back(&*I);
-            Dep |= Dependency::WAR;
+            dep |= Dependency::WAR;
             break;
           }
         }
 
-        if (AddedFalseDep) {
+        if (addedFalseDep) {
           DefRegs.erase(RegI);
-          AddedFalseDep = false;
+          addedFalseDep = false;
           break;
         }
       }
@@ -2621,26 +2701,26 @@ int GlobalScheduler::dstDependence(
 
   } while (I != DestBeg);
 
-  return Dep;
+  return dep;
 }
 
 //===----------------------------------------------------------------------===//
-//                    Pull-up Functions
+//                    GreedyPullup Functions
 //===----------------------------------------------------------------------===//
-// Returns true if Resources(MII) /\ Resources[DestBeg, DestEnd) is not empty:
-// Use(MII) /\ Def[DestBeg, DestEnd) is not empty, or
-// Def(MII) /\ Def+Use[DestBeg, DestEnd) is not empty.
-// For .new MII: Use(MII) /\ Def(Bundle(MII)) is empty.
+// Returns true if Resources (MII) /\ Resources [DestBeg, DestEnd) != NULL
+// Use(MII) /\ Def[DestBeg, DestEnd) != NULL
+// Def(MII) /\ Def+Use[DestBeg, DestEnd) != NULL
+// For .new MII: Use(MII) /\ Def(Bundle(MII)) == NULL
 // [DestBeg, DestEnd) can span multiple bundles.
 // \p DepTrue is the instruction which defines the Operand used by MII.
 // \p DepAnti is the instruction which uses the Operand defined by MII.
 // @note: Care must be taken because DepTrue and DepAnti will only give
 // the def/use of the last operand (there might be more Deps).
-int GlobalScheduler::dstDependence(MICInstIterType DestBeg,
-                                   MICInstIterType DestEnd, MICInstIterType MII,
-                                   MICInstIterType &DepTrue,
-                                   MICInstIterType &DepAnti, Register HLXUseReg,
-                                   bool IsPullDown) const {
+int GreedyPullup::dstDependence(MICInstIterType DestBeg,
+                                MICInstIterType DestEnd, MICInstIterType MII,
+                                MICInstIterType &DepTrue,
+                                MICInstIterType &DepAnti, unsigned HLXUseReg,
+                                bool IsPullDown) const {
   LLVM_DEBUG(dbgs() << "\t[DstDependence]";);
   const MachineInstr *MI = &*MII;
   const MachineBasicBlock *SrcMBB = MII->getParent();
@@ -2681,45 +2761,45 @@ int GlobalScheduler::dstDependence(MICInstIterType DestBeg,
       return Dependency::Unknown;
     }
   }
-  unsigned Dep = Dependency::Independent;
+  unsigned dep = Dependency::Independent;
 
-  auto CheckDep = [&](const MachineOperand &MO, Register Reg) -> void {
+  auto CheckDep = [&](const MachineOperand &MO, unsigned Reg) -> void {
     bool IsDef = MO.isReg() ? MO.isDef() : true; // regmask clobbers are defs
     const MachineInstr *MI = MO.getParent();
     unsigned OpIdx = MO.isReg() ? MO.getOperandNo() : 0;
     // Use/Def should not be Defined.
-    bool DestIsBundle = (DestBeg->isBundle() || DestBeg->isBundledWithPred());
+    bool destIsBundle = (DestBeg->isBundle() || DestBeg->isBundledWithPred());
     // However, return Dependency::Independent for:
     // Reg is known to be HLX .new use and has def in Dest bundle
     // Reg is known to be use of a HLX load and has tmp def in Dest bundle
     if (HLV->isDefinedWithin(DestBeg, DestEnd, Reg, DepTrueP)) {
-      bool DepInDestBundle =
-          DestIsBundle && (getBundleStart(DepTrueP) == getBundleStart(DestBeg));
+      bool depInDestBundle =
+          destIsBundle && (getBundleStart(DepTrueP) == getBundleStart(DestBeg));
 
       // DestBundle could have a regular def and a .tmp def
       // Regular def could also be a redundant copy (such as l0 = l0)
-      bool TmpDef = QII->isDotTmpInst(*DepTrueP);
-      bool RegularDef = !TmpDef;
-      if (DepInDestBundle &&
+      bool tmpDef = QII->isDotTmpInst(*DepTrueP);
+      bool regularDef = !tmpDef;
+      if (depInDestBundle &&
           HLV->isDefinedWithin(DestBeg, DepTrueP, Reg, DepTrueQ)) {
-        TmpDef |= QII->isDotTmpInst(*DepTrueQ);
-        RegularDef |= !TmpDef;
+        tmpDef |= QII->isDotTmpInst(*DepTrueQ);
+        regularDef |= !tmpDef;
       }
 
-      bool HasHLXDep = DepInDestBundle && (HLXUseReg == Reg);
+      bool hasHLXDep = depInDestBundle && (HLXUseReg == Reg);
       if (!IsDef) {
         // Pull up HLX load use or store.
         // We know that DestBundle has .tmp load that feeds the load use
         // or DestBundle has a def that feeds .new store
-        if (HasHLXDep)
+        if (hasHLXDep)
           return;
         LLVM_DEBUG(dbgs() << "<<RAW dependency>>";);
-        Dep |= Dependency::RAW;
+        dep |= Dependency::RAW;
       } else { // is Def.
-        if (HasHLXDep && !RegularDef)
+        if (hasHLXDep && !regularDef)
           return;
         LLVM_DEBUG(dbgs() << "<<WAW dependency>>";);
-        Dep |= Dependency::WAW;
+        dep |= Dependency::WAW;
       }
       assert(DepTrueP != DestEnd);
       DepTrue = DepTrueP;
@@ -2730,31 +2810,32 @@ int GlobalScheduler::dstDependence(MICInstIterType DestBeg,
       return;
     MICInstIterType LastII = DestEnd;
     while (HLV->isUsedWithin(DestBeg, LastII, Reg, DepAntiP)) {
-      bool DepInDestBundle =
-          DestIsBundle && (getBundleStart(DepAntiP) == getBundleStart(DestBeg));
+      bool depInDestBundle =
+          destIsBundle && (getBundleStart(DepAntiP) == getBundleStart(DestBeg));
       const MachineInstr *DepMI = &*DepAntiP;
       int UseIdx = DepMI->findRegisterUseOperandIdx(Reg, TRI);
       assert(UseIdx >= 0);
       // TODO: Packet can have both .cur and .new
       bool DefViaRegMask = !MO.isReg(); // regmask clobber has no def operand
-      if (!EnableDefUseSamePacket || !DepInDestBundle ||
+      if (!EnableDefUseSamePacket || !depInDestBundle ||
           !QII->isSafeInBundleWAR(*MI, OpIdx, *DepMI, UseIdx, IsPullDown,
                                   DefViaRegMask)) {
-        Dep |= Dependency::WAR;
+        dep |= Dependency::WAR;
         assert(DepAntiP != DestEnd);
         DepAnti = DepAntiP;
         LLVM_DEBUG(dbgs() << "<<WAR dependency>>";);
         return;
       }
       // Safe only if inserted into same bundle as use; callers decide.
-      Dep |= Dependency::WAR_SameBundle;
+      dep |= Dependency::WAR_SameBundle;
       DepAnti = DepAntiP;
       LLVM_DEBUG(dbgs() << "<<WAR_SameBundle dependency>>";);
       LastII = DepAntiP;
     }
   };
   // TODO: Check if instruction to be pulled up can be newified
-  for (const MachineOperand &MO : MI->operands()) {
+  for (unsigned i = 0; i < MI->getNumOperands(); ++i) {
+    const MachineOperand &MO = MI->getOperand(i);
     if (MO.isReg() && MO.getReg()) {
       // If this reg has subregs, check dependencies for each subreg
       if (MCSubRegIterator(MO.getReg(), TRI, false).isValid()) {
@@ -2768,14 +2849,14 @@ int GlobalScheduler::dstDependence(MICInstIterType DestBeg,
           CheckDep(MO, R);
     }
   }
-  return Dep;
+  return dep;
 }
 
 // Dependence of RMII within the same packet.
 // \p SrcBeg and \p SrcEnd are begin and end of the bundle respectively.
 // \p DepSet, if non-null, collects the same-packet instructions that must
 // move with RMII.
-int GlobalScheduler::srcDependence(
+int GreedyPullup::srcDependence(
     MIInstIterType SrcBeg, MIInstIterType SrcEnd, MIInstIterType RMII,
     SmallSetVector<MachineInstr *, 4> *DepSet) const {
   LLVM_DEBUG(dbgs() << "\t[SrcDependence]";);
@@ -2786,13 +2867,13 @@ int GlobalScheduler::srcDependence(
                             PreventDuplex, /*IsPullDown=*/false);
 }
 
-bool GlobalScheduler::singleTrueDep(MICInstIterType SrcBeg,
-                                    MICInstIterType SrcEnd, MICInstIterType MII,
-                                    Register &Reg) const {
+bool GreedyPullup::singleTrueDep(MICInstIterType SrcBeg, MICInstIterType SrcEnd,
+                                 MICInstIterType MII, unsigned &Reg) const {
   const MachineInstr *MI = &*MII;
   bool TD = false;
   MICInstIterType DepTrueP = SrcEnd;
-  for (const MachineOperand &MO : MI->operands()) {
+  for (unsigned i = 0; i < MI->getNumOperands(); ++i) {
+    const MachineOperand &MO = MI->getOperand(i);
     if (MO.isReg() && MO.isUse() && MO.getReg()) {
       if (HLV->isDefinedWithin(SrcBeg, SrcEnd, MO.getReg(), DepTrueP)) {
         if (TD)
@@ -2806,7 +2887,7 @@ bool GlobalScheduler::singleTrueDep(MICInstIterType SrcBeg,
 }
 
 // Is it okay to execute MI as the first instruction in the MBB.
-MIIterType GlobalScheduler::findInsertionPtSpecLocal(MachineInstr *MI) {
+MIIterType GreedyPullup::findInsertionPtSpecLocal(MachineInstr *MI) {
   LLVM_DEBUG(dbgs() << "\n[findInsertionPtSpecLocal]");
   assert(!shouldNotBePulledUp(MI));
   MachineBasicBlock *MBB = MI->getParent();
@@ -2838,8 +2919,8 @@ MIIterType GlobalScheduler::findInsertionPtSpecLocal(MachineInstr *MI) {
 // Local pullup pass to schedule HVX instructions, while avoiding interlock
 // stalls.  Schedule the load bypass opportunities in the basic block
 // first.
-void GlobalScheduler::localPullupHVX(MachineBasicBlock *SR) {
-  if (!EnableHVXLocalPullup || !UseHVXOps || DisableHVXLocalPullupAndSuperblock)
+void GreedyPullup::localPullupHVX(SchedulingRegion_t::SRAtom_t *SR) {
+  if (!EnableHVXLocalPullup || !useHVXOps || DisableHVXLocalPullupAndSuperblock)
     return;
 
   // Only on innermost loops.
@@ -2865,22 +2946,22 @@ void GlobalScheduler::localPullupHVX(MachineBasicBlock *SR) {
 // InstrToMove is the instruction to be moved to the same packet as LoadInstr
 // to utilize the load bypass (.cur).
 // LoadInstr is inside DestBundle.
-void GlobalScheduler::genLoadBypass(MachineInstr *LoadInstr,
-                                    MachineInstr *InstrToMove) {
+void GreedyPullup::genLoadBypass(MachineInstr *LoadInstr,
+                                 MachineInstr *InstrToMove) {
   assert(LoadInstr->isBundled() && "Load bypass requires a bundle");
   MachineInstr *DestBundle = &*getBundleStart(LoadInstr->getIterator());
   int CurOpcode = QII->getDotCurOp(*LoadInstr);
   LoadInstr->setDesc(QII->get(CurOpcode));
   MIBundleBuilder Bundle(DestBundle);
   Bundle.insert(std::next(LoadInstr->getIterator()), InstrToMove);
-  Register DestReg = LoadInstr->getOperand(0).getReg();
+  unsigned DestReg = LoadInstr->getOperand(0).getReg();
   for (auto &MO : InstrToMove->operands()) {
     if (!MO.isReg())
       continue;
     if (!MO.isUse())
       continue;
     for (MCRegAliasIterator AI(MO.getReg(), TRI, true); AI.isValid(); ++AI) {
-      if (*AI == DestReg.asMCReg())
+      if (*AI == DestReg)
         MO.setIsInternalRead();
     }
   }
@@ -2893,11 +2974,10 @@ void GlobalScheduler::genLoadBypass(MachineInstr *LoadInstr,
 // the destination packet [next(DestBundle), PktEnd). \p Consumer is the
 // instruction being pulled up; the cur-load must be its only true-dependence
 // producer in the pulled region (see the intermediate-producer check below).
-bool GlobalScheduler::canGenCurBypass(MIInstIterType DestBundle,
-                                      MachineInstr *DepTrue,
-                                      MIInstIterType PktEnd, int DstDep,
-                                      MachineInstr *Consumer,
-                                      const MachineInstr *Exempt) {
+bool GreedyPullup::canGenCurBypass(MIInstIterType DestBundle,
+                                   MachineInstr *DepTrue, MIInstIterType PktEnd,
+                                   int DstDep, MachineInstr *Consumer,
+                                   const MachineInstr *Exempt) {
   assert(Consumer && "Consumer is required for .cur bypass correctness checks");
   if (!DepTrue || Dependency::has(DstDep, Dependency::WAW))
     return false;
@@ -2911,7 +2991,7 @@ bool GlobalScheduler::canGenCurBypass(MIInstIterType DestBundle,
   if (DestBundle->isBundle() && !DepTrue->isBundled())
     return false;
   // No other consumer of the load's def reg may exist in the packet.
-  Register DestReg = DepTrue->getOperand(0).getReg();
+  unsigned DestReg = DepTrue->getOperand(0).getReg();
   for (auto &MI :
        iterator_range<MIInstIterType>(std::next(DestBundle), PktEnd)) {
     if (&MI == DepTrue)
@@ -2963,9 +3043,9 @@ bool GlobalScheduler::canGenCurBypass(MIInstIterType DestBundle,
 }
 // Check if moving SrcMI to DestBundle will cause an interlock-stall due to
 // input latency.
-bool GlobalScheduler::canCauseInterlockStall(MIInstIterType DestBundle,
-                                             MachineInstr *SrcMI,
-                                             const InstrItineraryData *II) {
+bool GreedyPullup::canCauseInterlockStall(MIInstIterType DestBundle,
+                                          MachineInstr *SrcMI,
+                                          const InstrItineraryData *II) {
   bool PrevOK = true;
   auto PrevEnd = std::prev(DestBundle);
   auto *MBB = SrcMI->getParent();
@@ -2978,13 +3058,13 @@ bool GlobalScheduler::canCauseInterlockStall(MIInstIterType DestBundle,
   }
 
   if (PrevEnd != MBB->end() && PrevStart != nullptr) {
-    SmallVector<const MachineInstr *, 4> DepTruePrevVec, DepAntiPrevVec,
+    std::vector<const MachineInstr *> DepTruePrevVec, DepAntiPrevVec,
         DepOutputPrevVec;
-    SmallVector<Register, 4> TrueRegs;
-    int Dep = dstDependence(PrevStart->getIterator(), DestBundle,
+    std::vector<unsigned> TrueRegs;
+    int dep = dstDependence(PrevStart->getIterator(), DestBundle,
                             SrcMI->getIterator(), DepTruePrevVec,
                             DepAntiPrevVec, DepOutputPrevVec, &TrueRegs);
-    if (Dependency::has(Dep, Dependency::RAW)) {
+    if (Dependency::has(dep, Dependency::RAW)) {
       unsigned RegIdx = 0;
       for (auto DepTruePrev : DepTruePrevVec) {
         int DefIdx = -1, UseIdx = -1;
@@ -3016,15 +3096,15 @@ bool GlobalScheduler::canCauseInterlockStall(MIInstIterType DestBundle,
 
 // Find all uses of .tmp HLX load and attempt to pullup the uses
 // to the load's bundle
-void GlobalScheduler::localPullupHLXLoadUses(MachineBasicBlock *SR,
-                                             MachineInstr *HLXLoadMI,
-                                             MachineInstr *HLXCopyMI) {
+void GreedyPullup::localPullupHLXLoadUses(SchedulingRegion_t::SRAtom_t *SR,
+                                          MachineInstr *HLXLoadMI,
+                                          MachineInstr *HLXCopyMI) {
   LLVM_DEBUG(dbgs() << "\n\n\t\t[LocalPullupHLXLoadUses]");
   MIIterType BI =
       MachineInstrBundleIterator<MachineInstr, false>::getAtBundleBegin(
           HLXLoadMI->getIterator());
   MIInstIterType DestBundle = BI.getInstrIterator();
-  Register HLXLoadDestReg = HLXLoadMI->getOperand(0).getReg();
+  unsigned HLXLoadDestReg = HLXLoadMI->getOperand(0).getReg();
   unsigned NumLoadUsesPullups = 0;
   // List of uses of HLX load that can be pulled up
   SmallVector<MachineInstr *, 4> LoadUses;
@@ -3164,15 +3244,15 @@ void GlobalScheduler::localPullupHLXLoadUses(MachineBasicBlock *SR,
 
 // Find reaching def of .new HLX store and attempt to pullup the store
 // to the reaching def's bundle
-void GlobalScheduler::localPullupHLXStore(MachineBasicBlock *SR,
-                                          MachineInstr *HLXStoreMI,
-                                          MachineInstr *HLXCopyMI) {
+void GreedyPullup::localPullupHLXStore(SchedulingRegion_t::SRAtom_t *SR,
+                                       MachineInstr *HLXStoreMI,
+                                       MachineInstr *HLXCopyMI) {
   LLVM_DEBUG(dbgs() << "\n\n\t\t[LocalPullupHLXStore]");
   MIIterType BI =
       MachineInstrBundleIterator<MachineInstr, false>::getAtBundleBegin(
           HLXStoreMI->getIterator());
   MIInstIterType SrcBundle = BI.getInstrIterator();
-  Register HLXStoreSrcReg = HLXStoreMI->getOperand(1).getReg();
+  unsigned HLXStoreSrcReg = HLXStoreMI->getOperand(1).getReg();
 
   // Bundle with Def instruction is the destination bundle
   MachineInstr *DestMI = nullptr;
@@ -3251,12 +3331,12 @@ void GlobalScheduler::localPullupHLXStore(MachineBasicBlock *SR,
 // This will help eliminate HLX copy instructions inserted during pseudo
 // expansion. Find uses of a .tmp HLX load and try to pullup into the load's
 // bundle Pullup .new HLX store into a bundle containing its def.
-void GlobalScheduler::localPullupHLX(MachineBasicBlock *SR) {
-  if (!UseHLXOps || !EnableHLXLoadStorePullup)
+void GreedyPullup::localPullupHLX(SchedulingRegion_t::SRAtom_t *SR) {
+  if (!useHLXOps || !EnableHLXLoadStorePullup)
     return;
 
   assert(!SR->empty());
-  LLVM_DEBUG(dbgs() << "\n\n\t\t[LocalPullupHLX]\t" << printMBBReference(*SR););
+  LLVM_DEBUG(dbgs() << "\n\n\t\t[LocalPullupHLX]\tBB#" << SR->getNumber(););
   SmallVector<std::pair<MachineInstr *, MachineInstr *>, 4> HLXLoadPseudos;
   SmallVector<std::pair<MachineInstr *, MachineInstr *>, 4> HLXStorePseudos;
   for (MIIterType BI = SR->begin(); BI != SR->end(); ++BI) {
@@ -3336,10 +3416,10 @@ void GlobalScheduler::localPullupHLX(MachineBasicBlock *SR) {
 //
 // Returns true if it moved SrcMI (caller should skip the common cluster
 // machinery for this candidate).
-bool GlobalScheduler::tryTwoLoadCurBypass(
-    MIIterType &BI, MachineBasicBlock *SR, MIInstIterType &DestBundle,
-    MIIterType &SrcBundle, MIIterType &NextBI, bool IsNextBISrc,
-    MIIterType &Next, MachineInstr *SrcMI,
+bool GreedyPullup::tryTwoLoadCurBypass(
+    MIIterType &BI, SchedulingRegion_t::SRAtom_t *SR,
+    MIInstIterType &DestBundle, MIIterType &SrcBundle, MIIterType &NextBI,
+    bool isNextBISrc, MIIterType &Next, MachineInstr *SrcMI,
     SmallPtrSetImpl<MachineInstr *> &PulledUpSet) {
   MIInstIterType SrcMII = SrcMI->getIterator();
   std::pair<MIInstIterType, MIInstIterType> ParentBundle =
@@ -3347,7 +3427,7 @@ bool GlobalScheduler::tryTwoLoadCurBypass(
 
   // Enumerate producers via the vector dependence overload; only the vector
   // form can express two RAW producers of a single consumer.
-  SmallVector<const MachineInstr *, 4> DepTrueVec, DepAntiVec, DepOutputVec;
+  std::vector<const MachineInstr *> DepTrueVec, DepAntiVec, DepOutputVec;
   int VecDstDep = dstDependence(DestBundle, ParentBundle.first, SrcMII,
                                 DepTrueVec, DepAntiVec, DepOutputVec);
 
@@ -3549,16 +3629,17 @@ bool GlobalScheduler::tryTwoLoadCurBypass(
 
 // TODO: Handle non-packetized instructions.
 // @note: Only speculated instructions can be done here.
-void GlobalScheduler::localPullup(MachineBasicBlock *SR) {
+void GreedyPullup::localPullup(SchedulingRegion_t::SRAtom_t *SR) {
   localPullupImpl(SR, /*HVXMode=*/false);
 }
 
 // Shared local pullup engine. When HVXMode is set, plain HVX vector ops are
 // admitted as pullup candidates and .cur load-bypass is generated; otherwise
 // HVX vector ops are rejected (scalar/HLX behavior).
-void GlobalScheduler::localPullupImpl(MachineBasicBlock *SR, bool HVXMode) {
+void GreedyPullup::localPullupImpl(SchedulingRegion_t::SRAtom_t *SR,
+                                   bool HVXMode) {
   assert(!SR->empty());
-  LLVM_DEBUG(dbgs() << "\n\n\t\t[LocalPullup]\t" << printMBBReference(*SR););
+  LLVM_DEBUG(dbgs() << "\n\n\t\t[LocalPullup]\tBB#" << SR->getNumber(););
 
   // Sparse pullup and cluster pullup:
   // Enabled by default
@@ -3608,9 +3689,9 @@ void GlobalScheduler::localPullupImpl(MachineBasicBlock *SR, bool HVXMode) {
         break;
       LLVM_DEBUG(dbgs() << "\nSrcBundle: " << *SrcBundle;);
 
-      bool IsNextBISrc = false;
+      bool isNextBISrc = false;
       if (SrcBundle == std::next(BI))
-        IsNextBISrc = true;
+        isNextBISrc = true;
 
       // Pull an unbundled call into the previous packet when the call does
       // not depend on that packet, e.g.:
@@ -3623,7 +3704,7 @@ void GlobalScheduler::localPullupImpl(MachineBasicBlock *SR, bool HVXMode) {
       // The generic local pullup does not handle this: the call is not in a
       // bundle, and shouldNotBePulledUp rejects calls.
       // TODO: Handle this in sparse pullup if shouldNotBePulledUp is relaxed.
-      if (!SrcBundle->isBundle() && IsNextBISrc) {
+      if (!SrcBundle->isBundle() && isNextBISrc) {
         MIInstIterType MII = SrcBundle.getInstrIterator();
         MachineInstr &MI = *MII;
         if (MI.getOpcode() == Hexagon::J2_call) {
@@ -3666,7 +3747,7 @@ void GlobalScheduler::localPullupImpl(MachineBasicBlock *SR, bool HVXMode) {
         finalizeBundle(*(SrcMII->getParent()), SrcMII, std::next(SrcMII));
         MIInstIterType BundleHead = std::prev(SrcMII);
         SrcBundle = BundleHead;
-        if (IsNextBISrc)
+        if (isNextBISrc)
           NextBI = BundleHead;
         SrcMII = BundleHead;
       }
@@ -3754,7 +3835,7 @@ void GlobalScheduler::localPullupImpl(MachineBasicBlock *SR, bool HVXMode) {
         if (EnableHVXTwoLoadCurBypass && ClusterSet.size() == 1) {
           MachineInstr *SrcMI = *ClusterSet.begin();
           if (tryTwoLoadCurBypass(BI, SR, DestBundle, SrcBundle, NextBI,
-                                  IsNextBISrc, Next, SrcMI, PulledUpSet)) {
+                                  isNextBISrc, Next, SrcMI, PulledUpSet)) {
             continue;
           }
         }
@@ -3858,9 +3939,9 @@ void GlobalScheduler::localPullupImpl(MachineBasicBlock *SR, bool HVXMode) {
         MIInstIterType DestPos = DestBundle;
         getResourcesReadyForBundle(DestPos);
         for (auto *SrcMI : ClusterSet) {
-          MIInstIterType ClusterMII = SrcMI->getIterator();
+          MIInstIterType SrcMII = SrcMI->getIterator();
           // Check if resources are available in Bundle.
-          if (canReserveResources(ClusterMII))
+          if (canReserveResources(SrcMII))
             addToPacketPseudo(SrcMI);
           else {
             RejectCluster = true;
@@ -3877,7 +3958,7 @@ void GlobalScheduler::localPullupImpl(MachineBasicBlock *SR, bool HVXMode) {
           // If we have a single instruction bundle here, it means sparse
           // pullup is enabled
           if (!SrcBundle->isBundled() || SrcBundle->getBundleSize() == 1) {
-            if (IsNextBISrc)
+            if (isNextBISrc)
               NextBI = std::next(SrcBundle);
             Next = std::next(SrcBundle);
           }
@@ -3929,7 +4010,7 @@ void GlobalScheduler::localPullupImpl(MachineBasicBlock *SR, bool HVXMode) {
                            std::next(LastUnbundledII));
             --UnbundledII;
           }
-          if (IsNextBISrc)
+          if (isNextBISrc)
             NextBI = UnbundledII;
           SrcBundle = UnbundledII;
           Next = UnbundledII;
@@ -3950,7 +4031,7 @@ void GlobalScheduler::localPullupImpl(MachineBasicBlock *SR, bool HVXMode) {
     updateBundle(&*LastBundle, QII);
 }
 
-bool GlobalScheduler::mergePacketsAround(
+bool GreedyPullup::mergePacketsAround(
     const SmallVectorImpl<MachineInstr *> &Candidates) {
   bool Changed = false;
   for (auto CMII : Candidates) {
@@ -3999,48 +4080,49 @@ bool GlobalScheduler::mergePacketsAround(
 // Merge adjacent packets in a BB when possible.
 // Currently pushing down the individual MIs into next packet.
 // TODO: push down into later packets as well.
-bool GlobalScheduler::mergePackets() {
+bool GreedyPullup::mergePackets() {
   bool Changed = false;
   for (auto MBB : LocalMergePackCand) {
     if (!MBB)
       continue;
-    LLVM_DEBUG(dbgs() << "\nMerging packets within "
-                      << printMBBReference(*MBB););
+    LLVM_DEBUG(dbgs() << "\nMerging packets within MBB#" << MBB->getNumber(););
     SmallVector<MachineInstr *, 2> Candidates;
-    for (MachineInstr &MI : *MBB)
-      if (!MI.isBundle())
-        Candidates.push_back(&MI);
+    for (MIIterType MII = MBB->begin(); MII != MBB->end(); ++MII) {
+      if (!MII->isBundle())
+        Candidates.push_back(&*MII);
+    }
     Changed |= mergePacketsAround(Candidates);
   }
   return Changed;
 }
 
 // TODO: Form bigger scheduling regions more than 2 MBBs.
-void GlobalScheduler::globalPullup(SchedulingRegion &SR) {
+void GreedyPullup::globalPullup(SchedulingRegion_t &SR) {
   LLVM_DEBUG(dbgs() << "\n[GlobalPullup]";);
   // Start from the bottom of the scheduling region (Bottom-up scheduling)
-  SchedulingRegion::reverse_iterator BlockI = SR.rbegin();
+  SchedulingRegion_t::reverse_iterator BlockI = SR.rbegin();
   assert(!SR.empty() && "Empty scheduling region!");
   DenseSet<const MachineBasicBlock *> IgnoreBlocks;
   for (++BlockI; BlockI != SR.rend(); ++BlockI) {
     if (IgnoreBlocks.find(*BlockI) != IgnoreBlocks.end())
       continue;
-    SchedulingRegion::reverse_iterator SrcBlock = BlockI - 1;
-    LLVM_DEBUG(dbgs() << "\n\t\t*****Speculating MIs from "
-                      << printMBBReference(**SrcBlock) << " to "
-                      << printMBBReference(**BlockI) << "*****");
+    SchedulingRegion_t::reverse_iterator SrcBlock = BlockI - 1;
+    LLVM_DEBUG(dbgs() << "\n\t\t*****Speculating MIs from MBB#"
+                      << (*SrcBlock)->getNumber() << " to MBB#"
+                      << (*BlockI)->getNumber() << "*****");
     // Do not speculate into a SrcBlock from multiple Blocks.
     // Except: When PreciousMICanBeSpeculated.
-    PulledUpMap::iterator HasSpeculatedIns = SpeculatedIns.find(*BlockI);
-    if (HasSpeculatedIns != SpeculatedIns.end()) {
+    PulledUpII::iterator hasSpeculatedIns = SpeculatedIns.find(*BlockI);
+    if (hasSpeculatedIns != SpeculatedIns.end()) {
       LLVM_DEBUG(
           dbgs() << "\nSrcMBB Already contains speculated ins. Skipping!";);
       continue;
     }
-    // MIToMove may be moved out of SrcBlock, so advance before the body.
-    for (MachineInstr &MIToMoveRef :
-         llvm::make_early_inc_range((*SrcBlock)->instrs())) {
-      MachineInstr *MIToMove = &MIToMoveRef;
+    for (MIInstIterType MII = (*SrcBlock)->instr_begin();
+         MII != (*SrcBlock)->instr_end();) {
+      MachineInstr *MIToMove = &*MII;
+      // The MI might be moved so skip.
+      ++MII;
       if (MIToMove->isDebugInstr())
         continue;
       LLVM_DEBUG(dbgs() << "\nChecking pullup for MI: "; MIToMove->dump());
@@ -4050,13 +4132,13 @@ void GlobalScheduler::globalPullup(SchedulingRegion &SR) {
         // we 'should' speculate it. Store in ScheduledMI and
         // then 'sort/prune' the list before speculating.
         LLVM_DEBUG(dbgs() << " .....YES (MICanBeSpeculated)";);
-        [[maybe_unused]] bool Done =
-            speculateMI(MIToMove, *SrcBlock, *BlockI, TargetPacket);
+        bool done = speculateMI(MIToMove, *SrcBlock, *BlockI, TargetPacket);
         SpeculatedIns[*BlockI].push_back(MIToMove);
         ++GlobalSpeculatedIns;
         // Populate candidates for local push-down.
         LocalMergePackCand.insert(*SrcBlock);
-        assert(Done && "Wrong Analysis");
+        (void)done;
+        assert(done && "Wrong Analysis");
       } else
         LLVM_DEBUG(dbgs() << " .....NO (MICanBeSpeculated)";);
     }
@@ -4065,15 +4147,16 @@ void GlobalScheduler::globalPullup(SchedulingRegion &SR) {
   for (++BlockI; BlockI != SR.rend(); ++BlockI) {
     if (IgnoreBlocks.find(*BlockI) != IgnoreBlocks.end())
       continue;
-    SchedulingRegion::reverse_iterator SrcBlock = BlockI - 1;
-    LLVM_DEBUG(dbgs() << "\n\t\t*****Predicating MIs from "
-                      << printMBBReference(**SrcBlock) << " to "
-                      << printMBBReference(**BlockI) << "*****");
+    SchedulingRegion_t::reverse_iterator SrcBlock = BlockI - 1;
+    LLVM_DEBUG(dbgs() << "\n\t\t*****Predicating MIs from MBB#"
+                      << (*SrcBlock)->getNumber() << " to MBB#"
+                      << (*BlockI)->getNumber() << "*****");
     // Unlike speculation predication can be done from both successors.
-    // MIToMove may be moved out of SrcBlock, so advance before the body.
-    for (MachineInstr &MIToMoveRef :
-         llvm::make_early_inc_range((*SrcBlock)->instrs())) {
-      MachineInstr *MIToMove = &MIToMoveRef;
+    for (MIInstIterType MII = (*SrcBlock)->instr_begin();
+         MII != (*SrcBlock)->instr_end();) {
+      MachineInstr *MIToMove = &*MII;
+      // The MI might be moved so skip.
+      ++MII;
       if (MIToMove->isDebugInstr())
         continue;
       LLVM_DEBUG(dbgs() << "\nChecking pullup for MI: "; MIToMove->dump());
@@ -4086,10 +4169,10 @@ void GlobalScheduler::globalPullup(SchedulingRegion &SR) {
         // we 'should' predicate it. Store in ScheduledMI and
         // then 'sort/prune' the list before predicating.
         LLVM_DEBUG(dbgs() << " .....YES (MICanBePredicated)";);
-        [[maybe_unused]] bool Done =
-            predicateMI(MIToMove, *SrcBlock, *BlockI, TargetPacket,
-                        WithinPacket, NeedToNewify, PreciousMIToInsert);
-        assert(Done && "Wrong Analysis");
+        bool done = predicateMI(MIToMove, *SrcBlock, *BlockI, TargetPacket,
+                                WithinPacket, NeedToNewify, PreciousMIToInsert);
+        (void)done;
+        assert(done && "Wrong Analysis");
         ++GlobalPredicatedIns;
         // Populate candidates for local push-down.
         LocalMergePackCand.insert(*SrcBlock);
@@ -4103,7 +4186,7 @@ void GlobalScheduler::globalPullup(SchedulingRegion &SR) {
           ToBeSqueezed.insert(&*TargetPacket);
           // Prevent any subsequent e.g. optimizations as well.
           IgnorePostSchedOpt.push_back(*BlockI);
-          LLVM_DEBUG(dbgs() << "\nIgnoring " << printMBBReference(**BlockI)
+          LLVM_DEBUG(dbgs() << "\nIgnoring MBB#" << (*BlockI)->getNumber()
                             << " from further speculation";);
           break;
         }
@@ -4127,11 +4210,11 @@ void GlobalScheduler::globalPullup(SchedulingRegion &SR) {
 // \p SpecPreciousMI = true, when speculating PreciousMI.
 // \p GlobalPrecious = true, when hoisting SrcMI from the innermost single block
 //    loop.  Stop searching after the first available bundle with resources.
-MIIterType GlobalScheduler::findInsertPtSpec(MachineInstr *SrcMI,
-                                             MachineBasicBlock *DstBB,
-                                             bool SpecPreciousMI,
-                                             bool SpecPreciousMIComp,
-                                             bool GlobalPrecious) {
+MIIterType GreedyPullup::findInsertPtSpec(MachineInstr *SrcMI,
+                                          MachineBasicBlock *DstBB,
+                                          bool SpecPreciousMI,
+                                          bool SpecPreciousMIComp,
+                                          bool GlobalPrecious) {
   LLVM_DEBUG(dbgs() << "\n[FindInsertPtSpec]";);
   MIIterType DstEnd = DstBB->end();
   MIInstIterType InsPos = DstBB->instr_end();
@@ -4188,9 +4271,9 @@ MIIterType GlobalScheduler::findInsertPtSpec(MachineInstr *SrcMI,
       // the code in isLegalToPacketize.
       if (QII->isLoopN(*SrcMI)) {
         // loopN cannot be pulled too far.
-        unsigned Dist = HLV->getDistanceBetween(MI->getParent(),
+        unsigned dist = HLV->getDistanceBetween(MI->getParent(),
                                                 SrcMI->getOperand(0).getMBB());
-        if (!QII->isJumpWithinBranchRange(*SrcMI, Dist + SafetyBuffer)) {
+        if (!QII->isJumpWithinBranchRange(*SrcMI, dist + SafetyBuffer)) {
           LLVM_DEBUG(dbgs() << "\nLoopN cannot be pulled too far into MBB";);
           break;
         }
@@ -4223,11 +4306,11 @@ MIIterType GlobalScheduler::findInsertPtSpec(MachineInstr *SrcMI,
 }
 
 // @note: The SrcMI can be modified by this function.
-MIIterType GlobalScheduler::findInsertPtPred(MachineInstr *SrcMI,
-                                             MachineBasicBlock *DstBB,
-                                             bool &NeedToNewify,
-                                             MICInstIterType &WithinPacket,
-                                             bool PredPreciousMI) {
+MIIterType GreedyPullup::findInsertPtPred(MachineInstr *SrcMI,
+                                          MachineBasicBlock *DstBB,
+                                          bool &NeedToNewify,
+                                          MICInstIterType &WithinPacket,
+                                          bool PredPreciousMI) {
   LLVM_DEBUG(dbgs() << "\n[FindInsertPtPred]";);
   MIIterType DstEnd = DstBB->end();
   MIInstIterType InsPos = DstBB->instr_end();
@@ -4264,7 +4347,7 @@ MIIterType GlobalScheduler::findInsertPtPred(MachineInstr *SrcMI,
           // no need for further analysis.
           LLVM_DEBUG(dbgs()
                          << "Read after write dependency with: " << *DepTrue;);
-          Register DefP;
+          unsigned DefP = 0;
           if ((InsPos != DepTrue) && hasOneDef(&*DepTrue, DefP)) {
             if (canNewifyPredReg(DefP, DepTrue, DstBB->instr_end()) &&
                 SrcMI->readsRegister(DefP, /*TRI=*/nullptr) &&
@@ -4282,7 +4365,7 @@ MIIterType GlobalScheduler::findInsertPtPred(MachineInstr *SrcMI,
         // WAR is fine in the same packet, but look no further.
         int DstDepMasked = DstDep & ~Dependency::WAR_SameBundle;
         if (Dependency::hasOnly(DstDepMasked, Dependency::RAW)) {
-          Register DepReg;
+          unsigned DepReg = 0;
           LLVM_DEBUG(dbgs() << "WAR_SameBundle dependency with: " << *DepAnti;);
           if (singleTrueDep(MI->getIterator(), InsPos, SrcMI->getIterator(),
                             DepReg)) {
@@ -4354,16 +4437,16 @@ MIIterType GlobalScheduler::findInsertPtPred(MachineInstr *SrcMI,
 // br Loop
 //
 // Only V6_vcombine is handled.
-// See GlobalScheduler::lastChanceGlobalPullup for more details.
+// See GreedyPullup::lastChanceGlobalPullup for more details.
 MachineInstr *
-GlobalScheduler::isLastChanceGlobalPullupCand(const MachineInstr *MI) {
+GreedyPullup::isLastChanceGlobalPullupCand(const MachineInstr *MI) {
   if (MI->getOpcode() != Hexagon::V6_vcombine)
     return nullptr;
   auto *MBB = MI->getParent();
 
-  Register Op0 = MI->getOperand(0).getReg();
-  Register Op1 = MI->getOperand(1).getReg();
-  Register Op2 = MI->getOperand(2).getReg();
+  unsigned Op0 = MI->getOperand(0).getReg();
+  unsigned Op1 = MI->getOperand(1).getReg();
+  unsigned Op2 = MI->getOperand(2).getReg();
   MICInstIterType DefUseR = MBB->instr_end();
 
   if (MBB->isLiveIn(Op1) && MBB->isLiveIn(Op2) && // y1, y2 live in
@@ -4383,8 +4466,8 @@ GlobalScheduler::isLastChanceGlobalPullupCand(const MachineInstr *MI) {
       if (!HLV->isUsedWithin(std::next(DefUseR), MBB->instr_end(), Op0, Use))
         return nullptr;
 
-      auto RegmaskMOs = collectRegmaskMOs(*MBB);
-      for (auto *MO : RegmaskMOs)
+      auto regmaskMOs = collectRegmaskMOs(*MBB);
+      for (auto *MO : regmaskMOs)
         if (MO->clobbersPhysReg(Op0) || MO->clobbersPhysReg(Op1) ||
             MO->clobbersPhysReg(Op2))
           return nullptr;
@@ -4431,9 +4514,9 @@ GlobalScheduler::isLastChanceGlobalPullupCand(const MachineInstr *MI) {
 // }
 // br Loop
 //
-bool GlobalScheduler::lastChanceGlobalPullup(
-    MIInstIterType &BundleHead, MIInstIterType InstrToMove,
-    const MachineInstr *LoadBypassCand) {
+bool GreedyPullup::lastChanceGlobalPullup(MIInstIterType &BundleHead,
+                                          MIInstIterType InstrToMove,
+                                          const MachineInstr *LoadBypassCand) {
   if (!EnableHVXLCGP)
     return false;
   if (EnableLCGPForLoadBypassOnly && LoadBypassCand == nullptr)
@@ -4445,15 +4528,15 @@ bool GlobalScheduler::lastChanceGlobalPullup(
     return false;
   auto MII = BundleHead->getIterator();
   MachineInstr *SingleInstr = nullptr;
-  SmallVector<std::pair<MachineInstr *, MachineInstr *>, 4> CandidatesForHoist;
+  std::vector<std::pair<MachineInstr *, MachineInstr *>> candidatesForHoist;
   auto MBB = MII->getParent();
 
   for (++MII; MII->isInsideBundle(); ++MII)
     if (auto *InsertBundle = isLastChanceGlobalPullupCand(&*MII))
-      CandidatesForHoist.emplace_back(&*MII, InsertBundle);
+      candidatesForHoist.emplace_back(&*MII, InsertBundle);
 
   // Find a place to insert
-  for (auto Cand : CandidatesForHoist) {
+  for (auto Cand : candidatesForHoist) {
     // Check if it's worth kicking it out
     getResourcesReadyForBundle(BundleHead->getIterator(), false,
                                Cand.first); // kick out
@@ -4547,16 +4630,15 @@ bool GlobalScheduler::lastChanceGlobalPullup(
 
 // Currently we are only interested in speculating to
 // immediate (dominating) predecessor.
-bool GlobalScheduler::canMIBeSpeculated(MachineInstr *MI,
-                                        MachineBasicBlock *SrcBB,
-                                        MachineBasicBlock *DstBB,
-                                        MIIterType &TargetPacket) {
+bool GreedyPullup::canMIBeSpeculated(MachineInstr *MI, MachineBasicBlock *SrcBB,
+                                     MachineBasicBlock *DstBB,
+                                     MIIterType &TargetPacket) {
   LLVM_DEBUG(dbgs() << "\n[canMIBeSpeculated]");
   TargetPacket = DstBB->end();
 
   MachineLoop *L = MLI.getLoopFor(SrcBB);
-  bool IsSuperBlockL = isSuperblockLoop(L);
-  if (IsSuperBlockL) {
+  bool isSuperBlockL = isSuperblockLoop(L);
+  if (isSuperBlockL) {
     if (!isLoopInvariant(*MI))
       return false;
   }
@@ -4565,21 +4647,21 @@ bool GlobalScheduler::canMIBeSpeculated(MachineInstr *MI,
   if (shouldNotBePulledUp(MI) || findInsertionPtSpecLocal(MI) != SrcBB->begin())
     return false;
   LLVM_DEBUG(dbgs() << " .....YES";);
-  ABI &Abi = AnalyzeBranchInfo.getOrCreate(DstBB, QII);
+  ABI &abi = AnalyzeBranchInfo.getOrCreate(DstBB, QII);
   // TODO: Handle SchedulingRegions with more than 2 blocks.
-  if (!Abi.AnalysisValid)
+  if (!abi.AnalysisValid)
     return false;
-  assert(Abi.TBB && Abi.FBB);
+  assert(abi.TBB && abi.FBB);
   if (!DstBB->isSuccessor(SrcBB))
     return false;
-  bool SrcIsTBB = (Abi.TBB == SrcBB);
-  MachineBasicBlock *OtherBB = Abi.FBB;
+  bool SrcIsTBB = (abi.TBB == SrcBB);
+  MachineBasicBlock *OtherBB = abi.FBB;
   if (!SrcIsTBB) {
-    assert(Abi.FBB == SrcBB);
-    OtherBB = Abi.TBB;
+    assert(abi.FBB == SrcBB);
+    OtherBB = abi.TBB;
   }
 
-  assert(IsSuperBlockL || SrcBB->pred_size() == 1);
+  assert(isSuperBlockL || SrcBB->pred_size() == 1);
 
   if (!safeToSpeculate(MI, DstBB))
     return false;
@@ -4607,7 +4689,7 @@ bool GlobalScheduler::canMIBeSpeculated(MachineInstr *MI,
   // If MI is loop invariant in the innermost single-block loop, try hard
   // to hoist during global pull-up.  This is indicated with GlobalPrecious;
   bool GlobalPrecious = false;
-  if ((EnableSingleLoopSuperblock && UseHVXOps && IsSuperBlockL &&
+  if ((EnableSingleLoopSuperblock && useHVXOps && isSuperBlockL &&
        !DisableHVXLocalPullupAndSuperblock) &&
       isLoopInvariant(*MI))
     GlobalPrecious = true;
@@ -4636,8 +4718,9 @@ bool GlobalScheduler::canMIBeSpeculated(MachineInstr *MI,
   return false;
 }
 
-bool GlobalScheduler::safeToSpeculate(MachineInstr *MI,
-                                      MachineBasicBlock *DstBB) const {
+bool GreedyPullup::safeToSpeculate(MachineInstr *MI,
+                                   MachineBasicBlock *DstBB) const {
+  const MachineFunction &MF = *MI->getParent()->getParent();
   LLVM_DEBUG(dbgs() << "\n[SafeToSpeculate]";);
   if (QII->isPredicated(*MI) || QII->isMemOp(*MI) ||
       MI->hasUnmodeledSideEffects()) // To simplify.
@@ -4649,7 +4732,7 @@ bool GlobalScheduler::safeToSpeculate(MachineInstr *MI,
   for (const MachineOperand &Op : MI->operands()) {
     if (!Op.isReg() || !Op.isDef())
       continue;
-    Register R = Op.getReg();
+    unsigned R = Op.getReg();
     if (MRI.isReserved(R) && TRI->isGlobalReg(R))
       return false;
   }
@@ -4657,8 +4740,7 @@ bool GlobalScheduler::safeToSpeculate(MachineInstr *MI,
     return true;
   // For simplification we want to analyze safety of simplest load.
   // TODO: Load from absolute address can be added as well.
-  Register DefR, UseR;
-  unsigned BaseR = 0, OffR = 0;
+  unsigned DefR = 0, UseR = 0, BaseR = 0, OffR = 0;
   if (!MI->hasOneMemOperand() || (*MI->memoperands_begin())->isVolatile() ||
       !(*MI->memoperands_begin())->getValue() ||
       !hasOneDefAndUse(MI, DefR, UseR))
@@ -4680,18 +4762,18 @@ bool GlobalScheduler::safeToSpeculate(MachineInstr *MI,
   LLVM_DEBUG(dbgs() << "\nChecking if any loads as same as: " << *MI
                     << "\tValue: ";
              MIVal->dump(););
-  for (const MachineInstr &MIRef : DstBB->instrs()) {
-    const MachineInstr *MII = &MIRef;
+  for (MICInstIterType MIIt = DstBB->instr_begin(); MIIt != DstBB->instr_end();
+       ++MIIt) {
+    const MachineInstr *MII = &*MIIt;
     if (MII->isDebugInstr())
       continue;
-    Register DefP, UseP;
-    unsigned BaseP = 0, OffP = 0;
+    unsigned DefP = 0, UseP = 0, BaseP = 0, OffP = 0;
     if (MII->mayLoad() &&
         !(QII->isPredicated(*MII) || QII->isMemOp(*MII) ||
           shouldNotBeCrossed(MII, MI)) &&
         MII->hasOneMemOperand() && hasOneDefAndUse(MII, DefP, UseP)) {
       LLVM_DEBUG(dbgs() << "\nAgainst: " << *MII;);
-      MachineMemOperand *MMO = *MII->memoperands_begin();
+      MachineMemOperand *mmo = *MII->memoperands_begin();
       // There is already a load from same address => safe.
       if (UseP == UseR) {
         MICInstIterType DefUseP = DstBB->instr_end();
@@ -4699,16 +4781,16 @@ bool GlobalScheduler::safeToSpeculate(MachineInstr *MI,
                                  DefUseP))
           return false;
         // We have to check the immediate part also!
-        if (MMO->isVolatile() || !MMO->getValue() ||
+        if (mmo->isVolatile() || !mmo->getValue() ||
             !QII->getBaseAndOffsetPosition(*MII, BaseP, OffP))
           continue;
         // Cannot safely speculate a load with a stricter alignment
         // requirement.
-        if ((*MI->memoperands_begin())->getAlign() > MMO->getAlign())
+        if ((*MI->memoperands_begin())->getAlign() > mmo->getAlign())
           continue;
         assert(MII->getOperand(BaseP).getReg() ==
                MI->getOperand(BaseR).getReg());
-        const Value *MIIVal = getUnderlyingObject(MMO->getValue());
+        const Value *MIIVal = getUnderlyingObject(mmo->getValue());
         if (MIVal == MIIVal) {
           LoadFromSameObject = true;
           LLVM_DEBUG(dbgs() << "\n\tLoad from same object:"
@@ -4733,34 +4815,34 @@ bool GlobalScheduler::safeToSpeculate(MachineInstr *MI,
 // In this approach we won't have to insert compensation code.
 // Approach3: Split critical edge and insert a copy into the critical BB.
 // This is a costly operation so it should be done very selectively.
-bool GlobalScheduler::preciousMICanBeSpeculated(MachineInstr *MI,
-                                                MachineBasicBlock *SrcBB,
-                                                MachineBasicBlock *DstBB,
-                                                MachineBasicBlock *OtherBB,
-                                                MIIterType &TargetPacket,
-                                                unsigned ApproachNum) {
+bool GreedyPullup::preciousMICanBeSpeculated(MachineInstr *MI,
+                                             MachineBasicBlock *SrcBB,
+                                             MachineBasicBlock *DstBB,
+                                             MachineBasicBlock *OtherBB,
+                                             MIIterType &TargetPacket,
+                                             unsigned ApproachNum) {
   LLVM_DEBUG(dbgs() << "\n[PreciousMICanBeSpeculated]";);
   assert(preciousToSpeculate(MI, SrcBB, DstBB, OtherBB));
   if (ApproachNum != 1)
     return false;
 
-  Register DefR, UseR;
+  unsigned DefR, UseR;
   if (!hasOneDefAndUse(MI, DefR, UseR))
     return false;
   // TODO: We can remove this, then we have to replace all the usage
   // of DefR recursively for OtherBB and all its successors. That is not
   // worth it for speculating a single instruction.
-  bool SplitEdge = false;
+  bool splitEdge = false;
   if (HLV->isLiveOut(OtherBB, DefR))
-    SplitEdge = true;
+    splitEdge = true;
   MachineBasicBlock *LP = nullptr;
   if (OtherBB->pred_size() > 1) {
-    LP = shouldSplitCriticalEdge(DstBB, OtherBB);
+    LP = ShouldSplitCriticalEdge(DstBB, OtherBB);
     if (!LP)
       return false;
     LLVM_DEBUG(dbgs() << "\nCritical edge will be split during speculation.";);
   }
-  if (SplitEdge ^ (LP != nullptr)) // Both true or both false (for now).
+  if (splitEdge ^ (LP != nullptr)) // Both true or both false (for now).
     return false;
 
   // TODO: Reconsider the design of this and the MICanBeSpeculated
@@ -4779,7 +4861,7 @@ bool GlobalScheduler::preciousMICanBeSpeculated(MachineInstr *MI,
                else dbgs() << "\nInsert MI just before: " << *TargetPacket;);
   }
 
-  auto RS = std::make_unique<RegScavenger>();
+  std::unique_ptr<RegScavenger> RS(new RegScavenger());
   RS->enterBasicBlock(*DstBB);
   // Mark all the live-ins and their aliases of MBBs involved as used.
   LLVM_DEBUG(dbgs() << "\nMarking Liveins:";);
@@ -4797,7 +4879,7 @@ bool GlobalScheduler::preciousMICanBeSpeculated(MachineInstr *MI,
   // Use IntRegs: getMinimalPhysRegClass often returns IntRegsLow8 (R0-R7),
   // which would needlessly restrict the scavenged register.
   const TargetRegisterClass *RC = &Hexagon::IntRegsRegClass;
-  Register ScratchReg = RS->FindUnusedReg(RC);
+  unsigned ScratchReg = RS->FindUnusedReg(RC);
   if (ScratchReg == 0 || SrcBB->isLiveIn(ScratchReg))
     return false;
   LLVM_DEBUG(dbgs() << "\nRegister " << printReg(ScratchReg, TRI)
@@ -4806,17 +4888,18 @@ bool GlobalScheduler::preciousMICanBeSpeculated(MachineInstr *MI,
   // Give up if ScratchReg is defined in OtherBB. This keeps the later register
   // replacement simple; scavenging another register is not worth it for a
   // single instruction.
-  for (const MachineInstr &OtherMI : OtherBB->instrs()) {
-    if (OtherMI.modifiesRegister(ScratchReg, TRI))
+  for (MIInstIterType OMBBI = OtherBB->instr_begin();
+       OMBBI != OtherBB->instr_end(); ++OMBBI) {
+    if (OMBBI->modifiesRegister(ScratchReg, TRI))
       return false;
     // We cannot replace implicit register uses.
-    if (OtherMI.hasRegisterImplicitUseOperand(DefR))
+    if (OMBBI->hasRegisterImplicitUseOperand(DefR))
       return false;
   }
 
   // Compensation code is created in OtherBB and then moved to DstBB.
-  DebugLoc DL;
-  MachineInstr *NewMI = BuildMI(*OtherBB, OtherBB->instr_begin(), DL,
+  DebugLoc dl;
+  MachineInstr *NewMI = BuildMI(*OtherBB, OtherBB->instr_begin(), dl,
                                 QII->get(Hexagon::A2_tfr), ScratchReg)
                             .addReg(DefR);
   LLVM_DEBUG(dbgs() << "\nCompensation code:" << *NewMI;);
@@ -4826,21 +4909,21 @@ bool GlobalScheduler::preciousMICanBeSpeculated(MachineInstr *MI,
   // which is sub-optimal. We should modify speculateMI just like
   // predicateMI so that it can be clearly specified that NewMI
   // can be inserted 'just' before the BUNDLE or inside.
-  bool InvalidSpeculation = (NewMIPos == DstBB->end());
+  bool invalidSpeculation = (NewMIPos == DstBB->end());
   // Returns NewMIPos when TargetPacket = NewMIPos.
-  MICInstIterType LaterOne =
+  MICInstIterType laterOne =
       laterOfTheTwo(TargetPacket.getInstrIterator(),
                     NewMIPos.getInstrIterator(), DstBB->instr_end());
   // Requirements on linear ordering of NewMIPos and TargetPacket:
   // When TargetPacket is BUNDLE then NewMIPos < TargetPacket
   // When TargetPacket is not BUNDLE then NewMIPos <= TargetPacket
   // Otherwise the Speculation has to be reverted.
-  if (LaterOne == NewMIPos.getInstrIterator()) {
+  if (laterOne == NewMIPos.getInstrIterator()) {
     if (TargetPacket->isBundle() || (NewMIPos != TargetPacket))
-      InvalidSpeculation = true;
+      invalidSpeculation = true;
   }
 
-  if (InvalidSpeculation) {
+  if (invalidSpeculation) {
     LLVM_DEBUG(
         dbgs() << "\nSupporting MI for precious MI cannot be speculated: "
                << *NewMI);
@@ -4862,36 +4945,39 @@ bool GlobalScheduler::preciousMICanBeSpeculated(MachineInstr *MI,
 
   // Replace usage of Reg with ScratchReg in OtherBB.
   // Speculate after substitution so that liveness update is correct.
-  if (!SplitEdge && !LP)
+  if (!splitEdge && !LP)
     replaceUsageOfReg(DefR, ScratchReg, OtherBB, NewMI);
 
   // Since we know that ScratchReg is not live-in in the SrcBB,
   // we can safely speculate NewMI into DstBB
-  [[maybe_unused]] bool Done = speculateMI(NewMI, OtherBB, DstBB, NewMIPos);
-  assert(Done && "Wrong Analysis of speculation of precious MI");
+  bool done = speculateMI(NewMI, OtherBB, DstBB, NewMIPos);
+  (void)done;
+  assert(done && "Wrong Analysis of speculation of precious MI");
   TargetPacket = NewMIPos;
   SpeculatedIns[DstBB].push_back(NewMI);
-  if (SplitEdge && LP) {
-    MachineBasicBlock *NewCritBB = nullptr;
+  if (splitEdge && LP) {
+    MachineBasicBlock *NewCritBB = NULL;
     NewCritBB = splitCriticalEdge(DstBB, OtherBB, LP);
     assert(NewCritBB);
     LLVM_DEBUG(dbgs() << "\nNew critical MBB:" << *NewCritBB;);
     LLVM_DEBUG(dbgs() << *DstBB << *OtherBB;);
-    MachineInstr *CopyMI = BuildMI(*NewCritBB, NewCritBB->instr_begin(), DL,
-                                   QII->get(Hexagon::A2_tfr), DefR)
-                               .addReg(ScratchReg);
-    SpecPacketOpp.push_back(CopyMI);
+    DebugLoc dl;
+    MachineInstr *NewMI = BuildMI(*NewCritBB, NewCritBB->instr_begin(), dl,
+                                  QII->get(Hexagon::A2_tfr), DefR)
+                              .addReg(ScratchReg);
+    SpecPacketOpp.push_back(NewMI);
     NewCritBB->removeLiveIn(DefR);
     // Update liveness.
-    HLV->addNewMI(CopyMI, NewCritBB);
+    HLV->addNewMI(NewMI, NewCritBB);
     LLVM_DEBUG(dbgs() << "\nAdding MI to New critical MBB:" << *NewCritBB;);
   }
   return true;
 }
 
-bool GlobalScheduler::preciousToSpeculate(
-    const MachineInstr *MI, const MachineBasicBlock *SrcBB,
-    const MachineBasicBlock *DstBB, const MachineBasicBlock *OtherBB) const {
+bool GreedyPullup::preciousToSpeculate(const MachineInstr *MI,
+                                       const MachineBasicBlock *SrcBB,
+                                       const MachineBasicBlock *DstBB,
+                                       const MachineBasicBlock *OtherBB) const {
   if (SpeculateAllInst)
     return true;
 
@@ -4904,9 +4990,10 @@ bool GlobalScheduler::preciousToSpeculate(
           (SrcLoop == DstLoop));
 }
 
-bool GlobalScheduler::preciousToPredicate(
-    const MachineInstr *MI, const MachineBasicBlock *SrcBB,
-    const MachineBasicBlock *DstBB, const MachineBasicBlock *OtherBB) const {
+bool GreedyPullup::preciousToPredicate(const MachineInstr *MI,
+                                       const MachineBasicBlock *SrcBB,
+                                       const MachineBasicBlock *DstBB,
+                                       const MachineBasicBlock *OtherBB) const {
   if (PredicateAllInst)
     return true;
 
@@ -4918,12 +5005,11 @@ bool GlobalScheduler::preciousToPredicate(
           (SrcLoop != OtherBBLoop));
 }
 
-bool GlobalScheduler::canMIBePredicated(MachineInstr *MI,
-                                        MachineBasicBlock *SrcBB,
-                                        MachineBasicBlock *DstBB,
-                                        MIIterType &TargetPacket,
-                                        MICInstIterType &WithinPacket,
-                                        bool &NeedToNewify, bool &Precious) {
+bool GreedyPullup::canMIBePredicated(MachineInstr *MI, MachineBasicBlock *SrcBB,
+                                     MachineBasicBlock *DstBB,
+                                     MIIterType &TargetPacket,
+                                     MICInstIterType &WithinPacket,
+                                     bool &NeedToNewify, bool &Precious) {
   // Initialize iterators to safe defaults
   TargetPacket = DstBB->end();
   WithinPacket = DstBB->instr_end();
@@ -4942,19 +5028,19 @@ bool GlobalScheduler::canMIBePredicated(MachineInstr *MI,
   if (shouldNotBePulledUp(MI) || findInsertionPtSpecLocal(MI) != SrcBB->begin())
     return false;
   LLVM_DEBUG(dbgs() << " .....YES";);
-  ABI &Abi = AnalyzeBranchInfo.getOrCreate(DstBB, QII);
-  if (!Abi.AnalysisValid)
+  ABI &abi = AnalyzeBranchInfo.getOrCreate(DstBB, QII);
+  if (!abi.AnalysisValid)
     return false;
-  assert(Abi.TBB && Abi.FBB);
+  assert(abi.TBB && abi.FBB);
   if (!DstBB->isSuccessor(SrcBB))
     return false;
-  bool SrcIsTBB = (Abi.TBB == SrcBB);
-  MachineBasicBlock *OtherBB = Abi.FBB;
+  bool SrcIsTBB = (abi.TBB == SrcBB);
+  MachineBasicBlock *OtherBB = abi.FBB;
   if (!SrcIsTBB) {
-    assert(Abi.FBB == SrcBB);
-    OtherBB = Abi.TBB;
+    assert(abi.FBB == SrcBB);
+    OtherBB = abi.TBB;
   }
-  SmallVector<MachineOperand, 4> Cond = Abi.Cond;
+  SmallVector<MachineOperand, 4> Cond = abi.Cond;
   // Checking the first two is faster than checking isPredicable.
   if (QII->isPredicated(*MI) || QII->isMemOp(*MI) || !QII->isPredicable(*MI))
     return false;
@@ -4962,12 +5048,12 @@ bool GlobalScheduler::canMIBePredicated(MachineInstr *MI,
   // as we do not cross the existing def in the MBB which we don't anyway.
 
   // Clone the MI for analysis
-  DebugLoc DL;
+  DebugLoc dl;
   // Manage resources properly.
   MachineInstr *PredMI =
-      BuildMI(*SrcBB, SrcBB->instr_begin(), DL, QII->get(MI->getOpcode()));
-  for (const MachineOperand &MO : MI->operands())
-    PredMI->addOperand(MO);
+      BuildMI(*SrcBB, SrcBB->instr_begin(), dl, QII->get(MI->getOpcode()));
+  for (unsigned i = 0; i < MI->getNumOperands(); ++i)
+    PredMI->addOperand(MI->getOperand(i));
   if (!SrcIsTBB) {
     // If the branch condition cannot be reversed.
     if (QII->reverseBranchCondition(Cond)) {
@@ -5005,8 +5091,8 @@ bool GlobalScheduler::canMIBePredicated(MachineInstr *MI,
 
 // When \p DstPos is a BUNDLE, MI can be moved in that
 // BUNDLE, otherwise just before the DstPos
-bool GlobalScheduler::speculateMI(MachineInstr *MI, MachineBasicBlock *SrcBB,
-                                  MachineBasicBlock *DstBB, MIIterType DstPos) {
+bool GreedyPullup::speculateMI(MachineInstr *MI, MachineBasicBlock *SrcBB,
+                               MachineBasicBlock *DstBB, MIIterType DstPos) {
   LLVM_DEBUG(dbgs() << "\n[SpeculateMI]");
   // Remove the MI from SrcBB and put it into DstBB at TargetPacket.
   assert(DstPos->getParent() == DstBB);
@@ -5045,25 +5131,27 @@ bool GlobalScheduler::speculateMI(MachineInstr *MI, MachineBasicBlock *SrcBB,
   return true;
 }
 
-bool GlobalScheduler::predicateMI(MachineInstr *MI, MachineBasicBlock *SrcBB,
-                                  MachineBasicBlock *DstBB, MIIterType DstPack,
-                                  MICInstIterType WithinPacket,
-                                  bool NeedToNewify, bool Precious) {
+bool GreedyPullup::predicateMI(MachineInstr *MI, MachineBasicBlock *SrcBB,
+                               MachineBasicBlock *DstBB, MIIterType DstPack,
+                               MICInstIterType WithinPacket, bool NeedToNewify,
+                               bool Precious) {
   LLVM_DEBUG(dbgs() << "\n[PredicateMI]");
   // Remove the MI from SrcBB and put it into DstBB at DstPos.
   // Update Liveness
   // Mark MI as moved with predication.
   assert(DstPack->getParent() == DstBB);
-  ABI &Abi = AnalyzeBranchInfo.getOrCreate(DstBB, QII);
-  assert(Abi.AnalysisValid);
-  bool SrcIsTBB = (Abi.TBB == SrcBB);
-  SmallVector<MachineOperand, 4> Cond = Abi.Cond;
+  ABI &abi = AnalyzeBranchInfo.getOrCreate(DstBB, QII);
+  assert(abi.AnalysisValid);
+  bool SrcIsTBB = (abi.TBB == SrcBB);
+  SmallVector<MachineOperand, 4> Cond = abi.Cond;
   if (!SrcIsTBB) {
     // If the branch condition cannot be reversed.
-    [[maybe_unused]] bool Reversed = !QII->reverseBranchCondition(Cond);
+    bool Reversed = !QII->reverseBranchCondition(Cond);
+    (void)Reversed;
     assert(Reversed);
   }
-  [[maybe_unused]] bool Predicated = QII->PredicateInstruction(*MI, Cond);
+  bool Predicated = QII->PredicateInstruction(*MI, Cond);
+  (void)Predicated;
   assert(Predicated);
   // Convert to dot.new as well.
   if (NeedToNewify) {
@@ -5111,6 +5199,10 @@ bool GlobalScheduler::predicateMI(MachineInstr *MI, MachineBasicBlock *SrcBB,
 //                    HexagonGlobalScheduler Functions
 //===----------------------------------------------------------------------===//
 
+void HexagonGlobalSchedulerV2::generateCFG(MachineFunction &MF) {
+  GS->generateCFG(MF);
+}
+
 bool HexagonGlobalSchedulerV2::runOnMachineFunction(MachineFunction &MF) {
   auto &ST = MF.getSubtarget<HexagonSubtarget>();
   if (!EnableGlobalSched || !ST.usePackets() || skipFunction(MF.getFunction()))
@@ -5131,15 +5223,15 @@ bool HexagonGlobalSchedulerV2::runOnMachineFunction(MachineFunction &MF) {
       &getAnalysis<MachineBranchProbabilityInfoWrapperPass>().getMBPI();
   MachineLoopInfo *MLI = &getAnalysis<MachineLoopInfoWrapperPass>().getLI();
 
-  GS = std::make_unique<GlobalScheduler>(TM, QII, TRI, MF, *MLI, AA, MBPI, HLV);
+  GS.reset(new GreedyPullup(TM, QII, TRI, MF, *MLI, AA, MBPI, HLV));
 
   assert(verifyMachineFunction(MF, "VLIW Packetizer") &&
          "Invalid IR after Packetizer");
-  GS->generateCFG();
+  generateCFG(MF);
   LLVM_DEBUG(MF.dump(););
   assert(verifyMachineFunction(MF, "After GenerateCFG") &&
          "Invalid CFG transformation.");
-  GS->formSchedulingRegions();
+  GS->formSchedulingRegions(MF);
   // TODO: Mechanism of sorting the scheduling regions.
   GS->printSchedulingRegions();
   GS->pruneSchedulingRegions(&GlobalScheduler::pruneCriteria);
@@ -5165,7 +5257,7 @@ bool HexagonGlobalSchedulerV2::runOnMachineFunction(MachineFunction &MF) {
            "Invalid Opts.");
   }
   GS->generateCompoundsPostSched();
-  GS->generateAutoAndPredicates();
+  GS->generateAutoAndPredicates(MF);
   return true;
 }
 
