@@ -901,13 +901,12 @@ TEST(ParseArchString, RejectsConflictingExtensions) {
       toString(RISCVISAInfo::parseArchString("rv64y0p911_zcy0p911_xqccmp", true)
                    .takeError()),
       "'xqccmp' and 'zcy' extensions are incompatible");
-  // RV64Y is incompatible with Zce (because Zce implies Zcy and Zcmt/Zcmp
-  // which overlap with Zcy on RV64Y). This behaves the same as enabling Zcd
-  // and Zce on RVI (conflict via Zcmt).
-  EXPECT_EQ(
-      toString(
-          RISCVISAInfo::parseArchString("rv64y0p911_zce", true).takeError()),
-      "'zcmt' and 'zcy' extensions are incompatible");
+  // On RV64Y, Zce implies Zcy instead of Zcmp/Zcmt, so explicitly requesting
+  // Zcmt alongside Zce conflicts with Zcy. This behaves the same as enabling
+  // Zcd and Zce on RVI (conflict via Zcmt).
+  EXPECT_EQ(toString(RISCVISAInfo::parseArchString("rv64y0p911_zce_zcmt", true)
+                         .takeError()),
+            "'zcmt' and 'zcy' extensions are incompatible");
   EXPECT_EQ(
       toString(
           RISCVISAInfo::parseArchString("rv64i_zcd_zce", true).takeError()),
@@ -1238,6 +1237,37 @@ TEST(ParseArchString, ZceImplication) {
   EXPECT_EQ(ExtsRV32YFZce.count("zcmp"), 1U);
   EXPECT_EQ(ExtsRV32YFZce.count("zcmt"), 1U);
   EXPECT_EQ(ExtsRV32YFZce.count("zcy"), 1U);
+
+  // RV64Y Zce: implies zca, zcb, and zcy (and c via zca + zcy), but not
+  // zcmp/zcmt since they conflict with zcy (and zcd is not implied by D).
+  for (StringRef Input : {"rv64y0p911_zce", "rv64y0p911_f_zce",
+                          "rv64y0p911_f_d_zce"}) {
+    auto ISAInfo = RISCVISAInfo::parseArchString(Input, true);
+    ASSERT_THAT_EXPECTED(ISAInfo, Succeeded()) << Input;
+    const auto &Exts = (*ISAInfo)->getExtensions();
+    EXPECT_EQ(Exts.count("c"), 1U) << Input;
+    EXPECT_EQ(Exts.count("zca"), 1U) << Input;
+    EXPECT_EQ(Exts.count("zcb"), 1U) << Input;
+    EXPECT_EQ(Exts.count("zce"), 1U) << Input;
+    EXPECT_EQ(Exts.count("zcy"), 1U) << Input;
+    EXPECT_EQ(Exts.count("zcmp"), 0U) << Input;
+    EXPECT_EQ(Exts.count("zcmt"), 0U) << Input;
+    EXPECT_EQ(Exts.count("zcd"), 0U) << Input;
+  }
+
+  // The same applies when enabling Zce via target features.
+  auto MaybeRV64YZceFeatures =
+      RISCVISAInfo::parseFeatures(64, {"+experimental-y", "+zce"});
+  ASSERT_THAT_EXPECTED(MaybeRV64YZceFeatures, Succeeded());
+  EXPECT_TRUE((*MaybeRV64YZceFeatures)->hasExtension("c"));
+  EXPECT_TRUE((*MaybeRV64YZceFeatures)->hasExtension("zcy"));
+  EXPECT_FALSE((*MaybeRV64YZceFeatures)->hasExtension("zcmp"));
+  EXPECT_FALSE((*MaybeRV64YZceFeatures)->hasExtension("zcmt"));
+
+  // Explicitly requesting Zcmp or Zcmt alongside RV64Y + Zce is an error.
+  for (StringRef Input : {"rv64y0p911_zce_zcmp", "rv64y0p911_zce_zcmt"})
+    EXPECT_THAT_EXPECTED(RISCVISAInfo::parseArchString(Input, true), Failed())
+        << Input;
 }
 
 TEST(ParseArchString, ZcaImpliesC) {
@@ -1543,6 +1573,18 @@ TEST(ParseArchString, ZcaZcbZcmpZcmtImpliesZce) {
     EXPECT_EQ(Exts.count("zcmt"), 1U);
     EXPECT_EQ(Exts.count("zcy"), 1U);
     EXPECT_EQ(Exts.size(), 10UL + Exts.count("f"));
+  }
+
+  // RV64Y Zca+Zcb+Zcy implies Zce (Zcmp/Zcmt are not part of Zce on RV64Y).
+  for (StringRef Input :
+       {"rv64y_zca_zcb_zcy", "rv64y_zcb_zcy", "rv64yfd_zcb_zcy"}) {
+    auto ISAInfo = RISCVISAInfo::parseArchString(Input, true, false);
+    ASSERT_THAT_EXPECTED(ISAInfo, Succeeded());
+    const auto &Exts = (*ISAInfo)->getExtensions();
+    EXPECT_EQ(Exts.count("c"), 1U) << Input;
+    EXPECT_EQ(Exts.count("zce"), 1U) << Input;
+    EXPECT_EQ(Exts.count("zcmp"), 0U) << Input;
+    EXPECT_EQ(Exts.count("zcmt"), 0U) << Input;
   }
 }
 

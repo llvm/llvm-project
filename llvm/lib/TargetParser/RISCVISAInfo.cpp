@@ -881,6 +881,11 @@ void RISCVISAInfo::updateImplication() {
 
   // This loop may execute over 1 iteration since implication can be layered
   // Exits loop if no more implication is applied
+  // Zce implies Zcmp and Zcmt, except on RV64Y where they conflict with Zcy.
+  if (Exts.count("zce") && (XLen == 32 || !Exts.count("y")))
+    for (StringRef Ext : {"zcmp", "zcmt"})
+      Exts.try_emplace(Ext.str(), *findDefaultVersion(Ext));
+
   SmallVector<StringRef, 16> WorkList;
   for (auto const &Ext : Exts)
     WorkList.push_back(Ext.first);
@@ -967,17 +972,16 @@ void RISCVISAInfo::updateImplication() {
     }
   }
 
-  if (!Exts.count("zce") && Exts.count("zca") && Exts.count("zcb") &&
-      Exts.count("zcmp") && Exts.count("zcmt")) {
+  // Add Zce if all its components are enabled: Zca + Zcb + Zcy on RV64Y, and
+  // Zca + Zcb + Zcmp + Zcmt (+ Zcy on RV32Y, or Zcf on RV32 with F) otherwise.
+  if (!Exts.count("zce") && Exts.count("zca") && Exts.count("zcb")) {
     bool ShouldAddZce = false;
-    if (XLen == 32) {
+    if (XLen == 64 && Exts.count("y"))
+      ShouldAddZce = Exts.count("zcy");
+    else if (Exts.count("zcmp") && Exts.count("zcmt"))
       ShouldAddZce = Exts.count("y") ? Exts.count("zcy")
-                                     : (!Exts.count("f") || Exts.count("zcf"));
-    } else if (XLen == 64) {
-      // On RV64Y, Zce implies Zcy which conflicts with Zcmp/Zcmt, so only add
-      // Zce if Y is not enabled.
-      ShouldAddZce = !Exts.count("y");
-    }
+                                     : (XLen == 64 || !Exts.count("f") ||
+                                        Exts.count("zcf"));
     if (ShouldAddZce)
       Exts["zce"] = *findDefaultVersion("zce");
   }
