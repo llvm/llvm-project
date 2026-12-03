@@ -208,13 +208,16 @@ static bool getMemOperands(unsigned Factor, bool NonSegmented, VectorType *VTy,
 /// Create a masked VP strided load for one field of an interleaved access.
 static Value *createStridedLoad(IRBuilder<> &Builder, VectorType *VTy,
                                 Type *XLenTy, Value *Ptr, Value *Mask,
-                                Value *VL, unsigned Factor,
+                                Value *VL, unsigned Factor, Align Alignment,
                                 const DataLayout &DL) {
   unsigned ElementSizeInBytes = DL.getTypeStoreSize(VTy->getElementType());
   Value *Stride = ConstantInt::get(XLenTy, Factor * ElementSizeInBytes);
   auto *StridedLoad = Builder.CreateIntrinsicWithoutFolding(
       Intrinsic::experimental_vp_strided_load,
       {VTy, Ptr->getType(), Stride->getType()}, {Ptr, Stride, Mask, VL});
+  StridedLoad->addParamAttr(
+      /*ArgNo=*/0,
+      Attribute::getWithAlignment(StridedLoad->getContext(), Alignment));
   return StridedLoad;
 }
 
@@ -260,8 +263,8 @@ bool RISCVTargetLowering::lowerInterleavedLoad(
 
   // Lower to strided load.
   if (NonSegmented) {
-    Value *StridedLoad =
-        createStridedLoad(Builder, VTy, XLenTy, Ptr, Mask, VL, Factor, DL);
+    Value *StridedLoad = createStridedLoad(Builder, VTy, XLenTy, Ptr, Mask, VL,
+                                           Factor, Alignment, DL);
     for (unsigned Index = 0; Index < Shuffles.size(); ++Index)
       Shuffles[Index]->replaceAllUsesWith(
           Indices[Index] == 0 ? StridedLoad : PoisonValue::get(VTy));
@@ -416,8 +419,8 @@ bool RISCVTargetLowering::lowerDeinterleaveIntrinsicToLoad(
     return false;
 
   if (NonSegmented) {
-    Value *StridedLoad =
-        createStridedLoad(Builder, ResVTy, XLenTy, Ptr, Mask, VL, Factor, DL);
+    Value *StridedLoad = createStridedLoad(Builder, ResVTy, XLenTy, Ptr, Mask,
+                                           VL, Factor, Alignment, DL);
     Value *Return = Builder.CreateInsertValue(PoisonValue::get(DI->getType()),
                                               StridedLoad, 0);
     DI->replaceAllUsesWith(Return);
