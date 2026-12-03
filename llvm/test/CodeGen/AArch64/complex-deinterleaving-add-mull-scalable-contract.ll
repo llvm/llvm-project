@@ -336,3 +336,84 @@ entry:
 declare { <vscale x 2 x double>, <vscale x 2 x double> } @llvm.vector.deinterleave2.nxv4f64(<vscale x 4 x double>)
 declare <vscale x 4 x double> @llvm.vector.interleave2.nxv4f64(<vscale x 2 x double>, <vscale x 2 x double>)
 declare <vscale x 2 x double> @llvm.copysign.nxv2f64(<vscale x 2 x double>, <vscale x 2 x double>)
+
+; a * conj(b) + c, with c added to the inner products like a chain of fmas.
+define <vscale x 4 x double> @mul_conj_add_inner(<vscale x 4 x double> %a, <vscale x 4 x double> %b, <vscale x 4 x double> %c) {
+; CHECK-LABEL: mul_conj_add_inner:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    ptrue p0.d
+; CHECK-NEXT:    pfalse p1.b
+; CHECK-NEXT:    zip1 p2.d, p1.d, p0.d
+; CHECK-NEXT:    zip2 p1.d, p1.d, p0.d
+; CHECK-NEXT:    fneg z2.d, p2/m, z2.d
+; CHECK-NEXT:    fneg z3.d, p1/m, z3.d
+; CHECK-NEXT:    fcmla z4.d, p0/m, z0.d, z2.d, #90
+; CHECK-NEXT:    fcmla z5.d, p0/m, z1.d, z3.d, #90
+; CHECK-NEXT:    fcmla z4.d, p0/m, z0.d, z2.d, #0
+; CHECK-NEXT:    fcmla z5.d, p0/m, z1.d, z3.d, #0
+; CHECK-NEXT:    mov z0.d, z4.d
+; CHECK-NEXT:    mov z1.d, z5.d
+; CHECK-NEXT:    ret
+entry:
+  %a.deint = tail call { <vscale x 2 x double>, <vscale x 2 x double> } @llvm.vector.deinterleave2.nxv4f64(<vscale x 4 x double> %a)
+  %ar = extractvalue { <vscale x 2 x double>, <vscale x 2 x double> } %a.deint, 0
+  %ai = extractvalue { <vscale x 2 x double>, <vscale x 2 x double> } %a.deint, 1
+  %b.deint = tail call { <vscale x 2 x double>, <vscale x 2 x double> } @llvm.vector.deinterleave2.nxv4f64(<vscale x 4 x double> %b)
+  %br = extractvalue { <vscale x 2 x double>, <vscale x 2 x double> } %b.deint, 0
+  %bi = extractvalue { <vscale x 2 x double>, <vscale x 2 x double> } %b.deint, 1
+  %c.deint = tail call { <vscale x 2 x double>, <vscale x 2 x double> } @llvm.vector.deinterleave2.nxv4f64(<vscale x 4 x double> %c)
+  %cr = extractvalue { <vscale x 2 x double>, <vscale x 2 x double> } %c.deint, 0
+  %ci = extractvalue { <vscale x 2 x double>, <vscale x 2 x double> } %c.deint, 1
+  %ii = fmul contract <vscale x 2 x double> %ai, %bi
+  %r0 = fadd contract <vscale x 2 x double> %ii, %cr
+  %rr = fmul contract <vscale x 2 x double> %ar, %br
+  %r = fadd contract <vscale x 2 x double> %rr, %r0
+  %ir = fmul contract <vscale x 2 x double> %ai, %br
+  %i0 = fadd contract <vscale x 2 x double> %ir, %ci
+  %ri = fmul contract <vscale x 2 x double> %ar, %bi
+  %i = fsub contract <vscale x 2 x double> %i0, %ri
+  %interleaved.vec = tail call <vscale x 4 x double> @llvm.vector.interleave2.nxv4f64(<vscale x 2 x double> %r, <vscale x 2 x double> %i)
+  ret <vscale x 4 x double> %interleaved.vec
+}
+
+; a * conj(b) + c with b a splat.
+define <vscale x 4 x double> @mul_conj_splat_add_inner(<vscale x 4 x double> %a, double %b.r, double %b.i, <vscale x 4 x double> %c) {
+; CHECK-LABEL: mul_conj_splat_add_inner:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    // kill: def $d3 killed $d3 def $z3
+; CHECK-NEXT:    ptrue p0.d
+; CHECK-NEXT:    // kill: def $d2 killed $d2 def $z2
+; CHECK-NEXT:    mov z3.d, d3
+; CHECK-NEXT:    mov z2.d, d2
+; CHECK-NEXT:    fneg z3.d, p0/m, z3.d
+; CHECK-NEXT:    zip2 z6.d, z2.d, z3.d
+; CHECK-NEXT:    zip1 z2.d, z2.d, z3.d
+; CHECK-NEXT:    fcmla z4.d, p0/m, z0.d, z2.d, #90
+; CHECK-NEXT:    fcmla z5.d, p0/m, z1.d, z6.d, #90
+; CHECK-NEXT:    fcmla z4.d, p0/m, z0.d, z2.d, #0
+; CHECK-NEXT:    fcmla z5.d, p0/m, z1.d, z6.d, #0
+; CHECK-NEXT:    mov z0.d, z4.d
+; CHECK-NEXT:    mov z1.d, z5.d
+; CHECK-NEXT:    ret
+entry:
+  %a.deint = tail call { <vscale x 2 x double>, <vscale x 2 x double> } @llvm.vector.deinterleave2.nxv4f64(<vscale x 4 x double> %a)
+  %ar = extractvalue { <vscale x 2 x double>, <vscale x 2 x double> } %a.deint, 0
+  %ai = extractvalue { <vscale x 2 x double>, <vscale x 2 x double> } %a.deint, 1
+  %br.ins = insertelement <vscale x 2 x double> poison, double %b.r, i64 0
+  %br = shufflevector <vscale x 2 x double> %br.ins, <vscale x 2 x double> poison, <vscale x 2 x i32> zeroinitializer
+  %bi.ins = insertelement <vscale x 2 x double> poison, double %b.i, i64 0
+  %bi = shufflevector <vscale x 2 x double> %bi.ins, <vscale x 2 x double> poison, <vscale x 2 x i32> zeroinitializer
+  %c.deint = tail call { <vscale x 2 x double>, <vscale x 2 x double> } @llvm.vector.deinterleave2.nxv4f64(<vscale x 4 x double> %c)
+  %cr = extractvalue { <vscale x 2 x double>, <vscale x 2 x double> } %c.deint, 0
+  %ci = extractvalue { <vscale x 2 x double>, <vscale x 2 x double> } %c.deint, 1
+  %ii = fmul contract <vscale x 2 x double> %ai, %bi
+  %r0 = fadd contract <vscale x 2 x double> %ii, %cr
+  %rr = fmul contract <vscale x 2 x double> %ar, %br
+  %r = fadd contract <vscale x 2 x double> %rr, %r0
+  %ir = fmul contract <vscale x 2 x double> %ai, %br
+  %i0 = fadd contract <vscale x 2 x double> %ir, %ci
+  %ri = fmul contract <vscale x 2 x double> %ar, %bi
+  %i = fsub contract <vscale x 2 x double> %i0, %ri
+  %interleaved.vec = tail call <vscale x 4 x double> @llvm.vector.interleave2.nxv4f64(<vscale x 2 x double> %r, <vscale x 2 x double> %i)
+  ret <vscale x 4 x double> %interleaved.vec
+}

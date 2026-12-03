@@ -263,3 +263,132 @@ for.end.loopexit:                                 ; preds = %for.body
 }
 
 declare double @llvm.vector.reduce.fadd.v2f64(double, <2 x double>)
+
+; Sum of a * conj(b) with the accumulator added to the inner products like a chain
+; of fmas, with contract only. It needs the conjugate of b as the uncommon value.
+define %"struct.std::complex" @complex_mul_conj_contract_reduction(ptr %a, ptr %b) {
+; CHECK-LABEL: complex_mul_conj_contract_reduction:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    movi v0.2d, #0000000000000000
+; CHECK-NEXT:    movi v1.2d, #0000000000000000
+; CHECK-NEXT:    adrp x8, .LCPI4_0
+; CHECK-NEXT:    ldr q2, [x8, :lo12:.LCPI4_0]
+; CHECK-NEXT:    mov x8, xzr
+; CHECK-NEXT:  .LBB4_1: // %vector.body
+; CHECK-NEXT:    // =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    add x9, x1, x8
+; CHECK-NEXT:    ldp q4, q3, [x9]
+; CHECK-NEXT:    add x9, x0, x8
+; CHECK-NEXT:    add x8, x8, #32
+; CHECK-NEXT:    cmp x8, #1600
+; CHECK-NEXT:    fneg v5.2d, v4.2d
+; CHECK-NEXT:    fneg v6.2d, v3.2d
+; CHECK-NEXT:    bit v3.16b, v6.16b, v2.16b
+; CHECK-NEXT:    bit v4.16b, v5.16b, v2.16b
+; CHECK-NEXT:    ldp q6, q5, [x9]
+; CHECK-NEXT:    fcmla v1.2d, v6.2d, v4.2d, #90
+; CHECK-NEXT:    fcmla v0.2d, v5.2d, v3.2d, #90
+; CHECK-NEXT:    fcmla v1.2d, v6.2d, v4.2d, #0
+; CHECK-NEXT:    fcmla v0.2d, v5.2d, v3.2d, #0
+; CHECK-NEXT:    b.ne .LBB4_1
+; CHECK-NEXT:  // %bb.2: // %middle.block
+; CHECK-NEXT:    zip2 v2.2d, v1.2d, v0.2d
+; CHECK-NEXT:    zip1 v0.2d, v1.2d, v0.2d
+; CHECK-NEXT:    faddp d0, v0.2d
+; CHECK-NEXT:    faddp d1, v2.2d
+; CHECK-NEXT:    ret
+entry:
+  br label %vector.body
+
+vector.body:
+  %lsr.iv = phi i64 [ %lsr.iv.next, %vector.body ], [ 0, %entry ]
+  %vec.phi = phi <2 x double> [ zeroinitializer, %entry ], [ %re, %vector.body ]
+  %vec.phi27 = phi <2 x double> [ zeroinitializer, %entry ], [ %im, %vector.body ]
+  %scevgep = getelementptr i8, ptr %a, i64 %lsr.iv
+  %scevgep35 = getelementptr i8, ptr %b, i64 %lsr.iv
+  %wide.vec = load <4 x double>, ptr %scevgep, align 8
+  %ar = shufflevector <4 x double> %wide.vec, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %ai = shufflevector <4 x double> %wide.vec, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %wide.vec29 = load <4 x double>, ptr %scevgep35, align 8
+  %br = shufflevector <4 x double> %wide.vec29, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %bi = shufflevector <4 x double> %wide.vec29, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %ii = fmul contract <2 x double> %ai, %bi
+  %r0 = fadd contract <2 x double> %ii, %vec.phi
+  %rr = fmul contract <2 x double> %ar, %br
+  %re = fadd contract <2 x double> %rr, %r0
+  %ir = fmul contract <2 x double> %ai, %br
+  %i0 = fadd contract <2 x double> %ir, %vec.phi27
+  %ri = fmul contract <2 x double> %ar, %bi
+  %im = fsub contract <2 x double> %i0, %ri
+  %lsr.iv.next = add nuw nsw i64 %lsr.iv, 32
+  %c = icmp eq i64 %lsr.iv.next, 1600
+  br i1 %c, label %middle.block, label %vector.body
+
+middle.block:
+  %9 = tail call reassoc double @llvm.vector.reduce.fadd.v2f64(double -0.000000e+00, <2 x double> %re)
+  %10 = tail call reassoc double @llvm.vector.reduce.fadd.v2f64(double -0.000000e+00, <2 x double> %im)
+  %.fca.0.0.insert = insertvalue %"struct.std::complex" poison, double %9, 0, 0
+  %.fca.0.1.insert = insertvalue %"struct.std::complex" %.fca.0.0.insert, double %10, 0, 1
+  ret %"struct.std::complex" %.fca.0.1.insert
+}
+
+; The same without conjugate.
+define %"struct.std::complex" @complex_mul_contract_reduction(ptr %a, ptr %b) {
+; CHECK-LABEL: complex_mul_contract_reduction:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    movi v0.2d, #0000000000000000
+; CHECK-NEXT:    movi v1.2d, #0000000000000000
+; CHECK-NEXT:    mov x8, xzr
+; CHECK-NEXT:  .LBB5_1: // %vector.body
+; CHECK-NEXT:    // =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    add x9, x0, x8
+; CHECK-NEXT:    add x10, x1, x8
+; CHECK-NEXT:    fneg v0.2d, v0.2d
+; CHECK-NEXT:    ld2 { v2.2d, v3.2d }, [x9]
+; CHECK-NEXT:    ld2 { v4.2d, v5.2d }, [x10]
+; CHECK-NEXT:    add x8, x8, #32
+; CHECK-NEXT:    cmp x8, #1600
+; CHECK-NEXT:    fmla v0.2d, v5.2d, v3.2d
+; CHECK-NEXT:    fmla v1.2d, v4.2d, v3.2d
+; CHECK-NEXT:    fneg v0.2d, v0.2d
+; CHECK-NEXT:    fmla v1.2d, v5.2d, v2.2d
+; CHECK-NEXT:    fmla v0.2d, v4.2d, v2.2d
+; CHECK-NEXT:    b.ne .LBB5_1
+; CHECK-NEXT:  // %bb.2: // %middle.block
+; CHECK-NEXT:    faddp d0, v0.2d
+; CHECK-NEXT:    faddp d1, v1.2d
+; CHECK-NEXT:    ret
+entry:
+  br label %vector.body
+
+vector.body:
+  %lsr.iv = phi i64 [ %lsr.iv.next, %vector.body ], [ 0, %entry ]
+  %vec.phi = phi <2 x double> [ zeroinitializer, %entry ], [ %re, %vector.body ]
+  %vec.phi27 = phi <2 x double> [ zeroinitializer, %entry ], [ %im, %vector.body ]
+  %scevgep = getelementptr i8, ptr %a, i64 %lsr.iv
+  %scevgep35 = getelementptr i8, ptr %b, i64 %lsr.iv
+  %wide.vec = load <4 x double>, ptr %scevgep, align 8
+  %ar = shufflevector <4 x double> %wide.vec, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %ai = shufflevector <4 x double> %wide.vec, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %wide.vec29 = load <4 x double>, ptr %scevgep35, align 8
+  %br = shufflevector <4 x double> %wide.vec29, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %bi = shufflevector <4 x double> %wide.vec29, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %ii = fmul contract <2 x double> %ai, %bi
+  %r0 = fsub contract <2 x double> %ii, %vec.phi
+  %rr = fmul contract <2 x double> %ar, %br
+  %re = fsub contract <2 x double> %rr, %r0
+  %ir = fmul contract <2 x double> %ai, %br
+  %i0 = fadd contract <2 x double> %ir, %vec.phi27
+  %ri = fmul contract <2 x double> %ar, %bi
+  %im = fadd contract <2 x double> %ri, %i0
+  %lsr.iv.next = add nuw nsw i64 %lsr.iv, 32
+  %c = icmp eq i64 %lsr.iv.next, 1600
+  br i1 %c, label %middle.block, label %vector.body
+
+middle.block:
+  %9 = tail call reassoc double @llvm.vector.reduce.fadd.v2f64(double -0.000000e+00, <2 x double> %re)
+  %10 = tail call reassoc double @llvm.vector.reduce.fadd.v2f64(double -0.000000e+00, <2 x double> %im)
+  %.fca.0.0.insert = insertvalue %"struct.std::complex" poison, double %9, 0, 0
+  %.fca.0.1.insert = insertvalue %"struct.std::complex" %.fca.0.0.insert, double %10, 0, 1
+  ret %"struct.std::complex" %.fca.0.1.insert
+}

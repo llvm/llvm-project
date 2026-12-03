@@ -380,6 +380,41 @@ private:
     return submitCompositeNode(NegNode);
   }
 
+  CompositeNode *conjCompositeNode(CompositeNode *Node) {
+    auto ConjNode = prepareCompositeNode(
+        ComplexDeinterleavingOperation::Conjugate, nullptr, nullptr);
+    ConjNode->addOperand(Node);
+    return submitCompositeNode(ConjNode);
+  }
+
+  /// Whether partial multiplications may use the conjugate of a value (see
+  /// identifyPartialMul). The conjugate takes extra instructions to compute
+  /// unless the value is a splat, so it is only allowed when the graph does
+  /// not match without it.
+  bool AllowConjugate = false;
+  /// Whether a conjugate was not tried since it was not allowed.
+  bool ConjugateSkipped = false;
+
+  template <typename FnT>
+  CompositeNode *identifyWithConjugateFallback(FnT &&Identify) {
+    ConjugateSkipped = false;
+    if (auto *Node = Identify())
+      return Node;
+    if (!ConjugateSkipped)
+      return nullptr;
+    // Forget the failures, which may match with conjugates allowed.
+    SmallVector<ComplexValues> Failed;
+    for (auto &[Vals, Node] : CachedResult)
+      if (!Node)
+        Failed.push_back(Vals);
+    for (auto &Vals : Failed)
+      CachedResult.erase(Vals);
+    AllowConjugate = true;
+    auto *Node = Identify();
+    AllowConjugate = false;
+    return Node;
+  }
+
   /// Identifies a complex partial multiply pattern and its rotation, based on
   /// the following patterns
   ///
@@ -907,53 +942,80 @@ ComplexDeinterleavingGraph::identifyPartialMul(Instruction *Real,
     NewPN.Prev = PN;
     NewPN.AllowContract = AllowContract;
     NewPN.NoSignedZeros = NoSignedZeros;
+    // The signs of the two products determine the rotation, and with it
+    // whether the common value is the real or the imaginary part, when the
+    // uncommon value is used as is:
+    //   (+, +): 0, (-, +): 90, (-, -): 180, (+, -): 270
+    // The same products also match the other part of the common value
+    // multiplied by the conjugate of the uncommon value, e.g. a.r * conj(b) has
+    // the signs (+, -) and is rotation 0 on conj(b) rather than 270 on b:
+    //   (+, +): 90, (-, +): 180, (-, -): 270, (+, -): 0
+    // The conjugate is only tried when the graph does not match without it
+    // (see AllowConjugate), and after the uncommon value as is.
+    ComplexDeinterleavingRotation Rotation, ConjRotation;
     if (RealMul.IsPositive) {
-      NewPN.Rotation =
-          (ImagMul.IsPositive ? ComplexDeinterleavingRotation::Rotation_0
-                              : ComplexDeinterleavingRotation::Rotation_270);
+      Rotation = ImagMul.IsPositive
+                     ? ComplexDeinterleavingRotation::Rotation_0
+                     : ComplexDeinterleavingRotation::Rotation_270;
+      ConjRotation = ImagMul.IsPositive
+                         ? ComplexDeinterleavingRotation::Rotation_90
+                         : ComplexDeinterleavingRotation::Rotation_0;
     } else {
-      NewPN.Rotation =
-          (ImagMul.IsPositive ? ComplexDeinterleavingRotation::Rotation_90
-                              : ComplexDeinterleavingRotation::Rotation_180);
+      Rotation = ImagMul.IsPositive
+                     ? ComplexDeinterleavingRotation::Rotation_90
+                     : ComplexDeinterleavingRotation::Rotation_180;
+      ConjRotation = ImagMul.IsPositive
+                         ? ComplexDeinterleavingRotation::Rotation_180
+                         : ComplexDeinterleavingRotation::Rotation_270;
     }
-    auto IdentifyUncommon = [&](Value *Real, Value *Imag) {
-      return (NewPN.IsCommonReal() ? identifyNode(Real, Imag)
-                                   : identifyNode(Imag, Real));
-    };
-    if (RealMul.Multiplier == ImagMul.Multiplier &&
-        (NewPN.UncommonNode =
-             IdentifyUncommon(RealMul.Multiplicand, ImagMul.Multiplicand))) {
-      NewPN.Common = RealMul.Multiplier;
-      if (auto CN = cb(&NewPN)) {
-        return CN;
+    for (bool Conj : {false, true}) {
+      if (Conj && !AllowConjugate) {
+        ConjugateSkipped = true;
+        break;
       }
-    }
-    if (ImagMul.Multiplicand != ImagMul.Multiplier &&
-        RealMul.Multiplier == ImagMul.Multiplicand &&
-        (NewPN.UncommonNode =
-             IdentifyUncommon(RealMul.Multiplicand, ImagMul.Multiplier))) {
-      NewPN.Common = RealMul.Multiplier;
-      if (auto CN = cb(&NewPN)) {
-        return CN;
+      NewPN.Rotation = Conj ? ConjRotation : Rotation;
+      auto IdentifyUncommon = [&](Value *Real, Value *Imag) -> CompositeNode * {
+        auto Node = NewPN.IsCommonReal() ? identifyNode(Real, Imag)
+                                         : identifyNode(Imag, Real);
+        if (!Node || !Conj)
+          return Node;
+        return conjCompositeNode(Node);
+      };
+      if (RealMul.Multiplier == ImagMul.Multiplier &&
+          (NewPN.UncommonNode =
+               IdentifyUncommon(RealMul.Multiplicand, ImagMul.Multiplicand))) {
+        NewPN.Common = RealMul.Multiplier;
+        if (auto CN = cb(&NewPN)) {
+          return CN;
+        }
       }
-    }
-    if (RealMul.Multiplicand == RealMul.Multiplier)
-      return nullptr;
-    if (RealMul.Multiplicand == ImagMul.Multiplier &&
-        (NewPN.UncommonNode =
-             IdentifyUncommon(RealMul.Multiplier, ImagMul.Multiplicand))) {
-      NewPN.Common = RealMul.Multiplicand;
-      if (auto CN = cb(&NewPN)) {
-        return CN;
+      if (ImagMul.Multiplicand != ImagMul.Multiplier &&
+          RealMul.Multiplier == ImagMul.Multiplicand &&
+          (NewPN.UncommonNode =
+               IdentifyUncommon(RealMul.Multiplicand, ImagMul.Multiplier))) {
+        NewPN.Common = RealMul.Multiplier;
+        if (auto CN = cb(&NewPN)) {
+          return CN;
+        }
       }
-    }
-    if (ImagMul.Multiplicand != ImagMul.Multiplier &&
-        RealMul.Multiplicand == ImagMul.Multiplicand &&
-        (NewPN.UncommonNode =
-             IdentifyUncommon(RealMul.Multiplier, ImagMul.Multiplier))) {
-      NewPN.Common = RealMul.Multiplicand;
-      if (auto CN = cb(&NewPN)) {
-        return CN;
+      if (RealMul.Multiplicand == RealMul.Multiplier)
+        continue;
+      if (RealMul.Multiplicand == ImagMul.Multiplier &&
+          (NewPN.UncommonNode =
+               IdentifyUncommon(RealMul.Multiplier, ImagMul.Multiplicand))) {
+        NewPN.Common = RealMul.Multiplicand;
+        if (auto CN = cb(&NewPN)) {
+          return CN;
+        }
+      }
+      if (ImagMul.Multiplicand != ImagMul.Multiplier &&
+          RealMul.Multiplicand == ImagMul.Multiplicand &&
+          (NewPN.UncommonNode =
+               IdentifyUncommon(RealMul.Multiplier, ImagMul.Multiplier))) {
+        NewPN.Common = RealMul.Multiplicand;
+        if (auto CN = cb(&NewPN)) {
+          return CN;
+        }
       }
     }
     return nullptr;
@@ -1992,7 +2054,8 @@ bool ComplexDeinterleavingGraph::identifyNodes(Instruction *RootI) {
     return true;
   }
 
-  auto RootNode = identifyRoot(RootI);
+  auto RootNode =
+      identifyWithConjugateFallback([&] { return identifyRoot(RootI); });
   if (!RootNode)
     return false;
 
@@ -2079,20 +2142,23 @@ void ComplexDeinterleavingGraph::identifyReductionNodes() {
     for (size_t j = i + 1; j < OperationInstruction.size(); ++j) {
       if (Processed[j])
         continue;
-      auto *Real = OperationInstruction[i];
-      auto *Imag = OperationInstruction[j];
-      if (Real->getType() != Imag->getType())
+      if (OperationInstruction[i]->getType() !=
+          OperationInstruction[j]->getType())
         continue;
 
-      RealPHI = ReductionInfo[Real].first;
-      ImagPHI = ReductionInfo[Imag].first;
-      PHIsFound = false;
-      auto Node = identifyNode(Real, Imag);
-      if (!Node) {
-        std::swap(Real, Imag);
-        std::swap(RealPHI, ImagPHI);
-        Node = identifyNode(Real, Imag);
-      }
+      Instruction *Real, *Imag;
+      auto Node = identifyWithConjugateFallback([&]() -> CompositeNode * {
+        for (bool Swap : {false, true}) {
+          Real = OperationInstruction[Swap ? j : i];
+          Imag = OperationInstruction[Swap ? i : j];
+          RealPHI = ReductionInfo[Real].first;
+          ImagPHI = ReductionInfo[Imag].first;
+          PHIsFound = false;
+          if (auto Node = identifyNode(Real, Imag))
+            return Node;
+        }
+        return nullptr;
+      });
 
       // If a node is identified and reduction PHINode is used in the chain of
       // operations, mark its operation instructions as used to prevent
@@ -2655,6 +2721,53 @@ Value *ComplexDeinterleavingGraph::replaceNode(IRBuilderBase &Builder,
   case ComplexDeinterleavingOperation::Deinterleave:
     llvm_unreachable("Deinterleave node should already have ReplacementNode");
     break;
+  case ComplexDeinterleavingOperation::Conjugate: {
+    auto *Input = Node->Operands[0];
+    auto Neg = [](IRBuilderBase &B, Value *V) {
+      return replaceSymmetricNode(B, Instruction::FNeg, std::nullopt, V,
+                                  nullptr);
+    };
+    if (Input->Operation == ComplexDeinterleavingOperation::Splat &&
+        !Input->ReplacementNode) {
+      // Negate the imaginary part where the splat is, which keeps the
+      // conjugate as loop invariant as the splat itself.
+      // Splats are either all instructions in the same block or all
+      // constants (see identifySplat).
+      Instruction *InsertPoint = nullptr;
+      for (auto &V : Input->Vals) {
+        for (Value *Part : {V.Real, V.Imag}) {
+          auto *I = dyn_cast<Instruction>(Part);
+          if (I && (!InsertPoint || InsertPoint->comesBefore(I)))
+            InsertPoint = I;
+        }
+      }
+      std::optional<IRBuilder<>> SplatBuilder;
+      if (InsertPoint)
+        SplatBuilder.emplace(InsertPoint->getNextNode());
+      IRBuilderBase &IRB = SplatBuilder ? *SplatBuilder : Builder;
+      SmallVector<Value *> Ops;
+      for (auto &V : Input->Vals) {
+        Ops.push_back(V.Real);
+        Ops.push_back(Neg(IRB, V.Imag));
+      }
+      ReplacementNode = IRB.CreateVectorInterleave(Ops);
+      break;
+    }
+    // Negate the imaginary lanes of the interleaved value.
+    Value *V = replaceNode(Builder, Input);
+    unsigned Factor = 2 * Input->Vals.size();
+    auto *PartTy =
+        VectorType::get(Builder.getInt1Ty(), cast<VectorType>(V->getType())
+                                                 ->getElementCount()
+                                                 .divideCoefficientBy(Factor));
+    SmallVector<Value *> MaskParts;
+    for (unsigned Idx = 0; Idx < Factor; Idx++)
+      MaskParts.push_back(Idx % 2 ? ConstantInt::getTrue(PartTy)
+                                  : ConstantInt::getFalse(PartTy));
+    Value *Mask = Builder.CreateVectorInterleave(MaskParts);
+    ReplacementNode = Builder.CreateSelect(Mask, Neg(Builder, V), V);
+    break;
+  }
   case ComplexDeinterleavingOperation::Splat: {
     SmallVector<Value *> Ops;
     for (auto &V : Node->Vals) {

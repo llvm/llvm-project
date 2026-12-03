@@ -651,3 +651,188 @@ entry:
   ret <4 x double> %interleaved.vec
 }
 declare <2 x double> @llvm.fmuladd.v2f64(<2 x double>, <2 x double>, <2 x double>)
+
+; a * conj(b) + c, with c added to the inner products like a chain of fmas.
+; The inner products pair up as a.i * conj(b) and the outer ones as a.r * conj(b).
+define <4 x double> @mul_conj_add_inner(<4 x double> %a, <4 x double> %b, <4 x double> %c) {
+; CHECK-LABEL: mul_conj_add_inner:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    fneg v6.2d, v2.2d
+; CHECK-NEXT:    fneg v7.2d, v3.2d
+; CHECK-NEXT:    adrp x8, .LCPI17_0
+; CHECK-NEXT:    ldr q16, [x8, :lo12:.LCPI17_0]
+; CHECK-NEXT:    bit v3.16b, v7.16b, v16.16b
+; CHECK-NEXT:    bit v2.16b, v6.16b, v16.16b
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v2.2d, #90
+; CHECK-NEXT:    fcmla v5.2d, v1.2d, v3.2d, #90
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v2.2d, #0
+; CHECK-NEXT:    fcmla v5.2d, v1.2d, v3.2d, #0
+; CHECK-NEXT:    mov v0.16b, v4.16b
+; CHECK-NEXT:    mov v1.16b, v5.16b
+; CHECK-NEXT:    ret
+entry:
+  %ar = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %ai = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %br = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %bi = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %cr = shufflevector <4 x double> %c, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %ci = shufflevector <4 x double> %c, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %ii = fmul contract <2 x double> %ai, %bi
+  %r0 = fadd contract <2 x double> %ii, %cr
+  %rr = fmul contract <2 x double> %ar, %br
+  %r = fadd contract <2 x double> %rr, %r0
+  %ir = fmul contract <2 x double> %ai, %br
+  %i0 = fadd contract <2 x double> %ir, %ci
+  %ri = fmul contract <2 x double> %ar, %bi
+  %i = fsub contract <2 x double> %i0, %ri
+  %interleaved.vec = shufflevector <2 x double> %r, <2 x double> %i, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
+  ret <4 x double> %interleaved.vec
+}
+
+; c - a * conj(b), with the products subtracted from c one at a time.
+define <4 x double> @mul_conj_sub_inner(<4 x double> %a, <4 x double> %b, <4 x double> %c) {
+; CHECK-LABEL: mul_conj_sub_inner:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    fneg v6.2d, v2.2d
+; CHECK-NEXT:    fneg v7.2d, v3.2d
+; CHECK-NEXT:    adrp x8, .LCPI18_0
+; CHECK-NEXT:    ldr q16, [x8, :lo12:.LCPI18_0]
+; CHECK-NEXT:    bit v3.16b, v7.16b, v16.16b
+; CHECK-NEXT:    bit v2.16b, v6.16b, v16.16b
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v2.2d, #270
+; CHECK-NEXT:    fcmla v5.2d, v1.2d, v3.2d, #270
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v2.2d, #180
+; CHECK-NEXT:    fcmla v5.2d, v1.2d, v3.2d, #180
+; CHECK-NEXT:    mov v0.16b, v4.16b
+; CHECK-NEXT:    mov v1.16b, v5.16b
+; CHECK-NEXT:    ret
+entry:
+  %ar = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %ai = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %br = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %bi = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %cr = shufflevector <4 x double> %c, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %ci = shufflevector <4 x double> %c, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %ii = fmul contract <2 x double> %ai, %bi
+  %r0 = fsub contract <2 x double> %cr, %ii
+  %rr = fmul contract <2 x double> %ar, %br
+  %r = fsub contract <2 x double> %r0, %rr
+  %ir = fmul contract <2 x double> %ai, %br
+  %i0 = fsub contract <2 x double> %ci, %ir
+  %ri = fmul contract <2 x double> %ar, %bi
+  %i = fadd contract <2 x double> %i0, %ri
+  %interleaved.vec = shufflevector <2 x double> %r, <2 x double> %i, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
+  ret <4 x double> %interleaved.vec
+}
+
+; conj(a) * b + c, with c added to the inner products.
+define <4 x double> @conj_mul_add_inner(<4 x double> %a, <4 x double> %b, <4 x double> %c) {
+; CHECK-LABEL: conj_mul_add_inner:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    fneg v6.2d, v0.2d
+; CHECK-NEXT:    fneg v7.2d, v1.2d
+; CHECK-NEXT:    adrp x8, .LCPI19_0
+; CHECK-NEXT:    ldr q16, [x8, :lo12:.LCPI19_0]
+; CHECK-NEXT:    bit v1.16b, v7.16b, v16.16b
+; CHECK-NEXT:    bit v0.16b, v6.16b, v16.16b
+; CHECK-NEXT:    fcmla v4.2d, v2.2d, v0.2d, #90
+; CHECK-NEXT:    fcmla v5.2d, v3.2d, v1.2d, #90
+; CHECK-NEXT:    fcmla v4.2d, v2.2d, v0.2d, #0
+; CHECK-NEXT:    fcmla v5.2d, v3.2d, v1.2d, #0
+; CHECK-NEXT:    mov v0.16b, v4.16b
+; CHECK-NEXT:    mov v1.16b, v5.16b
+; CHECK-NEXT:    ret
+entry:
+  %ar = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %ai = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %br = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %bi = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %cr = shufflevector <4 x double> %c, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %ci = shufflevector <4 x double> %c, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %ii = fmul contract <2 x double> %ai, %bi
+  %r0 = fadd contract <2 x double> %ii, %cr
+  %rr = fmul contract <2 x double> %ar, %br
+  %r = fadd contract <2 x double> %rr, %r0
+  %ri = fmul contract <2 x double> %ar, %bi
+  %i0 = fadd contract <2 x double> %ri, %ci
+  %ir = fmul contract <2 x double> %ai, %br
+  %i = fsub contract <2 x double> %i0, %ir
+  %interleaved.vec = shufflevector <2 x double> %r, <2 x double> %i, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
+  ret <4 x double> %interleaved.vec
+}
+
+; a * conj(b) + c with b a splat. The conjugate of the splat is made where the
+; splat is.
+define <4 x double> @mul_conj_splat_add_inner(<4 x double> %a, <2 x double> %b, <4 x double> %c) {
+; CHECK-LABEL: mul_conj_splat_add_inner:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    dup v5.2d, v2.d[1]
+; CHECK-NEXT:    dup v2.2d, v2.d[0]
+; CHECK-NEXT:    fneg v5.2d, v5.2d
+; CHECK-NEXT:    zip2 v6.2d, v2.2d, v5.2d
+; CHECK-NEXT:    ext v2.16b, v2.16b, v5.16b, #8
+; CHECK-NEXT:    fcmla v3.2d, v0.2d, v2.2d, #90
+; CHECK-NEXT:    fcmla v4.2d, v1.2d, v6.2d, #90
+; CHECK-NEXT:    fcmla v3.2d, v0.2d, v2.2d, #0
+; CHECK-NEXT:    fcmla v4.2d, v1.2d, v6.2d, #0
+; CHECK-NEXT:    mov v0.16b, v3.16b
+; CHECK-NEXT:    mov v1.16b, v4.16b
+; CHECK-NEXT:    ret
+entry:
+  %ar = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %ai = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %br = shufflevector <2 x double> %b, <2 x double> poison, <2 x i32> zeroinitializer
+  %bi = shufflevector <2 x double> %b, <2 x double> poison, <2 x i32> <i32 1, i32 1>
+  %cr = shufflevector <4 x double> %c, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %ci = shufflevector <4 x double> %c, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %ii = fmul contract <2 x double> %ai, %bi
+  %r0 = fadd contract <2 x double> %ii, %cr
+  %rr = fmul contract <2 x double> %ar, %br
+  %r = fadd contract <2 x double> %rr, %r0
+  %ir = fmul contract <2 x double> %ai, %br
+  %i0 = fadd contract <2 x double> %ir, %ci
+  %ri = fmul contract <2 x double> %ar, %bi
+  %i = fsub contract <2 x double> %i0, %ri
+  %interleaved.vec = shufflevector <2 x double> %r, <2 x double> %i, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
+  ret <4 x double> %interleaved.vec
+}
+
+; muladd(a, conj(b), c) with b a splat, in the form Julia emits it: the real part
+; uses a splat of the negated b.i and the imaginary part subtracts the product
+; with b.i instead.
+define <4 x double> @mul_conj_negsplat_add_inner(<4 x double> %a, <2 x double> %b, <4 x double> %c) {
+; CHECK-LABEL: mul_conj_negsplat_add_inner:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    zip1 v5.2d, v3.2d, v4.2d
+; CHECK-NEXT:    zip2 v6.2d, v0.2d, v1.2d
+; CHECK-NEXT:    zip2 v3.2d, v3.2d, v4.2d
+; CHECK-NEXT:    zip1 v0.2d, v0.2d, v1.2d
+; CHECK-NEXT:    fneg v5.2d, v5.2d
+; CHECK-NEXT:    fmla v3.2d, v6.2d, v2.d[0]
+; CHECK-NEXT:    fmls v5.2d, v6.2d, v2.d[1]
+; CHECK-NEXT:    fmls v3.2d, v0.2d, v2.d[1]
+; CHECK-NEXT:    fneg v1.2d, v5.2d
+; CHECK-NEXT:    fmla v1.2d, v0.2d, v2.d[0]
+; CHECK-NEXT:    zip1 v0.2d, v1.2d, v3.2d
+; CHECK-NEXT:    zip2 v1.2d, v1.2d, v3.2d
+; CHECK-NEXT:    ret
+entry:
+  %ar = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %ai = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %nb = fneg <2 x double> %b
+  %br = shufflevector <2 x double> %b, <2 x double> poison, <2 x i32> zeroinitializer
+  %bi = shufflevector <2 x double> %b, <2 x double> poison, <2 x i32> <i32 1, i32 1>
+  %nbi = shufflevector <2 x double> %nb, <2 x double> poison, <2 x i32> <i32 1, i32 1>
+  %cr = shufflevector <4 x double> %c, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %ci = shufflevector <4 x double> %c, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %m0 = fmul contract <2 x double> %ai, %nbi
+  %r0 = fsub contract <2 x double> %m0, %cr
+  %rr = fmul contract <2 x double> %br, %ar
+  %r = fsub contract <2 x double> %rr, %r0
+  %ir = fmul contract <2 x double> %br, %ai
+  %i0 = fadd contract <2 x double> %ir, %ci
+  %ri = fmul contract <2 x double> %bi, %ar
+  %i = fsub contract <2 x double> %i0, %ri
+  %interleaved.vec = shufflevector <2 x double> %r, <2 x double> %i, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
+  ret <4 x double> %interleaved.vec
+}
