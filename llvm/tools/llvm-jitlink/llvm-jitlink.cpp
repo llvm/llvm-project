@@ -225,7 +225,7 @@ static cl::list<std::string> InputArgv("args", cl::Positional,
 
 static cl::opt<bool>
     DebuggerSupport("debugger-support",
-                    cl::desc("Enable debugger suppport (default = !-noexec)"),
+                    cl::desc("Enable debugger support (default = !-noexec)"),
                     cl::init(true), cl::Hidden, cl::cat(JITLinkCategory));
 
 static cl::opt<bool> PerfSupport("perf-support",
@@ -1380,100 +1380,8 @@ Session::Session(std::unique_ptr<ExecutorProcessControl> EPC, Error &Err)
                                    /*TestMode=*/true)));
   }
 
-  // Set up the platform.
-  if (!OrcRuntime.empty() && UsePlatform != PlatformKind::None) {
-
-    assert(ProcessSymsJD && "ProcessSymsJD should have been set");
-    PlatformJD = &ES.createBareJITDylib("Platform");
-    PlatformJD->addToLinkOrder(*ProcessSymsJD);
-
-    // If the '-platform' option PlatformKind::Native then detect the
-    // platform to use.
-    if (UsePlatform == PlatformKind::Native) {
-      if (TT.isOSBinFormatMachO())
-        UsePlatform = PlatformKind::MachO;
-      else if (TT.isOSBinFormatELF())
-        UsePlatform = PlatformKind::ELFNix;
-      else if (TT.isOSBinFormatCOFF())
-        UsePlatform = PlatformKind::COFF;
-      else {
-        Err = make_error<StringError>(
-            "-" + OrcRuntime.ArgStr + " specified, but format " +
-                Triple::getObjectFormatTypeName(TT.getObjectFormat()) +
-                " not supported",
-            inconvertibleErrorCode());
-        return;
-      }
-    }
-
-    switch (UsePlatform) {
-    case PlatformKind::MachO:
-      if (auto P =
-              MachOPlatform::Create(*ObjLayer, *PlatformJD, OrcRuntime.c_str()))
-        ES.setPlatform(std::move(*P));
-      else {
-        Err = P.takeError();
-        return;
-      }
-      break;
-    case PlatformKind::ELFNix:
-      if (auto P = ELFNixPlatform::Create(*ObjLayer, *PlatformJD,
-                                          OrcRuntime.c_str()))
-        ES.setPlatform(std::move(*P));
-      else {
-        Err = P.takeError();
-        return;
-      }
-      break;
-    case PlatformKind::COFF: {
-      auto LoadDynLibrary = [&, this](JITDylib &JD,
-                                      StringRef DLLName) -> Error {
-        if (!DLLName.ends_with_insensitive(".dll"))
-          return make_error<StringError>("DLLName not ending with .dll",
-                                         inconvertibleErrorCode());
-        return loadAndLinkDynamicLibrary(JD, DLLName);
-      };
-
-      if (auto P =
-              COFFPlatform::Create(*ObjLayer, *PlatformJD, OrcRuntime.c_str(),
-                                   std::move(LoadDynLibrary)))
-        ES.setPlatform(std::move(*P));
-      else {
-        Err = P.takeError();
-        return;
-      }
-      break;
-    }
-    default:
-      llvm_unreachable("Invalid UsePlatform value");
-    }
-  } else if (TT.isOSBinFormatMachO()) {
-    if (!NoExec) {
-      std::optional<bool> ForceEHFrames;
-      if ((Err = ES.getBootstrapMapValue<bool, bool>("darwin-use-ehframes-only",
-                                                     ForceEHFrames)))
-        return;
-      bool UseEHFrames = ForceEHFrames.value_or(false);
-      if (!UseEHFrames)
-        ObjLayer->addPlugin(
-            ExitOnErr(UnwindInfoRegistrationPlugin::Create(ES)));
-      else
-        ObjLayer->addPlugin(ExitOnErr(EHFrameRegistrationPlugin::Create(ES)));
-    }
-  } else if (TT.isOSBinFormatELF()) {
-    if (!NoExec)
-      ObjLayer->addPlugin(ExitOnErr(EHFrameRegistrationPlugin::Create(ES)));
-    if (DebuggerSupport) {
-      Error TargetSymErr = Error::success();
-      auto Plugin =
-          std::make_unique<ELFDebugObjectPlugin>(ES, true, TargetSymErr);
-      if (!TargetSymErr)
-        ObjLayer->addPlugin(std::move(Plugin));
-      else
-        logAllUnhandledErrors(std::move(TargetSymErr), errs(),
-                              "Debugger support not available: ");
-    }
-  }
+  if ((Err = setupPlatform(TT)))
+    return;
 
   if (auto MainJDOrErr = ES.createJITDylib("main"))
     MainJD = &*MainJDOrErr;
@@ -1532,6 +1440,96 @@ Session::Session(std::unique_ptr<ExecutorProcessControl> EPC, Error &Err)
 
   if (!ShowLinkGraphs.empty())
     ShowGraphsRegex = Regex(ShowLinkGraphs);
+}
+
+Error Session::setupPlatform(const Triple &TT) {
+  // Set up the platform.
+  if (!OrcRuntime.empty() && UsePlatform != PlatformKind::None) {
+
+    assert(ProcessSymsJD && "ProcessSymsJD should have been set");
+    PlatformJD = &ES.createBareJITDylib("Platform");
+    PlatformJD->addToLinkOrder(*ProcessSymsJD);
+
+    // If the '-platform' option PlatformKind::Native then detect the
+    // platform to use.
+    if (UsePlatform == PlatformKind::Native) {
+      if (TT.isOSBinFormatMachO())
+        UsePlatform = PlatformKind::MachO;
+      else if (TT.isOSBinFormatELF())
+        UsePlatform = PlatformKind::ELFNix;
+      else if (TT.isOSBinFormatCOFF())
+        UsePlatform = PlatformKind::COFF;
+      else
+        return make_error<StringError>(
+            "-" + OrcRuntime.ArgStr + " specified, but format " +
+                Triple::getObjectFormatTypeName(TT.getObjectFormat()) +
+                " not supported",
+            inconvertibleErrorCode());
+    }
+
+    switch (UsePlatform) {
+    case PlatformKind::MachO:
+      if (auto P =
+              MachOPlatform::Create(*ObjLayer, *PlatformJD, OrcRuntime.c_str()))
+        ES.setPlatform(std::move(*P));
+      else
+        return P.takeError();
+      break;
+    case PlatformKind::ELFNix:
+      if (auto P = ELFNixPlatform::Create(*ObjLayer, *PlatformJD,
+                                          OrcRuntime.c_str()))
+        ES.setPlatform(std::move(*P));
+      else
+        return P.takeError();
+      break;
+    case PlatformKind::COFF: {
+      auto LoadDynLibrary = [&, this](JITDylib &JD,
+                                      StringRef DLLName) -> Error {
+        if (!DLLName.ends_with_insensitive(".dll"))
+          return make_error<StringError>("DLLName not ending with .dll",
+                                         inconvertibleErrorCode());
+        return loadAndLinkDynamicLibrary(JD, DLLName);
+      };
+
+      if (auto P =
+              COFFPlatform::Create(*ObjLayer, *PlatformJD, OrcRuntime.c_str(),
+                                   std::move(LoadDynLibrary)))
+        ES.setPlatform(std::move(*P));
+      else
+        return P.takeError();
+      break;
+    }
+    default:
+      llvm_unreachable("Invalid UsePlatform value");
+    }
+  } else if (TT.isOSBinFormatMachO()) {
+    if (!NoExec) {
+      std::optional<bool> ForceEHFrames;
+      if (auto Err = ES.getBootstrapMapValue<bool, bool>(
+              "darwin-use-ehframes-only", ForceEHFrames))
+        return Err;
+      bool UseEHFrames = ForceEHFrames.value_or(false);
+      if (!UseEHFrames)
+        ObjLayer->addPlugin(
+            ExitOnErr(UnwindInfoRegistrationPlugin::Create(ES)));
+      else
+        ObjLayer->addPlugin(ExitOnErr(EHFrameRegistrationPlugin::Create(ES)));
+    }
+  } else if (TT.isOSBinFormatELF()) {
+    if (!NoExec)
+      ObjLayer->addPlugin(ExitOnErr(EHFrameRegistrationPlugin::Create(ES)));
+    if (DebuggerSupport) {
+      Error TargetSymErr = Error::success();
+      auto Plugin =
+          std::make_unique<ELFDebugObjectPlugin>(ES, true, TargetSymErr);
+      if (!TargetSymErr)
+        ObjLayer->addPlugin(std::move(Plugin));
+      else
+        logAllUnhandledErrors(std::move(TargetSymErr), errs(),
+                              "Debugger support not available: ");
+    }
+  }
+  return Error::success();
 }
 
 void Session::dumpSessionInfo(raw_ostream &OS) {
@@ -3051,8 +3049,7 @@ static Expected<int> runWithRuntime(Session &S, ExecutorAddr EntryPointAddr) {
   using RunProgramProxy =
       Proxy<int64_t(StringRef, StringRef, ArrayRef<std::string>)>;
   RunProgramProxy RunProgram(
-      sps::ProxySpec<RunProgramProxy, run_program_sps_ci::RunProgram>::dispatch,
-      EntryPointAddr);
+      sps::ProxySpec<run_program_sps_ci::RunProgram>::dispatch, EntryPointAddr);
   auto Result =
       RunProgram(S.ES, S.MainJD->getName(), DemangledEntryPoint,
                  ArrayRef<std::string>(

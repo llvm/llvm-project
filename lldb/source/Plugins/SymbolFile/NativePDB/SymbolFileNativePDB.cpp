@@ -181,18 +181,6 @@ loadMatchingPDBFile(std::string exe_path, llvm::BumpPtrAllocator &allocator) {
   return pdb;
 }
 
-static bool IsFunctionPrologue(const CompilandIndexItem &cci,
-                               lldb::addr_t addr) {
-  // FIXME: Implement this.
-  return false;
-}
-
-static bool IsFunctionEpilogue(const CompilandIndexItem &cci,
-                               lldb::addr_t addr) {
-  // FIXME: Implement this.
-  return false;
-}
-
 // See llvm::codeview::TypeIndex::simpleTypeName as well as strForPrimitiveTi
 // from the original pdbdump:
 // https://github.com/microsoft/microsoft-pdb/blob/805655a28bd8198004be2ac27e6e0290121a5e89/pdbdump/pdbdump.cpp#L1896-L1974
@@ -519,12 +507,10 @@ Block *SymbolFileNativePDB::CreateBlock(PdbCompilandSymId block_id) {
     if (block_base >= func_base)
       child_block->AddRange(Block::Range(block_base - func_base, block.CodeSize));
     else {
-      GetObjectFile()->GetModule()->ReportError(
+      GetObjectFile()->GetModule()->ReportInternalError(
           "S_BLOCK32 at modi: {0:d} offset: {1:d}: adding range "
           "[{2:x16}-{3:x16}) which has a base that is less than the "
-          "function's "
-          "low PC 0x%" PRIx64 ". Please file a bug and attach the file at the "
-          "start of this error message",
+          "function's low PC {4:x16}",
           block_id.modi, block_id.offset, block_base,
           block_base + block.CodeSize, func_base);
     }
@@ -601,24 +587,27 @@ lldb::FunctionSP SymbolFileNativePDB::CreateFunction(PdbCompilandSymId func_id,
                    "Failed to deserialize ProcSym record: {0}");
     return nullptr;
   }
-  if (proc.FunctionType == TypeIndex::None())
-    return nullptr;
-  TypeSP func_type = GetOrCreateType(proc.FunctionType);
-  if (!func_type)
-    return nullptr;
 
-  PdbTypeSymId sig_id(proc.FunctionType, false);
+  TypeSP func_type;
+  uint64_t func_type_uid = LLDB_INVALID_UID;
+  if (!proc.FunctionType.isNoneType()) {
+    func_type = GetOrCreateType(proc.FunctionType);
+    PdbTypeSymId sig_id(proc.FunctionType, false);
+    if (func_type)
+      func_type_uid = toOpaqueUid(sig_id);
+  }
 
   std::optional<llvm::StringRef> mangled_opt = FindMangledSymbol(
       SegmentOffset(proc.Segment, proc.CodeOffset), proc.FunctionType);
   Mangled mangled(mangled_opt.value_or(proc.Name));
 
   FunctionSP func_sp = std::make_shared<Function>(
-      &comp_unit, toOpaqueUid(func_id), toOpaqueUid(sig_id), mangled,
-      func_type.get(), func_addr,
-      AddressRanges{AddressRange(func_addr, sol.length)});
+      &comp_unit, toOpaqueUid(func_id), func_type_uid, mangled, func_type.get(),
+      func_addr, AddressRanges{AddressRange(func_addr, sol.length)});
 
   comp_unit.AddFunction(func_sp);
+  if (!func_type)
+    return func_sp;
 
   auto ts_or_err = GetTypeSystemForLanguage(comp_unit.GetLanguage());
   if (auto err = ts_or_err.takeError())
@@ -1294,11 +1283,12 @@ lldb::LanguageType SymbolFileNativePDB::ParseLanguage(CompileUnit &comp_unit) {
   return TranslateLanguage(item->m_compile_opts->getLanguage());
 }
 
-void SymbolFileNativePDB::AddSymbols(Symtab &symtab) {
+bool SymbolFileNativePDB::AddOrModifySymbols(Symtab &symtab) {
+  const size_t num_symbols = symtab.GetNumSymbols();
   auto *section_list =
       m_objfile_sp->GetModule()->GetObjectFile()->GetSectionList();
   if (!section_list)
-    return;
+    return false;
 
   llvm::DenseMap<lldb::addr_t, llvm::SmallVector<uint32_t, 1>> symbols_by_addr;
   for (uint32_t i = 0, n = symtab.GetNumSymbols(); i < n; ++i) {
@@ -1401,6 +1391,9 @@ void SymbolFileNativePDB::AddSymbols(Symtab &symtab) {
   }
 
   finish_last_symbol(nullptr);
+  // Only the symbols added here are resized, so nothing changed unless
+  // symbols were added.
+  return symtab.GetNumSymbols() > num_symbols;
 }
 
 size_t SymbolFileNativePDB::ParseFunctions(CompileUnit &comp_unit) {
@@ -1548,6 +1541,50 @@ uint32_t SymbolFileNativePDB::ResolveSymbolContext(
   return sc_list.GetSize() - prev_size;
 }
 
+/// Record where a procedure's prologue ends and its epilogue begins in the line
+/// table.
+///
+/// The procedure record has them as the offsets DbgStart and DbgEnd. Either
+/// is 0 if the producer didn't provide it.
+void SymbolFileNativePDB::MarkPrologueAndEpilogue(LineSet &line_set,
+                                                  lldb::addr_t func_addr,
+                                                  const ProcSym &proc) {
+  auto entry_containing = [&](lldb::addr_t addr) {
+    auto it = line_set.upper_bound(
+        LineTable::Entry(addr, 0, 0, 0, false, false, false, false, false));
+    if (it == line_set.begin())
+      return line_set.end();
+    --it;
+    if (it->is_terminal_entry || it->file_addr < func_addr)
+      return line_set.end();
+    return it;
+  };
+
+  if (proc.DbgStart != 0 && proc.DbgStart < proc.CodeSize) {
+    lldb::addr_t addr = func_addr + proc.DbgStart;
+    auto it = entry_containing(addr);
+    if (it != line_set.end()) {
+      LineTable::Entry entry = *it;
+      if (entry.file_addr == addr)
+        line_set.erase(it);
+      entry.file_addr = addr;
+      entry.is_prologue_end = true;
+      line_set.insert(entry);
+    }
+  }
+
+  if (proc.DbgEnd > proc.DbgStart && proc.DbgEnd < proc.CodeSize) {
+    lldb::addr_t addr = func_addr + proc.DbgEnd;
+    auto it = entry_containing(addr);
+    if (it != line_set.end() && it->file_addr == addr) {
+      LineTable::Entry entry = *it;
+      line_set.erase(it);
+      entry.is_epilogue_begin = true;
+      line_set.insert(entry);
+    }
+  }
+}
+
 bool SymbolFileNativePDB::ParseLineTable(CompileUnit &comp_unit) {
   // Unfortunately LLDB is set up to parse the entire compile unit line table
   // all at once, even if all it really needs is line info for a specific
@@ -1570,7 +1607,7 @@ bool SymbolFileNativePDB::ParseLineTable(CompileUnit &comp_unit) {
   // in this CU. Add line entries into the set first so that if there are line
   // entries with same addres, the later is always more accurate than the
   // former.
-  std::set<LineTable::Entry, LineTableEntryComparator> line_set;
+  LineSet line_set;
 
   // This is basically a copy of the .debug$S subsections from all original COFF
   // object files merged together with address relocations applied.  We are
@@ -1621,13 +1658,10 @@ bool SymbolFileNativePDB::ParseLineTable(CompileUnit &comp_unit) {
         uint64_t addr = virtual_addr + entry.Offset;
 
         bool is_statement = cur_info.isStatement();
-        bool is_prologue = IsFunctionPrologue(*cii, addr);
-        bool is_epilogue = IsFunctionEpilogue(*cii, addr);
-
         uint32_t lno = cur_info.getStartLine();
 
         LineTable::Entry new_entry(addr, lno, column, file_index, is_statement,
-                                   false, is_prologue, is_epilogue, false);
+                                   false, false, false, false);
         // Terminal entry has lower precedence than new entry.
         auto iter = line_set.find(new_entry);
         if (iter != line_set.end() && iter->is_terminal_entry)
@@ -1665,9 +1699,15 @@ bool SymbolFileNativePDB::ParseLineTable(CompileUnit &comp_unit) {
     uint32_t record_offset = iter.offset();
     CVSymbol func_record =
         cii->m_debug_stream.readSymbolAtOffset(record_offset);
-    SegmentOffsetLength sol = GetSegmentOffsetAndLength(func_record);
+    ProcSym proc(static_cast<SymbolRecordKind>(func_record.kind()));
+    if (llvm::Error error =
+            SymbolDeserializer::deserializeAs<ProcSym>(func_record, proc)) {
+      llvm::consumeError(std::move(error));
+      iter = syms.at(getScopeEndOffset(func_record));
+      continue;
+    }
     addr_t file_vm_addr =
-        m_index->MakeVirtualAddress(sol.so.segment, sol.so.offset);
+        m_index->MakeVirtualAddress(proc.Segment, proc.CodeOffset);
     if (file_vm_addr == LLDB_INVALID_ADDRESS) {
       iter = syms.at(getScopeEndOffset(func_record));
       continue;
@@ -1697,6 +1737,9 @@ bool SymbolFileNativePDB::ParseLineTable(CompileUnit &comp_unit) {
       return true;
     };
     ParseSymbolArrayInScope(func_id, parse_inline_sites);
+
+    MarkPrologueAndEpilogue(line_set, file_vm_addr, proc);
+
     // Jump to the end of the function record.
     iter = syms.at(getScopeEndOffset(func_record));
   }
@@ -2800,6 +2843,9 @@ size_t SymbolFileNativePDB::ParseVariablesForBlock(PdbCompilandSymId block_id) {
                      "Failed to deserialize ProcSym record: {0}");
       return 0;
     }
+    if (proc.FunctionType.isNoneType())
+      break;
+
     CVType signature = m_index->tpi().getType(proc.FunctionType);
     if (signature.kind() == LF_PROCEDURE) {
       ProcedureRecord sig;
@@ -2972,6 +3018,9 @@ SymbolFileNativePDB::GetDeclContextContainingUID(lldb::user_id_t uid) {
 }
 
 Type *SymbolFileNativePDB::ResolveTypeUID(lldb::user_id_t type_uid) {
+  if (type_uid == LLDB_INVALID_UID)
+    return nullptr;
+
   std::lock_guard<std::recursive_mutex> guard(GetModuleMutex());
   auto iter = m_types.find(type_uid);
   // lldb should not be passing us non-sensical type uids.  the only way it

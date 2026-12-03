@@ -68,6 +68,7 @@ using namespace object;
 
 namespace bolt {
 
+class BinaryBasicBlock;
 class BinaryFunction;
 
 using BinaryFunctionListType = std::vector<BinaryFunction *>;
@@ -536,6 +537,10 @@ public:
   /// Deregister JumpTable registered at a given \p Address and delete it.
   void deleteJumpTable(uint64_t Address);
 
+  /// Remove \p BF from parents of the jump table at \p Address. Delete the
+  /// jump table if it has no parents left.
+  void detachJumpTable(BinaryFunction &BF, uint64_t Address);
+
   unsigned getDWARFEncodingSize(unsigned Encoding) {
     if (Encoding == dwarf::DW_EH_PE_omit)
       return 0;
@@ -861,10 +866,25 @@ public:
     uint64_t PseudoProbeLooseMatchedSampleCount{0};
     ///   the count of call matched samples
     uint64_t CallMatchedSampleCount{0};
+
+    /// Profile quality metrics as printed: fractions at the configured
+    /// percentile over the hottest NumFunctions functions (0 if not computed).
+    struct ProfileQualityStats {
+      uint64_t NumFunctions{0};
+      double CFGDiscontinuity{0};
+      double CallGraphFlowGap{0};
+      double CFGFlowGap{0};
+      double CFGFlowGapWorst{0};
+      double EHUsageBBEC{0};
+      double EHUsageInvokeEC{0};
+    } ProfileQuality;
   } Stats;
 
   // Original binary execution count stats.
   DynoStats InitialDynoStats;
+
+  // Execution count stats after optimizations, set with -dyno-stats.
+  DynoStats FinalDynoStats;
 
   // Address of the first allocated segment.
   uint64_t FirstAllocAddress{std::numeric_limits<uint64_t>::max()};
@@ -894,6 +914,9 @@ public:
   bool PreserveBlocksAlignment{false};
   bool UseCompactAligner{true};
   bool X86AlignBranchBoundaryHotOnly{true};
+
+  /// Return whether to emit alignment for a basic block.
+  bool shouldEmitBlockAlignment(const BinaryBasicBlock &BB) const;
 
   /// Fold \p Alignment into the running max for the main code section (when
   /// \p InMainSection) and/or the cold code section (when \p InColdSection),

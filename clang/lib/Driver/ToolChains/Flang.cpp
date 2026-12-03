@@ -164,6 +164,9 @@ void Flang::addFortranDialectOptions(const ArgList &Args,
                    options::OPT_fno_save_main_program,
                    options::OPT_fprefer_intrinsic_module_use_association,
                    options::OPT_fno_prefer_intrinsic_module_use_association});
+
+  if (Args.hasArg(options::OPT_fopenacc))
+    Args.AddLastArg(CmdArgs, options::OPT_fexperimental_openacc_exec);
 }
 
 void Flang::addPreprocessingOptions(const ArgList &Args,
@@ -770,7 +773,6 @@ void Flang::addTargetOptions(const ArgList &Args, ArgStringList &CmdArgs,
     AddAArch64TargetArgs(Args, CmdArgs);
     break;
   case llvm::Triple::amdgpu:
-  case llvm::Triple::r600:
     getTargetFeatures(D, Triple, Args, CmdArgs, /*ForAs*/ false);
     AddAMDGPUTargetArgs(Args, CmdArgs, BA, DeviceOffloadKind);
     break;
@@ -825,7 +827,7 @@ void Flang::addTargetOptions(const ArgList &Args, ArgStringList &CmdArgs,
     }
 
     if (Triple.isOSDarwin()) {
-      // flang doesn't currently suport nostdlib, nodefaultlibs. Adding these
+      // flang doesn't currently support nostdlib, nodefaultlibs. Adding these
       // here incase they are added someday
       if (!Args.hasArg(options::OPT_nostdlib, options::OPT_nodefaultlibs)) {
         if (A->getValue() == StringRef{"Accelerate"}) {

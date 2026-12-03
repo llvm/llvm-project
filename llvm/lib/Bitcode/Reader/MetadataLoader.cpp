@@ -324,65 +324,6 @@ Metadata *BitcodeReaderMetadataList::resolveTypeArray(Metadata *MaybeTuple) {
   return MDTuple::get(Context, Ops);
 }
 
-/// Rebuild the alias scope or domain \p Old with \p Ops, keeping its identity:
-/// a self reference has to point at the replacement, and a distinct node must
-/// not be uniqued. The first operand of both a scope and a domain is its name,
-/// which is either a string or a self reference.
-static MDNode *rebuildScopeOrDomainNode(MDNode *Old,
-                                        SmallVectorImpl<Metadata *> &Ops) {
-  LLVMContext &Context = Old->getContext();
-  if (Ops[0] != Old)
-    return Old->isDistinct() ? MDNode::getDistinct(Context, Ops)
-                             : MDNode::get(Context, Ops);
-
-  Ops[0] = nullptr;
-  MDNode *New = MDNode::getDistinct(Context, Ops);
-  New->replaceOperandWith(0, New);
-  return New;
-}
-
-static MDNode *upgradeAliasScopeDomain(MDNode *Domain,
-                                       DenseMap<MDNode *, MDNode *> &Upgraded) {
-  unsigned NumOperands = Domain->getNumOperands();
-  bool HadDescription = NumOperands == 2;
-  // Already upgraded, or invalid and left to the verifier.
-  if (NumOperands == 0 || NumOperands > 2 ||
-      (HadDescription && mdconst::hasa<ConstantInt>(Domain->getOperand(1))))
-    return Domain;
-
-  MDNode *&Upgrade = Upgraded[Domain];
-  if (Upgrade)
-    return Upgrade;
-
-  LLVMContext &Context = Domain->getContext();
-  SmallVector<Metadata *, 3> Ops = {
-      Domain->getOperand(0),
-      ConstantAsMetadata::get(ConstantInt::getFalse(Context))};
-  if (HadDescription)
-    Ops.push_back(Domain->getOperand(1));
-
-  Upgrade = rebuildScopeOrDomainNode(Domain, Ops);
-  return Upgrade;
-}
-
-static MDNode *upgradeAliasScope(MDNode *Scope,
-                                 DenseMap<MDNode *, MDNode *> &Upgraded) {
-  if (MDNode *Upgrade = Upgraded.lookup(Scope))
-    return Upgrade;
-
-  auto *Domain = cast<MDNode>(Scope->getOperand(1));
-
-  MDNode *UpgradedDomain = upgradeAliasScopeDomain(Domain, Upgraded);
-  if (UpgradedDomain == Domain)
-    return Scope;
-
-  SmallVector<Metadata *, 3> Ops(Scope->op_begin(), Scope->op_end());
-  Ops[1] = UpgradedDomain;
-  MDNode *Upgrade = rebuildScopeOrDomainNode(Scope, Ops);
-  Upgraded[Scope] = Upgrade;
-  return Upgrade;
-}
-
 namespace {
 
 class PlaceholderQueue {
@@ -451,6 +392,15 @@ class MetadataLoader::MetadataLoaderImpl {
   LLVMContext &Context;
   Module &TheModule;
   MetadataLoaderCallbacks Callbacks;
+
+  /// Forward-reference tracking for MDFunctionLocalContext.
+  /// Each call to parseOneMetadata for a context adds an entry to these arrays
+  /// iff it contains at least one forward reference to a scope/context; flushed
+  /// when we resolve metadata references.
+  SmallVector<std::pair<MDFunctionLocalContext *, SmallVector<uint64_t, 0>>, 0>
+      FLMDScopeMetadataIDs;
+  SmallVector<std::pair<MDFunctionLocalContext *, SmallVector<uint64_t, 0>>, 0>
+      FLMDInlineeMetadataIDs;
 
   /// Cursor associated with the lazy-loading of Metadata. This is the easy way
   /// to keep around the right "context" (Abbrev list) to be able to jump in
@@ -852,27 +802,8 @@ public:
 
   bool hasSeenOldLoopTags() const { return HasSeenOldLoopTags; }
 
-  /// Mark any domains in \p ScopeList that don't have a disjointness
-  /// flag as non-disjoint. Returns the original list if there are no changes.
   MDNode *upgradeAliasScopeList(MDNode *ScopeList) {
-    if (MDNode *Upgrade = UpgradedAliasScopes.lookup(ScopeList))
-      return Upgrade;
-
-    SmallVector<Metadata *, 4> Ops;
-    bool Changed = false;
-    for (const MDOperand &Op : ScopeList->operands()) {
-      Metadata *Scope = Op;
-      if (auto *ScopeNode = dyn_cast<MDNode>(Op))
-        Scope = upgradeAliasScope(ScopeNode, UpgradedAliasScopes);
-      Changed |= Scope != Op.get();
-      Ops.push_back(Scope);
-    }
-    if (!Changed)
-      return ScopeList;
-
-    MDNode *Upgrade = MDNode::get(ScopeList->getContext(), Ops);
-    UpgradedAliasScopes[ScopeList] = Upgrade;
-    return Upgrade;
+    return UpgradeAliasScopeList(*ScopeList, UpgradedAliasScopes);
   }
 
   Error parseMetadataAttachment(Function &F,
@@ -1344,6 +1275,37 @@ void MetadataLoader::MetadataLoaderImpl::resolveForwardRefsAndPlaceholders(
   // Finally, everything is in place, we can replace the placeholders operands
   // with the final node they refer to.
   Placeholders.flush(MetadataList);
+
+  // Now that we've flushed, we can resolve the FLMD fwd refs too.
+  for (auto &[FLMD, ScopeMDs] : FLMDScopeMetadataIDs) {
+    for (size_t ScopeIdx = 0; ScopeIdx < FLMD->Scopes.size(); ++ScopeIdx) {
+      // Forward references are the expected case, but not guaranteed, so skip
+      // anything that isn't a forward reference now.
+      if (FLMD->Scopes[ScopeIdx].Scope)
+        continue;
+      Metadata *ScopeMD = MetadataList.lookup(ScopeMDs[ScopeIdx]);
+      // If the cast here fails, the scope will be left with a nullptr Scope,
+      // which should fail in the verifier.
+      FLMD->Scopes[ScopeIdx].Scope = dyn_cast_or_null<DILocalScope>(ScopeMD);
+    }
+  }
+  for (auto &[FLMD, InlineeMDs] : FLMDInlineeMetadataIDs) {
+    for (size_t InlinedCallIdx = 0; InlinedCallIdx < FLMD->InlinedCalls.size();
+         ++InlinedCallIdx) {
+      // Forward references are the expected case, but not guaranteed, so skip
+      // anything that isn't a forward reference now.
+      if (FLMD->InlinedCalls[InlinedCallIdx].InlineeContext)
+        continue;
+      Metadata *InlineeContextMD =
+          MetadataList.lookup(InlineeMDs[InlinedCallIdx]);
+      // If the cast here fails, the InlinedCall will be left with a nullptr
+      // InlineeContext, which should fail in the verifier.
+      FLMD->InlinedCalls[InlinedCallIdx].InlineeContext =
+          dyn_cast_or_null<MDFunctionLocalContext>(InlineeContextMD);
+    }
+  }
+  FLMDScopeMetadataIDs.clear();
+  FLMDInlineeMetadataIDs.clear();
 }
 
 static Value *getValueFwdRef(BitcodeReaderValueList &ValueList, unsigned Idx,
@@ -1371,10 +1333,10 @@ Error MetadataLoader::MetadataLoaderImpl::parseOneMetadata(
     PlaceholderQueue &Placeholders, StringRef Blob, unsigned &NextMetadataNo) {
 
   bool IsDistinct = false;
-  auto getMD = [&](unsigned ID) -> Metadata * {
+  auto getMD = [&](unsigned ID, bool ForceLazyLoad = false) -> Metadata * {
     if (ID < MDStringRef.size())
       return lazyLoadOneMDString(ID);
-    if (!IsDistinct) {
+    if (!IsDistinct || ForceLazyLoad) {
       if (auto *MD = MetadataList.lookup(ID))
         return MD;
       // If lazy-loading is enabled, we try recursively to load the operand
@@ -1387,16 +1349,18 @@ Error MetadataLoader::MetadataLoaderImpl::parseOneMetadata(
         lazyLoadOneMetadata(ID, Placeholders);
         return MetadataList.lookup(ID);
       }
-      // Return a temporary.
-      return MetadataList.getMetadataFwdRef(ID);
+      if (!IsDistinct)
+        // Return a temporary.
+        return MetadataList.getMetadataFwdRef(ID);
     }
     if (auto *MD = MetadataList.getMetadataIfResolved(ID))
       return MD;
     return &Placeholders.getPlaceholderOp(ID);
   };
-  auto getMDOrNull = [&](unsigned ID) -> Metadata * {
+  auto getMDOrNull = [&](unsigned ID,
+                         bool ForceLazyLoad = false) -> Metadata * {
     if (ID)
-      return getMD(ID - 1);
+      return getMD(ID - 1, ForceLazyLoad);
     return nullptr;
   };
   auto getMDString = [&](unsigned ID) -> MDString * {
@@ -1411,10 +1375,10 @@ Error MetadataLoader::MetadataLoaderImpl::parseOneMetadata(
     return MetadataList.upgradeTypeRef(getMDOrNull(ID));
   };
 
-  auto getMetadataOrConstant = [&](bool IsMetadata,
-                                   uint64_t Entry) -> Metadata * {
+  auto getMetadataOrConstant = [&](bool IsMetadata, uint64_t Entry,
+                                   bool ForceLazyLoad = false) -> Metadata * {
     if (IsMetadata)
-      return getMDOrNull(Entry);
+      return getMDOrNull(Entry, ForceLazyLoad);
     return ConstantAsMetadata::get(
         ConstantInt::get(Type::getInt64Ty(Context), Entry));
   };
@@ -1956,7 +1920,11 @@ Error MetadataLoader::MetadataLoaderImpl::parseOneMetadata(
     if (Record.size() > 24 && Record[24] != dwarf::DW_APPLE_ENUM_KIND_invalid)
       EnumKind = Record[24];
 
-    Metadata *SizeInBits = getMetadataOrConstant(SizeIsMetadata, Record[7]);
+    // Eagerly resolve SizeInBits when ODR uniquing is enabled so buildODRType
+    // can compare actual sizes rather than unresolved lazy-load placeholders.
+    Metadata *SizeInBits = getMetadataOrConstant(
+        SizeIsMetadata, Record[7],
+        /*ForceLazyLoad=*/Identifier && Context.isODRUniquingDebugTypes());
 
     DICompositeType *CT = nullptr;
     if (Identifier)
@@ -2625,6 +2593,107 @@ Error MetadataLoader::MetadataLoaderImpl::parseOneMetadata(
     }
 
     MetadataList.assignValue(DIArgList::get(Context, Elts), NextMetadataNo);
+    NextMetadataNo++;
+    break;
+  }
+  case bitc::METADATA_FLMD: {
+    // MDFunctionLocalContext is never uniqued.
+    IsDistinct = true;
+    // Since we have several variable-length arrays in this metadata, we'll be
+    // checking the number of records multiple times.
+    size_t NumRecords = Record.size();
+    // Minimal possible case, 1 Version/NonDebug record + 4 "size" records.
+    if (NumRecords < 5)
+      return error("Invalid record");
+    bool IsNonDebug = Record[0] & 1;
+    uint64_t Version = Record[0] >> 1;
+    (void)Version;
+    // FLMD comprises 3 arrays with a leading length field.
+    uint64_t CurrentRecord = 1;
+    MDFunctionLocalContext *NewFLMD =
+        MDFunctionLocalContext::getDistinct(Context, IsNonDebug);
+    // Assign the metadata number now, so that we don't have to use forward
+    // references for ourself.
+    MetadataList.assignValue(NewFLMD, NextMetadataNo);
+    // We don't represent SrcLocs or Scopes for nodebug contexts; we can simply
+    // skip reading them.
+    if (!IsNonDebug) {
+      // Scopes
+      uint64_t NumScopes = Record[CurrentRecord++];
+      // Check we have enough remaining records for NumScopes and 2 more sizes.
+      if (NumRecords - CurrentRecord < NumScopes + 2)
+        return error("Invalid record");
+      // NB: Keeping the FwdRefs array as a raw pointer won't work if this
+      // function recurses from here or if the root array otherwise ends up
+      // being written to.
+      SmallVectorImpl<uint64_t> *ScopeFwdRefs = nullptr;
+      for (uint64_t ScopeIdx = 0; ScopeIdx < NumScopes; ++ScopeIdx) {
+        uint64_t Scope = Record[CurrentRecord++];
+        auto *ScopeMD = getMD(Scope);
+        // If the Scope metadata has already been loaded then use it, otherwise
+        // track the forward reference.
+        if (auto *ScopeNode = dyn_cast<DILocalScope>(ScopeMD)) {
+          NewFLMD->Scopes.push_back(FLScope(ScopeNode));
+        } else {
+          if (!ScopeFwdRefs) {
+            FLMDScopeMetadataIDs.push_back({NewFLMD, {}});
+            ScopeFwdRefs = &FLMDScopeMetadataIDs.back().second;
+            ScopeFwdRefs->resize_for_overwrite(NumScopes);
+          }
+          (*ScopeFwdRefs)[ScopeIdx] = Scope;
+          NewFLMD->Scopes.push_back(FLScope(nullptr));
+        }
+      }
+      // SrcLocs
+      uint64_t NumSrcLocs = Record[CurrentRecord++];
+      // Check we have enough remaining records for NumSrcLocs and 1 more size.
+      if (NumRecords - CurrentRecord < (NumSrcLocs * 3) + 1)
+        return error("Invalid record");
+      for (uint64_t SrcLocIdx = 0; SrcLocIdx < NumSrcLocs; ++SrcLocIdx) {
+        uint32_t Line = Record[CurrentRecord++];
+        uint16_t Column = Record[CurrentRecord++];
+        uint16_t RawScopeIdx = Record[CurrentRecord++];
+        NewFLMD->SrcLocs.push_back(
+            FLSrcLoc(Line, Column, FLIndex<FLScope>::fromRaw(RawScopeIdx)));
+      }
+    }
+    // InlinedCalls
+    uint64_t NumInlinedCalls = Record[CurrentRecord++];
+    // Check we have exactly enough remaining records for NumInlinedCalls.
+    if (NumRecords - CurrentRecord != (NumInlinedCalls * 3))
+      return error("Invalid record");
+    // NB: Keeping the FwdRefs array as a raw pointer won't work if this
+    // function recurses from here or if the root array otherwise ends up being
+    // written to.
+    SmallVectorImpl<uint64_t> *InlinedCallFwdRefs = nullptr;
+    for (uint64_t InlinedCallIdx = 0; InlinedCallIdx < NumInlinedCalls;
+         ++InlinedCallIdx) {
+      uint32_t RawSrcLocIdx = Record[CurrentRecord++];
+      // InlinedAtIdx + Uniquable share a record to save space.
+      uint32_t RawInlinedAtUniquable = Record[CurrentRecord++];
+      uint16_t RawInlinedAtIdx = RawInlinedAtUniquable >> 1;
+      bool Uniquable = RawInlinedAtUniquable & 1;
+      uint64_t InlineeContext = Record[CurrentRecord++];
+      auto *InlineeMD = getMD(InlineeContext);
+      if (MDFunctionLocalContext *InlineeFLContext =
+              dyn_cast<MDFunctionLocalContext>(InlineeMD)) {
+        NewFLMD->InlinedCalls.push_back(
+            FLInlinedCall(FLIndex<FLSrcLoc>::fromRaw(RawSrcLocIdx),
+                          FLIndex<FLInlinedCall>::fromRaw(RawInlinedAtIdx),
+                          InlineeFLContext, Uniquable));
+      } else {
+        if (!InlinedCallFwdRefs) {
+          FLMDInlineeMetadataIDs.push_back({NewFLMD, {}});
+          InlinedCallFwdRefs = &FLMDInlineeMetadataIDs.back().second;
+          InlinedCallFwdRefs->resize_for_overwrite(NumInlinedCalls);
+        }
+        (*InlinedCallFwdRefs)[InlinedCallIdx] = InlineeContext;
+        NewFLMD->InlinedCalls.push_back(
+            FLInlinedCall(FLIndex<FLSrcLoc>::fromRaw(RawSrcLocIdx),
+                          FLIndex<FLInlinedCall>::fromRaw(RawInlinedAtIdx),
+                          nullptr, Uniquable));
+      }
+    }
     NextMetadataNo++;
     break;
   }

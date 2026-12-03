@@ -265,8 +265,7 @@ class AMDGPULowerModuleLDS {
     Function *Decl = Intrinsic::getOrInsertDeclaration(
         Func->getParent(), Intrinsic::donothing, {});
 
-    Value *UseInstance[1] = {
-        Builder.CreateConstInBoundsGEP1_32(SGV->getValueType(), SGV, 0)};
+    Value *UseInstance[] = {SGV};
 
     Builder.CreateCall(
         Decl, {}, {OperandBundleDefT<Value *>("ExplicitUse", UseInstance)});
@@ -937,6 +936,8 @@ public:
     // but global-scope variables are excluded from the set).
     SmallVector<std::pair<Function *, GlobalVariable *>, 4> FuncToLdsStruct;
     DenseSet<GlobalVariable *> AllReplacedVars;
+    // The struct field that replaces each variable in AllReplacedVars.
+    DenseMap<GlobalVariable *, Constant *> ReplacementGEPs;
     for (auto &KV : AllLDSUses) {
       Function *F = KV.first;
       DenseSet<GlobalVariable *> FuncScopeVars;
@@ -950,7 +951,7 @@ public:
 
       std::string StructName =
           F->hasLocalLinkage()
-              ? ("__amdgpu_lds." + F->getName() + ModuleId).str()
+              ? ("__amdgpu_lds." + F->getName() + "." + ModuleId).str()
               : ("__amdgpu_lds." + F->getName()).str();
       LDSVariableReplacement Replacement =
           createLDSVariableReplacement(M, StructName, FuncScopeVars);
@@ -967,6 +968,8 @@ public:
           });
 
       AllReplacedVars.insert(FuncScopeVars.begin(), FuncScopeVars.end());
+      ReplacementGEPs.insert(Replacement.LDSVarsToConstantGEP.begin(),
+                             Replacement.LDSVarsToConstantGEP.end());
     }
 
     // Internal-linkage LDS variables used by multiple functions would collide
@@ -974,7 +977,7 @@ public:
     // different TUs). Pack them into a single per-module struct with a
     // module-unique name so the linker treats them as one allocation unit.
     if (!InternalMultiUserVars.empty()) {
-      std::string StructName = "__amdgpu_lds.__internal" + ModuleId;
+      std::string StructName = "__amdgpu_lds.__internal." + ModuleId;
       LDSVariableReplacement Replacement =
           createLDSVariableReplacement(M, StructName, InternalMultiUserVars);
 
@@ -985,6 +988,8 @@ public:
       replaceLDSVariablesWithStruct(
           M, InternalMultiUserVars, Replacement,
           [](const Use &U) { return isa<Instruction>(U.getUser()); });
+      ReplacementGEPs.insert(Replacement.LDSVarsToConstantGEP.begin(),
+                             Replacement.LDSVarsToConstantGEP.end());
 
       DenseSet<Function *> FuncsUsingInternalVars;
       for (GlobalVariable *V : InternalMultiUserVars) {
@@ -1029,8 +1034,12 @@ public:
     removeLocalVarsFromUsedLists(M, AllLDSVarsForCleanup);
     for (GlobalVariable *GV : AllReplacedVars) {
       GV->removeDeadConstantUsers();
-      if (GV->use_empty())
-        GV->eraseFromParent();
+      // The remaining uses are not in instructions, for example in the
+      // initializer of a table in global memory. The variable now lives in a
+      // struct that the linker places once, so these uses get the same field.
+      if (!GV->use_empty())
+        GV->replaceAllUsesWith(ReplacementGEPs.at(GV));
+      GV->eraseFromParent();
     }
 
     return true;
@@ -1119,8 +1128,6 @@ public:
                                       KernelsThatIndirectlyAllocateDynamicLDS);
 
     if (!KernelsThatAllocateTableLDS.empty()) {
-      IRBuilder<> Builder(M);
-
       // The order must be consistent between lookup table and accesses to
       // lookup table
       auto TableLookupVariablesOrdered =
@@ -1573,6 +1580,13 @@ llvm::createAMDGPULowerModuleLDSLegacyPass(const AMDGPUTargetMachine *TM) {
 
 PreservedAnalyses AMDGPULowerModuleLDSPass::run(Module &M,
                                                 ModuleAnalysisManager &) {
-  return AMDGPULowerModuleLDS(TM).runOnModule(M) ? PreservedAnalyses::none()
-                                                 : PreservedAnalyses::all();
+  if (!AMDGPULowerModuleLDS(TM).runOnModule(M))
+    return PreservedAnalyses::all();
+
+  // Only global variables are created or deleted, and instructions are only
+  // inserted into existing blocks.
+  PreservedAnalyses PA;
+  PA.preserve<FunctionAnalysisManagerModuleProxy>();
+  PA.preserveSet<CFGAnalyses>();
+  return PA;
 }

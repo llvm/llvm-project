@@ -49,8 +49,6 @@
 
 using namespace llvm;
 
-static mc::RegisterMCToolOptions MOF;
-
 static cl::OptionCategory MCCategory("MC Options");
 
 static cl::opt<std::string> InputFilename(cl::Positional,
@@ -226,6 +224,12 @@ static cl::list<std::string>
                     "the input (default prefix: 'expected')"),
            cl::value_desc("prefixes"), cl::cat(MCCategory));
 
+static cl::opt<bool> VerifyAllowPartialMatch(
+    "verify-allow-partial-match",
+    cl::desc("With --verify, allow directives to match a substring of the "
+             "diagnostic message"),
+    cl::cat(MCCategory));
+
 enum ActionType {
   AC_AsLex,
   AC_Assemble,
@@ -397,7 +401,8 @@ int main(int argc, char **argv) {
 
   cl::HideUnrelatedOptions({&MCCategory, &getColorCategory()});
   cl::LibraryOptionsContext LibraryOptions;
-  cl::parseCommandLineOptions(LibraryOptions, ArrayRef(argv, argc),
+  cl::parseCommandLineOptions(LibraryOptions, mc::getToolOptions(),
+                              ArrayRef(argv, argc),
                               "llvm machine code playground\n");
 
   if (TimeTrace)
@@ -414,7 +419,6 @@ int main(int argc, char **argv) {
   });
 
   MCTargetOptions MCOptions = mc::getMCTargetOptions(LibraryOptions);
-  MCOptions.LibraryOptions = &LibraryOptions;
   MCOptions.CompressDebugSections = CompressDebugSections.getValue();
   MCOptions.ShowMCInst = ShowInst;
   MCOptions.AsmVerbose = true;
@@ -532,11 +536,8 @@ int main(int argc, char **argv) {
 
   std::optional<SourceMgrDiagnosticVerifier> Verifier;
   if (!VerifyPrefixes.empty()) {
-    Verifier.emplace(VerifyPrefixes);
-    // Scan the input up front so that its directives are checked even if it
-    // produces no diagnostics.
-    (void)Verifier->computeExpectedDiags(errs(), SrcMgr,
-                                         SrcMgr.getMemoryBuffer(1));
+    Verifier.emplace(VerifyPrefixes,
+                     /*matchFullMessage=*/!VerifyAllowPartialMatch);
     // Most diagnostics are reported through SrcMgr, but some (e.g. from the
     // CFI checker) are only reported through Ctx, so route both to Ctx.
     Ctx.setDiagnosticHandler([&](const SMDiagnostic &Diag, bool,
