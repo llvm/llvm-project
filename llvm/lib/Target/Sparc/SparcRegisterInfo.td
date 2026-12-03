@@ -349,6 +349,13 @@ def IntRegs : RegisterClass<"SP", [i32, i64], 32,
                                  (sequence "L%u", 0, 7),
                                  (sequence "O%u", 0, 7))>;
 
+// Scratch registers for leaf procedures. %o7 holds the return address.
+def LeafRegs : RegisterClass<"SP", [i32, i64], 32,
+                             (add (sequence "G%u", 0, 7),
+                                  (sequence "O%u", 0, 5))>;
+
+def LeafI64Regs : RegisterClass<"SP", [i64], 64, (add LeafRegs)>;
+
 // Should be in the same order as IntRegs.
 def IntPair : RegisterClass<"SP", [v2i32], 64,
     (add I0_I1, I2_I3, I4_I5, I6_I7,
