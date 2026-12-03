@@ -1218,6 +1218,27 @@ llvm.func @intrinsic_call_strictfp(%arg0: i32) -> i32 {
   llvm.return %0 : i32
 }
 
+// CHECK-LABEL: @intrinsic_op_strictfp
+llvm.func @intrinsic_op_strictfp(%arg0: f32, %arg1: i32, %arg2: vector<4xf32>) {
+  // CHECK: llvm.intr.fabs(%{{.*}}) strictfp : (f32) -> f32
+  %0 = llvm.intr.fabs(%arg0) strictfp : (f32) -> f32
+  // CHECK: llvm.intr.pow(%{{.*}}, %{{.*}}) fastmath<fast> strictfp : (f32, f32) -> f32
+  %1 = llvm.intr.pow(%0, %0) fastmath<fast> strictfp : (f32, f32) -> f32
+  // CHECK: llvm.intr.lround(%{{.*}}) strictfp : (f32) -> i32
+  %2 = llvm.intr.lround(%1) strictfp : (f32) -> i32
+  // CHECK: llvm.intr.fma(%{{.*}}, %{{.*}}, %{{.*}}) strictfp : (f32, f32, f32) -> f32
+  %3 = llvm.intr.fma(%1, %1, %1) strictfp : (f32, f32, f32) -> f32
+  // CHECK: llvm.intr.ldexp(%{{.*}}, %{{.*}}) strictfp : (f32, i32) -> f32
+  %4 = llvm.intr.ldexp(%3, %arg1) strictfp : (f32, i32) -> f32
+  // CHECK: llvm.intr.sincos(%{{.*}}) strictfp : (f32) -> !llvm.struct<(f32, f32)>
+  %5 = llvm.intr.sincos(%4) strictfp : (f32) -> !llvm.struct<(f32, f32)>
+  // CHECK: llvm.intr.modf(%{{.*}}) strictfp : (f32) -> !llvm.struct<(f32, f32)>
+  %6 = llvm.intr.modf(%4) strictfp : (f32) -> !llvm.struct<(f32, f32)>
+  // CHECK: llvm.intr.vector.reduce.fmax(%{{.*}}) strictfp : (vector<4xf32>) -> f32
+  %7 = llvm.intr.vector.reduce.fmax(%arg2) strictfp : (vector<4xf32>) -> f32
+  llvm.return
+}
+
 // CHECK-LABEL: intrinsic_call_arg_attrs_bundles
 llvm.func @intrinsic_call_arg_attrs_bundles(%arg0: i32) -> i32 {
   // CHECK: %{{.*}} = llvm.call_intrinsic "llvm.riscv.sha256sig0"({{.*}}) ["adazdazd"()] {constant} : (i32 {llvm.signext}) -> i32

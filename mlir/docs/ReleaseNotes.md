@@ -43,6 +43,19 @@ inherent attribute and property directly or include `prop-dict`. Under the
 default rules, `attr-dict` contains only discardable attributes. See
 [the guide](DefiningDialects/_index.md/#strict-property-assembly-formats).
 
+### `strictfp` on LLVM Dialect Floating-Point Intrinsics
+
+The floating-point `llvm.intr.*` operations have an inherent `strictfp` unit
+attribute, for example `llvm.intr.fabs(%x) strictfp : (f32) -> f32`. The export
+sets it on the call, and the import reads it back. The class
+`LLVM_IntrStrictfp` adds the export and import code.
+
+- The builders of these operations that take one parameter per argument have a
+  trailing `strictfp` parameter.
+- `llvm.intr.lround`, `llvm.intr.llround`, `llvm.intr.lrint` and
+  `llvm.intr.llrint` had no attribute before. Their builders that take all
+  operands as one `ValueRange` are now deprecated. Pass the operand alone.
+
 ### GPU/AMDGPU Changes
 
 - `mlir::amdgpu::Chipset` is deprecated in favour of `mlir::ROCDL::TargetInfo`,
