@@ -46,6 +46,7 @@
 #include "llvm/Transforms/IPO/WholeProgramDevirt.h"
 #include "llvm/Transforms/Utils/FunctionImportUtils.h"
 #include "llvm/Transforms/Utils/SplitModule.h"
+#include <mutex>
 #include <optional>
 
 using namespace llvm;
@@ -515,41 +516,50 @@ static void codegen(const Config &Conf, TargetMachine *TM,
     report_fatal_error(std::move(Err));
 }
 
-static std::string computeLTOPartitionCacheKey(const Config &C,
-                                               const SmallString<0> &BC) {
-  SHA1 Hasher;
+/// Returns true if the regular LTO partitions can be cached for \p C and
+/// \p CombinedIndex.
+static bool canCacheLTOPartitions(const Config &C,
+                                  const ModuleSummaryIndex &CombinedIndex) {
+  // NOTE: The below restrictions could be lifted with improvements to caching.
 
-  // Hash the LTO configuration as that affects code-gen.
-  computeLTOConfigHash(C, Hasher);
+  // With split DWARF, codegen() also writes a .dwo file (whose name may depend
+  // on the task ID). A cache hit would not produce it.
+  if (!C.DwoDir.empty() || !C.SplitDwarfOutput.empty())
+    return false;
 
-  // Hash the module bitcode as a whole.
-  Hasher.update(BC);
+  // In hybrid Regular + ThinLTO links, the combined index is not empty and
+  // codegen may read it. However, the partition cache key only covers
+  // the partition bitcode and the configuration, so in this case we need
+  // to disable the cache too.
+  if (!CombinedIndex.modulePaths().empty())
+    return false;
 
-  return toHex(Hasher.result());
+  return true;
 }
 
-static AddStreamFn getCachedAddStream(const Config &C, SmallString<0> &BC,
-                                      FileCache &PartitionsFC, unsigned Task,
-                                      StringRef ModuleName) {
-  std::string Key = computeLTOPartitionCacheKey(C, BC);
-  Expected<AddStreamFn> CacheAddStreamOrErr =
-      PartitionsFC(Task, Key, ModuleName);
-  if (Error Err = CacheAddStreamOrErr.takeError())
-    reportFatalInternalError(std::move(Err));
-  return *CacheAddStreamOrErr;
-}
-
-static void splitCodeGen(const Config &C, TargetMachine *TM,
-                         AddStreamFn AddStream, FileCache &PartitionsFC,
-                         unsigned ParallelCodeGenParallelismLevel, Module &Mod,
-                         const ModuleSummaryIndex &CombinedIndex) {
+static Error splitCodeGen(const Config &C, TargetMachine *TM,
+                          AddStreamFn AddStream, FileCache PartitionsFC,
+                          unsigned ParallelCodeGenParallelismLevel, Module &Mod,
+                          const ModuleSummaryIndex &CombinedIndex) {
   DefaultThreadPool CodegenThreadPool(
       heavyweight_hardware_concurrency(ParallelCodeGenParallelismLevel));
   unsigned ThreadCount = 0;
   const Target *T = &TM->getTarget();
 
+  static constexpr StringRef PartitionModuleName = "ld-temp.o";
+
   LLVM_DEBUG(dbgs() << "splitCodeGen for " << ParallelCodeGenParallelismLevel
                     << " partitions\n");
+
+  // The configuration is identical for all partitions, so hash it once now
+  // and reuse it for every partition.
+  SHA1 ConfigHasher;
+  if (PartitionsFC.isValid())
+    computeLTOConfigHash(C, ConfigHasher);
+
+  // We merge all errors from worker threads into Err, so we need a mutex.
+  std::optional<Error> Err;
+  std::mutex ErrMu;
 
   const auto HandleModulePartition =
       [&](std::unique_ptr<Module> MPart) {
@@ -563,37 +573,44 @@ static void splitCodeGen(const Config &C, TargetMachine *TM,
         raw_svector_ostream BCOS(BC);
         WriteBitcodeToFile(*MPart, BCOS);
 
-        unsigned Task = ThreadCount++;
-        AddStreamFn PartitionAddStream = AddStream;
-        if (PartitionsFC.isValid()) {
-          std::string ModuleIDStr = MPart->getModuleIdentifier();
-          AddStreamFn CacheAddStream =
-              getCachedAddStream(C, BC, PartitionsFC, Task, ModuleIDStr);
-
-          // Cache hit, object was added to the stream.
-          if (!CacheAddStream) {
-            LLVM_DEBUG(dbgs() << "  - splitCodeGen FileCache hit for "
-                              << ModuleIDStr << "\n");
-            return;
-          }
-
-          LLVM_DEBUG(dbgs() << "  - splitCodeGen FileCache missed for "
-                            << ModuleIDStr << "\n");
-
-          // Cache miss, compile and add to the cache stream instead of
-          // `AddStream`.
-          PartitionAddStream = std::move(CacheAddStream);
-        } else {
-          LLVM_DEBUG(dbgs() << "  - splitCodeGen FileCache not valid\n");
-        }
-
         // Enqueue the task
         CodegenThreadPool.async(
-            [&, PartitionAddStream](const SmallString<0> &BC,
-                                    unsigned ThreadId) {
+            [&](const SmallString<0> &BC, unsigned ThreadId) {
+              AddStreamFn PartitionAddStream = AddStream;
+              if (PartitionsFC.isValid()) {
+                SHA1 Hasher = ConfigHasher;
+                Hasher.update(BC);
+                std::string Key = toHex(Hasher.result());
+
+                Expected<AddStreamFn> CacheAddStreamOrErr =
+                    PartitionsFC(ThreadId, Key, PartitionModuleName);
+                if (Error E = CacheAddStreamOrErr.takeError()) {
+                  std::unique_lock<std::mutex> L(ErrMu);
+                  if (Err)
+                    Err = joinErrors(std::move(*Err), std::move(E));
+                  else
+                    Err = std::move(E);
+                  return;
+                }
+
+                // Cache hit: the cached object was already handed to the
+                // client.
+                if (!*CacheAddStreamOrErr) {
+                  LLVM_DEBUG(dbgs() << "  - splitCodeGen cache hit for task "
+                                    << ThreadId << "\n");
+                  return;
+                }
+
+                LLVM_DEBUG(dbgs() << "  - splitCodeGen cache miss for task "
+                                  << ThreadId << "\n");
+                // Cache miss: compile into the cache stream instead of
+                // `AddStream`.
+                PartitionAddStream = std::move(*CacheAddStreamOrErr);
+              }
+
               LTOLLVMContext Ctx(C);
-              Expected<std::unique_ptr<Module>> MOrErr =
-                  parseBitcodeFile(MemoryBufferRef(BC.str(), "ld-temp.o"), Ctx);
+              Expected<std::unique_ptr<Module>> MOrErr = parseBitcodeFile(
+                  MemoryBufferRef(BC.str(), PartitionModuleName), Ctx);
               if (!MOrErr)
                 report_fatal_error("Failed to read bitcode");
               std::unique_ptr<Module> MPartInCtx = std::move(MOrErr.get());
@@ -606,7 +623,7 @@ static void splitCodeGen(const Config &C, TargetMachine *TM,
             },
             // Pass BC using std::move to ensure that it get moved rather than
             // copied into the thread's context.
-            std::move(BC), Task);
+            std::move(BC), ThreadCount++);
       };
 
   // Try target-specific module splitting first, then fallback to the default.
@@ -620,6 +637,9 @@ static void splitCodeGen(const Config &C, TargetMachine *TM,
   // variables, we need to wait for the worker threads to terminate before we
   // can leave the function scope.
   CodegenThreadPool.wait();
+  if (Err)
+    return std::move(*Err);
+  return Error::success();
 }
 
 static Expected<const Target *> initAndLookupTarget(const Config &C,
@@ -648,10 +668,10 @@ Error lto::finalizeOptimizationRemarks(LLVMRemarkFileHandle DiagOutputFile) {
 }
 
 Error lto::backend(const Config &C, AddStreamFn AddStream,
-                   FileCache &PartitionsFC,
                    unsigned ParallelCodeGenParallelismLevel, Module &Mod,
                    ModuleSummaryIndex &CombinedIndex,
-                   ArrayRef<StringRef> BitcodeLibFuncs) {
+                   ArrayRef<StringRef> BitcodeLibFuncs,
+                   FileCache PartitionsFC) {
   llvm::TimeTraceScope timeScope("LTO backend");
   Expected<const Target *> TOrErr = initAndLookupTarget(C, Mod);
   if (!TOrErr)
@@ -670,8 +690,15 @@ Error lto::backend(const Config &C, AddStreamFn AddStream,
   if (ParallelCodeGenParallelismLevel == 1) {
     codegen(C, TM.get(), AddStream, 0, Mod, CombinedIndex);
   } else {
-    splitCodeGen(C, TM.get(), AddStream, PartitionsFC,
-                 ParallelCodeGenParallelismLevel, Mod, CombinedIndex);
+    if (PartitionsFC.isValid() && !canCacheLTOPartitions(C, CombinedIndex)) {
+      LLVM_DEBUG(dbgs() << "splitCodeGen: partition caching disabled by "
+                           "canCacheLTOPartitions\n");
+      PartitionsFC = FileCache();
+    }
+    if (Error Err =
+            splitCodeGen(C, TM.get(), AddStream, std::move(PartitionsFC),
+                         ParallelCodeGenParallelismLevel, Mod, CombinedIndex))
+      return Err;
   }
   return Error::success();
 }

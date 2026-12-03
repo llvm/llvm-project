@@ -1565,10 +1565,10 @@ Error LTO::runRegularLTO(AddStreamFn AddStream, FileCache LTOPartitionsCache) {
   }
 
   if (!RegularLTO.EmptyCombinedModule || Conf.AlwaysEmitRegularLTOObj) {
-    if (Error Err = backend(Conf, AddStream, LTOPartitionsCache,
-                            RegularLTO.ParallelCodeGenParallelismLevel,
-                            *RegularLTO.CombinedModule, ThinLTO.CombinedIndex,
-                            BitcodeLibFuncs))
+    if (Error Err =
+            backend(Conf, AddStream, RegularLTO.ParallelCodeGenParallelismLevel,
+                    *RegularLTO.CombinedModule, ThinLTO.CombinedIndex,
+                    BitcodeLibFuncs, std::move(LTOPartitionsCache)))
       return Err;
   }
 
