@@ -243,18 +243,6 @@ std::optional<int64_t> getChunkSize(Operation *op) {
   return std::nullopt;
 }
 
-void setVectorUnrollAttr(Operation *op, int64_t factor) {
-  op->setDiscardableAttr(VectorUnrollAttr::name,
-                         VectorUnrollAttr::get(op->getContext(), factor));
-}
-
-std::optional<int64_t> getVectorUnroll(Operation *op) {
-  if (auto attr = op->getDiscardableAttrOfType<VectorUnrollAttr>(
-          VectorUnrollAttr::name))
-    return attr.getFactor();
-  return std::nullopt;
-}
-
 void copyParDimsAttr(Operation *from, Operation *to) {
   assert(hasParDimsAttr(from) &&
          "expected parallel dimensions attribute to already be set");

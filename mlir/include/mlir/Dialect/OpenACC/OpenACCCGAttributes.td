@@ -106,24 +106,12 @@ def OpenACC_GPUBlockRedundantAttr
 }
 
 def OpenACC_ChunkSizeAttr : OpenACC_Attr<"ChunkSize", "chunk_size"> {
-  let summary = "Static chunk size for an OpenACC loop.";
+  let summary = "Static gang chunk size for an OpenACC loop.";
   let description = [{
-    Records the constant chunk size from an OpenACC `gang(static:N)` or
-    `vector(static:N)` clause.
+    Records the constant chunk size from an OpenACC `gang(static:N)` clause.
   }];
   let parameters = (ins "int64_t":$chunk_size);
   let assemblyFormat = "`<` $chunk_size `>`";
-}
-
-def OpenACC_VectorUnrollAttr
-    : OpenACC_Attr<"VectorUnroll", "vector_unroll"> {
-  let summary = "Unroll factor of the vector lanes of an OpenACC loop.";
-  let description = [{
-    Records the constant unroll factor from an OpenACC `vector(unroll:N)`
-    clause. `unroll:*` is recorded as -1.
-  }];
-  let parameters = (ins "int64_t":$factor);
-  let assemblyFormat = "`<` $factor `>`";
 }
 
 def OpenACC_ActiveParDimsAttr

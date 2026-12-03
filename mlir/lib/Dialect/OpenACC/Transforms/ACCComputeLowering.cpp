@@ -242,35 +242,19 @@ getParallelDimensions(LoopOp loopOp, const ACCToGPUMappingPolicy &policy,
   return parDims;
 }
 
-/// If \p loopOp has a `vector(static:)` or `gang(static:)` value, return the
-/// corresponding `acc.chunk_size` attribute. A constant size is stored
-/// directly; a non-constant size is recorded as -1, the same encoding as
-/// `static:*`. Returns a null attribute when the clause is absent.
+/// If \p loopOp has a `gang(static:)` value, return the corresponding
+/// `acc.chunk_size` attribute. A constant size is stored directly; a
+/// non-constant size is recorded as -1, the same encoding as `static:*`.
+/// Returns a null attribute when the clause is absent.
 static ChunkSizeAttr getChunkSizeFromStatic(LoopOp loopOp,
                                             DeviceType deviceType) {
   DeviceType loopDeviceType = getGangWorkerVectorDeviceType(loopOp, deviceType);
-  // A chunk is what one vector lane executes, so a vector size wins.
-  std::optional<int64_t> vectorStatic =
-      loopOp.getVectorStaticValue(loopDeviceType);
-  if (vectorStatic && *vectorStatic > 0)
-    return ChunkSizeAttr::get(loopOp->getContext(), *vectorStatic);
   Value gangStatic = loopOp.getGangValue(GangArgType::Static, loopDeviceType);
   if (!gangStatic)
     return {};
   std::optional<int64_t> chunkSize = getConstantIntValue(gangStatic);
   // Non-constant static is treated like `static:*` (implementation-chosen).
   return ChunkSizeAttr::get(loopOp->getContext(), chunkSize.value_or(-1));
-}
-
-/// Record the `static` and `unroll` schedules of \p loopOp on \p op, the loop
-/// it was converted to.
-static void setScheduleAttrs(Operation *op, LoopOp loopOp,
-                             DeviceType deviceType) {
-  if (ChunkSizeAttr chunkSize = getChunkSizeFromStatic(loopOp, deviceType))
-    setChunkSizeAttr(op, chunkSize);
-  if (std::optional<int64_t> unroll = loopOp.getVectorUnrollValue(
-          getGangWorkerVectorDeviceType(loopOp, deviceType)))
-    setVectorUnrollAttr(op, *unroll);
 }
 
 /// Build `acc.compute_region` launch operands: one sequential `acc.par_width`
@@ -409,7 +393,9 @@ public:
         auto parDimsAttr =
             GPUParallelDimsAttr::get(loopOp->getContext(), parDims);
         setParDimsAttr(forOp, parDimsAttr);
-        setScheduleAttrs(forOp, loopOp, deviceType);
+        if (ChunkSizeAttr chunkSize =
+                getChunkSizeFromStatic(loopOp, deviceType))
+          setChunkSizeAttr(forOp, chunkSize);
       }
       rewriter.replaceOp(loopOp, forOp);
     } else if (!isOpInComputeRegion(loopOp) &&
@@ -435,7 +421,9 @@ public:
         auto parDimsAttr =
             GPUParallelDimsAttr::get(loopOp->getContext(), parDims);
         setParDimsAttr(parallelOp, parDimsAttr);
-        setScheduleAttrs(parallelOp, loopOp, deviceType);
+        if (ChunkSizeAttr chunkSize =
+                getChunkSizeFromStatic(loopOp, deviceType))
+          setChunkSizeAttr(parallelOp, chunkSize);
       }
       rewriter.replaceOp(loopOp, parallelOp);
     }

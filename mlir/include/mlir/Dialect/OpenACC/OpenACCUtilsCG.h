@@ -133,12 +133,6 @@ void setChunkSizeAttr(Operation *op, int64_t chunkSize);
 /// Return the chunk size carried by \p op, if any.
 std::optional<int64_t> getChunkSize(Operation *op);
 
-/// Set the `acc.vector_unroll` attribute on \p op from a constant factor.
-void setVectorUnrollAttr(Operation *op, int64_t factor);
-
-/// Return the vector unroll factor carried by \p op, if any.
-std::optional<int64_t> getVectorUnroll(Operation *op);
-
 /// Create a gang dim 1 GPUParallelDimsAttr based on the mapping policy.
 inline GPUParallelDimsAttr
 getGangDim1ParDimsAttr(MLIRContext *ctx, ACCToGPUMappingPolicy &policy) {
