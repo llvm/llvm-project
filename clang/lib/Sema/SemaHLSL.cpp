@@ -454,6 +454,13 @@ static bool requiresImplicitBufferLayoutStructure(const CXXRecordDecl *RD) {
     if (const auto *RD = Ty->getAsCXXRecordDecl();
         RD && requiresImplicitBufferLayoutStructure(RD))
       return true;
+    if (const auto *CAT = dyn_cast<ConstantArrayType>(Ty)) {
+      if (CAT->isZeroSize())
+        return true;
+      if (const auto *RD = CAT->getElementType()->getAsCXXRecordDecl())
+        if (requiresImplicitBufferLayoutStructure(RD))
+          return true;
+    }
   }
   // check bases
   for (const CXXBaseSpecifier &Base : RD->bases())

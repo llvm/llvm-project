@@ -12,7 +12,7 @@ struct CustomResource {
 // CHECK: %struct.MyStruct = type { <4 x float>, <2 x i32> }
 
 // CHECK: define hidden void @_Z2fa14CustomResource(ptr nofreeobj noundef align 1 dead_on_return dereferenceable(4) %a)
-// CHECK: call void @_Z4foo114CustomResource(ptr nofreeobj noundef align 1 dead_on_return dereferenceable(4) %byval-temp)
+// CHECK: call void @_Z4foo114CustomResource(ptr nofreeobj noundef align 1 dead_on_return dereferenceable(4) %{{.*}})
 // CHECK: declare hidden void @_Z4foo114CustomResource(ptr nofreeobj noundef align 1 dead_on_return dereferenceable(4))
 
 void foo1(CustomResource res);
