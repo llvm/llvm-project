@@ -24,7 +24,7 @@ using namespace __sanitizer;
 
 namespace {
 
-class PrintingReceiver : public ReportReceiver {
+class PrintingReceiver final : public ReportReceiver {
  public:
   void OnStart(const char* sanitizer, const char* type) override {
     Printf("RR: start %s %s\n", sanitizer, type);

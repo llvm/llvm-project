@@ -23,7 +23,7 @@ using namespace __sanitizer;
 
 namespace {
 
-class RecordingReceiver : public ReportReceiver {
+class RecordingReceiver final : public ReportReceiver {
  public:
   void OnStart(const char* sanitizer, const char* type) override {
     events.push_back(std::string("start ") + sanitizer + " " + type);
