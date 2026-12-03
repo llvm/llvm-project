@@ -939,6 +939,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - `-Wunsequenced` now diagnoses unsequenced volatile accesses. This can be
   disabled separately with `-Wno-unsequenced-volatile`.
 
+- `-Wunsafe-buffer-usage-in-libc-call-memory` no longer warns on
+  `memset(&x, val, sizeof(T))` (and `std::addressof(x)`) when `x` has the same
+  canonical unqualified type as `T` (ignoring top-level qualifiers, references,
+  and array element qualifiers).
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
