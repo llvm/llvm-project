@@ -1487,6 +1487,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   subexpression, e.g. due to unclosed parenthesis. (#GH226555)
 - Fixed an assertion when emitting base destructor as alias on targets (such
   as AVR) which have different address spaces for code and data. (#GH236285)
+- Fixed an assertion failure in the Itanium mangler when a CUDA or HIP kernel
+  is used as a template argument, or is named in an expression in a function
+  template signature.
 
 ### OpenACC Specific Changes
 
