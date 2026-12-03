@@ -71,6 +71,7 @@ define ptr @callee.noalloc(i8 %arg, ptr dereferenceable(32) align(8) %frame) {
 ; CHECK-NEXT:    [[TASK:%.*]] = alloca [[STRUCT_TASK:%.*]], align 8
 ; CHECK-NEXT:    [[ID:%.*]] = call token @llvm.coro.id(i32 0, ptr null, ptr @callee, ptr @callee.resumers)
 ; CHECK-NEXT:    [[HDL:%.*]] = call ptr @llvm.coro.begin(token [[ID]], ptr null)
+; CHECK-NEXT:    call void @print(i32 3) [ "deopt"(i32 5) ]
 ; CHECK-NEXT:    store ptr [[HDL]], ptr [[TASK]], align 8
 ; CHECK-NEXT:    ret ptr [[TASK]]
 ;
@@ -80,6 +81,7 @@ define ptr @callee.noalloc(i8 %arg, ptr dereferenceable(32) align(8) %frame) {
   ptr @callee,
   ptr @callee.resumers)
   %hdl = call ptr @llvm.coro.begin(token %id, ptr null)
+  call void @print(i32 3) [ "deopt"(i32 5) ]
   store ptr %hdl, ptr %task
   ret ptr %task
 }
@@ -93,12 +95,13 @@ define ptr @caller_call() #0 {
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[TASK_I]])
 ; CHECK-NEXT:    [[ID_I:%.*]] = call token @llvm.coro.id(i32 0, ptr null, ptr @callee, ptr @callee.resumers)
 ; CHECK-NEXT:    [[HDL_I:%.*]] = call ptr @llvm.coro.begin(token [[ID_I]], ptr null)
+; CHECK-NEXT:    call void @print(i32 3) [ "deopt"(i32 1234, i32 5) ]
 ; CHECK-NEXT:    store ptr [[HDL_I]], ptr [[TASK_I]], align 8
 ; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr [[TASK_I]])
 ; CHECK-NEXT:    ret ptr [[TASK_I]]
 ;
 entry:
-  %task = call ptr @callee(i8 0) coro_elide_safe [ "kcfi"(i32 1234) ]
+  %task = call ptr @callee(i8 0) coro_elide_safe [ "deopt"(i32 1234) ]
   ret ptr %task
 }
 
@@ -111,6 +114,7 @@ define ptr @caller_invoke() #0 personality ptr @__gxx_personality_v0 {
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[TASK_I]])
 ; CHECK-NEXT:    [[ID_I:%.*]] = call token @llvm.coro.id(i32 0, ptr null, ptr @callee, ptr @callee.resumers)
 ; CHECK-NEXT:    [[HDL_I:%.*]] = call ptr @llvm.coro.begin(token [[ID_I]], ptr null)
+; CHECK-NEXT:    call void @print(i32 3) [ "deopt"(i32 1234, i32 5) ]
 ; CHECK-NEXT:    store ptr [[HDL_I]], ptr [[TASK_I]], align 8
 ; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr [[TASK_I]])
 ; CHECK-NEXT:    br label %[[CONT:.*]]
@@ -122,7 +126,7 @@ define ptr @caller_invoke() #0 personality ptr @__gxx_personality_v0 {
 ; CHECK-NEXT:    resume { ptr, i32 } [[LP]]
 ;
 entry:
-  %task = invoke ptr @callee(i8 0) coro_elide_safe [ "kcfi"(i32 1234) ]
+  %task = invoke ptr @callee(i8 0) coro_elide_safe [ "deopt"(i32 1234) ]
   to label %cont unwind label %lpad
 
 cont:
@@ -148,6 +152,33 @@ define ptr @caller_unknown_bundle() #0 {
 entry:
   %task = call ptr @callee(i8 0) coro_elide_safe [ "unknown"(i32 1234) ]
   ret ptr %task
+}
+
+define ptr @caller_invoke_unknown_bundle() #0 personality ptr @__gxx_personality_v0 {
+; CHECK-LABEL: define ptr @caller_invoke_unknown_bundle(
+; CHECK-SAME: ) #[[ATTR1]] personality ptr @__gxx_personality_v0 {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[TMP0:%.*]] = alloca [32 x i8], align 8
+; CHECK-NEXT:    [[TASK:%.*]] = invoke ptr @callee(i8 0) #[[ATTR6]] [ "unknown"(i32 1234) ]
+; CHECK-NEXT:            to label %[[CONT:.*]] unwind label %[[LPAD:.*]]
+; CHECK:       [[CONT]]:
+; CHECK-NEXT:    ret ptr [[TASK]]
+; CHECK:       [[LPAD]]:
+; CHECK-NEXT:    [[LP:%.*]] = landingpad { ptr, i32 }
+; CHECK-NEXT:            cleanup
+; CHECK-NEXT:    resume { ptr, i32 } [[LP]]
+;
+entry:
+  %task = invoke ptr @callee(i8 0) coro_elide_safe [ "unknown"(i32 1234) ]
+  to label %cont unwind label %lpad
+
+cont:
+  ret ptr %task
+
+lpad:
+  %lp = landingpad { ptr, i32 }
+  cleanup
+  resume { ptr, i32 } %lp
 }
 
 declare i32 @__gxx_personality_v0(...)
