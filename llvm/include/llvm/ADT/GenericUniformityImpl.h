@@ -733,6 +733,12 @@ public:
         CI.getExitBlocks(BlockCycle, BlockCycleExits);
         bool BranchIsInside = CI.contains(BlockCycle, &DivTermBlock);
         for (auto *BlockCycleExit : BlockCycleExits) {
+          // Exits that DivTermBlock branches to directly are recorded as
+          // divergent cycle exits during the bootstrap. Leaving through the
+          // same edge in different iterations does not make them joins.
+          if (Block == &DivTermBlock &&
+              llvm::is_contained(successors(&DivTermBlock), BlockCycleExit))
+            continue;
           if (BranchIsInside)
             visitCycleExitEdge(*BlockCycleExit, *Label);
           // Propagate the label to the exit block.
