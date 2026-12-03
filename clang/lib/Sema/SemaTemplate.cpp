@@ -150,6 +150,13 @@ NamedDecl *Sema::getAsTemplateNameDecl(NamedDecl *D,
   return nullptr;
 }
 
+UsingShadowDecl *Sema::getUsingShadowOfTemplate(NamedDecl *D) {
+  auto *Shadow = dyn_cast<UsingShadowDecl>(D);
+  if (Shadow && isa<TemplateDecl>(Shadow->getTargetDecl()))
+    return Shadow;
+  return nullptr;
+}
+
 void Sema::FilterAcceptableTemplateNames(LookupResult &R,
                                          bool AllowFunctionTemplates,
                                          bool AllowDependent) {
@@ -230,7 +237,7 @@ Sema::isTemplateName(Scope *S, CXXScopeSpec &SS, bool hasTemplateKeyword,
     return TNK_Non_template;
 
   NamedDecl *D = nullptr;
-  UsingShadowDecl *FoundUsingShadow = dyn_cast<UsingShadowDecl>(*R.begin());
+  UsingShadowDecl *FoundUsingShadow = getUsingShadowOfTemplate(*R.begin());
   if (R.isAmbiguous()) {
     // If we got an ambiguity involving a non-function template, treat this
     // as a template name, and pick an arbitrary template for error recovery.
@@ -241,7 +248,7 @@ Sema::isTemplateName(Scope *S, CXXScopeSpec &SS, bool hasTemplateKeyword,
           AnyFunctionTemplates = true;
         else {
           D = FoundTemplate;
-          FoundUsingShadow = dyn_cast<UsingShadowDecl>(FoundD);
+          FoundUsingShadow = getUsingShadowOfTemplate(FoundD);
           break;
         }
       }
