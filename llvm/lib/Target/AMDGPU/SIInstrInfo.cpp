@@ -11212,6 +11212,11 @@ int SIInstrInfo::pseudoToMCOpcode(int Opcode) const {
       Opcode = MFMAOp;
   }
 
+  // All export pseudos share the same real instructions.
+  if (Opcode == AMDGPU::EXP_DONE || Opcode == AMDGPU::EXP_ROW ||
+      Opcode == AMDGPU::EXP_ROW_DONE)
+    Opcode = AMDGPU::EXP;
+
   int32_t MCOp = AMDGPU::getMCOpcode(Opcode, Gen);
 
   // Only buffer instructions with unpacked D16 data have a GFX80 encoding.

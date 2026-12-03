@@ -53,13 +53,13 @@ class TestDAP_runInTerminal(DAPTestCaseBase):
 
         # We verify we were able to set the launch arguments.
         self.assertEqual(frame.locals["argc"].value_as_int, 2)
-        self.assertIn("no_cmd", frame.evaluate("argv[1]").result)
+        self.assertIn("no_cmd", frame.evaluate("argv[1]").body.result)
 
         # We verify we were able to set the environment.
-        self.assertIn("bar", frame.evaluate("foo").result)
+        self.assertIn("bar", frame.evaluate("foo").body.result)
 
         if sys.platform == "win32":
-            self.assertIn('"1"', frame.evaluate("nodebugheap").result)
+            self.assertIn('"1"', frame.evaluate("nodebugheap").body.result)
 
         session.continue_to_exit()
 
