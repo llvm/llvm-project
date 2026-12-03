@@ -35,20 +35,21 @@ namespace llvm {
 /// 3  The register has no virtual register use whose live range would be
 ///    extended by the rematerialization. When reducing spilling and
 ///    rematerializations without extension did not satisfy all targets,
-///    candidates are re-created on which
-///    rematerializable dependencies holding a single value that still reaches
-///    the rematerialization points are exempt; their live range is extended
-///    instead. This is only allowed when the
-///    register's own pressure covers the pressure of those dependencies in
-///    every vector register class, when SGPR dependencies not covered by
-///    the register fit below the SGPR target wherever the register is live,
-///    and when the dependencies are already live at the last user of the
-///    register in its defining region, if any.
-///    The first rematerializations extending the same dependencies over the
-///    same regions are done together, and only when their combined save net
-///    of the dependencies' cost reduces RP in a region with excess RP where
-///    that save is exact. Registers whose save exactly matches the
-///    dependencies' cost are thus only rematerialized along with others.
+///    candidates are re-created which have extended dependencies. Extended
+///    dependencies are whose live range is extended to reach the
+///    rematerialization points of the candidate. During the candidate creation,
+///    the strategy checks whether the register's pressure covers the pressure
+///    of those dependencies in vector register class, whether SGPR dependencies
+///    not covered by the register fit below the SGPR target wherever the
+///    register is live, and whether the dependencies are already live at the
+///    last user of the register in its defining region. Re-creation of
+///    candidates also groups candidates with the same extended dependencies and
+///    the same live-ins/live-outs. Those creation conditions and groupings are
+///    for satisfying the invariants of the rematerializer not to increase the
+///    number of regions with excess RP. During the rematerialization process,
+///    the strategy remateiralize candidates only if their combined net-save is
+///    beneficial for the common dependencies's cost so that the number of
+///    regions with excess RP does not increase.
 /// 4. The register has at least one user outside its defining region. If
 ///    rematerialized, one copy is made per using region and the original
 ///    register stays if the defining region has users.

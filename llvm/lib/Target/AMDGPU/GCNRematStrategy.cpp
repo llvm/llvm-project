@@ -206,17 +206,6 @@ void GCNRematStrategy::RematTargets::addRP(const BitVector &UpdateRegions,
   }
 }
 
-#if 0
-void GCNRematStrategy::RematTargets::addRPMargin(
-    const GCNRegPressure &MarginRP) {
-  for (unsigned I : seq(RPTargets.size())) {
-    if (!ExcessRP[I])
-      continue;
-    RPTargets[I].addRP(MarginRP);
-  }
-}
-#endif
-
 bool GCNRematStrategy::RematTargets::updateAndVerifyRPTargets(
     const BitVector &UpdateRegions) {
   bool TooOptimistic = false;
