@@ -59,7 +59,7 @@ AMDGPUDisassembler::AMDGPUDisassembler(const MCSubtargetInfo &STI,
     : MCDisassembler(STI, Ctx), MCII(MCII), MRI(*Ctx.getRegisterInfo()),
       MAI(Ctx.getAsmInfo()),
       HwModeRegClass(STI.getHwMode(MCSubtargetInfo::HwMode_RegInfo)),
-      TargetMaxInstBytes(MAI.getMaxInstLength(&STI)),
+      TargetMaxInstBytes(AMDGPU::getMaxInstLength(STI)),
       TargetID(AMDGPU::createAMDGPUTargetID(STI, "")),
       CodeObjectVersion(AMDGPU::getDefaultAMDHSACodeObjectVersion()) {
   // ToDo: AMDGPUDisassembler supports only VI ISA.
@@ -194,6 +194,21 @@ static DecodeStatus decodeSMEMOffset(MCInst &Inst, uint64_t Imm, uint64_t Addr,
     Offset = SignExtend64<21>(Imm);
   }
   return addOperand(Inst, MCOperand::createImm(Offset));
+}
+
+static DecodeStatus decodeSMEMOffsetPCRel(MCInst &Inst, uint64_t Imm,
+                                          uint64_t Addr,
+                                          const MCDisassembler *Decoder) {
+  const auto *DAsm = static_cast<const AMDGPUDisassembler *>(Decoder);
+
+  // Signed 24-bit byte offset from the next instruction. The encoding is 8
+  // bytes, so the target address is PC + 8 + offset.
+  int64_t Target = SignExtend64<24>(Imm) + 8 + Addr;
+  if (DAsm->tryAddingSymbolicOperand(Inst, Target, Addr, /*IsBranch=*/true,
+                                     /*Offset=*/4, /*OpSize=*/3,
+                                     /*InstSize=*/8))
+    return MCDisassembler::Success;
+  return addOperand(Inst, MCOperand::createImm(SignExtend64<24>(Imm)));
 }
 
 static DecodeStatus decodeBoolReg(MCInst &Inst, uint64_t Val, uint64_t Addr,
@@ -974,10 +989,6 @@ DecodeStatus AMDGPUDisassembler::getInstruction(MCInst &MI, uint64_t &Size,
                          AMDGPU::OpName::src2_modifiers);
   }
 
-  if (SIInstrFlags::isDS(*MCII, MI) && !AMDGPU::hasGDS(STI)) {
-    insertNamedMCOperand(MI, MCOperand::createImm(0), AMDGPU::OpName::gds);
-  }
-
   if (SIInstrFlags::isMUBUF(*MCII, MI) || SIInstrFlags::isFLAT(*MCII, MI) ||
       SIInstrFlags::isSMRD(*MCII, MI)) {
     int CPolPos = AMDGPU::getNamedOperandIdx(MI.getOpcode(),
@@ -1471,11 +1482,8 @@ void AMDGPUDisassembler::convertMIMGInst(MCInst &MI) const {
       AMDGPU::getMIMGBaseOpcodeInfo(Info->BaseOpcode);
 
   assert(VDataIdx != -1);
-  if (BaseOpcode->BVH) {
-    // Add A16 operand for intersect_ray instructions
-    addOperand(MI, MCOperand::createImm(BaseOpcode->A16));
+  if (BaseOpcode->BVH)
     return;
-  }
 
   bool IsAtomic = (VDstIdx != -1);
   bool IsGather4 = SIInstrFlags::isGather4(*MCII, MI);
