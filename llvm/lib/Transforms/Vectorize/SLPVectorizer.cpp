@@ -2335,18 +2335,6 @@ public:
     });
   }
 
-  /// Checks that every instruction appears once in the list and if not, packs
-  /// them, building \p ReuseShuffleIndices mask and mutating \p VL. The list of
-  /// unique scalars is extended by poison values to the whole register size.
-  ///
-  /// \returns false if \p VL could not be uniquified, in which case \p VL is
-  /// unchanged and \p ReuseShuffleIndices is empty.
-  bool tryToFindDuplicates(
-      const VectorizeOptions &Opts, SmallVectorImpl<Value *> &VL,
-      SmallVectorImpl<int> &ReuseShuffleIndices, const TargetTransformInfo &TTI,
-      const TargetLibraryInfo &TLI, const InstructionsState &S,
-      const EdgeInfo &UserTreeIdx, bool BuildGatherOnly = true) const;
-
   /// Checks if it is legal and profitable to build SplitVectorize node for the
   /// given \p VL.
   /// \param Op1 first homogeneous scalars.
@@ -2366,6 +2354,18 @@ public:
   ~BoUpSLP();
 
 private:
+  /// Checks that every instruction appears once in the list and if not, packs
+  /// them, building \p ReuseShuffleIndices mask and mutating \p VL. The list of
+  /// unique scalars is extended by poison values to the whole register size.
+  ///
+  /// \returns false if \p VL could not be uniquified, in which case \p VL is
+  /// unchanged and \p ReuseShuffleIndices is empty.
+  bool tryToFindDuplicates(SmallVectorImpl<Value *> &VL,
+                           SmallVectorImpl<int> &ReuseShuffleIndices,
+                           const InstructionsState &S,
+                           const EdgeInfo &UserTreeIdx,
+                           bool BuildGatherOnly = true) const;
+
   /// Determine if a node \p E in can be demoted to a smaller type with a
   /// truncation. We collect the entries that will be demoted in ToDemote.
   /// \param E Node for analysis
@@ -10266,11 +10266,11 @@ public:
 };
 } // namespace
 
-bool BoUpSLP::tryToFindDuplicates(
-    const VectorizeOptions &Opts, SmallVectorImpl<Value *> &VL,
-    SmallVectorImpl<int> &ReuseShuffleIndices, const TargetTransformInfo &TTI,
-    const TargetLibraryInfo &TLI, const InstructionsState &S,
-    const EdgeInfo &UserTreeIdx, bool BuildGatherOnly) const {
+bool BoUpSLP::tryToFindDuplicates(SmallVectorImpl<Value *> &VL,
+                                  SmallVectorImpl<int> &ReuseShuffleIndices,
+                                  const InstructionsState &S,
+                                  const EdgeInfo &UserTreeIdx,
+                                  bool BuildGatherOnly) const {
   // TODO: Reordering of struct types is not supported.
   if (isa<StructType>(getValueType(VL.front(), Opts.slp_revec))) {
     LLVM_DEBUG(dbgs() << "SLP: struct type in bundle.\n");
@@ -10418,7 +10418,7 @@ bool BoUpSLP::tryToFindDuplicates(
     }
     const TTI::TargetCostKind CostKind = getCostKind();
     InstructionCost ReusesCost = getShuffleCost(
-        TTI, TTI::SK_PermuteSingleSrc, VecTy, CostKind,
+        *TTI, TTI::SK_PermuteSingleSrc, VecTy, CostKind,
         NumUniqueScalarValues > VL.size() / 2 ? ArrayRef<int>()
                                               : ArrayRef(ReuseShuffleIndices),
         /*Index=*/0, UniquesVecTy);
@@ -10461,11 +10461,11 @@ bool BoUpSLP::tryToFindDuplicates(
             GetLoadsState(UniqueValues) == LoadsState::Vectorize) {
           auto *LI0 = cast<LoadInst>(S.getMainOp());
           InstructionCost PackCost =
-              ReusesCost + TTI.getMemoryOpCost(
+              ReusesCost + TTI->getMemoryOpCost(
                                Instruction::Load, UniquesVecTy, LI0->getAlign(),
                                LI0->getPointerAddressSpace(), CostKind,
                                TTI::getOperandInfo(LI0->getPointerOperand()));
-          InstructionCost GatherCost = TTI.getMemIntrinsicInstrCost(
+          InstructionCost GatherCost = TTI->getMemIntrinsicInstrCost(
               MemIntrinsicCostAttributes(
                   Intrinsic::masked_gather, VecTy, LI0->getPointerOperand(),
                   /*VariableMask=*/false, computeCommonAlignment<LoadInst>(VL)),
@@ -10480,7 +10480,7 @@ bool BoUpSLP::tryToFindDuplicates(
     InstructionCost InsertsCost =
         CanSkipBVCost
             ? InstructionCost(TTI::TCC_Free)
-            : getScalarizationOverhead(TTI, Opts.slp_revec, ScalarTy, VecTy,
+            : getScalarizationOverhead(*TTI, Opts.slp_revec, ScalarTy, VecTy,
                                        DemandedElts,
                                        /*Insert=*/true, /*Extract=*/false,
                                        CostKind, AreAllValuesNonConst, VL);
@@ -10491,7 +10491,7 @@ bool BoUpSLP::tryToFindDuplicates(
     InstructionCost UniquesCost =
         CanSkipBVCost
             ? InstructionCost(TTI::TCC_Free)
-            : getScalarizationOverhead(TTI, Opts.slp_revec, ScalarTy,
+            : getScalarizationOverhead(*TTI, Opts.slp_revec, ScalarTy,
                                        UniquesVecTy, UniquesDemandedElts,
                                        /*Insert=*/true,
                                        /*Extract=*/false, CostKind,
@@ -10507,7 +10507,7 @@ bool BoUpSLP::tryToFindDuplicates(
         unsigned MinVF = getMinVF(EltBits);
         auto RegWidth = [&](unsigned N) {
           return std::max(
-              getFullVectorNumberOfElements(TTI, ScalarTy, N, Opts.slp_revec),
+              getFullVectorNumberOfElements(*TTI, ScalarTy, N, Opts.slp_revec),
               MinVF);
         };
         // Keeping the originals just moves the reshuffle to the operand
@@ -12890,8 +12890,7 @@ void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
         return;
     }
     if (Legality.tryToFindDuplicates())
-      (void)tryToFindDuplicates(Opts, VL, ReuseShuffleIndices, *TTI, *TLI, S,
-                                UserTreeIdx);
+      (void)tryToFindDuplicates(VL, ReuseShuffleIndices, S, UserTreeIdx);
 
     newGatherTreeEntry(VL, S, UserTreeIdx, ReuseShuffleIndices);
     return;
@@ -12934,8 +12933,8 @@ void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
   }
 
   // Check that every instruction appears once in this bundle.
-  if (!tryToFindDuplicates(Opts, VL, ReuseShuffleIndices, *TTI, *TLI, S,
-                           UserTreeIdx, /*BuildGatherOnly=*/false)) {
+  if (!tryToFindDuplicates(VL, ReuseShuffleIndices, S, UserTreeIdx,
+                           /*BuildGatherOnly=*/false)) {
     newGatherTreeEntry(VL, S, UserTreeIdx, ReuseShuffleIndices);
     return;
   }
