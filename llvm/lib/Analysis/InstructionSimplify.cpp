@@ -4485,7 +4485,17 @@ static Value *simplifyWithOpsReplaced(Value *V,
   // Replace Op with RepOp in instruction operands.
   SmallVector<Value *, 8> NewOps;
   bool AnyReplaced = false;
-  for (Value *InstOp : I->operands()) {
+  for (Use &InstOp : I->operands()) {
+    // A select with a constant condition will not use one of its value
+    // operands. Don't simplify it to avoid unnecessary flag drops.
+    if (isa<SelectInst>(I) && InstOp.getOperandNo() != 0) {
+      auto *Cond = dyn_cast<ConstantInt>(NewOps[0]);
+      if (Cond && InstOp.getOperandNo() == 1 + Cond->isOne()) {
+        NewOps.push_back(PoisonValue::get(I->getType()));
+        continue;
+      }
+    }
+
     if (Value *NewInstOp = simplifyWithOpsReplaced(
             InstOp, Ops, Q, AllowRefinement, DropFlags, MaxRecurse)) {
       NewOps.push_back(NewInstOp);
