@@ -13237,8 +13237,8 @@ const SCEV *ScalarEvolution::computeMaxBECountForLT(
   ConstantRange EndRange =
       IsSigned ? getSignedRange(End) : getUnsignedRange(End);
 
-  // Refine range of IV using the samesign (i.e. top bit is the same for Start
-  // and End).
+  // Refine the ranges of the IV start value and End using samesign (i.e. top
+  // bit is the same for Start and End).
   if (IsSameSign) {
     APInt Zero = APInt::getZero(BitWidth);
     if (isKnownNonNegative(Start) || isKnownNonNegative(End)) {

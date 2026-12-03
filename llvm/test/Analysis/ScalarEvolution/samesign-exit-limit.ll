@@ -5,7 +5,7 @@
 declare void @use(i32)
 declare void @use64(i64)
 
-; Keep the unsigned exact count without smin, but use the signed constant max.
+; Known non-negative RHS restricts the IV start to [0, INT_MAX].
 define void @countdown(i32 %n) {
 ; CHECK-LABEL: 'countdown'
 ; CHECK-NEXT:  Determining loop execution counts for: @countdown
@@ -29,7 +29,7 @@ exit:
   ret void
 }
 
-; Without samesign, the signed bound does not apply.
+; Without samesign, the IV start is not restricted to [0, INT_MAX].
 define void @countdown_without_samesign(i32 %n) {
 ; CHECK-LABEL: 'countdown_without_samesign'
 ; CHECK-NEXT:  Determining loop execution counts for: @countdown_without_samesign
@@ -53,7 +53,7 @@ exit:
   ret void
 }
 
-; Keep the unsigned exact count without smax, but use the signed constant max.
+; Known non-negative IV start restricts RHS to [0, INT_MAX].
 define void @countup(i32 %n) {
 ; CHECK-LABEL: 'countup'
 ; CHECK-NEXT:  Determining loop execution counts for: @countup
@@ -77,7 +77,7 @@ exit:
   ret void
 }
 
-; A zero signed maximum must also make the exact and symbolic counts zero.
+; A zero constant max from samesign also folds the exact and symbolic counts.
 define void @zero_max(i8 %n) {
 ; CHECK-LABEL: 'zero_max'
 ; CHECK-NEXT:  Determining loop execution counts for: @zero_max
@@ -99,8 +99,7 @@ exit:
   ret void
 }
 
-; Do not mix results requiring runtime predicates. The mask can wrap before
-; the exit, so the signed count and its no-wrap predicate remain paired.
+; Samesign also refines the constant max of a predicated exit count.
 define void @predicated_masked_count(i64 %n) {
 ; CHECK-LABEL: 'predicated_masked_count'
 ; CHECK-NEXT:  Determining loop execution counts for: @predicated_masked_count

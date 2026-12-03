@@ -3,10 +3,9 @@
 
 ; The latch compare is a samesign unsigned comparison against a positive
 ; constant, so for every well-defined execution %remaining is non-negative.
-; Deriving the exit limit from the equivalent signed predicate bounds the trip
-; count by i32 signed range (2^24 - 1 for a step of 128) instead of the
-; unsigned one (2^25 - 1), which is exactly what allows the parallel
-; offset IV to be proven non-wrapping.
+; Refining the constant max backedge-taken count with samesign bounds it by
+; [0, INT32_MAX] (2^24 - 1 for a step of 128) instead of [0, UINT32_MAX]
+; (2^25 - 1), allowing the parallel offset IV to be proven non-wrapping.
 
 declare void @use(i32)
 

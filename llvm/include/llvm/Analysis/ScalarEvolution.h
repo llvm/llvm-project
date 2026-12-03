@@ -2592,7 +2592,8 @@ private:
   /// permitted by Start, End, and Stride. This is for loops of the form
   /// {Start, +, Stride} LT End, or, if \p Invert is set, for the equivalent
   /// "~Start < ~End" form of {Start, +, -Stride} GT End. If \p IsSameSign is
-  /// set, Start and End have the same sign.
+  /// set, the exit compare has the samesign flag and End is loop-invariant,
+  /// so Start and End have the same sign.
   ///
   /// Preconditions:
   /// * the induction variable is known to be positive.
