@@ -1473,14 +1473,16 @@ static VPSingleDefRecipe *combineRecipe(VPlan &Plan, VPSingleDefRecipe *Def,
                          m_VPValue(Z, m_Not(m_Deferred(X))))))
     return Builder.createLogicalOr(Z, Y);
 
-  // (headermask && Y) && Z -> headermask && (Y && Z)
+  // (headermask && X) && Y -> headermask && (X && Y)
   // Keep the header mask outermost, so it can be simplified further when tail
   // folding, e.g. in optimizeEVLMasks.
+  VPValue *HeaderMask;
   if (CanCreateNewRecipe &&
-      match(Def, m_LogicalAnd(
-                     m_LogicalAnd(m_VPValue(X, m_HeaderMask()), m_VPValue(Y)),
-                     m_VPValue(Z))))
-    return Builder.createLogicalAnd(X, Builder.createLogicalAnd(Y, Z));
+      match(Def,
+            m_LogicalAnd(m_LogicalAnd(m_VPValue(HeaderMask, m_HeaderMask()),
+                                      m_VPValue(X)),
+                         m_VPValue(Y))))
+    return Builder.createLogicalAnd(HeaderMask, Builder.createLogicalAnd(X, Y));
 
   // select C, false, true -> not C
   VPValue *C;
