@@ -1617,19 +1617,31 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
         const Intrinsic::ID IID = II->getIntrinsicID();
         switch (IID) {
         case Intrinsic::frexp: {
+          Type *EltTy = VTy->getScalarType();
+          DenormalMode Mode = F.getDenormalMode(EltTy->getFltSemantics());
+
           FPClassTest SrcDemandedMask = fcNone;
 
           if (DemandedMask & fcNan)
             SrcDemandedMask |= fcNan;
 
-          // Positive subnormals and negative subnormals could become positive
-          // zero.
-          if (DemandedMask & fcPosZero)
-            SrcDemandedMask |= fcPosZero | fcSubnormal;
+          // Demand subnormals that may flush to a demanded zero in the input
+          // denormal mode.
+          if (DemandedMask & fcPosZero) {
+            SrcDemandedMask |= fcPosZero;
 
-          // Negative subnormals could become negative zero.
-          if (DemandedMask & fcNegZero)
-            SrcDemandedMask |= fcNegZero | fcNegSubnormal;
+            if (Mode.inputsMayBeZero())
+              SrcDemandedMask |= fcPosSubnormal;
+            if (Mode.inputsMayBePositiveZero())
+              SrcDemandedMask |= fcNegSubnormal;
+          }
+          if (DemandedMask & fcNegZero) {
+            SrcDemandedMask |= fcNegZero;
+
+            if (Mode.Input == DenormalMode::PreserveSign ||
+                Mode.Input == DenormalMode::Dynamic)
+              SrcDemandedMask |= fcNegSubnormal;
+          }
 
           if (DemandedMask & (fcNegNormal | fcNegSubnormal))
             SrcDemandedMask |= fcNegNormal | fcNegSubnormal;
@@ -1645,9 +1657,6 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
           if (SimplifyDemandedFPClass(II, 0, SrcDemandedMask, KnownSrc, SQ,
                                       Depth + 1))
             return I;
-
-          Type *EltTy = VTy->getScalarType();
-          DenormalMode Mode = F.getDenormalMode(EltTy->getFltSemantics());
 
           Known = KnownFPClass::frexp_mant(KnownSrc, Mode);
           Known.setKnownFPClasses(Known.getKnownFPClasses() & DemandedMask);

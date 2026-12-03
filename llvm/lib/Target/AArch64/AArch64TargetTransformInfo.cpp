@@ -12,6 +12,7 @@
 #include "AArch64SMEAttributes.h"
 #include "MCTargetDesc/AArch64AddressingModes.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/bit.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
@@ -608,15 +609,6 @@ AArch64TTIImpl::getIntImmCostIntrin(Intrinsic::ID IID, unsigned Idx,
   return AArch64TTIImpl::getIntImmCost(Imm, Ty, CostKind);
 }
 
-TargetTransformInfo::PopcntSupportKind
-AArch64TTIImpl::getPopcntSupport(unsigned TyWidth) const {
-  assert(isPowerOf2_32(TyWidth) && "Ty width must be power of 2");
-  if (TyWidth == 32 || TyWidth == 64)
-    return TTI::PSK_FastHardware;
-  // TODO: AArch64TargetLowering::LowerCTPOP() supports 128bit popcount.
-  return TTI::PSK_Software;
-}
-
 InstructionCost AArch64TTIImpl::getBranchMispredictPenalty() const {
   // MispredictPenalty is defined per-CPU in AArch64Sched*.td (e.g.,
   // AArch64SchedNeoverseV2.td).
@@ -628,8 +620,10 @@ static bool isUnpackedVectorVT(EVT VecVT) {
          VecVT.getSizeInBits().getKnownMinValue() < AArch64::SVEBitsPerBlock;
 }
 
-static InstructionCost getHistogramCost(const AArch64Subtarget *ST,
-                                        const IntrinsicCostAttributes &ICA) {
+InstructionCost
+AArch64TTIImpl::getHistogramCost(const AArch64Subtarget *ST,
+                                 const IntrinsicCostAttributes &ICA,
+                                 TTI::TargetCostKind CostKind) const {
   // We need to know at least the number of elements in the vector of buckets
   // and the size of each element to update.
   if (ICA.getArgTypes().size() < 2)
@@ -639,35 +633,43 @@ static InstructionCost getHistogramCost(const AArch64Subtarget *ST,
   if (!ST->isSVEAvailable() || !ST->hasSVE2())
     return InstructionCost::getInvalid();
 
-  Type *BucketPtrsTy = ICA.getArgTypes()[0]; // Type of vector of pointers
-  Type *EltTy = ICA.getArgTypes()[1];        // Type of bucket elements
-  unsigned TotalHistCnts = 1;
+  // FIXME: We should be able to generate histcnt for fixed-length vectors
+  //        using ptrue with a specific VL.
+  auto *BucketPtrsTy = cast<VectorType>(ICA.getArgTypes()[0]);
+  unsigned MinEC = BucketPtrsTy->getElementCount().getKnownMinValue();
+  if (!isPowerOf2_64(MinEC) || !BucketPtrsTy->isScalableTy() || MinEC == 1)
+    return InstructionCost::getInvalid();
 
+  Type *EltTy = ICA.getArgTypes()[1];
   unsigned EltSize = EltTy->getScalarSizeInBits();
-  // Only allow (up to 64b) integers or pointers
+  // Only allow (up to 64b) integers or pointers for bucket elements.
   if ((!EltTy->isIntegerTy() && !EltTy->isPointerTy()) || EltSize > 64)
     return InstructionCost::getInvalid();
 
-  // FIXME: We should be able to generate histcnt for fixed-length vectors
-  //        using ptrue with a specific VL.
-  if (VectorType *VTy = dyn_cast<VectorType>(BucketPtrsTy)) {
-    unsigned EC = VTy->getElementCount().getKnownMinValue();
-    if (!isPowerOf2_64(EC) || !VTy->isScalableTy() || EC == 1)
-      return InstructionCost::getInvalid();
+  InstructionCost Cost = 0;
+  /// Get gather/scatter costs.
+  /// TODO: Find a way to get more info about the pointers, so we can determine
+  ///       whether we can use 32b indices or require full 64b pointers.
+  Type *DataTy = VectorType::get(EltTy, BucketPtrsTy->getElementCount());
+  MemIntrinsicCostAttributes GMICA(Intrinsic::masked_gather, DataTy, Align(1));
+  Cost += getGatherScatterOpCost(GMICA, CostKind);
+  MemIntrinsicCostAttributes SMICA(Intrinsic::masked_scatter, DataTy, Align(1));
+  Cost += getGatherScatterOpCost(SMICA, CostKind);
 
-    // HistCnt only supports 32b and 64b element types
-    unsigned LegalEltSize = EltSize <= 32 ? 32 : 64;
+  // HistCnt only supports 32b and 64b element types. If the element size
+  // is smaller we may need multiple histcnts, even if the vector would
+  // otherwise be legal.
+  unsigned LegalEltSize = EltSize <= 32 ? 32 : 64;
 
-    if (EC == 2 || (LegalEltSize == 32 && EC == 4))
-      return InstructionCost(ST->getCLOpts().base_histcnt_cost);
+  // HistCnt is the same cost as a vector integer add on 128b implementations,
+  // but will likely increase on wider vector types. Multiply by vscale as
+  // a quick estimate.
+  unsigned VScale = ST->getVScaleForTuning();
+  unsigned NaturalMinEC = AArch64::SVEBitsPerBlock / LegalEltSize;
+  unsigned TotalHistCnts = MinEC / NaturalMinEC;
+  Cost += VScale * TotalHistCnts;
 
-    unsigned NaturalVectorWidth = AArch64::SVEBitsPerBlock / LegalEltSize;
-    TotalHistCnts = EC / NaturalVectorWidth;
-
-    return InstructionCost(ST->getCLOpts().base_histcnt_cost * TotalHistCnts);
-  }
-
-  return InstructionCost::getInvalid();
+  return Cost;
 }
 
 InstructionCost
@@ -687,7 +689,7 @@ AArch64TTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
 
   switch (ICA.getID()) {
   case Intrinsic::experimental_vector_histogram_add: {
-    InstructionCost HistCost = getHistogramCost(ST, ICA);
+    InstructionCost HistCost = getHistogramCost(ST, ICA, CostKind);
     // If the cost isn't valid, we may still be able to scalarize
     if (HistCost.isValid())
       return HistCost;
@@ -2520,7 +2522,7 @@ static std::optional<Instruction *> instCombineXorSVECmpCC(InstCombiner &IC,
                                                            IntrinsicInst &II) {
   if (!II.hasOneUse())
     return std::nullopt;
-  auto *User = cast<Instruction>(*II.user_begin());
+  auto *User = *II.user_begin();
   if (!match(User, m_c_Xor(m_Specific(&II), m_Specific(II.getOperand(0)))))
     return std::nullopt;
 
@@ -6649,7 +6651,8 @@ getAppleRuntimeUnrollPreferences(Loop *L, ScalarEvolution &SE,
       if (SizeWithUC > MaxSizeWithUC)
         break;
       unsigned LineRemainder = SizeWithUC % MaxInstsPerLine;
-      if (LineRemainder == 0 || BestLineRemainder < LineRemainder) {
+      if (LineRemainder == 0 ||
+          (BestLineRemainder != 0 && BestLineRemainder < LineRemainder)) {
         BestUC = UC;
         BestLineRemainder = LineRemainder;
       }
@@ -7541,120 +7544,144 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
   // If we have a Mask, and the LT is being legalized somehow, split the Mask
   // into smaller vectors and sum the cost of each shuffle. Also handle the
   // narrowing shuffles, whose result fits into a single 128-bit register.
-  if (!Mask.empty() && isa<FixedVectorType>(SrcTy) && LT.second.isVector() &&
+  if (!Mask.empty() && !Index && !SubTp && isa<FixedVectorType>(SrcTy) &&
+      LT.second.isFixedLengthVector() &&
       SrcTy->getScalarSizeInBits() == LT.second.getScalarSizeInBits() &&
-      ((LT.second.getScalarSizeInBits() * Mask.size() > 128 &&
-        Mask.size() > LT.second.getVectorNumElements()) ||
+      ((Mask.size() > LT.second.getVectorNumElements() &&
+        LT.second.getScalarSizeInBits() * Mask.size() > 128) ||
        (LT.first > 1 && LT.second.is128BitVector() &&
-        Mask.size() <= LT.second.getVectorNumElements())) &&
-      !Index && !SubTp) {
+        Mask.size() <= LT.second.getVectorNumElements()))) {
     unsigned SrcNumElts = cast<FixedVectorType>(SrcTy)->getNumElements();
+    unsigned LTNumElts = LT.second.getVectorNumElements();
+    unsigned ScalarBits = LT.second.getScalarSizeInBits();
+    bool IsNarrowing = Mask.size() <= LTNumElts;
+    auto TrimTrailingPoison = [](ArrayRef<int> M) {
+      while (!M.empty() && M.back() < 0)
+        M = M.drop_back();
+      return M;
+    };
     // Check for LD3/LD4 instructions, which are represented in llvm IR as
     // deinterleaving-shuffle(load). The shuffle cost could potentially be free,
     // but we model it with a cost of LT.first so that LD3/LD4 have a higher
     // cost than just the load.
-    if (Args.size() >= 1 && isa<LoadInst>(Args[0]) &&
-        LT.second.getScalarSizeInBits() * Mask.size() >= 64 &&
-        all_of(Mask, [&](int M) { return M < static_cast<int>(SrcNumElts); }) &&
-        (ShuffleVectorInst::isDeInterleaveMaskOfFactor(Mask, 3) ||
-         ShuffleVectorInst::isDeInterleaveMaskOfFactor(Mask, 4)))
-      return std::max<InstructionCost>(1, LT.first / 4);
+    if (!Args.empty() && isa<LoadInst>(Args[0])) {
+      ArrayRef<int> TrimmedMask = TrimTrailingPoison(Mask);
+      unsigned DeInterleaveSizeInBits =
+          ScalarBits * (IsNarrowing ? Mask.size() : TrimmedMask.size());
+      if (TrimmedMask.size() > 1 &&
+          (DeInterleaveSizeInBits == 64 || DeInterleaveSizeInBits % 128 == 0) &&
+          any_of(TrimmedMask.drop_back(), [](int M) { return M >= 0; }) &&
+          all_of(TrimmedMask,
+                 [&](int M) { return M < static_cast<int>(SrcNumElts); }) &&
+          (ShuffleVectorInst::isDeInterleaveMaskOfFactor(TrimmedMask, 3) ||
+           ShuffleVectorInst::isDeInterleaveMaskOfFactor(TrimmedMask, 4)))
+        return std::max<InstructionCost>(1, LT.first / 4);
+    }
 
     // Check for ST3/ST4 instructions, which are represented in llvm IR as
     // store(interleaving-shuffle). The shuffle cost could potentially be free,
     // but we model it with a cost of LT.first so that ST3/ST4 have a higher
     // cost than just the store.
-    if (CtxI && CtxI->hasOneUse() && isa<StoreInst>(*CtxI->user_begin()) &&
-        LT.second.getScalarSizeInBits() * Mask.size() > 128 &&
+    if (CtxI && ScalarBits * Mask.size() > 128 && CtxI->hasOneUse() &&
+        isa<StoreInst>(*CtxI->user_begin()) &&
         (ShuffleVectorInst::isInterleaveMask(Mask, 4, SrcNumElts * 2) ||
          ShuffleVectorInst::isInterleaveMask(Mask, 3, SrcNumElts * 2)))
       return LT.first;
 
-    unsigned TpNumElts = Mask.size();
-    unsigned LTNumElts = LT.second.getVectorNumElements();
-    unsigned NumVecs = (TpNumElts + LTNumElts - 1) / LTNumElts;
     // The registers of the second operand follow the registers of the first
     // one, the last register of each operand may be partially used.
     unsigned NumSrcVecs = divideCeil(SrcNumElts, LTNumElts);
     VectorType *NTp = VectorType::get(SrcTy->getScalarType(),
                                       LT.second.getVectorElementCount());
     InstructionCost Cost;
-    std::map<std::tuple<unsigned, unsigned, SmallVector<int>>, InstructionCost>
-        PreviousCosts;
-    for (unsigned N = 0; N < NumVecs; N++) {
-      SmallVector<int> NMask;
-      // Split the existing mask into chunks of size LTNumElts. Track the source
-      // sub-vectors to ensure the result has at most 2 inputs.
-      unsigned Source1 = -1U, Source2 = -1U;
-      unsigned NumSources = 0;
-      for (unsigned E = 0; E < LTNumElts; E++) {
-        int MaskElt = (N * LTNumElts + E < TpNumElts) ? Mask[N * LTNumElts + E]
-                                                      : PoisonMaskElem;
-        if (MaskElt < 0) {
-          NMask.push_back(PoisonMaskElem);
-          continue;
-        }
+    SmallDenseSet<ArrayRef<int>> SeenMasks;
+    struct LaneInfo {
+      unsigned DstLane;
+      unsigned Source;
+      unsigned SrcLane;
+    };
+    SmallVector<unsigned, 4> Sources;
+    SmallVector<LaneInfo, 16> LaneSources;
+    SmallVector<int, 16> NMask;
+    ArrayRef<int> RemMask = Mask;
+    bool Handled = true;
+    while (!RemMask.empty()) {
+      ArrayRef<int> Chunk = RemMask.take_front(LTNumElts);
+      RemMask = RemMask.drop_front(Chunk.size());
+      // Compare original lane indices so every source register is represented.
+      // A short final chunk is implicitly padded with poison.
+      ArrayRef<int> Key = TrimTrailingPoison(Chunk);
+      if (Key.empty() || (!IsNarrowing && !SeenMasks.insert(Key).second))
+        continue;
 
-        // Calculate which source from the input this comes from and whether it
-        // is new to us.
+      Sources.clear();
+      LaneSources.clear();
+      for (auto [DstLane, MaskElt] : enumerate(Chunk)) {
+        if (MaskElt < 0)
+          continue;
         unsigned Elt = MaskElt % SrcNumElts;
         unsigned Source = MaskElt / SrcNumElts * NumSrcVecs + Elt / LTNumElts;
-        unsigned Lane = Elt % LTNumElts;
-        if (NumSources == 0) {
-          Source1 = Source;
-          NumSources = 1;
-        } else if (NumSources == 1 && Source != Source1) {
-          Source2 = Source;
-          NumSources = 2;
-        } else if (NumSources >= 2 && Source != Source1 && Source != Source2) {
-          NumSources++;
-        }
+        unsigned SrcLane = Elt % LTNumElts;
+        LaneSources.push_back(
+            {static_cast<unsigned>(DstLane), Source, SrcLane});
+        if (!is_contained(Sources, Source))
+          Sources.push_back(Source);
+      }
 
-        // Add to the new mask. For the NumSources>2 case these are not correct,
-        // but are only used for the modular lane number.
-        if (Source == Source1)
-          NMask.push_back(Lane);
-        else if (Source == Source2)
-          NMask.push_back(Lane + LTNumElts);
-        else
-          NMask.push_back(Lane);
+      // Narrowing shuffles only map to a single register shuffle when reading
+      // at most 2 source registers; fall back otherwise.
+      if (IsNarrowing && Sources.size() > 2) {
+        Handled = false;
+        break;
       }
-      // Check if we have already generated this sub-shuffle, which means we
-      // will have already generated the output. For example a <16 x i32> splat
-      // will be the same sub-splat 4 times, which only needs to be generated
-      // once and reused.
-      auto Result =
-          PreviousCosts.insert({std::make_tuple(Source1, Source2, NMask), 0});
-      // Check if it was already in the map (already costed).
-      if (!Result.second)
-        continue;
-      // If the sub-mask has at most 2 input sub-vectors then re-cost it using
-      // getShuffleCost. If not then cost it using the worst case as the number
-      // of element moves into a new vector. The low and the high halves of a
-      // register are costed as the extract, the padded mask is not recognized
-      // as the extract.
-      unsigned NumElts = std::min(LTNumElts, TpNumElts - N * LTNumElts);
-      ArrayRef<int> SubMask = ArrayRef(NMask).take_front(NumElts);
-      int SubIdx;
-      InstructionCost NCost;
-      if (NumElts == LTNumElts / 2 &&
-          ShuffleVectorInst::isExtractSubvectorMask(SubMask, LTNumElts,
-                                                    SubIdx) &&
-          (SubIdx == 0 || SubIdx == static_cast<int>(NumElts))) {
-        auto *SubVecTy = FixedVectorType::get(SrcTy->getScalarType(), NumElts);
-        NCost = getShuffleCost(TTI::SK_ExtractSubvector, SubVecTy, NTp,
+
+      unsigned NumElts = Chunk.size();
+      auto CostPair = [&](unsigned Source1, std::optional<unsigned> Source2,
+                          bool Merge) -> InstructionCost {
+        NMask.assign(LTNumElts, PoisonMaskElem);
+        unsigned ActiveElts = 0;
+        for (auto [DstLane, Source, SrcLane] : LaneSources) {
+          if (Source == Source1) {
+            NMask[DstLane] = SrcLane;
+            ++ActiveElts;
+          } else if (Source2 && Source == *Source2) {
+            NMask[DstLane] = SrcLane + LTNumElts;
+            ++ActiveElts;
+          }
+        }
+        if (Merge && ActiveElts == 1)
+          return 1;
+        // Cost low/high half extracts before padding hides the extract.
+        if (!Source2 && NumElts == LTNumElts / 2) {
+          ArrayRef<int> SubMask = ArrayRef(NMask).take_front(NumElts);
+          int SubIdx;
+          if (ShuffleVectorInst::isExtractSubvectorMask(SubMask, LTNumElts,
+                                                        SubIdx) &&
+              (SubIdx == 0 || SubIdx == static_cast<int>(NumElts))) {
+            auto *SubVecTy =
+                FixedVectorType::get(SrcTy->getScalarType(), NumElts);
+            InstructionCost PairCost =
+                getShuffleCost(TTI::SK_ExtractSubvector, SubVecTy, NTp,
                                CostKind, SubMask, SubIdx, SubVecTy, Args, CtxI);
-      } else if (NumSources <= 2) {
-        NCost = getShuffleCost(
-            NumSources <= 1 ? TTI::SK_PermuteSingleSrc : TTI::SK_PermuteTwoSrc,
-            NTp, NTp, CostKind, NMask, 0, nullptr, Args, CtxI);
-      } else {
-        NCost = NumElts;
+            return Merge ? PairCost + 1 : PairCost;
+          }
+        }
+        InstructionCost PairCost = getShuffleCost(
+            Source2 ? TTI::SK_PermuteTwoSrc : TTI::SK_PermuteSingleSrc, NTp,
+            NTp, CostKind, NMask, 0, nullptr, Args, CtxI);
+        return Merge ? PairCost + 1 : PairCost;
+      };
+
+      // Pair source registers as 2-source sub-shuffles plus merges.
+      for (unsigned I = 0, E = Sources.size(); I < E; I += 2) {
+        std::optional<unsigned> Source2;
+        if (I + 1 < E)
+          Source2 = Sources[I + 1];
+        Cost += CostPair(Sources[I], Source2, /*Merge=*/I > 0);
       }
-      Result.first->second = NCost;
-      Cost += NCost;
     }
-    return Cost;
+    if (Handled)
+      return Cost;
   }
 
   Kind = improveShuffleKindFromMask(Kind, Mask, SrcTy, Index, SubTp);
@@ -7917,6 +7944,31 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
       int NumSubElts = SubLT.second.getVectorNumElements();
       if ((Index % NumSubElts) == 0 && (NumElts % NumSubElts) == 0)
         return SubLT.first;
+    }
+  }
+
+  // A two-source shuffle narrower than its legal type costs the same as that
+  // shuffle of the legal type.
+  auto *SrcVTy = dyn_cast<FixedVectorType>(SrcTy);
+  if (Kind == TTI::SK_PermuteTwoSrc && !Mask.empty() && SrcVTy &&
+      LT.first == 1 && LT.second.isFixedLengthVector() &&
+      LT.second.getScalarSizeInBits() == SrcTy->getScalarSizeInBits()) {
+    unsigned NumSrcElts = SrcVTy->getNumElements();
+    unsigned NumLTElts = LT.second.getVectorNumElements();
+    // Widen only if the result fits in the legal type and either the sources
+    // or the result is narrower than it. The widened shuffle has the legal
+    // width in both so the recursive call does not widen it again.
+    if (Mask.size() <= NumLTElts &&
+        (NumSrcElts < NumLTElts || Mask.size() < NumLTElts)) {
+      SmallVector<int, 16> WideMask(NumLTElts, PoisonMaskElem);
+      for (auto [I, M] : enumerate(Mask)) {
+        if (M == PoisonMaskElem)
+          continue;
+        WideMask[I] = (M < (int)NumSrcElts) ? M : (M - NumSrcElts + NumLTElts);
+      }
+      auto *WideTy = FixedVectorType::get(SrcTy->getScalarType(), NumLTElts);
+      return getShuffleCost(Kind, WideTy, WideTy, CostKind, WideMask, Index,
+                            SubTp, Args, CtxI);
     }
   }
 

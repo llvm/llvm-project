@@ -3069,6 +3069,19 @@ void RISCVDAGToDAGISel::Select(SDNode *Node) {
       SDValue Op2 = Node->getOperand(4);
       MVT VT = Op1->getSimpleValueType(0);
       unsigned Log2SEW = Log2_32(VT.getScalarSizeInBits());
+
+      // Both matrix operands must have the same type, which must be an LMUL=8
+      // register group with the expected element type.
+      if (!VT.isScalableVector() ||
+          RISCVTargetLowering::getLMUL(VT) != RISCVVType::LMUL_8)
+        reportFatalUsageError("sf.mm operands must have LMUL=8");
+      // sf.mm.f.f takes floating point elements. The others take 8-bit
+      // elements.
+      if (IntNo == Intrinsic::riscv_sf_mm_f_f
+              ? !VT.isFloatingPoint()
+              : VT.getVectorElementType() != MVT::i8)
+        reportFatalUsageError("unsupported element type for sf.mm operand");
+
       SDValue TmOp = Node->getOperand(5);
       SDValue TnOp = Node->getOperand(6);
       SDValue TkOp = Node->getOperand(7);

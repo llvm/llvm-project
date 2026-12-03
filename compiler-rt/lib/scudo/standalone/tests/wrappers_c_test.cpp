@@ -8,6 +8,7 @@
 
 #include "common.h"
 #include "memtag.h"
+#include "report_linux.h"
 #include "scudo/interface.h"
 #include "tests/scudo_unit_test.h"
 
@@ -75,6 +76,7 @@ int malloc_iterate(uintptr_t base, size_t size,
                    void *arg);
 void free_sized(void *ptr, size_t size);
 void free_aligned_sized(void *ptr, size_t alignment, size_t size);
+void *reallocarray(void *ptr, size_t nmemb, size_t size);
 void *valloc(size_t size);
 void *pvalloc(size_t size);
 
@@ -445,14 +447,17 @@ TEST_F(ScudoWrappersCTest, Reallocarray) {
 TEST_F(ScudoWrappersCTest, MallocFreeSized) {
   void *P = malloc(Size);
   EXPECT_NE(P, nullptr);
-  EXPECT_LE(Size, malloc_usable_size(P));
+  const size_t UsableSize = malloc_usable_size(P);
+  EXPECT_LE(Size, UsableSize);
   EXPECT_EQ(reinterpret_cast<uintptr_t>(P) % FIRST_32_SECOND_64(8U, 16U), 0U);
   verifyAllocHookPtr(P);
   verifyAllocHookSize(Size);
 
   if constexpr (VERIFY_FREE_SIZED_DEATH) {
+    // Verify abort on incorrect size.
+    // NOTE: The size allowed is anything from Size to UsableSize inclusive.
     SCUDO_EXPECT_DEATH(free_sized(P, Size - 1), "");
-    SCUDO_EXPECT_DEATH(free_sized(P, Size + 1), "");
+    SCUDO_EXPECT_DEATH(free_sized(P, UsableSize + 1), "");
 
     // An update to this warning in Clang now triggers in this line, but it's ok
     // because the check is expecting a bad pointer and should fail.
@@ -481,15 +486,17 @@ TEST_F(ScudoWrappersCTest, AlignedAllocFreeAlignedSized) {
   const size_t Size = Alignment * 4U;
   void *P = aligned_alloc(Alignment, Size);
   EXPECT_NE(P, nullptr);
-  EXPECT_LE(Size, malloc_usable_size(P));
+  const size_t UsableSize = malloc_usable_size(P);
+  EXPECT_LE(Size, UsableSize);
   EXPECT_EQ(reinterpret_cast<uintptr_t>(P) % Alignment, 0U);
   verifyAllocHookPtr(P);
   verifyAllocHookSize(Size);
 
   if constexpr (VERIFY_FREE_ALIGNED_SIZED_DEATH) {
     // Verify abort on incorrect size.
+    // NOTE: The size allowed is anything from Size to UsableSize inclusive.
     SCUDO_EXPECT_DEATH(free_aligned_sized(P, Alignment, Size - 1), "");
-    SCUDO_EXPECT_DEATH(free_aligned_sized(P, Alignment, Size + 1), "");
+    SCUDO_EXPECT_DEATH(free_aligned_sized(P, Alignment, UsableSize + 1), "");
     // Verify abort on unaligned value.
     SCUDO_EXPECT_DEATH(free_aligned_sized(P, 3, Size), "");
 
@@ -807,6 +814,23 @@ TEST_F(ScudoWrappersCDeathTest, MallocDisableDeadlock) {
         malloc_enable();
       },
       "");
+}
+
+// Reporting a map failure must not allocate, as it can happen while the
+// allocator holds its own locks, e.g. when the initial reservation fails under
+// a low RLIMIT_AS. glibc's strerror() allocates (through gettext), which used
+// to deadlock. With the allocator disabled, any allocation blocks until the
+// alarm kills the process, before the expected message is printed.
+TEST_F(ScudoWrappersCDeathTest, ReportMapErrorDoesNotAllocate) {
+  SCUDO_EXPECT_DEATH(
+      {
+        malloc_disable();
+        alarm(5);
+        errno = ENOMEM;
+        scudo::reportMapError(1U << 20);
+      },
+      "Scudo ERROR: internal map failure \\(error desc=.*\\) requesting "
+      "1024KB");
 }
 
 TEST_F(ScudoWrappersCTest, MallocInfo) {

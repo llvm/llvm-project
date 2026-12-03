@@ -12,8 +12,10 @@
 #include "FuzzerIO.h"
 #include "FuzzerInternal.h"
 #include "FuzzerTracePC.h"
+#include "FuzzerUtil.h"
 #include <cassert>
 #include <chrono>
+#include <cstdlib>
 #include <cstring>
 #include <errno.h>
 #include <iomanip>
@@ -194,6 +196,8 @@ size_t PageSize() {
 // FuzzerUtilDarwin.cpp has its own implementation.
 void PlatformInit() {}
 #endif
+
+[[noreturn]] void ExitImmediately(int ExitCode) { std::_Exit(ExitCode); }
 
 }  // namespace fuzzer
 
