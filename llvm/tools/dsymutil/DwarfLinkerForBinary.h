@@ -38,7 +38,8 @@ public:
 
   bool isInitialized() { return !Units.empty(); }
 
-  void addValidRelocs(RelocationMap &RM);
+  /// \returns the number of relocations added to \p RM.
+  size_t addValidRelocs(RelocationMap &RM);
 
   /// Save \p InRelocs, moved by \p LinkedOffset into \p OutSection, for the
   /// unit at \p UnitOffset in the input.
@@ -50,6 +51,9 @@ public:
   /// in .debug_info and .debug_addr, for the relocations saved relative to it.
   void setUnitOffsets(uint64_t UnitOffset, uint64_t DebugInfoOffset,
                       uint64_t DebugAddrOffset);
+
+  void setNumInputRelocs(size_t Num) { NumInputRelocs = Num; }
+  size_t getNumInputRelocs() const { return NumInputRelocs; }
 
   DwarfLinkerForBinaryRelocationMap() = default;
 
@@ -64,6 +68,8 @@ private:
 
   /// Map compilation unit offset to the valid relocations to store.
   DenseMap<uint64_t, UnitRelocs> Units;
+
+  size_t NumInputRelocs = 0;
 };
 
 struct ObjectWithRelocMap {
@@ -129,8 +135,6 @@ private:
 
     StringRef SrcFileName;
 
-    uint8_t DebugMapObjectType;
-
     std::shared_ptr<DwarfLinkerForBinaryRelocationMap> DwarfLinkerRelocMap;
 
     std::optional<std::string> LibInstallName;
@@ -141,10 +145,8 @@ private:
     /// Sorted linked start addresses of the symbols with a known size.
     std::vector<uint64_t> LinkedSymbolStarts;
 
-    /// Returns list of valid relocations from \p Relocs,
-    /// between \p StartOffset and \p NextOffset.
-    ///
-    /// \returns true if any relocation is found.
+    /// Returns the relocations from \p Relocs lying between \p StartPos and
+    /// \p EndPos. Warns about one starting there and running past \p EndPos.
     std::vector<ValidReloc>
     getRelocations(const std::vector<ValidReloc> &Relocs, uint64_t StartPos,
                    uint64_t EndPos);
@@ -165,15 +167,21 @@ private:
                    const DebugMapObject &DMO,
                    std::shared_ptr<DwarfLinkerForBinaryRelocationMap> DLBRM)
         : Linker(Linker), SrcFileName(DMO.getObjectFilename()),
-          DebugMapObjectType(MachO::N_OSO), DwarfLinkerRelocMap(DLBRM) {
+          DwarfLinkerRelocMap(DLBRM) {
       if (DMO.getRelocationMap().has_value()) {
-        DebugMapObjectType = MachO::N_LIB;
         LibInstallName.emplace(DMO.getInstallName().value());
         const RelocationMap &RM = DMO.getRelocationMap().value();
         auto AddRelocs =
             [&](iterator_range<RelocationMap::const_iterator> Relocs,
                 std::vector<ValidReloc> &ValidRelocs) {
               for (const auto &Reloc : Relocs) {
+                if (!Reloc.hasSupportedSize()) {
+                  Linker.reportWarning("ignoring relocation at offset 0x" +
+                                           Twine::utohexstr(Reloc.Offset) +
+                                           ", whose size is not 4 or 8 bytes",
+                                       SrcFileName);
+                  continue;
+                }
                 const auto *DebugMapEntry = DMO.lookupSymbol(Reloc.SymbolName);
                 if (!DebugMapEntry)
                   continue;
@@ -194,6 +202,8 @@ private:
       } else {
         findValidRelocsInDebugSections(Obj, DMO);
       }
+      DwarfLinkerRelocMap->setNumInputRelocs(ValidDebugInfoRelocs.size() +
+                                             ValidDebugAddrRelocs.size());
       // Only a sized symbol has a known extent. The ranges stand in for the
       // high_pc that assembly files lack.
       for (const auto &Entry : DMO.symbols()) {

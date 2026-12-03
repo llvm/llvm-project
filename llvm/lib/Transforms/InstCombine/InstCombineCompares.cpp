@@ -121,54 +121,12 @@ static bool isSignTest(ICmpInst::Predicate &Pred, const APInt &C) {
 Instruction *InstCombinerImpl::foldCmpLoadFromIndexedGlobal(
     LoadInst *LI, CmpPredicate Pred, Constant *RHSC, Instruction &CtxI,
     ConstantInt *AndCst) {
-  Value *Ptr = LI->getPointerOperand();
-  auto *GV = dyn_cast<GlobalVariable>(getUnderlyingObject(Ptr));
-  if (LI->isVolatile() || !GV || !GV->isConstant() ||
-      !GV->hasDefinitiveInitializer())
-    return nullptr;
-
-  Type *EltTy = LI->getType();
-  TypeSize EltSize = DL.getTypeStoreSize(EltTy);
-  if (EltSize.isScalable())
-    return nullptr;
-
-  LinearExpression Expr = decomposeLinearExpression(DL, Ptr);
-  if (!Expr.Index || Expr.BasePtr != GV || Expr.Offset.getBitWidth() > 64)
-    return nullptr;
-
-  Constant *Init = GV->getInitializer();
-  TypeSize GlobalSize = DL.getTypeAllocSize(Init->getType());
-
-  Value *Idx = Expr.Index;
-  const APInt &Stride = Expr.Scale;
-  const APInt &ConstOffset = Expr.Offset;
-
-  // Allow an additional context offset, but only within the stride.
-  if (!ConstOffset.ult(Stride))
-    return nullptr;
-
-  // Don't handle overlapping loads for now.
-  if (!Stride.uge(EltSize.getFixedValue()))
-    return nullptr;
-
-  // - With nuw: `Idx * Stride` does not wrap and all strides are valid.
-  // - With nusw: `Idx * Stride` does not wrap as signed, and the following
-  //   enumeration over ArrayElementCount is valid so long as the stride is
-  //   positive.
-  // - Without nusw or nuw: `Idx * Stride` is computed modulo 2^N (see MaskIdx
-  //   below), and the masking in MaskIdx below is only exact when the stride
-  //   is a power of two.
-  bool StrideIsValid =
-      Expr.Flags.hasNoUnsignedWrap() ||
-      (Expr.Flags.hasNoUnsignedSignedWrap() ? !Stride.isNegative()
-                                            : Stride.isPowerOf2());
-  if (!StrideIsValid)
+  std::optional<ConstGlobalLoad> GlobalLoad = ConstGlobalLoad::fromLoadInst(LI);
+  if (!GlobalLoad)
     return nullptr;
 
   // Don't blow up on huge arrays.
-  uint64_t ArrayElementCount =
-      divideCeil((GlobalSize.getFixedValue() - ConstOffset.getZExtValue()),
-                 Stride.getZExtValue());
+  const uint64_t ArrayElementCount = GlobalLoad->getElementCount();
   if (ArrayElementCount > CLOpts.maxarray_size)
     return nullptr;
 
@@ -201,9 +159,8 @@ Instruction *InstCombinerImpl::foldCmpLoadFromIndexedGlobal(
   uint64_t MagicBitvector = 0;
 
   // Scan the array and see if one of our patterns matches.
-  APInt Offset = ConstOffset;
-  for (unsigned i = 0, e = ArrayElementCount; i != e; ++i, Offset += Stride) {
-    Constant *Elt = ConstantFoldLoadFromConst(Init, EltTy, Offset, DL);
+  for (uint64_t i = 0; i < ArrayElementCount; i += 1) {
+    Constant *Elt = GlobalLoad->getElementAt(i);
     if (!Elt)
       return nullptr;
 
@@ -291,28 +248,10 @@ Instruction *InstCombinerImpl::foldCmpLoadFromIndexedGlobal(
   // Now that we've scanned the entire array, emit our new comparison(s).  We
   // order the state machines in complexity of the generated code.
 
-  // If none of nusw (implied by inbounds) or nuw is present, Idx * Stride can
-  // overflow.
-  // Let's assume that Stride is 2 and the wanted value is at offset 0.
-  // Then, there are two possible values for Idx to match offset 0:
-  // 0x00..00, 0x80..00.
-  // Emitting 'icmp eq Idx, 0' isn't correct in this case because the
-  // comparison is false if Idx was 0x80..00.
-  // We need to erase the highest countTrailingZeros(Stride) bits of Idx.
-  auto MaskIdx = [&](Value *Idx) {
-    if (!Expr.Flags.hasNoUnsignedWrap() &&
-        !Expr.Flags.hasNoUnsignedSignedWrap() && Stride.countr_zero() != 0) {
-      Value *Mask = Constant::getAllOnesValue(Idx->getType());
-      Mask = Builder.CreateLShr(Mask, Stride.countr_zero());
-      Idx = Builder.CreateAnd(Idx, Mask);
-    }
-    return Idx;
-  };
-
   // If the comparison is only true for one or two elements, emit direct
   // comparisons.
   if (SecondTrueElement != Overdefined) {
-    Idx = MaskIdx(Idx);
+    Value *Idx = GlobalLoad->buildCanonicalIndex(Builder);
     // None true -> false.
     if (FirstTrueElement == Undefined)
       return replaceInstUsesWith(CtxI, Builder.getFalse());
@@ -333,7 +272,7 @@ Instruction *InstCombinerImpl::foldCmpLoadFromIndexedGlobal(
   // If the comparison is only false for one or two elements, emit direct
   // comparisons.
   if (SecondFalseElement != Overdefined) {
-    Idx = MaskIdx(Idx);
+    Value *Idx = GlobalLoad->buildCanonicalIndex(Builder);
     // None false -> true.
     if (FirstFalseElement == Undefined)
       return replaceInstUsesWith(CtxI, Builder.getTrue());
@@ -356,7 +295,7 @@ Instruction *InstCombinerImpl::foldCmpLoadFromIndexedGlobal(
   // where it is true, emit the range check.
   if (TrueRangeEnd != Overdefined) {
     assert(TrueRangeEnd != FirstTrueElement && "Should emit single compare");
-    Idx = MaskIdx(Idx);
+    Value *Idx = GlobalLoad->buildCanonicalIndex(Builder);
 
     // Generate (i-FirstTrue) <u (TrueRangeEnd-FirstTrue+1).
     if (FirstTrueElement) {
@@ -372,7 +311,7 @@ Instruction *InstCombinerImpl::foldCmpLoadFromIndexedGlobal(
   // False range check.
   if (FalseRangeEnd != Overdefined) {
     assert(FalseRangeEnd != FirstFalseElement && "Should emit single compare");
-    Idx = MaskIdx(Idx);
+    Value *Idx = GlobalLoad->buildCanonicalIndex(Builder);
     // Generate (i-FirstFalse) >u (FalseRangeEnd-FirstFalse).
     if (FirstFalseElement) {
       Value *Offs = ConstantInt::getSigned(Idx->getType(), -FirstFalseElement);
@@ -388,18 +327,15 @@ Instruction *InstCombinerImpl::foldCmpLoadFromIndexedGlobal(
   // of this load, replace it with computation that does:
   //   ((magic_cst >> i) & 1) != 0
   {
-    Type *Ty = nullptr;
-
     // Look for an appropriate type:
     // - The type of Idx if the magic fits
     // - The smallest fitting legal type
-    if (ArrayElementCount <= Idx->getType()->getIntegerBitWidth())
-      Ty = Idx->getType();
-    else
-      Ty = DL.getSmallestLegalIntType(Init->getContext(), ArrayElementCount);
+    Type *Ty = GlobalLoad->getIndex()->getType();
+    if (ArrayElementCount > Ty->getIntegerBitWidth())
+      Ty = DL.getSmallestLegalIntType(RHSC->getContext(), ArrayElementCount);
 
     if (Ty) {
-      Idx = MaskIdx(Idx);
+      Value *Idx = GlobalLoad->buildCanonicalIndex(Builder);
       Value *V = Builder.CreateIntCast(Idx, Ty, false);
       V = Builder.CreateLShr(ConstantInt::get(Ty, MagicBitvector), V);
       V = Builder.CreateAnd(ConstantInt::get(Ty, 1), V);
@@ -2168,6 +2104,14 @@ Instruction *InstCombinerImpl::foldICmpOrConstant(ICmpInst &Cmp,
     return new ICmpInst(Pred, OrOp0, NewC);
   }
 
+  // An `or disjoint` is equivalent to `add nuw nsw`.
+  const APInt *C0;
+  if (match(OrOp1, m_APInt(C0)) && cast<PossiblyDisjointInst>(Or)->isDisjoint())
+    if (Instruction *I = foldICmpAddLikeConstant(Cmp, OrOp0, *C0,
+                                                 /*HasNUW=*/true,
+                                                 /*HasNSW=*/true, C))
+      return I;
+
   const APInt *MaskC;
   if (match(OrOp1, m_APInt(MaskC)) && Cmp.isEquality()) {
     if (*MaskC == C && (C + 1).isPowerOf2()) {
@@ -3245,6 +3189,50 @@ Instruction *InstCombinerImpl::foldICmpBinOpWithConstantViaTruthTable(
   return nullptr;
 }
 
+/// Fold `icmp pred (add X, C2), C` using the no-wrap flags of the add.
+/// This function is also used by `or disjoint X, C2`.
+Instruction *InstCombinerImpl::foldICmpAddLikeConstant(ICmpInst &Cmp, Value *X,
+                                                       const APInt &C2,
+                                                       bool HasNUW, bool HasNSW,
+                                                       const APInt &C) {
+  const CmpPredicate Pred = Cmp.getCmpPredicate();
+  Type *Ty = X->getType();
+
+  // If the add does not wrap, we can always adjust the compare by subtracting
+  // the constants. Equality comparisons are handled elsewhere. SGE/SLE/UGE/ULE
+  // have been canonicalized to SGT/SLT/UGT/ULT.
+  if (HasNUW && (Pred == ICmpInst::ICMP_UGT || Pred == ICmpInst::ICMP_ULT)) {
+    bool Overflow;
+    APInt NewC = C.usub_ov(C2, Overflow);
+    // If there is overflow, the result must be true or false.
+    if (!Overflow)
+      // icmp Pred (add nsw X, C2), C --> icmp Pred X, (C - C2)
+      return new ICmpInst(Pred, X, ConstantInt::get(Ty, NewC));
+  }
+
+  CmpInst::Predicate ChosenPred = Pred.getPreferredSignedPredicate();
+
+  if (HasNSW &&
+      (ChosenPred == ICmpInst::ICMP_SGT || ChosenPred == ICmpInst::ICMP_SLT)) {
+    bool Overflow;
+    APInt NewC = C.ssub_ov(C2, Overflow);
+    if (!Overflow)
+      // icmp samesign ugt/ult (add nsw X, C2), C
+      //   -> icmp sgt/slt X, (C - C2)
+      return new ICmpInst(ChosenPred, X, ConstantInt::get(Ty, NewC));
+  }
+
+  if (ICmpInst::isUnsigned(Pred) && HasNSW && C.isNonNegative() &&
+      (C - C2).isNonNegative() &&
+      computeConstantRange(X, /*ForSigned=*/true, SQ.getWithInstruction(&Cmp))
+          .add(C2)
+          .isAllNonNegative())
+    return new ICmpInst(ICmpInst::getSignedPredicate(Pred), X,
+                        ConstantInt::get(Ty, C - C2));
+
+  return nullptr;
+}
+
 /// Fold icmp (add X, Y), C.
 Instruction *InstCombinerImpl::foldICmpAddConstant(ICmpInst &Cmp,
                                                    BinaryOperator *Add,
@@ -3272,38 +3260,9 @@ Instruction *InstCombinerImpl::foldICmpAddConstant(ICmpInst &Cmp,
   // Fold icmp pred (add X, C2), C.
   Type *Ty = Add->getType();
 
-  // If the add does not wrap, we can always adjust the compare by subtracting
-  // the constants. Equality comparisons are handled elsewhere. SGE/SLE/UGE/ULE
-  // have been canonicalized to SGT/SLT/UGT/ULT.
-  if (Add->hasNoUnsignedWrap() &&
-      (Pred == ICmpInst::ICMP_UGT || Pred == ICmpInst::ICMP_ULT)) {
-    bool Overflow;
-    APInt NewC = C.usub_ov(*C2, Overflow);
-    // If there is overflow, the result must be true or false.
-    if (!Overflow)
-      // icmp Pred (add nsw X, C2), C --> icmp Pred X, (C - C2)
-      return new ICmpInst(Pred, X, ConstantInt::get(Ty, NewC));
-  }
-
-  CmpInst::Predicate ChosenPred = Pred.getPreferredSignedPredicate();
-
-  if (Add->hasNoSignedWrap() &&
-      (ChosenPred == ICmpInst::ICMP_SGT || ChosenPred == ICmpInst::ICMP_SLT)) {
-    bool Overflow;
-    APInt NewC = C.ssub_ov(*C2, Overflow);
-    if (!Overflow)
-      // icmp samesign ugt/ult (add nsw X, C2), C
-      //   -> icmp sgt/slt X, (C - C2)
-      return new ICmpInst(ChosenPred, X, ConstantInt::get(Ty, NewC));
-  }
-
-  if (ICmpInst::isUnsigned(Pred) && Add->hasNoSignedWrap() &&
-      C.isNonNegative() && (C - *C2).isNonNegative() &&
-      computeConstantRange(X, /*ForSigned=*/true, SQ.getWithInstruction(&Cmp))
-          .add(*C2)
-          .isAllNonNegative())
-    return new ICmpInst(ICmpInst::getSignedPredicate(Pred), X,
-                        ConstantInt::get(Ty, C - *C2));
+  if (Instruction *I = foldICmpAddLikeConstant(
+          Cmp, X, *C2, Add->hasNoUnsignedWrap(), Add->hasNoSignedWrap(), C))
+    return I;
 
   auto CR = ConstantRange::makeExactICmpRegion(Pred, C).subtract(*C2);
   const APInt &Upper = CR.getUpper();
@@ -4705,14 +4664,14 @@ static bool isMaskOrZero(const Value *V, bool Not, const SimplifyQuery &Q,
   case Instruction::Add:
     // Pow2 - 1 is a Mask.
     if (!Not && match(I->getOperand(1), m_AllOnes()))
-      return isKnownToBeAPowerOfTwo(I->getOperand(0), Q.DL, /*OrZero*/ true,
-                                    Q.AC, Q.CtxI, Q.DT, Depth);
+      return isKnownToBeAPowerOfTwo(I->getOperand(0), /*OrZero=*/true, Q,
+                                    Depth);
     break;
   case Instruction::Sub:
     // -Pow2 is a ~Mask.
     if (Not && match(I->getOperand(0), m_Zero()))
-      return isKnownToBeAPowerOfTwo(I->getOperand(1), Q.DL, /*OrZero*/ true,
-                                    Q.AC, Q.CtxI, Q.DT, Depth);
+      return isKnownToBeAPowerOfTwo(I->getOperand(1), /*OrZero=*/true, Q,
+                                    Depth);
     break;
   case Instruction::Call: {
     if (auto *II = dyn_cast<IntrinsicInst>(I)) {
@@ -5467,6 +5426,8 @@ bool InstCombinerImpl::matchCommonBinOpOperands(Value *Op0, Value *Op1,
   D = BO1->getOperand(1);
 
   switch (BO0->getOpcode()) {
+  default:
+    break;
   case Instruction::Sub:
     if (!NoOp0WrapProblem || !NoOp1WrapProblem)
       return false;
@@ -5531,9 +5492,44 @@ bool InstCombinerImpl::matchCommonBinOpOperands(Value *Op0, Value *Op1,
 
     return false;
   }
-  default:
-    return false;
   }
+
+  // Only apply if one of the operands has one use, consistent with
+  // existing icmp fold criteria for common operands.
+  if (!BO0->hasOneUse() && !BO1->hasOneUse())
+    return false;
+  if (B != D)
+    return false;
+
+  LHS = A;
+  RHS = C;
+
+  switch (BO0->getOpcode()) {
+  default:
+    break;
+  case Instruction::Shl: {
+    bool NUW = Op0HasNUW && Op1HasNUW;
+    bool NSW = Op0HasNSW && Op1HasNSW;
+    if (!NUW && !NSW)
+      return false;
+    if (!NSW && IsSigned)
+      return false;
+
+    return true;
+  }
+  case Instruction::LShr:
+    return !IsSigned && BO0->isExact() && BO1->isExact();
+  case Instruction::AShr:
+    return BO0->isExact() && BO1->isExact();
+  case Instruction::UDiv:
+    return !IsSigned && BO0->isExact() && BO1->isExact();
+  case Instruction::SDiv:
+    if (!BO0->isExact() || !BO1->isExact())
+      return false;
+
+    return IsEquality || match(B, m_NonNegative());
+  }
+  return false;
 }
 
 /// Try to fold icmp (binop), X or icmp X, (binop).
@@ -5948,32 +5944,6 @@ Instruction *InstCombinerImpl::foldICmpBinOp(ICmpInst &I,
         }
       }
       break;
-    }
-    case Instruction::UDiv:
-    case Instruction::LShr:
-      if (I.isSigned() || !BO0->isExact() || !BO1->isExact())
-        break;
-      return new ICmpInst(Pred, BO0->getOperand(0), BO1->getOperand(0));
-
-    case Instruction::SDiv:
-      if (!(I.isEquality() || match(BO0->getOperand(1), m_NonNegative())) ||
-          !BO0->isExact() || !BO1->isExact())
-        break;
-      return new ICmpInst(Pred, BO0->getOperand(0), BO1->getOperand(0));
-
-    case Instruction::AShr:
-      if (!BO0->isExact() || !BO1->isExact())
-        break;
-      return new ICmpInst(Pred, BO0->getOperand(0), BO1->getOperand(0));
-
-    case Instruction::Shl: {
-      bool NUW = Op0HasNUW && Op1HasNUW;
-      bool NSW = Op0HasNSW && Op1HasNSW;
-      if (!NUW && !NSW)
-        break;
-      if (!NSW && I.isSigned())
-        break;
-      return new ICmpInst(Pred, BO0->getOperand(0), BO1->getOperand(0));
     }
     }
   }
@@ -7201,8 +7171,7 @@ bool InstCombinerImpl::dominatesAllUses(const Instruction *DI,
   // Protect from self-referencing blocks.
   if (DI->getParent() == DB)
     return false;
-  for (const User *U : DI->users()) {
-    auto *Usr = cast<Instruction>(U);
+  for (const Instruction *Usr : DI->users()) {
     if (Usr != UI && !DT.dominates(DB, Usr->getParent()))
       return false;
   }

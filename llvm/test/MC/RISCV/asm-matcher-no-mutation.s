@@ -15,6 +15,7 @@
 # VMADOT:      Trying to match opcode SMT_VMADOT1vtype
 # VMADOT-NEXT:   Matching formal operand class MCK_VRM2 against actual operand at index 1 (<reg: v0 ([[V0]])>): match success using generic matcher
 # VMADOT-NEXT:   Matching formal operand class MCK_VRM2 against actual operand at index 2 (<reg: v3 ([[V3]])>): operand match failed, recording near-miss with diag code {{[0-9]+}}
+
 smt.vmadot1 v0, v3, v4
 
 # YADD:      Trying to match opcode YADD

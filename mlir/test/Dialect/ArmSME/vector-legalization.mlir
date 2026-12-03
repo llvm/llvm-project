@@ -291,6 +291,20 @@ func.func @negative_transfer_write_f32_scalable_32x32(%dest: memref<?x?xf32>, %d
 
 // -----
 
+// Writes whose rows may be out of bounds are not supported for the store loop
+// lowering. They are split into tile writes, which keep `in_bounds`.
+
+// CHECK-LABEL: @negative_transfer_write_f32_scalable_8x8_out_of_bounds_rows
+// CHECK-NOT: scf.for
+// CHECK-COUNT-4: vector.transfer_write {{.*}} {in_bounds = [false, true]} : vector<[4]x[4]xf32>, memref<?x?xf32>
+func.func @negative_transfer_write_f32_scalable_8x8_out_of_bounds_rows(%dest: memref<?x?xf32>, %vec: vector<[8]x[8]xf32>, %y: index, %x: index)
+{
+  vector.transfer_write %vec, %dest[%y, %x] {in_bounds = [false, true]} : vector<[8]x[8]xf32>, memref<?x?xf32>
+  return
+}
+
+// -----
+
 #transpose = affine_map<(d0, d1) -> (d1, d0)>
 
 // CHECK-LABEL: @transpose_f32_scalable_4x16_via_read(
@@ -528,6 +542,18 @@ func.func @transpose_store_scalable_via_za(%vec: vector<2x[4]xf32>, %dest: memre
 
 // -----
 
+// The tile is written transposed, so its in-bounds flags are swapped.
+
+// CHECK-LABEL: @transpose_store_scalable_via_za_out_of_bounds_cols(
+// CHECK: vector.transfer_write {{.*}} {in_bounds = [false, true], permutation_map = #{{.*}}} : vector<[4]x[4]xf32>, memref<?x?xf32>
+func.func @transpose_store_scalable_via_za_out_of_bounds_cols(%vec: vector<2x[4]xf32>, %dest: memref<?x?xf32>, %i: index, %j: index) {
+  %tr = vector.transpose %vec, [1, 0] : vector<2x[4]xf32> to vector<[4]x2xf32>
+  vector.transfer_write %tr, %dest[%i, %j] {in_bounds = [true, false]} : vector<[4]x2xf32>,  memref<?x?xf32>
+  return
+}
+
+// -----
+
 // CHECK-LABEL: @transpose_store_scalable_via_za_masked(
 // CHECK-SAME:                                          %[[A:[a-z0-9]+]]: index,
 // CHECK-SAME:                                          %[[B:[a-z0-9]+]]: index)
@@ -696,4 +722,26 @@ func.func @negative_xfer_read_scalable_column_scalable_trailing_dim(%a: index, %
   // CHECK-NOT: memref.load
   %read = vector.transfer_read %src[%a, %b], %pad : memref<?x?xf32>, vector<4x[1]xf32>
   return %read : vector<4x[1]xf32>
+}
+
+// -----
+
+// The loop would load every element, so masked reads are not lowered.
+
+// CHECK-LABEL:   func.func @negative_xfer_read_scalable_column_with_mask
+func.func @negative_xfer_read_scalable_column_with_mask(%a: index, %b: index, %pad: f32, %src: memref<?x?xf32>, %mask: vector<[4]x1xi1>) -> (vector<[4]x1xf32>) {
+  // CHECK-NOT: scf.for
+  // CHECK-NOT: memref.load
+  %read = vector.transfer_read %src[%a, %b], %pad, %mask : memref<?x?xf32>, vector<[4]x1xf32>
+  return %read : vector<[4]x1xf32>
+}
+
+// -----
+
+// CHECK-LABEL:   func.func @negative_xfer_read_scalable_column_masked
+func.func @negative_xfer_read_scalable_column_masked(%a: index, %b: index, %pad: f32, %src: memref<?x?xf32>, %mask: vector<[4]x1xi1>) -> (vector<[4]x1xf32>) {
+  // CHECK-NOT: scf.for
+  // CHECK-NOT: memref.load
+  %read = vector.mask %mask { vector.transfer_read %src[%a, %b], %pad : memref<?x?xf32>, vector<[4]x1xf32> } : vector<[4]x1xi1> -> vector<[4]x1xf32>
+  return %read : vector<[4]x1xf32>
 }

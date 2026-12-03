@@ -31,7 +31,9 @@ public:
   explicit SparcCodeGenPassBuilder(SparcTargetMachine &TM,
                                    const CGPassBuilderOption &Opts,
                                    PassInstrumentationCallbacks *PIC)
-      : CodeGenPassBuilder(TM, Opts, PIC) {}
+      : CodeGenPassBuilder(TM, Opts, PIC) {
+    Opt.MISchedPostRA = true;
+  }
 
 protected:
   void addIRPasses(PassManagerWrapper &PMW) override;
@@ -41,6 +43,8 @@ protected:
   void addAsmPrinter(PassManagerWrapper &PMW) override;
   void addAsmPrinterEnd(PassManagerWrapper &PMW) override;
 };
+
+} // namespace
 
 void SparcCodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
   addFunctionPass(AtomicExpandPass(getTM()), PMW);
@@ -72,8 +76,6 @@ void SparcCodeGenPassBuilder::addAsmPrinter(PassManagerWrapper &PMW) {
 void SparcCodeGenPassBuilder::addAsmPrinterEnd(PassManagerWrapper &PMW) {
   addModulePass(SparcAsmPrinterEndPass(), PMW, /*Force=*/true);
 }
-
-} // namespace
 
 void SparcTargetMachine::registerPassBuilderCallbacks(PassBuilder &PB){
 #define GET_PASS_REGISTRY "SparcPassRegistry.def"
