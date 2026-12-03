@@ -4,7 +4,7 @@
 
 ; Interleave tests
 
-define void @interleave_intrinsic_64_i8(<8 x i8> %v0, <8 x i8> %v1, ptr noalias %dst) {
+define void @interleave_intrinsic_64_i8(<8 x i8> %v0, <8 x i8> %v1, ptr %dst) {
 ; NEON-LABEL: interleave_intrinsic_64_i8:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    // kill: def $d1 killed $d1 killed $d0_d1 def $d0_d1
@@ -24,7 +24,7 @@ define void @interleave_intrinsic_64_i8(<8 x i8> %v0, <8 x i8> %v1, ptr noalias 
   ret void
 }
 
-define void @interleave_intrinsic_128_i8(<16 x i8> %v0, <16 x i8> %v1, ptr noalias %dst) {
+define void @interleave_intrinsic_128_i8(<16 x i8> %v0, <16 x i8> %v1, ptr %dst) {
 ; NEON-LABEL: interleave_intrinsic_128_i8:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    // kill: def $q1 killed $q1 killed $q0_q1 def $q0_q1
@@ -44,7 +44,7 @@ define void @interleave_intrinsic_128_i8(<16 x i8> %v0, <16 x i8> %v1, ptr noali
   ret void
 }
 
-define void @interleave_intrinsic_256_i8(<32 x i8> %v0, <32 x i8> %v1, ptr noalias %dst) {
+define void @interleave_intrinsic_256_i8(<32 x i8> %v0, <32 x i8> %v1, ptr %dst) {
 ; NEON-LABEL: interleave_intrinsic_256_i8:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    mov v5.16b, v2.16b
@@ -71,7 +71,7 @@ define void @interleave_intrinsic_256_i8(<32 x i8> %v0, <32 x i8> %v1, ptr noali
   ret void
 }
 
-define void @interleave_intrinsic_64_i16(<4 x i16> %v0, <4 x i16> %v1, ptr noalias %dst) {
+define void @interleave_intrinsic_64_i16(<4 x i16> %v0, <4 x i16> %v1, ptr %dst) {
 ; NEON-LABEL: interleave_intrinsic_64_i16:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    // kill: def $d1 killed $d1 killed $d0_d1 def $d0_d1
@@ -91,7 +91,7 @@ define void @interleave_intrinsic_64_i16(<4 x i16> %v0, <4 x i16> %v1, ptr noali
   ret void
 }
 
-define void @interleave_intrinsic_128_i16(<8 x i16> %v0, <8 x i16> %v1, ptr noalias %dst) {
+define void @interleave_intrinsic_128_i16(<8 x i16> %v0, <8 x i16> %v1, ptr %dst) {
 ; NEON-LABEL: interleave_intrinsic_128_i16:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    // kill: def $q1 killed $q1 killed $q0_q1 def $q0_q1
@@ -111,7 +111,7 @@ define void @interleave_intrinsic_128_i16(<8 x i16> %v0, <8 x i16> %v1, ptr noal
   ret void
 }
 
-define void @interleave_intrinsic_256_i16(<16 x i16> %v0, <16 x i16> %v1, ptr noalias %dst) {
+define void @interleave_intrinsic_256_i16(<16 x i16> %v0, <16 x i16> %v1, ptr %dst) {
 ; NEON-LABEL: interleave_intrinsic_256_i16:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    mov v5.16b, v2.16b
@@ -138,7 +138,7 @@ define void @interleave_intrinsic_256_i16(<16 x i16> %v0, <16 x i16> %v1, ptr no
   ret void
 }
 
-define void @interleave_intrinsic_64_f16(<4 x half> %v0, <4 x half> %v1, ptr noalias %dst) {
+define void @interleave_intrinsic_64_f16(<4 x half> %v0, <4 x half> %v1, ptr %dst) {
 ; NEON-LABEL: interleave_intrinsic_64_f16:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    // kill: def $d1 killed $d1 killed $d0_d1 def $d0_d1
@@ -158,7 +158,7 @@ define void @interleave_intrinsic_64_f16(<4 x half> %v0, <4 x half> %v1, ptr noa
   ret void
 }
 
-define void @interleave_intrinsic_128_f16(<8 x half> %v0, <8 x half> %v1, ptr noalias %dst) {
+define void @interleave_intrinsic_128_f16(<8 x half> %v0, <8 x half> %v1, ptr %dst) {
 ; NEON-LABEL: interleave_intrinsic_128_f16:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    // kill: def $q1 killed $q1 killed $q0_q1 def $q0_q1
@@ -178,7 +178,7 @@ define void @interleave_intrinsic_128_f16(<8 x half> %v0, <8 x half> %v1, ptr no
   ret void
 }
 
-define void @interleave_intrinsic_256_f16(<16 x half> %v0, <16 x half> %v1, ptr noalias %dst) {
+define void @interleave_intrinsic_256_f16(<16 x half> %v0, <16 x half> %v1, ptr %dst) {
 ; NEON-LABEL: interleave_intrinsic_256_f16:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    mov v5.16b, v2.16b
@@ -205,7 +205,7 @@ define void @interleave_intrinsic_256_f16(<16 x half> %v0, <16 x half> %v1, ptr 
   ret void
 }
 
-define void @interleave_intrinsic_64_i32(<2 x i32> %v0, <2 x i32> %v1, ptr noalias %dst) {
+define void @interleave_intrinsic_64_i32(<2 x i32> %v0, <2 x i32> %v1, ptr %dst) {
 ; NEON-LABEL: interleave_intrinsic_64_i32:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    // kill: def $d1 killed $d1 killed $d0_d1 def $d0_d1
@@ -225,7 +225,7 @@ define void @interleave_intrinsic_64_i32(<2 x i32> %v0, <2 x i32> %v1, ptr noali
   ret void
 }
 
-define void @interleave_intrinsic_128_i32(<4 x i32> %v0, <4 x i32> %v1, ptr noalias %dst) {
+define void @interleave_intrinsic_128_i32(<4 x i32> %v0, <4 x i32> %v1, ptr %dst) {
 ; NEON-LABEL: interleave_intrinsic_128_i32:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    // kill: def $q1 killed $q1 killed $q0_q1 def $q0_q1
@@ -245,7 +245,7 @@ define void @interleave_intrinsic_128_i32(<4 x i32> %v0, <4 x i32> %v1, ptr noal
   ret void
 }
 
-define void @interleave_intrinsic_256_i32(<8 x i32> %v0, <8 x i32> %v1, ptr noalias %dst) {
+define void @interleave_intrinsic_256_i32(<8 x i32> %v0, <8 x i32> %v1, ptr %dst) {
 ; NEON-LABEL: interleave_intrinsic_256_i32:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    mov v5.16b, v2.16b
@@ -272,7 +272,7 @@ define void @interleave_intrinsic_256_i32(<8 x i32> %v0, <8 x i32> %v1, ptr noal
   ret void
 }
 
-define void @interleave_intrinsic_64_f32(<2 x float> %v0, <2 x float> %v1, ptr noalias %dst) {
+define void @interleave_intrinsic_64_f32(<2 x float> %v0, <2 x float> %v1, ptr %dst) {
 ; NEON-LABEL: interleave_intrinsic_64_f32:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    // kill: def $d1 killed $d1 killed $d0_d1 def $d0_d1
@@ -292,7 +292,7 @@ define void @interleave_intrinsic_64_f32(<2 x float> %v0, <2 x float> %v1, ptr n
   ret void
 }
 
-define void @interleave_intrinsic_128_f32(<4 x float> %v0, <4 x float> %v1, ptr noalias %dst) {
+define void @interleave_intrinsic_128_f32(<4 x float> %v0, <4 x float> %v1, ptr %dst) {
 ; NEON-LABEL: interleave_intrinsic_128_f32:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    // kill: def $q1 killed $q1 killed $q0_q1 def $q0_q1
@@ -312,7 +312,7 @@ define void @interleave_intrinsic_128_f32(<4 x float> %v0, <4 x float> %v1, ptr 
   ret void
 }
 
-define void @interleave_intrinsic_256_f32(<8 x float> %v0, <8 x float> %v1, ptr noalias %dst) {
+define void @interleave_intrinsic_256_f32(<8 x float> %v0, <8 x float> %v1, ptr %dst) {
 ; NEON-LABEL: interleave_intrinsic_256_f32:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    mov v5.16b, v2.16b
@@ -339,7 +339,7 @@ define void @interleave_intrinsic_256_f32(<8 x float> %v0, <8 x float> %v1, ptr 
   ret void
 }
 
-define void @interleave_intrinsic_128_i64(<2 x i64> %v0, <2 x i64> %v1, ptr noalias %dst) {
+define void @interleave_intrinsic_128_i64(<2 x i64> %v0, <2 x i64> %v1, ptr %dst) {
 ; NEON-LABEL: interleave_intrinsic_128_i64:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    // kill: def $q1 killed $q1 killed $q0_q1 def $q0_q1
@@ -359,7 +359,7 @@ define void @interleave_intrinsic_128_i64(<2 x i64> %v0, <2 x i64> %v1, ptr noal
   ret void
 }
 
-define void @interleave_intrinsic_256_i64(<4 x i64> %v0, <4 x i64> %v1, ptr noalias %dst) {
+define void @interleave_intrinsic_256_i64(<4 x i64> %v0, <4 x i64> %v1, ptr %dst) {
 ; NEON-LABEL: interleave_intrinsic_256_i64:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    mov v5.16b, v2.16b
@@ -386,7 +386,7 @@ define void @interleave_intrinsic_256_i64(<4 x i64> %v0, <4 x i64> %v1, ptr noal
   ret void
 }
 
-define void @interleave_intrinsic_128_f64(<2 x double> %v0, <2 x double> %v1, ptr noalias %dst) {
+define void @interleave_intrinsic_128_f64(<2 x double> %v0, <2 x double> %v1, ptr %dst) {
 ; NEON-LABEL: interleave_intrinsic_128_f64:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    // kill: def $q1 killed $q1 killed $q0_q1 def $q0_q1
@@ -406,7 +406,7 @@ define void @interleave_intrinsic_128_f64(<2 x double> %v0, <2 x double> %v1, pt
   ret void
 }
 
-define void @interleave_intrinsic_256_f64(<4 x double> %v0, <4 x double> %v1, ptr noalias %dst) {
+define void @interleave_intrinsic_256_f64(<4 x double> %v0, <4 x double> %v1, ptr %dst) {
 ; NEON-LABEL: interleave_intrinsic_256_f64:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    mov v5.16b, v2.16b
@@ -435,7 +435,7 @@ define void @interleave_intrinsic_256_f64(<4 x double> %v0, <4 x double> %v1, pt
 
 ; Deinterleave tests
 
-define void @deinterleave_intrinsic_64_i8(ptr noalias %src, ptr noalias %dst) {
+define void @deinterleave_intrinsic_64_i8(ptr %src, ptr %dst) {
 ; NEON-LABEL: deinterleave_intrinsic_64_i8:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    ld2 { v0.8b, v1.8b }, [x0]
@@ -458,7 +458,7 @@ define void @deinterleave_intrinsic_64_i8(ptr noalias %src, ptr noalias %dst) {
   ret void
 }
 
-define void @deinterleave_intrinsic_128_i8(ptr noalias %src, ptr noalias %dst) {
+define void @deinterleave_intrinsic_128_i8(ptr %src, ptr %dst) {
 ; NEON-LABEL: deinterleave_intrinsic_128_i8:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    ld2 { v0.16b, v1.16b }, [x0]
@@ -481,7 +481,7 @@ define void @deinterleave_intrinsic_128_i8(ptr noalias %src, ptr noalias %dst) {
   ret void
 }
 
-define void @deinterleave_intrinsic_256_i8(ptr noalias %src, ptr noalias %dst) {
+define void @deinterleave_intrinsic_256_i8(ptr %src, ptr %dst) {
 ; NEON-LABEL: deinterleave_intrinsic_256_i8:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    ld2 { v0.16b, v1.16b }, [x0], #32
@@ -509,7 +509,7 @@ define void @deinterleave_intrinsic_256_i8(ptr noalias %src, ptr noalias %dst) {
   ret void
 }
 
-define void @deinterleave_intrinsic_64_i16(ptr noalias %src, ptr noalias %dst) {
+define void @deinterleave_intrinsic_64_i16(ptr %src, ptr %dst) {
 ; NEON-LABEL: deinterleave_intrinsic_64_i16:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    ld2 { v0.4h, v1.4h }, [x0]
@@ -532,7 +532,7 @@ define void @deinterleave_intrinsic_64_i16(ptr noalias %src, ptr noalias %dst) {
   ret void
 }
 
-define void @deinterleave_intrinsic_128_i16(ptr noalias %src, ptr noalias %dst) {
+define void @deinterleave_intrinsic_128_i16(ptr %src, ptr %dst) {
 ; NEON-LABEL: deinterleave_intrinsic_128_i16:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    ld2 { v0.8h, v1.8h }, [x0]
@@ -555,7 +555,7 @@ define void @deinterleave_intrinsic_128_i16(ptr noalias %src, ptr noalias %dst) 
   ret void
 }
 
-define void @deinterleave_intrinsic_256_i16(ptr noalias %src, ptr noalias %dst) {
+define void @deinterleave_intrinsic_256_i16(ptr %src, ptr %dst) {
 ; NEON-LABEL: deinterleave_intrinsic_256_i16:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    ld2 { v0.8h, v1.8h }, [x0], #32
@@ -583,7 +583,7 @@ define void @deinterleave_intrinsic_256_i16(ptr noalias %src, ptr noalias %dst) 
   ret void
 }
 
-define void @deinterleave_intrinsic_64_f16(ptr noalias %src, ptr noalias %dst) {
+define void @deinterleave_intrinsic_64_f16(ptr %src, ptr %dst) {
 ; NEON-LABEL: deinterleave_intrinsic_64_f16:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    ld2 { v0.4h, v1.4h }, [x0]
@@ -606,7 +606,7 @@ define void @deinterleave_intrinsic_64_f16(ptr noalias %src, ptr noalias %dst) {
   ret void
 }
 
-define void @deinterleave_intrinsic_128_f16(ptr noalias %src, ptr noalias %dst) {
+define void @deinterleave_intrinsic_128_f16(ptr %src, ptr %dst) {
 ; NEON-LABEL: deinterleave_intrinsic_128_f16:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    ld2 { v0.8h, v1.8h }, [x0]
@@ -629,7 +629,7 @@ define void @deinterleave_intrinsic_128_f16(ptr noalias %src, ptr noalias %dst) 
   ret void
 }
 
-define void @deinterleave_intrinsic_256_f16(ptr noalias %src, ptr noalias %dst) {
+define void @deinterleave_intrinsic_256_f16(ptr %src, ptr %dst) {
 ; NEON-LABEL: deinterleave_intrinsic_256_f16:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    ld2 { v0.8h, v1.8h }, [x0], #32
@@ -657,7 +657,7 @@ define void @deinterleave_intrinsic_256_f16(ptr noalias %src, ptr noalias %dst) 
   ret void
 }
 
-define void @deinterleave_intrinsic_64_i32(ptr noalias %src, ptr noalias %dst) {
+define void @deinterleave_intrinsic_64_i32(ptr %src, ptr %dst) {
 ; NEON-LABEL: deinterleave_intrinsic_64_i32:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    ld2 { v0.2s, v1.2s }, [x0]
@@ -680,7 +680,7 @@ define void @deinterleave_intrinsic_64_i32(ptr noalias %src, ptr noalias %dst) {
   ret void
 }
 
-define void @deinterleave_intrinsic_128_i32(ptr noalias %src, ptr noalias %dst) {
+define void @deinterleave_intrinsic_128_i32(ptr %src, ptr %dst) {
 ; NEON-LABEL: deinterleave_intrinsic_128_i32:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    ld2 { v0.4s, v1.4s }, [x0]
@@ -703,7 +703,7 @@ define void @deinterleave_intrinsic_128_i32(ptr noalias %src, ptr noalias %dst) 
   ret void
 }
 
-define void @deinterleave_intrinsic_256_i32(ptr noalias %src, ptr noalias %dst) {
+define void @deinterleave_intrinsic_256_i32(ptr %src, ptr %dst) {
 ; NEON-LABEL: deinterleave_intrinsic_256_i32:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    ld2 { v0.4s, v1.4s }, [x0], #32
@@ -731,7 +731,7 @@ define void @deinterleave_intrinsic_256_i32(ptr noalias %src, ptr noalias %dst) 
   ret void
 }
 
-define void @deinterleave_intrinsic_64_f32(ptr noalias %src, ptr noalias %dst) {
+define void @deinterleave_intrinsic_64_f32(ptr %src, ptr %dst) {
 ; NEON-LABEL: deinterleave_intrinsic_64_f32:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    ld2 { v0.2s, v1.2s }, [x0]
@@ -754,7 +754,7 @@ define void @deinterleave_intrinsic_64_f32(ptr noalias %src, ptr noalias %dst) {
   ret void
 }
 
-define void @deinterleave_intrinsic_128_f32(ptr noalias %src, ptr noalias %dst) {
+define void @deinterleave_intrinsic_128_f32(ptr %src, ptr %dst) {
 ; NEON-LABEL: deinterleave_intrinsic_128_f32:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    ld2 { v0.4s, v1.4s }, [x0]
@@ -777,7 +777,7 @@ define void @deinterleave_intrinsic_128_f32(ptr noalias %src, ptr noalias %dst) 
   ret void
 }
 
-define void @deinterleave_intrinsic_256_f32(ptr noalias %src, ptr noalias %dst) {
+define void @deinterleave_intrinsic_256_f32(ptr %src, ptr %dst) {
 ; NEON-LABEL: deinterleave_intrinsic_256_f32:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    ld2 { v0.4s, v1.4s }, [x0], #32
@@ -805,7 +805,7 @@ define void @deinterleave_intrinsic_256_f32(ptr noalias %src, ptr noalias %dst) 
   ret void
 }
 
-define void @deinterleave_intrinsic_128_i64(ptr noalias %src, ptr noalias %dst) {
+define void @deinterleave_intrinsic_128_i64(ptr %src, ptr %dst) {
 ; NEON-LABEL: deinterleave_intrinsic_128_i64:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    ld2 { v0.2d, v1.2d }, [x0]
@@ -828,7 +828,7 @@ define void @deinterleave_intrinsic_128_i64(ptr noalias %src, ptr noalias %dst) 
   ret void
 }
 
-define void @deinterleave_intrinsic_256_i64(ptr noalias %src, ptr noalias %dst) {
+define void @deinterleave_intrinsic_256_i64(ptr %src, ptr %dst) {
 ; NEON-LABEL: deinterleave_intrinsic_256_i64:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    ld2 { v0.2d, v1.2d }, [x0], #32
@@ -856,7 +856,7 @@ define void @deinterleave_intrinsic_256_i64(ptr noalias %src, ptr noalias %dst) 
   ret void
 }
 
-define void @deinterleave_intrinsic_128_f64(ptr noalias %src, ptr noalias %dst) {
+define void @deinterleave_intrinsic_128_f64(ptr %src, ptr %dst) {
 ; NEON-LABEL: deinterleave_intrinsic_128_f64:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    ld2 { v0.2d, v1.2d }, [x0]
@@ -879,7 +879,7 @@ define void @deinterleave_intrinsic_128_f64(ptr noalias %src, ptr noalias %dst) 
   ret void
 }
 
-define void @deinterleave_intrinsic_256_f64(ptr noalias %src, ptr noalias %dst) {
+define void @deinterleave_intrinsic_256_f64(ptr %src, ptr %dst) {
 ; NEON-LABEL: deinterleave_intrinsic_256_f64:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    ld2 { v0.2d, v1.2d }, [x0], #32
