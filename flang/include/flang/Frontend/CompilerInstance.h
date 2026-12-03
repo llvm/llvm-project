@@ -276,6 +276,8 @@ public:
     return passPlugins;
   }
 
+  void passPluginArguments();
+
   /// }
   llvm::cl::LibraryOptionsContext &getLibraryOptions() {
     return libraryOptions;

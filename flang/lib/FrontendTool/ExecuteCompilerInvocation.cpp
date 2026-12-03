@@ -30,10 +30,6 @@
 #include "llvm/Plugins/PassPlugin.h"
 #include "llvm/Support/CommandLine.h"
 
-#define HANDLE_EXTENSION(Ext)                                                  \
-  llvm::PassPluginLibraryInfo get##Ext##PluginInfo();
-#include "llvm/Support/Extension.def"
-
 namespace Fortran::frontend {
 
 static std::unique_ptr<FrontendAction>
@@ -195,21 +191,7 @@ bool executeCompilerInvocation(CompilerInstance *flang) {
           << path << toString(passPlugin.takeError());
     }
   }
-
-  {
-    const auto &args =
-        flang->getInvocation().getCodeGenOpts().LLVMPassPluginArgs;
-    llvm::SmallVector<llvm::PassPluginLibraryInfo, 0> infos;
-    for (const auto &plugin : flang->getPassPlugins())
-      infos.push_back(plugin->getInfo());
-#define HANDLE_EXTENSION(Ext) infos.push_back(get##Ext##PluginInfo());
-#include "llvm/Support/Extension.def"
-    if (llvm::Error err = llvm::passPluginArguments(infos, args)) {
-      unsigned diagID = flang->getDiagnostics().getCustomDiagID(
-          clang::DiagnosticsEngine::Error, "%0");
-      flang->getDiagnostics().Report(diagID) << toString(std::move(err));
-    }
-  }
+  flang->passPluginArguments();
 
   // Honor -mllvm. This should happen AFTER plugins have been loaded!
   if (!flang->getFrontendOpts().llvmArgs.empty()) {
