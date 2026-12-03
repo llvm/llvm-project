@@ -329,8 +329,7 @@ void llvm::emitThumbRegPlusImmediate(MachineBasicBlock &MBB,
   // However, tMOVr between two low registers is only valid on ARMv6+.
   // On pre-v6 Thumb, keep the flag-setting variant (e.g. tADDi3 with #0).
   bool CanUseTMOVr = MBB.getParent()->getSubtarget<ARMSubtarget>().hasV6Ops() ||
-                     !isARMLowRegister(DestReg) ||
-                     !isARMLowRegister(BaseReg);
+                     !isARMLowRegister(DestReg) || !isARMLowRegister(BaseReg);
   if (CopyOpc && Bytes < CopyScale && CanUseTMOVr) {
     CopyOpc = ARM::tMOVr;
     CopyScale = 1;
