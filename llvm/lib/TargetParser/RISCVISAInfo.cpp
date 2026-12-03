@@ -879,13 +879,13 @@ static bool operator<(StringRef LHS, const ImpliedExtsEntry &RHS) {
 void RISCVISAInfo::updateImplication() {
   assert(llvm::is_sorted(ImpliedExts) && "Table not sorted by Name");
 
-  // This loop may execute over 1 iteration since implication can be layered
-  // Exits loop if no more implication is applied
   // Zce implies Zcmp and Zcmt, except on RV64Y where they conflict with Zcy.
   if (Exts.count("zce") && (XLen == 32 || !Exts.count("y")))
     for (StringRef Ext : {"zcmp", "zcmt"})
       Exts.try_emplace(Ext.str(), *findDefaultVersion(Ext));
 
+  // This loop may execute over 1 iteration since implication can be layered
+  // Exits loop if no more implication is applied
   SmallVector<StringRef, 16> WorkList;
   for (auto const &Ext : Exts)
     WorkList.push_back(Ext.first);
