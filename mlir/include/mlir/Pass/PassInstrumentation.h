@@ -84,7 +84,7 @@ public:
   /// current operation being analyzed.
   virtual void runBeforeAnalysis(StringRef name, TypeID id, Operation *op) {}
 
-  /// A callback to run before an analysis is computed. This function takes the
+  /// A callback to run after an analysis is computed. This function takes the
   /// name of the analysis that was computed, its TypeID, as well as the
   /// current operation being analyzed.
   virtual void runAfterAnalysis(StringRef name, TypeID id, Operation *op) {}
