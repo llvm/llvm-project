@@ -1881,11 +1881,12 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
   error rather than a device job for a device that does not exist.
 - Added `--[no-]offload-embed-virtual-arch`. With
   `--no-offload-embed-virtual-arch`, a SYCL device image compiled ahead of time
-  for Intel GPUs does not keep the SPIR-V for just-in-time compilation. To
-  apply it to one IGCA target only, use `-Xarch_<IGCA target>`, e.g.
+  for Intel GPUs does not keep the virtual architecture code (SPIR-V) for
+  just-in-time compilation. To apply it to one IGCA target only, use
+  `-Xarch_<IGCA target>`, e.g.
   `-Xarch_igca_40r --no-offload-embed-virtual-arch`; it then applies to all
-  Intel GPUs of that IGCA target. Without the SPIR-V, a SYCL program can't set
-  specialization constants to non-default values.
+  Intel GPUs of that IGCA target. Without the virtual architecture code, a SYCL
+  program can't set specialization constants to non-default values.
 
 #### Improvements
 

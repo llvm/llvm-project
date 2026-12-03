@@ -131,9 +131,9 @@ time by the runtime:
 clang-sycl-linker --triple=spirv64 --arch=igca_30r --code=xe-mtl-u --code=xe-mtl-h input.bc -o output.bin
 ```
 
-ocloc also embeds the SPIR-V in its output, so that the device image can be
-compiled just in time for compatible GPUs not listed in `--code`;
-`--no-embed-virtual-arch` drops it (`ocloc -exclude_ir`).
+ocloc also embeds the virtual architecture code (SPIR-V) in its output, so that
+the device image can be compiled just in time for compatible GPUs not listed in
+`--code`; `--no-embed-virtual-arch` drops it (`ocloc -exclude_ir`).
 
 ### Linking with Device Libraries
 
