@@ -294,8 +294,11 @@ static int TracerThread(void* argument) {
 
   internal_prctl(PR_SET_PDEATHSIG, SIGKILL, 0, 0, 0);
   // Check if parent is already dead.
-  if (internal_getppid() != tracer_thread_argument->parent_pid)
+  if (internal_getppid() != tracer_thread_argument->parent_pid) {
+    // It is alive and waiting if we are in a new PID namespace.
+    atomic_store(&tracer_thread_argument->done, 1, memory_order_relaxed);
     internal__exit(4);
+  }
 
   // Wait for the parent thread to finish preparations.
   tracer_thread_argument->mutex.Lock();
@@ -430,8 +433,10 @@ static void TestPTrace() {
     return;
   checked = true;
 
-  // Hopefully internal_fork() is not too expensive, thanks to copy-on-write.
-  // Besides, this is only called the first time.
+  // The fork is expensive, skip it if seccomp is off.
+  if (internal_prctl(PR_GET_SECCOMP, 0, 0, 0, 0) == 0)
+    return;
+
   // Note that internal_fork() on non-SPARC Linux actually calls
   // SYSCALL(clone); thus, it is reasonable to use it because if seccomp kills
   // TestPTrace(), it would have killed StopTheWorld() anyway.
