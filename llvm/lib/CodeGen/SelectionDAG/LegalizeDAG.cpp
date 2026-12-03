@@ -918,6 +918,24 @@ void SelectionDAGLegalize::LegalizeLoadOps(SDNode *Node) {
         // If the source type is not legal, see if there is a legal extload to
         // an intermediate type that we can then extend further.
 
+        // Try loading into IntermediateVT and extending to DestVT.
+        // Returns true and sets Value/Chain on success.
+        auto TryIntermediateLoad = [&](EVT IntermediateVT) -> bool {
+          ISD::LoadExtType IntermediateExtType =
+              (IntermediateVT == SrcVT) ? ISD::NON_EXTLOAD : ExtType;
+          if (!TLI.isLoadLegal(IntermediateVT, SrcVT, LD->getAlign(),
+                               LD->getAddressSpace(), IntermediateExtType,
+                               false))
+            return false;
+          SDValue Load = DAG.getExtLoad(IntermediateExtType, dl, IntermediateVT,
+                                        Chain, Ptr, SrcVT, LD->getMemOperand());
+          unsigned ExtendOp =
+              ISD::getExtForLoadExtType(SrcVT.isFloatingPoint(), ExtType);
+          Value = DAG.getNode(ExtendOp, dl, DestVT, Load);
+          Chain = Load.getValue(1);
+          return true;
+        };
+
         // For scalar integer loads, try intermediate integer types.
         if (SrcVT.isInteger() && !SrcVT.isVector()) {
           unsigned SrcBits = SrcVT.getSizeInBits();
@@ -930,20 +948,8 @@ void SelectionDAGLegalize::LegalizeLoadOps(SDNode *Node) {
             // Try types between source and destination size.
             if (IntBits < SrcBits || IntBits >= DestBits)
               continue;
-
-            ISD::LoadExtType MidExtType =
-                IntBits == SrcBits ? ISD::NON_EXTLOAD : ExtType;
-
-            if (TLI.isLoadLegal(IntVT, SrcVT, LD->getAlign(),
-                                LD->getAddressSpace(), MidExtType, false)) {
-              SDValue Load = DAG.getExtLoad(MidExtType, dl, IntVT, Chain, Ptr,
-                                            SrcVT, LD->getMemOperand());
-              unsigned ExtendOp =
-                  ISD::getExtForLoadExtType(SrcVT.isFloatingPoint(), ExtType);
-              Value = DAG.getNode(ExtendOp, dl, DestVT, Load);
-              Chain = Load.getValue(1);
+            if (TryIntermediateLoad(IntVT))
               break;
-            }
           }
 
           if (Value.getNode())
@@ -952,23 +958,9 @@ void SelectionDAGLegalize::LegalizeLoadOps(SDNode *Node) {
 
         EVT LoadVT =
             TLI.getRegisterType(*DAG.getContext(), SrcVT.getSimpleVT());
-        if ((LoadVT.isFloatingPoint() == SrcVT.isFloatingPoint()) &&
-            (TLI.isTypeLegal(SrcVT) || // Same as SrcVT == LoadVT?
-             TLI.isLoadLegal(LoadVT, SrcVT, LD->getAlign(),
-                             LD->getAddressSpace(), ExtType, false))) {
-          // If we are loading a legal type, this is a non-extload followed by a
-          // full extend.
-          ISD::LoadExtType MidExtType =
-              (LoadVT == SrcVT) ? ISD::NON_EXTLOAD : ExtType;
-
-          SDValue Load = DAG.getExtLoad(MidExtType, dl, LoadVT, Chain, Ptr,
-                                        SrcVT, LD->getMemOperand());
-          unsigned ExtendOp =
-              ISD::getExtForLoadExtType(SrcVT.isFloatingPoint(), ExtType);
-          Value = DAG.getNode(ExtendOp, dl, Node->getValueType(0), Load);
-          Chain = Load.getValue(1);
+        if (LoadVT.isFloatingPoint() == SrcVT.isFloatingPoint() &&
+            TryIntermediateLoad(LoadVT))
           break;
-        }
 
         // Handle the special case of fp16 extloads. EXTLOAD doesn't have the
         // normal undefined upper bits behavior to allow using an in-reg extend
