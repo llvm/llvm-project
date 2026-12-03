@@ -28,6 +28,7 @@
 #include "llvm/Analysis/AliasSetTracker.h"
 #include "llvm/Analysis/AssumeBundleQueries.h"
 #include "llvm/Analysis/AssumptionCache.h"
+#include "llvm/Analysis/IVDescriptors.h"
 #include "llvm/Analysis/LoopAnalysisManager.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/LoopIterator.h"
@@ -481,7 +482,8 @@ bool RuntimePointerChecking::insert(Loop *Lp, Value *Ptr, const SCEV *PtrExpr,
                                     Type *AccessTy, bool WritePtr,
                                     unsigned DepSetId, unsigned ASId,
                                     PredicatedScalarEvolution &PSE,
-                                    bool NeedsFreeze, bool IsForked) {
+                                    bool NeedsFreeze, bool IsForked,
+                                    bool IsCompressed) {
   const SCEV *SymbolicMaxBTC = PSE.getSymbolicMaxBackedgeTakenCount();
   const SCEV *BTC = PSE.getBackedgeTakenCount();
   const auto &[ScStart, ScEnd] = getStartAndEndForAccess(
@@ -490,7 +492,7 @@ bool RuntimePointerChecking::insert(Loop *Lp, Value *Ptr, const SCEV *PtrExpr,
   if (isa<SCEVCouldNotCompute>(ScStart) || isa<SCEVCouldNotCompute>(ScEnd))
     return false;
   Pointers.emplace_back(Ptr, ScStart, ScEnd, WritePtr, DepSetId, ASId, PtrExpr,
-                        NeedsFreeze, IsForked);
+                        NeedsFreeze, IsForked, IsCompressed);
   return true;
 }
 
@@ -504,6 +506,11 @@ bool RuntimePointerChecking::tryToCreateDiffCheck(
 
   const PointerInfo *Src = &Pointers[CGI.Members[0]];
   const PointerInfo *Sink = &Pointers[CGJ.Members[0]];
+
+  // Compressed pointers do not increment in lockstep with other accesses.
+  // TODO: Allow diff checks for pointers sharing a conditional induction phi.
+  if (Src->IsCompressed || Sink->IsCompressed)
+    return false;
 
   // If either pointer is read and written, multiple checks may be needed. Bail
   // out.
@@ -1675,6 +1682,7 @@ public:
   bool createCheckForAccess(RuntimePointerChecking &RtCheck,
                             MemAccessInfo Access, Type *AccessTy,
                             const SymbolicStrideMap &Strides,
+                            const CompressedPtrMap &CompressedPtrs,
                             DenseMap<Value *, unsigned> &DepSetId,
                             Loop *TheLoop, unsigned &RunningDepId,
                             unsigned ASId, bool Assume);
@@ -1690,6 +1698,7 @@ public:
   /// dependences from DepCands.
   bool canCheckPtrAtRT(RuntimePointerChecking &RtCheck, Loop *TheLoop,
                        const SymbolicStrideMap &Strides,
+                       const CompressedPtrMap &CompressedPtrs,
                        Value *&UncomputablePtr, bool AllowPartial,
                        const MemoryDepChecker &DepChecker);
 
@@ -2104,9 +2113,30 @@ static void findForkedSCEVs(
   }
 }
 
+struct RuntimeCheckPtrSCEV {
+  const SCEV *Expr;
+  bool IsCompressed;
+};
+
+// Conservatively replace SCEV of Ptr value if it can't be computed directly,
+// e.g. for compressed values (they can be treated as affine AddRecs that are
+// updated under some predicate).
+static RuntimeCheckPtrSCEV replacePtrSCEV(PredicatedScalarEvolution &PSE,
+                                          Value *Ptr,
+                                          const SymbolicStrideMap &StridesMap,
+                                          const CompressedPtrMap &CompressedMap,
+                                          const Loop *TheLoop) {
+  auto CompressedIt = CompressedMap.find(Ptr);
+  if (CompressedIt != CompressedMap.end())
+    return {CompressedIt->second, /*IsCompressed=*/true};
+  return {replaceSymbolicStrideSCEV(PSE, TheLoop, StridesMap, Ptr),
+          /*IsCompressed=*/false};
+}
+
 bool AccessAnalysis::createCheckForAccess(RuntimePointerChecking &RtCheck,
                                           MemAccessInfo Access, Type *AccessTy,
                                           const SymbolicStrideMap &StridesMap,
+                                          const CompressedPtrMap &CompressedMap,
                                           DenseMap<Value *, unsigned> &DepSetId,
                                           Loop *TheLoop, unsigned &RunningDepId,
                                           unsigned ASId, bool Assume) {
@@ -2127,18 +2157,33 @@ bool AccessAnalysis::createCheckForAccess(RuntimePointerChecking &RtCheck,
         return SE->isLoopInvariant(P.getPointer(), TheLoop) ||
                isa<SCEVAddRecExpr>(P.getPointer());
       };
+
+  SmallVector<const SCEVPredicate *> Predicates;
+  bool IsCompressed = false;
   if (RTCheckPtrs.size() == 2 && all_of(RTCheckPtrs, IsLoopInvariantOrAR)) {
     LLVM_DEBUG(dbgs() << "LAA: Found forked pointer: " << *Ptr << "\n";
                for (const auto &[Idx, Q] : enumerate(RTCheckPtrs)) dbgs()
                << "\t(" << Idx << ") " << *Q.getPointer() << "\n");
   } else {
-    RTCheckPtrs = {
-        {replaceSymbolicStrideSCEV(PSE, TheLoop, StridesMap, Ptr), false}};
+    auto [NewPtrSCEV, IsCompressedPtr] =
+        replacePtrSCEV(PSE, Ptr, StridesMap, CompressedMap, TheLoop);
+    IsCompressed = IsCompressedPtr;
+    if (IsCompressed) {
+      if (!Assume)
+        return false;
+      auto *AR = cast<SCEVAddRecExpr>(NewPtrSCEV);
+      // We need to make sure the over-approximation does not wrap to ensure any
+      // bounds checks added are valid.
+      Predicates.push_back(
+          SE->getWrapPredicate(AR, SCEVWrapPredicate::IncrementNUSW));
+    }
+    // Assume compressed bounds need freezing as the compressed access may not
+    // occur in the scalar loop (due to an always false condition).
+    RTCheckPtrs = {{NewPtrSCEV, /*NeedsFreeze=*/IsCompressed}};
   }
 
   /// Check whether all pointers can participate in a runtime bounds check. They
   /// must either be invariant or non-wrapping affine AddRecs.
-  SmallVector<const SCEVPredicate *> Predicates;
   for (auto &P : RTCheckPtrs) {
     // The bounds for loop-invariant pointer is trivial.
     if (SE->isLoopInvariant(P.getPointer(), TheLoop))
@@ -2199,7 +2244,7 @@ bool AccessAnalysis::createCheckForAccess(RuntimePointerChecking &RtCheck,
     bool IsWrite = Access.getInt();
     if (!RtCheck.insert(TheLoop, Ptr, PtrExpr, AccessTy, IsWrite, DepId, ASId,
                         PSE, NeedsFreeze,
-                        /*IsForked=*/RTCheckPtrs.size() > 1)) {
+                        /*IsForked=*/RTCheckPtrs.size() > 1, IsCompressed)) {
       RtCheck.Pointers.truncate(NumPointers);
       return false;
     }
@@ -2234,6 +2279,7 @@ static bool areAddrSpacesComparable(unsigned AS0, unsigned AS1,
 bool AccessAnalysis::canCheckPtrAtRT(RuntimePointerChecking &RtCheck,
                                      Loop *TheLoop,
                                      const SymbolicStrideMap &StridesMap,
+                                     const CompressedPtrMap &CompressedMap,
                                      Value *&UncomputablePtr, bool AllowPartial,
                                      const MemoryDepChecker &DepChecker) {
   // Find pointers with computable bounds. We are going to use this information
@@ -2346,7 +2392,8 @@ bool AccessAnalysis::canCheckPtrAtRT(RuntimePointerChecking &RtCheck,
         });
 
         if (!createCheckForAccess(RtCheck, Access, AccessTy, StridesMap,
-                                  DepSetId, TheLoop, RunningDepId, ASId,
+                                  CompressedMap, DepSetId, TheLoop,
+                                  RunningDepId, ASId,
                                   /*Assume=*/false)) {
           LLVM_DEBUG(dbgs() << "LAA: Can't find bounds for ptr:"
                             << *Access.getPointer() << '\n');
@@ -2376,7 +2423,8 @@ bool AccessAnalysis::canCheckPtrAtRT(RuntimePointerChecking &RtCheck,
       CanDoAliasSetRT = true;
       for (const auto &[Access, AccessTy] : Retries) {
         if (!createCheckForAccess(RtCheck, Access, AccessTy, StridesMap,
-                                  DepSetId, TheLoop, RunningDepId, ASId,
+                                  CompressedMap, DepSetId, TheLoop,
+                                  RunningDepId, ASId,
                                   /*Assume=*/true)) {
           CanDoAliasSetRT = false;
           UncomputablePtr = Access.getPointer();
@@ -3575,6 +3623,9 @@ bool LoopAccessInfo::analyzeLoop(AAResults *AA, const LoopInfo *LI,
       if (HasComplexMemInst)
         continue;
 
+      if (auto *PN = dyn_cast<PHINode>(&I))
+        collectCompressedAccesses(PN);
+
       // Record alias scopes defined inside the loop.
       if (auto *Decl = dyn_cast<NoAliasScopeDeclInst>(&I))
         for (Metadata *Op : Decl->getScopeList()->operands())
@@ -3782,9 +3833,10 @@ bool LoopAccessInfo::analyzeLoop(AAResults *AA, const LoopInfo *LI,
   // Find pointers with computable bounds. We are going to use this information
   // to place a runtime bound check.
   Value *UncomputablePtr = nullptr;
-  HasCompletePtrRtChecking =
-      Accesses.canCheckPtrAtRT(*PtrRtChecking, TheLoop, SymbolicStrides,
-                               UncomputablePtr, AllowPartial, getDepChecker());
+
+  HasCompletePtrRtChecking = Accesses.canCheckPtrAtRT(
+      *PtrRtChecking, TheLoop, SymbolicStrides, CompressedPtrs, UncomputablePtr,
+      AllowPartial, getDepChecker());
   if (!HasCompletePtrRtChecking) {
     const auto *I = dyn_cast_or_null<Instruction>(UncomputablePtr);
     recordAnalysis("CantIdentifyArrayBounds", I)
@@ -3811,8 +3863,8 @@ bool LoopAccessInfo::analyzeLoop(AAResults *AA, const LoopInfo *LI,
 
       UncomputablePtr = nullptr;
       HasCompletePtrRtChecking = Accesses.canCheckPtrAtRT(
-          *PtrRtChecking, TheLoop, SymbolicStrides, UncomputablePtr,
-          AllowPartial, getDepChecker());
+          *PtrRtChecking, TheLoop, SymbolicStrides, CompressedPtrs,
+          UncomputablePtr, AllowPartial, getDepChecker());
 
       // Check that we found the bounds for the pointer.
       if (!HasCompletePtrRtChecking) {
@@ -4116,6 +4168,22 @@ void LoopAccessInfo::collectStridedAccess(Value *MemAccess) {
   assert(SE->isLoopInvariant(StrideBase, TheLoop) &&
          "users of the map rely on the stride being loop invariant");
   SymbolicStrides[Ptr] = StrideBase;
+}
+
+void LoopAccessInfo::collectCompressedAccesses(PHINode *PN) {
+  // Reuse the ConditionalInductionDescriptor to find the conditionally
+  // incremented pointers. TODO: Should SCEV handle conditional AddRecs?
+  ConditionalInductionDescriptor CondID;
+  if (!ConditionalInductionDescriptor::isConditionalInductionPHI(
+          PN, TheLoop, CondID, *PSE->getSE()))
+    return;
+
+  // Collect a map from pointers to an AddRec that assumes the conditional
+  // increment always occurs. This gives conservative bounds for the accesses.
+  CompressedPtrMap DiscoveredCompressedPtrs;
+  if (collectCompressedPtrs(DiscoveredCompressedPtrs, *TheLoop, CondID,
+                            *PSE->getSE()))
+    CompressedPtrs.insert_range(DiscoveredCompressedPtrs);
 }
 
 LoopAccessInfo::LoopAccessInfo(Loop *L, ScalarEvolution *SE,
