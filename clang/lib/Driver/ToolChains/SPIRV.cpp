@@ -10,6 +10,7 @@
 #include "clang/Driver/Compilation.h"
 #include "clang/Driver/Driver.h"
 #include "clang/Driver/InputInfo.h"
+#include "clang/Frontend/CompilerInvocation.h"
 #include "clang/Options/Options.h"
 
 using namespace clang::driver;
@@ -206,6 +207,25 @@ void SPIRV::Linker::ConstructJob(Compilation &C, const JobAction &JA,
     // Disable internalization, otherwise GlobalDCE will optimize everything
     // out.
     CmdArgs.push_back("-enable-lto-internalization=false");
+    // llvm-lto runs the optimizer, so give it the optimization options, as
+    // addLTOOptions does for linkers with LTO support, before any linker
+    // options that may override them.
+    ArgStringList OptArgs;
+    if (Args.getLastArg(options::OPT_O_Group))
+      OptArgs.push_back(Args.MakeArgString(
+          "-O" + Twine(getOptimizationLevel(Args, InputKind(),
+                                            C.getDriver().getDiags()))));
+    if (Arg *A = Args.getLastArg(options::OPT_fvectorize,
+                                 options::OPT_fno_vectorize))
+      OptArgs.push_back(A->getOption().matches(options::OPT_fvectorize)
+                            ? "-vectorize-loops=1"
+                            : "-vectorize-loops=0");
+    if (Arg *A = Args.getLastArg(options::OPT_fslp_vectorize,
+                                 options::OPT_fno_slp_vectorize))
+      OptArgs.push_back(A->getOption().matches(options::OPT_fslp_vectorize)
+                            ? "-vectorize-slp=1"
+                            : "-vectorize-slp=0");
+    CmdArgs.insert(CmdArgs.begin(), OptArgs.begin(), OptArgs.end());
   } else if (Args.hasArg(options::OPT_sycl_link)) {
     // Use of --sycl-link will call the clang-sycl-linker instead of
     // the default linker (spirv-link).
