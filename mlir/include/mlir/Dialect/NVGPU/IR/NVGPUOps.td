@@ -225,9 +225,9 @@ def NVGPU_MmaBlockScaleOp : NVGPU_Op<"mma.block_scale",
     ```
   }];
 
-  let arguments = (ins VectorOfRankAndType<[2], [AnyFloat]>:$matrixA,
-                       VectorOfRankAndType<[2], [AnyFloat]>:$matrixB,
-                       VectorOfRankAndType<[2], [F32]>:$matrixC,
+  let arguments = (ins FixedVectorOfRankAndType<[2], [AnyFloat]>:$matrixA,
+                       FixedVectorOfRankAndType<[2], [AnyFloat]>:$matrixB,
+                       FixedVectorOfRankAndType<[2], [F32]>:$matrixC,
                        I32:$scaleA,
                        I32:$scaleB,
                        I64ArrayAttr:$mmaShape,

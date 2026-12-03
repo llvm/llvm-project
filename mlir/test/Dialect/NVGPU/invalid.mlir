@@ -242,6 +242,33 @@ func.func @mma_block_scale_shape_c(%a: vector<4x4xf8E4M3FN>, %b: vector<2x4xf8E4
 
 // -----
 
+func.func @mma_block_scale_scalable_a(%a: vector<4x[4]xf8E4M3FN>, %b: vector<2x4xf8E4M3FN>, %c: vector<2x2xf32>, %s: i32) -> vector<2x2xf32> {
+  // expected-error @+1 {{'nvgpu.mma.block_scale' op operand #0 must be fixed-length vector}}
+  %d = nvgpu.mma.block_scale (%a, %b, %c) scales (%s, %s) mmaShape = [16, 8, 32] kind = <mxf8f6f4> scaleVecSize = <x1> blockScaleFormat = <ue8m0>
+       : (vector<4x[4]xf8E4M3FN>, vector<2x4xf8E4M3FN>, vector<2x2xf32>) -> vector<2x2xf32>
+  return %d : vector<2x2xf32>
+}
+
+// -----
+
+func.func @mma_block_scale_scalable_b(%a: vector<4x4xf8E4M3FN>, %b: vector<2x[4]xf8E4M3FN>, %c: vector<2x2xf32>, %s: i32) -> vector<2x2xf32> {
+  // expected-error @+1 {{'nvgpu.mma.block_scale' op operand #1 must be fixed-length vector}}
+  %d = nvgpu.mma.block_scale (%a, %b, %c) scales (%s, %s) mmaShape = [16, 8, 32] kind = <mxf8f6f4> scaleVecSize = <x1> blockScaleFormat = <ue8m0>
+       : (vector<4x4xf8E4M3FN>, vector<2x[4]xf8E4M3FN>, vector<2x2xf32>) -> vector<2x2xf32>
+  return %d : vector<2x2xf32>
+}
+
+// -----
+
+func.func @mma_block_scale_scalable_c(%a: vector<4x4xf8E4M3FN>, %b: vector<2x4xf8E4M3FN>, %c: vector<2x[2]xf32>, %s: i32) -> vector<2x[2]xf32> {
+  // expected-error @+1 {{'nvgpu.mma.block_scale' op operand #2 must be fixed-length vector}}
+  %d = nvgpu.mma.block_scale (%a, %b, %c) scales (%s, %s) mmaShape = [16, 8, 32] kind = <mxf8f6f4> scaleVecSize = <x1> blockScaleFormat = <ue8m0>
+       : (vector<4x4xf8E4M3FN>, vector<2x4xf8E4M3FN>, vector<2x[2]xf32>) -> vector<2x[2]xf32>
+  return %d : vector<2x[2]xf32>
+}
+
+// -----
+
 func.func @mma_block_scale_scale_mxf8f6f4(%a: vector<4x4xf8E4M3FN>, %b: vector<2x4xf8E4M3FN>, %c: vector<2x2xf32>, %s: i32) -> vector<2x2xf32> {
   // expected-error @+1 {{'nvgpu.mma.block_scale' op unsupported scaleVecSize x2 and blockScaleFormat ue8m0 for kind mxf8f6f4}}
   %d = nvgpu.mma.block_scale (%a, %b, %c) scales (%s, %s) mmaShape = [16, 8, 32] kind = <mxf8f6f4> scaleVecSize = <x2> blockScaleFormat = <ue8m0>
