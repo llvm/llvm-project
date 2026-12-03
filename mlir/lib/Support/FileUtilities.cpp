@@ -47,11 +47,11 @@ mlir::openInputFile(llvm::StringRef inputFilename, llvm::Align alignment,
 
 std::unique_ptr<llvm::ToolOutputFile>
 mlir::openOutputFile(StringRef outputFilename, std::string *errorMessage,
-                     bool IsText) {
+                     bool isText) {
   std::error_code error;
   auto result = std::make_unique<llvm::ToolOutputFile>(
       outputFilename, error,
-      IsText ? llvm::sys::fs::OF_Text : llvm::sys::fs::OF_None);
+      isText ? llvm::sys::fs::OF_Text : llvm::sys::fs::OF_None);
   if (error) {
     if (errorMessage)
       *errorMessage = "cannot open output file '" + outputFilename.str() +
