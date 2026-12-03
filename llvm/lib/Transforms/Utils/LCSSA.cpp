@@ -162,11 +162,8 @@ formLCSSAForInstructionsImpl(SmallVectorImpl<Instruction *> &Worklist,
 
     const DomTreeNode *DomNode = DT.getNode(DomBB);
 
-    SmallVector<DbgVariableRecord *, 4> DbgVariableRecords;
-    llvm::findDbgValues(I, DbgVariableRecords);
-
-    // Blocks containing a use or a debug value to rewrite. An exit block
-    // without successors only needs a PHI if it is one of them.
+    // Blocks containing a use to rewrite. An exit block without successors
+    // only needs a PHI if it is one of them.
     SmallPtrSet<BasicBlock *, 8> UseBlocks;
     for (Use *U : UsesToRewrite) {
       Instruction *User = cast<Instruction>(U->getUser());
@@ -175,8 +172,6 @@ formLCSSAForInstructionsImpl(SmallVectorImpl<Instruction *> &Worklist,
       else
         UseBlocks.insert(User->getParent());
     }
-    for (DbgVariableRecord *DVR : DbgVariableRecords)
-      UseBlocks.insert(DVR->getMarker()->getParent());
 
     SmallVector<PHINode *, 16> AddedPHIs;
     SmallVector<PHINode *, 8> PostProcessPHIs;
@@ -284,6 +279,9 @@ formLCSSAForInstructionsImpl(SmallVectorImpl<Instruction *> &Worklist,
       SSAUpdate.RewriteUse(*UseToRewrite);
     }
 
+    SmallVector<DbgVariableRecord *, 4> DbgVariableRecords;
+    llvm::findDbgValues(I, DbgVariableRecords);
+
     // Update pre-existing debug value uses that reside outside the loop.
     for (DbgVariableRecord *DVR : DbgVariableRecords) {
       BasicBlock *UserBB = DVR->getMarker()->getParent();
@@ -291,9 +289,12 @@ formLCSSAForInstructionsImpl(SmallVectorImpl<Instruction *> &Worklist,
         continue;
       // We currently only handle debug values residing in blocks that were
       // traversed while rewriting the uses. If we inserted just a single PHI,
-      // we will handle all relevant debug values.
-      Value *V = AddedPHIs.size() == 1 ? AddedPHIs[0]
-                                       : SSAUpdate.FindValueForBlock(UserBB);
+      // we will handle all relevant debug values, except those in an exit
+      // block without successors that did not get a PHI.
+      Value *V = SSAUpdate.FindValueForBlock(UserBB);
+      if (!V && AddedPHIs.size() == 1 &&
+          !(succ_empty(UserBB) && isExitBlock(UserBB, ExitBlocks)))
+        V = AddedPHIs[0];
       if (V)
         DVR->replaceVariableLocationOp(I, V);
     }

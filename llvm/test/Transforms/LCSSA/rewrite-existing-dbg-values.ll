@@ -108,8 +108,9 @@ exit:                                             ; preds = %for.exit2, %for.exi
 }
 
 ; For the test case @dead_end_exits, LCSSA only inserts a PHI node in
-; %use.exit. The llvm.dbg.value call in %dbg.exit must not be rewritten to use
-; it, because %use.exit does not dominate %dbg.exit.
+; %use.exit: a debug value must not make it insert one in %dbg.exit. The
+; llvm.dbg.value call in %dbg.exit must not be rewritten to use the PHI node
+; in %use.exit either, because %use.exit does not dominate %dbg.exit.
 
 ; CHECK-LABEL: @dead_end_exits()
 
@@ -118,7 +119,7 @@ exit:                                             ; preds = %for.exit2, %for.exi
 ; CHECK-NEXT: call void @bar(i32 [[PN3]])
 
 ; CHECK-LABEL: dbg.exit:
-; CHECK-NEXT: #dbg_value(i32 poison, [[VAR3:![0-9]+]], !DIExpression(),
+; CHECK-NEXT: #dbg_value(i32 %add, [[VAR3:![0-9]+]], !DIExpression(),
 
 define void @dead_end_exits() !dbg !18 {
 entry:
