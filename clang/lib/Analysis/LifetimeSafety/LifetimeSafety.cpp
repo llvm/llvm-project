@@ -89,7 +89,7 @@ void LifetimeSafetyAnalysis::run() {
       Cfg, AC, *FactMgr, Factory.OriginMapFactory, Factory.LoanSetFactory);
 
   LiveOrigins = std::make_unique<LiveOriginsAnalysis>(
-      Cfg, AC, *FactMgr, Factory.LivenessMapFactory);
+      Cfg, AC, *FactMgr, Factory.LivenessMapFactory, *LoanPropagation);
 
   MovedLoans = std::make_unique<MovedLoansAnalysis>(
       Cfg, AC, *FactMgr, *LoanPropagation, *LiveOrigins, FactMgr->getLoanMgr(),

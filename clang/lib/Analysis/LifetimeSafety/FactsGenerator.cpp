@@ -292,11 +292,21 @@ void FactsGenerator::VisitCXXMemberCallExpr(const CXXMemberCallExpr *MCE) {
   }
   // `a.operator=(b)` is `a = b`. For `p->operator=(b)` the object is `*p`.
   if (const auto *ME = dyn_cast<MemberExpr>(MCE->getCallee());
-      ME && !ME->isArrow() &&
-      MCE->getMethodDecl()->getOverloadedOperator() == OO_Equal &&
-      handleAssignmentOperatorCall(MCE, MCE->getImplicitObjectArgument(),
-                                   MCE->getArg(0)))
-    return;
+      ME && MCE->getMethodDecl()->getOverloadedOperator() == OO_Equal) {
+    if (!ME->isArrow()) {
+      if (handleAssignmentOperatorCall(MCE, MCE->getImplicitObjectArgument(),
+                                       MCE->getArg(0)))
+        return;
+    } else if (ModelIndirectStores &&
+               assignmentPropagatesOrigins(MCE, MCE->getObjectType())) {
+      // The storage of `*p` is what `p` points to.
+      const Expr *Ptr = MCE->getImplicitObjectArgument();
+      handleAccess(Ptr);
+      handleDynamicStore(MCE, getOriginsList(*Ptr), readValue(MCE->getArg(0)),
+                         MCE->getObjectType());
+      return;
+    }
+  }
   handleFunctionCall(MCE, /*IsGslConstruction=*/false);
 }
 
@@ -479,21 +489,21 @@ void FactsGenerator::handleAssignment(const Expr *TargetExpr,
   LHSExpr = ignoreParensAndImpCasts(LHSExpr);
   handleAccess(LHSExpr);
   OriginList *RHSList = readValue(RHSExpr);
-  OriginList *LHSList = nullptr;
 
-  if (const auto *DRE_LHS = dyn_cast<DeclRefExpr>(LHSExpr)) {
-    LHSList = getOriginsList(*DRE_LHS);
-    assert(LHSList && "LHS is a DRE and should have an origin list");
-  }
-  // Handle assignment to member fields (e.g., `this->view = s` or `view = s`).
-  // This enables detection of dangling fields when local values escape to
-  // fields.
-  if (const auto *ME_LHS = dyn_cast<MemberExpr>(LHSExpr)) {
-    LHSList = getOriginsList(*ME_LHS);
-    assert(LHSList && "LHS is a MemberExpr and should have an origin list");
-  }
-  if (!LHSList)
+  // Handle assignment to variables and member fields (e.g., `this->view = s`
+  // or `view = s`). This enables detection of dangling fields when local values
+  // escape to fields.
+  if (!isa<DeclRefExpr, MemberExpr>(LHSExpr)) {
+    // The storage written is only known from the loans of the LHS, e.g., for
+    // `*p` or `c ? x : y`, so the store is routed during loan propagation.
+    if (ModelIndirectStores)
+      handleDynamicStore(TargetExpr, getOriginsList(*LHSExpr), RHSList,
+                         LHSExpr->getType());
     return;
+  }
+  OriginList *LHSList = getOriginsList(*LHSExpr);
+  assert(LHSList &&
+         "LHS is a DRE or MemberExpr and should have an origin list");
 
   if (!RHSList) {
     // RHS has no tracked origins (e.g., assigning a callable without origins
@@ -513,6 +523,31 @@ void FactsGenerator::handleAssignment(const Expr *TargetExpr,
   if (IsCMode)
     LHSList = LHSList->peelOuterOrigin();
   flow(getOriginsList(*TargetExpr), LHSList, /*Kill=*/true);
+}
+
+void FactsGenerator::handleDynamicStore(const Expr *TargetExpr,
+                                        OriginList *LHSStorage,
+                                        OriginList *RHSList,
+                                        QualType DestType) {
+  if (!RHSList || !LHSStorage ||
+      LHSStorage->getLength() != RHSList->getLength() + 1)
+    return;
+  CurrentBlockFacts.push_back(FactMgr.createFact<DynamicStoreFact>(
+      LHSStorage->getOuterOriginID(), RHSList, DestType));
+  // The result is the LHS, or its value, e.g., in C or for an `operator=`
+  // returning by value.
+  OriginList *Result = getOriginsList(*TargetExpr);
+  if (!Result)
+    return;
+  if (TargetExpr->isGLValue() &&
+      Result->getLength() == LHSStorage->getLength()) {
+    CurrentBlockFacts.push_back(FactMgr.createFact<OriginFlowFact>(
+        Result->getOuterOriginID(), LHSStorage->getOuterOriginID(),
+        /*KillDest=*/true));
+    flow(Result->peelOuterOrigin(), RHSList, /*Kill=*/true);
+  } else if (Result->getLength() == RHSList->getLength()) {
+    flow(Result, RHSList, /*Kill=*/true);
+  }
 }
 
 void FactsGenerator::handlePointerArithmetic(const BinaryOperator *BO) {
@@ -566,7 +601,6 @@ void FactsGenerator::VisitBinaryOperator(const BinaryOperator *BO) {
     handlePointerArithmetic(BO);
   if (BO->isAssignmentOp())
     handleAssignment(BO, BO->getLHS(), BO->getRHS());
-  // TODO: Propagate origins for assignments through a dereference (`*p = q`).
 }
 
 static const CFGBlock *findPredBlockForExpr(const CFGBlock *MergeBlock,
@@ -612,33 +646,32 @@ void FactsGenerator::VisitAbstractConditionalOperator(
          FBPred);
 }
 
+bool FactsGenerator::assignmentPropagatesOrigins(const CallExpr *CE,
+                                                 QualType ObjTy) {
+  if (!hasOrigins(ObjTy))
+    return false;
+  // Pointer-like types: assignment inherently propagates origins.
+  if (ObjTy->isPointerOrReferenceType() || isGslPointerType(ObjTy) ||
+      isGslOwnerType(ObjTy))
+    return true;
+  // Standard library callable wrappers (e.g., std::function) can propagate
+  // the stored lambda's origins.
+  if (const auto *RD = ObjTy->getAsCXXRecordDecl();
+      RD && isStdCallableWrapperType(RD))
+    return true;
+  // Other tracked types: only defaulted operator= propagates origins.
+  // User-defined operator= has opaque semantics, so don't handle them now.
+  const auto *MD = dyn_cast_or_null<CXXMethodDecl>(CE->getDirectCallee());
+  return MD && MD->isDefaulted();
+}
+
 bool FactsGenerator::handleAssignmentOperatorCall(const CallExpr *CE,
                                                   const Expr *LHSExpr,
                                                   const Expr *RHSExpr) {
-  QualType LHSTy = LHSExpr->getType();
-  if (!hasOrigins(LHSTy))
+  if (!assignmentPropagatesOrigins(CE, LHSExpr->getType()))
     return false;
-  // Pointer-like types: assignment inherently propagates origins.
-  if (LHSTy->isPointerOrReferenceType() || isGslPointerType(LHSTy) ||
-      isGslOwnerType(LHSTy)) {
-    handleAssignment(CE, LHSExpr, RHSExpr);
-    return true;
-  }
-  // Standard library callable wrappers (e.g., std::function) can propagate
-  // the stored lambda's origins.
-  if (const auto *RD = LHSTy->getAsCXXRecordDecl();
-      RD && isStdCallableWrapperType(RD)) {
-    handleAssignment(CE, LHSExpr, RHSExpr);
-    return true;
-  }
-  // Other tracked types: only defaulted operator= propagates origins.
-  // User-defined operator= has opaque semantics, so don't handle them now.
-  if (const auto *MD = dyn_cast_or_null<CXXMethodDecl>(CE->getDirectCallee());
-      MD && MD->isDefaulted()) {
-    handleAssignment(CE, LHSExpr, RHSExpr);
-    return true;
-  }
-  return false;
+  handleAssignment(CE, LHSExpr, RHSExpr);
+  return true;
 }
 
 void FactsGenerator::VisitCXXOperatorCallExpr(const CXXOperatorCallExpr *OCE) {
@@ -1167,6 +1200,14 @@ void FactsGenerator::handleLifetimeCaptureBy(const FunctionDecl *FD,
       OriginList *Dest = readValue(CapturedByArg);
       if (!Dest)
         continue;
+      // A pointer capturer holds the loans of the storage it points to, which
+      // is what holds the captured value.
+      QualType CapturerType = CapturedByArg->getType();
+      if (ModelIndirectStores && CapturerType->isPointerType() &&
+          hasOrigins(CapturerType->getPointeeType()))
+        CurrentBlockFacts.push_back(FactMgr.createFact<DynamicStoreFact>(
+            Dest->getOuterOriginID(), CapturedOriginList,
+            CapturerType->getPointeeType()));
       // KillDest=false because we cannot know if previous captures are being
       // replaced or accumulated. Multiple successive captures into the same
       // destination must all be tracked, so captured lifetimes are always

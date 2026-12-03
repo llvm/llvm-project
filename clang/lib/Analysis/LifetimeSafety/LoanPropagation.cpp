@@ -8,8 +8,10 @@
 #include <algorithm>
 #include <cassert>
 #include <memory>
+#include <optional>
 
 #include "Dataflow.h"
+#include "clang/AST/Decl.h"
 #include "clang/AST/Expr.h"
 #include "clang/Analysis/Analyses/LifetimeSafety/Facts.h"
 #include "clang/Analysis/Analyses/LifetimeSafety/LoanPropagation.h"
@@ -21,6 +23,7 @@
 #include "clang/Basic/LLVM.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/ImmutableList.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Support/raw_ostream.h"
@@ -146,6 +149,21 @@ public:
     return setLoans(In, F.getKilledOrigin(), LoanSetFactory.getEmptySet());
   }
 
+  /// Adds the stored value to the loans of each variable the left-hand side
+  /// may name, as a flow on each path would.
+  Lattice transfer(Lattice In, const DynamicStoreFact &F) {
+    Lattice Out = In;
+    for (const OriginList *Target :
+         resolveDynamicStore(F, getLoans(In, F.getDestStorageOrigin())))
+      forEachOriginPair(
+          Target, F.getSrcOrigins(), [&](OriginID DestOID, OriginID SrcOID) {
+            Out = setLoans(Out, DestOID,
+                           utils::join(getLoans(Out, DestOID),
+                                       getLoans(In, SrcOID), LoanSetFactory));
+          });
+    return Out;
+  }
+
   Lattice transfer(Lattice In, const ExpireFact &F) {
     if (auto OID = F.getOriginID())
       return setLoans(In, *OID, LoanSetFactory.getEmptySet());
@@ -154,6 +172,14 @@ public:
 
   LoanSet getLoans(OriginID OID, ProgramPoint P) const {
     return getLoans(getState(P), OID);
+  }
+
+  /// A store only writes the origins of variables, never the origin naming its
+  /// storage, so the state after \p F still holds the loans of its left-hand
+  /// side from before it.
+  llvm::SmallVector<const OriginList *, 2>
+  getDynamicStoreTargets(const DynamicStoreFact &F) const {
+    return resolveDynamicStore(F, getLoans(F.getDestStorageOrigin(), &F));
   }
 
   llvm::SmallVector<OriginID> buildOriginFlowChain(ProgramPoint StartPoint,
@@ -305,8 +331,8 @@ private:
   ///
   /// This procedure operates strictly within a single Block. Starting from
   /// \p ScanFrom, or from the last fact of the Block if it is null, it traces
-  /// backwards through OriginFlowFacts to identify the sequence of origins
-  /// through which the loan flowed.
+  /// backwards through OriginFlowFacts and DynamicStoreFacts to identify the
+  /// sequence of origins through which the loan flowed.
   ///
   /// Returns (chain, true) if the target loan origin is found during the
   /// traversal, otherwise returns (chain, false).
@@ -327,19 +353,47 @@ private:
         if (IF->getLoanID() == TargetLoan && IF->getOriginID() == CurrOID)
           return {OriginFlowChain, true};
 
-      const auto *OFF = F->getAs<OriginFlowFact>();
-      if (!OFF || OFF->getDestOriginID() != CurrOID)
+      // The origin whose loans flowed into CurrOID at F, if any.
+      std::optional<OriginID> SrcOID;
+      if (const auto *OFF = F->getAs<OriginFlowFact>()) {
+        if (OFF->getDestOriginID() == CurrOID)
+          SrcOID = OFF->getSrcOriginID();
+      } else if (const auto *DSF = F->getAs<DynamicStoreFact>()) {
+        for (const OriginList *Target : getDynamicStoreTargets(*DSF))
+          forEachOriginPair(Target, DSF->getSrcOrigins(),
+                            [&](OriginID D, OriginID S) {
+                              if (D == CurrOID)
+                                SrcOID = S;
+                            });
+      }
+      if (!SrcOID || !getLoans(*SrcOID, F).contains(TargetLoan))
         continue;
 
-      const OriginID SrcOriginID = OFF->getSrcOriginID();
-      if (!getLoans(SrcOriginID, OFF).contains(TargetLoan))
-        continue;
-
-      OriginFlowChain.push_back(SrcOriginID);
-      CurrOID = SrcOriginID;
+      OriginFlowChain.push_back(*SrcOID);
+      CurrOID = *SrcOID;
     }
 
     return {OriginFlowChain, false};
+  }
+
+  /// Returns the origins of the variables \p F may write, named by
+  /// \p DestLoans, the loans of the lvalue it writes. A store into anything
+  /// other than a whole variable (a field, a temporary, the heap, a parameter's
+  /// pointee) is not modeled.
+  llvm::SmallVector<const OriginList *, 2>
+  resolveDynamicStore(const DynamicStoreFact &F,
+                      const LoanSet &DestLoans) const {
+    llvm::SmallVector<const OriginList *, 2> Targets;
+    for (LoanID LID : DestLoans) {
+      const ValueDecl *VD = F.getWrittenVariable(
+          FactMgr.getLoanMgr().getLoan(LID)->getAccessPath());
+      if (!VD)
+        continue;
+      if (const OriginList *Target = FactMgr.getOriginMgr().getList(VD);
+          Target && !llvm::is_contained(Targets, Target))
+        Targets.push_back(Target);
+    }
+    return Targets;
   }
 
   OriginLoanMap::Factory &OriginLoanMapFactory;
@@ -367,6 +421,12 @@ LoanPropagationAnalysis::~LoanPropagationAnalysis() = default;
 
 LoanSet LoanPropagationAnalysis::getLoans(OriginID OID, ProgramPoint P) const {
   return PImpl->getLoans(OID, P);
+}
+
+llvm::SmallVector<const OriginList *, 2>
+LoanPropagationAnalysis::getDynamicStoreTargets(
+    const DynamicStoreFact &F) const {
+  return PImpl->getDynamicStoreTargets(F);
 }
 
 llvm::SmallVector<OriginID> LoanPropagationAnalysis::buildOriginFlowChain(

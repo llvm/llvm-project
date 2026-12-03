@@ -9,6 +9,7 @@
 #include "clang/Analysis/Analyses/LifetimeSafety/LiveOrigins.h"
 #include "Dataflow.h"
 #include "clang/Analysis/Analyses/LifetimeSafety/Facts.h"
+#include "clang/Analysis/Analyses/LifetimeSafety/LoanPropagation.h"
 #include "llvm/Support/ErrorHandling.h"
 
 namespace clang::lifetimes::internal {
@@ -83,8 +84,8 @@ class AnalysisImpl
 
 public:
   AnalysisImpl(const CFG &C, AnalysisDeclContext &AC, FactManager &F,
-               LivenessMap::Factory &SF)
-      : DataflowAnalysis(C, AC, F), FactMgr(F), Factory(SF),
+               LivenessMap::Factory &SF, const LoanPropagationAnalysis &LPA)
+      : DataflowAnalysis(C, AC, F), FactMgr(F), Factory(SF), LPA(LPA),
         PersistentOrigins(F.getPersistentOrigins()) {}
   using DataflowAnalysis<AnalysisImpl, Lattice, Direction::Backward>::transfer;
 
@@ -96,12 +97,12 @@ public:
 
   /// An origin referenced from a single block need not be live outside it.
   ///
-  /// Loans only ever enter an origin through an `IssueFact` or an
-  /// `OriginFlowFact` naming it as the destination, and both would make the
-  /// origin persistent if they lived in another block. So a block-local origin
-  /// holds no loans anywhere outside its own block, and every consumer of
-  /// liveness intersects it with the origin's loans. Dropping these here keeps
-  /// them out of the joins and out of the block-entry state comparison.
+  /// Loans only ever enter an origin through an `IssueFact`, an
+  /// `OriginFlowFact` or a `DynamicStoreFact` writing it, and each would make
+  /// the origin persistent if it lived in another block. So a block-local
+  /// origin holds no loans anywhere outside its own block, and every consumer
+  /// of liveness intersects it with the origin's loans. Dropping these here
+  /// keeps them out of the joins and out of the block-entry state comparison.
   Lattice transferAtBlockExit(Lattice L) {
     return Lattice(L.Persistent, Factory.getEmptyMap());
   }
@@ -196,6 +197,22 @@ public:
     return removeLive(In, F.getKilledOrigin());
   }
 
+  /// Like a merging OriginFlow into each variable the store may write. The
+  /// stored value may reach each of them only on some paths.
+  Lattice transfer(Lattice In, const DynamicStoreFact &F) {
+    Lattice Out = In;
+    for (const OriginList *Target : LPA.getDynamicStoreTargets(F))
+      forEachOriginPair(
+          Target, F.getSrcOrigins(), [&](OriginID DestOID, OriginID SrcOID) {
+            const LivenessInfo *DestInfo = lookupLive(In, DestOID);
+            if (DestInfo && !lookupLive(Out, SrcOID))
+              Out = addLive(
+                  Out, SrcOID,
+                  LivenessInfo(DestInfo->CausingFact, LivenessKind::Maybe));
+          });
+    return Out;
+  }
+
   Lattice transfer(Lattice In, const ExpireFact &F) {
     if (auto OID = F.getOriginID())
       return removeLive(In, *OID);
@@ -244,6 +261,7 @@ private:
 
   FactManager &FactMgr;
   LivenessMap::Factory &Factory;
+  const LoanPropagationAnalysis &LPA;
   /// Origins referenced from more than one basic block; see
   /// `FactManager::getPersistentOrigins`.
   const llvm::BitVector &PersistentOrigins;
@@ -257,8 +275,9 @@ class LiveOriginsAnalysis::Impl final : public AnalysisImpl {
 
 LiveOriginsAnalysis::LiveOriginsAnalysis(const CFG &C, AnalysisDeclContext &AC,
                                          FactManager &F,
-                                         LivenessMap::Factory &SF)
-    : PImpl(std::make_unique<Impl>(C, AC, F, SF)) {
+                                         LivenessMap::Factory &SF,
+                                         const LoanPropagationAnalysis &LPA)
+    : PImpl(std::make_unique<Impl>(C, AC, F, SF, LPA)) {
   PImpl->run();
 }
 

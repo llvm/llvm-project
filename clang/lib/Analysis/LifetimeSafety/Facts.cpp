@@ -14,6 +14,19 @@
 
 namespace clang::lifetimes::internal {
 
+/// Returns the variable \p AP names as a whole, or nullptr.
+static const ValueDecl *getWholeVariable(const AccessPath &AP) {
+  return AP.getElements().empty() ? AP.getAsValueDecl() : nullptr;
+}
+
+const ValueDecl *
+DynamicStoreFact::getWrittenVariable(const AccessPath &AP) const {
+  const ValueDecl *VD = getWholeVariable(AP);
+  return VD && VD->getType().getCanonicalType().getUnqualifiedType() == DestType
+             ? VD
+             : nullptr;
+}
+
 void FactManager::computePersistentOrigins(const CFG &Cfg) {
   llvm::TimeTraceScope TimeProfile("ComputePersistentOrigins");
 
@@ -21,6 +34,7 @@ void FactManager::computePersistentOrigins(const CFG &Cfg) {
   PersistentOrigins.resize(NumOrigins);
   llvm::SmallVector<const CFGBlock *> OriginToFirstSeenBlock(NumOrigins,
                                                              nullptr);
+  bool HasDynamicStores = false;
   for (const CFGBlock *B : Cfg) {
     for (const Fact *F : getFacts(B)) {
       auto CheckOrigin = [&](OriginID OID) {
@@ -53,6 +67,15 @@ void FactManager::computePersistentOrigins(const CFG &Cfg) {
       case Fact::Kind::KillOrigin:
         CheckOrigin(F->getAs<KillOriginFact>()->getKilledOrigin());
         break;
+      case Fact::Kind::DynamicStore: {
+        const auto *DSF = F->getAs<DynamicStoreFact>();
+        HasDynamicStores = true;
+        CheckOrigin(DSF->getDestStorageOrigin());
+        for (const OriginList *Cur = DSF->getSrcOrigins(); Cur;
+             Cur = Cur->peelOuterOrigin())
+          CheckOrigin(Cur->getOuterOriginID());
+        break;
+      }
       case Fact::Kind::OriginEscapes:
         // An escaping origin is read at the exit block but defined earlier, so
         // it spans blocks and must participate in joins.
@@ -68,6 +91,16 @@ void FactManager::computePersistentOrigins(const CFG &Cfg) {
       }
     }
   }
+  if (!HasDynamicStores)
+    return;
+  // A dynamic store writes the variables named by the loans of its left-hand
+  // side, which may be in a different block from every other mention of the
+  // variable. Every borrowed variable may be such a target.
+  for (const Loan *L : LoanMgr.getLoans())
+    if (const ValueDecl *VD = getWholeVariable(L->getAccessPath()))
+      for (const OriginList *Cur = OriginMgr.getList(VD); Cur;
+           Cur = Cur->peelOuterOrigin())
+        PersistentOrigins.set(Cur->getOuterOriginID().Value);
 }
 
 void Fact::dump(llvm::raw_ostream &OS, const LoanManager &,
@@ -205,6 +238,21 @@ void KillOriginFact::dump(llvm::raw_ostream &OS, const LoanManager &,
                           const LoanPropagationAnalysis *) const {
   OS << "KillOrigin (";
   OM.dump(getKilledOrigin(), OS);
+  OS << ")\n";
+}
+
+void DynamicStoreFact::dump(llvm::raw_ostream &OS, const LoanManager &,
+                            const OriginManager &OM,
+                            const LoanPropagationAnalysis *) const {
+  OS << "DynamicStore (Into: ";
+  OM.dump(getDestStorageOrigin(), OS);
+  OS << ", Stored: ";
+  for (const OriginList *Cur = getSrcOrigins(); Cur;
+       Cur = Cur->peelOuterOrigin()) {
+    if (Cur != getSrcOrigins())
+      OS << ", ";
+    OM.dump(Cur->getOuterOriginID(), OS);
+  }
   OS << ")\n";
 }
 

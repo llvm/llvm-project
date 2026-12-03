@@ -129,6 +129,14 @@ private:
   OriginList *InnerList = nullptr;
 };
 
+/// Calls \p Fn with the origins of \p Dst and \p Src at each level of
+/// indirection both have, outermost first.
+template <typename FnT>
+void forEachOriginPair(const OriginList *Dst, const OriginList *Src, FnT Fn) {
+  for (; Dst && Src; Dst = Dst->peelOuterOrigin(), Src = Src->peelOuterOrigin())
+    Fn(Dst->getOuterOriginID(), Src->getOuterOriginID());
+}
+
 bool doesDeclHaveStorage(const ValueDecl *D);
 
 /// Manages the creation, storage, and retrieval of origins for pointer-like
@@ -144,6 +152,9 @@ public:
   ///
   /// \returns The OriginList, or nullptr if the type is not pointer-like.
   OriginList *getOrCreateList(const ValueDecl *D);
+
+  /// Returns the OriginList of \p D if one was created, or nullptr.
+  OriginList *getList(const ValueDecl *D) const { return DeclToList.lookup(D); }
 
   /// Gets or creates the OriginList for a given Expr.
   ///

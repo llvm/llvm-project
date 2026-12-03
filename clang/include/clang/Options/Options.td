@@ -2172,6 +2172,16 @@ defm lifetime_safety_tu_analysis
                             "end, analyzing functions in call graph post-order "
                             "to best propagate inferred annotations">>;
 
+defm lifetime_safety_indirect_stores
+    : BoolFOption<"experimental-lifetime-safety-indirect-stores",
+                  LangOpts<"EnableLifetimeSafetyIndirectStores">, DefaultFalse,
+                  PosFlag<SetTrue, [], [CC1Option], "Enable">,
+                  NegFlag<SetFalse, [], [CC1Option], "Disable">,
+                  BothFlags<[], [CC1Option],
+                            " lifetime safety modeling of stores through "
+                            "lvalues that are not variables or members, e.g., "
+                            "`*p = q`">>;
+
 defm addrsig : BoolFOption<"addrsig",
   CodeGenOpts<"Addrsig">, DefaultFalse,
   PosFlag<SetTrue, [], [ClangOption, CC1Option], "Emit">,

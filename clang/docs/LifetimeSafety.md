@@ -684,6 +684,30 @@ the field itself, for example by storing an owned object (e.g., `std::string`)
 or ensuring the borrowed object (e.g., one passed by `const&`) has a
 sufficient lifetime.
 
+### Stores Through Pointers
+
+By default, a store is only tracked when its left-hand side names a variable or
+a member, so a store such as `*pp = &local` or
+`(c ? p : q) = &local` is not seen. The experimental
+`-fexperimental-lifetime-safety-indirect-stores` cc1 flag tracks such stores
+into the local or global variables the left-hand side may designate. The stored
+pointer is added to what those variables may point to. Their previous values
+are never discarded, even when the store surely overwrites them, so a variable
+may be reported after it was overwritten.
+
+```c++
+void f() {
+  int a = 0;
+  int *p = &a;
+  int **pp = &p;
+  {
+    int local = 0;
+    *pp = &local; // warning: 'local' does not live long enough
+  }
+  use(*p);
+}
+```
+
 ## Performance
 
 Lifetime analysis relies on Clang's CFG (Control Flow Graph). For functions
