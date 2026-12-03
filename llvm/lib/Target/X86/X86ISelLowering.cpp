@@ -32481,16 +32481,17 @@ static SDValue LowerFunnelShift(SDValue Op, const X86Subtarget &Subtarget,
     if (IsCst && EltSizeInBits == 16)
       return SDValue();
 
-    unsigned ShiftOpc = IsFSHR ? ISD::SRL : ISD::SHL;
-    MVT ExtSVT = MVT::getIntegerVT(2 * EltSizeInBits);
-    MVT ExtVT = MVT::getVectorVT(ExtSVT, NumElts / 2);
-
     // Split 256-bit integers on XOP/pre-AVX2 targets.
     // Split 512-bit integers on non 512-bit BWI targets.
     bool SplitOp =
         (VT.is256BitVector() && ((Subtarget.hasXOP() && EltSizeInBits < 16) ||
                                  !Subtarget.hasAVX2())) ||
         (VT.is512BitVector() && !Subtarget.useBWIRegs() && EltSizeInBits < 32);
+
+    // ExtVT should match the final vector width to check scalar shift legality.
+    unsigned ShiftOpc = IsFSHR ? ISD::SRL : ISD::SHL;
+    MVT ExtSVT = MVT::getIntegerVT(2 * EltSizeInBits);
+    MVT ExtVT = MVT::getVectorVT(ExtSVT, NumElts / (SplitOp ? 4 : 2));
 
     // Attempt to fold scalar shift as unpack(y,x) << zext(splat(z))
     if (supportedVectorShiftWithBaseAmnt(ExtVT, Subtarget, ShiftOpc)) {
@@ -54349,53 +54350,6 @@ static SDValue combineAnd(SDNode *N, SelectionDAG &DAG,
     SDValue Op(N, 0);
     if (SDValue Res = combineX86ShufflesRecursively(Op, DAG, Subtarget))
       return Res;
-
-    // If either operand is a constant mask, then only the elements that aren't
-    // zero are actually demanded by the other operand.
-    auto GetDemandedMasks = [&](SDValue Op) {
-      APInt UndefElts;
-      SmallVector<APInt> EltBits;
-      int NumElts = VT.getVectorNumElements();
-      int EltSizeInBits = VT.getScalarSizeInBits();
-      APInt DemandedBits = APInt::getAllOnes(EltSizeInBits);
-      APInt DemandedElts = APInt::getAllOnes(NumElts);
-      if (getTargetConstantBitsFromNode(Op, EltSizeInBits, UndefElts,
-                                        EltBits)) {
-        DemandedBits.clearAllBits();
-        DemandedElts.clearAllBits();
-        for (int I = 0; I != NumElts; ++I) {
-          if (UndefElts[I]) {
-            // We can't assume an undef src element gives an undef dst - the
-            // other src might be zero.
-            DemandedBits.setAllBits();
-            DemandedElts.setBit(I);
-          } else if (!EltBits[I].isZero()) {
-            DemandedBits |= EltBits[I];
-            DemandedElts.setBit(I);
-          }
-        }
-      }
-      return std::make_pair(DemandedBits, DemandedElts);
-    };
-    APInt Bits0, Elts0;
-    APInt Bits1, Elts1;
-    std::tie(Bits0, Elts0) = GetDemandedMasks(N1);
-    std::tie(Bits1, Elts1) = GetDemandedMasks(N0);
-
-    if (TLI.SimplifyDemandedVectorElts(N0, Elts0, DCI) ||
-        TLI.SimplifyDemandedVectorElts(N1, Elts1, DCI) ||
-        TLI.SimplifyDemandedBits(N0, Bits0, Elts0, DCI) ||
-        TLI.SimplifyDemandedBits(N1, Bits1, Elts1, DCI)) {
-      if (N->getOpcode() != ISD::DELETED_NODE)
-        DCI.AddToWorklist(N);
-      return SDValue(N, 0);
-    }
-
-    SDValue NewN0 = TLI.SimplifyMultipleUseDemandedBits(N0, Bits0, Elts0, DAG);
-    SDValue NewN1 = TLI.SimplifyMultipleUseDemandedBits(N1, Bits1, Elts1, DAG);
-    if (NewN0 || NewN1)
-      return DAG.getNode(ISD::AND, dl, VT, NewN0 ? NewN0 : N0,
-                         NewN1 ? NewN1 : N1);
   }
 
   // Attempt to combine a scalar bitmask AND with an extracted shuffle.
