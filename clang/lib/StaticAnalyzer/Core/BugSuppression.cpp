@@ -118,10 +118,8 @@ private:
   }
 
   void addRange(SourceRange R, ArrayRef<StringRef> CheckerNameSpecs) {
-    if (R.isValid()) {
-      Result.push_back(BugSuppression::Suppression{
-          R, {CheckerNameSpecs.begin(), CheckerNameSpecs.end()}});
-    }
+    if (R.isValid())
+      Result.emplace_back(R, CheckerNameSpecs);
   }
 
   CacheInitializer(Suppressions &R) : Result(R) {
