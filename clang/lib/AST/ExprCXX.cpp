@@ -1908,6 +1908,12 @@ TypeTraitExpr::TypeTraitExpr(
       std::holds_alternative<ComparisonCategoryResult>(Value);
   TypeTraitExprBits.IsStringLiteral = std::holds_alternative<APValue>(Value) &&
                                       std::get<APValue>(Value).isLValue();
+  assert((!TypeTraitExprBits.IsStringLiteral ||
+          isa_and_nonnull<StringLiteral>(std::get<APValue>(Value)
+                                             .getLValueBase()
+                                             .dyn_cast<const Expr *>())) &&
+         "expected type trait result to refer to a string literal");
+
   if (TypeTraitExprBits.IsBooleanTypeTrait)
     TypeTraitExprBits.Value = std::get<bool>(Value);
   else {
