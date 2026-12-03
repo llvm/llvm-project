@@ -8819,7 +8819,7 @@ bool AMDGPULegalizerInfo::legalizeIntrinsic(LegalizerHelper &Helper,
   case Intrinsic::amdgcn_wave_id:
     return legalizeArchitectedSGPRRead(MI, B, AMDGPU::TTMP8, 25, 5);
   case Intrinsic::amdgcn_dispatch_index:
-    return legalizeArchitectedSGPRRead(MI, B, AMDGPU::TTMP8, 0, 24);
+    return legalizeArchitectedSGPRRead(MI, B, AMDGPU::TTMP8, 0, 25);
   case Intrinsic::amdgcn_lds_kernel_id:
     return legalizePreloadedArgIntrin(MI, MRI, B,
                                       AMDGPUFunctionArgInfo::LDS_KERNEL_ID);
