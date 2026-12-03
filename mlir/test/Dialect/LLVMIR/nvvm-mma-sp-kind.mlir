@@ -1,7 +1,8 @@
 // RUN: mlir-opt %s -split-input-file | FileCheck %s
 
 // This file contains tests for sparse MMA (mma.sp.sync) operations with KIND variants.
-// The kind::f8f6f4 variant was introduced in PTX ISA 8.7 for sm_90+ architectures.
+// The kind::f8f6f4 variant was introduced in PTX ISA 8.7 for SM 12.x
+// family-specific targets (e.g. sm_120f, sm_120a, sm_121a).
 //
 // Based on PTX ISA documentation:
 // https://docs.nvidia.com/cuda/parallel-thread-execution/#warp-level-matrix-instructions-for-sparse-mma
