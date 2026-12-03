@@ -2503,8 +2503,7 @@ void CodeGenModule::setDLLImportDLLExport(llvm::GlobalValue *GV,
 
 void CodeGenModule::setDLLImportDLLExport(llvm::GlobalValue *GV,
                                           const NamedDecl *D) const {
-  // Local-linkage globals cannot carry a DLL storage class.
-  if (D && D->isExternallyVisible() && !GV->hasLocalLinkage()) {
+  if (D && D->isExternallyVisible()) {
     if (D->hasAttr<DLLImportAttr>())
       GV->setDLLStorageClass(llvm::GlobalVariable::DLLImportStorageClass);
     else if ((D->hasAttr<DLLExportAttr>() ||
@@ -3667,10 +3666,18 @@ void CodeGenModule::setNonAliasAttributes(GlobalDecl GD,
   const Decl *D = GD.getDecl();
   SetCommonAttributes(GD, GO);
 
+  if (D && D->hasAttr<RetainAttr>())
+    addUsedGlobal(GO);
+
+  setSectionAndTargetAttributes(GD, GO);
+}
+
+void CodeGenModule::setSectionAndTargetAttributes(GlobalDecl GD,
+                                                  llvm::GlobalObject *GO) {
+  const Decl *D = GD.getDecl();
+
   if (D) {
     if (auto *GV = dyn_cast<llvm::GlobalVariable>(GO)) {
-      if (D->hasAttr<RetainAttr>())
-        addUsedGlobal(GV);
       if (auto *SA = D->getAttr<PragmaClangBSSSectionAttr>())
         GV->addAttribute("bss-section", SA->getName());
       if (auto *SA = D->getAttr<PragmaClangDataSectionAttr>())
@@ -3682,8 +3689,6 @@ void CodeGenModule::setNonAliasAttributes(GlobalDecl GD,
     }
 
     if (auto *F = dyn_cast<llvm::Function>(GO)) {
-      if (D->hasAttr<RetainAttr>())
-        addUsedGlobal(F);
       if (auto *SA = D->getAttr<PragmaClangTextSectionAttr>())
         if (!D->getAttr<SectionAttr>())
           F->setSection(SA->getName());
@@ -7167,6 +7172,9 @@ void CodeGenModule::EmitGlobalFunctionDefinition(GlobalDecl GD,
     }
     if (!Clone->isDeclaration())
       return;
+    // The clone is not the symbol of the declaration, so it must not get the
+    // symbol properties of the declaration. From here on, `Fn != GV` identifies
+    // the clone.
     Fn = Clone;
   } else {
     // Detect the unusual situation where an inline version is shadowed by a
@@ -7186,22 +7194,25 @@ void CodeGenModule::EmitGlobalFunctionDefinition(GlobalDecl GD,
       }
     }
     setFunctionLinkage(GD, Fn);
+
+    if (getTriple().isOSAIX() && D->isTargetClonesMultiVersion())
+      Fn->setLinkage(llvm::GlobalValue::InternalLinkage);
+
+    // FIXME: this is redundant with part of setFunctionDefinitionAttributes
+    setGVProperties(Fn, GD);
+
+    MaybeHandleStaticInExternC(D, Fn);
+
+    maybeSetTrivialComdat(*D, *Fn);
   }
-
-  if (getTriple().isOSAIX() && D->isTargetClonesMultiVersion())
-    Fn->setLinkage(llvm::GlobalValue::InternalLinkage);
-
-  // FIXME: this is redundant with part of setFunctionDefinitionAttributes
-  setGVProperties(Fn, GD);
-
-  MaybeHandleStaticInExternC(D, Fn);
-
-  maybeSetTrivialComdat(*D, *Fn);
 
   if (!tryEmitCUDADeviceInvalidFunctionBody(GD, Fn))
     CodeGenFunction(*this).GenerateCode(GD, Fn, FI);
 
-  setNonAliasAttributes(GD, Fn);
+  if (Fn != GV)
+    setSectionAndTargetAttributes(GD, Fn);
+  else
+    setNonAliasAttributes(GD, Fn);
 
   bool ShouldAddOptNone = !CodeGenOpts.DisableO0ImplyOptNone &&
                           (CodeGenOpts.OptimizationLevel == 0) &&
@@ -7257,7 +7268,7 @@ void CodeGenModule::EmitGlobalFunctionDefinition(GlobalDecl GD,
     return Attr->DefaultPriority;
   };
 
-  if (!D->isInlineBuiltinDeclaration()) {
+  if (Fn == GV) {
     if (const ConstructorAttr *CA = D->getAttr<ConstructorAttr>())
       AddGlobalCtor(Fn, GetPriority(CA));
     if (const DestructorAttr *DA = D->getAttr<DestructorAttr>())

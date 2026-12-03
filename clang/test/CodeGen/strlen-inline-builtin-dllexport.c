@@ -3,11 +3,10 @@
 // RUN: %clang_cc1 -triple powerpc64-ibm-aix -mdefault-visibility-export-mapping=all -DDLLEXPORT= -emit-llvm -disable-llvm-passes -o - %s | FileCheck %s
 //
 // The `.inline` clone of an inline builtin has internal linkage, so it must
-// not get a DLL storage class even if the declaration is dllexport.
+// not get a DLL storage class even if the declaration is dllexport, dllimport,
+// or exported by default.
 
 typedef __SIZE_TYPE__ size_t;
-
-size_t strlen(const char *s);
 
 extern inline __attribute__((always_inline)) __attribute__((gnu_inline))
 DLLEXPORT size_t strlen(const char *s) {
