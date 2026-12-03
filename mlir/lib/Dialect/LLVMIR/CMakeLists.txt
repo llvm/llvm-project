@@ -54,7 +54,10 @@ add_mlir_dialect_library(MLIRLLVMDialect
   LINK_LIBS
   PRIVATE
   "$<COMPILE_ONLY:MLIRPtrDialect>"
+  "$<COMPILE_ONLY:MLIRTransformUtils>"
   PUBLIC
+  # LLVMMemoryOps.h.inc includes ViewLikeInterface.h.
+  "$<COMPILE_ONLY:MLIRViewLikeInterface>"
   MLIRCallInterfaces
   MLIRControlFlowInterfaces
   MLIRDataLayoutInterfaces
@@ -108,7 +111,11 @@ add_mlir_dialect_library(MLIRNVVMDialect
   Core
   TargetParser
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<COMPILE_ONLY:MLIRConvertToLLVMInterface>"
+  "$<COMPILE_ONLY:MLIRTransformUtils>"
+  PUBLIC
   MLIRIR
   MLIRLLVMDialect
   MLIRGPUDialect
@@ -152,6 +159,7 @@ add_mlir_dialect_library(MLIRROCDLDialect
   LINK_LIBS
   PRIVATE
   "$<COMPILE_ONLY:MLIRGPUBase>"
+  "$<COMPILE_ONLY:MLIRTransformUtils>"
   PUBLIC
   MLIRIR
   MLIRLLVMDialect
