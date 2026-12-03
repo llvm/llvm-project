@@ -452,17 +452,22 @@ void ModuleList::ReplaceEquivalent(
 }
 
 bool ModuleList::AppendIfNeeded(const ModuleSP &new_module, bool notify) {
-  if (new_module) {
+  if (!new_module)
+    return false;
+  {
     std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
     for (const ModuleSP &module_sp : m_modules) {
       if (module_sp.get() == new_module.get())
         return false; // Already in the list
     }
     // Only push module_sp on the list if it wasn't already in there.
-    Append(new_module, notify);
-    return true;
+    AppendImpl(new_module, /*use_notifier=*/false);
   }
-  return false;
+  // Release the mutex before calling the notifier to avoid deadlock (see
+  // AppendImpl).
+  if (notify && m_notifier)
+    m_notifier->NotifyModuleAdded(*this, new_module);
+  return true;
 }
 
 void ModuleList::Append(const ModuleList &module_list) {
