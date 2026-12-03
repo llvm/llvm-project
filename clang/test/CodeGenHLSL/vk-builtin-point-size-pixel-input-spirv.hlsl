@@ -11,8 +11,9 @@
 // RUN: %if spirv-val %{ spirv-val --target-env vulkan1.3 %t/unread.spv %}
 // RUN: %if spirv-val %{ %clang_cc1 -finclude-default-header -triple spirv-pc-vulkan1.3-pixel -hlsl-entry main -O0 -emit-obj -o %t/scalar.spv %t/scalar.hlsl %}
 // RUN: %if spirv-val %{ spirv-val --target-env vulkan1.3 %t/scalar.spv %}
-// RUN: %if spirv-val %{ %clang_cc1 -finclude-default-header -triple spirv-pc-vulkan1.3-library -O3 -emit-obj -o %t/library.spv %t/library.hlsl %}
-// RUN: %if spirv-val %{ spirv-val --target-env vulkan1.3 %t/library.spv %}
+
+// FIXME: spirv-val is disabled for library.hlsl because of
+// https://github.com/llvm/llvm-project/issues/245346.
 
 // A pixel shader PointSize input that optimization removes compiles. The
 // checks establish that PointSize is gone and that the input does not take a
