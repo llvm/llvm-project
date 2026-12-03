@@ -64,9 +64,6 @@ static bool MIIsInTerminatorSequence(const MachineInstr &MI,
     if (MI.isDebugInstr())
       return true;
 
-    if (TII.canOccurTerminatorSequence(MI))
-      return true;
-
     // For GlobalISel, we may have extension instructions for arguments within
     // copy sequences. Allow these.
     switch (MI.getOpcode()) {
@@ -81,7 +78,7 @@ static bool MIIsInTerminatorSequence(const MachineInstr &MI,
     case TargetOpcode::G_EXTRACT:
       return true;
     default:
-      return false;
+      return TII.canOccurInTerminatorSequence(MI);
     }
   }
 

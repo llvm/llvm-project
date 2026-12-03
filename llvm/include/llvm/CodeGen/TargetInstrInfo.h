@@ -179,7 +179,7 @@ public:
 
   /// Returns true if \p MI can occur within a terminator sequence. This is used
   /// to inform how stack protector checks are inserted on function return.
-  virtual bool canOccurTerminatorSequence(const MachineInstr &MI) const {
+  virtual bool canOccurInTerminatorSequence(const MachineInstr &MI) const {
     return false;
   }
 

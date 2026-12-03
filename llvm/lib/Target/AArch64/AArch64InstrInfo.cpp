@@ -1461,7 +1461,7 @@ bool AArch64InstrInfo::isAsCheapAsAMove(const MachineInstr &MI) const {
   }
 }
 
-bool AArch64InstrInfo::canOccurTerminatorSequence(
+bool AArch64InstrInfo::canOccurInTerminatorSequence(
     const MachineInstr &MI) const {
   switch (MI.getOpcode()) {
   case AArch64::MSRpstatesvcrImm1:
