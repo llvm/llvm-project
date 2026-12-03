@@ -9,7 +9,10 @@
 int use_macro() {
   double a(0);
 // CHECK-NOT:  call {{.*}}
-// CHECK:  call double @llvm.fabs.f64(double
+// CHECK:  call i1 @llvm.is.fpclass.f64(double {{.*}}, /* (zero) */ i32 96)
+// CHECK:  call i1 @llvm.is.fpclass.f64(double {{.*}}, /* (nan) */ i32 3)
+// CHECK:  call i1 @llvm.is.fpclass.f64(double {{.*}}, /* (inf) */ i32 516)
+// CHECK:  call i1 @llvm.is.fpclass.f64(double {{.*}}, /* (norm) */ i32 264)
 // CHECK-NOT:  call {{.*}}
 // CHECK:      ret i32 %conv
   return (std::fpclassify(a) != FP_ZERO);
