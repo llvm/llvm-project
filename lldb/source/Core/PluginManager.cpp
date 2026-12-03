@@ -2762,7 +2762,7 @@ llvm::StringRef PluginManager::PluginDomainKindToStr(PluginDomainKind kind) {
 /// This might halt the \p process temporarily and then resume it.
 static llvm::Error SetInstrumentationRuntimeEnabledInProcess(
     Process &process, lldb::InstrumentationRuntimeType irt, bool enable) {
-  // Fast path: Process doesn't need to halted
+  // Fast path: Process doesn't need to be halted
   if (enable || !StateIsRunningState(process.GetState()))
     return process.SetInstrumentationRuntimeEnabled(irt, enable);
 
@@ -2772,18 +2772,18 @@ static llvm::Error SetInstrumentationRuntimeEnabledInProcess(
   // instance) while we are the middle of disabling the plugin which deletes the
   // plugin instance.
 
+  // FIXME: Halting the process and then resuming it below is potentially racy.
+  // `Process::Halt()` will halt but it intentionally doesn't check it stoped
+  // due to our request. It's possible our request to stop might race with some
+  // other legitimate stop event (e.g. a thread crashes, a user breakpoint or
+  // watchpoint is hit). If this happens we might accidentally resume execution
+  // when in fact we should've stopped.
   if (Status halt_error = process.Halt(); halt_error.Fail())
     return llvm::createStringErrorV("failed to halt process {0}: {1}",
                                     process.GetID(), halt_error.AsCString());
 
   llvm::Error error = process.SetInstrumentationRuntimeEnabled(irt, enable);
 
-  // FIXME: It's possible (but very unlikely) that we could hide a breakpoint
-  // firing by always resuming here. The `process.Halt()` call above could race
-  // with a breakpoint firing and so we end up halting not because we requested
-  // it but because a breakpoint fired and it was processed first. This can
-  // happen because `process.Halt()` returns as soon as the process stops
-  // without checking why it stopped.
   if (Status resume_error = process.Resume(); resume_error.Fail())
     error = llvm::joinErrors(
         std::move(error),
