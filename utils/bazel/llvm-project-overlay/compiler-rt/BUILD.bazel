@@ -182,8 +182,9 @@ cc_library(
         ],
     }),
     hdrs = glob(["include/orc_rt/*.h"]),
-    includes = ["include"],
     linkstatic = True,
+    # Workaround duplicate tsan_interface.h with include scanning
+    strip_include_prefix = "include",
     deps = [
         ":orc_rt_common_headers",
     ],
