@@ -879,7 +879,9 @@ static bool operator<(StringRef LHS, const ImpliedExtsEntry &RHS) {
 void RISCVISAInfo::updateImplication() {
   assert(llvm::is_sorted(ImpliedExts) && "Table not sorted by Name");
 
-  // Zce implies Zcmp and Zcmt, except on RV64Y where they conflict with Zcy.
+  // Zce implies Zcmp and Zcmt except on RV64Y (where they conflict with Zcy).
+  // Handle this before the worklist loop so transitive implications (such as
+  // Zcmt -> Zicsr) are expanded automatically.
   if (Exts.count("zce") && (XLen == 32 || !Exts.count("y")))
     for (StringRef Ext : {"zcmp", "zcmt"})
       Exts.try_emplace(Ext.str(), *findDefaultVersion(Ext));
