@@ -911,7 +911,9 @@ xegpu::inferShapeCastSourceLayout(xegpu::DistributeLayoutAttr resLayout,
   SmallVector<SmallVector<int64_t>> splitDimGroups;
   if (xegpu::matchSplitDimExpansion(srcShape, resShape, splitDimGroups)) {
     auto srcLayout = resLayout;
-    for (const auto &dimGroup : splitDimGroups)
+    // Later groups hold higher dims. Collapse from the last one so earlier
+    // groups keep their indices.
+    for (const auto &dimGroup : llvm::reverse(splitDimGroups))
       srcLayout = srcLayout.collapseDims(dimGroup);
 
     return srcLayout;
@@ -977,8 +979,8 @@ xegpu::inferShapeCastResultLayout(xegpu::DistributeLayoutAttr srcLayout,
   SmallVector<SmallVector<int64_t>> splitDimGroups;
   if (xegpu::matchSplitDimExpansion(srcShape, resShape, splitDimGroups)) {
     auto resLayout = srcLayout;
-    // Process source dims from innermost to outermost so that expanding a dim
-    // does not shift the indices of dims not yet processed.
+    // Later groups hold higher dims. Expand from the last one so earlier
+    // dims keep their indices.
     for (int64_t srcIdx = static_cast<int64_t>(splitDimGroups.size()) - 1;
          srcIdx >= 0; --srcIdx) {
       ArrayRef<int64_t> resDims = splitDimGroups[srcIdx];
