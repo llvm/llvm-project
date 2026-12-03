@@ -1419,6 +1419,27 @@ void BitcodeFile::parse() {
       sym = symtab.addUndefined(symName, this, false);
       if (objSym.isWeak())
         sym->deferUndefined = true;
+
+      // Regular COFF objects reference both the unmangled and mangled names
+      // of external ARM64EC functions via weak anti-dependency aliases (see
+      // AArch64MCInstLower). Bitcode only contains the unmangled name, but
+      // ARM64EC archive symbol tables contain only the mangled name. Add the
+      // missing paired reference so the archive is searched under the mangled
+      // name as well.
+      if (symtab.isEC() && objSym.isExecutable() &&
+          symName != "__os_arm64x_check_icall_cfg" &&
+          symName != "__os_arm64x_dispatch_call_no_redirect" &&
+          symName != "__os_arm64x_check_icall") {
+        auto *u = dyn_cast<Undefined>(sym);
+        if (u && !u->weakAlias) {
+          if (std::optional<std::string> mangledName =
+                  getArm64ECMangledFunctionName(symName)) {
+            Symbol *m = symtab.addUndefined(saver.save(*mangledName), this,
+                                            /*overrideLazy=*/false);
+            u->setWeakAlias(m, /*antiDep=*/true);
+          }
+        }
+      }
       // If one LTO object file references (i.e. has an undefined reference to)
       // a symbol with an __imp_ prefix, the LTO compilation itself sees it
       // as unprefixed but with a dllimport attribute instead, and doesn't
