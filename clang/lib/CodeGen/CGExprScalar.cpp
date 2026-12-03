@@ -4209,13 +4209,17 @@ LValue ScalarExprEmitter::EmitCompoundAssignLValue(
   else
     OpInfo.LHS = EmitLoadOfLValue(LHSLV, E->getExprLoc());
 
+  // For an atomic LHS, convert from the wrapped value type; the atomic type
+  // itself is not a scalar type.
+  QualType LHSSrcTy = LHSTy.getAtomicUnqualifiedType();
+
   CodeGenFunction::CGFPOptionsRAII FPOptsRAII(CGF, OpInfo.FPFeatures);
   SourceLocation Loc = E->getExprLoc();
   if (!PromotionTypeLHS.isNull())
-    OpInfo.LHS = EmitScalarConversion(OpInfo.LHS, LHSTy, PromotionTypeLHS,
+    OpInfo.LHS = EmitScalarConversion(OpInfo.LHS, LHSSrcTy, PromotionTypeLHS,
                                       E->getExprLoc());
   else
-    OpInfo.LHS = EmitScalarConversion(OpInfo.LHS, LHSTy,
+    OpInfo.LHS = EmitScalarConversion(OpInfo.LHS, LHSSrcTy,
                                       E->getComputationLHSType(), Loc);
 
   // Expand the binary operator.
@@ -4880,6 +4884,12 @@ Value *ScalarExprEmitter::EmitFixedPointBinOp(const BinOpInfo &op) {
     LHSTy = UnOp->getSubExpr()->getType();
     RHSTy = UnOp->getSubExpr()->getType();
   }
+
+  // Atomic operands are handled using their value type.
+  LHSTy = LHSTy.getAtomicUnqualifiedType();
+  RHSTy = RHSTy.getAtomicUnqualifiedType();
+  ResultTy = ResultTy.getAtomicUnqualifiedType();
+
   ASTContext &Ctx = CGF.getContext();
   Value *LHS = op.LHS;
   Value *RHS = op.RHS;
