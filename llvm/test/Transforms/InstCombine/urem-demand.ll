@@ -4,8 +4,7 @@
 define i32 @low_bits(i32 %x) {
 ; CHECK-LABEL: define i32 @low_bits(
 ; CHECK-SAME: i32 [[X:%.*]]) {
-; CHECK-NEXT:    [[R:%.*]] = urem i32 [[X]], 48
-; CHECK-NEXT:    [[MASK:%.*]] = and i32 [[R]], 15
+; CHECK-NEXT:    [[MASK:%.*]] = and i32 [[X]], 15
 ; CHECK-NEXT:    ret i32 [[MASK]]
 ;
   %r = urem i32 %x, 48
