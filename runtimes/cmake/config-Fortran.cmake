@@ -51,6 +51,22 @@ function (check_fortran_builtins_available)
 endfunction ()
 
 
+# This function is being redefined further below. If it is still called it
+# means a component tried to build a Fortran module but the checks between
+# here and there do not consider do not consider the Fortran toolchain to work.
+function (flang_module_target tgtname)
+  message(FATAL_ERROR 
+   "Building ${tgtname} requires Fortran support, but is disabled\n"
+   "Possible reasons:\n"
+   " * An option that requires Fortran support is explicitly enabled such as LIBOMP_FORTRAN_MODULES=ON or FLANG_RT_FORTRAN_MODULES=ON\n"
+   " * A Fortran compiler has not been made available using CMAKE_Fortran_COMPILER=<path>/flang\n"
+   " * In the initial CMake run Fortran has been found non-working which sets RUNTIMES_FORTRAN_MODULE=OFF\n"
+   " * RUNTIMES_FORTRAN_MODULE=OFF has been set explicitly\n"
+   "Check previous messages"
+  )
+endfunction ()
+
+
 set(RUNTIMES_ENABLE_FORTRAN OFF)
 
 # Targets compiling Fortran sources can depend on this target to ensure toolchain
@@ -68,6 +84,7 @@ if (NOT CMAKE_Fortran_COMPILER)
   # use accept the same flags. Specifically, LLVM adds -Wl,--color-diagnostics
   # which is supported by lld, but the flag is not accepted by ld.bfd used by
   # gfortran's driver.
+  message(STATUS "Fortran support disabled: CMAKE_Fortran_COMPILER is not set")
   return ()
 endif ()
 
