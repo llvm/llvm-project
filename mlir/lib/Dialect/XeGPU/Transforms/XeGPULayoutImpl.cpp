@@ -1367,7 +1367,8 @@ compute2DBlockIOLaneLayout(ArrayRef<int64_t> instShape, int64_t subgroupSize,
 static xegpu::DistributeLayoutAttr
 getSliceParentOnDims(xegpu::SliceAttr sliceLayout,
                      ArrayRef<int64_t> reductionDims) {
-  if (!sliceLayout || sliceLayout.getDims().size() != reductionDims.size())
+  if (!sliceLayout ||
+      sliceLayout.getDims().asArrayRef().size() != reductionDims.size())
     return nullptr;
   xegpu::DistributeLayoutAttr parent = sliceLayout.getParent();
   SmallVector<int64_t> slicedDims(sliceLayout.getDims().asArrayRef());
