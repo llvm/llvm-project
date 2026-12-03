@@ -18,7 +18,6 @@
 #include "TargetInfo/PISATargetInfo.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
-#include "llvm/CodeGen/DeadMachineInstructionElim.h"
 #include "llvm/CodeGen/GlobalISel/IRTranslator.h"
 #include "llvm/CodeGen/GlobalISel/InstructionSelect.h"
 #include "llvm/CodeGen/GlobalISel/Legalizer.h"
@@ -298,7 +297,6 @@ void PISAPassConfig::addPostRegAlloc() {
   if (getOptLevel() != CodeGenOptLevel::None) {
     addPass(createPISAOptimizeSubregAccess());
     addPass(createPISAOptimizeRedundantCopies());
-    addPass(&DeadMachineInstructionElimID);
   }
   addPass(createPISAMarkConvergentNoMerge());
   // The machine block placement pass is able to rearrange blocks in a way that
