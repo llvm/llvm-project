@@ -19,14 +19,12 @@
 
 using namespace llvm;
 
-// The uses of V in use-list order, as "<user>:<operand number>", where <user>
-// is the user's name or, if it has none, its opcode.
-static std::vector<std::string> useListOrder(const Value &V) {
-  std::vector<std::string> Order;
-  for (const Use &U : V.uses()) {
+// The uses of V in use-list order, as (user, operand number) pairs.
+static std::vector<std::pair<Instruction *, unsigned>> useListOrder(Value *V) {
+  std::vector<std::pair<Instruction *, unsigned>> Order;
+  for (const Use &U : V->uses()) {
     auto *I = cast<Instruction>(U.getUser());
-    StringRef Name = I->hasName() ? I->getName() : I->getOpcodeName();
-    Order.push_back((Name + ":" + Twine(U.getOperandNo())).str());
+    Order.push_back({I, U.getOperandNo()});
   }
   return Order;
 }
@@ -36,7 +34,9 @@ namespace {
 // Check that growing the operand list of a User does not change use-list order,
 // on a PHI use list.
 TEST(UseTest, GrowingPHIKeepsUseListOrder) {
-  auto BuildAndGetOrder = [](unsigned NumReserved) {
+  // With 5 reserved operands the PHI never grows. With 1 it grows 4 times:
+  // 1 -> 2 -> 3 -> 4 -> 6.
+  for (unsigned NumReserved : {5, 1}) {
     LLVMContext C;
     Module M("m", C);
     Type *I32 = Type::getInt32Ty(C);
@@ -48,30 +48,34 @@ TEST(UseTest, GrowingPHIKeepsUseListOrder) {
     IRBuilder<> B(BB);
     PHINode *P = B.CreatePHI(I32, NumReserved, "p");
     P->addIncoming(X, BB);
-    B.CreateAdd(X, B.getInt32(1), "a");
+    auto *AddA = cast<Instruction>(B.CreateAdd(X, B.getInt32(1), "a"));
     P->addIncoming(Y, BB);
     P->addIncoming(X, BB);
-    B.CreateAdd(X, B.getInt32(2), "b");
+    auto *AddB = cast<Instruction>(B.CreateAdd(X, B.getInt32(2), "b"));
     P->addIncoming(X, BB);
     P->addIncoming(Y, BB);
-    return std::make_pair(useListOrder(*X), useListOrder(*Y));
-  };
-  // Operands, in the order they're added:
-  // - p: X, Y, X, X, Y
-  // - a: X
-  // - b: X
-  // New uses are added at the front of the use list.
-  std::pair<std::vector<std::string>, std::vector<std::string>> Expected = {
-      {"p:3", "b:0", "p:2", "a:0", "p:0"}, {"p:4", "p:1"}};
-  // With 5 reserved operands the PHI never grows.
-  EXPECT_EQ(BuildAndGetOrder(5), Expected);
-  // With 1 it grows 4 times: 1 -> 2 -> 3 -> 4 -> 6.
-  EXPECT_EQ(BuildAndGetOrder(1), Expected);
+
+    // Operands, in the order they're added:
+    // - p: X, Y, X, X, Y
+    // - a: X
+    // - b: X
+    // New uses are added at the front of the use list.
+    std::vector<std::pair<Instruction *, unsigned>> ExpectedX = {
+        {P, 3}, {AddB, 0}, {P, 2}, {AddA, 0}, {P, 0}};
+
+    std::vector<std::pair<Instruction *, unsigned>> ExpectedY = {{P, 4},
+                                                                 {P, 1}};
+
+    EXPECT_EQ(useListOrder(X), ExpectedX);
+    EXPECT_EQ(useListOrder(Y), ExpectedY);
+  }
 }
 
 // Similar to above, but on a switch instruction.
 TEST(UseTest, GrowingSwitchKeepsUseListOrder) {
-  auto BuildAndGetOrder = [](unsigned NumCases) {
+  // Switch reserves `NumCases + 2`. With 6 the reserved operand list has
+  // capacity 8, so the switch never grows. With 0 it grows as 2 -> 6 -> 18.
+  for (unsigned NumCases : {6, 0}) {
     LLVMContext C;
     Module M("m", C);
     IntegerType *I32 = Type::getInt32Ty(C);
@@ -82,26 +86,28 @@ TEST(UseTest, GrowingSwitchKeepsUseListOrder) {
     BasicBlock *D = BasicBlock::Create(C, "d", F);
     BasicBlock *T = BasicBlock::Create(C, "t", F);
     SwitchInst *SI = SwitchInst::Create(F->getArg(0), D, NumCases, Entry);
+    UncondBrInst *Br;
     for (unsigned I = 0; I != 6; ++I) {
       SI->addCase(ConstantInt::get(I32, I), I % 2 ? D : T);
       if (I == 1)
-        UncondBrInst::Create(T, D);
+        Br = UncondBrInst::Create(T, D);
     }
-    return std::make_pair(useListOrder(*D), useListOrder(*T));
-  };
-  // The first switch operand is the condition, second is the default case.
-  // Then:
-  // - D branched in cases 1, 3, 5, which correspond to operands 3, 5, 7.
-  // - T branched in cases 0, 2, 4, which correspond to operands 2, 4, 6.
-  // So the switch operand list is:
-  // [%arg0 (condition), D (default case), T, D, T, D, T, D]
-  std::pair<std::vector<std::string>, std::vector<std::string>> Expected = {
-      {"switch:7", "switch:5", "switch:3", "switch:1"}, // D
-      {"switch:6", "switch:4", "br:0", "switch:2"}};    // T
-  // With 6 the reserved operand list has capacity 8, so the switch never grows.
-  EXPECT_EQ(BuildAndGetOrder(6), Expected);
-  // Switch reserves `NumCases + 2`, so this grows as 2 -> 6 -> 18.
-  EXPECT_EQ(BuildAndGetOrder(0), Expected);
+
+    // The first switch operand is the condition, second is the default case.
+    // Then:
+    // - D branched in cases 1, 3, 5, which correspond to operands 3, 5, 7.
+    // - T branched in cases 0, 2, 4, which correspond to operands 2, 4, 6.
+    // So the switch operand list is:
+    // [%arg0 (condition), D (default case), T, D, T, D, T, D]
+    std::vector<std::pair<Instruction *, unsigned>> ExpectedD = {
+        {SI, 7}, {SI, 5}, {SI, 3}, {SI, 1}};
+
+    std::vector<std::pair<Instruction *, unsigned>> ExpectedT = {
+        {SI, 6}, {SI, 4}, {Br, 0}, {SI, 2}};
+
+    EXPECT_EQ(useListOrder(D), ExpectedD);
+    EXPECT_EQ(useListOrder(T), ExpectedT);
+  }
 }
 
 TEST(UseTest, sort) {
