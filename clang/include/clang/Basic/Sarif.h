@@ -429,10 +429,8 @@ class SarifUriBase {
   std::string URI;
 
 public:
-  SarifUriBase setURI(llvm::StringRef BaseURI) {
-    URI = BaseURI.str();
-    return *this;
-  }
+  /// Accepts an absolute URI (kept verbatim) or a path (made absolute).
+  static std::optional<SarifUriBase> create(llvm::StringRef PathOrURI);
 
   /// Finds longest matching base URI and returns the relative portion.
   /// Sets ParentId to matched base identifier.

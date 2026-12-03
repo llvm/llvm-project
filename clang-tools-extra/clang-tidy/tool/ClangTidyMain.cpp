@@ -628,37 +628,21 @@ static llvm::IntrusiveRefCntPtr<vfs::OverlayFileSystem> createBaseFS() {
   return BaseFS;
 }
 
-static std::optional<std::string> parseBaseUri(StringRef Value) {
-  if (Value.contains("://")) {
-    if (Value.find_first_of("?#") != StringRef::npos)
-      return std::nullopt;
-    return (Value + (Value.ends_with("/") ? "" : "/")).str();
-  }
-  SmallString<256> Path;
-  sys::fs::expand_tilde(Value, Path);
-  if (sys::fs::make_absolute(Path))
-    return std::nullopt;
-  sys::path::remove_dots(Path, true);
-  return SarifDocumentWriter::fileNameToURI(Path) + "/";
-}
-
-// Paths go through fileNameToURI so they prefix-match artifact URIs; URIs are
-// kept verbatim.
 static std::optional<llvm::StringMap<SarifUriBase>>
 parseBaseUris(const cl::list<std::string> &SarifBaseUri) {
   llvm::StringMap<SarifUriBase> Result;
   for (StringRef BaseUri : SarifBaseUri) {
     auto [Name, Value] = BaseUri.split('=');
-    std::optional<std::string> URI;
+    std::optional<SarifUriBase> Base;
     if (!Name.empty() && !Value.empty() && !Result.contains(Name) &&
         json::isUTF8(BaseUri))
-      URI = parseBaseUri(Value);
-    if (!URI) {
+      Base = SarifUriBase::create(Value);
+    if (!Base) {
       llvm::errs() << "Invalid or duplicate SARIF base URI: " << BaseUri
                    << "\n";
       return std::nullopt;
     }
-    Result[Name] = SarifUriBase().setURI(*URI);
+    Result[Name] = *Base;
   }
   return Result;
 }

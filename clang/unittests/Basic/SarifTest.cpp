@@ -407,8 +407,8 @@ TEST_F(SarifDocumentWriterTest, artifactIndexMatchesArrayPosition) {
 
 TEST(SarifUriBaseTest, remapsToLongestMatchingBase) {
   llvm::StringMap<SarifUriBase> Bases;
-  Bases["ROOT"] = SarifUriBase().setURI("file:///root/");
-  Bases["SRC"] = SarifUriBase().setURI("file:///root/src/");
+  Bases["ROOT"] = *SarifUriBase::create("file:///root/");
+  Bases["SRC"] = *SarifUriBase::create("file:///root/src/");
 
   StringRef Id;
   EXPECT_EQ(

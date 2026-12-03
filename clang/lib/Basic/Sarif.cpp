@@ -22,6 +22,7 @@
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/ConvertUTF.h"
 #include "llvm/Support/ErrorHandling.h"
+#include "llvm/Support/FileSystem.h"
 #include "llvm/Support/JSON.h"
 #include "llvm/Support/Path.h"
 
@@ -210,6 +211,29 @@ createThreadFlowLocation(json::Object &&Location,
                       {"importance", importanceToStr(Importance)}};
 }
 ///  @}
+
+static bool isValidBaseUri(StringRef URI) {
+  StringRef Rest = URI.split("://").second;
+  return Rest.find_first_of("?#") == StringRef::npos && !Rest.contains("//") &&
+         !Rest.contains("/./") && !Rest.contains("/../");
+}
+
+std::optional<SarifUriBase> SarifUriBase::create(StringRef PathOrURI) {
+  SarifUriBase Base;
+  if (PathOrURI.contains("://")) {
+    Base.URI = (PathOrURI + (PathOrURI.ends_with("/") ? "" : "/")).str();
+    if (!isValidBaseUri(Base.URI))
+      return std::nullopt;
+    return Base;
+  }
+  SmallString<256> Path;
+  sys::fs::expand_tilde(PathOrURI, Path);
+  if (sys::fs::make_absolute(Path))
+    return std::nullopt;
+  sys::path::remove_dots(Path, true);
+  Base.URI = SarifDocumentWriter::fileNameToURI(Path) + "/";
+  return Base;
+}
 
 StringRef SarifUriBase::remapUriToBaseUri(
     StringRef FileURI, const llvm::StringMap<SarifUriBase> &OriginalUriBaseIds,
