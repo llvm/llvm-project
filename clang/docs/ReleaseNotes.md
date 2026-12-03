@@ -939,6 +939,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - `-Wunsequenced` now diagnoses unsequenced volatile accesses. This can be
   disabled separately with `-Wno-unsequenced-volatile`.
 
+- `-Wunsafe-buffer-usage-in-libc-call-memory` no longer warns on
+  `memset(&x, val, sizeof(T))` (and `std::addressof(x)`) when `x` has the same
+  canonical unqualified type as `T` (ignoring top-level qualifiers, references,
+  and array element qualifiers).
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
@@ -1422,6 +1427,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   template arguments of emitted entities. (#GH232739)
 
 - Fixed a crash in preprocessor conditionals containing `_Pragma`.
+- Fixed a crash when recovering from a trailing comma in a vectorization width
+  hint, such as `#pragma clang loop vectorize_width(4, )`.
 - Fixed a crash when Microsoft extensions were enabled and an unterminated
   `__identifier` expression reached the end of a preprocessing directive or
   source file. (#GH222310)
@@ -1735,6 +1742,16 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `objc_read_weak`) could falsely match unrelated C library function names
   (such as `read`) via fuzzy builtin matching, and added explicit
   `CStringChecker` modeling for C23 `memset_explicit`.
+
+- Fixed crashes when a macro whose value the analyzer reads, such as `EOF` or
+  `O_NONBLOCK`, is defined as empty or as an integer that does not fit into
+  `int64_t`. (#GH246164)
+  
+- Fixed a regression in the `alpha.unix.PthreadLock` checker, introduced in
+  Clang 11, where a zero return value of the XNU try-lock functions
+  (`lck_mtx_try_lock`, `lck_rw_try_lock_exclusive` and
+  `lck_rw_try_lock_shared`) was treated as a successful acquisition instead of
+  a non-zero one. (#GH246175)
 
 % comment:
 % This is for the Static Analyzer.

@@ -4373,9 +4373,11 @@ InstructionCost VPReplicateRecipe::computeCost(ElementCount VF,
       }
     }
 
+    Type *ResTy = this->getScalarType();
+    if (!ResTy->isVoidTy() && vputils::onlyScalarValuesUsed(this))
+      ResTy = Type::getVoidTy(ResTy->getContext());
     ScalarCost = ScalarCost * VF.getFixedValue() +
-                 Ctx.getScalarizationOverhead(this->getScalarType(),
-                                              to_vector(operands()), VF);
+                 Ctx.getScalarizationOverhead(ResTy, to_vector(operands()), VF);
     // If the recipe is not predicated (i.e. not in a replicate region), return
     // the scalar cost. Otherwise handle predicated cost.
     const VPRegionBlock *ParentRegion = getRegion();
