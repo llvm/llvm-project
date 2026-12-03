@@ -101,15 +101,22 @@ LIBC_INLINE float exp2m1f(float x) {
       // x is +inf or nan
       return x + FPBits::inf().get_val();
     }
+
+    // x is nan with its sign bit set.  It must not reach the comparison and
+    // the conversion to int below.
+    if (xbits.is_nan()) {
+      if (xbits.is_signaling_nan()) {
+        fputil::raise_except_if_required(FE_INVALID);
+        return FPBits::quiet_nan().get_val();
+      }
+      return x;
+    }
   }
 
   if (LIBC_UNLIKELY(x <= -25.0f)) {
     // 2^(-inf) - 1 = -1
     if (xbits.is_inf())
       return -1.0f;
-    // 2^nan - 1 = nan
-    if (xbits.is_nan())
-      return x;
 
 #ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
     int rounding = fputil::quick_get_round();

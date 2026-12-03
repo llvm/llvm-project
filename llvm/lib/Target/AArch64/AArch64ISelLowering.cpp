@@ -15900,7 +15900,9 @@ static SDValue tryToConvertShuffleOfTbl2ToTbl4(SDValue Op,
 
   SmallVector<SDValue, 16> TBLMaskParts(16, SDValue());
   for (unsigned I = 0; I < 16; I++) {
-    if (ShuffleMask[I] < 16)
+    if (ShuffleMask[I] < 0)
+      TBLMaskParts[I] = DAG.getConstant(255, DL, MVT::i32);
+    else if (ShuffleMask[I] < 16)
       TBLMaskParts[I] = Mask1.getOperand(ShuffleMask[I]);
     else {
       auto *C = dyn_cast<ConstantSDNode>(Mask2.getOperand(ShuffleMask[I] - 16));
@@ -17159,9 +17161,28 @@ SDValue AArch64TargetLowering::LowerFixedLengthBuildVectorToSVE(
   if (SDValue Splat = BVN->getSplatValue())
     return Op;
 
+  // Split non-constant vectors wider than 128b into 128b parts and splice them
+  // together to avoid stack materialization.
+  const bool IsWiderThanNEON =
+      VT.getFixedSizeInBits() > AArch64::SVEBitsPerBlock;
+  if (IsWiderThanNEON && !BVN->isConstant()) {
+    ArrayRef Ops(Op->op_begin(), Op->op_end());
+    EVT HalfVT = VT.getHalfNumVectorElementsVT(*DAG.getContext());
+    ArrayRef OpsLo = Ops.take_front(Ops.size() / 2);
+    ArrayRef OpsHi = Ops.drop_front(Ops.size() / 2);
+    SDValue Lo = DAG.getBuildVector(HalfVT, DL, OpsLo);
+    SDValue Hi = DAG.getBuildVector(HalfVT, DL, OpsHi);
+
+    SDValue Pg = getPredicateForFixedLengthVector(DAG, DL, HalfVT);
+    Lo = convertToScalableVector(DAG, ContainerVT, Lo);
+    Hi = convertToScalableVector(DAG, ContainerVT, Hi);
+    Op = DAG.getNode(AArch64ISD::SPLICE, DL, ContainerVT, Pg, Lo, Hi);
+    return convertFromScalableVector(DAG, VT, Op);
+  }
+
   unsigned NumElems = VT.getVectorNumElements();
-  if (!VT.isPow2VectorType() || VT.getFixedSizeInBits() > 128 ||
-      NumElems <= 1 || BVN->isConstant())
+  if (!VT.isPow2VectorType() || IsWiderThanNEON || NumElems <= 1 ||
+      BVN->isConstant())
     return SDValue();
 
   auto IsExtractElt = [](SDValue Op) {
@@ -24167,6 +24188,11 @@ static SDValue trySQDMULHCombine(SDNode *N, SelectionDAG &DAG) {
   if (Mul.getOpcode() != ISD::MUL)
     return SDValue();
 
+  // sqdmulh uses the full product, so the multiply must not wrap.
+  if (DestVT.getScalarSizeInBits() < 2 * ScalarType.getFixedSizeInBits() &&
+      !Mul->getFlags().hasNoSignedWrap())
+    return SDValue();
+
   SDValue SExt0 = Mul.getOperand(0);
   SDValue SExt1 = Mul.getOperand(1);
 
@@ -24186,17 +24212,18 @@ static SDValue trySQDMULHCombine(SDNode *N, SelectionDAG &DAG) {
   SDValue V0 = SExt0.getOperand(0);
   SDValue V1 = SExt1.getOperand(0);
 
-  // Ensure input vectors are extended to legal types
-  if (SExt0Type.getFixedSizeInBits() < 64) {
-    unsigned VecNumElements = SExt0Type.getVectorNumElements();
-    EVT ExtVecVT = MVT::getVectorVT(MVT::getIntegerVT(64 / VecNumElements),
-                                    VecNumElements);
-    V0 = DAG.getNode(ISD::SIGN_EXTEND, DL, ExtVecVT, V0);
-    V1 = DAG.getNode(ISD::SIGN_EXTEND, DL, ExtVecVT, V1);
+  // SQDMULH on wider elements computes a different value, so widen inputs
+  // smaller than 64 bits by adding elements, not by extending them.
+  EVT VT = SExt0Type;
+  if (VT.getFixedSizeInBits() < 64) {
+    VT = MVT::getVectorVT(ScalarType, 64 / ScalarType.getFixedSizeInBits());
+    V0 = DAG.getInsertSubvector(DL, DAG.getUNDEF(VT), V0, 0);
+    V1 = DAG.getInsertSubvector(DL, DAG.getUNDEF(VT), V1, 0);
   }
 
-  SDValue SQDMULH =
-      DAG.getNode(AArch64ISD::SQDMULH, DL, V0.getValueType(), V0, V1);
+  SDValue SQDMULH = DAG.getNode(AArch64ISD::SQDMULH, DL, VT, V0, V1);
+  if (VT != SExt0Type)
+    SQDMULH = DAG.getExtractSubvector(DL, SExt0Type, SQDMULH, 0);
 
   return DAG.getNode(ISD::SIGN_EXTEND, DL, DestVT, SQDMULH);
 }

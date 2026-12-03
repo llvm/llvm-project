@@ -7228,6 +7228,11 @@ void CodeGenModule::EmitGlobalFunctionDefinition(GlobalDecl GD,
 
   SetLLVMFunctionAttributesForDefinition(D, Fn);
 
+  // The clone is created as `alwaysinline`, but the definition can require
+  // `noinline`, e.g. when it is `naked`.
+  if (Fn != GV && Fn->hasFnAttribute(llvm::Attribute::NoInline))
+    Fn->removeFnAttr(llvm::Attribute::AlwaysInline);
+
   // EGPR (R16-R31) requires V3 unwind info on Windows x64 because V1/V2 cannot
   // encode extended register numbers. Check per-function so that `target`
   // attribute and `nounwind`/no-unwind-table functions are respected.

@@ -43,6 +43,7 @@
 #include "llvm/Support/BlockFrequency.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/InstructionCost.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include <cassert>
 #include <cstddef>
 #include <functional>
@@ -73,21 +74,6 @@ class LoopVectorizationCostModel;
 struct VPCostContext;
 
 using VPlanPtr = std::unique_ptr<VPlan>;
-
-/// \enum UncountableExitStyle
-/// Different methods of handling early exits.
-///
-enum class UncountableExitStyle {
-  /// No side effects to worry about, so we can process any uncountable exits
-  /// in the loop and branch either to the middle block if the trip count was
-  /// reached, or an early exitblock to determine which exit was taken.
-  ReadOnly,
-  /// All memory operations other than the load(s) required to determine whether
-  /// an uncountable exit occurre will be masked based on that condition. If an
-  /// uncountable exit is taken, then all lanes before the exiting lane will
-  /// complete, leaving just the final lane to execute in the scalar tail.
-  MaskedHandleExitInScalarLoop,
-};
 
 /// VPBlockBase is the building block of the Hierarchical Control-Flow Graph.
 /// A VPBlockBase can be either a VPBasicBlock or a VPRegionBlock.
@@ -1182,7 +1168,7 @@ public:
   /// Adds metatadata that can be preserved from the original instruction
   /// \p I.
   VPIRMetadata(Instruction &I) {
-    getMetadataToPropagate(&I, Metadata);
+    getMetadataForVectorization(&I, Metadata);
     // Retain the branch weights of terminators. They are used to compute the
     // frequencies with which the blocks of the original loop execute. Also
     // retain !prof on selects.
@@ -2273,7 +2259,7 @@ public:
     if (UV) {
       setUnderlyingValue(UV);
       [[maybe_unused]] SmallVector<std::pair<unsigned, MDNode *>> Metadata;
-      getMetadataToPropagate(UV, Metadata);
+      getMetadataForVectorization(UV, Metadata);
       assert(Metadata.empty() && "unexpected metadata on GEP");
     }
   }

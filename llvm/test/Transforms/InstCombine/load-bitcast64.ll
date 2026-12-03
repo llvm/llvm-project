@@ -91,3 +91,45 @@ entry:
   ret i64 %c
 }
 
+define ptr @load_byte_bitcast_ptr(ptr %x) {
+; CHECK-LABEL: @load_byte_bitcast_ptr(
+; CHECK-NEXT:    [[C:%.*]] = load ptr, ptr [[X:%.*]], align 4
+; CHECK-NEXT:    ret ptr [[C]]
+;
+  %b = load b64, ptr %x
+  %c = bitcast b64 %b to ptr
+  ret ptr %c
+}
+
+define <2 x ptr> @load_byte_vec_bitcast_ptr_vec(ptr %x) {
+; CHECK-LABEL: @load_byte_vec_bitcast_ptr_vec(
+; CHECK-NEXT:    [[C:%.*]] = load <2 x ptr>, ptr [[X:%.*]], align 16
+; CHECK-NEXT:    ret <2 x ptr> [[C]]
+;
+  %b = load <2 x b64>, ptr %x
+  %c = bitcast <2 x b64> %b to <2 x ptr>
+  ret <2 x ptr> %c
+}
+
+define ptr @load_byte_bitcast_ptr_keep(ptr %x, ptr %y) {
+; CHECK-LABEL: @load_byte_bitcast_ptr_keep(
+; CHECK-NEXT:    [[B:%.*]] = load b64, ptr [[X:%.*]], align 4
+; CHECK-NEXT:    store b64 [[B]], ptr [[Y:%.*]], align 4
+; CHECK-NEXT:    [[C:%.*]] = bitcast b64 [[B]] to ptr
+; CHECK-NEXT:    ret ptr [[C]]
+;
+  %b = load b64, ptr %x
+  store b64 %b, ptr %y
+  %c = bitcast b64 %b to ptr
+  ret ptr %c
+}
+
+define b64 @load_ptr_bitcast_byte(ptr %x) {
+; CHECK-LABEL: @load_ptr_bitcast_byte(
+; CHECK-NEXT:    [[C:%.*]] = load b64, ptr [[X:%.*]], align 8
+; CHECK-NEXT:    ret b64 [[C]]
+;
+  %b = load ptr, ptr %x
+  %c = bitcast ptr %b to b64
+  ret b64 %c
+}
