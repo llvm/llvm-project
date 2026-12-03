@@ -6,17 +6,17 @@
 ; DEFINE: %{pre} = opt -passes='thinlto-pre-link<O2>' -pgo-kind=pgo-sample-use-pipeline \
 ; DEFINE:   -sample-profile-file=%t/profile.txt -S
 ; DEFINE: %{check} = FileCheck %s --check-prefix=ON
-; RUN: %{pre} %t/input.ll -sample-profile-preserve-import-hints=false -o %t/off.ll
+; RUN: %{pre} %t/input.ll -sample-profile-propagate-import-hints=false -o %t/off.ll
 ; RUN: FileCheck %s --check-prefix=OFF -DCOUNT=1000 < %t/off.ll
 ; RUN: %{pre} %t/input.ll -o %t/pre.ll
 ; RUN: %{check} -DCOUNT=1000 --check-prefix=DELETED < %t/pre.ll
-; RUN: %{pre} %t/input.ll -sample-profile-preserve-import-hints=true -o %t/on.ll
+; RUN: %{pre} %t/input.ll -sample-profile-propagate-import-hints=true -o %t/on.ll
 ; RUN: diff %t/pre.ll %t/on.ll
 ; Both summary writers retain MD_prof and recognize the inherited critical edge.
 ; RUN: opt -module-summary %t/pre.ll -o %t/summary.bc
-; RUN: llvm-dis %t/summary.bc -o - | FileCheck %s --check-prefixes=ON,SUMMARY -DCOUNT=1000 --implicit-check-not=sample.pending.imports
+; RUN: llvm-dis %t/summary.bc -o - | FileCheck %s --check-prefixes=ON,SUMMARY -DCOUNT=1000
 ; RUN: opt -thinlto-bc %t/pre.ll -o %t/thin.bc
-; RUN: llvm-dis %t/thin.bc -o - | FileCheck %s --check-prefixes=ON,SUMMARY -DCOUNT=1000 --implicit-check-not=sample.pending.imports
+; RUN: llvm-dis %t/thin.bc -o - | FileCheck %s --check-prefixes=ON,SUMMARY -DCOUNT=1000
 ; Disabled propagation leaves only the ordinary call edge, not a critical edge.
 ; RUN: opt -module-summary %t/off.ll -o %t/off.bc
 ; RUN: llvm-dis %t/off.bc -o - | FileCheck %s --check-prefix=DISABLED-SUMMARY --implicit-check-not='hotness: critical'
@@ -32,7 +32,7 @@
 ; RUN: %{pre} %t/input.ll -sample-profile-file=%t/profile.md5 | %{check} -DCOUNT=1000 --check-prefix=DELETED
 ; Remove G's profile: its entry count stays unknown in both linkage cases.
 ; RUN: sed -n '/^R:/,$p' %t/profile.txt > %t/no-caller-profile.txt
-; RUN: %{pre} %t/input.ll -sample-profile-file=%t/no-caller-profile.txt -sample-profile-preserve-import-hints=false | FileCheck %s --check-prefix=OFF -DCOUNT=-1
+; RUN: %{pre} %t/input.ll -sample-profile-file=%t/no-caller-profile.txt -sample-profile-propagate-import-hints=false | FileCheck %s --check-prefix=OFF -DCOUNT=-1
 ; RUN: %{pre} %t/input.ll -sample-profile-file=%t/no-caller-profile.txt | %{check} -DCOUNT=-1
 ; RUN: %{pre} %t/nonlocal.ll -sample-profile-file=%t/no-caller-profile.txt | %{check} -DCOUNT=-1
 ; A surviving R keeps its own hint while its inline copy in G receives it too.

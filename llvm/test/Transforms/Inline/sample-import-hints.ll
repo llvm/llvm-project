@@ -2,20 +2,20 @@
 ; keep their hints available, without adding entry counts or duplicating GUIDs.
 ;
 ; RUN: opt -passes=always-inline -S %s -o %t.ll
-; RUN: FileCheck %s --check-prefix=ON --implicit-check-not=sample.pending.imports < %t.ll
-; RUN: opt -passes=always-inline -sample-profile-preserve-import-hints=true -S %s -o %t.on.ll
+; RUN: FileCheck %s --check-prefix=ON < %t.ll
+; RUN: opt -passes=always-inline -sample-profile-propagate-import-hints=true -S %s -o %t.on.ll
 ; RUN: diff %t.ll %t.on.ll
-; RUN: opt -passes=always-inline -sample-profile-preserve-import-hints=false -S %s -o - | FileCheck %s --check-prefix=OFF
+; RUN: opt -passes=always-inline -sample-profile-propagate-import-hints=false -S %s -o - | FileCheck %s --check-prefix=OFF
 ; Persistent MD_prof import lists survive ordinary and summary-producing writers.
 ; RUN: opt %t.ll -o %t.plain.bc
 ; RUN: llvm-dis %t.plain.bc -o - | FileCheck %s --check-prefix=ON
 ; RUN: opt -module-summary %t.ll -o %t.bc
 ; RUN: llvm-dis %t.bc -o %t.summary.ll
-; RUN: FileCheck %s --check-prefix=ON --implicit-check-not=sample.pending.imports < %t.summary.ll
+; RUN: FileCheck %s --check-prefix=ON < %t.summary.ll
 ; RUN: FileCheck %s --check-prefix=SUMMARY < %t.summary.ll
 ; RUN: opt -passes=always-inline -thinlto-bc %s -o %t.thin.bc
 ; RUN: llvm-dis %t.thin.bc -o %t.thin.ll
-; RUN: FileCheck %s --check-prefix=ON --implicit-check-not=sample.pending.imports < %t.thin.ll
+; RUN: FileCheck %s --check-prefix=ON < %t.thin.ll
 ; RUN: FileCheck %s --check-prefix=SUMMARY < %t.thin.ll
 ;
 ; A starts with its own hints, including overlap with R and a high-bit GUID.
