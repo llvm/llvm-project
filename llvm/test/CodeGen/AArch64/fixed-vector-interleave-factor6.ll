@@ -2032,6 +2032,98 @@ define void @interleave_intrinsic_64_f16(<4 x half> %v0, <4 x half> %v1, <4 x ha
   ret void
 }
 
+define void @interleave_intrinsic_64_bf16(<4 x bfloat> %v0, <4 x bfloat> %v1, <4 x bfloat> %v2, <4 x bfloat> %v3, <4 x bfloat> %v4, <4 x bfloat> %v5, ptr %dst) {
+; NEON-LABEL: interleave_intrinsic_64_bf16:
+; NEON:       // %bb.0:
+; NEON-NEXT:    sub sp, sp, #48
+; NEON-NEXT:    .cfi_def_cfa_offset 48
+; NEON-NEXT:    zip1 v18.4h, v2.4h, v5.4h
+; NEON-NEXT:    zip2 v7.4h, v2.4h, v5.4h
+; NEON-NEXT:    add x8, sp, #24
+; NEON-NEXT:    zip1 v17.4h, v1.4h, v4.4h
+; NEON-NEXT:    zip2 v6.4h, v1.4h, v4.4h
+; NEON-NEXT:    zip1 v16.4h, v0.4h, v3.4h
+; NEON-NEXT:    zip2 v5.4h, v0.4h, v3.4h
+; NEON-NEXT:    st3 { v16.4h, v17.4h, v18.4h }, [x8]
+; NEON-NEXT:    mov x8, sp
+; NEON-NEXT:    st3 { v5.4h, v6.4h, v7.4h }, [x8]
+; NEON-NEXT:    ldp d1, d0, [sp, #8]
+; NEON-NEXT:    ldr d2, [sp]
+; NEON-NEXT:    ldp d4, d3, [sp, #32]
+; NEON-NEXT:    ldr d5, [sp, #24]
+; NEON-NEXT:    mov v1.d[1], v0.d[0]
+; NEON-NEXT:    mov v3.d[1], v2.d[0]
+; NEON-NEXT:    mov v5.d[1], v4.d[0]
+; NEON-NEXT:    stp q3, q1, [x0, #16]
+; NEON-NEXT:    str q5, [x0]
+; NEON-NEXT:    add sp, sp, #48
+; NEON-NEXT:    ret
+;
+; SVE-LABEL: interleave_intrinsic_64_bf16:
+; SVE:       // %bb.0:
+; SVE-NEXT:    stp d0, d1, [sp, #-96]!
+; SVE-NEXT:    .cfi_def_cfa_offset 96
+; SVE-NEXT:    ldr h0, [sp, #10]
+; SVE-NEXT:    stp d4, d5, [sp, #32]
+; SVE-NEXT:    stp d2, d3, [sp, #16]
+; SVE-NEXT:    str h0, [sp, #62]
+; SVE-NEXT:    ldr h0, [sp, #2]
+; SVE-NEXT:    str h0, [sp, #60]
+; SVE-NEXT:    ldr h0, [sp, #40]
+; SVE-NEXT:    str h0, [sp, #58]
+; SVE-NEXT:    ldr h0, [sp, #32]
+; SVE-NEXT:    str h0, [sp, #56]
+; SVE-NEXT:    ldr h0, [sp, #24]
+; SVE-NEXT:    str h0, [sp, #54]
+; SVE-NEXT:    ldr h0, [sp, #16]
+; SVE-NEXT:    str h0, [sp, #52]
+; SVE-NEXT:    ldr h0, [sp, #8]
+; SVE-NEXT:    str h0, [sp, #50]
+; SVE-NEXT:    ldr h0, [sp]
+; SVE-NEXT:    str h0, [sp, #48]
+; SVE-NEXT:    ldr h0, [sp, #28]
+; SVE-NEXT:    ldr q2, [sp, #48]
+; SVE-NEXT:    str h0, [sp, #78]
+; SVE-NEXT:    ldr h0, [sp, #20]
+; SVE-NEXT:    str h0, [sp, #76]
+; SVE-NEXT:    ldr h0, [sp, #12]
+; SVE-NEXT:    str h0, [sp, #74]
+; SVE-NEXT:    ldr h0, [sp, #4]
+; SVE-NEXT:    str h0, [sp, #72]
+; SVE-NEXT:    ldr h0, [sp, #42]
+; SVE-NEXT:    str h0, [sp, #70]
+; SVE-NEXT:    ldr h0, [sp, #34]
+; SVE-NEXT:    str h0, [sp, #68]
+; SVE-NEXT:    ldr h0, [sp, #26]
+; SVE-NEXT:    str h0, [sp, #66]
+; SVE-NEXT:    ldr h0, [sp, #18]
+; SVE-NEXT:    str h0, [sp, #64]
+; SVE-NEXT:    ldr h0, [sp, #46]
+; SVE-NEXT:    str h0, [sp, #94]
+; SVE-NEXT:    ldr h0, [sp, #38]
+; SVE-NEXT:    str h0, [sp, #92]
+; SVE-NEXT:    ldr h0, [sp, #30]
+; SVE-NEXT:    str h0, [sp, #90]
+; SVE-NEXT:    ldr h0, [sp, #22]
+; SVE-NEXT:    str h0, [sp, #88]
+; SVE-NEXT:    ldr h0, [sp, #14]
+; SVE-NEXT:    str h0, [sp, #86]
+; SVE-NEXT:    ldr h0, [sp, #6]
+; SVE-NEXT:    str h0, [sp, #84]
+; SVE-NEXT:    ldr h0, [sp, #44]
+; SVE-NEXT:    str h0, [sp, #82]
+; SVE-NEXT:    ldr h0, [sp, #36]
+; SVE-NEXT:    str h0, [sp, #80]
+; SVE-NEXT:    ldp q1, q0, [sp, #64]
+; SVE-NEXT:    stp q1, q0, [x0, #16]
+; SVE-NEXT:    str q2, [x0]
+; SVE-NEXT:    add sp, sp, #96
+; SVE-NEXT:    ret
+  %wide = call <24 x bfloat> @llvm.vector.interleave6.v24bf16(<4 x bfloat> %v0, <4 x bfloat> %v1, <4 x bfloat> %v2, <4 x bfloat> %v3, <4 x bfloat> %v4, <4 x bfloat> %v5)
+  store <24 x bfloat> %wide, ptr %dst, align 8
+  ret void
+}
+
 define void @interleave_intrinsic_128_f16(<8 x half> %v0, <8 x half> %v1, <8 x half> %v2, <8 x half> %v3, <8 x half> %v4, <8 x half> %v5, ptr %dst) {
 ; NEON-LABEL: interleave_intrinsic_128_f16:
 ; NEON:       // %bb.0:
@@ -2209,6 +2301,143 @@ define void @interleave_intrinsic_128_f16(<8 x half> %v0, <8 x half> %v1, <8 x h
 ; SVE-NEXT:    ret
   %wide = call <48 x half> @llvm.vector.interleave6.v48f16(<8 x half> %v0, <8 x half> %v1, <8 x half> %v2, <8 x half> %v3, <8 x half> %v4, <8 x half> %v5)
   store <48 x half> %wide, ptr %dst, align 16
+  ret void
+}
+
+define void @interleave_intrinsic_128_bf16(<8 x bfloat> %v0, <8 x bfloat> %v1, <8 x bfloat> %v2, <8 x bfloat> %v3, <8 x bfloat> %v4, <8 x bfloat> %v5, ptr %dst) {
+; NEON-LABEL: interleave_intrinsic_128_bf16:
+; NEON:       // %bb.0:
+; NEON-NEXT:    sub sp, sp, #48
+; NEON-NEXT:    .cfi_def_cfa_offset 48
+; NEON-NEXT:    zip2 v18.8h, v2.8h, v5.8h
+; NEON-NEXT:    zip1 v7.8h, v2.8h, v5.8h
+; NEON-NEXT:    mov x8, sp
+; NEON-NEXT:    zip2 v17.8h, v1.8h, v4.8h
+; NEON-NEXT:    zip1 v6.8h, v1.8h, v4.8h
+; NEON-NEXT:    zip2 v16.8h, v0.8h, v3.8h
+; NEON-NEXT:    zip1 v5.8h, v0.8h, v3.8h
+; NEON-NEXT:    st3 { v16.8h, v17.8h, v18.8h }, [x8]
+; NEON-NEXT:    mov x8, x0
+; NEON-NEXT:    st3 { v5.8h, v6.8h, v7.8h }, [x8], #48
+; NEON-NEXT:    ldp q1, q0, [sp, #16]
+; NEON-NEXT:    ldr q2, [sp]
+; NEON-NEXT:    stp q1, q0, [x0, #64]
+; NEON-NEXT:    str q2, [x8]
+; NEON-NEXT:    add sp, sp, #48
+; NEON-NEXT:    ret
+;
+; SVE-LABEL: interleave_intrinsic_128_bf16:
+; SVE:       // %bb.0:
+; SVE-NEXT:    stp q0, q1, [sp, #-192]!
+; SVE-NEXT:    .cfi_def_cfa_offset 192
+; SVE-NEXT:    ldr h0, [sp, #18]
+; SVE-NEXT:    stp q4, q5, [sp, #64]
+; SVE-NEXT:    stp q2, q3, [sp, #32]
+; SVE-NEXT:    str h0, [sp, #110]
+; SVE-NEXT:    ldr h0, [sp, #2]
+; SVE-NEXT:    str h0, [sp, #108]
+; SVE-NEXT:    ldr h0, [sp, #80]
+; SVE-NEXT:    str h0, [sp, #106]
+; SVE-NEXT:    ldr h0, [sp, #64]
+; SVE-NEXT:    str h0, [sp, #104]
+; SVE-NEXT:    ldr h0, [sp, #48]
+; SVE-NEXT:    str h0, [sp, #102]
+; SVE-NEXT:    ldr h0, [sp, #32]
+; SVE-NEXT:    str h0, [sp, #100]
+; SVE-NEXT:    ldr h0, [sp, #16]
+; SVE-NEXT:    str h0, [sp, #98]
+; SVE-NEXT:    ldr h0, [sp]
+; SVE-NEXT:    str h0, [sp, #96]
+; SVE-NEXT:    ldr h0, [sp, #52]
+; SVE-NEXT:    str h0, [sp, #126]
+; SVE-NEXT:    ldr h0, [sp, #36]
+; SVE-NEXT:    str h0, [sp, #124]
+; SVE-NEXT:    ldr h0, [sp, #20]
+; SVE-NEXT:    str h0, [sp, #122]
+; SVE-NEXT:    ldr h0, [sp, #4]
+; SVE-NEXT:    str h0, [sp, #120]
+; SVE-NEXT:    ldr h0, [sp, #82]
+; SVE-NEXT:    str h0, [sp, #118]
+; SVE-NEXT:    ldr h0, [sp, #66]
+; SVE-NEXT:    str h0, [sp, #116]
+; SVE-NEXT:    ldr h0, [sp, #50]
+; SVE-NEXT:    str h0, [sp, #114]
+; SVE-NEXT:    ldr h0, [sp, #34]
+; SVE-NEXT:    str h0, [sp, #112]
+; SVE-NEXT:    ldr h0, [sp, #86]
+; SVE-NEXT:    ldp q1, q2, [sp, #96]
+; SVE-NEXT:    str h0, [sp, #142]
+; SVE-NEXT:    ldr h0, [sp, #70]
+; SVE-NEXT:    str h0, [sp, #140]
+; SVE-NEXT:    ldr h0, [sp, #54]
+; SVE-NEXT:    str h0, [sp, #138]
+; SVE-NEXT:    ldr h0, [sp, #38]
+; SVE-NEXT:    str h0, [sp, #136]
+; SVE-NEXT:    ldr h0, [sp, #22]
+; SVE-NEXT:    str h0, [sp, #134]
+; SVE-NEXT:    ldr h0, [sp, #6]
+; SVE-NEXT:    str h0, [sp, #132]
+; SVE-NEXT:    ldr h0, [sp, #84]
+; SVE-NEXT:    str h0, [sp, #130]
+; SVE-NEXT:    ldr h0, [sp, #68]
+; SVE-NEXT:    str h0, [sp, #128]
+; SVE-NEXT:    ldr h0, [sp, #26]
+; SVE-NEXT:    str h0, [sp, #158]
+; SVE-NEXT:    ldr h0, [sp, #10]
+; SVE-NEXT:    str h0, [sp, #156]
+; SVE-NEXT:    ldr h0, [sp, #88]
+; SVE-NEXT:    str h0, [sp, #154]
+; SVE-NEXT:    ldr h0, [sp, #72]
+; SVE-NEXT:    str h0, [sp, #152]
+; SVE-NEXT:    ldr h0, [sp, #56]
+; SVE-NEXT:    str h0, [sp, #150]
+; SVE-NEXT:    ldr h0, [sp, #40]
+; SVE-NEXT:    str h0, [sp, #148]
+; SVE-NEXT:    ldr h0, [sp, #24]
+; SVE-NEXT:    str h0, [sp, #146]
+; SVE-NEXT:    ldr h0, [sp, #8]
+; SVE-NEXT:    str h0, [sp, #144]
+; SVE-NEXT:    ldr h0, [sp, #60]
+; SVE-NEXT:    ldp q4, q5, [sp, #128]
+; SVE-NEXT:    str h0, [sp, #174]
+; SVE-NEXT:    ldr h0, [sp, #44]
+; SVE-NEXT:    str h0, [sp, #172]
+; SVE-NEXT:    ldr h0, [sp, #28]
+; SVE-NEXT:    str h0, [sp, #170]
+; SVE-NEXT:    ldr h0, [sp, #12]
+; SVE-NEXT:    str h0, [sp, #168]
+; SVE-NEXT:    ldr h0, [sp, #90]
+; SVE-NEXT:    str h0, [sp, #166]
+; SVE-NEXT:    ldr h0, [sp, #74]
+; SVE-NEXT:    str h0, [sp, #164]
+; SVE-NEXT:    ldr h0, [sp, #58]
+; SVE-NEXT:    str h0, [sp, #162]
+; SVE-NEXT:    ldr h0, [sp, #42]
+; SVE-NEXT:    str h0, [sp, #160]
+; SVE-NEXT:    ldr h0, [sp, #94]
+; SVE-NEXT:    str h0, [sp, #190]
+; SVE-NEXT:    ldr h0, [sp, #78]
+; SVE-NEXT:    str h0, [sp, #188]
+; SVE-NEXT:    ldr h0, [sp, #62]
+; SVE-NEXT:    str h0, [sp, #186]
+; SVE-NEXT:    ldr h0, [sp, #46]
+; SVE-NEXT:    str h0, [sp, #184]
+; SVE-NEXT:    ldr h0, [sp, #30]
+; SVE-NEXT:    str h0, [sp, #182]
+; SVE-NEXT:    ldr h0, [sp, #14]
+; SVE-NEXT:    str h0, [sp, #180]
+; SVE-NEXT:    ldr h0, [sp, #92]
+; SVE-NEXT:    str h0, [sp, #178]
+; SVE-NEXT:    ldr h0, [sp, #76]
+; SVE-NEXT:    str h0, [sp, #176]
+; SVE-NEXT:    ldp q3, q0, [sp, #160]
+; SVE-NEXT:    stp q4, q5, [x0, #32]
+; SVE-NEXT:    stp q3, q0, [x0, #64]
+; SVE-NEXT:    stp q1, q2, [x0]
+; SVE-NEXT:    add sp, sp, #192
+; SVE-NEXT:    ret
+  %wide = call <48 x bfloat> @llvm.vector.interleave6.v48bf16(<8 x bfloat> %v0, <8 x bfloat> %v1, <8 x bfloat> %v2, <8 x bfloat> %v3, <8 x bfloat> %v4, <8 x bfloat> %v5)
+  store <48 x bfloat> %wide, ptr %dst, align 16
   ret void
 }
 
@@ -2594,6 +2823,267 @@ define void @interleave_intrinsic_256_f16(<16 x half> %v0, <16 x half> %v1, <16 
 ; SVE-NEXT:    ret
   %wide = call <96 x half> @llvm.vector.interleave6.v96f16(<16 x half> %v0, <16 x half> %v1, <16 x half> %v2, <16 x half> %v3, <16 x half> %v4, <16 x half> %v5)
   store <96 x half> %wide, ptr %dst, align 32
+  ret void
+}
+
+define void @interleave_intrinsic_256_bf16(<16 x bfloat> %v0, <16 x bfloat> %v1, <16 x bfloat> %v2, <16 x bfloat> %v3, <16 x bfloat> %v4, <16 x bfloat> %v5, ptr %dst) {
+; NEON-LABEL: interleave_intrinsic_256_bf16:
+; NEON:       // %bb.0:
+; NEON-NEXT:    sub sp, sp, #48
+; NEON-NEXT:    .cfi_def_cfa_offset 48
+; NEON-NEXT:    ldp q16, q21, [sp, #80]
+; NEON-NEXT:    mov x8, sp
+; NEON-NEXT:    ldp q17, q22, [sp, #48]
+; NEON-NEXT:    zip2 v20.8h, v4.8h, v16.8h
+; NEON-NEXT:    zip2 v25.8h, v5.8h, v21.8h
+; NEON-NEXT:    zip2 v19.8h, v2.8h, v17.8h
+; NEON-NEXT:    zip2 v24.8h, v3.8h, v22.8h
+; NEON-NEXT:    zip2 v18.8h, v0.8h, v6.8h
+; NEON-NEXT:    zip2 v23.8h, v1.8h, v7.8h
+; NEON-NEXT:    st3 { v18.8h, v19.8h, v20.8h }, [x8]
+; NEON-NEXT:    zip1 v20.8h, v5.8h, v21.8h
+; NEON-NEXT:    add x8, x0, #144
+; NEON-NEXT:    zip1 v19.8h, v3.8h, v22.8h
+; NEON-NEXT:    zip1 v5.8h, v4.8h, v16.8h
+; NEON-NEXT:    zip1 v18.8h, v1.8h, v7.8h
+; NEON-NEXT:    zip1 v4.8h, v2.8h, v17.8h
+; NEON-NEXT:    zip1 v3.8h, v0.8h, v6.8h
+; NEON-NEXT:    st3 { v23.8h, v24.8h, v25.8h }, [x8]
+; NEON-NEXT:    add x8, x0, #96
+; NEON-NEXT:    st3 { v18.8h, v19.8h, v20.8h }, [x8]
+; NEON-NEXT:    mov x8, x0
+; NEON-NEXT:    st3 { v3.8h, v4.8h, v5.8h }, [x8], #48
+; NEON-NEXT:    ldp q1, q0, [sp, #16]
+; NEON-NEXT:    ldr q2, [sp]
+; NEON-NEXT:    stp q1, q0, [x0, #64]
+; NEON-NEXT:    str q2, [x8]
+; NEON-NEXT:    add sp, sp, #48
+; NEON-NEXT:    ret
+;
+; SVE-LABEL: interleave_intrinsic_256_bf16:
+; SVE:       // %bb.0:
+; SVE-NEXT:    sub sp, sp, #400
+; SVE-NEXT:    str x29, [sp, #384] // 8-byte Spill
+; SVE-NEXT:    .cfi_def_cfa_offset 400
+; SVE-NEXT:    .cfi_offset w29, -16
+; SVE-NEXT:    stp q2, q3, [sp, #32]
+; SVE-NEXT:    ldp q3, q2, [sp, #400]
+; SVE-NEXT:    ldr q16, [sp, #432]
+; SVE-NEXT:    stp q0, q1, [sp]
+; SVE-NEXT:    ldr q0, [sp, #448]
+; SVE-NEXT:    ldr x29, [sp, #384] // 8-byte Reload
+; SVE-NEXT:    stp q3, q2, [sp, #128]
+; SVE-NEXT:    stp q6, q7, [sp, #96]
+; SVE-NEXT:    stp q4, q5, [sp, #64]
+; SVE-NEXT:    stp q16, q0, [sp, #160]
+; SVE-NEXT:    ldr h0, [sp, #34]
+; SVE-NEXT:    str h0, [sp, #206]
+; SVE-NEXT:    ldr h0, [sp, #2]
+; SVE-NEXT:    str h0, [sp, #204]
+; SVE-NEXT:    ldr h0, [sp, #160]
+; SVE-NEXT:    str h0, [sp, #202]
+; SVE-NEXT:    ldr h0, [sp, #128]
+; SVE-NEXT:    str h0, [sp, #200]
+; SVE-NEXT:    ldr h0, [sp, #96]
+; SVE-NEXT:    str h0, [sp, #198]
+; SVE-NEXT:    ldr h0, [sp, #64]
+; SVE-NEXT:    str h0, [sp, #196]
+; SVE-NEXT:    ldr h0, [sp, #32]
+; SVE-NEXT:    str h0, [sp, #194]
+; SVE-NEXT:    ldr h0, [sp]
+; SVE-NEXT:    str h0, [sp, #192]
+; SVE-NEXT:    ldr h0, [sp, #100]
+; SVE-NEXT:    str h0, [sp, #222]
+; SVE-NEXT:    ldr h0, [sp, #68]
+; SVE-NEXT:    str h0, [sp, #220]
+; SVE-NEXT:    ldr h0, [sp, #36]
+; SVE-NEXT:    str h0, [sp, #218]
+; SVE-NEXT:    ldr h0, [sp, #4]
+; SVE-NEXT:    str h0, [sp, #216]
+; SVE-NEXT:    ldr h0, [sp, #162]
+; SVE-NEXT:    str h0, [sp, #214]
+; SVE-NEXT:    ldr h0, [sp, #130]
+; SVE-NEXT:    str h0, [sp, #212]
+; SVE-NEXT:    ldr h0, [sp, #98]
+; SVE-NEXT:    str h0, [sp, #210]
+; SVE-NEXT:    ldr h0, [sp, #66]
+; SVE-NEXT:    str h0, [sp, #208]
+; SVE-NEXT:    ldr h0, [sp, #166]
+; SVE-NEXT:    str h0, [sp, #238]
+; SVE-NEXT:    ldr h0, [sp, #134]
+; SVE-NEXT:    str h0, [sp, #236]
+; SVE-NEXT:    ldr h0, [sp, #102]
+; SVE-NEXT:    str h0, [sp, #234]
+; SVE-NEXT:    ldr h0, [sp, #70]
+; SVE-NEXT:    str h0, [sp, #232]
+; SVE-NEXT:    ldr h0, [sp, #38]
+; SVE-NEXT:    str h0, [sp, #230]
+; SVE-NEXT:    ldr h0, [sp, #6]
+; SVE-NEXT:    str h0, [sp, #228]
+; SVE-NEXT:    ldr h0, [sp, #164]
+; SVE-NEXT:    str h0, [sp, #226]
+; SVE-NEXT:    ldr h0, [sp, #132]
+; SVE-NEXT:    str h0, [sp, #224]
+; SVE-NEXT:    ldr h0, [sp, #42]
+; SVE-NEXT:    str h0, [sp, #254]
+; SVE-NEXT:    ldr h0, [sp, #10]
+; SVE-NEXT:    str h0, [sp, #252]
+; SVE-NEXT:    ldr h0, [sp, #168]
+; SVE-NEXT:    str h0, [sp, #250]
+; SVE-NEXT:    ldr h0, [sp, #136]
+; SVE-NEXT:    str h0, [sp, #248]
+; SVE-NEXT:    ldr h0, [sp, #104]
+; SVE-NEXT:    str h0, [sp, #246]
+; SVE-NEXT:    ldr h0, [sp, #72]
+; SVE-NEXT:    str h0, [sp, #244]
+; SVE-NEXT:    ldr h0, [sp, #40]
+; SVE-NEXT:    str h0, [sp, #242]
+; SVE-NEXT:    ldr h0, [sp, #8]
+; SVE-NEXT:    str h0, [sp, #240]
+; SVE-NEXT:    ldr h0, [sp, #108]
+; SVE-NEXT:    ldp q2, q3, [sp, #224]
+; SVE-NEXT:    str h0, [sp, #270]
+; SVE-NEXT:    ldr h0, [sp, #76]
+; SVE-NEXT:    str h0, [sp, #268]
+; SVE-NEXT:    ldr h0, [sp, #44]
+; SVE-NEXT:    str h0, [sp, #266]
+; SVE-NEXT:    ldr h0, [sp, #12]
+; SVE-NEXT:    str h0, [sp, #264]
+; SVE-NEXT:    ldr h0, [sp, #170]
+; SVE-NEXT:    str h0, [sp, #262]
+; SVE-NEXT:    ldr h0, [sp, #138]
+; SVE-NEXT:    str h0, [sp, #260]
+; SVE-NEXT:    ldr h0, [sp, #106]
+; SVE-NEXT:    str h0, [sp, #258]
+; SVE-NEXT:    ldr h0, [sp, #74]
+; SVE-NEXT:    str h0, [sp, #256]
+; SVE-NEXT:    ldr h0, [sp, #174]
+; SVE-NEXT:    str h0, [sp, #286]
+; SVE-NEXT:    ldr h0, [sp, #142]
+; SVE-NEXT:    str h0, [sp, #284]
+; SVE-NEXT:    ldr h0, [sp, #110]
+; SVE-NEXT:    str h0, [sp, #282]
+; SVE-NEXT:    ldr h0, [sp, #78]
+; SVE-NEXT:    str h0, [sp, #280]
+; SVE-NEXT:    ldr h0, [sp, #46]
+; SVE-NEXT:    str h0, [sp, #278]
+; SVE-NEXT:    ldr h0, [sp, #14]
+; SVE-NEXT:    str h0, [sp, #276]
+; SVE-NEXT:    ldr h0, [sp, #172]
+; SVE-NEXT:    str h0, [sp, #274]
+; SVE-NEXT:    ldr h0, [sp, #140]
+; SVE-NEXT:    str h0, [sp, #272]
+; SVE-NEXT:    ldr h0, [sp, #50]
+; SVE-NEXT:    ldp q4, q5, [sp, #256]
+; SVE-NEXT:    str h0, [sp, #302]
+; SVE-NEXT:    ldr h0, [sp, #18]
+; SVE-NEXT:    str h0, [sp, #300]
+; SVE-NEXT:    ldr h0, [sp, #176]
+; SVE-NEXT:    str h0, [sp, #298]
+; SVE-NEXT:    ldr h0, [sp, #144]
+; SVE-NEXT:    str h0, [sp, #296]
+; SVE-NEXT:    ldr h0, [sp, #112]
+; SVE-NEXT:    str h0, [sp, #294]
+; SVE-NEXT:    ldr h0, [sp, #80]
+; SVE-NEXT:    str h0, [sp, #292]
+; SVE-NEXT:    ldr h0, [sp, #48]
+; SVE-NEXT:    str h0, [sp, #290]
+; SVE-NEXT:    ldr h0, [sp, #16]
+; SVE-NEXT:    str h0, [sp, #288]
+; SVE-NEXT:    ldr h0, [sp, #116]
+; SVE-NEXT:    str h0, [sp, #318]
+; SVE-NEXT:    ldr h0, [sp, #84]
+; SVE-NEXT:    str h0, [sp, #316]
+; SVE-NEXT:    ldr h0, [sp, #52]
+; SVE-NEXT:    str h0, [sp, #314]
+; SVE-NEXT:    ldr h0, [sp, #20]
+; SVE-NEXT:    str h0, [sp, #312]
+; SVE-NEXT:    ldr h0, [sp, #178]
+; SVE-NEXT:    str h0, [sp, #310]
+; SVE-NEXT:    ldr h0, [sp, #146]
+; SVE-NEXT:    str h0, [sp, #308]
+; SVE-NEXT:    ldr h0, [sp, #114]
+; SVE-NEXT:    str h0, [sp, #306]
+; SVE-NEXT:    ldr h0, [sp, #82]
+; SVE-NEXT:    str h0, [sp, #304]
+; SVE-NEXT:    ldr h0, [sp, #182]
+; SVE-NEXT:    ldp q7, q16, [sp, #288]
+; SVE-NEXT:    str h0, [sp, #334]
+; SVE-NEXT:    ldr h0, [sp, #150]
+; SVE-NEXT:    str h0, [sp, #332]
+; SVE-NEXT:    ldr h0, [sp, #118]
+; SVE-NEXT:    str h0, [sp, #330]
+; SVE-NEXT:    ldr h0, [sp, #86]
+; SVE-NEXT:    str h0, [sp, #328]
+; SVE-NEXT:    ldr h0, [sp, #54]
+; SVE-NEXT:    str h0, [sp, #326]
+; SVE-NEXT:    ldr h0, [sp, #22]
+; SVE-NEXT:    str h0, [sp, #324]
+; SVE-NEXT:    ldr h0, [sp, #180]
+; SVE-NEXT:    str h0, [sp, #322]
+; SVE-NEXT:    ldr h0, [sp, #148]
+; SVE-NEXT:    str h0, [sp, #320]
+; SVE-NEXT:    ldr h0, [sp, #58]
+; SVE-NEXT:    str h0, [sp, #350]
+; SVE-NEXT:    ldr h0, [sp, #26]
+; SVE-NEXT:    str h0, [sp, #348]
+; SVE-NEXT:    ldr h0, [sp, #184]
+; SVE-NEXT:    str h0, [sp, #346]
+; SVE-NEXT:    ldr h0, [sp, #152]
+; SVE-NEXT:    str h0, [sp, #344]
+; SVE-NEXT:    ldr h0, [sp, #120]
+; SVE-NEXT:    str h0, [sp, #342]
+; SVE-NEXT:    ldr h0, [sp, #88]
+; SVE-NEXT:    str h0, [sp, #340]
+; SVE-NEXT:    ldr h0, [sp, #56]
+; SVE-NEXT:    str h0, [sp, #338]
+; SVE-NEXT:    ldr h0, [sp, #24]
+; SVE-NEXT:    str h0, [sp, #336]
+; SVE-NEXT:    ldr h0, [sp, #124]
+; SVE-NEXT:    ldp q18, q19, [sp, #320]
+; SVE-NEXT:    str h0, [sp, #366]
+; SVE-NEXT:    ldr h0, [sp, #92]
+; SVE-NEXT:    str h0, [sp, #364]
+; SVE-NEXT:    ldr h0, [sp, #60]
+; SVE-NEXT:    str h0, [sp, #362]
+; SVE-NEXT:    ldr h0, [sp, #28]
+; SVE-NEXT:    str h0, [sp, #360]
+; SVE-NEXT:    ldr h0, [sp, #186]
+; SVE-NEXT:    str h0, [sp, #358]
+; SVE-NEXT:    ldr h0, [sp, #154]
+; SVE-NEXT:    str h0, [sp, #356]
+; SVE-NEXT:    ldr h0, [sp, #122]
+; SVE-NEXT:    str h0, [sp, #354]
+; SVE-NEXT:    ldr h0, [sp, #90]
+; SVE-NEXT:    str h0, [sp, #352]
+; SVE-NEXT:    ldr h0, [sp, #190]
+; SVE-NEXT:    str h0, [sp, #382]
+; SVE-NEXT:    ldr h0, [sp, #158]
+; SVE-NEXT:    str h0, [sp, #380]
+; SVE-NEXT:    ldr h0, [sp, #126]
+; SVE-NEXT:    str h0, [sp, #378]
+; SVE-NEXT:    ldr h0, [sp, #94]
+; SVE-NEXT:    str h0, [sp, #376]
+; SVE-NEXT:    ldr h0, [sp, #62]
+; SVE-NEXT:    str h0, [sp, #374]
+; SVE-NEXT:    ldr h0, [sp, #30]
+; SVE-NEXT:    str h0, [sp, #372]
+; SVE-NEXT:    ldr h0, [sp, #188]
+; SVE-NEXT:    str h0, [sp, #370]
+; SVE-NEXT:    ldr h0, [sp, #156]
+; SVE-NEXT:    str h0, [sp, #368]
+; SVE-NEXT:    ldp q0, q1, [sp, #192]
+; SVE-NEXT:    ldp q17, q6, [sp, #352]
+; SVE-NEXT:    stp q2, q3, [x0, #32]
+; SVE-NEXT:    stp q4, q5, [x0, #64]
+; SVE-NEXT:    stp q7, q16, [x0, #96]
+; SVE-NEXT:    stp q18, q19, [x0, #128]
+; SVE-NEXT:    stp q17, q6, [x0, #160]
+; SVE-NEXT:    stp q0, q1, [x0]
+; SVE-NEXT:    add sp, sp, #400
+; SVE-NEXT:    ret
+  %wide = call <96 x bfloat> @llvm.vector.interleave6.v96bf16(<16 x bfloat> %v0, <16 x bfloat> %v1, <16 x bfloat> %v2, <16 x bfloat> %v3, <16 x bfloat> %v4, <16 x bfloat> %v5)
+  store <96 x bfloat> %wide, ptr %dst, align 32
   ret void
 }
 
@@ -5068,6 +5558,131 @@ define void @deinterleave_intrinsic_64_f16(ptr %src, ptr %dst) {
   ret void
 }
 
+define void @deinterleave_intrinsic_64_bf16(ptr %src, ptr %dst) {
+; NEON-LABEL: deinterleave_intrinsic_64_bf16:
+; NEON:       // %bb.0:
+; NEON-NEXT:    sub sp, sp, #48
+; NEON-NEXT:    .cfi_def_cfa_offset 48
+; NEON-NEXT:    ldp q1, q0, [x0]
+; NEON-NEXT:    mov x8, sp
+; NEON-NEXT:    ldr q3, [x0, #32]
+; NEON-NEXT:    add x9, x8, #16
+; NEON-NEXT:    mov d2, v0.d[1]
+; NEON-NEXT:    st1 { v3.d }[1], [x9]
+; NEON-NEXT:    add x9, sp, #24
+; NEON-NEXT:    stur q1, [sp, #24]
+; NEON-NEXT:    str d0, [sp, #40]
+; NEON-NEXT:    mov v2.d[1], v3.d[0]
+; NEON-NEXT:    str q2, [sp]
+; NEON-NEXT:    ld3 { v0.4h, v1.4h, v2.4h }, [x9]
+; NEON-NEXT:    ld3 { v3.4h, v4.4h, v5.4h }, [x8]
+; NEON-NEXT:    uzp1 v6.4h, v0.4h, v3.4h
+; NEON-NEXT:    uzp1 v7.4h, v1.4h, v4.4h
+; NEON-NEXT:    uzp1 v16.4h, v2.4h, v5.4h
+; NEON-NEXT:    uzp2 v17.4h, v0.4h, v3.4h
+; NEON-NEXT:    uzp2 v18.4h, v1.4h, v4.4h
+; NEON-NEXT:    uzp2 v0.4h, v2.4h, v5.4h
+; NEON-NEXT:    stp d6, d7, [x1]
+; NEON-NEXT:    stp d16, d17, [x1, #16]
+; NEON-NEXT:    stp d18, d0, [x1, #32]
+; NEON-NEXT:    add sp, sp, #48
+; NEON-NEXT:    ret
+;
+; SVE-LABEL: deinterleave_intrinsic_64_bf16:
+; SVE:       // %bb.0:
+; SVE-NEXT:    sub sp, sp, #144
+; SVE-NEXT:    .cfi_def_cfa_offset 144
+; SVE-NEXT:    ldp q1, q0, [x0, #16]
+; SVE-NEXT:    ldr q2, [x0]
+; SVE-NEXT:    stp q0, q1, [sp, #64]
+; SVE-NEXT:    ldp d0, d1, [sp, #64]
+; SVE-NEXT:    str q2, [sp, #48]
+; SVE-NEXT:    ldr d2, [sp, #56]
+; SVE-NEXT:    stp d1, d0, [sp, #112]
+; SVE-NEXT:    ldr d1, [sp, #80]
+; SVE-NEXT:    ldr d0, [sp, #88]
+; SVE-NEXT:    stp d0, d1, [sp, #128]
+; SVE-NEXT:    ldr d0, [sp, #48]
+; SVE-NEXT:    stp d2, d0, [sp, #96]
+; SVE-NEXT:    ldr h0, [sp, #118]
+; SVE-NEXT:    str h0, [sp, #14]
+; SVE-NEXT:    ldr h0, [sp, #122]
+; SVE-NEXT:    str h0, [sp, #12]
+; SVE-NEXT:    ldr h0, [sp, #142]
+; SVE-NEXT:    str h0, [sp, #10]
+; SVE-NEXT:    ldr h0, [sp, #98]
+; SVE-NEXT:    str h0, [sp, #8]
+; SVE-NEXT:    ldr h0, [sp, #116]
+; SVE-NEXT:    str h0, [sp, #46]
+; SVE-NEXT:    ldr h0, [sp, #120]
+; SVE-NEXT:    str h0, [sp, #44]
+; SVE-NEXT:    ldr h0, [sp, #140]
+; SVE-NEXT:    str h0, [sp, #42]
+; SVE-NEXT:    ldr h0, [sp, #96]
+; SVE-NEXT:    str h0, [sp, #40]
+; SVE-NEXT:    ldr h0, [sp, #114]
+; SVE-NEXT:    str h0, [sp, #30]
+; SVE-NEXT:    ldr h0, [sp, #134]
+; SVE-NEXT:    str h0, [sp, #28]
+; SVE-NEXT:    ldr h0, [sp, #138]
+; SVE-NEXT:    str h0, [sp, #26]
+; SVE-NEXT:    ldr h0, [sp, #110]
+; SVE-NEXT:    str h0, [sp, #24]
+; SVE-NEXT:    ldr h0, [sp, #112]
+; SVE-NEXT:    ldr d4, [sp, #24]
+; SVE-NEXT:    str h0, [sp, #6]
+; SVE-NEXT:    ldr h0, [sp, #132]
+; SVE-NEXT:    str h0, [sp, #4]
+; SVE-NEXT:    ldr h0, [sp, #136]
+; SVE-NEXT:    str h0, [sp, #2]
+; SVE-NEXT:    ldr h0, [sp, #108]
+; SVE-NEXT:    str h0, [sp]
+; SVE-NEXT:    ldr h0, [sp, #126]
+; SVE-NEXT:    ldr d5, [sp]
+; SVE-NEXT:    str h0, [sp, #38]
+; SVE-NEXT:    ldr h0, [sp, #130]
+; SVE-NEXT:    str h0, [sp, #36]
+; SVE-NEXT:    ldr h0, [sp, #102]
+; SVE-NEXT:    str h0, [sp, #34]
+; SVE-NEXT:    ldr h0, [sp, #106]
+; SVE-NEXT:    str h0, [sp, #32]
+; SVE-NEXT:    ldr h0, [sp, #124]
+; SVE-NEXT:    ldp d3, d2, [sp, #32]
+; SVE-NEXT:    str h0, [sp, #22]
+; SVE-NEXT:    ldr h0, [sp, #128]
+; SVE-NEXT:    str h0, [sp, #20]
+; SVE-NEXT:    ldr h0, [sp, #100]
+; SVE-NEXT:    str h0, [sp, #18]
+; SVE-NEXT:    ldr h0, [sp, #104]
+; SVE-NEXT:    str h0, [sp, #16]
+; SVE-NEXT:    ldp d1, d0, [sp, #8]
+; SVE-NEXT:    stp d5, d4, [x1, #16]
+; SVE-NEXT:    stp d0, d3, [x1]
+; SVE-NEXT:    stp d2, d1, [x1, #32]
+; SVE-NEXT:    add sp, sp, #144
+; SVE-NEXT:    ret
+  %wide = load <24 x bfloat>, ptr %src, align 8
+  %parts = call { <4 x bfloat>, <4 x bfloat>, <4 x bfloat>, <4 x bfloat>, <4 x bfloat>, <4 x bfloat> } @llvm.vector.deinterleave6.v24bf16(<24 x bfloat> %wide)
+  %v0 = extractvalue { <4 x bfloat>, <4 x bfloat>, <4 x bfloat>, <4 x bfloat>, <4 x bfloat>, <4 x bfloat> } %parts, 0
+  store <4 x bfloat> %v0, ptr %dst, align 8
+  %v1 = extractvalue { <4 x bfloat>, <4 x bfloat>, <4 x bfloat>, <4 x bfloat>, <4 x bfloat>, <4 x bfloat> } %parts, 1
+  %d1 = getelementptr i8, ptr %dst, i64 8
+  store <4 x bfloat> %v1, ptr %d1, align 8
+  %v2 = extractvalue { <4 x bfloat>, <4 x bfloat>, <4 x bfloat>, <4 x bfloat>, <4 x bfloat>, <4 x bfloat> } %parts, 2
+  %d2 = getelementptr i8, ptr %dst, i64 16
+  store <4 x bfloat> %v2, ptr %d2, align 8
+  %v3 = extractvalue { <4 x bfloat>, <4 x bfloat>, <4 x bfloat>, <4 x bfloat>, <4 x bfloat>, <4 x bfloat> } %parts, 3
+  %d3 = getelementptr i8, ptr %dst, i64 24
+  store <4 x bfloat> %v3, ptr %d3, align 8
+  %v4 = extractvalue { <4 x bfloat>, <4 x bfloat>, <4 x bfloat>, <4 x bfloat>, <4 x bfloat>, <4 x bfloat> } %parts, 4
+  %d4 = getelementptr i8, ptr %dst, i64 32
+  store <4 x bfloat> %v4, ptr %d4, align 8
+  %v5 = extractvalue { <4 x bfloat>, <4 x bfloat>, <4 x bfloat>, <4 x bfloat>, <4 x bfloat>, <4 x bfloat> } %parts, 5
+  %d5 = getelementptr i8, ptr %dst, i64 40
+  store <4 x bfloat> %v5, ptr %d5, align 8
+  ret void
+}
+
 define void @deinterleave_intrinsic_128_f16(ptr %src, ptr %dst) {
 ; NEON-LABEL: deinterleave_intrinsic_128_f16:
 ; NEON:       // %bb.0:
@@ -5204,6 +5819,160 @@ define void @deinterleave_intrinsic_128_f16(ptr %src, ptr %dst) {
   %v5 = extractvalue { <8 x half>, <8 x half>, <8 x half>, <8 x half>, <8 x half>, <8 x half> } %parts, 5
   %d5 = getelementptr i8, ptr %dst, i64 80
   store <8 x half> %v5, ptr %d5, align 16
+  ret void
+}
+
+define void @deinterleave_intrinsic_128_bf16(ptr %src, ptr %dst) {
+; NEON-LABEL: deinterleave_intrinsic_128_bf16:
+; NEON:       // %bb.0:
+; NEON-NEXT:    ld3 { v0.8h, v1.8h, v2.8h }, [x0], #48
+; NEON-NEXT:    ld3 { v3.8h, v4.8h, v5.8h }, [x0]
+; NEON-NEXT:    uzp1 v6.8h, v0.8h, v3.8h
+; NEON-NEXT:    uzp1 v7.8h, v1.8h, v4.8h
+; NEON-NEXT:    uzp1 v16.8h, v2.8h, v5.8h
+; NEON-NEXT:    uzp2 v17.8h, v0.8h, v3.8h
+; NEON-NEXT:    uzp2 v18.8h, v1.8h, v4.8h
+; NEON-NEXT:    uzp2 v0.8h, v2.8h, v5.8h
+; NEON-NEXT:    stp q6, q7, [x1]
+; NEON-NEXT:    stp q16, q17, [x1, #32]
+; NEON-NEXT:    stp q18, q0, [x1, #64]
+; NEON-NEXT:    ret
+;
+; SVE-LABEL: deinterleave_intrinsic_128_bf16:
+; SVE:       // %bb.0:
+; SVE-NEXT:    sub sp, sp, #192
+; SVE-NEXT:    .cfi_def_cfa_offset 192
+; SVE-NEXT:    ldp q1, q0, [x0, #64]
+; SVE-NEXT:    ldp q2, q3, [x0]
+; SVE-NEXT:    ldp q4, q5, [x0, #32]
+; SVE-NEXT:    stp q1, q0, [sp, #144]
+; SVE-NEXT:    ldr h0, [sp, #174]
+; SVE-NEXT:    stp q4, q5, [sp, #112]
+; SVE-NEXT:    str q3, [sp, #176]
+; SVE-NEXT:    str q2, [sp, #96]
+; SVE-NEXT:    str h0, [sp, #30]
+; SVE-NEXT:    ldr h0, [sp, #162]
+; SVE-NEXT:    str h0, [sp, #28]
+; SVE-NEXT:    ldr h0, [sp, #150]
+; SVE-NEXT:    str h0, [sp, #26]
+; SVE-NEXT:    ldr h0, [sp, #138]
+; SVE-NEXT:    str h0, [sp, #24]
+; SVE-NEXT:    ldr h0, [sp, #126]
+; SVE-NEXT:    str h0, [sp, #22]
+; SVE-NEXT:    ldr h0, [sp, #114]
+; SVE-NEXT:    str h0, [sp, #20]
+; SVE-NEXT:    ldr h0, [sp, #182]
+; SVE-NEXT:    str h0, [sp, #18]
+; SVE-NEXT:    ldr h0, [sp, #106]
+; SVE-NEXT:    str h0, [sp, #16]
+; SVE-NEXT:    ldr h0, [sp, #172]
+; SVE-NEXT:    str h0, [sp, #94]
+; SVE-NEXT:    ldr h0, [sp, #160]
+; SVE-NEXT:    str h0, [sp, #92]
+; SVE-NEXT:    ldr h0, [sp, #148]
+; SVE-NEXT:    str h0, [sp, #90]
+; SVE-NEXT:    ldr h0, [sp, #136]
+; SVE-NEXT:    str h0, [sp, #88]
+; SVE-NEXT:    ldr h0, [sp, #124]
+; SVE-NEXT:    str h0, [sp, #86]
+; SVE-NEXT:    ldr h0, [sp, #112]
+; SVE-NEXT:    str h0, [sp, #84]
+; SVE-NEXT:    ldr h0, [sp, #180]
+; SVE-NEXT:    str h0, [sp, #82]
+; SVE-NEXT:    ldr h0, [sp, #104]
+; SVE-NEXT:    str h0, [sp, #80]
+; SVE-NEXT:    ldr h0, [sp, #170]
+; SVE-NEXT:    str h0, [sp, #62]
+; SVE-NEXT:    ldr h0, [sp, #158]
+; SVE-NEXT:    str h0, [sp, #60]
+; SVE-NEXT:    ldr h0, [sp, #146]
+; SVE-NEXT:    str h0, [sp, #58]
+; SVE-NEXT:    ldr h0, [sp, #134]
+; SVE-NEXT:    str h0, [sp, #56]
+; SVE-NEXT:    ldr h0, [sp, #122]
+; SVE-NEXT:    str h0, [sp, #54]
+; SVE-NEXT:    ldr h0, [sp, #190]
+; SVE-NEXT:    str h0, [sp, #52]
+; SVE-NEXT:    ldr h0, [sp, #178]
+; SVE-NEXT:    str h0, [sp, #50]
+; SVE-NEXT:    ldr h0, [sp, #102]
+; SVE-NEXT:    str h0, [sp, #48]
+; SVE-NEXT:    ldr h0, [sp, #168]
+; SVE-NEXT:    ldr q4, [sp, #48]
+; SVE-NEXT:    str h0, [sp, #14]
+; SVE-NEXT:    ldr h0, [sp, #156]
+; SVE-NEXT:    str h0, [sp, #12]
+; SVE-NEXT:    ldr h0, [sp, #144]
+; SVE-NEXT:    str h0, [sp, #10]
+; SVE-NEXT:    ldr h0, [sp, #132]
+; SVE-NEXT:    str h0, [sp, #8]
+; SVE-NEXT:    ldr h0, [sp, #120]
+; SVE-NEXT:    str h0, [sp, #6]
+; SVE-NEXT:    ldr h0, [sp, #188]
+; SVE-NEXT:    str h0, [sp, #4]
+; SVE-NEXT:    ldr h0, [sp, #176]
+; SVE-NEXT:    str h0, [sp, #2]
+; SVE-NEXT:    ldr h0, [sp, #100]
+; SVE-NEXT:    str h0, [sp]
+; SVE-NEXT:    ldr h0, [sp, #166]
+; SVE-NEXT:    ldr q5, [sp]
+; SVE-NEXT:    str h0, [sp, #78]
+; SVE-NEXT:    ldr h0, [sp, #154]
+; SVE-NEXT:    str h0, [sp, #76]
+; SVE-NEXT:    ldr h0, [sp, #142]
+; SVE-NEXT:    str h0, [sp, #74]
+; SVE-NEXT:    ldr h0, [sp, #130]
+; SVE-NEXT:    str h0, [sp, #72]
+; SVE-NEXT:    ldr h0, [sp, #118]
+; SVE-NEXT:    str h0, [sp, #70]
+; SVE-NEXT:    ldr h0, [sp, #186]
+; SVE-NEXT:    str h0, [sp, #68]
+; SVE-NEXT:    ldr h0, [sp, #110]
+; SVE-NEXT:    str h0, [sp, #66]
+; SVE-NEXT:    ldr h0, [sp, #98]
+; SVE-NEXT:    str h0, [sp, #64]
+; SVE-NEXT:    ldr h0, [sp, #164]
+; SVE-NEXT:    ldp q3, q2, [sp, #64]
+; SVE-NEXT:    str h0, [sp, #46]
+; SVE-NEXT:    ldr h0, [sp, #152]
+; SVE-NEXT:    str h0, [sp, #44]
+; SVE-NEXT:    ldr h0, [sp, #140]
+; SVE-NEXT:    str h0, [sp, #42]
+; SVE-NEXT:    ldr h0, [sp, #128]
+; SVE-NEXT:    str h0, [sp, #40]
+; SVE-NEXT:    ldr h0, [sp, #116]
+; SVE-NEXT:    str h0, [sp, #38]
+; SVE-NEXT:    ldr h0, [sp, #184]
+; SVE-NEXT:    str h0, [sp, #36]
+; SVE-NEXT:    ldr h0, [sp, #108]
+; SVE-NEXT:    str h0, [sp, #34]
+; SVE-NEXT:    ldr h0, [sp, #96]
+; SVE-NEXT:    str h0, [sp, #32]
+; SVE-NEXT:    ldp q1, q0, [sp, #16]
+; SVE-NEXT:    stp q5, q4, [x1, #32]
+; SVE-NEXT:    stp q0, q3, [x1]
+; SVE-NEXT:    stp q2, q1, [x1, #64]
+; SVE-NEXT:    add sp, sp, #192
+; SVE-NEXT:    ret
+  %wide = load <48 x bfloat>, ptr %src, align 16
+  %parts = call { <8 x bfloat>, <8 x bfloat>, <8 x bfloat>, <8 x bfloat>, <8 x bfloat>, <8 x bfloat> } @llvm.vector.deinterleave6.v48bf16(<48 x bfloat> %wide)
+  %v0 = extractvalue { <8 x bfloat>, <8 x bfloat>, <8 x bfloat>, <8 x bfloat>, <8 x bfloat>, <8 x bfloat> } %parts, 0
+  store <8 x bfloat> %v0, ptr %dst, align 16
+  %v1 = extractvalue { <8 x bfloat>, <8 x bfloat>, <8 x bfloat>, <8 x bfloat>, <8 x bfloat>, <8 x bfloat> } %parts, 1
+  %d1 = getelementptr i8, ptr %dst, i64 16
+  store <8 x bfloat> %v1, ptr %d1, align 16
+  %v2 = extractvalue { <8 x bfloat>, <8 x bfloat>, <8 x bfloat>, <8 x bfloat>, <8 x bfloat>, <8 x bfloat> } %parts, 2
+  %d2 = getelementptr i8, ptr %dst, i64 32
+  store <8 x bfloat> %v2, ptr %d2, align 16
+  %v3 = extractvalue { <8 x bfloat>, <8 x bfloat>, <8 x bfloat>, <8 x bfloat>, <8 x bfloat>, <8 x bfloat> } %parts, 3
+  %d3 = getelementptr i8, ptr %dst, i64 48
+  store <8 x bfloat> %v3, ptr %d3, align 16
+  %v4 = extractvalue { <8 x bfloat>, <8 x bfloat>, <8 x bfloat>, <8 x bfloat>, <8 x bfloat>, <8 x bfloat> } %parts, 4
+  %d4 = getelementptr i8, ptr %dst, i64 64
+  store <8 x bfloat> %v4, ptr %d4, align 16
+  %v5 = extractvalue { <8 x bfloat>, <8 x bfloat>, <8 x bfloat>, <8 x bfloat>, <8 x bfloat>, <8 x bfloat> } %parts, 5
+  %d5 = getelementptr i8, ptr %dst, i64 80
+  store <8 x bfloat> %v5, ptr %d5, align 16
   ret void
 }
 
@@ -5507,6 +6276,284 @@ define void @deinterleave_intrinsic_256_f16(ptr %src, ptr %dst) {
   %v5 = extractvalue { <16 x half>, <16 x half>, <16 x half>, <16 x half>, <16 x half>, <16 x half> } %parts, 5
   %d5 = getelementptr i8, ptr %dst, i64 160
   store <16 x half> %v5, ptr %d5, align 32
+  ret void
+}
+
+define void @deinterleave_intrinsic_256_bf16(ptr %src, ptr %dst) {
+; NEON-LABEL: deinterleave_intrinsic_256_bf16:
+; NEON:       // %bb.0:
+; NEON-NEXT:    add x8, x0, #96
+; NEON-NEXT:    add x9, x0, #144
+; NEON-NEXT:    ld3 { v0.8h, v1.8h, v2.8h }, [x0], #48
+; NEON-NEXT:    ld3 { v3.8h, v4.8h, v5.8h }, [x0]
+; NEON-NEXT:    ld3 { v16.8h, v17.8h, v18.8h }, [x9]
+; NEON-NEXT:    ld3 { v19.8h, v20.8h, v21.8h }, [x8]
+; NEON-NEXT:    uzp1 v6.8h, v0.8h, v3.8h
+; NEON-NEXT:    uzp1 v23.8h, v1.8h, v4.8h
+; NEON-NEXT:    uzp1 v7.8h, v19.8h, v16.8h
+; NEON-NEXT:    uzp1 v22.8h, v20.8h, v17.8h
+; NEON-NEXT:    uzp1 v24.8h, v21.8h, v18.8h
+; NEON-NEXT:    stp q6, q7, [x1]
+; NEON-NEXT:    uzp1 v6.8h, v2.8h, v5.8h
+; NEON-NEXT:    uzp2 v7.8h, v19.8h, v16.8h
+; NEON-NEXT:    stp q23, q22, [x1, #32]
+; NEON-NEXT:    uzp2 v22.8h, v0.8h, v3.8h
+; NEON-NEXT:    uzp2 v23.8h, v20.8h, v17.8h
+; NEON-NEXT:    uzp2 v0.8h, v2.8h, v5.8h
+; NEON-NEXT:    stp q6, q24, [x1, #64]
+; NEON-NEXT:    uzp2 v24.8h, v1.8h, v4.8h
+; NEON-NEXT:    uzp2 v6.8h, v21.8h, v18.8h
+; NEON-NEXT:    stp q22, q7, [x1, #96]
+; NEON-NEXT:    stp q24, q23, [x1, #128]
+; NEON-NEXT:    stp q0, q6, [x1, #160]
+; NEON-NEXT:    ret
+;
+; SVE-LABEL: deinterleave_intrinsic_256_bf16:
+; SVE:       // %bb.0:
+; SVE-NEXT:    sub sp, sp, #400
+; SVE-NEXT:    str x29, [sp, #384] // 8-byte Spill
+; SVE-NEXT:    .cfi_def_cfa_offset 400
+; SVE-NEXT:    .cfi_offset w29, -16
+; SVE-NEXT:    ldp q4, q5, [x0, #160]
+; SVE-NEXT:    ldr x29, [sp, #384] // 8-byte Reload
+; SVE-NEXT:    ldp q0, q1, [x0]
+; SVE-NEXT:    ldp q2, q3, [x0, #32]
+; SVE-NEXT:    ldp q6, q7, [x0, #64]
+; SVE-NEXT:    ldp q16, q17, [x0, #96]
+; SVE-NEXT:    ldp q18, q19, [x0, #128]
+; SVE-NEXT:    stp q4, q5, [sp, #336]
+; SVE-NEXT:    stp q18, q19, [sp, #304]
+; SVE-NEXT:    stp q16, q17, [sp, #272]
+; SVE-NEXT:    stp q6, q7, [sp, #240]
+; SVE-NEXT:    stp q2, q3, [sp, #208]
+; SVE-NEXT:    str q1, [sp, #368]
+; SVE-NEXT:    str q0, [sp, #192]
+; SVE-NEXT:    ldr h0, [sp, #366]
+; SVE-NEXT:    str h0, [sp, #158]
+; SVE-NEXT:    ldr h0, [sp, #354]
+; SVE-NEXT:    str h0, [sp, #156]
+; SVE-NEXT:    ldr h0, [sp, #342]
+; SVE-NEXT:    str h0, [sp, #154]
+; SVE-NEXT:    ldr h0, [sp, #330]
+; SVE-NEXT:    str h0, [sp, #152]
+; SVE-NEXT:    ldr h0, [sp, #318]
+; SVE-NEXT:    str h0, [sp, #150]
+; SVE-NEXT:    ldr h0, [sp, #306]
+; SVE-NEXT:    str h0, [sp, #148]
+; SVE-NEXT:    ldr h0, [sp, #294]
+; SVE-NEXT:    str h0, [sp, #146]
+; SVE-NEXT:    ldr h0, [sp, #282]
+; SVE-NEXT:    str h0, [sp, #144]
+; SVE-NEXT:    ldr h0, [sp, #270]
+; SVE-NEXT:    str h0, [sp, #30]
+; SVE-NEXT:    ldr h0, [sp, #258]
+; SVE-NEXT:    str h0, [sp, #28]
+; SVE-NEXT:    ldr h0, [sp, #246]
+; SVE-NEXT:    str h0, [sp, #26]
+; SVE-NEXT:    ldr h0, [sp, #234]
+; SVE-NEXT:    str h0, [sp, #24]
+; SVE-NEXT:    ldr h0, [sp, #222]
+; SVE-NEXT:    str h0, [sp, #22]
+; SVE-NEXT:    ldr h0, [sp, #210]
+; SVE-NEXT:    str h0, [sp, #20]
+; SVE-NEXT:    ldr h0, [sp, #374]
+; SVE-NEXT:    str h0, [sp, #18]
+; SVE-NEXT:    ldr h0, [sp, #202]
+; SVE-NEXT:    str h0, [sp, #16]
+; SVE-NEXT:    ldr h0, [sp, #364]
+; SVE-NEXT:    str h0, [sp, #126]
+; SVE-NEXT:    ldr h0, [sp, #352]
+; SVE-NEXT:    str h0, [sp, #124]
+; SVE-NEXT:    ldr h0, [sp, #340]
+; SVE-NEXT:    str h0, [sp, #122]
+; SVE-NEXT:    ldr h0, [sp, #328]
+; SVE-NEXT:    str h0, [sp, #120]
+; SVE-NEXT:    ldr h0, [sp, #316]
+; SVE-NEXT:    str h0, [sp, #118]
+; SVE-NEXT:    ldr h0, [sp, #304]
+; SVE-NEXT:    str h0, [sp, #116]
+; SVE-NEXT:    ldr h0, [sp, #292]
+; SVE-NEXT:    str h0, [sp, #114]
+; SVE-NEXT:    ldr h0, [sp, #280]
+; SVE-NEXT:    str h0, [sp, #112]
+; SVE-NEXT:    ldr h0, [sp, #268]
+; SVE-NEXT:    str h0, [sp, #94]
+; SVE-NEXT:    ldr h0, [sp, #256]
+; SVE-NEXT:    str h0, [sp, #92]
+; SVE-NEXT:    ldr h0, [sp, #244]
+; SVE-NEXT:    str h0, [sp, #90]
+; SVE-NEXT:    ldr h0, [sp, #232]
+; SVE-NEXT:    str h0, [sp, #88]
+; SVE-NEXT:    ldr h0, [sp, #220]
+; SVE-NEXT:    str h0, [sp, #86]
+; SVE-NEXT:    ldr h0, [sp, #208]
+; SVE-NEXT:    str h0, [sp, #84]
+; SVE-NEXT:    ldr h0, [sp, #372]
+; SVE-NEXT:    str h0, [sp, #82]
+; SVE-NEXT:    ldr h0, [sp, #200]
+; SVE-NEXT:    str h0, [sp, #80]
+; SVE-NEXT:    ldr h0, [sp, #362]
+; SVE-NEXT:    str h0, [sp, #190]
+; SVE-NEXT:    ldr h0, [sp, #350]
+; SVE-NEXT:    str h0, [sp, #188]
+; SVE-NEXT:    ldr h0, [sp, #338]
+; SVE-NEXT:    str h0, [sp, #186]
+; SVE-NEXT:    ldr h0, [sp, #326]
+; SVE-NEXT:    str h0, [sp, #184]
+; SVE-NEXT:    ldr h0, [sp, #314]
+; SVE-NEXT:    str h0, [sp, #182]
+; SVE-NEXT:    ldr h0, [sp, #302]
+; SVE-NEXT:    str h0, [sp, #180]
+; SVE-NEXT:    ldr h0, [sp, #290]
+; SVE-NEXT:    str h0, [sp, #178]
+; SVE-NEXT:    ldr h0, [sp, #278]
+; SVE-NEXT:    str h0, [sp, #176]
+; SVE-NEXT:    ldr h0, [sp, #266]
+; SVE-NEXT:    str h0, [sp, #62]
+; SVE-NEXT:    ldr h0, [sp, #254]
+; SVE-NEXT:    str h0, [sp, #60]
+; SVE-NEXT:    ldr h0, [sp, #242]
+; SVE-NEXT:    str h0, [sp, #58]
+; SVE-NEXT:    ldr h0, [sp, #230]
+; SVE-NEXT:    str h0, [sp, #56]
+; SVE-NEXT:    ldr h0, [sp, #218]
+; SVE-NEXT:    str h0, [sp, #54]
+; SVE-NEXT:    ldr h0, [sp, #382]
+; SVE-NEXT:    str h0, [sp, #52]
+; SVE-NEXT:    ldr h0, [sp, #370]
+; SVE-NEXT:    str h0, [sp, #50]
+; SVE-NEXT:    ldr h0, [sp, #198]
+; SVE-NEXT:    str h0, [sp, #48]
+; SVE-NEXT:    ldr h0, [sp, #360]
+; SVE-NEXT:    ldr q5, [sp, #48]
+; SVE-NEXT:    str h0, [sp, #142]
+; SVE-NEXT:    ldr h0, [sp, #348]
+; SVE-NEXT:    str h0, [sp, #140]
+; SVE-NEXT:    ldr h0, [sp, #336]
+; SVE-NEXT:    str h0, [sp, #138]
+; SVE-NEXT:    ldr h0, [sp, #324]
+; SVE-NEXT:    str h0, [sp, #136]
+; SVE-NEXT:    ldr h0, [sp, #312]
+; SVE-NEXT:    str h0, [sp, #134]
+; SVE-NEXT:    ldr h0, [sp, #300]
+; SVE-NEXT:    str h0, [sp, #132]
+; SVE-NEXT:    ldr h0, [sp, #288]
+; SVE-NEXT:    str h0, [sp, #130]
+; SVE-NEXT:    ldr h0, [sp, #276]
+; SVE-NEXT:    str h0, [sp, #128]
+; SVE-NEXT:    ldr h0, [sp, #264]
+; SVE-NEXT:    str h0, [sp, #14]
+; SVE-NEXT:    ldr h0, [sp, #252]
+; SVE-NEXT:    str h0, [sp, #12]
+; SVE-NEXT:    ldr h0, [sp, #240]
+; SVE-NEXT:    str h0, [sp, #10]
+; SVE-NEXT:    ldr h0, [sp, #228]
+; SVE-NEXT:    str h0, [sp, #8]
+; SVE-NEXT:    ldr h0, [sp, #216]
+; SVE-NEXT:    str h0, [sp, #6]
+; SVE-NEXT:    ldr h0, [sp, #380]
+; SVE-NEXT:    str h0, [sp, #4]
+; SVE-NEXT:    ldr h0, [sp, #368]
+; SVE-NEXT:    str h0, [sp, #2]
+; SVE-NEXT:    ldr h0, [sp, #196]
+; SVE-NEXT:    str h0, [sp]
+; SVE-NEXT:    ldr h0, [sp, #358]
+; SVE-NEXT:    ldr q16, [sp]
+; SVE-NEXT:    str h0, [sp, #110]
+; SVE-NEXT:    ldr h0, [sp, #346]
+; SVE-NEXT:    str h0, [sp, #108]
+; SVE-NEXT:    ldr h0, [sp, #334]
+; SVE-NEXT:    str h0, [sp, #106]
+; SVE-NEXT:    ldr h0, [sp, #322]
+; SVE-NEXT:    str h0, [sp, #104]
+; SVE-NEXT:    ldr h0, [sp, #310]
+; SVE-NEXT:    str h0, [sp, #102]
+; SVE-NEXT:    ldr h0, [sp, #298]
+; SVE-NEXT:    str h0, [sp, #100]
+; SVE-NEXT:    ldr h0, [sp, #286]
+; SVE-NEXT:    str h0, [sp, #98]
+; SVE-NEXT:    ldr h0, [sp, #274]
+; SVE-NEXT:    str h0, [sp, #96]
+; SVE-NEXT:    ldr h0, [sp, #262]
+; SVE-NEXT:    ldp q18, q2, [sp, #96]
+; SVE-NEXT:    str h0, [sp, #78]
+; SVE-NEXT:    ldr h0, [sp, #250]
+; SVE-NEXT:    str h0, [sp, #76]
+; SVE-NEXT:    ldr h0, [sp, #238]
+; SVE-NEXT:    str h0, [sp, #74]
+; SVE-NEXT:    ldr h0, [sp, #226]
+; SVE-NEXT:    str h0, [sp, #72]
+; SVE-NEXT:    ldr h0, [sp, #214]
+; SVE-NEXT:    str h0, [sp, #70]
+; SVE-NEXT:    ldr h0, [sp, #378]
+; SVE-NEXT:    str h0, [sp, #68]
+; SVE-NEXT:    ldr h0, [sp, #206]
+; SVE-NEXT:    str h0, [sp, #66]
+; SVE-NEXT:    ldr h0, [sp, #194]
+; SVE-NEXT:    str h0, [sp, #64]
+; SVE-NEXT:    ldr h0, [sp, #356]
+; SVE-NEXT:    ldp q19, q3, [sp, #64]
+; SVE-NEXT:    str h0, [sp, #174]
+; SVE-NEXT:    ldr h0, [sp, #344]
+; SVE-NEXT:    str h0, [sp, #172]
+; SVE-NEXT:    ldr h0, [sp, #332]
+; SVE-NEXT:    str h0, [sp, #170]
+; SVE-NEXT:    ldr h0, [sp, #320]
+; SVE-NEXT:    str h0, [sp, #168]
+; SVE-NEXT:    ldr h0, [sp, #308]
+; SVE-NEXT:    str h0, [sp, #166]
+; SVE-NEXT:    ldr h0, [sp, #296]
+; SVE-NEXT:    str h0, [sp, #164]
+; SVE-NEXT:    ldr h0, [sp, #284]
+; SVE-NEXT:    str h0, [sp, #162]
+; SVE-NEXT:    ldr h0, [sp, #272]
+; SVE-NEXT:    str h0, [sp, #160]
+; SVE-NEXT:    ldr h0, [sp, #260]
+; SVE-NEXT:    ldp q17, q4, [sp, #160]
+; SVE-NEXT:    str h0, [sp, #46]
+; SVE-NEXT:    ldr h0, [sp, #248]
+; SVE-NEXT:    str h0, [sp, #44]
+; SVE-NEXT:    ldr h0, [sp, #236]
+; SVE-NEXT:    str h0, [sp, #42]
+; SVE-NEXT:    ldr h0, [sp, #224]
+; SVE-NEXT:    str h0, [sp, #40]
+; SVE-NEXT:    ldr h0, [sp, #212]
+; SVE-NEXT:    str h0, [sp, #38]
+; SVE-NEXT:    ldr h0, [sp, #376]
+; SVE-NEXT:    str h0, [sp, #36]
+; SVE-NEXT:    ldr h0, [sp, #204]
+; SVE-NEXT:    str h0, [sp, #34]
+; SVE-NEXT:    ldr h0, [sp, #192]
+; SVE-NEXT:    str h0, [sp, #32]
+; SVE-NEXT:    ldp q7, q0, [sp, #128]
+; SVE-NEXT:    ldp q1, q6, [sp, #16]
+; SVE-NEXT:    stp q19, q18, [x1, #32]
+; SVE-NEXT:    stp q5, q4, [x1, #96]
+; SVE-NEXT:    stp q16, q7, [x1, #64]
+; SVE-NEXT:    stp q6, q17, [x1]
+; SVE-NEXT:    stp q3, q2, [x1, #128]
+; SVE-NEXT:    stp q1, q0, [x1, #160]
+; SVE-NEXT:    add sp, sp, #400
+; SVE-NEXT:    ret
+  %wide = load <96 x bfloat>, ptr %src, align 32
+  %parts = call { <16 x bfloat>, <16 x bfloat>, <16 x bfloat>, <16 x bfloat>, <16 x bfloat>, <16 x bfloat> } @llvm.vector.deinterleave6.v96bf16(<96 x bfloat> %wide)
+  %v0 = extractvalue { <16 x bfloat>, <16 x bfloat>, <16 x bfloat>, <16 x bfloat>, <16 x bfloat>, <16 x bfloat> } %parts, 0
+  store <16 x bfloat> %v0, ptr %dst, align 32
+  %v1 = extractvalue { <16 x bfloat>, <16 x bfloat>, <16 x bfloat>, <16 x bfloat>, <16 x bfloat>, <16 x bfloat> } %parts, 1
+  %d1 = getelementptr i8, ptr %dst, i64 32
+  store <16 x bfloat> %v1, ptr %d1, align 32
+  %v2 = extractvalue { <16 x bfloat>, <16 x bfloat>, <16 x bfloat>, <16 x bfloat>, <16 x bfloat>, <16 x bfloat> } %parts, 2
+  %d2 = getelementptr i8, ptr %dst, i64 64
+  store <16 x bfloat> %v2, ptr %d2, align 32
+  %v3 = extractvalue { <16 x bfloat>, <16 x bfloat>, <16 x bfloat>, <16 x bfloat>, <16 x bfloat>, <16 x bfloat> } %parts, 3
+  %d3 = getelementptr i8, ptr %dst, i64 96
+  store <16 x bfloat> %v3, ptr %d3, align 32
+  %v4 = extractvalue { <16 x bfloat>, <16 x bfloat>, <16 x bfloat>, <16 x bfloat>, <16 x bfloat>, <16 x bfloat> } %parts, 4
+  %d4 = getelementptr i8, ptr %dst, i64 128
+  store <16 x bfloat> %v4, ptr %d4, align 32
+  %v5 = extractvalue { <16 x bfloat>, <16 x bfloat>, <16 x bfloat>, <16 x bfloat>, <16 x bfloat>, <16 x bfloat> } %parts, 5
+  %d5 = getelementptr i8, ptr %dst, i64 160
+  store <16 x bfloat> %v5, ptr %d5, align 32
   ret void
 }
 
