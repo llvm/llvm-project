@@ -70,7 +70,7 @@ bool vputils::onlyFirstLaneUsed(const VPValue *Def) {
 
 bool vputils::onlyFirstPartUsed(const VPValue *Def) {
   return all_of(Def->users(),
-                [Def](const VPUser *U) { return U->usesFirstPartOnly(Def); });
+                [](const VPUser *U) { return U->usesFirstPartOnly(); });
 }
 
 bool vputils::onlyScalarValuesUsed(const VPValue *Def) {
@@ -409,8 +409,8 @@ const SCEV *vputils::getSCEVExprForVPValue(const VPValue *V,
 std::optional<int64_t>
 vputils::getConstantStride(VPValue *Addr, Type *AccessTy,
                            PredicatedScalarEvolution &PSE, const Loop *L) {
-  assert(!hasIrregularType(AccessTy, L->getHeader()->getDataLayout()) &&
-         "should not try to widen irregular types");
+  if (hasIrregularType(AccessTy, L->getHeader()->getDataLayout()))
+    return {};
   const SCEV *AddrSCEV = getSCEVExprForVPValue(Addr, PSE, L);
   auto *AddRec = dyn_cast<SCEVAddRecExpr>(AddrSCEV);
   if (!AddRec)
@@ -513,7 +513,7 @@ bool vputils::isSingleScalar(const VPValue *VPV) {
            all_of(WidenR->operands(), isSingleScalar);
   }
   if (auto *VPI = dyn_cast<VPInstruction>(VPV))
-    return VPI->isSingleScalar() || VPI->isVectorToScalar() ||
+    return VPI->doesGenerateSingleScalar() || VPI->isVectorToScalar() ||
            (preservesUniformity(VPI->getOpcode()) &&
             all_of(VPI->operands(), isSingleScalar));
   if (auto *RR = dyn_cast<VPReductionRecipe>(VPV))
@@ -575,7 +575,7 @@ static bool isUniformAcrossVFsAndUFsImpl(
         return false;
       })
       .Case([&](const VPInstruction *VPI) {
-        if (!VPI->isSingleScalar() && !VPI->isVectorToScalar() &&
+        if (!VPI->doesGenerateSingleScalar() && !VPI->isVectorToScalar() &&
             !preservesUniformity(VPI->getOpcode()))
           return false;
         AddToWorklist(VPI->operands());
@@ -902,15 +902,6 @@ bool vputils::isUsedByLoadStoreAddress(const VPValue *V) {
     if (!Seen.insert(Cur).second)
       continue;
 
-    auto *Blend = dyn_cast<VPBlendRecipe>(Cur);
-    // Skip blends that use V only through a compare by checking if any incoming
-    // value was already visited.
-    if (Blend && none_of(seq<unsigned>(0, Blend->getNumIncomingValues()),
-                         [&](unsigned I) {
-                           return Seen.contains(Blend->getIncomingValue(I));
-                         }))
-      continue;
-
     for (VPUser *U : Cur->users()) {
       if (auto *InterleaveR = dyn_cast<VPInterleaveBase>(U))
         if (InterleaveR->getAddr() == Cur)
@@ -930,18 +921,24 @@ bool vputils::isUsedByLoadStoreAddress(const VPValue *V) {
     // The legacy cost model only supports scalarization loads/stores with phi
     // addresses, if the phi is directly used as load/store address. Don't
     // traverse further for Blends and first-order recurrence splices.
-    if (Blend ||
+    if (isa<VPBlendRecipe>(Cur) ||
         match(Cur,
               m_VPInstruction<VPInstruction::FirstOrderRecurrenceSplice>()))
       continue;
 
     // Only traverse further through users that also define a value (and can
-    // thus have their own users walked). Skip when Cur is only used as mask ,
-    // as well as loads: a loaded value does not depend on the load's operand.
+    // thus have their own users walked). Skip users using Cur only as mask,
+    // including blends, as well as loads: a loaded value does not depend on
+    // the load's operand.
     for (VPUser *U : Cur->users()) {
       auto *VPI = dyn_cast<VPInstruction>(U);
       if (VPI && VPI->getMask() == Cur &&
           none_of(VPI->operandsWithoutMask(), equal_to(Cur)))
+        continue;
+      auto *Blend = dyn_cast<VPBlendRecipe>(U);
+      if (Blend && none_of(seq(Blend->getNumIncomingValues()), [&](unsigned I) {
+            return Blend->getIncomingValue(I) == Cur;
+          }))
         continue;
       if (match(U, m_VPInstruction<Instruction::Load>()))
         continue;
@@ -953,13 +950,15 @@ bool vputils::isUsedByLoadStoreAddress(const VPValue *V) {
 }
 
 /// Try to find a loop-invariant IR value for \p S in the plan's entry block
-/// that can be reused. Returns the corresponding live-in VPValue, or nullptr
-/// if no reusable IR value is found.
+/// that can be reused. Returns the corresponding live-in VPValue, an in-IR
+/// VPExpandSCEVRecipe if reuse requires dropping flags, or nullptr if no
+/// reusable IR value is found.
 VPValue *VPSCEVExpander::tryToReuseIRValue(const SCEV *S) {
   if (isa<SCEVConstant, SCEVUnknown>(S))
     return nullptr;
   VPlan &Plan = Builder.getPlan();
   BasicBlock *PH = cast<VPIRBasicBlock>(Plan.getEntry())->getIRBasicBlock();
+  bool ReuseNeedsDrop = false;
   for (Value *V : SE.getSCEVValues(S)) {
     // Only reuse instructions in the plan's entry block, or, when a
     // DominatorTree is available, any instruction that dominates it.
@@ -975,15 +974,18 @@ VPValue *VPSCEVExpander::tryToReuseIRValue(const SCEV *S) {
     SmallVector<Instruction *> DropPoisonGeneratingInsts;
     if (!SE.canReuseInstruction(S, I, DropPoisonGeneratingInsts))
       continue;
-    for (Instruction *DropI : DropPoisonGeneratingInsts)
-      SCEVExpander::dropPoisonGeneratingAnnotationsAndReinfer(SE, DropI);
-    return Plan.getOrAddLiveIn(V);
+    if (DropPoisonGeneratingInsts.empty())
+      return Plan.getOrAddLiveIn(V);
+    ReuseNeedsDrop = true;
   }
+  // Leave dropping flags to SCEVExpander, as the plan may be discarded.
+  if (ReuseNeedsDrop)
+    return vputils::getOrCreateVPValueForSCEVExpr(Plan, S, /*ExpandInIR=*/true);
   return nullptr;
 }
 
 bool VPSCEVExpander::canExpandInIR(const SCEV *S) {
-  return HoistOutOf && !SafeUDivMode && SE.isLoopInvariant(S, HoistOutOf) &&
+  return HoistOutOf && SE.isLoopInvariant(S, HoistOutOf) &&
          SE.isGuaranteedNotToCauseUB(S);
 }
 
