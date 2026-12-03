@@ -5,7 +5,7 @@
 # incorrectly place the store operation.
 # It checks that there is no store pullup to destination with no prior def.
 #
-# RUN: llc -mtriple=hexagon -mcpu=hexagonv85 -mattr=+hlx -run-pass global-schedV2 %s -o - | FileCheck %s
+# RUN: llc -enable-global-sched=true -mtriple=hexagon -mcpu=hexagonv85 -mattr=+hlx -run-pass global-schedV2 %s -o - | FileCheck %s
 
 # CHECK: BUNDLE implicit-def $ll3, implicit-def $r2
 # CHECK: $l2 = LX_assign killed $l2

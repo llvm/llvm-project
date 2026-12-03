@@ -2124,6 +2124,21 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
 
     break;
   }
+  case Intrinsic::amdgcn_wmma_i32_16x16x16_iu8:
+  case Intrinsic::amdgcn_wmma_i32_16x16x16_iu4:
+  case Intrinsic::amdgcn_wmma_i32_16x16x32_iu4:
+  case Intrinsic::amdgcn_wmma_i32_16x16x64_iu8:
+  case Intrinsic::amdgcn_swmmac_i32_16x16x32_iu8:
+  case Intrinsic::amdgcn_swmmac_i32_16x16x32_iu4:
+  case Intrinsic::amdgcn_swmmac_i32_16x16x64_iu4:
+  case Intrinsic::amdgcn_swmmac_i32_16x16x128_iu8: {
+    // A * 0 + C == C for integer matrices. Matrix multiplication is not
+    // commutative, so check both A and B.
+    if (match(II.getArgOperand(1), m_Zero()) ||
+        match(II.getArgOperand(3), m_Zero()))
+      return IC.replaceInstUsesWith(II, II.getArgOperand(4));
+    break;
+  }
   case Intrinsic::amdgcn_fmul_legacy: {
     Value *Op0 = II.getArgOperand(0);
     Value *Op1 = II.getArgOperand(1);

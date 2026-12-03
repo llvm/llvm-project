@@ -4373,9 +4373,11 @@ InstructionCost VPReplicateRecipe::computeCost(ElementCount VF,
       }
     }
 
+    Type *ResTy = this->getScalarType();
+    if (!ResTy->isVoidTy() && vputils::onlyScalarValuesUsed(this))
+      ResTy = Type::getVoidTy(ResTy->getContext());
     ScalarCost = ScalarCost * VF.getFixedValue() +
-                 Ctx.getScalarizationOverhead(this->getScalarType(),
-                                              to_vector(operands()), VF);
+                 Ctx.getScalarizationOverhead(ResTy, to_vector(operands()), VF);
     // If the recipe is not predicated (i.e. not in a replicate region), return
     // the scalar cost. Otherwise handle predicated cost.
     const VPRegionBlock *ParentRegion = getRegion();
@@ -4407,7 +4409,7 @@ InstructionCost VPReplicateRecipe::computeCost(ElementCount VF,
       PtrSCEV = nullptr;
     }
 
-    Type *ValTy = (IsLoad ? this : getOperand(0))->getScalarType();
+    Type *ValTy = vputils::getLoadStoreValueType(this);
     Type *ScalarPtrTy = PtrOp->getScalarType();
     const Align Alignment = getLoadStoreAlignment(UI);
     unsigned AS = cast<PointerType>(ScalarPtrTy)->getAddressSpace();

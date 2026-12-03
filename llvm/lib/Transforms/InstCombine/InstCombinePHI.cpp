@@ -1108,24 +1108,12 @@ Instruction *InstCombinerImpl::SliceUpIllegalIntegerPHI(PHINode &FirstPhi) {
   }
 
   for (const auto &PN : PHIsToSlice) {
-    // Scan the input list of the PHI.  If any input is an invoke, and if the
-    // input is defined in the predecessor, then we won't be split the critical
-    // edge which is required to insert a truncate.  Because of this, we have to
-    // bail out.
-    for (auto Incoming : zip(PN->blocks(), PN->incoming_values())) {
-      BasicBlock *BB = std::get<0>(Incoming);
-      Value *V = std::get<1>(Incoming);
-      InvokeInst *II = dyn_cast<InvokeInst>(V);
-      if (!II)
-        continue;
-      if (II->getParent() != BB)
-        continue;
-
-      // If we have a phi, and if it's directly in the predecessor, then we have
-      // a critical edge where we need to put the truncate.  Since we can't
-      // split the edge in instcombine, we have to bail out.
-      return nullptr;
-    }
+    // If any input is defined by the terminator (invoke, callbr) of its
+    // incoming block, the truncate cannot be inserted in that block. It would
+    // have to go on the edge, which we can't split in instcombine, so bail out.
+    for (auto [BB, V] : zip(PN->blocks(), PN->incoming_values()))
+      if (V == BB->getTerminator())
+        return nullptr;
 
     // If the incoming value is a PHI node before a catchswitch, we cannot
     // extract the value within that BB because we cannot insert any non-PHI

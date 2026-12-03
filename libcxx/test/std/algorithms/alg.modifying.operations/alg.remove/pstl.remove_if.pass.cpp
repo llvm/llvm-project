@@ -45,8 +45,8 @@ struct TestInt {
   void operator()(ExecutionPolicy&& policy) {
     auto is_odd = [](int i) { return i % 2 == 1; };
     { // Check the return type
-      int a[] = {0};
-      auto r  = std::remove_if(policy, Iter(std::begin(a)), Iter(std::end(a)), is_odd);
+      int a[]          = {0};
+      decltype(auto) r = std::remove_if(policy, Iter(std::begin(a)), Iter(std::end(a)), is_odd);
       static_assert(std::is_same_v<decltype(r), Iter>);
     }
     { // Check empty
@@ -183,7 +183,7 @@ struct TestNonCopyable {
     auto is_odd = [](const std::unique_ptr<int>& p) { return *p % 2 == 1; };
     { // Check the return type
       std::unique_ptr<int> a[] = {std::make_unique<int>(0)};
-      auto r                   = std::remove_if(policy, Iter(std::begin(a)), Iter(std::end(a)), is_odd);
+      decltype(auto) r         = std::remove_if(policy, Iter(std::begin(a)), Iter(std::end(a)), is_odd);
       static_assert(std::is_same_v<decltype(r), Iter>);
     }
     { // Check mixed, the kept elements are moved to the front

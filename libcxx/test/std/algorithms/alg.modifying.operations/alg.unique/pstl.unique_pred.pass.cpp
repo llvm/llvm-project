@@ -51,8 +51,8 @@ struct TestInt {
     // Considers two values equivalent if they belong to the same decade.
     auto comp = [](int x, int y) { return x / 10 == y / 10; };
     { // Check the return type
-      int a[] = {0};
-      auto r  = std::unique(policy, Iter(std::begin(a)), Iter(std::end(a)), comp);
+      int a[]          = {0};
+      decltype(auto) r = std::unique(policy, Iter(std::begin(a)), Iter(std::end(a)), comp);
       static_assert(std::is_same_v<decltype(r), Iter>);
     }
     { // Check empty
@@ -186,7 +186,7 @@ struct TestNonCopyable {
     auto comp = [](const std::unique_ptr<int>& x, const std::unique_ptr<int>& y) { return *x == *y; };
     { // Check the return type
       std::unique_ptr<int> a[] = {std::make_unique<int>(0)};
-      auto r                   = std::unique(policy, Iter(std::begin(a)), Iter(std::end(a)), comp);
+      decltype(auto) r         = std::unique(policy, Iter(std::begin(a)), Iter(std::end(a)), comp);
       static_assert(std::is_same_v<decltype(r), Iter>);
     }
     { // Check mixed

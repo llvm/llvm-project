@@ -1343,18 +1343,16 @@ define void @deinterleave5_v2i32(ptr %src, ptr %dst) {
 ; CHECK-LABEL: deinterleave5_v2i32:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ldp q1, q0, [x0]
-; CHECK-NEXT:    ldr x8, [x0, #32]
-; CHECK-NEXT:    fmov d4, x8
-; CHECK-NEXT:    lsr x8, x8, #32
+; CHECK-NEXT:    ldr d3, [x0, #32]
 ; CHECK-NEXT:    mov d2, v0.d[1]
-; CHECK-NEXT:    mov d3, v1.d[1]
-; CHECK-NEXT:    ext v4.16b, v1.16b, v4.16b, #12
-; CHECK-NEXT:    ext v5.8b, v1.8b, v2.8b, #4
+; CHECK-NEXT:    mov d4, v1.d[1]
+; CHECK-NEXT:    ext v5.16b, v1.16b, v3.16b, #12
+; CHECK-NEXT:    ext v6.8b, v1.8b, v2.8b, #4
 ; CHECK-NEXT:    mov v1.s[1], v0.s[1]
-; CHECK-NEXT:    mov v3.s[1], v2.s[1]
-; CHECK-NEXT:    mov v0.s[1], w8
-; CHECK-NEXT:    stp d1, d5, [x1]
-; CHECK-NEXT:    stp d3, d4, [x1, #16]
+; CHECK-NEXT:    mov v4.s[1], v2.s[1]
+; CHECK-NEXT:    mov v0.s[1], v3.s[1]
+; CHECK-NEXT:    stp d1, d6, [x1]
+; CHECK-NEXT:    stp d4, d5, [x1, #16]
 ; CHECK-NEXT:    str d0, [x1, #32]
 ; CHECK-NEXT:    ret
   %wide = load <10 x i32>, ptr %src, align 8
