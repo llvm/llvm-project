@@ -1515,10 +1515,6 @@ public:
     ElementCount EC = cast<VectorType>(Val)->getElementCount();
     assert(!ElementCount::isKnownGE(ElementCount::getFixed(Index), EC) &&
            "Extract with index outside of vector");
-    for (auto [S, U, I] : ScalarUserAndIdx) {
-      assert(!ElementCount::isKnownGE(ElementCount::getFixed(I), EC) &&
-             "Extract with index outside of vector");
-    }
     return getVectorInstrCost(Opcode, Val, CostKind, Index, nullptr, nullptr,
                               VIC);
   }

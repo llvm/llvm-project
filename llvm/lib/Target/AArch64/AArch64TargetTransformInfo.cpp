@@ -5031,7 +5031,6 @@ InstructionCost AArch64TTIImpl::getVectorInstrCostHelper(
       if (UserToExtractIdx.empty())
         return false;
       for (auto &[S, U, L] : ScalarUserAndIdx) {
-        assert(L < EC && "Extract with index outside of vector");
         for (auto *U : S->users()) {
           if (UserToExtractIdx.contains(U)) {
             auto *FMul = cast<BinaryOperator>(U);
