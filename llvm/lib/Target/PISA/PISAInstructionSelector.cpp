@@ -36,6 +36,7 @@
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/IR/IntrinsicsPISA.h"
 #include "llvm/IR/PISAIntrinsicUtils.h"
+#include "llvm/Support/Casting.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/PISAAddrSpace.h"
@@ -470,7 +471,7 @@ bool PISAInstructionSelector::selectFrameIndex(MachineInstr &I) const {
 
   const RegClassOrRegBank &RegClassOrBank = MRI->getRegClassOrRegBank(DefReg);
   const TargetRegisterClass *DefRC =
-      RegClassOrBank.dyn_cast<const TargetRegisterClass *>();
+      dyn_cast_if_present<const TargetRegisterClass *>(RegClassOrBank);
   if (!DefRC)
     DefRC = TRI.getRegClassFromLLT(DefTy);
   return RBI.constrainGenericRegister(DefReg, *DefRC, *MRI);
@@ -484,7 +485,7 @@ bool PISAInstructionSelector::selectGlobalValue(MachineInstr &I) const {
 
   const RegClassOrRegBank &RegClassOrBank = MRI->getRegClassOrRegBank(DefReg);
   const TargetRegisterClass *DefRC =
-      RegClassOrBank.dyn_cast<const TargetRegisterClass *>();
+      dyn_cast_if_present<const TargetRegisterClass *>(RegClassOrBank);
   if (!DefRC)
     DefRC = TRI.getRegClassFromLLT(DefTy);
 
@@ -501,7 +502,7 @@ bool PISAInstructionSelector::selectPhiOrImplicitDef(MachineInstr &I) const {
   const RegClassOrRegBank &RegClassOrBank = MRI.getRegClassOrRegBank(DefReg);
 
   const TargetRegisterClass *DefRC =
-      RegClassOrBank.dyn_cast<const TargetRegisterClass *>();
+      dyn_cast_if_present<const TargetRegisterClass *>(RegClassOrBank);
 
   if (!DefRC)
     DefRC = TRI.getRegClassFromLLT(DefTy);
