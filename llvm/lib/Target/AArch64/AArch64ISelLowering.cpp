@@ -2369,6 +2369,10 @@ void AArch64TargetLowering::addTypeForNEON(MVT VT) {
   setOperationAction(ISD::ZERO_EXTEND_VECTOR_INREG, VT, Custom);
   setVectorInterleaveAction({ISD::VECTOR_INTERLEAVE, ISD::VECTOR_DEINTERLEAVE},
                             {3, 4}, VT, Custom);
+  if (Subtarget->isLittleEndian() &&
+      (VT.getScalarSizeInBits() == 8 || VT.getScalarSizeInBits() == 16))
+    setVectorInterleaveAction(
+        {ISD::VECTOR_INTERLEAVE, ISD::VECTOR_DEINTERLEAVE}, {5, 7}, VT, Custom);
   setOperationAction(ISD::VECTOR_SHUFFLE, VT, Custom);
   // NEON has no 64-bit multiply to form the byte indices.
   if (VT.getScalarSizeInBits() < 64)
@@ -2592,7 +2596,7 @@ void AArch64TargetLowering::addTypeForFixedLengthSVE(MVT VT) {
   setOperationAction(ISD::BITCAST, VT, PreferNEON ? Legal : Default);
   setOperationAction(ISD::BITREVERSE, VT, Default);
   setOperationAction(ISD::BSWAP, VT, Default);
-  setOperationAction(ISD::BUILD_VECTOR, VT, Custom);
+  setOperationAction(ISD::BUILD_VECTOR, VT, Default);
   setOperationAction(ISD::CONCAT_VECTORS, VT, Default);
   setOperationAction(ISD::CTLZ, VT, Default);
   setOperationAction(ISD::CTPOP, VT, Default);
@@ -15896,7 +15900,9 @@ static SDValue tryToConvertShuffleOfTbl2ToTbl4(SDValue Op,
 
   SmallVector<SDValue, 16> TBLMaskParts(16, SDValue());
   for (unsigned I = 0; I < 16; I++) {
-    if (ShuffleMask[I] < 16)
+    if (ShuffleMask[I] < 0)
+      TBLMaskParts[I] = DAG.getConstant(255, DL, MVT::i32);
+    else if (ShuffleMask[I] < 16)
       TBLMaskParts[I] = Mask1.getOperand(ShuffleMask[I]);
     else {
       auto *C = dyn_cast<ConstantSDNode>(Mask2.getOperand(ShuffleMask[I] - 16));
@@ -17150,9 +17156,33 @@ SDValue AArch64TargetLowering::LowerFixedLengthBuildVectorToSVE(
     return convertFromScalableVector(DAG, VT, Seq);
   }
 
+  // Splats will be handled elsewhere (build-vector nodes that are generated as
+  // part of lowering will be combined to splat_vector after the lowering phase)
+  if (SDValue Splat = BVN->getSplatValue())
+    return Op;
+
+  // Split non-constant vectors wider than 128b into 128b parts and splice them
+  // together to avoid stack materialization.
+  const bool IsWiderThanNEON =
+      VT.getFixedSizeInBits() > AArch64::SVEBitsPerBlock;
+  if (IsWiderThanNEON && !BVN->isConstant()) {
+    ArrayRef Ops(Op->op_begin(), Op->op_end());
+    EVT HalfVT = VT.getHalfNumVectorElementsVT(*DAG.getContext());
+    ArrayRef OpsLo = Ops.take_front(Ops.size() / 2);
+    ArrayRef OpsHi = Ops.drop_front(Ops.size() / 2);
+    SDValue Lo = DAG.getBuildVector(HalfVT, DL, OpsLo);
+    SDValue Hi = DAG.getBuildVector(HalfVT, DL, OpsHi);
+
+    SDValue Pg = getPredicateForFixedLengthVector(DAG, DL, HalfVT);
+    Lo = convertToScalableVector(DAG, ContainerVT, Lo);
+    Hi = convertToScalableVector(DAG, ContainerVT, Hi);
+    Op = DAG.getNode(AArch64ISD::SPLICE, DL, ContainerVT, Pg, Lo, Hi);
+    return convertFromScalableVector(DAG, VT, Op);
+  }
+
   unsigned NumElems = VT.getVectorNumElements();
-  if (!VT.isPow2VectorType() || VT.getFixedSizeInBits() > 128 ||
-      NumElems <= 1 || BVN->isConstant())
+  if (!VT.isPow2VectorType() || IsWiderThanNEON || NumElems <= 1 ||
+      BVN->isConstant())
     return SDValue();
 
   auto IsExtractElt = [](SDValue Op) {
@@ -19340,9 +19370,8 @@ bool AArch64TargetLowering::optimizeExtendOrTruncateConversion(
     // Similarly, bail out if partial_reduce(acc, zext(i8)) can be lowered to a
     // udot instruction.
     if (SrcWidth * 4 <= DstWidth) {
-      if (all_of(I->users(), [&](auto *U) {
+      if (all_of(I->users(), [&](Instruction *SingleUser) {
             using namespace llvm::PatternMatch;
-            auto *SingleUser = cast<Instruction>(&*U);
             if (match(SingleUser, m_c_Mul(m_Specific(I), m_SExt(m_Value()))))
               return true;
             if (match(SingleUser,
@@ -20983,9 +21012,52 @@ static SDValue performVecReduceAddCntpCombine(SDNode *N, SelectionDAG &DAG,
   return DAG.getZExtOrTrunc(Cntp, DL, N->getValueType(0));
 }
 
+// A legal NEON long reduction sums these complete fixed vectors without
+// overflow. Reducing the original elements therefore has the same i64 result
+// as extending each lane first.
+static SDValue performWidenedReductionCombine(SDNode *N, SelectionDAG &DAG,
+                                              const AArch64Subtarget *ST) {
+  if (N->getValueType(0) != MVT::i64 || !ST->isNeonAvailable())
+    return SDValue();
+
+  SDValue Ext = N->getOperand(0);
+  unsigned ExtOpcode = Ext.getOpcode();
+  if (ExtOpcode != ISD::ZERO_EXTEND && ExtOpcode != ISD::SIGN_EXTEND)
+    return SDValue();
+
+  SDValue Input = Ext.getOperand(0);
+  EVT InputVT = Input.getValueType();
+  if (InputVT != MVT::v8i8 && InputVT != MVT::v16i8 && InputVT != MVT::v4i16 &&
+      InputVT != MVT::v8i16)
+    return SDValue();
+
+  // Use the same legal node/result types as the existing UADDLV/SADDLV
+  // intrinsic lowering.
+  SDLoc DL(N);
+  unsigned AddlvOpcode =
+      (ExtOpcode == ISD::ZERO_EXTEND) ? AArch64ISD::UADDLV : AArch64ISD::SADDLV;
+  SDValue Sum = DAG.getNode(AddlvOpcode, DL, MVT::v4i32, Input);
+  SDValue Scalar;
+  if (InputVT.getVectorElementType() == MVT::i8) {
+    SDValue PackedHalfwords =
+        DAG.getNode(AArch64ISD::NVCAST, SDLoc(Sum), MVT::v8i16, Sum);
+    Scalar = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL, MVT::i16, PackedHalfwords,
+                         DAG.getConstant(0, DL, MVT::i64));
+  } else {
+    Scalar = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL, MVT::i32, Sum,
+                         DAG.getConstant(0, DL, MVT::i64));
+  }
+  return ExtOpcode == ISD::ZERO_EXTEND
+             ? DAG.getZExtOrTrunc(Scalar, DL, MVT::i64)
+             : DAG.getSExtOrTrunc(Scalar, DL, MVT::i64);
+}
+
 static SDValue performVecReduceAddCombine(SDNode *N, SelectionDAG &DAG,
                                           const AArch64Subtarget *ST) {
   if (SDValue Result = performVecReduceAddCntpCombine(N, DAG, ST))
+    return Result;
+
+  if (SDValue Result = performWidenedReductionCombine(N, DAG, ST))
     return Result;
 
   if (!ST->isNeonAvailable())
@@ -34671,11 +34743,6 @@ bool AArch64TargetLowering::fallBackToDAGISel(const Instruction &Inst) const {
         return true;
     }
   }
-  // The stride of a GEP with a scalable source element type is
-  // vscale-dependent, which the IRTranslator can't handle.
-  if (const auto *GEP = dyn_cast<GetElementPtrInst>(&Inst))
-    if (GEP->getSourceElementType()->isScalableTy())
-      return true;
 
   // Checks to allow the use of SME instructions
   if (auto *Base = dyn_cast<CallBase>(&Inst)) {
@@ -35756,11 +35823,102 @@ static SDValue lowerPredicateInterleaveWithPackedVectors(SDValue Op,
   return DAG.getMergeValues(Results, DL);
 }
 
+static SDValue lowerInterleaveWithTBL(SDValue Op, SelectionDAG &DAG,
+                                      const AArch64Subtarget &Subtarget) {
+  unsigned Factor = Op->getNumOperands();
+  if (Factor != 5 && Factor != 7)
+    return SDValue();
+  EVT VT = Op.getValueType();
+  if (!Subtarget.isNeonAvailable() || !Subtarget.isLittleEndian() ||
+      (!VT.is64BitVector() && !VT.is128BitVector()) ||
+      (VT.getScalarSizeInBits() != 8 && VT.getScalarSizeInBits() != 16))
+    return SDValue();
+
+  SDLoc DL(Op);
+  unsigned ElementBytes = VT.getScalarSizeInBits() / 8;
+  MVT ByteVT = VT.is64BitVector() ? MVT::v8i8 : MVT::v16i8;
+  SmallVector<SDValue> Sources;
+  for (SDValue V : Op->ops())
+    Sources.push_back(DAG.getBitcast(ByteVT, V));
+
+  SmallVector<SDValue> Tables;
+  if (VT.is64BitVector()) {
+    // Pair 64-bit sources so all bytes fit in one TBL instruction.
+    for (unsigned I = 0; I < Factor; I += 2)
+      Tables.push_back(DAG.getNode(
+          ISD::CONCAT_VECTORS, DL, MVT::v16i8, Sources[I],
+          I + 1 < Factor ? Sources[I + 1] : DAG.getPOISON(MVT::v8i8)));
+  } else {
+    Tables = std::move(Sources);
+  }
+
+  bool IsInterleave = Op.getOpcode() == ISD::VECTOR_INTERLEAVE;
+  unsigned NumElements = VT.getVectorNumElements();
+  static constexpr Intrinsic::ID TblIDs[] = {
+      Intrinsic::aarch64_neon_tbl1, Intrinsic::aarch64_neon_tbl2,
+      Intrinsic::aarch64_neon_tbl3, Intrinsic::aarch64_neon_tbl4};
+  static constexpr Intrinsic::ID TbxIDs[] = {
+      Intrinsic::aarch64_neon_tbx1, Intrinsic::aarch64_neon_tbx2,
+      Intrinsic::aarch64_neon_tbx3, Intrinsic::aarch64_neon_tbx4};
+  SmallVector<int, 16> ElementsMask;
+  if (IsInterleave)
+    ElementsMask = createInterleaveMask(NumElements, Factor);
+  // For 64-bit types, gather two adjacent results with one 128-bit lookup.
+  unsigned ResultsPerLookup = IsInterleave && VT.is64BitVector() ? 2 : 1;
+  SmallVector<SDValue> Results;
+  for (unsigned Result = 0; Result < Factor; Result += ResultsPerLookup) {
+    unsigned NumResults = std::min(ResultsPerLookup, Factor - Result);
+    MVT LookupVT = NumResults == 2 ? MVT::v16i8 : ByteVT;
+    if (!IsInterleave)
+      ElementsMask = createStrideMask(Result, Factor, NumElements);
+    ArrayRef<int> ResultElementsMask = ElementsMask;
+    if (IsInterleave)
+      ResultElementsMask = ResultElementsMask.slice(Result * NumElements,
+                                                    NumResults * NumElements);
+    SmallVector<unsigned, 16> Indices;
+    // Expand element shuffle indices into byte indices for TBL.
+    for (int ElementMask : ResultElementsMask)
+      for (unsigned Byte = 0; Byte < ElementBytes; ++Byte)
+        Indices.push_back(ElementMask * ElementBytes + Byte);
+    auto BuildMask = [&](unsigned Base, unsigned NumRegs) {
+      auto Mask = map_to_vector(Indices, [&](unsigned Index) {
+        return DAG.getConstant(
+            Index < Base || Index >= Base + NumRegs * 16 ? 255 : Index - Base,
+            DL, MVT::i32);
+      });
+      return DAG.getBuildVector(LookupVT, DL, Mask);
+    };
+
+    SDValue Bytes;
+    for (unsigned TableStart = 0; TableStart < Tables.size(); TableStart += 4) {
+      unsigned NumRegs = std::min<unsigned>(Tables.size() - TableStart, 4);
+      bool IsFirst = TableStart == 0;
+      Intrinsic::ID ID = IsFirst ? TblIDs[NumRegs - 1] : TbxIDs[NumRegs - 1];
+      SmallVector<SDValue, 7> Ops = {DAG.getTargetConstant(ID, DL, MVT::i64)};
+      if (!IsFirst)
+        Ops.push_back(Bytes);
+      Ops.append(Tables.begin() + TableStart,
+                 Tables.begin() + TableStart + NumRegs);
+      Ops.push_back(BuildMask(TableStart * 16, NumRegs));
+      Bytes = DAG.getNode(ISD::INTRINSIC_WO_CHAIN, DL, LookupVT, Ops);
+    }
+    // Split the lookup into NumResults
+    for (unsigned I = 0; I < NumResults; ++I)
+      Results.push_back(DAG.getBitcast(
+          VT, DAG.getExtractSubvector(DL, ByteVT, Bytes,
+                                      I * ByteVT.getVectorNumElements())));
+  }
+  return DAG.getMergeValues(Results, DL);
+}
+
 SDValue
 AArch64TargetLowering::LowerVECTOR_DEINTERLEAVE(SDValue Op,
                                                 SelectionDAG &DAG) const {
   SDLoc DL(Op);
   EVT OpVT = Op.getValueType();
+
+  if (SDValue Result = lowerInterleaveWithTBL(Op, DAG, *Subtarget))
+    return Result;
 
   if (OpVT.isFixedLengthVector() && Op->getNumOperands() == 3) {
     Align Alignment = DAG.getReducedAlign(OpVT, /*UseABI=*/false);
@@ -35874,6 +36032,9 @@ SDValue AArch64TargetLowering::LowerVECTOR_INTERLEAVE(SDValue Op,
                                                       SelectionDAG &DAG) const {
   SDLoc DL(Op);
   EVT OpVT = Op.getValueType();
+
+  if (SDValue Result = lowerInterleaveWithTBL(Op, DAG, *Subtarget))
+    return Result;
 
   if (OpVT.isFixedLengthVector() && Op->getNumOperands() == 3) {
     Align Alignment = DAG.getReducedAlign(OpVT, /*UseABI=*/false);

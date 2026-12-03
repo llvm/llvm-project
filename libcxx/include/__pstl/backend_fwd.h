@@ -38,6 +38,31 @@ _LIBCPP_PUSH_MACROS
 // frontend, the frontend will turn that into a call to `std::__throw_bad_alloc();` to report the internal failure to
 // the user.
 //
+// Backends
+// ========
+//
+// There are currently 3 different backends:
+// - `default` ("one-liners") backend (`backends/default.h`).
+//   It only reframes the calls in terms of other more general functions, e.g. `std::generate(std::execution::par, ...)`
+//   is reframed in terms of `std::for_each(std::execution::par, ...)`.
+// - `serial` backend (`backends/serial.h`).
+//   This backend only delegates the calls to the serial implementations of the algorithms. For example,
+//   `std::set_symmetric_difference(std::execution::par, ...)` will be forwarded to
+//   `std::set_symmetric_difference(...)`.
+// - `statpart` backend (`backends/statpart.h`).
+//   This backend provides real parallel implementations of the algorithms and uses an underlying parallelism provider
+//   to run them. While implementations in this backend vary a lot depending on the nature of the algorithm, they share
+//   a common approach of statically partitioning the input range up front.
+//
+// Configurations
+// ==============
+//
+// There are 2 backend configurations. Backends are listed in priority order: an algorithm is dispatched to the first
+// backend in the list that implements it.
+// - On platforms with support for threading:
+//   `statpart`, `default`, `serial`.
+// - Otherwise, when threading is not available:
+//   `serial`, `default`.
 
 #if _LIBCPP_STD_VER >= 17
 
@@ -342,6 +367,21 @@ struct __none_of;
 // operator()(_Policy&&, _ForwardIterator __first, _ForwardIterator __last, _Predicate __pred) const noexcept;
 
 template <class _Backend, class _ExecutionPolicy>
+struct __partial_sort;
+// template <class _Policy, class _RandomAccessIterator, class _Comp>
+// optional<__empty>
+// operator()(_Policy&&, _RandomAccessIterator __first, _RandomAccessIterator __middle,
+//                       _RandomAccessIterator __last, _Comp __comp) const noexcept;
+
+template <class _Backend, class _ExecutionPolicy>
+struct __partial_sort_copy;
+// template <class _Policy, class _ForwardIterator, class _RandomAccessIterator, class _Comp>
+// optional<_RandomAccessIterator>
+// operator()(_Policy&&, _ForwardIterator __first, _ForwardIterator __last,
+//                       _RandomAccessIterator __result_first, _RandomAccessIterator __result_last,
+//                       _Comp __comp) const noexcept;
+
+template <class _Backend, class _ExecutionPolicy>
 struct __partition;
 // template <class _Policy, class _ForwardIterator, class _Predicate>
 // optional<_ForwardIterator>
@@ -364,6 +404,12 @@ struct __reduce;
 //                       _Tp __init, _BinaryOperation __op) const noexcept;
 
 template <class _Backend, class _ExecutionPolicy>
+struct __remove;
+// template <class _Policy, class _ForwardIterator, class _Tp>
+// optional<_ForwardIterator>
+// operator()(_Policy&&, _ForwardIterator __first, _ForwardIterator __last, const _Tp& __value) const noexcept;
+
+template <class _Backend, class _ExecutionPolicy>
 struct __remove_copy;
 // template <class _Policy, class _ForwardIterator, class _ForwardOutIterator, class _Tp>
 // optional<_ForwardOutIterator>
@@ -378,6 +424,12 @@ struct __remove_copy_if;
 // operator()(_Policy&&, _ForwardIterator __first, _ForwardIterator __last,
 //                       _ForwardOutIterator __out_it,
 //                       _Predicate __pred) const noexcept;
+
+template <class _Backend, class _ExecutionPolicy>
+struct __remove_if;
+// template <class _Policy, class _ForwardIterator, class _Predicate>
+// optional<_ForwardIterator>
+// operator()(_Policy&&, _ForwardIterator __first, _ForwardIterator __last, _Predicate __pred) const noexcept;
 
 template <class _Backend, class _ExecutionPolicy>
 struct __replace;
@@ -646,6 +698,13 @@ struct __uninitialized_value_construct_n;
 // template <class _Policy, class _ForwardIterator, class _Size>
 // optional<_ForwardIterator>
 // operator()(_Policy&& __policy, _ForwardIterator __first, _Size __n) const noexcept;
+
+template <class _Backend, class _ExecutionPolicy>
+struct __unique;
+// template <class _Policy, class _ForwardIterator, class _BinaryPredicate>
+// optional<_ForwardIterator>
+// operator()(_Policy&& __policy, _ForwardIterator __first, _ForwardIterator __last,
+//                                _BinaryPredicate __predicate) const noexcept;
 
 template <class _Backend, class _ExecutionPolicy>
 struct __unique_copy;

@@ -22,7 +22,7 @@ namespace LIBC_NAMESPACE_DECL {
 constexpr size_t STDIN_BUFFER_SIZE = 512;
 uint8_t stdin_buffer[STDIN_BUFFER_SIZE];
 static LinuxFile StdIn(0, stdin_buffer, STDIN_BUFFER_SIZE, _IOFBF, false,
-                       FileMode::READ_MODE);
+                       FileMode::READ_MODE, /*owned_file=*/false);
 
 LLVM_LIBC_VARIABLE(FILE *, stdin) = reinterpret_cast<FILE *>(&StdIn);
 

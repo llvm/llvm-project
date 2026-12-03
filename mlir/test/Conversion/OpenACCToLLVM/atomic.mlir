@@ -14,6 +14,48 @@ module {
 
 // -----
 
+// A real value read into a complex variable is the real part, with a zero
+// imaginary part.
+
+// CHECK-LABEL: llvm.func @convert_read_real_to_complex
+// CHECK: %[[R2C_RMW:.*]] = llvm.atomicrmw _or %{{.*}}, %{{.*}} monotonic : !llvm.ptr, i32
+// CHECK: %[[R2C_REAL:.*]] = llvm.bitcast %[[R2C_RMW]] : i32 to f32
+// CHECK: %[[R2C_VPTR:.*]] = llvm.getelementptr %{{.*}}[%{{.*}}] : (!llvm.ptr, i64) -> !llvm.ptr, !llvm.struct<(f32, f32)>
+// CHECK: %[[R2C_IMAG:.*]] = llvm.mlir.zero : f32
+// CHECK: %[[R2C_UNDEF:.*]] = llvm.mlir.undef : !llvm.struct<(f32, f32)>
+// CHECK: %[[R2C_WITH_REAL:.*]] = llvm.insertvalue %[[R2C_REAL]], %[[R2C_UNDEF]][0] : !llvm.struct<(f32, f32)>
+// CHECK: %[[R2C_VAL:.*]] = llvm.insertvalue %[[R2C_IMAG]], %[[R2C_WITH_REAL]][1] : !llvm.struct<(f32, f32)>
+// CHECK: llvm.store %[[R2C_VAL]], %[[R2C_VPTR]] : !llvm.struct<(f32, f32)>, !llvm.ptr
+
+module {
+  func.func @convert_read_real_to_complex(%v: memref<complex<f32>>, %x: memref<f32>) {
+    acc.atomic.read %v = %x : memref<complex<f32>>, memref<f32>, f32
+    return
+  }
+}
+
+// -----
+
+// A complex value read into a real variable is its real part.
+
+// CHECK-LABEL: llvm.func @convert_read_complex_to_real
+// CHECK: %[[C2R_XPTR:.*]] = llvm.getelementptr %{{.*}}[%{{.*}}] : (!llvm.ptr, i64) -> !llvm.ptr, !llvm.struct<(f32, f32)>
+// CHECK: %[[C2R_ZERO:.*]] = llvm.mlir.constant(0 : i64) : i64
+// CHECK: %[[C2R_RMW:.*]] = llvm.atomicrmw _or %[[C2R_XPTR]], %[[C2R_ZERO]] monotonic : !llvm.ptr, i64
+// CHECK: %[[C2R_VPTR:.*]] = llvm.getelementptr %{{.*}}[%{{.*}}] : (!llvm.ptr, i64) -> !llvm.ptr, f32
+// CHECK: %[[C2R_LOW:.*]] = llvm.trunc %[[C2R_RMW]] : i64 to i32
+// CHECK: %[[C2R_REAL:.*]] = llvm.bitcast %[[C2R_LOW]] : i32 to f32
+// CHECK-NEXT: llvm.store %[[C2R_REAL]], %[[C2R_VPTR]] : f32, !llvm.ptr
+
+module {
+  func.func @convert_read_complex_to_real(%v: memref<f32>, %x: memref<complex<f32>>) {
+    acc.atomic.read %v = %x : memref<f32>, memref<complex<f32>>, complex<f32>
+    return
+  }
+}
+
+// -----
+
 // CHECK-LABEL: llvm.func @convert_write
 // CHECK: llvm.atomicrmw xchg %{{.*}}, %{{.*}} monotonic : !llvm.ptr, i32
 

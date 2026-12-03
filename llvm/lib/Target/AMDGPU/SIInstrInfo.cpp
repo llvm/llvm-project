@@ -5297,7 +5297,8 @@ bool SIInstrInfo::isImmOperandLegal(const MCInstrDesc &InstDesc, unsigned OpNo,
                                     int64_t ImmVal) const {
   const unsigned Opc = InstDesc.getOpcode();
   int Src1Idx = AMDGPU::getNamedOperandIdx(Opc, AMDGPU::OpName::src1);
-  if (Src1Idx != -1 && isDPP(Opc) && !ST.hasDPPSrc1SGPR() &&
+  if (Src1Idx != -1 && isDPP(Opc) &&
+      (!ST.hasDPPSrc1SGPR() || AMDGPU::isVOP3DPPSrc1RevOpc(ST, Opc)) &&
       OpNo == static_cast<unsigned>(Src1Idx))
     return false;
 
@@ -5389,9 +5390,12 @@ bool SIInstrInfo::isMaskedByExec(Register Reg, const MachineInstr &Use,
     return true;
 
   // Recurse into an operand, which must be a whole register to say anything
-  // about the whole lane mask.
+  // about the whole lane mask. A constant zero has no bits set for inactive
+  // lanes, so it is trivially masked. Any other immediate may set them.
   auto Recurse = [&](unsigned OpIdx) {
     const MachineOperand &MO = Def->getOperand(OpIdx);
+    if (std::optional<int64_t> Imm = getImmOrMaterializedImm(MRI, MO))
+      return *Imm == 0;
     return MO.isReg() && !MO.getSubReg() &&
            isMaskedByExec(MO.getReg(), Use, MRI, Depth + 1);
   };
@@ -5403,10 +5407,9 @@ bool SIInstrInfo::isMaskedByExec(Register Reg, const MachineInstr &Use,
     return true;
   if (Opc == LMC.AndN2Opc && Recurse(1))
     return true;
-  if ((Opc == LMC.OrOpc || Opc == LMC.XorOpc) && Recurse(1) && Recurse(2))
+  if ((Opc == LMC.OrOpc || Opc == LMC.XorOpc || Opc == LMC.CSelectOpc) &&
+      Recurse(1) && Recurse(2))
     return true;
-  // TODO: Sometimes we encounter "reg = S_CSELECT -1, 0". If Reg has no other
-  // uses this could be optimized to "reg = S_CSELECT $exec, 0".
 
   return false;
 }
@@ -5954,7 +5957,10 @@ bool SIInstrInfo::verifyInstruction(const MachineInstr &MI,
     }
   }
 
-  if (isDPP(MI) && !ST.hasDPPSrc1SGPR() && Src1Idx != -1) {
+  // REV-type opcodes apply DPP to src1, so src1 must be a VGPR even on
+  // subtargets that otherwise permit an SGPR there.
+  if (isDPP(MI) && Src1Idx != -1 &&
+      (!ST.hasDPPSrc1SGPR() || AMDGPU::isVOP3DPPSrc1RevOpc(ST, Opcode))) {
     const MachineOperand &Src1MO = MI.getOperand(Src1Idx);
     if (Src1MO.isReg() && RI.isSGPRReg(MRI, Src1MO.getReg())) {
       ErrInfo = "DPP src1 cannot be SGPR on this subtarget";
@@ -6968,7 +6974,8 @@ bool SIInstrInfo::isLegalRegOperand(const MachineInstr &MI, unsigned OpIdx,
     if (Opc == AMDGPU::S_BITCMP0_B64 || Opc == AMDGPU::S_BITCMP1_B64)
       return false;
   }
-  if (!ST.hasDPPSrc1SGPR() && isDPP(MI) && RI.isSGPRReg(MRI, MO.getReg()) &&
+  if ((!ST.hasDPPSrc1SGPR() || AMDGPU::isVOP3DPPSrc1RevOpc(ST, Opc)) &&
+      isDPP(MI) && RI.isSGPRReg(MRI, MO.getReg()) &&
       (int)OpIdx == AMDGPU::getNamedOperandIdx(Opc, AMDGPU::OpName::src1))
     return false;
 
@@ -10680,7 +10687,8 @@ unsigned SIInstrInfo::getInstSizeInBytes(const MachineInstr &MI) const {
   case TargetOpcode::INLINEASM_BR: {
     const MachineFunction *MF = MI.getMF();
     const char *AsmStr = MI.getOperand(0).getSymbolName();
-    return getInlineAsmLength(AsmStr, MF->getTarget().getMCAsmInfo(), &ST);
+    unsigned MaxLen = AMDGPU::getMaxInstLength(ST);
+    return getInlineAsmLength(AsmStr, MF->getTarget().getMCAsmInfo(), MaxLen);
   }
   default:
     if (MI.isMetaInstruction())
@@ -11204,6 +11212,11 @@ int SIInstrInfo::pseudoToMCOpcode(int Opcode) const {
       Opcode = MFMAOp;
   }
 
+  // All export pseudos share the same real instructions.
+  if (Opcode == AMDGPU::EXP_DONE || Opcode == AMDGPU::EXP_ROW ||
+      Opcode == AMDGPU::EXP_ROW_DONE)
+    Opcode = AMDGPU::EXP;
+
   int32_t MCOp = AMDGPU::getMCOpcode(Opcode, Gen);
 
   // Only buffer instructions with unpacked D16 data have a GFX80 encoding.
@@ -11513,6 +11526,8 @@ unsigned SIInstrInfo::getInstrLatency(const InstrItineraryData *ItinData,
     MachineBasicBlock::const_instr_iterator E(MI.getParent()->instr_end());
     unsigned Lat = 0, Count = 0;
     for (++I; I != E && I->isBundledWithPred(); ++I) {
+      if (I->isMetaInstruction())
+        continue;
       ++Count;
       Lat = std::max(Lat, SchedModel.computeInstrLatency(&*I));
     }

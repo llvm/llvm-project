@@ -251,6 +251,12 @@ MipsTargetLowering::MipsTargetLowering(const MipsTargetMachine &TM,
     setOperationAction(ISD::FMAXNUM_IEEE, MVT::f64, Legal);
     setOperationAction(ISD::FMINNUM, MVT::f64, Legal);
     setOperationAction(ISD::FMAXNUM, MVT::f64, Legal);
+    if (!Subtarget.inMicroMipsMode()) {
+      setOperationAction(ISD::STRICT_FMINNUM, MVT::f32, Legal);
+      setOperationAction(ISD::STRICT_FMAXNUM, MVT::f32, Legal);
+      setOperationAction(ISD::STRICT_FMINNUM, MVT::f64, Legal);
+      setOperationAction(ISD::STRICT_FMAXNUM, MVT::f64, Legal);
+    }
     setOperationAction(ISD::IS_FPCLASS, MVT::f32, Legal);
     setOperationAction(ISD::IS_FPCLASS, MVT::f64, Legal);
     setOperationAction(ISD::FCANONICALIZE, MVT::f32, Legal);
@@ -361,6 +367,12 @@ MipsTargetLowering::MipsTargetLowering(const MipsTargetMachine &TM,
   setOperationAction(ISD::FP_TO_FP16,        MVT::f32,   Expand);
   setOperationAction(ISD::FP16_TO_FP,        MVT::f64,   Expand);
   setOperationAction(ISD::FP_TO_FP16,        MVT::f64,   Expand);
+  // The constrained f16 conversions default to Legal. Use libcalls for them,
+  // extending to f64 through f32.
+  setOperationAction(ISD::STRICT_FP16_TO_FP, MVT::f32, LibCall);
+  setOperationAction(ISD::STRICT_FP_TO_FP16, MVT::f32, LibCall);
+  setOperationAction(ISD::STRICT_FP16_TO_FP, MVT::f64, Expand);
+  setOperationAction(ISD::STRICT_FP_TO_FP16, MVT::f64, LibCall);
 
   setOperationAction(ISD::EH_RETURN, MVT::Other, Custom);
 
@@ -436,6 +448,10 @@ MipsTargetLowering::MipsTargetLowering(const MipsTargetMachine &TM,
   MaxStoresPerMemcpy = 16;
 
   isMicroMips = Subtarget.inMicroMipsMode();
+
+  // Constrained FP operations are lowered explicitly instead of being mutated
+  // to the non-strict ones.
+  IsStrictFPEnabled = true;
 }
 
 const MipsTargetLowering *
@@ -4782,7 +4798,7 @@ MipsTargetLowering::isOffsetFoldingLegal(const GlobalAddressSDNode *GA) const {
 EVT MipsTargetLowering::getOptimalMemOpType(
     LLVMContext &Context, const MemOp &Op,
     const AttributeList &FuncAttributes) const {
-  if (Subtarget.hasMips64())
+  if (Subtarget.isGP64bit())
     return MVT::i64;
 
   return MVT::i32;
@@ -4809,9 +4825,22 @@ bool MipsTargetLowering::isLegalAddImmediate(int64_t Imm) const {
 unsigned MipsTargetLowering::ComputeNumSignBitsForTargetNode(
     SDValue Op, const APInt &DemandedElts, const SelectionDAG &DAG,
     unsigned Depth) const {
-  // cmp.cond.fmt writes 0 or -1.
-  if (Op.getOpcode() == MipsISD::R6FCmp)
+  switch (Op.getOpcode()) {
+  case MipsISD::R6FCmp:
+  case MipsISD::STRICT_FPCmpR6:
+  case MipsISD::STRICT_FPCmpsR6:
+    // cmp.cond.fmt writes 0 or -1.
     return Op.getScalarValueSizeInBits();
+  }
+
+  // The low word of an f64 compare mask is taken with EXTRACT_SUBREG, so that
+  // FP users can read it from the FPR. Each word of a value that is 0 or -1 is
+  // also 0 or -1.
+  if (Op.isMachineOpcode() &&
+      Op.getMachineOpcode() == TargetOpcode::EXTRACT_SUBREG &&
+      Op.getConstantOperandVal(1) == Mips::sub_lo &&
+      DAG.ComputeNumSignBits(Op.getOperand(0), Depth + 1) == 64)
+    return 32;
   return 1;
 }
 
