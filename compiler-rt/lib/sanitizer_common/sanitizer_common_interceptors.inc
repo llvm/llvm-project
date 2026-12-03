@@ -7829,8 +7829,8 @@ INTERCEPTOR(void*, mremap, void* old_address, SIZE_T old_size, SIZE_T new_size,
     va_end(ap);
   }
   if (COMMON_INTERCEPTOR_NOTHING_IS_INITIALIZED) {
-    uptr res = internal_mremap(old_address, old_size, new_size, flags,
-                               new_address);
+    uptr res =
+        internal_mremap(old_address, old_size, new_size, flags, new_address);
     return internal_iserror(res) ? (void*)-1 : (void*)res;
   }
   COMMON_INTERCEPTOR_ENTER(ctx, mremap, old_address, old_size, new_size, flags,

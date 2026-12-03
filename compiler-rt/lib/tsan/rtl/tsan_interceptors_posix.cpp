@@ -874,11 +874,10 @@ static void* mremap_interceptor(ThreadState* thr, uptr pc, Mremap real_mremap,
                            !(flags & MREMAP_DONTUNMAP) &&
                            aligned_old_size > 0 && aligned_new_size > 0 &&
                            IsAligned((uptr)old_address, page_size);
-  const bool shrink_unmap = !(flags & MREMAP_FIXED) &&
-                            !(flags & MREMAP_DONTUNMAP) &&
-                            aligned_new_size > 0 &&
-                            aligned_new_size < aligned_old_size &&
-                            IsAligned((uptr)old_address, page_size);
+  const bool shrink_unmap =
+      !(flags & MREMAP_FIXED) && !(flags & MREMAP_DONTUNMAP) &&
+      aligned_new_size > 0 && aligned_new_size < aligned_old_size &&
+      IsAligned((uptr)old_address, page_size);
   if (fixed_unmap)
     UnmapShadow(thr, (uptr)old_address, aligned_old_size);
   else if (shrink_unmap)
