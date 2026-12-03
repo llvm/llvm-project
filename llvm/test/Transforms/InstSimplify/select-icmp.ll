@@ -342,7 +342,7 @@ else:
 define ptr @nested_select_no_drop_flags(ptr %p) {
 ; CHECK-LABEL: @nested_select_no_drop_flags(
 ; CHECK-NEXT:    [[C:%.*]] = icmp eq ptr [[P:%.*]], null
-; CHECK-NEXT:    [[G:%.*]] = getelementptr i8, ptr [[P]], i64 8
+; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    [[S1:%.*]] = select i1 [[C]], ptr null, ptr [[G]]
 ; CHECK-NEXT:    ret ptr [[S1]]
 ;
@@ -356,7 +356,7 @@ define ptr @nested_select_no_drop_flags(ptr %p) {
 define ptr @nested_select_no_drop_flags2(ptr %p) {
 ; CHECK-LABEL: @nested_select_no_drop_flags2(
 ; CHECK-NEXT:    [[C2:%.*]] = icmp ne ptr [[P:%.*]], null
-; CHECK-NEXT:    [[G:%.*]] = getelementptr i8, ptr [[P]], i64 8
+; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    [[S1:%.*]] = select i1 [[C2]], ptr [[G]], ptr null
 ; CHECK-NEXT:    ret ptr [[S1]]
 ;
