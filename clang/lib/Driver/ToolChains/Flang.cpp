@@ -135,7 +135,6 @@ void Flang::addFortranDialectOptions(const ArgList &Args,
                    options::OPT_ffree_form,
                    options::OPT_ffixed_line_length_EQ,
                    options::OPT_fopenacc,
-                   options::OPT_fexperimental_openacc_exec,
                    options::OPT_finput_charset_EQ,
                    options::OPT_fimplicit_none,
                    options::OPT_fimplicit_none_ext,
@@ -165,6 +164,9 @@ void Flang::addFortranDialectOptions(const ArgList &Args,
                    options::OPT_fno_save_main_program,
                    options::OPT_fprefer_intrinsic_module_use_association,
                    options::OPT_fno_prefer_intrinsic_module_use_association});
+
+  if (Args.hasArg(options::OPT_fopenacc))
+    Args.AddLastArg(CmdArgs, options::OPT_fexperimental_openacc_exec);
 }
 
 void Flang::addPreprocessingOptions(const ArgList &Args,
