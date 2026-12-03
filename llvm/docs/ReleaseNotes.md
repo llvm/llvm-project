@@ -634,6 +634,10 @@ Makes programs 10x faster by doing Special New Thing.
 * `llvm-size` now supports the GNU output format via `-G` / `--format=gnu`
   (including `--totals` and `--common`).
 
+* `llvm-exegesis` now uses `memfd_create` in subprocess mode for creating
+  memory-backed files rather than shm_open. This means subprocess mode now
+  requires Linux 3.17 or newer.
+
 ### Changes to LLDB
 
 * `platform.plugin.wasm.runtime-args` now precede the port argument on the Wasm
