@@ -20,7 +20,7 @@ target triple = "x86_64-pc-windows-msvc"
 
 @alias_g = weak alias i32 (i32), ptr @g
 
-define internal i32 @f(i32 %x) {
+define internal i32 @f(i32 %x) unnamed_addr {
   %a = mul i32 %x, 3
   %b = add i32 %a, 7
   ret i32 %b
@@ -39,7 +39,7 @@ target triple = "x86_64-pc-windows-msvc"
 ; NOALIAS: define internal i32 @f
 ; NOALIAS: call i32 @f
 
-define internal i32 @f(i32 %x) {
+define internal i32 @f(i32 %x) unnamed_addr {
   %a = mul i32 %x, 3
   %b = add i32 %a, 7
   ret i32 %b
@@ -89,7 +89,7 @@ target triple = "x86_64-unknown-linux-gnu"
 
 @alias_g = weak alias i32 (i32), ptr @g
 
-define internal i32 @f(i32 %x) {
+define internal i32 @f(i32 %x) unnamed_addr {
   %a = mul i32 %x, 3
   %b = add i32 %a, 7
   ret i32 %b

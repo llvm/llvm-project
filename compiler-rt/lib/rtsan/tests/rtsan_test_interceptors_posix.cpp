@@ -63,6 +63,13 @@
 #define MAYBE_APPEND_64(func) func
 #endif
 
+// glibc added the fcntl64 redirect for _FILE_OFFSET_BITS == 64 in 2.28.
+#if _FILE_OFFSET_BITS == 64 && SANITIZER_GLIBC && __GLIBC_PREREQ(2, 28)
+#define MAYBE_FCNTL64 "fcntl64"
+#else
+#define MAYBE_FCNTL64 "fcntl"
+#endif
+
 #if SANITIZER_INTERCEPT_FREE_SIZED
 extern "C" void free_sized(void *ptr, size_t size);
 #endif
@@ -355,7 +362,7 @@ TEST(TestRtsanInterceptors, ShmUnlinkDiesWhenRealtime) {
   ExpectNonRealtimeSurvival(Func);
 }
 
-#if !SANITIZER_APPLE
+#if !SANITIZER_APPLE && (!SANITIZER_GLIBC || __GLIBC_PREREQ(2, 27))
 TEST(TestRtsanInterceptors, MemfdCreateDiesWhenRealtime) {
   auto Func = []() { memfd_create("/rtsan_test_memfd_create", MFD_CLOEXEC); };
   ExpectRealtimeDeath(Func, "memfd_create");
@@ -453,7 +460,7 @@ TEST_F(RtsanFileTest, CreatDiesWhenRealtime) {
 
 TEST(TestRtsanInterceptors, FcntlDiesWhenRealtime) {
   auto Func = []() { fcntl(0, F_GETFL); };
-  ExpectRealtimeDeath(Func, MAYBE_APPEND_64("fcntl"));
+  ExpectRealtimeDeath(Func, MAYBE_FCNTL64);
   ExpectNonRealtimeSurvival(Func);
 }
 
@@ -472,7 +479,7 @@ TEST_F(RtsanFileTest, FcntlFlockDiesWhenRealtime) {
     ASSERT_THAT(fcntl(fd, F_GETLK, &lock), Eq(0));
     ASSERT_THAT(lock.l_type, F_UNLCK);
   };
-  ExpectRealtimeDeath(Func, MAYBE_APPEND_64("fcntl"));
+  ExpectRealtimeDeath(Func, MAYBE_FCNTL64);
   ExpectNonRealtimeSurvival(Func);
 
   close(fd);
@@ -494,7 +501,7 @@ TEST_F(RtsanFileTest, FcntlSetFdDiesWhenRealtime) {
     ASSERT_THAT(fcntl(fd, F_GETFD), Eq(old_flags));
   };
 
-  ExpectRealtimeDeath(Func, MAYBE_APPEND_64("fcntl"));
+  ExpectRealtimeDeath(Func, MAYBE_FCNTL64);
   ExpectNonRealtimeSurvival(Func);
 
   close(fd);

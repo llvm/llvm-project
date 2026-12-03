@@ -11248,12 +11248,10 @@ void ResolveNamesVisitor::FinishSpecificationPart(
     if (symbol && !symbol->has<UseDetails>() &&
         !symbol->has<UseErrorDetails>() && !symbol->has<HostAssocDetails>()) {
       ApplyAlignDirective(*name, *symbol, value);
-    } else if (Symbol * other{symbol ? symbol : FindSymbol(*name)}) {
-      SayWithDecl(*name, *other,
-          "'%s' must be declared in this scoping unit to be aligned with !DIR$ ALIGN"_err_en_US);
     } else {
-      Say(*name,
-          "'%s' must be declared in this scoping unit to be aligned with !DIR$ ALIGN"_err_en_US);
+      context().Warn(common::UsageWarning::IgnoredDirective, name->source,
+          "!DIR$ ALIGN is ignored for '%s' because it is not declared in this specification part"_warn_en_US,
+          name->source);
     }
   }
   specPartState_.alignRequests.clear();
@@ -11268,8 +11266,9 @@ void ResolveNamesVisitor::Post(const parser::EndTypeStmt &) {
     if (auto iter{currScope().find(name->source)}; iter != currScope().end()) {
       ApplyAlignDirective(*name, *iter->second, value);
     } else {
-      Say(*name,
-          "'%s' must be a component declared in this derived type definition to be aligned with !DIR$ ALIGN"_err_en_US);
+      context().Warn(common::UsageWarning::IgnoredDirective, name->source,
+          "!DIR$ ALIGN is ignored for '%s' because it is not a component declared in this derived type definition"_warn_en_US,
+          name->source);
     }
   }
   componentAlignRequests_.clear();
@@ -11277,77 +11276,82 @@ void ResolveNamesVisitor::Post(const parser::EndTypeStmt &) {
 
 // Record a !DIR$ ALIGN request on an object declared in the current scope.
 // A request that is ignored is not recorded, so that neither lowering nor
-// the module file sees it. A request on an object that the directive may not
-// apply to is recorded, and diagnosed with the other declaration checks.
+// the module file sees it.
 void ResolveNamesVisitor::ApplyAlignDirective(
     const parser::Name &name, Symbol &symbol, std::uint64_t value) {
   Resolve(name, &symbol);
-  ConvertToObjectEntity(symbol);
-  auto *object{symbol.detailsIf<ObjectEntityDetails>()};
-  if (!object) {
-    SayWithDecl(name, symbol,
-        "'%s' must be a variable to be aligned with !DIR$ ALIGN"_err_en_US);
-    return;
-  }
   // Detect duplicate (via iter->second) and the first use. Note that multiple
   // align directives with the same alignment value are allowed.
-  auto [iter, isFirstRequest]{
+  auto [iter, inserted]{
       specPartState_.requestedAlignments.emplace(&symbol, value)};
   if (iter->second != value) {
     SayWithDecl(name, symbol,
         "'%s' already has a different !DIR$ ALIGN alignment"_err_en_US);
     return;
   }
-  bool isAllocatableOrPointer{IsAllocatableOrPointer(symbol)};
-  bool mayNotApply{IsDummy(symbol) || IsFunctionResult(symbol) ||
-      IsNamedConstant(symbol) || evaluate::IsCoarray(symbol) ||
-      symbol.test(Symbol::Flag::CrayPointee)};
-  if (!mayNotApply) {
-    // The placement of an object in COMMON or EQUIVALENCE storage is fixed
-    // by storage association. The storage of a CUDA Fortran variable, of a
-    // BIND(C) variable, and of an ALLOCATABLE or POINTER object is not
-    // aligned yet. Neither is a component: the layout of a derived type
-    // does not take the request into account yet.
-    if (FindCommonBlockContaining(symbol) || FindEquivalenceSet(symbol)) {
-      if (isFirstRequest) {
-        context().Warn(common::UsageWarning::IgnoredDirective, name.source,
-            "!DIR$ ALIGN is ignored for '%s' because it is in COMMON or EQUIVALENCE storage"_warn_en_US,
-            name.source);
-      }
-      return;
-    } else if (object->cudaDataAttr() || InCUDADeviceSubprogram(currScope())) {
-      // A local variable of a device subprogram gets the DEVICE attribute
-      // implicitly, after the specification part.
-      if (isFirstRequest) {
-        context().Warn(common::UsageWarning::IgnoredDirective, name.source,
-            "!DIR$ ALIGN is not yet implemented for CUDA Fortran variable '%s' and was ignored"_warn_en_US,
-            name.source);
-      }
-      return;
-    } else if (symbol.attrs().test(Attr::BIND_C)) {
-      if (isFirstRequest) {
-        context().Warn(common::UsageWarning::IgnoredDirective, name.source,
-            "!DIR$ ALIGN is not yet implemented for BIND(C) variable '%s' and was ignored"_warn_en_US,
-            name.source);
-      }
-      return;
-    } else if (isAllocatableOrPointer) {
-      if (isFirstRequest) {
-        context().Warn(common::UsageWarning::IgnoredDirective, name.source,
-            "!DIR$ ALIGN is not yet implemented for ALLOCATABLE or POINTER '%s' and was ignored"_warn_en_US,
-            name.source);
-      }
-      return;
-    } else if (symbol.owner().IsDerivedType()) {
-      if (isFirstRequest) {
-        context().Warn(common::UsageWarning::IgnoredDirective, name.source,
-            "!DIR$ ALIGN is not yet implemented for component '%s' and was ignored"_warn_en_US,
-            name.source);
-      }
-      return;
+  // The lambda below uses a copy, because a structured binding cannot be
+  // captured before C++20.
+  bool isFirstRequest{inserted};
+  // A name gets one warning, however many directives name it.
+  auto ignore{[&](parser::MessageFixedText &&text) {
+    if (isFirstRequest) {
+      context().Warn(common::UsageWarning::IgnoredDirective, name.source,
+          std::move(text), name.source);
     }
+  }};
+  // An ignored request must not change what the name is: a dummy argument
+  // that has only a type so far may still turn out to be a procedure. So
+  // these two are tested before the name is made an object.
+  if (IsDummy(symbol)) {
+    ignore(
+        "!DIR$ ALIGN is ignored for '%s' because it is a dummy argument"_warn_en_US);
+    return;
+  } else if (IsFunctionResult(symbol)) {
+    ignore(
+        "!DIR$ ALIGN is ignored for '%s' because it is a function result"_warn_en_US);
+    return;
   }
-  object->set_alignment(value);
+  ConvertToObjectEntity(symbol);
+  auto *object{symbol.detailsIf<ObjectEntityDetails>()};
+  if (!object) {
+    ignore(
+        "!DIR$ ALIGN is ignored for '%s' because it is not a variable"_warn_en_US);
+  } else if (IsNamedConstant(symbol)) {
+    ignore(
+        "!DIR$ ALIGN is ignored for '%s' because it is a named constant"_warn_en_US);
+  } else if (evaluate::IsCoarray(symbol)) {
+    ignore(
+        "!DIR$ ALIGN is ignored for '%s' because it is a coarray"_warn_en_US);
+  } else if (symbol.test(Symbol::Flag::CrayPointee)) {
+    ignore(
+        "!DIR$ ALIGN is ignored for '%s' because it is a Cray pointee"_warn_en_US);
+  } else if (FindCommonBlockContaining(symbol) || FindEquivalenceSet(symbol)) {
+    // The placement of an object in COMMON or EQUIVALENCE storage is fixed
+    // by storage association.
+    ignore(
+        "!DIR$ ALIGN is ignored for '%s' because it is in COMMON or EQUIVALENCE storage"_warn_en_US);
+  } else if (object->cudaDataAttr() || InCUDADeviceSubprogram(currScope())) {
+    // The storage of a CUDA Fortran variable is not aligned yet. A local
+    // variable of a device subprogram gets the DEVICE attribute implicitly,
+    // after the specification part.
+    ignore(
+        "!DIR$ ALIGN is not yet implemented for CUDA Fortran variable '%s' and was ignored"_warn_en_US);
+  } else if (symbol.attrs().test(Attr::BIND_C)) {
+    // Neither is the storage of a BIND(C) variable, or of an ALLOCATABLE or
+    // POINTER object.
+    ignore(
+        "!DIR$ ALIGN is not yet implemented for BIND(C) variable '%s' and was ignored"_warn_en_US);
+  } else if (IsAllocatableOrPointer(symbol)) {
+    ignore(
+        "!DIR$ ALIGN is not yet implemented for ALLOCATABLE or POINTER '%s' and was ignored"_warn_en_US);
+  } else if (symbol.owner().IsDerivedType()) {
+    // The layout of a derived type does not take the request into account
+    // yet.
+    ignore(
+        "!DIR$ ALIGN is not yet implemented for component '%s' and was ignored"_warn_en_US);
+  } else {
+    object->set_alignment(value);
+  }
 }
 
 // Analyze the bodies of statement functions now that the symbols in this
@@ -11719,12 +11723,17 @@ void ResolveNamesVisitor::Post(const parser::CompilerDirective &x) {
                  std::get_if<parser::CompilerDirective::Align>(&x.u)}) {
     // !DIR$ ALIGN(n) :: names -- request an alignment for each named object.
     if (currScope().IsTopLevel()) {
-      Say(x.source,
-          "!DIR$ ALIGN directive must appear in a program unit"_err_en_US);
+      // No scope contains the source of a directive outside every program
+      // unit, and context().Warn() needs one.
+      if (context().ShouldWarn(common::UsageWarning::IgnoredDirective)) {
+        Say(x.source,
+            "!DIR$ ALIGN directive is ignored because it is not in a program unit"_warn_en_US)
+            .set_usageWarning(common::UsageWarning::IgnoredDirective);
+      }
       return;
     } else if (!inSpecificationPart_) {
-      Say(x.source,
-          "!DIR$ ALIGN directive must appear in the specification part"_err_en_US);
+      context().Warn(common::UsageWarning::IgnoredDirective, x.source,
+          "!DIR$ ALIGN directive is ignored because it is not in the specification part"_warn_en_US);
       return;
     }
     constexpr std::uint64_t maxAlignment{std::uint64_t{1} << 28};
@@ -11771,6 +11780,9 @@ bool ResolveNamesVisitor::Pre(const parser::ProgramUnit &x) {
   if (std::holds_alternative<common::Indirection<parser::CompilerDirective>>(
           x.u)) {
     // TODO: global directives
+    // The directive is in no program unit: leave the scope of the previous
+    // one.
+    SetScope(topScope_);
     return true;
   }
   if (std::holds_alternative<
