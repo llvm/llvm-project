@@ -227,8 +227,10 @@ void DeadCodeAnalysis::initializeSymbolCallables(Operation *top) {
       if (isa<CallOpInterface>(use.getUser()))
         continue;
       // If a callable symbol has a non-call use, then we can't be guaranteed to
-      // know all callsites.
-      Operation *symbol = symbolTable.lookupSymbolIn(top, use.getSymbolRef());
+      // know all callsites. The use is nested in `symTable`, so resolve the
+      // reference there rather than in `top`.
+      Operation *symbol =
+          symbolTable.lookupSymbolIn(symTable, use.getSymbolRef());
       if (!symbol)
         continue;
       auto *state = getOrCreate<PredecessorState>(getProgramPointAfter(symbol));

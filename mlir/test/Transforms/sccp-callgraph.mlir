@@ -120,6 +120,33 @@ func.func @non_call_users() -> (i32, i32) {
 
 // -----
 
+/// Check that a non-call use inside a nested symbol table is resolved in that
+/// table, so the callee's arguments are not tracked.
+
+// CHECK-LABEL: module @nested_non_call_users
+module @nested_non_call_users {
+module @inner {
+  func.func private @callable(%arg0 : i32) -> (i32, i32) {
+    %1 = arith.constant 1 : i32
+    return %1, %arg0 : i32, i32
+  }
+
+  // CHECK: func @non_call_users(
+  func.func @non_call_users() -> (i32, i32) {
+    // CHECK: %[[CST:.*]] = arith.constant 1 : i32
+    // CHECK: %[[CALL:.*]]:2 = call @callable
+    // CHECK: return %[[CST]], %[[CALL]]#1 : i32, i32
+    %1 = arith.constant 1 : i32
+    %result:2 = call @callable(%1) : (i32) -> (i32, i32)
+    return %result#0, %result#1 : i32, i32
+  }
+
+  "live.user"() {uses = [@callable]} : () -> ()
+}
+}
+
+// -----
+
 /// Check that return values are overdefined in the presence of an unknown terminator.
 
 func.func private @callable(%arg0 : i32) -> i32 {
