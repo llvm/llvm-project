@@ -346,6 +346,8 @@ public:
 
   virtual bool shouldDropLSRSolutionIfLessProfitable() const { return false; }
 
+  virtual bool preferLSRRegisterReuse(Type *AccessTy) const { return true; }
+
   virtual bool isProfitableLSRChainElement(Instruction *I) const {
     return false;
   }

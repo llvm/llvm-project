@@ -5647,7 +5647,13 @@ void LSRInstance::SolveRecurse(SmallVectorImpl<const Formula *> &Solution,
             break;
         }
       }
-      if (NumReqRegsToFind != 0) {
+      // A lone register needs no base adds, so reusing a required register
+      // could only add instructions. Let the cost model choose between them
+      // unless the target prefers register reuse.
+      bool LoneReg = F.getNumRegs() == 1 && !F.ScaledReg &&
+                     F.UnfoldedOffset.isZero() && !F.BaseGV;
+      if (NumReqRegsToFind != 0 &&
+          !(LoneReg && !TTI.preferLSRRegisterReuse(LU.AccessTy.MemTy))) {
         // If none of the formulae satisfied the required registers, then we could
         // clear ReqRegs and try again. Currently, we simply give up in this case.
         continue;

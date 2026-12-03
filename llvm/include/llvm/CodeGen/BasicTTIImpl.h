@@ -552,6 +552,10 @@ public:
     return TargetTransformInfoImplBase::shouldDropLSRSolutionIfLessProfitable();
   }
 
+  bool preferLSRRegisterReuse(Type *AccessTy) const override {
+    return TargetTransformInfoImplBase::preferLSRRegisterReuse(AccessTy);
+  }
+
   bool isProfitableLSRChainElement(Instruction *I) const override {
     return TargetTransformInfoImplBase::isProfitableLSRChainElement(I);
   }
