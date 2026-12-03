@@ -7893,4 +7893,72 @@ def int_x86_avx512_vbmacxor_v32hi :
   DefaultAttrsIntrinsic<[llvm_v32i16_ty], [llvm_v32i16_ty, llvm_v32i16_ty, llvm_v32i16_ty],
                         [IntrNoMem]>;
 }
+
 //===----------------------------------------------------------------------===//
+// AVX10.3 VPINTERLEAVE intrinsics
+
+let TargetPrefix = "x86" in {
+  def int_x86_avx10_vpinterleavehb_128 :
+              ClangBuiltin<"__builtin_ia32_vpinterleavehb128">,
+              DefaultAttrsIntrinsic<[llvm_v16i8_ty],
+                                    [llvm_v16i8_ty, llvm_v16i8_ty],
+                                    [IntrNoMem]>;
+  def int_x86_avx10_vpinterleavehb_256 :
+              ClangBuiltin<"__builtin_ia32_vpinterleavehb256">,
+              DefaultAttrsIntrinsic<[llvm_v32i8_ty],
+                                    [llvm_v32i8_ty, llvm_v32i8_ty],
+                                    [IntrNoMem]>;
+  def int_x86_avx10_vpinterleavehb_512 :
+              ClangBuiltin<"__builtin_ia32_vpinterleavehb512">,
+              DefaultAttrsIntrinsic<[llvm_v64i8_ty],
+                                    [llvm_v64i8_ty, llvm_v64i8_ty],
+                                    [IntrNoMem]>;
+
+  def int_x86_avx10_vpinterleavelb_128 :
+              ClangBuiltin<"__builtin_ia32_vpinterleavelb128">,
+              DefaultAttrsIntrinsic<[llvm_v16i8_ty],
+                                    [llvm_v16i8_ty, llvm_v16i8_ty],
+                                    [IntrNoMem]>;
+  def int_x86_avx10_vpinterleavelb_256 :
+              ClangBuiltin<"__builtin_ia32_vpinterleavelb256">,
+              DefaultAttrsIntrinsic<[llvm_v32i8_ty],
+                                    [llvm_v32i8_ty, llvm_v32i8_ty],
+                                    [IntrNoMem]>;
+  def int_x86_avx10_vpinterleavelb_512 :
+              ClangBuiltin<"__builtin_ia32_vpinterleavelb512">,
+              DefaultAttrsIntrinsic<[llvm_v64i8_ty],
+                                    [llvm_v64i8_ty, llvm_v64i8_ty],
+                                    [IntrNoMem]>;
+
+  def int_x86_avx10_vpinterleavehw_128 :
+              ClangBuiltin<"__builtin_ia32_vpinterleavehw128">,
+              DefaultAttrsIntrinsic<[llvm_v8i16_ty],
+                                    [llvm_v8i16_ty, llvm_v8i16_ty],
+                                    [IntrNoMem]>;
+  def int_x86_avx10_vpinterleavehw_256 :
+              ClangBuiltin<"__builtin_ia32_vpinterleavehw256">,
+              DefaultAttrsIntrinsic<[llvm_v16i16_ty],
+                                    [llvm_v16i16_ty, llvm_v16i16_ty],
+                                    [IntrNoMem]>;
+  def int_x86_avx10_vpinterleavehw_512 :
+              ClangBuiltin<"__builtin_ia32_vpinterleavehw512">,
+              DefaultAttrsIntrinsic<[llvm_v32i16_ty],
+                                    [llvm_v32i16_ty, llvm_v32i16_ty],
+                                    [IntrNoMem]>;
+
+  def int_x86_avx10_vpinterleavelw_128 :
+              ClangBuiltin<"__builtin_ia32_vpinterleavelw128">,
+              DefaultAttrsIntrinsic<[llvm_v8i16_ty],
+                                    [llvm_v8i16_ty, llvm_v8i16_ty],
+                                    [IntrNoMem]>;
+  def int_x86_avx10_vpinterleavelw_256 :
+              ClangBuiltin<"__builtin_ia32_vpinterleavelw256">,
+              DefaultAttrsIntrinsic<[llvm_v16i16_ty],
+                                    [llvm_v16i16_ty, llvm_v16i16_ty],
+                                    [IntrNoMem]>;
+  def int_x86_avx10_vpinterleavelw_512 :
+              ClangBuiltin<"__builtin_ia32_vpinterleavelw512">,
+              DefaultAttrsIntrinsic<[llvm_v32i16_ty],
+                                    [llvm_v32i16_ty, llvm_v32i16_ty],
+                                    [IntrNoMem]>;
+}

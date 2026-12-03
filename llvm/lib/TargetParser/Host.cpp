@@ -2392,6 +2392,7 @@ StringMap<bool> sys::getHostCPUFeatures() {
   int AVX10Ver = HasLeaf24 ? (EBX & 0xff) : 0;
   Features["avx10.1"] = HasAVX10 && AVX10Ver >= 1;
   Features["avx10.2"] = HasAVX10 && AVX10Ver >= 2;
+  Features["avx10.3"] = HasAVX10 && AVX10Ver >= 3;
 
   bool HasLeaf24Subleaf1 =
       HasLeaf24 && EAX >= 1 &&
