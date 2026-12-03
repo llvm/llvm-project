@@ -7570,7 +7570,7 @@ bool SPIRVInstructionSelector::selectGlobalValue(
       // which uses the deduced pointee types of pointer arguments.
       SPIRVTypeInst ResType =
           GVFun ? GR.getOrCreateSPIRVPointerType(
-                      getOrCreateFunctionSPIRVType(*GVFun, &GR, MIRBuilder),
+                      getOrCreateSPIRVFunctionType(*GVFun, &GR, MIRBuilder),
                       MIRBuilder, SPIRV::StorageClass::CodeSectionINTEL)
                 : GR.getOrCreateSPIRVPointerType(
                       GVType, I,

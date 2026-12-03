@@ -5,6 +5,10 @@
 ; function's parameters. Here the unused parameter of @bar keeps the default i8
 ; pointee instead of becoming a pointer to the type of @bar.
 
+; TODO: spirv-val fails because @bar is passed to @foo as a CodeSectionINTEL
+; pointer, but the type of @foo's parameter is a Function pointer.
+; RUNx: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_INTEL_function_pointers %s -o - -filetype=obj | spirv-val %}
+
 ; CHECK-DAG: %[[#I8:]] = OpTypeInt 8 0
 ; CHECK-DAG: %[[#I32:]] = OpTypeInt 32 0
 ; CHECK-DAG: %[[#Void:]] = OpTypeVoid

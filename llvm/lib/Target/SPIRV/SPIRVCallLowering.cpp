@@ -218,13 +218,9 @@ static SPIRVTypeInst getArgSPIRVType(const Function &F, unsigned ArgIdx,
                                   ArgAccessQual, true);
 }
 
-SPIRVTypeInst llvm::getOrCreateFunctionSPIRVType(const Function &F,
-                                                 SPIRVGlobalRegistry *GR,
-                                                 MachineIRBuilder &MIRBuilder) {
-  const auto &ST = cast<SPIRVSubtarget>(MIRBuilder.getMF().getSubtarget());
-  SmallVector<SPIRVTypeInst, 4> ArgTypeVRegs;
-  for (unsigned I = 0, E = F.arg_size(); I < E; ++I)
-    ArgTypeVRegs.push_back(getArgSPIRVType(F, I, GR, MIRBuilder, ST));
+SPIRVTypeInst llvm::getOrCreateSPIRVFunctionType(
+    const Function &F, const SmallVector<SPIRVTypeInst, 4> &ArgTypeVRegs,
+    SPIRVGlobalRegistry *GR, MachineIRBuilder &MIRBuilder) {
   FunctionType *FTy = SPIRV::getOriginalFunctionType(F);
   Type *FRetTy = FTy->getReturnType();
   if (isUntypedPointerTy(FRetTy)) {
@@ -240,6 +236,16 @@ SPIRVTypeInst llvm::getOrCreateFunctionSPIRVType(const Function &F,
   FTy = fixFunctionTypeIfPtrArgs(GR, F, FTy, RetTy, ArgTypeVRegs);
   return GR->getOrCreateOpTypeFunctionWithArgs(FTy, RetTy, ArgTypeVRegs,
                                                MIRBuilder);
+}
+
+SPIRVTypeInst llvm::getOrCreateSPIRVFunctionType(const Function &F,
+                                                 SPIRVGlobalRegistry *GR,
+                                                 MachineIRBuilder &MIRBuilder) {
+  const auto &ST = cast<SPIRVSubtarget>(MIRBuilder.getMF().getSubtarget());
+  SmallVector<SPIRVTypeInst, 4> ArgTypeVRegs;
+  for (unsigned I = 0, E = F.arg_size(); I < E; ++I)
+    ArgTypeVRegs.push_back(getArgSPIRVType(F, I, GR, MIRBuilder, ST));
+  return getOrCreateSPIRVFunctionType(F, ArgTypeVRegs, GR, MIRBuilder);
 }
 
 static SPIRV::ExecutionModel::ExecutionModel
@@ -383,7 +389,8 @@ bool SPIRVCallLowering::lowerFormalArguments(MachineIRBuilder &MIRBuilder,
   auto MRI = MIRBuilder.getMRI();
   Register FuncVReg = MRI->createGenericVirtualRegister(LLT::scalar(64));
   MRI->setRegClass(FuncVReg, &SPIRV::iIDRegClass);
-  SPIRVTypeInst FuncTy = getOrCreateFunctionSPIRVType(F, GR, MIRBuilder);
+  SPIRVTypeInst FuncTy =
+      getOrCreateSPIRVFunctionType(F, ArgTypeVRegs, GR, MIRBuilder);
   uint32_t FuncControl = getFunctionControl(F, ST);
 
   // Add OpFunction instruction. Operand 1 of OpTypeFunction is the return type.
