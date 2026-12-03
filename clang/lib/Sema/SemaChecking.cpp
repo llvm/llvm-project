@@ -15762,10 +15762,16 @@ public:
   }
 
   void VisitInitListExpr(const InitListExpr *ILE) {
-    if (!SemaRef.getLangOpts().CPlusPlus11)
+    const LangOptions &LO = SemaRef.getLangOpts();
+    if (LO.CPlusPlus && !LO.CPlusPlus11)
       return VisitExpr(ILE);
 
-    // In C++11, list initializations are sequenced.
+    // In C++11, list initializations are sequenced. In C, the evaluations of
+    // the initialization list expressions are indeterminately sequenced (C11
+    // 6.7.9p23, clarifying C99 6.7.8p23), so they are not unsequenced either.
+    // C90 only allows constant expressions in an initializer list for an
+    // aggregate or union (C90 6.5.7); other expressions are accepted there as
+    // a C99 extension, so the same rule applies to all C modes.
     SequenceExpressionsInOrder(ILE->inits());
   }
 
