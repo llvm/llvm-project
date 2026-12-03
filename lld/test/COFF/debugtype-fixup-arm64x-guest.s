@@ -1,49 +1,45 @@
-// Verify that XFIXUP_GUEST (0x1000) is set in PEFIXUP records for
-// ARM64X hybrid images when either source or target chunk lives in a
-// different machine than the image's primary machine (ARM64).
+// In ARM64EC and ARM64X images, the Guest flag identifies an AMD64 relocation
+// encoding. An ARM64EC relocation to an AMD64 target still uses ARM64 encoding.
 
-// REQUIRES: aarch64
+// REQUIRES: aarch64, x86
 // RUN: split-file %s %t.dir && cd %t.dir
-// RUN: llvm-mc -filetype=obj -triple=aarch64-windows host.s -o host.obj
-// RUN: llvm-mc -filetype=obj -triple=arm64ec-windows guest.s -o guest.obj
-// RUN: rm -f out.dll out.pdb
+// RUN: llvm-mc -filetype=obj -triple=aarch64-windows arm64.s -o arm64.obj
+// RUN: llvm-mc -filetype=obj -triple=arm64ec-windows arm64ec.s -o arm64ec.obj
+// RUN: llvm-mc -filetype=obj -triple=x86_64-windows amd64.s -o amd64.obj
+// RUN: llvm-mc -filetype=obj -triple=aarch64-windows %S/Inputs/loadconfig-arm64.s -o loadconfig-arm64.obj
+// RUN: llvm-mc -filetype=obj -triple=arm64ec-windows %S/Inputs/loadconfig-arm64ec.s -o loadconfig-arm64ec.obj
+// RUN: lld-link -machine:arm64ec -dll -noentry -debug -debugtype:cv,fixup \
+// RUN:   -out:ec.dll -pdb:ec.pdb arm64ec.obj amd64.obj loadconfig-arm64ec.obj
+// RUN: llvm-pdbutil dump --fixups ec.pdb | FileCheck %s
 // RUN: lld-link -machine:arm64x -dll -noentry -debug -debugtype:cv,fixup \
-// RUN:   -out:out.dll -pdb:out.pdb host.obj guest.obj
-// RUN: llvm-pdbutil dump --fixups out.pdb | FileCheck %s
+// RUN:   -out:x.dll -pdb:x.pdb arm64.obj arm64ec.obj amd64.obj loadconfig-arm64.obj loadconfig-arm64ec.obj
+// RUN: llvm-pdbutil dump --fixups x.pdb | FileCheck %s --check-prefixes=CHECK,ARM64X
 
-// host.obj contributes one ADDR32NB in .data targeting a host (ARM64)
-// function -> wSpare = 0x4000 CODE (no GUEST; no CV debug means the
-// target isn't promoted to FUNCTION).
-// guest.obj (ARM64EC, guest arch) contributes one ADDR32NB in .data
-// targeting its own EC function -> source chunk machine = ARM64EC,
-// flagged as guest -> wSpare = 0x5000 CODE|GUEST.
 // CHECK:      Fixup Data
-// CHECK:      | Type | Flags  | Tag
-// CHECK-DAG:  |    2 | 0x4000 | CODE
-// CHECK-DAG:  |    2 | 0x5000 | CODE GUEST
+// CHECK-DAG:  | .text | {{[0-9A-F]+}} | .x64fix | 4 | 0x1000 | GUEST
+// CHECK-DAG:  | .ecfix | [[#%X,X64_FN:]] | .text | 2 | 0x4000 | CODE{{$}}
+// CHECK-DAG:  | .x64fix | [[#%.8X,X64_FN]] | .text | 3 | 0x5000 | CODE GUEST
+// ARM64X-DAG: | .armfix | {{[0-9A-F]+}} | .text | 2 | 0x4000 | CODE{{$}}
 
-#--- host.s
-        .section .text,"xr",discard,host_fn
-        .globl host_fn
-        .p2align 2
-host_fn:
-        mov w0, #1
+#--- arm64.s
+        .text
+arm_fn:
         ret
 
-        .data
-        .globl pHost
-pHost:
-        .rva host_fn
+        .section .armfix,"dr"
+        .rva arm_fn
 
-#--- guest.s
-        .section .text,"xr",discard,"#guest_fn"
-        .globl "#guest_fn"
-        .p2align 2
-"#guest_fn":
-        mov w0, #2
-        ret
+#--- arm64ec.s
+        .section .ecfix,"dr"
+        .rva x64_fn
 
-        .data
-        .globl pGuest
-pGuest:
-        .rva "#guest_fn"
+#--- amd64.s
+        .text
+        .globl x64_fn
+x64_fn:
+        leaq x64_ptr(%rip), %rax
+        retq
+
+        .section .x64fix,"dr"
+x64_ptr:
+        .rva x64_fn

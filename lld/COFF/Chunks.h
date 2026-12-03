@@ -36,6 +36,7 @@ using llvm::object::COFFSymbolRef;
 using llvm::object::SectionRef;
 
 class Baserel;
+class COFFLinkerContext;
 class Defined;
 class DefinedImportData;
 class DefinedRegular;
@@ -185,7 +186,7 @@ public:
   virtual void getBaserels(std::vector<Baserel> *res) {}
 
   // Collect PDB FIXUP records for relocations synthesized by this chunk.
-  virtual void getFixups(MachineTypes machine,
+  virtual void getFixups(const COFFLinkerContext &ctx,
                          std::vector<llvm::pdb::FixupRecord> &out) const {}
 
   virtual MachineTypes getMachine() const { return IMAGE_FILE_MACHINE_UNKNOWN; }
@@ -596,7 +597,7 @@ public:
   explicit ImportThunkChunkX64(COFFLinkerContext &ctx, Defined *s);
   size_t getSize() const override { return sizeof(importThunkX86); }
   void writeTo(uint8_t *buf) const override;
-  void getFixups(MachineTypes machine,
+  void getFixups(const COFFLinkerContext &ctx,
                  std::vector<llvm::pdb::FixupRecord> &out) const override;
   MachineTypes getMachine() const override { return AMD64; }
 };
@@ -608,7 +609,7 @@ public:
   size_t getSize() const override { return sizeof(importThunkX86); }
   void getBaserels(std::vector<Baserel> *res) override;
   void writeTo(uint8_t *buf) const override;
-  void getFixups(MachineTypes machine,
+  void getFixups(const COFFLinkerContext &ctx,
                  std::vector<llvm::pdb::FixupRecord> &out) const override;
   MachineTypes getMachine() const override { return I386; }
 };
@@ -634,7 +635,7 @@ public:
   }
   size_t getSize() const override { return sizeof(importThunkARM64); }
   void writeTo(uint8_t *buf) const override;
-  void getFixups(MachineTypes machine,
+  void getFixups(const COFFLinkerContext &ctx,
                  std::vector<llvm::pdb::FixupRecord> &out) const override;
   MachineTypes getMachine() const override { return machine; }
 
@@ -688,7 +689,7 @@ public:
   }
   size_t getSize() const override;
   void writeTo(uint8_t *buf) const override;
-  void getFixups(MachineTypes machine,
+  void getFixups(const COFFLinkerContext &ctx,
                  std::vector<llvm::pdb::FixupRecord> &out) const override;
   MachineTypes getMachine() const override { return machine; }
 
@@ -758,7 +759,7 @@ public:
   explicit RVATableChunk(SymbolRVASet s) : syms(std::move(s)) {}
   size_t getSize() const override { return syms.size() * 4; }
   void writeTo(uint8_t *buf) const override;
-  void getFixups(MachineTypes machine,
+  void getFixups(const COFFLinkerContext &ctx,
                  std::vector<llvm::pdb::FixupRecord> &out) const override;
 
 private:

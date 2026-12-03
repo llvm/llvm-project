@@ -865,9 +865,10 @@ void ImportThunkChunkX64::writeTo(uint8_t *buf) const {
             impSymbol->getRVA() - rva - getSize());
 }
 
-void ImportThunkChunkX64::getFixups(MachineTypes machine,
+void ImportThunkChunkX64::getFixups(const COFFLinkerContext &linkerCtx,
                                     std::vector<pdb::FixupRecord> &out) const {
-  uint16_t flags = isArm64EC(machine) ? pdb::FixupRecord::Guest : 0;
+  uint16_t flags =
+      isArm64EC(linkerCtx.config.machine) ? pdb::FixupRecord::Guest : 0;
   out.push_back({IMAGE_REL_AMD64_REL32, flags,
                  getRVA() + importThunkOperandOffset,
                  static_cast<uint32_t>(impSymbol->getRVA())});
@@ -884,7 +885,7 @@ void ImportThunkChunkX86::writeTo(uint8_t *buf) const {
             impSymbol->getRVA() + ctx.config.imageBase);
 }
 
-void ImportThunkChunkX86::getFixups(MachineTypes,
+void ImportThunkChunkX86::getFixups(const COFFLinkerContext &,
                                     std::vector<pdb::FixupRecord> &out) const {
   out.emplace_back(IMAGE_REL_I386_DIR32, 0, getRVA() + importThunkOperandOffset,
                    static_cast<uint32_t>(impSymbol->getRVA()));
@@ -908,7 +909,7 @@ void ImportThunkChunkARM64::writeTo(uint8_t *buf) const {
 }
 
 void ImportThunkChunkARM64::getFixups(
-    MachineTypes, std::vector<pdb::FixupRecord> &out) const {
+    const COFFLinkerContext &, std::vector<pdb::FixupRecord> &out) const {
   uint32_t targetRVA = static_cast<uint32_t>(impSymbol->getRVA());
   out.push_back({IMAGE_REL_ARM64_PAGEBASE_REL21, 0, getRVA(), targetRVA});
   out.push_back({IMAGE_REL_ARM64_PAGEOFFSET_12L, 0, getRVA() + 4, targetRVA});
@@ -951,7 +952,7 @@ void RangeExtensionThunkARM64::writeTo(uint8_t *buf) const {
 }
 
 void RangeExtensionThunkARM64::getFixups(
-    MachineTypes, std::vector<pdb::FixupRecord> &out) const {
+    const COFFLinkerContext &, std::vector<pdb::FixupRecord> &out) const {
   uint32_t targetRVA = static_cast<uint32_t>(target->getRVA());
   out.push_back({IMAGE_REL_ARM64_PAGEBASE_REL21, pdb::FixupRecord::Code,
                  getRVA(), targetRVA});
@@ -1015,14 +1016,14 @@ uint16_t getAddr32NBRelocType(MachineTypes machine) {
   }
 }
 
-void RVATableChunk::getFixups(MachineTypes machine,
+void RVATableChunk::getFixups(const COFFLinkerContext &ctx,
                               std::vector<pdb::FixupRecord> &out) const {
   std::vector<uint32_t> targets;
   targets.reserve(syms.size());
   for (const ChunkAndOffset &co : syms)
     targets.push_back(co.inputChunk->getRVA() + co.offset);
   llvm::sort(targets);
-  uint16_t type = getAddr32NBRelocType(machine);
+  uint16_t type = getAddr32NBRelocType(ctx.config.machine);
   uint32_t siteRVA = getRVA();
   out.reserve(out.size() + targets.size());
   for (uint32_t target : targets) {

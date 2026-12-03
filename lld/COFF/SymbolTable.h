@@ -16,6 +16,7 @@
 #include "llvm/ADT/DenseMapInfo.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/Support/raw_ostream.h"
+#include <optional>
 
 namespace llvm {
 struct LTOCodeGenerator;
@@ -175,6 +176,15 @@ public:
 
   Symbol *delayLoadHelper = nullptr;
   Chunk *tailMergeUnwindInfoChunk = nullptr;
+
+  // .pdata is sorted after layout. The FIXUP stream uses this map to find
+  // the final position of each entry.
+  struct PdataSortMap {
+    uint32_t baseRVA;
+    uint32_t entrySize;
+    std::vector<uint32_t> oldToNew;
+  };
+  std::optional<PdataSortMap> pdataSortMap;
 
   // A list of wrapped symbols.
   std::vector<WrappedSymbol> wrapped;

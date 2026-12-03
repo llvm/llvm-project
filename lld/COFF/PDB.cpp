@@ -1782,37 +1782,47 @@ void PDBLinker::addFixupSubstream() {
         functionEntryRVAs.insert(static_cast<uint32_t>(d->getRVA()));
     }
   }
-  ctx.forEachActiveSymtab([&](SymbolTable &symtab) {
-    symtab.forEachSymbol([&](Symbol *s) {
-      auto *thunk = dyn_cast<DefinedImportThunk>(s);
-      if (thunk && ctx.getOutputSection(thunk->getChunk()))
-        functionEntryRVAs.insert(static_cast<uint32_t>(thunk->getRVA()));
-    });
+  auto addImportThunk = [&](Defined *sym) {
+    auto *thunk = dyn_cast_or_null<DefinedImportThunk>(sym);
+    if (thunk && ctx.getOutputSection(thunk->getChunk()))
+      functionEntryRVAs.insert(static_cast<uint32_t>(thunk->getRVA()));
+  };
+  for (ImportFile *file : ctx.importFileInstances) {
+    if (!file->live ||
+        (ctx.config.machine == ARM64EC && &file->symtab != &ctx.symtab))
+      continue;
+    addImportThunk(file->thunkSym);
+    addImportThunk(file->auxThunkSym);
+    if (file->impchkThunk)
+      addImportThunk(file->impchkThunk->sym);
+  }
+
+  // Both .pdata ranges can be sorted even for a pure ARM64EC output.
+  SmallVector<const SymbolTable::PdataSortMap *, 2> pdataSortMaps;
+  ctx.forEachSymtab([&](SymbolTable &symtab) {
+    if (symtab.pdataSortMap)
+      pdataSortMaps.push_back(&*symtab.pdataSortMap);
   });
 
   // The writer sorts .pdata in place after chunk layout. Remap each FIXUP
   // site to its entry's final RVA, preserving the offset within the entry.
   auto remapPdataSite = [&](uint32_t rva) {
-    for (const auto &map : ctx.pdataSortMaps) {
-      if (rva < map.baseRVA)
+    for (const auto *map : pdataSortMaps) {
+      if (rva < map->baseRVA)
         continue;
-      uint32_t off = rva - map.baseRVA;
-      uint32_t entry = off / map.entrySize;
-      if (entry < map.oldToNew.size())
-        return map.baseRVA + map.oldToNew[entry] * map.entrySize +
-               off % map.entrySize;
+      uint32_t off = rva - map->baseRVA;
+      uint32_t entry = off / map->entrySize;
+      if (entry < map->oldToNew.size())
+        return map->baseRVA + map->oldToNew[entry] * map->entrySize +
+               off % map->entrySize;
     }
     return rva;
   };
-  auto isGuest = [](MachineTypes machine) {
-    return machine == ARM64EC || machine == AMD64;
-  };
-
   std::vector<FixupRecord> records;
   for (OutputSection *os : ctx.outputSections) {
     for (Chunk *c : os->chunks) {
       if (auto *synthetic = dyn_cast<NonSectionChunk>(c)) {
-        synthetic->getFixups(ctx.config.machine, records);
+        synthetic->getFixups(ctx, records);
         continue;
       }
       auto *sc = cast<SectionChunk>(c);
@@ -1820,6 +1830,9 @@ void PDBLinker::addFixupSubstream() {
         continue;
       // Hybrid images can contain several input architectures.
       Triple::ArchType arch = sc->getArch();
+      // Guest identifies the AMD64 relocation encoding in a hybrid image,
+      // regardless of the target's architecture.
+      bool isGuest = isArm64EC(ctx.config.machine) && arch == Triple::x86_64;
       for (const coff_relocation &r : sc->getRelocs()) {
         if (!relocEmitsFixup(arch, r.Type))
           continue;
@@ -1839,8 +1852,7 @@ void PDBLinker::addFixupSubstream() {
                                                         : FixupRecord::Code;
         else if (targetOS->name == ".tls")
           flags = FixupRecord::TLS;
-        if (ctx.config.machine == ARM64X &&
-            (isGuest(sc->getMachine()) || isGuest(targetChunk->getMachine())))
+        if (isGuest)
           flags |= FixupRecord::Guest;
 
         records.push_back({r.Type, flags,

@@ -116,7 +116,7 @@ public:
     }
   }
 
-  void getFixups(MachineTypes machine,
+  void getFixups(const COFFLinkerContext &linkerCtx,
                  std::vector<pdb::FixupRecord> &out) const override {
     uint32_t entryRVA = getRVA();
     for (auto [type, payload] : records) {
@@ -125,8 +125,8 @@ public:
         // rather than PointerToRawData, which is a file offset.
         uint32_t siteRVA =
             entryRVA + offsetof(debug_directory, AddressOfRawData);
-        out.emplace_back(getAddr32NBRelocType(machine), 0, siteRVA,
-                         payload->getRVA());
+        out.emplace_back(getAddr32NBRelocType(linkerCtx.config.machine), 0,
+                         siteRVA, payload->getRVA());
       }
       entryRVA += sizeof(debug_directory);
     }
@@ -277,7 +277,9 @@ private:
   void writeBuildId();
   void writePEChecksum();
   void sortSections();
-  template <typename T> void sortExceptionTable(ChunkRange &exceptionTable);
+  template <typename T>
+  void sortExceptionTable(const ChunkRange &exceptionTable,
+                          SymbolTable &symtab);
   void sortExceptionTables();
   void sortCRTSectionChunks(std::vector<Chunk *> &chunks);
   void addSyntheticIdata();
@@ -2751,7 +2753,8 @@ void Writer::writeBuildId() {
 
 // Sort .pdata section contents according to PE/COFF spec 5.5.
 template <typename T>
-void Writer::sortExceptionTable(ChunkRange &exceptionTable) {
+void Writer::sortExceptionTable(const ChunkRange &exceptionTable,
+                                SymbolTable &symtab) {
   if (!exceptionTable.first)
     return;
 
@@ -2800,13 +2803,13 @@ void Writer::sortExceptionTable(ChunkRange &exceptionTable) {
                  return compareByBegin(a.entry, b.entry);
                });
 
-  COFFLinkerContext::PdataSortMap map{exceptionTable.first->getRVA(), sizeof(T),
-                                      std::vector<uint32_t>(entries.size())};
+  SymbolTable::PdataSortMap map{exceptionTable.first->getRVA(), sizeof(T),
+                                std::vector<uint32_t>(entries.size())};
   for (auto [i, entry] : llvm::enumerate(sorted)) {
     entries[i] = entry.entry;
     map.oldToNew[entry.oldIndex] = static_cast<uint32_t>(i);
   }
-  ctx.pdataSortMaps.push_back(std::move(map));
+  symtab.pdataSortMap = std::move(map);
 }
 
 // Sort .pdata section contents according to PE/COFF spec 5.5.
@@ -2822,15 +2825,15 @@ void Writer::sortExceptionTables() {
 
   switch (ctx.config.machine) {
   case AMD64:
-    sortExceptionTable<EntryX64>(pdata);
+    sortExceptionTable<EntryX64>(pdata, ctx.symtab);
     break;
   case ARM64EC:
   case ARM64X:
-    sortExceptionTable<EntryX64>(hybridPdata);
+    sortExceptionTable<EntryX64>(hybridPdata, ctx.symtab);
     [[fallthrough]];
   case ARMNT:
   case ARM64:
-    sortExceptionTable<EntryArm>(pdata);
+    sortExceptionTable<EntryArm>(pdata, ctx.getSymtab(ARM64));
     break;
   default:
     if (pdata.first)
