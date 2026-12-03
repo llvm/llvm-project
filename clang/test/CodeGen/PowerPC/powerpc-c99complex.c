@@ -16,12 +16,12 @@ _Complex float foo1(_Complex float x) {
 // PPC32LNX-CLANG23-NEXT:   store float %{{.*}}, ptr [[RETREAL]], align 4
 // PPC32LNX-CLANG23-NEXT:   store float %{{.*}}, ptr [[RETIMAG]], align 4
 
-// PPC32LNX-LABEL: define dso_local <2 x i32> @foo1(
-// PPC32LNX-SAME: <2 x i32> noundef [[X_COERCE:%.*]]) #[[ATTR0:[0-9]+]] {
+// PPC32LNX-LABEL: define dso_local i64 @foo1(
+// PPC32LNX-SAME: i64 noundef [[X_COERCE:%.*]]) #[[ATTR0:[0-9]+]] {
 // PPC32LNX-NEXT:  [[ENTRY:.*:]]
 // PPC32LNX-NEXT:    [[RETVAL:%.*]] = alloca { float, float }, align 4
 // PPC32LNX-NEXT:    [[X:%.*]] = alloca { float, float }, align 4
-// PPC32LNX-NEXT:    store <2 x i32> [[X_COERCE]], ptr [[X]], align 4
+// PPC32LNX-NEXT:    store i64 [[X_COERCE]], ptr [[X]], align 4
 // PPC32LNX-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[X]], i32 0, i32 0
 // PPC32LNX-NEXT:    [[X_REAL:%.*]] = load float, ptr [[X_REALP]], align 4
 // PPC32LNX-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[X]], i32 0, i32 1
@@ -30,8 +30,8 @@ _Complex float foo1(_Complex float x) {
 // PPC32LNX-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[RETVAL]], i32 0, i32 1
 // PPC32LNX-NEXT:    store float [[X_REAL]], ptr [[RETVAL_REALP]], align 4
 // PPC32LNX-NEXT:    store float [[X_IMAG]], ptr [[RETVAL_IMAGP]], align 4
-// PPC32LNX-NEXT:    [[TMP0:%.*]] = load <2 x i32>, ptr [[RETVAL]], align 4
-// PPC32LNX-NEXT:    ret <2 x i32> [[TMP0]]
+// PPC32LNX-NEXT:    [[TMP0:%.*]] = load i64, ptr [[RETVAL]], align 4
+// PPC32LNX-NEXT:    ret i64 [[TMP0]]
 }
 
 _Complex double foo2(_Complex double x) {

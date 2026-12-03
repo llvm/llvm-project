@@ -464,14 +464,9 @@ ABIArgInfo PPC32_SVR4_ABIInfo::classifyComplexType(QualType Ty) const {
   llvm::LLVMContext &VMC = getVMContext();
   llvm::Type *I32 = llvm::Type::getInt32Ty(VMC);
 
-  // Coerce to an integer for _Complex char and _Complex short.
-  if (Size <= GPRBits)
+  // Coerce to an integer for _Complex char, short, int and float.
+  if (Size <= 2 * GPRBits)
     return ABIArgInfo::getDirect(llvm::IntegerType::get(VMC, Size));
-
-  // Coerce to a vector <N x i32> for _Complex float and _Complex int.
-  // A vector gives this the correct 8-byte register alignment.
-  if (Size == 2 * GPRBits)
-    return ABIArgInfo::getDirect(llvm::FixedVectorType::get(I32, 2));
 
   // Coerce to an array [N x i32] for _Complex double and similar.
   // An array of i32 gives the correct 4-byte register alignment.

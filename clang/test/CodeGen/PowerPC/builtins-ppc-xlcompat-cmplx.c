@@ -244,8 +244,8 @@ double _Complex testcmplx(double real, double imag) {
 // 32BIT-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[RETVAL]], i32 0, i32 1
 // 32BIT-NEXT:    store float [[TMP0]], ptr [[RETVAL_REALP]], align 4
 // 32BIT-NEXT:    store float [[TMP1]], ptr [[RETVAL_IMAGP]], align 4
-// 32BIT-NEXT:    [[TMP2:%.*]] = load <2 x i32>, ptr [[RETVAL]], align 4
-// 32BIT-NEXT:    ret <2 x i32> [[TMP2]]
+// 32BIT-NEXT:    [[TMP2:%.*]] = load i64, ptr [[RETVAL]], align 4
+// 32BIT-NEXT:    ret i64 [[TMP2]]
 //
 // 32BITLE-CLANG23-LABEL: @testcmplxf(
 // 32BITLE-CLANG23-NEXT:  entry:
@@ -282,8 +282,8 @@ double _Complex testcmplx(double real, double imag) {
 // 32BITLE-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[RETVAL]], i32 0, i32 1
 // 32BITLE-NEXT:    store float [[TMP0]], ptr [[RETVAL_REALP]], align 4
 // 32BITLE-NEXT:    store float [[TMP1]], ptr [[RETVAL_IMAGP]], align 4
-// 32BITLE-NEXT:    [[TMP2:%.*]] = load <2 x i32>, ptr [[RETVAL]], align 4
-// 32BITLE-NEXT:    ret <2 x i32> [[TMP2]]
+// 32BITLE-NEXT:    [[TMP2:%.*]] = load i64, ptr [[RETVAL]], align 4
+// 32BITLE-NEXT:    ret i64 [[TMP2]]
 //
 // 32BITAIX-LABEL: @testcmplxf(
 // 32BITAIX-NEXT:  entry:

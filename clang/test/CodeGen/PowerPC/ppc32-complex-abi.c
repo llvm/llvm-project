@@ -124,12 +124,12 @@ _Complex char complex_char(_Complex char c) { return c; }
 //
 _Complex short complex_short(_Complex short c) { return c; }
 
-// PPC32-LABEL: define dso_local <2 x i32> @complex_int(
-// PPC32-SAME: <2 x i32> noundef [[C_COERCE:%.*]]) #[[ATTR0]] {
+// PPC32-LABEL: define dso_local i64 @complex_int(
+// PPC32-SAME: i64 noundef [[C_COERCE:%.*]]) #[[ATTR0]] {
 // PPC32-NEXT:  [[ENTRY:.*:]]
 // PPC32-NEXT:    [[RETVAL:%.*]] = alloca { i32, i32 }, align 4
 // PPC32-NEXT:    [[C:%.*]] = alloca { i32, i32 }, align 4
-// PPC32-NEXT:    store <2 x i32> [[C_COERCE]], ptr [[C]], align 4
+// PPC32-NEXT:    store i64 [[C_COERCE]], ptr [[C]], align 4
 // PPC32-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[C]], i32 0, i32 0
 // PPC32-NEXT:    [[C_REAL:%.*]] = load i32, ptr [[C_REALP]], align 4
 // PPC32-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[C]], i32 0, i32 1
@@ -138,8 +138,8 @@ _Complex short complex_short(_Complex short c) { return c; }
 // PPC32-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[RETVAL]], i32 0, i32 1
 // PPC32-NEXT:    store i32 [[C_REAL]], ptr [[RETVAL_REALP]], align 4
 // PPC32-NEXT:    store i32 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 4
-// PPC32-NEXT:    [[TMP0:%.*]] = load <2 x i32>, ptr [[RETVAL]], align 4
-// PPC32-NEXT:    ret <2 x i32> [[TMP0]]
+// PPC32-NEXT:    [[TMP0:%.*]] = load i64, ptr [[RETVAL]], align 4
+// PPC32-NEXT:    ret i64 [[TMP0]]
 //
 // COMPAT23-LABEL: define dso_local void @complex_int(
 // COMPAT23-SAME: ptr dead_on_unwind noalias writable sret({ i32, i32 }) align 4 [[AGG_RESULT:%.*]], ptr noundef byval({ i32, i32 }) align 4 [[C:%.*]]) #[[ATTR0]] {
@@ -179,12 +179,12 @@ _Complex short complex_short(_Complex short c) { return c; }
 //
 _Complex int complex_int(_Complex int c) { return c; }
 
-// PPC32-LABEL: define dso_local <2 x i32> @complex_long(
-// PPC32-SAME: <2 x i32> noundef [[C_COERCE:%.*]]) #[[ATTR0]] {
+// PPC32-LABEL: define dso_local i64 @complex_long(
+// PPC32-SAME: i64 noundef [[C_COERCE:%.*]]) #[[ATTR0]] {
 // PPC32-NEXT:  [[ENTRY:.*:]]
 // PPC32-NEXT:    [[RETVAL:%.*]] = alloca { i32, i32 }, align 4
 // PPC32-NEXT:    [[C:%.*]] = alloca { i32, i32 }, align 4
-// PPC32-NEXT:    store <2 x i32> [[C_COERCE]], ptr [[C]], align 4
+// PPC32-NEXT:    store i64 [[C_COERCE]], ptr [[C]], align 4
 // PPC32-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[C]], i32 0, i32 0
 // PPC32-NEXT:    [[C_REAL:%.*]] = load i32, ptr [[C_REALP]], align 4
 // PPC32-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[C]], i32 0, i32 1
@@ -193,8 +193,8 @@ _Complex int complex_int(_Complex int c) { return c; }
 // PPC32-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[RETVAL]], i32 0, i32 1
 // PPC32-NEXT:    store i32 [[C_REAL]], ptr [[RETVAL_REALP]], align 4
 // PPC32-NEXT:    store i32 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 4
-// PPC32-NEXT:    [[TMP0:%.*]] = load <2 x i32>, ptr [[RETVAL]], align 4
-// PPC32-NEXT:    ret <2 x i32> [[TMP0]]
+// PPC32-NEXT:    [[TMP0:%.*]] = load i64, ptr [[RETVAL]], align 4
+// PPC32-NEXT:    ret i64 [[TMP0]]
 //
 // COMPAT23-LABEL: define dso_local void @complex_long(
 // COMPAT23-SAME: ptr dead_on_unwind noalias writable sret({ i32, i32 }) align 4 [[AGG_RESULT:%.*]], ptr noundef byval({ i32, i32 }) align 4 [[C:%.*]]) #[[ATTR0]] {
@@ -295,12 +295,12 @@ _Complex long complex_long(_Complex long c) { return c; }
 //
 _Complex long long complex_long_long(_Complex long long c) { return c; }
 
-// PPC32-LABEL: define dso_local <2 x i32> @complex_float(
-// PPC32-SAME: <2 x i32> noundef [[C_COERCE:%.*]]) #[[ATTR0]] {
+// PPC32-LABEL: define dso_local i64 @complex_float(
+// PPC32-SAME: i64 noundef [[C_COERCE:%.*]]) #[[ATTR0]] {
 // PPC32-NEXT:  [[ENTRY:.*:]]
 // PPC32-NEXT:    [[RETVAL:%.*]] = alloca { float, float }, align 4
 // PPC32-NEXT:    [[C:%.*]] = alloca { float, float }, align 4
-// PPC32-NEXT:    store <2 x i32> [[C_COERCE]], ptr [[C]], align 4
+// PPC32-NEXT:    store i64 [[C_COERCE]], ptr [[C]], align 4
 // PPC32-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[C]], i32 0, i32 0
 // PPC32-NEXT:    [[C_REAL:%.*]] = load float, ptr [[C_REALP]], align 4
 // PPC32-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[C]], i32 0, i32 1
@@ -309,8 +309,8 @@ _Complex long long complex_long_long(_Complex long long c) { return c; }
 // PPC32-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[RETVAL]], i32 0, i32 1
 // PPC32-NEXT:    store float [[C_REAL]], ptr [[RETVAL_REALP]], align 4
 // PPC32-NEXT:    store float [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 4
-// PPC32-NEXT:    [[TMP0:%.*]] = load <2 x i32>, ptr [[RETVAL]], align 4
-// PPC32-NEXT:    ret <2 x i32> [[TMP0]]
+// PPC32-NEXT:    [[TMP0:%.*]] = load i64, ptr [[RETVAL]], align 4
+// PPC32-NEXT:    ret i64 [[TMP0]]
 //
 // COMPAT23-LABEL: define dso_local void @complex_float(
 // COMPAT23-SAME: ptr dead_on_unwind noalias writable sret({ float, float }) align 4 [[AGG_RESULT:%.*]], ptr noundef byval({ float, float }) align 4 [[C:%.*]]) #[[ATTR0]] {
