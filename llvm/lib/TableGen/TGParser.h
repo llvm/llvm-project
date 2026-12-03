@@ -200,7 +200,7 @@ public:
     // Clients that track reference locations, like the TableGen language
     // server, expect every def to store all of its fields.
     if (TrackReferenceLocs)
-      Records.setCompactDefs(false);
+      Records.enableSparseDefs(false);
   }
 
   /// ParseFile - Main entrypoint for parsing a tblgen file. These parser

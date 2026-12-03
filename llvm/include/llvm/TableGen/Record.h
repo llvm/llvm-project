@@ -1735,17 +1735,17 @@ private:
   // True if this is a def whose Values only holds the inherited fields that
   // had to be copied into it, because they needed resolving or modifying, and
   // any fields that no superclass provides. Other fields are looked up in the
-  // direct superclasses. See startCompact().
-  bool Compacted = false;
+  // direct superclasses. See setSparse().
+  bool Sparse = false;
 
   void checkName();
 
-  /// For a compacted record, return the field with the given name that it
+  /// For a sparse record, return the field with the given name that it
   /// inherits from its direct superclasses, or null if there is none.
   const RecordVal *getInheritedValue(const Init *Name) const {
-    assert(Compacted);
+    assert(Sparse);
     // Later superclasses override earlier ones. Superclasses are never
-    // compacted, so they store all of their fields.
+    // sparse, so they store all of their fields.
     for (const Record *SC : reverse(make_first_range(DirectSuperClasses)))
       for (const RecordVal &Val : SC->Values)
         if (Val.Name == Name)
@@ -1774,7 +1774,7 @@ public:
         TemplateArgs(O.TemplateArgs), Values(O.Values),
         Assertions(O.Assertions), DirectSuperClasses(O.DirectSuperClasses),
         TrackedRecords(O.TrackedRecords), ID(getNewUID(O.getRecords())),
-        Kind(O.Kind), Compacted(O.Compacted) {}
+        Kind(O.Kind), Sparse(O.Sparse) {}
 
   static unsigned getNewUID(RecordKeeper &RK);
 
@@ -1843,17 +1843,17 @@ public:
 
   /// Return the fields of this record.
   ArrayRef<RecordVal> getValues() const {
-    assert(!Compacted && "Use getAllValues() for compacted records");
+    assert(!Sparse && "Use getAllValues() for sparse records");
     return Values;
   }
 
-  /// Return the fields stored in this record. A compacted record does not
+  /// Return the fields stored in this record. A sparse record does not
   /// store the fields it inherits unchanged from its superclasses; those fields
   /// always have concrete values.
   ArrayRef<RecordVal> getStoredValues() const { return Values; }
 
   /// Append all fields of this record to \p Vals, in order. Unlike
-  /// getValues() this also works for compacted records. For a compacted
+  /// getValues() this also works for sparse records. For a sparse
   /// record, the fields inherited from superclasses come first, even if some
   /// of the record's own fields were added before some of its superclasses.
   void getAllValues(SmallVectorImpl<const RecordVal *> &Vals) const;
@@ -1863,14 +1863,14 @@ public:
     return Vals;
   }
 
-  /// Start building this def in compacted form: fields inherited from
+  /// Start building this def in sparse form: fields inherited from
   /// superclasses are only copied into it when they need to be modified.
-  void startCompact() {
-    assert(Values.empty() && DirectSuperClasses.empty() && !Compacted);
-    Compacted = true;
+  void setSparse() {
+    assert(Values.empty() && DirectSuperClasses.empty() && !Sparse);
+    Sparse = true;
   }
 
-  bool isCompacted() const { return Compacted; }
+  bool isSparse() const { return Sparse; }
 
   ArrayRef<AssertionInfo> getAssertions() const { return Assertions; }
   ArrayRef<DumpInfo> getDumps() const { return Dumps; }
@@ -1919,7 +1919,7 @@ public:
   const RecordVal *getValue(const Init *Name) const {
     for (const RecordVal &Val : Values)
       if (Val.Name == Name) return &Val;
-    return Compacted ? getInheritedValue(Name) : nullptr;
+    return Sparse ? getInheritedValue(Name) : nullptr;
   }
 
   const RecordVal *getValue(StringRef Name) const {
@@ -1927,7 +1927,7 @@ public:
   }
 
   /// Return the field with the given name so that it can be modified. If it
-  /// is inherited by a compacted record, copy it into the record first. This
+  /// is inherited by a sparse record, copy it into the record first. This
   /// invalidates pointers to the record's other fields.
   RecordVal *getMutableValue(const Init *Name);
 
@@ -1947,7 +1947,7 @@ public:
     Values.push_back(RV);
   }
 
-  /// Remove one of this record's own fields. For a compacted record, an
+  /// Remove one of this record's own fields. For a sparse record, an
   /// inherited field that has not been copied into it cannot be removed.
   void removeValue(const Init *Name) {
     auto It = llvm::find_if(
@@ -2165,9 +2165,9 @@ public:
     assert(Ins && "Class already exists");
   }
 
-  /// Set whether defs are built in compacted form. See Record::startCompact().
-  void setCompactDefs(bool Compact) { CompactDefs = Compact; }
-  bool getCompactDefs() const { return CompactDefs; }
+  /// Set whether defs are built in sparse form. See Record::setSparse().
+  void enableSparseDefs(bool Enable) { SparseDefs = Enable; }
+  bool sparseDefsEnabled() const { return SparseDefs; }
 
   void addDef(std::unique_ptr<Record> R) {
     for (const Record *SC : make_first_range(R->getDirectSuperClasses()))
@@ -2230,7 +2230,7 @@ private:
 
   /// The internal uniquer implementation of the RecordKeeper.
   std::unique_ptr<detail::RecordKeeperImpl> Impl;
-  bool CompactDefs = true;
+  bool SparseDefs = true;
   std::unique_ptr<TGTimer> Timer;
 };
 

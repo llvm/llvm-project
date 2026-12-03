@@ -2374,14 +2374,14 @@ const DefInit *VarDefInit::instantiate() {
       Records.getNewAnonymousName(), Loc, Records, Record::RK_AnonymousDef);
   Record *NewRec = NewRecOwner.get();
 
-  // Copy fields from class to instance. A compacted instance can inherit a
+  // Copy fields from class to instance. A sparse instance can inherit a
   // field with a concrete value without copying it, because substituting the
   // template arguments cannot change it.
-  bool Compact = Records.getCompactDefs();
-  if (Compact)
-    NewRec->startCompact();
+  bool Sparse = Records.sparseDefsEnabled();
+  if (Sparse)
+    NewRec->setSparse();
   for (const RecordVal &Val : Class->getValues()) {
-    if (Compact && Val.getValue()->isConcrete())
+    if (Sparse && Val.getValue()->isConcrete())
       continue;
     NewRec->addValue(Val);
     NewRec->appendValueReferenceLocs(*Class, Val.getNameInit());
@@ -2860,7 +2860,7 @@ void Record::setName(const Init *NewName) {
 }
 
 void Record::resolveReferences(Resolver &R, const RecordVal *SkipVal) {
-  // For a compacted record, only resolve its own fields. The fields it
+  // For a sparse record, only resolve its own fields. The fields it
   // inherits without copying have concrete values, which resolving cannot
   // change.
   const Init *OldName = getNameInit();
@@ -2917,7 +2917,7 @@ LLVM_DUMP_METHOD void Record::dump() const { errs() << *this; }
 #endif
 
 void Record::getAllValues(SmallVectorImpl<const RecordVal *> &Vals) const {
-  if (!Compacted) {
+  if (!Sparse) {
     for (const RecordVal &Val : Values)
       Vals.push_back(&Val);
     return;
@@ -2951,7 +2951,7 @@ RecordVal *Record::getMutableValue(const Init *Name) {
   for (RecordVal &Val : Values)
     if (Val.Name == Name)
       return &Val;
-  if (!Compacted)
+  if (!Sparse)
     return nullptr;
   const RecordVal *InheritedVal = getInheritedValue(Name);
   if (!InheritedVal)

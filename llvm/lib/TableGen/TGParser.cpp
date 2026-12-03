@@ -97,7 +97,7 @@ static bool checkBitsConcrete(Record &R, const RecordVal &RV) {
 }
 
 static void checkConcrete(Record &R) {
-  // The fields that a compacted record inherits without storing them are
+  // The fields that a sparse record inherits without storing them are
   // concrete, so only the fields it stores need checking.
   for (const RecordVal &RV : R.getStoredValues()) {
     // HACK: Disable this check for variables declared with 'field'. This is
@@ -349,14 +349,14 @@ bool TGParser::AddParentClass(Record *CurRec, ClassReference &ParentClass) {
   const Record *SC = ParentClass.Rec;
   MapResolver R(CurRec);
 
-  bool Compact = CurRec->isCompacted();
+  bool Sparse = CurRec->isSparse();
 
   // Loop over all the parent class record's fields and add them to the new
   // record.
   for (const RecordVal &Field : SC->getValues()) {
-    // A compacted record can inherit a new field with a concrete value
+    // A sparse record can inherit a new field with a concrete value
     // without copying it, because resolving references cannot change it.
-    if (Compact && Field.getValue()->isConcrete() &&
+    if (Sparse && Field.getValue()->isConcrete() &&
         !CurRec->getValue(Field.getNameInit()))
       continue;
     if (AddValue(CurRec, ParentClass.RefRange.Start, Field, SC))
@@ -3993,8 +3993,8 @@ bool TGParser::ParseDef() {
   } else {
     CurRec = std::make_unique<Record>(Name, NameLoc, Records);
   }
-  if (Records.getCompactDefs())
-    CurRec->startCompact();
+  if (Records.sparseDefsEnabled())
+    CurRec->setSparse();
 
   if (ParseObjectBody(CurRec.get()))
     return true;
