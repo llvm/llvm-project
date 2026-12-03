@@ -4641,15 +4641,13 @@ static bool isMaskOrZero(const Value *V, bool Not, const SimplifyQuery &Q,
   case Instruction::Add:
     // Pow2 - 1 is a Mask.
     if (!Not && match(I->getOperand(1), m_AllOnes()))
-      return isKnownToBeAPowerOfTwo(I->getOperand(0), Q.DL, /*OrZero*/ true,
-                                    Q.AC, Q.CtxI, Q.DT, /*UseInstrInfo=*/true,
+      return isKnownToBeAPowerOfTwo(I->getOperand(0), /*OrZero=*/true, Q,
                                     Depth);
     break;
   case Instruction::Sub:
     // -Pow2 is a ~Mask.
     if (Not && match(I->getOperand(0), m_Zero()))
-      return isKnownToBeAPowerOfTwo(I->getOperand(1), Q.DL, /*OrZero*/ true,
-                                    Q.AC, Q.CtxI, Q.DT, /*UseInstrInfo=*/true,
+      return isKnownToBeAPowerOfTwo(I->getOperand(1), /*OrZero=*/true, Q,
                                     Depth);
     break;
   case Instruction::Call: {
