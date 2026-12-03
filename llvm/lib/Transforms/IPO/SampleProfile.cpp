@@ -116,11 +116,6 @@ STATISTIC(
     NumCSInlinedHitGrowthLimit,
     "Number of functions with FDO inline stopped due to growth size limit");
 
-static cl::opt<bool> PreserveOrphanedInlines(
-    "sample-profile-preserve-orphaned-inlines", cl::Hidden, cl::init(true),
-    cl::desc("In ThinLTO pre-link, preserve import GUIDs "
-             "of functions that pre-link inlines and deletes."));
-
 namespace llvm {
 extern cl::opt<bool> EnableExtTspBlockPlacement;
 }
@@ -1673,6 +1668,11 @@ bool SampleProfileLoader::emitAnnotations(Function &F) {
   else
     Changed |= inlineHotFunctions(F, InlinedGUIDs);
 
+  // The inliner can inherit import GUIDs from an already annotated callee.
+  // Keep them when profile annotation replaces the caller's entry-count node.
+  if (LTOPhase == ThinOrFullLTOPhase::ThinLTOPreLink)
+    InlinedGUIDs.insert_range(F.getImportGUIDs());
+
   Changed |= computeAndPropagateWeights(F, InlinedGUIDs);
 
   if (Changed)
@@ -2190,12 +2190,9 @@ bool SampleProfileLoader::runOnFunction(Function &F,
     }
   }
 
-  if (!Samples || Samples->empty())
-    return false;
-  bool Changed = emitAnnotations(F);
-  if (PreserveOrphanedInlines && LTOPhase == ThinOrFullLTOPhase::ThinLTOPreLink)
-    recordSampleProfileImports(F);
-  return Changed;
+  if (Samples && !Samples->empty())
+    return emitAnnotations(F);
+  return false;
 }
 StringRef SampleProfileLoaderPass::getSampleProfileFile(const LLVMContext &C) {
   return getIPOOptions(C).sample_profile_file;
