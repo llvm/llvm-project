@@ -191,9 +191,7 @@ llvm::calculateRegisterUsageForPlan(VPlan &Plan, ArrayRef<ElementCount> VFs,
 
   const auto &TTICapture = TTI;
   auto GetRegUsage = [&TTICapture](Type *Ty, ElementCount VF) -> unsigned {
-    if (Ty->isTokenTy() || !VectorType::isValidElementType(Ty) ||
-        (VF.isScalable() &&
-         !TTICapture.isElementTypeLegalForScalableVector(Ty)))
+    if (Ty->isTokenTy() || !VectorType::isValidElementType(Ty))
       return 0;
     return TTICapture.getRegUsageForType(VectorType::get(Ty, VF));
   };
@@ -383,9 +381,6 @@ static bool writesDisjointLocationsPerIteration(VPValue *Addr, Type *StoredTy,
   auto *Idx = dyn_cast<SCEVAddRecExpr>(
       vputils::getSCEVExprForVPValue(GEP->getOperand(1), PSE, OuterLoop));
   if (!Idx || !Idx->hasNoUnsignedWrap())
-    return false;
-
-  if (hasIrregularType(StoredTy, Latch->getPlan()->getDataLayout()))
     return false;
 
   // Stride != 0 ensures no write-after-write.

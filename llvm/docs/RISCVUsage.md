@@ -279,7 +279,10 @@ Supported
 
 `E`
 
-: Support of RV32E/RV64E and ilp32e/lp64e ABIs are experimental. To be compatible with the implementation of ilp32e in GCC, we don't use aligned registers to pass variadic arguments. Furthermore, we set the stack alignment to 4 bytes for types with length of 2*XLEN.
+: LLVM support for RV32E with the `ilp32e` ABI and RV64E with the `lp64e` ABI is experimental.
+  As in GCC, a variadic argument twice the width of an integer register can start in an odd-numbered argument register such as `a1`.
+  When passed entirely on the stack, arguments of this size are aligned to 4 bytes for `ilp32e` and 8 bytes for `lp64e`.
+  LLVM 24 introduced this behavior for `__int128` arguments in the `lp64e` ABI.
 
 (riscv-scalar-crypto-note1)=
 
@@ -498,6 +501,10 @@ The current vendor extensions supported are:
 `Xsfvfwmaccqqq`
 
 : LLVM implements [version 1.0.0 of the Matrix Multiply Accumulate Instruction Extension Specification](https://sifive.cdn.prismic.io/sifive/c391d53e-ffcf-4091-82f6-c37bf3e883ed_xsfvfwmaccqqq-spec.pdf) by SiFive. All instructions are prefixed with `sf.` as described in the specification linked above.
+
+`Xsfvfofp4min`
+
+: LLVM implements the [0.1 draft specification](https://www.sifive.com/document-file/ofp4-conversion-instruction-xsfvfofp4min-extension) by SiFive.
 
 `XCVbitmanip`
 

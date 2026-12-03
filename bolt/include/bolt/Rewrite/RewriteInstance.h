@@ -22,6 +22,7 @@
 #include "llvm/Object/ObjectFile.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/Regex.h"
+#include <chrono>
 #include <map>
 #include <optional>
 #include <set>
@@ -64,6 +65,11 @@ public:
 
   /// Run all the necessary steps to read, optimize and rewrite the binary.
   Error run();
+
+  /// Write run stats and resource usage as JSON to \p Path. Wall time is
+  /// measured from \p StartTime.
+  Error writeReportJSON(StringRef Path,
+                        std::chrono::steady_clock::time_point StartTime);
 
   /// Diff this instance against another one. Non-const since we may run passes
   /// to fold identical functions.
