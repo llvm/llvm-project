@@ -1240,8 +1240,8 @@ TEST(ParseArchString, ZceImplication) {
 
   // RV64Y Zce: implies zca, zcb, and zcy (and c via zca + zcy), but not
   // zcmp/zcmt since they conflict with zcy (and zcd is not implied by D).
-  for (StringRef Input : {"rv64y0p911_zce", "rv64y0p911_f_zce",
-                          "rv64y0p911_f_d_zce"}) {
+  for (StringRef Input :
+       {"rv64y0p911_zce", "rv64y0p911_f_zce", "rv64y0p911_f_d_zce"}) {
     auto ISAInfo = RISCVISAInfo::parseArchString(Input, true);
     ASSERT_THAT_EXPECTED(ISAInfo, Succeeded()) << Input;
     const auto &Exts = (*ISAInfo)->getExtensions();

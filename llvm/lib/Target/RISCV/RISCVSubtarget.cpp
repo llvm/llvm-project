@@ -84,7 +84,6 @@ RISCVSubtarget::initializeSubtargetDependencies(const Triple &TT, StringRef CPU,
   HasStdExtZce = hasFeature(RISCV::FeatureStdExtZce);
   HasStdExtZcmp = hasFeature(RISCV::FeatureStdExtZcmp);
   HasStdExtZcmt = hasFeature(RISCV::FeatureStdExtZcmt);
-  HasStdExtZicsr = hasFeature(RISCV::FeatureStdExtZicsr);
 
   // Can't be fatal: per-function subtargets mean this one may just be the
   // module-level default with no matching function, e.g. -target-abi ilp32f
