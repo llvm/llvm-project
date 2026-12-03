@@ -943,9 +943,9 @@ void llvm::CloneAndPruneIntoFromInst(Function *NewFunc, const Function *OldFunc,
     // case.
     removePrunedPHIEntries(*NewBB);
 
-    // If the loops above have made these phi nodes have 0 or 1 operand,
-    // replace them with poison or the input value.  We must do this for
-    // correctness, because 0-operand phis are not valid.
+    // If the loops above have made these phi nodes have 0 operands, replace
+    // them with poison or the input value.  We must do this for correctness,
+    // because 0-operand phis are not valid.
     if (cast<PHINode>(NewBB->begin())->getNumIncomingValues() == 0)
       replacePHIsWithPoison(*NewBB);
   }
