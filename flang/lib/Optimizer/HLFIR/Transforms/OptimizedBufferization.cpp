@@ -797,7 +797,6 @@ static bool hasOnlySupportedTemporaryUses(fir::AllocMemOp alloc,
         // following uses of alloc through declarations and designators.
         if (declare != expectedDeclare)
           return false;
-          
         enqueueResults(user);
         continue;
       }
