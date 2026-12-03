@@ -201,7 +201,7 @@ public:
   bool addGlobalInstructionSelect() override {
     if (getOptLevel() != CodeGenOptLevel::None)
       addPass(&MachineCSELegacyID);
-    addPass(new InstructionSelect());
+    addPass(new InstructionSelectLegacy(getOptLevel()));
     if (getOptLevel() == CodeGenOptLevel::None)
       addPass(&ProcessImplicitDefsID);
     return false;
