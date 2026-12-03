@@ -59,6 +59,7 @@ llvm_build_AArch64 = false
 llvm_build_AMDGPU = false
 llvm_build_ARM = false
 llvm_build_BPF = false
+llvm_build_Hexagon = false
 llvm_build_LoongArch = false
 llvm_build_Mips = false
 llvm_build_PowerPC = false
@@ -79,6 +80,8 @@ foreach(target, llvm_targets_to_build) {
     llvm_build_ARM = true
   } else if (target == "BPF") {
     llvm_build_BPF = true
+  } else if (target == "Hexagon") {
+    llvm_build_Hexagon = true
   } else if (target == "LoongArch") {
     llvm_build_LoongArch = true
   } else if (target == "Mips") {
@@ -93,9 +96,8 @@ foreach(target, llvm_targets_to_build) {
     llvm_build_WebAssembly = true
   } else if (target == "X86") {
     llvm_build_X86 = true
-  } else if (target == "AVR" || target == "Hexagon" || target == "Lanai" ||
-             target == "NVPTX" || target == "RISCV" || target == "Sparc" ||
-             target == "SystemZ") {
+  } else if (target == "AVR" || target == "Lanai" || target == "NVPTX" ||
+             target == "RISCV" || target == "Sparc" || target == "SystemZ") {
     # Nothing to do.
   } else {
     all_targets_string = ""
