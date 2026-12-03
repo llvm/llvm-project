@@ -23,6 +23,7 @@
 #include "GCNSubtarget.h"
 #include "SIMachineFunctionInfo.h"
 #include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -46,6 +47,11 @@ struct ModeFieldState {
   MachineInstr *PendingWrite = nullptr;
 
   bool isTracked() const { return PendingWrite || Value; }
+};
+
+struct PackedSource {
+  const MachineOperand *MO;
+  unsigned Mods;
 };
 
 class SIPreEmitPeephole {
@@ -76,14 +82,26 @@ private:
   void collectUnpackingCandidates(MachineInstr &BeginMI,
                                   SetVector<MachineInstr *> &InstrsToUnpack,
                                   uint16_t NumMFMACycles);
+  // Returns true if unpacking \p MI into two \p UnpackedOpcode instructions
+  // would be incorrect or illegal:
+  //
   // v_pk_fma_f32 v[0:1], v[0:1], v[2:3], v[2:3] op_sel:[1,1,1]
   // op_sel_hi:[0,0,0]
   // ==>
   // v_fma_f32 v0, v1, v3, v3
   // v_fma_f32 v1, v0, v2, v2
-  // Here, we have overwritten v0 before we use it. This function checks if
-  // unpacking can lead to such a situation.
-  bool canUnpackingClobberRegister(const MachineInstr &MI);
+  // Here, we have overwritten v0 before we use it.
+  //
+  // v_pk_mul_f32 v[0:1], s[0:1], s[0:1] op_sel:[1,0] op_sel_hi:[1,1]
+  // ==>
+  // v_mul_f32 v0, s1, s0
+  // v_mul_f32 v1, s1, s1
+  // The packed instruction reads one SGPR pair, but the first unpacked
+  // instruction reads two registers on a constant bus that carries one on
+  // gfx942 and gfx950. A source may also have no register for a half, as an
+  // aperture register selected with op_sel does.
+  bool isUnpackingUnsafe(const MachineInstr &MI, uint32_t UnpackedOpcode);
+  SmallVector<PackedSource, 3> getPackedSources(const MachineInstr &MI) const;
   // Unpack and insert F32 packed instructions, such as V_PK_MUL, V_PK_ADD, and
   // V_PK_FMA. Currently, only V_PK_MUL, V_PK_ADD, V_PK_FMA are supported for
   // this transformation.
@@ -99,6 +117,8 @@ private:
   // appropriate source modifers and operands into the unpacked instructions.
   void addOperandAndMods(MachineInstrBuilder &NewMI, unsigned SrcMods,
                          bool IsHiBits, const MachineOperand &SrcMO);
+  Register getUnpackedSrcReg(Register SrcReg, unsigned SrcMods,
+                             bool IsHiBits) const;
 
 public:
   bool run(MachineFunction &MF, MachineLoopInfo *MLI);
@@ -681,9 +701,34 @@ bool SIPreEmitPeephole::removeRedundantModeWrites(
   return Changed;
 }
 
-bool SIPreEmitPeephole::canUnpackingClobberRegister(const MachineInstr &MI) {
-  unsigned OpCode = MI.getOpcode();
-  Register DstReg = MI.getOperand(0).getReg();
+SmallVector<PackedSource, 3>
+SIPreEmitPeephole::getPackedSources(const MachineInstr &MI) const {
+  constexpr std::pair<AMDGPU::OpName, AMDGPU::OpName> SourceNames[] = {
+      {AMDGPU::OpName::src0, AMDGPU::OpName::src0_modifiers},
+      {AMDGPU::OpName::src1, AMDGPU::OpName::src1_modifiers},
+      {AMDGPU::OpName::src2, AMDGPU::OpName::src2_modifiers}};
+  SmallVector<PackedSource, 3> Sources;
+  for (auto [SrcName, ModsName] : SourceNames) {
+    const MachineOperand *SrcMO = TII->getNamedOperand(MI, SrcName);
+    if (!SrcMO) {
+      assert(SrcName == AMDGPU::OpName::src2 &&
+             "Packed F32 instruction without src0 or src1");
+      continue;
+    }
+    unsigned Mods = TII->getNamedImmOperand(MI, ModsName);
+    Sources.push_back({SrcMO, Mods});
+  }
+  return Sources;
+}
+
+bool SIPreEmitPeephole::isUnpackingUnsafe(const MachineInstr &MI,
+                                          uint32_t UnpackedOpcode) {
+  SmallVector<PackedSource, 3> Sources = getPackedSources(MI);
+  // These targets have no VOP3 literal.
+  for (const PackedSource &Source : Sources)
+    assert((Source.MO->isReg() || TII->isInlineConstant(*Source.MO)) &&
+           "Packed F32 source is neither a register nor an inline constant");
+
   // Only the first register in the register pair needs to be checked due to the
   // unpacking order. Packed instructions are unpacked such that the lower 32
   // bits (i.e., the first register in the pair) are written first. This can
@@ -691,49 +736,27 @@ bool SIPreEmitPeephole::canUnpackingClobberRegister(const MachineInstr &MI) {
   // and then read as part of the higher 32 bits in the subsequent instruction.
   // Such scenarios can arise due to specific combinations of op_sel and
   // op_sel_hi modifiers.
-  Register UnpackedDstReg = TRI->getSubReg(DstReg, AMDGPU::sub0);
-
-  const MachineOperand *Src0MO = TII->getNamedOperand(MI, AMDGPU::OpName::src0);
-  if (Src0MO && Src0MO->isReg()) {
-    Register SrcReg0 = Src0MO->getReg();
-    unsigned Src0Mods =
-        TII->getNamedOperand(MI, AMDGPU::OpName::src0_modifiers)->getImm();
-    Register HiSrc0Reg = (Src0Mods & SISrcMods::OP_SEL_1)
-                             ? TRI->getSubReg(SrcReg0, AMDGPU::sub1)
-                             : TRI->getSubReg(SrcReg0, AMDGPU::sub0);
-    // Check if the register selected by op_sel_hi is the same as the first
-    // register in the destination register pair.
-    if (TRI->regsOverlap(UnpackedDstReg, HiSrc0Reg))
-      return true;
-  }
-
-  const MachineOperand *Src1MO = TII->getNamedOperand(MI, AMDGPU::OpName::src1);
-  if (Src1MO && Src1MO->isReg()) {
-    Register SrcReg1 = Src1MO->getReg();
-    unsigned Src1Mods =
-        TII->getNamedOperand(MI, AMDGPU::OpName::src1_modifiers)->getImm();
-    Register HiSrc1Reg = (Src1Mods & SISrcMods::OP_SEL_1)
-                             ? TRI->getSubReg(SrcReg1, AMDGPU::sub1)
-                             : TRI->getSubReg(SrcReg1, AMDGPU::sub0);
-    if (TRI->regsOverlap(UnpackedDstReg, HiSrc1Reg))
-      return true;
-  }
-
-  // Applicable for packed instructions with 3 source operands, such as
-  // V_PK_FMA.
-  if (AMDGPU::hasNamedOperand(OpCode, AMDGPU::OpName::src2)) {
-    const MachineOperand *Src2MO =
-        TII->getNamedOperand(MI, AMDGPU::OpName::src2);
-    if (Src2MO && Src2MO->isReg()) {
-      Register SrcReg2 = Src2MO->getReg();
-      unsigned Src2Mods =
-          TII->getNamedOperand(MI, AMDGPU::OpName::src2_modifiers)->getImm();
-      Register HiSrc2Reg = (Src2Mods & SISrcMods::OP_SEL_1)
-                               ? TRI->getSubReg(SrcReg2, AMDGPU::sub1)
-                               : TRI->getSubReg(SrcReg2, AMDGPU::sub0);
-      if (TRI->regsOverlap(UnpackedDstReg, HiSrc2Reg))
+  Register UnpackedDstReg =
+      TRI->getSubReg(MI.getOperand(0).getReg(), AMDGPU::sub0);
+  unsigned ConstantBusLimit =
+      TII->getSubtarget().getConstantBusLimit(UnpackedOpcode);
+  for (bool IsHiBits : {false, true}) {
+    SmallSet<Register, 3> ConstantBusRegs;
+    for (const PackedSource &Source : Sources) {
+      if (!Source.MO->isReg())
+        continue;
+      Register SrcReg =
+          getUnpackedSrcReg(Source.MO->getReg(), Source.Mods, IsHiBits);
+      // Apertures have no high subregister.
+      if (!SrcReg)
         return true;
+      if (IsHiBits && TRI->regsOverlap(UnpackedDstReg, SrcReg))
+        return true;
+      if (TII->explicitPhysRegUsesConstantBus(SrcReg))
+        ConstantBusRegs.insert(SrcReg);
     }
+    if (ConstantBusRegs.size() > ConstantBusLimit)
+      return true;
   }
   return false;
 }
@@ -764,7 +787,6 @@ void SIPreEmitPeephole::addOperandAndMods(MachineInstrBuilder &NewMI,
                                           const MachineOperand &SrcMO) {
   unsigned NewSrcMods = 0;
   unsigned NegModifier = IsHiBits ? SISrcMods::NEG_HI : SISrcMods::NEG;
-  unsigned OpSelModifier = IsHiBits ? SISrcMods::OP_SEL_1 : SISrcMods::OP_SEL_0;
   // Packed instructions (VOP3P) do not support ABS. Hence, no checks are done
   // for ABS modifiers.
   // If NEG or NEG_HI is true, we need to negate the corresponding 32 bit
@@ -784,10 +806,8 @@ void SIPreEmitPeephole::addOperandAndMods(MachineInstrBuilder &NewMI,
     NewMI.addImm(SrcMO.getImm());
     return;
   }
-  // If op_sel == 0, select register 0 of reg:sub0_sub1.
-  Register UnpackedSrcReg = (SrcMods & OpSelModifier)
-                                ? TRI->getSubReg(SrcMO.getReg(), AMDGPU::sub1)
-                                : TRI->getSubReg(SrcMO.getReg(), AMDGPU::sub0);
+  Register UnpackedSrcReg =
+      getUnpackedSrcReg(SrcMO.getReg(), SrcMods, IsHiBits);
 
   MachineOperand UnpackedSrcMO =
       MachineOperand::CreateReg(UnpackedSrcReg, /*isDef=*/false);
@@ -814,6 +834,13 @@ void SIPreEmitPeephole::addOperandAndMods(MachineInstrBuilder &NewMI,
   NewMI.add(UnpackedSrcMO);
 }
 
+Register SIPreEmitPeephole::getUnpackedSrcReg(Register SrcReg, unsigned SrcMods,
+                                              bool IsHiBits) const {
+  unsigned OpSelModifier = IsHiBits ? SISrcMods::OP_SEL_1 : SISrcMods::OP_SEL_0;
+  return (SrcMods & OpSelModifier) ? TRI->getSubReg(SrcReg, AMDGPU::sub1)
+                                   : TRI->getSubReg(SrcReg, AMDGPU::sub0);
+}
+
 void SIPreEmitPeephole::collectUnpackingCandidates(
     MachineInstr &BeginMI, SetVector<MachineInstr *> &InstrsToUnpack,
     uint16_t NumMFMACycles) {
@@ -826,8 +853,10 @@ void SIPreEmitPeephole::collectUnpackingCandidates(
   for (auto I = std::next(BeginMI.getIterator()); I != E; ++I) {
     MachineInstr &Instr = *I;
     uint32_t UnpackedOpCode = mapToUnpackedOpcode(Instr);
+    // Unsafe packed ops still can't co-issue, so they end the scan below.
     bool IsUnpackable =
-        !(UnpackedOpCode == std::numeric_limits<uint32_t>::max());
+        UnpackedOpCode != std::numeric_limits<uint32_t>::max() &&
+        !isUnpackingUnsafe(Instr, UnpackedOpCode);
     if (Instr.isMetaInstruction())
       continue;
     if ((Instr.isTerminator()) ||
@@ -858,8 +887,6 @@ void SIPreEmitPeephole::collectUnpackingCandidates(
     if (!IsUnpackable)
       continue;
 
-    if (canUnpackingClobberRegister(Instr))
-      return;
     // If it's a packed instruction, adjust latency: remove the packed
     // latency, add latency of two unpacked instructions (currently estimated
     // as 2 cycles).
@@ -903,32 +930,15 @@ MachineInstrBuilder SIPreEmitPeephole::createUnpackedMI(MachineInstr &I,
                                                         bool IsHiBits) {
   MachineBasicBlock &MBB = *I.getParent();
   const DebugLoc &DL = I.getDebugLoc();
-  const MachineOperand *SrcMO0 = TII->getNamedOperand(I, AMDGPU::OpName::src0);
-  const MachineOperand *SrcMO1 = TII->getNamedOperand(I, AMDGPU::OpName::src1);
   Register DstReg = I.getOperand(0).getReg();
-  unsigned OpCode = I.getOpcode();
   Register UnpackedDstReg = IsHiBits ? TRI->getSubReg(DstReg, AMDGPU::sub1)
                                      : TRI->getSubReg(DstReg, AMDGPU::sub0);
 
-  int64_t ClampVal = TII->getNamedOperand(I, AMDGPU::OpName::clamp)->getImm();
-  unsigned Src0Mods =
-      TII->getNamedOperand(I, AMDGPU::OpName::src0_modifiers)->getImm();
-  unsigned Src1Mods =
-      TII->getNamedOperand(I, AMDGPU::OpName::src1_modifiers)->getImm();
-
   MachineInstrBuilder NewMI = BuildMI(MBB, I, DL, TII->get(UnpackedOpcode));
   NewMI.addDef(UnpackedDstReg); // vdst
-  addOperandAndMods(NewMI, Src0Mods, IsHiBits, *SrcMO0);
-  addOperandAndMods(NewMI, Src1Mods, IsHiBits, *SrcMO1);
-
-  if (AMDGPU::hasNamedOperand(OpCode, AMDGPU::OpName::src2)) {
-    const MachineOperand *SrcMO2 =
-        TII->getNamedOperand(I, AMDGPU::OpName::src2);
-    unsigned Src2Mods =
-        TII->getNamedOperand(I, AMDGPU::OpName::src2_modifiers)->getImm();
-    addOperandAndMods(NewMI, Src2Mods, IsHiBits, *SrcMO2);
-  }
-  NewMI.addImm(ClampVal); // clamp
+  for (const PackedSource &Source : getPackedSources(I))
+    addOperandAndMods(NewMI, Source.Mods, IsHiBits, *Source.MO);
+  NewMI.addImm(TII->getNamedImmOperand(I, AMDGPU::OpName::clamp));
   // Packed instructions do not support output modifiers. safe to assign them 0
   // for this use case
   NewMI.addImm(0); // omod
