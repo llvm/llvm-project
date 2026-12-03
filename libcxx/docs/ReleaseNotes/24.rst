@@ -59,6 +59,7 @@ Implemented Papers
 - P0040R3: Extending memory management tools (`Github <https://github.com/llvm/llvm-project/issues/103640>`__)
 - P2545R4: Read-Copy Update (RCU) (guarded by ``-fexperimental-library``, `Github <https://github.com/llvm/llvm-project/issues/105361>`__)
 - P2374R4: ``views::cartesian_product`` (`Github <https://llvm.org/PR105209>`__)
+- P3217R0: Adjoints to "Enabling list-initialization for algorithms": ``find_last`` (`Github <https://llvm.org/PR105431>`__)
 
 Improvements and New Features
 -----------------------------
