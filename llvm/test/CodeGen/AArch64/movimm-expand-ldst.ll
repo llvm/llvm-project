@@ -21,6 +21,16 @@ define i64 @test0xff3456ffff3456ff() {
   ret i64 u0xff3456ffff3456ff
 }
 
+define i64 @test0x0102040810204080() {
+; CHECK-LABEL: test0x0102040810204080:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    mov x0, #16512 // =0x4080
+; CHECK-NEXT:    movk x0, #4128, lsl #16
+; CHECK-NEXT:    orr x0, x0, x0, lsl #28
+; CHECK-NEXT:    ret
+  ret i64 u0x0102040810204080
+}
+
 define i64 @test0x00345600345600() {
 ; CHECK-LABEL: test0x00345600345600:
 ; CHECK:       // %bb.0:

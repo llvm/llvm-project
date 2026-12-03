@@ -584,14 +584,25 @@ static inline void expandMOVImmSimple(uint64_t Imm, unsigned BitSize,
     Insn.push_back({ Opc, Imm16,
                      AArch64_AM::getShifterImm(AArch64_AM::LSL, Shift) });
   }
+}
 
-  // Now, we get 16-bit divided Imm. If high and low bits are same in
-  // 32-bit, there is an opportunity to reduce instruction.
-  if (Insn.size() > 2 && (Imm >> 32) == (Imm & 0xffffffffULL)) {
-    for (int Size = Insn.size(); Size > 2; Size--)
-      Insn.pop_back();
-    Insn.push_back({AArch64::ORRXrs, 0, 32});
-  }
+// Try materializing the low 32 bits and ORRing them with a shifted copy.
+static bool tryOrrWithShiftedCopy(uint64_t Imm,
+                                  SmallVectorImpl<ImmInsnModel> &Insn) {
+  uint64_t Base = Imm & 0xffffffffULL;
+  if (!Base || Base == Imm)
+    return false;
+
+  // If the shift does not truncate the copy, the highest set bits of Imm
+  // and Base determine the shift amount.
+  unsigned Shift = llvm::countl_zero(Base) - llvm::countl_zero(Imm);
+  if ((Base | (Base << Shift)) != Imm)
+    return false;
+
+  expandMOVImmSimple(Base, 64, /*OneChunks=*/0, /*ZeroChunks=*/2, Insn);
+  Insn.push_back(
+      {AArch64::ORRXrs, 0, AArch64_AM::getShifterImm(AArch64_AM::LSL, Shift)});
+  return true;
 }
 
 /// Expand a MOVi32imm or MOVi64imm pseudo instruction to one or more
@@ -715,6 +726,9 @@ void AArch64_IMM::expandMOVImm(uint64_t Imm, unsigned BitSize,
 
   // Attempt to use a sequence of MOVN+MOVK+EOR/EON (shifted register).
   if (tryCopyWithNegation(Imm, /*AllowThreeSequence=*/true, Insn))
+    return;
+
+  if (tryOrrWithShiftedCopy(UImm, Insn))
     return;
 
   // We found no possible two or three instruction sequence; use the general
