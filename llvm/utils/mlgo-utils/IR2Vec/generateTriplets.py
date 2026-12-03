@@ -23,7 +23,7 @@ import random
 import subprocess
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from typing import List, Set, Tuple
+from typing import List, Optional, Set, Tuple
 
 # Configuration
 OPT_LEVELS = ["O0", "O1", "O2", "O3", "Os", "Oz"]
@@ -55,7 +55,7 @@ class IR2VecTripletGenerator:
         output_dir: Path,
         max_workers: int = DEFAULT_MAX_WORKERS,
         mode: str = "llvm",
-        max_arg_index: int = None,
+        max_arg_index: Optional[int] = None,
     ):
         self.llvm_build_dir = llvm_build_dir
         self.num_optimizations = num_optimizations
