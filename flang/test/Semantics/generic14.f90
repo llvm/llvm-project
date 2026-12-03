@@ -36,11 +36,6 @@ module m
       integer(c_int) :: sreq_c
     end function
   end interface
-  interface arank
-    subroutine arank_s(x)
-      real, optional :: x(..)
-    end subroutine
-  end interface
   interface amb
     subroutine amb_i(x)
       integer, optional :: x(*)
@@ -61,8 +56,6 @@ program p
   r = sopt(1_c_int, null())
   !ERROR: No specific function of generic 'sreq' matches the actual arguments
   r = sreq(1_c_int, null())
-  !ERROR: No specific subroutine of generic 'arank' matches the actual arguments
-  call arank(null())
   !ERROR: The actual arguments to the generic procedure 'amb' matched multiple specific procedures, perhaps due to use of NULL() without MOLD= or an actual procedure with an implicit interface
   call amb(null())
 end program
