@@ -870,6 +870,20 @@ static void* mremap_interceptor(ThreadState* thr, uptr pc, Mremap real_mremap,
   if ((flags & MREMAP_FIXED) && aligned_new_size > 0 &&
       !fix_mmap_addr(&new_address, aligned_new_size, MAP_FIXED))
     return MAP_FAILED;
+  const bool fixed_unmap = (flags & MREMAP_FIXED) &&
+                           !(flags & MREMAP_DONTUNMAP) &&
+                           aligned_old_size > 0 && aligned_new_size > 0 &&
+                           IsAligned((uptr)old_address, page_size);
+  const bool shrink_unmap = !(flags & MREMAP_FIXED) &&
+                            !(flags & MREMAP_DONTUNMAP) &&
+                            aligned_new_size > 0 &&
+                            aligned_new_size < aligned_old_size &&
+                            IsAligned((uptr)old_address, page_size);
+  if (fixed_unmap)
+    UnmapShadow(thr, (uptr)old_address, aligned_old_size);
+  else if (shrink_unmap)
+    UnmapShadow(thr, (uptr)old_address + aligned_new_size,
+                aligned_old_size - aligned_new_size);
   void* res = real_mremap(old_address, old_size, new_size, flags, new_address);
   if (res == MAP_FAILED)
     return res;
@@ -885,23 +899,21 @@ static void* mremap_interceptor(ThreadState* thr, uptr pc, Mremap real_mremap,
     if (aligned_new_size > aligned_old_size) {
       MemoryRangeImitateWriteOrResetRange(thr, pc, (uptr)res + aligned_old_size,
                                           aligned_new_size - aligned_old_size);
-    } else if (aligned_new_size < aligned_old_size) {
-      UnmapShadow(thr, (uptr)res + aligned_new_size,
-                  aligned_old_size - aligned_new_size);
     }
   } else {
     if (aligned_old_size > 0) {
+      if (!fixed_unmap)
+        UnmapShadow(thr, (uptr)old_address, aligned_old_size);
       if (flags & MREMAP_DONTUNMAP)
         MemoryRangeImitateWriteOrResetRange(thr, pc, (uptr)old_address,
                                             aligned_old_size);
-      else
-        UnmapShadow(thr, (uptr)old_address, aligned_old_size);
     }
+    if (flags & MREMAP_FIXED)
+      UnmapShadow(thr, (uptr)res, aligned_new_size);
     MemoryRangeImitateWriteOrResetRange(thr, pc, (uptr)res, aligned_new_size);
   }
   return res;
 }
-
 #if SANITIZER_LINUX
 TSAN_INTERCEPTOR(void*, memalign, uptr align, uptr sz) {
   SCOPED_INTERCEPTOR_RAW(memalign, align, sz);
