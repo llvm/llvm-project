@@ -38,6 +38,7 @@ using namespace llvm;
 STATISTIC(NumAliases, "Number of aliases internalized");
 STATISTIC(NumFunctions, "Number of functions internalized");
 STATISTIC(NumGlobals, "Number of global vars internalized");
+STATISTIC(NumIFuncs, "Number of ifuncs internalized");
 
 namespace {
 // Helper to load an API list to preserve from file and expose it as a functor
@@ -254,6 +255,16 @@ bool InternalizePass::internalizeModule(Module &M) {
 
     ++NumAliases;
     LLVM_DEBUG(dbgs() << "Internalized alias " << GA.getName() << "\n");
+  }
+
+  // Mark all ifuncs that are not in the api as internal as well.
+  for (auto &GI : M.ifuncs()) {
+    if (!maybeInternalize(GI, ComdatMap))
+      continue;
+    Changed = true;
+
+    ++NumIFuncs;
+    LLVM_DEBUG(dbgs() << "Internalized ifunc " << GI.getName() << "\n");
   }
 
   return Changed;

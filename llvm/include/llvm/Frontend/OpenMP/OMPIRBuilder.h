@@ -1039,7 +1039,7 @@ public:
   ///
   /// Virtual shares DivMod's type and trip-count limits. Intervening code stays
   /// at its level, once per range touching that row; empty ranges skip it.
-  /// Two constant-count loops and direct body-to-preheader/after-to-latch edges
+  /// Two loops and direct body-to-preheader/after-to-latch edges
   /// are required. Controls must retain form and be unobserved after the nest.
   /// Only host static worksharing without chunk or ordered is supported.
   /// SIMD, transforms of the result and logical body/IV access are unsupported.
@@ -2621,7 +2621,7 @@ public:
 
   LLVM_ABI CallInst *createRuntimeFunctionCall(FunctionCallee Callee,
                                                ArrayRef<Value *> Args,
-                                               StringRef Name = "");
+                                               const Twine &Name = "");
 
   /// Return the (LLVM-IR) string describing the source location \p LocStr.
   LLVM_ABI Constant *getOrCreateSrcLocStr(StringRef LocStr,
@@ -2813,6 +2813,14 @@ public:
   /// Add a new region that will be outlined later.
   void addOutlineInfo(std::unique_ptr<OutlineInfo> &&OI) {
     OutlineInfos.emplace_back(std::move(OI));
+  }
+
+  /// Return true if \p Fn has a region registered for outlining that has not
+  /// been processed yet.
+  bool hasPendingOutlines(const Function *Fn) const {
+    return any_of(OutlineInfos, [Fn](const std::unique_ptr<OutlineInfo> &OI) {
+      return OI->getFunction() == Fn;
+    });
   }
 
   /// An ordered map of auto-generated variables to their unique names.

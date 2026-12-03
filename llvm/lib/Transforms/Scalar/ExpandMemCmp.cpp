@@ -800,7 +800,7 @@ Value *MemCmpExpansion::getMemCmpResult(const LoadPair &Loads) {
   //    bool result = memcmp(a, b, NBYTES) > 0;
   // We can generate more optimal code with a smaller number of operations
   if (CI->hasOneUser()) {
-    auto *UI = cast<Instruction>(*CI->user_begin());
+    auto *UI = *CI->user_begin();
     CmpPredicate Pred = ICmpInst::Predicate::BAD_ICMP_PREDICATE;
     bool NeedsZExt = false;
     // This is a special case because instead of checking if the result is less
