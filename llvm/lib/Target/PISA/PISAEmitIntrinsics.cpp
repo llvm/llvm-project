@@ -560,7 +560,7 @@ void PISAEmitIntrinsics::visitIntrinsicInst(IntrinsicInst &I) {
 
 bool PISAEmitIntrinsics::runOnFunction(Function &Func) {
   SNaNAnalysis = SNaNPayloadAnalysis();
-  IRBuilder<> LocalIRB(Func.getContext());
+  IRBuilder<> LocalIRB(*Func.getParent());
 
   IRB = &LocalIRB;
   Changed = false;

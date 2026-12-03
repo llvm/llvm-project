@@ -296,7 +296,7 @@ void PISALegalizeCalls::modifyFunctionSignature(Function &F) {
   F.getParent()->getFunctionList().insert(F.getIterator(), NewF);
 
   // transform new arg types into ones expected within function
-  IRBuilder<> IRB(Ctx);
+  IRBuilder<> IRB(*F.getParent());
   if (!NewF->isDeclaration()) {
     Function::iterator FirstBB = NewF->begin();
     IRB.SetInsertPoint(FirstBB->begin());

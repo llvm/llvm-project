@@ -133,7 +133,7 @@ AttributeList PISAKernelByValArgsLowering::getNewAttributes(
 }
 
 void PISAKernelByValArgsLowering::transferArgumentUses(Function &NewF) {
-  IRBuilder<> Builder(Ctx);
+  IRBuilder<> Builder(*NewF.getParent());
 
   for (unsigned I = 0, E = F.arg_size(); I != E; ++I) {
     Argument &OldArg = *F.getArg(I);
