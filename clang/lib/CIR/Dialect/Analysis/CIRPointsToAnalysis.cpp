@@ -25,11 +25,13 @@ static llvm::StringRef getObjectName(mlir::Value object) {
   return name.empty() ? "<unnamed>" : name;
 }
 
-/// The options of every remark the analysis emits for `root`.
+/// The options of every remark emitted for the analysis of `root`.
 static mlir::remark::RemarkOpts getRemarkOpts(llvm::StringRef name,
-                                              mlir::Operation *root) {
-  mlir::remark::RemarkOpts opts =
-      mlir::remark::RemarkOpts::name(name).category("points-to");
+                                              mlir::Operation *root,
+                                              llvm::StringRef subCategory) {
+  mlir::remark::RemarkOpts opts = mlir::remark::RemarkOpts::name(name)
+                                      .category("points-to")
+                                      .subCategory(subCategory);
   if (auto func = mlir::dyn_cast<cir::FuncOp>(root))
     opts = opts.function(func.getSymName());
   return opts;
@@ -77,10 +79,9 @@ void PointsToSet::dump() const {
 
 PointsToAnalysis::PointsToAnalysis(mlir::Operation *op,
                                    const PointsToLimits &limits)
-    : limits(limits) {
+    : root(op), limits(limits) {
   unknownSet.insertUnknown();
   compute(op);
-  emitRemarks(op);
 }
 
 void PointsToAnalysis::compute(mlir::Operation *op) {
@@ -109,9 +110,6 @@ void PointsToAnalysis::compute(mlir::Operation *op) {
     return mlir::WalkResult::advance();
   });
   if (tooLarge.wasInterrupted()) {
-    mlir::remark::missed(op->getLoc(), getRemarkOpts("OperationLimit", op))
-        << mlir::remark::add("gave up: more than {0} operations",
-                             limits.maxOperations);
     dropAllSets();
     return;
   }
@@ -134,9 +132,6 @@ void PointsToAnalysis::compute(mlir::Operation *op) {
       return mlir::WalkResult::advance();
     });
     if (result.wasInterrupted()) {
-      mlir::remark::missed(op->getLoc(), getRemarkOpts("WorkLimit", op))
-          << mlir::remark::add("gave up: more than {0} operation visits",
-                               budget);
       dropAllSets();
       return;
     }
@@ -145,19 +140,29 @@ void PointsToAnalysis::compute(mlir::Operation *op) {
   LDBG() << "Solved in " << iterations << " iterations";
 }
 
-void PointsToAnalysis::emitRemarks(mlir::Operation *root) const {
+void PointsToAnalysis::emitRemarks(llvm::StringRef subCategory) const {
   if (!root->getContext()->getRemarkEngine())
     return;
 
   for (auto [object, op] : escaped)
-    mlir::remark::missed(op->getLoc(), getRemarkOpts("Escaped", root))
+    mlir::remark::missed(op->getLoc(),
+                         getRemarkOpts("Escaped", root, subCategory))
         << mlir::remark::add("the address of {0} escapes",
                              getObjectName(object));
   for (auto [op, size] : sizeLimitHits)
-    mlir::remark::missed(op->getLoc(), getRemarkOpts("SizeLimit", root))
+    mlir::remark::missed(op->getLoc(),
+                         getRemarkOpts("SizeLimit", root, subCategory))
         << mlir::remark::add(
                "a set of {0} objects is replaced by unknown, the limit is {1}",
                size, limits.maxSetSize);
+
+  root->walk([&](cir::LoadOp load) {
+    if (!mlir::isa<cir::PointerType>(load.getType()))
+      return;
+    mlir::remark::analysis(load.getLoc(),
+                           getRemarkOpts("PointsTo", root, subCategory))
+        << mlir::remark::add("points to {0}", getPointsTo(load.getResult()));
+  });
 }
 
 const PointsToSet &PointsToAnalysis::getPointsTo(mlir::Value value) const {

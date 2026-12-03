@@ -25,7 +25,6 @@ cir.func @at_limit() {
   cir.return
 }
 
-// expected-remark @below {{gave up: more than 5 operations}}
 cir.func @over_limit() {
   %a = cir.alloca "a" align(4) : !cir.ptr<!s32i>
   %b = cir.alloca "b" align(4) : !cir.ptr<!s32i>
@@ -43,7 +42,6 @@ cir.func @over_limit() {
 // larger of 14 and one visit for each operation, so the analysis gives up.
 
 !s32i = !cir.int<s, 32>
-// expected-remark @below {{gave up: more than 14 operation visits}}
 cir.func @work() {
   %a = cir.alloca "a" align(4) : !cir.ptr<!s32i>
   %p = cir.alloca "p" align(8) : !cir.ptr<!cir.ptr<!s32i>>

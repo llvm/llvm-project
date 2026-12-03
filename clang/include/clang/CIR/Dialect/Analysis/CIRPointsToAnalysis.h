@@ -116,11 +116,6 @@ struct PointsToLimits {
 ///
 /// The sets describe the IR at the time the analysis is built and are not
 /// updated when it changes.
-///
-/// When optimization remarks are enabled for the "points-to" category, the
-/// analysis reports what made it lose precision as missed remarks: the objects
-/// that escaped, the sets that were replaced by "unknown", and the limits it
-/// hit.
 class PointsToAnalysis {
 public:
   explicit PointsToAnalysis(mlir::Operation *op,
@@ -131,6 +126,14 @@ public:
   /// Return the objects `value` may point to. Values that were not analyzed
   /// point to "unknown".
   const PointsToSet &getPointsTo(mlir::Value value) const;
+
+  /// Report the results as optimization remarks in the "points-to" category,
+  /// when remarks are enabled for it: the set of every loaded pointer as an
+  /// analysis remark, and what made the analysis lose precision as missed
+  /// remarks: the objects that escaped and the sets that were replaced by
+  /// "unknown". `subCategory` names the client, if any.
+  /// The analysis doesn't emit remarks by itself.
+  void emitRemarks(llvm::StringRef subCategory = {}) const;
 
 private:
   /// Compute the sets of the values in `op`.
@@ -152,8 +155,8 @@ private:
   /// Drop every set, so that every value points to "unknown".
   void dropAllSets();
 
-  /// Emit the remarks described above for the operations nested in `root`.
-  void emitRemarks(mlir::Operation *root) const;
+  /// The operation the analysis is built for.
+  mlir::Operation *root;
 
   PointsToLimits limits;
 
