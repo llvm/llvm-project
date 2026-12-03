@@ -14,6 +14,9 @@ let Component = "Common" in {
 // C++11 compatibility with C++98.
 defm variadic_templates : CXX11Compat<"variadic templates are">;
 
+def ext_hlsl_variadic_templates : ExtWarn<
+  "variadic templates are an HLSL 202x extension">, InGroup<HLSL202x>;
+
 // C++23 compatibility with C++20 and earlier.
 defm size_t_suffix : CXX23Compat<"'size_t' suffix for literals is">;
 
