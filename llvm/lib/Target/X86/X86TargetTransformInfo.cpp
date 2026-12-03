@@ -60,6 +60,7 @@
 #include <optional>
 
 using namespace llvm;
+using namespace PatternMatch;
 
 #define DEBUG_TYPE "x86tti"
 
@@ -68,7 +69,6 @@ using namespace llvm;
 // X86 cost model.
 //
 //===----------------------------------------------------------------------===//
-
 using CostKindTblEntry = CostTblEntryT<CostKindCosts>;
 using TypeConversionCostKindTblEntry = TypeConversionCostTblEntryT<CostKindCosts>;
 
@@ -3854,7 +3854,6 @@ InstructionCost X86TTIImpl::getCmpSelInstrCost(
     unsigned Opcode, Type *ValTy, Type *CondTy, CmpInst::Predicate VecPred,
     TTI::TargetCostKind CostKind, TTI::OperandValueInfo Op1Info,
     TTI::OperandValueInfo Op2Info, const Instruction *I) const {
-  using namespace PatternMatch;
   // Early out if this type isn't scalar/vector integer/float.
   if (!(ValTy->isIntOrIntVectorTy() || ValTy->isFPOrFPVectorTy()))
     return BaseT::getCmpSelInstrCost(Opcode, ValTy, CondTy, VecPred, CostKind,
@@ -3870,10 +3869,12 @@ InstructionCost X86TTIImpl::getCmpSelInstrCost(
     const Instruction *Select, *Decr;
     if (match(*I->user_begin(),
               m_Instruction(
-                  Select, m_Select(m_Specific(I), m_Value(),
-                                   m_Instruction(
-                                       Decr, m_OneUse(m_Add(m_Specific(X),
-                                                            m_AllOnes())))))) &&
+                  Select,
+                  m_Select(m_Specific(I), m_Value(),
+                           m_Instruction(
+                               Decr, m_OneUse(m_CombineOr(
+                                         m_Add(m_Specific(X), m_AllOnes()),
+                                         m_Sub(m_Specific(X), m_One()))))))) &&
         Select->getParent() == I->getParent() &&
         Decr->getParent() == I->getParent())
       return TTI::TCC_Free;
