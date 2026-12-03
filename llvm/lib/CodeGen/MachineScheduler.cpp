@@ -3963,8 +3963,8 @@ void GenericScheduler::initPolicy(MachineBasicBlock::iterator Begin,
   for (unsigned VT = MVT::i64; VT > (unsigned)MVT::i1; --VT) {
     MVT::SimpleValueType LegalIntVT = (MVT::SimpleValueType)VT;
     if (TLI->isTypeLegal(LegalIntVT)) {
-      unsigned NIntRegs = Context->RegClassInfo->getNumAllocatableRegs(
-        TLI->getRegClassFor(LegalIntVT));
+      unsigned NIntRegs = Context->RegClassInfo->getNumDisjointRegs(
+          TLI->getRegClassFor(LegalIntVT));
       RegionPolicy.ShouldTrackPressure = NumRegionInstrs > (NIntRegs / 2);
       break;
     }

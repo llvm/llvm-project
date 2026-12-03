@@ -312,24 +312,24 @@ define void @fptoui_2x_v16f32_to_v16i8_in_loop(ptr %A, ptr %B, ptr %dst) {
 ; CHECK-NEXT:    lsl x9, x8, #6
 ; CHECK-NEXT:    add x10, x1, x9
 ; CHECK-NEXT:    add x9, x0, x9
-; CHECK-NEXT:    ldp q2, q1, [x10, #32]
-; CHECK-NEXT:    ldp q3, q4, [x9, #32]
-; CHECK-NEXT:    ldp q5, q6, [x10]
+; CHECK-NEXT:    ldp q5, q1, [x10, #32]
+; CHECK-NEXT:    ldp q6, q2, [x9, #32]
+; CHECK-NEXT:    ldp q7, q20, [x10]
 ; CHECK-NEXT:    fcvtzu.4s v19, v1
-; CHECK-NEXT:    fcvtzu.4s v18, v2
-; CHECK-NEXT:    ldp q2, q1, [x9]
-; CHECK-NEXT:    fcvtzu.4s v23, v4
-; CHECK-NEXT:    fcvtzu.4s v17, v6
+; CHECK-NEXT:    fcvtzu.4s v18, v5
+; CHECK-NEXT:    ldp q21, q5, [x9]
+; CHECK-NEXT:    fcvtzu.4s v4, v2
+; CHECK-NEXT:    fcvtzu.4s v17, v20
 ; CHECK-NEXT:    add x9, x2, x8, lsl #5
-; CHECK-NEXT:    fcvtzu.4s v22, v3
-; CHECK-NEXT:    fcvtzu.4s v16, v5
+; CHECK-NEXT:    fcvtzu.4s v3, v6
+; CHECK-NEXT:    fcvtzu.4s v16, v7
 ; CHECK-NEXT:    add x8, x8, #1
-; CHECK-NEXT:    fcvtzu.4s v21, v1
+; CHECK-NEXT:    fcvtzu.4s v2, v5
 ; CHECK-NEXT:    cmp x8, #1000
-; CHECK-NEXT:    fcvtzu.4s v20, v2
-; CHECK-NEXT:    tbl.16b v1, { v16, v17, v18, v19 }, v0
-; CHECK-NEXT:    tbl.16b v2, { v20, v21, v22, v23 }, v0
-; CHECK-NEXT:    stp q2, q1, [x9]
+; CHECK-NEXT:    fcvtzu.4s v1, v21
+; CHECK-NEXT:    tbl.16b v5, { v16, v17, v18, v19 }, v0
+; CHECK-NEXT:    tbl.16b v1, { v1, v2, v3, v4 }, v0
+; CHECK-NEXT:    stp q1, q5, [x9]
 ; CHECK-NEXT:    b.ne LBB5_1
 ; CHECK-NEXT:  ; %bb.2: ; %exit
 ; CHECK-NEXT:    ret

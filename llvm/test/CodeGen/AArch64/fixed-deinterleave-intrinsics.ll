@@ -361,21 +361,21 @@ define void @interleave_wide_ptr_factor2(ptr %ptr, <8 x ptr> %l, <8 x ptr> %r) {
 ;
 ; SVE-FIXED-LABEL: interleave_wide_ptr_factor2:
 ; SVE-FIXED:       // %bb.0:
-; SVE-FIXED-NEXT:    // kill: def $q7 killed $q7 killed $z6_z7 def $z6_z7
+; SVE-FIXED-NEXT:    mov z19.d, z7.d
 ; SVE-FIXED-NEXT:    mov z17.d, z6.d
-; SVE-FIXED-NEXT:    mov z19.d, z5.d
 ; SVE-FIXED-NEXT:    mov x8, #12 // =0xc
-; SVE-FIXED-NEXT:    mov z6.d, z3.d
-; SVE-FIXED-NEXT:    mov z16.d, z2.d
+; SVE-FIXED-NEXT:    mov z18.d, z3.d
+; SVE-FIXED-NEXT:    mov z6.d, z5.d
 ; SVE-FIXED-NEXT:    // kill: def $q4 killed $q4 def $z3_z4
+; SVE-FIXED-NEXT:    mov z16.d, z2.d
 ; SVE-FIXED-NEXT:    ptrue p0.d, vl2
-; SVE-FIXED-NEXT:    mov z18.d, z1.d
+; SVE-FIXED-NEXT:    mov z5.d, z1.d
 ; SVE-FIXED-NEXT:    mov z3.d, z0.d
-; SVE-FIXED-NEXT:    st2d { z6.d, z7.d }, p0, [x0, x8, lsl #3]
+; SVE-FIXED-NEXT:    st2d { z18.d, z19.d }, p0, [x0, x8, lsl #3]
 ; SVE-FIXED-NEXT:    mov x8, #8 // =0x8
 ; SVE-FIXED-NEXT:    st2d { z16.d, z17.d }, p0, [x0, x8, lsl #3]
 ; SVE-FIXED-NEXT:    mov x8, #4 // =0x4
-; SVE-FIXED-NEXT:    st2d { z18.d, z19.d }, p0, [x0, x8, lsl #3]
+; SVE-FIXED-NEXT:    st2d { z5.d, z6.d }, p0, [x0, x8, lsl #3]
 ; SVE-FIXED-NEXT:    st2d { z3.d, z4.d }, p0, [x0]
 ; SVE-FIXED-NEXT:    ret
   %interleave = tail call <16 x ptr> @llvm.vector.interleave2.v16p0(<8 x ptr> %l, <8 x ptr> %r)

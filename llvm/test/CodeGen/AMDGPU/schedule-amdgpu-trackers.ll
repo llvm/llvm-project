@@ -44,8 +44,8 @@ entry:
 ; CHECK-LABEL: {{^}}global_extload_v16f16_to_v16f64:
 ; TONGA:    NumSgprs: 96
 ; TONGA-GCNTRACKERS:    NumSgprs: 96
-; TONGA:    NumVgprs: 22
-; TONGA-GCNTRACKERS:    NumVgprs: 22
+; TONGA:    NumVgprs: 21
+; TONGA-GCNTRACKERS:    NumVgprs: 23
 ; TONGA:    Occupancy: 8
 ; TONGA-GCNTRACKERS:    Occupancy: 8
 

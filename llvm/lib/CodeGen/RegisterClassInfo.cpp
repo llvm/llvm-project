@@ -16,6 +16,7 @@
 #include "llvm/CodeGen/RegisterClassInfo.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/BitVector.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
@@ -34,10 +35,32 @@ using namespace llvm;
 #define DEBUG_TYPE "regalloc"
 
 static cl::opt<unsigned>
-StressRA("stress-regalloc", cl::Hidden, cl::init(0), cl::value_desc("N"),
-         cl::desc("Limit all regclasses to N registers"));
+    StressRA("stress-regalloc", cl::Hidden, cl::init(0), cl::value_desc("N"),
+             cl::desc("Limit all regclasses to N registers"));
 
 RegisterClassInfo::RegisterClassInfo() = default;
+
+static unsigned computeNumDisjointRegs(const TargetRegisterInfo *TRI,
+                                       ArrayRef<MCPhysReg> Order) {
+  // RCI implicit conversion to order with ArrayRef cast defined in
+  // RegisterClassInfo.h.
+  BitVector Seen(TRI->getNumRegUnits()); // Seen set of register units to detect
+                                         // collisions.
+  unsigned N = 0;
+  for (MCPhysReg Reg : Order) {
+    // Iterate over the reg tuple twice.
+    // Reject the register if a collision is detected by not setting the Seen
+    // bitvector.
+    if (llvm::any_of(TRI->regunits(Reg), [&](MCRegUnit U) {
+          return Seen.test(static_cast<unsigned>(U));
+        }))
+      continue;
+    for (MCRegUnit U : TRI->regunits(Reg))
+      Seen.set(static_cast<unsigned>(U));
+    ++N;
+  }
+  return N;
+}
 
 void RegisterClassInfo::runOnMachineFunction(const MachineFunction &mf,
                                              bool Rev) {
@@ -175,6 +198,7 @@ void RegisterClassInfo::updateReservedRegs(const BitVector &ReservedInput) {
     Info.NumRegs = NewNumRegs;
     Info.MinCost = MinCost;
     Info.LastCostChange = LastCostChange;
+    Info.NumDisjointRegs = computeNumDisjointRegs(TRI, Info);
 
     Info.ProperSubClass = false;
     if (const TargetRegisterClass *Super =
@@ -240,6 +264,9 @@ void RegisterClassInfo::compute(const TargetRegisterClass *RC) const {
   // Register allocator stress test.  Clip register class to N registers.
   if (StressRA && RCI.NumRegs > StressRA)
     RCI.NumRegs = StressRA;
+
+  // Count the number of non-overlapping registers in the allocation order.
+  RCI.NumDisjointRegs = computeNumDisjointRegs(TRI, RCI);
 
   // Check if RC is a proper sub-class.
   if (const TargetRegisterClass *Super =
