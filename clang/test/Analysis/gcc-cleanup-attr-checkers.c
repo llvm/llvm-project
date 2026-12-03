@@ -1,4 +1,4 @@
-// RUN: %clang_analyze_cc1 -analyzer-checker=core,unix,cplusplus,security,deadcode,nullability,optin.portability,optin.performance,optin.core,debug.ExprInspection -verify %s
+// RUN: %clang_analyze_cc1 -analyzer-checker=core,unix,cplusplus,security,deadcode,nullability,optin.portability,optin.performance,optin.core,osx.cocoa.RetainCount,debug.ExprInspection -verify %s
 
 // CleanupFunctionCall has no source expression for its argument and reports a
 // void result; run a broad checker set to ensure no checker crashes on it.

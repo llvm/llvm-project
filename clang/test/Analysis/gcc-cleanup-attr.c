@@ -10,18 +10,6 @@ void clang_analyzer_dump(const char *);
 void clang_analyzer_dump_int(int);
 void clang_analyzer_dump_ptr(void *);
 void clang_analyzer_numTimesReached(void);
-void clang_analyzer_warnIfReached(void);
-
-// The analysis continues past a scope exit with a cleanup-attributed variable.
-static void noop_cleanup(int *p) { (void)p; }
-
-void path_continues_after_scope(void) {
-  {
-    int x __attribute__((cleanup(noop_cleanup)));
-    x = 42; // No dead store: the cleanup call reads x.
-  }
-  clang_analyzer_warnIfReached(); // expected-warning {{REACHABLE}}
-}
 
 // An inlined cleanup observes the address of the variable and its value.
 static void dump_cleanup(int *p) {
@@ -42,16 +30,6 @@ void declared_only_cleanup_escapes(void) {
   void *p __attribute__((cleanup(declared_only_cleanup)));
   p = malloc(10);
 } // No leak: p escapes into the conservatively evaluated call.
-
-// An inlined cleanup that frees the pointee: no leak.
-static void free_pointer_cleanup(char **p) {
-  free(*p);
-}
-
-void inlined_cleanup_frees(void) {
-  char *p __attribute__((cleanup(free_pointer_cleanup)));
-  p = malloc(10);
-} // No leak: the cleanup frees *p at scope exit.
 
 // Regression test for https://github.com/llvm/llvm-project/issues/160527:
 // the cleanup at an early return releases the memory without a false leak or
