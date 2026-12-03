@@ -1749,7 +1749,12 @@ DataFileCache *Module::GetIndexCache(LLDBIndexType type) {
   case eLLDBIndexTypeMemoryModuleSymtab:
     lldb_index_enabled = properties.GetLLDBIndexCacheTypeMemoryModuleSymtab();
     break;
+  case eLLDBIndexTypeMemoryModuleHeaderBytes:
+    lldb_index_enabled =
+        properties.GetLLDBIndexCacheTypeMemoryModuleHeaderBytes();
+    break;
   }
+
   if (!lldb_index_enabled)
     return nullptr;
   // NOTE: intentional leak so we don't crash if global destructor chain gets
