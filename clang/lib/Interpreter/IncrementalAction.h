@@ -84,6 +84,7 @@ public:
   InProcessPrintingASTConsumer(std::unique_ptr<ASTConsumer> C, Interpreter &I);
 
   bool HandleTopLevelDecl(DeclGroupRef DGR) override;
+  ASTMutationListener *GetASTMutationListener() override;
 };
 
 } // end namespace clang
