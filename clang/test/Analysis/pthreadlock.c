@@ -543,6 +543,16 @@ void bad33(void) {
   pthread_mutex_lock(pmtx); // expected-warning{{This lock has already been acquired}}
 }
 
+void xnu_trylock_success_holds_lock(void) {
+  if (lck_mtx_try_lock(&lck1))
+    lck_mtx_lock(&lck1); // expected-warning{{This lock has already been acquired}}
+}
+
+void xnu_trylock_failure_does_not_hold_lock(void) {
+  if (!lck_mtx_try_lock(&lck1))
+    lck_mtx_lock(&lck1); // no-warning
+}
+
 void nocrash1(pthread_mutex_t *mutex) {
   int ret = pthread_mutex_destroy(mutex);
   if (ret == 0) // no crash

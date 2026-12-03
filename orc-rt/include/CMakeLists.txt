@@ -6,6 +6,8 @@
 set(ORC_RT_HEADERS
     orc-rt-c/bedrock/ControllerHandlerTag.h
     orc-rt-c/bedrock/Session.h
+    orc-rt-c/bedrock/sys/posix/DlfcnLoaderAdapter.h
+    orc-rt-c/bedrock/sys/posix/dlfcn-types.h
     orc-rt-c/support/Compiler.h
     orc-rt-c/support/CoreTypes.h
     orc-rt-c/support/Error.h
@@ -31,6 +33,7 @@ set(ORC_RT_HEADERS
     orc-rt/bedrock/sps/MemoryAccessSPSCI.h
     orc-rt/bedrock/sps/NativeDylibManagerSPSCI.h
     orc-rt/bedrock/sps/SimpleNativeMemoryMapSPSCI.h
+    orc-rt/bedrock/sys/posix/DlfcnLoaderAdapter.h
     orc-rt/connect-socket/SocketConnector.h
     orc-rt/connect-socket/SocketHandle.h
     orc-rt/connect-socket/sps/SimpleRemoteCAOverSocket.h
@@ -41,6 +44,7 @@ set(ORC_RT_HEADERS
     orc-rt/connect/VettedPeer.h
     orc-rt/connect/sps/SimpleRemoteCA.h
     orc-rt/support/AllocAction.h
+    orc-rt/support/ArgForwardingTraits.h
     orc-rt/support/BitmaskEnum.h
     orc-rt/support/CCallback.h
     orc-rt/support/CallableTraitsHelper.h
@@ -56,8 +60,10 @@ set(ORC_RT_HEADERS
     orc-rt/support/MemoryFlags.h
     orc-rt/support/Proxy.h
     orc-rt/support/RTTI.h
+    orc-rt/support/RemoteSymbolLookupSet.h
     orc-rt/support/StringPool.h
     orc-rt/support/SymbolLookupFlags.h
+    orc-rt/support/SymbolLookupResult.h
     orc-rt/support/SymbolLookupSet.h
     orc-rt/support/WrapperFunction.h
     orc-rt/support/bind.h
@@ -69,6 +75,7 @@ set(ORC_RT_HEADERS
     orc-rt/support/sps/SPSAllocAction.h
     orc-rt/support/sps/SPSJITDylibLookupFlags.h
     orc-rt/support/sps/SPSMemoryFlags.h
+    orc-rt/support/sps/SPSSymbolLookupResult.h
     orc-rt/support/sps/SPSSymbolLookupSet.h
     orc-rt/support/sps/SPSWrapperFunction.h
     orc-rt/support/sps/SPSWrapperFunctionBuffer.h
@@ -78,6 +85,7 @@ set(ORC_RT_HEADERS
 # Headers for POSIX-only interfaces, installed only where they're implemented.
 if (ORC_RT_TARGET_POSIX)
   list(APPEND ORC_RT_HEADERS
+    orc-rt-c/bedrock/host/posix/dlfcn-host.h
     orc-rt/bedrock/sps/DWARFEHFrameRegistrarSPSCI.h
   )
 endif()
@@ -89,28 +97,27 @@ if (APPLE)
   )
 endif()
 
-# Add generated config header
-set(ORC_RT_GENERATED_HEADERS
+# The generated config header lives in the build tree. The file set below
+# installs it at orc-rt-c/config.h, its path relative to the binary-dir base.
+list(APPEND ORC_RT_HEADERS
     ${CMAKE_CURRENT_BINARY_DIR}/orc-rt-c/config.h
 )
 
-# TODO: Switch to filesets when we move to cmake-3.23.
+# The file set's base dirs supply the include paths, both for the build and
+# for the installed tree, and its headers install at their paths relative to
+# those base dirs, preserving the directory structure.
 add_library(orc-rt-headers INTERFACE)
-target_include_directories(orc-rt-headers INTERFACE
-    $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
-    $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/include>
-    $<INSTALL_INTERFACE:include>
-)
-set_property(TARGET orc-rt-headers
-    PROPERTY PUBLIC_HEADER ${ORC_RT_HEADERS} ${ORC_RT_GENERATED_HEADERS}
+target_sources(orc-rt-headers
+  INTERFACE
+    FILE_SET HEADERS
+    BASE_DIRS
+      ${CMAKE_CURRENT_SOURCE_DIR}
+      ${CMAKE_CURRENT_BINARY_DIR}
+    FILES
+      ${ORC_RT_HEADERS}
 )
 install(TARGETS orc-rt-headers
-    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/
-    COMPONENT OrcRT_Development
-)
-
-# Install generated config header
-install(FILES ${ORC_RT_GENERATED_HEADERS}
-    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/orc-rt-c/
+  FILE_SET HEADERS
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
     COMPONENT OrcRT_Development
 )

@@ -56,11 +56,10 @@ class MockEmitCModel1 final {
   int64_t B = 0;
 
 public:
-  std::map<std::string, void *> reflectionMap;
-  std::map<std::string, size_t> reflectionSizeMap{{"a", sizeof(A)},
-                                                  {"b", sizeof(B)}};
+  std::map<std::string, std::pair<void *, size_t>> reflectionMap;
 
-  MockEmitCModel1() : reflectionMap{{"a", &A}, {"b", &B}} {}
+  MockEmitCModel1()
+      : reflectionMap{{"a", {&A, sizeof(A)}}, {"b", {&B, sizeof(B)}}} {}
 
   int64_t operator()() { return A - B; }
 };
@@ -70,11 +69,10 @@ class MockEmitCModel2 final {
   int64_t B = 0;
 
 public:
-  std::map<std::string, void *> reflectionMap;
-  std::map<std::string, size_t> reflectionSizeMap{{"a", sizeof(A)},
-                                                  {"b", sizeof(B)}};
+  std::map<std::string, std::pair<void *, size_t>> reflectionMap;
 
-  MockEmitCModel2() : reflectionMap{{"a", &A}, {"b", &B}} {}
+  MockEmitCModel2()
+      : reflectionMap{{"a", {&A, sizeof(A)}}, {"b", {&B, sizeof(B)}}} {}
 
   int64_t operator()() { return A + B; }
 };

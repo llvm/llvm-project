@@ -46,9 +46,9 @@ private:
     void *Buffer = nullptr;
     auto It = CompiledModel.reflectionMap.find(Spec.name());
     if (It != CompiledModel.reflectionMap.end()) {
-      const size_t ModelSize = CompiledModel.reflectionSizeMap.at(Spec.name());
+      const size_t ModelSize = It->second.second;
       if (ModelSize == Spec.getTotalTensorBufferSize()) {
-        Buffer = static_cast<void *>(It->second);
+        Buffer = static_cast<void *>(It->second.first);
       } else if (Valid) {
         Valid = false;
         Ctx.emitError("The compiled model expects " + Twine(ModelSize) +

@@ -584,9 +584,7 @@ public:
 };
 
 // Initialize rules
-RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &_ST,
-                                           MachineRegisterInfo &_MRI)
-    : ST(&_ST), MRI(&_MRI) {
+RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &_ST) : ST(&_ST) {
 
   addRulesForGOpcs({G_ADD, G_SUB}, Standard)
       .Uni(S16, {{Sgpr32Trunc}, {Sgpr32AExt, Sgpr32AExt}})
@@ -1394,6 +1392,11 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &_ST,
             {{VgprV2S16},
              {VgprV2S16, SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}}});
 
+  addRulesForGOpcs({G_AMDGPU_REG_LOAD}).Any({{BRC}, {{VgprBRC}, {Sgpr32_WF}}});
+
+  addRulesForGOpcs({G_AMDGPU_REG_STORE})
+      .Any({{BRC}, {{}, {VgprBRC, Sgpr32_WF}}});
+
   addRulesForGOpcs({G_PTR_ADD})
       .Any({{UniPtr32}, {{SgprPtr32}, {SgprPtr32, Sgpr32}}})
       .Any({{DivPtr32}, {{VgprPtr32}, {VgprPtr32, Vgpr32}}})
@@ -1842,6 +1845,7 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &_ST,
                     amdgcn_s_wait_event,
                     amdgcn_s_wait_event_export_ready,
                     amdgcn_s_wait_expcnt,
+                    amdgcn_s_wait_idle,
                     amdgcn_s_wait_kmcnt,
                     amdgcn_s_wait_loadcnt,
                     amdgcn_s_wait_samplecnt,
@@ -2465,7 +2469,7 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &_ST,
 
   addRulesForIOpcs(
       {amdgcn_global_load_lds, amdgcn_load_to_lds, amdgcn_load_async_to_lds})
-      .Any({{}, {{}, {IntrId, VgprP1, SgprB32_M0}}});
+      .Any({{}, {{}, {IntrId, VgprPtr64, SgprB32_M0}}});
 
   addRulesForIOpcs({amdgcn_global_load_async_to_lds_b8,
                     amdgcn_global_load_async_to_lds_b32,

@@ -98,9 +98,6 @@ private:
   /// nullopt when not in a WMMA window.
   std::optional<unsigned> CurrentCoExecStage;
 
-  /// Cycle when the current WMMA window started.
-  unsigned CoExecWindowStartCycle = 0;
-
   /// Tracks cycles until TRANS can be issued again (back-to-back TRANS hazard).
   unsigned CyclesUntilTRANS = 0;
 
@@ -246,9 +243,11 @@ private:
   bool fixRequiredExportPriority(MachineInstr *MI);
   bool fixGetRegWaitIdle(MachineInstr *MI);
   bool fixDsAtomicAsyncBarrierArriveB64(MachineInstr *MI);
+  bool fixBarrierJoinCompletion(MachineInstr *MI);
   bool fixScratchBaseForwardingHazard(MachineInstr *MI);
   bool fixSetRegMode(MachineInstr *MI);
   bool fixTDM(MachineInstr *MI);
+  bool fixTransF16ToPartialVGPRWriteHazard(MachineInstr *MI);
 
   /// Wait states before \p Consumer may read \p Reg, holding \p Producer's
   /// result, as srcC if \p IsSrcC or as srcA/srcB otherwise.
@@ -320,6 +319,11 @@ public:
   /// Get the CoExecMask for a given instruction.
   static AMDGPU::CoExecMaskT getCoExecMaskForMI(const MachineInstr &MI,
                                                 const SIInstrInfo &TII);
+
+  /// Largest number of intervening VALUs checkWMMACoexecutionHazards() can
+  /// require between an XDL WMMA and a dependent WMMA or VALU.
+  static unsigned getMaxWMMACoexecutionWaitStates(const GCNSubtarget &ST);
+
   // We can only issue one instruction per cycle.
   bool atIssueLimit() const override { return true; }
   void EmitInstruction(SUnit *SU) override;
