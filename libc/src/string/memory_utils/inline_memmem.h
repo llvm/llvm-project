@@ -14,11 +14,11 @@
 #ifndef LLVM_LIBC_SRC_STRING_MEMORY_UTILS_INLINE_MEMMEM_H
 #define LLVM_LIBC_SRC_STRING_MEMORY_UTILS_INLINE_MEMMEM_H
 
-#include "src/__support/CPP/span.h"
+#include "hdr/types/size_t.h"
+#include "src/__support/CPP/algorithm.h"     // cpp::max
+#include "src/__support/CPP/span.h"          // cpp::span
 #include "src/__support/macros/attributes.h" // LIBC_INLINE
 #include "src/__support/macros/config.h"     // LIBC_NAMESPACE_DECL
-
-#include <stddef.h>
 
 namespace LIBC_NAMESPACE_DECL {
 namespace internal {
@@ -34,18 +34,16 @@ struct MaximalSuffix {
 // where the local period at the split equals the global period of `needle`.
 template <bool Reverse, typename Comp>
 LIBC_INLINE constexpr MaximalSuffix
-maximal_suffix(cpp::span<const unsigned char> needle, Comp &comp) {
+maximal_suffix(cpp::span<const unsigned char> needle, const Comp &comp) {
   size_t max_suffix = 0;
   size_t candidate = 1;
   size_t offset = 0;
   size_t period = 1;
 
   while (candidate + offset < needle.size()) {
-    int cmp = 0;
-    if constexpr (Reverse)
-      cmp = comp(needle[max_suffix + offset], needle[candidate + offset]);
-    else
-      cmp = comp(needle[candidate + offset], needle[max_suffix + offset]);
+    unsigned char cand_ch = needle[candidate + offset];
+    unsigned char max_ch = needle[max_suffix + offset];
+    int cmp = Reverse ? comp(max_ch, cand_ch) : comp(cand_ch, max_ch);
 
     if (cmp < 0) {
       // Candidate is smaller; skip past it and extend the current period.
@@ -75,7 +73,7 @@ maximal_suffix(cpp::span<const unsigned char> needle, Comp &comp) {
 template <typename Comp>
 LIBC_INLINE constexpr bool bytes_equal(cpp::span<const unsigned char> lhs,
                                        cpp::span<const unsigned char> rhs,
-                                       Comp &comp) {
+                                       const Comp &comp) {
   if (lhs.size() != rhs.size())
     return false;
   for (size_t i = 0; i < lhs.size(); ++i) {
@@ -83,6 +81,69 @@ LIBC_INLINE constexpr bool bytes_equal(cpp::span<const unsigned char> lhs,
       return false;
   }
   return true;
+}
+
+// `u` repeats at `period`, so `period` is the global period of `needle`.
+// Track `memory` (already-matched prefix bytes) to avoid re-scanning.
+template <typename Comp>
+LIBC_INLINE constexpr void *
+two_way_search_periodic(cpp::span<const unsigned char> haystack,
+                        cpp::span<const unsigned char> needle, size_t split,
+                        size_t period, const Comp &comp) {
+  size_t max_pos = haystack.size() - needle.size();
+  size_t pos = 0;
+  size_t memory = 0;
+  while (pos <= max_pos) {
+    size_t right = cpp::max(split, memory);
+    while (right < needle.size() &&
+           comp(haystack[pos + right], needle[right]) == 0)
+      ++right;
+    if (right < needle.size()) {
+      pos += right - split + 1;
+      memory = 0;
+      continue;
+    }
+
+    size_t left = split;
+    while (left > memory &&
+           comp(haystack[pos + left - 1], needle[left - 1]) == 0)
+      --left;
+    if (left <= memory)
+      return const_cast<unsigned char *>(haystack.data() + pos);
+    pos += period;
+    memory = needle.size() - period;
+  }
+  return nullptr;
+}
+
+// `period` does not extend to `u`, so the global period of `needle` is
+// strictly greater than max(|u|, |v|); no `memory` tracking is needed.
+template <typename Comp>
+LIBC_INLINE constexpr void *
+two_way_search_non_periodic(cpp::span<const unsigned char> haystack,
+                            cpp::span<const unsigned char> needle, size_t split,
+                            const Comp &comp) {
+  size_t max_pos = haystack.size() - needle.size();
+  size_t step = cpp::max(split, needle.size() - split) + 1;
+  size_t pos = 0;
+  while (pos <= max_pos) {
+    size_t right = split;
+    while (right < needle.size() &&
+           comp(haystack[pos + right], needle[right]) == 0)
+      ++right;
+    if (right < needle.size()) {
+      pos += right - split + 1;
+      continue;
+    }
+
+    size_t left = split;
+    while (left > 0 && comp(haystack[pos + left - 1], needle[left - 1]) == 0)
+      --left;
+    if (left == 0)
+      return const_cast<unsigned char *>(haystack.data() + pos);
+    pos += step;
+  }
+  return nullptr;
 }
 
 } // namespace internal
@@ -99,85 +160,45 @@ LIBC_INLINE constexpr bool bytes_equal(cpp::span<const unsigned char> lhs,
 // TODO: Consider a fast path for short needles (e.g., Horspool / pair-hash)
 // or SIMD/memchr acceleration.
 template <typename Comp>
-LIBC_INLINE constexpr static void *
+LIBC_INLINE constexpr void *
 inline_memmem(const void *haystack, size_t haystack_len, const void *needle,
-              size_t needle_len, Comp &&comp) {
-  cpp::span<const unsigned char> h(static_cast<const unsigned char *>(haystack),
-                                   haystack_len);
-  cpp::span<const unsigned char> n(static_cast<const unsigned char *>(needle),
-                                   needle_len);
+              size_t needle_len, const Comp &comp) {
+  cpp::span<const unsigned char> haystack_span(
+      static_cast<const unsigned char *>(haystack), haystack_len);
+  cpp::span<const unsigned char> needle_span(
+      static_cast<const unsigned char *>(needle), needle_len);
 
-  if (n.empty())
+  if (needle_span.empty())
     return const_cast<void *>(haystack);
 
-  if (n.size() > h.size())
+  if (needle_span.size() > haystack_span.size())
     return nullptr;
 
-  if (n.size() == 1) {
-    for (size_t i = 0; i < h.size(); ++i) {
-      if (comp(h[i], n[0]) == 0)
-        return const_cast<unsigned char *>(h.data() + i);
+  if (needle_span.size() == 1) {
+    for (size_t i = 0; i < haystack_span.size(); ++i) {
+      if (comp(haystack_span[i], needle_span[0]) == 0)
+        return const_cast<unsigned char *>(haystack_span.data() + i);
     }
     return nullptr;
   }
 
   internal::MaximalSuffix normal =
-      internal::maximal_suffix</*Reverse=*/false>(n, comp);
+      internal::maximal_suffix</*Reverse=*/false>(needle_span, comp);
   internal::MaximalSuffix reversed =
-      internal::maximal_suffix</*Reverse=*/true>(n, comp);
+      internal::maximal_suffix</*Reverse=*/true>(needle_span, comp);
   internal::MaximalSuffix critical =
       (normal.index >= reversed.index) ? normal : reversed;
 
   size_t split = critical.index;
   size_t period = critical.period;
-  size_t max_pos = h.size() - n.size();
 
-  if (internal::bytes_equal(n.first(split), n.subspan(period, split), comp)) {
-    // `u` repeats at `period`, so `period` is the global period of `needle`.
-    // Track `memory` (already-matched prefix bytes) to avoid re-scanning.
-    size_t pos = 0;
-    size_t memory = 0;
-    while (pos <= max_pos) {
-      size_t j = (split > memory) ? split : memory;
-      while (j < n.size() && comp(h[pos + j], n[j]) == 0)
-        ++j;
-      if (j < n.size()) {
-        pos += j - split + 1;
-        memory = 0;
-      } else {
-        size_t k = split;
-        while (k > memory && comp(h[pos + k - 1], n[k - 1]) == 0)
-          --k;
-        if (k <= memory)
-          return const_cast<unsigned char *>(h.data() + pos);
-        pos += period;
-        memory = n.size() - period;
-      }
-    }
-  } else {
-    // `period` does not extend to `u`, so the global period of `needle` is
-    // strictly greater than max(|u|, |v|); no `memory` tracking is needed.
-    size_t right_len = n.size() - split;
-    size_t step = (split > right_len ? split : right_len) + 1;
-    size_t pos = 0;
-    while (pos <= max_pos) {
-      size_t j = split;
-      while (j < n.size() && comp(h[pos + j], n[j]) == 0)
-        ++j;
-      if (j < n.size()) {
-        pos += j - split + 1;
-      } else {
-        size_t k = split;
-        while (k > 0 && comp(h[pos + k - 1], n[k - 1]) == 0)
-          --k;
-        if (k == 0)
-          return const_cast<unsigned char *>(h.data() + pos);
-        pos += step;
-      }
-    }
-  }
+  if (internal::bytes_equal(needle_span.first(split),
+                            needle_span.subspan(period, split), comp))
+    return internal::two_way_search_periodic(haystack_span, needle_span, split,
+                                             period, comp);
 
-  return nullptr;
+  return internal::two_way_search_non_periodic(haystack_span, needle_span,
+                                               split, comp);
 }
 
 } // namespace LIBC_NAMESPACE_DECL

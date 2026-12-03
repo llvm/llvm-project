@@ -21,10 +21,12 @@
 namespace LIBC_NAMESPACE_DECL {
 
 LLVM_LIBC_FUNCTION(char *, strstr, (const char *haystack, const char *needle)) {
-  auto comp = [](char l, char r) -> int { return l - r; };
+  constexpr auto COMP = [](unsigned char lhs, unsigned char rhs) -> int {
+    return lhs - rhs;
+  };
   LIBC_CRASH_ON_NULLPTR(haystack);
   LIBC_CRASH_ON_NULLPTR(needle);
-  return inline_strstr(haystack, needle, comp);
+  return inline_strstr(haystack, needle, COMP);
 }
 
 } // namespace LIBC_NAMESPACE_DECL

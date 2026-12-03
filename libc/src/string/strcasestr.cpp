@@ -23,14 +23,14 @@ namespace LIBC_NAMESPACE_DECL {
 
 LLVM_LIBC_FUNCTION(char *, strcasestr,
                    (const char *haystack, const char *needle)) {
-  auto case_cmp = [](char a, char b) {
-    return static_cast<int>(LIBC_NAMESPACE::internal::tolower(a)) -
-           static_cast<int>(LIBC_NAMESPACE::internal::tolower(b));
+  constexpr auto CASE_CMP = [](char lhs, char rhs) -> int {
+    return static_cast<int>(internal::tolower(lhs)) -
+           static_cast<int>(internal::tolower(rhs));
   };
 
   LIBC_CRASH_ON_NULLPTR(haystack);
   LIBC_CRASH_ON_NULLPTR(needle);
-  return inline_strstr(haystack, needle, case_cmp);
+  return inline_strstr(haystack, needle, CASE_CMP);
 }
 
 } // namespace LIBC_NAMESPACE_DECL
