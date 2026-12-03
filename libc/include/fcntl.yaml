@@ -101,6 +101,8 @@ types:
   - type_name: off_t
   - type_name: off64_t
   - type_name: pid_t
+  - type_name: size_t
+  - type_name: ssize_t
   - type_name: struct_f_owner_ex
   - type_name: struct_flock
   - type_name: struct_flock64
@@ -174,3 +176,14 @@ functions:
       - type: int
       - type: off_t
       - type: off_t
+  - name: splice
+    standards:
+      - linux
+    return_type: ssize_t
+    arguments:
+      - type: int
+      - type: off64_t *
+      - type: int
+      - type: off64_t *
+      - type: size_t
+      - type: unsigned int
