@@ -1,11 +1,15 @@
-//===-- Portable optimization macros ----------------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
-// This header file defines portable macros for performance optimization.
+///
+/// \file
+/// Portable macros for compiler optimization hints.
+///
+//===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MACROS_OPTIMIZATION_H
 #define LLVM_LIBC_SRC___SUPPORT_MACROS_OPTIMIZATION_H
@@ -16,19 +20,8 @@
 #include "src/__support/macros/properties/compiler.h" // LIBC_COMPILER_IS_CLANG
 #include "src/__support/macros/properties/cpu_features.h"
 
-// We use a template to implement likely/unlikely to make sure that we don't
-// accidentally pass an integer.
-// Note that `__builtin_expect` requires the second argument to be a constant
-// expression.
 namespace LIBC_NAMESPACE_DECL {
 namespace details {
-template <typename T>
-LIBC_ALWAYS_INLINE constexpr bool expects_bool_condition(T value) = delete;
-
-template <>
-LIBC_ALWAYS_INLINE constexpr bool expects_bool_condition<bool>(bool value) {
-  return value;
-}
 
 template <typename T> void do_not_optimize_impl(T &) = delete;
 
@@ -94,11 +87,14 @@ LIBC_ALWAYS_INLINE LIBC_CONSTEXPR_DEFAULT void do_not_optimize(T &val) {
 
 #define LIBC_DO_NOT_OPTIMIZE(var) LIBC_NAMESPACE::details::do_not_optimize(var)
 
+// `__builtin_expect` requires a constant second argument and returns `long`.
+// Convert both the input and result to `bool` so any condition accepted by an
+// `if` statement works (including types with `explicit operator bool()`) and
+// callers receive a `bool` without adding extra branch or MC/DC coverage sites.
 #define LIBC_LIKELY(x)                                                         \
-  (__builtin_expect(LIBC_NAMESPACE::details::expects_bool_condition((x)), true))
+  static_cast<bool>(__builtin_expect(static_cast<bool>(x), true))
 #define LIBC_UNLIKELY(x)                                                       \
-  (__builtin_expect(LIBC_NAMESPACE::details::expects_bool_condition((x)),      \
-                    false))
+  static_cast<bool>(__builtin_expect(static_cast<bool>(x), false))
 
 #if defined(LIBC_COMPILER_IS_CLANG)
 #define LIBC_LOOP_NOUNROLL _Pragma("nounroll")
