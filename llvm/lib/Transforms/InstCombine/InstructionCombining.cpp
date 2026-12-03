@@ -1848,16 +1848,16 @@ static Value *simplifyInstructionWithPHI(Instruction &I, PHINode *PN,
   // Also reject the case where we simplify back to the phi node. We wouldn't
   // be able to remove it in that case.
   CondBrInst *EdgeBI = dyn_cast<CondBrInst>(InBB->getTerminator());
-  bool HasEdgeCond =
-      EdgeBI && EdgeBI->getSuccessor(0) != EdgeBI->getSuccessor(1) &&
-      (EdgeBI->getSuccessor(0) == PN->getParent() ||
-       EdgeBI->getSuccessor(1) == PN->getParent());
+  bool HasEdgeCond = EdgeBI &&
+                     EdgeBI->getSuccessor(0) != EdgeBI->getSuccessor(1) &&
+                     (EdgeBI->getSuccessor(0) == PN->getParent() ||
+                      EdgeBI->getSuccessor(1) == PN->getParent());
   if (HasEdgeCond) {
     CondContext CC(EdgeBI->getCondition());
     CC.Invert = EdgeBI->getSuccessor(0) != PN->getParent();
-    findValuesAffectedByCondition(
-        EdgeBI->getCondition(), false,
-        [&](Value *V) { CC.AffectedValues.insert(V); });
+    findValuesAffectedByCondition(EdgeBI->getCondition(), false, [&](Value *V) {
+      CC.AffectedValues.insert(V);
+    });
     SimplifyQuery Q =
         SQ.getWithInstruction(InBB->getTerminator()).getWithCondContext(CC);
     for (Value *&Op : Ops) {
