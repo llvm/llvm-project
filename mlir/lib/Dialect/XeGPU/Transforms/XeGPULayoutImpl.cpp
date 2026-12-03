@@ -1371,6 +1371,8 @@ getSliceParentOnDims(xegpu::SliceAttr sliceLayout,
     return nullptr;
   xegpu::DistributeLayoutAttr parent = sliceLayout.getParent();
   SmallVector<int64_t> slicedDims(sliceLayout.getDims().asArrayRef());
+  // Slice dims are a set; sort them so equal sets give the identity.
+  llvm::sort(slicedDims);
   SmallVector<int64_t> keptDims;
   for (int64_t dim = 0; dim < parent.getRank(); dim++)
     if (!llvm::is_contained(slicedDims, dim))
