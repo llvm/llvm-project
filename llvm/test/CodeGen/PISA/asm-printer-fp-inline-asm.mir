@@ -1,4 +1,4 @@
-# RUN: llc -mtriple=pisa -start-after=irtranslator -verify-machineinstrs \
+# RUN: llc -mtriple=pisa -start-after=ir-translator -verify-machineinstrs \
 # RUN:   -filetype=asm %s -o - | FileCheck %s
 
 # Inline assembly operands must use the same exact-width hexadecimal format as
