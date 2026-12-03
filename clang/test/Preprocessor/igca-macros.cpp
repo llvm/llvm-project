@@ -10,25 +10,25 @@
 // RUN: %clang_cc1 %s -fsycl-is-device -target-cpu igca_20c -E -dM \
 // RUN:   | FileCheck %s --check-prefix=COMPUTE --implicit-check-not=__OFFLOAD_ARCH_IGCA
 // COMPUTE-DAG: #define __OFFLOAD_ARCH_IGCA__ 20
-// COMPUTE-DAG: #define __OFFLOAD_ARCH_IGCA_COMPUTE__ 1
+// COMPUTE-DAG: #define __OFFLOAD_ARCH_IGCA_COMPUTE__ 20
 
 // RUN: %clang_cc1 %s -fsycl-is-device -target-cpu igca_15r -E -dM \
 // RUN:   | FileCheck %s --check-prefix=RENDER --implicit-check-not=__OFFLOAD_ARCH_IGCA
 // RENDER-DAG: #define __OFFLOAD_ARCH_IGCA__ 15
-// RENDER-DAG: #define __OFFLOAD_ARCH_IGCA_RENDER__ 1
+// RENDER-DAG: #define __OFFLOAD_ARCH_IGCA_RENDER__ 15
 
 /// Compute-exact / render-exact:
 // RUN: %clang_cc1 %s -fsycl-is-device -target-cpu igca_20ca -E -dM \
 // RUN:   | FileCheck %s --check-prefix=COMPUTE-EXACT --implicit-check-not=__OFFLOAD_ARCH_IGCA
 // COMPUTE-EXACT-DAG: #define __OFFLOAD_ARCH_IGCA__ 20
-// COMPUTE-EXACT-DAG: #define __OFFLOAD_ARCH_IGCA_COMPUTE__ 1
-// COMPUTE-EXACT-DAG: #define __OFFLOAD_ARCH_IGCA_COMPUTE_EXACT__ 1
+// COMPUTE-EXACT-DAG: #define __OFFLOAD_ARCH_IGCA_COMPUTE__ 20
+// COMPUTE-EXACT-DAG: #define __OFFLOAD_ARCH_IGCA_COMPUTE_EXACT__ 20
 
 // RUN: %clang_cc1 %s -fsycl-is-device -target-cpu igca_15ra -E -dM \
 // RUN:   | FileCheck %s --check-prefix=RENDER-EXACT --implicit-check-not=__OFFLOAD_ARCH_IGCA
 // RENDER-EXACT-DAG: #define __OFFLOAD_ARCH_IGCA__ 15
-// RENDER-EXACT-DAG: #define __OFFLOAD_ARCH_IGCA_RENDER__ 1
-// RENDER-EXACT-DAG: #define __OFFLOAD_ARCH_IGCA_RENDER_EXACT__ 1
+// RENDER-EXACT-DAG: #define __OFFLOAD_ARCH_IGCA_RENDER__ 15
+// RENDER-EXACT-DAG: #define __OFFLOAD_ARCH_IGCA_RENDER_EXACT__ 15
 
 /// No IGCA macros should be defined without an IGCA target:
 // RUN: %clang_cc1 %s -fsycl-is-device -E -dM \

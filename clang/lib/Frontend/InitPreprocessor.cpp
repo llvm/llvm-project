@@ -1530,16 +1530,17 @@ static void InitializePredefinedMacros(const TargetInfo &TI,
   if (Arch.isIntelIGCA() && LangOpts.SYCLIsDevice) {
     llvm::IntelGPU::IGCATarget IGCA = Arch.igcaTarget();
 
-    Builder.defineMacro("__OFFLOAD_ARCH_IGCA__", Twine(IGCA.getTarget()));
+    const auto TT = Twine(IGCA.getTarget());
+    Builder.defineMacro("__OFFLOAD_ARCH_IGCA__", TT);
     if (IGCA.isAnyCompute())
-      Builder.defineMacro("__OFFLOAD_ARCH_IGCA_COMPUTE__");
+      Builder.defineMacro("__OFFLOAD_ARCH_IGCA_COMPUTE__", TT);
     if (IGCA.isAnyRender())
-      Builder.defineMacro("__OFFLOAD_ARCH_IGCA_RENDER__");
+      Builder.defineMacro("__OFFLOAD_ARCH_IGCA_RENDER__", TT);
 
     if (IGCA.isComputeExact())
-      Builder.defineMacro("__OFFLOAD_ARCH_IGCA_COMPUTE_EXACT__");
+      Builder.defineMacro("__OFFLOAD_ARCH_IGCA_COMPUTE_EXACT__", TT);
     if (IGCA.isRenderExact())
-      Builder.defineMacro("__OFFLOAD_ARCH_IGCA_RENDER_EXACT__");
+      Builder.defineMacro("__OFFLOAD_ARCH_IGCA_RENDER_EXACT__", TT);
   }
 
   if (TI.hasInt128Type() && LangOpts.CPlusPlus && LangOpts.GNUMode) {
