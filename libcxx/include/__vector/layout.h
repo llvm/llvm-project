@@ -269,10 +269,9 @@ _LIBCPP_CONSTEXPR_SINCE_CXX20 void __vector_layout<_Tp, _Alloc>::__reset_without
 
 template <class _Tp, class _Alloc>
 _LIBCPP_CONSTEXPR_SINCE_CXX20 void __vector_layout<_Tp, _Alloc>::__swap(__vector_layout& __other) _NOEXCEPT {
-  using std::swap;
-  swap(__begin_, __other.__begin_);
-  swap(__size_, __other.__size_);
-  swap(__capacity_, __other.__capacity_);
+  std::swap(__begin_, __other.__begin_);
+  std::swap(__size_, __other.__size_);
+  std::swap(__capacity_, __other.__capacity_);
   std::__swap_allocator(__alloc_, __other.__alloc_);
 }
 
@@ -386,10 +385,9 @@ _LIBCPP_CONSTEXPR_SINCE_CXX20 void __vector_layout<_Tp, _Alloc>::__reset_without
 
 template <class _Tp, class _Alloc>
 _LIBCPP_CONSTEXPR_SINCE_CXX20 void __vector_layout<_Tp, _Alloc>::__swap(__vector_layout& __other) _NOEXCEPT {
-  using std::swap;
-  swap(__begin_, __other.__begin_);
-  swap(__end_, __other.__end_);
-  swap(__capacity_, __other.__capacity_);
+  std::swap(__begin_, __other.__begin_);
+  std::swap(__end_, __other.__end_);
+  std::swap(__capacity_, __other.__capacity_);
   std::__swap_allocator(__alloc_, __other.__alloc_);
 }
 
