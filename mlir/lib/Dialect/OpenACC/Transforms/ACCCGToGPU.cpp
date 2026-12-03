@@ -500,6 +500,11 @@ struct SharedStorage {
   }
 };
 
+/// Set on a ThreadX loop when its lanes need no barrier after it. A loop
+/// without it gets the barrier, so dropping the attribute is always safe.
+static constexpr llvm::StringLiteral noBarrierAfterAttrName =
+    "acc.no_barrier_after";
+
 /// Lowers a single `acc.compute_region` to GPU dialect IR.
 class ACCCGToGPULowering {
 public:
@@ -515,6 +520,10 @@ public:
 
   /// Main entry point: emit launch (if needed) and lower the region body.
   LogicalResult rewrite();
+
+  /// Marks the ThreadX loops of the region whose lanes need no barrier after
+  /// them. Runs on the region before it is lowered.
+  void markLoopsWithoutBarrier();
 
   gpu::LaunchOp getLaunch() const { return launch; }
 
@@ -2773,6 +2782,13 @@ bool ACCCGToGPULowering::needsBarrierAfterThreadLoop(scf::ParallelOp loop) {
   return false;
 }
 
+void ACCCGToGPULowering::markLoopsWithoutBarrier() {
+  computeRegion->walk([&](scf::ParallelOp loop) {
+    if (hasOnlyOwnElementsAround(loop))
+      loop->setAttr(noBarrierAfterAttrName, rewriter.getUnitAttr());
+  });
+}
+
 bool ACCCGToGPULowering::hasOnlyOwnElementsAround(scf::ParallelOp loop) {
   // The caller of a routine runs code before and after it that is not seen.
   if (!isLaneLoop(loop) || isInsideACCSpecializedRoutine(computeRegion))
@@ -4134,7 +4150,7 @@ void ACCCGToGPULowering::processParallelOp(scf::ParallelOp parallelOp) {
     // is executed by every thread, so without a barrier its later code can read
     // results that another thread has not stored yet.
     if (needsBarrierAfterThreadLoop(parallelOp) &&
-        !hasOnlyOwnElementsAround(parallelOp))
+        !parallelOp->hasAttr(noBarrierAfterAttrName))
       createBarrier(parallelOp->getLoc(), pDimsAttr);
 
     // Since the loop is not copied over, create dummy mappings for_each
@@ -5125,6 +5141,14 @@ public:
     acc::OpenACCSupport &accSupport = cachedAnalysis
                                           ? cachedAnalysis->get()
                                           : getAnalysis<acc::OpenACCSupport>();
+
+    // Decide which barriers are not needed before anything is lowered; the
+    // lowering only reads the result.
+    IRRewriter marker(context);
+    funcOp->walk([&](acc::ComputeRegionOp op) {
+      ACCCGToGPULowering(op, marker, accSupport, options)
+          .markLoopsWithoutBarrier();
+    });
 
     RewritePatternSet patterns(context);
     patterns.insert<ACCComputeRegionToGPUPattern>(context, accSupport, options);

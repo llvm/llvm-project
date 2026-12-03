@@ -725,3 +725,39 @@ module attributes {gpu.container_module} {
     }
   }
 }
+
+// -----
+
+// The decision is carried by the loop: a loop that is already marked gets no
+// barrier, whatever its accesses are.
+// CHECK-LABEL: func.func @marked_loop
+// CHECK:         scf.for
+// CHECK:           memref.store
+// CHECK-NOT:     {{(nvvm|gpu)\.barrier}}
+// CHECK:         gpu.terminator
+func.func @marked_loop(%a: memref<256xf32>) {
+  %c1_pw = arith.constant 1 : index
+  %c128_pw = arith.constant 128 : index
+  %bx = acc.par_width %c1_pw par_dim(#acc.par_dim<block_x>)
+  %tx = acc.par_width %c128_pw par_dim(#acc.par_dim<thread_x>)
+  acc.compute_region launch(%kbx = %bx, %ktx = %tx) ins(%ma = %a, %mk = %c1_pw) : (memref<256xf32>, index) {
+    %c0 = arith.constant 0 : index
+    %c1 = arith.constant 1 : index
+    %c4 = arith.constant 4 : index
+    %one = arith.constant 1.0 : f32
+    scf.parallel (%g) = (%c0) to (%kbx) step (%c1) {
+      scf.for %it = %c0 to %c4 step %c1 {
+        scf.parallel (%i) = (%c0) to (%ktx) step (%c1) {
+          %n = arith.addi %i, %c1 : index
+          %v = memref.load %ma[%n] : memref<256xf32>
+          %s = arith.addf %v, %one : f32
+          memref.store %s, %ma[%i] : memref<256xf32>
+          scf.reduce
+        } {acc.no_barrier_after, acc.par_dims = #acc<par_dims[thread_x]>}
+      }
+      scf.reduce
+    } {acc.par_dims = #acc<par_dims[block_x]>}
+    acc.yield
+  } <{origin = "acc.kernels"}>
+  return
+}
