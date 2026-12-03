@@ -19,6 +19,8 @@
 
 static constexpr llvm::StringRef cudaDeviceModuleName = "cuda_device_mod";
 static constexpr llvm::StringRef cudaSharedMemSuffix = "__shared_mem__";
+/// Part of the name of every kernel generated for a CUF kernel directive.
+static constexpr llvm::StringRef cudaKernelInfix = "_cufk_";
 /// Appended to the name of the device copy of a procedure while it lives in
 /// the host module, where it cannot share the symbol of the original. The dot
 /// keeps it clear of any Fortran or C identifier.
