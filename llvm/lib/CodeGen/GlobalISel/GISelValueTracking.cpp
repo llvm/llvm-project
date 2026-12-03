@@ -846,9 +846,10 @@ void GISelValueTracking::computeKnownBits(Register R, KnownBits &Known,
     break;
   }
   case TargetOpcode::G_ASSERT_ALIGN: {
-    int64_t LogOfAlign = Log2_64(MI.getOperand(2).getImm());
+    Register SrcReg = MI.getOperand(1).getReg();
+    computeKnownBitsImpl(SrcReg, Known, DemandedElts, Depth + 1);
 
-    // TODO: Should use maximum with source
+    int64_t LogOfAlign = Log2_64(MI.getOperand(2).getImm());
     // If a node is guaranteed to be aligned, set low zero bits accordingly as
     // well as clearing one bits.
     Known.Zero.setLowBits(LogOfAlign);

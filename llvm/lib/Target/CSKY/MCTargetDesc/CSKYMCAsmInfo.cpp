@@ -61,8 +61,6 @@ static StringRef getVariantKindName(uint8_t Kind) {
   }
 }
 
-void CSKYMCAsmInfo::anchor() {}
-
 CSKYMCAsmInfo::CSKYMCAsmInfo(const Triple &TargetTriple,
                              const MCTargetOptions &Options)
     : MCAsmInfoELF(TargetTriple, Options) {

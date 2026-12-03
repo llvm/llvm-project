@@ -740,6 +740,8 @@ def SplatPat_simm5_plus1_nodec
 def SplatPat_simm5_plus1_nonzero
     : ComplexPattern<vAny, 1, "selectVSplatSimm5Plus1NonZero", [], [], 3>;
 def SplatPat_imm64_neg : ComplexPattern<vAny, 1, "selectVSplatImm64Neg", [], [], 3>;
+def gi_SplatPat_simm5 : GIComplexOperandMatcher<s32, "selectVSplatSimm5">,
+                        GIComplexPatternEquiv<SplatPat_simm5>;
 
 // Selects extends or truncates of splats where we only care about the lowest 8
 // bits of each element.
@@ -755,6 +757,14 @@ def sew8simm5  : ComplexPattern<XLenVT, 1, "selectRVVSimm5<8>",  []>;
 def sew16simm5 : ComplexPattern<XLenVT, 1, "selectRVVSimm5<16>", []>;
 def sew32simm5 : ComplexPattern<XLenVT, 1, "selectRVVSimm5<32>", []>;
 def sew64simm5 : ComplexPattern<XLenVT, 1, "selectRVVSimm5<64>", []>;
+def gi_sew8simm5  : GIComplexOperandMatcher<s32, "selectRVVSimm5<8>">,
+                    GIComplexPatternEquiv<sew8simm5>;
+def gi_sew16simm5 : GIComplexOperandMatcher<s32, "selectRVVSimm5<16>">,
+                    GIComplexPatternEquiv<sew16simm5>;
+def gi_sew32simm5 : GIComplexOperandMatcher<s32, "selectRVVSimm5<32>">,
+                    GIComplexPatternEquiv<sew32simm5>;
+def gi_sew64simm5 : GIComplexOperandMatcher<s32, "selectRVVSimm5<64>">,
+                    GIComplexPatternEquiv<sew64simm5>;
 
 class VPatUnaryVL_V<SDPatternOperator vop,
                     string instruction_name,

@@ -311,9 +311,6 @@ defm : BoolField<"aarch64-emit-debug-tls-location", "false",
   "Emit the TLS DWARF location with DTPREL relocation for AArch64">;
 
 // AArch64TargetTransformInfo.cpp
-// A complete guess as to a reasonable cost.
-defm : ValueField<"aarch64-base-histcnt-cost", "unsigned", "8",
-  "The cost of a histcnt instruction">;
 defm : ValueField<"aarch64-force-unroll-threshold", "int", "0",
   "Threshold for forced unrolling of small loops in AArch64">;
 defm : ValueField<"call-penalty-sm-change", "unsigned", "5",
@@ -352,3 +349,7 @@ defm : ValueField<"sve-tail-folding-insn-threshold", "unsigned", "15",
 // GISel/AArch64PostLegalizerCombiner.cpp
 defm : BoolField<"aarch64-postlegalizer-consecutive-memops", "true",
   "Enable consecutive memop optimization in AArch64PostLegalizerCombiner">;
+
+// Temporary option until minsize functions fully support async unwind info.
+defm : BoolField<"aarch64-enable-async-unwind-for-minsize", "false",
+  "Honor uwtable(async) for minsize functions (experimental)">;

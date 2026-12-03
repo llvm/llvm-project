@@ -2571,9 +2571,9 @@ static void patchAndReplaceAllUsesWith(Instruction *I, Value *Repl) {
   I->replaceAllUsesWith(Repl);
 }
 
-/// If a load has !invariant.group, try to find the most-dominating instruction
-/// with the same metadata and equivalent pointer (modulo bitcasts and zero
-/// GEPs). If one is found that dominates the load, its value can be reused.
+/// If a load has !invariant.group, try to find the most-dominating load or
+/// store with !invariant.group whose pointer operand is the load's pointer
+/// operand after stripPointerCasts(). If one is found, its value can be reused.
 static Instruction *findInvariantGroupValue(LoadInst *L, DominatorTree &DT) {
   Value *PointerOperand = L->getPointerOperand()->stripPointerCasts();
 
@@ -2584,39 +2584,20 @@ static Instruction *findInvariantGroupValue(LoadInst *L, DominatorTree &DT) {
   if (isa<Constant>(PointerOperand))
     return nullptr;
 
-  // Queue to process all pointers that are equivalent to load operand.
-  SmallVector<Value *, 8> PointerUsesQueue;
-  PointerUsesQueue.push_back(PointerOperand);
-
   Instruction *MostDominatingInstruction = L;
 
   // FIXME: This loop is potentially O(n^2) due to repeated dominates checks.
-  while (!PointerUsesQueue.empty()) {
-    Value *Ptr = PointerUsesQueue.pop_back_val();
-    assert(Ptr && !isa<GlobalValue>(Ptr) &&
-           "Null or GlobalValue should not be inserted");
+  for (User *U : PointerOperand->users()) {
+    auto *I = dyn_cast<Instruction>(U);
+    if (!I || I == L || !DT.dominates(I, MostDominatingInstruction))
+      continue;
 
-    for (User *U : Ptr->users()) {
-      auto *I = dyn_cast<Instruction>(U);
-      if (!I || I == L || !DT.dominates(I, MostDominatingInstruction))
-        continue;
-
-      // Add bitcasts and zero GEPs to queue.
-      // TODO: Should drop bitcast?
-      if (isa<BitCastInst>(I) ||
-          (isa<GetElementPtrInst>(I) &&
-           cast<GetElementPtrInst>(I)->hasAllZeroIndices())) {
-        PointerUsesQueue.push_back(I);
-        continue;
-      }
-
-      // If we hit a load/store with an invariant.group metadata and the same
-      // pointer operand, we can assume that value pointed to by the pointer
-      // operand didn't change.
-      if (I->hasMetadata(LLVMContext::MD_invariant_group) &&
-          Ptr == getLoadStorePointerOperand(I) && !I->isVolatile())
-        MostDominatingInstruction = I;
-    }
+    // If we hit a load/store with an invariant.group metadata and the same
+    // pointer operand, we can assume that value pointed to by the pointer
+    // operand didn't change.
+    if (I->hasMetadata(LLVMContext::MD_invariant_group) &&
+        PointerOperand == getLoadStorePointerOperand(I) && !I->isVolatile())
+      MostDominatingInstruction = I;
   }
 
   return MostDominatingInstruction != L ? MostDominatingInstruction : nullptr;
@@ -3403,7 +3384,12 @@ uint32_t GVNValueTable::phiTranslateImpl(const BasicBlock *Pred,
   }
 
   if (uint32_t NewNum = ExpressionNumbering[Exp]) {
-    if (Exp.Opcode == Instruction::Call && NewNum != Num)
+    // The memory that two calls read requires to be compared only under MDA.
+    // With MSSA, the memory state of a read-only call (i.e., its clobbering
+    // memory access) is already embedded in its VN expression. So, when such a
+    // call is phi-translated into a predecessor, and matches an existing call,
+    // the two are known to read the same memory state, and thus to be equal.
+    if (!IsMSSAEnabled && Exp.Opcode == Instruction::Call && NewNum != Num)
       return areCallValsEqual(Num, NewNum, Pred, PhiBlock, LeaderTable) ? NewNum
                                                                         : Num;
     return NewNum;
