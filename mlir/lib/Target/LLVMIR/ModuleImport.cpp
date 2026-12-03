@@ -661,13 +661,15 @@ ModuleImport::processAliasScopeMetadata(const llvm::MDNode *node) {
 
   // Helper that creates an alias scope domain attribute.
   auto createAliasScopeDomainOp = [&](const llvm::MDNode *aliasDomain) {
+    llvm::AliasScopeDomainNode domainNode(aliasDomain);
     StringAttr description = nullptr;
     StringRef descriptionStr =
         llvm::AliasScopeDomainNode(aliasDomain).getDescription();
     if (!descriptionStr.empty())
       description = builder.getStringAttr(descriptionStr);
     Attribute idAttr = getIdAttr(aliasDomain);
-    return builder.getAttr<AliasScopeDomainAttr>(idAttr, description);
+    return builder.getAttr<AliasScopeDomainAttr>(
+        idAttr, domainNode.hasDisjointScopes(), description);
   };
 
   // Collect the alias scopes and domains to translate them.
@@ -2712,7 +2714,9 @@ LogicalResult ModuleImport::convertInstruction(llvm::Instruction *inst) {
                    AsmDialectAttr::get(
                        mlirModule.getContext(),
                        convertAsmDialectFromLLVM(asmI->getDialect())),
-                   operandAttrs)
+                   operandAttrs,
+                   callInst->getAttributes().hasFnAttr(
+                       llvm::Attribute::StrictFP))
             .getOperation();
       }
       bool isIncompatibleCall;
@@ -3100,6 +3104,7 @@ static constexpr std::array kExplicitLLVMFuncOpAttributes{
     StringLiteral("optsize"),
     StringLiteral("returns_twice"),
     StringLiteral("save-reg-params"),
+    StringLiteral("strictfp"),
     StringLiteral("target-features"),
     StringLiteral("trap-func-name"),
     StringLiteral("sample-profile-suffix-elision-policy"),
@@ -3197,6 +3202,8 @@ void ModuleImport::processFunctionAttributes(llvm::Function *func,
     funcOp.setNoUnwind(true);
   if (func->hasFnAttribute(llvm::Attribute::WillReturn))
     funcOp.setWillReturn(true);
+  if (func->hasFnAttribute(llvm::Attribute::StrictFP))
+    funcOp.setStrictfp(true);
   if (func->hasFnAttribute(llvm::Attribute::NoReturn))
     funcOp.setNoreturn(true);
   if (func->hasFnAttribute(llvm::Attribute::OptimizeForSize))
@@ -3430,6 +3437,7 @@ void ModuleImport::convertArgAndResultAttrs(
 template <typename Op>
 static LogicalResult convertCallBaseAttributes(llvm::CallBase *inst, Op op) {
   op.setCConv(convertCConvFromLLVM(inst->getCallingConv()));
+  op.setStrictfp(inst->getAttributes().hasFnAttr(llvm::Attribute::StrictFP));
   return success();
 }
 
