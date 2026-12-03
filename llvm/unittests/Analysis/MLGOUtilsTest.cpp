@@ -56,9 +56,10 @@ class MockEmitCModel1 final {
   int64_t B = 0;
 
 public:
-  std::map<std::string, void *> reflectionMap;
+  std::map<std::string, std::pair<void *, size_t>> reflectionMap;
 
-  MockEmitCModel1() : reflectionMap{{"a", &A}, {"b", &B}} {}
+  MockEmitCModel1()
+      : reflectionMap{{"a", {&A, sizeof(A)}}, {"b", {&B, sizeof(B)}}} {}
 
   int64_t operator()() { return A - B; }
 };
@@ -68,9 +69,10 @@ class MockEmitCModel2 final {
   int64_t B = 0;
 
 public:
-  std::map<std::string, void *> reflectionMap;
+  std::map<std::string, std::pair<void *, size_t>> reflectionMap;
 
-  MockEmitCModel2() : reflectionMap{{"a", &A}, {"b", &B}} {}
+  MockEmitCModel2()
+      : reflectionMap{{"a", {&A, sizeof(A)}}, {"b", {&B, sizeof(B)}}} {}
 
   int64_t operator()() { return A + B; }
 };
@@ -109,6 +111,10 @@ TEST(MLGOUtilsTest, IsReleaseModelValid) {
   OptChoice = TestModelChoice::Default;
   EXPECT_TRUE((isReleaseModelValid<NoopSavedModelImpl>("channel", OptChoice)));
   EXPECT_TRUE((isReleaseModelValid<MockAOTModel>("", OptChoice)));
+  // OptChoice lives on the stack, and cl::Option's destructor does not
+  // unregister it, leaving a pointer to the object in perpetuity, so remove
+  // it explicitly.
+  OptChoice.removeArgument();
 }
 
 TEST(MLGOUtilsTest, CreateReleaseModeModelRunnerModelSelection) {

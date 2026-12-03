@@ -218,10 +218,19 @@ class VOP3_Real_Gen <VOP_Pseudo ps, GFXGen Gen, string asm_name = ps.Mnemonic> :
                          !if(ps.Pfl.IsRealTrue16, "", "_FAKE16");
 }
 
+class MAIInstInfo {
+  Instruction Opcode = !cast<Instruction>(NAME);
+  code MFMAVariant = [{ MFMAVariant::Unknown }];
+  bit HasMAIInstInfo = true;
+}
+
 // XXX - Is there any reason to distinguish this from regular VOP3
 // here?
 class VOP3P_Real<VOP_Pseudo ps, int EncodingFamily, string asm_name = ps.Mnemonic> :
-  VOP3_Real<ps, EncodingFamily, asm_name> {
+  VOP3_Real<ps, EncodingFamily, asm_name>, MAIInstInfo {
+  let HasMAIInstInfo = !isa<MAIInstInfo>(ps);
+  let MFMAVariant = !if(!isa<MAIInstInfo>(ps), !cast<MAIInstInfo>(ps).MFMAVariant,
+                        [{ MFMAVariant::Unknown }]);
 
   // The v_wmma pseudos have extra constraints that we do not want to impose on the real instruction.
   let Constraints        = !if(!eq(!substr(ps.Mnemonic,0,6), "v_wmma"), "", ps.Constraints);
@@ -2022,10 +2031,7 @@ multiclass VOP3be_Real_dpp<GFXGen Gen, bits<10> op, string opName,
   defvar ps = !cast<VOP3_Pseudo>(opName #"_e64");
   defvar dpp_ps = !cast<VOP_DPP_Pseudo>(opName #"_e64" #"_dpp");
   def _e64_dpp#Gen.Suffix : Base_VOP3b_DPP16<op, dpp_ps, asmName>,
-                            SIMCInstr<dpp_ps.PseudoInstr, Gen.Subtarget> {
-    let DecoderNamespace = Gen.DecoderNamespace;
-    let AssemblerPredicate = Gen.AssemblerPredicate;
-  }
+                            Select<Gen, dpp_ps.PseudoInstr>;
 }
 
 multiclass VOP3be_Real_dpp8<GFXGen Gen, bits<10> op, string opName,

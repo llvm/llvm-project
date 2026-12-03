@@ -26,7 +26,7 @@ class TestDAP_stackTraceMissingModule(DAPTestCaseBase):
 
         # Evaluate expr -- func.
         expr_result = session.evaluate("expr -f pointer -- func", context="repl")
-        expr_result_address = re.search(r"0x[0-9a-fA-F]+", expr_result.result)
+        expr_result_address = re.search(r"0x[0-9a-fA-F]+", expr_result.body.result)
 
         expr_address = self.expect_not_none(
             expr_result_address, "Failed to get address of dynamic allocated func"

@@ -265,6 +265,16 @@ static bool IsBlockData(const Symbol &symbol) {
   return symbol.scope() && IsBlockData(*symbol.scope());
 }
 
+// Was this entity declared with an explicit-shape-bounds-spec (F2023 R818),
+// i.e. a rank-1 integer array as its bounds?  Name resolution marks the
+// resulting shape (a constant bounds array is folded into ordinary
+// per-dimension bounds, so the bounds themselves need not show it); a
+// zero-size base yields a scalar whose bounds were stashed for checking.
+static bool HasRankOneBounds(const ObjectEntityDetails &details) {
+  return details.shape().isFromRankOneBounds() ||
+      !details.droppedBoundsToCheck().empty();
+}
+
 void CheckHelper::Check(const Symbol &symbol) {
   if (symbol.has<UseErrorDetails>()) {
     return;
@@ -339,6 +349,14 @@ void CheckHelper::Check(const Symbol &symbol) {
 
   if (isDone) {
     return; // following checks do not apply
+  }
+
+  if (IsDummy(symbol) && IsProcedure(symbol) && !IsPointer(symbol) &&
+      symbol.attrs().HasAny(
+          {Attr::INTENT_IN, Attr::INTENT_OUT, Attr::INTENT_INOUT})) {
+    // F2018 C843 applies to both procedure entities and interface bodies.
+    messages_.Say("A dummy procedure without the POINTER attribute"
+                  " may not have an INTENT attribute"_err_en_US);
   }
 
   if (symbol.attrs().test(Attr::PROTECTED)) {
@@ -782,6 +800,15 @@ void CheckHelper::CheckObjectEntity(
   for (const Bound &bound : details.droppedBoundsToCheck()) {
     Check(bound);
   }
+  // F2023 C816 allows only an explicit-shape-spec-list for a nonallocatable
+  // nonpointer function result; an explicit-shape-bounds-spec (a rank-1
+  // integer array as the bounds, R818) is accepted as an extension there.
+  if (details.isFuncResult() && !IsAllocatableOrPointer(symbol) &&
+      HasRankOneBounds(details)) {
+    Warn(common::LanguageFeature::RankOneBoundsOnFunctionResult,
+        "Function result '%s' should not be declared with a rank-1 integer array as its bounds (F2023 C816)"_port_en_US,
+        symbol.name());
+  }
   if (details.shape().Rank() > common::maxRank) {
     messages_.Say(
         "'%s' has rank %d, which is greater than the maximum supported rank %d"_err_en_US,
@@ -801,6 +828,12 @@ void CheckHelper::CheckObjectEntity(
   const Symbol *commonBlock{FindCommonBlockContaining(symbol)};
   bool isLocalVariable{!commonBlock && !isComponent && !details.isDummy() &&
       symbol.owner().kind() != Scope::Kind::OtherConstruct};
+  if (details.alignment()) {
+    // !DIR$ ALIGN was accepted, but lowering does not act on it yet.
+    Warn(common::UsageWarning::IgnoredDirective,
+        "!DIR$ ALIGN on '%s' is not yet implemented and was ignored"_warn_en_US,
+        symbol.name());
+  }
   if (int corank{evaluate::GetCorank(symbol)}; corank > 0) { // it's a coarray
     bool isDeferredCoshape{details.coshape().CanBeDeferredShape()};
     if (IsAllocatable(symbol)) {
@@ -1281,11 +1314,16 @@ void CheckHelper::CheckObjectEntity(
             parser::ToUpperCaseLetters(common::EnumToString(attr)));
       }
     }
-    if (subpDetails /* not a module variable */ && IsSaved(symbol) &&
-        !inDeviceSubprogram && !IsAllocatable(symbol) &&
-        attr == common::CUDADataAttr::Device) {
+    // Managed objects are only rejected for an explicit SAVE attribute; a
+    // blanket SAVE statement or -fno-automatic does not make them an error.
+    if (subpDetails /* not a module variable */ && !inDeviceSubprogram &&
+        !IsAllocatable(symbol) &&
+        ((attr == common::CUDADataAttr::Device &&
+             symbol.attrs().test(Attr::SAVE)) ||
+            (attr == common::CUDADataAttr::Managed &&
+                symbol.attrs().test(Attr::SAVE)))) {
       messages_.Say(
-          "Saved object '%s' in host code may not have ATTRIBUTES(DEVICE) unless allocatable"_err_en_US,
+          "Saved object '%s' in host code may not have ATTRIBUTES(%s) unless allocatable"_err_en_US,
           symbol.name(),
           parser::ToUpperCaseLetters(common::EnumToString(attr)));
     }
@@ -1496,12 +1534,6 @@ void CheckHelper::CheckProcEntity(
   CheckConflicting(symbol, Attr::INTRINSIC, Attr::TARGET);
   const Symbol *interface{details.procInterface()};
   if (details.isDummy()) {
-    if (!symbol.attrs().test(Attr::POINTER) && // C843
-        symbol.attrs().HasAny(
-            {Attr::INTENT_IN, Attr::INTENT_OUT, Attr::INTENT_INOUT})) {
-      messages_.Say("A dummy procedure without the POINTER attribute"
-                    " may not have an INTENT attribute"_err_en_US);
-    }
     if (InElemental()) { // C15100
       messages_.Say(
           "An ELEMENTAL subprogram may not have a dummy procedure"_err_en_US);
