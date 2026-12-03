@@ -337,6 +337,7 @@ TYPED_TEST(ThreadPoolTest, Groups) {
   ASSERT_EQ(1, checked_in2);
 }
 
+#if LLVM_ENABLE_THREADS
 // Check that waiting for a group also waits for the group's queued tasks while
 // none of its tasks is running.
 TYPED_TEST(ThreadPoolTest, GroupWaitIncludesQueuedTasks) {
@@ -378,6 +379,7 @@ TYPED_TEST(ThreadPoolTest, GroupWaitIncludesQueuedTasks) {
   Waiter.join();
   EXPECT_TRUE(Group1DoneWhenWaitReturned);
 }
+#endif // LLVM_ENABLE_THREADS
 
 // Check recursive tasks.
 TYPED_TEST(ThreadPoolTest, RecursiveGroups) {

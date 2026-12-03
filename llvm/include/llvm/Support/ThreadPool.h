@@ -207,7 +207,7 @@ private:
   /// groups with unfinished tasks have an entry. Counting queued tasks too
   /// lets workCompletedUnlocked() check a group in constant time, without
   /// scanning the queue.
-  DenseMap<ThreadPoolTaskGroup *, unsigned> UnfinishedGroupTasks;
+  DenseMap<ThreadPoolTaskGroup *, size_t> UnfinishedGroupTasks;
 
   /// Signal for the destruction of the pool, asking thread to exit.
   bool EnableFlag = true;
