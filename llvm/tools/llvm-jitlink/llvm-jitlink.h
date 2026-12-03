@@ -178,6 +178,8 @@ struct Session {
 private:
   Session(std::unique_ptr<orc::ExecutorProcessControl> EPC, Error &Err);
 
+  Error setupPlatform(const Triple &TT);
+
   std::unique_ptr<WaitingOnGraphOpRecorder> GOpRecorder;
 };
 
