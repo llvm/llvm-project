@@ -868,9 +868,8 @@ static bool isDestinationUntouchedAndLive(fir::AllocMemOp alloc,
 llvm::SmallSetVector<mlir::Operation *, 8>
 canHoistOpBefore(mlir::Operation *op, mlir::Operation *anchor,
                  mlir::DominanceInfo &dominance, int depthLimit) {
-  if (depthLimit <= 0) {
+  if (depthLimit <= 0)
     return {};
-  }
 
   if (op == anchor || op->getBlock() != anchor->getBlock() ||
       !dominance.properlyDominates(anchor, op))
