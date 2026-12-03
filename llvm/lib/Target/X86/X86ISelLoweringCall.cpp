@@ -25,6 +25,7 @@
 #include "llvm/CodeGen/MachineModuleInfo.h"
 #include "llvm/CodeGen/WinEHFuncInfo.h"
 #include "llvm/IR/DiagnosticInfo.h"
+#include "llvm/IR/GlobalIFunc.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/Module.h"
 #include "llvm/Transforms/CFGuard.h"
@@ -2448,8 +2449,9 @@ X86TargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
 
       // Note: The actual moving to ECX is done further down.
       GlobalAddressSDNode *G = dyn_cast<GlobalAddressSDNode>(Callee);
-      if (G && !G->getGlobal()->hasLocalLinkage() &&
-          G->getGlobal()->hasDefaultVisibility())
+      if (G && ((!G->getGlobal()->hasLocalLinkage() &&
+                 G->getGlobal()->hasDefaultVisibility()) ||
+                isa<GlobalIFunc>(G->getGlobal())))
         Callee = LowerGlobalAddress(Callee, DAG);
       else if (isa<ExternalSymbolSDNode>(Callee))
         Callee = LowerExternalSymbol(Callee, DAG);
@@ -3024,8 +3026,9 @@ bool X86TargetLowering::isEligibleForSiblingCallOpt(
     if (isa<ExternalSymbolSDNode>(Callee))
       return false;
     if (GlobalAddressSDNode *G = dyn_cast<GlobalAddressSDNode>(Callee)) {
-      if (!G->getGlobal()->hasLocalLinkage() &&
-          G->getGlobal()->hasDefaultVisibility())
+      if ((!G->getGlobal()->hasLocalLinkage() &&
+           G->getGlobal()->hasDefaultVisibility()) ||
+          isa<GlobalIFunc>(G->getGlobal()))
         return false;
     }
   }

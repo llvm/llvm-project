@@ -737,9 +737,15 @@ ArgumentAccessInfo getArgumentAccessInfo(const Instruction *I,
         ConstantRangeList AccessRanges;
         Attribute Attr = CB->getParamAttr(ArgNo, Attribute::Initializes);
         ConstantRangeList CBCRL = Attr.getValueAsConstantRangeList();
-        for (ConstantRange &CR : CBCRL)
-          AccessRanges.insert(ConstantRange(CR.getLower() + *ArgUse.Offset,
-                                            CR.getUpper() + *ArgUse.Offset));
+        APInt Offset(64, *ArgUse.Offset, true);
+        for (ConstantRange &CR : CBCRL) {
+          bool LowOverflow, HighOverflow;
+          APInt Low = CR.getLower().sadd_ov(Offset, LowOverflow);
+          APInt High = CR.getUpper().sadd_ov(Offset, HighOverflow);
+          // Skip ranges that overflow signed 64-bit int.
+          if (!LowOverflow && !HighOverflow)
+            AccessRanges.insert(ConstantRange(Low, High));
+        }
         return {Access, AccessRanges};
       }
     }
@@ -1733,7 +1739,8 @@ static void addNoUndefAttrs(const SCCNodeSet &SCCNodes,
 
             FPClassTest AttrFPClass = Attrs.getRetNoFPClass();
             if (AttrFPClass != fcNone) {
-              KnownFPClass ComputedFPClass = computeKnownFPClass(RetVal, DL);
+              KnownFPClass ComputedFPClass =
+                  computeKnownFPClass(RetVal, fcAllFlags, DL);
               if (!ComputedFPClass.isKnownNever(AttrFPClass))
                 return false;
             }
