@@ -21,7 +21,7 @@ using namespace llvm::opt;
 StringRef mips::getISAForCPU(StringRef CPU) {
   // These CPU names stand for an implementation of an ISA.
   return llvm::StringSwitch<StringRef>(CPU)
-      .Cases({"r2000", "r3000"}, "mips1")
+      .Cases({"r2000", "r3000", "lexra"}, "mips1")
       .Case("r6000", "mips2")
       .Cases({"r4000", "r4400", "r4600", "orion", "r4700", "vr4300"}, "mips3")
       .Cases({"loongson2e", "loongson2f"}, "mips3")

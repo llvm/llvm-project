@@ -204,6 +204,11 @@ def FeatureR5900 : SubtargetFeature<"r5900", "IsR5900", "true",
                                     [FeatureMips3, FeatureSingleFloat,
                                      FeatureFixR5900]>;
 
+def FeatureLexra : SubtargetFeature<"lexra", "IsLexra", "true",
+                                    "Lexra (RLX) MIPS-I derivative without "
+                                    "lwl/lwr/swl/swr",
+                                    [FeatureMips1]>;
+
 def FeatureLoongson2E : SubtargetFeature<"loongson2e", "IsLoongson2E", "true",
                                          "Loongson 2E Support",
                                          [FeatureMips3]>;
@@ -332,6 +337,7 @@ def : Proc<"generic", [FeatureMips32, FeatureLLSC]>;
 def : Proc<"mips1", [FeatureMips1]>;
 def : Proc<"r2000", [FeatureMips1]>;
 def : Proc<"r3000", [FeatureMips1]>;
+def : Proc<"lexra", [FeatureLexra]>;
 def : Proc<"mips2", [FeatureMips2, FeatureLLSC]>;
 def : Proc<"r6000", [FeatureMips2, FeatureLLSC]>;
 def : Proc<"mips32", [FeatureMips32, FeatureLLSC]>;

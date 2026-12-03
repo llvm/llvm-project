@@ -167,6 +167,9 @@ class MipsSubtarget : public MipsGenSubtargetInfo {
   // UseLLSC implies it.
   bool UseSync = false;
 
+  // IsLexra - CPU is a Lexra (RLX) MIPS-I derivative lacking lwl/lwr/swl/swr.
+  bool IsLexra;
+
   // UseSmallSection - Small section is used.
   bool UseSmallSection;
 
@@ -343,6 +346,7 @@ public:
   bool useLLSC() const { return UseLLSC; }
   bool useSync() const { return UseSync; }
   bool fixR5900() const { return FixR5900; }
+  bool isLexra() const { return IsLexra; }
 
   bool isLittle() const { return IsLittle; }
   bool isABICalls() const { return !NoABICalls; }
