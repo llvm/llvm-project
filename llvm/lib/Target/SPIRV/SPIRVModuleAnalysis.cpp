@@ -2433,17 +2433,6 @@ void addInstrRequirements(const MachineInstr &MI,
     if (MI.getNumOperands() != MulAddMaxSize)
       break;
     const int64_t CoopOperands = MI.getOperand(MulAddMaxSize - 1).getImm();
-    if (CoopOperands &
-        SPIRV::CooperativeMatrixOperands::MatrixAAndBTF32ComponentsINTEL) {
-      if (!ST.canUseExtension(SPIRV::Extension::SPV_INTEL_joint_matrix))
-        report_fatal_error("MatrixAAndBTF32ComponentsINTEL type interpretation "
-                           "require the following SPIR-V extension: "
-                           "SPV_INTEL_joint_matrix",
-                           false);
-      Reqs.addExtension(SPIRV::Extension::SPV_INTEL_joint_matrix);
-      Reqs.addCapability(
-          SPIRV::Capability::CooperativeMatrixTF32ComponentTypeINTEL);
-    }
     if (CoopOperands & SPIRV::CooperativeMatrixOperands::
                            MatrixAAndBBFloat16ComponentsINTEL ||
         CoopOperands &
