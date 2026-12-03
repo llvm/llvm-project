@@ -33,9 +33,9 @@ namespace llvm {
 ///    target-independent logic, or if not, has no non-constant and
 ///    non-ignorable physical register use.
 /// 3  The register has no virtual register use whose live range would be
-///    extended by the rematerialization. When reducing spilling under
-///    -amdgpu-remat-extend-deps and rematerializations without extension did
-///    not satisfy all targets, candidates are re-created on which
+///    extended by the rematerialization. When reducing spilling and
+///    rematerializations without extension did not satisfy all targets,
+///    candidates are re-created on which
 ///    rematerializable dependencies holding a single value that still reaches
 ///    the rematerialization points are exempt; their live range is extended
 ///    instead. This is only allowed when the

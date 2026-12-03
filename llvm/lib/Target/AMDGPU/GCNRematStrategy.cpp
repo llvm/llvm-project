@@ -20,7 +20,6 @@
 #include "llvm/CodeGen/RegisterPressure.h"
 #include "llvm/CodeGen/TargetRegisterInfo.h"
 #include "llvm/MC/LaneBitmask.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 
 #define DEBUG_TYPE "gcn-rematerialization-strategy"
@@ -28,13 +27,6 @@
 using namespace llvm;
 using RegSubRegPair = TargetInstrInfo::RegSubRegPair;
 using RegisterIdx = Rematerializer::RegisterIdx;
-
-static cl::opt<bool> RematExtendDeps(
-    "amdgpu-remat-extend-deps", cl::Hidden,
-    cl::desc("When reducing spilling, let Pre-RA rematerialization extend the "
-             "live range of a rematerializable dependency up to the "
-             "rematerialization points if its value still reaches them"),
-    cl::init(true));
 
 /// Determines whether the value of \p Reg at \p RefIdx is still the one
 /// reaching \p UseIdx, even though \p Reg may no longer be live there. Unlike
@@ -519,8 +511,7 @@ void GCNRematStrategy::rematerializeFor(
   // Only extend dependencies when rematerializations without extension were
   // not enough. Extended dependencies are not tracked by rollback, which is
   // only needed when targeting occupancy (i.e., not when reducing spilling).
-  if (!Targets.allAchieved() && RematExtendDeps && SpillReduction &&
-      !ExtendedCandidatesCreated) {
+  if (!Targets.allAchieved() && SpillReduction && !ExtendedCandidatesCreated) {
     createExtendedCandidates();
     LLVM_DEBUG(dbgs() << Candidates.size()
                       << " rematerialization candidates with extended "
