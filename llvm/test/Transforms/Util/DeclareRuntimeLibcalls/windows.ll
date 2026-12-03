@@ -15,6 +15,21 @@
 ; MSVC-NEXT: declare float @__addsf3(float, float) [[NOMEM_ATTRS]]
 ; MSVC-NEXT: declare fp128 @__addtf3(fp128, fp128) [[NOMEM_ATTRS]]
 ; MSVC-NEXT: declare x86_fp80 @__addxf3(x86_fp80, x86_fp80) [[NOMEM_ATTRS]]
+; MSVC-NEXT: declare void @__asan_after_dynamic_init() [[NOUNWIND_ATTRS:#[0-9]+]]
+; MSVC-NEXT: declare void @__asan_alloca_poison(i64, i64) [[NOUNWIND_ATTRS]]
+; MSVC-NEXT: declare void @__asan_allocas_unpoison(i64, i64) [[NOUNWIND_ATTRS]]
+; MSVC-NEXT: declare void @__asan_before_dynamic_init(i64) [[NOUNWIND_ATTRS]]
+; MSVC-NEXT: declare void @__asan_handle_no_return() [[NOUNWIND_ATTRS]]
+; MSVC-NEXT: declare void @__asan_init() [[NOUNWIND_ATTRS]]
+; MSVC-NEXT: declare void @__asan_poison_stack_memory(i64, i64) [[NOUNWIND_ATTRS]]
+; MSVC-NEXT: declare void @__asan_report_exp_load_n(i64, i64, i32) [[NOUNWIND_ATTRS]]
+; MSVC-NEXT: declare void @__asan_report_exp_store_n(i64, i64, i32) [[NOUNWIND_ATTRS]]
+; MSVC-NEXT: declare void @__asan_report_load_n(i64, i64) [[NOUNWIND_ATTRS]]
+; MSVC-NEXT: declare void @__asan_report_load_n_noabort(i64, i64) [[NOUNWIND_ATTRS]]
+; MSVC-NEXT: declare void @__asan_report_store_n(i64, i64) [[NOUNWIND_ATTRS]]
+; MSVC-NEXT: declare void @__asan_report_store_n_noabort(i64, i64) [[NOUNWIND_ATTRS]]
+; MSVC-NEXT: declare void @__asan_unpoison_stack_memory(i64, i64) [[NOUNWIND_ATTRS]]
+; MSVC-NEXT: declare void @__asan_version_mismatch_check_v8() [[NOUNWIND_ATTRS]]
 ; MSVC-NEXT: declare i64 @__ashldi3(i64, i32) [[NOMEM_ATTRS]]
 ; MSVC-NEXT: declare signext i16 @__ashlhi3(i16 signext, i32) [[NOMEM_ATTRS]]
 ; MSVC-NEXT: declare i32 @__ashlsi3(i32, i32) [[NOMEM_ATTRS]]
@@ -237,7 +252,9 @@
 ; MSVC-NEXT: declare double @__pow_finite(double, double) [[ERRNO_ATTRS]]
 ; MSVC-NEXT: declare float @__powf_finite(float, float) [[ERRNO_ATTRS]]
 ; MSVC-NEXT: declare x86_fp80 @__powixf2(x86_fp80, i32) [[NOMEM_ATTRS]]
-; MSVC-NEXT: declare void @__security_check_cookie(ptr) [[NOUNWIND_ATTRS:#[0-9]+]]
+; MSVC-NEXT: declare void @__sanitizer_ptr_cmp(i64, i64) [[NOUNWIND_ATTRS]]
+; MSVC-NEXT: declare void @__sanitizer_ptr_sub(i64, i64) [[NOUNWIND_ATTRS]]
+; MSVC-NEXT: declare void @__security_check_cookie(ptr) [[NOUNWIND_ATTRS]]
 ; MSVC-NEXT: declare double @__subdf3(double, double) [[NOMEM_ATTRS]]
 ; MSVC-NEXT: declare float @__subsf3(float, float) [[NOMEM_ATTRS]]
 ; MSVC-NEXT: declare fp128 @__subtf3(fp128, fp128) [[NOMEM_ATTRS]]
@@ -440,13 +457,13 @@
 ; MSVC-NEXT: declare float @truncf(float) [[NOMEM_ATTRS]]
 ; MSVC-NEXT: attributes [[NORETURN_ONLY_ATTRS]] = { noreturn }
 ; MSVC-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }
+; MSVC-NEXT: attributes [[NOUNWIND_ATTRS]] = { nounwind }
 ; MSVC-NEXT: attributes [[ATOMIC_ATTRS]] = { nocallback nofree nounwind willreturn }
 ; MSVC-NEXT: attributes [[ERRNO_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(errnomem: write) }
 ; MSVC-NEXT: attributes [[ARGMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }
 ; MSVC-NEXT: attributes [[ARGMEM_WRITE_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: write) }
 ; MSVC-NEXT: attributes [[CHK_ARGMEM_ATTRS]] = { nocallback nofree nosync nounwind memory(argmem: readwrite) }
 ; MSVC-NEXT: attributes [[CHK_ARGMEM_WRITE_ATTRS]] = { nocallback nofree nosync nounwind memory(argmem: write) }
-; MSVC-NEXT: attributes [[NOUNWIND_ATTRS]] = { nounwind }
 ; MSVC-NEXT: attributes [[CALLOC_ATTRS]] = { nofree nounwind willreturn allockind("alloc,zeroed") allocsize(0,1) memory(inaccessiblemem: readwrite, errnomem: write) "alloc-family"="malloc" }
 ; MSVC-NEXT: attributes [[FEGETENV_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite, inaccessiblemem: readwrite) }
 ; MSVC-NEXT: attributes [[FREE_ATTRS]] = { nounwind willreturn allockind("free") memory(argmem: readwrite, inaccessiblemem: readwrite) "alloc-family"="malloc" }
@@ -463,6 +480,21 @@
 ; MINGW-NEXT: declare float @__addsf3(float, float) [[NOMEM_ATTRS]]
 ; MINGW-NEXT: declare fp128 @__addtf3(fp128, fp128) [[NOMEM_ATTRS]]
 ; MINGW-NEXT: declare x86_fp80 @__addxf3(x86_fp80, x86_fp80) [[NOMEM_ATTRS]]
+; MINGW-NEXT: declare void @__asan_after_dynamic_init() [[NOUNWIND_ATTRS:#[0-9]+]]
+; MINGW-NEXT: declare void @__asan_alloca_poison(i64, i64) [[NOUNWIND_ATTRS]]
+; MINGW-NEXT: declare void @__asan_allocas_unpoison(i64, i64) [[NOUNWIND_ATTRS]]
+; MINGW-NEXT: declare void @__asan_before_dynamic_init(i64) [[NOUNWIND_ATTRS]]
+; MINGW-NEXT: declare void @__asan_handle_no_return() [[NOUNWIND_ATTRS]]
+; MINGW-NEXT: declare void @__asan_init() [[NOUNWIND_ATTRS]]
+; MINGW-NEXT: declare void @__asan_poison_stack_memory(i64, i64) [[NOUNWIND_ATTRS]]
+; MINGW-NEXT: declare void @__asan_report_exp_load_n(i64, i64, i32) [[NOUNWIND_ATTRS]]
+; MINGW-NEXT: declare void @__asan_report_exp_store_n(i64, i64, i32) [[NOUNWIND_ATTRS]]
+; MINGW-NEXT: declare void @__asan_report_load_n(i64, i64) [[NOUNWIND_ATTRS]]
+; MINGW-NEXT: declare void @__asan_report_load_n_noabort(i64, i64) [[NOUNWIND_ATTRS]]
+; MINGW-NEXT: declare void @__asan_report_store_n(i64, i64) [[NOUNWIND_ATTRS]]
+; MINGW-NEXT: declare void @__asan_report_store_n_noabort(i64, i64) [[NOUNWIND_ATTRS]]
+; MINGW-NEXT: declare void @__asan_unpoison_stack_memory(i64, i64) [[NOUNWIND_ATTRS]]
+; MINGW-NEXT: declare void @__asan_version_mismatch_check_v8() [[NOUNWIND_ATTRS]]
 ; MINGW-NEXT: declare i64 @__ashldi3(i64, i32) [[NOMEM_ATTRS]]
 ; MINGW-NEXT: declare signext i16 @__ashlhi3(i16 signext, i32) [[NOMEM_ATTRS]]
 ; MINGW-NEXT: declare i32 @__ashlsi3(i32, i32) [[NOMEM_ATTRS]]
@@ -697,6 +729,8 @@
 ; MINGW-NEXT: declare float @__powf_finite(float, float) [[ERRNO_ATTRS]]
 ; MINGW-NEXT: declare x86_fp80 @__powixf2(x86_fp80, i32) [[NOMEM_ATTRS]]
 ; MINGW-NEXT: declare x86_fp80 @__powl_finite(x86_fp80, x86_fp80) [[ERRNO_ATTRS]]
+; MINGW-NEXT: declare void @__sanitizer_ptr_cmp(i64, i64) [[NOUNWIND_ATTRS]]
+; MINGW-NEXT: declare void @__sanitizer_ptr_sub(i64, i64) [[NOUNWIND_ATTRS]]
 ; MINGW-NEXT: declare void @__stack_chk_fail() [[NORETURN_ATTRS:#[0-9]+]]
 ; MINGW-NEXT: declare double @__subdf3(double, double) [[NOMEM_ATTRS]]
 ; MINGW-NEXT: declare float @__subsf3(float, float) [[NOMEM_ATTRS]]
@@ -999,6 +1033,7 @@
 ; MINGW-NEXT: declare x86_fp80 @truncl(x86_fp80) [[NOMEM_ATTRS]]
 ; MINGW-NEXT: attributes [[NORETURN_ONLY_ATTRS]] = { noreturn }
 ; MINGW-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }
+; MINGW-NEXT: attributes [[NOUNWIND_ATTRS]] = { nounwind }
 ; MINGW-NEXT: attributes [[ATOMIC_ATTRS]] = { nocallback nofree nounwind willreturn }
 ; MINGW-NEXT: attributes [[ERRNO_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(errnomem: write) }
 ; MINGW-NEXT: attributes [[ARGMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }

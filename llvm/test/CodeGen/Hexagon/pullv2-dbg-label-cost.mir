@@ -1,4 +1,4 @@
-# RUN: llc -run-pass global-schedV2 %s -o /dev/null
+# RUN: llc -enable-global-sched=true -run-pass global-schedV2 %s -o /dev/null
 # REQUIRES: asserts
 
 # Test that the global scheduler V2 doesn't assert because the DBG_LABEL
