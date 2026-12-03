@@ -15,7 +15,6 @@
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/ASTDiagnostic.h"
 #include "clang/AST/ASTImporterSharedState.h"
-#include "clang/AST/ASTLambda.h"
 #include "clang/AST/ASTStructuralEquivalence.h"
 #include "clang/AST/Attr.h"
 #include "clang/AST/Decl.h"
@@ -2115,6 +2114,17 @@ ExpectedType clang::ASTNodeImporter::VisitConstantMatrixType(
 
   return Importer.getToContext().getConstantMatrixType(
       *ToElementTypeOrErr, T->getNumRows(), T->getNumColumns(), T->getLayout());
+}
+
+ExpectedType clang::ASTNodeImporter::VisitCooperativeMatrixType(
+    const clang::CooperativeMatrixType *T) {
+  ExpectedType ToElementTypeOrErr = import(T->getElementType());
+  if (!ToElementTypeOrErr)
+    return ToElementTypeOrErr.takeError();
+
+  return Importer.getToContext().getCooperativeMatrixType(
+      *ToElementTypeOrErr, T->getScope(), T->getNumRows(), T->getNumColumns(),
+      T->getUse());
 }
 
 ExpectedType clang::ASTNodeImporter::VisitDependentAddressSpaceType(

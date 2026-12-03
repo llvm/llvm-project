@@ -13,8 +13,6 @@
 #include "llvm/Support/DebugLog.h"
 #include "llvm/Support/MathExtras.h"
 
-#include <limits>
-
 #define DEBUG_TYPE "cir-basic-alias-analysis"
 
 using namespace llvm;

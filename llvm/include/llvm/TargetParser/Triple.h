@@ -1286,8 +1286,12 @@ public:
 
   /// Tests whether the target supports comdat
   bool supportsCOMDAT() const {
+    // NVPTX is formatted as ELF, which does support COMDAT, unlike the other
+    // formats listed here.  However, it is compiled to PTX, assembled by ptxas
+    // into a cubin, which is linked by nvlink, and neither of those tools
+    // honors COMDAT.
     return !(isOSBinFormatMachO() || isOSBinFormatXCOFF() ||
-             isOSBinFormatDXContainer());
+             isOSBinFormatDXContainer() || isNVPTX());
   }
 
   /// Tests whether the target supports debug entry values.
@@ -1322,6 +1326,11 @@ public:
   bool hasDefaultTLSDESC() const {
     return isAArch64() || (isAndroid() && isRISCV64()) || isOSFuchsia();
   }
+
+  /// Tests whether the target's math library may set errno. Targets where
+  /// math_errhandling never includes MATH_ERRNO, or which have no errno, return
+  /// false.
+  LLVM_ABI bool supportsMathErrno() const;
 
   /// Tests whether the target uses -data-sections as default.
   bool hasDefaultDataSections() const {

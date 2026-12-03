@@ -1,22 +1,20 @@
 ! RUN: %python %S/test_errors.py %s %flang_fc1 -Werror
 ! RUN: %flang_fc1 -fsyntax-only -Werror -Wno-ignored-directive %s
 ! RUN: %flang_fc1 -fsyntax-only -w %s
-! Until lowering honors !DIR$ ALIGN, every recognized directive gets exactly
-! one "not yet implemented" warning, forms the parser does not recognize keep the
-! unrecognized-directive warning, nothing is an error, and both warnings
-! belong to -Wignored-directive. A directive outside any program unit is
-! handled too (the first and last directives of this file).
+! RUN: %flang_fc1 -emit-hlfir -w -o /dev/null %s
+! Until lowering honors !DIR$ ALIGN, every object named by an accepted
+! directive gets exactly one "not yet implemented" warning, forms the parser
+! does not recognize as ALIGN keep the unrecognized-directive warning, nothing
+! is an error, and every warning belongs to -Wignored-directive.
 
-!WARNING: !DIR$ ALIGN is not yet implemented and was ignored [-Wignored-directive]
-!dir$ align(64) :: before_any_unit
+! A directive outside every program unit is ignored with a warning as well.
+!WARNING: !DIR$ ALIGN directive is ignored because it is not in a program unit [-Wignored-directive]
+!dir$ attributes align : 64 :: outside
 
 subroutine s(n)
   integer :: n
-  !WARNING: !DIR$ ALIGN is not yet implemented and was ignored [-Wignored-directive]
   !dir$ align(64) :: a, b
-  !WARNING: !DIR$ ALIGN is not yet implemented and was ignored [-Wignored-directive]
   !dir$ attributes align : 32 :: c
-  !WARNING: !DIR$ ALIGN is not yet implemented and was ignored [-Wignored-directive]
   !dir$ align(16) d
   ! Forms the parser does not recognize as ALIGN: the COMMON-block forms, an
   ! attribute list, a missing value separator, a named constant, a kind suffix
@@ -37,9 +35,42 @@ subroutine s(n)
   !dir$ align
   ! !DEC$ lines are plain comments.
   !dec$ attributes align : 64 :: a
+  !WARNING: !DIR$ ALIGN on 'a' is not yet implemented and was ignored [-Wignored-directive]
+  !WARNING: !DIR$ ALIGN on 'b' is not yet implemented and was ignored [-Wignored-directive]
+  !WARNING: !DIR$ ALIGN on 'c' is not yet implemented and was ignored [-Wignored-directive]
+  !WARNING: !DIR$ ALIGN on 'd' is not yet implemented and was ignored [-Wignored-directive]
   real :: a(n), b(n), c, d(10), e
   common /cb/ e
 end subroutine
 
-!WARNING: !DIR$ ALIGN is not yet implemented and was ignored [-Wignored-directive]
-!dir$ align(64) :: after_last_unit
+! A directive that names something it does not apply to, or that is not in the
+! specification part, is not an error either, and its warning belongs to
+! -Wignored-directive too.
+module m
+  !WARNING: !DIR$ ALIGN is ignored for 'k' because it is a named constant [-Wignored-directive]
+  !dir$ attributes align : 64 :: k
+  integer, parameter :: k = 1
+  type :: point
+    real :: x, y
+  end type
+  !WARNING: !DIR$ ALIGN is ignored for 'point' because it is not a variable [-Wignored-directive]
+  !dir$ attributes align : 64 :: point
+  real :: shared(4)
+contains
+  function origin(scale) result(res)
+    real :: scale
+    !WARNING: !DIR$ ALIGN is ignored for 'scale' because it is a dummy argument [-Wignored-directive]
+    !WARNING: !DIR$ ALIGN is ignored for 'res' because it is a function result [-Wignored-directive]
+    !WARNING: !DIR$ ALIGN is ignored for 'shared' because it is not declared in this specification part [-Wignored-directive]
+    !dir$ attributes align : 64 :: scale, res, shared
+    real :: res(2)
+    real, allocatable :: work(:)
+    res = scale * shared(1:2)
+    !WARNING: !DIR$ ALIGN directive is ignored because it is not in the specification part [-Wignored-directive]
+    !dir$ attributes align : 64 :: work
+    allocate(work(2))
+  end function
+end module
+
+!WARNING: !DIR$ ALIGN directive is ignored because it is not in a program unit [-Wignored-directive]
+!dir$ attributes align : 64 :: outside

@@ -1724,3 +1724,108 @@ define <4 x i32> @no_reverse_vzload(ptr %p0) nounwind {
   %i6 = sext <4 x i1> %i5 to <4 x i32>
   ret <4 x i32> %i6
 }
+
+; Frozen loads in reverse order.
+define <2 x i64> @merge_2i64_i64_21_freeze(ptr %ptr) nounwind {
+; SSE-LABEL: merge_2i64_i64_21_freeze:
+; SSE:       # %bb.0:
+; SSE-NEXT:    movdqu 8(%rdi), %xmm0
+; SSE-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[2,3,0,1]
+; SSE-NEXT:    retq
+;
+; AVX-LABEL: merge_2i64_i64_21_freeze:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vpermilps {{.*#+}} xmm0 = mem[2,3,0,1]
+; AVX-NEXT:    retq
+;
+; X86-SSE1-LABEL: merge_2i64_i64_21_freeze:
+; X86-SSE1:       # %bb.0:
+; X86-SSE1-NEXT:    pushl %edi
+; X86-SSE1-NEXT:    pushl %esi
+; X86-SSE1-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-SSE1-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86-SSE1-NEXT:    movl 20(%ecx), %edx
+; X86-SSE1-NEXT:    movl 16(%ecx), %esi
+; X86-SSE1-NEXT:    movl 8(%ecx), %edi
+; X86-SSE1-NEXT:    movl 12(%ecx), %ecx
+; X86-SSE1-NEXT:    movl %ecx, 12(%eax)
+; X86-SSE1-NEXT:    movl %edi, 8(%eax)
+; X86-SSE1-NEXT:    movl %edx, 4(%eax)
+; X86-SSE1-NEXT:    movl %esi, (%eax)
+; X86-SSE1-NEXT:    popl %esi
+; X86-SSE1-NEXT:    popl %edi
+; X86-SSE1-NEXT:    retl $4
+;
+; X86-SSE41-LABEL: merge_2i64_i64_21_freeze:
+; X86-SSE41:       # %bb.0:
+; X86-SSE41-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-SSE41-NEXT:    movd {{.*#+}} xmm0 = mem[0],zero,zero,zero
+; X86-SSE41-NEXT:    pinsrd $1, 20(%eax), %xmm0
+; X86-SSE41-NEXT:    pinsrd $2, 8(%eax), %xmm0
+; X86-SSE41-NEXT:    pinsrd $3, 12(%eax), %xmm0
+; X86-SSE41-NEXT:    retl
+  %ptr0 = getelementptr inbounds i64, ptr %ptr, i64 2
+  %ptr1 = getelementptr inbounds i64, ptr %ptr, i64 1
+  %val0 = load i64, ptr %ptr0
+  %val1 = load i64, ptr %ptr1
+  %frz0 = freeze i64 %val0
+  %frz1 = freeze i64 %val1
+  %res0 = insertelement <2 x i64> poison, i64 %frz0, i64 0
+  %res1 = insertelement <2 x i64> %res0, i64 %frz1, i64 1
+  ret <2 x i64> %res1
+}
+
+define <4 x i32> @merge_v4i32_i32_3210_freeze(ptr %ptr) nounwind {
+; SSE-LABEL: merge_v4i32_i32_3210_freeze:
+; SSE:       # %bb.0:
+; SSE-NEXT:    movdqu (%rdi), %xmm0
+; SSE-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[3,2,1,0]
+; SSE-NEXT:    retq
+;
+; AVX-LABEL: merge_v4i32_i32_3210_freeze:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vpermilps {{.*#+}} xmm0 = mem[3,2,1,0]
+; AVX-NEXT:    retq
+;
+; X86-SSE1-LABEL: merge_v4i32_i32_3210_freeze:
+; X86-SSE1:       # %bb.0:
+; X86-SSE1-NEXT:    pushl %edi
+; X86-SSE1-NEXT:    pushl %esi
+; X86-SSE1-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-SSE1-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86-SSE1-NEXT:    movl 12(%ecx), %edx
+; X86-SSE1-NEXT:    movl 8(%ecx), %esi
+; X86-SSE1-NEXT:    movl (%ecx), %edi
+; X86-SSE1-NEXT:    movl 4(%ecx), %ecx
+; X86-SSE1-NEXT:    movl %edi, 12(%eax)
+; X86-SSE1-NEXT:    movl %ecx, 8(%eax)
+; X86-SSE1-NEXT:    movl %esi, 4(%eax)
+; X86-SSE1-NEXT:    movl %edx, (%eax)
+; X86-SSE1-NEXT:    popl %esi
+; X86-SSE1-NEXT:    popl %edi
+; X86-SSE1-NEXT:    retl $4
+;
+; X86-SSE41-LABEL: merge_v4i32_i32_3210_freeze:
+; X86-SSE41:       # %bb.0:
+; X86-SSE41-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-SSE41-NEXT:    movdqu (%eax), %xmm0
+; X86-SSE41-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[3,2,1,0]
+; X86-SSE41-NEXT:    retl
+  %ptr0 = getelementptr inbounds i32, ptr %ptr, i64 3
+  %ptr1 = getelementptr inbounds i32, ptr %ptr, i64 2
+  %ptr2 = getelementptr inbounds i32, ptr %ptr, i64 1
+  %ptr3 = getelementptr inbounds i32, ptr %ptr, i64 0
+  %val0 = load i32, ptr %ptr0
+  %val1 = load i32, ptr %ptr1
+  %val2 = load i32, ptr %ptr2
+  %val3 = load i32, ptr %ptr3
+  %frz0 = freeze i32 %val0
+  %frz1 = freeze i32 %val1
+  %frz2 = freeze i32 %val2
+  %frz3 = freeze i32 %val3
+  %res0 = insertelement <4 x i32> poison, i32 %frz0, i64 0
+  %res1 = insertelement <4 x i32> %res0, i32 %frz1, i64 1
+  %res2 = insertelement <4 x i32> %res1, i32 %frz2, i64 2
+  %res3 = insertelement <4 x i32> %res2, i32 %frz3, i64 3
+  ret <4 x i32> %res3
+}

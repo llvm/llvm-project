@@ -1808,18 +1808,17 @@ static void hoistConditionalLoadsStores(
       PHINode *PN = nullptr;
       Value *PassThru = nullptr;
       if (Invert.has_value())
-        for (User *U : I->users()) {
+        for (Instruction *U : I->users()) {
           if ((PN = dyn_cast<PHINode>(U))) {
             PassThru = Builder.CreateBitCast(
                 PeekThroughBitcasts(PN->getIncomingValueForBlock(BB)),
                 FixedVectorType::get(Ty, 1));
-          } else if (auto *Ins = cast<Instruction>(U);
-                     Sel && Ins->getParent() == BB) {
+          } else if (Sel && U->getParent() == BB) {
             // This happens when store or/and a speculative instruction between
             // load and store were hoisted to the BB. Make sure the masked load
             // inserted before its use.
             // We assume there's one of such use.
-            Builder.SetInsertPoint(Ins);
+            Builder.SetInsertPoint(U);
           }
         }
       MaskedLoadStore = Builder.CreateMaskedLoad(
@@ -3612,8 +3611,7 @@ static bool blockIsSimpleEnoughToThreadThrough(BasicBlock *BB,
 
     // Record blocks with non-local uses of values defined in the current basic
     // block.
-    for (User *U : I.users()) {
-      Instruction *UI = cast<Instruction>(U);
+    for (Instruction *UI : I.users()) {
       BasicBlock *UsedInBB = UI->getParent();
       if (UsedInBB == BB) {
         if (isa<PHINode>(UI))
@@ -7791,18 +7789,20 @@ static bool simplifySwitchLookup(SwitchInst *SI, IRBuilder<> &Builder,
       // wouldFitInRegister.
       // TODO: Consider growing the table also when it doesn't fit in a register
       // if no optsize is specified.
-      const uint64_t UpperBound = CR.getUpper().getLimitedValue();
-      if (!CR.isUpperWrapped() &&
-          all_of(ResultTypes, [&](const auto &ResultType) {
-            return SwitchReplacement::wouldFitInRegister(DL, UpperBound,
-                                                         ResultType);
-          })) {
-        // There may be some case index larger than the UpperBound (unreachable
-        // case), so make sure the table size does not get smaller.
-        TableSize = std::max(UpperBound, TableSize);
-        // The default branch is unreachable after we enlarge the lookup table.
-        // Adjust DefaultIsReachable to reuse code path.
-        DefaultIsReachable = false;
+      if (!CR.isEmptySet()) {
+        uint64_t MaxIndex = CR.getUnsignedMax().getLimitedValue();
+        if (MaxIndex != UINT64_MAX &&
+            all_of(ResultTypes, [&](const auto &ResultType) {
+              return SwitchReplacement::wouldFitInRegister(DL, MaxIndex + 1,
+                                                           ResultType);
+            })) {
+          // There may be some case index larger than MaxIndex (unreachable
+          // case), so make sure the table size does not get smaller.
+          TableSize = std::max(MaxIndex + 1, TableSize);
+          // The default branch is unreachable after we enlarge the lookup
+          // table. Adjust DefaultIsReachable to reuse code path.
+          DefaultIsReachable = false;
+        }
       }
     }
   }

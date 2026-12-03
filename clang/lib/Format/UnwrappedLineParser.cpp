@@ -3050,6 +3050,98 @@ bool UnwrappedLineParser::isFollowedByConditionalElse() const {
   return false;
 }
 
+// Scan the original tokens, including skipped branches, to check whether a
+// closing brace can follow RBraceTok in every branch.
+bool UnwrappedLineParser::canInsertBraces(const FormatToken &LBraceTok,
+                                          const FormatToken &RBraceTok) const {
+  const auto *It =
+      llvm::lower_bound(AllTokens, LBraceTok.Tok.getLocation(),
+                        [](const FormatToken *Tok, SourceLocation Loc) {
+                          return Tok->Tok.getLocation() < Loc;
+                        });
+  if (It == AllTokens.end() || *It != &LBraceTok)
+    return false;
+
+  struct Conditional {
+    int StartDepth;
+    std::optional<int> EndDepth = std::nullopt;
+    bool HasElse = false;
+  };
+  SmallVector<Conditional, 2> Conditionals;
+  // Bracket nesting depth relative to the start of the body.
+  int Depth = 0;
+  bool InBody = false;
+  bool FirstNonCommentOnLine = false;
+  bool HasDirective = false;
+  bool HasMacroCall = false;
+  for (++It; It != AllTokens.end(); ++It) {
+    const auto &Tok = **It;
+    if (Tok.HasUnescapedNewline)
+      FirstNonCommentOnLine = true;
+    // All branches of a conditional must end at the same delimiter depth.
+    if (Tok.is(tok::hash) && FirstNonCommentOnLine) {
+      if (!InBody)
+        return false;
+      HasDirective = true;
+      const auto *Next = std::next(It);
+      while (Next != AllTokens.end() && (*Next)->is(tok::comment) &&
+             !(*Next)->HasUnescapedNewline) {
+        ++Next;
+      }
+      if (Next == AllTokens.end() || (*Next)->HasUnescapedNewline)
+        continue;
+      const auto &Keyword = **Next;
+      if (Keyword.isOneOf(tok::pp_if, tok::pp_ifdef, tok::pp_ifndef)) {
+        Conditionals.push_back({Depth});
+      } else if (Keyword.isOneOf(tok::pp_else, tok::pp_elif, tok::pp_elifdef,
+                                 tok::pp_elifndef, tok::pp_endif)) {
+        if (Conditionals.empty())
+          return false;
+        auto &C = Conditionals.back();
+        if (C.EndDepth && *C.EndDepth != Depth)
+          return false;
+        C.EndDepth = Depth;
+        if (Keyword.is(tok::pp_endif)) {
+          // Without an #else, taking no branch leaves the depth at StartDepth.
+          if (!C.HasElse && Depth != C.StartDepth)
+            return false;
+          Conditionals.pop_back();
+        } else {
+          C.HasElse = C.HasElse || Keyword.is(tok::pp_else);
+          Depth = C.StartDepth;
+        }
+      }
+      while (Next != AllTokens.end() && !(*Next)->HasUnescapedNewline)
+        It = Next++;
+      continue;
+    }
+    if (Tok.isNot(tok::comment)) {
+      FirstNonCommentOnLine = false;
+      InBody = true;
+      if (Tok.is(tok::identifier) && Macros.defined(Tok.TokenText))
+        HasMacroCall = true;
+      if (Tok.isOneOf(tok::l_paren, tok::l_square, tok::l_brace))
+        ++Depth;
+      else if (Tok.isOneOf(tok::r_paren, tok::r_square, tok::r_brace))
+        --Depth;
+      // A branch must not end or start a statement at the body's own depth, as
+      // another branch could then end the body at a different token.
+      if (Depth < 0 ||
+          (Depth == 0 && !Conditionals.empty() &&
+           Tok.isOneOf(tok::semi, tok::r_brace, tok::kw_if, tok::kw_else,
+                       tok::kw_for, tok::kw_while, tok::kw_do, tok::kw_switch,
+                       tok::kw_try, tok::kw_catch))) {
+        return false;
+      }
+    }
+    // Any conditional opened within the body must end before the closing brace.
+    // Directives in a body with a configured macro call are not supported.
+    if (&Tok == &RBraceTok)
+      return Conditionals.empty() && !(HasDirective && HasMacroCall);
+  }
+  return false;
+}
+
 void UnwrappedLineParser::parseUnbracedBody(bool CheckEOF) {
   FormatToken *Tok = nullptr;
 
@@ -3068,7 +3160,6 @@ void UnwrappedLineParser::parseUnbracedBody(bool CheckEOF) {
   }
 
   addUnwrappedLine();
-  const auto BodyStart = CurrentLines->size();
   ++Line->Level;
   ++Line->UnbracedBodyLevel;
   parseStructuralElement();
@@ -3078,29 +3169,19 @@ void UnwrappedLineParser::parseUnbracedBody(bool CheckEOF) {
     assert(!Line->InPPDirective);
     FormatToken *const LBraceTok = Tok;
     Tok = nullptr;
-    auto BodyEnd = CurrentLines->size();
-    while (BodyEnd > 0) {
-      const auto &L = (*CurrentLines)[--BodyEnd];
-      if (!L.InPPDirective && getLastNonComment(L)) {
-        Tok = L.Tokens.back().Tok;
+    for (const auto &BodyLine : llvm::reverse(*CurrentLines)) {
+      if (!BodyLine.InPPDirective && getLastNonComment(BodyLine)) {
+        Tok = BodyLine.Tokens.back().Tok;
         break;
       }
     }
     assert(Tok);
-    // Don't insert the braces if they would enclose preprocessor directives.
-    bool EnclosesPPDirective = false;
-    for (size_t I = BodyStart; I <= BodyEnd && !EnclosesPPDirective; ++I) {
-      const auto &BodyLine = (*CurrentLines)[I];
-      EnclosesPPDirective =
-          BodyLine.InPPDirective ||
-          llvm::any_of(BodyLine.Tokens, [](const UnwrappedLineNode &Node) {
-            return Node.Tok->FirstAfterPPLine;
-          });
-    }
-    if (EnclosesPPDirective || FormatTok == TokenAfterIfWithConditionalElse)
-      LBraceTok->BraceCount = 0;
-    else
+    if (FormatTok != TokenAfterIfWithConditionalElse &&
+        canInsertBraces(*LBraceTok, *Tok)) {
       ++Tok->BraceCount;
+    } else {
+      LBraceTok->BraceCount = 0;
+    }
   }
 
   if (CheckEOF && eof())
@@ -3458,10 +3539,12 @@ void UnwrappedLineParser::parseNamespace() {
          "'namespace' expected");
 
   const FormatToken &InitialToken = *FormatTok;
+  bool IsAnonymousNamespace = false;
   nextToken();
   if (InitialToken.is(TT_NamespaceMacro)) {
     parseParens();
   } else {
+    IsAnonymousNamespace = FormatTok->is(tok::l_brace);
     while (FormatTok->isOneOf(tok::identifier, tok::coloncolon, tok::kw_inline,
                               tok::l_square, tok::period, tok::l_paren) ||
            (Style.isCSharp() && FormatTok->is(tok::kw_union))) {
@@ -3484,9 +3567,12 @@ void UnwrappedLineParser::parseNamespace() {
     unsigned AddLevels =
         Style.NamespaceIndentation == FormatStyle::NI_All ||
                 (Style.NamespaceIndentation == FormatStyle::NI_Inner &&
-                 DeclarationScopeStack.size() > 1)
+                 DeclarationScopeStack.size() > 1) ||
+                (Style.NamespaceIndentation == FormatStyle::NI_NonAnonymous &&
+                 !IsAnonymousNamespace)
             ? 1u
             : 0u;
+
     parseNamespaceOrExportBlock(AddLevels);
   }
   // FIXME: Add error handling.

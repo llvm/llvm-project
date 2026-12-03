@@ -349,5 +349,34 @@ compound=true
 #endif
 }
 
+// Folding the middle block's branch to the scalar preheader leaves the scalar
+// tail reachable via vector.early.exit for early exits with side effects.
+TEST_F(VPlanHCFGTest, hasScalarTailEarlyExitWithSideEffects) {
+  Module &M = parseModule(R"(
+    define void @f(ptr align 2 dereferenceable(40) %p, ptr noalias %q) {
+    entry:
+      br label %loop
+    loop:
+      %iv = phi i64 [ 0, %entry ], [ %iv.next, %latch ]
+      store i16 0, ptr %q, align 2
+      %gep = getelementptr inbounds nuw i16, ptr %p, i64 %iv
+      %l = load i16, ptr %gep, align 2
+      %c = icmp sgt i16 %l, 500
+      br i1 %c, label %exit, label %latch
+    latch:
+      %iv.next = add nuw nsw i64 %iv, 1
+      %ec = icmp eq i64 %iv.next, 20
+      br i1 %ec, label %exit, label %loop
+    exit:
+      ret void
+    }
+  )");
+  BasicBlock *Header = M.getFunction("f")->getEntryBlock().getSingleSuccessor();
+  auto Plan = buildVPlan(Header, /*HasUncountableExits=*/true);
+  Plan->getMiddleBlock()->getTerminator()->setOperand(0, Plan->getTrue());
+  VPlanTransforms::removeBranchOnConst(*Plan);
+  EXPECT_TRUE(Plan->hasScalarTail());
+}
+
 } // namespace
 } // namespace llvm

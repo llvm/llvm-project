@@ -8,6 +8,7 @@
 
 #include "TestDialect.h"
 #include "TestOps.h"
+#include "TestTypesCore.h"
 #include "mlir/Dialect/Bufferization/IR/Bufferization.h"
 #include "mlir/Dialect/Tensor/IR/Tensor.h"
 #include "mlir/IR/Verifier.h"
@@ -2217,8 +2218,7 @@ bool TestOwningAccess::loadsFrom(const MemorySlot &slot) {
 }
 
 bool TestOwningAccess::storesTo(const MemorySlot &slot) {
-  PromotableMemOpInterface access = getOwnedAccess(*this);
-  return access && access.storesTo(slot);
+  return ownsWrappedBlockingUses() && getOwnedAccess(*this).storesTo(slot);
 }
 
 Value TestOwningAccess::getStored(const MemorySlot &slot, OpBuilder &builder,

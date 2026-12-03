@@ -403,6 +403,7 @@ enum MetadataCodes {
   METADATA_PROPERTY = 50, // [distinct, name, file, line, type, backing_storage]
   METADATA_LAYERLOC = 51, // [distinct, line, column, file, kind]
   METADATA_LAYERLOCLIST = 52, // [distinct, n x layerloc]
+  METADATA_FLMD = 53, // [nonDebug, n x scopes, m x srcLocs, l x inlinedCalls]
 };
 
 // The constants block (CONSTANTS_BLOCK_ID) describes emission for each
@@ -837,6 +838,7 @@ enum AttributeKindCodes {
   ATTR_KIND_NOFREEOBJ = 110,
   ATTR_KIND_SANITIZE_CONCURRENCY = 111,
   ATTR_KIND_LIKELY_MODULE_LOCAL = 112,
+  ATTR_KIND_ALWAYS_UNIFORM = 113,
 };
 
 enum ComdatSelectionKindCodes {

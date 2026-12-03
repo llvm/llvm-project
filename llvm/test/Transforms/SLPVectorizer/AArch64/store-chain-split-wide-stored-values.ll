@@ -223,3 +223,203 @@ entry:
   store i16 %conv57.3, ptr %arrayidx60.3, align 2
   ret void
 }
+
+; Both trees are profitable, the split one is cheaper.
+
+define void @split_cheaper(ptr noalias %a, ptr noalias %b, ptr noalias %out) {
+; CHECK-LABEL: define void @split_cheaper(
+; CHECK-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[OUT:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[PA0:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 0
+; CHECK-NEXT:    [[PB0:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 0
+; CHECK-NEXT:    [[PO0:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 0
+; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[PA0]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <4 x i32> [[TMP0]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 0, i32 1, i32 2, i32 3>
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[PB0]], align 4
+; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <4 x i32> [[TMP1]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 0, i32 1, i32 2, i32 3>
+; CHECK-NEXT:    [[TMP4:%.*]] = add <8 x i32> [[TMP2]], [[TMP3]]
+; CHECK-NEXT:    [[TMP5:%.*]] = sub <8 x i32> [[TMP2]], [[TMP3]]
+; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <8 x i32> [[TMP4]], <8 x i32> [[TMP5]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 12, i32 13, i32 14, i32 15>
+; CHECK-NEXT:    store <8 x i32> [[TMP6]], ptr [[PO0]], align 4
+; CHECK-NEXT:    ret void
+;
+; SPLIT-LABEL: define void @split_cheaper(
+; SPLIT-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[OUT:%.*]]) {
+; SPLIT-NEXT:  [[ENTRY:.*:]]
+; SPLIT-NEXT:    [[PA0:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 0
+; SPLIT-NEXT:    [[PB0:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 0
+; SPLIT-NEXT:    [[PO0:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 0
+; SPLIT-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[PA0]], align 4
+; SPLIT-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[PB0]], align 4
+; SPLIT-NEXT:    [[TMP2:%.*]] = add <4 x i32> [[TMP0]], [[TMP1]]
+; SPLIT-NEXT:    [[TMP3:%.*]] = sub <4 x i32> [[TMP0]], [[TMP1]]
+; SPLIT-NEXT:    [[TMP4:%.*]] = shufflevector <4 x i32> [[TMP2]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
+; SPLIT-NEXT:    [[TMP5:%.*]] = shufflevector <4 x i32> [[TMP3]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
+; SPLIT-NEXT:    [[TMP6:%.*]] = shufflevector <8 x i32> [[TMP4]], <8 x i32> [[TMP5]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 8, i32 9, i32 10, i32 11>
+; SPLIT-NEXT:    store <8 x i32> [[TMP6]], ptr [[PO0]], align 4
+; SPLIT-NEXT:    ret void
+;
+entry:
+  %pa0 = getelementptr inbounds i32, ptr %a, i64 0
+  %a0 = load i32, ptr %pa0, align 4
+  %pb0 = getelementptr inbounds i32, ptr %b, i64 0
+  %b0 = load i32, ptr %pb0, align 4
+  %pa1 = getelementptr inbounds i32, ptr %a, i64 1
+  %a1 = load i32, ptr %pa1, align 4
+  %pb1 = getelementptr inbounds i32, ptr %b, i64 1
+  %b1 = load i32, ptr %pb1, align 4
+  %pa2 = getelementptr inbounds i32, ptr %a, i64 2
+  %a2 = load i32, ptr %pa2, align 4
+  %pb2 = getelementptr inbounds i32, ptr %b, i64 2
+  %b2 = load i32, ptr %pb2, align 4
+  %pa3 = getelementptr inbounds i32, ptr %a, i64 3
+  %a3 = load i32, ptr %pa3, align 4
+  %pb3 = getelementptr inbounds i32, ptr %b, i64 3
+  %b3 = load i32, ptr %pb3, align 4
+  %s0 = add i32 %a0, %b0
+  %s1 = add i32 %a1, %b1
+  %s2 = add i32 %a2, %b2
+  %s3 = add i32 %a3, %b3
+  %d0 = sub i32 %a0, %b0
+  %d1 = sub i32 %a1, %b1
+  %d2 = sub i32 %a2, %b2
+  %d3 = sub i32 %a3, %b3
+  %po0 = getelementptr inbounds i32, ptr %out, i64 0
+  store i32 %s0, ptr %po0, align 4
+  %po1 = getelementptr inbounds i32, ptr %out, i64 1
+  store i32 %s1, ptr %po1, align 4
+  %po2 = getelementptr inbounds i32, ptr %out, i64 2
+  store i32 %s2, ptr %po2, align 4
+  %po3 = getelementptr inbounds i32, ptr %out, i64 3
+  store i32 %s3, ptr %po3, align 4
+  %po4 = getelementptr inbounds i32, ptr %out, i64 4
+  store i32 %d0, ptr %po4, align 4
+  %po5 = getelementptr inbounds i32, ptr %out, i64 5
+  store i32 %d1, ptr %po5, align 4
+  %po6 = getelementptr inbounds i32, ptr %out, i64 6
+  store i32 %d2, ptr %po6, align 4
+  %po7 = getelementptr inbounds i32, ptr %out, i64 7
+  store i32 %d3, ptr %po7, align 4
+  ret void
+}
+
+define void @split_unsplit_rejected(ptr noalias %a, ptr noalias %b, ptr noalias %out) {
+; CHECK-LABEL: define void @split_unsplit_rejected(
+; CHECK-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[OUT:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[PA0:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 0
+; CHECK-NEXT:    [[PB0:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 0
+; CHECK-NEXT:    [[PO0:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 0
+; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[PA0]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[PB0]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = call { <4 x i32>, <4 x i1> } @llvm.sadd.with.overflow.v4i32(<4 x i32> [[TMP0]], <4 x i32> [[TMP1]])
+; CHECK-NEXT:    [[TMP3:%.*]] = extractvalue { <4 x i32>, <4 x i1> } [[TMP2]], 1
+; CHECK-NEXT:    [[TMP4:%.*]] = zext <4 x i1> [[TMP3]] to <4 x i32>
+; CHECK-NEXT:    [[TMP5:%.*]] = call { <4 x i32>, <4 x i1> } @llvm.sadd.with.overflow.v4i32(<4 x i32> [[TMP4]], <4 x i32> [[TMP1]])
+; CHECK-NEXT:    [[TMP6:%.*]] = extractvalue { <4 x i32>, <4 x i1> } [[TMP2]], 0
+; CHECK-NEXT:    [[TMP7:%.*]] = extractvalue { <4 x i32>, <4 x i1> } [[TMP5]], 0
+; CHECK-NEXT:    [[TMP8:%.*]] = xor <4 x i32> [[TMP4]], splat (i32 1)
+; CHECK-NEXT:    [[TMP9:%.*]] = add <4 x i32> [[TMP6]], [[TMP8]]
+; CHECK-NEXT:    [[TMP10:%.*]] = sub <4 x i32> [[TMP7]], [[TMP0]]
+; CHECK-NEXT:    [[TMP11:%.*]] = shufflevector <4 x i32> [[TMP9]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP12:%.*]] = shufflevector <4 x i32> [[TMP10]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP13:%.*]] = shufflevector <8 x i32> [[TMP11]], <8 x i32> [[TMP12]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 8, i32 9, i32 10, i32 11>
+; CHECK-NEXT:    store <8 x i32> [[TMP13]], ptr [[PO0]], align 4
+; CHECK-NEXT:    ret void
+;
+; SPLIT-LABEL: define void @split_unsplit_rejected(
+; SPLIT-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[OUT:%.*]]) {
+; SPLIT-NEXT:  [[ENTRY:.*:]]
+; SPLIT-NEXT:    [[PA0:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 0
+; SPLIT-NEXT:    [[PB0:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 0
+; SPLIT-NEXT:    [[PO0:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 0
+; SPLIT-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[PA0]], align 4
+; SPLIT-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[PB0]], align 4
+; SPLIT-NEXT:    [[TMP2:%.*]] = call { <4 x i32>, <4 x i1> } @llvm.sadd.with.overflow.v4i32(<4 x i32> [[TMP0]], <4 x i32> [[TMP1]])
+; SPLIT-NEXT:    [[TMP3:%.*]] = extractvalue { <4 x i32>, <4 x i1> } [[TMP2]], 1
+; SPLIT-NEXT:    [[TMP4:%.*]] = zext <4 x i1> [[TMP3]] to <4 x i32>
+; SPLIT-NEXT:    [[TMP5:%.*]] = call { <4 x i32>, <4 x i1> } @llvm.sadd.with.overflow.v4i32(<4 x i32> [[TMP4]], <4 x i32> [[TMP1]])
+; SPLIT-NEXT:    [[TMP6:%.*]] = extractvalue { <4 x i32>, <4 x i1> } [[TMP2]], 0
+; SPLIT-NEXT:    [[TMP7:%.*]] = extractvalue { <4 x i32>, <4 x i1> } [[TMP5]], 0
+; SPLIT-NEXT:    [[TMP8:%.*]] = xor <4 x i32> [[TMP4]], splat (i32 1)
+; SPLIT-NEXT:    [[TMP9:%.*]] = add <4 x i32> [[TMP6]], [[TMP8]]
+; SPLIT-NEXT:    [[TMP10:%.*]] = sub <4 x i32> [[TMP7]], [[TMP0]]
+; SPLIT-NEXT:    [[TMP11:%.*]] = shufflevector <4 x i32> [[TMP9]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
+; SPLIT-NEXT:    [[TMP12:%.*]] = shufflevector <4 x i32> [[TMP10]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
+; SPLIT-NEXT:    [[TMP13:%.*]] = shufflevector <8 x i32> [[TMP11]], <8 x i32> [[TMP12]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 8, i32 9, i32 10, i32 11>
+; SPLIT-NEXT:    store <8 x i32> [[TMP13]], ptr [[PO0]], align 4
+; SPLIT-NEXT:    ret void
+;
+entry:
+  %pa0 = getelementptr inbounds i32, ptr %a, i64 0
+  %pa1 = getelementptr inbounds i32, ptr %a, i64 1
+  %pa2 = getelementptr inbounds i32, ptr %a, i64 2
+  %pa3 = getelementptr inbounds i32, ptr %a, i64 3
+  %a0 = load i32, ptr %pa0, align 4
+  %a1 = load i32, ptr %pa1, align 4
+  %a2 = load i32, ptr %pa2, align 4
+  %a3 = load i32, ptr %pa3, align 4
+  %pb0 = getelementptr inbounds i32, ptr %b, i64 0
+  %pb1 = getelementptr inbounds i32, ptr %b, i64 1
+  %pb2 = getelementptr inbounds i32, ptr %b, i64 2
+  %pb3 = getelementptr inbounds i32, ptr %b, i64 3
+  %b0 = load i32, ptr %pb0, align 4
+  %b1 = load i32, ptr %pb1, align 4
+  %b2 = load i32, ptr %pb2, align 4
+  %b3 = load i32, ptr %pb3, align 4
+  %ov0 = call { i32, i1 } @llvm.sadd.with.overflow.i32(i32 %a0, i32 %b0)
+  %ov1 = call { i32, i1 } @llvm.sadd.with.overflow.i32(i32 %a1, i32 %b1)
+  %ov2 = call { i32, i1 } @llvm.sadd.with.overflow.i32(i32 %a2, i32 %b2)
+  %ov3 = call { i32, i1 } @llvm.sadd.with.overflow.i32(i32 %a3, i32 %b3)
+  %x0 = extractvalue { i32, i1 } %ov0, 1
+  %x1 = extractvalue { i32, i1 } %ov1, 1
+  %x2 = extractvalue { i32, i1 } %ov2, 1
+  %x3 = extractvalue { i32, i1 } %ov3, 1
+  %z0 = zext i1 %x0 to i32
+  %z1 = zext i1 %x1 to i32
+  %z2 = zext i1 %x2 to i32
+  %z3 = zext i1 %x3 to i32
+  %ov4 = call { i32, i1 } @llvm.sadd.with.overflow.i32(i32 %z0, i32 %b0)
+  %ov5 = call { i32, i1 } @llvm.sadd.with.overflow.i32(i32 %z1, i32 %b1)
+  %ov6 = call { i32, i1 } @llvm.sadd.with.overflow.i32(i32 %z2, i32 %b2)
+  %ov7 = call { i32, i1 } @llvm.sadd.with.overflow.i32(i32 %z3, i32 %b3)
+  %e0 = extractvalue { i32, i1 } %ov0, 0
+  %e1 = extractvalue { i32, i1 } %ov1, 0
+  %e2 = extractvalue { i32, i1 } %ov2, 0
+  %e3 = extractvalue { i32, i1 } %ov3, 0
+  %f0 = extractvalue { i32, i1 } %ov4, 0
+  %f1 = extractvalue { i32, i1 } %ov5, 0
+  %f2 = extractvalue { i32, i1 } %ov6, 0
+  %f3 = extractvalue { i32, i1 } %ov7, 0
+  %w0 = xor i32 %z0, 1
+  %w1 = xor i32 %z1, 1
+  %w2 = xor i32 %z2, 1
+  %w3 = xor i32 %z3, 1
+  %s0 = add i32 %e0, %w0
+  %s1 = add i32 %e1, %w1
+  %s2 = add i32 %e2, %w2
+  %s3 = add i32 %e3, %w3
+  %d0 = sub i32 %f0, %a0
+  %d1 = sub i32 %f1, %a1
+  %d2 = sub i32 %f2, %a2
+  %d3 = sub i32 %f3, %a3
+  %po0 = getelementptr inbounds i32, ptr %out, i64 0
+  %po1 = getelementptr inbounds i32, ptr %out, i64 1
+  %po2 = getelementptr inbounds i32, ptr %out, i64 2
+  %po3 = getelementptr inbounds i32, ptr %out, i64 3
+  %po4 = getelementptr inbounds i32, ptr %out, i64 4
+  %po5 = getelementptr inbounds i32, ptr %out, i64 5
+  %po6 = getelementptr inbounds i32, ptr %out, i64 6
+  %po7 = getelementptr inbounds i32, ptr %out, i64 7
+  store i32 %s0, ptr %po0, align 4
+  store i32 %s1, ptr %po1, align 4
+  store i32 %s2, ptr %po2, align 4
+  store i32 %s3, ptr %po3, align 4
+  store i32 %d0, ptr %po4, align 4
+  store i32 %d1, ptr %po5, align 4
+  store i32 %d2, ptr %po6, align 4
+  store i32 %d3, ptr %po7, align 4
+  ret void
+}
+
+declare { i32, i1 } @llvm.sadd.with.overflow.i32(i32, i32)

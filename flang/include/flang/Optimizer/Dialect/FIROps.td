@@ -395,6 +395,7 @@ def fir_LoadOp : fir_OneResultOp<"load", [
 
 def fir_StoreOp : fir_Op<"store", [
   FirAliasTagOpInterface,
+  DeclareOpInterfaceMethods<fir_FortranObjectStoreOpInterface>,
   DeclareOpInterfaceMethods<MemoryEffectsOpInterface>,
   DeclareOpInterfaceMethods<PromotableMemOpInterface>
 ]> {
@@ -467,7 +468,10 @@ def fir_PrefetchOp : fir_Op<"prefetch", [MemoryEffects<[MemAlloc<DefaultResource
   let hasCustomAssemblyFormat = 1;
 }
 
-def fir_CopyOp : fir_Op<"copy", [DeclareOpInterfaceMethods<MemoryEffectsOpInterface>]> {
+def fir_CopyOp : fir_Op<"copy", [
+  DeclareOpInterfaceMethods<fir_FortranObjectStoreOpInterface>,
+  DeclareOpInterfaceMethods<MemoryEffectsOpInterface>
+]> {
   let summary = "copy constant size memory";
 
   let description = [{
@@ -505,7 +509,10 @@ def fir_CopyOp : fir_Op<"copy", [DeclareOpInterfaceMethods<MemoryEffectsOpInterf
 }
 
 
-def fir_SaveResultOp : fir_Op<"save_result", [AttrSizedOperandSegments]> {
+def fir_SaveResultOp : fir_Op<"save_result", [
+  AttrSizedOperandSegments,
+  DeclareOpInterfaceMethods<fir_FortranObjectStoreOpInterface>
+]> {
   let summary = [{
     save an array, box, or record function result SSA-value to a memory location
   }];
@@ -553,7 +560,9 @@ def fir_SaveResultOp : fir_Op<"save_result", [AttrSizedOperandSegments]> {
   let hasVerifier = 1;
 }
 
-def fir_CharConvertOp : fir_Op<"char_convert", []> {
+def fir_CharConvertOp : fir_Op<"char_convert", [
+  DeclareOpInterfaceMethods<fir_FortranObjectStoreOpInterface>
+]> {
   let summary = [{
     Primitive to convert an entity of type CHARACTER from one KIND to a
     different KIND.

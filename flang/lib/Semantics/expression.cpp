@@ -2196,6 +2196,114 @@ static MaybeExpr ImplicitConvertTo(const Symbol &sym, Expr<SomeType> &&expr,
   return std::nullopt;
 }
 
+namespace {
+struct NulledPointer {
+  std::string path; // from the omitted component, e.g. "c%q"
+  // For each array component on the path, outermost first, the length of the
+  // part of path that ends with it (e.g. {4, 6} for "list%h%q").
+  std::vector<std::size_t> arrayEnds;
+  const Symbol *pointer{nullptr};
+};
+using NulledPointers = std::vector<NulledPointer>;
+} // namespace
+
+// True when a component's constant bounds make it an array of zero size.  A
+// bound that is not a constant (e.g., one that depends on a length type
+// parameter) is not known to make it empty, so the result is then false.
+static bool IsZeroSizeComponent(const Symbol &component) {
+  if (const auto *object{
+          component.detailsIf<semantics::ObjectEntityDetails>()}) {
+    for (const semantics::ShapeSpec &spec : object->shape()) {
+      auto lb{evaluate::ToInt64(spec.lbound().GetExplicit())};
+      auto ub{evaluate::ToInt64(spec.ubound().GetExplicit())};
+      if (lb && ub && *ub < *lb) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// Returns the value that default initialization gives to a component that has
+// no corresponding value in a structure constructor (F'2023 7.5.10 p3), if the
+// component has default initialization.  That is either its own initializer
+// or, for a nonpointer, nonallocatable component of derived type, the default
+// initialization of its type (7.5.4.6 p8, C7104).  In the latter case, the
+// value is a structure constructor, and no value is returned when a
+// nonpointer, nonallocatable subcomponent has no default value, because the
+// constructor would leave that subcomponent undefined.  A pointer subcomponent
+// without default initialization is left undefined by default initialization;
+// the value makes it NULL() instead, and when nullPointers is not null, that
+// pointer is appended to it with its path from the component (e.g. "c%q"),
+// unless an array component of zero size contains it.
+static std::optional<Expr<SomeType>> GetComponentDefaultInitialization(
+    const Symbol &component, NulledPointers *nullPointers = nullptr) {
+  if (const auto *object{
+          component.detailsIf<semantics::ObjectEntityDetails>()}) {
+    if (object->init()) {
+      return common::Clone(*object->init());
+    }
+    if (!IsAllocatableOrPointer(component)) {
+      if (const auto *derived{evaluate::GetDerivedTypeSpec(
+              evaluate::DynamicType::From(component))};
+          derived &&
+          derived->HasDefaultInitialization(
+              /*ignoreAllocatable=*/true, /*ignorePointer=*/true)) {
+        if (IsZeroSizeComponent(component)) {
+          nullPointers = nullptr; // no elements, so no pointers to report
+        }
+        StructureConstructor value{*derived};
+        std::size_t firstNullPointer{nullPointers ? nullPointers->size() : 0};
+        for (const Symbol &subcomponent :
+            semantics::OrderedComponentIterator{*derived}) {
+          if (subcomponent.test(Symbol::Flag::ParentComp)) {
+            continue;
+          }
+          if (auto init{GetComponentDefaultInitialization(
+                  subcomponent, nullPointers)}) {
+            value.Add(subcomponent, std::move(*init));
+          } else if (IsAllocatableOrPointer(subcomponent)) {
+            value.Add(subcomponent, Expr<SomeType>{NullPointer{}});
+            if (nullPointers && IsPointer(subcomponent)) {
+              nullPointers->push_back(NulledPointer{
+                  subcomponent.name().ToString(), {}, &subcomponent});
+            }
+          } else {
+            if (nullPointers) {
+              nullPointers->resize(firstNullPointer);
+            }
+            return std::nullopt;
+          }
+        }
+        if (nullPointers) {
+          std::string prefix{component.name().ToString() + '%'};
+          for (auto iter{nullPointers->begin() + firstNullPointer};
+              iter != nullPointers->end(); ++iter) {
+            for (std::size_t &end : iter->arrayEnds) {
+              end += prefix.size();
+            }
+            if (component.Rank() > 0) {
+              iter->arrayEnds.insert(
+                  iter->arrayEnds.begin(), component.name().size());
+            }
+            iter->path = prefix + iter->path;
+          }
+        }
+        return AsGenericExpr(
+            Expr<Type<TypeCategory::Derived>>{std::move(value)});
+      }
+    }
+  } else if (const auto *proc{
+                 component.detailsIf<semantics::ProcEntityDetails>()};
+      proc && proc->init()) {
+    if (*proc->init()) {
+      return Expr<SomeType>{ProcedureDesignator{**proc->init()}};
+    }
+    return Expr<SomeType>{NullPointer{}}; // => NULL()
+  }
+  return std::nullopt;
+}
+
 MaybeExpr ExpressionAnalyzer::CheckStructureConstructor(
     parser::CharBlock typeName, const semantics::DerivedTypeSpec &spec0,
     std::list<ComponentSpec> &&componentSpecs) {
@@ -2505,14 +2613,37 @@ MaybeExpr ExpressionAnalyzer::CheckStructureConstructor(
   for (const Symbol &symbol : components) {
     if (!symbol.test(Symbol::Flag::ParentComp) &&
         unavailable.find(symbol.name()) == unavailable.cend()) {
-      if (const auto *object{
-              symbol.detailsIf<semantics::ObjectEntityDetails>()};
-          object && object->init()) {
-        result.Add(symbol, common::Clone(*object->init()));
-      } else if (const auto *proc{
-                     symbol.detailsIf<semantics::ProcEntityDetails>()};
-          proc && proc->init() && *proc->init()) {
-        result.Add(symbol, Expr<SomeType>{ProcedureDesignator{**proc->init()}});
+      NulledPointers nullPointers;
+      if (auto init{GetComponentDefaultInitialization(symbol, &nullPointers)}) {
+        result.Add(symbol, std::move(*init));
+        for (const NulledPointer &nulled : nullPointers) {
+          if (!nulled.arrayEnds.empty()) {
+            // "h%q" is not a valid designator when h is an array, so name the
+            // arrays from the innermost out, e.g. "'h' in each element of
+            // 'list'" for "list%h%q".
+            const auto &ends{nulled.arrayEnds};
+            std::string arrays;
+            for (std::size_t j{ends.size()}; j-- > 0;) {
+              std::size_t start{j == 0 ? 0 : ends[j - 1] + 1};
+              if (!arrays.empty()) {
+                arrays += " in each element of ";
+              }
+              arrays +=
+                  '\'' + nulled.path.substr(start, ends[j] - start) + '\'';
+            }
+            AttachDeclaration(
+                Warn(common::UsageWarning::DefaultInitNullPointer, typeName,
+                    "Default initialization of omitted component '%s' leaves pointer '%s' in each element of %s undefined, NULL() assumed"_warn_en_US,
+                    symbol.name(), nulled.path.substr(ends.back() + 1), arrays),
+                *nulled.pointer);
+          } else {
+            AttachDeclaration(
+                Warn(common::UsageWarning::DefaultInitNullPointer, typeName,
+                    "Default initialization of omitted component '%s' leaves pointer '%s' undefined, NULL() assumed"_warn_en_US,
+                    symbol.name(), nulled.path),
+                *nulled.pointer);
+          }
+        }
       } else if (IsAllocatableOrPointer(symbol)) {
         result.Add(symbol, Expr<SomeType>{NullPointer{}});
         if (IsPointer(symbol)) {

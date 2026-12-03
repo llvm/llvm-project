@@ -1,0 +1,212 @@
+// RUN: cir-opt %s --cir-to-llvm -split-input-file | FileCheck %s
+
+// The lowering of the definition of a vtable in the relative layout. The first
+// module is the vtables themselves, the second has aliases for the entries, and
+// the third has symbols that are in address spaces other than the default.
+
+!s32i = !cir.int<s, 32>
+!u8i = !cir.int<u, 8>
+!rec_anon_struct1 = !cir.struct<{data !cir.array<!cir.ptr<!u8i> x 4>, data !cir.array<!cir.ptr<!u8i> x 3>}>
+!rec_anon_struct2 = !cir.struct<{data !cir.array<!cir.ptr<!u8i> x 3>}>
+
+module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options = #cir.lowering_options<
+    exceptions = false, threadsafe_statics = false, cuda = false,
+    cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false,
+    gpu_rdc = false, openmp = false, openmp_is_target_device = false,
+    clang_abi_compat = 0, long_double_size = 64, enable_noundef_attrs = true,
+    no_trapping_math = false, ssp_buffer_size = 0,
+    relative_cxx_abi_vtables = true>} {
+
+  cir.func private @_ZN1A1fEv()
+  cir.func private @_ZN1B1fEv()
+  cir.func private @_ZThn8_N1A1fEv()
+  cir.global "private" external @_ZTI1A : !cir.ptr<!u8i>
+  cir.global "private" external @_ZTI1B : !cir.ptr<!u8i>
+
+  cir.global constant linkonce_odr comdat unnamed_addr @_ZTV1A = #cir.vtable<{
+      #cir.const_array<[#cir.ptr<null> : !cir.ptr<!u8i>,
+                        #cir.global_view<@_ZTI1A> : !cir.ptr<!u8i>,
+                        #cir.global_view<@_ZN1A1fEv> : !cir.ptr<!u8i>,
+                        #cir.ptr<null> : !cir.ptr<!u8i>]> : !cir.array<!cir.ptr<!u8i> x 4>,
+      #cir.const_array<[#cir.ptr<-8 : i64> : !cir.ptr<!u8i>,
+                        #cir.global_view<@_ZTI1A> : !cir.ptr<!u8i>,
+                        #cir.global_view<@_ZThn8_N1A1fEv> : !cir.ptr<!u8i>]> : !cir.array<!cir.ptr<!u8i> x 3>
+    }, address_points = [#cir.address_point<index = 0, offset = 2>,
+                         #cir.address_point<index = 1, offset = 2>]> : !rec_anon_struct1 align(4)
+
+  cir.global constant internal dso_local @_ZTV1B = #cir.vtable<{
+      #cir.const_array<[#cir.ptr<null> : !cir.ptr<!u8i>,
+                        #cir.global_view<@_ZTI1B> : !cir.ptr<!u8i>,
+                        #cir.global_view<@_ZN1B1fEv> : !cir.ptr<!u8i>]> : !cir.array<!cir.ptr<!u8i> x 3>
+    }, address_points = [#cir.address_point<index = 0, offset = 2>]> : !rec_anon_struct2 align(4)
+
+  cir.func @address_point() -> !cir.vptr {
+    %0 = cir.vtable.address_point(@_ZTV1A, address_point = <index = 1, offset = 2>) : !cir.vptr
+    cir.return %0 : !cir.vptr
+  }
+}
+
+// CHECK:      llvm.comdat @__llvm_comdat {
+// CHECK-NEXT:   llvm.comdat_selector @_ZTI1A.rtti_proxy any
+// CHECK-NEXT:   llvm.comdat_selector @_ZTV1A any
+// CHECK-NEXT: }
+
+// CHECK:      llvm.mlir.global linkonce_odr hidden unnamed_addr constant @_ZTI1A.rtti_proxy() comdat(@__llvm_comdat::@_ZTI1A.rtti_proxy) {{{.*}}dso_local} : !llvm.ptr {
+// CHECK-NEXT:   %[[RTTI:.*]] = llvm.mlir.addressof @_ZTI1A : !llvm.ptr
+// CHECK-NEXT:   llvm.return %[[RTTI]]
+
+// CHECK:      llvm.mlir.global linkonce_odr hidden unnamed_addr constant @_ZTV1A.local() comdat(@__llvm_comdat::@_ZTV1A) {{{.*}}alignment = 4 : i64, dso_local} : !llvm.struct<(array<4 x i32>, array<3 x i32>)> {
+// CHECK-NEXT:   %[[SELF:.*]] = llvm.mlir.addressof @_ZTV1A.local
+// CHECK:        %[[AP0:.*]] = llvm.getelementptr inbounds %[[SELF]][0, 0, 2]
+// CHECK-NEXT:   %[[AP0INT:.*]] = llvm.ptrtoint %[[AP0]] : !llvm.ptr to i64
+// CHECK:        llvm.mlir.constant(0 : i32) : i32
+// CHECK:        %[[PROXY:.*]] = llvm.mlir.addressof @_ZTI1A.rtti_proxy
+// CHECK-NEXT:   %[[PROXYINT:.*]] = llvm.ptrtoint %[[PROXY]] : !llvm.ptr to i64
+// CHECK-NEXT:   %[[DIST:.*]] = llvm.sub %[[PROXYINT]], %[[AP0INT]] : i64
+// CHECK-NEXT:   llvm.trunc %[[DIST]] : i64 to i32
+// CHECK:        %[[FN:.*]] = llvm.dso_local_equivalent @_ZN1A1fEv
+// CHECK-NEXT:   %[[FNINT:.*]] = llvm.ptrtoint %[[FN]] : !llvm.ptr to i64
+// CHECK-NEXT:   %[[FNDIST:.*]] = llvm.sub %[[FNINT]], %[[AP0INT]] : i64
+// CHECK-NEXT:   llvm.trunc %[[FNDIST]] : i64 to i32
+// CHECK:        llvm.mlir.constant(0 : i32) : i32
+// CHECK:        %[[AP1:.*]] = llvm.getelementptr inbounds %[[SELF]][0, 1, 2]
+// CHECK-NEXT:   %[[AP1INT:.*]] = llvm.ptrtoint %[[AP1]] : !llvm.ptr to i64
+// CHECK:        llvm.mlir.constant(-8 : i32) : i32
+// CHECK:        llvm.sub %{{.*}}, %[[AP1INT]] : i64
+// CHECK:        llvm.dso_local_equivalent @_ZThn8_N1A1fEv
+// CHECK:        llvm.sub %{{.*}}, %[[AP1INT]] : i64
+// CHECK:        llvm.return %{{.*}} : !llvm.struct<(array<4 x i32>, array<3 x i32>)>
+// CHECK-NEXT: }
+// CHECK-NEXT: llvm.mlir.alias linkonce_odr unnamed_addr @_ZTV1A : !llvm.struct<(array<4 x i32>, array<3 x i32>)> {
+// CHECK-NEXT:   %[[ALIASEE:.*]] = llvm.mlir.addressof @_ZTV1A.local
+// CHECK-NEXT:   llvm.return %[[ALIASEE]]
+
+// CHECK:      llvm.mlir.global internal unnamed_addr constant @_ZTI1B.rtti_proxy() {{{.*}}dso_local} : !llvm.ptr {
+// CHECK:      llvm.mlir.global internal constant @_ZTV1B() {{{.*}}alignment = 4 : i64, dso_local} : !llvm.struct<(array<3 x i32>)> {
+// CHECK-NEXT:   llvm.mlir.addressof @_ZTV1B :
+
+// CHECK:      llvm.func @address_point()
+// CHECK-NEXT:   %[[VTABLE:.*]] = llvm.mlir.addressof @_ZTV1A.local
+// CHECK-NEXT:   llvm.getelementptr {{.*}} %[[VTABLE]][0, 1, 2] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(array<4 x i32>, array<3 x i32>)>
+
+// -----
+
+!u8i = !cir.int<u, 8>
+!rec_anon_struct = !cir.struct<{data !cir.array<!cir.ptr<!u8i> x 3>}>
+
+module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options = #cir.lowering_options<
+    exceptions = false, threadsafe_statics = false, cuda = false,
+    cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false,
+    gpu_rdc = false, openmp = false, openmp_is_target_device = false,
+    clang_abi_compat = 0, long_double_size = 64, enable_noundef_attrs = true,
+    no_trapping_math = false, ssp_buffer_size = 0,
+    relative_cxx_abi_vtables = true>} {
+
+  // The entry of an alias is of what it is an alias of, as it is in classic
+  // codegen, whether the alias has been lowered by the time the vtable is, or
+  // is yet to be. Aliases that are lowered first are `llvm.mlir.alias`, and are
+  // not functions, so they must not be taken for the RTTI.
+
+  cir.func @_ZN1A1fEv() {
+    cir.return
+  }
+  // Lowered before the vtable that uses it.
+  cir.func @_ZN1A1fBeforeEv() alias(@_ZN1A1fEv)
+
+  cir.global "private" external @_ZTI1A : !cir.ptr<!u8i>
+  cir.global external @_ZTI1A_before alias(@_ZTI1A) : !cir.ptr<!u8i>
+
+  // The entries of this vtable are aliases that are lowered already.
+  cir.global constant internal dso_local @_ZTV1B = #cir.vtable<{
+      #cir.const_array<[#cir.ptr<null> : !cir.ptr<!u8i>,
+                        #cir.global_view<@_ZTI1A_before> : !cir.ptr<!u8i>,
+                        #cir.global_view<@_ZN1A1fBeforeEv> : !cir.ptr<!u8i>]> : !cir.array<!cir.ptr<!u8i> x 3>
+    }, address_points = [#cir.address_point<index = 0, offset = 2>]> : !rec_anon_struct align(4)
+
+  // The entries of this one are aliases that are lowered afterwards.
+  cir.global constant internal dso_local @_ZTV1C = #cir.vtable<{
+      #cir.const_array<[#cir.ptr<null> : !cir.ptr<!u8i>,
+                        #cir.global_view<@_ZTI1A_after> : !cir.ptr<!u8i>,
+                        #cir.global_view<@_ZN1A1fAfterEv> : !cir.ptr<!u8i>]> : !cir.array<!cir.ptr<!u8i> x 3>
+    }, address_points = [#cir.address_point<index = 0, offset = 2>]> : !rec_anon_struct align(4)
+
+  cir.func @_ZN1A1fAfterEv() alias(@_ZN1A1fEv)
+  cir.global external @_ZTI1A_after alias(@_ZTI1A) : !cir.ptr<!u8i>
+}
+
+// CHECK: // -----
+// Both the functions and the RTTI that the vtables have are the ones that they
+// are aliases of, and there is no proxy or equivalent of an alias.
+
+// CHECK-NOT: {{_(before|after)\.rtti_proxy|dso_local_equivalent @_ZN1A1f(Before|After)Ev}}
+// CHECK: llvm.mlir.global internal unnamed_addr constant @_ZTI1A.rtti_proxy()
+// CHECK-NEXT: llvm.mlir.addressof @_ZTI1A : !llvm.ptr
+
+// CHECK-NOT: {{_(before|after)\.rtti_proxy|dso_local_equivalent @_ZN1A1f(Before|After)Ev}}
+// CHECK: llvm.mlir.global internal constant @_ZTV1B()
+// CHECK-NOT: {{_(before|after)\.rtti_proxy|dso_local_equivalent @_ZN1A1f(Before|After)Ev}}
+// CHECK: llvm.mlir.addressof @_ZTI1A.rtti_proxy
+// CHECK-NOT: {{_(before|after)\.rtti_proxy|dso_local_equivalent @_ZN1A1f(Before|After)Ev}}
+// CHECK: llvm.dso_local_equivalent @_ZN1A1fEv : !llvm.ptr
+
+// CHECK-NOT: {{_(before|after)\.rtti_proxy|dso_local_equivalent @_ZN1A1f(Before|After)Ev}}
+// CHECK: llvm.mlir.global internal constant @_ZTV1C()
+// CHECK-NOT: {{_(before|after)\.rtti_proxy|dso_local_equivalent @_ZN1A1f(Before|After)Ev}}
+// CHECK: llvm.mlir.addressof @_ZTI1A.rtti_proxy
+// CHECK-NOT: {{_(before|after)\.rtti_proxy|dso_local_equivalent @_ZN1A1f(Before|After)Ev}}
+// CHECK: llvm.dso_local_equivalent @_ZN1A1fEv : !llvm.ptr
+// CHECK-NOT: {{_(before|after)\.rtti_proxy|dso_local_equivalent @_ZN1A1f(Before|After)Ev}}
+
+// -----
+
+!u8i = !cir.int<u, 8>
+!rec_anon_struct = !cir.struct<{data !cir.array<!cir.ptr<!u8i> x 3>}>
+
+module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options = #cir.lowering_options<
+    exceptions = false, threadsafe_statics = false, cuda = false,
+    cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false,
+    gpu_rdc = false, openmp = false, openmp_is_target_device = false,
+    clang_abi_compat = 0, long_double_size = 64, enable_noundef_attrs = true,
+    no_trapping_math = false, ssp_buffer_size = 0,
+    relative_cxx_abi_vtables = true>} {
+
+  // The pointers to the symbols of a vtable are in the address spaces of the
+  // symbols, like the types of the symbols that classic codegen uses are: the
+  // vtable and the RTTI are globals that can be in any, and a function is in
+  // the program address space. The proxy of the RTTI is a pointer to the RTTI,
+  // so that is where the RTTI is, but the proxy itself is in the default one.
+
+  cir.func private @_ZN1A1fEv()
+  cir.global "private" external target_address_space(1) @_ZTI1A : !cir.ptr<!u8i>
+
+  cir.global constant internal dso_local target_address_space(3) @_ZTV1A = #cir.vtable<{
+      #cir.const_array<[#cir.ptr<null> : !cir.ptr<!u8i>,
+                        #cir.global_view<@_ZTI1A> : !cir.ptr<!u8i>,
+                        #cir.global_view<@_ZN1A1fEv> : !cir.ptr<!u8i>]> : !cir.array<!cir.ptr<!u8i> x 3>
+    }, address_points = [#cir.address_point<index = 0, offset = 2>]> : !rec_anon_struct align(4)
+
+  // A vtable that can be preempted has an alias, which is where it is too.
+  cir.global constant linkonce_odr comdat target_address_space(3) @_ZTV1B = #cir.vtable<{
+      #cir.const_array<[#cir.ptr<null> : !cir.ptr<!u8i>,
+                        #cir.ptr<null> : !cir.ptr<!u8i>,
+                        #cir.global_view<@_ZN1A1fEv> : !cir.ptr<!u8i>]> : !cir.array<!cir.ptr<!u8i> x 3>
+    }, address_points = [#cir.address_point<index = 0, offset = 2>]> : !rec_anon_struct align(4)
+}
+
+// CHECK: // -----
+// CHECK: llvm.mlir.global internal unnamed_addr constant @_ZTI1A.rtti_proxy() {addr_space = 0 : i32, dso_local} : !llvm.ptr<1> {
+// CHECK-NEXT: %[[RTTI:.*]] = llvm.mlir.addressof @_ZTI1A : !llvm.ptr<1>
+// CHECK-NEXT: llvm.return %[[RTTI]] : !llvm.ptr<1>
+
+// CHECK: llvm.mlir.global internal constant @_ZTV1A() {addr_space = 3 : i32, {{.*}}dso_local}
+// CHECK-NEXT: %[[SELF:.*]] = llvm.mlir.addressof @_ZTV1A : !llvm.ptr<3>
+// CHECK: llvm.getelementptr inbounds %[[SELF]][0, 0, 2] : (!llvm.ptr<3>) -> !llvm.ptr<3>, !llvm.struct<(array<3 x i32>)>
+// CHECK: llvm.mlir.addressof @_ZTI1A.rtti_proxy : !llvm.ptr
+// CHECK: llvm.dso_local_equivalent @_ZN1A1fEv : !llvm.ptr
+
+// The alias has no address space of its own. It is the one of what it refers to.
+// CHECK: llvm.mlir.global linkonce_odr hidden constant @_ZTV1B.local() {{.*}}addr_space = 3 : i32
+// CHECK: llvm.mlir.addressof @_ZTV1B.local : !llvm.ptr<3>
+// CHECK: llvm.mlir.alias linkonce_odr @_ZTV1B : !llvm.struct<(array<3 x i32>)> {
+// CHECK-NEXT: %[[ALIASEE:.*]] = llvm.mlir.addressof @_ZTV1B.local : !llvm.ptr<3>
+// CHECK-NEXT: llvm.return %[[ALIASEE]] : !llvm.ptr<3>

@@ -116,6 +116,33 @@ add_libc_test(
     libc.include.llvm-libc-macros.stdckdint_macros
 )
 
+if("libc.include.setjmp" IN_LIST TARGET_PUBLIC_HEADERS AND NOT MSVC)
+  if(LIBC_TARGET_ARCHITECTURE_IS_AARCH64)
+    set_source_files_properties(
+      jmp_buf_nofp.cpp
+      PROPERTIES COMPILE_OPTIONS -mgeneral-regs-only
+    )
+  endif()
+
+  add_libc_test(
+    jmp_buf_test
+    SUITE
+      libc-include-tests
+    HDRS
+      jmp_buf_test.h
+    SRCS
+      jmp_buf_test.cpp
+      jmp_buf_nofp.cpp
+    DEPENDS
+      libc.include.llvm-libc-macros.offsetof_macro
+      libc.include.llvm-libc-types.__jmp_buf
+      libc.include.llvm-libc-types.jmp_buf
+      libc.include.llvm-libc-types.sigjmp_buf
+      libc.include.llvm-libc-types.size_t
+      libc.src.__support.macros.config
+  )
+endif()
+
 add_libc_test(
   sched_test
   SUITE

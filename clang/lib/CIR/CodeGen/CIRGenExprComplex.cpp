@@ -480,7 +480,7 @@ mlir::Value ComplexExprEmitter::emitCast(CastKind ck, Expr *op,
     Address addr = sourceLVal.getAddress().withElementType(
         builder, cgf.convertTypeForMem(destTy));
     LValue destLV = cgf.makeAddrLValue(addr, destTy);
-    assert(!cir::MissingFeatures::opTBAA());
+    destLV.setTBAAInfo(TBAAAccessInfo::getMayAliasInfo());
     return emitLoadOfLValue(destLV, op->getExprLoc());
   }
 
@@ -535,6 +535,7 @@ mlir::Value ComplexExprEmitter::emitCast(CastKind ck, Expr *op,
   case CK_FixedPointToIntegral:
   case CK_IntegralToFixedPoint:
   case CK_MatrixCast:
+  case CK_CoopMatrixCast:
   case CK_HLSLVectorTruncation:
   case CK_HLSLMatrixTruncation:
   case CK_HLSLArrayRValue:

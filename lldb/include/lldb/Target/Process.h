@@ -2306,6 +2306,15 @@ protected:
   UpdateBreakpointSites(const BreakpointSiteToActionMap &site_to_action);
 
 public:
+  using InferiorInterruptGuard = std::shared_ptr<void>;
+
+  /// Interrupt the inferior and return a guard that lets it resume when the
+  /// last reference is released. Use it to send multiple requests during one
+  /// interruption. Release the last reference on the thread that acquired the
+  /// guard.
+  /// Returns an empty guard if interruption is unnecessary or unsupported.
+  virtual InferiorInterruptGuard InterruptInferior() { return {}; }
+
   /// Performs `action` on `site`. If `forbid_delay` is true, the action is
   /// performed immediately, otherwise the method will delay the breakpoint if
   /// it is correct to do so.
@@ -3695,6 +3704,16 @@ protected:
   void PausePrivateStateThread();
 
   void ResumePrivateStateThread();
+
+  /// Publish eStateAttaching for a process whose private state thread is
+  /// already running.
+  ///
+  /// \return The previous public state if eStateAttaching was published,
+  ///     or std::nullopt if the private state thread still has to be started.
+  std::optional<lldb::StateType> PublishAttachingState();
+
+  /// Undo PublishAttachingState after a failed attach request.
+  void UnpublishAttachingState(lldb::StateType previous_state);
 
 private:
   // Starts up the private state thread that will watch for events from the

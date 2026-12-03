@@ -253,6 +253,9 @@ Sema::createLambdaClosureType(SourceRange IntroducerRange, TypeSourceInfo *Info,
   CXXRecordDecl *Class = CXXRecordDecl::CreateLambda(
       Context, DC, Info, IntroducerRange.getBegin(), LambdaDependencyKind,
       IsGenericLambda, CaptureDefault);
+  // -fpack-struct packs closure types too, as GCC does.
+  if (getLangOpts().PackAllStructs)
+    Class->addAttr(PackedAttr::CreateImplicit(Context));
   DC->addDecl(Class);
 
   return Class;

@@ -43,18 +43,12 @@ public:
   /// is possible, space for all blocks must be allocated beforehand so that
   /// streams can be assigned to them.
   ///
-  /// \param CanGrow If true, any operation which results in an attempt to
-  /// locate a free block when all available blocks have been exhausted will
-  /// allocate a new block, thereby growing the size of the final MSF file.
-  /// When false, any such attempt will result in an error.  This is especially
-  /// useful in testing scenarios when you know your test isn't going to do
-  /// anything to increase the size of the file, so having an Error returned if
-  /// it were to happen would catch a programming error
+  /// \param CanGrow Whether operations may increase the block count after
+  /// initial preallocation. When false, requests for blocks beyond the
+  /// preallocated range or for more free blocks than remain return an error.
   ///
-  /// \returns an llvm::Error representing whether the operation succeeded or
-  /// failed.  Currently the only way this can fail is if an invalid block size
-  /// is specified, or `MinBlockCount` does not leave enough room for the
-  /// mandatory reserved blocks required by an MSF file.
+  /// \returns an llvm::Error if the block size is invalid or the initial block
+  /// count, including any reserved Free Page Map blocks, is too large.
   LLVM_ABI static Expected<MSFBuilder> create(BumpPtrAllocator &Allocator,
                                               uint32_t BlockSize,
                                               uint32_t MinBlockCount = 0,
@@ -70,8 +64,9 @@ public:
   /// Add a stream to the MSF file with the given size, occupying the given
   /// list of blocks.  This is useful when reading a MSF file and you want a
   /// particular stream to occupy the original set of blocks.  If the given
-  /// blocks are already allocated, or if the number of blocks specified is
-  /// incorrect for the given stream size, this function will return an Error.
+  /// blocks are already allocated, outside the preallocated range when
+  /// `CanGrow` is false, or insufficient or excessive for the given stream
+  /// size, this function will return an Error.
   LLVM_ABI Expected<uint32_t> addStream(uint32_t Size,
                                         ArrayRef<uint32_t> Blocks);
 
@@ -122,9 +117,10 @@ public:
   BumpPtrAllocator &getAllocator() { return Allocator; }
 
 private:
-  MSFBuilder(uint32_t BlockSize, uint32_t MinBlockCount, bool CanGrow,
-             BumpPtrAllocator &Allocator);
+  MSFBuilder(uint32_t BlockSize, BumpPtrAllocator &Allocator);
 
+  // Grow to the requested size and leave at least MinNewFreeBlocks newly free.
+  Error growFreeBlocks(uint64_t MinBlockCount, uint32_t MinNewFreeBlocks = 0);
   Error allocateBlocks(uint32_t NumBlocks, MutableArrayRef<uint32_t> Blocks);
   uint32_t computeDirectoryByteSize() const;
 
@@ -132,7 +128,7 @@ private:
 
   BumpPtrAllocator &Allocator;
 
-  bool IsGrowable;
+  bool IsGrowable = true;
   uint32_t FreePageMap;
   uint32_t Unknown1 = 0;
   uint32_t BlockSize;

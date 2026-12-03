@@ -837,9 +837,11 @@ void SIOptimizeExecMasking::tryRecordOrSaveexecXorSequence(MachineInstr &MI) {
         XorSrc1.isReg() &&
         (XorSrc0.getReg() == LMC.ExecReg || XorSrc1.getReg() == LMC.ExecReg)) {
 
-      // Peek at the previous non-debug instruction and check if this is a
-      // relevant s_or_saveexec instruction.
-      auto It = prev_nodbg(MI.getIterator(), MI.getParent()->instr_begin());
+      // Peek at the previous instruction, ignoring meta instructions such as
+      // debug instructions and IMPLICIT_DEFs, and check if this is a relevant
+      // s_or_saveexec instruction.
+      auto It = skipMetaInstructionsBackward(std::prev(MI.getIterator()),
+                                             MI.getParent()->instr_begin());
       MachineInstr &PossibleOrSaveexec = *It;
       if (PossibleOrSaveexec.getOpcode() != LMC.OrSaveExecOpc)
         return;

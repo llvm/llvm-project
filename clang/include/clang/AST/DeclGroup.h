@@ -13,14 +13,15 @@
 #ifndef LLVM_CLANG_AST_DECLGROUP_H
 #define LLVM_CLANG_AST_DECLGROUP_H
 
+#include "clang/AST/DeclBase.h"
+#include "llvm/ADT/PointerUnion.h"
+#include "llvm/Support/Casting.h"
 #include "llvm/Support/TrailingObjects.h"
 #include <cassert>
-#include <cstdint>
 
 namespace clang {
 
 class ASTContext;
-class Decl;
 
 class DeclGroup final : private llvm::TrailingObjects<DeclGroup, Decl *> {
   // FIXME: Include a TypeSpecifier object.
@@ -45,21 +46,16 @@ public:
 };
 
 class DeclGroupRef {
-  // Note this is not a PointerIntPair because we need the address of the
-  // non-group case to be valid as a Decl** for iteration.
-  enum Kind { SingleDeclKind=0x0, DeclGroupKind=0x1, Mask=0x1 };
-
-  Decl* D = nullptr;
-
-  Kind getKind() const {
-    return (Kind) (reinterpret_cast<uintptr_t>(D) & Mask);
-  }
+  // Declare D using llvm::PointerUnion directly rather than a type alias to an
+  // incomplete instantiation: GCC <= 12 does not propagate
+  // TYPE_TYPELESS_STORAGE to pre-existing typedef variants, which causes DSE to
+  // drop stores to DeclGroupRef before getAddrOfPtr1() reads.
+  llvm::PointerUnion<Decl *, DeclGroup *> D;
 
 public:
   DeclGroupRef() = default;
-  explicit DeclGroupRef(Decl* d) : D(d) {}
-  explicit DeclGroupRef(DeclGroup* dg)
-    : D((Decl*) (reinterpret_cast<uintptr_t>(dg) | DeclGroupKind)) {}
+  explicit DeclGroupRef(Decl *d) : D(d) {}
+  explicit DeclGroupRef(DeclGroup *dg) : D(dg) {}
 
   static DeclGroupRef Create(ASTContext &C, Decl **Decls, unsigned NumDecls) {
     if (NumDecls == 0)
@@ -72,56 +68,56 @@ public:
   using iterator = Decl **;
   using const_iterator = Decl * const *;
 
-  bool isNull() const { return D == nullptr; }
-  bool isSingleDecl() const { return getKind() == SingleDeclKind; }
-  bool isDeclGroup() const { return getKind() == DeclGroupKind; }
+  bool isNull() const { return D.isNull(); }
+  bool isSingleDecl() const { return isa<Decl *>(D); }
+  bool isDeclGroup() const { return isa<DeclGroup *>(D); }
 
   Decl *getSingleDecl() {
     assert(isSingleDecl() && "Isn't a single decl");
-    return D;
+    return cast<Decl *>(D);
   }
   const Decl *getSingleDecl() const {
-    return const_cast<DeclGroupRef*>(this)->getSingleDecl();
+    return const_cast<DeclGroupRef *>(this)->getSingleDecl();
   }
 
   DeclGroup &getDeclGroup() {
     assert(isDeclGroup() && "Isn't a declgroup");
-    return *((DeclGroup*)(reinterpret_cast<uintptr_t>(D) & ~Mask));
+    return *cast<DeclGroup *>(D);
   }
   const DeclGroup &getDeclGroup() const {
-    return const_cast<DeclGroupRef*>(this)->getDeclGroup();
+    return const_cast<DeclGroupRef *>(this)->getDeclGroup();
   }
 
   iterator begin() {
     if (isSingleDecl())
-      return D ? &D : nullptr;
+      return D ? D.getAddrOfPtr1() : nullptr;
     return &getDeclGroup()[0];
   }
 
   iterator end() {
     if (isSingleDecl())
-      return D ? &D+1 : nullptr;
+      return D ? D.getAddrOfPtr1() + 1 : nullptr;
     DeclGroup &G = getDeclGroup();
     return &G[0] + G.size();
   }
 
   const_iterator begin() const {
     if (isSingleDecl())
-      return D ? &D : nullptr;
+      return D ? D.getAddrOfPtr1() : nullptr;
     return &getDeclGroup()[0];
   }
 
   const_iterator end() const {
     if (isSingleDecl())
-      return D ? &D+1 : nullptr;
+      return D ? D.getAddrOfPtr1() + 1 : nullptr;
     const DeclGroup &G = getDeclGroup();
     return &G[0] + G.size();
   }
 
-  void *getAsOpaquePtr() const { return D; }
+  void *getAsOpaquePtr() const { return D.getOpaqueValue(); }
   static DeclGroupRef getFromOpaquePtr(void *Ptr) {
     DeclGroupRef X;
-    X.D = static_cast<Decl*>(Ptr);
+    X.D = llvm::PointerUnion<Decl *, DeclGroup *>::getFromOpaqueValue(Ptr);
     return X;
   }
 };
@@ -143,7 +139,9 @@ namespace llvm {
       return clang::DeclGroupRef::getFromOpaquePtr(P);
     }
 
-    static constexpr int NumLowBitsAvailable = 0;
+    static constexpr int NumLowBitsAvailable =
+        PointerLikeTypeTraits<llvm::PointerUnion<
+            clang::Decl *, clang::DeclGroup *>>::NumLowBitsAvailable;
   };
 
 } // namespace llvm

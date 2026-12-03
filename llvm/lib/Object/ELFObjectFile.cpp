@@ -139,18 +139,20 @@ SubtargetFeatures ELFObjectFileBase::getMIPSFeatures() const {
     Features.AddFeature("mips64r6");
     break;
   default:
-    llvm_unreachable("Unknown EF_MIPS_ARCH value");
+    // The flags come from the input file, so an unknown value is possible.
+    break;
   }
 
   switch (PlatformFlags & ELF::EF_MIPS_MACH) {
-  case ELF::EF_MIPS_MACH_NONE:
-    // No feature associated with this value.
-    break;
   case ELF::EF_MIPS_MACH_OCTEON:
     Features.AddFeature("cnmips");
     break;
+  case ELF::EF_MIPS_MACH_5900:
+    Features.AddFeature("r5900");
+    break;
   default:
-    llvm_unreachable("Unknown EF_MIPS_ARCH value");
+    // No feature associated with this value.
+    break;
   }
 
   if (PlatformFlags & ELF::EF_MIPS_ARCH_ASE_M16)

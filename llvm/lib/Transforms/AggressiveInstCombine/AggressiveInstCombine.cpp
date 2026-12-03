@@ -1030,8 +1030,22 @@ static bool tryToRecognizeTableBasedCtpop(LoadInst *LI, Type *AccessType,
                                           const TargetTransformInfo &TTI) {
   Type *IdxTy = GepIdx->getType();
   unsigned IdxBits = IdxTy->getIntegerBitWidth();
-  if (!LI->isSimple() || !isPowerOf2_32(IdxBits) ||
-      TTI.getPopcntSupport(IdxBits) != TargetTransformInfo::PSK_FastHardware)
+  if (!LI->isSimple() || !isPowerOf2_32(IdxBits))
+    return false;
+
+  // Only replace the table lookup if the popcount costs no more than it.
+  constexpr auto CostKind = TargetTransformInfo::TCK_SizeAndLatency;
+  auto *GEP = cast<GetElementPtrInst>(LI->getPointerOperand());
+  InstructionCost TableCost = TTI.getInstructionCost(GEP, CostKind) +
+                              TTI.getInstructionCost(LI, CostKind);
+  IntrinsicCostAttributes Attrs(Intrinsic::ctpop, IdxTy, {IdxTy});
+  InstructionCost CtpopCost = TTI.getIntrinsicInstrCost(Attrs, CostKind);
+  if (IdxTy != AccessType)
+    CtpopCost += TTI.getCastInstrCost(
+        IdxBits < AccessType->getIntegerBitWidth() ? Instruction::ZExt
+                                                   : Instruction::Trunc,
+        AccessType, IdxTy, TTI::CastContextHint::None, CostKind);
+  if (CtpopCost > TableCost)
     return false;
 
   uint64_t TableSize = DL.getTypeAllocSize(GVTable->getValueType());
@@ -2555,8 +2569,8 @@ static bool foldMulHigh(Instruction &I) {
   Instruction *A, *B, *C;
   auto HiHi = m_OneUse(m_Mul(m_LShr(m_Value(X), m_SpecificInt(BitWidth / 2)),
                              m_LShr(m_Value(Y), m_SpecificInt(BitWidth / 2))));
-  if ((match(&I, m_c_Add(HiHi, m_OneUse(m_Add(m_Instruction(A),
-                                              m_Instruction(B))))) ||
+  if ((match(&I, m_c_Add(HiHi, m_OneUse(m_AddLike(m_Instruction(A),
+                                                  m_Instruction(B))))) ||
        match(&I, m_c_Add(m_Instruction(A),
                          m_OneUse(m_c_Add(HiHi, m_Instruction(B)))))) &&
       A->hasOneUse() && B->hasOneUse())
@@ -2565,19 +2579,19 @@ static bool foldMulHigh(Instruction &I) {
 
   if ((match(&I, m_c_Add(HiHi, m_OneUse(m_c_Add(
                                    m_Instruction(A),
-                                   m_OneUse(m_Add(m_Instruction(B),
-                                                  m_Instruction(C))))))) ||
+                                   m_OneUse(m_AddLike(m_Instruction(B),
+                                                      m_Instruction(C))))))) ||
        match(&I, m_c_Add(m_Instruction(A),
                          m_OneUse(m_c_Add(
-                             HiHi, m_OneUse(m_Add(m_Instruction(B),
-                                                  m_Instruction(C))))))) ||
+                             HiHi, m_OneUse(m_AddLike(m_Instruction(B),
+                                                      m_Instruction(C))))))) ||
        match(&I, m_c_Add(m_Instruction(A),
                          m_OneUse(m_c_Add(
                              m_Instruction(B),
                              m_OneUse(m_c_Add(HiHi, m_Instruction(C))))))) ||
-       match(&I,
-             m_c_Add(m_OneUse(m_c_Add(HiHi, m_Instruction(A))),
-                     m_OneUse(m_Add(m_Instruction(B), m_Instruction(C)))))) &&
+       match(&I, m_c_Add(m_OneUse(m_c_Add(HiHi, m_Instruction(A))),
+                         m_OneUse(m_AddLike(m_Instruction(B),
+                                            m_Instruction(C)))))) &&
       A->hasOneUse() && B->hasOneUse() && C->hasOneUse())
     return FoldMulHighCarry4(X, Y, A, B, C) ||
            FoldMulHighLadder4(X, Y, A, B, C);

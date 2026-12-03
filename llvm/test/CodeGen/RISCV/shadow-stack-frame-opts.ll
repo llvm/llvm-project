@@ -106,6 +106,8 @@ define i32 @caller_sw(i32 %x) shadowcallstack {
 ; RV32-ZCMP-NEXT:    call callee
 ; RV32-ZCMP-NEXT:    addi a0, a0, 1
 ; RV32-ZCMP-NEXT:    cm.pop {ra}, 16
+; RV32-ZCMP-NEXT:    .cfi_restore ra
+; RV32-ZCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-ZCMP-NEXT:    lw ra, -4(gp)
 ; RV32-ZCMP-NEXT:    addi gp, gp, -4
 ; RV32-ZCMP-NEXT:    .cfi_restore gp
@@ -123,6 +125,8 @@ define i32 @caller_sw(i32 %x) shadowcallstack {
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    call callee
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    addi a0, a0, 1
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    cm.pop {ra}, 16
+; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore ra
+; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    lw ra, -4(gp)
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    addi gp, gp, -4
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore gp
@@ -140,6 +144,8 @@ define i32 @caller_sw(i32 %x) shadowcallstack {
 ; RV32-XQCCMP-NEXT:    call callee
 ; RV32-XQCCMP-NEXT:    addi a0, a0, 1
 ; RV32-XQCCMP-NEXT:    qc.cm.pop {ra}, 16
+; RV32-XQCCMP-NEXT:    .cfi_restore ra
+; RV32-XQCCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-XQCCMP-NEXT:    lw ra, -4(gp)
 ; RV32-XQCCMP-NEXT:    addi gp, gp, -4
 ; RV32-XQCCMP-NEXT:    .cfi_restore gp
@@ -218,6 +224,8 @@ define i32 @caller_sw(i32 %x) shadowcallstack {
 ; RV64-ZCMP-NEXT:    call callee
 ; RV64-ZCMP-NEXT:    addiw a0, a0, 1
 ; RV64-ZCMP-NEXT:    cm.pop {ra}, 16
+; RV64-ZCMP-NEXT:    .cfi_restore ra
+; RV64-ZCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV64-ZCMP-NEXT:    ld ra, -8(gp)
 ; RV64-ZCMP-NEXT:    addi gp, gp, -8
 ; RV64-ZCMP-NEXT:    .cfi_restore gp
@@ -235,6 +243,8 @@ define i32 @caller_sw(i32 %x) shadowcallstack {
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    call callee
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    addiw a0, a0, 1
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    cm.pop {ra}, 16
+; RV64-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore ra
+; RV64-ZCMP-SAVE-RESTORE-NEXT:    .cfi_def_cfa_offset 0
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    ld ra, -8(gp)
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    addi gp, gp, -8
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore gp
@@ -252,6 +262,8 @@ define i32 @caller_sw(i32 %x) shadowcallstack {
 ; RV64-XQCCMP-NEXT:    call callee
 ; RV64-XQCCMP-NEXT:    addiw a0, a0, 1
 ; RV64-XQCCMP-NEXT:    qc.cm.pop {ra}, 16
+; RV64-XQCCMP-NEXT:    .cfi_restore ra
+; RV64-XQCCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV64-XQCCMP-NEXT:    ld ra, -8(gp)
 ; RV64-XQCCMP-NEXT:    addi gp, gp, -8
 ; RV64-XQCCMP-NEXT:    .cfi_restore gp
@@ -477,6 +489,9 @@ define i32 @caller_sw_fp(i32 %x) shadowcallstack "frame-pointer"="all" {
 ; RV32-XQCCMP-NEXT:    addi a0, a0, 1
 ; RV32-XQCCMP-NEXT:    .cfi_def_cfa sp, 16
 ; RV32-XQCCMP-NEXT:    qc.cm.pop {ra, s0}, 16
+; RV32-XQCCMP-NEXT:    .cfi_restore ra
+; RV32-XQCCMP-NEXT:    .cfi_restore s0
+; RV32-XQCCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-XQCCMP-NEXT:    lw ra, -4(gp)
 ; RV32-XQCCMP-NEXT:    addi gp, gp, -4
 ; RV32-XQCCMP-NEXT:    .cfi_restore gp
@@ -631,6 +646,9 @@ define i32 @caller_sw_fp(i32 %x) shadowcallstack "frame-pointer"="all" {
 ; RV64-XQCCMP-NEXT:    addiw a0, a0, 1
 ; RV64-XQCCMP-NEXT:    .cfi_def_cfa sp, 16
 ; RV64-XQCCMP-NEXT:    qc.cm.pop {ra, s0}, 16
+; RV64-XQCCMP-NEXT:    .cfi_restore ra
+; RV64-XQCCMP-NEXT:    .cfi_restore s0
+; RV64-XQCCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV64-XQCCMP-NEXT:    ld ra, -8(gp)
 ; RV64-XQCCMP-NEXT:    addi gp, gp, -8
 ; RV64-XQCCMP-NEXT:    .cfi_restore gp
@@ -732,6 +750,8 @@ define i32 @caller_sw_cond(i32 %x) shadowcallstack {
 ; RV32-ZCMP-NEXT:    call callee
 ; RV32-ZCMP-NEXT:    addi a0, a0, 1
 ; RV32-ZCMP-NEXT:    cm.pop {ra}, 16
+; RV32-ZCMP-NEXT:    .cfi_restore ra
+; RV32-ZCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-ZCMP-NEXT:    lw ra, -4(gp)
 ; RV32-ZCMP-NEXT:    addi gp, gp, -4
 ; RV32-ZCMP-NEXT:    .cfi_restore gp
@@ -754,6 +774,8 @@ define i32 @caller_sw_cond(i32 %x) shadowcallstack {
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    call callee
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    addi a0, a0, 1
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    cm.pop {ra}, 16
+; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore ra
+; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    lw ra, -4(gp)
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    addi gp, gp, -4
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore gp
@@ -776,6 +798,8 @@ define i32 @caller_sw_cond(i32 %x) shadowcallstack {
 ; RV32-XQCCMP-NEXT:    call callee
 ; RV32-XQCCMP-NEXT:    addi a0, a0, 1
 ; RV32-XQCCMP-NEXT:    qc.cm.pop {ra}, 16
+; RV32-XQCCMP-NEXT:    .cfi_restore ra
+; RV32-XQCCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-XQCCMP-NEXT:    lw ra, -4(gp)
 ; RV32-XQCCMP-NEXT:    addi gp, gp, -4
 ; RV32-XQCCMP-NEXT:    .cfi_restore gp
@@ -878,6 +902,8 @@ define i32 @caller_sw_cond(i32 %x) shadowcallstack {
 ; RV64-ZCMP-NEXT:    call callee
 ; RV64-ZCMP-NEXT:    addiw a0, a0, 1
 ; RV64-ZCMP-NEXT:    cm.pop {ra}, 16
+; RV64-ZCMP-NEXT:    .cfi_restore ra
+; RV64-ZCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV64-ZCMP-NEXT:    ld ra, -8(gp)
 ; RV64-ZCMP-NEXT:    addi gp, gp, -8
 ; RV64-ZCMP-NEXT:    .cfi_restore gp
@@ -901,6 +927,8 @@ define i32 @caller_sw_cond(i32 %x) shadowcallstack {
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    call callee
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    addiw a0, a0, 1
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    cm.pop {ra}, 16
+; RV64-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore ra
+; RV64-ZCMP-SAVE-RESTORE-NEXT:    .cfi_def_cfa_offset 0
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    ld ra, -8(gp)
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    addi gp, gp, -8
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore gp
@@ -924,6 +952,8 @@ define i32 @caller_sw_cond(i32 %x) shadowcallstack {
 ; RV64-XQCCMP-NEXT:    call callee
 ; RV64-XQCCMP-NEXT:    addiw a0, a0, 1
 ; RV64-XQCCMP-NEXT:    qc.cm.pop {ra}, 16
+; RV64-XQCCMP-NEXT:    .cfi_restore ra
+; RV64-XQCCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV64-XQCCMP-NEXT:    ld ra, -8(gp)
 ; RV64-XQCCMP-NEXT:    addi gp, gp, -8
 ; RV64-XQCCMP-NEXT:    .cfi_restore gp
@@ -1041,6 +1071,9 @@ define i32 @caller_sw_clobber_s11(i32 %x) shadowcallstack {
 ; RV32-ZCMP-NEXT:    nop
 ; RV32-ZCMP-NEXT:    #NO_APP
 ; RV32-ZCMP-NEXT:    cm.pop {ra, s0-s11}, 64
+; RV32-ZCMP-NEXT:    .cfi_restore ra
+; RV32-ZCMP-NEXT:    .cfi_restore s11
+; RV32-ZCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-ZCMP-NEXT:    lw ra, -4(gp)
 ; RV32-ZCMP-NEXT:    addi gp, gp, -4
 ; RV32-ZCMP-NEXT:    .cfi_restore gp
@@ -1062,6 +1095,9 @@ define i32 @caller_sw_clobber_s11(i32 %x) shadowcallstack {
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    nop
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    #NO_APP
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    cm.pop {ra, s0-s11}, 64
+; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore ra
+; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore s11
+; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    lw ra, -4(gp)
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    addi gp, gp, -4
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore gp
@@ -1083,6 +1119,9 @@ define i32 @caller_sw_clobber_s11(i32 %x) shadowcallstack {
 ; RV32-XQCCMP-NEXT:    nop
 ; RV32-XQCCMP-NEXT:    #NO_APP
 ; RV32-XQCCMP-NEXT:    qc.cm.pop {ra, s0-s11}, 64
+; RV32-XQCCMP-NEXT:    .cfi_restore ra
+; RV32-XQCCMP-NEXT:    .cfi_restore s11
+; RV32-XQCCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-XQCCMP-NEXT:    lw ra, -4(gp)
 ; RV32-XQCCMP-NEXT:    addi gp, gp, -4
 ; RV32-XQCCMP-NEXT:    .cfi_restore gp
@@ -1184,6 +1223,9 @@ define i32 @caller_sw_clobber_s11(i32 %x) shadowcallstack {
 ; RV64-ZCMP-NEXT:    nop
 ; RV64-ZCMP-NEXT:    #NO_APP
 ; RV64-ZCMP-NEXT:    cm.pop {ra, s0-s11}, 112
+; RV64-ZCMP-NEXT:    .cfi_restore ra
+; RV64-ZCMP-NEXT:    .cfi_restore s11
+; RV64-ZCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV64-ZCMP-NEXT:    ld ra, -8(gp)
 ; RV64-ZCMP-NEXT:    addi gp, gp, -8
 ; RV64-ZCMP-NEXT:    .cfi_restore gp
@@ -1205,6 +1247,9 @@ define i32 @caller_sw_clobber_s11(i32 %x) shadowcallstack {
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    nop
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    #NO_APP
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    cm.pop {ra, s0-s11}, 112
+; RV64-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore ra
+; RV64-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore s11
+; RV64-ZCMP-SAVE-RESTORE-NEXT:    .cfi_def_cfa_offset 0
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    ld ra, -8(gp)
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    addi gp, gp, -8
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore gp
@@ -1226,6 +1271,9 @@ define i32 @caller_sw_clobber_s11(i32 %x) shadowcallstack {
 ; RV64-XQCCMP-NEXT:    nop
 ; RV64-XQCCMP-NEXT:    #NO_APP
 ; RV64-XQCCMP-NEXT:    qc.cm.pop {ra, s0-s11}, 112
+; RV64-XQCCMP-NEXT:    .cfi_restore ra
+; RV64-XQCCMP-NEXT:    .cfi_restore s11
+; RV64-XQCCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV64-XQCCMP-NEXT:    ld ra, -8(gp)
 ; RV64-XQCCMP-NEXT:    addi gp, gp, -8
 ; RV64-XQCCMP-NEXT:    .cfi_restore gp
@@ -1346,6 +1394,10 @@ define float @caller_sw_float(float %x, float %y, float %z) shadowcallstack {
 ; RV32-ZCMP-NEXT:    cm.mva01s s1, s0
 ; RV32-ZCMP-NEXT:    call __mulsf3
 ; RV32-ZCMP-NEXT:    cm.pop {ra, s0-s1}, 16
+; RV32-ZCMP-NEXT:    .cfi_restore ra
+; RV32-ZCMP-NEXT:    .cfi_restore s0
+; RV32-ZCMP-NEXT:    .cfi_restore s1
+; RV32-ZCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-ZCMP-NEXT:    lw ra, -4(gp)
 ; RV32-ZCMP-NEXT:    addi gp, gp, -4
 ; RV32-ZCMP-NEXT:    .cfi_restore gp
@@ -1367,6 +1419,10 @@ define float @caller_sw_float(float %x, float %y, float %z) shadowcallstack {
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    cm.mva01s s1, s0
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    call __mulsf3
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    cm.pop {ra, s0-s1}, 16
+; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore ra
+; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore s0
+; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore s1
+; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    lw ra, -4(gp)
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    addi gp, gp, -4
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore gp
@@ -1388,6 +1444,10 @@ define float @caller_sw_float(float %x, float %y, float %z) shadowcallstack {
 ; RV32-XQCCMP-NEXT:    qc.cm.mva01s s1, s0
 ; RV32-XQCCMP-NEXT:    call __mulsf3
 ; RV32-XQCCMP-NEXT:    qc.cm.pop {ra, s0-s1}, 16
+; RV32-XQCCMP-NEXT:    .cfi_restore ra
+; RV32-XQCCMP-NEXT:    .cfi_restore s0
+; RV32-XQCCMP-NEXT:    .cfi_restore s1
+; RV32-XQCCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-XQCCMP-NEXT:    lw ra, -4(gp)
 ; RV32-XQCCMP-NEXT:    addi gp, gp, -4
 ; RV32-XQCCMP-NEXT:    .cfi_restore gp
@@ -1501,6 +1561,10 @@ define float @caller_sw_float(float %x, float %y, float %z) shadowcallstack {
 ; RV64-ZCMP-NEXT:    cm.mva01s s1, s0
 ; RV64-ZCMP-NEXT:    call __mulsf3
 ; RV64-ZCMP-NEXT:    cm.pop {ra, s0-s1}, 32
+; RV64-ZCMP-NEXT:    .cfi_restore ra
+; RV64-ZCMP-NEXT:    .cfi_restore s0
+; RV64-ZCMP-NEXT:    .cfi_restore s1
+; RV64-ZCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV64-ZCMP-NEXT:    ld ra, -8(gp)
 ; RV64-ZCMP-NEXT:    addi gp, gp, -8
 ; RV64-ZCMP-NEXT:    .cfi_restore gp
@@ -1522,6 +1586,10 @@ define float @caller_sw_float(float %x, float %y, float %z) shadowcallstack {
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    cm.mva01s s1, s0
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    call __mulsf3
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    cm.pop {ra, s0-s1}, 32
+; RV64-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore ra
+; RV64-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore s0
+; RV64-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore s1
+; RV64-ZCMP-SAVE-RESTORE-NEXT:    .cfi_def_cfa_offset 0
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    ld ra, -8(gp)
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    addi gp, gp, -8
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore gp
@@ -1543,6 +1611,10 @@ define float @caller_sw_float(float %x, float %y, float %z) shadowcallstack {
 ; RV64-XQCCMP-NEXT:    qc.cm.mva01s s1, s0
 ; RV64-XQCCMP-NEXT:    call __mulsf3
 ; RV64-XQCCMP-NEXT:    qc.cm.pop {ra, s0-s1}, 32
+; RV64-XQCCMP-NEXT:    .cfi_restore ra
+; RV64-XQCCMP-NEXT:    .cfi_restore s0
+; RV64-XQCCMP-NEXT:    .cfi_restore s1
+; RV64-XQCCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV64-XQCCMP-NEXT:    ld ra, -8(gp)
 ; RV64-XQCCMP-NEXT:    addi gp, gp, -8
 ; RV64-XQCCMP-NEXT:    .cfi_restore gp
@@ -1615,6 +1687,8 @@ define i32 @caller_hw(i32 %x) "hw-shadow-stack" {
 ; RV32-ZCMP-NEXT:    call callee
 ; RV32-ZCMP-NEXT:    addi a0, a0, 1
 ; RV32-ZCMP-NEXT:    cm.pop {ra}, 16
+; RV32-ZCMP-NEXT:    .cfi_restore ra
+; RV32-ZCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-ZCMP-NEXT:    sspopchk ra
 ; RV32-ZCMP-NEXT:    ret
 ;
@@ -1628,6 +1702,8 @@ define i32 @caller_hw(i32 %x) "hw-shadow-stack" {
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    call callee
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    addi a0, a0, 1
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    cm.pop {ra}, 16
+; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore ra
+; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    sspopchk ra
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    ret
 ;
@@ -1641,6 +1717,8 @@ define i32 @caller_hw(i32 %x) "hw-shadow-stack" {
 ; RV32-XQCCMP-NEXT:    call callee
 ; RV32-XQCCMP-NEXT:    addi a0, a0, 1
 ; RV32-XQCCMP-NEXT:    qc.cm.pop {ra}, 16
+; RV32-XQCCMP-NEXT:    .cfi_restore ra
+; RV32-XQCCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-XQCCMP-NEXT:    sspopchk ra
 ; RV32-XQCCMP-NEXT:    ret
 ;
@@ -1703,6 +1781,8 @@ define i32 @caller_hw(i32 %x) "hw-shadow-stack" {
 ; RV64-ZCMP-NEXT:    call callee
 ; RV64-ZCMP-NEXT:    addiw a0, a0, 1
 ; RV64-ZCMP-NEXT:    cm.pop {ra}, 16
+; RV64-ZCMP-NEXT:    .cfi_restore ra
+; RV64-ZCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV64-ZCMP-NEXT:    sspopchk ra
 ; RV64-ZCMP-NEXT:    ret
 ;
@@ -1716,6 +1796,8 @@ define i32 @caller_hw(i32 %x) "hw-shadow-stack" {
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    call callee
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    addiw a0, a0, 1
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    cm.pop {ra}, 16
+; RV64-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore ra
+; RV64-ZCMP-SAVE-RESTORE-NEXT:    .cfi_def_cfa_offset 0
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    sspopchk ra
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    ret
 ;
@@ -1729,6 +1811,8 @@ define i32 @caller_hw(i32 %x) "hw-shadow-stack" {
 ; RV64-XQCCMP-NEXT:    call callee
 ; RV64-XQCCMP-NEXT:    addiw a0, a0, 1
 ; RV64-XQCCMP-NEXT:    qc.cm.pop {ra}, 16
+; RV64-XQCCMP-NEXT:    .cfi_restore ra
+; RV64-XQCCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV64-XQCCMP-NEXT:    sspopchk ra
 ; RV64-XQCCMP-NEXT:    ret
   %sub = sub nsw i32 0, %x
@@ -1930,6 +2014,9 @@ define i32 @caller_hw_fp(i32 %x) "hw-shadow-stack" "frame-pointer"="all" {
 ; RV32-XQCCMP-NEXT:    addi a0, a0, 1
 ; RV32-XQCCMP-NEXT:    .cfi_def_cfa sp, 16
 ; RV32-XQCCMP-NEXT:    qc.cm.pop {ra, s0}, 16
+; RV32-XQCCMP-NEXT:    .cfi_restore ra
+; RV32-XQCCMP-NEXT:    .cfi_restore s0
+; RV32-XQCCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-XQCCMP-NEXT:    sspopchk ra
 ; RV32-XQCCMP-NEXT:    ret
 ;
@@ -2060,6 +2147,9 @@ define i32 @caller_hw_fp(i32 %x) "hw-shadow-stack" "frame-pointer"="all" {
 ; RV64-XQCCMP-NEXT:    addiw a0, a0, 1
 ; RV64-XQCCMP-NEXT:    .cfi_def_cfa sp, 16
 ; RV64-XQCCMP-NEXT:    qc.cm.pop {ra, s0}, 16
+; RV64-XQCCMP-NEXT:    .cfi_restore ra
+; RV64-XQCCMP-NEXT:    .cfi_restore s0
+; RV64-XQCCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV64-XQCCMP-NEXT:    sspopchk ra
 ; RV64-XQCCMP-NEXT:    ret
   %sub = sub nsw i32 0, %x
@@ -2146,6 +2236,8 @@ define i32 @caller_hw_cond(i32 %x) "hw-shadow-stack" {
 ; RV32-ZCMP-NEXT:    call callee
 ; RV32-ZCMP-NEXT:    addi a0, a0, 1
 ; RV32-ZCMP-NEXT:    cm.pop {ra}, 16
+; RV32-ZCMP-NEXT:    .cfi_restore ra
+; RV32-ZCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-ZCMP-NEXT:    sspopchk ra
 ; RV32-ZCMP-NEXT:    ret
 ; RV32-ZCMP-NEXT:  .LBB9_2: # %return
@@ -2164,6 +2256,8 @@ define i32 @caller_hw_cond(i32 %x) "hw-shadow-stack" {
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    call callee
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    addi a0, a0, 1
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    cm.pop {ra}, 16
+; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore ra
+; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    sspopchk ra
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    ret
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:  .LBB9_2: # %return
@@ -2182,6 +2276,8 @@ define i32 @caller_hw_cond(i32 %x) "hw-shadow-stack" {
 ; RV32-XQCCMP-NEXT:    call callee
 ; RV32-XQCCMP-NEXT:    addi a0, a0, 1
 ; RV32-XQCCMP-NEXT:    qc.cm.pop {ra}, 16
+; RV32-XQCCMP-NEXT:    .cfi_restore ra
+; RV32-XQCCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-XQCCMP-NEXT:    sspopchk ra
 ; RV32-XQCCMP-NEXT:    ret
 ; RV32-XQCCMP-NEXT:  .LBB9_2: # %return
@@ -2268,6 +2364,8 @@ define i32 @caller_hw_cond(i32 %x) "hw-shadow-stack" {
 ; RV64-ZCMP-NEXT:    call callee
 ; RV64-ZCMP-NEXT:    addiw a0, a0, 1
 ; RV64-ZCMP-NEXT:    cm.pop {ra}, 16
+; RV64-ZCMP-NEXT:    .cfi_restore ra
+; RV64-ZCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV64-ZCMP-NEXT:    sspopchk ra
 ; RV64-ZCMP-NEXT:    ret
 ; RV64-ZCMP-NEXT:  .LBB9_2: # %return
@@ -2287,6 +2385,8 @@ define i32 @caller_hw_cond(i32 %x) "hw-shadow-stack" {
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    call callee
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    addiw a0, a0, 1
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    cm.pop {ra}, 16
+; RV64-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore ra
+; RV64-ZCMP-SAVE-RESTORE-NEXT:    .cfi_def_cfa_offset 0
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    sspopchk ra
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    ret
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:  .LBB9_2: # %return
@@ -2306,6 +2406,8 @@ define i32 @caller_hw_cond(i32 %x) "hw-shadow-stack" {
 ; RV64-XQCCMP-NEXT:    call callee
 ; RV64-XQCCMP-NEXT:    addiw a0, a0, 1
 ; RV64-XQCCMP-NEXT:    qc.cm.pop {ra}, 16
+; RV64-XQCCMP-NEXT:    .cfi_restore ra
+; RV64-XQCCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV64-XQCCMP-NEXT:    sspopchk ra
 ; RV64-XQCCMP-NEXT:    ret
 ; RV64-XQCCMP-NEXT:  .LBB9_2: # %return
@@ -2407,6 +2509,9 @@ define i32 @caller_hw_clobber_s11(i32 %x) "hw-shadow-stack" {
 ; RV32-ZCMP-NEXT:    nop
 ; RV32-ZCMP-NEXT:    #NO_APP
 ; RV32-ZCMP-NEXT:    cm.pop {ra, s0-s11}, 64
+; RV32-ZCMP-NEXT:    .cfi_restore ra
+; RV32-ZCMP-NEXT:    .cfi_restore s11
+; RV32-ZCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-ZCMP-NEXT:    sspopchk ra
 ; RV32-ZCMP-NEXT:    ret
 ;
@@ -2424,6 +2529,9 @@ define i32 @caller_hw_clobber_s11(i32 %x) "hw-shadow-stack" {
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    nop
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    #NO_APP
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    cm.pop {ra, s0-s11}, 64
+; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore ra
+; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore s11
+; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    sspopchk ra
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    ret
 ;
@@ -2441,6 +2549,9 @@ define i32 @caller_hw_clobber_s11(i32 %x) "hw-shadow-stack" {
 ; RV32-XQCCMP-NEXT:    nop
 ; RV32-XQCCMP-NEXT:    #NO_APP
 ; RV32-XQCCMP-NEXT:    qc.cm.pop {ra, s0-s11}, 64
+; RV32-XQCCMP-NEXT:    .cfi_restore ra
+; RV32-XQCCMP-NEXT:    .cfi_restore s11
+; RV32-XQCCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-XQCCMP-NEXT:    sspopchk ra
 ; RV32-XQCCMP-NEXT:    ret
 ;
@@ -2526,6 +2637,9 @@ define i32 @caller_hw_clobber_s11(i32 %x) "hw-shadow-stack" {
 ; RV64-ZCMP-NEXT:    nop
 ; RV64-ZCMP-NEXT:    #NO_APP
 ; RV64-ZCMP-NEXT:    cm.pop {ra, s0-s11}, 112
+; RV64-ZCMP-NEXT:    .cfi_restore ra
+; RV64-ZCMP-NEXT:    .cfi_restore s11
+; RV64-ZCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV64-ZCMP-NEXT:    sspopchk ra
 ; RV64-ZCMP-NEXT:    ret
 ;
@@ -2543,6 +2657,9 @@ define i32 @caller_hw_clobber_s11(i32 %x) "hw-shadow-stack" {
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    nop
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    #NO_APP
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    cm.pop {ra, s0-s11}, 112
+; RV64-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore ra
+; RV64-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore s11
+; RV64-ZCMP-SAVE-RESTORE-NEXT:    .cfi_def_cfa_offset 0
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    sspopchk ra
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    ret
 ;
@@ -2560,6 +2677,9 @@ define i32 @caller_hw_clobber_s11(i32 %x) "hw-shadow-stack" {
 ; RV64-XQCCMP-NEXT:    nop
 ; RV64-XQCCMP-NEXT:    #NO_APP
 ; RV64-XQCCMP-NEXT:    qc.cm.pop {ra, s0-s11}, 112
+; RV64-XQCCMP-NEXT:    .cfi_restore ra
+; RV64-XQCCMP-NEXT:    .cfi_restore s11
+; RV64-XQCCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV64-XQCCMP-NEXT:    sspopchk ra
 ; RV64-XQCCMP-NEXT:    ret
   %sub = sub nsw i32 0, %x
@@ -2664,6 +2784,10 @@ define float @caller_hw_float(float %x, float %y, float %z) "hw-shadow-stack" {
 ; RV32-ZCMP-NEXT:    cm.mva01s s1, s0
 ; RV32-ZCMP-NEXT:    call __mulsf3
 ; RV32-ZCMP-NEXT:    cm.pop {ra, s0-s1}, 16
+; RV32-ZCMP-NEXT:    .cfi_restore ra
+; RV32-ZCMP-NEXT:    .cfi_restore s0
+; RV32-ZCMP-NEXT:    .cfi_restore s1
+; RV32-ZCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-ZCMP-NEXT:    sspopchk ra
 ; RV32-ZCMP-NEXT:    ret
 ;
@@ -2681,6 +2805,10 @@ define float @caller_hw_float(float %x, float %y, float %z) "hw-shadow-stack" {
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    cm.mva01s s1, s0
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    call __mulsf3
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    cm.pop {ra, s0-s1}, 16
+; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore ra
+; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore s0
+; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore s1
+; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    sspopchk ra
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    ret
 ;
@@ -2698,6 +2826,10 @@ define float @caller_hw_float(float %x, float %y, float %z) "hw-shadow-stack" {
 ; RV32-XQCCMP-NEXT:    qc.cm.mva01s s1, s0
 ; RV32-XQCCMP-NEXT:    call __mulsf3
 ; RV32-XQCCMP-NEXT:    qc.cm.pop {ra, s0-s1}, 16
+; RV32-XQCCMP-NEXT:    .cfi_restore ra
+; RV32-XQCCMP-NEXT:    .cfi_restore s0
+; RV32-XQCCMP-NEXT:    .cfi_restore s1
+; RV32-XQCCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-XQCCMP-NEXT:    sspopchk ra
 ; RV32-XQCCMP-NEXT:    ret
 ;
@@ -2795,6 +2927,10 @@ define float @caller_hw_float(float %x, float %y, float %z) "hw-shadow-stack" {
 ; RV64-ZCMP-NEXT:    cm.mva01s s1, s0
 ; RV64-ZCMP-NEXT:    call __mulsf3
 ; RV64-ZCMP-NEXT:    cm.pop {ra, s0-s1}, 32
+; RV64-ZCMP-NEXT:    .cfi_restore ra
+; RV64-ZCMP-NEXT:    .cfi_restore s0
+; RV64-ZCMP-NEXT:    .cfi_restore s1
+; RV64-ZCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV64-ZCMP-NEXT:    sspopchk ra
 ; RV64-ZCMP-NEXT:    ret
 ;
@@ -2812,6 +2948,10 @@ define float @caller_hw_float(float %x, float %y, float %z) "hw-shadow-stack" {
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    cm.mva01s s1, s0
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    call __mulsf3
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    cm.pop {ra, s0-s1}, 32
+; RV64-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore ra
+; RV64-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore s0
+; RV64-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore s1
+; RV64-ZCMP-SAVE-RESTORE-NEXT:    .cfi_def_cfa_offset 0
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    sspopchk ra
 ; RV64-ZCMP-SAVE-RESTORE-NEXT:    ret
 ;
@@ -2829,6 +2969,10 @@ define float @caller_hw_float(float %x, float %y, float %z) "hw-shadow-stack" {
 ; RV64-XQCCMP-NEXT:    qc.cm.mva01s s1, s0
 ; RV64-XQCCMP-NEXT:    call __mulsf3
 ; RV64-XQCCMP-NEXT:    qc.cm.pop {ra, s0-s1}, 32
+; RV64-XQCCMP-NEXT:    .cfi_restore ra
+; RV64-XQCCMP-NEXT:    .cfi_restore s0
+; RV64-XQCCMP-NEXT:    .cfi_restore s1
+; RV64-XQCCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV64-XQCCMP-NEXT:    sspopchk ra
 ; RV64-XQCCMP-NEXT:    ret
   %a = call float @callee_float(float %x)

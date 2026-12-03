@@ -95,6 +95,7 @@ set(supported_sources
   pseudo-unit.cpp
   ragged.cpp
   reduction.cpp
+  reduce.cpp
   stat.cpp
   stl-overrides.cpp
   stop.cpp

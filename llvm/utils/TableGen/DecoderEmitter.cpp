@@ -102,12 +102,6 @@ static cl::opt<bool> IgnoreNonDecodableOperands(
         "Do not issue an error if an operand cannot be decoded automatically."),
     cl::init(false), cl::cat(DisassemblerEmitterCat));
 
-static cl::opt<bool> IgnoreFullyDefinedOperands(
-    "ignore-fully-defined-operands",
-    cl::desc(
-        "Do not automatically decode operands with no '?' in their encoding."),
-    cl::init(false), cl::cat(DisassemblerEmitterCat));
-
 STATISTIC(NumEncodings, "Number of encodings considered");
 STATISTIC(NumEncodingsLackingDisasm,
           "Number of encodings without disassembler info");
@@ -702,9 +696,6 @@ static void emitBinaryParser(raw_ostream &OS, indent Indent,
   }
 
   if (OpInfo.Fields.empty()) {
-    // Only a constant part. The old behavior is to not decode this operand.
-    if (IgnoreFullyDefinedOperands)
-      return;
     // Initialize `tmp` with the constant part.
     OS << Indent << "tmp = " << format_hex(*OpInfo.InitValue, 0) << ";\n";
   } else if (OpInfo.Fields.size() == 1 && !OpInfo.InitValue.value_or(0)) {

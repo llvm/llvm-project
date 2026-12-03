@@ -334,6 +334,37 @@ ConstRecordAttr::verify(function_ref<InFlightDiagnostic()> emitError,
 }
 
 //===----------------------------------------------------------------------===//
+// LoopHintAttr definitions
+//===----------------------------------------------------------------------===//
+
+LogicalResult LoopHintAttr::verify(
+    function_ref<InFlightDiagnostic()> emitError, mlir::UnitAttr mustProgress,
+    mlir::BoolAttr vectorizeEnable, uint32_t vectorizeWidth,
+    mlir::BoolAttr vectorizeScalable, mlir::BoolAttr vectorizePredicate,
+    uint32_t interleaveCount, std::optional<cir::LoopUnrollMode> unroll,
+    uint32_t unrollCount, std::optional<cir::LoopUnrollMode> unrollAndJam,
+    uint32_t unrollAndJamCount, mlir::BoolAttr distribute,
+    mlir::UnitAttr pipelineDisabled, uint32_t pipelineInitiationInterval,
+    mlir::UnitAttr licmDisabled, mlir::UnitAttr parallel, uint32_t codeAlign,
+    mlir::UnitAttr vectorized, mlir::Attribute unrollAndJamInner) {
+  if (!unrollAndJamInner)
+    return success();
+
+  auto inner = mlir::dyn_cast<LoopHintAttr>(unrollAndJamInner);
+  if (!inner)
+    return emitError() << "'unroll_and_jam_inner' must be a '#cir.loop_hint'";
+
+  if (!unrollAndJam && !unrollAndJamCount)
+    return emitError() << "'unroll_and_jam_inner' requires the loop to be "
+                          "unrolled and jammed";
+
+  if (inner.getUnrollAndJamInner())
+    return emitError() << "'unroll_and_jam_inner' can't have its own "
+                          "'unroll_and_jam_inner'";
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
 // OptInfoAttr definitions
 //===----------------------------------------------------------------------===//
 
@@ -1233,4 +1264,68 @@ RecordLayoutAttr cir::getRecordLayout(mlir::ModuleOp mod,
   RecordLayoutAttr attr = tryGetRecordLayout(mod, name);
   assert(attr && "record layout entry missing for named record");
   return attr;
+}
+
+//===----------------------------------------------------------------------===//
+// TBAA attributes
+//===----------------------------------------------------------------------===//
+
+bool TBAATypeDescriptorAttr::classof(mlir::Attribute attr) {
+  return mlir::isa<TBAAOmnipotentCharAttr, TBAAScalarAttr, TBAAStructAttr>(
+      attr);
+}
+
+LogicalResult
+TBAAStructAttr::verify(function_ref<InFlightDiagnostic()> emitError,
+                       llvm::StringRef id, ArrayRef<TBAAMemberAttr> members) {
+  if (!llvm::is_sorted(members, [](TBAAMemberAttr a, TBAAMemberAttr b) {
+        return a.getOffset() < b.getOffset();
+      }))
+    return emitError() << "expected the member offsets of TBAA struct '" << id
+                       << "' to be non-decreasing";
+  return success();
+}
+
+LogicalResult TBAATagAttr::verify(function_ref<InFlightDiagnostic()> emitError,
+                                  TBAATypeDescriptorAttr base,
+                                  TBAATypeDescriptorAttr access,
+                                  uint64_t offset) {
+  if (!mlir::isa<TBAAOmnipotentCharAttr, TBAAScalarAttr>(access))
+    return emitError() << "expected the access type to be a scalar TBAA type "
+                          "descriptor";
+  if (!mlir::isa<TBAAStructAttr>(base) && (base != access || offset != 0))
+    return emitError() << "expected a non-struct base to match the access "
+                          "type at offset zero";
+
+  // Walk the access path like the LLVM TBAA verifier; the access type must be
+  // on it.
+  TBAATypeDescriptorAttr node = base;
+  uint64_t remaining = offset;
+  while (auto record = mlir::dyn_cast<TBAAStructAttr>(node)) {
+    ArrayRef<TBAAMemberAttr> members = record.getMembers();
+    auto it = llvm::upper_bound(members, remaining,
+                                [](uint64_t off, TBAAMemberAttr member) {
+                                  return off < member.getOffset();
+                                });
+    if (it == members.begin())
+      return emitError() << "TBAA struct '" << record.getId()
+                         << "' has no member at offset " << remaining;
+    --it;
+    remaining -= it->getOffset();
+    node = it->getTypeDesc();
+  }
+  if (remaining != 0)
+    return emitError() << "TBAA access offset " << offset
+                       << " does not point at the start of a scalar member";
+  while (node != access) {
+    auto scalar = mlir::dyn_cast<TBAAScalarAttr>(node);
+    if (!scalar)
+      return emitError() << "TBAA access type is not on the access path of "
+                            "the base type at offset "
+                         << offset;
+    node = scalar.getParent()
+               ? TBAATypeDescriptorAttr(scalar.getParent())
+               : TBAAOmnipotentCharAttr::get(scalar.getContext());
+  }
+  return success();
 }

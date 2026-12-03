@@ -111,7 +111,6 @@ public:
   InstructionCost
   getIntImmCostIntrin(Intrinsic::ID IID, unsigned Idx, const APInt &Imm,
                       Type *Ty, TTI::TargetCostKind CostKind) const override;
-  TTI::PopcntSupportKind getPopcntSupport(unsigned TyWidth) const override;
 
   /// @}
 
@@ -133,6 +132,12 @@ public:
     }
     return 31;
   }
+
+  /// Gets the cost for a histogram operation, consisting of at least one
+  /// set of gather + histcnt + scatter instructions.
+  InstructionCost getHistogramCost(const AArch64Subtarget *ST,
+                                   const IntrinsicCostAttributes &ICA,
+                                   TTI::TargetCostKind CostKind) const;
 
   InstructionCost
   getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
@@ -216,6 +221,12 @@ public:
                      TTI::VectorInstrContext VIC =
                          TTI::VectorInstrContext::None) const override;
 
+  TargetTransformInfo::VectorInstrContext getBuildVectorContextHint(
+      ArrayRef<int> Mask, ArrayRef<Value *> Scalars,
+      function_ref<
+          bool(SmallVectorImpl<TargetTransformInfo::BuildVectorUseOp> &)>
+          GatherUseOps) const override;
+
   /// \param ScalarUserAndIdx encodes the information about extracts from a
   /// vector with 'Scalar' being the value being extracted,'User' being the user
   /// of the extract(nullptr if user is not known before vectorization) and
@@ -253,8 +264,9 @@ public:
       unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind,
       TTI::OperandValueInfo Op1Info = {TTI::OK_AnyValue, TTI::OP_None},
       TTI::OperandValueInfo Op2Info = {TTI::OK_AnyValue, TTI::OP_None},
-      ArrayRef<const Value *> Args = {},
-      const Instruction *CtxI = nullptr) const override;
+      ArrayRef<const Value *> Args = {}, const Instruction *CtxI = nullptr,
+      const TargetLibraryInfo *TLibInfo = nullptr,
+      ArrayRef<const Value *> Scalars = {}) const override;
 
   InstructionCost
   getAddressComputationCost(Type *PtrTy, ScalarEvolution *SE, const SCEV *Ptr,

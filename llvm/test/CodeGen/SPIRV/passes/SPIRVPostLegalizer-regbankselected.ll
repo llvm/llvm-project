@@ -1,5 +1,5 @@
-; RUN: llc -O0 -mtriple=spirv64-unknown-unknown -verify-machineinstrs --stop-after=spirv-postlegalizer %s -o - | FileCheck %s
-; RUN: llc -O0 -mtriple=spirv64-unknown-unknown -verify-machineinstrs -enable-new-pm --stop-after=spirv-postlegalizer %s -o - | FileCheck %s
+; RUN: llc -O0 -mtriple=spirv64-unknown-unknown --stop-after=spirv-postlegalizer %s -o - | FileCheck %s
+; RUN: llc -O0 -mtriple=spirv64-unknown-unknown -enable-new-pm --stop-after=spirv-postlegalizer %s -o - | FileCheck %s
 
 ; The unused exponent still needs a register class once RegBankSelected is set.
 

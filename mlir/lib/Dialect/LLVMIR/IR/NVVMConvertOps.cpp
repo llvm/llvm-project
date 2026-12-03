@@ -1227,10 +1227,9 @@ NVVM::IDArgPair ConvertS2F6x2ToBF16x2Op::getIntrinsicIDAndArgs(
   return {ids[idx], std::move(args)};
 }
 
-NVVM::IDArgPair
-ConvertF32x2ToF16x2Op::getIntrinsicIDAndArgs(NVVM::ConvertF32x2ToF16x2Op &op,
-                                             LLVM::ModuleTranslation &mt,
-                                             llvm::IRBuilderBase &builder) {
+NVVM::IDArgPair ConvertF32x2ToF16x2Op::getIntrinsicIDAndArgs(
+    Operation &op, LLVM::ModuleTranslation &mt, llvm::IRBuilderBase &builder) {
+  auto thisOp = cast<NVVM::ConvertF32x2ToF16x2Op>(op);
   static constexpr llvm::Intrinsic::ID rndRNIds[] = {
       llvm::Intrinsic::nvvm_ff2f16x2_rn,
       llvm::Intrinsic::nvvm_ff2f16x2_rn_relu,
@@ -1250,23 +1249,23 @@ ConvertF32x2ToF16x2Op::getIntrinsicIDAndArgs(NVVM::ConvertF32x2ToF16x2Op &op,
       llvm::Intrinsic::nvvm_ff2f16x2_rs_relu_satfinite,
   };
 
-  unsigned hasRelu = op.getRelu() ? 1 : 0;
+  unsigned hasRelu = thisOp.getRelu() ? 1 : 0;
   unsigned hasSatFinite =
-      (op.getSat() == NVVM::SaturationMode::SATFINITE) ? 1 : 0;
+      (thisOp.getSat() == NVVM::SaturationMode::SATFINITE) ? 1 : 0;
   // idx: bit-0 - relu
   //      bit-1 - satfinite
   unsigned idx = (hasSatFinite << 1) | hasRelu;
 
   llvm::SmallVector<llvm::Value *> args;
-  args.push_back(mt.lookupValue(op.getSrcHi()));
-  args.push_back(mt.lookupValue(op.getSrcLo()));
-  if (op.getRandomBits())
-    args.push_back(mt.lookupValue(op.getRandomBits()));
+  args.push_back(mt.lookupValue(thisOp.getSrcHi()));
+  args.push_back(mt.lookupValue(thisOp.getSrcLo()));
+  if (thisOp.getRandomBits())
+    args.push_back(mt.lookupValue(thisOp.getRandomBits()));
 
-  if (op.getRnd() != FPRoundingMode::RS)
-    args.push_back(builder.getInt1(op.getPzo()));
+  if (thisOp.getRnd() != FPRoundingMode::RS)
+    args.push_back(builder.getInt1(thisOp.getPzo()));
 
-  switch (op.getRnd()) {
+  switch (thisOp.getRnd()) {
   case FPRoundingMode::RN:
     return {rndRNIds[idx], std::move(args)};
   case FPRoundingMode::RZ:
@@ -1278,10 +1277,9 @@ ConvertF32x2ToF16x2Op::getIntrinsicIDAndArgs(NVVM::ConvertF32x2ToF16x2Op &op,
   }
 }
 
-NVVM::IDArgPair
-ConvertF32x2ToBF16x2Op::getIntrinsicIDAndArgs(NVVM::ConvertF32x2ToBF16x2Op &op,
-                                              LLVM::ModuleTranslation &mt,
-                                              llvm::IRBuilderBase &builder) {
+NVVM::IDArgPair ConvertF32x2ToBF16x2Op::getIntrinsicIDAndArgs(
+    Operation &op, LLVM::ModuleTranslation &mt, llvm::IRBuilderBase &builder) {
+  auto thisOp = cast<NVVM::ConvertF32x2ToBF16x2Op>(op);
   static constexpr llvm::Intrinsic::ID rndRNIds[] = {
       llvm::Intrinsic::nvvm_ff2bf16x2_rn,
       llvm::Intrinsic::nvvm_ff2bf16x2_rn_relu,
@@ -1301,23 +1299,23 @@ ConvertF32x2ToBF16x2Op::getIntrinsicIDAndArgs(NVVM::ConvertF32x2ToBF16x2Op &op,
       llvm::Intrinsic::nvvm_ff2bf16x2_rs_relu_satfinite,
   };
 
-  unsigned hasRelu = op.getRelu() ? 1 : 0;
+  unsigned hasRelu = thisOp.getRelu() ? 1 : 0;
   unsigned hasSatFinite =
-      (op.getSat() == NVVM::SaturationMode::SATFINITE) ? 1 : 0;
+      (thisOp.getSat() == NVVM::SaturationMode::SATFINITE) ? 1 : 0;
   // idx: bit-0 - relu
   //      bit-1 - satfinite
   unsigned idx = (hasSatFinite << 1) | hasRelu;
 
   llvm::SmallVector<llvm::Value *> args;
-  args.push_back(mt.lookupValue(op.getSrcHi()));
-  args.push_back(mt.lookupValue(op.getSrcLo()));
-  if (op.getRandomBits())
-    args.push_back(mt.lookupValue(op.getRandomBits()));
+  args.push_back(mt.lookupValue(thisOp.getSrcHi()));
+  args.push_back(mt.lookupValue(thisOp.getSrcLo()));
+  if (thisOp.getRandomBits())
+    args.push_back(mt.lookupValue(thisOp.getRandomBits()));
 
-  if (op.getRnd() != FPRoundingMode::RS)
-    args.push_back(builder.getInt1(op.getPzo()));
+  if (thisOp.getRnd() != FPRoundingMode::RS)
+    args.push_back(builder.getInt1(thisOp.getPzo()));
 
-  switch (op.getRnd()) {
+  switch (thisOp.getRnd()) {
   case FPRoundingMode::RN:
     return {rndRNIds[idx], std::move(args)};
   case FPRoundingMode::RZ:

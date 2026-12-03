@@ -862,8 +862,14 @@ static RValue tryEmitFPMathIntrinsic(CIRGenFunction &cgf, const CallExpr *e,
   case Builtin::BI__builtin_exp10f16:
   case Builtin::BI__builtin_exp10l:
   case Builtin::BI__builtin_exp10f128:
-  case Builtin::BI__builtin_elementwise_exp10:
-    return emitUnaryMaybeConstrainedFPBuiltin<cir::Exp10Op>(cgf, *e);
+  case Builtin::BI__builtin_elementwise_exp10: {
+    // LLVM has no constrained exp10 intrinsic, so a constrained FP environment
+    // falls back to the library call, as in classic codegen.
+    CIRGenFunction::CIRGenFPOptionsRAII fpOptsRAII(cgf, e);
+    if (cgf.getBuilder().getIsFPConstrained())
+      break;
+    return emitUnaryFPBuiltin<cir::Exp10Op>(cgf, *e);
+  }
   case Builtin::BIfabs:
   case Builtin::BIfabsf:
   case Builtin::BIfabsl:
@@ -2307,6 +2313,17 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
   case Builtin::BI__builtin_masked_store:
   case Builtin::BI__builtin_masked_compress_store:
   case Builtin::BI__builtin_masked_scatter:
+  case Builtin::BIcoop_mat_load:
+  case Builtin::BIcoop_mat_store:
+  case Builtin::BIcoop_mat_mulAdd:
+  case Builtin::BIcoop_mat_binary_add:
+  case Builtin::BIcoop_mat_binary_sub:
+  case Builtin::BIcoop_mat_binary_mul:
+  case Builtin::BIcoop_mat_binary_div:
+  case Builtin::BIcoop_mat_scalar_mul:
+  case Builtin::BIcoop_mat_scalar_neg:
+  case Builtin::BIcoop_mat_init:
+  case Builtin::BIcoop_mat_length:
     return errorBuiltinNYI(*this, e, builtinID);
   case Builtin::BI__builtin_isinf_sign: {
     CIRGenFunction::CIRGenFPOptionsRAII FPOptsRAII(*this, e);
@@ -3460,7 +3477,6 @@ emitTargetArchBuiltinExpr(CIRGenFunction *cgf, unsigned builtinID,
   case llvm::Triple::ppcle:
   case llvm::Triple::ppc64:
   case llvm::Triple::ppc64le:
-  case llvm::Triple::r600:
     // These are actually NYI, but that will be reported by emitBuiltinExpr.
     // At this point, we don't even know that the builtin is target-specific.
     return std::nullopt;
@@ -3618,9 +3634,10 @@ mlir::Value CIRGenFunction::emitBuiltinObjectSize(const Expr *e, unsigned type,
         assert(declIter != localDeclMap.end());
         Address addr = declIter->second;
 
-        return emitLoadOfScalar(addr, /*volatile=*/false,
-                                getContext().getSizeType(), e->getBeginLoc(),
-                                LValueBaseInfo(AlignmentSource::Decl));
+        return emitLoadOfScalar(
+            addr, /*volatile=*/false, getContext().getSizeType(),
+            e->getBeginLoc(), LValueBaseInfo(AlignmentSource::Decl),
+            cgm.getTBAAAccessInfo(getContext().getSizeType()));
       }
     }
   }

@@ -465,7 +465,7 @@ define float @test_constant_fold_frexp_mant_f32_max_num() nounwind {
 ; CHECK-LABEL: @test_constant_fold_frexp_mant_f32_max_num(
 ; CHECK-NEXT:    ret float f0x3F7FFFFF
 ;
-  %val = call float @llvm.amdgcn.frexp.mant.f32(float 0x47EFFFFFE0000000)
+  %val = call float @llvm.amdgcn.frexp.mant.f32(float f0x7F7FFFFF)
   ret float %val
 }
 
@@ -481,7 +481,7 @@ define float @test_constant_fold_frexp_mant_f32_min_num() nounwind {
 ; CHECK-LABEL: @test_constant_fold_frexp_mant_f32_min_num(
 ; CHECK-NEXT:    ret float 5.000000e-01
 ;
-  %val = call float @llvm.amdgcn.frexp.mant.f32(float 0x36A0000000000000)
+  %val = call float @llvm.amdgcn.frexp.mant.f32(float f0x00000001)
   ret float %val
 }
 
@@ -657,7 +657,7 @@ define i32 @test_constant_fold_frexp_exp_f32_max_num() nounwind {
 ; CHECK-LABEL: @test_constant_fold_frexp_exp_f32_max_num(
 ; CHECK-NEXT:    ret i32 128
 ;
-  %val = call i32 @llvm.amdgcn.frexp.exp.f32(float 0x47EFFFFFE0000000)
+  %val = call i32 @llvm.amdgcn.frexp.exp.f32(float f0x7F7FFFFF)
   ret i32 %val
 }
 
@@ -673,7 +673,7 @@ define i32 @test_constant_fold_frexp_exp_f32_min_num() nounwind {
 ; CHECK-LABEL: @test_constant_fold_frexp_exp_f32_min_num(
 ; CHECK-NEXT:    ret i32 -148
 ;
-  %val = call i32 @llvm.amdgcn.frexp.exp.f32(float 0x36A0000000000000)
+  %val = call i32 @llvm.amdgcn.frexp.exp.f32(float f0x00000001)
   ret i32 %val
 }
 
@@ -5449,7 +5449,7 @@ define float @test_constant_fold_log_f32_subnormal() {
 ; CHECK-LABEL: @test_constant_fold_log_f32_subnormal(
 ; CHECK-NEXT:    ret float -inf
 ;
-  %val = call float @llvm.amdgcn.log.f32(float 0x380FFFFFC0000000)
+  %val = call float @llvm.amdgcn.log.f32(float f0x007FFFFF)
   ret float %val
 }
 
@@ -5457,7 +5457,7 @@ define float @test_constant_fold_log_f32_negsubnormal() {
 ; CHECK-LABEL: @test_constant_fold_log_f32_negsubnormal(
 ; CHECK-NEXT:    ret float -inf
 ;
-  %val = call float @llvm.amdgcn.log.f32(float 0xB80FFFFFC0000000)
+  %val = call float @llvm.amdgcn.log.f32(float f0x807FFFFF)
   ret float %val
 }
 
@@ -5702,7 +5702,7 @@ define float @test_constant_fold_exp2_f32_subnormal() {
 ; CHECK-LABEL: @test_constant_fold_exp2_f32_subnormal(
 ; CHECK-NEXT:    ret float 1.000000e+00
 ;
-  %val = call float @llvm.amdgcn.exp2.f32(float 0x380FFFFFC0000000)
+  %val = call float @llvm.amdgcn.exp2.f32(float f0x007FFFFF)
   ret float %val
 }
 
@@ -5710,7 +5710,7 @@ define float @test_constant_fold_exp2_f32_negsubnormal() {
 ; CHECK-LABEL: @test_constant_fold_exp2_f32_negsubnormal(
 ; CHECK-NEXT:    ret float 1.000000e+00
 ;
-  %val = call float @llvm.amdgcn.exp2.f32(float 0xB80FFFFFC0000000)
+  %val = call float @llvm.amdgcn.exp2.f32(float f0x807FFFFF)
   ret float %val
 }
 

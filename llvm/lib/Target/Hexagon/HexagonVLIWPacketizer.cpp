@@ -1101,15 +1101,14 @@ bool HexagonPacketizerList::isSoloInstruction(const MachineInstr &MI) {
 // Doing the test only one way saves the amount of code in this function,
 // since every test would need to be repeated with the MI and MJ reversed.
 static bool cannotCoexistAsymm(const MachineInstr &MI, const MachineInstr &MJ,
-      const HexagonInstrInfo &HII) {
+                               const HexagonInstrInfo &HII,
+                               const HexagonSubtarget &HST) {
   if (OneFloatPerPacket && HII.isFloat(MI) && HII.isFloat(MJ))
     return true;
   if (OneComplexPerPacket && HII.isComplex(MI) && HII.isComplex(MJ))
     return true;
 
-  const MachineFunction *MF = MI.getParent()->getParent();
-  if (MF->getSubtarget<HexagonSubtarget>().hasV60OpsOnly() &&
-      HII.isHVXMemWithAIndirect(MI, MJ))
+  if (HST.hasV60OpsOnly() && HII.isHVXMemWithAIndirect(MI, MJ))
     return true;
 
   // Don't allow a store and an instruction that must be in slot0 and
@@ -1139,6 +1138,10 @@ static bool cannotCoexistAsymm(const MachineInstr &MI, const MachineInstr &MJ,
     const uint64_t V = HII.getType(MJ);
     // HVX permute instruction cannot be paired with 3 source shift.
     if (V == HexagonII::TypeCVI_VP)
+      return true;
+    // v79 onwards, a packet can have two HVX shift instructions.
+    // But an HVX shift instruction cannot be paired with 3 source shift.
+    if (V == HexagonII::TypeCVI_VS)
       return true;
   }
 
@@ -1209,7 +1212,9 @@ static bool cannotCoexistAsymm(const MachineInstr &MI, const MachineInstr &MJ,
 // Full, symmetric check.
 bool HexagonPacketizerList::cannotCoexist(const MachineInstr &MI,
       const MachineInstr &MJ) {
-  return cannotCoexistAsymm(MI, MJ, *HII) || cannotCoexistAsymm(MJ, MI, *HII);
+  const auto &HST = MF.getSubtarget<HexagonSubtarget>();
+  return cannotCoexistAsymm(MI, MJ, *HII, HST) ||
+         cannotCoexistAsymm(MJ, MI, *HII, HST);
 }
 
 void HexagonPacketizerList::unpacketizeSoloInstrs(MachineFunction &MF) {
@@ -1565,7 +1570,7 @@ bool HexagonPacketizerList::isLegalToPacketizeTogether(SUnit *SUI, SUnit *SUJ) {
     // 1. Volatile loads/stores can be packetized together, unless other
     //    rules prevent is.
     // 2. Store followed by a load is not allowed.
-    // 3. Store followed by a store is valid.
+    // 3. Store followed by a store is valid, unless the first is slot-0 only.
     // 4. Load followed by any memory operation is allowed.
     if (DepType == SDep::Order) {
       if (!PacketizeVolatiles) {
@@ -1578,6 +1583,16 @@ bool HexagonPacketizerList::isLegalToPacketizeTogether(SUnit *SUI, SUnit *SUJ) {
       // J is first, I is second.
       bool LoadJ = J.mayLoad(), StoreJ = J.mayStore();
       bool LoadI = I.mayLoad(), StoreI = I.mayStore();
+
+      // BankConflictMutation adds an artificial edge between loads that
+      // likely map to the same bank. Other passes add artificial edges too,
+      // so re-check the condition before keeping the loads apart.
+      if (SUJ->Succs[i].isArtificial() &&
+          MF.getSubtarget<HexagonSubtarget>().mayHaveBankConflict(J, I, *HII)) {
+        FoundSequentialDependence = true;
+        break;
+      }
+
       bool NVStoreJ = HII->isNewValueStore(J);
       bool NVStoreI = HII->isNewValueStore(I);
       bool IsVecJ = HII->isHVXVec(J) || HII->isHLXVec(J);
@@ -1586,6 +1601,15 @@ bool HexagonPacketizerList::isLegalToPacketizeTogether(SUnit *SUI, SUnit *SUJ) {
       // Don't reorder the loads if there is an order dependence. This would
       // occur if the first instruction must go in slot0.
       if (LoadJ && LoadI && HII->isPureSlot0(J)) {
+        FoundSequentialDependence = true;
+        break;
+      }
+
+      // A slot-0 store commits after the other store in its packet, so a
+      // slot-0-only store (e.g. HVX vmem) can't share one with a later
+      // aliasing store. ALLOCFRAME is glued with its store on purpose.
+      if (StoreJ && StoreI && HII->isPureSlot0(J) &&
+          J.getOpcode() != Hexagon::S2_allocframe) {
         FoundSequentialDependence = true;
         break;
       }

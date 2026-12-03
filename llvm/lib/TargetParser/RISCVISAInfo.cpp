@@ -10,6 +10,7 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/StringTable.h"
 #include "llvm/Support/Errc.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/ErrorHandling.h"
@@ -22,15 +23,20 @@
 
 using namespace llvm;
 
+#define GET_EXTENSION_STRTAB
+#include "llvm/TargetParser/RISCVTargetParserDef.inc"
+
 namespace {
 
 struct RISCVSupportedExtension {
-  const char *Name;
+  StringTable::Offset NameOff;
   /// Supported version.
   RISCVISAUtils::ExtensionVersion Version;
 
+  StringRef name() const { return ExtensionStrings[NameOff]; }
+
   bool operator<(const RISCVSupportedExtension &RHS) const {
-    return StringRef(Name) < StringRef(RHS.Name);
+    return name() < RHS.name();
   }
 };
 
@@ -85,7 +91,7 @@ void RISCVISAInfo::printSupportedExtensions(StringMap<StringRef> &DescMap) {
 
   RISCVISAUtils::OrderedExtensionMap ExtMap;
   for (const auto &E : SupportedExtensions)
-    ExtMap[E.Name] = {E.Version.Major, E.Version.Minor};
+    ExtMap[E.name().str()] = {E.Version.Major, E.Version.Minor};
   for (const auto &E : ExtMap) {
     std::string Version =
         std::to_string(E.second.Major) + "." + std::to_string(E.second.Minor);
@@ -95,7 +101,7 @@ void RISCVISAInfo::printSupportedExtensions(StringMap<StringRef> &DescMap) {
   outs() << "\nExperimental extensions\n";
   ExtMap.clear();
   for (const auto &E : SupportedExperimentalExtensions)
-    ExtMap[E.Name] = {E.Version.Major, E.Version.Minor};
+    ExtMap[E.name().str()] = {E.Version.Major, E.Version.Minor};
   for (const auto &E : ExtMap) {
     std::string Version =
         std::to_string(E.second.Major) + "." + std::to_string(E.second.Minor);
@@ -123,9 +129,9 @@ void RISCVISAInfo::printEnabledExtensions(
   RISCVISAUtils::OrderedExtensionMap FullExtMap;
   RISCVISAUtils::OrderedExtensionMap ExtMap;
   for (const auto &E : SupportedExtensions)
-    if (EnabledFeatureNames.count(E.Name) != 0) {
-      FullExtMap[E.Name] = {E.Version.Major, E.Version.Minor};
-      ExtMap[E.Name] = {E.Version.Major, E.Version.Minor};
+    if (EnabledFeatureNames.count(E.name()) != 0) {
+      FullExtMap[E.name().str()] = {E.Version.Major, E.Version.Minor};
+      ExtMap[E.name().str()] = {E.Version.Major, E.Version.Minor};
     }
   for (const auto &E : ExtMap) {
     std::string Version =
@@ -136,10 +142,9 @@ void RISCVISAInfo::printEnabledExtensions(
   outs() << "\nExperimental extensions\n";
   ExtMap.clear();
   for (const auto &E : SupportedExperimentalExtensions) {
-    StringRef Name(E.Name);
-    if (EnabledFeatureNames.count("experimental-" + Name.str()) != 0) {
-      FullExtMap[E.Name] = {E.Version.Major, E.Version.Minor};
-      ExtMap[E.Name] = {E.Version.Major, E.Version.Minor};
+    if (EnabledFeatureNames.count("experimental-" + E.name().str()) != 0) {
+      FullExtMap[E.name().str()] = {E.Version.Major, E.Version.Minor};
+      ExtMap[E.name().str()] = {E.Version.Major, E.Version.Minor};
     }
   }
   for (const auto &E : ExtMap) {
@@ -182,10 +187,10 @@ static size_t findLastNonVersionCharacter(StringRef Ext) {
 namespace {
 struct LessExtName {
   bool operator()(const RISCVSupportedExtension &LHS, StringRef RHS) {
-    return StringRef(LHS.Name) < RHS;
+    return LHS.name() < RHS;
   }
   bool operator()(StringRef LHS, const RISCVSupportedExtension &RHS) {
-    return LHS < StringRef(RHS.Name);
+    return LHS < RHS.name();
   }
 };
 } // namespace
@@ -198,7 +203,7 @@ findDefaultVersion(StringRef ExtName) {
                         ArrayRef(SupportedExperimentalExtensions)}) {
     auto I = llvm::lower_bound(ExtInfo, ExtName, LessExtName());
 
-    if (I == ExtInfo.end() || I->Name != ExtName)
+    if (I == ExtInfo.end() || I->name() != ExtName)
       continue;
 
     return I->Version;
@@ -230,7 +235,7 @@ static std::optional<RISCVISAUtils::ExtensionVersion>
 isExperimentalExtension(StringRef Ext) {
   auto I =
       llvm::lower_bound(SupportedExperimentalExtensions, Ext, LessExtName());
-  if (I == std::end(SupportedExperimentalExtensions) || I->Name != Ext)
+  if (I == std::end(SupportedExperimentalExtensions) || I->name() != Ext)
     return std::nullopt;
 
   return I->Version;
@@ -244,7 +249,7 @@ bool RISCVISAInfo::isSupportedExtensionFeature(StringRef Ext) {
                      : ArrayRef(SupportedExtensions);
 
   auto I = llvm::lower_bound(ExtInfo, Ext, LessExtName());
-  return I != ExtInfo.end() && I->Name == Ext;
+  return I != ExtInfo.end() && I->name() == Ext;
 }
 
 bool RISCVISAInfo::isSupportedExtension(StringRef Ext) {
@@ -253,7 +258,7 @@ bool RISCVISAInfo::isSupportedExtension(StringRef Ext) {
   for (auto ExtInfo : {ArrayRef(SupportedExtensions),
                        ArrayRef(SupportedExperimentalExtensions)}) {
     auto I = llvm::lower_bound(ExtInfo, Ext, LessExtName());
-    if (I != ExtInfo.end() && I->Name == Ext)
+    if (I != ExtInfo.end() && I->name() == Ext)
       return true;
   }
 
@@ -298,15 +303,15 @@ std::vector<std::string> RISCVISAInfo::toFeatures(bool AddAllExtensions,
   }
   if (AddAllExtensions) {
     for (const RISCVSupportedExtension &Ext : SupportedExtensions) {
-      if (Exts.count(Ext.Name))
+      if (Exts.count(Ext.name()))
         continue;
-      Features.push_back((llvm::Twine("-") + Ext.Name).str());
+      Features.push_back((llvm::Twine("-") + Ext.name()).str());
     }
 
     for (const RISCVSupportedExtension &Ext : SupportedExperimentalExtensions) {
-      if (Exts.count(Ext.Name))
+      if (Exts.count(Ext.name()))
         continue;
-      Features.push_back((llvm::Twine("-experimental-") + Ext.Name).str());
+      Features.push_back((llvm::Twine("-experimental-") + Ext.name()).str());
     }
   }
   return Features;
@@ -458,7 +463,7 @@ RISCVISAInfo::parseFeatures(unsigned XLen,
     // Not all features is related to ISA extension, like `relax` or
     // `save-restore`, skip those feature.
     if (ExtensionInfoIterator == ExtensionInfos.end() ||
-        ExtensionInfoIterator->Name != ExtName)
+        ExtensionInfoIterator->name() != ExtName)
       continue;
 
     if (Add)
@@ -851,20 +856,23 @@ Error RISCVISAInfo::checkDependency() {
 }
 
 struct ImpliedExtsEntry {
-  StringLiteral Name;
-  const char *ImpliedExt;
+  StringTable::Offset NameOff;
+  StringTable::Offset ImpliedOff;
+
+  StringRef name() const { return ExtensionStrings[NameOff]; }
+  StringRef impliedExt() const { return ExtensionStrings[ImpliedOff]; }
 
   bool operator<(const ImpliedExtsEntry &Other) const {
-    return Name < Other.Name;
+    return name() < Other.name();
   }
 };
 
 static bool operator<(const ImpliedExtsEntry &LHS, StringRef RHS) {
-  return LHS.Name < RHS;
+  return LHS.name() < RHS;
 }
 
 static bool operator<(StringRef LHS, const ImpliedExtsEntry &RHS) {
-  return LHS < RHS.Name;
+  return LHS < RHS.name();
 }
 
 #define GET_IMPLIED_EXTENSIONS
@@ -884,8 +892,8 @@ void RISCVISAInfo::updateImplication() {
     auto Range = std::equal_range(std::begin(ImpliedExts),
                                   std::end(ImpliedExts), ExtName);
     for (const ImpliedExtsEntry &Implied : llvm::make_range(Range)) {
-      const char *ImpliedExt = Implied.ImpliedExt;
-      auto [It, Inserted] = Exts.try_emplace(ImpliedExt);
+      StringRef ImpliedExt = Implied.impliedExt();
+      auto [It, Inserted] = Exts.try_emplace(ImpliedExt.str());
       if (!Inserted)
         continue;
       auto Version = findDefaultVersion(ImpliedExt);
@@ -1001,7 +1009,7 @@ void RISCVISAInfo::updateCombination() {
                                     std::end(ImpliedExts), CombineExt);
       bool HasAllRequiredFeatures = std::all_of(
           Range.first, Range.second, [&](const ImpliedExtsEntry &Implied) {
-            return Exts.count(Implied.ImpliedExt);
+            return Exts.count(Implied.impliedExt());
           });
       if (HasAllRequiredFeatures) {
         auto Version = findDefaultVersion(CombineExt);
@@ -1162,7 +1170,7 @@ std::string RISCVISAInfo::getTargetFeatureForExtension(StringRef Ext) {
 }
 
 struct RISCVExtensionBitmask {
-  const char *Name;
+  StringTable::Offset NameOff;
   unsigned GroupID;
   unsigned BitPosition;
 };
@@ -1175,7 +1183,7 @@ std::pair<int, int> RISCVISAInfo::getRISCVFeaturesBitsInfo(StringRef Ext) {
   // does not handle extension versions at all.  That's probably fine because
   // there's only one extension version in the __riscv_feature_bits vector.
   for (auto E : ExtensionBitmask)
-    if (Ext.equals_insensitive(E.Name))
+    if (Ext.equals_insensitive(ExtensionStrings[E.NameOff]))
       return std::make_pair(E.GroupID, E.BitPosition);
   return std::make_pair(-1, -1);
 }

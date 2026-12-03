@@ -340,7 +340,12 @@ cir::GlobalOp CIRGenVTables::generateConstructionVTable(
   if (linkage == cir::GlobalLinkageKind::AvailableExternallyLinkage)
     linkage = cir::GlobalLinkageKind::InternalLinkage;
 
-  llvm::Align align = cgm.getDataLayout().getABITypeAlign(vtType);
+  // The entries of a relative vtable are 32 bits, whatever the type of the
+  // pointers that stand for them in the vtable's type, so this is not the ABI
+  // alignment of that type.
+  llvm::Align align = cgm.getLangOpts().RelativeCXXABIVTables
+                          ? llvm::Align(4)
+                          : cgm.getDataLayout().getABITypeAlign(vtType);
   mlir::Location loc = cgm.getLoc(rd->getSourceRange());
 
   // Create the variable that will hold the construction vtable.

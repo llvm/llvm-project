@@ -237,6 +237,7 @@ public:
     this->FillByteValue = Attr.FillByteValue;
     SymbolFlags.setFillBytePresence(1);
     SymbolFlags.setReservedQwords(Attr.ReservedQwords);
+    SymbolFlags.setRemovableClass(Attr.IsRemovable);
     // TODO Do we need/should set the "mangled" flag?
     BehavAttrs.setReadOnly(Attr.IsReadOnly);
     BehavAttrs.setRmode(Attr.Rmode);

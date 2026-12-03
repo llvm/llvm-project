@@ -91,6 +91,131 @@ define <8 x i8> @trunc_qb_512_mask(<8 x i64> %i, <8 x i8> %p, i8 %m) #0 {
   ret <8 x i8> %r
 }
 
+; The upper elements of a masked truncation are zero.
+define <16 x i8> @pmov_qb_512_mask_upper_zero(<8 x i64> %x, <16 x i8> %pt, i8 %m) #0 {
+; KNL-LABEL: pmov_qb_512_mask_upper_zero:
+; KNL:       ## %bb.0:
+; KNL-NEXT:    kmovw %edi, %k1
+; KNL-NEXT:    vpmovqb %zmm0, %xmm1 {%k1}
+; KNL-NEXT:    vmovdqa %xmm1, %xmm0
+; KNL-NEXT:    vzeroupper
+; KNL-NEXT:    retq
+;
+; SKX-LABEL: pmov_qb_512_mask_upper_zero:
+; SKX:       ## %bb.0:
+; SKX-NEXT:    kmovd %edi, %k1
+; SKX-NEXT:    vpmovqb %zmm0, %xmm1 {%k1}
+; SKX-NEXT:    vmovdqa %xmm1, %xmm0
+; SKX-NEXT:    vzeroupper
+; SKX-NEXT:    retq
+  %t = call <16 x i8> @llvm.x86.avx512.mask.pmov.qb.512(<8 x i64> %x, <16 x i8> %pt, i8 %m)
+  %r = shufflevector <16 x i8> %t, <16 x i8> zeroinitializer, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 16, i32 16, i32 16, i32 16, i32 16, i32 16, i32 16, i32 16>
+  ret <16 x i8> %r
+}
+
+define i64 @pmov_qb_512_mask_upper_freeze(<8 x i64> %x, <16 x i8> %pt, i8 %m) #0 {
+; ALL-LABEL: pmov_qb_512_mask_upper_freeze:
+; ALL:       ## %bb.0:
+; ALL-NEXT:    xorl %eax, %eax
+; ALL-NEXT:    retq
+  %t = call <16 x i8> @llvm.x86.avx512.mask.pmov.qb.512(<8 x i64> %x, <16 x i8> %pt, i8 %m)
+  %f = freeze <16 x i8> %t
+  %b = bitcast <16 x i8> %f to <2 x i64>
+  %e = extractelement <2 x i64> %b, i64 1
+  ret i64 %e
+}
+
+define <16 x i8> @pmovs_qb_512_mask_upper_zero(<8 x i64> %x, <16 x i8> %pt, i8 %m) #0 {
+; KNL-LABEL: pmovs_qb_512_mask_upper_zero:
+; KNL:       ## %bb.0:
+; KNL-NEXT:    kmovw %edi, %k1
+; KNL-NEXT:    vpmovsqb %zmm0, %xmm1 {%k1}
+; KNL-NEXT:    vmovdqa %xmm1, %xmm0
+; KNL-NEXT:    vzeroupper
+; KNL-NEXT:    retq
+;
+; SKX-LABEL: pmovs_qb_512_mask_upper_zero:
+; SKX:       ## %bb.0:
+; SKX-NEXT:    kmovd %edi, %k1
+; SKX-NEXT:    vpmovsqb %zmm0, %xmm1 {%k1}
+; SKX-NEXT:    vmovdqa %xmm1, %xmm0
+; SKX-NEXT:    vzeroupper
+; SKX-NEXT:    retq
+  %t = call <16 x i8> @llvm.x86.avx512.mask.pmovs.qb.512(<8 x i64> %x, <16 x i8> %pt, i8 %m)
+  %r = shufflevector <16 x i8> %t, <16 x i8> zeroinitializer, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 16, i32 16, i32 16, i32 16, i32 16, i32 16, i32 16, i32 16>
+  ret <16 x i8> %r
+}
+
+define i64 @pmovs_qb_512_mask_upper_freeze(<8 x i64> %x, <16 x i8> %pt, i8 %m) #0 {
+; ALL-LABEL: pmovs_qb_512_mask_upper_freeze:
+; ALL:       ## %bb.0:
+; ALL-NEXT:    xorl %eax, %eax
+; ALL-NEXT:    retq
+  %t = call <16 x i8> @llvm.x86.avx512.mask.pmovs.qb.512(<8 x i64> %x, <16 x i8> %pt, i8 %m)
+  %f = freeze <16 x i8> %t
+  %b = bitcast <16 x i8> %f to <2 x i64>
+  %e = extractelement <2 x i64> %b, i64 1
+  ret i64 %e
+}
+
+define <16 x i8> @pmovus_qb_512_mask_upper_zero(<8 x i64> %x, <16 x i8> %pt, i8 %m) #0 {
+; KNL-LABEL: pmovus_qb_512_mask_upper_zero:
+; KNL:       ## %bb.0:
+; KNL-NEXT:    kmovw %edi, %k1
+; KNL-NEXT:    vpmovusqb %zmm0, %xmm1 {%k1}
+; KNL-NEXT:    vmovdqa %xmm1, %xmm0
+; KNL-NEXT:    vzeroupper
+; KNL-NEXT:    retq
+;
+; SKX-LABEL: pmovus_qb_512_mask_upper_zero:
+; SKX:       ## %bb.0:
+; SKX-NEXT:    kmovd %edi, %k1
+; SKX-NEXT:    vpmovusqb %zmm0, %xmm1 {%k1}
+; SKX-NEXT:    vmovdqa %xmm1, %xmm0
+; SKX-NEXT:    vzeroupper
+; SKX-NEXT:    retq
+  %t = call <16 x i8> @llvm.x86.avx512.mask.pmovus.qb.512(<8 x i64> %x, <16 x i8> %pt, i8 %m)
+  %r = shufflevector <16 x i8> %t, <16 x i8> zeroinitializer, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 16, i32 16, i32 16, i32 16, i32 16, i32 16, i32 16, i32 16>
+  ret <16 x i8> %r
+}
+
+define i64 @pmovus_qb_512_mask_upper_freeze(<8 x i64> %x, <16 x i8> %pt, i8 %m) #0 {
+; ALL-LABEL: pmovus_qb_512_mask_upper_freeze:
+; ALL:       ## %bb.0:
+; ALL-NEXT:    xorl %eax, %eax
+; ALL-NEXT:    retq
+  %t = call <16 x i8> @llvm.x86.avx512.mask.pmovus.qb.512(<8 x i64> %x, <16 x i8> %pt, i8 %m)
+  %f = freeze <16 x i8> %t
+  %b = bitcast <16 x i8> %f to <2 x i64>
+  %e = extractelement <2 x i64> %b, i64 1
+  ret i64 %e
+}
+
+define <16 x i8> @trunc_qb_512_maskz_upper_zero(<8 x i64> %x, i8 %m) #0 {
+; KNL-LABEL: trunc_qb_512_maskz_upper_zero:
+; KNL:       ## %bb.0:
+; KNL-NEXT:    kmovw %edi, %k1
+; KNL-NEXT:    vpmovqb %zmm0, %xmm0
+; KNL-NEXT:    vpternlogd {{.*#+}} zmm1 {%k1} {z} = -1
+; KNL-NEXT:    vpmovdb %zmm1, %xmm1
+; KNL-NEXT:    vmovq {{.*#+}} xmm1 = xmm1[0],zero
+; KNL-NEXT:    vpand %xmm1, %xmm0, %xmm0
+; KNL-NEXT:    vzeroupper
+; KNL-NEXT:    retq
+;
+; SKX-LABEL: trunc_qb_512_maskz_upper_zero:
+; SKX:       ## %bb.0:
+; SKX-NEXT:    kmovd %edi, %k1
+; SKX-NEXT:    vpmovqb %zmm0, %xmm0 {%k1} {z}
+; SKX-NEXT:    vzeroupper
+; SKX-NEXT:    retq
+  %c = bitcast i8 %m to <8 x i1>
+  %t = trunc <8 x i64> %x to <8 x i8>
+  %s = select <8 x i1> %c, <8 x i8> %t, <8 x i8> zeroinitializer
+  %r = shufflevector <8 x i8> %s, <8 x i8> zeroinitializer, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
+  ret <16 x i8> %r
+}
+
 define void @trunc_qb_512_mem(<8 x i64> %i, ptr %res) #0 {
 ; ALL-LABEL: trunc_qb_512_mem:
 ; ALL:       ## %bb.0:

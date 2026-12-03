@@ -217,8 +217,8 @@ define <2 x i64> @no_extract_udiv(<2 x i64> %i) nounwind {
 ; X86-NEXT:    vpmuludq %xmm5, %xmm0, %xmm6
 ; X86-NEXT:    vpaddq %xmm2, %xmm6, %xmm2
 ; X86-NEXT:    vpsrlq $32, %xmm2, %xmm2
-; X86-NEXT:    vpmuludq %xmm5, %xmm1, %xmm5
-; X86-NEXT:    vpaddq %xmm3, %xmm5, %xmm3
+; X86-NEXT:    vpaddq %xmm2, %xmm3, %xmm2
+; X86-NEXT:    vpmuludq %xmm5, %xmm1, %xmm3
 ; X86-NEXT:    vpaddq %xmm2, %xmm3, %xmm2
 ; X86-NEXT:    vpbroadcastq {{.*#+}} xmm3 = [3692556299,0,3692556299,0]
 ; X86-NEXT:    vpmuludq %xmm3, %xmm1, %xmm5

@@ -20,7 +20,6 @@ include "mlir/Dialect/LLVMIR/LLVMTypes.td"
 include "mlir/Dialect/LLVMIR/NVVMDialect.td"
 include "mlir/Dialect/LLVMIR/NVVMEnums.td"
 include "mlir/Dialect/LLVMIR/NVVMRequiresSMTraits.td"
-include "mlir/Dialect/Ptr/IR/MemorySpaceInterfaces.td"
 include "mlir/IR/CommonAttrConstraints.td"
 include "mlir/IR/EnumAttr.td"
 include "mlir/Interfaces/InferIntRangeInterface.td"
@@ -53,7 +52,8 @@ class NVVM_PTXBuilder_Op<string mnemonic, list<Trait> extraTraits = []> :
 // Op partitions of the NVVM dialect ops, grouped by instruction category:
 //  - `Arith`: integer, floating-point, comparison and logic instructions.
 //  - `Convert`: the `cvt` data conversion instructions.
-//  - `AsyncCopy`: the asynchronous copy instructions and `tensormap.replace`.
+//  - `AsyncCopy`: the asynchronous copy instructions, `tensormap.replace` and
+//    `tensormap.query`.
 //  - `DataMovement`: the other data movement and conversion instructions.
 //  - `MBarrier`: the mbarrier instructions.
 //  - `Sync`: the other parallel synchronization and communication
@@ -89,121 +89,6 @@ class NVVM_Attr<string attrName, string attrMnemonic, list<Trait> traits = []>
   let cppIncludes = ["mlir/Dialect/LLVMIR/NVVMAttributes.h"];
   let mnemonic = attrMnemonic;
 }
-
-// Cache Eviction Priority enum definitions
-def EvictNormal : I32EnumCase<"EvictNormal", 0, "evict_normal">;
-def EvictFirst : I32EnumCase<"EvictFirst", 1, "evict_first">;
-def EvictLast : I32EnumCase<"EvictLast", 2, "evict_last">;
-def EvictUnchanged : I32EnumCase<"EvictUnchanged", 3, "evict_unchanged">;
-def NoAllocate : I32EnumCase<"NoAllocate", 4, "no_allocate">;
-
-def CacheEvictionPriority : I32Enum<"CacheEvictionPriority",
-                                    "NVVM Cache Eviction Priority",
-                                    [EvictNormal, EvictFirst, EvictLast,   
-                                     EvictUnchanged, NoAllocate]> {
-  let cppNamespace = "::mlir::NVVM";
-}
-
-def CacheEvictionPriorityAttr : EnumAttr<NVVM_Dialect, CacheEvictionPriority, 
-                                         "cache_eviction_priority">;
-
-// Memory Space enum definitions
-/// Generic memory space identifier.
-def MemSpaceGeneric : I32EnumCase<"Generic", 0, "generic">;
-/// Global memory space identifier.
-def MemSpaceGlobal : I32EnumCase<"Global", 1, "global">;
-/// Shared memory space identifier.
-def MemSpaceShared : I32EnumCase<"Shared", 3, "shared">;
-/// Constant memory space identifier.
-def MemSpaceConstant : I32EnumCase<"Constant", 4, "constant">;
-/// Local memory space identifier.
-def MemSpaceLocal : I32EnumCase<"Local", 5, "local">;
-/// Tensor memory space identifier.
-/// Tensor memory is available only in arch-accelerated
-/// variants from sm100 onwards.
-def MemSpaceTensor : I32EnumCase<"Tensor", 6, "tensor">;
-/// Distributed shared memory space identifier.
-/// Distributed shared memory is available only in sm90+.
-def MemSpaceSharedCluster : I32EnumCase<"SharedCluster", 7, "shared_cluster">;
-
-def NVVMMemorySpace : I32Enum<"NVVMMemorySpace", "NVVM Memory Space",
-                  [MemSpaceGeneric, MemSpaceGlobal, MemSpaceShared,   
-                   MemSpaceConstant, MemSpaceLocal, MemSpaceTensor, 
-                   MemSpaceSharedCluster]> {
-  let cppNamespace = "::mlir::NVVM";
-}
-
-def NVVMMemorySpaceAttr : 
-  EnumAttr<NVVM_Dialect, NVVMMemorySpace, "memory_space", [
-    DeclareAttrInterfaceMethods<LLVM_LLVMAddrSpaceAttrInterface>,
-    DeclareAttrInterfaceMethods<MemorySpaceAttrInterface>
-  ]>;
-
-// Attrs describing the scope of the Memory Operation
-def MemScopeKindCTA      : I32EnumAttrCase<"CTA", 0, "cta">;
-def MemScopeKindCluster  : I32EnumAttrCase<"CLUSTER", 1, "cluster">;
-def MemScopeKindGPU      : I32EnumAttrCase<"GPU", 2, "gpu">;
-def MemScopeKindSYS      : I32EnumAttrCase<"SYS", 3, "sys">;
-
-def MemScopeKind : I32EnumAttr<"MemScopeKind", "NVVM Memory Scope kind",
-  [MemScopeKindCTA, MemScopeKindCluster, MemScopeKindGPU, MemScopeKindSYS]> {
-  let genSpecializedAttr = 0;
-  let cppNamespace = "::mlir::NVVM";
-}
-def MemScopeKindAttr : EnumAttr<NVVM_Dialect, MemScopeKind, "mem_scope">;
-
-// Attrs to disambiguate the cta or cluster space within shared memory
-def SharedSpaceCTA : I32EnumAttrCase<"shared_cta", 0, "cta">;
-def SharedSpaceCluster   : I32EnumAttrCase<"shared_cluster", 1, "cluster">;
-def SharedSpace : I32EnumAttr<"SharedSpace", "Shared memory space",
-  [SharedSpaceCTA, SharedSpaceCluster]> {
-  let genSpecializedAttr = 0;
-  let cppNamespace = "::mlir::NVVM";
-}
-def SharedSpaceAttr : EnumAttr<NVVM_Dialect, SharedSpace, "shared_space">;
-
-// Attrs describing the Memory Ordering Semantics
-def MemOrderKindWeak     : I32EnumAttrCase<"WEAK", 0, "weak">;
-def MemOrderKindRelaxed  : I32EnumAttrCase<"RELAXED", 1, "relaxed">;
-def MemOrderKindAcquire  : I32EnumAttrCase<"ACQUIRE", 2, "acquire">;
-def MemOrderKindRelease  : I32EnumAttrCase<"RELEASE", 3, "release">;
-def MemOrderKindAcqRel   : I32EnumAttrCase<"ACQ_REL", 4, "acq_rel">;
-def MemOrderKindSC       : I32EnumAttrCase<"SC", 5, "sc">;
-def MemOrderKindMMIO     : I32EnumAttrCase<"MMIO", 6, "mmio">;
-def MemOrderKindVolatile : I32EnumAttrCase<"VOLATILE", 7, "volatile">;
-
-def MemOrderKind : I32EnumAttr<"MemOrderKind", "NVVM Memory Ordering kind",
-  [MemOrderKindWeak, MemOrderKindRelaxed, MemOrderKindAcquire,
-    MemOrderKindRelease, MemOrderKindAcqRel, MemOrderKindSC,
-    MemOrderKindMMIO, MemOrderKindVolatile]> {
-  let genSpecializedAttr = 0;
-  let cppNamespace = "::mlir::NVVM";
-}
-def MemOrderKindAttr : EnumAttr<NVVM_Dialect, MemOrderKind, "mem_order">;
-
-// Attrs for supported Reduction operations
-def ReductionKindNone : I32EnumAttrCase<"NONE", 0, "none">;
-def ReductionKindAdd  : I32EnumAttrCase<"ADD", 1, "add">;
-def ReductionKindAnd  : I32EnumAttrCase<"AND", 2, "and">;
-def ReductionKindMax  : I32EnumAttrCase<"MAX", 3, "max">;
-def ReductionKindMin  : I32EnumAttrCase<"MIN", 4, "min">;
-def ReductionKindOr   : I32EnumAttrCase<"OR", 5, "or">;
-def ReductionKindUmax : I32EnumAttrCase<"UMAX", 6, "umax">;
-def ReductionKindUmin : I32EnumAttrCase<"UMIN", 7, "umin">;
-def ReductionKindXor  : I32EnumAttrCase<"XOR", 8, "xor">;
-def ReductionKindFmin : I32EnumAttrCase<"FMIN", 9, "fmin">;
-def ReductionKindFmax : I32EnumAttrCase<"FMAX", 10, "fmax">;
-
-/// Enum attribute of the different kinds.
-def ReductionKind : I32EnumAttr<"ReductionKind", "NVVM Reduction Kind attribute",
-  [ReductionKindAdd, ReductionKindAnd, ReductionKindMax, ReductionKindMin,
-   ReductionKindOr, ReductionKindUmax, ReductionKindUmin, ReductionKindXor,
-   ReductionKindFmin, ReductionKindFmax]> {
-  let genSpecializedAttr = 0;
-  let cppNamespace = "::mlir::NVVM";
-}
-
-def ReductionKindAttr : EnumAttr<NVVM_Dialect, ReductionKind, "reduction_kind">;
 
 //===----------------------------------------------------------------------===//
 // NVVM intrinsic operations
@@ -686,8 +571,9 @@ def NVVM_PMEventOp : NVVM_VoidIntrinsicOp<"pmevent">,
 
 let partition = NVVM_MBarrierPartition in {
 /// mbarrier.init instruction with generic pointer type
-def NVVM_MBarrierInitOp : NVVM_PTXBuilder_Op<"mbarrier.init",
-    [NVVMRequiresSM<80>]>,
+def NVVM_MBarrierInitOp : NVVM_VoidIntrinsicOp<"mbarrier.init",
+    [DeclareOpInterfaceMethods<BasicPtxBuilderOpInterface>,
+     NVVMRequiresSM<80>]>,
   Arguments<(ins AnyTypeOf<[LLVM_PointerGeneric, LLVM_PointerShared]>:$addr,
                  I32:$count,
                  DefaultValuedAttr<ConfinedAttr<I32Attr,
@@ -721,22 +607,13 @@ def NVVM_MBarrierInitOp : NVVM_PTXBuilder_Op<"mbarrier.init",
   }];
   let assemblyFormat = "$addr `,` $count (`layout` `=` $layout^)? (`,` `predicate` `=` $predicate^)? attr-dict `:` type(operands)";
 
-  let extraClassDeclaration = [{
+  let append extraClassDeclaration = [{
     bool hasIntrinsic() { if(getPredicate()) return false; return true; }
 
     bool getAsmValues(RewriterBase &rewriter,
       llvm::SmallVectorImpl<std::pair<mlir::Value, mlir::NVVM::PTXRegisterMod>> &asmValues);
-
-    static mlir::NVVM::IDArgPair
-    getIntrinsicIDAndArgs(Operation &op, LLVM::ModuleTranslation &mt,
-                          llvm::IRBuilderBase& builder);
   }];
 
-  string llvmBuilder = [{
-    auto [id, args] = NVVM::MBarrierInitOp::getIntrinsicIDAndArgs(
-                      *op, moduleTranslation, builder);
-    createIntrinsicCall(builder, id, builder.getVoidTy(), args);
-  }];
 }
 
 def NVVM_MBarrierInvalOp : NVVM_VoidIntrinsicOp<"mbarrier.inval",
@@ -1294,21 +1171,6 @@ def NVVM_MBarrierTryWaitOp : NVVM_SingleResultIntrinsicOp<"mbarrier.try_wait",
 // NVVM synchronization op definitions
 //===----------------------------------------------------------------------===//
 
-// Attrs describing the reduction operations for the barrier operation.
-def BarrierReductionPopc : I32EnumAttrCase<"POPC", 0, "popc">;
-def BarrierReductionAnd : I32EnumAttrCase<"AND", 1, "and">;
-def BarrierReductionOr : I32EnumAttrCase<"OR", 2, "or">;
-
-def BarrierReduction
-    : I32EnumAttr<"BarrierReduction", "NVVM barrier reduction operation",
-                  [BarrierReductionPopc, BarrierReductionAnd,
-                   BarrierReductionOr]> {
-  let genSpecializedAttr = 0;
-  let cppNamespace = "::mlir::NVVM";
-}
-def BarrierReductionAttr
-    : EnumAttr<NVVM_Dialect, BarrierReduction, "reduction">;
-
 let partition = NVVM_SyncPartition in {
 def NVVM_BarrierOp : NVVM_VoidIntrinsicOp<"barrier",
     [AttrSizedOperandSegments]> {
@@ -1569,26 +1431,6 @@ def NVVM_FenceMbarrierInitOp : NVVM_Op<"fence.mbarrier.init"> {
 }
 } // let partition = NVVM_SyncPartition
 
-def ProxyAlias : I32EnumAttrCase<"alias", 0, "alias">;
-def ProxyAsync   : I32EnumAttrCase<"async", 1, "async">;
-def ProxyAsyncGlobal   : I32EnumAttrCase<"async_global", 2, "async.global">;
-def ProxyAsyncShared   : I32EnumAttrCase<"async_shared", 3, "async.shared">;
-def ProxyTensorMap : I32EnumAttrCase<"TENSORMAP", 4, "tensormap">;
-def ProxyGeneric : I32EnumAttrCase<"GENERIC", 5, "generic">;
-def ProxyKind : I32EnumAttr<"ProxyKind", "Proxy kind",
-  [ProxyAlias, ProxyAsync, ProxyAsyncGlobal, ProxyAsyncShared, ProxyTensorMap, ProxyGeneric]> {
-  let genSpecializedAttr = 0;
-  let cppNamespace = "::mlir::NVVM";
-}
-
-def ProxyKindAttr : EnumAttr<NVVM_Dialect, ProxyKind, "proxy_kind"> {
-  let description = [{
-    ProxyKind attribute represents a memory proxy which is an abstract label
-    applied to a method of memory access. When two memory operations use distinct
-    methods of memory access, they are said to be different proxies.
-  }];
-}
-
 defvar ProxyKindNotTensormapOrGeneric =
   ConfinedAttr<ProxyKindAttr,
     [EnumAttrIsNoneOf<ProxyKindAttr, [ProxyTensorMap, ProxyGeneric]>]>;
@@ -1709,15 +1551,6 @@ def NVVM_FenceProxySyncRestrictOp : NVVM_Op<"fence.proxy.sync_restrict">,
 }
 } // let partition = NVVM_SyncPartition
 
-def SetMaxRegisterActionIncrease : I32EnumAttrCase<"increase", 0>;
-def SetMaxRegisterActionDecrease   : I32EnumAttrCase<"decrease", 1>;
-def SetMaxRegisterAction : I32EnumAttr<"SetMaxRegisterAction", "NVVM set max register action",
-  [SetMaxRegisterActionDecrease, SetMaxRegisterActionIncrease]> {
-  let genSpecializedAttr = 0;
-  let cppNamespace = "::mlir::NVVM";
-}
-def SetMaxRegisterActionAttr : EnumAttr<NVVM_Dialect, SetMaxRegisterAction, "action">;
-
 def NVVM_SetMaxRegisterOp : NVVM_Op<"setmaxregister"> {
   let partition = NVVM_MiscPartition;
   let arguments = (ins I32Attr:$regCount, SetMaxRegisterActionAttr:$action);
@@ -1731,19 +1564,6 @@ def NVVM_SetMaxRegisterOp : NVVM_Op<"setmaxregister"> {
     createIntrinsicCall(builder, intId, builder.getInt32($regCount));
   }];
 }
-
-def ShflKindBfly : I32EnumAttrCase<"bfly", 0>;
-def ShflKindUp   : I32EnumAttrCase<"up", 1>;
-def ShflKindDown : I32EnumAttrCase<"down", 2>;
-def ShflKindIdx  : I32EnumAttrCase<"idx", 3>;
-
-/// Enum attribute of the different shuffle kinds.
-def ShflKind : I32EnumAttr<"ShflKind", "NVVM shuffle kind",
-  [ShflKindBfly, ShflKindUp, ShflKindDown, ShflKindIdx]> {
-  let genSpecializedAttr = 0;
-  let cppNamespace = "::mlir::NVVM";
-}
-def ShflKindAttr : EnumAttr<NVVM_Dialect, ShflKind, "shfl_kind">;
 
 def NVVM_ShflOp :
   NVVM_Op<"shfl.sync", [NVVMRequiresSM<30>, InferTypeOpAdaptor]>,
@@ -1786,20 +1606,6 @@ def NVVM_ShflOp :
    }];
    let hasVerifier = 1;
 }
-
-def VoteSyncKindAny : I32EnumAttrCase<"any", 0>;
-def VoteSyncKindAll : I32EnumAttrCase<"all", 1>;
-def VoteSyncKindBallot : I32EnumAttrCase<"ballot", 2>;
-def VoteSyncKindUni : I32EnumAttrCase<"uni", 3>;
-
-def VoteSyncKind : I32EnumAttr<"VoteSyncKind", "NVVM vote sync kind",
-                               [VoteSyncKindAny, VoteSyncKindAll,
-                                VoteSyncKindBallot, VoteSyncKindUni]> {
-  let genSpecializedAttr = 0;
-  let cppNamespace = "::mlir::NVVM";
-}
-
-def VoteSyncKindAttr : EnumAttr<NVVM_Dialect, VoteSyncKind, "vote_sync_kind">;
 
 let partition = NVVM_SyncPartition in {
 def NVVM_VoteSyncOp
@@ -1896,25 +1702,6 @@ def NVVM_ElectSyncOp : NVVM_Op<"elect.sync">
 // Permute Bytes (Prmt)
 //===----------------------------------------------------------------------===//
 
-// Attributes for the permute operation modes supported by PTX.
-def PermuteModeDefault : I32EnumAttrCase<"DEFAULT", 0, "default">;
-def PermuteModeF4E : I32EnumAttrCase<"F4E", 1, "f4e">;
-def PermuteModeB4E : I32EnumAttrCase<"B4E", 2, "b4e">;
-def PermuteModeRC8 : I32EnumAttrCase<"RC8", 3, "rc8">;
-def PermuteModeECL : I32EnumAttrCase<"ECL", 4, "ecl">;
-def PermuteModeECR : I32EnumAttrCase<"ECR", 5, "ecr">;
-def PermuteModeRC16 : I32EnumAttrCase<"RC16", 6, "rc16">;
-
-def PermuteMode : I32EnumAttr<"PermuteMode", "NVVM permute mode",
-                              [PermuteModeDefault, PermuteModeF4E,
-                               PermuteModeB4E, PermuteModeRC8, PermuteModeECL,
-                               PermuteModeECR, PermuteModeRC16]> {
-  let genSpecializedAttr = 0;
-  let cppNamespace = "::mlir::NVVM";
-}
-
-def PermuteModeAttr : EnumAttr<NVVM_Dialect, PermuteMode, "permute_mode">;
-
 def NVVM_PermuteOp : NVVM_SingleResultIntrinsicOp<"prmt", [Pure]>,
                      Results<(outs I32:$res)>,
                      Arguments<(ins I32:$lo, Optional<I32>:$hi, I32:$selector,
@@ -2005,28 +1792,6 @@ def NVVM_PermuteOp : NVVM_SingleResultIntrinsicOp<"prmt", [Pure]>,
 
   let hasVerifier = 1;
 }
-
-def LoadCacheModifierCA : I32EnumAttrCase<"CA", 0, "ca">;
-def LoadCacheModifierCG : I32EnumAttrCase<"CG", 1, "cg">;
-def LoadCacheModifierCS : I32EnumAttrCase<"CS", 2, "cs">;
-def LoadCacheModifierLU : I32EnumAttrCase<"LU", 3, "lu">;
-def LoadCacheModifierCV : I32EnumAttrCase<"CV", 4, "cv">;
-
-/// Enum attribute of the different kinds.
-def LoadCacheModifierKind : I32EnumAttr<"LoadCacheModifierKind", 
-                                "NVVM load cache modifier kind",
-  [LoadCacheModifierCA, LoadCacheModifierCG, LoadCacheModifierCS, 
-    LoadCacheModifierLU, LoadCacheModifierCV]> {
-  let genSpecializedAttr = 0;
-  let cppNamespace = "::mlir::NVVM";
-  let description = [{
-    Enum attribute of the different kinds of cache operators for load instructions.
-
-    [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#id62)    
-  }];
-}
-
-def LoadCacheModifierAttr : EnumAttr<NVVM_Dialect, LoadCacheModifierKind, "load_cache_modifier">;
 
 let partition = NVVM_AsyncCopyPartition in {
 def NVVM_CpAsyncOp : NVVM_Op<"cp.async.shared.global">,
@@ -2778,7 +2543,7 @@ def NVVM_ConvertS2F6x2ToBF16x2Op : NVVM_SingleResultIntrinsicOp<"convert.s2f6x2.
 // Base class for conversions from F32x2 to FPx2 formats
 // (F16x2, BF16x2)
 class NVVM_ConvertF32x2ToFPx2OpBase<string dstFormat, string mnemonic, Type dstType> :
-  NVVM_Op<mnemonic, [Pure]>,
+  NVVM_SingleResultIntrinsicOp<mnemonic, [Pure], "$dst">,
   Results<(outs dstType:$dst)>,
   Arguments<(ins F32:$src_hi, F32:$src_lo,
                  Optional<I32>:$random_bits,
@@ -2818,19 +2583,6 @@ class NVVM_ConvertF32x2ToFPx2OpBase<string dstFormat, string mnemonic, Type dstT
   }];
 
   let hasVerifier = 1;
-  
-  let extraClassDeclaration = [{
-    static NVVM::IDArgPair
-    getIntrinsicIDAndArgs(
-      NVVM::ConvertF32x2To}] # dstFormat # [{Op &op, 
-      LLVM::ModuleTranslation &mt, llvm::IRBuilderBase &builder);
-  }];
-  
-  string llvmBuilder = [{
-    auto [intId, args] = mlir::NVVM::ConvertF32x2To}] # dstFormat # 
-    [{Op::getIntrinsicIDAndArgs(op, moduleTranslation, builder);
-    $dst = createIntrinsicCall(builder, intId, args);
-  }];
 }
 
 // F32x2 -> F16x2
@@ -3190,35 +2942,6 @@ class MMA_MMA_INTR<string opName> {
   string id = !foldl("", f, acc, el, acc # "\n" # el);
 }
 
-/// Enum attribute for binary (b1) MMA operation type
-def MMAB1OpNone : I32EnumAttrCase<"none", 0>;
-def MMAB1OpXorPopc : I32EnumAttrCase<"xor_popc", 1>;
-def MMAB1OpAndPopc : I32EnumAttrCase<"and_popc", 2>;
-def MMAB1Op : I32EnumAttr<"MMAB1Op", "MMA binary operations",
-  [MMAB1OpNone, MMAB1OpXorPopc, MMAB1OpAndPopc]> {
-  let genSpecializedAttr = 0;
-  let cppNamespace = "::mlir::NVVM";
-}
-def MMAB1OpAttr : EnumAttr<NVVM_Dialect, MMAB1Op, "mma_b1op">;
-
-/// Enum attribute type for the overflow behavior of MMA integer operations
-def MMAIntOverflowWrap : I32EnumAttrCase<"wrapped", 0>;
-def MMAIntOverflowSat : I32EnumAttrCase<"satfinite", 1>;
-def MMAIntOverflow : I32EnumAttr<"MMAIntOverflow", "MMA overflow options",
-  [MMAIntOverflowSat, MMAIntOverflowWrap]> {
-  let genSpecializedAttr = 0;
-  let cppNamespace = "::mlir::NVVM";
-}
-def MMAIntOverflowAttr : EnumAttr<NVVM_Dialect, MMAIntOverflow, "mma_int_overflow">;
-/// MMA kind types (for mixed-precision FP8 operations)
-def MMAKindF8F6F4 : I32EnumAttrCase<"f8f6f4", 0>;
-def MMAKind : I32EnumAttr<"MMAKind", "MMA operation kind",
-  [MMAKindF8F6F4]> {
-  let genSpecializedAttr = 0;
-  let cppNamespace = "::mlir::NVVM";
-}
-def MMAKindAttr : EnumAttr<NVVM_Dialect, MMAKind, "mma_kind">;
-
 /// Attribute to hold the MMA shape
 def NVVM_MMAShapeAttr : NVVM_Attr<"MMAShape", "shape"> {
   let summary = "Attribute for MMA operation shape.";
@@ -3336,58 +3059,6 @@ class MMA_SYNC_INTR {
   list<string> f3 = !foldl([""], f2, acc, el, !listconcat(acc, el));
   string id = !foldl("", f3, acc, el, acc # "\n" # el);
 }
-
-def MMALayoutRow : I32EnumAttrCase<"row", 0>;
-def MMALayoutCol : I32EnumAttrCase<"col", 1>;
-
-/// Enum attribute of the different matrix layout.
-def MMALayout : I32EnumAttr<"MMALayout", "NVVM MMA layout",
-  [MMALayoutRow, MMALayoutCol]> {
-  let genSpecializedAttr = 0;
-  let cppNamespace = "::mlir::NVVM";
-}
-def MMALayoutAttr : EnumAttr<NVVM_Dialect, MMALayout, "mma_layout">;
-
-/// Enum attribute of the different PTX element types used for MMA operands.
-def MMATypeF16  : I32EnumAttrCase<"f16", 0>;
-def MMATypeF32  : I32EnumAttrCase<"f32", 1>;
-def MMATypeTF32 : I32EnumAttrCase<"tf32", 2>;
-def MMATypeU8 : I32EnumAttrCase<"u8", 3>;
-def MMATypeS8 : I32EnumAttrCase<"s8", 4>;
-def MMATypeS32 : I32EnumAttrCase<"s32", 5>;
-def MMATypeB1 : I32EnumAttrCase<"b1", 6>;
-def MMATypeU4 : I32EnumAttrCase<"u4", 7>;
-def MMATypeS4 : I32EnumAttrCase<"s4", 8>;
-def MMATypeBF16 : I32EnumAttrCase<"bf16", 9>;
-def MMATypeF64 : I32EnumAttrCase<"f64", 10>;
-def MMATypeE4M3 : I32EnumAttrCase<"e4m3", 11>;
-def MMATypeE5M2 : I32EnumAttrCase<"e5m2", 12>;
-def MMATypeE3M2 : I32EnumAttrCase<"e3m2", 13>;
-def MMATypeE2M3 : I32EnumAttrCase<"e2m3", 14>;
-def MMATypeE2M1 : I32EnumAttrCase<"e2m1", 15>;
-
-def MMATypes : I32EnumAttr<"MMATypes", "NVVM MMA types",
-  [MMATypeF16, MMATypeF32, MMATypeTF32,
-  MMATypeBF16, MMATypeS8, MMATypeU8,
-  MMATypeS32, MMATypeS4, MMATypeU4,
-  MMATypeB1, MMATypeF64,
-  MMATypeE4M3, MMATypeE5M2, MMATypeE3M2, MMATypeE2M3, MMATypeE2M1]> {
-  let genSpecializedAttr = 0;
-  let cppNamespace = "::mlir::NVVM";
-}
-def MMATypesAttr : EnumAttr<NVVM_Dialect, MMATypes, "mma_type">;
-
-def MMAFragA : I32EnumAttrCase<"a", 0>;
-def MMAFragB : I32EnumAttrCase<"b", 1>;
-def MMAFragC : I32EnumAttrCase<"c", 2>;
-
-/// Enum attribute of the different frag types.
-def MMAFrag: I32EnumAttr<"MMAFrag", "NVVM MMA frag type",
-  [MMAFragA, MMAFragB, MMAFragC]> {
-  let genSpecializedAttr = 0;
-  let cppNamespace = "::mlir::NVVM";
-}
-def MMAFragAttr : EnumAttr<NVVM_Dialect, MMAFrag, "mma_frag">;
 
 let partition = NVVM_MmaPartition in {
 def NVVM_WMMALoadOp: NVVM_Op<"wmma.load">,
@@ -3602,21 +3273,6 @@ def LdStMatrixShapeAttr : NVVM_Attr<"LdStMatrixShape", "ld_st_matrix_shape"> {
   let parameters = (ins "int":$m, "int":$n);
   let assemblyFormat = "`<` struct(params) `>`";
 }
-
-def LdStMatrixEltTypeB16 : I32EnumAttrCase<"B16", 0, "b16">;
-def LdStMatrixEltTypeB8 : I32EnumAttrCase<"B8", 1, "b8">;
-def LdStMatrixEltTypeB8X16_B6X16_P32 : I32EnumAttrCase<"B8X16_B6X16_P32", 2, "b8x16.b6x16_p32">;
-def LdStMatrixEltTypeB8X16_B4X16_P64 : I32EnumAttrCase<"B8X16_B4X16_P64", 3, "b8x16.b4x16_p64">;
-def LdStMatrixEltTypeS8_S4 : I32EnumAttrCase<"S8_S4", 4, "s8.s4">;
-
-def LdStMatrixEltType : I32EnumAttr<"LdStMatrixEltType", "Element type for ldmatrix and stmatrix",
-  [LdStMatrixEltTypeB16, LdStMatrixEltTypeB8,
-   LdStMatrixEltTypeB8X16_B6X16_P32, LdStMatrixEltTypeB8X16_B4X16_P64,
-   LdStMatrixEltTypeS8_S4]> {
-  let genSpecializedAttr = 0;
-  let cppNamespace = "::mlir::NVVM";
-}
-def LdStMatrixEltTypeAttr : EnumAttr<NVVM_Dialect, LdStMatrixEltType, "ld_st_matrix_elt_type">;
 
 let partition = NVVM_MmaPartition in {
 def NVVM_StMatrixOp: NVVM_Op<"stmatrix">,
@@ -3990,7 +3646,7 @@ class MMA_SP_SYNC_INTR {
   string id = !foldl("", f3, acc, el, acc # "\n" # el);
 }
 
-def NVVM_MmaSpOp : NVVM_Op<"mma.sp.sync", [AttrSizedOperandSegments]> {
+def NVVM_MmaSpOp : NVVM_SingleResultIntrinsicOp<"mma.sp.sync", [AttrSizedOperandSegments]> {
   let summary = "cooperative sparse matrix-multiply and accumulate";
 
   let description = [{
@@ -4050,7 +3706,7 @@ def NVVM_MmaSpOp : NVVM_Op<"mma.sp.sync", [AttrSizedOperandSegments]> {
              I32:$sparseMetadata,
              I32:$sparsitySelector);
 
-  let extraClassDeclaration = !strconcat([{
+  let append extraClassDeclaration = !strconcat([{
       static llvm::Intrinsic::ID getIntrinsicID(
             int64_t m, int64_t n, uint64_t k,
             std::optional<MMAIntOverflow> satf,
@@ -4072,10 +3728,6 @@ def NVVM_MmaSpOp : NVVM_Op<"mma.sp.sync", [AttrSizedOperandSegments]> {
 
       MMATypes accumPtxType();
       MMATypes resultPtxType();
-
-      static mlir::NVVM::IDArgPair
-      getIntrinsicIDAndArgs(Operation &op, LLVM::ModuleTranslation &mt,
-                            llvm::IRBuilderBase& builder);
     }]);
 
   let builders = [
@@ -4087,70 +3739,9 @@ def NVVM_MmaSpOp : NVVM_Op<"mma.sp.sync", [AttrSizedOperandSegments]> {
         "std::optional<std::array<MMATypes, 2>>":$multiplicandPtxTypes)>
     ];
 
-  string llvmBuilder = [{
-    auto [id, args] = NVVM::MmaSpOp::getIntrinsicIDAndArgs(
-                      *op, moduleTranslation, builder);
-    $res = createIntrinsicCall(builder, id, args);
-  }];
 
   let hasCustomAssemblyFormat = 1;
   let hasVerifier = 1;
-}
-
-def ScaleVecSize1X  : I32EnumAttrCase<"X1", 0, "x1">;
-def ScaleVecSize2X  : I32EnumAttrCase<"X2", 1, "x2">;
-def ScaleVecSize4X  : I32EnumAttrCase<"X4", 2, "x4">;
-
-def ScaleVecSize : I32EnumAttr<
-  "ScaleVecSize",
-  "MMA Scale Vector Sizes",
-  [ScaleVecSize1X, ScaleVecSize2X, ScaleVecSize4X]> {
-    let cppNamespace = "::mlir::NVVM";
-    let genSpecializedAttr = 0;
-}
-
-def ScaleVecSizeAttr : EnumAttr<NVVM_Dialect, ScaleVecSize, "scale_vec_size">;
-
-def UE8M0 : I32EnumAttrCase<"UE8M0", 0, "ue8m0">;
-def UE4M3 : I32EnumAttrCase<"UE4M3", 1, "ue4m3">;
-
-def BlockScaleFormat : I32EnumAttr<
-  "BlockScaleFormat",
-  "MMA Block Scale Format",
-  [UE8M0, UE4M3]
-> {
-  let cppNamespace = "::mlir::NVVM";
-  let genSpecializedAttr = 0;
-}
-
-def BlockScaleFormatAttr : EnumAttr<NVVM_Dialect, BlockScaleFormat, "block_scale_format">;
-
-def MMABlockScaleKindMXF8F6F4  : I32EnumAttrCase<"MXF8F6F4", 0, "mxf8f6f4">;
-def MMABlockScaleKindMXF4  : I32EnumAttrCase<"MXF4", 1, "mxf4">;
-def MMABlockScaleKindMXF4NVF4  : I32EnumAttrCase<"MXF4NVF4", 2, "mxf4nvf4">;
-
-def MMABlockScaleKind : I32EnumAttr<
-  "MMABlockScaleKind",
-  "Block Scale Kind",
-  [MMABlockScaleKindMXF8F6F4, MMABlockScaleKindMXF4, MMABlockScaleKindMXF4NVF4]> {
-    let cppNamespace = "::mlir::NVVM";
-    let genSpecializedAttr = 0;
-}
-
-def MMABlockScaleKindAttr : EnumAttr<NVVM_Dialect, MMABlockScaleKind, "block_scale_kind"> {
-  let description = [{
-    The MMABlockScaleKind attribute describes the allowed set of types for matrix A and B in the *.mma.{sp}.block_scale Op. The following are supported types for each kind:
-
-    ```
-    +--------------+-------------------------------------------+
-    | Matrix Kind  |      supported types for A / B            |
-    +--------------+-------------------------------------------+
-    | mxf8f6f4     | e4m3, e5m2, e2m3, e3m2, e2m1              |
-    | mxf4         | e2m1                                      |
-    | mxf4nvf4     | e2m1                                      |
-    +--------------+-------------------------------------------+
-    ```
-  }];
 }
 
 /// Generate enum value of the mma.block_scale intrinsic.
@@ -4299,7 +3890,7 @@ class MMA_SP_BLOCK_SCALE_INTR {
 
 // Common base class for MMA block scale operations (dense and sparse)
 class NVVM_MmaBlockScaleBase<string mnemonic, list<Trait> traits = []> :
-    NVVM_Op<mnemonic, !listconcat([AttrSizedOperandSegments], traits)> {
+    NVVM_SingleResultIntrinsicOp<mnemonic, !listconcat([AttrSizedOperandSegments], traits)> {
 
   let results = (outs LLVM_AnyStruct:$res);
 
@@ -4326,36 +3917,6 @@ class NVVM_MmaBlockScaleBase<string mnemonic, list<Trait> traits = []> :
              I32:$scaleBData,
              I16:$byteIdB,
              I16:$threadIdB);
-
-  let extraClassDeclaration = !strconcat([{
-      static llvm::Intrinsic::ID getIntrinsicID(
-            int64_t m, int64_t n, uint64_t k,
-            mlir::NVVM::MMATypes eltypeAEnum, mlir::NVVM::MMATypes eltypeBEnum,
-            mlir::NVVM::MMATypes eltypeCEnum,
-            mlir::NVVM::ScaleVecSize scaleVecSize,
-            mlir::NVVM::BlockScaleFormat blockScaleFormat,
-            mlir::NVVM::MMABlockScaleKind kind) {
-        llvm::StringRef eltypeA = stringifyEnum(eltypeAEnum);
-        llvm::StringRef eltypeB = stringifyEnum(eltypeBEnum);
-        llvm::StringRef eltypeC = stringifyEnum(eltypeCEnum);
-
-        auto getScaleVecSizeStr = [](ScaleVecSize svs) -> std::string {
-          switch (svs) {
-            case ScaleVecSize::X1: return ".scale_1x";
-            case ScaleVecSize::X2: return ".scale_2x";
-            case ScaleVecSize::X4: return ".scale_4x";
-          }
-          return "";
-        };
-        }],
-        MMA_BLOCK_SCALE_INTR<>.id, [{
-        return 0;
-      }
-
-      static mlir::NVVM::IDArgPair
-      getIntrinsicIDAndArgs(Operation &op, LLVM::ModuleTranslation &mt,
-                            llvm::IRBuilderBase& builder);
-    }]);
 
   let hasCustomAssemblyFormat = 1;
   let hasVerifier = 1;
@@ -4409,11 +3970,32 @@ def NVVM_MmaBlockScaleOp : NVVM_MmaBlockScaleBase<"mma.block_scale"> {
         "MMABlockScaleKind":$kind)>
     ];
 
-  string llvmBuilder = [{
-    auto [id, args] = NVVM::MmaBlockScaleOp::getIntrinsicIDAndArgs(
-                      *op, moduleTranslation, builder);
-    $res = createIntrinsicCall(builder, id, args);
-  }];
+
+  let append extraClassDeclaration = !strconcat([{
+      static llvm::Intrinsic::ID getIntrinsicID(
+            int64_t m, int64_t n, uint64_t k,
+            mlir::NVVM::MMATypes eltypeAEnum, mlir::NVVM::MMATypes eltypeBEnum,
+            mlir::NVVM::MMATypes eltypeCEnum,
+            mlir::NVVM::ScaleVecSize scaleVecSize,
+            mlir::NVVM::BlockScaleFormat blockScaleFormat,
+            mlir::NVVM::MMABlockScaleKind kind) {
+        llvm::StringRef eltypeA = stringifyEnum(eltypeAEnum);
+        llvm::StringRef eltypeB = stringifyEnum(eltypeBEnum);
+        llvm::StringRef eltypeC = stringifyEnum(eltypeCEnum);
+
+        auto getScaleVecSizeStr = [](ScaleVecSize svs) -> std::string {
+          switch (svs) {
+            case ScaleVecSize::X1: return ".scale_1x";
+            case ScaleVecSize::X2: return ".scale_2x";
+            case ScaleVecSize::X4: return ".scale_4x";
+          }
+          return "";
+        };
+        }],
+        MMA_BLOCK_SCALE_INTR<>.id, [{
+        return 0;
+      }
+    }]);
 }
 
 def NVVM_MmaSpBlockScaleOp : NVVM_MmaBlockScaleBase<"mma.sp.block_scale"> {
@@ -4474,7 +4056,7 @@ def NVVM_MmaSpBlockScaleOp : NVVM_MmaBlockScaleBase<"mma.sp.block_scale"> {
                        commonScaleOperands);
 
   // Override extraClassDeclaration to use sparse intrinsics
-  let extraClassDeclaration = !strconcat([{
+  let append extraClassDeclaration = !strconcat([{
       static llvm::Intrinsic::ID getIntrinsicID(
             int64_t m, int64_t n, uint64_t k,
             mlir::NVVM::MMATypes eltypeAEnum, mlir::NVVM::MMATypes eltypeBEnum,
@@ -4498,10 +4080,6 @@ def NVVM_MmaSpBlockScaleOp : NVVM_MmaBlockScaleBase<"mma.sp.block_scale"> {
         MMA_SP_BLOCK_SCALE_INTR<>.id, [{
         return 0;
       }
-
-      static mlir::NVVM::IDArgPair
-      getIntrinsicIDAndArgs(Operation &op, LLVM::ModuleTranslation &mt,
-                            llvm::IRBuilderBase& builder);
     }]);
 
   let builders = [
@@ -4517,95 +4095,12 @@ def NVVM_MmaSpBlockScaleOp : NVVM_MmaBlockScaleBase<"mma.sp.block_scale"> {
         "MMABlockScaleKind":$kind)>
     ];
 
-  string llvmBuilder = [{
-    auto [id, args] = NVVM::MmaSpBlockScaleOp::getIntrinsicIDAndArgs(
-                      *op, moduleTranslation, builder);
-    $res = createIntrinsicCall(builder, id, args);
-  }];
 }
 } // let partition = NVVM_MmaPartition
 
 //===----------------------------------------------------------------------===//
 // NVVM TMA Ops
 //===----------------------------------------------------------------------===//
-
-// List of modes supported for TMA Load and Prefetch Ops
-def TMALoadModeTile   : I32EnumAttrCase<"TILE", 0, "tile">;
-def TMALoadModeIm2Col : I32EnumAttrCase<"IM2COL", 1, "im2col">;
-def TMALoadModeIm2ColW : I32EnumAttrCase<"IM2COL_W", 2, "im2col_w">;
-def TMALoadModeIm2ColW128 : I32EnumAttrCase<"IM2COL_W_128", 3, "im2col_w_128">;
-def TMALoadModeTileGather4 : I32EnumAttrCase<"TILE_GATHER4", 4, "tile_gather4">;
-
-def TMALoadMode : I32EnumAttr<"TMALoadMode", "NVVM TMA Load Mode",
-    [TMALoadModeTile, TMALoadModeIm2Col,
-     TMALoadModeIm2ColW, TMALoadModeIm2ColW128,
-     TMALoadModeTileGather4]> {
-  let genSpecializedAttr = 0;
-  let cppNamespace = "::mlir::NVVM";
-}
-def TMALoadModeAttr : EnumAttr<NVVM_Dialect, TMALoadMode, "tma_load_mode"> {
-  let summary = "List of Load-Modes supported for TMA Tensor Ops";
-  let description = [{
-    TMA Tensor Ops support the following modes, when copying data from
-    global memory to shared memory (i.e. load):
-
-    Tile Mode: It's the default mode. The source multi-dimensional tensor
-    layout is preserved at the destination.
-    [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#tensor-tiled-mode)
-
-    Im2col Mode: This mode is used when `im2colOffsets` operands are present.
-    The elements in the Bounding Box of the source tensor are rearranged into
-    columns at the destination. In this mode, the tensor has to be at least
-    3-dimensional. The number of `im2colOffsets` is `dims - 2` where `dims`
-    is the dimension of the tensor.
-    [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#tensor-im2col-mode)
-
-    Im2col_W Mode: This mode is similar to Im2Col mode with the restriction that
-    elements are accessed across the W dimension only. The number of `im2colOffsets`
-    are always two, referred as `wHalo` and `wOffset`.
-    [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#tensor-im2col-w-w128-modes)
-
-    Im2col_W_128 Mode: This mode is similar to Im2Col_W mode with the number of
-    elements accessed across the W dimension is always 128 only.
-    [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#tensor-im2col-w-w128-modes)
-
-    Tile_Gather4 Mode: This mode is similar to Tile mode but works only on 2D tensor.
-    In gather4 mode, four rows in the source 2D tensor are combined to form a single
-    2D tensor at the destination. This mode requires five co-ordinates. The first one
-    represents the column-index followed by four row indices.
-    [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#tensor-tiled-scatter4-gather4-modes)
-  }];
-
-}
-
-// List of modes supported for TMA Store and Reduction Ops
-def TMAStoreModeTile   : I32EnumAttrCase<"TILE", 0, "tile">;
-def TMAStoreModeIm2Col : I32EnumAttrCase<"IM2COL", 1, "im2col">;
-def TMAStoreModeTileScatter4 : I32EnumAttrCase<"TILE_SCATTER4", 2, "tile_scatter4">;
-def TMAStoreModeIm2ColW : I32EnumAttrCase<"IM2COL_W", 3, "im2col_w">;
-
-def TMAStoreMode : I32EnumAttr<"TMAStoreMode", "NVVM TMA Store Mode",
-    [TMAStoreModeTile, TMAStoreModeIm2Col,
-     TMAStoreModeTileScatter4, TMAStoreModeIm2ColW]> {
-  let genSpecializedAttr = 0;
-  let cppNamespace = "::mlir::NVVM";
-}
-def TMAStoreModeAttr : EnumAttr<NVVM_Dialect, TMAStoreMode, "tma_store_mode">;
-
-// Num CTAs in a group participating in the TMA/MMA operations.
-// This corresponds to the "cta_group::1", "cta_group::2"
-// modifiers in the PTX instructions.
-def CTAGroup_1 : I32EnumAttrCase<"CTA_1", 0, "cta_1">;
-def CTAGroup_2 : I32EnumAttrCase<"CTA_2", 1, "cta_2">;
-
-def CTAGroupKind : I32EnumAttr<"CTAGroupKind",
-                            "NVVM CTA group kind",
-  [CTAGroup_1, CTAGroup_2]> {
-  let genSpecializedAttr = 0;
-  let cppNamespace = "::mlir::NVVM";
-}
-def CTAGroupKindAttr :
-  EnumAttr<NVVM_Dialect, CTAGroupKind, "cta_group">;
 
 let partition = NVVM_AsyncCopyPartition in {
 def NVVM_CpAsyncBulkCommitGroupOp : NVVM_Op<"cp.async.bulk.commit.group">,
@@ -4651,7 +4146,7 @@ def NVVM_CpAsyncBulkWaitGroupOp : NVVM_Op<"cp.async.bulk.wait_group", [NVVMRequi
 }
 
 def NVVM_CpAsyncBulkTensorGlobalToSharedClusterOp :
-  NVVM_Op<"cp.async.bulk.tensor.shared.cluster.global", 
+  NVVM_VoidIntrinsicOp<"cp.async.bulk.tensor.shared.cluster.global", 
   [DeclareOpInterfaceMethods<BasicPtxBuilderOpInterface>, 
   AttrSizedOperandSegments, NVVMRequiresSM<90>]>,
   Arguments<(ins  AnyTypeOf<[LLVM_PointerShared, LLVM_PointerSharedCluster]>:$dstMem,
@@ -4734,22 +4229,13 @@ def NVVM_CpAsyncBulkTensorGlobalToSharedClusterOp :
   }];
   let hasVerifier = 1;
 
-  let extraClassDeclaration = [{
+  let append extraClassDeclaration = [{
     bool hasIntrinsic() { return !getPredicate(); }
 
     bool getAsmValues(RewriterBase &rewriter,
       llvm::SmallVectorImpl<std::pair<mlir::Value, mlir::NVVM::PTXRegisterMod>> &asmValues);
-
-    static mlir::NVVM::IDArgPair
-    getIntrinsicIDAndArgs(Operation &op, LLVM::ModuleTranslation &mt,
-                          llvm::IRBuilderBase& builder);
   }];
 
-  string llvmBuilder = [{
-    auto [id, args] = NVVM::CpAsyncBulkTensorGlobalToSharedClusterOp::getIntrinsicIDAndArgs(
-                      *op, moduleTranslation, builder);
-    createIntrinsicCall(builder, id, builder.getVoidTy(), args);
-  }];
 }
 
 //===----------------------------------------------------------------------===//
@@ -4757,8 +4243,9 @@ def NVVM_CpAsyncBulkTensorGlobalToSharedClusterOp :
 //===----------------------------------------------------------------------===//
 
 def NVVM_CpAsyncBulkTensorSharedCTAToGlobalOp : 
-  NVVM_PTXBuilder_Op<"cp.async.bulk.tensor.global.shared.cta",
-  [AttrSizedOperandSegments]>,
+  NVVM_VoidIntrinsicOp<"cp.async.bulk.tensor.global.shared.cta",
+  [DeclareOpInterfaceMethods<BasicPtxBuilderOpInterface>,
+   AttrSizedOperandSegments]>,
   Arguments<(ins LLVM_PointerGeneric:$tmaDescriptor,
                  LLVM_PointerShared:$srcMem,
                  Variadic<I32>:$coordinates,
@@ -4787,12 +4274,8 @@ def NVVM_CpAsyncBulkTensorSharedCTAToGlobalOp :
     attr-dict `:` type($tmaDescriptor) `,` type($srcMem)
   }];
 
-  let extraClassDeclaration = [{
+  let append extraClassDeclaration = [{
     bool hasIntrinsic() { return !getPredicate(); }
-
-    static mlir::NVVM::IDArgPair
-    getIntrinsicIDAndArgs(Operation &op, LLVM::ModuleTranslation &mt,
-                          llvm::IRBuilderBase& builder);
   }];
 
   let extraClassDefinition = [{
@@ -4811,11 +4294,6 @@ def NVVM_CpAsyncBulkTensorSharedCTAToGlobalOp :
   }];
   let hasVerifier = 1;
 
-  string llvmBuilder = [{
-    auto [id, args] = NVVM::CpAsyncBulkTensorSharedCTAToGlobalOp::getIntrinsicIDAndArgs(
-                      *op, moduleTranslation, builder);
-    createIntrinsicCall(builder, id, args);
-  }];
 }
 
 def NVVM_CpAsyncBulkTensorSharedCTAToGlobalOverrideAddrOp :
@@ -4918,19 +4396,8 @@ def NVVM_CpAsyncBulkTensorSharedCTAToGlobalOverrideAddrOp :
 // NVVM Prefetch Op
 //===----------------------------------------------------------------------===//
 
-def PrefetchCacheLevelL1 : I32EnumCase<"L1", 0, "L1">;
-def PrefetchCacheLevelL2 : I32EnumCase<"L2", 1, "L2">;
-
-def PrefetchCacheLevel : I32Enum<"PrefetchCacheLevel",
-                                 "NVVM Prefetch Cache Level",
-                                 [PrefetchCacheLevelL1, PrefetchCacheLevelL2]> {
-  let cppNamespace = "::mlir::NVVM";
-}
-
-def PrefetchCacheLevelAttr : EnumAttr<NVVM_Dialect, PrefetchCacheLevel, "prefetch_cache_level">;
-
 let partition = NVVM_DataMovementPartition in {
-def NVVM_PrefetchOp : NVVM_Op<"prefetch",
+def NVVM_PrefetchOp : NVVM_VoidIntrinsicOp<"prefetch",
     [DeclareOpInterfaceMethods<BasicPtxBuilderOpInterface>]> {
   let summary = "Brings the cache line containing an address into the specified cache level";
   let description = [{
@@ -4978,10 +4445,7 @@ def NVVM_PrefetchOp : NVVM_Op<"prefetch",
                        "`:` type(operands)";
   let hasVerifier = 1;
 
-  let extraClassDeclaration = [{
-    static NVVM::IDArgPair
-    getIntrinsicIDAndArgs(NVVM::PrefetchOp &op,LLVM::ModuleTranslation &mt,
-                          llvm::IRBuilderBase &builder);
+  let append extraClassDeclaration = [{
     bool hasIntrinsic() { return !getPredicate() || !getTensormap(); }
   }];
   let extraClassDefinition = [{
@@ -4989,11 +4453,6 @@ def NVVM_PrefetchOp : NVVM_Op<"prefetch",
       // Inline PTX is only supported for prefetch tensormap
       return std::string("prefetch.tensormap [%0];");
     }
-  }];
-  let llvmBuilder = [{
-    auto [id, args] = NVVM::PrefetchOp::getIntrinsicIDAndArgs(op,
-                                          moduleTranslation, builder);
-    createIntrinsicCall(builder, id, builder.getVoidTy(), args);
   }];
 }
 
@@ -5099,34 +4558,13 @@ def NVVM_CpAsyncBulkTensorPrefetchOp :
 
   let hasVerifier = 1;
 }
-} // let partition = NVVM_AsyncCopyPartition
 
 //===----------------------------------------------------------------------===//
 // NVVM Reduction Ops
 //===----------------------------------------------------------------------===//
 
-// List of Reduction Ops supported with TMA Store
-def TMAReduxKindAdd : I32EnumAttrCase<"ADD", 0, "add">;
-def TMAReduxKindMin : I32EnumAttrCase<"MIN", 1, "min">;
-def TMAReduxKindMax : I32EnumAttrCase<"MAX", 2, "max">;
-def TMAReduxKindInc : I32EnumAttrCase<"INC", 3, "inc">;
-def TMAReduxKindDec : I32EnumAttrCase<"DEC", 4, "dec">;
-def TMAReduxKindAnd : I32EnumAttrCase<"AND", 5, "and">;
-def TMAReduxKindOr  : I32EnumAttrCase<"OR",  6, "or">;
-def TMAReduxKindXor : I32EnumAttrCase<"XOR", 7, "xor">;
-
-def TMAReduxKind : I32EnumAttr<"TMAReduxKind", "NVVM TMA redux kind",
-    [TMAReduxKindAdd, TMAReduxKindMax, TMAReduxKindMin,
-     TMAReduxKindInc, TMAReduxKindDec, TMAReduxKindAnd,
-     TMAReduxKindOr,  TMAReduxKindXor]> {
-  let genSpecializedAttr = 0;
-  let cppNamespace = "::mlir::NVVM";
-}
-def TMAReduxKindAttr : EnumAttr<NVVM_Dialect, TMAReduxKind, "tma_redux_kind">;
-
-let partition = NVVM_AsyncCopyPartition in {
 def NVVM_CpAsyncBulkTensorReduceOp :
-  NVVM_Op<"cp.async.bulk.tensor.reduce", [AttrSizedOperandSegments]> {
+  NVVM_VoidIntrinsicOp<"cp.async.bulk.tensor.reduce", [AttrSizedOperandSegments]> {
   let arguments = (ins
     LLVM_AnyPointer:$tmaDescriptor,
     LLVM_PointerShared:$srcMem,
@@ -5159,19 +4597,9 @@ def NVVM_CpAsyncBulkTensorReduceOp :
     attr-dict  `:` type($tmaDescriptor) `,` type($srcMem)
   }];
 
-  let extraClassDeclaration = [{
-    static mlir::NVVM::IDArgPair
-    getIntrinsicIDAndArgs(Operation &op,
-      LLVM::ModuleTranslation &mt, llvm::IRBuilderBase& builder);
-  }];
 
   let hasVerifier = 1;
 
-  string llvmBuilder = [{
-    auto [id, args] = NVVM::CpAsyncBulkTensorReduceOp::getIntrinsicIDAndArgs(
-                      *op, moduleTranslation, builder);
-    createIntrinsicCall(builder, id, args);
-  }];
 }
 
 def NVVM_CpAsyncBulkTensorReduceOverrideAddrOp :
@@ -5251,7 +4679,7 @@ def NVVM_CpAsyncBulkTensorReduceOverrideAddrOp :
 }
 
 def NVVM_CpAsyncBulkGlobalToSharedClusterOp :
-  NVVM_Op<"cp.async.bulk.shared.cluster.global", [AttrSizedOperandSegments]> {
+  NVVM_VoidIntrinsicOp<"cp.async.bulk.shared.cluster.global", [AttrSizedOperandSegments]> {
   let summary = "Async bulk copy from global to Shared {cta or cluster} memory";
   let description = [{
     Initiates an asynchronous copy operation from global memory to shared
@@ -5287,16 +4715,6 @@ def NVVM_CpAsyncBulkGlobalToSharedClusterOp :
 
   let hasVerifier = 1;
 
-  let extraClassDeclaration = [{
-    static mlir::NVVM::IDArgPair
-    getIntrinsicIDAndArgs(Operation &op, LLVM::ModuleTranslation &mt,
-                          llvm::IRBuilderBase& builder);
-  }];
-  string llvmBuilder = [{
-    auto [id, args] = NVVM::CpAsyncBulkGlobalToSharedClusterOp::getIntrinsicIDAndArgs(
-                      *op, moduleTranslation, builder);
-    createIntrinsicCall(builder, id, builder.getVoidTy(), args);
-  }];
 }
 
 def NVVM_CpAsyncBulkSharedCTAToSharedClusterOp :
@@ -5328,7 +4746,7 @@ def NVVM_CpAsyncBulkSharedCTAToSharedClusterOp :
 }
 
 def NVVM_CpAsyncBulkSharedCTAToGlobalOp :
-  NVVM_Op<"cp.async.bulk.global.shared.cta", [AttrSizedOperandSegments]> {
+  NVVM_VoidIntrinsicOp<"cp.async.bulk.global.shared.cta", [AttrSizedOperandSegments]> {
   let summary = "Async bulk copy from Shared CTA memory to Global memory";
   let description = [{
     Initiates an asynchronous copy operation from Shared CTA memory to
@@ -5376,16 +4794,6 @@ def NVVM_CpAsyncBulkSharedCTAToGlobalOp :
     attr-dict `:` type($dstMem) `,` type($srcMem)
   }];
 
-  let extraClassDeclaration = [{
-    static mlir::NVVM::IDArgPair
-    getIntrinsicIDAndArgs(Operation &op, LLVM::ModuleTranslation &mt,
-                          llvm::IRBuilderBase& builder);
-  }];
-  string llvmBuilder = [{
-    auto [id, args] = NVVM::CpAsyncBulkSharedCTAToGlobalOp::getIntrinsicIDAndArgs(
-                      *op, moduleTranslation, builder);
-    createIntrinsicCall(builder, id, args);
-  }];
 }
 } // let partition = NVVM_AsyncCopyPartition
 
@@ -5433,49 +4841,6 @@ def NVVM_WgmmaWaitGroupSyncOp : NVVM_Op<"wgmma.wait.group.sync.aligned", [NVVMRe
   }];
 }
 } // let partition = NVVM_WgmmaPartition
-
-/// Enum attribute type for the negating of input operands
-def WGMMAScaleInNeg : I32EnumAttrCase<"neg", -1>;
-def WGMMAScaleInOne : I32EnumAttrCase<"one", 1>;
-def WGMMAScaleIn : I32EnumAttr<"WGMMAScaleIn", "WGMMA overflow options",
-  [WGMMAScaleInOne, WGMMAScaleInNeg]> {
-  let genSpecializedAttr = 0;
-  let cppNamespace = "::mlir::NVVM";
-}
-def WGMMAScaleInAttr : EnumAttr<NVVM_Dialect, WGMMAScaleIn, "wgmma_scale_in">;
-
-/// Enum attribute type for the output operand
-def WGMMAScaleOutZero : I32EnumAttrCase<"zero", 0>;
-def WGMMAScaleOutOne : I32EnumAttrCase<"one", 1>;
-def WGMMAScaleOut : I32EnumAttr<"WGMMAScaleOut", "WGMMA input predicate",
-  [WGMMAScaleOutZero, WGMMAScaleOutOne]> {
-  let genSpecializedAttr = 0;
-  let cppNamespace = "::mlir::NVVM";
-}
-def WGMMAScaleOutAttr : EnumAttr<NVVM_Dialect, WGMMAScaleOut, "wgmma_scale_out">;
-
-/// Enum attribute of the different PTX element types used for WGMMA operands.
-def WGMMATypeF16  : I32EnumAttrCase<"f16", 0>;
-def WGMMATypeTF32 : I32EnumAttrCase<"tf32", 1>;
-def WGMMATypeU8 : I32EnumAttrCase<"u8", 2>;
-def WGMMATypeS8 : I32EnumAttrCase<"s8", 3>;
-def WGMMATypeB1 : I32EnumAttrCase<"b1", 4>;
-def WGMMATypeBF16 : I32EnumAttrCase<"bf16", 5>;
-def WGMMATypeF8E4M3 : I32EnumAttrCase<"e4m3", 6>;
-def WGMMATypeF8E5M2 : I32EnumAttrCase<"e5m2", 7>;
-def WGMMATypeF32 : I32EnumAttrCase<"f32", 8>;
-def WGMMATypeS32 : I32EnumAttrCase<"s32", 9>;
-
-def WGMMATypes : I32EnumAttr<"WGMMATypes", "NVVM WGMMA types",
-  [WGMMATypeF16, WGMMATypeTF32,
-    WGMMATypeU8, WGMMATypeS8,
-    WGMMATypeB1, WGMMATypeBF16, WGMMATypeF8E4M3, 
-    WGMMATypeF8E5M2, WGMMATypeF32, WGMMATypeS32]> {
-  let genSpecializedAttr = 0;
-  let cppNamespace = "::mlir::NVVM";
-}
-def WGMMATypesAttr : EnumAttr<NVVM_Dialect, WGMMATypes, "wgmma_type">;
-
 
 def NVVM_WgmmaMmaAsyncOp : NVVM_Op<"wgmma.mma_async", 
               [DeclareOpInterfaceMethods<BasicPtxBuilderOpInterface>,
@@ -5579,16 +4944,6 @@ def NVVM_WgmmaMmaAsyncOp : NVVM_Op<"wgmma.mma_async",
 // NVVM Griddepcontrol Ops
 //===----------------------------------------------------------------------===//
 
-def GridDepActionWait : I32EnumCase<"wait", 0>;
-def GridDepActionLaunchDependent : I32EnumCase<"launch_dependents", 1>;
-
-def GridDepActionKind : I32Enum<"GridDepActionKind", "Action kind for grid dependency control",
-  [GridDepActionWait, GridDepActionLaunchDependent]> {
-  let cppNamespace = "::mlir::NVVM";
-}
-
-def GridDepActionAttr : EnumAttr<NVVM_Dialect, GridDepActionKind, "grid_dep_action">;
-
 def NVVM_GriddepcontrolOp : NVVM_Op<"griddepcontrol", []> {
   let description = [{
     If the $kind attribute is set to `wait`, it causes the 
@@ -5650,17 +5005,6 @@ def NVVM_MapaOp: NVVM_Op<"mapa",
 //===----------------------------------------------------------------------===//
 // NVVM match.sync Op
 //===----------------------------------------------------------------------===//
-
-def MatchSyncKindAny : I32EnumAttrCase<"any", 0>;
-def MatchSyncKindAll : I32EnumAttrCase<"all", 1>;
-
-def MatchSyncKind : I32EnumAttr<"MatchSyncKind", "NVVM match sync kind",
-  [MatchSyncKindAny, MatchSyncKindAll]> {
-  let genSpecializedAttr = 0;
-  let cppNamespace = "::mlir::NVVM";
-}
-
-def MatchSyncKindAttr : EnumAttr<NVVM_Dialect, MatchSyncKind, "match_sync_kind">;
 
 def NVVM_MatchSyncOp : NVVM_Op<"match.sync", [InferTypeOpAdaptor]>,
   Results<(outs AnyTypeOf<[I32, LLVMStructType]>:$res)>,
@@ -5817,25 +5161,6 @@ def NVVM_Breakpoint : NVVM_Op<"breakpoint"> {
 //===----------------------------------------------------------------------===//
 // NVVM TCGEN05 Ops
 //===----------------------------------------------------------------------===//
-def Tcgen05FenceBefore : I32EnumAttrCase<"BEFORE_THREAD_SYNC", 0, "before">;
-def Tcgen05FenceAfter  : I32EnumAttrCase<"AFTER_THREAD_SYNC",  1, "after">;
-def Tcgen05FenceKind : I32EnumAttr<"Tcgen05FenceKind", "NVVM Tcgen05 fence kind",
-  [Tcgen05FenceBefore, Tcgen05FenceAfter]> {
-  let genSpecializedAttr = 0;
-  let cppNamespace = "::mlir::NVVM";
-}
-def Tcgen05FenceKindAttr :
-  EnumAttr<NVVM_Dialect, Tcgen05FenceKind, "tcgen05_fence">;
-
-def Tcgen05WaitLoad  : I32EnumAttrCase<"LOAD",  0, "load">;
-def Tcgen05WaitStore : I32EnumAttrCase<"STORE", 1, "store">;
-def Tcgen05WaitKind : I32EnumAttr<"Tcgen05WaitKind", "NVVM Tcgen05 wait kind",
-  [Tcgen05WaitLoad, Tcgen05WaitStore]> {
-  let genSpecializedAttr = 0;
-  let cppNamespace = "::mlir::NVVM";
-}
-def Tcgen05WaitKindAttr :
-  EnumAttr<NVVM_Dialect, Tcgen05WaitKind, "tcgen05_wait">;
 
 let partition = NVVM_Tcgen05Partition in {
 def NVVM_Tcgen05AllocOp : NVVM_VoidIntrinsicOp<"tcgen05.alloc",
@@ -6030,45 +5355,7 @@ def NVVM_Tcgen05ShiftOp : NVVM_Op<"tcgen05.shift",
     createIntrinsicCall(builder, id, {$taddr});
   }];
 }
-} // let partition = NVVM_Tcgen05Partition
 
-def Shape128x256b : I32EnumAttrCase<"SHAPE_128x256b", 0, "shape_128x256b">;
-def Shape4x256b   : I32EnumAttrCase<"SHAPE_4x256b",   1, "shape_4x256b">;
-def Shape128x128b : I32EnumAttrCase<"SHAPE_128x128b", 2, "shape_128x128b">;
-def Shape64x128b  : I32EnumAttrCase<"SHAPE_64x128b",  3, "shape_64x128b">;
-def Shape32x128b  : I32EnumAttrCase<"SHAPE_32x128b",  4, "shape_32x128b">;
-
-def Tcgen05CpShape : I32EnumAttr<"Tcgen05CpShape", "tcgen05 cp shapes",
-  [Shape128x256b, Shape4x256b, Shape128x128b, Shape64x128b, Shape32x128b]> {
-    let cppNamespace = "::mlir::NVVM";
-    let genSpecializedAttr = 0;
-}
-def Tcgen05CpShapeAttr : EnumAttr<NVVM_Dialect, Tcgen05CpShape, "tcgen05_cp_shape">;
-
-def Tcgen05CpMulticastNone: I32EnumAttrCase<"NONE", 0, "none">;
-def Tcgen05CpMulticastWarpx2_02_13: I32EnumAttrCase<"WARPX2_02_13", 1, "warpx2_02_13">;
-def Tcgen05CpMulticastWarpx2_01_23: I32EnumAttrCase<"WARPX2_01_23", 2, "warpx2_01_23">;
-def Tcgen05CpMulticastWarpx4: I32EnumAttrCase<"WARPX4", 3, "warpx4">;
-
-def Tcgen05CpMulticast : I32EnumAttr<"Tcgen05CpMulticast", "tcgen05 cp multicast",
-  [Tcgen05CpMulticastNone, Tcgen05CpMulticastWarpx2_02_13,
-   Tcgen05CpMulticastWarpx2_01_23, Tcgen05CpMulticastWarpx4]> {
-    let cppNamespace = "::mlir::NVVM";
-    let genSpecializedAttr = 0;
-}
-def Tcgen05CpMulticastAttr : EnumAttr<NVVM_Dialect, Tcgen05CpMulticast, "tcgen05_cp_multicast">;
-
-def FormatB6x16_P32: I32EnumAttrCase<"B6x16_P32", 0, "b6x16_p32">;
-def FormatB4x16_P64: I32EnumAttrCase<"B4x16_P64", 1, "b4x16_p64">;
-
-def Tcgen05CpSrcFormat : I32EnumAttr<"Tcgen05CpSrcFormat", "tcgen05 cp source format",
-  [FormatB6x16_P32, FormatB4x16_P64]> {
-    let cppNamespace = "::mlir::NVVM";
-    let genSpecializedAttr = 0;
-}
-def Tcgen05CpSrcFormatAttr : EnumAttr<NVVM_Dialect, Tcgen05CpSrcFormat, "tcgen05_cp_src_fmt">;
-
-let partition = NVVM_Tcgen05Partition in {
 def NVVM_Tcgen05CpOp : NVVM_Op<"tcgen05.cp", [NVVMRequiresSMf<[100, 101, 110]>]> {
   let summary = "Tcgen05 copy operation";
   let description = [{
@@ -6179,35 +5466,11 @@ def NVVM_Tcgen05MmaSmemDescOp : NVVM_Op<"tcgen05.mma_smem_desc", []> {
     NVVM::Tcgen05MmaSmemDescOp::createSmemDescriptor(*op, moduleTranslation, builder);
   }];
 }
-} // let partition = NVVM_Tcgen05Partition
-
-//===----------------------------------------------------------------------===//
-// NVVM tcgen05 LdSt Shape Attr
-//===----------------------------------------------------------------------===//
-
-def Tcgen05LdStShape16x64b: I32EnumAttrCase<"SHAPE_16X64B", 0, "shape_16x64b">;
-def Tcgen05LdStShape16x128b: I32EnumAttrCase<"SHAPE_16X128B", 1, "shape_16x128b">;
-def Tcgen05LdStShape16x256b: I32EnumAttrCase<"SHAPE_16X256B", 2, "shape_16x256b">;
-def Tcgen05LdStShape32x32b: I32EnumAttrCase<"SHAPE_32X32B", 3, "shape_32x32b">;
-def Tcgen05LdStShape16x32bx2: I32EnumAttrCase<"SHAPE_16X32BX2", 4, "shape_16x32bx2">;
-
-def Tcgen05LdStShape: I32EnumAttr<
-  "Tcgen05LdStShape",
-  "",
-  [Tcgen05LdStShape16x64b, Tcgen05LdStShape16x128b, Tcgen05LdStShape16x256b,
-   Tcgen05LdStShape32x32b, Tcgen05LdStShape16x32bx2]
-> {
-  let cppNamespace = "::mlir::NVVM";
-  let genSpecializedAttr = 0;
-}
-
-def Tcgen05LdStShapeAttr: EnumAttr<NVVM_Dialect, Tcgen05LdStShape, "tcgen05_ldst_shape">;
 
 //===----------------------------------------------------------------------===//
 // NVVM tcgen05.ld Op
 //===----------------------------------------------------------------------===//
 
-let partition = NVVM_Tcgen05Partition in {
 def NVVM_Tcgen05LdOp : NVVM_Op<"tcgen05.ld", [NVVMRequiresSMf<[100, 101, 110]>]> {
   let summary = "tensor memory load instructions";
   let arguments = (ins
@@ -6385,6 +5648,109 @@ def NVVM_Tcgen05LdRedOp : NVVM_Op<"tcgen05.ld.red",
 }
 
 //===----------------------------------------------------------------------===//
+// NVVM tcgen05.ld{.red}.spcompress Op
+//===----------------------------------------------------------------------===//
+
+// Reduction kinds supported by tcgen05.ld.red.spcompress.
+defvar Tcgen05LdRedKindAttr = ConfinedAttr<ReductionKindAttr,
+    [EnumAttrIsOneOf<ReductionKindAttr, [ReductionKindMin, ReductionKindMax]>]>;
+
+def NVVM_Tcgen05LdRedSPCompressOp : NVVM_Op<"tcgen05.ld.red.spcompress",
+                                            [NVVMRequiresSMa<[107]>]> {
+  let summary =
+      "Tcgen05 tensor memory load and 2:4 sparse compress, with optional reduce";
+  let arguments = (ins
+    LLVM_PointerTensor:$addr,
+    Tcgen05LdRedKindAttr:$op,
+    DefaultValuedAttr<BoolAttr, "false">:$abs,
+    DefaultValuedAttr<BoolAttr, "false">:$nan
+  );
+
+  let results = (outs
+    // ceil(num / 32) 32-bit registers; a single one may be i32 or vector<1xi32>.
+    AnyTypeOf<[I32, FixedVectorOfRankAndLengthAndType<[1], [1, 2, 4], [I32]>]>:$metadata,
+    // num / 2 f32 elements, where num is x4, ..., x128.
+    FixedVectorOfRankAndLengthAndType<[1], [2, 4, 8, 16, 32, 64], [F32]>:$data,
+    Optional<F32>:$redVal
+  );
+
+  let assemblyFormat = [{
+    enum($op) $addr oilist(`abs` `=` $abs | `nan` `=` $nan) attr-dict
+    `:` type($metadata) `,` type($data) (`,` type($redVal)^)?
+  }];
+
+  let description = [{
+    The `nvvm.tcgen05.ld.red.spcompress` op models both the
+    `tcgen05.ld.spcompress` and the `tcgen05.ld.red.spcompress` instructions.
+    It asynchronously loads `32x32b.num` f32 elements from the Tensor Memory at
+    the location specified by the 32-bit address operand `addr`, collectively
+    across all threads of the warp, and compresses them in-line using the 2:4
+    structured sparsity pattern: two out of every four loaded elements are
+    returned in `data`, and their 2-bit indices are returned in `metadata`.
+
+    The two elements kept from each group of four are selected by the row
+    operation `op` (`min` or `max`). If `abs` is true, the elements are compared
+    by their absolute values. NaN elements are always preserved.
+
+    If the optional result `redVal` is present, the op lowers to
+    `tcgen05.ld.red.spcompress`: the loaded elements are additionally reduced
+    across columns in each lane with the same operation `op`, and the result is
+    returned in `redVal`. If `abs` is true, the absolute values are used for the
+    reduction as well. `nan` only applies to the reduction, so it requires
+    `redVal`; the compression always preserves NaN elements.
+
+    The repeat factor `num` is inferred from the length of `data`, and
+    `metadata` must occupy `ceil(num / 32)` 32-bit registers. A single register
+    may be either `i32` or `vector<1xi32>`:
+    ```
+    |==============================================|
+    | num   |  data            |  metadata         |
+    |==============================================|
+    | x4    |  vector<2xf32>   |  i32              |
+    | x8    |  vector<4xf32>   |  i32              |
+    | x16   |  vector<8xf32>   |  i32              |
+    | x32   |  vector<16xf32>  |  i32              |
+    | x64   |  vector<32xf32>  |  vector<2xi32>    |
+    | x128  |  vector<64xf32>  |  vector<4xi32>    |
+    |==============================================|
+    ```
+
+    All the threads in the warp must specify the same value of `addr`, which
+    must be the base address of the collective load operation.
+
+    Example:
+    ```mlir
+      // tcgen05.ld.spcompress
+      %metadata, %data = nvvm.tcgen05.ld.red.spcompress max %addr abs = true
+        : i32, vector<2xf32>
+
+      // tcgen05.ld.red.spcompress
+      %metadata, %data, %redval = nvvm.tcgen05.ld.red.spcompress min %addr
+        abs = true nan = true : vector<2xi32>, vector<32xf32>, f32
+    ```
+
+    [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#tcgen05-instructions-tcgen05-ld)
+  }];
+
+  let hasVerifier = 1;
+
+  let extraClassDeclaration = [{
+    static mlir::NVVM::IDArgPair
+    getIntrinsicIDAndArgs(Operation &op, LLVM::ModuleTranslation &mt,
+                          llvm::IRBuilderBase &builder);
+  }];
+
+  string llvmBuilder = [{
+    auto [id, args] = NVVM::Tcgen05LdRedSPCompressOp::getIntrinsicIDAndArgs(*op, moduleTranslation, builder);
+    llvm::Value *result = createTcgen05LdSPCompressCall(id, args, *op, moduleTranslation, builder);
+    $metadata = builder.CreateBitCast(builder.CreateExtractValue(result, {0}), moduleTranslation.convertType(op.getMetadata().getType()));
+    $data = builder.CreateExtractValue(result, {1});
+    if (Value redVal = op.getRedVal())
+      moduleTranslation.mapValue(redVal) = builder.CreateExtractValue(result, {2});
+  }];
+}
+
+//===----------------------------------------------------------------------===//
 // NVVM tcgen05.st Op
 //===----------------------------------------------------------------------===//
 
@@ -6477,18 +5843,6 @@ def NVVM_Tcgen05StOp : NVVM_Op<"tcgen05.st", [NVVMRequiresSMf<[100, 101, 110]>]>
 // NVVM dot.accumulate Ops
 //===----------------------------------------------------------------------===//
 
-def DotAccumulateUnsigned : I32EnumAttrCase<"UNSIGNED", 0, "unsigned">;
-def DotAccumulateSigned : I32EnumAttrCase<"SIGNED", 1, "signed">;
-
-def DotAccumulateType : I32EnumAttr<"DotAccumulateType",
-                              "NVVM DotAccumulateType",
-                              [DotAccumulateSigned, DotAccumulateUnsigned]> {
-  let cppNamespace = "::mlir::NVVM";
-  let genSpecializedAttr = 0;
-}
-
-def DotAccumulateTypeAttr : EnumAttr<NVVM_Dialect, DotAccumulateType, "dot_accumulate_type">;
-
 let partition = NVVM_ArithPartition in {
 def NVVM_DotAccumulate4WayOp : NVVM_SingleResultIntrinsicOp<"dot.accumulate.4way"> {
   let summary = "Four-way byte dot product-accumulate instruction";
@@ -6568,6 +5922,49 @@ def NVVM_DotAccumulate2WayOp : NVVM_SingleResultIntrinsicOp<"dot.accumulate.2way
     attr-dict `:` type($a) `,` type($b)
   }];
 }
+
+//===----------------------------------------------------------------------===//
+// NVVM compare and set Op
+//===----------------------------------------------------------------------===//
+
+def NVVM_CompareAndSetOp : NVVM_SingleResultIntrinsicOp<"compare.and.set",
+    [Pure, SameOperandsAndResultType, NVVMRequiresSMf<[107]>]> {
+  let summary = "Compare two values and return boolean mask of 1's or 0's";
+  let description = [{
+    The `nvvm.compare.and.set` operation compares the packed integer elements
+    of `a` and `b` using the comparison operator specified by `cmpOp`. Each
+    element of the result is set to all ones if the comparison is true for the
+    corresponding elements of `a` and `b`, and to zero otherwise.
+
+    The operands and the result are of the same type, either `vector<4xi8>` or
+    `vector<2xi16>`.
+
+    The `cmpOp` attribute specifies both the comparison and whether the
+    elements are treated as unsigned (`ueq`, `une`, `ugt`, `uge`, `ult`, `ule`)
+    or signed (`seq`, `sne`, `sgt`, `sge`, `slt`, `sle`) integers.
+
+    Example:
+    ```mlir
+    %res = nvvm.compare.and.set <ugt> %a, %b : vector<4xi8>
+    %res = nvvm.compare.and.set <slt> %a, %b : vector<2xi16>
+    ```
+
+    [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#comparison-and-selection-instructions-set)
+  }];
+
+  defvar CompareAndSetType = AnyTypeOf<[FixedVectorOfLengthAndType<[4], [I8]>,
+                                        FixedVectorOfLengthAndType<[2], [I16]>]>;
+
+  let arguments = (ins
+    CompareAndSetType:$a,
+    CompareAndSetType:$b,
+    CompareOpKindAttr:$cmpOp
+  );
+
+  let results = (outs CompareAndSetType:$res);
+
+  let assemblyFormat = "$cmpOp $a `,` $b attr-dict `:` type($res)";
+}
 } // let partition = NVVM_ArithPartition
 
 //===----------------------------------------------------------------------===//
@@ -6575,7 +5972,7 @@ def NVVM_DotAccumulate2WayOp : NVVM_SingleResultIntrinsicOp<"dot.accumulate.2way
 //===----------------------------------------------------------------------===//
 
 def NVVM_ClusterLaunchControlTryCancelOp
-    : NVVM_Op<"clusterlaunchcontrol.try.cancel", [NVVMRequiresSM<100>]> {
+    : NVVM_VoidIntrinsicOp<"clusterlaunchcontrol.try.cancel", [NVVMRequiresSM<100>]> {
   let summary = "Request atomically canceling the launch of a cluster that has not started running yet";
   let description = [{
     `clusterlaunchcontrol.try.cancel` requests atomically canceling the launch 
@@ -6603,43 +6000,11 @@ def NVVM_ClusterLaunchControlTryCancelOp
 
   let assemblyFormat = "(`multicast` $multicast^ `,`)? $smemAddress `,` $mbarrier attr-dict";
 
-  let extraClassDeclaration = [{
-    static mlir::NVVM::IDArgPair
-    getIntrinsicIDAndArgs(Operation &op, LLVM::ModuleTranslation &mt,
-                          llvm::IRBuilderBase &builder);
-  }];
   
-  string llvmBuilder = [{
-    auto [id, args] = 
-    NVVM::ClusterLaunchControlTryCancelOp::getIntrinsicIDAndArgs(
-                        *op, moduleTranslation, builder);
-    createIntrinsicCall(builder, id, args);
-  }];
 }
-
-def ClusterLaunchControlIsCanceled
-  : I32EnumCase<"IS_CANCELED", 0, "is_canceled">;
-def ClusterLaunchControlGetFirstCTAIDX
-  : I32EnumCase<"GET_FIRST_CTA_ID_X", 1, "get_first_cta_id_x">;
-def ClusterLaunchControlGetFirstCTAIDY
-  : I32EnumCase<"GET_FIRST_CTA_ID_Y", 2, "get_first_cta_id_y">;
-def ClusterLaunchControlGetFirstCTAIDZ
-  : I32EnumCase<"GET_FIRST_CTA_ID_Z", 3, "get_first_cta_id_z">;
-
-def ClusterLaunchControlQueryType
-  : I32Enum<"ClusterLaunchControlQueryType",
-      "NVVM ClusterLaunchControlQueryType", 
-      [ClusterLaunchControlIsCanceled, ClusterLaunchControlGetFirstCTAIDX,
-      ClusterLaunchControlGetFirstCTAIDY, ClusterLaunchControlGetFirstCTAIDZ]> {
-  let cppNamespace = "::mlir::NVVM";
-}
-
-def ClusterLaunchControlQueryTypeAttr
-  : EnumAttr<NVVM_Dialect,
-      ClusterLaunchControlQueryType, "cluster_launch_control_query_type">;
 
 def NVVM_ClusterLaunchControlQueryCancelOp
-    : NVVM_Op<"clusterlaunchcontrol.query.cancel",
+    : NVVM_SingleResultIntrinsicOp<"clusterlaunchcontrol.query.cancel",
               [NVVMRequiresSM<100>, InferTypeOpAdaptor]> {
   let summary = "Query the response of a clusterlaunchcontrol.try.cancel operation";
   let description = [{
@@ -6668,91 +6033,12 @@ def NVVM_ClusterLaunchControlQueryCancelOp
   
   let hasVerifier = 1;
 
-  let extraClassDeclaration = [{
-    static mlir::NVVM::IDArgPair
-    getIntrinsicIDAndArgs(Operation &op, LLVM::ModuleTranslation &mt,
-                          llvm::IRBuilderBase &builder);
-  }];
   
-  string llvmBuilder = [{
-    auto [id, args] = 
-    NVVM::ClusterLaunchControlQueryCancelOp::getIntrinsicIDAndArgs(
-                        *op, moduleTranslation, builder);
-    $res = createIntrinsicCall(builder, id, args);
-  }];
 }
 
 //===----------------------------------------------------------------------===//
 // NVVM tcgen05.mma Ops
 //===----------------------------------------------------------------------===//
-
-def Tcgen05MMAKindF16          : I32EnumAttrCase<"F16",      0, "f16">;
-def Tcgen05MMAKindTF32         : I32EnumAttrCase<"TF32",     1, "tf32">;
-def Tcgen05MMAKindF8F6F4       : I32EnumAttrCase<"F8F6F4",   2, "f8f6f4">;
-def Tcgen05MMAKindI8           : I32EnumAttrCase<"I8",       3, "i8">;
-def Tcgen05MMAKindMXF8F6F4     : I32EnumAttrCase<"MXF8F6F4", 4, "mxf8f6f4">;
-def Tcgen05MMAKindMXF4         : I32EnumAttrCase<"MXF4",     5, "mxf4">;
-def Tcgen05MMAKindMXF4NVF4     : I32EnumAttrCase<"MXF4NVF4", 6, "mxf4nvf4">;
-def Tcgen05MMAKindTI16         : I32EnumAttrCase<"TI16",     7, "ti16">;
-
-def Tcgen05MMAKind : I32EnumAttr<
-  "Tcgen05MMAKind",
-  "tcgen05 MMA Supported Types",
-  [Tcgen05MMAKindF16, Tcgen05MMAKindTF32, Tcgen05MMAKindF8F6F4,
-   Tcgen05MMAKindI8, Tcgen05MMAKindMXF8F6F4, Tcgen05MMAKindMXF4,
-   Tcgen05MMAKindMXF4NVF4, Tcgen05MMAKindTI16
-  ]> {
-    let cppNamespace = "::mlir::NVVM";
-    let genSpecializedAttr = 0;
-}
-
-def Tcgen05MMAKindAttr : EnumAttr<NVVM_Dialect, Tcgen05MMAKind, "tcgen05_mma_kind"> {
-  let description = [{
-    The Tcgen05MMAKind attribute describes the allowed set of types for matrix A and B in the tcgen05.mma Ops.
-    The following are supported types for each kind:
-
-    ```
-    +-------------+--------------------------------------------+
-    | Matrix Kind |      supported types for A / B             |
-    +-------------+--------------------------------------------+
-    | f16         | f16, bf16                                  |
-    | tf32        | tf32                                       |
-    | f8f6f4      | e4m3, e5m2, e2m3, e3m2, e2m1               |
-    | i8          | unsigned 8b, signed 8b                     |
-    | mxf8f6f4    | e4m3, e5m2, e2m3, e3m2, e2m1               |
-    | mxf4        | e2m1                                       |
-    | mxf4nvf4    | e2m1                                       |
-    +-------------+--------------------------------------------+
-    ```
-  }];
-}
-
-def Tcgen05MMACollectorOpDiscard  : I32EnumAttrCase<"DISCARD", 0, "discard">;
-def Tcgen05MMACollectorOpLastUse  : I32EnumAttrCase<"LASTUSE", 1, "lastuse">;
-def Tcgen05MMACollectorOpFill     : I32EnumAttrCase<"FILL",    2, "fill">;
-def Tcgen05MMACollectorOpUse      : I32EnumAttrCase<"USE",     3, "use">;
-
-def Tcgen05MMACollectorOp : I32EnumAttr<
-  "Tcgen05MMACollectorOp",
-  "tcgen05.mma Collector Buffer Operation",
-  [Tcgen05MMACollectorOpDiscard,
-   Tcgen05MMACollectorOpLastUse,
-   Tcgen05MMACollectorOpFill,
-   Tcgen05MMACollectorOpUse]> {
-    let cppNamespace = "::mlir::NVVM";
-    let genSpecializedAttr = 0;
-}
-
-def Tcgen05MMACollectorOpAttr : EnumAttr<NVVM_Dialect, Tcgen05MMACollectorOp, "tcgen05_mma_collectorop"> {
-  let description = [{
-    Tcgen05MMACollectorOp attribute specifies the collector buffer operations.
-    The following are the supported operations:
-      * discard : Release buffer after use (default)
-      * lastuse : Mark buffer for last use
-      * fill    : Fill buffer
-      * use     : Use buffer without modification
-  }];
-}
 
 defvar Tcgen05MMANonBlockScaleKindList =
   [Tcgen05MMAKindF16, Tcgen05MMAKindTF32, Tcgen05MMAKindF8F6F4,
@@ -6771,7 +6057,7 @@ defvar Tcgen05MMABlockScaleKindAttr =
     [EnumAttrIsOneOf<Tcgen05MMAKindAttr, Tcgen05MMABlockScaleKindList>]>;
 
 let partition = NVVM_Tcgen05Partition in {
-def NVVM_Tcgen05MMAOp : NVVM_Op<"tcgen05.mma",
+def NVVM_Tcgen05MMAOp : NVVM_VoidIntrinsicOp<"tcgen05.mma",
     [AttrSizedOperandSegments, NVVMRequiresSMf<[100, 101, 110]>]> {
   let summary = "Performs MMA operation on 5th-gen tensor cores";
 
@@ -6851,20 +6137,10 @@ def NVVM_Tcgen05MMAOp : NVVM_Op<"tcgen05.mma",
 
   let hasVerifier = true;
 
-  let extraClassDeclaration = [{
-    static mlir::NVVM::IDArgPair getIntrinsicIDAndArgs(
-        Operation &op, LLVM::ModuleTranslation &mt,
-        llvm::IRBuilderBase &builder);
-  }];
 
-  let llvmBuilder = [{
-    auto [ID, args] = NVVM::Tcgen05MMAOp::getIntrinsicIDAndArgs(
-        *op, moduleTranslation, builder);
-    createIntrinsicCall(builder, ID, args);
-  }];
 }
 
-def NVVM_Tcgen05MMASparseOp : NVVM_Op<"tcgen05.mma.sp",
+def NVVM_Tcgen05MMASparseOp : NVVM_VoidIntrinsicOp<"tcgen05.mma.sp",
     [AttrSizedOperandSegments, NVVMRequiresSMf<[100, 101, 110]>]> {
   let summary = "Performs MMA operation with sparse A matrix on 5th-gen tensor cores";
 
@@ -6925,38 +6201,10 @@ def NVVM_Tcgen05MMASparseOp : NVVM_Op<"tcgen05.mma.sp",
 
   let hasVerifier = true;
 
-  let extraClassDeclaration = [{
-    static mlir::NVVM::IDArgPair getIntrinsicIDAndArgs(
-        Operation &op, LLVM::ModuleTranslation &mt,
-        llvm::IRBuilderBase &builder);
-  }];
 
-  let llvmBuilder = [{
-    auto [ID, args] = NVVM::Tcgen05MMASparseOp::getIntrinsicIDAndArgs(
-        *op, moduleTranslation, builder);
-    createIntrinsicCall(builder, ID, args);
-  }];
-}
-} // let partition = NVVM_Tcgen05Partition
-
-def Tcgen05MMABlockScaleDefault : I32EnumAttrCase<"DEFAULT", 0, "default">;
-def Tcgen05MMABlockScaleBlock16      : I32EnumAttrCase<"BLOCK16", 1, "block16">;
-def Tcgen05MMABlockScaleBlock32      : I32EnumAttrCase<"BLOCK32", 2, "block32">;
-
-def Tcgen05MMABlockScale
-    : I32EnumAttr<"Tcgen05MMABlockScale",
-                  "tcgen05.mma block scale attribute",
-                  [Tcgen05MMABlockScaleDefault, Tcgen05MMABlockScaleBlock16,
-                   Tcgen05MMABlockScaleBlock32]> {
-  let cppNamespace = "::mlir::NVVM";
-  let genSpecializedAttr = 0;
 }
 
-def Tcgen05MMABlockScaleAttr : EnumAttr<NVVM_Dialect, Tcgen05MMABlockScale,
-                                          "tcgen05_mma_block_scale">;
-
-let partition = NVVM_Tcgen05Partition in {
-def NVVM_Tcgen05MMABlockScaleOp : NVVM_Op<"tcgen05.mma.block_scale",
+def NVVM_Tcgen05MMABlockScaleOp : NVVM_VoidIntrinsicOp<"tcgen05.mma.block_scale",
     [NVVMRequiresSMf<[100, 101, 110]>]> {
   let summary = "Performs block scaled MMA operation on 5th-gen tensor cores";
 
@@ -7026,20 +6274,10 @@ def NVVM_Tcgen05MMABlockScaleOp : NVVM_Op<"tcgen05.mma.block_scale",
 
   let hasVerifier = true;
 
-  let extraClassDeclaration = [{
-    static mlir::NVVM::IDArgPair
-    getIntrinsicIDAndArgs(Operation &op, LLVM::ModuleTranslation &mt,
-                          llvm::IRBuilderBase &builder);
-  }];
 
-  let llvmBuilder = [{
-    auto [ID, args] = NVVM::Tcgen05MMABlockScaleOp::getIntrinsicIDAndArgs(
-        *op, moduleTranslation, builder);
-    createIntrinsicCall(builder, ID, args);
-  }];
 }
 
-def NVVM_Tcgen05MMASparseBlockScaleOp : NVVM_Op<"tcgen05.mma.sp.block_scale",
+def NVVM_Tcgen05MMASparseBlockScaleOp : NVVM_VoidIntrinsicOp<"tcgen05.mma.sp.block_scale",
     [NVVMRequiresSMf<[100, 101, 110]>]> {
   let summary = "Performs block scaled MMA operation with sparse A matrix on 5th-gen tensor cores";
 
@@ -7099,38 +6337,10 @@ def NVVM_Tcgen05MMASparseBlockScaleOp : NVVM_Op<"tcgen05.mma.sp.block_scale",
 
   let hasVerifier = true;
 
-  let extraClassDeclaration = [{
-    static mlir::NVVM::IDArgPair
-    getIntrinsicIDAndArgs(Operation &op, LLVM::ModuleTranslation &mt,
-                          llvm::IRBuilderBase &builder);
-  }];
 
-  let llvmBuilder = [{
-    auto [ID, args] = NVVM::Tcgen05MMASparseBlockScaleOp::getIntrinsicIDAndArgs(
-        *op, moduleTranslation, builder);
-    createIntrinsicCall(builder, ID, args);
-  }];
-}
-} // let partition = NVVM_Tcgen05Partition
-
-def Tcgen05MMACollectorBBuffer0  : I32EnumAttrCase<"B0", 0, "b0">;
-def Tcgen05MMACollectorBBuffer1  : I32EnumAttrCase<"B1", 1, "b1">;
-def Tcgen05MMACollectorBBuffer2  : I32EnumAttrCase<"B2", 2, "b2">;
-def Tcgen05MMACollectorBBuffer3  : I32EnumAttrCase<"B3", 3, "b3">;
-
-def Tcgen05MMACollectorBBuffer : I32EnumAttr<
-  "Tcgen05MMACollectorBBuffer",
-  "tcgen05 MMA Collector Buffer B Attribute",
-  [Tcgen05MMACollectorBBuffer0, Tcgen05MMACollectorBBuffer1, Tcgen05MMACollectorBBuffer2,
-   Tcgen05MMACollectorBBuffer3]> {
-    let cppNamespace = "::mlir::NVVM";
-    let genSpecializedAttr = 0;
 }
 
-def Tcgen05MMACollectorBBufferAttr : EnumAttr<NVVM_Dialect, Tcgen05MMACollectorBBuffer, "tcgen05_mma_collectorb">;
-
-let partition = NVVM_Tcgen05Partition in {
-def NVVM_Tcgen05MMAWsOp : NVVM_Op<"tcgen05.mma.ws",
+def NVVM_Tcgen05MMAWsOp : NVVM_VoidIntrinsicOp<"tcgen05.mma.ws",
     [NVVMRequiresSMf<[100, 101, 110]>]> {
   let summary = "Performs weight stationary convolution MMA operation on 5th-gen tensor cores";
 
@@ -7192,20 +6402,10 @@ def NVVM_Tcgen05MMAWsOp : NVVM_Op<"tcgen05.mma.ws",
     attr-dict `:` `(` type(operands) `)`
   }];
 
-  let extraClassDeclaration = [{
-    static mlir::NVVM::IDArgPair getIntrinsicIDAndArgs(
-        Operation &op, LLVM::ModuleTranslation &mt,
-        llvm::IRBuilderBase &builder);
-  }];
 
-  let llvmBuilder = [{
-    auto [ID, args] =
-        NVVM::Tcgen05MMAWsOp::getIntrinsicIDAndArgs(*op, moduleTranslation, builder);
-    createIntrinsicCall(builder, ID, args);
-  }];
 }
 
-def NVVM_Tcgen05MMAWsSparseOp : NVVM_Op<"tcgen05.mma.ws.sp",
+def NVVM_Tcgen05MMAWsSparseOp : NVVM_VoidIntrinsicOp<"tcgen05.mma.ws.sp",
     [NVVMRequiresSMf<[100, 101, 110]>]> {
   let summary = "Performs weight stationary convolution MMA with sparse A matrix on 5th-gen tensor cores";
 
@@ -7258,17 +6458,7 @@ def NVVM_Tcgen05MMAWsSparseOp : NVVM_Op<"tcgen05.mma.ws.sp",
     attr-dict `:` `(` type(operands) `)`
   }];
 
-  let extraClassDeclaration = [{
-    static mlir::NVVM::IDArgPair
-    getIntrinsicIDAndArgs(Operation &op, LLVM::ModuleTranslation &mt,
-                          llvm::IRBuilderBase &builder);
-  }];
 
-  let llvmBuilder = [{
-      auto [ID, args] = NVVM::Tcgen05MMAWsSparseOp::getIntrinsicIDAndArgs(
-          *op, moduleTranslation, builder);
-      createIntrinsicCall(builder, ID, args);
-  }];
 }
 
 def NVVM_Tcgen05MMADecompressBOp :
@@ -7815,127 +7005,6 @@ def NVVM_DivFOp
 // NVVM tensormap.replace Op
 //===----------------------------------------------------------------------===//
 
-// Tensormap Field Kind Enum
-def TensormapGlobalAddressField : I32EnumCase<"GLOBAL_ADDRESS", 0, "global_address">;
-def TensormapRankField : I32EnumCase<"RANK", 1, "rank">;
-def TensormapBoxDimField : I32EnumCase<"BOX_DIM", 2, "box_dim">;
-def TensormapGlobalDimField : I32EnumCase<"GLOBAL_DIM", 3, "global_dim">;
-def TensormapGlobalStrideField : I32EnumCase<"GLOBAL_STRIDE", 4, "global_stride">;
-def TensormapElementStrideField : I32EnumCase<"ELEMENT_STRIDE", 5, "element_stride">;
-def TensormapElemtypeField : I32EnumCase<"ELEMTYPE", 6, "elemtype">;
-def TensormapInterleaveLayoutField : I32EnumCase<"INTERLEAVE_LAYOUT", 7, "interleave_layout">;
-def TensormapSwizzleModeField : I32EnumCase<"SWIZZLE_MODE", 8, "swizzle_mode">;
-def TensormapSwizzleAtomicityField : I32EnumCase<"SWIZZLE_ATOMICITY", 9, "swizzle_atomicity">;
-def TensormapFillModeField : I32EnumCase<"FILL_MODE", 10, "fill_mode">;
-
-def TensormapField : I32Enum<"TensormapField", "NVVM Tensormap Field Kind",
-  [TensormapGlobalAddressField, TensormapRankField, TensormapBoxDimField, 
-   TensormapGlobalDimField, TensormapGlobalStrideField, 
-   TensormapElementStrideField, TensormapElemtypeField, 
-   TensormapInterleaveLayoutField, TensormapSwizzleModeField, 
-   TensormapSwizzleAtomicityField, TensormapFillModeField]> {
-    let cppNamespace = "::mlir::NVVM";
-}
-
-def TensormapFieldAttr : EnumAttr<NVVM_Dialect, TensormapField, "tensormap_field">;
-
-// Tensormap Elemtype Enum
-def TensormapElemtypeU8 : I32EnumCase<"U8", 0, "u8">;
-def TensormapElemtypeU16 : I32EnumCase<"U16", 1, "u16">;
-def TensormapElemtypeU32 : I32EnumCase<"U32", 2, "u32">;
-def TensormapElemtypeS32 : I32EnumCase<"S32", 3, "s32">;
-def TensormapElemtypeU64 : I32EnumCase<"U64", 4, "u64">;
-def TensormapElemtypeS64 : I32EnumCase<"S64", 5, "s64">;
-def TensormapElemtypeF16 : I32EnumCase<"F16", 6, "f16">;
-def TensormapElemtypeF32 : I32EnumCase<"F32", 7, "f32">;
-def TensormapElemtypeF32_Ftz : I32EnumCase<"F32_FTZ", 8, "f32.ftz">;
-def TensormapElemtypeF64 : I32EnumCase<"F64", 9, "f64">;
-def TensormapElemtypeBF16 : I32EnumCase<"BF16", 10, "bf16">;
-def TensormapElemtypeTF32 : I32EnumCase<"TF32", 11, "tf32">;
-def TensormapElemtypeTF32_Ftz : I32EnumCase<"TF32_FTZ", 12, "tf32.ftz">;
-def TensormapElemtypeB4x16 : I32EnumCase<"B4x16", 13, "b4x16">;
-def TensormapElemtypeB4x16P64 : I32EnumCase<"B4x16P64", 14, "b4x16_p64">;
-def TensormapElemtypeB6x16P32 : I32EnumCase<"B6x16P32", 15, "b6x16_p32">;
-
-def TensormapElemtype : I32Enum<"TensormapElemtype", "NVVM Tensormap Elemtype",
-  [TensormapElemtypeU8, TensormapElemtypeU16, 
-   TensormapElemtypeU32,TensormapElemtypeS32, 
-   TensormapElemtypeU64, TensormapElemtypeS64,
-   TensormapElemtypeF16, TensormapElemtypeF32, 
-   TensormapElemtypeF32_Ftz,TensormapElemtypeF64, 
-   TensormapElemtypeBF16, TensormapElemtypeTF32,
-   TensormapElemtypeTF32_Ftz, TensormapElemtypeB4x16, 
-   TensormapElemtypeB4x16P64, TensormapElemtypeB6x16P32]> {
-    let cppNamespace = "::mlir::NVVM";
-}
-
-def TensormapElemtypeAttr : EnumAttr<NVVM_Dialect, TensormapElemtype, "tensormap_elemtype">;
-
-// Tensormap Interleave Layout Enum
-def TensormapInterleaveLayoutNoInterleave : 
-  I32EnumCase<"NO_INTERLEAVE", 0, "no_interleave">;
-def TensormapInterleaveLayoutB16 : I32EnumCase<"B16", 1, "b16">;
-def TensormapInterleaveLayoutB32 : I32EnumCase<"B32", 2, "b32">;
-
-def TensormapInterleaveLayout : 
-  I32Enum<"TensormapInterleaveLayout", "NVVM Tensormap Interleave Layout",
-  [TensormapInterleaveLayoutNoInterleave, 
-   TensormapInterleaveLayoutB16,
-   TensormapInterleaveLayoutB32]> {
-    let cppNamespace = "::mlir::NVVM";
-}
-
-def TensormapInterleaveLayoutAttr : EnumAttr<NVVM_Dialect,   
-  TensormapInterleaveLayout, "tensormap_interleave_layout">;
-
-// Tensormap Swizzle Mode Enum
-def TensormapSwizzleModeNoSwizzling : I32EnumCase<"NO_SWIZZLING", 0, "no_swizzling">;
-def TensormapSwizzleMode32B : I32EnumCase<"B32", 1, "b32">;
-def TensormapSwizzleMode64B : I32EnumCase<"B64", 2, "b64">;
-def TensormapSwizzleMode128B : I32EnumCase<"B128", 3, "b128">;
-def TensormapSwizzleMode96B : I32EnumCase<"B96", 4, "b96">;
-
-def TensormapSwizzleMode : I32Enum<"TensormapSwizzleMode", "NVVM Tensormap Swizzle Mode",
-  [TensormapSwizzleModeNoSwizzling, 
-   TensormapSwizzleMode32B,
-   TensormapSwizzleMode64B, 
-   TensormapSwizzleMode128B,
-   TensormapSwizzleMode96B]> {
-    let cppNamespace = "::mlir::NVVM";
-}
-
-def TensormapSwizzleModeAttr : EnumAttr<NVVM_Dialect,
-  TensormapSwizzleMode, "tensormap_swizzle_mode">;
-
-// Tensormap Swizzle Atomicity Enum
-def TensormapSwizzleAtomicityB16 : I32EnumCase<"B16", 0, "b16">;
-def TensormapSwizzleAtomicityB32 : I32EnumCase<"B32", 1, "b32">;
-def TensormapSwizzleAtomicityB32FlipB8 : I32EnumCase<"B32_FLIP_8B", 2, "b32_flip_b8">;
-def TensormapSwizzleAtomicityB64 : I32EnumCase<"B64", 3, "b64">;
-
-def TensormapSwizzleAtomicity : 
-  I32Enum<"TensormapSwizzleAtomicity", "NVVM Tensormap Swizzle Atomicity",
-  [TensormapSwizzleAtomicityB16, TensormapSwizzleAtomicityB32,
-   TensormapSwizzleAtomicityB32FlipB8, 
-   TensormapSwizzleAtomicityB64]> {
-    let cppNamespace = "::mlir::NVVM";
-}
-
-def TensormapSwizzleAtomicityAttr : EnumAttr<NVVM_Dialect,
-  TensormapSwizzleAtomicity, "tensormap_swizzle_atomicity">;
-
-// Tensormap Fill Mode Enum
-def TensormapFillModeZeroFill : I32EnumCase<"ZERO", 0, "zero">;
-def TensormapFillModeOOBNaNFill : I32EnumCase<"OOB_NAN", 1, "oob_nan">;
-
-def TensormapFillMode : I32Enum<"TensormapFillMode", "NVVM Tensormap Fill Mode",
-  [TensormapFillModeZeroFill, TensormapFillModeOOBNaNFill]> {
-    let cppNamespace = "::mlir::NVVM";
-}
-
-def TensormapFillModeAttr : EnumAttr<NVVM_Dialect,
-  TensormapFillMode, "tensormap_fill_mode">;
-
 def TensormapFieldValueAttr :
   AnyAttrOf<[TensormapElemtypeAttr, TensormapInterleaveLayoutAttr, 
     TensormapSwizzleModeAttr, TensormapSwizzleAtomicityAttr, 
@@ -7972,6 +7041,12 @@ def NVVM_TensormapReplaceOp : NVVM_VoidIntrinsicOp<"tensormap.replace",
     required only for the `box_dim`, `global_dim`, `global_stride`, and 
     `element_stride` fields.
 
+    The optional `alloc_class` modifier specifies the tensor allocation class
+    of the tensor-map object to be set along with the new address and is
+    supported only for the `global_address` field. When it is omitted, the
+    allocation class is set to `small`. To set only the allocation class, use
+    `nvvm.tensormap.replace.alloc_class`.
+
     [For more information, see PTX ISA.](https://docs.nvidia.com/cuda/parallel-thread-execution/#data-movement-and-conversion-instructions-tensormap-replace)
   }];
   let partition = NVVM_AsyncCopyPartition;
@@ -7982,12 +7057,82 @@ def NVVM_TensormapReplaceOp : NVVM_VoidIntrinsicOp<"tensormap.replace",
     AnyTypeOf<[LLVM_PointerGlobal, LLVM_PointerShared]>:$addr,
     Optional<AnyTypeOf<[I64, I32]>>:$new_value,
     OptionalAttr<ConfinedAttr<I32Attr, [IntMinValue<0>, IntMaxValue<4>]>>:$ord,
-    OptionalAttr<TensormapFieldValueAttr>:$new_value_attr
+    OptionalAttr<TensormapFieldValueAttr>:$new_value_attr,
+    OptionalAttr<TensormapAllocClassAttr>:$alloc_class
   );
 
   let assemblyFormat = [{
     `field` `=` enum($field) (`[` $ord^ `]`)? `,` `new_value` `=`
-    ($new_value_attr^):($new_value)? `in` $addr attr-dict `:` type(operands)
+    ($new_value_attr^):($new_value)? `in` $addr
+    (`,` `alloc_class` `=` enum($alloc_class)^)? attr-dict `:` type(operands)
+  }];
+}
+
+def NVVM_TensormapReplaceAllocClassOp :
+    NVVM_VoidIntrinsicOp<"tensormap.replace.alloc_class",
+    [NVVMRequiresSMaOrSMf<[90], [100, 110, 120]>]> {
+  let summary = "Modifies the allocation class of the tensor-map object";
+  let description = [{
+    The `nvvm.tensormap.replace.alloc_class` operation sets the tensor
+    allocation class of the tensor-map object at the location specified by
+    `addr` to `alloc_class`, without modifying any other field of the
+    tensor-map object.
+
+    - `alloc_class`: The new allocation class of the tensor-map object. It must
+      be either `small` or `large`.
+    - `addr`: A pointer to the tensor-map object. It must be a global or
+      shared::cta pointer.
+
+    To set the allocation class along with a new global address, use
+    `nvvm.tensormap.replace` with the `global_address` field instead.
+
+    [For more information, see PTX ISA.](https://docs.nvidia.com/cuda/parallel-thread-execution/#data-movement-and-conversion-instructions-tensormap-replace)
+  }];
+  let partition = NVVM_AsyncCopyPartition;
+
+  let arguments = (ins
+    ConfinedAttr<TensormapAllocClassAttr,
+      [EnumAttrIsOneOf<TensormapAllocClassAttr,
+         [TensormapAllocClassSmall, TensormapAllocClassLarge]>]>:$alloc_class,
+    AnyTypeOf<[LLVM_PointerGlobal, LLVM_PointerShared]>:$addr
+  );
+
+  let assemblyFormat = [{
+    enum($alloc_class) `in` $addr attr-dict `:` type($addr)
+  }];
+}
+
+def NVVM_TensormapQueryAllocClassLargeOp :
+    NVVM_SingleResultIntrinsicOp<"tensormap.query.alloc_class_large",
+    [NVVMRequiresSMaOrSMf<[90], [100, 110, 120]>]> {
+  let summary = "Queries whether the allocation class of a tensor-map object is large";
+  let description = [{
+    The `nvvm.tensormap.query.alloc_class_large` operation queries whether the
+    tensor allocation class of the tensor-map object at the location specified
+    by `addr` has been set to `large` (see `nvvm.tensormap.replace`).
+
+    - `res`: An `i1` that is `true` only if the allocation class of the
+      tensor-map object has been set to `large`.
+    - `addr`: A pointer to the tensor-map object. It must be a generic, global,
+      shared::cta, or const pointer. If `in_param_space` is specified, `addr`
+      must be a generic pointer and is interpreted as referring to the
+      parameter state space.
+
+    [For more information, see PTX ISA.](https://docs.nvidia.com/cuda/parallel-thread-execution/#data-movement-and-conversion-instructions-tensormap-query-alloc-class-large)
+  }];
+  let partition = NVVM_AsyncCopyPartition;
+
+  let hasVerifier = 1;
+  let results = (outs I1:$res);
+  let arguments = (ins
+    AnyTypeOf<[LLVM_PointerGeneric, LLVM_PointerGlobal, LLVM_PointerShared,
+               LLVM_PointerConst]>:$addr,
+    UnitAttr:$in_param_space
+  );
+
+  let assemblyFormat = [{
+    (`in_param_space` $in_param_space^ `,`)? $addr attr-dict `:` type($addr)
+    `->` type($res)
   }];
 }
 

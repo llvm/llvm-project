@@ -279,7 +279,10 @@ Supported
 
 `E`
 
-: Support of RV32E/RV64E and ilp32e/lp64e ABIs are experimental. To be compatible with the implementation of ilp32e in GCC, we don't use aligned registers to pass variadic arguments. Furthermore, we set the stack alignment to 4 bytes for types with length of 2*XLEN.
+: LLVM support for RV32E with the `ilp32e` ABI and RV64E with the `lp64e` ABI is experimental.
+  As in GCC, a variadic argument twice the width of an integer register can start in an odd-numbered argument register such as `a1`.
+  When passed entirely on the stack, arguments of this size are aligned to 4 bytes for `ilp32e` and 8 bytes for `lp64e`.
+  LLVM 24 introduced this behavior for `__int128` arguments in the `lp64e` ABI.
 
 (riscv-scalar-crypto-note1)=
 

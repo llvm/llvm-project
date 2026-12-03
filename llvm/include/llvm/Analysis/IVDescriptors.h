@@ -31,6 +31,8 @@ class SCEV;
 class SCEVPredicate;
 class StoreInst;
 enum class SCEVFlags;
+template <typename SCEVPtrT> struct SCEVUseT;
+using SCEVUse = SCEVUseT<const SCEV *>;
 
 /// These are the kinds of recurrences that we support.
 enum class RecurKind {
@@ -51,16 +53,20 @@ enum class RecurKind {
   FAddChainWithSubs, ///< A chain of fadds and fsubs.
   FSub,     ///< Subtraction of floats.
   FMul,     ///< Product of floats.
-  FMin,     ///< FP min implemented in terms of select(cmp()).
-  FMax,     ///< FP max implemented in terms of select(cmp()).
+  FMin,     ///< FP min as select(cmp()) with nnan/nsz, or llvm.minnum.
+  FMax,     ///< FP max as select(cmp()) with nnan/nsz, or llvm.maxnum.
   FMinNum,  ///< FP min with llvm.minnum semantics including NaNs.
   FMaxNum,  ///< FP max with llvm.maxnum semantics including NaNs.
+  FMinSelectNoFMF, ///< FMin as select(cmp()) lacking nnan or nsz, on IEEE types
+                   ///< with IEEE denormals.
+  FMaxSelectNoFMF, ///< FMax as select(cmp()) lacking nnan or nsz, on IEEE types
+                   ///< with IEEE denormals.
   FMinimum, ///< FP min with llvm.minimum semantics
   FMaximum, ///< FP max with llvm.maximum semantics
   FMinimumNum, ///< FP min with llvm.minimumnum semantics
   FMaximumNum, ///< FP max with llvm.maximumnum semantics
   FMulAdd,  ///< Sum of float products with llvm.fmuladd(a * b + sum).
-  AnyOf,    ///< AnyOf reduction with select(cmp(),x,y) where one of (x,y) is
+  AnyOf,    ///< AnyOf reduction with select(cond,x,y) where one of (x,y) is
             ///< loop invariant, and both x and y are integer type.
   FindIV,   ///< FindIV reduction with select(icmp(),x,y) where one of (x,y) is
             ///< a loop induction variable (increasing or decreasing), and both
@@ -169,9 +175,8 @@ public:
   LLVM_ABI static bool areAllUsesIn(Instruction *I,
                                     SmallPtrSetImpl<Instruction *> &Set);
 
-  /// Returns a struct describing whether the instruction is either a
-  ///   Select(ICmp(A, B), X, Y), or
-  ///   Select(FCmp(A, B), X, Y)
+  /// Returns a struct describing whether the instruction is a
+  ///   Select(Cond, X, Y)
   /// where one of (X, Y) is a loop invariant integer and the other is a PHI
   /// value. \p Prev specifies the description of an already processed select
   /// instruction, so its corresponding cmp can be matched to it.
@@ -264,12 +269,20 @@ public:
     return Kind == RecurKind::FMinNum || Kind == RecurKind::FMaxNum;
   }
 
+  /// Returns true if the recurrence kind is a select-based floating-point
+  /// min/max kind lacking nnan or nsz.
+  static bool isFPMinMaxSelectNoFMFRecurrenceKind(RecurKind Kind) {
+    return Kind == RecurKind::FMinSelectNoFMF ||
+           Kind == RecurKind::FMaxSelectNoFMF;
+  }
+
   /// Returns true if the recurrence kind is a floating-point min/max kind.
   static bool isFPMinMaxRecurrenceKind(RecurKind Kind) {
     return Kind == RecurKind::FMin || Kind == RecurKind::FMax ||
            Kind == RecurKind::FMinimum || Kind == RecurKind::FMaximum ||
            Kind == RecurKind::FMinimumNum || Kind == RecurKind::FMaximumNum ||
-           isFPMinMaxNumRecurrenceKind(Kind);
+           isFPMinMaxNumRecurrenceKind(Kind) ||
+           isFPMinMaxSelectNoFMFRecurrenceKind(Kind);
   }
 
   /// Returns true if the recurrence kind is any min/max kind.
@@ -278,7 +291,7 @@ public:
   }
 
   /// Returns true if the recurrence kind is of the form
-  ///   select(cmp(),x,y) where one of (x,y) is loop invariant.
+  ///   select(cond,x,y) where one of (x,y) is loop invariant.
   static bool isAnyOfRecurrenceKind(RecurKind Kind) {
     return Kind == RecurKind::AnyOf;
   }
@@ -521,8 +534,8 @@ public:
   /// Returns an over-approximation of the conditional induction as a SCEVAddRec
   /// assuming the condition is always true. The loop \p L must be the loop
   /// containing the conditional induction.
-  LLVM_ABI const SCEV *getUnconditionalAddRec(ScalarEvolution &SE,
-                                              const Loop &L) const;
+  LLVM_ABI SCEVUse getUnconditionalAddRec(ScalarEvolution &SE,
+                                          const Loop &L) const;
 
 private:
   ConditionalInductionDescriptor(PHINode *HeaderPHI, PHINode *BackedgePHI,

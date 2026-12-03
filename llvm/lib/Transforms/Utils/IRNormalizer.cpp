@@ -19,6 +19,7 @@
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/IRBuilder.h"
@@ -367,10 +368,9 @@ void IRNormalizer::foldInstructionName(Instruction *I) const {
   // instructions (including pre-outputs).
   if (!Options.FoldPreOutputs) {
     // Don't fold if one of the users is an output instruction.
-    for (auto *U : I->users())
-      if (auto *IU = dyn_cast<Instruction>(U))
-        if (isOutput(IU))
-          return;
+    for (Instruction *IU : I->users())
+      if (isOutput(IU))
+        return;
   }
 
   // Don't fold if it is an output instruction or has no op prefix.
@@ -665,18 +665,38 @@ SetVector<int> IRNormalizer::getOutputFootprint(
       return Outputs;
     }
 
-    for (auto *U : I->users()) {
-      if (auto *UI = dyn_cast<Instruction>(U)) {
-        // Vector for outputs which use UI.
-        SetVector<int> OutputsUsingUI = getOutputFootprint(UI, Visited);
-        // Insert the indexes of outputs using UI.
-        Outputs.insert_range(OutputsUsingUI);
-      }
+    for (Instruction *UI : I->users()) {
+      // Vector for outputs which use UI.
+      SetVector<int> OutputsUsingUI = getOutputFootprint(UI, Visited);
+      // Insert the indexes of outputs using UI.
+      Outputs.insert_range(OutputsUsingUI);
     }
   }
 
   // Return to the used instruction.
   return Outputs;
+}
+
+void IRNormalizerPass::printPipeline(
+    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
+  static_cast<PassInfoMixin<IRNormalizerPass> *>(this)->printPipeline(
+      OS, MapClassName2PassName);
+  // Print only the options that differ from the defaults.
+  const IRNormalizerOptions Defaults{};
+  SmallString<64> Params;
+  raw_svector_ostream ParamsOS(Params);
+  ListSeparator LS(";");
+  auto PrintParam = [&](StringRef Name, bool Value, bool Default) {
+    if (Value != Default)
+      ParamsOS << LS << (Value ? "" : "no-") << Name;
+  };
+  PrintParam("preserve-order", Options.PreserveOrder, Defaults.PreserveOrder);
+  PrintParam("rename-all", Options.RenameAll, Defaults.RenameAll);
+  PrintParam("fold-all", Options.FoldPreOutputs, Defaults.FoldPreOutputs);
+  PrintParam("reorder-operands", Options.ReorderOperands,
+             Defaults.ReorderOperands);
+  if (!Params.empty())
+    OS << '<' << Params << '>';
 }
 
 PreservedAnalyses IRNormalizerPass::run(Function &F,

@@ -23,28 +23,17 @@
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
 #include "clang/CIR/InitAllDialects.h"
 #include "llvm/ADT/SmallVector.h"
-#include "llvm/Support/CommandLine.h"
+#include "llvm/Option/OptionsStruct.h"
 #include "llvm/Support/InitLLVM.h"
 #include "llvm/Support/ToolOutputFile.h"
+#include "llvm/Support/WithColor.h"
 
 #include <optional>
 #include <string>
 
-static llvm::cl::OptionCategory
-    CIROffloadMergeCategory("cir-offload-merge options");
-
-static llvm::cl::opt<bool> Combine("combine",
-                                   llvm::cl::desc("Combine CIR inputs"),
-                                   llvm::cl::cat(CIROffloadMergeCategory));
-
-static llvm::cl::list<std::string>
-    InputFileNames(llvm::cl::Positional, llvm::cl::desc("<input files>"),
-                   llvm::cl::cat(CIROffloadMergeCategory));
-
-static llvm::cl::opt<std::string>
-    OutputFileName("o", llvm::cl::desc("Output CIR file"),
-                   llvm::cl::value_desc("filename"), llvm::cl::init("-"),
-                   llvm::cl::cat(CIROffloadMergeCategory));
+#define OPTIONS_STRUCT_DECL
+#define OPTIONS_STRUCT_DEFS
+#include "Opts.inc"
 
 // The host/device role and language of a module come from the LangOptions
 // that CIRGen records in cir.lowering_options.
@@ -79,13 +68,14 @@ static void setOffloadAttrs(mlir::ModuleOp moduleOp, llvm::StringRef name,
 }
 
 static mlir::OwningOpRef<mlir::ModuleOp>
-combineInputs(mlir::MLIRContext &context) {
+combineInputs(mlir::MLIRContext &context,
+              llvm::ArrayRef<llvm::StringRef> InputFileNames) {
   mlir::Location unknownLoc = mlir::UnknownLoc::get(&context);
   mlir::OwningOpRef<mlir::ModuleOp> hostModule;
   llvm::SmallVector<mlir::OwningOpRef<mlir::ModuleOp>> deviceModules;
   std::optional<bool> isHIP;
 
-  for (const std::string &fileName : InputFileNames) {
+  for (llvm::StringRef fileName : InputFileNames) {
     mlir::OwningOpRef<mlir::ModuleOp> moduleOp =
         mlir::parseSourceFile<mlir::ModuleOp>(fileName,
                                               mlir::ParserConfig(&context));
@@ -166,9 +156,21 @@ static int writeModuleToOutput(mlir::ModuleOp moduleOp,
 
 int main(int argc, char **argv) {
   llvm::InitLLVM y(argc, argv);
-  llvm::cl::HideUnrelatedOptions(CIROffloadMergeCategory);
-  llvm::cl::ParseCommandLineOptions(argc, argv,
-                                    "CIR host-device offload merge\n");
+  llvm::BumpPtrAllocator Alloc;
+  CIROffloadMergeOptions Opts;
+  llvm::SmallVector<llvm::StringRef> InputFileNames;
+  if (llvm::Error E =
+          llvm::opt::parseToolArgs(Opts, argc, argv, Alloc, InputFileNames)) {
+    llvm::WithColor::error(llvm::errs(), "cir-offload-merge")
+        << llvm::toString(std::move(E)) << '\n';
+    return 1;
+  }
+  if (Opts.help) {
+    CIROffloadMergeOptions::optTable().printHelp(
+        llvm::outs(), "cir-offload-merge [options] <input files>",
+        "CIR host-device offload merge");
+    return 0;
+  }
 
   mlir::DialectRegistry registry;
   cir::registerAllDialects(registry);
@@ -176,7 +178,7 @@ int main(int argc, char **argv) {
   context.loadDialect<cir::CIRDialect>();
   mlir::Location unknownLoc = mlir::UnknownLoc::get(&context);
 
-  if (!Combine) {
+  if (!Opts.combine) {
     mlir::emitError(unknownLoc, "expected -combine");
     return 1;
   }
@@ -185,7 +187,8 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-  mlir::OwningOpRef<mlir::ModuleOp> container = combineInputs(context);
+  mlir::OwningOpRef<mlir::ModuleOp> container =
+      combineInputs(context, InputFileNames);
   if (!container)
     return 1;
   if (mlir::failed(mlir::verify(*container))) {
@@ -193,5 +196,5 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-  return writeModuleToOutput(*container, OutputFileName);
+  return writeModuleToOutput(*container, Opts.o);
 }

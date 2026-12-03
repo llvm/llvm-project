@@ -78,8 +78,8 @@ for.body233:                                      ; preds = %for.body233, %for.e
   br i1 %arg, label %for.body233, label %for.end271
 
 for.end271:                                       ; preds = %for.body233, %for.end227
-  %0 = phi float [ 0x47EFFFFFE0000000, %for.end227 ], [ undef, %for.body233 ]
-  %1 = phi float [ 0x47EFFFFFE0000000, %for.end227 ], [ undef, %for.body233 ]
+  %0 = phi float [ f0x7F7FFFFF, %for.end227 ], [ undef, %for.body233 ]
+  %1 = phi float [ f0x7F7FFFFF, %for.end227 ], [ undef, %for.body233 ]
   %sub275 = fsub float undef, %1
   %sub279 = fsub float undef, %0
   br i1 %arg, label %if.then291, label %return
