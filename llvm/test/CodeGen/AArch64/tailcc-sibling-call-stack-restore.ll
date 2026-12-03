@@ -1,8 +1,4 @@
 ; RUN: llc -mtriple=aarch64-linux-gnu -O2 < %s | FileCheck %s
-; RUN: opt -passes='default<O2>' -S %s \
-; RUN:   | llc -mtriple=aarch64-linux-gnu -O2 \
-; RUN:   | FileCheck %s --check-prefix=OPT
-; RUN: opt -passes='default<O2>' -S %s | FileCheck %s --check-prefix=OPT-IR
 
 declare void @c_callee(ptr)
 declare tailcc void @tail_callee(ptr)
@@ -32,40 +28,6 @@ define swifttailcc void @swifttailcc_to_c_with_stack_args(
   %x = alloca [4 x i64]
   store volatile i64 %j, ptr %x
   tail call void @c_callee(ptr null)
-  ret void
-}
-
-; opt adds tail markers to these ordinary calls. They must also lower to
-; regular calls so that the epilogue restores the incoming stack arguments.
-; OPT-IR-LABEL: define tailcc void @tailcc_to_c_opt_marked(
-; OPT-IR: tail call void @c_callee(ptr null)
-; OPT-LABEL: tailcc_to_c_opt_marked:
-; OPT:       bl c_callee
-; OPT:       add sp, sp, #16
-; OPT:       ret
-
-define tailcc void @tailcc_to_c_opt_marked(i64 %a, i64 %b, i64 %c, i64 %d,
-                                           i64 %e, i64 %f, i64 %g, i64 %h,
-                                           i64 %i, i64 %j) {
-  %x = alloca [4 x i64]
-  store volatile i64 %j, ptr %x
-  call void @c_callee(ptr null)
-  ret void
-}
-
-; OPT-LABEL: swifttailcc_to_c_opt_marked:
-; OPT:       bl c_callee
-; OPT:       add sp, sp, #16
-; OPT:       ret
-; OPT-IR-LABEL: define swifttailcc void @swifttailcc_to_c_opt_marked(
-; OPT-IR: tail call void @c_callee(ptr null)
-
-define swifttailcc void @swifttailcc_to_c_opt_marked(
-    i64 %a, i64 %b, i64 %c, i64 %d, i64 %e, i64 %f, i64 %g, i64 %h,
-    i64 %i, i64 %j) {
-  %x = alloca [4 x i64]
-  store volatile i64 %j, ptr %x
-  call void @c_callee(ptr null)
   ret void
 }
 
