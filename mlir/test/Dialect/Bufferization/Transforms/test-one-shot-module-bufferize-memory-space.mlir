@@ -1,4 +1,4 @@
-// RUN: mlir-opt %s -test-one-shot-module-bufferize="test-tensor-to-memref use-memory-space-1-for-test-tensors" -split-input-file | FileCheck %s
+// RUN: mlir-opt %s -test-one-shot-module-bufferize="test-tensor-to-memref test-tensor-memory-space=1" -split-input-file | FileCheck %s
 
 // Function boundaries ask defaultMemorySpaceFn about custom tensor types, not
 // only about builtin tensors. Test tensors get memory space 1 and builtin

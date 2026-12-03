@@ -80,19 +80,20 @@ struct TestOneShotModuleBufferizePass
       llvm::cl::desc("Convert test tensors to builtin memrefs with dynamic "
                      "extents."),
       llvm::cl::init(false)};
-  Option<bool> cannotInferMemorySpaceForTestTensors{
-      *this, "cannot-infer-memory-space-for-test-tensors",
-      llvm::cl::desc("defaultMemorySpaceFn returns std::nullopt (memory space "
-                     "cannot be inferred) for test tensors and the default "
-                     "memory space for all other tensors."),
-      llvm::cl::init(false)};
-  Option<bool> useMemorySpace1ForTestTensors{
-      *this, "use-memory-space-1-for-test-tensors",
-      llvm::cl::desc("defaultMemorySpaceFn returns memory space 1 for test "
-                     "tensors and the default memory space for all other "
-                     "tensors. Requires 'test-tensor-to-memref' or "
-                     "'test-tensor-to-dynamic-memref'."),
-      llvm::cl::init(false)};
+  enum class TestTensorMemorySpace { Default, CannotInfer, One };
+  Option<TestTensorMemorySpace> testTensorMemorySpace{
+      *this, "test-tensor-memory-space",
+      llvm::cl::desc("Memory space that defaultMemorySpaceFn returns for test "
+                     "tensors. Other tensors get the default memory space."),
+      llvm::cl::init(TestTensorMemorySpace::Default),
+      llvm::cl::values(
+          clEnumValN(TestTensorMemorySpace::Default, "default",
+                     "The default memory space"),
+          clEnumValN(TestTensorMemorySpace::CannotInfer, "cannot-infer",
+                     "std::nullopt (memory space cannot be inferred)"),
+          clEnumValN(TestTensorMemorySpace::One, "1",
+                     "Memory space 1. Requires 'test-tensor-to-memref' or "
+                     "'test-tensor-to-dynamic-memref'"))};
 
   void runOnOperation() override {
 
@@ -103,38 +104,31 @@ struct TestOneShotModuleBufferizePass
     opt.bufferizeFunctionBoundaries = true;
     opt.allowReturnAllocsFromLoops = allowReturnAllocsFromLoops;
 
-    if (cannotInferMemorySpaceForTestTensors && useMemorySpace1ForTestTensors) {
+    // Test memrefs have no memory space, so test tensors must bufferize to
+    // builtin memrefs.
+    if (testTensorMemorySpace == TestTensorMemorySpace::One &&
+        !testTensorToMemRef && !testTensorToDynamicMemRef) {
       emitError(getOperation()->getLoc())
-          << "only one of 'cannot-infer-memory-space-for-test-tensors' and "
-             "'use-memory-space-1-for-test-tensors' is allowed in "
+          << "'test-tensor-memory-space=1' requires 'test-tensor-to-memref' or "
+             "'test-tensor-to-dynamic-memref' in "
           << getArgument();
       return signalPassFailure();
     }
-    if (cannotInferMemorySpaceForTestTensors) {
-      opt.defaultMemorySpaceFn =
-          [](bufferization::TensorLikeType type) -> std::optional<Attribute> {
-        if (isa<test::TestTensorType>(type))
-          return std::nullopt;
+    opt.defaultMemorySpaceFn =
+        [memorySpace = testTensorMemorySpace.getValue()](
+            bufferization::TensorLikeType type) -> std::optional<Attribute> {
+      if (!isa<test::TestTensorType>(type))
         return Attribute();
-      };
-    }
-    if (useMemorySpace1ForTestTensors) {
-      // Test memrefs have no memory space, so test tensors must bufferize to
-      // builtin memrefs.
-      if (!testTensorToMemRef && !testTensorToDynamicMemRef) {
-        emitError(getOperation()->getLoc())
-            << "'use-memory-space-1-for-test-tensors' requires "
-               "'test-tensor-to-memref' or 'test-tensor-to-dynamic-memref' in "
-            << getArgument();
-        return signalPassFailure();
+      switch (memorySpace) {
+      case TestTensorMemorySpace::Default:
+        return Attribute();
+      case TestTensorMemorySpace::CannotInfer:
+        return std::nullopt;
+      case TestTensorMemorySpace::One:
+        return IntegerAttr::get(IntegerType::get(type.getContext(), 64), 1);
       }
-      opt.defaultMemorySpaceFn =
-          [](bufferization::TensorLikeType type) -> std::optional<Attribute> {
-        if (isa<test::TestTensorType>(type))
-          return IntegerAttr::get(IntegerType::get(type.getContext(), 64), 1);
-        return Attribute();
-      };
-    }
+      llvm_unreachable("unknown TestTensorMemorySpace");
+    };
     opt.functionArgTypeConverterFn =
         [&](bufferization::TensorLikeType tensor, Attribute memSpace,
             func::FuncOp, const bufferization::BufferizationOptions &options) {

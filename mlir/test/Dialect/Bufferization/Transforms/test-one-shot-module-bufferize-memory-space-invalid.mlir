@@ -1,4 +1,4 @@
-// RUN: mlir-opt %s -test-one-shot-module-bufferize="cannot-infer-memory-space-for-test-tensors" -split-input-file -verify-diagnostics
+// RUN: mlir-opt %s -test-one-shot-module-bufferize="test-tensor-memory-space=cannot-infer" -split-input-file -verify-diagnostics
 
 // Function boundaries ask defaultMemorySpaceFn about custom tensor types, not
 // only about builtin tensors. The memory space cannot be inferred for test
