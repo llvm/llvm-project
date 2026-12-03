@@ -367,6 +367,21 @@ struct __none_of;
 // operator()(_Policy&&, _ForwardIterator __first, _ForwardIterator __last, _Predicate __pred) const noexcept;
 
 template <class _Backend, class _ExecutionPolicy>
+struct __partial_sort;
+// template <class _Policy, class _RandomAccessIterator, class _Comp>
+// optional<__empty>
+// operator()(_Policy&&, _RandomAccessIterator __first, _RandomAccessIterator __middle,
+//                       _RandomAccessIterator __last, _Comp __comp) const noexcept;
+
+template <class _Backend, class _ExecutionPolicy>
+struct __partial_sort_copy;
+// template <class _Policy, class _ForwardIterator, class _RandomAccessIterator, class _Comp>
+// optional<_RandomAccessIterator>
+// operator()(_Policy&&, _ForwardIterator __first, _ForwardIterator __last,
+//                       _RandomAccessIterator __result_first, _RandomAccessIterator __result_last,
+//                       _Comp __comp) const noexcept;
+
+template <class _Backend, class _ExecutionPolicy>
 struct __partition;
 // template <class _Policy, class _ForwardIterator, class _Predicate>
 // optional<_ForwardIterator>
@@ -389,6 +404,12 @@ struct __reduce;
 //                       _Tp __init, _BinaryOperation __op) const noexcept;
 
 template <class _Backend, class _ExecutionPolicy>
+struct __remove;
+// template <class _Policy, class _ForwardIterator, class _Tp>
+// optional<_ForwardIterator>
+// operator()(_Policy&&, _ForwardIterator __first, _ForwardIterator __last, const _Tp& __value) const noexcept;
+
+template <class _Backend, class _ExecutionPolicy>
 struct __remove_copy;
 // template <class _Policy, class _ForwardIterator, class _ForwardOutIterator, class _Tp>
 // optional<_ForwardOutIterator>
@@ -403,6 +424,12 @@ struct __remove_copy_if;
 // operator()(_Policy&&, _ForwardIterator __first, _ForwardIterator __last,
 //                       _ForwardOutIterator __out_it,
 //                       _Predicate __pred) const noexcept;
+
+template <class _Backend, class _ExecutionPolicy>
+struct __remove_if;
+// template <class _Policy, class _ForwardIterator, class _Predicate>
+// optional<_ForwardIterator>
+// operator()(_Policy&&, _ForwardIterator __first, _ForwardIterator __last, _Predicate __pred) const noexcept;
 
 template <class _Backend, class _ExecutionPolicy>
 struct __replace;
@@ -671,6 +698,13 @@ struct __uninitialized_value_construct_n;
 // template <class _Policy, class _ForwardIterator, class _Size>
 // optional<_ForwardIterator>
 // operator()(_Policy&& __policy, _ForwardIterator __first, _Size __n) const noexcept;
+
+template <class _Backend, class _ExecutionPolicy>
+struct __unique;
+// template <class _Policy, class _ForwardIterator, class _BinaryPredicate>
+// optional<_ForwardIterator>
+// operator()(_Policy&& __policy, _ForwardIterator __first, _ForwardIterator __last,
+//                                _BinaryPredicate __predicate) const noexcept;
 
 template <class _Backend, class _ExecutionPolicy>
 struct __unique_copy;

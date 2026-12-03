@@ -3739,6 +3739,16 @@ bool FunctionDecl::isAnalyzerNoReturn() const {
   return hasAttr<AnalyzerNoReturnAttr>();
 }
 
+bool FunctionDecl::isNothrow() const {
+  if (hasAttr<NoThrowAttr>())
+    return true;
+
+  // Unresolved specs can't be queried; assume the function may throw.
+  const auto *FPT = getType()->getAs<FunctionProtoType>();
+  return FPT && !isUnresolvedExceptionSpec(FPT->getExceptionSpecType()) &&
+         FPT->isNothrow();
+}
+
 bool FunctionDecl::isMemberLikeConstrainedFriend() const {
   // C++20 [temp.friend]p9:
   //   A non-template friend declaration with a requires-clause [or]

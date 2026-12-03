@@ -188,7 +188,7 @@ class CodeGenPrepare {
 
   /// Keeps track of non-local addresses that have been sunk into a block.
   /// This allows us to avoid inserting duplicate code for blocks with
-  /// multiple load/stores of the same address. The usage of WeakTrackingVH
+  /// multiple memory accesses of the same address. The usage of WeakTrackingVH
   /// enables SunkAddrs to be treated as a cache whose entries can be
   /// invalidated if a sunken address computation has been erased.
   ValueMap<Value *, WeakTrackingVH> SunkAddrs;
@@ -927,8 +927,7 @@ bool CodeGenPrepare::canMergeBlocks(const BasicBlock *BB,
   // the successor.  If there are more complex condition (e.g. preheaders),
   // don't mess around with them.
   for (const PHINode &PN : BB->phis()) {
-    for (const User *U : PN.users()) {
-      const Instruction *UI = cast<Instruction>(U);
+    for (const Instruction *UI : PN.users()) {
       if (UI->getParent() != DestBB || !isa<PHINode>(UI))
         return false;
       // If User is inside DestBB block and it is a PHINode then check
@@ -991,14 +990,9 @@ static void replaceAllUsesWith(Value *Old, Value *New,
                                SmallPtrSet<BasicBlock *, 32> &FreshBBs,
                                bool IsHuge) {
   auto *OldI = dyn_cast<Instruction>(Old);
-  if (OldI) {
-    for (Instruction::user_iterator UI = OldI->user_begin(),
-                                    E = OldI->user_end();
-         UI != E; ++UI) {
-      Instruction *User = cast<Instruction>(*UI);
-      if (IsHuge)
-        FreshBBs.insert(User->getParent());
-    }
+  if (OldI && IsHuge) {
+    for (Instruction *User : OldI->users())
+      FreshBBs.insert(User->getParent());
   }
   Old->replaceAllUsesWith(New);
 }
@@ -1267,7 +1261,7 @@ static bool SinkCast(CastInst *CI) {
   for (Instruction::user_iterator UI = CI->user_begin(), E = CI->user_end();
        UI != E;) {
     Use &TheUse = UI.getUse();
-    Instruction *User = cast<Instruction>(*UI);
+    Instruction *User = *UI;
 
     // Figure out which BB this cast is used in.  For PHI's this is the
     // appropriate predecessor block.
@@ -1777,7 +1771,7 @@ static bool sinkCmpExpression(CmpInst *Cmp, const TargetLowering &TLI,
   for (Instruction::user_iterator UI = Cmp->user_begin(), E = Cmp->user_end();
        UI != E;) {
     Use &TheUse = UI.getUse();
-    Instruction *User = cast<Instruction>(*UI);
+    Instruction *User = *UI;
 
     // Preincrement use iterator so we don't invalidate it.
     ++UI;
@@ -2207,7 +2201,7 @@ static bool sinkAndCmp0Expression(Instruction *AndI, const TargetLowering &TLI,
 
   // Nothing to do for single use in same basic block.
   if (AndI->hasOneUse() &&
-      AndI->getParent() == cast<Instruction>(*AndI->user_begin())->getParent())
+      AndI->getParent() == (*AndI->user_begin())->getParent())
     return false;
 
   // Try to avoid cases where sinking/duplicating is likely to increase register
@@ -2217,9 +2211,7 @@ static bool sinkAndCmp0Expression(Instruction *AndI, const TargetLowering &TLI,
       AndI->getOperand(0)->hasOneUse() && AndI->getOperand(1)->hasOneUse())
     return false;
 
-  for (auto *U : AndI->users()) {
-    Instruction *User = cast<Instruction>(U);
-
+  for (Instruction *User : AndI->users()) {
     // Only sink 'and' feeding icmp with 0.
     if (!isa<ICmpInst>(User))
       return false;
@@ -2241,7 +2233,7 @@ static bool sinkAndCmp0Expression(Instruction *AndI, const TargetLowering &TLI,
   for (Instruction::user_iterator UI = AndI->user_begin(), E = AndI->user_end();
        UI != E;) {
     Use &TheUse = UI.getUse();
-    Instruction *User = cast<Instruction>(*UI);
+    Instruction *User = *UI;
 
     // Preincrement use iterator so we don't invalidate it.
     ++UI;
@@ -2302,7 +2294,7 @@ SinkShiftAndTruncate(BinaryOperator *ShiftI, Instruction *User, ConstantInt *CI,
        TruncUI != TruncE;) {
 
     Use &TruncTheUse = TruncUI.getUse();
-    Instruction *TruncUser = cast<Instruction>(*TruncUI);
+    Instruction *TruncUser = *TruncUI;
     // Preincrement use iterator so we don't invalidate it.
 
     ++TruncUI;
@@ -2397,7 +2389,7 @@ static bool OptimizeExtractBits(BinaryOperator *ShiftI, ConstantInt *CI,
                                   E = ShiftI->user_end();
        UI != E;) {
     Use &TheUse = UI.getUse();
-    Instruction *User = cast<Instruction>(*UI);
+    Instruction *User = *UI;
     // Preincrement use iterator so we don't invalidate it.
     ++UI;
 
@@ -4781,10 +4773,10 @@ bool TypePromotionHelper::canGetThrough(const Instruction *Inst,
   //          poisoned value                    regular value
   // It should be OK since undef covers valid value.
   if (Inst->getOpcode() == Instruction::Shl && Inst->hasOneUse()) {
-    const auto *ExtInst = cast<const Instruction>(*Inst->user_begin());
+    const auto *ExtInst = *Inst->user_begin();
     if (ExtInst->hasOneUse()) {
-      const auto *AndInst = dyn_cast<const Instruction>(*ExtInst->user_begin());
-      if (AndInst && AndInst->getOpcode() == Instruction::And) {
+      const auto *AndInst = *ExtInst->user_begin();
+      if (AndInst->getOpcode() == Instruction::And) {
         const auto *Cst = dyn_cast<ConstantInt>(AndInst->getOperand(1));
         if (Cst &&
             Cst->getValue().isIntN(Inst->getType()->getIntegerBitWidth()))
@@ -6051,9 +6043,15 @@ bool CodeGenPrepare::optimizeMemoryInst(Instruction *MemoryInst, Value *Addr,
 /// vector. The 2 operands to the GEP must have a scalar pointer and a vector
 /// index.
 ///
+/// If the GEP is in another basic block, e.g. because LICM hoisted it out of a
+/// loop, sink it next to the gather/scatter and reuse it for the other
+/// gathers/scatters of the same GEP in the block.
+///
 /// If the existing GEP has a vector base pointer that is splat, we can look
-/// through the splat to find the scalar pointer. If we can't find a scalar
-/// pointer there's nothing we can do.
+/// through the splat to find the scalar pointer. If the vector base pointer is
+/// a GEP with a scalar or splat base pointer, and the existing GEP only adds a
+/// uniform offset to it, we can add that offset to the scalar pointer instead.
+/// If we can't find a scalar pointer there's nothing we can do.
 ///
 /// If we have a GEP with more than 2 indices where the middle indices are all
 /// zeroes, we can replace it with 2 GEPs where the second has 2 operands.
@@ -6064,26 +6062,54 @@ bool CodeGenPrepare::optimizeMemoryInst(Instruction *MemoryInst, Value *Addr,
 /// zero index.
 bool CodeGenPrepare::optimizeGatherScatterInst(Instruction *MemoryInst,
                                                Value *Ptr) {
+  BasicBlock *BB = MemoryInst->getParent();
   Value *NewAddr;
 
-  if (const auto *GEP = dyn_cast<GetElementPtrInst>(Ptr)) {
+  // Reuse the address sunk into this block for an earlier gather/scatter, if
+  // any. The block may be visited again, so it can also be after this one.
+  auto *SunkAddr = dyn_cast_or_null<Instruction>(SunkAddrs.lookup(Ptr));
+  if (SunkAddr && SunkAddr->getParent() == BB &&
+      SunkAddr->comesBefore(MemoryInst)) {
+    NewAddr = SunkAddr;
+  } else if (const auto *GEP = dyn_cast<GetElementPtrInst>(Ptr)) {
     // Don't optimize GEPs that don't have indices.
     if (!GEP->hasIndices())
       return false;
 
-    // If the GEP and the gather/scatter aren't in the same BB, don't optimize.
-    // FIXME: We should support this by sinking the GEP.
-    if (MemoryInst->getParent() != GEP->getParent())
-      return false;
+    bool SinkGEP = GEP->getParent() != BB;
 
     SmallVector<Value *, 2> Ops(GEP->operands());
+    Type *SourceTy = GEP->getSourceElementType();
 
-    bool RewriteGEP = false;
+    Type *OffsetTy = nullptr;
+    SmallVector<Value *, 1> OffsetIdxs;
+
+    bool RewriteGEP = SinkGEP;
 
     if (Ops[0]->getType()->isVectorTy()) {
-      Ops[0] = getSplatValue(Ops[0]);
-      if (!Ops[0])
-        return false;
+      if (Value *Splat = getSplatValue(Ops[0])) {
+        Ops[0] = Splat;
+      } else {
+        auto *BaseGEP = dyn_cast<GetElementPtrInst>(Ops[0]);
+        if (!BaseGEP || !BaseGEP->hasIndices())
+          return false;
+        Value *Base = BaseGEP->getPointerOperand();
+        if (Base->getType()->isVectorTy())
+          Base = getSplatValue(Base);
+        if (!Base)
+          return false;
+        for (Value *Idx : drop_begin(Ops)) {
+          if (Idx->getType()->isVectorTy())
+            Idx = getSplatValue(Idx);
+          if (!Idx)
+            return false;
+          OffsetIdxs.push_back(Idx);
+        }
+        OffsetTy = SourceTy;
+        SourceTy = BaseGEP->getSourceElementType();
+        Ops.assign(BaseGEP->op_begin(), BaseGEP->op_end());
+        Ops[0] = Base;
+      }
       RewriteGEP = true;
     }
 
@@ -6127,7 +6153,9 @@ bool CodeGenPrepare::optimizeGatherScatterInst(Instruction *MemoryInst,
     IRBuilder<> Builder(MemoryInst);
     Builder.disableGEPCanonicalization();
 
-    Type *SourceTy = GEP->getSourceElementType();
+    if (OffsetTy)
+      Ops[0] = Builder.CreateGEP(OffsetTy, Ops[0], OffsetIdxs);
+
     Type *ScalarIndexTy = DL->getIndexType(Ops[0]->getType()->getScalarType());
 
     // If the final index isn't a vector, emit a scalar GEP containing all ops
@@ -6156,6 +6184,9 @@ bool CodeGenPrepare::optimizeGatherScatterInst(Instruction *MemoryInst,
       // Now create the GEP with scalar pointer and vector index.
       NewAddr = Builder.CreateGEP(SourceTy, Base, Index);
     }
+
+    if (SinkGEP)
+      SunkAddrs[Ptr] = WeakTrackingVH(NewAddr);
   } else if (!isa<Constant>(Ptr)) {
     // Not a GEP, maybe its a splat and we can create a GEP to enable
     // SelectionDAGBuilder to use it as a uniform base.
@@ -7113,9 +7144,7 @@ bool CodeGenPrepare::optimizeExtUses(Instruction *I) {
     return false;
 
   bool DefIsLiveOut = false;
-  for (User *U : I->users()) {
-    Instruction *UI = cast<Instruction>(U);
-
+  for (Instruction *UI : I->users()) {
     // Figure out which BB this ext is used in.
     BasicBlock *UserBB = UI->getParent();
     if (UserBB == DefBB)
@@ -7232,8 +7261,7 @@ bool CodeGenPrepare::optimizeLoadExt(LoadInst *Load) {
     return false;
 
   // Skip loads we've already transformed.
-  if (Load->hasOneUse() &&
-      InsertedInsts.count(cast<Instruction>(*Load->user_begin())))
+  if (Load->hasOneUse() && InsertedInsts.count(*Load->user_begin()))
     return false;
 
   // Look at all uses of Load, looking through phis, to determine how many bits
@@ -7242,8 +7270,8 @@ bool CodeGenPrepare::optimizeLoadExt(LoadInst *Load) {
   SmallPtrSet<Instruction *, 16> Visited;
   SmallVector<Instruction *, 8> AndsToMaybeRemove;
   SmallVector<Instruction *, 8> DropFlags;
-  for (auto *U : Load->users())
-    WorkList.push_back(cast<Instruction>(U));
+  for (Instruction *U : Load->users())
+    WorkList.push_back(U);
 
   EVT LoadResultVT = TLI->getValueType(*DL, Load->getType());
   unsigned BitWidth = LoadResultVT.getSizeInBits();
@@ -7263,8 +7291,8 @@ bool CodeGenPrepare::optimizeLoadExt(LoadInst *Load) {
 
     // For a PHI node, push all of its users.
     if (auto *Phi = dyn_cast<PHINode>(I)) {
-      for (auto *U : Phi->users())
-        WorkList.push_back(cast<Instruction>(U));
+      for (Instruction *U : Phi->users())
+        WorkList.push_back(U);
       continue;
     }
 
@@ -8290,7 +8318,7 @@ bool CodeGenPrepare::optimizeExtractElementInst(Instruction *Inst) {
   // If the transition has more than one use, assume this is not going to be
   // beneficial.
   while (Inst->hasOneUse()) {
-    Instruction *ToBePromoted = cast<Instruction>(*Inst->user_begin());
+    Instruction *ToBePromoted = *Inst->user_begin();
     LLVM_DEBUG(dbgs() << "Use: " << *ToBePromoted << '\n');
 
     if (ToBePromoted->getParent() != Parent) {
@@ -8544,15 +8572,11 @@ static bool tryUnmergingGEPsAcrossIndirectBr(GetElementPtrInst *GEPI,
   std::vector<GetElementPtrInst *> UGEPIs;
   // Check each user of GEPIOp to check if unmerging would make GEPIOp not alive
   // on IndirectBr edges.
-  for (User *Usr : GEPIOp->users()) {
+  for (Instruction *Usr : GEPIOp->users()) {
     if (Usr == GEPI)
       continue;
-    // Check if Usr is an Instruction. If not, give up.
-    if (!isa<Instruction>(Usr))
-      return false;
-    auto *UI = cast<Instruction>(Usr);
     // Check if Usr in the same block as GEPIOp, which is fine, skip.
-    if (UI->getParent() == SrcBlock)
+    if (Usr->getParent() == SrcBlock)
       continue;
     // Check if Usr is also a constant ptradd with GEPIOp as pointer operand.
     // If so, record it in the vector. If not, give up.
