@@ -1488,3 +1488,33 @@ void init_list_same_vector(vi4 v) { vi4 w{v}; }
 // OGCG: %[[EXT:.*]] = shufflevector <4 x i32> %[[V]], <4 x i32> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
 // OGCG: %[[RESULT:.*]] = shufflevector <4 x i32> %[[EXT]], <4 x i32> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
 // OGCG: store <4 x i32> %[[RESULT]], ptr %[[W_ADDR]], align 16
+
+void compound_assign_scalar_splat(vi4 *v, int x) {
+  *v += x;
+}
+
+// CIR-LABEL: cir.func {{.*}} @_Z28compound_assign_scalar_splatPDv4_ii
+// CIR: %[[X:.*]] = cir.load align(4) %{{.*}} : !cir.ptr<!s32i>, !s32i
+// CIR: %[[SPLAT:.*]] = cir.vec.splat %[[X]] : !s32i, !cir.vector<4 x !s32i>
+// CIR: %[[VPTR:.*]] = cir.load deref align(8) %{{.*}} : !cir.ptr<!cir.ptr<!cir.vector<4 x !s32i>>>, !cir.ptr<!cir.vector<4 x !s32i>>
+// CIR: %[[V:.*]] = cir.load align(16) %[[VPTR]] : !cir.ptr<!cir.vector<4 x !s32i>>, !cir.vector<4 x !s32i>
+// CIR: %[[ADD:.*]] = cir.add %[[V]], %[[SPLAT]] : !cir.vector<4 x !s32i>
+// CIR: cir.store align(16) %[[ADD]], %[[VPTR]] : !cir.vector<4 x !s32i>, !cir.ptr<!cir.vector<4 x !s32i>>
+
+// LLVM-LABEL: define {{.*}} @_Z28compound_assign_scalar_splatPDv4_ii
+// LLVM: %[[X:.*]] = load i32, ptr %{{.*}}, align 4
+// LLVM: %[[INS:.*]] = insertelement <4 x i32> poison, i32 %[[X]], i64 0
+// LLVM: %[[SPLAT:.*]] = shufflevector <4 x i32> %[[INS]], <4 x i32> poison, <4 x i32> zeroinitializer
+// LLVM: %[[VPTR:.*]] = load ptr, ptr %{{.*}}, align 8
+// LLVM: %[[V:.*]] = load <4 x i32>, ptr %[[VPTR]], align 16
+// LLVM: %[[ADD:.*]] = add <4 x i32> %[[V]], %[[SPLAT]]
+// LLVM: store <4 x i32> %[[ADD]], ptr %[[VPTR]], align 16
+
+// OGCG-LABEL: define {{.*}} @_Z28compound_assign_scalar_splatPDv4_ii
+// OGCG: %[[X:.*]] = load i32, ptr %{{.*}}, align 4
+// OGCG: %[[INS:.*]] = insertelement <4 x i32> poison, i32 %[[X]], i64 0
+// OGCG: %[[SPLAT:.*]] = shufflevector <4 x i32> %[[INS]], <4 x i32> poison, <4 x i32> zeroinitializer
+// OGCG: %[[VPTR:.*]] = load ptr, ptr %{{.*}}, align 8
+// OGCG: %[[V:.*]] = load <4 x i32>, ptr %[[VPTR]], align 16
+// OGCG: %[[ADD:.*]] = add <4 x i32> %[[V]], %[[SPLAT]]
+// OGCG: store <4 x i32> %[[ADD]], ptr %[[VPTR]], align 16
