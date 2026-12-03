@@ -7,6 +7,7 @@ add_clang_library(MLIRCIROffloadOpt
   DeadKernelElimination.cpp
   KernelArgConstantPropagation.cpp
   LaunchBoundsPropagation.cpp
+  OffloadLaunch.cpp
   PointerFacts.cpp
 
   DEPENDS
@@ -19,4 +20,5 @@ add_clang_library(MLIRCIROffloadOpt
   MLIRIR
   MLIRPass
   MLIRSupport
+  MLIRTransforms
   )
