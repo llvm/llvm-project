@@ -3542,6 +3542,11 @@ CIRToLLVMGlobalOpLowering::lowerGlobalAttributes(
     attributes.push_back(rewriter.getNamedAttr("externally_initialized",
                                                rewriter.getUnitAttr()));
 
+  // Becomes !type metadata during LLVM IR translation.
+  if (mlir::ArrayAttr typeMD = op.getTypeMetadataAttr())
+    attributes.push_back(rewriter.getNamedAttr(
+        cir::CIRDialect::getTypeMetadataAttrName(), typeMD));
+
   if (cir::SanitizerMetadataAttr sanitizerMetadata =
           op.getSanitizerMetadataAttr())
     attributes.push_back(rewriter.getNamedAttr(
@@ -4953,10 +4958,14 @@ static void prepareTypeConverter(mlir::LLVMTypeConverter &converter,
                                               "aarch64.svcount", {}, {});
   });
   converter.addConversion([&](cir::VectorType type) -> mlir::Type {
-    // Vector-of-_BitInt memory layout is not modeled here (the element would
-    // stay at its literal width); report a conversion failure rather than emit
-    // an unvalidated vector.
-    if (cir::isBitIntType(type.getElementType()))
+    // Sema and the CIR type verifier allow vectors of _BitInt where
+    // the width of the _BitInt is any power of two, but there is an
+    // ongoing problem with the handling of sub-byte _BitInts
+    // (see https://github.com/llvm/llvm-project/issues/244489).
+    // While that is being resolved, we skip the conversion here.
+    // This will result in an NYI diagnostic.
+    if (auto intTy = mlir::dyn_cast<cir::IntType>(type.getElementType());
+        intTy && intTy.isBitInt() && (intTy.getWidth() < 8))
       return {};
     mlir::Type ty = converter.convertType(type.getElementType());
     if (!ty)

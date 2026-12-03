@@ -3704,6 +3704,9 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
     `ctorRegion` into a priority-specific `_GLOBAL__I_<priority>` function
     instead of the default `_GLOBAL__sub_I_*` function.
 
+    The `type_metadata` attribute holds `!type` entries, see
+    `#cir.type_metadata`.
+
     The `sanitizer_metadata` attribute controls sanitizer instrumentation of
     the global, see `SanitizerMetadataAttr`.
   }];
@@ -3732,6 +3735,7 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
                        OptionalAttr<CIR_DynamicInitInfoAttr>:$dynamic_init_info,
                        OptionalAttr<StrAttr>:$section,
                        OptionalAttr<CIR_AnnotationArrayAttr>:$annotations,
+                       OptionalAttr<CIR_TypeMetadataArrayAttr>:$type_metadata,
                        OptionalAttr<FlatSymbolRefAttr>:$aliasee,
                        UnitAttr:$strictfp,
                        OptionalAttr<I32Attr>:$init_priority,
@@ -3764,6 +3768,7 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
     (`section` `(` $section^ `)`)?
     (`strictfp` $strictfp^)?
     (`init_priority` `(` $init_priority^ `)`)?
+    (`type_metadata` `(` $type_metadata^ `)`)?
     (`sanitizer_metadata` `` $sanitizer_metadata^)?
     attr-dict
   }];

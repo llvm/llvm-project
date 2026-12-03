@@ -91,3 +91,101 @@ entry:
     %0 = xor <2 x i64> %a, splat (i64 17179869188)
     ret <2 x i64> %0
 }
+
+define <2 x i64> @vbitrev_b(<2 x i64> %a, <2 x i64> %b) nounwind {
+; CHECK-LABEL: vbitrev_b:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vbitrev.b $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %0 = bitcast <2 x i64> %b to <16 x i8>
+  %1 = and <16 x i8> %0, splat (i8 7)
+  %2 = shl nuw <16 x i8> splat (i8 1), %1
+  %3 = bitcast <16 x i8> %2 to <2 x i64>
+  %4 = xor <2 x i64> %a, %3
+  ret <2 x i64> %4
+}
+
+define <2 x i64> @vbitrev_b_nomask(<2 x i64> %a, <2 x i64> %b) nounwind {
+; CHECK-LABEL: vbitrev_b_nomask:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vbitrev.b $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %0 = bitcast <2 x i64> %b to <16 x i8>
+  %1 = shl <16 x i8> splat (i8 1), %0
+  %2 = bitcast <16 x i8> %1 to <2 x i64>
+  %3 = xor <2 x i64> %2, %a
+  ret <2 x i64> %3
+}
+
+define <2 x i64> @vbitrev_h(<2 x i64> %a, <2 x i64> %b) nounwind {
+; CHECK-LABEL: vbitrev_h:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vbitrev.h $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %0 = bitcast <2 x i64> %b to <8 x i16>
+  %1 = and <8 x i16> %0, splat (i16 15)
+  %2 = shl nuw <8 x i16> splat (i16 1), %1
+  %3 = bitcast <8 x i16> %2 to <2 x i64>
+  %4 = xor <2 x i64> %a, %3
+  ret <2 x i64> %4
+}
+
+define <2 x i64> @vbitrev_h_nomask(<2 x i64> %a, <2 x i64> %b) nounwind {
+; CHECK-LABEL: vbitrev_h_nomask:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vbitrev.h $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %0 = bitcast <2 x i64> %b to <8 x i16>
+  %1 = shl <8 x i16> splat (i16 1), %0
+  %2 = bitcast <8 x i16> %1 to <2 x i64>
+  %3 = xor <2 x i64> %2, %a
+  ret <2 x i64> %3
+}
+
+define <2 x i64> @vbitrev_w(<2 x i64> %a, <2 x i64> %b) nounwind {
+; CHECK-LABEL: vbitrev_w:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vbitrev.w $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %0 = bitcast <2 x i64> %b to <4 x i32>
+  %1 = and <4 x i32> %0, splat (i32 31)
+  %2 = shl nuw <4 x i32> splat (i32 1), %1
+  %3 = bitcast <4 x i32> %2 to <2 x i64>
+  %4 = xor <2 x i64> %a, %3
+  ret <2 x i64> %4
+}
+
+define <2 x i64> @vbitrev_w_nomask(<2 x i64> %a, <2 x i64> %b) nounwind {
+; CHECK-LABEL: vbitrev_w_nomask:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vbitrev.w $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %0 = bitcast <2 x i64> %b to <4 x i32>
+  %1 = shl <4 x i32> splat (i32 1), %0
+  %2 = bitcast <4 x i32> %1 to <2 x i64>
+  %3 = xor <2 x i64> %2, %a
+  ret <2 x i64> %3
+}
+
+;; Both operands are shl(splat(1), y), in different element types.
+define <2 x i64> @vbitrev_two_shl(<2 x i64> %x, <2 x i64> %y) nounwind {
+; CHECK-LABEL: vbitrev_two_shl:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vrepli.d $vr2, 1
+; CHECK-NEXT:    vsll.d $vr0, $vr2, $vr0
+; CHECK-NEXT:    vbitrev.b $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a = shl <2 x i64> splat (i64 1), %x
+  %y8 = bitcast <2 x i64> %y to <16 x i8>
+  %b = shl <16 x i8> splat (i8 1), %y8
+  %bc = bitcast <16 x i8> %b to <2 x i64>
+  %r = xor <2 x i64> %a, %bc
+  ret <2 x i64> %r
+}
