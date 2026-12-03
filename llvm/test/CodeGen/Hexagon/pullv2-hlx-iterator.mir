@@ -6,7 +6,7 @@
 # This instruction is part of a two instruction bundle. Pullup will unbundle the remaining
 # instruction in this bundle, leading to the iterator to the bundle being invalidated.
 
-# RUN: llc -march=hexagon -mattr=+hlx -mcpu=hexagonv85 \
+# RUN: llc -enable-global-sched=true -march=hexagon -mattr=+hlx -mcpu=hexagonv85 \
 # RUN: -run-pass=global-schedV2 -debug-only="global_schedV2" \
 # RUN: -verify-machineinstrs %s -o - 2>&1 | FileCheck %s
 

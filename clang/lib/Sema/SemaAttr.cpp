@@ -52,6 +52,11 @@ Sema::PragmaStackSentinelRAII::~PragmaStackSentinelRAII() {
 }
 
 void Sema::AddAlignmentAttributesForRecord(RecordDecl *RD) {
+  // HLSL packs every struct, and so does -fpack-struct, as in GCC.
+  if ((getLangOpts().HLSL || getLangOpts().PackAllStructs) &&
+      !RD->hasAttr<PackedAttr>())
+    RD->addAttr(PackedAttr::CreateImplicit(Context));
+
   AlignPackInfo InfoVal = AlignPackStack.CurrentValue;
   AlignPackInfo::Mode M = InfoVal.getAlignMode();
   bool IsPackSet = InfoVal.IsPackSet();
@@ -480,6 +485,12 @@ void Sema::ActOnPragmaClangSection(SourceLocation PragmaLoc,
 
 void Sema::ActOnPragmaPack(SourceLocation PragmaLoc, PragmaMsStackAction Action,
                            StringRef SlotLabel, Expr *Alignment) {
+  // As in GCC, #pragma pack is ignored with -fpack-struct.
+  if (getLangOpts().PackAllStructs) {
+    Diag(PragmaLoc, diag::warn_pragma_pack_fpack_struct);
+    return;
+  }
+
   bool IsXLPragma = getLangOpts().XLPragmaPack;
   // XL pragma pack does not support identifier syntax.
   if (IsXLPragma && !SlotLabel.empty()) {
