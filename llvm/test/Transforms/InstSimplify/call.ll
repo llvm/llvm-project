@@ -817,6 +817,19 @@ define i8 @rotl_zero_shift_guard_inverted_swapped(i8 %x, i8 %sh) {
   ret i8 %s
 }
 
+; Optimization requires dropping the range.
+
+define i8 @rotl_zero_shift_guard_range(i8 %x, i8 %sh) {
+; CHECK-LABEL: @rotl_zero_shift_guard_range(
+; CHECK-NEXT:    [[F:%.*]] = call range(i8 10, 20) i8 @llvm.fshl.i8(i8 [[X:%.*]], i8 [[X]], i8 [[SH:%.*]])
+; CHECK-NEXT:    ret i8 [[F]]
+;
+  %c = icmp eq i8 %sh, 0
+  %f = call range(i8 10, 20) i8 @llvm.fshl.i8(i8 %x, i8 %x, i8 %sh)
+  %s = select i1 %c, i8 %x, i8 %f
+  ret i8 %s
+}
+
 ; When the shift amount is 0, fshr returns its 2nd parameter (x), so the guard is not needed.
 
 define i9 @rotr_zero_shift_guard(i9 %x, i9 %sh) {
@@ -894,6 +907,19 @@ define <4 x i8> @rotl_shift_amount_multiple_of_bitwidth_vector(
   ret <4 x i8> %s
 }
 
+; Optimization requires dropping the range.
+define i8 @rotl_shift_amount_multiple_of_bitwidth_range(i8 %x, i8 %sh) {
+; CHECK-LABEL: @rotl_shift_amount_multiple_of_bitwidth_range(
+; CHECK-NEXT:    [[F:%.*]] = call range(i8 10, 20) i8 @llvm.fshl.i8(i8 [[X:%.*]], i8 [[X]], i8 [[SH:%.*]])
+; CHECK-NEXT:    ret i8 [[F]]
+;
+  %r = and i8 %sh, 7
+  %c = icmp eq i8 %r, 0
+  %f = call range(i8 10, 20) i8 @llvm.fshl.i8(i8 %x, i8 %x, i8 %sh)
+  %s = select i1 %c, i8 %x, i8 %f
+  ret i8 %s
+}
+
 ; Test rotr as well.
 define i8 @rotr_shift_amount_multiple_of_bitwidth(i8 %x, i8 %sh) {
 ; CHECK-LABEL: @rotr_shift_amount_multiple_of_bitwidth(
@@ -916,6 +942,19 @@ define i3 @rotr_shift_amount_multiple_of_non_power_of_two_bitwidth(i3 %x, i3 %sh
   %r = urem i3 %sh, 3
   %c = icmp eq i3 %r, 0
   %f = call i3 @llvm.fshr.i3(i3 %x, i3 %x, i3 %sh)
+  %s = select i1 %c, i3 %x, i3 %f
+  ret i3 %s
+}
+
+; Optimization requires dropping the range.
+define i3 @rotr_shift_amount_multiple_of_non_power_of_two_bitwidth_range(i3 %x, i3 %sh) {
+; CHECK-LABEL: @rotr_shift_amount_multiple_of_non_power_of_two_bitwidth_range(
+; CHECK-NEXT:    [[F:%.*]] = call range(i3 1, 3) i3 @llvm.fshr.i3(i3 [[X:%.*]], i3 [[X]], i3 [[SH:%.*]])
+; CHECK-NEXT:    ret i3 [[F]]
+;
+  %r = urem i3 %sh, 3
+  %c = icmp eq i3 %r, 0
+  %f = call range(i3 1, 3) i3 @llvm.fshr.i3(i3 %x, i3 %x, i3 %sh)
   %s = select i1 %c, i3 %x, i3 %f
   ret i3 %s
 }
