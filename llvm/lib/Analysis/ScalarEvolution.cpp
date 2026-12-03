@@ -13492,9 +13492,11 @@ ScalarEvolution::howManyLessThans(const SCEV *LHS, const SCEV *RHS,
     // An increasing IV with a constant stride that may overflow can still get
     // a predicated count (below). Inverted (greater-than) loops keep the
     // no-wrap requirement, and an unknown stride would only give a vacuous
-    // RHS limit.
+    // RHS limit. RHS must be loop-invariant: a predicate on a value that
+    // changes in the loop cannot be checked once, before the loop.
     if (IVMayOverflow && !NoWrap &&
-        (Invert || !AllowPredicates || !isa<SCEVConstant>(Stride)))
+        (Invert || !AllowPredicates || !isa<SCEVConstant>(Stride) ||
+         !isLoopInvariant(RHS, L)))
       return getCouldNotCompute();
   }
 
@@ -13505,13 +13507,16 @@ ScalarEvolution::howManyLessThans(const SCEV *LHS, const SCEV *RHS,
   //      1a) canIVOverflowOnLT, and b) step of one
   //   2) We can show that if overflow occurs, the loop must execute UB
   //      before any possible exit.
-  // Note that we have not yet proved RHS invariant (in general).
+  //   3) A predicate added below bounds a loop-invariant RHS.
+  // Outside case 3, we have not yet proved RHS invariant (in general).
 
   // Add a predicate to ensure RHS does not exceed the maximum value
   // that can be represented without overflow, given the stride. This assumes
-  // an increasing IV with a constant stride (checked above).
+  // an increasing IV with a constant stride and a loop-invariant RHS (checked
+  // above).
   if (!Invert && !NoWrap && IVMayOverflow) {
     assert(AllowPredicates && isa<SCEVConstant>(Stride) &&
+           isLoopInvariant(RHS, L) &&
            "an overflowing IV without a usable RHS limit returned above");
     unsigned BitWidth = getTypeSizeInBits(RHS->getType());
     const SCEV *One = getOne(Stride->getType());

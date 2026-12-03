@@ -446,12 +446,6 @@ define void @changing_end_bound4(i32 %start, ptr %n_addr, ptr %addr) {
 ; CHECK-NEXT:  Loop %loop: Unpredictable backedge-taken count.
 ; CHECK-NEXT:  Loop %loop: Unpredictable constant max backedge-taken count.
 ; CHECK-NEXT:  Loop %loop: Unpredictable symbolic max backedge-taken count.
-; CHECK-NEXT:  Loop %loop: Predicated constant max backedge-taken count is i32 1073741823
-; CHECK-NEXT:   Predicates:
-; CHECK-NEXT:      Compare predicate: %n sle) 2147483644
-; CHECK-NEXT:  Loop %loop: Predicated symbolic max backedge-taken count is i32 1073741823
-; CHECK-NEXT:   Predicates:
-; CHECK-NEXT:      Compare predicate: %n sle) 2147483644
 ;
 entry:
   br label %loop
@@ -464,6 +458,39 @@ loop:
   %acc.next = add i32 %acc, %val
   %iv.next = add i32 %iv, 4
   %n = load atomic i32, ptr %n_addr unordered, align 4
+  %cmp = icmp slt i32 %iv.next, %n
+  br i1 %cmp, label %loop, label %loop.exit
+
+loop.exit:
+  ret void
+}
+
+; Same as changing_end_bound4, but the end bound is loaded once before the
+; loop. With an invariant RHS, a predicate that RHS stays below the overflow
+; limit bounds the IV, so the count can be predicated.
+define void @invariant_end_bound4(i32 %start, ptr %n_addr) {
+; CHECK-LABEL: 'invariant_end_bound4'
+; CHECK-NEXT:  Determining loop execution counts for: @invariant_end_bound4
+; CHECK-NEXT:  Loop %loop: Unpredictable backedge-taken count.
+; CHECK-NEXT:  Loop %loop: Unpredictable constant max backedge-taken count.
+; CHECK-NEXT:  Loop %loop: Unpredictable symbolic max backedge-taken count.
+; CHECK-NEXT:  Loop %loop: Predicated backedge-taken count is ((-1 + (-1 * %start) + ((4 + %start) smax %n)) /u 4)
+; CHECK-NEXT:   Predicates:
+; CHECK-NEXT:      Compare predicate: %n sle) 2147483644
+; CHECK-NEXT:  Loop %loop: Predicated constant max backedge-taken count is i32 1073741823
+; CHECK-NEXT:   Predicates:
+; CHECK-NEXT:      Compare predicate: %n sle) 2147483644
+; CHECK-NEXT:  Loop %loop: Predicated symbolic max backedge-taken count is ((-1 + (-1 * %start) + ((4 + %start) smax %n)) /u 4)
+; CHECK-NEXT:   Predicates:
+; CHECK-NEXT:      Compare predicate: %n sle) 2147483644
+;
+entry:
+  %n = load i32, ptr %n_addr, align 4
+  br label %loop
+
+loop:
+  %iv = phi i32 [ %start, %entry ], [ %iv.next, %loop ]
+  %iv.next = add i32 %iv, 4
   %cmp = icmp slt i32 %iv.next, %n
   br i1 %cmp, label %loop, label %loop.exit
 
