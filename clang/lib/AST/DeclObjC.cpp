@@ -93,7 +93,7 @@ ObjCContainerDecl::getMethod(Selector Sel, bool isInstance,
   // methods there.
   if (const auto *Proto = dyn_cast<ObjCProtocolDecl>(this)) {
     if (const ObjCProtocolDecl *Def = Proto->getDefinition())
-      if (!Def->isUnconditionallyVisible() && !AllowHidden)
+      if (!Def->getASTContext().isDeclVisible(Def) && !AllowHidden)
         return nullptr;
   }
 
@@ -180,7 +180,7 @@ ObjCPropertyDecl::findPropertyDecl(const DeclContext *DC,
   // property.
   if (const auto *Proto = dyn_cast<ObjCProtocolDecl>(DC)) {
     if (const ObjCProtocolDecl *Def = Proto->getDefinition())
-      if (!Def->isUnconditionallyVisible())
+      if (!Def->getASTContext().isDeclVisible(Def))
         return nullptr;
   }
 
@@ -250,7 +250,7 @@ ObjCPropertyDecl *ObjCContainerDecl::FindPropertyDeclaration(
   // Don't find properties within hidden protocol definitions.
   if (const auto *Proto = dyn_cast<ObjCProtocolDecl>(this)) {
     if (const ObjCProtocolDecl *Def = Proto->getDefinition())
-      if (!Def->isUnconditionallyVisible())
+      if (!Def->getASTContext().isDeclVisible(Def))
         return nullptr;
   }
 
@@ -2029,7 +2029,7 @@ ObjCMethodDecl *ObjCProtocolDecl::lookupMethod(Selector Sel,
   // If there is no definition or the definition is hidden, we don't find
   // anything.
   const ObjCProtocolDecl *Def = getDefinition();
-  if (!Def || !Def->isUnconditionallyVisible())
+  if (!Def || !Def->getASTContext().isDeclVisible(Def))
     return nullptr;
 
   if ((MethodDecl = getMethod(Sel, isInstance)))

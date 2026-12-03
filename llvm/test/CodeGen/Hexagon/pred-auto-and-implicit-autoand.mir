@@ -3,7 +3,7 @@
 # F2_sfinvsqrta, F2_sfrecipa) that write a predicate to operand 1.
 # These opcodes must block the C2_and elimination.
 
-# RUN: llc -march=hexagon -run-pass=global-schedV2 -verify-machineinstrs %s -o - | FileCheck %s
+# RUN: llc -enable-global-sched=true -march=hexagon -run-pass=global-schedV2 -verify-machineinstrs %s -o - | FileCheck %s
 
 # CHECK-LABEL: name: test_sfinvsqrta
 # CHECK: F2_sfinvsqrta
