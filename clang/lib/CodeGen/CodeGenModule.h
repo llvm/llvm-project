@@ -2049,6 +2049,10 @@ private:
                                    bool SetTargetFeatures = true);
   void setNonAliasAttributes(GlobalDecl GD, llvm::GlobalObject *GO);
 
+  /// Set the section and the target attributes of \p GO: the part of
+  /// setNonAliasAttributes which describes the definition, not its symbol.
+  void setSectionAndTargetAttributes(GlobalDecl GD, llvm::GlobalObject *GO);
+
   /// Set function attributes for a function declaration.
   void SetFunctionAttributes(GlobalDecl GD, llvm::Function *F,
                              bool IsIncompleteFunction, bool IsThunk);
