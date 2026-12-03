@@ -845,7 +845,7 @@ bool DynamicLoaderMacOS::GetSharedCacheInformation(
 bool DynamicLoaderMacOS::SharedCacheInUse() {
   // If we get back a shared cache StructuredData, this system
   // is using a shared cache.
-  return (m_process->GetSharedCacheInfo().get());
+  return m_process->GetSharedCacheInfo() != nullptr;
 }
 
 void DynamicLoaderMacOS::Initialize() {
