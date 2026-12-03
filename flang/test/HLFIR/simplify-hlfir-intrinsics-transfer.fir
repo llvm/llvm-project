@@ -94,6 +94,83 @@ func.func @test_scalar_value(%source: f64) -> i64 {
 // ALL:         %[[RES:.*]] = arith.bitcast %[[SOURCE]] : f64 to i64
 // ALL:         return %[[RES]] : i64
 
+// Array result with one result element per SOURCE element.
+func.func @test_array(%source: !fir.box<!fir.array<?x!fir.char<1,8>>>, %mold: !fir.ref<!fir.array<10xi64>>) -> !hlfir.expr<?xi64> {
+  %0 = hlfir.transfer %source, %mold : (!fir.box<!fir.array<?x!fir.char<1,8>>>, !fir.ref<!fir.array<10xi64>>) -> !hlfir.expr<?xi64>
+  return %0 : !hlfir.expr<?xi64>
+}
+// ALL-LABEL: func.func @test_array(
+// ALL-SAME:    %[[SOURCE:.*]]: !fir.box<!fir.array<?x!fir.char<1,8>>>,
+// SE:          %[[TMP:.*]] = fir.alloca i64
+// ALL:         %[[DIMS:.*]]:3 = fir.box_dims %[[SOURCE]], %{{.*}}
+// ALL:         %[[SHAPE:.*]] = fir.shape %[[DIMS]]#1 : (index) -> !fir.shape<1>
+// ALL:         %[[RES:.*]] = hlfir.elemental %[[SHAPE]] unordered : (!fir.shape<1>) -> !hlfir.expr<?xi64> {
+// ALL:         ^bb0(%[[I:.*]]: index):
+// ALL:           %[[ELT:.*]] = hlfir.designate %[[SOURCE]] (%{{.*}}) typeparams %{{.*}} : (!fir.box<!fir.array<?x!fir.char<1,8>>>, index, index) -> !fir.ref<!fir.char<1,8>>
+// NOSE:          %[[MOLD:.*]] = fir.zero_bits i64
+// NOSE:          %[[VAL:.*]] = hlfir.transfer %[[ELT]], %[[MOLD]] : (!fir.ref<!fir.char<1,8>>, i64) -> i64
+// SE:            %[[SB:.*]] = fir.convert %[[ELT]] : (!fir.ref<!fir.char<1,8>>) -> !fir.ref<!fir.array<8xi8>>
+// SE:            %[[DB:.*]] = fir.convert %[[TMP]] : (!fir.ref<i64>) -> !fir.ref<!fir.array<8xi8>>
+// SE:            fir.copy %[[SB]] to %[[DB]] no_overlap
+// SE:            %[[VAL:.*]] = fir.load %[[TMP]] : !fir.ref<i64>
+// ALL:           hlfir.yield_element %[[VAL]] : i64
+// ALL:         }
+// ALL:         return %[[RES]] : !hlfir.expr<?xi64>
+
+// Array result with two result elements per SOURCE element.
+func.func @test_array_split(%source: !fir.ref<!fir.array<2x3xf64>>, %mold: !fir.ref<!fir.array<1xi32>>) -> !hlfir.expr<12xi32> {
+  %0 = hlfir.transfer %source, %mold : (!fir.ref<!fir.array<2x3xf64>>, !fir.ref<!fir.array<1xi32>>) -> !hlfir.expr<12xi32>
+  return %0 : !hlfir.expr<12xi32>
+}
+// ALL-LABEL: func.func @test_array_split(
+// ALL-SAME:    %[[SOURCE:.*]]: !fir.ref<!fir.array<2x3xf64>>,
+// ALL-DAG:     %[[C12:.*]] = arith.constant 12 : index
+// ALL-DAG:     %[[C1:.*]] = arith.constant 1 : index
+// ALL-DAG:     %[[C2:.*]] = arith.constant 2 : index
+// ALL-DAG:     %[[C4:.*]] = arith.constant 4 : index
+// ALL:         %[[SHAPE:.*]] = fir.shape %[[C12]] : (index) -> !fir.shape<1>
+// ALL:         hlfir.elemental %[[SHAPE]] unordered : (!fir.shape<1>) -> !hlfir.expr<12xi32> {
+// ALL:         ^bb0(%[[I:.*]]: index):
+// ALL:           %[[LIN:.*]] = arith.subi %[[I]], %[[C1]] overflow<nsw, nuw> : index
+// ALL:           %[[REM:.*]] = arith.remui %[[LIN]], %[[C2]] : index
+// ALL:           %[[OFFSET:.*]] = arith.muli %[[REM]], %[[C4]] overflow<nsw, nuw> : index
+// ALL:           %[[SRCLIN:.*]] = arith.divui %[[LIN]], %[[C2]] : index
+// ALL:           %[[I0:.*]] = arith.remui %[[SRCLIN]], %[[C2]] : index
+// ALL:           %[[I1:.*]] = arith.divui %[[SRCLIN]], %[[C2]] : index
+// ALL:           %[[J0:.*]] = arith.addi %[[I0]], %[[C1]] overflow<nsw, nuw> : index
+// ALL:           %[[J1:.*]] = arith.addi %[[I1]], %[[C1]] overflow<nsw, nuw> : index
+// ALL:           %[[ELT:.*]] = hlfir.designate %[[SOURCE]] (%[[J0]], %[[J1]])  : (!fir.ref<!fir.array<2x3xf64>>, index, index) -> !fir.ref<f64>
+// ALL:           %[[BYTES:.*]] = fir.convert %[[ELT]] : (!fir.ref<f64>) -> !fir.ref<!fir.array<8xi8>>
+// ALL:           %[[BYTE:.*]] = fir.coordinate_of %[[BYTES]], %[[OFFSET]] : (!fir.ref<!fir.array<8xi8>>, index) -> !fir.ref<i8>
+// ALL:           %[[VIEW:.*]] = fir.convert %[[BYTE]] : (!fir.ref<i8>) -> !fir.ref<!fir.array<4xi8>>
+// NOSE:          hlfir.transfer %[[VIEW]], %{{.*}} : (!fir.ref<!fir.array<4xi8>>, i32) -> i32
+// SE:            fir.copy %[[VIEW]] to %{{.*}} no_overlap : !fir.ref<!fir.array<4xi8>>, !fir.ref<!fir.array<4xi8>>
+
+// Array of characters result.
+func.func @test_array_char(%source: !fir.ref<!fir.array<10xi64>>, %mold: !fir.ref<!fir.array<1x!fir.char<1,8>>>) -> !hlfir.expr<10x!fir.char<1,8>> {
+  %0 = hlfir.transfer %source, %mold : (!fir.ref<!fir.array<10xi64>>, !fir.ref<!fir.array<1x!fir.char<1,8>>>) -> !hlfir.expr<10x!fir.char<1,8>>
+  return %0 : !hlfir.expr<10x!fir.char<1,8>>
+}
+// ALL-LABEL: func.func @test_array_char(
+// ALL-SAME:    %[[SOURCE:.*]]: !fir.ref<!fir.array<10xi64>>,
+// ALL:         %[[RES:.*]] = hlfir.elemental %{{.*}} typeparams %{{.*}} unordered : (!fir.shape<1>, index) -> !hlfir.expr<10x!fir.char<1,8>> {
+// ALL:         ^bb0(%[[I:.*]]: index):
+// ALL:           %[[ELT:.*]] = hlfir.designate %[[SOURCE]] (%[[I]])  : (!fir.ref<!fir.array<10xi64>>, index) -> !fir.ref<i64>
+// ALL:           %[[VIEW:.*]] = fir.convert %[[ELT]] : (!fir.ref<i64>) -> !fir.ref<!fir.char<1,8>>
+// ALL:           hlfir.yield_element %[[VIEW]] : !fir.ref<!fir.char<1,8>>
+
+// Scalar SOURCE and array MOLD.
+func.func @test_array_scalar_source(%source: !fir.ref<i64>, %mold: !fir.ref<!fir.array<1xi32>>) -> !hlfir.expr<2xi32> {
+  %0 = hlfir.transfer %source, %mold : (!fir.ref<i64>, !fir.ref<!fir.array<1xi32>>) -> !hlfir.expr<2xi32>
+  return %0 : !hlfir.expr<2xi32>
+}
+// ALL-LABEL: func.func @test_array_scalar_source(
+// ALL-SAME:    %[[SOURCE:.*]]: !fir.ref<i64>,
+// ALL:         hlfir.elemental %{{.*}} unordered : (!fir.shape<1>) -> !hlfir.expr<2xi32> {
+// ALL:           %[[BYTES:.*]] = fir.convert %[[SOURCE]] : (!fir.ref<i64>) -> !fir.ref<!fir.array<8xi8>>
+// ALL:           %[[BYTE:.*]] = fir.coordinate_of %[[BYTES]], %{{.*}} : (!fir.ref<!fir.array<8xi8>>, index) -> !fir.ref<i8>
+// ALL:           %[[VIEW:.*]] = fir.convert %[[BYTE]] : (!fir.ref<i8>) -> !fir.ref<!fir.array<4xi8>>
+
 // Negative tests.
 
 func.func @test_size(%source: !fir.ref<i64>, %mold: !fir.ref<i32>, %size: i32) -> !hlfir.expr<?xi32> {
@@ -137,4 +214,18 @@ func.func @test_polymorphic_mold(%source: !fir.ref<i64>, %mold: !fir.class<!fir.
   return %0 : !hlfir.expr<!fir.type<t{i:i64}>?>
 }
 // ALL-LABEL: func.func @test_polymorphic_mold(
+// ALL:         hlfir.transfer
+
+func.func @test_polymorphic_array_mold(%source: !fir.ref<!fir.array<2xi64>>, %mold: !fir.class<!fir.array<?x!fir.type<t{i:i64}>>>) -> !hlfir.expr<?x!fir.type<t{i:i64}>?> {
+  %0 = hlfir.transfer %source, %mold : (!fir.ref<!fir.array<2xi64>>, !fir.class<!fir.array<?x!fir.type<t{i:i64}>>>) -> !hlfir.expr<?x!fir.type<t{i:i64}>?>
+  return %0 : !hlfir.expr<?x!fir.type<t{i:i64}>?>
+}
+// ALL-LABEL: func.func @test_polymorphic_array_mold(
+// ALL:         hlfir.transfer
+
+func.func @test_array_mold_bigger(%source: !fir.ref<!fir.array<10xi32>>, %mold: !fir.ref<!fir.array<1xi64>>) -> !hlfir.expr<5xi64> {
+  %0 = hlfir.transfer %source, %mold : (!fir.ref<!fir.array<10xi32>>, !fir.ref<!fir.array<1xi64>>) -> !hlfir.expr<5xi64>
+  return %0 : !hlfir.expr<5xi64>
+}
+// ALL-LABEL: func.func @test_array_mold_bigger(
 // ALL:         hlfir.transfer
