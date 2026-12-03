@@ -259,6 +259,7 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_debugging`                                  | `202403L`       |
 | `__cpp_lib_default_template_type_for_algorithm_values` | *unimplemented* |
 | `__cpp_lib_exception_ptr_cast`                         | *unimplemented* |
+| `__cpp_lib_format_error_code`                          | *unimplemented* |
 | `__cpp_lib_format_path`                                | *unimplemented* |
 | `__cpp_lib_freestanding_algorithm`                     | *unimplemented* |
 | `__cpp_lib_freestanding_array`                         | *unimplemented* |

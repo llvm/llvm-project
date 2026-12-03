@@ -138,6 +138,7 @@ __cpp_lib_filesystem                                    201703L <filesystem>
 __cpp_lib_flat_map                                      202511L <flat_map>
 __cpp_lib_flat_set                                      202511L <flat_set>
 __cpp_lib_format                                        202110L <format>
+__cpp_lib_format_error_code                             202606L <system_error>
 __cpp_lib_format_path                                   202403L <filesystem>
 __cpp_lib_format_ranges                                 202207L <format>
 __cpp_lib_format_uchar                                  202311L <format>
@@ -677,6 +678,7 @@ __cpp_lib_void_t                                        201411L <type_traits>
 # endif
 // # define __cpp_lib_default_template_type_for_algorithm_values 202403L
 // # define __cpp_lib_exception_ptr_cast                   202506L
+// # define __cpp_lib_format_error_code                    202606L
 // # define __cpp_lib_format_path                          202403L
 // # define __cpp_lib_freestanding_algorithm               202311L
 // # define __cpp_lib_freestanding_array                   202311L

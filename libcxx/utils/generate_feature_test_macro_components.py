@@ -749,6 +749,12 @@ feature_test_macros = [
             "libcxx_guard": "_LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT",
         },
         {
+            "name": "__cpp_lib_format_error_code",
+            "values": {"c++26": 202606},
+            "headers": ["system_error"],
+            "unimplemented": True,
+        },
+        {
             "name": "__cpp_lib_format_path",
             "values": {
                 "c++26": 202403,  # P2845R8 Formatting of std::filesystem::path
