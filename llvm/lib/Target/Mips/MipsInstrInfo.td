@@ -268,6 +268,8 @@ def IsR5900 : Predicate<"Subtarget->isR5900()">,
               AssemblerPredicate<(all_of FeatureR5900)>;
 def NotR5900 : Predicate<"!Subtarget->isR5900()">,
                AssemblerPredicate<(none_of FeatureR5900)>;
+def NotLexra : Predicate<"!Subtarget->isLexra()">,
+               AssemblerPredicate<(none_of FeatureLexra)>;
 def HasCRC   : Predicate<"Subtarget->hasCRC()">,
                AssemblerPredicate<(all_of FeatureCRC)>;
 def HasVirt  : Predicate<"Subtarget->hasVirt()">,
@@ -324,6 +326,10 @@ class ISA_MIPS1_NOT_32R6_64R6 {
 }
 class ISA_MIPS1_NOT_32R6_64R6_R5900 {
   list<Predicate> InsnPredicates = [NotMips32r6, NotMips64r6, NotR5900];
+  list<Predicate> EncodingPredicates = [HasStdEnc];
+}
+class ISA_MIPS1_NOT_32R6_64R6_LEXRA {
+  list<Predicate> InsnPredicates = [NotMips32r6, NotMips64r6, NotLexra];
   list<Predicate> EncodingPredicates = [HasStdEnc];
 }
 class ISA_MIPS2 {
@@ -2205,13 +2211,13 @@ let AdditionalPredicates = [NotInMicroMips] in {
 /// load/store left/right
 let AdditionalPredicates = [NotInMicroMips] in {
 def LWL : MMRel, LoadLeftRight<"lwl", MipsLWL, GPR32Opnd>, LW_FM<0x22>,
-          ISA_MIPS1_NOT_32R6_64R6;
+          ISA_MIPS1_NOT_32R6_64R6_LEXRA;
 def LWR : MMRel, LoadLeftRight<"lwr", MipsLWR, GPR32Opnd>, LW_FM<0x26>,
-          ISA_MIPS1_NOT_32R6_64R6;
+          ISA_MIPS1_NOT_32R6_64R6_LEXRA;
 def SWL : MMRel, StoreLeftRight<"swl", MipsSWL, GPR32Opnd>, LW_FM<0x2a>,
-          ISA_MIPS1_NOT_32R6_64R6;
+          ISA_MIPS1_NOT_32R6_64R6_LEXRA;
 def SWR : MMRel, StoreLeftRight<"swr", MipsSWR, GPR32Opnd>, LW_FM<0x2e>,
-          ISA_MIPS1_NOT_32R6_64R6;
+          ISA_MIPS1_NOT_32R6_64R6_LEXRA;
 
 // COP2 Memory Instructions
 def LWC2 : StdMMR6Rel, LW_FT2<"lwc2", COP2Opnd, load>, LW_FM<0x32>,

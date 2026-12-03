@@ -154,6 +154,8 @@ class MipsSubtarget : public MipsGenSubtargetInfo {
   // FixR5900 - Enable R5900 short loop erratum fix.
   bool FixR5900;
 
+  // IsLexra - CPU is a Lexra (RLX) MIPS-I derivative lacking lwl/lwr/swl/swr.
+  bool IsLexra;
   // UseSmallSection - Small section is used.
   bool UseSmallSection;
 
@@ -322,6 +324,7 @@ public:
   bool hasCnMipsP() const { return HasCnMipsP; }
   bool isR5900() const { return IsR5900; }
   bool fixR5900() const { return FixR5900; }
+  bool isLexra() const { return IsLexra; }
 
   bool isLittle() const { return IsLittle; }
   bool isABICalls() const { return !NoABICalls; }

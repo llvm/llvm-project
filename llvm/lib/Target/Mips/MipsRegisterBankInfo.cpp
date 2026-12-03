@@ -109,9 +109,10 @@ static bool isGprbTwoInstrUnalignedLoadOrStore(const MachineInstr *MI) {
       MI->getOpcode() == TargetOpcode::G_STORE) {
     auto MMO = *MI->memoperands_begin();
     const MipsSubtarget &STI = MI->getMF()->getSubtarget<MipsSubtarget>();
-    if (MMO->getSize() == 4 && (!STI.systemSupportsUnalignedAccess() &&
-                                (!MMO->getSize().hasValue() ||
-                                 MMO->getAlign() < MMO->getSize().getValue())))
+    if (MMO->getSize() == 4 &&
+        (!STI.systemSupportsUnalignedAccess() && !STI.isLexra() &&
+         (!MMO->getSize().hasValue() ||
+          MMO->getAlign() < MMO->getSize().getValue())))
       return true;
   }
   return false;

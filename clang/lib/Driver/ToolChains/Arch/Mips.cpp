@@ -86,6 +86,7 @@ void mips::getMipsCPUAndABI(const ArgList &Args, const llvm::Triple &Triple,
        Triple.getVendor() == llvm::Triple::ImaginationTechnologies)) {
     ABIName = llvm::StringSwitch<const char *>(CPUName)
                   .Case("mips1", "o32")
+                  .Case("lexra", "o32")
                   .Case("mips2", "o32")
                   .Case("mips3", "n64")
                   .Case("mips4", "n64")
@@ -459,6 +460,7 @@ mips::IEEE754Standard mips::getIEEE754Standard(StringRef &CPU) {
   // for Release 2 so we should do the same.
   return (IEEE754Standard)llvm::StringSwitch<int>(CPU)
       .Case("mips1", Legacy)
+      .Case("lexra", Legacy)
       .Case("mips2", Legacy)
       .Case("mips3", Legacy)
       .Case("mips4", Legacy)

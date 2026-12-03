@@ -63,6 +63,10 @@
 ; R5900: ISA: MIPS3
 ; R5900: ISA Extension: Toshiba R5900
 
+; RUN: llc -mtriple=mipsel -mcpu=lexra -filetype=obj < %s \
+; RUN:   | llvm-readelf -A - | FileCheck %s --check-prefix=LEXRA
+; LEXRA: ISA: MIPS1
+
 ; Check that we reject CPUs that are not implemented.
 
 ; RUN: not llc < %s -o /dev/null -mtriple=mips64 -mcpu=mips5 2>&1 \

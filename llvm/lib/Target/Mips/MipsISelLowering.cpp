@@ -277,7 +277,7 @@ MipsTargetLowering::MipsTargetLowering(const MipsTargetMachine &TM,
     if (!Subtarget.inMips16Mode())
       setOperationAction(ISD::ConstantPool, MVT::i64, Custom);
     setOperationAction(ISD::SELECT,             MVT::i64,   Custom);
-    if (Subtarget.hasMips64r6()) {
+    if (Subtarget.hasMips64r6() || Subtarget.isLexra()) {
       setOperationAction(ISD::LOAD,               MVT::i64,   Legal);
       setOperationAction(ISD::STORE,              MVT::i64,   Legal);
     } else {
@@ -406,7 +406,8 @@ MipsTargetLowering::MipsTargetLowering(const MipsTargetMachine &TM,
   if (!Subtarget.hasMips64r2())
     setOperationAction(ISD::BSWAP, MVT::i64, Expand);
 
-  if (Subtarget.isGP64bit() && Subtarget.hasMips64r6()) {
+  if (Subtarget.isGP64bit() &&
+      (Subtarget.hasMips64r6() || Subtarget.isLexra())) {
     setLoadExtAction(ISD::SEXTLOAD, MVT::i64, MVT::i32, Legal);
     setLoadExtAction(ISD::ZEXTLOAD, MVT::i64, MVT::i32, Legal);
     setLoadExtAction(ISD::EXTLOAD, MVT::i64, MVT::i32, Legal);
@@ -3062,8 +3063,10 @@ SDValue MipsTargetLowering::lowerLOAD(SDValue Op, SelectionDAG &DAG) const {
   if (Subtarget.systemSupportsUnalignedAccess())
     return Op;
 
-  // Return if load is aligned or if MemVT is neither i32 nor i64.
-  if ((LD->getAlign().value() >= (MemVT.getSizeInBits() / 8)) ||
+  // Return if load is aligned, if MemVT is neither i32 nor i64, or on Lexra
+  // which lacks lwl/lwr.
+  if (Subtarget.isLexra() ||
+      (LD->getAlign().value() >= (MemVT.getSizeInBits() / 8)) ||
       ((MemVT != MVT::i32) && (MemVT != MVT::i64)))
     return SDValue();
 
@@ -3186,7 +3189,7 @@ SDValue MipsTargetLowering::lowerSTORE(SDValue Op, SelectionDAG &DAG) const {
   EVT MemVT = SD->getMemoryVT();
 
   // Lower unaligned integer stores.
-  if (!Subtarget.systemSupportsUnalignedAccess() &&
+  if (!Subtarget.systemSupportsUnalignedAccess() && !Subtarget.isLexra() &&
       (SD->getAlign().value() < (MemVT.getSizeInBits() / 8)) &&
       ((MemVT == MVT::i32) || (MemVT == MVT::i64)))
     return lowerUnalignedIntStore(SD, DAG, Subtarget.isLittle());

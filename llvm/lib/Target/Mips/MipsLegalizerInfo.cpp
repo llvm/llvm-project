@@ -99,17 +99,19 @@ MipsLegalizerInfo::MipsLegalizerInfo(const MipsSubtarget &ST) {
   // MIPS32r6 does not have alignment restrictions for memory access.
   // For MIPS32r5 and older memory access must be naturally-aligned i.e. aligned
   // to at least a multiple of its own size. There is however a two instruction
-  // combination that performs 4 byte unaligned access (lwr/lwl and swl/swr)
-  // therefore 4 byte load and store are legal and will use NoAlignRequirements.
+  // combination that performs 4 byte unaligned access (lwr/lwl and swl/swr),
+  // except on Lexra cores which omit lwl/lwr/swl/swr.
   bool NoAlignRequirements = true;
+  bool Allow4ByteUnaligned =
+      ST.systemSupportsUnalignedAccess() || !ST.isLexra();
 
   getActionDefinitionsBuilder({G_LOAD, G_STORE})
       .legalIf([=, &ST](const LegalityQuery &Query) {
         if (CheckTy0Ty1MemSizeAlign(
                 Query, {{s32, p0, 8, NoAlignRequirements},
                         {s32, p0, 16, ST.systemSupportsUnalignedAccess()},
-                        {s32, p0, 32, NoAlignRequirements},
-                        {p0, p0, 32, NoAlignRequirements},
+                        {s32, p0, 32, Allow4ByteUnaligned},
+                        {p0, p0, 32, Allow4ByteUnaligned},
                         {s64, p0, 64, ST.systemSupportsUnalignedAccess()}}))
           return true;
         if (ST.hasMSA() && CheckTy0Ty1MemSizeAlign(
@@ -122,10 +124,11 @@ MipsLegalizerInfo::MipsLegalizerInfo(const MipsSubtarget &ST) {
       })
       // Custom lower scalar memory access, up to 8 bytes, for:
       // - non-power-of-2 MemSizes
-      // - unaligned 2 or 8 byte MemSizes for MIPS32r5 and older
+      // - unaligned 2 or 8 byte MemSizes for MIPS32r5 and older (and 4 byte on
+      // Lexra)
       .customIf([=, &ST](const LegalityQuery &Query) {
-        if (!Query.Types[0].isScalar() || Query.Types[1] != p0 ||
-            Query.Types[0] == s1)
+        if ((!Query.Types[0].isScalar() && !Query.Types[0].isPointer()) ||
+            Query.Types[1] != p0 || Query.Types[0] == s1)
           return false;
 
         unsigned Size = Query.Types[0].getSizeInBits();
@@ -141,7 +144,8 @@ MipsLegalizerInfo::MipsLegalizerInfo(const MipsSubtarget &ST) {
         if (!ST.systemSupportsUnalignedAccess() &&
             isUnalignedMemmoryAccess(QueryMemSize,
                                      Query.MMODescrs[0].AlignInBits)) {
-          assert(QueryMemSize != 32 && "4 byte load and store are legal");
+          assert((QueryMemSize != 32 || ST.isLexra()) &&
+                 "4 byte load and store are legal unless Lexra");
           return true;
         }
 
@@ -381,32 +385,85 @@ bool MipsLegalizerInfo::legalizeCustom(
         MMOBase, IsLittle ? P2HalfMemSize : 0, RemMemSize);
 
     if (MI.getOpcode() == G_STORE) {
-      // Widen Val to s32 or s64 in order to create legal G_LSHR or G_UNMERGE.
-      if (Size < 32)
-        Val = MIRBuilder.buildAnyExt(s32, Val).getReg(0);
-      if (Size > 32 && Size < 64)
+      if (MRI.getType(Val).isPointer())
+        Val = MIRBuilder.buildPtrToInt(s32, Val).getReg(0);
+      // Adjust Val width to s32 (for MemSize <= 4) or s64 (for MemSize > 4).
+      if (MemSize <= 4) {
+        if (Size < 32)
+          Val = MIRBuilder.buildAnyExt(s32, Val).getReg(0);
+        else if (Size > 32)
+          Val = MIRBuilder.buildTrunc(s32, Val).getReg(0);
+      } else if (Size < 64) {
         Val = MIRBuilder.buildAnyExt(s64, Val).getReg(0);
+      }
 
-      auto Offset = MIRBuilder.buildConstant(s32, FirstMemSize);
-      Register Addr = MIRBuilder.buildPtrAdd(PtrTy, BaseAddr, Offset).getReg(0);
-      Register LoAddr = IsLittle ? BaseAddr : Addr;
-      Register HiAddr = IsLittle ? Addr : BaseAddr;
-
-      if (MI.getOpcode() == G_STORE && MemSize <= 4) {
-        MIRBuilder.buildStore(Val, LoAddr, *P2HalfMemOp);
-        auto C_P2Half_InBits = MIRBuilder.buildConstant(s32, P2HalfMemSize * 8);
-        auto Shift = MIRBuilder.buildLShr(s32, Val, C_P2Half_InBits);
-        MIRBuilder.buildStore(Shift, HiAddr, *RemMemOp);
+      if (MemSize == 1) {
+        // Sub-byte non-power-of-two store (e.g. i3): widen to a single 1-byte
+        // store.
+        auto *Store1MMO = MF.getMachineMemOperand(MMOBase, 0, 1);
+        MIRBuilder.buildStore(Val, BaseAddr, *Store1MMO);
       } else {
-        auto Unmerge = MIRBuilder.buildUnmerge(s32, Val);
-        MIRBuilder.buildStore(Unmerge.getReg(0), LoAddr, *P2HalfMemOp);
-        MIRBuilder.buildStore(Unmerge.getReg(1), HiAddr, *RemMemOp);
+        auto Offset = MIRBuilder.buildConstant(s32, FirstMemSize);
+        Register Addr =
+            MIRBuilder.buildPtrAdd(PtrTy, BaseAddr, Offset).getReg(0);
+        Register LoAddr = IsLittle ? BaseAddr : Addr;
+        Register HiAddr = IsLittle ? Addr : BaseAddr;
+
+        if (MemSize <= 4) {
+          MIRBuilder.buildStore(Val, LoAddr, *P2HalfMemOp);
+          auto C_P2Half_InBits =
+              MIRBuilder.buildConstant(s32, P2HalfMemSize * 8);
+          auto Shift = MIRBuilder.buildLShr(s32, Val, C_P2Half_InBits);
+          MIRBuilder.buildStore(Shift, HiAddr, *RemMemOp);
+        } else {
+          auto Unmerge = MIRBuilder.buildUnmerge(s32, Val);
+          MIRBuilder.buildStore(Unmerge.getReg(0), LoAddr, *P2HalfMemOp);
+          MIRBuilder.buildStore(Unmerge.getReg(1), HiAddr, *RemMemOp);
+        }
       }
     }
 
     if (MI.getOpcode() == G_LOAD) {
+      const MipsSubtarget &ST = MF.getSubtarget<MipsSubtarget>();
 
-      if (MemSize <= 4) {
+      if (MemSize == 1 && ST.isLexra()) {
+        // Sub-byte non-power-of-two load (e.g. i3): widen to a single 1-byte
+        // load.
+        auto *Load1MMO = MF.getMachineMemOperand(MMOBase, 0, 1);
+        auto Load = MIRBuilder.buildLoad(s32, BaseAddr, *Load1MMO);
+        if (Size > 32)
+          MIRBuilder.buildAnyExt(Val, Load);
+        else if (Size == 32)
+          MIRBuilder.buildCopy(Val, Load);
+        else
+          MIRBuilder.buildTrunc(Val, Load);
+      } else if (MemSize > 1 && MemSize <= 4 && ST.isLexra()) {
+        // Lexra lacks lwl/lwr: split into two smaller loads and combine.
+        auto Offset = MIRBuilder.buildConstant(s32, FirstMemSize);
+        Register Addr =
+            MIRBuilder.buildPtrAdd(PtrTy, BaseAddr, Offset).getReg(0);
+        Register LoAddr = IsLittle ? BaseAddr : Addr;
+        Register HiAddr = IsLittle ? Addr : BaseAddr;
+
+        auto LoadLo = MIRBuilder.buildLoad(s32, LoAddr, *P2HalfMemOp);
+        auto LoadHi = MIRBuilder.buildLoad(s32, HiAddr, *RemMemOp);
+
+        auto MaskLo = MIRBuilder.buildConstant(
+            s32, (UINT32_C(1) << (P2HalfMemSize * 8)) - 1);
+        auto MaskedLo = MIRBuilder.buildAnd(s32, LoadLo, MaskLo);
+        auto ShiftAmt = MIRBuilder.buildConstant(s32, P2HalfMemSize * 8);
+        auto ShiftedHi = MIRBuilder.buildShl(s32, LoadHi, ShiftAmt);
+        auto Combined = MIRBuilder.buildOr(s32, ShiftedHi, MaskedLo);
+
+        if (MRI.getType(Val).isPointer())
+          MIRBuilder.buildIntToPtr(Val, Combined);
+        else if (Size > 32)
+          MIRBuilder.buildAnyExt(Val, Combined);
+        else if (Size == 32)
+          MIRBuilder.buildCopy(Val, Combined);
+        else
+          MIRBuilder.buildTrunc(Val, Combined);
+      } else if (MemSize <= 4) {
         // This is anyextending load, use 4 byte lwr/lwl.
         auto *Load4MMO = MF.getMachineMemOperand(MMOBase, 0, 4);
 

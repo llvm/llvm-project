@@ -55,13 +55,14 @@ MipsSubtarget::MipsSubtarget(const Triple &TT, StringRef CPU, StringRef FS,
       IsSingleFloat(false), IsFPXX(false), NoABICalls(false), Abs2008(false),
       IsFP64bit(false), UseOddSPReg(true), IsNaN2008bit(false),
       IsGP64bit(false), HasVFPU(false), HasCnMips(false), HasCnMipsP(false),
-      IsR5900(false), FixR5900(false), HasMips3_32(false), HasMips3_32r2(false),
-      HasMips4_32(false), HasMips4_32r2(false), HasMips5_32r2(false),
-      InMips16Mode(false), InMips16HardFloat(CLOpts.mips16_hard_float),
-      InMicroMipsMode(false), HasDSP(false), HasDSPR2(false), HasDSPR3(false),
-      HasMSA(false), UseTCCInDIV(false), HasSym32(false), HasEVA(false),
-      DisableMadd4(false), HasMT(false), HasCRC(false), HasVirt(false),
-      HasGINV(false), UseIndirectJumpsHazard(false), StrictAlign(false),
+      IsR5900(false), FixR5900(false), IsLexra(false), HasMips3_32(false),
+      HasMips3_32r2(false), HasMips4_32(false), HasMips4_32r2(false),
+      HasMips5_32r2(false), InMips16Mode(false),
+      InMips16HardFloat(CLOpts.mips16_hard_float), InMicroMipsMode(false),
+      HasDSP(false), HasDSPR2(false), HasDSPR3(false), HasMSA(false),
+      UseTCCInDIV(false), HasSym32(false), HasEVA(false), DisableMadd4(false),
+      HasMT(false), HasCRC(false), HasVirt(false), HasGINV(false),
+      UseIndirectJumpsHazard(false), StrictAlign(false),
       UseCompactBranches(CLOpts.compact_branches != CompactBranchPolicy::Never),
       StackAlignOverride(StackAlignOverride), TM(TM),
       ABI(MipsABIInfo::computeTargetABI(TT, ABIName)),
@@ -92,6 +93,9 @@ MipsSubtarget::MipsSubtarget(const Triple &TT, StringRef CPU, StringRef FS,
     report_fatal_error("MSA requires a 64-bit FPU register file (FR=1 mode). "
                        "See -mattr=+fp64.",
                        false);
+
+  if (isLexra() && hasMSA())
+    report_fatal_error("MSA is not supported on Lexra targets.", false);
 
   if (isFP64bit() && !hasMips64() && hasMips32() && !hasMips32r2())
     report_fatal_error(
