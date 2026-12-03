@@ -151,9 +151,9 @@ func.func @vectorize_matmul(%arg0: memref<?x?xf32>, %arg1: memref<?x?xf32>, %arg
 //      VECT:   affine.for %[[I0:.*]] = 0 to 8 step 4 {
 // VECT-NEXT:     affine.for %[[I1:.*]] = 0 to 64 step 8 {
 // VECT-NEXT:       affine.for %{{.*}} = 0 to 1 {
-//      VECT:         %[[LD:.*]] = vector.transfer_read %{{.*}}[%[[I0]], %[[I1]]], %{{.*}} {{.*}}: memref<8x64xf32>, vector<4x8xf32>
+//      VECT:         %[[LD:.*]] = vector.mask %{{.*}} { vector.transfer_read %{{.*}}[%[[I0]], %[[I1]]], %{{.*}} {{.*}}: memref<8x64xf32>, vector<4x8xf32> }
 // VECT-NEXT:         %[[ADD:.*]] = arith.addf %[[LD]], %[[LD]] : vector<4x8xf32>
-// VECT-NEXT:         vector.transfer_write %[[ADD]], %{{.*}}[%[[I0]], %[[I1]]] {{.*}}: vector<4x8xf32>, memref<8x64xf32>
+//      VECT:         vector.mask %{{.*}} { vector.transfer_write %[[ADD]], %{{.*}}[%[[I0]], %[[I1]]] {{.*}}: vector<4x8xf32>, memref<8x64xf32> }
 func.func @vectorize_nested_parallel_loops(%A : memref<8x64xf32>) {
   affine.for %i0 = 0 to 8 {
     affine.for %i1 = 0 to 64 {
@@ -177,6 +177,22 @@ func.func @vectorize_memory_ops_outside_inner_loop(%A : memref<8xf32>, %B : memr
   affine.for %i0 = 0 to 8 {
     %0 = affine.load %A[%i0] : memref<8xf32>
     affine.store %0, %B[%i0] : memref<8xf32>
+    affine.for %i1 = 0 to 64 {
+      %c1 = arith.constant 1 : index
+      %1 = arith.addi %i1, %c1 : index
+    }
+  }
+  return
+}
+
+// The stored value is uniform and the store is only nested in %i0, so its
+// permutation map has a single result for a 2-D vector.
+// VECT-LABEL: func @vectorize_uniform_store_outside_inner_loop
+//  VECT-NOT:   vector.transfer_write
+func.func @vectorize_uniform_store_outside_inner_loop(%B : memref<8xf32>) {
+  %cst = arith.constant 1.0 : f32
+  affine.for %i0 = 0 to 8 {
+    affine.store %cst, %B[%i0] : memref<8xf32>
     affine.for %i1 = 0 to 64 {
       %c1 = arith.constant 1 : index
       %1 = arith.addi %i1, %c1 : index
