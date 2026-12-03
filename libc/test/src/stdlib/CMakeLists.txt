@@ -542,37 +542,17 @@ add_libc_test(
     libc.test.UnitTest.ErrnoCheckingTest
 )
 
-set(mbstowcs_test_copts "")
-set(mbstowcs_test_deps
-  libc.hdr.errno_macros
-  libc.hdr.types.size_t
-  libc.hdr.types.wchar_t
-  libc.src.__support.macros.null_check
-  libc.src.stdlib.mbstowcs
-  libc.test.UnitTest.ErrnoCheckingTest
-)
-if("libc.src.pthread.pthread_create" IN_LIST TARGET_LLVMLIBC_ENTRYPOINTS AND
-    "libc.src.pthread.pthread_join" IN_LIST TARGET_LLVMLIBC_ENTRYPOINTS)
-  libc_add_definition(mbstowcs_test_copts "LIBC_COPT_MBSTOWCS_WCSTOMBS_PTHREAD")
-  list(APPEND mbstowcs_test_deps
-    libc.hdr.types.pthread_t
-    libc.src.__support.CPP.atomic
-    libc.src.__support.libc_errno
-    libc.src.pthread.pthread_create
-    libc.src.pthread.pthread_join
-  )
-endif()
-
 add_libc_test(
   mbstowcs_test
   SUITE
     libc-stdlib-tests
   SRCS
     mbstowcs_test.cpp
-  COMPILE_OPTIONS
-    ${mbstowcs_test_copts}
   DEPENDS
-    ${mbstowcs_test_deps}
+    libc.hdr.errno_macros
+    libc.src.stdlib.mbstowcs
+    libc.hdr.types.wchar_t
+    libc.test.UnitTest.ErrnoCheckingTest
 )
 
 add_libc_test(
@@ -587,36 +567,16 @@ add_libc_test(
     libc.hdr.types.wchar_t
 )
 
-set(wcstombs_test_copts "")
-set(wcstombs_test_deps
-  libc.hdr.errno_macros
-  libc.hdr.types.size_t
-  libc.hdr.types.wchar_t
-  libc.src.stdlib.wcstombs
-  libc.test.UnitTest.ErrnoCheckingTest
-)
-if("libc.src.pthread.pthread_create" IN_LIST TARGET_LLVMLIBC_ENTRYPOINTS AND
-    "libc.src.pthread.pthread_join" IN_LIST TARGET_LLVMLIBC_ENTRYPOINTS)
-  libc_add_definition(wcstombs_test_copts "LIBC_COPT_MBSTOWCS_WCSTOMBS_PTHREAD")
-  list(APPEND wcstombs_test_deps
-    libc.hdr.types.pthread_t
-    libc.src.__support.CPP.atomic
-    libc.src.__support.libc_errno
-    libc.src.pthread.pthread_create
-    libc.src.pthread.pthread_join
-  )
-endif()
-
 add_libc_test(
   wcstombs_test
   SUITE
     libc-stdlib-tests
   SRCS
     wcstombs_test.cpp
-  COMPILE_OPTIONS
-    ${wcstombs_test_copts}
   DEPENDS
-    ${wcstombs_test_deps}
+    libc.src.stdlib.wcstombs
+    libc.test.UnitTest.ErrnoCheckingTest
+    libc.hdr.types.wchar_t
 )
 
 if(LLVM_LIBC_FULL_BUILD AND LIBC_TEST_SUBPROCESS_TESTS)
