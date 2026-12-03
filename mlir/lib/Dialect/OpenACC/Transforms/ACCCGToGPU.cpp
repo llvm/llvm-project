@@ -102,6 +102,7 @@
 #include "mlir/Dialect/OpenACC/Analysis/OpenACCSupport.h"
 #include "mlir/Dialect/OpenACC/OpenACC.h"
 #include "mlir/Dialect/OpenACC/OpenACCParMapping.h"
+#include "mlir/Dialect/OpenACC/OpenACCUtils.h"
 #include "mlir/Dialect/OpenACC/OpenACCUtilsCG.h"
 #include "mlir/Dialect/OpenACC/OpenACCUtilsGPU.h"
 #include "mlir/Dialect/OpenACC/OpenACCUtilsReduction.h"
@@ -284,45 +285,6 @@ static SmallVector<GPUParallelDimAttr> getAncestorParDims(Operation *op) {
     for (GPUParallelDimAttr parDim : parDimsAttr.getArray())
       insertParDim(parDimsArray, parDim);
   return parDimsArray;
-}
-
-/// Strips index casts to reach the underlying defining value.
-static Value stripIndexCastsFromValue(Value x) {
-  Operation *op = x.getDefiningOp();
-  if (!op)
-    return x;
-  while (arith::IndexCastOp castOp = dyn_cast<arith::IndexCastOp>(op)) {
-    op = castOp->getOperand(0).getDefiningOp();
-    if (!op)
-      return x;
-  }
-  return op->getResult(0);
-}
-
-/// Extracts a compile-time integer constant from \p x, when known.
-static FailureOr<int64_t> extractIntConst(Value x,
-                                          bool stripIndexCasts = false) {
-  if (stripIndexCasts)
-    x = stripIndexCastsFromValue(x);
-  Operation *op = x.getDefiningOp();
-  if (op) {
-    if (arith::ConstantIntOp constOp = dyn_cast<arith::ConstantIntOp>(op)) {
-      assert(constOp.getType().getIntOrFloatBitWidth() <= 64);
-      return constOp.value();
-    }
-    if (arith::ConstantIndexOp constOp = dyn_cast<arith::ConstantIndexOp>(op))
-      return constOp.value();
-  }
-  return failure();
-}
-
-/// True when \p x is a constant equal to \p y (modulo index casts).
-static bool sameEffectiveValue(Value x, int64_t y) {
-  x = stripIndexCastsFromValue(x);
-  FailureOr<int64_t> conX = extractIntConst(x);
-  if (failed(conX))
-    return false;
-  return *conX == y;
 }
 
 /// Continues tracking a memref through view-like and partial-access ops.
@@ -1165,10 +1127,12 @@ LogicalResult ACCCGToGPULowering::rewrite() {
         return name.empty() ? "(*)" : name;
       };
       bool isEffectivelySerial =
-          sameEffectiveValue(blockDimX, 1) &&
-          sameEffectiveValue(blockDimY, 1) &&
-          sameEffectiveValue(blockDimZ, 1) && sameEffectiveValue(gridDimX, 1) &&
-          sameEffectiveValue(gridDimY, 1) && sameEffectiveValue(gridDimZ, 1);
+          isConstantIntValue(stripIndexCasts(blockDimX), 1) &&
+          isConstantIntValue(stripIndexCasts(blockDimY), 1) &&
+          isConstantIntValue(stripIndexCasts(blockDimZ), 1) &&
+          isConstantIntValue(stripIndexCasts(gridDimX), 1) &&
+          isConstantIntValue(stripIndexCasts(gridDimY), 1) &&
+          isConstantIntValue(stripIndexCasts(gridDimZ), 1);
       return (llvm::Twine("Generating ") +
               llvm::Twine(isEffectivelySerial ? "serial " : "") + deviceLabel +
               " code with gridDim=" + getName(gridDimX) + "x" +
