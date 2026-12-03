@@ -1851,6 +1851,27 @@ TEST(DesignatorHints, NoCrash) {
                         ExpectedHint{".b=", "b"});
 }
 
+TEST(DesignatorHints, CStruct) {
+  // A C struct has no base classes; only its fields get designators.
+  Annotations Source(R"c(
+    struct Inner { int x, y; };
+    struct Outer { struct Inner a; int b; };
+    struct Outer o = { $a[[{ $x[[1]], $y[[2]] }]], $b[[3]] };
+  )c");
+  TestTU TU = TestTU::withCode(Source.code());
+  TU.ExtraArgs.push_back("-xc");
+  auto AST = TU.build();
+
+  Config Cfg;
+  Cfg.InlayHints.Designators = true;
+  WithContextValue WithCfg(Config::Key, std::move(Cfg));
+  EXPECT_THAT(hintsOfKind(AST, InlayHintKind::Designator, DefaultOptsForTests),
+              ElementsAre(HintMatcher(ExpectedHint{".a=", "a"}, Source),
+                          HintMatcher(ExpectedHint{".x=", "x"}, Source),
+                          HintMatcher(ExpectedHint{".y=", "y"}, Source),
+                          HintMatcher(ExpectedHint{".b=", "b"}, Source)));
+}
+
 TEST(DesignatorHints, ParenInit) {
   assertDesignatorHints(R"cpp(
     struct S { 
