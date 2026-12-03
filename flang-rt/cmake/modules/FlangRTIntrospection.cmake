@@ -55,7 +55,7 @@ function (check_stdint_type_size type var)
   endif ()
 
   set(result "")
-  foreach (size IN ITEMS 1 2 4 8 16 32)
+  foreach (size IN ITEMS 1 2 4 8 16)
     check_cxx_source_compiles("
         #include <stdint.h>
         static_assert(sizeof(${type}) == ${size}, \"\");
