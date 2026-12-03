@@ -36,6 +36,7 @@
 namespace llvm {
 class StringRef;
 class PISATargetMachine;
+
 class PISASubtarget : public PISAGenSubtargetInfo {
 private:
   PISA::PISATargetInfo PISATarget;
