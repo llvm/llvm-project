@@ -3,8 +3,8 @@
 # RUN: llc -mtriple=amdgpu12.51 -passes=gcn-create-vopd %s -o - | FileCheck -check-prefix=GFX125X %s
 
 # A scalar write of the high half of a 64-bit SGPR source of a VOPD can be
-# missed by the forwarding path when it is at most 6 instructions before the
-# VOPD. Such a pair must not be formed.
+# missed by the forwarding path when at most 7 wait states sit between it
+# and the VOPD. Such a pair must not be formed.
 
 ---
 name:            salu_write_hi_right_before
@@ -130,11 +130,11 @@ body:             |
 ...
 
 ---
-# 6 instructions between the write and the pair is still too close.
-name:            salu_write_hi_6_between
+# 7 wait states between the write and the pair is still too close.
+name:            salu_write_hi_7_between
 body:             |
   bb.0:
-    ; GFX125X-LABEL: name: salu_write_hi_6_between
+    ; GFX125X-LABEL: name: salu_write_hi_7_between
     ; GFX125X: $vgpr2_vgpr3 = IMPLICIT_DEF
     ; GFX125X-NEXT: $vgpr4_vgpr5 = IMPLICIT_DEF
     ; GFX125X-NEXT: $sgpr20_sgpr21 = IMPLICIT_DEF
@@ -142,6 +142,7 @@ body:             |
     ; GFX125X-NEXT: $vgpr7 = IMPLICIT_DEF
     ; GFX125X-NEXT: $vgpr8 = IMPLICIT_DEF
     ; GFX125X-NEXT: $sgpr21 = S_MOV_B32 1074266112
+    ; GFX125X-NEXT: S_NOP 0
     ; GFX125X-NEXT: S_NOP 0
     ; GFX125X-NEXT: S_NOP 0
     ; GFX125X-NEXT: S_NOP 0
@@ -163,15 +164,16 @@ body:             |
     S_NOP 0
     S_NOP 0
     S_NOP 0
+    S_NOP 0
     $vgpr10_vgpr11 = V_FMA_F64_e64 0, $sgpr20_sgpr21, 0, $vgpr2_vgpr3, 0, $vgpr4_vgpr5, 0, 0, implicit $mode, implicit $exec
     $vgpr9 = V_FMA_F32_e64 0, $vgpr6, 0, $vgpr8, 0, $vgpr7, 0, 0, implicit $mode, implicit $exec
 ...
 
 ---
-name:            salu_write_hi_7_between
+name:            salu_write_hi_8_between
 body:             |
   bb.0:
-    ; GFX125X-LABEL: name: salu_write_hi_7_between
+    ; GFX125X-LABEL: name: salu_write_hi_8_between
     ; GFX125X: $vgpr2_vgpr3 = IMPLICIT_DEF
     ; GFX125X-NEXT: $vgpr4_vgpr5 = IMPLICIT_DEF
     ; GFX125X-NEXT: $sgpr20_sgpr21 = IMPLICIT_DEF
@@ -179,6 +181,7 @@ body:             |
     ; GFX125X-NEXT: $vgpr7 = IMPLICIT_DEF
     ; GFX125X-NEXT: $vgpr8 = IMPLICIT_DEF
     ; GFX125X-NEXT: $sgpr21 = S_MOV_B32 1074266112
+    ; GFX125X-NEXT: S_NOP 0
     ; GFX125X-NEXT: S_NOP 0
     ; GFX125X-NEXT: S_NOP 0
     ; GFX125X-NEXT: S_NOP 0
@@ -201,17 +204,17 @@ body:             |
     S_NOP 0
     S_NOP 0
     S_NOP 0
+    S_NOP 0
     $vgpr10_vgpr11 = V_FMA_F64_e64 0, $sgpr20_sgpr21, 0, $vgpr2_vgpr3, 0, $vgpr4_vgpr5, 0, 0, implicit $mode, implicit $exec
     $vgpr9 = V_FMA_F32_e64 0, $vgpr6, 0, $vgpr8, 0, $vgpr7, 0, 0, implicit $mode, implicit $exec
 ...
 
 ---
-# Two VALU instructions in a row may end up as one VOPD, so 12 of them count
-# as 6 and 14 as 7.
-name:            salu_write_hi_12_valu_between
+# S_NOP 6 is 7 wait states, S_NOP 7 is 8.
+name:            salu_write_hi_snop_6
 body:             |
   bb.0:
-    ; GFX125X-LABEL: name: salu_write_hi_12_valu_between
+    ; GFX125X-LABEL: name: salu_write_hi_snop_6
     ; GFX125X: $vgpr2_vgpr3 = IMPLICIT_DEF
     ; GFX125X-NEXT: $vgpr4_vgpr5 = IMPLICIT_DEF
     ; GFX125X-NEXT: $sgpr20_sgpr21 = IMPLICIT_DEF
@@ -219,18 +222,7 @@ body:             |
     ; GFX125X-NEXT: $vgpr7 = IMPLICIT_DEF
     ; GFX125X-NEXT: $vgpr8 = IMPLICIT_DEF
     ; GFX125X-NEXT: $sgpr21 = S_MOV_B32 1074266112
-    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
-    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
-    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
-    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
-    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
-    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
-    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
-    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
-    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
-    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
-    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
-    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: S_NOP 6
     ; GFX125X-NEXT: $vgpr10_vgpr11 = V_FMA_F64_e64 0, $sgpr20_sgpr21, 0, $vgpr2_vgpr3, 0, $vgpr4_vgpr5, 0, 0, implicit $mode, implicit $exec
     ; GFX125X-NEXT: $vgpr9 = V_FMA_F32_e64 0, $vgpr6, 0, $vgpr8, 0, $vgpr7, 0, 0, implicit $mode, implicit $exec
     $vgpr2_vgpr3 = IMPLICIT_DEF
@@ -240,23 +232,40 @@ body:             |
     $vgpr7 = IMPLICIT_DEF
     $vgpr8 = IMPLICIT_DEF
     $sgpr21 = S_MOV_B32 1074266112
-    V_NOP_e32 implicit $exec
-    V_NOP_e32 implicit $exec
-    V_NOP_e32 implicit $exec
-    V_NOP_e32 implicit $exec
-    V_NOP_e32 implicit $exec
-    V_NOP_e32 implicit $exec
-    V_NOP_e32 implicit $exec
-    V_NOP_e32 implicit $exec
-    V_NOP_e32 implicit $exec
-    V_NOP_e32 implicit $exec
-    V_NOP_e32 implicit $exec
-    V_NOP_e32 implicit $exec
+    S_NOP 6
     $vgpr10_vgpr11 = V_FMA_F64_e64 0, $sgpr20_sgpr21, 0, $vgpr2_vgpr3, 0, $vgpr4_vgpr5, 0, 0, implicit $mode, implicit $exec
     $vgpr9 = V_FMA_F32_e64 0, $vgpr6, 0, $vgpr8, 0, $vgpr7, 0, 0, implicit $mode, implicit $exec
 ...
 
 ---
+name:            salu_write_hi_snop_7
+body:             |
+  bb.0:
+    ; GFX125X-LABEL: name: salu_write_hi_snop_7
+    ; GFX125X: $vgpr2_vgpr3 = IMPLICIT_DEF
+    ; GFX125X-NEXT: $vgpr4_vgpr5 = IMPLICIT_DEF
+    ; GFX125X-NEXT: $sgpr20_sgpr21 = IMPLICIT_DEF
+    ; GFX125X-NEXT: $vgpr6 = IMPLICIT_DEF
+    ; GFX125X-NEXT: $vgpr7 = IMPLICIT_DEF
+    ; GFX125X-NEXT: $vgpr8 = IMPLICIT_DEF
+    ; GFX125X-NEXT: $sgpr21 = S_MOV_B32 1074266112
+    ; GFX125X-NEXT: S_NOP 7
+    ; GFX125X-NEXT: $vgpr10_vgpr11, $vgpr9 = V_DUAL_FMA_F64_e64_X_FMA_F32_e64_e96_gfx1250 0, $sgpr20_sgpr21, 0, $vgpr2_vgpr3, 0, $vgpr4_vgpr5, 0, $vgpr6, 0, $vgpr8, 0, $vgpr7, implicit $mode, implicit $exec, implicit $mode, implicit $exec, implicit $mode, implicit $exec
+    $vgpr2_vgpr3 = IMPLICIT_DEF
+    $vgpr4_vgpr5 = IMPLICIT_DEF
+    $sgpr20_sgpr21 = IMPLICIT_DEF
+    $vgpr6 = IMPLICIT_DEF
+    $vgpr7 = IMPLICIT_DEF
+    $vgpr8 = IMPLICIT_DEF
+    $sgpr21 = S_MOV_B32 1074266112
+    S_NOP 7
+    $vgpr10_vgpr11 = V_FMA_F64_e64 0, $sgpr20_sgpr21, 0, $vgpr2_vgpr3, 0, $vgpr4_vgpr5, 0, 0, implicit $mode, implicit $exec
+    $vgpr9 = V_FMA_F32_e64 0, $vgpr6, 0, $vgpr8, 0, $vgpr7, 0, 0, implicit $mode, implicit $exec
+...
+
+---
+# Two VALU instructions in a row may end up as one VOPD, so 14 of them count
+# as 7 and 16 as 8.
 name:            salu_write_hi_14_valu_between
 body:             |
   bb.0:
@@ -282,6 +291,61 @@ body:             |
     ; GFX125X-NEXT: V_NOP_e32 implicit $exec
     ; GFX125X-NEXT: V_NOP_e32 implicit $exec
     ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: $vgpr10_vgpr11 = V_FMA_F64_e64 0, $sgpr20_sgpr21, 0, $vgpr2_vgpr3, 0, $vgpr4_vgpr5, 0, 0, implicit $mode, implicit $exec
+    ; GFX125X-NEXT: $vgpr9 = V_FMA_F32_e64 0, $vgpr6, 0, $vgpr8, 0, $vgpr7, 0, 0, implicit $mode, implicit $exec
+    $vgpr2_vgpr3 = IMPLICIT_DEF
+    $vgpr4_vgpr5 = IMPLICIT_DEF
+    $sgpr20_sgpr21 = IMPLICIT_DEF
+    $vgpr6 = IMPLICIT_DEF
+    $vgpr7 = IMPLICIT_DEF
+    $vgpr8 = IMPLICIT_DEF
+    $sgpr21 = S_MOV_B32 1074266112
+    V_NOP_e32 implicit $exec
+    V_NOP_e32 implicit $exec
+    V_NOP_e32 implicit $exec
+    V_NOP_e32 implicit $exec
+    V_NOP_e32 implicit $exec
+    V_NOP_e32 implicit $exec
+    V_NOP_e32 implicit $exec
+    V_NOP_e32 implicit $exec
+    V_NOP_e32 implicit $exec
+    V_NOP_e32 implicit $exec
+    V_NOP_e32 implicit $exec
+    V_NOP_e32 implicit $exec
+    V_NOP_e32 implicit $exec
+    V_NOP_e32 implicit $exec
+    $vgpr10_vgpr11 = V_FMA_F64_e64 0, $sgpr20_sgpr21, 0, $vgpr2_vgpr3, 0, $vgpr4_vgpr5, 0, 0, implicit $mode, implicit $exec
+    $vgpr9 = V_FMA_F32_e64 0, $vgpr6, 0, $vgpr8, 0, $vgpr7, 0, 0, implicit $mode, implicit $exec
+...
+
+---
+name:            salu_write_hi_16_valu_between
+body:             |
+  bb.0:
+    ; GFX125X-LABEL: name: salu_write_hi_16_valu_between
+    ; GFX125X: $vgpr2_vgpr3 = IMPLICIT_DEF
+    ; GFX125X-NEXT: $vgpr4_vgpr5 = IMPLICIT_DEF
+    ; GFX125X-NEXT: $sgpr20_sgpr21 = IMPLICIT_DEF
+    ; GFX125X-NEXT: $vgpr6 = IMPLICIT_DEF
+    ; GFX125X-NEXT: $vgpr7 = IMPLICIT_DEF
+    ; GFX125X-NEXT: $vgpr8 = IMPLICIT_DEF
+    ; GFX125X-NEXT: $sgpr21 = S_MOV_B32 1074266112
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
     ; GFX125X-NEXT: $vgpr10_vgpr11, $vgpr9 = V_DUAL_FMA_F64_e64_X_FMA_F32_e64_e96_gfx1250 0, $sgpr20_sgpr21, 0, $vgpr2_vgpr3, 0, $vgpr4_vgpr5, 0, $vgpr6, 0, $vgpr8, 0, $vgpr7, implicit $mode, implicit $exec, implicit $mode, implicit $exec, implicit $mode, implicit $exec
     $vgpr2_vgpr3 = IMPLICIT_DEF
     $vgpr4_vgpr5 = IMPLICIT_DEF
@@ -290,6 +354,8 @@ body:             |
     $vgpr7 = IMPLICIT_DEF
     $vgpr8 = IMPLICIT_DEF
     $sgpr21 = S_MOV_B32 1074266112
+    V_NOP_e32 implicit $exec
+    V_NOP_e32 implicit $exec
     V_NOP_e32 implicit $exec
     V_NOP_e32 implicit $exec
     V_NOP_e32 implicit $exec

@@ -111,17 +111,17 @@ static Register takeFreeSGPR(const GCNSubtarget &ST,
 /// When a scalar instruction writes the high half of a 64-bit SGPR source of a
 /// VOPD shortly before it, the forwarded value can be missed and the old one
 /// read instead. Such a pair is left as two instructions if at most this many
-/// instructions sit between the write and the pair.
-static constexpr unsigned SGPRFwdHazardWindow = 6;
+/// wait states sit between the write and the pair (S_NOP N counts N + 1).
+static constexpr unsigned SGPRFwdHazardWindow = 7;
 
 /// Return true if one of \p Regs is written by \p I or by an instruction
-/// before it with at most \p Left counted instructions in between, looking
-/// through predecessors as well.
+/// before it, looking through predecessors as well, and \p WaitStates plus the
+/// wait states in between is within the window.
 static bool
 isSGPRWrittenWithin(const SIRegisterInfo &TRI, ArrayRef<MCRegister> Regs,
                     const MachineBasicBlock &MBB,
                     MachineBasicBlock::const_reverse_instr_iterator I,
-                    unsigned Left,
+                    unsigned WaitStates,
                     DenseMap<const MachineBasicBlock *, unsigned> &Seen) {
   bool PrevVALU = false;
   for (; I != MBB.instr_rend(); ++I) {
@@ -139,18 +139,20 @@ isSGPRWrittenWithin(const SIRegisterInfo &TRI, ArrayRef<MCRegister> Regs,
       continue;
     }
     PrevVALU = IsVALU;
-    if (Left-- == 0)
+    WaitStates += SIInstrInfo::getNumWaitStates(*I);
+    if (WaitStates > SGPRFwdHazardWindow)
       return false;
   }
 
   for (const MachineBasicBlock *Pred : MBB.predecessors()) {
-    auto [It, Inserted] = Seen.try_emplace(Pred, Left);
+    auto [It, Inserted] = Seen.try_emplace(Pred, WaitStates);
     if (!Inserted) {
-      if (It->second >= Left)
+      if (It->second <= WaitStates)
         continue;
-      It->second = Left;
+      It->second = WaitStates;
     }
-    if (isSGPRWrittenWithin(TRI, Regs, *Pred, Pred->instr_rbegin(), Left, Seen))
+    if (isSGPRWrittenWithin(TRI, Regs, *Pred, Pred->instr_rbegin(), WaitStates,
+                            Seen))
       return true;
   }
   return false;
@@ -182,8 +184,7 @@ static bool hasSGPRFwdHazard(const GCNSubtarget &ST,
 
   DenseMap<const MachineBasicBlock *, unsigned> Seen;
   return isSGPRWrittenWithin(TRI, HighHalves, *First.getParent(),
-                             std::next(First.getReverseIterator()),
-                             SGPRFwdHazardWindow, Seen);
+                             std::next(First.getReverseIterator()), 0, Seen);
 }
 
 namespace {
