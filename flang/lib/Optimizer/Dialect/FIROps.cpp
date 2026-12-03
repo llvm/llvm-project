@@ -3037,6 +3037,11 @@ llvm::LogicalResult fir::EmboxCharOp::verify() {
   return mlir::success();
 }
 
+std::optional<std::int64_t> fir::EmboxCharOp::getViewOffset(mlir::OpResult) {
+  // The boxchar holds the address of the CHARACTER data unchanged.
+  return 0;
+}
+
 //===----------------------------------------------------------------------===//
 // EmboxProcOp
 //===----------------------------------------------------------------------===//
@@ -5746,6 +5751,28 @@ llvm::LogicalResult fir::StringLitOp::verify() {
     }
   }
   return mlir::success();
+}
+
+//===----------------------------------------------------------------------===//
+// UnboxCharOp
+//===----------------------------------------------------------------------===//
+
+/// Return true if \p result is the address result of fir.unboxchar.
+static bool isUnboxCharAddress(mlir::OpResult result) {
+  return result.getResultNumber() == 0;
+}
+
+mlir::Value fir::UnboxCharOp::getViewSource(mlir::OpResult resultView) {
+  // The LEN result is a value, not a view of the CHARACTER data.
+  return isUnboxCharAddress(resultView) ? getBoxchar() : mlir::Value{};
+}
+
+std::optional<std::int64_t>
+fir::UnboxCharOp::getViewOffset(mlir::OpResult resultView) {
+  // The address result is the base address stored in the boxchar.
+  if (isUnboxCharAddress(resultView))
+    return 0;
+  return std::nullopt;
 }
 
 //===----------------------------------------------------------------------===//

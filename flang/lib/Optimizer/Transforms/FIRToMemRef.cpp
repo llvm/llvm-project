@@ -1641,7 +1641,9 @@ MemRefInfo FIRToMemRef::getMemRefInfo(Value firMemref,
   // Remaining zero-offset view (fir.declare, ref-to-ref fir.convert,
   // fir.box_addr, fir.volatile_cast, ...): no array_coor underneath, so
   // marshal the view itself to keep naming and getFIRConvert dedup.
-  if (isa<fir::FortranObjectViewOpInterface>(memrefOp))
+  // getFIRConvert handles one-result ops only, which excludes fir.unboxchar.
+  if (isa<fir::FortranObjectViewOpInterface>(memrefOp) &&
+      memrefOp->getNumResults() == 1)
     return marshalView(memOp, memrefOp, firMemref, rewriter, typeConverter,
                        "view memref");
 
