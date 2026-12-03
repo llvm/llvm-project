@@ -1,0 +1,86 @@
+// RUN: cir-opt %s -verify-diagnostics -split-input-file
+
+!s32i = !cir.int<s, 32>
+#int = #cir.tbaa_scalar<id = "int">
+#S = #cir.tbaa_struct<"_ZTS1S", [<#int, 0>]>
+
+module {
+  cir.func @tbaa_struct_access(%p: !cir.ptr<!s32i>) {
+    // expected-error@+1 {{expected the access type to be a scalar TBAA type descriptor}}
+    %0 = cir.load %p : !cir.ptr<!s32i>, !s32i tbaa(#cir.tbaa_tag<base = #S, access = #S, offset = 0>)
+    cir.return
+  }
+}
+
+// -----
+
+!s32i = !cir.int<s, 32>
+#int = #cir.tbaa_scalar<id = "int">
+#long = #cir.tbaa_scalar<id = "long">
+
+module {
+  cir.func @tbaa_scalar_base(%p: !cir.ptr<!s32i>) {
+    // expected-error@+1 {{expected a non-struct base to match the access type at offset zero}}
+    %0 = cir.load %p : !cir.ptr<!s32i>, !s32i tbaa(#cir.tbaa_tag<base = #long, access = #int, offset = 0>)
+    cir.return
+  }
+}
+
+// -----
+
+// The module attribute only gets the malformed descriptor parsed.
+// expected-error@+3 {{invalid kind of attribute specified}}
+// expected-error@+2 {{failed to parse CIR_TBAAMemberAttr parameter 'type_desc'}}
+// expected-error@+1 {{failed to parse CIR_TBAAStructAttr parameter 'members'}}
+#bad = #cir.tbaa_struct<"_ZTS1S", [<#cir.int<0> : !cir.int<s, 32>, 0>]>
+module attributes {cir.bad = #bad} {}
+
+// -----
+
+#int = #cir.tbaa_scalar<id = "int">
+// expected-error@+1 {{expected the member offsets of TBAA struct '_ZTS1S' to be non-decreasing}}
+#S = #cir.tbaa_struct<"_ZTS1S", [<#int, 4>, <#int, 0>]>
+module attributes {cir.bad = #S} {}
+
+// -----
+
+!s32i = !cir.int<s, 32>
+#int = #cir.tbaa_scalar<id = "int">
+#S = #cir.tbaa_struct<"_ZTS1S", [<#int, 4>]>
+
+module {
+  cir.func @tbaa_no_member(%p: !cir.ptr<!s32i>) {
+    // expected-error@+1 {{TBAA struct '_ZTS1S' has no member at offset 0}}
+    %0 = cir.load %p : !cir.ptr<!s32i>, !s32i tbaa(#cir.tbaa_tag<base = #S, access = #int, offset = 0>)
+    cir.return
+  }
+}
+
+// -----
+
+!s32i = !cir.int<s, 32>
+#int = #cir.tbaa_scalar<id = "int">
+#S = #cir.tbaa_struct<"_ZTS1S", [<#int, 0>, <#int, 4>]>
+
+module {
+  cir.func @tbaa_mid_scalar(%p: !cir.ptr<!s32i>) {
+    // expected-error@+1 {{TBAA access offset 2 does not point at the start of a scalar member}}
+    %0 = cir.load %p : !cir.ptr<!s32i>, !s32i tbaa(#cir.tbaa_tag<base = #S, access = #int, offset = 2>)
+    cir.return
+  }
+}
+
+// -----
+
+!s32i = !cir.int<s, 32>
+#int = #cir.tbaa_scalar<id = "int">
+#long = #cir.tbaa_scalar<id = "long">
+#S = #cir.tbaa_struct<"_ZTS1S", [<#int, 0>, <#long, 8>]>
+
+module {
+  cir.func @tbaa_wrong_access(%p: !cir.ptr<!s32i>) {
+    // expected-error@+1 {{TBAA access type is not on the access path of the base type at offset 8}}
+    %0 = cir.load %p : !cir.ptr<!s32i>, !s32i tbaa(#cir.tbaa_tag<base = #S, access = #int, offset = 8>)
+    cir.return
+  }
+}
