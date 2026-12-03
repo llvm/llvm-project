@@ -31287,6 +31287,13 @@ SDValue RISCVTargetLowering::joinRegisterPartsIntoValue(
     return Val;
   }
 
+  // Tuple types with different element counts can use the same register class.
+  // Reinterpret the register value as the requested tuple type.
+  if (ValueVT.isRISCVVectorTuple() && PartVT.isRISCVVectorTuple()) {
+    assert(NumParts == 1 && "Expected a single register for a vector tuple");
+    return DAG.getNode(RISCVISD::TUPLE_CAST, DL, ValueVT, Parts[0]);
+  }
+
   if (ValueVT.isFixedLengthVector() && PartVT.isScalableVector()) {
     LLVMContext &Context = *DAG.getContext();
     SDValue Val = Parts[0];

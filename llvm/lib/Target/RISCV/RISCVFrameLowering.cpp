@@ -598,6 +598,35 @@ static unsigned getNumPushPopRegs(const std::vector<CalleeSavedInfo> &CSI) {
   return NumPushPopRegs;
 }
 
+void RISCVFrameLowering::resetCFIToInitialState(MachineBasicBlock &MBB) const {
+  const MachineFunction &MF = *MBB.getParent();
+  const auto *RVFI = MF.getInfo<RISCVMachineFunctionInfo>();
+  const auto *TRI = STI.getRegisterInfo();
+
+  CFIInstBuilder CFIBuilder(MBB, MBB.begin(), MachineInstr::NoFlags);
+  CFIBuilder.buildDefCFA(SPReg, 0);
+
+  if (RVFI->getShadowStackKind(MF) ==
+          RISCVMachineFunctionInfo::ShadowStackKind::Software &&
+      llvm::any_of(
+          MF.getFrameInfo().getCalleeSavedInfo(),
+          [&](const CalleeSavedInfo &CSR) { return CSR.getReg() == RAReg; })) {
+    CFIBuilder.buildSameValue(RISCVABI::getSCSPReg());
+  }
+
+  for (const CalleeSavedInfo &Info : MF.getFrameInfo().getCalleeSavedInfo()) {
+    MCRegister Reg = Info.getReg();
+    if (RISCV::GPRPairRegClass.contains(Reg)) {
+      MCRegister EvenReg = TRI->getSubReg(Reg, RISCV::sub_gpr_even);
+      MCRegister OddReg = TRI->getSubReg(Reg, RISCV::sub_gpr_odd);
+      CFIBuilder.buildSameValue(EvenReg);
+      CFIBuilder.buildSameValue(OddReg);
+    } else {
+      CFIBuilder.buildSameValue(Reg);
+    }
+  }
+}
+
 // Return true if the specified function should have a dedicated frame
 // pointer register.  This is true if frame pointer elimination is
 // disabled, if it needs dynamic stack realignment, if the function has
@@ -1697,20 +1726,13 @@ void RISCVFrameLowering::emitEpilogue(MachineFunction &MF,
       deallocateStack(MF, MBB, MBBI, DL, StackSize,
                       /*stack_adj of cm.pop instr*/ RealStackSize - StackSize);
 
-    auto NextI = next_nodbg(MBBI, MBB.end());
-    if (NextI == MBB.end() || NextI->getOpcode() != RISCV::PseudoRET) {
-      ++MBBI;
-      if (NeedsDwarfCFI) {
-        CFIBuilder.setInsertPoint(MBBI);
-
-        for (const CalleeSavedInfo &CS : getPushOrLibCallsSavedInfo(MF, CSI))
-          CFIBuilder.buildRestore(CS.getReg());
-
-        // Update CFA Offset. If this is a QCI interrupt function, there will
-        // be a leftover offset which is deallocated by `QC.C.MILEAVERET`,
-        // otherwise getQCIInterruptStackSize() will be 0.
-        CFIBuilder.buildDefCFAOffset(RVFI->getQCIInterruptStackSize());
-      }
+    if (NeedsDwarfCFI) {
+      CFIBuilder.setInsertPoint(++MBBI);
+      emitRestoreCFI(getPushOrLibCallsSavedInfo(MF, CSI));
+      // Update CFA Offset. If this is a QCI interrupt function, there will
+      // be a leftover offset which is deallocated by `QC.C.MILEAVERET`,
+      // otherwise getQCIInterruptStackSize() will be 0.
+      CFIBuilder.buildDefCFAOffset(RVFI->getQCIInterruptStackSize());
     }
   }
 

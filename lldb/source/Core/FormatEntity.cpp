@@ -17,6 +17,7 @@
 #include "lldb/DataFormatters/DumpValueObjectOptions.h"
 #include "lldb/DataFormatters/FormatClasses.h"
 #include "lldb/DataFormatters/FormatManager.h"
+#include "lldb/DataFormatters/StringPrinter.h"
 #include "lldb/DataFormatters/TypeSummary.h"
 #include "lldb/Expression/ExpressionVariable.h"
 #include "lldb/Interpreter/CommandInterpreter.h"
@@ -618,6 +619,19 @@ static bool ScanBracketedRange(llvm::StringRef subpath,
     }
   }
   return true;
+}
+
+/// Dump a string set by the inferior. Non-printable characters are escaped so
+/// the string cannot send control sequences to the terminal.
+static void DumpEscaped(Stream &s, llvm::StringRef str) {
+  formatters::StringPrinter::ReadBufferAndDumpToStreamOptions options;
+  options.SetData(DataExtractor(str.data(), str.size(),
+                                endian::InlHostByteOrder(), sizeof(void *)));
+  options.SetSourceSize(str.size());
+  options.SetStream(&s);
+  options.SetQuote('\0');
+  formatters::StringPrinter::ReadBufferAndDumpToStream<
+      formatters::StringPrinter::StringElementType::UTF8>(options);
 }
 
 static bool DumpFile(Stream &s, const FileSpec &file, FileKind file_kind) {
@@ -1488,7 +1502,7 @@ bool FormatEntity::Formatter::Format(const Entry &entry, Stream &s,
       if (thread) {
         const char *cstr = thread->GetName();
         if (cstr && cstr[0]) {
-          s.PutCString(cstr);
+          DumpEscaped(s, cstr);
           return true;
         }
       }
@@ -1501,7 +1515,7 @@ bool FormatEntity::Formatter::Format(const Entry &entry, Stream &s,
       if (thread) {
         const char *cstr = thread->GetQueueName();
         if (cstr && cstr[0]) {
-          s.PutCString(cstr);
+          DumpEscaped(s, cstr);
           return true;
         }
       }

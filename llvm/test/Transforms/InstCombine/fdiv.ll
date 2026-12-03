@@ -27,7 +27,7 @@ define float @exact_inverse2(float %x) {
 ; CHECK-NEXT:    [[DIV:%.*]] = fmul float [[X:%.*]], f0x7E800000
 ; CHECK-NEXT:    ret float [[DIV]]
 ;
-  %div = fdiv float %x, 0x3810000000000000
+  %div = fdiv float %x, f0x00800000
   ret float %div
 }
 
@@ -49,7 +49,7 @@ define float @not_exact_inverse2(float %x) {
 ; CHECK-NEXT:    [[DIV:%.*]] = fdiv float [[X:%.*]], 1.401300e-45
 ; CHECK-NEXT:    ret float [[DIV]]
 ;
-  %div = fdiv float %x, 0x36A0000000000000
+  %div = fdiv float %x, f0x00000001
   ret float %div
 }
 
