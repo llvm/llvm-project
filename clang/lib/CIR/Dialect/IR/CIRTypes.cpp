@@ -44,6 +44,12 @@ bool cir::isBitIntType(mlir::Type ty) {
   return intTy && intTy.isBitInt();
 }
 
+static bool hasScalableSize(mlir::Type ty) {
+  if (auto vecTy = mlir::dyn_cast<cir::VectorType>(ty))
+    return vecTy.isScalable();
+  return mlir::isa<cir::SveCountType>(ty);
+}
+
 cir::FPTypeInterface cir::getFloatingPointType(const llvm::fltSemantics &sem,
                                                mlir::MLIRContext *ctx) {
   switch (llvm::APFloat::SemanticsToEnum(sem)) {
@@ -169,7 +175,8 @@ verifyRecordMemberKinds(function_ref<mlir::InFlightDiagnostic()> emitError,
   return mlir::success();
 }
 
-/// Members must be CIR types other than void, which has no layout.
+/// Members must be CIR types other than void and the scalable size types, which
+/// have no fixed layout.
 static mlir::LogicalResult
 verifyRecordMemberTypes(function_ref<mlir::InFlightDiagnostic()> emitError,
                         llvm::ArrayRef<mlir::Type> members) {
@@ -180,6 +187,9 @@ verifyRecordMemberTypes(function_ref<mlir::InFlightDiagnostic()> emitError,
     if (mlir::isa<cir::VoidType>(memberTy))
       return emitError() << "record member at index " << idx
                          << " cannot be void";
+    if (hasScalableSize(memberTy))
+      return emitError() << "record member at index " << idx
+                         << " cannot have scalable size type " << memberTy;
   }
   return mlir::success();
 }
@@ -1533,6 +1543,15 @@ uint64_t VPtrType::getABIAlignment(const mlir::DataLayout &dataLayout,
 //  ArrayType Definitions
 //===----------------------------------------------------------------------===//
 
+mlir::LogicalResult
+ArrayType::verify(llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
+                  mlir::Type elementType, uint64_t) {
+  if (hasScalableSize(elementType))
+    return emitError() << "an array cannot have scalable size element type "
+                       << elementType;
+  return mlir::success();
+}
+
 llvm::TypeSize
 ArrayType::getTypeSizeInBits(const ::mlir::DataLayout &dataLayout,
                              ::mlir::DataLayoutEntryListRef params) const {
@@ -1711,28 +1730,42 @@ mlir::LogicalResult cir::VectorType::verify(
     }
     return success();
   case cir::VectorAbiKind::SVEData: {
+    unsigned elementBits = 0;
     if (auto intTy = mlir::dyn_cast<cir::IntType>(elementType)) {
       unsigned width = intTy.getWidth();
       if (!intTy.isBitInt() &&
           (width == 8 || width == 16 || width == 32 || width == 64))
-        return success();
+        elementBits = width;
     } else if (mlir::isa<cir::MFloat8Type>(elementType)) {
-      // A scalable mfp8 vector holds one 128-bit granule per vscale. A
-      // fixed-length one holds a power-of-two number of bits from 128 to 2048.
-      uint64_t numElts = size.getKnownMinValue();
-      if (size.isScalable()
-              ? numElts == 16
-              : llvm::isPowerOf2_64(numElts) && numElts >= 16 && numElts <= 256)
-        return success();
-      return emitError() << "an SVE mfp8 vector must have [16] elements, or a "
-                            "power-of-two number of elements from 16 to 256";
+      // A scalable mfp8 vector holds exactly one 128-bit granule per vscale.
+      if (size.isScalable() && size.getKnownMinValue() != 16)
+        return emitError() << "a scalable SVE mfp8 vector must have [16] "
+                              "elements";
+      elementBits = 8;
     } else if (mlir::isa<cir::FP16Type, cir::BF16Type, cir::SingleType,
                          cir::DoubleType>(elementType)) {
-      return success();
+      elementBits = mlir::cast<cir::FPTypeInterface>(elementType).getWidth();
     }
-    return emitError() << "an SVE data vector must have 8-, 16-, 32-, or "
-                          "64-bit integer elements or mfp8, f16, bf16, float, "
-                          "or double elements";
+    if (!elementBits)
+      return emitError() << "an SVE data vector must have 8-, 16-, 32-, or "
+                            "64-bit integer elements or mfp8, f16, bf16, "
+                            "float, or double elements";
+    // A scalable data vector holds a power-of-two number of elements in at
+    // most 128 bits per vscale. A fixed-length data vector has the size given
+    // by arm_sve_vector_bits, which is a power of two from 128 to 2048 bits.
+    uint64_t numElts = size.getKnownMinValue();
+    uint64_t vectorBits = numElts * elementBits;
+    if (size.isScalable()) {
+      if (!llvm::isPowerOf2_64(numElts) || vectorBits > 128)
+        return emitError() << "a scalable SVE data vector must have a "
+                              "power-of-two number of elements in at most 128 "
+                              "bits per vscale";
+    } else if (!llvm::isPowerOf2_64(vectorBits) || vectorBits < 128 ||
+               vectorBits > 2048) {
+      return emitError() << "a fixed-length SVE data vector must have a "
+                            "power-of-two number of bits from 128 to 2048";
+    }
+    return success();
   }
   case cir::VectorAbiKind::SVEPredicate: {
     unsigned width = size.isScalable() ? 1 : 8;
@@ -1743,6 +1776,19 @@ mlir::LogicalResult cir::VectorType::verify(
                          << cir::IntType::get(elementType.getContext(), width,
                                               /*isSigned=*/false)
                          << " elements";
+    // A scalable predicate has one lane per element of a 128-bit data vector
+    // with 8-, 16-, 32-, 64-, or 128-bit elements. A fixed-length predicate
+    // holds one bit per byte of a fixed-length data vector, packed into 2 to
+    // 32 bytes.
+    uint64_t numElts = size.getKnownMinValue();
+    if (size.isScalable()) {
+      if (!llvm::isPowerOf2_64(numElts) || numElts > 16)
+        return emitError() << "a scalable SVE predicate vector must have [1], "
+                              "[2], [4], [8], or [16] elements";
+    } else if (!llvm::isPowerOf2_64(numElts) || numElts < 2 || numElts > 32) {
+      return emitError() << "a fixed-length SVE predicate vector must have 2, "
+                            "4, 8, 16, or 32 elements";
+    }
     return success();
   }
   }
