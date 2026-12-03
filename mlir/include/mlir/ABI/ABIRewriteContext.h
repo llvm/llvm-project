@@ -87,6 +87,14 @@ struct ArgClassification {
   /// For Indirect: whether the callee gets ownership (byval).
   bool byVal = false;
 
+  /// For Direct, Extend, and Indirect: whether the value carries the inreg
+  /// attribute.
+  bool inReg = false;
+
+  /// For Indirect returns: whether the sret parameter follows the 'this'
+  /// pointer.
+  bool sretAfterThis = false;
+
   /// For Indirect and IndirectAliased: target address space of the pointer
   /// passed in place of the value.  Zero is the default address space.
   unsigned indirectAddrSpace = 0;
@@ -106,14 +114,12 @@ struct ArgClassification {
   unsigned neededIntRegs = 0;
   unsigned neededSseRegs = 0;
 
-  /// Whether the value is passed as-is, so a rewriter can leave it alone.
-  /// Only an uncoerced Direct with no stack-slot alignment qualifies.
-  /// Extend counts as needing a rewrite even though it only adds an
-  /// attribute, because the attribute changes observable behavior, and a
-  /// Direct with a stack-slot alignment does too because it needs
-  /// llvm.alignstack.
+  /// Whether the value passes unchanged, so a rewriter can leave it alone.
+  /// Only an uncoerced Direct with no stack-slot alignment, no inreg flag, and
+  /// no sretAfterThis flag qualifies.
   bool isPassThrough() const {
-    return kind == ArgKind::Direct && !coercedType && !directAlign;
+    return kind == ArgKind::Direct && !coercedType && !directAlign && !inReg &&
+           !sretAfterThis;
   }
 
   /// Whether two classifications describe the same wire format.  Every field
@@ -124,6 +130,7 @@ struct ArgClassification {
            signExtend == other.signExtend &&
            conservative == other.conservative &&
            canFlatten == other.canFlatten && byVal == other.byVal &&
+           inReg == other.inReg && sretAfterThis == other.sretAfterThis &&
            indirectAddrSpace == other.indirectAddrSpace &&
            directOffset == other.directOffset &&
            directAlign == other.directAlign &&
