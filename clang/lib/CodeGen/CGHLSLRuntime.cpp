@@ -58,7 +58,6 @@
 #include "llvm/Transforms/Utils/ModuleUtils.h"
 #include <array>
 #include <cstdint>
-#include <map>
 #include <optional>
 
 using namespace clang;
@@ -1505,9 +1504,9 @@ void CGHLSLRuntime::computeSPIRVClipCullLayouts(const FunctionDecl *FD) {
   llvm::Triple::EnvironmentType Stage =
       FD->getAttr<HLSLShaderAttr>()->getType();
   // Each semantic index is assigned the number of floats of its declaration,
-  // indexed like SPIRVClipCullLayouts. std::map keeps the indices sorted, so
-  // offsets follow semantic index order.
-  std::map<unsigned, unsigned> Counts[2][2];
+  // indexed like SPIRVClipCullLayouts. Sorted by semantic index before
+  // computing offsets so offsets follow semantic index order.
+  llvm::SmallVector<std::pair<unsigned, unsigned>> Counts[2][2];
   auto Collect = [&](const clang::DeclaratorDecl *D, llvm::hlsl::IOType IO) {
     auto It = D->specific_attr_begin<HLSLAppliedSemanticAttr>();
     auto End = D->specific_attr_end<HLSLAppliedSemanticAttr>();
@@ -1529,13 +1528,9 @@ void CGHLSLRuntime::computeSPIRVClipCullLayouts(const FunctionDecl *FD) {
               getSemanticShape(Ctx, getSemanticLeafType(Leaf));
           bool IsInput = IO == llvm::hlsl::IOType::In;
           bool IsCull = Kind == llvm::dxbc::PSV::SemanticKind::CullDistance;
-          [[maybe_unused]] bool Inserted =
-              Counts[IsInput][IsCull]
-                  .try_emplace(Semantic->getSemanticIndex(),
-                               Shape.getNumRows() * Shape.getNumCols())
-                  .second;
-          assert(Inserted && "overlapping semantic indices should have been "
-                             "diagnosed by Sema");
+          Counts[IsInput][IsCull].emplace_back(
+              Semantic->getSemanticIndex(),
+              Shape.getNumRows() * Shape.getNumCols());
         });
   };
 
@@ -1545,10 +1540,15 @@ void CGHLSLRuntime::computeSPIRVClipCullLayouts(const FunctionDecl *FD) {
 
   for (bool IsInput : {false, true}) {
     for (bool IsCull : {false, true}) {
+      auto &EntryCounts = Counts[IsInput][IsCull];
+      llvm::sort(EntryCounts);
       SPIRVClipCullLayout &Layout = SPIRVClipCullLayouts[IsInput][IsCull];
       Layout = SPIRVClipCullLayout();
-      for (auto [Index, Count] : Counts[IsInput][IsCull]) {
-        Layout.Offsets[Index] = Layout.Size;
+      for (auto [Index, Count] : EntryCounts) {
+        [[maybe_unused]] bool Inserted =
+            Layout.Offsets.try_emplace(Index, Layout.Size).second;
+        assert(Inserted && "overlapping semantic indices should have been "
+                           "diagnosed by Sema");
         Layout.Size += Count;
       }
     }
