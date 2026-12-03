@@ -79,12 +79,13 @@ static Value *simplifyCastInst(unsigned, Value *, Type *, const SimplifyQuery &,
                                unsigned);
 static Value *simplifyGEPInst(Type *, Value *, ArrayRef<Value *>,
                               GEPNoWrapFlags, const SimplifyQuery &, unsigned);
-static Value *simplifySelectInst(Value *, Value *, Value *, FastMathFlags,
-                                 const SimplifyQuery &, unsigned);
-static Value *simplifyInstructionWithOperands(Instruction *I,
-                                              ArrayRef<Value *> NewOps,
-                                              const SimplifyQuery &SQ,
-                                              unsigned MaxRecurse);
+static Value *
+simplifySelectInst(Value *, Value *, Value *, FastMathFlags,
+                   const SimplifyQuery &,
+                   SmallVectorImpl<Instruction *> *DropAnnotations, unsigned);
+static Value *simplifyInstructionWithOperands(
+    Instruction *I, ArrayRef<Value *> NewOps, const SimplifyQuery &SQ,
+    SmallVectorImpl<Instruction *> *DropAnnotations, unsigned MaxRecurse);
 
 /// For a boolean type or a vector of boolean type, return false or a vector
 /// with every element false.
@@ -4609,8 +4610,8 @@ static Value *simplifyWithOpsReplaced(Value *V,
       return Simplified != V ? Simplified : nullptr;
     };
 
-    return PreventSelfSimplify(
-        ::simplifyInstructionWithOperands(I, NewOps, Q, MaxRecurse));
+    return PreventSelfSimplify(::simplifyInstructionWithOperands(
+        I, NewOps, Q, /*DropAnnotations=*/nullptr, MaxRecurse));
   }
 
   // If all operands are constant after substituting Op for RepOp then we can
@@ -4634,17 +4635,32 @@ static Value *simplifyWithOpsReplaced(Value *V,
   // refinement.
   if (!AllowRefinement) {
     auto *II = dyn_cast<IntrinsicInst>(I);
-    if (canCreatePoison(cast<Operator>(I), !DropFlags)) {
+
+    auto CanNotCreatePoisonSpecialCases = [&]() {
       // abs cannot create poison if the value is known to never be int_min,
-      // and it has not poison-generating attributes.
-      if (II && II->getIntrinsicID() == Intrinsic::abs) {
-        if (!ConstOps[0]->isNotMinSignedValue() ||
-            II->hasPoisonGeneratingAttributes() ||
-            II->hasPoisonGeneratingMetadata())
-          return nullptr;
-      } else
-        return nullptr;
-    }
+      // and it has no poison-generating attributes.
+      if (II && II->getIntrinsicID() == Intrinsic::abs &&
+          ConstOps[0]->isNotMinSignedValue() &&
+          !II->hasPoisonGeneratingAttributes() &&
+          !II->hasPoisonGeneratingMetadata())
+        return true;
+
+      if (auto *Cmp = dyn_cast<ICmpInst>(I)) {
+        // icmp can only create poison via samesign with different signs.
+        const APInt *C1, *C2;
+        return !Cmp->hasSameSign() ||
+               (match(ConstOps[0], m_APInt(C1)) &&
+                match(ConstOps[1], m_APInt(C2)) &&
+                C1->isNonNegative() == C2->isNonNegative());
+      }
+      return false;
+    };
+    if (CanNotCreatePoisonSpecialCases())
+      return ConstantFoldInstOperands(I, ConstOps, Q.DL, Q.TLI,
+                                      /*AllowNonDeterministic=*/false);
+
+    if (canCreatePoison(cast<Operator>(I), !DropFlags))
+      return nullptr;
 
     if (DropFlags && II) {
       // If we're going to change the poison flag of abs/ctz to false, also
@@ -4816,33 +4832,36 @@ static Value *simplifySelectWithBitTest(Value *CondVal, Value *TrueVal,
 /// integer equality or floating-point equivalence comparison.
 static Value *simplifySelectWithEquivalence(
     ArrayRef<std::pair<Value *, Value *>> Replacements, Value *TrueVal,
-    Value *FalseVal, const SimplifyQuery &Q, unsigned MaxRecurse) {
-  Value *SimplifiedFalseVal =
-      simplifyWithOpsReplaced(FalseVal, Replacements, Q.getWithoutUndef(),
-                              /* AllowRefinement */ false,
-                              /* DropFlags */ nullptr, MaxRecurse);
+    Value *FalseVal, const SimplifyQuery &Q,
+    SmallVectorImpl<Instruction *> *DropAnnotations, unsigned MaxRecurse) {
+  unsigned OrigDropAnnotationsSize =
+      DropAnnotations ? DropAnnotations->size() : 0;
+  Value *SimplifiedFalseVal = simplifyWithOpsReplaced(
+      FalseVal, Replacements, Q.getWithoutUndef(),
+      /*AllowRefinement=*/false, DropAnnotations, MaxRecurse);
   if (!SimplifiedFalseVal)
     SimplifiedFalseVal = FalseVal;
 
-  Value *SimplifiedTrueVal =
-      simplifyWithOpsReplaced(TrueVal, Replacements, Q,
-                              /* AllowRefinement */ true,
-                              /* DropFlags */ nullptr, MaxRecurse);
+  Value *SimplifiedTrueVal = simplifyWithOpsReplaced(
+      TrueVal, Replacements, Q,
+      /*AllowRefinement=*/true, /*DropFlags=*/nullptr, MaxRecurse);
   if (!SimplifiedTrueVal)
     SimplifiedTrueVal = TrueVal;
 
   if (SimplifiedFalseVal == SimplifiedTrueVal)
     return FalseVal;
 
+  // Don't drop annotations if we did not fold.
+  if (DropAnnotations)
+    DropAnnotations->truncate(OrigDropAnnotationsSize);
   return nullptr;
 }
 
 /// Try to simplify a select instruction when its condition operand is an
 /// integer comparison.
-static Value *simplifySelectWithICmpCond(Value *CondVal, Value *TrueVal,
-                                         Value *FalseVal,
-                                         const SimplifyQuery &Q,
-                                         unsigned MaxRecurse) {
+static Value *simplifySelectWithICmpCond(
+    Value *CondVal, Value *TrueVal, Value *FalseVal, const SimplifyQuery &Q,
+    SmallVectorImpl<Instruction *> *DropAnnotations, unsigned MaxRecurse) {
   CmpPredicate Pred;
   Value *CmpLHS, *CmpRHS;
   if (!match(CondVal, m_ICmp(Pred, m_Value(CmpLHS), m_Value(CmpRHS))))
@@ -4930,12 +4949,14 @@ static Value *simplifySelectWithICmpCond(Value *CondVal, Value *TrueVal,
     if (CmpLHS->getType()->isIntOrIntVectorTy() ||
         canReplacePointersIfEqual(CmpLHS, CmpRHS, Q.DL))
       if (Value *V = simplifySelectWithEquivalence({{CmpLHS, CmpRHS}}, TrueVal,
-                                                   FalseVal, Q, MaxRecurse))
+                                                   FalseVal, Q, DropAnnotations,
+                                                   MaxRecurse))
         return V;
     if (CmpLHS->getType()->isIntOrIntVectorTy() ||
         canReplacePointersIfEqual(CmpRHS, CmpLHS, Q.DL))
       if (Value *V = simplifySelectWithEquivalence({{CmpRHS, CmpLHS}}, TrueVal,
-                                                   FalseVal, Q, MaxRecurse))
+                                                   FalseVal, Q, DropAnnotations,
+                                                   MaxRecurse))
         return V;
 
     Value *X;
@@ -4944,8 +4965,9 @@ static Value *simplifySelectWithICmpCond(Value *CondVal, Value *TrueVal,
     if (match(CmpLHS, m_Or(m_Value(X), m_Value(Y))) &&
         match(CmpRHS, m_Zero())) {
       // (X | Y) == 0 implies X == 0 and Y == 0.
-      if (Value *V = simplifySelectWithEquivalence(
-              {{X, CmpRHS}, {Y, CmpRHS}}, TrueVal, FalseVal, Q, MaxRecurse))
+      if (Value *V = simplifySelectWithEquivalence({{X, CmpRHS}, {Y, CmpRHS}},
+                                                   TrueVal, FalseVal, Q,
+                                                   DropAnnotations, MaxRecurse))
         return V;
     }
 
@@ -4953,8 +4975,9 @@ static Value *simplifySelectWithICmpCond(Value *CondVal, Value *TrueVal,
     if (match(CmpLHS, m_And(m_Value(X), m_Value(Y))) &&
         match(CmpRHS, m_AllOnes())) {
       // (X & Y) == -1 implies X == -1 and Y == -1.
-      if (Value *V = simplifySelectWithEquivalence(
-              {{X, CmpRHS}, {Y, CmpRHS}}, TrueVal, FalseVal, Q, MaxRecurse))
+      if (Value *V = simplifySelectWithEquivalence({{X, CmpRHS}, {Y, CmpRHS}},
+                                                   TrueVal, FalseVal, Q,
+                                                   DropAnnotations, MaxRecurse))
         return V;
     }
   }
@@ -4964,9 +4987,9 @@ static Value *simplifySelectWithICmpCond(Value *CondVal, Value *TrueVal,
 
 /// Try to simplify a select instruction when its condition operand is a
 /// floating-point comparison.
-static Value *simplifySelectWithFCmp(Value *Cond, Value *T, Value *F,
-                                     FastMathFlags FMF, const SimplifyQuery &Q,
-                                     unsigned MaxRecurse) {
+static Value *simplifySelectWithFCmp(
+    Value *Cond, Value *T, Value *F, FastMathFlags FMF, const SimplifyQuery &Q,
+    SmallVectorImpl<Instruction *> *DropAnnotations, unsigned MaxRecurse) {
   CmpPredicate Pred;
   Value *CmpLHS, *CmpRHS;
   if (!match(Cond, m_FCmp(Pred, m_Value(CmpLHS), m_Value(CmpRHS))))
@@ -4984,10 +5007,10 @@ static Value *simplifySelectWithFCmp(Value *Cond, Value *T, Value *F,
   // Otherwise, the select can change the sign of a zero operand.
   if (IsEquiv) {
     if (Value *V = simplifySelectWithEquivalence({{CmpLHS, CmpRHS}}, T, F, Q,
-                                                 MaxRecurse))
+                                                 DropAnnotations, MaxRecurse))
       return V;
     if (Value *V = simplifySelectWithEquivalence({{CmpRHS, CmpLHS}}, T, F, Q,
-                                                 MaxRecurse))
+                                                 DropAnnotations, MaxRecurse))
       return V;
   }
 
@@ -5097,9 +5120,11 @@ bool isSelectWithIdenticalPHI(PHINode &PN, PHINode &IdenticalPN) {
 
 /// Given operands for a SelectInst, see if we can fold the result.
 /// If not, this returns null.
-static Value *simplifySelectInst(Value *Cond, Value *TrueVal, Value *FalseVal,
-                                 FastMathFlags FMF, const SimplifyQuery &Q,
-                                 unsigned MaxRecurse) {
+static Value *
+simplifySelectInst(Value *Cond, Value *TrueVal, Value *FalseVal,
+                   FastMathFlags FMF, const SimplifyQuery &Q,
+                   SmallVectorImpl<Instruction *> *DropAnnotations,
+                   unsigned MaxRecurse) {
   if (auto *CondC = dyn_cast<Constant>(Cond)) {
     if (auto *TrueC = dyn_cast<Constant>(TrueVal))
       if (auto *FalseC = dyn_cast<Constant>(FalseVal))
@@ -5258,15 +5283,15 @@ static Value *simplifySelectInst(Value *Cond, Value *TrueVal, Value *FalseVal,
       return ConstantVector::get(NewC);
   }
 
-  if (Value *V =
-          simplifySelectWithICmpCond(Cond, TrueVal, FalseVal, Q, MaxRecurse))
+  if (Value *V = simplifySelectWithICmpCond(Cond, TrueVal, FalseVal, Q,
+                                            DropAnnotations, MaxRecurse))
     return V;
 
   if (Value *V = simplifySelectWithBitTest(Cond, TrueVal, FalseVal))
     return V;
 
-  if (Value *V =
-          simplifySelectWithFCmp(Cond, TrueVal, FalseVal, FMF, Q, MaxRecurse))
+  if (Value *V = simplifySelectWithFCmp(Cond, TrueVal, FalseVal, FMF, Q,
+                                        DropAnnotations, MaxRecurse))
     return V;
 
   std::optional<bool> Imp = isImpliedByDomCondition(Cond, Q.CtxI, Q.DL);
@@ -5283,9 +5308,12 @@ static Value *simplifySelectInst(Value *Cond, Value *TrueVal, Value *FalseVal,
   return nullptr;
 }
 
-Value *llvm::simplifySelectInst(Value *Cond, Value *TrueVal, Value *FalseVal,
-                                FastMathFlags FMF, const SimplifyQuery &Q) {
-  return ::simplifySelectInst(Cond, TrueVal, FalseVal, FMF, Q, RecursionLimit);
+Value *
+llvm::simplifySelectInst(Value *Cond, Value *TrueVal, Value *FalseVal,
+                         FastMathFlags FMF, const SimplifyQuery &Q,
+                         SmallVectorImpl<Instruction *> *DropAnnotations) {
+  return ::simplifySelectInst(Cond, TrueVal, FalseVal, FMF, Q, DropAnnotations,
+                              RecursionLimit);
 }
 
 /// Given operands for an GetElementPtrInst, see if we can fold the result.
@@ -7897,10 +7925,9 @@ Value *llvm::simplifyLoadInst(LoadInst *LI, Value *PtrOp,
 /// See if we can compute a simplified version of this instruction.
 /// If not, this returns null.
 
-static Value *simplifyInstructionWithOperands(Instruction *I,
-                                              ArrayRef<Value *> NewOps,
-                                              const SimplifyQuery &SQ,
-                                              unsigned MaxRecurse) {
+static Value *simplifyInstructionWithOperands(
+    Instruction *I, ArrayRef<Value *> NewOps, const SimplifyQuery &SQ,
+    SmallVectorImpl<Instruction *> *DropAnnotations, unsigned MaxRecurse) {
   assert(I->getFunction() && "instruction should be inserted in a function");
   assert((!SQ.getFunction() || SQ.getFunction() == I->getFunction()) &&
          "context instruction should be in the same function");
@@ -7986,7 +8013,7 @@ static Value *simplifyInstructionWithOperands(Instruction *I,
     if (auto *FPMO = dyn_cast<FPMathOperator>(I))
       FMF = FPMO->getFastMathFlags();
     return simplifySelectInst(NewOps[0], NewOps[1], NewOps[2], FMF, Q,
-                              MaxRecurse);
+                              DropAnnotations, MaxRecurse);
   }
   case Instruction::GetElementPtr: {
     auto *GEPI = cast<GetElementPtrInst>(I);
@@ -8054,12 +8081,16 @@ Value *llvm::simplifyInstructionWithOperands(Instruction *I,
                                              const SimplifyQuery &SQ) {
   assert(NewOps.size() == I->getNumOperands() &&
          "Number of operands should match the instruction!");
-  return ::simplifyInstructionWithOperands(I, NewOps, SQ, RecursionLimit);
+  return ::simplifyInstructionWithOperands(
+      I, NewOps, SQ, /*DropAnnotations=*/nullptr, RecursionLimit);
 }
 
-Value *llvm::simplifyInstruction(Instruction *I, const SimplifyQuery &SQ) {
+Value *
+llvm::simplifyInstruction(Instruction *I, const SimplifyQuery &SQ,
+                          SmallVectorImpl<Instruction *> *DropAnnotations) {
   SmallVector<Value *, 8> Ops(I->operands());
-  Value *Result = ::simplifyInstructionWithOperands(I, Ops, SQ, RecursionLimit);
+  Value *Result = ::simplifyInstructionWithOperands(I, Ops, SQ, DropAnnotations,
+                                                    RecursionLimit);
 
   /// If called on unreachable code, the instruction may simplify to itself.
   /// Make life easier for users by detecting that case here, and returning a
