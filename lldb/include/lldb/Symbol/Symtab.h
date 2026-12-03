@@ -55,7 +55,7 @@ public:
   ///
   /// AddSymbol() doesn't change this value, so code that adds debug map
   /// symbols after the symbol table is parsed, such as a SymbolFile's
-  /// AddSymbols(), must call this as well.
+  /// AddOrModifySymbols(), must call this as well.
   void SetHasDebugMap(bool has_debug_map);
 
   /// Check if this symbol table has a debug map, see SetHasDebugMap().
