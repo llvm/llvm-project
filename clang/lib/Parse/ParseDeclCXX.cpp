@@ -2005,6 +2005,32 @@ void Parser::ParseClassSpecifier(tok::TokenKind TagTokKind,
   } else
     TUK = TagUseKind::Reference;
 
+  bool HasFollowingVariableDeclarator = false;
+  if (TUK == TagUseKind::Definition &&
+      TemplateInfo.Kind == ParsedTemplateKind::Template && !TemplateId &&
+      SS.isEmpty() && Tok.is(tok::l_brace)) {
+    // Check whether the template-head belongs to a variable declarator before
+    // passing the template parameters to ActOnTag.
+    llvm::SaveAndRestore SavedPrevTokLocation(PrevTokLocation);
+    RevertingTentativeParsingAction PA(*this, /*Unannotated=*/true);
+    ConsumeBrace();
+    if (SkipUntil(tok::r_brace, StopAtCodeCompletion)) {
+      while (Tok.isOneOf(tok::kw_const, tok::kw_volatile, tok::kw_restrict))
+        ConsumeToken();
+      // Keep the usual class-template recovery for function declarators and
+      // tokens that may instead start a new declaration, such as 'Type name'.
+      bool ParsedPrefix = !Tok.isOneOf(tok::star, tok::amp, tok::ampamp) ||
+                          TryParsePtrOperatorSeq() != TPResult::Error;
+      if (ParsedPrefix && Tok.is(tok::identifier)) {
+        const Token &Next = NextToken();
+        HasFollowingVariableDeclarator =
+            Next.isOneOf(tok::semi, tok::comma, tok::equal, tok::l_brace) ||
+            (Next.is(tok::l_square) &&
+             GetLookAheadToken(2).isNot(tok::l_square));
+      }
+    }
+  }
+
   // Forbid misplaced attributes. In cases of a reference, we pass attributes
   // to caller to handle.
   if (TUK != TagUseKind::Reference) {
@@ -2207,7 +2233,8 @@ void Parser::ParseClassSpecifier(tok::TokenKind TagTokKind,
     // reference.  For example, we don't need the template parameters here:
     //   template <class T> class A *makeA(T t);
     MultiTemplateParamsArg TParams;
-    if (TUK != TagUseKind::Reference && TemplateParams)
+    if (TUK != TagUseKind::Reference && TemplateParams &&
+        !HasFollowingVariableDeclarator)
       TParams =
           MultiTemplateParamsArg(&(*TemplateParams)[0], TemplateParams->size());
 
@@ -2302,9 +2329,10 @@ void Parser::ParseClassSpecifier(tok::TokenKind TagTokKind,
   //
   // After a type-specifier, we don't expect a semicolon. This only happens in
   // C, since definitions are not permitted in this context in C++.
-  if (TUK == TagUseKind::Definition &&
+  if (TUK == TagUseKind::Definition && !HasFollowingVariableDeclarator &&
       (getLangOpts().CPlusPlus || !isTypeSpecifier(DSC)) &&
-      (TemplateInfo.Kind != ParsedTemplateKind::NonTemplate || !isValidAfterTypeSpecifier(false))) {
+      (TemplateInfo.Kind != ParsedTemplateKind::NonTemplate ||
+       !isValidAfterTypeSpecifier(false))) {
     if (Tok.isNot(tok::semi)) {
       const PrintingPolicy &PPol = Actions.getASTContext().getPrintingPolicy();
       ExpectAndConsume(tok::semi, diag::err_expected_after,

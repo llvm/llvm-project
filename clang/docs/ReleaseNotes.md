@@ -944,6 +944,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   canonical unqualified type as `T` (ignoring top-level qualifiers, references,
   and array element qualifiers).
 
+- Clang now diagnoses a class defined in the type of a variable template, as in
+  `template <int> constexpr struct {} test;`. (#GH82499)
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
