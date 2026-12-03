@@ -4330,12 +4330,16 @@ bool SIRegisterInfo::shouldApplyAntiHints(
   // disabled early enough that later registers still have headroom to stay at
   // recorded max occupancy. For current occupancy, the 95% cutoff margin is
   // used to not apply anti-hints close to the limit of the current occupancy
-  // budget.
+  // budget. The maximum waves per EU (from the attributes, the workgroup size
+  // and LDS) caps the occupancy regardless of the VGPRs, so only the budget of
+  // an occupancy the function can reach is protected.
   unsigned MaxVGPRsCutOffForRecordedMaxOccupancy =
       (ST.getMaxNumVGPRs(RecordedMaxOccupancy, DynamicVGPRBlockSize) * 80) /
       100;
+  unsigned ReachableOccupancy =
+      std::min(CurrentOccupancy, MFI->getMaxWavesPerEU());
   unsigned MaxVGPRsCutOffForCurrentOccupancy =
-      (MaxVGPRsForCurrentOccupancy * 95) / 100;
+      (ST.getMaxNumVGPRs(ReachableOccupancy, DynamicVGPRBlockSize) * 95) / 100;
 
   if (NumAllocatedVGPRs >= MaxVGPRsCutOffForRecordedMaxOccupancy) {
     LLVM_DEBUG(dbgs() << "anti-hints: not applied, at or above the "
