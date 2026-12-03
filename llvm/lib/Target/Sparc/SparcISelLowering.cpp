@@ -1445,25 +1445,39 @@ static void fixupVariableFloatArgs(SmallVectorImpl<CCValAssign> &ArgLocs,
                                    ArrayRef<ISD::OutputArg> Outs) {
   for (CCValAssign &VA : ArgLocs) {
     MVT ValTy = VA.getLocVT();
-    // FIXME: What about f32 arguments? C promotes them to f64 when calling
-    // varargs functions.
-    if (!VA.isRegLoc() || (ValTy != MVT::f64 && ValTy != MVT::f128))
+    // C promotes float to double when calling varargs functions, but an f32
+    // can still come from a small integer vector.
+    if (!VA.isRegLoc() ||
+        (ValTy != MVT::f32 && ValTy != MVT::f64 && ValTy != MVT::f128))
       continue;
     // The fixed arguments to a varargs function still go in FP registers.
     if (!Outs[VA.getValNo()].Flags.isVarArg())
       continue;
+    // Leave alone the floats from structs (inreg), which use half a slot.
+    if (ValTy == MVT::f32 && Outs[VA.getValNo()].Flags.isInReg())
+      continue;
 
     // This floating point argument should be reassigned.
     // Determine the offset into the argument array.
-    Register firstReg = (ValTy == MVT::f64) ? SP::D0 : SP::Q0;
-    unsigned argSize  = (ValTy == MVT::f64) ? 8 : 16;
-    unsigned Offset = argSize * (VA.getLocReg() - firstReg);
+    unsigned Offset;
+    if (ValTy == MVT::f32)
+      // Floats are right-aligned in their 8-byte slot: %f1, %f3, ...
+      Offset = 8 * ((VA.getLocReg() - SP::F0) / 2);
+    else if (ValTy == MVT::f64)
+      Offset = 8 * (VA.getLocReg() - SP::D0);
+    else
+      Offset = 16 * (VA.getLocReg() - SP::Q0);
     assert(Offset < 16*8 && "Offset out of range, bad register enum?");
 
     if (Offset < 6*8) {
       // This argument should go in %i0-%i5.
       unsigned IReg = SP::I0 + Offset/8;
-      if (ValTy == MVT::f64)
+      if (ValTy == MVT::f32)
+        // Low bits of the register. LowerCall_64 bitconverts to i32 and
+        // extends to i64.
+        VA = CCValAssign::getReg(VA.getValNo(), VA.getValVT(), IReg, MVT::i64,
+                                 CCValAssign::BCvt);
+      else if (ValTy == MVT::f64)
         // Full register, just bitconvert into i64.
         VA = CCValAssign::getReg(VA.getValNo(), VA.getValVT(), IReg, MVT::i64,
                                  CCValAssign::BCvt);
@@ -1475,7 +1489,10 @@ static void fixupVariableFloatArgs(SmallVectorImpl<CCValAssign> &ArgLocs,
                                        MVT::i128, CCValAssign::BCvt);
       }
     } else {
-      // This needs to go to memory, we're out of integer registers.
+      // This needs to go to memory, we're out of integer registers. A float is
+      // right-aligned in its 8-byte slot.
+      if (ValTy == MVT::f32)
+        Offset += 4;
       VA = CCValAssign::getMem(VA.getValNo(), VA.getValVT(), Offset,
                                VA.getLocVT(), VA.getLocInfo());
     }
@@ -1556,6 +1573,13 @@ SparcTargetLowering::LowerCall_64(TargetLowering::CallLoweringInfo &CLI,
       Arg = DAG.getNode(ISD::ANY_EXTEND, DL, VA.getLocVT(), Arg);
       break;
     case CCValAssign::BCvt:
+      // fixupVariableFloatArgs() may pass an f32 in the low bits of an i64
+      // register.
+      if (VA.getValVT() == MVT::f32 && VA.getLocVT() == MVT::i64) {
+        Arg = DAG.getNode(ISD::BITCAST, DL, MVT::i32, Arg);
+        Arg = DAG.getNode(ISD::ANY_EXTEND, DL, MVT::i64, Arg);
+        break;
+      }
       // fixupVariableFloatArgs() may create bitcasts from f128 to i128. But
       // SPARC does not support i128 natively. Lower it into two i64, see below.
       if (!VA.needsCustom() || VA.getValVT() != MVT::f128
@@ -2319,6 +2343,80 @@ SparcTargetLowering::SparcTargetLowering(const TargetMachine &TM,
 
 bool SparcTargetLowering::useSoftFloat() const {
   return Subtarget->useSoftFloat();
+}
+
+// Integer vectors are passed and returned like floating-point values of the
+// same size, as per the Sun VIS SDK and as GCC does, whether or not VIS is
+// enabled: a vector of up to 4 bytes like a float, in the low bits, and an
+// 8-byte vector like a double.
+// On 64-bit SPARC a 16-byte vector is passed like two doubles. Larger vectors,
+// and vectors larger than 8 bytes on 32-bit SPARC, are passed by reference,
+// which the frontend takes care of. With soft-float the values go in integer
+// registers instead, like floats and doubles do.
+//
+// Return the register type to use for VT and set NumRegs, or return
+// INVALID_SIMPLE_VALUE_TYPE if VT is not such a vector.
+static MVT getIntVectorRegisterVT(const SparcSubtarget &Subtarget, EVT VT,
+                                  unsigned &NumRegs) {
+  if (!VT.isFixedLengthVector() || !VT.isInteger())
+    return MVT::INVALID_SIMPLE_VALUE_TYPE;
+
+  unsigned EltSize = VT.getScalarSizeInBits();
+  if (EltSize < 8 || EltSize > 64 || !isPowerOf2_32(EltSize))
+    return MVT::INVALID_SIMPLE_VALUE_TYPE;
+
+  bool SoftFloat = Subtarget.useSoftFloat();
+  switch (VT.getFixedSizeInBits()) {
+  case 8:
+  case 16:
+  case 32:
+    NumRegs = 1;
+    return SoftFloat ? MVT::i32 : MVT::f32;
+  case 64:
+    NumRegs = 1;
+    if (SoftFloat)
+      return Subtarget.is64Bit() ? MVT::i64 : MVT::v2i32;
+    return MVT::f64;
+  case 128:
+    if (!Subtarget.is64Bit())
+      break;
+    NumRegs = 2;
+    return SoftFloat ? MVT::i64 : MVT::f64;
+  }
+  return MVT::INVALID_SIMPLE_VALUE_TYPE;
+}
+
+MVT SparcTargetLowering::getRegisterTypeForCallingConv(LLVMContext &Context,
+                                                       CallingConv::ID CC,
+                                                       EVT VT) const {
+  unsigned NumRegs;
+  MVT RegisterVT = getIntVectorRegisterVT(*Subtarget, VT, NumRegs);
+  if (RegisterVT.isValid())
+    return RegisterVT;
+  return TargetLowering::getRegisterTypeForCallingConv(Context, CC, VT);
+}
+
+unsigned SparcTargetLowering::getNumRegistersForCallingConv(
+    LLVMContext &Context, CallingConv::ID CC, EVT VT) const {
+  unsigned NumRegs;
+  if (getIntVectorRegisterVT(*Subtarget, VT, NumRegs).isValid())
+    return NumRegs;
+  return TargetLowering::getNumRegistersForCallingConv(Context, CC, VT);
+}
+
+unsigned SparcTargetLowering::getVectorTypeBreakdownForCallingConv(
+    LLVMContext &Context, CallingConv::ID CC, EVT VT, EVT &IntermediateVT,
+    unsigned &NumIntermediates, MVT &RegisterVT) const {
+  unsigned NumRegs;
+  MVT RegVT = getIntVectorRegisterVT(*Subtarget, VT, NumRegs);
+  if (!RegVT.isValid())
+    return TargetLowering::getVectorTypeBreakdownForCallingConv(
+        Context, CC, VT, IntermediateVT, NumIntermediates, RegisterVT);
+
+  RegisterVT = RegVT;
+  NumIntermediates = NumRegs;
+  IntermediateVT = NumRegs == 1 ? VT : VT.getHalfNumVectorElementsVT(Context);
+  return NumRegs;
 }
 
 EVT SparcTargetLowering::getSetCCResultType(const DataLayout &, LLVMContext &,
