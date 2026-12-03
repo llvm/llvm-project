@@ -412,7 +412,7 @@ bool CompilerInstance::setUpTargetMachine() {
   return true;
 }
 
-void CompilerInstance::passPluginArguments() {
+void CompilerInstance::handlePassPluginArguments() {
   const std::vector<std::string> &args =
       getInvocation().getCodeGenOpts().LLVMPassPluginArgs;
   llvm::SmallVector<llvm::PassPluginLibraryInfo, 0> infos;
