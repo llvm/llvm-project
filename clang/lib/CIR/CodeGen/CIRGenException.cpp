@@ -206,6 +206,41 @@ void CIRGenFunction::emitEndEHSpec(const Decl *) {
   builder.setInsertionPointAfter(tryOp);
 }
 
+mlir::LogicalResult CIRGenFunction::emitTerminateScope(
+    mlir::Location loc, llvm::function_ref<mlir::LogicalResult()> emitBody) {
+  const LangOptions &lo = cgm.getLangOpts();
+  if (!lo.CXXExceptions || lo.IgnoreExceptions)
+    return emitBody();
+
+  auto funcOp = mlir::cast<cir::FuncOp>(curFn);
+  if (!funcOp.getPersonality())
+    funcOp.setPersonality(getPersonalityFn(cgm, getEHPersonality(*this)));
+
+  mlir::LogicalResult res = mlir::success();
+  auto tryOp = cir::TryOp::create(
+      builder, loc,
+      /*tryBuilder=*/
+      [&](mlir::OpBuilder &, mlir::Location loc) {
+        RunCleanupsScope bodyCleanups(*this);
+        res = emitBody();
+        bodyCleanups.forceCleanup();
+        if (!builder.getBlock()->mightHaveTerminator())
+          cir::YieldOp::create(builder, loc);
+      },
+      /*handlersBuilder=*/
+      [&](mlir::OpBuilder &b, mlir::Location loc,
+          mlir::OperationState &result) {
+        mlir::OpBuilder::InsertionGuard guard(b);
+        mlir::Block *terminateBlock =
+            b.createBlock(result.addRegion(), /*insertPt=*/{},
+                          {cir::EhTokenType::get(&getMLIRContext())}, {loc});
+        cir::EhTerminateOp::create(b, loc, terminateBlock->getArgument(0));
+      });
+  tryOp.setHandlerTypesAttr(mlir::ArrayAttr::get(
+      &getMLIRContext(), {cir::CatchAllAttr::get(&getMLIRContext())}));
+  return res;
+}
+
 void CIRGenFunction::emitCXXThrowExpr(const CXXThrowExpr *e) {
   const llvm::Triple &triple = getTarget().getTriple();
   if (cgm.getLangOpts().OpenMPIsTargetDevice &&
