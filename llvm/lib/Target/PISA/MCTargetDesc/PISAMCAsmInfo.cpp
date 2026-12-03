@@ -36,7 +36,3 @@ PISAMCAsmInfo::PISAMCAsmInfo(const Triple &TT, const MCTargetOptions &Options)
 
   UseIntegratedAssembler = false;
 }
-
-bool PISAMCAsmInfo::shouldOmitSectionDirective(StringRef SectionName) const {
-  return true;
-}

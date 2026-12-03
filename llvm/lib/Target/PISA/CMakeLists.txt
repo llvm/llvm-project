@@ -2,10 +2,10 @@ add_llvm_component_group(PISA)
 
 set(LLVM_TARGET_DEFINITIONS PISA.td)
 
-tablegen(LLVM PISAGenAsmWriter.inc -gen-asm-writer)
-tablegen(LLVM PISAGenInstrInfo.inc -gen-instr-info)
-tablegen(LLVM PISAGenRegisterInfo.inc -gen-register-info)
-tablegen(LLVM PISAGenSubtargetInfo.inc -gen-subtarget)
+llvm_tablegen(PISAGenAsmWriter.inc -gen-asm-writer)
+llvm_tablegen(PISAGenInstrInfo.inc -gen-instr-info)
+llvm_tablegen(PISAGenRegisterInfo.inc -gen-register-info)
+llvm_tablegen(PISAGenSubtargetInfo.inc -gen-subtarget)
 
 add_public_tablegen_target(PISACommonTableGen)
 
