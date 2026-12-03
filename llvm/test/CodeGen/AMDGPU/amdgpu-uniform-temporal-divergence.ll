@@ -54,9 +54,6 @@ X:
   ret void
 }
 
-declare i32 @llvm.amdgcn.workitem.id.x()
-declare i32 @llvm.amdgcn.readfirstlane.i32(i32)
-
 define amdgpu_kernel void @temporal_divergence_ballot_chain(ptr addrspace(1) %out, ptr addrspace(1) %data) {
 ; PASS-CHECK-LABEL: define amdgpu_kernel void @temporal_divergence_ballot_chain(
 ; PASS-CHECK-SAME: ptr addrspace(1) [[OUT:%.*]], ptr addrspace(1) [[DATA:%.*]]) {
@@ -469,7 +466,3 @@ exit:
 end:
   ret void
 }
-
-declare i32 @llvm.amdgcn.ballot.i32(i1)
-declare i1 @llvm.amdgcn.readlane.i1(i1, i32)
-declare i32 @llvm.amdgcn.readlane.i32(i32, i32)
