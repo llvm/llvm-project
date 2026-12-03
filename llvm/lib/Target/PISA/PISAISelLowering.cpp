@@ -541,7 +541,7 @@ PISATargetLowering::shouldExpandAtomicCmpXchgInIR(
 }
 
 TargetLowering::AtomicExpansionKind
-PISATargetLowering::shouldExpandAtomicLoadInIR(LoadInst *LI) const {
+PISATargetLowering::shouldExpandAtomicLoadInIR(const LoadInst *LI) const {
   unsigned AS = LI->getPointerAddressSpace();
   if (AS == PrivateAS)
     return AtomicExpansionKind::NotAtomic; // plain load
@@ -564,7 +564,7 @@ PISATargetLowering::shouldExpandAtomicLoadInIR(LoadInst *LI) const {
 }
 
 TargetLowering::AtomicExpansionKind
-PISATargetLowering::shouldExpandAtomicStoreInIR(StoreInst *SI) const {
+PISATargetLowering::shouldExpandAtomicStoreInIR(const StoreInst *SI) const {
   unsigned AS = SI->getPointerAddressSpace();
   if (AS == PrivateAS)
     return AtomicExpansionKind::NotAtomic; // plain store

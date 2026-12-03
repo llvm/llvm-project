@@ -59,7 +59,8 @@ public:
                : 0;
   }
 
-  bool isNoopAddrSpaceCast(unsigned SrcAS, unsigned DstAS) const override {
+  bool isNoopAddrSpaceCast(const DataLayout &, unsigned SrcAS,
+                           unsigned DstAS) const override {
     bool Sas = (SrcAS == (unsigned)PISAAS::AddressSpace::GLOBAL) ||
                (SrcAS == (unsigned)PISAAS::AddressSpace::CONSTANT) ||
                (SrcAS == (unsigned)PISAAS::AddressSpace::GENERIC);

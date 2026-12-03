@@ -194,7 +194,7 @@ public:
   }
 
   bool addRegBankSelect() override {
-    addPass(new RegBankSelect());
+    addPass(new RegBankSelectLegacy());
     return false;
   }
 
@@ -203,8 +203,8 @@ public:
 
   // PISA does not allocate physical registers.
   FunctionPass *createTargetRegisterAllocator(bool) override { return nullptr; }
-  bool addRegAssignAndRewriteFast() override { return false; }
-  bool addRegAssignAndRewriteOptimized() override { return false; }
+  void addRegAssignAndRewriteFast() override {}
+  void addRegAssignAndRewriteOptimized() override {}
 };
 } // namespace
 

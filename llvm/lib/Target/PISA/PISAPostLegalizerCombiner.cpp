@@ -1563,18 +1563,18 @@ bool PISAPostLegalizerCombinerImpl::matchAddInt8Reduction(
   // inputs.
   if (!mi_match(MI, MRI,
                 m_any_of(m_GAdd(
-                             m_OneNonDBGUse(m_GAdd(
+                             m_OneUse(m_GAdd(
                                  m_any_of(m_GAnyExt(m_Reg(Srcs[0])),
                                           m_GZExt(m_Reg(Srcs[0]))),
                                  m_any_of(m_GAnyExt(m_Reg(Srcs[1])),
                                           m_GZExt(m_Reg(Srcs[1]))))),
-                             m_OneNonDBGUse(m_GAdd(
+                             m_OneUse(m_GAdd(
                                  m_any_of(m_GAnyExt(m_Reg(Srcs[2])),
                                           m_GZExt(m_Reg(Srcs[2]))),
                                  m_any_of(m_GAnyExt(m_Reg(Srcs[3])),
                                           m_GZExt(m_Reg(Srcs[3])))))),
-                         m_GAdd(m_OneNonDBGUse(m_GAdd(
-                                    m_OneNonDBGUse(m_GAdd(
+                         m_GAdd(m_OneUse(m_GAdd(
+                                    m_OneUse(m_GAdd(
                                         m_any_of(m_GAnyExt(m_Reg(Srcs[0])),
                                                  m_GZExt(m_Reg(Srcs[0]))),
                                         m_any_of(m_GAnyExt(m_Reg(Srcs[1])),
