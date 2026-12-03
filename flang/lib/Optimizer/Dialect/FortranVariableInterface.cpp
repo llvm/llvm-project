@@ -98,3 +98,15 @@ fir::detail::verifyFortranVariableStorageOpInterface(mlir::Operation *op) {
   // Can we make it available during the verification?
   return mlir::success();
 }
+
+fir::StoredSource fir::getDataSource(mlir::OpOperand &operand) {
+  mlir::Type type = operand.get().getType();
+  if (fir::isBoxAddress(type))
+    return {fir::StoredSourceKind::Unknown, nullptr, {}};
+  if (fir::isa_ref_type(type) ||
+      mlir::isa<fir::BaseBoxType, fir::BoxCharType>(type))
+    return {fir::StoredSourceKind::Operand | fir::StoredSourceKind::Contents,
+            &operand,
+            {}};
+  return {fir::StoredSourceKind::Operand, &operand, {}};
+}
