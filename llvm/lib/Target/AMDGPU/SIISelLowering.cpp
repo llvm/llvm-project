@@ -15779,7 +15779,7 @@ static SDValue matchPERM(SDNode *N, TargetLowering::DAGCombinerInfo &DCI) {
 /// it was built as a half-zero pack, return the i16 value occupying the other
 /// half and set \p IsHigh to say which half that is. Otherwise return a null
 /// SDValue.
-static SDValue getHalfOfPackedImmZeroAndI16(SDValue V, bool &IsHigh) {
+static SDValue matchHalfZeroPack(SDValue V, bool &IsHigh) {
   if (V.getOpcode() == ISD::ZERO_EXTEND &&
       V.getOperand(0).getValueType() == MVT::i16) {
     IsHigh = false;
@@ -15880,12 +15880,13 @@ SDValue SITargetLowering::performOrCombine(SDNode *N,
   //   (or (bitcast (v2i16 build_vector 0, Hi)), (zero_extend i16:Lo)) ->
   //     (bitcast (v2i16 build_vector Lo, Hi))
   //
-  // Restricted to GFX10+. On GFX9 the v_perm_b32 mask costs an extra s_mov_b32,
-  // which makes not worth it.
-  if (VT == MVT::i32 && AMDGPU::isGFX10Plus(*Subtarget)) {
+  // The pack selects to v_perm_b32, whose selector mask is a 32-bit literal.
+  // Without a VOP3 literal that mask needs an extra s_mov_b32, so the combine
+  // is not worth it there.
+  if (VT == MVT::i32 && Subtarget->hasVOP3Literal()) {
     bool LHSIsHigh, RHSIsHigh;
-    SDValue LHSHalf = getHalfOfPackedImmZeroAndI16(LHS, LHSIsHigh);
-    SDValue RHSHalf = getHalfOfPackedImmZeroAndI16(RHS, RHSIsHigh);
+    SDValue LHSHalf = matchHalfZeroPack(LHS, LHSIsHigh);
+    SDValue RHSHalf = matchHalfZeroPack(RHS, RHSIsHigh);
     if (LHSHalf && RHSHalf && LHSIsHigh != RHSIsHigh) {
       SDLoc SL(N);
       SDValue Vec = DAG.getNode(ISD::BUILD_VECTOR, SL, MVT::v2i16,
