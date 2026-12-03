@@ -12,9 +12,11 @@
 //===----------------------------------------------------------------------===//
 
 #include "MCTargetDesc/X86BaseInfo.h"
+#include "MCTargetDesc/X86MCTargetDesc.h"
 #include "X86.h"
 #include "X86InstrBuilder.h"
 #include "X86InstrInfo.h"
+#include "X86MachineFunctionInfo.h"
 #include "X86RegisterBankInfo.h"
 #include "X86RegisterInfo.h"
 #include "X86Subtarget.h"
@@ -121,6 +123,8 @@ private:
                        MachineFunction &MF) const;
   bool selectSelect(MachineInstr &I, MachineRegisterInfo &MRI,
                     MachineFunction &MF) const;
+  bool selectVaStartSysVList(MachineInstr &I, MachineRegisterInfo &MRI,
+                             MachineFunction &MF) const;
 
   ComplexRendererFns selectAddr(MachineOperand &Root) const;
 
@@ -491,6 +495,13 @@ bool X86InstructionSelector::select(MachineInstr &I) {
     return selectMulDivRem(I, MRI, MF);
   case TargetOpcode::G_SELECT:
     return selectSelect(I, MRI, MF);
+  case TargetOpcode::G_VASTART:
+    // As mentioned in X86CallLowering.cpp only 64bit Linux with C calling
+    // convention for now.
+    return (MF.getFunction().getCallingConv() == CallingConv::C &&
+            STI.isTargetLinux() && STI.is64Bit())
+               ? selectVaStartSysVList(I, MRI, MF)
+               : false;
   }
 
   return false;
@@ -578,18 +589,18 @@ unsigned X86InstructionSelector::getLoadStoreOp(const LLT &Ty,
   } else if (Ty.isVector() && Ty.getSizeInBits() == 256) {
     if (Alignment >= Align(32))
       return Isload ? (HasVLX ? X86::VMOVAPSZ256rm
-                              : HasAVX512 ? X86::VMOVAPSZ256rm_NOVLX
-                                          : X86::VMOVAPSYrm)
+                       : HasAVX512 ? X86::VMOVAPSZ256rm_NOVLX
+                                   : X86::VMOVAPSYrm)
                     : (HasVLX ? X86::VMOVAPSZ256mr
-                              : HasAVX512 ? X86::VMOVAPSZ256mr_NOVLX
-                                          : X86::VMOVAPSYmr);
+                       : HasAVX512 ? X86::VMOVAPSZ256mr_NOVLX
+                                   : X86::VMOVAPSYmr);
     else
       return Isload ? (HasVLX ? X86::VMOVUPSZ256rm
-                              : HasAVX512 ? X86::VMOVUPSZ256rm_NOVLX
-                                          : X86::VMOVUPSYrm)
+                       : HasAVX512 ? X86::VMOVUPSZ256rm_NOVLX
+                                   : X86::VMOVUPSYrm)
                     : (HasVLX ? X86::VMOVUPSZ256mr
-                              : HasAVX512 ? X86::VMOVUPSZ256mr_NOVLX
-                                          : X86::VMOVUPSYmr);
+                       : HasAVX512 ? X86::VMOVUPSZ256mr_NOVLX
+                                   : X86::VMOVUPSYmr);
   } else if (Ty.isVector() && Ty.getSizeInBits() == 512) {
     if (Alignment >= Align(64))
       return Isload ? X86::VMOVAPSZrm : X86::VMOVAPSZmr;
@@ -741,7 +752,7 @@ bool X86InstructionSelector::selectFrameIndexOrGep(MachineInstr &I,
   unsigned Opc = I.getOpcode();
 
   assert((Opc == TargetOpcode::G_FRAME_INDEX || Opc == TargetOpcode::G_PTR_ADD) &&
-         "unexpected instruction");
+      "unexpected instruction");
 
   const Register DefReg = I.getOperand(0).getReg();
   LLT Ty = MRI.getType(DefReg);
@@ -1577,6 +1588,88 @@ bool X86InstructionSelector::selectMergeValues(
   return true;
 }
 
+bool X86InstructionSelector::selectVaStartSysVList(MachineInstr &I,
+                                                   MachineRegisterInfo &MRI,
+                                                   MachineFunction &MF) const {
+  X86MachineFunctionInfo *FuncInfo = MF.getInfo<X86MachineFunctionInfo>();
+  // x86_64 SystemV va_list structure (Figure 3.34):
+  // typedef struct {
+  //   unsigned gp_offset;
+  //   unsigned fp_offset;
+  //   void *overflow_arg_area;
+  //   void *reg_save_area;
+  // }
+
+  // Offset of general purpose args in bytes, the value should range from 0
+  // to 48.
+  unsigned GPOffset = FuncInfo->getVarArgsGPOffset();
+  assert(GPOffset <= 48 && "GPOffset out of range");
+
+  // Offset of fp args in bytes, this should range 48 to 176.
+  unsigned FPOffset = FuncInfo->getVarArgsFPOffset();
+  assert(FPOffset >= 48 && FPOffset <= 176 && "FPOffset out of range");
+
+  // Frame index for the overflow arg area.
+  int OverflowIndex = FuncInfo->getVarArgsFrameIndex();
+  // Frame index for the register save area.
+  int RegSaveFrameIndex = FuncInfo->getRegSaveFrameIndex();
+
+  // Move the GP offset to the first 4 bytes.
+  addDirectMem(
+      BuildMI(*I.getParent(), I, I.getDebugLoc(), TII.get(X86::MOV32mi)),
+      I.getOperand(0).getReg())
+      .addImm(GPOffset);
+
+  // Move the FP offset after the GP.
+  addRegOffset(
+      BuildMI(*I.getParent(), I, I.getDebugLoc(), TII.get(X86::MOV32mi)),
+      I.getOperand(0).getReg(), false, 4)
+      .addImm(FPOffset);
+
+  // Move the overflow area to offset of 8.
+  Register OverflowPtr = MRI.createVirtualRegister(&X86::GR64RegClass);
+  MachineInstr &OverflowLeaInst = *BuildMI(*I.getParent(), I, I.getDebugLoc(),
+                                           TII.get(X86::LEA64r), OverflowPtr)
+                                       .addFrameIndex(OverflowIndex)
+                                       .addImm(1)
+                                       .addReg(0)
+                                       .addImm(0)
+                                       .addReg(0);
+
+  constrainSelectedInstRegOperands(OverflowLeaInst, TII, TRI, RBI);
+
+  MachineInstr &OverflowMovInst =
+      *addRegOffset(
+           BuildMI(*I.getParent(), I, I.getDebugLoc(), TII.get(X86::MOV64mr)),
+           I.getOperand(0).getReg(), false, 8)
+           .addReg(OverflowPtr);
+
+  constrainSelectedInstRegOperands(OverflowMovInst, TII, TRI, RBI);
+
+  // Move the register save area to the last 8 bytes.
+  Register RegSavePtr = MRI.createVirtualRegister(&X86::GR64RegClass);
+  MachineInstr &RegSaveLeaInst = *BuildMI(*I.getParent(), I, I.getDebugLoc(),
+                                          TII.get(X86::LEA64r), RegSavePtr)
+                                      .addFrameIndex(RegSaveFrameIndex)
+                                      .addImm(1)
+                                      .addReg(0)
+                                      .addImm(0)
+                                      .addReg(0);
+
+  constrainSelectedInstRegOperands(RegSaveLeaInst, TII, TRI, RBI);
+
+  MachineInstr &RegSaveMovInst =
+      *addRegOffset(
+           BuildMI(*I.getParent(), I, I.getDebugLoc(), TII.get(X86::MOV64mr)),
+           I.getOperand(0).getReg(), false, 16)
+           .addReg(RegSavePtr);
+
+  constrainSelectedInstRegOperands(RegSaveMovInst, TII, TRI, RBI);
+
+  I.eraseFromParent();
+  return true;
+}
+
 bool X86InstructionSelector::selectCondBranch(MachineInstr &I,
                                               MachineRegisterInfo &MRI,
                                               MachineFunction &MF) const {
@@ -1741,9 +1834,9 @@ bool X86InstructionSelector::selectMulDivRem(MachineInstr &I,
     struct MulDivRemResult {
       unsigned OpMulDivRem;     // The specific MUL/DIV opcode to use.
       unsigned OpSignExtend;    // Opcode for sign-extending lowreg into
-                                // highreg, or copying a zero into highreg.
+                             // highreg, or copying a zero into highreg.
       unsigned OpCopy;          // Opcode for copying dividend into lowreg, or
-                                // zero/sign-extending into lowreg for i8.
+                             // zero/sign-extending into lowreg for i8.
       unsigned ResultReg;       // Register containing the desired result.
       bool IsOpSigned;          // Whether to use signed or unsigned form.
     } ResultTable[NumOps];
