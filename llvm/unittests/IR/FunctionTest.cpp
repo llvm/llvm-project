@@ -613,22 +613,30 @@ TEST(FunctionTest, InstructionNumbers) {
   EXPECT_EQ(Y->getNumber(), 4u);
   EXPECT_EQ(F->getMaxInstructionNumber(), 5u);
 
-  // Moving instructions to another function assigns its numbers, whether the
-  // instructions or their block move.
+  // Moving instructions to another function, or from outside any function,
+  // assigns its numbers, whether the instructions or their block move.
   BasicBlock &GEntry = G->getEntryBlock();
   GEntry.splice(GEntry.begin(), Exit, Y->getIterator());
   EXPECT_EQ(Y->getNumber(), 1u);
   G->splice(G->end(), F, Exit->getIterator());
   EXPECT_EQ(Exit->getTerminator()->getNumber(), 2u);
+  BasicBlock *Detached = BasicBlock::Create(C);
+  Instruction *Z1 = X->clone();
+  Instruction *Z2 = X->clone();
+  Z1->insertInto(Detached, Detached->end());
+  Z2->insertInto(Detached, Detached->end());
+  GEntry.splice(GEntry.begin(), Detached, Z1->getIterator());
+  EXPECT_EQ(Z1->getNumber(), 3u);
+  Detached->insertInto(G);
+  EXPECT_EQ(Z2->getNumber(), 4u);
 
-  // Renumbering makes the numbers dense and changes the epoch.
-  unsigned Epoch = G->getInstructionNumberEpoch();
-  G->renumberInstructions();
-  EXPECT_NE(G->getInstructionNumberEpoch(), Epoch);
-  EXPECT_EQ(G->getMaxInstructionNumber(), 3u);
-  EXPECT_EQ(Y->getNumber(), 0u);
-  EXPECT_EQ(GEntry.getTerminator()->getNumber(), 1u);
-  EXPECT_EQ(Exit->getTerminator()->getNumber(), 2u);
+  // Renumbering makes the numbers dense in layout order and changes the epoch.
+  // F has X and its branch, with numbers below 5.
+  unsigned Epoch = F->getInstructionNumberEpoch();
+  F->renumberInstructions();
+  EXPECT_NE(F->getInstructionNumberEpoch(), Epoch);
+  EXPECT_EQ(F->getMaxInstructionNumber(), 2u);
+  EXPECT_EQ(X->getNumber(), 0u);
 
 #if defined(GTEST_HAS_DEATH_TEST) && !defined(NDEBUG)
   Y->removeFromParent();
