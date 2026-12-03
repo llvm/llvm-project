@@ -378,6 +378,7 @@ define amdgpu_ps void @global_load_async_to_lds_b128_saddr_voffset_reuse(ptr add
 ; GFX1250-NEXT:    v_nop
 ; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-NEXT:    global_load_async_to_lds_b128 v0, v1, s[0:1]
+; GFX1250-NEXT:    s_wait_xcnt 0x0
 ; GFX1250-NEXT:    s_add_nc_u64 s[0:1], s[0:1], 0x100
 ; GFX1250-NEXT:    global_load_async_to_lds_b128 v0, v1, s[0:1]
 ; GFX1250-NEXT:    s_endpgm

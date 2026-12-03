@@ -798,8 +798,16 @@ define amdgpu_ps void @cluster_load_async_to_lds_b128_saddr_voffset_const(ptr ad
 ; GFX1250-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-SDAG-NEXT:    v_nop
 ; GFX1250-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250-SDAG-NEXT:    s_getreg_b32 s3, hwreg(HW_REG_IB_STS2, 21, 4)
 ; GFX1250-SDAG-NEXT:    s_add_nc_u64 s[0:1], s[0:1], 0x100
-; GFX1250-SDAG-NEXT:    s_mov_b32 m0, s2
+; GFX1250-SDAG-NEXT:    s_cmp_eq_u32 s3, 15
+; GFX1250-SDAG-NEXT:    s_mov_b32 s3, 0xffff0000
+; GFX1250-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250-SDAG-NEXT:    s_cselect_b32 s3, s3, 0xffff7fff
+; GFX1250-SDAG-NEXT:    s_and_b32 s4, s2, 0xffff
+; GFX1250-SDAG-NEXT:    s_and_b32 s3, s3, s2
+; GFX1250-SDAG-NEXT:    s_cmp_eq_u32 s4, 0xffff
+; GFX1250-SDAG-NEXT:    s_cselect_b32 m0, s3, s2
 ; GFX1250-SDAG-NEXT:    cluster_load_async_to_lds_b128 v0, v1, s[0:1] offset:16
 ; GFX1250-SDAG-NEXT:    s_endpgm
 ;
@@ -809,8 +817,16 @@ define amdgpu_ps void @cluster_load_async_to_lds_b128_saddr_voffset_const(ptr ad
 ; GFX1250-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-GISEL-NEXT:    v_nop
 ; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250-GISEL-NEXT:    s_getreg_b32 s3, hwreg(HW_REG_IB_STS2, 21, 4)
 ; GFX1250-GISEL-NEXT:    s_add_nc_u64 s[0:1], s[0:1], 0x100
-; GFX1250-GISEL-NEXT:    s_mov_b32 m0, s2
+; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s3, 15
+; GFX1250-GISEL-NEXT:    s_mov_b32 s3, 0xffff0000
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250-GISEL-NEXT:    s_cselect_b32 s3, s3, 0xffff7fff
+; GFX1250-GISEL-NEXT:    s_and_b32 s4, s2, 0xffff
+; GFX1250-GISEL-NEXT:    s_and_b32 s3, s3, s2
+; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s4, 0xffff
+; GFX1250-GISEL-NEXT:    s_cselect_b32 m0, s3, s2
 ; GFX1250-GISEL-NEXT:    cluster_load_async_to_lds_b128 v0, v1, s[0:1] offset:16
 ; GFX1250-GISEL-NEXT:    s_endpgm
 ;
@@ -831,8 +847,16 @@ define amdgpu_ps void @cluster_load_async_to_lds_b128_saddr_voffset_const(ptr ad
 ; GFX1250S-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250S-GISEL-NEXT:    v_nop
 ; GFX1250S-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250S-GISEL-NEXT:    s_getreg_b32 s3, hwreg(HW_REG_IB_STS2, 21, 4)
 ; GFX1250S-GISEL-NEXT:    s_add_nc_u64 s[0:1], s[0:1], 0x100
-; GFX1250S-GISEL-NEXT:    s_mov_b32 m0, s2
+; GFX1250S-GISEL-NEXT:    s_cmp_eq_u32 s3, 15
+; GFX1250S-GISEL-NEXT:    s_mov_b32 s3, 0xffff0000
+; GFX1250S-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250S-GISEL-NEXT:    s_cselect_b32 s3, s3, 0xffff7fff
+; GFX1250S-GISEL-NEXT:    s_and_b32 s4, s2, 0xffff
+; GFX1250S-GISEL-NEXT:    s_and_b32 s3, s3, s2
+; GFX1250S-GISEL-NEXT:    s_cmp_eq_u32 s4, 0xffff
+; GFX1250S-GISEL-NEXT:    s_cselect_b32 m0, s3, s2
 ; GFX1250S-GISEL-NEXT:    cluster_load_async_to_lds_b128 v0, v1, s[0:1] offset:16
 ; GFX1250S-GISEL-NEXT:    s_endpgm
 entry:
