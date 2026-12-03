@@ -313,7 +313,8 @@ protected:
           HWEvents::ASYNC_WRITE | HWEvents::ASYNC_READ,
           HWEvents::TENSOR_ACCESS,
           HWEvents::VGPR_CSMACC_READ | HWEvents::VGPR_DPMACC_READ |
-              HWEvents::VGPR_TRANS_READ | HWEvents::VGPR_XDL_READ,
+              HWEvents::VGPR_TRANS_READ | HWEvents::VGPR_XDL_READ |
+              HWEvents::VA_VDST_UNORDERED_READ,
           HWEvents::VGPR_CSMACC_WRITE | HWEvents::VGPR_DPMACC_WRITE |
               HWEvents::VGPR_TRANS_WRITE | HWEvents::VGPR_XDL_WRITE,
           HWEvents::VGPR_LDS_READ | HWEvents::VGPR_FLAT_READ |
@@ -921,8 +922,9 @@ void WaitcntBrackets::updateByEvent(HWEvents E, MachineInstr &Inst) {
   if ((T == AMDGPU::VA_VDST_RD || T == AMDGPU::VA_VDST_WR) &&
       AMDGPU::getHasMatrixScale(Inst.getOpcode()) &&
       Context->ST.hasVOP3PX2IncrementsVaVdstTwice()) {
-    // V_WMMA_SCALE instructions use VOP3PX2 encoding. Hardware treats this as
-    // two VOP3P instructions and increments VA_VDST twice.
+    // The LD_SCALE half of a scaled WMMA can decrement VA_VDST before an
+    // older VALU completes, even when all pending VALUs are XDL instructions.
+    PendingEvents |= HWEvents::VA_VDST_UNORDERED_READ;
     Increment = 2;
   }
   unsigned CurrScore = UB + Increment;
@@ -1704,6 +1706,11 @@ bool WaitcntBrackets::counterOutOfOrder(AMDGPU::InstCounterType T) const {
 
     return Events.size() > 1;
   }
+
+  // A pending LD_SCALE decrements the shared VA_VDST counter out of order.
+  if ((T == AMDGPU::VA_VDST_RD || T == AMDGPU::VA_VDST_WR) &&
+      hasPendingEvent(HWEvents::VA_VDST_UNORDERED_READ))
+    return true;
 
   return hasMixedPendingEvents(T);
 }
