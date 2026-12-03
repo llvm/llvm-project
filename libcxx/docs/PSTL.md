@@ -122,5 +122,5 @@ The following table shows which algorithms can run in parallel if the
 | std::uninitialized_move_n | ✅ |
 | std::uninitialized_value_construct | ✅ |
 | std::uninitialized_value_construct_n | ✅ |
-| std::unique | Planned |
+| std::unique | ❌ |
 | std::unique_copy | Planned |
