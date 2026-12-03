@@ -7417,8 +7417,10 @@ static SDValue performBITCASTCombine(SDNode *N, SelectionDAG &DAG,
 
 // OP(bitcast(shl(splat(1), y)), x) -> bitcast(OP(shl(splat(1), y), bitcast(x)))
 // for OP in {or, xor}. Perform the bitwise operation in the element type of
-// the shift so that it can be selected as [x]vbitset.{b/h/w/d} or
-// [x]vbitrev.{b/h/w/d}.
+// the shift so that it can be selected as [x]vbitset.{b/h/w} or
+// [x]vbitrev.{b/h/w}. Only fold when the shift's element type is strictly
+// narrower than that of OP; otherwise OP of two bitcasted shifts with different
+// element types would be folded back and forth forever.
 static SDValue combineVectorBitOpOfBitcastShl(SDNode *N, SelectionDAG &DAG) {
   EVT VT = N->getValueType(0);
   const TargetLowering &TLI = DAG.getTargetLoweringInfo();
@@ -7434,8 +7436,8 @@ static SDValue combineVectorBitOpOfBitcastShl(SDNode *N, SelectionDAG &DAG) {
     EVT ShlVT = Shl.getValueType();
     APInt SplatVal;
     if (Shl.getOpcode() == ISD::SHL && ShlVT.isVector() && ShlVT.isInteger() &&
-        ShlVT != VT && ShlVT.getSizeInBits() == VT.getSizeInBits() &&
-        TLI.isTypeLegal(ShlVT) &&
+        ShlVT.getScalarSizeInBits() < VT.getScalarSizeInBits() &&
+        ShlVT.getSizeInBits() == VT.getSizeInBits() && TLI.isTypeLegal(ShlVT) &&
         ISD::isConstantSplatVector(Shl.getOperand(0), SplatVal) &&
         SplatVal.isOne()) {
       SDLoc DL(N);
