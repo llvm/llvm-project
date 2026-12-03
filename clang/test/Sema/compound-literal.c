@@ -55,8 +55,7 @@ void vla(int n) {
   (void)(int[size]){1,2,3,4,5}; // expected-error {{compound literal cannot be of variable-length array type}}
 }
 
-// Compound literal doesn't need a constant expression inside a initializer-list if it is already inside a function 
-// see: https://github.com/llvm/llvm-project/issues/87867
+// GH87867
 int foo(int *a, int b) {
     return 0;
 }
@@ -73,7 +72,7 @@ void inside_a_func(void){
     }){0};
 }
 
-// see: https://github.com/llvm/llvm-project/issues/143613
+// GH143613
 #define bitcast(type, value) \
     (((union{ __typeof__(value) src; type dst; }){ (value) }).dst)
 
@@ -88,7 +87,7 @@ int gh143613_test(void)
     return 0;
 }
 
-// see: https://github.com/llvm/llvm-project/issues/25689
+// GH25689
 extern void *blah(void *arg);
 
 const void *test2(const void *arg)
