@@ -126,8 +126,7 @@ define ptr @load_byte_bitcast_ptr_keep(ptr %x, ptr %y) {
 
 define b64 @load_ptr_bitcast_byte(ptr %x) {
 ; CHECK-LABEL: @load_ptr_bitcast_byte(
-; CHECK-NEXT:    [[B:%.*]] = load ptr, ptr [[X:%.*]], align 8
-; CHECK-NEXT:    [[C:%.*]] = bitcast ptr [[B]] to b64
+; CHECK-NEXT:    [[C:%.*]] = load b64, ptr [[X:%.*]], align 8
 ; CHECK-NEXT:    ret b64 [[C]]
 ;
   %b = load ptr, ptr %x
