@@ -171,6 +171,8 @@ checkSupportedMaskedTransferUnrolling(TransferOpTy xferOp,
 /// Return true if a non-trailing vector dim is scalable, or if the target
 /// shape would split the scalable trailing vector dim. Scalable dims must
 /// remain whole because tile offsets are static.
+/// TODO: Splitting the trailing scalable dim could be supported with
+/// `vector.scalable.extract` and `vector.scalable.insert`.
 static bool hasUnsupportedScalableDims(VectorType vectorType,
                                        ArrayRef<int64_t> targetShape) {
   ArrayRef<bool> scalableDims = vectorType.getScalableDims();
