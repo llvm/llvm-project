@@ -281,7 +281,6 @@ private:
   static constexpr unsigned BitsPerEntry = 2;
   static constexpr unsigned BitsPerMode = 4;
   static constexpr unsigned ModeMask = (1 << BitsPerMode) - 1;
-  static constexpr unsigned F16ModePresent = 1u << (3 * BitsPerMode);
 
 public:
   DenormalMode DefaultMode;
@@ -307,24 +306,17 @@ public:
 
   constexpr uint32_t toIntValue() const {
     assert(DefaultMode.isValid() && F32Mode.isValid() && F16Mode.isValid());
-    uint32_t Data =
-        DefaultMode.toIntValue() | (F32Mode.toIntValue() << BitsPerMode);
-
-    // A presence bit distinguishes an IEEE half override from old bitcode,
-    // where half inherits the default mode. Preserve the old encoding when
-    // there is no override.
-    if (F16Mode != DefaultMode)
-      Data |= F16ModePresent | (F16Mode.toIntValue() << (2 * BitsPerMode));
-    assert(isUInt<13>(Data));
+    uint32_t Data = DefaultMode.toIntValue() |
+                    (F32Mode.toIntValue() << BitsPerMode) |
+                    (F16Mode.toIntValue() << (2 * BitsPerMode));
+    assert(isUInt<12>(Data));
     return Data;
   }
 
   static constexpr DenormalFPEnv createFromIntValue(uint32_t Data) {
     return {DenormalMode::createFromIntValue(Data),
             DenormalMode::createFromIntValue(Data >> BitsPerMode),
-            Data & F16ModePresent
-                ? DenormalMode::createFromIntValue(Data >> (2 * BitsPerMode))
-                : DenormalMode::getInvalid()};
+            DenormalMode::createFromIntValue(Data >> (2 * BitsPerMode))};
   }
 
   constexpr bool operator==(DenormalFPEnv Other) const {

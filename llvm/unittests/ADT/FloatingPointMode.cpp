@@ -19,15 +19,12 @@ static constexpr FPClassTest OrderedGreaterThanZeroMask =
     fcPosSubnormal | fcPosNormal | fcPosInf;
 
 TEST(FloatingPointModeTest, DenormalFPEnvHalfEncoding) {
-  // All old encodings must continue to give half the default mode.
-  for (unsigned Data = 0; Data != 256; ++Data) {
+  for (unsigned Data = 0; Data != 4096; ++Data) {
     DenormalFPEnv Env = DenormalFPEnv::createFromIntValue(Data);
-    EXPECT_EQ(Env.F16Mode, Env.DefaultMode);
+    EXPECT_EQ(Env.DefaultMode.toIntValue(), Data & 0xF);
+    EXPECT_EQ(Env.F32Mode.toIntValue(), (Data >> 4) & 0xF);
+    EXPECT_EQ(Env.F16Mode.toIntValue(), Data >> 8);
     EXPECT_EQ(Env.toIntValue(), Data);
-    for (unsigned Half = 0; Half != 16; ++Half) {
-      Env.F16Mode = DenormalMode::createFromIntValue(Half);
-      EXPECT_EQ(DenormalFPEnv::createFromIntValue(Env.toIntValue()), Env);
-    }
   }
 }
 

@@ -8,13 +8,16 @@
 
 #include "BitReaderTestCode.h"
 #include "llvm/ADT/DenseMapInfo.h"
+#include "llvm/ADT/FloatingPointMode.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/AsmParser/Parser.h"
 #include "llvm/Bitcode/BitcodeReader.h"
 #include "llvm/Bitcode/BitcodeWriter.h"
+#include "llvm/IR/Attributes.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/DebugProgramInstruction.h"
+#include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/InstIterator.h"
 #include "llvm/IR/InstrTypes.h"
@@ -67,6 +70,33 @@ static std::unique_ptr<Module> getLazyModuleFromAssembly(LLVMContext &Context,
   if (!ModuleOrErr)
     report_fatal_error("Could not parse bitcode module");
   return std::move(ModuleOrErr.get());
+}
+
+TEST(BitReaderTest, DenormalFPEnvHalfRoundTrip) {
+  LLVMContext Context;
+  auto M = std::make_unique<Module>("test", Context);
+  auto *FnTy = FunctionType::get(Type::getVoidTy(Context), false);
+  // Exercise every default, float and half input/output mode combination.
+  for (unsigned Data = 0; Data != 4096; ++Data) {
+    auto *F = Function::Create(FnTy, GlobalValue::ExternalLinkage,
+                               "f" + std::to_string(Data), *M);
+    F->addFnAttrs(AttrBuilder(Context).addDenormalFPEnvAttr(
+        DenormalFPEnv::createFromIntValue(Data)));
+  }
+
+  SmallString<1024> Buffer;
+  writeModuleToBuffer(std::move(M), Buffer);
+  LLVMContext RoundTripContext;
+  auto RoundTrip =
+      parseBitcodeFile(MemoryBufferRef(Buffer, "test"), RoundTripContext);
+  ASSERT_TRUE(!!RoundTrip) << toString(RoundTrip.takeError());
+  for (unsigned Data = 0; Data != 4096; ++Data) {
+    SCOPED_TRACE(Data);
+    Function *F = (*RoundTrip)->getFunction("f" + std::to_string(Data));
+    ASSERT_NE(F, nullptr);
+    EXPECT_EQ(F->getFnAttribute(Attribute::DenormalFPEnv).getDenormalFPEnv(),
+              DenormalFPEnv::createFromIntValue(Data));
+  }
 }
 
 // Tests that lazy evaluation can parse functions out of order.
