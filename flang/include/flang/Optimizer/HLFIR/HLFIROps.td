@@ -1170,12 +1170,10 @@ def hlfir_YieldElementOp : hlfir_Op<"yield_element", [Terminator,
     value with fir.load for trivial types, or hlfir.as_expr otherwise.
   }];
 
-  let arguments = (ins AnyType:$element_value);
+  let arguments = (ins AnyFortranValue:$element_value);
   let regions = (region MaxSizedRegion<1>:$cleanup);
 
   let assemblyFormat = "$element_value attr-dict `:` type($element_value) custom<YieldOpCleanup>($cleanup)";
-
-  let hasVerifier = 1;
 }
 
 def hlfir_ApplyOp : hlfir_Op<"apply", [NoMemoryEffect, AttrSizedOperandSegments]> {

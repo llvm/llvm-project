@@ -1,7 +1,8 @@
 // Test code generation of hlfir.where when an inlined hlfir.elemental yields
 // an hlfir.as_expr copy of a variable element (e.g. the element of a vector
-// subscripted designator).
-// RUN: fir-opt %s --lower-hlfir-ordered-assignments | FileCheck %s
+// subscripted designator), and the removal of this copy by
+// lower-hlfir-intrinsics when the variable can be assigned directly.
+// RUN: fir-opt %s --lower-hlfir-ordered-assignments --lower-hlfir-intrinsics | FileCheck %s
 
 // where (msk) de = dd(idx)
 func.func @derived_assign(%arg0: !fir.ref<!fir.array<3x!fir.type<t{v:i32}>>>, %arg1: !fir.ref<!fir.array<3x!fir.type<t{v:i32}>>>, %arg2: !fir.ref<!fir.array<3xi64>>, %arg3: !fir.ref<!fir.array<3x!fir.logical<4>>>) {
@@ -95,10 +96,9 @@ func.func @derived_parens(%arg0: !fir.ref<!fir.array<3x!fir.type<t{v:i32}>>>, %a
 // CHECK-NEXT:          hlfir.destroy %[[VAL]] : !hlfir.expr<!fir.type<t{v:i32}>>
 // CHECK-NOT:       hlfir.destroy %{{.*}} : !hlfir.expr<3x
 
-// The hlfir.as_expr copy is kept if any operation follows it in the elemental
-// body, since such operations (e.g. clean-ups) could modify or end the lifetime
-// of the copied variable before the assignment.
-func.func @derived_op_after_as_expr(%arg0: !fir.ref<!fir.array<3x!fir.type<t{v:i32}>>>, %arg1: !fir.ref<!fir.array<3x!fir.type<t{v:i32}>>>, %arg2: !fir.ref<!fir.array<3xi64>>, %arg3: !fir.ref<!fir.array<3x!fir.logical<4>>>) {
+// A read of memory between the hlfir.as_expr and the assignment does not
+// prevent assigning from the variable directly.
+func.func @derived_read_after_as_expr(%arg0: !fir.ref<!fir.array<3x!fir.type<t{v:i32}>>>, %arg1: !fir.ref<!fir.array<3x!fir.type<t{v:i32}>>>, %arg2: !fir.ref<!fir.array<3xi64>>, %arg3: !fir.ref<!fir.array<3x!fir.logical<4>>>) {
   %c3 = arith.constant 3 : index
   %0 = fir.shape %c3 : (index) -> !fir.shape<1>
   %dd:2 = hlfir.declare %arg0(%0) uniq_name("dd") : (!fir.ref<!fir.array<3x!fir.type<t{v:i32}>>>, !fir.shape<1>) -> (!fir.ref<!fir.array<3x!fir.type<t{v:i32}>>>, !fir.ref<!fir.array<3x!fir.type<t{v:i32}>>>)
@@ -129,13 +129,58 @@ func.func @derived_op_after_as_expr(%arg0: !fir.ref<!fir.array<3x!fir.type<t{v:i
   }
   return
 }
-// CHECK-LABEL:   func.func @derived_op_after_as_expr(
+// CHECK-LABEL:   func.func @derived_read_after_as_expr(
 // CHECK-NOT:       hlfir.elemental
 // CHECK:           fir.do_loop %[[I:.*]] =
 // CHECK:             fir.if
 // CHECK:               %[[ELT:.*]] = hlfir.designate %{{.*}} (%{{.*}})  : (!fir.ref<!fir.array<3x!fir.type<t{v:i32}>>>, i64) -> !fir.ref<!fir.type<t{v:i32}>>
-// CHECK:               %[[VAL:.*]] = hlfir.as_expr %[[ELT]] : (!fir.ref<!fir.type<t{v:i32}>>) -> !hlfir.expr<!fir.type<t{v:i32}>>
-// CHECK:               fir.load
+// CHECK-NOT:           hlfir.as_expr
 // CHECK:               %[[LHS:.*]] = hlfir.designate %{{.*}} (%[[I]])  : (!fir.ref<!fir.array<3x!fir.type<t{v:i32}>>>, index) -> !fir.ref<!fir.type<t{v:i32}>>
-// CHECK:               hlfir.assign %[[VAL]] to %[[LHS]] : !hlfir.expr<!fir.type<t{v:i32}>>, !fir.ref<!fir.type<t{v:i32}>>
-// CHECK-NEXT:          hlfir.destroy %[[VAL]] : !hlfir.expr<!fir.type<t{v:i32}>>
+// CHECK:               hlfir.assign %[[ELT]] to %[[LHS]] : !fir.ref<!fir.type<t{v:i32}>>, !fir.ref<!fir.type<t{v:i32}>>
+// CHECK-NOT:           hlfir.destroy %{{.*}} : !hlfir.expr<!fir.type<t{v:i32}>>
+
+// The hlfir.as_expr copy is kept when the variable may be modified before the
+// assignment, here by the evaluation of the left-hand side.
+func.func @lhs_modifies_copied_variable(%out: !fir.ref<!fir.array<1x!fir.char<1>>>, %mask: !fir.ref<!fir.array<1x!fir.logical<4>>>) {
+  %one = arith.constant 1 : index
+  %s = fir.shape %one : (index) -> !fir.shape<1>
+  %tmp = fir.alloca !fir.char<1>
+  %a = fir.string_lit "A"(1) : !fir.char<1>
+  %b = fir.string_lit "B"(1) : !fir.char<1>
+  %dst:2 = hlfir.declare %out(%s) typeparams %one uniq_name("out") : (!fir.ref<!fir.array<1x!fir.char<1>>>, !fir.shape<1>, index) -> (!fir.ref<!fir.array<1x!fir.char<1>>>, !fir.ref<!fir.array<1x!fir.char<1>>>)
+  %msk:2 = hlfir.declare %mask(%s) uniq_name("mask") : (!fir.ref<!fir.array<1x!fir.logical<4>>>, !fir.shape<1>) -> (!fir.ref<!fir.array<1x!fir.logical<4>>>, !fir.ref<!fir.array<1x!fir.logical<4>>>)
+  hlfir.forall lb {
+    hlfir.yield %one : index
+  } ub {
+    hlfir.yield %one : index
+  } (%once: index) {
+    hlfir.where {
+      hlfir.yield %msk#0 : !fir.ref<!fir.array<1x!fir.logical<4>>>
+    } do {
+      hlfir.region_assign {
+        %v = hlfir.elemental %s typeparams %one : (!fir.shape<1>, index) -> !hlfir.expr<1x!fir.char<1>> {
+        ^bb0(%i: index):
+          fir.store %a to %tmp : !fir.ref<!fir.char<1>>
+          %x = hlfir.as_expr %tmp : (!fir.ref<!fir.char<1>>) -> !hlfir.expr<!fir.char<1>>
+          hlfir.yield_element %x : !hlfir.expr<!fir.char<1>> cleanup {
+            hlfir.destroy %x : !hlfir.expr<!fir.char<1>>
+          }
+        }
+        hlfir.yield %v : !hlfir.expr<1x!fir.char<1>> cleanup {
+          hlfir.destroy %v : !hlfir.expr<1x!fir.char<1>>
+        }
+      } to {
+        fir.store %b to %tmp : !fir.ref<!fir.char<1>>
+        hlfir.yield %dst#0 : !fir.ref<!fir.array<1x!fir.char<1>>>
+      }
+    }
+  }
+  return
+}
+// CHECK-LABEL:   func.func @lhs_modifies_copied_variable(
+// CHECK:           %[[TMP:.*]] = fir.alloca !fir.char<1>
+// CHECK:           fir.store %{{.*}} to %[[TMP]] : !fir.ref<!fir.char<1>>
+// CHECK:           %[[COPY:.*]] = hlfir.as_expr %[[TMP]] : (!fir.ref<!fir.char<1>>) -> !hlfir.expr<!fir.char<1>>
+// CHECK:           fir.store %{{.*}} to %[[TMP]] : !fir.ref<!fir.char<1>>
+// CHECK:           hlfir.assign %[[COPY]] to %{{.*}} : !hlfir.expr<!fir.char<1>>, !fir.ref<!fir.char<1>>
+// CHECK:           hlfir.destroy %[[COPY]] : !hlfir.expr<!fir.char<1>>
