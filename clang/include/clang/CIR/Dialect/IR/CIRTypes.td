@@ -1152,6 +1152,23 @@ def CIR_StructType : CIR_Type<"Struct", "struct", [
     void complete(llvm::ArrayRef<mlir::Type> members, bool packed,
                   llvm::ArrayRef<cir::RecordMemberKind> memberKinds);
 
+    /// Like complete(), but reports an invalid body, or one that differs from
+    /// the body this struct already has, through \p emitError instead of
+    /// asserting. For bodies that come from untrusted input.
+    llvm::LogicalResult
+    completeChecked(llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
+                    llvm::ArrayRef<mlir::Type> members, bool packed,
+                    llvm::ArrayRef<cir::RecordMemberKind> memberKinds);
+
+    // The completion shared with the other record kind needs mutate().
+    template <typename RecordTy>
+    friend llvm::LogicalResult
+    completeRecord(RecordTy record,
+                   llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
+                   llvm::ArrayRef<mlir::Type> members, bool packed,
+                   mlir::Type padding,
+                   llvm::ArrayRef<cir::RecordMemberKind> memberKinds);
+
     /// Whether any member is marked pad.
     bool getPadded() const;
 
@@ -1330,6 +1347,24 @@ def CIR_UnionType : CIR_Type<"Union", "union", [
     void complete(llvm::ArrayRef<mlir::Type> members, bool packed,
                   mlir::Type padding,
                   llvm::ArrayRef<cir::RecordMemberKind> memberKinds);
+
+    /// Like complete(), but reports an invalid body, or one that differs from
+    /// the body this union already has, through \p emitError instead of
+    /// asserting. For bodies that come from untrusted input.
+    llvm::LogicalResult
+    completeChecked(llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
+                    llvm::ArrayRef<mlir::Type> members, bool packed,
+                    mlir::Type padding,
+                    llvm::ArrayRef<cir::RecordMemberKind> memberKinds);
+
+    // The completion shared with the other record kind needs mutate().
+    template <typename RecordTy>
+    friend llvm::LogicalResult
+    completeRecord(RecordTy record,
+                   llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
+                   llvm::ArrayRef<mlir::Type> members, bool packed,
+                   mlir::Type padding,
+                   llvm::ArrayRef<cir::RecordMemberKind> memberKinds);
 
     uint64_t getElementOffset(const mlir::DataLayout &, unsigned) const {
       return 0;

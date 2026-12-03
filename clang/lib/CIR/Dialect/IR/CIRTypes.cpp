@@ -413,17 +413,56 @@ void StructType::removeABIConversionNamePrefix() {
         recordName.getType());
 }
 
+namespace cir {
+/// Completes a named struct or union. \p padding is only used by unions.
+template <typename RecordTy>
+LogicalResult completeRecord(RecordTy record,
+                             function_ref<mlir::InFlightDiagnostic()> emitError,
+                             ArrayRef<Type> members, bool packed, Type padding,
+                             ArrayRef<RecordMemberKind> memberKinds) {
+  mlir::StringAttr name = record.getName();
+  assert(name && "anonymous records are complete when built");
+  // mutate() bypasses the verifier, so check what get() would have checked.
+  LogicalResult mutated = failure();
+  if constexpr (std::is_same_v<RecordTy, StructType>) {
+    assert(!padding && "structs have no padding member");
+    if (failed(StructType::verifyInvariants(emitError, members, name,
+                                            /*incomplete=*/false, packed,
+                                            memberKinds, record.isClass())))
+      return failure();
+    mutated = record.mutate(members, packed, memberKinds);
+  } else if constexpr (std::is_same_v<RecordTy, UnionType>) {
+    if (failed(UnionType::verifyInvariants(emitError, members, name,
+                                           /*incomplete=*/false, packed,
+                                           padding, memberKinds)))
+      return failure();
+    mutated = record.mutate(members, packed, padding, memberKinds);
+  } else {
+    static_assert(!std::is_same_v<RecordTy, RecordTy>,
+                  "completeRecord expects a StructType or a UnionType");
+  }
+  if (failed(mutated))
+    return emitError() << "record '" << name.getValue()
+                       << "' redefined with a different body";
+  return success();
+}
+} // namespace cir
+
 void StructType::complete(ArrayRef<Type> members, bool packed,
                           ArrayRef<RecordMemberKind> memberKinds) {
   assert(!cir::MissingFeatures::astRecordDeclAttr());
-  // mutate() bypasses the verifier, so check what get() would have checked.
-  assert(
-      succeeded(verifyInvariants(
+  if (failed(completeChecked(
           mlir::detail::getDefaultDiagnosticEmitFn(getContext()), members,
-          getName(), /*incomplete=*/false, packed, memberKinds, isClass())) &&
-      "invalid struct completion");
-  if (mutate(members, packed, memberKinds).failed())
-    llvm_unreachable("failed to complete struct");
+          packed, memberKinds)))
+    llvm_unreachable("invalid struct completion");
+}
+
+LogicalResult
+StructType::completeChecked(function_ref<mlir::InFlightDiagnostic()> emitError,
+                            ArrayRef<Type> members, bool packed,
+                            ArrayRef<RecordMemberKind> memberKinds) {
+  return completeRecord(*this, emitError, members, packed, /*padding=*/Type(),
+                        memberKinds);
 }
 
 bool StructType::isLayoutIdentical(const StructType &other) {
@@ -615,13 +654,17 @@ void UnionType::complete(ArrayRef<Type> members, bool packed,
                          mlir::Type padding,
                          ArrayRef<RecordMemberKind> memberKinds) {
   assert(!cir::MissingFeatures::astRecordDeclAttr());
-  // mutate() bypasses the verifier, so check what get() would have checked.
-  assert(succeeded(verifyInvariants(
-             mlir::detail::getDefaultDiagnosticEmitFn(getContext()), members,
-             getName(), /*incomplete=*/false, packed, padding, memberKinds)) &&
-         "invalid union completion");
-  if (mutate(members, packed, padding, memberKinds).failed())
-    llvm_unreachable("failed to complete union");
+  if (failed(completeChecked(
+          mlir::detail::getDefaultDiagnosticEmitFn(getContext()), members,
+          packed, padding, memberKinds)))
+    llvm_unreachable("invalid union completion");
+}
+
+LogicalResult UnionType::completeChecked(
+    function_ref<mlir::InFlightDiagnostic()> emitError, ArrayRef<Type> members,
+    bool packed, mlir::Type padding, ArrayRef<RecordMemberKind> memberKinds) {
+  return completeRecord(*this, emitError, members, packed, padding,
+                        memberKinds);
 }
 
 mlir::Type
