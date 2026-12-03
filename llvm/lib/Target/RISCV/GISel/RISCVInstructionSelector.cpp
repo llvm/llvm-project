@@ -103,6 +103,7 @@ private:
   bool selectIntrinsicWithSideEffects(MachineInstr &I) const;
   bool selectIntrinsic(MachineInstr &I) const;
   bool selectExtractSubvector(MachineInstr &MI) const;
+  bool selectSplatVector(MachineInstr &MI);
   bool selectInsertSubVector(MachineInstr &I) const;
   ComplexRendererFns selectShiftMask(MachineOperand &Root,
                                      unsigned ShiftWidth) const;
@@ -143,6 +144,12 @@ private:
   template <unsigned Bits>
   ComplexRendererFns selectZExtBits(MachineOperand &Root) const {
     return selectZExtBits(Root, Bits);
+  }
+
+  ComplexRendererFns selectRVVSimm5(MachineOperand &Root, unsigned Width) const;
+  template <unsigned Width>
+  ComplexRendererFns selectRVVSimm5(MachineOperand &Root) const {
+    return selectRVVSimm5(Root, Width);
   }
 
   ComplexRendererFns selectSHXADDOp(MachineOperand &Root, unsigned ShAmt) const;
@@ -419,6 +426,23 @@ RISCVInstructionSelector::selectZExtBits(MachineOperand &Root,
     return {{[=](MachineInstrBuilder &MIB) { MIB.add(Root); }}};
 
   return std::nullopt;
+}
+
+InstructionSelector::ComplexRendererFns
+RISCVInstructionSelector::selectRVVSimm5(MachineOperand &Root,
+                                         unsigned Width) const {
+  if (!Root.isReg())
+    return std::nullopt;
+
+  std::optional<int64_t> CstVal = getIConstantVRegSExtVal(Root.getReg(), *MRI);
+  if (!CstVal)
+    return std::nullopt;
+
+  int64_t ImmVal = SignExtend64(*CstVal, Width);
+  if (!isInt<5>(ImmVal))
+    return std::nullopt;
+
+  return {{[=](MachineInstrBuilder &MIB) { MIB.addImm(ImmVal); }}};
 }
 
 InstructionSelector::ComplexRendererFns
@@ -1204,6 +1228,35 @@ bool RISCVInstructionSelector::selectIntrinsic(MachineInstr &I) const {
   }
 }
 
+bool RISCVInstructionSelector::selectSplatVector(MachineInstr &MI) {
+  Register DstReg = MI.getOperand(0).getReg();
+  Register ScalarReg = MI.getOperand(1).getReg();
+
+  // Only integer splats for now. FP splats (scalar on FPRB) need vfmv.v.f.
+  if (RBI.getRegBank(ScalarReg, *MRI, TRI)->getID() != RISCV::GPRBRegBankID)
+    return false;
+
+  // Lower to G_VMV_V_X_VL with an undef passthru and VL = VLMAX, as
+  // RISCVDAGToDAGISel::PreprocessISelDAG does for SPLAT_VECTOR.
+  MachineIRBuilder MIB(MI);
+  LLT VecTy = MRI->getType(DstReg);
+  auto Passthru = MIB.buildUndef(VecTy);
+  MRI->setRegBank(Passthru.getReg(0), RBI.getRegBank(RISCV::VRBRegBankID));
+  auto VL = MIB.buildConstant(LLT::integer(STI.getXLen()), -1);
+  MRI->setRegBank(VL.getReg(0), RBI.getRegBank(RISCV::GPRBRegBankID));
+  auto Vmv =
+      MIB.buildInstr(RISCV::G_VMV_V_X_VL, {DstReg}, {Passthru, ScalarReg, VL});
+  MI.eraseFromParent();
+
+  // Select the splat while VL is still a G_CONSTANT, so renderVLOp turns it
+  // into VLMAX. The constant is then unused and can be removed.
+  if (!selectImpl(*Vmv.getInstr(), *CoverageInfo))
+    return false;
+  assert(MRI->use_nodbg_empty(VL.getReg(0)) && "Expected VL to become VLMAX");
+  VL->eraseFromParent();
+  return selectImplicitDef(*Passthru.getInstr());
+}
+
 bool RISCVInstructionSelector::selectExtractSubvector(MachineInstr &MI) const {
   assert(MI.getOpcode() == TargetOpcode::G_EXTRACT_SUBVECTOR);
 
@@ -1633,6 +1686,8 @@ bool RISCVInstructionSelector::select(MachineInstr &MI) {
     return selectIntrinsicWithSideEffects(MI);
   case TargetOpcode::G_INTRINSIC:
     return selectIntrinsic(MI);
+  case TargetOpcode::G_SPLAT_VECTOR:
+    return selectSplatVector(MI);
   case TargetOpcode::G_EXTRACT_SUBVECTOR:
     return selectExtractSubvector(MI);
   case TargetOpcode::G_INSERT_SUBVECTOR:
