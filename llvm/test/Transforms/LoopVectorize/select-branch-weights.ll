@@ -333,9 +333,11 @@ define i32 @logical_and_of_mask_and_condition(ptr noalias %src1, ptr noalias %sr
 ; VF1IC2:    br i1 [[TMP14]], label %[[PRED_LOAD_IF6:.*]], label %[[PRED_LOAD_CONTINUE7:.*]]
 ; VF1IC2:  [[PRED_LOAD_IF6]]:
 ; VF1IC2:  [[PRED_LOAD_CONTINUE7]]:
-; VF1IC2:    [[TMP23:%.*]] = select i1 [[TMP13]], i1 [[TMP21:%.*]], i1 false
-; VF1IC2:    [[TMP25:%.*]] = select i1 [[TMP14]], i1 [[TMP22:%.*]], i1 false
-; VF1IC2:    br i1 [[TMP27:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP12:![0-9]+]]
+; VF1IC2:    [[TMP23:%.*]] = select i1 [[TMP11]], i1 [[TMP21:%.*]], i1 false
+; VF1IC2:    [[TMP24:%.*]] = select i1 [[TMP12]], i1 [[TMP22:%.*]], i1 false
+; VF1IC2:    [[TMP25:%.*]] = select i1 [[TMP3]], i1 [[TMP23]], i1 false
+; VF1IC2:    [[TMP26:%.*]] = select i1 [[TMP4]], i1 [[TMP24]], i1 false
+; VF1IC2:    br i1 [[TMP29:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP12:![0-9]+]]
 ; VF1IC2:  [[MIDDLE_BLOCK]]:
 ; VF1IC2:    [[RDX_SELECT:%.*]] = select i1 [[TMP28:%.*]], i32 1, i32 0
 ; VF1IC2:  [[EXIT:.*:]]

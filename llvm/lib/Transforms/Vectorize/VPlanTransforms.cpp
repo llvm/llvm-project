@@ -1397,7 +1397,8 @@ static bool isAvailableAtEndOf(VPValue *V, const VPBasicBlock *VPBB) {
 
 namespace {
 /// Inserter for VPBuilderBase which appends all created VPSingleDefRecipes to a
-/// worklist, so they get combined as well.
+/// worklist, as well as operands to erased recipes, so they get combined as
+/// well.
 struct VPCombineInserter {
   using WorklistTy =
       SetVector<VPSingleDefRecipe *, SmallVector<VPSingleDefRecipe *, 256>>;
@@ -1412,8 +1413,7 @@ struct VPCombineInserter {
   void eraseRecipe(VPRecipeBase *R) {
     SmallVector<VPValue *> Ops(R->operands());
     R->eraseFromParent();
-    for (auto *Op : make_isa_range<VPSingleDefRecipe>(Ops))
-      Worklist.insert(Op);
+    Worklist.insert_range(make_isa_range<VPSingleDefRecipe>(Ops));
   }
 };
 
