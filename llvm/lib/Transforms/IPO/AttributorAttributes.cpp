@@ -602,11 +602,10 @@ static void followUsesInContext(AAType &AA, Attributor &A,
                                 const Instruction *CtxI,
                                 SetVector<const Use *> &Uses,
                                 StateType &State) {
-  auto EIt = Explorer.begin(CtxI), EEnd = Explorer.end(CtxI);
   for (unsigned u = 0; u < Uses.size(); ++u) {
     const Use *U = Uses[u];
     if (const Instruction *UserI = dyn_cast<Instruction>(U->getUser())) {
-      bool Found = Explorer.findInContextOf(UserI, EIt, EEnd);
+      bool Found = Explorer.isInContextOf(UserI, CtxI);
       if (Found && AA.followUseInMBEC(A, U, UserI, State))
         Uses.insert_range(llvm::make_pointer_range(UserI->uses()));
     }
@@ -625,6 +624,9 @@ static void followUsesInContext(AAType &AA, Attributor &A,
 template <class AAType, typename StateType = typename AAType::StateType>
 static void followUsesInMBEC(AAType &AA, Attributor &A, StateType &S,
                              Instruction &CtxI) {
+  if (!A.canUseBodyFor(AA.getIRPosition()))
+    return;
+
   const Value &Val = AA.getIRPosition().getAssociatedValue();
   if (isa<ConstantData>(Val))
     return;
@@ -683,7 +685,7 @@ static void followUsesInMBEC(AAType &AA, Attributor &A, StateType &S,
   //    }
   // }
 
-  Explorer->checkForAllContext(&CtxI, Pred);
+  Explorer->checkForAllTerminatorsInContext(&CtxI, Pred);
   for (const CondBrInst *Br : BrInsts) {
     StateType ParentState;
 
@@ -1266,17 +1268,14 @@ struct AAPointerInfoImpl
             QueryingAA, IRPosition::function(Scope), DepClassTy::OPTIONAL);
         if (FnReachabilityAA) {
           // Without going backwards in the call tree, can we reach the access
-          // from the least dominating write. Do not allow to pass the
-          // instruction itself either.
-          bool Inserted = ExclusionSet.insert(&I).second;
-
+          // from the least dominating write. No exclusion set is used: writes
+          // between the dominating write and the access do not hide the access,
+          // and the instruction itself may be in a cycle, so the access can
+          // happen after it and still be observed by a later execution of it.
           if (!FnReachabilityAA->instructionCanReach(
                   A, *LeastDominatingWriteInst,
-                  *Acc.getRemoteInst()->getFunction(), &ExclusionSet))
+                  *Acc.getRemoteInst()->getFunction()))
             WriteChecked = true;
-
-          if (Inserted)
-            ExclusionSet.erase(&I);
         }
       }
 
@@ -1754,8 +1753,8 @@ ChangeStatus AAPointerInfoFloating::updateImpl(Attributor &A) {
         if (auto *CmpI = dyn_cast<CmpInst>(LoadU.getUser())) {
           if (!CmpI->isEquality() || !CmpI->isTrueWhenEqual())
             continue;
-          for (const Use &CmpU : CmpI->uses()) {
-            if (auto *IntrI = dyn_cast<IntrinsicInst>(CmpU.getUser())) {
+          for (Instruction *CmpUser : CmpI->users()) {
+            if (auto *IntrI = dyn_cast<IntrinsicInst>(CmpUser)) {
               if (!IsValidAssume(*IntrI))
                 continue;
               int Idx = CmpI->getOperandUse(0) == LoadU;
@@ -1829,9 +1828,7 @@ ChangeStatus AAPointerInfoFloating::updateImpl(Attributor &A) {
     if (auto *CB = dyn_cast<CallBase>(Usr)) {
       if (CB->isLifetimeStartOrEnd())
         return true;
-      const auto *TLI =
-          A.getInfoCache().getTargetLibraryInfoForFunction(*CB->getFunction());
-      if (getFreedOperand(CB, TLI) == U)
+      if (getFreedOperand(CB) == U)
         return true;
       if (CB->isArgOperand(&U)) {
         unsigned ArgNo = CB->getArgOperandNo(&U);
@@ -2397,6 +2394,9 @@ bool AANonNull::isImpliedByIR(Attributor &A, const IRPosition &IRP,
     AttrKinds.push_back(Attribute::Dereferenceable);
   if (A.hasAttr(IRP, AttrKinds, IgnoreSubsumingPositions, Attribute::NonNull))
     return true;
+
+  if (!A.canUseBodyFor(IRP))
+    return false;
 
   DominatorTree *DT = nullptr;
   AssumptionCache *AC = nullptr;
@@ -4229,8 +4229,8 @@ struct AAIsDeadFloating : public AAIsDeadValueImpl {
         A.deleteAfterManifest(*I);
         for (size_t i = 0; i < AssumeOnlyInst.size(); ++i) {
           Instruction *AOI = AssumeOnlyInst[i];
-          for (auto *Usr : AOI->users())
-            AssumeOnlyInst.insert(cast<Instruction>(Usr));
+          for (Instruction *Usr : AOI->users())
+            AssumeOnlyInst.insert(Usr);
           A.deleteAfterManifest(*AOI);
         }
         return ChangeStatus::CHANGED;
@@ -6628,23 +6628,20 @@ struct AAHeapToStackFunction final : public AAHeapToStack {
   void initialize(Attributor &A) override {
     AAHeapToStack::initialize(A);
 
-    const Function *F = getAnchorScope();
-    const auto *TLI = A.getInfoCache().getTargetLibraryInfoForFunction(*F);
-
     auto AllocationIdentifierCB = [&](Instruction &I) {
       CallBase *CB = dyn_cast<CallBase>(&I);
       if (!CB)
         return true;
-      if (Value *FreedOp = getFreedOperand(CB, TLI)) {
+      if (Value *FreedOp = getFreedOperand(CB)) {
         DeallocationInfos[CB] = new (A.Allocator) DeallocationInfo{CB, FreedOp};
         return true;
       }
       // To do heap to stack, we need to know that the allocation itself is
       // removable once uses are rewritten, and that we can initialize the
       // alloca to the same pattern as the original allocation result.
-      if (isRemovableAlloc(CB, TLI)) {
+      if (isRemovableAlloc(CB)) {
         auto *I8Ty = Type::getInt8Ty(CB->getParent()->getContext());
-        if (nullptr != getInitialValueOfAllocation(CB, TLI, I8Ty)) {
+        if (nullptr != getInitialValueOfAllocation(CB, I8Ty)) {
           AllocationInfo *AI = new (A.Allocator) AllocationInfo{CB};
           AllocationInfos[CB] = AI;
           AI->IsGlobalizedLocal = isGlobalizedLocal(*CB);
@@ -6741,6 +6738,9 @@ struct AAHeapToStackFunction final : public AAHeapToStack {
 
       for (CallBase *FreeCall : AI.PotentialFreeCalls) {
         LLVM_DEBUG(dbgs() << "H2S: Removing free call: " << *FreeCall << "\n");
+        if (!FreeCall->use_empty())
+          A.changeAfterManifest(IRPosition::callsite_returned(*FreeCall),
+                                *getElidedFreeResult(FreeCall));
         A.deleteAfterManifest(*FreeCall);
         HasChanged = ChangeStatus::CHANGED;
       }
@@ -6779,7 +6779,7 @@ struct AAHeapToStackFunction final : public AAHeapToStack {
       Align Alignment(1);
       if (MaybeAlign RetAlign = AI.CB->getRetAlign())
         Alignment = std::max(Alignment, *RetAlign);
-      if (Value *Align = getAllocAlignment(AI.CB, TLI)) {
+      if (Value *Align = getAllocAlignment(AI.CB)) {
         std::optional<APInt> AlignmentAPI = getAPInt(A, *this, *Align);
         assert(AlignmentAPI && AlignmentAPI->getZExtValue() > 0 &&
                "Expected an alignment during manifest!");
@@ -6798,7 +6798,7 @@ struct AAHeapToStackFunction final : public AAHeapToStack {
             Alloca, AI.CB->getType(), "malloc_cast", AI.CB->getIterator());
 
       auto *I8Ty = Type::getInt8Ty(F->getContext());
-      auto *InitVal = getInitialValueOfAllocation(AI.CB, TLI, I8Ty);
+      auto *InitVal = getInitialValueOfAllocation(AI.CB, I8Ty);
       assert(InitVal &&
              "Must be able to materialize initial memory state of allocation");
 
@@ -6871,7 +6871,6 @@ struct AAHeapToStackFunction final : public AAHeapToStack {
 ChangeStatus AAHeapToStackFunction::updateImpl(Attributor &A) {
   ChangeStatus Changed = ChangeStatus::UNCHANGED;
   const Function *F = getAnchorScope();
-  const auto *TLI = A.getInfoCache().getTargetLibraryInfoForFunction(*F);
 
   const auto *LivenessAA =
       A.getAAFor<AAIsDead>(*this, IRPosition::function(*F), DepClassTy::NONE);
@@ -7005,7 +7004,7 @@ ChangeStatus AAHeapToStackFunction::updateImpl(Attributor &A) {
     // __kmpc_alloc_shared and __kmpc_free_shared are by construction matched.
     if (!AI.IsGlobalizedLocal) {
       Instruction *CtxI = isa<InvokeInst>(AI.CB) ? AI.CB : AI.CB->getNextNode();
-      if (!Explorer || !Explorer->findInContextOf(UniqueFree, CtxI)) {
+      if (!Explorer || !Explorer->isInContextOf(UniqueFree, CtxI)) {
         LLVM_DEBUG(dbgs() << "[H2S] unique free call might not be executed "
                              "with the allocation "
                           << *UniqueFree << "\n");
@@ -7111,7 +7110,7 @@ ChangeStatus AAHeapToStackFunction::updateImpl(Attributor &A) {
     if (AI.Status == AllocationInfo::INVALID)
       continue;
 
-    if (Value *Align = getAllocAlignment(AI.CB, TLI)) {
+    if (Value *Align = getAllocAlignment(AI.CB)) {
       std::optional<APInt> APAlign = getAPInt(A, *this, *Align);
       if (!APAlign) {
         // Can't generate an alloca which respects the required alignment
@@ -8418,6 +8417,13 @@ struct AAMemoryLocationImpl : public AAMemoryLocation {
     if (DeducedAttrs.size() != 1)
       return ChangeStatus::UNCHANGED;
     MemoryEffects ME = DeducedAttrs[0].getMemoryEffects();
+
+    // Clear conflicting writable attributes of the function arguments.
+    if (IRP.getPositionKind() == IRPosition::IRP_FUNCTION &&
+        !isModSet(ME.getModRef(IRMemLocation::ArgMem))) {
+      for (Argument &Arg : IRP.getAnchorScope()->args())
+        A.removeAttrs(IRPosition::argument(Arg), Attribute::Writable);
+    }
 
     return A.manifestAttrs(IRP, Attribute::getWithMemoryEffects(
                                     IRP.getAnchorValue().getContext(), ME));
@@ -10916,6 +10922,7 @@ struct AAPotentialValuesImpl : AAPotentialValues {
   virtual void addValue(Attributor &A, StateType &State, Value &V,
                         const Instruction *CtxI, AA::ValueScope S,
                         Function *AnchorScope) const {
+    assert(S != 0 && (S & ~AA::AnyScope) == 0 && "invalid value scope!");
 
     IRPosition ValIRP = IRPosition::value(V);
     if (auto *CB = dyn_cast_or_null<CallBase>(CtxI)) {
@@ -10972,6 +10979,9 @@ struct AAPotentialValuesImpl : AAPotentialValues {
     };
   };
 
+  /// Add the simplified values of \p IRP in scope \p S to our state. Return
+  /// false, and add nothing, if \p IRP could not be simplified or if it has
+  /// more than a few values.
   bool recurseForValue(Attributor &A, const IRPosition &IRP, AA::ValueScope S) {
     SmallMapVector<AA::ValueAndContext, int, 8> ValueScopeMap;
     for (auto CS : {AA::Intraprocedural, AA::Interprocedural}) {
@@ -10985,7 +10995,15 @@ struct AAPotentialValuesImpl : AAPotentialValues {
         return false;
 
       for (auto &It : Values)
-        ValueScopeMap[It] += CS;
+        ValueScopeMap[It] |= CS;
+
+      // Take at most seven value and context pairs. If there are more, the
+      // caller uses the value of IRP itself. Without a limit, the sets can grow
+      // with each step of a chain, and each step then needs one more fixpoint
+      // iteration. 7 is a magic number here, but it is sufficient for most
+      // cases.
+      if (ValueScopeMap.size() > 7)
+        return false;
     }
     for (auto &It : ValueScopeMap)
       addValue(A, getState(), *It.first.getValue(), It.first.getCtxI(),
@@ -11746,13 +11764,9 @@ struct AAPotentialValuesCallSiteReturned : AAPotentialValuesImpl {
 
     Function *Caller = CB->getCaller();
 
-    auto AddScope = [&](AA::ValueScope S) {
-      SmallVector<AA::ValueAndContext> Values;
-      if (!A.getAssumedSimplifiedValues(IRPosition::returned(*Callee), this,
-                                        Values, S, UsedAssumedInformation))
-        return false;
-
-      for (auto &It : Values) {
+    auto AddValues = [&](ArrayRef<AA::ValueAndContext> Values,
+                         AA::ValueScope S) {
+      for (const AA::ValueAndContext &It : Values) {
         Value *V = It.getValue();
         std::optional<Value *> CallerV = A.translateArgumentToCallSiteContent(
             V, *CB, *this, UsedAssumedInformation);
@@ -11767,16 +11781,43 @@ struct AAPotentialValuesCallSiteReturned : AAPotentialValuesImpl {
         }
         if (S == AA::Intraprocedural && !AA::isValidInScope(*V, Caller)) {
           giveUpOnIntraprocedural(A);
-          return true;
+          return;
         }
         addValue(A, getState(), *V, CB, S, getAnchorScope());
       }
-      return true;
     };
-    if (!AddScope(AA::Intraprocedural))
+
+    SmallVector<AA::ValueAndContext> Values;
+    if (!A.getAssumedSimplifiedValues(IRPosition::returned(*Callee), this,
+                                      Values, AA::Intraprocedural,
+                                      UsedAssumedInformation))
       return indicatePessimisticFixpoint();
-    if (!AddScope(AA::Interprocedural))
-      return indicatePessimisticFixpoint();
+    AddValues(Values, AA::Intraprocedural);
+
+    // If the callee returns only its arguments and constants, these values,
+    // translated to this call site, are also the interprocedural values of the
+    // call. The interprocedural values of the callee would add the values
+    // passed at all other call sites, which is imprecise and very expensive if
+    // the callee has many call sites. An empty set does not count, as the
+    // interprocedural values of the callee can be known before the
+    // intraprocedural ones.
+    bool OnlyArgsAndConstants =
+        !Values.empty() && all_of(Values, [&](const AA::ValueAndContext &VAC) {
+          const Value *V = VAC.getValue();
+          if (isa<Constant>(V))
+            return true;
+          const auto *Arg = dyn_cast<Argument>(V);
+          return Arg && Arg->getParent() == Callee;
+        });
+    if (!OnlyArgsAndConstants) {
+      Values.clear();
+      if (!A.getAssumedSimplifiedValues(IRPosition::returned(*Callee), this,
+                                        Values, AA::Interprocedural,
+                                        UsedAssumedInformation))
+        return indicatePessimisticFixpoint();
+    }
+    AddValues(Values, AA::Interprocedural);
+
     return (AssumedBefore == getAssumed()) ? ChangeStatus::UNCHANGED
                                            : ChangeStatus::CHANGED;
   }
@@ -12410,6 +12451,10 @@ struct AAIndirectCallInfoCallSite : public AAIndirectCallInfo {
     // Special handling for the single callee case.
     if (AllCalleesKnown && AssumedCallees.size() == 1) {
       auto *NewCallee = AssumedCallees.front();
+      if (!A.shouldSpecializeCallSiteForCallee(*this, *CB, *NewCallee,
+                                               /*NumAssumedCallees=*/1))
+        return ChangeStatus::UNCHANGED;
+
       if (isLegalToPromote(*CB, NewCallee)) {
         promoteCall(*CB, NewCallee, nullptr);
         NumIndirectCallsPromoted++;
@@ -12418,6 +12463,7 @@ struct AAIndirectCallInfoCallSite : public AAIndirectCallInfo {
       Instruction *NewCall =
           CallInst::Create(FunctionCallee(CSFT, NewCallee), CSArgs,
                            CB->getName(), CB->getIterator());
+      NewCall->setDebugLoc(CB->getDebugLoc());
       if (!CBIsVoid)
         A.changeAfterManifest(IRPosition::callsite_returned(*CB), *NewCall);
       A.deleteAfterManifest(*CB);
@@ -12473,6 +12519,7 @@ struct AAIndirectCallInfoCallSite : public AAIndirectCallInfo {
       } else {
         NewCall = CallInst::Create(FunctionCallee(CSFT, NewCallee), CSArgs,
                                    CB->getName(), ThenTI->getIterator());
+        NewCall->setDebugLoc(CB->getDebugLoc());
       }
       NewCalls.push_back({NewCall, RetBC});
     }

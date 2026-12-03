@@ -998,9 +998,8 @@ void X86AsmPrinter::LowerPATCHABLE_OP(const MachineInstr &MI,
 
   NoAutoPaddingScope NoPadScope(*OutStreamer);
 
-  auto NextMI = std::find_if(std::next(MI.getIterator()),
-                             MI.getParent()->end().getInstrIterator(),
-                             [](auto &II) { return !II.isMetaInstruction(); });
+  auto NextMI = skipMetaInstructionsForward(std::next(MI.getIterator()),
+                                            MI.getParent()->instr_end());
 
   SmallString<256> Code;
   unsigned MinSize = MI.getOperand(0).getImm();
@@ -2022,6 +2021,10 @@ static void addConstantComments(const MachineInstr *MI,
     CASE_ARITH_RM(PADDW)
     CASE_ARITH_RM(PADDD)
     CASE_ARITH_RM(PADDQ)
+    CASE_ARITH_RM(PSUBB)
+    CASE_ARITH_RM(PSUBW)
+    CASE_ARITH_RM(PSUBD)
+    CASE_ARITH_RM(PSUBQ)
     CASE_ARITH_RM(PMADDUBSW)
     CASE_ARITH_RM(PMADDWD)
     CASE_ARITH_RM(PMULDQ)
