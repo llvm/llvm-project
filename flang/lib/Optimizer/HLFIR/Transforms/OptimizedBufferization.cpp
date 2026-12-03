@@ -881,7 +881,8 @@ canHoistOpBefore(mlir::Operation *op, mlir::Operation *anchor,
       !mlir::isMemoryEffectFree(op))
     return {};
 
-  // Every operand must be available immediately before anchor.
+  // Every operand must be available immediately before anchor or hoistable to
+  // there.
   llvm::SmallSetVector<mlir::Operation *, 8> toHoist;
   for (mlir::Value operand : op->getOperands()) {
     if (!dominance.properlyDominates(operand, anchor)) {
@@ -986,8 +987,8 @@ llvm::LogicalResult TemporaryAssignBufferization::matchAndRewrite(
     //   %section = hlfir.designate %dest#0
     //   hlfir.assign %expr to %section
     //   hlfir.destroy %expr
-    // Hoisting the designate (and its operands) to directly before the alloc
-    // creating the temporary may allow this pattern to apply.
+    // Hoisting the designate (and its eligible operands) to directly before the
+    // alloc creating the temporary may allow this pattern to apply.
     auto destDesignate = assign.getLhs().getDefiningOp<hlfir::DesignateOp>();
     if (!destDesignate)
       return rewriter.notifyMatchFailure(
@@ -1021,8 +1022,9 @@ llvm::LogicalResult TemporaryAssignBufferization::matchAndRewrite(
     for (mlir::Operation *operation : opsToHoist)
       rewriter.moveOpBefore(operation, alloc);
   }
-  // To account for destination arrays which have non-default lower bounds we
-  // rebase their lower bounds to the default, matching the temporary.
+  // To account for destination arrays which have non-default lower bounds,
+  // create a view which rebases their lower bounds to the default, matching
+  // the temporary.
   mlir::Location loc = alloc.getLoc();
   fir::FirOpBuilder builder(rewriter, alloc.getOperation());
   builder.setInsertionPoint(alloc);
