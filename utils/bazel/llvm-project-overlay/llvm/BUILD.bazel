@@ -5540,7 +5540,7 @@ cc_library(
         "tools/llvm-mca/*.h",
         "tools/llvm-mca/Views/*.h",
     ]),
-    strip_include_prefix = "tools/llvm-mca",
+    includes = ["tools/llvm-mca"],
     deps = [
         ":MC",
         ":MCA",
