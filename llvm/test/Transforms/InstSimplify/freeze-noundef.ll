@@ -197,8 +197,7 @@ define i8 @assume_noundef(i8 %x) {
 define ptr @assume_dereferenceable(ptr %p) {
 ; CHECK-LABEL: @assume_dereferenceable(
 ; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "dereferenceable"(ptr [[P:%.*]], i64 4) ]
-; CHECK-NEXT:    [[P_FR:%.*]] = freeze ptr [[P]]
-; CHECK-NEXT:    ret ptr [[P_FR]]
+; CHECK-NEXT:    ret ptr [[P]]
 ;
   call void @llvm.assume(i1 true) [ "dereferenceable"(ptr %p, i64 4) ]
   %p.fr = freeze ptr %p
@@ -208,8 +207,7 @@ define ptr @assume_dereferenceable(ptr %p) {
 define ptr @assume_dereferenceable_zero(ptr %p) {
 ; CHECK-LABEL: @assume_dereferenceable_zero(
 ; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "dereferenceable"(ptr [[P:%.*]], i64 0) ]
-; CHECK-NEXT:    [[P_FR:%.*]] = freeze ptr [[P]]
-; CHECK-NEXT:    ret ptr [[P_FR]]
+; CHECK-NEXT:    ret ptr [[P]]
 ;
   call void @llvm.assume(i1 true) [ "dereferenceable"(ptr %p, i64 0) ]
   %p.fr = freeze ptr %p
@@ -219,8 +217,7 @@ define ptr @assume_dereferenceable_zero(ptr %p) {
 define ptr @assume_dereferenceable_or_null(ptr %p) {
 ; CHECK-LABEL: @assume_dereferenceable_or_null(
 ; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "dereferenceable_or_null"(ptr [[P:%.*]], i64 4) ]
-; CHECK-NEXT:    [[P_FR:%.*]] = freeze ptr [[P]]
-; CHECK-NEXT:    ret ptr [[P_FR]]
+; CHECK-NEXT:    ret ptr [[P]]
 ;
   call void @llvm.assume(i1 true) [ "dereferenceable_or_null"(ptr %p, i64 4) ]
   %p.fr = freeze ptr %p
