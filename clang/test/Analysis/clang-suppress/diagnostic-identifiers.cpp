@@ -219,3 +219,51 @@ int two_checkers_nested_suppressions() {
     return (clang_analyzer_warnIfReached(), *p); // no-warning
   }
 }
+
+// ============================================================================
+// Group K: Several attributes on the same statement that overlap or are
+// redundant.
+// ============================================================================
+
+int bare_then_named() {
+  int *p = 0;
+  [[clang::suppress]] [[clang::suppress("core.NullDereference")]]
+  return *p; // no-warning
+}
+
+int named_then_bare() {
+  int *p = 0;
+  [[clang::suppress("core.NullDereference")]] [[clang::suppress]]
+  return *p; // no-warning
+}
+
+int named_twice() {
+  int *p = 0;
+  [[clang::suppress("core.NullDereference")]]
+  [[clang::suppress("core.NullDereference")]]
+  return *p; // no-warning
+}
+
+int bare_twice() {
+  int *p = 0;
+  [[clang::suppress]] [[clang::suppress]]
+  return *p; // no-warning
+}
+
+int unrelated_then_matching() {
+  int *p = 0;
+  [[clang::suppress("core.DivideZero")]] [[clang::suppress("core")]]
+  return *p; // no-warning
+}
+
+int overlapping_package_and_checker() {
+  int *p = 0;
+  [[clang::suppress("core")]] [[clang::suppress("core.NullDereference")]]
+  return *p; // no-warning
+}
+
+int two_attributes_none_match() {
+  int *p = 0;
+  [[clang::suppress("core.DivideZero")]] [[clang::suppress("unix")]]
+  return *p; // expected-warning{{Dereference of null pointer}}
+}
