@@ -1781,6 +1781,15 @@ llvm::LogicalResult fir::CharConvertOp::verify() {
   return mlir::success();
 }
 
+void fir::CharConvertOp::getStoredValues(
+    llvm::SmallVectorImpl<fir::StoredValue> &stored) {
+  stored.push_back(
+      {{fir::StoredSourceKind::Operand | fir::StoredSourceKind::Contents,
+        &getFromMutable(),
+        {}},
+       {fir::StoreLocation{&getToMutable()}}});
+}
+
 //===----------------------------------------------------------------------===//
 // CmpOp
 //===----------------------------------------------------------------------===//
@@ -4539,6 +4548,12 @@ llvm::LogicalResult fir::SaveResultOp::verify() {
   return mlir::success();
 }
 
+void fir::SaveResultOp::getStoredValues(
+    llvm::SmallVectorImpl<fir::StoredValue> &stored) {
+  stored.push_back({{fir::StoredSourceKind::Operand, &getValueMutable(), {}},
+                    {fir::StoreLocation{&getMemrefMutable()}}});
+}
+
 //===----------------------------------------------------------------------===//
 // IntegralSwitchTerminator
 //===----------------------------------------------------------------------===//
@@ -5463,6 +5478,12 @@ void fir::StoreOp::getEffects(
   addVolatileMemoryEffects({getMemref().getType()}, effects);
 }
 
+void fir::StoreOp::getStoredValues(
+    llvm::SmallVectorImpl<fir::StoredValue> &stored) {
+  stored.push_back({{fir::StoredSourceKind::Operand, &getValueMutable(), {}},
+                    {fir::StoreLocation{&getMemrefMutable()}}});
+}
+
 //===----------------------------------------------------------------------===//
 // PrefetchOp
 //===----------------------------------------------------------------------===//
@@ -5572,6 +5593,15 @@ void fir::CopyOp::getEffects(
                        mlir::SideEffects::DefaultResource::get());
   addVolatileMemoryEffects({getDestination().getType(), getSource().getType()},
                            effects);
+}
+
+void fir::CopyOp::getStoredValues(
+    llvm::SmallVectorImpl<fir::StoredValue> &stored) {
+  stored.push_back(
+      {{fir::StoredSourceKind::Operand | fir::StoredSourceKind::Contents,
+        &getSourceMutable(),
+        {}},
+       {fir::StoreLocation{&getDestinationMutable()}}});
 }
 
 //===----------------------------------------------------------------------===//
