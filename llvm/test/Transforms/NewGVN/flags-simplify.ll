@@ -114,3 +114,64 @@ bb2:
   %c.2 = icmp ugt i32 %s1.2, %s2.2
   ret i1 %c.2
 }
+
+declare void @use(i32)
+
+; %s2 is congruent to %s1, whose nuw is dropped when it becomes the leader.
+; The nuw must not be used to prove that %s2 is a non-zero power of two: for
+; %x = 7, %y = 1, %s2 is 0 and the result is 256.
+define i32 @shl_nuw_pow2_and(i8 %x, i8 %y) {
+; CHECK-LABEL: @shl_nuw_pow2_and(
+; CHECK-NEXT:    [[O:%.*]] = shl i8 1, [[X:%.*]]
+; CHECK-NEXT:    [[S1:%.*]] = shl i8 [[O]], [[Y:%.*]]
+; CHECK-NEXT:    [[Z1:%.*]] = zext i8 [[S1]] to i32
+; CHECK-NEXT:    [[M1:%.*]] = add i32 [[Z1]], -1
+; CHECK-NEXT:    call void @use(i32 [[M1]])
+; CHECK-NEXT:    [[A2:%.*]] = and i32 [[M1]], 256
+; CHECK-NEXT:    ret i32 [[A2]]
+;
+  %o = shl i8 1, %x
+  %s1 = shl nuw i8 %o, %y
+  %z1 = zext i8 %s1 to i32
+  %m1 = add i32 %z1, -1
+  call void @use(i32 %m1)
+  %s2 = shl i8 %o, %y
+  %z2 = zext i8 %s2 to i32
+  %m2 = add i32 %z2, -1
+  %a2 = and i32 %m2, 256
+  ret i32 %a2
+}
+
+; The same fold is not done with a single member either, as NewGVN simplifies
+; without instruction flags.
+define i32 @shl_nuw_pow2_and_single(i8 %x, i8 %y) {
+; CHECK-LABEL: @shl_nuw_pow2_and_single(
+; CHECK-NEXT:    [[O:%.*]] = shl i8 1, [[X:%.*]]
+; CHECK-NEXT:    [[S:%.*]] = shl nuw i8 [[O]], [[Y:%.*]]
+; CHECK-NEXT:    [[Z:%.*]] = zext i8 [[S]] to i32
+; CHECK-NEXT:    [[M:%.*]] = add i32 [[Z]], -1
+; CHECK-NEXT:    [[A:%.*]] = and i32 [[M]], 256
+; CHECK-NEXT:    ret i32 [[A]]
+;
+  %o = shl i8 1, %x
+  %s = shl nuw i8 %o, %y
+  %z = zext i8 %s to i32
+  %m = add i32 %z, -1
+  %a = and i32 %m, 256
+  ret i32 %a
+}
+
+; No flags are needed to prove that %o is a non-zero power of two.
+define i32 @shl_one_pow2_and(i8 %x) {
+; CHECK-LABEL: @shl_one_pow2_and(
+; CHECK-NEXT:    [[O:%.*]] = shl i8 1, [[X:%.*]]
+; CHECK-NEXT:    [[Z:%.*]] = zext i8 [[O]] to i32
+; CHECK-NEXT:    [[M:%.*]] = add i32 [[Z]], -1
+; CHECK-NEXT:    ret i32 0
+;
+  %o = shl i8 1, %x
+  %z = zext i8 %o to i32
+  %m = add i32 %z, -1
+  %a = and i32 %m, 256
+  ret i32 %a
+}
