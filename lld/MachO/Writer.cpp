@@ -689,7 +689,7 @@ static void prepareSymbolRelocation(Symbol *sym, const InputSection *isec,
       in.stubs->addEntry(sym);
   } else if (relocAttrs.hasAttr(RelocAttrBits::GOT)) {
     if (relocAttrs.hasAttr(RelocAttrBits::POINTER) || needsBinding(sym)) {
-      if (usesAuthGot(isec))
+      if (usesAuthGot(*isec))
         in.authGot->addEntry(sym);
       else
         addNonLazyPointerEntry(sym);
@@ -777,7 +777,7 @@ void Writer::scanSymbols() {
         continue;
       if (defined->overridesWeakDef)
         addNonWeakDefinition(defined);
-      if (!defined->isAbsolute() && isCodeSection(defined->isec()))
+      if (!defined->isAbsolute() && isCodeSection(*defined->isec()))
         in.unwindInfo->addSymbol(defined);
     } else if (const auto *dysym = dyn_cast<DylibSymbol>(sym)) {
       // This branch intentionally doesn't check isLive().
@@ -806,7 +806,7 @@ void Writer::scanSymbols() {
           if (!defined->isLive())
             continue;
           if (!defined->isExternal() && !defined->isAbsolute() &&
-              isCodeSection(defined->isec()))
+              isCodeSection(*defined->isec()))
             in.unwindInfo->addSymbol(defined);
         }
       }
@@ -1001,7 +1001,7 @@ static void orderObjCStubsByCallerPriority(
   // priority lookup, but scan the original section's relocations.
   DenseMap<const Symbol *, int> stubPriority;
   for (const ConcatInputSection *isec : inputSections) {
-    if (!isCodeSection(isec))
+    if (!isCodeSection(*isec))
       continue;
     const auto *priorityIsec = cast<ConcatInputSection>(isec->canonical());
     if (priorityIsec->shouldOmitFromOutput())

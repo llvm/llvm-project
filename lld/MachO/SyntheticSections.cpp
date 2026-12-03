@@ -1363,7 +1363,7 @@ static std::vector<MachO::data_in_code_entry> collectDataInCodeEntries() {
     for (const Section *section : objFile->sections) {
       for (const Subsection &subsec : section->subsections) {
         const InputSection *isec = subsec.isec;
-        if (!isCodeSection(isec))
+        if (!isCodeSection(*isec))
           continue;
         if (cast<ConcatInputSection>(isec)->shouldOmitFromOutput())
           continue;
@@ -1600,7 +1600,7 @@ void SymtabSection::emitStabs() {
       symStab.value = defined->getVA();
     }
 
-    if (isCodeSection(isec)) {
+    if (isCodeSection(*isec)) {
       symStab.type = N_FUN;
       stabs.emplace_back(std::move(symStab));
       // For the end function marker in STABS, we need to use the size of the
