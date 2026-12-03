@@ -129,17 +129,6 @@ static DecodeStatus DecodeSingleRegister(MCInst &Inst,
   return MCDisassembler::Success;
 }
 
-// Must be in the anonymous namespace so it forms an overload set with the
-// 4-argument DecodeSPRegClassByHwMode emitted inside `namespace {` by TableGen.
-namespace {
-DecodeStatus DecodeSPRegClassByHwMode(MCInst &Inst,
-                                      const MCDisassembler *Decoder) {
-  bool IsY = Decoder->getSubtargetInfo().hasFeature(RISCV::FeatureStdExtY);
-  Inst.addOperand(MCOperand::createReg(IsY ? RISCV::X2_Y : RISCV::X2));
-  return MCDisassembler::Success;
-}
-} // namespace
-
 constexpr auto DecodeGPRRegisterClass =
     DecodeSimpleRegisterClass<RISCV::X0, 32, /*RVELimit=*/16>;
 constexpr auto DecodeYGPRRegisterClass =
@@ -666,10 +655,10 @@ static constexpr DecoderListEntry DecoderList16[]{
     {DecoderTableZcOverlap16,
      {},
      "ZcOverlap (16-bit Instructions overlapping with Zcf/Zcd)"},
-    // RVY instructions incompatible with Zcf/Zclsd (RV32) or Zcd/Zcm* (RV64)
-    {DecoderTableRVY16,
-     {},
-     "RVY (16-bit Instructions overlapping with Zcf/Zcd/Zc*)"},
+    // Zcy instructions incompatible with Zcf/Zclsd (RV32) or Zcd/Zcm* (RV64)
+    {DecoderTableZcy16,
+     {RISCV::FeatureStdExtZcy},
+     "Zcy (16-bit Instructions overlapping with Zcf/Zcd/Zc*)"},
 };
 
 DecodeStatus RISCVDisassembler::getInstruction16(MCInst &MI, uint64_t &Size,

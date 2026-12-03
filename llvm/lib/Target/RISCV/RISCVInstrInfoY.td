@@ -157,12 +157,12 @@ def SY : Store_rri<0b010, "sy", YGPR, opcode=OPC_RVY_A>,
 } // Predicates = [HasYInstructions]
 
 //
-// Compressed capability loads/stores using Zcf/Zcd encodings.
-// These only exist in RVY mode, not in RVI compatibility mode.
+// Zcy: Compressed capability loads/stores using Zcf/Zcd encodings.
+// These only exist in RVY capability pointer mode, not in RVI compatibility mode.
 //
-let Predicates = [HasStdExtZca, HasStdExtYCapMode, IsRV32] in {
-// DecoderNamespace needed since RVY32 reuses Zcf/Zclsd encodings
-let DecoderNamespace = "RVY" in {
+let Predicates = [HasStdExtZcy, HasStdExtYCapMode, IsRV32] in {
+// DecoderNamespace needed since Zcy on RV32Y reuses Zcf/Zclsd encodings
+let DecoderNamespace = "Zcy" in {
 def C_LY_RV32 : CLoad_ri<0b011, "c.ly", YGPRC, uimm8_lsb000>,
                 Sched<[/* TODO: WriteLDY, */ ReadMemBase]> {
   bits<8> imm;
@@ -183,7 +183,7 @@ def C_SYSP_RV32 : CStackStore<0b111, "c.sysp", YGPR, uimm9_lsb000>,
                   Sched<[/* TODO: WriteSTY, */ ReadStoreData, ReadMemBase]> {
   let Inst{9-7} = imm{8-6};
 }
-} // let DecoderNamespace = "RVY"
+} // let DecoderNamespace = "Zcy"
 
 def : CompressPat<(LY YGPRC:$rd, BasePtrC:$rs1, uimm8_lsb000:$imm),
                   (C_LY_RV32 YGPRC:$rd, BasePtrC:$rs1, uimm8_lsb000:$imm)>;
@@ -193,11 +193,11 @@ def : CompressPat<(LY YGPRNoX0:$rd, SPMem:$rs1, uimm9_lsb000:$imm),
                   (C_LYSP_RV32 YGPRNoX0:$rd, SPMem:$rs1, uimm9_lsb000:$imm)>;
 def : CompressPat<(SY YGPR:$rs2, SPMem:$rs1, uimm9_lsb000:$imm),
                   (C_SYSP_RV32 YGPR:$rs2, SPMem:$rs1, uimm9_lsb000:$imm)>;
-} // Predicates = [HasStdExtZca, HasStdExtYCapMode, IsRV32]
+} // Predicates = [HasStdExtZcy, HasStdExtYCapMode, IsRV32]
 
-let Predicates = [HasStdExtZca, HasStdExtYCapMode, IsRV64] in {
-// DecoderNamespace needed since RVY64 reuses Zcd/Zcm* encodings
-let DecoderNamespace = "RVY" in {
+let Predicates = [HasStdExtZcy, HasStdExtYCapMode, IsRV64] in {
+// DecoderNamespace needed since Zcy on RV64Y reuses Zcd encodings
+let DecoderNamespace = "Zcy" in {
 def C_LY_RV64 : CLoad_ri<0b001, "c.ly", YGPRC, uimm9_lsb0000>,
                 Sched<[/* TODO: WriteLDY, */ ReadMemBase]> {
   bits<9> imm;
@@ -220,7 +220,7 @@ def C_SYSP_RV64 : CStackStore<0b101, "c.sysp", YGPR, uimm10_lsb0000>,
                   Sched<[/* TODO: WriteSTY, */ ReadStoreData, ReadMemBase]> {
   let Inst{10-7} = imm{9-6};
 }
-} // let DecoderNamespace = "RVY"
+} // let DecoderNamespace = "Zcy"
 
 def : CompressPat<(LY YGPRC:$rd, BasePtrC:$rs1, uimm9_lsb0000:$imm),
                   (C_LY_RV64 YGPRC:$rd, BasePtrC:$rs1, uimm9_lsb0000:$imm)>;
@@ -230,7 +230,7 @@ def : CompressPat<(LY YGPRNoX0:$rd, SPMem:$rs1, uimm10_lsb0000:$imm),
                   (C_LYSP_RV64 YGPRNoX0:$rd, SPMem:$rs1, uimm10_lsb0000:$imm)>;
 def : CompressPat<(SY YGPR:$rs2, SPMem:$rs1, uimm10_lsb0000:$imm),
                   (C_SYSP_RV64 YGPR:$rs2, SPMem:$rs1, uimm10_lsb0000:$imm)>;
-} // Predicates = [HasStdExtZca, HasStdExtYCapMode, IsRV64]
+} // Predicates = [HasStdExtZcy, HasStdExtYCapMode, IsRV64]
 
 //===----------------------------------------------------------------------===//
 // Zyhybrid extension (Hybrid Extension for RVI Compatibility)

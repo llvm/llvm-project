@@ -1,4 +1,4 @@
-/// NOTE: Zclsd is incompatible with RVY32 since the double-width encodings are mapped to c.ly(sp)/c.sy(sp)
+/// NOTE: Zclsd is incompatible with Zcy on RV32Y since the double-width encodings are mapped to c.ly(sp)/c.sy(sp)
 // RUN: llvm-mc --triple=riscv32 --mattr=+c,+zcb,+experimental-y --verify=expected,rvy,rvy32 %s
 // RUN: llvm-mc --triple=riscv64 --mattr=+c,+zcb,+experimental-y --defsym=RV64=1 --verify=expected,rvy,rvy64,rv64 %s
 // RUN: llvm-mc --triple=riscv32 --mattr=+c,+zcb,+zclsd,+experimental-zyhybrid --verify=expected,compat,compat32 %s
