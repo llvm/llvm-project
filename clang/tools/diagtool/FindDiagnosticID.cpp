@@ -38,7 +38,7 @@ findDiagnostic(ArrayRef<DiagnosticRecord> Diagnostics, StringRef Name) {
 
 int FindDiagnosticID::run(unsigned int argc, char **argv,
                           llvm::raw_ostream &OS) {
-  static const char Usage[] =
+  constexpr const char Usage[] =
       "Usage: diagtool find-diagnostic-id <diagnostic-name>\n";
   if (argc == 1 && StringRef(argv[0]) == "--help") {
     OS << Usage;
