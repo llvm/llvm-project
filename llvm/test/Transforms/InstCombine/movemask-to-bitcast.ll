@@ -8,11 +8,17 @@
 ; It is a bitcast of the boolean vector.
 
 define i32 @movemask_v4i32_add(<4 x i32> %a, <4 x i32> %b) {
-; CHECK-LABEL: @movemask_v4i32_add(
-; CHECK-NEXT:    [[C:%.*]] = icmp sgt <4 x i32> [[A:%.*]], [[B:%.*]]
-; CHECK-NEXT:    [[BITS:%.*]] = select <4 x i1> [[C]], <4 x i32> <i32 1, i32 2, i32 4, i32 8>, <4 x i32> zeroinitializer
-; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.vector.reduce.add.v4i32(<4 x i32> [[BITS]])
-; CHECK-NEXT:    ret i32 [[R]]
+; LE-LABEL: @movemask_v4i32_add(
+; LE-NEXT:    [[C:%.*]] = icmp sgt <4 x i32> [[A:%.*]], [[B:%.*]]
+; LE-NEXT:    [[TMP1:%.*]] = bitcast <4 x i1> [[C]] to i4
+; LE-NEXT:    [[R:%.*]] = zext i4 [[TMP1]] to i32
+; LE-NEXT:    ret i32 [[R]]
+;
+; BE-LABEL: @movemask_v4i32_add(
+; BE-NEXT:    [[C:%.*]] = icmp sgt <4 x i32> [[A:%.*]], [[B:%.*]]
+; BE-NEXT:    [[BITS:%.*]] = select <4 x i1> [[C]], <4 x i32> <i32 1, i32 2, i32 4, i32 8>, <4 x i32> zeroinitializer
+; BE-NEXT:    [[R:%.*]] = call i32 @llvm.vector.reduce.add.v4i32(<4 x i32> [[BITS]])
+; BE-NEXT:    ret i32 [[R]]
 ;
   %c = icmp sgt <4 x i32> %a, %b
   %bits = select <4 x i1> %c, <4 x i32> <i32 1, i32 2, i32 4, i32 8>, <4 x i32> zeroinitializer
@@ -35,11 +41,17 @@ define i32 @movemask_v4i32_or(<4 x i32> %a, <4 x i32> %b) {
 
 ; The sse2neon form: lshr by 31, shl by <0, 1, 2, 3>, add reduction.
 define i32 @movemask_ps_sse2neon(<4 x i32> %a) {
-; CHECK-LABEL: @movemask_ps_sse2neon(
-; CHECK-NEXT:    [[SIGN:%.*]] = lshr <4 x i32> [[A:%.*]], splat (i32 31)
-; CHECK-NEXT:    [[BITS:%.*]] = shl nuw nsw <4 x i32> [[SIGN]], <i32 0, i32 1, i32 2, i32 3>
-; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.vector.reduce.add.v4i32(<4 x i32> [[BITS]])
-; CHECK-NEXT:    ret i32 [[R]]
+; LE-LABEL: @movemask_ps_sse2neon(
+; LE-NEXT:    [[TMP1:%.*]] = icmp slt <4 x i32> [[A:%.*]], zeroinitializer
+; LE-NEXT:    [[TMP2:%.*]] = bitcast <4 x i1> [[TMP1]] to i4
+; LE-NEXT:    [[R:%.*]] = zext i4 [[TMP2]] to i32
+; LE-NEXT:    ret i32 [[R]]
+;
+; BE-LABEL: @movemask_ps_sse2neon(
+; BE-NEXT:    [[SIGN:%.*]] = lshr <4 x i32> [[A:%.*]], splat (i32 31)
+; BE-NEXT:    [[BITS:%.*]] = shl nuw nsw <4 x i32> [[SIGN]], <i32 0, i32 1, i32 2, i32 3>
+; BE-NEXT:    [[R:%.*]] = call i32 @llvm.vector.reduce.add.v4i32(<4 x i32> [[BITS]])
+; BE-NEXT:    ret i32 [[R]]
 ;
   %sign = lshr <4 x i32> %a, splat (i32 31)
   %bits = shl <4 x i32> %sign, <i32 0, i32 1, i32 2, i32 3>
@@ -48,11 +60,16 @@ define i32 @movemask_ps_sse2neon(<4 x i32> %a) {
 }
 
 define i16 @movemask_v16i16(<16 x i16> %a, <16 x i16> %b) {
-; CHECK-LABEL: @movemask_v16i16(
-; CHECK-NEXT:    [[C:%.*]] = icmp eq <16 x i16> [[A:%.*]], [[B:%.*]]
-; CHECK-NEXT:    [[BITS:%.*]] = select <16 x i1> [[C]], <16 x i16> <i16 1, i16 2, i16 4, i16 8, i16 16, i16 32, i16 64, i16 128, i16 256, i16 512, i16 1024, i16 2048, i16 4096, i16 8192, i16 16384, i16 -32768>, <16 x i16> zeroinitializer
-; CHECK-NEXT:    [[R:%.*]] = call i16 @llvm.vector.reduce.add.v16i16(<16 x i16> [[BITS]])
-; CHECK-NEXT:    ret i16 [[R]]
+; LE-LABEL: @movemask_v16i16(
+; LE-NEXT:    [[C:%.*]] = icmp eq <16 x i16> [[A:%.*]], [[B:%.*]]
+; LE-NEXT:    [[R:%.*]] = bitcast <16 x i1> [[C]] to i16
+; LE-NEXT:    ret i16 [[R]]
+;
+; BE-LABEL: @movemask_v16i16(
+; BE-NEXT:    [[C:%.*]] = icmp eq <16 x i16> [[A:%.*]], [[B:%.*]]
+; BE-NEXT:    [[BITS:%.*]] = select <16 x i1> [[C]], <16 x i16> <i16 1, i16 2, i16 4, i16 8, i16 16, i16 32, i16 64, i16 128, i16 256, i16 512, i16 1024, i16 2048, i16 4096, i16 8192, i16 16384, i16 -32768>, <16 x i16> zeroinitializer
+; BE-NEXT:    [[R:%.*]] = call i16 @llvm.vector.reduce.add.v16i16(<16 x i16> [[BITS]])
+; BE-NEXT:    ret i16 [[R]]
 ;
   %c = icmp eq <16 x i16> %a, %b
   %bits = select <16 x i1> %c, <16 x i16> <i16 1, i16 2, i16 4, i16 8, i16 16, i16 32, i16 64, i16 128, i16 256, i16 512, i16 1024, i16 2048, i16 4096, i16 8192, i16 16384, i16 -32768>, <16 x i16> zeroinitializer
@@ -62,11 +79,17 @@ define i16 @movemask_v16i16(<16 x i16> %a, <16 x i16> %b) {
 
 ; Lane bits in another order: only the big-endian order folds.
 define i32 @movemask_permuted(<4 x i32> %a, <4 x i32> %b) {
-; CHECK-LABEL: @movemask_permuted(
-; CHECK-NEXT:    [[C:%.*]] = icmp sgt <4 x i32> [[A:%.*]], [[B:%.*]]
-; CHECK-NEXT:    [[BITS:%.*]] = select <4 x i1> [[C]], <4 x i32> <i32 8, i32 4, i32 2, i32 1>, <4 x i32> zeroinitializer
-; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.vector.reduce.add.v4i32(<4 x i32> [[BITS]])
-; CHECK-NEXT:    ret i32 [[R]]
+; LE-LABEL: @movemask_permuted(
+; LE-NEXT:    [[C:%.*]] = icmp sgt <4 x i32> [[A:%.*]], [[B:%.*]]
+; LE-NEXT:    [[BITS:%.*]] = select <4 x i1> [[C]], <4 x i32> <i32 8, i32 4, i32 2, i32 1>, <4 x i32> zeroinitializer
+; LE-NEXT:    [[R:%.*]] = call i32 @llvm.vector.reduce.add.v4i32(<4 x i32> [[BITS]])
+; LE-NEXT:    ret i32 [[R]]
+;
+; BE-LABEL: @movemask_permuted(
+; BE-NEXT:    [[C:%.*]] = icmp sgt <4 x i32> [[A:%.*]], [[B:%.*]]
+; BE-NEXT:    [[TMP1:%.*]] = bitcast <4 x i1> [[C]] to i4
+; BE-NEXT:    [[R:%.*]] = zext i4 [[TMP1]] to i32
+; BE-NEXT:    ret i32 [[R]]
 ;
   %c = icmp sgt <4 x i32> %a, %b
   %bits = select <4 x i1> %c, <4 x i32> <i32 8, i32 4, i32 2, i32 1>, <4 x i32> zeroinitializer
@@ -89,11 +112,17 @@ define i32 @movemask_shifted(<4 x i32> %a, <4 x i32> %b) {
 }
 
 define i32 @movemask_inverted(<4 x i32> %a, <4 x i32> %b) {
-; CHECK-LABEL: @movemask_inverted(
-; CHECK-NEXT:    [[C:%.*]] = icmp sgt <4 x i32> [[A:%.*]], [[B:%.*]]
-; CHECK-NEXT:    [[BITS:%.*]] = select <4 x i1> [[C]], <4 x i32> zeroinitializer, <4 x i32> <i32 1, i32 2, i32 4, i32 8>
-; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.vector.reduce.add.v4i32(<4 x i32> [[BITS]])
-; CHECK-NEXT:    ret i32 [[R]]
+; LE-LABEL: @movemask_inverted(
+; LE-NEXT:    [[C:%.*]] = icmp sle <4 x i32> [[A:%.*]], [[B:%.*]]
+; LE-NEXT:    [[TMP1:%.*]] = bitcast <4 x i1> [[C]] to i4
+; LE-NEXT:    [[R:%.*]] = zext i4 [[TMP1]] to i32
+; LE-NEXT:    ret i32 [[R]]
+;
+; BE-LABEL: @movemask_inverted(
+; BE-NEXT:    [[C:%.*]] = icmp sgt <4 x i32> [[A:%.*]], [[B:%.*]]
+; BE-NEXT:    [[BITS:%.*]] = select <4 x i1> [[C]], <4 x i32> zeroinitializer, <4 x i32> <i32 1, i32 2, i32 4, i32 8>
+; BE-NEXT:    [[R:%.*]] = call i32 @llvm.vector.reduce.add.v4i32(<4 x i32> [[BITS]])
+; BE-NEXT:    ret i32 [[R]]
 ;
   %c = icmp sgt <4 x i32> %a, %b
   %bits = select <4 x i1> %c, <4 x i32> zeroinitializer, <4 x i32> <i32 1, i32 2, i32 4, i32 8>
@@ -103,11 +132,18 @@ define i32 @movemask_inverted(<4 x i32> %a, <4 x i32> %b) {
 
 ; The select may have other users.
 define i32 @movemask_select_multiuse(<4 x i1> %c, ptr %p) {
-; CHECK-LABEL: @movemask_select_multiuse(
-; CHECK-NEXT:    [[BITS:%.*]] = select <4 x i1> [[C:%.*]], <4 x i32> <i32 1, i32 2, i32 4, i32 8>, <4 x i32> zeroinitializer
-; CHECK-NEXT:    store <4 x i32> [[BITS]], ptr [[P:%.*]], align 16
-; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.vector.reduce.add.v4i32(<4 x i32> [[BITS]])
-; CHECK-NEXT:    ret i32 [[R]]
+; LE-LABEL: @movemask_select_multiuse(
+; LE-NEXT:    [[BITS:%.*]] = select <4 x i1> [[C:%.*]], <4 x i32> <i32 1, i32 2, i32 4, i32 8>, <4 x i32> zeroinitializer
+; LE-NEXT:    store <4 x i32> [[BITS]], ptr [[P:%.*]], align 16
+; LE-NEXT:    [[TMP1:%.*]] = bitcast <4 x i1> [[C]] to i4
+; LE-NEXT:    [[R:%.*]] = zext i4 [[TMP1]] to i32
+; LE-NEXT:    ret i32 [[R]]
+;
+; BE-LABEL: @movemask_select_multiuse(
+; BE-NEXT:    [[BITS:%.*]] = select <4 x i1> [[C:%.*]], <4 x i32> <i32 1, i32 2, i32 4, i32 8>, <4 x i32> zeroinitializer
+; BE-NEXT:    store <4 x i32> [[BITS]], ptr [[P:%.*]], align 16
+; BE-NEXT:    [[R:%.*]] = call i32 @llvm.vector.reduce.add.v4i32(<4 x i32> [[BITS]])
+; BE-NEXT:    ret i32 [[R]]
 ;
   %bits = select <4 x i1> %c, <4 x i32> <i32 1, i32 2, i32 4, i32 8>, <4 x i32> zeroinitializer
   store <4 x i32> %bits, ptr %p
@@ -198,16 +234,24 @@ define i32 @movemask_scalar_cond(i1 %c) {
 ; 128-bit halves as (movemask(hi) << 4) | movemask(lo).
 
 define i32 @movemask_v8_from_halves(<4 x i32> %a.lo, <4 x i32> %b.lo, <4 x i32> %a.hi, <4 x i32> %b.hi) {
-; CHECK-LABEL: @movemask_v8_from_halves(
-; CHECK-NEXT:    [[C_LO:%.*]] = icmp sgt <4 x i32> [[A_LO:%.*]], [[B_LO:%.*]]
-; CHECK-NEXT:    [[BITS_LO:%.*]] = select <4 x i1> [[C_LO]], <4 x i32> <i32 1, i32 2, i32 4, i32 8>, <4 x i32> zeroinitializer
-; CHECK-NEXT:    [[MM_LO:%.*]] = call i32 @llvm.vector.reduce.add.v4i32(<4 x i32> [[BITS_LO]])
-; CHECK-NEXT:    [[C_HI:%.*]] = icmp sgt <4 x i32> [[A_HI:%.*]], [[B_HI:%.*]]
-; CHECK-NEXT:    [[BITS_HI:%.*]] = select <4 x i1> [[C_HI]], <4 x i32> <i32 1, i32 2, i32 4, i32 8>, <4 x i32> zeroinitializer
-; CHECK-NEXT:    [[MM_HI:%.*]] = call i32 @llvm.vector.reduce.add.v4i32(<4 x i32> [[BITS_HI]])
-; CHECK-NEXT:    [[MM_HI4:%.*]] = shl nuw nsw i32 [[MM_HI]], 4
-; CHECK-NEXT:    [[MM:%.*]] = or i32 [[MM_HI4]], [[MM_LO]]
-; CHECK-NEXT:    ret i32 [[MM]]
+; LE-LABEL: @movemask_v8_from_halves(
+; LE-NEXT:    [[C_LO:%.*]] = icmp sgt <4 x i32> [[A_LO:%.*]], [[B_LO:%.*]]
+; LE-NEXT:    [[C_HI:%.*]] = icmp sgt <4 x i32> [[A_HI:%.*]], [[B_HI:%.*]]
+; LE-NEXT:    [[MM_V:%.*]] = shufflevector <4 x i1> [[C_LO]], <4 x i1> [[C_HI]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+; LE-NEXT:    [[TMP1:%.*]] = bitcast <8 x i1> [[MM_V]] to i8
+; LE-NEXT:    [[MM:%.*]] = zext i8 [[TMP1]] to i32
+; LE-NEXT:    ret i32 [[MM]]
+;
+; BE-LABEL: @movemask_v8_from_halves(
+; BE-NEXT:    [[C_LO:%.*]] = icmp sgt <4 x i32> [[A_LO:%.*]], [[B_LO:%.*]]
+; BE-NEXT:    [[BITS_LO:%.*]] = select <4 x i1> [[C_LO]], <4 x i32> <i32 1, i32 2, i32 4, i32 8>, <4 x i32> zeroinitializer
+; BE-NEXT:    [[MM_LO:%.*]] = call i32 @llvm.vector.reduce.add.v4i32(<4 x i32> [[BITS_LO]])
+; BE-NEXT:    [[C_HI:%.*]] = icmp sgt <4 x i32> [[A_HI:%.*]], [[B_HI:%.*]]
+; BE-NEXT:    [[BITS_HI:%.*]] = select <4 x i1> [[C_HI]], <4 x i32> <i32 1, i32 2, i32 4, i32 8>, <4 x i32> zeroinitializer
+; BE-NEXT:    [[MM_HI:%.*]] = call i32 @llvm.vector.reduce.add.v4i32(<4 x i32> [[BITS_HI]])
+; BE-NEXT:    [[MM_HI4:%.*]] = shl nuw nsw i32 [[MM_HI]], 4
+; BE-NEXT:    [[MM:%.*]] = or i32 [[MM_HI4]], [[MM_LO]]
+; BE-NEXT:    ret i32 [[MM]]
 ;
   %c.lo = icmp sgt <4 x i32> %a.lo, %b.lo
   %bits.lo = select <4 x i1> %c.lo, <4 x i32> <i32 1, i32 2, i32 4, i32 8>, <4 x i32> zeroinitializer
@@ -221,14 +265,17 @@ define i32 @movemask_v8_from_halves(<4 x i32> %a.lo, <4 x i32> %b.lo, <4 x i32> 
 }
 
 define i32 @concat_bool_bits(<4 x i1> %lo, <4 x i1> %hi) {
-; CHECK-LABEL: @concat_bool_bits(
-; CHECK-NEXT:    [[B_LO:%.*]] = bitcast <4 x i1> [[LO:%.*]] to i4
-; CHECK-NEXT:    [[Z_LO:%.*]] = zext i4 [[B_LO]] to i32
-; CHECK-NEXT:    [[B_HI:%.*]] = bitcast <4 x i1> [[HI:%.*]] to i4
-; CHECK-NEXT:    [[Z_HI:%.*]] = zext i4 [[B_HI]] to i32
-; CHECK-NEXT:    [[S_HI:%.*]] = shl nuw nsw i32 [[Z_HI]], 4
-; CHECK-NEXT:    [[R:%.*]] = or disjoint i32 [[S_HI]], [[Z_LO]]
-; CHECK-NEXT:    ret i32 [[R]]
+; LE-LABEL: @concat_bool_bits(
+; LE-NEXT:    [[R_V:%.*]] = shufflevector <4 x i1> [[LO:%.*]], <4 x i1> [[HI:%.*]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+; LE-NEXT:    [[TMP1:%.*]] = bitcast <8 x i1> [[R_V]] to i8
+; LE-NEXT:    [[R:%.*]] = zext i8 [[TMP1]] to i32
+; LE-NEXT:    ret i32 [[R]]
+;
+; BE-LABEL: @concat_bool_bits(
+; BE-NEXT:    [[R_V:%.*]] = shufflevector <4 x i1> [[HI:%.*]], <4 x i1> [[LO:%.*]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+; BE-NEXT:    [[TMP1:%.*]] = bitcast <8 x i1> [[R_V]] to i8
+; BE-NEXT:    [[R:%.*]] = zext i8 [[TMP1]] to i32
+; BE-NEXT:    ret i32 [[R]]
 ;
   %b.lo = bitcast <4 x i1> %lo to i4
   %z.lo = zext i4 %b.lo to i32
@@ -240,14 +287,15 @@ define i32 @concat_bool_bits(<4 x i1> %lo, <4 x i1> %hi) {
 }
 
 define i8 @concat_bool_bits_no_zext(<4 x i1> %lo, <4 x i1> %hi) {
-; CHECK-LABEL: @concat_bool_bits_no_zext(
-; CHECK-NEXT:    [[B_LO:%.*]] = bitcast <4 x i1> [[LO:%.*]] to i4
-; CHECK-NEXT:    [[Z_LO:%.*]] = zext i4 [[B_LO]] to i8
-; CHECK-NEXT:    [[B_HI:%.*]] = bitcast <4 x i1> [[HI:%.*]] to i4
-; CHECK-NEXT:    [[Z_HI:%.*]] = zext i4 [[B_HI]] to i8
-; CHECK-NEXT:    [[S_HI:%.*]] = shl nuw i8 [[Z_HI]], 4
-; CHECK-NEXT:    [[R:%.*]] = or disjoint i8 [[S_HI]], [[Z_LO]]
-; CHECK-NEXT:    ret i8 [[R]]
+; LE-LABEL: @concat_bool_bits_no_zext(
+; LE-NEXT:    [[R_V:%.*]] = shufflevector <4 x i1> [[LO:%.*]], <4 x i1> [[HI:%.*]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+; LE-NEXT:    [[TMP1:%.*]] = bitcast <8 x i1> [[R_V]] to i8
+; LE-NEXT:    ret i8 [[TMP1]]
+;
+; BE-LABEL: @concat_bool_bits_no_zext(
+; BE-NEXT:    [[R_V:%.*]] = shufflevector <4 x i1> [[HI:%.*]], <4 x i1> [[LO:%.*]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+; BE-NEXT:    [[TMP1:%.*]] = bitcast <8 x i1> [[R_V]] to i8
+; BE-NEXT:    ret i8 [[TMP1]]
 ;
   %b.lo = bitcast <4 x i1> %lo to i4
   %z.lo = zext i4 %b.lo to i8
@@ -419,14 +467,15 @@ define i8 @movemask_too_many_lanes(<16 x i1> %c) {
 
 ; Any vector element type concatenates the same way.
 define i64 @concat_i16_vector_halves(<2 x i16> %lo, <2 x i16> %hi) {
-; CHECK-LABEL: @concat_i16_vector_halves(
-; CHECK-NEXT:    [[B_LO:%.*]] = bitcast <2 x i16> [[LO:%.*]] to i32
-; CHECK-NEXT:    [[Z_LO:%.*]] = zext i32 [[B_LO]] to i64
-; CHECK-NEXT:    [[B_HI:%.*]] = bitcast <2 x i16> [[HI:%.*]] to i32
-; CHECK-NEXT:    [[Z_HI:%.*]] = zext i32 [[B_HI]] to i64
-; CHECK-NEXT:    [[S_HI:%.*]] = shl nuw i64 [[Z_HI]], 32
-; CHECK-NEXT:    [[R:%.*]] = or disjoint i64 [[S_HI]], [[Z_LO]]
-; CHECK-NEXT:    ret i64 [[R]]
+; LE-LABEL: @concat_i16_vector_halves(
+; LE-NEXT:    [[R_V:%.*]] = shufflevector <2 x i16> [[LO:%.*]], <2 x i16> [[HI:%.*]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+; LE-NEXT:    [[TMP1:%.*]] = bitcast <4 x i16> [[R_V]] to i64
+; LE-NEXT:    ret i64 [[TMP1]]
+;
+; BE-LABEL: @concat_i16_vector_halves(
+; BE-NEXT:    [[R_V:%.*]] = shufflevector <2 x i16> [[HI:%.*]], <2 x i16> [[LO:%.*]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+; BE-NEXT:    [[TMP1:%.*]] = bitcast <4 x i16> [[R_V]] to i64
+; BE-NEXT:    ret i64 [[TMP1]]
 ;
   %b.lo = bitcast <2 x i16> %lo to i32
   %z.lo = zext i32 %b.lo to i64
@@ -436,6 +485,3 @@ define i64 @concat_i16_vector_halves(<2 x i16> %lo, <2 x i16> %hi) {
   %r = or i64 %s.hi, %z.lo
   ret i64 %r
 }
-;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
-; BE: {{.*}}
-; LE: {{.*}}
