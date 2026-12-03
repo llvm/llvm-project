@@ -4,9 +4,9 @@
 // RUN: %clang_cc1 -fexperimental-new-constant-interpreter -triple nvptx64-nvidia-cuda -aux-triple x86_64-pc-windows-msvc -DARRAY_ALIGN=8 -fcuda-is-device -fsyntax-only -verify %s
 // RUN: %clang_cc1 -triple amdgpu11.00-amd-amdhsa -aux-triple x86_64-pc-windows-msvc -DARRAY_ALIGN=8 -fcuda-is-device -fsyntax-only -verify %s
 // RUN: %clang_cc1 -triple x86_64-pc-windows-msvc -fclang-abi-compat=22 -DARRAY_ALIGN=16 -fsyntax-only -verify %s
-// RUN: %clang_cc1 -triple amdgpu11.00-amd-amdhsa -aux-triple x86_64-pc-windows-msvc -fclang-abi-compat=22 -DARRAY_ALIGN=16 -fcuda-is-device -fsyntax-only -verify=stack %s
+// RUN: %clang_cc1 -triple amdgpu11.00-amd-amdhsa -aux-triple x86_64-pc-windows-msvc -fclang-abi-compat=22 -DARRAY_ALIGN=16 -fcuda-is-device -fsyntax-only -verify %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -DARRAY_ALIGN=16 -fsyntax-only -verify %s
-// RUN: %clang_cc1 -triple nvptx64-nvidia-cuda -aux-triple x86_64-unknown-linux-gnu -DARRAY_ALIGN=16 -fcuda-is-device -fsyntax-only -verify=stack %s
+// RUN: %clang_cc1 -triple nvptx64-nvidia-cuda -aux-triple x86_64-unknown-linux-gnu -DARRAY_ALIGN=16 -fcuda-is-device -fsyntax-only -verify %s
 
 // expected-no-diagnostics
 
@@ -62,10 +62,8 @@ __attribute__((host, device)) void hd_fn() {
   static_assert(__builtin_is_aligned(local_static_array, ARRAY_ALIGN));
 
 #if ARRAY_ALIGN == 16
-  // Automatic arrays follow the current target's alignment rules.
+  // Automatic arrays also use the host's large-array alignment.
   char local_array[16];
-  // stack-error@+2 {{static assertion expression is not an integral constant expression}}
-  // stack-note@+1 {{cannot constant evaluate whether run-time alignment is at least 16}}
   static_assert(__builtin_is_aligned(local_array, ARRAY_ALIGN));
 #endif
 }

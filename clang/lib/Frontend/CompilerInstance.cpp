@@ -166,14 +166,14 @@ bool CompilerInstance::createTarget() {
   getTarget().adjust(getDiagnostics(), getLangOpts(), getAuxTarget());
 
   if (auto *Aux = getAuxTarget()) {
-    getTarget().setAuxTarget(Aux);
     if (getLangOpts().CUDAIsDevice) {
-      // Device globals use the host's alignment rule, which depends on the
-      // host's language options, such as -fclang-abi-compat.
+      // The host's alignment rules depend on its language options, such as
+      // -fclang-abi-compat. Adjust the host before the device copies them.
       LangOptions HostLangOpts = getLangOpts();
       HostLangOpts.CUDAIsDevice = false;
       Aux->adjust(getDiagnostics(), HostLangOpts, &getTarget());
     }
+    getTarget().setAuxTarget(Aux);
   }
 
   return true;

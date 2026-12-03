@@ -1842,8 +1842,8 @@ const llvm::fltSemantics &ASTContext::getFloatTypeSemantics(QualType T) const {
   }
 }
 
-// In a CUDA/HIP device compilation, a global uses the host's alignment rule so
-// that host and device agree on its address alignment.
+// In a CUDA/HIP device compilation, a global uses the host's minimum global
+// alignment so that host and device agree on its address alignment.
 static const TargetInfo &getAlignTargetForVar(const ASTContext &Context,
                                               const VarDecl *VD) {
   if (Context.getLangOpts().CUDAIsDevice && VD && VD->hasGlobalStorage())
@@ -1890,15 +1890,13 @@ CharUnits ASTContext::getDeclAlign(const Decl *D, bool ForAlignof) const {
       // Adjust alignments of declarations with array type by the
       // large-array alignment on the target.
       if (const ArrayType *arrayType = getAsArrayType(T)) {
-        const TargetInfo &AlignTarget =
-            getAlignTargetForVar(*this, dyn_cast<VarDecl>(D));
-        unsigned MinWidth = AlignTarget.getLargeArrayMinWidth();
+        unsigned MinWidth = Target->getLargeArrayMinWidth();
         if (!ForAlignof && MinWidth) {
           if (isa<VariableArrayType>(arrayType))
-            Align = std::max(Align, AlignTarget.getLargeArrayAlign());
+            Align = std::max(Align, Target->getLargeArrayAlign());
           else if (isa<ConstantArrayType>(arrayType) &&
                    MinWidth <= getTypeSize(cast<ConstantArrayType>(arrayType)))
-            Align = std::max(Align, AlignTarget.getLargeArrayAlign());
+            Align = std::max(Align, Target->getLargeArrayAlign());
         }
       }
       Align = std::max(Align, getPreferredTypeAlign(T.getTypePtr()));
