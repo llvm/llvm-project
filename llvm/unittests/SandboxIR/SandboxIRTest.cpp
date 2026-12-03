@@ -6543,6 +6543,7 @@ define void @foo(i8 %v0, i8 %v1) {
   auto It = BB->begin();
   auto *Add0 = cast<sandboxir::BinaryOperator>(&*It++);
   auto *Add1 = cast<sandboxir::BinaryOperator>(&*It++);
+  auto *Arg1 = F->getArg(1);
 
   SmallVector<std::pair<sandboxir::Use, sandboxir::Value *>> UsesSet;
   auto Id = Ctx.registerSetUseCallback(
@@ -6558,6 +6559,30 @@ define void @foo(i8 %v0, i8 %v1) {
   EXPECT_EQ(UsesSet[0].second, Arg0);
   // Restore to previous state.
   Add1->setOperand(0, Add0);
+  UsesSet.clear();
+
+  // Set use directly.
+  sandboxir::Use U = Add1->getOperandUse(0);
+  U.set(Arg0);
+  EXPECT_EQ(UsesSet.size(), 1u);
+  EXPECT_EQ(UsesSet[0].first, Add1->getOperandUse(0));
+  EXPECT_EQ(UsesSet[0].second, Arg0);
+  // Restore to previous state.
+  Add1->setOperand(0, Add0);
+  UsesSet.clear();
+
+  // Swap Use.
+  sandboxir::Use U0 = Add1->getOperandUse(0);
+  sandboxir::Use U1 = Add1->getOperandUse(1);
+  U0.swap(U1);
+  EXPECT_EQ(UsesSet.size(), 2u);
+  EXPECT_EQ(UsesSet[0].first, Add1->getOperandUse(0));
+  EXPECT_EQ(UsesSet[0].second, Arg1);
+  EXPECT_EQ(UsesSet[1].first, Add1->getOperandUse(1));
+  EXPECT_EQ(UsesSet[1].second, Add0);
+  // Restore to previous state.
+  Add1->setOperand(0, Add0);
+  Add1->setOperand(1, Arg1);
   UsesSet.clear();
 
   // RAUW
