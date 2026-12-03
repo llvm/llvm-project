@@ -1165,8 +1165,11 @@ static void getAvailableFeatures(unsigned ECX, unsigned EDX, unsigned MaxLeaf,
       setFeature(FEATURE_AVX10_1);
     if (AVX10Ver >= 2)
       setFeature(FEATURE_AVX10_2);
-    if (AVX10Ver >= 3)
+    // AVX10.3 implies AVX10_V2_AUX.
+    if (AVX10Ver >= 3) {
       setFeature(FEATURE_AVX10_3);
+      setFeature(FEATURE_AVX10_V2_AUX);
+    }
     if (Leaf24MaxSubleaf >= 1) {
       unsigned EAX1, EBX1, ECX1, EDX1;
       if (!getX86CpuIDAndInfoEx(0x24, 0x1, &EAX1, &EBX1, &ECX1, &EDX1) &&
