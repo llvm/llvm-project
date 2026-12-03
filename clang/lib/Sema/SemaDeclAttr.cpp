@@ -1474,6 +1474,43 @@ static void handleNonNullAttrParameter(Sema &S, ParmVarDecl *D,
   D->addAttr(::new (S.Context) NonNullAttr(S.Context, AL, nullptr, 0));
 }
 
+static void handleNonNullIfNonZeroAttr(Sema &S, Decl *D, const ParsedAttr &AL) {
+  Expr *PointerExpr = AL.getArgAsExpr(0);
+  ParamIdx PointerIdx;
+  if (!S.checkFunctionOrMethodParameterIndex(D, AL, 1, PointerExpr, PointerIdx))
+    return;
+
+  if (!S.isValidPointerAttrType(
+          getFunctionOrMethodParamType(D, PointerIdx.getASTIndex()))) {
+    S.Diag(PointerExpr->getBeginLoc(), diag::err_attribute_pointers_only)
+        << AL << 0
+        << getFunctionOrMethodParamRange(D, PointerIdx.getASTIndex());
+    return;
+  }
+
+  ParamIdx IntegerIdxs[2];
+  for (unsigned I = 1, E = AL.getNumArgs(); I != E; ++I) {
+    Expr *IntegerExpr = AL.getArgAsExpr(I);
+    ParamIdx &IntegerIdx = IntegerIdxs[I - 1];
+    if (!S.checkFunctionOrMethodParameterIndex(D, AL, I + 1, IntegerExpr,
+                                               IntegerIdx))
+      return;
+
+    QualType IntegerTy =
+        getFunctionOrMethodParamType(D, IntegerIdx.getASTIndex());
+    if (!IntegerTy->isDependentType() &&
+        (!IntegerTy->isIntegralOrEnumerationType() ||
+         IntegerTy->isBooleanType())) {
+      S.Diag(IntegerExpr->getBeginLoc(), diag::err_attribute_integers_only)
+          << AL << getFunctionOrMethodParamRange(D, IntegerIdx.getASTIndex());
+      return;
+    }
+  }
+
+  D->addAttr(::new (S.Context) NonNullIfNonZeroAttr(
+      S.Context, AL, PointerIdx, IntegerIdxs[0], IntegerIdxs[1]));
+}
+
 static void handleReturnsNonNullAttr(Sema &S, Decl *D, const ParsedAttr &AL) {
   QualType ResultType = getFunctionOrMethodResultType(D);
   SourceRange SR = getFunctionOrMethodResultSourceRange(D);
@@ -8009,6 +8046,9 @@ ProcessDeclAttribute(Sema &S, Decl *D, const ParsedAttr &AL,
       handleNonNullAttrParameter(S, PVD, AL);
     else
       handleNonNullAttr(S, D, AL);
+    break;
+  case ParsedAttr::AT_NonNullIfNonZero:
+    handleNonNullIfNonZeroAttr(S, D, AL);
     break;
   case ParsedAttr::AT_ReturnsNonNull:
     handleReturnsNonNullAttr(S, D, AL);
