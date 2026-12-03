@@ -443,11 +443,18 @@ bool llvm::isDereferenceableAndAlignedInLoop(
 static bool suppressSpeculativeLoadForSanitizers(const Instruction &CtxI) {
   const Function &F = *CtxI.getFunction();
   // Speculative load may create a race that did not exist in the source.
-  return F.hasFnAttribute(Attribute::SanitizeThread) ||
-         F.hasFnAttribute(Attribute::SanitizeConcurrency) ||
-         // Speculative load may load data from dirty regions.
-         F.hasFnAttribute(Attribute::SanitizeAddress) ||
-         F.hasFnAttribute(Attribute::SanitizeHWAddress);
+  if (F.hasFnAttribute(Attribute::SanitizeThread) ||
+      F.hasFnAttribute(Attribute::SanitizeConcurrency))
+    return true;
+  // Speculative load may load data from dirty regions.
+  if (F.hasFnAttribute(Attribute::SanitizeAddress) ||
+      F.hasFnAttribute(Attribute::SanitizeHWAddress))
+    return true;
+  // Speculative load may trigger spurious provenance checks under
+  // BorrowSanitizer.
+  if (F.hasFnAttribute(Attribute::SanitizeBorrow))
+    return true;
+  return false;
 }
 
 bool llvm::mustSuppressSpeculation(const LoadInst &LI) {

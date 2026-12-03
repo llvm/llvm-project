@@ -190,6 +190,20 @@ if.end:                                           ; preds = %entry
   ret void
 }
 
+; CHECK-LABEL: @sanitize_borrow
+; CHECK-NOT: sanitize_borrow.cold.1
+define void @sanitize_borrow(i1 %arg) sanitize_borrow {
+entry:
+  br i1 %arg, label %if.then, label %if.end
+
+if.then:                                          ; preds = %entry
+  call void @sink()
+  ret void
+
+if.end:                                           ; preds = %entry
+  ret void
+}
+
 declare void @llvm.trap() cold noreturn
 
 ; CHECK-LABEL: @nosanitize_call
