@@ -31,7 +31,7 @@ RISCVAsmBackend::RISCVAsmBackend(const MCSubtargetInfo &STI, uint8_t OSABI,
     : MCAsmBackend(IsLittleEndian ? llvm::endianness::little
                                   : llvm::endianness::big),
       CLOpts(RISCV_MC::getCLOpts(Options)), STI(STI), OSABI(OSABI),
-      Is64Bit(Is64Bit), TargetOptions(Options) {
+      Is64Bit(Is64Bit) {
   RISCVFeatures::validate(STI.getTargetTriple(), STI.getFeatureBits());
 }
 
@@ -311,6 +311,51 @@ void RISCVAsmBackend::relaxInstruction(MCInst &Inst,
     break;
   }
   Inst = std::move(Res);
+}
+
+void RISCVAsmBackend::relaxInstruction(MCFragment &F) const {
+  MCInst Inst = F.getInst();
+  const MCSubtargetInfo &STI = *F.getSubtargetInfo();
+  relaxInstruction(Inst, STI);
+
+  // A long branch is an inverted branch over a JAL. Under linker relaxation,
+  // the inverted branch targets a symbol after the JAL so that the JAL can be
+  // relaxed.
+  switch (Inst.getOpcode()) {
+  case RISCV::PseudoLongBEQ:
+  case RISCV::PseudoLongBNE:
+  case RISCV::PseudoLongBEQI:
+  case RISCV::PseudoLongBNEI:
+  case RISCV::PseudoLongBLT:
+  case RISCV::PseudoLongBGE:
+  case RISCV::PseudoLongBLTU:
+  case RISCV::PseudoLongBGEU:
+  case RISCV::PseudoLongQC_BEQI:
+  case RISCV::PseudoLongQC_BNEI:
+  case RISCV::PseudoLongQC_BLTI:
+  case RISCV::PseudoLongQC_BGEI:
+  case RISCV::PseudoLongQC_BLTUI:
+  case RISCV::PseudoLongQC_BGEUI:
+  case RISCV::PseudoLongQC_E_BEQI:
+  case RISCV::PseudoLongQC_E_BNEI:
+  case RISCV::PseudoLongQC_E_BLTI:
+  case RISCV::PseudoLongQC_E_BGEI:
+  case RISCV::PseudoLongQC_E_BLTUI:
+  case RISCV::PseudoLongQC_E_BGEUI:
+  case RISCV::PseudoLongCV_BEQIMM:
+  case RISCV::PseudoLongCV_BNEIMM:
+    if (STI.hasFeature(RISCV::FeatureRelax)) {
+      // F must be linker-relaxable, or the skip would resolve to a constant.
+      assert(F.isLinkerRelaxable() && F.getNext());
+      MCSymbol *Skip = getContext().createTempSymbol();
+      Skip->setFragment(F.getNext());
+      Asm->registerSymbol(*Skip);
+      Inst.addOperand(
+          MCOperand::createExpr(MCSymbolRefExpr::create(Skip, getContext())));
+    }
+    break;
+  }
+  F.setInst(Inst);
 }
 
 // Check if an R_RISCV_ALIGN relocation is needed for an alignment directive.

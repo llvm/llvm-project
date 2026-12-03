@@ -101,7 +101,8 @@
 
 #include "llvm/Analysis/TypeBasedAliasAnalysis.h"
 #include "AnalysisOptions.h"
-#include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/Analysis/MemoryLocation.h"
 #include "llvm/IR/Constants.h"
@@ -447,19 +448,21 @@ static const MDNode *getLeastCommonType(const MDNode *A, const MDNode *B) {
   if (A == B)
     return A;
 
-  SmallSetVector<const MDNode *, 4> PathA;
+  SmallVector<const MDNode *> PathA;
   TBAANode TA(A);
   while (TA.getNode()) {
-    [[maybe_unused]] bool Inserted = PathA.insert(TA.getNode());
-    assert(Inserted && "Cycle found in TBAA metadata.");
+    assert(!is_contained(PathA, TA.getNode()) &&
+           "Cycle found in TBAA metadata.");
+    PathA.push_back(TA.getNode());
     TA = TA.getParent();
   }
 
-  SmallSetVector<const MDNode *, 4> PathB;
+  SmallVector<const MDNode *> PathB;
   TBAANode TB(B);
   while (TB.getNode()) {
-    [[maybe_unused]] bool Inserted = PathB.insert(TB.getNode());
-    assert(Inserted && "Cycle found in TBAA metadata.");
+    assert(!is_contained(PathB, TB.getNode()) &&
+           "Cycle found in TBAA metadata.");
+    PathB.push_back(TB.getNode());
     TB = TB.getParent();
   }
 
@@ -772,7 +775,7 @@ MDNode *AAMDNodes::shiftTBAAStruct(MDNode *MD, size_t Offset) {
   return MDNode::get(MD->getContext(), Sub);
 }
 
-MDNode *AAMDNodes::extendToTBAA(MDNode *MD, ssize_t Len) {
+MDNode *AAMDNodes::extendToTBAA(MDNode *MD, std::optional<uint64_t> Len) {
   // Fast path if 0-length
   if (Len == 0)
     return nullptr;
@@ -784,7 +787,7 @@ MDNode *AAMDNodes::extendToTBAA(MDNode *MD, ssize_t Len) {
     return MD;
 
   // If unknown size, drop the TBAA.
-  if (Len == -1)
+  if (!Len)
     return nullptr;
 
   // Otherwise, create TBAA with the new Len
@@ -793,12 +796,18 @@ MDNode *AAMDNodes::extendToTBAA(MDNode *MD, ssize_t Len) {
   ConstantInt *PreviousSize = mdconst::extract<ConstantInt>(NextNodes[3]);
 
   // Don't create a new MDNode if it is the same length.
-  if (PreviousSize->equalsInt(Len))
+  if (PreviousSize->equalsInt(*Len))
     return MD;
 
   NextNodes[3] =
-      ConstantAsMetadata::get(ConstantInt::get(PreviousSize->getType(), Len));
+      ConstantAsMetadata::get(ConstantInt::get(PreviousSize->getType(), *Len));
   return MDNode::get(MD->getContext(), NextNodes);
+}
+
+AAMDNodes AAMDNodes::extendTo(Value *Size) const {
+  if (auto *CI = dyn_cast<ConstantInt>(Size))
+    return extendTo(CI->getValue().tryZExtValue());
+  return extendTo(std::nullopt);
 }
 
 AAMDNodes AAMDNodes::adjustForAccess(unsigned AccessSize) {
@@ -806,7 +815,7 @@ AAMDNodes AAMDNodes::adjustForAccess(unsigned AccessSize) {
   MDNode *M = New.TBAAStruct;
 
   // The access may cover several !tbaa.struct fields (e.g. a {int, int} copy
-  // widened to an i64 load/store). If those fields share a single tag and tile
+  // widened to an i64 load/store). If those fields share a single tag and cover
   // [0, AccessSize) with no gaps, that tag still describes the whole access.
   New.TBAAStruct = nullptr;
   if (New.TBAA || !M)
@@ -825,7 +834,8 @@ AAMDNodes AAMDNodes::adjustForAccess(unsigned AccessSize) {
         (CommonTag && FieldTag != CommonTag))
       break;
     CommonTag = FieldTag;
-    Offset += *FieldSize;
+    // The final field may extend beyond the access.
+    Offset += std::min(*FieldSize, uint64_t(AccessSize) - Offset);
   }
   if (Offset == AccessSize)
     New.TBAA = CommonTag;
