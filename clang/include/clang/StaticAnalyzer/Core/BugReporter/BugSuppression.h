@@ -15,6 +15,7 @@
 #define LLVM_CLANG_STATICANALYZER_CORE_BUGREPORTER_SUPPRESSION_H
 
 #include "clang/Basic/SourceLocation.h"
+#include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
@@ -42,10 +43,14 @@ public:
   /// Struct representing a single `[[clang::suppress]]` attribute in the
   /// source: the source range it covers and the checkers it applies to.
   /// An empty `CheckerNameSpecs` means all checkers are suppressed in that
-  /// range.
+  /// range. `CheckerNameSpecs` refers to storage owned by the attribute, so
+  /// it lives as long as the AST.
   struct Suppression {
     SourceRange Range;
-    llvm::SmallVector<llvm::StringRef, 1> CheckerNameSpecs;
+    llvm::ArrayRef<llvm::StringRef> CheckerNameSpecs;
+
+    Suppression(SourceRange Range, llvm::ArrayRef<llvm::StringRef> Specs)
+        : Range(Range), CheckerNameSpecs(Specs) {}
   };
 
 private:
