@@ -20,5 +20,4 @@ TEST(MLIRTargetLLVMXeVM, CompilerInfo) {
   if (info.empty())
     GTEST_SKIP() << "ocloc not found, skipping test.";
   EXPECT_TRUE(llvm::Regex("^[0-9]+(\\.[0-9]+)+$").match(info)) << info;
-    EXPECT_TRUE(llvm::Regex("^[0-9]+(\\.[0-9]+)+$").match(info)) << info;
 }
