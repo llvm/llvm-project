@@ -152,6 +152,72 @@ static LogicalResult readEnum(DialectBytecodeReader &reader, EnumTy &result,
   return success();
 }
 
+// A named record may refer to itself, so it is published incomplete before its
+// members are read. An anonymous one cannot, and is built after them.
+template <typename RecordTy, typename... KeyArgs>
+static LogicalResult startRecordRead(DialectBytecodeReader &reader,
+                                     MLIRContext *context, StringAttr name,
+                                     RecordTy &result, KeyArgs... keyArgs) {
+  result = {};
+  if (!name)
+    return success();
+  result = RecordTy::getChecked([&]() { return reader.emitError(); }, context,
+                                name, keyArgs...);
+  if (!result)
+    return failure();
+  return reader.tryStartCyclicRead(result);
+}
+
+static LogicalResult verifyRecordEntry(DialectBytecodeReader &reader,
+                                       StringAttr name, bool incomplete,
+                                       bool hasBody) {
+  if (!incomplete)
+    return success();
+  if (!name)
+    return reader.emitError() << "anonymous records must be complete";
+  if (hasBody)
+    return reader.emitError()
+           << "incomplete record '" << name.getValue() << "' has a body";
+  return success();
+}
+
+static StructType buildStruct(DialectBytecodeReader &reader,
+                              MLIRContext *context, StructType partial,
+                              StringAttr name, bool isClass, bool incomplete,
+                              bool packed, ArrayRef<Type> members,
+                              ArrayRef<RecordMemberKind> memberKinds) {
+  auto emitError = [&]() { return reader.emitError(); };
+  if (failed(verifyRecordEntry(reader, name, incomplete,
+                               packed || !members.empty() ||
+                                   !memberKinds.empty())))
+    return {};
+  if (!name)
+    return StructType::getChecked(emitError, context, members, packed, isClass,
+                                  memberKinds);
+  if (!incomplete &&
+      failed(partial.completeChecked(emitError, members, packed, memberKinds)))
+    return {};
+  return partial;
+}
+
+static UnionType buildUnion(DialectBytecodeReader &reader, MLIRContext *context,
+                            UnionType partial, StringAttr name, bool incomplete,
+                            bool packed, ArrayRef<Type> members, Type padding,
+                            ArrayRef<RecordMemberKind> memberKinds) {
+  auto emitError = [&]() { return reader.emitError(); };
+  if (failed(verifyRecordEntry(reader, name, incomplete,
+                               packed || !members.empty() || padding ||
+                                   !memberKinds.empty())))
+    return {};
+  if (!name)
+    return UnionType::getChecked(emitError, context, members, packed, padding,
+                                 memberKinds);
+  if (!incomplete && failed(partial.completeChecked(emitError, members, packed,
+                                                    padding, memberKinds)))
+    return {};
+  return partial;
+}
+
 // A varint narrowed to a fixed-width integer; out-of-range values fail
 // instead of truncating.
 template <typename IntTy>
