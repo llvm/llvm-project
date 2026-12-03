@@ -217,7 +217,7 @@ exit:
 ; constants.
 define amdgpu_kernel void @header_divergent_cycle_exit_phi_constants() {
 ; CHECK-LABEL: UniformityInfo for function 'header_divergent_cycle_exit_phi_constants':
-; CHECK-NOT: DIVERGENT:   %v
+; CHECK: DIVERGENT:   %v
 entry:
   %tid = call i32 @llvm.amdgcn.workitem.id.x()
   br label %loop
@@ -252,7 +252,7 @@ end:
 ; that joins them below the cycle is divergent.
 define amdgpu_kernel void @header_divergent_cycle_exits_join_phi() {
 ; CHECK-LABEL: UniformityInfo for function 'header_divergent_cycle_exits_join_phi':
-; CHECK-NOT: DIVERGENT:   %v
+; CHECK: DIVERGENT:   %v
 entry:
   %tid = call i32 @llvm.amdgcn.workitem.id.x()
   br label %loop

@@ -696,8 +696,11 @@ public:
       LLVM_DEBUG(dbgs() << "Current labels:\n"; printDefs(dbgs()));
 
       FreshLabels.reset(BlockIdx);
-      if (BlockIdx == DivTermIdx) {
-        LLVM_DEBUG(dbgs() << "Skipping DivTermBlock\n");
+      // DivTermBlock must not push its label to its successors, but the header
+      // of a reducible cycle pushes its label only to the cycle exits.
+      if (BlockIdx == DivTermIdx && !CyclePOT.isReducibleCycleHeader(Block)) {
+        LLVM_DEBUG(dbgs() << "Skipping DivTermBlock, which is not a reducible "
+                             "cycle header\n");
         continue;
       }
 
@@ -747,9 +750,9 @@ public:
     // A cycle has exit divergence if the label of an exit block does
     // not match the label of its header.
     for (auto C = CI.getCycle(&DivTermBlock); C; C = CI.getParentCycle(C)) {
-      if (CI.isReducible(C) && CI.getHeader(C) != &DivTermBlock) {
-        // The exit divergence of a reducible cycle is recorded when label
-        // propagation visits its header, which never happens for DivTermBlock.
+      if (CI.isReducible(C)) {
+        // The exit divergence of a reducible cycle is recorded while
+        // propagating labels.
         continue;
       }
       SmallVector<BlockT *> Exits;

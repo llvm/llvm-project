@@ -401,8 +401,9 @@ define amdgpu_kernel void @header_branch_divergent_exit_phi(ptr addrspace(1) %ou
 ; PASS-CHECK-NEXT:    br i1 [[DONE]], label %[[END:.*]], label %[[H]]
 ; PASS-CHECK:       [[EXIT]]:
 ; PASS-CHECK-NEXT:    [[V:%.*]] = phi i32 [ 1, %[[A]] ], [ 2, %[[X]] ]
+; PASS-CHECK-NEXT:    [[RL:%.*]] = call i32 @llvm.amdgcn.readlane.i32(i32 [[V]], i32 0)
 ; PASS-CHECK-NEXT:    [[OG:%.*]] = getelementptr i32, ptr addrspace(1) [[OUT]], i32 [[TID]]
-; PASS-CHECK-NEXT:    store i32 [[V]], ptr addrspace(1) [[OG]], align 4
+; PASS-CHECK-NEXT:    store i32 [[RL]], ptr addrspace(1) [[OG]], align 4
 ; PASS-CHECK-NEXT:    br label %[[END]]
 ; PASS-CHECK:       [[END]]:
 ; PASS-CHECK-NEXT:    ret void
@@ -428,9 +429,10 @@ define amdgpu_kernel void @header_branch_divergent_exit_phi(ptr addrspace(1) %ou
 ; COMB-CHECK-NEXT:    br i1 [[DONE]], label %[[END:.*]], label %[[H]]
 ; COMB-CHECK:       [[EXIT]]:
 ; COMB-CHECK-NEXT:    [[V:%.*]] = phi i32 [ 1, %[[A]] ], [ 2, %[[X]] ]
+; COMB-CHECK-NEXT:    [[RL:%.*]] = call i32 @llvm.amdgcn.readlane.i32(i32 [[V]], i32 0)
 ; COMB-CHECK-NEXT:    [[TMP0:%.*]] = zext nneg i32 [[TID]] to i64
 ; COMB-CHECK-NEXT:    [[OG:%.*]] = getelementptr [4 x i8], ptr addrspace(1) [[OUT]], i64 [[TMP0]]
-; COMB-CHECK-NEXT:    store i32 [[V]], ptr addrspace(1) [[OG]], align 4
+; COMB-CHECK-NEXT:    store i32 [[RL]], ptr addrspace(1) [[OG]], align 4
 ; COMB-CHECK-NEXT:    br label %[[END]]
 ; COMB-CHECK:       [[END]]:
 ; COMB-CHECK-NEXT:    ret void
