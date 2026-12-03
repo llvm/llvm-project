@@ -933,12 +933,12 @@ define amdgpu_ps void @test_cvt_scale_pk32_f32_bf6_sl_inreg_src(ptr addrspace(1)
 ; GFX13-GISEL-NEXT:    v_readfirstlane_b32 s25, v27
 ; GFX13-GISEL-NEXT:    v_readfirstlane_b32 s26, v28
 ; GFX13-GISEL-NEXT:    v_readfirstlane_b32 s27, v29
-; GFX13-GISEL-NEXT:    v_readfirstlane_b32 s28, v30
 ; GFX13-GISEL-NEXT:    v_dual_mov_b32 v5, s3 :: v_dual_mov_b32 v4, s2
 ; GFX13-GISEL-NEXT:    v_dual_mov_b32 v3, s1 :: v_dual_mov_b32 v2, s0
-; GFX13-GISEL-NEXT:    v_readfirstlane_b32 s29, v31
-; GFX13-GISEL-NEXT:    v_readfirstlane_b32 s30, v32
-; GFX13-GISEL-NEXT:    v_readfirstlane_b32 s31, v33
+; GFX13-GISEL-NEXT:    v_readfirstlane_b32 s0, v30
+; GFX13-GISEL-NEXT:    v_readfirstlane_b32 s1, v31
+; GFX13-GISEL-NEXT:    v_readfirstlane_b32 s2, v32
+; GFX13-GISEL-NEXT:    v_readfirstlane_b32 s3, v33
 ; GFX13-GISEL-NEXT:    v_dual_mov_b32 v13, s11 :: v_dual_mov_b32 v12, s10
 ; GFX13-GISEL-NEXT:    v_dual_mov_b32 v11, s9 :: v_dual_mov_b32 v10, s8
 ; GFX13-GISEL-NEXT:    v_dual_mov_b32 v9, s7 :: v_dual_mov_b32 v8, s6
@@ -954,8 +954,8 @@ define amdgpu_ps void @test_cvt_scale_pk32_f32_bf6_sl_inreg_src(ptr addrspace(1)
 ; GFX13-GISEL-NEXT:    s_clause 0x1
 ; GFX13-GISEL-NEXT:    global_store_b128 v[0:1], v[2:5], off
 ; GFX13-GISEL-NEXT:    global_store_b128 v[0:1], v[6:9], off offset:16
-; GFX13-GISEL-NEXT:    v_dual_mov_b32 v33, s31 :: v_dual_mov_b32 v32, s30
-; GFX13-GISEL-NEXT:    v_dual_mov_b32 v31, s29 :: v_dual_mov_b32 v30, s28
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v33, s3 :: v_dual_mov_b32 v32, s2
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v31, s1 :: v_dual_mov_b32 v30, s0
 ; GFX13-GISEL-NEXT:    s_clause 0x5
 ; GFX13-GISEL-NEXT:    global_store_b128 v[0:1], v[10:13], off offset:32
 ; GFX13-GISEL-NEXT:    global_store_b128 v[0:1], v[14:17], off offset:48
@@ -1198,12 +1198,12 @@ define amdgpu_ps void @test_cvt_scale_pk32_f32_fp6_sl_inreg_src(ptr addrspace(1)
 ; GFX13-GISEL-NEXT:    v_readfirstlane_b32 s25, v27
 ; GFX13-GISEL-NEXT:    v_readfirstlane_b32 s26, v28
 ; GFX13-GISEL-NEXT:    v_readfirstlane_b32 s27, v29
-; GFX13-GISEL-NEXT:    v_readfirstlane_b32 s28, v30
 ; GFX13-GISEL-NEXT:    v_dual_mov_b32 v5, s3 :: v_dual_mov_b32 v4, s2
 ; GFX13-GISEL-NEXT:    v_dual_mov_b32 v3, s1 :: v_dual_mov_b32 v2, s0
-; GFX13-GISEL-NEXT:    v_readfirstlane_b32 s29, v31
-; GFX13-GISEL-NEXT:    v_readfirstlane_b32 s30, v32
-; GFX13-GISEL-NEXT:    v_readfirstlane_b32 s31, v33
+; GFX13-GISEL-NEXT:    v_readfirstlane_b32 s0, v30
+; GFX13-GISEL-NEXT:    v_readfirstlane_b32 s1, v31
+; GFX13-GISEL-NEXT:    v_readfirstlane_b32 s2, v32
+; GFX13-GISEL-NEXT:    v_readfirstlane_b32 s3, v33
 ; GFX13-GISEL-NEXT:    v_dual_mov_b32 v13, s11 :: v_dual_mov_b32 v12, s10
 ; GFX13-GISEL-NEXT:    v_dual_mov_b32 v11, s9 :: v_dual_mov_b32 v10, s8
 ; GFX13-GISEL-NEXT:    v_dual_mov_b32 v9, s7 :: v_dual_mov_b32 v8, s6
@@ -1219,8 +1219,8 @@ define amdgpu_ps void @test_cvt_scale_pk32_f32_fp6_sl_inreg_src(ptr addrspace(1)
 ; GFX13-GISEL-NEXT:    s_clause 0x1
 ; GFX13-GISEL-NEXT:    global_store_b128 v[0:1], v[2:5], off
 ; GFX13-GISEL-NEXT:    global_store_b128 v[0:1], v[6:9], off offset:16
-; GFX13-GISEL-NEXT:    v_dual_mov_b32 v33, s31 :: v_dual_mov_b32 v32, s30
-; GFX13-GISEL-NEXT:    v_dual_mov_b32 v31, s29 :: v_dual_mov_b32 v30, s28
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v33, s3 :: v_dual_mov_b32 v32, s2
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v31, s1 :: v_dual_mov_b32 v30, s0
 ; GFX13-GISEL-NEXT:    s_clause 0x5
 ; GFX13-GISEL-NEXT:    global_store_b128 v[0:1], v[10:13], off offset:32
 ; GFX13-GISEL-NEXT:    global_store_b128 v[0:1], v[14:17], off offset:48
