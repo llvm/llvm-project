@@ -62,6 +62,8 @@ private:
 
   void initialize(const GCNSubtarget &ST);
 
+  [[noreturn]] void reportUnstructured();
+
   bool isUniform(CondBrInst *T);
 
   bool isTopOfStack(BasicBlock *BB);
@@ -115,6 +117,13 @@ void SIAnnotateControlFlow::initialize(const GCNSubtarget &ST) {
   BoolTrue = ConstantInt::getTrue(Context);
   BoolFalse = ConstantInt::getFalse(Context);
   IntMaskZero = ConstantInt::get(IntMask, 0);
+}
+
+/// Report that the divergent control flow in the function has not been
+/// structurized, which this pass relies on.
+void SIAnnotateControlFlow::reportUnstructured() {
+  reportFatalUsageError("cannot annotate unstructured control flow in '" +
+                        F->getName() + "'");
 }
 
 /// Is the branch condition uniform or did the StructurizeCFG pass
@@ -253,12 +262,14 @@ bool SIAnnotateControlFlow::handleLoop(CondBrInst *Term) {
   if (isUniform(Term))
     return false;
 
+  // In structurized control flow a divergent branch to a block that has
+  // already been visited is the latch of a loop, whose header dominates it.
   BasicBlock *BB = Term->getParent();
-  llvm::Loop *L = LI->getLoopFor(BB);
-  if (!L)
-    return false;
-
   BasicBlock *Target = Term->getSuccessor(1);
+  llvm::Loop *L = LI->getLoopFor(BB);
+  if (!L || !DT->dominates(Target, BB))
+    reportUnstructured();
+
   PHINode *Broken = PHINode::Create(IntMask, 0, "phi.broken");
   Broken->insertBefore(Target->begin());
 
@@ -313,12 +324,11 @@ bool SIAnnotateControlFlow::closeControlFlow(BasicBlock *BB) {
   Value *Exec = popSaved();
   BasicBlock::iterator FirstInsertionPt = BB->getFirstInsertionPt();
   if (!isa<UndefValue>(Exec) && !isa<UnreachableInst>(FirstInsertionPt)) {
-    Instruction *ExecDef = cast<Instruction>(Exec);
-    BasicBlock *DefBB = ExecDef->getParent();
-    if (!DT->dominates(DefBB, BB)) {
-      // Split edge to make Def dominate Use
-      FirstInsertionPt = SplitEdge(DefBB, BB, DT, LI)->getFirstInsertionPt();
-    }
+    // In structurized control flow the block that opened the control flow
+    // dominates the block that closes it.
+    if (!DT->dominates(cast<Instruction>(Exec)->getParent(), BB))
+      reportUnstructured();
+
     IRBuilder<> IRB(FirstInsertionPt);
     // TODO: StructurizeCFG 'Flow' blocks have debug locations from the
     // condition, for now just avoid copying these DebugLocs so that stepping
@@ -352,8 +362,7 @@ bool SIAnnotateControlFlow::run() {
       if (isTopOfStack(BB))
         Changed |= closeControlFlow(BB);
 
-      if (DT->dominates(Term->getSuccessor(1), BB))
-        Changed |= handleLoop(Term);
+      Changed |= handleLoop(Term);
       continue;
     }
 
@@ -371,10 +380,10 @@ bool SIAnnotateControlFlow::run() {
     Changed |= openIf(Term);
   }
 
-  if (!Stack.empty()) {
-    // CFG was probably not structured.
-    report_fatal_error("failed to annotate CFG");
-  }
+  // In structurized control flow all divergent control flow has been closed
+  // by now.
+  if (!Stack.empty())
+    reportUnstructured();
 
   return Changed;
 }
