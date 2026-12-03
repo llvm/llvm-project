@@ -2378,7 +2378,7 @@ MachineInstrExpressionTrait::getHashValue(const MachineInstr* const &MI) {
                                uint64_t(MO.getTargetFlags()) << 8);
       HashComponents.push_back(uint64_t(MO.getImm()));
     } else {
-      HashComponents.push_back(size_t(hash_value(MO)));
+      HashComponents.push_back(hash_value(MO));
     }
   }
   return hash_combine_range(HashComponents);
