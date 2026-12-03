@@ -2201,6 +2201,7 @@ bool AArch64FrameLowering::spillCalleeSavedRegisters(
             .addRegMask(RegMask)
             .addReg(AArch64::X0, RegState::ImplicitDefine)
             .setMIFlag(MachineInstr::FrameSetup);
+        MF.getInfo<AArch64FunctionInfo>()->setLRClobberedOnEntry(true);
         Reg1 = AArch64::X0;
       }
     }
@@ -3786,8 +3787,36 @@ MachineBasicBlock::iterator tryMergeAdjacentSTG(MachineBasicBlock::iterator II,
 }
 } // namespace
 
+/// If a call made on entry to the function clobbers LR, RETADDR cannot use LR
+/// copied on entry. Load the return address from where the prologue saved LR
+/// instead. Otherwise RETADDR is removed in expandPostRAPseudo.
+static void expandReturnAddress(MachineFunction &MF) {
+  if (!MF.getFrameInfo().isReturnAddressTaken() ||
+      !MF.getInfo<AArch64FunctionInfo>()->isLRClobberedOnEntry())
+    return;
+
+  const auto &CSI = MF.getFrameInfo().getCalleeSavedInfo();
+  auto It = find_if(CSI, [](const CalleeSavedInfo &Info) {
+    return Info.getReg() == AArch64::LR;
+  });
+  assert(It != CSI.end() && "LR must be saved if a call clobbers it");
+
+  const TargetInstrInfo *TII = MF.getSubtarget().getInstrInfo();
+  for (MachineBasicBlock &MBB : MF)
+    for (MachineInstr &MI : make_early_inc_range(MBB)) {
+      if (MI.getOpcode() != AArch64::RETADDR)
+        continue;
+      TII->loadRegFromStackSlot(MBB, MI, MI.getOperand(0).getReg(),
+                                It->getFrameIdx(), &AArch64::GPR64RegClass,
+                                Register());
+      MI.eraseFromParent();
+    }
+}
+
 void AArch64FrameLowering::processFunctionBeforeFrameIndicesReplaced(
     MachineFunction &MF, RegScavenger *RS = nullptr) const {
+  expandReturnAddress(MF);
+
   bool MergeSetTag = MF.getSubtarget<AArch64Subtarget>()
                          .getCLOpts()
                          .stack_tagging_merge_settag;

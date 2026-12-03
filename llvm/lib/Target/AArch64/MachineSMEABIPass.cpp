@@ -940,6 +940,8 @@ void MachineSMEABI::emitSMEPrologue(MachineBasicBlock &MBB,
     addSMELibCall(
         CommitZASave, RTLIB::SMEABI_TPIDR2_SAVE,
         CallingConv::AArch64_SME_ABI_Support_Routines_PreserveMost_From_X0);
+    // This runs before LR is read for llvm.returnaddress.
+    MF->getInfo<AArch64FunctionInfo>()->setLRClobberedOnEntry(true);
     if (ZeroZA)
       CommitZASave.addDef(AArch64::ZAB0, RegState::ImplicitDefine);
     if (ZeroZT0)
@@ -1036,6 +1038,8 @@ void MachineSMEABI::emitAllocateFullZASaveBuffer(
     addSMELibCall(
         SMEStateSize, RTLIB::SMEABI_SME_STATE_SIZE,
         CallingConv::AArch64_SME_ABI_Support_Routines_PreserveMost_From_X1);
+    // This runs before LR is read for llvm.returnaddress.
+    MF->getInfo<AArch64FunctionInfo>()->setLRClobberedOnEntry(true);
     BuildMI(MBB, MBBI, DL, TII->get(TargetOpcode::COPY), BufferSize)
         .addReg(AArch64::X0);
   }
