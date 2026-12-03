@@ -3965,6 +3965,11 @@ InstructionCost X86TTIImpl::getCmpSelInstrCost(
     { ISD::SETCC,   MVT::v64i8,   { 1, 1, 1, 1 } },
     { ISD::SETCC,   MVT::v32i8,   { 1, 1, 1, 1 } },
 
+    { ISD::SELECT,  MVT::v8i1,    { 3, 1, 3, 1 } },
+    { ISD::SELECT,  MVT::v16i1,   { 3, 1, 3, 1 } },
+    { ISD::SELECT,  MVT::v32i1,   { 3, 1, 3, 1 } },
+    { ISD::SELECT,  MVT::v64i1,   { 3, 1, 3, 1 } },
+
     { ISD::SELECT,  MVT::v32i16,  { 1, 1, 1, 1 } },
     { ISD::SELECT,  MVT::v64i8,   { 1, 1, 1, 1 } },
   };
@@ -3982,11 +3987,6 @@ InstructionCost X86TTIImpl::getCmpSelInstrCost(
     { ISD::SETCC,   MVT::v8i32,   { 1, 1, 1, 1 } },
     { ISD::SETCC,   MVT::v32i16,  { 3, 7, 5, 5 } },
     { ISD::SETCC,   MVT::v64i8,   { 3, 7, 5, 5 } },
-
-    { ISD::SELECT,  MVT::v8i1,    { 3, 1, 3, 1 } },
-    { ISD::SELECT,  MVT::v16i1,   { 3, 1, 3, 1 } },
-    { ISD::SELECT,  MVT::v32i1,   { 3, 1, 3, 1 } },
-    { ISD::SELECT,  MVT::v64i1,   { 3, 1, 3, 1 } },
 
     { ISD::SELECT,  MVT::v8i64,   { 1, 1, 1, 1 } },
     { ISD::SELECT,  MVT::v4i64,   { 1, 1, 1, 1 } },
