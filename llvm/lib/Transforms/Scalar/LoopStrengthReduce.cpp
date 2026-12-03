@@ -1006,6 +1006,9 @@ static bool isAddressUse(const TargetTransformInfo &TTI,
       if (TTI.getTgtMemIntrinsic(II, IntrInfo)) {
         if (IntrInfo.PtrVal == OperandVal)
           isAddress = true;
+        for (const auto &Op : IntrInfo.InterestingOperands)
+          if (Op.PtrUse->get() == OperandVal)
+            isAddress = true;
       }
     }
     }
@@ -1059,9 +1062,17 @@ static MemAccessTy getAccessType(const TargetTransformInfo &TTI,
       break;
     default: {
       MemIntrinsicInfo IntrInfo;
-      if (TTI.getTgtMemIntrinsic(II, IntrInfo) && IntrInfo.PtrVal) {
-        AccessTy.AddrSpace
-          = IntrInfo.PtrVal->getType()->getPointerAddressSpace();
+      if (TTI.getTgtMemIntrinsic(II, IntrInfo)) {
+        if (IntrInfo.PtrVal)
+          AccessTy.AddrSpace =
+              IntrInfo.PtrVal->getType()->getPointerAddressSpace();
+        for (const auto &Op : IntrInfo.InterestingOperands) {
+          if (Op.PtrUse->get() != OperandVal)
+            continue;
+          AccessTy.MemTy = Op.OpType;
+          AccessTy.AddrSpace = OperandVal->getType()->getPointerAddressSpace();
+          break;
+        }
       }
 
       break;

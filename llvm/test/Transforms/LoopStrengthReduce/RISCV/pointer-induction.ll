@@ -13,12 +13,14 @@ define void @two_vector_intrinsic_loads(ptr %a, ptr %b, i64 %n) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[A_ADDR:%.*]] = getelementptr i8, ptr [[A]], i64 [[I]]
+; CHECK-NEXT:    [[A_ADDR:%.*]] = phi ptr [ [[SCEVGEP3:%.*]], %[[LOOP]] ], [ [[A]], %[[ENTRY]] ]
+; CHECK-NEXT:    [[B_ADDR:%.*]] = phi ptr [ [[SCEVGEP:%.*]], %[[LOOP]] ], [ [[B]], %[[ENTRY]] ]
+; CHECK-NEXT:    [[LSR_IV:%.*]] = phi i64 [ [[I:%.*]], %[[LOOP]] ], [ -8, %[[ENTRY]] ]
 ; CHECK-NEXT:    [[VA:%.*]] = call <vscale x 4 x i8> @llvm.riscv.vle.nxv4i8.p0.i64(<vscale x 4 x i8> poison, ptr [[A_ADDR]], i64 8)
-; CHECK-NEXT:    [[B_ADDR:%.*]] = getelementptr i8, ptr [[B]], i64 [[I]]
 ; CHECK-NEXT:    [[VB:%.*]] = call <vscale x 4 x i8> @llvm.riscv.vle.nxv4i8.p0.i64(<vscale x 4 x i8> poison, ptr [[B_ADDR]], i64 8)
-; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 8
+; CHECK-NEXT:    [[I]] = add nsw i64 [[LSR_IV]], 8
+; CHECK-NEXT:    [[SCEVGEP]] = getelementptr i8, ptr [[B_ADDR]], i64 8
+; CHECK-NEXT:    [[SCEVGEP3]] = getelementptr i8, ptr [[A_ADDR]], i64 8
 ; CHECK-NEXT:    [[MORE:%.*]] = icmp ult i64 [[I]], 1016
 ; CHECK-NEXT:    br i1 [[MORE]], label %[[LOOP]], label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
