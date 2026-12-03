@@ -4275,7 +4275,10 @@ gentbl_cc_library(
     name = "riscv_isel_target_gen",
     strip_include_prefix = "lib/Target/RISCV",
     tbl_outs = {
-        "lib/Target/RISCV/RISCVGenGlobalISel.inc": ["-gen-global-isel"],
+        "lib/Target/RISCV/RISCVGenGlobalISel.inc": [
+            "-gen-global-isel",
+            "-gisel-extended-llt",
+        ],
         "lib/Target/RISCV/RISCVGenO0PreLegalizeGICombiner.inc": [
             "-gen-global-isel-combiner",
             "-combiners=RISCVO0PreLegalizerCombiner",
