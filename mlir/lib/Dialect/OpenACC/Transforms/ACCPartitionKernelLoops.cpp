@@ -144,7 +144,7 @@ static bool loopFullyCoveredByThreadDim(scf::ParallelOp loop,
     return false;
   Value width = computeRegion.parDimToWidth(parDims[0]);
   return isEqualConstantIntOrValue(resolveRoot(loop.getUpperBound()[0]),
-                                    resolveRoot(width));
+                                   resolveRoot(width));
 }
 
 /// Bounds of one induction variable. `ub` is exclusive.

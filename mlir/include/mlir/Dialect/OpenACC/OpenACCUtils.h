@@ -221,7 +221,6 @@ bool isGangWorkerVectorAllOne(ComputeOpT op) {
   return mlir::isConstantIntValue(stripIndexCasts(numWorkers), 1) &&
          mlir::isConstantIntValue(stripIndexCasts(vectorLength), 1);
 }
-
 } // namespace acc
 } // namespace mlir
 
