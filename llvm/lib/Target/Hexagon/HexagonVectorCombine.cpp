@@ -45,6 +45,7 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Target/TargetMachine.h"
 #include "llvm/Transforms/Utils/Local.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 
 #include "Hexagon.h"
 #include "HexagonSubtarget.h"
@@ -805,7 +806,7 @@ auto AlignVectors::createLoad(IRBuilderBase &Builder, Type *ValTy, Value *Ptr,
   Instruction *Load =
       Builder.CreateMaskedLoad(ValTy, Ptr, EffA, Mask, PassThru, "mld");
   LLVM_DEBUG(dbgs() << "\t[Creating masked Load:] "; Load->dump());
-  propagateMetadata(Load, MDSources);
+  propagateMetadataForVectorization(Load, MDSources);
   return Load;
 }
 
@@ -815,7 +816,7 @@ auto AlignVectors::createSimpleLoad(IRBuilderBase &Builder, Type *ValTy,
     -> Value * {
   Align EffA = effectiveAlignForValueTy(HVC.DL, ValTy, Alignment);
   Instruction *Load = Builder.CreateAlignedLoad(ValTy, Ptr, EffA, "ald");
-  propagateMetadata(Load, MDSources);
+  propagateMetadataForVectorization(Load, MDSources);
   LLVM_DEBUG(dbgs() << "\t[Creating Load:] "; Load->dump());
   return Load;
 }
@@ -872,7 +873,7 @@ auto AlignVectors::createStore(IRBuilderBase &Builder, Value *Val, Value *Ptr,
   if (!Predicate) {
     Instruction *Store =
         Builder.CreateMaskedStore(Val, Ptr, Align(Alignment), Mask);
-    propagateMetadata(Store, MDSources);
+    propagateMetadataForVectorization(Store, MDSources);
     return Store;
   }
 
@@ -892,7 +893,7 @@ auto AlignVectors::createSimpleStore(IRBuilderBase &Builder, Value *Val,
   Align EffA = effectiveAlignForValueTy(HVC.DL, Val->getType(), Alignment);
   Instruction *Store = Builder.CreateAlignedStore(Val, Ptr, EffA);
   LLVM_DEBUG(dbgs() << "\t[Creating store:] "; Store->dump());
-  propagateMetadata(Store, MDSources);
+  propagateMetadataForVectorization(Store, MDSources);
   return Store;
 }
 
@@ -3783,7 +3784,7 @@ auto HexagonVectorCombine::createHvxIntrinsic(IRBuilderBase &Builder,
 
   MemoryEffects ME = Call->getAttributes().getMemoryEffects();
   if (!ME.doesNotAccessMemory() && !ME.onlyAccessesInaccessibleMem())
-    propagateMetadata(Call, MDSources);
+    propagateMetadataForVectorization(Call, MDSources);
 
   Type *CallTy = Call->getType();
   if (RetTy == nullptr || CallTy == RetTy)
