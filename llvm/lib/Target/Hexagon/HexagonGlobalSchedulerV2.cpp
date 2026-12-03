@@ -516,8 +516,8 @@ public:
 
   // Functions to optimize for auto-and predicates
   bool failsSpecialConditions(MachineInstr *BundleMI, Register DestReg);
-  bool canNewifyPredReg(unsigned Reg, MICInstIterType Producer,
-                        MICInstIterType Sentinel) const;
+  bool canNewifyPredUse(unsigned Reg, MICInstIterType Producer,
+                        MICInstIterType Sentinel, const MachineInstr &Consumer);
   bool getDefinitions(MachineInstr *MI, MachineInstr *&Def1,
                       MachineInstr *&Def2, MachineInstr *&Def3);
   void generateAutoAndPredicates(MachineFunction &MF);
@@ -2125,16 +2125,18 @@ bool GlobalScheduler::failsSpecialConditions(MachineInstr *BundleMI,
 // Returns true if Reg can be used as a .new predicate source in a packet,
 // i.e. it is a non-fake predicate register whose definition (Producer) is
 // not a late-predicate instruction (e.g. A4_addp_c, A4_subp_c).
+// Consumer must also be newifiable on Reg (see isNewifiable).
 // Sentinel marks the end of the valid iterator range for Producer.
-bool GlobalScheduler::canNewifyPredReg(unsigned Reg, MICInstIterType Producer,
-                                       MICInstIterType Sentinel) const {
+bool GlobalScheduler::canNewifyPredUse(unsigned Reg, MICInstIterType Producer,
+                                       MICInstIterType Sentinel,
+                                       const MachineInstr &Consumer) {
   if (TRI->isFakeReg(Reg))
     return false;
   if (TRI->getMinimalPhysRegClass(Reg) != &Hexagon::PredRegsRegClass)
     return false;
   if (Producer != Sentinel && QII->isPredicateLate(Producer->getOpcode()))
     return false;
-  return true;
+  return isNewifiable(Consumer, &Hexagon::PredRegsRegClass);
 }
 
 // Given a machine instruction, get the defs of the uses and return them as
@@ -4349,9 +4351,8 @@ MIIterType GreedyPullup::findInsertPtPred(MachineInstr *SrcMI,
                          << "Read after write dependency with: " << *DepTrue;);
           unsigned DefP = 0;
           if ((InsPos != DepTrue) && hasOneDef(&*DepTrue, DefP)) {
-            if (canNewifyPredReg(DefP, DepTrue, DstBB->instr_end()) &&
-                SrcMI->readsRegister(DefP, /*TRI=*/nullptr) &&
-                isNewifiable(*SrcMI, &Hexagon::PredRegsRegClass)) {
+            if (canNewifyPredUse(DefP, DepTrue, DstBB->instr_end(), *SrcMI) &&
+                SrcMI->readsRegister(DefP, /*TRI=*/nullptr)) {
               InsPos = MI->getIterator();
               WithinPacket = DepTrue;
               NeedToNewify = true;
@@ -4374,8 +4375,7 @@ MIIterType GreedyPullup::findInsertPtPred(MachineInstr *SrcMI,
                 MIBundle == DstBB->end()
                     ? DstBB->instr_end()
                     : std::next(MIBundle).getInstrIterator();
-            if (canNewifyPredReg(DepReg, DepTrue, Sentinel) &&
-                isNewifiable(*SrcMI, &Hexagon::PredRegsRegClass)) {
+            if (canNewifyPredUse(DepReg, DepTrue, Sentinel, *SrcMI)) {
               // WAR for one and RAW for the predicate ins.
               InsPos = MI->getIterator();
               WithinPacket = laterOfTheTwo(DepTrue, DepAnti, Sentinel);
