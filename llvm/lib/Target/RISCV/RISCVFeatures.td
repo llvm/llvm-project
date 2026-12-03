@@ -1346,10 +1346,14 @@ def HasStdExtZbkbOrP
 // - -y, +zyhybrid: RVY in Integral Pointer Mode (RVI compatible, but custom-3
 //                  no longer reserved for vendor extension).
 def FeatureStdExtY
-    : RISCVExperimentalExtension<0, 910, "'Base Y' (CHERI)", [],
+    : RISCVExperimentalExtension<0, 911, "'Base Y' (CHERI)", [],
                                  "HasStdExtYCapMode">;
+def FeatureStdExtZcy
+    : RISCVExperimentalExtension<
+          0, 911, "Compressed Capability Load and Store Instructions",
+          [FeatureStdExtZca]>;
 def FeatureStdExtZyhybrid
-    : RISCVExperimentalExtension<0, 910,
+    : RISCVExperimentalExtension<0, 911,
                                  "Hybrid Extension for RVI Compatibility">;
 
 def HasYInstructions
@@ -1357,6 +1361,11 @@ def HasYInstructions
       AssemblerPredicate<(any_of FeatureStdExtY, FeatureStdExtZyhybrid),
                          "'Base Y' (CHERI) or "
                          "'Zyhybrid' (Hybrid Extension for RVI Compatibility)">;
+def HasStdExtZcy
+    : Predicate<"Subtarget->hasStdExtZcy()">,
+      AssemblerPredicate<
+          (all_of FeatureStdExtZcy),
+          "'Zcy' (Compressed Capability Load and Store Instructions)">;
 def HasStdExtZyhybrid
     : Predicate<"Subtarget->hasStdExtZyhybrid()">,
       AssemblerPredicate<(all_of FeatureStdExtZyhybrid),

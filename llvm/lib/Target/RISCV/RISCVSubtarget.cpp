@@ -79,6 +79,7 @@ RISCVSubtarget::initializeSubtargetDependencies(const Triple &TT, StringRef CPU,
   // Re-sync the flags.
   HasStdExtZcd = hasFeature(RISCV::FeatureStdExtZcd);
   HasStdExtZcf = hasFeature(RISCV::FeatureStdExtZcf);
+  HasStdExtZcy = hasFeature(RISCV::FeatureStdExtZcy);
   HasStdExtC = hasFeature(RISCV::FeatureStdExtC);
   HasStdExtZce = hasFeature(RISCV::FeatureStdExtZce);
 
