@@ -376,3 +376,139 @@ join:
   store <2 x i16> %v1, ptr addrspace(1) %o
   ret void
 }
+
+; Regression test for https://github.com/llvm/llvm-project/issues/248118:
+; the shuffle produces a v4bf16 scalar_to_vector that must be selectable.
+define void @scalar_to_vector_v4bf16_uniform(float inreg %x, ptr addrspace(1) %out) {
+  ; GFX11-REAL16-LABEL: name: scalar_to_vector_v4bf16_uniform
+  ; GFX11-REAL16: bb.0 (%ir-block.0):
+  ; GFX11-REAL16-NEXT:   liveins: $sgpr0, $vgpr0, $vgpr1
+  ; GFX11-REAL16-NEXT: {{  $}}
+  ; GFX11-REAL16-NEXT:   [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr1
+  ; GFX11-REAL16-NEXT:   [[COPY1:%[0-9]+]]:vgpr_32 = COPY $vgpr0
+  ; GFX11-REAL16-NEXT:   [[COPY2:%[0-9]+]]:sgpr_32 = COPY $sgpr0
+  ; GFX11-REAL16-NEXT:   [[REG_SEQUENCE:%[0-9]+]]:sreg_64 = REG_SEQUENCE [[COPY1]], %subreg.sub0, [[COPY]], %subreg.sub1
+  ; GFX11-REAL16-NEXT:   [[S_MOV_B32_:%[0-9]+]]:sreg_32 = S_MOV_B32 4194304
+  ; GFX11-REAL16-NEXT:   [[S_OR_B32_:%[0-9]+]]:sreg_32 = S_OR_B32 [[COPY2]], [[S_MOV_B32_]], implicit-def dead $scc
+  ; GFX11-REAL16-NEXT:   [[S_BFE_U32_:%[0-9]+]]:sreg_32 = S_BFE_U32 [[COPY2]], 65552, implicit-def dead $scc
+  ; GFX11-REAL16-NEXT:   [[S_ADD_I32_:%[0-9]+]]:sreg_32 = S_ADD_I32 [[S_BFE_U32_]], [[COPY2]], implicit-def dead $scc
+  ; GFX11-REAL16-NEXT:   [[S_MOV_B32_1:%[0-9]+]]:sreg_32 = S_MOV_B32 32767
+  ; GFX11-REAL16-NEXT:   [[S_ADD_I32_1:%[0-9]+]]:sreg_32 = S_ADD_I32 [[S_ADD_I32_]], [[S_MOV_B32_1]], implicit-def dead $scc
+  ; GFX11-REAL16-NEXT:   [[V_CMP_U_F32_e64_:%[0-9]+]]:sreg_32 = nofpexcept V_CMP_U_F32_e64 0, [[COPY2]], 0, [[COPY2]], 0, implicit $mode, implicit $exec
+  ; GFX11-REAL16-NEXT:   $scc = COPY [[V_CMP_U_F32_e64_]]
+  ; GFX11-REAL16-NEXT:   [[S_CSELECT_B32_:%[0-9]+]]:sreg_32 = S_CSELECT_B32 [[S_OR_B32_]], [[S_ADD_I32_1]], implicit $scc
+  ; GFX11-REAL16-NEXT:   [[S_MOV_B32_2:%[0-9]+]]:sreg_32 = S_MOV_B32 16
+  ; GFX11-REAL16-NEXT:   [[S_LSHR_B32_:%[0-9]+]]:sreg_32 = S_LSHR_B32 [[S_CSELECT_B32_]], [[S_MOV_B32_2]], implicit-def dead $scc
+  ; GFX11-REAL16-NEXT:   [[COPY3:%[0-9]+]]:sreg_32 = COPY [[S_LSHR_B32_]]
+  ; GFX11-REAL16-NEXT:   [[DEF:%[0-9]+]]:sreg_32 = IMPLICIT_DEF
+  ; GFX11-REAL16-NEXT:   [[DEF1:%[0-9]+]]:sreg_32 = IMPLICIT_DEF
+  ; GFX11-REAL16-NEXT:   [[REG_SEQUENCE1:%[0-9]+]]:sreg_64 = REG_SEQUENCE [[COPY3]], %subreg.sub0, [[DEF]], %subreg.sub1
+  ; GFX11-REAL16-NEXT:   [[COPY4:%[0-9]+]]:sreg_32 = COPY [[REG_SEQUENCE1]].sub0
+  ; GFX11-REAL16-NEXT:   [[S_LSHL_B32_:%[0-9]+]]:sreg_32 = S_LSHL_B32 [[COPY4]], [[S_MOV_B32_2]], implicit-def dead $scc
+  ; GFX11-REAL16-NEXT:   [[COPY5:%[0-9]+]]:vreg_64 = COPY [[REG_SEQUENCE]]
+  ; GFX11-REAL16-NEXT:   [[COPY6:%[0-9]+]]:vgpr_32 = COPY [[S_LSHL_B32_]]
+  ; GFX11-REAL16-NEXT:   GLOBAL_STORE_DWORD [[COPY5]], [[COPY6]], 0, 0, implicit $exec :: (store (s32) into %ir.out, addrspace 1)
+  ; GFX11-REAL16-NEXT:   SI_RETURN
+  ;
+  ; GFX11-FAKE16-LABEL: name: scalar_to_vector_v4bf16_uniform
+  ; GFX11-FAKE16: bb.0 (%ir-block.0):
+  ; GFX11-FAKE16-NEXT:   liveins: $sgpr0, $vgpr0, $vgpr1
+  ; GFX11-FAKE16-NEXT: {{  $}}
+  ; GFX11-FAKE16-NEXT:   [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr1
+  ; GFX11-FAKE16-NEXT:   [[COPY1:%[0-9]+]]:vgpr_32 = COPY $vgpr0
+  ; GFX11-FAKE16-NEXT:   [[COPY2:%[0-9]+]]:sgpr_32 = COPY $sgpr0
+  ; GFX11-FAKE16-NEXT:   [[REG_SEQUENCE:%[0-9]+]]:sreg_64 = REG_SEQUENCE [[COPY1]], %subreg.sub0, [[COPY]], %subreg.sub1
+  ; GFX11-FAKE16-NEXT:   [[S_MOV_B32_:%[0-9]+]]:sreg_32 = S_MOV_B32 4194304
+  ; GFX11-FAKE16-NEXT:   [[S_OR_B32_:%[0-9]+]]:sreg_32 = S_OR_B32 [[COPY2]], [[S_MOV_B32_]], implicit-def dead $scc
+  ; GFX11-FAKE16-NEXT:   [[S_BFE_U32_:%[0-9]+]]:sreg_32 = S_BFE_U32 [[COPY2]], 65552, implicit-def dead $scc
+  ; GFX11-FAKE16-NEXT:   [[S_ADD_I32_:%[0-9]+]]:sreg_32 = S_ADD_I32 [[S_BFE_U32_]], [[COPY2]], implicit-def dead $scc
+  ; GFX11-FAKE16-NEXT:   [[S_MOV_B32_1:%[0-9]+]]:sreg_32 = S_MOV_B32 32767
+  ; GFX11-FAKE16-NEXT:   [[S_ADD_I32_1:%[0-9]+]]:sreg_32 = S_ADD_I32 [[S_ADD_I32_]], [[S_MOV_B32_1]], implicit-def dead $scc
+  ; GFX11-FAKE16-NEXT:   [[V_CMP_U_F32_e64_:%[0-9]+]]:sreg_32 = nofpexcept V_CMP_U_F32_e64 0, [[COPY2]], 0, [[COPY2]], 0, implicit $mode, implicit $exec
+  ; GFX11-FAKE16-NEXT:   $scc = COPY [[V_CMP_U_F32_e64_]]
+  ; GFX11-FAKE16-NEXT:   [[S_CSELECT_B32_:%[0-9]+]]:sreg_32 = S_CSELECT_B32 [[S_OR_B32_]], [[S_ADD_I32_1]], implicit $scc
+  ; GFX11-FAKE16-NEXT:   [[S_MOV_B32_2:%[0-9]+]]:sreg_32 = S_MOV_B32 16
+  ; GFX11-FAKE16-NEXT:   [[S_LSHR_B32_:%[0-9]+]]:sreg_32 = S_LSHR_B32 [[S_CSELECT_B32_]], [[S_MOV_B32_2]], implicit-def dead $scc
+  ; GFX11-FAKE16-NEXT:   [[COPY3:%[0-9]+]]:sreg_32 = COPY [[S_LSHR_B32_]]
+  ; GFX11-FAKE16-NEXT:   [[DEF:%[0-9]+]]:sreg_64 = IMPLICIT_DEF
+  ; GFX11-FAKE16-NEXT:   [[INSERT_SUBREG:%[0-9]+]]:sreg_64 = INSERT_SUBREG [[DEF]], [[COPY3]], %subreg.sub0
+  ; GFX11-FAKE16-NEXT:   [[COPY4:%[0-9]+]]:sreg_32 = COPY [[INSERT_SUBREG]].sub0
+  ; GFX11-FAKE16-NEXT:   [[S_LSHL_B32_:%[0-9]+]]:sreg_32 = S_LSHL_B32 [[COPY4]], [[S_MOV_B32_2]], implicit-def dead $scc
+  ; GFX11-FAKE16-NEXT:   [[COPY5:%[0-9]+]]:vreg_64 = COPY [[REG_SEQUENCE]]
+  ; GFX11-FAKE16-NEXT:   [[COPY6:%[0-9]+]]:vgpr_32 = COPY [[S_LSHL_B32_]]
+  ; GFX11-FAKE16-NEXT:   GLOBAL_STORE_DWORD [[COPY5]], [[COPY6]], 0, 0, implicit $exec :: (store (s32) into %ir.out, addrspace 1)
+  ; GFX11-FAKE16-NEXT:   SI_RETURN
+  %b = fptrunc float %x to bfloat
+  %bytes = bitcast bfloat %b to <2 x i8>
+  %s = shufflevector <2 x i8> %bytes, <2 x i8> zeroinitializer, <8 x i32> <i32 2, i32 2, i32 2, i32 2, i32 2, i32 2, i32 0, i32 1>
+  %v = bitcast <8 x i8> %s to <4 x bfloat>
+  %f = fpext <4 x bfloat> %v to <4 x float>
+  %e = extractelement <4 x float> %f, i64 3
+  store float %e, ptr addrspace(1) %out, align 4
+  ret void
+}
+
+define void @scalar_to_vector_v4bf16_divergent(float %x, ptr addrspace(1) %out) {
+  ; GFX11-REAL16-LABEL: name: scalar_to_vector_v4bf16_divergent
+  ; GFX11-REAL16: bb.0 (%ir-block.0):
+  ; GFX11-REAL16-NEXT:   liveins: $vgpr0, $vgpr1, $vgpr2
+  ; GFX11-REAL16-NEXT: {{  $}}
+  ; GFX11-REAL16-NEXT:   [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr2
+  ; GFX11-REAL16-NEXT:   [[COPY1:%[0-9]+]]:vgpr_32 = COPY $vgpr1
+  ; GFX11-REAL16-NEXT:   [[COPY2:%[0-9]+]]:vgpr_32 = COPY $vgpr0
+  ; GFX11-REAL16-NEXT:   [[REG_SEQUENCE:%[0-9]+]]:sreg_64 = REG_SEQUENCE [[COPY1]], %subreg.sub0, [[COPY]], %subreg.sub1
+  ; GFX11-REAL16-NEXT:   [[V_BFE_U32_e64_:%[0-9]+]]:vgpr_32 = V_BFE_U32_e64 [[COPY2]], 16, 1, implicit $exec
+  ; GFX11-REAL16-NEXT:   [[S_MOV_B32_:%[0-9]+]]:sreg_32 = S_MOV_B32 32767
+  ; GFX11-REAL16-NEXT:   [[V_ADD3_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD3_U32_e64 [[V_BFE_U32_e64_]], [[COPY2]], [[S_MOV_B32_]], implicit $exec
+  ; GFX11-REAL16-NEXT:   [[S_MOV_B32_1:%[0-9]+]]:sreg_32 = S_MOV_B32 4194304
+  ; GFX11-REAL16-NEXT:   [[V_OR_B32_e64_:%[0-9]+]]:vgpr_32 = V_OR_B32_e64 [[COPY2]], [[S_MOV_B32_1]], implicit $exec
+  ; GFX11-REAL16-NEXT:   [[V_CMP_U_F32_e64_:%[0-9]+]]:sreg_32_xm0_xexec = nofpexcept V_CMP_U_F32_e64 0, [[COPY2]], 0, [[COPY2]], 0, implicit $mode, implicit $exec
+  ; GFX11-REAL16-NEXT:   [[V_CNDMASK_B32_e64_:%[0-9]+]]:vgpr_32 = V_CNDMASK_B32_e64 0, [[V_ADD3_U32_e64_]], 0, [[V_OR_B32_e64_]], [[V_CMP_U_F32_e64_]], implicit $exec
+  ; GFX11-REAL16-NEXT:   [[COPY3:%[0-9]+]]:vgpr_32 = COPY [[V_CNDMASK_B32_e64_]]
+  ; GFX11-REAL16-NEXT:   [[COPY4:%[0-9]+]]:vgpr_16 = COPY [[COPY3]].hi16
+  ; GFX11-REAL16-NEXT:   [[DEF:%[0-9]+]]:sreg_32 = IMPLICIT_DEF
+  ; GFX11-REAL16-NEXT:   [[DEF1:%[0-9]+]]:sreg_32 = IMPLICIT_DEF
+  ; GFX11-REAL16-NEXT:   [[DEF2:%[0-9]+]]:sreg_32 = IMPLICIT_DEF
+  ; GFX11-REAL16-NEXT:   [[DEF3:%[0-9]+]]:sreg_32 = IMPLICIT_DEF
+  ; GFX11-REAL16-NEXT:   [[REG_SEQUENCE1:%[0-9]+]]:vreg_64 = REG_SEQUENCE [[COPY4]], %subreg.lo16, [[DEF]], %subreg.hi16, [[DEF2]], %subreg.sub1
+  ; GFX11-REAL16-NEXT:   [[COPY5:%[0-9]+]]:vgpr_32 = COPY [[REG_SEQUENCE1]].sub0
+  ; GFX11-REAL16-NEXT:   [[S_MOV_B32_2:%[0-9]+]]:sreg_32 = S_MOV_B32 16
+  ; GFX11-REAL16-NEXT:   [[V_LSHLREV_B32_e64_:%[0-9]+]]:vgpr_32 = V_LSHLREV_B32_e64 [[S_MOV_B32_2]], [[COPY5]], implicit $exec
+  ; GFX11-REAL16-NEXT:   [[COPY6:%[0-9]+]]:vreg_64 = COPY [[REG_SEQUENCE]]
+  ; GFX11-REAL16-NEXT:   GLOBAL_STORE_DWORD [[COPY6]], [[V_LSHLREV_B32_e64_]], 0, 0, implicit $exec :: (store (s32) into %ir.out, addrspace 1)
+  ; GFX11-REAL16-NEXT:   SI_RETURN
+  ;
+  ; GFX11-FAKE16-LABEL: name: scalar_to_vector_v4bf16_divergent
+  ; GFX11-FAKE16: bb.0 (%ir-block.0):
+  ; GFX11-FAKE16-NEXT:   liveins: $vgpr0, $vgpr1, $vgpr2
+  ; GFX11-FAKE16-NEXT: {{  $}}
+  ; GFX11-FAKE16-NEXT:   [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr2
+  ; GFX11-FAKE16-NEXT:   [[COPY1:%[0-9]+]]:vgpr_32 = COPY $vgpr1
+  ; GFX11-FAKE16-NEXT:   [[COPY2:%[0-9]+]]:vgpr_32 = COPY $vgpr0
+  ; GFX11-FAKE16-NEXT:   [[REG_SEQUENCE:%[0-9]+]]:sreg_64 = REG_SEQUENCE [[COPY1]], %subreg.sub0, [[COPY]], %subreg.sub1
+  ; GFX11-FAKE16-NEXT:   [[V_BFE_U32_e64_:%[0-9]+]]:vgpr_32 = V_BFE_U32_e64 [[COPY2]], 16, 1, implicit $exec
+  ; GFX11-FAKE16-NEXT:   [[S_MOV_B32_:%[0-9]+]]:sreg_32 = S_MOV_B32 32767
+  ; GFX11-FAKE16-NEXT:   [[V_ADD3_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD3_U32_e64 [[V_BFE_U32_e64_]], [[COPY2]], [[S_MOV_B32_]], implicit $exec
+  ; GFX11-FAKE16-NEXT:   [[S_MOV_B32_1:%[0-9]+]]:sreg_32 = S_MOV_B32 4194304
+  ; GFX11-FAKE16-NEXT:   [[V_OR_B32_e64_:%[0-9]+]]:vgpr_32 = V_OR_B32_e64 [[COPY2]], [[S_MOV_B32_1]], implicit $exec
+  ; GFX11-FAKE16-NEXT:   [[V_CMP_U_F32_e64_:%[0-9]+]]:sreg_32_xm0_xexec = nofpexcept V_CMP_U_F32_e64 0, [[COPY2]], 0, [[COPY2]], 0, implicit $mode, implicit $exec
+  ; GFX11-FAKE16-NEXT:   [[V_CNDMASK_B32_e64_:%[0-9]+]]:vgpr_32 = V_CNDMASK_B32_e64 0, [[V_ADD3_U32_e64_]], 0, [[V_OR_B32_e64_]], [[V_CMP_U_F32_e64_]], implicit $exec
+  ; GFX11-FAKE16-NEXT:   [[S_MOV_B32_2:%[0-9]+]]:sreg_32 = S_MOV_B32 16
+  ; GFX11-FAKE16-NEXT:   [[V_LSHRREV_B32_e64_:%[0-9]+]]:vgpr_32 = V_LSHRREV_B32_e64 [[S_MOV_B32_2]], [[V_CNDMASK_B32_e64_]], implicit $exec
+  ; GFX11-FAKE16-NEXT:   [[COPY3:%[0-9]+]]:vgpr_32 = COPY [[V_LSHRREV_B32_e64_]]
+  ; GFX11-FAKE16-NEXT:   [[DEF:%[0-9]+]]:sreg_64 = IMPLICIT_DEF
+  ; GFX11-FAKE16-NEXT:   [[INSERT_SUBREG:%[0-9]+]]:vreg_64 = INSERT_SUBREG [[DEF]], [[COPY3]], %subreg.sub0
+  ; GFX11-FAKE16-NEXT:   [[COPY4:%[0-9]+]]:vgpr_32 = COPY [[INSERT_SUBREG]].sub0
+  ; GFX11-FAKE16-NEXT:   [[V_LSHLREV_B32_e64_:%[0-9]+]]:vgpr_32 = V_LSHLREV_B32_e64 [[S_MOV_B32_2]], [[COPY4]], implicit $exec
+  ; GFX11-FAKE16-NEXT:   [[COPY5:%[0-9]+]]:vreg_64 = COPY [[REG_SEQUENCE]]
+  ; GFX11-FAKE16-NEXT:   GLOBAL_STORE_DWORD [[COPY5]], [[V_LSHLREV_B32_e64_]], 0, 0, implicit $exec :: (store (s32) into %ir.out, addrspace 1)
+  ; GFX11-FAKE16-NEXT:   SI_RETURN
+  %b = fptrunc float %x to bfloat
+  %bytes = bitcast bfloat %b to <2 x i8>
+  %s = shufflevector <2 x i8> %bytes, <2 x i8> zeroinitializer, <8 x i32> <i32 2, i32 2, i32 2, i32 2, i32 2, i32 2, i32 0, i32 1>
+  %v = bitcast <8 x i8> %s to <4 x bfloat>
+  %f = fpext <4 x bfloat> %v to <4 x float>
+  %e = extractelement <4 x float> %f, i64 3
+  store float %e, ptr addrspace(1) %out, align 4
+  ret void
+}
