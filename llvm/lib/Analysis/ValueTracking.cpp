@@ -1160,6 +1160,9 @@ void llvm::computeKnownBitsFromContext(const Value *V, KnownBits &Known,
       return;
     }
     // assume(!(trunc V)) -> the low bit of V is zero.
+    // isValidAssumeForContext()'s ephemeral check misses the trunc and V when
+    // they have other uses, so reject the not, the trunc and V as context here
+    // and skip that check with allowEphemerals(true).
     Value *NotOp;
     if (match(Arg, m_Not(m_Value(NotOp, m_Trunc(m_Specific(V))))) &&
         (Q.AllowEphemerals ||
