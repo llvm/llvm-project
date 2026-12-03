@@ -61,11 +61,11 @@ struct [[clang::suppress("core")]] C_IdentifierSuppressedClass {
 // ============================================================================
 
 void multiple_identifiers() {
-  // None of the identifiers match debug.ExprInspection.
+  // None of the checker name specs match debug.ExprInspection.
   [[clang::suppress("core.NullDereference", "core.DivideZero")]] {
     clang_analyzer_warnIfReached(); // expected-warning{{REACHABLE}}
   }
-  // Any one matching identifier is enough.
+  // Any one matching checker name spec is enough.
   [[clang::suppress("core.DivideZero", "debug.ExprInspection")]] {
     clang_analyzer_warnIfReached(); // no-warning
   }
@@ -133,7 +133,7 @@ void partial_component_does_not_match() {
   }
 }
 
-void identifier_longer_than_checker_name() {
+void checker_name_spec_longer_than_checker_name() {
   [[clang::suppress("debug.ExprInspection.Extra")]] {
     clang_analyzer_warnIfReached(); // expected-warning{{REACHABLE}}
   }
