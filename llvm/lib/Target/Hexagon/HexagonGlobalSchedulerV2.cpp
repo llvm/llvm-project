@@ -4374,7 +4374,8 @@ MIIterType GreedyPullup::findInsertPtPred(MachineInstr *SrcMI,
                 MIBundle == DstBB->end()
                     ? DstBB->instr_end()
                     : std::next(MIBundle).getInstrIterator();
-            if (canNewifyPredReg(DepReg, DepTrue, Sentinel)) {
+            if (canNewifyPredReg(DepReg, DepTrue, Sentinel) &&
+                isNewifiable(*SrcMI, &Hexagon::PredRegsRegClass)) {
               // WAR for one and RAW for the predicate ins.
               InsPos = MI->getIterator();
               WithinPacket = laterOfTheTwo(DepTrue, DepAnti, Sentinel);
@@ -5156,6 +5157,7 @@ bool GreedyPullup::predicateMI(MachineInstr *MI, MachineBasicBlock *SrcBB,
   // Convert to dot.new as well.
   if (NeedToNewify) {
     int NewOpcode = QII->getDotNewPredOp(*MI, MBPI);
+    assert(NewOpcode > 0 && "No .new form; analysis should have rejected");
     MI->setDesc(QII->get(NewOpcode));
   }
 
