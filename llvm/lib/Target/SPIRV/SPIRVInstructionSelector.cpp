@@ -2049,7 +2049,8 @@ addMemoryOperands(const MachineMemOperand *MemOp, MachineInstrBuilder &MIB,
   if (SpvMemOp != static_cast<uint32_t>(SPIRV::MemoryOperand::None)) {
     MIB.addImm(SpvMemOp);
     if (SpvMemOp & static_cast<uint32_t>(SPIRV::MemoryOperand::Aligned))
-      MIB.addImm(AlignOverride.value_or(MemOp->getAlign()).value());
+      MIB.addImm(
+          getMemoryAccessAlignment(AlignOverride.value_or(MemOp->getAlign())));
     if (AliasList)
       MIB.addUse(AliasList->getOperand(0).getReg());
     if (NoAliasList)
@@ -4475,6 +4476,13 @@ bool SPIRVInstructionSelector::selectFreeze(Register ResVReg,
       break;
     case SPIRV::OpUndef:
       Reg = Def->getOperand(1).getReg();
+      break;
+    case TargetOpcode::G_IMPLICIT_DEF:
+      Reg = GR.getSPIRVTypeID(ResType);
+      break;
+    case TargetOpcode::G_INTRINSIC_W_SIDE_EFFECTS:
+      if (isSpvIntrinsic(*Def, Intrinsic::spv_undef))
+        Reg = GR.getSPIRVTypeID(ResType);
       break;
     }
     unsigned DestOpCode;
