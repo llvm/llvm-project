@@ -376,6 +376,98 @@ exit:
   ret void
 }
 
+; The divergent branch is the header's terminator, and threads leave the loop
+; through different exiting edges into %exit in different iterations, so the
+; phi that selects a constant by the exiting edge is divergent.
+define amdgpu_kernel void @header_branch_divergent_exit_phi(ptr addrspace(1) %out) {
+; PASS-CHECK-LABEL: define amdgpu_kernel void @header_branch_divergent_exit_phi(
+; PASS-CHECK-SAME: ptr addrspace(1) [[OUT:%.*]]) {
+; PASS-CHECK-NEXT:  [[ENTRY:.*]]:
+; PASS-CHECK-NEXT:    [[TID:%.*]] = call i32 @llvm.amdgcn.workitem.id.x()
+; PASS-CHECK-NEXT:    br label %[[H:.*]]
+; PASS-CHECK:       [[H]]:
+; PASS-CHECK-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[INC:%.*]], %[[LATCH:.*]] ]
+; PASS-CHECK-NEXT:    [[DIV_COND:%.*]] = icmp eq i32 [[I]], [[TID]]
+; PASS-CHECK-NEXT:    br i1 [[DIV_COND]], label %[[A:.*]], label %[[LATCH]]
+; PASS-CHECK:       [[A]]:
+; PASS-CHECK-NEXT:    [[A_COND:%.*]] = icmp ult i32 [[I]], 4
+; PASS-CHECK-NEXT:    br i1 [[A_COND]], label %[[EXIT:.*]], label %[[X:.*]]
+; PASS-CHECK:       [[X]]:
+; PASS-CHECK-NEXT:    [[X_COND:%.*]] = icmp ult i32 [[I]], 8
+; PASS-CHECK-NEXT:    br i1 [[X_COND]], label %[[EXIT]], label %[[LATCH]]
+; PASS-CHECK:       [[LATCH]]:
+; PASS-CHECK-NEXT:    [[INC]] = add i32 [[I]], 1
+; PASS-CHECK-NEXT:    [[DONE:%.*]] = icmp eq i32 [[INC]], 64
+; PASS-CHECK-NEXT:    br i1 [[DONE]], label %[[END:.*]], label %[[H]]
+; PASS-CHECK:       [[EXIT]]:
+; PASS-CHECK-NEXT:    [[V:%.*]] = phi i32 [ 1, %[[A]] ], [ 2, %[[X]] ]
+; PASS-CHECK-NEXT:    [[OG:%.*]] = getelementptr i32, ptr addrspace(1) [[OUT]], i32 [[TID]]
+; PASS-CHECK-NEXT:    store i32 [[V]], ptr addrspace(1) [[OG]], align 4
+; PASS-CHECK-NEXT:    br label %[[END]]
+; PASS-CHECK:       [[END]]:
+; PASS-CHECK-NEXT:    ret void
+;
+; COMB-CHECK-LABEL: define amdgpu_kernel void @header_branch_divergent_exit_phi(
+; COMB-CHECK-SAME: ptr addrspace(1) [[OUT:%.*]]) {
+; COMB-CHECK-NEXT:  [[ENTRY:.*]]:
+; COMB-CHECK-NEXT:    [[TID:%.*]] = call i32 @llvm.amdgcn.workitem.id.x()
+; COMB-CHECK-NEXT:    br label %[[H:.*]]
+; COMB-CHECK:       [[H]]:
+; COMB-CHECK-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[INC:%.*]], %[[LATCH:.*]] ]
+; COMB-CHECK-NEXT:    [[DIV_COND:%.*]] = icmp eq i32 [[I]], [[TID]]
+; COMB-CHECK-NEXT:    br i1 [[DIV_COND]], label %[[A:.*]], label %[[LATCH]]
+; COMB-CHECK:       [[A]]:
+; COMB-CHECK-NEXT:    [[A_COND:%.*]] = icmp ult i32 [[I]], 4
+; COMB-CHECK-NEXT:    br i1 [[A_COND]], label %[[EXIT:.*]], label %[[X:.*]]
+; COMB-CHECK:       [[X]]:
+; COMB-CHECK-NEXT:    [[X_COND:%.*]] = icmp ult i32 [[I]], 8
+; COMB-CHECK-NEXT:    br i1 [[X_COND]], label %[[EXIT]], label %[[LATCH]]
+; COMB-CHECK:       [[LATCH]]:
+; COMB-CHECK-NEXT:    [[INC]] = add i32 [[I]], 1
+; COMB-CHECK-NEXT:    [[DONE:%.*]] = icmp eq i32 [[INC]], 64
+; COMB-CHECK-NEXT:    br i1 [[DONE]], label %[[END:.*]], label %[[H]]
+; COMB-CHECK:       [[EXIT]]:
+; COMB-CHECK-NEXT:    [[V:%.*]] = phi i32 [ 1, %[[A]] ], [ 2, %[[X]] ]
+; COMB-CHECK-NEXT:    [[TMP0:%.*]] = zext nneg i32 [[TID]] to i64
+; COMB-CHECK-NEXT:    [[OG:%.*]] = getelementptr [4 x i8], ptr addrspace(1) [[OUT]], i64 [[TMP0]]
+; COMB-CHECK-NEXT:    store i32 [[V]], ptr addrspace(1) [[OG]], align 4
+; COMB-CHECK-NEXT:    br label %[[END]]
+; COMB-CHECK:       [[END]]:
+; COMB-CHECK-NEXT:    ret void
+;
+entry:
+  %tid = call i32 @llvm.amdgcn.workitem.id.x()
+  br label %H
+
+H:
+  %i = phi i32 [ 0, %entry ], [ %inc, %latch ]
+  %div.cond = icmp eq i32 %i, %tid
+  br i1 %div.cond, label %a, label %latch ; divergent branch
+
+a:
+  %a.cond = icmp ult i32 %i, 4
+  br i1 %a.cond, label %exit, label %x
+
+x:
+  %x.cond = icmp ult i32 %i, 8
+  br i1 %x.cond, label %exit, label %latch
+
+latch:
+  %inc = add i32 %i, 1
+  %done = icmp eq i32 %inc, 64
+  br i1 %done, label %end, label %H
+
+exit:
+  %v = phi i32 [ 1, %a ], [ 2, %x ]
+  %rl = call i32 @llvm.amdgcn.readlane.i32(i32 %v, i32 0)
+  %og = getelementptr i32, ptr addrspace(1) %out, i32 %tid
+  store i32 %rl, ptr addrspace(1) %og
+  br label %end
+
+end:
+  ret void
+}
+
 declare i32 @llvm.amdgcn.ballot.i32(i1)
 declare i1 @llvm.amdgcn.readlane.i1(i1, i32)
 declare i32 @llvm.amdgcn.readlane.i32(i32, i32)

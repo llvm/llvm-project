@@ -210,3 +210,81 @@ outer.latch:
 exit:
   ret void
 }
+
+; The divergent branch is the header's terminator. Thread t takes %a only in
+; iteration t, so threads leave through different exiting edges in different
+; iterations, and the exit phi is divergent although its incoming values are
+; constants.
+define amdgpu_kernel void @header_divergent_cycle_exit_phi_constants() {
+; CHECK-LABEL: UniformityInfo for function 'header_divergent_cycle_exit_phi_constants':
+; CHECK-NOT: DIVERGENT:   %v
+entry:
+  %tid = call i32 @llvm.amdgcn.workitem.id.x()
+  br label %loop
+
+loop:
+  %i = phi i32 [ 0, %entry ], [ %i.next, %latch ]
+  %div.cond = icmp eq i32 %i, %tid
+  br i1 %div.cond, label %a, label %latch
+
+a:
+  %a.cond = icmp ult i32 %i, 4
+  br i1 %a.cond, label %exit, label %x
+
+x:
+  %x.cond = icmp ult i32 %i, 8
+  br i1 %x.cond, label %exit, label %latch
+
+latch:
+  %i.next = add i32 %i, 1
+  %exit.cond = icmp eq i32 %i.next, 64
+  br i1 %exit.cond, label %end, label %loop
+
+exit:
+  %v = phi i32 [ 1, %a ], [ 2, %x ]
+  br label %end
+
+end:
+  ret void
+}
+
+; Same as above, but the exiting edges go to different exit blocks, and the phi
+; that joins them below the cycle is divergent.
+define amdgpu_kernel void @header_divergent_cycle_exits_join_phi() {
+; CHECK-LABEL: UniformityInfo for function 'header_divergent_cycle_exits_join_phi':
+; CHECK-NOT: DIVERGENT:   %v
+entry:
+  %tid = call i32 @llvm.amdgcn.workitem.id.x()
+  br label %loop
+
+loop:
+  %i = phi i32 [ 0, %entry ], [ %i.next, %latch ]
+  %div.cond = icmp eq i32 %i, %tid
+  br i1 %div.cond, label %a, label %latch
+
+a:
+  %a.cond = icmp ult i32 %i, 4
+  br i1 %a.cond, label %exit1, label %x
+
+x:
+  %x.cond = icmp ult i32 %i, 8
+  br i1 %x.cond, label %exit2, label %latch
+
+latch:
+  %i.next = add i32 %i, 1
+  %exit.cond = icmp eq i32 %i.next, 64
+  br i1 %exit.cond, label %end, label %loop
+
+exit1:
+  br label %join
+
+exit2:
+  br label %join
+
+join:
+  %v = phi i32 [ 1, %exit1 ], [ 2, %exit2 ]
+  br label %end
+
+end:
+  ret void
+}
