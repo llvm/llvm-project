@@ -28,6 +28,7 @@
 
 namespace llvm {
 
+class MCOperand;
 class MCSubtargetInfo;
 
 namespace RISCVOp {
@@ -151,6 +152,10 @@ enum OperandType : unsigned {
   OPERAND_SMTVType,
   OPERAND_SMTI8,
 };
+
+// True if MO is a symbol plus an optional constant offset, with no specifier.
+// Used by the MCOperandPredicates of PC-relative branch and jump targets.
+bool isBareSymbolPlusConstant(const MCOperand &MO);
 } // namespace RISCVOp
 
 // RISCVII - This namespace holds all of the target specific flags that

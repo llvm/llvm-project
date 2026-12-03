@@ -13,9 +13,11 @@
 
 #include "RISCVBaseInfo.h"
 #include "RISCVMCAsmInfo.h"
+#include "llvm/MC/MCExpr.h"
 #include "llvm/MC/MCInst.h"
 #include "llvm/MC/MCRegisterInfo.h"
 #include "llvm/MC/MCSubtargetInfo.h"
+#include "llvm/MC/MCValue.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/Triple.h"
 
@@ -175,6 +177,12 @@ parseFeatureBits(const MCSubtargetInfo &STI) {
 }
 
 } // namespace RISCVFeatures
+
+bool RISCVOp::isBareSymbolPlusConstant(const MCOperand &MO) {
+  MCValue Res;
+  return MO.isExpr() && MO.getExpr()->evaluateAsRelocatable(Res, nullptr) &&
+         Res.getAddSym() && !Res.getSubSym() && !Res.getSpecifier();
+}
 
 // Include the auto-generated portion of the compress emitter.
 #define GEN_UNCOMPRESS_INSTR
