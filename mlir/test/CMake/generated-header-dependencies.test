@@ -1,0 +1,118 @@
+# Check that llvm_add_library orders a library's compilation after the
+# generated headers reachable through its link dependencies, and after
+# nothing else. Each consumer is built alone from a clean tree. Providers
+# compile fail.cpp (#error) and generators that must not run execute
+# `false`, so reaching either fails the build.
+# REQUIRES: cmake-single-config
+# DEFINE: %{build} = %cmake --build %t/build --target clean && \
+# DEFINE:   %cmake --build %t/build --parallel 4 --target
+# DEFINE: %{leaks} = -E -e 'IncGen|[.](headers|demoted)' \
+# DEFINE:   -e 'BUILD_LOCAL_INTERFACE|COMPILE_ONLY' \
+# DEFINE:   -e INTERFACE_LLVM_GENERATED_HEADERS
+# RUN: rm -rf %t
+# RUN: split-file %s %t
+# RUN: %cmake -S %t -B %t/build -G "%cmake_generator" \
+# RUN:   -DCMAKE_C_COMPILER="%cmake_c_compiler" \
+# RUN:   -DCMAKE_C_COMPILER_ARG1="%cmake_c_compiler_arg1" \
+# RUN:   -DCMAKE_CXX_COMPILER="%cmake_cxx_compiler" \
+# RUN:   -DCMAKE_CXX_COMPILER_ARG1="%cmake_cxx_compiler_arg1" \
+# RUN:   -DCMAKE_MAKE_PROGRAM="%cmake_make_program" \
+# RUN:   -DMLIR_DIR="%mlir_cmake_dir"
+# RUN: %{build} obj.PostHocConsumer
+# RUN: %{build} obj.PostHocDownstream
+# RUN: %{build} obj.AggregateConsumer
+# RUN: %{build} obj.AggregateHeaders
+# RUN: %{build} DirectAggregateHeaders
+# RUN: %{build} obj.MetadataConsumer
+# RUN: %{build} obj.PlainLibrary
+# RUN: %{build} obj.ExecutableProbe
+# RUN: grep -F 'add_library(PlainLibrary' %t/build/exports.cmake
+# RUN: grep 'MLIR_AGGREGATE_DEP_LIBS_IMPORTED "PlainLibrary' %t/build/exports.cmake
+# RUN: not grep %{leaks} %t/build/exports.cmake
+# RUN: grep -F 'add_library(PlainLibrary' %t/build/CMakeFiles/Export/*/fixture.cmake
+# RUN: not grep %{leaks} %t/build/CMakeFiles/Export/*/fixture.cmake
+
+#--- CMakeLists.txt
+cmake_minimum_required(VERSION 3.31)
+# LLVMConfig probes optional C dependencies such as LibEdit.
+project(MLIRGeneratedHeaderDependencies LANGUAGES C CXX)
+find_package(MLIR REQUIRED CONFIG)
+set(MLIR_LINK_MLIR_DYLIB OFF)
+list(APPEND CMAKE_MODULE_PATH "${MLIR_CMAKE_DIR}" "${LLVM_CMAKE_DIR}")
+include(TableGen)
+include(AddLLVM)
+include(AddMLIR)
+set(LLVM_RUNTIME_OUTPUT_INTDIR "${CMAKE_BINARY_DIR}/bin")
+set(LLVM_LIBRARY_OUTPUT_INTDIR "${CMAKE_BINARY_DIR}/lib")
+include_directories("${CMAKE_CURRENT_BINARY_DIR}")
+function(header_generator name)
+  set(TABLEGEN_OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/${name}.h")
+  add_custom_command(OUTPUT "${TABLEGEN_OUTPUT}"
+    COMMAND ${CMAKE_COMMAND} -E touch "${TABLEGEN_OUTPUT}")
+  add_public_tablegen_target(${name}IncGen)
+endfunction()
+header_generator(Own)
+header_generator(Header)
+header_generator(EmbeddedOwn)
+add_mlir_library(Owner PARTIAL_SOURCES_INTENDED fail.cpp
+  DISABLE_INSTALL STANDALONE DEPENDS OwnIncGen)
+add_mlir_library(HeaderOwner PARTIAL_SOURCES_INTENDED fail.cpp
+  DISABLE_INSTALL STANDALONE DEPENDS HeaderIncGen)
+add_mlir_library(PostHocConsumer PARTIAL_SOURCES_INTENDED own.cpp
+  DISABLE_INSTALL STANDALONE)
+mlir_target_link_libraries(PostHocConsumer PUBLIC Owner)
+add_mlir_library(PostHocDownstream PARTIAL_SOURCES_INTENDED own.cpp
+  DISABLE_INSTALL STANDALONE LINK_LIBS PRIVATE PostHocConsumer)
+
+add_mlir_library(PlainLibrary PARTIAL_SOURCES_INTENDED empty.cpp
+  DISABLE_INSTALL STANDALONE)
+
+# The aggregate must publish generators owned by embedded components through DEPENDS.
+add_mlir_public_c_api_library(CAPIProvider PARTIAL_SOURCES_INTENDED fail.cpp
+  DISABLE_INSTALL STANDALONE DEPENDS EmbeddedOwnIncGen
+  LINK_LIBS PUBLIC PlainLibrary PRIVATE "$<COMPILE_ONLY:HeaderOwner>"
+    "$<COMPILE_ONLY:Owner>")
+add_mlir_aggregate(Aggregate SHARED DISABLE_INSTALL STANDALONE
+  EMBED_LIBS CAPIProvider)
+add_mlir_library(AggregateConsumer PARTIAL_SOURCES_INTENDED both.cpp
+  DISABLE_INSTALL STANDALONE LINK_LIBS PRIVATE Aggregate)
+add_mlir_library(AggregateHeaders PARTIAL_SOURCES_INTENDED both.cpp
+  DISABLE_INSTALL STANDALONE LINK_LIBS PRIVATE "$<COMPILE_ONLY:Aggregate>")
+# Request a direct-compilation target as well as add_mlir_library's object form.
+llvm_add_library(DirectAggregateHeaders PARTIAL_SOURCES_INTENDED both.cpp
+  LINK_LIBS PRIVATE "$<COMPILE_ONLY:Aggregate>")
+add_mlir_library(MetadataConsumer PARTIAL_SOURCES_INTENDED embedded.cpp
+  DISABLE_INSTALL STANDALONE LINK_LIBS PRIVATE CAPIProvider)
+
+# Executable sources compiled in obj.<tool> wait for the linked owner's headers.
+set(LLVM_ENABLE_OBJLIB ON)
+add_llvm_executable(ExecutableProbe PARTIAL_SOURCES_INTENDED own.cpp)
+set(LLVM_ENABLE_OBJLIB OFF)
+mlir_target_link_libraries(ExecutableProbe PRIVATE Owner)
+
+# mlir_target_link_libraries must not link the object library itself.
+get_target_property(obj_links obj.PostHocConsumer LINK_LIBRARIES)
+if(obj_links)
+  message(FATAL_ERROR "obj.PostHocConsumer links '${obj_links}'")
+endif()
+
+export(TARGETS Owner PostHocConsumer CAPIProvider Aggregate PlainLibrary
+  AggregateConsumer AggregateHeaders DirectAggregateHeaders MetadataConsumer
+  FILE "${CMAKE_CURRENT_BINARY_DIR}/exports.cmake")
+install(TARGETS Owner PostHocConsumer CAPIProvider Aggregate PlainLibrary
+  AggregateConsumer AggregateHeaders DirectAggregateHeaders MetadataConsumer
+  EXPORT fixture DESTINATION lib)
+install(EXPORT fixture DESTINATION lib/cmake)
+
+#--- fail.cpp
+#error Provider objects must not be compiled
+#--- empty.cpp
+void empty() {}
+#--- own.cpp
+#include "Own.h"
+#--- embedded.cpp
+#include "EmbeddedOwn.h"
+#--- both.cpp
+#include "EmbeddedOwn.h"
+#include "Own.h"
+#include "Header.h"
