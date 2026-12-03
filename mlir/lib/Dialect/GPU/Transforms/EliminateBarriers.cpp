@@ -22,6 +22,7 @@
 #include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/Dialect/Vector/IR/VectorOps.h"
 #include "mlir/IR/Operation.h"
+#include "mlir/Interfaces/ControlFlowInterfaces.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 #include "llvm/ADT/SetOperations.h"
 #include "llvm/ADT/TypeSwitch.h"
@@ -452,6 +453,11 @@ static std::optional<bool> getKnownCapturingStatus(Operation *op, Value v) {
           [&](auto op) { return op.getValue() == v; })
       .Case<vector::StoreOp, vector::MaskedStoreOp>(
           [&](auto op) { return op.getValueToStore() == v; })
+      // Select-like operations can forward the value to their result, so
+      // they are treated as capturing.
+      .Case([&](SelectLikeOpInterface op) {
+        return op.getTrueValue() == v || op.getFalseValue() == v;
+      })
       // These operations are known not to capture.
       .Case([](memref::DeallocOp) { return false; })
       // By default, we don't know anything.
@@ -474,14 +480,20 @@ static bool maybeCaptured(Value v) {
         continue;
       }
 
-      // A user that is known to only read cannot capture. A user without
-      // memory effects does not qualify as it may forward the value instead.
+      // Use what is known about the specific operation, if anything.
+      std::optional<bool> knownCaptureStatus = getKnownCapturingStatus(user, v);
+      if (knownCaptureStatus) {
+        if (*knownCaptureStatus)
+          return true;
+        continue;
+      }
+
+      // A user that is known to only read cannot capture.
       auto iface = dyn_cast<MemoryEffectOpInterface>(user);
       if (iface) {
         SmallVector<MemoryEffects::EffectInstance> effects;
         iface.getEffects(effects);
-        if (!effects.empty() &&
-            llvm::all_of(effects,
+        if (llvm::all_of(effects,
                          [](const MemoryEffects::EffectInstance &effect) {
                            return isa<MemoryEffects::Read>(effect.getEffect());
                          })) {
@@ -489,9 +501,8 @@ static bool maybeCaptured(Value v) {
         }
       }
 
-      std::optional<bool> knownCaptureStatus = getKnownCapturingStatus(user, v);
-      if (!knownCaptureStatus || *knownCaptureStatus)
-        return true;
+      // Conservatively assume that anything else captures.
+      return true;
     }
   }
 

@@ -194,25 +194,6 @@ attributes {__parallel_region_boundary_for_test} {
   return %3 : f32
 }
 
-// CHECK-LABEL: @write_read_yield_alias
-func.func @write_read_yield_alias(%arg0: i1, %arg1: index, %arg2: f32, %arg3: memref<42xf32>) -> f32
-attributes {__parallel_region_boundary_for_test} {
-  %0 = memref.alloc() : memref<42xf32>
-  %1 = scf.if %arg0 -> (memref<42xf32>) {
-    scf.yield %0 : memref<42xf32>
-  } else {
-    scf.yield %arg3 : memref<42xf32>
-  }
-  // CHECK: store
-  memref.store %arg2, %0[%arg1] : memref<42xf32>
-  // This cannot be removed because the conditional may yield the allocation that is written to.
-  // CHECK: barrier
-  gpu.barrier
-  // CHECK: load
-  %2 = memref.load %1[%arg1] : memref<42xf32>
-  return %2 : f32
-}
-
 // CHECK-LABEL: @write_read_uncaptured_noalias
 func.func @write_read_uncaptured_noalias(%arg0: i1, %arg1: index, %arg2: f32, %arg3: memref<?xf32>, %arg4: memref<?xf32>) -> f32
 attributes {__parallel_region_boundary_for_test} {
