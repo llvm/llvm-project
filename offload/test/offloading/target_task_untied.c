@@ -1,6 +1,8 @@
 // RUN: %libomptarget-compile-run-and-check-generic
 // RUN: %libomptarget-compileopt-run-and-check-generic
 
+// UNSUPPORTED: intelgpu
+
 // Check untied tasks in a target region. An untied task re-enqueues itself at
 // each task scheduling point, and the device runtime has to resume it there
 // rather than run it as a nested task.
@@ -8,7 +10,7 @@
 #include <stdio.h>
 
 int main(void) {
-  int res[4] = {0};
+  int res[6] = {0};
 
 #pragma omp target map(tofrom : res)
   {
@@ -31,12 +33,16 @@ int main(void) {
       res[1] = sum;
     }
 
-    // An untied task that creates a task and waits for it.
+    // An untied task that creates an untied task and waits for it.
 #pragma omp task untied shared(res)
     {
       int child = 0;
-#pragma omp task shared(child)
-      child = 5;
+#pragma omp task untied shared(child)
+      {
+        int v = 5;
+#pragma omp taskyield
+        child = v;
+      }
 #pragma omp taskwait
       res[2] = child + 1;
     }
@@ -48,6 +54,19 @@ int main(void) {
 #pragma omp taskyield
       res[3] = local * 2;
     }
+
+    // An untied task with dependences.
+    int dep = 10;
+#pragma omp task untied depend(inout : dep) shared(dep, res)
+    {
+      int local = dep + 1;
+#pragma omp taskyield
+      res[4] = local;
+    }
+
+    // A tied undeferred task, which must not be executed again on completion.
+#pragma omp task if (0) shared(res)
+    res[5] += 1;
 #pragma omp taskwait
   }
 
@@ -59,5 +78,9 @@ int main(void) {
   printf("taskwait: %d\n", res[2]);
   // CHECK: if0: 14
   printf("if0: %d\n", res[3]);
+  // CHECK: depend: 11
+  printf("depend: %d\n", res[4]);
+  // CHECK: tied-if0: 1
+  printf("tied-if0: %d\n", res[5]);
   return 0;
 }

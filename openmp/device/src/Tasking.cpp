@@ -33,37 +33,39 @@ namespace {
 /// while the outer execution still owns it. Instead, the call only records
 /// that the task is to be resumed, and the execution that is already running
 /// the task calls it again once it returns.
-struct TaskStateTy {
+enum class TaskStateTy : uint8_t {
+  /// The task is not being executed.
+  Idle,
   /// The task is being executed.
-  bool Running;
+  Running,
   /// The task re-enqueued itself while it was being executed.
-  bool Resume;
+  Resume
 };
 
+} // namespace
+
 /// Keep the descriptor aligned as the allocator would have aligned it.
-constexpr uint64_t TaskStateSize = allocator::ALIGNMENT;
+static constexpr uint64_t TaskStateSize = allocator::ALIGNMENT;
 static_assert(sizeof(TaskStateTy) <= TaskStateSize,
               "task state does not fit in front of the descriptor");
 
-TaskStateTy *getTaskState(TaskDescriptorTy *TaskDescriptor) {
+static TaskStateTy *getTaskState(TaskDescriptorTy *TaskDescriptor) {
   return reinterpret_cast<TaskStateTy *>(
-      utils::advancePtr(TaskDescriptor, -int64_t(TaskStateSize)));
+      utils::advancePtr(TaskDescriptor, -static_cast<int64_t>(TaskStateSize)));
 }
 
 /// Execute the task until it neither completes nor re-enqueues itself.
-void resumeTask(TaskDescriptorTy *TaskDescriptor) {
+static void resumeTask(uint32_t TId, TaskDescriptorTy *TaskDescriptor) {
   TaskStateTy *TaskState = getTaskState(TaskDescriptor);
-  while (TaskState->Resume) {
-    TaskState->Resume = false;
-    TaskDescriptor->TaskFn(0, TaskDescriptor);
+  while (*TaskState == TaskStateTy::Resume) {
+    *TaskState = TaskStateTy::Running;
+    TaskDescriptor->TaskFn(static_cast<int32_t>(TId), TaskDescriptor);
   }
 }
 
-void freeTask(TaskDescriptorTy *TaskDescriptor) {
+static void freeTask(TaskDescriptorTy *TaskDescriptor) {
   memory::freeGlobal(getTaskState(TaskDescriptor), "explicit task descriptor");
 }
-
-} // namespace
 
 extern "C" {
 
@@ -76,8 +78,7 @@ TaskDescriptorTy *__kmpc_omp_task_alloc(IdentTy *, int32_t, int32_t,
   auto TaskSizeTotal = TaskSizeInclPrivateValuesPadded + SharedValuesSize;
   auto *TaskState = reinterpret_cast<TaskStateTy *>(memory::allocGlobal(
       TaskStateSize + TaskSizeTotal, "explicit task descriptor"));
-  TaskState->Running = false;
-  TaskState->Resume = false;
+  *TaskState = TaskStateTy::Idle;
   TaskDescriptorTy *TaskDescriptor = reinterpret_cast<TaskDescriptorTy *>(
       utils::advancePtr(TaskState, TaskStateSize));
   TaskDescriptor->Payload =
@@ -100,16 +101,15 @@ int32_t __kmpc_omp_task_with_deps(IdentTy *Loc, uint32_t TId,
 
   // An untied task re-enqueued itself; the execution that is running it will
   // resume it.
-  if (TaskState->Running) {
-    TaskState->Resume = true;
+  if (*TaskState != TaskStateTy::Idle) {
+    *TaskState = TaskStateTy::Resume;
     return 0;
   }
 
   {
     state::DateEnvironmentRAII DERAII(Loc);
-    TaskState->Running = true;
-    TaskState->Resume = true;
-    resumeTask(TaskDescriptor);
+    *TaskState = TaskStateTy::Resume;
+    resumeTask(TId, TaskDescriptor);
   }
 
   freeTask(TaskDescriptor);
@@ -121,13 +121,14 @@ void __kmpc_omp_task_begin_if0(IdentTy *Loc, uint32_t TId,
   state::enterDataEnvironment(Loc);
   // The compiler calls the task directly between this and
   // __kmpc_omp_task_complete_if0.
-  getTaskState(TaskDescriptor)->Running = true;
+  TaskStateTy *TaskState = getTaskState(TaskDescriptor);
+  *TaskState = TaskStateTy::Running;
 }
 
 void __kmpc_omp_task_complete_if0(IdentTy *Loc, uint32_t TId,
                                   TaskDescriptorTy *TaskDescriptor) {
   // Finish an untied task that re-enqueued itself.
-  resumeTask(TaskDescriptor);
+  resumeTask(TId, TaskDescriptor);
   state::exitDataEnvironment();
 
   freeTask(TaskDescriptor);
