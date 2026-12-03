@@ -1528,9 +1528,9 @@ void CGHLSLRuntime::computeSPIRVClipCullLayouts(const FunctionDecl *FD) {
               getSemanticShape(Ctx, getSemanticLeafType(Leaf));
           bool IsInput = IO == llvm::hlsl::IOType::In;
           bool IsCull = Kind == llvm::dxbc::PSV::SemanticKind::CullDistance;
-          Counts[IsInput][IsCull].emplace_back(
-              Semantic->getSemanticIndex(),
-              Shape.getNumRows() * Shape.getNumCols());
+          Counts[IsInput][IsCull].emplace_back(Semantic->getSemanticIndex(),
+                                               Shape.getNumRows() *
+                                                   Shape.getNumCols());
         });
   };
 
