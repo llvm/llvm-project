@@ -885,15 +885,29 @@ TEST_F(OpenMPContextTest, OrderedVariantMatches) {
   EXPECT_EQ(getOrderedVariantMatchesForContext(Candidates, Context),
             (SmallVector<unsigned>{3, 1, 0}));
 
-  // Same condition: Plain is a strict subset of Vendor and goes last.
+  // Same runtime condition: Plain is a strict subset of Vendor and goes last.
+  Plain.UserCondition = "a";
+  Vendor.UserCondition = "a";
   SmallVector<VariantMatchInfo, 2> Pair{Plain, Vendor};
-  EXPECT_EQ(getOrderedVariantMatchesForContext(Pair, Context, {1, 1}),
+  EXPECT_EQ(getOrderedVariantMatchesForContext(Pair, Context),
             (SmallVector<unsigned>{1, 0}));
-  // Different conditions: no subset, so ties keep their order.
-  EXPECT_EQ(getOrderedVariantMatchesForContext(Pair, Context, {1, 2}),
+  // Different runtime conditions: no subset, so ties keep their order.
+  Pair[1].UserCondition = "b";
+  EXPECT_EQ(getOrderedVariantMatchesForContext(Pair, Context),
             (SmallVector<unsigned>{0, 1}));
-  // No runtime condition on Vendor: Plain is a strict subset and goes last.
-  EXPECT_EQ(getOrderedVariantMatchesForContext(Pair, Context, {1, 0}),
+  // A runtime condition and a constant one are different: ties keep order.
+  Pair[1].UserCondition = "";
+  EXPECT_EQ(getOrderedVariantMatchesForContext(Pair, Context),
+            (SmallVector<unsigned>{0, 1}));
+  // Without a condition, a selector can be a subset of one with a runtime
+  // condition.
+  VariantMatchInfo NoCond, VendorCond;
+  NoCond.addTrait(TraitProperty::implementation_vendor_llvm, "");
+  VendorCond.addTrait(TraitProperty::implementation_vendor_llvm, "");
+  VendorCond.addTrait(TraitProperty::user_condition_true, "");
+  VendorCond.UserCondition = "a";
+  SmallVector<VariantMatchInfo, 2> Mixed{NoCond, VendorCond};
+  EXPECT_EQ(getOrderedVariantMatchesForContext(Mixed, Context),
             (SmallVector<unsigned>{1, 0}));
 }
 

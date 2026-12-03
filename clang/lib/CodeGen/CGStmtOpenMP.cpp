@@ -2435,7 +2435,6 @@ void CodeGenFunction::EmitOMPMetaDirective(const OMPMetaDirective &S) {
   ArrayRef<Expr *> Conditions = S.conditions();
   SmallVector<llvm::omp::VariantMatchInfo, 4> VMIs;
   SmallVector<unsigned, 4> VariantIdx;
-  SmallVector<unsigned, 4> ConditionIds;
   SmallVector<std::pair<llvm::FoldingSetNodeID, unsigned>, 4> CondProfiles;
   SmallVector<std::pair<const Expr *, bool>, 4> RuntimeConds(Variants.size(),
                                                              {nullptr, false});
@@ -2456,8 +2455,7 @@ void CodeGenFunction::EmitOMPMetaDirective(const OMPMetaDirective &S) {
     // match_none runs the variant when the condition is false. match_any needs
     // no check if the other traits already match. A non-constant score makes
     // the variant never apply.
-    // Pure identical conditions share an id; 0 means no condition.
-    unsigned Id = 0;
+    // Identical runtime conditions without side effects share a key.
     if (const Expr *Cond = Conditions[I]) {
       bool HasNonConstScore =
           TI->anyScoreOrCondition([&](Expr *&E, bool IsScore) {
@@ -2483,30 +2481,33 @@ void CodeGenFunction::EmitOMPMetaDirective(const OMPMetaDirective &S) {
             unsigned(llvm::omp::TraitProperty::user_condition_true));
         RuntimeConds[I] = {Cond, /*Negated=*/false};
       }
-      if (Cond->HasSideEffects(getContext())) {
-        Id = NextCondId++;
-      } else {
-        llvm::FoldingSetNodeID Profile;
-        Cond->Profile(Profile, getContext(), /*Canonical=*/true);
-        auto *It = llvm::find_if(CondProfiles, [&](const auto &Entry) {
-          return Entry.first == Profile;
-        });
-        if (It == CondProfiles.end())
-          Id = CondProfiles.emplace_back(Profile, NextCondId++).second;
-        else
-          Id = It->second;
+      if (RuntimeConds[I].first) {
+        unsigned Id;
+        if (Cond->HasSideEffects(getContext())) {
+          Id = NextCondId++;
+        } else {
+          llvm::FoldingSetNodeID Profile;
+          Cond->Profile(Profile, getContext(), /*Canonical=*/true);
+          auto *It = llvm::find_if(CondProfiles, [&](const auto &Entry) {
+            return Entry.first == Profile;
+          });
+          if (It == CondProfiles.end())
+            Id = CondProfiles.emplace_back(Profile, NextCondId++).second;
+          else
+            Id = It->second;
+        }
+        VMI.UserCondition = std::to_string(Id);
       }
     }
     VariantIdx.push_back(I);
-    ConditionIds.push_back(Id);
   }
 
   llvm::BasicBlock *EndBB = createBasicBlock("omp.metadirective.end");
   SmallVector<llvm::BasicBlock *, 4> VariantBBs(Variants.size());
   for (llvm::BasicBlock *&BB : VariantBBs)
     BB = createBasicBlock("omp.metadirective.variant");
-  for (unsigned Idx : llvm::omp::getOrderedVariantMatchesForContext(
-           VMIs, OMPCtx, ConditionIds)) {
+  for (unsigned Idx :
+       llvm::omp::getOrderedVariantMatchesForContext(VMIs, OMPCtx)) {
     unsigned I = VariantIdx[Idx];
     // Without a condition the variant always applies; later ones never run.
     auto [Cond, Negated] = RuntimeConds[I];

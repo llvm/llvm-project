@@ -160,12 +160,24 @@ static bool isOrderedSubset(ArrayRef<T> C0, ArrayRef<T> C1) {
   return true;
 }
 
+static bool hasUserConditionTrait(const VariantMatchInfo &VMI) {
+  for (TraitProperty Property :
+       {TraitProperty::user_condition_true, TraitProperty::user_condition_false,
+        TraitProperty::user_condition_unknown})
+    if (VMI.RequiredTraits.test(unsigned(Property)))
+      return true;
+  return false;
+}
+
 static bool isStrictSubset(const VariantMatchInfo &VMI0,
                            const VariantMatchInfo &VMI1) {
   // VMI0 is a strict subset if its required traits are a subset of VMI1's, its
   // construct traits are an ordered subsequence of VMI1's, and either relation
   // is strict.
   if (VMI0.RequiredTraits.count() > VMI1.RequiredTraits.count())
+    return false;
+  // Different runtime conditions share a trait, so compare them as well.
+  if (hasUserConditionTrait(VMI0) && VMI0.UserCondition != VMI1.UserCondition)
     return false;
   for (unsigned Bit : VMI0.RequiredTraits.set_bits())
     if (!VMI1.RequiredTraits.test(Bit))
@@ -184,13 +196,9 @@ static bool isStrictSubset(const VariantMatchInfo &VMI0,
   // With the same traits, only a repeated construct makes VMI0 strict.
   if (VMI0.ConstructTraits.size() == VMI1.ConstructTraits.size())
     return false;
-  // Different conditions share a trait, so they can't be compared.
-  for (TraitProperty Property :
-       {TraitProperty::user_condition_true, TraitProperty::user_condition_false,
-        TraitProperty::user_condition_unknown})
-    if (VMI0.RequiredTraits.test(unsigned(Property)))
-      return false;
-  return true;
+  // Conditions without a key share a trait, so they can't be compared. Keys
+  // were already compared above.
+  return !hasUserConditionTrait(VMI0) || !VMI0.UserCondition.empty();
 }
 
 static int
@@ -469,10 +477,7 @@ int llvm::omp::getBestVariantMatchForContext(
 }
 
 SmallVector<unsigned> llvm::omp::getOrderedVariantMatchesForContext(
-    const SmallVectorImpl<VariantMatchInfo> &VMIs, const OMPContext &Ctx,
-    ArrayRef<unsigned> ConditionIds) {
-  assert((ConditionIds.empty() || ConditionIds.size() == VMIs.size()) &&
-         "Expected one condition id per variant");
+    const SmallVectorImpl<VariantMatchInfo> &VMIs, const OMPContext &Ctx) {
   SmallVector<std::pair<APInt, unsigned>> Scores;
   for (auto [Idx, VMI] : enumerate(VMIs)) {
     SmallVector<unsigned, 8> ConstructMatches;
@@ -491,10 +496,7 @@ SmallVector<unsigned> llvm::omp::getOrderedVariantMatchesForContext(
   // variant with the same score. OpenMP 6.0 [9.3] would give it a score of
   // zero instead.
   auto IsSubset = [&](unsigned I, unsigned J) {
-    unsigned CondI = ConditionIds.empty() ? 0 : ConditionIds[I];
-    unsigned CondJ = ConditionIds.empty() ? 0 : ConditionIds[J];
-    return I != J && (CondI == 0 || CondJ == 0 || CondI == CondJ) &&
-           isStrictSubset(VMIs[I], VMIs[J]);
+    return I != J && isStrictSubset(VMIs[I], VMIs[J]);
   };
   auto SameScore = [](const APInt &A, const APInt &B) {
     unsigned Width = std::max(A.getBitWidth(), B.getBitWidth());
