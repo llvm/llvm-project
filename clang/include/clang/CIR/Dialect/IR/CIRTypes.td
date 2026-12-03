@@ -213,6 +213,33 @@ def CIR_LongDouble : CIR_FloatType<"LongDouble", "long_double"> {
 }
 
 //===----------------------------------------------------------------------===//
+// OpaqueFloatType
+//===----------------------------------------------------------------------===//
+
+// A floating-point type with a fixed width and no fixed format. The format of
+// a value is determined at run time, so these types have no float semantics
+// and do not implement CIR_FPTypeInterface.
+class CIR_OpaqueFloatType<string name, string mnemonic, int width>
+    : CIR_Type<name, mnemonic, [
+  DeclareTypeInterfaceMethods<DataLayoutTypeInterface>,
+  DeclareTypeInterfaceMethods<CIR_SizedTypeInterface>
+]> {
+  let extraClassDeclaration = [{
+    /// Returns the bit width of this type.
+    unsigned getWidth() const { return }] # !cast<string>(width) # [{; }
+  }];
+}
+
+def CIR_MFloat8 : CIR_OpaqueFloatType<"MFloat8", "mfp8", 8> {
+  let summary = "CIR AArch64 modal 8-bit float type";
+  let description = [{
+    An 8-bit floating-point type whose format is selected at run time by the
+    AArch64 FPMR register, and is either E5M2 or E4M3. It represents the type
+    `__mfp8` (`mfloat8_t`) in C and C++.
+  }];
+}
+
+//===----------------------------------------------------------------------===//
 // ComplexType
 //===----------------------------------------------------------------------===//
 
@@ -472,6 +499,9 @@ def CIR_ArrayType : CIR_Type<"Array", "array", [
   let summary = "CIR array type";
   let description = [{
     `!cir.array` represents C/C++ constant arrays.
+
+    The element type cannot be a scalable vector or `!cir.sve_count`, whose
+    sizes are not known at compile time. Fixed-length SVE vectors are allowed.
   }];
 
   let parameters = (ins CIR_ArrayElementType:$elementType, "uint64_t":$size);
@@ -493,11 +523,20 @@ def CIR_ArrayType : CIR_Type<"Array", "array", [
       return ::cir::isSized(getElementType());
     }
   }];
+
+  let genVerifyDecl = 1;
 }
 
 //===----------------------------------------------------------------------===//
 // VectorType
 //===----------------------------------------------------------------------===//
+
+// This corresponds to the llvm::abi::VectorKind enum.
+def CIR_VectorAbiKind : CIR_I32Enum<"VectorAbiKind", "vector ABI kind", [
+    I32EnumCase<"Generic", 0, "generic">,
+    I32EnumCase<"SVEData", 1, "sve_data">,
+    I32EnumCase<"SVEPredicate", 2, "sve_predicate">
+]>;
 
 def CIR_VectorType : CIR_Type<"Vector", "vector", [
     DeclareTypeInterfaceMethods<DataLayoutTypeInterface,
@@ -507,16 +546,17 @@ def CIR_VectorType : CIR_Type<"Vector", "vector", [
   let summary = "CIR vector type";
   let description = [{
     The `!cir.vector` type represents a one-dimensional vector.
-    It takes two parameters: the element type and an element count, which
+    It takes three parameters: the element type, an element count, which
     records both the known minimum number of elements and whether the vector is
-    scalable.
+    scalable, and a vector kind.
 
     Syntax:
 
     ```
-    vector-type ::= !cir.vector<size x element-type>
+    vector-type ::= !cir.vector<size x element-type (`,` kind)?>
     size ::= (decimal-literal | `[` decimal-literal `]`)
-    element-type ::= float-type | integer-type | bool-type
+    element-type ::= float-type | opaque-float-type | integer-type | bool-type
+    kind ::= `sve_data` | `sve_predicate`
     ```
 
     The `element-type` must be a scalar CIR type. Zero-sized vectors are not
@@ -540,22 +580,51 @@ def CIR_VectorType : CIR_Type<"Vector", "vector", [
 
     Scalable vectors are indicated by enclosing size in square brackets.
 
-    Example:
+    The kind is omitted from the syntax for a generic vector, which is any
+    vector the target does not give a vector kind of its own. The SVE kinds
+    mark the AArch64 SVE types, both the sizeless ones and those given a fixed
+    length by `arm_sve_vector_bits`:
+
+    - An `sve_data` vector has 8-, 16-, 32-, or 64-bit integer elements or
+      `!cir.mfp8`, `!cir.f16`, `!cir.bf16`, `!cir.float`, or `!cir.double`
+      elements. A scalable `sve_data` vector has a power-of-two number of
+      elements in at most 128 bits per vscale, and a scalable `!cir.mfp8`
+      vector has exactly `[16]` elements. A fixed-length `sve_data` vector
+      has a power-of-two size from 128 to 2048 bits.
+    - A scalable `sve_predicate` vector has `!cir.int<u, 1>` elements, one per
+      element of a 128-bit data vector, so it has `[1]`, `[2]`, `[4]`, `[8]`,
+      or `[16]` elements. A fixed-length `sve_predicate` vector holds the
+      predicate one bit per byte of a fixed-length data vector in 2, 4, 8, 16,
+      or 32 `!cir.int<u, 8>` elements.
+
+    A scalable vector must have a kind other than generic. The size of a
+    scalable vector is unknown at compile time, so it cannot be an array element
+    or a record member. The language alignment of an `sve_data` vector is
+    16 bytes and that of an `sve_predicate` vector is 2 bytes, whatever their
+    size.
+
+    Examples:
     ```
-    !cir.vector<[4] x !cir.int<u, 8>>
+    !cir.vector<[4] x !cir.int<s, 32>, sve_data>
+    !cir.vector<[16] x !cir.int<u, 1>, sve_predicate>
+    !cir.vector<16 x !cir.int<s, 32>, sve_data>
+    !cir.vector<8 x !cir.int<u, 8>, sve_predicate>
     ```
   }];
 
   let parameters = (ins
     CIR_VectorElementType:$element_type,
-    "llvm::ElementCount":$size
+    "llvm::ElementCount":$size,
+    DefaultValuedParameter<"cir::VectorAbiKind",
+                           "cir::VectorAbiKind::Generic">:$kind
   );
 
   let builders = [
     TypeBuilderWithInferredContext<(ins
-      "mlir::Type":$element_type, "llvm::ElementCount":$size
+      "mlir::Type":$element_type, "llvm::ElementCount":$size,
+      CArg<"cir::VectorAbiKind", "cir::VectorAbiKind::Generic">:$kind
     ), [{
-        return $_get(element_type.getContext(), element_type, size);
+        return $_get(element_type.getContext(), element_type, size, kind);
     }]>,
   ];
 
@@ -566,14 +635,24 @@ def CIR_VectorType : CIR_Type<"Vector", "vector", [
     /// Return whether this vector is scalable.
     bool isScalable() const { return getSize().isScalable(); }
 
-    /// Return a fixed-width vector with the given element type and size.
-    static VectorType getFixed(mlir::Type elementType, uint64_t size) {
-      return get(elementType, llvm::ElementCount::getFixed(size));
+    /// Return whether this vector is an AArch64 SVE data or predicate vector.
+    bool isSVE() const {
+      return getKind() == VectorAbiKind::SVEData ||
+             getKind() == VectorAbiKind::SVEPredicate;
     }
 
-    /// Return a scalable vector with the given element type and minimum size.
-    static VectorType getScalable(mlir::Type elementType, uint64_t size) {
-      return get(elementType, llvm::ElementCount::getScalable(size));
+    /// Return a fixed-width vector with the given element type, size, and
+    /// kind.
+    static VectorType getFixed(mlir::Type elementType, uint64_t size,
+                               VectorAbiKind kind = VectorAbiKind::Generic) {
+      return get(elementType, llvm::ElementCount::getFixed(size), kind);
+    }
+
+    /// Return a scalable vector with the given element type, minimum size,
+    /// and kind.
+    static VectorType getScalable(mlir::Type elementType, uint64_t size,
+                                  VectorAbiKind kind) {
+      return get(elementType, llvm::ElementCount::getScalable(size), kind);
     }
 
     /// The width of the integer a vector of `!cir.bool` is stored as: one bit
@@ -603,6 +682,23 @@ def CIR_VectorType : CIR_Type<"Vector", "vector", [
   let genVerifyDecl = 1;
   let skipDefaultBuilders = 1;
   let hasCustomAssemblyFormat = 1;
+}
+
+//===----------------------------------------------------------------------===//
+// SveCountType
+//===----------------------------------------------------------------------===//
+
+def CIR_SveCountType : CIR_Type<"SveCount", "sve_count", [
+    DeclareTypeInterfaceMethods<DataLayoutTypeInterface>,
+    DeclareTypeInterfaceMethods<CIR_SizedTypeInterface>
+]> {
+  let summary = "AArch64 SVE predicate-as-counter type";
+  let description = [{
+    `!cir.sve_count` represents the AArch64 `__SVCount_t` (`svcount_t`) type.
+    Such a value contains information about the number of active lanes, the
+    element width and a bit that indicates whether the generated mask should be
+    inverted. It lowers to the LLVM type `target("aarch64.svcount")`.
+  }];
 }
 
 //===----------------------------------------------------------------------===//
@@ -954,6 +1050,9 @@ def CIR_StructType : CIR_Type<"Struct", "struct", [
     Every member has a kind, described by `CIR_RecordMemberKind`, saying what
     it holds, and every member is spelled with its mark.
 
+    A member cannot be `!cir.void`, a scalable vector, or `!cir.sve_count`.
+    Fixed-length SVE vectors are allowed.
+
     Examples:
 
     ```
@@ -1053,6 +1152,23 @@ def CIR_StructType : CIR_Type<"Struct", "struct", [
     void complete(llvm::ArrayRef<mlir::Type> members, bool packed,
                   llvm::ArrayRef<cir::RecordMemberKind> memberKinds);
 
+    /// Like complete(), but reports an invalid body, or one that differs from
+    /// the body this struct already has, through \p emitError instead of
+    /// asserting. For bodies that come from untrusted input.
+    llvm::LogicalResult
+    completeChecked(llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
+                    llvm::ArrayRef<mlir::Type> members, bool packed,
+                    llvm::ArrayRef<cir::RecordMemberKind> memberKinds);
+
+    // The completion shared with the other record kind needs mutate().
+    template <typename RecordTy>
+    friend llvm::LogicalResult
+    completeRecord(RecordTy record,
+                   llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
+                   llvm::ArrayRef<mlir::Type> members, bool packed,
+                   mlir::Type padding,
+                   llvm::ArrayRef<cir::RecordMemberKind> memberKinds);
+
     /// Whether any member is marked pad.
     bool getPadded() const;
 
@@ -1121,6 +1237,9 @@ def CIR_UnionType : CIR_Type<"Union", "union", [
      - Identified and complete: unique name and a known body.
      - Identified and incomplete: unique name and unknown body.
      - Anonymous: no name and a known body.
+
+    A member cannot be `!cir.void`, a scalable vector, or `!cir.sve_count`.
+    Fixed-length SVE vectors are allowed.
 
     Padded unions carry an explicit tail-padding type to ensure the LLVM struct
     that models the union has the correct byte size.  The padding type is
@@ -1229,6 +1348,24 @@ def CIR_UnionType : CIR_Type<"Union", "union", [
                   mlir::Type padding,
                   llvm::ArrayRef<cir::RecordMemberKind> memberKinds);
 
+    /// Like complete(), but reports an invalid body, or one that differs from
+    /// the body this union already has, through \p emitError instead of
+    /// asserting. For bodies that come from untrusted input.
+    llvm::LogicalResult
+    completeChecked(llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
+                    llvm::ArrayRef<mlir::Type> members, bool packed,
+                    mlir::Type padding,
+                    llvm::ArrayRef<cir::RecordMemberKind> memberKinds);
+
+    // The completion shared with the other record kind needs mutate().
+    template <typename RecordTy>
+    friend llvm::LogicalResult
+    completeRecord(RecordTy record,
+                   llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
+                   llvm::ArrayRef<mlir::Type> members, bool packed,
+                   mlir::Type padding,
+                   llvm::ArrayRef<cir::RecordMemberKind> memberKinds);
+
     uint64_t getElementOffset(const mlir::DataLayout &, unsigned) const {
       return 0;
     }
@@ -1308,10 +1445,10 @@ def CIR_CatchTokenType : CIR_Type<"CatchToken", "catch_token"> {
 //===----------------------------------------------------------------------===//
 
 def CIR_AnyType : AnyTypeOf<[
-  CIR_VoidType, CIR_BoolType, CIR_ArrayType, CIR_VectorType, CIR_MatrixType,
-  CIR_IntType, CIR_AnyFloatType, CIR_PointerType, CIR_FuncType, CIR_StructType,
-  CIR_UnionType, CIR_BitFieldType,
-  CIR_ComplexType, CIR_VPtrType, CIR_CUDADeviceSurfaceType,
+  CIR_VoidType, CIR_BoolType, CIR_ArrayType, CIR_VectorType, CIR_SveCountType,
+  CIR_MatrixType, CIR_IntType, CIR_AnyFloatType, CIR_AnyOpaqueFloatType,
+  CIR_PointerType, CIR_FuncType, CIR_StructType, CIR_UnionType,
+  CIR_BitFieldType, CIR_ComplexType, CIR_VPtrType, CIR_CUDADeviceSurfaceType,
   CIR_CUDADeviceTextureType,
   CIR_DataMemberType, CIR_MethodType,
   CIR_EhTokenType, CIR_CleanupTokenType, CIR_CatchTokenType
