@@ -14,8 +14,8 @@
 # PRETTY-NEXT:     ALIAS __cdecl ()
 # PRETTY-NEXT:   Typedefs: (0 items)
 # PRETTY-NEXT:   Pointers: (2 items)
-# PRETTY-NEXT:     typedef char16_t U16*
-# PRETTY-NEXT:     typedef char8_t MyByte*
+# PRETTY-NEXT:     const typedef char16_t U16*
+# PRETTY-NEXT:     const typedef char8_t MyByte*
 # PRETTY-NEXT:   Classes: (Showing 0 items)
 
 # DIADUMP:      {
