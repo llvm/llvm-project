@@ -1563,8 +1563,17 @@ LanguageRuntime *Process::GetLanguageRuntime(lldb::LanguageType language) {
   LanguageRuntimeCollection::iterator pos;
   pos = m_language_runtimes.find(language);
   if (pos == m_language_runtimes.end() || !pos->second) {
-    // An earlier search found no runtime, and no modules or symbols have loaded
-    // since.
+    // A language runtime plugin that was added, removed, enabled or disabled
+    // since the last check can change which runtimes are missing.
+    const uint32_t plugin_generation =
+        PluginManager::GetLanguageRuntimePluginGeneration();
+    if (plugin_generation != m_missing_languages_plugin_generation) {
+      m_missing_languages.clear();
+      m_missing_languages_plugin_generation = plugin_generation;
+    }
+
+    // An earlier search found no runtime, and nothing that can bring one has
+    // happened since.
     if (m_missing_languages.contains(language))
       return nullptr;
 
@@ -3096,6 +3105,11 @@ Status Process::LoadCore() {
   GetTarget().ClearAllLoadedSections();
   Status error = DoLoadCore();
   if (error.Success()) {
+    // Some core plugins announce each module before they set its load address,
+    // and some language runtimes only accept a module that is loaded. Every
+    // module is loaded now, so search again for the missing runtimes.
+    ClearMissingLanguageRuntimes();
+
     ListenerSP listener_sp(
         Listener::MakeListener("lldb.process.load_core_listener"));
     HijackProcessEvents(listener_sp);

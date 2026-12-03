@@ -365,6 +365,10 @@ public:
   static llvm::SmallVector<LanguageRuntimeCallbacks>
   GetLanguageRuntimeCallbacks();
 
+  /// Returns a number that changes whenever a language runtime plugin is
+  /// registered, unregistered, enabled or disabled.
+  static uint32_t GetLanguageRuntimePluginGeneration();
+
   // SystemRuntime
   static bool RegisterPlugin(llvm::StringRef name, llvm::StringRef description,
                              SystemRuntimeCreateInstance create_callback);

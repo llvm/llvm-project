@@ -35,7 +35,7 @@ LanguageRuntime *CreateNoLanguageRuntime(Process *process,
   return nullptr;
 }
 
-/// A process whose stop ID the test can advance.
+/// A process that the test can ask for language runtimes.
 class TestProcess : public Process {
 public:
   TestProcess(TargetSP target_sp, ListenerSP listener_sp)
@@ -61,6 +61,7 @@ public:
     return false;
   }
   llvm::StringRef GetPluginName() override { return "test-process"; }
+  Status DoLoadCore() override { return Status(); }
 };
 
 class ProcessLanguageRuntimeTest : public ::testing::Test {
@@ -143,4 +144,50 @@ TEST_F(ProcessLanguageRuntimeTest,
   m_target_sp->SymbolsDidLoad(modules);
   EXPECT_EQ(m_process_sp->GetLanguageRuntime(eLanguageTypeObjC), nullptr);
   EXPECT_EQ(g_objc_searches, 2);
+}
+
+TEST_F(ProcessLanguageRuntimeTest,
+       ExceptionBreakpointSearchesAfterModulesLoad) {
+  EXPECT_EQ(m_process_sp->GetLanguageRuntime(eLanguageTypeObjC), nullptr);
+  BreakpointSP bp_sp = m_target_sp->CreateExceptionBreakpoint(
+      eLanguageTypeObjC, /*catch_bp=*/false, /*throw_bp=*/true,
+      /*internal=*/false);
+  ASSERT_TRUE(bp_sp);
+  EXPECT_EQ(g_objc_searches, 1);
+
+  // The process forgets the missing runtimes before the target updates its
+  // breakpoints, so the exception breakpoint searches again.
+  ModuleList modules;
+  modules.Append(
+      std::make_shared<Module>(ModuleSpec(FileSpec("/test/libtest.so"))));
+  m_target_sp->ModulesDidLoad(modules);
+  EXPECT_EQ(g_objc_searches, 2);
+}
+
+TEST_F(ProcessLanguageRuntimeTest,
+       MissingRuntimeIsSearchedAgainAfterPluginEnable) {
+  // A disabled plugin isn't asked, so the runtime is missing.
+  ASSERT_TRUE(PluginManager::SetLanguageRuntimePluginEnabled(
+      "test-no-language-runtime", false));
+  EXPECT_EQ(m_process_sp->GetLanguageRuntime(eLanguageTypeObjC), nullptr);
+  EXPECT_EQ(g_objc_searches, 0);
+
+  // Enabling the plugin can bring the runtime, so the next call searches.
+  ASSERT_TRUE(PluginManager::SetLanguageRuntimePluginEnabled(
+      "test-no-language-runtime", true));
+  EXPECT_EQ(m_process_sp->GetLanguageRuntime(eLanguageTypeObjC), nullptr);
+  EXPECT_EQ(g_objc_searches, 1);
+  EXPECT_EQ(m_process_sp->GetLanguageRuntime(eLanguageTypeObjC), nullptr);
+  EXPECT_EQ(g_objc_searches, 1);
+}
+
+TEST_F(ProcessLanguageRuntimeTest, MissingRuntimeIsSearchedAgainAfterLoadCore) {
+  EXPECT_EQ(m_process_sp->GetLanguageRuntime(eLanguageTypeObjC), nullptr);
+  EXPECT_EQ(g_objc_searches, 1);
+
+  // Once a core is loaded, every module has its load address, which some
+  // runtimes need, so the next call searches again.
+  ASSERT_TRUE(m_process_sp->LoadCore().Success());
+  EXPECT_EQ(m_process_sp->GetLanguageRuntime(eLanguageTypeObjC), nullptr);
+  EXPECT_GT(g_objc_searches, 1);
 }
