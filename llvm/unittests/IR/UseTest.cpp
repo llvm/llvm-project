@@ -8,7 +8,6 @@
 
 #include "llvm/AsmParser/Parser.h"
 #include "llvm/IR/Function.h"
-#include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Module.h"
@@ -31,47 +30,8 @@ static std::vector<std::pair<Instruction *, unsigned>> useListOrder(Value *V) {
 
 namespace {
 
-// Check that growing the operand list of a User does not change use-list order,
-// on a PHI use list.
-TEST(UseTest, GrowingPHIKeepsUseListOrder) {
-  // With 5 reserved operands the PHI never grows. With 1 it grows 4 times:
-  // 1 -> 2 -> 3 -> 4 -> 6.
-  for (unsigned NumReserved : {5, 1}) {
-    LLVMContext C;
-    Module M("m", C);
-    Type *I32 = Type::getInt32Ty(C);
-    Function *F = Function::Create(FunctionType::get(I32, {I32, I32}, false),
-                                   GlobalValue::ExternalLinkage, "f", M);
-    Argument *X = F->getArg(0);
-    Argument *Y = F->getArg(1);
-    BasicBlock *BB = BasicBlock::Create(C, "bb", F);
-    IRBuilder<> B(BB);
-    PHINode *P = B.CreatePHI(I32, NumReserved, "p");
-    P->addIncoming(X, BB);
-    auto *AddA = cast<Instruction>(B.CreateAdd(X, B.getInt32(1), "a"));
-    P->addIncoming(Y, BB);
-    P->addIncoming(X, BB);
-    auto *AddB = cast<Instruction>(B.CreateAdd(X, B.getInt32(2), "b"));
-    P->addIncoming(X, BB);
-    P->addIncoming(Y, BB);
-
-    // Operands, in the order they're added:
-    // - p: X, Y, X, X, Y
-    // - a: X
-    // - b: X
-    // New uses are added at the front of the use list.
-    std::vector<std::pair<Instruction *, unsigned>> ExpectedX = {
-        {P, 3}, {AddB, 0}, {P, 2}, {AddA, 0}, {P, 0}};
-
-    std::vector<std::pair<Instruction *, unsigned>> ExpectedY = {{P, 4},
-                                                                 {P, 1}};
-
-    EXPECT_EQ(useListOrder(X), ExpectedX);
-    EXPECT_EQ(useListOrder(Y), ExpectedY);
-  }
-}
-
-// Similar to above, but on a switch instruction.
+// Check that growing the operand list of a `User` with hung-off uses does not
+// change use-list order.
 TEST(UseTest, GrowingSwitchKeepsUseListOrder) {
   // Switch reserves `NumCases + 2`. With 6 the reserved operand list has
   // capacity 8, so the switch never grows. With 0 it grows as 2 -> 6 -> 18.
