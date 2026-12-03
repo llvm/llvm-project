@@ -27,8 +27,9 @@ include "clang/CIR/Interfaces/ASTAttrInterfaces.td"
 // CIR Attrs
 //===----------------------------------------------------------------------===//
 
-class CIR_Attr<string name, string attrMnemonic, list<Trait> traits = []>
-    : AttrDef<CIR_Dialect, name, traits> {
+class CIR_Attr<string name, string attrMnemonic, list<Trait> traits = [],
+               string baseCppClass = "::mlir::Attribute">
+    : AttrDef<CIR_Dialect, name, traits, baseCppClass> {
   let cppIncludes = ["clang/CIR/Dialect/IR/CIRAttrs.h"];
   let mnemonic = attrMnemonic;
   // Setting this to 0 will make the CXXABILowering always consider this
@@ -972,6 +973,13 @@ def CIR_FenvAttr : CIR_Attr<"Fenv", "fenv"> {
       mlir::BoolAttr strictExcept = getStrictExcept();
       return strictExcept && strictExcept.getValue();
     }
+
+    /// Whether exceptions are masked and not strict. The operation then
+    /// cannot trap and need not raise its exception flags.
+    bool canIgnoreExceptions() const {
+      return getExceptionModeOrDefault() == cir::FPExceptionMode::Masked &&
+             !getStrictExceptOrDefault();
+    }
   }];
 
   let canHaveIllegalCXXABIType = 0;
@@ -1044,6 +1052,12 @@ def CIR_LoopHintAttr : CIR_Attr<"LoopHint", "loop_hint"> {
     - `parallel`: the loop's iterations are independent, so its memory
       accesses are parallel accesses.
     - `code_align`: the alignment of the loop, in bytes.
+    - `vectorized`: the loop is the result of vectorizing another one. This is
+      only valid on the hints in `unroll_and_jam_inner`.
+    - `unroll_and_jam_inner`: only valid when the loop is unrolled and jammed.
+      It holds the hints that apply to the first loop inside of this one after
+      it has been jammed. That loop's own hints only have what happens before
+      the jam.
 
     Example:
     ```
@@ -1051,6 +1065,8 @@ def CIR_LoopHintAttr : CIR_Attr<"LoopHint", "loop_hint"> {
     #cir.loop_hint< must_progress>
     #cir.loop_hint< must_progress vectorize_enable = true interleave_count = 2
                     unroll_count = 4>
+    #cir.loop_hint< must_progress unroll_and_jam = enable
+                    unroll_and_jam_inner = #cir.loop_hint< unroll_count = 4>>
     ```
   }];
 
@@ -1070,7 +1086,13 @@ def CIR_LoopHintAttr : CIR_Attr<"LoopHint", "loop_hint"> {
     OptionalParameter<"uint32_t">:$pipeline_initiation_interval,
     CIR_FlagParam<"licm_disabled">:$licm_disabled,
     CIR_FlagParam<"parallel">:$parallel,
-    OptionalParameter<"uint32_t">:$code_align);
+    OptionalParameter<"uint32_t">:$code_align,
+    CIR_FlagParam<"vectorized">:$vectorized,
+    // This is a LoopHintAttr, but the attribute can't have a parameter of its
+    // own type, so this is checked by the verifier.
+    OptionalParameter<"mlir::Attribute">:$unroll_and_jam_inner);
+
+  let genVerifyDecl = 1;
 
   let assemblyFormat = [{
     `<`
@@ -1090,6 +1112,8 @@ def CIR_LoopHintAttr : CIR_Attr<"LoopHint", "loop_hint"> {
       (` ` $licm_disabled^)?
       (` ` $parallel^)?
       (` ` `code_align` `=` $code_align^)?
+      (` ` $vectorized^)?
+      (` ` `unroll_and_jam_inner` `=` $unroll_and_jam_inner^)?
     `>`
   }];
 
@@ -1104,10 +1128,18 @@ def CIR_LoopHintAttr : CIR_Attr<"LoopHint", "loop_hint"> {
              !getUnroll() && !getUnrollCount() && !getUnrollAndJam() &&
              !getUnrollAndJamCount() && !getDistribute() &&
              !getPipelineDisabled() && !getPipelineInitiationInterval() &&
-             !getLicmDisabled() && !getParallel() && !getCodeAlign();
+             !getLicmDisabled() && !getParallel() && !getCodeAlign() &&
+             !getVectorized() && !getUnrollAndJamInner();
+    }
+
+    /// The hints for the first loop inside of this one, after this one has
+    /// been unrolled and jammed. Null if there are none.
+    cir::LoopHintAttr getUnrollAndJamInnerHints() const {
+      return mlir::cast_or_null<cir::LoopHintAttr>(getUnrollAndJamInner());
     }
   }];
 
+  let genVerifyDecl = 1;
   let canHaveIllegalCXXABIType = 0;
 }
 
@@ -1586,6 +1618,36 @@ def CIR_BitIntSpecAttr : CIR_Attr<"BitIntSpec", "bitint_spec"> {
     ```mlir
     #dlti.dl_spec<!cir.int<u, 1, bitint> =
         #cir.bitint_spec<max_align = 64>>
+    ```
+  }];
+  let parameters = (ins "uint32_t":$max_align);
+  let assemblyFormat = "`<` struct(params) `>`";
+  let genVerifyDecl = 1;
+  let canHaveIllegalCXXABIType = 0;
+}
+
+//===----------------------------------------------------------------------===//
+// VectorSpecAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_VectorSpecAttr : CIR_Attr<"VectorSpec", "vector_spec"> {
+  let summary = "!cir.vector data layout spec";
+  let description = [{
+    Upper bound, in bits, on the language alignment of a vector. This is
+    `TargetInfo::getMaxVectorAlign()`. The language alignment of a vector is
+    its size in bytes rounded up to a power of two, and then at most
+    `max_align` bits. The cap does not apply to the vector's ABI alignment,
+    which is the alignment of the LLVM vector type it lowers to. A target
+    that leaves the maximum at 0 records no entry, and the vector's
+    language alignment equals its ABI alignment.
+
+    Used as the value of the `!cir.vector<1 x !cir.int<u, 8>>`-keyed
+    data-layout entry. The key names the vector class. Its element type
+    and element count are not layout inputs.
+
+    ```mlir
+    #dlti.dl_spec<!cir.vector<1 x !cir.int<u, 8>> =
+        #cir.vector_spec<max_align = 128>>
     ```
   }];
   let parameters = (ins "uint32_t":$max_align);
@@ -2873,6 +2935,7 @@ def CIR_AnnotationArrayAttr
 
 include "clang/CIR/Dialect/IR/CIROpenCLAttrs.td"
 include "clang/CIR/Dialect/IR/CIRCUDAAttrs.td"
+include "clang/CIR/Dialect/IR/CIRTBAAAttrs.td"
 
 //===----------------------------------------------------------------------===//
 // CXXModuleInitAttr

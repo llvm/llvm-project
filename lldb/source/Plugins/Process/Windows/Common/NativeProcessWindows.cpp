@@ -616,6 +616,7 @@ void NativeProcessWindows::ReportDeferredStop() {
   }
   if (GetThreadByID(m_deferred_stop_tid))
     SetCurrentThreadID(m_deferred_stop_tid);
+  DrainStdioOutput();
   SynchronouslyNotifyProcessStateChanged(eStateStopped);
 }
 
@@ -787,11 +788,8 @@ NativeProcessWindows::HandleBreakpointException(const ExceptionRecord &record) {
       std::lock_guard<std::recursive_mutex> guard(m_threads_mutex);
       for (uint32_t i = 0; i < m_threads.size(); ++i) {
         auto t = static_cast<NativeThreadWindows *>(m_threads[i].get());
-        if (Status err = t->DoStop(); err.Fail()) {
-          LLDB_LOG(log, "Failed to stop thread {1:x}: {0}", t->GetID(),
-                   err.GetError());
-          exit(1);
-        }
+        if (Status err = t->DoStop(); err.Fail())
+          LLDB_LOG(log, "failed to stop thread {0:x}: {1}", t->GetID(), err);
       }
     }
     SetCurrentThreadID(thread_id);
@@ -848,6 +846,9 @@ ExceptionResult
 NativeProcessWindows::OnDebugException(bool first_chance,
                                        const ExceptionRecord &record) {
   llvm::sys::ScopedLock lock(m_mutex);
+
+  if (NativeThreadWindows *thread = GetThreadByID(record.GetThreadID()))
+    thread->GetRegisterContext().InvalidateAllRegisters();
 
   // Handle the exception first to keep track of the stop reason.
   ExceptionResult result;
@@ -948,6 +949,7 @@ DllEventAction NativeProcessWindows::OnLoadDll(const ModuleSpec &module_spec,
       loader_thread->SetStopReason(info, "");
     }
   }
+  DrainStdioOutput();
   SetState(eStateStopped, true);
 
   return DllEventAction::ParkDebugLoop;
@@ -987,6 +989,7 @@ DllEventAction NativeProcessWindows::OnUnloadDll(lldb::addr_t module_addr,
       unloader_thread->SetStopReason(info, "");
     }
   }
+  DrainStdioOutput();
   SetState(eStateStopped, true);
   return DllEventAction::ParkDebugLoop;
 }
@@ -1091,6 +1094,12 @@ void NativeProcessWindows::StopStdioForwarding() {
 
   if (m_stdio_communication.HasConnection())
     m_stdio_communication.Disconnect();
+}
+
+void NativeProcessWindows::DrainStdioOutput() {
+  if (m_stdio_communication.HasConnection() &&
+      m_stdio_communication.ReadThreadIsRunning())
+    m_stdio_communication.SynchronizeWithReadThread();
 }
 
 void NativeProcessWindows::STDIOReadThreadBytesReceived(void *baton,

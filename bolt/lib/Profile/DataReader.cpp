@@ -1195,15 +1195,22 @@ std::error_code DataReader::parse() {
   if (SymbolsMode)
     return parseInSymbolsMode();
 
+  ErrorOr<bool> BATFlagOrErr = maybeParseFlag("boltedcollection");
+  if (!BATFlagOrErr)
+    return BATFlagOrErr.getError();
+  BATMode = *BATFlagOrErr;
+
   ErrorOr<bool> FlagOrErr = maybeParseNoLBRFlag();
   if (!FlagOrErr)
     return FlagOrErr.getError();
   NoLBRMode = *FlagOrErr;
 
-  ErrorOr<bool> BATFlagOrErr = maybeParseFlag("boltedcollection");
-  if (!BATFlagOrErr)
-    return BATFlagOrErr.getError();
-  BATMode = *BATFlagOrErr;
+  if (!BATMode) {
+    ErrorOr<bool> TrailingBATFlagOrErr = maybeParseFlag("boltedcollection");
+    if (!TrailingBATFlagOrErr)
+      return TrailingBATFlagOrErr.getError();
+    BATMode = *TrailingBATFlagOrErr;
+  }
 
   if (!hasBranchData() && !hasMemData()) {
     Diag << "ERROR: no valid profile data found\n";
