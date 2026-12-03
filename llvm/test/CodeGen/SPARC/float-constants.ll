@@ -10,27 +10,31 @@
 define <2 x i32> @bitcast() nounwind {
 ; CHECK-LABEL: bitcast:
 ; CHECK:       ! %bb.0:
-; CHECK-NEXT:    sethi 1049856, %o0
+; CHECK-NEXT:    sethi %hi(.LCPI0_0), %o0
 ; CHECK-NEXT:    retl
-; CHECK-NEXT:    mov %g0, %o1
+; CHECK-NEXT:    ldd [%o0+%lo(.LCPI0_0)], %f0
 ;
 ; CHECK-LE-LABEL: bitcast:
 ; CHECK-LE:       ! %bb.0:
-; CHECK-LE-NEXT:    sethi 1049856, %o1
+; CHECK-LE-NEXT:    sethi %hi(.LCPI0_0), %o0
 ; CHECK-LE-NEXT:    retl
-; CHECK-LE-NEXT:    mov %g0, %o0
+; CHECK-LE-NEXT:    ldd [%o0+%lo(.LCPI0_0)], %f0
 ;
 ; CHECK-VIS-LABEL: bitcast:
 ; CHECK-VIS:       ! %bb.0:
-; CHECK-VIS-NEXT:    sethi 1049856, %o0
+; CHECK-VIS-NEXT:    sethi %h44(.LCPI0_0), %o0
+; CHECK-VIS-NEXT:    add %o0, %m44(.LCPI0_0), %o0
+; CHECK-VIS-NEXT:    sllx %o0, 12, %o0
 ; CHECK-VIS-NEXT:    retl
-; CHECK-VIS-NEXT:    mov %g0, %o1
+; CHECK-VIS-NEXT:    ldd [%o0+%l44(.LCPI0_0)], %f0
 ;
 ; CHECK-VIS3-LABEL: bitcast:
 ; CHECK-VIS3:       ! %bb.0:
-; CHECK-VIS3-NEXT:    sethi 1049856, %o0
+; CHECK-VIS3-NEXT:    sethi %h44(.LCPI0_0), %o0
+; CHECK-VIS3-NEXT:    add %o0, %m44(.LCPI0_0), %o0
+; CHECK-VIS3-NEXT:    sllx %o0, 12, %o0
 ; CHECK-VIS3-NEXT:    retl
-; CHECK-VIS3-NEXT:    mov %g0, %o1
+; CHECK-VIS3-NEXT:    ldd [%o0+%l44(.LCPI0_0)], %f0
   %1 = bitcast double 5.0 to <2 x i32>
   ret <2 x i32> %1
 }
