@@ -944,6 +944,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   canonical unqualified type as `T` (ignoring top-level qualifiers, references,
   and array element qualifiers).
 
+- `-Wpredefined-identifier-outside-function` no longer warns about `__func__`,
+  `__FUNCTION__` or `__PRETTY_FUNCTION__` outside a function when it is in an
+  unevaluated operand, such as glibc's `assert` in `decltype` at namespace
+  scope.
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
