@@ -1663,15 +1663,6 @@ KnownFPClass llvm::computeKnownFPClass(const Value *V,
   return Known;
 }
 
-KnownFPClass llvm::computeKnownFPClass(
-    const Value *V, const DataLayout &DL, FPClassTest InterestedClasses,
-    const TargetLibraryInfo *TLI, AssumptionCache *AC, const Instruction *CtxI,
-    const DominatorTree *DT, bool UseInstrInfo, unsigned Depth) {
-  return computeKnownFPClass(V, InterestedClasses,
-                             SimplifyQuery(DL, TLI, DT, AC, CtxI, UseInstrInfo),
-                             Depth);
-}
-
 KnownFPClass
 llvm::computeKnownFPClass(const Value *V, const APInt &DemandedElts,
                           FastMathFlags FMF, FPClassTest InterestedClasses,
