@@ -133,24 +133,19 @@ public:
       if (process && reg_info.byte_size == process->GetAddressByteSize()) {
         addr_t reg_addr = reg_value.GetAsUInt64(LLDB_INVALID_ADDRESS);
         if (reg_addr != LLDB_INVALID_ADDRESS) {
+          // Strip authentication bits before the lookup.
+          const addr_t fixed_addr = process->FixAnyAddress(reg_addr);
           Address so_reg_addr;
-          if (exe_ctx.GetTargetRef().ResolveLoadAddress(reg_addr,
+          if (exe_ctx.GetTargetRef().ResolveLoadAddress(fixed_addr,
                                                         so_reg_addr)) {
-            strm.PutCString("  ");
-            so_reg_addr.Dump(&strm, exe_ctx.GetBestExecutionContextScope(),
-                             Address::DumpStyleResolvedDescription);
-          } else {
-            // The value may have authentication bits, retry without them.
-            const addr_t fixed_addr = process->FixAnyAddress(reg_addr);
-            if (fixed_addr != reg_addr &&
-                exe_ctx.GetTargetRef().ResolveLoadAddress(fixed_addr,
-                                                          so_reg_addr)) {
+            if (fixed_addr != reg_addr)
               strm.Printf(" (0x%0*" PRIx64 ") ",
                           static_cast<int>(2 * process->GetAddressByteSize()),
                           fixed_addr);
-              so_reg_addr.Dump(&strm, exe_ctx.GetBestExecutionContextScope(),
-                               Address::DumpStyleResolvedDescription);
-            }
+            else
+              strm.PutCString("  ");
+            so_reg_addr.Dump(&strm, exe_ctx.GetBestExecutionContextScope(),
+                             Address::DumpStyleResolvedDescription);
           }
         }
       }
