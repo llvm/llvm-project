@@ -2033,7 +2033,7 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
   if (Subtarget.useRVVForFixedLengthVectors() || Subtarget.hasStdExtP())
     setTargetDAGCombine(ISD::BITCAST);
   if (Subtarget.hasStdExtP() && Subtarget.is64Bit())
-    setTargetDAGCombine(ISD::ZERO_EXTEND_VECTOR_INREG);
+    setTargetDAGCombine({ISD::ZERO_EXTEND_VECTOR_INREG, ISD::INSERT_SUBVECTOR});
 
   setMaxDivRemBitWidthSupported(Subtarget.is64Bit() ? 128 : 64);
 
@@ -25092,6 +25092,46 @@ static SDValue performINSERT_VECTOR_ELTCombine(SDNode *N, SelectionDAG &DAG,
   return DAG.getNode(ISD::CONCAT_VECTORS, DL, VT, ConcatOps);
 }
 
+// On RV64 the 32-bit subvector type is illegal, so WidenVecOp_INSERT_SUBVECTOR
+// scalarizes the insert into element inserts before it can be lowered. Fold it
+// into a v2i32 build_vector of the two i32 halves instead, which selects
+// PPAIREO.W (low half) or PACK (high half).
+static SDValue performINSERT_SUBVECTORCombine(SDNode *N, SelectionDAG &DAG,
+                                              const RISCVSubtarget &Subtarget) {
+  if (!Subtarget.hasStdExtP() || !Subtarget.is64Bit())
+    return SDValue();
+
+  MVT VecVT = N->getSimpleValueType(0);
+  if (!Subtarget.isPExtPackedType(VecVT) || VecVT.getSizeInBits() != 64)
+    return SDValue();
+
+  unsigned HalfElts = VecVT.getVectorNumElements() / 2;
+  if (N->getOperand(1).getSimpleValueType() !=
+      MVT::getVectorVT(VecVT.getVectorElementType(), HalfElts))
+    return SDValue();
+
+  SDValue Vec = N->getOperand(0);
+  // The generic legalizer already picks ppairoe.w for an undef/poison vector.
+  if (Vec.isUndef())
+    return SDValue();
+
+  unsigned Idx = N->getConstantOperandVal(2);
+  if (Idx != 0 && Idx != HalfElts)
+    return SDValue();
+
+  SDLoc DL(N);
+  SDValue Vec64 = DAG.getBitcast(MVT::i64, Vec);
+  SDValue Sub32 = DAG.getBitcast(MVT::i32, N->getOperand(1));
+  SDValue Other =
+      DAG.getNode(ISD::TRUNCATE, DL, MVT::i32,
+                  Idx == 0 ? DAG.getNode(ISD::SRL, DL, MVT::i64, Vec64,
+                                         DAG.getConstant(32, DL, MVT::i64))
+                           : Vec64);
+  SDValue Ops[] = {Idx == 0 ? Sub32 : Other, Idx == 0 ? Other : Sub32};
+  return DAG.getBitcast(VecVT,
+                        DAG.getNode(ISD::BUILD_VECTOR, DL, MVT::v2i32, Ops));
+}
+
 // If we're concatenating a series of vector loads like
 // concat_vectors (load v4i8, p+0), (load v4i8, p+n), (load v4i8, p+n*2) ...
 // Then we can turn this into a strided load by widening the vector elements
@@ -27015,6 +27055,10 @@ SDValue RISCVTargetLowering::PerformDAGCombine(SDNode *N,
     break;
   case ISD::INSERT_VECTOR_ELT:
     if (SDValue V = performINSERT_VECTOR_ELTCombine(N, DAG, Subtarget, *this))
+      return V;
+    break;
+  case ISD::INSERT_SUBVECTOR:
+    if (SDValue V = performINSERT_SUBVECTORCombine(N, DAG, Subtarget))
       return V;
     break;
   case RISCVISD::VFMV_V_F_VL: {
