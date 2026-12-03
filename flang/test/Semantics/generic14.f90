@@ -36,6 +36,16 @@ module m
       integer(c_int) :: sreq_c
     end function
   end interface
+  interface arank
+    subroutine arank_s(x)
+      real, optional :: x(..)
+    end subroutine
+  end interface
+  interface arank_req
+    subroutine arank_req_s(x)
+      real :: x(..)
+    end subroutine
+  end interface
   interface amb
     subroutine amb_i(x)
       integer, optional :: x(*)
@@ -56,6 +66,15 @@ program p
   r = sopt(1_c_int, null())
   !ERROR: No specific function of generic 'sreq' matches the actual arguments
   r = sreq(1_c_int, null())
+  ! F2023 16.9.155 p6 asks for MOLD= when NULL() is associated with an
+  ! assumed-rank dummy, but a bare NULL() is accepted for an OPTIONAL one: it
+  ! means the argument is absent, so its rank is not meaningful. Direct
+  ! references already accept this (call39.f90), as do gfortran and ifx, so
+  ! generic references accept it too. A non-optional assumed-rank dummy still
+  ! requires MOLD=.
+  call arank(null())
+  !ERROR: No specific subroutine of generic 'arank_req' matches the actual arguments
+  call arank_req(null())
   !ERROR: The actual arguments to the generic procedure 'amb' matched multiple specific procedures, perhaps due to use of NULL() without MOLD= or an actual procedure with an implicit interface
   call amb(null())
 end program
