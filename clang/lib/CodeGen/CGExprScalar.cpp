@@ -792,8 +792,8 @@ public:
       return llvm::ConstantInt::get(ConvertType(E->getType()),
                                     E->getBoolValue());
     if (E->isStoredAsStringLiteral()) {
-      auto Addr = CGF.CGM.GetAddrOfConstantStringFromLiteral(
-          E->createStringLiteral(CGF.getContext()));
+      auto Addr =
+          CGF.CGM.GetAddrOfConstantStringFromLiteral(E->getStringLiteral());
       return Builder.CreatePointerBitCastOrAddrSpaceCast(
           Addr.getPointer(), ConvertType(E->getType()));
     }

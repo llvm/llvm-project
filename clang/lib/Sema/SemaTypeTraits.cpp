@@ -10,8 +10,10 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "clang/AST/APValue.h"
 #include "clang/AST/ComparisonCategories.h"
 #include "clang/AST/DeclCXX.h"
+#include "clang/AST/ExprCXX.h"
 #include "clang/AST/Mangle.h"
 #include "clang/AST/TemplateBase.h"
 #include "clang/AST/Type.h"
@@ -1444,11 +1446,7 @@ static bool EvaluateBooleanTypeTrait(Sema &S, TypeTrait Kind,
 
 static std::string
 EvaluateStringLiteralTypeTrait(Sema &S, TypeTrait Kind,
-                               ArrayRef<TypeSourceInfo *> Args,
-                               bool IsDependent) {
-  if (IsDependent)
-    return {};
-
+                               ArrayRef<TypeSourceInfo *> Args) {
   switch (Kind) {
   case UTT_MangledName:
     return ComputeMangledName(S, Args[0]->getType());
@@ -1592,9 +1590,12 @@ ExprResult Sema::BuildTypeTrait(TypeTrait Kind, SourceLocation KWLoc,
     return EvaluateStrongOrderingTypeTrait(*this, Kind, KWLoc, Args, RParenLoc,
                                            Dependent);
   case TypeTraitReturnType::StringLiteral: {
-    std::string Result =
-        EvaluateStringLiteralTypeTrait(*this, Kind, Args, Dependent);
     QualType ResultTy = Context.getPointerType(Context.CharTy.withConst());
+    if (Dependent)
+      return TypeTraitExpr::Create(Context, ResultTy, KWLoc, Kind, Args,
+                                   RParenLoc, APValue());
+
+    std::string Result = EvaluateStringLiteralTypeTrait(*this, Kind, Args);
     return TypeTraitExpr::Create(Context, ResultTy, KWLoc, Kind, Args,
                                  RParenLoc, Result);
   }

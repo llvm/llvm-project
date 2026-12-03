@@ -55,7 +55,6 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
-#include <string>
 #include <variant>
 
 namespace clang {
@@ -2979,10 +2978,12 @@ public:
     return *getTrailingObjects<APValue>();
   }
 
-  std::string getStringValue() const;
-
-  /// Create a string literal for the value of a string trait.
-  StringLiteral *createStringLiteral(const ASTContext &Context) const;
+  /// Get the stored string literal.
+  const StringLiteral *getStringLiteral() const {
+    assert(!isValueDependent() && isStoredAsStringLiteral());
+    return cast<StringLiteral>(
+        getAPValue().getLValueBase().get<const Expr *>());
+  }
 
   /// Determine the number of arguments to this type trait.
   unsigned getNumArgs() const { return TypeTraitExprBits.NumArgs; }

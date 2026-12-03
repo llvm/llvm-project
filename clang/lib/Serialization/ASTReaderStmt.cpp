@@ -2259,12 +2259,8 @@ void ASTStmtReader::VisitTypeTraitExpr(TypeTraitExpr *E) {
 
   if (E->TypeTraitExprBits.IsBooleanTypeTrait)
     E->TypeTraitExprBits.Value = Record.readInt();
-  else {
-    auto *Value = E->getTrailingObjects<APValue>();
-    *Value = Record.readAPValue();
-    if (Value->needsCleanup())
-      Record.getContext().addDestruction(Value);
-  }
+  else
+    *E->getTrailingObjects<APValue>() = Record.readAPValue();
 
   SourceRange Range = readSourceRange();
   E->Loc = Range.getBegin();

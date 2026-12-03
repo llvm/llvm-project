@@ -3781,8 +3781,7 @@ bool Compiler<Emitter>::VisitTypeTraitExpr(const TypeTraitExpr *E) {
     return this->emitInitField(*Field->T, Field->Offset, E);
   }
   if (E->isStoredAsStringLiteral())
-    return this->emitGetStringPtr(E->createStringLiteral(Ctx.getASTContext()),
-                                  E);
+    return this->emitGetStringPtr(E->getStringLiteral(), E);
 
   PrimType T = classifyPrim(E->getType());
   return this->visitAPValue(E->getAPValue(), T, E);

@@ -10331,9 +10331,9 @@ public:
   }
 
   bool VisitTypeTraitExpr(const TypeTraitExpr *E) {
-    StringLiteral *SL = E->createStringLiteral(Info.Ctx);
-    evaluateLValue(SL, Result);
-    Result.addArray(Info, E, cast<ConstantArrayType>(SL->getType()));
+    Result.setFrom(Info.Ctx, E->getAPValue());
+    Result.addArray(Info, E,
+                    cast<ConstantArrayType>(E->getStringLiteral()->getType()));
     return true;
   }
 
