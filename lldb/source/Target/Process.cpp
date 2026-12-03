@@ -2859,15 +2859,20 @@ Process::GetHeaderBytesCacheKey(const FileSpec &file_spec, const UUID &uuid,
     LazyBool private_shared_cache;
     FileSpec sc_filepath;
     std::optional<uint64_t> size;
-    // Without the shared cache range we can't tell if this binary is
-    // in it, and a key without the shared cache UUID may not be unique.
+    // Without the shared cache UUID, a key for a binary in the shared
+    // cache may not be unique.
     if (!dyld->GetSharedCacheInformation(
             base_addr, shared_cache_uuid, using_shared_cache,
             private_shared_cache, sc_filepath, size) ||
-        !size || !shared_cache_uuid.IsValid() ||
-        base_addr == LLDB_INVALID_ADDRESS)
+        !shared_cache_uuid.IsValid())
       return {};
-    if (header_addr >= base_addr && header_addr - base_addr < *size)
+    // Older debugservers don't report the shared cache size, so we can't
+    // tell if this binary is in the shared cache.  Including the shared
+    // cache UUID keeps the key unique either way; a binary outside the
+    // shared cache just gets a new key when the shared cache changes.
+    const bool range_known = size && base_addr != LLDB_INVALID_ADDRESS;
+    if (!range_known ||
+        (header_addr >= base_addr && header_addr - base_addr < *size))
       return llvm::formatv("{0}-{1}-sharedcache-{2}-headerbytes",
                            file_spec.GetFilename(), uuid.GetAsString(),
                            shared_cache_uuid.GetAsString());
