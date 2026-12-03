@@ -13,9 +13,12 @@
 
 # Keep nine HLX vector pairs live across the load sequence. The HlxLLR register
 # class has eight physical registers, so register allocation must spill and
-# reload at least one pair through the VTCM stack.
+# reload at least one pair through the VTCM stack. A pair spill slot is
+# 4096 bytes, aligned to 2048 bytes like a single HLX vector.
 
 # RA-LABEL: name: spill_pair
+# RA: stack:
+# RA-NEXT: - { id: 0, {{.*}} type: spill-slot, {{.*}} size: 4096, alignment: 2048,
 # RA: PS_storerll %stack.{{[0-9]+}}, 0
 # RA: %{{[0-9]+}}:hlxllr = PS_loadrll %stack.{{[0-9]+}}, 0
 
