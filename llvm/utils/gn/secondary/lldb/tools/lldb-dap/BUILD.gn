@@ -83,6 +83,7 @@ static_library("lib") {
     "Protocol/ProtocolTypes.cpp",
     "ProtocolUtils.cpp",
     "RunInTerminal.cpp",
+    "Server.cpp",
     "SourceBreakpoint.cpp",
     "Transport.cpp",
     "Variables.cpp",
