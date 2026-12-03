@@ -81,6 +81,7 @@ static_library("LLVMHexagonCodeGen") {
     "HexagonGenPredicate.cpp",
     "HexagonGlobalRegion.cpp",
     "HexagonGlobalScheduler.cpp",
+    "HexagonGlobalSchedulerV2.cpp",
     "HexagonHVXSaveRemark.cpp",
     "HexagonHardwareLoops.cpp",
     "HexagonHazardRecognizer.cpp",
