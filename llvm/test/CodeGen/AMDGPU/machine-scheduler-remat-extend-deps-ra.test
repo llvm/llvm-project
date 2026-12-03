@@ -15,9 +15,13 @@
 # In extend_shared_base with the flag, the rematerialization stage meets the
 # budget: extending the live range of the shared base lets all four addresses
 # be rematerialized past the high pressure region, which brings pressure to
-# 12. The function then needs 11 VGPRs and 1 AGPR, i.e. 12 registers, within
-# the budget, instead of 11 VGPRs and 4 AGPRs (15 registers) without the flag.
-# In no_extend_across_blocks the extension is not allowed and nothing changes.
+# 12. The shared base is also used along with the addresses in their defining
+# region, so extending it does not increase pressure there. The function then
+# needs 11 VGPRs and 1 AGPR, i.e. 12 registers, within the budget, instead of
+# 11 VGPRs and 4 AGPRs (15 registers) without the flag.
+# In no_extend_across_blocks the later address users are in a different block
+# than the shared base's definition, so the extension is not allowed and
+# nothing changes.
 
 # NOEXTEND-LABEL: {{^}}extend_shared_base:
 # NOEXTEND-COUNT-4: v_accvgpr_write_b32

@@ -149,7 +149,7 @@ body:             |
   ; EXTEND-NEXT:   %addr1:vgpr_32 = V_ADD_U32_e32 16, %base, implicit $exec
   ; EXTEND-NEXT:   %addr2:vgpr_32 = V_ADD_U32_e32 32, %base, implicit $exec
   ; EXTEND-NEXT:   %addr3:vgpr_32 = V_ADD_U32_e32 48, %base, implicit $exec
-  ; EXTEND-NEXT:   S_NOP 0, implicit %addr0, implicit %addr1, implicit %addr2, implicit %addr3
+  ; EXTEND-NEXT:   S_NOP 0, implicit %addr0, implicit %addr1, implicit %addr2, implicit %addr3, implicit %base
   ; EXTEND-NEXT:   SCHED_BARRIER 0
   ; EXTEND-NEXT:   [[V_CVT_I32_F64_e32_:%[0-9]+]]:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 0, implicit $exec, implicit $mode, implicit-def $m0
   ; EXTEND-NEXT:   [[V_CVT_I32_F64_e32_1:%[0-9]+]]:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 1, implicit $exec, implicit $mode, implicit-def $m0
@@ -184,7 +184,7 @@ body:             |
   ; NOEXTEND-NEXT:   %addr1:vgpr_32 = V_ADD_U32_e32 16, %base, implicit $exec
   ; NOEXTEND-NEXT:   %addr2:vgpr_32 = V_ADD_U32_e32 32, %base, implicit $exec
   ; NOEXTEND-NEXT:   %addr3:vgpr_32 = V_ADD_U32_e32 48, %base, implicit $exec
-  ; NOEXTEND-NEXT:   S_NOP 0, implicit %addr0, implicit %addr1, implicit %addr2, implicit %addr3
+  ; NOEXTEND-NEXT:   S_NOP 0, implicit %addr0, implicit %addr1, implicit %addr2, implicit %addr3, implicit %base
   ; NOEXTEND-NEXT:   SCHED_BARRIER 0
   ; NOEXTEND-NEXT:   [[V_CVT_I32_F64_e32_:%[0-9]+]]:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 0, implicit $exec, implicit $mode, implicit-def $m0
   ; NOEXTEND-NEXT:   [[V_CVT_I32_F64_e32_1:%[0-9]+]]:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 1, implicit $exec, implicit $mode, implicit-def $m0
@@ -218,7 +218,7 @@ body:             |
     %addr1:vgpr_32 = V_ADD_U32_e32 16, %base, implicit $exec
     %addr2:vgpr_32 = V_ADD_U32_e32 32, %base, implicit $exec
     %addr3:vgpr_32 = V_ADD_U32_e32 48, %base, implicit $exec
-    S_NOP 0, implicit %addr0, implicit %addr1, implicit %addr2, implicit %addr3
+    S_NOP 0, implicit %addr0, implicit %addr1, implicit %addr2, implicit %addr3, implicit %base
     SCHED_BARRIER 0
 
     %0:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 0, implicit $exec, implicit $mode, implicit-def $m0
@@ -263,7 +263,7 @@ body:             |
     ; EXTEND-NEXT: %addr1:vgpr_32 = V_ADD3_U32_e64 %base.sub0, %base.sub1, 16, implicit $exec
     ; EXTEND-NEXT: %addr2:vgpr_32 = V_ADD3_U32_e64 %base.sub0, %base.sub1, 32, implicit $exec
     ; EXTEND-NEXT: %addr3:vgpr_32 = V_ADD3_U32_e64 %base.sub0, %base.sub1, 48, implicit $exec
-    ; EXTEND-NEXT: S_NOP 0, implicit %addr0, implicit %addr1, implicit %addr2, implicit %addr3
+    ; EXTEND-NEXT: S_NOP 0, implicit %addr0, implicit %addr1, implicit %addr2, implicit %addr3, implicit %base
     ; EXTEND-NEXT: SCHED_BARRIER 0
     ; EXTEND-NEXT: [[V_CVT_I32_F64_e32_:%[0-9]+]]:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 0, implicit $exec, implicit $mode, implicit-def $m0
     ; EXTEND-NEXT: [[V_CVT_I32_F64_e32_1:%[0-9]+]]:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 1, implicit $exec, implicit $mode, implicit-def $m0
@@ -294,7 +294,7 @@ body:             |
     ; NOEXTEND-NEXT: %addr1:vgpr_32 = V_ADD3_U32_e64 %base.sub0, %base.sub1, 16, implicit $exec
     ; NOEXTEND-NEXT: %addr2:vgpr_32 = V_ADD3_U32_e64 %base.sub0, %base.sub1, 32, implicit $exec
     ; NOEXTEND-NEXT: %addr3:vgpr_32 = V_ADD3_U32_e64 %base.sub0, %base.sub1, 48, implicit $exec
-    ; NOEXTEND-NEXT: S_NOP 0, implicit %addr0, implicit %addr1, implicit %addr2, implicit %addr3
+    ; NOEXTEND-NEXT: S_NOP 0, implicit %addr0, implicit %addr1, implicit %addr2, implicit %addr3, implicit %base
     ; NOEXTEND-NEXT: SCHED_BARRIER 0
     ; NOEXTEND-NEXT: [[V_CVT_I32_F64_e32_:%[0-9]+]]:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 0, implicit $exec, implicit $mode, implicit-def $m0
     ; NOEXTEND-NEXT: [[V_CVT_I32_F64_e32_1:%[0-9]+]]:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 1, implicit $exec, implicit $mode, implicit-def $m0
@@ -322,7 +322,7 @@ body:             |
     %addr1:vgpr_32 = V_ADD3_U32_e64 %base.sub0, %base.sub1, 16, implicit $exec
     %addr2:vgpr_32 = V_ADD3_U32_e64 %base.sub0, %base.sub1, 32, implicit $exec
     %addr3:vgpr_32 = V_ADD3_U32_e64 %base.sub0, %base.sub1, 48, implicit $exec
-    S_NOP 0, implicit %addr0, implicit %addr1, implicit %addr2, implicit %addr3
+    S_NOP 0, implicit %addr0, implicit %addr1, implicit %addr2, implicit %addr3, implicit %base
     SCHED_BARRIER 0
 
     %0:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 0, implicit $exec, implicit $mode, implicit-def $m0
