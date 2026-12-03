@@ -674,9 +674,13 @@ static void DoEmitAvailabilityWarning(Sema &S, AvailabilityResult K,
   // pragma) at that point of instantiation (GH219685).
   if (ShouldAllowWarningInSystemHeader &&
       S.getSourceManager().isInSystemHeader(Loc)) {
-    unsigned UsedDiag = !Message.empty()    ? diag_message
-                        : !UnknownObjCClass ? diag
-                                            : diag_fwdclass_message;
+    unsigned UsedDiag;
+    if (!Message.empty())
+      UsedDiag = diag_message;
+    else if (!UnknownObjCClass)
+      UsedDiag = diag;
+    else
+      UsedDiag = diag_fwdclass_message;
     for (const Sema::CodeSynthesisContext &CSC : S.CodeSynthesisContexts) {
       if (!CSC.isInstantiationRecord() || CSC.PointOfInstantiation.isInvalid())
         continue;
