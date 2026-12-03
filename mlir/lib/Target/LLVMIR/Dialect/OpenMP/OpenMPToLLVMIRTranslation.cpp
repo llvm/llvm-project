@@ -10719,9 +10719,6 @@ convertTargetAllocMemOp(Operation &opInst, llvm::IRBuilderBase &builder,
   // Create call to "omp_target_alloc" with the args as translated llvm values.
   llvm::CallInst *call =
       builder.CreateCall(ompTargetAllocFunc, {allocSize, llvmDeviceNum});
-  if (auto ak = llvm::TargetLibraryInfo::getExtAttrForI32Param(
-          llvmModule->getTargetTriple()))
-    call->addParamAttr(1, ak);
   llvm::Value *resultI64 = builder.CreatePtrToInt(call, builder.getInt64Ty());
 
   // Map the result
@@ -10885,11 +10882,7 @@ convertTargetFreeMemOp(Operation &opInst, llvm::IRBuilderBase &builder,
   // Convert heapref int to ptr and call "omp_target_free"
   llvm::Value *intToPtr =
       builder.CreateIntToPtr(llvmHeapref, builder.getPtrTy(0));
-  llvm::CallInst *call =
-      builder.CreateCall(ompTragetFreeFunc, {intToPtr, llvmDeviceNum});
-  if (auto ak = llvm::TargetLibraryInfo::getExtAttrForI32Param(
-          llvmModule->getTargetTriple()))
-    call->addParamAttr(1, ak);
+  builder.CreateCall(ompTragetFreeFunc, {intToPtr, llvmDeviceNum});
   return success();
 }
 

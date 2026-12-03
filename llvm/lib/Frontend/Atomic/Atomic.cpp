@@ -36,7 +36,8 @@ Value *AtomicInfo::EmitAtomicLoadOp(AtomicOrdering AO, bool IsVolatile,
 }
 
 CallInst *AtomicInfo::EmitAtomicLibcall(StringRef fnName, Type *ResultType,
-                                        ArrayRef<Value *> Args) {
+                                        ArrayRef<Value *> Args,
+                                        AttributeList ParamAttrs) {
   LLVMContext &ctx = Builder->getContext();
   SmallVector<Type *, 6> ArgTys;
   for (Value *Arg : Args)
@@ -48,18 +49,9 @@ CallInst *AtomicInfo::EmitAtomicLibcall(StringRef fnName, Type *ResultType,
   AttrBuilder fnAttrBuilder(ctx);
   fnAttrBuilder.addAttribute(Attribute::NoUnwind);
   fnAttrBuilder.addAttribute(Attribute::WillReturn);
-  // C int arguments are extended as the target requires.
-  AttributeList ParamAttrs;
-  if (auto AK = TargetLibraryInfo::getExtAttrForI32Param(M->getTargetTriple()))
-    for (unsigned I = 0, E = ArgTys.size(); I != E; ++I)
-      if (ArgTys[I]->isIntegerTy(32))
-        ParamAttrs = ParamAttrs.addParamAttribute(ctx, I, AK);
   AttributeList fnAttrs = ParamAttrs.addFnAttributes(ctx, fnAttrBuilder);
   FunctionCallee LibcallFn = M->getOrInsertFunction(fnName, FnType, fnAttrs);
   CallInst *Call = Builder->CreateCall(LibcallFn, Args);
-  // Only targets that extend C int arguments need call-site attributes.
-  if (!ParamAttrs.isEmpty())
-    Call->setAttributes(fnAttrs);
   return Call;
 }
 
@@ -92,8 +84,14 @@ std::pair<Value *, Value *> AtomicInfo::EmitAtomicCompareExchangeLibcall(
                                       static_cast<uint64_t>(toCABI(Failure)),
                                       /*signed=*/true)),
   };
-  auto Result = EmitAtomicLibcall("__atomic_compare_exchange",
-                                  IntegerType::getInt1Ty(ctx), Args);
+  AttributeList ParamAttrs;
+  if (auto AK = TargetLibraryInfo::getExtAttrForI32Param(
+          Builder->getModule()->getTargetTriple()))
+    ParamAttrs =
+        ParamAttrs.addParamAttribute(ctx, 4, AK).addParamAttribute(ctx, 5, AK);
+  auto Result =
+      EmitAtomicLibcall("__atomic_compare_exchange",
+                        IntegerType::getInt1Ty(ctx), Args, ParamAttrs);
   return std::make_pair(ExpectedVal, Result);
 }
 
@@ -151,8 +149,7 @@ AtomicInfo::EmitAtomicLoadLibcall(AtomicOrdering AO) {
   FunctionType *FnType = FunctionType::get(ResultTy, ArgTys, false);
   FunctionCallee LibcallFn =
       M->getOrInsertFunction("__atomic_load", FnType, Attr);
-  CallInst *Call = Builder->CreateCall(LibcallFn, Args);
-  Call->setAttributes(Attr);
+  Builder->CreateCall(LibcallFn, Args);
   return std::make_pair(
       Builder->CreateAlignedLoad(Ty, AllocaResult, AllocaAlignment),
       AllocaResult);
@@ -192,8 +189,7 @@ void AtomicInfo::EmitAtomicStoreLibcall(AtomicOrdering AO, Value *Source) {
   FunctionType *FnType = FunctionType::get(Type::getVoidTy(Ctx), ArgTys, false);
   FunctionCallee LibcallFn =
       M->getOrInsertFunction("__atomic_store", FnType, Attr);
-  CallInst *Call = Builder->CreateCall(LibcallFn, Args);
-  Call->setAttributes(Attr);
+  Builder->CreateCall(LibcallFn, Args);
 }
 
 std::pair<Value *, Value *> AtomicInfo::EmitAtomicCompareExchange(

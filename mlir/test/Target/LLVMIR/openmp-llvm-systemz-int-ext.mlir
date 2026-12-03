@@ -33,8 +33,8 @@ module attributes {llvm.target_triple = "s390x-unknown-linux-gnu"} {
 }
 
 // CHECK-LABEL: define void @omp_atomic_complex()
-// CHECK: call void @__atomic_load(i64 8, ptr %{{.+}}, ptr %{{.+}}, i32 signext 0)
-// CHECK: call void @__atomic_store(i64 8, ptr %{{.+}}, ptr %{{.+}}, i32 signext 0)
+// CHECK: call void @__atomic_load(i64 8, ptr %{{.+}}, ptr %{{.+}}, i32 0)
+// CHECK: call void @__atomic_store(i64 8, ptr %{{.+}}, ptr %{{.+}}, i32 0)
 // CHECK: declare void @__atomic_load(i64, ptr, ptr, i32 signext)
 // CHECK: declare void @__atomic_store(i64, ptr, ptr, i32 signext)
 
@@ -55,7 +55,7 @@ module attributes {llvm.target_triple = "s390x-unknown-linux-gnu"} {
 }
 
 // CHECK-LABEL: define void @omp_atomic_update_complex(
-// CHECK: call i1 @__atomic_compare_exchange(i64 8, ptr %{{.+}}, ptr %{{.+}}, ptr %{{.+}}, i32 signext 0, i32 signext 0)
+// CHECK: call i1 @__atomic_compare_exchange(i64 8, ptr %{{.+}}, ptr %{{.+}}, ptr %{{.+}}, i32 0, i32 0)
 // CHECK: declare i1 @__atomic_compare_exchange(i64, ptr, ptr, ptr, i32 signext, i32 signext)
 
 // -----

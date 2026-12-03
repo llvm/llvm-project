@@ -12,7 +12,7 @@ module attributes {llvm.target_triple = "s390x-unknown-linux-gnu"} {
 }
 
 // CHECK-LABEL: define void @test_alloc_free()
-// CHECK: call ptr @omp_target_alloc(i64 8, i32 signext 0)
-// CHECK: call void @omp_target_free(ptr %{{.+}}, i32 signext 0)
+// CHECK: call ptr @omp_target_alloc(i64 8, i32 0)
+// CHECK: call void @omp_target_free(ptr %{{.+}}, i32 0)
 // CHECK: declare ptr @omp_target_alloc(i64, i32 signext)
 // CHECK: declare void @omp_target_free(ptr, i32 signext)
