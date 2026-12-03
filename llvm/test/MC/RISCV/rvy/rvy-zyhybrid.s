@@ -31,9 +31,9 @@ ymodeswi
 // CHECK-NEXT: # <MCInst #[[#MCINST3:]] YMODESWI>{{$}}
 /// TODO: This `.option arch` should be implicit in `ymodeswi`.
 .ifdef RV64
-.option arch, rv64i_c_d_zyhybrid0p910
+.option arch, rv64i_c_d_zyhybrid0p911
 .else
-.option arch, rv32i_c_f_zyhybrid0p910
+.option arch, rv32i_c_f_zyhybrid0p911
 .endif
 yadd a0, a1, a2
 // CHECK-ASM-AND-OBJ: yadd	a0, a1, a2
@@ -49,9 +49,9 @@ ymodeswy
 // CHECK-NEXT: # <MCInst #[[#MCINST5:]] YMODESWY>{{$}}
 /// TODO: This `.option arch` should be implicit in `ymodeswy`.
 .ifdef RV64
-.option arch, rv64y0p910_c_d_zyhybrid0p910
+.option arch, rv64y0p911_c_d_zyhybrid0p911
 .else
-.option arch, rv32y0p910_c_f_zyhybrid0p910
+.option arch, rv32y0p911_c_f_zyhybrid0p911
 .endif
 yadd a0, a1, a2
 // CHECK-ASM-AND-OBJ: yadd	a0, a1, a2
@@ -62,7 +62,7 @@ yadd a0, a1, a2
 // CHECK-NEXT: #  <MCOperand Reg:X12>>
 
 // ATTR-RV32:      TagName: arch
-// ATTR-RV32-NEXT: Value: rv32y0p910_f2p2_c2p0_zicsr2p0_zyhybrid0p910_zca1p0{{$}}
+// ATTR-RV32-NEXT: Value: rv32y0p911_f2p2_c2p0_zicsr2p0_zyhybrid0p911_zca1p0_zcy0p911{{$}}
 
 // ATTR-RV64:      TagName: arch
-// ATTR-RV64-NEXT: Value: rv64y0p910_f2p2_d2p2_c2p0_zicsr2p0_zyhybrid0p910_zca1p0{{$}}
+// ATTR-RV64-NEXT: Value: rv64y0p911_f2p2_d2p2_c2p0_zicsr2p0_zyhybrid0p911_zca1p0_zcy0p911{{$}}
