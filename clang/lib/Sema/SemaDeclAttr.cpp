@@ -7113,6 +7113,7 @@ static void handleNoPFPAttrField(Sema &S, Decl *D, const ParsedAttr &AL) {
 // -fexperimental-late-parse-attributes late-parses as a declaration attribute;
 // every other one is handled by HandleCountedByAttrOnType.
 // FIXME: Remove once late parsing switches over to the type-attribute path.
+// See https://github.com/llvm/llvm-project/issues/166411.
 static void handleCountedByAttrField(Sema &S, Decl *D, const ParsedAttr &AL) {
   // Already applied, or diagnosed, as a type attribute.
   if (AL.isUsedAsTypeAttr())

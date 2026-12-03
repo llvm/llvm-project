@@ -21,7 +21,8 @@ int global; // #global
   // expected-error@+2{{field 'global' in 'counted_by' not inside structure}}
   // expected-note@#global{{'global' declared here}}
   int *__counted_by(global) s;
-  // FIXME: The late-parsed one is applied to the outer pointer instead.
+  // FIXME: The late-parsed one is applied to the outer pointer instead. See
+  // https://github.com/llvm/llvm-project/issues/166411.
   // eager-error@+1{{'counted_by' attribute on nested pointer type is not allowed}}
   int *__counted_by(n) *pp;
   // A struct declared in the ivar list can't count with an instance variable.

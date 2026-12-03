@@ -153,6 +153,7 @@ struct on_member_pointer_fn_ptr_ty_ty_pos {
 // -fexperimental-late-parse-attributes it's still treated as a declaration
 // attribute on the outermost pointer until late parsing handles type
 // attributes.
+// FIXME: See https://github.com/llvm/llvm-project/issues/166411.
 struct on_member_pointer_fn_ptr_ty_ty_pos_inner {
   int size;
   // immediate-error@+1{{'sized_by_or_null' cannot be applied to a pointer with pointee of unknown size because 'void (void)' is a function type}}
@@ -174,6 +175,7 @@ struct on_nested_pointer_inner {
   // -fexperimental-late-parse-attributes it's still treated as a declaration
   // attribute on the outermost pointer until late parsing handles type
   // attributes.
+  // FIXME: See https://github.com/llvm/llvm-project/issues/166411.
   int size;
   // immediate-error@+1{{'sized_by_or_null' attribute on nested pointer type is not allowed}}
   struct size_known *__sized_by_or_null(size) *buf;

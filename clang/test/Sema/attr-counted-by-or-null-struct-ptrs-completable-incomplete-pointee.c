@@ -619,6 +619,7 @@ struct CBBufFAMofCountedByPtrs {
   // The attribute is written on the element type, so it's a nested pointer.
   // With -fexperimental-late-parse-attributes it's still treated as an
   // attribute on the array until late parsing handles type attributes.
+  // FIXME: See https://github.com/llvm/llvm-project/issues/166411.
   // late-error@+2{{'counted_by_or_null' only applies to pointers; did you mean to use 'counted_by'?}}
   // immediate-error@+1{{'counted_by_or_null' attribute on nested pointer type is not allowed}}
   struct IncompleteTy3* __counted_by_or_null(size) arr[];

@@ -9449,7 +9449,7 @@ static void processTypeAttrs(TypeProcessingState &state, QualType &type,
       // FIXME: Only the GNU spelling is late-parsed, and the late-parsing path
       // hasn't been switched to the new mechanism to support type-position
       // attributes yet. Leave a late-parsed one to declaration attribute
-      // processing.
+      // processing. See https://github.com/llvm/llvm-project/issues/166411.
       if (state.getSema().getLangOpts().ExperimentalLateParseAttributes &&
           attr.isGNUAttribute())
         break;
