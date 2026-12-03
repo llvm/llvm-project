@@ -45,11 +45,11 @@ public:
   template <class U>
   MyAllocator(MyAllocator<U> const& other) : id(other.id) {}
 
-  pointer allocate(std::ptrdiff_t n) {
+  pointer allocate(std::size_t n) {
     return pointer(static_cast<T*>(::operator new(n * sizeof(T))));
   }
 
-  void deallocate(pointer p, std::ptrdiff_t) { return ::operator delete(p); }
+  void deallocate(pointer p, std::size_t) { return ::operator delete(p); }
 
   template <class U, typename... Args>
   void construct(U* p, Args&&... args) {
