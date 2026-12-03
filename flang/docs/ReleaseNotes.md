@@ -156,6 +156,17 @@ page](https://llvm.org/releases/).
   built against. For instance, they are 8 bytes on 64-bit Linux with glibc
   instead of 2 and 4 bytes.
 
+- `-fno-align-commons` and `-falign-commons` are no longer ignored. By default
+  the members of a COMMON block are still padded to their natural alignment, as
+  `-falign-commons` requests, because Flang aims to be compatible with
+  gfortran. With `-fno-align-commons` the members are placed one after
+  another with no padding, as ifx and XLF do. A member can therefore
+  be misaligned, and the size of a block is the sum of its member sizes. The
+  alignment of the block itself is still the largest alignment of its members.
+  COMMON blocks with the `BIND(C)` attribute are always padded so that they
+  match the corresponding C struct. Code that shares a COMMON block must be
+  compiled with the same setting.
+
 ## New Compiler Flags
 - Added `-fno-out-of-bounds-subscripts`, which restores the previous behavior of
   rejecting an out-of-range constant subscript with an error. See the entry above

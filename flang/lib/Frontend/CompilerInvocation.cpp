@@ -982,6 +982,12 @@ static bool parseFrontendArgs(FrontendOptions &opts, llvm::opt::ArgList &args,
       args.hasFlag(clang::options::OPT_fout_of_bounds_subscripts,
                    clang::options::OPT_fno_out_of_bounds_subscripts, true));
 
+  // -f{no-}align-commons
+  opts.features.Enable(Fortran::common::LanguageFeature::AlignCommons,
+                       args.hasFlag(clang::options::OPT_falign_commons,
+                                    clang::options::OPT_fno_align_commons,
+                                    true));
+
   // -frelaxed-c-loc-checks
   if (args.hasArg(clang::options::OPT_relaxed_c_loc)) {
     opts.features.Enable(Fortran::common::LanguageFeature::RelaxedCLocChecks);
