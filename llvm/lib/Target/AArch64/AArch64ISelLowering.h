@@ -591,6 +591,9 @@ public:
   // used for 64bit and 128bit vectors as well.
   bool useSVEForFixedLengthVectorVT(EVT VT, bool OverrideNEON = false) const;
 
+  // Whether LowerLOAD uses SVE for a load of MemVT with result type ValVT.
+  bool useSVEForFixedLengthVectorLoad(EVT ValVT, EVT MemVT) const;
+
   // Follow NEON ABI rules even when using SVE for fixed length vectors.
   MVT getRegisterTypeForCallingConv(LLVMContext &Context, CallingConv::ID CC,
                                     EVT VT) const override;
