@@ -115,17 +115,37 @@ instance. Their execution scope instances are not yet specified and will be
 defined separately.
 :::
 
+(amdgpu-syncscope)=
+
+### Synchronization Scope
+
+Any synchronizing operation `X` has a *synchronization scope* (or `syncscope`),
+which defaults to *system scope* if not specified. If the specified `syncscope`
+of `X` is smaller than the execution scope of `X`, then the `syncscope` of `X`
+is its execution scope instead.
+
+The *syncscope instance* of `X` is the instance of its `syncscope` that contains
+`X`.
+
 (amdgpu-av-scope)=
 
 ### A/V Scope
 
-The *availability/visibility scope* (or *A/V scope*) of an operation `X` is the
-scope at which `X` makes writes available or visible. The rules for each kind
-of operation in {ref}`amdgpu-availability-visibility` specify its A/V scope. It
-is not always the same as the `syncscope` argument of an atomic operation. For
-example, an atomic access to `addrspace(3)` has A/V scope "workgroup"
-regardless of its `syncscope`, and non-atomic operations such as `av.store`
-have an A/V scope but no `syncscope`.
+The *A/V scope* of an availability/visibility operation `X` is the scope at
+which `X` makes writes available or visible:
+
+- The A/V scope of a synchronizing operation is its `syncscope`, unless it is
+  removed by `!{!"amdgcn-av", !"none"}` or specified otherwise.
+- The A/V scope of other availability/visibility operations is specified
+  explicitly (see {ref}`amdgpu-availability-visibility`).
+
+Thus, the A/V scope is not always the same as the `syncscope` of a synchronizing
+operation. For example, an atomic access to `addrspace(3)` has A/V scope
+"workgroup" regardless of its `syncscope`, and non-atomic operations such as
+`av.store` have an A/V scope but no `syncscope`.
+
+If the specified A/V scope of `X` is smaller than the execution scope of `X`,
+then the A/V scope of `X` is its execution scope instead.
 
 The *A/V scope instance* of `X` is the instance of its A/V scope that contains
 `X`.
@@ -134,11 +154,11 @@ The *A/V scope instance* of `X` is the instance of its A/V scope that contains
 
 ### Inclusive Scopes
 
-Two atomic operations or fences `X` and `Y` have *inclusive scopes* if the
-syncscope instance of each contains the other.
+Two operations `X` and `Y` have *inclusive scopes* if the syncscope instance of
+each contains the other.
 
-`X` and `Y` have *inclusive A/V scopes* if the A/V scope instance of each
-contains the other.
+Two operations `X` and `Y` have *inclusive A/V scopes* if the A/V scope instance
+of each contains the other.
 
 (amdgpu-availability-visibility)=
 
