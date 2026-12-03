@@ -954,10 +954,11 @@ gpu.module @test {
   }
 }
 // -----
-// A reused parent's wider inst_data is not preserved on a leading
-// non-reduced dim: lane-level distribution of multi_reduction requires the
-// blocked source to be unit there. Dim 0 keeps inst_data 1 instead of the
-// parent's 2, while dim 1 takes the parent's 8.
+// Do not inherit a larger inst_data[i] from the consumer when non-reduced
+// dimension i is outside the two innermost dimensions. The lane distribution
+// requires all dimensions outside the two innermost to have a unit extent.
+// Dim 0 keeps inst_data 1 instead of the consumer's 2, while dim 1 takes the
+// consumer's 8.
 gpu.module @test {
 // CHECK-LABEL: func.func @reduction_reused_parent_unit_leading_inst_data(
 // CHECK: vector.multi_reduction <add>, %{{.*}}, %{{.*}} {layout_result_0 = #xegpu.slice<#xegpu.layout<inst_data = [1, 8, 16], lane_layout = [1, 1, 16], lane_data = [1, 1, 1]>, dims = [2]>} [2] : vector<4x8x32xf32> to vector<4x8xf32>
