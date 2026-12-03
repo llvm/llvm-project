@@ -539,13 +539,6 @@ public:
   LogicalResult
   matchAndRewrite(memref::DeallocOp op, OpAdaptor adaptor,
                   ConversionPatternRewriter &rewriter) const override {
-    // The type converter does not check the memory space of unranked memrefs.
-    BaseMemRefType memRefTy = op.getMemref().getType();
-    FailureOr<unsigned> addressSpace =
-        getTypeConverter()->getMemRefAddressSpace(memRefTy);
-    if (failed(addressSpace))
-      return rewriter.notifyMatchFailure(
-          op, "memory space cannot be converted to an integer address space");
     // Insert the `free` declaration if it is not already present.
     FailureOr<LLVM::LLVMFuncOp> freeFunc =
         getFreeFn(rewriter, getTypeConverter(),
@@ -553,9 +546,13 @@ public:
     if (failed(freeFunc))
       return failure();
     Value allocatedPtr;
-    if (isa<UnrankedMemRefType>(memRefTy)) {
+    if (auto unrankedTy =
+            llvm::dyn_cast<UnrankedMemRefType>(op.getMemref().getType())) {
+      FailureOr<unsigned> maybeAddressSpace =
+          getTypeConverter()->getMemRefAddressSpace(unrankedTy);
+      assert(succeeded(maybeAddressSpace) && "unsupported address space");
       auto elementPtrTy =
-          LLVM::LLVMPointerType::get(rewriter.getContext(), *addressSpace);
+          LLVM::LLVMPointerType::get(rewriter.getContext(), *maybeAddressSpace);
       allocatedPtr = UnrankedMemRefDescriptor::allocatedPtr(
           rewriter, op.getLoc(),
           UnrankedMemRefDescriptor(adaptor.getMemref())
@@ -2019,15 +2016,11 @@ public:
       MemRefDescriptor desc(adaptor.getSource());
       alignedPtr = desc.alignedPtr(rewriter, extractOp->getLoc());
     } else {
-      // The type converter does not check the memory space of unranked memrefs.
-      FailureOr<unsigned> addressSpace =
+      FailureOr<unsigned> maybeAddressSpace =
           getTypeConverter()->getMemRefAddressSpace(sourceTy);
-      if (failed(addressSpace))
-        return rewriter.notifyMatchFailure(
-            extractOp,
-            "memory space cannot be converted to an integer address space");
+      assert(succeeded(maybeAddressSpace) && "unsupported address space");
       auto elementPtrTy =
-          LLVM::LLVMPointerType::get(rewriter.getContext(), *addressSpace);
+          LLVM::LLVMPointerType::get(rewriter.getContext(), *maybeAddressSpace);
 
       UnrankedMemRefDescriptor desc(adaptor.getSource());
       Value descPtr = desc.memRefDescPtr(rewriter, extractOp->getLoc());
