@@ -3,7 +3,8 @@
 ; calls and GOT for address materialization (GNU ld.bfd rejects R_386_PC32 and
 ; R_386_GOTOFF relocations against STT_GNU_IFUNC).
 ; RUN: llc -mtriple=i386-unknown-linux-gnu -relocation-model=pic < %s | FileCheck %s --check-prefix=PIC
-; RUN: llc -mtriple=i386-unknown-linux-gnu -relocation-model=pic -O0 < %s | FileCheck %s --check-prefix=PIC-O0
+; RUN: llc -mtriple=i386-unknown-linux-gnu -relocation-model=pic -O0 -fast-isel -fast-isel-abort=1 < %s | FileCheck %s --check-prefix=FASTISEL
+; RUN: llc -mtriple=i386-unknown-linux-gnu -relocation-model=pic -global-isel -global-isel-abort=2 < %s | FileCheck %s --check-prefix=GISEL
 ; RUN: llc -mtriple=i386-unknown-linux-gnu -relocation-model=static < %s | FileCheck %s --check-prefix=STATIC
 
 @internal_ifunc = internal ifunc void (), ptr @resolver
@@ -23,17 +24,29 @@ define internal ptr @resolver() {
 ; PIC-NEXT:    leal impl@GOTOFF(%eax), %eax
 ; PIC-NEXT:    retl
 ;
-; PIC-O0-LABEL: resolver:
-; PIC-O0:       # %bb.0:
-; PIC-O0-NEXT:    calll .L0$pb
-; PIC-O0-NEXT:    .cfi_adjust_cfa_offset 4
-; PIC-O0-NEXT:  .L0$pb:
-; PIC-O0-NEXT:    popl %eax
-; PIC-O0-NEXT:    .cfi_adjust_cfa_offset -4
-; PIC-O0-NEXT:  .Ltmp0:
-; PIC-O0-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp0-.L0$pb), %eax
-; PIC-O0-NEXT:    leal impl@GOTOFF(%eax), %eax
-; PIC-O0-NEXT:    retl
+; FASTISEL-LABEL: resolver:
+; FASTISEL:       # %bb.0:
+; FASTISEL-NEXT:    calll .L0$pb
+; FASTISEL-NEXT:    .cfi_adjust_cfa_offset 4
+; FASTISEL-NEXT:  .L0$pb:
+; FASTISEL-NEXT:    popl %eax
+; FASTISEL-NEXT:    .cfi_adjust_cfa_offset -4
+; FASTISEL-NEXT:  .Ltmp0:
+; FASTISEL-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp0-.L0$pb), %eax
+; FASTISEL-NEXT:    leal impl@GOTOFF(%eax), %eax
+; FASTISEL-NEXT:    retl
+;
+; GISEL-LABEL: resolver:
+; GISEL:       # %bb.0:
+; GISEL-NEXT:    calll .L0$pb
+; GISEL-NEXT:    .cfi_adjust_cfa_offset 4
+; GISEL-NEXT:  .L0$pb:
+; GISEL-NEXT:    popl %eax
+; GISEL-NEXT:    .cfi_adjust_cfa_offset -4
+; GISEL-NEXT:  .Ltmp0:
+; GISEL-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp0-.L0$pb), %eax
+; GISEL-NEXT:    leal impl@GOTOFF(%eax), %eax
+; GISEL-NEXT:    retl
 ;
 ; STATIC-LABEL: resolver:
 ; STATIC:       # %bb.0:
@@ -47,9 +60,13 @@ define internal void @impl() {
 ; PIC:       # %bb.0:
 ; PIC-NEXT:    retl
 ;
-; PIC-O0-LABEL: impl:
-; PIC-O0:       # %bb.0:
-; PIC-O0-NEXT:    retl
+; FASTISEL-LABEL: impl:
+; FASTISEL:       # %bb.0:
+; FASTISEL-NEXT:    retl
+;
+; GISEL-LABEL: impl:
+; GISEL:       # %bb.0:
+; GISEL-NEXT:    retl
 ;
 ; STATIC-LABEL: impl:
 ; STATIC:       # %bb.0:
@@ -72,19 +89,26 @@ define void @call_internal() nounwind {
 ; PIC-NEXT:    popl %ebx
 ; PIC-NEXT:    retl
 ;
-; PIC-O0-LABEL: call_internal:
-; PIC-O0:       # %bb.0:
-; PIC-O0-NEXT:    pushl %ebx
-; PIC-O0-NEXT:    subl $8, %esp
-; PIC-O0-NEXT:    calll .L2$pb
-; PIC-O0-NEXT:  .L2$pb:
-; PIC-O0-NEXT:    popl %ebx
-; PIC-O0-NEXT:  .Ltmp1:
-; PIC-O0-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp1-.L2$pb), %ebx
-; PIC-O0-NEXT:    calll internal_ifunc
-; PIC-O0-NEXT:    addl $8, %esp
-; PIC-O0-NEXT:    popl %ebx
-; PIC-O0-NEXT:    retl
+; FASTISEL-LABEL: call_internal:
+; FASTISEL:       # %bb.0:
+; FASTISEL-NEXT:    pushl %ebx
+; FASTISEL-NEXT:    subl $8, %esp
+; FASTISEL-NEXT:    calll .L2$pb
+; FASTISEL-NEXT:  .L2$pb:
+; FASTISEL-NEXT:    popl %ebx
+; FASTISEL-NEXT:  .Ltmp1:
+; FASTISEL-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp1-.L2$pb), %ebx
+; FASTISEL-NEXT:    calll internal_ifunc
+; FASTISEL-NEXT:    addl $8, %esp
+; FASTISEL-NEXT:    popl %ebx
+; FASTISEL-NEXT:    retl
+;
+; GISEL-LABEL: call_internal:
+; GISEL:       # %bb.0:
+; GISEL-NEXT:    subl $12, %esp
+; GISEL-NEXT:    calll internal_ifunc
+; GISEL-NEXT:    addl $12, %esp
+; GISEL-NEXT:    retl
 ;
 ; STATIC-LABEL: call_internal:
 ; STATIC:       # %bb.0:
@@ -101,9 +125,16 @@ define void @tail_call_internal() nounwind {
 ; PIC:       # %bb.0:
 ; PIC-NEXT:    jmp internal_ifunc # TAILCALL
 ;
-; PIC-O0-LABEL: tail_call_internal:
-; PIC-O0:       # %bb.0:
-; PIC-O0-NEXT:    jmp internal_ifunc # TAILCALL
+; FASTISEL-LABEL: tail_call_internal:
+; FASTISEL:       # %bb.0:
+; FASTISEL-NEXT:    jmp internal_ifunc # TAILCALL
+;
+; GISEL-LABEL: tail_call_internal:
+; GISEL:       # %bb.0:
+; GISEL-NEXT:    subl $12, %esp
+; GISEL-NEXT:    calll internal_ifunc
+; GISEL-NEXT:    addl $12, %esp
+; GISEL-NEXT:    retl
 ;
 ; STATIC-LABEL: tail_call_internal:
 ; STATIC:       # %bb.0:
@@ -117,9 +148,16 @@ define void @musttail_call_internal() nounwind {
 ; PIC:       # %bb.0:
 ; PIC-NEXT:    jmp internal_ifunc # TAILCALL
 ;
-; PIC-O0-LABEL: musttail_call_internal:
-; PIC-O0:       # %bb.0:
-; PIC-O0-NEXT:    jmp internal_ifunc # TAILCALL
+; FASTISEL-LABEL: musttail_call_internal:
+; FASTISEL:       # %bb.0:
+; FASTISEL-NEXT:    jmp internal_ifunc # TAILCALL
+;
+; GISEL-LABEL: musttail_call_internal:
+; GISEL:       # %bb.0:
+; GISEL-NEXT:    subl $12, %esp
+; GISEL-NEXT:    calll internal_ifunc
+; GISEL-NEXT:    addl $12, %esp
+; GISEL-NEXT:    retl
 ;
 ; STATIC-LABEL: musttail_call_internal:
 ; STATIC:       # %bb.0:
@@ -143,19 +181,26 @@ define void @call_hidden() nounwind {
 ; PIC-NEXT:    popl %ebx
 ; PIC-NEXT:    retl
 ;
-; PIC-O0-LABEL: call_hidden:
-; PIC-O0:       # %bb.0:
-; PIC-O0-NEXT:    pushl %ebx
-; PIC-O0-NEXT:    subl $8, %esp
-; PIC-O0-NEXT:    calll .L5$pb
-; PIC-O0-NEXT:  .L5$pb:
-; PIC-O0-NEXT:    popl %ebx
-; PIC-O0-NEXT:  .Ltmp2:
-; PIC-O0-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp2-.L5$pb), %ebx
-; PIC-O0-NEXT:    calll hidden_ifunc
-; PIC-O0-NEXT:    addl $8, %esp
-; PIC-O0-NEXT:    popl %ebx
-; PIC-O0-NEXT:    retl
+; FASTISEL-LABEL: call_hidden:
+; FASTISEL:       # %bb.0:
+; FASTISEL-NEXT:    pushl %ebx
+; FASTISEL-NEXT:    subl $8, %esp
+; FASTISEL-NEXT:    calll .L5$pb
+; FASTISEL-NEXT:  .L5$pb:
+; FASTISEL-NEXT:    popl %ebx
+; FASTISEL-NEXT:  .Ltmp2:
+; FASTISEL-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp2-.L5$pb), %ebx
+; FASTISEL-NEXT:    calll hidden_ifunc
+; FASTISEL-NEXT:    addl $8, %esp
+; FASTISEL-NEXT:    popl %ebx
+; FASTISEL-NEXT:    retl
+;
+; GISEL-LABEL: call_hidden:
+; GISEL:       # %bb.0:
+; GISEL-NEXT:    subl $12, %esp
+; GISEL-NEXT:    calll hidden_ifunc
+; GISEL-NEXT:    addl $12, %esp
+; GISEL-NEXT:    retl
 ;
 ; STATIC-LABEL: call_hidden:
 ; STATIC:       # %bb.0:
@@ -182,19 +227,26 @@ define void @call_dso_local() nounwind {
 ; PIC-NEXT:    popl %ebx
 ; PIC-NEXT:    retl
 ;
-; PIC-O0-LABEL: call_dso_local:
-; PIC-O0:       # %bb.0:
-; PIC-O0-NEXT:    pushl %ebx
-; PIC-O0-NEXT:    subl $8, %esp
-; PIC-O0-NEXT:    calll .L6$pb
-; PIC-O0-NEXT:  .L6$pb:
-; PIC-O0-NEXT:    popl %ebx
-; PIC-O0-NEXT:  .Ltmp3:
-; PIC-O0-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp3-.L6$pb), %ebx
-; PIC-O0-NEXT:    calll dso_local_ifunc
-; PIC-O0-NEXT:    addl $8, %esp
-; PIC-O0-NEXT:    popl %ebx
-; PIC-O0-NEXT:    retl
+; FASTISEL-LABEL: call_dso_local:
+; FASTISEL:       # %bb.0:
+; FASTISEL-NEXT:    pushl %ebx
+; FASTISEL-NEXT:    subl $8, %esp
+; FASTISEL-NEXT:    calll .L6$pb
+; FASTISEL-NEXT:  .L6$pb:
+; FASTISEL-NEXT:    popl %ebx
+; FASTISEL-NEXT:  .Ltmp3:
+; FASTISEL-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp3-.L6$pb), %ebx
+; FASTISEL-NEXT:    calll dso_local_ifunc
+; FASTISEL-NEXT:    addl $8, %esp
+; FASTISEL-NEXT:    popl %ebx
+; FASTISEL-NEXT:    retl
+;
+; GISEL-LABEL: call_dso_local:
+; GISEL:       # %bb.0:
+; GISEL-NEXT:    subl $12, %esp
+; GISEL-NEXT:    calll dso_local_ifunc
+; GISEL-NEXT:    addl $12, %esp
+; GISEL-NEXT:    retl
 ;
 ; STATIC-LABEL: call_dso_local:
 ; STATIC:       # %bb.0:
@@ -217,15 +269,25 @@ define ptr @addr_internal() nounwind {
 ; PIC-NEXT:    leal internal_ifunc@GOTOFF(%eax), %eax
 ; PIC-NEXT:    retl
 ;
-; PIC-O0-LABEL: addr_internal:
-; PIC-O0:       # %bb.0:
-; PIC-O0-NEXT:    calll .L7$pb
-; PIC-O0-NEXT:  .L7$pb:
-; PIC-O0-NEXT:    popl %eax
-; PIC-O0-NEXT:  .Ltmp4:
-; PIC-O0-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp4-.L7$pb), %eax
-; PIC-O0-NEXT:    leal internal_ifunc@GOTOFF(%eax), %eax
-; PIC-O0-NEXT:    retl
+; FASTISEL-LABEL: addr_internal:
+; FASTISEL:       # %bb.0:
+; FASTISEL-NEXT:    calll .L7$pb
+; FASTISEL-NEXT:  .L7$pb:
+; FASTISEL-NEXT:    popl %eax
+; FASTISEL-NEXT:  .Ltmp4:
+; FASTISEL-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp4-.L7$pb), %eax
+; FASTISEL-NEXT:    leal internal_ifunc@GOTOFF(%eax), %eax
+; FASTISEL-NEXT:    retl
+;
+; GISEL-LABEL: addr_internal:
+; GISEL:       # %bb.0:
+; GISEL-NEXT:    calll .L7$pb
+; GISEL-NEXT:  .L7$pb:
+; GISEL-NEXT:    popl %eax
+; GISEL-NEXT:  .Ltmp1:
+; GISEL-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp1-.L7$pb), %eax
+; GISEL-NEXT:    leal internal_ifunc@GOTOFF(%eax), %eax
+; GISEL-NEXT:    retl
 ;
 ; STATIC-LABEL: addr_internal:
 ; STATIC:       # %bb.0:
@@ -245,15 +307,25 @@ define ptr @addr_hidden() nounwind {
 ; PIC-NEXT:    leal hidden_ifunc@GOTOFF(%eax), %eax
 ; PIC-NEXT:    retl
 ;
-; PIC-O0-LABEL: addr_hidden:
-; PIC-O0:       # %bb.0:
-; PIC-O0-NEXT:    calll .L8$pb
-; PIC-O0-NEXT:  .L8$pb:
-; PIC-O0-NEXT:    popl %eax
-; PIC-O0-NEXT:  .Ltmp5:
-; PIC-O0-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp5-.L8$pb), %eax
-; PIC-O0-NEXT:    leal hidden_ifunc@GOTOFF(%eax), %eax
-; PIC-O0-NEXT:    retl
+; FASTISEL-LABEL: addr_hidden:
+; FASTISEL:       # %bb.0:
+; FASTISEL-NEXT:    calll .L8$pb
+; FASTISEL-NEXT:  .L8$pb:
+; FASTISEL-NEXT:    popl %eax
+; FASTISEL-NEXT:  .Ltmp5:
+; FASTISEL-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp5-.L8$pb), %eax
+; FASTISEL-NEXT:    leal hidden_ifunc@GOTOFF(%eax), %eax
+; FASTISEL-NEXT:    retl
+;
+; GISEL-LABEL: addr_hidden:
+; GISEL:       # %bb.0:
+; GISEL-NEXT:    calll .L8$pb
+; GISEL-NEXT:  .L8$pb:
+; GISEL-NEXT:    popl %eax
+; GISEL-NEXT:  .Ltmp2:
+; GISEL-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp2-.L8$pb), %eax
+; GISEL-NEXT:    leal hidden_ifunc@GOTOFF(%eax), %eax
+; GISEL-NEXT:    retl
 ;
 ; STATIC-LABEL: addr_hidden:
 ; STATIC:       # %bb.0:
