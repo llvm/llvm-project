@@ -1064,7 +1064,7 @@ unsigned IntegerRelation::gaussianEliminateVars(unsigned posStart,
     }
 
     // Eliminate variable at 'pivotCol' from every other constraint.
-    eliminateVarUsingEquality(*pivotRow, pivotCol);
+    eliminateVarUsingEquality(pivotCol, *pivotRow);
     normalizeConstraintsByGCD();
     removeEquality(*pivotRow);
     gcdTightenInequalities();
@@ -1115,11 +1115,11 @@ bool IntegerRelation::gaussianEliminate() {
     // than the pivot row are modified, so this view of it stays valid.
     ArrayRef<DynamicAPInt> pivot = equalities.getRow(*pivotRow);
     for (unsigned i = nowDone + 1; i < eqs; ++i) {
-      equalities.eliminateColumnUsingRow(i, pivot, firstVar);
+      equalities.eliminateColumnUsingRow(firstVar, pivot, i);
       equalities.normalizeRow(i);
     }
     for (unsigned i = 0, ineqs = getNumInequalities(); i < ineqs; ++i) {
-      inequalities.eliminateColumnUsingRow(i, pivot, firstVar);
+      inequalities.eliminateColumnUsingRow(firstVar, pivot, i);
       inequalities.normalizeRow(i);
     }
     gcdTightenInequalities();
@@ -1220,7 +1220,7 @@ void IntegerRelation::removeRedundantConstraintsFromSimplex(
   equalities.resizeVertically(pos);
 }
 
-void IntegerRelation::eliminateVarUsingEquality(unsigned eqIdx, unsigned col) {
+void IntegerRelation::eliminateVarUsingEquality(unsigned col, unsigned eqIdx) {
   assert(eqIdx < getNumEqualities() && "equality index out of bounds");
   assert(col < getNumVars() && "column must be a variable");
   assert(atEq(eqIdx, col) != 0 &&
@@ -1230,9 +1230,9 @@ void IntegerRelation::eliminateVarUsingEquality(unsigned eqIdx, unsigned col) {
   ArrayRef<DynamicAPInt> eq = equalities.getRow(eqIdx);
   for (unsigned i = 0, e = getNumEqualities(); i < e; ++i)
     if (i != eqIdx)
-      equalities.eliminateColumnUsingRow(i, eq, col);
+      equalities.eliminateColumnUsingRow(col, eq, i);
   for (unsigned i = 0, e = getNumInequalities(); i < e; ++i)
-    inequalities.eliminateColumnUsingRow(i, eq, col);
+    inequalities.eliminateColumnUsingRow(col, eq, i);
 }
 
 std::optional<DynamicAPInt> IntegerRelation::computeVolume() const {
@@ -1440,7 +1440,7 @@ void IntegerRelation::removeRedundantLocalVars() {
     // Use the ith equality to eliminate the local variable from every other
     // constraint. Equalities are then normalized by GCD; this only affects
     // the ones that changed, since the others are already normalized.
-    eliminateVarUsingEquality(i, j);
+    eliminateVarUsingEquality(j, i);
     for (unsigned k = 0, t = getNumEqualities(); k < t; ++k)
       equalities.normalizeRow(k);
 

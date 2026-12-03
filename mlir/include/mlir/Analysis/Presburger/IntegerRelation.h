@@ -944,7 +944,7 @@ protected:
   /// IntMatrix::eliminateColumnUsingRow), leaving that equality itself
   /// unchanged. Constraints are not normalized afterwards. The equality at
   /// `eqIdx` must have a non-zero coefficient at `col`.
-  void eliminateVarUsingEquality(unsigned eqIdx, unsigned col);
+  void eliminateVarUsingEquality(unsigned col, unsigned eqIdx);
 
   /// Returns false if the fields corresponding to various variable counts, or
   /// equality/inequality buffer sizes aren't consistent; true otherwise. This

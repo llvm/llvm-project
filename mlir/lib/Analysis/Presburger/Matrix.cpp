@@ -715,14 +715,14 @@ DynamicAPInt IntMatrix::normalizeRow(unsigned row) {
   return normalizeRow(row, getNumColumns());
 }
 
-void IntMatrix::eliminateColumnUsingRow(unsigned row,
+void IntMatrix::eliminateColumnUsingRow(unsigned col,
                                         ArrayRef<DynamicAPInt> pivot,
-                                        unsigned col) {
-  assert(row < getNumRows() && "row out of bounds");
+                                        unsigned targetRow) {
+  assert(targetRow < getNumRows() && "row out of bounds");
   assert(pivot.size() == getNumColumns() && "pivot has wrong size");
   assert(col < getNumColumns() && "column out of bounds");
   assert(pivot[col] != 0 && "pivot must have a non-zero entry at col");
-  MutableArrayRef<DynamicAPInt> target = getRow(row);
+  MutableArrayRef<DynamicAPInt> target = getRow(targetRow);
   assert(pivot.data() != target.data() && "pivot must not alias the row");
   if (target[col] == 0)
     return;
