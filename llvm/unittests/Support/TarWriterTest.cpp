@@ -7,7 +7,6 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Support/TarWriter.h"
-#include "../lib/Support/TarWriterImpl.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/raw_ostream.h"
@@ -128,7 +127,7 @@ TEST_F(TarWriterTest, Pax) {
   // Only the path needs PAX, so there is no size record.
   EXPECT_EQ(StringRef::npos, Pax.find("size="));
   // The file's size stays in the ustar header that follows.
-  EXPECT_GE(Buf.size(), 1536u);
+  ASSERT_GE(Buf.size(), 1536u);
   auto *FileHdr = reinterpret_cast<const UstarHeader *>(Buf.data() + 1024);
   EXPECT_EQ("00000000010", StringRef(FileHdr->Size));
 }

@@ -22,12 +22,12 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Support/TarWriter.h"
-#include "TarWriterImpl.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/Alignment.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/Path.h"
+#include <optional>
 
 using namespace llvm;
 
@@ -117,16 +117,18 @@ static void writeSize(UstarHeader &Hdr, uint64_t Size) {
 }
 
 // Create a PAX header for the attributes of the next file that do not fit in
-// its ustar header and write it to a given output stream. An empty Path means
-// that the path fits in the ustar header.
-static void writePaxHeader(raw_ostream &OS, StringRef Path, uint64_t Size) {
+// its ustar header and write it to a given output stream. The caller decides
+// which attributes go in the PAX header: an empty Path or an empty Size means
+// that the attribute fits in the ustar header.
+static void writePaxHeader(raw_ostream &OS, StringRef Path,
+                           std::optional<uint64_t> Size) {
   // A PAX header consists of a 512-byte header followed
   // by key-value strings. First, create key-value strings.
   std::string PaxAttr;
   if (!Path.empty())
     PaxAttr += formatPax("path", Path);
-  if (Size > MaxUstarSize)
-    PaxAttr += formatPax("size", Twine(Size).str());
+  if (Size)
+    PaxAttr += formatPax("size", Twine(*Size).str());
 
   // Create a 512-byte header.
   UstarHeader Hdr = makeUstarHeader();
@@ -196,7 +198,8 @@ void tar::writeFileHeaders(raw_ostream &OS, StringRef Path, uint64_t Size) {
   bool PathFits = splitUstar(Path, Prefix, Name);
   bool SizeFits = Size <= MaxUstarSize;
   if (!PathFits || !SizeFits)
-    writePaxHeader(OS, PathFits ? StringRef() : Path, Size);
+    writePaxHeader(OS, PathFits ? StringRef() : Path,
+                   SizeFits ? std::nullopt : std::optional<uint64_t>(Size));
   // If the path or size is in the PAX header, the matching ustar field is left
   // empty or zero. Readers use the PAX value instead.
   writeUstarHeader(OS, PathFits ? Prefix : "", PathFits ? Name : "",
