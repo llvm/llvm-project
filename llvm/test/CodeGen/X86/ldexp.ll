@@ -46,9 +46,13 @@ define bfloat @ldexp_bf16(i8 zeroext %x) nounwind {
 ; X64-LABEL: ldexp_bf16:
 ; X64:       # %bb.0:
 ; X64-NEXT:    pushq %rax
-; X64-NEXT:    movss {{.*#+}} xmm0 = [1.0E+0,0.0E+0,0.0E+0,0.0E+0]
+; X64-NEXT:    movd {{.*#+}} xmm0 = [1.0E+0,0.0E+0,0.0E+0,0.0E+0]
 ; X64-NEXT:    callq ldexpf@PLT
-; X64-NEXT:    callq __truncsfbf2@PLT
+; X64-NEXT:    movd %xmm0, %eax
+; X64-NEXT:    btl $16, %eax
+; X64-NEXT:    adcl $32767, %eax # imm = 0x7FFF
+; X64-NEXT:    shrl $16, %eax
+; X64-NEXT:    movd %eax, %xmm0
 ; X64-NEXT:    popq %rax
 ; X64-NEXT:    retq
 ;
@@ -59,7 +63,11 @@ define bfloat @ldexp_bf16(i8 zeroext %x) nounwind {
 ; WIN64-NEXT:    movsd {{.*#+}} xmm0 = [1.0E+0,0.0E+0]
 ; WIN64-NEXT:    callq ldexp
 ; WIN64-NEXT:    cvtsd2ss %xmm0, %xmm0
-; WIN64-NEXT:    callq __truncsfbf2
+; WIN64-NEXT:    movd %xmm0, %eax
+; WIN64-NEXT:    btl $16, %eax
+; WIN64-NEXT:    adcl $32767, %eax # imm = 0x7FFF
+; WIN64-NEXT:    shrl $16, %eax
+; WIN64-NEXT:    movd %eax, %xmm0
 ; WIN64-NEXT:    addq $40, %rsp
 ; WIN64-NEXT:    retq
 ;
@@ -593,198 +601,88 @@ define <4 x double> @ldexp_v4f64(<4 x double> %val, <4 x i32> %exp) nounwind {
 }
 
 define fp128 @testExpf128(fp128 %val, i32 %a) {
-; SVELINUX-LABEL: testExpf128:
-; SVELINUX:       // %bb.0: // %entry
-; SVELINUX-NEXT:    b ldexpl
-;
-; GISEL-LABEL: testExpf128:
-; GISEL:       // %bb.0: // %entry
-; GISEL-NEXT:    b ldexpl
-;
-; SVEWINDOWS-LABEL: testExpf128:
-; SVEWINDOWS:       .seh_proc testExpf128
-; SVEWINDOWS-NEXT:  // %bb.0: // %entry
-; SVEWINDOWS-NEXT:    sub sp, sp, #128
-; SVEWINDOWS-NEXT:    .seh_stackalloc 128
-; SVEWINDOWS-NEXT:    stp x19, x20, [sp, #80] // 16-byte Folded Spill
-; SVEWINDOWS-NEXT:    .seh_save_regp x19, 80
-; SVEWINDOWS-NEXT:    stp x21, x22, [sp, #96] // 16-byte Folded Spill
-; SVEWINDOWS-NEXT:    .seh_save_regp x21, 96
-; SVEWINDOWS-NEXT:    str x30, [sp, #112] // 8-byte Spill
-; SVEWINDOWS-NEXT:    .seh_save_reg x30, 112
-; SVEWINDOWS-NEXT:    .seh_endprologue
-; SVEWINDOWS-NEXT:    mov w8, #49149 // =0xbffd
-; SVEWINDOWS-NEXT:    mov w10, #-32766 // =0xffff8002
-; SVEWINDOWS-NEXT:    mov w9, #-16383 // =0xffffc001
-; SVEWINDOWS-NEXT:    cmp w0, w8
-; SVEWINDOWS-NEXT:    mov w19, w0
-; SVEWINDOWS-NEXT:    add w20, w0, w9
-; SVEWINDOWS-NEXT:    csel w8, w0, w8, lt
-; SVEWINDOWS-NEXT:    str q0, [sp, #48] // 16-byte Spill
-; SVEWINDOWS-NEXT:    add w21, w8, w10
-; SVEWINDOWS-NEXT:    adrp x8, "__xmm@7ffe0000000000000000000000000000"
-; SVEWINDOWS-NEXT:    ldr q1, [x8, :lo12:"__xmm@7ffe0000000000000000000000000000"]
-; SVEWINDOWS-NEXT:    str q1, [sp, #16] // 16-byte Spill
-; SVEWINDOWS-NEXT:    bl __multf3
-; SVEWINDOWS-NEXT:    ldr q1, [sp, #16] // 16-byte Reload
-; SVEWINDOWS-NEXT:    str q0, [sp, #32] // 16-byte Spill
-; SVEWINDOWS-NEXT:    bl __multf3
-; SVEWINDOWS-NEXT:    mov w8, #32766 // =0x7ffe
-; SVEWINDOWS-NEXT:    cmp w19, w8
-; SVEWINDOWS-NEXT:    csel w20, w21, w20, hi
-; SVEWINDOWS-NEXT:    b.ls .LBB9_2
-; SVEWINDOWS-NEXT:  // %bb.1: // %entry
-; SVEWINDOWS-NEXT:    str q0, [sp, #32] // 16-byte Spill
-; SVEWINDOWS-NEXT:  .LBB9_2: // %entry
-; SVEWINDOWS-NEXT:    mov w8, #-48920 // =0xffff40e8
-; SVEWINDOWS-NEXT:    mov w10, #32538 // =0x7f1a
-; SVEWINDOWS-NEXT:    ldr q0, [sp, #48] // 16-byte Reload
-; SVEWINDOWS-NEXT:    cmp w19, w8
-; SVEWINDOWS-NEXT:    mov w9, #16269 // =0x3f8d
-; SVEWINDOWS-NEXT:    csel w8, w19, w8, gt
-; SVEWINDOWS-NEXT:    add w21, w19, w9
-; SVEWINDOWS-NEXT:    add w22, w8, w10
-; SVEWINDOWS-NEXT:    adrp x8, "__xmm@00720000000000000000000000000000"
-; SVEWINDOWS-NEXT:    ldr q1, [x8, :lo12:"__xmm@00720000000000000000000000000000"]
-; SVEWINDOWS-NEXT:    str q1, [sp] // 16-byte Spill
-; SVEWINDOWS-NEXT:    bl __multf3
-; SVEWINDOWS-NEXT:    ldr q1, [sp] // 16-byte Reload
-; SVEWINDOWS-NEXT:    str q0, [sp, #16] // 16-byte Spill
-; SVEWINDOWS-NEXT:    bl __multf3
-; SVEWINDOWS-NEXT:    mov w8, #-32651 // =0xffff8075
-; SVEWINDOWS-NEXT:    cmp w19, w8
-; SVEWINDOWS-NEXT:    csel w8, w22, w21, lo
-; SVEWINDOWS-NEXT:    b.hs .LBB9_4
-; SVEWINDOWS-NEXT:  // %bb.3: // %entry
-; SVEWINDOWS-NEXT:    str q0, [sp, #16] // 16-byte Spill
-; SVEWINDOWS-NEXT:  .LBB9_4: // %entry
-; SVEWINDOWS-NEXT:    mov w9, #-16382 // =0xffffc002
-; SVEWINDOWS-NEXT:    cmp w19, w9
-; SVEWINDOWS-NEXT:    b.ge .LBB9_6
-; SVEWINDOWS-NEXT:  // %bb.5: // %entry
-; SVEWINDOWS-NEXT:    ldr q0, [sp, #16] // 16-byte Reload
-; SVEWINDOWS-NEXT:    str q0, [sp, #48] // 16-byte Spill
-; SVEWINDOWS-NEXT:  .LBB9_6: // %entry
-; SVEWINDOWS-NEXT:    csel w8, w8, w19, lt
-; SVEWINDOWS-NEXT:    cmp w19, #4, lsl #12 // =16384
-; SVEWINDOWS-NEXT:    b.lt .LBB9_8
-; SVEWINDOWS-NEXT:  // %bb.7: // %entry
-; SVEWINDOWS-NEXT:    ldr q0, [sp, #32] // 16-byte Reload
-; SVEWINDOWS-NEXT:    str q0, [sp, #48] // 16-byte Spill
-; SVEWINDOWS-NEXT:  .LBB9_8: // %entry
-; SVEWINDOWS-NEXT:    csel w8, w20, w8, ge
-; SVEWINDOWS-NEXT:    mov w9, #16383 // =0x3fff
-; SVEWINDOWS-NEXT:    add w8, w8, w9
-; SVEWINDOWS-NEXT:    lsl x8, x8, #48
-; SVEWINDOWS-NEXT:    stp xzr, x8, [sp, #64]
-; SVEWINDOWS-NEXT:    ldp q0, q1, [sp, #48] // 16-byte Folded Reload
-; SVEWINDOWS-NEXT:    .seh_startepilogue
-; SVEWINDOWS-NEXT:    ldr x30, [sp, #112] // 8-byte Reload
-; SVEWINDOWS-NEXT:    .seh_save_reg x30, 112
-; SVEWINDOWS-NEXT:    ldp x21, x22, [sp, #96] // 16-byte Folded Reload
-; SVEWINDOWS-NEXT:    .seh_save_regp x21, 96
-; SVEWINDOWS-NEXT:    ldp x19, x20, [sp, #80] // 16-byte Folded Reload
-; SVEWINDOWS-NEXT:    .seh_save_regp x19, 80
-; SVEWINDOWS-NEXT:    add sp, sp, #128
-; SVEWINDOWS-NEXT:    .seh_stackalloc 128
-; SVEWINDOWS-NEXT:    .seh_endepilogue
-; SVEWINDOWS-NEXT:    b __multf3
-; SVEWINDOWS-NEXT:    .seh_endfunclet
-; SVEWINDOWS-NEXT:    .seh_endproc
-;
-; WINDOWS-LABEL: testExpf128:
-; WINDOWS:       .seh_proc testExpf128
-; WINDOWS-NEXT:  // %bb.0: // %entry
-; WINDOWS-NEXT:    sub sp, sp, #128
-; WINDOWS-NEXT:    .seh_stackalloc 128
-; WINDOWS-NEXT:    stp x19, x20, [sp, #80] // 16-byte Folded Spill
-; WINDOWS-NEXT:    .seh_save_regp x19, 80
-; WINDOWS-NEXT:    stp x21, x22, [sp, #96] // 16-byte Folded Spill
-; WINDOWS-NEXT:    .seh_save_regp x21, 96
-; WINDOWS-NEXT:    str x30, [sp, #112] // 8-byte Spill
-; WINDOWS-NEXT:    .seh_save_reg x30, 112
-; WINDOWS-NEXT:    .seh_endprologue
-; WINDOWS-NEXT:    mov w8, #49149 // =0xbffd
-; WINDOWS-NEXT:    mov w10, #-32766 // =0xffff8002
-; WINDOWS-NEXT:    mov w9, #-16383 // =0xffffc001
-; WINDOWS-NEXT:    cmp w0, w8
-; WINDOWS-NEXT:    mov w19, w0
-; WINDOWS-NEXT:    add w20, w0, w9
-; WINDOWS-NEXT:    csel w8, w0, w8, lt
-; WINDOWS-NEXT:    str q0, [sp, #48] // 16-byte Spill
-; WINDOWS-NEXT:    add w21, w8, w10
-; WINDOWS-NEXT:    adrp x8, "__xmm@7ffe0000000000000000000000000000"
-; WINDOWS-NEXT:    ldr q1, [x8, :lo12:"__xmm@7ffe0000000000000000000000000000"]
-; WINDOWS-NEXT:    str q1, [sp, #16] // 16-byte Spill
-; WINDOWS-NEXT:    bl __multf3
-; WINDOWS-NEXT:    ldr q1, [sp, #16] // 16-byte Reload
-; WINDOWS-NEXT:    str q0, [sp, #32] // 16-byte Spill
-; WINDOWS-NEXT:    bl __multf3
-; WINDOWS-NEXT:    mov w8, #32766 // =0x7ffe
-; WINDOWS-NEXT:    cmp w19, w8
-; WINDOWS-NEXT:    csel w20, w21, w20, hi
-; WINDOWS-NEXT:    b.ls .LBB9_2
-; WINDOWS-NEXT:  // %bb.1: // %entry
-; WINDOWS-NEXT:    str q0, [sp, #32] // 16-byte Spill
-; WINDOWS-NEXT:  .LBB9_2: // %entry
-; WINDOWS-NEXT:    mov w8, #-48920 // =0xffff40e8
-; WINDOWS-NEXT:    mov w10, #32538 // =0x7f1a
-; WINDOWS-NEXT:    ldr q0, [sp, #48] // 16-byte Reload
-; WINDOWS-NEXT:    cmp w19, w8
-; WINDOWS-NEXT:    mov w9, #16269 // =0x3f8d
-; WINDOWS-NEXT:    csel w8, w19, w8, gt
-; WINDOWS-NEXT:    add w21, w19, w9
-; WINDOWS-NEXT:    add w22, w8, w10
-; WINDOWS-NEXT:    adrp x8, "__xmm@00720000000000000000000000000000"
-; WINDOWS-NEXT:    ldr q1, [x8, :lo12:"__xmm@00720000000000000000000000000000"]
-; WINDOWS-NEXT:    str q1, [sp] // 16-byte Spill
-; WINDOWS-NEXT:    bl __multf3
-; WINDOWS-NEXT:    ldr q1, [sp] // 16-byte Reload
-; WINDOWS-NEXT:    str q0, [sp, #16] // 16-byte Spill
-; WINDOWS-NEXT:    bl __multf3
-; WINDOWS-NEXT:    mov w8, #-32651 // =0xffff8075
-; WINDOWS-NEXT:    cmp w19, w8
-; WINDOWS-NEXT:    csel w8, w22, w21, lo
-; WINDOWS-NEXT:    b.hs .LBB9_4
-; WINDOWS-NEXT:  // %bb.3: // %entry
-; WINDOWS-NEXT:    str q0, [sp, #16] // 16-byte Spill
-; WINDOWS-NEXT:  .LBB9_4: // %entry
-; WINDOWS-NEXT:    mov w9, #-16382 // =0xffffc002
-; WINDOWS-NEXT:    cmp w19, w9
-; WINDOWS-NEXT:    b.ge .LBB9_6
-; WINDOWS-NEXT:  // %bb.5: // %entry
-; WINDOWS-NEXT:    ldr q0, [sp, #16] // 16-byte Reload
-; WINDOWS-NEXT:    str q0, [sp, #48] // 16-byte Spill
-; WINDOWS-NEXT:  .LBB9_6: // %entry
-; WINDOWS-NEXT:    csel w8, w8, w19, lt
-; WINDOWS-NEXT:    cmp w19, #4, lsl #12 // =16384
-; WINDOWS-NEXT:    b.lt .LBB9_8
-; WINDOWS-NEXT:  // %bb.7: // %entry
-; WINDOWS-NEXT:    ldr q0, [sp, #32] // 16-byte Reload
-; WINDOWS-NEXT:    str q0, [sp, #48] // 16-byte Spill
-; WINDOWS-NEXT:  .LBB9_8: // %entry
-; WINDOWS-NEXT:    csel w8, w20, w8, ge
-; WINDOWS-NEXT:    mov w9, #16383 // =0x3fff
-; WINDOWS-NEXT:    add w8, w8, w9
-; WINDOWS-NEXT:    lsl x8, x8, #48
-; WINDOWS-NEXT:    stp xzr, x8, [sp, #64]
-; WINDOWS-NEXT:    ldp q0, q1, [sp, #48] // 16-byte Folded Reload
-; WINDOWS-NEXT:    .seh_startepilogue
-; WINDOWS-NEXT:    ldr x30, [sp, #112] // 8-byte Reload
-; WINDOWS-NEXT:    .seh_save_reg x30, 112
-; WINDOWS-NEXT:    ldp x21, x22, [sp, #96] // 16-byte Folded Reload
-; WINDOWS-NEXT:    .seh_save_regp x21, 96
-; WINDOWS-NEXT:    ldp x19, x20, [sp, #80] // 16-byte Folded Reload
-; WINDOWS-NEXT:    .seh_save_regp x19, 80
-; WINDOWS-NEXT:    add sp, sp, #128
-; WINDOWS-NEXT:    .seh_stackalloc 128
-; WINDOWS-NEXT:    .seh_endepilogue
-; WINDOWS-NEXT:    b __multf3
-; WINDOWS-NEXT:    .seh_endfunclet
-; WINDOWS-NEXT:    .seh_endproc
 ; X64-LABEL: testExpf128:
 ; X64:       # %bb.0: # %entry
-; X64-NEXT:    jmp ldexpl@PLT # TAILCALL
+; X64-NEXT:    pushq %rbp
+; X64-NEXT:    .cfi_def_cfa_offset 16
+; X64-NEXT:    pushq %r15
+; X64-NEXT:    .cfi_def_cfa_offset 24
+; X64-NEXT:    pushq %r14
+; X64-NEXT:    .cfi_def_cfa_offset 32
+; X64-NEXT:    pushq %rbx
+; X64-NEXT:    .cfi_def_cfa_offset 40
+; X64-NEXT:    subq $72, %rsp
+; X64-NEXT:    .cfi_def_cfa_offset 112
+; X64-NEXT:    .cfi_offset %rbx, -40
+; X64-NEXT:    .cfi_offset %r14, -32
+; X64-NEXT:    .cfi_offset %r15, -24
+; X64-NEXT:    .cfi_offset %rbp, -16
+; X64-NEXT:    movl %edi, %ebx
+; X64-NEXT:    leal -16383(%rbx), %r14d
+; X64-NEXT:    cmpl $49149, %edi # imm = 0xBFFD
+; X64-NEXT:    movl $49149, %ebp # imm = 0xBFFD
+; X64-NEXT:    cmovll %edi, %ebp
+; X64-NEXT:    addl $-32766, %ebp # imm = 0x8002
+; X64-NEXT:    movaps {{.*#+}} xmm1 = [5.94865747678615882542879663314003565E+4931]
+; X64-NEXT:    movaps %xmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
+; X64-NEXT:    callq __multf3@PLT
+; X64-NEXT:    movaps %xmm0, (%rsp) # 16-byte Spill
+; X64-NEXT:    movaps {{.*#+}} xmm1 = [5.94865747678615882542879663314003565E+4931]
+; X64-NEXT:    callq __multf3@PLT
+; X64-NEXT:    cmpl $32767, %ebx # imm = 0x7FFF
+; X64-NEXT:    cmovbl %r14d, %ebp
+; X64-NEXT:    jae .LBB8_2
+; X64-NEXT:  # %bb.1: # %entry
+; X64-NEXT:    movaps (%rsp), %xmm0 # 16-byte Reload
+; X64-NEXT:  .LBB8_2: # %entry
+; X64-NEXT:    movaps %xmm0, (%rsp) # 16-byte Spill
+; X64-NEXT:    leal 16269(%rbx), %r15d
+; X64-NEXT:    cmpl $-48919, %ebx # imm = 0xFFFF40E9
+; X64-NEXT:    movl $-48920, %r14d # imm = 0xFFFF40E8
+; X64-NEXT:    cmovgel %ebx, %r14d
+; X64-NEXT:    addl $32538, %r14d # imm = 0x7F1A
+; X64-NEXT:    movaps {{.*#+}} xmm1 = [3.49140751761019862105509484749900357E-4898]
+; X64-NEXT:    movaps {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Reload
+; X64-NEXT:    callq __multf3@PLT
+; X64-NEXT:    movaps %xmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
+; X64-NEXT:    movaps {{.*#+}} xmm1 = [3.49140751761019862105509484749900357E-4898]
+; X64-NEXT:    callq __multf3@PLT
+; X64-NEXT:    cmpl $-32651, %ebx # imm = 0x8075
+; X64-NEXT:    cmovael %r15d, %r14d
+; X64-NEXT:    jb .LBB8_4
+; X64-NEXT:  # %bb.3: # %entry
+; X64-NEXT:    movaps {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Reload
+; X64-NEXT:  .LBB8_4: # %entry
+; X64-NEXT:    cmpl $-16382, %ebx # imm = 0xC002
+; X64-NEXT:    jl .LBB8_6
+; X64-NEXT:  # %bb.5: # %entry
+; X64-NEXT:    movaps {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Reload
+; X64-NEXT:  .LBB8_6: # %entry
+; X64-NEXT:    cmovgel %ebx, %r14d
+; X64-NEXT:    cmpl $16384, %ebx # imm = 0x4000
+; X64-NEXT:    movaps (%rsp), %xmm2 # 16-byte Reload
+; X64-NEXT:    jge .LBB8_8
+; X64-NEXT:  # %bb.7: # %entry
+; X64-NEXT:    movaps %xmm0, %xmm2
+; X64-NEXT:  .LBB8_8: # %entry
+; X64-NEXT:    cmovgel %ebp, %r14d
+; X64-NEXT:    addl $16383, %r14d # imm = 0x3FFF
+; X64-NEXT:    shlq $48, %r14
+; X64-NEXT:    movq %r14, {{[0-9]+}}(%rsp)
+; X64-NEXT:    movq $0, {{[0-9]+}}(%rsp)
+; X64-NEXT:    movaps {{[0-9]+}}(%rsp), %xmm1
+; X64-NEXT:    movaps %xmm2, %xmm0
+; X64-NEXT:    addq $72, %rsp
+; X64-NEXT:    .cfi_def_cfa_offset 40
+; X64-NEXT:    popq %rbx
+; X64-NEXT:    .cfi_def_cfa_offset 32
+; X64-NEXT:    popq %r14
+; X64-NEXT:    .cfi_def_cfa_offset 24
+; X64-NEXT:    popq %r15
+; X64-NEXT:    .cfi_def_cfa_offset 16
+; X64-NEXT:    popq %rbp
+; X64-NEXT:    .cfi_def_cfa_offset 8
+; X64-NEXT:    jmp __multf3@PLT # TAILCALL
 ;
 ; WIN64-LABEL: testExpf128:
 ; WIN64:       # %bb.0: # %entry
@@ -911,7 +809,7 @@ define fp128 @testExpf128(fp128 %val, i32 %a) {
 ; WIN32-NEXT:    pushl %edi
 ; WIN32-NEXT:    pushl %esi
 ; WIN32-NEXT:    andl $-16, %esp
-; WIN32-NEXT:    subl $176, %esp
+; WIN32-NEXT:    subl $160, %esp
 ; WIN32-NEXT:    movl 40(%ebp), %edi
 ; WIN32-NEXT:    cmpl $49149, %edi # imm = 0xBFFD
 ; WIN32-NEXT:    jl LBB8_2
@@ -1077,6 +975,46 @@ define fp128 @testExpf128(fp128 %val, i32 %a) {
 entry:
   %ldexp = call fp128 @llvm.ldexp.f128.i32(fp128 %val, i32 %a)
   ret fp128 %ldexp
+}
+
+define <1 x float> @ldexp_v1f32_v1i1(<1 x float> %x, <1 x i1> %e) nounwind {
+; X64-LABEL: ldexp_v1f32_v1i1:
+; X64:       # %bb.0:
+; X64-NEXT:    pushq %rax
+; X64-NEXT:    andl $1, %edi
+; X64-NEXT:    negl %edi
+; X64-NEXT:    callq ldexpf@PLT
+; X64-NEXT:    popq %rax
+; X64-NEXT:    retq
+;
+; WIN64-LABEL: ldexp_v1f32_v1i1:
+; WIN64:       # %bb.0:
+; WIN64-NEXT:    subq $40, %rsp
+; WIN64-NEXT:    andb $1, %dl
+; WIN64-NEXT:    negb %dl
+; WIN64-NEXT:    cvtss2sd %xmm0, %xmm0
+; WIN64-NEXT:    callq ldexp
+; WIN64-NEXT:    cvtsd2ss %xmm0, %xmm0
+; WIN64-NEXT:    addq $40, %rsp
+; WIN64-NEXT:    retq
+;
+; WIN32-LABEL: ldexp_v1f32_v1i1:
+; WIN32:       # %bb.0:
+; WIN32-NEXT:    subl $16, %esp
+; WIN32-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
+; WIN32-NEXT:    andb $1, %al
+; WIN32-NEXT:    negb %al
+; WIN32-NEXT:    flds {{[0-9]+}}(%esp)
+; WIN32-NEXT:    fstpl (%esp)
+; WIN32-NEXT:    movsbl %al, %eax
+; WIN32-NEXT:    movl %eax, {{[0-9]+}}(%esp)
+; WIN32-NEXT:    calll _ldexp
+; WIN32-NEXT:    fstps {{[0-9]+}}(%esp)
+; WIN32-NEXT:    flds {{[0-9]+}}(%esp)
+; WIN32-NEXT:    addl $16, %esp
+; WIN32-NEXT:    retl
+  %r = call <1 x float> @llvm.ldexp.v1f32.v1i1(<1 x float> %x, <1 x i1> %e)
+  ret <1 x float> %r
 }
 
 attributes #0 = { nocallback nofree nosync nounwind speculatable willreturn memory(none) }

@@ -396,7 +396,7 @@ relocation_iterator COFFObjectFile::section_rel_begin(DataRefImpl Ref) const {
   const coff_section *Sec = toSec(Ref);
   const coff_relocation *begin = getFirstReloc(Sec, Data, base());
   if (begin && Sec->VirtualAddress != 0)
-    report_fatal_error("Sections with relocations should have an address of 0");
+    report_fatal_error("sections with relocations should have an address of 0");
   DataRefImpl Ret;
   Ret.p = reinterpret_cast<uintptr_t>(begin);
   return relocation_iterator(RelocationRef(Ret, this));
@@ -905,6 +905,8 @@ Error COFFObjectFile::initialize() {
     if (DH->Magic[0] == 'M' && DH->Magic[1] == 'Z') {
       CurPtr = DH->AddressOfNewExeHeader;
       // Check the PE magic bytes. ("PE\0\0")
+      if (!checkSize(Data, EC, CurPtr + sizeof(COFF::PEMagic)))
+        return errorCodeToError(EC);
       if (memcmp(base() + CurPtr, COFF::PEMagic, sizeof(COFF::PEMagic)) != 0) {
         return createStringError(object_error::parse_failed,
                                  "incorrect PE magic");

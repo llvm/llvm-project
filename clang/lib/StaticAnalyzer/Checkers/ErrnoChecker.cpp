@@ -14,6 +14,7 @@
 
 #include "ErrnoModeling.h"
 #include "clang/AST/ParentMapContext.h"
+#include "clang/Basic/SourceManager.h"
 #include "clang/StaticAnalyzer/Checkers/BuiltinCheckerRegistration.h"
 #include "clang/StaticAnalyzer/Core/Checker.h"
 #include "clang/StaticAnalyzer/Core/CheckerManager.h"
@@ -148,7 +149,7 @@ void ErrnoChecker::checkLocation(SVal Loc, bool IsLoad, const Stmt *S,
     case MustNotBeChecked:
       // Read of 'errno' when it may have undefined value.
       if (!AllowErrnoReadOutsideConditions || isInCondition(S, C)) {
-        if (ExplodedNode *N = C.generateErrorNode()) {
+        if (ExplodedNode *N = C.addSink()) {
           auto BR = std::make_unique<PathSensitiveBugReport>(
               BT_InvalidErrnoRead,
               "An undefined value may be read from 'errno'", N);

@@ -5,23 +5,48 @@ add_mlir_dialect_library(MLIRLLVMDialect
   IR/LLVMAttrs.cpp
   IR/LLVMDialect.cpp
   IR/LLVMInterfaces.cpp
-  IR/LLVMMemorySlot.cpp
   IR/LLVMTypes.cpp
   IR/LLVMTypeSyntax.cpp
   IR/LLVMDialectBytecode.cpp
+  IR/LLVMAggregateOps.cpp
+  IR/LLVMArithOps.cpp
+  IR/LLVMCallOps.cpp
+  IR/LLVMCodeGenIntrinsicOps.cpp
+  IR/LLVMConstantOps.cpp
+  IR/LLVMConstrainedIntrinsicOps.cpp
+  IR/LLVMConversionOps.cpp
+  IR/LLVMCoroIntrinsicOps.cpp
+  IR/LLVMDebugIntrinsicOps.cpp
+  IR/LLVMFloatIntrinsicOps.cpp
+  IR/LLVMGeneralIntrinsicOps.cpp
+  IR/LLVMIntegerIntrinsicOps.cpp
+  IR/LLVMMemoryIntrinsicOps.cpp
+  IR/LLVMMemoryOps.cpp
+  IR/LLVMModuleOps.cpp
+  IR/LLVMTerminatorOps.cpp
+  IR/LLVMVarArgOps.cpp
+  IR/LLVMVectorIntrinsicOps.cpp
+  IR/LLVMVectorOps.cpp
+  IR/LLVMVPIntrinsicOps.cpp
 
   ADDITIONAL_HEADER_DIRS
   ${MLIR_MAIN_INCLUDE_DIR}/mlir/Dialect/LLVMIR
 
+  PRECOMPILE_HEADERS
+  [["mlir/Dialect/LLVMIR/pch.h"]]
+
   DEPENDS
+  MLIRSCFToControlFlowDialectInterfaceIncGen
   MLIRLLVMDialectBytecodeIncGen
   MLIRLLVMInterfacesIncGen
-  MLIRLLVMIntrinsicOpsIncGen
+  MLIRLLVMAllOpsIncGen
   MLIRLLVMOpsIncGen
   MLIRLLVMTranslationDialectInterfaceIncGen
   MLIRLLVMTypesIncGen
   MLIROpenMPOpsIncGen
   intrinsics_gen
+  MLIRLLVMConversionsIncGen
+  MLIRLLVMIntrinsicConversionsIncGen
 
   LINK_COMPONENTS
   BinaryFormat
@@ -42,12 +67,32 @@ add_mlir_dialect_library(MLIRLLVMDialect
   )
 
 add_mlir_dialect_library(MLIRNVVMDialect
+  IR/NVVMAttributes.cpp
   IR/NVVMDialect.cpp
   IR/BasicPtxBuilderInterface.cpp
   IR/NVVMRequiresSMTraits.cpp
+  IR/NVVMArithOps.cpp
+  IR/NVVMAsyncCopyOps.cpp
+  IR/NVVMConvertOps.cpp
+  IR/NVVMDataMovementOps.cpp
+  IR/NVVMIndexSRegOps.cpp
+  IR/NVVMMBarrierOps.cpp
+  IR/NVVMMiscOps.cpp
+  IR/NVVMMiscSRegOps.cpp
+  IR/NVVMMmaOps.cpp
+  IR/NVVMSyncOps.cpp
+  IR/NVVMTcgen05Ops.cpp
+  IR/NVVMWgmmaOps.cpp
 
   ADDITIONAL_HEADER_DIRS
   ${MLIR_MAIN_INCLUDE_DIR}/mlir/Dialect/LLVMIR
+
+  # Cache the operation declarations shared by all source files. Keep this
+  # specialized PCH local rather than making downstream libraries reuse it.
+  DISABLE_PCH_REUSE
+  PRECOMPILE_HEADERS
+  [["mlir/Dialect/LLVMIR/pch.h"]]
+  [["mlir/Dialect/LLVMIR/NVVMDialect.h"]]
 
   DEPENDS
   MLIRGPUCompilationAttrInterfacesIncGen
@@ -66,16 +111,32 @@ add_mlir_dialect_library(MLIRNVVMDialect
   MLIRIR
   MLIRLLVMDialect
   MLIRGPUDialect
-  MLIROpenMPDialect
   MLIRSideEffectInterfaces
   MLIRInferIntRangeInterface
   )
 
 add_mlir_dialect_library(MLIRROCDLDialect
   IR/ROCDLDialect.cpp
+  IR/ROCDLTargetInfo.cpp
+  IR/ROCDLBufferOps.cpp
+  IR/ROCDLConvertOps.cpp
+  IR/ROCDLDeprecatedOps.cpp
+  IR/ROCDLDotOps.cpp
+  IR/ROCDLIndexOps.cpp
+  IR/ROCDLLDSDMAOps.cpp
+  IR/ROCDLLaneOps.cpp
+  IR/ROCDLMathOps.cpp
+  IR/ROCDLMemoryOps.cpp
+  IR/ROCDLMfmaOps.cpp
+  IR/ROCDLSchedOps.cpp
+  IR/ROCDLSyncOps.cpp
+  IR/ROCDLWmmaOps.cpp
 
   ADDITIONAL_HEADER_DIRS
   ${MLIR_MAIN_INCLUDE_DIR}/mlir/Dialect/LLVMIR
+
+  PRECOMPILE_HEADERS
+  [["mlir/Dialect/LLVMIR/pch.h"]]
 
   DEPENDS
   MLIRGPUCompilationAttrInterfacesIncGen
@@ -86,6 +147,7 @@ add_mlir_dialect_library(MLIRROCDLDialect
   LINK_COMPONENTS
   AsmParser
   Core
+  TargetParser
 
   LINK_LIBS PUBLIC
   MLIRIR
@@ -100,7 +162,6 @@ add_mlir_dialect_library(MLIRVCIXDialect
   ${MLIR_MAIN_INCLUDE_DIR}/mlir/Dialect/LLVMIR
 
   DEPENDS
-  MLIRGPUCompilationAttrInterfacesIncGen
   MLIRVCIXOpsIncGen
   MLIRVCIXConversionsIncGen
   intrinsics_gen
@@ -136,6 +197,5 @@ add_mlir_dialect_library(MLIRXeVMDialect
   MLIRDialectUtils
   MLIRIR
   MLIRLLVMDialect
-  MLIROpenMPDialect
   MLIRSideEffectInterfaces
 )

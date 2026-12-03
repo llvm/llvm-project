@@ -79,10 +79,16 @@ function(llvm_ExternalProject_Add name source_dir)
   canonicalize_tool_name(${name} nameCanon)
 
   foreach(arg ${ARG_CMAKE_ARGS})
-    if(arg MATCHES "^-DCMAKE_SYSTEM_NAME=")
-      string(REGEX REPLACE "^-DCMAKE_SYSTEM_NAME=(.*)$" "\\1" _cmake_system_name "${arg}")
+    if(arg MATCHES "^-DCMAKE_SYSTEM_NAME(:[^=]*)?=")
+      string(REGEX REPLACE "^-DCMAKE_SYSTEM_NAME(:[^=]*)?=(.*)$" "\\2" _cmake_system_name "${arg}")
     endif()
   endforeach()
+
+  # If CMAKE_SYSTEM_NAME is not set explicitly in the arguments passed to us,
+  # reflect CMake's own default.
+  if (NOT _cmake_system_name)
+    set(_cmake_system_name "${CMAKE_HOST_SYSTEM_NAME}")
+  endif()
 
   if(NOT ARG_TARGET_TRIPLE)
     set(target_triple ${LLVM_DEFAULT_TARGET_TRIPLE})
@@ -92,38 +98,10 @@ function(llvm_ExternalProject_Add name source_dir)
 
   is_msvc_triple(is_msvc_target "${target_triple}")
 
-  if(ARG_USE_TOOLCHAIN AND NOT CMAKE_CROSSCOMPILING)
-    set(_cmake_c_compiler "${LLVM_RUNTIME_OUTPUT_INTDIR}/clang${CMAKE_EXECUTABLE_SUFFIX}")
-    set(_cmake_cxx_compiler "${LLVM_RUNTIME_OUTPUT_INTDIR}/clang++${CMAKE_EXECUTABLE_SUFFIX}")
-    set(_cmake_asm_compiler "${_cmake_c_compiler}")
-    if(is_msvc_target)
-      set(_cmake_c_compiler "${LLVM_RUNTIME_OUTPUT_INTDIR}/clang-cl${CMAKE_EXECUTABLE_SUFFIX}")
-      set(_cmake_cxx_compiler "${_cmake_c_compiler}")
-      set(_cmake_asm_compiler "${_cmake_c_compiler}")
-    endif()
-  else()
-    set(_cmake_c_compiler "${CMAKE_C_COMPILER}")
-    set(_cmake_cxx_compiler "${CMAKE_CXX_COMPILER}")
-    set(_cmake_asm_compiler "${CMAKE_C_COMPILER}")
-  endif()
-
-  # If CMAKE_SYSTEM_NAME is not set explicitly in the arguments passed to us,
-  # derive it from the target triple if available, otherwise reflect CMake's
-  # own default. This ensures that cross-compilation targets get the correct
-  # platform files (e.g. AMDGPU targets on a Darwin host won't get macOS flags).
-  if (NOT _cmake_system_name)
-    if(ARG_TARGET_TRIPLE)
-      include(NormalizeTriple)
-      normalize_triple("${_cmake_c_compiler}" "${ARG_TARGET_TRIPLE}" _normalized_triple)
-      include(GetTripleCMakeSystemName)
-      get_triple_cmake_system_name("${_normalized_triple}" _cmake_system_name)
-    else()
-      set(_cmake_system_name "${CMAKE_HOST_SYSTEM_NAME}")
-    endif()
-  endif()
-
   if(NOT ARG_TOOLCHAIN_TOOLS)
-    set(ARG_TOOLCHAIN_TOOLS clang)
+    # Targets using C++20 or newer may need module dependency scanning. Build
+    # the scanner before CMake looks for it during compiler detection.
+    set(ARG_TOOLCHAIN_TOOLS clang clang-scan-deps)
     if (ARG_ENABLE_FORTRAN)
       list(APPEND ARG_TOOLCHAIN_TOOLS flang-lazy)
     endif ()
@@ -198,26 +176,35 @@ function(llvm_ExternalProject_Add name source_dir)
     set_target_properties(${name}-clear PROPERTIES FOLDER "${ARG_FOLDER}")
   endif ()
 
-  set(DEFAULT_PASSTHROUGH_VARIABLES
-    LibEdit_INCLUDE_DIRS
-    LibEdit_LIBRARIES
-    ZLIB_INCLUDE_DIR
-    ZLIB_LIBRARY
-    ZLIB_LIBRARY_RELEASE
-    ZLIB_LIBRARY_DEBUG
-    zstd_INCLUDE_DIR
-    zstd_LIBRARY
-    LIBXML2_LIBRARY
-    LIBXML2_INCLUDE_DIR
-    CURL_INCLUDE_DIR
-    CURL_LIBRARY
-    HTTPLIB_INCLUDE_DIR
-    HTTPLIB_HEADER_PATH
-    Python3_EXECUTABLE
-    Python3_LIBRARIES
-    Python3_INCLUDE_DIRS
-    Python3_RPATH
-    )
+  set(DEFAULT_PASSTHROUGH_VARIABLES Python3_EXECUTABLE)
+
+  # Add only if the target matches.
+  # Otherwise LLVMConfig.cmake dependency finding will short-circuit to almost
+  # certainly incompatible host system libraries.
+  # LLVM target triple and the passed triple are assumed to be of the same form
+  # as semantically comparing triples in CMake would be an ordeal.
+  if("${target_triple}" STREQUAL "${LLVM_TARGET_TRIPLE}")
+    list(APPEND DEFAULT_PASSTHROUGH_VARIABLES
+      LibEdit_INCLUDE_DIRS
+      LibEdit_LIBRARIES
+      ZLIB_INCLUDE_DIR
+      ZLIB_LIBRARY
+      ZLIB_LIBRARY_RELEASE
+      ZLIB_LIBRARY_DEBUG
+      zstd_INCLUDE_DIR
+      zstd_LIBRARY
+      LIBXML2_LIBRARY
+      LIBXML2_INCLUDE_DIR
+      CURL_INCLUDE_DIR
+      CURL_LIBRARY
+      HTTPLIB_INCLUDE_DIR
+      HTTPLIB_HEADER_PATH
+      Python3_LIBRARIES
+      Python3_INCLUDE_DIRS
+      Python3_RPATH
+      )
+  endif()
+
   foreach(variable ${DEFAULT_PASSTHROUGH_VARIABLES})
     get_property(is_value_set CACHE ${variable} PROPERTY VALUE SET)
     if(${is_value_set})
@@ -253,14 +240,25 @@ function(llvm_ExternalProject_Add name source_dir)
     endif()
   endforeach()
 
+  set(maybe_configure_environment_modification "")
   if(ARG_USE_TOOLCHAIN AND NOT CMAKE_CROSSCOMPILING)
     if(CLANG_IN_TOOLCHAIN)
-      set(compiler_args -DCMAKE_C_COMPILER=${_cmake_c_compiler}
-                        -DCMAKE_CXX_COMPILER=${_cmake_cxx_compiler}
-                        -DCMAKE_ASM_COMPILER=${_cmake_asm_compiler})
+      if(is_msvc_target)
+        set(compiler_args -DCMAKE_C_COMPILER=${LLVM_RUNTIME_OUTPUT_INTDIR}/clang-cl${CMAKE_EXECUTABLE_SUFFIX}
+                          -DCMAKE_CXX_COMPILER=${LLVM_RUNTIME_OUTPUT_INTDIR}/clang-cl${CMAKE_EXECUTABLE_SUFFIX}
+                          -DCMAKE_ASM_COMPILER=${LLVM_RUNTIME_OUTPUT_INTDIR}/clang-cl${CMAKE_EXECUTABLE_SUFFIX})
+      else()
+        set(compiler_args -DCMAKE_C_COMPILER=${LLVM_RUNTIME_OUTPUT_INTDIR}/clang${CMAKE_EXECUTABLE_SUFFIX}
+                          -DCMAKE_CXX_COMPILER=${LLVM_RUNTIME_OUTPUT_INTDIR}/clang++${CMAKE_EXECUTABLE_SUFFIX}
+                          -DCMAKE_ASM_COMPILER=${LLVM_RUNTIME_OUTPUT_INTDIR}/clang${CMAKE_EXECUTABLE_SUFFIX})
+      endif()
     endif()
     if(FLANG_IN_TOOLCHAIN)
-      list(APPEND compiler_args -DCMAKE_Fortran_COMPILER=${LLVM_RUNTIME_OUTPUT_INTDIR}/flang${CMAKE_EXECUTABLE_SUFFIX})
+      # Use fakeflang to not require having all of flang built for the configure step.
+      list(APPEND compiler_args -DCMAKE_Fortran_COMPILER=${LLVM_RUNTIME_OUTPUT_INTDIR}/fakeflang${CMAKE_EXECUTABLE_SUFFIX})
+      if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.2)
+        set(maybe_configure_environment_modification CONFIGURE_ENVIRONMENT_MODIFICATION "FLANG_BOOTSTRAP_PROBE=set:1")
+      endif()
     endif()
     if(lld IN_LIST TOOLCHAIN_TOOLS)
       if(is_msvc_target)
@@ -303,8 +301,8 @@ function(llvm_ExternalProject_Add name source_dir)
     if(llvm-mt IN_LIST TOOLCHAIN_TOOLS AND is_msvc_target)
       list(APPEND compiler_args -DCMAKE_MT=${LLVM_RUNTIME_OUTPUT_INTDIR}/llvm-mt${CMAKE_EXECUTABLE_SUFFIX})
     endif()
-    if(llvm-rc IN_LIST TOOLCHAIN_TOOLS AND is_msvc_target)
-      list(APPEND compiler_args -DCMAKE_RC_COMPILER=${LLVM_RUNTIME_OUTPUT_INTDIR}/llvm-rc${CMAKE_EXECUTABLE_SUFFIX})
+    if(llvm-rc IN_LIST TOOLCHAIN_TOOLS AND is_msvc_target AND CLANG_IN_TOOLCHAIN)
+        list(APPEND compiler_args -DCMAKE_RC_COMPILER=${LLVM_RUNTIME_OUTPUT_INTDIR}/llvm-rc${CMAKE_EXECUTABLE_SUFFIX})
     endif()
     list(APPEND ARG_DEPENDS ${TOOLCHAIN_TOOLS})
     # Add LLVMgold.so dependency if it is available, as clang may need it for
@@ -370,10 +368,10 @@ function(llvm_ExternalProject_Add name source_dir)
       endforeach()
       string(REPLACE ";" "|" flag_string "${flag_types}")
       foreach(arg ${ARG_CMAKE_ARGS})
-        if(arg MATCHES "^-DCMAKE_(${flag_string})_FLAGS")
+        if(arg MATCHES "^-DCMAKE_(${flag_string})_FLAGS(:[^=]*)?=")
           foreach(type ${flag_types})
-            if(arg MATCHES "^-DCMAKE_${type}_FLAGS")
-              string(REGEX REPLACE "^-DCMAKE_${type}_FLAGS=(.*)$" "\\1" flag_value "${arg}")
+            if(arg MATCHES "^-DCMAKE_${type}_FLAGS(:[^=]*)?=")
+              string(REGEX REPLACE "^-DCMAKE_${type}_FLAGS(:[^=]*)?=(.*)$" "\\2" flag_value "${arg}")
               set(${type}_flag "${${type}_flag} ${flag_value}")
             endif()
           endforeach()
@@ -397,22 +395,6 @@ function(llvm_ExternalProject_Add name source_dir)
     list(APPEND compiler_args -DCMAKE_CXX_COMPILER_TARGET=${ARG_TARGET_TRIPLE})
     list(APPEND compiler_args -DCMAKE_Fortran_COMPILER_TARGET=${ARG_TARGET_TRIPLE})
     list(APPEND compiler_args -DCMAKE_ASM_COMPILER_TARGET=${ARG_TARGET_TRIPLE})
-
-    # Pass CMAKE_SYSTEM_NAME derived from the target triple so the sub-build
-    # loads the correct platform files instead of the host's.
-    if(NOT "${_cmake_system_name}" STREQUAL "${CMAKE_HOST_SYSTEM_NAME}")
-      list(APPEND compiler_args -DCMAKE_SYSTEM_NAME=${_cmake_system_name})
-    endif()
-
-    # Forward Darwin-specific variables only when targeting Darwin.
-    if("${_cmake_system_name}" STREQUAL "Darwin")
-      if(CMAKE_OSX_SYSROOT)
-        list(APPEND compiler_args -DCMAKE_OSX_SYSROOT=${CMAKE_OSX_SYSROOT})
-      endif()
-      if(CMAKE_OSX_DEPLOYMENT_TARGET)
-        list(APPEND compiler_args -DCMAKE_OSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET})
-      endif()
-    endif()
   endif()
 
   if(CMAKE_VERBOSE_MAKEFILE)
@@ -458,9 +440,11 @@ function(llvm_ExternalProject_Add name source_dir)
                ${PASSTHROUGH_VARIABLES}
     CMAKE_CACHE_DEFAULT_ARGS ${CMAKE_CACHE_DEFAULT_ARGS}
     ${build_command_arg}
+    ${maybe_configure_environment_modification}
     INSTALL_COMMAND ""
     STEP_TARGETS configure build
     BUILD_ALWAYS 1
+    CONFIGURE_HANDLED_BY_BUILD 1
     USES_TERMINAL_CONFIGURE 1
     USES_TERMINAL_BUILD 1
     USES_TERMINAL_INSTALL 1

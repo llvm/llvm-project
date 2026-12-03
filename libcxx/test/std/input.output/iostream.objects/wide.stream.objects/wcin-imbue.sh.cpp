@@ -8,7 +8,7 @@
 
 // This test hangs on Android devices that lack shell_v2, which was added in
 // Android N (API 24).
-// UNSUPPORTED: LIBCXX-ANDROID-FIXME && android-device-api={{2[1-3]}}
+// UNSUPPORTED: LIBCXX-ANDROID-FIXME && android-device-api=23
 
 // <iostream>
 
@@ -22,6 +22,7 @@
 
 #include <iostream>
 #include <cassert>
+#include <locale>
 
 struct custom_codecvt : std::codecvt<wchar_t, char, std::mbstate_t> {
   using base = std::codecvt<wchar_t, char, std::mbstate_t>;

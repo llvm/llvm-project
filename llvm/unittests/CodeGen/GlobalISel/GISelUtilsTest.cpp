@@ -408,13 +408,11 @@ TEST_F(AArch64GISelMITest, ConstFalseTest) {
   // AArch64 uses ZeroOrOneBooleanContent for scalars, and
   // ZeroOrNegativeOneBooleanContent for vectors.
   for (auto IsVec : BooleanChoices) {
-    for (auto IsFP : BooleanChoices) {
-      EXPECT_TRUE(isConstFalseVal(TLI, 0, IsVec, IsFP));
-      EXPECT_FALSE(isConstFalseVal(TLI, 1, IsVec, IsFP));
+    EXPECT_TRUE(isConstFalseVal(TLI, 0, IsVec));
+    EXPECT_FALSE(isConstFalseVal(TLI, 1, IsVec));
 
-      // This would be true with UndefinedBooleanContent.
-      EXPECT_FALSE(isConstFalseVal(TLI, 2, IsVec, IsFP));
-    }
+    // This would be true with UndefinedBooleanContent.
+    EXPECT_FALSE(isConstFalseVal(TLI, 2, IsVec));
   }
 }
 
@@ -451,56 +449,110 @@ TEST_F(AMDGPUGISelMITest, isConstantOrConstantSplatVectorFP) {
 
   collectNonCopyMI(MIList, MF);
 
-  EXPECT_TRUE(isConstantOrConstantSplatVectorFP(*MIList[0], *MRI).has_value());
-  auto val = isConstantOrConstantSplatVectorFP(*MIList[0], *MRI).value();
+  auto GetReg = [&](int I) { return MIList[I]->getOperand(0).getReg(); };
+
+  EXPECT_TRUE(isConstantOrConstantSplatVectorFP(GetReg(0), *MRI).has_value());
+  auto val = isConstantOrConstantSplatVectorFP(GetReg(0), *MRI).value();
   EXPECT_EQ(2.0, val.convertToFloat());
 
-  EXPECT_TRUE(isConstantOrConstantSplatVectorFP(*MIList[1], *MRI).has_value());
-  val = isConstantOrConstantSplatVectorFP(*MIList[1], *MRI).value();
+  EXPECT_TRUE(isConstantOrConstantSplatVectorFP(GetReg(1), *MRI).has_value());
+  val = isConstantOrConstantSplatVectorFP(GetReg(1), *MRI).value();
   EXPECT_EQ(0.0, val.convertToFloat());
 
-  EXPECT_TRUE(isConstantOrConstantSplatVectorFP(*MIList[2], *MRI).has_value());
-  val = isConstantOrConstantSplatVectorFP(*MIList[2], *MRI).value();
+  EXPECT_TRUE(isConstantOrConstantSplatVectorFP(GetReg(2), *MRI).has_value());
+  val = isConstantOrConstantSplatVectorFP(GetReg(2), *MRI).value();
   EXPECT_EQ(0.03, val.convertToDouble());
 
-  EXPECT_FALSE(isConstantOrConstantSplatVectorFP(*MIList[3], *MRI).has_value());
+  EXPECT_FALSE(isConstantOrConstantSplatVectorFP(GetReg(3), *MRI).has_value());
 
-  EXPECT_TRUE(isConstantOrConstantSplatVectorFP(*MIList[4], *MRI).has_value());
-  val = isConstantOrConstantSplatVectorFP(*MIList[4], *MRI).value();
+  EXPECT_TRUE(isConstantOrConstantSplatVectorFP(GetReg(4), *MRI).has_value());
+  val = isConstantOrConstantSplatVectorFP(GetReg(4), *MRI).value();
   EXPECT_EQ(2.0, val.convertToFloat());
 
-  EXPECT_FALSE(isConstantOrConstantSplatVectorFP(*MIList[5], *MRI).has_value());
+  EXPECT_FALSE(isConstantOrConstantSplatVectorFP(GetReg(5), *MRI).has_value());
 
-  EXPECT_TRUE(isConstantOrConstantSplatVectorFP(*MIList[6], *MRI).has_value());
-  val = isConstantOrConstantSplatVectorFP(*MIList[6], *MRI).value();
+  EXPECT_TRUE(isConstantOrConstantSplatVectorFP(GetReg(6), *MRI).has_value());
+  val = isConstantOrConstantSplatVectorFP(GetReg(6), *MRI).value();
   EXPECT_EQ(0.03, val.convertToDouble());
 
-  EXPECT_FALSE(isConstantOrConstantSplatVectorFP(*MIList[7], *MRI).has_value());
+  EXPECT_FALSE(isConstantOrConstantSplatVectorFP(GetReg(7), *MRI).has_value());
 
-  EXPECT_TRUE(isConstantOrConstantSplatVectorFP(*MIList[8], *MRI).has_value());
-  val = isConstantOrConstantSplatVectorFP(*MIList[8], *MRI).value();
+  EXPECT_TRUE(isConstantOrConstantSplatVectorFP(GetReg(8), *MRI).has_value());
+  val = isConstantOrConstantSplatVectorFP(GetReg(8), *MRI).value();
   EXPECT_EQ(2.0, val.convertToFloat());
 
-  EXPECT_TRUE(isConstantOrConstantSplatVectorFP(*MIList[9], *MRI).has_value());
-  val = isConstantOrConstantSplatVectorFP(*MIList[9], *MRI).value();
+  EXPECT_TRUE(isConstantOrConstantSplatVectorFP(GetReg(9), *MRI).has_value());
+  val = isConstantOrConstantSplatVectorFP(GetReg(9), *MRI).value();
   EXPECT_EQ(0.03, val.convertToDouble());
 
-  EXPECT_FALSE(
-      isConstantOrConstantSplatVectorFP(*MIList[10], *MRI).has_value());
+  EXPECT_FALSE(isConstantOrConstantSplatVectorFP(GetReg(10), *MRI).has_value());
 
-  EXPECT_FALSE(
-      isConstantOrConstantSplatVectorFP(*MIList[11], *MRI).has_value());
+  EXPECT_FALSE(isConstantOrConstantSplatVectorFP(GetReg(11), *MRI).has_value());
 
-  EXPECT_FALSE(
-      isConstantOrConstantSplatVectorFP(*MIList[12], *MRI).has_value());
+  EXPECT_FALSE(isConstantOrConstantSplatVectorFP(GetReg(12), *MRI).has_value());
 
-  EXPECT_FALSE(
-      isConstantOrConstantSplatVectorFP(*MIList[13], *MRI).has_value());
+  EXPECT_FALSE(isConstantOrConstantSplatVectorFP(GetReg(13), *MRI).has_value());
 
-  EXPECT_FALSE(
-      isConstantOrConstantSplatVectorFP(*MIList[14], *MRI).has_value());
+  EXPECT_FALSE(isConstantOrConstantSplatVectorFP(GetReg(14), *MRI).has_value());
 
-  EXPECT_FALSE(
-      isConstantOrConstantSplatVectorFP(*MIList[15], *MRI).has_value());
+  EXPECT_FALSE(isConstantOrConstantSplatVectorFP(GetReg(15), *MRI).has_value());
+}
+
+TEST_F(AArch64GISelMITest, isNullOrNullSplat) {
+  setUp();
+  if (!TM)
+    GTEST_SKIP();
+
+  LLT S32 = LLT::scalar(32);
+  LLT V4S32 = LLT::fixed_vector(4, 32);
+
+  Register Zero = B.buildConstant(S32, 0).getReg(0);
+  Register One = B.buildConstant(S32, 1).getReg(0);
+  Register Undef = B.buildUndef(S32).getReg(0);
+
+  auto ZeroSplat = B.buildBuildVector(V4S32, {Zero, Zero, Zero, Zero});
+  EXPECT_TRUE(isNullOrNullSplat(*ZeroSplat, *MRI, false));
+  EXPECT_TRUE(isNullOrNullSplat(*ZeroSplat, *MRI, true));
+
+  auto ZeroUndef = B.buildBuildVector(V4S32, {Zero, Undef, Zero, Zero});
+  EXPECT_FALSE(isNullOrNullSplat(*ZeroUndef, *MRI, false));
+  EXPECT_TRUE(isNullOrNullSplat(*ZeroUndef, *MRI, true));
+
+  auto ZeroOne = B.buildBuildVector(V4S32, {Zero, One, Zero, Zero});
+  EXPECT_FALSE(isNullOrNullSplat(*ZeroOne, *MRI, false));
+  EXPECT_FALSE(isNullOrNullSplat(*ZeroOne, *MRI, true));
+
+  auto UndefVec = B.buildUndef(V4S32);
+  EXPECT_FALSE(isNullOrNullSplat(*UndefVec, *MRI, false));
+  EXPECT_TRUE(isNullOrNullSplat(*UndefVec, *MRI, true));
+}
+
+TEST_F(AArch64GISelMITest, isAllOnesOrAllOnesSplat) {
+  setUp();
+  if (!TM)
+    GTEST_SKIP();
+
+  LLT S32 = LLT::scalar(32);
+  LLT V4S32 = LLT::fixed_vector(4, 32);
+
+  Register NegOne = B.buildConstant(S32, -1).getReg(0);
+  Register One = B.buildConstant(S32, 1).getReg(0);
+  Register Undef = B.buildUndef(S32).getReg(0);
+
+  auto OnesSplat = B.buildBuildVector(V4S32, {NegOne, NegOne, NegOne, NegOne});
+  EXPECT_TRUE(isAllOnesOrAllOnesSplat(*OnesSplat, *MRI, false));
+  EXPECT_TRUE(isAllOnesOrAllOnesSplat(*OnesSplat, *MRI, true));
+
+  auto OnesUndef = B.buildBuildVector(V4S32, {NegOne, Undef, NegOne, NegOne});
+  EXPECT_FALSE(isAllOnesOrAllOnesSplat(*OnesUndef, *MRI, false));
+  EXPECT_TRUE(isAllOnesOrAllOnesSplat(*OnesUndef, *MRI, true));
+
+  auto OnesOne = B.buildBuildVector(V4S32, {NegOne, One, NegOne, NegOne});
+  EXPECT_FALSE(isAllOnesOrAllOnesSplat(*OnesOne, *MRI, false));
+  EXPECT_FALSE(isAllOnesOrAllOnesSplat(*OnesOne, *MRI, true));
+
+  auto UndefVec = B.buildUndef(V4S32);
+  EXPECT_FALSE(isAllOnesOrAllOnesSplat(*UndefVec, *MRI, false));
+  EXPECT_TRUE(isAllOnesOrAllOnesSplat(*UndefVec, *MRI, true));
 }
 }

@@ -122,13 +122,19 @@ define { bfloat, i32 } @test_frexp_bf16_i32(bfloat %a) nounwind {
 ; X64-LABEL: test_frexp_bf16_i32:
 ; X64:       # %bb.0:
 ; X64-NEXT:    pushq %rax
-; X64-NEXT:    pextrw $0, %xmm0, %eax
-; X64-NEXT:    shll $16, %eax
-; X64-NEXT:    movd %eax, %xmm0
+; X64-NEXT:    pslld $16, %xmm0
 ; X64-NEXT:    leaq {{[0-9]+}}(%rsp), %rdi
 ; X64-NEXT:    callq frexpf@PLT
-; X64-NEXT:    callq __truncsfbf2@PLT
+; X64-NEXT:    movd %xmm0, %ecx
+; X64-NEXT:    btl $16, %ecx
+; X64-NEXT:    movl %ecx, %eax
+; X64-NEXT:    adcl $32767, %eax # imm = 0x7FFF
+; X64-NEXT:    orl $4194304, %ecx # imm = 0x400000
+; X64-NEXT:    ucomiss %xmm0, %xmm0
+; X64-NEXT:    cmovnpl %eax, %ecx
+; X64-NEXT:    shrl $16, %ecx
 ; X64-NEXT:    movl {{[0-9]+}}(%rsp), %eax
+; X64-NEXT:    movd %ecx, %xmm0
 ; X64-NEXT:    popq %rcx
 ; X64-NEXT:    retq
 ;
@@ -136,10 +142,7 @@ define { bfloat, i32 } @test_frexp_bf16_i32(bfloat %a) nounwind {
 ; WIN32:       # %bb.0:
 ; WIN32-NEXT:    pushl %esi
 ; WIN32-NEXT:    subl $28, %esp
-; WIN32-NEXT:    flds {{[0-9]+}}(%esp)
-; WIN32-NEXT:    fstps (%esp)
-; WIN32-NEXT:    calll ___truncsfbf2
-; WIN32-NEXT:    # kill: def $ax killed $ax def $eax
+; WIN32-NEXT:    movzwl {{[0-9]+}}(%esp), %eax
 ; WIN32-NEXT:    leal {{[0-9]+}}(%esp), %ecx
 ; WIN32-NEXT:    movl %ecx, {{[0-9]+}}(%esp)
 ; WIN32-NEXT:    shll $16, %eax
@@ -593,11 +596,55 @@ define { float, i32 } @pr160981() {
 define { fp128, i32 } @test_frexp_f128_i32(fp128 %a) nounwind {
 ; X64-LABEL: test_frexp_f128_i32:
 ; X64:       # %bb.0:
-; X64-NEXT:    pushq %rax
-; X64-NEXT:    leaq {{[0-9]+}}(%rsp), %rdi
-; X64-NEXT:    callq frexpl@PLT
-; X64-NEXT:    movl {{[0-9]+}}(%rsp), %eax
-; X64-NEXT:    popq %rcx
+; X64-NEXT:    subq $72, %rsp
+; X64-NEXT:    movaps %xmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
+; X64-NEXT:    movaps {{.*#+}} xmm1 = [2.0769187434139310514121985316880384E+34]
+; X64-NEXT:    callq __multf3@PLT
+; X64-NEXT:    movaps {{[-0-9]+}}(%r{{[sb]}}p), %xmm1 # 16-byte Reload
+; X64-NEXT:    movaps %xmm1, {{[0-9]+}}(%rsp)
+; X64-NEXT:    movq {{[0-9]+}}(%rsp), %rdx
+; X64-NEXT:    movq {{[0-9]+}}(%rsp), %r8
+; X64-NEXT:    movabsq $9223372036854775807, %rcx # imm = 0x7FFFFFFFFFFFFFFF
+; X64-NEXT:    andq %r8, %rcx
+; X64-NEXT:    movq %rcx, %rdi
+; X64-NEXT:    shrq $48, %rdi
+; X64-NEXT:    movaps %xmm0, {{[0-9]+}}(%rsp)
+; X64-NEXT:    movq {{[0-9]+}}(%rsp), %rsi
+; X64-NEXT:    movabsq $9223090561878065152, %rax # imm = 0x7FFF000000000000
+; X64-NEXT:    andq %rsi, %rax
+; X64-NEXT:    testq %rdi, %rdi
+; X64-NEXT:    cmovneq %rcx, %rax
+; X64-NEXT:    shrq $48, %rax
+; X64-NEXT:    testq %rdi, %rdi
+; X64-NEXT:    jne .LBB14_1
+; X64-NEXT:  # %bb.2:
+; X64-NEXT:    addl $-114, %eax
+; X64-NEXT:    movq {{[0-9]+}}(%rsp), %rdi
+; X64-NEXT:    jmp .LBB14_3
+; X64-NEXT:  .LBB14_1:
+; X64-NEXT:    movq %rdx, %rdi
+; X64-NEXT:    movq %r8, %rsi
+; X64-NEXT:  .LBB14_3:
+; X64-NEXT:    movabsq $-9223090561878065152, %r8 # imm = 0x8001000000000000
+; X64-NEXT:    addq %r8, %rcx
+; X64-NEXT:    movabsq $-9223090561878065153, %r9 # imm = 0x8000FFFFFFFFFFFF
+; X64-NEXT:    andq %rsi, %r9
+; X64-NEXT:    movabsq $4611123068473966592, %r10 # imm = 0x3FFE000000000000
+; X64-NEXT:    orq %r9, %r10
+; X64-NEXT:    addl $-16382, %eax # imm = 0xC002
+; X64-NEXT:    xorl %esi, %esi
+; X64-NEXT:    cmpq $1, %rdx
+; X64-NEXT:    sbbq %r8, %rcx
+; X64-NEXT:    movq %rdi, (%rsp)
+; X64-NEXT:    movq %r10, {{[0-9]+}}(%rsp)
+; X64-NEXT:    jb .LBB14_5
+; X64-NEXT:  # %bb.4:
+; X64-NEXT:    movaps (%rsp), %xmm1
+; X64-NEXT:  .LBB14_5:
+; X64-NEXT:    cmovbl %esi, %eax
+; X64-NEXT:    movaps %xmm1, %xmm0
+; X64-NEXT:    # kill: def $eax killed $eax killed $rax
+; X64-NEXT:    addq $72, %rsp
 ; X64-NEXT:    retq
 ;
 ; WIN32-LABEL: test_frexp_f128_i32:
@@ -608,7 +655,7 @@ define { fp128, i32 } @test_frexp_f128_i32(fp128 %a) nounwind {
 ; WIN32-NEXT:    pushl %edi
 ; WIN32-NEXT:    pushl %esi
 ; WIN32-NEXT:    andl $-16, %esp
-; WIN32-NEXT:    subl $96, %esp
+; WIN32-NEXT:    subl $80, %esp
 ; WIN32-NEXT:    movl 24(%ebp), %edx
 ; WIN32-NEXT:    movl 28(%ebp), %eax
 ; WIN32-NEXT:    movl 32(%ebp), %ecx
@@ -701,10 +748,40 @@ define { fp128, i32 } @test_frexp_f128_i32(fp128 %a) nounwind {
 define fp128 @test_frexp_f128_i32_only_use_fract(fp128 %a) nounwind {
 ; X64-LABEL: test_frexp_f128_i32_only_use_fract:
 ; X64:       # %bb.0:
-; X64-NEXT:    pushq %rax
-; X64-NEXT:    leaq {{[0-9]+}}(%rsp), %rdi
-; X64-NEXT:    callq frexpl@PLT
-; X64-NEXT:    popq %rax
+; X64-NEXT:    subq $72, %rsp
+; X64-NEXT:    movaps %xmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
+; X64-NEXT:    movaps {{.*#+}} xmm1 = [2.0769187434139310514121985316880384E+34]
+; X64-NEXT:    callq __multf3@PLT
+; X64-NEXT:    movaps {{[-0-9]+}}(%r{{[sb]}}p), %xmm1 # 16-byte Reload
+; X64-NEXT:    movaps %xmm1, {{[0-9]+}}(%rsp)
+; X64-NEXT:    movq {{[0-9]+}}(%rsp), %rax
+; X64-NEXT:    movq {{[0-9]+}}(%rsp), %rsi
+; X64-NEXT:    movabsq $9223372036854775807, %rdi # imm = 0x7FFFFFFFFFFFFFFF
+; X64-NEXT:    andq %rsi, %rdi
+; X64-NEXT:    movabsq $-9223090561878065152, %rcx # imm = 0x8001000000000000
+; X64-NEXT:    leaq (%rdi,%rcx), %rdx
+; X64-NEXT:    shrq $48, %rdi
+; X64-NEXT:    movaps %xmm0, {{[0-9]+}}(%rsp)
+; X64-NEXT:    movq %rax, %rdi
+; X64-NEXT:    jne .LBB15_2
+; X64-NEXT:  # %bb.1:
+; X64-NEXT:    movq {{[0-9]+}}(%rsp), %rdi
+; X64-NEXT:    movq {{[0-9]+}}(%rsp), %rsi
+; X64-NEXT:  .LBB15_2:
+; X64-NEXT:    movabsq $-9223090561878065153, %r8 # imm = 0x8000FFFFFFFFFFFF
+; X64-NEXT:    andq %rsi, %r8
+; X64-NEXT:    movabsq $4611123068473966592, %rsi # imm = 0x3FFE000000000000
+; X64-NEXT:    orq %r8, %rsi
+; X64-NEXT:    cmpq $1, %rax
+; X64-NEXT:    sbbq %rcx, %rdx
+; X64-NEXT:    movq %rdi, (%rsp)
+; X64-NEXT:    movq %rsi, {{[0-9]+}}(%rsp)
+; X64-NEXT:    jb .LBB15_4
+; X64-NEXT:  # %bb.3:
+; X64-NEXT:    movaps (%rsp), %xmm1
+; X64-NEXT:  .LBB15_4:
+; X64-NEXT:    movaps %xmm1, %xmm0
+; X64-NEXT:    addq $72, %rsp
 ; X64-NEXT:    retq
 ;
 ; WIN32-LABEL: test_frexp_f128_i32_only_use_fract:
@@ -715,7 +792,7 @@ define fp128 @test_frexp_f128_i32_only_use_fract(fp128 %a) nounwind {
 ; WIN32-NEXT:    pushl %edi
 ; WIN32-NEXT:    pushl %esi
 ; WIN32-NEXT:    andl $-16, %esp
-; WIN32-NEXT:    subl $96, %esp
+; WIN32-NEXT:    subl $80, %esp
 ; WIN32-NEXT:    movl 24(%ebp), %esi
 ; WIN32-NEXT:    movl 28(%ebp), %eax
 ; WIN32-NEXT:    movl 32(%ebp), %edi
@@ -789,11 +866,33 @@ define fp128 @test_frexp_f128_i32_only_use_fract(fp128 %a) nounwind {
 define i32 @test_frexp_f128_i32_only_use_exp(fp128 %a) nounwind {
 ; X64-LABEL: test_frexp_f128_i32_only_use_exp:
 ; X64:       # %bb.0:
-; X64-NEXT:    pushq %rax
-; X64-NEXT:    leaq {{[0-9]+}}(%rsp), %rdi
-; X64-NEXT:    callq frexpl@PLT
-; X64-NEXT:    movl {{[0-9]+}}(%rsp), %eax
-; X64-NEXT:    popq %rcx
+; X64-NEXT:    subq $56, %rsp
+; X64-NEXT:    movaps %xmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
+; X64-NEXT:    movaps {{.*#+}} xmm1 = [2.0769187434139310514121985316880384E+34]
+; X64-NEXT:    callq __multf3@PLT
+; X64-NEXT:    movaps {{[-0-9]+}}(%r{{[sb]}}p), %xmm1 # 16-byte Reload
+; X64-NEXT:    movaps %xmm1, (%rsp)
+; X64-NEXT:    movabsq $9223372036854775807, %rcx # imm = 0x7FFFFFFFFFFFFFFF
+; X64-NEXT:    andq {{[0-9]+}}(%rsp), %rcx
+; X64-NEXT:    movq %rcx, %rax
+; X64-NEXT:    shrq $48, %rax
+; X64-NEXT:    movaps %xmm0, {{[0-9]+}}(%rsp)
+; X64-NEXT:    movabsq $9223090561878065152, %rdx # imm = 0x7FFF000000000000
+; X64-NEXT:    andq {{[0-9]+}}(%rsp), %rdx
+; X64-NEXT:    testq %rax, %rax
+; X64-NEXT:    cmovneq %rcx, %rdx
+; X64-NEXT:    shrq $48, %rdx
+; X64-NEXT:    leal -114(%rdx), %esi
+; X64-NEXT:    testq %rax, %rax
+; X64-NEXT:    cmovnel %edx, %esi
+; X64-NEXT:    movabsq $-9223090561878065152, %rdx # imm = 0x8001000000000000
+; X64-NEXT:    addq %rdx, %rcx
+; X64-NEXT:    addl $-16382, %esi # imm = 0xC002
+; X64-NEXT:    xorl %eax, %eax
+; X64-NEXT:    cmpq $1, (%rsp)
+; X64-NEXT:    sbbq %rdx, %rcx
+; X64-NEXT:    cmovael %esi, %eax
+; X64-NEXT:    addq $56, %rsp
 ; X64-NEXT:    retq
 ;
 ; WIN32-LABEL: test_frexp_f128_i32_only_use_exp:
@@ -804,7 +903,7 @@ define i32 @test_frexp_f128_i32_only_use_exp(fp128 %a) nounwind {
 ; WIN32-NEXT:    pushl %edi
 ; WIN32-NEXT:    pushl %esi
 ; WIN32-NEXT:    andl $-16, %esp
-; WIN32-NEXT:    subl $80, %esp
+; WIN32-NEXT:    subl $64, %esp
 ; WIN32-NEXT:    movl 8(%ebp), %eax
 ; WIN32-NEXT:    movl 12(%ebp), %ebx
 ; WIN32-NEXT:    movl 16(%ebp), %edi
@@ -858,22 +957,222 @@ define i32 @test_frexp_f128_i32_only_use_exp(fp128 %a) nounwind {
   ret i32 %result.0
 }
 
-; FIXME: Widen vector result
-; define { <2 x double>, <2 x i32> } @test_frexp_v2f64_v2i32(<2 x double> %a) nounwind {
-;   %result = call { <2 x double>, <2 x i32> } @llvm.frexp.v2f64.v2i32(<2 x double> %a)
-;   ret { <2 x double>, <2 x i32> } %result
-; }
+define { <2 x double>, <2 x i32> } @test_frexp_v2f64_v2i32(<2 x double> %a) nounwind {
+; X64-LABEL: test_frexp_v2f64_v2i32:
+; X64:       # %bb.0:
+; X64-NEXT:    subq $56, %rsp
+; X64-NEXT:    movaps %xmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
+; X64-NEXT:    leaq {{[0-9]+}}(%rsp), %rdi
+; X64-NEXT:    callq frexp@PLT
+; X64-NEXT:    movaps %xmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
+; X64-NEXT:    movaps {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Reload
+; X64-NEXT:    movhlps {{.*#+}} xmm0 = xmm0[1,1]
+; X64-NEXT:    leaq {{[0-9]+}}(%rsp), %rdi
+; X64-NEXT:    callq frexp@PLT
+; X64-NEXT:    movaps {{[-0-9]+}}(%r{{[sb]}}p), %xmm2 # 16-byte Reload
+; X64-NEXT:    movlhps {{.*#+}} xmm2 = xmm2[0],xmm0[0]
+; X64-NEXT:    movss {{.*#+}} xmm1 = mem[0],zero,zero,zero
+; X64-NEXT:    movss {{.*#+}} xmm0 = mem[0],zero,zero,zero
+; X64-NEXT:    unpcklps {{.*#+}} xmm1 = xmm1[0],xmm0[0],xmm1[1],xmm0[1]
+; X64-NEXT:    movaps %xmm2, %xmm0
+; X64-NEXT:    addq $56, %rsp
+; X64-NEXT:    retq
+;
+; WIN32-LABEL: test_frexp_v2f64_v2i32:
+; WIN32:       # %bb.0:
+; WIN32-NEXT:    subl $36, %esp
+; WIN32-NEXT:    fldl {{[0-9]+}}(%esp)
+; WIN32-NEXT:    fstpl {{[-0-9]+}}(%e{{[sb]}}p) # 8-byte Folded Spill
+; WIN32-NEXT:    fldl {{[0-9]+}}(%esp)
+; WIN32-NEXT:    leal {{[0-9]+}}(%esp), %eax
+; WIN32-NEXT:    movl %eax, {{[0-9]+}}(%esp)
+; WIN32-NEXT:    fstpl (%esp)
+; WIN32-NEXT:    calll _frexp
+; WIN32-NEXT:    fstpl {{[-0-9]+}}(%e{{[sb]}}p) # 8-byte Folded Spill
+; WIN32-NEXT:    leal {{[0-9]+}}(%esp), %eax
+; WIN32-NEXT:    movl %eax, {{[0-9]+}}(%esp)
+; WIN32-NEXT:    fldl {{[-0-9]+}}(%e{{[sb]}}p) # 8-byte Folded Reload
+; WIN32-NEXT:    fstpl (%esp)
+; WIN32-NEXT:    calll _frexp
+; WIN32-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; WIN32-NEXT:    movl {{[0-9]+}}(%esp), %edx
+; WIN32-NEXT:    fldl {{[-0-9]+}}(%e{{[sb]}}p) # 8-byte Folded Reload
+; WIN32-NEXT:    addl $36, %esp
+; WIN32-NEXT:    retl
+  %result = call { <2 x double>, <2 x i32> } @llvm.frexp.v2f64.v2i32(<2 x double> %a)
+  ret { <2 x double>, <2 x i32> } %result
+}
 
-; define <2 x double> @test_frexp_v2f64_v2i32_only_use_fract(<2 x double> %a) nounwind {
-;   %result = call { <2 x double>, <2 x i32> } @llvm.frexp.v2f64.v2i32(<2 x double> %a)
-;   %result.0 = extractvalue { <2 x double>, <2 x i32> } %result, 0
-;   ret <2 x double> %result.0
-; }
+define <2 x double> @test_frexp_v2f64_v2i32_only_use_fract(<2 x double> %a) nounwind {
+; X64-LABEL: test_frexp_v2f64_v2i32_only_use_fract:
+; X64:       # %bb.0:
+; X64-NEXT:    subq $56, %rsp
+; X64-NEXT:    movaps %xmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
+; X64-NEXT:    leaq {{[0-9]+}}(%rsp), %rdi
+; X64-NEXT:    callq frexp@PLT
+; X64-NEXT:    movaps %xmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
+; X64-NEXT:    movaps {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Reload
+; X64-NEXT:    movhlps {{.*#+}} xmm0 = xmm0[1,1]
+; X64-NEXT:    leaq {{[0-9]+}}(%rsp), %rdi
+; X64-NEXT:    callq frexp@PLT
+; X64-NEXT:    movaps {{[-0-9]+}}(%r{{[sb]}}p), %xmm1 # 16-byte Reload
+; X64-NEXT:    movlhps {{.*#+}} xmm1 = xmm1[0],xmm0[0]
+; X64-NEXT:    movaps %xmm1, %xmm0
+; X64-NEXT:    addq $56, %rsp
+; X64-NEXT:    retq
+;
+; WIN32-LABEL: test_frexp_v2f64_v2i32_only_use_fract:
+; WIN32:       # %bb.0:
+; WIN32-NEXT:    subl $36, %esp
+; WIN32-NEXT:    fldl {{[0-9]+}}(%esp)
+; WIN32-NEXT:    fstpl {{[-0-9]+}}(%e{{[sb]}}p) # 8-byte Folded Spill
+; WIN32-NEXT:    fldl {{[0-9]+}}(%esp)
+; WIN32-NEXT:    leal {{[0-9]+}}(%esp), %eax
+; WIN32-NEXT:    movl %eax, {{[0-9]+}}(%esp)
+; WIN32-NEXT:    fstpl (%esp)
+; WIN32-NEXT:    calll _frexp
+; WIN32-NEXT:    fstpl {{[-0-9]+}}(%e{{[sb]}}p) # 8-byte Folded Spill
+; WIN32-NEXT:    leal {{[0-9]+}}(%esp), %eax
+; WIN32-NEXT:    movl %eax, {{[0-9]+}}(%esp)
+; WIN32-NEXT:    fldl {{[-0-9]+}}(%e{{[sb]}}p) # 8-byte Folded Reload
+; WIN32-NEXT:    fstpl (%esp)
+; WIN32-NEXT:    calll _frexp
+; WIN32-NEXT:    fldl {{[-0-9]+}}(%e{{[sb]}}p) # 8-byte Folded Reload
+; WIN32-NEXT:    fxch %st(1)
+; WIN32-NEXT:    addl $36, %esp
+; WIN32-NEXT:    retl
+  %result = call { <2 x double>, <2 x i32> } @llvm.frexp.v2f64.v2i32(<2 x double> %a)
+  %result.0 = extractvalue { <2 x double>, <2 x i32> } %result, 0
+  ret <2 x double> %result.0
+}
 
-; define <2 x i32> @test_frexp_v2f64_v2i32_only_use_exp(<2 x double> %a) nounwind {
-;   %result = call { <2 x double>, <2 x i32> } @llvm.frexp.v2f64.v2i32(<2 x double> %a)
-;   %result.1 = extractvalue { <2 x double>, <2 x i32> } %result, 1
-;   ret <2 x i32> %result.1
-; }
+define <2 x i32> @test_frexp_v2f64_v2i32_only_use_exp(<2 x double> %a) nounwind {
+; X64-LABEL: test_frexp_v2f64_v2i32_only_use_exp:
+; X64:       # %bb.0:
+; X64-NEXT:    subq $40, %rsp
+; X64-NEXT:    movaps %xmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
+; X64-NEXT:    leaq {{[0-9]+}}(%rsp), %rdi
+; X64-NEXT:    callq frexp@PLT
+; X64-NEXT:    movaps {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Reload
+; X64-NEXT:    movhlps {{.*#+}} xmm0 = xmm0[1,1]
+; X64-NEXT:    leaq {{[0-9]+}}(%rsp), %rdi
+; X64-NEXT:    callq frexp@PLT
+; X64-NEXT:    movss {{.*#+}} xmm0 = mem[0],zero,zero,zero
+; X64-NEXT:    movss {{.*#+}} xmm1 = mem[0],zero,zero,zero
+; X64-NEXT:    unpcklps {{.*#+}} xmm0 = xmm0[0],xmm1[0],xmm0[1],xmm1[1]
+; X64-NEXT:    addq $40, %rsp
+; X64-NEXT:    retq
+;
+; WIN32-LABEL: test_frexp_v2f64_v2i32_only_use_exp:
+; WIN32:       # %bb.0:
+; WIN32-NEXT:    subl $28, %esp
+; WIN32-NEXT:    fldl {{[0-9]+}}(%esp)
+; WIN32-NEXT:    fstpl {{[-0-9]+}}(%e{{[sb]}}p) # 8-byte Folded Spill
+; WIN32-NEXT:    fldl {{[0-9]+}}(%esp)
+; WIN32-NEXT:    leal {{[0-9]+}}(%esp), %eax
+; WIN32-NEXT:    movl %eax, {{[0-9]+}}(%esp)
+; WIN32-NEXT:    fstpl (%esp)
+; WIN32-NEXT:    calll _frexp
+; WIN32-NEXT:    fstp %st(0)
+; WIN32-NEXT:    leal {{[0-9]+}}(%esp), %eax
+; WIN32-NEXT:    movl %eax, {{[0-9]+}}(%esp)
+; WIN32-NEXT:    fldl {{[-0-9]+}}(%e{{[sb]}}p) # 8-byte Folded Reload
+; WIN32-NEXT:    fstpl (%esp)
+; WIN32-NEXT:    calll _frexp
+; WIN32-NEXT:    fstp %st(0)
+; WIN32-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; WIN32-NEXT:    movl {{[0-9]+}}(%esp), %edx
+; WIN32-NEXT:    addl $28, %esp
+; WIN32-NEXT:    retl
+  %result = call { <2 x double>, <2 x i32> } @llvm.frexp.v2f64.v2i32(<2 x double> %a)
+  %result.1 = extractvalue { <2 x double>, <2 x i32> } %result, 1
+  ret <2 x i32> %result.1
+}
+
+define { <4 x double>, <4 x i32> } @test_frexp_v4f64_v4i32(<4 x double> %a) nounwind {
+; X64-LABEL: test_frexp_v4f64_v4i32:
+; X64:       # %bb.0:
+; X64-NEXT:    subq $72, %rsp
+; X64-NEXT:    movaps %xmm1, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
+; X64-NEXT:    movaps %xmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
+; X64-NEXT:    leaq {{[0-9]+}}(%rsp), %rdi
+; X64-NEXT:    callq frexp@PLT
+; X64-NEXT:    movaps %xmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
+; X64-NEXT:    movaps {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Reload
+; X64-NEXT:    movhlps {{.*#+}} xmm0 = xmm0[1,1]
+; X64-NEXT:    movq %rsp, %rdi
+; X64-NEXT:    callq frexp@PLT
+; X64-NEXT:    movaps {{[-0-9]+}}(%r{{[sb]}}p), %xmm1 # 16-byte Reload
+; X64-NEXT:    movlhps {{.*#+}} xmm1 = xmm1[0],xmm0[0]
+; X64-NEXT:    movaps %xmm1, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
+; X64-NEXT:    leaq {{[0-9]+}}(%rsp), %rdi
+; X64-NEXT:    movaps {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Reload
+; X64-NEXT:    callq frexp@PLT
+; X64-NEXT:    movaps %xmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
+; X64-NEXT:    movaps {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Reload
+; X64-NEXT:    movhlps {{.*#+}} xmm0 = xmm0[1,1]
+; X64-NEXT:    leaq {{[0-9]+}}(%rsp), %rdi
+; X64-NEXT:    callq frexp@PLT
+; X64-NEXT:    movaps {{[-0-9]+}}(%r{{[sb]}}p), %xmm1 # 16-byte Reload
+; X64-NEXT:    movlhps {{.*#+}} xmm1 = xmm1[0],xmm0[0]
+; X64-NEXT:    movss {{.*#+}} xmm0 = mem[0],zero,zero,zero
+; X64-NEXT:    movss {{.*#+}} xmm3 = mem[0],zero,zero,zero
+; X64-NEXT:    movlhps {{.*#+}} xmm3 = xmm3[0],xmm0[0]
+; X64-NEXT:    movss {{.*#+}} xmm2 = mem[0],zero,zero,zero
+; X64-NEXT:    movss {{.*#+}} xmm0 = mem[0],zero,zero,zero
+; X64-NEXT:    unpcklps {{.*#+}} xmm2 = xmm2[0],xmm0[0],xmm2[1],xmm0[1]
+; X64-NEXT:    shufps {{.*#+}} xmm2 = xmm2[0,1],xmm3[2,0]
+; X64-NEXT:    movaps {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Reload
+; X64-NEXT:    addq $72, %rsp
+; X64-NEXT:    retq
+;
+; WIN32-LABEL: test_frexp_v4f64_v4i32:
+; WIN32:       # %bb.0:
+; WIN32-NEXT:    pushl %esi
+; WIN32-NEXT:    subl $44, %esp
+; WIN32-NEXT:    movl {{[0-9]+}}(%esp), %esi
+; WIN32-NEXT:    fldl {{[0-9]+}}(%esp)
+; WIN32-NEXT:    fstpl {{[-0-9]+}}(%e{{[sb]}}p) # 8-byte Folded Spill
+; WIN32-NEXT:    fldl {{[0-9]+}}(%esp)
+; WIN32-NEXT:    fstpl {{[-0-9]+}}(%e{{[sb]}}p) # 8-byte Folded Spill
+; WIN32-NEXT:    fldl {{[0-9]+}}(%esp)
+; WIN32-NEXT:    fstpl {{[-0-9]+}}(%e{{[sb]}}p) # 8-byte Folded Spill
+; WIN32-NEXT:    fldl {{[0-9]+}}(%esp)
+; WIN32-NEXT:    leal 32(%esi), %eax
+; WIN32-NEXT:    movl %eax, {{[0-9]+}}(%esp)
+; WIN32-NEXT:    fstpl (%esp)
+; WIN32-NEXT:    calll _frexp
+; WIN32-NEXT:    fstpl {{[-0-9]+}}(%e{{[sb]}}p) # 8-byte Folded Spill
+; WIN32-NEXT:    leal 36(%esi), %eax
+; WIN32-NEXT:    movl %eax, {{[0-9]+}}(%esp)
+; WIN32-NEXT:    fldl {{[-0-9]+}}(%e{{[sb]}}p) # 8-byte Folded Reload
+; WIN32-NEXT:    fstpl (%esp)
+; WIN32-NEXT:    calll _frexp
+; WIN32-NEXT:    fstpl {{[-0-9]+}}(%e{{[sb]}}p) # 8-byte Folded Spill
+; WIN32-NEXT:    leal 40(%esi), %eax
+; WIN32-NEXT:    movl %eax, {{[0-9]+}}(%esp)
+; WIN32-NEXT:    fldl {{[-0-9]+}}(%e{{[sb]}}p) # 8-byte Folded Reload
+; WIN32-NEXT:    fstpl (%esp)
+; WIN32-NEXT:    calll _frexp
+; WIN32-NEXT:    fstpl {{[-0-9]+}}(%e{{[sb]}}p) # 8-byte Folded Spill
+; WIN32-NEXT:    leal 44(%esi), %eax
+; WIN32-NEXT:    movl %eax, {{[0-9]+}}(%esp)
+; WIN32-NEXT:    fldl {{[-0-9]+}}(%e{{[sb]}}p) # 8-byte Folded Reload
+; WIN32-NEXT:    fstpl (%esp)
+; WIN32-NEXT:    calll _frexp
+; WIN32-NEXT:    fstpl 24(%esi)
+; WIN32-NEXT:    fldl {{[-0-9]+}}(%e{{[sb]}}p) # 8-byte Folded Reload
+; WIN32-NEXT:    fstpl 16(%esi)
+; WIN32-NEXT:    fldl {{[-0-9]+}}(%e{{[sb]}}p) # 8-byte Folded Reload
+; WIN32-NEXT:    fstpl 8(%esi)
+; WIN32-NEXT:    fldl {{[-0-9]+}}(%e{{[sb]}}p) # 8-byte Folded Reload
+; WIN32-NEXT:    fstpl (%esi)
+; WIN32-NEXT:    movl %esi, %eax
+; WIN32-NEXT:    addl $44, %esp
+; WIN32-NEXT:    popl %esi
+; WIN32-NEXT:    retl
+  %result = call { <4 x double>, <4 x i32> } @llvm.frexp.v4f64.v4i32(<4 x double> %a)
+  ret { <4 x double>, <4 x i32> } %result
+}
 
 attributes #0 = { nocallback nofree nosync nounwind speculatable willreturn memory(none) }

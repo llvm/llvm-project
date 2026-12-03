@@ -7,9 +7,6 @@
 
 #include <x86intrin.h>
 
-// CIR-LABEL: @__rdpmc
-// CIR: cir.call_llvm_intrinsic "x86.rdpmc" %{{.*}} : (!s32i) -> !u64i
-
 unsigned long long test_rdpmc(int a) {
     // CIR-LABEL: test_rdpmc
     // CIR: cir.call @__rdpmc
@@ -17,15 +14,17 @@ unsigned long long test_rdpmc(int a) {
     // CIR: cir.return %{{.*}} : !u64i
     
     // LLVM-LABEL: @test_rdpmc
-    // LLVM: call i64 @llvm.x86.rdpmc
-    // LLVM: store i64 %{{.*}}, ptr %{{.*}}, align 8
-    // LLVM: ret i64 %{{.*}}
+    // LLVM: %[[RDPMC:.*]] = call i64 @llvm.x86.rdpmc
+    // LLVM: ret i64 %[[RDPMC]]
 
     // OGCG-LABEL: @test_rdpmc
     // OGCG: call i64 @llvm.x86.rdpmc
     // OGCG: ret i64 %{{.*}}
     return _rdpmc(a);
 }
+
+// CIR-LABEL: cir.func{{.*}} @__rdpmc(
+// CIR: cir.call_llvm_intrinsic "x86.rdpmc" %{{.*}} : (!s32i) -> !u64i
 
 unsigned long long test_rdtsc(void) {
   // CIR-LABEL: @test_rdtsc

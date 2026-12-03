@@ -18,9 +18,6 @@
 #include "llvm/DebugInfo/PDB/Native/FormatUtil.h"
 #include "llvm/DebugInfo/PDB/Native/InputFile.h"
 #include "llvm/DebugInfo/PDB/Native/LinePrinter.h"
-#include "llvm/DebugInfo/PDB/Native/NativeSession.h"
-#include "llvm/DebugInfo/PDB/Native/PDBFile.h"
-#include "llvm/DebugInfo/PDB/Native/PDBStringTable.h"
 #include "llvm/Object/COFF.h"
 #include "llvm/Support/FormatVariadic.h"
 
@@ -136,6 +133,17 @@ static std::string formatFrameProcedureOptions(uint32_t IndentLevel,
   PUSH_FLAG(FrameProcedureOptions, GuardCfg, FPO, "guard cfg");
   PUSH_FLAG(FrameProcedureOptions, GuardCfw, FPO, "guard cfw");
   return typesetItemList(Opts, 4, IndentLevel, " | ");
+}
+
+static std::string formatCoroutineKind(CoroutineKind Kind) {
+  switch (Kind) {
+    RETURN_CASE(CoroutineKind, None, "none");
+    RETURN_CASE(CoroutineKind, Primary, "primary");
+    RETURN_CASE(CoroutineKind, Init, "init");
+    RETURN_CASE(CoroutineKind, Resume, "resume");
+    RETURN_CASE(CoroutineKind, Destroy, "destroy");
+  }
+  return formatUnknownEnum(Kind);
 }
 
 static std::string formatPublicSymFlags(uint32_t IndentLevel,
@@ -377,6 +385,14 @@ static std::string formatJumpTableEntrySize(JumpTableEntrySize EntrySize) {
     RETURN_CASE(JumpTableEntrySize, Int16ShiftLeft, "int16shl");
   }
   return formatUnknownEnum(EntrySize);
+}
+
+static std::string formatAssociationKind(AssociationKind Kind) {
+  switch (Kind) {
+    RETURN_CASE(AssociationKind, None, "none");
+    RETURN_CASE(AssociationKind, Coroutine, "coroutine");
+  }
+  return formatUnknownEnum(Kind);
 }
 
 Error MinimalSymbolDumper::visitSymbolBegin(codeview::CVSymbol &Record) {
@@ -719,6 +735,10 @@ Error MinimalSymbolDumper::visitKnownRecord(CVSymbol &CVR, FrameProcSym &FP) {
       formatRegisterId(FP.getParamFramePtrReg(CompilationCPU), CompilationCPU));
   P.formatLine("flags = {0}",
                formatFrameProcedureOptions(P.getIndentLevel() + 9, FP.Flags));
+  if (FP.getCoroutineKind() != CoroutineKind::None) {
+    P.format(", coroutine kind = {0}",
+             formatCoroutineKind(FP.getCoroutineKind()));
+  }
   return Error::success();
 }
 
@@ -995,5 +1015,13 @@ Error MinimalSymbolDumper::visitKnownRecord(CVSymbol &CVR,
   AutoIndent Indent(P, 7);
   P.formatLine("function = {0}, name = {1}", typeIndex(JumpTable.Function),
                JumpTable.Name);
+  return Error::success();
+}
+
+Error MinimalSymbolDumper::visitKnownRecord(CVSymbol &CVR,
+                                            AssociationSym &Assoc) {
+  AutoIndent Indent(P, 7);
+  P.formatLine("kind = {0}, addr = {1}", formatAssociationKind(Assoc.AssocKind),
+               formatSegmentOffset(Assoc.Segment, Assoc.CodeOffset));
   return Error::success();
 }

@@ -7,32 +7,32 @@
 //===----------------------------------------------------------------------===//
 
 #include "SystemZMCAsmInfo.h"
+#include "llvm/ADT/Enum.h"
 #include "llvm/MC/MCContext.h"
 #include "llvm/MC/MCExpr.h"
 #include "llvm/MC/MCValue.h"
 
 using namespace llvm;
 
-const MCAsmInfo::AtSpecifier atSpecifiers[] = {
-    {SystemZ::S_DTPOFF, "DTPOFF"}, {SystemZ::S_GOT, "GOT"},
-    {SystemZ::S_GOTENT, "GOTENT"}, {SystemZ::S_INDNTPOFF, "INDNTPOFF"},
-    {SystemZ::S_NTPOFF, "NTPOFF"}, {SystemZ::S_PLT, "PLT"},
-    {SystemZ::S_TLSGD, "TLSGD"},   {SystemZ::S_TLSLD, "TLSLD"},
-    {SystemZ::S_TLSLDM, "TLSLDM"},
+constexpr EnumStringDef<MCAsmInfo::AtSpecifierKind> AtSpecifierDefs[] = {
+    {{"DTPOFF"}, SystemZ::S_DTPOFF}, {{"GOT"}, SystemZ::S_GOT},
+    {{"GOTENT"}, SystemZ::S_GOTENT}, {{"INDNTPOFF"}, SystemZ::S_INDNTPOFF},
+    {{"NTPOFF"}, SystemZ::S_NTPOFF}, {{"PLT"}, SystemZ::S_PLT},
+    {{"TLSGD"}, SystemZ::S_TLSGD},   {{"TLSLD"}, SystemZ::S_TLSLD},
+    {{"TLSLDM"}, SystemZ::S_TLSLDM},
 };
+constexpr auto atSpecifiers = BUILD_ENUM_STRINGS(AtSpecifierDefs);
 
 SystemZMCAsmInfoELF::SystemZMCAsmInfoELF(const Triple &TT,
                                          const MCTargetOptions &Options)
-    : MCAsmInfoELF(Options) {
+    : MCAsmInfoELF(TT, Options) {
   AssemblerDialect = AD_GNU;
   CalleeSaveStackSlotSize = 8;
   CodePointerSize = 8;
   Data64bitsDirective = "\t.quad\t";
-  ExceptionsType = ExceptionHandling::DwarfCFI;
   IsLittleEndian = false;
   MaxInstLength = 6;
   SupportsDebugInformation = true;
-  UsesELFSectionDirectiveForBSS = true;
   ZeroDirective = "\t.space\t";
 
   initializeAtSpecifiers(atSpecifiers);
@@ -50,46 +50,41 @@ SystemZMCAsmInfoGOFF::SystemZMCAsmInfoGOFF(const Triple &TT,
   CodePointerSize = 8;
   CommentString = "*";
   UsesSetToEquateSymbol = true;
-  ExceptionsType = ExceptionHandling::ZOS;
   IsHLASM = true;
   IsLittleEndian = false;
   MaxInstLength = 6;
   SupportsDebugInformation = true;
+  DwarfSectionOffSpecifierExpr = SystemZ::S_QCon;
 
   initializeAtSpecifiers(atSpecifiers);
-}
 
-bool SystemZMCAsmInfoGOFF::isAcceptableChar(char C) const {
-  return MCAsmInfo::isAcceptableChar(C) || C == '#';
-}
-
-void SystemZMCAsmInfoGOFF::printSpecifierExpr(
-    raw_ostream &OS, const MCSpecifierExpr &Expr) const {
-  switch (Expr.getSpecifier()) {
-  case SystemZ::S_None:
-    OS << "AD";
-    break;
-  case SystemZ::S_QCon:
-    OS << "QD";
-    break;
-  case SystemZ::S_RCon:
-    OS << "RD";
-    break;
-  case SystemZ::S_VCon:
-    OS << "VD";
-    break;
-  default:
-    llvm_unreachable("Invalid kind");
-  }
-  OS << '(';
-  printExpr(OS, *Expr.getSubExpr());
-  OS << ')';
-}
-
-bool SystemZMCAsmInfoGOFF::evaluateAsRelocatableImpl(
-    const MCSpecifierExpr &Expr, MCValue &Res, const MCAssembler *Asm) const {
-  if (!Expr.getSubExpr()->evaluateAsRelocatable(Res, Asm))
-    return false;
-  Res.setSpecifier(Expr.getSpecifier());
-  return true;
+  SpecifierExprPrintFn = [](const MCAsmInfo &MAI, raw_ostream &OS,
+                            const MCSpecifierExpr &Expr) {
+    switch (Expr.getSpecifier()) {
+    case SystemZ::S_None:
+      OS << "AD";
+      break;
+    case SystemZ::S_QCon:
+      OS << "QD";
+      break;
+    case SystemZ::S_RCon:
+      OS << "RD";
+      break;
+    case SystemZ::S_VCon:
+      OS << "VD";
+      break;
+    default:
+      llvm_unreachable("Invalid kind");
+    }
+    OS << '(';
+    MAI.printExpr(OS, *Expr.getSubExpr());
+    OS << ')';
+  };
+  SpecifierExprEvaluateFn = [](const MCSpecifierExpr &Expr, MCValue &Res,
+                               const MCAssembler *Asm) {
+    if (!Expr.getSubExpr()->evaluateAsRelocatable(Res, Asm))
+      return false;
+    Res.setSpecifier(Expr.getSpecifier());
+    return true;
+  };
 }

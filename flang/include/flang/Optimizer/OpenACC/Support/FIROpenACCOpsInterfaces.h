@@ -58,6 +58,20 @@ struct PartialEntityAccessModel<hlfir::DeclareOp>
   bool isCompleteView(mlir::Operation *op) const;
 };
 
+/// fir.store writes its value operand through its memory operand.
+struct StoreLikeModel
+    : public mlir::acc::StoreLikeOpInterface::ExternalModel<StoreLikeModel,
+                                                            fir::StoreOp> {
+  void
+  getStoredValues(mlir::Operation *op,
+                  llvm::SmallVectorImpl<mlir::acc::StoredValue> &stored) const {
+    auto store = mlir::cast<fir::StoreOp>(op);
+    stored.push_back(
+        {{mlir::acc::StoredSourceKind::Operand, &store.getValueMutable(), {}},
+         {mlir::acc::StoreLocation{&store.getMemrefMutable()}}});
+  }
+};
+
 struct AddressOfGlobalModel
     : public mlir::acc::AddressOfGlobalOpInterface::ExternalModel<
           AddressOfGlobalModel, fir::AddrOfOp> {
@@ -68,8 +82,12 @@ struct GlobalVariableModel
     : public mlir::acc::GlobalVariableOpInterface::ExternalModel<
           GlobalVariableModel, fir::GlobalOp> {
   bool isConstant(mlir::Operation *op) const;
+  bool hasInitializer(mlir::Operation *op) const;
   mlir::Region *getInitRegion(mlir::Operation *op) const;
-  bool isDeviceData(mlir::Operation *op) const;
+  bool isDeviceAccessible(mlir::Operation *op) const;
+  bool isInDeviceMemory(mlir::Operation *op) const;
+  bool isCompilerGenerated(mlir::Operation *op) const;
+  bool hasLocalLinkage(mlir::Operation *op) const;
 };
 
 template <typename Op>

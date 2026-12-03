@@ -398,13 +398,35 @@ bool ContinuationIndenter::canBreak(const LineState &State) {
   if (Current.isMemberAccess() && CurrentState.ContainsUnwrappedBuilder)
     return false;
 
-  // Don't create a 'hanging' indent if there are multiple blocks in a single
-  // statement and we are aligning lambda blocks to their signatures.
+  // Force a lambda onto a new line so that we don't create a 'hanging' indent
+  // if there are multiple blocks in a single statement and we are aligning
+  // lambda blocks to their signatures.
   if (Previous.is(tok::l_brace) && State.Stack.size() > 1 &&
       State.Stack[State.Stack.size() - 2].NestedBlockInlined &&
       State.Stack[State.Stack.size() - 2].HasMultipleNestedBlocks) {
-    return Style.isCpp() &&
-           Style.LambdaBodyIndentation == FormatStyle::LBI_OuterScope;
+    if (!Style.isCpp())
+      return false;
+
+    if (Style.LambdaBodyIndentation == FormatStyle::LBI_OuterScope)
+      return true;
+
+    // Make sure to push lambdas to a new line when they are an argument with
+    // other arguments preceding them.
+    if (State.Stack[State.Stack.size() - 2].StartOfFunctionCall > 0)
+      return false;
+
+    // Only force a new line if it is not just going to create a worse hanging
+    // indent. Otherwise, based on the ContinuationIndentWidth, we could end up
+    // more indented than we would've been. To avoid odd looking breaks, make
+    // sure we save at least IndentWidth.
+    if (State.Stack.size() > 2 &&
+        State.Stack[State.Stack.size() - 3].Indent.Total +
+                Style.ContinuationIndentWidth + Style.IndentWidth <=
+            State.Stack[State.Stack.size() - 2].Indent.Total) {
+      return false;
+    }
+
+    return true;
   }
 
   // Don't break after very short return types (e.g. "void") as that is often
@@ -449,6 +471,9 @@ bool ContinuationIndenter::canBreak(const LineState &State) {
       // enabled.
       (!Style.BraceWrapping.BeforeLambdaBody ||
        Current.isNot(TT_LambdaLBrace)) &&
+      // Same for the opening brace of requires expressions.
+      (!Style.BraceWrapping.AfterRequiresExpression ||
+       Current.isNot(TT_RequiresExpressionLBrace)) &&
       CurrentState.NoLineBreakInOperand) {
     return false;
   }
@@ -472,10 +497,10 @@ bool ContinuationIndenter::mustBreak(const LineState &State) {
   const FormatToken &Current = *State.NextToken;
   const FormatToken &Previous = *Current.Previous;
   const auto &CurrentState = State.Stack.back();
-  if (Style.BraceWrapping.BeforeLambdaBody && Current.CanBreakBefore &&
-      Current.is(TT_LambdaLBrace) && Previous.isNot(TT_LineComment)) {
-    auto LambdaBodyLength = getLengthToMatchingParen(Current, State.Stack);
-    return LambdaBodyLength > getColumnLimit(State);
+  if (Style.BraceWrapping.AfterRequiresExpression && Current.CanBreakBefore &&
+      Current.is(TT_RequiresExpressionLBrace) &&
+      getLengthToMatchingParen(Current, State.Stack) > getColumnLimit(State)) {
+    return true;
   }
   if (Current.MustBreakBefore ||
       (Current.is(TT_InlineASMColon) &&
@@ -483,6 +508,12 @@ bool ContinuationIndenter::mustBreak(const LineState &State) {
         (Style.BreakBeforeInlineASMColon == FormatStyle::BBIAS_OnlyMultiline &&
          Style.ColumnLimit > 0)))) {
     return true;
+  }
+  if (Style.BraceWrapping.BeforeLambdaBody && Current.CanBreakBefore &&
+      Current.is(TT_LambdaLBrace) && Previous.isNot(TT_LineComment)) {
+    const auto LambdaBodyLength =
+        getLengthToMatchingParen(Current, State.Stack);
+    return LambdaBodyLength > getColumnLimit(State);
   }
   if (CurrentState.BreakBeforeClosingBrace &&
       (Current.closesBlockOrBlockTypeList(Style) ||
@@ -817,6 +848,13 @@ void ContinuationIndenter::addTokenOnCurrentLine(LineState &State, bool DryRun,
     if (Prev->BlockParameterCount == 0)
       return false;
 
+    // A lambda brace that must break makes the single-line strategy impossible.
+    for (const auto *Tok = &Current; Tok && Tok != Prev->MatchingParen;
+         Tok = Tok->Next) {
+      if (Tok->is(TT_LambdaLBrace) && Tok->MustBreakBefore)
+        return false;
+    }
+
     // Multiple lambdas in the same function call.
     if (Prev->BlockParameterCount > 1)
       return true;
@@ -1087,7 +1125,7 @@ void ContinuationIndenter::addTokenOnCurrentLine(LineState &State, bool DryRun,
     CurrentState.LastSpace = State.Column;
     CurrentState.NestedBlockIndent = State.Column;
   } else if (Current.isNoneOf(tok::comment, tok::caret) &&
-             ((Previous.is(tok::comma) &&
+             ((Previous.isOneOf(tok::comma, TT_TrailingCommaVaOptRParen) &&
                Previous.isNot(TT_OverloadedOperator)) ||
               (Previous.is(tok::colon) && Previous.is(TT_ObjCMethodExpr)))) {
     CurrentState.LastSpace = State.Column;
@@ -1099,7 +1137,7 @@ void ContinuationIndenter::addTokenOnCurrentLine(LineState &State, bool DryRun,
     CurrentState.LastSpace = State.Column;
   } else if (Previous.isOneOf(TT_ConditionalExpr, TT_CtorInitializerColon)) {
     CurrentState.LastSpace = State.Column;
-  } else if (Previous.is(TT_BinaryOperator) &&
+  } else if (Previous.isOneOf(TT_BinaryOperator, TT_EnumEqual) &&
              ((Previous.getPrecedence() != prec::Assignment &&
                (Previous.isNot(tok::lessless) || Previous.OperatorIndex != 0 ||
                 Previous.NextOperator)) ||
@@ -1257,7 +1295,8 @@ unsigned ContinuationIndenter::addTokenOnNewLine(LineState &State,
   }
 
   if ((PreviousNonComment &&
-       PreviousNonComment->isOneOf(tok::comma, tok::semi) &&
+       PreviousNonComment->isOneOf(tok::comma, tok::semi,
+                                   TT_TrailingCommaVaOptRParen) &&
        !CurrentState.AvoidBinPacking) ||
       Previous.is(TT_BinaryOperator)) {
     CurrentState.BreakBeforeParameter = false;
@@ -1301,8 +1340,10 @@ unsigned ContinuationIndenter::addTokenOnNewLine(LineState &State,
         !Current.MatchingParen->Children.empty()) {
       // lambdas and arrow functions are expressions, thus their r_brace is not
       // on its own line, and thus not covered by UnwrappedLineFormatter's logic
-      // about removing empty lines on closing blocks. Special case them here.
-      MaxEmptyLinesToKeep = 1;
+      // about removing empty lines on closing blocks. Special case them here
+      // with an exception if the KeepEmptyLines.AtEndOfBlock is used.
+      if (!Style.KeepEmptyLines.AtEndOfBlock)
+        MaxEmptyLinesToKeep = 1;
     }
     const unsigned Newlines =
         std::max(1u, std::min(Current.NewlinesBefore, MaxEmptyLinesToKeep));
@@ -1374,13 +1415,14 @@ unsigned ContinuationIndenter::addTokenOnNewLine(LineState &State,
   }
 
   if (PreviousNonComment &&
-      PreviousNonComment->isNoneOf(tok::comma, tok::colon, tok::semi) &&
+      PreviousNonComment->isNoneOf(tok::comma, TT_TrailingCommaVaOptRParen,
+                                   tok::colon, tok::semi) &&
       ((PreviousNonComment->isNot(TT_TemplateCloser) &&
         !PreviousNonComment->ClosesRequiresClause) ||
        Current.NestingLevel != 0) &&
       PreviousNonComment->isNoneOf(
-          TT_BinaryOperator, TT_FunctionAnnotationRParen, TT_JavaAnnotation,
-          TT_LeadingJavaAnnotation) &&
+          TT_BinaryOperator, TT_EnumEqual, TT_FunctionAnnotationRParen,
+          TT_JavaAnnotation, TT_LeadingJavaAnnotation) &&
       Current.isNot(TT_BinaryOperator) && !PreviousNonComment->opensScope() &&
       // We don't want to enforce line breaks for subsequent arguments just
       // because we have been forced to break before a lambda body.
@@ -1506,6 +1548,13 @@ ContinuationIndenter::getNewLineColumn(const LineState &State) {
                           ? CurrentState.Indent
                           : State.FirstIndent;
     return From + Style.IndentWidth;
+  }
+
+  // Align the wrapped opening brace of a requires expression with its
+  // closing brace.
+  if (Style.BraceWrapping.AfterRequiresExpression &&
+      Current.is(TT_RequiresExpressionLBrace)) {
+    return CurrentState.NestedBlockIndent;
   }
 
   if ((NextNonComment->is(tok::l_brace) && NextNonComment->is(BK_Block)) ||
@@ -1667,10 +1716,11 @@ ContinuationIndenter::getNewLineColumn(const LineState &State) {
          Current.isNot(tok::l_paren) &&
          !Current.endsSequence(TT_StartOfName, TT_AttributeMacro,
                                TT_PointerOrReference)) ||
-        PreviousNonComment->isOneOf(TT_AttributeRParen, TT_AttributeRSquare,
-                                    TT_FunctionAnnotationRParen,
-                                    TT_JavaAnnotation,
-                                    TT_LeadingJavaAnnotation))) ||
+        (PreviousNonComment->isOneOf(TT_AttributeRParen, TT_AttributeRSquare,
+                                     TT_FunctionAnnotationRParen,
+                                     TT_JavaAnnotation,
+                                     TT_LeadingJavaAnnotation) &&
+         !Current.isBinaryOperator()))) ||
       (!Style.IndentWrappedFunctionNames &&
        NextNonComment->isOneOf(tok::kw_operator, TT_FunctionDeclarationName)) ||
       (State.Line->ReturnTypeWrapped && PreviousNonComment &&
@@ -1752,7 +1802,8 @@ ContinuationIndenter::getNewLineColumn(const LineState &State) {
     return CurrentState.Indent;
   }
   if (Previous.is(tok::r_paren) &&
-      Previous.isNot(TT_TableGenDAGArgOperatorToBreak) &&
+      Previous.isNoneOf(TT_TableGenDAGArgOperatorToBreak,
+                        TT_TrailingCommaVaOptRParen) &&
       !Current.isBinaryOperator() &&
       Current.isNoneOf(tok::colon, tok::comment)) {
     return ContinuationIndent;
@@ -1777,9 +1828,37 @@ ContinuationIndenter::getNewLineColumn(const LineState &State) {
   return CurrentState.Indent;
 }
 
+// Returns true if \p Tok is the "=" of a designated initializer, e.g. in
+// ".a = ...", "[0] = ..." or ".a[0].b = ...".
+static bool isDesignatedInitializerEqual(const FormatToken &Tok) {
+  if (Tok.isNot(tok::equal))
+    return false;
+  // Only the first token of a designator is annotated, so walk back to it.
+  for (const auto *Prev = Tok.getPreviousNonComment(); Prev;
+       Prev = Prev->getPreviousNonComment()) {
+    if (Prev->is(tok::r_square)) {
+      Prev = Prev->MatchingParen;
+      if (!Prev)
+        return false;
+    }
+    if (Prev->isOneOf(TT_DesignatedInitializerPeriod,
+                      TT_DesignatedInitializerLSquare)) {
+      return true;
+    }
+    if (Prev->isNoneOf(tok::identifier, tok::period, tok::l_square))
+      return false;
+  }
+  return false;
+}
+
 static bool hasNestedBlockInlined(const FormatToken *Previous,
                                   const FormatToken &Current,
                                   const FormatStyle &Style) {
+  // The value of a designated initializer is not inlined into the enclosing
+  // braced list, which puts each designated initializer on its own line anyway.
+  // Treating it as inlined would forbid breaking the rest of that list.
+  if (isDesignatedInitializerEqual(*Previous))
+    return false;
   if (Previous->isNot(tok::l_paren))
     return true;
   if (Previous->ParameterCount > 1)
@@ -1926,6 +2005,9 @@ unsigned ContinuationIndenter::moveStateToNextToken(LineState &State,
                     !State.Stack.back().NoLineBreakInOperand;
   moveStatePastScopeOpener(State, Newline);
   moveStatePastFakeRParens(State);
+  // ')' first pops the __VA_OPT__(...) paren state, so reset here.
+  if (Current.is(TT_TrailingCommaVaOptRParen))
+    State.Stack.back().NoLineBreakInOperand = false;
 
   if (Current.is(TT_ObjCStringLiteral) && State.StartOfStringLiteral == 0)
     State.StartOfStringLiteral = State.Column + 1;
@@ -2125,7 +2207,7 @@ void ContinuationIndenter::moveStatePastScopeOpener(LineState &State,
     const auto *Prev = Tok->getPreviousNonComment();
     if (!Prev)
       return false;
-    return Prev->is(tok::comma);
+    return Prev->isOneOf(tok::comma, TT_TrailingCommaVaOptRParen);
   }(Current.MatchingParen);
 
   IndentationAndAlignment NewIndent = 0;
@@ -2157,8 +2239,18 @@ void ContinuationIndenter::moveStatePastScopeOpener(LineState &State,
     if (Current.ParameterCount > 1)
       NestedBlockIndent = std::max(NestedBlockIndent, State.Column + 1);
   } else {
-    NewIndent = IndentationAndAlignment(std::max(
-                    CurrentState.LastSpace, CurrentState.StartOfFunctionCall)) +
+    // With a break after the open bracket, the contents are indented relative
+    // to the enclosing indentation, so the column in StartOfFunctionCall does
+    // not apply to them.
+    const bool BreakAfterOpenParen = Style.AlignAfterOpenBracket &&
+                                     Style.BreakAfterOpenBracketFunction &&
+                                     Current.is(tok::l_paren);
+    unsigned EnclosingIndent = CurrentState.LastSpace;
+    if (!BreakAfterOpenParen) {
+      EnclosingIndent =
+          std::max(EnclosingIndent, CurrentState.StartOfFunctionCall);
+    }
+    NewIndent = IndentationAndAlignment(EnclosingIndent) +
                 Style.ContinuationIndentWidth;
 
     if (Style.isTableGen() && Current.is(TT_TableGenDAGArgOpenerToBreak) &&
@@ -2346,7 +2438,11 @@ void ContinuationIndenter::moveStateToNewBlock(LineState &State, bool NewLine) {
                                    State.Stack.back().LastSpace,
                                    /*AvoidBinPacking=*/true, NoLineBreak));
   State.Stack.back().NestedBlockIndent = NestedBlockIndent;
-  State.Stack.back().BreakBeforeParameter = true;
+  // Preserve the input's line breaks in short enums with no column limit
+  // instead of forcing each enumerator onto its own line.
+  State.Stack.back().BreakBeforeParameter =
+      Style.ColumnLimit != 0 || !Style.AllowShortEnumsOnASingleLine ||
+      State.NextToken->isNot(TT_EnumLBrace);
 }
 
 static unsigned getLastLineEndColumn(StringRef Text, unsigned StartColumn,
@@ -2532,7 +2628,8 @@ unsigned ContinuationIndenter::handleEndOfLine(const FormatToken &Current,
   // Compute the raw string style to use in case this is a raw string literal
   // that can be reformatted.
   auto RawStringStyle = getRawStringStyle(Current, State);
-  if (RawStringStyle && !Current.Finalized) {
+  if (RawStringStyle && !Current.Finalized &&
+      (!Current.MacroCtx || Current.MacroCtx->Role != MR_ExpandedArg)) {
     Penalty = reformatRawStringLiteral(Current, State, *RawStringStyle, DryRun,
                                        Newline);
   } else if (Current.IsMultiline && Current.isNot(TT_BlockComment)) {

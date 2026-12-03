@@ -60,8 +60,10 @@ elseif(LIBOMP_NATIVE_ARCH MATCHES "sparcv9")
   set(LIBOMP_ARCH sparcv9)
 elseif(LIBOMP_NATIVE_ARCH MATCHES "sparc")
   set(LIBOMP_ARCH sparc)
-elseif(LIBOMP_NATIVE_ARCH MATCHES "wasm")
+elseif(LIBOMP_NATIVE_ARCH MATCHES "wasm32")
   set(LIBOMP_ARCH wasm32)
+elseif(LIBOMP_NATIVE_ARCH MATCHES "wasm64")
+  set(LIBOMP_ARCH wasm64)
 else()
   # last ditch effort
   libomp_get_architecture(LIBOMP_ARCH)
@@ -86,7 +88,7 @@ if(LIBOMP_ENABLE_ARM64X)
   include(arm64x)
 endif()
 
-libomp_check_variable(LIBOMP_ARCH 32e x86_64 32 i386 arm ppc ppc64 ppc64le aarch64 aarch64_32 aarch64_a64fx arm64ec mic mips mips64 riscv64 loongarch64 ve s390x sparc sparcv9 wasm32)
+libomp_check_variable(LIBOMP_ARCH 32e x86_64 32 i386 arm ppc ppc64 ppc64le aarch64 aarch64_32 aarch64_a64fx arm64ec mic mips mips64 riscv64 loongarch64 ve s390x sparc sparcv9 wasm32 wasm64)
 
 set(LIBOMP_LIB_TYPE normal CACHE STRING
   "Performance,Profiling,Stubs library (normal/profile/stubs)")
@@ -145,10 +147,47 @@ if("${CMAKE_SYSTEM_NAME}" MATCHES "AIX")
 else()
   set(LIBOMP_LIBFLAGS "" CACHE STRING
     "Appended user specified linked libs flags. (e.g., -lm)")
-endif()
 
-if("${LIBOMP_ARCH}" STREQUAL "mips" OR "${LIBOMP_ARCH}" STREQUAL "mips64")
-  set(LIBOMP_LIBFLAGS "${LIBOMP_LIBFLAGS} -latomic")
+  if(NOT MSVC)
+    include(CheckCSourceCompiles)
+    include(CMakePushCheckState)
+
+    # Use the same kinds of operations as kmp_os.h: __sync and __atomic
+    # builtins on 8, 16, 32 and 64-bit integers.
+    set(_libomp_atomic_test "
+      int main(void) {
+        volatile unsigned char c = 0;
+        volatile unsigned short s = 0;
+        volatile unsigned int i = 0;
+        volatile unsigned long long ll = 0;
+        unsigned long long expected = 0;
+
+        __sync_fetch_and_or(&c, 1);
+        __sync_bool_compare_and_swap(&s, 0, 1);
+        __sync_fetch_and_add(&i, 1);
+        __atomic_compare_exchange_n(&ll, &expected, 2, 0,
+                                    __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+        __atomic_fetch_add(&ll, 1, __ATOMIC_SEQ_CST);
+        return (int)__atomic_load_n(&ll, __ATOMIC_ACQUIRE);
+      }")
+
+    check_c_source_compiles("${_libomp_atomic_test}"
+      LIBOMP_HAVE_ATOMICS_WITHOUT_LIB)
+
+    if(NOT LIBOMP_HAVE_ATOMICS_WITHOUT_LIB)
+      cmake_push_check_state()
+      list(APPEND CMAKE_REQUIRED_LIBRARIES atomic)
+      check_c_source_compiles("${_libomp_atomic_test}"
+        LIBOMP_HAVE_ATOMICS_WITH_LIBATOMIC)
+      cmake_pop_check_state()
+
+      if(LIBOMP_HAVE_ATOMICS_WITH_LIBATOMIC)
+        set(LIBOMP_LIBFLAGS "${LIBOMP_LIBFLAGS} -latomic")
+      else()
+        libomp_warning_say("Atomic operations do not link with or without libatomic")
+      endif()
+    endif()
+  endif()
 endif()
 
 # Should the libomp library and generated headers be copied into the original source exports/ directory
@@ -181,7 +220,8 @@ set(RISCV64 FALSE)
 set(LOONGARCH64 FALSE)
 set(VE FALSE)
 set(S390X FALSE)
-set(WASM FALSE)
+set(WASM32 FALSE)
+set(WASM64 FALSE)
 set(PPC FALSE)
 set(SPARC FALSE)
 set(SPARCV9 FALSE)
@@ -221,8 +261,10 @@ elseif("${LIBOMP_ARCH}" STREQUAL "ve") # VE architecture
     set(VE TRUE)
 elseif("${LIBOMP_ARCH}" STREQUAL "s390x") # S390x (Z) architecture
     set(S390X TRUE)
-elseif("${LIBOMP_ARCH}" STREQUAL "wasm32") # WebAssembly architecture
-    set(WASM TRUE)
+elseif("${LIBOMP_ARCH}" STREQUAL "wasm32") # WebAssembly 32 bit architecture
+    set(WASM32 TRUE)
+elseif("${LIBOMP_ARCH}" STREQUAL "wasm64") # WebAssembly 64 bit architecture
+    set(WASM64 TRUE)
 elseif("${LIBOMP_ARCH}" STREQUAL "sparc") # SPARC architecture
     set(SPARC TRUE)
 elseif("${LIBOMP_ARCH}" STREQUAL "sparcv9") # SPARC V9 architecture
@@ -336,7 +378,7 @@ set(LIBOMP_USE_CANCEL_THREADS "${LIBOMP_HAVE_PTHREAD_CANCEL}" CACHE BOOL
 set(LIBOMP_ENABLE_SHARED TRUE CACHE BOOL
   "Shared library instead of static library?")
 
-if(WASM)
+if(WASM32 OR WASM64)
   libomp_warning_say("The WebAssembly build currently only supports static libraries; forcing LIBOMP_ENABLE_SHARED to false")
   set(LIBOMP_ENABLE_SHARED FALSE)
 endif()

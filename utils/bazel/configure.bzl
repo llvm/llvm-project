@@ -46,16 +46,16 @@ def _overlay_directories(repository_ctx):
 
         # TODO: `set()` is only available in bazel 8.1.
         # Use `set()` after downstream users are on more recent versions.
-        overlay_dirs = {}
+        overlay_entries = {}
 
         # Symlink overlay files, overlay dirs will be handled in future iterations.
         for entry in overlay_root.get_child(rel_dir).readdir():
             name = entry.basename
+            overlay_entries[name] = None
             full_rel_path = rel_dir + "/" + name
 
             if entry.is_dir:
                 stack.append(full_rel_path)
-                overlay_dirs[name] = None
             else:
                 src_path = overlay_root.get_child(full_rel_path)
                 dst_path = target_root.get_child(full_rel_path)
@@ -64,8 +64,8 @@ def _overlay_directories(repository_ctx):
         # Symlink source dirs (if not themselves overlaid) and files.
         for src_entry in src_root.get_child(rel_dir).readdir():
             name = src_entry.basename
-            if name in overlay_dirs.keys():
-                # Skip: overlay has a directory with this name
+            if name in overlay_entries:
+                # Overlay files and directories take precedence.
                 continue
 
             repository_ctx.symlink(src_entry, target_root.get_child(rel_dir + "/" + name))
@@ -179,6 +179,15 @@ def _llvm_configure_impl(repository_ctx):
         filepath = "vars.bzl",
         header = "# Generated from {}\n\n".format(llvm_cmake),
         vars = vars,
+    )
+
+    # Read the source header itself so edits in a local checkout invalidate
+    # the substitution even when llvm-raw exposes the header through a symlink.
+    helper = repository_ctx.path(Label("//:llvm/include/llvm/Transforms/IPO/InstrumentorRuntimeHelper.h"))
+    repository_ctx.file(
+        "llvm/instrumentor.bzl",
+        content = "INSTRUMENTOR_RUNTIME_HELPER = {}\n".format(repr(repository_ctx.read(helper.realpath))),
+        executable = False,
     )
 
     # Create a starlark file with the requested LLVM targets.

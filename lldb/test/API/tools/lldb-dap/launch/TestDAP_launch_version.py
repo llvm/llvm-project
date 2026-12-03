@@ -1,5 +1,5 @@
-from lldbsuite.test.tools.lldb_dap.dap_types import LaunchArgs
-from lldbsuite.test.tools.lldb_dap.lldb_dap_testcase import DAPTestCaseBase
+from lldbsuite.test.tools.lldb_dap.types import LaunchArgs
+from lldbsuite.test.tools.lldb_dap import DAPTestCaseBase
 
 
 class TestDAP_launch_version(DAPTestCaseBase):
@@ -15,7 +15,7 @@ class TestDAP_launch_version(DAPTestCaseBase):
         process_event = session.launch(LaunchArgs(program=program, stopOnEntry=True))
         session.verify_stopped_on_entry(after=process_event)
 
-        version_eval_output = session.evaluate("`version", context="repl").result
+        version_eval_output = session.evaluate("`version", context="repl").body.result
         version_string = self.expect_not_none(session.capabilities().lldb_version)
 
         self.assertEqual(

@@ -4,31 +4,7 @@
 ; RUN: llc -mtriple=aarch64-windows-msvc -mattr=+sve < %s -o - | FileCheck -check-prefixes=SVE,SVEWINDOWS %s
 ; RUN: llc -mtriple=aarch64-windows-msvc < %s -o - | FileCheck -check-prefixes=WINDOWS %s
 
-define double @testExp(double %val, i32 %a) {
-; SVE-LABEL: testExp:
-; SVE:       // %bb.0: // %entry
-; SVE-NEXT:    // kill: def $w0 killed $w0 def $x0
-; SVE-NEXT:    sxtw x8, w0
-; SVE-NEXT:    ptrue p0.d
-; SVE-NEXT:    // kill: def $d0 killed $d0 def $z0
-; SVE-NEXT:    fmov d1, x8
-; SVE-NEXT:    fscale z0.d, p0/m, z0.d, z1.d
-; SVE-NEXT:    // kill: def $d0 killed $d0 killed $z0
-; SVE-NEXT:    ret
-;
-; GISEL-LABEL: testExp:
-; GISEL:       // %bb.0: // %entry
-; GISEL-NEXT:    b ldexp
-;
-; WINDOWS-LABEL: testExp:
-; WINDOWS:       // %bb.0: // %entry
-; WINDOWS-NEXT:    b ldexp
-entry:
-  %call = tail call fast double @ldexp(double %val, i32 %a)
-  ret double %call
-}
-
-declare double @ldexp(double, i32) memory(none)
+; GISEL:       warning: Instruction selection used fallback path for testExpIntrinsic_i16
 
 define double @testExpIntrinsic(double %val, i32 %a) {
 ; SVE-LABEL: testExpIntrinsic:
@@ -83,32 +59,6 @@ define double @testExpIntrinsic_i16(double %val, i16 %a) nounwind {
 entry:
   %call = tail call fast double @llvm.ldexp.f64.i16(double %val, i16 %a)
   ret double %call
-}
-
-define float @testExpf(float %val, i32 %a) {
-; SVELINUX-LABEL: testExpf:
-; SVELINUX:       // %bb.0: // %entry
-; SVELINUX-NEXT:    fmov s1, w0
-; SVELINUX-NEXT:    ptrue p0.s
-; SVELINUX-NEXT:    // kill: def $s0 killed $s0 def $z0
-; SVELINUX-NEXT:    fscale z0.s, p0/m, z0.s, z1.s
-; SVELINUX-NEXT:    // kill: def $s0 killed $s0 killed $z0
-; SVELINUX-NEXT:    ret
-;
-; GISEL-LABEL: testExpf:
-; GISEL:       // %bb.0: // %entry
-; GISEL-NEXT:    b ldexpf
-;
-; SVEWINDOWS-LABEL: testExpf:
-; SVEWINDOWS:       // %bb.0: // %entry
-; SVEWINDOWS-NEXT:    b ldexpf
-;
-; WINDOWS-LABEL: testExpf:
-; WINDOWS:       // %bb.0: // %entry
-; WINDOWS-NEXT:    b ldexpf
-entry:
-  %call = tail call fast float @ldexpf(float %val, i32 %a)
-  ret float %call
 }
 
 define float @testExpfIntrinsic(float %val, i32 %a) {
@@ -231,26 +181,6 @@ define <2 x float> @test_ldexp_v2f32_v2i32(<2 x float> %Val, <2 x i32> %Exp) {
   ret <2 x float> %result
 }
 
-declare float @ldexpf(float, i32) memory(none)
-
-define fp128 @testExpl(fp128 %val, i32 %a) {
-; SVE-LABEL: testExpl:
-; SVE:       // %bb.0: // %entry
-; SVE-NEXT:    b ldexpl
-;
-; GISEL-LABEL: testExpl:
-; GISEL:       // %bb.0: // %entry
-; GISEL-NEXT:    b ldexpl
-;
-; WINDOWS-LABEL: testExpl:
-; WINDOWS:       // %bb.0: // %entry
-; WINDOWS-NEXT:    b ldexpl
-entry:
-  %call = tail call fast fp128 @ldexpl(fp128 %val, i32 %a)
-  ret fp128 %call
-}
-
-declare fp128 @ldexpl(fp128, i32) memory(none)
 
 define half @testExpf16(half %val, i32 %a) {
 ; SVE-LABEL: testExpf16:
@@ -300,12 +230,13 @@ define bfloat @testExpbf16(bfloat %val, i32 %a) {
 ; SVE-NEXT:    // kill: def $h0 killed $h0 def $d0
 ; SVE-NEXT:    fmov s1, w0
 ; SVE-NEXT:    ptrue p0.s
+; SVE-NEXT:    mov w10, #32767 // =0x7fff
 ; SVE-NEXT:    shll v0.4s, v0.4h, #16
 ; SVE-NEXT:    fscale z0.s, p0/m, z0.s, z1.s
 ; SVE-NEXT:    fmov w8, s0
-; SVE-NEXT:    fcmp s0, s0
-; SVE-NEXT:    orr w9, w8, #0x400000
-; SVE-NEXT:    csel w8, w9, w8, vs
+; SVE-NEXT:    ubfx w9, w8, #16, #1
+; SVE-NEXT:    add w8, w8, w10
+; SVE-NEXT:    add w8, w9, w8
 ; SVE-NEXT:    lsr w8, w8, #16
 ; SVE-NEXT:    fmov s0, w8
 ; SVE-NEXT:    // kill: def $h0 killed $h0 killed $s0
@@ -322,12 +253,9 @@ define bfloat @testExpbf16(bfloat %val, i32 %a) {
 ; GISEL-NEXT:    bl ldexpf
 ; GISEL-NEXT:    fmov w9, s0
 ; GISEL-NEXT:    mov w8, #32767 // =0x7fff
-; GISEL-NEXT:    fcmp s0, #0.0
 ; GISEL-NEXT:    ubfx w10, w9, #16, #1
 ; GISEL-NEXT:    add w8, w9, w8
-; GISEL-NEXT:    orr w9, w9, #0x400000
 ; GISEL-NEXT:    add w8, w8, w10
-; GISEL-NEXT:    csel w8, w9, w8, vs
 ; GISEL-NEXT:    lsr w8, w8, #16
 ; GISEL-NEXT:    fmov s0, w8
 ; GISEL-NEXT:    // kill: def $h0 killed $h0 killed $s0
@@ -393,11 +321,11 @@ define fp128 @testExpf128(fp128 %val, i32 %a) {
 ; SVEWINDOWS-NEXT:    mov w19, w0
 ; SVEWINDOWS-NEXT:    add w20, w0, w9
 ; SVEWINDOWS-NEXT:    csel w8, w0, w8, lt
-; SVEWINDOWS-NEXT:    str q0, [sp, #48] // 16-byte Spill
 ; SVEWINDOWS-NEXT:    add w21, w8, w10
 ; SVEWINDOWS-NEXT:    adrp x8, "__xmm@7ffe0000000000000000000000000000"
 ; SVEWINDOWS-NEXT:    ldr q1, [x8, :lo12:"__xmm@7ffe0000000000000000000000000000"]
 ; SVEWINDOWS-NEXT:    str q1, [sp, #16] // 16-byte Spill
+; SVEWINDOWS-NEXT:    str q0, [sp, #48] // 16-byte Spill
 ; SVEWINDOWS-NEXT:    bl __multf3
 ; SVEWINDOWS-NEXT:    ldr q1, [sp, #16] // 16-byte Reload
 ; SVEWINDOWS-NEXT:    str q0, [sp, #32] // 16-byte Spill
@@ -405,10 +333,10 @@ define fp128 @testExpf128(fp128 %val, i32 %a) {
 ; SVEWINDOWS-NEXT:    mov w8, #32766 // =0x7ffe
 ; SVEWINDOWS-NEXT:    cmp w19, w8
 ; SVEWINDOWS-NEXT:    csel w20, w21, w20, hi
-; SVEWINDOWS-NEXT:    b.ls .LBB9_2
+; SVEWINDOWS-NEXT:    b.ls .LBB6_2
 ; SVEWINDOWS-NEXT:  // %bb.1: // %entry
 ; SVEWINDOWS-NEXT:    str q0, [sp, #32] // 16-byte Spill
-; SVEWINDOWS-NEXT:  .LBB9_2: // %entry
+; SVEWINDOWS-NEXT:  .LBB6_2: // %entry
 ; SVEWINDOWS-NEXT:    mov w8, #-48920 // =0xffff40e8
 ; SVEWINDOWS-NEXT:    mov w10, #32538 // =0x7f1a
 ; SVEWINDOWS-NEXT:    ldr q0, [sp, #48] // 16-byte Reload
@@ -427,24 +355,24 @@ define fp128 @testExpf128(fp128 %val, i32 %a) {
 ; SVEWINDOWS-NEXT:    mov w8, #-32651 // =0xffff8075
 ; SVEWINDOWS-NEXT:    cmp w19, w8
 ; SVEWINDOWS-NEXT:    csel w8, w22, w21, lo
-; SVEWINDOWS-NEXT:    b.hs .LBB9_4
+; SVEWINDOWS-NEXT:    b.hs .LBB6_4
 ; SVEWINDOWS-NEXT:  // %bb.3: // %entry
 ; SVEWINDOWS-NEXT:    str q0, [sp, #16] // 16-byte Spill
-; SVEWINDOWS-NEXT:  .LBB9_4: // %entry
+; SVEWINDOWS-NEXT:  .LBB6_4: // %entry
 ; SVEWINDOWS-NEXT:    mov w9, #-16382 // =0xffffc002
 ; SVEWINDOWS-NEXT:    cmp w19, w9
-; SVEWINDOWS-NEXT:    b.ge .LBB9_6
+; SVEWINDOWS-NEXT:    b.ge .LBB6_6
 ; SVEWINDOWS-NEXT:  // %bb.5: // %entry
 ; SVEWINDOWS-NEXT:    ldr q0, [sp, #16] // 16-byte Reload
 ; SVEWINDOWS-NEXT:    str q0, [sp, #48] // 16-byte Spill
-; SVEWINDOWS-NEXT:  .LBB9_6: // %entry
+; SVEWINDOWS-NEXT:  .LBB6_6: // %entry
 ; SVEWINDOWS-NEXT:    csel w8, w8, w19, lt
 ; SVEWINDOWS-NEXT:    cmp w19, #4, lsl #12 // =16384
-; SVEWINDOWS-NEXT:    b.lt .LBB9_8
+; SVEWINDOWS-NEXT:    b.lt .LBB6_8
 ; SVEWINDOWS-NEXT:  // %bb.7: // %entry
 ; SVEWINDOWS-NEXT:    ldr q0, [sp, #32] // 16-byte Reload
 ; SVEWINDOWS-NEXT:    str q0, [sp, #48] // 16-byte Spill
-; SVEWINDOWS-NEXT:  .LBB9_8: // %entry
+; SVEWINDOWS-NEXT:  .LBB6_8: // %entry
 ; SVEWINDOWS-NEXT:    csel w8, w20, w8, ge
 ; SVEWINDOWS-NEXT:    mov w9, #16383 // =0x3fff
 ; SVEWINDOWS-NEXT:    add w8, w8, w9
@@ -484,11 +412,11 @@ define fp128 @testExpf128(fp128 %val, i32 %a) {
 ; WINDOWS-NEXT:    mov w19, w0
 ; WINDOWS-NEXT:    add w20, w0, w9
 ; WINDOWS-NEXT:    csel w8, w0, w8, lt
-; WINDOWS-NEXT:    str q0, [sp, #48] // 16-byte Spill
 ; WINDOWS-NEXT:    add w21, w8, w10
 ; WINDOWS-NEXT:    adrp x8, "__xmm@7ffe0000000000000000000000000000"
 ; WINDOWS-NEXT:    ldr q1, [x8, :lo12:"__xmm@7ffe0000000000000000000000000000"]
 ; WINDOWS-NEXT:    str q1, [sp, #16] // 16-byte Spill
+; WINDOWS-NEXT:    str q0, [sp, #48] // 16-byte Spill
 ; WINDOWS-NEXT:    bl __multf3
 ; WINDOWS-NEXT:    ldr q1, [sp, #16] // 16-byte Reload
 ; WINDOWS-NEXT:    str q0, [sp, #32] // 16-byte Spill
@@ -496,10 +424,10 @@ define fp128 @testExpf128(fp128 %val, i32 %a) {
 ; WINDOWS-NEXT:    mov w8, #32766 // =0x7ffe
 ; WINDOWS-NEXT:    cmp w19, w8
 ; WINDOWS-NEXT:    csel w20, w21, w20, hi
-; WINDOWS-NEXT:    b.ls .LBB9_2
+; WINDOWS-NEXT:    b.ls .LBB6_2
 ; WINDOWS-NEXT:  // %bb.1: // %entry
 ; WINDOWS-NEXT:    str q0, [sp, #32] // 16-byte Spill
-; WINDOWS-NEXT:  .LBB9_2: // %entry
+; WINDOWS-NEXT:  .LBB6_2: // %entry
 ; WINDOWS-NEXT:    mov w8, #-48920 // =0xffff40e8
 ; WINDOWS-NEXT:    mov w10, #32538 // =0x7f1a
 ; WINDOWS-NEXT:    ldr q0, [sp, #48] // 16-byte Reload
@@ -518,24 +446,24 @@ define fp128 @testExpf128(fp128 %val, i32 %a) {
 ; WINDOWS-NEXT:    mov w8, #-32651 // =0xffff8075
 ; WINDOWS-NEXT:    cmp w19, w8
 ; WINDOWS-NEXT:    csel w8, w22, w21, lo
-; WINDOWS-NEXT:    b.hs .LBB9_4
+; WINDOWS-NEXT:    b.hs .LBB6_4
 ; WINDOWS-NEXT:  // %bb.3: // %entry
 ; WINDOWS-NEXT:    str q0, [sp, #16] // 16-byte Spill
-; WINDOWS-NEXT:  .LBB9_4: // %entry
+; WINDOWS-NEXT:  .LBB6_4: // %entry
 ; WINDOWS-NEXT:    mov w9, #-16382 // =0xffffc002
 ; WINDOWS-NEXT:    cmp w19, w9
-; WINDOWS-NEXT:    b.ge .LBB9_6
+; WINDOWS-NEXT:    b.ge .LBB6_6
 ; WINDOWS-NEXT:  // %bb.5: // %entry
 ; WINDOWS-NEXT:    ldr q0, [sp, #16] // 16-byte Reload
 ; WINDOWS-NEXT:    str q0, [sp, #48] // 16-byte Spill
-; WINDOWS-NEXT:  .LBB9_6: // %entry
+; WINDOWS-NEXT:  .LBB6_6: // %entry
 ; WINDOWS-NEXT:    csel w8, w8, w19, lt
 ; WINDOWS-NEXT:    cmp w19, #4, lsl #12 // =16384
-; WINDOWS-NEXT:    b.lt .LBB9_8
+; WINDOWS-NEXT:    b.lt .LBB6_8
 ; WINDOWS-NEXT:  // %bb.7: // %entry
 ; WINDOWS-NEXT:    ldr q0, [sp, #32] // 16-byte Reload
 ; WINDOWS-NEXT:    str q0, [sp, #48] // 16-byte Spill
-; WINDOWS-NEXT:  .LBB9_8: // %entry
+; WINDOWS-NEXT:  .LBB6_8: // %entry
 ; WINDOWS-NEXT:    csel w8, w20, w8, ge
 ; WINDOWS-NEXT:    mov w9, #16383 // =0x3fff
 ; WINDOWS-NEXT:    add w8, w8, w9
@@ -558,4 +486,40 @@ define fp128 @testExpf128(fp128 %val, i32 %a) {
 entry:
   %ldexp = call fp128 @llvm.ldexp.f128.i32(fp128 %val, i32 %a)
   ret fp128 %ldexp
+}
+
+; The v1f16 result is scalarized but the v1i32 exponent is widened, so the
+; exponent was never scalarized.
+define <1 x half> @test_ldexp_v1f16_v1i32(<1 x half> %val, <1 x i32> %exp) nounwind {
+; SVE-LABEL: test_ldexp_v1f16_v1i32:
+; SVE:       // %bb.0:
+; SVE-NEXT:    fcvt s0, h0
+; SVE-NEXT:    ptrue p0.s
+; SVE-NEXT:    // kill: def $d1 killed $d1 def $z1
+; SVE-NEXT:    fscale z0.s, p0/m, z0.s, z1.s
+; SVE-NEXT:    fcvt h0, s0
+; SVE-NEXT:    ret
+;
+; GISEL-LABEL: test_ldexp_v1f16_v1i32:
+; GISEL:       // %bb.0:
+; GISEL-NEXT:    str x30, [sp, #-16]! // 8-byte Folded Spill
+; GISEL-NEXT:    fcvt s0, h0
+; GISEL-NEXT:    fmov w0, s1
+; GISEL-NEXT:    bl ldexpf
+; GISEL-NEXT:    fcvt h0, s0
+; GISEL-NEXT:    ldr x30, [sp], #16 // 8-byte Folded Reload
+; GISEL-NEXT:    ret
+;
+; WINDOWS-LABEL: test_ldexp_v1f16_v1i32:
+; WINDOWS:       // %bb.0:
+; WINDOWS-NEXT:    str x30, [sp, #-16]! // 8-byte Folded Spill
+; WINDOWS-NEXT:    fcvt d0, h0
+; WINDOWS-NEXT:    // kill: def $d1 killed $d1 def $q1
+; WINDOWS-NEXT:    fmov w0, s1
+; WINDOWS-NEXT:    bl ldexp
+; WINDOWS-NEXT:    fcvt h0, d0
+; WINDOWS-NEXT:    ldr x30, [sp], #16 // 8-byte Folded Reload
+; WINDOWS-NEXT:    ret
+  %result = call <1 x half> @llvm.ldexp.v1f16.v1i32(<1 x half> %val, <1 x i32> %exp)
+  ret <1 x half> %result
 }

@@ -4,21 +4,19 @@ set(LLVM_LINK_COMPONENTS
   FrontendOpenMP
   )
 add_subdirectory(support)
-add_subdirectory(markdown)
 
 add_clang_library(clangDoc STATIC
   BitcodeReader.cpp
   BitcodeWriter.cpp
   ClangDoc.cpp
+  ClangDocExecutor.cpp
   Generators.cpp
   HTMLGenerator.cpp
   Mapper.cpp
   MDGenerator.cpp
   Representation.cpp
   Serialize.cpp
-  YAMLGenerator.cpp
   JSONGenerator.cpp
-  MDMustacheGenerator.cpp
 
   DEPENDS
   omp_gen
@@ -34,6 +32,7 @@ clang_target_link_libraries(clangDoc
   clangBasic
   clangFrontend
   clangLex
+  clangSerialization
   clangTooling
   clangToolingCore
   clangUnifiedSymbolResolution
