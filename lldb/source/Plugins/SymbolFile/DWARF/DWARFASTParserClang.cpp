@@ -62,9 +62,10 @@ using namespace lldb_private;
 using namespace lldb_private::plugin::dwarf;
 using namespace llvm::dwarf;
 
+char DWARFASTParserClang::ID;
+
 DWARFASTParserClang::DWARFASTParserClang(TypeSystemClang &ast)
-    : DWARFASTParser(Kind::DWARFASTParserClang), m_ast(ast),
-      m_die_to_decl_ctx(), m_decl_ctx_to_die() {}
+    : m_ast(ast), m_die_to_decl_ctx(), m_decl_ctx_to_die() {}
 
 DWARFASTParserClang::~DWARFASTParserClang() = default;
 
@@ -1371,6 +1372,16 @@ DWARFASTParserClang::ParseSubroutine(const DWARFDIE &die,
       GetCXXMethodCVQuals(die, object_parameter), calling_convention,
       attrs.ref_qual);
 
+  // A return or parameter type that is already being resolved further up the
+  // stack has no compiler type yet, so no function type can be built from it.
+  if (!clang_type) {
+    dwarf->GetObjectFile()->GetModule()->ReportError(
+        "[{0:x16}]: {1} '{2}' has a return or parameter type that cannot be "
+        "resolved",
+        die.GetOffset(), DW_TAG_value_to_name(tag), die.GetName());
+    return nullptr;
+  }
+
   if (attrs.name) {
     bool type_handled = false;
     if (tag == DW_TAG_subprogram || tag == DW_TAG_inlined_subroutine) {
@@ -1883,6 +1894,10 @@ TypeSP DWARFASTParserClang::ParseStructureLikeDIE(
 
   ClangASTMetadata metadata;
   metadata.SetUserID(die.GetID());
+  // Make sure the LanguageType is properly set for Rust, so that it
+  // can find the Rust data formatters.
+  if (Language::LanguageIsRust(cu_language))
+    metadata.SetLanguageType(Language::GetPrimaryLanguage(cu_language));
   if (!attrs.is_forward_declaration)
     metadata.SetIsDynamicCXXType(dwarf->ClassOrStructIsVirtual(die));
 

@@ -680,14 +680,17 @@ void RegAllocFastImpl::spill(MachineBasicBlock::iterator Before,
       LLVM_DEBUG(dbgs() << "Cloning debug info due to live out spill\n");
     }
 
-    // Rewrite unassigned dbg_values to use the stack slot.
-    // TODO We can potentially do this for list debug values as well if we know
-    // how the dbg_values are getting unassigned.
+    // Rewrite the dbg_values to use the stack slot too, whether or not they
+    // were assigned a register. They all come after the spill, so the slot
+    // holds the value wherever they are, but the register can be clobbered
+    // before the end of the block. A dbg_value left on the register would
+    // also override the one inserted above, leaving a hole in the variable's
+    // location from the clobber until the clone before the terminator.
+    // TODO We can potentially do this for list debug values as well.
     if (DBG.isNonListDebugValue()) {
       MachineOperand &MO = DBG.getDebugOperand(0);
-      if (MO.isReg() && !MO.getReg()) {
-        updateDbgValueForSpill(DBG, FI, Register());
-      }
+      if (MO.isReg())
+        updateDbgValueForSpill(DBG, FI, MO.getReg());
     }
   }
   // Now this register is spilled there is should not be any DBG_VALUE
@@ -1064,6 +1067,11 @@ void RegAllocFastImpl::allocVirtReg(MachineInstr &MI, LiveReg &LR,
       return;
     }
 
+    // A hint makes a register cheaper to take, but can't make one that can't
+    // be spilled, e.g. one that MI clobbers, available.
+    if (Cost == spillImpossible)
+      continue;
+
     if (PhysReg == Hint0 || PhysReg == Hint1)
       Cost -= spillPrefBonus;
 
@@ -1273,7 +1281,7 @@ bool RegAllocFastImpl::lowerTiedUse(MachineInstr &MI, MachineOperand &MO,
       return false;
     }
     allocVirtReg(MI, LR, Register(), false);
-    // The def phase marked DefReg used in MI, so allocVirtReg skips it.
+    // The def phase reserved DefReg, so allocVirtReg skips it.
     assert((LR.Error || !TRI->regsOverlap(LR.PhysReg, DefReg)) &&
            "copy source overlaps the tied def");
   }
@@ -1308,8 +1316,10 @@ bool RegAllocFastImpl::lowerTiedUse(MachineInstr &MI, MachineOperand &MO,
     }
   }
 
-  // The free-defs step skips tied defs, so DefReg still holds the def.
+  // The free-defs step skips tied defs, so DefReg still holds the def. Keep the
+  // remaining uses off DefReg, which the copy overwrites.
   freePhysReg(DefReg);
+  markRegUsedInInstr(DefReg);
   return true;
 }
 

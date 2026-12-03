@@ -44,7 +44,6 @@ struct LowererBase {
   Module &TheModule;
   LLVMContext &Context;
   PointerType *const Int8Ptr;
-  FunctionType *const ResumeFnType;
   ConstantPointerNull *const NullPtr;
 
   LowererBase(Module &M);
