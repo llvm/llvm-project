@@ -1543,9 +1543,9 @@ uint64_t VPtrType::getABIAlignment(const mlir::DataLayout &dataLayout,
 //  ArrayType Definitions
 //===----------------------------------------------------------------------===//
 
-mlir::LogicalResult ArrayType::verify(
-    llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
-    mlir::Type elementType, uint64_t) {
+mlir::LogicalResult
+ArrayType::verify(llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
+                  mlir::Type elementType, uint64_t) {
   if (isSizelessType(elementType))
     return emitError() << "an array cannot have sizeless element type "
                        << elementType;
