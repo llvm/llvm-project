@@ -1414,7 +1414,7 @@ void Module::PreloadSymbols() {
     return;
 
   // Load the object file symbol table and any symbols from the SymbolFile that
-  // get appended using SymbolFile::AddSymbols(...).
+  // get appended using SymbolFile::AddOrModifySymbols(...).
   if (Symtab *symtab = sym_file->GetSymtab())
     symtab->PreloadSymbols();
 
