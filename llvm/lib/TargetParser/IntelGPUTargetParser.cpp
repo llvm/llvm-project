@@ -114,6 +114,8 @@ namespace {
 struct DeviceIGCATarget {
   uint16_t Target;
   IGCAFeatureSet FeatureSet;
+
+  IGCATarget toIGCATarget() const { return IGCATarget(Target, FeatureSet); }
 };
 constexpr DeviceIGCATarget DeviceIGCATargets[] = {
 #define INTEL_GPU(NAME, KIND, MAJOR, MINOR, IGCA_TARGET, IGCA_FEATURE_SETS)    \
@@ -185,7 +187,7 @@ bool llvm::IntelGPU::IGCATarget::isKnownIGCATarget(uint32_t Packed) {
 IGCATarget llvm::IntelGPU::parseIGCATarget(StringRef MaybeTarget) {
   for (const auto &E : IGCATargetNames)
     if (MaybeTarget == E.name())
-      return IGCATarget(E.value().Target, E.value().FeatureSet);
+      return E.value().toIGCATarget();
   return IGCATarget::invalid();
 }
 
@@ -202,8 +204,8 @@ void llvm::IntelGPU::fillValidIGCATargetList(
   // Several devices share an IGCA target, so IGCATargetNames repeats names.
   // Sort and drop the repeats.
   SmallVector<IGCATarget> Targets;
-  for (const IGCATargetNameEntry &E : IGCATargetNames)
-    if (IGCATarget T(E.Target, E.FeatureSet); T.isValid())
+  for (const auto &E : IGCATargetNames)
+    if (IGCATarget T = E.value().toIGCATarget())
       Targets.push_back(T);
   llvm::sort(Targets,
              [](IGCATarget A, IGCATarget B) { return A.pack() < B.pack(); });
