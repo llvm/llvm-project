@@ -417,6 +417,9 @@ void llvm::applyProfMetadataIfEnabled(
 }
 
 void llvm::mergeSampleProfileImports(Function &Caller, const Function &Callee) {
+  if (&Caller == &Callee)
+    return;
+
   auto CalleeImports = Callee.getImportGUIDs();
   if (CalleeImports.empty())
     return;
