@@ -153,8 +153,8 @@ NVPTXTargetInfo::NVPTXTargetInfo(const llvm::Triple &Triple,
   MaxAtomicInlineWidth = HostTarget->getMaxAtomicInlineWidth();
 
   // Properties intentionally not copied from host:
-  // - LargeArrayMinWidth, LargeArrayAlign: Not visible across the
-  //   host/device boundary.
+  // - LargeArrayMinWidth, LargeArrayAlign: Keep NVPTX's own defaults.
+  //   ASTContext queries the host rule for CUDA device globals.
   // - SuitableAlign: Not visible across the host/device boundary, and may
   //   correctly be different on host/device, e.g. if host has wider vector
   //   types than device.

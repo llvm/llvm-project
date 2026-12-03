@@ -165,8 +165,16 @@ bool CompilerInstance::createTarget() {
   // created. This complexity should be lifted elsewhere.
   getTarget().adjust(getDiagnostics(), getLangOpts(), getAuxTarget());
 
-  if (auto *Aux = getAuxTarget())
+  if (auto *Aux = getAuxTarget()) {
     getTarget().setAuxTarget(Aux);
+    if (getLangOpts().CUDAIsDevice) {
+      // Device globals use the host's alignment rule, which depends on the
+      // host's language options, such as -fclang-abi-compat.
+      LangOptions HostLangOpts = getLangOpts();
+      HostLangOpts.CUDAIsDevice = false;
+      Aux->adjust(getDiagnostics(), HostLangOpts, &getTarget());
+    }
+  }
 
   return true;
 }

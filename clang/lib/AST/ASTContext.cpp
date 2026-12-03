@@ -1842,6 +1842,16 @@ const llvm::fltSemantics &ASTContext::getFloatTypeSemantics(QualType T) const {
   }
 }
 
+// In a CUDA/HIP device compilation, a global uses the host's alignment rule so
+// that host and device agree on its address alignment.
+static const TargetInfo &getAlignTargetForVar(const ASTContext &Context,
+                                              const VarDecl *VD) {
+  if (Context.getLangOpts().CUDAIsDevice && VD && VD->hasGlobalStorage())
+    if (const TargetInfo *Aux = Context.getAuxTargetInfo())
+      return *Aux;
+  return Context.getTargetInfo();
+}
+
 CharUnits ASTContext::getDeclAlign(const Decl *D, bool ForAlignof) const {
   unsigned Align = Target->getCharWidth();
 
@@ -1880,13 +1890,15 @@ CharUnits ASTContext::getDeclAlign(const Decl *D, bool ForAlignof) const {
       // Adjust alignments of declarations with array type by the
       // large-array alignment on the target.
       if (const ArrayType *arrayType = getAsArrayType(T)) {
-        unsigned MinWidth = Target->getLargeArrayMinWidth();
+        const TargetInfo &AlignTarget =
+            getAlignTargetForVar(*this, dyn_cast<VarDecl>(D));
+        unsigned MinWidth = AlignTarget.getLargeArrayMinWidth();
         if (!ForAlignof && MinWidth) {
           if (isa<VariableArrayType>(arrayType))
-            Align = std::max(Align, Target->getLargeArrayAlign());
+            Align = std::max(Align, AlignTarget.getLargeArrayAlign());
           else if (isa<ConstantArrayType>(arrayType) &&
                    MinWidth <= getTypeSize(cast<ConstantArrayType>(arrayType)))
-            Align = std::max(Align, Target->getLargeArrayAlign());
+            Align = std::max(Align, AlignTarget.getLargeArrayAlign());
         }
       }
       Align = std::max(Align, getPreferredTypeAlign(T.getTypePtr()));
@@ -2826,7 +2838,7 @@ unsigned ASTContext::getMinGlobalAlignOfVar(uint64_t Size,
   // Make the default handling as that of a non-weak definition in the
   // current translation unit.
   bool HasNonWeakDef = !VD || (VD->hasDefinition() && !VD->isWeak());
-  return getTargetInfo().getMinGlobalAlign(Size, HasNonWeakDef);
+  return getAlignTargetForVar(*this, VD).getMinGlobalAlign(Size, HasNonWeakDef);
 }
 
 CharUnits ASTContext::getOffsetOfBaseWithVBPtr(const CXXRecordDecl *RD) const {
