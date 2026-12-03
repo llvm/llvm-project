@@ -9,18 +9,18 @@ declare <4 x i16> @llvm.amdgcn.ds.read.tr16.b64.v4i16.p3(ptr addrspace(3))
 
 define amdgpu_kernel void @shared_lds_base(ptr addrspace(1) %out) {
 ; SDAG-LABEL: shared_lds_base:
-; SDAG:    v_add_u32_e32 v2, 0x10100, v4
-; SDAG:    ds_read_b64_tr_b16 v[0:1], v0
+; SDAG:    v_add_u32_e32 v2, 0x10100, v0
+; SDAG:    v_add_u32_e32 v4, 0x12200, v0
+; SDAG:    ds_read_b64_tr_b16 v[0:1], v1
 ; SDAG:    ds_read_b64_tr_b16 v[2:3], v2
-; SDAG:    v_add_u32_e32 v4, 0x12200, v4
 ; SDAG:    ds_read_b64_tr_b16 v[4:5], v4
 ;
 ; GISEL-LABEL: shared_lds_base:
-; GISEL:    v_add_u32_e32 v0, 0x10000, v4
-; GISEL:    v_add_u32_e32 v2, 0x10100, v4
-; GISEL:    ds_read_b64_tr_b16 v[0:1], v0
+; GISEL:    v_add_u32_e32 v1, 0x10000, v0
+; GISEL:    v_add_u32_e32 v2, 0x10100, v0
+; GISEL:    v_add_u32_e32 v4, 0x12200, v0
+; GISEL:    ds_read_b64_tr_b16 v[0:1], v1
 ; GISEL:    ds_read_b64_tr_b16 v[2:3], v2
-; GISEL:    v_add_u32_e32 v4, 0x12200, v4
 ; GISEL:    ds_read_b64_tr_b16 v[4:5], v4
   %id = call i32 @llvm.amdgcn.workitem.id.x()
   %lane = and i32 %id, 63
@@ -42,11 +42,11 @@ define amdgpu_kernel void @shared_lds_base(ptr addrspace(1) %out) {
 ; X + 144448.
 define amdgpu_kernel void @unaligned_anchor(ptr addrspace(1) %out) {
 ; CHECK-LABEL: unaligned_anchor:
-; CHECK:    v_add_u32_e32 v0, 0x23448, v4
-; CHECK:    v_add_u32_e32 v2, 0x23548, v4
-; CHECK:    ds_read_b64_tr_b16 v[0:1], v0
+; CHECK:    v_add_u32_e32 v1, 0x23448, v0
+; CHECK:    v_add_u32_e32 v2, 0x23548, v0
+; CHECK:    v_add_u32_e32 v4, 0x25228, v0
+; CHECK:    ds_read_b64_tr_b16 v[0:1], v1
 ; CHECK:    ds_read_b64_tr_b16 v[2:3], v2
-; CHECK:    v_add_u32_e32 v4, 0x25228, v4
 ; CHECK:    ds_read_b64_tr_b16 v[4:5], v4
   %id = call i32 @llvm.amdgcn.workitem.id.x()
   %lane = and i32 %id, 63
@@ -67,18 +67,18 @@ define amdgpu_kernel void @unaligned_anchor(ptr addrspace(1) %out) {
 ; Two buffers 8 KiB apart on one lane base fit in a single 64 KiB window.
 define amdgpu_kernel void @two_buffers(ptr addrspace(1) %out) {
 ; SDAG-LABEL: two_buffers:
-; SDAG:    v_add_u32_e32 v2, 0x21340, v0
-; SDAG:    v_add_u32_e32 v6, 0x23440, v0
+; SDAG:    v_add_u32_e32 v6, 0x21340, v0
+; SDAG:    v_add_u32_e32 v2, 0x23440, v0
 ; SDAG:    ds_read_b64_tr_b16 v[0:1], v2
 ; SDAG:    ds_read_b64_tr_b16 v[2:3], v2 offset:256
 ; SDAG:    ds_read_b64_tr_b16 v[4:5], v6
 ; SDAG:    ds_read_b64_tr_b16 v[6:7], v6 offset:256
 ;
 ; GISEL-LABEL: two_buffers:
-; GISEL:    v_add_u32_e32 v1, 0x21340, v0
-; GISEL:    v_add_u32_e32 v2, 0x21440, v0
-; GISEL:    v_add_u32_e32 v4, 0x23440, v0
-; GISEL:    v_add_u32_e32 v6, 0x23540, v0
+; GISEL:    v_add_u32_e32 v4, 0x21340, v0
+; GISEL:    v_add_u32_e32 v6, 0x21440, v0
+; GISEL:    v_add_u32_e32 v1, 0x23440, v0
+; GISEL:    v_add_u32_e32 v2, 0x23540, v0
 ; GISEL:    ds_read_b64_tr_b16 v[0:1], v1
 ; GISEL:    ds_read_b64_tr_b16 v[2:3], v2
 ; GISEL:    ds_read_b64_tr_b16 v[4:5], v4
@@ -125,11 +125,11 @@ define amdgpu_kernel void @crosses_64k(ptr addrspace(1) %out) {
 ; Offsets spanning more than 64 KiB need two windows.
 define amdgpu_kernel void @spans_over_64k(ptr addrspace(1) %out) {
 ; CHECK-LABEL: spans_over_64k:
-; CHECK:    v_add_u32_e32 v0, 0x11170, v4
-; CHECK:    v_add_u32_e32 v2, 0x222e0, v4
-; CHECK:    ds_read_b64_tr_b16 v[0:1], v0
+; CHECK:    v_add_u32_e32 v1, 0x11170, v0
+; CHECK:    v_add_u32_e32 v2, 0x222e0, v0
+; CHECK:    v_add_u32_e32 v4, 0x249f0, v0
+; CHECK:    ds_read_b64_tr_b16 v[0:1], v1
 ; CHECK:    ds_read_b64_tr_b16 v[2:3], v2
-; CHECK:    v_add_u32_e32 v4, 0x249f0, v4
 ; CHECK:    ds_read_b64_tr_b16 v[4:5], v4
   %id = call i32 @llvm.amdgcn.workitem.id.x()
   %lane = and i32 %id, 63
