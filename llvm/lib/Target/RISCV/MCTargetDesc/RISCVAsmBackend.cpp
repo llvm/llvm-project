@@ -776,8 +776,9 @@ const MCFixup *getPCRelHiFixup(const MCSpecifierExpr &Expr,
 // branch or jump is the offset from the instruction, so this is a reference to
 // `Sym + C`, which a relocation can express even when the distance to `Sym` is
 // only known at link time.
-static std::optional<MCValue> getPCRelTargetOfDotDifference(
-    const MCAssembler &Asm, const MCFragment &F, const MCFixup &Fixup) {
+static std::optional<MCValue>
+getPCRelTargetOfDotDifference(const MCAssembler &Asm, const MCFragment &F,
+                              const MCFixup &Fixup) {
   MCValue Raw;
   if (!Fixup.isPCRel() ||
       !Fixup.getValue()->evaluateAsRelocatable(Raw, nullptr) ||
