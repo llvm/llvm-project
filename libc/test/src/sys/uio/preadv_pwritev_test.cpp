@@ -78,9 +78,7 @@ TEST_F(LlvmLibcSysUioPreadvPwritevTest, InvalidFdFails) {
   using LIBC_NAMESPACE::testing::ErrnoSetterMatcher::Fails;
 
   char buf[4] = {};
-  struct iovec iov {
-    buf, sizeof(buf)
-  };
+  struct iovec iov{buf, sizeof(buf)};
   ASSERT_THAT(LIBC_NAMESPACE::preadv(-1, &iov, 1, 0),
               Fails(EBADF, ssize_t(-1)));
   ASSERT_THAT(LIBC_NAMESPACE::pwritev(-1, &iov, 1, 0),
