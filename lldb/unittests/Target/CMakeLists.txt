@@ -15,6 +15,7 @@ add_lldb_unittest(TargetTests
   RegisterTypeBuilderClangTest.cpp
   RemoteAwarePlatformTest.cpp
   ScratchTypeSystemTest.cpp
+  SectionLoadListTest.cpp
   StackFrameListTest.cpp
   StackFrameRecognizerTest.cpp
   StackIDTest.cpp
@@ -58,6 +59,5 @@ set(test_inputs
   AndroidModule.unstripped.so
   TestModule.so
   inlined-function.yaml
-  tail-call.yaml
   )
 add_unittest_inputs(TargetTests "${test_inputs}")

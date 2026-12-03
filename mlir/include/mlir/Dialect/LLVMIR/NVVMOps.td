@@ -52,7 +52,8 @@ class NVVM_PTXBuilder_Op<string mnemonic, list<Trait> extraTraits = []> :
 // Op partitions of the NVVM dialect ops, grouped by instruction category:
 //  - `Arith`: integer, floating-point, comparison and logic instructions.
 //  - `Convert`: the `cvt` data conversion instructions.
-//  - `AsyncCopy`: the asynchronous copy instructions and `tensormap.replace`.
+//  - `AsyncCopy`: the asynchronous copy instructions, `tensormap.replace` and
+//    `tensormap.query`.
 //  - `DataMovement`: the other data movement and conversion instructions.
 //  - `MBarrier`: the mbarrier instructions.
 //  - `Sync`: the other parallel synchronization and communication
@@ -570,8 +571,9 @@ def NVVM_PMEventOp : NVVM_VoidIntrinsicOp<"pmevent">,
 
 let partition = NVVM_MBarrierPartition in {
 /// mbarrier.init instruction with generic pointer type
-def NVVM_MBarrierInitOp : NVVM_PTXBuilder_Op<"mbarrier.init",
-    [NVVMRequiresSM<80>]>,
+def NVVM_MBarrierInitOp : NVVM_VoidIntrinsicOp<"mbarrier.init",
+    [DeclareOpInterfaceMethods<BasicPtxBuilderOpInterface>,
+     NVVMRequiresSM<80>]>,
   Arguments<(ins AnyTypeOf<[LLVM_PointerGeneric, LLVM_PointerShared]>:$addr,
                  I32:$count,
                  DefaultValuedAttr<ConfinedAttr<I32Attr,
@@ -605,22 +607,13 @@ def NVVM_MBarrierInitOp : NVVM_PTXBuilder_Op<"mbarrier.init",
   }];
   let assemblyFormat = "$addr `,` $count (`layout` `=` $layout^)? (`,` `predicate` `=` $predicate^)? attr-dict `:` type(operands)";
 
-  let extraClassDeclaration = [{
+  let append extraClassDeclaration = [{
     bool hasIntrinsic() { if(getPredicate()) return false; return true; }
 
     bool getAsmValues(RewriterBase &rewriter,
       llvm::SmallVectorImpl<std::pair<mlir::Value, mlir::NVVM::PTXRegisterMod>> &asmValues);
-
-    static mlir::NVVM::IDArgPair
-    getIntrinsicIDAndArgs(Operation &op, LLVM::ModuleTranslation &mt,
-                          llvm::IRBuilderBase& builder);
   }];
 
-  string llvmBuilder = [{
-    auto [id, args] = NVVM::MBarrierInitOp::getIntrinsicIDAndArgs(
-                      *op, moduleTranslation, builder);
-    createIntrinsicCall(builder, id, builder.getVoidTy(), args);
-  }];
 }
 
 def NVVM_MBarrierInvalOp : NVVM_VoidIntrinsicOp<"mbarrier.inval",
@@ -2550,7 +2543,7 @@ def NVVM_ConvertS2F6x2ToBF16x2Op : NVVM_SingleResultIntrinsicOp<"convert.s2f6x2.
 // Base class for conversions from F32x2 to FPx2 formats
 // (F16x2, BF16x2)
 class NVVM_ConvertF32x2ToFPx2OpBase<string dstFormat, string mnemonic, Type dstType> :
-  NVVM_Op<mnemonic, [Pure]>,
+  NVVM_SingleResultIntrinsicOp<mnemonic, [Pure], "$dst">,
   Results<(outs dstType:$dst)>,
   Arguments<(ins F32:$src_hi, F32:$src_lo,
                  Optional<I32>:$random_bits,
@@ -2590,19 +2583,6 @@ class NVVM_ConvertF32x2ToFPx2OpBase<string dstFormat, string mnemonic, Type dstT
   }];
 
   let hasVerifier = 1;
-  
-  let extraClassDeclaration = [{
-    static NVVM::IDArgPair
-    getIntrinsicIDAndArgs(
-      NVVM::ConvertF32x2To}] # dstFormat # [{Op &op, 
-      LLVM::ModuleTranslation &mt, llvm::IRBuilderBase &builder);
-  }];
-  
-  string llvmBuilder = [{
-    auto [intId, args] = mlir::NVVM::ConvertF32x2To}] # dstFormat # 
-    [{Op::getIntrinsicIDAndArgs(op, moduleTranslation, builder);
-    $dst = createIntrinsicCall(builder, intId, args);
-  }];
 }
 
 // F32x2 -> F16x2
@@ -3666,7 +3646,7 @@ class MMA_SP_SYNC_INTR {
   string id = !foldl("", f3, acc, el, acc # "\n" # el);
 }
 
-def NVVM_MmaSpOp : NVVM_Op<"mma.sp.sync", [AttrSizedOperandSegments]> {
+def NVVM_MmaSpOp : NVVM_SingleResultIntrinsicOp<"mma.sp.sync", [AttrSizedOperandSegments]> {
   let summary = "cooperative sparse matrix-multiply and accumulate";
 
   let description = [{
@@ -3726,7 +3706,7 @@ def NVVM_MmaSpOp : NVVM_Op<"mma.sp.sync", [AttrSizedOperandSegments]> {
              I32:$sparseMetadata,
              I32:$sparsitySelector);
 
-  let extraClassDeclaration = !strconcat([{
+  let append extraClassDeclaration = !strconcat([{
       static llvm::Intrinsic::ID getIntrinsicID(
             int64_t m, int64_t n, uint64_t k,
             std::optional<MMAIntOverflow> satf,
@@ -3748,10 +3728,6 @@ def NVVM_MmaSpOp : NVVM_Op<"mma.sp.sync", [AttrSizedOperandSegments]> {
 
       MMATypes accumPtxType();
       MMATypes resultPtxType();
-
-      static mlir::NVVM::IDArgPair
-      getIntrinsicIDAndArgs(Operation &op, LLVM::ModuleTranslation &mt,
-                            llvm::IRBuilderBase& builder);
     }]);
 
   let builders = [
@@ -3763,11 +3739,6 @@ def NVVM_MmaSpOp : NVVM_Op<"mma.sp.sync", [AttrSizedOperandSegments]> {
         "std::optional<std::array<MMATypes, 2>>":$multiplicandPtxTypes)>
     ];
 
-  string llvmBuilder = [{
-    auto [id, args] = NVVM::MmaSpOp::getIntrinsicIDAndArgs(
-                      *op, moduleTranslation, builder);
-    $res = createIntrinsicCall(builder, id, args);
-  }];
 
   let hasCustomAssemblyFormat = 1;
   let hasVerifier = 1;
@@ -3919,7 +3890,7 @@ class MMA_SP_BLOCK_SCALE_INTR {
 
 // Common base class for MMA block scale operations (dense and sparse)
 class NVVM_MmaBlockScaleBase<string mnemonic, list<Trait> traits = []> :
-    NVVM_Op<mnemonic, !listconcat([AttrSizedOperandSegments], traits)> {
+    NVVM_SingleResultIntrinsicOp<mnemonic, !listconcat([AttrSizedOperandSegments], traits)> {
 
   let results = (outs LLVM_AnyStruct:$res);
 
@@ -3946,36 +3917,6 @@ class NVVM_MmaBlockScaleBase<string mnemonic, list<Trait> traits = []> :
              I32:$scaleBData,
              I16:$byteIdB,
              I16:$threadIdB);
-
-  let extraClassDeclaration = !strconcat([{
-      static llvm::Intrinsic::ID getIntrinsicID(
-            int64_t m, int64_t n, uint64_t k,
-            mlir::NVVM::MMATypes eltypeAEnum, mlir::NVVM::MMATypes eltypeBEnum,
-            mlir::NVVM::MMATypes eltypeCEnum,
-            mlir::NVVM::ScaleVecSize scaleVecSize,
-            mlir::NVVM::BlockScaleFormat blockScaleFormat,
-            mlir::NVVM::MMABlockScaleKind kind) {
-        llvm::StringRef eltypeA = stringifyEnum(eltypeAEnum);
-        llvm::StringRef eltypeB = stringifyEnum(eltypeBEnum);
-        llvm::StringRef eltypeC = stringifyEnum(eltypeCEnum);
-
-        auto getScaleVecSizeStr = [](ScaleVecSize svs) -> std::string {
-          switch (svs) {
-            case ScaleVecSize::X1: return ".scale_1x";
-            case ScaleVecSize::X2: return ".scale_2x";
-            case ScaleVecSize::X4: return ".scale_4x";
-          }
-          return "";
-        };
-        }],
-        MMA_BLOCK_SCALE_INTR<>.id, [{
-        return 0;
-      }
-
-      static mlir::NVVM::IDArgPair
-      getIntrinsicIDAndArgs(Operation &op, LLVM::ModuleTranslation &mt,
-                            llvm::IRBuilderBase& builder);
-    }]);
 
   let hasCustomAssemblyFormat = 1;
   let hasVerifier = 1;
@@ -4029,11 +3970,32 @@ def NVVM_MmaBlockScaleOp : NVVM_MmaBlockScaleBase<"mma.block_scale"> {
         "MMABlockScaleKind":$kind)>
     ];
 
-  string llvmBuilder = [{
-    auto [id, args] = NVVM::MmaBlockScaleOp::getIntrinsicIDAndArgs(
-                      *op, moduleTranslation, builder);
-    $res = createIntrinsicCall(builder, id, args);
-  }];
+
+  let append extraClassDeclaration = !strconcat([{
+      static llvm::Intrinsic::ID getIntrinsicID(
+            int64_t m, int64_t n, uint64_t k,
+            mlir::NVVM::MMATypes eltypeAEnum, mlir::NVVM::MMATypes eltypeBEnum,
+            mlir::NVVM::MMATypes eltypeCEnum,
+            mlir::NVVM::ScaleVecSize scaleVecSize,
+            mlir::NVVM::BlockScaleFormat blockScaleFormat,
+            mlir::NVVM::MMABlockScaleKind kind) {
+        llvm::StringRef eltypeA = stringifyEnum(eltypeAEnum);
+        llvm::StringRef eltypeB = stringifyEnum(eltypeBEnum);
+        llvm::StringRef eltypeC = stringifyEnum(eltypeCEnum);
+
+        auto getScaleVecSizeStr = [](ScaleVecSize svs) -> std::string {
+          switch (svs) {
+            case ScaleVecSize::X1: return ".scale_1x";
+            case ScaleVecSize::X2: return ".scale_2x";
+            case ScaleVecSize::X4: return ".scale_4x";
+          }
+          return "";
+        };
+        }],
+        MMA_BLOCK_SCALE_INTR<>.id, [{
+        return 0;
+      }
+    }]);
 }
 
 def NVVM_MmaSpBlockScaleOp : NVVM_MmaBlockScaleBase<"mma.sp.block_scale"> {
@@ -4094,7 +4056,7 @@ def NVVM_MmaSpBlockScaleOp : NVVM_MmaBlockScaleBase<"mma.sp.block_scale"> {
                        commonScaleOperands);
 
   // Override extraClassDeclaration to use sparse intrinsics
-  let extraClassDeclaration = !strconcat([{
+  let append extraClassDeclaration = !strconcat([{
       static llvm::Intrinsic::ID getIntrinsicID(
             int64_t m, int64_t n, uint64_t k,
             mlir::NVVM::MMATypes eltypeAEnum, mlir::NVVM::MMATypes eltypeBEnum,
@@ -4118,10 +4080,6 @@ def NVVM_MmaSpBlockScaleOp : NVVM_MmaBlockScaleBase<"mma.sp.block_scale"> {
         MMA_SP_BLOCK_SCALE_INTR<>.id, [{
         return 0;
       }
-
-      static mlir::NVVM::IDArgPair
-      getIntrinsicIDAndArgs(Operation &op, LLVM::ModuleTranslation &mt,
-                            llvm::IRBuilderBase& builder);
     }]);
 
   let builders = [
@@ -4137,11 +4095,6 @@ def NVVM_MmaSpBlockScaleOp : NVVM_MmaBlockScaleBase<"mma.sp.block_scale"> {
         "MMABlockScaleKind":$kind)>
     ];
 
-  string llvmBuilder = [{
-    auto [id, args] = NVVM::MmaSpBlockScaleOp::getIntrinsicIDAndArgs(
-                      *op, moduleTranslation, builder);
-    $res = createIntrinsicCall(builder, id, args);
-  }];
 }
 } // let partition = NVVM_MmaPartition
 
@@ -4193,7 +4146,7 @@ def NVVM_CpAsyncBulkWaitGroupOp : NVVM_Op<"cp.async.bulk.wait_group", [NVVMRequi
 }
 
 def NVVM_CpAsyncBulkTensorGlobalToSharedClusterOp :
-  NVVM_Op<"cp.async.bulk.tensor.shared.cluster.global", 
+  NVVM_VoidIntrinsicOp<"cp.async.bulk.tensor.shared.cluster.global", 
   [DeclareOpInterfaceMethods<BasicPtxBuilderOpInterface>, 
   AttrSizedOperandSegments, NVVMRequiresSM<90>]>,
   Arguments<(ins  AnyTypeOf<[LLVM_PointerShared, LLVM_PointerSharedCluster]>:$dstMem,
@@ -4276,22 +4229,13 @@ def NVVM_CpAsyncBulkTensorGlobalToSharedClusterOp :
   }];
   let hasVerifier = 1;
 
-  let extraClassDeclaration = [{
+  let append extraClassDeclaration = [{
     bool hasIntrinsic() { return !getPredicate(); }
 
     bool getAsmValues(RewriterBase &rewriter,
       llvm::SmallVectorImpl<std::pair<mlir::Value, mlir::NVVM::PTXRegisterMod>> &asmValues);
-
-    static mlir::NVVM::IDArgPair
-    getIntrinsicIDAndArgs(Operation &op, LLVM::ModuleTranslation &mt,
-                          llvm::IRBuilderBase& builder);
   }];
 
-  string llvmBuilder = [{
-    auto [id, args] = NVVM::CpAsyncBulkTensorGlobalToSharedClusterOp::getIntrinsicIDAndArgs(
-                      *op, moduleTranslation, builder);
-    createIntrinsicCall(builder, id, builder.getVoidTy(), args);
-  }];
 }
 
 //===----------------------------------------------------------------------===//
@@ -4299,8 +4243,9 @@ def NVVM_CpAsyncBulkTensorGlobalToSharedClusterOp :
 //===----------------------------------------------------------------------===//
 
 def NVVM_CpAsyncBulkTensorSharedCTAToGlobalOp : 
-  NVVM_PTXBuilder_Op<"cp.async.bulk.tensor.global.shared.cta",
-  [AttrSizedOperandSegments]>,
+  NVVM_VoidIntrinsicOp<"cp.async.bulk.tensor.global.shared.cta",
+  [DeclareOpInterfaceMethods<BasicPtxBuilderOpInterface>,
+   AttrSizedOperandSegments]>,
   Arguments<(ins LLVM_PointerGeneric:$tmaDescriptor,
                  LLVM_PointerShared:$srcMem,
                  Variadic<I32>:$coordinates,
@@ -4329,12 +4274,8 @@ def NVVM_CpAsyncBulkTensorSharedCTAToGlobalOp :
     attr-dict `:` type($tmaDescriptor) `,` type($srcMem)
   }];
 
-  let extraClassDeclaration = [{
+  let append extraClassDeclaration = [{
     bool hasIntrinsic() { return !getPredicate(); }
-
-    static mlir::NVVM::IDArgPair
-    getIntrinsicIDAndArgs(Operation &op, LLVM::ModuleTranslation &mt,
-                          llvm::IRBuilderBase& builder);
   }];
 
   let extraClassDefinition = [{
@@ -4353,11 +4294,6 @@ def NVVM_CpAsyncBulkTensorSharedCTAToGlobalOp :
   }];
   let hasVerifier = 1;
 
-  string llvmBuilder = [{
-    auto [id, args] = NVVM::CpAsyncBulkTensorSharedCTAToGlobalOp::getIntrinsicIDAndArgs(
-                      *op, moduleTranslation, builder);
-    createIntrinsicCall(builder, id, args);
-  }];
 }
 
 def NVVM_CpAsyncBulkTensorSharedCTAToGlobalOverrideAddrOp :
@@ -4461,7 +4397,7 @@ def NVVM_CpAsyncBulkTensorSharedCTAToGlobalOverrideAddrOp :
 //===----------------------------------------------------------------------===//
 
 let partition = NVVM_DataMovementPartition in {
-def NVVM_PrefetchOp : NVVM_Op<"prefetch",
+def NVVM_PrefetchOp : NVVM_VoidIntrinsicOp<"prefetch",
     [DeclareOpInterfaceMethods<BasicPtxBuilderOpInterface>]> {
   let summary = "Brings the cache line containing an address into the specified cache level";
   let description = [{
@@ -4509,10 +4445,7 @@ def NVVM_PrefetchOp : NVVM_Op<"prefetch",
                        "`:` type(operands)";
   let hasVerifier = 1;
 
-  let extraClassDeclaration = [{
-    static NVVM::IDArgPair
-    getIntrinsicIDAndArgs(NVVM::PrefetchOp &op,LLVM::ModuleTranslation &mt,
-                          llvm::IRBuilderBase &builder);
+  let append extraClassDeclaration = [{
     bool hasIntrinsic() { return !getPredicate() || !getTensormap(); }
   }];
   let extraClassDefinition = [{
@@ -4520,11 +4453,6 @@ def NVVM_PrefetchOp : NVVM_Op<"prefetch",
       // Inline PTX is only supported for prefetch tensormap
       return std::string("prefetch.tensormap [%0];");
     }
-  }];
-  let llvmBuilder = [{
-    auto [id, args] = NVVM::PrefetchOp::getIntrinsicIDAndArgs(op,
-                                          moduleTranslation, builder);
-    createIntrinsicCall(builder, id, builder.getVoidTy(), args);
   }];
 }
 
@@ -4636,7 +4564,7 @@ def NVVM_CpAsyncBulkTensorPrefetchOp :
 //===----------------------------------------------------------------------===//
 
 def NVVM_CpAsyncBulkTensorReduceOp :
-  NVVM_Op<"cp.async.bulk.tensor.reduce", [AttrSizedOperandSegments]> {
+  NVVM_VoidIntrinsicOp<"cp.async.bulk.tensor.reduce", [AttrSizedOperandSegments]> {
   let arguments = (ins
     LLVM_AnyPointer:$tmaDescriptor,
     LLVM_PointerShared:$srcMem,
@@ -4669,19 +4597,9 @@ def NVVM_CpAsyncBulkTensorReduceOp :
     attr-dict  `:` type($tmaDescriptor) `,` type($srcMem)
   }];
 
-  let extraClassDeclaration = [{
-    static mlir::NVVM::IDArgPair
-    getIntrinsicIDAndArgs(Operation &op,
-      LLVM::ModuleTranslation &mt, llvm::IRBuilderBase& builder);
-  }];
 
   let hasVerifier = 1;
 
-  string llvmBuilder = [{
-    auto [id, args] = NVVM::CpAsyncBulkTensorReduceOp::getIntrinsicIDAndArgs(
-                      *op, moduleTranslation, builder);
-    createIntrinsicCall(builder, id, args);
-  }];
 }
 
 def NVVM_CpAsyncBulkTensorReduceOverrideAddrOp :
@@ -4761,7 +4679,7 @@ def NVVM_CpAsyncBulkTensorReduceOverrideAddrOp :
 }
 
 def NVVM_CpAsyncBulkGlobalToSharedClusterOp :
-  NVVM_Op<"cp.async.bulk.shared.cluster.global", [AttrSizedOperandSegments]> {
+  NVVM_VoidIntrinsicOp<"cp.async.bulk.shared.cluster.global", [AttrSizedOperandSegments]> {
   let summary = "Async bulk copy from global to Shared {cta or cluster} memory";
   let description = [{
     Initiates an asynchronous copy operation from global memory to shared
@@ -4797,16 +4715,6 @@ def NVVM_CpAsyncBulkGlobalToSharedClusterOp :
 
   let hasVerifier = 1;
 
-  let extraClassDeclaration = [{
-    static mlir::NVVM::IDArgPair
-    getIntrinsicIDAndArgs(Operation &op, LLVM::ModuleTranslation &mt,
-                          llvm::IRBuilderBase& builder);
-  }];
-  string llvmBuilder = [{
-    auto [id, args] = NVVM::CpAsyncBulkGlobalToSharedClusterOp::getIntrinsicIDAndArgs(
-                      *op, moduleTranslation, builder);
-    createIntrinsicCall(builder, id, builder.getVoidTy(), args);
-  }];
 }
 
 def NVVM_CpAsyncBulkSharedCTAToSharedClusterOp :
@@ -4838,7 +4746,7 @@ def NVVM_CpAsyncBulkSharedCTAToSharedClusterOp :
 }
 
 def NVVM_CpAsyncBulkSharedCTAToGlobalOp :
-  NVVM_Op<"cp.async.bulk.global.shared.cta", [AttrSizedOperandSegments]> {
+  NVVM_VoidIntrinsicOp<"cp.async.bulk.global.shared.cta", [AttrSizedOperandSegments]> {
   let summary = "Async bulk copy from Shared CTA memory to Global memory";
   let description = [{
     Initiates an asynchronous copy operation from Shared CTA memory to
@@ -4886,16 +4794,6 @@ def NVVM_CpAsyncBulkSharedCTAToGlobalOp :
     attr-dict `:` type($dstMem) `,` type($srcMem)
   }];
 
-  let extraClassDeclaration = [{
-    static mlir::NVVM::IDArgPair
-    getIntrinsicIDAndArgs(Operation &op, LLVM::ModuleTranslation &mt,
-                          llvm::IRBuilderBase& builder);
-  }];
-  string llvmBuilder = [{
-    auto [id, args] = NVVM::CpAsyncBulkSharedCTAToGlobalOp::getIntrinsicIDAndArgs(
-                      *op, moduleTranslation, builder);
-    createIntrinsicCall(builder, id, args);
-  }];
 }
 } // let partition = NVVM_AsyncCopyPartition
 
@@ -5750,6 +5648,109 @@ def NVVM_Tcgen05LdRedOp : NVVM_Op<"tcgen05.ld.red",
 }
 
 //===----------------------------------------------------------------------===//
+// NVVM tcgen05.ld{.red}.spcompress Op
+//===----------------------------------------------------------------------===//
+
+// Reduction kinds supported by tcgen05.ld.red.spcompress.
+defvar Tcgen05LdRedKindAttr = ConfinedAttr<ReductionKindAttr,
+    [EnumAttrIsOneOf<ReductionKindAttr, [ReductionKindMin, ReductionKindMax]>]>;
+
+def NVVM_Tcgen05LdRedSPCompressOp : NVVM_Op<"tcgen05.ld.red.spcompress",
+                                            [NVVMRequiresSMa<[107]>]> {
+  let summary =
+      "Tcgen05 tensor memory load and 2:4 sparse compress, with optional reduce";
+  let arguments = (ins
+    LLVM_PointerTensor:$addr,
+    Tcgen05LdRedKindAttr:$op,
+    DefaultValuedAttr<BoolAttr, "false">:$abs,
+    DefaultValuedAttr<BoolAttr, "false">:$nan
+  );
+
+  let results = (outs
+    // ceil(num / 32) 32-bit registers; a single one may be i32 or vector<1xi32>.
+    AnyTypeOf<[I32, FixedVectorOfRankAndLengthAndType<[1], [1, 2, 4], [I32]>]>:$metadata,
+    // num / 2 f32 elements, where num is x4, ..., x128.
+    FixedVectorOfRankAndLengthAndType<[1], [2, 4, 8, 16, 32, 64], [F32]>:$data,
+    Optional<F32>:$redVal
+  );
+
+  let assemblyFormat = [{
+    enum($op) $addr oilist(`abs` `=` $abs | `nan` `=` $nan) attr-dict
+    `:` type($metadata) `,` type($data) (`,` type($redVal)^)?
+  }];
+
+  let description = [{
+    The `nvvm.tcgen05.ld.red.spcompress` op models both the
+    `tcgen05.ld.spcompress` and the `tcgen05.ld.red.spcompress` instructions.
+    It asynchronously loads `32x32b.num` f32 elements from the Tensor Memory at
+    the location specified by the 32-bit address operand `addr`, collectively
+    across all threads of the warp, and compresses them in-line using the 2:4
+    structured sparsity pattern: two out of every four loaded elements are
+    returned in `data`, and their 2-bit indices are returned in `metadata`.
+
+    The two elements kept from each group of four are selected by the row
+    operation `op` (`min` or `max`). If `abs` is true, the elements are compared
+    by their absolute values. NaN elements are always preserved.
+
+    If the optional result `redVal` is present, the op lowers to
+    `tcgen05.ld.red.spcompress`: the loaded elements are additionally reduced
+    across columns in each lane with the same operation `op`, and the result is
+    returned in `redVal`. If `abs` is true, the absolute values are used for the
+    reduction as well. `nan` only applies to the reduction, so it requires
+    `redVal`; the compression always preserves NaN elements.
+
+    The repeat factor `num` is inferred from the length of `data`, and
+    `metadata` must occupy `ceil(num / 32)` 32-bit registers. A single register
+    may be either `i32` or `vector<1xi32>`:
+    ```
+    |==============================================|
+    | num   |  data            |  metadata         |
+    |==============================================|
+    | x4    |  vector<2xf32>   |  i32              |
+    | x8    |  vector<4xf32>   |  i32              |
+    | x16   |  vector<8xf32>   |  i32              |
+    | x32   |  vector<16xf32>  |  i32              |
+    | x64   |  vector<32xf32>  |  vector<2xi32>    |
+    | x128  |  vector<64xf32>  |  vector<4xi32>    |
+    |==============================================|
+    ```
+
+    All the threads in the warp must specify the same value of `addr`, which
+    must be the base address of the collective load operation.
+
+    Example:
+    ```mlir
+      // tcgen05.ld.spcompress
+      %metadata, %data = nvvm.tcgen05.ld.red.spcompress max %addr abs = true
+        : i32, vector<2xf32>
+
+      // tcgen05.ld.red.spcompress
+      %metadata, %data, %redval = nvvm.tcgen05.ld.red.spcompress min %addr
+        abs = true nan = true : vector<2xi32>, vector<32xf32>, f32
+    ```
+
+    [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#tcgen05-instructions-tcgen05-ld)
+  }];
+
+  let hasVerifier = 1;
+
+  let extraClassDeclaration = [{
+    static mlir::NVVM::IDArgPair
+    getIntrinsicIDAndArgs(Operation &op, LLVM::ModuleTranslation &mt,
+                          llvm::IRBuilderBase &builder);
+  }];
+
+  string llvmBuilder = [{
+    auto [id, args] = NVVM::Tcgen05LdRedSPCompressOp::getIntrinsicIDAndArgs(*op, moduleTranslation, builder);
+    llvm::Value *result = createTcgen05LdSPCompressCall(id, args, *op, moduleTranslation, builder);
+    $metadata = builder.CreateBitCast(builder.CreateExtractValue(result, {0}), moduleTranslation.convertType(op.getMetadata().getType()));
+    $data = builder.CreateExtractValue(result, {1});
+    if (Value redVal = op.getRedVal())
+      moduleTranslation.mapValue(redVal) = builder.CreateExtractValue(result, {2});
+  }];
+}
+
+//===----------------------------------------------------------------------===//
 // NVVM tcgen05.st Op
 //===----------------------------------------------------------------------===//
 
@@ -5921,6 +5922,49 @@ def NVVM_DotAccumulate2WayOp : NVVM_SingleResultIntrinsicOp<"dot.accumulate.2way
     attr-dict `:` type($a) `,` type($b)
   }];
 }
+
+//===----------------------------------------------------------------------===//
+// NVVM compare and set Op
+//===----------------------------------------------------------------------===//
+
+def NVVM_CompareAndSetOp : NVVM_SingleResultIntrinsicOp<"compare.and.set",
+    [Pure, SameOperandsAndResultType, NVVMRequiresSMf<[107]>]> {
+  let summary = "Compare two values and return boolean mask of 1's or 0's";
+  let description = [{
+    The `nvvm.compare.and.set` operation compares the packed integer elements
+    of `a` and `b` using the comparison operator specified by `cmpOp`. Each
+    element of the result is set to all ones if the comparison is true for the
+    corresponding elements of `a` and `b`, and to zero otherwise.
+
+    The operands and the result are of the same type, either `vector<4xi8>` or
+    `vector<2xi16>`.
+
+    The `cmpOp` attribute specifies both the comparison and whether the
+    elements are treated as unsigned (`ueq`, `une`, `ugt`, `uge`, `ult`, `ule`)
+    or signed (`seq`, `sne`, `sgt`, `sge`, `slt`, `sle`) integers.
+
+    Example:
+    ```mlir
+    %res = nvvm.compare.and.set <ugt> %a, %b : vector<4xi8>
+    %res = nvvm.compare.and.set <slt> %a, %b : vector<2xi16>
+    ```
+
+    [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#comparison-and-selection-instructions-set)
+  }];
+
+  defvar CompareAndSetType = AnyTypeOf<[FixedVectorOfLengthAndType<[4], [I8]>,
+                                        FixedVectorOfLengthAndType<[2], [I16]>]>;
+
+  let arguments = (ins
+    CompareAndSetType:$a,
+    CompareAndSetType:$b,
+    CompareOpKindAttr:$cmpOp
+  );
+
+  let results = (outs CompareAndSetType:$res);
+
+  let assemblyFormat = "$cmpOp $a `,` $b attr-dict `:` type($res)";
+}
 } // let partition = NVVM_ArithPartition
 
 //===----------------------------------------------------------------------===//
@@ -5928,7 +5972,7 @@ def NVVM_DotAccumulate2WayOp : NVVM_SingleResultIntrinsicOp<"dot.accumulate.2way
 //===----------------------------------------------------------------------===//
 
 def NVVM_ClusterLaunchControlTryCancelOp
-    : NVVM_Op<"clusterlaunchcontrol.try.cancel", [NVVMRequiresSM<100>]> {
+    : NVVM_VoidIntrinsicOp<"clusterlaunchcontrol.try.cancel", [NVVMRequiresSM<100>]> {
   let summary = "Request atomically canceling the launch of a cluster that has not started running yet";
   let description = [{
     `clusterlaunchcontrol.try.cancel` requests atomically canceling the launch 
@@ -5956,22 +6000,11 @@ def NVVM_ClusterLaunchControlTryCancelOp
 
   let assemblyFormat = "(`multicast` $multicast^ `,`)? $smemAddress `,` $mbarrier attr-dict";
 
-  let extraClassDeclaration = [{
-    static mlir::NVVM::IDArgPair
-    getIntrinsicIDAndArgs(Operation &op, LLVM::ModuleTranslation &mt,
-                          llvm::IRBuilderBase &builder);
-  }];
   
-  string llvmBuilder = [{
-    auto [id, args] = 
-    NVVM::ClusterLaunchControlTryCancelOp::getIntrinsicIDAndArgs(
-                        *op, moduleTranslation, builder);
-    createIntrinsicCall(builder, id, args);
-  }];
 }
 
 def NVVM_ClusterLaunchControlQueryCancelOp
-    : NVVM_Op<"clusterlaunchcontrol.query.cancel",
+    : NVVM_SingleResultIntrinsicOp<"clusterlaunchcontrol.query.cancel",
               [NVVMRequiresSM<100>, InferTypeOpAdaptor]> {
   let summary = "Query the response of a clusterlaunchcontrol.try.cancel operation";
   let description = [{
@@ -6000,18 +6033,7 @@ def NVVM_ClusterLaunchControlQueryCancelOp
   
   let hasVerifier = 1;
 
-  let extraClassDeclaration = [{
-    static mlir::NVVM::IDArgPair
-    getIntrinsicIDAndArgs(Operation &op, LLVM::ModuleTranslation &mt,
-                          llvm::IRBuilderBase &builder);
-  }];
   
-  string llvmBuilder = [{
-    auto [id, args] = 
-    NVVM::ClusterLaunchControlQueryCancelOp::getIntrinsicIDAndArgs(
-                        *op, moduleTranslation, builder);
-    $res = createIntrinsicCall(builder, id, args);
-  }];
 }
 
 //===----------------------------------------------------------------------===//
@@ -6035,7 +6057,7 @@ defvar Tcgen05MMABlockScaleKindAttr =
     [EnumAttrIsOneOf<Tcgen05MMAKindAttr, Tcgen05MMABlockScaleKindList>]>;
 
 let partition = NVVM_Tcgen05Partition in {
-def NVVM_Tcgen05MMAOp : NVVM_Op<"tcgen05.mma",
+def NVVM_Tcgen05MMAOp : NVVM_VoidIntrinsicOp<"tcgen05.mma",
     [AttrSizedOperandSegments, NVVMRequiresSMf<[100, 101, 110]>]> {
   let summary = "Performs MMA operation on 5th-gen tensor cores";
 
@@ -6115,20 +6137,10 @@ def NVVM_Tcgen05MMAOp : NVVM_Op<"tcgen05.mma",
 
   let hasVerifier = true;
 
-  let extraClassDeclaration = [{
-    static mlir::NVVM::IDArgPair getIntrinsicIDAndArgs(
-        Operation &op, LLVM::ModuleTranslation &mt,
-        llvm::IRBuilderBase &builder);
-  }];
 
-  let llvmBuilder = [{
-    auto [ID, args] = NVVM::Tcgen05MMAOp::getIntrinsicIDAndArgs(
-        *op, moduleTranslation, builder);
-    createIntrinsicCall(builder, ID, args);
-  }];
 }
 
-def NVVM_Tcgen05MMASparseOp : NVVM_Op<"tcgen05.mma.sp",
+def NVVM_Tcgen05MMASparseOp : NVVM_VoidIntrinsicOp<"tcgen05.mma.sp",
     [AttrSizedOperandSegments, NVVMRequiresSMf<[100, 101, 110]>]> {
   let summary = "Performs MMA operation with sparse A matrix on 5th-gen tensor cores";
 
@@ -6189,20 +6201,10 @@ def NVVM_Tcgen05MMASparseOp : NVVM_Op<"tcgen05.mma.sp",
 
   let hasVerifier = true;
 
-  let extraClassDeclaration = [{
-    static mlir::NVVM::IDArgPair getIntrinsicIDAndArgs(
-        Operation &op, LLVM::ModuleTranslation &mt,
-        llvm::IRBuilderBase &builder);
-  }];
 
-  let llvmBuilder = [{
-    auto [ID, args] = NVVM::Tcgen05MMASparseOp::getIntrinsicIDAndArgs(
-        *op, moduleTranslation, builder);
-    createIntrinsicCall(builder, ID, args);
-  }];
 }
 
-def NVVM_Tcgen05MMABlockScaleOp : NVVM_Op<"tcgen05.mma.block_scale",
+def NVVM_Tcgen05MMABlockScaleOp : NVVM_VoidIntrinsicOp<"tcgen05.mma.block_scale",
     [NVVMRequiresSMf<[100, 101, 110]>]> {
   let summary = "Performs block scaled MMA operation on 5th-gen tensor cores";
 
@@ -6272,20 +6274,10 @@ def NVVM_Tcgen05MMABlockScaleOp : NVVM_Op<"tcgen05.mma.block_scale",
 
   let hasVerifier = true;
 
-  let extraClassDeclaration = [{
-    static mlir::NVVM::IDArgPair
-    getIntrinsicIDAndArgs(Operation &op, LLVM::ModuleTranslation &mt,
-                          llvm::IRBuilderBase &builder);
-  }];
 
-  let llvmBuilder = [{
-    auto [ID, args] = NVVM::Tcgen05MMABlockScaleOp::getIntrinsicIDAndArgs(
-        *op, moduleTranslation, builder);
-    createIntrinsicCall(builder, ID, args);
-  }];
 }
 
-def NVVM_Tcgen05MMASparseBlockScaleOp : NVVM_Op<"tcgen05.mma.sp.block_scale",
+def NVVM_Tcgen05MMASparseBlockScaleOp : NVVM_VoidIntrinsicOp<"tcgen05.mma.sp.block_scale",
     [NVVMRequiresSMf<[100, 101, 110]>]> {
   let summary = "Performs block scaled MMA operation with sparse A matrix on 5th-gen tensor cores";
 
@@ -6345,20 +6337,10 @@ def NVVM_Tcgen05MMASparseBlockScaleOp : NVVM_Op<"tcgen05.mma.sp.block_scale",
 
   let hasVerifier = true;
 
-  let extraClassDeclaration = [{
-    static mlir::NVVM::IDArgPair
-    getIntrinsicIDAndArgs(Operation &op, LLVM::ModuleTranslation &mt,
-                          llvm::IRBuilderBase &builder);
-  }];
 
-  let llvmBuilder = [{
-    auto [ID, args] = NVVM::Tcgen05MMASparseBlockScaleOp::getIntrinsicIDAndArgs(
-        *op, moduleTranslation, builder);
-    createIntrinsicCall(builder, ID, args);
-  }];
 }
 
-def NVVM_Tcgen05MMAWsOp : NVVM_Op<"tcgen05.mma.ws",
+def NVVM_Tcgen05MMAWsOp : NVVM_VoidIntrinsicOp<"tcgen05.mma.ws",
     [NVVMRequiresSMf<[100, 101, 110]>]> {
   let summary = "Performs weight stationary convolution MMA operation on 5th-gen tensor cores";
 
@@ -6420,20 +6402,10 @@ def NVVM_Tcgen05MMAWsOp : NVVM_Op<"tcgen05.mma.ws",
     attr-dict `:` `(` type(operands) `)`
   }];
 
-  let extraClassDeclaration = [{
-    static mlir::NVVM::IDArgPair getIntrinsicIDAndArgs(
-        Operation &op, LLVM::ModuleTranslation &mt,
-        llvm::IRBuilderBase &builder);
-  }];
 
-  let llvmBuilder = [{
-    auto [ID, args] =
-        NVVM::Tcgen05MMAWsOp::getIntrinsicIDAndArgs(*op, moduleTranslation, builder);
-    createIntrinsicCall(builder, ID, args);
-  }];
 }
 
-def NVVM_Tcgen05MMAWsSparseOp : NVVM_Op<"tcgen05.mma.ws.sp",
+def NVVM_Tcgen05MMAWsSparseOp : NVVM_VoidIntrinsicOp<"tcgen05.mma.ws.sp",
     [NVVMRequiresSMf<[100, 101, 110]>]> {
   let summary = "Performs weight stationary convolution MMA with sparse A matrix on 5th-gen tensor cores";
 
@@ -6486,17 +6458,7 @@ def NVVM_Tcgen05MMAWsSparseOp : NVVM_Op<"tcgen05.mma.ws.sp",
     attr-dict `:` `(` type(operands) `)`
   }];
 
-  let extraClassDeclaration = [{
-    static mlir::NVVM::IDArgPair
-    getIntrinsicIDAndArgs(Operation &op, LLVM::ModuleTranslation &mt,
-                          llvm::IRBuilderBase &builder);
-  }];
 
-  let llvmBuilder = [{
-      auto [ID, args] = NVVM::Tcgen05MMAWsSparseOp::getIntrinsicIDAndArgs(
-          *op, moduleTranslation, builder);
-      createIntrinsicCall(builder, ID, args);
-  }];
 }
 
 def NVVM_Tcgen05MMADecompressBOp :
@@ -7079,6 +7041,12 @@ def NVVM_TensormapReplaceOp : NVVM_VoidIntrinsicOp<"tensormap.replace",
     required only for the `box_dim`, `global_dim`, `global_stride`, and 
     `element_stride` fields.
 
+    The optional `alloc_class` modifier specifies the tensor allocation class
+    of the tensor-map object to be set along with the new address and is
+    supported only for the `global_address` field. When it is omitted, the
+    allocation class is set to `small`. To set only the allocation class, use
+    `nvvm.tensormap.replace.alloc_class`.
+
     [For more information, see PTX ISA.](https://docs.nvidia.com/cuda/parallel-thread-execution/#data-movement-and-conversion-instructions-tensormap-replace)
   }];
   let partition = NVVM_AsyncCopyPartition;
@@ -7089,12 +7057,82 @@ def NVVM_TensormapReplaceOp : NVVM_VoidIntrinsicOp<"tensormap.replace",
     AnyTypeOf<[LLVM_PointerGlobal, LLVM_PointerShared]>:$addr,
     Optional<AnyTypeOf<[I64, I32]>>:$new_value,
     OptionalAttr<ConfinedAttr<I32Attr, [IntMinValue<0>, IntMaxValue<4>]>>:$ord,
-    OptionalAttr<TensormapFieldValueAttr>:$new_value_attr
+    OptionalAttr<TensormapFieldValueAttr>:$new_value_attr,
+    OptionalAttr<TensormapAllocClassAttr>:$alloc_class
   );
 
   let assemblyFormat = [{
     `field` `=` enum($field) (`[` $ord^ `]`)? `,` `new_value` `=`
-    ($new_value_attr^):($new_value)? `in` $addr attr-dict `:` type(operands)
+    ($new_value_attr^):($new_value)? `in` $addr
+    (`,` `alloc_class` `=` enum($alloc_class)^)? attr-dict `:` type(operands)
+  }];
+}
+
+def NVVM_TensormapReplaceAllocClassOp :
+    NVVM_VoidIntrinsicOp<"tensormap.replace.alloc_class",
+    [NVVMRequiresSMaOrSMf<[90], [100, 110, 120]>]> {
+  let summary = "Modifies the allocation class of the tensor-map object";
+  let description = [{
+    The `nvvm.tensormap.replace.alloc_class` operation sets the tensor
+    allocation class of the tensor-map object at the location specified by
+    `addr` to `alloc_class`, without modifying any other field of the
+    tensor-map object.
+
+    - `alloc_class`: The new allocation class of the tensor-map object. It must
+      be either `small` or `large`.
+    - `addr`: A pointer to the tensor-map object. It must be a global or
+      shared::cta pointer.
+
+    To set the allocation class along with a new global address, use
+    `nvvm.tensormap.replace` with the `global_address` field instead.
+
+    [For more information, see PTX ISA.](https://docs.nvidia.com/cuda/parallel-thread-execution/#data-movement-and-conversion-instructions-tensormap-replace)
+  }];
+  let partition = NVVM_AsyncCopyPartition;
+
+  let arguments = (ins
+    ConfinedAttr<TensormapAllocClassAttr,
+      [EnumAttrIsOneOf<TensormapAllocClassAttr,
+         [TensormapAllocClassSmall, TensormapAllocClassLarge]>]>:$alloc_class,
+    AnyTypeOf<[LLVM_PointerGlobal, LLVM_PointerShared]>:$addr
+  );
+
+  let assemblyFormat = [{
+    enum($alloc_class) `in` $addr attr-dict `:` type($addr)
+  }];
+}
+
+def NVVM_TensormapQueryAllocClassLargeOp :
+    NVVM_SingleResultIntrinsicOp<"tensormap.query.alloc_class_large",
+    [NVVMRequiresSMaOrSMf<[90], [100, 110, 120]>]> {
+  let summary = "Queries whether the allocation class of a tensor-map object is large";
+  let description = [{
+    The `nvvm.tensormap.query.alloc_class_large` operation queries whether the
+    tensor allocation class of the tensor-map object at the location specified
+    by `addr` has been set to `large` (see `nvvm.tensormap.replace`).
+
+    - `res`: An `i1` that is `true` only if the allocation class of the
+      tensor-map object has been set to `large`.
+    - `addr`: A pointer to the tensor-map object. It must be a generic, global,
+      shared::cta, or const pointer. If `in_param_space` is specified, `addr`
+      must be a generic pointer and is interpreted as referring to the
+      parameter state space.
+
+    [For more information, see PTX ISA.](https://docs.nvidia.com/cuda/parallel-thread-execution/#data-movement-and-conversion-instructions-tensormap-query-alloc-class-large)
+  }];
+  let partition = NVVM_AsyncCopyPartition;
+
+  let hasVerifier = 1;
+  let results = (outs I1:$res);
+  let arguments = (ins
+    AnyTypeOf<[LLVM_PointerGeneric, LLVM_PointerGlobal, LLVM_PointerShared,
+               LLVM_PointerConst]>:$addr,
+    UnitAttr:$in_param_space
+  );
+
+  let assemblyFormat = [{
+    (`in_param_space` $in_param_space^ `,`)? $addr attr-dict `:` type($addr)
+    `->` type($res)
   }];
 }
 
