@@ -22,7 +22,8 @@ body:             |
   ; CHECK-NEXT:   B %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
-  ; CHECK-NEXT:   $lr = COPY [[COPY]]
+  ; CHECK-NEXT:   [[RETADDR:%[0-9]+]]:gpr64 = RETADDR [[COPY]]
+  ; CHECK-NEXT:   $lr = COPY [[RETADDR]]
   ; CHECK-NEXT:   XPACLRI implicit-def $lr, implicit $lr
   ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gpr64 = COPY $lr
   ; CHECK-NEXT:   $x0 = COPY [[COPY1]]
@@ -53,7 +54,8 @@ body:             |
   ; CHECK-NEXT:   B %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
-  ; CHECK-NEXT:   $lr = COPY [[COPY]]
+  ; CHECK-NEXT:   [[RETADDR:%[0-9]+]]:gpr64 = RETADDR [[COPY]]
+  ; CHECK-NEXT:   $lr = COPY [[RETADDR]]
   ; CHECK-NEXT:   XPACLRI implicit-def $lr, implicit $lr
   ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gpr64 = COPY $lr
   ; CHECK-NEXT:   $x0 = COPY [[COPY1]]
@@ -83,14 +85,16 @@ body:             |
   ; CHECK-NEXT:   liveins: $w0, $x0, $lr
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gpr64 = COPY $lr
-  ; CHECK-NEXT:   $lr = COPY [[COPY]]
+  ; CHECK-NEXT:   [[RETADDR:%[0-9]+]]:gpr64 = RETADDR [[COPY]]
+  ; CHECK-NEXT:   $lr = COPY [[RETADDR]]
   ; CHECK-NEXT:   XPACLRI implicit-def $lr, implicit $lr
   ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gpr64 = COPY $lr
   ; CHECK-NEXT:   B %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
   ; CHECK-NEXT:   $x0 = COPY [[COPY1]]
-  ; CHECK-NEXT:   $lr = COPY [[COPY]]
+  ; CHECK-NEXT:   [[RETADDR1:%[0-9]+]]:gpr64 = RETADDR [[COPY]]
+  ; CHECK-NEXT:   $lr = COPY [[RETADDR1]]
   ; CHECK-NEXT:   XPACLRI implicit-def $lr, implicit $lr
   ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:gpr64 = COPY $lr
   ; CHECK-NEXT:   RET_ReallyLR implicit [[COPY2]]

@@ -6646,6 +6646,14 @@ def : InstAlias<"umull${s}${p} $RdLo, $RdHi, $Rn, $Rm",
 // is discarded.
 def ITasm : ARMAsmPseudo<"it$mask $cc", (ins it_pred:$cc, it_mask:$mask)>;
 
+// The return address. $src is LR copied on entry to the function. If a call
+// made on entry (such as to __chkstk) clobbers LR first, frame lowering
+// replaces this with a load of LR from where the prologue saved it, which is
+// not written after the prologue. Otherwise expandPostRAPseudo removes it.
+let hasSideEffects = 0, mayLoad = 0, mayStore = 0, isCodeGenOnly = 1,
+    hasNoSchedulingInfo = 1, Constraints = "$dst = $src" in
+def RETADDR : PseudoInst<(outs GPR:$dst), (ins GPR:$src), NoItinerary, []>;
+
 let mayLoad = 1, mayStore =1, hasSideEffects = 1, hasNoSchedulingInfo = 1 in
 def SPACE : PseudoInst<(outs GPR:$Rd), (ins i32imm:$size, GPR:$Rn),
                        NoItinerary,

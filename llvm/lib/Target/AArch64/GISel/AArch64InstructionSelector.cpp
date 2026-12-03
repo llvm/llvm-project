@@ -6804,10 +6804,12 @@ bool AArch64InstructionSelector::selectIntrinsic(MachineInstr &I,
             MF, TII, AArch64::LR, AArch64::GPR64RegClass, I.getDebugLoc());
       }
 
+      Register RetAddr = MRI.createVirtualRegister(&AArch64::GPR64RegClass);
+      MIB.buildInstr(AArch64::RETADDR, {RetAddr}, {MFReturnAddr});
       if (STI.hasPAuth()) {
-        MIB.buildInstr(AArch64::XPACI, {DstReg}, {MFReturnAddr});
+        MIB.buildInstr(AArch64::XPACI, {DstReg}, {RetAddr});
       } else {
-        MIB.buildCopy({Register(AArch64::LR)}, {MFReturnAddr});
+        MIB.buildCopy({Register(AArch64::LR)}, {RetAddr});
         MIB.buildInstr(AArch64::XPACLRI);
         MIB.buildCopy({DstReg}, {Register(AArch64::LR)});
       }

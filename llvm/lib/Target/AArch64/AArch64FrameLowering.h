@@ -116,7 +116,9 @@ public:
 
   /// Returns true if the target will correctly handle shrink wrapping.
   bool enableShrinkWrapping(const MachineFunction &MF) const override {
-    return true;
+    // RETADDR may become a load from where the prologue saved LR, which must
+    // come between the prologue and the epilogue.
+    return !MF.getFrameInfo().isReturnAddressTaken();
   }
 
   bool enableStackSlotScavenging(const MachineFunction &MF) const override;

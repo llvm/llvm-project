@@ -1552,6 +1552,13 @@ void ARMBaseInstrInfo::expandMEMCPY(MachineBasicBlock::iterator MI) const {
 }
 
 bool ARMBaseInstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
+  // The return address is LR copied on entry to the function, which is tied to
+  // the result.
+  if (MI.getOpcode() == ARM::RETADDR) {
+    MI.eraseFromParent();
+    return true;
+  }
+
   if (MI.getOpcode() == TargetOpcode::LOAD_STACK_GUARD) {
     expandLoadStackGuard(MI);
     MI.getParent()->erase(MI);

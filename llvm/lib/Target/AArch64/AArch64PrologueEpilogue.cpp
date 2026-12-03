@@ -1169,6 +1169,7 @@ void AArch64PrologueEmitter::emitWindowsStackProbe(
     reportFatalUsageError("no available implementation of __chkstk");
 
   const char *ChkStk = TLI->getLibcallImplName(ChkStkLibcall).data();
+  AFI->setLRClobberedOnEntry(true);
   switch (MF.getTarget().getCodeModel()) {
   case CodeModel::Tiny:
   case CodeModel::Small:

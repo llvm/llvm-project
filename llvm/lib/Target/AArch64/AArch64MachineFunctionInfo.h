@@ -154,6 +154,11 @@ class AArch64FunctionInfo final : public MachineFunctionInfo {
   /// attribute, in which case it is set to false at construction.
   std::optional<bool> HasRedZone;
 
+  /// True if a call made on entry to the function clobbers LR before the
+  /// return address is read from it: __chkstk or __arm_get_current_vg in the
+  /// prologue, or an SME ABI routine.
+  bool LRClobberedOnEntry = false;
+
   /// ForwardedMustTailRegParms - A list of virtual and physical registers
   /// that must be forwarded to every musttail call.
   SmallVector<ForwardedRegister, 1> ForwardedMustTailRegParms;
@@ -443,6 +448,9 @@ public:
 
   std::optional<bool> hasRedZone() const { return HasRedZone; }
   void setHasRedZone(bool s) { HasRedZone = s; }
+
+  bool isLRClobberedOnEntry() const { return LRClobberedOnEntry; }
+  void setLRClobberedOnEntry(bool s) { LRClobberedOnEntry = s; }
 
   int getVarArgsStackIndex() const { return VarArgsStackIndex; }
   void setVarArgsStackIndex(int Index) { VarArgsStackIndex = Index; }
