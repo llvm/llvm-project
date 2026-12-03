@@ -4,7 +4,6 @@ set(LLVM_LINK_COMPONENTS
 
 add_clang_library(MLIRCIROffloadOpt
   KernelBindingTable.cpp
-  KernelCloning.cpp
   DeadKernelElimination.cpp
   KernelArgConstantPropagation.cpp
   LaunchBoundsPropagation.cpp
