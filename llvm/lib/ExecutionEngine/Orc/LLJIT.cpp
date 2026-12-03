@@ -792,6 +792,7 @@ Error LLJITBuilderState::prepareForConstruction() {
     auto &TT = JTMB->getTargetTriple();
     bool UseJITLink = false;
     switch (TT.getArch()) {
+    case Triple::riscv32:
     case Triple::riscv64:
     case Triple::loongarch64:
       UseJITLink = true;
