@@ -22,20 +22,19 @@
 // Both threads can miss the cache for the shared module A before either builds
 // it; if one finishes compiling A and releases the lock before the other calls
 // tryLock(), the second thread also compiles and writes A. Thus A is compiled
-// and written once or twice, while B (imported by a single TU) is always
-// compiled and written once.
-// RUN: grep -c "pcm_compile:.*/A-[^/]*\.pcm" %t/scan.log \
-// RUN:   | FileCheck %s --check-prefix=COMPILEA
+// and written once or twice, the same number of times, while B (imported by a
+// single TU) is always compiled and written once.
+// RUN: grep -c "pcm_compile:.*/A-[^/]*\.pcm" %t/scan.log > %t/a.counts
+// RUN: grep -c "pcm_write:.*/A-[^/]*\.pcm" %t/scan.log >> %t/a.counts
+// RUN: FileCheck %s --check-prefix=ACOUNTS --input-file=%t/a.counts
+// ACOUNTS:      {{^}}[[N:[12]]]{{$}}
+// ACOUNTS-NEXT: {{^}}[[N]]{{$}}
+
 // RUN: grep -c "pcm_compile:.*/B-[^/]*\.pcm" %t/scan.log \
 // RUN:   | FileCheck %s --check-prefix=COMPILEB
-// COMPILEA: {{^[12]$}}
-// COMPILEB: {{^1$}}
-
-// RUN: grep -c "pcm_write:.*/A-[^/]*\.pcm" %t/scan.log \
-// RUN:   | FileCheck %s --check-prefix=WRITEA
 // RUN: grep -c "pcm_write:.*/B-[^/]*\.pcm" %t/scan.log \
 // RUN:   | FileCheck %s --check-prefix=WRITEB
-// WRITEA: {{^[12]$}}
+// COMPILEB: {{^1$}}
 // WRITEB: {{^1$}}
 
 // The timestamp records when a worker last validated a module's inputs in this
