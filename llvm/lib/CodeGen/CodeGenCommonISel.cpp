@@ -52,7 +52,8 @@ StackProtectorDescriptor::addSuccessorMBB(
 /// terminator instructors so we can satisfy ABI constraints. A partial
 /// terminator sequence is an improper subset of a terminator sequence (i.e. it
 /// may be the whole terminator sequence).
-static bool MIIsInTerminatorSequence(const MachineInstr &MI) {
+static bool MIIsInTerminatorSequence(const MachineInstr &MI,
+                                     const TargetInstrInfo &TII) {
   // If we do not have a copy or an implicit def, we return true if and only if
   // MI is a debug value.
   if (!MI.isCopy() && !MI.isImplicitDef()) {
@@ -61,6 +62,9 @@ static bool MIIsInTerminatorSequence(const MachineInstr &MI) {
     // of our mbb. We want to include said debug info in our terminator
     // sequence, so we return true in that case.
     if (MI.isDebugInstr())
+      return true;
+
+    if (TII.canOccurTerminatorSequence(MI))
       return true;
 
     // For GlobalISel, we may have extension instructions for arguments within
@@ -165,7 +169,7 @@ llvm::findSplitPointForStackProtector(MachineBasicBlock *BB,
     return Previous;
   }
 
-  while (MIIsInTerminatorSequence(*Previous)) {
+  while (MIIsInTerminatorSequence(*Previous, TII)) {
     SplitPoint = Previous;
     if (Previous == Start)
       break;

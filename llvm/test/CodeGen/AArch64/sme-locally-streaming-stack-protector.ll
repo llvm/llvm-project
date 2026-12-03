@@ -10,40 +10,32 @@ target triple = "aarch64-unknown-linux-gnu"
 define <16 x i8> @use_sve_for_fixed_length_in_locally_streaming(ptr %p, ptr %q) #0 "aarch64_pstate_sm_body" {
 ; CHECK-LABEL: use_sve_for_fixed_length_in_locally_streaming:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    stp d15, d14, [sp, #-80]! // 16-byte Folded Spill
-; CHECK-NEXT:    stp d13, d12, [sp, #16] // 16-byte Folded Spill
-; CHECK-NEXT:    stp d11, d10, [sp, #32] // 16-byte Folded Spill
-; CHECK-NEXT:    stp d9, d8, [sp, #48] // 16-byte Folded Spill
-; CHECK-NEXT:    stp x29, x30, [sp, #64] // 16-byte Folded Spill
-; CHECK-NEXT:    sub sp, sp, #16
-; CHECK-NEXT:    addsvl sp, sp, #-2
+; CHECK-NEXT:    sub sp, sp, #112
+; CHECK-NEXT:    stp d15, d14, [sp, #32] // 16-byte Folded Spill
+; CHECK-NEXT:    stp d13, d12, [sp, #48] // 16-byte Folded Spill
+; CHECK-NEXT:    stp d11, d10, [sp, #64] // 16-byte Folded Spill
+; CHECK-NEXT:    stp d9, d8, [sp, #80] // 16-byte Folded Spill
+; CHECK-NEXT:    str x30, [sp, #96] // 8-byte Spill
 ; CHECK-NEXT:    smstart sm
 ; CHECK-NEXT:    adrp x8, __stack_chk_guard
 ; CHECK-NEXT:    ldr x8, [x8, :lo12:__stack_chk_guard]
-; CHECK-NEXT:    str x8, [sp, #8]
-; CHECK-NEXT:    add x8, sp, #16
+; CHECK-NEXT:    str x8, [sp, #24]
 ; CHECK-NEXT:    ldr q0, [x0]
-; CHECK-NEXT:    str z0, [x8, #1, mul vl] // 16-byte Folded Spill
-; CHECK-NEXT:    ldr q0, [x1]
-; CHECK-NEXT:    str z0, [x8] // 16-byte Folded Spill
-; CHECK-NEXT:    smstop sm
-; CHECK-NEXT:    adrp x8, __stack_chk_guard
-; CHECK-NEXT:    ldr x9, [sp, #8]
-; CHECK-NEXT:    ldr x8, [x8, :lo12:__stack_chk_guard]
+; CHECK-NEXT:    ldr q1, [x1]
+; CHECK-NEXT:    ldr x9, [sp, #24]
 ; CHECK-NEXT:    cmp x8, x9
 ; CHECK-NEXT:    b.ne .LBB0_2
 ; CHECK-NEXT:  // %bb.1: // %entry
-; CHECK-NEXT:    add x8, sp, #16
-; CHECK-NEXT:    ldr z0, [x8, #1, mul vl] // 16-byte Folded Reload
-; CHECK-NEXT:    ldr z1, [x8] // 16-byte Folded Reload
 ; CHECK-NEXT:    add z0.b, z1.b, z0.b
-; CHECK-NEXT:    addsvl sp, sp, #2
-; CHECK-NEXT:    add sp, sp, #16
-; CHECK-NEXT:    ldp x29, x30, [sp, #64] // 16-byte Folded Reload
-; CHECK-NEXT:    ldp d9, d8, [sp, #48] // 16-byte Folded Reload
-; CHECK-NEXT:    ldp d11, d10, [sp, #32] // 16-byte Folded Reload
-; CHECK-NEXT:    ldp d13, d12, [sp, #16] // 16-byte Folded Reload
-; CHECK-NEXT:    ldp d15, d14, [sp], #80 // 16-byte Folded Reload
+; CHECK-NEXT:    str q0, [sp] // 16-byte Spill
+; CHECK-NEXT:    smstop sm
+; CHECK-NEXT:    ldp d9, d8, [sp, #80] // 16-byte Folded Reload
+; CHECK-NEXT:    ldr q0, [sp] // 16-byte Reload
+; CHECK-NEXT:    ldp d11, d10, [sp, #64] // 16-byte Folded Reload
+; CHECK-NEXT:    ldr x30, [sp, #96] // 8-byte Reload
+; CHECK-NEXT:    ldp d13, d12, [sp, #48] // 16-byte Folded Reload
+; CHECK-NEXT:    ldp d15, d14, [sp, #32] // 16-byte Folded Reload
+; CHECK-NEXT:    add sp, sp, #112
 ; CHECK-NEXT:    ret
 ; CHECK-NEXT:  .LBB0_2: // %entry
 ; CHECK-NEXT:    smstop sm
@@ -59,13 +51,12 @@ entry:
 define <16 x i8> @use_sve_for_fixed_length_in_local_streaming_sm_compat(ptr %p, ptr %q) #0 "aarch64_pstate_sm_compatible"  {
 ; CHECK-LABEL: use_sve_for_fixed_length_in_local_streaming_sm_compat:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    stp d15, d14, [sp, #-80]! // 16-byte Folded Spill
-; CHECK-NEXT:    stp d13, d12, [sp, #16] // 16-byte Folded Spill
-; CHECK-NEXT:    stp d11, d10, [sp, #32] // 16-byte Folded Spill
-; CHECK-NEXT:    stp d9, d8, [sp, #48] // 16-byte Folded Spill
-; CHECK-NEXT:    stp x29, x30, [sp, #64] // 16-byte Folded Spill
-; CHECK-NEXT:    sub sp, sp, #16
-; CHECK-NEXT:    addsvl sp, sp, #-2
+; CHECK-NEXT:    sub sp, sp, #112
+; CHECK-NEXT:    stp d15, d14, [sp, #32] // 16-byte Folded Spill
+; CHECK-NEXT:    stp d13, d12, [sp, #48] // 16-byte Folded Spill
+; CHECK-NEXT:    stp d11, d10, [sp, #64] // 16-byte Folded Spill
+; CHECK-NEXT:    stp d9, d8, [sp, #80] // 16-byte Folded Spill
+; CHECK-NEXT:    str x30, [sp, #96] // 8-byte Spill
 ; CHECK-NEXT:    mrs x8, SVCR
 ; CHECK-NEXT:    tbnz w8, #0, .LBB1_2
 ; CHECK-NEXT:  // %bb.1: // %entry
@@ -73,33 +64,26 @@ define <16 x i8> @use_sve_for_fixed_length_in_local_streaming_sm_compat(ptr %p, 
 ; CHECK-NEXT:  .LBB1_2: // %entry
 ; CHECK-NEXT:    adrp x9, __stack_chk_guard
 ; CHECK-NEXT:    ldr x9, [x9, :lo12:__stack_chk_guard]
-; CHECK-NEXT:    str x9, [sp, #8]
-; CHECK-NEXT:    add x9, sp, #16
+; CHECK-NEXT:    str x9, [sp, #24]
 ; CHECK-NEXT:    ldr q0, [x0]
-; CHECK-NEXT:    str z0, [x9, #1, mul vl] // 16-byte Folded Spill
-; CHECK-NEXT:    ldr q0, [x1]
-; CHECK-NEXT:    str z0, [x9] // 16-byte Folded Spill
-; CHECK-NEXT:    tbnz w8, #0, .LBB1_4
-; CHECK-NEXT:  // %bb.3: // %entry
-; CHECK-NEXT:    smstop sm
-; CHECK-NEXT:  .LBB1_4: // %entry
-; CHECK-NEXT:    adrp x8, __stack_chk_guard
-; CHECK-NEXT:    ldr x9, [sp, #8]
-; CHECK-NEXT:    ldr x8, [x8, :lo12:__stack_chk_guard]
-; CHECK-NEXT:    cmp x8, x9
+; CHECK-NEXT:    ldr q1, [x1]
+; CHECK-NEXT:    ldr x10, [sp, #24]
+; CHECK-NEXT:    cmp x9, x10
 ; CHECK-NEXT:    b.ne .LBB1_6
-; CHECK-NEXT:  // %bb.5: // %entry
-; CHECK-NEXT:    add x8, sp, #16
-; CHECK-NEXT:    ldr z0, [x8, #1, mul vl] // 16-byte Folded Reload
-; CHECK-NEXT:    ldr z1, [x8] // 16-byte Folded Reload
+; CHECK-NEXT:  // %bb.3: // %entry
 ; CHECK-NEXT:    add z0.b, z1.b, z0.b
-; CHECK-NEXT:    addsvl sp, sp, #2
-; CHECK-NEXT:    add sp, sp, #16
-; CHECK-NEXT:    ldp x29, x30, [sp, #64] // 16-byte Folded Reload
-; CHECK-NEXT:    ldp d9, d8, [sp, #48] // 16-byte Folded Reload
-; CHECK-NEXT:    ldp d11, d10, [sp, #32] // 16-byte Folded Reload
-; CHECK-NEXT:    ldp d13, d12, [sp, #16] // 16-byte Folded Reload
-; CHECK-NEXT:    ldp d15, d14, [sp], #80 // 16-byte Folded Reload
+; CHECK-NEXT:    str q0, [sp] // 16-byte Spill
+; CHECK-NEXT:    tbnz w8, #0, .LBB1_5
+; CHECK-NEXT:  // %bb.4: // %entry
+; CHECK-NEXT:    smstop sm
+; CHECK-NEXT:  .LBB1_5: // %entry
+; CHECK-NEXT:    ldp d9, d8, [sp, #80] // 16-byte Folded Reload
+; CHECK-NEXT:    ldr q0, [sp] // 16-byte Reload
+; CHECK-NEXT:    ldp d11, d10, [sp, #64] // 16-byte Folded Reload
+; CHECK-NEXT:    ldr x30, [sp, #96] // 8-byte Reload
+; CHECK-NEXT:    ldp d13, d12, [sp, #48] // 16-byte Folded Reload
+; CHECK-NEXT:    ldp d15, d14, [sp, #32] // 16-byte Folded Reload
+; CHECK-NEXT:    add sp, sp, #112
 ; CHECK-NEXT:    ret
 ; CHECK-NEXT:  .LBB1_6: // %entry
 ; CHECK-NEXT:    smstop sm
