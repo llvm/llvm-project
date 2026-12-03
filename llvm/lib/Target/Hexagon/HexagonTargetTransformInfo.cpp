@@ -21,7 +21,6 @@
 #include "llvm/IR/User.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/CommandLine.h"
-#include "llvm/Transforms/Utils/LoopPeel.h"
 #include "llvm/Transforms/Utils/UnrollLoop.h"
 
 using namespace llvm;
@@ -74,7 +73,7 @@ unsigned HexagonTTIImpl::getTypeNumElements(Type *Ty) const {
   return 1;
 }
 
-// The Hexagon target can unroll loops with run-time trip counts.
+// Partial unrolling is enabled only at -O3. Runtime unrolling is disabled.
 void HexagonTTIImpl::getUnrollingPreferences(
     Loop *L, ScalarEvolution &SE, TTI::UnrollingPreferences &UP,
     OptimizationRemarkEmitter *ORE) const {
