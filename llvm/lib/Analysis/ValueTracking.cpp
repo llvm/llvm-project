@@ -1163,7 +1163,7 @@ void llvm::computeKnownBitsFromContext(const Value *V, KnownBits &Known,
     Value *NotOp;
     if (match(Arg, m_Not(m_Value(NotOp, m_Trunc(m_Specific(V))))) &&
         (Q.AllowEphemerals ||
-         (Q.CxtI != Arg && Q.CxtI != NotOp && Q.CxtI != V)) &&
+         (Q.CtxI != Arg && Q.CtxI != NotOp && Q.CtxI != V)) &&
         isValidAssumeForContext(I, Q.allowEphemerals(true))) {
       auto *NotTrunc = cast<TruncInst>(NotOp);
       if (NotTrunc->hasNoUnsignedWrap()) {
