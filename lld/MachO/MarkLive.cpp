@@ -90,6 +90,13 @@ public:
   void markTransitively() override;
 
 private:
+  // Pad each shard to its own cache line to avoid false sharing on Worklist's
+  // header. 128 bytes covers Apple Silicon as well as 64-byte cache lines on
+  // x86.
+  struct alignas(128) WorklistShard : Worklist {
+    using Worklist::operator=;
+  };
+
   // Several threads call these at once, each passing its own worklist to
   // receive the sections it claims.
   void enqueue(InputSection *isec, uint64_t off, const WorklistEntry *prev,
@@ -110,7 +117,7 @@ private:
   // visit. Literal sections cannot contain references to other sections, so we
   // only store ConcatInputSections here. Each thread appends to its own shard,
   // so adding to the next level needs no synchronization.
-  std::vector<Worklist> nextLevel{numThreads};
+  std::vector<WorklistShard> nextLevel{numThreads};
   size_t nextLevelSize() const {
     size_t size = 0;
     for (const Worklist &shard : nextLevel)
@@ -201,15 +208,14 @@ void MarkLiveImpl<RecordWhyLive>::visit(WorklistEntry *entry,
 // Level-synchronous marking with depth-first workers and work sharing on idle.
 // Each level is a parallelFor round: workers claim chunks of the level and walk
 // depth-first for cache locality. Once one runs out of chunks, the others move
-// their stacks to the next level. The last join makes every live bit visible
-// to the live-support scan, which reads them with plain loads.
+// their stacks to the next level.
 template <bool RecordWhyLive> void MarkLiveImpl<RecordWhyLive>::drain() {
   // The minimum number of visits a worker makes in a level before it may hand
   // back its stack. This keeps levels with fewer sections than workers from
   // ending after a visit or two, which would result in a lot of fork-join
   // overhead.
   constexpr size_t minVisitsPerLevel = 256;
-  std::vector<Worklist> level(numThreads);
+  std::vector<WorklistShard> level(numThreads);
   SmallVector<ArrayRef<WorklistEntry *>, 0> chunks;
   while (size_t levelSize = nextLevelSize()) {
     std::swap(level, nextLevel);
@@ -234,8 +240,9 @@ template <bool RecordWhyLive> void MarkLiveImpl<RecordWhyLive>::drain() {
           visit(stack.pop_back_val(), stack);
           if (++visited >= minVisitsPerLevel && !stack.empty() &&
               anyWorkerIdle.load(std::memory_order_relaxed)) {
-            nextLevel[shard].append(stack);
-            stack.clear();
+            assert(nextLevel[shard].empty());
+            nextLevel[shard] = std::move(stack);
+            return;
           }
         }
       }
