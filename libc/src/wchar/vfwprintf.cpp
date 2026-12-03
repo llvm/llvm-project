@@ -1,9 +1,14 @@
-//===-- Implementation of vfwprintf -----------------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Implements the vfwprintf function.
+///
 //===----------------------------------------------------------------------===//
 
 #include "src/wchar/vfwprintf.h"
@@ -15,7 +20,7 @@
 #include "src/__support/macros/config.h"
 #include "src/__support/printf_core/core_structs.h"
 #include "src/__support/printf_core/error_mapper.h"
-#include "src/__support/printf_core/vfwprintf_internal.h"
+#include "src/__support/printf_core/vfprintf_internal.h"
 
 namespace LIBC_NAMESPACE_DECL {
 
@@ -24,7 +29,7 @@ LLVM_LIBC_FUNCTION(int, vfwprintf,
                     va_list vlist)) {
   internal::ArgList args(vlist);
 
-  auto ret_val = printf_core::vfwprintf_internal(stream, format, args);
+  auto ret_val = printf_core::vfprintf_internal(stream, format, args);
 
   if (!ret_val.has_value()) {
     libc_errno = printf_core::internal_error_to_errno(ret_val.error());

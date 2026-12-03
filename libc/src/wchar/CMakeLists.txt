@@ -812,6 +812,6 @@ if(LLVM_LIBC_FULL_BUILD)
       libc.src.__support.macros.config
       libc.src.__support.printf_core.core_structs
       libc.src.__support.printf_core.error_mapper
-      libc.src.__support.printf_core.vfwprintf_internal
+      libc.src.__support.printf_core.vfprintf_internal
   )
 endif()
