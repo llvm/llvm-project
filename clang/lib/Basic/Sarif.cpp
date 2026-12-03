@@ -338,6 +338,8 @@ void SarifDocumentWriter::endRun() {
 
   // Flush all the artifacts.
   json::Object &Run = getCurrentRun();
+  if (!OriginalUriBaseIds.empty())
+    Run["originalUriBaseIds"] = createOriginalUriBaseIds(OriginalUriBaseIds);
   json::Array *Artifacts = Run.getArray("artifacts");
   SmallVector<std::pair<StringRef, SarifArtifact>, 0> Vec;
   for (const auto &[K, V] : CurrentArtifacts)
@@ -431,9 +433,6 @@ void SarifDocumentWriter::createRun(StringRef ShortToolName,
                       {"results", {}},
                       {"artifacts", {}},
                       {"columnKind", "unicodeCodePoints"}};
-
-  if (!OriginalUriBaseIds.empty())
-    TheRun["originalUriBaseIds"] = createOriginalUriBaseIds(OriginalUriBaseIds);
 
   Runs.emplace_back(std::move(TheRun));
 }

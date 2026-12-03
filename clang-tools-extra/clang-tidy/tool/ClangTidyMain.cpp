@@ -326,7 +326,7 @@ usual diagnostic output.
 
 static cl::list<std::string> SarifBaseUri("experimental-sarif-base-uri",
                                           desc(R"(
-Used with --experimental-sarif-base-uri to
+Used with --experimental-sarif-export to
 define a SARIF base URI as <id>=<path|uri>.
 Paths are converted to file URIs. Values with
 '://' are used verbatim. Artifact locations
@@ -634,14 +634,11 @@ static std::optional<std::string> parseBaseUri(StringRef Value) {
       return std::nullopt;
     return (Value + (Value.ends_with("/") ? "" : "/")).str();
   }
-  // Artifact URIs use real paths, so resolve symlinks when the path exists.
   SmallString<256> Path;
-  if (sys::fs::real_path(Value, Path, /*expand_tilde=*/true)) {
-    sys::fs::expand_tilde(Value, Path);
-    if (sys::fs::make_absolute(Path))
-      return std::nullopt;
-    sys::path::remove_dots(Path, true);
-  }
+  sys::fs::expand_tilde(Value, Path);
+  if (sys::fs::make_absolute(Path))
+    return std::nullopt;
+  sys::path::remove_dots(Path, true);
   return SarifDocumentWriter::fileNameToURI(Path) + "/";
 }
 

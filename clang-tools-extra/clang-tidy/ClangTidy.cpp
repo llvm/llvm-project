@@ -120,9 +120,9 @@ public:
         SarifExportPath(SarifExportPath) {
     if (!SarifExportPath.empty()) {
       SarifWriter.emplace(SourceMgr);
-      SarifWriter->setOriginalUriBaseIds(SarifBaseUri);
       SarifWriter->createRun("clang-tidy", "clang-tidy", CLANG_VERSION_STRING,
                              "https://clang.llvm.org/extra/clang-tidy/");
+      SarifWriter->setOriginalUriBaseIds(SarifBaseUri);
     }
 
     DiagOpts.setShowColors(Context.getOptions().UseColor.value_or(
