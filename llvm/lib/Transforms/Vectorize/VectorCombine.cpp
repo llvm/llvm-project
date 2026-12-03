@@ -39,6 +39,7 @@
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Transforms/Utils/Local.h"
 #include "llvm/Transforms/Utils/LoopUtils.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include <numeric>
 #include <optional>
 #include <queue>
@@ -2176,9 +2177,8 @@ bool VectorCombine::scalarizeLoad(Instruction &I) {
   // Check what type of users we have (must either all be extracts or
   // bitcasts) and ensure no memory modifications between the load and
   // its users.
-  for (User *U : LI->users()) {
-    auto *UI = dyn_cast<Instruction>(U);
-    if (!UI || UI->getParent() != LI->getParent())
+  for (Instruction *UI : LI->users()) {
+    if (UI->getParent() != LI->getParent())
       return false;
 
     // If any user is waiting to be erased, then bail out as this will
@@ -2417,7 +2417,7 @@ bool VectorCombine::scalarizeExtExtract(Instruction &I) {
                            TTI::CastContextHint::None, CostKind, Ext);
   unsigned ExtCnt = 0;
   bool ExtLane0 = false;
-  for (User *U : Ext->users()) {
+  for (Instruction *U : Ext->users()) {
     uint64_t Idx;
     if (!match(U, m_ExtractElt(m_Value(), m_ConstantInt(Idx))))
       return false;
@@ -2425,7 +2425,7 @@ bool VectorCombine::scalarizeExtExtract(Instruction &I) {
     // than computing a shift amount that overflows the packed type.
     if (Idx >= SrcTy->getNumElements())
       return false;
-    if (cast<Instruction>(U)->use_empty())
+    if (U->use_empty())
       continue;
     ExtCnt += 1;
     ExtLane0 |= !Idx;
@@ -5438,8 +5438,7 @@ static bool feedsIntoVectorReduction(ShuffleVectorInst *SVI) {
   WorkList.push_back(SVI);
   while (!WorkList.empty()) {
     Instruction *I = WorkList.pop_back_val();
-    for (User *U : I->users()) {
-      auto *UI = cast<Instruction>(U);
+    for (Instruction *UI : I->users()) {
       if (!UI || !Visited.insert(UI).second)
         continue;
       if (Visited.size() > MaxVisited)
@@ -6365,7 +6364,7 @@ static Value *widenDeinterleavedOperations(
       createWideInstruction(NarrowInst, NewOperands, WideResultTy, Builder);
   if (auto *NewInst = dyn_cast<Instruction>(NewValue)) {
     propagateIRFlags(NewInst, Members);
-    propagateMetadata(NewInst, Members);
+    propagateMetadataForVectorization(NewInst, Members);
   }
   WideValueCache[Members] = NewValue;
   return NewValue;
@@ -6553,7 +6552,7 @@ bool VectorCombine::foldDeinterleaveIntrinsics(Instruction &I) {
   for (auto *FieldUsr : OrigFields[0]->users()) {
     if (!FieldUsr->hasOneUse() || !isa<Instruction>(FieldUsr->user_back()))
       return false;
-    MergeInsts.push_back(cast<Instruction>(FieldUsr->user_back()));
+    MergeInsts.push_back(FieldUsr->user_back());
   }
   assert(MergeInsts.size() == 2);
 
@@ -6834,9 +6833,8 @@ bool VectorCombine::shrinkLoadForShuffles(Instruction &I) {
   using IndexRange = std::pair<int, int>;
   auto GetIndexRangeInShuffles = [&]() -> std::optional<IndexRange> {
     IndexRange OutputRange = IndexRange(OldNumElements, -1);
-    for (llvm::Use &Use : I.uses()) {
+    for (Instruction *Shuffle : I.users()) {
       // Ensure all uses match the required pattern.
-      User *Shuffle = Use.getUser();
       ArrayRef<int> Mask;
 
       if (!match(Shuffle,
@@ -6889,8 +6887,8 @@ bool VectorCombine::shrinkLoadForShuffles(Instruction &I) {
       SmallVector<UseEntry, 4u> NewUses;
       unsigned const MaxIndex = NewNumElements * 2u;
 
-      for (llvm::Use &Use : I.uses()) {
-        auto *Shuffle = cast<ShuffleVectorInst>(Use.getUser());
+      for (Instruction *U : I.users()) {
+        auto *Shuffle = cast<ShuffleVectorInst>(U);
 
         // Ignore shufflevector instructions that have no uses.
         if (Shuffle->use_empty())
@@ -7472,6 +7470,14 @@ bool VectorCombine::run() {
   }
 
   return MadeChange;
+}
+
+void VectorCombinePass::printPipeline(
+    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
+  static_cast<PassInfoMixin<VectorCombinePass> *>(this)->printPipeline(
+      OS, MapClassName2PassName);
+  if (TryEarlyFoldsOnly)
+    OS << "<early-folds-only>";
 }
 
 PreservedAnalyses VectorCombinePass::run(Function &F,

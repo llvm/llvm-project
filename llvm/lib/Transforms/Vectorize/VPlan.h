@@ -43,6 +43,7 @@
 #include "llvm/Support/BlockFrequency.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/InstructionCost.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include <cassert>
 #include <cstddef>
 #include <functional>
@@ -54,7 +55,6 @@
 namespace llvm {
 
 class BasicBlock;
-class DominatorTree;
 struct VPTransformState;
 class raw_ostream;
 class SCEV;
@@ -74,21 +74,6 @@ class LoopVectorizationCostModel;
 struct VPCostContext;
 
 using VPlanPtr = std::unique_ptr<VPlan>;
-
-/// \enum UncountableExitStyle
-/// Different methods of handling early exits.
-///
-enum class UncountableExitStyle {
-  /// No side effects to worry about, so we can process any uncountable exits
-  /// in the loop and branch either to the middle block if the trip count was
-  /// reached, or an early exitblock to determine which exit was taken.
-  ReadOnly,
-  /// All memory operations other than the load(s) required to determine whether
-  /// an uncountable exit occurre will be masked based on that condition. If an
-  /// uncountable exit is taken, then all lanes before the exiting lane will
-  /// complete, leaving just the final lane to execute in the scalar tail.
-  MaskedHandleExitInScalarLoop,
-};
 
 /// VPBlockBase is the building block of the Hierarchical Control-Flow Graph.
 /// A VPBlockBase can be either a VPBasicBlock or a VPRegionBlock.
@@ -982,6 +967,12 @@ public:
 
   LLVM_ABI_FOR_TEST FastMathFlags getFastMathFlagsOrNone() const;
 
+  /// Set the fast-math flags to \p FMFs.
+  void setFastMathFlags(FastMathFlags FMFs) {
+    assert(hasFastMathFlags() && "recipe doesn't have fast-math flags");
+    getFMFsRef() = FMFs;
+  }
+
   bool hasNoUnsignedWrap() const {
     switch (OpType) {
     case OperationType::OverflowingBinOp:
@@ -1127,8 +1118,6 @@ struct VPRecipeWithIRFlags : public VPSingleDefRecipe, public VPIRFlags {
     return classof(static_cast<const VPRecipeBase *>(R));
   }
 
-  void execute(VPTransformState &State) override = 0;
-
   /// Compute the cost for this recipe for \p VF, using \p Opcode and \p Ctx.
   InstructionCost getCostForRecipeWithOpcode(unsigned Opcode, ElementCount VF,
                                              VPCostContext &Ctx) const;
@@ -1179,7 +1168,7 @@ public:
   /// Adds metatadata that can be preserved from the original instruction
   /// \p I.
   VPIRMetadata(Instruction &I) {
-    getMetadataToPropagate(&I, Metadata);
+    getMetadataForVectorization(&I, Metadata);
     // Retain the branch weights of terminators. They are used to compute the
     // frequencies with which the blocks of the original loop execute. Also
     // retain !prof on selects.
@@ -1363,9 +1352,8 @@ public:
     // Branch with 2 boolean condition operands and 3 successors. If condition
     // 0 is true, branches to successor 0; if condition 1 is true, branches to
     // successor 1; otherwise branches to successor 2. Expanded after region
-    // dissolution into: (1) an OR of the two conditions branching to
-    // middle.split or successor 2, and (2) middle.split branching to successor
-    // 0 or successor 1 based on condition 0.
+    // dissolution into a branch on condition 0 to successor 0 or a new interim
+    // block, which branches on condition 1 to successor 1 or successor 2.
     BranchOnTwoConds,
     Broadcast,
     /// Creates a fixed-width vector containing all operands. The number of
@@ -2271,7 +2259,7 @@ public:
     if (UV) {
       setUnderlyingValue(UV);
       [[maybe_unused]] SmallVector<std::pair<unsigned, MDNode *>> Metadata;
-      getMetadataToPropagate(UV, Metadata);
+      getMetadataForVectorization(UV, Metadata);
       assert(Metadata.empty() && "unexpected metadata on GEP");
     }
   }
@@ -2507,9 +2495,6 @@ public:
     return isa<VPHeaderPHIRecipe>(static_cast<const VPRecipeBase *>(R));
   }
 
-  /// Generate the phi nodes.
-  void execute(VPTransformState &State) override = 0;
-
   /// Return the cost of this header phi recipe.
   InstructionCost computeCost(ElementCount VF,
                               VPCostContext &Ctx) const override;
@@ -2539,13 +2524,6 @@ public:
            "backedge value must have the same type as the start value");
     VPUser::addOperand(V);
   }
-
-protected:
-#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
-  /// Print the recipe.
-  void printRecipe(raw_ostream &O, const Twine &Indent,
-                   VPSlotTracker &SlotTracker) const override = 0;
-#endif
 };
 
 /// Base class for widened induction (VPWidenIntOrFpInductionRecipe and
@@ -2589,8 +2567,6 @@ public:
   static inline bool classof(const VPSingleDefRecipe *R) {
     return classof(static_cast<const VPRecipeBase *>(R));
   }
-
-  void execute(VPTransformState &State) override = 0;
 
   /// Returns the step value of the induction.
   VPValue *getStepValue() { return getOperand(1); }
@@ -3020,16 +2996,9 @@ public:
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPConditionalInductionPHISC)
 
-  static inline bool classof(const VPHeaderPHIRecipe *R) {
-    return R->getVPRecipeID() == VPRecipeBase::VPConditionalInductionPHISC;
-  }
-
   void execute(VPTransformState &) override {
     llvm_unreachable("must be expanded before final execute");
   }
-
-  InstructionCost computeCost(ElementCount VF,
-                              VPCostContext &Ctx) const override;
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
   /// Print the recipe.
@@ -3203,10 +3172,6 @@ public:
   const InterleaveGroup<Instruction> *getInterleaveGroup() const { return IG; }
 
   Instruction *getInsertPos() const { return IG->getInsertPos(); }
-
-  void execute(VPTransformState &State) override {
-    llvm_unreachable("VPInterleaveBase should not be instantiated.");
-  }
 
   /// Return the cost of this recipe.
   InstructionCost computeCost(ElementCount VF,
@@ -4474,8 +4439,7 @@ struct CastInfoMixinImpl
 template <>
 struct CastInfo<VPPhiAccessors, VPRecipeBase *>
     : vpdetail::CastInfoMixinImpl<VPPhiAccessors, VPPhi, VPIRPhi,
-                                  VPWidenPHIRecipe, VPHeaderPHIRecipe,
-                                  VPConditionalInductionPHIRecipe> {};
+                                  VPWidenPHIRecipe, VPHeaderPHIRecipe> {};
 
 template <>
 struct CastInfo<VPPhiAccessors, const VPRecipeBase *>
@@ -5376,12 +5340,20 @@ public:
   }
 
   /// Returns true if the scalar tail may execute after the vector loop, i.e.
-  /// if the middle block is a predecessor of the scalar preheader. Note that
-  /// this relies on unneeded branches to the scalar tail loop being removed.
+  /// if any successor of the vector loop region (the middle block or an early
+  /// exit block) branches to the scalar preheader. Note that this relies on
+  /// unneeded branches to the scalar tail loop being removed.
   bool hasScalarTail() const {
     auto *ScalarPH = getScalarPreheader();
-    return ScalarPH &&
-           is_contained(ScalarPH->getPredecessors(), getMiddleBlock());
+    if (!ScalarPH)
+      return false;
+    const VPRegionBlock *LoopRegion = getVectorLoopRegion();
+    assert(
+        LoopRegion &&
+        "cannot call the function after vector loop region has been removed");
+    return any_of(LoopRegion->getSuccessors(), [ScalarPH](VPBlockBase *Succ) {
+      return is_contained(Succ->getSuccessors(), ScalarPH);
+    });
   }
 
   /// The type of the canonical induction variable of the vector loop.
