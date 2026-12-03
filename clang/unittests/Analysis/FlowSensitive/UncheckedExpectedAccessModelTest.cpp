@@ -1395,10 +1395,10 @@ TEST_P(UncheckedExpectedAccessTest, ConstructBoolFromExpected) {
   ExpectDiagnosticsFor(R"(
     #include "unchecked_expected_access_test.h"
 
-    void target(std::expected<int, int> src) {
+    void target($ns::expected<int, int> src) {
       if (!src)
         return;
-      std::expected<bool, long> dst(src);
+      $ns::expected<bool, long> dst(src);
       *dst;
     }
   )");
@@ -1406,10 +1406,10 @@ TEST_P(UncheckedExpectedAccessTest, ConstructBoolFromExpected) {
   ExpectDiagnosticsFor(R"(
     #include "unchecked_expected_access_test.h"
 
-    void target(std::expected<int, int> src) {
+    void target($ns::expected<int, int> src) {
       if (!src)
         return;
-      std::expected<bool, long> dst(std::move(src));
+      $ns::expected<bool, long> dst(std::move(src));
       *dst;
     }
   )");
@@ -1417,8 +1417,8 @@ TEST_P(UncheckedExpectedAccessTest, ConstructBoolFromExpected) {
   ExpectDiagnosticsFor(R"(
     #include "unchecked_expected_access_test.h"
 
-    void target(std::expected<int, int> src) {
-      std::expected<bool, long> dst;
+    void target($ns::expected<int, int> src) {
+      $ns::expected<bool, long> dst;
       if (!src)
         return;
       dst = src;
@@ -1435,8 +1435,8 @@ TEST_P(UncheckedExpectedAccessTest, ConstructBoolFromExpectedUnchecked) {
   ExpectDiagnosticsFor(R"(
     #include "unchecked_expected_access_test.h"
 
-    void target(std::expected<int, int> src) {
-      std::expected<bool, long> dst(src);
+    void target($ns::expected<int, int> src) {
+      $ns::expected<bool, long> dst(src);
       *dst; // [[unsafe]]
     }
   )");
@@ -1445,8 +1445,8 @@ TEST_P(UncheckedExpectedAccessTest, ConstructBoolFromExpectedUnchecked) {
     #include "unchecked_expected_access_test.h"
 
     void target() {
-      std::expected<int, int> src(std::unexpect, 1);
-      std::expected<bool, long> dst(src);
+      $ns::expected<int, int> src($ns::unexpect, 1);
+      $ns::expected<bool, long> dst(src);
       dst.value(); // [[unsafe]]
     }
   )");
@@ -1454,8 +1454,8 @@ TEST_P(UncheckedExpectedAccessTest, ConstructBoolFromExpectedUnchecked) {
   ExpectDiagnosticsFor(R"(
     #include "unchecked_expected_access_test.h"
 
-    void target(std::expected<int, int> src) {
-      std::expected<bool, long> dst;
+    void target($ns::expected<int, int> src) {
+      $ns::expected<bool, long> dst;
       dst = src;
       *dst; // [[unsafe]]
     }
@@ -1470,10 +1470,10 @@ TEST_P(UncheckedExpectedAccessTest, ConstructVoidFromExpected) {
   ExpectDiagnosticsFor(R"(
     #include "unchecked_expected_access_test.h"
 
-    void target(std::expected<void, int> src) {
+    void target($ns::expected<void, int> src) {
       if (!src)
         return;
-      std::expected<void, long> dst(src);
+      $ns::expected<void, long> dst(src);
       dst.value();
     }
   )");
@@ -1481,10 +1481,10 @@ TEST_P(UncheckedExpectedAccessTest, ConstructVoidFromExpected) {
   ExpectDiagnosticsFor(R"(
     #include "unchecked_expected_access_test.h"
 
-    void target(std::expected<void, int> src) {
+    void target($ns::expected<void, int> src) {
       if (!src)
         return;
-      std::expected<void, long> dst(std::move(src));
+      $ns::expected<void, long> dst(std::move(src));
       dst.value();
     }
   )");
@@ -1498,8 +1498,8 @@ TEST_P(UncheckedExpectedAccessTest, ConstructVoidFromExpectedUnchecked) {
   ExpectDiagnosticsFor(R"(
     #include "unchecked_expected_access_test.h"
 
-    void target(std::expected<void, int> src) {
-      std::expected<void, long> dst(src);
+    void target($ns::expected<void, int> src) {
+      $ns::expected<void, long> dst(src);
       dst.value(); // [[unsafe]]
     }
   )");
@@ -1508,8 +1508,8 @@ TEST_P(UncheckedExpectedAccessTest, ConstructVoidFromExpectedUnchecked) {
     #include "unchecked_expected_access_test.h"
 
     void target() {
-      std::expected<void, int> src(std::unexpect, 1);
-      std::expected<void, long> dst(src);
+      $ns::expected<void, int> src($ns::unexpect, 1);
+      $ns::expected<void, long> dst(src);
       dst.value(); // [[unsafe]]
     }
   )");
