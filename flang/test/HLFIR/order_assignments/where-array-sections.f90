@@ -47,6 +47,19 @@ subroutine must_split_and_create_temps(var1, var2, var3)
   end where
 end
 
+! Explicit-shape arrays: the bounds of each array section are separate
+! arith.constant, and the second assignment can still be fused with the first
+! one because the sections are known to be identical.
+subroutine no_temps_fixed_shape(var1, var2)
+  implicit none
+  real :: var1(10,10), var2(10,10)
+
+  where (var2(:,2) < 0.)
+    var2(:,1) = var2(:,1) + var2(:,2)
+    var2(:,1) = var2(:,2)
+  end where
+end
+
 !NOFUSE-LABEL: ------------ scheduling where in _QPno_temps ------------
 !NOFUSE-NEXT: conflict (aligned): R/W: %{{.*}} = fir.box_addr %arg1 : (!fir.box<!fir.array<?x?xf32>>) -> !fir.ref<!fir.array<?x?xf32>> W:%{{.*}} = fir.box_addr %arg1 : (!fir.box<!fir.array<?x?xf32>>) -> !fir.ref<!fir.array<?x?xf32>>
 !NOFUSE-NEXT: run 1 evaluate: where/region_assign1
@@ -77,6 +90,10 @@ end
 !NOFUSE-NEXT: run 5 evaluate: where/region_assign3
 !NOFUSE-NEXT: conflict (aligned): R/W: %{{.*}} = fir.box_addr %arg2 : (!fir.box<!fir.array<?xf32>>) -> !fir.ref<!fir.array<?xf32>> W:%{{.*}} = fir.box_addr %arg2 : (!fir.box<!fir.array<?xf32>>) -> !fir.ref<!fir.array<?xf32>>
 !NOFUSE-NEXT: run 6 evaluate: where/region_assign4
+!NOFUSE-LABEL: ------------ scheduling where in _QPno_temps_fixed_shape ------------
+!NOFUSE-NEXT: conflict (aligned): R/W: {{.*}}
+!NOFUSE-NEXT: run 1 evaluate: where/region_assign1
+!NOFUSE-NEXT: run 2 evaluate: where/region_assign2
 
 !FUSE-LABEL: ------------ scheduling where in _QPno_temps ------------
 !FUSE-NEXT: conflict (aligned): R/W: %{{.*}} = fir.box_addr %arg1 : (!fir.box<!fir.array<?x?xf32>>) -> !fir.ref<!fir.array<?x?xf32>> W:%{{.*}} = fir.box_addr %arg1 : (!fir.box<!fir.array<?x?xf32>>) -> !fir.ref<!fir.array<?x?xf32>>
@@ -126,3 +143,11 @@ end
 !FUSE-NEXT: run 4 evaluate: where/region_assign3
 !FUSE-NEXT: conflict (aligned): R/W: %{{.*}} = fir.box_addr %arg2 : (!fir.box<!fir.array<?xf32>>) -> !fir.ref<!fir.array<?xf32>> W:%{{.*}} = fir.box_addr %arg2 : (!fir.box<!fir.array<?xf32>>) -> !fir.ref<!fir.array<?xf32>>
 !FUSE-NEXT: run 4 evaluate: where/region_assign4
+
+!FUSE-LABEL: ------------ scheduling where in _QPno_temps_fixed_shape ------------
+!FUSE-NEXT: conflict (aligned): R/W: {{.*}}
+!FUSE-NEXT: run 1 evaluate: where/region_assign1
+!FUSE-NEXT: conflict (aligned): R/W: {{.*}}
+!FUSE-NEXT: conflict (aligned): R/W: {{.*}}
+!FUSE-NEXT: conflict (aligned): R/W: {{.*}}
+!FUSE-NEXT: run 1 evaluate: where/region_assign2
