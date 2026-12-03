@@ -157,4 +157,8 @@ bool InProcessPrintingASTConsumer::HandleTopLevelDecl(DeclGroupRef DGR) {
   return MultiplexConsumer::HandleTopLevelDecl(DGR);
 }
 
+ASTMutationListener *InProcessPrintingASTConsumer::GetASTMutationListener() {
+  return Interp.getCompilerInstance()->getASTContext().getASTMutationListener();
+}
+
 } // namespace clang
