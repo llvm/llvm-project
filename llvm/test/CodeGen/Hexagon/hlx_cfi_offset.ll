@@ -15,6 +15,8 @@
 ; DWARF:      DW_CFA_same_value: L12
 
 ; CHECK-LABEL: foo:
+; VSP:        r7 = vsp
+; VSP-NEXT:   allocframe(r29,#16):raw
 ; CHECK:      .cfi_offset r16, -16
 ; CHECK-NEXT: .cfi_escape 0x10, 0x9a, 0x02, 0x04, 0x92, 0x60, 0x80, 0x30 // L12 at vsp + 6144
 ; CHECK-NEXT: .cfi_escape 0x10, 0x9b, 0x02, 0x04, 0x92, 0x60, 0x80, 0x20 // L13 at vsp + 4096
@@ -22,8 +24,6 @@
 ; CHECK-NEXT: .cfi_escape 0x10, 0x9d, 0x02, 0x03, 0x92, 0x60, 0x00 // L15 at vsp + 0
 ; VSP-NEXT:   .cfi_offset vsp, -20
 ; NOVSP-NOT:  .cfi_offset vsp
-; VSP:        r7 = vsp
-; VSP-NEXT:   allocframe(r29,#16):raw
 ; VSP:        vallocframe(#4)
 ; VSP:        memw(r29+#4) = r7
 define <1024 x i16> @foo(ptr %in, i32 %n) {

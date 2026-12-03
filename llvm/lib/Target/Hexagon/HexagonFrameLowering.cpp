@@ -1314,7 +1314,7 @@ findCFILocation(MachineBasicBlock &B) {
       // I is a bundle.
       bool HasCall = false, HasAllocFrame = false;
       auto T = It.getInstrIterator();
-      while (++T != End && T->isBundled()) {
+      while (++T != End && T->isBundledWithPred()) {
         if (T->getOpcode() == Hexagon::S2_allocframe)
           HasAllocFrame = true;
         else if (T->isCall())
