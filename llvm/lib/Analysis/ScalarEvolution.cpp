@@ -16218,31 +16218,29 @@ void ScalarEvolution::LoopGuards::collectFromBlock(
   for (const auto &[Predicate, LHS, RHS] : GuardsToProcess)
     CollectCondition(Predicate, LHS, RHS, Guards.RewriteMap, DivGuards);
 
-  // A guard LHS == RHS with non-constant operands makes them interchangeable,
-  // but the rewrites above are keyed on a single expression, so a fact
-  // collected for one operand is not applied when rewriting the other. Give
-  // both operands the same rewrite, combining the facts known for either. This
-  // needs all guards collected: facts may come from guards after the equality.
-  auto Contains = [](const SCEV *Root, const SCEV *S) {
-    return SCEVExprContains(Root, [S](const SCEV *E) { return E == S; });
-  };
+  // Rewrites are keyed on a single expression, so for a guard LHS == RHS where
+  // only one operand has facts, give the other its rewrite, unless that loses
+  // its own range. Facts may come from later guards, so do this after all
+  // guards are collected.
+  // TODO: Link chained equalities regardless of guard order, and carry over
+  // divisibility and inequality facts.
+  bool Linked = false;
   for (const auto &[Predicate, LHS, RHS] : GuardsToProcess) {
-    // A constant operand is always the RHS here, see above.
     if (Predicate != CmpInst::ICMP_EQ || !LHS->getType()->isIntegerTy() ||
-        isa<SCEVConstant>(RHS) || Contains(LHS, RHS) || Contains(RHS, LHS))
+        !isa<SCEVUnknown>(LHS) || !isa<SCEVUnknown>(RHS))
       continue;
-    const SCEV *LHSRewritten = Guards.RewriteMap.lookup_or(LHS, LHS);
-    const SCEV *To = Guards.RewriteMap.lookup_or(RHS, RHS);
-    if (LHSRewritten != LHS) {
-      // Apply the facts known for RHS to the rewrite of LHS.
-      LoopGuards RHSFacts(SE);
-      RHSFacts.RewriteMap[LHS] = To;
-      To = RHSFacts.rewrite(LHSRewritten);
-    }
-    // An expression that already had a rewrite is in ExprsToRewrite.
-    for (const SCEV *From : {LHS, RHS})
-      if (From != To && Guards.RewriteMap.insert_or_assign(From, To).second)
-        ExprsToRewrite.push_back(From);
+    const SCEV *L = Guards.RewriteMap.lookup(LHS);
+    const SCEV *R = Guards.RewriteMap.lookup(RHS);
+    if (!L == !R)
+      continue;
+    const SCEV *From = L ? RHS : LHS;
+    const SCEV *To = L ? L : R;
+    // Do not lose a range From already has, e.g. from range metadata.
+    if (!SE.getUnsignedRange(From).contains(SE.getUnsignedRange(To)))
+      continue;
+    Guards.RewriteMap[From] = To;
+    ExprsToRewrite.push_back(From);
+    Linked = true;
   }
 
   // Apply divisibility information last. This ensures it is applied to the
@@ -16260,8 +16258,11 @@ void ScalarEvolution::LoopGuards::collectFromBlock(
   // Let the rewriter preserve NUW/NSW flags if the unsigned/signed ranges of
   // the replacement expressions are contained in the ranges of the replaced
   // expressions.
-  Guards.PreserveNUW = true;
-  Guards.PreserveNSW = true;
+  // A linked operand may share its rewrite with expressions outside of the
+  // guards, so its flags cannot be preserved. The rewriter cannot tell which
+  // expressions involve a linked operand, so no flags are preserved at all.
+  Guards.PreserveNUW = !Linked;
+  Guards.PreserveNSW = !Linked;
   for (const SCEV *Expr : ExprsToRewrite) {
     const SCEV *RewriteTo = Guards.RewriteMap[Expr];
     ConstantRange URange = SE.getUnsignedRange(Expr);
