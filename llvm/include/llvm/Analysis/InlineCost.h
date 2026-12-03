@@ -250,6 +250,9 @@ struct InlineParams {
   /// analysis is performed without the profile summary and block frequency
   /// info.
   std::optional<bool> IgnoreProfile = false;
+
+  /// Model the constant folding of library calls.
+  bool ModelLibCallFolding = false;
 };
 
 LLVM_ABI std::optional<int> getStringFnAttrAsInt(CallBase &CB,
@@ -362,9 +365,12 @@ LLVM_ABI InlineResult isInlineViable(Function &Callee);
 struct InlineCostAnnotationPrinterPass
     : RequiredPassInfoMixin<InlineCostAnnotationPrinterPass> {
   raw_ostream &OS;
+  bool ModelLibCallFolding;
 
 public:
-  explicit InlineCostAnnotationPrinterPass(raw_ostream &OS) : OS(OS) {}
+  explicit InlineCostAnnotationPrinterPass(raw_ostream &OS,
+                                           bool ModelLibCallFolding = false)
+      : OS(OS), ModelLibCallFolding(ModelLibCallFolding) {}
   LLVM_ABI PreservedAnalyses run(Function &F, FunctionAnalysisManager &FAM);
 };
 } // namespace llvm

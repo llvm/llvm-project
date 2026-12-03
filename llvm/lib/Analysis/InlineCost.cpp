@@ -304,6 +304,9 @@ protected:
   /// Whether we allow inlining for recursive call.
   bool AllowRecursiveCall = false;
 
+  /// Whether to model constant folding of library calls.
+  bool EnableLibCallFolding = false;
+
   SmallPtrSet<Value *, 16> LoadAddrSet;
 
   AllocaInst *getSROAArgForValueOrNull(Value *V) const {
@@ -1094,6 +1097,7 @@ public:
                                  PrintInstructionComments),
         Writer(this) {
     AllowRecursiveCall = *Params.AllowRecursiveCall;
+    EnableLibCallFolding = Params.ModelLibCallFolding;
   }
 
   /// Annotation Writer for instruction details
@@ -2301,8 +2305,9 @@ bool CallAnalyzer::visitInsertValue(InsertValueInst &I) {
 /// it has simplified the callsite to some other entity (a constant), making it
 /// free.
 bool CallAnalyzer::simplifyCallSite(Function *F, CallBase &Call) {
-  const TargetLibraryInfo *TLI =
-      GetTLI ? &GetTLI(*CandidateCall.getFunction()) : nullptr;
+  const TargetLibraryInfo *TLI = EnableLibCallFolding && GetTLI
+                                     ? &GetTLI(*CandidateCall.getFunction())
+                                     : nullptr;
 
   // FIXME: Using the instsimplify logic directly for this is inefficient
   // because we have to continually rebuild the argument list even when no
@@ -3365,7 +3370,8 @@ InlineCostAnnotationPrinterPass::run(Function &F,
   // the pass serves only for verification of inliner's decisions.
   // We can add a flag which determines InlineParams for this run. Right now,
   // the default InlineParams are used.
-  const InlineParams Params = llvm::getInlineParams(F.getContext());
+  InlineParams Params = llvm::getInlineParams(F.getContext());
+  Params.ModelLibCallFolding = ModelLibCallFolding;
   for (BasicBlock &BB : F) {
     for (auto &CB : make_isa_range<CallBase>(BB)) {
       Function *CalledFunction = CB.getCalledFunction();

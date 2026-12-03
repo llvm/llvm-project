@@ -1,8 +1,12 @@
-; RUN: opt -p "print<inline-cost>" -disable-output < %s 2>&1 | FileCheck %s
+; RUN: opt -p "print<inline-cost>" -disable-output < %s 2>&1 | FileCheck %s --check-prefix=NOFOLD
+; RUN: opt -p "print<inline-cost><libcall-folding>" -disable-output < %s 2>&1 | FileCheck %s --check-prefix=FOLD
 
-; CHECK: NumInstructionsSimplified: 8
-; CHECK: Cost: 10
-; CHECK: Threshold: 337
+; FOLD: NumInstructionsSimplified: 8
+; FOLD: Cost: 10
+; FOLD: Threshold: 337
+; NOFOLD: NumInstructionsSimplified: 5
+; NOFOLD: Cost: 55
+; NOFOLD: Threshold: 225
 
 ; bool f(const std::string &s) { return s == "s"; }
 
