@@ -326,7 +326,12 @@ void llvm::emitThumbRegPlusImmediate(MachineBasicBlock &MBB,
 
   unsigned CopyRange = ((1 << CopyBits) - 1) * CopyScale;
   // If we would emit the copy with an immediate of 0, just use tMOVr.
-  if (CopyOpc && Bytes < CopyScale) {
+  // However, tMOVr between two low registers is only valid on ARMv6+.
+  // On pre-v6 Thumb, keep the flag-setting variant (e.g. tADDi3 with #0).
+  bool CanUseTMOVr = MBB.getParent()->getSubtarget<ARMSubtarget>().hasV6Ops() ||
+                     !isARMLowRegister(DestReg) ||
+                     !isARMLowRegister(BaseReg);
+  if (CopyOpc && Bytes < CopyScale && CanUseTMOVr) {
     CopyOpc = ARM::tMOVr;
     CopyScale = 1;
     CopyNeedsCC = false;
