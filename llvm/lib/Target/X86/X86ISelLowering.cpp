@@ -47023,7 +47023,7 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
   case X86ISD::SETCC:
   case X86ISD::SETCC_CARRY:
     return true;
-  //case X86ISD::PCMPEQ:
+  case X86ISD::PCMPEQ:
   case X86ISD::PCMPGT:
   case X86ISD::VSHLI:
   case X86ISD::VSRAI:
@@ -47135,8 +47135,8 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
     break;
   }
   case X86ISD::VTRUNC:
-  //case X86ISD::VTRUNCS:
-  //case X86ISD::VTRUNCUS:
+  case X86ISD::VTRUNCS:
+  case X86ISD::VTRUNCUS:
   case X86ISD::VMTRUNC:
   case X86ISD::VMTRUNCS:
   case X86ISD::VMTRUNCUS:
@@ -47155,10 +47155,9 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
   case X86ISD::VFPROUND:
   case X86ISD::VMFPROUND:
   case X86ISD::CVTPS2PH:
-  //case X86ISD::MCVTPS2PH:
-  //case X86ISD::MCVTTP2SIS:
-  //case X86ISD::MCVTTP2UIS:
-  {
+  case X86ISD::MCVTPS2PH:
+  case X86ISD::MCVTTP2SIS:
+  case X86ISD::MCVTTP2UIS: {
     // Truncations/Conversions - upper elements are known zero.
     EVT SrcVT = Op.getOperand(0).getValueType();
     if (SrcVT.isVector()) {
@@ -47169,12 +47168,11 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
     break;
   }
   case X86ISD::STRICT_CVTTP2SI:
-  //case X86ISD::STRICT_CVTTP2UI:
-  //case X86ISD::STRICT_CVTSI2P:
-  //case X86ISD::STRICT_CVTUI2P:
-  //case X86ISD::STRICT_VFPROUND:
-  //case X86ISD::STRICT_CVTPS2PH:
-  {
+  case X86ISD::STRICT_CVTTP2UI:
+  case X86ISD::STRICT_CVTSI2P:
+  case X86ISD::STRICT_CVTUI2P:
+  case X86ISD::STRICT_VFPROUND:
+  case X86ISD::STRICT_CVTPS2PH: {
     // Strict Conversions - upper elements are known zero.
     EVT SrcVT = Op.getOperand(1).getValueType();
     if (SrcVT.isVector()) {

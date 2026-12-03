@@ -17671,23 +17671,23 @@ SDValue AArch64TargetLowering::LowerBUILD_VECTOR(SDValue Op,
 
   // If the upper half of a 128-bit vector repeats the lower half, build the
   // lower half and duplicate it, e.g. (a, b, a, b) is (a, b) twice. Undef upper
-  // lanes repeat anything, but an all-undef upper half needs no copy.
-  if (VT.is128BitVector()) {
-    auto IsRepeatedLane = [&](unsigned I) {
-      SDValue Hi = Op.getOperand(I + HalfElts);
-      return Hi.isUndef() || Hi == Op.getOperand(I);
-    };
-    auto IsDefinedHiLane = [&](unsigned I) {
-      return !Op.getOperand(I + HalfElts).isUndef();
-    };
-    if (all_of(seq(HalfElts), IsRepeatedLane) &&
-        any_of(seq(HalfElts), IsDefinedHiLane)) {
+  // lanes repeat anything, but an all-undef upper half needs no copy. Duplicate
+  // the 64-bit lane directly so the unlowered half cannot fold back into the
+  // original vector.
+  if (VT.is128BitVector() && HalfElts > 1) {
+    ArrayRef<SDUse> LoOps = Op->ops().take_front(HalfElts);
+    ArrayRef<SDUse> HiOps = Op->ops().drop_front(HalfElts);
+    if (llvm::equal(
+            LoOps, HiOps,
+            [](SDValue Lo, SDValue Hi) { return Hi == Lo || Hi.isUndef(); }) &&
+        any_of(HiOps, [](SDValue Hi) { return !Hi.isUndef(); })) {
       EVT HalfVT = VT.getHalfNumVectorElementsVT(*DAG.getContext());
-      SDValue Lo =
-          DAG.getBuildVector(HalfVT, DL, Op->ops().take_front(HalfElts));
-      if (SDValue LoweredLo = LowerBUILD_VECTOR(Lo, DAG))
-        Lo = LoweredLo;
-      return DAG.getNode(ISD::CONCAT_VECTORS, DL, VT, Lo, Lo);
+      SDValue Lo = DAG.getBuildVector(HalfVT, DL, LoOps);
+      Lo =
+          DAG.getNode(AArch64ISD::NVCAST, DL, MVT::v2i64, WidenVector(Lo, DAG));
+      Lo = DAG.getNode(AArch64ISD::DUPLANE64, DL, MVT::v2i64, Lo,
+                       DAG.getConstant(0, DL, MVT::i64));
+      return DAG.getNode(AArch64ISD::NVCAST, DL, VT, Lo);
     }
   }
 

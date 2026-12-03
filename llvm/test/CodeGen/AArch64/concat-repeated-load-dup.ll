@@ -86,7 +86,7 @@ define void @load_v4i8_v16i8_volatile(ptr %q, ptr %p) {
 ; CHECK-NEXT:    mov v0.b[5], w10
 ; CHECK-NEXT:    mov v0.b[6], w9
 ; CHECK-NEXT:    mov v0.b[7], w8
-; CHECK-NEXT:    mov v0.d[1], v0.d[0]
+; CHECK-NEXT:    dup v0.2d, v0.d[0]
 ; CHECK-NEXT:    str q0, [x1]
 ; CHECK-NEXT:    ret
   %x = load volatile <4 x i8>, ptr %q
@@ -100,7 +100,7 @@ define void @load_v4i8_v16i8_concat_two(ptr %q0, ptr %q1, ptr %p) {
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ldr s0, [x0]
 ; CHECK-NEXT:    ld1 { v0.s }[1], [x1]
-; CHECK-NEXT:    mov v0.d[1], v0.d[0]
+; CHECK-NEXT:    dup v0.2d, v0.d[0]
 ; CHECK-NEXT:    str q0, [x2]
 ; CHECK-NEXT:    ret
   %x = load <4 x i8>, ptr %q0

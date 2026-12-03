@@ -335,7 +335,7 @@ define <4 x i32> @repeated_half_v4i32(i32 %a, i32 %b) {
 ; CHECK-SD:       // %bb.0:
 ; CHECK-SD-NEXT:    fmov s0, w0
 ; CHECK-SD-NEXT:    mov v0.s[1], w1
-; CHECK-SD-NEXT:    mov v0.d[1], v0.d[0]
+; CHECK-SD-NEXT:    dup v0.2d, v0.d[0]
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: repeated_half_v4i32:
@@ -359,7 +359,7 @@ define <8 x i16> @repeated_half_undef_v8i16(i16 %a, i16 %b, i16 %c, i16 %d) {
 ; CHECK-SD-NEXT:    mov v0.h[1], w1
 ; CHECK-SD-NEXT:    mov v0.h[2], w2
 ; CHECK-SD-NEXT:    mov v0.h[3], w3
-; CHECK-SD-NEXT:    mov v0.d[1], v0.d[0]
+; CHECK-SD-NEXT:    dup v0.2d, v0.d[0]
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: repeated_half_undef_v8i16:
@@ -392,7 +392,7 @@ define <8 x half> @repeated_half_v8f16(half %a, half %b, half %c, half %d) {
 ; CHECK-SD-NEXT:    mov v0.h[1], v1.h[0]
 ; CHECK-SD-NEXT:    mov v0.h[2], v2.h[0]
 ; CHECK-SD-NEXT:    mov v0.h[3], v3.h[0]
-; CHECK-SD-NEXT:    mov v0.d[1], v0.d[0]
+; CHECK-SD-NEXT:    dup v0.2d, v0.d[0]
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: repeated_half_v8f16:
