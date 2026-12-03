@@ -66,25 +66,7 @@ SystemZMCAsmInfoGOFF::SystemZMCAsmInfoGOFF(const Triple &TT,
 
   SpecifierExprPrintFn = [](const MCAsmInfo &MAI, raw_ostream &OS,
                             const MCSpecifierExpr &Expr) {
-    switch (Expr.getSpecifier()) {
-    case SystemZ::S_None:
-      OS << "AD";
-      break;
-    case SystemZ::S_QCon:
-      OS << "QD";
-      break;
-    case SystemZ::S_RCon:
-      OS << "RD";
-      break;
-    case SystemZ::S_VCon:
-      OS << "VD";
-      break;
-    case SystemZ::S_JCon:
-      OS << "JD";
-      break;
-    default:
-      llvm_unreachable("Invalid kind");
-    }
+    OS << MAI.getSpecifierName(Expr.getSpecifier());
     OS << '(';
     MAI.printExpr(OS, *Expr.getSubExpr());
     OS << ')';
