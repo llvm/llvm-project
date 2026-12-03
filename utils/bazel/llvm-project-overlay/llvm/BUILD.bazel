@@ -1686,7 +1686,7 @@ cc_library(
         "lib/Target/*.cpp",
     ]),
     hdrs = glob([
-        "include/llvm/Target/*.h",
+        "include/llvm/Target/**/*.h",
     ]) + [
         "include/llvm-c/Target.h",
         "include/llvm-c/TargetMachine.h",
