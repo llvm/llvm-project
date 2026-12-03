@@ -340,10 +340,9 @@ struct DecomposeScaledContractByPrescaling
       Value scaleValue = scale->get();
       if (!useScalingExtF)
         scaleValue = convertElementType(rewriter, loc, scaleValue, computeType);
-      scaleValue = expandScale(rewriter, loc, scaleValue,
-                               op.getMatchingIndexingMap(scale),
-                               op.getMatchingIndexingMap(data),
-                               dataType.getShape());
+      scaleValue = expandScale(
+          rewriter, loc, scaleValue, op.getMatchingIndexingMap(scale),
+          op.getMatchingIndexingMap(data), dataType.getShape());
       // Blocks are kept in separate dims such that lowerings of
       // `arith.scaling_extf` can infer the block size.
       auto blockedType = cast<VectorType>(scaleValue.getType());

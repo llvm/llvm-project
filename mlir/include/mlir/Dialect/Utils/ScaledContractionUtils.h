@@ -15,7 +15,6 @@
 #include "mlir/Support/LLVM.h"
 
 namespace mlir {
-
 /// Returns the iteration dim and the block size of a scale indexing map result
 /// `d` or `d floordiv B` with a positive constant `B`. Dimension scaling `d`
 /// has block size 1. Returns std::nullopt for other expressions.
@@ -58,7 +57,6 @@ expandScaledContraction(IndexingMapOpInterface op, ArrayRef<OpOperand *> scales,
 /// computes intermediate values. It is at least f32 such that narrow outputs
 /// are rounded only once.
 FloatType getScaledContractionComputeType(FloatType outType);
-
 } // namespace mlir
 
 #endif // MLIR_DIALECT_UTILS_SCALEDCONTRACTIONUTILS_H
