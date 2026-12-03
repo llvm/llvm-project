@@ -636,7 +636,10 @@ IR2VecVocabAnalysis::run(Module &M, ModuleAnalysisManager &AM) {
 
   // Otherwise, try to read from the vocabulary file specified via CLI.
   const AnalysisOptions &Opts = getAnalysisOptions(M);
-  if (Opts.ir2vec_vocab_path.empty())
+  StringRef VocabPath = Opts.ir2vec_vocab_path.empty()
+                            ? Opts.ml_inliner_ir2vec_vocab_file
+                            : Opts.ir2vec_vocab_path;
+  if (VocabPath.empty())
     // FIXME: Use default vocabulary
     reportFatalUsageError(
         "IR2Vec vocabulary file path not specified; You may need to "
@@ -644,7 +647,7 @@ IR2VecVocabAnalysis::run(Module &M, ModuleAnalysisManager &AM) {
 
   // Use the static factory method to load the vocabulary.
   auto VocabOrErr =
-      Vocabulary::fromFile(Opts.ir2vec_vocab_path, Opts.ir2vec_opc_weight,
+      Vocabulary::fromFile(VocabPath, Opts.ir2vec_opc_weight,
                            Opts.ir2vec_type_weight, Opts.ir2vec_arg_weight);
   if (!VocabOrErr)
     emitError(VocabOrErr.takeError());
