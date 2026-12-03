@@ -1416,6 +1416,8 @@ struct SemanticShape {
                       : MatrixRow * Cols + Col;
   }
 
+  unsigned getNumCols() const { return Cols; }
+
   unsigned getNumRows() const {
     unsigned Rows = 1;
     for (unsigned Dimension : Dimensions)
@@ -1530,7 +1532,7 @@ void CGHLSLRuntime::computeSPIRVClipCullLayouts(const FunctionDecl *FD) {
           [[maybe_unused]] bool Inserted =
               Counts[IsInput][IsCull]
                   .try_emplace(Semantic->getSemanticIndex(),
-                               Shape.getNumRows() * Shape.Cols)
+                               Shape.getNumRows() * Shape.getNumCols())
                   .second;
           assert(Inserted && "overlapping semantic indices should have been "
                              "diagnosed by Sema");
