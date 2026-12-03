@@ -11776,6 +11776,9 @@ unsigned SIInstrInfo::getInstrLatency(const InstrItineraryData *ItinData,
 
 unsigned SIInstrInfo::getIssueCyclesForCopy(const MachineInstr &MI) const {
   assert(MI.isCopy());
+  // TODO - this is an oversimplified cost and does not match copyPhysReg very
+  // closely in some cases. For example, in cases where we copying across
+  // register-classes (e.g. VGPR<->AGPR COPYs), or on targets without V_MOV_B64
   return divideCeil(getOpSizeCeil(MI, 0), 8);
 }
 
