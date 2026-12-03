@@ -141,13 +141,16 @@ for.body:
   %0 = load float, ptr %arrayidx, align 4, !dbg !11
   %cmp = fcmp ugt float %0, 0.0000
   br i1 %cmp, label %if.then, label %if.else
+
 if.then:
   %1 = tail call fast float @llvm.sin.f32(float %0), !dbg !12
   br label %if.end
+
 if.else:
   %add = fadd float %0, 12.0, !dbg !13
   %2 = tail call fast float @llvm.sin.f32(float %add), !dbg !13
   br label %if.end
+
 if.end:
   %3 = phi float [%1, %if.then], [%2, %if.else]
   %arrayidx1 = getelementptr inbounds float, ptr %dst, i64 %i.07

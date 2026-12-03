@@ -626,7 +626,7 @@ bool llvm::RecursivelyDeleteDeadPHINode(
   SmallVector<PHINode *, 8> VisitedPHIs;
 
   for (Instruction *I = PN; areAllUsesEqual(I) && !I->mayHaveSideEffects();
-       I = cast<Instruction>(*I->user_begin())) {
+       I = *I->user_begin()) {
     if (I->use_empty())
       return RecursivelyDeleteTriviallyDeadInstructions(I, TLI, MSSAU);
 
