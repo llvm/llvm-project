@@ -32,6 +32,7 @@
 #include "llvm/IR/IntrinsicsPISA.h"
 #include "llvm/IR/PISAIntrinsicUtils.h"
 #include "llvm/Support/AtomicOrdering.h"
+#include "llvm/Support/ErrorHandling.h"
 #include "llvm/Target/TargetMachine.h"
 
 #define GET_GICOMBINER_DEPS
@@ -471,8 +472,7 @@ void PISAPostLegalizerCombinerImpl::applyShiftOfConstants(
   int64_t NewVal = 0;
   switch (MI->getOpcode()) {
   default:
-    assert(0 && "unhandled shift opcode");
-    break;
+    llvm_unreachable("unhandled shift opcode");
   case TargetOpcode::G_SHL:
     NewVal = CImm->getZExtValue() << Shift;
     break;
