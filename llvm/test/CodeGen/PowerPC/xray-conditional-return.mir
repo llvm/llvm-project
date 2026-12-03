@@ -1,17 +1,23 @@
 # RUN: llc -mtriple=powerpc64le-unknown-linux-gnu -start-before=xray-instrumentation -verify-machineinstrs %s -o - | FileCheck %s
 ## Emitting an object checks each sled's size against getInstSizeInBytes
 ## (assertions builds only).
-# RUN: %if asserts %{ not --crash llc -mtriple=powerpc64le-unknown-linux-gnu -start-before=xray-instrumentation -filetype=obj %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=SIZE %}
-## A return on CTR != 0 (bdnzlr).
+# RUN: llc -mtriple=powerpc64le-unknown-linux-gnu -start-before=xray-instrumentation -filetype=obj %s -o /dev/null
+
+## A return on CTR != 0 (bdnzlr) branches around its sled with bdz.
 # CHECK-LABEL: CtrN:
 # CHECK:        mtctr 3
-# CHECK-NEXT:   bdnzlr
-# CHECK-NEXT: .LBB
-
-# SIZE:      In function: CtrN
-# SIZE-NEXT: Size mismatch for: PATCHABLE_RET
-# SIZE-NEXT: Expected exact size: 32
-# SIZE-NEXT: Actual size: 4
+# CHECK-NEXT:   bdz [[LABEL:\.[a-zA-Z0-9]+]]
+# CHECK-NEXT:   .p2align 3
+# CHECK-NEXT: {{\.[a-zA-Z0-9]+}}:
+# CHECK-NEXT:   blr
+# CHECK-NEXT:   nop
+# CHECK-NEXT:   std 0, -8(1)
+# CHECK-NEXT:   mflr 0
+# CHECK-NEXT:   bl __xray_FunctionExit
+# CHECK-NEXT:   nop
+# CHECK-NEXT:   mtlr 0
+# CHECK-NEXT:   blr
+# CHECK-NEXT: [[LABEL]]:
 
 --- |
   define void @CtrN(i64 %n) #0 {

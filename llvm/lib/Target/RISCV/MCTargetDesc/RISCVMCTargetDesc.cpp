@@ -90,6 +90,13 @@ createRISCVMCObjectFileInfo(MCContext &Ctx, bool PIC,
 }
 
 void RISCV::updateCZceFeatureImplications(MCSubtargetInfo &STI) {
+  // Zce implies Zcmp and Zcmt, except on RV64Y where they conflict with Zcy.
+  if (STI.hasFeature(RISCV::FeatureStdExtZce) &&
+      !(STI.hasFeature(RISCV::Feature64Bit) &&
+        STI.hasFeature(RISCV::FeatureStdExtY)))
+    STI.SetFeatureBitsTransitively(
+        {RISCV::FeatureStdExtZcmp, RISCV::FeatureStdExtZcmt});
+
   // Add Zcy if Y and C or Zce are enabled.
   if (STI.hasFeature(RISCV::FeatureStdExtY) &&
       (STI.hasFeature(RISCV::FeatureStdExtC) ||

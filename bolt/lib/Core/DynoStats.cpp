@@ -70,6 +70,17 @@ bool DynoStats::lessThan(const DynoStats &Other,
       });
 }
 
+json::Object DynoStats::toJSON() const {
+  json::Object Obj;
+  for (auto Stat = DynoStats::FIRST_DYNO_STAT + 1;
+       Stat < DynoStats::LAST_DYNO_STAT; ++Stat) {
+    if (!PrintAArch64Stats && Stat == DynoStats::VENEER_CALLS_AARCH64)
+      continue;
+    Obj[StringRef(Names[Stat]).lower()] = Stats[Stat] * opts::DynoStatsScale;
+  }
+  return Obj;
+}
+
 void DynoStats::print(raw_ostream &OS, const DynoStats *Other,
                       MCInstPrinter *Printer) const {
   auto printStatWithDelta = [&](const std::string &Name, uint64_t Stat,
