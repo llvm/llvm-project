@@ -539,8 +539,9 @@ private:
 };
 
 struct Callee {
-  Callee(Symbol *sym, int64_t addend, CalleeLocation location)
-      : sym(sym), addend(addend), location(location) {}
+  Callee(const Relocation &reloc, CalleeLocation location)
+      : sym(cast<Symbol *>(reloc.referent)), addend(reloc.getAddend()),
+        location(location) {}
 
   Symbol *const sym;
   const int64_t addend;
@@ -743,8 +744,10 @@ static size_t getInputsPerChunk(size_t numInputs) {
 // which is scan order, so the first call it sees for a callee is the first in
 // the whole scan.
 struct CallChunk {
-  // Each shard's calls, in scan order.
-  std::array<SmallVector<CallSite, 0>, numShards> shardCalls;
+  // Each shard's calls in scan order, each with its callee's key so that
+  // grouping needs no trip to the relocation or its symbol.
+  std::array<SmallVector<std::pair<CalleeKey, CallSite>, 0>, numShards>
+      shardCalls;
 };
 
 OutputSectionAttributes::OutputSectionAttributes() = default;
@@ -800,6 +803,9 @@ BranchExtensionPlanner::BranchExtensionPlanner(
   struct PendingCallee {
     std::unique_ptr<Callee> callee;
     size_t numCallsites = 0;
+    // Where the next callsite goes, so that filling them in needs no trip to
+    // the callee.
+    CallSite *nextCallsite = nullptr;
   };
   std::array<SmallVector<std::unique_ptr<Callee>, 0>, numShards> shardCallees;
   parallelFor(0, numShards, [&](size_t shard) {
@@ -809,34 +815,30 @@ BranchExtensionPlanner::BranchExtensionPlanner(
     MapVector<CalleeKey, PendingCallee> pendingCallees;
     // Find the shard's callees, and count each callee's callsites.
     for (const auto *callChunk : make_first_range(callChunks)) {
-      for (const auto &callsite : callChunk->shardCalls[shard]) {
-        auto *sym = cast<Symbol *>(callsite.reloc.referent);
-        int64_t addend = callsite.reloc.getAddend();
-        auto &pending = pendingCallees[makeCalleeKey(sym, addend)];
+      for (const auto &[calleeKey, callsite] : callChunk->shardCalls[shard]) {
+        auto &pending = pendingCallees[calleeKey];
         if (!pending.callee)
           pending.callee = std::make_unique<Callee>(
-              sym, addend, locateCallee(callsite.reloc));
+              callsite.reloc, locateCallee(callsite.reloc));
         ++pending.numCallsites;
       }
     }
     // Give each callee its part of the callsite storage, now that its size is
-    // known, and start its count again for the callsites to be filled in.
+    // known.
     CallSite *next = storage + shardBase[shard];
     for (auto &pending : make_second_range(pendingCallees)) {
       pending.callee->callsites = {next, pending.numCallsites};
+      pending.nextCallsite = next;
       next += pending.numCallsites;
-      pending.numCallsites = 0;
     }
-    // Fill in the callsites. A callee's count is the position of its next one.
+    // Fill in the callsites.
     for (const auto &[callChunk, firstIsecIndex] : callChunks) {
-      for (const auto &callsite : callChunk->shardCalls[shard]) {
-        auto &pending = pendingCallees[makeCalleeKey(
-            cast<Symbol *>(callsite.reloc.referent),
-            callsite.reloc.getAddend())];
-        new (pending.callee->callsites.data() + pending.numCallsites)
+      for (const auto &[calleeKey, callsite] : callChunk->shardCalls[shard]) {
+        auto &pending = pendingCallees[calleeKey];
+        new (pending.nextCallsite)
             CallSite{callsite.reloc, callsite.relocOffset,
                      firstIsecIndex + callsite.isecIndex};
-        ++pending.numCallsites;
+        ++pending.nextCallsite;
       }
     }
     for (auto &pending : make_second_range(pendingCallees))
@@ -1504,7 +1506,7 @@ findBranchTargets(ArrayRef<OutputSection *> sections,
       callChunks.size());
   parallelFor(0, callChunks.size(), [&](size_t chunkIndex) {
     for (const auto &calls : callChunks[chunkIndex]->shardCalls) {
-      for (const auto &callsite : calls) {
+      for (const auto &callsite : make_second_range(calls)) {
         auto *sym = cast<Symbol *>(callsite.reloc.referent);
         if (sym->isInStubs() && callsite.reloc.getAddend() == 0) {
           chunkTargets[chunkIndex].insert(in.stubs);
@@ -1626,7 +1628,7 @@ void OutputSegment::computeOsecAttrs(OutputSectionAttributesMap &osecAttrs) {
         uint32_t hash = DenseMapInfo<CalleeKey>::getHashValue(calleeKey);
         uint32_t shard = hash >> (32 - countr_zero(numShards));
         callChunk->shardCalls[shard].push_back(
-            {reloc, reloc.offset, inputIndex});
+            {calleeKey, {reloc, reloc.offset, inputIndex}});
       }
       ++inputIndex;
     }
