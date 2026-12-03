@@ -6,9 +6,11 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "flang/Optimizer/Analysis/AliasAnalysis.h"
 #include "flang/Optimizer/Builder/FIRBuilder.h"
 #include "flang/Optimizer/Builder/HLFIRTools.h"
 #include "flang/Optimizer/Builder/IntrinsicCall.h"
+#include "flang/Optimizer/Dialect/FIROps.h"
 #include "flang/Optimizer/Dialect/FIRType.h"
 #include "flang/Optimizer/Dialect/Support/FIRContext.h"
 #include "flang/Optimizer/HLFIR/HLFIRDialect.h"
@@ -16,6 +18,7 @@
 #include "flang/Optimizer/HLFIR/Passes.h"
 #include "mlir/IR/MLIRContext.h"
 #include "mlir/IR/PatternMatch.h"
+#include "mlir/Interfaces/SideEffectInterfaces.h"
 #include "mlir/Pass/Pass.h"
 #include "mlir/Pass/PassManager.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
@@ -680,12 +683,107 @@ class IndexOpConversion : public HlfirIntrinsicConversion<hlfir::IndexOp> {
   }
 };
 
+/// Is \p use an operand of an operation that only reads it, and that accepts
+/// \p var in place of the hlfir.expr value of \p use?
+static bool isReadOnlyUseAcceptingVariable(mlir::OpOperand &use,
+                                           mlir::Value var) {
+  mlir::Operation *user = use.getOwner();
+  if (auto assign = mlir::dyn_cast<hlfir::AssignOp>(user))
+    return &use == &assign.getRhsMutable();
+  return mlir::isa<hlfir::ConcatOp, hlfir::CmpCharOp, hlfir::CharTrimOp,
+                   hlfir::IndexOp, hlfir::SetLengthOp, hlfir::CharExtremumOp>(
+             user) &&
+         hlfir::isFortranScalarCharacterType(var.getType());
+}
+
+/// Can \p op modify or deallocate the storage of \p var?
+static bool mayModifyOrFree(mlir::Operation *op, mlir::Value var,
+                            fir::AliasAnalysis &aliasAnalysis) {
+  if (aliasAnalysis.getModRef(op, var).isMod())
+    return true;
+  // AliasAnalysis::getModRef ignores deallocations, but a call that cannot
+  // modify the variable cannot deallocate it either.
+  if (mlir::isa<fir::CallOp>(op))
+    return false;
+  std::optional<llvm::SmallVector<mlir::MemoryEffects::EffectInstance>>
+      effects = mlir::getEffectsRecursively(op);
+  if (!effects)
+    return true;
+  return llvm::any_of(
+      *effects, [&](const mlir::MemoryEffects::EffectInstance &effect) {
+        if (!mlir::isa<mlir::MemoryEffects::Free>(effect.getEffect()))
+          return false;
+        mlir::Value freed = effect.getValue();
+        return !freed || !aliasAnalysis.alias(freed, var).isNo();
+      });
+}
+
+/// Remove hlfir.as_expr copies of scalar variables whose value is only read
+/// by operations that also accept the variable, when the variable cannot be
+/// modified or deallocated before the last of these reads. Such copies are
+/// notably yielded by hlfir.elemental for vector subscripted designators, and
+/// would otherwise require a temporary for each element once the
+/// hlfir.elemental is inlined. This is done before the intrinsic operations
+/// reading the copies are lowered to runtime calls.
+static void elideScalarAsExprCopies(mlir::ModuleOp module) {
+  llvm::SmallVector<hlfir::AsExprOp> candidates;
+  module.walk([&](hlfir::AsExprOp asExpr) {
+    if (!asExpr.isMove() && hlfir::Entity{asExpr.getVar()}.isScalar())
+      candidates.push_back(asExpr);
+  });
+  if (candidates.empty())
+    return;
+  fir::AliasAnalysis aliasAnalysis;
+  for (hlfir::AsExprOp asExpr : candidates) {
+    mlir::Value var = asExpr.getVar();
+    if (hlfir::getFortranElementType(var.getType()) !=
+        hlfir::getFortranElementType(asExpr.getType()))
+      continue;
+    mlir::Operation *lastRead = nullptr;
+    llvm::SmallVector<mlir::Operation *> destroys;
+    bool canElide = true;
+    for (mlir::OpOperand &use : asExpr->getUses()) {
+      mlir::Operation *user = use.getOwner();
+      if (auto destroy = mlir::dyn_cast<hlfir::DestroyOp>(user)) {
+        if (destroy.mustFinalizeExpr()) {
+          canElide = false;
+          break;
+        }
+        destroys.push_back(user);
+        continue;
+      }
+      if (!isReadOnlyUseAcceptingVariable(use, var) ||
+          user->getBlock() != asExpr->getBlock()) {
+        canElide = false;
+        break;
+      }
+      if (!lastRead || lastRead->isBeforeInBlock(user))
+        lastRead = user;
+    }
+    if (!canElide || !lastRead)
+      continue;
+    for (mlir::Operation *op = asExpr->getNextNode(); op != lastRead;
+         op = op->getNextNode())
+      if (mayModifyOrFree(op, var, aliasAnalysis)) {
+        canElide = false;
+        break;
+      }
+    if (!canElide)
+      continue;
+    for (mlir::Operation *destroy : destroys)
+      destroy->erase();
+    asExpr.getResult().replaceAllUsesWith(var);
+    asExpr->erase();
+  }
+}
+
 class LowerHLFIRIntrinsics
     : public hlfir::impl::LowerHLFIRIntrinsicsBase<LowerHLFIRIntrinsics> {
 public:
   void runOnOperation() override {
     mlir::ModuleOp module = this->getOperation();
     mlir::MLIRContext *context = &getContext();
+    elideScalarAsExprCopies(module);
     mlir::RewritePatternSet patterns(context);
     patterns.insert<
         MatmulOpConversion, MatmulTransposeOpConversion, AllOpConversion,

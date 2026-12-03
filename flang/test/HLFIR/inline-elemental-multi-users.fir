@@ -409,8 +409,8 @@ func.func @test_noinline_due_to_finalization(%arg0: !fir.box<!fir.array<?x!fir.t
   %el = hlfir.elemental %shape : (!fir.shape<1>) -> !hlfir.expr<?x!fir.type<_QMtypesTt1{x:f32}>> {
   ^bb0(%i: index):
     %res = fir.alloca !fir.type<_QMtypesTt1{x:f32}>
-    %ld = fir.load %res : !fir.ref<!fir.type<_QMtypesTt1{x:f32}>>
-    hlfir.yield_element %ld : !fir.type<_QMtypesTt1{x:f32}>
+    %cp = hlfir.as_expr %res : (!fir.ref<!fir.type<_QMtypesTt1{x:f32}>>) -> !hlfir.expr<!fir.type<_QMtypesTt1{x:f32}>>
+    hlfir.yield_element %cp : !hlfir.expr<!fir.type<_QMtypesTt1{x:f32}>>
   }
 
   fir.call @persistent_user(%el) : (!hlfir.expr<?x!fir.type<_QMtypesTt1{x:f32}>>) -> ()

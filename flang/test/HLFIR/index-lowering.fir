@@ -196,3 +196,77 @@ func.func @_QPt4(%arg0: !fir.boxchar<1> {fir.bindc_name = "c1"}, %arg1: !fir.box
     hlfir.destroy %12 : !hlfir.expr<3xi8>
     return
 }
+
+// An hlfir.as_expr copy that is only read by hlfir.index is not needed: the
+// variable is passed to the runtime.
+func.func @_QPindex_copy_elided(%arg0: !fir.boxchar<1>, %arg1: !fir.ref<i32>) {
+  %0 = fir.dummy_scope : !fir.dscope
+  %1:2 = fir.unboxchar %arg0 : (!fir.boxchar<1>) -> (!fir.ref<!fir.char<1,?>>, index)
+  %2:2 = hlfir.declare %1#0 typeparams %1#1 dummy_scope %0 uniq_name("_QFindex_copy_elidedEs") : (!fir.ref<!fir.char<1,?>>, index, !fir.dscope) -> (!fir.boxchar<1>, !fir.ref<!fir.char<1,?>>)
+  %3 = fir.address_of(@_QQclX62) : !fir.ref<!fir.char<1>>
+  %c1 = arith.constant 1 : index
+  %4:2 = hlfir.declare %3 typeparams %c1 uniq_name("_QQclX62") fortran_attrs<parameter> : (!fir.ref<!fir.char<1>>, index) -> (!fir.ref<!fir.char<1>>, !fir.ref<!fir.char<1>>)
+  %5 = hlfir.as_expr %2#0 : (!fir.boxchar<1>) -> !hlfir.expr<!fir.char<1,?>>
+  %6 = hlfir.index %4#0 in %5 : (!fir.ref<!fir.char<1>>, !hlfir.expr<!fir.char<1,?>>) -> i32
+  hlfir.assign %6 to %arg1 : i32, !fir.ref<i32>
+  hlfir.destroy %5 : !hlfir.expr<!fir.char<1,?>>
+  return
+}
+// CHECK-LABEL:   func.func @_QPindex_copy_elided(
+// CHECK:           %[[UNBOX:.*]]:2 = fir.unboxchar
+// CHECK:           %[[S:.*]]:2 = hlfir.declare %[[UNBOX]]#0 typeparams %[[UNBOX]]#1
+// CHECK-NOT:       hlfir.as_expr
+// CHECK-NOT:       hlfir.associate
+// CHECK:           %[[STR:.*]] = fir.convert %[[S]]#1 : (!fir.ref<!fir.char<1,?>>) -> !fir.ref<i8>
+// CHECK:           fir.call @_FortranAIndex1(%[[STR]],
+// CHECK-NOT:       hlfir.destroy
+// CHECK:           return
+
+// The copy is kept when the variable may be modified before it is read.
+func.func @_QPindex_copy_kept_store(%arg0: !fir.ref<!fir.char<1,4>>, %arg1: !fir.ref<i32>) {
+  %c4 = arith.constant 4 : index
+  %0:2 = hlfir.declare %arg0 typeparams %c4 uniq_name("_QFindex_copy_kept_storeEs") : (!fir.ref<!fir.char<1,4>>, index) -> (!fir.ref<!fir.char<1,4>>, !fir.ref<!fir.char<1,4>>)
+  %1 = fir.address_of(@_QQclX62) : !fir.ref<!fir.char<1>>
+  %c1 = arith.constant 1 : index
+  %2:2 = hlfir.declare %1 typeparams %c1 uniq_name("_QQclX62") fortran_attrs<parameter> : (!fir.ref<!fir.char<1>>, index) -> (!fir.ref<!fir.char<1>>, !fir.ref<!fir.char<1>>)
+  %3 = hlfir.as_expr %0#0 : (!fir.ref<!fir.char<1,4>>) -> !hlfir.expr<!fir.char<1,4>>
+  %4 = fir.string_lit "abcd"(4) : !fir.char<1,4>
+  fir.store %4 to %0#0 : !fir.ref<!fir.char<1,4>>
+  %5 = hlfir.index %2#0 in %3 : (!fir.ref<!fir.char<1>>, !hlfir.expr<!fir.char<1,4>>) -> i32
+  hlfir.assign %5 to %arg1 : i32, !fir.ref<i32>
+  hlfir.destroy %3 : !hlfir.expr<!fir.char<1,4>>
+  return
+}
+// CHECK-LABEL:   func.func @_QPindex_copy_kept_store(
+// CHECK:           %[[S:.*]]:2 = hlfir.declare %{{.*}} typeparams
+// CHECK:           %[[COPY:.*]] = hlfir.as_expr %[[S]]#0 : (!fir.ref<!fir.char<1,4>>) -> !hlfir.expr<!fir.char<1,4>>
+// CHECK:           fir.store %{{.*}} to %[[S]]#0 : !fir.ref<!fir.char<1,4>>
+// CHECK:           %[[ASSOC:.*]]:3 = hlfir.associate %[[COPY]]
+// CHECK:           fir.call @_FortranAIndex1(
+// CHECK:           hlfir.end_associate %[[ASSOC]]#1, %[[ASSOC]]#2
+// CHECK:           hlfir.destroy %[[COPY]]
+
+// The copy is kept when a call that may modify the variable is made before
+// it is read.
+func.func private @may_modify()
+func.func @_QPindex_copy_kept_call(%arg0: !fir.boxchar<1>, %arg1: !fir.ref<i32>) {
+  %0 = fir.dummy_scope : !fir.dscope
+  %1:2 = fir.unboxchar %arg0 : (!fir.boxchar<1>) -> (!fir.ref<!fir.char<1,?>>, index)
+  %2:2 = hlfir.declare %1#0 typeparams %1#1 dummy_scope %0 uniq_name("_QFindex_copy_kept_callEs") : (!fir.ref<!fir.char<1,?>>, index, !fir.dscope) -> (!fir.boxchar<1>, !fir.ref<!fir.char<1,?>>)
+  %3 = fir.address_of(@_QQclX62) : !fir.ref<!fir.char<1>>
+  %c1 = arith.constant 1 : index
+  %4:2 = hlfir.declare %3 typeparams %c1 uniq_name("_QQclX62") fortran_attrs<parameter> : (!fir.ref<!fir.char<1>>, index) -> (!fir.ref<!fir.char<1>>, !fir.ref<!fir.char<1>>)
+  %5 = hlfir.as_expr %2#0 : (!fir.boxchar<1>) -> !hlfir.expr<!fir.char<1,?>>
+  fir.call @may_modify() : () -> ()
+  %6 = hlfir.index %4#0 in %5 : (!fir.ref<!fir.char<1>>, !hlfir.expr<!fir.char<1,?>>) -> i32
+  hlfir.assign %6 to %arg1 : i32, !fir.ref<i32>
+  hlfir.destroy %5 : !hlfir.expr<!fir.char<1,?>>
+  return
+}
+// CHECK-LABEL:   func.func @_QPindex_copy_kept_call(
+// CHECK:           %[[COPY:.*]] = hlfir.as_expr
+// CHECK:           fir.call @may_modify()
+// CHECK:           %[[ASSOC:.*]]:3 = hlfir.associate %[[COPY]]
+// CHECK:           fir.call @_FortranAIndex1(
+// CHECK:           hlfir.end_associate %[[ASSOC]]#1, %[[ASSOC]]#2
+// CHECK:           hlfir.destroy %[[COPY]]
