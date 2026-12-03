@@ -136,10 +136,9 @@ class MockEmitCModel final {
   int64_t B = 0;
 
 public:
-  std::map<std::string, std::pair<void *, size_t>> reflectionMap;
+  std::map<std::string, void *> reflectionMap;
 
-  MockEmitCModel()
-      : reflectionMap{{"a", {&A, sizeof(A)}}, {"b", {&B, sizeof(B)}}} {}
+  MockEmitCModel() : reflectionMap{{"a", &A}, {"b", &B}} {}
 
   int64_t operator()() { return A - B; }
 };
