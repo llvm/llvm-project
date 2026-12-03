@@ -417,3 +417,106 @@ entry:
   %interleaved.vec = tail call <vscale x 4 x double> @llvm.vector.interleave2.nxv4f64(<vscale x 2 x double> %r, <vscale x 2 x double> %i)
   ret <vscale x 4 x double> %interleaved.vec
 }
+
+; muladd(conj(a), b, c) with a a splat, as the loop vectorizer emits it: the
+; negation of a.i is folded into some of its uses, so both a.i and -a.i are
+; splatted and used as the common value of the two products of a pair.
+define <vscale x 4 x double> @muladd_conj_splat_negated_common(double %a.r, double %a.i, <vscale x 4 x double> %b, <vscale x 4 x double> %c) {
+; CHECK-LABEL: muladd_conj_splat_negated_common:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    // kill: def $d1 killed $d1 def $z1
+; CHECK-NEXT:    fneg d6, d1
+; CHECK-NEXT:    uzp1 z7.d, z2.d, z3.d
+; CHECK-NEXT:    // kill: def $d0 killed $d0 def $z0
+; CHECK-NEXT:    uzp2 z2.d, z2.d, z3.d
+; CHECK-NEXT:    uzp2 z3.d, z4.d, z5.d
+; CHECK-NEXT:    uzp1 z4.d, z4.d, z5.d
+; CHECK-NEXT:    mov z1.d, d1
+; CHECK-NEXT:    ptrue p0.d
+; CHECK-NEXT:    mov z0.d, d0
+; CHECK-NEXT:    mov z5.d, d6
+; CHECK-NEXT:    fmsb z1.d, p0/m, z7.d, z3.d
+; CHECK-NEXT:    fnmls z4.d, p0/m, z2.d, z5.d
+; CHECK-NEXT:    fmla z1.d, p0/m, z0.d, z2.d
+; CHECK-NEXT:    fnmls z4.d, p0/m, z0.d, z7.d
+; CHECK-NEXT:    zip1 z0.d, z4.d, z1.d
+; CHECK-NEXT:    zip2 z1.d, z4.d, z1.d
+; CHECK-NEXT:    ret
+entry:
+  %b.deint = tail call { <vscale x 2 x double>, <vscale x 2 x double> } @llvm.vector.deinterleave2.nxv4f64(<vscale x 4 x double> %b)
+  %b.r = extractvalue { <vscale x 2 x double>, <vscale x 2 x double> } %b.deint, 0
+  %b.i = extractvalue { <vscale x 2 x double>, <vscale x 2 x double> } %b.deint, 1
+  %c.deint = tail call { <vscale x 2 x double>, <vscale x 2 x double> } @llvm.vector.deinterleave2.nxv4f64(<vscale x 4 x double> %c)
+  %c.r = extractvalue { <vscale x 2 x double>, <vscale x 2 x double> } %c.deint, 0
+  %c.i = extractvalue { <vscale x 2 x double>, <vscale x 2 x double> } %c.deint, 1
+  %t1 = fneg double %a.i
+  %t1.splat.ins = insertelement <vscale x 2 x double> poison, double %t1, i64 0
+  %t1.splat = shufflevector <vscale x 2 x double> %t1.splat.ins, <vscale x 2 x double> poison, <vscale x 2 x i32> zeroinitializer
+  %t3 = fmul contract <vscale x 2 x double> %b.i, %t1.splat
+  %t4 = fsub contract <vscale x 2 x double> %t3, %c.r
+  %a.r.splat.ins = insertelement <vscale x 2 x double> poison, double %a.r, i64 0
+  %a.r.splat = shufflevector <vscale x 2 x double> %a.r.splat.ins, <vscale x 2 x double> poison, <vscale x 2 x i32> zeroinitializer
+  %t6 = fmul contract <vscale x 2 x double> %a.r.splat, %b.r
+  %t7 = fsub contract <vscale x 2 x double> %t6, %t4
+  %a.i.splat.ins = insertelement <vscale x 2 x double> poison, double %a.i, i64 0
+  %a.i.splat = shufflevector <vscale x 2 x double> %a.i.splat.ins, <vscale x 2 x double> poison, <vscale x 2 x i32> zeroinitializer
+  %0 = fmul contract <vscale x 2 x double> %a.i.splat, %b.r
+  %t9 = fsub contract <vscale x 2 x double> %c.i, %0
+  %t10 = fmul contract <vscale x 2 x double> %a.r.splat, %b.i
+  %t11 = fadd contract <vscale x 2 x double> %t10, %t9
+  %res = tail call <vscale x 4 x double> @llvm.vector.interleave2.nxv4f64(<vscale x 2 x double> %t7, <vscale x 2 x double> %t11)
+  ret <vscale x 4 x double> %res
+}
+
+; muladd(-a, b, c) with a a splat: both parts of a and of -a are splatted.
+define <vscale x 4 x double> @muladd_neg_splat_negated_common(double %a.r, double %a.i, <vscale x 4 x double> %b, <vscale x 4 x double> %c) {
+; CHECK-LABEL: muladd_neg_splat_negated_common:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    // kill: def $d1 killed $d1 def $z1
+; CHECK-NEXT:    fneg d6, d1
+; CHECK-NEXT:    // kill: def $d0 killed $d0 def $z0
+; CHECK-NEXT:    uzp1 z7.d, z2.d, z3.d
+; CHECK-NEXT:    uzp2 z2.d, z2.d, z3.d
+; CHECK-NEXT:    uzp2 z3.d, z4.d, z5.d
+; CHECK-NEXT:    uzp1 z4.d, z4.d, z5.d
+; CHECK-NEXT:    fneg d5, d0
+; CHECK-NEXT:    mov z1.d, d1
+; CHECK-NEXT:    ptrue p0.d
+; CHECK-NEXT:    mov z0.d, d0
+; CHECK-NEXT:    mov z6.d, d6
+; CHECK-NEXT:    fmsb z1.d, p0/m, z7.d, z3.d
+; CHECK-NEXT:    mov z3.d, d5
+; CHECK-NEXT:    fnmls z4.d, p0/m, z2.d, z6.d
+; CHECK-NEXT:    fmls z1.d, p0/m, z0.d, z2.d
+; CHECK-NEXT:    fnmsb z3.d, p0/m, z7.d, z4.d
+; CHECK-NEXT:    zip1 z0.d, z3.d, z1.d
+; CHECK-NEXT:    zip2 z1.d, z3.d, z1.d
+; CHECK-NEXT:    ret
+entry:
+  %b.deint = tail call { <vscale x 2 x double>, <vscale x 2 x double> } @llvm.vector.deinterleave2.nxv4f64(<vscale x 4 x double> %b)
+  %b.r = extractvalue { <vscale x 2 x double>, <vscale x 2 x double> } %b.deint, 0
+  %b.i = extractvalue { <vscale x 2 x double>, <vscale x 2 x double> } %b.deint, 1
+  %c.deint = tail call { <vscale x 2 x double>, <vscale x 2 x double> } @llvm.vector.deinterleave2.nxv4f64(<vscale x 4 x double> %c)
+  %c.r = extractvalue { <vscale x 2 x double>, <vscale x 2 x double> } %c.deint, 0
+  %c.i = extractvalue { <vscale x 2 x double>, <vscale x 2 x double> } %c.deint, 1
+  %t1 = fneg double %a.r
+  %t2 = fneg double %a.i
+  %t2.splat.ins = insertelement <vscale x 2 x double> poison, double %t2, i64 0
+  %t2.splat = shufflevector <vscale x 2 x double> %t2.splat.ins, <vscale x 2 x double> poison, <vscale x 2 x i32> zeroinitializer
+  %t4 = fmul contract <vscale x 2 x double> %b.i, %t2.splat
+  %t5 = fsub contract <vscale x 2 x double> %t4, %c.r
+  %t1.splat.ins = insertelement <vscale x 2 x double> poison, double %t1, i64 0
+  %t1.splat = shufflevector <vscale x 2 x double> %t1.splat.ins, <vscale x 2 x double> poison, <vscale x 2 x i32> zeroinitializer
+  %t7 = fmul contract <vscale x 2 x double> %b.r, %t1.splat
+  %t8 = fsub contract <vscale x 2 x double> %t7, %t5
+  %a.i.splat.ins = insertelement <vscale x 2 x double> poison, double %a.i, i64 0
+  %a.i.splat = shufflevector <vscale x 2 x double> %a.i.splat.ins, <vscale x 2 x double> poison, <vscale x 2 x i32> zeroinitializer
+  %0 = fmul contract <vscale x 2 x double> %a.i.splat, %b.r
+  %t10 = fsub contract <vscale x 2 x double> %c.i, %0
+  %a.r.splat.ins = insertelement <vscale x 2 x double> poison, double %a.r, i64 0
+  %a.r.splat = shufflevector <vscale x 2 x double> %a.r.splat.ins, <vscale x 2 x double> poison, <vscale x 2 x i32> zeroinitializer
+  %1 = fmul contract <vscale x 2 x double> %a.r.splat, %b.i
+  %t12 = fsub contract <vscale x 2 x double> %t10, %1
+  %res = tail call <vscale x 4 x double> @llvm.vector.interleave2.nxv4f64(<vscale x 2 x double> %t8, <vscale x 2 x double> %t12)
+  ret <vscale x 4 x double> %res
+}

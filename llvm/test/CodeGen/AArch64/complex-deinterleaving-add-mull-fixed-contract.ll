@@ -836,3 +836,94 @@ entry:
   %interleaved.vec = shufflevector <2 x double> %r, <2 x double> %i, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
   ret <4 x double> %interleaved.vec
 }
+
+; muladd(conj(a), b, c) with a a splat, as the loop vectorizer emits it: the
+; negation of a.i is folded into some of its uses, so both a.i and -a.i are
+; splatted and used as the common value of the two products of a pair.
+define <4 x double> @muladd_conj_splat_negated_common(double %a.r, double %a.i, <4 x double> %b, <4 x double> %c) {
+; CHECK-LABEL: muladd_conj_splat_negated_common:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    zip1 v6.2d, v4.2d, v5.2d
+; CHECK-NEXT:    zip2 v7.2d, v2.2d, v3.2d
+; CHECK-NEXT:    // kill: def $d1 killed $d1 def $q1
+; CHECK-NEXT:    // kill: def $d0 killed $d0 def $q0
+; CHECK-NEXT:    zip1 v2.2d, v2.2d, v3.2d
+; CHECK-NEXT:    zip2 v3.2d, v4.2d, v5.2d
+; CHECK-NEXT:    fneg v6.2d, v6.2d
+; CHECK-NEXT:    fmls v3.2d, v2.2d, v1.d[0]
+; CHECK-NEXT:    fmls v6.2d, v7.2d, v1.d[0]
+; CHECK-NEXT:    fmla v3.2d, v7.2d, v0.d[0]
+; CHECK-NEXT:    fneg v4.2d, v6.2d
+; CHECK-NEXT:    fmla v4.2d, v2.2d, v0.d[0]
+; CHECK-NEXT:    zip1 v0.2d, v4.2d, v3.2d
+; CHECK-NEXT:    zip2 v1.2d, v4.2d, v3.2d
+; CHECK-NEXT:    ret
+entry:
+  %b.r = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %b.i = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %c.r = shufflevector <4 x double> %c, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %c.i = shufflevector <4 x double> %c, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %t1 = fneg double %a.i
+  %t1.splat.ins = insertelement <2 x double> poison, double %t1, i64 0
+  %t1.splat = shufflevector <2 x double> %t1.splat.ins, <2 x double> poison, <2 x i32> zeroinitializer
+  %t3 = fmul contract <2 x double> %b.i, %t1.splat
+  %t4 = fsub contract <2 x double> %t3, %c.r
+  %a.r.splat.ins = insertelement <2 x double> poison, double %a.r, i64 0
+  %a.r.splat = shufflevector <2 x double> %a.r.splat.ins, <2 x double> poison, <2 x i32> zeroinitializer
+  %t6 = fmul contract <2 x double> %a.r.splat, %b.r
+  %t7 = fsub contract <2 x double> %t6, %t4
+  %a.i.splat.ins = insertelement <2 x double> poison, double %a.i, i64 0
+  %a.i.splat = shufflevector <2 x double> %a.i.splat.ins, <2 x double> poison, <2 x i32> zeroinitializer
+  %0 = fmul contract <2 x double> %a.i.splat, %b.r
+  %t9 = fsub contract <2 x double> %c.i, %0
+  %t10 = fmul contract <2 x double> %a.r.splat, %b.i
+  %t11 = fadd contract <2 x double> %t10, %t9
+  %res = shufflevector <2 x double> %t7, <2 x double> %t11, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
+  ret <4 x double> %res
+}
+
+; muladd(-a, b, c) with a a splat: both parts of a and of -a are splatted.
+define <4 x double> @muladd_neg_splat_negated_common(double %a.r, double %a.i, <4 x double> %b, <4 x double> %c) {
+; CHECK-LABEL: muladd_neg_splat_negated_common:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    zip1 v6.2d, v4.2d, v5.2d
+; CHECK-NEXT:    zip2 v7.2d, v2.2d, v3.2d
+; CHECK-NEXT:    // kill: def $d1 killed $d1 def $q1
+; CHECK-NEXT:    // kill: def $d0 killed $d0 def $q0
+; CHECK-NEXT:    zip1 v2.2d, v2.2d, v3.2d
+; CHECK-NEXT:    zip2 v3.2d, v4.2d, v5.2d
+; CHECK-NEXT:    fneg v6.2d, v6.2d
+; CHECK-NEXT:    fmls v3.2d, v2.2d, v1.d[0]
+; CHECK-NEXT:    fmls v6.2d, v7.2d, v1.d[0]
+; CHECK-NEXT:    fmls v3.2d, v7.2d, v0.d[0]
+; CHECK-NEXT:    fneg v4.2d, v6.2d
+; CHECK-NEXT:    fmls v4.2d, v2.2d, v0.d[0]
+; CHECK-NEXT:    zip1 v0.2d, v4.2d, v3.2d
+; CHECK-NEXT:    zip2 v1.2d, v4.2d, v3.2d
+; CHECK-NEXT:    ret
+entry:
+  %b.r = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %b.i = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %c.r = shufflevector <4 x double> %c, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %c.i = shufflevector <4 x double> %c, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %t1 = fneg double %a.r
+  %t2 = fneg double %a.i
+  %t2.splat.ins = insertelement <2 x double> poison, double %t2, i64 0
+  %t2.splat = shufflevector <2 x double> %t2.splat.ins, <2 x double> poison, <2 x i32> zeroinitializer
+  %t4 = fmul contract <2 x double> %b.i, %t2.splat
+  %t5 = fsub contract <2 x double> %t4, %c.r
+  %t1.splat.ins = insertelement <2 x double> poison, double %t1, i64 0
+  %t1.splat = shufflevector <2 x double> %t1.splat.ins, <2 x double> poison, <2 x i32> zeroinitializer
+  %t7 = fmul contract <2 x double> %b.r, %t1.splat
+  %t8 = fsub contract <2 x double> %t7, %t5
+  %a.i.splat.ins = insertelement <2 x double> poison, double %a.i, i64 0
+  %a.i.splat = shufflevector <2 x double> %a.i.splat.ins, <2 x double> poison, <2 x i32> zeroinitializer
+  %0 = fmul contract <2 x double> %a.i.splat, %b.r
+  %t10 = fsub contract <2 x double> %c.i, %0
+  %a.r.splat.ins = insertelement <2 x double> poison, double %a.r, i64 0
+  %a.r.splat = shufflevector <2 x double> %a.r.splat.ins, <2 x double> poison, <2 x i32> zeroinitializer
+  %1 = fmul contract <2 x double> %a.r.splat, %b.i
+  %t12 = fsub contract <2 x double> %t10, %1
+  %res = shufflevector <2 x double> %t8, <2 x double> %t12, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
+  ret <4 x double> %res
+}

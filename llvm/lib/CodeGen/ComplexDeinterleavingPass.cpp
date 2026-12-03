@@ -662,6 +662,38 @@ Value *getNegOperand(Value *V) {
   return I->getOperand(1);
 }
 
+/// If \p V is a splat of a negated value and the splat of the value itself is
+/// in the same block too, returns the latter. Loop vectorization splats every
+/// loop invariant value used in the loop, so after the negation of a part of a
+/// complex value is folded into some of its uses, both the value and its
+/// negation can be splatted.
+static Value *getSplatOfNegOperand(Value *V) {
+  auto *Shuf = dyn_cast<ShuffleVectorInst>(V);
+  Value *Scalar;
+  if (!Shuf ||
+      !match(Shuf,
+             m_Shuffle(m_InsertElt(m_Undef(), m_Value(Scalar), m_ZeroInt()),
+                       m_Undef(), m_ZeroMask())) ||
+      !isNeg(Scalar))
+    return nullptr;
+  Value *Op = getNegOperand(Scalar);
+  for (User *U : Op->users()) {
+    auto *Ins = dyn_cast<InsertElementInst>(U);
+    if (!Ins || Ins->getType() != Shuf->getOperand(0)->getType() ||
+        Ins->getParent() != Shuf->getParent() ||
+        !match(Ins, m_InsertElt(m_Undef(), m_Specific(Op), m_ZeroInt())))
+      continue;
+    for (User *U2 : Ins->users()) {
+      auto *Splat = dyn_cast<ShuffleVectorInst>(U2);
+      if (Splat && Splat->getType() == Shuf->getType() &&
+          Splat->getParent() == Shuf->getParent() &&
+          match(Splat, m_Shuffle(m_Specific(Ins), m_Undef(), m_ZeroMask())))
+        return Splat;
+    }
+  }
+  return nullptr;
+}
+
 static const IntrinsicInst *getFMAOrMulAdd(const Instruction *I) {
   if (const IntrinsicInst *II = dyn_cast<IntrinsicInst>(I)) {
     auto IID = II->getIntrinsicID();
@@ -952,71 +984,62 @@ ComplexDeinterleavingGraph::identifyPartialMul(Instruction *Real,
     //   (+, +): 90, (-, +): 180, (-, -): 270, (+, -): 0
     // The conjugate is only tried when the graph does not match without it
     // (see AllowConjugate), and after the uncommon value as is.
-    ComplexDeinterleavingRotation Rotation, ConjRotation;
-    if (RealMul.IsPositive) {
-      Rotation = ImagMul.IsPositive
-                     ? ComplexDeinterleavingRotation::Rotation_0
-                     : ComplexDeinterleavingRotation::Rotation_270;
-      ConjRotation = ImagMul.IsPositive
-                         ? ComplexDeinterleavingRotation::Rotation_90
-                         : ComplexDeinterleavingRotation::Rotation_0;
-    } else {
-      Rotation = ImagMul.IsPositive
-                     ? ComplexDeinterleavingRotation::Rotation_90
-                     : ComplexDeinterleavingRotation::Rotation_180;
-      ConjRotation = ImagMul.IsPositive
-                         ? ComplexDeinterleavingRotation::Rotation_180
-                         : ComplexDeinterleavingRotation::Rotation_270;
-    }
+    //
+    // The common value of the two products may also be a splat of a value in
+    // one of them and the splat of its negation in the other, after the
+    // negation of a part of a loop invariant complex value is folded into some
+    // of its uses (see getSplatOfNegOperand). The sign of the product is then
+    // flipped to use the same common value.
+    auto TryCommon = [&](Value *RealCommon, Value *RealOther, Value *ImagCommon,
+                         Value *ImagOther, bool Conj) -> CompositeNode * {
+      bool ImagPositive = ImagMul.IsPositive;
+      if (RealCommon != ImagCommon) {
+        if (getSplatOfNegOperand(ImagCommon) != RealCommon &&
+            getSplatOfNegOperand(RealCommon) != ImagCommon)
+          return nullptr;
+        ImagPositive = !ImagPositive;
+      }
+      using Rot = ComplexDeinterleavingRotation;
+      if (RealMul.IsPositive)
+        NewPN.Rotation = ImagPositive
+                             ? (Conj ? Rot::Rotation_90 : Rot::Rotation_0)
+                             : (Conj ? Rot::Rotation_0 : Rot::Rotation_270);
+      else
+        NewPN.Rotation = ImagPositive
+                             ? (Conj ? Rot::Rotation_180 : Rot::Rotation_90)
+                             : (Conj ? Rot::Rotation_270 : Rot::Rotation_180);
+      auto *Node = NewPN.IsCommonReal() ? identifyNode(RealOther, ImagOther)
+                                        : identifyNode(ImagOther, RealOther);
+      if (!Node)
+        return nullptr;
+      NewPN.UncommonNode = Conj ? conjCompositeNode(Node) : Node;
+      NewPN.Common = RealCommon;
+      // The other splat is no longer used by the graph, like the leaves.
+      if (ImagCommon != RealCommon)
+        FinalInstructions.insert(cast<Instruction>(ImagCommon));
+      return cb(&NewPN);
+    };
     for (bool Conj : {false, true}) {
       if (Conj && !AllowConjugate) {
         ConjugateSkipped = true;
         break;
       }
-      NewPN.Rotation = Conj ? ConjRotation : Rotation;
-      auto IdentifyUncommon = [&](Value *Real, Value *Imag) -> CompositeNode * {
-        auto Node = NewPN.IsCommonReal() ? identifyNode(Real, Imag)
-                                         : identifyNode(Imag, Real);
-        if (!Node || !Conj)
-          return Node;
-        return conjCompositeNode(Node);
-      };
-      if (RealMul.Multiplier == ImagMul.Multiplier &&
-          (NewPN.UncommonNode =
-               IdentifyUncommon(RealMul.Multiplicand, ImagMul.Multiplicand))) {
-        NewPN.Common = RealMul.Multiplier;
-        if (auto CN = cb(&NewPN)) {
+      if (auto CN = TryCommon(RealMul.Multiplier, RealMul.Multiplicand,
+                              ImagMul.Multiplier, ImagMul.Multiplicand, Conj))
+        return CN;
+      if (ImagMul.Multiplicand != ImagMul.Multiplier)
+        if (auto CN = TryCommon(RealMul.Multiplier, RealMul.Multiplicand,
+                                ImagMul.Multiplicand, ImagMul.Multiplier, Conj))
           return CN;
-        }
-      }
-      if (ImagMul.Multiplicand != ImagMul.Multiplier &&
-          RealMul.Multiplier == ImagMul.Multiplicand &&
-          (NewPN.UncommonNode =
-               IdentifyUncommon(RealMul.Multiplicand, ImagMul.Multiplier))) {
-        NewPN.Common = RealMul.Multiplier;
-        if (auto CN = cb(&NewPN)) {
-          return CN;
-        }
-      }
       if (RealMul.Multiplicand == RealMul.Multiplier)
         continue;
-      if (RealMul.Multiplicand == ImagMul.Multiplier &&
-          (NewPN.UncommonNode =
-               IdentifyUncommon(RealMul.Multiplier, ImagMul.Multiplicand))) {
-        NewPN.Common = RealMul.Multiplicand;
-        if (auto CN = cb(&NewPN)) {
+      if (auto CN = TryCommon(RealMul.Multiplicand, RealMul.Multiplier,
+                              ImagMul.Multiplier, ImagMul.Multiplicand, Conj))
+        return CN;
+      if (ImagMul.Multiplicand != ImagMul.Multiplier)
+        if (auto CN = TryCommon(RealMul.Multiplicand, RealMul.Multiplier,
+                                ImagMul.Multiplicand, ImagMul.Multiplier, Conj))
           return CN;
-        }
-      }
-      if (ImagMul.Multiplicand != ImagMul.Multiplier &&
-          RealMul.Multiplicand == ImagMul.Multiplicand &&
-          (NewPN.UncommonNode =
-               IdentifyUncommon(RealMul.Multiplier, ImagMul.Multiplier))) {
-        NewPN.Common = RealMul.Multiplicand;
-        if (auto CN = cb(&NewPN)) {
-          return CN;
-        }
-      }
     }
     return nullptr;
   };
