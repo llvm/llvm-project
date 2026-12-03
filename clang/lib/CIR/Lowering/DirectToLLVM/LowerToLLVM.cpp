@@ -1127,8 +1127,7 @@ static mlir::Type convertVTableType(const mlir::TypeConverter &converter,
 
 /// Whether \p op is a vtable in the relative layout.
 static bool isRelativeVTable(cir::GlobalOp op) {
-  std::optional<mlir::Attribute> init = op.getInitialValue();
-  return init && mlir::isa<cir::VTableAttr>(*init) &&
+  return op.getVtable() &&
          usesRelativeVTables(op->getParentOfType<mlir::ModuleOp>());
 }
 
@@ -1137,7 +1136,7 @@ static bool isRelativeVTable(cir::GlobalOp op) {
 /// assembler, which cannot do so against a symbol that may be preempted, so a
 /// vtable that is not dso_local needs a name that is.
 static bool hasLocalVTableAlias(cir::GlobalOp op) {
-  return isRelativeVTable(op) && !op.getDsoLocal() &&
+  return isRelativeVTable(op) && !op.isDeclaration() && !op.getDsoLocal() &&
          op.getLinkage() != cir::GlobalLinkageKind::AvailableExternallyLinkage;
 }
 
@@ -3950,7 +3949,7 @@ mlir::LogicalResult CIRToLLVMGlobalOpLowering::matchAndRewrite(
   mlir::Type llvmType =
       convertTypeForMemory(*getTypeConverter(), dataLayout, cirSymType);
   // The entries of a vtable declared here have the width of its definition.
-  if (op.getVtable() && !init.has_value())
+  if (isRelativeVTable(op) && !init.has_value())
     llvmType = convertVTableType(
         *getTypeConverter(), op->getParentOfType<mlir::ModuleOp>(), cirSymType);
   if (!llvmType)
