@@ -119,8 +119,8 @@ llvm::StringRef DAP::debug_adapter_path = "";
 
 DAP::DAP(llvm::StringRef client_name, SessionOptions session_options, Log &log,
          DAPTransport &transport, MainLoop &loop)
-    : log(log), transport(transport), reference_storage(log, configuration),
-      broadcaster("lldb-dap"), options(std::move(session_options)),
+    : log(log), transport(transport), options(std::move(session_options)),
+      reference_storage(log, configuration), broadcaster("lldb-dap"),
       m_client_name(client_name), m_loop(loop) {
   RegisterRequests();
 }
