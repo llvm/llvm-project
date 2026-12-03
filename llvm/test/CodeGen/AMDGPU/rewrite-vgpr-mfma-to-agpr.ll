@@ -546,83 +546,32 @@ define void @test_rewrite_mfma_subreg_insert2(double %arg0, double %arg1, ptr ad
   ret void
 }
 
-define amdgpu_kernel void @test_rewrite_mfma_direct_copy_from_agpr_class(ptr addrspace(1) %arg0, ptr addrspace(1) %arg1) #0 {
+define amdgpu_kernel void @test_rewrite_mfma_direct_copy_from_agpr_class(ptr addrspace(1) %arg0, ptr addrspace(1) %arg1) #5 {
 ; CHECK-LABEL: test_rewrite_mfma_direct_copy_from_agpr_class:
 ; CHECK:       ; %bb.0:
-; CHECK-NEXT:    v_accvgpr_write_b32 a34, 2.0
+; CHECK-NEXT:    v_mov_b32_e32 v1, 2.0
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; def a[0:31]
 ; CHECK-NEXT:    ;;#ASMEND
-; CHECK-NEXT:    v_accvgpr_write_b32 a33, 4.0
-; CHECK-NEXT:    v_accvgpr_read_b32 v63, a31
-; CHECK-NEXT:    v_accvgpr_read_b32 v62, a30
-; CHECK-NEXT:    v_accvgpr_read_b32 v61, a29
-; CHECK-NEXT:    v_accvgpr_read_b32 v60, a28
-; CHECK-NEXT:    v_accvgpr_read_b32 v59, a27
-; CHECK-NEXT:    v_accvgpr_read_b32 v58, a26
-; CHECK-NEXT:    v_accvgpr_read_b32 v57, a25
-; CHECK-NEXT:    v_accvgpr_read_b32 v56, a24
-; CHECK-NEXT:    v_accvgpr_read_b32 v55, a23
-; CHECK-NEXT:    v_accvgpr_read_b32 v54, a22
-; CHECK-NEXT:    v_accvgpr_read_b32 v53, a21
-; CHECK-NEXT:    v_accvgpr_read_b32 v52, a20
-; CHECK-NEXT:    v_accvgpr_read_b32 v51, a19
-; CHECK-NEXT:    v_accvgpr_read_b32 v50, a18
-; CHECK-NEXT:    v_accvgpr_read_b32 v49, a17
-; CHECK-NEXT:    v_accvgpr_read_b32 v48, a16
-; CHECK-NEXT:    v_accvgpr_read_b32 v47, a15
-; CHECK-NEXT:    v_accvgpr_read_b32 v46, a14
-; CHECK-NEXT:    v_accvgpr_read_b32 v45, a13
-; CHECK-NEXT:    v_accvgpr_read_b32 v44, a12
-; CHECK-NEXT:    v_accvgpr_read_b32 v43, a11
-; CHECK-NEXT:    v_accvgpr_read_b32 v42, a10
-; CHECK-NEXT:    v_accvgpr_read_b32 v41, a9
-; CHECK-NEXT:    v_accvgpr_read_b32 v40, a8
-; CHECK-NEXT:    v_accvgpr_read_b32 v39, a7
-; CHECK-NEXT:    v_accvgpr_read_b32 v38, a6
-; CHECK-NEXT:    v_accvgpr_read_b32 v37, a5
-; CHECK-NEXT:    v_accvgpr_read_b32 v36, a4
-; CHECK-NEXT:    v_accvgpr_read_b32 v35, a3
-; CHECK-NEXT:    v_accvgpr_read_b32 v34, a2
-; CHECK-NEXT:    v_accvgpr_read_b32 v33, a1
-; CHECK-NEXT:    v_accvgpr_read_b32 v32, a0
-; CHECK-NEXT:    v_accvgpr_write_b32 a32, v0
+; CHECK-NEXT:    v_mov_b32_e32 v66, 4.0
 ; CHECK-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x0
-; CHECK-NEXT:    v_mfma_f32_32x32x1_2b_f32 v[0:31], a34, a33, v[32:63]
-; CHECK-NEXT:    v_mov_b32_e32 v34, 0x41800000
-; CHECK-NEXT:    s_nop 15
-; CHECK-NEXT:    s_nop 0
-; CHECK-NEXT:    v_mov_b64_e32 v[32:33], v[30:31]
-; CHECK-NEXT:    v_mov_b64_e32 v[30:31], v[28:29]
-; CHECK-NEXT:    v_mov_b64_e32 v[28:29], v[26:27]
-; CHECK-NEXT:    v_mov_b64_e32 v[26:27], v[24:25]
-; CHECK-NEXT:    v_mov_b64_e32 v[24:25], v[22:23]
-; CHECK-NEXT:    v_mov_b64_e32 v[22:23], v[20:21]
-; CHECK-NEXT:    v_mov_b64_e32 v[20:21], v[18:19]
-; CHECK-NEXT:    v_mov_b64_e32 v[18:19], v[16:17]
-; CHECK-NEXT:    v_mov_b64_e32 v[16:17], v[14:15]
-; CHECK-NEXT:    v_mov_b64_e32 v[14:15], v[12:13]
-; CHECK-NEXT:    v_mov_b64_e32 v[12:13], v[10:11]
-; CHECK-NEXT:    v_mov_b64_e32 v[10:11], v[8:9]
-; CHECK-NEXT:    v_mov_b64_e32 v[8:9], v[6:7]
-; CHECK-NEXT:    v_mov_b64_e32 v[6:7], v[4:5]
-; CHECK-NEXT:    v_mov_b64_e32 v[4:5], v[2:3]
-; CHECK-NEXT:    v_mov_b64_e32 v[2:3], v[0:1]
-; CHECK-NEXT:    v_mov_b32_e32 v1, 0x41000000
-; CHECK-NEXT:    v_accvgpr_read_b32 v0, a32
 ; CHECK-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
-; CHECK-NEXT:    v_mfma_f32_32x32x1_2b_f32 a[0:31], v1, v34, a[0:31]
+; CHECK-NEXT:    v_mfma_f32_32x32x1_2b_f32 a[32:63], v1, v66, a[0:31]
+; CHECK-NEXT:    v_mov_b32_e32 v1, 0x41000000
+; CHECK-NEXT:    v_mov_b32_e32 v66, 0x41800000
 ; CHECK-NEXT:    v_lshlrev_b32_e32 v0, 7, v0
+; CHECK-NEXT:    s_nop 0
+; CHECK-NEXT:    v_mfma_f32_32x32x1_2b_f32 a[0:31], v1, v66, a[0:31]
 ; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
-; CHECK-NEXT:    global_store_dwordx4 v0, v[30:33], s[0:1] offset:112
-; CHECK-NEXT:    global_store_dwordx4 v0, v[26:29], s[0:1] offset:96
-; CHECK-NEXT:    global_store_dwordx4 v0, v[22:25], s[0:1] offset:80
-; CHECK-NEXT:    global_store_dwordx4 v0, v[18:21], s[0:1] offset:64
-; CHECK-NEXT:    global_store_dwordx4 v0, v[14:17], s[0:1] offset:48
-; CHECK-NEXT:    global_store_dwordx4 v0, v[10:13], s[0:1] offset:32
-; CHECK-NEXT:    global_store_dwordx4 v0, v[6:9], s[0:1] offset:16
-; CHECK-NEXT:    global_store_dwordx4 v0, v[2:5], s[0:1]
-; CHECK-NEXT:    s_nop 7
+; CHECK-NEXT:    s_nop 11
+; CHECK-NEXT:    global_store_dwordx4 v0, a[60:63], s[0:1] offset:112
+; CHECK-NEXT:    global_store_dwordx4 v0, a[56:59], s[0:1] offset:96
+; CHECK-NEXT:    global_store_dwordx4 v0, a[52:55], s[0:1] offset:80
+; CHECK-NEXT:    global_store_dwordx4 v0, a[48:51], s[0:1] offset:64
+; CHECK-NEXT:    global_store_dwordx4 v0, a[44:47], s[0:1] offset:48
+; CHECK-NEXT:    global_store_dwordx4 v0, a[40:43], s[0:1] offset:32
+; CHECK-NEXT:    global_store_dwordx4 v0, a[36:39], s[0:1] offset:16
+; CHECK-NEXT:    global_store_dwordx4 v0, a[32:35], s[0:1]
 ; CHECK-NEXT:    global_store_dwordx4 v0, a[24:27], s[2:3] offset:96
 ; CHECK-NEXT:    global_store_dwordx4 v0, a[28:31], s[2:3] offset:112
 ; CHECK-NEXT:    global_store_dwordx4 v0, a[16:19], s[2:3] offset:64
@@ -1746,3 +1695,4 @@ attributes #1 = { mustprogress nofree norecurse nounwind willreturn "amdgpu-wave
 attributes #2 = { convergent nocallback nofree nosync nounwind willreturn memory(none) }
 attributes #3 = { nocallback nofree nosync nounwind speculatable willreturn memory(none) }
 attributes #4 = { nounwind noinline optnone }
+attributes #5 = { nounwind "amdgpu-flat-work-group-size"="1,256" "amdgpu-waves-per-eu"="3,3" }
