@@ -1058,8 +1058,7 @@ def CIR_RecordMemberKind : CIR_I32Enum<
 // CIR_RecordTypeBase
 //
 // What StructType and UnionType share. Their storage classes are written in
-// C++ for mutability, so the accessors are written by hand too. A record adds
-// its own declarations through `extraRecordDeclaration`.
+// C++ for mutability, so the accessors are written by hand too.
 //===----------------------------------------------------------------------===//
 
 class CIR_RecordTypeBase<string name, string typeMnemonic>
@@ -1083,9 +1082,9 @@ class CIR_RecordTypeBase<string name, string typeMnemonic>
   let genVerifyDecl = 1;
   let hasCustomAssemblyFormat = 1;
 
-  code extraRecordDeclaration = [{}];
-
-  let extraClassDeclaration = [{
+  // The declarations both records share. Each record starts its
+  // extraClassDeclaration with them.
+  code recordDeclarations = [{
     bool isComplete() const { return !isIncomplete(); }
     bool isIncomplete() const;
 
@@ -1125,7 +1124,7 @@ class CIR_RecordTypeBase<string name, string typeMnemonic>
   private:
     static constexpr char abi_conversion_prefix[] = "__post_abi_";
   public:
-  }] # extraRecordDeclaration;
+  }];
 
   let extraClassDefinition = [{
     llvm::ArrayRef<mlir::Type> $cppClass::getMembers() const {
@@ -1256,7 +1255,7 @@ def CIR_StructType : CIR_RecordTypeBase<"Struct", "struct"> {
     }]>
   ];
 
-  let extraRecordDeclaration = [{
+  let extraClassDeclaration = recordDeclarations # [{
     /// Verifies a storage key, as sub-element replacement rebuilds from one.
     /// It is a template because the storage class is incomplete here.
     template <typename StorageKey>
@@ -1392,7 +1391,7 @@ def CIR_UnionType : CIR_RecordTypeBase<"Union", "union"> {
     }]>
   ];
 
-  let extraRecordDeclaration = [{
+  let extraClassDeclaration = recordDeclarations # [{
     /// Verifies a storage key, as sub-element replacement rebuilds from one.
     /// It is a template because the storage class is incomplete here.
     template <typename StorageKey>
