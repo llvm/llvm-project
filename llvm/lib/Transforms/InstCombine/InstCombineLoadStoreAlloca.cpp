@@ -707,7 +707,8 @@ static Instruction *combineLoadToOperationType(InstCombinerImpl &IC,
 
   // Fold away bit casts of the loaded value by loading the desired type.
   // Note that we should not do this for pointer<->integer casts,
-  // because that would result in type punning.
+  // because that would result in type punning. However, byte->pointer casts
+  // are fine; they are equivalent to loading as a byte and bitcasting it.
   if (Load.hasOneUse()) {
     // Don't transform when the type is x86_amx, it makes the pass that lower
     // x86_amx type happy.
@@ -721,7 +722,8 @@ static Instruction *combineLoadToOperationType(InstCombinerImpl &IC,
     if (auto *CastUser = dyn_cast<CastInst>(Load.user_back())) {
       Type *DestTy = CastUser->getDestTy();
       if (CastUser->isNoopCast(IC.getDataLayout()) &&
-          LoadTy->isPtrOrPtrVectorTy() == DestTy->isPtrOrPtrVectorTy() &&
+          (LoadTy->isPtrOrPtrVectorTy() == DestTy->isPtrOrPtrVectorTy() ||
+           LoadTy->isByteOrByteVectorTy()) &&
           (!Load.isAtomic() || isSupportedAtomicType(DestTy))) {
         LoadInst *NewLoad = IC.combineLoadToNewType(Load, DestTy);
         CastUser->replaceAllUsesWith(NewLoad);

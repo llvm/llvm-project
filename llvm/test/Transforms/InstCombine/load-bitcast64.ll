@@ -93,8 +93,7 @@ entry:
 
 define ptr @load_byte_bitcast_ptr(ptr %x) {
 ; CHECK-LABEL: @load_byte_bitcast_ptr(
-; CHECK-NEXT:    [[B:%.*]] = load b64, ptr [[X:%.*]], align 4
-; CHECK-NEXT:    [[C:%.*]] = bitcast b64 [[B]] to ptr
+; CHECK-NEXT:    [[C:%.*]] = load ptr, ptr [[X:%.*]], align 4
 ; CHECK-NEXT:    ret ptr [[C]]
 ;
   %b = load b64, ptr %x
@@ -104,8 +103,7 @@ define ptr @load_byte_bitcast_ptr(ptr %x) {
 
 define <2 x ptr> @load_byte_vec_bitcast_ptr_vec(ptr %x) {
 ; CHECK-LABEL: @load_byte_vec_bitcast_ptr_vec(
-; CHECK-NEXT:    [[B:%.*]] = load <2 x b64>, ptr [[X:%.*]], align 16
-; CHECK-NEXT:    [[C:%.*]] = bitcast <2 x b64> [[B]] to <2 x ptr>
+; CHECK-NEXT:    [[C:%.*]] = load <2 x ptr>, ptr [[X:%.*]], align 16
 ; CHECK-NEXT:    ret <2 x ptr> [[C]]
 ;
   %b = load <2 x b64>, ptr %x
