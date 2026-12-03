@@ -34,22 +34,6 @@ bool AArch64MCSymbolizer::tryAddingSymbolicOperand(
   const uint64_t InstOffset = InstAddress - Function.getAddress();
   const Relocation *Relocation = Function.getRelocationAt(InstOffset);
 
-  // Symbolize an ADR into another function's constant island from its
-  // PC-relative value, like an LDR literal whose R_AARCH64_LD_PREL_LO19
-  // is skipped. handleAddressRef() then decides whether to use a copy of
-  // the island. Do this only when disassembling the function (implied by
-  // `CreateNewSymbols` being true), which is when that decision is made.
-  // For other purposes, keep using the relocation.
-  if (Relocation && CreateNewSymbols && BC.MIB->isADR(Inst) &&
-      Relocation->Type == ELF::R_AARCH64_ADR_PREL_LO21) {
-    const uint64_t Target = InstAddress + Value;
-    const BinaryFunction *TargetBF = BC.getBinaryFunctionContainingAddress(
-        Target, /*CheckPastEnd*/ false, /*UseMaxSize*/ true);
-    if (TargetBF && TargetBF != &Function &&
-        TargetBF->isInConstantIsland(Target))
-      Relocation = nullptr;
-  }
-
   /// Add symbolic operand to the instruction with an optional addend.
   auto addOperand = [&](const MCSymbol *Symbol, uint64_t Addend,
                         uint64_t RelType) {
@@ -107,8 +91,16 @@ AArch64MCSymbolizer::adjustRelocation(const Relocation &Rel,
   // get unexpected results. Hence, we check for the conversion/relaxation, and
   // ignore the relocation. The symbolization is done based on the PC-relative
   // value of the operand instead.
+  //
+  // Also when disassembling function, which is implied by `CreateNewSymbols`
+  // being true, we want to skip the ADR_PREL_LO21 relocation associated with
+  // ADR, so we can make the right decision on whether to clone constant island
+  // (if it is referenced by the ADR) in tryAddingSymbolicOperand(), consistent
+  // with when constant island is referenced by LDR.
   if (BC.MIB->isADR(Inst) && (Rel.Type == ELF::R_AARCH64_ADD_ABS_LO12_NC ||
-                              Rel.Type == ELF::R_AARCH64_LD64_GOT_LO12_NC))
+                              Rel.Type == ELF::R_AARCH64_LD64_GOT_LO12_NC ||
+                              (CreateNewSymbols &&
+                               Rel.Type == ELF::R_AARCH64_ADR_PREL_LO21)))
     return std::nullopt;
 
   // The linker might perform TLS relocations relaxations, such as changed TLS
