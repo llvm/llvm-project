@@ -325,19 +325,17 @@ define <16 x i8> @packuswb_icmp_zero_128(<8 x i16> %a0) {
 ; X86-SSE-LABEL: packuswb_icmp_zero_128:
 ; X86-SSE:       # %bb.0:
 ; X86-SSE-NEXT:    pxor %xmm1, %xmm1
-; X86-SSE-NEXT:    pcmpeqw %xmm0, %xmm1
-; X86-SSE-NEXT:    packsswb %xmm1, %xmm1
-; X86-SSE-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}, %xmm1
-; X86-SSE-NEXT:    movq {{.*#+}} xmm0 = xmm1[0],zero
+; X86-SSE-NEXT:    pcmpeqw %xmm1, %xmm0
+; X86-SSE-NEXT:    packsswb %xmm0, %xmm0
+; X86-SSE-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0
 ; X86-SSE-NEXT:    retl
 ;
 ; X64-SSE-LABEL: packuswb_icmp_zero_128:
 ; X64-SSE:       # %bb.0:
 ; X64-SSE-NEXT:    pxor %xmm1, %xmm1
-; X64-SSE-NEXT:    pcmpeqw %xmm0, %xmm1
-; X64-SSE-NEXT:    packsswb %xmm1, %xmm1
-; X64-SSE-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1
-; X64-SSE-NEXT:    movq {{.*#+}} xmm0 = xmm1[0],zero
+; X64-SSE-NEXT:    pcmpeqw %xmm1, %xmm0
+; X64-SSE-NEXT:    packsswb %xmm0, %xmm0
+; X64-SSE-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; X64-SSE-NEXT:    retq
 ;
 ; X86-AVX-LABEL: packuswb_icmp_zero_128:
@@ -346,7 +344,6 @@ define <16 x i8> @packuswb_icmp_zero_128(<8 x i16> %a0) {
 ; X86-AVX-NEXT:    vpcmpeqw %xmm1, %xmm0, %xmm0
 ; X86-AVX-NEXT:    vpacksswb %xmm0, %xmm0, %xmm0
 ; X86-AVX-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0, %xmm0
-; X86-AVX-NEXT:    vmovq {{.*#+}} xmm0 = xmm0[0],zero
 ; X86-AVX-NEXT:    retl
 ;
 ; X64-AVX-LABEL: packuswb_icmp_zero_128:
@@ -355,7 +352,6 @@ define <16 x i8> @packuswb_icmp_zero_128(<8 x i16> %a0) {
 ; X64-AVX-NEXT:    vpcmpeqw %xmm1, %xmm0, %xmm0
 ; X64-AVX-NEXT:    vpacksswb %xmm0, %xmm0, %xmm0
 ; X64-AVX-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
-; X64-AVX-NEXT:    vmovq {{.*#+}} xmm0 = xmm0[0],zero
 ; X64-AVX-NEXT:    retq
 ;
 ; AVX512-LABEL: packuswb_icmp_zero_128:

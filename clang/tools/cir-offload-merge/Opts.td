@@ -1,0 +1,7 @@
+include "llvm/Option/LibraryOptions.td"
+
+def CIROffloadMergeOptions : OptionsStruct<"">;
+
+defm : BoolField<"combine", "false", "Combine CIR inputs">;
+defm : BoolField<"help", "false", "Display available options">;
+defm : ValueField<"o", "StringRef", "\"-\"", "Output CIR file">, MetaVarName<"<filename>">;
