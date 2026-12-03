@@ -172,8 +172,8 @@ class TestDAP_variables(DAPTestCaseBase):
             "2+3": ExpectEval(type="int", result="5", has_var_ref=False),
         }
         for expression, expected in expressions.items():
-            expr_result = frame.evaluate(expression)
-            session.verify_evaluate(expr_result, expected)
+            response = frame.evaluate(expression)
+            session.verify_evaluate(response.body, expected)
 
         # Test setting variables.
         self.expect_success(frame.locals.set("argc", 123))
@@ -416,9 +416,10 @@ class TestDAP_variables(DAPTestCaseBase):
         permanent_expandable_ref: Optional[int] = None
         temporary_expandable_ref: Optional[int] = None
         for context, expected_eval in expected_contexts_evals.items():
-            result = session.evaluate(
+            response = session.evaluate(
                 expandable_name, frameId=frame.id, context=context
             )
+            result = response.body
 
             if context == "repl":  # Save the variablesReference.
                 permanent_expandable_ref = result.variablesReference

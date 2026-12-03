@@ -211,4 +211,17 @@ contains
 ! CHECK: %[[B2:.*]] = acc.bounds lowerbound(%c0{{.*}} : index) upperbound(%{{.*}} : index) extent(%c4{{.*}} : index) stride(%c6{{.*}} : index) startIdx(%c1{{.*}} : index)
 ! CHECK: %[[COPYIN:.*]] = acc.copyin varPtr({{.*}} : !fir.ref<!fir.array<2x3x4xf32>>) bounds(%[[B0]], %[[B1]], %[[B2]]) name("arr(2,:,:)") -> !fir.ref<!fir.array<2x3x4xf32>>
 
+  subroutine acc_zero_size_section(a, b)
+    integer :: a(*), b(:)
+    !$acc data copyin(a(1:0), b(5:2))
+    !$acc end data
+  end subroutine
+
+! Zero-sized array sections are valid and get regular bounds.
+! CHECK-LABEL: func.func @_QMopenacc_boundsPacc_zero_size_section(
+! CHECK: %[[BA:.*]] = acc.bounds lowerbound(%c0{{.*}} : index) upperbound(%c-1{{.*}} : index) extent(%{{.*}} : index) stride(%{{.*}} : index) startIdx(%c1{{.*}} : index) strideInBytes(true)
+! CHECK: acc.copyin var(%{{.*}} : !fir.box<!fir.array<?xi32>>) bounds(%[[BA]]) name("a(1:0)")
+! CHECK: %[[BB:.*]] = acc.bounds lowerbound(%c4{{.*}} : index) upperbound(%c1{{.*}} : index) extent(%{{.*}} : index) stride(%{{.*}} : index) startIdx(%c1{{.*}} : index) strideInBytes(true)
+! CHECK: acc.copyin var(%{{.*}} : !fir.box<!fir.array<?xi32>>) bounds(%[[BB]]) name("b(5:2)")
+
 end module
