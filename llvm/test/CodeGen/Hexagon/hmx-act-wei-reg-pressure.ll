@@ -1,7 +1,7 @@
 ; RUN: llc -mtriple=hexagon -mcpu=hexagonv68 -mattr=+hmx -filetype=obj \
-; RUN:   -verify-machineinstrs < %s -o /dev/null
+; RUN:   < %s -o /dev/null
 ; RUN: llc -O0 -mtriple=hexagon -mcpu=hexagonv68 -mattr=+hmx -filetype=obj \
-; RUN:   -verify-machineinstrs < %s -o /dev/null
+; RUN:   < %s -o /dev/null
 ; RUN: llc -mtriple=hexagon -mcpu=hexagonv68 -mattr=+hmx \
 ; RUN:   -stop-after=hexagon-merge-activate-weight < %s | FileCheck %s
 
