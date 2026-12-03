@@ -633,7 +633,7 @@ void PruningFunctionCloner::CloneBlock(
   }
 
   bool hasCalls = false, hasDynamicAllocas = false, hasStaticAllocas = false;
-  bool hasMemProfMetadata = false;
+  bool hasMemProfMetadata = CodeInfo.ContainsMemProfMetadata;
 
   // Keep a cursor pointing at the last place we cloned debug-info records from.
   BasicBlock::const_iterator DbgCursor = StartingInst;
@@ -696,8 +696,10 @@ void PruningFunctionCloner::CloneBlock(
     VMap[&*II] = NewInst; // Add instruction map to value.
     if (isa<CallInst>(II)) {
       hasCalls = true;
-      hasMemProfMetadata |= II->hasMetadata(LLVMContext::MD_memprof);
-      hasMemProfMetadata |= II->hasMetadata(LLVMContext::MD_callsite);
+      if (!hasMemProfMetadata) {
+        hasMemProfMetadata = II->hasMetadata(LLVMContext::MD_memprof) ||
+                             II->hasMetadata(LLVMContext::MD_callsite);
+      }
     }
 
     CloneDbgRecordsToHere(NewInst, II);
@@ -738,9 +740,14 @@ void PruningFunctionCloner::CloneBlock(
     VMap[OldTI] = NewInst; // Add instruction map to value.
 
     CodeInfo.OrigVMap[OldTI] = NewInst;
-    if (auto *CB = dyn_cast<CallBase>(OldTI))
+    if (auto *CB = dyn_cast<CallBase>(OldTI)) {
       if (CB->hasOperandBundles())
         CodeInfo.OperandBundleCallSites.push_back(NewInst);
+      if (!hasMemProfMetadata) {
+        hasMemProfMetadata = CB->hasMetadata(LLVMContext::MD_memprof) ||
+                             CB->hasMetadata(LLVMContext::MD_callsite);
+      }
+    }
 
     // Recursively clone any reachable successor blocks.
     append_range(ToClone, successors(BB->getTerminator()));
