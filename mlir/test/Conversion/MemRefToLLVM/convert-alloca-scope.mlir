@@ -49,3 +49,38 @@ func.func @returns_multiple_values(%b: f32) -> f32 {
   %result = arith.addf %result1, %result2 : f32
   return %result : f32
 }
+
+// CHECK-LABEL: @returns_index
+func.func @returns_index(%n: index) -> index {
+  %result = memref.alloca_scope -> index {
+    memref.alloca_scope.return %n : index
+  }
+  // CHECK: llvm.intr.stackrestore
+  // CHECK: llvm.br ^[[CONT:bb[0-9]+]](%{{.*}} : i64)
+  // CHECK: ^[[CONT]](%{{.*}}: i64):
+  return %result : index
+}
+
+// CHECK-LABEL: @returns_mixed_types
+func.func @returns_mixed_types(%n: index, %x: f32) -> (index, f32) {
+  %r1, %r2 = memref.alloca_scope -> (index, f32) {
+    memref.alloca_scope.return %n, %x : index, f32
+  }
+  // CHECK: llvm.intr.stackrestore
+  // CHECK: llvm.br ^[[DEST:bb[0-9]+]](%{{.*}}, %{{.*}} : i64, f32)
+  // CHECK: ^[[DEST]](%{{.*}}: i64, %{{.*}}: f32):
+  return %r1, %r2 : index, f32
+}
+
+// CHECK-LABEL: @returns_computed_index
+func.func @returns_computed_index(%n: index) -> index {
+  %result = memref.alloca_scope -> index {
+    %c1 = arith.constant 1 : index
+    %value = arith.addi %n, %c1 : index
+    memref.alloca_scope.return %value : index
+  }
+  // CHECK: llvm.intr.stackrestore
+  // CHECK: llvm.br ^[[CONT:bb[0-9]+]](%{{.*}} : i64)
+  // CHECK: ^[[CONT]](%{{.*}}: i64):
+  return %result : index
+}
