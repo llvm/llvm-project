@@ -444,6 +444,8 @@ public:
   ///
   /// If \p CacheLTOPartitions is true, \p Cache will also be used by regular
   /// LTO to cache parallel codegen partitions when parallel codegen is enabled.
+  /// Partitions are not cached in hybrid Regular + ThinLTO links or with split
+  /// DWARF (see lto::backend).
   ///
   /// The client will receive at most one callback (via either AddStream or
   /// Cache) for each task identifier.
