@@ -9486,6 +9486,10 @@ static Expected<Function *> createOutlinedFunction(
   if (TargetFeaturesAttr.isStringAttribute())
     Func->addFnAttr(TargetFeaturesAttr);
 
+  // The region may contain landing pads.
+  if (ParentFn->hasPersonalityFn())
+    Func->setPersonalityFn(ParentFn->getPersonalityFn());
+
   if (OMPBuilder.Config.isTargetDevice()) {
     Value *ExecMode =
         OMPBuilder.emitKernelExecutionMode(FuncName, DefaultAttrs.ExecFlags);
