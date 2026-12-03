@@ -49,10 +49,6 @@ public:
   /// may point to any object.
   bool containsUnknown() const { return unknown; }
 
-  /// Whether the set grew past the size limit of the analysis and was replaced
-  /// by "unknown". Such a set no longer names the objects it held.
-  bool hitSizeLimit() const { return sizeLimitHit; }
-
   /// Print the set as the sorted names of the cir.alloca operations of its
   /// objects, followed by "unknown" if the set contains it, e.g. "[a, b]".
   void print(llvm::raw_ostream &os) const;
@@ -60,6 +56,10 @@ public:
 
 private:
   friend class PointsToAnalysis;
+
+  /// Whether the set grew past the size limit of the analysis and was replaced
+  /// by "unknown". Such a set no longer names the objects it held.
+  bool hitSizeLimit() const { return sizeLimitHit; }
 
   /// Add `object` to the set. Return true if the set changed.
   bool insert(mlir::Value object) { return objects.insert(object); }
@@ -118,9 +118,9 @@ struct PointsToLimits {
 /// updated when it changes.
 ///
 /// When optimization remarks are enabled for the "points-to" category, the
-/// analysis reports the set of every loaded pointer as an analysis remark, and
-/// what made it lose precision as missed remarks: the objects that escaped,
-/// the sets that were replaced by "unknown", and the limits it hit.
+/// analysis reports what made it lose precision as missed remarks: the objects
+/// that escaped, the sets that were replaced by "unknown", and the limits it
+/// hit.
 class PointsToAnalysis {
 public:
   explicit PointsToAnalysis(mlir::Operation *op,
@@ -131,10 +131,6 @@ public:
   /// Return the objects `value` may point to. Values that were not analyzed
   /// point to "unknown".
   const PointsToSet &getPointsTo(mlir::Value value) const;
-
-  /// Whether the analysis hit one of its operation or work limits, in which
-  /// case every value points to "unknown".
-  bool hitLimit() const { return limitHit; }
 
 private:
   /// Compute the sets of the values in `op`.
@@ -153,8 +149,7 @@ private:
   /// because of `op`. Return true if anything changed.
   bool markEscaped(llvm::ArrayRef<mlir::Value> objects, mlir::Operation *op);
 
-  /// Drop every set, so that every value points to "unknown", and record that
-  /// a limit was hit.
+  /// Drop every set, so that every value points to "unknown".
   void dropAllSets();
 
   /// Emit the remarks described above for the operations nested in `root`.
@@ -178,8 +173,6 @@ private:
 
   /// The set returned for values that were not analyzed.
   PointsToSet unknownSet;
-
-  bool limitHit = false;
 };
 
 } // namespace cir

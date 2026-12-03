@@ -158,13 +158,6 @@ void PointsToAnalysis::emitRemarks(mlir::Operation *root) const {
         << mlir::remark::add(
                "a set of {0} objects is replaced by unknown, the limit is {1}",
                size, limits.maxSetSize);
-
-  root->walk([&](cir::LoadOp load) {
-    if (!mlir::isa<cir::PointerType>(load.getType()))
-      return;
-    mlir::remark::analysis(load.getLoc(), getRemarkOpts("PointsTo", root))
-        << mlir::remark::add("points to {0}", getPointsTo(load.getResult()));
-  });
 }
 
 const PointsToSet &PointsToAnalysis::getPointsTo(mlir::Value value) const {
@@ -181,7 +174,6 @@ void PointsToAnalysis::dropAllSets() {
   memoryPointsTo.clear();
   escaped.clear();
   sizeLimitHits.clear();
-  limitHit = true;
 }
 
 bool PointsToAnalysis::addTo(PointsToSet &to, const PointsToSet &from,

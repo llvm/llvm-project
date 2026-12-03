@@ -110,7 +110,7 @@ are given by `PointsToLimits`:
   single visit.
 
 When the analysis hits the operation or the work limit, it drops every set, and
-every value points to unknown. `hitLimit()` tells whether that happened.
+every value points to unknown.
 
 ## Using the Results
 
@@ -171,20 +171,20 @@ points to `{b}`: the two stores write to different objects.
 
 ## Remarks
 
-The analysis reports its results through MLIR's optimization remarks, in the
-`points-to` category. They are only emitted when remarks are enabled for that
-category, for example with `--remarks-filter=points-to` in `cir-opt`, and cost
-nothing otherwise. There are two kinds:
+The analysis and its test pass report through MLIR's optimization remarks, in
+the `points-to` category. They are only emitted when remarks are enabled for
+that category, for example with `--remarks-filter=points-to` in `cir-opt`, and
+cost nothing otherwise. There are two kinds:
 
-- Analysis remarks give the set of every pointer loaded in the function, on the
-  `cir.load` that loads it.
-- Missed remarks tell where the analysis lost precision: each object whose
-  address escapes, on the operation that first made it escape, each set that
-  grew past the size limit and was replaced by unknown, and the operation or
-  work limit, when one is hit.
+- Analysis remarks, emitted by the `test-cir-points-to` pass, give the set of
+  every pointer loaded in the function, on the `cir.load` that loads it.
+- Missed remarks, emitted by the analysis, tell where it lost precision: each
+  object whose address escapes, on the operation that first made it escape,
+  each set that grew past the size limit and was replaced by unknown, and the
+  operation or work limit, when one is hit.
 
-For the example above, in a file `f.c`, `cir-opt --remarks-filter=points-to`
-reports:
+For the example above, in a file `f.c`, the `test-cir-points-to` pass with
+`--remarks-filter=points-to` reports:
 
 ```
 f.c:4:4: remark: [Analysis] PointsTo | Category:points-to | Function=f | Remark="points to [a]", RemarkId=1
@@ -221,8 +221,9 @@ as its own change:
 ## Testing
 
 The analysis is tested with the `test-cir-points-to` pass of `cir-opt`, which
-computes the analysis for each function, and with the remarks it emits, checked
-with `-verify-diagnostics`. CIR generated from C++ sources is tested the same
+computes the analysis for each function and reports the set of every loaded
+pointer. These remarks and the ones the analysis emits are checked with
+`-verify-diagnostics`. CIR generated from C++ sources is tested the same
 way, with the expected remarks written next to the source lines. The
 `max-operations`, `min-work`, `work-per-operation` and `max-set-size` options
 of the pass override the limits.

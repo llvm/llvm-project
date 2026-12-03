@@ -6,15 +6,19 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "mlir/IR/Remarks.h"
 #include "mlir/Pass/Pass.h"
 #include "clang/CIR/Dialect/Analysis/CIRPointsToAnalysis.h"
+#include "clang/CIR/Dialect/IR/CIRDialect.h"
 
 using namespace mlir;
 
 namespace {
 
 /// Compute the points-to analysis of the operation, with limits that can be
-/// overridden. The results are checked through the remarks the analysis emits.
+/// overridden, and report the set of every loaded pointer as an analysis
+/// remark. The results are checked through these remarks and the ones the
+/// analysis emits.
 struct TestCIRPointsToAnalysisPass
     : PassWrapper<TestCIRPointsToAnalysisPass, OperationPass<>> {
   MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(TestCIRPointsToAnalysisPass)
@@ -52,7 +56,17 @@ struct TestCIRPointsToAnalysisPass
     limits.workPerOperation = workPerOperation;
     limits.maxSetSize = maxSetSize;
 
-    cir::PointsToAnalysis pointsTo(getOperation(), limits);
+    Operation *root = getOperation();
+    cir::PointsToAnalysis pointsTo(root, limits);
+
+    auto opts = remark::RemarkOpts::name("PointsTo").category("points-to");
+    if (auto func = dyn_cast<cir::FuncOp>(root))
+      opts = opts.function(func.getSymName());
+    root->walk([&](cir::LoadOp load) {
+      if (isa<cir::PointerType>(load.getType()))
+        remark::analysis(load.getLoc(), opts)
+            << remark::add("points to {0}", pointsTo.getPointsTo(load.getResult()));
+    });
     markAllAnalysesPreserved();
   }
 };
