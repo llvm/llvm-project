@@ -103,7 +103,7 @@ define void @facts_on_both_count_to_lhs(i64 %len0, i64 %len1) {
 ; CHECK-LABEL: 'facts_on_both_count_to_lhs'
 ; CHECK-NEXT:  Determining loop execution counts for: @facts_on_both_count_to_lhs
 ; CHECK-NEXT:  Loop %loop: backedge-taken count is (-1 + %len0)
-; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i64 48
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i64 -1
 ; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is (-1 + %len0)
 ; CHECK-NEXT:  Loop %loop: Trip multiple is 1
 ;
@@ -122,6 +122,35 @@ loop:
   %iv.next = add nuw nsw i64 %iv, 1
   %ec = icmp eq i64 %iv.next, %len0
   br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; Linking would rewrite %len0 to (1 umax %len1), losing the range of %len0.
+;
+; if (len0 == len1 && len1 != 0)
+;   for (i8 i = 1; zext(i) u< len0; ++i) {}
+define void @lhs_own_range(i32 range(i32 0, 200) %len0, i32 %len1) {
+; CHECK-LABEL: 'lhs_own_range'
+; CHECK-NEXT:  Determining loop execution counts for: @lhs_own_range
+; CHECK-NEXT:  Loop %loop: backedge-taken count is (-1 + (1 umax %len0))<nsw>
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i32 198
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is (-1 + (1 umax %len0))<nsw>
+; CHECK-NEXT:  Loop %loop: Trip multiple is 1
+;
+entry:
+  %eq = icmp eq i32 %len0, %len1
+  %ne = icmp ne i32 %len1, 0
+  %c = and i1 %eq, %ne
+  br i1 %c, label %loop, label %exit
+
+loop:
+  %iv = phi i8 [ 0, %entry ], [ %iv.next, %loop ]
+  %iv.next = add i8 %iv, 1
+  %iv.next.ext = zext i8 %iv.next to i32
+  %ec = icmp ult i32 %iv.next.ext, %len0
+  br i1 %ec, label %loop, label %exit
 
 exit:
   ret void
@@ -186,3 +215,83 @@ loop:
 exit:
   ret void
 }
+
+; The guards %a == %b and %a != 0 rewrite %b to (1 umax %a). This must not make
+; the nuw flag of (1 + %b) apply to (1 + (1 umax %a)), which is also used
+; outside of the guards. Loops are printed in reverse order, so the guards of
+; %loop.guarded are applied first.
+define void @no_flags_outside_guard(i64 %a, i64 %b, i64 %x, ptr %p) {
+; CHECK-LABEL: 'no_flags_outside_guard'
+; CHECK-NEXT:  Determining loop execution counts for: @no_flags_outside_guard
+; CHECK-NEXT:  Loop %loop.guarded: backedge-taken count is (1 + %b)<nuw>
+; CHECK-NEXT:  Loop %loop.guarded: constant max backedge-taken count is i64 -2
+; CHECK-NEXT:  Loop %loop.guarded: symbolic max backedge-taken count is (1 + %b)<nuw>
+; CHECK-NEXT:  Loop %loop.guarded: Trip multiple is 1
+; CHECK-NEXT:  Loop %loop.unguarded: backedge-taken count is (-1 + (1 umax (1 + (1 umax %a))))
+; CHECK-NEXT:  Loop %loop.unguarded: constant max backedge-taken count is i64 -2
+; CHECK-NEXT:  Loop %loop.unguarded: symbolic max backedge-taken count is (-1 + (1 umax (1 + (1 umax %a))))
+; CHECK-NEXT:  Loop %loop.unguarded: Trip multiple is 1
+;
+entry:
+  %b.2 = add nuw i64 %b, 2
+  %div = udiv i64 %x, %b.2
+  store i64 %div, ptr %p
+  %a.umax = call i64 @llvm.umax.i64(i64 %a, i64 1)
+  %a.1 = add i64 %a.umax, 1
+  br label %loop.unguarded
+
+loop.unguarded:
+  %iv.0 = phi i64 [ 0, %entry ], [ %iv.0.next, %loop.unguarded ]
+  %iv.0.next = add i64 %iv.0, 1
+  %ec.0 = icmp ult i64 %iv.0.next, %a.1
+  br i1 %ec.0, label %loop.unguarded, label %guard
+
+guard:
+  %eq = icmp eq i64 %a, %b
+  %ne = icmp ne i64 %a, 0
+  %c = and i1 %eq, %ne
+  br i1 %c, label %loop.guarded, label %exit
+
+loop.guarded:
+  %iv.1 = phi i64 [ 0, %guard ], [ %iv.1.next, %loop.guarded ]
+  %iv.1.next = add i64 %iv.1, 1
+  %ec.1 = icmp uge i64 %iv.1.next, %b.2
+  br i1 %ec.1, label %exit, label %loop.guarded
+
+exit:
+  ret void
+}
+
+; Linking %x to %y prevents preserving no-wrap flags in the loop, including the
+; nsw flag of (4 + %a), which does not contain %x.
+define void @linked_eq_drops_flags(i32 %a, i32 %x, i32 %y) {
+; CHECK-LABEL: 'linked_eq_drops_flags'
+; CHECK-NEXT:  Determining loop execution counts for: @linked_eq_drops_flags
+; CHECK-NEXT:  Loop %loop: backedge-taken count is (0 smax (4 + %a)<nsw>)
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i32 2147483647
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is (0 smax (4 + %a)<nsw>)
+; CHECK-NEXT:  Loop %loop: Trip multiple is 1
+;
+entry:
+  %add = add nsw i32 %a, 4
+  call void @use(i32 noundef %add)
+  %pre = icmp sgt i32 %a, -4
+  %eq = icmp eq i32 %x, %y
+  %ne = icmp ne i32 %x, 0
+  %c.0 = and i1 %pre, %eq
+  %c = and i1 %c.0, %ne
+  br i1 %c, label %loop, label %exit
+
+loop:
+  %iv = phi i32 [ 0, %entry ], [ %iv.next, %loop ]
+  call void @clobber()
+  %iv.next = add i32 %iv, 1
+  %ec = icmp slt i32 %iv, %add
+  br i1 %ec, label %loop, label %exit
+
+exit:
+  ret void
+}
+
+declare void @clobber()
+declare void @use(i32)
