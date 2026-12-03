@@ -1,7 +1,8 @@
 ; REQUIRES: asserts
 ; RUN: opt -mtriple=riscv64 -mattr=+v -passes=loop-reduce -debug-only=loop-reduce -disable-output < %s 2>&1 | FileCheck %s
 
-; FIXME: RVV memory operands are currently classified as Basic uses.
+; RVV load/store operands are addresses with their vector access type and
+; address space; the scalar induction used by the exit stays a Basic use.
 
 target datalayout = "e-m:e-p:64:64-p1:64:64-i64:64-i128:128-n64-S128"
 
@@ -9,9 +10,9 @@ target datalayout = "e-m:e-p:64:64-p1:64:64-i64:64-i128:128-n64-S128"
 ; CHECK: LSR is examining the following uses:
 ; CHECK-NEXT: LSR Use: Kind=Basic,
 ; CHECK-NEXT: reg(
-; CHECK-NEXT: LSR Use: Kind=Basic,
+; CHECK-NEXT: LSR Use: Kind=Address of <vscale x 4 x i8> in addrspace(0),
 ; CHECK-NEXT: reg({%dst,+,8}
-; CHECK-NEXT: LSR Use: Kind=Basic,
+; CHECK-NEXT: LSR Use: Kind=Address of <vscale x 4 x i8> in addrspace(0),
 ; CHECK-NEXT: reg({%src,+,8}
 define void @unit_stride(ptr %src, ptr %dst) {
 entry:
@@ -35,9 +36,9 @@ exit:
 ; CHECK: LSR is examining the following uses:
 ; CHECK-NEXT: LSR Use: Kind=Basic,
 ; CHECK-NEXT: reg(
-; CHECK-NEXT: LSR Use: Kind=Basic,
+; CHECK-NEXT: LSR Use: Kind=Address of <vscale x 4 x i8> in addrspace(0),
 ; CHECK-NEXT: reg({%dst,+,8}
-; CHECK-NEXT: LSR Use: Kind=Basic,
+; CHECK-NEXT: LSR Use: Kind=Address of <vscale x 4 x i8> in addrspace(0),
 ; CHECK-NEXT: reg({%src,+,8}
 define void @masked(ptr %src, ptr %dst, <vscale x 4 x i1> %mask) {
 entry:
@@ -61,9 +62,9 @@ exit:
 ; CHECK: LSR is examining the following uses:
 ; CHECK-NEXT: LSR Use: Kind=Basic,
 ; CHECK-NEXT: reg(
-; CHECK-NEXT: LSR Use: Kind=Basic,
+; CHECK-NEXT: LSR Use: Kind=Address of <vscale x 4 x i8> in addrspace(0),
 ; CHECK-NEXT: reg({%dst,+,8}
-; CHECK-NEXT: LSR Use: Kind=Basic,
+; CHECK-NEXT: LSR Use: Kind=Address of <vscale x 4 x i8> in addrspace(0),
 ; CHECK-NEXT: reg({%src,+,8}
 define void @strided(ptr %src, ptr %dst, i64 %stride) {
 entry:
@@ -87,9 +88,9 @@ exit:
 ; CHECK: LSR is examining the following uses:
 ; CHECK-NEXT: LSR Use: Kind=Basic,
 ; CHECK-NEXT: reg(
-; CHECK-NEXT: LSR Use: Kind=Basic,
+; CHECK-NEXT: LSR Use: Kind=Address of <vscale x 4 x i8> in addrspace(0),
 ; CHECK-NEXT: reg({%dst,+,8}
-; CHECK-NEXT: LSR Use: Kind=Basic,
+; CHECK-NEXT: LSR Use: Kind=Address of <vscale x 4 x i8> in addrspace(0),
 ; CHECK-NEXT: reg({%src,+,8}
 define void @indexed(ptr %src, ptr %dst, <vscale x 4 x i64> %offsets) {
 entry:
@@ -113,9 +114,9 @@ exit:
 ; CHECK: LSR is examining the following uses:
 ; CHECK-NEXT: LSR Use: Kind=Basic,
 ; CHECK-NEXT: reg(
-; CHECK-NEXT: LSR Use: Kind=Basic,
+; CHECK-NEXT: LSR Use: Kind=Address of <vscale x 4 x i8> in addrspace(1),
 ; CHECK-NEXT: reg({%dst,+,8}
-; CHECK-NEXT: LSR Use: Kind=Basic,
+; CHECK-NEXT: LSR Use: Kind=Address of <vscale x 4 x i8> in addrspace(1),
 ; CHECK-NEXT: reg({%src,+,8}
 define void @address_space(ptr addrspace(1) %src, ptr addrspace(1) %dst) {
 entry:
