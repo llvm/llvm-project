@@ -25,6 +25,7 @@
 #include "llvm/IR/Attributes.h"
 #include "llvm/IR/ConstantRange.h"
 #include "llvm/IR/Function.h"
+#include "llvm/IR/GlobalIFunc.h"
 #include "llvm/IR/GlobalValue.h"
 #include "llvm/IR/Module.h"
 #include "llvm/Option/LibraryOptions.h"
@@ -114,6 +115,9 @@ X86Subtarget::classifyLocalReference(const GlobalValue *GV) const {
     return X86II::MO_PIC_BASE_OFFSET;
   }
 
+  if (isTargetELF() && isa_and_nonnull<GlobalIFunc>(GV))
+    return X86II::MO_GOT;
+
   return X86II::MO_GOTOFF;
 }
 
@@ -186,8 +190,14 @@ X86Subtarget::classifyGlobalFunctionReference(const GlobalValue *GV) const {
 unsigned char
 X86Subtarget::classifyGlobalFunctionReference(const GlobalValue *GV,
                                               const Module &M) const {
-  if (TM.shouldAssumeDSOLocal(GV))
+  if (TM.shouldAssumeDSOLocal(GV)) {
+    // On 32-bit ELF PIC, calls to IFUNCs (including local/dso_local ones) must
+    // go through the PLT because GNU ld.bfd rejects R_386_PC32 against
+    // STT_GNU_IFUNC.
+    if (isPICStyleGOT() && isa_and_nonnull<GlobalIFunc>(GV))
+      return X86II::MO_PLT;
     return X86II::MO_NO_FLAG;
+  }
 
   // Functions on COFF can be non-DSO local for three reasons:
   // - They are intrinsic functions (!GV)
