@@ -3335,14 +3335,14 @@ hasOnlySpeculatableSideEffects(const VPRecipeBase &R) {
   return !R.mayHaveSideEffects() || R.isSafeToSpeculativelyExecute();
 }
 
-/// Try to skip accesses from \p AfterExitCond in \p Header and in \p Latch
-/// if any lane exits and the target cannot mask all accesses. Return the AnyOf
-/// condition on success, otherwise nullptr without changing the plan.
-static VPValue *skipAccessesIfAnyLaneExits(VPBasicBlock *Header,
-                                           VPBasicBlock *Latch,
-                                           VPBasicBlock::iterator AfterExitCond,
-                                           const VFSelectionContext &Config,
-                                           OptimizationRemarkEmitter *ORE) {
+/// Try to skip accesses that appear at or after \p AfterExitCond in \p Header,
+/// and in \p Latch if any lane exits and the target cannot mask all accesses.
+/// Return true on success, otherwise false without changing the plan.
+static bool skipAccessesIfAnyLaneExits(VPBasicBlock *Header,
+                                       VPBasicBlock *Latch,
+                                       VPBasicBlock::iterator AfterExitCond,
+                                       const VFSelectionContext &Config,
+                                       OptimizationRemarkEmitter *ORE) {
   VPlan &Plan = *Header->getPlan();
   auto IsMaskableLoadOrStore = [&](VPRecipeBase &R) {
     auto *MemI = dyn_cast<VPInstruction>(&R);
@@ -3366,7 +3366,7 @@ static VPValue *skipAccessesIfAnyLaneExits(VPBasicBlock *Header,
         "Target supports masking all memory operations in early exit loop; "
         "masking with the early-exit mask",
         "EarlyExitSideEffectsMasked", ORE, Config.getLoop());
-    return nullptr;
+    return false;
   }
 
   if (Header->getSingleSuccessor() != Latch) {
@@ -3374,7 +3374,7 @@ static VPValue *skipAccessesIfAnyLaneExits(VPBasicBlock *Header,
         "Internal control flow prevents bailing to scalar on early exit; "
         "masking instead",
         "EarlyExitSideEffectsControlFlow", ORE, Config.getLoop());
-    return nullptr;
+    return false;
   }
 
   // Collect the recipes after the exit condition in the header and before the
@@ -3399,7 +3399,7 @@ static VPValue *skipAccessesIfAnyLaneExits(VPBasicBlock *Header,
             "early-exit mask instead",
             "EarlyExitSideEffectsCannotSkip", ORE, Config.getLoop(),
             dyn_cast_if_present<Instruction>(Def->getUnderlyingValue()));
-        return nullptr;
+        return false;
       }
       assert(hasOnlySpeculatableSideEffects(R) &&
              "legality only accepts recipes with side effects that are safe "
@@ -3410,10 +3410,8 @@ static VPValue *skipAccessesIfAnyLaneExits(VPBasicBlock *Header,
   }
 
   VPBasicBlock *SkippedVPBB = Plan.createVPBasicBlock("vector.body.skippable");
-  VPBlockUtils::connectBlocks(Header, SkippedVPBB);
-  VPBlockUtils::connectBlocks(SkippedVPBB, Latch);
-  // Make the skipped block the first successor, so the latch stays last.
-  Header->swapSuccessors();
+  VPBlockUtils::insertOnEdge(Header, Latch, SkippedVPBB);
+  VPBlockUtils::connectBlocks(Header, Latch);
   // ToSkip is in reverse program order, so prepending restores it.
   for (VPRecipeBase *R : ToSkip)
     R->moveBefore(SkippedVPBB->begin());
@@ -3425,7 +3423,7 @@ static VPValue *skipAccessesIfAnyLaneExits(VPBasicBlock *Header,
   VPBuilder Builder(Header);
   Builder.createNaryOp(VPInstruction::BranchOnCond,
                        Builder.createNot(AnyOfEarlyExit));
-  return AnyOfEarlyExit;
+  return true;
 }
 
 /// Update \p Plan to mask memory operations in the loop based on whether the
@@ -3486,7 +3484,7 @@ static VPValue *skipAccessesIfAnyLaneExits(VPBasicBlock *Header,
 ///
 /// if.end:
 ///   EMIT branch-on-two-conds vp<%3>, ir<%exitcond.not>
-/// Successor(s): middle.block, middle.block, for.body
+/// Successor(s): vector.early.exit, middle.block, for.body
 ///
 /// We currently expect LoopVectorizationLegality to ensure that:
 /// * There must also be a counted exit. We will need to support speculative
@@ -3611,9 +3609,14 @@ static bool handleUncountableExitsWithSideEffects(
   for (auto *Recipe : reverse(ConditionRecipes))
     Recipe->moveBefore(InsertIt);
 
+  // When skipping, early exit resumes the scalar loop at lane 0 of the exiting
+  // vector IV. When masking (!skipping), early exit resumes the scalar loop at
+  // the iteration of the exiting lane.
   VPBuilder EarlyExitBuilder(VectorEarlyExitVPBB);
   Type *IVScalarTy = IV->getScalarType();
-  VPValue *FirstActive = nullptr;
+  VPValue *Zero = Plan.getZero(IVScalarTy);
+  VPValue *ResumeIteration = EarlyExitBuilder.createNaryOp(
+      VPInstruction::ExtractLane, {Zero, IV}, DebugLoc());
   if (!skipAccessesIfAnyLaneExits(HeaderVPBB, LatchVPBB, InsertIt, Config,
                                   ORE)) {
     // Create a mask to represent all lanes that fully execute in the vector
@@ -3637,19 +3640,10 @@ static bool handleUncountableExitsWithSideEffects(
           }
           cast<VPInstruction>(&R)->addMask(Mask);
         }
-    FirstActive = EarlyExitBuilder.createScalarZExtOrTrunc(
+    VPValue *ExitingLane = EarlyExitBuilder.createScalarZExtOrTrunc(
         EarlyExitBuilder.createFirstActiveLane(Cond), IVScalarTy, DebugLoc());
+    ResumeIteration = EarlyExitBuilder.createAdd(ResumeIteration, ExitingLane);
   }
-
-  // When masking, the early exit resumes the scalar loop at the first exiting
-  // lane. When bailing to scalar, the early exit is taken if any lane exits and
-  // all accesses of the vector iteration are skipped, so resume at its first
-  // lane.
-  VPValue *Zero = Plan.getZero(IVScalarTy);
-  VPValue *ExitIV = EarlyExitBuilder.createNaryOp(VPInstruction::ExtractLane,
-                                                  {Zero, IV}, DebugLoc());
-  if (FirstActive)
-    ExitIV = EarlyExitBuilder.createAdd(ExitIV, FirstActive);
 
   // Update resume phi in scalar.ph.
   VPBasicBlock *ScalarPH = Plan.getScalarPreheader();
@@ -3671,7 +3665,7 @@ static bool handleUncountableExitsWithSideEffects(
       "Continuing from different IV");
   assert(ContinueIV->getNumIncoming() == 2 && "expected middle and entry");
   ContinueIV->addIncoming(ContinueIV->getOperand(1));
-  ContinueIV->setOperand(1, ExitIV);
+  ContinueIV->setOperand(1, ResumeIteration);
   ScalarPH->getPredecessors().insert(
       std::next(ScalarPH->getPredecessors().begin()), VectorEarlyExitVPBB);
   VectorEarlyExitVPBB->setOneSuccessor(ScalarPH);

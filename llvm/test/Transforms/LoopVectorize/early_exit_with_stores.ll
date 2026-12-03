@@ -1601,9 +1601,9 @@ define void @loop_contains_store_i8_iv(ptr dereferenceable(40) noalias %array, p
 ; CHECK:       [[MIDDLE_BLOCK]]:
 ; CHECK-NEXT:    br label %[[EXIT:.*]]
 ; CHECK:       [[VECTOR_EARLY_EXIT]]:
+; CHECK-NEXT:    [[TMP11:%.*]] = extractelement <4 x i8> [[VEC_IND]], i64 0
 ; CHECK-NEXT:    [[TMP9:%.*]] = call i64 @llvm.experimental.cttz.elts.i64.v4i1(<4 x i1> [[TMP3]], i1 false)
 ; CHECK-NEXT:    [[TMP12:%.*]] = trunc i64 [[TMP9]] to i8
-; CHECK-NEXT:    [[TMP11:%.*]] = extractelement <4 x i8> [[VEC_IND]], i64 0
 ; CHECK-NEXT:    [[TMP15:%.*]] = add i8 [[TMP11]], [[TMP12]]
 ; CHECK-NEXT:    br label %[[SCALAR_PH:.*]]
 ; CHECK:       [[SCALAR_PH]]:

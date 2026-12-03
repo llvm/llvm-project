@@ -417,31 +417,43 @@ void VPPredicator::run() {
       match(Header->getTerminator(), m_BranchOnCond(m_Not(m_AnyOf())))) {
     assert(Header->getSuccessors()[1] == Latch &&
            Latch->getNumPredecessors() == 2 &&
-           Latch->getPredecessors()[0] == Header && Latch->phis().empty() &&
+           Latch->getPredecessors()[1] == Header && Latch->phis().empty() &&
            "Kept branch must skip to the latch, which must not have phis");
     Entry = cast<VPBasicBlock>(Header->getSuccessors()[0]);
-    Exit = cast<VPBasicBlock>(Latch->getPredecessors()[1]);
+    Exit = cast<VPBasicBlock>(Latch->getPredecessors()[0]);
   }
   assert(VPDT.dominates(Entry, Exit) && VPPDT.dominates(Exit, Entry) &&
          "Entry and Exit must form a single-entry single-exit region");
+  SmallPtrSet<VPBlockBase *, 2> Visited(from_range, Exit->getSuccessors());
+  auto RegionPO = to_vector(VPBlockUtils::blocksAs<VPBasicBlock>(post_order_ext(
+      VPBlockShallowTraversalWrapper<VPBlockBase *>(Entry), Visited)));
+  assert(RegionPO.front() == Exit &&
+         "Exit must be the last block of the region");
   // Scan the region in a topological order to visit each basic block after
   // having visited its predecessor basic blocks.
-  SmallPtrSet<VPBlockBase *, 2> Visited(from_range, Exit->getSuccessors());
-  auto Region = to_vector(VPBlockUtils::blocksAs<VPBasicBlock>(post_order_ext(
-      VPBlockShallowTraversalWrapper<VPBlockBase *>(Entry), Visited)));
-  std::reverse(Region.begin(), Region.end());
+  auto RegionRPO = reverse(RegionPO);
 
-  for (VPBasicBlock *VPBB : Region) {
-    // Introduce the mask for VPBB, which may introduce needed edge masks,
-    // unless VPBB is the region entry.
-    if (VPBB != Entry)
-      createBlockInMask(VPBB);
+  // Introduce block masks and needed edge masks; Entry stays unmasked.
+  for (VPBasicBlock *VPBB : drop_begin(RegionRPO))
+    createBlockInMask(VPBB);
 
+  // Blocks outside the region are unmasked.
+  for (VPBasicBlock *VPBB :
+       VPBlockUtils::blocksAs<VPBasicBlock>(vp_depth_first_shallow(Header))) {
     VPValue *BlockMask = getBlockInMask(VPBB);
+    // Lower MaskedCond to logical-and(block-in-mask, x).
     for (VPInstruction &VPI :
          make_early_inc_range(make_isa_range<VPInstruction>(*VPBB))) {
-      if (VPI.getOpcode() == VPInstruction::MaskedCond)
+      if (VPI.getOpcode() == VPInstruction::MaskedCond) {
+        VPValue *Cond = VPI.getOperand(0);
+        if (BlockMask) {
+          Builder.setInsertPoint(&VPI);
+          Cond = Builder.createLogicalAnd(BlockMask, Cond, VPI.getDebugLoc());
+        }
+        VPI.replaceAllUsesWith(Cond);
+        VPI.eraseFromParent();
         continue;
+      }
 
       // Mask all VPInstructions in the block.
       if (BlockMask)
@@ -449,43 +461,25 @@ void VPPredicator::run() {
 
       // Drop the execution frequency of unmasked VPInstructions, as they
       // always execute.
-      // TODO: Keep weighs on branches, if they are retained.
+      // TODO: Keep weights on branches, if they are retained.
       if (!VPI.isMasked())
         VPI.clearExecutionFrequency();
     }
   }
 
-  // Lower MaskedCond to logical-and(block-in-mask, x). Blocks outside the
-  // region are unmasked.
-  for (VPBasicBlock *VPBB :
-       VPBlockUtils::blocksOnly<VPBasicBlock>(vp_depth_first_shallow(Header))) {
-    VPValue *BlockMask = getBlockInMask(VPBB);
-    for (VPInstruction &VPI :
-         make_early_inc_range(make_isa_range<VPInstruction>(*VPBB))) {
-      if (VPI.getOpcode() != VPInstruction::MaskedCond)
-        continue;
-      VPValue *Cond = VPI.getOperand(0);
-      if (BlockMask) {
-        Builder.setInsertPoint(&VPI);
-        Cond = Builder.createLogicalAnd(BlockMask, Cond, VPI.getDebugLoc());
-      }
-      VPI.replaceAllUsesWith(Cond);
-      VPI.eraseFromParent();
-    }
-  }
-
-  for (VPBasicBlock *VPBB : reverse(drop_begin(Region)))
+  for (VPBasicBlock *VPBB : drop_end(RegionPO))
     convertPhisToBlends(VPBB);
 
   // Linearize the blocks of the region into one serial chain: disconnect each
   // block before Exit from its successors and connect it to the next block.
-  assert(Region.back() == Exit && "Exit must be the last block of the region");
-  for (auto [VPBB, NextVPBB] : zip(Region, drop_begin(Region))) {
+  VPBasicBlock *VPBB = Entry;
+  for (VPBasicBlock *NextVPBB : drop_begin(RegionRPO)) {
     if (VPBB->getNumSuccessors() > 1)
       VPBB->getTerminator()->eraseFromParent();
     for (VPBlockBase *Succ : to_vector(VPBB->getSuccessors()))
       VPBlockUtils::disconnectBlocks(VPBB, Succ);
     VPBlockUtils::connectBlocks(VPBB, NextVPBB);
+    VPBB = NextVPBB;
   }
 }
 
