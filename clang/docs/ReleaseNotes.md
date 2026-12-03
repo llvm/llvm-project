@@ -1236,6 +1236,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed an assertion when an invalid statement appeared in a ``switch``
   statement nested inside a C++26 expansion statement. (#GH210575)
 
+- Fixed an assertion when a C++26 expansion statement (`template for`) followed a
+  range-based `for` loop with a malformed `std::initializer_list`. (#GH245102)
+
 - Fixed an assertion when a ``matrix_type`` with constant dimensions and a
   dependent element type was instantiated with an invalid element type.
   (#GH202744)
