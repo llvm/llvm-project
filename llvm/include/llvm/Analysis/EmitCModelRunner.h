@@ -17,22 +17,26 @@
 #include "llvm/Analysis/MLModelRunner.h"
 #include "llvm/Analysis/TensorSpec.h"
 
+#include <memory>
 #include <type_traits>
 
 namespace llvm {
 
 template <class TGen> class EmitCModelRunner final : public MLModelRunner {
 public:
+  /// Returns nullptr if an input size does not match the compiled model.
   template <class FType>
-  EmitCModelRunner(LLVMContext &Ctx, const FType &InputSpec)
-      : MLModelRunner(Ctx, MLModelRunner::Kind::Release, InputSpec.size()) {
+  static std::unique_ptr<EmitCModelRunner>
+  createAndEnsureValid(LLVMContext &Ctx, const FType &InputSpec) {
+    std::unique_ptr<EmitCModelRunner> Runner(
+        new EmitCModelRunner(Ctx, InputSpec.size()));
     for (auto [I, Spec] : llvm::enumerate(InputSpec))
-      populateTensor(I, Spec);
+      if (!Runner->populateTensor(I, Spec))
+        return nullptr;
+    return Runner;
   }
 
   ~EmitCModelRunner() override = default;
-
-  bool isValid() const override { return Valid; }
 
   static bool classof(const MLModelRunner *R) {
     return R->getKind() == MLModelRunner::Kind::Release;
@@ -42,22 +46,25 @@ protected:
   void *evaluateUntyped() override { return evaluateImpl(); }
 
 private:
-  void populateTensor(size_t Pos, const TensorSpec &Spec) {
+  EmitCModelRunner(LLVMContext &Ctx, size_t NumInputs)
+      : MLModelRunner(Ctx, MLModelRunner::Kind::Release, NumInputs) {}
+
+  bool populateTensor(size_t Pos, const TensorSpec &Spec) {
     void *Buffer = nullptr;
     auto It = CompiledModel.reflectionMap.find(Spec.name());
     if (It != CompiledModel.reflectionMap.end()) {
       const size_t ModelSize = It->second.second;
-      if (ModelSize == Spec.getTotalTensorBufferSize()) {
-        Buffer = static_cast<void *>(It->second.first);
-      } else if (Valid) {
-        Valid = false;
+      if (ModelSize != Spec.getTotalTensorBufferSize()) {
         Ctx.emitError("The compiled model expects " + Twine(ModelSize) +
                       " bytes for input '" + Spec.name() + "', but " +
                       Twine(Spec.getTotalTensorBufferSize()) +
                       " were requested.");
+        return false;
       }
+      Buffer = static_cast<void *>(It->second.first);
     }
     setUpBufferForTensor(Pos, Spec, Buffer);
+    return true;
   }
 
   using ResultType = decltype(std::declval<TGen>()());
@@ -70,7 +77,6 @@ private:
   }
 
   ResultType Result = {};
-  bool Valid = true;
   TGen CompiledModel = {};
 };
 

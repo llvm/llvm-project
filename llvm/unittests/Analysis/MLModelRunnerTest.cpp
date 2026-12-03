@@ -267,12 +267,9 @@ TEST(EmitCModelRunner, ShapeMismatch) {
   Ctx.setDiagnosticHandler(std::move(Handler));
   std::vector<TensorSpec> Inputs{TensorSpec::createSpec<int64_t>("a", {4}),
                                  TensorSpec::createSpec<int64_t>("b", {4})};
-  EmitCModelRunner<MockEmitCModel> Evaluator(Ctx, Inputs);
-  EXPECT_FALSE(Evaluator.isValid());
+  EXPECT_EQ(EmitCModelRunner<MockEmitCModel>::createAndEnsureValid(Ctx, Inputs),
+            nullptr);
   EXPECT_EQ(HandlerPtr->NumErrors, 1u);
-  for (int64_t I = 0; I < 4; ++I)
-    Evaluator.getTensor<int64_t>(0)[I] = I;
-  EXPECT_EQ(Evaluator.getTensor<int64_t>(0)[3], 3);
 }
 
 // We expect an error to be reported early if the user tried to specify a model
@@ -332,7 +329,8 @@ TEST(EmitCModelRunner, NormalUse) {
   std::vector<TensorSpec> Inputs{TensorSpec::createSpec<int64_t>("a", {1}),
                                  TensorSpec::createSpec<int64_t>("b", {1})};
   auto Evaluator =
-      std::make_unique<EmitCModelRunner<MockEmitCModel>>(Ctx, Inputs);
+      EmitCModelRunner<MockEmitCModel>::createAndEnsureValid(Ctx, Inputs);
+  ASSERT_NE(Evaluator, nullptr);
   EXPECT_TRUE(EmitCModelRunner<MockEmitCModel>::classof(Evaluator.get()));
   EXPECT_EQ(Evaluator->getKind(), MLModelRunner::Kind::Release);
   *Evaluator->getTensor<int64_t>(0) = 10;
@@ -348,7 +346,8 @@ TEST(EmitCModelRunner, ExtraFeatures) {
                                  TensorSpec::createSpec<int64_t>("b", {1}),
                                  TensorSpec::createSpec<int64_t>("c", {1})};
   auto Evaluator =
-      std::make_unique<EmitCModelRunner<MockEmitCModel>>(Ctx, Inputs);
+      EmitCModelRunner<MockEmitCModel>::createAndEnsureValid(Ctx, Inputs);
+  ASSERT_NE(Evaluator, nullptr);
   *Evaluator->getTensor<int64_t>(0) = 10;
   *Evaluator->getTensor<int64_t>(1) = 3;
   *Evaluator->getTensor<int64_t>(2) = -5;
@@ -363,7 +362,8 @@ TEST(EmitCModelRunner, ExtraFeaturesOutOfOrder) {
   std::vector<TensorSpec> Inputs{TensorSpec::createSpec<int64_t>("b", {1}),
                                  TensorSpec::createSpec<int64_t>("a", {1})};
   auto Evaluator =
-      std::make_unique<EmitCModelRunner<MockEmitCModel>>(Ctx, Inputs);
+      EmitCModelRunner<MockEmitCModel>::createAndEnsureValid(Ctx, Inputs);
+  ASSERT_NE(Evaluator, nullptr);
   *Evaluator->getTensor<int64_t>(0) = 3;        // b
   *Evaluator->getTensor<int64_t>(1) = 10;       // a
   EXPECT_EQ(Evaluator->evaluate<int64_t>(), 7); // a - b = 10 - 3 = 7

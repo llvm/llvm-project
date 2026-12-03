@@ -51,7 +51,6 @@ public:
 
   enum class Kind : int { Unknown, Release, Development, NoOp, Interactive };
   Kind getKind() const { return Type; }
-  virtual bool isValid() const { return true; }
   virtual void switchContext(StringRef Name) {}
 
 protected:

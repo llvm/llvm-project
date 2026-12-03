@@ -71,7 +71,7 @@ std::unique_ptr<MLModelRunner> createReleaseModeModelRunner(
         InteractiveChannelBaseName + ".in");
   }
   if (auto EmitCRunner = CreateEmitCModelRunner(Ctx, InputFeatures))
-    return EmitCRunner->isValid() ? std::move(EmitCRunner) : nullptr;
+    return EmitCRunner;
   if (isEmbeddedModelEvaluatorValid<CompiledModelType>()) {
     auto Runner = std::make_unique<ReleaseModeModelRunner<CompiledModelType>>(
         Ctx, InputFeatures, DecisionName, Options);
