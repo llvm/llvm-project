@@ -23,6 +23,7 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/SetVector.h"
+#include "llvm/Support/Compiler.h"
 #include "llvm/Support/raw_ostream.h"
 
 #include <utility>
@@ -55,6 +56,7 @@ public:
   /// Print the set as the sorted names of the cir.alloca operations of its
   /// objects, followed by "unknown" if the set contains it, e.g. "[a, b]".
   void print(llvm::raw_ostream &os) const;
+  LLVM_DUMP_METHOD void dump() const;
 
 private:
   friend class PointsToAnalysis;

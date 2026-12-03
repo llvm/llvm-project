@@ -10,6 +10,7 @@
 #include "mlir/IR/Remarks.h"
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/DebugLog.h"
 
 #include <algorithm>
@@ -63,6 +64,13 @@ void PointsToSet::print(llvm::raw_ostream &os) const {
   os << ']';
 }
 
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+void PointsToSet::dump() const {
+  print(llvm::errs());
+  llvm::errs() << '\n';
+}
+#endif
+
 //===----------------------------------------------------------------------===//
 // PointsToAnalysis
 //===----------------------------------------------------------------------===//
@@ -87,14 +95,17 @@ void PointsToAnalysis::compute(mlir::Operation *op) {
       return mlir::WalkResult::advance();
     if (++numOperations > limits.maxOperations)
       return mlir::WalkResult::interrupt();
-    if (auto alloca = mlir::dyn_cast<cir::AllocaOp>(nested)) {
-      valuePointsTo[alloca.getResult()].insert(alloca.getResult());
-    } else if (auto load = mlir::dyn_cast<cir::LoadOp>(nested)) {
-      valuePointsTo.try_emplace(load.getResult());
-    } else if (auto constant = mlir::dyn_cast<cir::ConstantOp>(nested)) {
-      if (constant.isNullPtr())
-        valuePointsTo.try_emplace(constant.getResult());
-    }
+    llvm::TypeSwitch<mlir::Operation *>(nested)
+        .Case([&](cir::AllocaOp alloca) {
+          valuePointsTo[alloca.getResult()].insert(alloca.getResult());
+        })
+        .Case([&](cir::LoadOp load) {
+          valuePointsTo.try_emplace(load.getResult());
+        })
+        .Case([&](cir::ConstantOp constant) {
+          if (constant.isNullPtr())
+            valuePointsTo.try_emplace(constant.getResult());
+        });
     return mlir::WalkResult::advance();
   });
   if (tooLarge.wasInterrupted()) {

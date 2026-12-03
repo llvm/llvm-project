@@ -201,8 +201,11 @@ something. The following are expected to be added, roughly in this order, each
 as its own change:
 
 - Following address computations (`cir.get_member`, `cir.ptr_stride`,
-  `cir.get_element`, casts), so that taking the address of a member or an
-  element does not make the whole object escape.
+  `cir.get_element`, casts), so that the address of a member or an element
+  that is only loaded from and stored to does not make the object escape.
+  Objects stay whole: when such an address escapes, the whole object escapes,
+  since code can get back to the rest of the object from it, for example with
+  `offsetof`.
 - Telling users of the analysis which objects escaped, so that an object whose
   address never escapes can be told apart from what unknown stands for. Today
   this is only reported through remarks.
