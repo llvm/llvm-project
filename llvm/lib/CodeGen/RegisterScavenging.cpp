@@ -124,11 +124,11 @@ BitVector RegScavenger::getRegsAvailable(const TargetRegisterClass *RC) {
 /// clobbered for the longest time.
 /// Returns the register and the earliest position we know it to be free or
 /// the position MBB.end() if no register is available.
-static std::pair<MCPhysReg, MachineBasicBlock::iterator>
-findSurvivorBackwards(const MachineRegisterInfo &MRI,
-    MachineBasicBlock::iterator From, MachineBasicBlock::iterator To,
-    const LiveRegUnits &LiveOut, ArrayRef<MCPhysReg> AllocationOrder,
-    bool RestoreAfter) {
+static std::pair<MCPhysReg, MachineBasicBlock::iterator> findSurvivorBackwards(
+    const MachineRegisterInfo &MRI, MachineBasicBlock::iterator From,
+    MachineBasicBlock::iterator To, const LiveRegUnits &LiveOut,
+    ArrayRef<MCPhysReg> AllocationOrder, bool RestoreAfter,
+    MCRegister ExcludedReg) {
   bool FoundTo = false;
   MCPhysReg Survivor = 0;
   MachineBasicBlock::iterator Pos;
@@ -137,6 +137,10 @@ findSurvivorBackwards(const MachineRegisterInfo &MRI,
   unsigned InstrCountDown = InstrLimit;
   const TargetRegisterInfo &TRI = *MRI.getTargetRegisterInfo();
   LiveRegUnits Used(TRI);
+  auto IsCandidate = [&](MCPhysReg Reg) {
+    return !MRI.isReserved(Reg) &&
+           (!ExcludedReg || !TRI.regsOverlap(Reg, ExcludedReg));
+  };
 
   assert(From->getParent() == To->getParent() &&
          "Target instruction is in other than current basic block, use "
@@ -160,8 +164,7 @@ findSurvivorBackwards(const MachineRegisterInfo &MRI,
     if (I == To) {
       // See if one of the registers in RC wasn't used so far.
       for (MCPhysReg Reg : AllocationOrder) {
-        if (!MRI.isReserved(Reg) && Used.available(Reg) &&
-            LiveOut.available(Reg))
+        if (IsCandidate(Reg) && Used.available(Reg) && LiveOut.available(Reg))
           return std::make_pair(Reg, MBB.end());
       }
       // Otherwise we will continue up to InstrLimit instructions to find
@@ -185,7 +188,7 @@ findSurvivorBackwards(const MachineRegisterInfo &MRI,
       if (Survivor == 0 || !Used.available(Survivor)) {
         MCPhysReg AvilableReg = 0;
         for (MCPhysReg Reg : AllocationOrder) {
-          if (!MRI.isReserved(Reg) && Used.available(Reg)) {
+          if (IsCandidate(Reg) && Used.available(Reg)) {
             AvilableReg = Reg;
             break;
           }
@@ -306,14 +309,16 @@ RegScavenger::spill(Register Reg, const TargetRegisterClass &RC, int SPAdj,
 Register RegScavenger::scavengeRegisterBackwards(const TargetRegisterClass &RC,
                                                  MachineBasicBlock::iterator To,
                                                  bool RestoreAfter, int SPAdj,
-                                                 bool AllowSpill) {
+                                                 bool AllowSpill,
+                                                 MCRegister ExcludedReg) {
   const MachineBasicBlock &MBB = *To->getParent();
   const MachineFunction &MF = *MBB.getParent();
 
   // Find the register whose use is furthest away.
   ArrayRef<MCPhysReg> AllocationOrder = TRI->getRawAllocationOrder(RC, MF);
-  std::pair<MCPhysReg, MachineBasicBlock::iterator> P = findSurvivorBackwards(
-      *MRI, std::prev(MBBI), To, LiveUnits, AllocationOrder, RestoreAfter);
+  std::pair<MCPhysReg, MachineBasicBlock::iterator> P =
+      findSurvivorBackwards(*MRI, std::prev(MBBI), To, LiveUnits,
+                            AllocationOrder, RestoreAfter, ExcludedReg);
   MCPhysReg Reg = P.first;
   MachineBasicBlock::iterator SpillBefore = P.second;
   // Found an available register?

@@ -4116,15 +4116,27 @@ bool SIRegisterInfo::opCanUseLiteralConstant(unsigned OpType) const {
          OpType <= AMDGPU::OPERAND_REG_IMM_LAST;
 }
 
-MCRegister SIRegisterInfo::findUnusedRegister(
-    const MachineRegisterInfo &MRI, const TargetRegisterClass *RC,
-    const MachineFunction &MF, bool ReserveHighestRegister,
-    const LiveRegUnits *LiveRegs) const {
+MCRegister SIRegisterInfo::findUnusedRegister(const MachineRegisterInfo &MRI,
+                                              const TargetRegisterClass *RC,
+                                              const MachineFunction &MF,
+                                              bool ReserveHighestRegister,
+                                              bool ExcludeCalleeSaved) const {
+  const MCPhysReg *CalleeSaved =
+      ExcludeCalleeSaved ? MRI.getCalleeSavedRegs() : nullptr;
+  MCRegister ReturnAddr;
+  if (ExcludeCalleeSaved &&
+      !MF.getInfo<SIMachineFunctionInfo>()->isEntryFunction())
+    ReturnAddr = getReturnAddressReg(MF);
   auto IsAvailable = [&](MCRegister Reg) {
-    if (LiveRegs && !LiveRegs->available(Reg))
+    if (!MRI.isAllocatable(Reg) || MRI.isPhysRegUsed(Reg) ||
+        Reg == AMDGPU::VCC || Reg == AMDGPU::VCC_LO || Reg == AMDGPU::VCC_HI)
       return false;
-    return MRI.isAllocatable(Reg) && !MRI.isPhysRegUsed(Reg) &&
-           Reg != AMDGPU::VCC && Reg != AMDGPU::VCC_LO && Reg != AMDGPU::VCC_HI;
+    if (ReturnAddr && regsOverlap(Reg, ReturnAddr))
+      return false;
+    for (const MCPhysReg *CSR = CalleeSaved; CSR && *CSR; ++CSR)
+      if (regsOverlap(Reg, *CSR))
+        return false;
+    return true;
   };
 
   if (ReserveHighestRegister) {
@@ -4137,21 +4149,6 @@ MCRegister SIRegisterInfo::findUnusedRegister(
         return Reg;
   }
   return MCRegister();
-}
-
-MCRegister
-SIRegisterInfo::findUnusedLongBranchSGPR(const MachineFunction &MF,
-                                         bool ReserveHighestRegister) const {
-  const MachineRegisterInfo &MRI = MF.getRegInfo();
-  LiveRegUnits LiveRegs(*this);
-  // Branch relaxation inserts the clobber after callee saves have been emitted.
-  for (const MCPhysReg *CSR = MRI.getCalleeSavedRegs(); *CSR; ++CSR)
-    LiveRegs.addReg(*CSR);
-  // SI_RETURN does not model the return address as a register operand.
-  if (!MF.getInfo<SIMachineFunctionInfo>()->isEntryFunction())
-    LiveRegs.addReg(getReturnAddressReg(MF));
-  return findUnusedRegister(MRI, &AMDGPU::SGPR_64RegClass, MF,
-                            ReserveHighestRegister, &LiveRegs);
 }
 
 bool SIRegisterInfo::isUniformReg(const MachineRegisterInfo &MRI,

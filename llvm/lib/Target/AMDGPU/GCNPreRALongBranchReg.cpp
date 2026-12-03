@@ -124,8 +124,9 @@ bool GCNPreRALongBranchReg::run(MachineFunction &MF) {
       // Reserve the highest available SGPR pair to leave lower registers
       // available for register allocation. Frame lowering can move the
       // reservation to a lower pair afterward.
-      Register LongBranchReservedReg =
-          TRI->findUnusedLongBranchSGPR(MF, /*ReserveHighestRegister=*/true);
+      Register LongBranchReservedReg = TRI->findUnusedRegister(
+          MF.getRegInfo(), &AMDGPU::SGPR_64RegClass, MF,
+          /*ReserveHighestRegister=*/true, /*ExcludeCalleeSaved=*/true);
       if (!LongBranchReservedReg)
         return false;
       MFI->setLongBranchReservedReg(LongBranchReservedReg);

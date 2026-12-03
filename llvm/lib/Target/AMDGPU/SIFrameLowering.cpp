@@ -1861,7 +1861,9 @@ void SIFrameLowering::processFunctionBeforeFrameIndicesReplaced(
   if (!FuncInfo->getLongBranchReservedReg())
     return;
   // Keep the original reservation if no lower pair is available.
-  if (Register UnusedLowSGPR = TRI->findUnusedLongBranchSGPR(MF)) {
+  if (Register UnusedLowSGPR = TRI->findUnusedRegister(
+          MRI, &AMDGPU::SGPR_64RegClass, MF, /*ReserveHighestRegister=*/false,
+          /*ExcludeCalleeSaved=*/true)) {
     FuncInfo->setLongBranchReservedReg(UnusedLowSGPR);
     MRI.reserveReg(UnusedLowSGPR, TRI);
   }
