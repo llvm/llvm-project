@@ -209,3 +209,37 @@ exit:
   %result = phi i32 [ 0, %test ], [ %m, %merge ]
   ret i32 %result
 }
+
+; The header->bb edge implies %x < 0, but %inner on that edge is the previous
+; iteration's %x. That edge fact must not be used to thread the phi's backedge
+; value, otherwise %r folds to true and the loop miscompiles.
+define i1 @edge_cond_not_carried_across_loop(i8 noundef %a, i8 noundef %b) {
+; CHECK-LABEL: define i1 @edge_cond_not_carried_across_loop(
+; CHECK:       %pn = phi i8
+; CHECK:       %r = icmp slt i8 %pn, 0
+; CHECK:       ret i1 %r
+;
+entry:
+  br label %header
+
+header:
+  %first = phi i1 [ true, %entry ], [ false, %latch ]
+  %inner = phi i8 [ -1, %entry ], [ %x, %latch ]
+  %x = select i1 %first, i8 %a, i8 %b
+  %cx = icmp slt i8 %x, 0
+  br i1 %cx, label %bb, label %other
+
+other:
+  br label %bb
+
+bb:
+  %pn = phi i8 [ %inner, %header ], [ -1, %other ]
+  %r = icmp slt i8 %pn, 0
+  br i1 %first, label %latch, label %exit
+
+latch:
+  br label %header
+
+exit:
+  ret i1 %r
+}
