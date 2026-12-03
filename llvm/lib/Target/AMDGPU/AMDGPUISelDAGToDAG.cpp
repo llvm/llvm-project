@@ -2124,9 +2124,11 @@ static bool isCopiedFromVGPR(Register Reg, const MachineRegisterInfo &MRI,
   });
 }
 
-static bool isUniformInVGPRs(SDValue V, const GCNSubtarget &ST,
-                             const MachineRegisterInfo &MRI,
-                             unsigned Depth = 0) {
+// Return true if the uniform value V is nevertheless produced in VGPRs. A load
+// produces SGPRs only if it is selected as a scalar load (isUniformLoad).
+static bool isProducedInVGPRs(SDValue V, const GCNSubtarget &ST,
+                              const MachineRegisterInfo &MRI,
+                              unsigned Depth = 0) {
   if (auto *Load = dyn_cast<LoadSDNode>(V))
     return !ST.getTargetLowering()->isUniformLoad(Load);
   if (isa<MemSDNode>(V))
@@ -2141,7 +2143,7 @@ static bool isUniformInVGPRs(SDValue V, const GCNSubtarget &ST,
     return false;
   return any_of(V->op_values(), [&](SDValue Op) {
     return Op.getValueType() != MVT::Other && !Op->isDivergent() &&
-           isUniformInVGPRs(Op, ST, MRI, Depth + 1);
+           isProducedInVGPRs(Op, ST, MRI, Depth + 1);
   });
 }
 
@@ -2278,13 +2280,14 @@ bool AMDGPUDAGToDAGISel::SelectGlobalSAddr(SDNode *N, SDValue Addr,
     return true;
   }
 
-  // FLAT selects the aperture without the immediate offset, and a uniform base
-  // in VGPRs would need a readfirstlane.
+  // FLAT selects the aperture without the immediate offset, a uniform base in
+  // VGPRs would need a readfirstlane, and a 32-bit address can wrap before it
+  // is extended.
   bool IsFlat = any_of(cast<MemSDNode>(N)->memoperands(),
                        [](const MachineMemOperand *MMO) {
                          return MMO->getAddrSpace() == AMDGPUAS::FLAT_ADDRESS;
                        });
-  if (OrigAddr->isDivergent() && !IsFlat) {
+  if (!Is32Bit && OrigAddr->isDivergent() && !IsFlat) {
     SDValue Base = OrigAddr;
     int64_t COffsetVal = 0, Sum;
     while (isBaseWithConstantOffset64(Base, LHS, RHS) &&
@@ -2296,8 +2299,8 @@ bool AMDGPUDAGToDAGISel::SelectGlobalSAddr(SDNode *N, SDValue Addr,
 
     if (Base != OrigAddr &&
         SelectGlobalSAddrVOffset(N, Base, SAddr, VOffset, ScaleOffset) &&
-        !isUniformInVGPRs(SAddr, *Subtarget,
-                          CurDAG->getMachineFunction().getRegInfo())) {
+        !isProducedInVGPRs(SAddr, *Subtarget,
+                           CurDAG->getMachineFunction().getRegInfo())) {
       SDLoc SL(N);
       int64_t SplitImmOffset = 0, RemainderOffset = COffsetVal;
       if (NeedIOffset) {
