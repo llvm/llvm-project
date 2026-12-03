@@ -44,7 +44,7 @@ bool cir::isBitIntType(mlir::Type ty) {
   return intTy && intTy.isBitInt();
 }
 
-static bool isSizelessType(mlir::Type ty) {
+static bool hasScalableSize(mlir::Type ty) {
   if (auto vecTy = mlir::dyn_cast<cir::VectorType>(ty))
     return vecTy.isScalable();
   return mlir::isa<cir::SveCountType>(ty);
@@ -175,7 +175,7 @@ verifyRecordMemberKinds(function_ref<mlir::InFlightDiagnostic()> emitError,
   return mlir::success();
 }
 
-/// Members must be CIR types other than void and the sizeless types, which
+/// Members must be CIR types other than void and the scalable size types, which
 /// have no fixed layout.
 static mlir::LogicalResult
 verifyRecordMemberTypes(function_ref<mlir::InFlightDiagnostic()> emitError,
@@ -187,9 +187,9 @@ verifyRecordMemberTypes(function_ref<mlir::InFlightDiagnostic()> emitError,
     if (mlir::isa<cir::VoidType>(memberTy))
       return emitError() << "record member at index " << idx
                          << " cannot be void";
-    if (isSizelessType(memberTy))
+    if (hasScalableSize(memberTy))
       return emitError() << "record member at index " << idx
-                         << " cannot have sizeless type " << memberTy;
+                         << " cannot have scalable size type " << memberTy;
   }
   return mlir::success();
 }
@@ -1546,8 +1546,8 @@ uint64_t VPtrType::getABIAlignment(const mlir::DataLayout &dataLayout,
 mlir::LogicalResult
 ArrayType::verify(llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
                   mlir::Type elementType, uint64_t) {
-  if (isSizelessType(elementType))
-    return emitError() << "an array cannot have sizeless element type "
+  if (hasScalableSize(elementType))
+    return emitError() << "an array cannot have scalable size element type "
                        << elementType;
   return mlir::success();
 }
@@ -1742,12 +1742,9 @@ mlir::LogicalResult cir::VectorType::verify(
         return emitError() << "a scalable SVE mfp8 vector must have [16] "
                               "elements";
       elementBits = 8;
-    } else if (mlir::isa<cir::FP16Type, cir::BF16Type>(elementType)) {
-      elementBits = 16;
-    } else if (mlir::isa<cir::SingleType>(elementType)) {
-      elementBits = 32;
-    } else if (mlir::isa<cir::DoubleType>(elementType)) {
-      elementBits = 64;
+    } else if (mlir::isa<cir::FP16Type, cir::BF16Type, cir::SingleType,
+                         cir::DoubleType>(elementType)) {
+      elementBits = mlir::cast<cir::FPTypeInterface>(elementType).getWidth();
     }
     if (!elementBits)
       return emitError() << "an SVE data vector must have 8-, 16-, 32-, or "
