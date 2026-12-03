@@ -3159,6 +3159,24 @@ def : Pat<(v4i64 (zext_invec v8i16:$vj)),
 def : Pat<(v8i32 (zext_invec v16i8:$vj)),
           (v8i32 (VEXT2XV_WU_BU (lsx_to_lasx v16i8:$vj)))>;
 
+// SMLA
+def : Pat<(v8i32 (partial_reduce_smla v8i32:$Acc, v32i8:$LHS, v32i8:$RHS)),
+            (XVADD_W (XVADD_W
+              (XVHADDW_W_H (XVMULWEV_H_B $LHS, $RHS), (XVMULWEV_H_B $LHS, $RHS)),
+              (XVHADDW_W_H (XVMULWOD_H_B $LHS, $RHS), (XVMULWOD_H_B $LHS, $RHS))), $Acc)>;
+
+// UMLA
+def : Pat<(v8i32 (partial_reduce_umla v8i32:$Acc, v32i8:$LHS, v32i8:$RHS)),
+            (XVADD_W (XVADD_W
+              (XVHADDW_WU_HU (XVMULWEV_H_BU $LHS, $RHS), (XVMULWEV_H_BU $LHS, $RHS)),
+              (XVHADDW_WU_HU (XVMULWOD_H_BU $LHS, $RHS), (XVMULWOD_H_BU $LHS, $RHS))), $Acc)>;
+
+// SUMLA
+def : Pat<(v8i32 (partial_reduce_sumla v8i32:$Acc, v32i8:$LHS, v32i8:$RHS)),
+            (XVADD_W (XVADD_W
+              (XVHADDW_W_H (XVMULWEV_H_BU_B $RHS, $LHS), (XVMULWEV_H_BU_B $RHS, $LHS)),
+              (XVHADDW_W_H (XVMULWOD_H_BU_B $RHS, $LHS), (XVMULWOD_H_BU_B $RHS, $LHS))), $Acc)>;
+
 } // Predicates = [HasExtLASX]
 
 /// Intrinsic pattern
