@@ -9769,8 +9769,10 @@ X86TargetLowering::LowerBUILD_VECTOR(SDValue Op, SelectionDAG &DAG) const {
       }
 
       // We can't directly insert an i8 or i16 into a vector, so zero extend
-      // it to i32 first.
+      // it to i32 first, FREEZE before zext in case item is UNDEF/POISON as
+      // we must retain the zero upper bits.
       if (EltVT == MVT::i16 || EltVT == MVT::i8) {
+        Item = DAG.getFreeze(Item);
         Item = DAG.getNode(ISD::ZERO_EXTEND, dl, MVT::i32, Item);
         MVT ShufVT = MVT::getVectorVT(MVT::i32, VT.getSizeInBits() / 32);
         Item = DAG.getNode(ISD::SCALAR_TO_VECTOR, dl, ShufVT, Item);
