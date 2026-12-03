@@ -1,0 +1,36 @@
+# RUN: llc -mtriple=powerpc64le-unknown-linux-gnu -start-before=xray-instrumentation -verify-machineinstrs %s -o - | FileCheck %s
+## Emitting an object checks each sled's size against getInstSizeInBytes
+## (assertions builds only).
+# RUN: %if asserts %{ not --crash llc -mtriple=powerpc64le-unknown-linux-gnu -start-before=xray-instrumentation -filetype=obj %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=SIZE %}
+## A return on CTR != 0 (bdnzlr).
+# CHECK-LABEL: CtrN:
+# CHECK:        mtctr 3
+# CHECK-NEXT:   bdnzlr
+# CHECK-NEXT: .LBB
+
+# SIZE:      In function: CtrN
+# SIZE-NEXT: Size mismatch for: PATCHABLE_RET
+# SIZE-NEXT: Expected exact size: 32
+# SIZE-NEXT: Actual size: 4
+
+--- |
+  define void @CtrN(i64 %n) #0 {
+    ret void
+  }
+
+  attributes #0 = { "function-instrument"="xray-always" }
+...
+---
+name:            CtrN
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    successors: %bb.1
+    liveins: $x3
+
+    MTCTR8 killed $x3, implicit-def $ctr8
+    BDNZLR8 implicit $lr8, implicit $rm, implicit $ctr8, implicit-def $ctr8
+
+  bb.1:
+    BLR8 implicit $lr8, implicit $rm
+...
