@@ -232,6 +232,13 @@ def : CompressPat<(SY YGPR:$rs2, SPMem:$rs1, uimm10_lsb0000:$imm),
                   (C_SYSP_RV64 YGPR:$rs2, SPMem:$rs1, uimm10_lsb0000:$imm)>;
 } // Predicates = [HasStdExtZcy, HasStdExtYCapMode, IsRV64]
 
+let Predicates = [HasStdExtZca, HasStdExtYCapMode] in {
+def : CompressPat<(YADDI YGPRC:$rd, SP_Y:$rs1, uimm10_lsb00nonzero:$imm),
+                  (C_ADDI4SPN YGPRC:$rd, SP_Y:$rs1, uimm10_lsb00nonzero:$imm)>;
+def : CompressPat<(YADDI X2_Y, X2_Y, simm10_lsb0000nonzero:$imm),
+                  (C_ADDI16SP X2_Y, simm10_lsb0000nonzero:$imm)>;
+} // Predicates = [HasStdExtZca, HasStdExtYCapMode]
+
 //===----------------------------------------------------------------------===//
 // Zyhybrid extension (Hybrid Extension for RVI Compatibility)
 //===----------------------------------------------------------------------===//
