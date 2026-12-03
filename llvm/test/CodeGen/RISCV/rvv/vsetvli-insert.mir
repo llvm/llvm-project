@@ -472,10 +472,10 @@ body:             |
     PseudoRET
 ...
 
-# A single-block loop whose entry is only known to have the same SEW/LMUL
-# ratio can still benefit from PRE when the loop configuration is invariant:
-# the backedge state is made available in the preheader so the loop body needs
-# no VSETVLI. The AVL may be an immediate, VLMAX or a loop-invariant register.
+# Hoist the loop configuration out of a loop whose entry is only known by its
+# SEW/LMUL ratio. The AVL may be an immediate, VLMAX or a loop-invariant
+# register, and the loop may span several blocks. The last three cases must
+# not hoist.
 ---
 name: invariant_imm
 noPhis: true

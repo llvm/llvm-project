@@ -1117,9 +1117,8 @@ for.cond.cleanup:
   ret <vscale x 4 x i32> %5
 }
 
-; A single-block loop can enter with the same AVL and SEW/LMUL ratio as on the
-; backedge but a different VTYPE. Hoist the loop's configuration into the
-; preheader so the body needs no VSETVLI.
+; The loop entry is only known by its SEW/LMUL ratio; hoist the loop's
+; configuration into the preheader so the body needs no VSETVLI.
 define i32 @pre_ratio_only_loop_m1(ptr %weights, ptr %input, i32 %bias) nounwind {
 ; CHECK-LABEL: pre_ratio_only_loop_m1:
 ; CHECK:       # %bb.0: # %entry
@@ -1221,18 +1220,3 @@ for.body:                                         ; preds = %entry, %for.body
   %cmp = icmp samesign ult i64 %i.04, 1008
   br i1 %cmp, label %for.body, label %for.cond.cleanup
 }
-
-declare <vscale x 4 x i32> @llvm.riscv.vmv.v.x.nxv4i32.i64(<vscale x 4 x i32>, i32, i64)
-declare <vscale x 4 x i8> @llvm.riscv.vle.nxv4i8.p0.i64(<vscale x 4 x i8>, ptr, i64)
-declare <vscale x 4 x i16> @llvm.riscv.vsext.nxv4i16.nxv4i8.i64(<vscale x 4 x i16>, <vscale x 4 x i8>, i64)
-declare <vscale x 4 x i16> @llvm.riscv.vzext.nxv4i16.nxv4i8.i64(<vscale x 4 x i16>, <vscale x 4 x i8>, i64)
-declare <vscale x 4 x i32> @llvm.riscv.vwmaccsu.nxv4i32.nxv4i16.nxv4i16.i64(<vscale x 4 x i32>, <vscale x 4 x i16>, <vscale x 4 x i16>, i64, i64 immarg)
-declare <vscale x 2 x i32> @llvm.riscv.vmv.v.x.nxv2i32.i64(<vscale x 2 x i32>, i32, i64)
-declare <vscale x 2 x i32> @llvm.riscv.vredsum.nxv2i32.nxv4i32.i64(<vscale x 2 x i32>, <vscale x 4 x i32>, <vscale x 2 x i32>, i64)
-declare i32 @llvm.riscv.vmv.x.s.nxv2i32(<vscale x 2 x i32>)
-declare <vscale x 8 x i32> @llvm.riscv.vmv.v.x.nxv8i32.i64(<vscale x 8 x i32>, i32, i64)
-declare <vscale x 8 x i8> @llvm.riscv.vle.nxv8i8.p0.i64(<vscale x 8 x i8>, ptr, i64)
-declare <vscale x 8 x i16> @llvm.riscv.vsext.nxv8i16.nxv8i8.i64(<vscale x 8 x i16>, <vscale x 8 x i8>, i64)
-declare <vscale x 8 x i16> @llvm.riscv.vzext.nxv8i16.nxv8i8.i64(<vscale x 8 x i16>, <vscale x 8 x i8>, i64)
-declare <vscale x 8 x i32> @llvm.riscv.vwmaccsu.nxv8i32.nxv8i16.nxv8i16.i64(<vscale x 8 x i32>, <vscale x 8 x i16>, <vscale x 8 x i16>, i64, i64 immarg)
-declare <vscale x 2 x i32> @llvm.riscv.vredsum.nxv2i32.nxv8i32.i64(<vscale x 2 x i32>, <vscale x 8 x i32>, <vscale x 2 x i32>, i64)
