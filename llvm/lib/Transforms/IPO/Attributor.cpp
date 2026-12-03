@@ -2842,6 +2842,8 @@ bool Attributor::internalizeFunctions(SmallPtrSetImpl<Function *> &FnSet,
 
     M.getFunctionList().insert(F->getIterator(), Copied);
     Copied->setDSOLocal(true);
+    // The copy is a new function, so it gets its own GUID.
+    Copied->reassignGUID();
     FnMap[F] = Copied;
   }
 
