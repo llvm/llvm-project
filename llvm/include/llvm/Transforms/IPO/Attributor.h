@@ -6523,9 +6523,24 @@ template <typename AAType> constexpr uint64_t getAAKindMask() {
   return Bit < NumAAKinds ? uint64_t(1) << Bit : 0;
 }
 
-/// The storage of the IDs of an AAKindSet.
+/// Return the number of \p AATypes without a bit in the mask of AAKindSet.
+template <typename... AATypes> constexpr size_t getNumAAKindsWithoutBit() {
+  return (0 + ... + (getAAKindMask<AATypes>() == 0));
+}
+
+/// The storage of the IDs of the kinds of an AAKindSet without a bit in the
+/// mask.
 template <typename... AATypes>
-inline constexpr const char *AAKindSetIDs[] = {&AATypes::ID...};
+constexpr auto AAKindSetIDs = [] {
+  constexpr bool HasBit[] = {(getAAKindMask<AATypes>() != 0)...};
+  const char *const AllIDs[] = {&AATypes::ID...};
+  std::array<const char *, getNumAAKindsWithoutBit<AATypes...>()> IDs{};
+  for (size_t I = 0, N = 0; I != sizeof...(AATypes); ++I) {
+    if (!HasBit[I])
+      IDs[N++] = AllIDs[I];
+  }
+  return IDs;
+}();
 } // namespace detail
 
 template <typename... AATypes> constexpr AAKindSet AAKindSet::get() {
