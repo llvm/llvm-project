@@ -105,3 +105,24 @@ func.func private @_QPdyn_array_func(index) -> !fir.array<?xf32>
 // CHECK:           fir.freemem %[[VAL_11]] : !fir.heap<!fir.array<?xf32>>
 // CHECK:           return
 // CHECK:         }
+
+func.func @_QPtest_scalar(%src: !fir.ref<i64>, %lhs: !fir.ref<!fir.char<1,8>>) {
+  %c8 = arith.constant 8 : index
+  %e = hlfir.eval_in_mem typeparams %c8 : (index) -> !hlfir.expr<!fir.char<1,8>> {
+  ^bb0(%mem: !fir.ref<!fir.char<1,8>>):
+    %sb = fir.convert %src : (!fir.ref<i64>) -> !fir.ref<!fir.array<8xi8>>
+    %db = fir.convert %mem : (!fir.ref<!fir.char<1,8>>) -> !fir.ref<!fir.array<8xi8>>
+    fir.copy %sb to %db no_overlap : !fir.ref<!fir.array<8xi8>>, !fir.ref<!fir.array<8xi8>>
+  }
+  hlfir.assign %e to %lhs : !hlfir.expr<!fir.char<1,8>>, !fir.ref<!fir.char<1,8>>
+  hlfir.destroy %e : !hlfir.expr<!fir.char<1,8>>
+  return
+}
+// CHECK-LABEL: func.func @_QPtest_scalar(
+// CHECK-SAME:    %[[SRC:.*]]: !fir.ref<i64>, %[[LHS:.*]]: !fir.ref<!fir.char<1,8>>) {
+// CHECK:         %[[TMP:.*]] = fir.alloca !fir.char<1,8> <{bindc_name = ".tmp.expr_result"}>
+// CHECK:         %[[DECL:.*]]:2 = hlfir.declare %[[TMP]] typeparams %{{.*}} uniq_name(".tmp.expr_result") : (!fir.ref<!fir.char<1,8>>, index) -> (!fir.ref<!fir.char<1,8>>, !fir.ref<!fir.char<1,8>>)
+// CHECK:         %[[SB:.*]] = fir.convert %[[SRC]] : (!fir.ref<i64>) -> !fir.ref<!fir.array<8xi8>>
+// CHECK:         %[[DB:.*]] = fir.convert %[[DECL]]#1 : (!fir.ref<!fir.char<1,8>>) -> !fir.ref<!fir.array<8xi8>>
+// CHECK:         fir.copy %[[SB]] to %[[DB]] no_overlap
+// CHECK:         hlfir.assign %[[DECL]]#0 to %[[LHS]] : !fir.ref<!fir.char<1,8>>, !fir.ref<!fir.char<1,8>>

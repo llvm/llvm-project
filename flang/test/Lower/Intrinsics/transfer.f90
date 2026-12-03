@@ -165,7 +165,7 @@ subroutine trans_test(store, word)
     ! CHECK:         return
     ! CHECK:       }
     ! FIR-CHECK-LABEL: func @_QPtrans_test_seq_tail_pad(
-    ! FIR-CHECK:         fir.call @_FortranATransfer(
+    ! FIR-CHECK:         fir.copy {{.*}} no_overlap : !fir.ref<!fir.array<8xi8>>, !fir.ref<!fir.array<8xi8>>
     ! FIR-CHECK:         fir.copy {{.*}} no_overlap : !fir.ref<!fir.type<_QFtrans_test_seq_tail_padTt,sequence{a:i32,b:i8}>>, !fir.ref<!fir.type<_QFtrans_test_seq_tail_padTt,sequence{a:i32,b:i8}>>
     ! FIR-CHECK-NOT:     fir.coordinate_of
     ! FIR-CHECK:         return

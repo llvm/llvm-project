@@ -337,6 +337,10 @@ mlir::Value genCharLength(mlir::Location loc, fir::FirOpBuilder &builder,
 /// it does not create any new op as specifically is intended for analysis.
 std::optional<std::int64_t> getCharLengthIfConst(Entity entity);
 
+/// Return true if the character entities \p lhs and \p rhs are known to have
+/// the same length.
+bool knownSameLength(Entity lhs, Entity rhs);
+
 mlir::Value genRank(mlir::Location loc, fir::FirOpBuilder &builder,
                     Entity entity, mlir::Type resultType);
 

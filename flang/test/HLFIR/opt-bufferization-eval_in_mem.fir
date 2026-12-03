@@ -120,3 +120,95 @@ func.func private @_QFcapturedPg() -> !fir.array<3xi32> attributes {fir.host_sym
 // CHECK: %[[EXPR:[^ ]+]] = hlfir.as_expr %[[T]]#0
 // CHECK: hlfir.assign %[[EXPR]] to %[[A]]#0
 // CHECK: return
+
+// Scalar character evaluated in place when the LHS has the same length.
+func.func @_QPtest_scalar_char(%i: index) {
+  %c8 = arith.constant 8 : index
+  %c10 = arith.constant 10 : index
+  %s = fir.shape %c10 : (index) -> !fir.shape<1>
+  %0 = fir.address_of(@_QFtest_scalar_charEch) : !fir.ref<!fir.array<10x!fir.char<1,8>>>
+  %ch:2 = hlfir.declare %0(%s) typeparams %c8 uniq_name("_QFtest_scalar_charEch") : (!fir.ref<!fir.array<10x!fir.char<1,8>>>, !fir.shape<1>, index) -> (!fir.ref<!fir.array<10x!fir.char<1,8>>>, !fir.ref<!fir.array<10x!fir.char<1,8>>>)
+  %1 = fir.address_of(@_QFtest_scalar_charEk8) : !fir.ref<!fir.array<10xi64>>
+  %k8:2 = hlfir.declare %1(%s) uniq_name("_QFtest_scalar_charEk8") : (!fir.ref<!fir.array<10xi64>>, !fir.shape<1>) -> (!fir.ref<!fir.array<10xi64>>, !fir.ref<!fir.array<10xi64>>)
+  %src = hlfir.designate %k8#0 (%i) : (!fir.ref<!fir.array<10xi64>>, index) -> !fir.ref<i64>
+  %e = hlfir.eval_in_mem typeparams %c8 : (index) -> !hlfir.expr<!fir.char<1,8>> {
+  ^bb0(%mem: !fir.ref<!fir.char<1,8>>):
+    %sb = fir.convert %src : (!fir.ref<i64>) -> !fir.ref<!fir.array<8xi8>>
+    %db = fir.convert %mem : (!fir.ref<!fir.char<1,8>>) -> !fir.ref<!fir.array<8xi8>>
+    fir.copy %sb to %db no_overlap : !fir.ref<!fir.array<8xi8>>, !fir.ref<!fir.array<8xi8>>
+  }
+  %lhs = hlfir.designate %ch#0 (%i) typeparams %c8 : (!fir.ref<!fir.array<10x!fir.char<1,8>>>, index, index) -> !fir.ref<!fir.char<1,8>>
+  hlfir.assign %e to %lhs : !hlfir.expr<!fir.char<1,8>>, !fir.ref<!fir.char<1,8>>
+  hlfir.destroy %e : !hlfir.expr<!fir.char<1,8>>
+  return
+}
+fir.global internal @_QFtest_scalar_charEch : !fir.array<10x!fir.char<1,8>>
+fir.global internal @_QFtest_scalar_charEk8 : !fir.array<10xi64>
+// CHECK-LABEL: func.func @_QPtest_scalar_char(
+// CHECK-NOT:     hlfir.eval_in_mem
+// CHECK:         %[[SRC:.*]] = hlfir.designate %{{.*}} (%{{.*}}) : (!fir.ref<!fir.array<10xi64>>, index) -> !fir.ref<i64>
+// CHECK:         %[[LHS:.*]] = hlfir.designate %{{.*}} (%{{.*}}) typeparams %{{.*}} : (!fir.ref<!fir.array<10x!fir.char<1,8>>>, index, index) -> !fir.ref<!fir.char<1,8>>
+// CHECK:         %[[SB:.*]] = fir.convert %[[SRC]] : (!fir.ref<i64>) -> !fir.ref<!fir.array<8xi8>>
+// CHECK:         %[[DB:.*]] = fir.convert %[[LHS]] : (!fir.ref<!fir.char<1,8>>) -> !fir.ref<!fir.array<8xi8>>
+// CHECK:         fir.copy %[[SB]] to %[[DB]] no_overlap
+// CHECK-NOT:     hlfir.assign
+// CHECK:         return
+
+// The LHS cannot be used to evaluate the character in place when the
+// assignment pads the RHS.
+func.func @_QPtest_scalar_char_different_length(%i: index) {
+  %c8 = arith.constant 8 : index
+  %c10 = arith.constant 10 : index
+  %s = fir.shape %c10 : (index) -> !fir.shape<1>
+  %0 = fir.address_of(@_QFtest_scalar_char_different_lengthEch) : !fir.ref<!fir.array<10x!fir.char<1,10>>>
+  %ch:2 = hlfir.declare %0(%s) typeparams %c10 uniq_name("_QFtest_scalar_char_different_lengthEch") : (!fir.ref<!fir.array<10x!fir.char<1,10>>>, !fir.shape<1>, index) -> (!fir.ref<!fir.array<10x!fir.char<1,10>>>, !fir.ref<!fir.array<10x!fir.char<1,10>>>)
+  %1 = fir.address_of(@_QFtest_scalar_char_different_lengthEk8) : !fir.ref<!fir.array<10xi64>>
+  %k8:2 = hlfir.declare %1(%s) uniq_name("_QFtest_scalar_char_different_lengthEk8") : (!fir.ref<!fir.array<10xi64>>, !fir.shape<1>) -> (!fir.ref<!fir.array<10xi64>>, !fir.ref<!fir.array<10xi64>>)
+  %src = hlfir.designate %k8#0 (%i) : (!fir.ref<!fir.array<10xi64>>, index) -> !fir.ref<i64>
+  %e = hlfir.eval_in_mem typeparams %c8 : (index) -> !hlfir.expr<!fir.char<1,8>> {
+  ^bb0(%mem: !fir.ref<!fir.char<1,8>>):
+    %sb = fir.convert %src : (!fir.ref<i64>) -> !fir.ref<!fir.array<8xi8>>
+    %db = fir.convert %mem : (!fir.ref<!fir.char<1,8>>) -> !fir.ref<!fir.array<8xi8>>
+    fir.copy %sb to %db no_overlap : !fir.ref<!fir.array<8xi8>>, !fir.ref<!fir.array<8xi8>>
+  }
+  %lhs = hlfir.designate %ch#0 (%i) typeparams %c10 : (!fir.ref<!fir.array<10x!fir.char<1,10>>>, index, index) -> !fir.ref<!fir.char<1,10>>
+  hlfir.assign %e to %lhs : !hlfir.expr<!fir.char<1,8>>, !fir.ref<!fir.char<1,10>>
+  hlfir.destroy %e : !hlfir.expr<!fir.char<1,8>>
+  return
+}
+fir.global internal @_QFtest_scalar_char_different_lengthEch : !fir.array<10x!fir.char<1,10>>
+fir.global internal @_QFtest_scalar_char_different_lengthEk8 : !fir.array<10xi64>
+// CHECK-LABEL: func.func @_QPtest_scalar_char_different_length(
+// CHECK:         %[[TMP:.*]] = fir.alloca !fir.char<1,8> <{bindc_name = ".tmp.expr_result"}>
+// CHECK:         %[[DECL:.*]]:2 = hlfir.declare %[[TMP]]
+// CHECK:         fir.copy
+// CHECK:         %[[EXPR:.*]] = hlfir.as_expr %[[DECL]]#0
+// CHECK:         hlfir.assign %[[EXPR]] to %{{.*}} : !hlfir.expr<!fir.char<1,8>>, !fir.ref<!fir.char<1,10>>
+
+// A scalar assigned to an array cannot be evaluated in place.
+func.func @_QPtest_scalar_to_array() {
+  %c8 = arith.constant 8 : index
+  %c10 = arith.constant 10 : index
+  %s = fir.shape %c10 : (index) -> !fir.shape<1>
+  %0 = fir.address_of(@_QFtest_scalar_to_arrayEch) : !fir.ref<!fir.array<10x!fir.char<1,8>>>
+  %ch:2 = hlfir.declare %0(%s) typeparams %c8 uniq_name("_QFtest_scalar_to_arrayEch") : (!fir.ref<!fir.array<10x!fir.char<1,8>>>, !fir.shape<1>, index) -> (!fir.ref<!fir.array<10x!fir.char<1,8>>>, !fir.ref<!fir.array<10x!fir.char<1,8>>>)
+  %1 = fir.address_of(@_QFtest_scalar_to_arrayEk8) : !fir.ref<i64>
+  %k8:2 = hlfir.declare %1 uniq_name("_QFtest_scalar_to_arrayEk8") : (!fir.ref<i64>) -> (!fir.ref<i64>, !fir.ref<i64>)
+  %e = hlfir.eval_in_mem typeparams %c8 : (index) -> !hlfir.expr<!fir.char<1,8>> {
+  ^bb0(%mem: !fir.ref<!fir.char<1,8>>):
+    %sb = fir.convert %k8#0 : (!fir.ref<i64>) -> !fir.ref<!fir.array<8xi8>>
+    %db = fir.convert %mem : (!fir.ref<!fir.char<1,8>>) -> !fir.ref<!fir.array<8xi8>>
+    fir.copy %sb to %db no_overlap : !fir.ref<!fir.array<8xi8>>, !fir.ref<!fir.array<8xi8>>
+  }
+  hlfir.assign %e to %ch#0 : !hlfir.expr<!fir.char<1,8>>, !fir.ref<!fir.array<10x!fir.char<1,8>>>
+  hlfir.destroy %e : !hlfir.expr<!fir.char<1,8>>
+  return
+}
+fir.global internal @_QFtest_scalar_to_arrayEch : !fir.array<10x!fir.char<1,8>>
+fir.global internal @_QFtest_scalar_to_arrayEk8 : i64
+// CHECK-LABEL: func.func @_QPtest_scalar_to_array(
+// CHECK:         %[[TMP:.*]] = fir.alloca !fir.char<1,8> <{bindc_name = ".tmp.expr_result"}>
+// CHECK:         %[[DECL:.*]]:2 = hlfir.declare %[[TMP]]
+// CHECK:         fir.copy
+// CHECK:         %[[EXPR:.*]] = hlfir.as_expr %[[DECL]]#0
+// CHECK:         hlfir.assign %[[EXPR]] to %{{.*}} : !hlfir.expr<!fir.char<1,8>>, !fir.ref<!fir.array<10x!fir.char<1,8>>>
