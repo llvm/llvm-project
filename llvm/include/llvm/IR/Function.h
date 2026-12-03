@@ -698,7 +698,8 @@ public:
   /// signature.
   bool canChangeSignature() const {
     return !hasFnAttribute(Attribute::Naked) &&
-           !hasFnAttribute(Attribute::NoIPA) && !hasOptNone();
+           !hasFnAttribute(Attribute::NoIPA) &&
+           !hasFnAttribute(Attribute::NoClone) && !hasOptNone();
   }
 
   /// Optimize this function for minimum size (-Oz).

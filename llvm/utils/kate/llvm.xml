@@ -101,6 +101,7 @@
       <item> nobuiltin </item>
       <item> nocallback </item>
       <item> nocf_check </item>
+      <item> noclone </item>
       <item> noduplicate </item>
       <item> nofree </item>
       <item> noimplicitfloat </item>

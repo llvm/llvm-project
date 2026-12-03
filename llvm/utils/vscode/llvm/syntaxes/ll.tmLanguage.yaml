@@ -226,6 +226,7 @@ patterns:
             \\bnocallback\\b|\
             \\bnocapture\\b|\
             \\bnocf_check\\b|\
+            \\bnoclone\\b|\
             \\bnoduplicate\\b|\
             \\bnofree\\b|\
             \\bnoimplicitfloat\\b|\

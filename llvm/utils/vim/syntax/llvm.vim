@@ -130,6 +130,7 @@ syn keyword llvmKeyword
       \ nocapture
       \ nocf_check
       \ no_cfi
+      \ noclone
       \ nodivergencesource
       \ noduplicate
       \ nofree
