@@ -36,11 +36,13 @@ c.jal foo+4
 # INSTR: c.jal foo+4
 
 c.beqz a0, foo+4
+# RELAX-NEXT: R_RISCV_RVC_BRANCH 00000018 .L0 + 0
 # RELOC-NEXT: R_RISCV_JAL {{.*}} foo + 4
 # RELAX-NEXT: R_RISCV_RELAX
 # INSTR: c.beqz a0, foo+4
 
 c.bnez a0, foo+4
+# RELAX-NEXT: R_RISCV_RVC_BRANCH 0000001e .L0 + 0
 # RELOC-NEXT: R_RISCV_JAL {{.*}} foo + 4
 # RELAX-NEXT: R_RISCV_RELAX
 # INSTR: c.bnez a0, foo+4
