@@ -13,6 +13,7 @@
 
 #include "PISA.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/InstVisitor.h"
 #include "llvm/IR/IntrinsicsPISA.h"
@@ -353,9 +354,8 @@ static void replaceIntrinsicWith(IntrinsicInst *II, Intrinsic::ID IID,
   IRBuilder<> IRB(II);
 
   SmallVector<Value *, 4> Args;
-  for (User::op_iterator It = II->arg_begin();
-       It != (II->arg_end() - IgnoreLast); ++It)
-    Args.push_back(*It);
+  for (Value *A : drop_end(II->args(), IgnoreLast))
+    Args.push_back(A);
   Value *NewI = IRB.CreateIntrinsic(II->getType(), IID, Args,
                                    isa<FPMathOperator>(II) ? II : nullptr);
   II->replaceAllUsesWith(NewI);
@@ -383,9 +383,8 @@ static void replaceRoundingModeMD(IntrinsicInst *II, Intrinsic::ID IID,
   Constant *RoundVal = ConstantInt::get(ImmTy, (unsigned)*RoundMode);
 
   SmallVector<Value *, 4> Args;
-  for (User::op_iterator It = II->arg_begin();
-       It != (II->arg_end() - IgnoreLast); ++It)
-    Args.push_back(*It);
+  for (Value *A : drop_end(II->args(), IgnoreLast))
+    Args.push_back(A);
   Args.push_back(RoundVal);
   switch (IID) {
   default:
