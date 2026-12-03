@@ -696,8 +696,11 @@ public:
       LLVM_DEBUG(dbgs() << "Current labels:\n"; printDefs(dbgs()));
 
       FreshLabels.reset(BlockIdx);
-      if (BlockIdx == DivTermIdx) {
-        LLVM_DEBUG(dbgs() << "Skipping DivTermBlock\n");
+      // DivTermBlock must not push its label to its successors, but the header
+      // of a reducible cycle pushes its label only to the cycle exits.
+      if (BlockIdx == DivTermIdx && !CyclePOT.isReducibleCycleHeader(Block)) {
+        LLVM_DEBUG(dbgs() << "Skipping DivTermBlock, which is not a reducible "
+                             "cycle header\n");
         continue;
       }
 
@@ -730,6 +733,12 @@ public:
         CI.getExitBlocks(BlockCycle, BlockCycleExits);
         bool BranchIsInside = CI.contains(BlockCycle, &DivTermBlock);
         for (auto *BlockCycleExit : BlockCycleExits) {
+          // Exits that DivTermBlock branches to directly are recorded as
+          // divergent cycle exits during the bootstrap. Leaving through the
+          // same edge in different iterations does not make them joins.
+          if (Block == &DivTermBlock &&
+              llvm::is_contained(successors(&DivTermBlock), BlockCycleExit))
+            continue;
           if (BranchIsInside)
             visitCycleExitEdge(*BlockCycleExit, *Label);
           // Propagate the label to the exit block.

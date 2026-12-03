@@ -832,10 +832,8 @@ accessed through pointers.
 
 Global variables can be marked with `unnamed_addr` which indicates that
 the address is not significant, only the content. Constants marked like
-this can be merged with other constants if they have the same initializer,
-and can also be duplicated. Note that a constant with significant address
-*can* be merged with a `unnamed_addr` constant, the result being a
-constant whose address is significant.
+this can be merged with other constants marked `unnamed_addr` if they 
+have the same initializer, and can also be duplicated.
 
 :::{warning}
 Constant duplication currently makes it unsound to compare pointers
@@ -1071,7 +1069,8 @@ generally be set to a value somewhere between the minimum alignment and
 the preferred alignment.
 
 If the `unnamed_addr` attribute is given, the address is known to not
-be significant and two identical functions can be merged.
+be significant and two identical functions can be merged, assuming
+both are `unnamed_addr`.
 
 If the `local_unnamed_addr` attribute is given, the address is known to
 not be significant within the module.
