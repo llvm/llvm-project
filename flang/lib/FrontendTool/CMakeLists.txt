@@ -11,6 +11,7 @@ add_flang_library(flangFrontendTool
   flangPasses
 
   LINK_COMPONENTS
+  Extensions
   Option
   Plugins
   Support

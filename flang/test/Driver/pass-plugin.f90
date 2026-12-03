@@ -7,11 +7,11 @@
 ! Plugins are currently broken on AIX, at least in the CI.
 ! XFAIL: system-aix
 
-! RUN: %flang -S %s %loadbye -mllvm -wave-goodbye -o /dev/null \
-! RUN: 2>&1 | FileCheck %s
+! RUN: %flang -S %s %loadbye -fpass-plugin-arg=Bye,-wave-goodbye \
+! RUN: -o /dev/null 2>&1 | FileCheck %s
 
-! RUN: %flang_fc1 -S %s %loadbye -mllvm -wave-goodbye -o /dev/null \
-! RUN: 2>&1 | FileCheck %s
+! RUN: %flang_fc1 -S %s %loadbye -fpass-plugin-arg=Bye,-wave-goodbye \
+! RUN: -o /dev/null 2>&1 | FileCheck %s
 
 
 ! CHECK: Bye: empty_
