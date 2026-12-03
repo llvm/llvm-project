@@ -3742,7 +3742,7 @@ def NVVM_MmaSpOp : NVVM_SingleResultIntrinsicOp<"mma.sp.sync", [AttrSizedOperand
       multiplicands.
     - When given, the `kind::f8f6f4` variant is always selected. When omitted,
       the plain variant is selected if one exists (e4m3/e5m2 with an f32
-      accumulator, which is also available on sm_90 and later); otherwise
+      accumulator, which is also available on sm_89 and later); otherwise
       `kind::f8f6f4` is inferred (FP6/FP4 multiplicands, or FP8 with an f16
       accumulator).
 
