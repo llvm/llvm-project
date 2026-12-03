@@ -204,10 +204,17 @@ bool cir::isOffloadContainer(mlir::ModuleOp module) {
   return module->hasAttr(cir::CIRDialect::getOffloadContainerAttrName());
 }
 
+bool cir::isLinkedOffloadContainer(mlir::ModuleOp module) {
+  return isOffloadContainer(module) &&
+         module->hasAttr(cir::CIRDialect::getOffloadLinkedAttrName());
+}
+
 mlir::ModuleOp cir::getOffloadContainerHostModule(mlir::ModuleOp container) {
   assert(cir::isOffloadContainer(container) &&
          "expected a module carrying the 'cir.offload.container' unit "
          "attribute");
+  assert(!isLinkedOffloadContainer(container) &&
+         "a linked container holds the host symbols directly");
   // Host module is the first op in the container region.
   return mlir::cast<mlir::ModuleOp>(container.getBody()->front());
 }
@@ -217,9 +224,12 @@ cir::getOffloadContainerDeviceModules(mlir::ModuleOp container) {
   assert(cir::isOffloadContainer(container) &&
          "expected a module carrying the 'cir.offload.container' unit "
          "attribute");
-  // Every nested module after the host is a device module.
-  return llvm::to_vector(
-      llvm::drop_begin(container.getBody()->getOps<mlir::ModuleOp>()));
+  // Every nested module after the host is a device module. A linked
+  // container has no host module.
+  auto modules = container.getBody()->getOps<mlir::ModuleOp>();
+  if (isLinkedOffloadContainer(container))
+    return llvm::to_vector(modules);
+  return llvm::to_vector(llvm::drop_begin(modules));
 }
 
 static LogicalResult verifyOffloadKind(mlir::ModuleOp module,
@@ -250,6 +260,20 @@ static LogicalResult verifyOffloadContainer(mlir::Operation *op) {
            << mlir::ModuleOp::getOperationName() << "'";
 
   mlir::Block &body = *container.getBody();
+
+  // Linked form: host symbols at the top level, device modules nested.
+  if (container->hasAttr(cir::CIRDialect::getOffloadLinkedAttrName())) {
+    bool hasDevice = false;
+    for (auto module : body.getOps<mlir::ModuleOp>()) {
+      if (failed(verifyOffloadKind(module, cir::OffloadKind::Device)))
+        return failure();
+      hasDevice = true;
+    }
+    if (!hasDevice)
+      return container.emitOpError() << "expects at least one device module";
+    return success();
+  }
+
   if (body.empty())
     return container.emitOpError()
            << "expects host module as the first nested op";
@@ -1905,6 +1929,57 @@ verifyCallCommInSymbolUses(mlir::Operation *op,
 LogicalResult
 cir::CallOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
   return verifyCallCommInSymbolUses(*this, symbolTable);
+}
+
+//===----------------------------------------------------------------------===//
+// OffloadLaunchOp
+//===----------------------------------------------------------------------===//
+
+void cir::OffloadLaunchOp::setCalleeFromCallable(
+    mlir::CallInterfaceCallable callee) {
+  llvm::SmallVector<mlir::Attribute> kernels(getKernels().getValue());
+  kernels[0] = mlir::cast<mlir::SymbolRefAttr>(callee);
+  setKernelsAttr(mlir::ArrayAttr::get(getContext(), kernels));
+}
+
+static LogicalResult verifyLaunchSignature(cir::OffloadLaunchOp op,
+                                           cir::FuncOp fn,
+                                           llvm::StringRef what) {
+  cir::FuncType fnType = fn.getFunctionType();
+  if (fnType.getNumInputs() != op.getArgs().size())
+    return op.emitOpError() << "passes " << op.getArgs().size()
+                            << " arguments to " << what << " '"
+                            << fn.getSymName() << "' taking "
+                            << fnType.getNumInputs();
+  for (auto [i, arg] : llvm::enumerate(op.getArgs()))
+    if (arg.getType() != fnType.getInput(i))
+      return op.emitOpError() << "argument " << i << " type " << arg.getType()
+                              << " does not match " << what << " parameter "
+                              << fnType.getInput(i);
+  return success();
+}
+
+LogicalResult
+cir::OffloadLaunchOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
+  auto stub = symbolTable.lookupNearestSymbolFrom<cir::FuncOp>(*this,
+                                                               getStubAttr());
+  if (!stub)
+    return emitOpError() << "'" << getStub()
+                         << "' does not reference a valid function";
+  if (failed(verifyLaunchSignature(*this, stub, "stub")))
+    return failure();
+
+  if (getKernels().empty())
+    return emitOpError() << "expects at least one kernel";
+  for (mlir::Attribute attr : getKernels()) {
+    auto ref = mlir::cast<mlir::SymbolRefAttr>(attr);
+    auto kernel = symbolTable.lookupNearestSymbolFrom<cir::FuncOp>(*this, ref);
+    if (!kernel)
+      return emitOpError() << ref << " does not reference a valid function";
+    if (failed(verifyLaunchSignature(*this, kernel, "kernel")))
+      return failure();
+  }
+  return success();
 }
 
 //===----------------------------------------------------------------------===//

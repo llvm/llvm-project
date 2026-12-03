@@ -1,0 +1,30 @@
+// RUN: cir-opt %s | cir-opt | FileCheck %s
+
+!s32i = !cir.int<s, 32>
+!u64i = !cir.int<u, 64>
+!rec_dim3 = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
+
+module attributes {cir.offload.container, cir.offload.linked = {container = {cir.offload.container}, devices = ["device_0", "device_1"], host = {cir.offload.kind = #cir.offload<host>, sym_name = "host"}}} {
+  cir.func internal private @stub(%arg0: !s32i) {
+    cir.return
+  }
+  cir.func @f(%d: !rec_dim3, %s: !u64i, %p: !cir.ptr<!cir.void>, %a: !s32i) {
+    cir.offload.launch [@cir.device.0::@kern, @cir.device.1::@kern] stub(@stub) grid(%d : !rec_dim3) block(%d : !rec_dim3) shared_mem(%s : !u64i) stream(%p : !cir.ptr<!cir.void>) args(%a : !s32i)
+    cir.return
+  }
+  module @cir.device.0 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.func nested @kern(%arg0: !s32i) cc(ptx_kernel) {
+      cir.return
+    }
+  }
+  module @cir.device.1 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.func nested @kern(%arg0: !s32i) cc(ptx_kernel) {
+      cir.return
+    }
+  }
+}
+
+// CHECK: cir.offload.launch [@cir.device.0::@kern, @cir.device.1::@kern] stub(@stub) grid(%{{.*}} : !rec_dim3) block(%{{.*}} : !rec_dim3) shared_mem(%{{.*}} : !u64i) stream(%{{.*}} : <!void>) args(%{{.*}} : !s32i)
+// CHECK: module @cir.device.0
+// CHECK: cir.func nested @kern(
+// CHECK: module @cir.device.1

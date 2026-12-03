@@ -111,6 +111,10 @@ std::optional<llvm::Triple> getTripleFromModule(mlir::ModuleOp mod);
 /// `cir.offload.container` unit attribute.
 bool isOffloadContainer(mlir::ModuleOp module);
 
+/// Whether `module` is an offload container in linked form: host symbols are
+/// direct children and launches are `cir.offload.launch` ops.
+bool isLinkedOffloadContainer(mlir::ModuleOp module);
+
 /// The host module held by the offload container `container`, that is the
 /// first nested module. Asserts that `container` carries the
 /// `cir.offload.container` unit attribute.
