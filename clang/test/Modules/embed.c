@@ -21,8 +21,17 @@
 // RUN: cp %t/angled2.bin %t/embed-dir/angled.bin
 // RUN: %{compile} | FileCheck %s --check-prefixes=QUOTED2,ANGLED2,EMPTY
 
+// Only the size of a __has_embed file matters, so an mtime change alone should
+// not cause a rebuild.
+// RUN: touch -m -a -t 202901010000 %t/include/maybe_empty.bin
+// RUN: %{compile} -Rmodule-build 2> %t/remarks.txt | FileCheck %s --check-prefixes=QUOTED2,ANGLED2,EMPTY
+// RUN: FileCheck %s --check-prefix=NO_REBUILD --allow-empty < %t/remarks.txt
+// NO_REBUILD-NOT: remark: building module
+
 // RUN: cp %t/nonempty.bin %t/include/maybe_empty.bin
-// RUN: %{compile} | FileCheck %s --check-prefixes=QUOTED2,ANGLED2,NONEMPTY
+// RUN: %{compile} -Rmodule-build 2> %t/remarks.txt | FileCheck %s --check-prefixes=QUOTED2,ANGLED2,NONEMPTY
+// RUN: FileCheck %s --check-prefix=REBUILD < %t/remarks.txt
+// REBUILD: remark: building module 'M'
 
 // QUOTED1-DAG: @quoted = internal constant [{{[0-9]+}} x i8] c"initial quoted
 // QUOTED2-DAG: @quoted = internal constant [{{[0-9]+}} x i8] c"changed quoted contents

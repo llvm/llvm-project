@@ -1851,6 +1851,7 @@ struct InputFileEntry {
   bool BufferOverridden;
   bool IsTopLevel;
   bool IsModuleMap;
+  bool ValidateSizeOnly = false;
   uint32_t ContentHash[2];
 
   InputFileEntry(FileEntryRef File) : File(File) {}
@@ -1980,15 +1981,10 @@ void ASTWriter::WriteInputFiles(SourceManager &SourceMgr) {
       // __has_embed alone will not create a content cache entry.
       Entry.IsTransient = false;
       Entry.BufferOverridden = false;
-      std::unique_ptr<MemoryBuffer> MB;
-      Entry.trySetContentHash(*PP, [&]() -> std::optional<MemoryBufferRef> {
-        FileManager &FM = PP->getFileManager();
-        if (auto MBOrErr = FM.getBufferForFile(Entry.File)) {
-          MB = std::move(*MBOrErr);
-          return MB->getMemBufferRef();
-        }
-        return std::nullopt;
-      });
+      // __has_embed results do not depend on file content, only size, which is
+      // already set on creating of Entry.
+      Entry.ValidateSizeOnly = true;
+      Entry.ContentHash[0] = Entry.ContentHash[1] = 0;
     }
     UserFiles.push_back(Entry);
   }
@@ -2052,11 +2048,17 @@ void ASTWriter::WriteInputFiles(SourceManager &SourceMgr) {
       if (Name == NameAsRequested)
         Name.clear();
 
+      // A stored timestamp of 0 prevents checking both mtime and content hash
+      // in the ASTReader, so only size would be compared.
+      uint64_t Timestamp = 0;
+      if (!Entry.ValidateSizeOnly)
+        Timestamp = getTimestampForOutput(Entry.File.getModificationTime());
+
       RecordData::value_type Record[] = {
           INPUT_FILE,
           InputFileOffsets.size(),
           (uint64_t)Entry.File.getSize(),
-          (uint64_t)getTimestampForOutput(Entry.File.getModificationTime()),
+          Timestamp,
           Entry.BufferOverridden,
           Entry.IsTransient,
           Entry.IsTopLevel,

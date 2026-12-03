@@ -40,6 +40,21 @@
 // RUN: touch -m -a -t 202901010000 %t/e.bin %t/h.bin
 // RUN: %clang_cc1 -fsyntax-only -I %t -include-pch %t/a.pch %s -verify -fvalidate-ast-input-files-content
 //
+// PCH only: Test that a content change of a __has_embed file is fine as long as
+// the size is the same, since only the size affects the result
+// RUN: echo 'has_embeX' > %t/h.bin
+// RUN: touch -m -a -t 202901010000 %t/h.bin
+// RUN: %clang_cc1 -fsyntax-only -I %t -include-pch %t/a.pch %s -verify -fvalidate-ast-input-files-content
+//
+// PCH only: Test a size change of a __has_embed file
+// RUN: echo 'has_embed changed' > %t/h.bin
+// RUN: not %clang_cc1 -fsyntax-only -I %t -include-pch %t/a.pch %s -fvalidate-ast-input-files-content 2> %t/stderr
+// RUN: FileCheck %s --check-prefix=HAS_EMBED < %t/stderr
+// RUN: echo 'has_embed' > %t/h.bin
+//
+// HAS_EMBED: file '{{.*[/\\]}}h.bin' has been modified since the precompiled header '{{.*[/\\]}}a.pch' was built
+// HAS_EMBED: note: size changed
+//
 // PCH only: Test an mtime mismatch with content change of an #embed
 // RUN: echo 'embeX' > %t/e.bin
 // RUN: touch -m -a -t 202901010000 %t/e.bin
