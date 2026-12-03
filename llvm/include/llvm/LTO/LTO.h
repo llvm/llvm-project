@@ -42,7 +42,6 @@ class LLVMContext;
 class MemoryBufferRef;
 class Module;
 class PassPlugin;
-class raw_pwrite_stream;
 class ToolOutputFile;
 
 /// Resolve linkage for prevailing symbols in the \p Index. Linkage changes
@@ -52,7 +51,8 @@ class ToolOutputFile;
 /// This is done for correctness (if value exported, ensure we always
 /// emit a copy), and compile-time optimization (allow drop of duplicates).
 LLVM_ABI void thinLTOResolvePrevailingInIndex(
-    const lto::Config &C, ModuleSummaryIndex &Index,
+    const cl::LibraryOptionsContext &LibraryOptions, const lto::Config &C,
+    ModuleSummaryIndex &Index,
     function_ref<bool(GlobalValue::GUID, const GlobalValueSummary *)>
         isPrevailing,
     function_ref<void(StringRef, GlobalValue::GUID, GlobalValue::LinkageTypes)>

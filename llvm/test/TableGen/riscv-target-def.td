@@ -146,14 +146,14 @@ def ROCKET : RISCVTuneProcessorModel<"rocket",
 // CHECK-NEXT: #undef GET_SUPPORTED_EXTENSIONS
 
 // CHECK:      static const RISCVSupportedExtension SupportedExtensions[] = {
-// CHECK-NEXT:     {"f", {2, 2}},
-// CHECK-NEXT:     {"i", {2, 1}},
-// CHECK-NEXT:     {"zicsr", {2, 0}},
-// CHECK-NEXT:     {"zifencei", {2, 0}},
+// CHECK-NEXT:     {{{[0-9]+}} /*f*/, {2, 2}},
+// CHECK-NEXT:     {{{[0-9]+}} /*i*/, {2, 1}},
+// CHECK-NEXT:     {{{[0-9]+}} /*zicsr*/, {2, 0}},
+// CHECK-NEXT:     {{{[0-9]+}} /*zifencei*/, {2, 0}},
 // CHECK-NEXT: };
 
 // CHECK:      static const RISCVSupportedExtension SupportedExperimentalExtensions[] = {
-// CHECK-NEXT:     {"zidummy", {0, 1}},
+// CHECK-NEXT:     {{{[0-9]+}} /*zidummy*/, {0, 1}},
 // CHECK-NEXT: };
 
 // CHECK:      #endif // GET_SUPPORTED_EXTENSIONS
@@ -162,10 +162,20 @@ def ROCKET : RISCVTuneProcessorModel<"rocket",
 // CHECK-NEXT: #undef GET_IMPLIED_EXTENSIONS
 
 // CHECK:      static constexpr ImpliedExtsEntry ImpliedExts[] = {
-// CHECK-NEXT:       { {"f"}, "zicsr"},
+// CHECK-NEXT:       {{{[0-9]+}} /*f*/, {{[0-9]+}} /*zicsr*/},
 // CHECK-NEXT: };
 
 // CHECK:      #endif // GET_IMPLIED_EXTENSIONS
+
+// CHECK: #ifdef GET_RISCVExtensionBitmaskTable_IMPL
+// CHECK-EMPTY:
+// CHECK-NEXT: static const RISCVExtensionBitmask ExtensionBitmask[]={
+// CHECK-NEXT:     {{{[0-9]+}} /*f*/, 0, 5ULL},
+// CHECK-NEXT:     {{{[0-9]+}} /*i*/, 0, 8ULL},
+// CHECK-NEXT: };
+// CHECK-EMPTY:
+// CHECK-NEXT: #undef GET_RISCVExtensionBitmaskTable_IMPL
+// CHECK-NEXT: #endif // GET_RISCVExtensionBitmaskTable_IMPL
 
 // CHECK:      #ifdef GET_SUPPORTED_PROFILES
 // CHECK-NEXT: #undef GET_SUPPORTED_PROFILES
@@ -201,16 +211,6 @@ def ROCKET : RISCVTuneProcessorModel<"rocket",
 // CHECK-NEXT: TUNE_PROC(ROCKET, "rocket")
 
 // CHECK: #undef TUNE_PROC
-
-// CHECK: #ifdef GET_RISCVExtensionBitmaskTable_IMPL
-// CHECK-EMPTY:
-// CHECK-NEXT: static const RISCVExtensionBitmask ExtensionBitmask[]={
-// CHECK-NEXT:     {"f", 0, 5ULL},
-// CHECK-NEXT:     {"i", 0, 8ULL},
-// CHECK-NEXT: };
-// CHECK-EMPTY:
-// CHECK-NEXT: #undef GET_RISCVExtensionBitmaskTable_IMPL
-// CHECK-NEXT: #endif // GET_RISCVExtensionBitmaskTable_IMPL
 
 #ifdef DUPLICATE
 def TuneFeatureBar : RISCVTuneFeature<"bar", "abc", "def", "HasBar", "true", "TBA">;

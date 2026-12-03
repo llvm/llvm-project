@@ -776,9 +776,6 @@ public:
 
   bool hasVOPD3() const { return HasGFX1250Insts; }
 
-  // \returns true if the target has V_PK_{MIN|MAX}3_{I|U}16 instructions.
-  bool hasPkMinMax3Insts() const { return HasGFX1250Insts; }
-
   // \returns ture if target has S_GET_SHADER_CYCLES_U64 instruction.
   bool hasSGetShaderCyclesInst() const { return HasGFX1250Insts; }
 
@@ -1032,6 +1029,12 @@ public:
     // AMDGPU doesn't care if early-clobber and undef operands are allocated
     // to the same register.
     return false;
+  }
+
+  // \returns true if a singular s_barrier_join may observe spurious barrier
+  // completions.
+  bool hasBarrierJoinCompletionBug() const {
+    return HasGFX1250Insts && getGeneration() == GFX12;
   }
 
   // Requires s_wait_alu(0) after s102/s103 write and src_flat_scratch_base

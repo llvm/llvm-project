@@ -30,10 +30,11 @@ using namespace lldb_private;
 using namespace lldb_private::plugin::dwarf;
 using namespace llvm::dwarf;
 
+char DWARFASTParserFortran::ID;
+
 DWARFASTParserFortran::DWARFASTParserFortran(
     lldb_private::TypeSystemFortran &m_ast)
-    : lldb_private::plugin::dwarf::DWARFASTParser(Kind::DWARFASTParserFortran),
-      m_ast(m_ast) {}
+    : m_ast(m_ast) {}
 
 DWARFASTParserFortran::~DWARFASTParserFortran() {}
 
