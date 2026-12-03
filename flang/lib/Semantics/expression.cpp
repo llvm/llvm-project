@@ -3037,6 +3037,11 @@ static bool CheckCompatibleArgument(bool isElemental,
               // NULL() without MOLD= is compatible with any dummy data pointer,
               // allocatable, or optional dummy (it is then treated as an
               // absent argument), but cannot be allowed to lead to ambiguity.
+              // This includes an optional assumed-rank dummy, although
+              // F2023 16.9.155 p6 asks for MOLD= with an assumed-rank dummy:
+              // an absent argument has no meaningful rank, direct references
+              // already accept it (see check-call.cpp), and so do other
+              // compilers.
               return true;
             } else if (!isElemental && actual.Rank() != x.type.Rank() &&
                 !x.type.attrs().test(
