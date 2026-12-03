@@ -1,4 +1,4 @@
-! RUN: %flang_fc1 -triple x86_64-unknown-linux-gnu -emit-hlfir %s -o - | FileCheck %s
+! RUN: %flang_fc1 -triple x86_64-unknown-linux-gnu -emit-fir %s -o - | FileCheck %s
 ! REQUIRES: x86-registered-target
 
 ! Regression test for https://github.com/llvm/llvm-project/pull/220377
@@ -7,7 +7,7 @@
 ! For derived types, this includes tail padding, matching the allocation extent
 ! used by STORAGE_SIZE and the TRANSFER runtime path.
 !
-! All checks are at the HLFIR level; LLVM IR lowering is covered by transfer-rec-tail-pad-llvm.f90.
+! All checks are at the FIR level; LLVM IR lowering is covered by transfer-rec-tail-pad-llvm.f90.
 
 ! Shape 1: tail-padded record whose allocation size matches integer(8).
 !   t1 fields: integer(4) [4B, align 4] + integer(1) [1B, align 1]
@@ -68,7 +68,7 @@ end subroutine
 ! A BIND(C) record may contain internal padding.  TRANSFER must copy the
 ! physical bytes rather than loading and storing the record aggregate, since
 ! the latter can replace padding bytes with undef.
-! This test covers HLFIR data flow only: the RUN line emits HLFIR and does
+! This test covers FIR data flow only: the RUN line emits FIR and does
 ! not execute the subroutine, so correctness of the byte values is not
 ! verified here.
 subroutine transfer_bindc_record_to_int128(res)

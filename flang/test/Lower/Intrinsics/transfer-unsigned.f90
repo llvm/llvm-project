@@ -1,4 +1,4 @@
-! RUN: %flang_fc1 -funsigned -emit-hlfir %s -o - | FileCheck %s
+! RUN: %flang_fc1 -funsigned -emit-fir %s -o - | FileCheck %s
 
 ! Unsigned integer transfer: arith.bitcast does not support unsigned types,
 ! so this must use fir.convert on the address instead.

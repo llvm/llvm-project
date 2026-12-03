@@ -2643,6 +2643,30 @@ genIntrinsicRefCore(Fortran::lower::PreparedActualArguments &loweredActuals,
   return resultEntity;
 }
 
+/// Logical values may be computed as i1, which has no Fortran storage. Give
+/// such actual arguments the logical kind of their Fortran type.
+static void convertI1ActualsToLogical(
+    Fortran::lower::PreparedActualArguments &loweredActuals,
+    CallContext &callContext) {
+  fir::FirOpBuilder &builder = callContext.getBuilder();
+  mlir::Location loc = callContext.loc;
+  for (auto [index, actual] : llvm::enumerate(loweredActuals)) {
+    if (!actual || !actual->getFortranElementType().isInteger(1))
+      continue;
+    const Fortran::lower::SomeExpr *expr =
+        callContext.procRef.UnwrapArgExpr(index);
+    assert(expr && "i1 actual arguments must be expressions");
+    mlir::Type logicalType = callContext.converter.genType(*expr);
+    mlir::Value logical = builder.createConvert(
+        loc, logicalType, actual->getActual(loc, builder));
+    std::optional<mlir::Value> isPresent;
+    if (actual->handleDynamicOptional())
+      isPresent = actual->getIsPresent();
+    actual = Fortran::lower::PreparedActualArgument{hlfir::Entity{logical},
+                                                    isPresent};
+  }
+}
+
 /// Lower calls to intrinsic procedures with actual arguments that have been
 /// pre-lowered but have not yet been prepared according to the interface.
 static std::optional<hlfir::EntityWithAttributes> genHLFIRIntrinsicRefCore(
@@ -2670,6 +2694,10 @@ static std::optional<hlfir::EntityWithAttributes> genHLFIRIntrinsicRefCore(
         callContext.isElementalProcWithArrayArgs()
             ? hlfir::getFortranElementType(*callContext.resultType)
             : *callContext.resultType;
+
+    // TRANSFER reinterprets the storage of its arguments.
+    if (intrinsicName == "transfer")
+      convertI1ActualsToLogical(loweredActuals, callContext);
 
     std::optional<hlfir::EntityWithAttributes> res =
         Fortran::lower::lowerHlfirIntrinsic(builder, loc, intrinsicName,
