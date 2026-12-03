@@ -21,7 +21,6 @@
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/ConvertUTF.h"
-#include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/JSON.h"
 #include "llvm/Support/Path.h"
@@ -278,8 +277,9 @@ SarifDocumentWriter::createPhysicalLocation(const CharSourceRange &R) {
   if (!FE)
     return std::nullopt;
 
-  std::string FileURI = fileNameToURI(getFileName(*FE));
+  const std::string &FileURI = fileNameToURI(getFileName(*FE));
   auto I = CurrentArtifacts.find(FileURI);
+
   if (I == CurrentArtifacts.end()) {
     uint32_t Idx = static_cast<uint32_t>(CurrentArtifacts.size());
     StringRef ParentId;
@@ -457,7 +457,6 @@ void SarifDocumentWriter::createRun(StringRef ShortToolName,
                       {"results", {}},
                       {"artifacts", {}},
                       {"columnKind", "unicodeCodePoints"}};
-
   Runs.emplace_back(std::move(TheRun));
 }
 

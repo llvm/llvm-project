@@ -184,7 +184,7 @@ An overview of all the command-line options:
     --experimental-custom-checks     - Enable experimental clang-query based
                                        custom checks.
                                        see https://clang.llvm.org/extra/clang-tidy/QueryBasedCustomChecks.html.
-    --experimental-sarif-base-uri=<id>=<path|uri> - Used with --experimental-sarif-export to
+    --experimental-sarif-base-uri=<id=path|uri> - Used with --experimental-sarif-export to
                                        define a SARIF base URI as <id>=<path|uri>.
                                        Paths are converted to file URIs. Values with
                                        '://' are used verbatim. Artifact locations

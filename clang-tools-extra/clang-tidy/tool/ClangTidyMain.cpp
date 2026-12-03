@@ -19,19 +19,16 @@
 #include "../ClangTidyForceLinker.h" // IWYU pragma: keep
 #include "../GlobList.h"
 #include "clang/Tooling/CommonOptionsParser.h"
-#include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringSet.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/InitLLVM.h"
 #include "llvm/Support/JSON.h"
-#include "llvm/Support/Path.h"
 #include "llvm/Support/PluginLoader.h" // IWYU pragma: keep
 #include "llvm/Support/Process.h"
 #include "llvm/Support/Signals.h"
 #include "llvm/Support/TargetSelect.h"
 #include "llvm/Support/WithColor.h"
-#include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/Host.h"
 #include <optional>
 
@@ -332,7 +329,7 @@ Paths are converted to file URIs. Values with
 '://' are used verbatim. Artifact locations
 under a base are written relative to it, all
 others keep their absolute URI. Can be repeated.)"),
-                                          cl::value_desc("name=path"),
+                                          cl::value_desc("id=path|uri"),
                                           cl::cat(ClangTidyCategory));
 
 static cl::opt<bool> Quiet("quiet", desc(R"(
