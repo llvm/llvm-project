@@ -16,6 +16,7 @@
 
 #include <any>
 #include <cassert>
+#include <string>
 
 #include "any_helpers.h"
 #include "test_macros.h"
@@ -90,6 +91,34 @@ void test_move_assign_noexcept() {
     ASSERT_NOEXCEPT(a1 = std::move(a2));
 }
 
+// std::string is commonly trivially relocatable: exercise it.
+const std::string short_string = "abc";
+const std::string long_string(100, 'x');
+
+void test_move_assign_string(const std::string& lhs, const std::string& rhs) {
+  { // into an any holding a string
+    std::any a  = lhs;
+    std::any a2 = rhs;
+    a           = std::move(a2);
+    assertContains<std::string>(a, rhs);
+    LIBCPP_ASSERT(!a2.has_value());
+  }
+  { // into an empty any
+    std::any a;
+    std::any a2 = rhs;
+    a           = std::move(a2);
+    assertContains<std::string>(a, rhs);
+    LIBCPP_ASSERT(!a2.has_value());
+  }
+  { // into an any holding another type
+    std::any a  = 42;
+    std::any a2 = rhs;
+    a           = std::move(a2);
+    assertContains<std::string>(a, rhs);
+    LIBCPP_ASSERT(!a2.has_value());
+  }
+}
+
 int main(int, char**) {
     test_move_assign_noexcept();
     test_move_assign<small1, small2>();
@@ -98,6 +127,10 @@ int main(int, char**) {
     test_move_assign<large, small>();
     test_move_assign_empty<small>();
     test_move_assign_empty<large>();
+    test_move_assign_string(short_string, long_string);
+    test_move_assign_string(long_string, short_string);
+    test_move_assign_string(short_string, short_string);
+    test_move_assign_string(long_string, long_string);
 
-  return 0;
+    return 0;
 }
