@@ -842,23 +842,65 @@ mlir_c_api_cc_library(
     ],
     hdrs = ["include/mlir-c/Dialect/GPU.h"],
     capi_deps = [":CAPIIR"],
-    header_deps = [
-        ":GPUNVVMPassIncGen",
-        ":GPUPassIncGen",
-        ":GPUROCDLPassIncGen",
-        ":GPUSPIRVPassIncGen",
-        ":GPUXeVMPassIncGen",
-    ],
+    header_deps = [":GPUPassIncGen"],
     includes = ["include"],
     deps = [
         ":GPUDialect",
-        ":GPUNVVMTransforms",
-        ":GPUROCDLTransforms",
-        ":GPUSPIRVTransforms",
         ":GPUTransforms",
-        ":GPUXeVMTransforms",
         ":Pass",
         "//llvm:Support",
+    ],
+)
+
+mlir_c_api_cc_library(
+    name = "CAPIGPUNVVMPasses",
+    srcs = ["lib/CAPI/Dialect/GPUNVVMPasses.cpp"],
+    hdrs = ["include/mlir-c/Dialect/GPU/NVVMPasses.h"],
+    capi_deps = [":CAPIIR"],
+    header_deps = [":GPUNVVMPassIncGen"],
+    includes = ["include"],
+    deps = [
+        ":GPUNVVMTransforms",
+        ":Pass",
+    ],
+)
+
+mlir_c_api_cc_library(
+    name = "CAPIGPUROCDLPasses",
+    srcs = ["lib/CAPI/Dialect/GPUROCDLPasses.cpp"],
+    hdrs = ["include/mlir-c/Dialect/GPU/ROCDLPasses.h"],
+    capi_deps = [":CAPIIR"],
+    header_deps = [":GPUROCDLPassIncGen"],
+    includes = ["include"],
+    deps = [
+        ":GPUROCDLTransforms",
+        ":Pass",
+    ],
+)
+
+mlir_c_api_cc_library(
+    name = "CAPIGPUSPIRVPasses",
+    srcs = ["lib/CAPI/Dialect/GPUSPIRVPasses.cpp"],
+    hdrs = ["include/mlir-c/Dialect/GPU/SPIRVPasses.h"],
+    capi_deps = [":CAPIIR"],
+    header_deps = [":GPUSPIRVPassIncGen"],
+    includes = ["include"],
+    deps = [
+        ":GPUSPIRVTransforms",
+        ":Pass",
+    ],
+)
+
+mlir_c_api_cc_library(
+    name = "CAPIGPUXeVMPasses",
+    srcs = ["lib/CAPI/Dialect/GPUXeVMPasses.cpp"],
+    hdrs = ["include/mlir-c/Dialect/GPU/XeVMPasses.h"],
+    capi_deps = [":CAPIIR"],
+    header_deps = [":GPUXeVMPassIncGen"],
+    includes = ["include"],
+    deps = [
+        ":GPUXeVMTransforms",
+        ":Pass",
     ],
 )
 
@@ -7117,19 +7159,24 @@ cc_library(
 cc_library(
     name = "ROCDLDialect",
     srcs = [
+        "lib/Dialect/LLVMIR/IR/ROCDLBufferOps.cpp",
+        "lib/Dialect/LLVMIR/IR/ROCDLConvertOps.cpp",
+        "lib/Dialect/LLVMIR/IR/ROCDLDeprecatedOps.cpp",
         "lib/Dialect/LLVMIR/IR/ROCDLDialect.cpp",
+        "lib/Dialect/LLVMIR/IR/ROCDLDotOps.cpp",
+        "lib/Dialect/LLVMIR/IR/ROCDLIndexOps.cpp",
+        "lib/Dialect/LLVMIR/IR/ROCDLLDSDMAOps.cpp",
+        "lib/Dialect/LLVMIR/IR/ROCDLLaneOps.cpp",
+        "lib/Dialect/LLVMIR/IR/ROCDLMathOps.cpp",
+        "lib/Dialect/LLVMIR/IR/ROCDLMemoryOps.cpp",
+        "lib/Dialect/LLVMIR/IR/ROCDLMfmaOps.cpp",
         "lib/Dialect/LLVMIR/IR/ROCDLOps.h",
+        "lib/Dialect/LLVMIR/IR/ROCDLSchedOps.cpp",
+        "lib/Dialect/LLVMIR/IR/ROCDLSyncOps.cpp",
         "lib/Dialect/LLVMIR/IR/ROCDLTargetInfo.cpp",
-    ] + gentbl_sharded_op_defs(
-        name = "ROCDLOps_sharded_defs",
-        shard_count = 8,
-        source_file = "lib/Dialect/LLVMIR/IR/ROCDLOps.cpp",
-    ),
-    hdrs = [
-        "include/mlir/Dialect/LLVMIR/ROCDLDialect.h",
-        "include/mlir/Dialect/LLVMIR/ROCDLDialectDecl.h",
-        "include/mlir/Dialect/LLVMIR/ROCDLTargetInfo.h",
+        "lib/Dialect/LLVMIR/IR/ROCDLWmmaOps.cpp",
     ],
+    hdrs = glob(["include/mlir/Dialect/LLVMIR/ROCDL*.h"]),
     includes = [
         "include",
         "lib/Dialect/LLVMIR",
@@ -7206,13 +7253,53 @@ td_library(
 gentbl_cc_library(
     name = "ROCDLOpsIncGen",
     tbl_outs = {
-        "include/mlir/Dialect/LLVMIR/ROCDLOps.h.inc": [
+        "include/mlir/Dialect/LLVMIR/ROCDL" + partition + "Ops.h.inc": [
             "-gen-op-decls",
-            "-op-shard-count=8",
-        ],
-        "include/mlir/Dialect/LLVMIR/ROCDLOps.cpp.inc": [
+            "-op-partition=" + partition,
+        ]
+        for partition in [
+            "Buffer",
+            "Convert",
+            "Deprecated",
+            "Dot",
+            "Index",
+            "LDSDMA",
+            "Lane",
+            "Math",
+            "Memory",
+            "Mfma",
+            "Sched",
+            "Sync",
+            "Wmma",
+        ]
+    } | {
+        "include/mlir/Dialect/LLVMIR/ROCDL" + partition + "Ops.cpp.inc": [
             "-gen-op-defs",
-            "-op-shard-count=8",
+            "-op-partition=" + partition,
+        ]
+        for partition in [
+            "Buffer",
+            "Convert",
+            "Deprecated",
+            "Dot",
+            "Index",
+            "LDSDMA",
+            "Lane",
+            "Math",
+            "Memory",
+            "Mfma",
+            "Sched",
+            "Sync",
+            "Wmma",
+        ]
+    } | {
+        "include/mlir/Dialect/LLVMIR/ROCDLOpsTypes.h.inc": [
+            "-gen-typedef-decls",
+            "-typedefs-dialect=rocdl",
+        ],
+        "include/mlir/Dialect/LLVMIR/ROCDLOpsTypes.cpp.inc": [
+            "-gen-typedef-defs",
+            "-typedefs-dialect=rocdl",
         ],
         "include/mlir/Dialect/LLVMIR/ROCDLOpsDialect.h.inc": [
             "-gen-dialect-decls",
@@ -13158,6 +13245,7 @@ cc_library(
     deps = [
         ":ArithDialect",
         ":ArithUtils",
+        ":ControlFlowDialect",
         ":ConversionPassIncGen",
         ":DialectUtils",
         ":FuncDialect",
@@ -15350,10 +15438,12 @@ cc_binary(
     local_defines = ["MLIR_INCLUDE_TESTS"],
     stamp = 0,
     deps = [
+        ":AllExtensions",
         ":AllPassesAndDialects",
         ":IR",
         ":MlirReduceLib",
         ":RegisterAllDialects",
+        ":RegisterAllExtensions",
         ":RegisterAllPasses",
         "//mlir/test:TestDialect",
     ],

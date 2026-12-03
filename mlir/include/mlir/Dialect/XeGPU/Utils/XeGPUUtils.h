@@ -276,6 +276,9 @@ bool matchUnitDimExpansion(ArrayRef<int64_t> src, ArrayRef<int64_t> dst,
 
 // Checks if dst shape is a non-unit expansion of src shape where each
 // dimension in src is split into one or more consecutive dimensions in dst.
+// splitDimGroups[i] holds the consecutive dst dims that src dim i splits into,
+// so later groups hold higher dims. E.g. src = [6, 4], dst = [2, 3, 2, 2] ->
+// [[0, 1], [2, 3]].
 bool matchSplitDimExpansion(ArrayRef<int64_t> src, ArrayRef<int64_t> dst,
                             SmallVector<SmallVector<int64_t>> &splitDimGroups);
 
