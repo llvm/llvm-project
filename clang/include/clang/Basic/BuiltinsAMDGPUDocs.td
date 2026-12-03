@@ -288,9 +288,9 @@ def DocABIWaveId : Documentation {
   let Category = DocCatAMDGPUABI;
   let Content = [{
 Returns the wave ID of the current wave in the workgroup.
-This has the property that, if you (without masking any lanes) compute the lane
-ID and this wave ID, lane_id + wave_size * wave_id is equal to the flattened form
-of the workitem IDs.
+This has the property that `lane_id + wave_size * wave_id` is equal to the flattened
+form of the lane's flattened workitem ID
+`(threadIdx.x + blockDim.x * (threadIdx.y + blockDim.y * threadIdx.z))`.
 
 Only available on targets that support architected SGPRs (currently gfx12+).
 }];

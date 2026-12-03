@@ -37,7 +37,6 @@
 #include "llvm/IR/IntrinsicsAMDGPU.h"
 #include "llvm/IR/IntrinsicsR600.h"
 #include "llvm/Support/AMDGPUAddrSpace.h"
-#include "llvm/Support/MathExtras.h"
 
 #define DEBUG_TYPE "amdgpu-legalinfo"
 
