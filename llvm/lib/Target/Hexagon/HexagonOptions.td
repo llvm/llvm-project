@@ -115,6 +115,8 @@ defm : BoolField<"hexagon-opt-peephole", "true",
   "Enable Peephole Optimization">;
 defm : BoolField<"hexagon-pnotp", "true",
   "Enable Optimization of PNotP">;
+defm : BoolField<"hexagon-combines-to-regseq", "true",
+  "Replace combines with REG_SEQUENCE">;
 
 // HexagonRegisterInfo.cpp
 defm : ValueField<"hexagon-frame-index-reuse-limit", "unsigned", "~0U",
