@@ -493,7 +493,7 @@ BoUpSLP::TreeEntry *BoUpSLP::newTreeEntry(ArrayRef<Value *> VL,
     transform(ReorderIndices, Last->Scalars.begin(),
               [VL](unsigned Idx) -> Value * {
                 if (Idx >= VL.size())
-                  return UndefValue::get(VL.front()->getType());
+                  return PoisonValue::get(VL.front()->getType());
                 return VL[Idx];
               });
     // The main op of the copyable loads stays in the block of the wide load.
