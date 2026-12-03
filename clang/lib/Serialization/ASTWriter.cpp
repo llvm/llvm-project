@@ -2054,16 +2054,15 @@ void ASTWriter::WriteInputFiles(SourceManager &SourceMgr) {
       if (!Entry.ValidateSizeOnly)
         Timestamp = getTimestampForOutput(Entry.File.getModificationTime());
 
-      RecordData::value_type Record[] = {
-          INPUT_FILE,
-          InputFileOffsets.size(),
-          (uint64_t)Entry.File.getSize(),
-          Timestamp,
-          Entry.BufferOverridden,
-          Entry.IsTransient,
-          Entry.IsTopLevel,
-          Entry.IsModuleMap,
-          NameAsRequested.size()};
+      RecordData::value_type Record[] = {INPUT_FILE,
+                                         InputFileOffsets.size(),
+                                         (uint64_t)Entry.File.getSize(),
+                                         Timestamp,
+                                         Entry.BufferOverridden,
+                                         Entry.IsTransient,
+                                         Entry.IsTopLevel,
+                                         Entry.IsModuleMap,
+                                         NameAsRequested.size()};
 
       Stream.EmitRecordWithBlob(IFAbbrevCode, Record,
                                 (NameAsRequested + Name).str());
