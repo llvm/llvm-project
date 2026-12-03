@@ -40,9 +40,8 @@ TEST_F(LlvmLibcBrkTest, GrowShrinkAndFailure) {
       reinterpret_cast<void *>(reinterpret_cast<uintptr_t>(base) + STEP);
 
   ASSERT_THAT(LIBC_NAMESPACE::brk(grown), Succeeds(0));
-  LIBC_NAMESPACE::cpp::scope_exit restore_brk([&] {
-    LIBC_NAMESPACE::brk(base);
-  });
+  LIBC_NAMESPACE::cpp::scope_exit restore_brk(
+      [&] { LIBC_NAMESPACE::brk(base); });
 
   auto after_grow = LIBC_NAMESPACE::linux_syscalls::brk(nullptr);
   ASSERT_TRUE(after_grow.has_value());
