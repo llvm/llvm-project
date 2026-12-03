@@ -1874,6 +1874,84 @@ TEST_F(ExtractFunctionTest, ExpressionExtractionDefaultArgNotConstexpr) {
                     Not(HasSubstr("constexpr"))));
 }
 
+TEST_F(ExtractFunctionTest, ExpressionExtractionOverloadedOperator) {
+  // A CXXOperatorCallExpr owns none of its own source characters even when
+  // selected whole -- the operator token itself is attributed to its
+  // implicit callee's DeclRefExpr -- so it's Unselected rather than
+  // Complete, the same quirk isUnselectedRootStmtCandidate already works
+  // around for whole-statement extraction.
+  Context = File;
+  EXPECT_THAT(apply(R"cpp(
+    struct S {
+      bool operator==(int) const;
+    };
+    void f(S s) {
+      if ([[s == 1]]) {}
+    })cpp"),
+              AllOf(HasSubstr("bool extracted(const S &s) {\nreturn s == "
+                              "1;\n}"),
+                    HasSubstr("if (extracted(s)) {}")));
+}
+
+TEST_F(ExtractFunctionTest, ExpressionExtractionInlineMemberConstexprInit) {
+  // The extracted sibling is itself a (non-out-of-line) member function;
+  // left non-static, calling it would implicitly use `this`, which isn't
+  // usable in a constant expression even though the body never needs it.
+  Context = File;
+  EXPECT_THAT(apply(R"cpp(
+    struct S {
+       void f() { constexpr int C = [[1 + 1]]; }
+    };)cpp"),
+              AllOf(HasSubstr("static constexpr int extracted() {\nreturn "
+                              "1 + 1;\n}"),
+                    HasSubstr("constexpr int C = extracted();")));
+}
+
+TEST_F(ExtractFunctionTest, ExpressionExtractionConstexprArrayBound) {
+  // A plain array's extent must be a constant expression, same category as
+  // a case label or bit-field width.
+  Context = File;
+  EXPECT_THAT(apply(R"cpp(
+    void f() {
+      int a[ [[1 + 1]] ] = {0};
+    })cpp"),
+              AllOf(HasSubstr("constexpr int extracted() {\nreturn 1 + "
+                              "1;\n}"),
+                    HasSubstr("int a[ extracted() ] = {0};")));
+}
+
+TEST_F(ExtractFunctionTest, ExpressionExtractionConstexprDesignatedInit) {
+  // A DesignatedInitExpr (`{.X = ...}`) sits between the InitListExpr and
+  // the value, and must also propagate a surrounding constexpr variable's
+  // constant-expression requirement down to it.
+  Context = File;
+  ExtraArgs.push_back("-std=c++20");
+  EXPECT_THAT(apply(R"cpp(
+    struct S {
+      int X;
+    };
+    void f() {
+      constexpr S s = { .X = [[1 + 1]] };
+    })cpp"),
+              AllOf(HasSubstr("constexpr int extracted() {\nreturn 1 + "
+                              "1;\n}"),
+                    HasSubstr("constexpr S s = { .X = extracted() };")));
+}
+
+TEST_F(ExtractFunctionTest, ExpressionExtractionRejectBoundMemberFunction) {
+  // The bare `s.f`, without a call, has no nameable type -- it only exists
+  // to be immediately called -- so a function can't return it either.
+  Context = File;
+  EXPECT_THAT(apply(R"cpp(
+    struct S {
+      void f(int);
+    };
+    void f(S &s) {
+      [[s.f]](1);
+    })cpp"),
+              StartsWith("unavailable"));
+}
+
 } // namespace
 } // namespace clangd
 } // namespace clang

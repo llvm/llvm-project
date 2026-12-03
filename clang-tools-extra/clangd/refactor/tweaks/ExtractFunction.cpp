@@ -186,13 +186,6 @@ bool isConditionClause(const Stmt *Parent, const Stmt *Child) {
 //
 // Deliberately not exhaustive. Known gaps, left alone for concrete
 // reasons rather than just unlisted:
-// - Array bounds in declarators: would be redundant to handle here.
-//   SelectionTree::commonAncestor() never offers the bound expression
-//   as a candidate to begin with, because Selection.cpp's token-claiming
-//   for ArrayTypeLoc claims the whole bracketed span (including the
-//   bound expression's own tokens) for itself, making the TypeLoc --
-//   not an Expr -- the first node commonAncestor() stops its descent
-//   at. Extraction from that slot is already unavailable as a result.
 // - Attribute arguments (e.g. GNU __attribute__((aligned(N)))) and
 //   builtin-call arguments (e.g. __builtin_assume_aligned's alignment):
 //   each has its own ad hoc SelectionTree shape to verify per attribute
@@ -210,9 +203,9 @@ bool propagatesConstantRequirement(const Expr *Parent) {
   return isa<ParenExpr>(Parent) || isa<UnaryOperator>(Parent) ||
          isa<BinaryOperator>(Parent) ||
          isa<AbstractConditionalOperator>(Parent) || isa<CastExpr>(Parent) ||
-         isa<InitListExpr>(Parent) || isa<MemberExpr>(Parent) ||
-         isa<ArraySubscriptExpr>(Parent) || isa<CallExpr>(Parent) ||
-         isa<CXXConstructExpr>(Parent);
+         isa<InitListExpr>(Parent) || isa<DesignatedInitExpr>(Parent) ||
+         isa<MemberExpr>(Parent) || isa<ArraySubscriptExpr>(Parent) ||
+         isa<CallExpr>(Parent) || isa<CXXConstructExpr>(Parent);
 }
 
 bool isConstantExpressionContext(const Node *N) {
@@ -258,6 +251,12 @@ bool isConstantExpressionContext(const Node *N) {
     // ParmVarDecl itself as its parent, not the enclosing
     // FunctionProtoTypeLoc).
     if (Parent->ASTNode.get<FunctionProtoTypeLoc>())
+      return true;
+    // A plain array's extent (e.g. `int a[N]`) must itself be a constant
+    // expression. Deliberately not VariableArrayTypeLoc: a VLA's bound is
+    // the one array extent that's required to be a run-time value, not a
+    // constant one.
+    if (Parent->ASTNode.get<ConstantArrayTypeLoc>())
       return true;
     // `if consteval`/`if !consteval` (isConsteval()) needs no check here:
     // unlike `if constexpr`, it takes no parenthesized condition at all
@@ -307,6 +306,13 @@ bool eligibleForExpressionExtraction(const Expr *E) {
   // lvalue either.
   if (E->getType()->isArrayType())
     return false;
+
+  // A bound member function (e.g. the bare `s.f` in `s.f(1)`, selected
+  // without the call) has no nameable type at all -- it only exists to be
+  // immediately called. A function can't return it either way.
+  if (const auto *BT = E->getType()->getAs<BuiltinType>())
+    if (BT->getKind() == BuiltinType::BoundMember)
+      return false;
 
   // A plain reference to a name (e.g. a variable, or an enum constant,
   // which -- unlike a variable -- is a prvalue and so isn't otherwise
@@ -772,8 +778,18 @@ findExpressionExtractionZone(const Node *CommonAnc, const SourceManager &SM,
   // no selected characters of their own, so the common ancestor can land
   // on one of these instead of the expression the user actually selected.
   const Node &Target = CommonAnc->ignoreImplicit();
-  if (Target.Selected != SelectionTree::Complete)
+  // A CXXOperatorCallExpr (e.g. `a == b`) owns none of its own source
+  // characters even when selected whole: the operator token itself is
+  // attributed to its implicit callee's DeclRefExpr, not to the call
+  // expression, so every character ends up claimed by a child and the
+  // call itself is Unselected rather than Complete -- the same quirk
+  // isUnselectedRootStmtCandidate already works around for whole-statement
+  // extraction.
+  if (Target.Selected != SelectionTree::Complete &&
+      !(Target.Selected == SelectionTree::Unselected &&
+        isUnselectedRootStmtCandidate(&Target))) {
     return std::nullopt;
+  }
   const Expr *E = Target.ASTNode.get<Expr>();
   if (!E || !eligibleForExpressionExtraction(E))
     return std::nullopt;
@@ -1759,8 +1775,18 @@ llvm::Expected<NewFunction> getExtractedFunction(ExtractionZone &ExtZone,
       ExtZone.EnclosingFunction->getCanonicalDecl()->getStorageClass() ==
       SC_Static;
   if (const auto *Method =
-          llvm::dyn_cast<CXXMethodDecl>(ExtZone.EnclosingFunction))
+          llvm::dyn_cast<CXXMethodDecl>(ExtZone.EnclosingFunction)) {
     captureMethodInfo(ExtractedFunc, Method);
+    // A non-static member function's implicit `this` can't be used in a
+    // constant expression, so calling one from a constant-expression
+    // context (e.g. a case label) wouldn't compile. Force the extracted
+    // function static instead: safe here because a constant-expression
+    // -required expression can't have referenced `this` or any non-static
+    // member to begin with, for that same reason, in the original
+    // (already-compiling) code.
+    if (ExtZone.RequiresConstexpr)
+      ExtractedFunc.Static = true;
+  }
 
   if (ExtZone.EnclosingFunction->isOutOfLine()) {
     // FIXME: Put the extracted method in a private section if it's a class or
