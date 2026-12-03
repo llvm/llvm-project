@@ -405,9 +405,12 @@ def fir_FortranObjectStoreOpInterface
     which is two dereferences of its address, or a descriptor
     that the operation builds for memory that it allocates, even
     if its bounds come from an operand. `fir::getDataSource` gives the source
-    of the data of a Fortran entity. A location names the operand that
+    of the data     of a Fortran entity. A location names the operand that
     identifies the memory receiving the bits, e.g. the address of
     `fir.store` or the variable on the left-hand side of `hlfir.assign`.
+    A value that the operation keeps in a resource that no pointer can
+    address, e.g. the state of a runtime, goes to a location that names no
+    operand.
   }];
   let cppNamespace = "::fir";
 

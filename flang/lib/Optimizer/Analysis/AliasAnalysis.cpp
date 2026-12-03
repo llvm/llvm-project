@@ -1809,16 +1809,6 @@ static bool isLoadFrom(mlir::Operation *op, mlir::Value address) {
          });
 }
 
-/// Whether \p op reads, writes or frees the memory at \p address.
-static bool accessesMemoryThrough(mlir::Operation *op, mlir::Value address) {
-  auto memEffects = mlir::dyn_cast<mlir::MemoryEffectOpInterface>(op);
-  if (!memEffects)
-    return false;
-  llvm::SmallVector<mlir::MemoryEffects::EffectInstance> effects;
-  memEffects.getEffectsOnValue(address, effects);
-  return !effects.empty();
-}
-
 AliasAnalysis::AllocationPublication
 AliasAnalysis::getAllocationPublication(mlir::OpResult allocation) {
   if (sourceCacheEnabled) {
@@ -1839,6 +1829,30 @@ AliasAnalysis::getAllocationPublication(mlir::OpResult allocation) {
   auto carry = [&](mlir::Value value) {
     if (visited.insert(value).second)
       worklist.push_back(value);
+  };
+  // Record where the owner of use stores the address that use holds. Other
+  // stored values, e.g. the contents of the memory at the address, do not
+  // hold the address. A descriptor holding the address may be stored into
+  // memory of the descriptor type, which is then a descriptor of the
+  // allocation.
+  auto recordStores = [&](fir::FortranObjectStoreOpInterface store,
+                          mlir::OpOperand &use) {
+    llvm::SmallVector<fir::StoredValue> storedValues;
+    store.getStoredValues(storedValues);
+    for (const fir::StoredValue &stored : storedValues) {
+      if (stored.source.kind != fir::StoredSourceKind::Operand ||
+          stored.source.operand != &use)
+        continue;
+      mlir::OpOperand *destination = stored.locations.size() == 1
+                                         ? stored.locations.front().destination
+                                         : nullptr;
+      if (destination && mlir::isa<fir::BaseBoxType>(use.get().getType()) &&
+          mlir::isa_and_nonnull<fir::BaseBoxType>(
+              fir::dyn_cast_ptrEleTy(destination->get().getType())))
+        descriptors.insert(destination->get());
+      else
+        escapes = true;
+    }
   };
   // A declaration without a dummy_scope makes the allocation a variable,
   // whose accesses follow the rules for its attributes. So does the
@@ -1871,77 +1885,107 @@ AliasAnalysis::getAllocationPublication(mlir::OpResult allocation) {
     if (it != mapping.end())
       llvm::for_each(it->second, carry);
   };
+  // Carry the address that use holds to the values that the owner of use
+  // passes it on to, as described by the interfaces that the owner
+  // implements. Return whether it implements any of them.
+  auto forward = [&](mlir::OpOperand &use) {
+    mlir::Operation *user = use.getOwner();
+    mlir::Value value = use.get();
+    bool described = false;
+    if (auto view = mlir::dyn_cast<fir::FortranObjectViewOpInterface>(user)) {
+      // The other operands of a view, e.g. its shape, do not take part in
+      // its address.
+      described = true;
+      for (mlir::OpResult result : user->getResults())
+        if (view.getViewSource(result) == value)
+          carry(result);
+    }
+    // The results of a load are read from the allocation.
+    if (isLoadFrom(user, value))
+      described = true;
+    if (auto select = mlir::dyn_cast<mlir::SelectLikeOpInterface>(user)) {
+      described = true;
+      if (select.getTrueValue() == value || select.getFalseValue() == value)
+        llvm::for_each(user->getResults(), carry);
+    }
+    if (auto branch = mlir::dyn_cast<mlir::BranchOpInterface>(user)) {
+      described = true;
+      if (std::optional<mlir::BlockArgument> arg =
+              branch.getSuccessorBlockArgument(use.getOperandNumber()))
+        carry(*arg);
+    }
+    if (auto terminator =
+            mlir::dyn_cast<mlir::RegionBranchTerminatorOpInterface>(user)) {
+      described = true;
+      if (auto parent = mlir::dyn_cast<mlir::RegionBranchOpInterface>(
+              user->getParentOp())) {
+        forwardSuccessorOperand(parent, mlir::RegionBranchPoint(terminator),
+                                use);
+      } else {
+        // E.g. func.return passes the address to the caller.
+        escapes = true;
+      }
+    }
+    if (auto regionBranch =
+            mlir::dyn_cast<mlir::RegionBranchOpInterface>(user)) {
+      described = true;
+      forwardSuccessorOperand(regionBranch, mlir::RegionBranchPoint::parent(),
+                              use);
+    }
+    if (mlir::BlockArgument arg = mlir::acc::getACCBlockArgForOperand(use)) {
+      described = true;
+      carry(arg);
+    }
+    return described;
+  };
   bool declared = false;
   while (!worklist.empty() && !declared) {
     mlir::Value value = worklist.pop_back_val();
+    bool isExpr = mlir::isa<hlfir::ExprType>(value.getType());
     for (mlir::OpOperand &use : value.getUses()) {
       mlir::Operation *user = use.getOwner();
       if (declaresAllocation(user, value)) {
         declared = true;
         break;
       }
-      if (auto view = mlir::dyn_cast<fir::FortranObjectViewOpInterface>(user)) {
-        // The other operands of a view, e.g. its shape, do not take part in
-        // its address.
-        for (mlir::OpResult result : user->getResults())
-          if (view.getViewSource(result) == value)
-            carry(result);
-      } else if (isLoadFrom(user, value)) {
-        // The results are read from the allocation.
-      } else if (auto store = mlir::dyn_cast<fir::StoreOp>(user)) {
-        if (store.getValue() == value) {
-          if (mlir::isa<fir::BaseBoxType>(value.getType()))
-            descriptors.insert(store.getMemref());
-          else
-            escapes = true;
-        }
-      } else if (auto select =
-                     mlir::dyn_cast<mlir::SelectLikeOpInterface>(user)) {
-        if (select.getTrueValue() == value || select.getFalseValue() == value)
-          for (mlir::Value result : user->getResults())
-            carry(result);
-      } else if (auto branch = mlir::dyn_cast<mlir::BranchOpInterface>(user)) {
-        if (std::optional<mlir::BlockArgument> arg =
-                branch.getSuccessorBlockArgument(use.getOperandNumber()))
-          carry(*arg);
-      } else if (auto terminator =
-                     mlir::dyn_cast<mlir::RegionBranchTerminatorOpInterface>(
-                         user)) {
-        if (auto parent = mlir::dyn_cast<mlir::RegionBranchOpInterface>(
-                user->getParentOp())) {
-          forwardSuccessorOperand(parent, mlir::RegionBranchPoint(terminator),
-                                  use);
-        } else {
-          // E.g. func.return passes the address to the caller.
-          escapes = true;
-        }
-      } else if (auto regionBranch =
-                     mlir::dyn_cast<mlir::RegionBranchOpInterface>(user)) {
-        forwardSuccessorOperand(regionBranch, mlir::RegionBranchPoint::parent(),
-                                use);
-      } else if (mlir::BlockArgument arg =
-                     mlir::acc::getACCBlockArgForOperand(use)) {
-        carry(arg);
-      } else if (mlir::isa<hlfir::ExprType>(value.getType())) {
-        // An expression has no address. An operation that uses it may give
-        // its storage an address only in a variable that it returns, e.g.
-        // hlfir.associate, or pass the storage on in another expression.
-        for (mlir::Value result : user->getResults())
-          if (mlir::isa<hlfir::ExprType>(result.getType()) ||
-              hlfir::isFortranVariableType(result.getType()))
-            carry(result);
-      } else if (mlir::isa<mlir::CallOpInterface>(user)) {
+      // An operation may implement several of the interfaces below, so the
+      // walk combines what each of them describes: first where the operation
+      // stores the address, then which values it passes the address on to.
+      bool isCall = mlir::isa<mlir::CallOpInterface>(user);
+      if (isExpr) {
+        // The value of an expression is the contents of its storage, which
+        // has no address.
+      } else if (auto store =
+                     mlir::dyn_cast<fir::FortranObjectStoreOpInterface>(user)) {
+        recordStores(store, use);
+      } else if (isCall) {
         // After a call, no pointer remains associated with an actual
         // argument that is not a TARGET. An allocation can be a TARGET only
         // as the data of a TARGET or POINTER variable, and then its source
         // has the attribute of that variable.
+      } else if (mlir::mightHaveEffect<mlir::MemoryEffects::Write>(user)) {
+        // The operation may store any of its operands, even into a resource
+        // that no pointer can address: such a resource may keep the address
+        // for a later operation to read back, e.g. the OpenACC runtime keeps
+        // the host address of the data present on the device. Only the
+        // effects of the operation itself count: the walk visits each nested
+        // operation that uses the address on its own.
+        escapes = true;
+        continue;
+      }
+      if (forward(use) || isCall)
+        continue;
+      if (isExpr) {
+        // An operation that uses an expression may give its storage an
+        // address only in a variable that it returns, e.g. hlfir.associate,
+        // or pass the storage on in another expression.
+        for (mlir::Value result : user->getResults())
+          if (mlir::isa<hlfir::ExprType>(result.getType()) ||
+              hlfir::isFortranVariableType(result.getType()))
+            carry(result);
       } else if (user->getNumRegions() == 0 &&
-                 !user->hasTrait<mlir::OpTrait::IsTerminator>() &&
-                 (accessesMemoryThrough(user, value) ||
-                  !mlir::mightHaveEffect<mlir::MemoryEffects::Write>(user))) {
-        // The operation does not store the address: it does not write
-        // memory, or it uses the address to access memory. It may still pass
-        // the address on through its results.
+                 !user->hasTrait<mlir::OpTrait::IsTerminator>()) {
+        // The operation may pass the address on through its results.
         llvm::for_each(user->getResults(), carry);
       } else {
         escapes = true;
