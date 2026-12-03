@@ -58,6 +58,11 @@ TEST(XMLParserTest, CharacterData) {
                        llvm::HasValue("<r>\xC3\xA9</r>"));
 }
 
+TEST(XMLParserTest, LineEndings) {
+  EXPECT_THAT_EXPECTED(ParseToString("<r>a\r\nb\r\n\r\nc\r\rd\n\ne\r</r>\r\n"),
+                       llvm::HasValue("<r>a\nb\n\nc\n\nd\n\ne\n</r>"));
+}
+
 TEST(XMLParserTest, CharactersAreConcatenated) {
   class Collector : public Handler {
   public:

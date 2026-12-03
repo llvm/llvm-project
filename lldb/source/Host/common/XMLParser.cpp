@@ -166,6 +166,7 @@ uint32_t Parser::PeekCodePoint(unsigned &length) const {
 }
 
 llvm::Error Parser::Decode(llvm::StringRef input) {
+  // Skip the UTF-8 byte order mark.
   input.consume_front("\xEF\xBB\xBF");
   m_text = input;
 
@@ -187,16 +188,20 @@ llvm::Error Parser::Decode(llvm::StringRef input) {
   }
   m_pos = 0;
 
+  // Normalize line endings (XML 1.0 section 2.11): translate each "\r\n" pair
+  // and each "\r" that isn't followed by "\n" into a single "\n". Other
+  // sequences of line breaks are preserved, e.g. "\r\r" becomes "\n\n".
   if (has_cr) {
     m_storage.reserve(input.size());
-    for (size_t i = 0; i < input.size(); ++i) {
-      if (input[i] != '\r') {
-        m_storage.push_back(input[i]);
-        continue;
-      }
+    llvm::StringRef rest = input;
+    while (true) {
+      size_t cr = rest.find('\r');
+      m_storage.append(rest.take_front(cr));
+      if (cr == llvm::StringRef::npos)
+        break;
       m_storage.push_back('\n');
-      if (i + 1 < input.size() && input[i + 1] == '\n')
-        ++i;
+      rest = rest.drop_front(cr + 1);
+      rest.consume_front("\n");
     }
     m_text = m_storage;
   }
