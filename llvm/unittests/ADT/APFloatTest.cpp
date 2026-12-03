@@ -11272,6 +11272,8 @@ TEST(APFloatTest, hasSignBitInMSB) {
   EXPECT_FALSE(APFloat::hasSignBitInMSB(APFloat::Float8E5M3FNU()));
 }
 
+// The expected layout of every built-in format except the two PPC
+// double-double ones.
 TEST(APFloatTest, BitLayout) {
   struct {
     const fltSemantics &Sem;
@@ -11333,6 +11335,17 @@ TEST(APFloatTest, BitLayoutMatchesBitcast) {
     }
   }
 }
+
+#ifdef GTEST_HAS_DEATH_TEST
+#ifndef NDEBUG
+TEST(APFloatTest, BitLayoutPPCDoubleDoubleDeath) {
+  EXPECT_DEATH(fltBitLayout::get(APFloat::PPCDoubleDouble()),
+               "PPC double-double has no IEEE-style bit layout");
+  EXPECT_DEATH(fltBitLayout::get(APFloat::PPCDoubleDoubleLegacy()),
+               "PPC double-double has no IEEE-style bit layout");
+}
+#endif
+#endif
 
 TEST(APFloatTest, FrexpQuietSNaN) {
   APFloat SNaN = APFloat::getSNaN(APFloat::PPCDoubleDouble());

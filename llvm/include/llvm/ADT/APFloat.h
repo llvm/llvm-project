@@ -1123,9 +1123,13 @@ struct fltBitLayout {
     return (uint64_t{1} << ExponentBits) - 1;
   }
 
-  /// Sem must use the IEEE-style encoding: not the PPC double-double
-  /// semantics, nor user-provided bit conversions with a different layout.
+  /// Sem must use the IEEE-style encoding: not PPCDoubleDouble or
+  /// PPCDoubleDoubleLegacy, nor user-provided bit conversions with a
+  /// different layout.
   static constexpr fltBitLayout get(const fltSemantics &Sem) {
+    assert(&Sem != &APFloatBase::PPCDoubleDouble() &&
+           &Sem != &APFloatBase::PPCDoubleDoubleLegacy() &&
+           "PPC double-double has no IEEE-style bit layout");
     unsigned TrailingSignificandBits =
         Sem.precision - 1 + Sem.hasExplicitIntegerBit;
     unsigned SignBits = Sem.hasSignedRepr ? 1 : 0;
