@@ -51,22 +51,6 @@ function (check_fortran_builtins_available)
 endfunction ()
 
 
-# This function is being redefined further below. If it is still called it
-# means a component tried to build a Fortran module but the checks between
-# here and there do not consider do not consider the Fortran toolchain to work.
-function (flang_module_target tgtname)
-  message(FATAL_ERROR 
-   "Building ${tgtname} requires Fortran support, but is disabled\n"
-   "Possible reasons:\n"
-   " * An option that requires Fortran support is explicitly enabled such as LIBOMP_FORTRAN_MODULES=ON or FLANG_RT_FORTRAN_MODULES=ON\n"
-   " * A Fortran compiler has not been made available using CMAKE_Fortran_COMPILER=<path>/flang\n"
-   " * In the initial CMake run Fortran has been found non-working which sets RUNTIMES_FORTRAN_MODULE=OFF\n"
-   " * RUNTIMES_FORTRAN_MODULE=OFF has been set explicitly\n"
-   "Check previous messages"
-  )
-endfunction ()
-
-
 set(RUNTIMES_ENABLE_FORTRAN OFF)
 
 # Targets compiling Fortran sources can depend on this target to ensure toolchain
@@ -75,7 +59,51 @@ add_library(fortran-compile-options INTERFACE)
 add_library(fortran-compile-depends INTERFACE)
 target_link_libraries(fortran-compile-depends INTERFACE fortran-compile-options)
 
-if (NOT CMAKE_Fortran_COMPILER)
+if (CMAKE_Fortran_COMPILER)
+  include(CheckLanguage)
+  check_language(Fortran)
+  if (CMAKE_Fortran_COMPILER)
+    enable_language(Fortran)
+    include(CheckFortranSourceCompiles)
+
+    if (CMAKE_Fortran_COMPILER_ID MATCHES "LLVM")
+      target_compile_options(fortran-compile-options INTERFACE
+        # Flang bug workaround: Reformatting of cooked token buffer causes
+        # identifier to be split between lines
+        "$<$<COMPILE_LANGUAGE:Fortran>:SHELL:-Xflang;SHELL:-fno-reformat>"
+      )
+    endif ()
+
+    if (CMAKE_Fortran_COMPILER_ID STREQUAL "LLVMFlang" AND "flang-rt" IN_LIST LLVM_ENABLE_RUNTIMES)
+      # In a bootstrapping build (or any runtimes-build that includes flang-rt),
+      # the intrinsic modules are not built yet. Targets can depend on
+      # flang-rt-mod to ensure that flang-rt's modules are built first.
+      target_link_libraries(fortran-compile-depends INTERFACE flang-rt-mod flang-rt-mod.barrier)
+      set(RUNTIMES_ENABLE_FORTRAN ON)
+      message(STATUS "Fortran support enabled using just-built Flang-RT builtin modules")
+    elseif (LLVM_TREE_AVAILABLE)
+      # Bootstrapping build without flang-rt: CMAKE_Fortran_COMPILER is
+      # necessarily Flang, but must avoid compiler introspection such as
+      # check_fortran_builtins_available() below. Because flang-rt is needed for
+      # building other Fortran code, disable Fortran.
+      message(STATUS "Fortran support disabled: bootstrapping build without LLVM_ENABLE_RUNTIMES=flang-rt")
+    else ()
+      # Check whether building modules works, avoid causing the entire build to
+      # fail because of Fortran. The primary situation we want to support here
+      # is Flang, or its intrinsic modules were built separately in a
+      # non-bootstrapping build.
+      check_fortran_builtins_available()
+      if (HAVE_FORTRAN_INTRINSIC_MODS)
+        set(RUNTIMES_ENABLE_FORTRAN ON)
+        message(STATUS "Fortran support enabled using compiler's own modules")
+      else ()
+        message(STATUS "Fortran support disabled: Not passing smoke check")
+      endif ()
+    endif ()
+  else ()
+    message(STATUS "Fortran support disabled: not enabled in CMake; Use CMAKE_Fortran_COMPILER_WORKS=yes if the issues is missing builtin modules")
+  endif ()
+else ()
   # Do not enable Fortran support unless a Fortran compiler is passed, i.e.
   # compilation of Fortran is explicitly intended.
   # The automatically detected C/C++ and Fortran compiler may not play together.
@@ -85,52 +113,29 @@ if (NOT CMAKE_Fortran_COMPILER)
   # which is supported by lld, but the flag is not accepted by ld.bfd used by
   # gfortran's driver.
   message(STATUS "Fortran support disabled: CMAKE_Fortran_COMPILER is not set")
-  return ()
 endif ()
 
 
-include(CheckLanguage)
-check_language(Fortran)
-if (CMAKE_Fortran_COMPILER)
-  enable_language(Fortran)
-  include(CheckFortranSourceCompiles)
+if (NOT RUNTIMES_ENABLE_FORTRAN)
+  # Meaningless default values in case they are still used
+  extend_path(RUNTIMES_OUTPUT_RESOURCE_MOD_DIR "${CMAKE_CURRENT_BINARY_DIR}" "finclude-${CMAKE_Fortran_COMPILER_ID}")
+  set(RUNTIMES_INSTALL_RESOURCE_MOD_PATH "")
 
-  if (CMAKE_Fortran_COMPILER_ID MATCHES "LLVM")
-    target_compile_options(fortran-compile-options INTERFACE
-      # Flang bug workaround: Reformatting of cooked token buffer causes
-      # identifier to be split between lines
-      "$<$<COMPILE_LANGUAGE:Fortran>:SHELL:-Xflang;SHELL:-fno-reformat>"
+  # Substitute for the function is being redefined further below.
+  # If it is still called it means that the caller did not check
+  # RUNTIMES_ENABLE_FORTRAN beforehand. Just emit an error n this case.
+  function (flang_module_target tgtname)
+    message(FATAL_ERROR
+      "Building ${tgtname} requires Fortran support, but is disabled\n"
+      " Possible reasons:\n"
+      " * A Fortran compiler has not been made available using e.g. CMAKE_Fortran_COMPILER=<path>/flang\n"
+      " * CMake considers CMAKE_Fortran_COMPILER to not work\n"
+      " * An option that requires Fortran support is explicitly enabled such as LIBOMP_FORTRAN_MODULES=ON or FLANG_RT_FORTRAN_MODULES=ON\n"
+      "Check previous messages"
     )
-  endif ()
+  endfunction ()
 
-  if (CMAKE_Fortran_COMPILER_ID STREQUAL "LLVMFlang" AND "flang-rt" IN_LIST LLVM_ENABLE_RUNTIMES)
-    # In a bootstrapping build (or any runtimes-build that includes flang-rt),
-    # the intrinsic modules are not built yet. Targets can depend on
-    # flang-rt-mod to ensure that flang-rt's modules are built first.
-    target_link_libraries(fortran-compile-depends INTERFACE flang-rt-mod flang-rt-mod.barrier)
-    set(RUNTIMES_ENABLE_FORTRAN ON)
-    message(STATUS "Fortran support enabled using just-built Flang-RT builtin modules")
-  elseif (LLVM_TREE_AVAILABLE)
-    # Bootstrapping build without flang-rt: CMAKE_Fortran_COMPILER is
-    # necessarily Flang, but must avoid compiler introspection such as
-    # check_fortran_builtins_available() below. Because flang-rt is needed for
-    # building other Fortran code, disable Fortran.
-    message(STATUS "Fortran support disabled: bootstrapping build without LLVM_ENABLE_RUNTIMES=flang-rt")
-  else ()
-    # Check whether building modules works, avoid causing the entire build to
-    # fail because of Fortran. The primary situation we want to support here
-    # is Flang, or its intrinsic modules were built separately in a
-    # non-bootstrapping build.
-    check_fortran_builtins_available()
-    if (HAVE_FORTRAN_INTRINSIC_MODS)
-      set(RUNTIMES_ENABLE_FORTRAN ON)
-      message(STATUS "Fortran support enabled using compiler's own modules")
-    else ()
-      message(STATUS "Fortran support disabled: Not passing smoke check")
-    endif ()
-  endif ()
-else ()
-  message(STATUS "Fortran support disabled: not enabled in CMake; Use CMAKE_Fortran_COMPILER_WORKS=yes if the issues is missing builtin modules")
+  return ()
 endif ()
 
 
