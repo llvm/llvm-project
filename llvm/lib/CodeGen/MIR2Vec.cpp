@@ -756,7 +756,8 @@ bool MIR2VecPrinterLegacyPass::runOnMachineFunction(MachineFunction &MF) {
   auto &Analysis = getAnalysis<MIR2VecVocabLegacyAnalysis>();
   auto VocabOrErr =
       Analysis.getMIR2VecVocabulary(*MF.getFunction().getParent());
-  assert(VocabOrErr && "Failed to get MIR2Vec vocabulary");
+  if (!VocabOrErr)
+    reportFatalUsageError(VocabOrErr.takeError());
   printEmbeddings(MF, *VocabOrErr, OS);
   return false;
 }
