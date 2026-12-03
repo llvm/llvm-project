@@ -642,10 +642,16 @@ static bool isKnownNoWrap(Instruction::BinaryOps Opcode, Value *Op0, Value *Op1,
     if (!Signed)
       return Info.doesHold(CmpInst::ICMP_UGE, Op0, Op1);
 
-    // Op0 - Op1 does not wrap signed if 0 <=s Op1 <=s Op0.
-    if (Info.isKnownNonNegative(Op1) &&
-        Info.doesHold(CmpInst::ICMP_SGE, Op0, Op1))
-      return true;
+    if (auto Op1Sign = Info.getKnownSign(Op1, /*StrictlyNegative=*/false)) {
+      // Op0 - Op1 does not wrap signed if 0 <=s Op1 <=s Op0.
+      if (!*Op1Sign && Info.doesHold(CmpInst::ICMP_SGE, Op0, Op1))
+        return true;
+
+      // A signed sub of operands with the same sign cannot wrap. Only Op0 must
+      // be strictly negative, as 0 - INT_MIN wraps but INT_MIN - 0 does not.
+      if (Info.getKnownSign(Op0, /*StrictlyNegative=*/true) == Op1Sign)
+        return true;
+    }
   }
 
   if (!Signed && (NoWrapFlags & OBO::NoSignedWrap) &&
@@ -1229,11 +1235,13 @@ std::optional<bool> ConstraintInfo::getKnownSign(Value *V,
   KnownBits Known = computeKnownBits(V, DL);
   if (Known.isNonNegative())
     return false;
-  if (StrictlyNegative ? Known.isNegative() : Known.isNonPositive())
+  if (Known.isNegative())
     return true;
   Constant *Zero = ConstantInt::get(V->getType(), 0);
   if (doesHold(CmpInst::ICMP_SGE, V, Zero))
     return false;
+  if (!StrictlyNegative && Known.isNonPositive())
+    return true;
   auto NegativePred = StrictlyNegative ? CmpInst::ICMP_SLT : CmpInst::ICMP_SLE;
   if (doesHold(NegativePred, V, Zero))
     return true;

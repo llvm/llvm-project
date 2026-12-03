@@ -138,10 +138,7 @@ TripletResult MIR2VecTool::generateTriplets(const Module &M) const {
       continue;
     }
 
-    TripletResult FuncResult = generateTriplets(*MF);
-    Result.MaxRelation = std::max(Result.MaxRelation, FuncResult.MaxRelation);
-    Result.Triplets.insert(Result.Triplets.end(), FuncResult.Triplets.begin(),
-                           FuncResult.Triplets.end());
+    Result.append(generateTriplets(*MF));
   }
 
   return Result;
@@ -149,10 +146,7 @@ TripletResult MIR2VecTool::generateTriplets(const Module &M) const {
 
 void MIR2VecTool::writeTripletsToStream(const Module &M,
                                         raw_ostream &OS) const {
-  auto Result = generateTriplets(M);
-  OS << "MAX_RELATION=" << Result.MaxRelation << '\n';
-  for (const auto &T : Result.Triplets)
-    OS << T.Head << '\t' << T.Tail << '\t' << T.Relation << '\n';
+  writeTriplets(generateTriplets(M), OS);
 }
 
 EntityList MIR2VecTool::collectEntityMappings() const {
@@ -171,13 +165,7 @@ EntityList MIR2VecTool::collectEntityMappings() const {
 }
 
 void MIR2VecTool::writeEntitiesToStream(raw_ostream &OS) const {
-  auto Entities = collectEntityMappings();
-  if (Entities.empty())
-    return;
-
-  OS << Entities.size() << "\n";
-  for (unsigned EntityID = 0; EntityID < Entities.size(); ++EntityID)
-    OS << Entities[EntityID] << '\t' << EntityID << '\n';
+  writeEntities(collectEntityMappings(), OS);
 }
 
 void MIR2VecTool::writeEmbeddingsToStream(const Module &M, raw_ostream &OS,
