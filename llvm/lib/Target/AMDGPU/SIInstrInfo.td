@@ -59,6 +59,16 @@ def GFX10Gen         : GFXGen<isGFX10Only, "GFX10", "_gfx10", SIEncodingFamily.G
 // modifier behavior with dx10_enable.
 def AMDGPUclamp : SDNode<"AMDGPUISD::CLAMP", SDTFPUnaryOp>;
 
+// VGPR address space (13) load/store indexed by (byte offset >> 2).
+def SDTRegIdxLoad : SDTypeProfile<1, 1,
+    [SDTCisVT<1, i32>]>; // dword_index
+def SDTRegIdxStore : SDTypeProfile<0, 2,
+    [SDTCisVT<1, i32>]>; // data, dword_index
+def SIreg_load : SDNode<"AMDGPUISD::REG_LOAD", SDTRegIdxLoad,
+                        [SDNPHasChain, SDNPMayLoad, SDNPMemOperand]>;
+def SIreg_store : SDNode<"AMDGPUISD::REG_STORE", SDTRegIdxStore,
+                         [SDNPHasChain, SDNPMayStore, SDNPMemOperand]>;
+
 def SDTSBufferLoad : SDTypeProfile<1, 3,
     [                    // vdata
      SDTCisVT<1, v4i32>, // rsrc
@@ -1241,12 +1251,12 @@ class NamedIntOperand<string prefix, bit Optional = 1, string name = NAME>
                     !if(AlwaysPrint, "true", "false")#"); }";
 }
 
-class NamedBitOperand<string Id, string Name = NAME, bit AlwaysIgnoreNegative = 0>
+class NamedBitOperand<string Id, string Name = NAME>
     : CustomOperand<1, Name, i1> {
   let PredicateMethod = "isImmTy<AMDGPUOperand::"#ImmTy#">";
   let ParserMethod =
     "[this](OperandVector &Operands) -> ParseStatus { "#
-    "return parseNamedBit(\""#Id#"\", Operands, AMDGPUOperand::"#ImmTy# !if(AlwaysIgnoreNegative, ", true", ", false")#"); }";
+    "return parseNamedBit(\""#Id#"\", Operands, AMDGPUOperand::"#ImmTy#"); }";
   let PrintMethod = "[this](const MCInst *MI, unsigned OpNo, "#
     "const MCSubtargetInfo &STI, raw_ostream &O) { "#
     "printNamedBit(MI, OpNo, O, \""#Id#"\"); }";
@@ -1286,7 +1296,6 @@ def Offset1 : NamedIntOperand<"offset1">;
 }
 
 def gds : NamedBitOperand<"gds", "GDS">;
-def lds : NamedBitOperand<"lds", "LDS", 1>;
 
 def omod : CustomOperand<1, "OModSI">;
 def omod0 : DefaultOperand<omod, 0>;
@@ -1315,12 +1324,19 @@ def R128A16 : CustomOperand<1, type=i1>;
 def A16 : NamedBitOperand<"a16">;
 def D16 : NamedBitOperand<"d16">;
 def LWE : NamedBitOperand<"lwe">;
-def exp_compr : NamedBitOperand<"compr", "ExpCompr", 1>;
-def exp_vm : NamedBitOperand<"vm", "ExpVM", 1>;
-def exp_done : NamedBitOperand<"done", "Done", 1>;
-def exp_row_en : NamedBitOperand<"row_en", "RowEn", 1>;
+def exp_compr : NamedBitOperand<"compr", "ExpCompr">;
+def exp_vm : NamedBitOperand<"vm", "ExpVM">;
+def exp_done : NamedBitOperand<"done", "Done">;
+def exp_row_en : NamedBitOperand<"row_en", "RowEn">;
 
-def FORMAT : CustomOperand<type=i8>;
+// The MTBUF format modifier, as in "s[0:3], s1 format:[BUF_FMT_32_FLOAT]".
+def format : CustomOperand<1, "Format", i8> {
+  let DefaultValue = "MTBUFFormat::getDefaultFormatEncoding(getSTI())";
+}
+
+// The legacy MTBUF format operand, as in "s[0:3], format:22, s1" or
+// "s[0:3], dfmt:15, nfmt:2, s1".
+def format_op : CustomOperand<0, "FormatOp", i8>;
 
 let PrintInHex = 1 in
 def DMask : NamedIntOperand<"dmask">;
@@ -1753,6 +1769,8 @@ def VOP3ModsNonCanonicalizing : ComplexPattern<untyped, 2,
   "SelectVOP3ModsNonCanonicalizing">;
 
 def VOP3NoMods : ComplexPattern<untyped, 1, "SelectVOP3NoMods">;
+
+def VOP3NoOpSelMods : ComplexPattern<untyped, 1, "SelectVOP3NoOpSelMods">;
 
 def VOP3OMods : ComplexPattern<untyped, 3, "SelectVOP3OMods">;
 

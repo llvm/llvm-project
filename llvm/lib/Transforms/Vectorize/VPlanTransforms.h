@@ -252,10 +252,11 @@ struct VPlanTransforms {
                                        OptimizationRemarkEmitter *ORE,
                                        Loop *TheLoop);
 
-  /// Check if \p Plan contains any FMaxNum or FMinNum reductions. If they do,
-  /// try to update the vector loop to exit early if any input is NaN and resume
-  /// executing in the scalar loop to handle the NaNs there. Return false if
-  /// this attempt was unsuccessful.
+  /// Check if \p Plan contains any FMaxNum, FMinNum, FMaxSelectNoFMF or
+  /// FMinSelectNoFMF reductions. If they do, try to update the vector loop to
+  /// exit early if any input is NaN (or, for FMaxSelectNoFMF/FMinSelectNoFMF, a
+  /// signed zero that may change the result) and resume executing in the scalar
+  /// loop to handle them there. Return false if this attempt was unsuccessful.
   static bool handleMaxMinNumReductions(VPlan &Plan);
 
   /// Check if \p Plan contains any FindLast reductions. If it does, try to
@@ -318,8 +319,10 @@ struct VPlanTransforms {
   /// Materialize the abstract header mask of the loop region into concrete
   /// recipes: an active-lane-mask if \p UseActiveLaneMask (with a PHI if \p
   /// UseActiveLaneMaskForControlFlow), else (WideCanonicalIV icmp ule BTC).
-  static void materializeHeaderMask(VPlan &Plan, bool UseActiveLaneMask,
-                                    bool UseActiveLaneMaskForControlFlow);
+  /// LastActiveLane(HeaderMask) is replaced by BTC - CanonicalIV.
+  static void
+  materializeHeaderMaskAndLastActiveLane(VPlan &Plan, bool UseActiveLaneMask,
+                                         bool UseActiveLaneMaskForControlFlow);
 
   /// Insert truncates and extends for any truncated recipe. Redundant casts
   /// will be folded later.
@@ -381,6 +384,12 @@ struct VPlanTransforms {
                                        PredicatedScalarEvolution &PSE, Loop &L,
                                        VPCostContext &Ctx, VFRange &Range);
 
+  /// Expand mask.beforefirst into an active-lane-mask of its first active lane
+  /// for the VFs in \p Range where it is expensive, clamping \p Range so the
+  /// decision is the same for all of its VFs.
+  static void expandMaskBeforeFirst(VPlan &Plan, VPCostContext &Ctx,
+                                    VFRange &Range);
+
   /// Remove dead recipes from \p Plan.
   static void removeDeadRecipes(VPlan &Plan);
 
@@ -401,13 +410,16 @@ struct VPlanTransforms {
 
   /// Update \p Plan to account for uncountable early exits by introducing
   /// appropriate branching logic in the latch that handles early exits and the
-  /// latch exit condition. Multiple exits are handled with a dispatch block
-  /// that determines which exit to take based on lane-by-lane semantics.
+  /// latch exit condition. Without stores, multiple uncountable exits are
+  /// handled with a dispatch block that determines which exit to take based on
+  /// lane-by-lane semantics. With stores, only a single uncountable exit is
+  /// supported: all memory ops except the load feeding the uncountable exit
+  /// condition are masked to the lanes before the first exiting lane, and the
+  /// scalar loop resumes at that lane.
   LLVM_ABI_FOR_TEST static bool
-  handleUncountableEarlyExits(VPlan &Plan, OptimizationRemarkEmitter *ORE,
-                              Loop *TheLoop, PredicatedScalarEvolution &PSE,
-                              DominatorTree &DT, AssumptionCache *AC,
-                              UncountableExitStyle Style);
+  handleUncountableExits(VPlan &Plan, OptimizationRemarkEmitter *ORE,
+                         Loop *TheLoop, PredicatedScalarEvolution &PSE,
+                         DominatorTree &DT, AssumptionCache *AC);
 
   /// Disconnect countable early exits from the loop.
   LLVM_ABI_FOR_TEST static void handleCountableEarlyExits(VPlan &Plan);
@@ -641,8 +653,8 @@ struct VPlanTransforms {
 
   /// Make VPlan-based scalarization decision prior to delegating to the ones
   /// made by the legacy CM. Only transforms "usesFirstLaneOnly` def-use chains
-  /// enabled by prior widening of consecutive memory operations and calls for
-  /// now.
+  /// enabled by prior widening of consecutive memory operations, interleave
+  /// groups and calls for now.
   static void makeScalarizationDecisions(VPlan &Plan, VFRange &Range);
 
   /// Convert call VPInstructions in \p Plan into widened call, vector
@@ -658,8 +670,12 @@ struct VPlanTransforms {
   /// truncate as free. If narrowing is only profitable for a subset of VFs in
   /// \p Range, Range.End is updated.
   static void narrowInductionTruncates(VPlan &Plan, VFRange &Range,
-                                       const TargetTransformInfo &TTI,
-                                       PredicatedScalarEvolution &PSE);
+                                       const TargetTransformInfo &TTI);
+
+  /// Wrap reduction operations and their vp.merge in expression recipes when
+  /// the merge is expected to be folded, to better model the cost and register
+  /// pressure of the \p Plan.
+  static void foldPredicateMerge(VPlan &Plan, VPCostContext &CostCtx);
 };
 
 } // namespace llvm
