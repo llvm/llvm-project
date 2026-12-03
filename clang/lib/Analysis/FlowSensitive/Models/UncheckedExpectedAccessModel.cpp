@@ -230,7 +230,9 @@ BoolValue *getHasValue(Environment &Env, RecordStorageLocation *ExpectedLoc) {
 }
 
 /// Sets `HasValueVal` as the symbolic value that represents the "has_value"
-/// property of the expected at `ExpectedLoc`.
+/// property of the expected at `ExpectedLoc`. Does nothing if `ExpectedLoc` is
+/// null or is not the location of a supported expected object (e.g. of a
+/// derived class object).
 void setHasValue(RecordStorageLocation *ExpectedLoc, BoolValue &HasValueVal,
                  Environment &Env) {
   if (ExpectedLoc == nullptr || !isExpectedType(ExpectedLoc->getType()))
