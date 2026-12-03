@@ -536,3 +536,68 @@ _Complex long double complex_long_double(_Complex long double c) { return c; }
 // OPENBSD-COMPAT23-NEXT:    ret void
 //
 void split(int a, int b, int c, int d, int e, int f, _Complex double z, int g) {}
+
+// With an indirect return, the sret pointer consumes r3 and only seven GPRs are left for the arguments.
+
+struct S { int a[8]; };
+
+// PPC32-LABEL: define dso_local void @split_sret(
+// PPC32-SAME: ptr dead_on_unwind noalias writable sret([[STRUCT_S:%.*]]) align 4 [[AGG_RESULT:%.*]], i32 noundef [[A:%.*]], i32 noundef [[B:%.*]], i32 noundef [[C:%.*]], i32 noundef [[D:%.*]], i32 noundef [[E:%.*]], i32 noundef [[F:%.*]], [1 x i32] [[TMP0:%.*]], [4 x i32] noundef [[Z_COERCE:%.*]]) #[[ATTR0]] {
+// PPC32-NEXT:  [[ENTRY:.*:]]
+// PPC32-NEXT:    [[Z:%.*]] = alloca { double, double }, align 8
+// PPC32-NEXT:    [[A_ADDR:%.*]] = alloca i32, align 4
+// PPC32-NEXT:    [[B_ADDR:%.*]] = alloca i32, align 4
+// PPC32-NEXT:    [[C_ADDR:%.*]] = alloca i32, align 4
+// PPC32-NEXT:    [[D_ADDR:%.*]] = alloca i32, align 4
+// PPC32-NEXT:    [[E_ADDR:%.*]] = alloca i32, align 4
+// PPC32-NEXT:    [[F_ADDR:%.*]] = alloca i32, align 4
+// PPC32-NEXT:    store [4 x i32] [[Z_COERCE]], ptr [[Z]], align 8
+// PPC32-NEXT:    store i32 [[A]], ptr [[A_ADDR]], align 4
+// PPC32-NEXT:    store i32 [[B]], ptr [[B_ADDR]], align 4
+// PPC32-NEXT:    store i32 [[C]], ptr [[C_ADDR]], align 4
+// PPC32-NEXT:    store i32 [[D]], ptr [[D_ADDR]], align 4
+// PPC32-NEXT:    store i32 [[E]], ptr [[E_ADDR]], align 4
+// PPC32-NEXT:    store i32 [[F]], ptr [[F_ADDR]], align 4
+// PPC32-NEXT:    call void @llvm.memset.p0.i32(ptr align 4 [[AGG_RESULT]], i8 0, i32 32, i1 false)
+// PPC32-NEXT:    ret void
+//
+// COMPAT23-LABEL: define dso_local void @split_sret(
+// COMPAT23-SAME: ptr dead_on_unwind noalias writable sret([[STRUCT_S:%.*]]) align 4 [[AGG_RESULT:%.*]], i32 noundef [[A:%.*]], i32 noundef [[B:%.*]], i32 noundef [[C:%.*]], i32 noundef [[D:%.*]], i32 noundef [[E:%.*]], i32 noundef [[F:%.*]], ptr noundef byval({ double, double }) align 8 [[Z:%.*]]) #[[ATTR0]] {
+// COMPAT23-NEXT:  [[ENTRY:.*:]]
+// COMPAT23-NEXT:    [[A_ADDR:%.*]] = alloca i32, align 4
+// COMPAT23-NEXT:    [[B_ADDR:%.*]] = alloca i32, align 4
+// COMPAT23-NEXT:    [[C_ADDR:%.*]] = alloca i32, align 4
+// COMPAT23-NEXT:    [[D_ADDR:%.*]] = alloca i32, align 4
+// COMPAT23-NEXT:    [[E_ADDR:%.*]] = alloca i32, align 4
+// COMPAT23-NEXT:    [[F_ADDR:%.*]] = alloca i32, align 4
+// COMPAT23-NEXT:    store i32 [[A]], ptr [[A_ADDR]], align 4
+// COMPAT23-NEXT:    store i32 [[B]], ptr [[B_ADDR]], align 4
+// COMPAT23-NEXT:    store i32 [[C]], ptr [[C_ADDR]], align 4
+// COMPAT23-NEXT:    store i32 [[D]], ptr [[D_ADDR]], align 4
+// COMPAT23-NEXT:    store i32 [[E]], ptr [[E_ADDR]], align 4
+// COMPAT23-NEXT:    store i32 [[F]], ptr [[F_ADDR]], align 4
+// COMPAT23-NEXT:    call void @llvm.memset.p0.i32(ptr align 4 [[AGG_RESULT]], i8 0, i32 32, i1 false)
+// COMPAT23-NEXT:    ret void
+//
+// OPENBSD-COMPAT23-LABEL: define dso_local void @split_sret(
+// OPENBSD-COMPAT23-SAME: ptr dead_on_unwind noalias writable sret([[STRUCT_S:%.*]]) align 4 [[AGG_RESULT:%.*]], i32 noundef [[A:%.*]], i32 noundef [[B:%.*]], i32 noundef [[C:%.*]], i32 noundef [[D:%.*]], i32 noundef [[E:%.*]], i32 noundef [[F:%.*]], ptr noundef byval({ double, double }) align 8 [[Z:%.*]]) #[[ATTR0]] {
+// OPENBSD-COMPAT23-NEXT:  [[ENTRY:.*:]]
+// OPENBSD-COMPAT23-NEXT:    [[A_ADDR:%.*]] = alloca i32, align 4
+// OPENBSD-COMPAT23-NEXT:    [[B_ADDR:%.*]] = alloca i32, align 4
+// OPENBSD-COMPAT23-NEXT:    [[C_ADDR:%.*]] = alloca i32, align 4
+// OPENBSD-COMPAT23-NEXT:    [[D_ADDR:%.*]] = alloca i32, align 4
+// OPENBSD-COMPAT23-NEXT:    [[E_ADDR:%.*]] = alloca i32, align 4
+// OPENBSD-COMPAT23-NEXT:    [[F_ADDR:%.*]] = alloca i32, align 4
+// OPENBSD-COMPAT23-NEXT:    store i32 [[A]], ptr [[A_ADDR]], align 4
+// OPENBSD-COMPAT23-NEXT:    store i32 [[B]], ptr [[B_ADDR]], align 4
+// OPENBSD-COMPAT23-NEXT:    store i32 [[C]], ptr [[C_ADDR]], align 4
+// OPENBSD-COMPAT23-NEXT:    store i32 [[D]], ptr [[D_ADDR]], align 4
+// OPENBSD-COMPAT23-NEXT:    store i32 [[E]], ptr [[E_ADDR]], align 4
+// OPENBSD-COMPAT23-NEXT:    store i32 [[F]], ptr [[F_ADDR]], align 4
+// OPENBSD-COMPAT23-NEXT:    call void @llvm.memset.p0.i32(ptr align 4 [[AGG_RESULT]], i8 0, i32 32, i1 false)
+// OPENBSD-COMPAT23-NEXT:    ret void
+//
+struct S split_sret(int a, int b, int c, int d, int e, int f, _Complex double z) {
+  struct S s = {0};
+  return s;
+}

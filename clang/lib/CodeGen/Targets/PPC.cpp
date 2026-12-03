@@ -400,7 +400,11 @@ public:
     if (!getCXXABI().classifyReturnType(FI))
       FI.getReturnInfo() = classifyReturnType(FI.getReturnType());
 
+    // The sret pointer, if used, consumes r3.
     int ArgGPRsLeft = NumArgGPRs;
+    if (FI.getReturnInfo().isIndirect())
+      ArgGPRsLeft -= 1;
+
     for (auto &I : FI.arguments())
       I.info = classifyArgumentType(I.type, ArgGPRsLeft);
   }
