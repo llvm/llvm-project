@@ -611,10 +611,6 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `fwrite_unlocked`, and `fgets_unlocked` when the requested size exceeds the
   corresponding buffer (or is negative for `fgets_unlocked`).
 
-- `-Wfortify-source` now diagnoses when `getlogin_r`, `ttyname_r`, `ptsname_r`,
-  or `confstr` is called with a size argument larger than the destination
-  buffer.
-
 - The `cannot overload a member function` diagnostic now describes the previous
   declaration first, matching the order in which the declarations appear in the
   source. (#GH219803)
@@ -1426,6 +1422,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   template arguments of emitted entities. (#GH232739)
 
 - Fixed a crash in preprocessor conditionals containing `_Pragma`.
+- Fixed a crash when recovering from a trailing comma in a vectorization width
+  hint, such as `#pragma clang loop vectorize_width(4, )`.
 - Fixed a crash when Microsoft extensions were enabled and an unterminated
   `__identifier` expression reached the end of a preprocessing directive or
   source file. (#GH222310)
