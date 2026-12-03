@@ -3741,7 +3741,7 @@ static bool isZerosVector(SDValue V) {
   while (V.getOpcode() == ISD::BITCAST)
     V = V.getOperand(0);
 
-  if (ISD::isConstantSplatVectorAllZeros(V))
+  if (ISD::isConstantVectorAllZeros(V))
     return true;
 
   if (V.getOpcode() != AArch64ISD::DUP)
@@ -8251,7 +8251,7 @@ SDValue AArch64TargetLowering::LowerVECTOR_COMPRESS(SDValue Op,
       Vec);
 
   // compact fills with 0s, so if our passthru is all 0s, do nothing here.
-  if (Passthru.isUndef() || ISD::isConstantSplatVectorAllZeros(Passthru))
+  if (Passthru.isUndef() || ISD::isConstantVectorAllZeros(Passthru))
     return Compressed;
 
   SDValue CntActive = DAG.getNode(
@@ -15485,8 +15485,8 @@ static SDValue isSlideWithZerosMask(ArrayRef<int> M, EVT VT, SDValue V1,
   unsigned NumElts = VT.getVectorNumElements();
   unsigned EltSize = VT.getScalarSizeInBits();
 
-  bool V1IsZeros = ISD::isBuildVectorAllZeros(V1);
-  bool V2IsZeros = ISD::isBuildVectorAllZeros(V2);
+  bool V1IsZeros = ISD::isConstantVectorAllZeros(V1);
+  bool V2IsZeros = ISD::isConstantVectorAllZeros(V2);
 
   // Exactly one operand must be zeros
   if (V1IsZeros == V2IsZeros)
@@ -16737,7 +16737,7 @@ static bool isAllInactivePredicate(SDValue N) {
   while (N.getOpcode() == AArch64ISD::REINTERPRET_CAST)
     N = N.getOperand(0);
 
-  return ISD::isConstantSplatVectorAllZeros(N);
+  return ISD::isConstantVectorAllZeros(N);
 }
 
 static bool isAllActivePredicate(const SelectionDAG &DAG, SDValue N) {
@@ -16752,7 +16752,7 @@ static bool isAllActivePredicate(const SelectionDAG &DAG, SDValue N) {
       return false;
   }
 
-  if (ISD::isConstantSplatVectorAllOnes(N))
+  if (ISD::isConstantVectorAllOnes(N))
     return true;
 
   // "ptrue p.<ty>, all" can be considered all active when <ty> is the same size
@@ -16904,11 +16904,11 @@ static SDValue tryLowerToBSL(SDValue N, SelectionDAG &DAG) {
       } else
         continue;
 
-      if (!ISD::isConstantSplatVectorAllZeros(Sub.getOperand(0)))
+      if (!ISD::isConstantVectorAllZeros(Sub.getOperand(0)))
         continue;
 
       // Constant ones is always righthand operand of the Add.
-      if (!ISD::isConstantSplatVectorAllOnes(Add.getOperand(1)))
+      if (!ISD::isConstantVectorAllOnes(Add.getOperand(1)))
         continue;
 
       if (Sub.getOperand(1) != Add.getOperand(0))
@@ -20760,7 +20760,7 @@ static SDValue foldVectorXorShiftIntoCmp(SDNode *N, SelectionDAG &DAG,
   SDValue Shift = N->getOperand(0);
   SDValue Ones = N->getOperand(1);
   if (Shift.getOpcode() != AArch64ISD::VASHR || !Shift.hasOneUse() ||
-      !ISD::isBuildVectorAllOnes(Ones))
+      !ISD::isConstantVectorAllOnes(Ones))
     return SDValue();
 
   // The shift should be smearing the sign bit across each vector element.
@@ -23182,7 +23182,7 @@ static SDValue performConcatVectorsCombine(SDNode *N,
       N->isOnlyUserOf(N1.getNode())) {
     auto isBitwiseVectorNegate = [](SDValue V) {
       return V->getOpcode() == ISD::XOR &&
-             ISD::isConstantSplatVectorAllOnes(V.getOperand(1));
+             ISD::isConstantVectorAllOnes(V.getOperand(1));
     };
     SDValue N00 = N0->getOperand(0);
     SDValue N10 = N1->getOperand(0);
@@ -25703,7 +25703,7 @@ static SDValue performIntrinsicCombine(SDNode *N,
   case Intrinsic::aarch64_neon_tbx2:
   case Intrinsic::aarch64_neon_tbx3:
   case Intrinsic::aarch64_neon_tbx4: {
-    if (ISD::isBuildVectorAllZeros(N->getOperand(1))) {
+    if (ISD::isConstantVectorAllZeros(N->getOperand(1))) {
       SDLoc DL(N);
       unsigned TblIID = 0;
       switch (IID) {
@@ -26099,7 +26099,7 @@ static SDValue performIntrinsicCombine(SDNode *N,
 static bool isCheapToExtend(const SDValue &N) {
   unsigned OC = N->getOpcode();
   return OC == ISD::LOAD || OC == ISD::MLOAD ||
-         ISD::isConstantSplatVectorAllZeros(N);
+         ISD::isConstantVectorAllZeros(N);
 }
 
 static SDValue
@@ -28292,7 +28292,7 @@ static SDValue performSTORECombine(SDNode *N,
       return SDValue();
 
     // Propagate zero constants (applying this fold may miss optimizations).
-    if (ISD::isConstantSplatVectorAllZeros(Vector)) {
+    if (ISD::isConstantVectorAllZeros(Vector)) {
       SDValue ZeroElt = DAG.getConstant(0, DL, ValueVT);
       DAG.ReplaceAllUsesWith(Value, ZeroElt);
       return SDValue();
@@ -30505,11 +30505,11 @@ static SDValue performVselectPowCombine(SDNode *N,
 // condition code the setcc has to be using.
 static SDValue matchZeroSelectArm(SDValue TVal, SDValue FVal,
                                   ISD::CondCode &RequiredCC) {
-  if (ISD::isConstantSplatVectorAllZeros(FVal)) {
+  if (ISD::isConstantVectorAllZeros(FVal)) {
     RequiredCC = ISD::SETULT;
     return TVal;
   }
-  if (ISD::isConstantSplatVectorAllZeros(TVal)) {
+  if (ISD::isConstantVectorAllZeros(TVal)) {
     RequiredCC = ISD::SETUGE;
     return FVal;
   }
@@ -31435,7 +31435,7 @@ static SDValue removeRedundantInsertVectorElt(SDNode *N) {
   if (!isNullConstant(InsertIdx))
     return SDValue();
   // ...of a zero'd vector...
-  if (!ISD::isConstantSplatVectorAllZeros(InsertVec))
+  if (!ISD::isConstantVectorAllZeros(InsertVec))
     return SDValue();
   // ...where the inserted data was previously extracted...
   if (InsertElt.getOpcode() != ISD::EXTRACT_VECTOR_ELT)
@@ -34917,7 +34917,7 @@ static SDValue convertFixedMaskToScalableVector(SDValue Mask,
   EVT ContainerVT = getContainerForFixedLengthVector(DAG, InVT);
   SDValue Pg = getPredicateForFixedLengthVector(DAG, DL, InVT);
 
-  if (ISD::isBuildVectorAllOnes(Mask))
+  if (ISD::isConstantVectorAllOnes(Mask))
     return Pg;
 
   bool InvertCond = false;
