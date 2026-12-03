@@ -271,13 +271,6 @@ LLVM_ABI KnownFPClass computeKnownFPClass(const Value *V,
                                           const SimplifyQuery &SQ,
                                           unsigned Depth = 0);
 
-LLVM_ABI KnownFPClass computeKnownFPClass(
-    const Value *V, const DataLayout &DL,
-    FPClassTest InterestedClasses = fcAllFlags,
-    const TargetLibraryInfo *TLI = nullptr, AssumptionCache *AC = nullptr,
-    const Instruction *CtxI = nullptr, const DominatorTree *DT = nullptr,
-    bool UseInstrInfo = true, unsigned Depth = 0);
-
 /// Wrapper to account for known fast math flags at the use instruction.
 LLVM_ABI KnownFPClass computeKnownFPClass(
     const Value *V, const APInt &DemandedElts, FastMathFlags FMF,

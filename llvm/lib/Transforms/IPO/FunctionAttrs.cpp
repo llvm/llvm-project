@@ -1739,7 +1739,8 @@ static void addNoUndefAttrs(const SCCNodeSet &SCCNodes,
 
             FPClassTest AttrFPClass = Attrs.getRetNoFPClass();
             if (AttrFPClass != fcNone) {
-              KnownFPClass ComputedFPClass = computeKnownFPClass(RetVal, DL);
+              KnownFPClass ComputedFPClass =
+                  computeKnownFPClass(RetVal, fcAllFlags, DL);
               if (!ComputedFPClass.isKnownNever(AttrFPClass))
                 return false;
             }
