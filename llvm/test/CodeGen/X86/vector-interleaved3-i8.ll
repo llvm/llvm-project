@@ -781,11 +781,12 @@ define void @store_i8_stride3_vf8(ptr %in.vecptr0, ptr %in.vecptr1, ptr %in.vecp
 ; SSE-NEXT:    orl %edi, %r8d
 ; SSE-NEXT:    movd %r8d, %xmm1
 ; SSE-NEXT:    pinsrw $2, %edx, %xmm1
-; SSE-NEXT:    shrq $56, %rsi
 ; SSE-NEXT:    shrq $56, %rax
 ; SSE-NEXT:    shll $8, %eax
-; SSE-NEXT:    orl %esi, %eax
-; SSE-NEXT:    pinsrw $3, %eax, %xmm1
+; SSE-NEXT:    shrq $56, %rsi
+; SSE-NEXT:    movzbl %sil, %edx
+; SSE-NEXT:    orl %eax, %edx
+; SSE-NEXT:    pinsrw $3, %edx, %xmm1
 ; SSE-NEXT:    movdqa %xmm0, (%rcx)
 ; SSE-NEXT:    movq %xmm1, 16(%rcx)
 ; SSE-NEXT:    retq

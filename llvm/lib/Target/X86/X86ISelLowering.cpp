@@ -7546,13 +7546,15 @@ static SDValue LowerBuildVectorv16i8(SDValue Op, const SDLoc &DL,
   SDValue V;
 
   // Pre-SSE4.1 - merge byte pairs and insert with PINSRW.
+  // Freeze byte sources in case either are UNDEF/POISON.
   // If both the lowest 16-bits are non-zero, then convert to MOVD.
   if (!NonZeroMask.extractBits(2, 0).isZero() &&
       !NonZeroMask.extractBits(2, 2).isZero()) {
     for (unsigned I = 0; I != 4; ++I) {
       if (!NonZeroMask[I])
         continue;
-      SDValue Elt = DAG.getZExtOrTrunc(Op.getOperand(I), DL, MVT::i32);
+      SDValue Elt = DAG.getFreeze(Op.getOperand(I));
+      Elt = DAG.getZExtOrTrunc(Elt, DL, MVT::i32);
       if (I != 0)
         Elt = DAG.getNode(ISD::SHL, DL, MVT::i32, Elt,
                           DAG.getConstant(I * 8, DL, MVT::i8));
@@ -7571,14 +7573,17 @@ static SDValue LowerBuildVectorv16i8(SDValue Op, const SDLoc &DL,
 
     SDValue Elt;
     if (ThisIsNonZero) {
+      Elt = Op.getOperand(i);
       if (NumZero || NextIsNonZero)
-        Elt = DAG.getZExtOrTrunc(Op.getOperand(i), DL, MVT::i32);
+        Elt = DAG.getZExtOrTrunc(DAG.getFreeze(Elt), DL, MVT::i32);
       else
-        Elt = DAG.getAnyExtOrTrunc(Op.getOperand(i), DL, MVT::i32);
+        Elt = DAG.getAnyExtOrTrunc(Elt, DL, MVT::i32);
     }
 
     if (NextIsNonZero) {
       SDValue NextElt = Op.getOperand(i + 1);
+      if (ThisIsNonZero || NumZero)
+        NextElt = DAG.getFreeze(NextElt);
       if (i == 0 && NumZero)
         NextElt = DAG.getZExtOrTrunc(NextElt, DL, MVT::i32);
       else
