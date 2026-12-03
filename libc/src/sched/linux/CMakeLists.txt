@@ -23,7 +23,10 @@ add_entrypoint_object(
   HDRS
     ../getcpu.h
   DEPENDS
-    libc.src.__support.OSUtil.osutil
+    libc.src.__support.OSUtil.linux.syscall_wrappers.getcpu
+    libc.src.__support.common
+    libc.src.__support.libc_errno
+    libc.src.__support.macros.config
     libc.src.errno.errno
 )
 
@@ -34,13 +37,15 @@ add_entrypoint_object(
   HDRS
     ../sched_getaffinity.h
   DEPENDS
-    libc.hdr.stdint_proxy
     libc.hdr.types.cpu_set_t
     libc.hdr.types.pid_t
     libc.hdr.types.size_t
     libc.src.__support.CPP.span
     libc.src.__support.OSUtil.linux.syscall_wrappers.sched_getaffinity
+    libc.src.__support.error_or
+    libc.src.__support.libc_errno
     libc.src.errno.errno
+    libc.src.string.memory_utils.inline_memset
 )
 
 add_entrypoint_object(
@@ -50,7 +55,10 @@ add_entrypoint_object(
   HDRS
     ../sched_getcpu.h
   DEPENDS
-    libc.src.__support.OSUtil.osutil
+    libc.src.__support.OSUtil.linux.syscall_wrappers.getcpu
+    libc.src.__support.common
+    libc.src.__support.libc_errno
+    libc.src.__support.macros.config
     libc.src.errno.errno
 )
 
@@ -98,6 +106,21 @@ add_entrypoint_object(
 )
 
 add_entrypoint_object(
+  unshare
+  SRCS
+    unshare.cpp
+  HDRS
+    ../unshare.h
+  DEPENDS
+    libc.src.__support.OSUtil.linux.syscall_wrappers.unshare
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.libc_errno
+    libc.src.__support.macros.config
+    libc.src.errno.errno
+)
+
+add_entrypoint_object(
   sched_setparam
   SRCS
     sched_setparam.cpp
@@ -122,9 +145,10 @@ add_entrypoint_object(
   DEPENDS
     libc.hdr.types.pid_t
     libc.hdr.types.struct_sched_param
-    libc.include.sys_syscall
-    libc.include.time
-    libc.src.__support.OSUtil.osutil
+    libc.src.__support.OSUtil.linux.syscall_wrappers.sched_getparam
+    libc.src.__support.common
+    libc.src.__support.libc_errno
+    libc.src.__support.macros.config
     libc.src.errno.errno
 )
 
@@ -152,8 +176,10 @@ add_entrypoint_object(
     ../sched_getscheduler.h
   DEPENDS
     libc.hdr.types.pid_t
-    libc.include.sys_syscall
-    libc.src.__support.OSUtil.osutil
+    libc.src.__support.OSUtil.linux.syscall_wrappers.sched_getscheduler
+    libc.src.__support.common
+    libc.src.__support.libc_errno
+    libc.src.__support.macros.config
     libc.src.errno.errno
 )
 
@@ -164,8 +190,10 @@ add_entrypoint_object(
   HDRS
     ../sched_get_priority_min.h
   DEPENDS
-    libc.include.sys_syscall
-    libc.src.__support.OSUtil.osutil
+    libc.src.__support.OSUtil.linux.syscall_wrappers.sched_get_priority_min
+    libc.src.__support.common
+    libc.src.__support.libc_errno
+    libc.src.__support.macros.config
     libc.src.errno.errno
 )
 
@@ -176,8 +204,10 @@ add_entrypoint_object(
   HDRS
     ../sched_get_priority_max.h
   DEPENDS
-    libc.include.sys_syscall
-    libc.src.__support.OSUtil.osutil
+    libc.src.__support.OSUtil.linux.syscall_wrappers.sched_get_priority_max
+    libc.src.__support.common
+    libc.src.__support.libc_errno
+    libc.src.__support.macros.config
     libc.src.errno.errno
 )
 
@@ -237,9 +267,9 @@ add_entrypoint_object(
     libc.hdr.sched_macros
     libc.hdr.stdint_proxy
     libc.hdr.types.cpu_set_t
-    libc.src.__support.alloc_checker
+    libc.hdr.types.size_t
+    libc.src.__support.checked_ptr
     libc.src.__support.common
-    libc.src.__support.CPP.new
     libc.src.__support.macros.config
     libc.src.errno.errno
 )

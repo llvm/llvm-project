@@ -95,11 +95,13 @@ set(supported_sources
   pseudo-unit.cpp
   ragged.cpp
   reduction.cpp
+  reduce.cpp
   stat.cpp
   stl-overrides.cpp
   stop.cpp
   sum.cpp
   support.cpp
+  temporary-stack.cpp
   terminator.cpp
   tools.cpp
   transformational.cpp

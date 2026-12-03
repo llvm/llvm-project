@@ -23,7 +23,6 @@ class TestDAP_memory(DAPTestCaseBase):
         thread_ctx = session.thread_context_from(stop_event)
         return thread_ctx.top_frame()
 
-    @skipIfWindows
     def test_memory_refs_variables(self):
         """Tests memory references on local variables."""
         session = self.build_and_create_session()
@@ -35,16 +34,14 @@ class TestDAP_memory(DAPTestCaseBase):
         # Non-pointers should also have memory references.
         self.assertIsNotNone(locals["not_a_ptr"].memoryReference)
 
-    @skipIfWindows
     def test_memory_refs_evaluate(self):
         """Tests memory references on `evaluate` responses."""
         session = self.build_and_create_session()
         top_frame = self.stop_at_breakpoint(session)
 
-        eval_body = session.evaluate("rawptr", frameId=top_frame.id)
+        eval_body = session.evaluate("rawptr", frameId=top_frame.id).body
         self.assertIsNotNone(eval_body.memoryReference)
 
-    @skipIfWindows
     def test_memory_refs_set_variable(self):
         """Tests memory references on `setVariable` responses."""
         session = self.build_and_create_session()
@@ -56,14 +53,13 @@ class TestDAP_memory(DAPTestCaseBase):
         response = self.expect_success(response)
         self.assertIsNotNone(response.body.memoryReference)
 
-    @skipIfWindows
     @requireExpressionEvaluation
     def test_readMemory(self):
         """Tests the `readMemory` request."""
         session = self.build_and_create_session()
         top_frame = self.stop_at_breakpoint(session)
 
-        eval_body = session.evaluate("*rawptr", frameId=top_frame.id)
+        eval_body = session.evaluate("*rawptr", frameId=top_frame.id).body
         memref = self.expect_not_none(eval_body.memoryReference)
 
         # We can read the complete string.
@@ -109,7 +105,7 @@ class TestDAP_memory(DAPTestCaseBase):
         top_frame = self.stop_at_breakpoint(session)
 
         # Get `not_a_ptr`'s writable variable's memory reference.
-        eval_body = session.evaluate("not_a_ptr", frameId=top_frame.id)
+        eval_body = session.evaluate("not_a_ptr", frameId=top_frame.id).body
         memref = self.expect_not_none(eval_body.memoryReference)
 
         # Write the decimal value 50 (0x32 in hexadecimal) to memory.
@@ -143,7 +139,7 @@ class TestDAP_memory(DAPTestCaseBase):
         self.expect_error(response)
 
         # Writing to a non-writable region returns a not-writable error.
-        eval_body = session.evaluate("nonWritable", frameId=top_frame.id)
+        eval_body = session.evaluate("nonWritable", frameId=top_frame.id).body
         nonwritable_ref = self.expect_not_none(eval_body.memoryReference)
         response = session.write_memory(
             nonwritable_ref, value=50, offset=0, allowPartial=False

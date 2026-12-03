@@ -26,12 +26,6 @@
 
 namespace llvm {
 
-namespace jitlink {
-class EHFrameRegistrar;
-class LinkGraph;
-class Symbol;
-} // namespace jitlink
-
 namespace orc {
 
 /// An ObjectLayer implementation built on JITLink.

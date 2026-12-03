@@ -229,8 +229,8 @@ public:
   /// condition evaluates to "true".)
   ///
   /// The stop condition is optional: If none is specified, the backward slice
-  /// is traversed in a breadth-first manner until a constant bound could be
-  /// computed.
+  /// is traversed in a breadth-first manner, periodically checking whether a
+  /// constant bound can be computed.
   ///
   /// By default, lower/equal bounds are closed and upper bounds are open. If
   /// `options.closedUB` is set to "true", upper bounds are also closed.
@@ -353,7 +353,9 @@ public:
 
   /// Debugging only: Dump the constraint set and the column-to-value/dim
   /// mapping to llvm::errs.
-  void dump() const;
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+  LLVM_DUMP_METHOD void dump() const;
+#endif
 
 protected:
   /// Dimension identifier to indicate a value is index-typed. This is used for

@@ -67,6 +67,7 @@ add_llvm_component_library(LLVMTransformUtils
   MemoryOpRemark.cpp
   MemoryTaggingSupport.cpp
   Mem2Reg.cpp
+  MetadataUtils.cpp
   MetaRenamer.cpp
   MisExpect.cpp
   ModuleUtils.cpp
