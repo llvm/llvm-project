@@ -680,7 +680,7 @@ public:
   }
 
   void updatePerLaneVGPRMask(BitVector &RegMask) { PerLaneVGPRMask = RegMask; }
-  const BitVector &getPerLaneVGPRMask() const { return PerLaneVGPRMask; }
+  BitVector getPerLaneVGPRMask() const { return PerLaneVGPRMask; }
   void clearPerLaneVGPRAllocMask() { PerLaneVGPRMask.clear(); }
 
   SIModeRegisterDefaults getMode() const { return Mode; }
