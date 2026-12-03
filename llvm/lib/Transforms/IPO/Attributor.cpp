@@ -3706,16 +3706,11 @@ void Attributor::identifyDefaultAbstractAttributes(Function &F) {
     }
     return true;
   };
-  // Skip the loads and stores if nothing can be seeded for them, e.g., for
-  // attributor-light.
-  if (isAllowed<AAPotentialValues>() || !SimplificationCallbacks.empty() ||
-      isAllowed<AAAlign>() || isAllowed<AAInvariantLoadPointer>() ||
-      isAllowed<AAAddressSpace>() || isAllowed<AAIsDead>()) {
-    Success = checkForAllInstructionsImpl(
-        nullptr, OpcodeInstMap, LoadStorePred, nullptr, nullptr,
-        {Instruction::Load, Instruction::Store}, UsedAssumedInformation);
-    assert(Success && "Expected the check call to be successful!");
-  }
+  Success = checkForAllInstructionsImpl(
+      nullptr, OpcodeInstMap, LoadStorePred, nullptr, nullptr,
+      {(unsigned)Instruction::Load, (unsigned)Instruction::Store},
+      UsedAssumedInformation);
+  assert(Success && "Expected the check call to be successful!");
 
   // AllocaInstPredicate
   auto AAAllocationInfoPred = [&](Instruction &I) -> bool {
@@ -3723,12 +3718,10 @@ void Attributor::identifyDefaultAbstractAttributes(Function &F) {
     return true;
   };
 
-  if (isAllowed<AAAllocationInfo>()) {
-    Success = checkForAllInstructionsImpl(
-        nullptr, OpcodeInstMap, AAAllocationInfoPred, nullptr, nullptr,
-        {Instruction::Alloca}, UsedAssumedInformation);
-    assert(Success && "Expected the check call to be successful!");
-  }
+  Success = checkForAllInstructionsImpl(
+      nullptr, OpcodeInstMap, AAAllocationInfoPred, nullptr, nullptr,
+      {(unsigned)Instruction::Alloca}, UsedAssumedInformation);
+  assert(Success && "Expected the check call to be successful!");
 }
 
 bool Attributor::isClosedWorldModule() const {
