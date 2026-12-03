@@ -237,7 +237,6 @@ public:
     this->FillByteValue = Attr.FillByteValue;
     SymbolFlags.setFillBytePresence(1);
     SymbolFlags.setReservedQwords(Attr.ReservedQwords);
-    SymbolFlags.setRemovableClass(Attr.IsRemovable);
     // TODO Do we need/should set the "mangled" flag?
     BehavAttrs.setReadOnly(Attr.IsReadOnly);
     BehavAttrs.setRmode(Attr.Rmode);
@@ -775,34 +774,9 @@ void GOFFObjectWriter::recordRelocation(const MCFragment &F,
 
   unsigned RelocType = TargetObjectWriter->getRelocType(Target, Fixup);
 
-  // A variable symbol (e.g. defined by EQU) has no ESD entry of its own, so
-  // resolve it to the symbol it refers to, and fold its constant part into the
-  // addend. Returns false if the symbol cannot be resolved.
-  auto ResolveVariable = [this](const MCSymbolGOFF *&Sym,
-                                int64_t &Addend) -> bool {
-    while (Sym && Sym->isVariable()) {
-      MCValue V;
-      if (!Sym->getVariableValue()->evaluateAsRelocatable(V, Asm) ||
-          V.getSubSym() || !V.getAddSym())
-        return false;
-      Addend += V.getConstant();
-      Sym = static_cast<const MCSymbolGOFF *>(V.getAddSym());
-    }
-    return true;
-  };
-
   const MCSectionGOFF *PSection = static_cast<MCSectionGOFF *>(F.getParent());
-  const MCSymbolGOFF *ASym =
-      static_cast<const MCSymbolGOFF *>(Target.getAddSym());
+  const auto &A = *static_cast<const MCSymbolGOFF *>(Target.getAddSym());
   const MCSymbolGOFF *B = static_cast<const MCSymbolGOFF *>(Target.getSubSym());
-  int64_t Addend = Target.getConstant();
-  int64_t SubAddend = 0;
-  if (!ResolveVariable(ASym, Addend) || !ResolveVariable(B, SubAddend)) {
-    Asm->reportError(Fixup.getLoc(),
-                     "unable to resolve variable symbol in relocation");
-    return;
-  }
-  const MCSymbolGOFF &A = *ASym;
   if (RelocType == MCGOFFObjectTargetWriter::Reloc_Type_RICon) {
     if (B) {
       Asm->reportError(
@@ -813,11 +787,11 @@ void GOFFObjectWriter::recordRelocation(const MCFragment &F,
       return;
     }
     if (!A.isUndefined() && &A.getSection() == PSection) {
-      FixedValue = Asm->getSymbolOffset(A) - FixupOffset + Addend;
+      FixedValue = Asm->getSymbolOffset(A) - FixupOffset + Target.getConstant();
       return;
     }
   }
-  FixedValue = Addend - SubAddend;
+  FixedValue = Target.getConstant();
 
   // The symbol only has a section-relative offset if it is a temporary symbol.
   FixedValue += A.isTemporary() ? Asm->getSymbolOffset(A) : 0;
