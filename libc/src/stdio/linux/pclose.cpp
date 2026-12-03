@@ -34,9 +34,6 @@ LLVM_LIBC_FUNCTION(int, pclose, (::FILE * stream)) {
 
   // Closing the stream flushes it and closes the parent's end of the pipe, so
   // a child reading from it sees EOF. It also frees the stream.
-  // TODO: File::close returns early without closing the fd if flushing fails,
-  // which could leave a child reading from the pipe waiting forever. Fix
-  // File::close to always release the fd in a followup.
   int close_result = file->close();
 
   // POSIX requires that pclose not return before the child has terminated, so

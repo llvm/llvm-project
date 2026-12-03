@@ -138,7 +138,6 @@ struct ModuleDeps {
 
 private:
   friend class ModuleDepCollector;
-  friend class ModuleDepCollectorPP;
 
   /// The absolute directory path that is the base for relative paths
   /// in \c FileDeps.

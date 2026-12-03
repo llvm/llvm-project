@@ -738,6 +738,14 @@ Error RawInstrProfReader<IntPtrT>::readHeader(
   UniformCountersEnd = UniformCountersStart + UniformCountersSectionSize;
   ValueDataStart = reinterpret_cast<const uint8_t *>(Start + ValueDataOffset);
 
+  // Continuous mode currently does not write value profile data. We keep track
+  // of this so we don't try to decode a non-existent value profile section.
+  HasValueProfData =
+      ValueDataStart + sizeof(ValueProfData) <= BufferEnd &&
+      support::endian::read64(ValueDataStart, getDataEndianness()) !=
+          RawInstrProf::getMagic<IntPtrT>() &&
+      support::endian::read32(ValueDataStart, getDataEndianness()) != 0;
+
   std::unique_ptr<InstrProfSymtab> NewSymtab = std::make_unique<InstrProfSymtab>();
   if (Error E = createSymtab(*NewSymtab))
     return E;
@@ -927,6 +935,19 @@ Error RawInstrProfReader<IntPtrT>::readValueProfilingData(
 
   if (!NumValueKinds)
     return success();
+
+  // Continuous mode currently does not write value profile data, so there is
+  // nothing to decode. Add the value sites with no values so the record still
+  // matches the site counts of the IR and of other profiles.
+  if (!HasValueProfData) {
+    for (uint32_t Kind = IPVK_First; Kind <= IPVK_Last; ++Kind) {
+      uint16_t NumSites = swap(Data->NumValueSites[Kind]);
+      Record.reserveSites(Kind, NumSites);
+      for (uint32_t Site = 0; Site < NumSites; ++Site)
+        Record.addValueData(Kind, Site, {}, nullptr);
+    }
+    return success();
+  }
 
   Expected<std::unique_ptr<ValueProfData>> VDataPtrOrErr =
       ValueProfData::getValueProfData(
