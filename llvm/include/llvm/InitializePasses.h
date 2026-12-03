@@ -92,7 +92,6 @@ LLVM_ABI void initializeDXILResourceTypeWrapperPassPass(PassRegistry &);
 LLVM_ABI void initializeDXILResourceWrapperPassPass(PassRegistry &);
 LLVM_ABI void initializeDeadMachineInstructionElimPass(PassRegistry &);
 LLVM_ABI void initializeDebugifyMachineModulePass(PassRegistry &);
-LLVM_ABI void initializeDependenceAnalysisWrapperPassPass(PassRegistry &);
 LLVM_ABI void initializeDetectDeadLanesLegacyPass(PassRegistry &);
 LLVM_ABI void initializeDomOnlyPrinterWrapperPassPass(PassRegistry &);
 LLVM_ABI void initializeDomOnlyViewerWrapperPassPass(PassRegistry &);
@@ -135,7 +134,7 @@ LLVM_ABI void initializeLibcallLoweringInfoWrapperPass(PassRegistry &);
 LLVM_ABI void initializeMIRProfileLoaderPassPass(PassRegistry &);
 LLVM_ABI void initializeIRTranslatorLegacyPass(PassRegistry &);
 LLVM_ABI void initializeIVUsersWrapperPassPass(PassRegistry &);
-LLVM_ABI void initializeIfConverterPass(PassRegistry &);
+LLVM_ABI void initializeIfConverterLegacyPass(PassRegistry &);
 LLVM_ABI void
 initializeImmutableModuleSummaryIndexWrapperPassPass(PassRegistry &);
 LLVM_ABI void initializeImplicitNullChecksLegacyPass(PassRegistry &);

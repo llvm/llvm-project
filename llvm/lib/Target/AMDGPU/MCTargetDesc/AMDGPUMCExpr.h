@@ -14,8 +14,6 @@
 
 namespace llvm {
 
-class Function;
-
 enum class LitModifier { None, Lit, Lit64 };
 
 /// AMDGPU target specific MCExpr operations.
@@ -47,7 +45,7 @@ public:
   };
 
   // Relocation specifiers.
-  enum Specifier {
+  enum Specifier : uint16_t {
     S_None,
     S_GOTPCREL,      // symbol@gotpcrel
     S_GOTPCREL32_LO, // symbol@gotpcrel32@lo

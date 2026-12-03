@@ -1498,12 +1498,13 @@ void ByteCodeExecutor::processNativeFunResults(
            "result");
     // If the result is a range, we need to copy it over to the bytecodes
     // range memory.
-    if (std::optional<TypeRange> typeRange = result.dyn_cast<TypeRange>()) {
+    if (std::optional<TypeRange> typeRange =
+            llvm::dyn_cast_if_present<TypeRange>(result)) {
       unsigned rangeIndex = read();
       typeRangeMemory[rangeIndex] = *typeRange;
       memory[read()] = &typeRangeMemory[rangeIndex];
     } else if (std::optional<ValueRange> valueRange =
-                   result.dyn_cast<ValueRange>()) {
+                   llvm::dyn_cast_if_present<ValueRange>(result)) {
       unsigned rangeIndex = read();
       valueRangeMemory[rangeIndex] = *valueRange;
       memory[read()] = &valueRangeMemory[rangeIndex];
@@ -1643,14 +1644,9 @@ void ByteCodeExecutor::executeCreateOperation(PatternRewriter &rewriter,
   // indicates that the result types should be inferred.
   unsigned numResults = read();
   if (numResults == kInferTypesMarker) {
-    InferTypeOpInterface::Concept *inferInterface =
-        state.name.getInterface<InferTypeOpInterface>();
-    assert(inferInterface &&
-           "expected operation to provide InferTypeOpInterface");
-
     // TODO: Handle failure.
-    if (failed(inferInterface->inferReturnTypes(
-            state.getContext(), state.location, state.operands,
+    if (failed(InferTypeOpInterface::inferReturnTypes(
+            state.name, state.getContext(), state.location, state.operands,
             state.attributes.getDictionary(state.getContext()),
             state.getRawProperties(), state.regions, state.types)))
       return;
