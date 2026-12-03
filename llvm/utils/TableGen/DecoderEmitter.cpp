@@ -13,7 +13,6 @@
 
 #include "Common/CodeGenHwModes.h"
 #include "Common/CodeGenInstruction.h"
-#include "Common/CodeGenRegisters.h"
 #include "Common/CodeGenTarget.h"
 #include "Common/InfoByHwMode.h"
 #include "Common/InstructionEncoding.h"
@@ -25,7 +24,6 @@
 #include "llvm/ADT/APInt.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/STLExtras.h"
-#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallBitVector.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/Statistic.h"
@@ -36,10 +34,8 @@
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/Format.h"
-#include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/FormattedStream.h"
 #include "llvm/Support/KnownBits.h"
-#include "llvm/Support/MathExtras.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TableGen/Error.h"
 #include "llvm/TableGen/Record.h"
@@ -106,12 +102,6 @@ static cl::opt<bool> IgnoreNonDecodableOperands(
         "Do not issue an error if an operand cannot be decoded automatically."),
     cl::init(false), cl::cat(DisassemblerEmitterCat));
 
-static cl::opt<bool> IgnoreFullyDefinedOperands(
-    "ignore-fully-defined-operands",
-    cl::desc(
-        "Do not automatically decode operands with no '?' in their encoding."),
-    cl::init(false), cl::cat(DisassemblerEmitterCat));
-
 STATISTIC(NumEncodings, "Number of encodings considered");
 STATISTIC(NumEncodingsLackingDisasm,
           "Number of encodings without disassembler info");
@@ -166,14 +156,13 @@ class DecoderEmitter {
 public:
   explicit DecoderEmitter(const RecordKeeper &RK);
 
-  const CodeGenTarget &getTarget() const { return Target; }
-
   void emitInstrLenTable(formatted_raw_ostream &OS,
                          ArrayRef<unsigned> InstrLen) const;
   void emitPredicateFunction(formatted_raw_ostream &OS,
                              const PredicateSet &Predicates) const;
 
-  void emitRegClassByHwModeDecoders(formatted_raw_ostream &OS) const;
+  void emitRegClassByHwModeDecoders(formatted_raw_ostream &OS,
+                                    const DecoderContext &Ctx) const;
   void emitDecoderFunction(formatted_raw_ostream &OS,
                            const DecoderSet &Decoders,
                            unsigned BucketBitWidth) const;
@@ -494,11 +483,12 @@ void DecoderEmitter::emitPredicateFunction(
   OS << "}\n\n";
 }
 
-/// Emit a default implementation of a decoder for all RegClassByHwModes which
-/// do not have an explicit DecoderMethodSet, which dispatches over the decoder
-/// methods for the member classes.
+/// Emit a default implementation of a decoder for RegClassByHwModes which do
+/// not have an explicit DecoderMethod set, dispatching over the decoder methods
+/// for the member classes. Only emit the 4-argument (encoded) and/or 2-argument
+/// (bits<0>) overloads that are actually referenced by decoded operands.
 void DecoderEmitter::emitRegClassByHwModeDecoders(
-    formatted_raw_ostream &OS) const {
+    formatted_raw_ostream &OS, const DecoderContext &Ctx) const {
   const CodeGenHwModes &CGH = Target.getHwModes();
   if (CGH.getNumModeIds() == 1)
     return;
@@ -507,39 +497,49 @@ void DecoderEmitter::emitRegClassByHwModeDecoders(
   if (RegClassByHwMode.empty())
     return;
 
+  bool EmittedAny = false;
   for (const Record *ClassByHwMode : RegClassByHwMode) {
     // Ignore cases that had an explicit DecoderMethod set.
-    if (!InstructionEncoding::findOperandDecoderMethod(ClassByHwMode).second)
+    auto [DecoderName, IsDefault] =
+        InstructionEncoding::findOperandDecoderMethod(ClassByHwMode);
+    if (!IsDefault)
       continue;
 
-    const HwModeSelect &ModeSelect = CGH.getHwModeSelect(ClassByHwMode);
+    for (bool IsZeroBit : {false, true}) {
+      const StringSet<> &Used =
+          IsZeroBit ? Ctx.UsedZeroBitOperandDecoders : Ctx.UsedOperandDecoders;
+      if (!Used.contains(DecoderName))
+        continue;
 
-    // Mips has a system where this is only used by compound operands with
-    // custom decoders, and we don't try to detect if this decoder is really
-    // needed.
-    OS << "[[maybe_unused]]\n";
+      const HwModeSelect &ModeSelect = CGH.getHwModeSelect(ClassByHwMode);
 
-    OS << "static DecodeStatus Decode" << ClassByHwMode->getName()
-       << "RegClassByHwMode";
-    OS << R"((MCInst &Inst, unsigned Imm, uint64_t Addr, const MCDisassembler *Decoder) {
-  switch (Decoder->getSubtargetInfo().getHwMode(MCSubtargetInfo::HwMode_RegInfo)) {
-)";
-    for (auto [ModeID, RegClassRec] : ModeSelect.Items) {
-      OS << indent(2) << "case " << ModeID << ": // "
-         << CGH.getModeName(ModeID, /*IncludeDefault=*/true) << '\n'
-         << indent(4) << "return "
-         << InstructionEncoding::findOperandDecoderMethod(RegClassRec).first
-         << "(Inst, Imm, Addr, Decoder);\n";
-    }
-    OS << indent(2) << R"(default:
+      OS << "static DecodeStatus " << DecoderName
+         << (IsZeroBit ? "(MCInst &Inst, const MCDisassembler *Decoder) {\n"
+                       : "(MCInst &Inst, unsigned Imm, uint64_t Addr, const "
+                         "MCDisassembler *Decoder) {\n")
+         << "  switch "
+            "(Decoder->getSubtargetInfo().getHwMode(MCSubtargetInfo::HwMode_"
+            "RegInfo)) {\n";
+      for (auto [ModeID, RegClassRec] : ModeSelect.Items) {
+        OS << indent(2) << "case " << ModeID << ": // "
+           << CGH.getModeName(ModeID, /*IncludeDefault=*/true) << '\n'
+           << indent(4) << "return "
+           << InstructionEncoding::findOperandDecoderMethod(RegClassRec).first
+           << (IsZeroBit ? "(Inst, Decoder);\n"
+                         : "(Inst, Imm, Addr, Decoder);\n");
+      }
+      OS << indent(2) << R"(default:
     llvm_unreachable("no decoder for hwmode");
   }
 }
 
 )";
+      EmittedAny = true;
+    }
   }
 
-  OS << '\n';
+  if (EmittedAny)
+    OS << '\n';
 }
 
 void DecoderEmitter::emitDecoderFunction(formatted_raw_ostream &OS,
@@ -685,7 +685,7 @@ static std::vector<EncodingIsland> getIslands(const KnownBits &EncodingBits,
 
 static void emitBinaryParser(raw_ostream &OS, indent Indent,
                              const InstructionEncoding &Encoding,
-                             const OperandInfo &OpInfo) {
+                             const OperandInfo &OpInfo, DecoderContext &Ctx) {
   if (OpInfo.HasNoEncoding) {
     // If an operand has no encoding, the old behavior is to not decode it
     // automatically and let the target do it. This is error-prone, so the
@@ -699,6 +699,7 @@ static void emitBinaryParser(raw_ostream &OS, indent Indent,
   // Special case for 'bits<0>'.
   if (OpInfo.Fields.empty() && !OpInfo.InitValue) {
     assert(!OpInfo.Decoder.empty());
+    Ctx.UsedZeroBitOperandDecoders.insert(OpInfo.Decoder);
     // The operand has no encoding, so the corresponding argument is omitted.
     // This avoids confusion and allows the function to be overloaded if the
     // operand does have an encoding in other instructions.
@@ -708,9 +709,6 @@ static void emitBinaryParser(raw_ostream &OS, indent Indent,
   }
 
   if (OpInfo.Fields.empty()) {
-    // Only a constant part. The old behavior is to not decode this operand.
-    if (IgnoreFullyDefinedOperands)
-      return;
     // Initialize `tmp` with the constant part.
     OS << Indent << "tmp = " << format_hex(*OpInfo.InitValue, 0) << ";\n";
   } else if (OpInfo.Fields.size() == 1 && !OpInfo.InitValue.value_or(0)) {
@@ -738,6 +736,7 @@ static void emitBinaryParser(raw_ostream &OS, indent Indent,
 
   StringRef Decoder = OpInfo.Decoder;
   if (!Decoder.empty()) {
+    Ctx.UsedOperandDecoders.insert(Decoder);
     OS << Indent << "if (!Check(S, " << Decoder
        << "(MI, tmp, Address, Decoder))) { "
        << (OpInfo.HasCompleteDecoder ? "" : "DecodeComplete = false; ")
@@ -747,7 +746,8 @@ static void emitBinaryParser(raw_ostream &OS, indent Indent,
   }
 }
 
-static std::string getDecoderString(const InstructionEncoding &Encoding) {
+static std::string getDecoderString(const InstructionEncoding &Encoding,
+                                    DecoderContext &Ctx) {
   std::string Decoder;
   raw_string_ostream OS(Decoder);
   indent Indent(UseFnTableInDecodeToMCInst ? 2 : 4);
@@ -761,7 +761,7 @@ static std::string getDecoderString(const InstructionEncoding &Encoding) {
        << "return MCDisassembler::Fail; }\n";
   } else {
     for (const OperandInfo &Op : Encoding.getOperands())
-      emitBinaryParser(OS, Indent, Encoding, Op);
+      emitBinaryParser(OS, Indent, Encoding, Op, Ctx);
   }
   return Decoder;
 }
@@ -1119,7 +1119,7 @@ static DecodeStatus decodeInstruction(const uint8_t DecodeTable[], MCInst &MI,
       while (true) {
         CaseValue = decodeULEB128AndIncUnsafe(Ptr);
         CaseSize = decodeULEB128AndIncUnsafe(Ptr);
-        if (FieldValue == CaseValue || !CaseSize)
+        if (FieldValue <= CaseValue || !CaseSize)
           break;
         Ptr += CaseSize;
       }
@@ -1281,7 +1281,7 @@ DecoderTreeBuilder::convertSingleton(unsigned EncodingID,
                                                NegativeMask.getZExtValue()));
   }
 
-  unsigned DecoderIndex = Ctx.getDecoderIndex(getDecoderString(Encoding));
+  unsigned DecoderIndex = Ctx.getDecoderIndex(getDecoderString(Encoding, Ctx));
   N->addChild(std::make_unique<DecodeNode>(
       Encoding.getName(), Encoding.getInstruction()->EnumVal, DecoderIndex));
 
@@ -1444,7 +1444,7 @@ void DecoderEmitter::parseInstructionEncodings() {
           continue;
         }
         unsigned EncodingID = Encodings.size();
-        Encodings.emplace_back(EncodingDef, Inst);
+        Encodings.emplace_back(Target, EncodingDef, Inst);
         EncodingIDsByHwMode[HwModeID].push_back(EncodingID);
       }
       continue; // Ignore encoding specified by Instruction itself.
@@ -1456,7 +1456,7 @@ void DecoderEmitter::parseInstructionEncodings() {
     }
 
     unsigned EncodingID = Encodings.size();
-    Encodings.emplace_back(InstDef, Inst);
+    Encodings.emplace_back(Target, InstDef, Inst);
 
     // This instruction is encoded the same on all HwModes.
     // According to user needs, add it to all, some, or only the default HwMode.
@@ -1479,7 +1479,8 @@ void DecoderEmitter::parseInstructionEncodings() {
       continue;
     }
     unsigned EncodingID = Encodings.size();
-    Encodings.emplace_back(EncodingDef, &Target.getInstruction(InstDef));
+    Encodings.emplace_back(Target, EncodingDef,
+                           &Target.getInstruction(InstDef));
     EncodingIDsByHwMode[DefaultMode].push_back(EncodingID);
   }
 
@@ -1491,7 +1492,6 @@ void DecoderEmitter::parseInstructionEncodings() {
 
 DecoderEmitter::DecoderEmitter(const RecordKeeper &RK)
     : RK(RK), Target(RK), CGH(Target.getHwModes()) {
-  Target.reverseBitsForLittleEndianEncoding();
   parseInstructionEncodings();
 }
 
@@ -1536,8 +1536,6 @@ template <typename T> constexpr uint32_t InsnBitWidth = 0;
     emitInstrLenTable(OS, InstrLen);
   }
 
-  emitRegClassByHwModeDecoders(OS);
-
   // Map of (bitwidth, namespace, hwmode) tuple to encoding IDs.
   // Its organized as a nested map, with the (namespace, hwmode) as the key for
   // the inner map and bitwidth as the key for the outer map. We use std::map
@@ -1563,13 +1561,19 @@ template <typename T> constexpr uint32_t InsnBitWidth = 0;
   // template specialization to kick in).
   if (IsVarLenInst && SpecializeDecodersPerBitwidth)
     PrintFatalError(
-        "Cannot specialize decoders for variable length instuctions");
+        "Cannot specialize decoders for variable length instructions");
 
   DecoderContext Ctx;
   DecoderTreeBuilder TreeBuilder(Ctx, Target, Encodings);
 
   DecoderTableInfo TableInfo;
   DecoderTableEmitter TableEmitter(TableInfo, OS);
+
+  // When SpecializeDecodersPerBitwidth is enabled, save each bitwidth's
+  // decoders until after all tables are built so that emitBinaryParser() has
+  // recorded every referenced operand decoder before we emit RegClassByHwMode
+  // decoders ahead of decodeToMCInst().
+  std::vector<std::pair<unsigned, DecoderSet>> PerBitWidthDecoders;
 
   // Emit a table for each (namespace, hwmode, bitwidth) combination.
   // Entries in `EncMap` are already sorted by bitwidth. So bucketing per
@@ -1598,21 +1602,25 @@ template <typename T> constexpr uint32_t InsnBitWidth = 0;
           TableName, SpecializeDecodersPerBitwidth ? BitWidth : 0, Tree.get());
     }
 
-    // Each BitWidth get's its own decoders and decoder function if
+    // Each BitWidth gets its own decoders and decoder function if
     // SpecializeDecodersPerBitwidth is enabled.
-    if (SpecializeDecodersPerBitwidth) {
-      emitDecoderFunction(OS, Ctx.Decoders, BitWidth);
-      Ctx.Decoders.clear();
-    }
+    if (SpecializeDecodersPerBitwidth)
+      PerBitWidthDecoders.emplace_back(BitWidth,
+                                       std::exchange(Ctx.Decoders, {}));
   }
 
   if (HasConflict)
     PrintFatalError("Decoding conflict encountered");
 
-  // Emit the decoder function for the last bucket. This will also emit the
-  // single decoder function if SpecializeDecodersPerBitwidth = false.
-  if (!SpecializeDecodersPerBitwidth)
+  emitRegClassByHwModeDecoders(OS, Ctx);
+
+  // Emit the decoder functions.
+  if (SpecializeDecodersPerBitwidth) {
+    for (const auto &[BitWidth, Decoders] : PerBitWidthDecoders)
+      emitDecoderFunction(OS, Decoders, BitWidth);
+  } else {
     emitDecoderFunction(OS, Ctx.Decoders, 0);
+  }
 
   // Emit the predicate function.
   if (TableInfo.HasCheckPredicate)

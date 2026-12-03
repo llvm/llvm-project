@@ -599,7 +599,8 @@ static bool isDeinterleavingMask(ArrayRef<int> Mask) {
 }
 
 bool isNeg(Value *V) {
-  return match(V, m_FNeg(m_Value())) || match(V, m_Neg(m_Value()));
+  // TODO: Confirm whether m_FNegOrFSubNegZero is correct.
+  return match(V, m_FNegOrFSubNegZero(m_Value())) || match(V, m_Neg(m_Value()));
 }
 
 Value *getNegOperand(Value *V) {
@@ -656,23 +657,22 @@ ComplexDeinterleavingGraph::identifyNodeWithImplicitAdd(
   // A +/+ has a rotation of 0. If any of the operands are fneg, we flip the
   // rotations and use the operand.
   unsigned Negs = 0;
-  Value *Op;
-  if (match(R0, m_Neg(m_Value(Op)))) {
+  if (isNeg(R0)) {
     Negs |= 1;
-    R0 = Op;
-  } else if (match(R1, m_Neg(m_Value(Op)))) {
+    R0 = getNegOperand(R0);
+  } else if (isNeg(R1)) {
     Negs |= 1;
-    R1 = Op;
+    R1 = getNegOperand(R1);
   }
 
   if (isNeg(I0)) {
     Negs |= 2;
     Negs ^= 1;
-    I0 = Op;
-  } else if (match(I1, m_Neg(m_Value(Op)))) {
+    I0 = getNegOperand(I0);
+  } else if (isNeg(I1)) {
     Negs |= 2;
     Negs ^= 1;
-    I1 = Op;
+    I1 = getNegOperand(I1);
   }
 
   ComplexDeinterleavingRotation Rotation = (ComplexDeinterleavingRotation)Negs;
@@ -938,6 +938,9 @@ ComplexDeinterleavingGraph::CompositeNode *
 ComplexDeinterleavingGraph::identifySymmetricOperation(ComplexValues &Vals) {
   auto *FirstReal = cast<Instruction>(Vals[0].Real);
   unsigned FirstOpc = FirstReal->getOpcode();
+  FastMathFlags CommonFlags;
+  if (isa<FPMathOperator>(FirstReal))
+    CommonFlags = FirstReal->getFastMathFlags();
   for (auto &V : Vals) {
     auto *Real = cast<Instruction>(V.Real);
     auto *Imag = cast<Instruction>(V.Imag);
@@ -948,10 +951,10 @@ ComplexDeinterleavingGraph::identifySymmetricOperation(ComplexValues &Vals) {
         !isInstructionPotentiallySymmetric(Imag))
       return nullptr;
 
-    if (isa<FPMathOperator>(FirstReal))
-      if (Real->getFastMathFlags() != FirstReal->getFastMathFlags() ||
-          Imag->getFastMathFlags() != FirstReal->getFastMathFlags())
-        return nullptr;
+    if (isa<FPMathOperator>(FirstReal)) {
+      CommonFlags &= Real->getFastMathFlags();
+      CommonFlags &= Imag->getFastMathFlags();
+    }
   }
 
   ComplexValues OpVals;
@@ -982,7 +985,7 @@ ComplexDeinterleavingGraph::identifySymmetricOperation(ComplexValues &Vals) {
       prepareCompositeNode(ComplexDeinterleavingOperation::Symmetric, Vals);
   Node->Opcode = FirstReal->getOpcode();
   if (isa<FPMathOperator>(FirstReal))
-    Node->Flags = FirstReal->getFastMathFlags();
+    Node->Flags = CommonFlags;
 
   Node->addOperand(Op0);
   if (FirstReal->isBinaryOp())
@@ -1002,7 +1005,7 @@ ComplexDeinterleavingGraph::identifyDotProduct(Value *V) {
   }
 
   auto *Inst = cast<Instruction>(V);
-  auto *RealUser = cast<Instruction>(*Inst->user_begin());
+  auto *RealUser = *Inst->user_begin();
 
   CompositeNode *CN =
       prepareCompositeNode(ComplexDeinterleavingOperation::CDot, Inst, nullptr);
@@ -1212,25 +1215,20 @@ ComplexDeinterleavingGraph::identifyNode(ComplexValues &Vals) {
 ComplexDeinterleavingGraph::CompositeNode *
 ComplexDeinterleavingGraph::identifyReassocNodes(Instruction *Real,
                                                  Instruction *Imag) {
-  auto IsOperationSupported = [](unsigned Opcode) -> bool {
-    return Opcode == Instruction::FAdd || Opcode == Instruction::FSub ||
+  auto IsOperationSupported = [](Instruction *I) -> bool {
+    unsigned Opcode = I->getOpcode();
+    return match(I, m_AnyIntrinsic<Intrinsic::fma, Intrinsic::fmuladd>()) ||
+           Opcode == Instruction::FAdd || Opcode == Instruction::FSub ||
            Opcode == Instruction::FNeg || Opcode == Instruction::Add ||
            Opcode == Instruction::Sub;
   };
 
-  if (!IsOperationSupported(Real->getOpcode()) ||
-      !IsOperationSupported(Imag->getOpcode()))
+  if (!IsOperationSupported(Real) || !IsOperationSupported(Imag))
     return nullptr;
 
   std::optional<FastMathFlags> Flags;
   if (isa<FPMathOperator>(Real)) {
-    if (Real->getFastMathFlags() != Imag->getFastMathFlags()) {
-      LLVM_DEBUG(dbgs() << "The flags in Real and Imaginary instructions are "
-                           "not identical\n");
-      return nullptr;
-    }
-
-    Flags = Real->getFastMathFlags();
+    Flags = Real->getFastMathFlags() & Imag->getFastMathFlags();
     if (!Flags->allowReassoc()) {
       LLVM_DEBUG(
           dbgs()
@@ -1241,7 +1239,8 @@ ComplexDeinterleavingGraph::identifyReassocNodes(Instruction *Real,
 
   // Collect multiplications and addend instructions from the given instruction
   // while traversing it operands. Additionally, verify that all instructions
-  // have the same fast math flags.
+  // allow reassociation, and narrow \p Flags to the intersection of their
+  // flags.
   auto Collect = [&Flags](Instruction *Insn, SmallVectorImpl<Product> &Muls,
                           AddendList &Addends) -> bool {
     SmallVector<PointerIntPair<Value *, 1, bool>> Worklist = {{Insn, true}};
@@ -1305,16 +1304,43 @@ ComplexDeinterleavingGraph::identifyReassocNodes(Instruction *Real,
       case Instruction::FNeg:
         Worklist.emplace_back(I->getOperand(0), !IsPositive);
         break;
+      case Instruction::Call: {
+        Value *A, *B, *C;
+        if (!match(I, m_Intrinsic<Intrinsic::fma>(m_Value(A), m_Value(B),
+                                                  m_Value(C))) &&
+            !match(I, m_Intrinsic<Intrinsic::fmuladd>(m_Value(A), m_Value(B),
+                                                      m_Value(C)))) {
+          Addends.emplace_back(I, IsPositive);
+          continue;
+        }
+
+        bool IsProductPositive = IsPositive;
+        if (isNeg(A)) {
+          A = getNegOperand(A);
+          IsProductPositive = !IsProductPositive;
+        }
+
+        if (isNeg(B)) {
+          B = getNegOperand(B);
+          IsProductPositive = !IsProductPositive;
+        }
+
+        Muls.push_back(Product{A, B, IsProductPositive});
+        Worklist.emplace_back(C, IsPositive);
+        break;
+      }
       default:
         Addends.emplace_back(I, IsPositive);
         continue;
       }
 
-      if (Flags && I->getFastMathFlags() != *Flags) {
-        LLVM_DEBUG(dbgs() << "The instruction's fast math flags are "
-                             "inconsistent with the root instructions' flags: "
-                          << *I << "\n");
-        return false;
+      if (Flags) {
+        if (!I->getFastMathFlags().allowReassoc()) {
+          LLVM_DEBUG(dbgs() << "The instruction does not allow reassociation: "
+                            << *I << "\n");
+          return false;
+        }
+        *Flags &= I->getFastMathFlags();
       }
     }
     return true;
@@ -1750,11 +1776,11 @@ bool ComplexDeinterleavingGraph::collectPotentialReductions(BasicBlock *B) {
     // Check if final instruction is reduced outside of current block
     Instruction *FinalReduction = nullptr;
     auto NumUsers = 0u;
-    for (auto *U : ReductionOp->users()) {
+    for (Instruction *U : ReductionOp->users()) {
       ++NumUsers;
       if (U == &PHI)
         continue;
-      FinalReduction = dyn_cast<Instruction>(U);
+      FinalReduction = U;
     }
 
     if (NumUsers != 2 || !FinalReduction || FinalReduction->getParent() == B ||
@@ -1832,28 +1858,21 @@ void ComplexDeinterleavingGraph::identifyReductionNodes() {
     if (Processed[i] || Real->getNumOperands() < 2)
       continue;
 
-    // Can only combined integer reductions at the moment.
-    if (!ReductionInfo[Real].second->getType()->isIntegerTy())
+    // processReductionSingle is only correct for a complex dot product feeding
+    // an add reduction.
+    // TODO: Support dot products whose result is used as a vector instead.
+    if (!match(ReductionInfo[Real].second,
+               m_Intrinsic<Intrinsic::vector_reduce_add>(m_Specific(Real))))
       continue;
 
     RealPHI = ReductionInfo[Real].first;
     ImagPHI = nullptr;
     PHIsFound = false;
-    auto Node = identifyNode(Real->getOperand(0), Real->getOperand(1));
+    auto *Node = identifyDotProduct(Real);
     if (Node && PHIsFound) {
       LLVM_DEBUG(
           dbgs() << "Identified single reduction starting from instruction: "
                  << *Real << "/" << *ReductionInfo[Real].second << "\n");
-
-      // Reducing to a single vector is not supported, only permit reducing down
-      // to scalar values.
-      // Doing this here will leave the prior node in the graph,
-      // however with no uses the node will be unreachable by the replacement
-      // process. That along with the usage outside the graph should prevent the
-      // replacement process from kicking off at all for this graph.
-      // TODO Add support for reducing to a single vector value
-      if (ReductionInfo[Real].second->getType()->isVectorTy())
-        continue;
 
       Processed[i] = true;
       auto RootNode = prepareCompositeNode(
@@ -1915,8 +1934,8 @@ bool ComplexDeinterleavingGraph::checkNodes() {
     if (RootToNode.count(I))
       continue;
 
-    for (User *U : I->users()) {
-      if (AllInstructions.count(cast<Instruction>(U)))
+    for (Instruction *U : I->users()) {
+      if (AllInstructions.count(U))
         continue;
 
       // Found an instruction that is not used by XCMLA/XCADD chain
@@ -1945,8 +1964,8 @@ bool ComplexDeinterleavingGraph::checkNodes() {
     if (!AllInstructions.count(I) || FinalInstructions.count(I))
       continue;
 
-    for (User *U : I->users())
-      Worklist.emplace_back(cast<Instruction>(U));
+    for (Instruction *U : I->users())
+      Worklist.emplace_back(U);
 
     for (Value *Op : I->operands()) {
       if (auto *OpI = dyn_cast<Instruction>(Op))
@@ -2408,6 +2427,10 @@ Value *ComplexDeinterleavingGraph::replaceNode(IRBuilderBase &Builder,
 
 void ComplexDeinterleavingGraph::processReductionSingle(
     Value *OperationReplacement, CompositeNode *Node) {
+  // All lanes are add-reduced below, so the operand must accumulate into the
+  // new PHI and produce a partial sum in every lane, which only CDot does.
+  assert(Node->Operands[0]->Operation == ComplexDeinterleavingOperation::CDot &&
+         "Single reductions are only supported for complex dot products");
   auto *Real = cast<Instruction>(Node->Vals[0].Real);
   auto *OldPHI = ReductionInfo[Real].first;
   auto *NewPHI = OldToNewPHI[OldPHI];

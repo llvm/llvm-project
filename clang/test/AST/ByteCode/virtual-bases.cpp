@@ -414,12 +414,11 @@ namespace ConstantDestruction {
     }
   };
 
-  struct X : virtual V { // expected-note {{in call to}}
+  struct X : virtual V {
     constexpr X() : V(true) {}
   };
   constexpr X x; // both-error {{constexpr variable 'x' must have constant destruction}} \
-                 // both-note {{in call to}} \
-                 // ref-note {{in call to}}
+                 // both-note 2{{in call to}}
 }
 
 namespace Offsets {
@@ -486,4 +485,35 @@ namespace MostDerivedIsArrayElem {
   static_assert(d[0].k == 0);
   static_assert(d[8].n == 7);
   static_assert(d[8].k == 0);
+}
+
+namespace TemoprariesInVirtualBaseInitializer {
+  struct S {};
+  struct C {
+    C(C &, S s = S());
+  };
+  struct D : virtual C {};
+  void foo(D d) { D d2(d); };
+}
+
+/// A return in a destructor body still destroys the virtual bases, once.
+namespace DtorReturn {
+  struct VB {
+    int *log;
+    constexpr ~VB() { *log = *log * 10 + 7; }
+  };
+  struct M1 : virtual VB {
+    constexpr M1() : VB{nullptr} {}
+    constexpr ~M1() { return; }
+  };
+  struct M2 : M1 {
+    constexpr M2(int *log) : VB{log} {}
+    constexpr ~M2() { return; }
+  };
+  constexpr int f() {
+    int log = 0;
+    { M2 m(&log); }
+    return log;
+  }
+  static_assert(f() == 7);
 }

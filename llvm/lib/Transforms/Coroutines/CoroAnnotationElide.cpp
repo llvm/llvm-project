@@ -24,10 +24,7 @@
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IR/PassManager.h"
-#include "llvm/Support/BranchProbability.h"
 #include "llvm/Support/CommandLine.h"
-#include "llvm/Support/FileSystem.h"
-#include "llvm/Transforms/Utils/CallGraphUpdater.h"
 #include "llvm/Transforms/Utils/Cloning.h"
 
 #include <cassert>
@@ -39,7 +36,6 @@ using namespace llvm;
 static cl::opt<float> CoroElideBranchRatio(
     "coro-elide-branch-ratio", cl::init(0.55), cl::Hidden,
     cl::desc("Minimum BranchProbability to consider a elide a coroutine."));
-extern cl::opt<unsigned> MinBlockCounterExecution;
 
 static Instruction *getFirstNonAllocaInTheEntryBlock(Function *F) {
   for (Instruction &I : F->getEntryBlock())
@@ -117,8 +113,6 @@ PreservedAnalyses CoroAnnotationElidePass::run(LazyCallGraph::SCC &C,
                                                LazyCallGraph &CG,
                                                CGSCCUpdateResult &UR) {
   bool Changed = false;
-  CallGraphUpdater CGUpdater;
-  CGUpdater.initialize(CG, C, AM, UR);
 
   auto &FAM =
       AM.getResult<FunctionAnalysisManagerCGSCCProxy>(C, CG).getManager();

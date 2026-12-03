@@ -23,9 +23,9 @@ class ModuleCacheTestcaseBSD(TestBase):
         # Set the lldb module cache directory to a directory inside the build
         # artifacts directory so no other tests are interfered with.
         self.runCmd(
-            'settings set symbols.lldb-index-cache-path "%s"' % (self.cache_dir)
+            'settings set symbols.lldb-index-cache.path "%s"' % (self.cache_dir)
         )
-        self.runCmd("settings set symbols.enable-lldb-index-cache true")
+        self.runCmd("settings set symbols.lldb-index-cache.type.symtab true")
         self.build()
 
     def get_module_cache_files(self, basename):
@@ -36,7 +36,7 @@ class ModuleCacheTestcaseBSD(TestBase):
 
     # Requires no dSYM, so we let the Makefile make the right stuff for us
     @no_debug_info_test
-    @skipUnlessDarwin
+    @requireDarwin
     def test(self):
         """
         This test has been modified to make sure .o files that don't have

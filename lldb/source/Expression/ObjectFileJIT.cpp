@@ -134,8 +134,8 @@ void ObjectFileJIT::Dump(Stream *s) {
       sections->Dump(s->AsRawOstream(), s->GetIndentLevel(), nullptr, true,
                      UINT32_MAX);
 
-    if (m_symtab_up)
-      m_symtab_up->Dump(s, nullptr, eSortOrderNone);
+    if (Symtab *symtab = m_symtab.load())
+      symtab->Dump(s, nullptr, eSortOrderNone);
   }
 }
 
@@ -165,6 +165,12 @@ ArchSpec ObjectFileJIT::GetArchitecture() {
   if (ObjectFileJITDelegateSP delegate_sp = m_delegate_wp.lock())
     return delegate_sp->GetArchitecture();
   return ArchSpec();
+}
+
+TargetSP ObjectFileJIT::GetTargetSP() {
+  if (ObjectFileJITDelegateSP delegate_sp = m_delegate_wp.lock())
+    return delegate_sp->GetTargetSP();
+  return nullptr;
 }
 
 bool ObjectFileJIT::SetLoadAddress(Target &target, lldb::addr_t value,

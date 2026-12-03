@@ -165,6 +165,58 @@ add_mlir_upstream_c_api_library(MLIRCAPIGPU
   MLIRPass
 )
 
+add_mlir_upstream_c_api_library(MLIRCAPIGPUNVVMPasses
+  GPUNVVMPasses.cpp
+
+  PARTIAL_SOURCES_INTENDED
+  DEPENDS
+  MLIRGPUNVVMPassIncGen
+
+  LINK_LIBS PUBLIC
+  MLIRCAPIIR
+  MLIRGPUNVVMTransforms
+  MLIRPass
+)
+
+add_mlir_upstream_c_api_library(MLIRCAPIGPUROCDLPasses
+  GPUROCDLPasses.cpp
+
+  PARTIAL_SOURCES_INTENDED
+  DEPENDS
+  MLIRGPUROCDLPassIncGen
+
+  LINK_LIBS PUBLIC
+  MLIRCAPIIR
+  MLIRGPUROCDLTransforms
+  MLIRPass
+)
+
+add_mlir_upstream_c_api_library(MLIRCAPIGPUSPIRVPasses
+  GPUSPIRVPasses.cpp
+
+  PARTIAL_SOURCES_INTENDED
+  DEPENDS
+  MLIRGPUSPIRVPassIncGen
+
+  LINK_LIBS PUBLIC
+  MLIRCAPIIR
+  MLIRGPUSPIRVTransforms
+  MLIRPass
+)
+
+add_mlir_upstream_c_api_library(MLIRCAPIGPUXeVMPasses
+  GPUXeVMPasses.cpp
+
+  PARTIAL_SOURCES_INTENDED
+  DEPENDS
+  MLIRGPUXeVMPassIncGen
+
+  LINK_LIBS PUBLIC
+  MLIRCAPIIR
+  MLIRGPUXeVMTransforms
+  MLIRPass
+)
+
 add_mlir_upstream_c_api_library(MLIRCAPIIndex
   Index.cpp
 
@@ -291,6 +343,8 @@ add_mlir_upstream_c_api_library(MLIRCAPIOpenACC
 
   LINK_LIBS PUBLIC
   MLIRCAPIIR
+  MLIRGPUDialect
+  MLIROpenACCAllExtensions
   MLIROpenACCDialect
   MLIROpenACCTransforms
 )

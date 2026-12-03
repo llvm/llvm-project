@@ -16,6 +16,7 @@
 #include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/DebugLog.h"
+#include "llvm/Support/MathExtras.h"
 
 #include <utility>
 
@@ -335,7 +336,7 @@ int64_t ValueBoundsConstraintSet::insert(Value value,
        cast<BlockArgument>(value).getOwner()->isEntryBlock())) {
     LDBG() << "Push to worklist: " << value
            << " (dim: " << dim.value_or(kIndexValue) << ")";
-    worklist.push(pos);
+    worklist.push(valueDim);
   }
 
   return pos;
@@ -411,11 +412,10 @@ bool ValueBoundsConstraintSet::isMapped(Value value,
 void ValueBoundsConstraintSet::processWorklist() {
   LDBG() << "Processing value bounds worklist...";
   while (!worklist.empty()) {
-    int64_t pos = worklist.front();
+    ValueDim valueDim = worklist.front();
     worklist.pop();
-    assert(positionToValueDim[pos].has_value() &&
-           "did not expect std::nullopt on worklist");
-    ValueDim valueDim = *positionToValueDim[pos];
+    assert(valueDimToPosition.contains(valueDim) &&
+           "expected mapped worklist entry");
     Value value = valueDim.first;
     int64_t dim = valueDim.second;
 
@@ -681,12 +681,16 @@ LogicalResult ValueBoundsConstraintSet::computeIndependentBound(
 FailureOr<int64_t> ValueBoundsConstraintSet::computeConstantBound(
     presburger::BoundType type, const Variable &var,
     const StopConditionFn &stopCondition, ValueBoundsOptions options) {
-  // Default stop condition if none was specified: Keep adding constraints until
-  // a bound could be computed.
+  // Computing a bound projects out the other variables. Check at exponentially
+  // spaced visits to avoid repeating this work for every value in a long slice.
   int64_t pos = 0;
-  auto defaultStopCondition = [&](Value v, std::optional<int64_t> dim,
+  uint64_t numVisited = 0;
+  bool foundBound = false;
+  auto defaultStopCondition = [&](Value, std::optional<int64_t>,
                                   ValueBoundsConstraintSet &cstr) {
-    return cstr.cstr.getConstantBound64(type, pos).has_value();
+    if (!foundBound && llvm::isPowerOf2_64(++numVisited))
+      foundBound = cstr.cstr.getConstantBound64(type, pos).has_value();
+    return foundBound;
   };
 
   ValueBoundsConstraintSet cstr(
@@ -873,6 +877,10 @@ FailureOr<bool> ValueBoundsConstraintSet::strongCompare(const Variable &lhs,
 
 FailureOr<bool> ValueBoundsConstraintSet::areEqual(const Variable &var1,
                                                    const Variable &var2) {
+  // Avoid constructing a constraint set for variables that are already known
+  // to be identical.
+  if (var1.map == var2.map && var1.mapOperands == var2.mapOperands)
+    return true;
   return strongCompare(var1, ComparisonOperator::EQ, var2);
 }
 
@@ -981,6 +989,7 @@ FailureOr<bool> ValueBoundsConstraintSet::areEquivalentSlices(
   return true;
 }
 
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
 void ValueBoundsConstraintSet::dump() const {
   llvm::errs() << "==========\nColumns:\n";
   llvm::errs() << "(column\tdim\tvalue)\n";
@@ -1009,6 +1018,7 @@ void ValueBoundsConstraintSet::dump() const {
   cstr.dump();
   llvm::errs() << "==========\n";
 }
+#endif
 
 ValueBoundsConstraintSet::BoundBuilder &
 ValueBoundsConstraintSet::BoundBuilder::operator[](int64_t dim) {

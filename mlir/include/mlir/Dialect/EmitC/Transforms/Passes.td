@@ -51,7 +51,6 @@ def WrapFuncInClassPass : Pass<"wrap-emitc-func-in-class", "ModuleOp"> {
     }
     ```
   }];
-  let dependentDialects = ["emitc::EmitCDialect"];
   let options = [
       Option<"funcName", "func-name", "std::string",
       /*default=*/[{"operator()"}],
@@ -69,6 +68,7 @@ def MLGOAddReflectionMapPass : Pass<"mlgo-add-reflection-map", "ModuleOp"> {
   let description = [{
     This pass adds a `reflectionMap` field and an accompanying `getBufferForName`
     method to EmitC classes, enabling runtime lookup of class fields by name. 
+    Each `reflectionMap` value pairs the field address with its size in bytes.
     Each `emitc.field` is expected to have an attribute (configured by the
     `included-field-attrs` option) that is an array containing a single string
     attribute which will be used as the reflection map key. If none of the specified
@@ -87,16 +87,15 @@ def MLGOAddReflectionMapPass : Pass<"mlgo-add-reflection-map", "ModuleOp"> {
 
     emitc.class @MyClass {
       emitc.field @field0 : !emitc.array<1xf32> {emitc.field_ref = ["feature0"]}
-      // reflectionMap maps the string "feature0" to the address of @field0
-      emitc.field @reflectionMap : const std::map<string, char*> = {{"feature0", &field0}}
+      // reflectionMap maps the string "feature0" to the address and size of @field0
+      emitc.field @reflectionMap : const std::map<string, pair<char*, size_t>> = {{"feature0", {&field0, sizeof(field0)}}}
       emitc.func @getBufferForName(%name: string) -> char* {
-        return reflectionMap.at(%name)
+        return reflectionMap.at(%name).first
       }
       emitc.func @execute() { ... }
     }
     ```
   }];
-  let dependentDialects = ["emitc::EmitCDialect"];
   let options = [
     ListOption<"includedFieldAttrs", "included-field-attrs", "std::string",
       "Attribute keys used to extract field names from a field's "

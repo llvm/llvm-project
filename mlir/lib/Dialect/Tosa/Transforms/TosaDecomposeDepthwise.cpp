@@ -91,7 +91,6 @@ struct DepthwiseConv2DIsMul : public OpRewritePattern<tosa::DepthwiseConv2DOp> {
                 .getResult();
 
     Type resultETy = resultType.getElementType();
-
     if (inputETy != resultETy) {
       inputType = inputType.clone(resultETy);
       input = tosa::CastOp::create(rewriter, op.getLoc(), inputType, input);

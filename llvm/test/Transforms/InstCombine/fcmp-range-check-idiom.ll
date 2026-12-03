@@ -127,8 +127,8 @@ define i1 @test_and_olt_subnormal(float %x) {
 ; CHECK-NEXT:    [[COND:%.*]] = fcmp olt float [[TMP1]], 1.401300e-45
 ; CHECK-NEXT:    ret i1 [[COND]]
 ;
-  %cmp1 = fcmp olt float %x, 0x36A0000000000000
-  %cmp2 = fcmp ogt float %x, 0xB6A0000000000000
+  %cmp1 = fcmp olt float %x, f0x00000001
+  %cmp2 = fcmp ogt float %x, f0x80000001
   %cond = and i1 %cmp1, %cmp2
   ret i1 %cond
 }
@@ -140,8 +140,8 @@ define i1 @test_and_olt_infinity(float %x) {
 ; CHECK-NEXT:    [[COND:%.*]] = fcmp one float [[TMP1]], +inf
 ; CHECK-NEXT:    ret i1 [[COND]]
 ;
-  %cmp1 = fcmp olt float %x, 0x7FF0000000000000
-  %cmp2 = fcmp ogt float %x, 0xFFF0000000000000
+  %cmp1 = fcmp olt float %x, +inf
+  %cmp2 = fcmp ogt float %x, -inf
   %cond = and i1 %cmp1, %cmp2
   ret i1 %cond
 }
@@ -200,8 +200,8 @@ define i1 @test_and_olt_nan(float %x) {
 ; CHECK-SAME: float [[X:%.*]]) {
 ; CHECK-NEXT:    ret i1 false
 ;
-  %cmp1 = fcmp olt float %x, 0x7FF8000000000000
-  %cmp2 = fcmp ogt float %x, 0xFFF8000000000000
+  %cmp1 = fcmp olt float %x, +qnan
+  %cmp2 = fcmp ogt float %x, -qnan
   %cond = and i1 %cmp1, %cmp2
   ret i1 %cond
 }

@@ -666,6 +666,126 @@ TEST(Decl, TemplateArgumentDefaulted) {
   EXPECT_TRUE(ArgList.get(3).getIsDefaulted());
 }
 
+TEST(Decl, InstantiatedDependentFriendTemplate) {
+  StringRef Code = R"cpp(
+    template <class T> struct A {
+      template <class U> struct B;
+    };
+
+    template <class T> struct C {
+      template <class U> friend struct A<T>::B;
+    };
+
+    template struct C<int>;
+  )cpp";
+
+  auto AST = tooling::buildASTFromCodeWithArgs(Code, {"-std=c++20"});
+  ASTContext &Ctx = AST->getASTContext();
+  const auto *CTemplate = selectFirst<ClassTemplateDecl>(
+      "c", match(classTemplateDecl(hasName("C")).bind("c"), Ctx));
+  ASSERT_NE(CTemplate, nullptr);
+
+  const FriendTemplateDecl *DependentFriend = nullptr;
+  for (const Decl *D : CTemplate->getTemplatedDecl()->decls()) {
+    if (const auto *FTD = dyn_cast<FriendTemplateDecl>(D)) {
+      DependentFriend = FTD;
+      break;
+    }
+  }
+  ASSERT_NE(DependentFriend, nullptr);
+  ASSERT_NE(DependentFriend->getFriendType(), nullptr);
+  EXPECT_TRUE(DependentFriend->getFriendTemplateName().isDependent());
+
+  const auto *CSpecialization = selectFirst<ClassTemplateSpecializationDecl>(
+      "c", match(classTemplateSpecializationDecl(hasName("C")).bind("c"), Ctx));
+  ASSERT_NE(CSpecialization, nullptr);
+
+  const FriendTemplateDecl *InstFriend = nullptr;
+  for (const Decl *D : CSpecialization->decls()) {
+    if (const auto *FTD = dyn_cast<FriendTemplateDecl>(D)) {
+      InstFriend = FTD;
+      break;
+    }
+  }
+  ASSERT_NE(InstFriend, nullptr);
+  ASSERT_EQ(InstFriend->getFriendType(), nullptr);
+  ASSERT_FALSE(InstFriend->getFriendTemplateName().isNull());
+
+  const FriendDecl *Friend = InstFriend;
+  EXPECT_EQ(Friend->getFriendDecl(),
+            InstFriend->getFriendTemplateName().getAsTemplateDecl());
+  EXPECT_EQ(InstFriend->getSourceRange().getEnd(), InstFriend->getLocation());
+}
+
+TEST(Decl, InstantiatedDependentFriendTemplateParameters) {
+  StringRef Code = R"cpp(
+    template <class T> struct A {
+      template <class U> struct B;
+    };
+
+    template <class V> struct C {
+      template <class U>
+      friend struct A<U>::template B<V>;
+    };
+
+    template struct C<int>;
+  )cpp";
+
+  auto AST = tooling::buildASTFromCodeWithArgs(Code, {"-std=c++20"});
+  ASTContext &Ctx = AST->getASTContext();
+  const auto *CSpecialization = selectFirst<ClassTemplateSpecializationDecl>(
+      "c", match(classTemplateSpecializationDecl(hasName("C")).bind("c"), Ctx));
+  ASSERT_NE(CSpecialization, nullptr);
+  ASSERT_NE(CSpecialization->friend_begin(), CSpecialization->friend_end());
+
+  const auto *Friend =
+      dyn_cast<FriendTemplateDecl>(*CSpecialization->friend_begin());
+  ASSERT_NE(Friend, nullptr);
+  ASSERT_EQ(Friend->getTemplateParameterLists().size(), 1u);
+  ASSERT_NE(Friend->getFriendType(), nullptr);
+
+  TemplateSpecializationTypeLoc FriendTL =
+      Friend->getFriendType()
+          ->getTypeLoc()
+          .castAs<TemplateSpecializationTypeLoc>();
+  const Type *QualifierType =
+      FriendTL.getQualifierLoc().getNestedNameSpecifier().getAsType();
+  ASSERT_NE(QualifierType, nullptr);
+  const auto *TST = QualifierType->getAs<TemplateSpecializationType>();
+  ASSERT_NE(TST, nullptr);
+  const auto *TTP =
+      TST->template_arguments()[0].getAsType()->getAs<TemplateTypeParmType>();
+  ASSERT_NE(TTP, nullptr);
+  EXPECT_EQ(TTP->getDecl(),
+            Friend->getTemplateParameterLists().front()->getParam(0));
+}
+
+TEST(Decl, InvalidFunctionFriendIsRetained) {
+  StringRef Code = R"cpp(
+    int f();
+    struct A {
+      friend void f();
+    };
+  )cpp";
+
+  IgnoringDiagConsumer Diags;
+  auto AST = tooling::buildASTFromCodeWithArgs(
+      Code, {"-std=c++20"}, "input.cc", "clang-tool",
+      std::make_shared<PCHContainerOperations>(),
+      tooling::getClangStripDependencyFileAdjuster(),
+      tooling::FileContentMappings(), &Diags);
+  ASTContext &Ctx = AST->getASTContext();
+  const auto *Record = selectFirst<CXXRecordDecl>(
+      "a", match(cxxRecordDecl(hasName("A"), isDefinition()).bind("a"), Ctx));
+  ASSERT_NE(Record, nullptr);
+  ASSERT_NE(Record->friend_begin(), Record->friend_end());
+
+  const FriendDecl *Friend = *Record->friend_begin();
+  EXPECT_TRUE(Friend->isInvalidDecl());
+  ASSERT_NE(Friend->getFriendDecl(), nullptr);
+  EXPECT_TRUE(Friend->getFriendDecl()->isInvalidDecl());
+}
+
 TEST(Decl, CXXDestructorDeclsShouldHaveWellFormedNameInfoRanges) {
   // GH71161
   llvm::Annotations Code(R"cpp(
@@ -908,4 +1028,60 @@ TEST(Decl, ObjCPropertyDeclNameForDiagnostic) {
   ExtP->getNameForDiagnostic(ExtPQualifiedOS, Ctx.getPrintingPolicy(),
                              /*Qualified=*/true);
   EXPECT_EQ(ExtPQualifiedOS.str(), "-[MyClass extensionProp]");
+}
+
+TEST(Decl, DeclGroupRefOpaquePtrRoundTrip) {
+  auto AST = tooling::buildASTFromCode("int a, b;");
+  ASTContext &Ctx = AST->getASTContext();
+
+  auto *A = const_cast<VarDecl *>(
+      selectFirst<VarDecl>("a", match(varDecl(hasName("a")).bind("a"), Ctx)));
+  auto *B = const_cast<VarDecl *>(
+      selectFirst<VarDecl>("b", match(varDecl(hasName("b")).bind("b"), Ctx)));
+  ASSERT_NE(A, nullptr);
+  ASSERT_NE(B, nullptr);
+
+  DeclGroupRef Empty;
+  DeclGroupRef EmptyRoundTrip =
+      DeclGroupRef::getFromOpaquePtr(Empty.getAsOpaquePtr());
+  EXPECT_TRUE(EmptyRoundTrip.isNull());
+  EXPECT_TRUE(EmptyRoundTrip.isSingleDecl());
+  EXPECT_EQ(EmptyRoundTrip.begin(), nullptr);
+  EXPECT_EQ(EmptyRoundTrip.end(), nullptr);
+
+  DeclGroupRef Single(A);
+  DeclGroupRef SingleRoundTrip =
+      DeclGroupRef::getFromOpaquePtr(Single.getAsOpaquePtr());
+  EXPECT_FALSE(SingleRoundTrip.isNull());
+  EXPECT_TRUE(SingleRoundTrip.isSingleDecl());
+  EXPECT_EQ(SingleRoundTrip.getSingleDecl(), A);
+  ASSERT_EQ(std::distance(SingleRoundTrip.begin(), SingleRoundTrip.end()), 1);
+  EXPECT_EQ(*SingleRoundTrip.begin(), A);
+  const DeclGroupRef &ConstSingle = SingleRoundTrip;
+  ASSERT_EQ(std::distance(ConstSingle.begin(), ConstSingle.end()), 1);
+  EXPECT_EQ(*ConstSingle.begin(), A);
+
+  Decl *Decls[] = {A, B};
+  DeclGroupRef Group = DeclGroupRef::Create(Ctx, Decls, 2);
+  DeclGroupRef GroupRoundTrip =
+      DeclGroupRef::getFromOpaquePtr(Group.getAsOpaquePtr());
+  EXPECT_FALSE(GroupRoundTrip.isNull());
+  ASSERT_TRUE(GroupRoundTrip.isDeclGroup());
+  ASSERT_EQ(std::distance(GroupRoundTrip.begin(), GroupRoundTrip.end()), 2);
+  EXPECT_EQ(GroupRoundTrip.begin()[0], A);
+  EXPECT_EQ(GroupRoundTrip.begin()[1], B);
+}
+
+TEST(Decl, RedeclarableFirstDecl) {
+  auto AST = tooling::buildASTFromCode("void f(); void f() {}");
+  ASTContext &Ctx = AST->getASTContext();
+
+  auto *FD = const_cast<FunctionDecl *>(selectFirst<FunctionDecl>(
+      "f", match(functionDecl(hasName("f"), isDefinition()).bind("f"), Ctx)));
+  ASSERT_NE(FD, nullptr);
+  FunctionDecl *First = FD->getFirstDecl();
+  ASSERT_NE(First, nullptr);
+  EXPECT_TRUE(First->isFirstDecl());
+  EXPECT_FALSE(FD->isFirstDecl());
+  EXPECT_EQ(FD->getPreviousDecl(), First);
 }

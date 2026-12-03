@@ -4,7 +4,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from functools import wraps
+from functools import lru_cache, wraps
+from typing import Optional
 from packaging import version
 import contextlib
 import ctypes
@@ -12,6 +13,7 @@ import locale
 import os
 import platform
 import re
+import socket
 import sys
 import tempfile
 import subprocess
@@ -79,6 +81,8 @@ def _check_expected_version(comparison, expected, actual):
     return op_lookup[comparison](version.parse(actual), version.parse(expected))
 
 
+# xcrun can be very slow and the SDK version is stable during a test run.
+@lru_cache(maxsize=None)
 def _get_macos_sdk_version() -> str | None:
     """ Returns the current macOS SDK version or None if this system doesn't
     use a macOS SDK."""
@@ -259,6 +263,20 @@ def _xfailForVariant(variant_name, expected_fn, bugnumber=None):
         return expectedFailure_impl(bugnumber)
     else:
         return expectedFailure_impl
+
+
+def FreshTestFunction(src):
+    """Return a private copy of *src* for one generated test class to own.
+
+    Several decorators record their state on the function object they are
+    handed instead of on a wrapper.
+    """
+
+    @wraps(src)
+    def copy(self):
+        return src(self)
+
+    return copy
 
 
 def _skipForVariant(variant_name, expected_fn, bugnumber=None):
@@ -763,18 +781,18 @@ def _usingLLDBServerOnWindows():
     )
 
 
-def expectedFailureWindowsAndLLDBServer(bugnumber=None):
+def expectedFailureWindowsAndLLDBServer(bugnumber=None, archs=None):
     """Mark a test as xfail on Windows when driving lldb-server."""
     if not _usingLLDBServerOnWindows():
         return lambda func: func
-    return expectedFailureOS(["windows"], bugnumber)
+    return expectedFailureOS(["windows"], bugnumber, archs=archs)
 
 
-def expectedFailureWindowsAndNoLLDBServer(bugnumber=None):
+def expectedFailureWindowsAndNoLLDBServer(bugnumber=None, archs=None):
     """Mark a test as xfail on Windows when using the in-process plugin."""
     if _usingLLDBServerOnWindows():
         return lambda func: func
-    return expectedFailureOS(["windows"], bugnumber)
+    return expectedFailureOS(["windows"], bugnumber, archs=archs)
 
 
 # TODO: This decorator does not do anything. Remove it.
@@ -1017,11 +1035,11 @@ def skipIfWindows(func=None, windows_version=None):
     return decorator
 
 
-def skipIfWindowsAndLLDBServer(func):
+def skipIfWindowsAndLLDBServer(bugnumber=None, archs=None):
     """Skip tests on Windows when driving lldb-server."""
     if not _usingLLDBServerOnWindows():
-        return func
-    return skipIfPlatform(["windows"])(func)
+        return lambda func: func
+    return skipIf(oslist=["windows"], bugnumber=bugnumber, archs=archs)
 
 
 def skipIfWindowsAndNoLLDBServer(func):
@@ -1151,15 +1169,22 @@ def requirePlatform(oslist):
     )
 
 
-def requireNotPlatform(oslist):
+def requireNotPlatform(oslist: list, reason: Optional[str] = None):
     """Mark the item as inherently inapplicable to the listed target platforms.
 
     Unlike `skipIfPlatform`, the listed platforms are reported as UNSUPPORTED
     rather than SKIPPED.
     """
+    assert isinstance(
+        reason, (str, type(None))
+    ), f"expects 'str' or 'None' got {type(reason).__name__!r}"
+
+    skip_reason = f"unsupported on {', '.join(oslist)}"
+    if reason:
+        skip_reason += f": {reason}"
+
     return unittest.skipIf(
-        lldbplatformutil.getPlatform() in oslist,
-        UnsupportedReason("unsupported on %s" % (", ".join(oslist))),
+        lldbplatformutil.getPlatform() in oslist, UnsupportedReason(skip_reason)
     )
 
 
@@ -1169,9 +1194,11 @@ def requireDarwin(func):
     return requirePlatform(lldbplatform.translate(lldbplatform.darwin_all))(func)
 
 
-def requireNotDarwin(func):
+def requireNotDarwin(reason: str):
     """Mark the item as inherently inapplicable to Darwin targets."""
-    return requireNotPlatform(lldbplatform.translate(lldbplatform.darwin_all))(func)
+    return requireNotPlatform(
+        lldbplatform.translate(lldbplatform.darwin_all), reason=reason
+    )
 
 
 def requireLinux(func):
@@ -1180,9 +1207,9 @@ def requireLinux(func):
     return requirePlatform(["linux"])(func)
 
 
-def requireNotLinux(func):
+def requireNotLinux(reason: str):
     """Mark the item as inherently inapplicable to Linux targets."""
-    return requireNotPlatform(["linux"])(func)
+    return requireNotPlatform(["linux"], reason=reason)
 
 
 def requireWindows(func):
@@ -1191,13 +1218,13 @@ def requireWindows(func):
     return requirePlatform(["windows"])(func)
 
 
-def requireNotWindows(func):
+def requireNotWindows(reason: str):
     """Mark the item as inherently inapplicable to Windows targets.
 
     Use this for tests built on POSIX-only concepts: fork/exec semantics,
     POSIX signals, ptrace, ELF/Mach-O specifics, shell pipelines, and so on.
     """
-    return requireNotPlatform(["windows"])(func)
+    return requireNotPlatform(["windows"], reason=reason)
 
 
 def requirePOSIX(func):
@@ -1207,7 +1234,14 @@ def requirePOSIX(func):
     dependency is POSIX semantics generally rather than anything about
     Windows specifically.
     """
-    return requireNotPlatform(["windows"])(func)
+    return requireNotPlatform(["windows"], reason="uses the posix API.")(func)
+
+
+def requireMacOS(func):
+    """Mark the item as inherently macOS-only, as opposed to other Darwin
+    platforms (iOS, tvOS, watchOS, ...).
+    """
+    return requirePlatform(["macosx"])(func)
 
 
 def requireSignals(func):
@@ -1215,14 +1249,19 @@ def requireSignals(func):
     return requireNotPlatform(["windows", "wasip1", "wasi"])(func)
 
 
-def requireNotWasm(func):
+def requireExpressionEvaluation(func):
+    """Mark the item as requiring expression evaluation."""
+    return requireNotWasm(reason="needs expression evaluation support")(func)
+
+
+def requireNotWasm(reason: str):
     """Mark the item as inherently inapplicable to WebAssembly targets.
 
     WebAssembly has no processes, no signals, no shared libraries and no
     ptrace-style debugging, so a large amount of the test suite can never
     apply to it.
     """
-    return requireNotPlatform(["wasip1", "wasi"])(func)
+    return requireNotPlatform(["wasip1", "wasi"], reason=reason)
 
 
 def requireHostPlatform(oslist):
@@ -1242,16 +1281,57 @@ def requireDarwinHost(func):
     return requireHostPlatform(lldbplatform.translate(lldbplatform.darwin_all))(func)
 
 
-def skipIfTargetDoesNotSupportThreads():
-    """Skip tests that require thread support (e.g. pthreads)."""
+def requireThreadSupport(func):
+    """Mark the item as requiring thread support (e.g. pthreads) on the target."""
     platform = lldbplatformutil.getPlatform()
-    # WASI targets ending in "-threads" (e.g. wasip1-threads) support threads;
-    # other WASI targets (e.g. wasip1, wasip2) do not.
-    no_threads = platform.startswith("wasi") and not platform.endswith("threads")
     return unittest.skipIf(
-        no_threads,
-        "threads are not supported on %s" % platform,
-    )
+        # WASI targets ending in "-threads" (e.g. wasip1-threads) support threads;
+        # other WASI targets (e.g. wasip1, wasip2) do not.
+        platform.startswith("wasi") and not platform.endswith("threads"),
+        UnsupportedReason(f"threads are not supported on {platform}"),
+    )(func)
+
+
+@lru_cache(maxsize=None)
+def _socketPermissionError() -> Optional[str]:
+    """Probe whether the host lets us open a listening socket.
+    Returns None if it does, otherwise a description of why it doesn't.
+    """
+
+    family = socket.AF_INET
+    addr = ("localhost", 0)
+    try:
+        with socket.socket(family, socket.SOCK_STREAM) as sock:
+            sock.bind(addr)
+            sock.listen(1)
+    except OSError as e:
+        return f"host does not permit opening a listening socket: {e}"
+    return None
+
+
+def requireSocketPermission(func):
+    """Mark the item as requiring permission to open a listening socket."""
+    error = _socketPermissionError()
+    return unittest.skipIf(error is not None, UnsupportedReason(error or ""))(func)
+
+
+def requireClang(func):
+    """Mark the item as inherently Clang-only (Clang-specific debug info,
+    diagnostics, or command-line flags)."""
+    compiler = os.path.basename(lldbplatformutil.getCompiler())
+    return unittest.skipUnless(
+        compiler.startswith("clang"), UnsupportedReason("requires clang")
+    )(func)
+
+
+def requireMinidumpSave(func):
+    """Mark the item as requiring the ability to save a Minidump file. Which
+    is not implemented for all architectures."""
+    arch = lldbplatformutil.getArchitecture()
+    return unittest.skipUnless(
+        arch in ["aarch64", "x86_64", "arm64", "arm64e"],
+        UnsupportedReason(f"Minidump saving is not implemented for {arch}"),
+    )(func)
 
 
 def skipIfTargetDoesNotSupportSharedLibraries():
@@ -1353,19 +1433,6 @@ def skipUnlessHasCallSiteInfo(func):
     return skipTestIfFn(is_compiler_clang_with_call_site_info)(func)
 
 
-def skipUnlessCompilerIsClang(func):
-    """Decorate the item to skip test unless the compiler is clang."""
-
-    def is_compiler_clang():
-        compiler_path = lldbplatformutil.getCompiler()
-        compiler = os.path.basename(compiler_path)
-        if not compiler.startswith("clang"):
-            return "Test requires clang as compiler"
-        return None
-
-    return skipTestIfFn(is_compiler_clang)(func)
-
-
 def skipUnlessMSVC(func):
     """Decorate the item to skip test unless msvc is available."""
 
@@ -1438,7 +1505,9 @@ def skipUnlessUndefinedBehaviorSanitizer(func):
                 return "No llvm-nm or nm binary."
 
             # Check that we actually see ubsan instrumentation in the binary.
-            nm_output = subprocess.check_output([nm_bin, outputf.path], text=True)
+            nm_output = subprocess.check_output(
+                [nm_bin, outputf.path], stderr=subprocess.PIPE, text=True
+            )
             if "__ubsan_handle_divrem_overflow" not in nm_output:
                 return "Division by zero instrumentation is missing"
 
@@ -1689,3 +1758,14 @@ def skipUnlessTargetIsHost(func):
         return None
 
     return skipTestIfFn(check_arch_match)(func)
+
+
+def skipIfNoFortranCompiler(func):
+    """Skip the test case if a Fortran compiler is not available."""
+
+    def check_for_fortran_compiler():
+        if not getattr(configuration, "fortran_compiler", None):
+            return "Requires Fortran compiler"
+        return None
+
+    return skipTestIfFn(check_for_fortran_compiler)(func)

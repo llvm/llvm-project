@@ -15,6 +15,7 @@
 // This file should only be included by files that implement a
 // specialization of the relvant templates. Currently these are:
 // - UniformityAnalysis.cpp
+// - MachineUniformityAnalysis.cpp
 //
 // Note: The DEBUG_TYPE macro should be defined before using this
 // file so that any use of LLVM_DEBUG is associated with the
@@ -242,7 +243,7 @@ template <typename> class DivergencePropagator;
 //         x3 = phi
 //
 // The blocks D and F contain phi nodes and are thus each reachable
-// by two disjoins paths from A.
+// by two disjoint paths from A.
 //
 // -- Remarks --
 // * In case of cycle exits we need to check for temporal divergence.
@@ -256,7 +257,7 @@ template <typename> class DivergencePropagator;
 //   may have been produced by a nested irreducible cycle.
 //
 // * Note that SyncDependenceAnalysis is not concerned with the points
-//   of convergence in an irreducible cycle. It's only purpose is to
+//   of convergence in an irreducible cycle. Its only purpose is to
 //   identify join blocks. The "diverged entry" criterion is
 //   separately applied on join blocks to determine if an entire
 //   irreducible cycle is assumed to be divergent.
@@ -529,7 +530,7 @@ public:
   const ContextT &Context;
 
   // Track blocks that receive a new label. Every time we relabel a
-  // cycle header, we another pass over the modified post-order in
+  // cycle header, we make another pass over the modified post-order in
   // order to propagate the header label. The bit vector also allows
   // us to skip labels that have not changed.
   SparseBitVector<> FreshLabels;
@@ -686,7 +687,7 @@ public:
         break;
 
       const auto *Block = CyclePOT[BlockIdx];
-      // If no irreducible cycle, stop if freshLable.count() = 1 and Block
+      // If no irreducible cycle, stop if freshLabels.count() == 1 and Block
       // is the IPD. If it is in any irreducible cycle, continue propagation.
       if (FreshLabels.count() == 1 &&
           (!IrreducibleAncestor || !CI.contains(IrreducibleAncestor, Block)))
@@ -695,8 +696,11 @@ public:
       LLVM_DEBUG(dbgs() << "Current labels:\n"; printDefs(dbgs()));
 
       FreshLabels.reset(BlockIdx);
-      if (BlockIdx == DivTermIdx) {
-        LLVM_DEBUG(dbgs() << "Skipping DivTermBlock\n");
+      // DivTermBlock must not push its label to its successors, but the header
+      // of a reducible cycle pushes its label only to the cycle exits.
+      if (BlockIdx == DivTermIdx && !CyclePOT.isReducibleCycleHeader(Block)) {
+        LLVM_DEBUG(dbgs() << "Skipping DivTermBlock, which is not a reducible "
+                             "cycle header\n");
         continue;
       }
 
@@ -729,10 +733,16 @@ public:
         CI.getExitBlocks(BlockCycle, BlockCycleExits);
         bool BranchIsInside = CI.contains(BlockCycle, &DivTermBlock);
         for (auto *BlockCycleExit : BlockCycleExits) {
+          // Exits that DivTermBlock branches to directly are recorded as
+          // divergent cycle exits during the bootstrap. Leaving through the
+          // same edge in different iterations does not make them joins.
+          if (Block == &DivTermBlock &&
+              llvm::is_contained(successors(&DivTermBlock), BlockCycleExit))
+            continue;
           if (BranchIsInside)
             visitCycleExitEdge(*BlockCycleExit, *Label);
-          else
-            visitEdge(*BlockCycleExit, *Label);
+          // Propagate the label to the exit block.
+          visitEdge(*BlockCycleExit, *Label);
         }
       } else {
         for (const auto *SuccBlock : successors(Block))
@@ -909,12 +919,9 @@ void GenericUniformityAnalysisImpl<ContextT>::propagateCycleExitDivergence(
                     << "\n");
   CycleRef DivCycle = InnerDivCycle;
   CycleRef OuterDivCycle = DivCycle;
-  CycleRef ExitLevelCycle = CI.getCycle(&DivExit);
-  const unsigned CycleExitDepth =
-      ExitLevelCycle ? CI.getDepth(ExitLevelCycle) : 0;
 
   // Find outer-most cycle that does not contain \p DivExit
-  while (DivCycle && CI.getDepth(DivCycle) > CycleExitDepth) {
+  while (DivCycle && !CI.contains(DivCycle, &DivExit)) {
     LLVM_DEBUG(dbgs() << "  Found exiting cycle: "
                       << Context.print(CI.getHeader(DivCycle)) << "\n");
     OuterDivCycle = DivCycle;

@@ -27,7 +27,10 @@ class Parser;
 class Sema;
 class TranslationUnitDecl;
 class IncrementalAction;
+class IncrementalStateTracker;
 struct PartialTranslationUnit;
+class PTUMutationActions;
+class PTUMutationRecorder;
 
 /// Provides support for incremental compilation. Keeps track of the state
 /// changes between the subsequent incremental input.
@@ -51,6 +54,10 @@ protected:
 
   std::list<PartialTranslationUnit> &PTUs;
 
+  std::unique_ptr<IncrementalStateTracker> Tracker;
+  std::unique_ptr<PTUMutationActions> MutationActions;
+  std::unique_ptr<PTUMutationRecorder> MutationRecorder;
+
 public:
   IncrementalParser(CompilerInstance &Instance, IncrementalAction *Act,
                     llvm::Error &Err, std::list<PartialTranslationUnit> &PTUs);
@@ -69,6 +76,10 @@ public:
 
 private:
   llvm::Expected<TranslationUnitDecl *> ParseOrWrapTopLevelDecl();
+
+  /// Rebuild the translation unit redeclaration chain without \p MostRecentTU,
+  /// making its predecessor the current unit again.
+  void withdrawMostRecentTU(TranslationUnitDecl *MostRecentTU);
 };
 } // end namespace clang
 

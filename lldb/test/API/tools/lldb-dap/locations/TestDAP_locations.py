@@ -2,7 +2,7 @@
 Test lldb-dap locations request
 """
 
-from lldbsuite.test.decorators import skipIf, skipIfWasm, skipIfWindows
+from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import line_number
 from lldbsuite.test.tools.lldb_dap import DAPTestCaseBase
 from lldbsuite.test.tools.lldb_dap.types import LaunchArgs
@@ -77,5 +77,5 @@ class TestDAP_locations(DAPTestCaseBase):
         self.assertIsNone(virtual_member_ptr.valueLocationReference)
 
         # `evaluate` responses for function pointers also have locations associated.
-        eval_body = top_frame.evaluate("greet")
+        eval_body = top_frame.evaluate("greet").body
         self.assertIsNotNone(eval_body.valueLocationReference)

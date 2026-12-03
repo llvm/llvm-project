@@ -18,7 +18,6 @@
 #include "llvm/MC/MCObjectWriter.h"
 #include "llvm/MC/MCSymbol.h"
 #include "llvm/MC/MCValue.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/EndianStream.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/LEB128.h"
@@ -26,24 +25,13 @@
 
 using namespace llvm;
 
-// Temporary workaround for old linkers that do not support ULEB128 relocations,
-// which are abused by DWARF v5 DW_LLE_offset_pair/DW_RLE_offset_pair
-// implemented in Clang/LLVM.
-static cl::opt<bool> ULEB128Reloc(
-    "riscv-uleb128-reloc", cl::init(true), cl::Hidden,
-    cl::desc("Emit R_RISCV_SET_ULEB128/E_RISCV_SUB_ULEB128 if appropriate"));
-
-static cl::opt<bool>
-    AlignRvc("riscv-align-rvc", cl::init(true), cl::Hidden,
-             cl::desc("When generating R_RISCV_ALIGN, insert $alignment-2 "
-                      "bytes of NOPs even in norvc code"));
-
 RISCVAsmBackend::RISCVAsmBackend(const MCSubtargetInfo &STI, uint8_t OSABI,
                                  bool Is64Bit, bool IsLittleEndian,
                                  const MCTargetOptions &Options)
     : MCAsmBackend(IsLittleEndian ? llvm::endianness::little
                                   : llvm::endianness::big),
-      STI(STI), OSABI(OSABI), Is64Bit(Is64Bit), TargetOptions(Options) {
+      CLOpts(RISCV_MC::getCLOpts(Options)), STI(STI), OSABI(OSABI),
+      Is64Bit(Is64Bit) {
   RISCVFeatures::validate(STI.getTargetTriple(), STI.getFeatureBits());
 }
 
@@ -325,6 +313,51 @@ void RISCVAsmBackend::relaxInstruction(MCInst &Inst,
   Inst = std::move(Res);
 }
 
+void RISCVAsmBackend::relaxInstruction(MCFragment &F) const {
+  MCInst Inst = F.getInst();
+  const MCSubtargetInfo &STI = *F.getSubtargetInfo();
+  relaxInstruction(Inst, STI);
+
+  // A long branch is an inverted branch over a JAL. Under linker relaxation,
+  // the inverted branch targets a symbol after the JAL so that the JAL can be
+  // relaxed.
+  switch (Inst.getOpcode()) {
+  case RISCV::PseudoLongBEQ:
+  case RISCV::PseudoLongBNE:
+  case RISCV::PseudoLongBEQI:
+  case RISCV::PseudoLongBNEI:
+  case RISCV::PseudoLongBLT:
+  case RISCV::PseudoLongBGE:
+  case RISCV::PseudoLongBLTU:
+  case RISCV::PseudoLongBGEU:
+  case RISCV::PseudoLongQC_BEQI:
+  case RISCV::PseudoLongQC_BNEI:
+  case RISCV::PseudoLongQC_BLTI:
+  case RISCV::PseudoLongQC_BGEI:
+  case RISCV::PseudoLongQC_BLTUI:
+  case RISCV::PseudoLongQC_BGEUI:
+  case RISCV::PseudoLongQC_E_BEQI:
+  case RISCV::PseudoLongQC_E_BNEI:
+  case RISCV::PseudoLongQC_E_BLTI:
+  case RISCV::PseudoLongQC_E_BGEI:
+  case RISCV::PseudoLongQC_E_BLTUI:
+  case RISCV::PseudoLongQC_E_BGEUI:
+  case RISCV::PseudoLongCV_BEQIMM:
+  case RISCV::PseudoLongCV_BNEIMM:
+    if (STI.hasFeature(RISCV::FeatureRelax)) {
+      // F must be linker-relaxable, or the skip would resolve to a constant.
+      assert(F.isLinkerRelaxable() && F.getNext());
+      MCSymbol *Skip = getContext().createTempSymbol();
+      Skip->setFragment(F.getNext());
+      Asm->registerSymbol(*Skip);
+      Inst.addOperand(
+          MCOperand::createExpr(MCSymbolRefExpr::create(Skip, getContext())));
+    }
+    break;
+  }
+  F.setInst(Inst);
+}
+
 // Check if an R_RISCV_ALIGN relocation is needed for an alignment directive.
 // If conditions are met, compute the padding size and create a fixup encoding
 // the padding size in the addend.
@@ -343,7 +376,7 @@ bool RISCVAsmBackend::relaxAlign(MCFragment &F, unsigned &Size) {
   // Use default handling unless the alignment is larger than the nop size.
   const MCSubtargetInfo *STI = F.getSubtargetInfo();
   unsigned MinNopLen =
-      AlignRvc || STI->hasFeature(RISCV::FeatureStdExtZca) ? 2 : 4;
+      CLOpts.align_rvc || STI->hasFeature(RISCV::FeatureStdExtZca) ? 2 : 4;
   if (F.getAlignment() <= MinNopLen)
     return false;
 
@@ -462,7 +495,7 @@ std::pair<bool, bool> RISCVAsmBackend::relaxLEB128(MCFragment &LF,
   if (LF.isLEBSigned())
     return std::make_pair(false, false);
   const MCExpr &Expr = LF.getLEBValue();
-  if (ULEB128Reloc) {
+  if (CLOpts.uleb128_reloc) {
     LF.setVarFixups({MCFixup::create(0, &Expr, FK_Data_leb128)});
   }
   return std::make_pair(Expr.evaluateKnownAbsolute(Value, *Asm), false);

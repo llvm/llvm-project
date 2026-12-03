@@ -9,12 +9,7 @@
 // test <cstdlib>
 
 // mblen was added in Android API 26.
-// TODO: Switch from UNSUPPORTED to XFAIL once the Android CI Docker sysroot is
-// updated.
-// UNSUPPORTED: LIBCXX-ANDROID-FIXME && target={{.+}}-android{{(eabi)?(21|22|23|24|25)}}
-
-// Use of undeclared identifier 'system'.
-// XFAIL: LLVM-LIBC-FIXME
+// XFAIL: target={{.+}}-android{{(eabi)?(23|24|25)}}
 
 #include <cstdlib>
 #include <cassert>

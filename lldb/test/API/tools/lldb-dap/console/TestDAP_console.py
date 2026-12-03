@@ -6,7 +6,7 @@ import importlib.util
 import os
 import unittest
 
-from lldbsuite.test.decorators import requireNotWindows, requireNotWasm
+from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import line_number
 from lldbsuite.test.tools.lldb_dap.types import LaunchArgs
 from lldbsuite.test.tools.lldb_dap import DAPTestCaseBase, DAPTestSession
@@ -40,8 +40,8 @@ class TestDAP_console(DAPTestCaseBase):
         contains: str,
         escape_prefix: str = "`",
     ):
-        resp_body = session.evaluate(f"{escape_prefix}{lldb_command}", context="repl")
-        session.verify_evaluate(resp_body, matches=f".*{contains}.*")
+        resp = session.evaluate(f"{escape_prefix}{lldb_command}", context="repl")
+        session.verify_evaluate(resp.body, matches=f".*{contains}.*")
 
     def do_test_with_escape_prefix(self, escape_prefix: str):
         """Launch with the given `commandEscapePrefix`, stop on the breakpoint,
@@ -116,9 +116,9 @@ class TestDAP_console(DAPTestCaseBase):
     def test_empty_escape_prefix(self):
         self.do_test_with_escape_prefix("")
 
-    @requireNotWindows
+    @requireNotWindows("requires lldb-server")
     @requirePsutil
-    @requireNotWasm  # the test signals the debug server, which for Wasm is the runtime
+    @requireNotWasm("the test signals the debug server, which for Wasm is the runtime")
     def test_exit_status_message_sigterm(self):
         import psutil
 

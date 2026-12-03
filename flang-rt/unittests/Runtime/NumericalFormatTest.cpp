@@ -244,6 +244,44 @@ TEST(IOApiTests, ListInputComplexRegressionTest) {
       << "', but got '" << output << "'";
 }
 
+TEST(IOApiTests, InternalListBlankFillNoOutputTest) {
+  static constexpr int bufferSize{10};
+  char buffer[bufferSize];
+  std::memcpy(buffer, "abcdefghij", bufferSize);
+  auto cookie{IONAME(BeginInternalListOutput)(buffer, bufferSize)};
+  auto status{IONAME(EndIoStatement)(cookie)};
+  ASSERT_EQ(status, IostatOk)
+      << "EndIoStatement failed, status " << static_cast<int>(status);
+  EXPECT_TRUE(
+      CompareFormattedStrings("          ", std::string{buffer, bufferSize}))
+      << "Expected all blanks but got '" << std::string{buffer, bufferSize}
+      << "'";
+}
+
+TEST(IOApiTests, InternalArrayListBlankFillTest) {
+  static constexpr int recordLength{4}, records{3};
+  char buffer[records][recordLength];
+  StaticDescriptor<1> staticDescriptor;
+  Descriptor &desc{staticDescriptor.descriptor()};
+  static const SubscriptValue extent[]{records};
+  desc.Establish(TypeCode{CFI_type_char}, recordLength, &buffer, 1, extent);
+
+  // Empty output list: only the first record is written and blank-filled.
+  std::memcpy(buffer, "AAAABBBBCCCC", sizeof buffer);
+  auto cookie{IONAME(BeginInternalArrayListOutput)(desc)};
+  ASSERT_EQ(IONAME(EndIoStatement)(cookie), IostatOk);
+  EXPECT_EQ(std::string(&buffer[0][0], sizeof buffer), "    BBBBCCCC");
+
+  // A zero-length item after a full record starts, and must blank-fill,
+  // the second record.
+  std::memcpy(buffer, "AAAABBBBCCCC", sizeof buffer);
+  cookie = IONAME(BeginInternalArrayListOutput)(desc);
+  IONAME(OutputInteger64)(cookie, 123);
+  IONAME(OutputAscii)(cookie, "", 0);
+  ASSERT_EQ(IONAME(EndIoStatement)(cookie), IostatOk);
+  EXPECT_EQ(std::string(&buffer[0][0], sizeof buffer), " 123    CCCC");
+}
+
 TEST(IOApiTests, DescriptorOutputTest) {
   static constexpr int bufferSize{10};
   char buffer[bufferSize];
@@ -1082,4 +1120,31 @@ TEST(IOApiTests, ATEditDescriptorOutput) {
     EXPECT_TRUE(CompareFormattedStrings("abc def#", got))
         << "Multiple AT test: expected 'abc def#' got '" << got << "'";
   }
+}
+
+// READ(SIZE=) counts every byte of a B/O/Z input field from a
+// CHARACTER(KIND=2 or 4) internal unit.
+template <typename CHAR> static void TestWideInternalBOZInputSize() {
+  static constexpr int kind{sizeof(CHAR)};
+  CHAR buffer[8];
+  const char *text{"  1F  XY"};
+  for (int j{0}; j < 8; ++j) {
+    buffer[j] = text[j];
+  }
+  StaticDescriptor<0> staticDescriptor;
+  Descriptor &desc{staticDescriptor.descriptor()};
+  desc.Establish(kind, 8, buffer, 0, nullptr);
+  const char *format{"(Z6)"};
+  auto cookie{IONAME(BeginInternalArrayFormattedInput)(
+      desc, format, std::strlen(format))};
+  std::int64_t got{0};
+  EXPECT_TRUE(IONAME(InputInteger)(cookie, got));
+  EXPECT_EQ(got, 0x1f) << "KIND=" << kind;
+  EXPECT_EQ(IONAME(GetSize)(cookie), 6u * kind) << "KIND=" << kind;
+  EXPECT_EQ(IONAME(EndIoStatement)(cookie), IostatOk) << "KIND=" << kind;
+}
+
+TEST(IOApiTests, WideInternalBOZInputSize) {
+  TestWideInternalBOZInputSize<char16_t>();
+  TestWideInternalBOZInputSize<char32_t>();
 }

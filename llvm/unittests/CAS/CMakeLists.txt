@@ -1,6 +1,7 @@
 set(ONDISK_CAS_TEST_SOURCES
   BuiltinObjectHasherTest.cpp
   BuiltinUnifiedCASDatabasesTest.cpp
+  FileLockTest.cpp
   OnDiskCASLoggerTest.cpp
   OnDiskGraphDBTest.cpp
   OnDiskDataAllocatorTest.cpp
@@ -19,12 +20,12 @@ set(LLVM_OPTIONAL_SOURCES
   ${PLUGIN_CAS_TEST_SOURCES}
   )
 
+add_subdirectory(CASPluginTest)
+
 if (NOT LLVM_ENABLE_ONDISK_CAS)
   unset(ONDISK_CAS_TEST_SOURCES)
 endif()
 
-# The plugin tests need the libCASPluginTest shared library, which is not
-# always built (it requires the on-disk CAS and PIC).
 if (NOT TARGET CASPluginTest)
   unset(PLUGIN_CAS_TEST_SOURCES)
 endif()
@@ -41,6 +42,7 @@ add_llvm_unittest(CASTests
   NamedValuesSchemaTest.cpp
   ObjectStoreTest.cpp
   OnDiskCommonUtils.cpp
+  UniqueTempFileTest.cpp
 
   ${ONDISK_CAS_TEST_SOURCES}
   ${PLUGIN_CAS_TEST_SOURCES}
@@ -50,4 +52,6 @@ target_link_libraries(CASTests PRIVATE LLVMTestingSupport)
 
 if (TARGET CASPluginTest)
   add_dependencies(CASTests CASPluginTest)
+  target_compile_definitions(CASTests PRIVATE
+    CAS_PLUGIN_PATH="$<TARGET_FILE:CASPluginTest>")
 endif()

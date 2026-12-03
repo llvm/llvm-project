@@ -4,7 +4,7 @@ Test lldb-dap stack trace when module is missing
 
 import re
 
-from lldbsuite.test.decorators import skipUnlessPlatform
+from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import line_number
 from lldbsuite.test.tools.lldb_dap.types import LaunchArgs, StoppedReason
 from lldbsuite.test.tools.lldb_dap import DAPTestCaseBase
@@ -26,7 +26,7 @@ class TestDAP_stackTraceMissingModule(DAPTestCaseBase):
 
         # Evaluate expr -- func.
         expr_result = session.evaluate("expr -f pointer -- func", context="repl")
-        expr_result_address = re.search(r"0x[0-9a-fA-F]+", expr_result.result)
+        expr_result_address = re.search(r"0x[0-9a-fA-F]+", expr_result.body.result)
 
         expr_address = self.expect_not_none(
             expr_result_address, "Failed to get address of dynamic allocated func"
