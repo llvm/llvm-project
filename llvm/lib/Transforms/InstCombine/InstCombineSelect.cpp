@@ -4312,6 +4312,11 @@ static Instruction *foldBitCeil(SelectInst &SI, IRBuilderBase &Builder,
 // Into ucmp/scmp(x, y), where signedness is determined by the signedness
 // of the comparison in the original sequence.
 Instruction *InstCombinerImpl::foldSelectToCmp(SelectInst &SI) {
+  // If this is a vector select, we need a vector compare: ucmp/scmp operate
+  // per element, so their operands cannot be scalars if the result is a vector.
+  if (SI.getCondition()->getType()->isVectorTy() != SI.getType()->isVectorTy())
+    return nullptr;
+
   Value *TV = SI.getTrueValue();
   Value *FV = SI.getFalseValue();
 

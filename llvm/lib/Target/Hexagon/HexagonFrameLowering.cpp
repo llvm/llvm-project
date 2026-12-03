@@ -1939,7 +1939,15 @@ Align HexagonFrameLowering::getMaxStackAlign(const MachineFunction &MF) const {
   if (!HST.hasV85OpsOnly() || !HST.useHLXOps())
     return MFI.getMaxAlign();
 
-  Align MaxAlign(1);
+  // MFI's max alignment includes the 2048-byte alignment of the HLX objects
+  // moved to the VTCM stack, so recompute it from the scalar frame objects.
+  // Add the requests not tied to an object: outgoing stack arguments (byval
+  // and HVX vectors, see HexagonTargetLowering::LowerCall) and the function's
+  // alignstack. Incoming stack arguments are aligned by the caller and need no
+  // realignment here.
+  const auto &HMFI = *MF.getInfo<HexagonMachineFunctionInfo>();
+  Align MaxAlign = std::max(HMFI.getOutgoingArgAlign(),
+                            MF.getFunction().getFnStackAlign().valueOrOne());
   for (int I = MFI.getObjectIndexBegin(), E = MFI.getObjectIndexEnd(); I != E;
        ++I) {
     if (MFI.isDeadObjectIndex(I))
