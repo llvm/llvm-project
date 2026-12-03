@@ -2010,11 +2010,6 @@ bool Target::RecordScriptingResources(Module &module) {
 }
 
 void Target::ModulesDidLoad(ModuleList &module_list) {
-  // The new modules can bring a language runtime. Forget which ones were
-  // missing before anything below, such as resolving breakpoints, asks for one.
-  if (m_process_sp)
-    m_process_sp->ClearMissingLanguageRuntimes();
-
   if (GetPreloadSymbols())
     module_list.PreloadSymbols(GetParallelModuleLoad());
 
@@ -2030,11 +2025,11 @@ void Target::ModulesDidLoad(ModuleList &module_list) {
       LoadTypeSummariesForModule(module_sp);
       LoadFormattersForModule(module_sp);
     }
-    m_breakpoint_list.UpdateBreakpoints(module_list, true, false);
-    m_internal_breakpoint_list.UpdateBreakpoints(module_list, true, false);
     if (m_process_sp) {
       m_process_sp->ModulesDidLoad(module_list);
     }
+    m_breakpoint_list.UpdateBreakpoints(module_list, true, false);
+    m_internal_breakpoint_list.UpdateBreakpoints(module_list, true, false);
     m_scratch_type_system_map.ForEach([&](lldb::TypeSystemSP type_system) {
       type_system->ModulesDidLoad(module_list);
       return true;
@@ -2048,14 +2043,8 @@ void Target::ModulesDidLoad(ModuleList &module_list) {
 
 void Target::SymbolsDidLoad(ModuleList &module_list) {
   if (m_valid && module_list.GetSize()) {
-    if (m_process_sp) {
-      // The new symbols can reveal a language runtime. Forget which ones were
-      // missing before anything below asks for one.
-      m_process_sp->ClearMissingLanguageRuntimes();
-      for (LanguageRuntime *runtime : m_process_sp->GetLanguageRuntimes()) {
-        runtime->SymbolsDidLoad(module_list);
-      }
-    }
+    if (m_process_sp)
+      m_process_sp->SymbolsDidLoad(module_list);
 
     m_breakpoint_list.UpdateBreakpoints(module_list, true, false);
     m_internal_breakpoint_list.UpdateBreakpoints(module_list, true, false);

@@ -1322,6 +1322,10 @@ public:
   // doing anything in the subclass version of the function.
   virtual void ModulesDidLoad(ModuleList &module_list);
 
+  /// Tells the language runtimes that symbols were loaded for the modules in
+  /// \a module_list.
+  void SymbolsDidLoad(ModuleList &module_list);
+
   /// Retrieve the list of shared libraries that are loaded for this process
   /// This method is used on pre-macOS 10.12, pre-iOS 10, pre-tvOS 10, pre-
   /// watchOS 3 systems.  The following two methods are for newer versions of
@@ -2532,8 +2536,8 @@ public:
   LanguageRuntime *GetLanguageRuntime(lldb::LanguageType language);
 
   /// Forget which languages GetLanguageRuntime found no runtime for, so that
-  /// the next call for each of them searches again. Modules can bring a
-  /// language runtime with them, so Target::ModulesDidLoad calls this.
+  /// the next call for each of them searches again. Call this whenever modules
+  /// or symbols are loaded, since they can bring a language runtime.
   void ClearMissingLanguageRuntimes();
 
   bool IsPossibleDynamicValue(ValueObject &in_value);

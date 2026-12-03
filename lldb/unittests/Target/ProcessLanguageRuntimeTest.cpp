@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "Plugins/Platform/Linux/PlatformLinux.h"
+#include "Plugins/ScriptInterpreter/None/ScriptInterpreterNone.h"
 #include "TestingSupport/TestUtilities.h"
 #include "lldb/Core/Debugger.h"
 #include "lldb/Core/Module.h"
@@ -70,6 +71,7 @@ public:
     std::call_once(TestUtilities::g_debugger_initialize_flag,
                    []() { Debugger::Initialize(nullptr); });
     platform_linux::PlatformLinux::Initialize();
+    ScriptInterpreterNone::Initialize();
     PluginManager::RegisterPlugin("test-process", "",
                                   TestProcess::CreateInstance);
     PluginManager::RegisterPlugin("test-no-language-runtime", "",
@@ -99,6 +101,7 @@ public:
       Debugger::Destroy(m_debugger_sp);
     PluginManager::UnregisterPlugin(CreateNoLanguageRuntime);
     PluginManager::UnregisterPlugin(TestProcess::CreateInstance);
+    ScriptInterpreterNone::Terminate();
     platform_linux::PlatformLinux::Terminate();
     HostInfo::Terminate();
     FileSystem::Terminate();
@@ -119,6 +122,8 @@ TEST_F(ProcessLanguageRuntimeTest, MissingRuntimeIsCachedUntilModulesLoad) {
 
   // Loaded modules can bring the runtime, so the next call searches again.
   ModuleList modules;
+  modules.Append(
+      std::make_shared<Module>(ModuleSpec(FileSpec("/test/libtest.so"))));
   m_target_sp->ModulesDidLoad(modules);
   EXPECT_EQ(m_process_sp->GetLanguageRuntime(eLanguageTypeObjC), nullptr);
   EXPECT_EQ(g_objc_searches, 2);

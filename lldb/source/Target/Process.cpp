@@ -6453,6 +6453,8 @@ addr_t Process::ResolveIndirectFunction(const Address *address, Status &error) {
 }
 
 void Process::ModulesDidLoad(ModuleList &module_list) {
+  ClearMissingLanguageRuntimes();
+
   // Inform the system runtime of the modified modules.
   SystemRuntime *sys_runtime = GetSystemRuntime();
   if (sys_runtime)
@@ -6484,6 +6486,12 @@ void Process::ModulesDidLoad(ModuleList &module_list) {
     if (pair.second)
       pair.second->ModulesDidLoad(*this, module_list);
   }
+}
+
+void Process::SymbolsDidLoad(ModuleList &module_list) {
+  ClearMissingLanguageRuntimes();
+  for (LanguageRuntime *runtime : GetLanguageRuntimes())
+    runtime->SymbolsDidLoad(module_list);
 }
 
 void Process::PrintWarningOptimization(const SymbolContext &sc) {
