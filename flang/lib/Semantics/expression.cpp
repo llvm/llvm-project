@@ -3023,8 +3023,7 @@ static int CompareCudaMatchingDistance(
     // a PASS candidate, so this compares the distances of different arguments.
     // Go back to comparing the sum of the distances, or compare
     // lexicographically in the order of the actual arguments. With three or
-    // more candidates of both kinds the result can also depend on the order of
-    // the specifics (see llvm#244377 and llvm#244662).
+    // more candidates the result can also depend on the order of the specifics.
     const CudaMatchingDistance &pass{x.passedObjectIndex ? x : y};
     const CudaMatchingDistance &nopass{x.passedObjectIndex ? y : x};
     int passResult{0}; // -1: PASS is better, 1: NOPASS is better
