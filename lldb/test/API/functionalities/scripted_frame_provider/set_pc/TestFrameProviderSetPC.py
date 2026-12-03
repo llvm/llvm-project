@@ -8,12 +8,14 @@ import sys
 
 import lldb
 import lldbsuite.test.lldbutil as lldbutil
+from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
 
 
 class TestFrameProviderSetPC(TestBase):
     NO_DEBUG_INFO_TESTCASE = True
 
+    @skipIfWasm  # SBFrame::SetPC fails on wasm
     def test_set_pc_of_inlined_frame_zero(self):
         self.build()
         target, _, thread, _ = lldbutil.run_to_source_breakpoint(

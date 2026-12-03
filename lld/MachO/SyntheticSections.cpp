@@ -874,11 +874,12 @@ void StubsSection::finalize() { isFinal = true; }
 static void addBindingsForStub(Symbol *sym) {
   assert(!config->emitChainedFixups);
   if (auto *dysym = dyn_cast<DylibSymbol>(sym)) {
-    if (sym->isWeakDef()) {
+    if (sym->isWeakDef() || config->bindAtLoad) {
       in.binding->addEntry(dysym, in.lazyPointers->isec,
                            sym->stubsIndex * target->wordSize);
-      in.weakBinding->addEntry(sym, in.lazyPointers->isec,
-                               sym->stubsIndex * target->wordSize);
+      if (sym->isWeakDef())
+        in.weakBinding->addEntry(sym, in.lazyPointers->isec,
+                                 sym->stubsIndex * target->wordSize);
     } else {
       in.lazyBinding->addEntry(dysym);
     }
@@ -889,7 +890,11 @@ static void addBindingsForStub(Symbol *sym) {
       in.weakBinding->addEntry(sym, in.lazyPointers->isec,
                                sym->stubsIndex * target->wordSize);
     } else if (defined->interposable) {
-      in.lazyBinding->addEntry(sym);
+      if (config->bindAtLoad)
+        in.binding->addEntry(sym, in.lazyPointers->isec,
+                             sym->stubsIndex * target->wordSize);
+      else
+        in.lazyBinding->addEntry(sym);
     } else {
       llvm_unreachable("invalid stub target");
     }
@@ -1358,7 +1363,7 @@ static std::vector<MachO::data_in_code_entry> collectDataInCodeEntries() {
     for (const Section *section : objFile->sections) {
       for (const Subsection &subsec : section->subsections) {
         const InputSection *isec = subsec.isec;
-        if (!isCodeSection(isec))
+        if (!isCodeSection(*isec))
           continue;
         if (cast<ConcatInputSection>(isec)->shouldOmitFromOutput())
           continue;
@@ -1401,30 +1406,49 @@ FunctionStartsSection::FunctionStartsSection()
     : LinkEditSection(segment_names::linkEdit, section_names::functionStarts) {}
 
 void FunctionStartsSection::finalizeContents() {
-  raw_svector_ostream os{contents};
-  std::vector<uint64_t> addrs;
-  for (const InputFile *file : inputFiles) {
-    if (auto *objFile = dyn_cast<ObjFile>(file)) {
-      for (const Symbol *sym : objFile->symbols) {
-        if (const auto *defined = dyn_cast_or_null<Defined>(sym)) {
-          if (!defined->isec() || !isCodeSection(defined->isec()) ||
-              !defined->isLive())
+  // Walk the function symbols in ascending VA order.
+  uint64_t addr = in.header->addr;
+  for (const OutputSegment *seg : outputSegments) {
+    for (const OutputSection *osec : seg->getSections()) {
+      const auto *concatOsec = dyn_cast<ConcatOutputSection>(osec);
+      if (!concatOsec)
+        continue;
+      const uint64_t osecAddr = concatOsec->addr;
+      const Section *lastSec = nullptr;
+      bool isCode = false;
+      for (const ConcatInputSection *isec : concatOsec->inputs) {
+        // Subsections created from the same section are generally contiguous in
+        // the output. Order files can change this, but they usually apply to
+        // only a small fraction of the subsections. We take advantage of this
+        // property to cache isCodeSection().
+        if (&isec->section != lastSec) {
+          lastSec = &isec->section;
+          isCode = isCodeSection(*lastSec);
+        }
+        if (!isCode)
+          continue;
+        const uint64_t isecVA = osecAddr + isec->outSecOff;
+        for (const Defined *d : isec->symbols) {
+          // Skip linker-synthesized symbols (e.g., personality placeholders,
+          // ICF thunk targets) and symbols replaced in-place by an absolute or
+          // bitcode override that left them in the coalesced section's list.
+          if (!d->isLive() || !d->getFile() ||
+              (d->originalIsec != isec && d->isec() != isec))
             continue;
-          addrs.push_back(defined->getVA());
+          uint64_t nextAddr = isecVA + d->value;
+          if (nextAddr <= addr) {
+            if (nextAddr < addr)
+              error(toString(d->getFile()) + ": symbol " + d->getName() +
+                    " is out of address order");
+            continue;
+          }
+          appendLEB128<LEB128Sign::Unsigned>(contents, nextAddr - addr);
+          addr = nextAddr;
         }
       }
     }
   }
-  llvm::sort(addrs);
-  uint64_t addr = in.header->addr;
-  for (uint64_t nextAddr : addrs) {
-    uint64_t delta = nextAddr - addr;
-    if (delta == 0)
-      continue;
-    encodeULEB128(delta, os);
-    addr = nextAddr;
-  }
-  os << '\0';
+  contents.push_back('\0');
 }
 
 void FunctionStartsSection::writeTo(uint8_t *buf) const {
@@ -1447,14 +1471,12 @@ void SymtabSection::emitEndSourceStab() {
   stabs.emplace_back(std::move(stab));
 }
 
-void SymtabSection::emitObjectFileStab(ObjFile *file) {
+void SymtabSection::emitObjectFileStab(ObjFile *file, StringRef cwd) {
   StabsEntry stab(N_OSO);
   stab.sect = target->cpuSubtype;
   SmallString<261> path(!file->archiveName.empty() ? file->archiveName
                                                    : file->getName());
-  std::error_code ec = sys::fs::make_absolute(path);
-  if (ec)
-    fatal("failed to get absolute path for " + path);
+  sys::path::make_absolute(cwd, path);
 
   if (!file->archiveName.empty())
     path.append({"(", file->getName(), ")"});
@@ -1484,9 +1506,14 @@ void SymtabSection::emitStabs() {
     stabs.emplace_back(std::move(astStab));
   }
 
-  // Cache the file ID for each symbol in an std::pair for faster sorting.
-  using SortingPair = std::pair<Defined *, int>;
-  std::vector<SortingPair> symbolsNeedingStabs;
+  // Cache each symbol's file ID for faster sorting, and its string table
+  // offset so we don't have to look up its name again.
+  struct StabSymbol {
+    Defined *defined;
+    int fileId;
+    uint32_t strx;
+  };
+  std::vector<StabSymbol> symbolsNeedingStabs;
   for (const SymtabEntry &entry :
        concat<SymtabEntry>(localSymbols, externalSymbols)) {
     Symbol *sym = entry.sym;
@@ -1511,27 +1538,36 @@ void SymtabSection::emitStabs() {
       // We use the symbol's original InputSection to get the file id,
       // even for ICF folded symbols, to ensure STABS entries point to the
       // correct object file where the symbol was originally defined
-      symbolsNeedingStabs.emplace_back(defined,
-                                       defined->originalIsec->getFile()->id);
+      symbolsNeedingStabs.push_back({defined,
+                                     defined->originalIsec->getFile()->id,
+                                     uint32_t(entry.strx)});
     }
   }
 
-  llvm::stable_sort(symbolsNeedingStabs, llvm::less_second());
+  llvm::stable_sort(symbolsNeedingStabs,
+                    [](const StabSymbol &a, const StabSymbol &b) {
+                      return a.fileId < b.fileId;
+                    });
 
   llvm::MapVector<ObjFile *, std::string> stabFiles;
-  for (const auto &[defined, fileId] : symbolsNeedingStabs) {
+  for (const auto &[defined, fileId, strx] : symbolsNeedingStabs) {
     ObjFile *file = cast<ObjFile>(defined->originalIsec->getFile());
     stabFiles[file] = "";
   }
   parallelForEach(stabFiles,
                   [&](auto &it) { it.second = it.first->sourceFile(); });
 
+  // Call current_path() just once instead of once per file for perf reasons.
+  SmallString<128> cwd;
+  if (std::error_code ec = sys::fs::current_path(cwd))
+    fatal("failed to get current directory: " + ec.message());
+
   // Emit STABS symbols so that dsymutil and/or the debugger can map address
   // regions in the final binary to the source and object files from which they
   // originated.
   InputFile *lastFile = nullptr;
-  for (SortingPair &pair : symbolsNeedingStabs) {
-    Defined *defined = pair.first;
+  for (const StabSymbol &symbol : symbolsNeedingStabs) {
+    Defined *defined = symbol.defined;
     // When emitting STABS entries for a symbol, always use the original
     // InputSection of the defined symbol, not the section of the function body
     // (which might be a different function entirely if ICF folded this
@@ -1546,12 +1582,12 @@ void SymtabSection::emitStabs() {
       lastFile = file;
 
       emitBeginSourceStab(stabFiles[file]);
-      emitObjectFileStab(file);
+      emitObjectFileStab(file, cwd);
     }
 
     StabsEntry symStab;
     symStab.sect = isec->parent->index;
-    symStab.strx = stringTableSection.addString(defined->getName());
+    symStab.strx = symbol.strx;
 
     // When using --keep-icf-stabs, we need to use the VA of the actual function
     // body that the linker will place in the binary. This is the function that
@@ -1564,7 +1600,7 @@ void SymtabSection::emitStabs() {
       symStab.value = defined->getVA();
     }
 
-    if (isCodeSection(isec)) {
+    if (isCodeSection(*isec)) {
       symStab.type = N_FUN;
       stabs.emplace_back(std::move(symStab));
       // For the end function marker in STABS, we need to use the size of the

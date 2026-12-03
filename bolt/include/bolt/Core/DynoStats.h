@@ -16,6 +16,7 @@
 
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/MC/MCInstPrinter.h"
+#include "llvm/Support/JSON.h"
 #include "llvm/Support/raw_ostream.h"
 #include <map>
 #include <unordered_map>
@@ -70,6 +71,10 @@ private:
   static constexpr const char *Desc[] = { DYNO_STATS };
 #undef D
 
+#define D(name, ...) #name,
+  static constexpr const char *Names[] = {DYNO_STATS};
+#undef D
+
 public:
   DynoStats(bool PrintAArch64Stats) {
     this->PrintAArch64Stats = PrintAArch64Stats;
@@ -109,6 +114,9 @@ public:
 
   void print(raw_ostream &OS, const DynoStats *Other = nullptr,
              MCInstPrinter *Printer = nullptr) const;
+
+  /// Return the printed stats keyed by lowercase category name.
+  json::Object toJSON() const;
 
   void operator+=(const DynoStats &Other);
   bool operator<(const DynoStats &Other) const;
