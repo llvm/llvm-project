@@ -1476,13 +1476,11 @@ unsigned llvm::SignBitsOps::insertSubvector(
     ElementCount SrcEC, ElementCount SubEC, uint64_t Idx,
     const APInt &DemandedElts,
     function_ref<unsigned(unsigned, const APInt &)> ComputeNumSignBits) {
-
-  unsigned Result = std::numeric_limits<unsigned>::max();
   if (SrcEC.isScalable()) {
     APInt DemandedSubElts = SubEC.isScalable()
                                 ? APInt(1, 1)
                                 : APInt::getAllOnes(SubEC.getFixedValue());
-    Result = ComputeNumSignBits(1, DemandedSubElts);
+    unsigned Result = ComputeNumSignBits(1, DemandedSubElts);
     if (Result == 1)
       return 1;
     return std::min(Result, ComputeNumSignBits(0, APInt(1, 1)));
@@ -1496,6 +1494,7 @@ unsigned llvm::SignBitsOps::insertSubvector(
 
   // Only query the operands that contribute demanded elements, and take the
   // minimum over them.
+  unsigned Result = std::numeric_limits<unsigned>::max();
   if (!!DemandedSubElts) {
     Result = ComputeNumSignBits(1, DemandedSubElts);
     // If we don't know any bits, early out.
@@ -1506,5 +1505,7 @@ unsigned llvm::SignBitsOps::insertSubvector(
     unsigned SrcAnswer = ComputeNumSignBits(0, DemandedSrcElts);
     Result = std::min(Result, SrcAnswer);
   }
+  assert(Result < std::numeric_limits<unsigned>::max() &&
+         "Failed to determine minimum sign bits");
   return Result;
 }
