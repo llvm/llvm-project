@@ -73,6 +73,7 @@
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/GraphWriter.h"
 #include "llvm/Support/IOSandbox.h"
+#include "llvm/Support/SaveAndRestore.h"
 #include "llvm/Support/TimeProfiler.h"
 #include "llvm/Support/raw_ostream.h"
 #include <cassert>
@@ -951,7 +952,7 @@ void ExprEngine::processEndWorklist() {
 
 void ExprEngine::processCFGElement(const CFGElement E, ExplodedNode *Pred,
                                    unsigned StmtIdx) {
-  currStmtIdx = StmtIdx;
+  SaveAndRestore CurrStmtIDSave{CurrStmtIdx, std::optional(StmtIdx)};
 
   switch (E.getKind()) {
     case CFGElement::Statement:
@@ -1245,13 +1246,36 @@ static bool shouldJustCallCheckers(const Stmt *S, VisitKind K) {
   }
 }
 
+namespace {
+/// Like PrettyStackTraceLoc, but computes the location of the statement only
+/// when a crash trace is printed.
+class PrettyStackTraceStmt : public llvm::PrettyStackTraceEntry {
+  const SourceManager &SM;
+  const Stmt *S;
+  const char *Message;
+
+public:
+  PrettyStackTraceStmt(const SourceManager &SM, const Stmt *S,
+                       const char *Message)
+      : SM(SM), S(S), Message(Message) {}
+
+  void print(raw_ostream &OS) const override {
+    SourceLocation Loc = S->getBeginLoc();
+    if (Loc.isValid()) {
+      Loc.print(OS, SM);
+      OS << ": ";
+    }
+    OS << Message << '\n';
+  }
+};
+} // namespace
+
 void ExprEngine::ProcessStmt(const Stmt *currStmt, ExplodedNode *Pred) {
   // Reclaim any unnecessary nodes in the ExplodedGraph.
   G.reclaimRecentlyAllocatedNodes();
 
-  PrettyStackTraceLoc CrashInfo(getContext().getSourceManager(),
-                                currStmt->getBeginLoc(),
-                                "Error evaluating statement");
+  PrettyStackTraceStmt CrashInfo(getContext().getSourceManager(), currStmt,
+                                 "Error evaluating statement");
 
   // Remove dead bindings and symbols.
   ExplodedNodeSet CleanedStates;
@@ -1282,13 +1306,12 @@ void ExprEngine::ProcessStmt(const Stmt *currStmt, ExplodedNode *Pred) {
     PostVisited.insert(Visited);
 
   // Enqueue the new nodes onto the work list.
-  Engine.enqueueStmtNodes(PostVisited, getCurrBlock(), currStmtIdx);
+  enqueueStmtNodes(PostVisited);
 }
 
 void ExprEngine::ProcessLoopExit(const Stmt* S, ExplodedNode *Pred) {
-  PrettyStackTraceLoc CrashInfo(getContext().getSourceManager(),
-                                S->getBeginLoc(),
-                                "Error evaluating end of the loop");
+  PrettyStackTraceStmt CrashInfo(getContext().getSourceManager(), S,
+                                 "Error evaluating end of the loop");
   ProgramStateRef NewState = Pred->getState();
 
   if(AMgr.options.ShouldUnrollLoops)
@@ -1296,20 +1319,19 @@ void ExprEngine::ProcessLoopExit(const Stmt* S, ExplodedNode *Pred) {
 
   LoopExit PP(S, Pred->getStackFrame());
   if (ExplodedNode *N = Engine.makeNode(PP, NewState, Pred))
-    Engine.enqueueStmtNode(N, getCurrBlock(), currStmtIdx);
+    enqueueStmtNodes(N);
 }
 
 void ExprEngine::ProcessLifetimeEnd(const Stmt *S, const VarDecl *D,
                                     ExplodedNode *Pred) {
-  PrettyStackTraceLoc CrashInfo(getContext().getSourceManager(),
-                                S->getBeginLoc(),
-                                "Error evaluating end of a lifetime");
+  PrettyStackTraceStmt CrashInfo(getContext().getSourceManager(), S,
+                                 "Error evaluating end of a lifetime");
   LifetimeEnd PP(S, D, Pred->getStackFrame());
   ExplodedNode *Src = Engine.makeNode(PP, Pred->getState(), Pred);
 
   ExplodedNodeSet Dst;
   getCheckerManager().runCheckersForLifetimeEnd(Dst, Src, D, *this);
-  Engine.enqueueStmtNodes(Dst, getCurrBlock(), currStmtIdx);
+  enqueueStmtNodes(Dst);
 }
 
 void ExprEngine::ProcessInitializer(const CFGInitializer CFGInit,
@@ -1396,7 +1418,7 @@ void ExprEngine::ProcessInitializer(const CFGInitializer CFGInit,
   for (ExplodedNode *Pred : Tmp)
     Dst.insert(Engine.makeNode(PP, Pred->getState(), Pred));
   // Enqueue the new nodes onto the work list.
-  Engine.enqueueStmtNodes(Dst, getCurrBlock(), currStmtIdx);
+  enqueueStmtNodes(Dst);
 }
 
 std::pair<ProgramStateRef, uint64_t>
@@ -1460,7 +1482,7 @@ void ExprEngine::ProcessImplicitDtor(const CFGImplicitDtor D,
   }
 
   // Enqueue the new nodes onto the work list.
-  Engine.enqueueStmtNodes(Dst, getCurrBlock(), currStmtIdx);
+  enqueueStmtNodes(Dst);
 }
 
 void ExprEngine::ProcessNewAllocator(const CXXNewExpr *NE,
@@ -1479,7 +1501,7 @@ void ExprEngine::ProcessNewAllocator(const CXXNewExpr *NE,
                         getCFGElementRef());
     Dst.insert(Engine.makeNode(PP, Pred->getState(), Pred));
   }
-  Engine.enqueueStmtNodes(Dst, getCurrBlock(), currStmtIdx);
+  enqueueStmtNodes(Dst);
 }
 
 void ExprEngine::ProcessAutomaticObjDtor(const CFGAutomaticObjDtor Dtor,
@@ -1833,8 +1855,8 @@ ProgramStateRef ExprEngine::escapeValues(ProgramStateRef State,
 
 void ExprEngine::Visit(const Stmt *S, ExplodedNode *Pred,
                        ExplodedNodeSet &Dst) {
-  PrettyStackTraceLoc CrashInfo(getContext().getSourceManager(),
-                                S->getBeginLoc(), "Error evaluating statement");
+  PrettyStackTraceStmt CrashInfo(getContext().getSourceManager(), S,
+                                 "Error evaluating statement");
 
   assert(!isa<Expr>(S) || S == cast<Expr>(S)->IgnoreParens());
 
@@ -2196,14 +2218,7 @@ void ExprEngine::Visit(const Stmt *S, ExplodedNode *Pred,
         break;
       }
 
-      if (AMgr.options.ShouldEagerlyAssume &&
-          (B->isRelationalOp() || B->isEqualityOp())) {
-        ExplodedNodeSet Tmp;
-        VisitBinaryOperator(cast<BinaryOperator>(S), Pred, Tmp);
-        evalEagerlyAssumeBifurcation(Dst, Tmp, cast<Expr>(S));
-      }
-      else
-        VisitBinaryOperator(cast<BinaryOperator>(S), Pred, Dst);
+      VisitBinaryOperator(cast<BinaryOperator>(S), Pred, Dst);
 
       break;
     }
@@ -2347,14 +2362,7 @@ void ExprEngine::Visit(const Stmt *S, ExplodedNode *Pred,
       break;
 
     case Stmt::UnaryOperatorClass: {
-      const auto *U = cast<UnaryOperator>(S);
-      if (AMgr.options.ShouldEagerlyAssume && (U->getOpcode() == UO_LNot)) {
-        ExplodedNodeSet Tmp;
-        VisitUnaryOperator(U, Pred, Tmp);
-        evalEagerlyAssumeBifurcation(Dst, Tmp, U);
-      }
-      else
-        VisitUnaryOperator(U, Pred, Dst);
+      VisitUnaryOperator(cast<UnaryOperator>(S), Pred, Dst);
       break;
     }
 
@@ -2424,7 +2432,8 @@ bool ExprEngine::replayWithoutInlining(ExplodedNode *N,
 
   // Make the new node a successor of BeforeProcessingCall.
   bool IsNew = false;
-  ExplodedNode *NewNode = G.getNode(NewNodeLoc, NewNodeState, false, &IsNew);
+  ExplodedNode *NewNode =
+      G.getNode(NewNodeLoc, NewNodeState.get(), false, &IsNew);
   // We cached out at this point. Caching out is common due to us backtracking
   // from the inlined function, which might spawn several paths.
   // NOTE: We must return before the `addPredecessor()` call, otherwise the
@@ -2454,7 +2463,8 @@ ExplodedNode *ExprEngine::processCFGBlockEntrance(const BlockEntrance &BE,
   // then consider completely unrolling it.
   if (AMgr.options.ShouldUnrollLoops) {
     if (Term)
-      State = updateLoopStack(Term, AMgr.getASTContext(), Pred, MaxBlockVisit);
+      State = updateLoopStack(Term, AMgr.getASTContext(), Pred, MaxBlockVisit,
+                              LoopCache);
     // Is we are inside an unrolled loop then no need the check the counters.
     if (isUnrolledState(State))
       return Engine.makeNode(BE, State, Pred);
@@ -2467,14 +2477,8 @@ ExplodedNode *ExprEngine::processCFGBlockEntrance(const BlockEntrance &BE,
     if (!isa_and_nonnull<ForStmt, WhileStmt, DoStmt, CXXForRangeStmt>(Term))
       return Engine.makeNode(BE, State, Pred);
 
-    // FIXME:
-    // We cannot use the CFG element from the via `ExprEngine::getCFGElementRef`
-    // since we are currently at the block entrance and the current reference
-    // would be stale.  Ideally, we should pass on the terminator of the CFG
-    // block, but the terminator cannot be referred as a CFG element.
-    // Here we just pass the the first CFG element in the block.
-    ProgramStateRef WidenedState = getWidenedLoopState(
-        State, SF, BlockCount, *getCurrBlock()->ref_begin());
+    ProgramStateRef WidenedState =
+        getWidenedLoopState(State, SF, BlockCount, getCFGElementRef());
     return Engine.makeNode(BE, WidenedState, Pred);
   }
 
@@ -2515,13 +2519,26 @@ ExplodedNode *ExprEngine::processCFGBlockEntrance(const BlockEntrance &BE,
   return nullptr;
 }
 
+namespace {
+class PrettyStackTraceBlockEntrance : public llvm::PrettyStackTraceEntry {
+  const BlockEntrance &Entrance;
+
+public:
+  PrettyStackTraceBlockEntrance(const BlockEntrance &Entrance)
+      : Entrance(Entrance) {}
+
+  void print(raw_ostream &OS) const override {
+    OS << "Processing block entrance B"
+       << Entrance.getPreviousBlock()->getBlockID() << " -> B"
+       << Entrance.getBlock()->getBlockID() << "\n";
+  }
+};
+} // namespace
+
 void ExprEngine::runCheckersForBlockEntrance(const BlockEntrance &Entrance,
                                              ExplodedNode *Pred,
                                              ExplodedNodeSet &Dst) {
-  llvm::PrettyStackTraceFormat CrashInfo(
-      "Processing block entrance B%d -> B%d",
-      Entrance.getPreviousBlock()->getBlockID(),
-      Entrance.getBlock()->getBlockID());
+  PrettyStackTraceBlockEntrance CrashInfo(Entrance);
   getCheckerManager().runCheckersForBlockEntrance(Dst, Pred, Entrance, *this);
 }
 
@@ -2731,9 +2748,8 @@ void ExprEngine::processBranch(
     Condition = Ex->IgnoreParens();
 
   Condition = ResolveCondition(Condition, getCurrBlock());
-  PrettyStackTraceLoc CrashInfo(getContext().getSourceManager(),
-                                Condition->getBeginLoc(),
-                                "Error evaluating branch");
+  PrettyStackTraceStmt CrashInfo(getContext().getSourceManager(), Condition,
+                                 "Error evaluating branch");
 
   ExplodedNodeSet CheckersOutSet;
   getCheckerManager().runCheckersForBranchCondition(Condition, CheckersOutSet,
@@ -3740,6 +3756,8 @@ void ExprEngine::evalEagerlyAssumeBifurcation(ExplodedNodeSet &Dst,
     // Test if the previous node was as the same expression.  This can happen
     // when the expression fails to evaluate to anything meaningful and
     // (as an optimization) we don't generate a node.
+    // FIXME: This defensive logic was introduced in 2009 and I'm pretty sure
+    // this can no longer happen (in particular no LIT test triggers it).
     ProgramPoint P = Pred->getLocation();
     if (!P.getAs<PostStmt>() || P.castAs<PostStmt>().getStmt() != Ex) {
       Dst.insert(Pred);

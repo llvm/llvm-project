@@ -437,10 +437,12 @@ public:
   /// system implies it or because ValueTracking can prove it.
   bool isKnownPositive(Value *V);
 
-  /// Returns true if \p V is known to be negative, false if \p V is known to be
-  /// nonnegative, or std::nullopt if neither the signed system nor
-  /// ValueTracking can prove it.
-  std::optional<bool> getKnownSign(Value *V);
+  /// Returns the sign of \p V, if known. The result is false if \p V is known
+  /// to be non-negative. Otherwise it is true if \p V is known to be negative
+  /// (if \p StrictlyNegative), or non-positive (if not \p StrictlyNegative).
+  /// Returns std::nullopt if neither ValueTracking, nor the signed system can
+  /// prove either fact.
+  std::optional<bool> getKnownSign(Value *V, bool StrictlyNegative);
 
   void addFact(CmpInst::Predicate Pred, Value *A, Value *B, unsigned NumIn,
                unsigned NumOut, SmallVectorImpl<StackEntry> &DFSInStack);
@@ -640,10 +642,16 @@ static bool isKnownNoWrap(Instruction::BinaryOps Opcode, Value *Op0, Value *Op1,
     if (!Signed)
       return Info.doesHold(CmpInst::ICMP_UGE, Op0, Op1);
 
-    // Op0 - Op1 does not wrap signed if 0 <=s Op1 <=s Op0.
-    if (Info.isKnownNonNegative(Op1) &&
-        Info.doesHold(CmpInst::ICMP_SGE, Op0, Op1))
-      return true;
+    if (auto Op1Sign = Info.getKnownSign(Op1, /*StrictlyNegative=*/false)) {
+      // Op0 - Op1 does not wrap signed if 0 <=s Op1 <=s Op0.
+      if (!*Op1Sign && Info.doesHold(CmpInst::ICMP_SGE, Op0, Op1))
+        return true;
+
+      // A signed sub of operands with the same sign cannot wrap. Only Op0 must
+      // be strictly negative, as 0 - INT_MIN wraps but INT_MIN - 0 does not.
+      if (Info.getKnownSign(Op0, /*StrictlyNegative=*/true) == Op1Sign)
+        return true;
+    }
   }
 
   if (!Signed && (NoWrapFlags & OBO::NoSignedWrap) &&
@@ -653,15 +661,22 @@ static bool isKnownNoWrap(Instruction::BinaryOps Opcode, Value *Op0, Value *Op1,
 
   // For a constant Op1, the ranges of Op0 for which the operation does not
   // wrap are known exactly; check if the systems imply one of them.
-  auto *C = dyn_cast<ConstantInt>(Op1);
-  if (!C)
-    return false;
+  if (auto *C = dyn_cast<ConstantInt>(Op1)) {
+    auto Range = ConstantRange::makeExactNoWrapRegion(
+        Opcode, C->getValue(),
+        Signed ? OBO::NoSignedWrap : OBO::NoUnsignedWrap);
+    return doesHoldInRange(Info, Op0, Range, Signed);
+  }
 
-  return doesHoldInRange(Info, Op0,
-                         ConstantRange::makeExactNoWrapRegion(
-                             Opcode, C->getValue(),
-                             Signed ? OBO::NoSignedWrap : OBO::NoUnsignedWrap),
-                         Signed);
+  // A signed sum of operands with opposite signs cannot wrap.
+  if (Signed && Opcode == Instruction::Add) {
+    if (auto Op0Sign = Info.getKnownSign(Op0, /*StrictlyNegative=*/false))
+      if (auto Op1Sign = Info.getKnownSign(Op1, /*StrictlyNegative=*/false))
+        if (*Op0Sign != *Op1Sign)
+          return true;
+  }
+
+  return false;
 }
 
 /// Returns true if \p V is known to not wrap in signed or unsigned, depending
@@ -797,14 +812,30 @@ static Decomposition decompose(Value *V, ConstraintInfo &Info, bool IsSigned,
 static Decomposition decomposeImpl(Value *V, ConstraintInfo &Info,
                                    bool IsSigned, const DataLayout &DL) {
   auto MergeResults = [&Info, IsSigned,
-                       &DL](Value *A, Value *B,
+                       &DL](Instruction::BinaryOps Opc, Value *A, Value *B,
                             bool IsSignedB) -> std::optional<Decomposition> {
     auto ResA = decompose(A, Info, IsSigned, DL);
     auto ResB = decompose(B, Info, IsSignedB, DL);
-    if (ResA.add(ResB))
+    if (Opc == Instruction::Sub ? ResA.sub(ResB) : ResA.add(ResB))
       return std::nullopt;
     return ResA;
   };
+
+  // An add/sub.with.overflow is only decomposed for the fact queued on its
+  // no-overflow edge, where it does not overflow.
+  if (auto *WO = dyn_cast<WithOverflowInst>(V)) {
+    // Skip undef and poison operands, e.g. set by replaceOverflowUses. This
+    // also guards against ssub(undef, undef) decomposing as 0.
+    if (any_of(WO->args(), IsaPred<UndefValue>))
+      return V;
+    Instruction::BinaryOps Opc = WO->getBinaryOp();
+    if ((Opc == Instruction::Add || Opc == Instruction::Sub) &&
+        isKnownNoWrap(Opc, WO->getLHS(), WO->getRHS(), WO->getNoWrapKind(),
+                      Info, IsSigned))
+      if (auto Decomp = MergeResults(Opc, WO->getLHS(), WO->getRHS(), IsSigned))
+        return *Decomp;
+    return V;
+  }
 
   Type *Ty = V->getType()->getScalarType();
   if (Ty->isPointerTy() && !IsSigned) {
@@ -854,7 +885,7 @@ static Decomposition decomposeImpl(Value *V, ConstraintInfo &Info,
 
   if (match(V, m_AddLike(m_Value(Op0), m_Value(Op1)))) {
     if (isKnownNoWrap(V, Info, IsSigned)) {
-      if (auto Decomp = MergeResults(Op0, Op1, IsSigned))
+      if (auto Decomp = MergeResults(Instruction::Add, Op0, Op1, IsSigned))
         return *Decomp;
       return V;
     }
@@ -864,7 +895,8 @@ static Decomposition decomposeImpl(Value *V, ConstraintInfo &Info,
         canUseSExt(CI) &&
         Info.doesHold(CmpInst::ICMP_UGE, Op0,
                       ConstantInt::get(Op0->getType(), -CI->getSExtValue())))
-      if (auto Decomp = MergeResults(Op0, CI, /*IsSignedB=*/true))
+      if (auto Decomp =
+              MergeResults(Instruction::Add, Op0, CI, /*IsSignedB=*/true))
         return *Decomp;
     return V;
   }
@@ -1196,7 +1228,10 @@ bool ConstraintInfo::isKnownPositive(Value *V) {
          doesHold(CmpInst::ICMP_SGT, V, ConstantInt::get(V->getType(), 0));
 }
 
-std::optional<bool> ConstraintInfo::getKnownSign(Value *V) {
+std::optional<bool> ConstraintInfo::getKnownSign(Value *V,
+                                                 bool StrictlyNegative) {
+  if (auto *CI = dyn_cast<ConstantInt>(V))
+    return CI->isNegative();
   KnownBits Known = computeKnownBits(V, DL);
   if (Known.isNonNegative())
     return false;
@@ -1205,7 +1240,10 @@ std::optional<bool> ConstraintInfo::getKnownSign(Value *V) {
   Constant *Zero = ConstantInt::get(V->getType(), 0);
   if (doesHold(CmpInst::ICMP_SGE, V, Zero))
     return false;
-  if (doesHold(CmpInst::ICMP_SLT, V, Zero))
+  if (!StrictlyNegative && Known.isNonPositive())
+    return true;
+  auto NegativePred = StrictlyNegative ? CmpInst::ICMP_SLT : CmpInst::ICMP_SLE;
+  if (doesHold(NegativePred, V, Zero))
     return true;
   return std::nullopt;
 }
@@ -1858,6 +1896,17 @@ void State::addInfoFor(BasicBlock &BB) {
 
   Value *Cond = Br->getCondition();
 
+  // On the false successor of a branch on the overflow bit of an add/sub
+  // overflow intrinsic, its results equal the plain add/sub.
+  WithOverflowInst *WO;
+  if (match(Cond, m_ExtractValue<1>(m_WithOverflowInst(WO))) &&
+      WO->getBinaryOp() != Instruction::Mul &&
+      canAddSuccessor(BB, Br->getSuccessor(1)))
+    for (User *U : WO->users())
+      if (match(U, m_ExtractValue<0>(m_Value())))
+        WorkList.push_back(FactOrCheck::getConditionFact(
+            DT.getNode(Br->getSuccessor(1)), CmpInst::ICMP_EQ, U, WO));
+
   // If the condition is a chain of ORs/AND and the successor only has the
   // current block as predecessor, queue conditions for the successor.
   Value *Op0, *Op1;
@@ -2505,23 +2554,22 @@ static bool replaceOverflowUses(WithOverflowInst *II,
   bool Changed = false;
   IRBuilder<> Builder(II->getIterator());
   Value *Res = nullptr;
-  for (User *U : make_early_inc_range(II->users())) {
-    if (match(U, m_ExtractValue<0>(m_Value()))) {
+  for (Instruction *I : make_early_inc_range(II->users())) {
+    if (match(I, m_ExtractValue<0>(m_Value()))) {
       if (!Res)
         Res = Builder.CreateNoWrapBinOp(II->getBinaryOp(), II->getLHS(),
                                         II->getRHS(),
                                         /*IsNUW=*/!II->isSigned(),
                                         /*IsNSW=*/II->isSigned());
-      U->replaceAllUsesWith(Res);
+      I->replaceAllUsesWith(Res);
       Changed = true;
-    } else if (match(U, m_ExtractValue<1>(m_Value()))) {
-      U->replaceAllUsesWith(ConstantInt::getFalse(U->getType()));
+    } else if (match(I, m_ExtractValue<1>(m_Value()))) {
+      I->replaceAllUsesWith(ConstantInt::getFalse(I->getType()));
       Changed = true;
     } else
       continue;
 
-    if (U->use_empty()) {
-      auto *I = cast<Instruction>(U);
+    if (I->use_empty()) {
       ToRemove.push_back(I);
       I->setOperand(0, PoisonValue::get(II->getType()));
       Changed = true;
@@ -2678,7 +2726,10 @@ static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
       }
 
       Info.addFact(Pred, A, B, CB.NumIn, CB.NumOut, DFSInStack);
-      if (ReproducerModule && DFSInStack.size() > ReproducerCondStack.size())
+      // A fact between an integer and an overflow intrinsic (a struct) cannot
+      // be materialized as an icmp; a placeholder is added below instead.
+      if (ReproducerModule && DFSInStack.size() > ReproducerCondStack.size() &&
+          A->getType() == B->getType())
         ReproducerCondStack.emplace_back(Pred, A, B);
 
       if (ICmpInst::isRelational(Pred)) {
@@ -2691,8 +2742,10 @@ static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
           // The operands also have the same sign: if one of them is known to
           // be non-negative (or negative), so is the other.
           if (A->getType()->isIntegerTy()) {
-            std::optional<bool> ASign = Info.getKnownSign(A);
-            std::optional<bool> BSign = Info.getKnownSign(B);
+            std::optional<bool> ASign =
+                Info.getKnownSign(A, /*StrictlyNegative=*/true);
+            std::optional<bool> BSign =
+                Info.getKnownSign(B, /*StrictlyNegative=*/true);
             if (ASign.has_value() != BSign.has_value()) {
               bool IsNegative = ASign ? *ASign : *BSign;
               Value *OtherOp = ASign ? B : A;
@@ -2854,6 +2907,18 @@ static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
       Pred = CB.Cond.Pred;
       A = CB.Cond.Op0;
       B = CB.Cond.Op1;
+      // The EQ fact for an add/sub.with.overflow result holds only while the
+      // result still extracts from the intrinsic. replaceOverflowUses may have
+      // replaced the intrinsic after the fact was queued.
+      if (isa<WithOverflowInst>(B) &&
+          cast<ExtractValueInst>(A)->getAggregateOperand() != B) {
+        LLVM_DEBUG({
+          dbgs() << "Not adding fact ";
+          dumpUnpackedICmp(dbgs(), Pred, A, B);
+          dbgs() << " because the intrinsic was replaced.\n";
+        });
+        continue;
+      }
       if (CB.DoesHold.Pred != CmpInst::BAD_ICMP_PREDICATE &&
           !Info.doesHold(CB.DoesHold.Pred, CB.DoesHold.Op0, CB.DoesHold.Op1)) {
         LLVM_DEBUG({
