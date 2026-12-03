@@ -155,6 +155,10 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
         .widenScalarToNextPow2(BigTyIdx, /*Min=*/16)
         .minScalar(LitTyIdx, s8)
         .minScalar(BigTyIdx, s32)
+        .customIf([=](const LegalityQuery &Q) {
+          return Op == G_UNMERGE_VALUES && Q.Types[LitTyIdx] == s8 &&
+                 typeInSet(BigTyIdx, {v16s8, v32s8, v64s8})(Q);
+        })
         .legalIf([=](const LegalityQuery &Q) {
           switch (Q.Types[BigTyIdx].getSizeInBits()) {
           case 16:
@@ -224,11 +228,11 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
       .legalFor(HasDQI, {v8s64})
       .legalFor(HasDQI && HasVLX, {v2s64, v4s64})
       .legalFor(HasBWI, {v32s16})
-      // No packed byte multiply; custom-lower instead of scalarizing into
-      // unselectable G_UNMERGE_VALUES of <N x s8> (#216655).
       .customFor(HasSSE2, {v16s8})
       .customFor(HasAVX2, {v32s8})
       .customFor(HasBWI, {v64s8})
+      .clampMinNumElements(0, s8, 16)
+      .clampMaxNumElements(0, s8, HasBWI ? 64 : (HasAVX2 ? 32 : 16))
       .clampMinNumElements(0, s16, 8)
       .clampMinNumElements(0, s32, 4)
       .clampMinNumElements(0, s64, HasVLX ? 2 : 8)
@@ -572,6 +576,18 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
       .clampScalar(1, s32, HasSSE2 ? s64 : s32)
       .widenScalarToNextPow2(1);
 
+  getActionDefinitionsBuilder(G_BITCAST)
+      .legalFor(HasSSE2, {{v8s16, v16s8}, {v16s8, v8s16}})
+      .legalFor(HasAVX2, {{v16s16, v32s8}, {v32s8, v16s16}})
+      .legalFor(HasBWI, {{v32s16, v64s8}, {v64s8, v32s16}});
+
+  getActionDefinitionsBuilder(G_EXTRACT_VECTOR_ELT)
+      .customIf([=](const LegalityQuery &Q) {
+        return Q.Types[0] == s8 && ((HasSSE2 && Q.Types[1] == v16s8) ||
+                                    (HasAVX2 && Q.Types[1] == v32s8) ||
+                                    (HasBWI && Q.Types[1] == v64s8));
+      });
+
   // vector ops
   getActionDefinitionsBuilder(G_BUILD_VECTOR)
       .customIf([=](const LegalityQuery &Query) {
@@ -667,6 +683,55 @@ bool X86LegalizerInfo::legalizeCustom(LegalizerHelper &Helper, MachineInstr &MI,
     return legalizeBuildVector(MI, MRI, Helper);
   case TargetOpcode::G_MUL:
     return legalizeMul(MI, MRI, Helper);
+  case TargetOpcode::G_EXTRACT_VECTOR_ELT: {
+    auto &Extract = cast<GExtractVectorElement>(MI);
+    Register Vec = Extract.getVectorReg();
+    LLT VecTy = MRI.getType(Vec);
+    auto Idx = getIConstantVRegValWithLookThrough(Extract.getIndexReg(), MRI);
+    if (!Idx || Idx->Value.uge(VecTy.getNumElements()))
+      return false;
+    unsigned Lane = Idx->Value.getZExtValue();
+    const LLT ByteVecTy = LLT::fixed_vector(16, 8);
+    if (VecTy != ByteVecTy)
+      Vec =
+          MIRBuilder.buildExtract(ByteVecTy, Vec, (Lane / 16) * 128).getReg(0);
+    Lane %= 16;
+
+    const LLT s32 = LLT::scalar(32);
+    Register Elt;
+    if (Subtarget.hasSSE41()) {
+      Elt = MIRBuilder.buildInstr(X86::G_PEXTR, {s32}, {Vec})
+                .addImm(Lane)
+                .getReg(0);
+    } else {
+      auto Words = MIRBuilder.buildBitcast(LLT::fixed_vector(8, 16), Vec);
+      Elt = MIRBuilder.buildInstr(X86::G_PEXTR, {s32}, {Words})
+                .addImm(Lane / 2)
+                .getReg(0);
+      if (Lane % 2 != 0) {
+        auto Shift = MIRBuilder.buildConstant(LLT::scalar(8), 8);
+        Elt = MIRBuilder.buildLShr(s32, Elt, Shift).getReg(0);
+      }
+    }
+    MIRBuilder.buildTrunc(Extract.getReg(0), Elt);
+    MI.eraseFromParent();
+    return true;
+  }
+  case TargetOpcode::G_UNMERGE_VALUES: {
+    auto &Unmerge = cast<GUnmerge>(MI);
+    Register Src = Unmerge.getSourceReg();
+    const LLT ChunkTy = LLT::fixed_vector(16, 8);
+    for (unsigned Base = 0; Base != Unmerge.getNumDefs(); Base += 16) {
+      Register Chunk = Src;
+      if (Unmerge.getNumDefs() != 16)
+        Chunk = MIRBuilder.buildExtract(ChunkTy, Src, Base * 8).getReg(0);
+      for (unsigned Lane = 0; Lane != 16; ++Lane)
+        MIRBuilder.buildExtractVectorElementConstant(
+            Unmerge.getReg(Base + Lane), Chunk, Lane);
+    }
+    MI.eraseFromParent();
+    return true;
+  }
   case TargetOpcode::G_FPTOUI:
     return legalizeFPTOUI(MI, MRI, Helper);
   case TargetOpcode::G_UITOFP:
@@ -746,55 +811,83 @@ bool X86LegalizerInfo::legalizeFPTOSI(MachineInstr &MI,
 bool X86LegalizerInfo::legalizeMul(MachineInstr &MI, MachineRegisterInfo &MRI,
                                    LegalizerHelper &Helper) const {
   MachineIRBuilder &MIRBuilder = Helper.MIRBuilder;
-  auto [Dst, DstTy, Src0, Src0Ty, Src1, Src1Ty] = MI.getFirst3RegLLTs();
-
-  // Handle native packed byte-vector widths for SSE2, AVX2 and AVX-512BW.
-  if (!DstTy.isFixedVector() || DstTy != Src0Ty || DstTy != Src1Ty)
-    return false;
-  LLT EltTy = DstTy.getElementType();
-  unsigned NumElements = DstTy.getNumElements();
-  if (EltTy != LLT::scalar(8) ||
-      (NumElements != 16 && NumElements != 32 && NumElements != 64))
-    return false;
-
-  Align VecAlign = Helper.getStackTemporaryAlignment(DstTy);
-  MachinePointerInfo Ptr0, Ptr1, PtrDst;
-  auto Slot0 =
-      Helper.createStackTemporary(DstTy.getSizeInBytes(), VecAlign, Ptr0);
-  auto Slot1 =
-      Helper.createStackTemporary(DstTy.getSizeInBytes(), VecAlign, Ptr1);
-  auto SlotDst =
-      Helper.createStackTemporary(DstTy.getSizeInBytes(), VecAlign, PtrDst);
-
-  // All three slots have the same alignment, which may be reduced when
-  // the stack cannot be realigned.
-  VecAlign = MIRBuilder.getMF().getFrameInfo().getObjectAlign(
-      Slot0->getOperand(1).getIndex());
-  MIRBuilder.buildStore(Src0, Slot0, Ptr0, VecAlign);
-  MIRBuilder.buildStore(Src1, Slot1, Ptr1, VecAlign);
-
-  Register Base0 = Slot0.getReg(0);
-  Register Base1 = Slot1.getReg(0);
-  Register BaseDst = SlotDst.getReg(0);
-  LLT PtrTy = MRI.getType(Base0);
-
-  for (unsigned i = 0; i != NumElements; ++i) {
-    auto Off = MIRBuilder.buildConstant(LLT::scalar(PtrTy.getSizeInBits()), i);
-    auto Addr0 = MIRBuilder.buildPtrAdd(PtrTy, Base0, Off);
-    auto Addr1 = MIRBuilder.buildPtrAdd(PtrTy, Base1, Off);
-    auto AddrDst = MIRBuilder.buildPtrAdd(PtrTy, BaseDst, Off);
-
-    auto A =
-        MIRBuilder.buildLoad(EltTy, Addr0, Ptr0.getWithOffset(i), Align(1));
-    auto B =
-        MIRBuilder.buildLoad(EltTy, Addr1, Ptr1.getWithOffset(i), Align(1));
-    auto Prod = MIRBuilder.buildMul(EltTy, A, B);
-    MIRBuilder.buildStore(Prod, AddrDst, PtrDst.getWithOffset(i), Align(1));
-  }
-
-  MIRBuilder.buildLoad(Dst, SlotDst, PtrDst, VecAlign);
+  const auto [Dst, DstTy, LHS, LHSTy, RHS, RHSTy] = MI.getFirst3RegLLTs();
+  const LLT Words = LLT::fixed_vector(DstTy.getNumElements() / 2, 16);
+  auto Shift = [&](unsigned Opcode, const SrcOp &Vec) {
+    return MIRBuilder.buildInstr(Opcode, {Words}, {Vec}).addImm(8);
+  };
+  auto L = MIRBuilder.buildBitcast(Words, LHS);
+  auto R = MIRBuilder.buildBitcast(Words, RHS);
+  // Compute the high bytes first so the low product can reuse a dying input
+  // with the fast register allocator.
+  auto LHigh = Shift(X86::G_VSRLI, L);
+  auto RHigh = Shift(X86::G_VSRLI, R);
+  auto HighProduct = MIRBuilder.buildMul(Words, LHigh, RHigh);
+  auto High = Shift(X86::G_VSHLI, HighProduct);
+  // The low byte of a word product depends only on the two low bytes.
+  auto LowProduct = MIRBuilder.buildMul(Words, L, R);
+  auto ClearHigh = Shift(X86::G_VSHLI, LowProduct);
+  auto Low = Shift(X86::G_VSRLI, ClearHigh);
+  MIRBuilder.buildBitcast(Dst, MIRBuilder.buildOr(Words, Low, High));
   MI.eraseFromParent();
   return true;
+}
+
+// Build 128-bit chunks in registers, then concatenate them at native widths.
+static void buildByteVectorInRegisters(const GBuildVector &BuildVector,
+                                       const X86Subtarget &Subtarget,
+                                       MachineIRBuilder &B,
+                                       MachineRegisterInfo &MRI) {
+  const Register Dst = BuildVector.getReg(0);
+  const LLT Bytes = LLT::fixed_vector(16, 8);
+  const LLT Words = LLT::fixed_vector(8, 16);
+  const LLT S32 = LLT::scalar(32);
+  const bool InsertBytes = Subtarget.hasSSE41();
+  const LLT ChunkTy = InsertBytes ? Bytes : Words;
+  SmallVector<Register, 4> Chunks;
+
+  for (unsigned Base = 0; Base != BuildVector.getNumSources(); Base += 16) {
+    Register Chunk = B.buildUndef(ChunkTy).getReg(0);
+    for (unsigned Lane = 0; Lane != 16; Lane += InsertBytes ? 1 : 2) {
+      Register Low = BuildVector.getSourceReg(Base + Lane);
+      bool LowUndef = getOpcodeDef<GImplicitDef>(Low, MRI);
+      Register Value;
+      if (InsertBytes) {
+        if (LowUndef)
+          continue;
+        Value = B.buildAnyExt(S32, Low).getReg(0);
+      } else {
+        // SSE2 inserts words. Pack adjacent byte lanes into a word in a GPR.
+        Register High = BuildVector.getSourceReg(Base + Lane + 1);
+        bool HighUndef = getOpcodeDef<GImplicitDef>(High, MRI);
+        if (LowUndef && HighUndef)
+          continue;
+        if (HighUndef) {
+          Value = B.buildAnyExt(S32, Low).getReg(0);
+        } else {
+          auto High32 = B.buildAnyExt(S32, High);
+          auto Shift = B.buildConstant(LLT::scalar(8), 8);
+          auto Shifted = B.buildShl(S32, High32, Shift);
+          if (LowUndef)
+            Value = Shifted.getReg(0);
+          else
+            Value = B.buildOr(S32, B.buildZExt(S32, Low), Shifted).getReg(0);
+        }
+      }
+
+      Chunk = B.buildInstr(X86::G_PINSR, {ChunkTy}, {Chunk, Value})
+                  .addImm(InsertBytes ? Lane : Lane / 2)
+                  .getReg(0);
+    }
+    if (!InsertBytes)
+      Chunk = B.buildBitcast(Bytes, Chunk).getReg(0);
+    Chunks.push_back(Chunk);
+  }
+
+  if (Chunks.size() == 1)
+    B.buildCopy(Dst, Chunks.front());
+  else
+    B.buildConcatVectors(Dst, Chunks);
 }
 
 bool X86LegalizerInfo::legalizeBuildVector(MachineInstr &MI,
@@ -828,7 +921,16 @@ bool X86LegalizerInfo::legalizeBuildVector(MachineInstr &MI,
       CstIdxs.emplace_back(UndefValue::get(Type::getIntNTy(Ctx, DstTySize)));
       continue;
     }
-    return false;
+    const unsigned NumLanes = BuildVector.getNumSources();
+    if (DstTySize != 8 ||
+        !((NumLanes == 16 && Subtarget.hasSSE2()) ||
+          (NumLanes == 32 && Subtarget.hasAVX2()) ||
+          (NumLanes == 64 && Subtarget.hasAVX512() && Subtarget.hasBWI())))
+      return false;
+
+    buildByteVectorInRegisters(BuildVector, Subtarget, MIRBuilder, MRI);
+    MI.eraseFromParent();
+    return true;
   }
 
   Constant *ConstVal = ConstantVector::get(CstIdxs);

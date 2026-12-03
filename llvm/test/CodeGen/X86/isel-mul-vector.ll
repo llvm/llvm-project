@@ -2,6 +2,7 @@
 ; RUN: llc < %s -mtriple=x86_64-linux-gnu -mattr=+sse2 -verify-machineinstrs | FileCheck %s --check-prefixes=COMMON,SDAG
 ; RUN: llc < %s -mtriple=x86_64-linux-gnu -mattr=+sse2 -fast-isel -fast-isel-abort=0 -verify-machineinstrs | FileCheck %s --check-prefixes=COMMON,SDAG
 ; RUN: llc < %s -mtriple=x86_64-linux-gnu -mattr=+sse2 -global-isel -global-isel-abort=1 -verify-machineinstrs | FileCheck %s --check-prefixes=COMMON,GISEL
+; RUN: llc < %s -O0 -mtriple=x86_64-linux-gnu -mattr=+sse2 -global-isel -global-isel-abort=1 -verify-machineinstrs | FileCheck %s --check-prefix=GISEL-O0 --implicit-check-not=%rsp --implicit-check-not=%esp --implicit-check-not=pushq --implicit-check-not=popq
 
 ; Byte-vector multiply has no direct packed instruction. Use native vector
 ; widths for SSE2, AVX2 and AVX-512BW and compare the selection paths.
@@ -25,61 +26,31 @@ define <16 x i8> @vecmul16(<16 x i8> %a, <16 x i8> %b) {
 ;
 ; GISEL-LABEL: vecmul16:
 ; GISEL:       # %bb.0:
-; GISEL-NEXT:    leaq -{{[0-9]+}}(%rsp), %rdx
-; GISEL-NEXT:    leaq -{{[0-9]+}}(%rsp), %rsi
-; GISEL-NEXT:    leaq -{{[0-9]+}}(%rsp), %rcx
-; GISEL-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; GISEL-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
-; GISEL-NEXT:    movsbl -{{[0-9]+}}(%rsp), %eax
-; GISEL-NEXT:    imulb -{{[0-9]+}}(%rsp)
-; GISEL-NEXT:    movb %al, -{{[0-9]+}}(%rsp)
-; GISEL-NEXT:    movsbl 1(%rdx), %eax
-; GISEL-NEXT:    imulb 1(%rsi)
-; GISEL-NEXT:    movb %al, 1(%rcx)
-; GISEL-NEXT:    movsbl 2(%rdx), %eax
-; GISEL-NEXT:    imulb 2(%rsi)
-; GISEL-NEXT:    movb %al, 2(%rcx)
-; GISEL-NEXT:    movsbl 3(%rdx), %eax
-; GISEL-NEXT:    imulb 3(%rsi)
-; GISEL-NEXT:    movb %al, 3(%rcx)
-; GISEL-NEXT:    movsbl 4(%rdx), %eax
-; GISEL-NEXT:    imulb 4(%rsi)
-; GISEL-NEXT:    movb %al, 4(%rcx)
-; GISEL-NEXT:    movsbl 5(%rdx), %eax
-; GISEL-NEXT:    imulb 5(%rsi)
-; GISEL-NEXT:    movb %al, 5(%rcx)
-; GISEL-NEXT:    movsbl 6(%rdx), %eax
-; GISEL-NEXT:    imulb 6(%rsi)
-; GISEL-NEXT:    movb %al, 6(%rcx)
-; GISEL-NEXT:    movsbl 7(%rdx), %eax
-; GISEL-NEXT:    imulb 7(%rsi)
-; GISEL-NEXT:    movb %al, 7(%rcx)
-; GISEL-NEXT:    movsbl 8(%rdx), %eax
-; GISEL-NEXT:    imulb 8(%rsi)
-; GISEL-NEXT:    movb %al, 8(%rcx)
-; GISEL-NEXT:    movsbl 9(%rdx), %eax
-; GISEL-NEXT:    imulb 9(%rsi)
-; GISEL-NEXT:    movb %al, 9(%rcx)
-; GISEL-NEXT:    movsbl 10(%rdx), %eax
-; GISEL-NEXT:    imulb 10(%rsi)
-; GISEL-NEXT:    movb %al, 10(%rcx)
-; GISEL-NEXT:    movsbl 11(%rdx), %eax
-; GISEL-NEXT:    imulb 11(%rsi)
-; GISEL-NEXT:    movb %al, 11(%rcx)
-; GISEL-NEXT:    movsbl 12(%rdx), %eax
-; GISEL-NEXT:    imulb 12(%rsi)
-; GISEL-NEXT:    movb %al, 12(%rcx)
-; GISEL-NEXT:    movsbl 13(%rdx), %eax
-; GISEL-NEXT:    imulb 13(%rsi)
-; GISEL-NEXT:    movb %al, 13(%rcx)
-; GISEL-NEXT:    movsbl 14(%rdx), %eax
-; GISEL-NEXT:    imulb 14(%rsi)
-; GISEL-NEXT:    movb %al, 14(%rcx)
-; GISEL-NEXT:    movsbl 15(%rdx), %eax
-; GISEL-NEXT:    imulb 15(%rsi)
-; GISEL-NEXT:    movb %al, 15(%rcx)
-; GISEL-NEXT:    movaps -{{[0-9]+}}(%rsp), %xmm0
+; GISEL-NEXT:    movdqa %xmm0, %xmm2
+; GISEL-NEXT:    psrlw $8, %xmm2
+; GISEL-NEXT:    pmullw %xmm1, %xmm0
+; GISEL-NEXT:    psrlw $8, %xmm1
+; GISEL-NEXT:    pmullw %xmm1, %xmm2
+; GISEL-NEXT:    psllw $8, %xmm2
+; GISEL-NEXT:    psllw $8, %xmm0
+; GISEL-NEXT:    psrlw $8, %xmm0
+; GISEL-NEXT:    por %xmm2, %xmm0
 ; GISEL-NEXT:    retq
+;
+; GISEL-O0-LABEL: vecmul16:
+; GISEL-O0:       # %bb.1:
+; GISEL-O0-NEXT:    movaps %xmm1, %xmm2
+; GISEL-O0-NEXT:    movaps %xmm0, %xmm1
+; GISEL-O0-NEXT:    psrlw $8, %xmm1
+; GISEL-O0-NEXT:    movaps %xmm2, %xmm3
+; GISEL-O0-NEXT:    psrlw $8, %xmm3
+; GISEL-O0-NEXT:    pmullw %xmm3, %xmm1
+; GISEL-O0-NEXT:    psllw $8, %xmm1
+; GISEL-O0-NEXT:    pmullw %xmm2, %xmm0
+; GISEL-O0-NEXT:    psllw $8, %xmm0
+; GISEL-O0-NEXT:    psrlw $8, %xmm0
+; GISEL-O0-NEXT:    por %xmm1, %xmm0
+; GISEL-O0-NEXT:    retq
   %r = mul <16 x i8> %a, %b
   ret <16 x i8> %r
 }
@@ -103,61 +74,31 @@ define <16 x i8> @vecmul16_no_realign(<16 x i8> %a, <16 x i8> %b) alignstack(4) 
 ;
 ; GISEL-LABEL: vecmul16_no_realign:
 ; GISEL:       # %bb.0:
-; GISEL-NEXT:    leaq -{{[0-9]+}}(%rsp), %rdx
-; GISEL-NEXT:    leaq -{{[0-9]+}}(%rsp), %rsi
-; GISEL-NEXT:    leaq -{{[0-9]+}}(%rsp), %rcx
-; GISEL-NEXT:    movups %xmm0, -{{[0-9]+}}(%rsp)
-; GISEL-NEXT:    movups %xmm1, -{{[0-9]+}}(%rsp)
-; GISEL-NEXT:    movsbl -{{[0-9]+}}(%rsp), %eax
-; GISEL-NEXT:    imulb -{{[0-9]+}}(%rsp)
-; GISEL-NEXT:    movb %al, -{{[0-9]+}}(%rsp)
-; GISEL-NEXT:    movsbl 1(%rdx), %eax
-; GISEL-NEXT:    imulb 1(%rsi)
-; GISEL-NEXT:    movb %al, 1(%rcx)
-; GISEL-NEXT:    movsbl 2(%rdx), %eax
-; GISEL-NEXT:    imulb 2(%rsi)
-; GISEL-NEXT:    movb %al, 2(%rcx)
-; GISEL-NEXT:    movsbl 3(%rdx), %eax
-; GISEL-NEXT:    imulb 3(%rsi)
-; GISEL-NEXT:    movb %al, 3(%rcx)
-; GISEL-NEXT:    movsbl 4(%rdx), %eax
-; GISEL-NEXT:    imulb 4(%rsi)
-; GISEL-NEXT:    movb %al, 4(%rcx)
-; GISEL-NEXT:    movsbl 5(%rdx), %eax
-; GISEL-NEXT:    imulb 5(%rsi)
-; GISEL-NEXT:    movb %al, 5(%rcx)
-; GISEL-NEXT:    movsbl 6(%rdx), %eax
-; GISEL-NEXT:    imulb 6(%rsi)
-; GISEL-NEXT:    movb %al, 6(%rcx)
-; GISEL-NEXT:    movsbl 7(%rdx), %eax
-; GISEL-NEXT:    imulb 7(%rsi)
-; GISEL-NEXT:    movb %al, 7(%rcx)
-; GISEL-NEXT:    movsbl 8(%rdx), %eax
-; GISEL-NEXT:    imulb 8(%rsi)
-; GISEL-NEXT:    movb %al, 8(%rcx)
-; GISEL-NEXT:    movsbl 9(%rdx), %eax
-; GISEL-NEXT:    imulb 9(%rsi)
-; GISEL-NEXT:    movb %al, 9(%rcx)
-; GISEL-NEXT:    movsbl 10(%rdx), %eax
-; GISEL-NEXT:    imulb 10(%rsi)
-; GISEL-NEXT:    movb %al, 10(%rcx)
-; GISEL-NEXT:    movsbl 11(%rdx), %eax
-; GISEL-NEXT:    imulb 11(%rsi)
-; GISEL-NEXT:    movb %al, 11(%rcx)
-; GISEL-NEXT:    movsbl 12(%rdx), %eax
-; GISEL-NEXT:    imulb 12(%rsi)
-; GISEL-NEXT:    movb %al, 12(%rcx)
-; GISEL-NEXT:    movsbl 13(%rdx), %eax
-; GISEL-NEXT:    imulb 13(%rsi)
-; GISEL-NEXT:    movb %al, 13(%rcx)
-; GISEL-NEXT:    movsbl 14(%rdx), %eax
-; GISEL-NEXT:    imulb 14(%rsi)
-; GISEL-NEXT:    movb %al, 14(%rcx)
-; GISEL-NEXT:    movsbl 15(%rdx), %eax
-; GISEL-NEXT:    imulb 15(%rsi)
-; GISEL-NEXT:    movb %al, 15(%rcx)
-; GISEL-NEXT:    movups -{{[0-9]+}}(%rsp), %xmm0
+; GISEL-NEXT:    movdqa %xmm0, %xmm2
+; GISEL-NEXT:    psrlw $8, %xmm2
+; GISEL-NEXT:    pmullw %xmm1, %xmm0
+; GISEL-NEXT:    psrlw $8, %xmm1
+; GISEL-NEXT:    pmullw %xmm1, %xmm2
+; GISEL-NEXT:    psllw $8, %xmm2
+; GISEL-NEXT:    psllw $8, %xmm0
+; GISEL-NEXT:    psrlw $8, %xmm0
+; GISEL-NEXT:    por %xmm2, %xmm0
 ; GISEL-NEXT:    retq
+;
+; GISEL-O0-LABEL: vecmul16_no_realign:
+; GISEL-O0:       # %bb.1:
+; GISEL-O0-NEXT:    movaps %xmm1, %xmm2
+; GISEL-O0-NEXT:    movaps %xmm0, %xmm1
+; GISEL-O0-NEXT:    psrlw $8, %xmm1
+; GISEL-O0-NEXT:    movaps %xmm2, %xmm3
+; GISEL-O0-NEXT:    psrlw $8, %xmm3
+; GISEL-O0-NEXT:    pmullw %xmm3, %xmm1
+; GISEL-O0-NEXT:    psllw $8, %xmm1
+; GISEL-O0-NEXT:    pmullw %xmm2, %xmm0
+; GISEL-O0-NEXT:    psllw $8, %xmm0
+; GISEL-O0-NEXT:    psrlw $8, %xmm0
+; GISEL-O0-NEXT:    por %xmm1, %xmm0
+; GISEL-O0-NEXT:    retq
   %r = mul <16 x i8> %a, %b
   ret <16 x i8> %r
 }
@@ -176,119 +117,28 @@ define <32 x i8> @vecmul32(<32 x i8> %a, <32 x i8> %b) #0 {
 ;
 ; GISEL-LABEL: vecmul32:
 ; GISEL:       # %bb.0:
-; GISEL-NEXT:    pushq %rbp
-; GISEL-NEXT:    .cfi_def_cfa_offset 16
-; GISEL-NEXT:    .cfi_offset %rbp, -16
-; GISEL-NEXT:    movq %rsp, %rbp
-; GISEL-NEXT:    .cfi_def_cfa_register %rbp
-; GISEL-NEXT:    andq $-32, %rsp
-; GISEL-NEXT:    subq $96, %rsp
-; GISEL-NEXT:    leaq {{[0-9]+}}(%rsp), %rdx
-; GISEL-NEXT:    leaq {{[0-9]+}}(%rsp), %rsi
-; GISEL-NEXT:    movq %rsp, %rcx
-; GISEL-NEXT:    vmovaps %ymm0, {{[0-9]+}}(%rsp)
-; GISEL-NEXT:    vmovaps %ymm1, {{[0-9]+}}(%rsp)
-; GISEL-NEXT:    movsbl {{[0-9]+}}(%rsp), %eax
-; GISEL-NEXT:    imulb {{[0-9]+}}(%rsp)
-; GISEL-NEXT:    movb %al, (%rsp)
-; GISEL-NEXT:    movsbl 1(%rdx), %eax
-; GISEL-NEXT:    imulb 1(%rsi)
-; GISEL-NEXT:    movb %al, 1(%rcx)
-; GISEL-NEXT:    movsbl 2(%rdx), %eax
-; GISEL-NEXT:    imulb 2(%rsi)
-; GISEL-NEXT:    movb %al, 2(%rcx)
-; GISEL-NEXT:    movsbl 3(%rdx), %eax
-; GISEL-NEXT:    imulb 3(%rsi)
-; GISEL-NEXT:    movb %al, 3(%rcx)
-; GISEL-NEXT:    movsbl 4(%rdx), %eax
-; GISEL-NEXT:    imulb 4(%rsi)
-; GISEL-NEXT:    movb %al, 4(%rcx)
-; GISEL-NEXT:    movsbl 5(%rdx), %eax
-; GISEL-NEXT:    imulb 5(%rsi)
-; GISEL-NEXT:    movb %al, 5(%rcx)
-; GISEL-NEXT:    movsbl 6(%rdx), %eax
-; GISEL-NEXT:    imulb 6(%rsi)
-; GISEL-NEXT:    movb %al, 6(%rcx)
-; GISEL-NEXT:    movsbl 7(%rdx), %eax
-; GISEL-NEXT:    imulb 7(%rsi)
-; GISEL-NEXT:    movb %al, 7(%rcx)
-; GISEL-NEXT:    movsbl 8(%rdx), %eax
-; GISEL-NEXT:    imulb 8(%rsi)
-; GISEL-NEXT:    movb %al, 8(%rcx)
-; GISEL-NEXT:    movsbl 9(%rdx), %eax
-; GISEL-NEXT:    imulb 9(%rsi)
-; GISEL-NEXT:    movb %al, 9(%rcx)
-; GISEL-NEXT:    movsbl 10(%rdx), %eax
-; GISEL-NEXT:    imulb 10(%rsi)
-; GISEL-NEXT:    movb %al, 10(%rcx)
-; GISEL-NEXT:    movsbl 11(%rdx), %eax
-; GISEL-NEXT:    imulb 11(%rsi)
-; GISEL-NEXT:    movb %al, 11(%rcx)
-; GISEL-NEXT:    movsbl 12(%rdx), %eax
-; GISEL-NEXT:    imulb 12(%rsi)
-; GISEL-NEXT:    movb %al, 12(%rcx)
-; GISEL-NEXT:    movsbl 13(%rdx), %eax
-; GISEL-NEXT:    imulb 13(%rsi)
-; GISEL-NEXT:    movb %al, 13(%rcx)
-; GISEL-NEXT:    movsbl 14(%rdx), %eax
-; GISEL-NEXT:    imulb 14(%rsi)
-; GISEL-NEXT:    movb %al, 14(%rcx)
-; GISEL-NEXT:    movsbl 15(%rdx), %eax
-; GISEL-NEXT:    imulb 15(%rsi)
-; GISEL-NEXT:    movb %al, 15(%rcx)
-; GISEL-NEXT:    movsbl 16(%rdx), %eax
-; GISEL-NEXT:    imulb 16(%rsi)
-; GISEL-NEXT:    movb %al, 16(%rcx)
-; GISEL-NEXT:    movsbl 17(%rdx), %eax
-; GISEL-NEXT:    imulb 17(%rsi)
-; GISEL-NEXT:    movb %al, 17(%rcx)
-; GISEL-NEXT:    movsbl 18(%rdx), %eax
-; GISEL-NEXT:    imulb 18(%rsi)
-; GISEL-NEXT:    movb %al, 18(%rcx)
-; GISEL-NEXT:    movsbl 19(%rdx), %eax
-; GISEL-NEXT:    imulb 19(%rsi)
-; GISEL-NEXT:    movb %al, 19(%rcx)
-; GISEL-NEXT:    movsbl 20(%rdx), %eax
-; GISEL-NEXT:    imulb 20(%rsi)
-; GISEL-NEXT:    movb %al, 20(%rcx)
-; GISEL-NEXT:    movsbl 21(%rdx), %eax
-; GISEL-NEXT:    imulb 21(%rsi)
-; GISEL-NEXT:    movb %al, 21(%rcx)
-; GISEL-NEXT:    movsbl 22(%rdx), %eax
-; GISEL-NEXT:    imulb 22(%rsi)
-; GISEL-NEXT:    movb %al, 22(%rcx)
-; GISEL-NEXT:    movsbl 23(%rdx), %eax
-; GISEL-NEXT:    imulb 23(%rsi)
-; GISEL-NEXT:    movb %al, 23(%rcx)
-; GISEL-NEXT:    movsbl 24(%rdx), %eax
-; GISEL-NEXT:    imulb 24(%rsi)
-; GISEL-NEXT:    movb %al, 24(%rcx)
-; GISEL-NEXT:    movsbl 25(%rdx), %eax
-; GISEL-NEXT:    imulb 25(%rsi)
-; GISEL-NEXT:    movb %al, 25(%rcx)
-; GISEL-NEXT:    movsbl 26(%rdx), %eax
-; GISEL-NEXT:    imulb 26(%rsi)
-; GISEL-NEXT:    movb %al, 26(%rcx)
-; GISEL-NEXT:    movsbl 27(%rdx), %eax
-; GISEL-NEXT:    imulb 27(%rsi)
-; GISEL-NEXT:    movb %al, 27(%rcx)
-; GISEL-NEXT:    movsbl 28(%rdx), %eax
-; GISEL-NEXT:    imulb 28(%rsi)
-; GISEL-NEXT:    movb %al, 28(%rcx)
-; GISEL-NEXT:    movsbl 29(%rdx), %eax
-; GISEL-NEXT:    imulb 29(%rsi)
-; GISEL-NEXT:    movb %al, 29(%rcx)
-; GISEL-NEXT:    movsbl 30(%rdx), %eax
-; GISEL-NEXT:    imulb 30(%rsi)
-; GISEL-NEXT:    movb %al, 30(%rcx)
-; GISEL-NEXT:    movsbl 31(%rdx), %eax
-; GISEL-NEXT:    imulb 31(%rsi)
-; GISEL-NEXT:    movb %al, 31(%rcx)
-; GISEL-NEXT:    vmovaps (%rsp), %ymm0
-; GISEL-NEXT:    movq %rbp, %rsp
-; GISEL-NEXT:    popq %rbp
-; GISEL-NEXT:    .cfi_def_cfa %rsp, 8
+; GISEL-NEXT:    vpsrlw $8, %ymm0, %ymm2
+; GISEL-NEXT:    vpsrlw $8, %ymm1, %ymm3
+; GISEL-NEXT:    vpmullw %ymm3, %ymm2, %ymm2
+; GISEL-NEXT:    vpsllw $8, %ymm2, %ymm2
+; GISEL-NEXT:    vpmullw %ymm1, %ymm0, %ymm0
+; GISEL-NEXT:    vpsllw $8, %ymm0, %ymm0
+; GISEL-NEXT:    vpsrlw $8, %ymm0, %ymm0
+; GISEL-NEXT:    vpor %ymm2, %ymm0, %ymm0
 ; GISEL-NEXT:    retq
+;
+; GISEL-O0-LABEL: vecmul32:
+; GISEL-O0:       # %bb.1:
+; GISEL-O0-NEXT:    vmovaps %ymm1, %ymm2
+; GISEL-O0-NEXT:    vpsrlw $8, %ymm0, %ymm1
+; GISEL-O0-NEXT:    vpsrlw $8, %ymm2, %ymm3
+; GISEL-O0-NEXT:    vpmullw %ymm3, %ymm1, %ymm1
+; GISEL-O0-NEXT:    vpsllw $8, %ymm1, %ymm1
+; GISEL-O0-NEXT:    vpmullw %ymm2, %ymm0, %ymm0
+; GISEL-O0-NEXT:    vpsllw $8, %ymm0, %ymm0
+; GISEL-O0-NEXT:    vpsrlw $8, %ymm0, %ymm0
+; GISEL-O0-NEXT:    vpor %ymm1, %ymm0, %ymm0
+; GISEL-O0-NEXT:    retq
   %r = mul <32 x i8> %a, %b
   ret <32 x i8> %r
 }
@@ -307,109 +157,28 @@ define <32 x i8> @vecmul32_no_realign(<32 x i8> %a, <32 x i8> %b) alignstack(4) 
 ;
 ; GISEL-LABEL: vecmul32_no_realign:
 ; GISEL:       # %bb.0:
-; GISEL-NEXT:    leaq -{{[0-9]+}}(%rsp), %rdx
-; GISEL-NEXT:    leaq -{{[0-9]+}}(%rsp), %rsi
-; GISEL-NEXT:    leaq -{{[0-9]+}}(%rsp), %rcx
-; GISEL-NEXT:    vmovups %ymm0, -{{[0-9]+}}(%rsp)
-; GISEL-NEXT:    vmovups %ymm1, -{{[0-9]+}}(%rsp)
-; GISEL-NEXT:    movsbl -{{[0-9]+}}(%rsp), %eax
-; GISEL-NEXT:    imulb -{{[0-9]+}}(%rsp)
-; GISEL-NEXT:    movb %al, -{{[0-9]+}}(%rsp)
-; GISEL-NEXT:    movsbl 1(%rdx), %eax
-; GISEL-NEXT:    imulb 1(%rsi)
-; GISEL-NEXT:    movb %al, 1(%rcx)
-; GISEL-NEXT:    movsbl 2(%rdx), %eax
-; GISEL-NEXT:    imulb 2(%rsi)
-; GISEL-NEXT:    movb %al, 2(%rcx)
-; GISEL-NEXT:    movsbl 3(%rdx), %eax
-; GISEL-NEXT:    imulb 3(%rsi)
-; GISEL-NEXT:    movb %al, 3(%rcx)
-; GISEL-NEXT:    movsbl 4(%rdx), %eax
-; GISEL-NEXT:    imulb 4(%rsi)
-; GISEL-NEXT:    movb %al, 4(%rcx)
-; GISEL-NEXT:    movsbl 5(%rdx), %eax
-; GISEL-NEXT:    imulb 5(%rsi)
-; GISEL-NEXT:    movb %al, 5(%rcx)
-; GISEL-NEXT:    movsbl 6(%rdx), %eax
-; GISEL-NEXT:    imulb 6(%rsi)
-; GISEL-NEXT:    movb %al, 6(%rcx)
-; GISEL-NEXT:    movsbl 7(%rdx), %eax
-; GISEL-NEXT:    imulb 7(%rsi)
-; GISEL-NEXT:    movb %al, 7(%rcx)
-; GISEL-NEXT:    movsbl 8(%rdx), %eax
-; GISEL-NEXT:    imulb 8(%rsi)
-; GISEL-NEXT:    movb %al, 8(%rcx)
-; GISEL-NEXT:    movsbl 9(%rdx), %eax
-; GISEL-NEXT:    imulb 9(%rsi)
-; GISEL-NEXT:    movb %al, 9(%rcx)
-; GISEL-NEXT:    movsbl 10(%rdx), %eax
-; GISEL-NEXT:    imulb 10(%rsi)
-; GISEL-NEXT:    movb %al, 10(%rcx)
-; GISEL-NEXT:    movsbl 11(%rdx), %eax
-; GISEL-NEXT:    imulb 11(%rsi)
-; GISEL-NEXT:    movb %al, 11(%rcx)
-; GISEL-NEXT:    movsbl 12(%rdx), %eax
-; GISEL-NEXT:    imulb 12(%rsi)
-; GISEL-NEXT:    movb %al, 12(%rcx)
-; GISEL-NEXT:    movsbl 13(%rdx), %eax
-; GISEL-NEXT:    imulb 13(%rsi)
-; GISEL-NEXT:    movb %al, 13(%rcx)
-; GISEL-NEXT:    movsbl 14(%rdx), %eax
-; GISEL-NEXT:    imulb 14(%rsi)
-; GISEL-NEXT:    movb %al, 14(%rcx)
-; GISEL-NEXT:    movsbl 15(%rdx), %eax
-; GISEL-NEXT:    imulb 15(%rsi)
-; GISEL-NEXT:    movb %al, 15(%rcx)
-; GISEL-NEXT:    movsbl 16(%rdx), %eax
-; GISEL-NEXT:    imulb 16(%rsi)
-; GISEL-NEXT:    movb %al, 16(%rcx)
-; GISEL-NEXT:    movsbl 17(%rdx), %eax
-; GISEL-NEXT:    imulb 17(%rsi)
-; GISEL-NEXT:    movb %al, 17(%rcx)
-; GISEL-NEXT:    movsbl 18(%rdx), %eax
-; GISEL-NEXT:    imulb 18(%rsi)
-; GISEL-NEXT:    movb %al, 18(%rcx)
-; GISEL-NEXT:    movsbl 19(%rdx), %eax
-; GISEL-NEXT:    imulb 19(%rsi)
-; GISEL-NEXT:    movb %al, 19(%rcx)
-; GISEL-NEXT:    movsbl 20(%rdx), %eax
-; GISEL-NEXT:    imulb 20(%rsi)
-; GISEL-NEXT:    movb %al, 20(%rcx)
-; GISEL-NEXT:    movsbl 21(%rdx), %eax
-; GISEL-NEXT:    imulb 21(%rsi)
-; GISEL-NEXT:    movb %al, 21(%rcx)
-; GISEL-NEXT:    movsbl 22(%rdx), %eax
-; GISEL-NEXT:    imulb 22(%rsi)
-; GISEL-NEXT:    movb %al, 22(%rcx)
-; GISEL-NEXT:    movsbl 23(%rdx), %eax
-; GISEL-NEXT:    imulb 23(%rsi)
-; GISEL-NEXT:    movb %al, 23(%rcx)
-; GISEL-NEXT:    movsbl 24(%rdx), %eax
-; GISEL-NEXT:    imulb 24(%rsi)
-; GISEL-NEXT:    movb %al, 24(%rcx)
-; GISEL-NEXT:    movsbl 25(%rdx), %eax
-; GISEL-NEXT:    imulb 25(%rsi)
-; GISEL-NEXT:    movb %al, 25(%rcx)
-; GISEL-NEXT:    movsbl 26(%rdx), %eax
-; GISEL-NEXT:    imulb 26(%rsi)
-; GISEL-NEXT:    movb %al, 26(%rcx)
-; GISEL-NEXT:    movsbl 27(%rdx), %eax
-; GISEL-NEXT:    imulb 27(%rsi)
-; GISEL-NEXT:    movb %al, 27(%rcx)
-; GISEL-NEXT:    movsbl 28(%rdx), %eax
-; GISEL-NEXT:    imulb 28(%rsi)
-; GISEL-NEXT:    movb %al, 28(%rcx)
-; GISEL-NEXT:    movsbl 29(%rdx), %eax
-; GISEL-NEXT:    imulb 29(%rsi)
-; GISEL-NEXT:    movb %al, 29(%rcx)
-; GISEL-NEXT:    movsbl 30(%rdx), %eax
-; GISEL-NEXT:    imulb 30(%rsi)
-; GISEL-NEXT:    movb %al, 30(%rcx)
-; GISEL-NEXT:    movsbl 31(%rdx), %eax
-; GISEL-NEXT:    imulb 31(%rsi)
-; GISEL-NEXT:    movb %al, 31(%rcx)
-; GISEL-NEXT:    vmovups -{{[0-9]+}}(%rsp), %ymm0
+; GISEL-NEXT:    vpsrlw $8, %ymm0, %ymm2
+; GISEL-NEXT:    vpsrlw $8, %ymm1, %ymm3
+; GISEL-NEXT:    vpmullw %ymm3, %ymm2, %ymm2
+; GISEL-NEXT:    vpsllw $8, %ymm2, %ymm2
+; GISEL-NEXT:    vpmullw %ymm1, %ymm0, %ymm0
+; GISEL-NEXT:    vpsllw $8, %ymm0, %ymm0
+; GISEL-NEXT:    vpsrlw $8, %ymm0, %ymm0
+; GISEL-NEXT:    vpor %ymm2, %ymm0, %ymm0
 ; GISEL-NEXT:    retq
+;
+; GISEL-O0-LABEL: vecmul32_no_realign:
+; GISEL-O0:       # %bb.1:
+; GISEL-O0-NEXT:    vmovaps %ymm1, %ymm2
+; GISEL-O0-NEXT:    vpsrlw $8, %ymm0, %ymm1
+; GISEL-O0-NEXT:    vpsrlw $8, %ymm2, %ymm3
+; GISEL-O0-NEXT:    vpmullw %ymm3, %ymm1, %ymm1
+; GISEL-O0-NEXT:    vpsllw $8, %ymm1, %ymm1
+; GISEL-O0-NEXT:    vpmullw %ymm2, %ymm0, %ymm0
+; GISEL-O0-NEXT:    vpsllw $8, %ymm0, %ymm0
+; GISEL-O0-NEXT:    vpsrlw $8, %ymm0, %ymm0
+; GISEL-O0-NEXT:    vpor %ymm1, %ymm0, %ymm0
+; GISEL-O0-NEXT:    retq
   %r = mul <32 x i8> %a, %b
   ret <32 x i8> %r
 }
@@ -427,215 +196,28 @@ define <64 x i8> @vecmul64(<64 x i8> %a, <64 x i8> %b) #1 {
 ;
 ; GISEL-LABEL: vecmul64:
 ; GISEL:       # %bb.0:
-; GISEL-NEXT:    pushq %rbp
-; GISEL-NEXT:    .cfi_def_cfa_offset 16
-; GISEL-NEXT:    .cfi_offset %rbp, -16
-; GISEL-NEXT:    movq %rsp, %rbp
-; GISEL-NEXT:    .cfi_def_cfa_register %rbp
-; GISEL-NEXT:    andq $-64, %rsp
-; GISEL-NEXT:    subq $192, %rsp
-; GISEL-NEXT:    leaq {{[0-9]+}}(%rsp), %rdx
-; GISEL-NEXT:    leaq {{[0-9]+}}(%rsp), %rsi
-; GISEL-NEXT:    movq %rsp, %rcx
-; GISEL-NEXT:    vmovaps %zmm0, {{[0-9]+}}(%rsp)
-; GISEL-NEXT:    vmovaps %zmm1, {{[0-9]+}}(%rsp)
-; GISEL-NEXT:    movsbl {{[0-9]+}}(%rsp), %eax
-; GISEL-NEXT:    imulb {{[0-9]+}}(%rsp)
-; GISEL-NEXT:    movb %al, (%rsp)
-; GISEL-NEXT:    movsbl 1(%rdx), %eax
-; GISEL-NEXT:    imulb 1(%rsi)
-; GISEL-NEXT:    movb %al, 1(%rcx)
-; GISEL-NEXT:    movsbl 2(%rdx), %eax
-; GISEL-NEXT:    imulb 2(%rsi)
-; GISEL-NEXT:    movb %al, 2(%rcx)
-; GISEL-NEXT:    movsbl 3(%rdx), %eax
-; GISEL-NEXT:    imulb 3(%rsi)
-; GISEL-NEXT:    movb %al, 3(%rcx)
-; GISEL-NEXT:    movsbl 4(%rdx), %eax
-; GISEL-NEXT:    imulb 4(%rsi)
-; GISEL-NEXT:    movb %al, 4(%rcx)
-; GISEL-NEXT:    movsbl 5(%rdx), %eax
-; GISEL-NEXT:    imulb 5(%rsi)
-; GISEL-NEXT:    movb %al, 5(%rcx)
-; GISEL-NEXT:    movsbl 6(%rdx), %eax
-; GISEL-NEXT:    imulb 6(%rsi)
-; GISEL-NEXT:    movb %al, 6(%rcx)
-; GISEL-NEXT:    movsbl 7(%rdx), %eax
-; GISEL-NEXT:    imulb 7(%rsi)
-; GISEL-NEXT:    movb %al, 7(%rcx)
-; GISEL-NEXT:    movsbl 8(%rdx), %eax
-; GISEL-NEXT:    imulb 8(%rsi)
-; GISEL-NEXT:    movb %al, 8(%rcx)
-; GISEL-NEXT:    movsbl 9(%rdx), %eax
-; GISEL-NEXT:    imulb 9(%rsi)
-; GISEL-NEXT:    movb %al, 9(%rcx)
-; GISEL-NEXT:    movsbl 10(%rdx), %eax
-; GISEL-NEXT:    imulb 10(%rsi)
-; GISEL-NEXT:    movb %al, 10(%rcx)
-; GISEL-NEXT:    movsbl 11(%rdx), %eax
-; GISEL-NEXT:    imulb 11(%rsi)
-; GISEL-NEXT:    movb %al, 11(%rcx)
-; GISEL-NEXT:    movsbl 12(%rdx), %eax
-; GISEL-NEXT:    imulb 12(%rsi)
-; GISEL-NEXT:    movb %al, 12(%rcx)
-; GISEL-NEXT:    movsbl 13(%rdx), %eax
-; GISEL-NEXT:    imulb 13(%rsi)
-; GISEL-NEXT:    movb %al, 13(%rcx)
-; GISEL-NEXT:    movsbl 14(%rdx), %eax
-; GISEL-NEXT:    imulb 14(%rsi)
-; GISEL-NEXT:    movb %al, 14(%rcx)
-; GISEL-NEXT:    movsbl 15(%rdx), %eax
-; GISEL-NEXT:    imulb 15(%rsi)
-; GISEL-NEXT:    movb %al, 15(%rcx)
-; GISEL-NEXT:    movsbl 16(%rdx), %eax
-; GISEL-NEXT:    imulb 16(%rsi)
-; GISEL-NEXT:    movb %al, 16(%rcx)
-; GISEL-NEXT:    movsbl 17(%rdx), %eax
-; GISEL-NEXT:    imulb 17(%rsi)
-; GISEL-NEXT:    movb %al, 17(%rcx)
-; GISEL-NEXT:    movsbl 18(%rdx), %eax
-; GISEL-NEXT:    imulb 18(%rsi)
-; GISEL-NEXT:    movb %al, 18(%rcx)
-; GISEL-NEXT:    movsbl 19(%rdx), %eax
-; GISEL-NEXT:    imulb 19(%rsi)
-; GISEL-NEXT:    movb %al, 19(%rcx)
-; GISEL-NEXT:    movsbl 20(%rdx), %eax
-; GISEL-NEXT:    imulb 20(%rsi)
-; GISEL-NEXT:    movb %al, 20(%rcx)
-; GISEL-NEXT:    movsbl 21(%rdx), %eax
-; GISEL-NEXT:    imulb 21(%rsi)
-; GISEL-NEXT:    movb %al, 21(%rcx)
-; GISEL-NEXT:    movsbl 22(%rdx), %eax
-; GISEL-NEXT:    imulb 22(%rsi)
-; GISEL-NEXT:    movb %al, 22(%rcx)
-; GISEL-NEXT:    movsbl 23(%rdx), %eax
-; GISEL-NEXT:    imulb 23(%rsi)
-; GISEL-NEXT:    movb %al, 23(%rcx)
-; GISEL-NEXT:    movsbl 24(%rdx), %eax
-; GISEL-NEXT:    imulb 24(%rsi)
-; GISEL-NEXT:    movb %al, 24(%rcx)
-; GISEL-NEXT:    movsbl 25(%rdx), %eax
-; GISEL-NEXT:    imulb 25(%rsi)
-; GISEL-NEXT:    movb %al, 25(%rcx)
-; GISEL-NEXT:    movsbl 26(%rdx), %eax
-; GISEL-NEXT:    imulb 26(%rsi)
-; GISEL-NEXT:    movb %al, 26(%rcx)
-; GISEL-NEXT:    movsbl 27(%rdx), %eax
-; GISEL-NEXT:    imulb 27(%rsi)
-; GISEL-NEXT:    movb %al, 27(%rcx)
-; GISEL-NEXT:    movsbl 28(%rdx), %eax
-; GISEL-NEXT:    imulb 28(%rsi)
-; GISEL-NEXT:    movb %al, 28(%rcx)
-; GISEL-NEXT:    movsbl 29(%rdx), %eax
-; GISEL-NEXT:    imulb 29(%rsi)
-; GISEL-NEXT:    movb %al, 29(%rcx)
-; GISEL-NEXT:    movsbl 30(%rdx), %eax
-; GISEL-NEXT:    imulb 30(%rsi)
-; GISEL-NEXT:    movb %al, 30(%rcx)
-; GISEL-NEXT:    movsbl 31(%rdx), %eax
-; GISEL-NEXT:    imulb 31(%rsi)
-; GISEL-NEXT:    movb %al, 31(%rcx)
-; GISEL-NEXT:    movsbl 32(%rdx), %eax
-; GISEL-NEXT:    imulb 32(%rsi)
-; GISEL-NEXT:    movb %al, 32(%rcx)
-; GISEL-NEXT:    movsbl 33(%rdx), %eax
-; GISEL-NEXT:    imulb 33(%rsi)
-; GISEL-NEXT:    movb %al, 33(%rcx)
-; GISEL-NEXT:    movsbl 34(%rdx), %eax
-; GISEL-NEXT:    imulb 34(%rsi)
-; GISEL-NEXT:    movb %al, 34(%rcx)
-; GISEL-NEXT:    movsbl 35(%rdx), %eax
-; GISEL-NEXT:    imulb 35(%rsi)
-; GISEL-NEXT:    movb %al, 35(%rcx)
-; GISEL-NEXT:    movsbl 36(%rdx), %eax
-; GISEL-NEXT:    imulb 36(%rsi)
-; GISEL-NEXT:    movb %al, 36(%rcx)
-; GISEL-NEXT:    movsbl 37(%rdx), %eax
-; GISEL-NEXT:    imulb 37(%rsi)
-; GISEL-NEXT:    movb %al, 37(%rcx)
-; GISEL-NEXT:    movsbl 38(%rdx), %eax
-; GISEL-NEXT:    imulb 38(%rsi)
-; GISEL-NEXT:    movb %al, 38(%rcx)
-; GISEL-NEXT:    movsbl 39(%rdx), %eax
-; GISEL-NEXT:    imulb 39(%rsi)
-; GISEL-NEXT:    movb %al, 39(%rcx)
-; GISEL-NEXT:    movsbl 40(%rdx), %eax
-; GISEL-NEXT:    imulb 40(%rsi)
-; GISEL-NEXT:    movb %al, 40(%rcx)
-; GISEL-NEXT:    movsbl 41(%rdx), %eax
-; GISEL-NEXT:    imulb 41(%rsi)
-; GISEL-NEXT:    movb %al, 41(%rcx)
-; GISEL-NEXT:    movsbl 42(%rdx), %eax
-; GISEL-NEXT:    imulb 42(%rsi)
-; GISEL-NEXT:    movb %al, 42(%rcx)
-; GISEL-NEXT:    movsbl 43(%rdx), %eax
-; GISEL-NEXT:    imulb 43(%rsi)
-; GISEL-NEXT:    movb %al, 43(%rcx)
-; GISEL-NEXT:    movsbl 44(%rdx), %eax
-; GISEL-NEXT:    imulb 44(%rsi)
-; GISEL-NEXT:    movb %al, 44(%rcx)
-; GISEL-NEXT:    movsbl 45(%rdx), %eax
-; GISEL-NEXT:    imulb 45(%rsi)
-; GISEL-NEXT:    movb %al, 45(%rcx)
-; GISEL-NEXT:    movsbl 46(%rdx), %eax
-; GISEL-NEXT:    imulb 46(%rsi)
-; GISEL-NEXT:    movb %al, 46(%rcx)
-; GISEL-NEXT:    movsbl 47(%rdx), %eax
-; GISEL-NEXT:    imulb 47(%rsi)
-; GISEL-NEXT:    movb %al, 47(%rcx)
-; GISEL-NEXT:    movsbl 48(%rdx), %eax
-; GISEL-NEXT:    imulb 48(%rsi)
-; GISEL-NEXT:    movb %al, 48(%rcx)
-; GISEL-NEXT:    movsbl 49(%rdx), %eax
-; GISEL-NEXT:    imulb 49(%rsi)
-; GISEL-NEXT:    movb %al, 49(%rcx)
-; GISEL-NEXT:    movsbl 50(%rdx), %eax
-; GISEL-NEXT:    imulb 50(%rsi)
-; GISEL-NEXT:    movb %al, 50(%rcx)
-; GISEL-NEXT:    movsbl 51(%rdx), %eax
-; GISEL-NEXT:    imulb 51(%rsi)
-; GISEL-NEXT:    movb %al, 51(%rcx)
-; GISEL-NEXT:    movsbl 52(%rdx), %eax
-; GISEL-NEXT:    imulb 52(%rsi)
-; GISEL-NEXT:    movb %al, 52(%rcx)
-; GISEL-NEXT:    movsbl 53(%rdx), %eax
-; GISEL-NEXT:    imulb 53(%rsi)
-; GISEL-NEXT:    movb %al, 53(%rcx)
-; GISEL-NEXT:    movsbl 54(%rdx), %eax
-; GISEL-NEXT:    imulb 54(%rsi)
-; GISEL-NEXT:    movb %al, 54(%rcx)
-; GISEL-NEXT:    movsbl 55(%rdx), %eax
-; GISEL-NEXT:    imulb 55(%rsi)
-; GISEL-NEXT:    movb %al, 55(%rcx)
-; GISEL-NEXT:    movsbl 56(%rdx), %eax
-; GISEL-NEXT:    imulb 56(%rsi)
-; GISEL-NEXT:    movb %al, 56(%rcx)
-; GISEL-NEXT:    movsbl 57(%rdx), %eax
-; GISEL-NEXT:    imulb 57(%rsi)
-; GISEL-NEXT:    movb %al, 57(%rcx)
-; GISEL-NEXT:    movsbl 58(%rdx), %eax
-; GISEL-NEXT:    imulb 58(%rsi)
-; GISEL-NEXT:    movb %al, 58(%rcx)
-; GISEL-NEXT:    movsbl 59(%rdx), %eax
-; GISEL-NEXT:    imulb 59(%rsi)
-; GISEL-NEXT:    movb %al, 59(%rcx)
-; GISEL-NEXT:    movsbl 60(%rdx), %eax
-; GISEL-NEXT:    imulb 60(%rsi)
-; GISEL-NEXT:    movb %al, 60(%rcx)
-; GISEL-NEXT:    movsbl 61(%rdx), %eax
-; GISEL-NEXT:    imulb 61(%rsi)
-; GISEL-NEXT:    movb %al, 61(%rcx)
-; GISEL-NEXT:    movsbl 62(%rdx), %eax
-; GISEL-NEXT:    imulb 62(%rsi)
-; GISEL-NEXT:    movb %al, 62(%rcx)
-; GISEL-NEXT:    movsbl 63(%rdx), %eax
-; GISEL-NEXT:    imulb 63(%rsi)
-; GISEL-NEXT:    movb %al, 63(%rcx)
-; GISEL-NEXT:    vmovaps (%rsp), %zmm0
-; GISEL-NEXT:    movq %rbp, %rsp
-; GISEL-NEXT:    popq %rbp
-; GISEL-NEXT:    .cfi_def_cfa %rsp, 8
+; GISEL-NEXT:    vpsrlw $8, %zmm0, %zmm2
+; GISEL-NEXT:    vpsrlw $8, %zmm1, %zmm3
+; GISEL-NEXT:    vpmullw %zmm3, %zmm2, %zmm2
+; GISEL-NEXT:    vpsllw $8, %zmm2, %zmm2
+; GISEL-NEXT:    vpmullw %zmm1, %zmm0, %zmm0
+; GISEL-NEXT:    vpsllw $8, %zmm0, %zmm0
+; GISEL-NEXT:    vpsrlw $8, %zmm0, %zmm0
+; GISEL-NEXT:    vporq %zmm2, %zmm0, %zmm0
 ; GISEL-NEXT:    retq
+;
+; GISEL-O0-LABEL: vecmul64:
+; GISEL-O0:       # %bb.1:
+; GISEL-O0-NEXT:    vmovaps %zmm1, %zmm2
+; GISEL-O0-NEXT:    vpsrlw $8, %zmm0, %zmm1
+; GISEL-O0-NEXT:    vpsrlw $8, %zmm2, %zmm3
+; GISEL-O0-NEXT:    vpmullw %zmm3, %zmm1, %zmm1
+; GISEL-O0-NEXT:    vpsllw $8, %zmm1, %zmm1
+; GISEL-O0-NEXT:    vpmullw %zmm2, %zmm0, %zmm0
+; GISEL-O0-NEXT:    vpsllw $8, %zmm0, %zmm0
+; GISEL-O0-NEXT:    vpsrlw $8, %zmm0, %zmm0
+; GISEL-O0-NEXT:    vporq %zmm1, %zmm0, %zmm0
+; GISEL-O0-NEXT:    retq
   %r = mul <64 x i8> %a, %b
   ret <64 x i8> %r
 }
@@ -653,209 +235,28 @@ define <64 x i8> @vecmul64_no_realign(<64 x i8> %a, <64 x i8> %b) alignstack(4) 
 ;
 ; GISEL-LABEL: vecmul64_no_realign:
 ; GISEL:       # %bb.0:
-; GISEL-NEXT:    subq $64, %rsp
-; GISEL-NEXT:    .cfi_def_cfa_offset 72
-; GISEL-NEXT:    movq %rsp, %rdx
-; GISEL-NEXT:    leaq -{{[0-9]+}}(%rsp), %rsi
-; GISEL-NEXT:    leaq -{{[0-9]+}}(%rsp), %rcx
-; GISEL-NEXT:    vmovups %zmm0, (%rsp)
-; GISEL-NEXT:    vmovups %zmm1, -{{[0-9]+}}(%rsp)
-; GISEL-NEXT:    movsbl (%rsp), %eax
-; GISEL-NEXT:    imulb -{{[0-9]+}}(%rsp)
-; GISEL-NEXT:    movb %al, -{{[0-9]+}}(%rsp)
-; GISEL-NEXT:    movsbl 1(%rdx), %eax
-; GISEL-NEXT:    imulb 1(%rsi)
-; GISEL-NEXT:    movb %al, 1(%rcx)
-; GISEL-NEXT:    movsbl 2(%rdx), %eax
-; GISEL-NEXT:    imulb 2(%rsi)
-; GISEL-NEXT:    movb %al, 2(%rcx)
-; GISEL-NEXT:    movsbl 3(%rdx), %eax
-; GISEL-NEXT:    imulb 3(%rsi)
-; GISEL-NEXT:    movb %al, 3(%rcx)
-; GISEL-NEXT:    movsbl 4(%rdx), %eax
-; GISEL-NEXT:    imulb 4(%rsi)
-; GISEL-NEXT:    movb %al, 4(%rcx)
-; GISEL-NEXT:    movsbl 5(%rdx), %eax
-; GISEL-NEXT:    imulb 5(%rsi)
-; GISEL-NEXT:    movb %al, 5(%rcx)
-; GISEL-NEXT:    movsbl 6(%rdx), %eax
-; GISEL-NEXT:    imulb 6(%rsi)
-; GISEL-NEXT:    movb %al, 6(%rcx)
-; GISEL-NEXT:    movsbl 7(%rdx), %eax
-; GISEL-NEXT:    imulb 7(%rsi)
-; GISEL-NEXT:    movb %al, 7(%rcx)
-; GISEL-NEXT:    movsbl 8(%rdx), %eax
-; GISEL-NEXT:    imulb 8(%rsi)
-; GISEL-NEXT:    movb %al, 8(%rcx)
-; GISEL-NEXT:    movsbl 9(%rdx), %eax
-; GISEL-NEXT:    imulb 9(%rsi)
-; GISEL-NEXT:    movb %al, 9(%rcx)
-; GISEL-NEXT:    movsbl 10(%rdx), %eax
-; GISEL-NEXT:    imulb 10(%rsi)
-; GISEL-NEXT:    movb %al, 10(%rcx)
-; GISEL-NEXT:    movsbl 11(%rdx), %eax
-; GISEL-NEXT:    imulb 11(%rsi)
-; GISEL-NEXT:    movb %al, 11(%rcx)
-; GISEL-NEXT:    movsbl 12(%rdx), %eax
-; GISEL-NEXT:    imulb 12(%rsi)
-; GISEL-NEXT:    movb %al, 12(%rcx)
-; GISEL-NEXT:    movsbl 13(%rdx), %eax
-; GISEL-NEXT:    imulb 13(%rsi)
-; GISEL-NEXT:    movb %al, 13(%rcx)
-; GISEL-NEXT:    movsbl 14(%rdx), %eax
-; GISEL-NEXT:    imulb 14(%rsi)
-; GISEL-NEXT:    movb %al, 14(%rcx)
-; GISEL-NEXT:    movsbl 15(%rdx), %eax
-; GISEL-NEXT:    imulb 15(%rsi)
-; GISEL-NEXT:    movb %al, 15(%rcx)
-; GISEL-NEXT:    movsbl 16(%rdx), %eax
-; GISEL-NEXT:    imulb 16(%rsi)
-; GISEL-NEXT:    movb %al, 16(%rcx)
-; GISEL-NEXT:    movsbl 17(%rdx), %eax
-; GISEL-NEXT:    imulb 17(%rsi)
-; GISEL-NEXT:    movb %al, 17(%rcx)
-; GISEL-NEXT:    movsbl 18(%rdx), %eax
-; GISEL-NEXT:    imulb 18(%rsi)
-; GISEL-NEXT:    movb %al, 18(%rcx)
-; GISEL-NEXT:    movsbl 19(%rdx), %eax
-; GISEL-NEXT:    imulb 19(%rsi)
-; GISEL-NEXT:    movb %al, 19(%rcx)
-; GISEL-NEXT:    movsbl 20(%rdx), %eax
-; GISEL-NEXT:    imulb 20(%rsi)
-; GISEL-NEXT:    movb %al, 20(%rcx)
-; GISEL-NEXT:    movsbl 21(%rdx), %eax
-; GISEL-NEXT:    imulb 21(%rsi)
-; GISEL-NEXT:    movb %al, 21(%rcx)
-; GISEL-NEXT:    movsbl 22(%rdx), %eax
-; GISEL-NEXT:    imulb 22(%rsi)
-; GISEL-NEXT:    movb %al, 22(%rcx)
-; GISEL-NEXT:    movsbl 23(%rdx), %eax
-; GISEL-NEXT:    imulb 23(%rsi)
-; GISEL-NEXT:    movb %al, 23(%rcx)
-; GISEL-NEXT:    movsbl 24(%rdx), %eax
-; GISEL-NEXT:    imulb 24(%rsi)
-; GISEL-NEXT:    movb %al, 24(%rcx)
-; GISEL-NEXT:    movsbl 25(%rdx), %eax
-; GISEL-NEXT:    imulb 25(%rsi)
-; GISEL-NEXT:    movb %al, 25(%rcx)
-; GISEL-NEXT:    movsbl 26(%rdx), %eax
-; GISEL-NEXT:    imulb 26(%rsi)
-; GISEL-NEXT:    movb %al, 26(%rcx)
-; GISEL-NEXT:    movsbl 27(%rdx), %eax
-; GISEL-NEXT:    imulb 27(%rsi)
-; GISEL-NEXT:    movb %al, 27(%rcx)
-; GISEL-NEXT:    movsbl 28(%rdx), %eax
-; GISEL-NEXT:    imulb 28(%rsi)
-; GISEL-NEXT:    movb %al, 28(%rcx)
-; GISEL-NEXT:    movsbl 29(%rdx), %eax
-; GISEL-NEXT:    imulb 29(%rsi)
-; GISEL-NEXT:    movb %al, 29(%rcx)
-; GISEL-NEXT:    movsbl 30(%rdx), %eax
-; GISEL-NEXT:    imulb 30(%rsi)
-; GISEL-NEXT:    movb %al, 30(%rcx)
-; GISEL-NEXT:    movsbl 31(%rdx), %eax
-; GISEL-NEXT:    imulb 31(%rsi)
-; GISEL-NEXT:    movb %al, 31(%rcx)
-; GISEL-NEXT:    movsbl 32(%rdx), %eax
-; GISEL-NEXT:    imulb 32(%rsi)
-; GISEL-NEXT:    movb %al, 32(%rcx)
-; GISEL-NEXT:    movsbl 33(%rdx), %eax
-; GISEL-NEXT:    imulb 33(%rsi)
-; GISEL-NEXT:    movb %al, 33(%rcx)
-; GISEL-NEXT:    movsbl 34(%rdx), %eax
-; GISEL-NEXT:    imulb 34(%rsi)
-; GISEL-NEXT:    movb %al, 34(%rcx)
-; GISEL-NEXT:    movsbl 35(%rdx), %eax
-; GISEL-NEXT:    imulb 35(%rsi)
-; GISEL-NEXT:    movb %al, 35(%rcx)
-; GISEL-NEXT:    movsbl 36(%rdx), %eax
-; GISEL-NEXT:    imulb 36(%rsi)
-; GISEL-NEXT:    movb %al, 36(%rcx)
-; GISEL-NEXT:    movsbl 37(%rdx), %eax
-; GISEL-NEXT:    imulb 37(%rsi)
-; GISEL-NEXT:    movb %al, 37(%rcx)
-; GISEL-NEXT:    movsbl 38(%rdx), %eax
-; GISEL-NEXT:    imulb 38(%rsi)
-; GISEL-NEXT:    movb %al, 38(%rcx)
-; GISEL-NEXT:    movsbl 39(%rdx), %eax
-; GISEL-NEXT:    imulb 39(%rsi)
-; GISEL-NEXT:    movb %al, 39(%rcx)
-; GISEL-NEXT:    movsbl 40(%rdx), %eax
-; GISEL-NEXT:    imulb 40(%rsi)
-; GISEL-NEXT:    movb %al, 40(%rcx)
-; GISEL-NEXT:    movsbl 41(%rdx), %eax
-; GISEL-NEXT:    imulb 41(%rsi)
-; GISEL-NEXT:    movb %al, 41(%rcx)
-; GISEL-NEXT:    movsbl 42(%rdx), %eax
-; GISEL-NEXT:    imulb 42(%rsi)
-; GISEL-NEXT:    movb %al, 42(%rcx)
-; GISEL-NEXT:    movsbl 43(%rdx), %eax
-; GISEL-NEXT:    imulb 43(%rsi)
-; GISEL-NEXT:    movb %al, 43(%rcx)
-; GISEL-NEXT:    movsbl 44(%rdx), %eax
-; GISEL-NEXT:    imulb 44(%rsi)
-; GISEL-NEXT:    movb %al, 44(%rcx)
-; GISEL-NEXT:    movsbl 45(%rdx), %eax
-; GISEL-NEXT:    imulb 45(%rsi)
-; GISEL-NEXT:    movb %al, 45(%rcx)
-; GISEL-NEXT:    movsbl 46(%rdx), %eax
-; GISEL-NEXT:    imulb 46(%rsi)
-; GISEL-NEXT:    movb %al, 46(%rcx)
-; GISEL-NEXT:    movsbl 47(%rdx), %eax
-; GISEL-NEXT:    imulb 47(%rsi)
-; GISEL-NEXT:    movb %al, 47(%rcx)
-; GISEL-NEXT:    movsbl 48(%rdx), %eax
-; GISEL-NEXT:    imulb 48(%rsi)
-; GISEL-NEXT:    movb %al, 48(%rcx)
-; GISEL-NEXT:    movsbl 49(%rdx), %eax
-; GISEL-NEXT:    imulb 49(%rsi)
-; GISEL-NEXT:    movb %al, 49(%rcx)
-; GISEL-NEXT:    movsbl 50(%rdx), %eax
-; GISEL-NEXT:    imulb 50(%rsi)
-; GISEL-NEXT:    movb %al, 50(%rcx)
-; GISEL-NEXT:    movsbl 51(%rdx), %eax
-; GISEL-NEXT:    imulb 51(%rsi)
-; GISEL-NEXT:    movb %al, 51(%rcx)
-; GISEL-NEXT:    movsbl 52(%rdx), %eax
-; GISEL-NEXT:    imulb 52(%rsi)
-; GISEL-NEXT:    movb %al, 52(%rcx)
-; GISEL-NEXT:    movsbl 53(%rdx), %eax
-; GISEL-NEXT:    imulb 53(%rsi)
-; GISEL-NEXT:    movb %al, 53(%rcx)
-; GISEL-NEXT:    movsbl 54(%rdx), %eax
-; GISEL-NEXT:    imulb 54(%rsi)
-; GISEL-NEXT:    movb %al, 54(%rcx)
-; GISEL-NEXT:    movsbl 55(%rdx), %eax
-; GISEL-NEXT:    imulb 55(%rsi)
-; GISEL-NEXT:    movb %al, 55(%rcx)
-; GISEL-NEXT:    movsbl 56(%rdx), %eax
-; GISEL-NEXT:    imulb 56(%rsi)
-; GISEL-NEXT:    movb %al, 56(%rcx)
-; GISEL-NEXT:    movsbl 57(%rdx), %eax
-; GISEL-NEXT:    imulb 57(%rsi)
-; GISEL-NEXT:    movb %al, 57(%rcx)
-; GISEL-NEXT:    movsbl 58(%rdx), %eax
-; GISEL-NEXT:    imulb 58(%rsi)
-; GISEL-NEXT:    movb %al, 58(%rcx)
-; GISEL-NEXT:    movsbl 59(%rdx), %eax
-; GISEL-NEXT:    imulb 59(%rsi)
-; GISEL-NEXT:    movb %al, 59(%rcx)
-; GISEL-NEXT:    movsbl 60(%rdx), %eax
-; GISEL-NEXT:    imulb 60(%rsi)
-; GISEL-NEXT:    movb %al, 60(%rcx)
-; GISEL-NEXT:    movsbl 61(%rdx), %eax
-; GISEL-NEXT:    imulb 61(%rsi)
-; GISEL-NEXT:    movb %al, 61(%rcx)
-; GISEL-NEXT:    movsbl 62(%rdx), %eax
-; GISEL-NEXT:    imulb 62(%rsi)
-; GISEL-NEXT:    movb %al, 62(%rcx)
-; GISEL-NEXT:    movsbl 63(%rdx), %eax
-; GISEL-NEXT:    imulb 63(%rsi)
-; GISEL-NEXT:    movb %al, 63(%rcx)
-; GISEL-NEXT:    vmovups -{{[0-9]+}}(%rsp), %zmm0
-; GISEL-NEXT:    addq $64, %rsp
-; GISEL-NEXT:    .cfi_def_cfa_offset 8
+; GISEL-NEXT:    vpsrlw $8, %zmm0, %zmm2
+; GISEL-NEXT:    vpsrlw $8, %zmm1, %zmm3
+; GISEL-NEXT:    vpmullw %zmm3, %zmm2, %zmm2
+; GISEL-NEXT:    vpsllw $8, %zmm2, %zmm2
+; GISEL-NEXT:    vpmullw %zmm1, %zmm0, %zmm0
+; GISEL-NEXT:    vpsllw $8, %zmm0, %zmm0
+; GISEL-NEXT:    vpsrlw $8, %zmm0, %zmm0
+; GISEL-NEXT:    vporq %zmm2, %zmm0, %zmm0
 ; GISEL-NEXT:    retq
+;
+; GISEL-O0-LABEL: vecmul64_no_realign:
+; GISEL-O0:       # %bb.1:
+; GISEL-O0-NEXT:    vmovaps %zmm1, %zmm2
+; GISEL-O0-NEXT:    vpsrlw $8, %zmm0, %zmm1
+; GISEL-O0-NEXT:    vpsrlw $8, %zmm2, %zmm3
+; GISEL-O0-NEXT:    vpmullw %zmm3, %zmm1, %zmm1
+; GISEL-O0-NEXT:    vpsllw $8, %zmm1, %zmm1
+; GISEL-O0-NEXT:    vpmullw %zmm2, %zmm0, %zmm0
+; GISEL-O0-NEXT:    vpsllw $8, %zmm0, %zmm0
+; GISEL-O0-NEXT:    vpsrlw $8, %zmm0, %zmm0
+; GISEL-O0-NEXT:    vporq %zmm1, %zmm0, %zmm0
+; GISEL-O0-NEXT:    retq
   %r = mul <64 x i8> %a, %b
   ret <64 x i8> %r
 }
