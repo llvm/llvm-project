@@ -11,6 +11,8 @@ add_mlir_dialect_library(MLIRFuncDialect
   PRIVATE
   "$<COMPILE_ONLY:MLIRBufferizationDialect>"
   "$<COMPILE_ONLY:MLIRConvertToEmitC>"
+  "$<COMPILE_ONLY:MLIRConvertToLLVMInterface>"
+  "$<COMPILE_ONLY:MLIRTransformUtils>"
   PUBLIC
   MLIRCallInterfaces
   MLIRControlFlowInterfaces

@@ -27,7 +27,15 @@ add_mlir_dialect_library(MLIRArithDialect
   PRIVATE
   "$<COMPILE_ONLY:MLIRBufferizationDialect>"
   "$<COMPILE_ONLY:MLIRConvertToEmitC>"
+  "$<COMPILE_ONLY:MLIRConvertToLLVMInterface>"
+  "$<COMPILE_ONLY:MLIRDestinationStyleOpInterface>"
+  "$<COMPILE_ONLY:MLIRTransformUtils>"
+  "$<COMPILE_ONLY:MLIRValueBoundsOpInterface>"
   PUBLIC
+  # ArithOps.h.inc includes ControlFlowInterfaces.h.
+  "$<COMPILE_ONLY:MLIRControlFlowInterfaces>"
+  # ArithOps.h.inc includes VectorInterfaces.h.
+  "$<COMPILE_ONLY:MLIRVectorInterfaces>"
   MLIRCastInterfaces
   MLIRDialect
   MLIRInferIntDivisibilityOpInterface

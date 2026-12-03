@@ -513,7 +513,10 @@ add_mlir_upstream_c_api_library(MLIRCAPIWasmSSA
   WasmSSA.cpp
 
   PARTIAL_SOURCES_INTENDED
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<COMPILE_ONLY:MLIRFunctionInterfaces>"
+  PUBLIC
   MLIRCAPIIR
   MLIRWasmSSADialect
 )
