@@ -4902,20 +4902,12 @@ static Value *simplifySelectWithICmpCond(
                                            /*TrueWhenUnset=*/true))
         return V;
 
-    // Test for a bogus zero-shift-guard-op around funnel-shift or rotate.
-    Value *ShAmt;
-    auto isFsh = m_CombineOr(m_FShl(m_Value(X), m_Value(), m_Value(ShAmt)),
-                             m_FShr(m_Value(), m_Value(X), m_Value(ShAmt)));
-    // (ShAmt == 0) ? fshl(X, *, ShAmt) : X --> X
-    // (ShAmt == 0) ? fshr(*, X, ShAmt) : X --> X
-    if (match(TrueVal, isFsh) && FalseVal == X && CmpLHS == ShAmt)
-      return X;
-
     // Test for a zero-shift-guard-op around rotates. These are used to
     // avoid UB from oversized shifts in raw IR rotate patterns, but the
     // intrinsics do not have that problem.
     // We do not allow this transform for the general funnel shift case because
     // that would not preserve the poison safety of the original code.
+    Value *ShAmt;
     auto isRotate =
         m_CombineOr(m_FShl(m_Value(X), m_Deferred(X), m_Value(ShAmt)),
                     m_FShr(m_Value(X), m_Deferred(X), m_Value(ShAmt)));
