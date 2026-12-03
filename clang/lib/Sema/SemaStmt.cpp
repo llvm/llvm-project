@@ -3513,6 +3513,9 @@ StmtResult Sema::ActOnContinueStmt(SourceLocation ContinueLoc, Scope *CurScope,
     return StmtError(Diag(ContinueLoc, diag::err_continue_not_in_loop));
   }
 
+  if (S->isOpenMPLoopScope())
+    OpenMP().ActOnOpenMPLoopContinue(ContinueLoc);
+
   // A 'continue' that would normally have execution continue on a block outside
   // of a compute construct counts as 'branching out of' the compute construct,
   // so diagnose here.

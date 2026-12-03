@@ -98,6 +98,33 @@ label1 : {
   #pragma omp scan exclusive(argc, ub[:]) // expected-error {{section length is unspecified and cannot be inferred because subscripted value is an array of unknown bound}}
   ;
   }
+#pragma omp for reduction(inscan, +: argc)
+  for (int i = 0; i < 10; ++i) {
+    if (i)
+      continue; // expected-error {{'continue' statement cannot be used in OpenMP loop with 'scan' directive}}
+    argc += i;
+#pragma omp scan inclusive(argc) // expected-note {{'scan' directive found here}}
+    ;
+  }
+#pragma omp simd reduction(inscan, +: argc)
+  for (int i = 0; i < 10; ++i) {
+    ub[i] = argc;
+#pragma omp scan exclusive(argc) // expected-note {{'scan' directive found here}}
+    if (i)
+      continue; // expected-error {{'continue' statement cannot be used in OpenMP loop with 'scan' directive}}
+    argc += i;
+  }
+#pragma omp parallel for reduction(inscan, +: argc)
+  for (int i = 0; i < 10; ++i) {
+    for (int j = 0; j < 10; ++j)
+      continue;
+#pragma omp simd
+    for (int j = 0; j < 10; ++j)
+      continue;
+    argc += i;
+#pragma omp scan inclusive(argc)
+    ;
+  }
 
   return T();
 }
@@ -202,6 +229,17 @@ label1 : {
   for (int i = 0; i < 10; ++i) {
   #pragma omp scan exclusive(argc, ub[:]) // expected-error {{section length is unspecified and cannot be inferred because subscripted value is an array of unknown bound}}
   ;
+  }
+#pragma omp parallel for reduction(inscan, +: argc)
+  for (int i = 0; i < 10; ++i) {
+    switch (i) {
+    case 1:
+      continue; // expected-error {{'continue' statement cannot be used in OpenMP loop with 'scan' directive}}
+    }
+    argc += i;
+#pragma omp scan inclusive(argc) // expected-note 2 {{'scan' directive found here}}
+    if (i)
+      continue; // expected-error {{'continue' statement cannot be used in OpenMP loop with 'scan' directive}}
   }
 
   return tfoobar<int>(ub); // expected-note {{in instantiation of function template specialization 'tfoobar<int>' requested here}}
