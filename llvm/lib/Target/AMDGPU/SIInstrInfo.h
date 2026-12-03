@@ -343,6 +343,9 @@ public:
                    bool RenamableSrc = false) const override;
 
 private:
+  /// Return the sign extended register bits \p Imm reads as for \p OpType.
+  int64_t getImmOperandBits(uint8_t OpType, int64_t Imm) const;
+
   void storeRegToStackSlotImpl(MachineBasicBlock &MBB,
                                MachineBasicBlock::iterator MI, Register SrcReg,
                                bool isKill, int FrameIndex,
@@ -505,6 +508,26 @@ public:
   /// This will return K[32:63]
   static std::optional<int64_t> extractSubregFromImm(int64_t ImmVal,
                                                      unsigned SubRegIndex);
+
+  /// Return how many op_sel bits select a half of source operand \p OpIdx.
+  unsigned getNumOpSelBits(const MachineInstr &MI, unsigned OpIdx) const;
+
+  /// Return true if \p Imm reads the same as a register holding \p Imm.
+  bool isImmEquivalentToReg(const MachineInstr &MI, unsigned OpIdx,
+                            int64_t Imm) const;
+
+  /// Return the sign extended value operand \p OpIdx reads from \p Bits.
+  int64_t getSrcOperandValue(const MachineInstr &MI, unsigned OpIdx,
+                             int64_t Bits, unsigned Mods) const;
+
+  int64_t getSrcOperandValue(const MachineInstr &MI, unsigned OpIdx,
+                             int64_t Bits) const;
+
+  /// Return \p Mods with op_sel chosen so that \p Imm reads \p Value.
+  std::optional<unsigned> getImmOpSelForValue(const MachineInstr &MI,
+                                              unsigned OpIdx, int64_t Imm,
+                                              int64_t Value,
+                                              unsigned Mods) const;
 
   /// Return the target flags for a global address operand reading subregister
   /// \p SubRegIndex of a 64-bit global address with \p TargetFlags.
@@ -1490,6 +1513,10 @@ public:
                          const MachineOperand &MO) const {
     return isImmOperandLegal(MI.getDesc(), OpNo, MO);
   }
+
+  /// Return true if \p ImmVal is legal for \p OpNo with modifiers \p Mods.
+  bool isImmOperandLegalWithMods(const MachineInstr &MI, unsigned OpNo,
+                                 int64_t ImmVal, unsigned Mods) const;
 
   bool isNeverCoissue(MachineInstr &MI) const;
 
