@@ -1595,7 +1595,9 @@ add_fp_unittest(
     exp2m1f_test.cpp
   DEPENDS
     libc.hdr.errno_macros
+    libc.hdr.fenv_macros
     libc.src.math.exp2m1f
+    libc.src.__support.FPUtil.fp_bits
 )
 
 add_fp_unittest(
