@@ -341,6 +341,19 @@ struct TestExternalOpOverridingModel
   static unsigned getNameLengthMinusArg(unsigned arg) { return 21; }
 };
 
+TEST(InterfaceAttachment, StaticMethodByOperationName) {
+  MLIRContext context;
+  ModuleOp::attachInterface<TestExternalOpModel>(context);
+  UnrealizedConversionCastOp::attachInterface<TestExternalOpOverridingModel>(
+      context);
+
+  OperationName moduleName(ModuleOp::getOperationName(), &context);
+  OperationName castName(UnrealizedConversionCastOp::getOperationName(),
+                         &context);
+  EXPECT_EQ(TestExternalOpInterface::getNameLengthMinusArg(moduleName, 5), 9u);
+  EXPECT_EQ(TestExternalOpInterface::getNameLengthMinusArg(castName, 5), 21u);
+}
+
 TEST(InterfaceAttachment, Operation) {
   MLIRContext context;
   OpBuilder builder(&context);

@@ -2926,3 +2926,197 @@ define amdgpu_kernel void @fma_v2_imm_imm_s(ptr addrspace(1) %a) {
   store <2 x double> %fma, ptr addrspace(1) %gep, align 8
   ret void
 }
+
+; Packed math has no abs source modifier, so an fabs feeding one is scalarized
+; to fold the abs back into a source modifier.
+define <2 x double> @fadd_fabs_v2f64(<2 x double> %x) {
+; GFX1251-SDAG-LABEL: fadd_fabs_v2f64:
+; GFX1251-SDAG:       ; %bb.0:
+; GFX1251-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1251-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1251-SDAG-NEXT:    v_add_f64_e64 v[0:1], v[0:1], |v[0:1]|
+; GFX1251-SDAG-NEXT:    v_add_f64_e64 v[2:3], v[2:3], |v[2:3]|
+; GFX1251-SDAG-NEXT:    s_set_pc_i64 s[30:31]
+;
+; GFX1251-GISEL-LABEL: fadd_fabs_v2f64:
+; GFX1251-GISEL:       ; %bb.0:
+; GFX1251-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1251-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1251-GISEL-NEXT:    s_mov_b32 s0, 0x7fffffff
+; GFX1251-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
+; GFX1251-GISEL-NEXT:    v_dual_mov_b32 v4, v0 :: v_dual_bitop2_b32 v5, s0, v1 bitop3:0x40
+; GFX1251-GISEL-NEXT:    s_mov_b32 s0, 0x7fffffff
+; GFX1251-GISEL-NEXT:    v_dual_mov_b32 v6, v2 :: v_dual_bitop2_b32 v7, s0, v3 bitop3:0x40
+; GFX1251-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1251-GISEL-NEXT:    v_pk_add_f64 v[0:3], v[0:3], v[4:7]
+; GFX1251-GISEL-NEXT:    s_set_pc_i64 s[30:31]
+  %a = call <2 x double> @llvm.fabs.v2f64(<2 x double> %x)
+  %r = fadd <2 x double> %x, %a
+  ret <2 x double> %r
+}
+
+define <2 x double> @fmul_fabs_v2f64(<2 x double> %x, <2 x double> %y) {
+; GFX1251-SDAG-LABEL: fmul_fabs_v2f64:
+; GFX1251-SDAG:       ; %bb.0:
+; GFX1251-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1251-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1251-SDAG-NEXT:    v_mul_f64_e64 v[0:1], v[4:5], |v[0:1]|
+; GFX1251-SDAG-NEXT:    v_mul_f64_e64 v[2:3], v[6:7], |v[2:3]|
+; GFX1251-SDAG-NEXT:    s_set_pc_i64 s[30:31]
+;
+; GFX1251-GISEL-LABEL: fmul_fabs_v2f64:
+; GFX1251-GISEL:       ; %bb.0:
+; GFX1251-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1251-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1251-GISEL-NEXT:    v_and_b32_e32 v1, 0x7fffffff, v1
+; GFX1251-GISEL-NEXT:    v_and_b32_e32 v3, 0x7fffffff, v3
+; GFX1251-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1251-GISEL-NEXT:    v_pk_mul_f64 v[0:3], v[4:7], v[0:3]
+; GFX1251-GISEL-NEXT:    s_set_pc_i64 s[30:31]
+  %a = call <2 x double> @llvm.fabs.v2f64(<2 x double> %x)
+  %r = fmul <2 x double> %y, %a
+  ret <2 x double> %r
+}
+
+define <2 x double> @fma_fabs_v2f64(<2 x double> %x, <2 x double> %y, <2 x double> %z) {
+; GFX1251-SDAG-LABEL: fma_fabs_v2f64:
+; GFX1251-SDAG:       ; %bb.0:
+; GFX1251-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1251-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1251-SDAG-NEXT:    v_fma_f64 v[0:1], |v[0:1]|, v[4:5], v[8:9]
+; GFX1251-SDAG-NEXT:    v_fma_f64 v[2:3], |v[2:3]|, v[6:7], v[10:11]
+; GFX1251-SDAG-NEXT:    s_set_pc_i64 s[30:31]
+;
+; GFX1251-GISEL-LABEL: fma_fabs_v2f64:
+; GFX1251-GISEL:       ; %bb.0:
+; GFX1251-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1251-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1251-GISEL-NEXT:    v_and_b32_e32 v1, 0x7fffffff, v1
+; GFX1251-GISEL-NEXT:    v_and_b32_e32 v3, 0x7fffffff, v3
+; GFX1251-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1251-GISEL-NEXT:    v_pk_fma_f64 v[0:3], v[0:3], v[4:7], v[8:11]
+; GFX1251-GISEL-NEXT:    s_set_pc_i64 s[30:31]
+  %a = call <2 x double> @llvm.fabs.v2f64(<2 x double> %x)
+  %r = call <2 x double> @llvm.fma.v2f64(<2 x double> %a, <2 x double> %y, <2 x double> %z)
+  ret <2 x double> %r
+}
+
+define <2 x double> @fminnum_fabs_v2f64(<2 x double> %x, <2 x double> %y) {
+; GFX1251-SDAG-LABEL: fminnum_fabs_v2f64:
+; GFX1251-SDAG:       ; %bb.0:
+; GFX1251-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1251-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1251-SDAG-NEXT:    v_min_num_f64_e64 v[0:1], |v[0:1]|, v[4:5]
+; GFX1251-SDAG-NEXT:    v_min_num_f64_e64 v[2:3], |v[2:3]|, v[6:7]
+; GFX1251-SDAG-NEXT:    s_set_pc_i64 s[30:31]
+;
+; GFX1251-GISEL-LABEL: fminnum_fabs_v2f64:
+; GFX1251-GISEL:       ; %bb.0:
+; GFX1251-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1251-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1251-GISEL-NEXT:    v_and_b32_e32 v1, 0x7fffffff, v1
+; GFX1251-GISEL-NEXT:    v_and_b32_e32 v3, 0x7fffffff, v3
+; GFX1251-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1251-GISEL-NEXT:    v_pk_min_num_f64 v[0:3], v[0:3], v[4:7]
+; GFX1251-GISEL-NEXT:    s_set_pc_i64 s[30:31]
+  %a = call <2 x double> @llvm.fabs.v2f64(<2 x double> %x)
+  %r = call <2 x double> @llvm.minnum.v2f64(<2 x double> %a, <2 x double> %y)
+  ret <2 x double> %r
+}
+
+define <2 x double> @fmaxnum_fabs_v2f64(<2 x double> %x, <2 x double> %y) {
+; GFX1251-SDAG-LABEL: fmaxnum_fabs_v2f64:
+; GFX1251-SDAG:       ; %bb.0:
+; GFX1251-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1251-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1251-SDAG-NEXT:    v_max_num_f64_e64 v[0:1], |v[0:1]|, v[4:5]
+; GFX1251-SDAG-NEXT:    v_max_num_f64_e64 v[2:3], |v[2:3]|, v[6:7]
+; GFX1251-SDAG-NEXT:    s_set_pc_i64 s[30:31]
+;
+; GFX1251-GISEL-LABEL: fmaxnum_fabs_v2f64:
+; GFX1251-GISEL:       ; %bb.0:
+; GFX1251-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1251-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1251-GISEL-NEXT:    v_and_b32_e32 v1, 0x7fffffff, v1
+; GFX1251-GISEL-NEXT:    v_and_b32_e32 v3, 0x7fffffff, v3
+; GFX1251-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1251-GISEL-NEXT:    v_pk_max_num_f64 v[0:3], v[0:3], v[4:7]
+; GFX1251-GISEL-NEXT:    s_set_pc_i64 s[30:31]
+  %a = call <2 x double> @llvm.fabs.v2f64(<2 x double> %x)
+  %r = call <2 x double> @llvm.maxnum.v2f64(<2 x double> %a, <2 x double> %y)
+  ret <2 x double> %r
+}
+
+; Both sources abs: five instructions become two.
+define <2 x double> @fminnum_fabs_both_v2f64(<2 x double> %x, <2 x double> %y) {
+; GFX1251-SDAG-LABEL: fminnum_fabs_both_v2f64:
+; GFX1251-SDAG:       ; %bb.0:
+; GFX1251-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1251-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1251-SDAG-NEXT:    v_min_num_f64_e64 v[0:1], |v[0:1]|, |v[4:5]|
+; GFX1251-SDAG-NEXT:    v_min_num_f64_e64 v[2:3], |v[2:3]|, |v[6:7]|
+; GFX1251-SDAG-NEXT:    s_set_pc_i64 s[30:31]
+;
+; GFX1251-GISEL-LABEL: fminnum_fabs_both_v2f64:
+; GFX1251-GISEL:       ; %bb.0:
+; GFX1251-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1251-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1251-GISEL-NEXT:    v_and_b32_e32 v1, 0x7fffffff, v1
+; GFX1251-GISEL-NEXT:    v_and_b32_e32 v3, 0x7fffffff, v3
+; GFX1251-GISEL-NEXT:    v_and_b32_e32 v5, 0x7fffffff, v5
+; GFX1251-GISEL-NEXT:    v_and_b32_e32 v7, 0x7fffffff, v7
+; GFX1251-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1251-GISEL-NEXT:    v_pk_min_num_f64 v[0:3], v[0:3], v[4:7]
+; GFX1251-GISEL-NEXT:    s_set_pc_i64 s[30:31]
+  %a = call <2 x double> @llvm.fabs.v2f64(<2 x double> %x)
+  %b = call <2 x double> @llvm.fabs.v2f64(<2 x double> %y)
+  %r = call <2 x double> @llvm.minnum.v2f64(<2 x double> %a, <2 x double> %b)
+  ret <2 x double> %r
+}
+
+define <2 x double> @fminimumnum_fabs_v2f64(<2 x double> %x, <2 x double> %y) {
+; GFX1251-SDAG-LABEL: fminimumnum_fabs_v2f64:
+; GFX1251-SDAG:       ; %bb.0:
+; GFX1251-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1251-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1251-SDAG-NEXT:    v_min_num_f64_e64 v[0:1], |v[0:1]|, v[4:5]
+; GFX1251-SDAG-NEXT:    v_min_num_f64_e64 v[2:3], |v[2:3]|, v[6:7]
+; GFX1251-SDAG-NEXT:    s_set_pc_i64 s[30:31]
+;
+; GFX1251-GISEL-LABEL: fminimumnum_fabs_v2f64:
+; GFX1251-GISEL:       ; %bb.0:
+; GFX1251-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1251-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1251-GISEL-NEXT:    v_and_b32_e32 v1, 0x7fffffff, v1
+; GFX1251-GISEL-NEXT:    v_and_b32_e32 v3, 0x7fffffff, v3
+; GFX1251-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1251-GISEL-NEXT:    v_pk_min_num_f64 v[0:3], v[0:3], v[4:7]
+; GFX1251-GISEL-NEXT:    s_set_pc_i64 s[30:31]
+  %a = call <2 x double> @llvm.fabs.v2f64(<2 x double> %x)
+  %r = call <2 x double> @llvm.minimumnum.v2f64(<2 x double> %a, <2 x double> %y)
+  ret <2 x double> %r
+}
+
+; No fabs: must stay packed on gfx1251.
+define <2 x double> @fminnum_v2f64(<2 x double> %x, <2 x double> %y) {
+; GFX1251-LABEL: fminnum_v2f64:
+; GFX1251:       ; %bb.0:
+; GFX1251-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1251-NEXT:    s_wait_kmcnt 0x0
+; GFX1251-NEXT:    v_pk_min_num_f64 v[0:3], v[0:3], v[4:7]
+; GFX1251-NEXT:    s_set_pc_i64 s[30:31]
+  %r = call <2 x double> @llvm.minnum.v2f64(<2 x double> %x, <2 x double> %y)
+  ret <2 x double> %r
+}
+
+; No fabs: must stay packed on gfx1251.
+define <2 x double> @fadd_v2f64(<2 x double> %x, <2 x double> %y) {
+; GFX1251-LABEL: fadd_v2f64:
+; GFX1251:       ; %bb.0:
+; GFX1251-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1251-NEXT:    s_wait_kmcnt 0x0
+; GFX1251-NEXT:    v_pk_add_f64 v[0:3], v[0:3], v[4:7]
+; GFX1251-NEXT:    s_set_pc_i64 s[30:31]
+  %r = fadd <2 x double> %x, %y
+  ret <2 x double> %r
+}
