@@ -277,6 +277,26 @@ func.func @_QPdeclared_target(%arg0: !fir.ref<!fir.box<!fir.ptr<i32>>> {fir.bind
 
 // -----
 
+// x is declared, so accesses to its storage follow the rules for x, even
+// though an unknown operation may store the address of the storage. The walk
+// meets that operation first, because the use list of the storage starts with
+// its newest use, so it must not stop at the escape.
+
+// CHECK-LABEL: Testing : "_QPdeclared_escaped"
+// CHECK-DAG: y#0 <-> x.storage#0: NoAlias
+// CHECK-DAG: y#0 <-> x#0: NoAlias
+
+func.func @_QPdeclared_escaped(%arg0: !fir.ref<i32> {fir.bindc_name = "y"}) {
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg0 dummy_scope %0 arg 1 uniq_name("_QFdeclared_escapedEy") {test.ptr = "y"} : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %2 = fir.alloca i32 {bindc_name = "x", uniq_name = "_QFdeclared_escapedEx", test.ptr = "x.storage"}
+  %3 = fir.declare %2 uniq_name("_QFdeclared_escapedEx") {test.ptr = "x"} : (!fir.ref<i32>) -> !fir.ref<i32>
+  "test.unknown"(%2) : (!fir.ref<i32>) -> ()
+  return
+}
+
+// -----
+
 // The new buffer is also the actual argument of an inlined procedure. The
 // dummy argument declaration of the inlined procedure does not declare the
 // allocation, so the allocation still becomes the data of j.
@@ -490,6 +510,36 @@ func.func @_QPexpr_associate(%arg0: !fir.ref<!fir.array<2xi32>> {fir.bindc_name 
 
 // -----
 
+// An expression that fir.if yields is the result of fir.if, so the new buffer
+// may be the storage of that result, which gets an address in the variable
+// that hlfir.associate returns.
+
+// CHECK-LABEL: Testing : "_QPexpr_yielded"
+// CHECK-DAG: x#0 <-> new#0: MayAlias
+
+func.func @_QPexpr_yielded(%arg0: !fir.ref<!fir.array<2xi32>> {fir.bindc_name = "x"}, %arg1: i1) {
+  %c2 = arith.constant 2 : index
+  %true = arith.constant true
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.shape %c2 : (index) -> !fir.shape<1>
+  %2:2 = hlfir.declare %arg0(%1) dummy_scope %0 arg 1 uniq_name("_QFexpr_yieldedEx") {test.ptr = "x"} : (!fir.ref<!fir.array<2xi32>>, !fir.shape<1>, !fir.dscope) -> (!fir.ref<!fir.array<2xi32>>, !fir.ref<!fir.array<2xi32>>)
+  %3 = fir.allocmem !fir.array<2xi32> {test.ptr = "new"}
+  %4 = hlfir.as_expr %3 move %true : (!fir.heap<!fir.array<2xi32>>, i1) -> !hlfir.expr<2xi32>
+  %5 = fir.if %arg1 -> (!hlfir.expr<2xi32>) {
+    fir.result %4 : !hlfir.expr<2xi32>
+  } else {
+    %7 = hlfir.as_expr %2#0 : (!fir.ref<!fir.array<2xi32>>) -> !hlfir.expr<2xi32>
+    fir.result %7 : !hlfir.expr<2xi32>
+  }
+  %6:3 = hlfir.associate %5(%1) uniq_name("adapt.valuebyref") : (!hlfir.expr<2xi32>, !fir.shape<1>) -> (!fir.ref<!fir.array<2xi32>>, !fir.ref<!fir.array<2xi32>>, i1)
+  "test.unknown"(%6#0) : (!fir.ref<!fir.array<2xi32>>) -> ()
+  hlfir.end_associate %6#1, %6#2 : !fir.ref<!fir.array<2xi32>>, i1
+  hlfir.destroy %5 : !hlfir.expr<2xi32>
+  return
+}
+
+// -----
+
 // The new buffer reaches the descriptor through the iter_args and the result
 // of a loop.
 
@@ -547,6 +597,175 @@ func.func @_QPcopied(%arg0: !fir.ref<!fir.box<!fir.heap<!fir.array<2xi32>>>> {fi
   %6 = fir.load %1 : !fir.ref<!fir.box<!fir.heap<!fir.array<2xi32>>>>
   %7 = fir.box_addr %6 {test.ptr = "j.data"} : (!fir.box<!fir.heap<!fir.array<2xi32>>>) -> !fir.heap<!fir.array<2xi32>>
   fir.freemem %4 : !fir.heap<!fir.array<2xi32>>
+  return
+}
+
+// -----
+
+// llvm.store uses the address of the new buffer both as the stored value and
+// as the address of the store, so it stores the address into the buffer. The
+// address is loaded back and stored into the descriptor of j, so j.data is the
+// new buffer.
+
+// CHECK-LABEL: Testing : "_QPself_store"
+// CHECK-DAG: n#0 <-> new#0: MayAlias
+// CHECK-DAG: new#0 <-> j.data#0: MayAlias
+
+func.func @_QPself_store(%arg0: !fir.ref<!fir.box<!fir.heap<i64>>> {fir.bindc_name = "j"}, %arg1: !fir.ref<i32> {fir.bindc_name = "n"}) {
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg0 dummy_scope %0 arg 1 uniq_name("_QFself_storeEj") fortran_attrs<allocatable> : (!fir.ref<!fir.box<!fir.heap<i64>>>, !fir.dscope) -> !fir.ref<!fir.box<!fir.heap<i64>>>
+  %2 = fir.declare %arg1 dummy_scope %0 arg 2 uniq_name("_QFself_storeEn") {test.ptr = "n"} : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %3 = fir.allocmem i64 {test.ptr = "new"}
+  %4 = fir.convert %3 : (!fir.heap<i64>) -> !llvm.ptr
+  llvm.store %4, %4 : !llvm.ptr, !llvm.ptr
+  %5 = fir.load %3 : !fir.heap<i64>
+  %6 = fir.convert %5 : (i64) -> !fir.heap<i64>
+  %7 = fir.embox %6 : (!fir.heap<i64>) -> !fir.box<!fir.heap<i64>>
+  fir.store %7 to %1 : !fir.ref<!fir.box<!fir.heap<i64>>>
+  %8 = fir.load %1 : !fir.ref<!fir.box<!fir.heap<i64>>>
+  %9 = fir.box_addr %8 {test.ptr = "j.data"} : (!fir.box<!fir.heap<i64>>) -> !fir.heap<i64>
+  return
+}
+
+// -----
+
+// fir.assert passes the address of the new buffer on through its result. It
+// writes the state of the Fortran runtime, which no pointer can address, but
+// a write to such a resource may keep the address. So the new buffer escapes.
+
+// CHECK-LABEL: Testing : "_QPguarded"
+// CHECK-DAG: x#0 <-> new#0: MayAlias
+// CHECK-DAG: x#0 <-> j.data#0: NoAlias
+// CHECK-DAG: new#0 <-> j.data#0: MayAlias
+
+func.func @_QPguarded(%arg0: !fir.ref<!fir.box<!fir.heap<i32>>> {fir.bindc_name = "j"}, %arg1: !fir.ref<i32> {fir.bindc_name = "x"}, %arg2: i1) {
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg0 dummy_scope %0 arg 1 uniq_name("_QFguardedEj") fortran_attrs<allocatable> : (!fir.ref<!fir.box<!fir.heap<i32>>>, !fir.dscope) -> !fir.ref<!fir.box<!fir.heap<i32>>>
+  %2 = fir.declare %arg1 dummy_scope %0 arg 2 uniq_name("_QFguardedEx") {test.ptr = "x"} : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %3 = fir.allocmem i32 {test.ptr = "new"}
+  %4 = fir.assert %arg2, argument, "guard" guard(%3 : !fir.heap<i32>)
+  %5 = fir.embox %4 : (!fir.heap<i32>) -> !fir.box<!fir.heap<i32>>
+  fir.store %5 to %1 : !fir.ref<!fir.box<!fir.heap<i32>>>
+  %6 = fir.load %1 : !fir.ref<!fir.box<!fir.heap<i32>>>
+  %7 = fir.box_addr %6 {test.ptr = "j.data"} : (!fir.box<!fir.heap<i32>>) -> !fir.heap<i32>
+  return
+}
+
+// -----
+
+// acc.present writes only the state of the OpenACC runtime, which no pointer
+// can address but which keeps the host address of the data present on the
+// device. So the new buffer escapes.
+
+// CHECK-LABEL: Testing : "_QPpresent"
+// CHECK-DAG: x#0 <-> new#0: MayAlias
+
+func.func @_QPpresent(%arg0: !fir.ref<i32> {fir.bindc_name = "x"}) {
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg0 dummy_scope %0 arg 1 uniq_name("_QFpresentEx") {test.ptr = "x"} : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %2 = fir.allocmem i32 {test.ptr = "new"}
+  %3 = acc.present varPtr(%2 : !fir.heap<i32>) -> !fir.heap<i32>
+  return
+}
+
+// -----
+
+// An assignment of a derived type to a temporary reads the contents of its
+// right-hand side and writes the contents of its left-hand side, but stores
+// the address of neither. So the new buffer that is assigned to is only the
+// data of j.
+
+// CHECK-LABEL: Testing : "_QPassigned"
+// CHECK-DAG: x#0 <-> new#0: NoAlias
+// CHECK-DAG: x#0 <-> j.data#0: NoAlias
+// CHECK-DAG: new#0 <-> j.data#0: MayAlias
+
+func.func @_QPassigned(%arg0: !fir.ref<!fir.box<!fir.heap<!fir.type<_QFassignedTt{c:i32}>>>> {fir.bindc_name = "j"}, %arg1: !fir.ref<!fir.type<_QFassignedTt{c:i32}>> {fir.bindc_name = "x"}) {
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg0 dummy_scope %0 arg 1 uniq_name("_QFassignedEj") fortran_attrs<allocatable> : (!fir.ref<!fir.box<!fir.heap<!fir.type<_QFassignedTt{c:i32}>>>>, !fir.dscope) -> !fir.ref<!fir.box<!fir.heap<!fir.type<_QFassignedTt{c:i32}>>>>
+  %2 = fir.declare %arg1 dummy_scope %0 arg 2 uniq_name("_QFassignedEx") {test.ptr = "x"} : (!fir.ref<!fir.type<_QFassignedTt{c:i32}>>, !fir.dscope) -> !fir.ref<!fir.type<_QFassignedTt{c:i32}>>
+  %3 = fir.allocmem !fir.type<_QFassignedTt{c:i32}> {test.ptr = "new"}
+  hlfir.assign %2 to %3 temporary_lhs : !fir.ref<!fir.type<_QFassignedTt{c:i32}>>, !fir.heap<!fir.type<_QFassignedTt{c:i32}>>
+  %4 = fir.embox %3 : (!fir.heap<!fir.type<_QFassignedTt{c:i32}>>) -> !fir.box<!fir.heap<!fir.type<_QFassignedTt{c:i32}>>>
+  fir.store %4 to %1 : !fir.ref<!fir.box<!fir.heap<!fir.type<_QFassignedTt{c:i32}>>>>
+  %5 = fir.load %1 : !fir.ref<!fir.box<!fir.heap<!fir.type<_QFassignedTt{c:i32}>>>>
+  %6 = fir.box_addr %5 {test.ptr = "j.data"} : (!fir.box<!fir.heap<!fir.type<_QFassignedTt{c:i32}>>>) -> !fir.heap<!fir.type<_QFassignedTt{c:i32}>>
+  return
+}
+
+// -----
+
+// Any other assignment of a derived type may call a final subroutine or a
+// defined assignment, which may store the address of either side. So the
+// new buffer that is assigned from may be reached through other pointers.
+
+// CHECK-LABEL: Testing : "_QPassigned_from"
+// CHECK-DAG: x#0 <-> new#0: MayAlias
+// CHECK-DAG: new#0 <-> j.data#0: MayAlias
+
+func.func @_QPassigned_from(%arg0: !fir.ref<!fir.box<!fir.heap<!fir.type<_QFassigned_fromTt{c:i32}>>>> {fir.bindc_name = "j"}, %arg1: !fir.ref<!fir.type<_QFassigned_fromTt{c:i32}>> {fir.bindc_name = "x"}) {
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg0 dummy_scope %0 arg 1 uniq_name("_QFassigned_fromEj") fortran_attrs<allocatable> : (!fir.ref<!fir.box<!fir.heap<!fir.type<_QFassigned_fromTt{c:i32}>>>>, !fir.dscope) -> !fir.ref<!fir.box<!fir.heap<!fir.type<_QFassigned_fromTt{c:i32}>>>>
+  %2 = fir.declare %arg1 dummy_scope %0 arg 2 uniq_name("_QFassigned_fromEx") {test.ptr = "x"} : (!fir.ref<!fir.type<_QFassigned_fromTt{c:i32}>>, !fir.dscope) -> !fir.ref<!fir.type<_QFassigned_fromTt{c:i32}>>
+  %3 = fir.allocmem !fir.type<_QFassigned_fromTt{c:i32}> {test.ptr = "new"}
+  hlfir.assign %2 to %3 temporary_lhs : !fir.ref<!fir.type<_QFassigned_fromTt{c:i32}>>, !fir.heap<!fir.type<_QFassigned_fromTt{c:i32}>>
+  hlfir.assign %3 to %2 : !fir.heap<!fir.type<_QFassigned_fromTt{c:i32}>>, !fir.ref<!fir.type<_QFassigned_fromTt{c:i32}>>
+  %4 = fir.embox %3 : (!fir.heap<!fir.type<_QFassigned_fromTt{c:i32}>>) -> !fir.box<!fir.heap<!fir.type<_QFassigned_fromTt{c:i32}>>>
+  fir.store %4 to %1 : !fir.ref<!fir.box<!fir.heap<!fir.type<_QFassigned_fromTt{c:i32}>>>>
+  %5 = fir.load %1 : !fir.ref<!fir.box<!fir.heap<!fir.type<_QFassigned_fromTt{c:i32}>>>>
+  %6 = fir.box_addr %5 {test.ptr = "j.data"} : (!fir.box<!fir.heap<!fir.type<_QFassigned_fromTt{c:i32}>>>) -> !fir.heap<!fir.type<_QFassigned_fromTt{c:i32}>>
+  return
+}
+
+// -----
+
+// fir.char_convert reads the contents of x and writes the contents of the new
+// buffer, but stores neither address. So the new buffer is only the data of j.
+
+// CHECK-LABEL: Testing : "_QPconverted"
+// CHECK-DAG: x#0 <-> new#0: NoAlias
+// CHECK-DAG: x#0 <-> j.data#0: NoAlias
+// CHECK-DAG: new#0 <-> j.data#0: MayAlias
+
+func.func @_QPconverted(%arg0: !fir.ref<!fir.box<!fir.heap<!fir.char<2,4>>>> {fir.bindc_name = "j"}, %arg1: !fir.ref<!fir.char<1,4>> {fir.bindc_name = "x"}) {
+  %c4 = arith.constant 4 : index
+  %c4_i32 = arith.constant 4 : i32
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg0 dummy_scope %0 arg 1 uniq_name("_QFconvertedEj") fortran_attrs<allocatable> : (!fir.ref<!fir.box<!fir.heap<!fir.char<2,4>>>>, !fir.dscope) -> !fir.ref<!fir.box<!fir.heap<!fir.char<2,4>>>>
+  %2 = fir.declare %arg1 typeparams %c4 dummy_scope %0 arg 2 uniq_name("_QFconvertedEx") {test.ptr = "x"} : (!fir.ref<!fir.char<1,4>>, index, !fir.dscope) -> !fir.ref<!fir.char<1,4>>
+  %3 = fir.allocmem !fir.char<2,4> {test.ptr = "new"}
+  fir.char_convert %2 for %c4_i32 to %3 : !fir.ref<!fir.char<1,4>>, i32, !fir.heap<!fir.char<2,4>>
+  %4 = fir.embox %3 : (!fir.heap<!fir.char<2,4>>) -> !fir.box<!fir.heap<!fir.char<2,4>>>
+  fir.store %4 to %1 : !fir.ref<!fir.box<!fir.heap<!fir.char<2,4>>>>
+  %5 = fir.load %1 : !fir.ref<!fir.box<!fir.heap<!fir.char<2,4>>>>
+  %6 = fir.box_addr %5 {test.ptr = "j.data"} : (!fir.box<!fir.heap<!fir.char<2,4>>>) -> !fir.heap<!fir.char<2,4>>
+  return
+}
+
+// -----
+
+// hlfir.copy_in reads the data of the new buffer, and hlfir.copy_out may write
+// it. Neither stores the address of the buffer. So the new buffer is only the
+// data of j.
+
+// CHECK-LABEL: Testing : "_QPcopied_in"
+// CHECK-DAG: x#0 <-> new#0: NoAlias
+// CHECK-DAG: x#0 <-> j.data#0: NoAlias
+// CHECK-DAG: new#0 <-> j.data#0: MayAlias
+
+func.func @_QPcopied_in(%arg0: !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>>> {fir.bindc_name = "j"}, %arg1: !fir.ref<i32> {fir.bindc_name = "x"}, %arg2: index) {
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg0 dummy_scope %0 arg 1 uniq_name("_QFcopied_inEj") fortran_attrs<allocatable> : (!fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>>>, !fir.dscope) -> !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>>>
+  %2 = fir.declare %arg1 dummy_scope %0 arg 2 uniq_name("_QFcopied_inEx") {test.ptr = "x"} : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %tmp = fir.alloca !fir.box<!fir.heap<!fir.array<?xi32>>>
+  %3 = fir.allocmem !fir.array<?xi32>, %arg2 {test.ptr = "new"}
+  %s = fir.shape %arg2 : (index) -> !fir.shape<1>
+  %4 = fir.embox %3(%s) : (!fir.heap<!fir.array<?xi32>>, !fir.shape<1>) -> !fir.box<!fir.heap<!fir.array<?xi32>>>
+  %5:3 = hlfir.copy_in %4 to %tmp : (!fir.box<!fir.heap<!fir.array<?xi32>>>, !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>>>) -> (!fir.box<!fir.heap<!fir.array<?xi32>>>, i1, i1)
+  hlfir.copy_out %tmp, %5#1, %5#2 to %4 : (!fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>>>, i1, i1, !fir.box<!fir.heap<!fir.array<?xi32>>>) -> ()
+  fir.store %4 to %1 : !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>>>
+  %6 = fir.load %1 : !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>>>
+  %7 = fir.box_addr %6 {test.ptr = "j.data"} : (!fir.box<!fir.heap<!fir.array<?xi32>>>) -> !fir.heap<!fir.array<?xi32>>
   return
 }
 
