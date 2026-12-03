@@ -517,3 +517,21 @@ long varargs_packed_overaligned(int count, ...) {
 // LLVM-LABEL: define dso_local i64 @varargs_packed_overaligned(i32 noundef %{{.*}}, ...)
 // LLVM:     %[[ALIGNED:.+]] = call ptr @llvm.ptrmask.p0.i64(ptr %{{.+}}, i64 -32)
 // LLVM:     call void @llvm.memcpy.p0.p0.i64(ptr align 32 %{{.+}}, ptr align 32 %[[ALIGNED]], i64 32, i1 false)
+
+long varargs_aggregate_lvalue(int count, ...) {
+  __builtin_va_list args;
+  __builtin_va_start(args, count);
+  long res = __builtin_va_arg(args, struct LongPair).a;
+  __builtin_va_end(args);
+  return res;
+}
+
+// CIR-LABEL: cir.func {{.*}} @varargs_aggregate_lvalue(
+// CIR:         %[[REF_TMP:.+]] = cir.alloca "ref.tmp0" align(8) : !cir.ptr<!rec_LongPair>
+// CIR:         %[[MEM:.+]] = cir.get_member %[[REF_TMP]][0] {name = "a"} : !cir.ptr<!rec_LongPair> -> !cir.ptr<!s64i>
+// CIR:         %{{.+}} = cir.load align(8) %[[MEM]] : !cir.ptr<!s64i>, !s64i
+
+// LLVM-LABEL: define dso_local i64 @varargs_aggregate_lvalue(i32 noundef %{{.*}}, ...)
+// LLVM:         %[[REF_TMP:.+]] = alloca %struct.LongPair
+// LLVM:         %[[MEM:.+]] = getelementptr inbounds nuw %struct.LongPair, ptr %[[REF_TMP]], i32 0, i32 0
+// LLVM:         %{{.+}} = load i64, ptr %[[MEM]], align 8

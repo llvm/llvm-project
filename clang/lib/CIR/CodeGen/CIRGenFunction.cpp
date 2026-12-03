@@ -1277,8 +1277,7 @@ LValue CIRGenFunction::emitLValue(const Expr *e) {
     assert(!cir::MissingFeatures::addressIsKnownNonNull());
     return emitLValue(cast<CXXRewrittenBinaryOperator>(e)->getSemanticForm());
   case Expr::VAArgExprClass:
-    getCIRGenModule().errorNYI(e->getSourceRange(), "emitLValue: VAArgExpr");
-    return LValue();
+    return emitAggExprToLValue(e);
   case Expr::DeclRefExprClass:
     return emitDeclRefLValue(cast<DeclRefExpr>(e));
   case Expr::ConstantExprClass: {
