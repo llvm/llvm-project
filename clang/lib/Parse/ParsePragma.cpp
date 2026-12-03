@@ -1625,18 +1625,19 @@ bool Parser::HandlePragmaLoopHint(LoopHint &Hint) {
       if (Tok.is(tok::comma)) {
         PP.Lex(Tok); // ,
 
-        StateInfo = Tok.getIdentifierInfo();
-        IsScalableStr = StateInfo ? StateInfo->getName() : "";
+        const Token Arg2 = Tok;
+        if (TryConsumeToken(tok::identifier)) {
+          StateInfo = Arg2.getIdentifierInfo();
+          if (StateInfo->isStr("scalable") || StateInfo->isStr("fixed"))
+            Hint.StateLoc =
+                new (Actions.Context) IdentifierLoc(StateLoc, StateInfo);
+        }
 
-        if (IsScalableStr != "scalable" && IsScalableStr != "fixed") {
-          Diag(Tok.getLocation(),
+        Arg2Error = !Hint.StateLoc;
+        if (Arg2Error) {
+          Diag(Arg2.getLocation(),
                diag::err_pragma_loop_invalid_vectorize_option);
-          Arg2Error = true;
-        } else
-          Hint.StateLoc =
-              new (Actions.Context) IdentifierLoc(StateLoc, StateInfo);
-
-        PP.Lex(Tok); // Identifier
+        }
       }
 
       // Tokens following an error in an ill-formed constant expression will
