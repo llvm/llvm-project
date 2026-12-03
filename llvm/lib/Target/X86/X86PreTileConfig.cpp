@@ -103,6 +103,7 @@ class X86PreTileConfigImpl {
   MachineRegisterInfo *MRI = nullptr;
   const MachineLoopInfo *MLI = nullptr;
   SmallPtrSet<MachineInstr *, 8> DefVisited;
+  SmallPtrSet<MachineInstr *, 8> AMXInsts;
   DenseMap<MachineBasicBlock *, BBInfo> BBVisitedInfo;
   DenseMap<MachineBasicBlock *, SmallVector<MIRef, 8>> ShapeBBs;
 
@@ -176,26 +177,110 @@ class X86PreTileConfigImpl {
   /// Collect the shape def information for later use.
   void collectShapeInfo(MachineInstr &MI);
 
+  /// Return true if the load \p MI can be hoisted above \p FirstAMX, which is
+  /// in the same basic block.  The load is not speculated: it only moves
+  /// within its block.  Moving it is safe as long as no instruction it
+  /// crosses can change the memory it reads or impose an ordering constraint
+  /// on it.
+  bool isHoistableLoad(MachineInstr &MI, MachineInstr &FirstAMX) {
+    assert(MI.mayLoad() && !MI.mayStore() && "Expected a pure load");
+    // Volatile and atomic loads can not be reordered.
+    if (MI.hasOrderedMemoryRef())
+      return false;
+    for (auto I = FirstAMX.getIterator(), E = MI.getIterator(); I != E; ++I) {
+      // A volatile or atomic memory operation can not be reordered.
+      for (const MachineMemOperand *MMO : I->memoperands())
+        if (!MMO->isUnordered())
+          return false;
+      // AMX tile loads carry no memory operand and are conservatively marked as
+      // having unmodeled side effects, but they only read memory.
+      if (AMXInsts.count(&*I) && I->mayLoad() && !I->mayStore())
+        continue;
+      // Reordering with instructions that can not write memory is harmless.
+      if (!I->mayStore() && !I->isCall() && !I->hasUnmodeledSideEffects())
+        continue;
+      // Do not move the load above anything that may write the memory it
+      // reads.  Instructions with unmodeled side effects may write anything.
+      if (I->hasUnmodeledSideEffects() ||
+          I->mayAlias(static_cast<AAResults *>(nullptr), MI,
+                      /*UseTBAA=*/false))
+        return false;
+    }
+    return true;
+  }
+
+  /// Return true if hoisting \p MI above \p FirstAMX would clobber a physical
+  /// register (e.g. the flags) that an instruction in between reads.
+  bool clobbersCrossedPhysRegUse(MachineInstr &MI, MachineInstr &FirstAMX) {
+    SmallVector<Register, 2> Defs;
+    for (const MachineOperand &MO : MI.operands())
+      if (MO.isReg() && MO.isDef() && MO.getReg().isPhysical() && !MO.isDead())
+        Defs.push_back(MO.getReg());
+    if (Defs.empty())
+      return false;
+    for (auto I = FirstAMX.getIterator(), E = MI.getIterator(); I != E; ++I)
+      for (const MachineOperand &MO : I->operands())
+        if (MO.isReg() && MO.isUse() && MO.getReg().isPhysical() &&
+            llvm::is_contained(Defs, MO.getReg()))
+          return true;
+    return false;
+  }
+
+  /// Hoist \p MI above \p FirstAMX, hoisting the instructions that define its
+  /// operands first.  \p InsertPoint points at \p FirstAMX.  Return false if
+  /// \p MI or one of its sources can not be hoisted.
+  bool hoistShapeDef(MachineInstr &MI, MIRef &FirstAMX,
+                     MachineBasicBlock::iterator InsertPoint,
+                     SmallPtrSetImpl<MachineInstr *> &Hoisted) {
+    // A shape can be defined by a chain of instructions, e.g. a COPY of a
+    // load.  Hoisting it requires hoisting the whole chain.
+    if (!Hoisted.insert(&MI).second)
+      return true;
+    // Never move AMX instructions, in particular FirstAMX itself, or
+    // instructions with unknown side effects.
+    if (AMXInsts.count(&MI) || MI.isPHI() || MI.hasUnmodeledSideEffects())
+      return false;
+    // Do not change the physical registers (e.g. the flags) seen by the
+    // instructions we move over.
+    if (clobbersCrossedPhysRegUse(MI, *FirstAMX.MI))
+      return false;
+    // Do not hoist stores, or loads that may observe a different value when
+    // moved above an aliasing write.
+    if (MI.mayLoadOrStore() &&
+        (!MI.mayLoad() || MI.mayStore() || !isHoistableLoad(MI, *FirstAMX.MI)))
+      return false;
+    for (auto &MO : MI.operands()) {
+      if (!MO.isReg() || MO.isDef() || !MO.getReg())
+        continue;
+      // Do not hoist instructions whose sources are not defined before the
+      // first AMX instruction, e.g. physical registers we can not track.
+      MachineInstr *Def =
+          MO.getReg().isVirtual() ? MRI->getVRegDef(MO.getReg()) : nullptr;
+      if (!Def)
+        return false;
+      // A source defined in another block dominates this one.
+      if (Def->getParent() != MI.getParent())
+        continue;
+      // The source is already above the first AMX instruction.
+      if (Hoisted.count(Def) || MIRef(Def) < FirstAMX)
+        continue;
+      if (!hoistShapeDef(*Def, FirstAMX, InsertPoint, Hoisted))
+        return false;
+    }
+    MachineBasicBlock *MBB = MI.getParent();
+    MBB->insert(InsertPoint, MI.removeFromParent());
+    return true;
+  }
+
   /// Try to hoist shapes definded below AMX instructions.
   bool hoistShapesInBB(MachineBasicBlock *MBB, SmallVectorImpl<MIRef> &Shapes) {
     MIRef &FirstAMX = BBVisitedInfo[MBB].FirstAMX;
     auto FirstShapeBelowAMX = llvm::lower_bound(Shapes, FirstAMX);
     auto InsertPoint = FirstAMX.MI->getIterator();
-    for (auto I = FirstShapeBelowAMX, E = Shapes.end(); I != E; ++I) {
-      // Do not hoist instructions that access memory.
-      if (I->MI->mayLoadOrStore())
+    SmallPtrSet<MachineInstr *, 8> Hoisted;
+    for (auto I = FirstShapeBelowAMX, E = Shapes.end(); I != E; ++I)
+      if (!hoistShapeDef(*I->MI, FirstAMX, InsertPoint, Hoisted))
         return false;
-      for (auto &MO : I->MI->operands()) {
-        if (MO.isDef())
-          continue;
-        // Do not hoist instructions if the sources' def under AMX instruction.
-        // TODO: We can handle isMoveImmediate MI here.
-        if (MO.isReg() && MIRef(MRI->getVRegDef(MO.getReg())) > FirstAMX)
-          return false;
-        // TODO: Maybe need more checks here.
-      }
-      MBB->insert(InsertPoint, I->MI->removeFromParent());
-    }
     // We only need to mark the last shape in the BB now.
     Shapes.clear();
     Shapes.push_back(MIRef(&*--InsertPoint, MBB));
@@ -206,6 +291,7 @@ class X86PreTileConfigImpl {
   void releaseMemory() {
     ShapeBBs.clear();
     DefVisited.clear();
+    AMXInsts.clear();
     BBVisitedInfo.clear();
   }
 
@@ -307,6 +393,7 @@ bool X86PreTileConfigImpl::runOnMachineFunction(MachineFunction &MF) {
     for (auto &MI : MBB) {
       ++Pos;
       if (isAMXInstruction(MI)) {
+        AMXInsts.insert(&MI);
         // If there's call before the AMX, we need to reload tile config.
         if (Info.LastCall)
           CfgNeedInsert.insert(Info.LastCall);
