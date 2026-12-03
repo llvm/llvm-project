@@ -32,6 +32,7 @@ struct DecoderContext {
   PredicateSet Predicates;
   DecoderSet Decoders;
   StringSet<> UsedOperandDecoders;
+  StringSet<> UsedZeroBitOperandDecoders;
 
   unsigned getPredicateIndex(StringRef Predicate) {
     Predicates.insert(CachedHashString(Predicate));

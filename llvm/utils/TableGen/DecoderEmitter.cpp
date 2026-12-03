@@ -484,8 +484,9 @@ void DecoderEmitter::emitPredicateFunction(
 }
 
 /// Emit a default implementation of a decoder for RegClassByHwModes which do
-/// not have an explicit DecoderMethod set and are referenced by decoded
-/// operands, dispatching over the decoder methods for the member classes.
+/// not have an explicit DecoderMethod set, dispatching over the decoder methods
+/// for the member classes. Only emit the 4-argument (encoded) and/or 2-argument
+/// (bits<0>) overloads that are actually referenced by decoded operands.
 void DecoderEmitter::emitRegClassByHwModeDecoders(
     formatted_raw_ostream &OS, const DecoderContext &Ctx) const {
   const CodeGenHwModes &CGH = Target.getHwModes();
@@ -498,34 +499,43 @@ void DecoderEmitter::emitRegClassByHwModeDecoders(
 
   bool EmittedAny = false;
   for (const Record *ClassByHwMode : RegClassByHwMode) {
-    // Ignore cases that had an explicit DecoderMethod set or are unused.
+    // Ignore cases that had an explicit DecoderMethod set.
     auto [DecoderName, IsDefault] =
         InstructionEncoding::findOperandDecoderMethod(ClassByHwMode);
-    if (!IsDefault || !Ctx.UsedOperandDecoders.contains(DecoderName))
+    if (!IsDefault)
       continue;
 
-    const HwModeSelect &ModeSelect = CGH.getHwModeSelect(ClassByHwMode);
+    for (bool IsZeroBit : {false, true}) {
+      const StringSet<> &Used =
+          IsZeroBit ? Ctx.UsedZeroBitOperandDecoders : Ctx.UsedOperandDecoders;
+      if (!Used.contains(DecoderName))
+        continue;
 
-    OS << "static DecodeStatus " << DecoderName
-       << "(MCInst &Inst, unsigned Imm, uint64_t Addr, const MCDisassembler "
-          "*Decoder) {\n"
-       << "  switch "
-          "(Decoder->getSubtargetInfo().getHwMode(MCSubtargetInfo::HwMode_"
-          "RegInfo)) {\n";
-    for (auto [ModeID, RegClassRec] : ModeSelect.Items) {
-      OS << indent(2) << "case " << ModeID << ": // "
-         << CGH.getModeName(ModeID, /*IncludeDefault=*/true) << '\n'
-         << indent(4) << "return "
-         << InstructionEncoding::findOperandDecoderMethod(RegClassRec).first
-         << "(Inst, Imm, Addr, Decoder);\n";
-    }
-    OS << indent(2) << R"(default:
+      const HwModeSelect &ModeSelect = CGH.getHwModeSelect(ClassByHwMode);
+
+      OS << "static DecodeStatus " << DecoderName
+         << (IsZeroBit ? "(MCInst &Inst, const MCDisassembler *Decoder) {\n"
+                       : "(MCInst &Inst, unsigned Imm, uint64_t Addr, const "
+                         "MCDisassembler *Decoder) {\n")
+         << "  switch "
+            "(Decoder->getSubtargetInfo().getHwMode(MCSubtargetInfo::HwMode_"
+            "RegInfo)) {\n";
+      for (auto [ModeID, RegClassRec] : ModeSelect.Items) {
+        OS << indent(2) << "case " << ModeID << ": // "
+           << CGH.getModeName(ModeID, /*IncludeDefault=*/true) << '\n'
+           << indent(4) << "return "
+           << InstructionEncoding::findOperandDecoderMethod(RegClassRec).first
+           << (IsZeroBit ? "(Inst, Decoder);\n"
+                         : "(Inst, Imm, Addr, Decoder);\n");
+      }
+      OS << indent(2) << R"(default:
     llvm_unreachable("no decoder for hwmode");
   }
 }
 
 )";
-    EmittedAny = true;
+      EmittedAny = true;
+    }
   }
 
   if (EmittedAny)
@@ -689,6 +699,7 @@ static void emitBinaryParser(raw_ostream &OS, indent Indent,
   // Special case for 'bits<0>'.
   if (OpInfo.Fields.empty() && !OpInfo.InitValue) {
     assert(!OpInfo.Decoder.empty());
+    Ctx.UsedZeroBitOperandDecoders.insert(OpInfo.Decoder);
     // The operand has no encoding, so the corresponding argument is omitted.
     // This avoids confusion and allows the function to be overloaded if the
     // operand does have an encoding in other instructions.
