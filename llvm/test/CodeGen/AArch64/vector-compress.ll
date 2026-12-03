@@ -568,11 +568,10 @@ entry:
 }
 
 ; Reproducer for https://github.com/llvm/llvm-project/issues/239148
-define void @compress_expand_i48(ptr %pi, ptr %pm, ptr %po) noinline {
+define void @compress_expand_i48(ptr %pi, ptr %pm, ptr %po) nounwind {
 ; CHECK-LABEL: compress_expand_i48:
 ; CHECK:       ; %bb.0:
 ; CHECK-NEXT:    sub sp, sp, #32
-; CHECK-NEXT:    .cfi_def_cfa_offset 32
 ; CHECK-NEXT:    ldrb w8, [x1, #2]
 ; CHECK-NEXT:    ldrh w9, [x1]
 ; CHECK-NEXT:    movi.4s v0, #1
