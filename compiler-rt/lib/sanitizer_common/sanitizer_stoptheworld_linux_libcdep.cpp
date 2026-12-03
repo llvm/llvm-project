@@ -124,18 +124,14 @@ struct TracerThreadArgument {
 // This class handles thread suspending/unsuspending in the tracer thread.
 class ThreadSuspender {
  public:
-  explicit ThreadSuspender(pid_t pid, TracerThreadArgument *arg)
-    : arg(arg)
-    , pid_(pid) {
-      CHECK_GE(pid, 0);
-    }
+  explicit ThreadSuspender(pid_t pid) : pid_(pid) { CHECK_GE(pid, 0); }
   bool SuspendAllThreads();
   void ResumeAllThreads();
   void KillAllThreads();
   SuspendedThreadsListLinux &suspended_threads_list() {
     return suspended_threads_list_;
   }
-  TracerThreadArgument *arg;
+
  private:
   SuspendedThreadsListLinux suspended_threads_list_;
   pid_t pid_;
@@ -303,7 +299,7 @@ static int TracerThread(void* argument) {
 
   RAW_CHECK(AddDieCallback(TracerThreadDieCallback));
 
-  ThreadSuspender thread_suspender(internal_getppid(), tracer_thread_argument);
+  ThreadSuspender thread_suspender(internal_getppid());
   // Global pointer for the signal handler.
   thread_suspender_instance = &thread_suspender;
 
