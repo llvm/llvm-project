@@ -120,6 +120,14 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage, Transfo
   // CHECK-SAME: xfb_buffer = 0
   // CHECK-SAME: xfb_stride = 112
   spirv.GlobalVariable @spirv_var_64 {offset = 0 : i32, xfb_buffer = 0 : i32, xfb_stride = 112 : i32} : !spirv.ptr<vector<3xf32>, Output>
+
+}
+
+// -----
+
+spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, InputAttachment], []> {
+  // CHECK: input_attachment_index = 2
+  spirv.GlobalVariable @var {input_attachment_index = 2 : i32} : !spirv.ptr<!spirv.image<f32, SubpassData, NoDepth, NonArrayed, SingleSampled, NoSampler, Unknown>, UniformConstant>
 }
 
 // -----

@@ -321,6 +321,7 @@ LogicalResult spirv::Deserializer::processDecoration(ArrayRef<uint32_t> words) {
   case spirv::Decoration::Binding:
   case spirv::Decoration::Location:
   case spirv::Decoration::SpecId:
+  case spirv::Decoration::InputAttachmentIndex:
   case spirv::Decoration::Index:
   case spirv::Decoration::Offset:
   case spirv::Decoration::XfbBuffer:
