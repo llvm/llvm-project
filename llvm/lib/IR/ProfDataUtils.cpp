@@ -416,29 +416,18 @@ void llvm::applyProfMetadataIfEnabled(
   }
 }
 
-// Keep a shared metadata tree instead of copying the accumulated hints at
-// every inline. Summary construction visits each node at most once per caller.
-static void appendSampleProfileImports(Function &F, MDNode *Pending) {
-  assert(Pending && "Expected pending sample-profile import metadata");
-  if (MDNode *Existing = F.getMetadata(SampleProfilePendingImports)) {
-    if (Existing == Pending)
-      return;
-    Pending = MDNode::get(F.getContext(), {Existing, Pending});
-  }
-  F.setMetadata(SampleProfilePendingImports, Pending);
-}
-
-void llvm::recordSampleProfileImports(Function &F) {
-  if (F.getImportGUIDs().empty())
-    return;
-  LLVMContext &C = F.getContext();
-  Metadata *Entry[] = {ConstantAsMetadata::get(ConstantInt::get(
-                           Type::getInt64Ty(C), F.getGUIDOrFallback())),
-                       F.getMetadata(LLVMContext::MD_prof)};
-  appendSampleProfileImports(F, MDNode::get(C, Entry));
-}
-
 void llvm::mergeSampleProfileImports(Function &Caller, const Function &Callee) {
-  if (MDNode *Pending = Callee.getMetadata(SampleProfilePendingImports))
-    appendSampleProfileImports(Caller, Pending);
+  auto CalleeImports = Callee.getImportGUIDs();
+  if (CalleeImports.empty())
+    return;
+
+  auto Imports = Caller.getImportGUIDs();
+  size_t OldSize = Imports.size();
+  Imports.insert_range(CalleeImports);
+  if (Imports.size() == OldSize)
+    return;
+
+  // Adding import hints does not change how often the caller executed. Use the
+  // sample-profile unknown-count sentinel if the caller has no entry count.
+  Caller.setEntryCount(Caller.getEntryCount().value_or(-1), &Imports);
 }

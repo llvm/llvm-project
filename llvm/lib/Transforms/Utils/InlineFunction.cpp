@@ -106,6 +106,12 @@ PreserveAlignmentAssumptions("preserve-alignment-assumptions-during-inlining",
   cl::init(false), cl::Hidden,
   cl::desc("Convert align attributes to assumptions during inlining."));
 
+static cl::opt<bool> PreserveSampleProfileImports(
+    "sample-profile-preserve-import-hints", cl::Hidden, cl::init(true),
+    cl::desc(
+        "Preserve sample-profile import GUIDs through successful inlining, "
+        "including when the callee's standalone definition survives."));
+
 static cl::opt<unsigned> InlinerAttributeWindow(
     "max-inst-checked-for-throw-during-inlining", cl::Hidden,
     cl::desc("the maximum number of instructions analyzed for may throw during "
@@ -2736,8 +2742,9 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
          "CanInlineCallSite should have verified direct call to definition");
 
   // InlineFunctionImpl is entered only after the inline has been accepted.
-  // Keep the original callee keys when forwarding entries from earlier inlines.
-  mergeSampleProfileImports(*Caller, *CalledFunc);
+  // Copy import hints, including those inherited through earlier inlines.
+  if (PreserveSampleProfileImports)
+    mergeSampleProfileImports(*Caller, *CalledFunc);
 
   // Determine if we are dealing with a call in an EHPad which does not unwind
   // to caller.
