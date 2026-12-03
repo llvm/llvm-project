@@ -712,7 +712,6 @@ protected:
   friend class CommandInterpreter;
   friend class REPL;
   friend class Progress;
-  friend class ProgressManager;
   friend class Statusline;
 
   /// Report progress events.
