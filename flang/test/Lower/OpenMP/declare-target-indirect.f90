@@ -2,8 +2,9 @@
 ! DECLARE TARGET directive, together with an indirect call (through a procedure
 ! pointer) from within a target region.
 
-! RUN: %flang_fc1 -emit-hlfir -fopenmp -fopenmp-version=52 %s -o - | FileCheck %s
-! RUN: %flang_fc1 -emit-hlfir -fopenmp -fopenmp-version=52 -fopenmp-is-target-device %s -o - | FileCheck %s
+! RUN: %flang_fc1 -emit-hlfir -fopenmp -fopenmp-version=52 %s -o - | FileCheck %s --check-prefixes=CHECK,NOGPU
+! RUN: %flang_fc1 -emit-hlfir -fopenmp -fopenmp-version=52 -fopenmp-is-target-device %s -o - | FileCheck %s --check-prefixes=CHECK,NOGPU
+! RUN: %if amdgpu-registered-target %{ %flang_fc1 -emit-hlfir -fopenmp -fopenmp-version=52 -fopenmp-is-target-device -triple amdgcn-amd-amdhsa %s -o - | FileCheck %s --check-prefixes=CHECK,GPU %}
 
 module functions
   implicit none
@@ -52,7 +53,11 @@ program main
   ! as the callee of an indirect fir.call.
   ! CHECK: %[[PROC:.*]] = fir.load %{{.*}} : !fir.ref<!fir.boxproc<{{.*}}>>
   ! CHECK: %[[CALLEE:.*]] = fir.box_addr %[[PROC]] : (!fir.boxproc<{{.*}}>) -> {{.*}}
-  ! CHECK: fir.call %[[CALLEE]](
+  ! NOGPU: fir.call %[[CALLEE]](
+  ! GPU: %[[HOST_ADDR:.*]] = fir.convert %[[CALLEE]] : ({{.*}}) -> (() -> ())
+  ! GPU-NEXT: %[[DEVICE_ADDR:.*]] = fir.call @__llvm_omp_indirect_call_lookup(%[[HOST_ADDR]]) : (() -> ()) -> (() -> ())
+  ! GPU-NEXT: %[[DEVICE_CALLEE:.*]] = fir.convert %[[DEVICE_ADDR]] : (() -> ()) -> {{.*}}
+  ! GPU-NEXT: fir.call %[[DEVICE_CALLEE]](
   !$omp target map(from: val1)
   val1 = ptr1()
   !$omp end target

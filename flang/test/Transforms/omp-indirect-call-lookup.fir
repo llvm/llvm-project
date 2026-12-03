@@ -61,3 +61,38 @@ module attributes {omp.is_target_device = true, omp.is_gpu = true} {
     return %0 : i32
   }
 }
+
+// -----
+
+// A symbol address is already a device address, even through conversions.
+module attributes {omp.is_target_device = true, omp.is_gpu = true} {
+  func.func private @known_callee(!fir.ref<f32>)
+
+  // CHECK-NOT: __llvm_omp_indirect_call_lookup
+  // CHECK-LABEL: func.func @address_of_caller
+  func.func @address_of_caller(%arg0: !fir.ref<f32>) {
+    // CHECK: %[[ADDR:.*]] = fir.address_of(@known_callee) : (!fir.ref<f32>) -> ()
+    %0 = fir.address_of(@known_callee) : (!fir.ref<f32>) -> ()
+    // CHECK-NOT: __llvm_omp_indirect_call_lookup
+    // CHECK: fir.call %[[ADDR]](%arg0) : (!fir.ref<f32>) -> ()
+    fir.call %0(%arg0) : (!fir.ref<f32>) -> ()
+    return
+  }
+
+  // CHECK-NOT: __llvm_omp_indirect_call_lookup
+  // CHECK-LABEL: func.func @converted_address_of_caller
+  func.func @converted_address_of_caller(%arg0: !fir.ref<f32>) {
+    // CHECK: %[[ADDR:.*]] = fir.address_of(@known_callee) : (!fir.ref<f32>) -> ()
+    %0 = fir.address_of(@known_callee) : (!fir.ref<f32>) -> ()
+    // CHECK-NEXT: %[[OPAQUE:.*]] = fir.convert %[[ADDR]] : ((!fir.ref<f32>) -> ()) -> (() -> ())
+    %1 = fir.convert %0 : ((!fir.ref<f32>) -> ()) -> (() -> ())
+    // CHECK-NEXT: %[[CALLEE:.*]] = fir.convert %[[OPAQUE]] : (() -> ()) -> ((!fir.ref<f32>) -> ())
+    %2 = fir.convert %1 : (() -> ()) -> ((!fir.ref<f32>) -> ())
+    // CHECK-NOT: __llvm_omp_indirect_call_lookup
+    // CHECK: fir.call %[[CALLEE]](%arg0) : (!fir.ref<f32>) -> ()
+    fir.call %2(%arg0) : (!fir.ref<f32>) -> ()
+    // CHECK-NOT: __llvm_omp_indirect_call_lookup
+    // CHECK: return
+    return
+  }
+}

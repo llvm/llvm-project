@@ -6,9 +6,9 @@
 //
 //===----------------------------------------------------------------------===//
 //
-// On a GPU target device, rewrites indirect fir.call ops so the callee (a host
-// function address held in a procedure pointer) is resolved to the device
-// address via the `__llvm_omp_indirect_call_lookup` runtime function.
+// On a GPU target device, resolves indirect fir.call callees that may contain
+// host function addresses via the `__llvm_omp_indirect_call_lookup` runtime
+// function.
 //
 //===----------------------------------------------------------------------===//
 
@@ -49,9 +49,17 @@ public:
       return;
 
     // An indirect fir.call has no callee symbol; operand 0 is the callee value.
+    // Cover all device code, including dummy procedures in DECLARE TARGET
+    // routines: their actual arguments can be host procedure addresses.
     llvm::SmallVector<fir::CallOp> indirectCalls;
     module.walk([&](fir::CallOp call) {
-      if (!call.getCallee())
+      if (call.getCallee())
+        return;
+      mlir::Value callee = call.getOperand(0);
+      while (auto convert = callee.getDefiningOp<fir::ConvertOp>())
+        callee = convert.getValue();
+      // A fir.address_of callee is already a device address in this module.
+      if (!callee.getDefiningOp<fir::AddrOfOp>())
         indirectCalls.push_back(call);
     });
     if (indirectCalls.empty())

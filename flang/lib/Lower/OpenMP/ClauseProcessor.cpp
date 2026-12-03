@@ -488,10 +488,8 @@ bool ClauseProcessor::processIndirect(
     // An `indirect` clause with no argument defaults to `.true.`.
     bool isIndirect = true;
     if (clause->v) {
-      auto foldedExpr = Fortran::evaluate::Fold(
-          semaCtx.foldingContext(), Fortran::common::Clone(*clause->v));
       // The argument may have any logical kind, not just logical(4).
-      isIndirect = semantics::omp::GetLogicalValue(foldedExpr).value_or(true);
+      isIndirect = semantics::omp::GetLogicalValue(*clause->v).value_or(true);
     }
     result.indirect = isIndirect;
     return true;

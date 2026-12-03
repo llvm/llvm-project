@@ -119,12 +119,11 @@ def AutomapToTargetDataPass
 
 def IndirectCallLookupPass
     : Pass<"omp-indirect-call-lookup", "mlir::ModuleOp"> {
-  let summary = "Route device indirect calls through the OpenMP indirect-call "
-                "lookup runtime function.";
+  let summary = "Route GPU indirect calls with unknown callees through the "
+                "OpenMP indirect-call lookup runtime function.";
   let dependentDialects = [
     "mlir::func::FuncDialect",
-    "fir::FIROpsDialect",
-    "mlir::omp::OpenMPDialect"
+    "fir::FIROpsDialect"
   ];
 }
 

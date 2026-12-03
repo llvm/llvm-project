@@ -9722,7 +9722,7 @@ static void registerIndirectDeclareTargetFunction(
     FunctionOpInterface funcOp, llvm::OpenMPIRBuilder *ompBuilder,
     LLVM::ModuleTranslation &moduleTranslation) {
   llvm::Function *llvmFunc = moduleTranslation.lookupFunction(funcOp.getName());
-  if (!llvmFunc)
+  if (!llvmFunc || llvmFunc->isDeclaration())
     return;
 
   // Build the unique offload entry name using the function as the parent name,

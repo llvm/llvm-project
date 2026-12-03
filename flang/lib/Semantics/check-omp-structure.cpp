@@ -2718,8 +2718,16 @@ void OmpStructureChecker::Leave(const parser::OmpDeclareTargetDirective &x) {
       if (const auto &indirectExpr{
               std::get<parser::OmpClause::Indirect>(indirectClause->u).v.v}) {
         const auto &parserExpr{parser::UnwrapRef<parser::Expr>(*indirectExpr)};
-        if (auto &&expr{GetEvaluateExpr(parserExpr)})
-          isIndirect = GetLogicalValue(*expr).value_or(true);
+        if (auto &&expr{GetEvaluateExpr(parserExpr)}) {
+          if (evaluate::IsConstantExpr(*expr)) {
+            isIndirect = GetLogicalValue(*expr).value_or(true);
+          } else {
+            context_.Say(indirectClause->source,
+                "The argument of the INDIRECT clause must be a constant scalar logical expression"_err_en_US);
+            // Avoid a secondary DEVICE_TYPE diagnostic for an invalid argument.
+            isIndirect = false;
+          }
+        }
       }
       // The INDIRECT clause is only allowed together with DEVICE_TYPE(ANY) (an
       // absent DEVICE_TYPE clause also implies ANY). A host- or device-only
