@@ -15,13 +15,12 @@
 #include "cuda_runtime.h"
 
 #include <atomic>
-#include <climits>
-#include <cstdio>
 #include <cstdlib>
 
 // Bits of NVCOMPILER_ACC_SYNCHRONOUS that make a kernel launch wait for the
-// kernel to complete.
+// kernel to complete. Bit 1 is for OpenACC and is not used here.
 enum SynchronousBits { AfterCUFKernel = 2, AfterKernelCall = 4 };
+static constexpr long allSynchronousBits{1 | AfterCUFKernel | AfterKernelCall};
 
 // The variable is read on the first launch rather than at program start, so
 // that it also applies when the main program is not Fortran.
@@ -33,14 +32,13 @@ static int GetSynchronousBits() {
     if (auto *x{std::getenv("NVCOMPILER_ACC_SYNCHRONOUS")}) {
       char *end;
       auto n{std::strtol(x, &end, 10)};
-      if (n >= 0 && n <= INT_MAX && *end == '\0') {
-        bits = n;
-      } else {
-        std::fprintf(stderr,
-            "Fortran runtime: NVCOMPILER_ACC_SYNCHRONOUS=%s is invalid; "
-            "ignored\n",
-            x);
+      if (n < 0 || n > allSynchronousBits || *end != '\0') {
+        Fortran::runtime::Terminator terminator{__FILE__, __LINE__};
+        terminator.Crash(
+            "NVCOMPILER_ACC_SYNCHRONOUS=%s is invalid; expected 0 to %ld", x,
+            allSynchronousBits);
       }
+      bits = n;
     }
     synchronousBits.store(bits);
   }
