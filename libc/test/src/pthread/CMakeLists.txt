@@ -77,11 +77,33 @@ add_libc_test(
     pthread_rwlockattr_test.cpp
   DEPENDS
     libc.include.pthread
-    libc.src.errno.errno
     libc.src.pthread.pthread_rwlockattr_destroy
     libc.src.pthread.pthread_rwlockattr_getkind_np
     libc.src.pthread.pthread_rwlockattr_getpshared
     libc.src.pthread.pthread_rwlockattr_init
     libc.src.pthread.pthread_rwlockattr_setkind_np
     libc.src.pthread.pthread_rwlockattr_setpshared
+)
+
+add_libc_test(
+  pthread_tss_test
+  SUITE
+    libc-pthread-tests
+  SRCS
+    pthread_tss_test.cpp
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.limits_macros
+    libc.include.pthread
+    libc.include.threads
+    libc.src.__support.CPP.scope
+    libc.src.pthread.pthread_getspecific
+    libc.src.pthread.pthread_key_create
+    libc.src.pthread.pthread_key_delete
+    libc.src.pthread.pthread_setspecific
+    libc.src.threads.tss_create
+    libc.src.threads.tss_delete
+    libc.src.threads.tss_get
+    libc.src.threads.tss_set
+    libc.test.UnitTest.ErrnoCheckingTest
 )

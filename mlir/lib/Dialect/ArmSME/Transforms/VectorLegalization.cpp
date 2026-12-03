@@ -433,6 +433,11 @@ struct LegalizeMultiTileTransferWriteAsStoreLoop
       return rewriter.notifyMatchFailure(writeOp,
                                          "TODO: transpose unsupported");
 
+    // The loop writes every row, so the rows must be in bounds.
+    if (!writeOp.isDimInBounds(0))
+      return rewriter.notifyMatchFailure(writeOp,
+                                         "out-of-bounds rows are unsupported");
+
     auto vectorType = writeOp.getVectorType();
     if (!isMultipleOfSMETileVectorType(vectorType))
       return rewriter.notifyMatchFailure(writeOp,
@@ -798,6 +803,9 @@ struct LowerIllegalTransposeStoreViaZA
 
     auto transposeMap = AffineMapAttr::get(
         AffineMap::getPermutationMap(ArrayRef<int64_t>{1, 0}, getContext()));
+    // The tiles are written transposed, so swap the in_bounds flags too.
+    SmallVector<bool> transposedInBounds(
+        llvm::reverse(writeOp.getInBoundsValues()));
 
     // Note: We need to use `get_tile` as there's no vector-level `undef`.
     Value undefTile = arm_sme::GetTileOp::create(rewriter, loc, smeTileType);
@@ -855,7 +863,7 @@ struct LowerIllegalTransposeStoreViaZA
           arith::AddIOp::create(rewriter, loc, transposedCol, writeIndices[1]);
       auto smeWrite = vector::TransferWriteOp::create(
           rewriter, loc, tile, destTensorOrMemref, ValueRange{destRow, destCol},
-          transposeMap, subMask, writeOp.getInBounds());
+          transposeMap, subMask, rewriter.getBoolArrayAttr(transposedInBounds));
 
       if (writeOp.hasPureTensorSemantics())
         destTensorOrMemref = smeWrite.getResult();
@@ -928,6 +936,12 @@ struct LowerColumnTransferReadToLoops
       return rewriter.notifyMatchFailure(
           readOp, "Expected the leading dim to be scalable and the trailing "
                   "dim to be fixed.");
+
+    // TODO: Support masks by loading only the rows whose mask bit is set and
+    // using the padding for the others. For now, the loop loads every row.
+    if (readOp.getMask() || readOp.isMasked())
+      return rewriter.notifyMatchFailure(readOp,
+                                         "Masked reads are not supported");
 
     // Create new result type - similar to the original vector with the
     // trailing unit dim collapsed.

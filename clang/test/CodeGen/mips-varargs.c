@@ -8,6 +8,8 @@
 #include <stdarg.h>
 
 typedef int v4i32 __attribute__ ((__vector_size__ (16)));
+typedef char v2i8 __attribute__ ((__vector_size__ (2)));
+typedef int v1i32 __attribute__ ((__vector_size__ (4)));
 
 int test_i32(char *fmt, ...) {
   va_list va;
@@ -148,4 +150,55 @@ int test_v4i32(char *fmt, ...) {
 // ALL:   call void @llvm.va_end.p0(ptr %va)
 // ALL:   [[VECEXT:%.+]] = extractelement <4 x i32> {{.*}}, i32 0
 // ALL:   ret i32 [[VECEXT]]
+// ALL: }
+
+// Vectors smaller than an argument slot are passed like aggregates, at the
+// start of the slot, so they must not be right-adjusted on big-endian targets.
+
+int test_v2i8(char *fmt, ...) {
+  va_list va;
+
+  va_start(va, fmt);
+  v2i8 v = va_arg(va, v2i8);
+  va_end(va);
+
+  return v[1];
+}
+
+// ALL-LABEL: define{{.*}} i32 @test_v2i8(ptr{{.*}} %fmt, ...)
+//
+// ALL:   %va = alloca ptr, align [[$PTRALIGN]]
+// ALL:   [[V:%.+]] = alloca <2 x i8>, align 2
+// ALL:   call void @llvm.va_start.p0(ptr %va)
+// ALL:   [[AP_CUR:%.+]] = load ptr, ptr %va, align [[$PTRALIGN]]
+// ALL:   [[AP_NEXT:%.+]] = getelementptr inbounds i8, ptr [[AP_CUR]], [[$INTPTR_T]] [[$CHUNKSIZE]]
+// ALL:   store ptr [[AP_NEXT]], ptr %va, align [[$PTRALIGN]]
+// ALL:   [[ARG:%.+]] = load <2 x i8>, ptr [[AP_CUR]], align [[$CHUNKSIZE]]
+// ALL:   store <2 x i8> [[ARG]], ptr [[V]], align 2
+//
+// ALL:   call void @llvm.va_end.p0(ptr %va)
+// ALL: }
+
+int test_v1i32(char *fmt, ...) {
+  va_list va;
+
+  va_start(va, fmt);
+  v1i32 v = va_arg(va, v1i32);
+  va_end(va);
+
+  return v[0];
+}
+
+// ALL-LABEL: define{{.*}} i32 @test_v1i32(ptr{{.*}} %fmt, ...)
+//
+// ALL:   %va = alloca ptr, align [[$PTRALIGN]]
+// ALL:   [[V:%.+]] = alloca <1 x i32>, align 4
+// ALL:   call void @llvm.va_start.p0(ptr %va)
+// ALL:   [[AP_CUR:%.+]] = load ptr, ptr %va, align [[$PTRALIGN]]
+// ALL:   [[AP_NEXT:%.+]] = getelementptr inbounds i8, ptr [[AP_CUR]], [[$INTPTR_T]] [[$CHUNKSIZE]]
+// ALL:   store ptr [[AP_NEXT]], ptr %va, align [[$PTRALIGN]]
+// ALL:   [[ARG:%.+]] = load <1 x i32>, ptr [[AP_CUR]], align [[$CHUNKSIZE]]
+// ALL:   store <1 x i32> [[ARG]], ptr [[V]], align 4
+//
+// ALL:   call void @llvm.va_end.p0(ptr %va)
 // ALL: }
