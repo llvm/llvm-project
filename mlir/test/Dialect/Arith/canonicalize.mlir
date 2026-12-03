@@ -1505,6 +1505,116 @@ func.func @truncUitofp_nneg(%arg0: i32) -> f32 {
   return %trunc : f32
 }
 
+// i64 does not fit the f64 mantissa, so the two roundings must be kept.
+// CHECK-LABEL: @truncSitofpInexact
+//       CHECK:     %[[SITOFP:.*]] = arith.sitofp %[[ARG0:.*]] : i64 to f64
+//       CHECK:     %[[TRUNCF:.*]] = arith.truncf %[[SITOFP]] : f64 to f32
+//       CHECK:     return %[[TRUNCF]]
+func.func @truncSitofpInexact(%arg0: i64) -> f32 {
+  %sitofp = arith.sitofp %arg0 : i64 to f64
+  %trunc = arith.truncf %sitofp : f64 to f32
+  return %trunc : f32
+}
+
+// CHECK-LABEL: @truncUitofpInexact
+//       CHECK:     %[[UITOFP:.*]] = arith.uitofp %[[ARG0:.*]] : i64 to f64
+//       CHECK:     %[[TRUNCF:.*]] = arith.truncf %[[UITOFP]] : f64 to f32
+//       CHECK:     return %[[TRUNCF]]
+func.func @truncUitofpInexact(%arg0: i64) -> f32 {
+  %uitofp = arith.uitofp %arg0 : i64 to f64
+  %trunc = arith.truncf %uitofp : f64 to f32
+  return %trunc : f32
+}
+
+// A signed i54 has 53 magnitude bits, which exactly fit the f64 mantissa.
+// CHECK-LABEL: @truncSitofpExactBoundary
+//       CHECK:     %[[SITOFP:.*]] = arith.sitofp %[[ARG0:.*]] : i54 to f32
+//       CHECK-NOT: truncf
+//       CHECK:     return %[[SITOFP]]
+func.func @truncSitofpExactBoundary(%arg0: i54) -> f32 {
+  %sitofp = arith.sitofp %arg0 : i54 to f64
+  %trunc = arith.truncf %sitofp : f64 to f32
+  return %trunc : f32
+}
+
+// CHECK-LABEL: @truncSitofpInexactBoundary
+//       CHECK:     arith.sitofp %{{.*}} : i55 to f64
+//       CHECK:     arith.truncf
+func.func @truncSitofpInexactBoundary(%arg0: i55) -> f32 {
+  %sitofp = arith.sitofp %arg0 : i55 to f64
+  %trunc = arith.truncf %sitofp : f64 to f32
+  return %trunc : f32
+}
+
+// An unsigned i53 fits the f64 mantissa, an unsigned i54 does not.
+// CHECK-LABEL: @truncUitofpExactBoundary
+//       CHECK:     %[[UITOFP:.*]] = arith.uitofp %[[ARG0:.*]] : i53 to f32
+//       CHECK-NOT: truncf
+//       CHECK:     return %[[UITOFP]]
+func.func @truncUitofpExactBoundary(%arg0: i53) -> f32 {
+  %uitofp = arith.uitofp %arg0 : i53 to f64
+  %trunc = arith.truncf %uitofp : f64 to f32
+  return %trunc : f32
+}
+
+// CHECK-LABEL: @truncUitofpInexactBoundary
+//       CHECK:     arith.uitofp %{{.*}} : i54 to f64
+//       CHECK:     arith.truncf
+func.func @truncUitofpInexactBoundary(%arg0: i54) -> f32 {
+  %uitofp = arith.uitofp %arg0 : i54 to f64
+  %trunc = arith.truncf %uitofp : f64 to f32
+  return %trunc : f32
+}
+
+// CHECK-LABEL: @truncSitofpExactVector
+//       CHECK:     %[[SITOFP:.*]] = arith.sitofp %[[ARG0:.*]] : vector<2xi32> to vector<2xf32>
+//       CHECK-NOT: truncf
+//       CHECK:     return %[[SITOFP]]
+func.func @truncSitofpExactVector(%arg0: vector<2xi32>) -> vector<2xf32> {
+  %sitofp = arith.sitofp %arg0 : vector<2xi32> to vector<2xf64>
+  %trunc = arith.truncf %sitofp : vector<2xf64> to vector<2xf32>
+  return %trunc : vector<2xf32>
+}
+
+// CHECK-LABEL: @truncSitofpInexactVector
+//       CHECK:     arith.sitofp %{{.*}} : vector<2xi64> to vector<2xf64>
+//       CHECK:     arith.truncf
+func.func @truncSitofpInexactVector(%arg0: vector<2xi64>) -> vector<2xf32> {
+  %sitofp = arith.sitofp %arg0 : vector<2xi64> to vector<2xf64>
+  %trunc = arith.truncf %sitofp : vector<2xf64> to vector<2xf32>
+  return %trunc : vector<2xf32>
+}
+
+// f8E8M0FNU has no zero, so not even an i1 converts exactly.
+// CHECK-LABEL: @truncUitofpNoZero
+//       CHECK:     arith.uitofp %{{.*}} : i1 to f8E8M0FNU
+//       CHECK:     arith.truncf
+func.func @truncUitofpNoZero(%arg0: i1) -> f6E3M2FN {
+  %uitofp = arith.uitofp %arg0 : i1 to f8E8M0FNU
+  %trunc = arith.truncf %uitofp : f8E8M0FNU to f6E3M2FN
+  return %trunc : f6E3M2FN
+}
+
+// f8E5M3FNU has no negative values, so sitofp is not exact but uitofp is.
+// CHECK-LABEL: @truncSitofpUnsignedFloat
+//       CHECK:     arith.sitofp %{{.*}} : i2 to f8E5M3FNU
+//       CHECK:     arith.truncf
+func.func @truncSitofpUnsignedFloat(%arg0: i2) -> f6E2M3FN {
+  %sitofp = arith.sitofp %arg0 : i2 to f8E5M3FNU
+  %trunc = arith.truncf %sitofp : f8E5M3FNU to f6E2M3FN
+  return %trunc : f6E2M3FN
+}
+
+// CHECK-LABEL: @truncUitofpUnsignedFloat
+//       CHECK:     %[[UITOFP:.*]] = arith.uitofp %[[ARG0:.*]] : i2 to f6E2M3FN
+//       CHECK-NOT: truncf
+//       CHECK:     return %[[UITOFP]]
+func.func @truncUitofpUnsignedFloat(%arg0: i2) -> f6E2M3FN {
+  %uitofp = arith.uitofp %arg0 : i2 to f8E5M3FNU
+  %trunc = arith.truncf %uitofp : f8E5M3FNU to f6E2M3FN
+  return %trunc : f6E2M3FN
+}
+
 // CHECK-LABEL: @sitofpExtsi
 //       CHECK:     %[[SITOFP:.*]] = arith.sitofp %[[ARG0:.*]] : i8 to bf16
 //       CHECK:     return %[[SITOFP]]
@@ -1815,6 +1925,47 @@ func.func @truncFPConstantE8M0Zero() -> f8E8M0FNU {
   %cst = arith.constant 0.000000e+00 : f32
   %0 = arith.truncf %cst : f32 to f8E8M0FNU
   return %0 : f8E8M0FNU
+}
+
+// A format without a sign (f8E8M0FNU, f8E5M3FNU) has no negative values: a
+// negative NaN or a negative overflow is NOT folded into one.
+// CHECK-LABEL: @truncFPNegToUnsignedNoFold
+// CHECK-COUNT-4:   arith.truncf
+func.func @truncFPNegToUnsignedNoFold()
+    -> (f8E8M0FNU, f8E8M0FNU, f8E8M0FNU, f8E5M3FNU) {
+  %nan = arith.constant 0xFFC00000 : f32
+  %ovf = arith.constant -3.000000e+38 : f32
+  %0 = arith.truncf %nan : f32 to f8E8M0FNU
+  %1 = arith.truncf %ovf : f32 to f8E8M0FNU
+  %2 = arith.truncf %ovf downward : f32 to f8E8M0FNU
+  %3 = arith.truncf %nan : f32 to f8E5M3FNU
+  return %0, %1, %2, %3 : f8E8M0FNU, f8E8M0FNU, f8E8M0FNU, f8E5M3FNU
+}
+
+// Non-negative values still fold.
+// CHECK-LABEL: @truncFPPosToUnsignedFolds
+//   CHECK-NOT:   arith.truncf
+//   CHECK-DAG:   arith.constant 2.000000e+00 : f8E8M0FNU
+//   CHECK-DAG:   arith.constant 0.000000e+00 : f8E5M3FNU
+//   CHECK-NOT:   arith.truncf
+//       CHECK:   return
+func.func @truncFPPosToUnsignedFolds() -> (f8E8M0FNU, f8E5M3FNU) {
+  %two = arith.constant 2.000000e+00 : f32
+  %zero = arith.constant 0.000000e+00 : f32
+  %0 = arith.truncf %two : f32 to f8E8M0FNU
+  %1 = arith.truncf %zero : f32 to f8E5M3FNU
+  return %0, %1 : f8E8M0FNU, f8E5M3FNU
+}
+
+// arith.convertf goes through the same fold: a negative NaN is NOT folded into
+// a format without a sign either.
+// CHECK-LABEL: @convertFPNegNaNToUnsignedNoFold
+// CHECK-COUNT-2:   arith.convertf
+func.func @convertFPNegNaNToUnsignedNoFold() -> (f8E5M3FNU, f8E8M0FNU) {
+  %nan = arith.constant 0xFF : f8E4M3FN
+  %0 = arith.convertf %nan : f8E4M3FN to f8E5M3FNU
+  %1 = arith.convertf %nan : f8E4M3FN to f8E8M0FNU
+  return %0, %1 : f8E5M3FNU, f8E8M0FNU
 }
 
 // The negation of an f8E8M0FNU value is not representable, so it is NOT

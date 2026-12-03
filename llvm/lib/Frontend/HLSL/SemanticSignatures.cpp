@@ -178,6 +178,20 @@ hlsl::getAvailableStages(dxbc::PSV::SemanticKind SemanticKind) {
         {Triple::Vertex, IOType::In, SemanticInterpretation::NotAllocated}};
     return Stages;
   }
+  case dxbc::PSV::SemanticKind::RenderTargetArrayIndex:
+  case dxbc::PSV::SemanticKind::ViewPortArrayIndex: {
+    static constexpr SemanticStageInfo Stages[] = {
+        {Triple::Vertex, IOType::In, SemanticInterpretation::Arbitrary},
+        {Triple::Vertex, IOType::Out, SemanticInterpretation::SV},
+        {Triple::Pixel, IOType::In, SemanticInterpretation::SV},
+    };
+    return Stages;
+  }
+  case dxbc::PSV::SemanticKind::StencilRef: {
+    static constexpr SemanticStageInfo Stages[] = {
+        {Triple::Pixel, IOType::Out, SemanticInterpretation::NotPacked}};
+    return Stages;
+  }
   case dxbc::PSV::SemanticKind::SampleIndex: {
     static constexpr SemanticStageInfo Stages[] = {
         {Triple::Pixel, IOType::In, SemanticInterpretation::NotPacked}};
@@ -219,6 +233,17 @@ hlsl::getAvailableStages(dxbc::PSV::SemanticKind SemanticKind) {
         {Triple::Pixel, IOType::In, SemanticInterpretation::SV},
         {Triple::Mesh, IOType::PatchConstantOrPrimitive,
          SemanticInterpretation::SV}};
+    return Stages;
+  }
+  case dxbc::PSV::SemanticKind::Coverage: {
+    static constexpr SemanticStageInfo Stages[] = {
+        {Triple::Pixel, IOType::In, SemanticInterpretation::NotAllocated},
+        {Triple::Pixel, IOType::Out, SemanticInterpretation::NotPacked}};
+    return Stages;
+  }
+  case dxbc::PSV::SemanticKind::InnerCoverage: {
+    static constexpr SemanticStageInfo Stages[] = {
+        {Triple::Pixel, IOType::In, SemanticInterpretation::NotAllocated}};
     return Stages;
   }
   case dxbc::PSV::SemanticKind::Position: {

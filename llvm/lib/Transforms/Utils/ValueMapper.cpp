@@ -356,6 +356,8 @@ Value *Mapper::mapValue(const Value *V) {
   if (isa<GlobalValue>(V)) {
     if (Flags & RF_NullMapMissingGlobalValues)
       return nullptr;
+    if (!getMaterializer())
+      return const_cast<Value *>(V);
     return getVM()[V] = const_cast<Value *>(V);
   }
 
@@ -434,6 +436,11 @@ Value *Mapper::mapValue(const Value *V) {
   Constant *C = const_cast<Constant*>(dyn_cast<Constant>(V));
   if (!C)
     return nullptr;
+
+  // ConstantData cannot refer to other values, so it also maps to itself unless
+  // its type is remapped.
+  if (isa<ConstantData>(C) && !TypeMapper && !getMaterializer())
+    return C;
 
   if (BlockAddress *BA = dyn_cast<BlockAddress>(C))
     return mapBlockAddress(*BA);
@@ -619,11 +626,7 @@ std::optional<Metadata *> MDNodeMapper::tryToMapOperand(const Metadata *Op) {
 
   if (std::optional<Metadata *> MappedOp = M.mapSimpleMetadata(Op)) {
 #ifndef NDEBUG
-    if (auto *CMD = dyn_cast<ConstantAsMetadata>(Op))
-      assert((!*MappedOp || M.getVM().count(CMD->getValue()) ||
-              M.getVM().getMappedMD(Op)) &&
-             "Expected Value to be memoized");
-    else
+    if (!isa<ConstantAsMetadata>(Op))
       assert((isa<MDString>(Op) || M.getVM().getMappedMD(Op)) &&
              "Expected result to be memoized");
 #endif
@@ -672,7 +675,7 @@ std::optional<Metadata *> MDNodeMapper::getMappedOp(const Metadata *Op) const {
     return const_cast<Metadata *>(Op);
 
   if (auto *CMD = dyn_cast<ConstantAsMetadata>(Op))
-    return wrapConstantAsMetadata(*CMD, M.getVM().lookup(CMD->getValue()));
+    return wrapConstantAsMetadata(*CMD, M.mapValue(CMD->getValue()));
 
   return std::nullopt;
 }

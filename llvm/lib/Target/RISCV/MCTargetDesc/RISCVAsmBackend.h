@@ -28,7 +28,6 @@ protected:
   const MCSubtargetInfo &STI;
   uint8_t OSABI;
   bool Is64Bit;
-  const MCTargetOptions &TargetOptions;
   // Temporary symbol used to check whether a PC-relative fixup is resolved.
   MCSymbol *PCRelTemp = nullptr;
 
@@ -66,6 +65,7 @@ public:
                          const MCSubtargetInfo &STI) const override;
   void relaxInstruction(MCInst &Inst,
                         const MCSubtargetInfo &STI) const override;
+  void relaxInstruction(MCFragment &F) const override;
 
   bool relaxAlign(MCFragment &F, unsigned &Size) override;
   bool relaxDwarfLineAddr(MCFragment &) const override;
@@ -75,8 +75,6 @@ public:
 
   bool writeNopData(raw_ostream &OS, uint64_t Count,
                     const MCSubtargetInfo *STI) const override;
-
-  const MCTargetOptions &getTargetOptions() const { return TargetOptions; }
 };
 }
 
