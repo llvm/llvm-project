@@ -1743,6 +1743,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   (such as `read`) via fuzzy builtin matching, and added explicit
   `CStringChecker` modeling for C23 `memset_explicit`.
 
+- Fixed crashes when a macro whose value the analyzer reads, such as `EOF` or
+  `O_NONBLOCK`, is defined as empty or as an integer that does not fit into
+  `int64_t`. (#GH246164)
+  
 - Fixed a regression in the `alpha.unix.PthreadLock` checker, introduced in
   Clang 11, where a zero return value of the XNU try-lock functions
   (`lck_mtx_try_lock`, `lck_rw_try_lock_exclusive` and
