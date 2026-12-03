@@ -876,11 +876,11 @@ static void* mremap_interceptor(ThreadState* thr, uptr pc, Mremap real_mremap,
   const bool non_overlapping = new_addr > old_addr
                                    ? new_addr - old_addr >= aligned_old_size
                                    : old_addr - new_addr >= aligned_new_size;
-  const bool fixed_unmap =
-      (flags & MREMAP_FIXED) && (flags & MREMAP_MAYMOVE) &&
-      !(flags & MREMAP_DONTUNMAP) && aligned_old_size > 0 &&
-      aligned_new_size > 0 && IsAligned(old_addr, page_size) &&
-      IsAligned(new_addr, page_size) && non_overlapping;
+  const bool fixed_unmap = (flags & MREMAP_FIXED) && (flags & MREMAP_MAYMOVE) &&
+                           !(flags & MREMAP_DONTUNMAP) &&
+                           aligned_old_size > 0 && aligned_new_size > 0 &&
+                           IsAligned(old_addr, page_size) &&
+                           IsAligned(new_addr, page_size) && non_overlapping;
   const bool shrink_unmap =
       !(flags & MREMAP_FIXED) && !(flags & MREMAP_DONTUNMAP) &&
       aligned_new_size > 0 && aligned_new_size < aligned_old_size &&
