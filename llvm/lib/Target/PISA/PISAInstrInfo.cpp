@@ -76,9 +76,9 @@ static const MachineOperand &getMO(const MachineInstr &MI, PISA::OpName Name) {
   return MI.getOperand(Idx);
 }
 
-static const TargetRegisterClass *
-getSubRegClass(const PISARegisterInfo &RI, MachineRegisterInfo &MRI,
-               MachineOperand &MO) {
+static const TargetRegisterClass *getSubRegClass(const PISARegisterInfo &RI,
+                                                 MachineRegisterInfo &MRI,
+                                                 MachineOperand &MO) {
   unsigned SubReg = MO.getSubReg();
   Register Reg = MO.getReg();
   const TargetRegisterClass *SuperRC =

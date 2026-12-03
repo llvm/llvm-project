@@ -170,9 +170,8 @@ public:
   TypeInfo &emplaceInfo(LLT Ty) { return emplaceInfo(getTypeFromLLT(Ty)); };
   TypeInfo &emplaceInfo(DataType DT) {
     LLT Ty = getLLTFromType(DT);
-    std::pair<TypeInfoMap::iterator, bool> InsertResult =
-        TypeInfos.try_emplace(
-            tupleDT(DT), TypeInfo{0, 0, Ty, getPrefixFromLLT(Ty)});
+    std::pair<TypeInfoMap::iterator, bool> InsertResult = TypeInfos.try_emplace(
+        tupleDT(DT), TypeInfo{0, 0, Ty, getPrefixFromLLT(Ty)});
     return InsertResult.first->second;
   }
 
