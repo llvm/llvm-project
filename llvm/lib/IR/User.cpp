@@ -72,7 +72,8 @@ void User::growHungoffUses(unsigned NewNumUses, bool WithExtraValues) {
   Use *NewOps = getOperandList();
 
   // Now copy from the old operands list to the new one.
-  std::copy(OldOps, OldOps + OldNumUses, NewOps);
+  for (unsigned I = 0; I != OldNumUses; ++I)
+    NewOps[I].swap(OldOps[I]);
 
   // If the User has extra values (phi basic blocks, switch case values), then
   // we need to copy these, too.
