@@ -596,11 +596,15 @@ func.func @match_sync(%val32: i32, %val64: i64, %thread_mask: i32) {
 }
 
 // CHECK-LABEL: @st_bulk
-func.func @st_bulk(%addr_gen: !llvm.ptr, %addr_shared: !llvm.ptr<3>, %size: i64) {
-  // CHECK:   nvvm.st.bulk %{{.*}}, size = %{{.*}} : !llvm.ptr
-  nvvm.st.bulk %addr_gen, size = %size, init = 0 : !llvm.ptr
-  // CHECK:   nvvm.st.bulk %{{.*}}, size = %{{.*}} : !llvm.ptr<3>
-  nvvm.st.bulk %addr_shared, size = %size, init = 0 : !llvm.ptr<3>
+func.func @st_bulk(%addr_gen: !llvm.ptr, %addr_shared: !llvm.ptr<3>, %size32: i32, %size: i64) {
+  // CHECK:   nvvm.st.bulk %{{.*}}, size = %{{.*}} : !llvm.ptr, i32
+  nvvm.st.bulk %addr_gen, size = %size32, init = 0 : !llvm.ptr, i32
+  // CHECK:   nvvm.st.bulk %{{.*}}, size = %{{.*}} : !llvm.ptr<3>, i32
+  nvvm.st.bulk %addr_shared, size = %size32, init = 0 : !llvm.ptr<3>, i32
+  // CHECK:   nvvm.st.bulk %{{.*}}, size = %{{.*}} : !llvm.ptr, i64
+  nvvm.st.bulk %addr_gen, size = %size, init = 0 : !llvm.ptr, i64
+  // CHECK:   nvvm.st.bulk %{{.*}}, size = %{{.*}} : !llvm.ptr<3>, i64
+  nvvm.st.bulk %addr_shared, size = %size, init = 0 : !llvm.ptr<3>, i64
   return
 }
 
@@ -654,6 +658,21 @@ func.func @prefetch(%gen_ptr: !llvm.ptr, %local_ptr: !llvm.ptr<5>, %global_ptr: 
 
 // CHECK-LABEL: @prefetch_tensormap
 func.func @prefetch_tensormap(%gen_ptr: !llvm.ptr, %const_ptr: !llvm.ptr<4>) {
+  return
+}
+
+// CHECK-LABEL: @tensormap_alloc_class
+func.func @tensormap_alloc_class(%gen_ptr: !llvm.ptr, %global_ptr: !llvm.ptr<1>, %new_val: i64) {
+  // CHECK: nvvm.tensormap.replace field = global_address, new_value = %{{.*}} in %{{.*}} : !llvm.ptr<1>, i64
+  nvvm.tensormap.replace field = global_address, new_value = %new_val in %global_ptr : !llvm.ptr<1>, i64
+  // CHECK: nvvm.tensormap.replace field = global_address, new_value = %{{.*}} in %{{.*}}, alloc_class = same : !llvm.ptr<1>, i64
+  nvvm.tensormap.replace field = global_address, new_value = %new_val in %global_ptr, alloc_class = same : !llvm.ptr<1>, i64
+  // CHECK: nvvm.tensormap.replace.alloc_class large in %{{.*}} : !llvm.ptr<1>
+  nvvm.tensormap.replace.alloc_class large in %global_ptr : !llvm.ptr<1>
+  // CHECK: nvvm.tensormap.query.alloc_class_large %{{.*}} : !llvm.ptr<1> -> i1
+  %0 = nvvm.tensormap.query.alloc_class_large %global_ptr : !llvm.ptr<1> -> i1
+  // CHECK: nvvm.tensormap.query.alloc_class_large in_param_space, %{{.*}} : !llvm.ptr -> i1
+  %1 = nvvm.tensormap.query.alloc_class_large in_param_space, %gen_ptr : !llvm.ptr -> i1
   return
 }
 

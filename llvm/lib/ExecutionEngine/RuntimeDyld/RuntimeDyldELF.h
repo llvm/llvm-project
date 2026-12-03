@@ -67,6 +67,9 @@ class RuntimeDyldELF : public RuntimeDyldImpl {
   void resolveSystemZRelocation(const SectionEntry &Section, uint64_t Offset,
                                 uint64_t Value, uint32_t Type, int64_t Addend);
 
+  void resolveHexagonRelocation(const SectionEntry &Section, uint64_t Offset,
+                                uint64_t Value, uint32_t Type, int64_t Addend);
+
   void resolveBPFRelocation(const SectionEntry &Section, uint64_t Offset,
                             uint64_t Value, uint32_t Type, int64_t Addend);
 
@@ -85,6 +88,8 @@ class RuntimeDyldELF : public RuntimeDyldImpl {
       return 32;
     if (Arch == Triple::loongarch64)
       return 20; // lu12i.w; ori; lu32i.d; lu52i.d; jr
+    else if (Arch == Triple::ppc)
+      return 16; // lis; ori; mtctr; bctr
     else if (Arch == Triple::ppc64 || Arch == Triple::ppc64le)
       return 44;
     else if (Arch == Triple::x86_64)

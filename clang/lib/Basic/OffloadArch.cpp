@@ -7,11 +7,12 @@
 //===----------------------------------------------------------------------===//
 #include "clang/Basic/OffloadArch.h"
 
-#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/TargetParser/AMDGPUTargetParser.h"
+#include "llvm/TargetParser/IntelGPUTargetParser.h"
 #include "llvm/TargetParser/NVPTXTargetParser.h"
 #include "llvm/TargetParser/Triple.h"
+#include <cassert>
 
 namespace clang {
 
@@ -23,7 +24,17 @@ OffloadArch OffloadArch::HIPDefault() {
   return getAMDGPU(llvm::AMDGPU::parseArchAMDGCN("gfx906"));
 }
 
-const char *OffloadArchToString(OffloadArch A) {
+OffloadArch OffloadArch::getIntelIGCA(llvm::IntelGPU::IGCATarget T) {
+  assert(T.isValid() && "T is not a valid IGCA target");
+  return {TargetArch::IntelIGCA, T.pack()};
+}
+
+llvm::IntelGPU::IGCATarget OffloadArch::igcaTarget() const {
+  assert(isIntelIGCA() && "cannot get IGCA target from a non-IGCA OffloadArch");
+  return llvm::IntelGPU::IGCATarget::unpack(Kind);
+}
+
+llvm::StringRef OffloadArchToString(OffloadArch A) {
   switch (A.targetArch()) {
   case OffloadArch::TargetArch::Unused:
     return "";
@@ -38,14 +49,16 @@ const char *OffloadArchToString(OffloadArch A) {
   case OffloadArch::TargetArch::IntelCPU:
     return "graniterapids";
   case OffloadArch::TargetArch::IntelGPU:
-    return "bmg_g21";
+    return llvm::IntelGPU::getArchName(A.intelGPUKind());
+  case OffloadArch::TargetArch::IntelIGCA:
+    return llvm::IntelGPU::getIGCATargetName(A.igcaTarget());
   case OffloadArch::TargetArch::Generic:
     return "generic";
   }
   return "unknown";
 }
 
-const char *OffloadArchToVirtualArchString(OffloadArch A) {
+llvm::StringRef OffloadArchToVirtualArchString(OffloadArch A) {
   switch (A.targetArch()) {
   case OffloadArch::TargetArch::NVPTX:
     return llvm::NVPTX::getVirtualArch(A.nvptxKind()).data();
@@ -54,9 +67,13 @@ const char *OffloadArchToVirtualArchString(OffloadArch A) {
     return "compute_amdgcn";
   case OffloadArch::TargetArch::Unknown:
     return "unknown";
+  case OffloadArch::TargetArch::IntelIGCA:
+    return llvm::IntelGPU::getIGCATargetName(A.igcaTarget());
+  case OffloadArch::TargetArch::IntelGPU:
+    return llvm::IntelGPU::getIGCATargetName(
+        llvm::IntelGPU::getIGCATarget(A.intelGPUKind()));
   case OffloadArch::TargetArch::Unused:
   case OffloadArch::TargetArch::IntelCPU:
-  case OffloadArch::TargetArch::IntelGPU:
   case OffloadArch::TargetArch::Generic:
     return "";
   }
@@ -73,26 +90,20 @@ OffloadArch StringToOffloadArch(llvm::StringRef S) {
     return OffloadArch::getAMDGCNSPIRV();
   if (S == "generic")
     return OffloadArch::getGeneric();
+  // Intel CPU offload has a single processor and no TargetParser list.
   if (S == "graniterapids")
-    return OffloadArch::getIntel(OffloadArch::TargetArch::IntelCPU,
-                                 OffloadArch::IntelArch::GRANITERAPIDS);
-  if (S == "bmg_g21")
-    return OffloadArch::getIntel(OffloadArch::TargetArch::IntelGPU,
-                                 OffloadArch::IntelArch::BMG_G21);
+    return OffloadArch::getIntelCPU();
 
   // Otherwise defer to the vendor TargetParser GPU lists.
   if (llvm::NVPTX::GPUKind NV = llvm::NVPTX::parseArch(S))
     return OffloadArch::getNVPTX(NV);
   if (llvm::AMDGPU::GPUKind AK = llvm::AMDGPU::parseArchAMDGCN(S))
     return OffloadArch::getAMDGPU(AK);
+  if (llvm::IntelGPU::GPUKind IK = llvm::IntelGPU::parseArch(S))
+    return OffloadArch::getIntelGPU(IK);
+  if (llvm::IntelGPU::IGCATarget IT = llvm::IntelGPU::parseIGCATarget(S))
+    return OffloadArch::getIntelIGCA(IT);
   return OffloadArch::getUnknown();
-}
-
-void fillValidOffloadArchList(llvm::SmallVectorImpl<llvm::StringRef> &Values) {
-#define NVPTX_GPU(NAME, KIND, VIRTUAL, SM_ID, MIN_VER, MAX_VER, SUFFIX)        \
-  Values.push_back(NAME);
-#include "llvm/TargetParser/NVPTXTargetParser.def"
-  llvm::AMDGPU::fillValidArchListAMDGCN(Values, llvm::Triple::NoSubArch);
 }
 
 OffloadArch getSubArchOffloadArch(llvm::Triple::SubArchType SubArch) {

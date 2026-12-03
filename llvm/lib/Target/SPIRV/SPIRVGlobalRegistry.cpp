@@ -20,6 +20,8 @@
 #include "SPIRVSubtarget.h"
 #include "SPIRVUtils.h"
 #include "llvm/ADT/APInt.h"
+#include "llvm/ADT/PointerIntPair.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/IR/Function.h"
@@ -262,10 +264,395 @@ void SPIRVGlobalRegistry::invalidateMachineInstr(MachineInstr *MI) {
   erase(MI);
 }
 
+static SmallVector<const MachineInstr *>
+getTypeDecls(const MachineFunction &MF) {
+  const SPIRVInstrInfo &TII = *MF.getSubtarget<SPIRVSubtarget>().getInstrInfo();
+  SmallVector<const MachineInstr *> Res;
+  for (const MachineBasicBlock &MBB : MF)
+    for (const MachineInstr &MI : MBB)
+      if (MI.getNumDefs() && TII.isTypeDeclInstr(MI))
+        Res.push_back(&MI);
+  return Res;
+}
+
+inline unsigned getAS(SPIRVTypeInst SpvType) {
+  return storageClassToAddressSpace(
+      static_cast<SPIRV::StorageClass::StorageClass>(
+          SpvType->getOperand(1).getImm()));
+}
+
+// Inverse of addNumImm, 32-bit words, low word first.
+static APInt decodeNumImm(const MachineInstr &MI) {
+  unsigned NumWords = MI.getNumExplicitOperands() - 2;
+  APInt Val = APInt::getZero(NumWords * 32);
+  for (unsigned I = 0; I < NumWords; ++I)
+    Val.insertBits(static_cast<uint32_t>(MI.getOperand(I + 2).getImm()), I * 32,
+                   32);
+  return Val;
+}
+
+namespace {
+// Derives the LLVM types the registry keys OpType* instructions by.
+struct LLVMTypeRestorer {
+  const MachineRegisterInfo &MRI;
+  const DataLayout &DL;
+  LLVMContext &Ctx;
+  DenseMap<const MachineInstr *, Type *> Types;
+  // Struct types handed out so far, paired with their layout flag.
+  DenseSet<PointerIntPair<Type *, 1, bool>> StructTypes;
+
+  LLVMTypeRestorer(const MachineFunction &MF)
+      : MRI(MF.getRegInfo()), DL(MF.getDataLayout()),
+        Ctx(MF.getFunction().getContext()) {}
+
+  bool hasDecoration(const MachineInstr &MI,
+                     SPIRV::Decoration::Decoration Dec) const {
+    for (const MachineInstr &Use :
+         MRI.use_nodbg_instructions(MI.getOperand(0).getReg())) {
+      if ((Use.getOpcode() == SPIRV::OpDecorate &&
+           Use.getOperand(1).getImm() == Dec) ||
+          (Use.getOpcode() == SPIRV::OpMemberDecorate &&
+           Use.getOperand(2).getImm() == Dec))
+        return true;
+    }
+    return false;
+  }
+
+  // Matches the decorations ExplicitLayoutRequired makes the registry emit.
+  bool hasExplicitLayout(const MachineInstr &MI) const {
+    return hasDecoration(MI, SPIRV::Decoration::Offset) ||
+           hasDecoration(MI, SPIRV::Decoration::ArrayStride);
+  }
+
+  bool matchesOffsets(const MachineInstr &MI, StructType *STy) const {
+    if (!STy->isSized())
+      return true;
+    const StructLayout *SL = DL.getStructLayout(STy);
+    for (const MachineInstr &Use :
+         MRI.use_nodbg_instructions(MI.getOperand(0).getReg())) {
+      if (Use.getOpcode() != SPIRV::OpMemberDecorate ||
+          Use.getOperand(2).getImm() != SPIRV::Decoration::Offset)
+        continue;
+      uint64_t Idx = Use.getOperand(1).getImm();
+      if (Idx < STy->getNumElements() &&
+          SL->getElementOffset(Idx) != uint64_t(Use.getOperand(3).getImm()))
+        return false;
+    }
+    return true;
+  }
+
+  // Shaders get no CPacked, so the offsets pick the layout. Returns nullopt if
+  // neither layout matches them.
+  std::optional<bool> isPacked(const MachineInstr &MI,
+                               ArrayRef<Type *> Elems) const {
+    if (hasDecoration(MI, SPIRV::Decoration::CPacked))
+      return true;
+    if (matchesOffsets(MI, StructType::get(Ctx, Elems, /*isPacked=*/false)))
+      return false;
+    if (matchesOffsets(MI, StructType::get(Ctx, Elems, /*isPacked=*/true)))
+      return true;
+    return std::nullopt;
+  }
+
+  std::string getName(const MachineInstr &MI) const {
+    for (const MachineInstr &Use :
+         MRI.use_nodbg_instructions(MI.getOperand(0).getReg()))
+      if (Use.getOpcode() == SPIRV::OpName)
+        return getStringImm(Use, 1);
+    return "";
+  }
+
+  // Named structs are keyed by their IR type, which the embedded module keeps.
+  // spirv.Layout structs reuse the name with their own offsets.
+  StructType *getNamedStruct(const MachineInstr &MI, size_t NumElems) const {
+    StructType *STy = StructType::getTypeByName(Ctx, getName(MI));
+    return STy && !STy->isOpaque() && STy->getNumElements() == NumElems &&
+                   matchesOffsets(MI, STy)
+               ? STy
+               : nullptr;
+  }
+
+  Type *getOperandType(const MachineOperand &MO) {
+    const MachineInstr *Def = MRI.getVRegDef(MO.getReg());
+    return Def ? get(*Def) : nullptr;
+  }
+
+  // i8 pointees were opaque pointers, others typed pointer wrappers.
+  Type *getComponentType(const MachineOperand &MO) {
+    Type *Ty = getOperandType(MO);
+    auto *PtrTy = dyn_cast_or_null<TypedPointerType>(Ty);
+    if (!PtrTy)
+      return Ty;
+    Type *ElemTy = PtrTy->getElementType();
+    unsigned AS = PtrTy->getAddressSpace();
+    return ElemTy->isIntegerTy(8) ? PointerType::get(Ctx, AS)
+                                  : getTypedPointerWrapper(ElemTy, AS);
+  }
+
+  std::optional<uint64_t> getArrayLength(const MachineOperand &MO) {
+    const MachineInstr *Def = getImm(MO, &MRI);
+    if (!Def)
+      return std::nullopt;
+    APInt V = Def->getOpcode() == TargetOpcode::G_CONSTANT
+                  ? Def->getOperand(1).getCImm()->getValue()
+                  : decodeNumImm(*Def);
+    // getOpTypeArray encodes AMD runtime arrays as UINT64_MAX.
+    if (V.isMaxValue() && V.getBitWidth() == 64)
+      return 0;
+    if (V.getActiveBits() > 64)
+      return std::nullopt;
+    return V.getZExtValue();
+  }
+
+  Type *create(const MachineInstr &MI) {
+    switch (MI.getOpcode()) {
+    case SPIRV::OpTypeVoid:
+      return Type::getVoidTy(Ctx);
+    case SPIRV::OpTypeBool:
+      return Type::getInt1Ty(Ctx);
+    case SPIRV::OpTypeInt: {
+      // The registry only creates unsigned integer types.
+      int64_t Width = MI.getOperand(1).getImm();
+      if (MI.getOperand(2).getImm() || Width < IntegerType::MIN_INT_BITS ||
+          Width > IntegerType::MAX_INT_BITS)
+        return nullptr;
+      return IntegerType::get(Ctx, Width);
+    }
+    case SPIRV::OpTypeFloat: {
+      int64_t Width = MI.getOperand(1).getImm();
+      if (MI.getNumOperands() > 2)
+        return Width == 16 && MI.getOperand(2).getImm() ==
+                                  SPIRV::FPEncoding::BFloat16KHR
+                   ? Type::getBFloatTy(Ctx)
+                   : nullptr;
+      if (Width == 16)
+        return Type::getHalfTy(Ctx);
+      if (Width == 32)
+        return Type::getFloatTy(Ctx);
+      if (Width == 64)
+        return Type::getDoubleTy(Ctx);
+      return nullptr;
+    }
+    case SPIRV::OpTypeVector:
+    case SPIRV::OpTypeVectorIdEXT: {
+      Type *ElemTy = getComponentType(MI.getOperand(1));
+      std::optional<uint64_t> N = MI.getOpcode() == SPIRV::OpTypeVector
+                                      ? MI.getOperand(2).getImm()
+                                      : getArrayLength(MI.getOperand(2));
+      if (!ElemTy || !VectorType::isValidElementType(ElemTy) || !N || !*N ||
+          *N > std::numeric_limits<unsigned>::max())
+        return nullptr;
+      return FixedVectorType::get(ElemTy, *N);
+    }
+    case SPIRV::OpTypeArray:
+    case SPIRV::OpTypeRuntimeArray: {
+      Type *ElemTy = getComponentType(MI.getOperand(1));
+      if (!ElemTy || !ArrayType::isValidElementType(ElemTy))
+        return nullptr;
+      if (MI.getOpcode() == SPIRV::OpTypeRuntimeArray)
+        return ArrayType::get(ElemTy, 0);
+      std::optional<uint64_t> N = getArrayLength(MI.getOperand(2));
+      return N ? ArrayType::get(ElemTy, *N) : nullptr;
+    }
+    case SPIRV::OpTypeStruct: {
+      SmallVector<Type *> Elems;
+      for (const MachineInstr *I = &MI; I; I = I->getNextNode()) {
+        if (I != &MI && I->getOpcode() != SPIRV::OpTypeStructContinuedINTEL)
+          break;
+        for (const MachineOperand &MO : I->explicit_uses()) {
+          Elems.push_back(getComponentType(MO));
+          if (!Elems.back() || !StructType::isValidElementType(Elems.back()))
+            return nullptr;
+        }
+      }
+      std::optional<bool> Packed = isPacked(MI, Elems);
+      // Type lookups never reach Block structs: buffer blocks wrap their
+      // element in StructType::create and push constant blocks are rekeyed by
+      // their vkbuffer handle.
+      Type *STy = nullptr;
+      if (!hasDecoration(MI, SPIRV::Decoration::Block)) {
+        if (StructType *Named = getNamedStruct(MI, Elems.size()))
+          STy = Named;
+        else if (Packed)
+          STy = StructType::get(Ctx, Elems, *Packed);
+      }
+      // Distinct OpTypeStructs may share members, keep their keys apart.
+      if (!STy || !StructTypes.insert({STy, hasExplicitLayout(MI)}).second)
+        STy = StructType::create(Ctx, Elems, "", Packed.value_or(true));
+      return STy;
+    }
+    case SPIRV::OpTypeFunction: {
+      Type *RetTy = getOperandType(MI.getOperand(1));
+      if (!RetTy || !FunctionType::isValidReturnType(RetTy))
+        return nullptr;
+      SmallVector<Type *> Params;
+      for (const MachineOperand &MO : drop_begin(MI.explicit_uses())) {
+        Params.push_back(getOperandType(MO));
+        if (!Params.back() || !FunctionType::isValidArgumentType(Params.back()))
+          return nullptr;
+      }
+      return FunctionType::get(RetTy, Params, /*isVarArg=*/false);
+    }
+    case SPIRV::OpTypePointer: {
+      Type *ElemTy = getOperandType(MI.getOperand(2));
+      if (!ElemTy || !TypedPointerType::isValidElementType(ElemTy))
+        return nullptr;
+      return TypedPointerType::get(ElemTy, getAS(MI));
+    }
+    case SPIRV::OpTypeImage: {
+      Type *SampledTy = getOperandType(MI.getOperand(1));
+      if (!SampledTy)
+        return nullptr;
+      SmallVector<unsigned> Params;
+      for (const MachineOperand &MO : drop_begin(MI.explicit_uses())) {
+        if (!MO.isImm())
+          return nullptr;
+        Params.push_back(MO.getImm());
+      }
+      if (Params.size() < 6)
+        return nullptr;
+      // Only the OpName tells signed integer images apart.
+      StringRef Name = getName(MI) == "spirv.SignedImage" ? "spirv.SignedImage"
+                                                          : "spirv.Image";
+      return TargetExtType::get(Ctx, Name, SampledTy, Params);
+    }
+    case SPIRV::OpTypeSampledImage: {
+      const MachineInstr *ImageDef = MRI.getVRegDef(MI.getOperand(1).getReg());
+      if (!ImageDef || ImageDef->getOpcode() != SPIRV::OpTypeImage)
+        return nullptr;
+      auto *ImageTy = cast_or_null<TargetExtType>(get(*ImageDef));
+      if (!ImageTy)
+        return nullptr;
+      return TargetExtType::get(Ctx, "spirv.SampledImage",
+                                ImageTy->type_params(), ImageTy->int_params());
+    }
+    case SPIRV::OpTypeSampler:
+      return TargetExtType::get(Ctx, "spirv.Sampler");
+    case SPIRV::OpTypeEvent:
+      return TargetExtType::get(Ctx, "spirv.Event");
+    case SPIRV::OpTypeDeviceEvent:
+      return TargetExtType::get(Ctx, "spirv.DeviceEvent");
+    case SPIRV::OpTypeQueue:
+      return TargetExtType::get(Ctx, "spirv.Queue");
+    default:
+      return nullptr;
+    }
+  }
+
+  // A null entry marks MI in progress, breaking cycles.
+  Type *get(const MachineInstr &MI) {
+    if (auto [It, Inserted] = Types.try_emplace(&MI, nullptr); !Inserted)
+      return It->second;
+    Type *Ty = create(MI);
+    if (Ty)
+      Ty = const_cast<Type *>(unifyPtrType(Ty));
+    Types[&MI] = Ty;
+    return Ty;
+  }
+};
+} // namespace
+
+void SPIRVGlobalRegistry::restoreFromMIR(const MachineFunction &MF) {
+  LLVMTypeRestorer Restorer(MF);
+  for (const MachineInstr *MI : getTypeDecls(MF)) {
+    assignSPIRVTypeToVReg(MI, getSPIRVTypeID(MI), MF);
+    if (MI->getOpcode() == SPIRV::OpTypeStruct &&
+        Restorer.hasDecoration(*MI, SPIRV::Decoration::Block))
+      BlockDecoratedTypes.insert(MI);
+    const Type *Ty = Restorer.get(*MI);
+    if (!Ty)
+      continue;
+    SPIRVToLLVMType[MI] = Ty;
+    // Match the keys of the getOrCreateOpType* functions.
+    switch (MI->getOpcode()) {
+    case SPIRV::OpTypeImage:
+      add(SPIRV::irhandle_image(cast<TargetExtType>(Ty)->getTypeParameter(0),
+                                MI),
+          MI);
+      break;
+    case SPIRV::OpTypeSampledImage:
+      add(SPIRV::irhandle_sampled_image(
+              cast<TargetExtType>(Ty)->getTypeParameter(0),
+              MF.getRegInfo().getVRegDef(MI->getOperand(1).getReg())),
+          MI);
+      break;
+    case SPIRV::OpTypeSampler:
+      add(SPIRV::irhandle_sampler(), MI);
+      break;
+    case SPIRV::OpTypeDeviceEvent:
+      add(SPIRV::irhandle_event(), MI);
+      break;
+    default:
+      addTypeKey(Ty, Restorer.hasExplicitLayout(*MI), MI, MF);
+    }
+  }
+}
+
+SmallVector<std::pair<Register, Register>>
+SPIRVGlobalRegistry::getVRegTypeIDs(const MachineFunction &MF) const {
+  SmallVector<std::pair<Register, Register>> Res;
+  auto TypesIt = VRegToTypeMap.find(&MF);
+  if (TypesIt == VRegToTypeMap.end())
+    return Res;
+  // The map may hold erased instructions, so only compare pointers.
+  SmallPtrSet<const MachineInstr *, 16> TypeInstrs;
+  TypeInstrs.insert_range(getTypeDecls(MF));
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  for (auto [Reg, Ty] : TypesIt->second) {
+    if (!TypeInstrs.contains(Ty))
+      continue;
+    Register TypeReg = getSPIRVTypeID(Ty);
+    if (TypeReg != Reg && !MRI.reg_empty(Reg))
+      Res.emplace_back(Reg, TypeReg);
+  }
+  llvm::sort(Res);
+  return Res;
+}
+
+static bool isContinuedInstr(const MachineInstr &MI) {
+  switch (MI.getOpcode()) {
+  case SPIRV::OpTypeStructContinuedINTEL:
+  case SPIRV::OpConstantCompositeContinuedINTEL:
+  case SPIRV::OpSpecConstantCompositeContinuedINTEL:
+  case SPIRV::OpCompositeConstructContinuedINTEL:
+    return true;
+  default:
+    return false;
+  }
+}
+
+Register
+SPIRVGlobalRegistry::getLastInsertedTypeReg(const MachineFunction &MF) const {
+  auto It = LastInsertedTypeMap.find(&MF);
+  if (It == LastInsertedTypeMap.end())
+    return Register();
+  // The map may hold an erased instruction, so only compare pointers.
+  for (const MachineBasicBlock &MBB : MF) {
+    for (const MachineInstr &MI : MBB) {
+      if (&MI != It->second)
+        continue;
+      const MachineInstr *Head = &MI;
+      while (isContinuedInstr(*Head) && Head->getPrevNode())
+        Head = Head->getPrevNode();
+      return Head->getNumDefs() ? Head->getOperand(0).getReg() : Register();
+    }
+  }
+  return Register();
+}
+
+void SPIRVGlobalRegistry::setLastInsertedType(const MachineFunction &MF,
+                                              MachineInstr *MI) {
+  // Skip continued instructions to keep them adjacent to their head.
+  while (MI->getNextNode() && isContinuedInstr(*MI->getNextNode()))
+    MI = MI->getNextNode();
+  LastInsertedTypeMap[&MF] = MI;
+}
+
 const MachineInstr *SPIRVGlobalRegistry::createConstOrTypeAtFunctionEntry(
     MachineIRBuilder &MIRBuilder,
     std::function<MachineInstr *(MachineIRBuilder &)> Op) {
   auto oldInsertPoint = MIRBuilder.getInsertPt();
+  assert(oldInsertPoint.isValid() && "Builder must have insertion point set!");
   MachineBasicBlock *OldMBB = &MIRBuilder.getMBB();
   MachineBasicBlock *NewMBB = &*MIRBuilder.getMF().begin();
 
@@ -286,28 +673,13 @@ const MachineInstr *SPIRVGlobalRegistry::createConstOrTypeAtFunctionEntry(
     MIRBuilder.setInsertPt(*NewMBB, InsertAt);
   } else {
     MIRBuilder.setInsertPt(*NewMBB, NewMBB->begin());
-    auto Result = LastInsertedTypeMap.try_emplace(CurMF, nullptr);
-    assert(Result.second);
-    LastInsertedType = Result.first;
   }
 
   MachineInstr *ConstOrType = Op(MIRBuilder);
   // We expect all users of this function to insert definitions at the insertion
   // point set above that is always the first MBB.
   assert(ConstOrType->getParent() == NewMBB);
-  LastInsertedType->second = ConstOrType;
-  // Advance past any continued instructions so that the next type/constant
-  // is inserted after the full group, preserving required adjacency.
-  while (auto *Next = LastInsertedType->second->getNextNode()) {
-    unsigned Opc = Next->getOpcode();
-    if (Opc == SPIRV::OpTypeStructContinuedINTEL ||
-        Opc == SPIRV::OpConstantCompositeContinuedINTEL ||
-        Opc == SPIRV::OpSpecConstantCompositeContinuedINTEL ||
-        Opc == SPIRV::OpCompositeConstructContinuedINTEL)
-      LastInsertedType->second = Next;
-    else
-      break;
-  }
+  setLastInsertedType(*CurMF, ConstOrType);
 
   MIRBuilder.setInsertPt(*OldMBB, oldInsertPoint);
   return ConstOrType;
@@ -360,8 +732,9 @@ SPIRVGlobalRegistry::getOpTypeVector(uint32_t NumElems, SPIRVTypeInst ElemType,
 
 SPIRVTypeInst SPIRVGlobalRegistry::getOpTypeVectorIdEXT(
     uint32_t NumElems, SPIRVTypeInst ElemType, MachineIRBuilder &MIRBuilder) {
-  assert((NumElems < 2 || NumElems > 16 ||
-          (NumElems != 3 && NumElems != 4 && NumElems != 8)) &&
+  assert(NumElems != 2 && NumElems != 3 && NumElems != 4 &&
+         (!MIRBuilder.getMF().getSubtarget<SPIRVSubtarget>().isKernel() ||
+          (NumElems != 8 && NumElems != 16)) &&
          "SPIR-V OpTypeVectorIdExt should only be used for extended vectors");
   return getOpTypeVectorImpl(NumElems, ElemType, MIRBuilder, true);
 }
@@ -385,8 +758,8 @@ Register SPIRVGlobalRegistry::createConstFP(const ConstantFP *CF,
                                             const SPIRVInstrInfo &TII,
                                             bool ZeroAsNull) {
   unsigned BitWidth = getScalarOrVectorBitWidth(SpvType);
-  LLT LLTy = LLT::scalar(BitWidth);
-  Register Res = CurMF->getRegInfo().createGenericVirtualRegister(LLTy);
+  Register Res =
+      CurMF->getRegInfo().createGenericVirtualRegister(getRegType(SpvType));
   CurMF->getRegInfo().setRegClass(Res, &SPIRV::fIDRegClass);
   assignSPIRVTypeToVReg(SpvType, Res, *CurMF);
 
@@ -537,8 +910,7 @@ Register SPIRVGlobalRegistry::buildConstantFP(APFloat Val,
   if (Res.isValid())
     return Res;
 
-  LLT LLTy = LLT::scalar(getScalarOrVectorBitWidth(SpvType));
-  Res = MF.getRegInfo().createGenericVirtualRegister(LLTy);
+  Res = MF.getRegInfo().createGenericVirtualRegister(getRegType(SpvType));
   MF.getRegInfo().setRegClass(Res, &SPIRV::fIDRegClass);
   assignSPIRVTypeToVReg(SpvType, Res, MF);
 
@@ -852,7 +1224,7 @@ Register SPIRVGlobalRegistry::buildGlobalVariable(
   MachineBasicBlock &EntryBB = MIRBuilder.getMF().front();
   MachineIRBuilder GVBuilder(MIRBuilder.getState());
   if (&GVBuilder.getMBB() != &EntryBB)
-    GVBuilder.setInsertPt(EntryBB, EntryBB.getFirstTerminator());
+    GVBuilder.setInsertPt(EntryBB, getOpVariableMBBIt(MIRBuilder.getMF()));
 
   // Pointers to opaque types stay typed even with the extension on, so emit the
   // untyped variant only when the result is actually an untyped pointer.
@@ -1075,10 +1447,18 @@ SPIRVTypeInst SPIRVGlobalRegistry::getOpTypeStruct(
     MaxNumElements = MaxWordCount - 1;
   }
 
-  for (const auto &Elem : Ty->elements()) {
-    SPIRVTypeInst ElemTy = findSPIRVType(
-        toTypedPointer(Elem), MIRBuilder, AccQual,
-        /* ExplicitLayoutRequired= */ Decorator != nullptr, EmitIR);
+  for (const auto &[Idx, Elem] : enumerate(Ty->elements())) {
+    SPIRVTypeInst ElemTy;
+    auto *PadTy = dyn_cast<TargetExtType>(Elem);
+    if (PadTy && PadTy->getName() == "spirv.Padding")
+      ElemTy = getOrCreatePaddingType(
+          MIRBuilder, PadTy->getIntParameter(0),
+          DL.getStructLayout(const_cast<StructType *>(Ty))
+              ->getElementOffset(Idx));
+    else
+      ElemTy = findSPIRVType(toTypedPointer(Elem), MIRBuilder, AccQual,
+                             /* ExplicitLayoutRequired= */ Decorator != nullptr,
+                             EmitIR);
     assert(ElemTy && ElemTy->getOpcode() != SPIRV::OpTypeVoid &&
            "Invalid struct element type");
     FieldTypes.push_back(getSPIRVTypeID(ElemTy));
@@ -1259,7 +1639,7 @@ SPIRVTypeInst SPIRVGlobalRegistry::createSPIRVType(
                       AccQual, ExplicitLayoutRequired, EmitIR);
     unsigned NumElts = cast<FixedVectorType>(Ty)->getNumElements();
     const auto &STI = MIRBuilder.getMF().getSubtarget<SPIRVSubtarget>();
-    if (isLongVectorEXT(Ty) &&
+    if (isLongVectorEXT(Ty, STI.isKernel()) &&
         STI.canUseExtension(SPIRV::Extension::SPV_EXT_long_vector))
       return getOpTypeVectorIdEXT(NumElts, El, MIRBuilder);
     return getOpTypeVector(NumElts, El, MIRBuilder);
@@ -1343,12 +1723,25 @@ SPIRVTypeInst SPIRVGlobalRegistry::restOfCreateSPIRVType(
 
   // TODO: We could end up with two SPIR-V types pointing to the same llvm type.
   // Is that a problem?
-  SPIRVToLLVMType[SpirvType] = unifyPtrType(Ty);
+  // spirv.Padding lowers to a plain integer type shared with real members;
+  // keep that integer's IR type instead of remapping it to the target type.
+  auto *PadTy = dyn_cast<TargetExtType>(Ty);
+  if (!(PadTy && PadTy->getName() == "spirv.Padding"))
+    SPIRVToLLVMType[SpirvType] = unifyPtrType(Ty);
 
-  if (SpirvType->getOpcode() == SPIRV::OpTypeForwardPointer ||
-      findMI(Ty, false, &MIRBuilder.getMF()) || isSpecialOpaqueType(Ty))
-    return SpirvType;
+  if (SpirvType->getOpcode() != SPIRV::OpTypeForwardPointer &&
+      SpirvType->getOpcode() != SPIRV::OpTypeUntypedPointerKHR &&
+      !isSpecialOpaqueType(Ty))
+    addTypeKey(Ty, ExplicitLayoutRequired, SpirvType, MIRBuilder.getMF());
+  return SpirvType;
+}
 
+void SPIRVGlobalRegistry::addTypeKey(const Type *Ty,
+                                     bool ExplicitLayoutRequired,
+                                     SPIRVTypeInst SpirvType,
+                                     const MachineFunction &MF) {
+  if (findMI(Ty, false, &MF))
+    return;
   if (auto *ExtTy = dyn_cast<TargetExtType>(Ty);
       ExtTy && isTypedPointerWrapper(ExtTy))
     add(ExtTy->getTypeParameter(0), ExtTy->getIntParameter(0), SpirvType);
@@ -1358,9 +1751,8 @@ SPIRVTypeInst SPIRVGlobalRegistry::restOfCreateSPIRVType(
     add(cast<TypedPointerType>(Ty)->getElementType(),
         getPointerAddressSpace(Ty), SpirvType);
   else
-    add(Type::getInt8Ty(MIRBuilder.getMF().getFunction().getContext()),
-        getPointerAddressSpace(Ty), SpirvType);
-  return SpirvType;
+    add(Type::getInt8Ty(Ty->getContext()), getPointerAddressSpace(Ty),
+        SpirvType);
 }
 
 SPIRVTypeInst
@@ -1618,12 +2010,23 @@ SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateVulkanBufferType(
 }
 
 SPIRVTypeInst
-SPIRVGlobalRegistry::getOrCreatePaddingType(MachineIRBuilder &MIRBuilder) {
-  auto Key = SPIRV::irhandle_padding();
+SPIRVGlobalRegistry::getOrCreatePaddingType(MachineIRBuilder &MIRBuilder,
+                                            uint64_t PaddingSizeInBytes,
+                                            uint64_t OffsetInBytes) {
+  // Member offsets are explicit, so the padding member only needs to be a
+  // valid integer that fits the gap. Use the widest of i32/i16/i8 whose size
+  // divides both the padding size and its offset (so the member is aligned):
+  // i8 members require the Int8 capability and, in Vulkan,
+  // uniformAndStorageBuffer8BitAccess.
+  assert(PaddingSizeInBytes != 0 && "spirv.Padding must not be empty");
+  uint64_t WidthInBytes =
+      std::min<uint64_t>(4, MinAlign(OffsetInBytes, PaddingSizeInBytes));
+  unsigned Width = WidthInBytes * 8;
+  auto Key = SPIRV::irhandle_padding(Width);
   if (const MachineInstr *MI = findMI(Key, &MIRBuilder.getMF()))
     return MI;
-  auto *T = Type::getInt8Ty(MIRBuilder.getContext());
-  SPIRVTypeInst R = getOrCreateSPIRVIntegerType(8, MIRBuilder);
+  auto *T = Type::getIntNTy(MIRBuilder.getContext(), Width);
+  SPIRVTypeInst R = getOrCreateSPIRVIntegerType(Width, MIRBuilder);
   finishCreatingSPIRVType(T, R);
   add(Key, R);
   return R;
@@ -1723,6 +2126,22 @@ SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateOpTypeImage(
                                    ImageFormat, AccessQual);
   if (const MachineInstr *MI = findMI(Key, &MIRBuilder.getMF()))
     return MI;
+
+  // Vulkan restricts the Sampled Type of every image
+  // (VUID-StandaloneSpirv-OpTypeImage-04656).
+  const auto &ST = MIRBuilder.getMF().getSubtarget<SPIRVSubtarget>();
+  if (ST.getTargetTriple().isVulkanOS()) {
+    unsigned Opcode = SampledType->getOpcode();
+    uint64_t Width = Opcode == SPIRV::OpTypeInt || Opcode == SPIRV::OpTypeFloat
+                         ? SampledType->getOperand(1).getImm()
+                         : 0;
+    if (Width != 32 && !(Width == 64 && Opcode == SPIRV::OpTypeInt))
+      reportFatalUsageError(
+          "OpTypeImage Sampled Type must be a scalar 32-bit float, 32-bit "
+          "integer or 64-bit integer for Vulkan "
+          "(VUID-StandaloneSpirv-OpTypeImage-04656)");
+  }
+
   const MachineInstr *NewMI = createConstOrTypeAtFunctionEntry(
       MIRBuilder, [&](MachineIRBuilder &MIRBuilder) {
         auto MIB =
@@ -1850,7 +2269,7 @@ SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateOpTypeByOpcode(
 
 SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateUnknownType(
     const Type *Ty, MachineIRBuilder &MIRBuilder, unsigned Opcode,
-    const ArrayRef<MCOperand> Operands) {
+    const ArrayRef<MachineOperand> Operands) {
   if (const MachineInstr *MI = findMI(Ty, false, &MIRBuilder.getMF()))
     return MI;
   Register ResVReg = createTypeVReg(MIRBuilder);
@@ -1859,12 +2278,10 @@ SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateUnknownType(
         MachineInstrBuilder MIB = MIRBuilder.buildInstr(SPIRV::UNKNOWN_type)
                                       .addDef(ResVReg)
                                       .addImm(Opcode);
-        for (MCOperand Operand : Operands) {
-          if (Operand.isReg()) {
-            MIB.addUse(Operand.getReg());
-          } else if (Operand.isImm()) {
-            MIB.addImm(Operand.getImm());
-          }
+        for (const MachineOperand &Operand : Operands) {
+          assert((Operand.isReg() || Operand.isImm()) &&
+                 "Expected register or immediate operand");
+          MIB.add(Operand);
         }
         return MIB;
       });
@@ -2063,7 +2480,7 @@ SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVPointerType(
 
 SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVPointerType(
     const Type *BaseType, MachineIRBuilder &MIRBuilder,
-    SPIRV::StorageClass::StorageClass SC, bool ForceTyped) {
+    SPIRV::StorageClass::StorageClass SC, bool ForceTyped, bool EmitIR) {
   if (BaseType->isFunctionTy() &&
       !cast<SPIRVSubtarget>(MIRBuilder.getMF().getSubtarget())
            .canUseExtension(SPIRV::Extension::SPV_INTEL_function_pointers)) {
@@ -2074,10 +2491,9 @@ SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVPointerType(
                                   "SPV_INTEL_function_pointers extension",
                                   DebugLoc(), DS_Error));
   }
-  // TODO: Need to check if EmitIr should always be true.
   SPIRVTypeInst SpirvBaseType = getOrCreateSPIRVType(
       BaseType, MIRBuilder, SPIRV::AccessQualifier::ReadWrite,
-      storageClassRequiresExplictLayout(SC), true);
+      storageClassRequiresExplictLayout(SC), EmitIR);
   assert(SpirvBaseType);
   return getOrCreateSPIRVPointerTypeInternal(SpirvBaseType, MIRBuilder, SC,
                                              ForceTyped);
@@ -2098,10 +2514,11 @@ SPIRVTypeInst SPIRVGlobalRegistry::changePointerStorageClass(
 
 SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVPointerType(
     SPIRVTypeInst BaseType, MachineIRBuilder &MIRBuilder,
-    SPIRV::StorageClass::StorageClass SC) {
+    SPIRV::StorageClass::StorageClass SC, bool EmitIR) {
   const Type *LLVMType = getTypeForSPIRVType(BaseType);
   assert(!storageClassRequiresExplictLayout(SC));
-  SPIRVTypeInst R = getOrCreateSPIRVPointerType(LLVMType, MIRBuilder, SC);
+  SPIRVTypeInst R = getOrCreateSPIRVPointerType(LLVMType, MIRBuilder, SC,
+                                                /*ForceTyped=*/false, EmitIR);
   assert(
       (R->getOpcode() == SPIRV::OpTypeUntypedPointerKHR ||
        getPointeeType(R) == BaseType) &&
@@ -2200,6 +2617,7 @@ SPIRVGlobalRegistry::getRegClass(SPIRVTypeInst SpvType) const {
   case SPIRV::OpTypeFloat:
     return &SPIRV::fIDRegClass;
   case SPIRV::OpTypePointer:
+  case SPIRV::OpTypeUntypedPointerKHR:
     return &SPIRV::pIDRegClass;
   case SPIRV::OpTypeVector:
   case SPIRV::OpTypeVectorIdEXT: {
@@ -2207,7 +2625,7 @@ SPIRVGlobalRegistry::getRegClass(SPIRVTypeInst SpvType) const {
     unsigned ElemOpcode = ElemType ? ElemType->getOpcode() : 0;
     if (ElemOpcode == SPIRV::OpTypeFloat)
       return &SPIRV::vfIDRegClass;
-    if (ElemOpcode == SPIRV::OpTypePointer)
+    if (ElemType && ElemType.isPointer())
       return &SPIRV::vpIDRegClass;
     return &SPIRV::viIDRegClass;
   }
@@ -2215,17 +2633,19 @@ SPIRVGlobalRegistry::getRegClass(SPIRVTypeInst SpvType) const {
   return &SPIRV::iIDRegClass;
 }
 
-inline unsigned getAS(SPIRVTypeInst SpvType) {
-  return storageClassToAddressSpace(
-      static_cast<SPIRV::StorageClass::StorageClass>(
-          SpvType->getOperand(1).getImm()));
+static LLT getFloatRegType(SPIRVTypeInst FloatType) {
+  if (FloatType->getNumOperands() == 3 &&
+      FloatType->getOperand(2).getImm() == SPIRV::FPEncoding::BFloat16KHR)
+    return LLT::bfloat16();
+  return LLT::floatIEEE(FloatType->getOperand(1).getImm());
 }
 
 LLT SPIRVGlobalRegistry::getRegType(SPIRVTypeInst SpvType) const {
   unsigned Opcode = SpvType ? SpvType->getOpcode() : 0;
   switch (Opcode) {
-  case SPIRV::OpTypeInt:
   case SPIRV::OpTypeFloat:
+    return getFloatRegType(SpvType);
+  case SPIRV::OpTypeInt:
   case SPIRV::OpTypeBool:
     return LLT::scalar(getScalarOrVectorBitWidth(SpvType));
   case SPIRV::OpTypePointer:
@@ -2240,8 +2660,10 @@ LLT SPIRVGlobalRegistry::getRegType(SPIRVTypeInst SpvType) const {
     case SPIRV::OpTypeUntypedPointerKHR:
       ET = LLT::pointer(getAS(ElemType), getPointerSize());
       break;
-    case SPIRV::OpTypeInt:
     case SPIRV::OpTypeFloat:
+      ET = getFloatRegType(ElemType);
+      break;
+    case SPIRV::OpTypeInt:
     case SPIRV::OpTypeBool:
       ET = LLT::scalar(getScalarOrVectorBitWidth(ElemType));
       break;
@@ -2265,7 +2687,9 @@ MachineInstr *SPIRVGlobalRegistry::getOrAddMemAliasingINTELInst(
     MachineIRBuilder &MIRBuilder, const MDNode *AliasingListMD) {
   if (AliasingListMD->getNumOperands() == 0)
     return nullptr;
-  if (auto L = AliasInstMDMap.find(AliasingListMD); L != AliasInstMDMap.end())
+  const MachineFunction *MF = &MIRBuilder.getMF();
+  if (auto L = AliasInstMDMap.find({MF, AliasingListMD});
+      L != AliasInstMDMap.end())
     return L->second;
 
   SmallVector<MachineInstr *> ScopeList;
@@ -2278,7 +2702,7 @@ MachineInstr *SPIRVGlobalRegistry::getOrAddMemAliasingINTELInst(
       if (!DomainMD)
         return nullptr;
       auto *Domain = [&] {
-        auto D = AliasInstMDMap.find(DomainMD);
+        auto D = AliasInstMDMap.find({MF, DomainMD});
         if (D != AliasInstMDMap.end())
           return D->second;
         const Register Ret = MRI->createVirtualRegister(&SPIRV::IDRegClass);
@@ -2286,9 +2710,10 @@ MachineInstr *SPIRVGlobalRegistry::getOrAddMemAliasingINTELInst(
             MIRBuilder.buildInstr(SPIRV::OpAliasDomainDeclINTEL).addDef(Ret);
         return MIB.getInstr();
       }();
-      AliasInstMDMap.insert(std::make_pair(DomainMD, Domain));
+      AliasInstMDMap.insert(
+          std::make_pair(std::make_pair(MF, DomainMD), Domain));
       auto *Scope = [&] {
-        auto S = AliasInstMDMap.find(ScopeMD);
+        auto S = AliasInstMDMap.find({MF, ScopeMD});
         if (S != AliasInstMDMap.end())
           return S->second;
         const Register Ret = MRI->createVirtualRegister(&SPIRV::IDRegClass);
@@ -2297,7 +2722,7 @@ MachineInstr *SPIRVGlobalRegistry::getOrAddMemAliasingINTELInst(
                        .addUse(Domain->getOperand(0).getReg());
         return MIB.getInstr();
       }();
-      AliasInstMDMap.insert(std::make_pair(ScopeMD, Scope));
+      AliasInstMDMap.insert(std::make_pair(std::make_pair(MF, ScopeMD), Scope));
       ScopeList.push_back(Scope);
     }
   }
@@ -2308,7 +2733,8 @@ MachineInstr *SPIRVGlobalRegistry::getOrAddMemAliasingINTELInst(
   for (auto *Scope : ScopeList)
     MIB.addUse(Scope->getOperand(0).getReg());
   auto List = MIB.getInstr();
-  AliasInstMDMap.insert(std::make_pair(AliasingListMD, List));
+  AliasInstMDMap.insert(
+      std::make_pair(std::make_pair(MF, AliasingListMD), List));
   return List;
 }
 

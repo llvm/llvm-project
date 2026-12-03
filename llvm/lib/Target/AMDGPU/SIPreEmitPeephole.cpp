@@ -19,6 +19,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "AMDGPU.h"
+#include "GCNHazardRecognizer.h"
 #include "GCNSubtarget.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/CodeGen/MachineDominators.h"
@@ -51,6 +52,8 @@ private:
   const SIRegisterInfo *TRI = nullptr;
   MachineLoopInfo *MLI = nullptr;
 
+  std::optional<int64_t> matchVccMask(MachineInstr &A, Register &SReg,
+                                      bool &Changed) const;
   bool optimizeVccBranch(MachineInstr &MI) const;
   void updateMLIBeforeRemovingEdge(MachineBasicBlock *From,
                                    MachineBasicBlock *To) const;
@@ -59,6 +62,7 @@ private:
                             MachineBasicBlock *&TrueMBB,
                             MachineBasicBlock *&FalseMBB,
                             SmallVectorImpl<MachineOperand> &Cond);
+  bool hasPendingWMMACoexecutionHazard(const MachineInstr &Branch) const;
   bool mustRetainExeczBranch(const MachineInstr &Branch,
                              const MachineBasicBlock &From,
                              const MachineBasicBlock &To) const;
@@ -170,24 +174,86 @@ void SIPreEmitPeephole::updateMLIBeforeRemovingEdge(
   MLI->destroy(Loop);
 }
 
+// Match the instruction A that defines vcc for optimizeVccBranch. Returns 0 if
+// vcc == 0, -1 if vcc == exec, or std::nullopt otherwise. SReg is set to the
+// mask register when A is an S_AND/S_ANDN2 of exec with a register.
+std::optional<int64_t> SIPreEmitPeephole::matchVccMask(MachineInstr &A,
+                                                       Register &SReg,
+                                                       bool &Changed) const {
+  const GCNSubtarget &ST = A.getMF()->getSubtarget<GCNSubtarget>();
+  const bool IsWave32 = ST.isWave32();
+  const unsigned ExecReg = IsWave32 ? AMDGPU::EXEC_LO : AMDGPU::EXEC;
+  const unsigned AndN2 = IsWave32 ? AMDGPU::S_ANDN2_B32 : AMDGPU::S_ANDN2_B64;
+  const unsigned Mov = IsWave32 ? AMDGPU::S_MOV_B32 : AMDGPU::S_MOV_B64;
+
+  const unsigned Opc = A.getOpcode();
+  if (Opc == Mov || Opc == AMDGPU::COPY) {
+    const MachineOperand &Src = A.getOperand(1);
+    if (Src.isImm() && Src.getImm() == 0)
+      return 0;
+    if (Src.isReg() && Src.getReg() == ExecReg)
+      return -1;
+    return std::nullopt;
+  }
+
+  MachineOperand &Op1 = A.getOperand(1);
+  MachineOperand &Op2 = A.getOperand(2);
+  if ((!Op1.isReg() || Op1.getReg() != ExecReg) && Op2.isReg() &&
+      Op2.getReg() == ExecReg) {
+    TII->commuteInstruction(A);
+    Changed = true;
+  }
+  if (!Op1.isReg() || Op1.getReg() != ExecReg)
+    return std::nullopt;
+  if (Op2.isImm() && !(Op2.getImm() == -1 || Op2.getImm() == 0))
+    return std::nullopt;
+
+  int64_t MaskValue = 0;
+  if (Op2.isReg()) {
+    SReg = Op2.getReg();
+    MachineBasicBlock::reverse_iterator M =
+        std::next(MachineBasicBlock::reverse_iterator(A));
+    MachineBasicBlock::reverse_iterator E = A.getParent()->rend();
+    bool ReadsSreg = false;
+    for (; M != E; ++M) {
+      if (M->definesRegister(SReg, TRI))
+        break;
+      if (M->modifiesRegister(SReg, TRI))
+        return std::nullopt;
+      ReadsSreg |= M->readsRegister(SReg, TRI);
+    }
+    if (M == E)
+      return std::nullopt;
+
+    if (!M->isMoveImmediate() || !M->getOperand(1).isImm() ||
+        (M->getOperand(1).getImm() != -1 && M->getOperand(1).getImm() != 0))
+      return std::nullopt;
+    MaskValue = M->getOperand(1).getImm();
+    // First if sreg is only used in the AND instruction fold the immediate
+    // into the AND.
+    if (!ReadsSreg && Op2.isKill()) {
+      A.getOperand(2).ChangeToImmediate(MaskValue);
+      M->eraseFromParent();
+    }
+  } else if (Op2.isImm()) {
+    MaskValue = Op2.getImm();
+  } else {
+    llvm_unreachable("Op2 must be register or immediate");
+  }
+
+  // Invert mask for s_andn2
+  assert(MaskValue == 0 || MaskValue == -1);
+  if (Opc == AndN2)
+    MaskValue = ~MaskValue;
+  return MaskValue;
+}
+
 bool SIPreEmitPeephole::optimizeVccBranch(MachineInstr &MI) const {
   // Match:
-  // sreg = -1 or 0
-  // vcc = S_AND_B64 exec, sreg or S_ANDN2_B64 exec, sreg
+  // vcc = S_AND exec, 0/-1 (or S_ANDN2)  /  S_MOV 0  /  S_MOV|COPY exec
   // S_CBRANCH_VCC[N]Z
   // =>
   // S_CBRANCH_EXEC[N]Z
-  // We end up with this pattern sometimes after basic block placement.
-  // It happens while combining a block which assigns -1 or 0 to a saved mask
-  // and another block which consumes that saved mask and then a branch.
-  //
-  // While searching this also performs the following substitution:
-  // vcc = V_CMP
-  // vcc = S_AND exec, vcc
-  // S_CBRANCH_VCC[N]Z
-  // =>
-  // vcc = V_CMP
-  // S_CBRANCH_VCC[N]Z
 
   bool Changed = false;
   MachineBasicBlock &MBB = *MI.getParent();
@@ -209,8 +275,9 @@ bool SIPreEmitPeephole::optimizeVccBranch(MachineInstr &MI) const {
     if (A->modifiesRegister(ExecReg, TRI))
       return false;
     if (A->modifiesRegister(CondReg, TRI)) {
+      unsigned Opc = A->getOpcode();
       if (!A->definesRegister(CondReg, TRI) ||
-          (A->getOpcode() != And && A->getOpcode() != AndN2))
+          (Opc != And && Opc != AndN2 && Opc != Mov && Opc != AMDGPU::COPY))
         return false;
       break;
     }
@@ -219,69 +286,17 @@ bool SIPreEmitPeephole::optimizeVccBranch(MachineInstr &MI) const {
   if (A == E)
     return false;
 
-  MachineOperand &Op1 = A->getOperand(1);
-  MachineOperand &Op2 = A->getOperand(2);
-  if ((!Op1.isReg() || Op1.getReg() != ExecReg) && Op2.isReg() &&
-      Op2.getReg() == ExecReg) {
-    TII->commuteInstruction(*A);
-    Changed = true;
-  }
-  if (!Op1.isReg() || Op1.getReg() != ExecReg)
-    return Changed;
-  if (Op2.isImm() && !(Op2.getImm() == -1 || Op2.getImm() == 0))
-    return Changed;
-
-  int64_t MaskValue = 0;
   Register SReg;
-  if (Op2.isReg()) {
-    SReg = Op2.getReg();
-    auto M = std::next(A);
-    bool ReadsSreg = false;
-    bool ModifiesExec = false;
-    for (; M != E; ++M) {
-      if (M->definesRegister(SReg, TRI))
-        break;
-      if (M->modifiesRegister(SReg, TRI))
-        return Changed;
-      ReadsSreg |= M->readsRegister(SReg, TRI);
-      ModifiesExec |= M->modifiesRegister(ExecReg, TRI);
-    }
-    if (M == E)
-      return Changed;
-    // If SReg is VCC and SReg definition is a VALU comparison.
-    // This means S_AND with EXEC is not required, unless
-    // the implicit def of SCC is alive.
-    // Erase the S_AND and return.
-    // Note: isVOPC is used instead of isCompare to catch V_CMP_CLASS
-    if (A->getOpcode() == And && SReg == CondReg && !ModifiesExec &&
-        TII->isVOPC(*M) && A->allImplicitDefsAreDead()) {
-      A->eraseFromParent();
-      return true;
-    }
+  std::optional<int64_t> Match = matchVccMask(*A, SReg, Changed);
+  if (!Match)
+    return Changed;
+  int64_t MaskValue = *Match;
 
-    if (!M->isMoveImmediate() || !M->getOperand(1).isImm() ||
-        (M->getOperand(1).getImm() != -1 && M->getOperand(1).getImm() != 0))
-      return Changed;
-    MaskValue = M->getOperand(1).getImm();
-    // First if sreg is only used in the AND instruction fold the immediate
-    // into the AND.
-    if (!ReadsSreg && Op2.isKill()) {
-      A->getOperand(2).ChangeToImmediate(MaskValue);
-      M->eraseFromParent();
-    }
-  } else if (Op2.isImm()) {
-    MaskValue = Op2.getImm();
-  } else {
-    llvm_unreachable("Op2 must be register or immediate");
-  }
-
-  // Invert mask for s_andn2
-  assert(MaskValue == 0 || MaskValue == -1);
-  if (A->getOpcode() == AndN2)
-    MaskValue = ~MaskValue;
-
-  if (!ReadsCond && A->registerDefIsDead(AMDGPU::SCC, /*TRI=*/nullptr)) {
-    if (!MI.killsRegister(CondReg, TRI)) {
+  const bool IsAnd = A->getOpcode() == And || A->getOpcode() == AndN2;
+  if (!ReadsCond &&
+      (!IsAnd || A->registerDefIsDead(AMDGPU::SCC, /*TRI=*/nullptr))) {
+    const bool KillsCond = MI.killsRegister(CondReg, TRI);
+    if (IsAnd && !KillsCond) {
       // Replace AND with MOV
       if (MaskValue == 0) {
         BuildMI(*A->getParent(), *A, A->getDebugLoc(), TII->get(Mov), CondReg)
@@ -291,8 +306,8 @@ bool SIPreEmitPeephole::optimizeVccBranch(MachineInstr &MI) const {
             .addReg(ExecReg);
       }
     }
-    // Remove AND instruction
-    A->eraseFromParent();
+    if (IsAnd || KillsCond)
+      A->eraseFromParent();
   }
 
   bool IsVCCZ = MI.getOpcode() == AMDGPU::S_CBRANCH_VCCZ;
@@ -460,13 +475,71 @@ public:
   }
 };
 
+// Returns true if an XDL WMMA co-execution hazard may still be unresolved when
+// \p Branch is reached. VALUs skipped because EXEC = 0 do not issue, so they
+// must not count toward resolving it.
+bool SIPreEmitPeephole::hasPendingWMMACoexecutionHazard(
+    const MachineInstr &Branch) const {
+  const unsigned Window = GCNHazardRecognizer::getMaxWMMACoexecutionWaitStates(
+      Branch.getMF()->getSubtarget<GCNSubtarget>());
+
+  // Scans backwards, counting VALUs into \p VALUs. Returns true on reaching an
+  // XDL WMMA whose window is not yet covered.
+  auto Scan = [&](MachineBasicBlock::const_reverse_instr_iterator I,
+                  MachineBasicBlock::const_reverse_instr_iterator E,
+                  unsigned &VALUs) {
+    for (; I != E && VALUs < Window; ++I) {
+      if (I->isBundle() || I->isMetaInstruction())
+        continue;
+      if (TII->isXDLWMMA(*I))
+        return true;
+      if (SIInstrInfo::isVALU(*I, /*AllowLDSDMA=*/true))
+        ++VALUs;
+    }
+    return false;
+  };
+
+  const MachineBasicBlock *MBB = Branch.getParent();
+  unsigned VALUs = 0;
+  if (Scan(std::next(Branch.getReverseIterator()), MBB->instr_rend(), VALUs))
+    return true;
+  if (VALUs >= Window)
+    return false;
+
+  // Fewest VALUs between the end of each visited block and Branch.
+  DenseMap<const MachineBasicBlock *, unsigned> MinVALUsAtEnd;
+  SmallVector<std::pair<const MachineBasicBlock *, unsigned>, 8> Worklist;
+  for (const MachineBasicBlock *Pred : MBB->predecessors())
+    Worklist.emplace_back(Pred, VALUs);
+
+  while (!Worklist.empty()) {
+    auto [Block, Count] = Worklist.pop_back_val();
+    auto [It, Inserted] = MinVALUsAtEnd.try_emplace(Block, Count);
+    if (!Inserted) {
+      if (It->second <= Count)
+        continue;
+      It->second = Count;
+    }
+    if (Scan(Block->instr_rbegin(), Block->instr_rend(), Count))
+      return true;
+    if (Count >= Window)
+      continue;
+    for (const MachineBasicBlock *Pred : Block->predecessors())
+      Worklist.emplace_back(Pred, Count);
+  }
+  return false;
+}
+
 bool SIPreEmitPeephole::mustRetainExeczBranch(
     const MachineInstr &Branch, const MachineBasicBlock &From,
     const MachineBasicBlock &To) const {
   assert(is_contained(Branch.getParent()->successors(), &From));
   BranchWeightCostModel CostModel{*TII, Branch, From};
+  bool HasVALU = false;
 
   const MachineFunction *MF = From.getParent();
+  const bool CheckWMMA =
+      MF->getSubtarget<GCNSubtarget>().hasWMMACoexecutionHazards();
   for (MachineFunction::const_iterator MBBI(&From), ToI(&To), End = MF->end();
        MBBI != End && MBBI != ToI; ++MBBI) {
     const MachineBasicBlock &MBB = *MBBI;
@@ -488,12 +561,21 @@ bool SIPreEmitPeephole::mustRetainExeczBranch(
       if (TII->hasUnwantedEffectsWhenEXECEmpty(MI))
         return true;
 
+      // An XDL WMMA is not skipped when EXEC = 0, but the VALUs after it are,
+      // so they cannot cover its hazard window.
+      if (CheckWMMA && TII->isXDLWMMA(MI))
+        return true;
+
       if (!CostModel.isProfitable(MI))
         return true;
+
+      HasVALU |= SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/true);
     }
   }
 
-  return false;
+  // Keep the skip so the hazard recognizer pads the path around the region
+  // instead of counting VALUs that may be skipped as spacing.
+  return CheckWMMA && HasVALU && hasPendingWMMACoexecutionHazard(Branch);
 }
 } // namespace
 
@@ -735,7 +817,7 @@ void SIPreEmitPeephole::collectUnpackingCandidates(
   auto *BB = BeginMI.getParent();
   auto E = BB->end();
   int TotalCyclesBetweenCandidates = 0;
-  auto SchedModel = TII->getSchedModel();
+  const TargetSchedModel &SchedModel = TII->getSchedModel();
   Register MFMADef = BeginMI.getOperand(0).getReg();
 
   for (auto I = std::next(BeginMI.getIterator()); I != E; ++I) {
@@ -796,13 +878,13 @@ void SIPreEmitPeephole::performF32Unpacking(MachineInstr &I) {
 
   MachineInstrBuilder Op0LOp1L =
       createUnpackedMI(I, UnpackedOpcode, /*IsHiBits=*/false);
-  MachineOperand LoDstOp = Op0LOp1L->getOperand(0);
+  MachineOperand &LoDstOp = Op0LOp1L->getOperand(0);
 
   LoDstOp.setIsUndef(DstOp.isUndef());
 
   MachineInstrBuilder Op0HOp1H =
       createUnpackedMI(I, UnpackedOpcode, /*IsHiBits=*/true);
-  MachineOperand HiDstOp = Op0HOp1H->getOperand(0);
+  MachineOperand &HiDstOp = Op0HOp1H->getOperand(0);
 
   uint32_t IFlags = I.getFlags();
   Op0LOp1L->setFlags(IFlags);
@@ -934,7 +1016,7 @@ bool SIPreEmitPeephole::run(MachineFunction &MF, MachineLoopInfo *LoopInfo) {
   for (MachineBasicBlock &MBB : MF) {
     // Unpack packed instructions overlapped by MFMAs. This allows the
     // compiler to co-issue unpacked instructions with MFMA
-    auto SchedModel = TII->getSchedModel();
+    const TargetSchedModel &SchedModel = TII->getSchedModel();
     SetVector<MachineInstr *> InstrsToUnpack;
     for (auto &MI : make_early_inc_range(MBB.instrs())) {
       if (!SIInstrInfo::isMFMA(MI))
@@ -948,6 +1030,8 @@ bool SIPreEmitPeephole::run(MachineFunction &MF, MachineLoopInfo *LoopInfo) {
     for (MachineInstr *MI : InstrsToUnpack) {
       performF32Unpacking(*MI);
     }
+    if (!InstrsToUnpack.empty())
+      Changed = true;
   }
 
   return Changed;
