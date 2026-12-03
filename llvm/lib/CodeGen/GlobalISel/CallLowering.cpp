@@ -1068,8 +1068,8 @@ bool CallLowering::handleAssignments(ValueHandler &Handler,
         if (IsFirstIndirectPart)
           IncomingIndirectValuePointer = ArgReg;
 
-        uint64_t OffsetBytes = (NewLLT.getSizeInBytes() * IndirectIdx)
-                                   .getKnownMinValue();
+        uint64_t OffsetBytes =
+            (NewLLT.getSizeInBytes() * IndirectIdx).getKnownMinValue();
         Align Alignment =
             commonAlignment(DL.getABITypeAlign(Args[i].Ty), OffsetBytes);
         MachinePointerInfo MPO = MachinePointerInfo::getUnknownStack(MF);
