@@ -150,7 +150,7 @@ declare void @use16(i16 %v)
 define void @wide_start_zext_nneg(i16 %x) {
 ; CHECK-LABEL: @wide_start_zext_nneg(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[WS:%.*]] = zext nneg i16 [[X:%.*]] to i32
+; CHECK-NEXT:    [[WS:%.*]] = zext i16 [[X:%.*]] to i32
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[W:%.*]] = phi i32 [ [[WS]], [[ENTRY:%.*]] ], [ [[W_NEXT:%.*]], [[LOOP]] ]

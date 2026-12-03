@@ -590,10 +590,13 @@ private:
   /// current insertion point.
   Value *fixupLCSSAFormFor(Value *V);
 
-  /// Replace congruent phi increments with their most canonical representative.
-  /// May swap \p Phi and \p OrigPhi, if \p Phi is more canonical, due to its
-  /// increment.
-  void replaceCongruentIVInc(PHINode *&Phi, PHINode *&OrigPhi, Loop *L,
+  /// Return true if \p Phi has the same type as the congruent \p OrigPhi and is
+  /// more canonical, due to its increment.
+  bool isMoreCanonicalIV(PHINode *Phi, PHINode *OrigPhi, const Loop *L);
+
+  /// Replace the increment of \p Phi with the increment of the congruent
+  /// \p OrigPhi.
+  void replaceCongruentIVInc(PHINode *Phi, PHINode *OrigPhi, Loop *L,
                              const DominatorTree *DT,
                              SmallVectorImpl<WeakTrackingVH> &DeadInsts);
 };
