@@ -7572,6 +7572,8 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
                                       LT.second.getVectorElementCount());
     InstructionCost Cost;
     SmallDenseSet<ArrayRef<int>> SeenMasks;
+    SmallVector<int> NMask;
+    NMask.reserve(LTNumElts);
     while (!Mask.empty()) {
       ArrayRef<int> SubMask = Mask.take_front(LTNumElts);
       Mask = Mask.drop_front(SubMask.size());
@@ -7579,10 +7581,10 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
       // A short final chunk is implicitly padded with poison.
       while (!SubMask.empty() && SubMask.back() == PoisonMaskElem)
         SubMask = SubMask.drop_back();
-      if (!SeenMasks.insert(SubMask).second)
+      if (SubMask.empty() || !SeenMasks.insert(SubMask).second)
         continue;
 
-      SmallVector<int> NMask(SubMask);
+      NMask.assign(SubMask.begin(), SubMask.end());
       unsigned Source1 = -1U, Source2 = -1U;
       unsigned NumSources = 0;
       for (int &MaskElt : NMask) {
@@ -7598,24 +7600,26 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
         } else if (NumSources == 1 && Source != Source1) {
           Source2 = Source;
           NumSources = 2;
-        } else if (NumSources >= 2 && Source != Source1 && Source != Source2) {
-          NumSources++;
+        } else if (Source != Source1 && Source != Source2) {
+          NumSources = 3;
+          break;
         }
 
         MaskElt %= LTNumElts;
         if (Source == Source2)
           MaskElt += LTNumElts;
       }
-      NMask.resize(LTNumElts, PoisonMaskElem);
       // If the sub-mask has at most 2 input sub-vectors then re-cost it using
       // getShuffleCost. If not then cost it using the worst case as the number
       // of element moves into a new vector.
-      Cost += NumSources <= 2
-                  ? getShuffleCost(NumSources <= 1 ? TTI::SK_PermuteSingleSrc
-                                                   : TTI::SK_PermuteTwoSrc,
-                                   NTp, NTp, CostKind, NMask, 0, nullptr, Args,
-                                   CtxI)
-                  : LTNumElts;
+      if (NumSources > 2) {
+        Cost += LTNumElts;
+        continue;
+      }
+      NMask.resize(LTNumElts, PoisonMaskElem);
+      Cost += getShuffleCost(NumSources <= 1 ? TTI::SK_PermuteSingleSrc
+                                             : TTI::SK_PermuteTwoSrc,
+                             NTp, NTp, CostKind, NMask, 0, nullptr, Args, CtxI);
     }
     return Cost;
   }
