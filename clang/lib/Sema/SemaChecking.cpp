@@ -1524,22 +1524,6 @@ void Sema::checkFortifiedBuiltinMemoryFunction(FunctionDecl *FD,
     break;
   }
 
-  case Builtin::BIgetlogin_r: {
-    DiagID = diag::warn_fortify_source_size_mismatch;
-    AccessSize = Checker.ComputeExplicitObjectSizeArgument(1);
-    BufferSize = Checker.ComputeSizeArgument(0);
-    break;
-  }
-
-  case Builtin::BIttyname_r:
-  case Builtin::BIptsname_r:
-  case Builtin::BIconfstr: {
-    DiagID = diag::warn_fortify_source_size_mismatch;
-    AccessSize = Checker.ComputeExplicitObjectSizeArgument(2);
-    BufferSize = Checker.ComputeSizeArgument(1);
-    break;
-  }
-
   case Builtin::BIpoll:
   case Builtin::BIppoll:
   case Builtin::BIppoll64: {
@@ -2879,6 +2863,24 @@ static bool CheckMaskedBuiltinArgs(Sema &S, Expr *MaskArg, Expr *PtrArg,
            << /*qualifier difference=*/0 << /*parameter mismatch=*/3 << 2
            << PtrTy << Target;
   }
+
+  const bool IsValidElementType = PointeeTy->isDependentType() ||
+                                  PointeeTy->isIntegerType() ||
+                                  PointeeTy->isRealFloatingType();
+  const bool IsOpenCLBool =
+      (S.getLangOpts().OpenCL || S.getLangOpts().OpenCLCPlusPlus) &&
+      PointeeTy->isBooleanType();
+
+  if (!IsValidElementType || PointeeTy->isEnumeralType() || IsOpenCLBool)
+    return S.Diag(PtrArg->getExprLoc(), diag::err_attribute_invalid_vector_type)
+           << PointeeTy;
+
+  if (const auto *BIT = PointeeTy->getAs<BitIntType>();
+      BIT && !llvm::isPowerOf2_32(BIT->getNumBits()))
+    return S.Diag(PtrArg->getExprLoc(),
+                  diag::err_attribute_invalid_bitint_vector_type)
+           << /* vector */ false;
+
   return false;
 }
 

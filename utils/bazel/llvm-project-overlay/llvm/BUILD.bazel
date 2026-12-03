@@ -1686,7 +1686,7 @@ cc_library(
         "lib/Target/*.cpp",
     ]),
     hdrs = glob([
-        "include/llvm/Target/*.h",
+        "include/llvm/Target/**/*.h",
     ]) + [
         "include/llvm-c/Target.h",
         "include/llvm-c/TargetMachine.h",
@@ -1783,6 +1783,13 @@ td_library(
     name = "WebAssemblyTargetTdFiles",
     srcs = glob([
         "lib/Target/WebAssembly/**/*.td",
+    ]),
+)
+
+td_library(
+    name = "HexagonTargetTdFiles",
+    srcs = glob([
+        "lib/Target/Hexagon/**/*.td",
     ]),
 )
 
@@ -3013,7 +3020,6 @@ llvm_target_lib_list = [lib for lib in [
                     "-gen-disassembler",
                     "--specialize-decoders-per-bitwidth",
                     "-ignore-non-decodable-operands",
-                    "-ignore-fully-defined-operands",
                 ],
                 "lib/Target/AMDGPU/AMDGPUGenDisassemblerTables.inc",
             ),
@@ -5863,6 +5869,7 @@ cc_binary(
     copts = llvm_copts,
     stamp = 0,
     deps = [
+        ":BinaryFormat",
         ":CovGcovOptsTableGen",
         ":Coverage",
         ":Debuginfod",
