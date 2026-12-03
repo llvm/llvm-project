@@ -1,0 +1,26 @@
+// RUN: cir-opt %s -symbol-dce | FileCheck %s
+
+!s32i = !cir.int<s, 32>
+
+module {
+  // CHECK: cir.global "private" appending @used
+  cir.global "private" appending @used = #cir.const_array<[#cir.int<1> : !s32i]> : !cir.array<!s32i x 1>
+
+  // CHECK-NOT: @unused_global
+  cir.global "private" internal @unused_global = #cir.int<0> : !s32i
+
+  // CHECK: cir.func internal private @ctor() global_ctor
+  cir.func internal private @ctor() global_ctor {
+    cir.return
+  }
+
+  // CHECK: cir.func internal private @dtor() global_dtor
+  cir.func internal private @dtor() global_dtor {
+    cir.return
+  }
+
+  // CHECK-NOT: @unused_func
+  cir.func internal private @unused_func() {
+    cir.return
+  }
+}

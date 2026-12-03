@@ -3851,6 +3851,13 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
   }];
 
   let extraClassDeclaration = [{
+    // An appending global (llvm.used, llvm.global_ctors) is used without a
+    // symbol use.
+    bool canDiscardOnUseEmpty() {
+      return getVisibility() != mlir::SymbolTable::Visibility::Public &&
+             !cir::isAppendingLinkage(getLinkage());
+    }
+
     bool isDeclaration() {
       // Aliases are always definitions.
       if (getAliasee())
@@ -5041,6 +5048,12 @@ def CIR_FuncOp : CIR_Op<"func", [
   >];
 
   let extraClassDeclaration = [{
+    // A global ctor/dtor is used without a symbol use.
+    bool canDiscardOnUseEmpty() {
+      return getVisibility() != mlir::SymbolTable::Visibility::Public &&
+             !getGlobalCtorPriority() && !getGlobalDtorPriority();
+    }
+
     /// Returns the region on the current operation that is callable. This may
     /// return null in the case of an external callable object, e.g. an external
     /// function.
