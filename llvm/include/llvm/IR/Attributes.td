@@ -378,6 +378,9 @@ def SanitizeRealtimeBlocking : EnumAttr<"sanitize_realtime_blocking", IntersectP
 /// Allocation token instrumentation is on.
 def SanitizeAllocToken : EnumAttr<"sanitize_alloc_token", IntersectPreserve, [FnAttr]>;
 
+/// BorrowSanitizer is on.
+def SanitizeBorrow : EnumAttr<"sanitize_borrow", IntersectPreserve, [FnAttr]>;
+
 /// Speculative Load Hardening is enabled.
 ///
 /// Note that this uses the default compatibility (always compatible during
@@ -483,6 +486,7 @@ def : CompatRule<"isEqual<SanitizeMemTagAttr>">;
 def : CompatRule<"isEqual<SanitizeNumericalStabilityAttr>">;
 def : CompatRule<"isEqual<SanitizeRealtimeAttr>">;
 def : CompatRule<"isEqual<SanitizeRealtimeBlockingAttr>">;
+def : CompatRule<"isEqual<SanitizeBorrowAttr>">;
 def : CompatRule<"isEqual<SafeStackAttr>">;
 def : CompatRule<"isEqual<ShadowCallStackAttr>">;
 def : CompatRule<"isEqual<UseSampleProfileAttr>">;

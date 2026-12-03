@@ -2297,6 +2297,8 @@ static Attribute::AttrKind getAttrFromCode(uint64_t Code) {
     return Attribute::SanitizeRealtimeBlocking;
   case bitc::ATTR_KIND_SANITIZE_ALLOC_TOKEN:
     return Attribute::SanitizeAllocToken;
+  case bitc::ATTR_KIND_SANITIZE_BORROW:
+    return Attribute::SanitizeBorrow;
   case bitc::ATTR_KIND_SPECULATIVE_LOAD_HARDENING:
     return Attribute::SpeculativeLoadHardening;
   case bitc::ATTR_KIND_SWIFT_ERROR:
