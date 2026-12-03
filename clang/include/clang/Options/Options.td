@@ -1309,6 +1309,7 @@ def gpu_use_aux_triple_only : Flag<["--"], "gpu-use-aux-triple-only">,
   InternalDriverOpt, HelpText<"Prepare '-aux-triple' only without populating "
                               "'-aux-target-cpu' and '-aux-target-feature'.">;
 def offload_arch_tool_EQ : Joined<["--"], "offload-arch-tool=">,
+  Visibility<[ClangOption, FlangOption]>,
   HelpText<"Tool used for detecting offloading architectures in the system.">;
 def amdgpu_arch_tool_EQ : Joined<["--"], "amdgpu-arch-tool=">,
   Alias<offload_arch_tool_EQ>;
@@ -4355,6 +4356,10 @@ let Visibility = [FC1Option, FlangOption, CC1Option, ClangOption] in {
 def fopenacc : Flag<["-"], "fopenacc">, Group<f_Group>,
   HelpText<"Enable OpenACC">;
 } // let Visibility = [FC1Option, FlangOption, CC1Option, ClangOption]
+
+def fexperimental_openacc_exec : Flag<["-"], "fexperimental-openacc-exec">,
+  Visibility<[FlangOption, FC1Option]>, Group<f_Group>, Flags<[HelpHidden]>,
+  HelpText<"Enable experimental support for partially-supported OpenACC constructs.">;
 
 //===----------------------------------------------------------------------===//
 // Optimisation remark options

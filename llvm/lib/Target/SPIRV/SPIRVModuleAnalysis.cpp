@@ -1172,6 +1172,28 @@ static void addCoreInSPIRV13Capability(SPIRV::RequirementHandler &Reqs,
   Reqs.addExtension(Ext);
 }
 
+// Returns true if the target of an OpDecorate is an OpFDiv or an OpenCL.std
+// sqrt extended instruction, i.e. an instruction whose FPRoundingMode
+// decoration requires SPV_INTEL_rounded_divide_sqrt.
+static bool isRoundedDivideSqrtTarget(const MachineInstr &MI) {
+  const MachineInstr *Def =
+      MI.getMF()->getRegInfo().getVRegDef(MI.getOperand(0).getReg());
+  if (!Def)
+    return false;
+  switch (Def->getOpcode()) {
+  case SPIRV::OpFDivS:
+  case SPIRV::OpFDivV:
+  case SPIRV::OpStrictFDivS:
+  case SPIRV::OpStrictFDivV:
+    return true;
+  case SPIRV::OpExtInst:
+    return Def->getOperand(2).getImm() == SPIRV::InstructionSet::OpenCL_std &&
+           Def->getOperand(3).getImm() == SPIRV::OpenCLExtInst::sqrt;
+  default:
+    return false;
+  }
+}
+
 // Returns true if the decorated target of \p MI is an Output variable.
 static bool isDecoratingOutputVariable(const MachineInstr &MI) {
   const MachineRegisterInfo &MRI = MI.getMF()->getRegInfo();
@@ -1308,6 +1330,12 @@ static void addOpDecorateReqs(const MachineInstr &MI, unsigned DecIndex,
     if (ST.canUseExtension(SPIRV::Extension::SPV_KHR_float_controls2)) {
       Reqs.addRequirements(SPIRV::Capability::FloatControls2);
       Reqs.addExtension(SPIRV::Extension::SPV_KHR_float_controls2);
+    }
+  } else if (Dec == SPIRV::Decoration::FPRoundingMode) {
+    if (ST.canUseExtension(SPIRV::Extension::SPV_INTEL_rounded_divide_sqrt) &&
+        isRoundedDivideSqrtTarget(MI)) {
+      Reqs.addRequirements(SPIRV::Capability::RoundedDivideSqrtINTEL);
+      Reqs.addExtension(SPIRV::Extension::SPV_INTEL_rounded_divide_sqrt);
     }
   }
 }
@@ -2433,17 +2461,6 @@ void addInstrRequirements(const MachineInstr &MI,
     if (MI.getNumOperands() != MulAddMaxSize)
       break;
     const int64_t CoopOperands = MI.getOperand(MulAddMaxSize - 1).getImm();
-    if (CoopOperands &
-        SPIRV::CooperativeMatrixOperands::MatrixAAndBTF32ComponentsINTEL) {
-      if (!ST.canUseExtension(SPIRV::Extension::SPV_INTEL_joint_matrix))
-        report_fatal_error("MatrixAAndBTF32ComponentsINTEL type interpretation "
-                           "require the following SPIR-V extension: "
-                           "SPV_INTEL_joint_matrix",
-                           false);
-      Reqs.addExtension(SPIRV::Extension::SPV_INTEL_joint_matrix);
-      Reqs.addCapability(
-          SPIRV::Capability::CooperativeMatrixTF32ComponentTypeINTEL);
-    }
     if (CoopOperands & SPIRV::CooperativeMatrixOperands::
                            MatrixAAndBBFloat16ComponentsINTEL ||
         CoopOperands &

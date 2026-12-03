@@ -3939,6 +3939,180 @@ std::optional<int64_t> SIInstrInfo::extractSubregFromImm(int64_t Imm,
   llvm_unreachable("covered subregister switch");
 }
 
+static const MachineOperand *getSrcModifiersOperand(const MachineInstr &MI,
+                                                    unsigned OpIdx) {
+  if (OpIdx == 0 || MI.getDesc().operands()[OpIdx - 1].OperandType !=
+                        AMDGPU::OPERAND_INPUT_MODS)
+    return nullptr;
+  return &MI.getOperand(OpIdx - 1);
+}
+
+// bf16 floating-point inline constants are materialized as fp32, so the bf16
+// value is in the high half.
+static bool isBF16FPInlineConstant(int64_t Imm, bool HasInv2Pi) {
+  bool IsFP = false;
+  return (isInt<16>(Imm) || isUInt<16>(Imm)) &&
+         AMDGPU::isInlinableLiteralBF16(Imm, HasInv2Pi, &IsFP) && IsFP;
+}
+
+static unsigned getNumOpSelBitsForMods(const GCNSubtarget &ST,
+                                       const MachineInstr &MI, unsigned OpIdx,
+                                       unsigned Mods) {
+  uint8_t OpType = MI.getDesc().operands()[OpIdx].OperandType;
+  switch (OpType) {
+  case AMDGPU::OPERAND_REG_IMM_V2FP32:
+    return ST.hasPKF32InstsReplicatingLower32BitsOfScalarInput() ? 2 : 0;
+  case AMDGPU::OPERAND_REG_IMM_V2INT16:
+  case AMDGPU::OPERAND_REG_IMM_V2FP16:
+  case AMDGPU::OPERAND_REG_IMM_V2BF16:
+  case AMDGPU::OPERAND_REG_IMM_NOINLINE_V2FP16:
+  case AMDGPU::OPERAND_REG_INLINE_C_V2INT16:
+  case AMDGPU::OPERAND_REG_INLINE_C_V2FP16:
+  case AMDGPU::OPERAND_REG_INLINE_C_V2BF16:
+    return 2;
+  case AMDGPU::OPERAND_REG_IMM_BF16:
+  case AMDGPU::OPERAND_REG_INLINE_C_BF16:
+    if (!ST.hasBF16InlineConstFromUpperFP32())
+      return 0;
+
+    if (SIInstrInfo::isVOP3P(MI) && !(Mods & SISrcMods::OP_SEL_1))
+      return 0;
+    return 1;
+  default:
+    return 0;
+  }
+}
+
+static unsigned getOpSelHalfSize(uint8_t OpType) {
+  return OpType == AMDGPU::OPERAND_REG_IMM_V2FP32 ? 32 : 16;
+}
+
+int64_t SIInstrInfo::getImmOperandBits(uint8_t OpType, int64_t Imm) const {
+  switch (OpType) {
+  case AMDGPU::OPERAND_REG_IMM_V2FP32:
+    // Only the low 32 bits of an immediate are encoded, and are replicated to
+    // both halves.
+    if (ST.hasPKF32InstsReplicatingLower32BitsOfScalarInput())
+      return Make_64(Lo_32(Imm), Lo_32(Imm));
+    break;
+  case AMDGPU::OPERAND_REG_IMM_V2BF16:
+  case AMDGPU::OPERAND_REG_INLINE_C_V2BF16:
+    if (ST.hasBF16InlineConstFromUpperFP32() &&
+        isBF16FPInlineConstant(Lo_32(Imm), ST.hasInv2PiInlineImm()))
+      return SignExtend64<32>(Lo_32(Imm) << 16);
+    break;
+  case AMDGPU::OPERAND_REG_IMM_BF16:
+  case AMDGPU::OPERAND_REG_INLINE_C_BF16:
+    if (!ST.hasBF16InlineConstFromUpperFP32())
+      break;
+
+    // Integer inline constants are sign extended, and literals only encode
+    // the low 16 bits.
+    if (isBF16FPInlineConstant(Imm, ST.hasInv2PiInlineImm()))
+      return SignExtend64<32>((Imm & 0xffff) << 16);
+    if (isInlineConstant(Imm, OpType))
+      return SignExtend64<16>(Imm);
+    return Imm & 0xffff;
+  default:
+    break;
+  }
+
+  return Imm;
+}
+
+static unsigned getSrcModifiers(const MachineInstr &MI, unsigned OpIdx) {
+  const MachineOperand *ModsOp = getSrcModifiersOperand(MI, OpIdx);
+  return ModsOp ? ModsOp->getImm() : SISrcMods::OP_SEL_1;
+}
+
+static bool isImmOpSelLegal(const GCNSubtarget &ST, const MachineInstr &MI,
+                            unsigned OpIdx, int64_t Imm,
+                            std::optional<unsigned> Mods = std::nullopt) {
+  if (!ST.hasBF16InlineConstFromUpperFP32())
+    return true;
+
+  uint8_t OpType = MI.getDesc().operands()[OpIdx].OperandType;
+  if (OpType != AMDGPU::OPERAND_REG_IMM_BF16 &&
+      OpType != AMDGPU::OPERAND_REG_INLINE_C_BF16)
+    return true;
+
+  if (!isBF16FPInlineConstant(Imm, ST.hasInv2PiInlineImm()))
+    return true;
+
+  unsigned SrcMods = Mods ? *Mods : getSrcModifiers(MI, OpIdx);
+  return (SrcMods & SISrcMods::OP_SEL_0) ||
+         !getNumOpSelBitsForMods(ST, MI, OpIdx, SrcMods);
+}
+
+unsigned SIInstrInfo::getNumOpSelBits(const MachineInstr &MI,
+                                      unsigned OpIdx) const {
+  const MachineOperand *ModsOp = getSrcModifiersOperand(MI, OpIdx);
+  return ModsOp ? getNumOpSelBitsForMods(ST, MI, OpIdx, ModsOp->getImm()) : 0;
+}
+
+bool SIInstrInfo::isImmEquivalentToReg(const MachineInstr &MI, unsigned OpIdx,
+                                       int64_t Imm) const {
+  uint8_t OpType = MI.getDesc().operands()[OpIdx].OperandType;
+  int64_t ImmBits = getImmOperandBits(OpType, Imm);
+  if (ImmBits == Imm)
+    return true;
+
+  return getSrcOperandValue(MI, OpIdx, ImmBits) ==
+         getSrcOperandValue(MI, OpIdx, Imm);
+}
+
+int64_t SIInstrInfo::getSrcOperandValue(const MachineInstr &MI, unsigned OpIdx,
+                                        int64_t Bits, unsigned Mods) const {
+  unsigned NumOpSelBits = getNumOpSelBitsForMods(ST, MI, OpIdx, Mods);
+  if (!NumOpSelBits)
+    return Bits;
+
+  uint8_t OpType = MI.getDesc().operands()[OpIdx].OperandType;
+  unsigned HalfBits = getOpSelHalfSize(OpType);
+  uint64_t HalfMask = maskTrailingOnes<uint64_t>(HalfBits);
+  uint64_t Value = 0;
+  for (unsigned I = 0; I != NumOpSelBits; ++I) {
+    unsigned OpSel = I == 0 ? SISrcMods::OP_SEL_0 : SISrcMods::OP_SEL_1;
+    unsigned Shift = (Mods & OpSel) ? HalfBits : 0;
+    Value |= ((Bits >> Shift) & HalfMask) << (I * HalfBits);
+  }
+
+  return SignExtend64(Value, NumOpSelBits * HalfBits);
+}
+
+int64_t SIInstrInfo::getSrcOperandValue(const MachineInstr &MI, unsigned OpIdx,
+                                        int64_t Bits) const {
+  return getSrcOperandValue(MI, OpIdx, Bits, getSrcModifiers(MI, OpIdx));
+}
+
+std::optional<unsigned> SIInstrInfo::getImmOpSelForValue(const MachineInstr &MI,
+                                                         unsigned OpIdx,
+                                                         int64_t Imm,
+                                                         int64_t Value,
+                                                         unsigned Mods) const {
+  uint8_t OpType = MI.getDesc().operands()[OpIdx].OperandType;
+  int64_t ImmBits = getImmOperandBits(OpType, Imm);
+  unsigned NumOpSelBits = getNumOpSelBitsForMods(ST, MI, OpIdx, Mods);
+  if (!NumOpSelBits)
+    return ImmBits == Value ? std::optional(Mods) : std::nullopt;
+
+  unsigned Base = Mods & ~(SISrcMods::OP_SEL_0 | SISrcMods::OP_SEL_1);
+  const unsigned OneBitCandidates[] = {Mods, Mods ^ SISrcMods::OP_SEL_0};
+  const unsigned TwoBitCandidates[] = {Mods, Base | SISrcMods::OP_SEL_1, Base,
+                                       Base | SISrcMods::OP_SEL_0 |
+                                           SISrcMods::OP_SEL_1,
+                                       Base | SISrcMods::OP_SEL_0};
+  ArrayRef<unsigned> Candidates = NumOpSelBits == 1
+                                      ? ArrayRef<unsigned>(OneBitCandidates)
+                                      : ArrayRef<unsigned>(TwoBitCandidates);
+  for (unsigned NewMods : Candidates) {
+    if (getSrcOperandValue(MI, OpIdx, ImmBits, NewMods) == Value)
+      return NewMods;
+  }
+
+  return std::nullopt;
+}
+
 std::optional<unsigned>
 SIInstrInfo::extractSubregFromGlobalAddressFlags(unsigned TargetFlags,
                                                  unsigned SubRegIndex) {
@@ -4044,6 +4218,28 @@ static unsigned getNewFMAMKInst(const GCNSubtarget &ST, unsigned Opc) {
     return AMDGPU::V_FMAMK_F64;
   default:
     llvm_unreachable("invalid instruction");
+  }
+}
+
+// Return true if \p Opc is a mad/fma family which can be converted to to a
+// madmk/madak form with a folded literal constant.
+static bool isMADFMA(unsigned Opc) {
+  switch (Opc) {
+  case AMDGPU::V_MAD_F32_e64:
+  case AMDGPU::V_MAC_F32_e64:
+  case AMDGPU::V_MAD_F16_e64:
+  case AMDGPU::V_MAC_F16_e64:
+  case AMDGPU::V_FMA_F32_e64:
+  case AMDGPU::V_FMAC_F32_e64:
+  case AMDGPU::V_FMA_F16_e64:
+  case AMDGPU::V_FMAC_F16_e64:
+  case AMDGPU::V_FMAC_F16_t16_e64:
+  case AMDGPU::V_FMAC_F16_fake16_e64:
+  case AMDGPU::V_FMA_F64_e64:
+  case AMDGPU::V_FMAC_F64_e64:
+    return true;
+  default:
+    return false;
   }
 }
 
@@ -4172,16 +4368,10 @@ bool SIInstrInfo::foldImmediate(MachineInstr &UseMI, MachineInstr &DefMI,
     return true;
   }
 
-  if (HasMultipleUses)
-    return false;
+  if (isMADFMA(Opc)) {
+    if (HasMultipleUses)
+      return false;
 
-  if (Opc == AMDGPU::V_MAD_F32_e64 || Opc == AMDGPU::V_MAC_F32_e64 ||
-      Opc == AMDGPU::V_MAD_F16_e64 || Opc == AMDGPU::V_MAC_F16_e64 ||
-      Opc == AMDGPU::V_FMA_F32_e64 || Opc == AMDGPU::V_FMAC_F32_e64 ||
-      Opc == AMDGPU::V_FMA_F16_e64 || Opc == AMDGPU::V_FMAC_F16_e64 ||
-      Opc == AMDGPU::V_FMAC_F16_t16_e64 ||
-      Opc == AMDGPU::V_FMAC_F16_fake16_e64 || Opc == AMDGPU::V_FMA_F64_e64 ||
-      Opc == AMDGPU::V_FMAC_F64_e64) {
     // Don't fold if we are using source or output modifiers. The new VOP2
     // instructions don't have them.
     if (hasAnyModifiersSet(UseMI))
@@ -4381,9 +4571,46 @@ bool SIInstrInfo::foldImmediate(MachineInstr &UseMI, MachineInstr &DefMI,
 
       return true;
     }
+
+    return false;
   }
 
-  return false;
+  // Early exit for generic instructions which will never fold an immediate.
+  if (!isTargetSpecificOpcode(UseMI.getOpcode()))
+    return false;
+
+  // Directly fold inline immediates into the uses. These should be free-ish
+  // regardless of the uses.
+  bool FoldedInlineImm = false;
+
+  for (MachineOperand &UseMO : UseMI.explicit_uses()) {
+    if (!UseMO.isReg() || UseMO.getReg() != Reg || UseMO.isTied())
+      continue;
+
+    unsigned UseOpIdx = UseMO.getOperandNo();
+
+    int64_t ImmVal = Imm;
+    if (unsigned UseSubReg = UseMO.getSubReg()) {
+      std::optional<int64_t> SubImm = extractSubregFromImm(Imm, UseSubReg);
+      if (!SubImm)
+        continue;
+      ImmVal = *SubImm;
+    }
+
+    if (!isInlineConstant(UseMI, UseOpIdx, ImmVal) ||
+        !isImmEquivalentToReg(UseMI, UseOpIdx, ImmVal))
+      continue;
+
+    MachineOperand ImmOp = MachineOperand::CreateImm(ImmVal);
+    if (!isOperandLegal(UseMI, UseOpIdx, &ImmOp))
+      continue;
+
+    UseMO.ChangeToImmediate(ImmVal);
+    FoldedInlineImm = true;
+  }
+
+  // TODO: Consider applying tryConstantFoldOp here
+  return FoldedInlineImm;
 }
 
 static bool
@@ -5320,6 +5547,13 @@ bool SIInstrInfo::isImmOperandLegal(const MCInstrDesc &InstDesc, unsigned OpNo,
   }
 
   return isLiteralOperandLegal(InstDesc, OpInfo);
+}
+
+bool SIInstrInfo::isImmOperandLegalWithMods(const MachineInstr &MI,
+                                            unsigned OpNo, int64_t ImmVal,
+                                            unsigned Mods) const {
+  return isImmOperandLegal(MI.getDesc(), OpNo, ImmVal) &&
+         isImmOpSelLegal(ST, MI, OpNo, ImmVal, Mods);
 }
 
 bool SIInstrInfo::isImmOperandLegal(const MCInstrDesc &InstDesc, unsigned OpNo,
@@ -7125,6 +7359,9 @@ bool SIInstrInfo::isOperandLegal(const MachineInstr &MI, unsigned OpIdx,
           (!ST.has64BitLiterals() || AMDGPU::isValid32BitLiteral(Imm, false)))
         return false;
     }
+
+    if (IsInlineConst && !isImmOpSelLegal(ST, MI, OpIdx, Imm))
+      return false;
   }
 
   // Handle non-register types that are treated like immediates.
