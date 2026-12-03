@@ -4357,6 +4357,10 @@ def fopenacc : Flag<["-"], "fopenacc">, Group<f_Group>,
   HelpText<"Enable OpenACC">;
 } // let Visibility = [FC1Option, FlangOption, CC1Option, ClangOption]
 
+def fexperimental_openacc_exec : Flag<["-"], "fexperimental-openacc-exec">,
+  Visibility<[FlangOption, FC1Option]>, Group<f_Group>, Flags<[HelpHidden]>,
+  HelpText<"Enable experimental support for partially-supported OpenACC constructs.">;
+
 //===----------------------------------------------------------------------===//
 // Optimisation remark options
 //===----------------------------------------------------------------------===//
