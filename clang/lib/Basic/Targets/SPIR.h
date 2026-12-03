@@ -337,7 +337,7 @@ public:
   }
 
 protected:
-  bool isSupportedOffloadArch(OffloadArch Arch) const override {
+  bool isValidOffloadArch(OffloadArch Arch) const override {
     if (!tripleAcceptsTargetCPU())
       return false;
     // Valid offload archs for SPIRV:
@@ -349,7 +349,7 @@ private:
   /// but a SPIRV triple with an "unknown" OS should be able to.
   bool tripleAcceptsTargetCPU() const {
     llvm::Triple::OSType OS = getTriple().getOS();
-    return OS == llvm::Triple::UnknownOS;
+    return (OS == llvm::Triple::UnknownOS) || (OS == llvm::Triple::OpenCL);
   }
 };
 

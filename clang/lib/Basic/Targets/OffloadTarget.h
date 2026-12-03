@@ -30,21 +30,21 @@ class LLVM_LIBRARY_VISIBILITY OffloadTargetInfo : public TargetInfo {
 protected:
   /// \return true if \p Arch is an offload device architecture this target
   /// should accept.
-  virtual bool isSupportedOffloadArch(OffloadArch Arch) const { return false; }
+  virtual bool isValidOffloadArch(OffloadArch Arch) const { return false; }
 
-  /// Sets offload arch directly. Does not check isSupportedOffloadArch().
+  /// Sets offload arch directly. Does not check isValidOffloadArch().
   void setOffloadArch(OffloadArch Arch) { SelectedOffloadArch = Arch; }
 
 public:
   OffloadTargetInfo(const llvm::Triple &Triple) : TargetInfo(Triple) {}
 
   bool isValidCPUName(StringRef Name) const override {
-    return isSupportedOffloadArch(StringToOffloadArch(Name));
+    return isValidOffloadArch(StringToOffloadArch(Name));
   }
 
   bool setCPU(StringRef Name) override {
     OffloadArch Arch = StringToOffloadArch(Name);
-    if (!isSupportedOffloadArch(Arch))
+    if (!isValidOffloadArch(Arch))
       return false;
     setOffloadArch(Arch);
     return true;
