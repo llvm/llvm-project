@@ -278,6 +278,21 @@ void emitOptionWithArgs(StringRef Prefix, const Record *Option,
 
 constexpr StringLiteral DefaultMetaVarName = "<arg>";
 
+// Whether Option is spelled as its alias with the alias arguments joined on,
+// such as /O1 for /O with argument "1". An "(equivalent to ...)" note would
+// only repeat the option's own name.
+bool isSpelledAsAliasWithArgs(const Record *Option) {
+  const Record *Alias = Option->getValueAsDef("Alias");
+  std::vector<StringRef> AliasArgs =
+      Option->getValueAsListOfStrings("AliasArgs");
+  if (AliasArgs.size() != 1 ||
+      !getSeparatorsForKind(Alias->getValueAsDef("Kind")).first.empty())
+    return false;
+  StringRef Name = Option->getValueAsString("Name");
+  return Name.consume_front(Alias->getValueAsString("Name")) &&
+         Name == AliasArgs.front();
+}
+
 void emitOptionName(StringRef Prefix, const Record *Option, raw_ostream &OS) {
   // Find the arguments to list after the option.
   unsigned NumArgs = getNumArgsForKind(Option->getValueAsDef("Kind"), Option);
@@ -305,25 +320,16 @@ void emitOptionName(StringRef Prefix, const Record *Option, raw_ostream &OS) {
     }
   }
 
-  // Build the option and its expansion without prefixes first, so that an
-  // alias of a joined option whose argument is the alias suffix (e.g. /O1 as
-  // an alias of /O with argument 1) does not get a redundant expansion.
-  std::string Name;
-  raw_string_ostream NameOS(Name);
-  emitOptionWithArgs("", Option,
-                     std::vector<StringRef>(Args.begin(), Args.end()), NameOS);
-  OS << Prefix << Name;
+  emitOptionWithArgs(Prefix, Option,
+                     std::vector<StringRef>(Args.begin(), Args.end()), OS);
 
   auto AliasArgs = Option->getValueAsListOfStrings("AliasArgs");
-  if (!AliasArgs.empty()) {
+  if (!AliasArgs.empty() && !isSpelledAsAliasWithArgs(Option)) {
     const Record *Alias = Option->getValueAsDef("Alias");
-    std::string Equivalent;
-    raw_string_ostream EquivalentOS(Equivalent);
-    emitOptionWithArgs("", Alias, AliasArgs, EquivalentOS);
-    if (Equivalent != Name)
-      OS << " (equivalent to "
-         << Alias->getValueAsListOfStrings("Prefixes").front() << Equivalent
-         << ")";
+    OS << " (equivalent to ";
+    emitOptionWithArgs(Alias->getValueAsListOfStrings("Prefixes").front(),
+                       Alias, AliasArgs, OS);
+    OS << ")";
   }
 }
 
