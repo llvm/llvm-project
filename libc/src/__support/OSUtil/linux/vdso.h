@@ -16,6 +16,7 @@
 
 #include "src/__support/CPP/array.h"
 #include "src/__support/CPP/bit.h"
+#include "src/__support/CPP/cstddef/nullptr_t.h"
 #include "src/__support/CPP/utility.h"
 #include "src/__support/common.h"
 #include "src/__support/macros/attributes.h"
@@ -109,6 +110,23 @@ public:
   LIBC_INLINE explicit operator bool() const { return ptr != nullptr; }
   LIBC_INLINE VDSOSymType<VDSOSym::RTSigReturn> get() const { return ptr; }
 };
+
+template <VDSOSym sym>
+LIBC_INLINE bool operator==(const TypedSymbol<sym> &lhs, cpp::nullptr_t) {
+  return !lhs;
+}
+template <VDSOSym sym>
+LIBC_INLINE bool operator==(cpp::nullptr_t, const TypedSymbol<sym> &rhs) {
+  return !rhs;
+}
+template <VDSOSym sym>
+LIBC_INLINE bool operator!=(const TypedSymbol<sym> &lhs, cpp::nullptr_t) {
+  return static_cast<bool>(lhs);
+}
+template <VDSOSym sym>
+LIBC_INLINE bool operator!=(cpp::nullptr_t, const TypedSymbol<sym> &rhs) {
+  return static_cast<bool>(rhs);
+}
 
 } // namespace vdso
 

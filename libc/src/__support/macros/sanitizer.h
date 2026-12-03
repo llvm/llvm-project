@@ -79,13 +79,14 @@
 // type hashes, such as kernel vDSO symbols.  Guarded on LIBC_COMPILER_IS_CLANG
 // because GCC supports __has_attribute(no_sanitize) but rejects "cfi-icall"
 // and "function" under -Werror=attributes.
-#if defined(LIBC_COMPILER_IS_CLANG) && __has_attribute(no_sanitize) &&         \
-    LIBC_COMPILER_CLANG_VER >= 1600
+#if defined(LIBC_COMPILER_IS_CLANG) && __has_attribute(no_sanitize)
+#if LIBC_COMPILER_CLANG_VER >= 1600
 #define LIBC_NO_SANITIZE_CFI_FUNCTION                                          \
   __attribute__((no_sanitize("cfi-icall", "kcfi", "function")))
-#elif defined(LIBC_COMPILER_IS_CLANG) && __has_attribute(no_sanitize)
+#else
 #define LIBC_NO_SANITIZE_CFI_FUNCTION                                          \
   __attribute__((no_sanitize("cfi-icall", "function")))
+#endif
 #else
 #define LIBC_NO_SANITIZE_CFI_FUNCTION
 #endif

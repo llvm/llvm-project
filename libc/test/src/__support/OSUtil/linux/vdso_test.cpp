@@ -184,4 +184,16 @@ TEST(LlvmLibcOSUtilVDSOTest, GetRandom) {
   EXPECT_GT(param.size_of_opaque_states, 0u);
 }
 
+TEST(LlvmLibcOSUtilVDSOTest, NullptrComparisons) {
+  auto check = [](const auto &symbol) {
+    const bool present = static_cast<bool>(symbol);
+    EXPECT_EQ(symbol != nullptr, present);
+    EXPECT_EQ(nullptr != symbol, present);
+    EXPECT_EQ(symbol == nullptr, !present);
+    EXPECT_EQ(nullptr == symbol, !present);
+  };
+  check(vdso::TypedSymbol<vdso::VDSOSym::ClockGetTime>{});
+  check(vdso::TypedSymbol<vdso::VDSOSym::RTSigReturn>{});
+}
+
 } // namespace LIBC_NAMESPACE_DECL

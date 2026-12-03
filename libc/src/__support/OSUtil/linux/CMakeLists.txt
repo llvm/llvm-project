@@ -135,6 +135,7 @@ add_object_library(
     .${LIBC_TARGET_ARCHITECTURE}.vdso
     libc.src.__support.CPP.array
     libc.src.__support.CPP.bit
+    libc.src.__support.CPP.nullptr_t
     libc.src.__support.CPP.optional
     libc.src.__support.CPP.string_view
     libc.src.__support.CPP.utility
