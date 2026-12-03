@@ -594,10 +594,11 @@ ErrorOr<uint64_t> SampleProfileLoader::getInstWeight(const Instruction &Inst) {
 }
 
 /// FunctionSamples::getCanonicalFnName keeps ".__uniq.<hash>" whenever
-/// FunctionSamples::HasUniqSuffix is set, which is always the case for text
-/// profiles since only the extbinary reader records whether the profile names
-/// carry that suffix. Profiles may still have dropped it, so callers also try
-/// the name without it. Returns an empty StringRef if there is nothing to drop.
+/// FunctionSamples::HasUniqSuffix is set. This is always the case for text
+/// profiles, because only the extbinary reader records if the profile names
+/// have that suffix. So a text profile can still have names without it. Callers
+/// look up the canonical name first and then the name that this function
+/// returns. Returns an empty StringRef if there is nothing to drop.
 static StringRef getNameWithoutUniqSuffix(StringRef CanonName) {
   if (!FunctionSamples::HasUniqSuffix)
     return StringRef();
@@ -685,11 +686,18 @@ SampleProfileLoader::queryCoroWrapperSamples(const CallBase &AwaitSuspendCB,
     return 0;
   StringRef Prefix = WrapperName.substr(0, MarkerPos);
   StringRef WrapperSuffix = WrapperName.substr(MarkerPos);
+
+  // Look up the canonical name first. Like the lookup of the .resume samples,
+  // it keeps ".__uniq.<hash>" when the profile names have it.
   StringRef CanonPrefix = FunctionSamples::getCanonicalFnName(Prefix);
+  std::string CanonName = (CanonPrefix + WrapperSuffix).str();
+
+  // If the canonical name keeps ".__uniq.<hash>", also look up the name
+  // without it. A text profile does not record if its names have the suffix.
+  std::string NoUniqName;
   StringRef NoUniqPrefix = getNameWithoutUniqSuffix(CanonPrefix);
   if (!NoUniqPrefix.empty())
-    CanonPrefix = NoUniqPrefix;
-  std::string CandidateName = (CanonPrefix + WrapperSuffix).str();
+    NoUniqName = (NoUniqPrefix + WrapperSuffix).str();
 
   uint64_t InlineSamples = 0;
   if (const DILocation *DIL = AwaitSuspendCB.getDebugLoc()) {
@@ -701,8 +709,12 @@ SampleProfileLoader::queryCoroWrapperSamples(const CallBase &AwaitSuspendCB,
       if (!ParentFS)
         continue;
       const FunctionSamples *MatchedFS = ParentFS->findFunctionSamplesAt(
-          CallSiteLoc, CandidateName, /*Remapper=*/nullptr,
+          CallSiteLoc, CanonName, /*Remapper=*/nullptr,
           /*FuncNameToProfNameMap=*/nullptr);
+      if (!MatchedFS && !NoUniqName.empty())
+        MatchedFS = ParentFS->findFunctionSamplesAt(
+            CallSiteLoc, NoUniqName, /*Remapper=*/nullptr,
+            /*FuncNameToProfNameMap=*/nullptr);
       if (MatchedFS)
         InlineSamples += MatchedFS->getHeadSamplesEstimate();
     }
