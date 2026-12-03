@@ -21,8 +21,8 @@ subroutine test_assumed_shape_1(x)
   print *, x
   ! Test extent/lower bound use in the IO statement
   ! CHECK: %[[cookie:.*]] = fir.call @_FortranAioBeginExternalListOutput
-  ! CHECK: %[[shape:.*]] = fir.shape_shift %[[c1]], %[[dims]]#1 : (index, index) -> !fir.shapeshift<1>
-  ! CHECK: %[[newbox:.*]] = fir.embox %[[decl]]#1(%[[shape]]) : (!fir.ref<!fir.array<?xi32>>, !fir.shapeshift<1>) -> !fir.box<!fir.array<?xi32>>
+  ! CHECK: %[[shape:.*]] = fir.shape %[[dims]]#1 : (index) -> !fir.shape<1>
+  ! CHECK: %[[newbox:.*]] = fir.embox %[[decl]]#1(%[[shape]]) : (!fir.ref<!fir.array<?xi32>>, !fir.shape<1>) -> !fir.box<!fir.array<?xi32>>
   ! CHECK: %[[castedBox:.*]] = fir.convert %[[newbox]] : (!fir.box<!fir.array<?xi32>>) -> !fir.box<none>
   ! CHECK: fir.call @_FortranAioOutputDescriptor(%[[cookie]], %[[castedBox]]) {{.*}}: (!fir.ref<i8>, !fir.box<none>) -> i1
 end subroutine
@@ -76,8 +76,8 @@ subroutine test_assumed_shape_char(c)
   ! CHECK: %[[decl:.*]]:2 = hlfir.declare %[[addr]](%[[shape_decl]]) {{.*}}
 
   print *, c
-  ! CHECK: %[[shape:.*]] = fir.shape_shift %[[c1]], %[[dims]]#1 : (index, index) -> !fir.shapeshift<1>
-  ! CHECK: fir.embox %[[decl]]#1(%[[shape]]) : (!fir.ref<!fir.array<?x!fir.char<1,10>>>, !fir.shapeshift<1>) -> !fir.box<!fir.array<?x!fir.char<1,10>>>
+  ! CHECK: %[[shape:.*]] = fir.shape %[[dims]]#1 : (index) -> !fir.shape<1>
+  ! CHECK: fir.embox %[[decl]]#1(%[[shape]]) : (!fir.ref<!fir.array<?x!fir.char<1,10>>>, !fir.shape<1>) -> !fir.box<!fir.array<?x!fir.char<1,10>>>
 end subroutine
 
 ! Assumed length
@@ -93,8 +93,8 @@ subroutine test_assumed_shape_char_2(c)
   ! CHECK: %[[decl:.*]]:2 = hlfir.declare %[[addr]](%[[shape_decl]]) typeparams %[[len]] {{.*}}
 
   print *, c
-  ! CHECK: %[[shape:.*]] = fir.shape_shift %[[c1]], %[[dims]]#1 : (index, index) -> !fir.shapeshift<1>
-  ! CHECK: fir.embox %[[decl]]#1(%[[shape]]) typeparams %[[len]] : (!fir.ref<!fir.array<?x!fir.char<1,?>>>, !fir.shapeshift<1>, index) -> !fir.box<!fir.array<?x!fir.char<1,?>>>
+  ! CHECK: %[[shape:.*]] = fir.shape %[[dims]]#1 : (index) -> !fir.shape<1>
+  ! CHECK: fir.embox %[[decl]]#1(%[[shape]]) typeparams %[[len]] : (!fir.ref<!fir.array<?x!fir.char<1,?>>>, !fir.shape<1>, index) -> !fir.box<!fir.array<?x!fir.char<1,?>>>
 end subroutine
 
 
