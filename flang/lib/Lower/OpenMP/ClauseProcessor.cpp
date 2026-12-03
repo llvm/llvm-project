@@ -2293,11 +2293,13 @@ bool ClauseProcessor::processMap(
 
     std::string mapperIdName = getMapperIdentifier(converter, mappers);
 
-    // If the map type is specified, then process it else set the appropriate
-    // default value
+    // Honor an explicit map type. Otherwise, DELETE defaults to STORAGE
+    // (OpenMP 6.0, 7.9.1) before applying the construct's usual default.
     Map::MapType type;
-    if (directive == llvm::omp::Directive::OMPD_target_enter_data &&
-        semaCtx.langOptions().getOpenMPVersion() >= 52)
+    if (typeMods && llvm::is_contained(*typeMods, Map::MapTypeModifier::Delete))
+      type = mapType.value_or(Map::MapType::Storage);
+    else if (directive == llvm::omp::Directive::OMPD_target_enter_data &&
+             semaCtx.langOptions().getOpenMPVersion() >= 52)
       type = mapType.value_or(Map::MapType::To);
     else if (directive == llvm::omp::Directive::OMPD_target_exit_data &&
              semaCtx.langOptions().getOpenMPVersion() >= 52)
