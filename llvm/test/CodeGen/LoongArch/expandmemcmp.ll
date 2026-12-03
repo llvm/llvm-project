@@ -501,12 +501,8 @@ define signext i32 @bcmp_size_16(ptr %s1, ptr %s2) nounwind {
 ; LA32-UAL-V-NEXT:    vld $vr0, $a0, 0
 ; LA32-UAL-V-NEXT:    vld $vr1, $a1, 0
 ; LA32-UAL-V-NEXT:    vxor.v $vr0, $vr0, $vr1
-; LA32-UAL-V-NEXT:    vbsrl.v $vr1, $vr0, 8
-; LA32-UAL-V-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA32-UAL-V-NEXT:    vbsrl.v $vr1, $vr0, 4
-; LA32-UAL-V-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA32-UAL-V-NEXT:    vpickve2gr.w $a0, $vr0, 0
-; LA32-UAL-V-NEXT:    sltu $a0, $zero, $a0
+; LA32-UAL-V-NEXT:    vsetnez.v $fcc0, $vr0
+; LA32-UAL-V-NEXT:    movcf2gr $a0, $fcc0
 ; LA32-UAL-V-NEXT:    ret
 ;
 ; LA64-UAL-V-LABEL: bcmp_size_16:
@@ -514,10 +510,8 @@ define signext i32 @bcmp_size_16(ptr %s1, ptr %s2) nounwind {
 ; LA64-UAL-V-NEXT:    vld $vr0, $a0, 0
 ; LA64-UAL-V-NEXT:    vld $vr1, $a1, 0
 ; LA64-UAL-V-NEXT:    vxor.v $vr0, $vr0, $vr1
-; LA64-UAL-V-NEXT:    vbsrl.v $vr1, $vr0, 8
-; LA64-UAL-V-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA64-UAL-V-NEXT:    vpickve2gr.d $a0, $vr0, 0
-; LA64-UAL-V-NEXT:    sltu $a0, $zero, $a0
+; LA64-UAL-V-NEXT:    vsetnez.v $fcc0, $vr0
+; LA64-UAL-V-NEXT:    movcf2gr $a0, $fcc0
 ; LA64-UAL-V-NEXT:    ret
 ;
 ; LA32-NUAL-LABEL: bcmp_size_16:
@@ -611,12 +605,8 @@ define signext i32 @bcmp_size_31(ptr %s1, ptr %s2) nounwind {
 ; LA32-UAL-V-NEXT:    vxor.v $vr1, $vr1, $vr2
 ; LA32-UAL-V-NEXT:    vxor.v $vr0, $vr0, $vr3
 ; LA32-UAL-V-NEXT:    vor.v $vr0, $vr0, $vr1
-; LA32-UAL-V-NEXT:    vbsrl.v $vr1, $vr0, 8
-; LA32-UAL-V-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA32-UAL-V-NEXT:    vbsrl.v $vr1, $vr0, 4
-; LA32-UAL-V-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA32-UAL-V-NEXT:    vpickve2gr.w $a0, $vr0, 0
-; LA32-UAL-V-NEXT:    sltu $a0, $zero, $a0
+; LA32-UAL-V-NEXT:    vsetnez.v $fcc0, $vr0
+; LA32-UAL-V-NEXT:    movcf2gr $a0, $fcc0
 ; LA32-UAL-V-NEXT:    ret
 ;
 ; LA64-UAL-V-LABEL: bcmp_size_31:
@@ -628,10 +618,8 @@ define signext i32 @bcmp_size_31(ptr %s1, ptr %s2) nounwind {
 ; LA64-UAL-V-NEXT:    vxor.v $vr1, $vr1, $vr2
 ; LA64-UAL-V-NEXT:    vxor.v $vr0, $vr0, $vr3
 ; LA64-UAL-V-NEXT:    vor.v $vr0, $vr0, $vr1
-; LA64-UAL-V-NEXT:    vbsrl.v $vr1, $vr0, 8
-; LA64-UAL-V-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA64-UAL-V-NEXT:    vpickve2gr.d $a0, $vr0, 0
-; LA64-UAL-V-NEXT:    sltu $a0, $zero, $a0
+; LA64-UAL-V-NEXT:    vsetnez.v $fcc0, $vr0
+; LA64-UAL-V-NEXT:    movcf2gr $a0, $fcc0
 ; LA64-UAL-V-NEXT:    ret
 ;
 ; LA32-NUAL-LABEL: bcmp_size_31:
@@ -725,12 +713,8 @@ define signext i32 @bcmp_size_32(ptr %s1, ptr %s2) nounwind {
 ; LA32-UAL-LSX-NEXT:    vxor.v $vr1, $vr1, $vr2
 ; LA32-UAL-LSX-NEXT:    vxor.v $vr0, $vr0, $vr3
 ; LA32-UAL-LSX-NEXT:    vor.v $vr0, $vr0, $vr1
-; LA32-UAL-LSX-NEXT:    vbsrl.v $vr1, $vr0, 8
-; LA32-UAL-LSX-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA32-UAL-LSX-NEXT:    vbsrl.v $vr1, $vr0, 4
-; LA32-UAL-LSX-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA32-UAL-LSX-NEXT:    vpickve2gr.w $a0, $vr0, 0
-; LA32-UAL-LSX-NEXT:    sltu $a0, $zero, $a0
+; LA32-UAL-LSX-NEXT:    vsetnez.v $fcc0, $vr0
+; LA32-UAL-LSX-NEXT:    movcf2gr $a0, $fcc0
 ; LA32-UAL-LSX-NEXT:    ret
 ;
 ; LA64-UAL-LSX-LABEL: bcmp_size_32:
@@ -742,10 +726,8 @@ define signext i32 @bcmp_size_32(ptr %s1, ptr %s2) nounwind {
 ; LA64-UAL-LSX-NEXT:    vxor.v $vr1, $vr1, $vr2
 ; LA64-UAL-LSX-NEXT:    vxor.v $vr0, $vr0, $vr3
 ; LA64-UAL-LSX-NEXT:    vor.v $vr0, $vr0, $vr1
-; LA64-UAL-LSX-NEXT:    vbsrl.v $vr1, $vr0, 8
-; LA64-UAL-LSX-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA64-UAL-LSX-NEXT:    vpickve2gr.d $a0, $vr0, 0
-; LA64-UAL-LSX-NEXT:    sltu $a0, $zero, $a0
+; LA64-UAL-LSX-NEXT:    vsetnez.v $fcc0, $vr0
+; LA64-UAL-LSX-NEXT:    movcf2gr $a0, $fcc0
 ; LA64-UAL-LSX-NEXT:    ret
 ;
 ; LA32-UAL-LASX-LABEL: bcmp_size_32:
@@ -753,14 +735,8 @@ define signext i32 @bcmp_size_32(ptr %s1, ptr %s2) nounwind {
 ; LA32-UAL-LASX-NEXT:    xvld $xr0, $a0, 0
 ; LA32-UAL-LASX-NEXT:    xvld $xr1, $a1, 0
 ; LA32-UAL-LASX-NEXT:    xvxor.v $xr0, $xr0, $xr1
-; LA32-UAL-LASX-NEXT:    xvpermi.q $xr1, $xr0, 1
-; LA32-UAL-LASX-NEXT:    vor.v $vr0, $vr0, $vr1
-; LA32-UAL-LASX-NEXT:    vbsrl.v $vr1, $vr0, 8
-; LA32-UAL-LASX-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA32-UAL-LASX-NEXT:    vbsrl.v $vr1, $vr0, 4
-; LA32-UAL-LASX-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA32-UAL-LASX-NEXT:    vpickve2gr.w $a0, $vr0, 0
-; LA32-UAL-LASX-NEXT:    sltu $a0, $zero, $a0
+; LA32-UAL-LASX-NEXT:    xvsetnez.v $fcc0, $xr0
+; LA32-UAL-LASX-NEXT:    movcf2gr $a0, $fcc0
 ; LA32-UAL-LASX-NEXT:    ret
 ;
 ; LA64-UAL-LASX-LABEL: bcmp_size_32:
@@ -768,12 +744,8 @@ define signext i32 @bcmp_size_32(ptr %s1, ptr %s2) nounwind {
 ; LA64-UAL-LASX-NEXT:    xvld $xr0, $a0, 0
 ; LA64-UAL-LASX-NEXT:    xvld $xr1, $a1, 0
 ; LA64-UAL-LASX-NEXT:    xvxor.v $xr0, $xr0, $xr1
-; LA64-UAL-LASX-NEXT:    xvpermi.q $xr1, $xr0, 1
-; LA64-UAL-LASX-NEXT:    vor.v $vr0, $vr0, $vr1
-; LA64-UAL-LASX-NEXT:    vbsrl.v $vr1, $vr0, 8
-; LA64-UAL-LASX-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA64-UAL-LASX-NEXT:    vpickve2gr.d $a0, $vr0, 0
-; LA64-UAL-LASX-NEXT:    sltu $a0, $zero, $a0
+; LA64-UAL-LASX-NEXT:    xvsetnez.v $fcc0, $xr0
+; LA64-UAL-LASX-NEXT:    movcf2gr $a0, $fcc0
 ; LA64-UAL-LASX-NEXT:    ret
 ;
 ; LA32-NUAL-LABEL: bcmp_size_32:
@@ -865,12 +837,8 @@ define signext i32 @bcmp_size_63(ptr %s1, ptr %s2) nounwind {
 ; LA32-UAL-LSX-NEXT:    vxor.v $vr0, $vr0, $vr1
 ; LA32-UAL-LSX-NEXT:    vor.v $vr0, $vr0, $vr3
 ; LA32-UAL-LSX-NEXT:    vor.v $vr0, $vr0, $vr2
-; LA32-UAL-LSX-NEXT:    vbsrl.v $vr1, $vr0, 8
-; LA32-UAL-LSX-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA32-UAL-LSX-NEXT:    vbsrl.v $vr1, $vr0, 4
-; LA32-UAL-LSX-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA32-UAL-LSX-NEXT:    vpickve2gr.w $a0, $vr0, 0
-; LA32-UAL-LSX-NEXT:    sltu $a0, $zero, $a0
+; LA32-UAL-LSX-NEXT:    vsetnez.v $fcc0, $vr0
+; LA32-UAL-LSX-NEXT:    movcf2gr $a0, $fcc0
 ; LA32-UAL-LSX-NEXT:    ret
 ;
 ; LA64-UAL-LSX-LABEL: bcmp_size_63:
@@ -890,10 +858,8 @@ define signext i32 @bcmp_size_63(ptr %s1, ptr %s2) nounwind {
 ; LA64-UAL-LSX-NEXT:    vxor.v $vr0, $vr0, $vr1
 ; LA64-UAL-LSX-NEXT:    vor.v $vr0, $vr0, $vr3
 ; LA64-UAL-LSX-NEXT:    vor.v $vr0, $vr0, $vr2
-; LA64-UAL-LSX-NEXT:    vbsrl.v $vr1, $vr0, 8
-; LA64-UAL-LSX-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA64-UAL-LSX-NEXT:    vpickve2gr.d $a0, $vr0, 0
-; LA64-UAL-LSX-NEXT:    sltu $a0, $zero, $a0
+; LA64-UAL-LSX-NEXT:    vsetnez.v $fcc0, $vr0
+; LA64-UAL-LSX-NEXT:    movcf2gr $a0, $fcc0
 ; LA64-UAL-LSX-NEXT:    ret
 ;
 ; LA32-UAL-LASX-LABEL: bcmp_size_63:
@@ -905,14 +871,8 @@ define signext i32 @bcmp_size_63(ptr %s1, ptr %s2) nounwind {
 ; LA32-UAL-LASX-NEXT:    xvxor.v $xr1, $xr1, $xr2
 ; LA32-UAL-LASX-NEXT:    xvxor.v $xr0, $xr0, $xr3
 ; LA32-UAL-LASX-NEXT:    xvor.v $xr0, $xr0, $xr1
-; LA32-UAL-LASX-NEXT:    xvpermi.q $xr1, $xr0, 1
-; LA32-UAL-LASX-NEXT:    vor.v $vr0, $vr0, $vr1
-; LA32-UAL-LASX-NEXT:    vbsrl.v $vr1, $vr0, 8
-; LA32-UAL-LASX-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA32-UAL-LASX-NEXT:    vbsrl.v $vr1, $vr0, 4
-; LA32-UAL-LASX-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA32-UAL-LASX-NEXT:    vpickve2gr.w $a0, $vr0, 0
-; LA32-UAL-LASX-NEXT:    sltu $a0, $zero, $a0
+; LA32-UAL-LASX-NEXT:    xvsetnez.v $fcc0, $xr0
+; LA32-UAL-LASX-NEXT:    movcf2gr $a0, $fcc0
 ; LA32-UAL-LASX-NEXT:    ret
 ;
 ; LA64-UAL-LASX-LABEL: bcmp_size_63:
@@ -924,12 +884,8 @@ define signext i32 @bcmp_size_63(ptr %s1, ptr %s2) nounwind {
 ; LA64-UAL-LASX-NEXT:    xvxor.v $xr1, $xr1, $xr2
 ; LA64-UAL-LASX-NEXT:    xvxor.v $xr0, $xr0, $xr3
 ; LA64-UAL-LASX-NEXT:    xvor.v $xr0, $xr0, $xr1
-; LA64-UAL-LASX-NEXT:    xvpermi.q $xr1, $xr0, 1
-; LA64-UAL-LASX-NEXT:    vor.v $vr0, $vr0, $vr1
-; LA64-UAL-LASX-NEXT:    vbsrl.v $vr1, $vr0, 8
-; LA64-UAL-LASX-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA64-UAL-LASX-NEXT:    vpickve2gr.d $a0, $vr0, 0
-; LA64-UAL-LASX-NEXT:    sltu $a0, $zero, $a0
+; LA64-UAL-LASX-NEXT:    xvsetnez.v $fcc0, $xr0
+; LA64-UAL-LASX-NEXT:    movcf2gr $a0, $fcc0
 ; LA64-UAL-LASX-NEXT:    ret
 ;
 ; LA32-NUAL-LABEL: bcmp_size_63:
@@ -1021,12 +977,8 @@ define signext i32 @bcmp_size_64(ptr %s1, ptr %s2) nounwind {
 ; LA32-UAL-LSX-NEXT:    vxor.v $vr0, $vr0, $vr1
 ; LA32-UAL-LSX-NEXT:    vor.v $vr0, $vr0, $vr3
 ; LA32-UAL-LSX-NEXT:    vor.v $vr0, $vr0, $vr2
-; LA32-UAL-LSX-NEXT:    vbsrl.v $vr1, $vr0, 8
-; LA32-UAL-LSX-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA32-UAL-LSX-NEXT:    vbsrl.v $vr1, $vr0, 4
-; LA32-UAL-LSX-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA32-UAL-LSX-NEXT:    vpickve2gr.w $a0, $vr0, 0
-; LA32-UAL-LSX-NEXT:    sltu $a0, $zero, $a0
+; LA32-UAL-LSX-NEXT:    vsetnez.v $fcc0, $vr0
+; LA32-UAL-LSX-NEXT:    movcf2gr $a0, $fcc0
 ; LA32-UAL-LSX-NEXT:    ret
 ;
 ; LA64-UAL-LSX-LABEL: bcmp_size_64:
@@ -1046,10 +998,8 @@ define signext i32 @bcmp_size_64(ptr %s1, ptr %s2) nounwind {
 ; LA64-UAL-LSX-NEXT:    vxor.v $vr0, $vr0, $vr1
 ; LA64-UAL-LSX-NEXT:    vor.v $vr0, $vr0, $vr3
 ; LA64-UAL-LSX-NEXT:    vor.v $vr0, $vr0, $vr2
-; LA64-UAL-LSX-NEXT:    vbsrl.v $vr1, $vr0, 8
-; LA64-UAL-LSX-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA64-UAL-LSX-NEXT:    vpickve2gr.d $a0, $vr0, 0
-; LA64-UAL-LSX-NEXT:    sltu $a0, $zero, $a0
+; LA64-UAL-LSX-NEXT:    vsetnez.v $fcc0, $vr0
+; LA64-UAL-LSX-NEXT:    movcf2gr $a0, $fcc0
 ; LA64-UAL-LSX-NEXT:    ret
 ;
 ; LA32-UAL-LASX-LABEL: bcmp_size_64:
@@ -1061,14 +1011,8 @@ define signext i32 @bcmp_size_64(ptr %s1, ptr %s2) nounwind {
 ; LA32-UAL-LASX-NEXT:    xvxor.v $xr1, $xr1, $xr2
 ; LA32-UAL-LASX-NEXT:    xvxor.v $xr0, $xr0, $xr3
 ; LA32-UAL-LASX-NEXT:    xvor.v $xr0, $xr0, $xr1
-; LA32-UAL-LASX-NEXT:    xvpermi.q $xr1, $xr0, 1
-; LA32-UAL-LASX-NEXT:    vor.v $vr0, $vr0, $vr1
-; LA32-UAL-LASX-NEXT:    vbsrl.v $vr1, $vr0, 8
-; LA32-UAL-LASX-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA32-UAL-LASX-NEXT:    vbsrl.v $vr1, $vr0, 4
-; LA32-UAL-LASX-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA32-UAL-LASX-NEXT:    vpickve2gr.w $a0, $vr0, 0
-; LA32-UAL-LASX-NEXT:    sltu $a0, $zero, $a0
+; LA32-UAL-LASX-NEXT:    xvsetnez.v $fcc0, $xr0
+; LA32-UAL-LASX-NEXT:    movcf2gr $a0, $fcc0
 ; LA32-UAL-LASX-NEXT:    ret
 ;
 ; LA64-UAL-LASX-LABEL: bcmp_size_64:
@@ -1080,12 +1024,8 @@ define signext i32 @bcmp_size_64(ptr %s1, ptr %s2) nounwind {
 ; LA64-UAL-LASX-NEXT:    xvxor.v $xr1, $xr1, $xr2
 ; LA64-UAL-LASX-NEXT:    xvxor.v $xr0, $xr0, $xr3
 ; LA64-UAL-LASX-NEXT:    xvor.v $xr0, $xr0, $xr1
-; LA64-UAL-LASX-NEXT:    xvpermi.q $xr1, $xr0, 1
-; LA64-UAL-LASX-NEXT:    vor.v $vr0, $vr0, $vr1
-; LA64-UAL-LASX-NEXT:    vbsrl.v $vr1, $vr0, 8
-; LA64-UAL-LASX-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA64-UAL-LASX-NEXT:    vpickve2gr.d $a0, $vr0, 0
-; LA64-UAL-LASX-NEXT:    sltu $a0, $zero, $a0
+; LA64-UAL-LASX-NEXT:    xvsetnez.v $fcc0, $xr0
+; LA64-UAL-LASX-NEXT:    movcf2gr $a0, $fcc0
 ; LA64-UAL-LASX-NEXT:    ret
 ;
 ; LA32-NUAL-LABEL: bcmp_size_64:
@@ -1168,12 +1108,8 @@ define signext i32 @bcmp_size_127(ptr %s1, ptr %s2) nounwind {
 ; LA32-UAL-LSX-NEXT:    vor.v $vr0, $vr0, $vr2
 ; LA32-UAL-LSX-NEXT:    vor.v $vr0, $vr0, $vr4
 ; LA32-UAL-LSX-NEXT:    vor.v $vr0, $vr0, $vr8
-; LA32-UAL-LSX-NEXT:    vbsrl.v $vr1, $vr0, 8
-; LA32-UAL-LSX-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA32-UAL-LSX-NEXT:    vbsrl.v $vr1, $vr0, 4
-; LA32-UAL-LSX-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA32-UAL-LSX-NEXT:    vpickve2gr.w $a0, $vr0, 0
-; LA32-UAL-LSX-NEXT:    sltu $a0, $zero, $a0
+; LA32-UAL-LSX-NEXT:    vsetnez.v $fcc0, $vr0
+; LA32-UAL-LSX-NEXT:    movcf2gr $a0, $fcc0
 ; LA32-UAL-LSX-NEXT:    ret
 ;
 ; LA64-UAL-LSX-LABEL: bcmp_size_127:
@@ -1209,10 +1145,8 @@ define signext i32 @bcmp_size_127(ptr %s1, ptr %s2) nounwind {
 ; LA64-UAL-LSX-NEXT:    vor.v $vr0, $vr0, $vr2
 ; LA64-UAL-LSX-NEXT:    vor.v $vr0, $vr0, $vr4
 ; LA64-UAL-LSX-NEXT:    vor.v $vr0, $vr0, $vr8
-; LA64-UAL-LSX-NEXT:    vbsrl.v $vr1, $vr0, 8
-; LA64-UAL-LSX-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA64-UAL-LSX-NEXT:    vpickve2gr.d $a0, $vr0, 0
-; LA64-UAL-LSX-NEXT:    sltu $a0, $zero, $a0
+; LA64-UAL-LSX-NEXT:    vsetnez.v $fcc0, $vr0
+; LA64-UAL-LSX-NEXT:    movcf2gr $a0, $fcc0
 ; LA64-UAL-LSX-NEXT:    ret
 ;
 ; LA32-UAL-LASX-LABEL: bcmp_size_127:
@@ -1232,14 +1166,8 @@ define signext i32 @bcmp_size_127(ptr %s1, ptr %s2) nounwind {
 ; LA32-UAL-LASX-NEXT:    xvxor.v $xr0, $xr0, $xr1
 ; LA32-UAL-LASX-NEXT:    xvor.v $xr0, $xr0, $xr3
 ; LA32-UAL-LASX-NEXT:    xvor.v $xr0, $xr0, $xr2
-; LA32-UAL-LASX-NEXT:    xvpermi.q $xr1, $xr0, 1
-; LA32-UAL-LASX-NEXT:    vor.v $vr0, $vr0, $vr1
-; LA32-UAL-LASX-NEXT:    vbsrl.v $vr1, $vr0, 8
-; LA32-UAL-LASX-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA32-UAL-LASX-NEXT:    vbsrl.v $vr1, $vr0, 4
-; LA32-UAL-LASX-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA32-UAL-LASX-NEXT:    vpickve2gr.w $a0, $vr0, 0
-; LA32-UAL-LASX-NEXT:    sltu $a0, $zero, $a0
+; LA32-UAL-LASX-NEXT:    xvsetnez.v $fcc0, $xr0
+; LA32-UAL-LASX-NEXT:    movcf2gr $a0, $fcc0
 ; LA32-UAL-LASX-NEXT:    ret
 ;
 ; LA64-UAL-LASX-LABEL: bcmp_size_127:
@@ -1259,12 +1187,8 @@ define signext i32 @bcmp_size_127(ptr %s1, ptr %s2) nounwind {
 ; LA64-UAL-LASX-NEXT:    xvxor.v $xr0, $xr0, $xr1
 ; LA64-UAL-LASX-NEXT:    xvor.v $xr0, $xr0, $xr3
 ; LA64-UAL-LASX-NEXT:    xvor.v $xr0, $xr0, $xr2
-; LA64-UAL-LASX-NEXT:    xvpermi.q $xr1, $xr0, 1
-; LA64-UAL-LASX-NEXT:    vor.v $vr0, $vr0, $vr1
-; LA64-UAL-LASX-NEXT:    vbsrl.v $vr1, $vr0, 8
-; LA64-UAL-LASX-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA64-UAL-LASX-NEXT:    vpickve2gr.d $a0, $vr0, 0
-; LA64-UAL-LASX-NEXT:    sltu $a0, $zero, $a0
+; LA64-UAL-LASX-NEXT:    xvsetnez.v $fcc0, $xr0
+; LA64-UAL-LASX-NEXT:    movcf2gr $a0, $fcc0
 ; LA64-UAL-LASX-NEXT:    ret
 ;
 ; LA32-NUAL-LABEL: bcmp_size_127:
@@ -1347,12 +1271,8 @@ define signext i32 @bcmp_size_128(ptr %s1, ptr %s2) nounwind {
 ; LA32-UAL-LSX-NEXT:    vor.v $vr0, $vr0, $vr2
 ; LA32-UAL-LSX-NEXT:    vor.v $vr0, $vr0, $vr4
 ; LA32-UAL-LSX-NEXT:    vor.v $vr0, $vr0, $vr8
-; LA32-UAL-LSX-NEXT:    vbsrl.v $vr1, $vr0, 8
-; LA32-UAL-LSX-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA32-UAL-LSX-NEXT:    vbsrl.v $vr1, $vr0, 4
-; LA32-UAL-LSX-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA32-UAL-LSX-NEXT:    vpickve2gr.w $a0, $vr0, 0
-; LA32-UAL-LSX-NEXT:    sltu $a0, $zero, $a0
+; LA32-UAL-LSX-NEXT:    vsetnez.v $fcc0, $vr0
+; LA32-UAL-LSX-NEXT:    movcf2gr $a0, $fcc0
 ; LA32-UAL-LSX-NEXT:    ret
 ;
 ; LA64-UAL-LSX-LABEL: bcmp_size_128:
@@ -1388,10 +1308,8 @@ define signext i32 @bcmp_size_128(ptr %s1, ptr %s2) nounwind {
 ; LA64-UAL-LSX-NEXT:    vor.v $vr0, $vr0, $vr2
 ; LA64-UAL-LSX-NEXT:    vor.v $vr0, $vr0, $vr4
 ; LA64-UAL-LSX-NEXT:    vor.v $vr0, $vr0, $vr8
-; LA64-UAL-LSX-NEXT:    vbsrl.v $vr1, $vr0, 8
-; LA64-UAL-LSX-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA64-UAL-LSX-NEXT:    vpickve2gr.d $a0, $vr0, 0
-; LA64-UAL-LSX-NEXT:    sltu $a0, $zero, $a0
+; LA64-UAL-LSX-NEXT:    vsetnez.v $fcc0, $vr0
+; LA64-UAL-LSX-NEXT:    movcf2gr $a0, $fcc0
 ; LA64-UAL-LSX-NEXT:    ret
 ;
 ; LA32-UAL-LASX-LABEL: bcmp_size_128:
@@ -1411,14 +1329,8 @@ define signext i32 @bcmp_size_128(ptr %s1, ptr %s2) nounwind {
 ; LA32-UAL-LASX-NEXT:    xvxor.v $xr0, $xr0, $xr1
 ; LA32-UAL-LASX-NEXT:    xvor.v $xr0, $xr0, $xr3
 ; LA32-UAL-LASX-NEXT:    xvor.v $xr0, $xr0, $xr2
-; LA32-UAL-LASX-NEXT:    xvpermi.q $xr1, $xr0, 1
-; LA32-UAL-LASX-NEXT:    vor.v $vr0, $vr0, $vr1
-; LA32-UAL-LASX-NEXT:    vbsrl.v $vr1, $vr0, 8
-; LA32-UAL-LASX-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA32-UAL-LASX-NEXT:    vbsrl.v $vr1, $vr0, 4
-; LA32-UAL-LASX-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA32-UAL-LASX-NEXT:    vpickve2gr.w $a0, $vr0, 0
-; LA32-UAL-LASX-NEXT:    sltu $a0, $zero, $a0
+; LA32-UAL-LASX-NEXT:    xvsetnez.v $fcc0, $xr0
+; LA32-UAL-LASX-NEXT:    movcf2gr $a0, $fcc0
 ; LA32-UAL-LASX-NEXT:    ret
 ;
 ; LA64-UAL-LASX-LABEL: bcmp_size_128:
@@ -1438,12 +1350,8 @@ define signext i32 @bcmp_size_128(ptr %s1, ptr %s2) nounwind {
 ; LA64-UAL-LASX-NEXT:    xvxor.v $xr0, $xr0, $xr1
 ; LA64-UAL-LASX-NEXT:    xvor.v $xr0, $xr0, $xr3
 ; LA64-UAL-LASX-NEXT:    xvor.v $xr0, $xr0, $xr2
-; LA64-UAL-LASX-NEXT:    xvpermi.q $xr1, $xr0, 1
-; LA64-UAL-LASX-NEXT:    vor.v $vr0, $vr0, $vr1
-; LA64-UAL-LASX-NEXT:    vbsrl.v $vr1, $vr0, 8
-; LA64-UAL-LASX-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA64-UAL-LASX-NEXT:    vpickve2gr.d $a0, $vr0, 0
-; LA64-UAL-LASX-NEXT:    sltu $a0, $zero, $a0
+; LA64-UAL-LASX-NEXT:    xvsetnez.v $fcc0, $xr0
+; LA64-UAL-LASX-NEXT:    movcf2gr $a0, $fcc0
 ; LA64-UAL-LASX-NEXT:    ret
 ;
 ; LA32-NUAL-LABEL: bcmp_size_128:
@@ -1533,12 +1441,8 @@ define i1 @bcmp_eq_zero(ptr %s1, ptr %s2) nounwind {
 ; LA32-UAL-V-NEXT:    vld $vr0, $a0, 0
 ; LA32-UAL-V-NEXT:    vld $vr1, $a1, 0
 ; LA32-UAL-V-NEXT:    vxor.v $vr0, $vr0, $vr1
-; LA32-UAL-V-NEXT:    vbsrl.v $vr1, $vr0, 8
-; LA32-UAL-V-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA32-UAL-V-NEXT:    vbsrl.v $vr1, $vr0, 4
-; LA32-UAL-V-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA32-UAL-V-NEXT:    vpickve2gr.w $a0, $vr0, 0
-; LA32-UAL-V-NEXT:    sltui $a0, $a0, 1
+; LA32-UAL-V-NEXT:    vseteqz.v $fcc0, $vr0
+; LA32-UAL-V-NEXT:    movcf2gr $a0, $fcc0
 ; LA32-UAL-V-NEXT:    ret
 ;
 ; LA64-UAL-V-LABEL: bcmp_eq_zero:
@@ -1546,10 +1450,8 @@ define i1 @bcmp_eq_zero(ptr %s1, ptr %s2) nounwind {
 ; LA64-UAL-V-NEXT:    vld $vr0, $a0, 0
 ; LA64-UAL-V-NEXT:    vld $vr1, $a1, 0
 ; LA64-UAL-V-NEXT:    vxor.v $vr0, $vr0, $vr1
-; LA64-UAL-V-NEXT:    vbsrl.v $vr1, $vr0, 8
-; LA64-UAL-V-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA64-UAL-V-NEXT:    vpickve2gr.d $a0, $vr0, 0
-; LA64-UAL-V-NEXT:    sltui $a0, $a0, 1
+; LA64-UAL-V-NEXT:    vseteqz.v $fcc0, $vr0
+; LA64-UAL-V-NEXT:    movcf2gr $a0, $fcc0
 ; LA64-UAL-V-NEXT:    ret
 ;
 ; LA32-NUAL-LABEL: bcmp_eq_zero:
@@ -4609,12 +4511,8 @@ define i1 @memcmp_eq_zero(ptr %s1, ptr %s2) nounwind {
 ; LA32-UAL-V-NEXT:    vld $vr0, $a0, 0
 ; LA32-UAL-V-NEXT:    vld $vr1, $a1, 0
 ; LA32-UAL-V-NEXT:    vxor.v $vr0, $vr0, $vr1
-; LA32-UAL-V-NEXT:    vbsrl.v $vr1, $vr0, 8
-; LA32-UAL-V-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA32-UAL-V-NEXT:    vbsrl.v $vr1, $vr0, 4
-; LA32-UAL-V-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA32-UAL-V-NEXT:    vpickve2gr.w $a0, $vr0, 0
-; LA32-UAL-V-NEXT:    sltui $a0, $a0, 1
+; LA32-UAL-V-NEXT:    vseteqz.v $fcc0, $vr0
+; LA32-UAL-V-NEXT:    movcf2gr $a0, $fcc0
 ; LA32-UAL-V-NEXT:    ret
 ;
 ; LA64-UAL-V-LABEL: memcmp_eq_zero:
@@ -4622,10 +4520,8 @@ define i1 @memcmp_eq_zero(ptr %s1, ptr %s2) nounwind {
 ; LA64-UAL-V-NEXT:    vld $vr0, $a0, 0
 ; LA64-UAL-V-NEXT:    vld $vr1, $a1, 0
 ; LA64-UAL-V-NEXT:    vxor.v $vr0, $vr0, $vr1
-; LA64-UAL-V-NEXT:    vbsrl.v $vr1, $vr0, 8
-; LA64-UAL-V-NEXT:    vor.v $vr0, $vr1, $vr0
-; LA64-UAL-V-NEXT:    vpickve2gr.d $a0, $vr0, 0
-; LA64-UAL-V-NEXT:    sltui $a0, $a0, 1
+; LA64-UAL-V-NEXT:    vseteqz.v $fcc0, $vr0
+; LA64-UAL-V-NEXT:    movcf2gr $a0, $fcc0
 ; LA64-UAL-V-NEXT:    ret
 ;
 ; LA32-NUAL-LABEL: memcmp_eq_zero:

@@ -8095,17 +8095,15 @@ combineVectorSizedSetCCEquality(EVT VT, SDValue X, SDValue Y, ISD::CondCode CC,
   auto IsVectorBitCastCheap = [](SDValue X) {
     X = peekThroughBitcasts(X);
     return isa<ConstantSDNode>(X) || X.getValueType().isVector() ||
-           X.getOpcode() == ISD::LOAD;
+           ISD::isNormalLoad(X.getNode());
   };
 
   if ((!IsVectorBitCastCheap(X) || !IsVectorBitCastCheap(Y)) &&
       !IsOrXorXorTreeCCZero)
     return SDValue();
 
-  // Treat as v2i64/v4i64 on LA64 and v4i32/v8i32 on LA32.
-  unsigned VecSize = OpSize / (Subtarget.is64Bit() ? 64 : 32);
-  EVT VecVT =
-      MVT::getVectorVT(Subtarget.is64Bit() ? MVT::i64 : MVT::i32, VecSize);
+  // Treat as v16i8 or v32i8.
+  EVT VecVT = MVT::getVectorVT(MVT::i8, OpSize / 8);
 
   SDValue Cmp;
   if (IsOrXorXorTreeCCZero) {
@@ -8116,8 +8114,10 @@ combineVectorSizedSetCCEquality(EVT VT, SDValue X, SDValue Y, ISD::CondCode CC,
     Cmp = DAG.getNode(ISD::XOR, DL, VecVT, VecX, VecY);
   }
 
-  return DAG.getSetCC(DL, VT, DAG.getNode(ISD::VECREDUCE_OR, DL, GRLenVT, Cmp),
-                      DAG.getConstant(0, DL, GRLenVT), CC);
+  SDValue Res = DAG.getNode(CC == ISD::SETNE ? LoongArchISD::VANYNONZERO
+                                             : LoongArchISD::VALLZERO,
+                            DL, GRLenVT, Cmp);
+  return DAG.getZExtOrTrunc(Res, DL, VT);
 }
 
 static SDValue performSETCCCombine(SDNode *N, SelectionDAG &DAG,
@@ -8130,8 +8130,7 @@ static SDValue performSETCCCombine(SDNode *N, SelectionDAG &DAG,
   ISD::CondCode CC = N->getOperandCondCode(2);
 
   if (N->getValueType(0) == Subtarget.getGRLenVT())
-    if (SDValue V = foldVMskZeroTest(N->getOperand(0), N->getOperand(1), CC,
-                                     SDLoc(N), DAG, Subtarget))
+    if (SDValue V = foldVMskZeroTest(N0, N1, CC, DL, DAG, Subtarget))
       return V;
 
   if (SDValue V = combineTruncZExtAndSetcc(N, DAG, VT, CC, DL))
