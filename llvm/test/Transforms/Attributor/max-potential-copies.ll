@@ -2,36 +2,55 @@
 ; RUN: opt -S -passes=attributor < %s | FileCheck %s --check-prefix=DEFAULT
 ; RUN: opt -S -passes=attributor -attributor-max-potential-copies-to-follow=1 < %s | FileCheck %s --check-prefix=LIMIT
 
-; The uses of a value stored in @g are only followed through the loads of @g
-; if there are not too many of them.
+; The uses of a value stored to memory are followed through the loads that may
+; read it back, but only if there are no more of them than the limit.
 
-@g = internal global ptr null
-
-define void @store_arg(ptr %p, ptr %out) {
-; DEFAULT-LABEL: define void @store_arg(
-; DEFAULT-SAME: ptr nofree readonly captures(none) [[P:%.*]], ptr nofree noundef nonnull writeonly align 4 captures(none) dereferenceable(4) [[OUT:%.*]]) #[[ATTR0:[0-9]+]] {
-; DEFAULT-NEXT:    store ptr [[P]], ptr @g, align 8
-; DEFAULT-NEXT:    [[VA:%.*]] = load i32, ptr [[P]], align 4
-; DEFAULT-NEXT:    [[VB:%.*]] = load i32, ptr [[P]], align 4
-; DEFAULT-NEXT:    [[SUM:%.*]] = add i32 [[VA]], [[VB]]
-; DEFAULT-NEXT:    store i32 [[SUM]], ptr [[OUT]], align 4
+; One copy is followed even with a limit of 1.
+define void @one_copy(ptr %p) {
+; DEFAULT-LABEL: define void @one_copy(
+; DEFAULT-SAME: ptr nofree writeonly captures(none) [[P:%.*]]) #[[ATTR0:[0-9]+]] {
+; DEFAULT-NEXT:    [[SLOT:%.*]] = alloca ptr, align 8
+; DEFAULT-NEXT:    store ptr [[P]], ptr [[SLOT]], align 8
+; DEFAULT-NEXT:    store i32 0, ptr [[P]], align 4
 ; DEFAULT-NEXT:    ret void
 ;
-; LIMIT-LABEL: define void @store_arg(
-; LIMIT-SAME: ptr nofree [[P:%.*]], ptr nofree noundef nonnull writeonly align 4 captures(none) dereferenceable(4) [[OUT:%.*]]) #[[ATTR0:[0-9]+]] {
-; LIMIT-NEXT:    store ptr [[P]], ptr @g, align 8
-; LIMIT-NEXT:    [[VA:%.*]] = load i32, ptr [[P]], align 4
-; LIMIT-NEXT:    [[VB:%.*]] = load i32, ptr [[P]], align 4
-; LIMIT-NEXT:    [[SUM:%.*]] = add i32 [[VA]], [[VB]]
-; LIMIT-NEXT:    store i32 [[SUM]], ptr [[OUT]], align 4
+; LIMIT-LABEL: define void @one_copy(
+; LIMIT-SAME: ptr nofree writeonly captures(none) [[P:%.*]]) #[[ATTR0:[0-9]+]] {
+; LIMIT-NEXT:    [[SLOT:%.*]] = alloca ptr, align 8
+; LIMIT-NEXT:    store ptr [[P]], ptr [[SLOT]], align 8
+; LIMIT-NEXT:    store i32 0, ptr [[P]], align 4
 ; LIMIT-NEXT:    ret void
 ;
-  store ptr %p, ptr @g
-  %a = load ptr, ptr @g
-  %va = load i32, ptr %a
-  %b = load ptr, ptr @g
-  %vb = load i32, ptr %b
-  %sum = add i32 %va, %vb
-  store i32 %sum, ptr %out
+  %slot = alloca ptr
+  store ptr %p, ptr %slot
+  %a = load ptr, ptr %slot
+  store i32 0, ptr %a
+  ret void
+}
+
+; Two copies exceed a limit of 1, so %p may be captured.
+define void @two_copies(ptr %p) {
+; DEFAULT-LABEL: define void @two_copies(
+; DEFAULT-SAME: ptr nofree writeonly captures(none) [[P:%.*]]) #[[ATTR0]] {
+; DEFAULT-NEXT:    [[SLOT:%.*]] = alloca ptr, align 8
+; DEFAULT-NEXT:    store ptr [[P]], ptr [[SLOT]], align 8
+; DEFAULT-NEXT:    store i32 0, ptr [[P]], align 4
+; DEFAULT-NEXT:    store i32 1, ptr [[P]], align 4
+; DEFAULT-NEXT:    ret void
+;
+; LIMIT-LABEL: define void @two_copies(
+; LIMIT-SAME: ptr nofree [[P:%.*]]) #[[ATTR0]] {
+; LIMIT-NEXT:    [[SLOT:%.*]] = alloca ptr, align 8
+; LIMIT-NEXT:    store ptr [[P]], ptr [[SLOT]], align 8
+; LIMIT-NEXT:    store i32 0, ptr [[P]], align 4
+; LIMIT-NEXT:    store i32 1, ptr [[P]], align 4
+; LIMIT-NEXT:    ret void
+;
+  %slot = alloca ptr
+  store ptr %p, ptr %slot
+  %a = load ptr, ptr %slot
+  store i32 0, ptr %a
+  %b = load ptr, ptr %slot
+  store i32 1, ptr %b
   ret void
 }
