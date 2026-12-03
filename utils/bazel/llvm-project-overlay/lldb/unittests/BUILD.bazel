@@ -656,6 +656,7 @@ cc_test(
         "//lldb/source/Plugins:PluginPlatformLinux",
         "//lldb/source/Plugins:PluginPlatformMacOSX",
         "//lldb/source/Plugins:PluginPlatformNetBSD",
+        "//lldb/source/Plugins:PluginPlatformOpenBSD",
         "//lldb/source/Plugins:PluginPlatformPOSIX",
         "//lldb/source/Plugins:PluginPlatformWasm",
         "//lldb/source/Plugins:PluginTypeSystemClang",
