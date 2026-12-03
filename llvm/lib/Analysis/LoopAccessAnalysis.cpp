@@ -739,10 +739,13 @@ void RuntimePointerChecking::groupChecks() {
     DepAliasPartitions[{P.DependencySetId, P.AliasSetId}].push_back(I);
   }
 
-  // Return the non-constant operand of an AddExpr, or S itself failing that.
-  auto StripConstant = [](const SCEV *S) {
-    const SCEV *R;
-    return match(S, m_scev_Add(m_SCEVConstant(), m_SCEV(R))) ? R : S;
+  // Return S without the constant operand of an AddExpr, if any.
+  auto StripConstant = [this](const SCEV *S) {
+    const auto *Add = dyn_cast<SCEVAddExpr>(S);
+    // SCEV add operands are sorted with the constant operand first.
+    if (!Add || !isa<SCEVConstant>(Add->getOperand(0)))
+      return S;
+    return SE->getMinusSCEV(S, Add->getOperand(0));
   };
 
   // Go through all dependency buckets, get the "pointer check groups"
