@@ -320,15 +320,31 @@ INTERCEPTOR(void, malloc_stats, void) {
 #define MSAN_MAYBE_INTERCEPT_MALLOC_STATS
 #endif
 
-INTERCEPTOR(char *, strcpy, char *dest, const char *src) {
+INTERCEPTOR(char*, strcpy, char* dest, const char* src) {
   ENSURE_MSAN_INITED();
   GET_STORE_STACK_TRACE;
   SIZE_T n = internal_strlen(src);
   CHECK_UNPOISONED_STRING(src + n, 0);
-  char *res = REAL(strcpy)(dest, src);
+  char* res = REAL(strcpy)(dest, src);
   CopyShadowAndOrigin(dest, src, n + 1, &stack);
   return res;
 }
+
+#if SANITIZER_INTERCEPT___STRCPY_CHK
+INTERCEPTOR(char*, __strcpy_chk, char* dest, const char* src,
+            SIZE_T dest_size) {
+  ENSURE_MSAN_INITED();
+  GET_STORE_STACK_TRACE;
+  SIZE_T n = internal_strlen(src);
+  CHECK_UNPOISONED_STRING(src + n, 0);
+  char* res = REAL(__strcpy_chk)(dest, src, dest_size);
+  CopyShadowAndOrigin(dest, src, n + 1, &stack);
+  return res;
+}
+#  define MSAN_MAYBE_INTERCEPT___STRCPY_CHK INTERCEPT_FUNCTION(__strcpy_chk)
+#else
+#  define MSAN_MAYBE_INTERCEPT___STRCPY_CHK
+#endif
 
 INTERCEPTOR(char *, strncpy, char *dest, const char *src, SIZE_T n) {
   ENSURE_MSAN_INITED();
@@ -1830,6 +1846,7 @@ void InitializeInterceptors() {
   MSAN_MAYBE_INTERCEPT_WMEMPCPY;
   INTERCEPT_FUNCTION(wmemmove);
   INTERCEPT_FUNCTION(strcpy);
+  MSAN_MAYBE_INTERCEPT___STRCPY_CHK;
   MSAN_MAYBE_INTERCEPT_STPCPY;
   MSAN_MAYBE_INTERCEPT_STPNCPY;
   INTERCEPT_FUNCTION(strdup);
