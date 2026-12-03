@@ -18,9 +18,6 @@ target triple = "aarch64-unknown-none-elf"
 ; These test have a manual check-not section after the auto-generated part to
 ; make sure that we have no more loads than what we expect in the vector body.
 
-; FIXME: Non-SVE A320 interleaving choice here is wrong, as the schedling model
-; doesn't have latencies for scalar floating-point loads.
-
 define void @i16_add1(ptr noalias readonly %src, ptr noalias writeonly %dst, i16 %argval) {
 ; CHECK-LATENCY1-LABEL: define void @i16_add1(
 ; CHECK-LATENCY1-SAME: ptr noalias readonly [[SRC:%.*]], ptr noalias writeonly [[DST:%.*]], i16 [[ARGVAL:%.*]]) {

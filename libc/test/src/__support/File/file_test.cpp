@@ -1,14 +1,21 @@
-//===-- Unittests for platform independent file class ---------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Unittests for platform independent file class.
+///
+//===----------------------------------------------------------------------===//
 
+#include "hdr/errno_macros.h"
 #include "hdr/types/size_t.h"
 #include "hdr/wchar_macros.h"
 #include "src/__support/CPP/new.h"
+#include "src/__support/CPP/scope.h"
 #include "src/__support/File/file.h"
 #include "src/__support/File/file_mode.h"
 #include "src/__support/alloc-checker.h"
@@ -1006,4 +1013,164 @@ TEST(LlvmLibcFileTest, RecursiveFileLock) {
   f->unlock();
 
   ASSERT_EQ(f->close(), 0);
+}
+
+TEST(LlvmLibcFileTest, CloseUnlinksAndCleansUpOnFlushFailure) {
+  struct FailingWriteFile : public File {
+    int write_err;
+    size_t partial_written;
+    int close_ret;
+    size_t *close_calls;
+    bool *unlinked_before_close;
+
+    static FileIOResult fail_write(File *f, const void *, size_t) {
+      auto *ff = static_cast<FailingWriteFile *>(f);
+      return {ff->partial_written, ff->write_err};
+    }
+    static FileIOResult noop_read(File *, void *, size_t) { return 0; }
+    static ErrorOr<off_t> noop_seek(File *, off_t, int) { return 0; }
+    static int track_close(File *f) {
+      auto *ff = static_cast<FailingWriteFile *>(f);
+      *ff->unlinked_before_close = (File::get_first_file() == nullptr);
+      ++(*ff->close_calls);
+      int ret = ff->close_ret;
+      delete ff;
+      return ret;
+    }
+
+    FailingWriteFile(uint8_t *buf, size_t size, bool owned, int err_code,
+                     size_t partial, int close_err, size_t *closes,
+                     bool *unlinked)
+        : File(&fail_write, &noop_read, &noop_seek, &track_close, buf, size,
+               _IOFBF, owned, FileMode("w")),
+          write_err(err_code), partial_written(partial), close_ret(close_err),
+          close_calls(closes), unlinked_before_close(unlinked) {}
+  };
+
+  auto run_case = [](uint8_t *buf, size_t size, bool owned, int write_err,
+                     size_t partial, int close_err, int expected_err) {
+    LIBC_NAMESPACE::cpp::scope_exit free_buf([&] {
+      if (owned)
+        delete[] buf;
+    });
+    size_t closes = 0;
+    bool unlinked = false;
+    LIBC_NAMESPACE::AllocChecker ac;
+    auto *f = new (ac) FailingWriteFile(buf, size, owned, write_err, partial,
+                                        close_err, &closes, &unlinked);
+    ASSERT_NE(f, nullptr);
+    LIBC_NAMESPACE::cpp::scope_exit cleanup_file([&] {
+      File::remove_file(f);
+      delete f;
+    });
+    File::add_file(f);
+    ASSERT_EQ(File::get_first_file(), static_cast<File *>(f));
+
+    ASSERT_EQ(f->write("abcd", 4).value, size_t(4));
+    free_buf.release();
+    cleanup_file.release();
+    EXPECT_EQ(f->close(), expected_err);
+    EXPECT_EQ(closes, size_t(1));
+    EXPECT_TRUE(unlinked);
+    EXPECT_EQ(File::get_first_file(), nullptr);
+  };
+
+  uint8_t buf[16];
+  // Use an error distinct from the EIO fallback to verify buf_result.error is
+  // preserved, and verify unlink happens before platform_close runs.
+  run_case(buf, sizeof(buf), /*owned=*/false, ENOSPC, 0, 0, ENOSPC);
+  // Short write with error == 0 must also fail close() with EIO rather than 0.
+  run_case(buf, sizeof(buf), /*owned=*/false, 0, 2, 0, EIO);
+  // When both flush and platform_close fail, flush_err takes precedence.
+  run_case(buf, sizeof(buf), /*owned=*/false, ENOSPC, 0, EBADF, ENOSPC);
+  // When flush succeeds and platform_close fails, close_err is returned.
+  run_case(buf, sizeof(buf), /*owned=*/false, 0, 4, EBADF, EBADF);
+
+  // Owned heap buffer must also be freed via delete[] when flush fails.
+  LIBC_NAMESPACE::AllocChecker ac;
+  uint8_t *heap_buf = new (ac) uint8_t[16];
+  ASSERT_TRUE(static_cast<bool>(ac));
+  run_case(heap_buf, 16, /*owned=*/true, ENOSPC, 0, 0, ENOSPC);
+}
+
+TEST(LlvmLibcFileTest, CloseNonOwnedFileDoesNotDelete) {
+  struct NonOwnedFile : public File {
+    int write_err;
+    size_t *write_calls;
+    size_t *close_calls;
+
+    static FileIOResult count_write(File *f, const void *, size_t len) {
+      auto *nf = static_cast<NonOwnedFile *>(f);
+      ++(*nf->write_calls);
+      if (nf->write_err != 0)
+        return {0, nf->write_err};
+      return len;
+    }
+    static FileIOResult noop_read(File *, void *, size_t) { return 0; }
+    static ErrorOr<off_t> noop_seek(File *, off_t, int) { return 0; }
+    static int track_close(File *f) {
+      auto *nf = static_cast<NonOwnedFile *>(f);
+      ++(*nf->close_calls);
+      if (nf->owns_file())
+        delete nf;
+      return 0;
+    }
+
+    NonOwnedFile(uint8_t *buf, size_t size, bool owned_buf, int err_code,
+                 size_t *writes, size_t *closes, bool owned_file)
+        : File(&count_write, &noop_read, &noop_seek, &track_close, buf, size,
+               _IOFBF, owned_buf, FileMode("w"), owned_file),
+          write_err(err_code), write_calls(writes), close_calls(closes) {}
+  };
+
+  uint8_t buf[16];
+  size_t writes = 0;
+  size_t closes = 0;
+  NonOwnedFile static_f(buf, sizeof(buf), /*owned_buf=*/false, 0, &writes,
+                        &closes, /*owned_file=*/false);
+  ASSERT_EQ(static_f.write("xy", 2).value, size_t(2));
+  EXPECT_EQ(static_f.close(), 0);
+  EXPECT_EQ(writes, size_t(1));
+  EXPECT_EQ(closes, size_t(1));
+  // Post-close flush must be a no-op and must not re-write buffered data.
+  EXPECT_EQ(static_f.flush(), 0);
+  EXPECT_EQ(writes, size_t(1));
+
+  // Non-owned File with an owned heap buffer must free and clear buf on close
+  // so subsequent flush() / close() does not use-after-free or double-free.
+  LIBC_NAMESPACE::AllocChecker ac;
+  uint8_t *heap_buf = new (ac) uint8_t[16];
+  ASSERT_TRUE(static_cast<bool>(ac));
+  writes = 0;
+  closes = 0;
+  NonOwnedFile owned_buf_f(heap_buf, 16, /*owned_buf=*/true, 0, &writes,
+                           &closes, /*owned_file=*/false);
+  LIBC_NAMESPACE::cpp::scope_exit close_owned(
+      [&] { (void)owned_buf_f.close(); });
+  ASSERT_EQ(owned_buf_f.write("ab", 2).value, size_t(2));
+  close_owned.release();
+  EXPECT_EQ(owned_buf_f.close(), 0);
+  EXPECT_EQ(writes, size_t(1));
+  EXPECT_EQ(closes, size_t(1));
+  EXPECT_EQ(owned_buf_f.flush(), 0);
+  EXPECT_EQ(writes, size_t(1));
+  EXPECT_EQ(owned_buf_f.close(), 0);
+  EXPECT_EQ(closes, size_t(2));
+
+  // Even when flushing buffered writes fails on close(), a non-owned File must
+  // still reset buffer state, free its owned buffer, and invoke platform_close.
+  uint8_t *fail_buf = new (ac) uint8_t[16];
+  ASSERT_TRUE(static_cast<bool>(ac));
+  writes = 0;
+  closes = 0;
+  NonOwnedFile fail_f(fail_buf, 16, /*owned_buf=*/true, ENOSPC, &writes,
+                      &closes, /*owned_file=*/false);
+  LIBC_NAMESPACE::cpp::scope_exit close_fail([&] { (void)fail_f.close(); });
+  ASSERT_EQ(fail_f.write("cd", 2).value, size_t(2));
+  close_fail.release();
+  EXPECT_EQ(fail_f.close(), ENOSPC);
+  EXPECT_EQ(writes, size_t(1));
+  EXPECT_EQ(closes, size_t(1));
+  EXPECT_EQ(fail_f.flush(), 0);
+  EXPECT_EQ(writes, size_t(1));
 }

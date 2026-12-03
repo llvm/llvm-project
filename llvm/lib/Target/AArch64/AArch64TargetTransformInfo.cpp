@@ -608,15 +608,6 @@ AArch64TTIImpl::getIntImmCostIntrin(Intrinsic::ID IID, unsigned Idx,
   return AArch64TTIImpl::getIntImmCost(Imm, Ty, CostKind);
 }
 
-TargetTransformInfo::PopcntSupportKind
-AArch64TTIImpl::getPopcntSupport(unsigned TyWidth) const {
-  assert(isPowerOf2_32(TyWidth) && "Ty width must be power of 2");
-  if (TyWidth == 32 || TyWidth == 64)
-    return TTI::PSK_FastHardware;
-  // TODO: AArch64TargetLowering::LowerCTPOP() supports 128bit popcount.
-  return TTI::PSK_Software;
-}
-
 InstructionCost AArch64TTIImpl::getBranchMispredictPenalty() const {
   // MispredictPenalty is defined per-CPU in AArch64Sched*.td (e.g.,
   // AArch64SchedNeoverseV2.td).
@@ -628,8 +619,10 @@ static bool isUnpackedVectorVT(EVT VecVT) {
          VecVT.getSizeInBits().getKnownMinValue() < AArch64::SVEBitsPerBlock;
 }
 
-static InstructionCost getHistogramCost(const AArch64Subtarget *ST,
-                                        const IntrinsicCostAttributes &ICA) {
+InstructionCost
+AArch64TTIImpl::getHistogramCost(const AArch64Subtarget *ST,
+                                 const IntrinsicCostAttributes &ICA,
+                                 TTI::TargetCostKind CostKind) const {
   // We need to know at least the number of elements in the vector of buckets
   // and the size of each element to update.
   if (ICA.getArgTypes().size() < 2)
@@ -639,35 +632,43 @@ static InstructionCost getHistogramCost(const AArch64Subtarget *ST,
   if (!ST->isSVEAvailable() || !ST->hasSVE2())
     return InstructionCost::getInvalid();
 
-  Type *BucketPtrsTy = ICA.getArgTypes()[0]; // Type of vector of pointers
-  Type *EltTy = ICA.getArgTypes()[1];        // Type of bucket elements
-  unsigned TotalHistCnts = 1;
+  // FIXME: We should be able to generate histcnt for fixed-length vectors
+  //        using ptrue with a specific VL.
+  auto *BucketPtrsTy = cast<VectorType>(ICA.getArgTypes()[0]);
+  unsigned MinEC = BucketPtrsTy->getElementCount().getKnownMinValue();
+  if (!isPowerOf2_64(MinEC) || !BucketPtrsTy->isScalableTy() || MinEC == 1)
+    return InstructionCost::getInvalid();
 
+  Type *EltTy = ICA.getArgTypes()[1];
   unsigned EltSize = EltTy->getScalarSizeInBits();
-  // Only allow (up to 64b) integers or pointers
+  // Only allow (up to 64b) integers or pointers for bucket elements.
   if ((!EltTy->isIntegerTy() && !EltTy->isPointerTy()) || EltSize > 64)
     return InstructionCost::getInvalid();
 
-  // FIXME: We should be able to generate histcnt for fixed-length vectors
-  //        using ptrue with a specific VL.
-  if (VectorType *VTy = dyn_cast<VectorType>(BucketPtrsTy)) {
-    unsigned EC = VTy->getElementCount().getKnownMinValue();
-    if (!isPowerOf2_64(EC) || !VTy->isScalableTy() || EC == 1)
-      return InstructionCost::getInvalid();
+  InstructionCost Cost = 0;
+  /// Get gather/scatter costs.
+  /// TODO: Find a way to get more info about the pointers, so we can determine
+  ///       whether we can use 32b indices or require full 64b pointers.
+  Type *DataTy = VectorType::get(EltTy, BucketPtrsTy->getElementCount());
+  MemIntrinsicCostAttributes GMICA(Intrinsic::masked_gather, DataTy, Align(1));
+  Cost += getGatherScatterOpCost(GMICA, CostKind);
+  MemIntrinsicCostAttributes SMICA(Intrinsic::masked_scatter, DataTy, Align(1));
+  Cost += getGatherScatterOpCost(SMICA, CostKind);
 
-    // HistCnt only supports 32b and 64b element types
-    unsigned LegalEltSize = EltSize <= 32 ? 32 : 64;
+  // HistCnt only supports 32b and 64b element types. If the element size
+  // is smaller we may need multiple histcnts, even if the vector would
+  // otherwise be legal.
+  unsigned LegalEltSize = EltSize <= 32 ? 32 : 64;
 
-    if (EC == 2 || (LegalEltSize == 32 && EC == 4))
-      return InstructionCost(ST->getCLOpts().base_histcnt_cost);
+  // HistCnt is the same cost as a vector integer add on 128b implementations,
+  // but will likely increase on wider vector types. Multiply by vscale as
+  // a quick estimate.
+  unsigned VScale = ST->getVScaleForTuning();
+  unsigned NaturalMinEC = AArch64::SVEBitsPerBlock / LegalEltSize;
+  unsigned TotalHistCnts = MinEC / NaturalMinEC;
+  Cost += VScale * TotalHistCnts;
 
-    unsigned NaturalVectorWidth = AArch64::SVEBitsPerBlock / LegalEltSize;
-    TotalHistCnts = EC / NaturalVectorWidth;
-
-    return InstructionCost(ST->getCLOpts().base_histcnt_cost * TotalHistCnts);
-  }
-
-  return InstructionCost::getInvalid();
+  return Cost;
 }
 
 InstructionCost
@@ -687,7 +688,7 @@ AArch64TTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
 
   switch (ICA.getID()) {
   case Intrinsic::experimental_vector_histogram_add: {
-    InstructionCost HistCost = getHistogramCost(ST, ICA);
+    InstructionCost HistCost = getHistogramCost(ST, ICA, CostKind);
     // If the cost isn't valid, we may still be able to scalarize
     if (HistCost.isValid())
       return HistCost;
@@ -2520,7 +2521,7 @@ static std::optional<Instruction *> instCombineXorSVECmpCC(InstCombiner &IC,
                                                            IntrinsicInst &II) {
   if (!II.hasOneUse())
     return std::nullopt;
-  auto *User = cast<Instruction>(*II.user_begin());
+  auto *User = *II.user_begin();
   if (!match(User, m_c_Xor(m_Specific(&II), m_Specific(II.getOperand(0)))))
     return std::nullopt;
 
@@ -2559,9 +2560,8 @@ static std::optional<Instruction *> instCombineZExtSVECmpNE(InstCombiner &IC,
       !match(II.getOperand(2), m_Zero()))
     return std::nullopt;
 
-  for (auto *U : II.users()) {
-    if (match(U, m_ZExt(m_Specific(&II)))) {
-      auto *User = cast<Instruction>(U);
+  for (Instruction *User : II.users()) {
+    if (match(User, m_ZExt(m_Specific(&II)))) {
       Type *Ty = II.getOperand(1)->getType();
       if (User->getType() != Ty)
         continue;
@@ -4156,8 +4156,7 @@ InstructionCost AArch64TTIImpl::getCastInstrCost(unsigned Opcode, Type *Dst,
 
     InstructionCost MaxAbsorbedCost = 0;
     bool AllUsersAbsorbCast = true;
-    for (const User *U : I->users()) {
-      auto *Usr = cast<Instruction>(U);
+    for (const Instruction *Usr : I->users()) {
       std::optional<InstructionCost> UserCost = GetUserAbsorbedCastCost(Usr);
       if (!UserCost) {
         AllUsersAbsorbCast = false;
@@ -5100,6 +5099,74 @@ InstructionCost AArch64TTIImpl::getVectorInstrCost(
                                   {}, VIC);
 }
 
+TargetTransformInfo::VectorInstrContext
+AArch64TTIImpl::getBuildVectorContextHint(
+    ArrayRef<int> Mask, ArrayRef<Value *> Scalars,
+    function_ref<bool(SmallVectorImpl<TargetTransformInfo::BuildVectorUseOp> &)>
+        GatherUseOps) const {
+  if (Scalars.empty() || Mask.empty() || !ST->isNeonAvailable() ||
+      !ShuffleVectorInst::isZeroEltSplatMask(Mask, Mask.size()))
+    return VectorInstrContext::None;
+
+  const auto *SplatIt = find_if_not(Scalars, IsaPred<UndefValue>);
+  if (SplatIt == Scalars.end() || isa<Constant, ExtractElementInst>(*SplatIt) ||
+      any_of(Scalars,
+             [&](Value *V) { return V != *SplatIt && !isa<UndefValue>(V); }))
+    return VectorInstrContext::None;
+
+  // The indexed (by element) FMLA/FMLS take the splatted operand from a lane of
+  // a 128-bit register, see isProfitableToSinkOperands(). SVE indexes within
+  // each 128-bit segment, so a wider fixed-length SVE vector still needs a dup.
+  Type *ScalarTy = (*SplatIt)->getType();
+  if (!ScalarTy->isFloatTy() && !ScalarTy->isDoubleTy() &&
+      !(ScalarTy->isHalfTy() && ST->hasFullFP16()))
+    return VectorInstrContext::None;
+  if (ST->useSVEForFixedLengthVectors() &&
+      Mask.size() * ScalarTy->getPrimitiveSizeInBits().getFixedValue() >
+          AArch64::SVEBitsPerBlock)
+    return VectorInstrContext::None;
+
+  // Same use limit as SLP, bounds the walk over the users of the scalar.
+  constexpr unsigned MaxUses = 64;
+  if ((*SplatIt)->hasNUsesOrMore(MaxUses))
+    return VectorInstrContext::None;
+
+  SmallVector<TargetTransformInfo::BuildVectorUseOp, 4> UserOps;
+  if (!GatherUseOps(UserOps) || UserOps.empty() ||
+      any_of(UserOps, [](const TargetTransformInfo::BuildVectorUseOp &UserOp) {
+        return UserOp.Opcode != Instruction::FMul;
+      }))
+    return VectorInstrContext::None;
+
+  // Only fmuls fused with their fadd/fsub user (FMLA/FMLS by element) are
+  // reported. An unfused fmul by element takes the lane too, but reporting it
+  // makes SLP vectorize VF=2 trees whose alternate fadd/fsub nodes it
+  // undercounts. Mixed fadd and fsub users form such an alternate node, which
+  // is not fused.
+  std::optional<unsigned> FusedOpcode;
+  if (all_of((*SplatIt)->users(),
+             [&](const User *U) {
+               if (!match(U, m_FMul(m_Value(), m_Value())))
+                 return true;
+               if (!match(U, m_OneUse(m_AllowContract(m_Value()))))
+                 return false;
+               const auto *FAddSub = dyn_cast<Instruction>(U->user_back());
+               if (!FAddSub ||
+                   FAddSub->getParent() != cast<Instruction>(U)->getParent() ||
+                   !match(FAddSub, m_AllowContract(m_CombineOr(
+                                       m_FAdd(m_Value(), m_Value()),
+                                       m_FSub(m_Value(), m_Value())))))
+                 return false;
+               if (!FusedOpcode)
+                 FusedOpcode = FAddSub->getOpcode();
+               return *FusedOpcode == FAddSub->getOpcode();
+             }) &&
+      FusedOpcode)
+    return VectorInstrContext::SplatOpFolded;
+
+  return VectorInstrContext::None;
+}
+
 InstructionCost AArch64TTIImpl::getVectorInstrCost(
     unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind, unsigned Index,
     Value *Scalar, ArrayRef<std::tuple<Value *, User *, int>> ScalarUserAndIdx,
@@ -5183,7 +5250,8 @@ std::optional<InstructionCost> AArch64TTIImpl::getFP16BF16PromoteCost(
 InstructionCost AArch64TTIImpl::getArithmeticInstrCost(
     unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind,
     TTI::OperandValueInfo Op1Info, TTI::OperandValueInfo Op2Info,
-    ArrayRef<const Value *> Args, const Instruction *CtxI) const {
+    ArrayRef<const Value *> Args, const Instruction *CtxI,
+    const TargetLibraryInfo *TLibInfo, ArrayRef<const Value *> Scalars) const {
 
   // The code-generator is currently not able to handle scalable vectors
   // of <vscale x 1 x eltty> yet, so return an invalid cost to avoid selecting
@@ -5224,7 +5292,8 @@ InstructionCost AArch64TTIImpl::getArithmeticInstrCost(
       ISD == ISD::FDIV || ISD == ISD::FREM || ISD == ISD::FNEG)
     if (CostKind != TTI::TCK_RecipThroughput)
       return BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Op1Info,
-                                           Op2Info, Args, CtxI);
+                                           Op2Info, Args, CtxI, TLibInfo,
+                                           Scalars);
 
   if (ISD == ISD::FADD || ISD == ISD::FSUB || ISD == ISD::FMUL ||
       ISD == ISD::FDIV || ISD == ISD::FREM) {
@@ -6287,10 +6356,15 @@ AArch64TTIImpl::getCostOfKeepingLiveOverCall(ArrayRef<Type *> Tys) const {
   for (auto *I : Tys) {
     if (!I->isVectorTy())
       continue;
-    if (I->getScalarSizeInBits() * cast<FixedVectorType>(I)->getNumElements() ==
-        128)
-      Cost += getMemoryOpCost(Instruction::Store, I, Align(128), 0, CostKind) +
-              getMemoryOpCost(Instruction::Load, I, Align(128), 0, CostKind);
+    auto LT = getTypeLegalizationCost(I);
+    if (!LT.second.is128BitVector())
+      continue;
+    // Each legal part is spilled as a whole Q register.
+    Type *LegalTy = EVT(LT.second).getTypeForEVT(I->getContext());
+    Cost +=
+        LT.first *
+        (getMemoryOpCost(Instruction::Store, LegalTy, Align(16), 0, CostKind) +
+         getMemoryOpCost(Instruction::Load, LegalTy, Align(16), 0, CostKind));
   }
   return Cost;
 }
@@ -6576,7 +6650,8 @@ getAppleRuntimeUnrollPreferences(Loop *L, ScalarEvolution &SE,
       if (SizeWithUC > MaxSizeWithUC)
         break;
       unsigned LineRemainder = SizeWithUC % MaxInstsPerLine;
-      if (LineRemainder == 0 || BestLineRemainder < LineRemainder) {
+      if (LineRemainder == 0 ||
+          (BestLineRemainder != 0 && BestLineRemainder < LineRemainder)) {
         BestUC = UC;
         BestLineRemainder = LineRemainder;
       }
@@ -6598,8 +6673,8 @@ getAppleRuntimeUnrollPreferences(Loop *L, ScalarEvolution &SE,
         if (isa<LoadInst>(&I)) {
           LoadedValuesPlus.insert(&I);
           // Include in-loop 1st users of loaded values.
-          for (auto *U : I.users())
-            if (L->contains(cast<Instruction>(U)))
+          for (Instruction *U : I.users())
+            if (L->contains(U))
               LoadedValuesPlus.insert(U);
         } else
           Stores.push_back(cast<StoreInst>(&I));
@@ -7456,6 +7531,13 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
          "Expected the Mask to match the return size if given");
   assert(SrcTy->getScalarType() == DstTy->getScalarType() &&
          "Expected the same scalar types");
+  if (VIC == TTI::VectorInstrContext::SplatOpFolded) {
+    int TmpIndex = Index;
+    VectorType *TmpSubTp = SubTp;
+    if (improveShuffleKindFromMask(Kind, Mask, SrcTy, TmpIndex, TmpSubTp) ==
+        TTI::SK_Broadcast)
+      return TTI::TCC_Free;
+  }
   std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(SrcTy);
 
   // If we have a Mask, and the LT is being legalized somehow, split the Mask
@@ -7638,6 +7720,7 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
   // Check for other shuffles that are not SK_ kinds but we have native
   // instructions for, for example ZIP and UZP.
   unsigned Unused;
+  bool UnusedRev;
   if (LT.second.isFixedLengthVector() &&
       LT.second.getVectorNumElements() == Mask.size() &&
       (Kind == TTI::SK_PermuteTwoSrc || Kind == TTI::SK_PermuteSingleSrc ||
@@ -7654,6 +7737,9 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
                  LT.second.getVectorNumElements(), 32) ||
        isREVMask(Mask, LT.second.getScalarSizeInBits(),
                  LT.second.getVectorNumElements(), 64) ||
+       ((LT.second.is64BitVector() || LT.second.is128BitVector()) &&
+        (isEXTMask(Mask, LT.second.getVectorNumElements(), UnusedRev, Unused) ||
+         isSingletonEXTMask(Mask, LT.second.getVectorNumElements(), Unused))) ||
        // Check for non-zero lane splats
        all_of(drop_begin(Mask),
               [&Mask](int M) { return M < 0 || M == Mask[0]; })))
@@ -7801,6 +7887,31 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
       int NumSubElts = SubLT.second.getVectorNumElements();
       if ((Index % NumSubElts) == 0 && (NumElts % NumSubElts) == 0)
         return SubLT.first;
+    }
+  }
+
+  // A two-source shuffle narrower than its legal type costs the same as that
+  // shuffle of the legal type.
+  auto *SrcVTy = dyn_cast<FixedVectorType>(SrcTy);
+  if (Kind == TTI::SK_PermuteTwoSrc && !Mask.empty() && SrcVTy &&
+      LT.first == 1 && LT.second.isFixedLengthVector() &&
+      LT.second.getScalarSizeInBits() == SrcTy->getScalarSizeInBits()) {
+    unsigned NumSrcElts = SrcVTy->getNumElements();
+    unsigned NumLTElts = LT.second.getVectorNumElements();
+    // Widen only if the result fits in the legal type and either the sources
+    // or the result is narrower than it. The widened shuffle has the legal
+    // width in both so the recursive call does not widen it again.
+    if (Mask.size() <= NumLTElts &&
+        (NumSrcElts < NumLTElts || Mask.size() < NumLTElts)) {
+      SmallVector<int, 16> WideMask(NumLTElts, PoisonMaskElem);
+      for (auto [I, M] : enumerate(Mask)) {
+        if (M == PoisonMaskElem)
+          continue;
+        WideMask[I] = (M < (int)NumSrcElts) ? M : (M - NumSrcElts + NumLTElts);
+      }
+      auto *WideTy = FixedVectorType::get(SrcTy->getScalarType(), NumLTElts);
+      return getShuffleCost(Kind, WideTy, WideTy, CostKind, WideMask, Index,
+                            SubTp, Args, CtxI);
     }
   }
 
