@@ -3615,16 +3615,16 @@ Status Process::PrivateResume() {
   // state thread since then we won't fetch any more process plugin events till
   // we've returned from this function, achieving the same effect.
 
-   bool on_private_state_thread =
+  bool on_private_state_thread =
       m_current_private_state_thread_sp->IsOnThread(Host::GetCurrentThread());
   if (!on_private_state_thread)
-  PausePrivateStateThread();
+    PausePrivateStateThread();
 
-  llvm::scope_exit restart_private_state_thread([this,
-      on_private_state_thread]() {
-    if (!on_private_state_thread)
-      ResumePrivateStateThread();
-  });
+  llvm::scope_exit restart_private_state_thread(
+      [this, on_private_state_thread]() {
+        if (!on_private_state_thread)
+          ResumePrivateStateThread();
+      });
 
   Status error(WillResume());
   // Tell the process it is about to resume before the thread list
