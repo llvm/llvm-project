@@ -1902,7 +1902,10 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     Value *Old = II.getArgOperand(0);
 
     auto *BC = cast<ConstantInt>(II.getArgOperand(5));
-    APInt RM = cast<ConstantInt>(II.getArgOperand(3))->getValue().trunc(4);
+    // Each row has 16 lanes, so wave32 has only 2 rows.
+    unsigned NumRows = ST->getWavefrontSize() / 16;
+    APInt RM =
+        cast<ConstantInt>(II.getArgOperand(3))->getValue().trunc(NumRows);
     APInt BM = cast<ConstantInt>(II.getArgOperand(4))->getValue().trunc(4);
     // No lanes are updated if all rows or all banks are disabled.
     if (RM.isZero() || BM.isZero())

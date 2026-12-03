@@ -2329,6 +2329,23 @@ define i32 @update_dpp_drop_old_full_low_bits(i32 %old, i32 %src) {
   ret i32 %r
 }
 
+define i32 @update_dpp_row_mask_upper_rows_wave32(i32 %old, i32 %src) {
+; CHECK-LABEL: @update_dpp_row_mask_upper_rows_wave32(
+; CHECK-NEXT:    ret i32 [[OLD:%.*]]
+;
+  %r = call i32 @llvm.amdgcn.update.dpp.i32(i32 %old, i32 %src, i32 1, i32 12, i32 15, i1 false)
+  ret i32 %r
+}
+
+define i32 @update_dpp_drop_old_wave32_rows(i32 %old, i32 %src) {
+; CHECK-LABEL: @update_dpp_drop_old_wave32_rows(
+; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.amdgcn.update.dpp.i32(i32 poison, i32 [[SRC:%.*]], i32 1, i32 3, i32 15, i1 true)
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %r = call i32 @llvm.amdgcn.update.dpp.i32(i32 %old, i32 %src, i32 1, i32 3, i32 15, i1 true)
+  ret i32 %r
+}
+
 
 ; --------------------------------------------------------------------
 ; llvm.amdgcn.permlane16
