@@ -79,8 +79,7 @@ static auto InitListContainsPack(const InitListExpr *ILE) {
 static const InitListExpr *
 GetEnumeratingInitList(const CXXExpansionStmtPattern *Pattern) {
   assert(Pattern->isEnumerating());
-  // Finishing the expansion variable's initializer can wrap it in an
-  // ExprWithCleanups.
+  // The initializer can be wrapped in an ExprWithCleanups.
   const Expr *Init = Pattern->getExpansionVariable()->getInit();
   return cast<CXXExpansionSelectExpr>(Init->IgnoreImpCasts())->getRangeExpr();
 }
