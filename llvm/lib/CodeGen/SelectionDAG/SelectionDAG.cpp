@@ -5460,14 +5460,12 @@ unsigned SelectionDAG::ComputeNumSignBits(SDValue Op, const APInt &DemandedElts,
   case ISD::INSERT_SUBVECTOR: {
     SDValue Src = Op.getOperand(0);
     SDValue Sub = Op.getOperand(1);
-    Tmp = SignBitsOps::insertSubvector(
+    return SignBitsOps::insertSubvector(
         Src.getValueType().getVectorElementCount(),
         Sub.getValueType().getVectorElementCount(), Op.getConstantOperandVal(2),
         DemandedElts, [&](unsigned OpIdx, const APInt &Demanded) {
           return ComputeNumSignBits(Op.getOperand(OpIdx), Demanded, Depth + 1);
         });
-    assert(Tmp <= VTBits && "Failed to determine minimum sign bits");
-    return Tmp;
   }
   case ISD::LOAD: {
     // If we are looking at the loaded value of the SDNode.
