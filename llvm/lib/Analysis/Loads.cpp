@@ -328,50 +328,30 @@ bool llvm::isDereferenceableAndAlignedInLoop(
     const SCEV *PtrSCEV, Align Alignment, const SCEV *EltSizeSCEV, Loop *L,
     ScalarEvolution &SE, DominatorTree &DT, AssumptionCache *AC,
     SmallVectorImpl<const SCEVPredicate *> *Predicates) {
-  // A loop-invariant address, as handled by the LoadInst overload: check the
-  // underlying object at the loop header.
-  if (SE.isLoopInvariant(PtrSCEV, L)) {
-    const auto *Base = dyn_cast<SCEVUnknown>(SE.getPointerBase(PtrSCEV));
-    const auto *Offset =
-        Base ? dyn_cast<SCEVConstant>(SE.getMinusSCEV(PtrSCEV, Base)) : nullptr;
-    const auto *Size = dyn_cast<SCEVConstant>(EltSizeSCEV);
-    if (Offset && Size && !Offset->getAPInt().isNegative() &&
-        Offset->getAPInt().urem(Alignment.value()) == 0) {
-      bool Overflow = false;
-      APInt End = Offset->getAPInt().uadd_ov(
-          Size->getAPInt().zextOrTrunc(Offset->getAPInt().getBitWidth()),
-          Overflow);
-      if (!Overflow &&
-          isDereferenceableAndAlignedPointer(
-              Base->getValue(), Alignment, End,
-              SimplifyQuery(L->getHeader()->getDataLayout(), &DT, AC,
-                            &*L->getHeader()->getFirstNonPHIIt())))
-        return true;
-    }
-    return false;
+  if (!SE.isLoopInvariant(PtrSCEV, L)) {
+    auto *AddRec = dyn_cast<SCEVAddRecExpr>(PtrSCEV);
+    // Check to see if we have a repeating access pattern and it's possible
+    // to prove all accesses are well aligned.
+    if (!AddRec || AddRec->getLoop() != L || !AddRec->isAffine())
+      return false;
+
+    auto *Step = dyn_cast<SCEVConstant>(AddRec->getStepRecurrence(SE));
+    if (!Step)
+      return false;
+
+    const APInt &EltSize = cast<SCEVConstant>(EltSizeSCEV)->getAPInt();
+    // For the moment, restrict ourselves to the case where the access size and
+    // step are multiples of the requested alignment. Base alignment is checked
+    // below.
+    // TODO: generalize if a case found which warrants
+    if (EltSize.urem(Alignment.value()) != 0 ||
+        Step->getAPInt().urem(Alignment.value()) != 0)
+      return false;
+
+    // TODO: Handle overlapping accesses.
+    if (EltSize.ugt(Step->getAPInt().abs()))
+      return false;
   }
-  auto *AddRec = dyn_cast<SCEVAddRecExpr>(PtrSCEV);
-
-  // Check to see if we have a repeating access pattern and it's possible
-  // to prove all accesses are well aligned.
-  if (!AddRec || AddRec->getLoop() != L || !AddRec->isAffine())
-    return false;
-
-  auto *Step = dyn_cast<SCEVConstant>(AddRec->getStepRecurrence(SE));
-  if (!Step)
-    return false;
-
-  const APInt &EltSize = cast<SCEVConstant>(EltSizeSCEV)->getAPInt();
-  // For the moment, restrict ourselves to the case where the access size and
-  // step are multiples of the requested alignment and the base is aligned.
-  // TODO: generalize if a case found which warrants
-  if (EltSize.urem(Alignment.value()) != 0 ||
-      Step->getAPInt().urem(Alignment.value()) != 0)
-    return false;
-
-  // TODO: Handle overlapping accesses.
-  if (EltSize.ugt(Step->getAPInt().abs()))
-    return false;
 
   const SCEV *MaxBECount =
       Predicates ? SE.getPredicatedSymbolicMaxBackedgeTakenCount(L, *Predicates)
