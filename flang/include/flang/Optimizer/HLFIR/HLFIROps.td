@@ -868,6 +868,44 @@ def hlfir_ReshapeOp
   let hasVerifier = 1;
 }
 
+def hlfir_TransferOp
+    : hlfir_Op<"transfer",
+               [DeclareOpInterfaceMethods<MemoryEffectsOpInterface>]> {
+  let summary = "TRANSFER transformational intrinsic";
+  let description = [{
+    Returns a value of the type and type parameters of MOLD that has the
+    physical representation of SOURCE.
+    If MOLD is a scalar and SIZE is absent, the result is a scalar.
+    Otherwise, the result is an array of rank one whose size is SIZE if
+    present, or the smallest size such that its physical representation is
+    not shorter than the one of SOURCE.
+
+    Only the type and type parameters of MOLD are used, including its
+    dynamic type when it is polymorphic. The result is polymorphic if and
+    only if MOLD is polymorphic.
+
+    POINTER and ALLOCATABLE arguments must be dereferenced, and logical
+    values must be given their Fortran kind: SOURCE and MOLD must not be
+    descriptor addresses or i1 values.
+
+    Example:
+    ```
+      %res = hlfir.transfer %source, %mold : (!fir.ref<i64>, !fir.ref<!fir.char<1,8>>) -> !hlfir.expr<!fir.char<1,8>>
+    ```
+  }];
+
+  let arguments = (ins AnyFortranEntity:$source, AnyFortranEntity:$mold,
+      Optional<AnyIntegerType>:$size);
+
+  let results = (outs AnyFortranValue);
+
+  let assemblyFormat = [{
+    $source `,` $mold (`size` $size^)? attr-dict `:` functional-type(operands, results)
+  }];
+
+  let hasVerifier = 1;
+}
+
 // An allocation effect is needed because the value produced by the associate
 // is "deallocated" by hlfir.end_associate (the end_associate must not be
 // removed, and there must be only one hlfir.end_associate).
