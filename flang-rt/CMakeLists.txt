@@ -170,6 +170,10 @@ check_cxx_source_compiles(
 # line via -DFORTRAN_SUPPORTS_REAL16=YES/NO
 check_fortran_quadmath_support()
 
+# ABI sizes for int_fast16_t/int_fast32_t on this platform.
+check_stdint_type_size(int_fast16_t FLANG_RT_SIZEOF_INT_FAST16_T)
+check_stdint_type_size(int_fast32_t FLANG_RT_SIZEOF_INT_FAST32_T)
+
 # Search for clang_rt.builtins library. Need in addition to msvcrt.
 if (WIN32)
   find_compiler_rt_library(builtins FLANG_RT_BUILTINS_LIBRARY)
