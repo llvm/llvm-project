@@ -29,7 +29,7 @@ define <vscale x 32 x i16> @splice_nxv32i16(<vscale x 32 x i16> %a, <vscale x 32
 ; CHECK-NEXT:   STR_ZXI [[COPY6]], %stack.0, 1 :: (store (<vscale x 1 x s128>))
 ; CHECK-NEXT:   STR_ZXI [[COPY7]], %stack.0, 0 :: (store (<vscale x 1 x s128>) into %stack.0)
 ; CHECK-NEXT:   STR_ZXI [[COPY]], %stack.0, 7 :: (store (<vscale x 1 x s128>))
-; CHECK-NEXT:   STR_ZXI [[COPY3]], %stack.0, 4 :: (store (<vscale x 1 x s128>) into %stack.0)
+; CHECK-NEXT:   STR_ZXI [[COPY3]], %stack.0, 4 :: (store (<vscale x 1 x s128>))
 ; CHECK-NEXT:   STR_ZXI [[COPY2]], %stack.0, 5 :: (store (<vscale x 1 x s128>))
 ; CHECK-NEXT:   STR_ZXI [[COPY1]], %stack.0, 6 :: (store (<vscale x 1 x s128>))
 ; CHECK-NEXT:   [[RDVLI_XI:%[0-9]+]]:gpr64common = RDVLI_XI 4, implicit $vg
@@ -40,10 +40,10 @@ define <vscale x 32 x i16> @splice_nxv32i16(<vscale x 32 x i16> %a, <vscale x 32
 ; CHECK-NEXT:   [[ADDXri:%[0-9]+]]:gpr64common = ADDXri %stack.0, 0, 0
 ; CHECK-NEXT:   [[ADDXrr:%[0-9]+]]:gpr64 = ADDXrr [[ADDXri]], [[RDVLI_XI]]
 ; CHECK-NEXT:   [[SUBSXrr:%[0-9]+]]:gpr64common = SUBSXrr [[ADDXrr]], [[CSELXr]], implicit-def dead $nzcv
-; CHECK-NEXT:   [[LDR_ZXI:%[0-9]+]]:zpr = LDR_ZXI [[SUBSXrr]], 0 :: (load (<vscale x 1 x s128>))
-; CHECK-NEXT:   [[LDR_ZXI1:%[0-9]+]]:zpr = LDR_ZXI [[SUBSXrr]], 1 :: (load (<vscale x 1 x s128>))
-; CHECK-NEXT:   [[LDR_ZXI2:%[0-9]+]]:zpr = LDR_ZXI [[SUBSXrr]], 2 :: (load (<vscale x 1 x s128>))
-; CHECK-NEXT:   [[LDR_ZXI3:%[0-9]+]]:zpr = LDR_ZXI [[SUBSXrr]], 3 :: (load (<vscale x 1 x s128>))
+; CHECK-NEXT:   [[LDR_ZXI:%[0-9]+]]:zpr = LDR_ZXI [[SUBSXrr]], 0 :: (load (<vscale x 1 x s128>), align 2)
+; CHECK-NEXT:   [[LDR_ZXI1:%[0-9]+]]:zpr = LDR_ZXI [[SUBSXrr]], 1 :: (load (<vscale x 1 x s128>), align 2)
+; CHECK-NEXT:   [[LDR_ZXI2:%[0-9]+]]:zpr = LDR_ZXI [[SUBSXrr]], 2 :: (load (<vscale x 1 x s128>), align 2)
+; CHECK-NEXT:   [[LDR_ZXI3:%[0-9]+]]:zpr = LDR_ZXI [[SUBSXrr]], 3 :: (load (<vscale x 1 x s128>), align 2)
 ; CHECK-NEXT:   $z0 = COPY [[LDR_ZXI]]
 ; CHECK-NEXT:   $z1 = COPY [[LDR_ZXI1]]
 ; CHECK-NEXT:   $z2 = COPY [[LDR_ZXI2]]

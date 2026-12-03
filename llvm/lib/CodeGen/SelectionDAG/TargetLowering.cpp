@@ -14235,10 +14235,9 @@ SDValue TargetLowering::expandVectorSplice(SDNode *Node,
     V2 = DAG.getNode(ISD::ANY_EXTEND, DL, ByteVT, V2);
   }
 
-  Align Alignment = DAG.getReducedAlign(ByteVT, /*UseABI=*/false);
-  EVT MemVT = EVT::getVectorVT(*DAG.getContext(), ByteVT.getVectorElementType(),
-                               ByteVT.getVectorElementCount() * 2);
-  SDValue StackPtr = DAG.CreateStackTemporary(MemVT.getStoreSize(), Alignment);
+  Align StackAlign = DAG.getReducedAlign(ByteVT, /*UseABI=*/false);
+  EVT MemVT = ByteVT.getDoubleNumVectorElementsVT(*DAG.getContext());
+  SDValue StackPtr = DAG.CreateStackTemporary(MemVT.getStoreSize(), StackAlign);
   EVT PtrVT = StackPtr.getValueType();
   auto &MF = DAG.getMachineFunction();
   auto FrameIndex = cast<FrameIndexSDNode>(StackPtr.getNode())->getIndex();
@@ -14246,12 +14245,21 @@ SDValue TargetLowering::expandVectorSplice(SDNode *Node,
 
   // Store the lo part of CONCAT_VECTORS(V1, V2)
   SDValue StoreV1 =
-      DAG.getStore(DAG.getEntryNode(), DL, V1, StackPtr, PtrInfo, Alignment);
+      DAG.getStore(DAG.getEntryNode(), DL, V1, StackPtr, PtrInfo, StackAlign);
   // Store the hi part of CONCAT_VECTORS(V1, V2)
-  SDValue VTBytes = DAG.getTypeSize(DL, PtrVT, ByteVT.getStoreSize());
+  TypeSize ByteVTStoreSize = ByteVT.getStoreSize();
+  SDValue VTBytes = DAG.getTypeSize(DL, PtrVT, ByteVTStoreSize);
   SDValue StackPtr2 = DAG.getNode(ISD::ADD, DL, PtrVT, StackPtr, VTBytes);
+
+  MachinePointerInfo PtrInfoV2;
+  if (ByteVTStoreSize.isFixed())
+    PtrInfoV2 = PtrInfo.getWithOffset(ByteVTStoreSize.getFixedValue());
+  else
+    PtrInfoV2 = MachinePointerInfo::getUnknownStack(MF);
+  Align StoreV2Align =
+      commonAlignment(StackAlign, ByteVTStoreSize.getKnownMinValue());
   SDValue StoreV2 =
-      DAG.getStore(StoreV1, DL, V2, StackPtr2, PtrInfo, Alignment);
+      DAG.getStore(StoreV1, DL, V2, StackPtr2, PtrInfoV2, StoreV2Align);
 
   // NOTE: TrailingBytes must be clamped so as not to read outside of V1:V2.
   SDValue EltByteSize =
@@ -14267,8 +14275,9 @@ SDValue TargetLowering::expandVectorSplice(SDNode *Node,
     StackPtr = DAG.getNode(ISD::SUB, DL, PtrVT, StackPtr2, TrailingBytes);
 
   // Load the spliced result
+  Align LoadAlign = commonAlignment(StackAlign, ByteVT.getScalarStoreSize());
   SDValue L = DAG.getLoad(ByteVT, DL, StoreV2, StackPtr,
-                          MachinePointerInfo::getUnknownStack(MF), Alignment);
+                          MachinePointerInfo::getUnknownStack(MF), LoadAlign);
   if (IsByteSized)
     return L;
 
