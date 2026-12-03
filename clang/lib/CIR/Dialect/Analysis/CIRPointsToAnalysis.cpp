@@ -232,40 +232,41 @@ bool PointsToAnalysis::markEscaped(llvm::ArrayRef<mlir::Value> objects,
 }
 
 bool PointsToAnalysis::visit(mlir::Operation *op) {
-  if (auto store = mlir::dyn_cast<cir::StoreOp>(op)) {
-    const PointsToSet &addr = getPointsTo(store.getAddr());
-    const PointsToSet &value = getPointsTo(store.getValue());
-    bool changed = false;
-    for (mlir::Value object : addr.getObjects()) {
-      changed |= addTo(memoryPointsTo[object], value, op);
-      if (escaped.contains(object))
-        changed |= markEscaped(value.getObjects(), op);
-    }
-    // A store through an address the analysis does not know may write to an
-    // escaped object or to memory it does not track at all.
-    if (addr.containsUnknown())
-      changed |= markEscaped(value.getObjects(), op);
-    return changed;
-  }
-
-  if (auto load = mlir::dyn_cast<cir::LoadOp>(op)) {
-    const PointsToSet &addr = getPointsTo(load.getAddr());
-    PointsToSet loaded;
-    for (mlir::Value object : addr.getObjects()) {
-      auto it = memoryPointsTo.find(object);
-      if (it != memoryPointsTo.end())
-        loaded.merge(it->second);
-    }
-    if (addr.containsUnknown())
-      loaded.insertUnknown();
-    return addTo(valuePointsTo[load.getResult()], loaded, op);
-  }
-
-  // The analysis does not know what any other operation does with an address
-  // it receives, so the objects it points to escape. The results of such an
-  // operation have no set, and so point to "unknown".
-  bool changed = false;
-  for (mlir::Value operand : op->getOperands())
-    changed |= markEscaped(getPointsTo(operand).getObjects(), op);
-  return changed;
+  return llvm::TypeSwitch<mlir::Operation *, bool>(op)
+      .Case([&](cir::StoreOp store) {
+        const PointsToSet &addr = getPointsTo(store.getAddr());
+        const PointsToSet &value = getPointsTo(store.getValue());
+        bool changed = false;
+        for (mlir::Value object : addr.getObjects()) {
+          changed |= addTo(memoryPointsTo[object], value, op);
+          if (escaped.contains(object))
+            changed |= markEscaped(value.getObjects(), op);
+        }
+        // A store through an address the analysis does not know may write to
+        // an escaped object or to memory it does not track at all.
+        if (addr.containsUnknown())
+          changed |= markEscaped(value.getObjects(), op);
+        return changed;
+      })
+      .Case([&](cir::LoadOp load) {
+        const PointsToSet &addr = getPointsTo(load.getAddr());
+        PointsToSet loaded;
+        for (mlir::Value object : addr.getObjects()) {
+          auto it = memoryPointsTo.find(object);
+          if (it != memoryPointsTo.end())
+            loaded.merge(it->second);
+        }
+        if (addr.containsUnknown())
+          loaded.insertUnknown();
+        return addTo(valuePointsTo[load.getResult()], loaded, op);
+      })
+      .Default([&](mlir::Operation *) {
+        // The analysis does not know what any other operation does with an
+        // address it receives, so the objects it points to escape. The results
+        // of such an operation have no set, and so point to "unknown".
+        bool changed = false;
+        for (mlir::Value operand : op->getOperands())
+          changed |= markEscaped(getPointsTo(operand).getObjects(), op);
+        return changed;
+      });
 }
