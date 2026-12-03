@@ -1155,9 +1155,10 @@ bool Attributor::hasAttr(const IRPosition &IRP,
   if (!CheckPosition(IRP) && !IgnoreSubsumingPositions) {
     Implied = true;
     SubsumingPositionIterator Positions(IRP);
-    for (const IRPosition &EquivIRP : drop_begin(Positions))
+    for (const IRPosition &EquivIRP : drop_begin(Positions)) {
       if (CheckPosition(EquivIRP))
         break;
+    }
   }
 
   if (!HasAttr) {
