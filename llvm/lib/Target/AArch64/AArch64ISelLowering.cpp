@@ -24188,6 +24188,11 @@ static SDValue trySQDMULHCombine(SDNode *N, SelectionDAG &DAG) {
   if (Mul.getOpcode() != ISD::MUL)
     return SDValue();
 
+  // sqdmulh uses the full product, so the multiply must not wrap.
+  if (DestVT.getScalarSizeInBits() < 2 * ScalarType.getFixedSizeInBits() &&
+      !Mul->getFlags().hasNoSignedWrap())
+    return SDValue();
+
   SDValue SExt0 = Mul.getOperand(0);
   SDValue SExt1 = Mul.getOperand(1);
 
@@ -24207,17 +24212,18 @@ static SDValue trySQDMULHCombine(SDNode *N, SelectionDAG &DAG) {
   SDValue V0 = SExt0.getOperand(0);
   SDValue V1 = SExt1.getOperand(0);
 
-  // Ensure input vectors are extended to legal types
-  if (SExt0Type.getFixedSizeInBits() < 64) {
-    unsigned VecNumElements = SExt0Type.getVectorNumElements();
-    EVT ExtVecVT = MVT::getVectorVT(MVT::getIntegerVT(64 / VecNumElements),
-                                    VecNumElements);
-    V0 = DAG.getNode(ISD::SIGN_EXTEND, DL, ExtVecVT, V0);
-    V1 = DAG.getNode(ISD::SIGN_EXTEND, DL, ExtVecVT, V1);
+  // SQDMULH on wider elements computes a different value, so widen inputs
+  // smaller than 64 bits by adding elements, not by extending them.
+  EVT VT = SExt0Type;
+  if (VT.getFixedSizeInBits() < 64) {
+    VT = MVT::getVectorVT(ScalarType, 64 / ScalarType.getFixedSizeInBits());
+    V0 = DAG.getInsertSubvector(DL, DAG.getUNDEF(VT), V0, 0);
+    V1 = DAG.getInsertSubvector(DL, DAG.getUNDEF(VT), V1, 0);
   }
 
-  SDValue SQDMULH =
-      DAG.getNode(AArch64ISD::SQDMULH, DL, V0.getValueType(), V0, V1);
+  SDValue SQDMULH = DAG.getNode(AArch64ISD::SQDMULH, DL, VT, V0, V1);
+  if (VT != SExt0Type)
+    SQDMULH = DAG.getExtractSubvector(DL, SExt0Type, SQDMULH, 0);
 
   return DAG.getNode(ISD::SIGN_EXTEND, DL, DestVT, SQDMULH);
 }
