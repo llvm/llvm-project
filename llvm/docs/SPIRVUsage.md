@@ -167,6 +167,8 @@ Below is a list of supported SPIR-V extensions, sorted alphabetically by their e
      - Adds instructions to convert between single-precision 32-bit floating-point values and 16-bit bfloat16 values.
    * - ``SPV_INTEL_cache_controls``
      - Allows cache control information to be applied to memory access instructions.
+   * - ``SPV_INTEL_device_barrier``
+     - Allows ``Device`` as the execution scope of ``OpControlBarrier`` and adds the ``DeviceBarrierExecutionValidINTEL`` built-in, which indicates whether executing such a barrier is defined.
    * - ``SPV_INTEL_float_controls2``
      - Adds execution modes and decorations to control floating-point computations.
    * - ``SPV_INTEL_function_pointers``
@@ -356,6 +358,10 @@ backend will generate code assuming that the format of the image is a signed
 integer instead of unsigned. This is required because llvm-ir will create the
 same sampled type for signed and unsigned integers. If the image format is
 unknown, the backend cannot distinguish the two case.
+
+When targeting Vulkan, the Sampled Type of every `OpTypeImage`, sampled or
+storage, must be a scalar 32-bit float, 32-bit integer or 64-bit integer
+([VUID-StandaloneSpirv-OpTypeImage-04656][vulkan-image-sampled-type]).
 
 See [wg-hlsl proposal 0018](https://github.com/llvm/wg-hlsl/blob/main/proposals/0018-spirv-resource-representation.md)
 for details on `spirv.VulkanBuffer`.
@@ -721,3 +727,4 @@ LLVM IR representations.
 
 [inline spir-v]: https://microsoft.github.io/hlsl-specs/proposals/0011-inline-spirv.html#types
 [target extension types for inline spir-v and decorated types]: https://github.com/llvm/wg-hlsl/blob/main/proposals/0017-inline-spirv-and-decorated-types.md
+[vulkan-image-sampled-type]: https://docs.vulkan.org/spec/latest/appendices/spirvenv.html#VUID-StandaloneSpirv-OpTypeImage-04656

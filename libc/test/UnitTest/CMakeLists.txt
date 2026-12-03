@@ -94,6 +94,7 @@ add_unittest_framework_library(
   HDRS
     LibcTest.h
     Test.h
+    TestFilePath.h
     TestLogger.h
   COMPILE_OPTIONS
     ${test_logger_compile_options}
@@ -171,17 +172,43 @@ set(libc_hermetic_test_support_deps
   libc.hdr.stdint_proxy
   libc.src.__support.libc_errno
 )
+
 if(LIBC_TARGET_OS_IS_BAREMETAL)
+  if(LIBC_TARGET_ARCHITECTURE_IS_ARM OR LIBC_TARGET_ARCHITECTURE_IS_AARCH64)
+    add_header_library(ArmAArch64BaremetalCommonTestUtils
+      HDRS
+        ArmAArch64BaremetalCommonTestUtils.h
+      DEPENDS
+        libc.hdr.stdint_proxy
+        libc.hdr.types.size_t
+        libc.hdr.types.ssize_t
+        libc.hdr.types.struct_timespec
+    )
+  endif()
   if(LIBC_TARGET_ARCHITECTURE_IS_ARM)
-    list(APPEND libc_hermetic_test_support_srcs ArmBaremetalTestUtils.cpp)
+    add_object_library(ArmBaremetalTestUtils
+      SRCS
+        ArmBaremetalTestUtils.cpp
+      DEPENDS
+        .ArmAArch64BaremetalCommonTestUtils
+        libc.hdr.stdint_proxy)
+    list(APPEND libc_hermetic_test_support_deps .ArmBaremetalTestUtils)
+  elseif(LIBC_TARGET_ARCHITECTURE_IS_AARCH64)
+    add_object_library(AArch64BaremetalTestUtils
+      SRCS
+        AArch64BaremetalTestUtils.cpp
+      DEPENDS
+        .ArmAArch64BaremetalCommonTestUtils
+        libc.hdr.stdint_proxy)
+    list(APPEND libc_hermetic_test_support_deps .AArch64BaremetalTestUtils)
   elseif(LIBC_TARGET_ARCHITECTURE_IS_HEXAGON)
     list(APPEND libc_hermetic_test_support_srcs HexagonBaremetalTestUtils.cpp)
+    list(APPEND libc_hermetic_test_support_deps
+      libc.hdr.types.size_t
+      libc.hdr.types.ssize_t
+      libc.hdr.types.struct_timespec
+    )
   endif()
-  list(APPEND libc_hermetic_test_support_deps
-    libc.hdr.types.size_t
-    libc.hdr.types.ssize_t
-    libc.hdr.types.struct_timespec
-  )
 endif()
 
 add_unittest_framework_library(

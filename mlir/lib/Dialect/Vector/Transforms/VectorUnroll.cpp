@@ -162,6 +162,22 @@ checkSupportedMaskedTransferUnrolling(TransferOpTy xferOp,
   return success();
 }
 
+/// Return true if a non-trailing vector dim is scalable, or if the target
+/// shape would split the scalable trailing vector dim. Scalable dims must
+/// remain whole because tile offsets are static.
+/// TODO: Splitting the trailing scalable dim could be supported with
+/// `vector.scalable.extract` and `vector.scalable.insert`.
+static bool hasUnsupportedScalableDims(VectorType vectorType,
+                                       ArrayRef<int64_t> targetShape) {
+  ArrayRef<bool> scalableDims = vectorType.getScalableDims();
+  if (scalableDims.empty())
+    return false;
+  if (llvm::is_contained(scalableDims.drop_back(), true))
+    return true;
+  return scalableDims.back() &&
+         vectorType.getShape().back() != targetShape.back();
+}
+
 /// Return the map from vector dims to the dims of the mask of `xferOp` (see
 /// maskTile).
 static AffineMap getMaskMap(VectorTransferOpInterface xferOp) {
@@ -282,13 +298,18 @@ struct UnrollTransferReadPattern
       return rewriter.notifyMatchFailure(
           readOp,
           "expected source input vector rank to match target shape rank");
+    if (hasUnsupportedScalableDims(sourceVectorType, *targetShape))
+      return rewriter.notifyMatchFailure(
+          readOp, "only an unsplit scalable trailing vector dim is supported");
 
     // Prepare the result vector;
     Value result =
         arith::ConstantOp::create(rewriter, loc, sourceVectorType,
                                   rewriter.getZeroAttr(sourceVectorType));
+    // A scalable trailing dim is not split, so the tiles keep it scalable.
     auto targetType =
-        VectorType::get(*targetShape, sourceVectorType.getElementType());
+        VectorType::get(*targetShape, sourceVectorType.getElementType(),
+                        sourceVectorType.getScalableDims());
     SmallVector<Value> originalIndices(readOp.getIndices().begin(),
                                        readOp.getIndices().end());
     SmallVector<int64_t> loopOrder =
@@ -355,6 +376,9 @@ struct UnrollTransferWritePattern
       return rewriter.notifyMatchFailure(
           writeOp,
           "expected source input vector rank to match target shape rank");
+    if (hasUnsupportedScalableDims(sourceVectorType, *targetShape))
+      return rewriter.notifyMatchFailure(
+          writeOp, "only an unsplit scalable trailing vector dim is supported");
 
     SmallVector<Value> originalIndices(writeOp.getIndices().begin(),
                                        writeOp.getIndices().end());
