@@ -2144,8 +2144,7 @@ define i32 @ashr_all_sign_bits_dom_cond(i32 %x, i32 %y) {
 ; CHECK-NEXT:    br i1 [[CMP]], label [[THEN:%.*]], label [[ELSE:%.*]]
 ; CHECK:       then:
 ; CHECK-NEXT:    [[DEC:%.*]] = add nsw i32 [[X]], -1
-; CHECK-NEXT:    [[R:%.*]] = ashr i32 [[DEC]], [[Y:%.*]]
-; CHECK-NEXT:    ret i32 [[R]]
+; CHECK-NEXT:    ret i32 [[DEC]]
 ; CHECK:       else:
 ; CHECK-NEXT:    ret i32 0
 ;
@@ -2169,8 +2168,7 @@ define i32 @ashr_all_sign_bits_dom_cond_neg(i32 %x, i32 %y) {
 ; CHECK-NEXT:    br i1 [[CMP]], label [[THEN:%.*]], label [[ELSE:%.*]]
 ; CHECK:       then:
 ; CHECK-NEXT:    [[NEG:%.*]] = sub nsw i32 0, [[X]]
-; CHECK-NEXT:    [[R:%.*]] = ashr i32 [[NEG]], [[Y:%.*]]
-; CHECK-NEXT:    ret i32 [[R]]
+; CHECK-NEXT:    ret i32 [[NEG]]
 ; CHECK:       else:
 ; CHECK-NEXT:    ret i32 0
 ;

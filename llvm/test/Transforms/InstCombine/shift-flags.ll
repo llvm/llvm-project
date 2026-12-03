@@ -127,7 +127,7 @@ define i32 @shl_nsw_num_sign_bits_dom_cond(i32 %x, i8 %a, i1 %sel.cond) {
 ; CHECK:       then:
 ; CHECK-NEXT:    [[EXT:%.*]] = sext i8 [[A:%.*]] to i32
 ; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[SEL_COND:%.*]], i32 [[X]], i32 [[EXT]]
-; CHECK-NEXT:    [[R:%.*]] = shl i32 [[SEL]], 3
+; CHECK-NEXT:    [[R:%.*]] = shl nsw i32 [[SEL]], 3
 ; CHECK-NEXT:    ret i32 [[R]]
 ; CHECK:       else:
 ; CHECK-NEXT:    ret i32 0
@@ -155,7 +155,7 @@ define i32 @shl_nsw_num_sign_bits_dom_cond_var_cnt(i32 %x, i8 %a, i1 %sel.cond, 
 ; CHECK-NEXT:    [[EXT:%.*]] = sext i8 [[A:%.*]] to i32
 ; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[SEL_COND:%.*]], i32 [[X]], i32 [[EXT]]
 ; CHECK-NEXT:    [[CNT:%.*]] = and i32 [[CNT_IN:%.*]], 7
-; CHECK-NEXT:    [[R:%.*]] = shl i32 [[SEL]], [[CNT]]
+; CHECK-NEXT:    [[R:%.*]] = shl nsw i32 [[SEL]], [[CNT]]
 ; CHECK-NEXT:    ret i32 [[R]]
 ; CHECK:       else:
 ; CHECK-NEXT:    ret i32 0

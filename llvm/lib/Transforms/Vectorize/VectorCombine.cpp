@@ -5341,9 +5341,7 @@ static bool isKnownNonPositive(const Value *V, const SimplifyQuery &SQ,
   if (Depth > MaxLocalDepth)
     return false;
 
-  auto NumSignBits = [&](const Value *X) {
-    return ComputeNumSignBits(X, SQ.DL, SQ.AC, SQ.CtxI, SQ.DT);
-  };
+  auto NumSignBits = [&](const Value *X) { return ComputeNumSignBits(X, SQ); };
   if (NumSignBits(V) == V->getType()->getScalarSizeInBits())
     return true;
 
