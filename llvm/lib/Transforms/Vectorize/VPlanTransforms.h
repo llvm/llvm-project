@@ -319,8 +319,10 @@ struct VPlanTransforms {
   /// Materialize the abstract header mask of the loop region into concrete
   /// recipes: an active-lane-mask if \p UseActiveLaneMask (with a PHI if \p
   /// UseActiveLaneMaskForControlFlow), else (WideCanonicalIV icmp ule BTC).
-  static void materializeHeaderMask(VPlan &Plan, bool UseActiveLaneMask,
-                                    bool UseActiveLaneMaskForControlFlow);
+  /// LastActiveLane(HeaderMask) is replaced by BTC - CanonicalIV.
+  static void
+  materializeHeaderMaskAndLastActiveLane(VPlan &Plan, bool UseActiveLaneMask,
+                                         bool UseActiveLaneMaskForControlFlow);
 
   /// Insert truncates and extends for any truncated recipe. Redundant casts
   /// will be folded later.
@@ -408,13 +410,16 @@ struct VPlanTransforms {
 
   /// Update \p Plan to account for uncountable early exits by introducing
   /// appropriate branching logic in the latch that handles early exits and the
-  /// latch exit condition. Multiple exits are handled with a dispatch block
-  /// that determines which exit to take based on lane-by-lane semantics.
+  /// latch exit condition. Without stores, multiple uncountable exits are
+  /// handled with a dispatch block that determines which exit to take based on
+  /// lane-by-lane semantics. With stores, only a single uncountable exit is
+  /// supported: all memory ops except the load feeding the uncountable exit
+  /// condition are masked to the lanes before the first exiting lane, and the
+  /// scalar loop resumes at that lane.
   LLVM_ABI_FOR_TEST static bool
-  handleUncountableEarlyExits(VPlan &Plan, OptimizationRemarkEmitter *ORE,
-                              Loop *TheLoop, PredicatedScalarEvolution &PSE,
-                              DominatorTree &DT, AssumptionCache *AC,
-                              UncountableExitStyle Style);
+  handleUncountableExits(VPlan &Plan, OptimizationRemarkEmitter *ORE,
+                         Loop *TheLoop, PredicatedScalarEvolution &PSE,
+                         DominatorTree &DT, AssumptionCache *AC);
 
   /// Disconnect countable early exits from the loop.
   LLVM_ABI_FOR_TEST static void handleCountableEarlyExits(VPlan &Plan);

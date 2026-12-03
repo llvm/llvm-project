@@ -1703,7 +1703,7 @@ static bool runImpl(SetVector<Function *> &Functions, bool IsModulePass,
                      AAPointerInfo, AAPotentialConstantValues,
                      AAUnderlyingObjects, AANoAliasAddrSpace, AAAddressSpace,
                      AAIndirectCallInfo, AAAMDGPUClusterDims, AAAMDGPUNoLDSDMA,
-                     AAAlign>();
+                     AAAlign, AAInstanceInfo>();
 
   AttributorConfig AC(CGUpdater);
   AC.IsClosedWorldModule = Options.IsClosedWorld;
