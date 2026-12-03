@@ -43226,6 +43226,7 @@ static SDValue combineX86ShufflesRecursively(
     return DAG.getBitcast(RootVT, HOp);
 
   // Try to refine our inputs given our knowledge of target shuffle mask.
+  bool OnlyKnownZeroElts = false;
   for (auto I : enumerate(Ops)) {
     int OpIdx = I.index();
     SDValue &Op = I.value();
@@ -43263,6 +43264,12 @@ static SDValue combineX86ShufflesRecursively(
     if (SDValue NewOp = TLI.SimplifyMultipleUseDemandedVectorElts(
             Op, OpScaledDemandedElts, DAG))
       Op = NewOp;
+
+    // Does the root take only known zero elements from its single input? To
+    // save compile time, skip target shuffles and fully used inputs.
+    if (Depth == 0 && Ops.size() == 1 && !OpScaledDemandedElts.isAllOnes() &&
+        !isTargetShuffle(peekThroughBitcasts(Op).getOpcode()))
+      OnlyKnownZeroElts = DAG.MaskedVectorIsZero(Op, OpScaledDemandedElts);
   }
 
   // Reresolve - we might have repeated subvector sources.
@@ -43276,6 +43283,11 @@ static SDValue combineX86ShufflesRecursively(
   if (Ops.size() == 1 && ISD::isBuildVectorAllOnes(Ops[0]) &&
       !llvm::is_contained(Mask, SM_SentinelZero))
     return getOnesVector(RootVT, DAG, DL);
+
+  // If we only take known zero elements from the input, return a new zero
+  // vector. This is fine even if those elements are undef/poison.
+  if (OnlyKnownZeroElts)
+    return getZeroVector(RootVT, Subtarget, DAG, DL);
 
   assert(!Ops.empty() && "Shuffle with no inputs detected");
 

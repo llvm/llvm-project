@@ -4082,14 +4082,12 @@ define <2 x i64> @vzext_movl_pmuludq(<2 x i64> %x, <2 x i64> %y) {
 define <4 x i32> @shuffle_cvttpd2dq_upper_elts(<2 x double> %x) nounwind {
 ; SSE-LABEL: shuffle_cvttpd2dq_upper_elts:
 ; SSE:       # %bb.0:
-; SSE-NEXT:    cvttpd2dq %xmm0, %xmm0
-; SSE-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
+; SSE-NEXT:    xorps %xmm0, %xmm0
 ; SSE-NEXT:    retq
 ;
 ; AVX-LABEL: shuffle_cvttpd2dq_upper_elts:
 ; AVX:       # %bb.0:
-; AVX-NEXT:    vcvttpd2dq %xmm0, %xmm0
-; AVX-NEXT:    vshufps {{.*#+}} xmm0 = xmm0[2,3,2,3]
+; AVX-NEXT:    vxorps %xmm0, %xmm0, %xmm0
 ; AVX-NEXT:    retq
   %c = call <4 x i32> @llvm.x86.sse2.cvttpd2dq(<2 x double> %x)
   %s = shufflevector <4 x i32> %c, <4 x i32> poison, <4 x i32> <i32 2, i32 3, i32 2, i32 3>
@@ -4100,14 +4098,12 @@ define <4 x i32> @shuffle_cvttpd2dq_upper_elts(<2 x double> %x) nounwind {
 define <4 x i32> @shuffle_cvttpd2dq_upper_elt_with_zeros(<2 x double> %x) nounwind {
 ; SSE-LABEL: shuffle_cvttpd2dq_upper_elt_with_zeros:
 ; SSE:       # %bb.0:
-; SSE-NEXT:    cvttpd2dq %xmm0, %xmm0
-; SSE-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[2,2,3,3]
+; SSE-NEXT:    xorps %xmm0, %xmm0
 ; SSE-NEXT:    retq
 ;
 ; AVX-LABEL: shuffle_cvttpd2dq_upper_elt_with_zeros:
 ; AVX:       # %bb.0:
-; AVX-NEXT:    vcvttpd2dq %xmm0, %xmm0
-; AVX-NEXT:    vshufps {{.*#+}} xmm0 = xmm0[2,2,3,3]
+; AVX-NEXT:    vxorps %xmm0, %xmm0, %xmm0
 ; AVX-NEXT:    retq
   %c = call <4 x i32> @llvm.x86.sse2.cvttpd2dq(<2 x double> %x)
   %s = shufflevector <4 x i32> %c, <4 x i32> <i32 poison, i32 0, i32 0, i32 0>, <4 x i32> <i32 2, i32 5, i32 6, i32 7>
