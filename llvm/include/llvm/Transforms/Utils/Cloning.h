@@ -66,7 +66,8 @@ CloneModule(const Module &M, ValueToValueMapTy &VMap,
 /// This struct can be used to capture information about code
 /// being cloned, while it is being cloned.
 struct ClonedCodeInfo {
-  /// This is set to true if the cloned code contains a normal call instruction.
+  /// This is set to true if the cloned code contains a call, invoke or callbr
+  /// instruction.
   bool ContainsCalls = false;
 
   /// This is set to true if there is memprof related metadata (memprof or
