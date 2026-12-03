@@ -20160,11 +20160,9 @@ static void SetEligibleMethods(Sema &S, CXXRecordDecl *Record,
       AssociatedConstraint Other = OtherMethod->getTrailingRequiresClause();
       if (!Other)
         continue;
-      if (!Orig) {
-        AnotherMethodIsMoreConstrained = true;
-        break;
-      }
-      if (S.IsAtLeastAsConstrained(OtherMethod, {Other}, OrigMethod, {Orig},
+      // `Orig` is null if `OrigMethod` has no constraints.
+      if (S.IsAtLeastAsConstrained(OtherMethod, {Other}, OrigMethod,
+                                   {&Orig, Orig ? 1u : 0u},
                                    AnotherMethodIsMoreConstrained)) {
         // There was an error with the constraints comparison. Exit the loop
         // and don't consider this function eligible.

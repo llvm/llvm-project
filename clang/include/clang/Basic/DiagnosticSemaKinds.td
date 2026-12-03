@@ -3287,6 +3287,14 @@ def note_ambiguous_atomic_constraints : Note<
   "same concept">;
 def note_ambiguous_atomic_constraints_similar_expression : Note<
   "similar constraint expression here">;
+def warn_overload_subsumes : Warning<
+  "constraints of %0 subsume those of another declaration">,
+  InGroup<DiagGroup<"overload-subsumption">>, DefaultIgnore, NoSFINAE;
+def warn_overload_constrained : Warning<
+  "%0 is constrained but another declaration is not">,
+  InGroup<DiagGroup<"overload-constraint">>, DefaultIgnore, NoSFINAE;
+def note_less_constrained_overload : Note<"other declaration is here">,
+  NoSFINAE;
 def err_unsupported_placeholder_constraint : Error<
   "constrained placeholder types other than simple 'auto' on non-type template "
   "parameters not supported yet">;

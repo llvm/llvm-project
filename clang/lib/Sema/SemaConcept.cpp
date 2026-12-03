@@ -2611,11 +2611,6 @@ bool Sema::IsAtLeastAsConstrained(const NamedDecl *D1,
     Result = AC2.empty();
     return false;
   }
-  if (AC2.empty()) {
-    // TD1 has associated constraints and TD2 does not.
-    Result = true;
-    return false;
-  }
 
   std::pair<const NamedDecl *, const NamedDecl *> Key{D1, D2};
   auto CacheEntry = SubsumptionCache.find(Key);
@@ -2650,13 +2645,27 @@ bool Sema::IsAtLeastAsConstrained(const NamedDecl *D1,
     DeclAC1 = nullptr;
   else if (Depth1 > Depth2)
     DeclAC2 = nullptr;
-  std::optional<bool> Subsumes = SC.Subsumes(DeclAC1, AC1, DeclAC2, AC2);
+  // D1 has associated constraints, so it wins if D2 has none.
+  std::optional<bool> Subsumes =
+      AC2.empty() ? true : SC.Subsumes(DeclAC1, AC1, DeclAC2, AC2);
   if (!Subsumes) {
     // Normalization failed
     return true;
   }
   Result = *Subsumes;
   SubsumptionCache.try_emplace(Key, *Subsumes);
+  // Cached pairs return early, so each pair is diagnosed once. Constraints
+  // that subsume each other order nothing, e.g. when a declaration is compared
+  // against itself, but they do let a template template argument match.
+  if (Result &&
+      (AC2.empty() || isa<TemplateTemplateParmDecl>(D1) ||
+       (!Diags.isIgnored(diag::warn_overload_subsumes, D1->getLocation()) &&
+        !SC.Subsumes(DeclAC2, AC2, DeclAC1, AC1).value_or(true)))) {
+    Diag(D1->getLocation(), AC2.empty() ? diag::warn_overload_constrained
+                                        : diag::warn_overload_subsumes)
+        << D1;
+    Diag(D2->getLocation(), diag::note_less_constrained_overload);
+  }
   return false;
 }
 
