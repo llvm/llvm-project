@@ -669,6 +669,53 @@ void Writer::treatSpecialUndefineds() {
 // depends on which reference the relocation scan reaches first.
 static void addNonLazyPointerEntry(Symbol *sym) { in.got->addEntry(sym); }
 
+static bool validateSymbolRelocation(const Symbol *sym,
+                                     const InputSection *isec,
+                                     const Relocation &r) {
+  const RelocAttrs &relocAttrs = target->getRelocAttrs(r.type);
+  bool valid = true;
+  auto message = [&](const Twine &diagnostic) {
+    valid = false;
+    return (isec->getLocation(r.offset) + ": " + relocAttrs.name +
+            " relocation " + diagnostic)
+        .str();
+  };
+
+  // A GOT relocation against a thread-local is valid: the slot holds the
+  // address of the TLV descriptor, which is what such a reference asks for.
+  // Branch and unsigned relocations can likewise refer to the descriptor via
+  // a stub or pointer. ld-prime accepts all three kinds.
+  //
+  // A direct relocation against an imported TLV is not valid because an
+  // imported descriptor has no link-time address. Conversely, a TLV
+  // relocation against a symbol known not to be thread-local would interpret
+  // the referent's first word as a resolver function. Keep rejecting both.
+  //
+  // A dynamic-lookup symbol has no defining dylib, and Mach-O cannot express
+  // thread-locality on an undefined reference, so its kind is unknowable here.
+  // dyld resolves it at load time; rejecting it would refuse a valid link.
+  const auto *dysym = dyn_cast<DylibSymbol>(sym);
+  const bool tlvKindIsKnown = !(dysym && dysym->isDynamicLookup());
+  const bool isTlvReloc = relocAttrs.hasAttr(RelocAttrBits::TLV);
+  const bool permitsTlvDescriptor = isTlvReloc ||
+                                    relocAttrs.hasAttr(RelocAttrBits::GOT) ||
+                                    relocAttrs.hasAttr(RelocAttrBits::BRANCH) ||
+                                    relocAttrs.hasAttr(RelocAttrBits::UNSIGNED);
+  const bool isImportedTlv = dysym && sym->isTlv();
+
+  if (tlvKindIsKnown) {
+    if (isTlvReloc && !sym->isTlv())
+      error(message(Twine("requires that symbol ") + sym->getName() +
+                    " be thread-local"));
+    else if (isImportedTlv && !permitsTlvDescriptor)
+      error(message(Twine("cannot reference imported thread-local symbol ") +
+                    sym->getName() +
+                    "; its TLV descriptor has no address at link time"));
+  }
+
+  return valid;
+}
+
 static void prepareSymbolRelocation(Symbol *sym, const InputSection *isec,
                                     const Relocation &r) {
   if (!sym->isLive()) {
@@ -689,7 +736,7 @@ static void prepareSymbolRelocation(Symbol *sym, const InputSection *isec,
       in.stubs->addEntry(sym);
   } else if (relocAttrs.hasAttr(RelocAttrBits::GOT)) {
     if (relocAttrs.hasAttr(RelocAttrBits::POINTER) || needsBinding(sym)) {
-      if (usesAuthGot(isec))
+      if (usesAuthGot(*isec))
         in.authGot->addEntry(sym);
       else
         addNonLazyPointerEntry(sym);
@@ -777,7 +824,7 @@ void Writer::scanSymbols() {
         continue;
       if (defined->overridesWeakDef)
         addNonWeakDefinition(defined);
-      if (!defined->isAbsolute() && isCodeSection(defined->isec()))
+      if (!defined->isAbsolute() && isCodeSection(*defined->isec()))
         in.unwindInfo->addSymbol(defined);
     } else if (const auto *dysym = dyn_cast<DylibSymbol>(sym)) {
       // This branch intentionally doesn't check isLive().
@@ -806,7 +853,7 @@ void Writer::scanSymbols() {
           if (!defined->isLive())
             continue;
           if (!defined->isExternal() && !defined->isAbsolute() &&
-              isCodeSection(defined->isec()))
+              isCodeSection(*defined->isec()))
             in.unwindInfo->addSymbol(defined);
         }
       }
@@ -1001,7 +1048,7 @@ static void orderObjCStubsByCallerPriority(
   // priority lookup, but scan the original section's relocations.
   DenseMap<const Symbol *, int> stubPriority;
   for (const ConcatInputSection *isec : inputSections) {
-    if (!isCodeSection(isec))
+    if (!isCodeSection(*isec))
       continue;
     const auto *priorityIsec = cast<ConcatInputSection>(isec->canonical());
     if (priorityIsec->shouldOmitFromOutput())
