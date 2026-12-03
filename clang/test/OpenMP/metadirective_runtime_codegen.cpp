@@ -354,6 +354,31 @@ void const_true(int a) {
   bar();
 }
 
+// condition(1) and condition(x) are different conditions, so neither variant
+// is a subset of the other and the clause order decides.
+// CHECK-LABEL: define {{.*}}void @_Z16const_cond_firsti(
+// CHECK-NOT:   icmp
+// CHECK:       br label %[[SEL:omp.metadirective.variant[0-9]*]]
+// CHECK:       [[SEL]]:
+// CHECK-NEXT:  call i32 @__kmpc_omp_taskyield(
+void const_cond_first(int x) {
+#pragma omp metadirective when(user={condition(1)}: taskyield) \
+    when(user={condition(x)}, implementation={vendor(llvm)}: taskwait)
+}
+
+// CHECK-LABEL: define {{.*}}void @_Z18runtime_cond_firsti(
+// CHECK:       br i1 {{.*}}, label %[[WHEN:omp.metadirective.variant[0-9]*]], label %[[ELSE:omp.metadirective.else[0-9]*]]
+// CHECK:       [[ELSE]]:
+// CHECK-NEXT:  br label %[[OTHER:omp.metadirective.variant[0-9]*]]
+// CHECK:       [[WHEN]]:
+// CHECK-NEXT:  call i32 @__kmpc_omp_taskyield(
+// CHECK:       [[OTHER]]:
+// CHECK-NEXT:  call i32 @__kmpc_omp_taskwait(
+void runtime_cond_first(int x) {
+#pragma omp metadirective when(user={condition(x)}: taskyield) \
+    when(user={condition(1)}, implementation={vendor(llvm)}: taskwait)
+}
+
 // match_none: the variant runs when the condition is false.
 // CHECK-LABEL: define {{.*}}void @_Z10match_nonei(
 // CHECK:       br i1 {{.*}}, label %[[ELSE:omp.metadirective.else[0-9]*]], label %[[WHEN:omp.metadirective.variant[0-9]*]]

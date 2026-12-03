@@ -2456,7 +2456,7 @@ void CodeGenFunction::EmitOMPMetaDirective(const OMPMetaDirective &S) {
     // match_none runs the variant when the condition is false. match_any needs
     // no check if the other traits already match. A non-constant score makes
     // the variant never apply.
-    // Pure identical conditions share an id; 0 means no runtime condition.
+    // Pure identical conditions share an id; 0 means no condition.
     unsigned Id = 0;
     if (const Expr *Cond = Conditions[I]) {
       bool HasNonConstScore =
@@ -2483,20 +2483,18 @@ void CodeGenFunction::EmitOMPMetaDirective(const OMPMetaDirective &S) {
             unsigned(llvm::omp::TraitProperty::user_condition_true));
         RuntimeConds[I] = {Cond, /*Negated=*/false};
       }
-      if (RuntimeConds[I].first) {
-        if (Cond->HasSideEffects(getContext())) {
-          Id = NextCondId++;
-        } else {
-          llvm::FoldingSetNodeID Profile;
-          Cond->Profile(Profile, getContext(), /*Canonical=*/true);
-          auto *It = llvm::find_if(CondProfiles, [&](const auto &Entry) {
-            return Entry.first == Profile;
-          });
-          if (It == CondProfiles.end())
-            Id = CondProfiles.emplace_back(Profile, NextCondId++).second;
-          else
-            Id = It->second;
-        }
+      if (Cond->HasSideEffects(getContext())) {
+        Id = NextCondId++;
+      } else {
+        llvm::FoldingSetNodeID Profile;
+        Cond->Profile(Profile, getContext(), /*Canonical=*/true);
+        auto *It = llvm::find_if(CondProfiles, [&](const auto &Entry) {
+          return Entry.first == Profile;
+        });
+        if (It == CondProfiles.end())
+          Id = CondProfiles.emplace_back(Profile, NextCondId++).second;
+        else
+          Id = It->second;
       }
     }
     VariantIdx.push_back(I);
