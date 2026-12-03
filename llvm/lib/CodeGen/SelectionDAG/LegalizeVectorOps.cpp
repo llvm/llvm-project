@@ -1836,15 +1836,7 @@ SDValue VectorLegalizer::ExpandMASK_BEFOREFIRST(SDNode *N) {
 }
 
 SDValue VectorLegalizer::ExpandMaskedBinOp(SDNode *N) {
-  // Masked bin ops don't have undefined behaviour when dividing by zero
-  // on disabled lanes and produce poison instead. Replace the divisor on the
-  // disabled lanes with 1 to avoid division by zero or overflow.
-  SDLoc dl(N);
-  EVT VT = N->getValueType(0);
-  SDValue SafeDivisor = DAG.getSelect(
-      dl, VT, N->getOperand(2), N->getOperand(1), DAG.getConstant(1, dl, VT));
-  return DAG.getNode(ISD::getUnmaskedBinOpOpcode(N->getOpcode()), dl, VT,
-                     N->getOperand(0), SafeDivisor);
+  return TLI.expandMaskedBinOp(N, DAG);
 }
 
 void VectorLegalizer::ExpandFP_TO_UINT(SDNode *Node,

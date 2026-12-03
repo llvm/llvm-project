@@ -60,3 +60,14 @@ define <vscale x 2 x i64> @sdiv_nxv2i64(<vscale x 2 x i64> %x, <vscale x 2 x i64
   %res = call <vscale x 2 x i64> @llvm.masked.sdiv(<vscale x 2 x i64> %x, <vscale x 2 x i64> %y, <vscale x 2 x i1> %m)
   ret <vscale x 2 x i64> %res
 }
+
+; 1 is -1 in signed i1, so i1 elements fold to the only result without undefined
+; behavior instead of substituting 1 for the divisor.
+define <vscale x 4 x i1> @sdiv_nxv4i1(<vscale x 4 x i1> %x, <vscale x 4 x i1> %y, <vscale x 4 x i1> %m) {
+; CHECK-LABEL: sdiv_nxv4i1:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    pfalse p0.b
+; CHECK-NEXT:    ret
+  %res = call <vscale x 4 x i1> @llvm.masked.sdiv(<vscale x 4 x i1> %x, <vscale x 4 x i1> %y, <vscale x 4 x i1> %m)
+  ret <vscale x 4 x i1> %res
+}
