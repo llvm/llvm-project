@@ -1,4 +1,4 @@
-# RUN: not llvm-mc -triple=riscv64 -mattr=+experimental-y,+zce /dev/null 2>&1 | FileCheck %s --check-prefix=RV64Y-ZCE
+# RUN: not llvm-mc -triple=riscv64 -mattr=+experimental-y,+zce,+zcmp /dev/null 2>&1 | FileCheck %s --check-prefix=RV64Y-ZCE-ZCMP
 # RUN: not llvm-mc -triple=riscv32 -mattr=+experimental-y,+experimental-zcy,+zcf /dev/null 2>&1 | FileCheck %s --check-prefix=RV32Y-ZCF
 # RUN: not llvm-mc -triple=riscv32 -mattr=+experimental-y,+experimental-zcy,+zclsd /dev/null 2>&1 | FileCheck %s --check-prefix=RV32Y-ZCLSD
 # RUN: not llvm-mc -triple=riscv64 -mattr=+experimental-y,+experimental-zcy,+zcd /dev/null 2>&1 | FileCheck %s --check-prefix=RV64Y-ZCD
@@ -8,7 +8,7 @@
 
 # RUN: llvm-mc --verify -triple=riscv64 < %s
 
-# RV64Y-ZCE: LLVM ERROR: 'zcmt' and 'zcy' extensions are incompatible
+# RV64Y-ZCE-ZCMP: LLVM ERROR: 'zcmp' and 'zcy' extensions are incompatible
 # RV32Y-ZCF: LLVM ERROR: 'zcf' and 'zcy' extensions are incompatible
 # RV32Y-ZCLSD: LLVM ERROR: 'zclsd' and 'zcy' extensions are incompatible
 # RV64Y-ZCD: LLVM ERROR: 'zcd' and 'zcy' extensions are incompatible
@@ -16,7 +16,7 @@
 # RV64Y-C-ZCMP: LLVM ERROR: 'zcmp' and 'zcy' extensions are incompatible
 # RV64Y-ZCY-ZCMP: LLVM ERROR: 'zcmp' and 'zcy' extensions are incompatible
 
-.attribute arch, "rv64y0p911_zce" # expected-error {{invalid arch name 'rv64y0p911_zce', 'zcmt' and 'zcy' extensions are incompatible}}
+.attribute arch, "rv64y0p911_zce_zcmt" # expected-error {{invalid arch name 'rv64y0p911_zce_zcmt', 'zcmt' and 'zcy' extensions are incompatible}}
 
 .attribute arch, "rv32y0p911_zcf_zcy0p911" # expected-error {{invalid arch name 'rv32y0p911_zcf_zcy0p911', 'zcf' and 'zcy' extensions are incompatible}}
 
