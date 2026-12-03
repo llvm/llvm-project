@@ -436,10 +436,13 @@ RValue LoongArchABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAListAddr,
 
   auto TInfo = getContext().getTypeInfoInChars(Ty);
 
-  // Arguments bigger than 2*GRLen bytes are passed indirectly.
-  return emitVoidPtrVAArg(CGF, VAListAddr, Ty,
-                          /*IsIndirect=*/TInfo.Width > 2 * SlotSize, TInfo,
-                          SlotSize,
+  // Arguments bigger than 2 * GRLen bits are passed indirectly.
+  bool IsIndirect = TInfo.Width > 2 * SlotSize;
+  // The caller passes direct _BitInt arguments using their natural alignment.
+  if (!IsIndirect && Ty->isBitIntType())
+    TInfo.Align = getContext().getTypeUnadjustedAlignInChars(Ty);
+
+  return emitVoidPtrVAArg(CGF, VAListAddr, Ty, IsIndirect, TInfo, SlotSize,
                           /*AllowHigherAlign=*/true, Slot);
 }
 
