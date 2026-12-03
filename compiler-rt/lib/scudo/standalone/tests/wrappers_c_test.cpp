@@ -76,6 +76,7 @@ int malloc_iterate(uintptr_t base, size_t size,
                    void *arg);
 void free_sized(void *ptr, size_t size);
 void free_aligned_sized(void *ptr, size_t alignment, size_t size);
+void *reallocarray(void *ptr, size_t nmemb, size_t size);
 void *valloc(size_t size);
 void *pvalloc(size_t size);
 
@@ -815,6 +816,8 @@ TEST_F(ScudoWrappersCDeathTest, MallocDisableDeadlock) {
       "");
 }
 
+// Only implmented on linux based OSes.
+#if SCUDO_LINUX || SCUDO_ANDROID || SCUDO_TRUSTY
 // Reporting a map failure must not allocate, as it can happen while the
 // allocator holds its own locks, e.g. when the initial reservation fails under
 // a low RLIMIT_AS. glibc's strerror() allocates (through gettext), which used
@@ -831,6 +834,7 @@ TEST_F(ScudoWrappersCDeathTest, ReportMapErrorDoesNotAllocate) {
       "Scudo ERROR: internal map failure \\(error desc=.*\\) requesting "
       "1024KB");
 }
+#endif
 
 TEST_F(ScudoWrappersCTest, MallocInfo) {
   // Use volatile so that the allocations don't get optimized away.

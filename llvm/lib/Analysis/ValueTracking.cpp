@@ -272,16 +272,6 @@ bool llvm::isOnlyUsedInZeroEqualityComparison(const Instruction *I) {
   });
 }
 
-bool llvm::isKnownToBeAPowerOfTwo(const Value *V, const DataLayout &DL,
-                                  bool OrZero, AssumptionCache *AC,
-                                  const Instruction *CtxI,
-                                  const DominatorTree *DT, bool UseInstrInfo,
-                                  unsigned Depth) {
-  return ::isKnownToBeAPowerOfTwo(
-      V, OrZero, SimplifyQuery(DL, DT, AC, safeCtxI(V, CtxI), UseInstrInfo),
-      Depth);
-}
-
 static bool isKnownNonZero(const Value *V, const APInt &DemandedElts,
                            const SimplifyQuery &Q, unsigned Depth);
 
@@ -359,7 +349,8 @@ unsigned llvm::ComputeMaxSignificantBits(const Value *V, const DataLayout &DL,
                                          const Instruction *CtxI,
                                          const DominatorTree *DT,
                                          unsigned Depth) {
-  unsigned SignBits = ComputeNumSignBits(V, DL, AC, CtxI, DT, Depth);
+  unsigned SignBits =
+      ComputeNumSignBits(V, DL, AC, CtxI, DT, /*UseInstrInfo=*/true, Depth);
   return V->getType()->getScalarSizeInBits() - SignBits + 1;
 }
 

@@ -1524,22 +1524,6 @@ void Sema::checkFortifiedBuiltinMemoryFunction(FunctionDecl *FD,
     break;
   }
 
-  case Builtin::BIgetlogin_r: {
-    DiagID = diag::warn_fortify_source_size_mismatch;
-    AccessSize = Checker.ComputeExplicitObjectSizeArgument(1);
-    BufferSize = Checker.ComputeSizeArgument(0);
-    break;
-  }
-
-  case Builtin::BIttyname_r:
-  case Builtin::BIptsname_r:
-  case Builtin::BIconfstr: {
-    DiagID = diag::warn_fortify_source_size_mismatch;
-    AccessSize = Checker.ComputeExplicitObjectSizeArgument(2);
-    BufferSize = Checker.ComputeSizeArgument(1);
-    break;
-  }
-
   case Builtin::BIpoll:
   case Builtin::BIppoll:
   case Builtin::BIppoll64: {
@@ -2570,13 +2554,21 @@ static bool BuiltinCpu(Sema &S, const TargetInfo &TI, CallExpr *TheCall,
            << SourceRange(TheCall->getBeginLoc(), TheCall->getEndLoc());
 
   Expr *Arg = TheCall->getArg(0)->IgnoreParenImpCasts();
+
+  StringLiteral *Literal = dyn_cast<StringLiteral>(Arg);
   // Check if the argument is a string literal.
-  if (!isa<StringLiteral>(Arg))
+  if (!Literal)
     return S.Diag(TheCall->getBeginLoc(), diag::err_expr_not_string_literal)
            << Arg->getSourceRange();
 
+  // Validate the Character Width
+  if (Literal->getCharByteWidth() != 1)
+    return S.Diag(TheCall->getBeginLoc(),
+                  diag::err_cpu_builtin_string_literal_char_width)
+           << Arg->getSourceRange();
+
   // Check the contents of the string.
-  StringRef Feature = cast<StringLiteral>(Arg)->getString();
+  StringRef Feature = Literal->getString();
   if (IsCPUSupports && !TheTI->validateCpuSupports(Feature)) {
     S.Diag(TheCall->getBeginLoc(), diag::warn_invalid_cpu_supports)
         << Arg->getSourceRange();

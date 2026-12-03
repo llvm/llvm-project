@@ -164,7 +164,7 @@
 // Dependence within the same packet [SrcBeg, SrcEnd).
 // int srcDependence(MIInstIterType SrcBeg, MIInstIterType SrcEnd,
 //                   MIInstIterType RMII,
-//                   SmallPtrSetImpl<MachineInstr *> *DepSet)
+//                   SmallSetVector<MachineInstr *, 4> *DepSet)
 //                   const;
 //
 // This function checks for dependencies between a range of MIIs
@@ -187,6 +187,7 @@
 #include "HexagonTargetMachine.h"
 #include "HexagonVLIWPacketizer.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/AliasAnalysis.h"
@@ -755,7 +756,7 @@ public:
   // Dependence within the same packet [SrcBeg, SrcEnd).
   int srcDependence(MIInstIterType SrcBeg, MIInstIterType SrcEnd,
                     MIInstIterType RMII,
-                    SmallPtrSetImpl<MachineInstr *> *DepSet = nullptr) const;
+                    SmallSetVector<MachineInstr *, 4> *DepSet = nullptr) const;
   bool singleTrueDep(MICInstIterType SrcBeg, MICInstIterType SrcEnd,
                      MICInstIterType MII, Register &Reg) const;
   bool lastChanceGlobalPullup(MIInstIterType &BundleHead,
@@ -782,14 +783,14 @@ protected:
   SmallVector<MachineInstr *, 4> SpecPacketOpp;
   // Set of bundles which have compound instructions. We need to generate
   // compound because MCShuffler rejects bundles with five instructions.
-  DenseSet<MachineInstr *> ToBeSqueezed;
+  SmallSetVector<MachineInstr *, 4> ToBeSqueezed;
   // Ignore any post-sched opts on these MBBs.
   SmallVector<MachineBasicBlock *, 1> IgnorePostSchedOpt;
   // List of Speculated instructions inside each MBB (MBB is the destination)
   PulledUpMap SpeculatedIns;
   // Global pull up from an MBB creates scope for local push-down.
   // LocalMergePackCand keeps the list of MBBs from where MI was pulled-up.
-  std::set<MachineBasicBlock *> LocalMergePackCand;
+  SetVector<MachineBasicBlock *> LocalMergePackCand;
   // Single block loops for HVX local pullup pass.
   DenseMap<MachineBasicBlock *, float> ProfitableHVXBlocks;
   unsigned GlobalSpeculatedIns;
@@ -1776,8 +1777,8 @@ void GlobalScheduler::sortSchedulingRegions() {
                SR.EdgeProb.dump(););
   }
   // Sort in the decreasing order of edge probabilities.
-  std::sort(SchedulingRegions.begin(), SchedulingRegions.end(),
-            std::greater<SchedulingRegionList::value_type>());
+  llvm::stable_sort(SchedulingRegions,
+                    std::greater<SchedulingRegionList::value_type>());
 }
 
 MachineBasicBlock::iterator
@@ -2776,7 +2777,7 @@ int GlobalScheduler::dstDependence(MICInstIterType DestBeg,
 // move with RMII.
 int GlobalScheduler::srcDependence(
     MIInstIterType SrcBeg, MIInstIterType SrcEnd, MIInstIterType RMII,
-    SmallPtrSetImpl<MachineInstr *> *DepSet) const {
+    SmallSetVector<MachineInstr *, 4> *DepSet) const {
   LLVM_DEBUG(dbgs() << "\t[SrcDependence]";);
   bool PreventDuplex = PreventDuplexSep.getNumOccurrences()
                            ? PreventDuplexSep
@@ -3671,7 +3672,7 @@ void GlobalScheduler::localPullupImpl(MachineBasicBlock *SR, bool HVXMode) {
       }
       MIInstIterType SrcBundleEnd = getBundleEnd(SrcBundle.getInstrIterator());
 
-      SmallVector<SmallPtrSet<MachineInstr *, 4>, 4> SrcClusterMIs;
+      SmallVector<SmallSetVector<MachineInstr *, 4>, 4> SrcClusterMIs;
       SmallPtrSet<MachineInstr *, 4> SrcVisitedSet;
       // Find a suitable candidate for speculation to DestBundle and speculate.
       for (++SrcMII; // Skip the bundle header.
@@ -3686,11 +3687,11 @@ void GlobalScheduler::localPullupImpl(MachineBasicBlock *SR, bool HVXMode) {
         // (e.g., .tmp producer and .new consumer) that must be moved together.
         // DepSet will contain all instructions in SrcBundle that SrcMI depends
         // on.
-        SmallPtrSet<MachineInstr *, 4> DepSet;
+        SmallSetVector<MachineInstr *, 4> DepSet;
         int SrcDep =
             srcDependence(SrcBundle.getInstrIterator(), SrcBundleEnd, SrcMII,
                           AllowClusterPullup ? &DepSet : nullptr);
-        SmallPtrSet<MachineInstr *, 4> SrcClusterSet;
+        SmallSetVector<MachineInstr *, 4> SrcClusterSet;
         if (Dependency::hasOnly(SrcDep, Dependency::Independent)) {
           SrcClusterSet.insert(SrcMI);
           SrcClusterMIs.push_back(SrcClusterSet);
@@ -3716,11 +3717,10 @@ void GlobalScheduler::localPullupImpl(MachineBasicBlock *SR, bool HVXMode) {
 
       // Sort the clusters by size in descending order
       if (AllowClusterPullup) {
-        std::sort(SrcClusterMIs.begin(), SrcClusterMIs.end(),
-                  [](SmallPtrSet<MachineInstr *, 4> ClusterA,
-                     SmallPtrSet<MachineInstr *, 4> ClusterB) {
-                    return ClusterA.size() > ClusterB.size();
-                  });
+        llvm::stable_sort(SrcClusterMIs,
+                          [](const auto &ClusterA, const auto &ClusterB) {
+                            return ClusterA.size() > ClusterB.size();
+                          });
       }
 
       // Track which instructions have been successfully pulled up to avoid

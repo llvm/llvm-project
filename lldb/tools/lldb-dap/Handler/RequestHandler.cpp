@@ -294,7 +294,7 @@ void BaseRequestHandler::PrintWelcomeMessage() const {
   // Trying to provide a brief but helpful welcome message for users to better
   // understand how the debug console repl works.
   OS << "To get started with the debug console try ";
-  switch (dap.repl_mode) {
+  switch (dap.options.repl_mode) {
   case ReplMode::Auto:
     OS << "\"<variable>\", \"<lldb-cmd>\" or \"help [<lldb-cmd>]\"\r\n";
     break;
