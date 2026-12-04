@@ -1689,11 +1689,8 @@ static void prependIndirectCallee(cir::CallOp call,
   cir::FuncType calleeFnTy = getIndirectCalleeType(call);
   assert((calleeFnTy.isVarArg() || numEllipsisArgs == 0) &&
          "only a variadic callee takes arguments through an ellipsis");
-  auto newPtrTy = cir::PointerType::get(
-      cir::FuncType::get(paramTypes, retTy, calleeFnTy.isVarArg()));
-  if (calleePtr.getType() != newPtrTy)
-    calleePtr = cir::CastOp::create(builder, call.getLoc(), newPtrTy,
-                                    cir::CastKind::bitcast, calleePtr);
+  calleePtr = CIRBaseBuilderTy(builder).createPtrBitcast(
+      calleePtr, cir::FuncType::get(paramTypes, retTy, calleeFnTy.isVarArg()));
   args.insert(args.begin(), calleePtr);
 }
 

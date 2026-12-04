@@ -92,9 +92,27 @@ class FLAT_Pseudo<string opName, dag outs, dag ins,
   let FlatScratch = is_flat_scratch;
 }
 
+// Whether a global or scratch load has an LDS DMA variant, e.g.,
+// GLOBAL_LOAD_LDS_DWORD_SADDR for GLOBAL_LOAD_DWORD_SADDR.
+class FLATHasLDSVariant<FLAT_Pseudo ps> {
+  defvar LDSName = !foldl(!cast<string>(ps), ["GLOBAL_LOAD_", "SCRATCH_LOAD_"],
+                          Name, Prefix, !subst(Prefix, Prefix # "LDS_", Name));
+  bit ret = !and(!not(ps.lds), !ne(LDSName, !cast<string>(ps)),
+                 !exists<FLAT_Pseudo>(LDSName));
+}
+
 class FLAT_Real <bits<7> op, FLAT_Pseudo ps, string opName = ps.Mnemonic> :
   InstSI <ps.OutOperandList, ps.InOperandList, opName # ps.AsmOperands, []>,
   Enc64 {
+
+  // Whether the instruction has the lds modifier. The LDS DMA instructions
+  // that spell it have it, and so do the loads that have LDS DMA variants.
+  bit HasLDSOp = 0;
+  string LDSAsm = !if(HasLDSOp, "$lds", "");
+  let InOperandList =
+    !con(ps.InOperandList,
+         !if(HasLDSOp, (ins !if(ps.lds, LDS1, LDS0):$lds), (ins)));
+  let AsmString = opName # ps.AsmOperands # LDSAsm;
 
   let isPseudo = 0;
   let isCodeGenOnly = 0;
@@ -2690,9 +2708,11 @@ defm FLAT_ATOMIC_FMAX_X2       : FLAT_Real_Atomics_ci <0x60, "FLAT_ATOMIC_MAX_F6
 
 class FLAT_Real_vi <bits<7> op, FLAT_Pseudo ps, bit has_sccb = ps.has_sccb> :
   FLAT_Real <op, ps>, Select_vi <ps.PseudoInstr> {
+  let HasLDSOp = FLATHasLDSVariant<ps>.ret;
   let Inst{25} = !if(has_sccb, cpol{CPolBit.SCC}, ps.sccbValue);
   let AsmString = ps.Mnemonic #
-                  !subst("$sccb", !if(has_sccb, "$sccb",""), ps.AsmOperands);
+                  !subst("$sccb", !if(has_sccb, "$sccb",""), ps.AsmOperands) #
+                  LDSAsm;
 }
 
 multiclass FLAT_Real_AllAddr_vi<bits<7> op,
@@ -2731,10 +2751,12 @@ multiclass FLAT_Real_AllAddr_LDS<bits<7> op, bits<7> pre_gfx940_op,
 
   let OtherPredicates = [isGFX8GFX9NotGFX940] in {
     def _vi : FLAT_Real_vi<pre_gfx940_op, !cast<FLAT_Pseudo>(NAME), has_sccb> {
-      let AsmString = pre_gfx940_name # !cast<FLAT_Pseudo>(NAME).AsmOperands # " lds";
+      let HasLDSOp = 1;
+      let AsmString = pre_gfx940_name # !cast<FLAT_Pseudo>(NAME).AsmOperands # "$lds";
     }
     def _SADDR_vi : FLAT_Real_vi<pre_gfx940_op, !cast<FLAT_Pseudo>(NAME#"_SADDR"), has_sccb> {
-      let AsmString = pre_gfx940_name # !cast<FLAT_Pseudo>(NAME#"_SADDR").AsmOperands # " lds";
+      let HasLDSOp = 1;
+      let AsmString = pre_gfx940_name # !cast<FLAT_Pseudo>(NAME#"_SADDR").AsmOperands # "$lds";
     }
   }
 
@@ -2968,6 +2990,7 @@ let AssemblerPredicate = isGFX940Plus in {
 
 class FLAT_Real_gfx10<bits<7> op, FLAT_Pseudo ps, string opName = ps.Mnemonic> :
     FLAT_Real<op, ps, opName>, Select <GFX10Gen, ps.PseudoInstr> {
+  let HasLDSOp = FLATHasLDSVariant<ps>.ret;
   let Inst{11-0}  = offset{11-0};
   let Inst{12}    = !if(ps.has_dlc, cpol{CPolBit.DLC}, ps.dlcValue);
   let Inst{54-48} = !cond(ps.enabled_saddr : saddr,
@@ -3032,10 +3055,12 @@ multiclass FLAT_Real_ScratchAllAddr_gfx10<bits<7> op> :
 
 multiclass FLAT_Real_AllAddr_LDS_gfx10<bits<7> op,
   string opname = !subst("_lds", "", !cast<FLAT_Pseudo>(NAME).Mnemonic)> {
-  let AsmString = opname # !cast<FLAT_Pseudo>(NAME).AsmOperands # " lds" in
+  let HasLDSOp = 1,
+      AsmString = opname # !cast<FLAT_Pseudo>(NAME).AsmOperands # "$lds" in
   defm "" : FLAT_Real_Base_gfx10<op>;
 
-  let AsmString = opname # !cast<FLAT_Pseudo>(NAME#"_SADDR").AsmOperands # " lds" in
+  let HasLDSOp = 1,
+      AsmString = opname # !cast<FLAT_Pseudo>(NAME#"_SADDR").AsmOperands # "$lds" in
   defm "" : FLAT_Real_SADDR_gfx10<op>;
 }
 
@@ -3043,7 +3068,8 @@ multiclass FLAT_Real_ScratchAllAddr_LDS_gfx10<bits<7> op,
   string opname = !subst("_lds", "", !cast<FLAT_Pseudo>(NAME).Mnemonic)> {
   defm "" : FLAT_Real_AllAddr_LDS_gfx10<op>;
 
-  let AsmString = opname # !cast<FLAT_Pseudo>(NAME#"_ST").AsmOperands # " lds" in
+  let HasLDSOp = 1,
+      AsmString = opname # !cast<FLAT_Pseudo>(NAME#"_ST").AsmOperands # "$lds" in
   defm "" : FLAT_Real_ST_gfx10<op>;
 }
 

@@ -5383,9 +5383,6 @@ public:
   NamedDecl *DeclClonePragmaWeak(NamedDecl *ND, const IdentifierInfo *II,
                                  SourceLocation Loc);
 
-  void CheckPragmaWeakAliasRedeclaration(NamedDecl *NewD,
-                                         LookupResult &Previous);
-
   /// DeclApplyPragmaWeak - A declaration (maybe definition) needs \#pragma weak
   /// applied to it, possibly with an alias.
   void DeclApplyPragmaWeak(Scope *S, NamedDecl *ND, const WeakInfo &W);
@@ -7788,9 +7785,10 @@ public:
 
   void ActOnStartStmtExpr();
   ExprResult ActOnStmtExpr(Scope *S, SourceLocation LPLoc, Stmt *SubStmt,
-                           SourceLocation RPLoc);
+                           SourceLocation RPLoc, bool HasResult = true);
   ExprResult BuildStmtExpr(SourceLocation LPLoc, Stmt *SubStmt,
-                           SourceLocation RPLoc, unsigned TemplateDepth);
+                           SourceLocation RPLoc, unsigned TemplateDepth,
+                           bool HasResult = true);
   // Handle the final expression in a statement expression.
   ExprResult ActOnStmtExprResult(ExprResult E);
   void ActOnStmtExprError();

@@ -4184,6 +4184,183 @@ exit:
   ret void
 }
 
+define i64 @stride_feeding_for_init(ptr noalias %a, ptr noalias %b, i64 %s64, i64 %n, i64 %tc) {
+; CHECK-LABEL: VPlan for loop in 'stride_feeding_for_init'
+; CHECK:  VPlan ' for UF>=1' {
+; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
+; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
+; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
+; CHECK-NEXT:  Live-in ir<%tc> = original trip-count
+; CHECK-EMPTY:
+; CHECK-NEXT:  ir-bb<entry>:
+; CHECK-NEXT:    IR   %t = trunc i64 %s64 to i32
+; CHECK-NEXT:    IR   %s = sext i32 %t to i64
+; CHECK-NEXT:    IR   %init = add i64 %n, %s
+; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
+; CHECK-EMPTY:
+; CHECK-NEXT:  vector.ph:
+; CHECK-NEXT:  Successor(s): vector loop
+; CHECK-EMPTY:
+; CHECK-NEXT:  <x1> vector loop: {
+; CHECK-NEXT:  vp<[[VP3:%[0-9]+]]> = CANONICAL-IV
+; CHECK-EMPTY:
+; CHECK-NEXT:    vector.body:
+; CHECK-NEXT:      ir<%i> = WIDEN-INDUCTION ir<0>, ir<1>, vp<[[VP0]]>
+; CHECK-NEXT:      FIRST-ORDER-RECURRENCE-PHI ir<%f> = phi ir<%init>, ir<%v>
+; CHECK-NEXT:      EMIT ir<%idx> = mul ir<%i>, ir<%s>
+; CHECK-NEXT:      EMIT ir<%gep> = getelementptr ir<%a>, ir<%idx>
+; CHECK-NEXT:      EMIT-SCALAR ir<%v> = load ir<%gep>
+; CHECK-NEXT:      EMIT vp<[[VP4:%[0-9]+]]> = first-order splice ir<%f>, ir<%v>
+; CHECK-NEXT:      EMIT ir<%sum> = add ir<%v>, vp<[[VP4]]>
+; CHECK-NEXT:      EMIT ir<%gepb> = getelementptr ir<%b>, ir<%i>
+; CHECK-NEXT:      EMIT store ir<%sum>, ir<%gepb>
+; CHECK-NEXT:      EMIT ir<%i.next> = add ir<%i>, ir<1>
+; CHECK-NEXT:      EMIT ir<%c> = icmp eq ir<%i.next>, ir<%tc>
+; CHECK-NEXT:      EMIT vp<%index.next> = add nuw vp<[[VP3]]>, vp<[[VP1]]>
+; CHECK-NEXT:      EMIT branch-on-count vp<%index.next>, vp<[[VP2]]>
+; CHECK-NEXT:    No successors
+; CHECK-NEXT:  }
+; CHECK-NEXT:  Successor(s): middle.block
+; CHECK-EMPTY:
+; CHECK-NEXT:  middle.block:
+; CHECK-NEXT:    EMIT vp<[[VP6:%[0-9]+]]> = exiting-iv-value ir<%i>
+; CHECK-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = extract-last-part ir<%v>
+; CHECK-NEXT:    EMIT vp<%vector.recur.extract> = extract-last-lane vp<[[VP7]]>
+; CHECK-NEXT:    EMIT vp<[[VP8:%[0-9]+]]> = extract-last-part vp<[[VP4]]>
+; CHECK-NEXT:    EMIT vp<[[VP9:%[0-9]+]]> = extract-last-lane vp<[[VP8]]>
+; CHECK-NEXT:    EMIT vp<%cmp.n> = icmp eq ir<%tc>, vp<[[VP2]]>
+; CHECK-NEXT:    EMIT branch-on-cond vp<%cmp.n>
+; CHECK-NEXT:  Successor(s): ir-bb<exit>, scalar.ph
+; CHECK-EMPTY:
+; CHECK-NEXT:  ir-bb<exit>:
+; CHECK-NEXT:    IR   %f.lcssa = phi i64 [ %f, %loop ] (extra operand: vp<[[VP9]]> from middle.block)
+; CHECK-NEXT:  No successors
+; CHECK-EMPTY:
+; CHECK-NEXT:  scalar.ph:
+; CHECK-NEXT:    EMIT-SCALAR vp<%bc.resume.val> = phi [ vp<[[VP6]]>, middle.block ], [ ir<0>, ir-bb<entry> ]
+; CHECK-NEXT:    EMIT-SCALAR vp<%scalar.recur.init> = phi [ vp<%vector.recur.extract>, middle.block ], [ ir<%init>, ir-bb<entry> ]
+; CHECK-NEXT:  Successor(s): ir-bb<loop>
+; CHECK-EMPTY:
+; CHECK-NEXT:  ir-bb<loop>:
+; CHECK-NEXT:    IR   %i = phi i64 [ 0, %entry ], [ %i.next, %loop ] (extra operand: vp<%bc.resume.val> from scalar.ph)
+; CHECK-NEXT:    IR   %f = phi i64 [ %init, %entry ], [ %v, %loop ] (extra operand: vp<%scalar.recur.init> from scalar.ph)
+; CHECK-NEXT:    IR   %idx = mul i64 %i, %s
+; CHECK-NEXT:    IR   %gep = getelementptr i64, ptr %a, i64 %idx
+; CHECK-NEXT:    IR   %v = load i64, ptr %gep, align 8
+; CHECK-NEXT:    IR   %sum = add i64 %v, %f
+; CHECK-NEXT:    IR   %gepb = getelementptr i64, ptr %b, i64 %i
+; CHECK-NEXT:    IR   store i64 %sum, ptr %gepb, align 8
+; CHECK-NEXT:    IR   %i.next = add i64 %i, 1
+; CHECK-NEXT:    IR   %c = icmp eq i64 %i.next, %tc
+; CHECK-NEXT:  No successors
+; CHECK-NEXT:  }
+;
+entry:
+  %t = trunc i64 %s64 to i32
+  %s = sext i32 %t to i64
+  %init = add i64 %n, %s
+  br label %loop
+
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %loop ]
+  %f = phi i64 [ %init, %entry ], [ %v, %loop ]
+  %idx = mul i64 %i, %s
+  %gep = getelementptr i64, ptr %a, i64 %idx
+  %v = load i64, ptr %gep, align 8
+  %sum = add i64 %v, %f
+  %gepb = getelementptr i64, ptr %b, i64 %i
+  store i64 %sum, ptr %gepb, align 8
+  %i.next = add i64 %i, 1
+  %c = icmp eq i64 %i.next, %tc
+  br i1 %c, label %exit, label %loop
+
+exit:
+  ret i64 %f
+}
+
+define i64 @smax_start_depends_on_stride(ptr noalias %a, i64 %s, i64 %n, i64 %tc) {
+; CHECK-LABEL: VPlan for loop in 'smax_start_depends_on_stride'
+; CHECK:  VPlan ' for UF>=1' {
+; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
+; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
+; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
+; CHECK-NEXT:  Live-in ir<%tc> = original trip-count
+; CHECK-EMPTY:
+; CHECK-NEXT:  ir-bb<entry>:
+; CHECK-NEXT:    IR   %start = add i64 %s, %n
+; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
+; CHECK-EMPTY:
+; CHECK-NEXT:  vector.ph:
+; CHECK-NEXT:  Successor(s): vector loop
+; CHECK-EMPTY:
+; CHECK-NEXT:  <x1> vector loop: {
+; CHECK-NEXT:  vp<[[VP3:%[0-9]+]]> = CANONICAL-IV
+; CHECK-EMPTY:
+; CHECK-NEXT:    vector.body:
+; CHECK-NEXT:      ir<%i> = WIDEN-INDUCTION nuw nsw ir<0>, ir<1>, vp<[[VP0]]>
+; CHECK-NEXT:      WIDEN-REDUCTION-PHI ir<%r> = phi (smax) ir<%start>, ir<%r.next>
+; CHECK-NEXT:      EMIT ir<%idx> = mul ir<%i>, ir<%s>
+; CHECK-NEXT:      EMIT ir<%gep> = getelementptr ir<%a>, ir<%idx>
+; CHECK-NEXT:      EMIT-SCALAR ir<%v> = load ir<%gep>
+; CHECK-NEXT:      EMIT ir<%r.next> = call i64 @llvm.smax.i64(ir<%r>, ir<%v>)
+; CHECK-NEXT:      EMIT ir<%i.next> = add nuw nsw ir<%i>, ir<1>
+; CHECK-NEXT:      EMIT ir<%c> = icmp eq ir<%i.next>, ir<%tc>
+; CHECK-NEXT:      EMIT vp<%index.next> = add nuw vp<[[VP3]]>, vp<[[VP1]]>
+; CHECK-NEXT:      EMIT branch-on-count vp<%index.next>, vp<[[VP2]]>
+; CHECK-NEXT:    No successors
+; CHECK-NEXT:  }
+; CHECK-NEXT:  Successor(s): middle.block
+; CHECK-EMPTY:
+; CHECK-NEXT:  middle.block:
+; CHECK-NEXT:    EMIT vp<[[VP5:%[0-9]+]]> = exiting-iv-value ir<%i>
+; CHECK-NEXT:    EMIT vp<[[VP6:%[0-9]+]]> = extract-last-part ir<%r.next>
+; CHECK-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = extract-last-lane vp<[[VP6]]>
+; CHECK-NEXT:    EMIT vp<[[VP8:%[0-9]+]]> = extract-last-part ir<%r.next>
+; CHECK-NEXT:    EMIT vp<[[VP9:%[0-9]+]]> = extract-last-lane vp<[[VP8]]>
+; CHECK-NEXT:    EMIT vp<%cmp.n> = icmp eq ir<%tc>, vp<[[VP2]]>
+; CHECK-NEXT:    EMIT branch-on-cond vp<%cmp.n>
+; CHECK-NEXT:  Successor(s): ir-bb<exit>, scalar.ph
+; CHECK-EMPTY:
+; CHECK-NEXT:  ir-bb<exit>:
+; CHECK-NEXT:    IR   %r.next.lcssa = phi i64 [ %r.next, %loop ] (extra operand: vp<[[VP9]]> from middle.block)
+; CHECK-NEXT:  No successors
+; CHECK-EMPTY:
+; CHECK-NEXT:  scalar.ph:
+; CHECK-NEXT:    EMIT-SCALAR vp<%bc.resume.val> = phi [ vp<[[VP5]]>, middle.block ], [ ir<0>, ir-bb<entry> ]
+; CHECK-NEXT:    EMIT-SCALAR vp<%bc.merge.rdx> = phi [ vp<[[VP7]]>, middle.block ], [ ir<%start>, ir-bb<entry> ]
+; CHECK-NEXT:  Successor(s): ir-bb<loop>
+; CHECK-EMPTY:
+; CHECK-NEXT:  ir-bb<loop>:
+; CHECK-NEXT:    IR   %i = phi i64 [ 0, %entry ], [ %i.next, %loop ] (extra operand: vp<%bc.resume.val> from scalar.ph)
+; CHECK-NEXT:    IR   %r = phi i64 [ %start, %entry ], [ %r.next, %loop ] (extra operand: vp<%bc.merge.rdx> from scalar.ph)
+; CHECK-NEXT:    IR   %idx = mul i64 %i, %s
+; CHECK-NEXT:    IR   %gep = getelementptr i64, ptr %a, i64 %idx
+; CHECK-NEXT:    IR   %v = load i64, ptr %gep, align 8
+; CHECK-NEXT:    IR   %r.next = call i64 @llvm.smax.i64(i64 %r, i64 %v)
+; CHECK-NEXT:    IR   %i.next = add nuw nsw i64 %i, 1
+; CHECK-NEXT:    IR   %c = icmp eq i64 %i.next, %tc
+; CHECK-NEXT:  No successors
+; CHECK-NEXT:  }
+;
+entry:
+  %start = add i64 %s, %n
+  br label %loop
+
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %loop ]
+  %r = phi i64 [ %start, %entry ], [ %r.next, %loop ]
+  %idx = mul i64 %i, %s
+  %gep = getelementptr i64, ptr %a, i64 %idx
+  %v = load i64, ptr %gep, align 8
+  %r.next = call i64 @llvm.smax.i64(i64 %r, i64 %v)
+  %i.next = add nuw nsw i64 %i, 1
+  %c = icmp eq i64 %i.next, %tc
+  br i1 %c, label %exit, label %loop
+
+exit:
+  ret i64 %r.next
+}
+
 !0 = !{i64 4, i64 8}
 
 ; Keep this in sync with the same under LoopVectorize/
