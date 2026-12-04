@@ -1829,8 +1829,7 @@ AMDGPUDisassembler::decodeLiteralConstant(const MCInstrDesc &Desc,
     Literal = eatBytes<uint32_t>(Bytes);
   }
 
-  // For disassembling always assume all inline constants are available.
-  bool HasInv2Pi = true;
+  bool HasInv2Pi = STI.hasFeature(AMDGPU::FeatureInv2PiInlineImm);
 
   // Invalid instruction codes may contain literals for inline-only
   // operands, so we support them here as well.
@@ -2223,8 +2222,11 @@ MCOperand AMDGPUDisassembler::decodeNonVGPRSrcOp(const MCInst &Inst,
     return createSRegOperand(*ClassId, TTmpIdx);
   }
 
+  unsigned InlineFPMax = STI.hasFeature(AMDGPU::FeatureInv2PiInlineImm)
+                             ? INLINE_FLOATING_C_MAX
+                             : INLINE_FLOATING_C_MAX_GFX6_GFX7;
   if ((INLINE_INTEGER_C_MIN <= Val && Val <= INLINE_INTEGER_C_MAX) ||
-      (INLINE_FLOATING_C_MIN <= Val && Val <= INLINE_FLOATING_C_MAX) ||
+      (INLINE_FLOATING_C_MIN <= Val && Val <= InlineFPMax) ||
       Val == LITERAL_CONST)
     return MCOperand::createImm(Val);
 
