@@ -76,7 +76,6 @@
 #include <initializer_list>
 #include <iterator>
 #include <optional>
-#include <string>
 #include <tuple>
 #include <utility>
 #include <variant>
@@ -568,7 +567,7 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
     SDValue foldLogicOfSetCCs(bool IsAnd, SDValue N0, SDValue N1,
                               const SDLoc &DL);
     SDValue foldSubToUSubSat(EVT DstVT, SDNode *N, const SDLoc &DL);
-    SDValue foldABSToABD(SDNode *N, const SDLoc &DL);
+    SDValue foldABSToABD(SDNode *N, const SDLoc &DL, bool IsNegated = false);
     SDValue foldSelectToABD(SDValue LHS, SDValue RHS, SDValue True,
                             SDValue False, ISD::CondCode CC, const SDLoc &DL);
     SDValue foldSelectToUMin(SDValue LHS, SDValue RHS, SDValue True,
@@ -4354,10 +4353,19 @@ SDValue DAGCombiner::visitSUB(SDNode *N) {
     }
 
     // Convert 0 - abs(x).
+    // Preserve the direct sub/neg/smin expansion when available. Otherwise,
+    // form ABD before expanding ABS.
     if (ISD::isAbsOpcode(N1.getOpcode()) && N1.hasOneUse() &&
-        !TLI.isOperationLegalOrCustom(N1.getOpcode(), VT))
+        !TLI.isOperationLegalOrCustom(N1.getOpcode(), VT)) {
+      if (!TLI.isOperationLegal(ISD::SUB, VT) ||
+          !TLI.isOperationLegal(ISD::SMIN, VT))
+        if (SDValue ABD = foldABSToABD(N1.getNode(), SDLoc(N1.getNode()),
+                                       /*IsNegated=*/true))
+          return DAG.getNode(ISD::SUB, DL, VT, N0, ABD);
+
       if (SDValue Result = TLI.expandABS(N1.getNode(), DAG, true))
         return Result;
+    }
 
     // Similar to the previous rule, but this time targeting an expanded abs.
     // (sub 0, (max X, (sub 0, X))) --> (min X, (sub 0, X))
@@ -6016,13 +6024,20 @@ SDValue DAGCombiner::visitABD(SDNode *N) {
       return DAG.getNode(ISD::SUB, DL, VT, N1, N0);
   }
 
+  // If ABD is only used by a negation, avoid narrowing a legal type to an
+  // illegal type. The resulting zero extension can prevent folding the
+  // negation into the ABD expansion.
+  bool IsNegated = N->hasOneUse() && sd_match(N->use_begin()->getUser(),
+                                              m_Neg(m_Specific(SDValue(N, 0))));
+
   // fold (abd? (?ext x), (?ext y)) -> (zext (abd? x, y))
   if (sd_match(N, m_BinOp(ISD::ABDU, m_ZExt(m_Value(X)), m_ZExt(m_Value(Y)))) ||
       sd_match(N, m_BinOp(ISD::ABDS, m_SExt(m_Value(X)), m_SExt(m_Value(Y))))) {
     EVT SmallVT = X.getScalarValueSizeInBits() > Y.getScalarValueSizeInBits()
                       ? X.getValueType()
                       : Y.getValueType();
-    if (!LegalOperations || hasOperation(Opcode, SmallVT)) {
+    if ((!LegalOperations || hasOperation(Opcode, SmallVT)) &&
+        (!IsNegated || !TLI.isTypeLegal(VT) || TLI.isTypeLegal(SmallVT))) {
       SDValue ExtedX = DAG.getExtOrTrunc(X, SDLoc(X), SmallVT, N0->getOpcode());
       SDValue ExtedY = DAG.getExtOrTrunc(Y, SDLoc(Y), SmallVT, N0->getOpcode());
       SDValue SmallABD = DAG.getNode(Opcode, DL, SmallVT, {ExtedX, ExtedY});
@@ -6035,7 +6050,10 @@ SDValue DAGCombiner::visitABD(SDNode *N) {
   if (sd_match(N, m_c_BinOp(ISD::ABDU, m_ZExt(m_Value(X)), m_Value(Y))) ||
       sd_match(N, m_c_BinOp(ISD::ABDS, m_SExt(m_Value(X)), m_Value(Y)))) {
     EVT SmallVT = X.getValueType();
-    if (!LegalOperations || hasOperation(Opcode, SmallVT)) {
+    // Keep a legal type for a negated ABD if narrowing would introduce
+    // an illegal type and a zero extension before the negation.
+    if ((!LegalOperations || hasOperation(Opcode, SmallVT)) &&
+        (!IsNegated || !TLI.isTypeLegal(VT) || TLI.isTypeLegal(SmallVT))) {
       uint64_t Bits = SmallVT.getScalarSizeInBits();
       unsigned RelevantBits =
           (Opcode == ISD::ABDS) ? DAG.ComputeMaxSignificantBits(Y)
@@ -6438,12 +6456,14 @@ static SDValue performNanGuardFpToSatCombine(SDNode *N, SelectionDAG &DAG) {
   //   select (setcc X, 0.0, ord), (fp_to_sint/uint X), 0
   //   select (setcc X, 0.0, uno), 0, (and (fp_to_sint/uint X), M)
   //   select (setcc X, 0.0, ord), (and (fp_to_sint/uint X), M), 0
+  // The isnan check may also have been canonicalized to (setcc X, X, uno/ord).
   SDValue X, GuardedVal;
+  auto IsNanRHS = m_AnyOf(m_AnyZeroFP(), m_Deferred(X));
   if (!sd_match(N, m_SelectLike(m_OneUse(m_SpecificSetCC(ISD::SETUO, m_Value(X),
-                                                         m_AnyZeroFP())),
+                                                         IsNanRHS)),
                                 m_Zero(), m_Value(GuardedVal))) &&
       !sd_match(N, m_SelectLike(m_OneUse(m_SpecificSetCC(ISD::SETO, m_Value(X),
-                                                         m_AnyZeroFP())),
+                                                         IsNanRHS)),
                                 m_Value(GuardedVal), m_Zero())))
     return SDValue();
 
@@ -8004,9 +8024,18 @@ SDValue DAGCombiner::visitAND(SDNode *N) {
         // of the BuildVec must mask the bottom bits of the extended element
         // type
         if (Splat->getAPIntValue().isMask(MemVT.getScalarSizeInBits())) {
+          // The pass-through lanes need the same zero extension. When the load
+          // is frozen, freeze the pass-through first, so that a poison lane
+          // still gets zero upper bits. A frozen undef or poison pass-through
+          // can take any value, so use zero instead.
+          SDValue PassThru = MLoad->getPassThru();
+          if (Frozen)
+            PassThru = PassThru.isUndef() ? DAG.getConstant(0, DL, VT)
+                                          : DAG.getFreeze(PassThru);
+          PassThru = DAG.getNode(ISD::AND, DL, VT, PassThru, N1);
           SDValue NewLoad = DAG.getMaskedLoad(
               VT, DL, MLoad->getChain(), MLoad->getBasePtr(),
-              MLoad->getOffset(), MLoad->getMask(), MLoad->getPassThru(), MemVT,
+              MLoad->getOffset(), MLoad->getMask(), PassThru, MemVT,
               MLoad->getMemOperand(), MLoad->getAddressingMode(), ISD::ZEXTLOAD,
               MLoad->isExpandingLoad());
           CombineTo(N, Frozen ? N0 : NewLoad);
@@ -8228,8 +8257,10 @@ SDValue DAGCombiner::visitAND(SDNode *N) {
     if (SDValue(GN0, 0).hasOneUse() &&
         isConstantSplatVectorMaskForType(N1, ScalarVT) &&
         TLI.isVectorLoadExtDesirable(SDValue(N, 0))) {
-      SDValue Ops[] = {GN0->getChain(),   GN0->getPassThru(), GN0->getMask(),
-                       GN0->getBasePtr(), GN0->getIndex(),    GN0->getScale()};
+      // The pass-through lanes need the same zero extension.
+      SDValue PassThru = DAG.getNode(ISD::AND, DL, VT, GN0->getPassThru(), N1);
+      SDValue Ops[] = {GN0->getChain(),   PassThru,        GN0->getMask(),
+                       GN0->getBasePtr(), GN0->getIndex(), GN0->getScale()};
 
       SDValue ZExtLoad = DAG.getMaskedGather(
           DAG.getVTList(VT, MVT::Other), MemVT, DL, Ops, GN0->getMemOperand(),
@@ -11039,6 +11070,16 @@ SDValue DAGCombiner::visitRotate(SDNode *N) {
   EVT VT = N->getValueType(0);
   unsigned Bitsize = VT.getScalarSizeInBits();
 
+  // fold (rot poison, x) -> poison
+  // fold (rot x, poison) -> poison
+  if (N0.getOpcode() == ISD::POISON || N1.getOpcode() == ISD::POISON)
+    return DAG.getPOISON(VT);
+
+  // fold (rot undef, x) -> undef
+  // fold (rot x, undef) -> x
+  if (N0.isUndef() || N1.isUndef())
+    return N0;
+
   // fold (rot x, 0) -> x
   if (isNullOrNullSplat(N1))
     return N0;
@@ -12346,7 +12387,7 @@ SDValue DAGCombiner::visitSHLSAT(SDNode *N) {
 // (ABS (SUB (EXTEND a), (EXTEND b))).
 // (TRUNC (ABS (SUB (EXTEND a), (EXTEND b)))).
 // Generates UABD/SABD instruction.
-SDValue DAGCombiner::foldABSToABD(SDNode *N, const SDLoc &DL) {
+SDValue DAGCombiner::foldABSToABD(SDNode *N, const SDLoc &DL, bool IsNegated) {
   EVT SrcVT = N->getValueType(0);
 
   if (N->getOpcode() == ISD::TRUNCATE)
@@ -12386,6 +12427,11 @@ SDValue DAGCombiner::foldABSToABD(SDNode *N, const SDLoc &DL) {
        Opc0 != ISD::SIGN_EXTEND_INREG)) {
 
     auto CreateZextedAbd = [&](unsigned AbdOpc) {
+      // Leave negated ABS on the existing expansion path when ABD has custom
+      // lowering. Forming ABD here can introduce a zero extension that prevents
+      // folding the negation into the target's expansion.
+      if (IsNegated && TLI.isOperationCustom(AbdOpc, VT))
+        return SDValue();
       if (IsAdd)
         Op1 = DAG.getNegative(Op1, SDLoc(Op1), VT);
       SDValue ABD = DAG.getNode(AbdOpc, DL, VT, Op0, Op1);
@@ -12424,11 +12470,16 @@ SDValue DAGCombiner::foldABSToABD(SDNode *N, const SDLoc &DL) {
   }
   unsigned ABDOpcode = (Opc0 == ISD::ZERO_EXTEND) ? ISD::ABDU : ISD::ABDS;
 
+  // Avoid interfering with custom ABD lowering for a negated ABS.
+  if (IsNegated && TLI.isOperationCustom(ABDOpcode, VT))
+    return SDValue();
+
   // fold abs(sext(x) - sext(y)) -> zext(abds(x, y))
   // fold abs(zext(x) - zext(y)) -> zext(abdu(x, y))
   EVT MaxVT = VT0.bitsGT(VT1) ? VT0 : VT1;
   if ((VT0 == MaxVT || Op0->hasOneUse()) &&
       (VT1 == MaxVT || Op1->hasOneUse()) &&
+      (!IsNegated || !TLI.isTypeLegal(VT) || TLI.isTypeLegal(MaxVT)) &&
       (!LegalTypes || hasOperation(ABDOpcode, MaxVT))) {
     SDValue ABD = DAG.getNode(ABDOpcode, DL, MaxVT,
                               DAG.getNode(ISD::TRUNCATE, DL, MaxVT, Op0),
@@ -17658,9 +17709,18 @@ SDValue DAGCombiner::visitSIGN_EXTEND_INREG(SDNode *N) {
         Ld->getExtensionType() != ISD::LoadExtType::NON_EXTLOAD &&
         TLI.isLoadLegal(VT, ExtVT, Ld->getAlign(), Ld->getAddressSpace(),
                         ISD::SEXTLOAD, false)) {
+      // The pass-through lanes need the same sign extension. When the load is
+      // frozen, freeze the pass-through first, so that a poison lane still gets
+      // sign-extended upper bits. A frozen undef or poison pass-through can
+      // take any value, so use zero instead.
+      SDValue PassThru = Ld->getPassThru();
+      if (Frozen)
+        PassThru = PassThru.isUndef() ? DAG.getConstant(0, DL, VT)
+                                      : DAG.getFreeze(PassThru);
+      PassThru = DAG.getNode(ISD::SIGN_EXTEND_INREG, DL, VT, PassThru, N1);
       SDValue ExtMaskedLoad = DAG.getMaskedLoad(
           VT, DL, Ld->getChain(), Ld->getBasePtr(), Ld->getOffset(),
-          Ld->getMask(), Ld->getPassThru(), ExtVT, Ld->getMemOperand(),
+          Ld->getMask(), PassThru, ExtVT, Ld->getMemOperand(),
           Ld->getAddressingMode(), ISD::SEXTLOAD, Ld->isExpandingLoad());
       CombineTo(N, Frozen ? N0 : ExtMaskedLoad);
       CombineTo(Ld, ExtMaskedLoad, ExtMaskedLoad.getValue(1));
@@ -17672,8 +17732,11 @@ SDValue DAGCombiner::visitSIGN_EXTEND_INREG(SDNode *N) {
   if (auto *GN0 = dyn_cast<MaskedGatherSDNode>(N0)) {
     if (SDValue(GN0, 0).hasOneUse() && ExtVT == GN0->getMemoryVT() &&
         TLI.isVectorLoadExtDesirable(SDValue(N, 0))) {
-      SDValue Ops[] = {GN0->getChain(),   GN0->getPassThru(), GN0->getMask(),
-                       GN0->getBasePtr(), GN0->getIndex(),    GN0->getScale()};
+      // The pass-through lanes need the same sign extension.
+      SDValue PassThru =
+          DAG.getNode(ISD::SIGN_EXTEND_INREG, DL, VT, GN0->getPassThru(), N1);
+      SDValue Ops[] = {GN0->getChain(),   PassThru,        GN0->getMask(),
+                       GN0->getBasePtr(), GN0->getIndex(), GN0->getScale()};
 
       SDValue ExtLoad = DAG.getMaskedGather(
           DAG.getVTList(VT, MVT::Other), ExtVT, DL, Ops, GN0->getMemOperand(),
@@ -19216,6 +19279,14 @@ SDValue DAGCombiner::visitFSUBForFMACombine(SDNode *N) {
 
   // If the subtraction is not contractable, do not combine.
   if (!AllowFusionGlobally && !N->getFlags().hasAllowContract())
+    return SDValue();
+
+  // Folding fsub (fmul x, y), (fmul x, y) -> fma x, y, (fneg (fmul x, y)) is
+  // never beneficial. It does not reduce latency. It increases register
+  // pressure, since the fmul must still be computed for the addend. It also
+  // replaces an fsub with an fma, which is a more complex instruction. Further,
+  // the result is the rounding error of the product rather than 0.0.
+  if (N0 == N1)
     return SDValue();
 
   if (TLI.generateFMAsInMachineCombiner(VT, OptLevel))
@@ -26656,14 +26727,10 @@ SDValue DAGCombiner::visitEXTRACT_VECTOR_ELT(SDNode *N) {
     //      -> extract_vector_elt b, 1
     EVT ConcatVT = VecOp.getOperand(0).getValueType();
     unsigned ConcatNumElts = ConcatVT.getVectorNumElements();
-    SDValue NewIdx = DAG.getConstant(Elt % ConcatNumElts, DL,
-                                     Index.getValueType());
-
     SDValue ConcatOp = VecOp.getOperand(Elt / ConcatNumElts);
-    SDValue Elt = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL,
-                              ConcatVT.getVectorElementType(),
-                              ConcatOp, NewIdx);
-    return DAG.getNode(ISD::BITCAST, DL, ScalarVT, Elt);
+    SDValue Extract = DAG.getExtractVectorElt(
+        DL, ConcatVT.getVectorElementType(), ConcatOp, Elt % ConcatNumElts);
+    return DAG.getNode(ISD::BITCAST, DL, ScalarVT, Extract);
   }
 
   // Make sure we found a non-volatile load and the extractelement is
@@ -28890,6 +28957,10 @@ SDValue DAGCombiner::visitEXTRACT_SUBVECTOR(SDNode *N) {
       return DAG.getExtractSubvector(DL, NVT, V.getOperand(0), NewExtIdx);
   }
 
+  if (V.getOpcode() == ISD::SCALAR_TO_VECTOR && V.hasOneUse() && ExtIdx == 0)
+    if (!LegalOperations || TLI.isOperationLegal(ISD::SCALAR_TO_VECTOR, NVT))
+      return DAG.getNode(ISD::SCALAR_TO_VECTOR, DL, NVT, V.getOperand(0));
+
   // ty1 extract_vector(ty2 splat(V))) -> ty1 splat(V)
   if (V.getOpcode() == ISD::SPLAT_VECTOR)
     if ((DAG.isConstantValueOfAnyType(V.getOperand(0)) &&
@@ -29963,8 +30034,14 @@ SDValue DAGCombiner::visitVECTOR_SHUFFLE(SDNode *N) {
         EVT N00VT = N0.getOperand(0).getValueType();
         if (VT.getScalarSizeInBits() <= N00VT.getScalarSizeInBits() &&
             VT.isInteger() && N00VT.isInteger()) {
-          EVT InVT =
-              TLI.getTypeToTransformTo(*DAG.getContext(), VT.getScalarType());
+          EVT SVT = VT.getScalarType();
+          EVT InVT = TLI.getTypeToTransformTo(*DAG.getContext(), SVT);
+          // This won't happen after type legalization. Since VT is legal, SVT
+          // is expected to have a power-of-two bit size. If legalization of
+          // SVT is expand, then since N00's operand is at least as wide as
+          // SVT, its type should also be illegal, but N00's operand is legal.
+          if (InVT.bitsLT(SVT))
+            InVT = SVT;
           SDValue Op = DAG.getZExtOrTrunc(N0.getOperand(0).getOperand(0),
                                           SDLoc(N), InVT);
           return DAG.getSplatBuildVector(VT, SDLoc(N), Op);

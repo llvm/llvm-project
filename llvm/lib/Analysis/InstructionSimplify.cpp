@@ -79,12 +79,13 @@ static Value *simplifyCastInst(unsigned, Value *, Type *, const SimplifyQuery &,
                                unsigned);
 static Value *simplifyGEPInst(Type *, Value *, ArrayRef<Value *>,
                               GEPNoWrapFlags, const SimplifyQuery &, unsigned);
-static Value *simplifySelectInst(Value *, Value *, Value *, FastMathFlags,
-                                 const SimplifyQuery &, unsigned);
-static Value *simplifyInstructionWithOperands(Instruction *I,
-                                              ArrayRef<Value *> NewOps,
-                                              const SimplifyQuery &SQ,
-                                              unsigned MaxRecurse);
+static Value *
+simplifySelectInst(Value *, Value *, Value *, FastMathFlags,
+                   const SimplifyQuery &,
+                   SmallVectorImpl<Instruction *> *DropAnnotations, unsigned);
+static Value *simplifyInstructionWithOperands(
+    Instruction *I, ArrayRef<Value *> NewOps, const SimplifyQuery &SQ,
+    SmallVectorImpl<Instruction *> *DropAnnotations, unsigned MaxRecurse);
 
 /// For a boolean type or a vector of boolean type, return false or a vector
 /// with every element false.
@@ -1702,26 +1703,6 @@ static Value *simplifyAndOfICmpsWithAdd(ICmpInst *Op0, ICmpInst *Op1,
   return nullptr;
 }
 
-/// Try to simplify and/or of icmp with ctpop intrinsic.
-static Value *simplifyAndOrOfICmpsWithCtpop(ICmpInst *Cmp0, ICmpInst *Cmp1,
-                                            bool IsAnd) {
-  CmpPredicate Pred0, Pred1;
-  Value *X;
-  const APInt *C;
-  if (!match(Cmp0, m_ICmp(Pred0, m_Ctpop(m_Value(X)), m_APInt(C))) ||
-      !match(Cmp1, m_ICmp(Pred1, m_Specific(X), m_ZeroInt())) || C->isZero())
-    return nullptr;
-
-  // (ctpop(X) == C) || (X != 0) --> X != 0 where C > 0
-  if (!IsAnd && Pred0 == ICmpInst::ICMP_EQ && Pred1 == ICmpInst::ICMP_NE)
-    return Cmp1;
-  // (ctpop(X) != C) && (X == 0) --> X == 0 where C > 0
-  if (IsAnd && Pred0 == ICmpInst::ICMP_NE && Pred1 == ICmpInst::ICMP_EQ)
-    return Cmp1;
-
-  return nullptr;
-}
-
 static Value *simplifyAndOfICmps(ICmpInst *Op0, ICmpInst *Op1,
                                  const SimplifyQuery &Q) {
   if (Value *X = simplifyUnsignedRangeCheck(Op0, Op1, /*IsAnd=*/true, Q))
@@ -1730,11 +1711,6 @@ static Value *simplifyAndOfICmps(ICmpInst *Op0, ICmpInst *Op1,
     return X;
 
   if (Value *X = simplifyAndOrOfICmpsWithConstants(Op0, Op1, true))
-    return X;
-
-  if (Value *X = simplifyAndOrOfICmpsWithCtpop(Op0, Op1, true))
-    return X;
-  if (Value *X = simplifyAndOrOfICmpsWithCtpop(Op1, Op0, true))
     return X;
 
   if (Value *X = simplifyAndOfICmpsWithAdd(Op0, Op1, Q.IIQ))
@@ -1800,11 +1776,6 @@ static Value *simplifyOrOfICmps(ICmpInst *Op0, ICmpInst *Op1,
     return X;
 
   if (Value *X = simplifyAndOrOfICmpsWithConstants(Op0, Op1, false))
-    return X;
-
-  if (Value *X = simplifyAndOrOfICmpsWithCtpop(Op0, Op1, false))
-    return X;
-  if (Value *X = simplifyAndOrOfICmpsWithCtpop(Op1, Op0, false))
     return X;
 
   if (Value *X = simplifyOrOfICmpsWithAdd(Op0, Op1, Q.IIQ))
@@ -2041,13 +2012,13 @@ static Value *simplifyAndCommutative(Value *Op0, Value *Op1,
 
   // -A & A = A if A is a power of two or zero.
   if (match(Op0, m_Neg(m_Specific(Op1))) &&
-      isKnownToBeAPowerOfTwo(Op1, Q.DL, /*OrZero*/ true, Q.AC, Q.CtxI, Q.DT))
+      isKnownToBeAPowerOfTwo(Op1, /*OrZero=*/true, Q))
     return Op1;
 
   // This is a similar pattern used for checking if a value is a power-of-2:
   // (A - 1) & A --> 0 (if A is a power-of-2 or 0)
   if (match(Op0, m_Add(m_Specific(Op1), m_AllOnes())) &&
-      isKnownToBeAPowerOfTwo(Op1, Q.DL, /*OrZero*/ true, Q.AC, Q.CtxI, Q.DT))
+      isKnownToBeAPowerOfTwo(Op1, /*OrZero=*/true, Q))
     return Constant::getNullValue(Op1->getType());
 
   // (x << N) & ((x << M) - 1) --> 0, where x is known to be a power of 2 and
@@ -2055,8 +2026,7 @@ static Value *simplifyAndCommutative(Value *Op0, Value *Op1,
   const APInt *Shift1, *Shift2;
   if (match(Op0, m_Shl(m_Value(X), m_APInt(Shift1))) &&
       match(Op1, m_Add(m_Shl(m_Specific(X), m_APInt(Shift2)), m_AllOnes())) &&
-      isKnownToBeAPowerOfTwo(X, Q.DL, /*OrZero*/ true, Q.AC, Q.CtxI) &&
-      Shift1->uge(*Shift2))
+      isKnownToBeAPowerOfTwo(X, /*OrZero=*/true, Q) && Shift1->uge(*Shift2))
     return Constant::getNullValue(Op0->getType());
 
   if (Value *V =
@@ -2124,8 +2094,7 @@ static Value *simplifyAndInst(Value *Op0, Value *Op1, const SimplifyQuery &Q,
   Value *Shift;
   if (match(Op1, m_Power2(PowerC)) &&
       match(Op0, m_Add(m_Value(Shift), m_AllOnes())) &&
-      isKnownToBeAPowerOfTwo(Shift, Q.DL, /*OrZero*/ false, Q.AC, Q.CtxI,
-                             Q.DT)) {
+      isKnownToBeAPowerOfTwo(Shift, /*OrZero=*/false, Q)) {
     KnownBits Known = computeKnownBits(Shift, Q);
     // Use getActiveBits() to make use of the additional power of two knowledge
     if (PowerC->getActiveBits() >= Known.getMaxValue().getActiveBits())
@@ -2771,7 +2740,6 @@ static Constant *computePointerICmp(CmpPredicate Pred, Value *LHS, Value *RHS,
                                     const SimplifyQuery &Q) {
   assert(LHS->getType() == RHS->getType() && "Must have same types");
   const DataLayout &DL = Q.DL;
-  const TargetLibraryInfo *TLI = Q.TLI;
 
   // We fold equality and unsigned predicates on pointer comparisons, but forbid
   // signed predicates since a GEP with inbounds could cross the sign boundary.
@@ -2861,9 +2829,9 @@ static Constant *computePointerICmp(CmpPredicate Pred, Value *LHS, Value *RHS,
     // the other operand can not be based on the alloc - if it were, then
     // the cmp itself would be a capture.
     Value *MI = nullptr;
-    if (isAllocLikeFn(LHS, TLI) && llvm::isKnownNonZero(RHS, Q))
+    if (isAllocLikeFn(LHS) && llvm::isKnownNonZero(RHS, Q))
       MI = LHS;
-    else if (isAllocLikeFn(RHS, TLI) && llvm::isKnownNonZero(LHS, Q))
+    else if (isAllocLikeFn(RHS) && llvm::isKnownNonZero(LHS, Q))
       MI = RHS;
     if (MI) {
       // FIXME: This is incorrect, see PR54002. While we can assume that the
@@ -3216,7 +3184,9 @@ static void getUnsignedMonotonicValues(SmallPtrSetImpl<Value *> &Res, Value *V,
       getUnsignedMonotonicValues(Res, I->getOperand(0), Type, Q, Depth);
       break;
     case Instruction::Call:
-      if (match(I, m_Intrinsic<Intrinsic::usub_sat>(m_Value(X))))
+      // usub.sat(X, Y) ule X, ctpop(X) ule X
+      if (match(I, m_Intrinsic<Intrinsic::usub_sat>(m_Value(X))) ||
+          match(I, m_Ctpop(m_Value(X))))
         getUnsignedMonotonicValues(Res, X, Type, Q, Depth);
       break;
     default:
@@ -3321,6 +3291,29 @@ static Value *simplifyICmpWithBinOpOnLHS(CmpPredicate Pred, BinaryOperator *LBO,
     }
   }
 
+  // (x+C1)/C2 <= x for C1 < C2.
+  // This holds even if the addition overflows. Assume arithmetic modulo
+  // M, then when overflow occurs the numerator is `x+C1-M` or equivalently
+  // `C1-(M-x)`. Because `x < M`, we have that `C1-(M-x) < C1 < C2`. Hence the
+  // result of the division on overflow is always 0, and `0 <= x`.
+  //
+  // If the addition does not overflow, the unrounded result of the division
+  // is the sum of x/C2 (at most x) and C1/C2 (less than one because C1<C2).
+  // Their sum is therefore strictly less than x+1, and rounding down to
+  // an integer gives a value of at most x.
+  //
+  // Additionally, the division might be represented as a shift.
+  const APInt *C1, *C2;
+  if ((match(LBO, m_UDiv(m_Add(m_Specific(RHS), m_APInt(C1)), m_APInt(C2))) &&
+       C1->ult(*C2)) ||
+      (match(LBO, m_LShr(m_Add(m_Specific(RHS), m_APInt(C1)), m_APInt(C2))) &&
+       C1->ult(APInt(C2->getBitWidth(), 1) << *C2))) {
+    if (Pred == ICmpInst::ICMP_UGT)
+      return getFalse(ITy);
+    if (Pred == ICmpInst::ICMP_ULE)
+      return getTrue(ITy);
+  }
+
   // (x*C1)/C2 <= x for C1 <= C2.
   // This holds even if the multiplication overflows: Assume that x != 0 and
   // arithmetic is modulo M. For overflow to occur we must have C1 >= M/x and
@@ -3330,7 +3323,6 @@ static Value *simplifyICmpWithBinOpOnLHS(CmpPredicate Pred, BinaryOperator *LBO,
   // as shifts:
   // (x*C1)>>C2 <= x for C1 < 2**C2.
   // (x<<C1)/C2 <= x for 2**C1 < C2.
-  const APInt *C1, *C2;
   if ((match(LBO, m_UDiv(m_Mul(m_Specific(RHS), m_APInt(C1)), m_APInt(C2))) &&
        C1->ule(*C2)) ||
       (match(LBO, m_LShr(m_Mul(m_Specific(RHS), m_APInt(C1)), m_APInt(C2))) &&
@@ -4345,6 +4337,8 @@ static Value *simplifyFCmpInst(CmpPredicate Pred, Value *LHS, Value *RHS,
       // The ordered relationship and min/maxnum or min/maximumnum guarantee
       // that we do not have NaN constants, so ordered/unordered preds are
       // handled the same.
+      // FIXME: minnum/maxnum may return a NaN for an sNaN operand, so these
+      // folds may be inconsistent with other uses of the minnum/maxnum.
       switch (Pred) {
       case FCmpInst::FCMP_OEQ:
       case FCmpInst::FCMP_UEQ:
@@ -4374,8 +4368,12 @@ static Value *simplifyFCmpInst(CmpPredicate Pred, Value *LHS, Value *RHS,
         // maxnum(X, GreaterC) <= C --> false
         // maxnum(X, GreaterC) <  C --> false
         return ConstantInt::get(RetTy, !IsMax);
+      case FCmpInst::FCMP_ORD:
+      case FCmpInst::FCMP_UNO:
+        // Reachable because minnum/maxnum may return a NaN for an sNaN operand.
+        break;
       default:
-        // TRUE/FALSE/ORD/UNO should be handled before this.
+        // TRUE/FALSE should be handled before this.
         llvm_unreachable("Unexpected fcmp predicate");
       }
     }
@@ -4485,7 +4483,17 @@ static Value *simplifyWithOpsReplaced(Value *V,
   // Replace Op with RepOp in instruction operands.
   SmallVector<Value *, 8> NewOps;
   bool AnyReplaced = false;
-  for (Value *InstOp : I->operands()) {
+  for (Use &InstOp : I->operands()) {
+    // A select with a constant condition will not use one of its value
+    // operands. Don't simplify it to avoid unnecessary flag drops.
+    if (isa<SelectInst>(I) && InstOp.getOperandNo() != 0) {
+      auto *Cond = dyn_cast<ConstantInt>(NewOps[0]);
+      if (Cond && InstOp.getOperandNo() == 1 + Cond->isOne()) {
+        NewOps.push_back(PoisonValue::get(I->getType()));
+        continue;
+      }
+    }
+
     if (Value *NewInstOp = simplifyWithOpsReplaced(
             InstOp, Ops, Q, AllowRefinement, DropFlags, MaxRecurse)) {
       NewOps.push_back(NewInstOp);
@@ -4507,6 +4515,11 @@ static Value *simplifyWithOpsReplaced(Value *V,
     // General InstSimplify functions may refine the result, e.g. by returning
     // a constant for a potentially poison value. To avoid this, implement only
     // a few non-refining but profitable transforms here.
+
+    // Replacement values are non-poison by assumption.
+    auto IsAssumedNonPoison = [&](Value *V) {
+      return any_of(Ops, [=](const auto &Rep) { return Rep.second == V; });
+    };
 
     if (auto *BO = dyn_cast<BinaryOperator>(I)) {
       unsigned Opcode = BO->getOpcode();
@@ -4538,8 +4551,7 @@ static Value *simplifyWithOpsReplaced(Value *V,
       // by assumption and this case never wraps, so nowrap flags can be
       // ignored.
       if ((Opcode == Instruction::Sub || Opcode == Instruction::Xor) &&
-          NewOps[0] == NewOps[1] &&
-          any_of(Ops, [=](const auto &Rep) { return NewOps[0] == Rep.second; }))
+          NewOps[0] == NewOps[1] && IsAssumedNonPoison(NewOps[0]))
         return Constant::getNullValue(I->getType());
 
       // If we are substituting an absorber constant into a binop and extra
@@ -4557,40 +4569,32 @@ static Value *simplifyWithOpsReplaced(Value *V,
     }
 
     if (auto *II = dyn_cast<IntrinsicInst>(I)) {
-      // `x == y ? 0 : ucmp(x, y)` where under the replacement y -> x,
-      // `ucmp(x, x)` becomes `0`.
-      if ((II->getIntrinsicID() == Intrinsic::scmp ||
-           II->getIntrinsicID() == Intrinsic::ucmp) &&
-          NewOps[0] == NewOps[1]) {
+      auto WithFlagsDropped = [&](Value *Res) -> Value * {
         if (II->hasPoisonGeneratingAnnotations()) {
           if (!DropFlags)
             return nullptr;
 
           DropFlags->push_back(II);
         }
+        return Res;
+      };
 
-        return ConstantInt::get(I->getType(), 0);
-      }
+      // `x == y ? 0 : ucmp(x, y)` where under the replacement y -> x,
+      // `ucmp(x, x)` becomes `0`.
+      if ((II->getIntrinsicID() == Intrinsic::scmp ||
+           II->getIntrinsicID() == Intrinsic::ucmp) &&
+          NewOps[0] == NewOps[1] && IsAssumedNonPoison(NewOps[0]))
+        return WithFlagsDropped(ConstantInt::get(I->getType(), 0));
 
       if (auto *MMI = dyn_cast<MinMaxIntrinsic>(II)) {
         const APInt Identity = MMI->getIdentity();
 
-        Value *Result = nullptr;
         if (match(NewOps[0], m_SpecificInt(Identity)))
-          Result = NewOps[1];
-        else if (match(NewOps[1], m_SpecificInt(Identity)))
-          Result = NewOps[0];
-
-        if (Result) {
-          if (II->hasPoisonGeneratingAnnotations()) {
-            if (!DropFlags)
-              return nullptr;
-
-            DropFlags->push_back(II);
-          }
-
-          return Result;
-        }
+          return WithFlagsDropped(NewOps[1]);
+        if (match(NewOps[1], m_SpecificInt(Identity)))
+          return WithFlagsDropped(NewOps[0]);
+        if (NewOps[0] == NewOps[1])
+          return WithFlagsDropped(NewOps[0]);
       }
     }
 
@@ -4614,8 +4618,8 @@ static Value *simplifyWithOpsReplaced(Value *V,
       return Simplified != V ? Simplified : nullptr;
     };
 
-    return PreventSelfSimplify(
-        ::simplifyInstructionWithOperands(I, NewOps, Q, MaxRecurse));
+    return PreventSelfSimplify(::simplifyInstructionWithOperands(
+        I, NewOps, Q, /*DropAnnotations=*/nullptr, MaxRecurse));
   }
 
   // If all operands are constant after substituting Op for RepOp then we can
@@ -4639,14 +4643,32 @@ static Value *simplifyWithOpsReplaced(Value *V,
   // refinement.
   if (!AllowRefinement) {
     auto *II = dyn_cast<IntrinsicInst>(I);
-    if (canCreatePoison(cast<Operator>(I), !DropFlags)) {
-      // abs cannot create poison if the value is known to never be int_min.
-      if (II && II->getIntrinsicID() == Intrinsic::abs) {
-        if (!ConstOps[0]->isNotMinSignedValue())
-          return nullptr;
-      } else
-        return nullptr;
-    }
+
+    auto CanNotCreatePoisonSpecialCases = [&]() {
+      // abs cannot create poison if the value is known to never be int_min,
+      // and it has no poison-generating attributes.
+      if (II && II->getIntrinsicID() == Intrinsic::abs &&
+          ConstOps[0]->isNotMinSignedValue() &&
+          !II->hasPoisonGeneratingAttributes() &&
+          !II->hasPoisonGeneratingMetadata())
+        return true;
+
+      if (auto *Cmp = dyn_cast<ICmpInst>(I)) {
+        // icmp can only create poison via samesign with different signs.
+        const APInt *C1, *C2;
+        return !Cmp->hasSameSign() ||
+               (match(ConstOps[0], m_APInt(C1)) &&
+                match(ConstOps[1], m_APInt(C2)) &&
+                C1->isNonNegative() == C2->isNonNegative());
+      }
+      return false;
+    };
+    if (CanNotCreatePoisonSpecialCases())
+      return ConstantFoldInstOperands(I, ConstOps, Q.DL, Q.TLI,
+                                      /*AllowNonDeterministic=*/false);
+
+    if (canCreatePoison(cast<Operator>(I), !DropFlags))
+      return nullptr;
 
     if (DropFlags && II) {
       // If we're going to change the poison flag of abs/ctz to false, also
@@ -4792,14 +4814,6 @@ static Value *simplifyCmpSelOfMaxMin(Value *CmpLHS, Value *CmpRHS,
   if (PeekedThroughSelectShuffle)
     return nullptr;
 
-  // (X == Y) ? X : max/min(X, Y) --> max/min(X, Y)
-  if (Pred == CmpInst::ICMP_EQ)
-    return MMI;
-
-  // (X != Y) ? X : max/min(X, Y) --> X
-  if (Pred == CmpInst::ICMP_NE)
-    return X;
-
   // (X <  Y) ? X : max(X, Y) --> X
   // (X <= Y) ? X : max(X, Y) --> X
   // (X >  Y) ? X : min(X, Y) --> X
@@ -4826,33 +4840,36 @@ static Value *simplifySelectWithBitTest(Value *CondVal, Value *TrueVal,
 /// integer equality or floating-point equivalence comparison.
 static Value *simplifySelectWithEquivalence(
     ArrayRef<std::pair<Value *, Value *>> Replacements, Value *TrueVal,
-    Value *FalseVal, const SimplifyQuery &Q, unsigned MaxRecurse) {
-  Value *SimplifiedFalseVal =
-      simplifyWithOpsReplaced(FalseVal, Replacements, Q.getWithoutUndef(),
-                              /* AllowRefinement */ false,
-                              /* DropFlags */ nullptr, MaxRecurse);
+    Value *FalseVal, const SimplifyQuery &Q,
+    SmallVectorImpl<Instruction *> *DropAnnotations, unsigned MaxRecurse) {
+  unsigned OrigDropAnnotationsSize =
+      DropAnnotations ? DropAnnotations->size() : 0;
+  Value *SimplifiedFalseVal = simplifyWithOpsReplaced(
+      FalseVal, Replacements, Q.getWithoutUndef(),
+      /*AllowRefinement=*/false, DropAnnotations, MaxRecurse);
   if (!SimplifiedFalseVal)
     SimplifiedFalseVal = FalseVal;
 
-  Value *SimplifiedTrueVal =
-      simplifyWithOpsReplaced(TrueVal, Replacements, Q,
-                              /* AllowRefinement */ true,
-                              /* DropFlags */ nullptr, MaxRecurse);
+  Value *SimplifiedTrueVal = simplifyWithOpsReplaced(
+      TrueVal, Replacements, Q,
+      /*AllowRefinement=*/true, /*DropFlags=*/nullptr, MaxRecurse);
   if (!SimplifiedTrueVal)
     SimplifiedTrueVal = TrueVal;
 
   if (SimplifiedFalseVal == SimplifiedTrueVal)
     return FalseVal;
 
+  // Don't drop annotations if we did not fold.
+  if (DropAnnotations)
+    DropAnnotations->truncate(OrigDropAnnotationsSize);
   return nullptr;
 }
 
 /// Try to simplify a select instruction when its condition operand is an
 /// integer comparison.
-static Value *simplifySelectWithICmpCond(Value *CondVal, Value *TrueVal,
-                                         Value *FalseVal,
-                                         const SimplifyQuery &Q,
-                                         unsigned MaxRecurse) {
+static Value *simplifySelectWithICmpCond(
+    Value *CondVal, Value *TrueVal, Value *FalseVal, const SimplifyQuery &Q,
+    SmallVectorImpl<Instruction *> *DropAnnotations, unsigned MaxRecurse) {
   CmpPredicate Pred;
   Value *CmpLHS, *CmpRHS;
   if (!match(CondVal, m_ICmp(Pred, m_Value(CmpLHS), m_Value(CmpRHS))))
@@ -4893,20 +4910,12 @@ static Value *simplifySelectWithICmpCond(Value *CondVal, Value *TrueVal,
                                            /*TrueWhenUnset=*/true))
         return V;
 
-    // Test for a bogus zero-shift-guard-op around funnel-shift or rotate.
-    Value *ShAmt;
-    auto isFsh = m_CombineOr(m_FShl(m_Value(X), m_Value(), m_Value(ShAmt)),
-                             m_FShr(m_Value(), m_Value(X), m_Value(ShAmt)));
-    // (ShAmt == 0) ? fshl(X, *, ShAmt) : X --> X
-    // (ShAmt == 0) ? fshr(*, X, ShAmt) : X --> X
-    if (match(TrueVal, isFsh) && FalseVal == X && CmpLHS == ShAmt)
-      return X;
-
     // Test for a zero-shift-guard-op around rotates. These are used to
     // avoid UB from oversized shifts in raw IR rotate patterns, but the
     // intrinsics do not have that problem.
     // We do not allow this transform for the general funnel shift case because
     // that would not preserve the poison safety of the original code.
+    Value *ShAmt;
     auto isRotate =
         m_CombineOr(m_FShl(m_Value(X), m_Deferred(X), m_Value(ShAmt)),
                     m_FShr(m_Value(X), m_Deferred(X), m_Value(ShAmt)));
@@ -4931,16 +4940,6 @@ static Value *simplifySelectWithICmpCond(Value *CondVal, Value *TrueVal,
       if (match(CmpLHS, m_URem(m_Specific(ShAmt), m_SpecificInt(BW))))
         return FalseVal;
     }
-
-    // X == 0 ? abs(X) : -abs(X) --> -abs(X)
-    // X == 0 ? -abs(X) : abs(X) --> abs(X)
-    if (match(TrueVal, m_Intrinsic<Intrinsic::abs>(m_Specific(CmpLHS))) &&
-        match(FalseVal, m_Neg(m_Intrinsic<Intrinsic::abs>(m_Specific(CmpLHS)))))
-      return FalseVal;
-    if (match(TrueVal,
-              m_Neg(m_Intrinsic<Intrinsic::abs>(m_Specific(CmpLHS)))) &&
-        match(FalseVal, m_Intrinsic<Intrinsic::abs>(m_Specific(CmpLHS))))
-      return FalseVal;
   }
 
   // If we have a scalar equality comparison, then we know the value in one of
@@ -4950,12 +4949,14 @@ static Value *simplifySelectWithICmpCond(Value *CondVal, Value *TrueVal,
     if (CmpLHS->getType()->isIntOrIntVectorTy() ||
         canReplacePointersIfEqual(CmpLHS, CmpRHS, Q.DL))
       if (Value *V = simplifySelectWithEquivalence({{CmpLHS, CmpRHS}}, TrueVal,
-                                                   FalseVal, Q, MaxRecurse))
+                                                   FalseVal, Q, DropAnnotations,
+                                                   MaxRecurse))
         return V;
     if (CmpLHS->getType()->isIntOrIntVectorTy() ||
         canReplacePointersIfEqual(CmpRHS, CmpLHS, Q.DL))
       if (Value *V = simplifySelectWithEquivalence({{CmpRHS, CmpLHS}}, TrueVal,
-                                                   FalseVal, Q, MaxRecurse))
+                                                   FalseVal, Q, DropAnnotations,
+                                                   MaxRecurse))
         return V;
 
     Value *X;
@@ -4964,8 +4965,9 @@ static Value *simplifySelectWithICmpCond(Value *CondVal, Value *TrueVal,
     if (match(CmpLHS, m_Or(m_Value(X), m_Value(Y))) &&
         match(CmpRHS, m_Zero())) {
       // (X | Y) == 0 implies X == 0 and Y == 0.
-      if (Value *V = simplifySelectWithEquivalence(
-              {{X, CmpRHS}, {Y, CmpRHS}}, TrueVal, FalseVal, Q, MaxRecurse))
+      if (Value *V = simplifySelectWithEquivalence({{X, CmpRHS}, {Y, CmpRHS}},
+                                                   TrueVal, FalseVal, Q,
+                                                   DropAnnotations, MaxRecurse))
         return V;
     }
 
@@ -4973,8 +4975,9 @@ static Value *simplifySelectWithICmpCond(Value *CondVal, Value *TrueVal,
     if (match(CmpLHS, m_And(m_Value(X), m_Value(Y))) &&
         match(CmpRHS, m_AllOnes())) {
       // (X & Y) == -1 implies X == -1 and Y == -1.
-      if (Value *V = simplifySelectWithEquivalence(
-              {{X, CmpRHS}, {Y, CmpRHS}}, TrueVal, FalseVal, Q, MaxRecurse))
+      if (Value *V = simplifySelectWithEquivalence({{X, CmpRHS}, {Y, CmpRHS}},
+                                                   TrueVal, FalseVal, Q,
+                                                   DropAnnotations, MaxRecurse))
         return V;
     }
   }
@@ -4984,9 +4987,9 @@ static Value *simplifySelectWithICmpCond(Value *CondVal, Value *TrueVal,
 
 /// Try to simplify a select instruction when its condition operand is a
 /// floating-point comparison.
-static Value *simplifySelectWithFCmp(Value *Cond, Value *T, Value *F,
-                                     FastMathFlags FMF, const SimplifyQuery &Q,
-                                     unsigned MaxRecurse) {
+static Value *simplifySelectWithFCmp(
+    Value *Cond, Value *T, Value *F, FastMathFlags FMF, const SimplifyQuery &Q,
+    SmallVectorImpl<Instruction *> *DropAnnotations, unsigned MaxRecurse) {
   CmpPredicate Pred;
   Value *CmpLHS, *CmpRHS;
   if (!match(Cond, m_FCmp(Pred, m_Value(CmpLHS), m_Value(CmpRHS))))
@@ -5004,10 +5007,10 @@ static Value *simplifySelectWithFCmp(Value *Cond, Value *T, Value *F,
   // Otherwise, the select can change the sign of a zero operand.
   if (IsEquiv) {
     if (Value *V = simplifySelectWithEquivalence({{CmpLHS, CmpRHS}}, T, F, Q,
-                                                 MaxRecurse))
+                                                 DropAnnotations, MaxRecurse))
       return V;
     if (Value *V = simplifySelectWithEquivalence({{CmpRHS, CmpLHS}}, T, F, Q,
-                                                 MaxRecurse))
+                                                 DropAnnotations, MaxRecurse))
       return V;
   }
 
@@ -5117,9 +5120,11 @@ bool isSelectWithIdenticalPHI(PHINode &PN, PHINode &IdenticalPN) {
 
 /// Given operands for a SelectInst, see if we can fold the result.
 /// If not, this returns null.
-static Value *simplifySelectInst(Value *Cond, Value *TrueVal, Value *FalseVal,
-                                 FastMathFlags FMF, const SimplifyQuery &Q,
-                                 unsigned MaxRecurse) {
+static Value *
+simplifySelectInst(Value *Cond, Value *TrueVal, Value *FalseVal,
+                   FastMathFlags FMF, const SimplifyQuery &Q,
+                   SmallVectorImpl<Instruction *> *DropAnnotations,
+                   unsigned MaxRecurse) {
   if (auto *CondC = dyn_cast<Constant>(Cond)) {
     if (auto *TrueC = dyn_cast<Constant>(TrueVal))
       if (auto *FalseC = dyn_cast<Constant>(FalseVal))
@@ -5278,15 +5283,15 @@ static Value *simplifySelectInst(Value *Cond, Value *TrueVal, Value *FalseVal,
       return ConstantVector::get(NewC);
   }
 
-  if (Value *V =
-          simplifySelectWithICmpCond(Cond, TrueVal, FalseVal, Q, MaxRecurse))
+  if (Value *V = simplifySelectWithICmpCond(Cond, TrueVal, FalseVal, Q,
+                                            DropAnnotations, MaxRecurse))
     return V;
 
   if (Value *V = simplifySelectWithBitTest(Cond, TrueVal, FalseVal))
     return V;
 
-  if (Value *V =
-          simplifySelectWithFCmp(Cond, TrueVal, FalseVal, FMF, Q, MaxRecurse))
+  if (Value *V = simplifySelectWithFCmp(Cond, TrueVal, FalseVal, FMF, Q,
+                                        DropAnnotations, MaxRecurse))
     return V;
 
   std::optional<bool> Imp = isImpliedByDomCondition(Cond, Q.CtxI, Q.DL);
@@ -5303,9 +5308,12 @@ static Value *simplifySelectInst(Value *Cond, Value *TrueVal, Value *FalseVal,
   return nullptr;
 }
 
-Value *llvm::simplifySelectInst(Value *Cond, Value *TrueVal, Value *FalseVal,
-                                FastMathFlags FMF, const SimplifyQuery &Q) {
-  return ::simplifySelectInst(Cond, TrueVal, FalseVal, FMF, Q, RecursionLimit);
+Value *
+llvm::simplifySelectInst(Value *Cond, Value *TrueVal, Value *FalseVal,
+                         FastMathFlags FMF, const SimplifyQuery &Q,
+                         SmallVectorImpl<Instruction *> *DropAnnotations) {
+  return ::simplifySelectInst(Cond, TrueVal, FalseVal, FMF, Q, DropAnnotations,
+                              RecursionLimit);
 }
 
 /// Given operands for an GetElementPtrInst, see if we can fold the result.
@@ -6403,9 +6411,12 @@ simplifyFDivInst(Value *Op0, Value *Op1, FastMathFlags FMF,
 
     // -X /  X -> -1.0 and
     //  X / -X -> -1.0 are legal when NaNs are ignored.
-    // We can ignore signed zeros because +-0.0/+-0.0 is NaN and ignored.
+    // We can ignore signed zeros because +-0.0/+-0.0 is NaN and ignored, so
+    // -X can be fneg X or fsub +-0.0, X.
     if (match(Op0, m_FNegNSZ(m_Specific(Op1))) ||
-        match(Op1, m_FNegNSZ(m_Specific(Op0))))
+        match(Op1, m_FNegNSZ(m_Specific(Op0))) ||
+        match(Op0, m_FNeg(m_Specific(Op1))) ||
+        match(Op1, m_FNeg(m_Specific(Op0))))
       return ConstantFP::get(Op0->getType(), -1.0);
 
     // nnan ninf X / [-]0.0 -> poison
@@ -6775,7 +6786,7 @@ static Value *simplifyUnaryIntrinsic(Intrinsic::ID IID, Value *Op0,
     break;
   case Intrinsic::ctpop: {
     // ctpop(X) -> 1 iff X is non-zero power of 2.
-    if (isKnownToBeAPowerOfTwo(Op0, Q.DL, /*OrZero*/ false, Q.AC, Q.CtxI, Q.DT))
+    if (isKnownToBeAPowerOfTwo(Op0, /*OrZero=*/false, Q))
       return ConstantInt::get(Op0->getType(), 1);
     // If everything but the lowest bit is zero, that bit is the pop-count. Ex:
     // ctpop(and X, 1) --> and X, 1
@@ -7371,6 +7382,13 @@ static Value *simplifyBinaryIntrinsic(Intrinsic::ID IID, Type *ReturnType,
     break;
   case Intrinsic::ldexp:
     return simplifyLdexp(Op0, Op1, Q, false);
+  case Intrinsic::fptrunc_round:
+    // fptrunc_round ( fpext X, rm ) --> X, like fptrunc (fpext X).
+    // Only match with the default rounding mode.
+    if (match(Op0, m_FPExt(m_Value())))
+      return simplifyCastInst(Instruction::FPTrunc, Op0, ReturnType, Q,
+                              RecursionLimit);
+    break;
   case Intrinsic::copysign:
     // copysign X, X --> X
     if (Op0 == Op1)
@@ -7907,10 +7925,9 @@ Value *llvm::simplifyLoadInst(LoadInst *LI, Value *PtrOp,
 /// See if we can compute a simplified version of this instruction.
 /// If not, this returns null.
 
-static Value *simplifyInstructionWithOperands(Instruction *I,
-                                              ArrayRef<Value *> NewOps,
-                                              const SimplifyQuery &SQ,
-                                              unsigned MaxRecurse) {
+static Value *simplifyInstructionWithOperands(
+    Instruction *I, ArrayRef<Value *> NewOps, const SimplifyQuery &SQ,
+    SmallVectorImpl<Instruction *> *DropAnnotations, unsigned MaxRecurse) {
   assert(I->getFunction() && "instruction should be inserted in a function");
   assert((!SQ.getFunction() || SQ.getFunction() == I->getFunction()) &&
          "context instruction should be in the same function");
@@ -7996,7 +8013,7 @@ static Value *simplifyInstructionWithOperands(Instruction *I,
     if (auto *FPMO = dyn_cast<FPMathOperator>(I))
       FMF = FPMO->getFastMathFlags();
     return simplifySelectInst(NewOps[0], NewOps[1], NewOps[2], FMF, Q,
-                              MaxRecurse);
+                              DropAnnotations, MaxRecurse);
   }
   case Instruction::GetElementPtr: {
     auto *GEPI = cast<GetElementPtrInst>(I);
@@ -8064,12 +8081,16 @@ Value *llvm::simplifyInstructionWithOperands(Instruction *I,
                                              const SimplifyQuery &SQ) {
   assert(NewOps.size() == I->getNumOperands() &&
          "Number of operands should match the instruction!");
-  return ::simplifyInstructionWithOperands(I, NewOps, SQ, RecursionLimit);
+  return ::simplifyInstructionWithOperands(
+      I, NewOps, SQ, /*DropAnnotations=*/nullptr, RecursionLimit);
 }
 
-Value *llvm::simplifyInstruction(Instruction *I, const SimplifyQuery &SQ) {
+Value *
+llvm::simplifyInstruction(Instruction *I, const SimplifyQuery &SQ,
+                          SmallVectorImpl<Instruction *> *DropAnnotations) {
   SmallVector<Value *, 8> Ops(I->operands());
-  Value *Result = ::simplifyInstructionWithOperands(I, Ops, SQ, RecursionLimit);
+  Value *Result = ::simplifyInstructionWithOperands(I, Ops, SQ, DropAnnotations,
+                                                    RecursionLimit);
 
   /// If called on unreachable code, the instruction may simplify to itself.
   /// Make life easier for users by detecting that case here, and returning a
@@ -8101,9 +8122,9 @@ static bool replaceAndRecursivelySimplifyImpl(
   // If we have an explicit value to collapse to, do that round of the
   // simplification loop by hand initially.
   if (SimpleV) {
-    for (User *U : I->users())
+    for (Instruction *U : I->users())
       if (U != I)
-        Worklist.insert(cast<Instruction>(U));
+        Worklist.insert(U);
 
     // Replace the instruction with its simplified value.
     I->replaceAllUsesWith(SimpleV);
@@ -8131,8 +8152,8 @@ static bool replaceAndRecursivelySimplifyImpl(
     // Stash away all the uses of the old instruction so we can check them for
     // recursive simplifications after a RAUW. This is cheaper than checking all
     // uses of To on the recursive step in most cases.
-    for (User *U : I->users())
-      Worklist.insert(cast<Instruction>(U));
+    for (Instruction *U : I->users())
+      Worklist.insert(U);
 
     // Replace the instruction with its simplified value.
     I->replaceAllUsesWith(SimpleV);

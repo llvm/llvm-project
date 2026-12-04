@@ -45,6 +45,7 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Target/TargetMachine.h"
 #include "llvm/Transforms/Utils/Local.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 
 #include "Hexagon.h"
 #include "HexagonSubtarget.h"
@@ -805,7 +806,7 @@ auto AlignVectors::createLoad(IRBuilderBase &Builder, Type *ValTy, Value *Ptr,
   Instruction *Load =
       Builder.CreateMaskedLoad(ValTy, Ptr, EffA, Mask, PassThru, "mld");
   LLVM_DEBUG(dbgs() << "\t[Creating masked Load:] "; Load->dump());
-  propagateMetadata(Load, MDSources);
+  propagateMetadataForVectorization(Load, MDSources);
   return Load;
 }
 
@@ -815,7 +816,7 @@ auto AlignVectors::createSimpleLoad(IRBuilderBase &Builder, Type *ValTy,
     -> Value * {
   Align EffA = effectiveAlignForValueTy(HVC.DL, ValTy, Alignment);
   Instruction *Load = Builder.CreateAlignedLoad(ValTy, Ptr, EffA, "ald");
-  propagateMetadata(Load, MDSources);
+  propagateMetadataForVectorization(Load, MDSources);
   LLVM_DEBUG(dbgs() << "\t[Creating Load:] "; Load->dump());
   return Load;
 }
@@ -872,7 +873,7 @@ auto AlignVectors::createStore(IRBuilderBase &Builder, Value *Val, Value *Ptr,
   if (!Predicate) {
     Instruction *Store =
         Builder.CreateMaskedStore(Val, Ptr, Align(Alignment), Mask);
-    propagateMetadata(Store, MDSources);
+    propagateMetadataForVectorization(Store, MDSources);
     return Store;
   }
 
@@ -892,7 +893,7 @@ auto AlignVectors::createSimpleStore(IRBuilderBase &Builder, Value *Val,
   Align EffA = effectiveAlignForValueTy(HVC.DL, Val->getType(), Alignment);
   Instruction *Store = Builder.CreateAlignedStore(Val, Ptr, EffA);
   LLVM_DEBUG(dbgs() << "\t[Creating store:] "; Store->dump());
-  propagateMetadata(Store, MDSources);
+  propagateMetadataForVectorization(Store, MDSources);
   return Store;
 }
 
@@ -2061,12 +2062,10 @@ Instruction *locateDestination(Instruction *In, HvxIdioms::DstQualifier &Qual) {
   // Get all possible destinations
   SmallVector<Instruction *> Users;
   // Iterate over the uses of the instruction
-  for (auto &U : In->uses()) {
-    if (auto *UI = dyn_cast<Instruction>(U.getUser())) {
-      Destination = selectDestination(UI, Qual);
-      if (Destination)
-        Users.push_back(Destination);
-    }
+  for (Instruction *UI : In->users()) {
+    Destination = selectDestination(UI, Qual);
+    if (Destination)
+      Users.push_back(Destination);
   }
   // Now see which of the users (if any) is a memory destination.
   for (auto *I : Users)
@@ -2554,14 +2553,10 @@ Value *HvxIdioms::processVGather(Instruction &In) const {
               {Ptr, CastedPtr, HVC.getConstInt(DEFAULT_HVX_VTCM_PAGE_SIZE),
                AdjustedIndex},
               nullptr);
-          for (auto &U : Dst->uses()) {
-            if (auto *UI = dyn_cast<Instruction>(U.getUser()))
-              dbgs() << "    dst used by: " << *UI << "\n";
-          }
-          for (auto &U : In.uses()) {
-            if (auto *UI = dyn_cast<Instruction>(U.getUser()))
-              dbgs() << "    In used by : " << *UI << "\n";
-          }
+          for (Instruction *UI : Dst->users())
+            dbgs() << "    dst used by: " << *UI << "\n";
+          for (Instruction *UI : In.users())
+            dbgs() << "    In used by : " << *UI << "\n";
           // Create temp load from result in case the result is used by any
           // other instruction.
           Value *LoadedResult = Builder.CreateLoad(
@@ -3789,7 +3784,7 @@ auto HexagonVectorCombine::createHvxIntrinsic(IRBuilderBase &Builder,
 
   MemoryEffects ME = Call->getAttributes().getMemoryEffects();
   if (!ME.doesNotAccessMemory() && !ME.onlyAccessesInaccessibleMem())
-    propagateMetadata(Call, MDSources);
+    propagateMetadataForVectorization(Call, MDSources);
 
   Type *CallTy = Call->getType();
   if (RetTy == nullptr || CallTy == RetTy)
