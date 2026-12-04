@@ -1,15 +1,5 @@
-; A subprogram that is not in the debug map loses DW_AT_low_pc and
-; DW_AT_high_pc. It must also lose DW_AT_LLVM_stmt_sequence: the linked line
-; table has no sequence for a function that was not linked. Before the fix,
-; dsymutil set the attribute to 0xffffffff, and the verifier rejected it.
-;
-; a.cpp:
-;   template <class F> __attribute__((noinline)) int call(F f) { return f(); }
-;   int stripped(int x) { return call([x] { return x + 1; }); }
-;
-; The debug map has only call<>, as if the linker dead-stripped stripped().
-; dsymutil keeps the DIE of stripped() all the same: it is the parent of the
-; closure type, and call<> uses the closure type as its template argument.
+; stripped() is not in the debug map. Its DIE stays because it is the parent of
+; the closure type that call<> uses as a template argument.
 
 ; RUN: rm -rf %t && split-file %s %t
 ; RUN: %llc_dwarf -mtriple=arm64-apple-darwin -filetype=obj \
@@ -19,9 +9,7 @@
 ; RUN: llvm-dwarfdump --verify %t/classic.dwarf
 ; RUN: llvm-dwarfdump --debug-info %t/classic.dwarf | FileCheck %s
 
-; With ODR uniquing, the parallel linker moves the DIE of stripped() to the
-; artificial type unit, which has no DW_AT_LLVM_stmt_sequence. Disable it to
-; keep the DIE in the compile unit.
+; Without --no-odr, the parallel linker moves stripped() to the type unit.
 ; RUN: dsymutil -f --linker=parallel --no-odr -oso-prepend-path=%t -y %t/input.map -o %t/parallel.dwarf
 ; RUN: llvm-dwarfdump --verify %t/parallel.dwarf
 ; RUN: llvm-dwarfdump --debug-info %t/parallel.dwarf | FileCheck %s
@@ -75,7 +63,6 @@ define internal i32 @"_Z4callIZ8strippediE3$_0EiT_"(i32 %f) noinline !dbg !11 {
 !16 = !DILocation(line: 1, column: 70, scope: !11)
 
 ;--- input.map
-# stripped() is not in the debug map.
 ---
 triple: 'arm64-apple-darwin'
 objects:
