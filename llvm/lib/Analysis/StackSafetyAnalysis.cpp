@@ -712,7 +712,14 @@ StackSafetyDataFlowAnalysis<CalleeTy>::run() {
   return Functions;
 }
 
-FunctionSummary *findCalleeFunctionSummary(ValueInfo VI, StringRef ModuleId) {
+// \p IsPrevailing says which copy prevails if there is more than one with weak,
+// linkonce or ODR linkage. It may be null if it is not available, which is the
+// case in the ThinLTO backend. The prevailing definitions have already been
+// resolved in the index then (see thinLTOResolvePrevailingInIndex).
+FunctionSummary *findCalleeFunctionSummary(
+    ValueInfo VI, StringRef ModuleId,
+    function_ref<bool(GlobalValue::GUID, const GlobalValueSummary *)>
+        IsPrevailing) {
   if (!VI)
     return nullptr;
   auto SummaryList = VI.getSummaryList();
@@ -736,23 +743,24 @@ FunctionSummary *findCalleeFunctionSummary(ValueInfo VI, StringRef ModuleId) {
         return nullptr;
       }
       S = GVS.get();
-    } else if (GlobalValue::isWeakLinkage(GVS->linkage())) {
+    } else if (GlobalValue::isWeakLinkage(GVS->linkage()) ||
+               GlobalValue::isLinkOnceLinkage(GVS->linkage())) {
+      // One of the copies is chosen when linking.
+      if (IsPrevailing && !IsPrevailing(VI.getGUID(), GVS.get()))
+        continue;
       if (S) {
         ++NumIndexCalleeMultipleWeak;
         return nullptr;
       }
       S = GVS.get();
-    } else if (GlobalValue::isAvailableExternallyLinkage(GVS->linkage()) ||
-               GlobalValue::isLinkOnceLinkage(GVS->linkage())) {
-      if (SummaryList.size() == 1)
-        S = GVS.get();
-      // According thinLTOResolvePrevailingGUID these are unlikely prevailing.
+    } else if (GlobalValue::isAvailableExternallyLinkage(GVS->linkage())) {
+      // Not the definition that is used.
     } else {
       ++NumIndexCalleeUnhandled;
     }
   };
   while (S) {
-    if (!S->isLive() || !S->isDSOLocal())
+    if (!S->isLive())
       return nullptr;
     if (FunctionSummary *FS = dyn_cast<FunctionSummary>(S))
       return FS;
@@ -788,7 +796,6 @@ const Function *findCalleeInModule(const GlobalValue *GV) {
 const ConstantRange *findParamAccess(const FunctionSummary &FS,
                                      uint32_t ParamNo) {
   assert(FS.isLive());
-  assert(FS.isDSOLocal());
   for (const auto &PS : FS.paramAccesses())
     if (ParamNo == PS.ParamNo)
       return &PS.Use;
@@ -811,9 +818,10 @@ void resolveAllCalls(UseInfo<GlobalValue> &Use,
 
     if (!Index)
       return Use.updateRange(FullSet);
-    FunctionSummary *FS =
-        findCalleeFunctionSummary(Index->getValueInfo(C.first.Callee->getGUID()),
-                                  C.first.Callee->getParent()->getModuleIdentifier());
+    FunctionSummary *FS = findCalleeFunctionSummary(
+        Index->getValueInfo(C.first.Callee->getGUID()),
+        C.first.Callee->getParent()->getModuleIdentifier(),
+        /*IsPrevailing=*/nullptr);
     ++NumModuleCalleeLookupTotal;
     if (!FS) {
       ++NumModuleCalleeLookupFailed;
@@ -1136,8 +1144,9 @@ bool llvm::needsParamAccessSummary(const Module &M) {
 }
 
 void llvm::generateParamAccessSummary(
-    const cl::LibraryOptionsContext *LibraryOptions,
-    ModuleSummaryIndex &Index) {
+    const cl::LibraryOptionsContext *LibraryOptions, ModuleSummaryIndex &Index,
+    function_ref<bool(GlobalValue::GUID, const GlobalValueSummary *)>
+        IsPrevailing) {
   if (!Index.hasParamAccess())
     return;
   const ConstantRange FullSet(FunctionSummary::ParamAccess::RangeWidth, true);
@@ -1161,7 +1170,10 @@ void llvm::generateParamAccessSummary(
       FunctionSummary *FS = dyn_cast<FunctionSummary>(GV.get());
       if (!FS || FS->paramAccesses().empty())
         continue;
-      if (FS->isLive() && FS->isDSOLocal()) {
+      // Only the definition that is used when linking is analyzed.
+      if (FS->isLive() &&
+          findCalleeFunctionSummary(Index.getValueInfo(GVS), FS->modulePath(),
+                                    IsPrevailing) == FS) {
         FunctionInfo<FunctionSummary> FI;
         for (const auto &PS : FS->paramAccesses()) {
           auto &US =
@@ -1171,8 +1183,8 @@ void llvm::generateParamAccessSummary(
           US.Range = PS.Use;
           for (const auto &Call : PS.Calls) {
             assert(!Call.Offsets.isFullSet());
-            FunctionSummary *S =
-                findCalleeFunctionSummary(Call.Callee, FS->modulePath());
+            FunctionSummary *S = findCalleeFunctionSummary(
+                Call.Callee, FS->modulePath(), IsPrevailing);
             ++NumCombinedCalleeLookupTotal;
             if (!S) {
               ++NumCombinedCalleeLookupFailed;
@@ -1186,8 +1198,8 @@ void llvm::generateParamAccessSummary(
         }
         Functions.emplace(FS, std::move(FI));
       }
-      // Reset data for all summaries. Alive and DSO local will be set back from
-      // of data flow results below. Anything else will not be accessed
+      // Reset data for all summaries. The ones analyzed above will be set back
+      // from of data flow results below. Anything else will not be accessed
       // by ThinLTO backend, so we can save on bitcode size.
       FS->setParamAccesses({});
     }
