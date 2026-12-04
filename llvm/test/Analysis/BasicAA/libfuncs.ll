@@ -115,7 +115,7 @@ entry:
 ; memchr stops at the first match, so a bound larger than the object does not
 ; mean that the whole bound is read.
 ; CHECK-LABEL: Function: test_memchr_bound_exceeds_object
-; CHECK: NoModRef:  Ptr: i8* %a.gep.2  <->  %res = call ptr @memchr(ptr %a, i32 42, i64 100)
+; CHECK: Just Ref:  Ptr: i8* %a.gep.2  <->  %res = call ptr @memchr(ptr %a, i32 42, i64 100)
 define void @test_memchr_bound_exceeds_object() {
 entry:
   %a = alloca [10 x i8]
