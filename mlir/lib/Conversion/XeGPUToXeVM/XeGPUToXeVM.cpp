@@ -532,6 +532,22 @@ class LoadStorePrefetchNdToXeVMPattern : public OpConversionPattern<OpType> {
 
     auto tdesc = adaptor.getTensorDesc();
     auto tdescTy = op.getTensorDescType();
+    bool prepacked = tdescTy.hasPrepackedVnni();
+    if constexpr (std::is_same_v<OpType, xegpu::LoadNdOp>) {
+      if (prepacked) {
+        auto resultTy = op.getType();
+        if (!resultTy || resultTy.getRank() != 1 ||
+            resultTy.getNumElements() * executionSize !=
+                tdescTy.getNumElements() * tdescTy.getArrayLength())
+          return op.emitOpError("expected a lane-level prepacked_vnni load");
+        if (failed(op.verifyPrepackedVnniTile(
+                {tdescTy.getDimSize(0),
+                 tdescTy.getDimSize(1) * tdescTy.getArrayLength()})))
+          return failure();
+      }
+    } else if (prepacked) {
+      return rewriter.notifyMatchFailure(op, "Expected a plain descriptor.");
+    }
     auto tileRank = tdescTy.getRank();
     if (opOffsetsSize != tileRank)
       return rewriter.notifyMatchFailure(
@@ -785,6 +801,37 @@ class LoadStorePrefetchNdToXeVMPattern : public OpConversionPattern<OpType> {
           auto transposeValue = op.getTranspose();
           bool transpose =
               transposeValue.has_value() && transposeValue.value()[0] == 1;
+          if (prepacked) {
+            tileW *= vblocks;
+            vblocks = 1;
+            auto constant = [&](int32_t value) {
+              return arith::ConstantIntOp::create(rewriter, loc,
+                                                  rewriter.getI32Type(), value);
+            };
+            // The surface retains its logical height, byte width and byte
+            // pitch. Only the message and its coordinates are in dwords.
+            //   x = (n & ~31) / 2
+            //   y = (k & ~31) + (k & 31) / 2 + (n & 16)
+            Value n = offsetW;
+            if (tileW == 16)
+              offsetW = arith::AndIOp::create(rewriter, loc, n, constant(~31));
+            offsetW = arith::ShRSIOp::create(rewriter, loc, offsetW, constant(1));
+            if (tileH != 32) {
+              Value panel = arith::AndIOp::create(rewriter, loc, offsetH,
+                                                 constant(~31));
+              Value row = arith::AndIOp::create(rewriter, loc, offsetH,
+                                               constant(31));
+              row = arith::ShRSIOp::create(rewriter, loc, row, constant(1));
+              offsetH = arith::AddIOp::create(rewriter, loc, panel, row);
+            }
+            if (tileW == 16) {
+              Value half = arith::AndIOp::create(rewriter, loc, n, constant(16));
+              offsetH = arith::AddIOp::create(rewriter, loc, offsetH, half);
+            }
+            tileH = tileH / 2 * (tileW / 16);
+            tileW = 16;
+            elemBitSize = 32;
+          }
           // Handle special case of 32x16 and 8bit element load
           // with no vnni, no transpose, no vblocks.
           // For this special case, vnni and non vnni yields the same output

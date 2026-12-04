@@ -104,7 +104,7 @@ static bool isPrefetchable(xegpu::LoadNdOp load) {
   const xegpu::uArch::uArch *uArch =
       chip ? xegpu::uArch::getUArch(*chip) : nullptr;
   xegpu::TensorDescType tdescTy = load.getTensorDescType();
-  if (!uArch || tdescTy.getRank() < 2)
+  if (!uArch || tdescTy.getRank() < 2 || tdescTy.hasPrepackedVnni())
     return false;
   FailureOr<int64_t> numSg =
       xegpu::getNumSubgroupsFromBlockSize(load, uArch->getSubgroupSize());

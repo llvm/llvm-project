@@ -294,6 +294,22 @@ gpu.module @test_kernel [#xevm.target<chip = "pvc">] {
 
 // -----
 
+// After blocking, each descriptor consumed by a lane load must describe
+// exactly one physical rectangle, even without an explicit inst_data.
+
+!desc = !xegpu.tensor_desc<16x32xbf16, #xegpu.block_tdesc_attr<prepacked_vnni = true>>
+gpu.module @test_kernel {
+  gpu.func @prepacked_disconnected_tile(%src: memref<32x32xbf16>) kernel {
+    %t = xegpu.create_nd_tdesc %src : memref<32x32xbf16> -> !desc
+    // expected-error@+2 {{inst_data [16, 32] must map to one physical rectangle}}
+    // expected-error@+1 {{failed to legalize operation 'xegpu.load_nd'}}
+    %v = xegpu.load_nd %t[0, 0] : !desc -> vector<32xbf16>
+    gpu.return
+  }
+}
+
+// -----
+
 // The width and the pitch are checked independently, so a dynamic pitch does
 // not excuse a static width.
 

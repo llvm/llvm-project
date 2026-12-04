@@ -288,6 +288,32 @@ LogicalResult CreateNdDescOp::verify() {
     return emitOpError("TensorDesc should have the same element "
                        "type with the source if it is a memref.\n");
 
+  if (getType().hasPrepackedVnni()) {
+    if (rank != 2)
+      return emitOpError("prepacked_vnni requires a rank-2 source");
+    auto isPartialPanel = [](int64_t dim) { return dim % 32 != 0; };
+    if (srcMemrefTy) {
+      if (llvm::any_of(srcMemrefTy.getShape(), [&](int64_t dim) {
+            return !ShapedType::isDynamic(dim) && isPartialPanel(dim);
+          }))
+        return emitOpError("prepacked_vnni surface dimensions must be "
+                           "multiples of 32");
+      SmallVector<int64_t> strides;
+      int64_t offset;
+      if (failed(srcMemrefTy.getStridesAndOffset(strides, offset)) ||
+          (!ShapedType::isDynamic(strides.back()) && strides.back() != 1))
+        return emitOpError("prepacked_vnni requires a unit inner stride");
+    } else {
+      for (OpFoldResult size : getMixedSizes())
+        if (auto dim = getConstantIntValue(size); dim && isPartialPanel(*dim))
+          return emitOpError("prepacked_vnni surface dimensions must be "
+                             "multiples of 32");
+      if (auto stride = getConstantIntValue(getMixedStrides().back());
+          stride && *stride != 1)
+        return emitOpError("prepacked_vnni requires a unit inner stride");
+    }
+  }
+
   return success();
 }
 
@@ -313,6 +339,8 @@ void PrefetchNdOp::build(OpBuilder &builder, OperationState &state,
 
 LogicalResult PrefetchNdOp::verify() {
   auto tdescTy = getTensorDescType();
+  if (tdescTy.hasPrepackedVnni())
+    return emitOpError("prefetch requires a plain descriptor");
 
   if (!isReadHintOrNone(getL1HintAttr()))
     return emitOpError("invalid l1_hint: ") << getL1HintAttr();
@@ -360,6 +388,39 @@ void LoadNdOp::build(OpBuilder &builder, OperationState &state, Type retType,
         /*anchor_layout=*/layout);
 }
 
+LogicalResult LoadNdOp::verifyPrepackedVnniTile(ArrayRef<int64_t> tile) {
+
+  // A full panel is contiguous across both stacked N16 halves. Shorter
+  // K slices are contiguous only within one half, and each dword holds K2.
+  bool isRectangle = tile.size() == 2 &&
+                     ((tile[0] == 32 && tile[1] == 32) ||
+                      (tile[1] == 16 && tile[0] >= 2 && 32 % tile[0] == 0));
+  if (!isRectangle)
+    return emitOpError() << "inst_data " << makeString(tile)
+                         << " must map to one physical rectangle in a "
+                            "prepacked_vnni panel";
+
+  auto offsets = getMixedOffsets();
+  if (offsets.size() != 2)
+    return emitOpError("Mismatched ranks between offsets and tensor descriptor");
+  auto k = getConstantIntValue(offsets[0]);
+  auto n = getConstantIntValue(offsets[1]);
+  if (k) {
+    int64_t rowInPanel = (*k % 32 + 32) % 32;
+    int64_t loadHeight = getTensorDescType().getDimSize(0);
+    // If tile boundaries and panel boundaries do not coincide, the whole
+    // load must stop before the first panel boundary.
+    if (rowInPanel % 2 != 0 ||
+        (rowInPanel % tile[0] != 0 && loadHeight > 32 - rowInPanel))
+      return emitOpError("prepacked_vnni K offset misaligns a dword or "
+                         "crosses a panel boundary within an instruction");
+  }
+  if (n && *n % tile[1] != 0)
+    return emitOpError("prepacked_vnni N offset must align to the "
+                       "instruction width");
+  return success();
+}
+
 LogicalResult LoadNdOp::verify() {
   auto tdescTy = getTensorDescType();
   auto valueTy = getType();
@@ -375,6 +436,17 @@ LogicalResult LoadNdOp::verify() {
 
   if (!isReadHintOrNone(getL3HintAttr()))
     return emitOpError("invalid l3_hint: ") << getL3HintAttr();
+
+  if (tdescTy.hasPrepackedVnni()) {
+    if (getPacked() || getTranspose())
+      return emitOpError("prepacked_vnni cannot be combined with packed or "
+                         "transpose");
+    if (auto layout = getAnchorLayout()) {
+      auto tile = layout.getEffectiveInstDataAsInt();
+      if (!tile.empty() && failed(verifyPrepackedVnniTile(tile)))
+        return failure();
+    }
+  }
 
   int tdescElems = tdescTy.getNumElements() * tdescTy.getArrayLength();
   int valueElems = valueTy.getNumElements();
@@ -482,6 +554,8 @@ void StoreNdOp::build(OpBuilder &builder, OperationState &state, Value value,
 LogicalResult StoreNdOp::verify() {
   auto dstTy = getTensorDescType(); // Tile
   auto valTy = getValueType();      // Vector
+  if (dstTy.hasPrepackedVnni())
+    return emitOpError("storing to a prepacked_vnni descriptor is unsupported");
 
   if (!valTy)
     return emitOpError("Expecting a VectorType result.\n");

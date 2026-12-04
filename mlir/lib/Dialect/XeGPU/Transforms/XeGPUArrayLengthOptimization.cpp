@@ -147,6 +147,11 @@ public:
     auto tdescType = op.getType();
     if (!needsOptimization(tdescType, subgroupSize))
       return failure();
+    // A prepacked panel uses array_length for register ordering, not for
+    // the number of hardware blocks. Both N16 halves still use one message.
+    if (tdescType.hasPrepackedVnni() &&
+        (subgroupSize != 16 || tdescType.getShape() != ArrayRef<int64_t>({32, 32})))
+      return failure();
 
     // A transpose lane layout marks this descriptor as a candidate for the
     // separate transpose peephole; stacking the array blocks would break it.
@@ -171,10 +176,8 @@ public:
         layout && !layout.isDistributable(newShape))
       return failure();
 
-    auto newTdescType = xegpu::TensorDescType::get(
-        newShape, tdescType.getElementType(), arrayLength,
-        tdescType.getBoundaryCheck(), tdescType.getMemorySpace(),
-        tdescType.getLayout());
+    auto newTdescType =
+        tdescType.withShapeAndArrayLength(newShape, arrayLength);
 
     SmallVector<xegpu::LoadNdOp> loadOps;
     for (Operation *descriptorUser : op.getResult().getUsers()) {

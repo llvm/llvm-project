@@ -422,6 +422,9 @@ def XeGPU_LoadNdOp : XeGPU_Op<"load_nd", [
       return llvm::dyn_cast<VectorType>(getValue().getType());
     }
 
+    /// Verify that a logical BF16 tile maps to one physical panel rectangle.
+    LogicalResult verifyPrepackedVnniTile(ArrayRef<int64_t> tile);
+
     xegpu::TensorDescType getTensorDescType() {
       return getTensorDesc().getType();
     }

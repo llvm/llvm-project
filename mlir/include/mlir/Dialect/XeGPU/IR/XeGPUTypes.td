@@ -160,6 +160,14 @@ def XeGPU_TensorDesc: XeGPUTypeDef<"TensorDesc", "tensor_desc",
       return getBlockAttr().getBoundaryCheck().getValue();
     }
 
+    /// Change blocking while preserving the descriptor's storage encoding.
+    TensorDescType withShapeAndArrayLength(ArrayRef<int64_t> shape, int64_t length) const;
+
+    bool hasPrepackedVnni() const {
+      auto block = getBlockAttr();
+      return block && block.getPrepackedVnni().getValue();
+    }
+
     /// Helper to drop all layout information from the TensorDesc type.
     TensorDescType dropLayouts() {
       if (!getLayoutAttr())
