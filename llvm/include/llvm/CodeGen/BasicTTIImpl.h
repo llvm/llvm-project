@@ -1523,9 +1523,13 @@ public:
   InstructionCost getVectorInstrCost(
       unsigned Opcode, Type *Val, TTI::TargetCostKind CostKind, unsigned Index,
       Value *Scalar,
-      ArrayRef<std::tuple<Value *, User *, int>> ScalarUserAndIdx,
+      ArrayRef<std::tuple<Value *, User *, unsigned>> ScalarUserAndIdx,
       TTI::VectorInstrContext VIC =
           TTI::VectorInstrContext::None) const override {
+    assert(Val->isVectorTy() && "Vector instr must have vector type");
+    ElementCount EC = cast<VectorType>(Val)->getElementCount();
+    assert(!ElementCount::isKnownGE(ElementCount::getFixed(Index), EC) &&
+           "Extract with index outside of vector");
     return getVectorInstrCost(Opcode, Val, CostKind, Index, nullptr, nullptr,
                               VIC);
   }
