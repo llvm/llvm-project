@@ -660,11 +660,6 @@ static FunctionExitKind analyzeFunction(FuncOp func,
   return FunctionExitAnalyzer(func, globalAddresses).run();
 }
 
-FunctionExitKind cir::analyzeFunctionExits(FuncOp func) {
-  GlobalBlockAddresses globalAddresses(func->getParentOfType<mlir::ModuleOp>());
-  return analyzeFunction(func, globalAddresses);
-}
-
 llvm::SmallVector<FunctionExitResult>
 cir::analyzeFunctionExits(mlir::ModuleOp module) {
   llvm::TimeTraceScope timeScope("CIRFunctionExitAnalysis");
