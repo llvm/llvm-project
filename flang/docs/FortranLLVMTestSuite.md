@@ -65,6 +65,13 @@ cmake -G "Ninja" -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ \
 Tests from the gfortran test suite have been imported into the LLVM Test Suite.
 The tests will be run automatically if the test suite is built following the
 instructions described [above](#running-the-llvm-test-suite-with-fortran).
+
+When testing an uninstalled Flang build, pass
+`-DTEST_SUITE_FORTRAN_ISO_C_HEADER_DIR=<path to llvm-project>/flang/include/flang`
+to the test-suite CMake invocation so its C tests can find the source
+`ISO_Fortran_binding.h`. Installed Flang provides this header under
+`<install prefix>/include/flang`.
+
 There are additional configure-time options that can be used with the gfortran
 tests. More details about those options and their purpose can be found in
 [`Fortran/gfortran/README.md`](https://github.com/llvm/llvm-test-suite/tree/main/Fortran/gfortran/README.md).
