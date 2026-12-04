@@ -97,7 +97,7 @@ body:             |
     DBG_VALUE $q2, $noreg, !19, !DIExpression(), debug-location !21
     DBG_VALUE $q2, $noreg, !19, !DIExpression(), debug-location !21
     renamable $vpr = MVE_VCMPs32 renamable $q1, renamable $q0, 10, 0, $noreg, $noreg, debug-location !22
-    DBG_VALUE $noreg, $noreg, !20, !DIExpression(), debug-location !21
+    DBG_VALUE $vpr, $noreg, !20, !DIExpression(), debug-location !21
     renamable $q2 = MVE_VADDi32 renamable $q0, renamable $q1, 1, renamable $vpr, $noreg, killed renamable $q2, debug-location !23
     DBG_VALUE $noreg, $noreg, !20, !DIExpression(), debug-location !21
     DBG_VALUE $q2, $noreg, !19, !DIExpression(), debug-location !21

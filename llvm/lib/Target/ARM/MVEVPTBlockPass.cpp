@@ -63,10 +63,12 @@ static MachineInstr *findVCMPToFoldIntoVPST(MachineBasicBlock::iterator MI,
                                             unsigned &NewOpcode) {
   // Search backwards to the instruction that defines VPR. This may or not
   // be a VCMP, we check that after this loop. If we find another instruction
-  // that reads cpsr, we return nullptr.
+  // that reads VPR, we return nullptr. Debug instructions are skipped.
   MachineBasicBlock::iterator CmpMI = MI;
   while (CmpMI != MI->getParent()->begin()) {
     --CmpMI;
+    if (CmpMI->isDebugInstr())
+      continue;
     if (CmpMI->modifiesRegister(ARM::VPR, TRI))
       break;
     if (CmpMI->readsRegister(ARM::VPR, TRI))
@@ -279,11 +281,14 @@ bool MVEVPTBlock::InsertVPTBlocks(MachineBasicBlock &Block) {
       MIBuilder.add(VCMP->getOperand(3));
 
       // We need to remove any kill flags between the original VCMP and the new
-      // insertion point.
+      // insertion point. Any debug value that refers to VPR in that range now
+      // comes before the VPR definition, so mark it undef.
       for (MachineInstr &MII :
            make_range(VCMP->getIterator(), MI->getIterator())) {
         MII.clearRegisterKills(VCMP->getOperand(1).getReg(), TRI);
         MII.clearRegisterKills(VCMP->getOperand(2).getReg(), TRI);
+        if (MII.isDebugValue() && MII.readsRegister(ARM::VPR, TRI))
+          MII.setDebugValueUndef();
       }
 
       VCMP->eraseFromParent();
