@@ -165,10 +165,12 @@ bool IsConstantExprHelper<INVARIANT>::operator()(
       return true;
     } else if (!proc.attrs.test(characteristics::Procedure::Attr::Simple) ||
         intrinsic->name == "command_argument_count" ||
-        intrinsic->name == "get_team" || intrinsic->name == "num_images" ||
-        intrinsic->name == "team_number" || intrinsic->name == "this_image") {
+        intrinsic->name == "get_team" || intrinsic->name == "iargc" ||
+        intrinsic->name == "num_images" || intrinsic->name == "team_number" ||
+        intrinsic->name == "this_image") {
       // The result of a function that is not simple depends on more than its
-      // arguments, and F2023 10.1.12 item (8) excludes these simple ones.
+      // arguments. F2023 10.1.12 item (8) excludes these simple ones, and IARGC
+      // returns what COMMAND_ARGUMENT_COUNT returns.
       return false;
     } else if (call.arguments().empty() || !call.arguments()[0]) {
       return true;
