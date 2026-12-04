@@ -1251,6 +1251,24 @@ ComplexDeinterleavingGraph::identifyReassocNodes(Instruction *Real,
         Addends.emplace_back(I, IsPositive);
         continue;
       }
+
+      // The negation of a floating point addition is not the same as the
+      // addition of the negated operands when the result is zero, e.g.
+      // -(x - x) is -0.0 but -x + x is +0.0. Unless the sign of zero is
+      // insignificant, keep the negated addition as an addend so that it is
+      // computed by itself and then subtracted. Negating a product is exact,
+      // on the other hand.
+      if (!IsPositive && isa<FPMathOperator>(I) &&
+          !I->getFastMathFlags().noSignedZeros() &&
+          (I->getOpcode() == Instruction::FAdd ||
+           I->getOpcode() == Instruction::FSub ||
+           match(I, m_AnyIntrinsic<Intrinsic::fma, Intrinsic::fmuladd>()))) {
+        LLVM_DEBUG(dbgs() << "Not distributing the negation over: " << *I
+                          << "\n");
+        Addends.emplace_back(I, IsPositive);
+        continue;
+      }
+
       switch (I->getOpcode()) {
       case Instruction::FAdd:
       case Instruction::Add:
