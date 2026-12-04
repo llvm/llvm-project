@@ -132,12 +132,10 @@ void LoongArchDAGToDAGISel::Select(SDNode *Node) {
     // Leave the constants handled by the ALSL + ALSL patterns to them.
     if (C->hasOneUse() && isAlslAlslImm(Val))
       break;
-    if (!isInt<32>(Val)) {
-      // The zero-extended constant may still be needed by other users.
-      if (!C->hasOneUse())
-        break;
+    // If the zero-extended constant has other users, reuse it, since its low
+    // 32 bits are all MULW_D_WU needs.
+    if (!isInt<32>(Val) && C->hasOneUse())
       N1 = SDValue(selectImm(CurDAG, DL, GRLenVT, SignExtend64<32>(Val)), 0);
-    }
     ReplaceNode(Node, CurDAG->getMachineNode(LoongArch::MULW_D_WU, DL, VT,
                                              N0.getOperand(0), N1));
     return;
