@@ -8,6 +8,7 @@
 
 #include "MCTargetDesc/SparcMCAsmInfo.h"
 #include "MCTargetDesc/SparcMCTargetDesc.h"
+#include "MCTargetDesc/SparcTargetStreamer.h"
 #include "TargetInfo/SparcTargetInfo.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
@@ -82,6 +83,7 @@ class SparcAsmParser : public MCTargetAsmParser {
   bool parseInstruction(ParseInstructionInfo &Info, StringRef Name,
                         SMLoc NameLoc, OperandVector &Operands) override;
   ParseStatus parseDirective(AsmToken DirectiveID) override;
+  bool parseDirectiveRegister();
   bool parseExprWithSpecifier(const MCExpr *&Res, SMLoc &E);
   bool parseDataExpr(const MCExpr *&Res) override;
 
@@ -126,6 +128,7 @@ class SparcAsmParser : public MCTargetAsmParser {
   ParseStatus matchSparcAsmModifiers(const MCExpr *&EVal, SMLoc &EndLoc);
 
   bool is64Bit() const { return getSTI().getTargetTriple().isSPARC64(); }
+  bool isV9() const { return getSTI().hasFeature(Sparc::FeatureV9); }
 
   bool expandSET(MCInst &Inst, SMLoc IDLoc,
                  SmallVectorImpl<MCInst> &Instructions);
@@ -785,6 +788,22 @@ bool SparcAsmParser::matchAndEmitInstruction(SMLoc IDLoc, unsigned &Opcode,
                                               MatchingInlineAsm);
   switch (MatchResult) {
   case Match_Success: {
+    // The floating-point compares that name an %fcc register, even %fcc0,
+    // are V9 only. V8 has just the form without it.
+    switch (Inst.getOpcode()) {
+    case SP::V9FCMPS:
+    case SP::V9FCMPD:
+    case SP::V9FCMPQ:
+    case SP::V9FCMPES:
+    case SP::V9FCMPED:
+    case SP::V9FCMPEQ:
+      if (!isV9() && Operands.size() == 4)
+        return Error(((SparcOperand &)*Operands[1]).getStartLoc(),
+                     "instruction requires a CPU feature not currently "
+                     "enabled");
+      break;
+    }
+
     switch (Inst.getOpcode()) {
     default:
       Inst.setLoc(IDLoc);
@@ -932,14 +951,70 @@ bool SparcAsmParser::parseInstruction(ParseInstructionInfo &Info,
   return false;
 }
 
+/// parseDirectiveRegister
+///  ::= .register %g[2367], {#scratch|#ignore|symbolname}
+bool SparcAsmParser::parseDirectiveRegister() {
+  const char *Syntax =
+      "register syntax is .register %g[2367],{#scratch|symbolname|#ignore}";
+
+  SMLoc RegLoc = getLoc();
+  MCRegister Reg;
+  SMLoc S, E;
+  if (!tryParseRegister(Reg, S, E).isSuccess() ||
+      (Reg != SP::G2 && Reg != SP::G3 && Reg != SP::G6 && Reg != SP::G7))
+    return Error(RegLoc, Syntax);
+  if (parseToken(AsmToken::Comma, Syntax))
+    return true;
+
+  SMLoc NameLoc = getLoc();
+  bool Ignore = false;
+  StringRef Name;
+  if (parseOptionalToken(AsmToken::Hash)) {
+    StringRef Kind;
+    if (Parser.parseIdentifier(Kind) || (Kind != "scratch" && Kind != "ignore"))
+      return Error(NameLoc, Syntax);
+    Ignore = Kind == "ignore";
+  } else if (Parser.parseIdentifier(Name)) {
+    return Error(NameLoc, Syntax);
+  }
+  if (parseEOL())
+    return true;
+
+  auto &TS = static_cast<SparcTargetStreamer &>(
+      *getParser().getStreamer().getTargetStreamer());
+
+  // Like GNU as, a register may be declared again only in the same way, and
+  // its symbol may not be defined elsewhere. Only 64-bit code records the
+  // declaration.
+  if (is64Bit()) {
+    unsigned RegNo = MRI.getEncodingValue(Reg);
+    switch (TS.getRegisterDeclKind(RegNo, Ignore, Name)) {
+    case SparcTargetStreamer::RegisterDeclKind::Conflict:
+      return Error(RegLoc, "redefinition of global register");
+    case SparcTargetStreamer::RegisterDeclKind::New:
+      if (!Name.empty() && getContext().lookupSymbol(Name))
+        return Error(NameLoc, "register symbol '" + Name + "' already defined");
+      TS.declareRegister(RegNo, Ignore, Name);
+      break;
+    case SparcTargetStreamer::RegisterDeclKind::Same:
+      break;
+    }
+  }
+
+  if (Ignore)
+    TS.emitSparcRegisterIgnore(Reg);
+  else if (Name.empty())
+    TS.emitSparcRegisterScratch(Reg);
+  else
+    TS.emitSparcRegisterName(Reg, Name);
+  return false;
+}
+
 ParseStatus SparcAsmParser::parseDirective(AsmToken DirectiveID) {
   StringRef IDVal = DirectiveID.getString();
 
-  if (IDVal == ".register") {
-    // For now, ignore .register directive.
-    Parser.eatToEndOfStatement();
-    return ParseStatus::Success;
-  }
+  if (IDVal == ".register")
+    return parseDirectiveRegister();
   if (IDVal == ".proc") {
     // For compatibility, ignore this directive.
     // (It's supposed to be an "optimization" in the Sun assembler)
@@ -1469,8 +1544,17 @@ MCRegister SparcAsmParser::matchRegisterName(const AsmToken &Tok,
   StringRef Name = Tok.getString();
   // Register names are case-sensitive, as in GNU as.
   MCRegister Reg = MatchRegisterName(Name);
-  if (!Reg)
+  if (!Reg) {
     Reg = MatchRegisterAltName(Name);
+    // The alternate names of %asr2-%asr6 (%ccr, %asi, %pc and %fprs) are V9
+    // only.
+    if (Reg && !isV9())
+      return SP::NoRegister;
+  }
+
+  // %tick is V9 only. It also matches the privileged register TICK.
+  if (Reg == SP::TICK && !isV9())
+    return SP::NoRegister;
 
   if (Reg) {
     // Some registers share a spelling (e.g. "f0" for F0/D0/Q0, "sp" for
@@ -1523,6 +1607,10 @@ MCRegister SparcAsmParser::matchRegisterName(const AsmToken &Tok,
     RegKind = SparcOperand::rk_Special;
     return SP::ICC;
   }
+
+  // The remaining names are V9 only.
+  if (!isV9())
+    return SP::NoRegister;
 
   // JPS1 extension - aliases for ASRs
   // Section 5.2.11 - Ancillary State Registers (ASRs)

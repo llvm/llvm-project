@@ -3452,7 +3452,7 @@ bool AMDGPULegalizerInfo::legalizeGlobalValue(
     // We ignore the initializer for now and legalize it to allow selection.
     // The initializer will anyway get errored out during assembly emission.
     const SITargetLowering *TLI = ST.getTargetLowering();
-    if (!TLI->shouldUseLDSConstAddress(GV)) {
+    if (AS == AMDGPUAS::LOCAL_ADDRESS && !TLI->shouldUseLDSConstAddress(GV)) {
       MI.getOperand(1).setTargetFlags(SIInstrInfo::MO_ABS32_LO);
       return true; // Leave in place;
     }

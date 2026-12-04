@@ -1020,11 +1020,8 @@ void VPlanTransforms::replicateByVF(VPlan &Plan, ElementCount VF) {
       /// users can use lane 0.
       bool IsSingleScalar = vputils::isSingleScalar(DefR);
       DefR->replaceUsesWithIf(LaneDefs[0], [DefR, IsSingleScalar](VPUser *U) {
-        if (U->usesFirstLaneOnly(DefR) ||
-            (IsSingleScalar && U->usesScalars(DefR)))
-          return true;
-        auto *VPI = dyn_cast<VPInstruction>(U);
-        return VPI && Instruction::isCast(VPI->getOpcode());
+        return U->usesFirstLaneOnly(DefR) ||
+               (IsSingleScalar && U->usesScalars(DefR));
       });
       ToRemove.push_back(DefR);
     }

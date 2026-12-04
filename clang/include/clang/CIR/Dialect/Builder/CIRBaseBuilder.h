@@ -382,7 +382,7 @@ public:
     return cir::LoadOp::create(*this, loc, ptr, /*isDeref=*/false, isVolatile,
                                isNontemporal, alignmentAttr,
                                cir::SyncScopeKindAttr{}, cir::MemOrderAttr{},
-                               /*invariant=*/false);
+                               /*invariant=*/false, /*tbaa=*/{});
   }
 
   mlir::Value createAlignedLoad(mlir::Location loc, mlir::Value ptr,
@@ -560,12 +560,13 @@ public:
                            bool isVolatile = false, bool isNontemporal = false,
                            mlir::IntegerAttr align = {},
                            cir::SyncScopeKindAttr scope = {},
-                           cir::MemOrderAttr order = {}) {
+                           cir::MemOrderAttr order = {},
+                           cir::TBAATagAttr tbaa = {}) {
     if (mlir::cast<cir::PointerType>(dst.getType()).getPointee() !=
         val.getType())
       dst = createPtrBitcast(dst, val.getType());
     return cir::StoreOp::create(*this, loc, val, dst, isVolatile, isNontemporal,
-                                align, scope, order);
+                                align, scope, order, tbaa);
   }
 
   /// Emit a load from an boolean flag variable.
@@ -606,7 +607,7 @@ public:
                                /*isVolatile=*/false, /*nontemporal=*/false,
                                alignmentAttr,
                                /*sync_scope=*/{}, /*mem_order=*/{},
-                               /*invariant=*/false);
+                               /*invariant=*/false, /*tbaa=*/{});
   }
 
   cir::PtrStrideOp createPtrStride(mlir::Location loc, mlir::Value base,
@@ -786,17 +787,32 @@ public:
   //===--------------------------------------------------------------------===//
 
   mlir::Value createExtractElement(mlir::Location loc, mlir::Value vec,
-                                   uint64_t idx) {
+                                   cir::IntType idxTy, uint64_t idx) {
+    assert(idxTy.isFundamental() &&
+           "vector index must have a fundamental integer type");
     mlir::Value idxVal =
-        getConstAPInt(loc, getUIntNTy(64), llvm::APInt(64, idx));
+        getConstAPInt(loc, idxTy, llvm::APInt(idxTy.getWidth(), idx));
     return cir::VecExtractOp::create(*this, loc, vec, idxVal);
   }
 
+  mlir::Value createExtractElement(mlir::Location loc, mlir::Value vec,
+                                   mlir::Value idx) {
+    return cir::VecExtractOp::create(*this, loc, vec, idx);
+  }
+
   mlir::Value createInsertElement(mlir::Location loc, mlir::Value vec,
-                                  mlir::Value newElt, uint64_t idx) {
+                                  mlir::Value newElt, cir::IntType idxTy,
+                                  uint64_t idx) {
+    assert(idxTy.isFundamental() &&
+           "vector index must have a fundamental integer type");
     mlir::Value idxVal =
-        getConstAPInt(loc, getUIntNTy(64), llvm::APInt(64, idx));
+        getConstAPInt(loc, idxTy, llvm::APInt(idxTy.getWidth(), idx));
     return cir::VecInsertOp::create(*this, loc, vec, newElt, idxVal);
+  }
+
+  mlir::Value createInsertElement(mlir::Location loc, mlir::Value vec,
+                                  mlir::Value newElt, mlir::Value idx) {
+    return cir::VecInsertOp::create(*this, loc, vec, newElt, idx);
   }
 
   cir::SignBitOp createSignBit(mlir::Location loc, mlir::Value val) {
