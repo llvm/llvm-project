@@ -2334,10 +2334,10 @@ static bool handleFirstArgMinOrMax(VPlan &Plan,
   auto *FinalIVSelect =
       Builder.createSelect(FinalMinOrMaxCmp, LastIVExiting, MaxIV);
   VPIRFlags RdxFlags(NewFindIVKind, false, false, FastMathFlags());
-  VPSingleDefRecipe *FinalCanIV = Builder.createNaryOp(
+  VPSingleDefRecipe *FinalRdxResult = Builder.createNaryOp(
       VPInstruction::ComputeReductionResult, {FinalIVSelect}, RdxFlags,
       FindIVRdxResult->getDebugLoc());
-  FindIVRdxResult->replaceAllUsesWith(FinalCanIV);
+  FindIVRdxResult->replaceAllUsesWith(FinalRdxResult);
   FindIVRdxResult->eraseFromParent();
   return true;
 }
