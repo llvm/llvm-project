@@ -39,6 +39,7 @@
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Transforms/Utils/Local.h"
 #include "llvm/Transforms/Utils/LoopUtils.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include <numeric>
 #include <optional>
 #include <queue>
@@ -6363,7 +6364,7 @@ static Value *widenDeinterleavedOperations(
       createWideInstruction(NarrowInst, NewOperands, WideResultTy, Builder);
   if (auto *NewInst = dyn_cast<Instruction>(NewValue)) {
     propagateIRFlags(NewInst, Members);
-    propagateMetadata(NewInst, Members);
+    propagateMetadataForVectorization(NewInst, Members);
   }
   WideValueCache[Members] = NewValue;
   return NewValue;
@@ -6551,7 +6552,7 @@ bool VectorCombine::foldDeinterleaveIntrinsics(Instruction &I) {
   for (auto *FieldUsr : OrigFields[0]->users()) {
     if (!FieldUsr->hasOneUse() || !isa<Instruction>(FieldUsr->user_back()))
       return false;
-    MergeInsts.push_back(cast<Instruction>(FieldUsr->user_back()));
+    MergeInsts.push_back(FieldUsr->user_back());
   }
   assert(MergeInsts.size() == 2);
 
@@ -6832,9 +6833,8 @@ bool VectorCombine::shrinkLoadForShuffles(Instruction &I) {
   using IndexRange = std::pair<int, int>;
   auto GetIndexRangeInShuffles = [&]() -> std::optional<IndexRange> {
     IndexRange OutputRange = IndexRange(OldNumElements, -1);
-    for (llvm::Use &Use : I.uses()) {
+    for (Instruction *Shuffle : I.users()) {
       // Ensure all uses match the required pattern.
-      User *Shuffle = Use.getUser();
       ArrayRef<int> Mask;
 
       if (!match(Shuffle,
@@ -6887,8 +6887,8 @@ bool VectorCombine::shrinkLoadForShuffles(Instruction &I) {
       SmallVector<UseEntry, 4u> NewUses;
       unsigned const MaxIndex = NewNumElements * 2u;
 
-      for (llvm::Use &Use : I.uses()) {
-        auto *Shuffle = cast<ShuffleVectorInst>(Use.getUser());
+      for (Instruction *U : I.users()) {
+        auto *Shuffle = cast<ShuffleVectorInst>(U);
 
         // Ignore shufflevector instructions that have no uses.
         if (Shuffle->use_empty())
@@ -7470,6 +7470,14 @@ bool VectorCombine::run() {
   }
 
   return MadeChange;
+}
+
+void VectorCombinePass::printPipeline(
+    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
+  static_cast<PassInfoMixin<VectorCombinePass> *>(this)->printPipeline(
+      OS, MapClassName2PassName);
+  if (TryEarlyFoldsOnly)
+    OS << "<early-folds-only>";
 }
 
 PreservedAnalyses VectorCombinePass::run(Function &F,

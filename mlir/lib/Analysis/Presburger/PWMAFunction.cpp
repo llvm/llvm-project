@@ -169,7 +169,7 @@ void MultiAffineFunction::mergeDivs(MultiAffineFunction &other) {
 
     // Merge things in space and output.
     other.space.removeVarRange(VarKind::Local, j, j + 1);
-    other.output.addToColumn(divOffset + i, divOffset + j, 1);
+    other.output.addToColumn(divOffset + j, divOffset + i, 1);
     other.output.removeColumn(divOffset + j);
     return true;
   };
