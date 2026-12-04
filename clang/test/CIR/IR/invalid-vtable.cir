@@ -229,3 +229,21 @@ module attributes {dlti.dl_spec = #dlti.dl_spec<!cir.vtable_entry = 32 : i64>} {
 // expected-error @below {{repeated DLTI key: !cir.vtable_entry}}
 module attributes {dlti.dl_spec = #dlti.dl_spec<!cir.vtable_entry = #cir.vtable_kind<relative>, !cir.vtable_entry = #cir.vtable_kind<standard>>} {
 }
+
+// -----
+
+// The layout of the vtables of a module doesn't change within it. Repeating the
+// layout is fine.
+module attributes {dlti.dl_spec = #dlti.dl_spec<!cir.vtable_entry = #cir.vtable_kind<relative>>} {
+  module attributes {dlti.dl_spec = #dlti.dl_spec<!cir.vtable_entry = #cir.vtable_kind<relative>>} {
+  }
+}
+
+// -----
+
+// expected-note @below {{enclosing op with data layout}}
+module attributes {dlti.dl_spec = #dlti.dl_spec<!cir.vtable_entry = #cir.vtable_kind<relative>>} {
+  // expected-error @below {{data layout does not combine with layouts of enclosing ops}}
+  module attributes {dlti.dl_spec = #dlti.dl_spec<!cir.vtable_entry = #cir.vtable_kind<standard>>} {
+  }
+}

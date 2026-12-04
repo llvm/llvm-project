@@ -452,7 +452,8 @@ def CIR_VPtrType : CIR_Type<"VPtr", "vptr", [
 
 def CIR_VTableEntryType : CIR_Type<"VTableEntry", "vtable_entry", [
     DeclareTypeInterfaceMethods<CIR_SizedTypeInterface>,
-    DeclareTypeInterfaceMethods<DataLayoutTypeInterface, ["verifyEntries"]>
+    DeclareTypeInterfaceMethods<DataLayoutTypeInterface,
+        ["areCompatible", "verifyEntries"]>
 ]> {
   let summary = "CIR type of one entry of a vtable";
   let description = [{

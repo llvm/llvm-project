@@ -1615,6 +1615,15 @@ VTableEntryType::getABIAlignment(const mlir::DataLayout &dataLayout,
       cir::PointerType::get(cir::VoidType::get(getContext())));
 }
 
+bool VTableEntryType::areCompatible(
+    mlir::DataLayoutEntryListRef oldLayout,
+    mlir::DataLayoutEntryListRef newLayout, mlir::DataLayoutSpecInterface,
+    const mlir::DataLayoutIdentifiedEntryMap &) const {
+  // A nested spec may only repeat the layout of the vtables already in effect,
+  // the layout of the vtables of a module doesn't change within it.
+  return usesRelativeLayout(oldLayout) == usesRelativeLayout(newLayout);
+}
+
 llvm::LogicalResult
 VTableEntryType::verifyEntries(mlir::DataLayoutEntryListRef entries,
                                mlir::Location loc) const {
