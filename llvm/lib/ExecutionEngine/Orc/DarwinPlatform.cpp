@@ -32,7 +32,6 @@ public:
 
   void notifyTransferringResources(JITDylib &JD, ResourceKey DstKey,
                                    ResourceKey SrcKey) override {}
-
 };
 
 Expected<std::unique_ptr<DarwinPlatform>>
