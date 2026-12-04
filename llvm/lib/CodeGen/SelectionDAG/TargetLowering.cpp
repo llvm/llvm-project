@@ -9651,6 +9651,7 @@ SDValue TargetLowering::expandPDEP(SDNode *Node, SelectionDAG &DAG,
   // Find it by counting the bits in the lower half and selecting a half.
   if (CanUseSingleBitExpansion && Val.getOpcode() == ISD::SHL &&
       isOneOrOneSplat(Val.getOperand(0))) {
+    bool UsePopcount = isOperationLegalOrPromote(ISD::CTPOP, VT);
     EVT CCVT = getSetCCResultType(DAG.getDataLayout(), *DAG.getContext(), VT);
     EVT ShiftVT = getShiftAmountTy(VT, DAG.getDataLayout());
     SDValue Zero = DAG.getConstant(0, DL, VT);
@@ -9658,7 +9659,7 @@ SDValue TargetLowering::expandPDEP(SDNode *Node, SelectionDAG &DAG,
     SDValue Pos = Zero;
     SDValue M = Msk;
     SmallVector<SDValue, 8> Counts;
-    if (!isOperationLegalOrPromote(ISD::CTPOP, VT)) {
+    if (!UsePopcount) {
       // Without a hardware popcount, compute counts for all aligned groups
       // once, rather than expanding a separate popcount at every step.
       Counts.push_back(Msk);
@@ -9686,7 +9687,7 @@ SDValue TargetLowering::expandPDEP(SDNode *Node, SelectionDAG &DAG,
     for (unsigned Half = BW / 2; Half; Half /= 2) {
       SDValue LowMask = DAG.getConstant(APInt::getLowBitsSet(BW, Half), DL, VT);
       SDValue Count;
-      if (Counts.empty()) {
+      if (UsePopcount) {
         SDValue Low = DAG.getNode(ISD::AND, DL, VT, M, LowMask);
         Count = DAG.getNode(ISD::CTPOP, DL, VT, Low);
       } else {
@@ -9697,7 +9698,7 @@ SDValue TargetLowering::expandPDEP(SDNode *Node, SelectionDAG &DAG,
       SDValue High = DAG.getSetCC(DL, CCVT, Rank, Count, ISD::SETUGE);
       Rank = DAG.getNode(ISD::SUB, DL, VT, Rank,
                          DAG.getSelect(DL, VT, High, Count, Zero));
-      if (Counts.empty()) {
+      if (UsePopcount) {
         SDValue Shift = DAG.getShiftAmountConstant(Half, VT, DL);
         M = DAG.getSelect(DL, VT, High, DAG.getNode(ISD::SRL, DL, VT, M, Shift),
                           M);
