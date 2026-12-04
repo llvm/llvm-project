@@ -7027,10 +7027,10 @@ mlir::LogicalResult CIRToLLVMMatrixExtractRowOpLowering::matchAndRewrite(
   mlir::Value rowVec =
       mlir::LLVM::PoisonOp::create(rewriter, op->getLoc(), resultTy);
 
+  mlir::Type idxType = adaptor.getRowIdx().getType();
   for (unsigned col = 0; col != matrixTy.getNumColumns(); ++col) {
     mlir::Value columnIdx = mlir::LLVM::ConstantOp::create(
-        rewriter, op.getLoc(), rewriter.getI32Type(),
-        rewriter.getIntegerAttr(rewriter.getI32Type(), col));
+        rewriter, op.getLoc(), idxType, rewriter.getIntegerAttr(idxType, col));
     mlir::Value flatIndex = computeMatrixFlatIndex(
         rewriter, op.getLoc(), matrixTy, adaptor.getRowIdx(), columnIdx);
 
