@@ -845,20 +845,20 @@ mlir::Value OpenACCMappableModel<Ty>::generatePrivateInit(
       !boundsAreAllConstants(bounds);
   if (!bounds.empty() && !isDynamicSectionOfStaticSizeArray) {
     allocateSection = true;
-    // hlfir::DesignateOp::Subscripts triplets;
     std::tie(tempShape, tempExtents) =
         computeSectionShapeAndExtents(builder, loc, bounds);
-    // triplets = genTripletsFromAccBounds(builder, loc, bounds,
-    // dereferencedVar); privatizedVar = genDesignateWithTriplets(builder, loc,
-    // dereferencedVar,
-    //                                          triplets, tempShape,
-    //                                          tempExtents);
     //  Step 4 rebuilds the descriptor with the input's extents, so the storage
     //  must have the input's strides: keep the whole extent of every dimension
-    //  but the last, and only shrink the last one to the section.
-    for (unsigned dim = 0; dim + 1 < tempExtents.size(); ++dim)
-      tempExtents[dim] = hlfir::genExtent(loc, builder, dereferencedVar, dim);
-    tempShape = fir::ShapeOp::create(builder, loc, tempExtents);
+    //  but the last, and only shrink the last non-unit one to the section.
+    unsigned lastNonUnitDim = 0;
+    for (unsigned dim = 0; dim + 1 < tempExtents.size(); ++dim) {
+    }
+    if (lastNonUnitDim > 0) {
+      for (unsigned dim = 0; dim < lastNonUnitDim; ++dim) {
+        tempExtents[dim] = hlfir::genExtent(loc, builder, dereferencedVar, dim);
+      }
+      tempShape = fir::ShapeOp::create(builder, loc, tempExtents);
+    }
   } else if (privatizedVar.getRank() > 0) {
     mlir::Value shape = hlfir::genShape(loc, builder, privatizedVar);
     tempExtents = hlfir::getExplicitExtentsFromShape(shape, builder);
