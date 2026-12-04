@@ -65,8 +65,7 @@ int va_int(int count, ...) {
 // OGCG:  %[[REG_ADDR:.*]] = getelementptr inbounds i8, ptr %[[GR_TOP]], i32 %[[GR_OFFS]]
 // LLVM:   %[[STACK_P:.*]] = getelementptr inbounds nuw %struct.__va_list, ptr %[[ARGS]], i32 0, i32 0
 // LLVM:   %[[STACK:.*]] = load ptr, ptr %[[STACK_P]], align 8
-// LLVMCIR: %[[NEW_STACK:.*]] = getelementptr inbounds i8, ptr %[[STACK]], i64 8
-// OGCG:  %[[NEW_STACK:.*]] = getelementptr inbounds i8, ptr %[[STACK]], i64 8
+// LLVM:  %[[NEW_STACK:.*]] = getelementptr inbounds i8, ptr %[[STACK]], i64 8
 // LLVM:   store ptr %[[NEW_STACK]], ptr %[[STACK_P]], align 8
 // LLVMCIR: %[[ADDR:.*]] = phi ptr [ %[[STACK]], %{{.*}} ], [ %[[REG_ADDR]], %{{.*}} ]
 // OGCG:  %[[ADDR:.*]] = phi ptr [ %[[REG_ADDR]], %{{.*}} ], [ %[[STACK]], %{{.*}} ]
@@ -161,23 +160,19 @@ struct HFA va_hfa(int count, ...) {
 // CIR:   cir.copy %[[ADDR_R]] align(4) to %{{.*}} align(4) : !cir.ptr<!rec_HFA>
 
 // LLVM-LABEL: define {{.*}} %struct.HFA @va_hfa(
-// LLVMCIR: %[[HFA_TMP:.*]] = alloca [3 x float], align 4
-// OGCG:  %[[HFA_TMP:.*]] = alloca [3 x float], align 4
+// LLVM:  %[[HFA_TMP:.*]] = alloca [3 x float], align 4
 // LLVM:   %[[VR_OFFS_P:.*]] = getelementptr inbounds nuw %struct.__va_list, ptr %[[ARGS:.*]], i32 0, i32 4
 // LLVM:   %[[VR_OFFS:.*]] = load i32, ptr %[[VR_OFFS_P]], align 4
 // LLVM:   %[[NEW_OFFS:.*]] = add i32 %[[VR_OFFS]], 48
 // LLVM:   store i32 %[[NEW_OFFS]], ptr %[[VR_OFFS_P]], align 4
 // LLVM:   getelementptr inbounds nuw %struct.__va_list, ptr %[[ARGS]], i32 0, i32 2
-// LLVMCIR: getelementptr inbounds i8, ptr %[[REG_ADDR:[0-9]+]], i64 0
-// OGCG:  getelementptr inbounds i8, ptr %[[REG_ADDR:[0-9]+]], i64 0
+// LLVM:  getelementptr inbounds i8, ptr %[[REG_ADDR:[0-9]+]], i64 0
 // LLVM:   %[[ELEM0:.*]] = load float, ptr %{{.*}}, align 16
 // LLVM:   store float %[[ELEM0]], ptr %{{.*}}, align 4
-// LLVMCIR: getelementptr inbounds i8, ptr %[[REG_ADDR]], i64 16
-// OGCG:  getelementptr inbounds i8, ptr %[[REG_ADDR]], i64 16
+// LLVM:  getelementptr inbounds i8, ptr %[[REG_ADDR]], i64 16
 // LLVM:   %[[ELEM1:.*]] = load float, ptr %{{.*}}, align 16
 // LLVM:   store float %[[ELEM1]], ptr %{{.*}}, align 4
-// LLVMCIR: getelementptr inbounds i8, ptr %[[REG_ADDR]], i64 32
-// OGCG:  getelementptr inbounds i8, ptr %[[REG_ADDR]], i64 32
+// LLVM:  getelementptr inbounds i8, ptr %[[REG_ADDR]], i64 32
 // LLVM:   %[[ELEM2:.*]] = load float, ptr %{{.*}}, align 16
 // LLVM:   store float %[[ELEM2]], ptr %{{.*}}, align 4
 // LLVM:   %[[STACK:.*]] = load ptr, ptr %{{.*}}, align 8

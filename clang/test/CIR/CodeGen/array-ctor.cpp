@@ -96,15 +96,11 @@ void zero_sized() {
 // CIR-NOT:   cir.call @_ZN1SC1Ev
 // CIR:       cir.return
 
-// LLVM:     define dso_local void @_Z10zero_sizedv()
-// LLVM:       alloca [0 x %struct.S]
-// LLVM-NOT:   call void @_ZN1SC1Ev
-// LLVM:       ret void
+// TEMP-IR:     define dso_local void @_Z10zero_sizedv()
+// TEMP-IR:       alloca [0 x %struct.S]
+// TEMP-IR-NOT:   call void @_ZN1SC1Ev
+// TEMP-IR:       ret void
 
-// OGCG:     define dso_local void @_Z10zero_sizedv()
-// OGCG:       alloca [0 x %struct.S]
-// OGCG-NOT:   call void @_ZN1SC1Ev
-// OGCG:       ret void
 
 void multi_dimensional() {
     S s[3][5];

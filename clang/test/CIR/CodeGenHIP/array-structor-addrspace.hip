@@ -2,9 +2,9 @@
 // RUN: %clang_cc1 -triple spirv64-amd-amdhsa -x hip -fcuda-is-device -fclangir -emit-cir %s -o %t.cir
 // RUN: FileCheck --input-file=%t.cir %s -check-prefix=CIR
 // RUN: %clang_cc1 -triple spirv64-amd-amdhsa -x hip -fcuda-is-device -fclangir -emit-llvm %s -o %t-cir.ll
-// RUN: FileCheck --input-file=%t-cir.ll %s -check-prefix=LLVM
+// RUN: FileCheck --input-file=%t-cir.ll %s -check-prefixes=LLVM,LLVMCIR
 // RUN: %clang_cc1 -triple spirv64-amd-amdhsa -x hip -fcuda-is-device -emit-llvm %s -o %t.ll
-// RUN: FileCheck --input-file=%t.ll %s -check-prefix=OGCG
+// RUN: FileCheck --input-file=%t.ll %s -check-prefixes=LLVM,OGCG
 
 // RUN: %clang_cc1 -triple spirv64-amd-amdhsa -x hip -fcuda-is-device -fclangir -fcxx-exceptions -fexceptions -DEXCEPTIONS -emit-cir %s -o %t-eh.cir
 // RUN: FileCheck --input-file=%t-eh.cir %s -check-prefix=CIR-EH
@@ -35,12 +35,12 @@ __device__ void local_array() { S arr[4]; }
 // CIR: cir.cast array_to_ptrdecay %[[ARR]] : !cir.ptr<!cir.array<!rec_S x 4>, target_address_space(4)> -> !cir.ptr<!rec_S, target_address_space(4)>
 // CIR: cir.call @_ZN1SD1Ev(%{{.*}}) {{.*}} : (!cir.ptr<!rec_S, target_address_space(4)> {{.*}}) -> ()
 
-// LLVM-LABEL: define {{.*}}@_Z11local_arrayv
-// LLVM: %[[ARR:.*]] = addrspacecast ptr %{{.*}} to ptr addrspace(4)
-// LLVM: getelementptr %struct.S, ptr addrspace(4) %[[ARR]], i32 0
-// LLVM: call spir_func addrspace(4) void @_ZN1SC1Ev(ptr addrspace(4) {{.*}})
-// LLVM: getelementptr %struct.S, ptr addrspace(4) %[[ARR]], i32 0
-// LLVM: call spir_func addrspace(4) void @_ZN1SD1Ev(ptr addrspace(4) {{.*}})
+// LLVMCIR-LABEL: define {{.*}}@_Z11local_arrayv
+// LLVMCIR: %[[ARR:.*]] = addrspacecast ptr %{{.*}} to ptr addrspace(4)
+// LLVMCIR: getelementptr %struct.S, ptr addrspace(4) %[[ARR]], i32 0
+// LLVMCIR: call spir_func addrspace(4) void @_ZN1SC1Ev(ptr addrspace(4) {{.*}})
+// LLVMCIR: getelementptr %struct.S, ptr addrspace(4) %[[ARR]], i32 0
+// LLVMCIR: call spir_func addrspace(4) void @_ZN1SD1Ev(ptr addrspace(4) {{.*}})
 
 // OGCG-LABEL: define {{.*}}@_Z11local_arrayv
 // OGCG: %[[ARR:.*]] = addrspacecast ptr %{{.*}} to ptr addrspace(4)
@@ -65,12 +65,6 @@ __device__ S *new_array(int n) { return new S[n]; }
 // LLVM: getelementptr inbounds i8, ptr addrspace(4) %[[ALLOC]], i64 8
 // LLVM: call spir_func addrspace(4) void @_ZN1SC1Ev(ptr addrspace(4) {{.*}})
 
-// OGCG-LABEL: define {{.*}}@_Z9new_arrayi
-// OGCG: %[[ALLOC:.*]] = call spir_func {{.*}} ptr addrspace(4) @_Znam(
-// OGCG: store i64 %{{.*}}, ptr addrspace(4) %[[ALLOC]], align 8
-// OGCG: getelementptr inbounds i8, ptr addrspace(4) %[[ALLOC]], i64 8
-// OGCG: call spir_func addrspace(4) void @_ZN1SC1Ev(ptr addrspace(4) {{.*}})
-
 __device__ void delete_array(S *p) { delete[] p; }
 
 // CIR-LABEL: cir.func {{.*}}@_Z12delete_arrayP1S
@@ -82,11 +76,11 @@ __device__ void delete_array(S *p) { delete[] p; }
 // CIR: cir.call @_ZN1SD1Ev(%{{.*}}) {{.*}} : (!cir.ptr<!rec_S, target_address_space(4)>) -> ()
 // CIR: cir.call @_ZdaPvm(%[[VOID]], %{{.*}}) {{.*}} : (!cir.ptr<!void, target_address_space(4)>, !u64i) -> ()
 
-// LLVM-LABEL: define {{.*}}@_Z12delete_arrayP1S
-// LLVM: %[[ALLOC:.*]] = getelementptr inbounds i8, ptr addrspace(4) %{{.*}}, i64 -8
-// LLVM: load i64, ptr addrspace(4) %[[ALLOC]], align 4
-// LLVM: call spir_func addrspace(4) void @_ZN1SD1Ev(ptr addrspace(4) %{{.*}})
-// LLVM: call spir_func addrspace(4) void @_ZdaPvm(ptr addrspace(4) %[[ALLOC]], i64 %{{.*}})
+// LLVMCIR-LABEL: define {{.*}}@_Z12delete_arrayP1S
+// LLVMCIR: %[[ALLOC:.*]] = getelementptr inbounds i8, ptr addrspace(4) %{{.*}}, i64 -8
+// LLVMCIR: load i64, ptr addrspace(4) %[[ALLOC]], align 4
+// LLVMCIR: call spir_func addrspace(4) void @_ZN1SD1Ev(ptr addrspace(4) %{{.*}})
+// LLVMCIR: call spir_func addrspace(4) void @_ZdaPvm(ptr addrspace(4) %[[ALLOC]], i64 %{{.*}})
 
 // OGCG-LABEL: define {{.*}}@_Z12delete_arrayP1S
 // OGCG: %[[ALLOC:.*]] = getelementptr inbounds i8, ptr addrspace(4) %{{.*}}, i64 -8

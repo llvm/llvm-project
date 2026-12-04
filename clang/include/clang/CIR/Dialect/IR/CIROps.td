@@ -581,8 +581,15 @@ def CIR_PtrStrideOp : CIR_Op<"ptr_stride", [
     and an integer stride, similar to a single-index `getelementptr` in LLVM IR.
     It moves the pointer by `stride * sizeof(element_type)` bytes.
 
-    The optional `inbounds` and `nuw` (no unsigned wrap) flags have the same
-    semantics as on `cir.get_element`, with `stride` as the index.
+    The optional `inbounds` and `nuw` (no unsigned wrap) flags have the
+    semantics of the same flags on LLVM's `getelementptr`.  With `inbounds`,
+    unless `stride` is zero, `base` and the result both point into the same
+    allocated object, or to its end.  `inbounds` also guarantees that scaling
+    `stride` by the element size does not overflow as a signed value, and that
+    adding that signed offset to the unsigned address of `base` does not wrap.
+    With `nuw`, the scaling and the addition do not wrap when `stride` and the
+    address are both treated as unsigned.  The result is poison if the
+    guarantee of a present flag does not hold.
 
     ```
     %2 = cir.const #cir.int<1> : !s32i
