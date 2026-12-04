@@ -38,10 +38,9 @@ define i64 @heap_down(ptr %flow, i64 %n, i64 %key) {
 ; SELECT-OPT-NEXT:  # %bb.4: # %pick
 ; SELECT-OPT-NEXT:    # in Loop: Header=BB0_2 Depth=1
 ; SELECT-OPT-NEXT:    alsl.d $a4, $a0, $a3, 3
-; SELECT-OPT-NEXT:    ld.d $a4, $a4, -8
-; SELECT-OPT-NEXT:    slli.d $a5, $a0, 3
-; SELECT-OPT-NEXT:    ldx.d $a5, $a3, $a5
-; SELECT-OPT-NEXT:    bge $a4, $a5, .LBB0_1
+; SELECT-OPT-NEXT:    ld.d $a5, $a4, -8
+; SELECT-OPT-NEXT:    ld.d $a4, $a4, 0
+; SELECT-OPT-NEXT:    bge $a5, $a4, .LBB0_1
 ; SELECT-OPT-NEXT:  # %bb.5: # %select.true.sink
 ; SELECT-OPT-NEXT:    # in Loop: Header=BB0_2 Depth=1
 ; SELECT-OPT-NEXT:    addi.d $a0, $a0, 1
@@ -70,10 +69,9 @@ define i64 @heap_down(ptr %flow, i64 %n, i64 %key) {
 ; NO-SELECT-OPT-NEXT:  # %bb.4: # %pick
 ; NO-SELECT-OPT-NEXT:    # in Loop: Header=BB0_2 Depth=1
 ; NO-SELECT-OPT-NEXT:    alsl.d $a4, $a0, $a3, 3
-; NO-SELECT-OPT-NEXT:    ld.d $a4, $a4, -8
-; NO-SELECT-OPT-NEXT:    slli.d $a5, $a0, 3
-; NO-SELECT-OPT-NEXT:    ldx.d $a5, $a3, $a5
-; NO-SELECT-OPT-NEXT:    slt $a4, $a4, $a5
+; NO-SELECT-OPT-NEXT:    ld.d $a5, $a4, -8
+; NO-SELECT-OPT-NEXT:    ld.d $a4, $a4, 0
+; NO-SELECT-OPT-NEXT:    slt $a4, $a5, $a4
 ; NO-SELECT-OPT-NEXT:    or $a0, $a0, $a4
 ; NO-SELECT-OPT-NEXT:    b .LBB0_1
 ; NO-SELECT-OPT-NEXT:  .LBB0_5: # %exit
