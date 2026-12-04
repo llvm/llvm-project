@@ -55,6 +55,7 @@
 #include "llvm/Analysis/ScalarEvolutionExpressions.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
+#include "llvm/Analysis/TypeBasedAliasAnalysis.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/Analysis/VectorUtils.h"
 #include "llvm/IR/Attributes.h"
@@ -2527,6 +2528,14 @@ private:
 
   /// Vectorize a single entry in the tree.
   Value *vectorizeTree(TreeEntry *E);
+
+  /// Return the alias scope of the struct field \p Field. The scopes of the
+  /// fields of one struct type share a domain with disjoint scopes.
+  MDNode *getFieldAliasScope(const TBAAStructField &Field);
+
+  /// Add the alias scopes of the struct fields accessed by \p Scalars to the
+  /// vector load or store \p VecI that accesses the same memory.
+  void addFieldAliasScopes(Instruction *VecI, ArrayRef<Value *> Scalars);
 
   /// Vectorize a single entry in the tree, the \p Idx-th operand of the entry
   /// \p E.
@@ -5868,6 +5877,14 @@ private:
 
   unsigned MaxVecRegSize; // This is set by TTI or overridden by cl::opt.
   unsigned MinVecRegSize; // Set by cl::opt (default: 128).
+
+  /// Alias scope domains with disjoint scopes, keyed by the struct type node
+  /// and the root of the type based alias tags.
+  SmallDenseMap<std::pair<const MDNode *, const MDNode *>, MDNode *>
+      FieldAliasScopeDomains;
+
+  /// Alias scopes of the struct fields, keyed by the domain and the offset.
+  SmallDenseMap<std::pair<const MDNode *, uint64_t>, MDNode *> FieldAliasScopes;
 
   /// Instruction builder to construct the vectorized tree.
   IRBuilder<TargetFolder> Builder;
@@ -25017,6 +25034,46 @@ static Instruction *propagateMetadata(Instruction *Inst, ArrayRef<Value *> VL) {
   return llvm::propagateMetadata(Inst, Insts);
 }
 
+MDNode *BoUpSLP::getFieldAliasScope(const TBAAStructField &Field) {
+  MDBuilder MDB(F->getContext());
+  MDNode *&Domain = FieldAliasScopeDomains[{Field.BaseType, Field.Root}];
+  if (!Domain) {
+    StringRef Name;
+    if (auto *Id = dyn_cast<MDString>(Field.BaseType->getOperand(0)))
+      Name = Id->getString();
+    Domain = MDB.createAnonymousAliasScopeDomain(Name, /*DisjointScopes=*/true);
+  }
+  MDNode *&Scope = FieldAliasScopes[{Domain, Field.Offset}];
+  if (!Scope)
+    Scope = MDB.createAnonymousAliasScope(Domain, Twine(Field.Offset).str());
+  return Scope;
+}
+
+void BoUpSLP::addFieldAliasScopes(Instruction *VecI,
+                                  ArrayRef<Value *> Scalars) {
+  if (!Opts.slp_field_alias_scopes)
+    return;
+  SmallVector<TBAAStructField, 8> Fields;
+  for (Value *V : Scalars) {
+    auto *I = dyn_cast<Instruction>(V);
+    if (!I || I->getOpcode() != VecI->getOpcode())
+      return;
+    std::optional<TBAAStructField> Field = getTBAAStructField(*I);
+    if (!Field ||
+        (!Fields.empty() && (Field->BaseType != Fields.front().BaseType ||
+                             Field->Root != Fields.front().Root)))
+      return;
+    Fields.push_back(*Field);
+  }
+  SmallSetVector<Metadata *, 8> Scopes;
+  for (const TBAAStructField &Field : Fields)
+    Scopes.insert(getFieldAliasScope(Field));
+  VecI->setMetadata(
+      LLVMContext::MD_alias_scope,
+      MDNode::concatenate(VecI->getMetadata(LLVMContext::MD_alias_scope),
+                          MDNode::get(F->getContext(), Scopes.getArrayRef())));
+}
+
 Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
   IRBuilderBase::InsertPointGuard Guard(Builder);
 
@@ -26497,6 +26554,8 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
                   E->State == TreeEntry::BlendedLoadVectorize || HasUndefLanes)
                      ? NewLI
                      : PropagateIRFlags(NewLI);
+      if (E->State == TreeEntry::Vectorize && !E->hasCopyableElements())
+        addFieldAliasScopes(NewLI, E->Scalars);
 
       if (StridedLoadTy != VecTy)
         V = createWidenedStridedCast(Builder, V, VecTy, *DL);
@@ -26587,6 +26646,8 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
       }
 
       Value *V = PropagateIRFlags(ST);
+      if (E->State == TreeEntry::Vectorize)
+        addFieldAliasScopes(ST, E->Scalars);
 
       E->VectorizedValue = V;
       ++NumVectorInstructions;
