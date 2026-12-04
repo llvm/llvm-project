@@ -563,12 +563,12 @@ define void @store_i8_stride6_vf4(ptr %in.vecptr0, ptr %in.vecptr1, ptr %in.vecp
 ; SSE-NEXT:    punpckldq {{.*#+}} xmm0 = xmm0[0],xmm5[0],xmm0[1],xmm5[1]
 ; SSE-NEXT:    punpcklqdq {{.*#+}} xmm0 = xmm0[0],xmm6[0]
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %ecx
-; SSE-NEXT:    shll $8, %ecx
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %edx
+; SSE-NEXT:    shll $8, %edx
 ; SSE-NEXT:    orl %ecx, %edx
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %ecx
-; SSE-NEXT:    shll $8, %ecx
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %esi
+; SSE-NEXT:    shll $8, %esi
 ; SSE-NEXT:    orl %ecx, %esi
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %ecx
 ; SSE-NEXT:    shll $16, %ecx
@@ -579,8 +579,8 @@ define void @store_i8_stride6_vf4(ptr %in.vecptr0, ptr %in.vecptr1, ptr %in.vecp
 ; SSE-NEXT:    movd %esi, %xmm1
 ; SSE-NEXT:    pinsrw $2, %edx, %xmm1
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %ecx
-; SSE-NEXT:    shll $8, %ecx
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %edx
+; SSE-NEXT:    shll $8, %edx
 ; SSE-NEXT:    orl %ecx, %edx
 ; SSE-NEXT:    pinsrw $3, %edx, %xmm1
 ; SSE-NEXT:    movdqa %xmm0, (%rax)
