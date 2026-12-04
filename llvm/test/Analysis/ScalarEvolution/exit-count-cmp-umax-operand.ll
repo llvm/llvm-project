@@ -4,9 +4,10 @@
 define void @exit_cmp_umax_iv_n_ugt(i64 %n) {
 ; CHECK-LABEL: 'exit_cmp_umax_iv_n_ugt'
 ; CHECK-NEXT:  Determining loop execution counts for: @exit_cmp_umax_iv_n_ugt
-; CHECK-NEXT:  Loop %loop: Unpredictable backedge-taken count.
-; CHECK-NEXT:  Loop %loop: Unpredictable constant max backedge-taken count.
-; CHECK-NEXT:  Loop %loop: Unpredictable symbolic max backedge-taken count.
+; CHECK-NEXT:  Loop %loop: backedge-taken count is %n
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i64 -1
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is %n
+; CHECK-NEXT:  Loop %loop: Trip multiple is 1
 ;
 entry:
   br label %loop
@@ -28,9 +29,10 @@ exit:
 define void @exit_cmp_umax_iv_n_ne(i64 %n) {
 ; CHECK-LABEL: 'exit_cmp_umax_iv_n_ne'
 ; CHECK-NEXT:  Determining loop execution counts for: @exit_cmp_umax_iv_n_ne
-; CHECK-NEXT:  Loop %loop: Unpredictable backedge-taken count.
-; CHECK-NEXT:  Loop %loop: Unpredictable constant max backedge-taken count.
-; CHECK-NEXT:  Loop %loop: Unpredictable symbolic max backedge-taken count.
+; CHECK-NEXT:  Loop %loop: backedge-taken count is %n
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i64 -1
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is %n
+; CHECK-NEXT:  Loop %loop: Trip multiple is 1
 ;
 entry:
   br label %loop
@@ -52,9 +54,10 @@ exit:
 define void @exit_cmp_umax_iv_n_ule(i64 %n) {
 ; CHECK-LABEL: 'exit_cmp_umax_iv_n_ule'
 ; CHECK-NEXT:  Determining loop execution counts for: @exit_cmp_umax_iv_n_ule
-; CHECK-NEXT:  Loop %loop: Unpredictable backedge-taken count.
-; CHECK-NEXT:  Loop %loop: Unpredictable constant max backedge-taken count.
-; CHECK-NEXT:  Loop %loop: Unpredictable symbolic max backedge-taken count.
+; CHECK-NEXT:  Loop %loop: backedge-taken count is %n
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i64 -1
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is %n
+; CHECK-NEXT:  Loop %loop: Trip multiple is 1
 ;
 entry:
   br label %loop
@@ -76,9 +79,10 @@ exit:
 define void @exit_cmp_umax_iv_n_eq(i64 %n) {
 ; CHECK-LABEL: 'exit_cmp_umax_iv_n_eq'
 ; CHECK-NEXT:  Determining loop execution counts for: @exit_cmp_umax_iv_n_eq
-; CHECK-NEXT:  Loop %loop: Unpredictable backedge-taken count.
-; CHECK-NEXT:  Loop %loop: Unpredictable constant max backedge-taken count.
-; CHECK-NEXT:  Loop %loop: Unpredictable symbolic max backedge-taken count.
+; CHECK-NEXT:  Loop %loop: backedge-taken count is %n
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i64 -1
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is %n
+; CHECK-NEXT:  Loop %loop: Trip multiple is 1
 ;
 entry:
   br label %loop
@@ -100,9 +104,10 @@ exit:
 define void @exit_cmp_umax_iv_n_uge(i64 %n) {
 ; CHECK-LABEL: 'exit_cmp_umax_iv_n_uge'
 ; CHECK-NEXT:  Determining loop execution counts for: @exit_cmp_umax_iv_n_uge
-; CHECK-NEXT:  Loop %loop: Unpredictable backedge-taken count.
-; CHECK-NEXT:  Loop %loop: Unpredictable constant max backedge-taken count.
-; CHECK-NEXT:  Loop %loop: Unpredictable symbolic max backedge-taken count.
+; CHECK-NEXT:  Loop %loop: backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %loop: Trip multiple is 1
 ;
 entry:
   br label %loop
@@ -124,9 +129,10 @@ exit:
 define void @exit_cmp_umax_iv_n_ult(i64 %n) {
 ; CHECK-LABEL: 'exit_cmp_umax_iv_n_ult'
 ; CHECK-NEXT:  Determining loop execution counts for: @exit_cmp_umax_iv_n_ult
-; CHECK-NEXT:  Loop %loop: Unpredictable backedge-taken count.
-; CHECK-NEXT:  Loop %loop: Unpredictable constant max backedge-taken count.
-; CHECK-NEXT:  Loop %loop: Unpredictable symbolic max backedge-taken count.
+; CHECK-NEXT:  Loop %loop: backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %loop: Trip multiple is 1
 ;
 entry:
   br label %loop
@@ -148,9 +154,10 @@ exit:
 define void @exit_cmp_n_umax_iv_n_ult_swapped(i64 %n) {
 ; CHECK-LABEL: 'exit_cmp_n_umax_iv_n_ult_swapped'
 ; CHECK-NEXT:  Determining loop execution counts for: @exit_cmp_n_umax_iv_n_ult_swapped
-; CHECK-NEXT:  Loop %loop: Unpredictable backedge-taken count.
-; CHECK-NEXT:  Loop %loop: Unpredictable constant max backedge-taken count.
-; CHECK-NEXT:  Loop %loop: Unpredictable symbolic max backedge-taken count.
+; CHECK-NEXT:  Loop %loop: backedge-taken count is %n
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i64 -1
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is %n
+; CHECK-NEXT:  Loop %loop: Trip multiple is 1
 ;
 entry:
   br label %loop
@@ -172,9 +179,10 @@ exit:
 define void @exit_cmp_n_umax_iv_n_eq_swapped(i64 %n) {
 ; CHECK-LABEL: 'exit_cmp_n_umax_iv_n_eq_swapped'
 ; CHECK-NEXT:  Determining loop execution counts for: @exit_cmp_n_umax_iv_n_eq_swapped
-; CHECK-NEXT:  Loop %loop: Unpredictable backedge-taken count.
-; CHECK-NEXT:  Loop %loop: Unpredictable constant max backedge-taken count.
-; CHECK-NEXT:  Loop %loop: Unpredictable symbolic max backedge-taken count.
+; CHECK-NEXT:  Loop %loop: backedge-taken count is %n
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i64 -1
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is %n
+; CHECK-NEXT:  Loop %loop: Trip multiple is 1
 ;
 entry:
   br label %loop
@@ -244,13 +252,14 @@ exit:
 define void @exit_cmp_umax_iv_n_ule_two_exits(i64 %n, i64 %k) {
 ; CHECK-LABEL: 'exit_cmp_umax_iv_n_ule_two_exits'
 ; CHECK-NEXT:  Determining loop execution counts for: @exit_cmp_umax_iv_n_ule_two_exits
-; CHECK-NEXT:  Loop %loop: <multiple exits> Unpredictable backedge-taken count.
-; CHECK-NEXT:    exit count for loop: ***COULDNOTCOMPUTE***
+; CHECK-NEXT:  Loop %loop: <multiple exits> backedge-taken count is (%n umin_seq (-1 + (1 umax %k)))
+; CHECK-NEXT:    exit count for loop: %n
 ; CHECK-NEXT:    exit count for latch: (-1 + (1 umax %k))
 ; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i64 -2
-; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is (-1 + (1 umax %k))
-; CHECK-NEXT:    symbolic max exit count for loop: ***COULDNOTCOMPUTE***
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is (%n umin_seq (-1 + (1 umax %k)))
+; CHECK-NEXT:    symbolic max exit count for loop: %n
 ; CHECK-NEXT:    symbolic max exit count for latch: (-1 + (1 umax %k))
+; CHECK-NEXT:  Loop %loop: Trip multiple is 1
 ;
 entry:
   br label %loop

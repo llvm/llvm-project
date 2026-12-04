@@ -204,9 +204,10 @@ exit:
 define void @exit_cmp_umax_iv_n_ult(i64 %n) {
 ; CHECK-LABEL: 'exit_cmp_umax_iv_n_ult'
 ; CHECK-NEXT:  Determining loop execution counts for: @exit_cmp_umax_iv_n_ult
-; CHECK-NEXT:  Loop %loop: Unpredictable backedge-taken count.
-; CHECK-NEXT:  Loop %loop: Unpredictable constant max backedge-taken count.
-; CHECK-NEXT:  Loop %loop: Unpredictable symbolic max backedge-taken count.
+; CHECK-NEXT:  Loop %loop: backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %loop: Trip multiple is 1
 ;
 entry:
   br label %loop

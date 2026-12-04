@@ -10947,42 +10947,46 @@ bool ScalarEvolution::SimplifyICmpOperands(CmpPredicate &Pred, SCEVUse &LHS,
     Changed = true;
   }
 
-  // Compare a umin with one of its operands E. With X the umin of the other
-  // operands: umin(X, E) u< E <=> X u< E, umin(X, E) != E <=> X u< E,
-  // umin(X, E) u>= E <=> X u>= E and umin(X, E) == E <=> X u>= E, while
-  // umin(X, E) u<= E is true and umin(X, E) u> E is false.
+  // Compare a min/max M with one of its operands E, with X the min/max of the
+  // other operands. For a min, M <= E, so M < E <=> X < E, M != E <=> X < E,
+  // M >= E <=> X >= E and M == E <=> X >= E, while M <= E is true and M > E is
+  // false. For a max, the same holds with the order reversed. The comparisons
+  // are in the signedness of M.
   for (bool Swapped : {false, true}) {
-    auto *UMin = dyn_cast<SCEVUMinExpr>(Swapped ? RHS : LHS);
+    auto *MinMax = dyn_cast<SCEVMinMaxExpr>(Swapped ? RHS : LHS);
     const SCEV *E = Swapped ? LHS : RHS;
     // Compare the operands without use flags, also on their operands.
     const SCEV *CanonicalE = E->getCanonical();
     auto IsE = [CanonicalE](SCEVUse Op) {
       return Op.getCanonical() == CanonicalE;
     };
-    if (!UMin || UMin->getNumOperands() > MaxMinMaxCmpOperands ||
-        none_of(UMin->operands(), IsE))
+    if (!MinMax || MinMax->getNumOperands() > MaxMinMaxCmpOperands ||
+        none_of(MinMax->operands(), IsE))
       continue;
     CmpPredicate P = Swapped ? ICmpInst::getSwappedCmpPredicate(Pred) : Pred;
-    switch (P) {
-    case ICmpInst::ICMP_ULE:
+    SCEVTypes Kind = MinMax->getSCEVType();
+    bool IsSigned = Kind == scSMinExpr || Kind == scSMaxExpr;
+    bool IsMin = Kind == scUMinExpr || Kind == scSMinExpr;
+    // The strict order towards the min/max (< for a min, > for a max) and its
+    // inverse.
+    ICmpInst::Predicate To =
+        IsMin ? (IsSigned ? ICmpInst::ICMP_SLT : ICmpInst::ICMP_ULT)
+              : (IsSigned ? ICmpInst::ICMP_SGT : ICmpInst::ICMP_UGT);
+    ICmpInst::Predicate Away = ICmpInst::getInversePredicate(To);
+    if (P == ICmpInst::getNonStrictPredicate(To))
       return TrivialCase(true);
-    case ICmpInst::ICMP_UGT:
+    if (P == ICmpInst::getStrictPredicate(Away))
       return TrivialCase(false);
-    case ICmpInst::ICMP_ULT:
-    case ICmpInst::ICMP_NE:
-      P = ICmpInst::ICMP_ULT;
-      break;
-    case ICmpInst::ICMP_UGE:
-    case ICmpInst::ICMP_EQ:
-      P = ICmpInst::ICMP_UGE;
-      break;
-    default:
+    if (P == To || P == ICmpInst::ICMP_NE)
+      P = To;
+    else if (P == Away || P == ICmpInst::ICMP_EQ)
+      P = Away;
+    else
       continue;
-    }
     SmallVector<SCEVUse, 4> Others;
-    copy_if(UMin->operands(), std::back_inserter(Others),
+    copy_if(MinMax->operands(), std::back_inserter(Others),
             [&](SCEVUse Op) { return !IsE(Op); });
-    LHS = getUMinExpr(Others);
+    LHS = getMinMaxExpr(Kind, Others);
     RHS = E;
     Pred = P;
     Changed = true;
