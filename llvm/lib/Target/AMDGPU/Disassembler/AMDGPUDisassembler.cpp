@@ -62,10 +62,6 @@ AMDGPUDisassembler::AMDGPUDisassembler(const MCSubtargetInfo &STI,
       TargetMaxInstBytes(AMDGPU::getMaxInstLength(STI)),
       TargetID(AMDGPU::createAMDGPUTargetID(STI, "")),
       CodeObjectVersion(AMDGPU::getDefaultAMDHSACodeObjectVersion()) {
-  // ToDo: AMDGPUDisassembler supports only VI ISA.
-  if (!STI.hasFeature(AMDGPU::FeatureGCN3Encoding) && !isGFX10Plus())
-    reportFatalUsageError("disassembly not yet supported for subtarget");
-
   for (auto [Symbol, Code] : AMDGPU::UCVersion::getGFXVersions())
     createConstantSymbolExpr(Symbol, Code);
 
@@ -167,6 +163,17 @@ static int insertNamedMCOperand(MCInst &MI, const MCOperand &Op,
     MI.insert(I, Op);
   }
   return OpIdx;
+}
+
+static DecodeStatus decodeClamp(MCInst &Inst, unsigned Imm, uint64_t Addr,
+                                const MCDisassembler *Decoder) {
+  Inst.addOperand(MCOperand::createImm(Imm));
+  return MCDisassembler::Success;
+}
+
+static DecodeStatus decodeClamp(MCInst &Inst, const MCDisassembler *Decoder) {
+  Inst.addOperand(MCOperand::createImm(0));
+  return MCDisassembler::Success;
 }
 
 static DecodeStatus decodeSOPPBrTarget(MCInst &Inst, uint64_t Imm,
@@ -846,8 +853,16 @@ DecodeStatus AMDGPUDisassembler::getInstruction(MCInst &MI, uint64_t &Size,
           tryDecodeInst(DecoderTableGFX90A64, MI, QW, Address, CS))
         break;
 
-      if ((isVI() || isGFX9()) &&
-          tryDecodeInst(DecoderTableGFX864, MI, QW, Address, CS))
+      if (tryDecodeInst(DecoderTableGFX764, MI, QW, Address, CS))
+        break;
+
+      if (tryDecodeInst(DecoderTableGFX664, MI, QW, Address, CS))
+        break;
+
+      if (tryDecodeInst(DecoderTableGFX6GFX764, MI, QW, Address, CS))
+        break;
+
+      if (tryDecodeInst(DecoderTableGFX864, MI, QW, Address, CS))
         break;
 
       if (isGFX9() && tryDecodeInst(DecoderTableGFX964, MI, QW, Address, CS))
@@ -900,6 +915,12 @@ DecodeStatus AMDGPUDisassembler::getInstruction(MCInst &MI, uint64_t &Size,
     // Try decode 32-bit instruction
     if (Bytes.size() >= 4) {
       const uint32_t DW = eatBytes<uint32_t>(Bytes);
+
+      if (tryDecodeInst(DecoderTableGFX732, MI, DW, Address, CS))
+        break;
+
+      if (tryDecodeInst(DecoderTableGFX6GFX732, MI, DW, Address, CS))
+        break;
 
       if ((isVI() || isGFX9()) &&
           tryDecodeInst(DecoderTableGFX832, MI, DW, Address, CS))
