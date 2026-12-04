@@ -2,8 +2,9 @@
 
 This file does two things:
   1. It writes CHECK lines for RUN lines that use -emit-cir.
-  2. With --body-prefixes, it lets the CIR and LLVM RUN lines share one set of
-     CHECK lines for each function (the "body"), so they are not written twice.
+  2. With --body-prefixes, it lets the CIR (`-emit-cir`) and LLVM
+     (`-emit-llvm`) RUN lines share one set of CHECK lines for each function
+     (the "body"), so they are not written twice.
 
 Example with --body-prefixes LLVM,CIR:
 
@@ -93,7 +94,7 @@ def check_clang_has_cir(clang, run_list, path):
     Without CIR, -fclangir -emit-llvm silently falls back to classic codegen,
     which would generate classic checks for the CIR RUN lines.
     """
-    if not any("-fclangir" in i[1] for i in run_list):
+    if not any("-fclangir" in i[1][0].args for i in run_list):
         return
     if not clang_has_cir(clang):
         common.error(
