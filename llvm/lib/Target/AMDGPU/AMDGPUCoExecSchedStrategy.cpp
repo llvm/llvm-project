@@ -1033,7 +1033,7 @@ void AMDGPUCoExecSchedStrategy::pickNodeFromQueue(
   if (DAG->isTrackingPressure()) {
     if (!useGCNTrackers()) {
       SGPRPressure = Pressure[AMDGPU::RegisterPressureSets::SReg_32];
-      VGPRPressure = getArchVGPRPressure(Pressure);
+      VGPRPressure = Pressure[AMDGPU::RegisterPressureSets::VGPR_32];
       AGPRPressure = Pressure[AMDGPU::RegisterPressureSets::AGPR_32];
     } else {
       SGPRPressure = DownwardTracker.getPressure().getSGPRNum();
