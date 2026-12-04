@@ -836,8 +836,7 @@ private:
 
 } // end anonymous namespace
 
-static void eraseTerminatorAndDCECond(Instruction *TI,
-                                      MemorySSAUpdater *MSSAU = nullptr) {
+static void eraseTerminatorAndDCECond(Instruction *TI) {
   Instruction *Cond = nullptr;
   if (SwitchInst *SI = dyn_cast<SwitchInst>(TI)) {
     Cond = dyn_cast<Instruction>(SI->getCondition());
@@ -849,7 +848,7 @@ static void eraseTerminatorAndDCECond(Instruction *TI,
 
   TI->eraseFromParent();
   if (Cond)
-    RecursivelyDeleteTriviallyDeadInstructions(Cond, nullptr, MSSAU);
+    RecursivelyDeleteTriviallyDeadInstructions(Cond);
 }
 
 /// If the terminator is an integer value check, return the value being checked.
