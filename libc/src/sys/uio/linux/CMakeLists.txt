@@ -71,12 +71,10 @@ add_entrypoint_object(
   HDRS
     ../preadv.h
   DEPENDS
-    libc.hdr.stdint_proxy
     libc.hdr.types.off_t
     libc.hdr.types.ssize_t
     libc.hdr.types.struct_iovec
-    libc.src.__support.CPP.bit
-    libc.src.__support.OSUtil.osutil
+    libc.src.__support.OSUtil.linux.syscall_wrappers.preadv
     libc.src.__support.common
     libc.src.__support.libc_errno
     libc.src.__support.macros.config
@@ -90,12 +88,10 @@ add_entrypoint_object(
   HDRS
     ../pwritev.h
   DEPENDS
-    libc.hdr.stdint_proxy
     libc.hdr.types.off_t
     libc.hdr.types.ssize_t
     libc.hdr.types.struct_iovec
-    libc.src.__support.CPP.bit
-    libc.src.__support.OSUtil.osutil
+    libc.src.__support.OSUtil.linux.syscall_wrappers.pwritev
     libc.src.__support.common
     libc.src.__support.libc_errno
     libc.src.__support.macros.config
