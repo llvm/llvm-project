@@ -124,14 +124,14 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage, Transfo
 
 // -----
 
-spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, InputAttachment], []> {
+spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage, InputAttachment], []> {
   // CHECK: input_attachment_index = 2
   spirv.GlobalVariable @var {input_attachment_index = 2 : i32} : !spirv.ptr<!spirv.image<f32, SubpassData, NoDepth, NonArrayed, SingleSampled, NoSampler, Unknown>, UniformConstant>
 }
 
 // -----
 
-spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, FragmentBarycentricKHR], [SPV_KHR_fragment_shader_barycentric]> {
+spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage, FragmentBarycentricKHR], [SPV_KHR_fragment_shader_barycentric]> {
   // CHECK: per_vertex_khr
   spirv.GlobalVariable @var {per_vertex_khr} : !spirv.ptr<!spirv.array<3 x vector<3xf32>>, Input>
 }
