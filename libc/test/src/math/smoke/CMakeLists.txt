@@ -1681,6 +1681,7 @@ add_fp_unittest(
   DEPENDS
     libc.hdr.errno_macros
     libc.src.math.exp10m1f
+    libc.src.__support.FPUtil.fp_bits
 )
 
 add_fp_unittest(
@@ -2339,6 +2340,19 @@ add_fp_unittest(
     IsNanTest.h
   DEPENDS
     libc.src.math.isnanf16
+)
+
+add_fp_unittest(
+  isnanbf16_test
+  SUITE
+    libc-math-smoke-tests
+  SRCS
+    isnanbf16_test.cpp
+  HDRS
+    IsNanTest.h
+  DEPENDS
+    libc.src.math.isnanbf16
+    libc.src.__support.FPUtil.bfloat16
 )
 
 add_fp_unittest(

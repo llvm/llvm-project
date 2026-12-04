@@ -616,9 +616,15 @@ static fir::DeclareOp getDeclareOp(mlir::Value arg) {
   if (auto declare =
           mlir::dyn_cast_or_null<fir::DeclareOp>(arg.getDefiningOp()))
     return declare;
-  for (mlir::Operation *use : arg.getUsers())
+  for (mlir::Operation *use : arg.getUsers()) {
     if (fir::DeclareOp declare = mlir::dyn_cast<fir::DeclareOp>(use))
       return declare;
+    // A CHARACTER dummy is declared on the address unboxed from its boxchar.
+    if (auto unbox = mlir::dyn_cast<fir::UnboxCharOp>(use))
+      for (mlir::Operation *unboxUse : unbox.getResult(0).getUsers())
+        if (fir::DeclareOp declare = mlir::dyn_cast<fir::DeclareOp>(unboxUse))
+          return declare;
+  }
   return nullptr;
 }
 

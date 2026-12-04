@@ -2134,3 +2134,53 @@ define i1 @urem_smaller_lhs_known_ones_ugt_3(i8 %x, i8 %y) {
   %c = icmp ugt i8 %r, 3
   ret i1 %c
 }
+
+; %x is only known to be 0 or 1 from the dominating condition, which makes the
+; shifted value all sign bits.
+define i32 @ashr_all_sign_bits_dom_cond(i32 %x, i32 %y) {
+; CHECK-LABEL: @ashr_all_sign_bits_dom_cond(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[X:%.*]], 2
+; CHECK-NEXT:    br i1 [[CMP]], label [[THEN:%.*]], label [[ELSE:%.*]]
+; CHECK:       then:
+; CHECK-NEXT:    [[DEC:%.*]] = add nsw i32 [[X]], -1
+; CHECK-NEXT:    ret i32 [[DEC]]
+; CHECK:       else:
+; CHECK-NEXT:    ret i32 0
+;
+entry:
+  %cmp = icmp ult i32 %x, 2
+  br i1 %cmp, label %then, label %else
+
+then:
+  %dec = add i32 %x, -1
+  %r = ashr i32 %dec, %y
+  ret i32 %r
+
+else:
+  ret i32 0
+}
+
+define i32 @ashr_all_sign_bits_dom_cond_neg(i32 %x, i32 %y) {
+; CHECK-LABEL: @ashr_all_sign_bits_dom_cond_neg(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[X:%.*]], 2
+; CHECK-NEXT:    br i1 [[CMP]], label [[THEN:%.*]], label [[ELSE:%.*]]
+; CHECK:       then:
+; CHECK-NEXT:    [[NEG:%.*]] = sub nsw i32 0, [[X]]
+; CHECK-NEXT:    ret i32 [[NEG]]
+; CHECK:       else:
+; CHECK-NEXT:    ret i32 0
+;
+entry:
+  %cmp = icmp ult i32 %x, 2
+  br i1 %cmp, label %then, label %else
+
+then:
+  %neg = sub i32 0, %x
+  %r = ashr i32 %neg, %y
+  ret i32 %r
+
+else:
+  ret i32 0
+}
