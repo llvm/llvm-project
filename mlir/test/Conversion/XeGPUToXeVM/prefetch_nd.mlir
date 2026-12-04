@@ -22,5 +22,19 @@ gpu.module @prefetch_nd_check {
 
         gpu.return
     }
+
+    // CHECK-LABEL: gpu.func @prefetch_nd_wide_bf16
+    gpu.func @prefetch_nd_wide_bf16(%src: memref<16x64xbf16>) kernel {
+        // CHECK-DAG: %[[WIDTH_BYTES:.*]] = arith.constant 128 : i32
+        // CHECK-DAG: %[[HEIGHT:.*]] = arith.constant 16 : i32
+        // CHECK-DAG: %[[Y:.*]] = arith.constant 8 : i32
+        // CHECK-DAG: %[[X:.*]] = arith.constant 32 : i32
+        %desc = xegpu.create_nd_tdesc %src : memref<16x64xbf16> -> !xegpu.tensor_desc<8x32xbf16>
+
+        // CHECK: xevm.blockprefetch2d %{{.*}}, %[[WIDTH_BYTES]], %[[HEIGHT]], %[[WIDTH_BYTES]], %[[X]], %[[Y]]
+        // CHECK-SAME: elem_size_in_bits = 16 : i32, tile_height = 8 : i32, tile_width = 16 : i32, v_blocks = 2 : i32
+        xegpu.prefetch_nd %desc[8, 32] : !xegpu.tensor_desc<8x32xbf16>
+        gpu.return
+    }
 }
 
