@@ -16,8 +16,8 @@
 // ENHANCED: "-D_ENHANCED_ASCII_EXT=0x410A0000"
 // RUN: %clang -### --target=s390x-ibm-zos -D_ENHANCED_ASCII_EXT=0 -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=USERDEF %s
-// USERDEF: "-D_ENHANCED_ASCII_EXT=0"
-// USERDEF-NOT: "-D_ENHANCED_ASCII_EXT=0x410A0000"
+// USERDEF: "-D" "_ENHANCED_ASCII_EXT=0"
+// USERDEF-NOT: "-D" "_ENHANCED_ASCII_EXT=0x410A0000"
 
 // ebcdic is not supported.
 // RUN: not %clang --target=s390x-ibm-zos -fzos-le-char-mode=ebcdic \
