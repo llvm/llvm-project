@@ -39,7 +39,7 @@ openInputFile(llvm::StringRef inputFilename, llvm::Align alignment,
 
 /// Open the file specified by its name for writing. Write the error message to
 /// `errorMessage` if errors occur and `errorMessage` is not nullptr.
-/// `isText` is true the file is opened in text mode; the default is
+/// If `isText` is true the file is opened in text mode; the default is
 /// binary.
 std::unique_ptr<llvm::ToolOutputFile>
 openOutputFile(llvm::StringRef outputFilename,
