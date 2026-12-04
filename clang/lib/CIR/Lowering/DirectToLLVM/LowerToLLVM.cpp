@@ -3542,6 +3542,11 @@ CIRToLLVMGlobalOpLowering::lowerGlobalAttributes(
     attributes.push_back(rewriter.getNamedAttr("externally_initialized",
                                                rewriter.getUnitAttr()));
 
+  // Becomes !type metadata during LLVM IR translation.
+  if (mlir::ArrayAttr typeMD = op.getTypeMetadataAttr())
+    attributes.push_back(rewriter.getNamedAttr(
+        cir::CIRDialect::getTypeMetadataAttrName(), typeMD));
+
   return attributes;
 }
 
@@ -7064,8 +7069,6 @@ static mlir::Value
 computeMatrixFlatIndex(mlir::ConversionPatternRewriter &rewriter,
                        mlir::Location loc, cir::MatrixType matrixTy,
                        mlir::Value rowIdx, mlir::Value columnIdx) {
-  rowIdx = createIntCast(rewriter, rowIdx, rewriter.getI64Type(), false);
-  columnIdx = createIntCast(rewriter, columnIdx, rewriter.getI64Type(), false);
   mlir::Type indexTy = rowIdx.getType();
   mlir::Value numRows = mlir::LLVM::ConstantOp::create(
       rewriter, loc, indexTy,

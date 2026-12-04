@@ -57,8 +57,8 @@ extern template bool
 extern template bool
     integerExtendSupportsMMAMatrixType<arith::ExtUIOp>(arith::ExtUIOp);
 
-/// Return the MMA elementwise enum associated with the operation if supported.
-/// Return std::nullopt otherwise.
+/// Return the MMA elementwise enum associated with the operation if it is
+/// supported and has a single 2-D vector result. Return std::nullopt otherwise.
 std::optional<gpu::MMAElementwiseOp> convertElementwiseOpToMMA(Operation *op);
 
 /// Return true if the operation is supported as elementwise on an MMA matrix.

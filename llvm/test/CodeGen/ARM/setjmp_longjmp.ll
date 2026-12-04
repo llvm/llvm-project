@@ -1,11 +1,11 @@
-; RUN: llc -simplifycfg-require-and-preserve-domtree=1 %s -o - | FileCheck %s
-; RUN: llc -mtriple=armv7-linux -exception-model sjlj -simplifycfg-require-and-preserve-domtree=1 %s -o - | FileCheck %s -check-prefix CHECK-LINUX
-; RUN: llc -mtriple=thumbv7-win32 -exception-model sjlj -simplifycfg-require-and-preserve-domtree=1 %s -o - | FileCheck %s -check-prefix CHECK-WIN32
+; RUN: llc %s -o - | FileCheck %s
+; RUN: llc -mtriple=armv7-linux -exception-model sjlj %s -o - | FileCheck %s -check-prefix CHECK-LINUX
+; RUN: llc -mtriple=thumbv7-win32 -exception-model sjlj %s -o - | FileCheck %s -check-prefix CHECK-WIN32
 
 ; Run instruction size verification via -filetype=obj.
-; RUN: llc -mtriple=armv7-linux -exception-model sjlj -simplifycfg-require-and-preserve-domtree=1 %s -o - -filetype=obj | llvm-objdump -d -
-; RUN: llc -mtriple=thumbv7-linux -exception-model sjlj -simplifycfg-require-and-preserve-domtree=1 %s -o - -filetype=obj | llvm-objdump -d -
-; RUN: llc -mtriple=thumbv7-win32 -exception-model sjlj -simplifycfg-require-and-preserve-domtree=1 %s -o - -filetype=obj | llvm-objdump -d -
+; RUN: llc -mtriple=armv7-linux -exception-model sjlj %s -o - -filetype=obj | llvm-objdump -d -
+; RUN: llc -mtriple=thumbv7-linux -exception-model sjlj %s -o - -filetype=obj | llvm-objdump -d -
+; RUN: llc -mtriple=thumbv7-win32 -exception-model sjlj %s -o - -filetype=obj | llvm-objdump -d -
 
 target triple = "armv7-apple-ios"
 
