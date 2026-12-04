@@ -6421,7 +6421,10 @@ multiclass sve_fp_fast_red_minmax<bits<2> opc, bit R, string asm, SDPatternOpera
   def _S : sve_fp_fast_red_minmax<0b10, opc, R, asm, ZPR32, FPR32asZPR>;
   def _D : sve_fp_fast_red_minmax<0b11, opc, R, asm, ZPR64, FPR64asZPR>;
 
+  def : SVE_2_Op_Pat<nxv2f16, Opc, nxv2i1, nxv2f16, !cast<Instruction>(NAME # _H)>;
+  def : SVE_2_Op_Pat<nxv4f16, Opc, nxv4i1, nxv4f16, !cast<Instruction>(NAME # _H)>;
   def : SVE_2_Op_Pat<nxv8f16, Opc, nxv8i1, nxv8f16, !cast<Instruction>(NAME # _H)>;
+  def : SVE_2_Op_Pat<nxv2f32, Opc, nxv2i1, nxv2f32, !cast<Instruction>(NAME # _S)>;
   def : SVE_2_Op_Pat<nxv4f32, Opc, nxv4i1, nxv4f32, !cast<Instruction>(NAME # _S)>;
   def : SVE_2_Op_Pat<nxv2f64, Opc, nxv2i1, nxv2f64, !cast<Instruction>(NAME # _D)>;
 }
