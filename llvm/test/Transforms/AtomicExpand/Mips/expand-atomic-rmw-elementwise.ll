@@ -9,7 +9,7 @@ define <2 x i32> @atomicrmw_add_elementwise(ptr %ptr, <2 x i32> %value) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[LO_VAL:%.*]] = shufflevector <2 x i32> [[VALUE]], <2 x i32> poison, <1 x i32> zeroinitializer
 ; CHECK-NEXT:    [[HI_VAL:%.*]] = shufflevector <2 x i32> [[VALUE]], <2 x i32> poison, <1 x i32> <i32 1>
-; CHECK-NEXT:    [[HI_PTR:%.*]] = getelementptr inbounds <1 x i32>, ptr [[PTR]], i64 1
+; CHECK-NEXT:    [[HI_PTR:%.*]] = getelementptr inbounds i8, ptr [[PTR]], i64 4
 ; CHECK-NEXT:    [[LO_VALUE:%.*]] = extractelement <1 x i32> [[LO_VAL]], i64 0
 ; CHECK-NEXT:    [[LO_OLD:%.*]] = atomicrmw add ptr [[PTR]], i32 [[LO_VALUE]] monotonic, align 8
 ; CHECK-NEXT:    [[LANE_OLD:%.*]] = insertelement <1 x i32> poison, i32 [[LO_OLD]], i64 0

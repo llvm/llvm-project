@@ -368,25 +368,26 @@ public:
   /// false.
   static constexpr unsigned MaxDoesHoldDepth = 2;
 
+  using DecomposeKey = std::pair<PointerIntPair<Value *, 1, bool>, unsigned>;
+
 private:
   /// Decompositions computed against the current state of the systems. Must be
   /// cleared when the system changes.
-  DenseMap<PointerIntPair<Value *, 1, bool>, Decomposition> DecomposeCache;
+  DenseMap<DecomposeKey, Decomposition> DecomposeCache;
 
   /// Current nesting depth of doesHold.
   unsigned DoesHoldDepth = 0;
 
-  /// Number of doesHold queries that have been cut off by MaxDoesHoldDepth so
-  /// far.
-  unsigned NumDepthLimitHits = 0;
-
 public:
-  DenseMap<PointerIntPair<Value *, 1, bool>, Decomposition> &
-  getDecomposeCache() {
+  DenseMap<DecomposeKey, Decomposition> &getDecomposeCache() {
     return DecomposeCache;
   }
 
-  unsigned getNumDepthLimitHits() const { return NumDepthLimitHits; }
+  unsigned getDoesHoldDepth() const { return DoesHoldDepth; }
+
+  static DecomposeKey getDecomposeKey(Value *V, bool IsSigned, unsigned Depth) {
+    return {{V, IsSigned}, Depth};
+  }
 
   ConstraintInfo(const DataLayout &DL, ArrayRef<Value *> FunctionArgs)
       : UnsignedCS(FunctionArgs), SignedCS(FunctionArgs), DL(DL) {
@@ -794,18 +795,19 @@ static Decomposition decompose(Value *V, ConstraintInfo &Info, bool IsSigned,
   if (!mayLookThrough(V))
     return decomposeImpl(V, Info, IsSigned, DL);
 
-  PointerIntPair<Value *, 1, bool> Key(V, IsSigned);
+  // Entries computed at a shallower doesHold depth had more nesting budget
+  // available, so they are at least as precise and can be reused here.
   auto &Cache = Info.getDecomposeCache();
-  auto It = Cache.find(Key);
-  if (It != Cache.end())
-    return It->second;
+  unsigned CurDepth = Info.getDoesHoldDepth();
+  for (unsigned Depth = 0; Depth <= CurDepth; ++Depth) {
+    auto It = Cache.find(ConstraintInfo::getDecomposeKey(V, IsSigned, Depth));
+    if (It != Cache.end())
+      return It->second;
+  }
 
-  unsigned HitsBefore = Info.getNumDepthLimitHits();
   Decomposition Result = decomposeImpl(V, Info, IsSigned, DL);
-  // If a doesHold query was cut off while decomposing, the result may be less
-  // precise than what a shallower query could compute, so don't cache it.
-  if (Info.getNumDepthLimitHits() == HitsBefore)
-    Info.getDecomposeCache().insert({Key, Result});
+  Info.getDecomposeCache().insert(
+      {ConstraintInfo::getDecomposeKey(V, IsSigned, CurDepth), Result});
   return Result;
 }
 
@@ -1001,8 +1003,11 @@ static RowTy getRowForLessEqual(const Decomposition &ADec,
       NewVariables.push_back(V);
     return Value2Index.size() + Idx + 1;
   };
-  for (const DecompEntry &KV : ADec.Vars)
-    GetCoefficient(GetOrAddIndex(KV.Variable)) += KV.Coefficient;
+  for (const DecompEntry &KV : ADec.Vars) {
+    auto &Coeff = GetCoefficient(GetOrAddIndex(KV.Variable));
+    if (AddOverflow(Coeff, KV.Coefficient, Coeff))
+      return {};
+  }
 
   for (const DecompEntry &KV : BDec.Vars) {
     auto &Coeff = GetCoefficient(GetOrAddIndex(KV.Variable));
@@ -1196,7 +1201,6 @@ bool ConstraintInfo::doesHold(CmpInst::Predicate Pred, Value *A, Value *B) {
   // operations. Cut off deep nesting to bound stack usage and compile time.
   if (DoesHoldDepth >= MaxDoesHoldDepth) {
     ++NumDoesHoldDepthLimitHit;
-    ++NumDepthLimitHits;
     return false;
   }
   SaveAndRestore DepthScope(DoesHoldDepth, DoesHoldDepth + 1);

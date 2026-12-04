@@ -32,9 +32,13 @@ using DeallocHelperMap = llvm::DenseMap<Operation *, func::FuncOp>;
 #include "mlir/Dialect/Bufferization/Transforms/Passes.h.inc"
 
 /// Adds the conversion pattern of the `bufferization.dealloc` operation to the
-/// given pattern set for use in other transformation passes.
+/// given pattern set for use in other transformation passes. Each buffer is
+/// freed by the operation that the `buildDealloc` of the operation named
+/// `allocationOp` builds. The pattern fails with an error where that operation
+/// is unknown or does not implement `AllocationOpInterface`.
 void populateBufferizationDeallocLoweringPattern(
-    RewritePatternSet &patterns, const DeallocHelperMap &deallocHelperFuncMap);
+    RewritePatternSet &patterns, const DeallocHelperMap &deallocHelperFuncMap,
+    StringRef allocationOp);
 
 /// Construct the library function needed for the fully generic
 /// `bufferization.dealloc` lowering implemented in the LowerDeallocations pass.

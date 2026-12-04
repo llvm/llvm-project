@@ -329,7 +329,9 @@ def calltarget : Operand<i32> {
 // Operand for printing out a condition code.
 let PrintMethod = "printCCOperand" in {
   def CCOp : Operand<i32>;
-  def RegCCOp : Operand<i32>;
+  def RegCCOp : Operand<i32> {
+    let DecoderMethod = "DecodeRegCC";
+  }
 }
 
 def SDTSPcmpicc :

@@ -13,7 +13,6 @@
 #include "Plugins/Language/CPlusPlus/MSVCUndecoratedNameParser.h"
 #include "Plugins/ObjectFile/PDB/ObjectFilePDB.h"
 #include "Plugins/ObjectFile/PECOFF/ObjectFilePECOFF.h"
-#include "Plugins/SymbolFile/PDB/SymbolFilePDB.h"
 #include "Plugins/TypeSystem/Clang/TypeSystemClang.h"
 #include "lldb/Core/Module.h"
 #include "lldb/Core/PluginManager.h"
@@ -73,6 +72,8 @@ using namespace lldb_private;
 using namespace npdb;
 using namespace llvm::codeview;
 using namespace llvm::pdb;
+
+LLDB_PLUGIN_DEFINE(SymbolFileNativePDB)
 
 char SymbolFileNativePDB::ID;
 
@@ -364,8 +365,6 @@ llvm::StringRef SymbolFileNativePDB::GetPluginDescriptionStatic() {
 
 SymbolFile *SymbolFileNativePDB::CreateInstance(ObjectFileSP objfile_sp) {
   if (!llvm::isa_and_nonnull<ObjectFilePECOFF, ObjectFilePDB>(objfile_sp.get()))
-    return nullptr;
-  if (!SymbolFilePDB::UseNativePDB())
     return nullptr;
 
   return new SymbolFileNativePDB(std::move(objfile_sp));
@@ -1283,11 +1282,12 @@ lldb::LanguageType SymbolFileNativePDB::ParseLanguage(CompileUnit &comp_unit) {
   return TranslateLanguage(item->m_compile_opts->getLanguage());
 }
 
-void SymbolFileNativePDB::AddSymbols(Symtab &symtab) {
+bool SymbolFileNativePDB::AddOrModifySymbols(Symtab &symtab) {
+  const size_t num_symbols = symtab.GetNumSymbols();
   auto *section_list =
       m_objfile_sp->GetModule()->GetObjectFile()->GetSectionList();
   if (!section_list)
-    return;
+    return false;
 
   llvm::DenseMap<lldb::addr_t, llvm::SmallVector<uint32_t, 1>> symbols_by_addr;
   for (uint32_t i = 0, n = symtab.GetNumSymbols(); i < n; ++i) {
@@ -1390,6 +1390,9 @@ void SymbolFileNativePDB::AddSymbols(Symtab &symtab) {
   }
 
   finish_last_symbol(nullptr);
+  // Only the symbols added here are resized, so nothing changed unless
+  // symbols were added.
+  return symtab.GetNumSymbols() > num_symbols;
 }
 
 size_t SymbolFileNativePDB::ParseFunctions(CompileUnit &comp_unit) {
