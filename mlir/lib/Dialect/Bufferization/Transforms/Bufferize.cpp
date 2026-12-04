@@ -20,6 +20,7 @@
 #include "mlir/Interfaces/ControlFlowInterfaces.h"
 #include "mlir/Interfaces/SideEffectInterfaces.h"
 #include "mlir/Pass/PassManager.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/Support/DebugLog.h"
 #include <optional>
 
@@ -196,7 +197,7 @@ namespace {
 class BufferizationRewriter : public IRRewriter, public RewriterBase::Listener {
 public:
   BufferizationRewriter(MLIRContext *ctx, DenseSet<Operation *> &erasedOps,
-                        DenseSet<Operation *> &toBufferOps,
+                        SetVector<Operation *> &toBufferOps,
                         SmallVector<Operation *> &worklist,
                         const BufferizationOptions &options,
                         BufferizationStatistics *statistics)
@@ -209,7 +210,7 @@ protected:
   void notifyOperationErased(Operation *op) override {
     erasedOps.insert(op);
     // Erase if present.
-    toBufferOps.erase(op);
+    toBufferOps.remove(op);
   }
 
   void notifyOperationInserted(Operation *op, InsertPoint previous) override {
@@ -253,8 +254,8 @@ private:
   /// A set of all erased ops.
   DenseSet<Operation *> &erasedOps;
 
-  /// A set of all to_buffer ops.
-  DenseSet<Operation *> &toBufferOps;
+  /// A set of all to_buffer ops in deterministic order.
+  SetVector<Operation *> &toBufferOps;
 
   /// The worklist of ops to be bufferized.
   SmallVector<Operation *> &worklist;
@@ -279,7 +280,7 @@ LogicalResult bufferization::bufferizeOp(Operation *op,
   }
 
   // Keep track of to_buffer ops.
-  DenseSet<Operation *> toBufferOps;
+  SetVector<Operation *> toBufferOps;
   op->walk([&](ToBufferOp toBufferOp) { toBufferOps.insert(toBufferOp); });
 
   // Gather all bufferizable ops in top-to-bottom order.
@@ -339,11 +340,11 @@ LogicalResult bufferization::bufferizeOp(Operation *op,
   if (erasedOps.contains(op))
     return success();
 
-  // Fold all to_buffer(to_tensor(x)) pairs.  Snapshot the set first:
-  // `foldToBufferToTensorPair` can erase ops, and the rewriter listener
-  // mutates `toBufferOps` from inside that call, which would invalidate
-  // any DenseSet iterator held across it.
-  SmallVector<Operation *> toBufferOpsSnapshot = llvm::to_vector(toBufferOps);
+  // Fold all to_buffer(to_tensor(x)) pairs.  Take the ops out of the set
+  // first: `foldToBufferToTensorPair` can erase ops, and the rewriter listener
+  // mutates `toBufferOps` from inside that call, which would invalidate any
+  // iterator held across it.
+  SmallVector<Operation *> toBufferOpsSnapshot = toBufferOps.takeVector();
   for (Operation *op : toBufferOpsSnapshot) {
     if (erasedOps.contains(op))
       continue;
