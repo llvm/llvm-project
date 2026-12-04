@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "mlir/Dialect/OpenACC/OpenACC.h"
+#include "mlir/Dialect/OpenACC/OpenACCUtils.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/IR/Diagnostics.h"
@@ -745,6 +746,113 @@ TEST_F(CIROpenACCPointerLikeTest, testAllocateThroughPointerViews) {
       cir::GetMemberOp::create(b, loc, arrayPtr, object, "a", 1u);
   EXPECT_FALSE(allocate(field));
   EXPECT_FALSE(allocate(arrayField));
+}
+
+// An operation that derives a pointer to part of an object leads back to the
+// allocation of that object, which gives the category. The derived pointer
+// does not name the whole allocation, so it is not allocated.
+TEST_F(CIROpenACCPointerLikeTest, testPointerDerivedFromAllocation) {
+  OwningOpRef<ModuleOp> module = ModuleOp::create(loc);
+  b.setInsertionPointToStart(module->getBody());
+
+  Type i32 = cir::IntType::get(&context, 32, true);
+  Type f32 = cir::SingleType::get(&context);
+  Type i32Ptr = cir::PointerType::get(i32);
+  Type f32Ptr = cir::PointerType::get(f32);
+  Type voidPtr = cir::PointerType::get(cir::VoidType::get(&context));
+  Type arrayTy = cir::ArrayType::get(i32, 4);
+  Type complexTy = cir::ComplexType::get(f32);
+  IntegerAttr align = getAlignOne(&context);
+
+  cir::RecordType base =
+      cir::StructType::get(&context, getUniqueRecordName("Base"),
+                           /*is_class=*/false);
+  Type baseFields[] = {i32};
+  base.complete(baseFields, /*packed=*/false, /*padding=*/{},
+                cir::RecordType::getAllDataKinds(baseFields));
+  cir::RecordType derived =
+      cir::StructType::get(&context, getUniqueRecordName("Derived"),
+                           /*is_class=*/false);
+  Type derivedFields[] = {base, i32};
+  derived.complete(derivedFields, /*packed=*/false, /*padding=*/{},
+                   cir::RecordType::getAllDataKinds(derivedFields));
+  Type basePtr = cir::PointerType::get(base);
+  Type derivedPtr = cir::PointerType::get(derived);
+
+  // The pointer to a data member and to a member function are only available
+  // as values, so they are arguments of a function.
+  Type dataMemberTy = cir::DataMemberType::get(i32, derived);
+  auto methodFuncTy = cir::FuncType::get(SmallVector<Type, 1>{voidPtr},
+                                         cir::VoidType::get(&context));
+  Type methodTy = cir::MethodType::get(methodFuncTy, derived);
+  auto funcTy = cir::FuncType::get(SmallVector<Type, 2>{dataMemberTy, methodTy},
+                                   cir::VoidType::get(&context));
+  cir::FuncOp func = cir::FuncOp::create(b, loc, "f", funcTy);
+  mlir::Block *entry = func.addEntryBlock();
+  b.setInsertionPointToStart(entry);
+
+  Value arrayVar = cir::AllocaOp::create(b, loc, cir::PointerType::get(arrayTy),
+                                         "array", align);
+  Value derivedVar = cir::AllocaOp::create(b, loc, derivedPtr, "d", align);
+  Value complexVar = cir::AllocaOp::create(
+      b, loc, cir::PointerType::get(complexTy), "c", align);
+  Value index = cir::ConstantOp::create(b, loc, cir::IntAttr::get(i32, 1));
+
+  auto category = [&](Value ptr, Type varType) {
+    return cast<mlir::acc::PointerLikeType>(ptr.getType())
+        .getPointeeTypeCategory(
+            cast<TypedValue<mlir::acc::PointerLikeType>>(ptr), varType);
+  };
+  auto allocate = [&](Value view) {
+    bool needsFree = true;
+    return cast<mlir::acc::PointerLikeType>(view.getType())
+        .genAllocate(b, loc, "priv", view.getType(), view, needsFree);
+  };
+
+  Value element = cir::GetElementOp::create(b, loc, i32Ptr, arrayVar, index,
+                                            /*in_bounds=*/false,
+                                            /*no_unsigned_wrap=*/false);
+  EXPECT_EQ(category(element, i32), mlir::acc::VariableTypeCategory::array);
+  EXPECT_FALSE(allocate(element));
+
+  Value toBase = cir::BaseClassAddrOp::create(
+      b, loc, basePtr, derivedVar, mlir::APInt(64, 0), /*assumeNotNull=*/true);
+  EXPECT_EQ(category(toBase, base), mlir::acc::VariableTypeCategory::composite);
+  EXPECT_FALSE(allocate(toBase));
+
+  Value toDerived = cir::DerivedClassAddrOp::create(
+      b, loc, derivedPtr, toBase, mlir::APInt(64, 0), /*assumeNotNull=*/true);
+  EXPECT_EQ(category(toDerived, derived),
+            mlir::acc::VariableTypeCategory::composite);
+  EXPECT_FALSE(allocate(toDerived));
+
+  Value real = cir::ComplexRealPtrOp::create(b, loc, f32Ptr, complexVar);
+  Value imag = cir::ComplexImagPtrOp::create(b, loc, f32Ptr, complexVar);
+  EXPECT_EQ(category(real, f32), mlir::acc::VariableTypeCategory::scalar);
+  EXPECT_EQ(category(imag, f32), mlir::acc::VariableTypeCategory::scalar);
+  EXPECT_FALSE(allocate(real));
+  EXPECT_FALSE(allocate(imag));
+
+  Value runtimeMember = cir::GetRuntimeMemberOp::create(
+      b, loc, i32Ptr, derivedVar, entry->getArgument(0));
+  EXPECT_EQ(category(runtimeMember, i32),
+            mlir::acc::VariableTypeCategory::composite);
+  EXPECT_FALSE(allocate(runtimeMember));
+
+  auto method =
+      cir::GetMethodOp::create(b, loc, cir::PointerType::get(methodFuncTy),
+                               voidPtr, entry->getArgument(1), derivedVar);
+  EXPECT_EQ(category(method.getAdjustedThis(), derived),
+            mlir::acc::VariableTypeCategory::composite);
+  EXPECT_FALSE(allocate(method.getAdjustedThis()));
+
+  // The operations are partial accesses of the entity they derive from.
+  EXPECT_EQ(mlir::acc::getBaseEntity(element), arrayVar);
+  EXPECT_EQ(mlir::acc::getBaseEntity(toBase), derivedVar);
+  EXPECT_EQ(mlir::acc::getBaseEntity(toDerived), toBase);
+  EXPECT_EQ(mlir::acc::getBaseEntity(real), complexVar);
+  EXPECT_EQ(mlir::acc::getBaseEntity(imag), complexVar);
+  EXPECT_EQ(mlir::acc::getBaseEntity(runtimeMember), derivedVar);
 }
 
 // A conversion that still names the whole allocation is copied as that

@@ -23,6 +23,21 @@ void registerOpenACCExtensions(mlir::DialectRegistry &registry) {
     cir::PointerType::attachInterface<
         OpenACCPointerLikeModel<cir::PointerType>>(*ctx);
 
+    cir::GetMemberOp::attachInterface<
+        PartialEntityAccessModel<cir::GetMemberOp>>(*ctx);
+    cir::GetElementOp::attachInterface<
+        PartialEntityAccessModel<cir::GetElementOp>>(*ctx);
+    cir::GetRuntimeMemberOp::attachInterface<
+        PartialEntityAccessModel<cir::GetRuntimeMemberOp>>(*ctx);
+    cir::BaseClassAddrOp::attachInterface<
+        PartialEntityAccessModel<cir::BaseClassAddrOp>>(*ctx);
+    cir::DerivedClassAddrOp::attachInterface<
+        PartialEntityAccessModel<cir::DerivedClassAddrOp>>(*ctx);
+    cir::ComplexRealPtrOp::attachInterface<
+        PartialEntityAccessModel<cir::ComplexRealPtrOp>>(*ctx);
+    cir::ComplexImagPtrOp::attachInterface<
+        PartialEntityAccessModel<cir::ComplexImagPtrOp>>(*ctx);
+
     cir::GetGlobalOp::attachInterface<AddressOfGlobalModel>(*ctx);
     cir::GlobalOp::attachInterface<GlobalVariableModel>(*ctx);
   });
