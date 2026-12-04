@@ -1,10 +1,10 @@
 ; REQUIRES: x86-registered-target
-; The inherited critical edge must cause a real ThinLTO import. Supplying ext
-; with llvm-link would not exercise the import decision. Keep the ordinary hot
-; import budget below ext's size, but let the critical budget admit it.
-;
-; Keep the probe-native input and profile local to this test.
-; RUN: split-file %s %t
+;; The inherited critical edge must cause a real ThinLTO import. Supplying ext
+;; with llvm-link would not exercise the import decision. Keep the ordinary hot
+;; import budget below ext's size, but let the critical budget admit it.
+;;
+;; Keep the probe-native input and profile local to this test.
+; RUN: rm -rf %t && split-file %s %t
 ; RUN: opt -passes='thinlto-pre-link<O2>' -pgo-kind=pgo-sample-use-pipeline -sample-profile-file=%t/profile.txt -module-summary %t/input.ll -o %t/on.bc
 ; RUN: opt -passes='thinlto-pre-link<O2>' -pgo-kind=pgo-sample-use-pipeline -sample-profile-file=%t/profile.txt -sample-profile-propagate-import-hints=false -module-summary %t/input.ll -o %t/off.bc
 ; RUN: opt -module-summary %t/ext.ll -o %t/ext.bc
@@ -12,10 +12,10 @@
 ; RUN: llvm-dis %t/on.1.3.import.bc -o - | FileCheck %s --check-prefix=IMPORTED
 ; RUN: llvm-lto2 run -save-temps -o %t/off %t/off.bc %t/ext.bc -r=%t/off.bc,G,plx -r=%t/off.bc,ext, -r=%t/ext.bc,ext,pl -r=%t/ext.bc,sink, -import-instr-limit=1 -import-hot-multiplier=1 -import-critical-multiplier=1000
 ; RUN: llvm-dis %t/off.1.3.import.bc -o - | FileCheck %s --check-prefix=NOT-IMPORTED --implicit-check-not='define available_externally i64 @ext'
-;
+;;
 ; IMPORTED: define available_externally i64 @ext(i64
 ; NOT-IMPORTED: declare i64 @ext(i64)
-;
+;;
 ;--- profile.txt
 G:2000:1000
  1: 1000
@@ -62,7 +62,7 @@ attributes #0 = { "use-sample-profile" }
 !5 = distinct !DISubprogram(name: "G", file: !1, line: 1, type: !13, spFlags: DISPFlagDefinition, unit: !0)
 !6 = !DILocation(line: 1, scope: !5)
 !7 = !DILocation(line: 1, scope: !8)
-; Discriminator 186646551 encodes direct call probe 2.
+;; Discriminator 186646551 encodes direct call probe 2.
 !8 = !DILexicalBlockFile(scope: !5, file: !1, discriminator: 186646551)
 !9 = distinct !DISubprogram(name: "R", file: !1, line: 2, type: !13, spFlags: DISPFlagLocalToUnit | DISPFlagDefinition, unit: !0)
 !10 = !DILocation(line: 2, scope: !9)
