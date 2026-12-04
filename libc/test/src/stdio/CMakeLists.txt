@@ -382,6 +382,7 @@ if(NOT LIBC_TARGET_ARCHITECTURE_IS_AMDGPU)
     SRCS
       fscanf_test.cpp
     DEPENDS
+      libc.hdr.func.free
       libc.hdr.stdio_macros
       libc.src.stdio.fscanf
       ${fscanf_test_deps}
@@ -397,6 +398,7 @@ if(NOT LIBC_TARGET_ARCHITECTURE_IS_AMDGPU)
     SRCS
       vfscanf_test.cpp
     DEPENDS
+      libc.hdr.func.free
       libc.src.stdio.vfscanf
       ${fscanf_test_deps}
       libc.src.__support.CPP.string_view
@@ -419,6 +421,8 @@ add_libc_test(
   SRCS
     sscanf_test.cpp
   DEPENDS
+    libc.hdr.func.free
+    libc.src.__support.CPP.string_view
     libc.src.stdio.sscanf
     libc.test.UnitTest.FPTestHelpers
   COMPILE_OPTIONS
@@ -432,6 +436,8 @@ add_libc_test(
   SRCS
     vsscanf_test.cpp
   DEPENDS
+    libc.hdr.func.free
+    libc.src.__support.CPP.string_view
     libc.src.stdio.vsscanf
     libc.test.UnitTest.FPTestHelpers
   COMPILE_OPTIONS

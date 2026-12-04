@@ -9,6 +9,9 @@
 #ifndef LLVM_LIBC_SRC_STDIO_SCANF_CORE_STRING_CONVERTER_H
 #define LLVM_LIBC_SRC_STDIO_SCANF_CORE_STRING_CONVERTER_H
 
+#include "hdr/func/free.h"
+#include "hdr/func/realloc.h"
+#include "src/__support/CPP/algorithm.h"
 #include "src/__support/CPP/limits.h"
 #include "src/__support/ctype_utils.h"
 #include "src/__support/macros/config.h"
@@ -40,7 +43,17 @@ int convert_string(Reader<T> *reader, const FormatSection &to_conv) {
     }
   }
 
-  char *output = reinterpret_cast<char *>(to_conv.output_ptr);
+  const bool no_write = (to_conv.flags & NO_WRITE) != 0;
+  const bool allocate = !no_write && (to_conv.flags & ALLOCATE) != 0;
+  const bool null_terminate = to_conv.conv_name != 'c';
+  constexpr size_t INIT_BUFF_SIZE = 64;
+  size_t max_needed = max_width;
+  if (null_terminate && max_needed < cpp::numeric_limits<size_t>::max())
+    ++max_needed;
+
+  char *output =
+      allocate ? nullptr : reinterpret_cast<char *>(to_conv.output_ptr);
+  size_t capacity = 0;
 
   char cur_char = reader->getc();
   size_t i = 0;
@@ -52,8 +65,34 @@ int convert_string(Reader<T> *reader, const FormatSection &to_conv) {
       break;
     }
     // if the NO_WRITE flag is not set, write to the output.
-    if ((to_conv.flags & NO_WRITE) == 0)
+    if (!no_write) {
+      if (allocate) {
+        const size_t needed = null_terminate ? 2 : 1;
+        if (capacity - i < needed) {
+          if (i > cpp::numeric_limits<size_t>::max() - needed) {
+            ::free(output);
+            *reinterpret_cast<char **>(to_conv.output_ptr) = nullptr;
+            reader->ungetc(cur_char);
+            return ALLOCATION_FAILURE;
+          }
+          size_t new_capacity =
+              capacity == 0
+                  ? cpp::min(INIT_BUFF_SIZE, max_needed)
+                  : (capacity > max_needed / 2 ? max_needed : capacity * 2);
+          char *new_output =
+              static_cast<char *>(::realloc(output, new_capacity));
+          if (new_output == nullptr) {
+            ::free(output);
+            *reinterpret_cast<char **>(to_conv.output_ptr) = nullptr;
+            reader->ungetc(cur_char);
+            return ALLOCATION_FAILURE;
+          }
+          output = new_output;
+          capacity = new_capacity;
+        }
+      }
       output[i] = cur_char;
+    }
     cur_char = reader->getc();
   }
 
@@ -61,8 +100,22 @@ int convert_string(Reader<T> *reader, const FormatSection &to_conv) {
   // last one back.
   reader->ungetc(cur_char);
 
+  if (allocate) {
+    if (i == 0)
+      return MATCHING_FAILURE;
+    if (null_terminate)
+      output[i] = '\0';
+    const size_t final_size = i + (null_terminate ? 1 : 0);
+    if (final_size < capacity) {
+      if (char *shrunk = static_cast<char *>(::realloc(output, final_size)))
+        output = shrunk;
+    }
+    *reinterpret_cast<char **>(to_conv.output_ptr) = output;
+    return READ_OK;
+  }
+
   // If this is %s or %[]
-  if (to_conv.conv_name != 'c' && (to_conv.flags & NO_WRITE) == 0) {
+  if (null_terminate && !no_write) {
     // Always null terminate the string. This may cause a write to the
     // (max_width + 1) byte, which is correct. The max width describes the max
     // number of characters read from the input string, and doesn't necessarily

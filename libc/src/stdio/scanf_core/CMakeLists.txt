@@ -63,7 +63,9 @@ add_header_library(
     .reader
     .converter
     .core_structs
+    libc.hdr.errno_macros
     libc.src.__support.arg_list
+    libc.src.__support.libc_errno
     ${use_system_file}
 )
 
@@ -97,9 +99,12 @@ add_header_library(
   DEPENDS
     .reader
     .core_structs
+    libc.hdr.func.free
+    libc.hdr.func.realloc
     libc.include.inttypes
     libc.src.__support.common
     libc.src.__support.ctype_utils
+    libc.src.__support.CPP.algorithm
     libc.src.__support.CPP.bitset
     libc.src.__support.CPP.string_view
     libc.src.__support.CPP.limits

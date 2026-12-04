@@ -6,6 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "hdr/func/free.h"
 #include "src/__support/CPP/string_view.h"
 
 #ifndef LIBC_COPT_STDIO_USE_SYSTEM_FILE
@@ -90,6 +91,40 @@ TEST(LlvmLibcVFScanfTest, WriteToFile) {
   ASSERT_EQ(
       LIBC_NAMESPACE::cpp::string_view(numbers_and_more),
       LIBC_NAMESPACE::cpp::string_view(data, sizeof(numbers_and_more) - 1));
+
+  ASSERT_EQ(scanf_test::ferror(file), 0);
+  ASSERT_EQ(scanf_test::fclose(file), 0);
+}
+
+TEST(LlvmLibcVFScanfTest, AllocateConv) {
+  const char *FILENAME = "vfscanf_allocate.test";
+  auto FILE_PATH = libc_make_test_file_path(FILENAME);
+  ::FILE *file = scanf_test::fopen(FILE_PATH, "w");
+  ASSERT_FALSE(file == nullptr);
+
+  constexpr char contents[] = "alpha,beta 12";
+  ASSERT_EQ(sizeof(contents) - 1,
+            scanf_test::fwrite(contents, 1, sizeof(contents) - 1, file));
+  ASSERT_EQ(scanf_test::fclose(file), 0);
+
+  file = scanf_test::fopen(FILE_PATH, "r");
+  ASSERT_FALSE(file == nullptr);
+
+  char *first = nullptr;
+  char *second = nullptr;
+  char *chars = nullptr;
+  int ret = call_vfscanf(file, "%m[^,],%ms %2mc", &first, &second, &chars);
+  ASSERT_EQ(ret, 3);
+  ASSERT_NE(first, static_cast<char *>(nullptr));
+  ASSERT_NE(second, static_cast<char *>(nullptr));
+  ASSERT_NE(chars, static_cast<char *>(nullptr));
+  EXPECT_STREQ(first, "alpha");
+  EXPECT_STREQ(second, "beta");
+  EXPECT_EQ(LIBC_NAMESPACE::cpp::string_view(chars, 2),
+            LIBC_NAMESPACE::cpp::string_view("12", 2));
+  ::free(first);
+  ::free(second);
+  ::free(chars);
 
   ASSERT_EQ(scanf_test::ferror(file), 0);
   ASSERT_EQ(scanf_test::fclose(file), 0);
