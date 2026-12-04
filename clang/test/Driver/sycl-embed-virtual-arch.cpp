@@ -1,6 +1,8 @@
 /// Tests for --[no-]offload-embed-virtual-arch with SYCL.
 
-/// By default, no embed-virtual-arch entry is recorded.
+/// By default, or with --offload-embed-virtual-arch, no embed-virtual-arch
+/// entry is recorded, since keeping the virtual architecture code is the SYCL
+/// default.
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-arch=xe-mtl-u -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=EMBED %s

@@ -1106,25 +1106,29 @@ DerivedArgList getLinkerArgs(ArrayRef<OffloadFile> Input,
     DAL.AddJoinedArg(nullptr, Tbl.getOption(OPT_code_EQ),
                      Args.MakeArgString(Device));
 
-  // Pass --no-embed-virtual-arch only if there is at least one image other
-  // than generic ones (arch=generic, e.g. archive members), and all of them
-  // ask to drop the virtual architecture code. A missing "embed-virtual-arch"
-  // entry means the default for the image's offload kind.
-  size_t NumImages = 0;
-  size_t NumAskingToDrop = 0;
+  // Pass --no-embed-virtual-arch only if there is at least one non-generic
+  // image (generic ones, arch=generic, come from objects compiled without
+  // --offload-arch), and all of them ask to drop the virtual architecture
+  // code. A missing "embed-virtual-arch" entry means the default for the
+  // image's offload kind.
+  size_t NumNonGenericImages = 0;
+  size_t NumNonGenericAskingToDrop = 0;
   for (const OffloadFile &File : Input) {
     const OffloadBinary &Image = *File.getBinary();
     if (Image.getArch() == "generic")
       continue;
-    ++NumImages;
+    ++NumNonGenericImages;
     StringRef Embed = Image.getString("embed-virtual-arch");
-    if (Embed.empty() ? !embedsVirtualArchByDefault(Image.getOffloadKind())
-                      : Embed == "0")
-      ++NumAskingToDrop;
+    bool KeepsVirtualArch =
+        Embed.empty() ? embedsVirtualArchByDefault(Image.getOffloadKind())
+                      : Embed != "0";
+    if (!KeepsVirtualArch)
+      ++NumNonGenericAskingToDrop;
   }
-  if (NumImages > 0 && NumAskingToDrop == NumImages) {
+  if (NumNonGenericImages > 0 &&
+      NumNonGenericAskingToDrop == NumNonGenericImages) {
     DAL.AddFlagArg(nullptr, Tbl.getOption(OPT_no_embed_virtual_arch));
-  } else if (NumAskingToDrop > 0) {
+  } else if (NumNonGenericAskingToDrop > 0) {
     std::scoped_lock<std::mutex> Lock(WarningMutex);
     raw_ostream &Warning = WithColor::warning(errs(), LinkerExecutable);
     Warning << "not all device images for '" << Binary.getArch() << "'";

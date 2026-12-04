@@ -135,6 +135,8 @@ __attribute__((visibility("protected"), used)) int x;
 // RUN: llvm-offload-binary -o %t.sycl-noembed.out \
 // RUN:   --image=file=%t.spirv.bc,kind=sycl,triple=spirv64-unknown-unknown,arch=igca_30r,code=xe-mtl-u,embed-virtual-arch=0
 // RUN: %clang -cc1 %s -triple x86_64-unknown-linux-gnu -emit-obj -o %t.sycl-noembed.o -fembed-offload-object=%t.sycl-noembed.out
+// Two images that both ask to drop the virtual architecture code, plus a
+// generic archive member that is ignored.
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu --dry-run \
 // RUN:   --linker-path=/usr/bin/ld %t.sycl-noembed.o %t.sycl-noembed.o \
 // RUN:   %t.sycl-generic.a -o a.out 2>&1 \
@@ -197,7 +199,9 @@ __attribute__((visibility("protected"), used)) int x;
 // SYCL-NO-EMBED-NOT: warning:
 // SYCL-NO-EMBED: clang{{.*}} -march=igca_30r {{.*}} --sycl-link -Xlinker --code=xe-mtl-u -Xlinker --no-embed-virtual-arch{{$}}
 // SYCL-SOME-NO-EMBED: warning: not all device images for 'igca_30r' with code 'xe-mtl-u' were compiled with --no-offload-embed-virtual-arch; keeping the virtual architecture code
-// SYCL-SOME-NO-EMBED: clang{{.*}} -march=igca_30r {{.*}} --sycl-link -Xlinker --code=xe-mtl-u{{$}}
+// SYCL-SOME-NO-EMBED:      clang{{.*}} -march=igca_30r
+// SYCL-SOME-NO-EMBED-NOT:  --no-embed-virtual-arch
+// SYCL-SOME-NO-EMBED-SAME: --sycl-link -Xlinker --code=xe-mtl-u{{$}}
 
 // The replayed extraction of an image without "code" does not also match one
 // with "code" for the same "arch".

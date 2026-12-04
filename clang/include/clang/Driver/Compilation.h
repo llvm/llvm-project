@@ -278,7 +278,7 @@ public:
   ArrayRef<StringRef> getIGCADevices(const ToolChain *TC,
                                      StringRef Target) const;
 
-  /// Remember that \p Target was given directly in --offload-arch for the
+  /// Store that \p Target was given directly in --offload-arch for the
   /// device toolchain \p TC.
   void addRequestedIGCATarget(const ToolChain *TC, StringRef Target) {
     RequestedIGCATargets.insert({TC, Target});
