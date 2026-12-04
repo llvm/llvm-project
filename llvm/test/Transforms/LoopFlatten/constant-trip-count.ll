@@ -8,15 +8,10 @@ target datalayout = "e-m:e-p:32:32-i64:64-v128:64:128-a:0:32-n32-S64"
 define void @const_rhs_not_trip_count(i32 %N) {
 ; CHECK-LABEL: define void @const_rhs_not_trip_count(
 ; CHECK-SAME: i32 [[N:%.*]]) {
-; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[FLATTEN_MUL:%.*]] = call { i32, i1 } @llvm.umul.with.overflow.i32(i32 [[N]], i32 -2)
-; CHECK-NEXT:    [[FLATTEN_TRIPCOUNT:%.*]] = extractvalue { i32, i1 } [[FLATTEN_MUL]], 0
-; CHECK-NEXT:    [[FLATTEN_OVERFLOW:%.*]] = extractvalue { i32, i1 } [[FLATTEN_MUL]], 1
-; CHECK-NEXT:    br i1 [[FLATTEN_OVERFLOW]], label %[[OUTER_PH_LVER_ORIG:.*]], label %[[OUTER_PH:.*]]
-; CHECK:       [[OUTER_PH_LVER_ORIG]]:
+; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    br label %[[OUTER:.*]]
 ; CHECK:       [[OUTER]]:
-; CHECK-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[OUTER_PH_LVER_ORIG]] ], [ [[I_NEXT:%.*]], %[[OUTER_LATCH:.*]] ]
+; CHECK-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[OUTER_LATCH:.*]] ]
 ; CHECK-NEXT:    br label %[[INNER:.*]]
 ; CHECK:       [[INNER]]:
 ; CHECK-NEXT:    [[J:%.*]] = phi i32 [ 0, %[[OUTER]] ], [ [[J_NEXT:%.*]], %[[INNER]] ]
@@ -28,26 +23,7 @@ define void @const_rhs_not_trip_count(i32 %N) {
 ; CHECK-NEXT:    [[I_NEXT]] = add i32 [[I]], 1
 ; CHECK-NEXT:    [[CMP_OUTER:%.*]] = icmp ne i32 [[I_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[CMP_OUTER]], label %[[OUTER]], label %[[EXIT:.*]]
-; CHECK:       [[OUTER_PH]]:
-; CHECK-NEXT:    br label %[[OUTER1:.*]]
-; CHECK:       [[OUTER1]]:
-; CHECK-NEXT:    [[I1:%.*]] = phi i32 [ 0, %[[OUTER_PH]] ], [ [[I_NEXT1:%.*]], %[[OUTER_LATCH1:.*]] ]
-; CHECK-NEXT:    br label %[[INNER1:.*]]
-; CHECK:       [[INNER1]]:
-; CHECK-NEXT:    [[J1:%.*]] = phi i32 [ 0, %[[OUTER1]] ]
-; CHECK-NEXT:    call void @f()
-; CHECK-NEXT:    [[J_NEXT1:%.*]] = add i32 [[J1]], 1
-; CHECK-NEXT:    [[CMP_INNER1:%.*]] = icmp slt i32 [[J1]], -2
-; CHECK-NEXT:    br label %[[OUTER_LATCH1]]
-; CHECK:       [[OUTER_LATCH1]]:
-; CHECK-NEXT:    [[I_NEXT1]] = add i32 [[I1]], 1
-; CHECK-NEXT:    [[CMP_OUTER1:%.*]] = icmp ne i32 [[I_NEXT1]], [[FLATTEN_TRIPCOUNT]]
-; CHECK-NEXT:    br i1 [[CMP_OUTER1]], label %[[OUTER1]], label %[[EXIT_LOOPEXIT1:.*]]
 ; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    br label %[[EXIT1:.*]]
-; CHECK:       [[EXIT_LOOPEXIT1]]:
-; CHECK-NEXT:    br label %[[EXIT1]]
-; CHECK:       [[EXIT1]]:
 ; CHECK-NEXT:    ret void
 ;
 entry:
@@ -79,7 +55,7 @@ define void @const_rhs_is_backedge_taken_count(i32 %N) {
 ; CHECK-LABEL: define void @const_rhs_is_backedge_taken_count(
 ; CHECK-SAME: i32 [[N:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[FLATTEN_TRIPCOUNT:%.*]] = mul i32 0, [[N]]
+; CHECK-NEXT:    [[FLATTEN_TRIPCOUNT:%.*]] = mul i32 1, [[N]]
 ; CHECK-NEXT:    br label %[[OUTER:.*]]
 ; CHECK:       [[OUTER]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[OUTER_LATCH:.*]] ]
