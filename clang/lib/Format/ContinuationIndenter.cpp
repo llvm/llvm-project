@@ -342,6 +342,7 @@ LineState ContinuationIndenter::getInitialState(unsigned FirstIndent,
        Line->Type == LT_ImportStatement)) {
     State.Column = 0;
   }
+  State.StartOfLineColumn = State.Column;
   State.Line = Line;
   State.NextToken = Line->First;
   State.Stack.push_back(ParenState(/*Tok=*/nullptr, FirstIndent, FirstIndent,
@@ -397,6 +398,15 @@ bool ContinuationIndenter::canBreak(const LineState &State) {
   }
   if (Current.isMemberAccess() && CurrentState.ContainsUnwrappedBuilder)
     return false;
+  // Break a conditional expression at its `:` only if it was broken at its
+  // `?`.
+  if (Style.TernaryOperandIndent == FormatStyle::TOIS_ContinuationIndent &&
+      !Current.MustBreakBefore && !CurrentState.WrappedAtQuestion) {
+    const FormatToken &Operator =
+        Style.BreakBeforeTernaryOperators ? Current : Previous;
+    if (Operator.is(tok::colon) && Operator.is(TT_ConditionalExpr))
+      return false;
+  }
 
   // Force a lambda onto a new line so that we don't create a 'hanging' indent
   // if there are multiple blocks in a single statement and we are aligning
@@ -1201,6 +1211,7 @@ unsigned ContinuationIndenter::addTokenOnNewLine(LineState &State,
 
   const auto [TotalColumn, IndentedFromColumn] = getNewLineColumn(State);
   State.Column = TotalColumn;
+  State.StartOfLineColumn = TotalColumn;
 
   // Add Penalty proportional to amount of whitespace away from FirstColumn
   // This tends to penalize several lines that are far-right indented,
@@ -1311,11 +1322,19 @@ unsigned ContinuationIndenter::addTokenOnNewLine(LineState &State,
       (PreviousNonComment && PreviousNonComment->is(tok::question))) {
     CurrentState.BreakBeforeParameter = true;
   }
+  if (Style.BreakBeforeTernaryOperators
+          ? NextNonComment->is(tok::question) &&
+                NextNonComment->is(TT_ConditionalExpr)
+          : PreviousNonComment && PreviousNonComment->is(tok::question) &&
+                PreviousNonComment->is(TT_ConditionalExpr)) {
+    CurrentState.WrappedAtQuestion = true;
+  }
   if (Current.is(TT_BinaryOperator) && Current.CanBreakBefore) {
     CurrentState.BreakBeforeParameter = false;
     CurrentState.AlignedTo = &Current;
   }
   if (Style.AlignOperands != FormatStyle::OAS_DontAlign &&
+      Style.TernaryOperandIndent == FormatStyle::TOIS_Align &&
       Current.is(TT_ConditionalExpr)) {
     switch (Style.AlignOperands) {
     case FormatStyle::OAS_Align:
@@ -1677,7 +1696,8 @@ ContinuationIndenter::getNewLineColumn(const LineState &State) {
           NextNonComment->Next->FakeLParens.back() == prec::Conditional) ||
          (Previous.is(tok::colon) && !Current.FakeLParens.empty() &&
           Current.FakeLParens.back() == prec::Conditional)) &&
-        !CurrentState.IsWrappedConditional) {
+        !CurrentState.IsWrappedConditional &&
+        Style.TernaryOperandIndent == FormatStyle::TOIS_Align) {
       // NOTE: we may tweak this slightly:
       //    * not remove the 'lead' ContinuationIndentWidth
       //    * always un-indent by the operator when
@@ -2078,6 +2098,7 @@ void ContinuationIndenter::moveStatePastFakeLParens(LineState &State,
     NewParenState.LastOperatorWrapped = true;
     NewParenState.IsChainedConditional = false;
     NewParenState.IsWrappedConditional = false;
+    NewParenState.WrappedAtQuestion = false;
     NewParenState.UnindentOperator = false;
     NewParenState.NoLineBreak =
         NewParenState.NoLineBreak || CurrentState.NoLineBreakInOperand;
@@ -2103,6 +2124,14 @@ void ContinuationIndenter::moveStatePastFakeLParens(LineState &State,
       NewParenState.Indent =
           std::max({IndentationAndAlignment(State.Column), NewParenState.Indent,
                     IndentationAndAlignment(CurrentState.LastSpace)});
+    }
+
+    // Indent the operands of a conditional expression from the start of the
+    // line, and not from an enclosing conditional expression.
+    if (PrecedenceLevel == prec::Conditional &&
+        Style.TernaryOperandIndent == FormatStyle::TOIS_ContinuationIndent) {
+      NewParenState.Indent = State.StartOfLineColumn;
+      NewParenState.QuestionColumn = 0;
     }
 
     // Special case for generic selection expressions, its comma-separated
@@ -2149,7 +2178,8 @@ void ContinuationIndenter::moveStatePastFakeLParens(LineState &State,
     if (PrecedenceLevel == prec::Conditional && Previous &&
         Previous->is(tok::colon) && Previous->is(TT_ConditionalExpr) &&
         &PrecedenceLevel == &Current.FakeLParens.back() &&
-        !CurrentState.IsWrappedConditional) {
+        !CurrentState.IsWrappedConditional &&
+        Style.TernaryOperandIndent == FormatStyle::TOIS_Align) {
       NewParenState.IsChainedConditional = true;
       NewParenState.UnindentOperator = State.Stack.back().UnindentOperator;
     } else if (PrecedenceLevel == prec::Conditional ||

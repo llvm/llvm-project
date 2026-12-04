@@ -10465,6 +10465,81 @@ TEST_F(FormatTest, ConditionalExpressionsInBrackets) {
   verifyFormat("arr[foo ? (4 > 5 ? 4 : 5) : 5 < 5 ? 5 : 7];");
 }
 
+TEST_F(FormatTest, TernaryOperandIndent) {
+  auto Style = getLLVMStyleWithColumns(40);
+  Style.TernaryOperandIndent = FormatStyle::TOIS_ContinuationIndent;
+  verifyFormat("int x = aaa ? bbb : ccc;", Style);
+  verifyFormat("int x = aaaaaaaaaa\n"
+               "    ? bbbbbbbbbbbbbbb\n"
+               "    : cccccccccccccccc;",
+               "int x = aaaaaaaaaa ? bbbbbbbbbbbbbbb : cccccccccccccccc;",
+               Style);
+  verifyFormat("call(aaaaaaaaa, condition\n"
+               "    ? first(aaaaa)\n"
+               "    : second(bbbb));",
+               "call(aaaaaaaaa, condition ? first(aaaaa) : second(bbbb));",
+               Style);
+  verifyFormat("return aaaaaaaaaaa\n"
+               "    ? bbbbbbbbbbbbbbbbbbbbbbbb\n"
+               "    : cccccccccccccc\n"
+               "        ? dddddddddddddddddd\n"
+               "        : eeeeeeeeeeeeeeeeeeeeeee;",
+               Style);
+  verifyFormat("envelope = stage == 0\n"
+               "    ? aaaaaaaa\n"
+               "    : stage == 1\n"
+               "        ? bbbbbbbbbbbbbbb\n"
+               "        : stage == 2\n"
+               "            ? cccccccccccc\n"
+               "            : ddd;",
+               Style);
+  verifyFormat("return aaaaaaaaaaaaaaa\n"
+               "    ? bbbbbbbbbbbbbbbb\n"
+               "        ? cccccccccccccccccccc\n"
+               "        : ddddddddddddddddddd\n"
+               "    : eeeeeeeeeeeeeeee;",
+               Style);
+  verifyFormat("int w = cond\n"
+               "    ? aaaaaaaaaaaaaa(bbbbbbbbbbbb,\n"
+               "                     cccccccccccc,\n"
+               "                     dddddddddddddd)\n"
+               "    : e;",
+               Style);
+  verifyFormat("aaaaa = bbbbbbbbbbbbbbbbbbbbbbbbbbbbb +\n"
+               "        (cccccccccccc\n"
+               "            ? ddddddddddddddddddd\n"
+               "            : eeeeeeeeeeeeeeeeee);",
+               Style);
+
+  Style.AlignOperands = FormatStyle::OAS_DontAlign;
+  Style.AlignAfterOpenBracket = false;
+  verifyFormat("int x = aaaaaaaaaa\n"
+               "    ? bbbbbbbbbbbbbbb\n"
+               "    : cccccccccccccccc;",
+               Style);
+  verifyFormat("call(aaaaaaaaa,\n"
+               "    condition\n"
+               "        ? first(aaaaa)\n"
+               "        : second(bbbb));",
+               Style);
+
+  Style = getLLVMStyleWithColumns(40);
+  Style.TernaryOperandIndent = FormatStyle::TOIS_ContinuationIndent;
+  Style.BreakBeforeTernaryOperators = false;
+  verifyFormat("int x = aaa ? bbb : ccc;", Style);
+  verifyFormat("int x = aaaaaaaaaa ?\n"
+               "    bbbbbbbbbbbbbbb :\n"
+               "    cccccccccccccccc;",
+               "int x = aaaaaaaaaa ? bbbbbbbbbbbbbbb : cccccccccccccccc;",
+               Style);
+  verifyFormat("return aaaaaaaaaaa ?\n"
+               "    bbbbbbbbbbbbbbbbbbbbbbbb :\n"
+               "    cccccccccccccc ?\n"
+               "        dddddddddddddddddd :\n"
+               "        eeeeeeeeeeeeeeeeeeeeeee;",
+               Style);
+}
+
 TEST_F(FormatTest, AlignsStringLiterals) {
   verifyFormat("loooooooooooooooooooooooooongFunction(\"short literal \"\n"
                "                                      \"short literal\");");

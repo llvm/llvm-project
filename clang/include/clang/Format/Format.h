@@ -6065,6 +6065,36 @@ struct FormatStyle {
   /// \version 20
   std::vector<std::string> TemplateNames;
 
+  /// Different styles for indenting the operands of a wrapped conditional
+  /// expression.
+  enum TernaryOperandIndentStyle : int8_t {
+    /// Indent the operands as `AlignOperands` says, and align a wrapped `:`
+    /// under its `?`.
+    /// \code
+    ///   int x = condition ? firstValueVeryVeryVeryVeryLong
+    ///                     : secondValueVeryVeryVeryVeryLong;
+    ///   call(argument, condition ? firstValueVeryVeryVeryLong
+    ///                            : secondValueVeryVeryVeryLong);
+    /// \endcode
+    TOIS_Align,
+    /// If the expression does not fit on one line, break at both ternary
+    /// operators and indent both operands `ContinuationIndentWidth` from the
+    /// start of the line where the condition starts.
+    /// \code
+    ///   int x = condition
+    ///       ? firstValueVeryVeryVeryVeryLong
+    ///       : secondValueVeryVeryVeryVeryLong;
+    ///   call(argument, condition
+    ///       ? firstValueVeryVeryVeryLong
+    ///       : secondValueVeryVeryVeryLong);
+    /// \endcode
+    TOIS_ContinuationIndent,
+  };
+
+  /// The indentation of the operands of a wrapped conditional expression.
+  /// \version 24
+  TernaryOperandIndentStyle TernaryOperandIndent;
+
   /// A vector of non-keyword identifiers that should be interpreted as type
   /// names.
   ///
@@ -6401,6 +6431,7 @@ struct FormatStyle {
                R.TableGenBreakingDAGArgOperators &&
            TableGenBreakInsideDAGArg == R.TableGenBreakInsideDAGArg &&
            TabWidth == R.TabWidth && TemplateNames == R.TemplateNames &&
+           TernaryOperandIndent == R.TernaryOperandIndent &&
            TypeNames == R.TypeNames && TypenameMacros == R.TypenameMacros &&
            UseTab == R.UseTab && VariableTemplates == R.VariableTemplates &&
            VerilogBreakBetweenInstancePorts ==
