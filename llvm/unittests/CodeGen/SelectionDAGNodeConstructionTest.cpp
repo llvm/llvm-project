@@ -43,6 +43,32 @@ protected:
   }
 };
 
+TEST_F(SelectionDAGNodeConstructionTest, MinMaxNumMayReturnSignalingNaN) {
+  SDLoc DL;
+  SDValue Input = DAG->getCopyFromReg(DAG->getEntryNode(), DL,
+                                      Register::index2VirtReg(1), MVT::f32);
+  SDValue Quiet = DAG->getNode(ISD::FCANONICALIZE, DL, MVT::f32, Input);
+  SDValue One = DAG->getConstantFP(1.0, DL, MVT::f32);
+  SDValue Two = DAG->getConstantFP(2.0, DL, MVT::f32);
+  SDValue OtherInput = DAG->getCopyFromReg(
+      DAG->getEntryNode(), DL, Register::index2VirtReg(2), MVT::f32);
+  SDValue OtherQuiet =
+      DAG->getNode(ISD::FCANONICALIZE, DL, MVT::f32, OtherInput);
+
+  for (unsigned Opcode : {ISD::FMINIMUMNUM, ISD::FMAXIMUMNUM}) {
+    EXPECT_FALSE(DAG->isKnownNeverSNaN(
+        DAG->getNode(Opcode, DL, MVT::f32, Quiet, Input)));
+    EXPECT_TRUE(DAG->isKnownNeverSNaN(
+        DAG->getNode(Opcode, DL, MVT::f32, Quiet, OtherQuiet)));
+    SDValue Inner = DAG->getNode(Opcode, DL, MVT::f32, Input, OtherInput);
+    EXPECT_FALSE(DAG->isKnownNeverSNaN(Inner));
+    EXPECT_TRUE(
+        DAG->isKnownNeverNaN(DAG->getNode(Opcode, DL, MVT::f32, Inner, One)));
+    EXPECT_TRUE(
+        DAG->isKnownNeverSNaN(DAG->getNode(Opcode, DL, MVT::f32, Inner, Two)));
+  }
+}
+
 TEST_F(SelectionDAGNodeConstructionTest, ADD) {
   SDLoc DL;
   SDValue Poison = DAG->getPOISON(MVT::i32);
