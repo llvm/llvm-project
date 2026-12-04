@@ -176,9 +176,10 @@ void GCNSchedStrategy::initialize(ScheduleDAGMI *DAG) {
 /// This works for the common case, but it has a few exceptions that have been
 /// observed through trial and error:
 ///   - Explicit physical register operands
+///   - Implicit allocatable physical register operands
 ///   - Subregister definitions
 ///
-/// In both of those cases, PressureDiff doesn't represent the actual pressure,
+/// In all of those cases, PressureDiff doesn't represent the actual pressure,
 /// and querying LiveIntervals through the RegPressureTracker is needed to get
 /// an accurate value.
 ///
