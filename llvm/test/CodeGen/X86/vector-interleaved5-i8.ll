@@ -457,8 +457,8 @@ define void @store_i8_stride5_vf4(ptr %in.vecptr0, ptr %in.vecptr1, ptr %in.vecp
 ; SSE-NEXT:    punpckldq {{.*#+}} xmm0 = xmm0[0],xmm1[0],xmm0[1],xmm1[1]
 ; SSE-NEXT:    punpcklqdq {{.*#+}} xmm0 = xmm0[0],xmm8[0]
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %eax
-; SSE-NEXT:    shll $8, %eax
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %ecx
+; SSE-NEXT:    shll $8, %ecx
 ; SSE-NEXT:    orl %eax, %ecx
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %eax
 ; SSE-NEXT:    shll $16, %eax
@@ -1174,33 +1174,35 @@ define void @store_i8_stride5_vf8(ptr %in.vecptr0, ptr %in.vecptr1, ptr %in.vecp
 ; SSE-NEXT:    punpcklwd {{.*#+}} xmm0 = xmm0[0],xmm2[0],xmm0[1],xmm2[1],xmm0[2],xmm2[2],xmm0[3],xmm2[3]
 ; SSE-NEXT:    punpckldq {{.*#+}} xmm0 = xmm0[0],xmm8[0],xmm0[1],xmm8[1]
 ; SSE-NEXT:    punpcklqdq {{.*#+}} xmm0 = xmm0[0],xmm5[0]
-; SSE-NEXT:    shrq $56, %rsi
 ; SSE-NEXT:    movq %rdx, %r8
 ; SSE-NEXT:    shrq $56, %r8
 ; SSE-NEXT:    shll $8, %r8d
-; SSE-NEXT:    orl %esi, %r8d
+; SSE-NEXT:    shrq $56, %rsi
+; SSE-NEXT:    movzbl %sil, %esi
+; SSE-NEXT:    orl %r8d, %esi
 ; SSE-NEXT:    shrq $48, %rdx
 ; SSE-NEXT:    movzbl %dl, %edx
-; SSE-NEXT:    movq %rcx, %rsi
-; SSE-NEXT:    shrq $48, %rsi
-; SSE-NEXT:    movzbl %sil, %esi
-; SSE-NEXT:    shll $8, %esi
-; SSE-NEXT:    orl %edx, %esi
+; SSE-NEXT:    movq %rcx, %r8
+; SSE-NEXT:    shrq $48, %r8
+; SSE-NEXT:    movzbl %r8b, %r8d
+; SSE-NEXT:    shll $8, %r8d
+; SSE-NEXT:    orl %edx, %r8d
 ; SSE-NEXT:    movq %rax, %rdx
 ; SSE-NEXT:    shrq $48, %rdx
 ; SSE-NEXT:    movzbl %dl, %edx
 ; SSE-NEXT:    shll $16, %edx
-; SSE-NEXT:    orl %esi, %edx
+; SSE-NEXT:    orl %r8d, %edx
 ; SSE-NEXT:    shrq $56, %rdi
 ; SSE-NEXT:    shll $24, %edi
 ; SSE-NEXT:    orl %edx, %edi
 ; SSE-NEXT:    movd %edi, %xmm2
-; SSE-NEXT:    pinsrw $2, %r8d, %xmm2
-; SSE-NEXT:    shrq $56, %rcx
+; SSE-NEXT:    pinsrw $2, %esi, %xmm2
 ; SSE-NEXT:    shrq $56, %rax
 ; SSE-NEXT:    shll $8, %eax
-; SSE-NEXT:    orl %ecx, %eax
-; SSE-NEXT:    pinsrw $3, %eax, %xmm2
+; SSE-NEXT:    shrq $56, %rcx
+; SSE-NEXT:    movzbl %cl, %ecx
+; SSE-NEXT:    orl %eax, %ecx
+; SSE-NEXT:    pinsrw $3, %ecx, %xmm2
 ; SSE-NEXT:    movdqa %xmm0, 16(%r9)
 ; SSE-NEXT:    movdqa %xmm1, (%r9)
 ; SSE-NEXT:    movq %xmm2, 32(%r9)

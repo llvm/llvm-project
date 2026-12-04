@@ -5922,6 +5922,49 @@ def NVVM_DotAccumulate2WayOp : NVVM_SingleResultIntrinsicOp<"dot.accumulate.2way
     attr-dict `:` type($a) `,` type($b)
   }];
 }
+
+//===----------------------------------------------------------------------===//
+// NVVM compare and set Op
+//===----------------------------------------------------------------------===//
+
+def NVVM_CompareAndSetOp : NVVM_SingleResultIntrinsicOp<"compare.and.set",
+    [Pure, SameOperandsAndResultType, NVVMRequiresSMf<[107]>]> {
+  let summary = "Compare two values and return boolean mask of 1's or 0's";
+  let description = [{
+    The `nvvm.compare.and.set` operation compares the packed integer elements
+    of `a` and `b` using the comparison operator specified by `cmpOp`. Each
+    element of the result is set to all ones if the comparison is true for the
+    corresponding elements of `a` and `b`, and to zero otherwise.
+
+    The operands and the result are of the same type, either `vector<4xi8>` or
+    `vector<2xi16>`.
+
+    The `cmpOp` attribute specifies both the comparison and whether the
+    elements are treated as unsigned (`ueq`, `une`, `ugt`, `uge`, `ult`, `ule`)
+    or signed (`seq`, `sne`, `sgt`, `sge`, `slt`, `sle`) integers.
+
+    Example:
+    ```mlir
+    %res = nvvm.compare.and.set <ugt> %a, %b : vector<4xi8>
+    %res = nvvm.compare.and.set <slt> %a, %b : vector<2xi16>
+    ```
+
+    [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#comparison-and-selection-instructions-set)
+  }];
+
+  defvar CompareAndSetType = AnyTypeOf<[FixedVectorOfLengthAndType<[4], [I8]>,
+                                        FixedVectorOfLengthAndType<[2], [I16]>]>;
+
+  let arguments = (ins
+    CompareAndSetType:$a,
+    CompareAndSetType:$b,
+    CompareOpKindAttr:$cmpOp
+  );
+
+  let results = (outs CompareAndSetType:$res);
+
+  let assemblyFormat = "$cmpOp $a `,` $b attr-dict `:` type($res)";
+}
 } // let partition = NVVM_ArithPartition
 
 //===----------------------------------------------------------------------===//

@@ -63,6 +63,8 @@ class EnumParam<string name> :
 def CtorKindParam : EnumParam<"CtorKind">;
 def AssignKindParam : EnumParam<"AssignKind">;
 def VectorAbiKindParam : EnumParam<"VectorAbiKind">;
+def RecordMemberKindParam :
+  WithBuilder<"$_args", EnumParam<"RecordMemberKind">>;
 
 def CheckedInt :
   WithParser<"succeeded(readCheckedInt($_reader, $_var))",
@@ -426,6 +428,40 @@ def TBAATagAttr : DialectAttribute<(attr
                  "[&]() { return reader.emitError(); }, context, $_args)";
 }
 
+// Publishes a named record before its members are read; see startRecordRead.
+class RecordStart<string type, string keyArgs> :
+  WithParser<"succeeded(startRecordRead($_reader, context, name, $_var" #
+             keyArgs # "))",
+  WithBuilder<"$_args",
+  WithPrinter<"",
+  WithType<type>>>>;
+
+def StructType : DialectType<(type
+  OptionalAttribute<"mlir::StringAttr">:$name,
+  Bool:$is_class,
+  RecordStart<"cir::StructType", ", is_class">:$partial,
+  Bool:$incomplete,
+  Bool:$packed,
+  Array<Type>:$members,
+  Array<List<RecordMemberKindParam>>:$member_kinds
+)> {
+  let cBuilder = "buildStruct(reader, context, partial, name, is_class, " #
+                 "incomplete, packed, members, member_kinds)";
+}
+
+def UnionType : DialectType<(type
+  OptionalAttribute<"mlir::StringAttr">:$name,
+  RecordStart<"cir::UnionType", "">:$partial,
+  Bool:$incomplete,
+  Bool:$packed,
+  Array<Type>:$members,
+  OptionalType:$padding,
+  Array<List<RecordMemberKindParam>>:$member_kinds
+)> {
+  let cBuilder = "buildUnion(reader, context, partial, name, incomplete, " #
+                 "packed, members, padding, member_kinds)";
+}
+
 def CIRDialectAttributes : DialectAttributes<"CIR"> {
   let elems = [
     OptInfoAttr,
@@ -498,8 +534,9 @@ def CIRDialectTypes : DialectTypes<"CIR"> {
     CatchTokenType,
     MFloat8Type,
     SveCountType,
-    // APPEND ONLY, as for the attributes. Types not listed here, including
-    // the mutable struct and union types, keep the assembly-format fallback.
+    StructType,
+    UnionType,
+    // APPEND ONLY, as for the attributes.
   ];
 }
 
