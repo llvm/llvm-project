@@ -3675,25 +3675,39 @@ static std::optional<Instruction *> instCombineSVEAnd(InstCombiner &IC,
 }
 
 /// Canonicalize the following same-predicate expressions:
-///   sve_and_u(p, a, sve_eor_m/z(p, a, c))
-///   sve_eor_u(p, a, sve_and_m/z(p, a, c))
+///   sve_and_u(p, a, sve_eor_m(p, a, c))
+///   sve_eor_u(p, a, sve_and_m(p, a, c))
 ///   sve_and_u(p, a, sve_not(p, passthru, c))
 /// to:
 ///   sve_bic_u(p, a, c)
+/// For the above expressions, the outer intrinsic can have both the data
+/// opeands in any order.
+///
+/// The following expressions are also rewritten:
+///   sve_and(p, a, sve_eor_m(p, a, c))
+///   sve_eor(p, a, sve_and_m(p, a, c))
+///   sve_and(p, a, sve_not(p, passthru, c))
+/// to:
+///   sve_bic(p, a, c)
 /// when the inner intrinsic have only one use.
+///
+/// The inner intrinsics having _z forms are not handled ere because they are
+/// not used in lowering of data-vectors and instead are lowered as select + _m
+/// form intriniscs so handling _m forms is sufficient.
 template <Intrinsic::ID OuterIID>
 static std::optional<Instruction *> instCombineSVEAndEor(InstCombiner &IC,
                                                          IntrinsicInst &II) {
   constexpr Intrinsic::ID AndUID = Intrinsic::aarch64_sve_and_u;
   constexpr Intrinsic::ID EorUID = Intrinsic::aarch64_sve_eor_u;
+  constexpr Intrinsic::ID AndMID = Intrinsic::aarch64_sve_and;
+  constexpr Intrinsic::ID EorMID = Intrinsic::aarch64_sve_eor;
   assert(II.getIntrinsicID() == OuterIID &&
-         (OuterIID == AndUID || OuterIID == EorUID));
-  constexpr Intrinsic::ID InnerMIID = OuterIID == AndUID
-                                          ? Intrinsic::aarch64_sve_eor
-                                          : Intrinsic::aarch64_sve_and;
-  constexpr Intrinsic::ID InnerZIID = OuterIID == AndUID
-                                          ? Intrinsic::aarch64_sve_eor_z
-                                          : Intrinsic::aarch64_sve_and_z;
+         (OuterIID == AndUID || OuterIID == EorUID || OuterIID == AndMID ||
+          OuterIID == EorMID) &&
+         "Invalid intrinsic");
+  constexpr bool IsMerging = OuterIID == AndMID || OuterIID == EorMID;
+  constexpr bool IsOuterAnd = OuterIID == AndUID || OuterIID == AndMID;
+  constexpr Intrinsic::ID InnerMIID = IsOuterAnd ? EorMID : AndMID;
   Value *Pg = II.getArgOperand(0);
   Value *C;
   // Return true if B is a supported operation using Pg and A. C is set to
@@ -3708,11 +3722,6 @@ static std::optional<Instruction *> instCombineSVEAndEor(InstCombiner &IC,
         match(B, m_OneUse(m_Intrinsic<InnerMIID>(m_Specific(Pg), m_Value(C),
                                                  m_Specific(A)))))
       return true;
-    if (match(B, m_OneUse(m_Intrinsic<InnerZIID>(m_Specific(Pg), m_Specific(A),
-                                                 m_Value(C)))) ||
-        match(B, m_OneUse(m_Intrinsic<InnerZIID>(m_Specific(Pg), m_Value(C),
-                                                 m_Specific(A)))))
-      return true;
     if (OuterIID == AndUID &&
         match(B, m_OneUse(m_Intrinsic<Intrinsic::aarch64_sve_not>(
                      m_Value(), m_Specific(Pg), m_Value(C)))))
@@ -3724,14 +3733,20 @@ static std::optional<Instruction *> instCombineSVEAndEor(InstCombiner &IC,
   Value *A = II.getArgOperand(1);
   Value *B = II.getArgOperand(2);
   if (!MatchInner(A, B)) {
-    if (!MatchInner(B, A))
+    // If the outer intrinsic is of _u form then even if the inner intrinsic
+    // appears as the first data operand of the outer intrinsic, it could be
+    // rewritten to BIC. But, this is not the case if the outer intrinsic is of
+    // merging form.
+    if (IsMerging || !MatchInner(B, A))
       return std::nullopt;
     std::swap(A, B);
   }
 
+  unsigned BicIID =
+      IsMerging ? Intrinsic::aarch64_sve_bic : Intrinsic::aarch64_sve_bic_u;
+
   // Canonicalize both identities to A & ~C using undef predication.
-  Value *BICIntr = IC.Builder.CreateIntrinsic(Intrinsic::aarch64_sve_bic_u,
-                                              II.getType(), {Pg, A, C});
+  Value *BICIntr = IC.Builder.CreateIntrinsic(BicIID, II.getType(), {Pg, A, C});
   return IC.replaceInstUsesWith(II, BICIntr);
 }
 
