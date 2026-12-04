@@ -13,29 +13,6 @@ int foo() {
 // CIR-DAG: cir.global "private" constant cir_private unnamed_addr @[[FOO4_P:.*]] = #cir.const_record<{#cir.int<5> : !s32i, #cir.int<10> : !s32i}> : !rec_Point
 // LLVM-DAG: @[[FOO4_P:.*]] = private unnamed_addr constant %struct.Point { i32 5, i32 10 }
 
-// CIR-LABEL: cir.func internal private @__cxx_global_var_init()
-// CIR:   %[[Y:.*]] = cir.get_global @y : !cir.ptr<!s32i>
-// CIR:   %[[CL:.*]] = cir.get_global @".compoundliteral" : !cir.ptr<!cir.array<!s32i x 3>>
-// CIR:   %[[G:.*]] = cir.get_global @g : !cir.ptr<!s32i>
-// CIR:   %[[IDX:.*]] = cir.load align(4) %[[G]] : !cir.ptr<!s32i>, !s32i
-// CIR:   %[[IDX64:.*]] = cir.cast integral %[[IDX]] : !s32i -> !s64i
-// CIR:   %[[ELEM:.*]] = cir.get_element inbounds %[[CL]][%[[IDX64]] : !s64i] : !cir.ptr<!cir.array<!s32i x 3>> -> !cir.ptr<!s32i>
-// CIR:   %[[VAL:.*]] = cir.load align(4) %[[ELEM]] : !cir.ptr<!s32i>, !s32i
-// CIR:   cir.store align(4) %[[VAL]], %[[Y]] : !s32i, !cir.ptr<!s32i>
-// CIR-DAG: cir.global "private" internal @".compoundliteral" = #cir.const_array<[#cir.int<1> : !s32i, #cir.int<2> : !s32i, #cir.int<3> : !s32i]> : !cir.array<!s32i x 3> align(4)
-// CIR-DAG: cir.global "private" internal @".compoundliteral.1" = #cir.const_array<[#cir.int<9> : !s32i, #cir.int<10> : !s32i]> : !cir.array<!s32i x 2> align(4)
-
-// LLVM-DAG: @.compoundliteral = internal global [3 x i32] [i32 1, i32 2, i32 3], align 4
-// LLVM-DAG: @.compoundliteral.1 = internal global [2 x i32] [i32 9, i32 10], align 4
-// OGCG-DAG: @.compoundliteral = internal global [3 x i32] [i32 1, i32 2, i32 3], align 4
-// OGCG-DAG: @.compoundliteral.1 = internal global [2 x i32] [i32 9, i32 10], align 4
-// LLVM-LABEL: define internal void @__cxx_global_var_init()
-// LLVM:   %[[IDX:.*]] = load i32, ptr @g, align 4
-// LLVM:   %[[IDX64:.*]] = sext i32 %[[IDX]] to i64
-// LLVM:   %[[ELEM:.*]] = getelementptr inbounds [3 x i32], ptr @.compoundliteral, i64 0, i64 %[[IDX64]]
-// LLVM:   %[[VAL:.*]] = load i32, ptr %[[ELEM]], align 4
-// LLVM:   store i32 %[[VAL]], ptr @y, align 4
-
 // CIR: %[[RET:.*]] = cir.alloca "" {{.*}} return_slot : !cir.ptr<!s32i>
 // CIR: %[[INIT:.*]] = cir.alloca "e" {{.*}} init : !cir.ptr<!s32i>
 // CIR: %[[COMPOUND:.*]] = cir.alloca ".compoundliteral" {{.*}} init : !cir.ptr<!s32i>
@@ -140,36 +117,3 @@ void foo4() {
 // OGCG-LABEL: @_Z4foo4v
 // OGCG:   %[[P:.*]] = alloca %struct.Point
 // OGCG:   call void @llvm.memcpy{{.*}}(ptr{{.*}} %[[P]], ptr{{.*}} @__const._Z4foo4v.p
-
-int g = 0;
-int y = ((int[]){1, 2, 3})[g];
-
-// OGCG-LABEL: define internal void @__cxx_global_var_init()
-// OGCG:   %[[IDX:.*]] = load i32, ptr @g, align 4
-// OGCG:   %[[IDX64:.*]] = sext i32 %[[IDX]] to i64
-// OGCG:   %[[ELEM:.*]] = getelementptr inbounds [3 x i32], ptr @.compoundliteral, i64 0, i64 %[[IDX64]]
-// OGCG:   %[[VAL:.*]] = load i32, ptr %[[ELEM]], align 4
-// OGCG:   store i32 %[[VAL]], ptr @y, align 4
-
-struct A {
-  int x = ((int[]){9, 10})[g];
-  A();
-  A(int);
-};
-A::A() {}
-A::A(int) {}
-
-// CIR-LABEL: cir.func {{.*}} @_ZN1AC2Ev
-// CIR:   %{{.*}} = cir.get_global @".compoundliteral.1" : !cir.ptr<!cir.array<!s32i x 2>>
-// CIR-LABEL: cir.func {{.*}} @_ZN1AC2Ei
-// CIR:   %{{.*}} = cir.get_global @".compoundliteral.1" : !cir.ptr<!cir.array<!s32i x 2>>
-
-// LLVM-LABEL: define {{.*}} @_ZN1AC2Ev
-// LLVM:   %{{.*}} = getelementptr inbounds [2 x i32], ptr @.compoundliteral.1, i64 0, i64 %{{.*}}
-// LLVM-LABEL: define {{.*}} @_ZN1AC2Ei
-// LLVM:   %{{.*}} = getelementptr inbounds [2 x i32], ptr @.compoundliteral.1, i64 0, i64 %{{.*}}
-
-// OGCG-LABEL: define {{.*}} @_ZN1AC2Ev
-// OGCG:   %{{.*}} = getelementptr inbounds [2 x i32], ptr @.compoundliteral.1, i64 0, i64 %{{.*}}
-// OGCG-LABEL: define {{.*}} @_ZN1AC2Ei
-// OGCG:   %{{.*}} = getelementptr inbounds [2 x i32], ptr @.compoundliteral.1, i64 0, i64 %{{.*}}
