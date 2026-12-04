@@ -12,8 +12,8 @@ specifically, it is a snapshot of the MLIR development at the time of the releas
 
 ### CMake generated-header dependencies
 
-Libraries no longer implicitly depend on
-`mlir-headers`. A downstream library that relied
+Libraries, including example libraries, no longer implicitly depend on
+`mlir-headers` or `mlir-generic-headers`. A downstream library that relied
 on this ordering without listing its own generator can intermittently fail
 on a clean parallel build with `Foo.h.inc: No such file or directory`.
 Headers of an installed MLIR already exist, so only a project's own

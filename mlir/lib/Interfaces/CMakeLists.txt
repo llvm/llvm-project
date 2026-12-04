@@ -133,6 +133,8 @@ add_mlir_library(MLIRTilingInterface
   MLIRTilingInterfaceIncGen
 
   LINK_LIBS PUBLIC
+  # TilingInterface.h includes ViewLikeInterface.h.
+  "$<COMPILE_ONLY:MLIRViewLikeInterface>"
   MLIRIR
 )
 
