@@ -21,7 +21,7 @@
 #include "test_macros.h"
 
 template <class CharT>
-void test() {
+TEST_CONSTEXPR_CXX26 void test() {
   int i            = 1;
   char c           = 'c';
   std::nullptr_t p = nullptr;
@@ -53,15 +53,20 @@ void test() {
   }
 }
 
-void test() {
+TEST_CONSTEXPR_CXX26 bool test() {
   test<char>();
 #ifndef TEST_HAS_NO_WIDE_CHARACTERS
   test<wchar_t>();
 #endif
+
+  return true;
 }
 
 int main(int, char**) {
   test();
+#if TEST_STD_VER >= 26
+  static_assert(test());
+#endif
 
   return 0;
 }
