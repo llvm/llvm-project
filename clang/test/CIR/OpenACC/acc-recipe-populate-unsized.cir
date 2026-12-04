@@ -22,7 +22,7 @@ cir.func @test_unsized() {
   // expected-error @below {{Failed to create firstprivate recipe for vector}}
   %vector = cir.alloca "vector" align(16) : !cir.ptr<!cir.vector<4 x !s32i>> {test.var = "vector"}
   // expected-error @below {{Failed to create firstprivate recipe for scalable}}
-  %scalable = cir.alloca "scalable" align(16) : !cir.ptr<!cir.vector<[4] x !s32i>> {test.var = "scalable"}
+  %scalable = cir.alloca "scalable" align(16) : !cir.ptr<!cir.vector<[4] x !s32i, sve_data>> {test.var = "scalable"}
   cir.return
 }
 

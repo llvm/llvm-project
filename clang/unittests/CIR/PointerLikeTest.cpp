@@ -357,7 +357,10 @@ TEST_F(CIROpenACCPointerLikeTest, testPointerToVoid) {
 
 TEST_F(CIROpenACCPointerLikeTest, testPointerToIntMember) {
   mlir::Type i32Ty = cir::IntType::get(&context, 32, true);
-  testPointerToMemberType(i32Ty, mlir::acc::VariableTypeCategory::scalar);
+  // The loaded pointer may address an element of an array, so it is not known
+  // to be a scalar.
+  testPointerToMemberType(i32Ty,
+                          mlir::acc::VariableTypeCategory::uncategorized);
 }
 
 TEST_F(CIROpenACCPointerLikeTest, testPointerToArrayMember) {
@@ -547,6 +550,45 @@ TEST_F(CIROpenACCPointerLikeTest, testDynamicArrayIsNotScalar) {
   EXPECT_EQ(privAlloca.getAllocaType(), i32Ty);
 }
 
+// A pointer to a scalar type may address an element of an array. Without the
+// allocation the type alone does not show that the object is a scalar. An
+// array type is complete in itself, so it is still an array.
+TEST_F(CIROpenACCPointerLikeTest, testPointerWithoutAllocaIsNotScalar) {
+  OwningOpRef<ModuleOp> module = ModuleOp::create(loc);
+  b.setInsertionPointToStart(module->getBody());
+
+  Type i32 = cir::IntType::get(&context, 32, true);
+  Type i32Ptr = cir::PointerType::get(i32);
+  Type ptrPtr = cir::PointerType::get(i32Ptr);
+  Type arrayPtr = cir::PointerType::get(cir::ArrayType::get(i32, 4));
+  auto funcTy = cir::FuncType::get(SmallVector<Type, 2>{i32Ptr, arrayPtr},
+                                   cir::VoidType::get(&context));
+  cir::FuncOp func = cir::FuncOp::create(b, loc, "f", funcTy);
+  b.setInsertionPointToStart(func.addEntryBlock());
+
+  auto category = [&](Value ptr, Type varType) {
+    return cast<mlir::acc::PointerLikeType>(ptr.getType())
+        .getPointeeTypeCategory(
+            cast<TypedValue<mlir::acc::PointerLikeType>>(ptr), varType);
+  };
+
+  Value scalarArg = func.getBody().front().getArgument(0);
+  Value arrayArg = func.getBody().front().getArgument(1);
+  EXPECT_EQ(category(scalarArg, i32),
+            mlir::acc::VariableTypeCategory::uncategorized);
+  EXPECT_EQ(category(arrayArg, i32), mlir::acc::VariableTypeCategory::array);
+
+  // A loaded pointer has no allocation either.
+  Value slot =
+      cir::AllocaOp::create(b, loc, ptrPtr, "slot", getAlignOne(&context));
+  Value loaded = cir::LoadOp::create(b, loc, slot);
+  EXPECT_EQ(category(loaded, i32),
+            mlir::acc::VariableTypeCategory::uncategorized);
+
+  // The pointer variable itself is an allocation, so it is a scalar.
+  EXPECT_EQ(category(slot, i32Ptr), mlir::acc::VariableTypeCategory::scalar);
+}
+
 // When the pointer is not produced by an allocation, only its type describes
 // the object. A scalar or a fixed-size array is complete in that type, so it
 // is allocated. A type with no size cannot be.
@@ -610,8 +652,9 @@ TEST_F(CIROpenACCPointerLikeTest, testAllocateWithoutAlloca) {
 }
 
 // A conversion that still names the whole allocation allocates that object,
-// and a constant element count is part of its extent. An offset or a member
-// names only part of the allocation, so the whole object is not allocated.
+// and a constant element count is part of its extent. An offset, a member, or
+// the first element of a decayed array names only part of the allocation, so
+// the whole object is not allocated.
 TEST_F(CIROpenACCPointerLikeTest, testAllocateThroughPointerViews) {
   OwningOpRef<ModuleOp> module = ModuleOp::create(loc);
   b.setInsertionPointToStart(module->getBody());
@@ -661,6 +704,7 @@ TEST_F(CIROpenACCPointerLikeTest, testAllocateThroughPointerViews) {
   Value decayedByte =
       cir::CastOp::create(b, loc, i8Ptr, cir::CastKind::bitcast, element);
 
+  EXPECT_FALSE(allocate(decay));
   EXPECT_FALSE(allocate(element));
   EXPECT_FALSE(allocate(decayedByte));
 
@@ -703,8 +747,9 @@ TEST_F(CIROpenACCPointerLikeTest, testAllocateThroughPointerViews) {
   EXPECT_FALSE(allocate(arrayField));
 }
 
-// Decaying an array to a pointer does not change the allocated object, so
-// the copy covers the array.
+// A conversion that still names the whole allocation is copied as that
+// object. Decaying an array designates its first element, so the array is
+// neither allocated nor copied through the decayed pointer.
 TEST_F(CIROpenACCPointerLikeTest, testCopyCoversAllocatedObject) {
   OwningOpRef<ModuleOp> module = ModuleOp::create(loc);
   b.setInsertionPointToStart(module->getBody());
@@ -717,20 +762,28 @@ TEST_F(CIROpenACCPointerLikeTest, testCopyCoversAllocatedObject) {
 
   Value array =
       cir::AllocaOp::create(b, loc, arrayPtr, "array", getAlignOne(&context));
-  Value decay = cir::CastOp::create(b, loc, i32Ptr,
-                                    cir::CastKind::array_to_ptrdecay, array);
+  Value view =
+      cir::CastOp::create(b, loc, i32Ptr, cir::CastKind::bitcast, array);
   bool needsFree = true;
   Value privatized =
-      pointerLike.genAllocate(b, loc, "array", i32Ptr, decay, needsFree);
+      pointerLike.genAllocate(b, loc, "array", i32Ptr, view, needsFree);
   ASSERT_TRUE(privatized);
   EXPECT_TRUE(pointerLike.genCopy(
       b, loc, cast<TypedValue<mlir::acc::PointerLikeType>>(privatized),
-      cast<TypedValue<mlir::acc::PointerLikeType>>(decay), i32Ptr));
+      cast<TypedValue<mlir::acc::PointerLikeType>>(view), i32Ptr));
   cir::CopyOp copy;
   module->walk([&](cir::CopyOp op) { copy = op; });
   ASSERT_TRUE(copy);
   EXPECT_EQ(cast<cir::PointerType>(copy.getSrc().getType()).getPointee(),
             arrayTy);
+
+  Value decay = cir::CastOp::create(b, loc, i32Ptr,
+                                    cir::CastKind::array_to_ptrdecay, array);
+  EXPECT_FALSE(
+      pointerLike.genAllocate(b, loc, "array", i32Ptr, decay, needsFree));
+  EXPECT_FALSE(pointerLike.genCopy(
+      b, loc, cast<TypedValue<mlir::acc::PointerLikeType>>(privatized),
+      cast<TypedValue<mlir::acc::PointerLikeType>>(decay), i32Ptr));
 }
 
 // An offset of zero still names the allocated object, so that object is

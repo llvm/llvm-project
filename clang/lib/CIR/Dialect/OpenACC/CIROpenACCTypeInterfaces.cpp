@@ -45,9 +45,7 @@ static AllocaInfo findAlloca(mlir::Value value) {
     if (auto alloca = mlir::dyn_cast<cir::AllocaOp>(def))
       return {alloca, baseEntity};
     if (auto cast = mlir::dyn_cast<cir::CastOp>(def)) {
-      baseEntity &= (cast.getKind() == cir::CastKind::bitcast ||
-                     cast.getKind() == cir::CastKind::address_space ||
-                     cast.getKind() == cir::CastKind::array_to_ptrdecay);
+      baseEntity &= cast.isAllocaPreservingCast();
       value = cast.getSrc();
       continue;
     }
@@ -66,32 +64,32 @@ static AllocaInfo findAlloca(mlir::Value value) {
   return {};
 }
 
-static mlir::Type getBaseType(mlir::Value varPtr) {
-  if (AllocaInfo found = findAlloca(varPtr))
-    return found.alloca.getAllocaType();
-  // A block argument or other value with no alloca has only its pointer type.
-  return mlir::cast<cir::PointerType>(varPtr.getType()).getPointee();
-}
-
 template <>
 mlir::acc::VariableTypeCategory
 OpenACCPointerLikeModel<cir::PointerType>::getPointeeTypeCategory(
     mlir::Type pointer, mlir::TypedValue<mlir::acc::PointerLikeType> varPtr,
     mlir::Type varType) const {
+  AllocaInfo base = findAlloca(varPtr);
+
   // A dynamic alloca is an array of its element. Classifying it from the
   // pointer type alone would report a scalar.
-  if (AllocaInfo base = findAlloca(varPtr))
-    if (base.alloca.isDynamic())
-      return mlir::acc::VariableTypeCategory::array;
+  if (base && base.alloca.isDynamic())
+    return mlir::acc::VariableTypeCategory::array;
 
-  mlir::Type eleTy = getBaseType(varPtr);
+  // A block argument or other value with no alloca has only its pointer type.
+  mlir::Type eleTy =
+      base ? base.alloca.getAllocaType()
+           : mlir::cast<cir::PointerType>(varPtr.getType()).getPointee();
 
   if (auto mappableTy = mlir::dyn_cast<mlir::acc::MappableType>(eleTy))
     return mappableTy.getTypeCategory(varPtr);
 
+  // A pointer to a scalar type may also address an element of an array, so
+  // without the allocation the type alone does not make it a scalar.
   if (isAnyIntegerOrFloatingPointType(eleTy) ||
       mlir::isa<cir::BoolType, cir::PointerType, cir::ComplexType>(eleTy))
-    return mlir::acc::VariableTypeCategory::scalar;
+    return base ? mlir::acc::VariableTypeCategory::scalar
+                : mlir::acc::VariableTypeCategory::uncategorized;
   if (mlir::isa<cir::ArrayType>(eleTy))
     return mlir::acc::VariableTypeCategory::array;
   if (mlir::isa<cir::RecordType>(eleTy))
@@ -376,12 +374,6 @@ mlir::Value OpenACCPointerLikeModel<cir::PointerType>::genAllocate(
   mlir::Value result = alloca.getResult();
   if (result.getType() == pointer)
     return result;
-  if (!dynSize) {
-    if (auto array = mlir::dyn_cast<cir::ArrayType>(objectType))
-      if (array.getElementType() == viewPointee)
-        return cir::CastOp::create(builder, loc, pointer,
-                                   cir::CastKind::array_to_ptrdecay, result);
-  }
   return castPointer(builder, loc, result, pointer);
 }
 
