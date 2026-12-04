@@ -219,17 +219,17 @@ define i64 @select_add_i16_i64(ptr %p, i64 %b) {
 ; X86-NEXT:    .cfi_offset %edi, -12
 ; X86-NEXT:    .cfi_offset %ebx, -8
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    movswl (%eax), %esi
-; X86-NEXT:    movl %esi, %ecx
-; X86-NEXT:    sarl $31, %ecx
+; X86-NEXT:    movswl (%eax), %ecx
+; X86-NEXT:    movl %ecx, %esi
+; X86-NEXT:    sarl $31, %esi
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    addl %esi, %eax
+; X86-NEXT:    addl %ecx, %eax
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
-; X86-NEXT:    adcl %ecx, %edx
+; X86-NEXT:    adcl %esi, %edx
 ; X86-NEXT:    xorl %edi, %edi
 ; X86-NEXT:    movl $1000, %ebx # imm = 0x3E8
-; X86-NEXT:    cmpl %esi, %ebx
-; X86-NEXT:    sbbl %ecx, %edi
+; X86-NEXT:    cmpl %ecx, %ebx
+; X86-NEXT:    sbbl %esi, %edi
 ; X86-NEXT:    jl .LBB4_2
 ; X86-NEXT:  # %bb.1:
 ; X86-NEXT:    movl $0, %edx
