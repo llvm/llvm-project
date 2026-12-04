@@ -1571,6 +1571,21 @@ TEST(IntegerPolyhedronTest, gistKeepsConstraintNotImpliedByContext) {
              1);
 }
 
+TEST(IntegerPolyhedronTest, gistDropsShiftedCopyOfContextConstraint) {
+  // x >= 0 is a relaxed (shifted) copy of the context constraint x >= 5.
+  expectGist(parseIntegerPolyhedron("(x) : (x >= 0)"),
+             parseIntegerPolyhedron("(x) : (x - 5 >= 0)"), universe(1), 0);
+}
+
+TEST(IntegerPolyhedronTest, gistKeepsTighterShiftedConstraint) {
+  expectGist("(x) : (x - 5 >= 0)", "(x) : (x >= 0)", "(x) : (x - 5 >= 0)", 1);
+}
+
+TEST(IntegerPolyhedronTest, gistDropsShiftedCopyWithMultipleVars) {
+  expectGist("(x, y) : (x - 2*y - 1 >= 0, -x + 2*y + 10 >= 0)",
+             "(x, y) : (x - 2*y - 4 >= 0)", "(x, y) : (-x + 2*y + 10 >= 0)", 1);
+}
+
 TEST(IntegerPolyhedronTest, gistDropsConstraintImpliedRationally) {
   // 2x >= 1 implies x >= 0 (even rationally, x >= 1/2 > 0).
   expectGist("(x) : (x >= 0, -x + 3 >= 0)", "(x) : (2*x - 1 >= 0)",
@@ -1592,6 +1607,25 @@ TEST(IntegerPolyhedronTest, gistEqualityNotImpliedIsKept) {
   expectGist("(a, b, c) : (a - b == 0, a - 10 >= 0)",
              "(a, b, c) : (c - a >= 0, b - c >= 0, c - 2 >= 0)",
              "(a, b, c) : (a - b == 0, a - 10 >= 0)", 2);
+}
+
+TEST(IntegerPolyhedronTest, gistPromotesImplicitEquality) {
+  // From the ISL test suite. Implicit equality: i >= 0 together with the
+  // context i <= 0 gives i = 0.
+  IntegerPolyhedron gist =
+      expectGist("(i, j) : (i >= 0, i + j >= 0)", "(i, j) : (-i >= 0)",
+                 "(i, j) : (i == 0, j >= 0)", 2);
+  EXPECT_EQ(gist.getNumEqualities(), 1u);
+  EXPECT_EQ(gist.getNumInequalities(), 1u);
+}
+
+TEST(IntegerPolyhedronTest, gistPromotedEqualityEliminatesLastVariable) {
+  // After promoting x - y >= 0 to an equality, the last variable (y) is
+  // eliminated from the remaining constraints in favor of the first (x).
+  IntegerPolyhedron gist =
+      expectGist("(x, y) : (x - y >= 0, x + y >= 0)", "(x, y) : (-x + y >= 0)",
+                 "(x, y) : (x - y == 0, x >= 0)", 2);
+  EXPECT_THAT(gist.getInequality(0), ElementsAre(1, 0, 0));
 }
 
 TEST(IntegerPolyhedronTest, gistEmptyIntersectionYieldsEmpty) {
@@ -1934,6 +1968,16 @@ TEST(IntegerPolyhedronTest, gistStrideInFinerStrideUnchanged) {
   expectGist("(x) : (x - 3200*(x floordiv 3200) == 0)",
              "(x) : (x - 10*(x floordiv 10) == 0)",
              "(x) : (x - 3200*(x floordiv 3200) == 0)");
+}
+
+TEST(IntegerPolyhedronTest, gistImplicitEqualityGcdTighteningYieldsEmpty) {
+  // 3*x - y >= 0 together with context -3*x + y >= 0 becomes the implicit
+  // equality 3*x == y. Eliminating y turns 1 <= y <= 2 into 3*x >= 1 and
+  // 3*x <= 2, which GCD-tighten to x >= 1 and x <= 0 (rationally empty after
+  // rebuilding the Simplex).
+  expectGist(parseIntegerPolyhedron(
+                 "(x, y) : (3*x - y >= 0, y - 1 >= 0, -y + 2 >= 0)"),
+             parseIntegerPolyhedron("(x, y) : (-3*x + y >= 0)"), empty(2));
 }
 
 TEST(IntegerPolyhedronTest,
