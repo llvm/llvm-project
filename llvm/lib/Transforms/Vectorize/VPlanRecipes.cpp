@@ -4566,6 +4566,11 @@ void VPPredInstPHIRecipe::execute(VPTransformState &State) {
   llvm_unreachable("recipe must be removed when dissolving replicate region");
 }
 
+bool VPPredInstPHIRecipe::usesScalars(const VPValue *Op) const {
+  assert(is_contained(operands(), Op) && "Op must be an operand of the recipe");
+  return vputils::onlyScalarValuesUsed(this);
+}
+
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
 void VPPredInstPHIRecipe::printRecipe(raw_ostream &O, const Twine &Indent,
                                       VPSlotTracker &SlotTracker) const {
