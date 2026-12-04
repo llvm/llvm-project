@@ -14,6 +14,7 @@
 #ifndef LLVM_LIB_TARGET_AMDGPU_AMDGPUSUBTARGET_H
 #define LLVM_LIB_TARGET_AMDGPU_AMDGPUSUBTARGET_H
 
+#include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/IR/CallingConv.h"
 #include "llvm/Support/Alignment.h"
@@ -42,6 +43,8 @@ enum class AntiHintRule {
 enum class CarriedLatency { Off, Fence, All };
 
 enum class LDSLoweringKind { module, table, kernel, hybrid };
+
+class ClusterDimsAttr;
 } // namespace AMDGPU
 } // namespace llvm
 
@@ -51,6 +54,7 @@ enum class LDSLoweringKind { module, table, kernel, hybrid };
 namespace llvm {
 
 enum AMDGPUDwarfFlavour : unsigned;
+class CallInst;
 class Function;
 class Instruction;
 class MachineFunction;
@@ -334,6 +338,13 @@ public:
 
   /// Creates value range metadata on an workitemid.* intrinsic call or load.
   bool makeLIDRangeMetadata(Instruction *I) const;
+
+  /// Annotate a workgroup ID, cluster ID, or workgroup-in-cluster ID call
+  /// with a return range derived from launch bounds. Returns true if the
+  /// call's return range changed.
+  static bool annotateGridIDRange(CallInst &CI,
+                                  ArrayRef<unsigned> MaxNumWorkgroups,
+                                  const AMDGPU::ClusterDimsAttr &ClusterDims);
 
   /// \returns Number of bytes of arguments that are passed to a shader or
   /// kernel in addition to the explicit ones declared for the function.
