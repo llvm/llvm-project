@@ -254,3 +254,119 @@ latch:
 exit:
   ret void
 }
+
+define void @exit_cmp_jv_umin_iv_jv_uge_swapped(i64 %n) {
+; CHECK-LABEL: 'exit_cmp_jv_umin_iv_jv_uge_swapped'
+; CHECK-NEXT:  Determining loop execution counts for: @exit_cmp_jv_umin_iv_jv_uge_swapped
+; CHECK-NEXT:  Loop %loop: backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %loop: Trip multiple is 1
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %latch ]
+  %j = phi i64 [ %n, %entry ], [ %j.next, %latch ]
+  %iv.next = add nuw i64 %iv, 1
+  %j.next = add nuw i64 %j, 2
+  %m = call i64 @llvm.umin.i64(i64 %iv.next, i64 %j.next)
+  %c = icmp uge i64 %j.next, %m
+  br i1 %c, label %exit, label %latch
+
+latch:
+  br label %loop
+
+exit:
+  ret void
+}
+
+define void @exit_cmp_umin_three_operands_n_ule(i64 %n, i64 %a0) {
+; CHECK-LABEL: 'exit_cmp_umin_three_operands_n_ule'
+; CHECK-NEXT:  Determining loop execution counts for: @exit_cmp_umin_three_operands_n_ule
+; CHECK-NEXT:  Loop %loop: backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %loop: Trip multiple is 1
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %latch ]
+  %iv.next = add nuw i64 %iv, 1
+  %m0 = call i64 @llvm.umin.i64(i64 %iv.next, i64 %a0)
+  %m = call i64 @llvm.umin.i64(i64 %m0, i64 %n)
+  %c = icmp ule i64 %m, %n
+  br i1 %c, label %exit, label %latch
+
+latch:
+  br label %loop
+
+exit:
+  ret void
+}
+
+define void @exit_cmp_umin_eight_operands_n_ule(i64 %n, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5) {
+; CHECK-LABEL: 'exit_cmp_umin_eight_operands_n_ule'
+; CHECK-NEXT:  Determining loop execution counts for: @exit_cmp_umin_eight_operands_n_ule
+; CHECK-NEXT:  Loop %loop: backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %loop: Trip multiple is 1
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %latch ]
+  %iv.next = add nuw i64 %iv, 1
+  %m0 = call i64 @llvm.umin.i64(i64 %iv.next, i64 %a0)
+  %m1 = call i64 @llvm.umin.i64(i64 %m0, i64 %a1)
+  %m2 = call i64 @llvm.umin.i64(i64 %m1, i64 %a2)
+  %m3 = call i64 @llvm.umin.i64(i64 %m2, i64 %a3)
+  %m4 = call i64 @llvm.umin.i64(i64 %m3, i64 %a4)
+  %m5 = call i64 @llvm.umin.i64(i64 %m4, i64 %a5)
+  %m = call i64 @llvm.umin.i64(i64 %m5, i64 %n)
+  %c = icmp ule i64 %m, %n
+  br i1 %c, label %exit, label %latch
+
+latch:
+  br label %loop
+
+exit:
+  ret void
+}
+
+define void @exit_cmp_umin_nine_operands_n_ule(i64 %n, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6) {
+; CHECK-LABEL: 'exit_cmp_umin_nine_operands_n_ule'
+; CHECK-NEXT:  Determining loop execution counts for: @exit_cmp_umin_nine_operands_n_ule
+; CHECK-NEXT:  Loop %loop: backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %loop: Trip multiple is 1
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %latch ]
+  %iv.next = add nuw i64 %iv, 1
+  %m0 = call i64 @llvm.umin.i64(i64 %iv.next, i64 %a0)
+  %m1 = call i64 @llvm.umin.i64(i64 %m0, i64 %a1)
+  %m2 = call i64 @llvm.umin.i64(i64 %m1, i64 %a2)
+  %m3 = call i64 @llvm.umin.i64(i64 %m2, i64 %a3)
+  %m4 = call i64 @llvm.umin.i64(i64 %m3, i64 %a4)
+  %m5 = call i64 @llvm.umin.i64(i64 %m4, i64 %a5)
+  %m6 = call i64 @llvm.umin.i64(i64 %m5, i64 %a6)
+  %m = call i64 @llvm.umin.i64(i64 %m6, i64 %n)
+  %c = icmp ule i64 %m, %n
+  br i1 %c, label %exit, label %latch
+
+latch:
+  br label %loop
+
+exit:
+  ret void
+}
