@@ -358,15 +358,16 @@ TEST(UseEqualsDefaultCheckTest, PreservesCommentsAroundColon) {
                 "  int Field;\n"
                 "};"));
 
-  EXPECT_EQ("struct Foo {\n"
-            "  Foo(const Foo &Other) /* trailing */ = default;\n"
-            "  int Field;\n"
-            "};",
-            runCheckOnCode<modernize::UseEqualsDefaultCheck>(
-                "struct Foo {\n"
-                "  Foo(const Foo &Other) : Field(Other.Field) /* trailing */ {}\n"
-                "  int Field;\n"
-                "};"));
+  EXPECT_EQ(
+      "struct Foo {\n"
+      "  Foo(const Foo &Other) /* trailing */ = default;\n"
+      "  int Field;\n"
+      "};",
+      runCheckOnCode<modernize::UseEqualsDefaultCheck>(
+          "struct Foo {\n"
+          "  Foo(const Foo &Other) : Field(Other.Field) /* trailing */ {}\n"
+          "  int Field;\n"
+          "};"));
 }
 
 TEST(UseEqualsDefaultCheckTest, HandlesQualifiedBaseAndMacroInitializers) {
@@ -381,24 +382,22 @@ TEST(UseEqualsDefaultCheckTest, HandlesQualifiedBaseAndMacroInitializers) {
                 "};"));
 
   // Do not scan past a macro-expanded ':' into an earlier ':' token.
-  const std::string MacroColon =
-      "#define COLON :\n"
-      "struct Base { Base(); };\n"
-      "struct Derived : Base {\n"
-      "  Derived() COLON Base() {}\n"
-      "};";
+  const std::string MacroColon = "#define COLON :\n"
+                                 "struct Base { Base(); };\n"
+                                 "struct Derived : Base {\n"
+                                 "  Derived() COLON Base() {}\n"
+                                 "};";
   std::vector<ClangTidyError> Errors;
   EXPECT_EQ(MacroColon, runCheckOnCode<modernize::UseEqualsDefaultCheck>(
                             MacroColon, &Errors));
   EXPECT_EQ(Errors.size(), 1u);
 
   // Do not emit a partial fix when the initializer end is inside a macro.
-  const std::string MacroInit =
-      "#define BASE_INIT Base()\n"
-      "struct Base { Base(); };\n"
-      "struct Derived : Base {\n"
-      "  Derived() : BASE_INIT {}\n"
-      "};";
+  const std::string MacroInit = "#define BASE_INIT Base()\n"
+                                "struct Base { Base(); };\n"
+                                "struct Derived : Base {\n"
+                                "  Derived() : BASE_INIT {}\n"
+                                "};";
   Errors.clear();
   EXPECT_EQ(MacroInit, runCheckOnCode<modernize::UseEqualsDefaultCheck>(
                            MacroInit, &Errors));
