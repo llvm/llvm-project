@@ -3010,7 +3010,27 @@ bool MemoryDepChecker::areAccessesCompletelyBeforeOrAfter(const SCEV *Src,
 
   auto SinkEnd = SE.applyLoopGuards(SinkEnd_, LoopGuards);
   auto SrcStart = SE.applyLoopGuards(SrcStart_, LoopGuards);
-  return SE.isKnownPredicate(CmpInst::ICMP_ULE, SinkEnd, SrcStart);
+  if (SE.isKnownPredicate(CmpInst::ICMP_ULE, SinkEnd, SrcStart))
+    return true;
+
+  // getStartAndEndForAccess saturates bounds it cannot compute to null or
+  // all-ones addresses, which are not true extents, so we bail out on them by
+  // checking for ConstantPointerNull or ConstantExpr. For other cases, the
+  // ranges don't overlap if the gap between them is non-negative.
+  auto AreDisjointEnvelopes = [&](const SCEV *End, const SCEV *Start) {
+    const auto *EndU = dyn_cast<SCEVUnknown>(End);
+    const auto *StartU = dyn_cast<SCEVUnknown>(Start);
+    if ((EndU && isa<ConstantPointerNull, ConstantExpr>(EndU->getValue())) ||
+        (StartU && isa<ConstantPointerNull, ConstantExpr>(StartU->getValue())))
+      return false;
+    const SCEV *Gap = SE.getMinusSCEV(Start, End);
+    if (isa<SCEVCouldNotCompute>(Gap))
+      return false;
+    return SE.isKnownNonNegative(SE.applyLoopGuards(Gap, LoopGuards));
+  };
+
+  return AreDisjointEnvelopes(SrcEnd_, SinkStart_) ||
+         AreDisjointEnvelopes(SinkEnd_, SrcStart_);
 }
 
 std::variant<MemoryDepChecker::Dependence::DepType,
