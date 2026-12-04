@@ -14,6 +14,12 @@
         ! V9: :[[#@LINE+1]]:16: error: unknown membar tag
         membar #BadTag
 
+        ! The LEON5 STBAR write-combining hint is not a MEMBAR tag.
+        ! V8: :[[#@LINE+3]]:9: error: instruction requires a CPU feature not currently enabled
+        ! V9: :[[#@LINE+2]]:16: error: unknown membar tag
+        ! LEON5: :[[#@LINE+1]]:9: error: instruction requires a CPU feature not currently enabled
+        membar #WriteCombine
+
         ! V8: :[[#@LINE+2]]:9: error: instruction requires a CPU feature not currently enabled
         ! V9: :[[#@LINE+1]]:16: error: invalid membar mask number
         membar -127
