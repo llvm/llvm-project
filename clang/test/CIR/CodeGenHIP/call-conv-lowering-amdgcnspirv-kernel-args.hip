@@ -59,3 +59,20 @@ __global__ void kern_pair(pair_t p) {}
 
 // CIR: cir.func {{.*}}@_Z9kern_pair6pair_t(%{{.*}}: !cir.ptr<!rec_pair_t, target_address_space(2)> {llvm.align = 4 : i64, llvm.byref = !rec_pair_t, llvm.noundef}{{.*}}cc(spir_kernel)
 // LLVM: define {{.*}}spir_kernel void @_Z9kern_pair6pair_t(ptr addrspace(2) noundef byref(%struct.pair_t) align 4 %{{.*}})
+
+// The callee of an indirect call keeps its address space.
+__device__ void dev_icall(void (*fp)(pair_t), pair_t p) { fp(p); }
+
+// CIR: cir.func {{.*}}@_Z9dev_icallPFv6pair_tES_(
+// CIR: cir.cast bitcast %{{.*}} : !cir.ptr<!cir.func<(!rec_pair_t)>, target_address_space(4)> -> !cir.ptr<!cir.func<(!cir.array<!u32i x 2>)>, target_address_space(4)>
+// LLVM: define {{.*}}spir_func void @_Z9dev_icallPFv6pair_tES_(
+// LLVM: call spir_func addrspace(4) void %{{.*}}([2 x i32] %{{.*}})
+
+typedef struct { int a[20]; } big_t;
+
+__device__ big_t dev_icall_sret(big_t (*fp)(pair_t), pair_t p) { return fp(p); }
+
+// CIR: cir.func {{.*}}@_Z14dev_icall_sretPF5big_t6pair_tES0_(
+// CIR: cir.cast bitcast %{{.*}} : !cir.ptr<!cir.func<(!rec_pair_t) -> !rec_big_t>, target_address_space(4)> -> !cir.ptr<!cir.func<(!cir.ptr<!rec_big_t>, !cir.array<!u32i x 2>)>, target_address_space(4)>
+// LLVM: define {{.*}}spir_func void @_Z14dev_icall_sretPF5big_t6pair_tES0_(
+// LLVM: call spir_func addrspace(4) void %{{.*}}(ptr {{.*}}sret(%struct.big_t) align 4 %{{.*}}, [2 x i32] %{{.*}})

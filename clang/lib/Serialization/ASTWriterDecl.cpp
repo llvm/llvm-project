@@ -3171,5 +3171,7 @@ void ASTRecordWriter::AddFunctionDefinition(const FunctionDecl *FD) {
     if (CD->getNumCtorInitializers())
       AddCXXCtorInitializers(llvm::ArrayRef(CD->init_begin(), CD->init_end()));
   }
+  if (const auto *DD = dyn_cast<CXXDestructorDecl>(FD))
+    Writer->preserveSubobjectDestructors(DD);
   AddStmt(FD->getBody());
 }

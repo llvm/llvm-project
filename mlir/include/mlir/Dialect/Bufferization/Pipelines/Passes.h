@@ -29,11 +29,18 @@ struct BufferDeallocationPipelineOptions
           "ownership of returned memrefs to callers. This can avoid spurious "
           "buffer clones in the callee."),
       llvm::cl::init(false)};
+  PassOptions::Option<std::string> allocationOp{
+      *this, "allocation-op",
+      llvm::cl::desc("The allocation operation whose buffers are deallocated "
+                     "and whose `AllocationOpInterface::buildDealloc` builds "
+                     "each deallocation."),
+      llvm::cl::init("memref.alloc")};
 
   /// Implicit conversion to `DeallocationOptions`.
   operator DeallocationOptions() const {
     DeallocationOptions options;
     options.privateFuncDynamicOwnership = privateFunctionDynamicOwnership;
+    options.allocationOp = allocationOp;
     return options;
   }
 };

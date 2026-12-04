@@ -1297,6 +1297,12 @@ def Offset1 : NamedIntOperand<"offset1">;
 
 def gds : NamedBitOperand<"gds", "GDS">;
 
+// The lds modifier of LDS DMA loads and stores, and of the loads that have
+// LDS DMA variants, where it can only be zero.
+def lds : NamedBitOperand<"lds", "LDS">;
+def LDS0 : ValuePredicatedOperand<lds, "!Op.getImm()", 1>;
+def LDS1 : ValuePredicatedOperand<lds, "Op.getImm()">;
+
 def omod : CustomOperand<1, "OModSI">;
 def omod0 : DefaultOperand<omod, 0>;
 
@@ -1327,6 +1333,7 @@ def LWE : NamedBitOperand<"lwe">;
 def exp_compr : NamedBitOperand<"compr", "ExpCompr">;
 def exp_vm : NamedBitOperand<"vm", "ExpVM">;
 def exp_done : NamedBitOperand<"done", "Done">;
+def exp_row_en : NamedBitOperand<"row_en", "RowEn">;
 
 // The MTBUF format modifier, as in "s[0:3], s1 format:[BUF_FMT_32_FLOAT]".
 def format : CustomOperand<1, "Format", i8> {

@@ -45,22 +45,25 @@ class LinuxFile : public File {
 
 protected:
   // For subclasses which need to do extra cleanup when the file is closed.
-  constexpr LinuxFile(int file_descriptor, uint8_t *buffer, size_t buffer_size,
-                      int buffer_mode, bool owned, FileMode mode,
-                      CloseFunc *close_func)
+  LIBC_INLINE constexpr LinuxFile(int file_descriptor, uint8_t *buffer,
+                                  size_t buffer_size, int buffer_mode,
+                                  bool owned, FileMode mode,
+                                  CloseFunc *close_func, bool owned_file = true)
       : File(&linux_file_write, &linux_file_read, &linux_file_seek, close_func,
-             buffer, buffer_size, buffer_mode, owned, mode),
+             buffer, buffer_size, buffer_mode, owned, mode, owned_file),
         fd(file_descriptor) {}
 
-  // Closes the underlying file descriptor. Returns 0 on success, or an error
-  // code. This does not free the file object.
+  // Closes the underlying file descriptor and resets |fd| to -1. Returns 0 on
+  // success, or an error code. This does not free the file object.
   int close_fd();
 
 public:
-  constexpr LinuxFile(int file_descriptor, uint8_t *buffer, size_t buffer_size,
-                      int buffer_mode, bool owned, FileMode mode)
+  LIBC_INLINE constexpr LinuxFile(int file_descriptor, uint8_t *buffer,
+                                  size_t buffer_size, int buffer_mode,
+                                  bool owned, FileMode mode,
+                                  bool owned_file = true)
       : LinuxFile(file_descriptor, buffer, buffer_size, buffer_mode, owned,
-                  mode, &linux_file_close) {}
+                  mode, &linux_file_close, owned_file) {}
 
   // Allocates a FileT owning a new default-size buffer. FileT must be
   // LinuxFile or a subclass with LinuxFile's constructor signature.
