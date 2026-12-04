@@ -96,6 +96,11 @@ struct DeallocationOptions {
   // pass the ownership of MemRef values instead of adhering to the function
   // boundary ABI.
   bool privateFuncDynamicOwnership = false;
+
+  // The name of the allocation operation whose results are owned. The result
+  // of any other operation that allocates is not owned and thus not
+  // deallocated; a buffer returned by a call is owned whatever allocated it.
+  std::string allocationOp = "memref.alloc";
 };
 
 /// This class collects all the state that we need to perform the buffer

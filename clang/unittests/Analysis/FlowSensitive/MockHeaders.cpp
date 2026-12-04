@@ -824,6 +824,12 @@ static constexpr char StdExpectedHeader[] = R"(
 #ifndef STD_EXPECTED_H
 #define STD_EXPECTED_H
 
+// For `std::in_place_t` and `std::in_place`.
+#include "std_type_traits.h"
+
+// Uses C++20 features, but is also included by the `tl` tests in C++17 mode.
+#if __cplusplus >= 202002L
+
 namespace std {
 
 template <class E> class unexpected {
@@ -847,6 +853,39 @@ struct unexpect_t {
 
 inline constexpr unexpect_t unexpect{};
 
+template <class T, class E> class expected;
+
+template <class> constexpr bool __is_expected = false;
+template <class T, class E>
+constexpr bool __is_expected<expected<T, E>> = true;
+
+template <class> constexpr bool __is_unexpected = false;
+template <class E> constexpr bool __is_unexpected<unexpected<E>> = true;
+
+// `__remove_cvref` is a clang builtin, so the helper has a different name.
+// clang-format off
+template <class T> struct __remove_cvref_impl              { using type = T; };
+template <class T> struct __remove_cvref_impl<const T>     { using type = T; };
+template <class T> struct __remove_cvref_impl<T &>         { using type = T; };
+template <class T> struct __remove_cvref_impl<const T &>   { using type = T; };
+template <class T> struct __remove_cvref_impl<T &&>        { using type = T; };
+template <class T> struct __remove_cvref_impl<const T &&>  { using type = T; };
+// clang-format on
+
+template <class T>
+using __remove_cvref_t = typename __remove_cvref_impl<T>::type;
+
+// Whether `T` can be constructed from `expected<U, G>`, in which case the
+// converting constructors from `expected<U, G>` are disabled. As in the
+// standard, `bool` is an exception.
+template <class T, class U, class G>
+constexpr bool __cons_from_expected =
+    !__is_same(__remove_cvref_t<T>, bool) &&
+    (__is_constructible(T, expected<U, G> &) ||
+     __is_constructible(T, expected<U, G>) ||
+     __is_constructible(T, const expected<U, G> &) ||
+     __is_constructible(T, const expected<U, G>));
+
 template <class T, class E> class expected {
 public:
   using value_type = T;
@@ -857,16 +896,45 @@ public:
   expected(const expected &);
   expected(expected &&) noexcept;
 
-  template <class U = T> expected(U &&v);
+  template <class U, class G>
+    requires(__is_constructible(T, const U &) &&
+             __is_constructible(E, const G &) &&
+             !__cons_from_expected<T, U, G>)
+  expected(const expected<U, G> &x);
+  template <class U, class G>
+    requires(__is_constructible(T, U) && __is_constructible(E, G) &&
+             !__cons_from_expected<T, U, G>)
+  expected(expected<U, G> &&x);
+
+  template <class U = T>
+    requires(!__is_same(__remove_cvref_t<U>, expected) &&
+             !__is_same(__remove_cvref_t<U>, in_place_t) &&
+             !__is_same(__remove_cvref_t<U>, unexpect_t) &&
+             !__is_unexpected<__remove_cvref_t<U>> &&
+             __is_constructible(T, U) &&
+             (!__is_same(__remove_cvref_t<T>, bool) ||
+              !__is_expected<__remove_cvref_t<U>>))
+  expected(U &&v);
 
   template <class G> expected(const unexpected<G> &e);
   template <class G> expected(unexpected<G> &&e);
+
+  template <class... Args> explicit expected(in_place_t, Args &&...args);
 
   template <class... Args>
   explicit expected(unexpect_t, Args &&...args);
 
   expected &operator=(const expected &);
   expected &operator=(expected &&) noexcept;
+
+  template <class U = T>
+    requires(!__is_same(__remove_cvref_t<U>, expected) &&
+             !__is_unexpected<__remove_cvref_t<U>> &&
+             __is_constructible(T, U) && __is_assignable(T &, U))
+  expected &operator=(U &&v);
+
+  template <class G> expected &operator=(const unexpected<G> &e);
+  template <class G> expected &operator=(unexpected<G> &&e);
 
   const T *operator->() const noexcept;
   T *operator->() noexcept;
@@ -898,6 +966,18 @@ public:
   template <class... Args> T &emplace(Args &&...args) noexcept;
 
   void swap(expected &rhs) noexcept;
+
+  // The comparisons rely on C++20 rewritten candidates for `!=` and for
+  // reversed operands.
+  template <class T2, class E2>
+  friend bool operator==(const expected &x, const expected<T2, E2> &y);
+
+  template <class T2>
+    requires(!__is_expected<T2>)
+  friend bool operator==(const expected &x, const T2 &v);
+
+  template <class E2>
+  friend bool operator==(const expected &x, const unexpected<E2> &e);
 };
 
 template <class E> class expected<void, E> {
@@ -910,14 +990,22 @@ public:
   expected(const expected &);
   expected(expected &&) noexcept;
 
+  template <class U, class G> expected(const expected<U, G> &x);
+  template <class U, class G> expected(expected<U, G> &&x);
+
   template <class G> expected(const unexpected<G> &e);
   template <class G> expected(unexpected<G> &&e);
+
+  explicit expected(in_place_t) noexcept;
 
   template <class... Args>
   explicit expected(unexpect_t, Args &&...args);
 
   expected &operator=(const expected &);
   expected &operator=(expected &&) noexcept;
+
+  template <class G> expected &operator=(const unexpected<G> &e);
+  template <class G> expected &operator=(unexpected<G> &&e);
 
   explicit operator bool() const noexcept;
   bool has_value() const noexcept;
@@ -938,9 +1026,17 @@ public:
   void emplace() noexcept;
 
   void swap(expected &rhs) noexcept;
+
+  template <class T2, class E2>
+  friend bool operator==(const expected &x, const expected<T2, E2> &y);
+
+  template <class E2>
+  friend bool operator==(const expected &x, const unexpected<E2> &e);
 };
 
 } // namespace std
+
+#endif // __cplusplus >= 202002L
 
 #endif // STD_EXPECTED_H
 )";
@@ -951,7 +1047,9 @@ static constexpr char TlExpectedHeader[] = R"(
 
 // Mock of `tl::expected` from https://github.com/TartanLlama/expected.
 //
-// Unlike `std::expected`, it has no `void` specialization.
+// Unlike `std::expected`, it has no `void` specialization and its comparison
+// operators are free functions that are declared for both operand orders,
+// including `operator!=`.
 
 #include "std_type_traits.h"
 
@@ -991,6 +1089,15 @@ namespace detail {
 template <class> constexpr bool is_unexpected = false;
 template <class E> constexpr bool is_unexpected<unexpected<E>> = true;
 
+// Whether `T` can be constructed from `expected<U, G>`, in which case the
+// converting constructors from `expected<U, G>` are disabled.
+template <class T, class U, class G>
+constexpr bool is_constructible_from_expected =
+    __is_constructible(T, expected<U, G> &) ||
+    __is_constructible(T, expected<U, G> &&) ||
+    __is_constructible(T, const expected<U, G> &) ||
+    __is_constructible(T, const expected<U, G> &&);
+
 } // namespace detail
 
 template <class T, class E> class expected {
@@ -1013,12 +1120,15 @@ public:
   template <class... Args> explicit expected(unexpect_t, Args &&...args);
 
   template <class U, class G,
-            std::enable_if_t<__is_constructible(T, const U &) &&
-                             __is_constructible(E, const G &)> * = nullptr>
+            std::enable_if_t<
+                __is_constructible(T, const U &) &&
+                __is_constructible(E, const G &) &&
+                !detail::is_constructible_from_expected<T, U, G>> * = nullptr>
   expected(const expected<U, G> &rhs);
   template <class U, class G,
-            std::enable_if_t<__is_constructible(T, U &&) &&
-                             __is_constructible(E, G &&)> * = nullptr>
+            std::enable_if_t<
+                __is_constructible(T, U &&) && __is_constructible(E, G &&) &&
+                !detail::is_constructible_from_expected<T, U, G>> * = nullptr>
   expected(expected<U, G> &&rhs);
 
   template <
@@ -1080,6 +1190,33 @@ public:
   template <class U> T value_or(U &&v) const &;
   template <class U> T value_or(U &&v) &&;
 };
+
+template <class T, class E, class U, class F>
+bool operator==(const expected<T, E> &lhs, const expected<U, F> &rhs);
+template <class T, class E, class U, class F>
+bool operator!=(const expected<T, E> &lhs, const expected<U, F> &rhs);
+template <class E, class F>
+bool operator==(const expected<void, E> &lhs, const expected<void, F> &rhs);
+template <class E, class F>
+bool operator!=(const expected<void, E> &lhs, const expected<void, F> &rhs);
+
+template <class T, class E, class U>
+bool operator==(const expected<T, E> &x, const U &v);
+template <class T, class E, class U>
+bool operator==(const U &v, const expected<T, E> &x);
+template <class T, class E, class U>
+bool operator!=(const expected<T, E> &x, const U &v);
+template <class T, class E, class U>
+bool operator!=(const U &v, const expected<T, E> &x);
+
+template <class T, class E>
+bool operator==(const expected<T, E> &x, const unexpected<E> &e);
+template <class T, class E>
+bool operator==(const unexpected<E> &e, const expected<T, E> &x);
+template <class T, class E>
+bool operator!=(const expected<T, E> &x, const unexpected<E> &e);
+template <class T, class E>
+bool operator!=(const unexpected<E> &e, const expected<T, E> &x);
 
 template <class T, class E>
 void swap(expected<T, E> &lhs, expected<T, E> &rhs);

@@ -120,6 +120,9 @@ struct FoldableDef {
       if (!ImmToFold)
         return false;
 
+      if (!TII.isImmEquivalentToReg(MI, OpIdx, *ImmToFold))
+        return false;
+
       // TODO: Should verify the subregister index is supported by the class
       // TODO: Avoid the temporary MachineOperand
       MachineOperand TmpOp = MachineOperand::CreateImm(*ImmToFold);
@@ -213,9 +216,17 @@ public:
   bool canUseImmWithOpSel(const MachineInstr *MI, unsigned UseOpNo,
                           int64_t ImmVal) const;
 
-  /// Try to fold immediate \p ImmVal into \p MI's operand at index \p UseOpNo.
-  bool tryFoldImmWithOpSel(MachineInstr *MI, unsigned UseOpNo,
-                           int64_t ImmVal) const;
+  /// Fold inline constant \p NewImm into \p OpNo so that it reads \p Value.
+  bool tryFoldInlineWithOpSel(MachineInstr &MI, unsigned OpNo, unsigned ModIdx,
+                              int64_t NewImm, int64_t Value) const;
+
+  /// Try to shuffle the halves of \p Imm around and leverage op_sel to fold it
+  /// into \p OpNo as an inline constant.
+  bool tryFoldShuffledHalves(MachineInstr &MI, unsigned OpNo, unsigned ModIdx,
+                             int64_t Imm) const;
+
+  /// Try to fold immediate \p ImmVal into \p MI's operand at index \p OpNo.
+  bool tryFoldImmWithOpSel(MachineInstr *MI, int OpNo, int64_t ImmVal) const;
 
   bool tryAddToFoldList(SmallVectorImpl<FoldCandidate> &FoldList,
                         MachineInstr *MI, unsigned OpNo,
@@ -258,6 +269,7 @@ public:
   bool tryFoldCndMask(MachineInstr &MI) const;
   bool tryFoldRedundantAND(MachineInstr &ChildMI) const;
   bool tryFoldAndExec(MachineInstr &MI) const;
+  bool tryFoldAndCSelectExec(MachineInstr &MI) const;
   bool foldInstOperand(MachineInstr &MI, const FoldableDef &OpToFold) const;
 
   bool foldCopyToAGPRRegSequence(MachineInstr *CopyMI) const;
@@ -470,16 +482,26 @@ bool SIFoldOperandsImpl::foldCopyToVGPROfScalarAddOfFrameIndex(
 bool SIFoldOperandsImpl::canUseImmWithOpSel(const MachineInstr *MI,
                                             unsigned UseOpNo,
                                             int64_t ImmVal) const {
-  if (!SIInstrFlags::isPacked(*MI) || SIInstrFlags::isMAI(*MI) ||
-      SIInstrFlags::isWMMA(*MI) || SIInstrFlags::isSWMMAC(*MI) ||
+  if (SIInstrFlags::isMAI(*MI) || SIInstrFlags::isWMMA(*MI) ||
+      SIInstrFlags::isSWMMAC(*MI) ||
       (ST->hasDOTOpSelHazard() && SIInstrFlags::isDOT(*MI)))
     return false;
 
-  const MachineOperand &Old = MI->getOperand(UseOpNo);
-  int OpNo = MI->getOperandNo(&Old);
+  if (!TII->getNumOpSelBits(*MI, UseOpNo))
+    return false;
 
   unsigned Opcode = MI->getOpcode();
-  uint8_t OpType = TII->get(Opcode).operands()[OpNo].OperandType;
+  uint8_t OpType = TII->get(Opcode).operands()[UseOpNo].OperandType;
+
+  if (OpType == AMDGPU::OPERAND_REG_IMM_BF16 ||
+      OpType == AMDGPU::OPERAND_REG_INLINE_C_BF16) {
+    int16_t Half = TII->getSrcOperandValue(*MI, UseOpNo, ImmVal);
+    return AMDGPU::isInlinableLiteralBF16(Half, ST->hasInv2PiInlineImm());
+  }
+
+  if (!SIInstrFlags::isPacked(*MI))
+    return false;
+
   switch (OpType) {
   default:
     return false;
@@ -501,24 +523,52 @@ bool SIFoldOperandsImpl::canUseImmWithOpSel(const MachineInstr *MI,
   return true;
 }
 
-bool SIFoldOperandsImpl::tryFoldImmWithOpSel(MachineInstr *MI, unsigned UseOpNo,
-                                             int64_t ImmVal) const {
-  MachineOperand &Old = MI->getOperand(UseOpNo);
-  unsigned Opcode = MI->getOpcode();
-  int OpNo = MI->getOperandNo(&Old);
-  uint8_t OpType = TII->get(Opcode).operands()[OpNo].OperandType;
+bool SIFoldOperandsImpl::tryFoldInlineWithOpSel(MachineInstr &MI, unsigned OpNo,
+                                                unsigned ModIdx, int64_t NewImm,
+                                                int64_t Value) const {
+  uint8_t OpType = MI.getDesc().operands()[OpNo].OperandType;
+  if (!TII->isInlineConstant(NewImm, OpType))
+    return false;
 
-  bool BF16FromUpperFP32 = ST->hasBF16InlineConstFromUpperFP32() &&
-                           (OpType == AMDGPU::OPERAND_REG_IMM_V2BF16 ||
-                            OpType == AMDGPU::OPERAND_REG_INLINE_C_V2BF16);
+  MachineOperand &Mod = MI.getOperand(ModIdx);
+  std::optional<unsigned> NewModVal =
+      TII->getImmOpSelForValue(MI, OpNo, NewImm, Value, Mod.getImm());
+  if (!NewModVal ||
+      !TII->isImmOperandLegalWithMods(MI, OpNo, NewImm, *NewModVal))
+    return false;
 
-  // If the literal can be inlined as-is, apply it and short-circuit the
-  // tests below. The main motivation for this is to avoid unintuitive
-  // uses of opsel.
-  if (!BF16FromUpperFP32 && AMDGPU::isInlinableLiteralV216(ImmVal, OpType)) {
-    Old.ChangeToImmediate(ImmVal);
+  Mod.setImm(*NewModVal);
+  MI.getOperand(OpNo).ChangeToImmediate(NewImm);
+  return true;
+}
+
+bool SIFoldOperandsImpl::tryFoldShuffledHalves(MachineInstr &MI, unsigned OpNo,
+                                               unsigned ModIdx,
+                                               int64_t Imm) const {
+  uint16_t Lo = static_cast<uint16_t>(Imm);
+  uint16_t Hi = static_cast<uint16_t>(Imm >> 16);
+  if (tryFoldInlineWithOpSel(MI, OpNo, ModIdx, Imm, Imm))
     return true;
+
+  if (Lo != Hi) {
+    int64_t Swapped = SignExtend64<32>((static_cast<uint32_t>(Lo) << 16) | Hi);
+    return tryFoldInlineWithOpSel(MI, OpNo, ModIdx, Swapped, Imm);
   }
+
+  if (tryFoldInlineWithOpSel(MI, OpNo, ModIdx, Lo, Imm))
+    return true;
+
+  if (static_cast<int16_t>(Lo) < 0 &&
+      tryFoldInlineWithOpSel(MI, OpNo, ModIdx, static_cast<int16_t>(Lo), Imm))
+    return true;
+
+  int64_t HiOnly = SignExtend64<32>(static_cast<uint32_t>(Lo) << 16);
+  return tryFoldInlineWithOpSel(MI, OpNo, ModIdx, HiOnly, Imm);
+}
+
+bool SIFoldOperandsImpl::tryFoldImmWithOpSel(MachineInstr *MI, int OpNo,
+                                             int64_t ImmVal) const {
+  unsigned Opcode = MI->getOpcode();
 
   // Refer to op_sel/op_sel_hi and check if we can change the immediate and
   // op_sel in a way that allows an inline constant.
@@ -536,99 +586,18 @@ bool SIFoldOperandsImpl::tryFoldImmWithOpSel(MachineInstr *MI, unsigned UseOpNo,
   }
   assert(ModName != AMDGPU::OpName::NUM_OPERAND_NAMES);
   int ModIdx = AMDGPU::getNamedOperandIdx(Opcode, ModName);
-  MachineOperand &Mod = MI->getOperand(ModIdx);
-  unsigned ModVal = Mod.getImm();
-
-  uint16_t ImmLo =
-      static_cast<uint16_t>(ImmVal >> (ModVal & SISrcMods::OP_SEL_0 ? 16 : 0));
-  uint16_t ImmHi =
-      static_cast<uint16_t>(ImmVal >> (ModVal & SISrcMods::OP_SEL_1 ? 16 : 0));
-  uint32_t Imm = (static_cast<uint32_t>(ImmHi) << 16) | ImmLo;
-  unsigned NewModVal = ModVal & ~(SISrcMods::OP_SEL_0 | SISrcMods::OP_SEL_1);
-
-  // Helper function that attempts to inline the given value with a newly
-  // chosen opsel pattern.
-  auto tryFoldToInline = [&](uint32_t Imm) -> bool {
-    uint16_t Lo = static_cast<uint16_t>(Imm);
-    uint16_t Hi = static_cast<uint16_t>(Imm >> 16);
-
-    if (BF16FromUpperFP32) {
-      // Only <C, 0>, <0, C> and <C, C> are foldable, for an inlinable C.
-      uint16_t C = Lo ? Lo : Hi;
-      bool IsBF16 = true;
-      if ((Lo && Hi && Lo != Hi) ||
-          !AMDGPU::isInlinableLiteralBF16(C, ST->hasInv2PiInlineImm(), &IsBF16))
-        return false;
-
-      // BF16 inline constants are materialized as fp32, so the 16-bit value
-      // sits in the high half; integer ones are sign-extended, so it sits in
-      // the low half. The two cases therefore need opposite opsel settings.
-      int64_t NewImm = IsBF16 ? C : SignExtend64<16>(C);
-      uint32_t Bits = IsBF16 ? static_cast<uint32_t>(C) << 16
-                             : static_cast<uint32_t>(NewImm);
-      uint16_t ReadLo = static_cast<uint16_t>(Bits);
-      uint16_t ReadHi = static_cast<uint16_t>(Bits >> 16);
-
-      // Each half has to read one of the two, so a half that wants the sign
-      // extension of a negative integer cannot be served.
-      if ((Lo != ReadLo && Lo != ReadHi) || (Hi != ReadLo && Hi != ReadHi))
-        return false;
-
-      // Set opsel for a half that reads the upper 16 bits of the constant.
-      if (Lo != ReadLo)
-        NewModVal |= SISrcMods::OP_SEL_0;
-      if (Hi == ReadHi)
-        NewModVal |= SISrcMods::OP_SEL_1;
-      Mod.setImm(NewModVal);
-      Old.ChangeToImmediate(NewImm);
-      return true;
-    }
-
-    if (AMDGPU::isInlinableLiteralV216(Imm, OpType)) {
-      Mod.setImm(NewModVal | SISrcMods::OP_SEL_1);
-      Old.ChangeToImmediate(Imm);
-      return true;
-    }
-
-    // Try to shuffle the halves around and leverage opsel to get an inline
-    // constant.
-    if (Lo == Hi) {
-      if (AMDGPU::isInlinableLiteralV216(Lo, OpType)) {
-        Mod.setImm(NewModVal);
-        Old.ChangeToImmediate(Lo);
-        return true;
-      }
-
-      if (static_cast<int16_t>(Lo) < 0) {
-        int32_t SExt = static_cast<int16_t>(Lo);
-        if (AMDGPU::isInlinableLiteralV216(SExt, OpType)) {
-          Mod.setImm(NewModVal);
-          Old.ChangeToImmediate(SExt);
-          return true;
-        }
-      }
-
-      // This check is only useful for integer instructions
-      if (OpType == AMDGPU::OPERAND_REG_IMM_V2INT16) {
-        if (AMDGPU::isInlinableLiteralV216(Lo << 16, OpType)) {
-          Mod.setImm(NewModVal | SISrcMods::OP_SEL_0 | SISrcMods::OP_SEL_1);
-          Old.ChangeToImmediate(static_cast<uint32_t>(Lo) << 16);
-          return true;
-        }
-      }
-    } else {
-      uint32_t Swapped = (static_cast<uint32_t>(Lo) << 16) | Hi;
-      if (AMDGPU::isInlinableLiteralV216(Swapped, OpType)) {
-        Mod.setImm(NewModVal | SISrcMods::OP_SEL_0);
-        Old.ChangeToImmediate(Swapped);
-        return true;
-      }
-    }
-
+  if (ModIdx == -1)
     return false;
-  };
 
-  if (tryFoldToInline(Imm))
+  unsigned ModVal = MI->getOperand(ModIdx).getImm();
+  int64_t Imm = TII->getSrcOperandValue(*MI, OpNo, ImmVal, ModVal);
+
+  // Prefer the original immediate, keeping its op_sel if possible. The main
+  // motivation for this is to avoid unintuitive uses of opsel.
+  if (tryFoldInlineWithOpSel(*MI, OpNo, ModIdx, ImmVal, Imm))
+    return true;
+
+  if (tryFoldShuffledHalves(*MI, OpNo, ModIdx, Imm))
     return true;
 
   // Replace integer addition by subtraction and vice versa if it allows
@@ -647,9 +616,10 @@ bool SIFoldOperandsImpl::tryFoldImmWithOpSel(MachineInstr *MI, unsigned UseOpNo,
     if (!Clamp) {
       uint16_t NegLo = -static_cast<uint16_t>(Imm);
       uint16_t NegHi = -static_cast<uint16_t>(Imm >> 16);
-      uint32_t NegImm = (static_cast<uint32_t>(NegHi) << 16) | NegLo;
+      int64_t NegImm =
+          SignExtend64<32>((static_cast<uint32_t>(NegHi) << 16) | NegLo);
 
-      if (tryFoldToInline(NegImm)) {
+      if (tryFoldShuffledHalves(*MI, OpNo, ModIdx, NegImm)) {
         unsigned NegOpcode =
             IsUAdd ? AMDGPU::V_PK_SUB_U16 : AMDGPU::V_PK_ADD_U16;
         MI->setDesc(TII->get(NegOpcode));
@@ -676,9 +646,7 @@ bool SIFoldOperandsImpl::updateOperand(FoldCandidate &Fold) const {
 
     // We can't represent the candidate as an inline constant. Try as a literal
     // with the original opsel, checking constant bus limitations.
-    MachineOperand New = MachineOperand::CreateImm(*ImmVal);
-    int OpNo = MI->getOperandNo(&Old);
-    if (!TII->isOperandLegal(*MI, OpNo, &New))
+    if (!Fold.Def.isOperandLegal(*TII, *MI, Fold.UseOpNo))
       return false;
 
     Old.ChangeToImmediate(*ImmVal);
@@ -751,26 +719,6 @@ bool SIFoldOperandsImpl::updateOperand(FoldCandidate &Fold) const {
     int OpNo = MI->getOperandNo(&Old);
     if (!TII->isOperandLegal(*MI, OpNo, &New))
       return false;
-
-    if (ST->hasBF16InlineConstFromUpperFP32() &&
-        OpNo ==
-            AMDGPU::getNamedOperandIdx(MI->getOpcode(), AMDGPU::OpName::src0)) {
-      unsigned Opcode = MI->getOpcode();
-      uint8_t OpType = TII->get(Opcode).operands()[OpNo].OperandType;
-      if ((OpType == AMDGPU::OPERAND_REG_IMM_BF16 ||
-           OpType == AMDGPU::OPERAND_REG_INLINE_C_BF16) &&
-          TII->isInlineConstant(*ImmVal, OpType)) {
-        // We can fold it, but we need to set OPSEL
-        int Mod0 =
-            AMDGPU::getNamedOperandIdx(Opcode, AMDGPU::OpName::src0_modifiers);
-        if (Mod0 == -1)
-          return false;
-        MachineOperand &ModOp = MI->getOperand(Mod0);
-        if (ModOp.getImm())
-          return false;
-        ModOp.setImm(SISrcMods::OP_SEL_0);
-      }
-    }
 
     Old.ChangeToImmediate(*ImmVal);
     return true;
@@ -855,29 +803,6 @@ static void appendFoldCandidate(SmallVectorImpl<FoldCandidate> &FoldList,
                                 bool Commuted = false, int ShrinkOp = -1) {
   appendFoldCandidate(FoldList,
                       FoldCandidate(MI, OpNo, FoldOp, Commuted, ShrinkOp));
-}
-
-// Returns true if the instruction is a packed F32 instruction and the
-// corresponding scalar operand reads 32 bits and replicates the bits to both
-// channels.
-static bool isPKF32InstrReplicatesLower32BitsOfScalarOperand(
-    const GCNSubtarget *ST, MachineInstr *MI, unsigned OpNo) {
-  if (!ST->hasPKF32InstsReplicatingLower32BitsOfScalarInput())
-    return false;
-  const MCOperandInfo &OpDesc = MI->getDesc().operands()[OpNo];
-  return OpDesc.OperandType == AMDGPU::OPERAND_REG_IMM_V2FP32;
-}
-
-// Packed FP32 instructions only read 32 bits from a scalar operand (SGPR or
-// literal) and replicates the bits to both channels. Therefore, if the hi and
-// lo are not same, we can't fold it.
-static bool checkImmOpForPKF32InstrReplicatesLower32BitsOfScalarOperand(
-    const FoldableDef &OpToFold) {
-  assert(OpToFold.isImm() && "Expected immediate operand");
-  uint64_t ImmVal = OpToFold.getEffectiveImmVal().value();
-  uint32_t Lo = Lo_32(ImmVal);
-  uint32_t Hi = Hi_32(ImmVal);
-  return Lo == Hi;
 }
 
 bool SIFoldOperandsImpl::tryAddToFoldList(
@@ -1046,13 +971,6 @@ bool SIFoldOperandsImpl::tryAddToFoldList(
     if (tryToFoldAsFMAAKorMK())
       return true;
   }
-
-  // Special case for PK_F32 instructions if we are trying to fold an imm to
-  // src0 or src1.
-  if (OpToFold.isImm() &&
-      isPKF32InstrReplicatesLower32BitsOfScalarOperand(ST, MI, OpNo) &&
-      !checkImmOpForPKF32InstrReplicatesLower32BitsOfScalarOperand(OpToFold))
-    return false;
 
   appendFoldCandidate(FoldList, MI, OpNo, OpToFold);
   return true;
@@ -1312,9 +1230,6 @@ bool SIFoldOperandsImpl::tryToFoldACImm(
     return false;
 
   if (OpToFold.isImm() && OpToFold.isOperandLegal(*TII, *UseMI, UseOpIdx)) {
-    if (isPKF32InstrReplicatesLower32BitsOfScalarOperand(ST, UseMI, UseOpIdx) &&
-        !checkImmOpForPKF32InstrReplicatesLower32BitsOfScalarOperand(OpToFold))
-      return false;
     appendFoldCandidate(FoldList, UseMI, UseOpIdx, OpToFold);
     return true;
   }
@@ -2094,6 +2009,93 @@ bool SIFoldOperandsImpl::tryFoldAndExec(MachineInstr &MI) const {
 
   MI.eraseFromParent();
   return true;
+}
+
+/// Fold S_AND (S_CSELECT EXEC|-1, 0), %mask -> S_CSELECT %mask, 0, rewriting
+/// the S_CSELECT in place. The EXEC form requires %mask to be masked by EXEC.
+/// Also handles S_CSELECT 0, EXEC|-1.
+bool SIFoldOperandsImpl::tryFoldAndCSelectExec(MachineInstr &MI) const {
+  const AMDGPU::LaneMaskConstants &LMC = AMDGPU::LaneMaskConstants::get(*ST);
+  // The AND is erased, so its SCC def must be dead.
+  if (MI.getOpcode() != LMC.AndOpc || !MI.allImplicitDefsAreDead())
+    return false;
+
+  for (unsigned SelIdx : {1u, 2u}) {
+    const MachineOperand &SelMO = MI.getOperand(SelIdx);
+    const MachineOperand &MaskMO = MI.getOperand(3 - SelIdx);
+    // The S_CSELECT is rewritten in place, so the AND must be its only user.
+    // %mask is then read at the S_CSELECT; EXEC is the only physical register
+    // known not to change in between.
+    if (!SelMO.isReg() || !SelMO.getReg().isVirtual() || SelMO.getSubReg() ||
+        !MaskMO.isReg() || MaskMO.getSubReg() ||
+        (MaskMO.getReg().isPhysical() && MaskMO.getReg() != LMC.ExecReg) ||
+        !MRI->hasOneNonDBGUse(SelMO.getReg()))
+      continue;
+
+    MachineInstr *Sel = MRI->getVRegDef(SelMO.getReg());
+    if (!Sel || Sel->getOpcode() != LMC.CSelectOpc ||
+        Sel->getParent() != MI.getParent())
+      continue;
+
+    unsigned ArmIdx;
+    if (Sel->getOperand(2).isImm() && Sel->getOperand(2).getImm() == 0)
+      ArmIdx = 1;
+    else if (Sel->getOperand(1).isImm() && Sel->getOperand(1).getImm() == 0)
+      ArmIdx = 2;
+    else
+      continue;
+
+    Register MaskReg = MaskMO.getReg();
+    MachineOperand &Arm = Sel->getOperand(ArmIdx);
+    const bool IsAllOnesArm = Arm.isImm() && Arm.getImm() == -1;
+    const bool IsExecArm = Arm.isReg() && Arm.getReg() == LMC.ExecReg;
+    if (!IsAllOnesArm &&
+        (!IsExecArm || !TII->isMaskedByExec(MaskReg, MI, *MRI)))
+      continue;
+
+    // A def of %mask in another block dominates the S_CSELECT; in the same
+    // block it must not lie between the S_CSELECT and the AND.
+    if (MaskReg.isVirtual()) {
+      const MachineInstr *MaskDef = MRI->getVRegDef(MaskReg);
+      if (!MaskDef)
+        continue;
+      if (MaskDef->getParent() == Sel->getParent()) {
+        constexpr unsigned MaxInstScan = 20;
+        unsigned NumInst = 0;
+        if (any_of(instructionsWithoutDebug(std::next(Sel->getIterator()),
+                                            MI.getIterator()),
+                   [&](const MachineInstr &I) {
+                     return ++NumInst > MaxInstScan || &I == MaskDef;
+                   }))
+          continue;
+      }
+    }
+
+    Register SelReg = SelMO.getReg();
+    Register DstReg = MI.getOperand(0).getReg();
+    if (DstReg.isVirtual() &&
+        !MRI->constrainRegClass(SelReg, MRI->getRegClass(DstReg)))
+      continue;
+
+    LLVM_DEBUG(dbgs() << "Folding AND of S_CSELECT into S_CSELECT: " << MI);
+
+    // Debug uses of the S_CSELECT refer to its old value.
+    MRI->markUsesInDebugValueAsUndef(SelReg);
+    Arm.ChangeToRegister(MaskReg, /*isDef=*/false);
+
+    if (DstReg.isVirtual()) {
+      MRI->replaceRegWith(DstReg, SelReg);
+    } else {
+      BuildMI(*MI.getParent(), MI, MI.getDebugLoc(), TII->get(AMDGPU::COPY),
+              DstReg)
+          .addReg(SelReg);
+    }
+
+    MI.eraseFromParent();
+    return true;
+  }
+
+  return false;
 }
 
 bool SIFoldOperandsImpl::foldInstOperand(MachineInstr &MI,
@@ -3316,6 +3318,11 @@ bool SIFoldOperandsImpl::run(MachineFunction &MF, const MachineLoopInfo *MLI) {
       }
 
       if (MI.mayLoad() && tryFoldLoad(MI)) {
+        Changed = true;
+        continue;
+      }
+
+      if (tryFoldAndCSelectExec(MI)) {
         Changed = true;
         continue;
       }
