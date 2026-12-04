@@ -869,6 +869,12 @@ def shiftMask64 : PatFrag<(ops node:$lhs), (and node:$lhs, imm), [{
   return isUnneededShiftMask(N, 6);
 }]>;
 
+// SHLX/SHRX/SARX read only the low 5 or 6 bits of the shift amount.
+// Match a redundant mask and return the unmasked amount in a GR32/GR64.
+// Unlike shiftMask*, this also looks through a truncate to a wider mask.
+let WantsParent = true in
+def bmi2ShiftAmt : ComplexPattern<i8, 1, "selectBMI2ShiftAmount">;
+
 //===----------------------------------------------------------------------===//
 // Pattern fragments to auto generate BMI instructions.
 //===----------------------------------------------------------------------===//
