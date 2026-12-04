@@ -77,7 +77,7 @@ Options
 
    A name that contains template arguments is also matched against the name of
    a class template specialization including its template arguments. For example,
-   ``Foo<std::basic_string<char>>`` matches a parameter of type 
+   ``Foo<std::basic_string<char>>`` matches a parameter of type
    ``Foo<std::string>``, while ``Foo<std::string>`` does not.
 
 .. option:: IgnoreCoroutines

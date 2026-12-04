@@ -34,4 +34,3 @@ void regexSpecializationB(Regexed<Other> v) { (void)v.s; }
 void guarded(Guarded<Expensive> v) { (void)v.s; }
 // CHECK-MESSAGES: :[[@LINE-1]]:33: warning: the parameter 'v' of type 'Guarded<Expensive>' is copied for each invocation but only used as a const reference; consider making it a const reference [performance-unnecessary-value-param]
 // CHECK-FIXES: void guarded(const Guarded<Expensive>& v) { (void)v.s; }
-
