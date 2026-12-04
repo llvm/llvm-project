@@ -150,7 +150,7 @@ constexpr decltype(auto) __visit_format_arg(_Visitor&& __vis, basic_format_arg<_
 #  if _LIBCPP_STD_VER >= 26
 
 template <class _Rp, class _Visitor, class _Context>
-_Rp __visit_format_arg(_Visitor&& __vis, basic_format_arg<_Context> __arg) {
+constexpr _Rp __visit_format_arg(_Visitor&& __vis, basic_format_arg<_Context> __arg) {
   switch (__arg.__type_) {
   case __format::__arg_t::__none:
     return std::invoke_r<_Rp>(std::forward<_Visitor>(__vis), __arg.__value_.__monostate_);
