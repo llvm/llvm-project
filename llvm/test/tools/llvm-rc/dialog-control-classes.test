@@ -1,0 +1,55 @@
+; Verify that generic CONTROL statements map the six predefined Windows system
+; control class names ("Button", "Edit", "Static", "ListBox", "ScrollBar",
+; "ComboBox") case-insensitively to their 16-bit DLGITEMTEMPLATE(EX) ordinal
+; values (0x0080..0x0085), while keeping custom class names as UTF-16 strings.
+
+; RUN: llvm-rc -no-preprocess /FO %t -- %p/Inputs/dialog-control-classes.rc
+; RUN: llvm-readobj %t | FileCheck %s
+
+; CHECK: Resource type (int): DIALOG (ID 5)
+; CHECK-NEXT: Resource name (int): 1
+; CHECK-NEXT: Data version: 0
+; CHECK-NEXT: Memory flags: 0x1030
+; CHECK-NEXT: Language ID: 1033
+; CHECK-NEXT: Version (major): 0
+; CHECK-NEXT: Version (minor): 0
+; CHECK-NEXT: Characteristics: 0
+; CHECK-NEXT: Data size: 250
+; CHECK-NEXT: Data: (
+; CHECK-NEXT:   0000: 00008880 00000000 07000000 00006400  |..............d.|
+; CHECK-NEXT:   0010: 64000000 00000000 00000050 00000000  |d..........P....|
+; CHECK-NEXT:   0020: 00000000 0A000A00 6500FFFF 80000000  |........e.......|
+; CHECK-NEXT:   0030: 00000000 00000050 00000000 00000A00  |.......P........|
+; CHECK-NEXT:   0040: 0A000A00 6600FFFF 81000000 00000000  |....f...........|
+; CHECK-NEXT:   0050: 00000050 00000000 00001400 0A000A00  |...P............|
+; CHECK-NEXT:   0060: 6700FFFF 82000000 00000000 00000050  |g..............P|
+; CHECK-NEXT:   0070: 00000000 00001E00 0A000A00 6800FFFF  |............h...|
+; CHECK-NEXT:   0080: 83000000 00000000 00000050 00000000  |...........P....|
+; CHECK-NEXT:   0090: 00002800 0A000A00 6900FFFF 84000000  |..(.....i.......|
+; CHECK-NEXT:   00A0: 00000000 00000050 00000000 00003200  |.......P......2.|
+; CHECK-NEXT:   00B0: 0A000A00 6A00FFFF 85000000 00000000  |....j...........|
+; CHECK-NEXT:   00C0: 00000050 00000000 00003C00 0A000A00  |...P......<.....|
+; CHECK-NEXT:   00D0: 6B006D00 73006300 74006C00 73005F00  |k.m.s.c.t.l.s._.|
+; CHECK-NEXT:   00E0: 70007200 6F006700 72006500 73007300  |p.r.o.g.r.e.s.s.|
+; CHECK-NEXT:   00F0: 33003200 00000000 0000               |3.2.......|
+; CHECK-NEXT: )
+
+; CHECK: Resource type (int): DIALOG (ID 5)
+; CHECK-NEXT: Resource name (int): 2
+; CHECK-NEXT: Data version: 0
+; CHECK-NEXT: Memory flags: 0x1030
+; CHECK-NEXT: Language ID: 1033
+; CHECK-NEXT: Version (major): 0
+; CHECK-NEXT: Version (minor): 0
+; CHECK-NEXT: Characteristics: 0
+; CHECK-NEXT: Data size: 116
+; CHECK-NEXT: Data: (
+; CHECK-NEXT:   0000: 0100FFFF 00000000 00000000 00008880  |................|
+; CHECK-NEXT:   0010: 02000000 00006400 64000000 00000000  |......d.d.......|
+; CHECK-NEXT:   0020: 00000000 00000000 00000050 00000000  |...........P....|
+; CHECK-NEXT:   0030: 0A000A00 C9000000 FFFF8200 00000000  |................|
+; CHECK-NEXT:   0040: 00000000 00000000 00000050 00000A00  |...........P....|
+; CHECK-NEXT:   0050: 0A000A00 CA000000 43007500 73007400  |........C.u.s.t.|
+; CHECK-NEXT:   0060: 6F006D00 43006C00 61007300 73000000  |o.m.C.l.a.s.s...|
+; CHECK-NEXT:   0070: 00000000                             |....|
+; CHECK-NEXT: )
