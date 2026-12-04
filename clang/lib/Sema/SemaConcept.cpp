@@ -810,9 +810,11 @@ ConstraintSatisfactionChecker::SubstitutionInTemplateArguments(
 
   // We don't want the template argument substitution into parameter
   // mappings to preserve the outer depths.
+  // Note that sometimes the substitution succeeds even with a SFINAE failure.
   if (S.SubstTemplateArgumentsInParameterMapping(
           Constraint.getParameterMapping(), Constraint.getBeginLoc(), MLTAL,
-          SubstArgs)) {
+          SubstArgs) ||
+      Trap.hasErrorOccurred()) {
     Satisfaction.IsSatisfied = false;
     if (Trap.hasErrorOccurred())
       consumeSFINAEFailure(Info, Satisfaction);

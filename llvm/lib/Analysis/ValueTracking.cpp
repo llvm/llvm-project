@@ -1056,6 +1056,16 @@ static void computeKnownBitsFromCmp(const Value *V, CmpInst::Predicate Pred,
             (*C - (Pred == ICmpInst::ICMP_ULT)).countLeadingZeros());
       }
     }
+    if (Pred == ICmpInst::ICMP_SGT) {
+      // X | Y s> -1 -> X s> -1 && Y s> -1
+      if (C->isAllOnes() && match(LHS, m_c_Or(m_V, m_Value())))
+        Known.makeNonNegative();
+    }
+    if (Pred == ICmpInst::ICMP_SLT) {
+      // X & Y s< 0 -> X s< 0 && Y s< 0
+      if (C->isZero() && match(LHS, m_c_And(m_V, m_Value())))
+        Known.makeNegative();
+    }
   } break;
   }
 }
@@ -9418,6 +9428,20 @@ void llvm::findValuesAffectedByCondition(
             if (match(A, m_And(m_Value(X), m_Value(Y))) ||
                 match(A, m_Or(m_Value(X), m_Value(Y))) ||
                 match(A, m_NUWAdd(m_Value(X), m_Value(Y)))) {
+              AddAffected(X);
+              AddAffected(Y);
+            }
+          }
+          if (ICmpInst::isSigned(Pred)) {
+            // X | Y s> -1 -> X s> -1 && Y s> -1
+            Value *Y = nullptr;
+            if (match(B, m_AllOnes()) &&
+                match(A, m_Or(m_Value(X), m_Value(Y)))) {
+              AddAffected(X);
+              AddAffected(Y);
+            }
+            // X & Y s< 0 -> X s< 0 && Y s< 0
+            if (match(B, m_Zero()) && match(A, m_And(m_Value(X), m_Value(Y)))) {
               AddAffected(X);
               AddAffected(Y);
             }
