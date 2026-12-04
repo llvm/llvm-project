@@ -1,6 +1,7 @@
 # REQUIRES: x86-registered-target
 # RUN: llc -mtriple=x86_64-unknown-linux-gnu -run-pass=none -print-mir2vec -mir2vec-vocab-path=%S/Inputs/mir2vec_dummy_3D_vocab.json %s -o /dev/null 2>&1 | FileCheck %s
 # RUN: llc -mtriple=x86_64-unknown-linux-gnu -passes='require<mir2vec-vocab>,function(machine-function(print<mir2vec>))' -mir2vec-vocab-path=%S/Inputs/mir2vec_dummy_3D_vocab.json %s -o /dev/null 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64-unknown-linux-gnu -run-pass=none -print-mir2vec %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=ERR
 # RUN: not llc -mtriple=x86_64-unknown-linux-gnu -passes='require<mir2vec-vocab>' %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=ERR
 # RUN: not llc -mtriple=x86_64-unknown-linux-gnu -passes='print<mir2vec>' %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=NO-VOCAB
 # RUN: llc -mtriple=x86_64-unknown-linux-gnu -passes='print<mir2vec-vocab>' -mir2vec-vocab-path=%S/Inputs/mir2vec_dummy_2D_vocab.json %s -o /dev/null 2> %t.log

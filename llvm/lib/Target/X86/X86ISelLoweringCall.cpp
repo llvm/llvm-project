@@ -25,6 +25,7 @@
 #include "llvm/CodeGen/MachineModuleInfo.h"
 #include "llvm/CodeGen/WinEHFuncInfo.h"
 #include "llvm/IR/DiagnosticInfo.h"
+#include "llvm/IR/GlobalIFunc.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/Module.h"
 #include "llvm/Transforms/CFGuard.h"
@@ -65,6 +66,14 @@ static bool shouldDisableRetRegFromCSR(CallingConv::ID CC) {
 /// the parameters.
 static bool shouldDisableArgRegFromCSR(CallingConv::ID CC) {
   return CC == CallingConv::X86_RegCall;
+}
+
+static void disableRegFromRegMask(uint32_t *RegMask, MCPhysReg Reg,
+                                  const TargetRegisterInfo *TRI) {
+  for (MCPhysReg SuperReg : TRI->superregs_inclusive(Reg))
+    if (TRI->superregs(SuperReg).empty())
+      for (MCPhysReg SubReg : TRI->subregs_inclusive(SuperReg))
+        RegMask[SubReg / 32] &= ~(1u << (SubReg % 32));
 }
 
 static std::pair<MVT, unsigned>
@@ -1164,10 +1173,8 @@ SDValue X86TargetLowering::LowerCallResult(
 
     // In some calling conventions we need to remove the used registers
     // from the register mask.
-    if (RegMask) {
-      for (MCPhysReg SubReg : TRI->subregs_inclusive(VA.getLocReg()))
-        RegMask[SubReg / 32] &= ~(1u << (SubReg % 32));
-    }
+    if (RegMask)
+      disableRegFromRegMask(RegMask, VA.getLocReg(), TRI);
 
     // Report an error if there was an attempt to return FP values via XMM
     // registers.
@@ -2448,8 +2455,9 @@ X86TargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
 
       // Note: The actual moving to ECX is done further down.
       GlobalAddressSDNode *G = dyn_cast<GlobalAddressSDNode>(Callee);
-      if (G && !G->getGlobal()->hasLocalLinkage() &&
-          G->getGlobal()->hasDefaultVisibility())
+      if (G && ((!G->getGlobal()->hasLocalLinkage() &&
+                 G->getGlobal()->hasDefaultVisibility()) ||
+                isa<GlobalIFunc>(G->getGlobal())))
         Callee = LowerGlobalAddress(Callee, DAG);
       else if (isa<ExternalSymbolSDNode>(Callee))
         Callee = LowerExternalSymbol(Callee, DAG);
@@ -2692,12 +2700,11 @@ X86TargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
     unsigned RegMaskSize = MachineOperand::getRegMaskSize(TRI->getNumRegs());
     memcpy(RegMask, Mask, sizeof(RegMask[0]) * RegMaskSize);
 
-    // Make sure all sub registers of the argument registers are reset
+    // Make sure all sub and super registers of the argument registers are reset
     // in the RegMask.
     if (ShouldDisableArgRegs) {
       for (auto const &RegPair : RegsToPass)
-        for (MCPhysReg SubReg : TRI->subregs_inclusive(RegPair.first))
-          RegMask[SubReg / 32] &= ~(1u << (SubReg % 32));
+        disableRegFromRegMask(RegMask, RegPair.first, TRI);
     }
 
     // Create the RegMask Operand according to our updated mask.
@@ -3024,8 +3031,9 @@ bool X86TargetLowering::isEligibleForSiblingCallOpt(
     if (isa<ExternalSymbolSDNode>(Callee))
       return false;
     if (GlobalAddressSDNode *G = dyn_cast<GlobalAddressSDNode>(Callee)) {
-      if (!G->getGlobal()->hasLocalLinkage() &&
-          G->getGlobal()->hasDefaultVisibility())
+      if ((!G->getGlobal()->hasLocalLinkage() &&
+           G->getGlobal()->hasDefaultVisibility()) ||
+          isa<GlobalIFunc>(G->getGlobal()))
         return false;
     }
   }
