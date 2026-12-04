@@ -2225,17 +2225,18 @@ bool VPlanTransforms::handleFindLastReductions(VPlan &Plan) {
 /// Given a first argmin/argmax pattern with strict predicate consisting of
 /// 1) a MinOrMax reduction \p MinOrMaxPhiR producing \p MinOrMaxResult,
 /// 2) a wide induction \p WideIV,
-/// 3) a FindLastIV reduction \p FindLastIVPhiR using \p WideIV,
-/// return the smallest index of the FindLastIV reduction result using UMin,
-/// unless \p MinOrMaxResult equals the start value of its MinOrMax reduction.
-/// In that case, return the start value of the FindLastIV reduction instead.
+/// 3) a FindLastIV reduction \p FindLastIVPhiR using \p WideIV, whose final
+/// result is computed by \p FindIVSelect. Rewrite the FindLastIV reduction to
+/// compute the smallest index of the overall min/max value. The final value of
+/// the FindLastIV reduction is originally computed using
+/// \p FindIVSelect, \p FindIVCmp, and \p FindIVRdxResult, which are replaced
+/// and removed.
 /// Returns true if the pattern was handled successfully, false otherwise.
-static bool handleFirstArgMinOrMax(VPlan &Plan,
-                                   VPReductionPHIRecipe *MinOrMaxPhiR,
-                                   VPReductionPHIRecipe *FindLastIVPhiR,
-                                   VPWidenIntOrFpInductionRecipe *WideIV,
-                                   VPInstruction *MinOrMaxResult,
-                                   VPInstruction *FindIVRdxResult) {
+static bool handleFirstArgMinOrMax(
+    VPlan &Plan, VPReductionPHIRecipe *MinOrMaxPhiR,
+    VPReductionPHIRecipe *FindLastIVPhiR, VPWidenIntOrFpInductionRecipe *WideIV,
+    VPInstruction *MinOrMaxResult, VPInstruction *FindIVSelect,
+    VPRecipeBase *FindIVCmp, VPInstruction *FindIVRdxResult) {
   assert(!FindLastIVPhiR->isInLoop() && !FindLastIVPhiR->isOrdered() &&
          "inloop and ordered reductions not supported");
   assert(FindLastIVPhiR->getVFScaleFactor() == 1 &&
@@ -2287,6 +2288,10 @@ static bool handleFirstArgMinOrMax(VPlan &Plan,
   //  4. Replace original FindIV max reduction result with the new min reduction
   //     result. The sentinel-handling icmp-select code can be reused rather
   //     than removed.
+  //  5. Restore the start value of FindIV reduction phi to the original start
+  //     value instead of the sentinel, and drop the sentinel handling. Since
+  //     the predicate is strict, a lane only updates its min/max to a value
+  //     strictly smaller/larger than the start value.
   //
   // For example, we transforms two independent reduction result computations
   // for
@@ -2314,13 +2319,20 @@ static bool handleFirstArgMinOrMax(VPlan &Plan,
   //
   // Into:
   //
+  // <x1> vector loop: {
+  //  vector.body:
+  //    ...
+  //    WIDEN-REDUCTION-PHI ir<%min.idx> = phi ir<10>, ir<%min.idx.next>
+  //    ...
+  // }
+  // Successor(s): middle.block
+  //
+  // middle.block:
   //  vp<%reduced.min> = compute-reduction-result (umin) ir<%min.val.next>
   //  vp<%reduced.mins.mask> = icmp eq ir<%min.val.next>, vp<%reduced.min>
   //  vp<%idxs2reduce> = select vp<%reduced.mins.mask>, ir<%min.idx.next>,
   //                            ir<MaxSInt>
-  //  vp<%reduced.idx> = compute-reduction-result (smin) vp<%idxs2reduce>
-  //  vp<%cmp> = icmp ne vp<%reduced.idx>, ir<sentinel.min.start>
-  //  vp<%find.iv.result> = select vp<%cmp>, vp<%reduced.idx>, ir<10>
+  //  vp<%find.iv.result> = compute-reduction-result (smin) vp<%idxs2reduce>
 
   VPBuilder Builder(FindIVRdxResult);
   VPValue *MinOrMaxExiting = MinOrMaxResult->getOperand(0);
@@ -2337,7 +2349,12 @@ static bool handleFirstArgMinOrMax(VPlan &Plan,
   VPSingleDefRecipe *FinalRdxResult = Builder.createNaryOp(
       VPInstruction::ComputeReductionResult, {FinalIVSelect}, RdxFlags,
       FindIVRdxResult->getDebugLoc());
-  FindIVRdxResult->replaceAllUsesWith(FinalRdxResult);
+  FindIVSelect->replaceAllUsesWith(FinalRdxResult);
+  FindLastIVPhiR->setStartValue(FindIVSelect->getOperand(2));
+
+  // Erase the old FindIV result pattern which is now dead.
+  FindIVSelect->eraseFromParent();
+  FindIVCmp->eraseFromParent();
   FindIVRdxResult->eraseFromParent();
   return true;
 }
@@ -2540,7 +2557,8 @@ bool VPlanTransforms::handleMultiUseReductions(VPlan &Plan,
     if (IsStrictPredicate) {
       if (!handleFirstArgMinOrMax(Plan, MinOrMaxPhiR, FindIVPhiR,
                                   cast<VPWidenIntOrFpInductionRecipe>(IVOp),
-                                  MinOrMaxResult, FindIVRdxResult))
+                                  MinOrMaxResult, FindIVSelect, FindIVCmp,
+                                  FindIVRdxResult))
         return false;
       continue;
     }
