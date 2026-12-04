@@ -911,8 +911,9 @@ CIRGenItaniumRTTIBuilder::getAddrOfExternalRTTIDescriptor(mlir::Location loc,
     // From LLVM codegen => Note for the future: If we would ever like to do
     // deferred emission of RTTI, check if emitting vtables opportunistically
     // need any adjustment.
-    gv = cgm.createGlobalOp(loc, name, builder.getUInt8PtrTy(),
-                            /*isConstant=*/true);
+    gv = cgm.createGlobalOp(
+        loc, name, cgm.getGlobalsUInt8PtrTy(), /*isConstant=*/true,
+        cgm.getDataLayout().getDefaultGlobalsAddrSpace(&cgm.getMLIRContext()));
     const CXXRecordDecl *rd = ty->getAsCXXRecordDecl();
     cgm.setGVProperties(gv, rd);
 
@@ -923,7 +924,7 @@ CIRGenItaniumRTTIBuilder::getAddrOfExternalRTTIDescriptor(mlir::Location loc,
     }
   }
 
-  return builder.getGlobalViewAttr(builder.getUInt8PtrTy(), gv);
+  return builder.getGlobalViewAttr(cgm.getGlobalsUInt8PtrTy(), gv);
 }
 
 void CIRGenItaniumRTTIBuilder::buildVTablePointer(mlir::Location loc,
@@ -937,7 +938,7 @@ void CIRGenItaniumRTTIBuilder::buildVTablePointer(mlir::Location loc,
     return;
   }
 
-  mlir::Type vtableGlobalTy = builder.getPointerTo(builder.getUInt8PtrTy());
+  mlir::Type vtableGlobalTy = builder.getPointerTo(cgm.getGlobalsUInt8PtrTy());
   llvm::Align align = cgm.getDataLayout().getABITypeAlign(vtableGlobalTy);
   cir::GlobalOp vTable = cgm.createOrReplaceCXXRuntimeVariable(
       loc, vTableName, vtableGlobalTy, cir::GlobalLinkageKind::ExternalLinkage,
@@ -956,7 +957,7 @@ void CIRGenItaniumRTTIBuilder::buildVTablePointer(mlir::Location loc,
     SmallVector<mlir::Attribute, 4> offsets{
         cgm.getBuilder().getI32IntegerAttr(2)};
     auto indices = mlir::ArrayAttr::get(builder.getContext(), offsets);
-    field = cgm.getBuilder().getGlobalViewAttr(cgm.getBuilder().getUInt8PtrTy(),
+    field = cgm.getBuilder().getGlobalViewAttr(cgm.getGlobalsUInt8PtrTy(),
                                                vTable, indices);
   }
 
@@ -1145,7 +1146,7 @@ mlir::Attribute CIRGenItaniumRTTIBuilder::buildTypeInfo(mlir::Location loc,
   if (oldGV && !oldGV.isDeclaration()) {
     assert(!oldGV.hasAvailableExternallyLinkage() &&
            "available_externally typeinfos not yet implemented");
-    return cgm.getBuilder().getGlobalViewAttr(cgm.getBuilder().getUInt8PtrTy(),
+    return cgm.getBuilder().getGlobalViewAttr(cgm.getGlobalsUInt8PtrTy(),
                                               oldGV);
   }
 
@@ -1201,7 +1202,7 @@ CIRGenItaniumRTTIBuilder::buildTypeInfo(mlir::Location loc, QualType ty,
         "buildTypeInfo: rttiUniqueness != CIRGenItaniumCXXABI::RUK_Unique");
   } else {
     typeNameField =
-        builder.getGlobalViewAttr(builder.getUInt8PtrTy(), typeName);
+        builder.getGlobalViewAttr(cgm.getGlobalsUInt8PtrTy(), typeName);
   }
 
   fields.push_back(typeNameField);
@@ -1317,8 +1318,9 @@ CIRGenItaniumRTTIBuilder::buildTypeInfo(mlir::Location loc, QualType ty,
   // Create new global and search for an existing global.
   auto oldGV = dyn_cast_or_null<cir::GlobalOp>(cgm.getGlobalValue(name));
 
-  cir::GlobalOp gv = cgm.createGlobalOp(loc, name, init.getType(),
-                                        /*isConstant=*/true);
+  cir::GlobalOp gv = cgm.createGlobalOp(
+      loc, name, init.getType(), /*isConstant=*/true,
+      cgm.getDataLayout().getDefaultGlobalsAddrSpace(&cgm.getMLIRContext()));
   gv.setLinkage(linkage);
 
   // Export the typeinfo in the same circumstances as the vtable is
@@ -1343,8 +1345,9 @@ CIRGenItaniumRTTIBuilder::buildTypeInfo(mlir::Location loc, QualType ty,
   if (cgm.supportsCOMDAT() && cir::isWeakForLinker(linkage))
     gv.setSelfComdat();
 
+  LangAS globalAS = cgm.getGlobalVarAddressSpace(nullptr);
   CharUnits align = cgm.getASTContext().toCharUnitsFromBits(
-      cgm.getTarget().getPointerAlign(LangAS::Default));
+      cgm.getTarget().getPointerAlign(globalAS));
   gv.setAlignmentAttr(cgm.getSize(align));
 
   // The Itanium ABI specifies that type_info objects must be globally
@@ -1377,7 +1380,7 @@ CIRGenItaniumRTTIBuilder::buildTypeInfo(mlir::Location loc, QualType ty,
   cgm.setDSOLocal(static_cast<mlir::Operation *>(gv));
 
   CIRGenModule::setInitializer(gv, init);
-  return builder.getGlobalViewAttr(builder.getUInt8PtrTy(), gv);
+  return builder.getGlobalViewAttr(cgm.getGlobalsUInt8PtrTy(), gv);
 }
 
 bool CIRGenItaniumCXXABI::shouldTypeidBeNullChecked(QualType srcTy) {
@@ -1486,8 +1489,8 @@ mlir::Value CIRGenItaniumCXXABI::getCXXDestructorImplicitParam(
 // to the throw block and create a block for the remaining operations.
 static void insertThrowAndSplit(mlir::OpBuilder &builder, mlir::Location loc,
                                 mlir::Value exceptionPtr = {},
-                                mlir::FlatSymbolRefAttr typeInfo = {},
-                                mlir::FlatSymbolRefAttr dtor = {}) {
+                                mlir::Value typeInfo = {},
+                                mlir::Value dtor = {}) {
   mlir::Block *currentBlock = builder.getInsertionBlock();
   mlir::Region *region = currentBlock->getParent();
 
@@ -1521,9 +1524,8 @@ void CIRGenItaniumCXXABI::emitRethrow(CIRGenFunction &cgf, bool isNoReturn) {
 
 void CIRGenItaniumCXXABI::emitThrow(CIRGenFunction &cgf,
                                     const CXXThrowExpr *e) {
-  // This differs a bit from LLVM codegen, CIR has native operations for some
-  // cxa functions, and defers allocation size computation, always pass the dtor
-  // symbol, etc. CIRGen also does not use getAllocateExceptionFn / getThrowFn.
+  // CIR has native operations for some cxa functions and defers allocation
+  // size computation. It also does not use getAllocateExceptionFn/getThrowFn.
 
   // Now allocate the exception object.
   CIRGenBuilderTy &builder = cgf.getBuilder();
@@ -1544,11 +1546,14 @@ void CIRGenItaniumCXXABI::emitThrow(CIRGenFunction &cgf,
   CharUnits exnAlign = cgf.getContext().getExnObjectAlignment();
   cgf.emitAnyExprToExn(e->getSubExpr(), Address(exceptionPtr, exnAlign));
 
-  // Get the RTTI symbol address.
-  auto typeInfo = mlir::cast<cir::GlobalViewAttr>(
+  // Materialize the RTTI address, or a typed null when RTTI is unavailable.
+  auto typeInfoAttr = mlir::cast<mlir::TypedAttr>(
       cgm.getAddrOfRTTIDescriptor(subExprLoc, clangThrowType,
                                   /*forEH=*/true));
-  assert(!typeInfo.getIndices() && "expected no indirection");
+  if (auto globalView = mlir::dyn_cast<cir::GlobalViewAttr>(typeInfoAttr))
+    assert(!globalView.getIndices() && "expected no indirection");
+  mlir::Value typeInfo =
+      cir::ConstantOp::create(builder, subExprLoc, typeInfoAttr);
 
   // The address of the destructor.
   //
@@ -1558,21 +1563,28 @@ void CIRGenItaniumCXXABI::emitThrow(CIRGenFunction &cgf,
   // Lowering pass to skip passing the trivial function.
   //
   const auto *cxxrd = clangThrowType->getAsCXXRecordDecl();
-  mlir::FlatSymbolRefAttr dtor{};
+  mlir::ptr::MemorySpaceAttrInterface programAddrSpace =
+      cgm.getDataLayout().getProgramAddrSpace(&cgm.getMLIRContext());
+  cir::PointerType dtorTy = builder.getVoidPtrTy(programAddrSpace);
+  mlir::Value dtor = builder.getNullPtr(dtorTy, subExprLoc);
   if (cxxrd && !cxxrd->hasTrivialDestructor()) {
     // __cxa_throw is declared to take its destructor as void (*)(void *). We
     // must match that if function pointers can be authenticated with a
     // discriminator based on their type.
     assert(!cir::MissingFeatures::pointerAuthentication());
     CXXDestructorDecl *dtorD = cxxrd->getDestructor();
-    dtor = mlir::FlatSymbolRefAttr::get(
-        cgm.getAddrOfCXXStructor(GlobalDecl(dtorD, Dtor_Complete))
-            .getSymNameAttr());
+    cir::FuncOp dtorFunc =
+        cgm.getAddrOfCXXStructor(GlobalDecl(dtorD, Dtor_Complete));
+    cir::PointerType dtorFuncPtrTy =
+        builder.getPointerTo(dtorFunc.getFunctionType(), programAddrSpace);
+    dtor = cir::GetGlobalOp::create(builder, subExprLoc, dtorFuncPtrTy,
+                                    dtorFunc.getSymName());
+    dtor = builder.createBitcast(dtor, dtorTy);
   }
 
   // Now throw the exception.
   mlir::Location loc = cgf.getLoc(e->getSourceRange());
-  insertThrowAndSplit(builder, loc, exceptionPtr, typeInfo.getSymbol(), dtor);
+  insertThrowAndSplit(builder, loc, exceptionPtr, typeInfo, dtor);
 }
 
 CIRGenCXXABI *clang::CIRGen::CreateCIRGenItaniumCXXABI(CIRGenModule &cgm) {
@@ -1614,9 +1626,10 @@ cir::GlobalOp CIRGenItaniumCXXABI::getAddrOfVTable(const CXXRecordDecl *rd,
   // Use pointer alignment for the vtable. Otherwise we would align them based
   // on the size of the initializer which doesn't make sense as only single
   // values are read.
+  LangAS globalAS = cgm.getGlobalVarAddressSpace(nullptr);
   unsigned ptrAlign = cgm.getLangOpts().RelativeCXXABIVTables
                           ? 32
-                          : cgm.getTarget().getPointerAlign(LangAS::Default);
+                          : cgm.getTarget().getPointerAlign(globalAS);
 
   vtable = cgm.createOrReplaceCXXRuntimeVariable(
       cgm.getLoc(rd->getSourceRange()), name, vtableType,
@@ -1645,7 +1658,9 @@ CIRGenCallee CIRGenItaniumCXXABI::getVirtualFunctionPointer(
     SourceLocation srcLoc) {
   CIRGenBuilderTy &builder = cgm.getBuilder();
   mlir::Location loc = cgf.getLoc(srcLoc);
-  cir::PointerType tyPtr = builder.getPointerTo(ty);
+  mlir::ptr::MemorySpaceAttrInterface globalsAddrSpace =
+      cgm.getDataLayout().getDefaultGlobalsAddrSpace(&cgm.getMLIRContext());
+  cir::PointerType tyPtr = builder.getPointerTo(ty, globalsAddrSpace);
   auto *methodDecl = cast<CXXMethodDecl>(gd.getDecl());
   mlir::Value vtable = cgf.getVTablePtr(loc, thisAddr, methodDecl->getParent());
 
@@ -1818,7 +1833,7 @@ static cir::FuncOp getItaniumDynamicCastFn(CIRGenFunction &cgf) {
   //                      std::ptrdiff_t src2dst_offset);
 
   mlir::Type voidPtrTy = cgf.getBuilder().getVoidPtrTy();
-  mlir::Type rttiPtrTy = cgf.getBuilder().getUInt8PtrTy();
+  mlir::Type rttiPtrTy = cgf.cgm.getGlobalsUInt8PtrTy();
   mlir::Type ptrDiffTy = cgf.convertType(cgf.getContext().getPointerDiffType());
 
   // TODO(cir): mark the function as willreturn readonly.

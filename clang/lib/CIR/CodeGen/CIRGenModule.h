@@ -728,6 +728,13 @@ public:
            (!getLangOpts().isTargetDevice() || !getTriple().isGPU());
   }
 
+  /// Return an i8 pointer in the target's global address space.
+  cir::PointerType getGlobalsUInt8PtrTy() {
+    return builder.getPointerTo(
+        builder.getUInt8Ty(),
+        getDataLayout().getDefaultGlobalsAddrSpace(&getMLIRContext()));
+  }
+
   /// Emit type info if type of an expression is a variably modified
   /// type. Also emit proper debug info for cast types.
   void emitExplicitCastExprType(const ExplicitCastExpr *e,
