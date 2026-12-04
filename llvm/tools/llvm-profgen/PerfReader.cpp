@@ -1523,18 +1523,19 @@ void PerfScriptReader::checkLBREntry(uint64_t Source, StringRef SourceBuildID,
   // A target that is not code never matches. Code targets are checked only
   // for branches in the binary: e.g. the target of an interrupt return is
   // any instruction.
-  if (!TargetInBinary || (Binary->addressIsCode(Target) &&
-                          !(SourceInBinary && Binary->addressIsCode(Source))))
+  bool SourceIsCode = SourceInBinary && Binary->addressIsCode(Source);
+  bool TargetIsCode = Binary->addressIsCode(Target);
+  if (!TargetInBinary || (TargetIsCode && !SourceIsCode))
     return;
 
   // Validate Indirect Branch targets landed in code. This may over estimate
   // the vaid targets only because there's no good way to determine jump
   // table targets
-  if (Binary->addressIsIndirectBranch(Source)) {
-    if (!Binary->addressIsCode(Target))
+  if (SourceIsCode && Binary->addressIsIndirectBranch(Source)) {
+    if (!TargetIsCode)
       MismatchedIndirectTargets++;
-  } else if (!Binary->addressIsBranchTarget(Target) &&
-             !Binary->findFuncRangeForStartAddr(Target))
+  } else if (!TargetIsCode || (!Binary->addressIsBranchTarget(Target) &&
+                               !Binary->findFuncRangeForStartAddr(Target)))
     MismatchedTargets++;
 }
 
