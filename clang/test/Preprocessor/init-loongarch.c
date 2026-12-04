@@ -966,3 +966,17 @@
 // MNO-LSX-NOT: #define __loongarch_asx_sx_conv
 // MNO-LSX-NOT: #define __loongarch_simd_width
 // MNO-LSX-NOT: #define __loongarch_sx
+
+/// 16-byte atomics are lock-free with both SCQ and LSX.
+// RUN: %clang --target=loongarch64 -x c -E -dM %s -o - -march=la664 \
+// RUN:   | FileCheck --match-full-lines --check-prefix=CAS16 %s
+// RUN: %clang --target=loongarch64 -x c -E -dM %s -o - -march=la464 -mscq \
+// RUN:   | FileCheck --match-full-lines --check-prefix=CAS16 %s
+// RUN: %clang --target=loongarch64 -x c -E -dM %s -o - -march=la664 -mno-lsx \
+// RUN:   | FileCheck --match-full-lines --check-prefix=NO-CAS16 %s
+// RUN: %clang --target=loongarch64 -x c -E -dM %s -o - -march=la464 \
+// RUN:   | FileCheck --match-full-lines --check-prefix=NO-CAS16 %s
+// RUN: %clang --target=loongarch64 -x c -E -dM %s -o - -march=loongarch64 -mscq \
+// RUN:   | FileCheck --match-full-lines --check-prefix=NO-CAS16 %s
+// CAS16: #define __GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
+// NO-CAS16-NOT: #define __GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
