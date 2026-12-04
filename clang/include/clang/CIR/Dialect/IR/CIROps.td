@@ -520,6 +520,9 @@ def CIR_DynamicCastOp : CIR_Op<"dyn_cast"> {
     cast operation. It is an optional `#cir.dyn_cast_info` attribute that is
     only present when the operation models a down-cast or a side-cast.
 
+    The optional `tbaa` attribute holds the type-based alias analysis access
+    tag of the vtable pointer load that a cast to void pointer is lowered to.
+
     Examples:
 
     ```
@@ -538,7 +541,8 @@ def CIR_DynamicCastOp : CIR_Op<"dyn_cast"> {
   let arguments = (ins
     CIR_DynamicCastKindAttr:$kind,
     CIR_PtrToRecordType:$src,
-    OptionalAttr<CIR_DynamicCastInfoAttr>:$info
+    OptionalAttr<CIR_DynamicCastInfoAttr>:$info,
+    OptionalAttr<CIR_TBAATagAttr>:$tbaa
   );
 
   let results = (outs
@@ -548,7 +552,7 @@ def CIR_DynamicCastOp : CIR_Op<"dyn_cast"> {
   let assemblyFormat = [{
     enum($kind) $src
     `:` qualified(type($src)) `->` qualified(type($result))
-    (qualified($info)^)? attr-dict
+    (qualified($info)^)? (`tbaa` `(` $tbaa^ `)`)? attr-dict
   }];
 
   let extraClassDeclaration = [{
@@ -6787,16 +6791,20 @@ def CIR_GetMethodOp : CIR_Op<"get_method"> {
     - The first parameter of the callee must have type `!cir.ptr<!cir.void>`.
     - Types of other parameters of the callee must match the method's
       parameters after the implicit `this` pointer.
+
+    The optional `tbaa` attribute holds the type-based alias analysis access
+    tag of the vtable pointer load that resolving a virtual method needs.
   }];
 
-  let arguments = (ins CIR_MethodType:$method, CIR_PtrToRecordType:$object);
+  let arguments = (ins CIR_MethodType:$method, CIR_PtrToRecordType:$object,
+                       OptionalAttr<CIR_TBAATagAttr>:$tbaa);
   let results = (outs CIR_PtrToFunc:$callee, CIR_VoidPtrType:$adjusted_this);
 
   let assemblyFormat = [{
     $method `,` $object
     `:` `(` qualified(type($method)) `,` qualified(type($object)) `)`
     `->` `(` qualified(type($callee)) `,` qualified(type($adjusted_this)) `)`
-    attr-dict
+    (`tbaa` `(` $tbaa^ `)`)? attr-dict
   }];
 
   let hasVerifier = 1;

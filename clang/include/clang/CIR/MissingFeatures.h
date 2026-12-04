@@ -274,7 +274,6 @@ struct MissingFeatures {
   static bool sycl() { return false; }
   static bool opTBAA() { return false; }
   static bool tbaaNewStructPath() { return false; }
-  static bool tbaaVTablePtrInABILowering() { return false; }
   static bool peepholeProtection() { return false; }
   static bool pgoUse() { return false; }
   static bool pointerAuthentication() { return false; }

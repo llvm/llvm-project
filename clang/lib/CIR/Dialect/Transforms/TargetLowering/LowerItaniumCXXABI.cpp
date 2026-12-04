@@ -400,9 +400,8 @@ void LowerItaniumCXXABI::lowerGetMethod(
   auto buildVirtualCallee = [&](mlir::OpBuilder &b, mlir::Location loc) {
     // Load vtable pointer.
     auto vtablePtrPtr = cir::VTableGetVPtrOp::create(b, loc, thisArg);
-    // This pass cannot tell whether TBAA is enabled, so the load is untagged.
-    assert(!cir::MissingFeatures::tbaaVTablePtrInABILowering());
-    mlir::Value vtablePtr = cir::LoadOp::create(b, loc, vtablePtrPtr);
+    auto vtablePtr = cir::LoadOp::create(b, loc, vtablePtrPtr);
+    vtablePtr.setTbaaAttr(op.getTbaaAttr());
 
     // Apply the offset.
     // On ARM64, to reserve extra space in virtual member function pointers,
@@ -771,8 +770,6 @@ static mlir::Value buildDynamicCastToVoidAfterNullCheck(
   uint64_t vptrAlign = llvm::divideCeil(
       lm.getTarget().getPointerAlign(clang::LangAS::Default), 8);
   auto vptrPtr = cir::VTableGetVPtrOp::create(builder, loc, op.getSrc());
-  // This pass cannot tell whether TBAA is enabled, so the load is untagged.
-  assert(!cir::MissingFeatures::tbaaVTablePtrInABILowering());
   mlir::Value vptr =
       cir::LoadOp::create(builder, loc, vptrPtr,
                           /*isDeref=*/false,
@@ -781,7 +778,7 @@ static mlir::Value buildDynamicCastToVoidAfterNullCheck(
                           /*alignment=*/builder.getI64IntegerAttr(vptrAlign),
                           /*sync_scope=*/cir::SyncScopeKindAttr(),
                           /*mem_order=*/cir::MemOrderAttr(),
-                          /*invariant=*/false, /*tbaa=*/{});
+                          /*invariant=*/false, op.getTbaaAttr());
   // The Itanium ABI always places an offset to the complete object at entry -2
   // in the vtable.
   mlir::Value offsetToTop = cir::VTableGetOffsetOp::create(

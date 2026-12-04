@@ -33,6 +33,8 @@
 // CHECK-DAG: #[[FIELD1:.*]] = #cir.tbaa_struct_field<offset = 8, size = 8, tag = #[[LONG_TAG:.*]]>
 
 !rec_S = !cir.struct<"S" {data !s32i, data !s64i}>
+!rec_D = !cir.struct<"D" {data !cir.vptr}>
+!void = !cir.void
 
 // The module attribute only exercises parsing a descriptor no tag refers to.
 module attributes {cir.empty = #Empty} {
@@ -40,6 +42,16 @@ module attributes {cir.empty = #Empty} {
   cir.func @vptr(%p: !cir.ptr<!cir.vptr>) {
     // CHECK: cir.load %{{.*}} : !cir.ptr<!cir.vptr>, !cir.vptr tbaa(#[[VPTR_TAG]])
     %0 = cir.load %p : !cir.ptr<!cir.vptr>, !cir.vptr tbaa(#cir.tbaa_tag<base = #cir.tbaa_vtable_pointer, access = #cir.tbaa_vtable_pointer, offset = 0>)
+    cir.return
+  }
+
+  // Operations lowered to vtable pointer loads carry the tag of the load.
+  // CHECK-LABEL: cir.func @vptrOps
+  cir.func @vptrOps(%m: !cir.method<!cir.func<(!cir.ptr<!rec_D>)> in !rec_D>, %d: !cir.ptr<!rec_D>) {
+    // CHECK: cir.get_method %{{.*}}, %{{.*}} : {{.*}} tbaa(#[[VPTR_TAG]])
+    %0, %1 = cir.get_method %m, %d : (!cir.method<!cir.func<(!cir.ptr<!rec_D>)> in !rec_D>, !cir.ptr<!rec_D>) -> (!cir.ptr<!cir.func<(!cir.ptr<!void>)>>, !cir.ptr<!void>) tbaa(#cir.tbaa_tag<base = #cir.tbaa_vtable_pointer, access = #cir.tbaa_vtable_pointer, offset = 0>)
+    // CHECK: cir.dyn_cast ptr %{{.*}} : !cir.ptr<!rec_D> -> !cir.ptr<!void> tbaa(#[[VPTR_TAG]])
+    %2 = cir.dyn_cast ptr %d : !cir.ptr<!rec_D> -> !cir.ptr<!void> tbaa(#cir.tbaa_tag<base = #cir.tbaa_vtable_pointer, access = #cir.tbaa_vtable_pointer, offset = 0>)
     cir.return
   }
 
