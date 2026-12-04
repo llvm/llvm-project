@@ -392,3 +392,71 @@ TEST(ModuleListTest, NotifierCalledWithoutHoldingMutex) {
   EXPECT_EQ(list.Remove(to_remove), 1U);
   EXPECT_EQ(notifier.batch_removed_count, 1U);
 }
+
+// Verify that RemoveOrphans releases removed ModuleSPs between iterations when
+// a Notifier is attached, so modules referenced only by an already-removed
+// orphan become orphans themselves and are collected.
+TEST(ModuleListTest, RemoveOrphansCascadingWithNotifier) {
+  SubsystemRAII<FileSystem> subsystems;
+
+  class CountingNotifier : public ModuleList::Notifier {
+  public:
+    const ModuleList *owner = nullptr;
+    size_t removed_count = 0;
+
+    void NotifyModuleAdded(const ModuleList &module_list,
+                           const ModuleSP &module_sp) override {}
+
+    void NotifyModuleRemoved(const ModuleList &module_list,
+                             const ModuleSP &module_sp) override {
+      ++removed_count;
+      bool locked_from_other_thread = false;
+      std::thread worker([&]() {
+        std::unique_lock<std::recursive_mutex> lock(owner->GetMutex(),
+                                                    std::try_to_lock);
+        locked_from_other_thread = lock.owns_lock();
+      });
+      worker.join();
+      EXPECT_TRUE(locked_from_other_thread)
+          << "ModuleList mutex was still held during NotifyModuleRemoved";
+    }
+
+    void NotifyModuleUpdated(const ModuleList &module_list,
+                             const ModuleSP &old_module_sp,
+                             const ModuleSP &new_module_sp) override {}
+
+    void NotifyWillClearList(const ModuleList &module_list) override {}
+
+    void NotifyModulesRemoved(ModuleList &module_list) override {}
+  };
+
+  CountingNotifier notifier;
+  ModuleList list(&notifier);
+  notifier.owner = &list;
+
+  ModuleSpec spec_d;
+  spec_d.GetFileSpec() = FileSpec("/test/d.so");
+  spec_d.GetArchitecture() = ArchSpec("x86_64-pc-linux");
+  auto mod_d = std::make_shared<Module>(spec_d);
+
+  // mod_c owns a reference to mod_d until mod_c is destroyed.
+  ModuleSpec spec_c;
+  spec_c.GetFileSpec() = FileSpec("/test/c.so");
+  spec_c.GetArchitecture() = ArchSpec("x86_64-pc-linux");
+  ModuleSP mod_c(new Module(spec_c), [held = mod_d](Module *m) mutable {
+    delete m;
+    held.reset();
+  });
+
+  // Append mod_d before mod_c so iteration 1 skips mod_d (use_count == 2),
+  // removes mod_c, and only iteration 2 can collect mod_d once mod_c is
+  // destroyed between iterations.
+  EXPECT_TRUE(list.AppendIfNeeded(mod_d));
+  EXPECT_TRUE(list.AppendIfNeeded(mod_c));
+  mod_d.reset();
+  mod_c.reset();
+
+  EXPECT_EQ(list.RemoveOrphans(/*mandatory=*/true), 2U);
+  EXPECT_EQ(list.GetSize(), 0U);
+  EXPECT_EQ(notifier.removed_count, 2U);
+}

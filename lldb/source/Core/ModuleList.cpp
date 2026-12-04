@@ -571,26 +571,27 @@ bool ModuleList::RemoveIfOrphaned(const ModuleWP module_wp) {
 }
 
 size_t ModuleList::RemoveOrphans(bool mandatory) {
-  llvm::SmallVector<ModuleSP, 4> removed_modules;
   size_t remove_count = 0;
-  {
-    std::unique_lock<std::recursive_mutex> lock(m_modules_mutex,
-                                                std::defer_lock);
+  // Modules might hold shared pointers to other modules, so removing one
+  // module might make other modules orphans. Keep removing modules until
+  // there are no further modules that can be removed.
+  bool made_progress = true;
+  while (made_progress) {
+    // Keep track if we make progress this iteration.
+    made_progress = false;
+    llvm::SmallVector<ModuleSP, 4> removed_modules;
+    {
+      std::unique_lock<std::recursive_mutex> lock(m_modules_mutex,
+                                                  std::defer_lock);
 
-    if (mandatory) {
-      lock.lock();
-    } else {
-      // Not mandatory, remove orphans if we can get the mutex
-      if (!lock.try_lock())
-        return 0;
-    }
-    // Modules might hold shared pointers to other modules, so removing one
-    // module might make other modules orphans. Keep removing modules until
-    // there are no further modules that can be removed.
-    bool made_progress = true;
-    while (made_progress) {
-      // Keep track if we make progress this iteration.
-      made_progress = false;
+      if (mandatory) {
+        lock.lock();
+      } else {
+        // Not mandatory, remove orphans if we can get the mutex
+        if (!lock.try_lock())
+          return remove_count;
+      }
+
       collection::iterator pos = m_modules.begin();
       while (pos != m_modules.end()) {
         if (pos->use_count() == kUseCountModuleListOrphaned) {
@@ -605,11 +606,13 @@ size_t ModuleList::RemoveOrphans(bool mandatory) {
         }
       }
     }
-  }
-  // Release the mutex before calling the notifier to avoid deadlock.
-  if (m_notifier) {
-    for (const ModuleSP &removed_module_sp : removed_modules)
-      m_notifier->NotifyModuleRemoved(*this, removed_module_sp);
+    // Release the mutex before calling the notifier to avoid deadlock, and
+    // destroy removed_modules before the next iteration so any modules they
+    // referenced become orphans and can be collected.
+    if (m_notifier) {
+      for (const ModuleSP &removed_module_sp : removed_modules)
+        m_notifier->NotifyModuleRemoved(*this, removed_module_sp);
+    }
   }
   return remove_count;
 }
