@@ -15,6 +15,7 @@ typedef int __attribute__((may_alias)) aliasing_int;
 struct C { _Complex float z; int i; };
 struct M { aliasing_int a; int b; };
 struct F { int n; int data[]; };
+typedef struct A __attribute__((may_alias)) AA;
 
 // CIR-DAG: #[[CHAR:.*]] = #cir.tbaa_omnipotent_char
 // CIR-DAG: #[[SHORT:.*]] = #cir.tbaa_scalar<id = "short">
@@ -32,6 +33,8 @@ struct F { int n; int data[]; };
 // CIR-DAG: #[[C1:.*]] = #cir.tbaa_struct_field<offset = 4, size = 4, tag = #[[FLOAT_TAG]]>
 // CIR-DAG: #[[C2:.*]] = #cir.tbaa_struct_field<offset = 8, size = 4, tag = #[[INT_TAG]]>
 // CIR-DAG: #[[M0:.*]] = #cir.tbaa_struct_field<offset = 0, size = 4, tag = #[[CHAR_TAG]]>
+// CIR-DAG: #[[AA0:.*]] = #cir.tbaa_struct_field<offset = 0, size = 2, tag = #[[CHAR_TAG]]>
+// CIR-DAG: #[[AA1:.*]] = #cir.tbaa_struct_field<offset = 4, size = 4, tag = #[[CHAR_TAG]]>
 
 void copyA(struct A *x, struct A *y) { *x = *y; }
 
@@ -72,11 +75,20 @@ void copyM(struct M *x, struct M *y) { *x = *y; }
 void copyF(struct F *x, struct F *y) { *x = *y; }
 
 // CIR-LABEL: cir.func {{.*}}@copyF
-// CIR: cir.copy {{.*}} : !cir.ptr<!rec_F>
-// CIR-NOT: tbaa_struct
+// CIR: cir.copy %{{[^ ]+}} align(4) to %{{[^ ]+}} align(4) : !cir.ptr<!rec_F>
 
 // LLVM-LABEL: define {{.*}}void @copyF(
 // LLVM: call void @llvm.memcpy{{.*}}(ptr {{.*}}, ptr {{.*}}, i64 4, i1 false){{$}}
+
+// Copying through a may_alias typedef describes every field as omnipotent
+// char, even after a copy of the underlying struct.
+void copyAA(AA *x, AA *y) { *x = *y; }
+
+// CIR-LABEL: cir.func {{.*}}@copyAA
+// CIR: cir.copy {{.*}} tbaa_struct([#[[AA0]], #[[AA1]]]) : !cir.ptr<!rec_A>
+
+// LLVM-LABEL: define {{.*}}void @copyAA(
+// LLVM: call void @llvm.memcpy{{.*}}(ptr {{.*}}, ptr {{.*}}, i64 8, i1 false), !tbaa.struct [[AA_STRUCT:![0-9]+]]
 
 // LLVM-DAG: [[ROOT:![0-9]+]] = !{!"Simple C/C++ TBAA"}
 // LLVM-DAG: [[CHAR:![0-9]+]] = !{!"omnipotent char", [[ROOT]], i64 0}
@@ -91,3 +103,4 @@ void copyF(struct F *x, struct F *y) { *x = *y; }
 // LLVM-DAG: [[B_STRUCT]] = !{i64 0, i64 2, [[SHORT_TAG]], i64 4, i64 4, [[INT_TAG]], i64 8, i64 4, [[CHAR_TAG]], i64 12, i64 1, [[CHAR_TAG]]}
 // LLVM-DAG: [[C_STRUCT]] = !{i64 0, i64 4, [[FLOAT_TAG]], i64 4, i64 4, [[FLOAT_TAG]], i64 8, i64 4, [[INT_TAG]]}
 // LLVM-DAG: [[M_STRUCT]] = !{i64 0, i64 4, [[CHAR_TAG]], i64 4, i64 4, [[INT_TAG]]}
+// LLVM-DAG: [[AA_STRUCT]] = !{i64 0, i64 2, [[CHAR_TAG]], i64 4, i64 4, [[CHAR_TAG]]}
