@@ -13,6 +13,7 @@
 #include <__algorithm/copy_n.h>
 #include <__algorithm/reverse.h>
 #include <__assert>
+#include <__bit/bit_log2.h>
 #include <__bit/countl.h>
 #include <__bit/countr.h>
 #include <__charconv/bitint.h>
@@ -305,7 +306,7 @@ inline _LIBCPP_CONSTEXPR_SINCE_CXX14 char __hex_to_upper(char __c) {
 
 #if _LIBCPP_STD_VER >= 17
 
-// Limbs are least-significant first and are overwritten during conversion.
+// Limbs are least-significant first. Conversion can overwrite them.
 inline _LIBCPP_CONSTEXPR_SINCE_CXX23 to_chars_result
 __to_chars_limbs(char* __first, char* __last, uint32_t* __limbs, size_t __count, uint32_t __base) {
   while (__count > 1 && __limbs[__count - 1] == 0)
@@ -313,15 +314,16 @@ __to_chars_limbs(char* __first, char* __last, uint32_t* __limbs, size_t __count,
 
   if ((__base & (__base - 1)) == 0) {
     int __bits_per_digit = std::__countr_zero(__base);
-    size_t __bits        = (__count - 1) * 32 + 32 - std::__countl_zero(__limbs[__count - 1] | uint32_t(1));
+    size_t __bits        = (__count - 1) * 32 + std::__bit_log2(__limbs[__count - 1] | uint32_t(1)) + 1;
     size_t __digits      = (__bits + __bits_per_digit - 1) / __bits_per_digit;
     if (__digits > static_cast<size_t>(__last - __first))
       return {__last, errc::value_too_large};
     for (size_t __i = __digits; __i != 0; --__i) {
-      size_t __shift   = (__i - 1) * __bits_per_digit;
-      uint64_t __chunk = __limbs[__shift / 32];
-      if (__shift / 32 + 1 < __count)
-        __chunk |= uint64_t(__limbs[__shift / 32 + 1]) << 32;
+      size_t __shift      = (__i - 1) * __bits_per_digit;
+      size_t __limb_index = __shift / 32;
+      uint64_t __chunk    = __limbs[__limb_index];
+      if (__limb_index + 1 < __count)
+        __chunk |= uint64_t(__limbs[__limb_index + 1]) << 32;
       *__first++ = "0123456789abcdefghijklmnopqrstuvwxyz"[(__chunk >> (__shift % 32)) & (__base - 1)];
     }
     return {__first, {}};

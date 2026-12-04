@@ -182,7 +182,7 @@ __from_chars_limbs(const char* __first, const char* __last, uint32_t* __limbs, s
   while (__end != __last && std::__in_pattern(*__end, __base))
     ++__end;
 
-  size_t __capacity = (__bits + 31) / 32;
+  size_t __limb_capacity = (__bits + 31) / 32;
   if ((__base & (__base - 1)) == 0) {
     int __bits_per_digit = std::__countr_zero(__base);
     size_t __digits      = static_cast<size_t>(__end - __first);
@@ -192,12 +192,13 @@ __from_chars_limbs(const char* __first, const char* __last, uint32_t* __limbs, s
         (__digits == __max_digits && std::__in_pattern(*__first, __base).__val >> __leading_bits != 0))
       return {__end, errc::result_out_of_range};
     for (size_t __i = 0; __i != __digits; ++__i) {
-      size_t __shift   = __i * __bits_per_digit;
-      uint64_t __digit = static_cast<uint32_t>(std::__in_pattern(*(__end - __i - 1), __base).__val);
+      size_t __shift      = __i * __bits_per_digit;
+      size_t __limb_index = __shift / 32;
+      uint64_t __digit    = static_cast<uint32_t>(std::__in_pattern(*(__end - __i - 1), __base).__val);
       __digit <<= __shift % 32;
-      __limbs[__shift / 32] |= static_cast<uint32_t>(__digit);
-      if (__shift / 32 + 1 < __capacity)
-        __limbs[__shift / 32 + 1] |= static_cast<uint32_t>(__digit >> 32);
+      __limbs[__limb_index] |= static_cast<uint32_t>(__digit);
+      if (__limb_index + 1 < __limb_capacity)
+        __limbs[__limb_index + 1] |= static_cast<uint32_t>(__digit >> 32);
     }
     return {__end, {}};
   }
@@ -205,25 +206,25 @@ __from_chars_limbs(const char* __first, const char* __last, uint32_t* __limbs, s
   auto __chunk_base = __itoa::__make_base_chunk(__base);
   size_t __count    = 1;
   for (const char* __p = __first; __p != __end;) {
-    uint32_t __chunk = 0;
-    uint32_t __power = 1;
+    uint32_t __chunk       = 0;
+    uint32_t __chunk_power = 1;
     for (int __i = 0; __i != __chunk_base.__digits_per_chunk && __p != __end; ++__i, ++__p) {
       __chunk = __chunk * __base + std::__in_pattern(*__p, __base).__val;
-      __power *= __base;
+      __chunk_power *= __base;
     }
     uint64_t __carry = __chunk;
     for (size_t __i = 0; __i != __count; ++__i) {
-      uint64_t __value = uint64_t(__limbs[__i]) * __power + __carry;
+      uint64_t __value = uint64_t(__limbs[__i]) * __chunk_power + __carry;
       __limbs[__i]     = static_cast<uint32_t>(__value);
       __carry          = __value >> 32;
     }
     if (__carry != 0) {
-      if (__count == __capacity)
+      if (__count == __limb_capacity)
         return {__end, errc::result_out_of_range};
       __limbs[__count++] = static_cast<uint32_t>(__carry);
     }
   }
-  if (__bits % 32 != 0 && __limbs[__capacity - 1] >> (__bits % 32) != 0)
+  if (__bits % 32 != 0 && __limbs[__limb_capacity - 1] >> (__bits % 32) != 0)
     return {__end, errc::result_out_of_range};
   return {__end, {}};
 }

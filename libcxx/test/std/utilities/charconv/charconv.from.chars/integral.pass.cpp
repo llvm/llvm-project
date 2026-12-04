@@ -169,8 +169,8 @@ TEST_CONSTEXPR_CXX23 void fc_invalid(const char (&s)[N], int base = 10) {
   T v    = 0x55;
   auto r = std::from_chars(s, s + N - 1, v, base);
   assert(r.ec == std::errc::invalid_argument);
-  assert(r.ptr == s);   // no characters match -> ptr == first
-  assert(v == T(0x55)); // value unmodified
+  assert(r.ptr == s);
+  assert(v == T(0x55));
 }
 
 template <class T, std::size_t N>
@@ -178,15 +178,14 @@ TEST_CONSTEXPR_CXX23 void fc_oor(const char (&s)[N], std::size_t consumed, int b
   T v    = 0x55;
   auto r = std::from_chars(s, s + N - 1, v, base);
   assert(r.ec == std::errc::result_out_of_range);
-  assert(r.ptr == s + consumed); // past the maximal matching sequence
-  assert(v == T(0x55));          // value unmodified
+  assert(r.ptr == s + consumed);
+  assert(v == T(0x55));
 }
 
 TEST_CONSTEXPR_CXX23 bool test_wide() {
   using S = signed _BitInt(256);
   using U = unsigned _BitInt(256);
 
-  // Success and ptr placement.
   fc_ok<U>("42", U(42), 2);
   fc_ok<S>("-42", S(-42), 3);
   fc_ok<S>("-0", S(0), 2);
@@ -202,7 +201,6 @@ TEST_CONSTEXPR_CXX23 bool test_wide() {
   fc_ok<U>("1000000000000000001", U(1000000000000000001ULL), 19);
   fc_ok<U>("0000000000000000000000000000000000000000000000000000000000000000007", U(7), 67);
 
-  // No match: value unmodified, ptr == first.
   fc_invalid<U>("");
   fc_invalid<U>("+5"); // '+' is never accepted
   fc_invalid<S>("+5");
@@ -211,7 +209,6 @@ TEST_CONSTEXPR_CXX23 bool test_wide() {
   fc_invalid<U>(" 5"); // leading whitespace is not skipped
   fc_invalid<U>("z");
 
-  // Out of range: value unmodified, ptr past every matching digit.
   fc_oor<U>("115792089237316195423570985008687907853269984665640564039457584007913129639936", 78); // 2^256
   fc_oor<U>("115792089237316195423570985008687907853269984665640564039457584007913129639936zzz", 78);
   fc_oor<S>("57896044618658097711785492504343953926634992332820282019728792003956564819968",
@@ -223,7 +220,6 @@ TEST_CONSTEXPR_CXX23 bool test_wide() {
            std::numeric_limits<S>::min(),
            78);
 
-  // Exact boundaries: max accepted, max + 1 rejected.
   fc_ok<U>("115792089237316195423570985008687907853269984665640564039457584007913129639935",
            std::numeric_limits<U>::max(),
            78); // 2^256 - 1

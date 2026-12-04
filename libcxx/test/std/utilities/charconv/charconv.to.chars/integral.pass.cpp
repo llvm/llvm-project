@@ -294,7 +294,7 @@ TEST_CONSTEXPR_CXX23 void test_wide_one(T v, const char (&expect)[N], int base =
   const std::size_t len          = N - 1;
   const std::size_t capacities[] = {0, len - 1, len, len + 1};
   for (std::size_t capacity : capacities) {
-    char buf[N + 2] = {};
+    char buf[N + 2];
     for (char& c : buf)
       c = '#';
     char* first = buf + 1;
@@ -312,7 +312,7 @@ TEST_CONSTEXPR_CXX23 void test_wide_one(T v, const char (&expect)[N], int base =
     }
   }
   if (base == 10) {
-    char buf[N] = {};
+    char buf[N];
     for (char& c : buf)
       c = '#';
     auto r = std::to_chars(buf, buf + len, v);
@@ -345,14 +345,14 @@ TEST_CONSTEXPR_CXX23 bool test_wide() {
   test_wide_one(U(1000000001u), "1000000001");
   test_wide_one(U(1000000000000000000ULL), "1000000000000000000");
   test_wide_one(U(1000000000000000001ULL), "1000000000000000001");
-  test_wide_one((U(1) << 128) | (U(1) << 64) | (U(1) << 32) | 1, "4000000000000000000002000000000040000000001", 8);
-  test_wide_one((U(1) << 128) | (U(1) << 64) | (U(1) << 32) | 1, "8000000000000g000004000001", 32);
+  const U sparse = (U(1) << 128) | (U(1) << 64) | (U(1) << 32) | 1;
+  test_wide_one(sparse, "4000000000000000000002000000000040000000001", 8);
+  test_wide_one(sparse, "8000000000000g000004000001", 32);
   test_wide_one((U(1) << 129) - 1, "13333333333333333333333333333333333333333333333333333333333333333", 4);
 
   test_wide_one(SLn::min(), "-57896044618658097711785492504343953926634992332820282019728792003956564819968");
   test_wide_one(SLn::min(), "-8000000000000000000000000000000000000000000000000000000000000000", 16);
 
-  // Signed max = 2^255-1, unsigned max = 2^256-1.
   test_wide_one(SLn::max(), "57896044618658097711785492504343953926634992332820282019728792003956564819967");
   test_wide_one(ULn::max(), "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", 16);
 

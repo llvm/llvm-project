@@ -176,33 +176,20 @@ TEST_CONSTEXPR_CXX23 bool test_wide_oracle() {
       "j9gpc8774a0u1p3wrolmysbzqagimzsg5foifbriuwyqkjlysp6qe3tvy658zmwpk2ib8p7b063v079ue0un8k61d7cabadmbjhki1c7g02y7d"
       "t6wrr3szp6wzcmcfe8tw16m";
 
-  char buf[4100];
-  std::to_chars_result r = std::to_chars(buf, buf + sizeof(buf), v, 10);
-  assert(r.ec == std::errc{} && static_cast<std::size_t>(r.ptr - buf) == sizeof(dec) - 1);
-  for (std::size_t i = 0; i + 1 < sizeof(dec); ++i)
-    assert(buf[i] == dec[i]);
-
-  r = std::to_chars(buf, buf + sizeof(buf), v, 16);
-  assert(r.ec == std::errc{} && static_cast<std::size_t>(r.ptr - buf) == sizeof(hex) - 1);
-  for (std::size_t i = 0; i + 1 < sizeof(hex); ++i)
-    assert(buf[i] == hex[i]);
-
-  r = std::to_chars(buf, buf + sizeof(buf), v, 36);
-  assert(r.ec == std::errc{} && static_cast<std::size_t>(r.ptr - buf) == sizeof(b36) - 1);
-  for (std::size_t i = 0; i + 1 < sizeof(b36); ++i)
-    assert(buf[i] == b36[i]);
-
-  U back                   = 0;
-  std::from_chars_result f = std::from_chars(dec, dec + sizeof(dec) - 1, back, 10);
-  assert(f.ec == std::errc{} && f.ptr == dec + sizeof(dec) - 1 && back == v);
-
-  back = 0;
-  f    = std::from_chars(hex, hex + sizeof(hex) - 1, back, 16);
-  assert(f.ec == std::errc{} && f.ptr == hex + sizeof(hex) - 1 && back == v);
-
-  back = 0;
-  f    = std::from_chars(b36, b36 + sizeof(b36) - 1, back, 36);
-  assert(f.ec == std::errc{} && f.ptr == b36 + sizeof(b36) - 1 && back == v);
+  auto check = [&](const auto& expected, int base) {
+    constexpr std::size_t length = sizeof(expected) - 1;
+    char buf[4100];
+    auto r = std::to_chars(buf, buf + sizeof(buf), v, base);
+    assert(r.ec == std::errc{} && r.ptr == buf + length);
+    for (std::size_t i = 0; i < length; ++i)
+      assert(buf[i] == expected[i]);
+    U back = 0;
+    auto f = std::from_chars(expected, expected + length, back, base);
+    assert(f.ec == std::errc{} && f.ptr == expected + length && back == v);
+  };
+  check(dec, 10);
+  check(hex, 16);
+  check(b36, 36);
   return true;
 }
 

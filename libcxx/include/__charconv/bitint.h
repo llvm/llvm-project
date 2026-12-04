@@ -42,19 +42,18 @@ inline _LIBCPP_CONSTEXPR_SINCE_CXX23 __base_chunk __make_base_chunk(uint32_t __b
 }
 
 // Arithmetic adapters avoid depending on _BitInt padding or byte order.
-template <class _Tp>
-_LIBCPP_CONSTEXPR_SINCE_CXX23 void __bitint_to_limbs(_Tp __value, uint32_t* __limbs) {
-  constexpr size_t __count = (numeric_limits<_Tp>::digits + 31) / 32;
-  for (size_t __i = 0; __i != __count; ++__i) {
-    __limbs[__i] = static_cast<uint32_t>(__value);
+template <class _Tp, size_t _Np>
+_LIBCPP_CONSTEXPR_SINCE_CXX23 void __bitint_to_limbs(_Tp __value, uint32_t (&__limbs)[_Np]) {
+  for (auto& __limb : __limbs) {
+    __limb = static_cast<uint32_t>(__value);
     __value >>= 32;
   }
 }
 
-template <class _Tp>
-_LIBCPP_CONSTEXPR_SINCE_CXX23 _Tp __bitint_from_limbs(const uint32_t* __limbs) {
+template <class _Tp, size_t _Np>
+_LIBCPP_CONSTEXPR_SINCE_CXX23 _Tp __bitint_from_limbs(const uint32_t (&__limbs)[_Np]) {
   _Tp __value = 0;
-  for (size_t __i = (numeric_limits<_Tp>::digits + 31) / 32; __i != 0; --__i) {
+  for (size_t __i = _Np; __i != 0; --__i) {
     __value <<= 32;
     __value |= __limbs[__i - 1];
   }
