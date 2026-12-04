@@ -8,7 +8,9 @@ add_fp_unittest(
   SRCS
     dyadic_float_test.cpp
   DEPENDS
+    libc.hdr.fenv_macros
     libc.src.__support.FPUtil.dyadic_float
+    libc.src.__support.FPUtil.fp_bits
     libc.src.__support.macros.properties.types
   COMPILE_OPTIONS
     # Prevent constant folding with a default rounding mode.

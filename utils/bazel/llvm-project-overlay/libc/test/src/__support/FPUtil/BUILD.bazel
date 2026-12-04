@@ -106,9 +106,11 @@ libc_test(
     copts = ["-frounding-math"],
     overlay_build_only = True,  # Depends on mpfr
     deps = [
+        "//libc/hdr:fenv_macros",
         "//libc/src/__support:big_int",
         "//libc/src/__support:uint128",
         "//libc/src/__support/FPUtil:dyadic_float",
+        "//libc/src/__support/FPUtil:fp_bits",
         "//libc/src/__support/macros/properties:types",
         "//libc/test/UnitTest:fp_test_helpers",
         "//libc/utils/MPFRWrapper:mpfr_wrapper",
