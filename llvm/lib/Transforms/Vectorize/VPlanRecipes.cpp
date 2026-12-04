@@ -2199,16 +2199,17 @@ void VPIRPhi::execute(VPTransformState &State) {
   PHINode *Phi = &getIRPhi();
   for (const auto &[Idx, Op] : enumerate(operands())) {
     VPValue *ExitValue = Op;
-    auto Lane = vputils::isSingleScalar(ExitValue)
-                    ? VPLane::getFirstLane()
-                    : VPLane::getLastLaneForVF(State.VF);
+    // TODO-REVEC: The IR value might be of vector type!
+    assert(vputils::isSingleScalar(ExitValue) &&
+           "vector loop live-out must be a single scalar");
     VPBlockBase *Pred = getParent()->getPredecessors()[Idx];
     auto *PredVPBB = Pred->getExitingBasicBlock();
     BasicBlock *PredBB = State.CFG.VPBB2IRBB[PredVPBB];
-    // Set insertion point in PredBB in case an extract needs to be generated.
-    // TODO: Model extracts explicitly.
     State.Builder.SetInsertPoint(PredBB->getTerminator());
-    Value *V = State.get(ExitValue, VPLane(Lane));
+    // Vector loop live-out extraction is explicit, so consume the complete value.
+    Value *V = State.get(ExitValue, true);
+    assert(V->getType() == Phi->getType() &&
+           "vector loop live-out value must match its PHI type");
     // If there is no existing block for PredBB in the phi, add a new incoming
     // value. Otherwise update the existing incoming value for PredBB.
     if (Phi->getBasicBlockIndex(PredBB) == -1)
