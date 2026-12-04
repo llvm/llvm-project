@@ -1400,6 +1400,12 @@ Currently, only the following parameter attributes are defined:
     on the stack. This implies the pointer is dereferenceable up to
     the storage size of the type.
 
+    During the execution of the function, memory accessed through pointer
+    values {ref}`based <pointeraliasing>` on the argument must lie within the
+    allocation size of the type, starting at the argument; otherwise the
+    behavior is undefined. The argument may point into a larger object: this
+    restricts only accesses based on the argument.
+
     It is not generally permissible to introduce a write to a
     `byref` pointer. The pointer may have any address space and may
     be read only.
@@ -1475,7 +1481,12 @@ Currently, only the following parameter attributes are defined:
     loads and stores to the structure may be assumed by the callee not
     to trap and to be properly aligned.
 
-    The sret type argument specifies the in-memory type.
+    The sret type argument specifies the in-memory type. During the execution
+    of the function, memory accessed through pointer values
+    {ref}`based <pointeraliasing>` on the argument must lie within the
+    allocation size of this type, starting at the argument; otherwise the
+    behavior is undefined. The argument may point into a larger object: this
+    restricts only accesses based on the argument.
 
     A function that accepts an `sret` argument must return `void`.
     A return value may not be `sret`.
