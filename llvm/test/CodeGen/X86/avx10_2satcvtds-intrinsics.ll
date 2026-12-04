@@ -668,8 +668,6 @@ define <4 x i32> @test_int_x86_mask_vcvtt_pd2dqs_128_default_zero_upper(<2 x dou
 ; CHECK-LABEL: test_int_x86_mask_vcvtt_pd2dqs_128_default_zero_upper:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vcvttpd2dqs %xmm0, %xmm0 # encoding: [0x62,0xf5,0xfc,0x08,0x6d,0xc0]
-; CHECK-NEXT:    vmovq %xmm0, %xmm0 # EVEX TO VEX Compression encoding: [0xc5,0xfa,0x7e,0xc0]
-; CHECK-NEXT:    # xmm0 = xmm0[0],zero
 ; CHECK-NEXT:    ret{{[l|q]}} # encoding: [0xc3]
   %c = tail call <4 x i32> @llvm.x86.avx10.mask.vcvttpd2dqs.128(<2 x double> %x0, <4 x i32> poison, i8 -1)
   %r = shufflevector <4 x i32> %c, <4 x i32> <i32 0, i32 0, i32 poison, i32 poison>, <4 x i32> <i32 0, i32 1, i32 4, i32 5>
@@ -758,8 +756,6 @@ define <4 x i32> @test_int_x86_mask_vcvtt_pd2udqs_128_default_zero_upper(<2 x do
 ; CHECK-LABEL: test_int_x86_mask_vcvtt_pd2udqs_128_default_zero_upper:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vcvttpd2udqs %xmm0, %xmm0 # encoding: [0x62,0xf5,0xfc,0x08,0x6c,0xc0]
-; CHECK-NEXT:    vmovq %xmm0, %xmm0 # EVEX TO VEX Compression encoding: [0xc5,0xfa,0x7e,0xc0]
-; CHECK-NEXT:    # xmm0 = xmm0[0],zero
 ; CHECK-NEXT:    ret{{[l|q]}} # encoding: [0xc3]
   %c = tail call <4 x i32> @llvm.x86.avx10.mask.vcvttpd2udqs.128(<2 x double> %x0, <4 x i32> poison, i8 -1)
   %r = shufflevector <4 x i32> %c, <4 x i32> <i32 0, i32 0, i32 poison, i32 poison>, <4 x i32> <i32 0, i32 1, i32 4, i32 5>

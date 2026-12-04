@@ -40565,6 +40565,8 @@ void X86TargetLowering::computeKnownBitsForTargetNode(const SDValue Op,
   case X86ISD::VMTRUNC:
   case X86ISD::VMTRUNCS:
   case X86ISD::VMTRUNCUS:
+  case X86ISD::VTRUNCSS:
+  case X86ISD::VMTRUNCSS:
   case X86ISD::CVTSI2P:
   case X86ISD::CVTUI2P:
   case X86ISD::CVTP2SI:
@@ -40581,6 +40583,8 @@ void X86TargetLowering::computeKnownBitsForTargetNode(const SDValue Op,
   case X86ISD::VMFPROUND:
   case X86ISD::CVTPS2PH:
   case X86ISD::MCVTPS2PH:
+  case X86ISD::CVTTP2SIS:
+  case X86ISD::CVTTP2UIS:
   case X86ISD::MCVTTP2SIS:
   case X86ISD::MCVTTP2UIS: {
     // Truncations/Conversions - upper elements are known zero.
@@ -47142,6 +47146,8 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
   case X86ISD::VMTRUNC:
   case X86ISD::VMTRUNCS:
   case X86ISD::VMTRUNCUS:
+  case X86ISD::VTRUNCSS:
+  case X86ISD::VMTRUNCSS:
   case X86ISD::CVTSI2P:
   case X86ISD::CVTUI2P:
   case X86ISD::CVTP2SI:
@@ -47158,6 +47164,8 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
   case X86ISD::VMFPROUND:
   case X86ISD::CVTPS2PH:
   case X86ISD::MCVTPS2PH:
+  case X86ISD::CVTTP2SIS:
+  case X86ISD::CVTTP2UIS:
   case X86ISD::MCVTTP2SIS:
   case X86ISD::MCVTTP2UIS: {
     // Truncations/Conversions - upper elements are known zero.
