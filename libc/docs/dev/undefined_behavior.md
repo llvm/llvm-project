@@ -206,5 +206,5 @@ is undefined behavior. LLVM's libc always reads four `unsigned long` arguments a
 passes them to the syscall, matching glibc and musl. This avoids a per-option
 argument table that would need to track the kernel, including options added later.
 Arguments the caller did not pass reach the kernel with arbitrary values. Many
-options reject nonzero unused arguments with `EINVAL` (for example, PR_GET_NO_NEW_PRIVS`), 
+options reject nonzero unused arguments with `EINVAL` (for example, `PR_GET_NO_NEW_PRIVS`), 
 so callers should pass explicit zeros.
