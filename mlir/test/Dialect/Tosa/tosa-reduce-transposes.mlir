@@ -615,3 +615,64 @@ func.func @test_transpose_i4() -> tensor<3x2xi4> {
   %1 = tosa.transpose %0 perms([1, 0]) : (tensor<2x3xi4>) -> tensor<3x2xi4>
   return %1 : tensor<3x2xi4>
 }
+
+// -----
+
+// CHECK-LABEL: @cast_chain
+// CHECK-SAME: (%[[INPUT:.*]]: tensor<1x3x4x2xbf16>) -> tensor<1x3x4x2xf8E4M3FN>
+// CHECK-NOT: tosa.transpose
+// CHECK: %[[WIDE:.*]] = tosa.cast %[[INPUT]] : (tensor<1x3x4x2xbf16>) -> tensor<1x3x4x2xf32>
+// CHECK-NOT: tosa.transpose
+// CHECK: %[[SCALE:.*]] = {{.*}}tosa.const
+// CHECK-SAME: dense<{{.*}}> : tensor<1x1x1x2xf32>
+// CHECK: %[[SHIFT:.*]] = {{.*}}tosa.const
+// CHECK-SAME: dense<0> : tensor<1xi8>
+// CHECK-NOT: tosa.transpose
+// CHECK: %[[SCALED:.*]] = tosa.mul %[[WIDE]], %[[SCALE]], %[[SHIFT]] : (tensor<1x3x4x2xf32>, tensor<1x1x1x2xf32>, tensor<1xi8>) -> tensor<1x3x4x2xf32>
+// CHECK-NOT: tosa.transpose
+// CHECK: %[[CLAMPED:.*]] = tosa.clamp %[[SCALED]]
+// CHECK-NOT: tosa.transpose
+// CHECK: %[[RESULT:.*]] = tosa.cast %[[CLAMPED]] : (tensor<1x3x4x2xf32>) -> tensor<1x3x4x2xf8E4M3FN>
+// CHECK-NOT: tosa.transpose
+// CHECK: return %[[RESULT]] : tensor<1x3x4x2xf8E4M3FN>
+func.func @cast_chain(%arg0: tensor<1x3x4x2xbf16>) -> tensor<1x3x4x2xf8E4M3FN> {
+  %0 = "tosa.transpose"(%arg0) {perms = array<i32: 0, 3, 1, 2>} : (tensor<1x3x4x2xbf16>) -> tensor<1x2x3x4xbf16>
+  %1 = "tosa.cast"(%0) : (tensor<1x2x3x4xbf16>) -> tensor<1x2x3x4xf32>
+  %scale = "tosa.const"() {values = dense<[[[[2.0]], [[0.5]]]]> : tensor<1x2x1x1xf32>} : () -> tensor<1x2x1x1xf32>
+  %shift = "tosa.const"() {values = dense<0> : tensor<1xi8>} : () -> tensor<1xi8>
+  %2 = "tosa.mul"(%1, %scale, %shift) : (tensor<1x2x3x4xf32>, tensor<1x2x1x1xf32>, tensor<1xi8>) -> tensor<1x2x3x4xf32>
+  %3 = "tosa.clamp"(%2) {min_val = -448.0 : f32, max_val = 448.0 : f32} : (tensor<1x2x3x4xf32>) -> tensor<1x2x3x4xf32>
+  %4 = "tosa.cast"(%3) : (tensor<1x2x3x4xf32>) -> tensor<1x2x3x4xf8E4M3FN>
+  %5 = "tosa.transpose"(%4) {perms = array<i32: 0, 2, 3, 1>} : (tensor<1x2x3x4xf8E4M3FN>) -> tensor<1x3x4x2xf8E4M3FN>
+  return %5 : tensor<1x3x4x2xf8E4M3FN>
+}
+
+// -----
+
+// CHECK-LABEL: @shared_cast
+// CHECK-SAME: (%[[INPUT:.*]]: tensor<1x3x4x2xbf16>) -> (tensor<1x3x4x2xf32>, tensor<1x2x3x4xf32>)
+// CHECK: %[[TRANSPOSED:.*]] = tosa.transpose %[[INPUT]]
+// CHECK: %[[CAST:.*]] = tosa.cast %[[TRANSPOSED]] : (tensor<1x2x3x4xbf16>) -> tensor<1x2x3x4xf32>
+// CHECK: %[[RESULT:.*]] = tosa.transpose %[[CAST]]
+// CHECK: return %[[RESULT]], %[[CAST]] : tensor<1x3x4x2xf32>, tensor<1x2x3x4xf32>
+func.func @shared_cast(%arg0: tensor<1x3x4x2xbf16>) -> (tensor<1x3x4x2xf32>, tensor<1x2x3x4xf32>) {
+  %0 = "tosa.transpose"(%arg0) {perms = array<i32: 0, 3, 1, 2>} : (tensor<1x3x4x2xbf16>) -> tensor<1x2x3x4xbf16>
+  %1 = "tosa.cast"(%0) : (tensor<1x2x3x4xbf16>) -> tensor<1x2x3x4xf32>
+  %2 = "tosa.transpose"(%1) {perms = array<i32: 0, 2, 3, 1>} : (tensor<1x2x3x4xf32>) -> tensor<1x3x4x2xf32>
+  return %2, %1 : tensor<1x3x4x2xf32>, tensor<1x2x3x4xf32>
+}
+
+// -----
+
+// CHECK-LABEL: @compound_cast
+// CHECK-SAME: (%[[INPUT:.*]]: tensor<1x2x3x32xbf16>) -> tensor<1x2x3x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f8E4M3FN>>
+// CHECK: %[[TRANSPOSED:.*]] = tosa.transpose %[[INPUT]]
+// CHECK: %[[CAST:.*]] = tosa.cast %[[TRANSPOSED]] : (tensor<1x3x2x32xbf16>) -> tensor<1x3x2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f8E4M3FN>>
+// CHECK: %[[RESULT:.*]] = tosa.transpose %[[CAST]]
+// CHECK: return %[[RESULT]] : tensor<1x2x3x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f8E4M3FN>>
+func.func @compound_cast(%arg0: tensor<1x2x3x32xbf16>) -> tensor<1x2x3x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f8E4M3FN>> {
+  %0 = "tosa.transpose"(%arg0) {perms = array<i32: 0, 2, 1, 3>} : (tensor<1x2x3x32xbf16>) -> tensor<1x3x2x32xbf16>
+  %1 = "tosa.cast"(%0) : (tensor<1x3x2x32xbf16>) -> tensor<1x3x2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f8E4M3FN>>
+  %2 = "tosa.transpose"(%1) {perms = array<i32: 0, 2, 1, 3>} : (tensor<1x3x2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f8E4M3FN>>) -> tensor<1x2x3x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f8E4M3FN>>
+  return %2 : tensor<1x2x3x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f8E4M3FN>>
+}

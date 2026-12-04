@@ -155,8 +155,9 @@ LIBC_INLINE float exp10m1f(float x) {
     if (xbits.is_inf())
       return -1.0f;
     // exp10m1(nan) = nan
+    // x + x quiets a signaling nan and raises FE_INVALID.
     if (xbits.is_nan())
-      return x;
+      return x + x;
 
 #ifdef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
     if (x_u == 0xc0f0d2f1)     // x = log10(2^-25)

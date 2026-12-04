@@ -182,15 +182,13 @@ AnalysisKey PluginInlineAdvisorAnalysis::Key;
 
 bool InlineAdvisorAnalysis::initializeIR2VecVocabIfRequested(
     Module &M, ModuleAnalysisManager &MAM) {
-  if (!getAnalysisOptions(M).ml_inliner_ir2vec_vocab_file.empty()) {
+  if (getAnalysisOptions(M).ml_inliner_use_ir2vec) {
     auto &IR2VecVocabResult = MAM.getResult<IR2VecVocabAnalysis>(M);
     if (!IR2VecVocabResult.isValid()) {
       M.getContext().emitError("Failed to load IR2Vec vocabulary");
       return false;
     }
   }
-  // No vocab file specified is OK; We just don't use IR2Vec
-  // embeddings.
   return true;
 }
 

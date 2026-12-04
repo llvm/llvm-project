@@ -109,14 +109,14 @@ function(mlgo_lower_models models mlir_opt mlir_translate target_type
       add_custom_command(OUTPUT ${emitc_mlir}
         COMMAND ${mlir_opt} "--pass-pipeline=${pass_pipeline}"
         ${model_path} -o ${emitc_mlir}
-        DEPENDS ${model_path}
+        DEPENDS ${model_path} ${mlir_opt}
         VERBATIM
       )
 
       # 2. Translate EmitC MLIR to C++ header
       add_custom_command(OUTPUT ${header_file}
         COMMAND ${mlir_translate} -mlir-to-cpp ${emitc_mlir} -o ${header_file} --mlir-print-stacktrace-on-diagnostic
-        DEPENDS ${emitc_mlir}
+        DEPENDS ${emitc_mlir} ${mlir_translate}
         VERBATIM
       )
 

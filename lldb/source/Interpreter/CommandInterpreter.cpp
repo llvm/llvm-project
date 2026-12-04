@@ -2093,11 +2093,16 @@ bool CommandInterpreter::HandleCommand(const char *command_line,
 
   helper.DispatchNow([&](lldb_private::telemetry::CommandInfo *info) {
     info->command_id = command_id;
-    if (Target *target = GetExecutionContext().GetTargetPtr()) {
+    // Avoid GetExecutionContext() here: it selects the current thread/frame
+    // and can trigger stack unwinding (e.g. from a background listener thread
+    // racing with attach).
+    TargetSP target_sp = m_overriden_exe_contexts.empty()
+                             ? GetSelectedTarget()
+                             : m_overriden_exe_contexts.top().GetTargetSP();
+    if (target_sp) {
       // If we have a target attached to this command, then get the UUID.
-      info->target_uuid = target->GetExecutableModule() != nullptr
-                              ? target->GetExecutableModule()->GetUUID()
-                              : UUID();
+      if (ModuleSP exe_module_sp = target_sp->GetExecutableModule())
+        info->target_uuid = exe_module_sp->GetUUID();
     }
     if (detailed_command_telemetry)
       info->original_command = original_command_string;

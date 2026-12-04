@@ -77,6 +77,27 @@ public:
     return const_cast<IntervalMapBase<KeyT, ValT> *>(this)->find(K);
   }
 
+  /// Returns true if [KS, KE) overlaps any range(s) in the map.
+  bool overlaps(KeyT KS, KeyT KE) const noexcept {
+    // Use lower_bound so that a range starting at KS is the following range.
+    // An empty [KS, KS) then overlaps only ranges strictly containing KS,
+    // matching ExecutorAddrRange::overlaps.
+    auto I = Impl.lower_bound(KS);
+
+    // If there's a following range and the end of [KS, KE) extends past the
+    // start of it then we overlap.
+    if (I != Impl.end() && KE > I->first.first)
+      return true;
+
+    // If there's a previous range and the end of that range extends past the
+    // start of [KS, KE) then we overlap.
+    if (I != Impl.begin() && std::prev(I)->first.second > KS)
+      return true;
+
+    // Otherwise we don't overlap.
+    return false;
+  }
+
   ValT lookup(KeyT K, ValT NotFound = ValT()) const {
     auto I = find(K);
     if (I == end())
@@ -85,12 +106,18 @@ public:
   }
 
   // Erase [KS, KE), which must be entirely containing within one existing
-  // range in the map. Removal is allowed to split the range.
+  // range in the map. Removal is allowed to split the range. Erasing an empty
+  // range is a no-op.
   void erase(KeyT KS, KeyT KE) {
-    if (empty())
+    assert(KS <= KE && "Invalid range");
+    if (KS == KE)
       return;
 
     auto J = Impl.upper_bound(KS);
+
+    // Bail out if there's no previous range (including if the map is empty).
+    if (J == Impl.begin())
+      return;
 
     // Check previous range. Bail out if range to remove is entirely after
     // it.
@@ -128,8 +155,13 @@ template <typename KeyT, typename ValT>
 class IntervalMap<KeyT, ValT, IntervalCoalescing::Enabled>
     : public IntervalMapBase<KeyT, ValT> {
 public:
-  // Coalescing insert. Requires that ValTs be equality-comparable.
+  // Coalescing insert. Requires that ValTs be equality-comparable. Inserting
+  // an empty range is a no-op.
   void insert(KeyT KS, KeyT KE, ValT V) {
+    assert(KS <= KE && "Invalid range");
+    if (KS == KE)
+      return;
+
     auto J = this->Impl.upper_bound(KS);
 
     // Coalesce-right if possible. Either way, J points at our insertion
@@ -157,7 +189,11 @@ class IntervalMap<KeyT, ValT, IntervalCoalescing::Disabled>
     : public IntervalMapBase<KeyT, ValT> {
 public:
   // Non-coalescing insert. Does not require ValT to be equality-comparable.
+  // Inserting an empty range is a no-op.
   void insert(KeyT KS, KeyT KE, ValT V) {
+    assert(KS <= KE && "Invalid range");
+    if (KS == KE)
+      return;
     this->Impl.insert(std::make_pair(std::make_pair(KS, KE), std::move(V)));
   }
 };

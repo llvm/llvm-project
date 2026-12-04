@@ -98,6 +98,7 @@ public:
       NewDynoStats.print(BC.outs(), &PrevDynoStats, BC.InstPrinter.get());
     }
     BC.outs() << '\n';
+    BC.FinalDynoStats = NewDynoStats;
     return Error::success();
   }
 };
