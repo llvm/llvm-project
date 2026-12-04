@@ -698,6 +698,7 @@ end subroutine
 ! CHECK-SAME:    %[[ARG1:.*]]: !fir.ref<!fir.logical<4>>
 ! CHECK:         %[[DECLA:.*]]:2 = hlfir.declare %[[ARG0]]
 ! CHECK:         %[[DECLB:.*]]:2 = hlfir.declare %[[ARG1]]
+! CHECK-NOT:     omp.taskyield
 ! CHECK:         %[[LOADB:.*]] = fir.load %[[DECLB]]#0
 ! CHECK:         %[[CONDB:.*]] = fir.convert %[[LOADB]] : (!fir.logical<4>) -> i1
 ! CHECK:         fir.if %[[CONDB]] {
@@ -996,6 +997,25 @@ subroutine test_omitted_directive_condition_score(b)
   !$omp &      taskwait) &
   !$omp & when(user={condition(score(1): b)}, device={kind(host)}, &
   !$omp &      implementation={vendor(score(3): llvm), extension(match_any)}:)
+end subroutine
+
+! Without match_any, the omitted directive also keeps its condition's score, so
+! it scores 3 against 2 and nothing is selected when `b` is true.
+! CHECK-LABEL: func.func @_QPtest_omitted_directive_plain_condition_score(
+! CHECK-SAME:    %[[ARG0:.*]]: !fir.ref<!fir.logical<4>>
+! CHECK:         %[[DECL:.*]]:2 = hlfir.declare %[[ARG0]]
+! CHECK:         %[[LOAD:.*]] = fir.load %[[DECL]]#0
+! CHECK:         %[[COND:.*]] = fir.convert %[[LOAD]] : (!fir.logical<4>) -> i1
+! CHECK:         fir.if %[[COND]] {
+! CHECK-NEXT:    } else {
+! CHECK-NEXT:      omp.taskwait
+! CHECK-NEXT:    }
+! CHECK-NEXT:    return
+subroutine test_omitted_directive_plain_condition_score(b)
+  logical, intent(in) :: b
+  !$omp metadirective &
+  !$omp & when(implementation={vendor(score(1): llvm)}: taskwait) &
+  !$omp & when(user={condition(score(2): b)}:)
 end subroutine
 
 ! Both WHEN clauses score 5, and the second also matches through `vendor(llvm)`
