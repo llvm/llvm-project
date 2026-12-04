@@ -11526,6 +11526,61 @@ def CIR_OffloadLaunchOp : CIR_Op<"offload.launch", [
 }
 
 //===----------------------------------------------------------------------===//
+// OffloadAllocOp and OffloadFreeOp
+//===----------------------------------------------------------------------===//
+
+def CIR_OffloadAllocOp : CIR_Op<"offload.alloc", [MemoryEffects<[MemWrite]>]> {
+  let summary = "Host allocation of device memory";
+  let description = [{
+    Allocates `size` bytes of device memory from host code, as `cudaMalloc`
+    and `hipMalloc` do. `ptr` is the new allocation, distinct from every
+    other allocation. `status` is the runtime error code.
+
+    The op also writes runtime state, so it is never erased as dead.
+
+    Example:
+
+    ```mlir
+    %p, %err = cir.offload.alloc %n : !u64i -> (!cir.ptr<!void>, !u32i)
+    ```
+  }];
+
+  let arguments = (ins CIR_AnyIntType:$size);
+  let results = (outs Res<CIR_PointerType, "", [MemAlloc<DefaultResource>]>:$ptr,
+                      CIR_AnyIntType:$status);
+
+  let assemblyFormat = [{
+    $size `:` type($size) `->` `(` qualified(type($ptr)) `,` type($status) `)`
+    attr-dict
+  }];
+
+  let hasLLVMLowering = false;
+}
+
+def CIR_OffloadFreeOp : CIR_Op<"offload.free"> {
+  let summary = "Host release of device memory";
+  let description = [{
+    Releases device memory from host code, as `cudaFree` and `hipFree` do.
+    `status` is the runtime error code.
+
+    Example:
+
+    ```mlir
+    %err = cir.offload.free %p : !cir.ptr<!void> -> !u32i
+    ```
+  }];
+
+  let arguments = (ins Arg<CIR_PointerType, "", [MemFree<DefaultResource>]>:$ptr);
+  let results = (outs CIR_AnyIntType:$status);
+
+  let assemblyFormat = [{
+    $ptr `:` qualified(type($ptr)) `->` type($status) attr-dict
+  }];
+
+  let hasLLVMLowering = false;
+}
+
+//===----------------------------------------------------------------------===//
 // LaunderOp
 //===----------------------------------------------------------------------===//
 
