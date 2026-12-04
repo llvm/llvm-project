@@ -2270,8 +2270,8 @@ static bool handleFirstArgMinOrMax(VPlan &Plan,
     return false;
 
   RecurKind FindIVKind = FindIVRdxResult->getRecurKind();
-  if (FindIVKind != RecurKind::SMax && FindIVKind != RecurKind::UMax)
-    return false;
+  assert((FindIVKind == RecurKind::SMax || FindIVKind == RecurKind::UMax) &&
+         "unexpected recurrence kind");
   RecurKind NewFindIVKind =
       FindIVKind == RecurKind::SMax ? RecurKind::SMin : RecurKind::UMin;
 
