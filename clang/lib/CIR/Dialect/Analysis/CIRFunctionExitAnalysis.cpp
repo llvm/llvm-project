@@ -654,39 +654,28 @@ void FunctionExitResult::emitRemark(llvm::StringRef subCategory) const {
       << mlir::remark::add("{0}", describeFunctionExitKind(kind));
 }
 
-static FunctionExitKind analyzeFunction(FuncOp func,
-                                        GlobalBlockAddresses &globalAddresses) {
-  // Declarations and aliases have no body to analyze.
-  if (func.getBody().empty())
-    return FunctionExitKind::Unknown;
-  return FunctionExitAnalyzer(func, globalAddresses).run();
-}
-
 llvm::SmallVector<FunctionExitResult>
 cir::analyzeFunctionExits(mlir::ModuleOp module) {
   llvm::TimeTraceScope timeScope("CIRFunctionExitAnalysis");
-  llvm::SmallVector<FuncOp> funcs;
+  // Declarations and aliases have no body to analyze.
+  llvm::SmallVector<FunctionExitResult> results;
   for (FuncOp func : module.getOps<FuncOp>())
     if (!func.getBody().empty())
-      funcs.push_back(func);
+      results.push_back({func});
 
   // Waking the thread pool costs about as much as analyzing a thousand
   // functions, so smaller modules stay on this thread. Otherwise each task
   // takes every `numTasks`-th function, spreading out costly ones.
   constexpr size_t minFuncsForThreads = 1024;
   constexpr size_t funcsPerTask = 64;
-  size_t numTasks = funcs.size() < minFuncsForThreads
+  size_t numTasks = results.size() < minFuncsForThreads
                         ? 1
-                        : llvm::divideCeil(funcs.size(), funcsPerTask);
+                        : llvm::divideCeil(results.size(), funcsPerTask);
   GlobalBlockAddresses globalAddresses(module);
-  llvm::SmallVector<FunctionExitKind> kinds(funcs.size());
   mlir::parallelFor(module.getContext(), 0, numTasks, [&](size_t task) {
-    for (size_t i = task; i < funcs.size(); i += numTasks)
-      kinds[i] = analyzeFunction(funcs[i], globalAddresses);
+    for (size_t i = task; i < results.size(); i += numTasks)
+      results[i].kind =
+          FunctionExitAnalyzer(results[i].func, globalAddresses).run();
   });
-
-  llvm::SmallVector<FunctionExitResult> results;
-  for (auto [func, kind] : llvm::zip_equal(funcs, kinds))
-    results.push_back({func, kind});
   return results;
 }
