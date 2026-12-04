@@ -31,20 +31,20 @@ static bool DumpComplex(Stream &s, const lldb_private::DataExtractor &data,
     float f32_1 = data.GetFloat(&offset);
     float f32_2 = data.GetFloat(&offset);
 
-    s.Printf("(%g, %g)", f32_1, f32_2);
+    s << formatv("({0}, {1})", f32_1, f32_2);
   } else if (sizeof(double) * 2 == data_byte_size) {
     double d64_1 = data.GetDouble(&offset);
     double d64_2 = data.GetDouble(&offset);
 
-    s.Printf("(%lg, %lg)", d64_1, d64_2);
+    s << formatv("({0}, {1})", d64_1, d64_2);
   } else if (sizeof(long double) * 2 == data_byte_size) {
     long double ld64_1 = data.GetLongDouble(&offset);
     long double ld64_2 = data.GetLongDouble(&offset);
-    s.Printf("(%Lg, %Lg)", ld64_1, ld64_2);
+    s << formatv("({0}, {1})", ld64_1, ld64_2);
   } else {
-    s.Printf("error: unsupported byte size (%lu"
-             ") for complex float format",
-             data_byte_size);
+    s << formatv("error: unsupported byte size ({0}"
+                 ") for complex float format",
+                 data_byte_size);
     return false;
   }
   return true;
@@ -468,7 +468,7 @@ bool TypeSystemFortran::DumpTypeValue(
     format_data.SetData(data, 0, data.GetByteSize());
     format_data.SetAddressByteSize(data.GetAddressByteSize());
     format_data.SetByteOrder(m_byte_order);
-    return DumpComplex(s, data, data_offset, data_byte_size);
+    return DumpComplex(s, format_data, data_offset, data_byte_size);
 
   default:
     Host::SystemLog(lldb::eSeverityError,
