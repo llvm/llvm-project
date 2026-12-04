@@ -2319,7 +2319,8 @@ Error LTO::runThinLTO(AddStreamFn AddStream, FileCache Cache,
   thinLTOPropagateFunctionAttrs(LibraryOptions, ThinLTO.CombinedIndex,
                                 isPrevailing);
 
-  generateParamAccessSummary(Conf.LibraryOptions, ThinLTO.CombinedIndex);
+  generateParamAccessSummary(Conf.LibraryOptions, ThinLTO.CombinedIndex,
+                             isPrevailing);
 
   if (llvm::timeTraceProfilerEnabled())
     llvm::timeTraceProfilerEnd();

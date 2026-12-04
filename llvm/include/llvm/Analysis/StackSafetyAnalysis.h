@@ -13,6 +13,7 @@
 #ifndef LLVM_ANALYSIS_STACKSAFETYANALYSIS_H
 #define LLVM_ANALYSIS_STACKSAFETYANALYSIS_H
 
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/IR/ModuleSummaryIndex.h"
 #include "llvm/IR/PassManager.h"
 #include "llvm/Pass.h"
@@ -171,11 +172,15 @@ public:
 
 LLVM_ABI bool needsParamAccessSummary(const Module &M);
 
+/// \p IsPrevailing says whether a summary is the prevailing definition of a
+/// symbol that has more than one, which is the one that is used when the
+/// functions are linked (see thinLTOResolvePrevailingInIndex).
 /// Reads -stack-safety-max-iterations from LibraryOptions, or its global value
 /// if null.
-LLVM_ABI void
-generateParamAccessSummary(const cl::LibraryOptionsContext *LibraryOptions,
-                           ModuleSummaryIndex &Index);
+LLVM_ABI void generateParamAccessSummary(
+    const cl::LibraryOptionsContext *LibraryOptions, ModuleSummaryIndex &Index,
+    function_ref<bool(GlobalValue::GUID, const GlobalValueSummary *)>
+        IsPrevailing);
 
 } // end namespace llvm
 

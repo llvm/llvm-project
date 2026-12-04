@@ -1,8 +1,10 @@
 ; REQUIRES: aarch64-registered-target
 
-; When a function has more than one definition, the summary that is used is only
-; one that says that it is dso_local, which is not the case for definitions on
-; Mach-O. None of the callees here is used.
+; When a function has more than one definition, the summary of the one that
+; prevails when linking is used. The thin link knows which one it is, but the
+; backend, which checks the callers, only has the index, where the copies that
+; do not prevail have normally been made available_externally. The cases where
+; they have not are the ones with an alias.
 
 ; RUN: rm -rf %t && split-file %s %t
 ; RUN: opt -module-summary -stack-safety-run %t/caller.ll -o %t/caller.bc
@@ -65,8 +67,8 @@ declare void @Dup(ptr)
 
 define void @CallDup() {
 ; CHECK-LABEL: @CallDup dso_preemptable{{$}}
-; SMALL: [1]: full-set, @Dup(arg0, [0,1)){{$}}
-; BIG: [1]: full-set, @Dup(arg0, [0,1)){{$}}
+; SMALL: [1]: [0,1), @Dup(arg0, [0,1)){{$}}
+; BIG: [1]: [0,8), @Dup(arg0, [0,1)){{$}}
 ; NATIVE: [1]: full-set, @Dup(arg0, [0,1)){{$}}
   %x = alloca i8
   call void @Dup(ptr %x)
@@ -100,7 +102,7 @@ declare void @StrongBig(ptr)
 
 define void @CallStrongSmall() {
 ; STRONG-LABEL: @CallStrongSmall dso_preemptable{{$}}
-; STRONG: [1]: full-set, @StrongSmall(arg0, [0,1)){{$}}
+; STRONG: [1]: [0,1), @StrongSmall(arg0, [0,1)){{$}}
   %x = alloca i8
   call void @StrongSmall(ptr %x)
   ret void
@@ -108,7 +110,7 @@ define void @CallStrongSmall() {
 
 define void @CallStrongBig() {
 ; STRONG-LABEL: @CallStrongBig dso_preemptable{{$}}
-; STRONG: [1]: full-set, @StrongBig(arg0, [0,1)){{$}}
+; STRONG: [1]: [0,8), @StrongBig(arg0, [0,1)){{$}}
   %x = alloca i8
   call void @StrongBig(ptr %x)
   ret void
@@ -151,7 +153,7 @@ declare void @Dup(ptr)
 
 define void @CallFwd() {
 ; ALIAS-LABEL: @CallFwd dso_preemptable{{$}}
-; ALIAS: [1]: full-set, @Fwd(arg0, [0,1)){{$}}
+; ALIAS: [1]: [0,1), @Fwd(arg0, [0,1)){{$}}
   %x = alloca i8
   call void @Fwd(ptr %x)
   ret void
