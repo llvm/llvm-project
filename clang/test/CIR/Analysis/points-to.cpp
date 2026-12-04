@@ -66,6 +66,31 @@ void two_paths(bool c) {
   *p = 1; // expected-remark {{points to [a, b]}}
 }
 
+// When the address of a member escapes, the whole object escapes, not only the
+// member: code given `&s.b` can get back to `s.a` with offsetof. The escape is
+// reported on the first cir.get_member on `s`, which CIRGen gives the location
+// of the member.
+struct S {
+  int a; // expected-remark {{the address of s escapes}}
+  int b;
+};
+
+int *escaped;
+
+void naughty(int *p) {
+  // expected-remark @below {{points to [unknown]}}
+  S *parent = (S *)((char *)p - __builtin_offsetof(S, b));
+  escaped = &parent->a; // expected-remark {{points to [unknown]}}
+}
+
+int trusting() {
+  S s;
+  s.a = 0;
+  naughty(&s.b);
+  *escaped = 1; // expected-remark {{points to [unknown]}}
+  return s.a;
+}
+
 // Testing `pp` for null and comparing `p` with `q` give booleans, from which
 // code can't get back to an object, so `p` and `a` don't escape.
 bool null_check_and_compare(int *q) {
