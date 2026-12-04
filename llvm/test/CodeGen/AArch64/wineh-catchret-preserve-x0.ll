@@ -1,15 +1,21 @@
 ; RUN: llc -O1 -verify-machineinstrs -mtriple=aarch64-pc-windows-msvc %s -o - | FileCheck %s
+; RUN: llc -O1 -stop-after=post-ra-pseudos -mtriple=aarch64-pc-windows-msvc %s -o - | FileCheck %s --check-prefix=MIR
 
-; The catch return target is passed in x0, but the payload returned by
-; get_payload in x0 must be stored before that register is reused.
+; The catch return target is passed in x0, so the payload returned by
+; get_payload in x0 must be preserved before that register is reused.
 ; CHECK:      // %after1
-; CHECK-NEXT: stur x0, [x29, #-8]
+; CHECK-NEXT: mov [[PAYLOAD1:x[0-9]+]], x0
 ; CHECK-NEXT: adrp x0, [[DEST:.LBB0_[0-9]+]]
 ; CHECK-NEXT: add x0, x0, :lo12:[[DEST]]
+; CHECK-NEXT: stur [[PAYLOAD1]], [x29, #-8]
 ; CHECK:      // %after2
-; CHECK-NEXT: stur x0, [x29, #-8]
+; CHECK-NEXT: mov [[PAYLOAD2:x[0-9]+]], x0
 ; CHECK-NEXT: adrp x0, [[DEST]]
 ; CHECK-NEXT: add x0, x0, :lo12:[[DEST]]
+; CHECK-NEXT: stur [[PAYLOAD2]], [x29, #-8]
+
+; Keep the destination live through the epilogue inserted before CATCHRET.
+; MIR-COUNT-2: CATCHRET {{.*}}implicit $x0
 
 declare i32 @__CxxFrameHandler3(...)
 declare void @may_throw()
