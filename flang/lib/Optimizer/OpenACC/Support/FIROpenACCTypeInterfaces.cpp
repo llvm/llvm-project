@@ -652,10 +652,9 @@ static std::optional<unsigned> getLastNonUnitDim(mlir::ValueRange extents) {
 // `triplets` and `extents` is known to be contiguous: every dimension before
 // the last non-unit one spans its whole extent, and that dimension has a unit
 // step.
-static bool
-isContiguousSection(hlfir::Entity entity,
-                    const hlfir::DesignateOp::Subscripts &triplets,
-                    mlir::ValueRange extents) {
+static bool isContiguousSection(hlfir::Entity entity,
+                                const hlfir::DesignateOp::Subscripts &triplets,
+                                mlir::ValueRange extents) {
   std::optional<unsigned> lastNonUnitDim = getLastNonUnitDim(extents);
   if (!lastNonUnitDim)
     return true;
