@@ -1782,7 +1782,7 @@ void CodeGenModule::Release() {
       assert(getTriple().isOSBinFormatELF());
       using namespace llvm::ELF;
       assert(AARCH64_PAUTH_PLATFORM_LLVM_LINUX_VERSION_LAST < 32);
-      uint32_t PAuthABIVersion =
+      uint64_t PAuthABIVersion =
           (LangOpts.PointerAuthIntrinsics
            << AARCH64_PAUTH_PLATFORM_LLVM_LINUX_VERSION_INTRINSICS) |
           (LangOpts.PointerAuthCalls
