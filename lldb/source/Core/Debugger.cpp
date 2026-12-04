@@ -1929,6 +1929,11 @@ bool Debugger::ShouldSuggestBugReport(llvm::StringRef failure) {
          m_suggested_bugreports.Insert(llvm::stable_hash_name(failure));
 }
 
+void Debugger::SuggestBugReport(llvm::StringRef failure, Stream &strm) {
+  if (ShouldSuggestBugReport(failure))
+    strm << GetBugReportNote().ltrim() << '\n';
+}
+
 void Debugger::ReportInfo(std::string message,
                           std::optional<lldb::user_id_t> debugger_id,
                           std::once_flag *once) {
@@ -2194,8 +2199,7 @@ ThreadSP Debugger::HandleThreadEvent(const EventSP &event_sp) {
   const uint32_t event_type = event_sp->GetType();
   const bool stop_format = true;
   ThreadSP thread_sp;
-  if (event_type == Thread::eBroadcastBitStackChanged ||
-      event_type == Thread::eBroadcastBitThreadSelected) {
+  if (event_type == Thread::eBroadcastBitStackChanged) {
     thread_sp = Thread::ThreadEventData::GetThreadFromEvent(event_sp.get());
     if (thread_sp) {
       thread_sp->GetStatus(*GetAsyncOutputStream(), 0, 1, 1, stop_format,
@@ -2294,8 +2298,7 @@ lldb::thread_result_t Debugger::DefaultEventHandler() {
           Process::eBroadcastBitSTDERR | Process::eBroadcastBitStructuredData);
 
   BroadcastEventSpec thread_event_spec(broadcaster_class_thread,
-                                       Thread::eBroadcastBitStackChanged |
-                                           Thread::eBroadcastBitThreadSelected);
+                                       Thread::eBroadcastBitStackChanged);
 
   listener_sp->StartListeningForEventSpec(m_broadcaster_manager_sp,
                                           target_event_spec);

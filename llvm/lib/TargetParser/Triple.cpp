@@ -93,10 +93,14 @@ StringRef Triple::getArchTypeName(ArchType Kind) {
     return "mipsel";
   case msp430:
     return "msp430";
+  case nanomips:
+    return "nanomips";
   case nvptx64:
     return "nvptx64";
   case nvptx:
     return "nvptx";
+  case pisa:
+    return "pisa";
   case ppc64:
     return "powerpc64";
   case ppc64le:
@@ -288,6 +292,7 @@ StringRef Triple::getArchTypePrefix(ArchType Kind) {
   case m68k:
     return "m68k";
 
+  case nanomips:
   case mips:
   case mipsel:
   case mips64:
@@ -369,6 +374,9 @@ StringRef Triple::getArchTypePrefix(ArchType Kind) {
   case loongarch32:
   case loongarch64:
     return "loongarch";
+
+  case pisa:
+    return "pisa";
 
   case dxil:
     return "dx";
@@ -475,6 +483,7 @@ Triple::ArchType Triple::getArchTypeForLLVMName(StringRef Name) {
       .Case("mips64", mips64)
       .Case("mips64el", mips64el)
       .Case("msp430", msp430)
+      .Case("nanomips", nanomips)
       .Case("ppc64", ppc64)
       .Case("ppc32", ppc)
       .Case("ppc", ppc)
@@ -505,6 +514,7 @@ Triple::ArchType Triple::getArchTypeForLLVMName(StringRef Name) {
       .Case("xcore", xcore)
       .Case("nvptx", nvptx)
       .Case("nvptx64", nvptx64)
+      .Case("pisa", pisa)
       .Case("amdil", amdil)
       .Case("amdil64", amdil64)
       .Case("hsail", hsail)
@@ -653,6 +663,7 @@ Triple::ArchType Triple::parseArch(StringRef ArchName) {
           .Case("xcore", Triple::xcore)
           .Case("nvptx", Triple::nvptx)
           .Case("nvptx64", Triple::nvptx64)
+          .Case("pisa", Triple::pisa)
           .Case("amdil", Triple::amdil)
           .Case("amdil64", Triple::amdil64)
           .Case("hsail", Triple::hsail)
@@ -682,6 +693,7 @@ Triple::ArchType Triple::parseArch(StringRef ArchName) {
                   "dxilv1.9", "dxilv1.10"},
                  Triple::dxil)
           .Case("xtensa", Triple::xtensa)
+          .Case("nanomips", Triple::nanomips)
           .Default(Triple::UnknownArch);
 
   // Some architectures require special parsing logic just to compute the
@@ -989,8 +1001,10 @@ static Triple::ObjectFormatType getDefaultFormat(const Triple &T) {
   case Triple::mips64el:
   case Triple::mips:
   case Triple::msp430:
+  case Triple::nanomips:
   case Triple::nvptx64:
   case Triple::nvptx:
+  case Triple::pisa:
   case Triple::ppc64le:
   case Triple::ppcle:
   case Triple::r600:
@@ -1761,6 +1775,7 @@ unsigned Triple::getArchPointerBitWidth(llvm::Triple::ArchType Arch) {
   case llvm::Triple::m68k:
   case llvm::Triple::mips:
   case llvm::Triple::mipsel:
+  case llvm::Triple::nanomips:
   case llvm::Triple::nvptx:
   case llvm::Triple::ppc:
   case llvm::Triple::ppcle:
@@ -1794,6 +1809,7 @@ unsigned Triple::getArchPointerBitWidth(llvm::Triple::ArchType Arch) {
   case llvm::Triple::mips64:
   case llvm::Triple::mips64el:
   case llvm::Triple::nvptx64:
+  case llvm::Triple::pisa:
   case llvm::Triple::ppc64:
   case llvm::Triple::ppc64le:
   case llvm::Triple::renderscript64:
@@ -1852,6 +1868,7 @@ Triple Triple::get32BitArchVariant() const {
   case Triple::bpfeb:
   case Triple::bpfel:
   case Triple::msp430:
+  case Triple::pisa:
   case Triple::systemz:
   case Triple::ve:
     T.setArch(UnknownArch);
@@ -1872,6 +1889,7 @@ Triple Triple::get32BitArchVariant() const {
   case Triple::m68k:
   case Triple::mips:
   case Triple::mipsel:
+  case Triple::nanomips:
   case Triple::nvptx:
   case Triple::ppc:
   case Triple::ppcle:
@@ -1970,6 +1988,7 @@ Triple Triple::get64BitArchVariant() const {
   case Triple::lanai:
   case Triple::m68k:
   case Triple::msp430:
+  case Triple::nanomips:
   case Triple::r600:
   case Triple::shave:
   case Triple::sparcel:
@@ -1990,6 +2009,7 @@ Triple Triple::get64BitArchVariant() const {
   case Triple::mips64:
   case Triple::mips64el:
   case Triple::nvptx64:
+  case Triple::pisa:
   case Triple::ppc64:
   case Triple::ppc64le:
   case Triple::renderscript64:
@@ -2096,8 +2116,10 @@ Triple Triple::getBigEndianArchVariant() const {
   case Triple::loongarch32:
   case Triple::loongarch64:
   case Triple::msp430:
+  case Triple::nanomips:
   case Triple::nvptx64:
   case Triple::nvptx:
+  case Triple::pisa:
   case Triple::r600:
   case Triple::renderscript32:
   case Triple::renderscript64:
@@ -2236,8 +2258,10 @@ bool Triple::isLittleEndian() const {
   case Triple::mips64el:
   case Triple::mipsel:
   case Triple::msp430:
+  case Triple::nanomips:
   case Triple::nvptx64:
   case Triple::nvptx:
+  case Triple::pisa:
   case Triple::ppcle:
   case Triple::ppc64le:
   case Triple::r600:
@@ -2278,6 +2302,39 @@ unsigned Triple::getDefaultWCharSize() const {
   if (isOSAIX() && isArch32Bit())
     return 2;
   return 4;
+}
+
+bool Triple::supportsMathErrno() const {
+  switch (getArch()) {
+  case Triple::amdgpu:
+  case Triple::r600:
+  case Triple::nvptx:
+  case Triple::nvptx64:
+  case Triple::spir:
+  case Triple::spir64:
+  case Triple::spirv:
+  case Triple::spirv32:
+  case Triple::spirv64:
+    return false;
+  default:
+    break;
+  }
+
+  switch (getOS()) {
+  case Triple::Emscripten:
+  case Triple::FreeBSD:
+  case Triple::Fuchsia:
+  case Triple::OpenBSD:
+  case Triple::WASI:
+  case Triple::WASIp1:
+  case Triple::WASIp2:
+  case Triple::WASIp3:
+    return false;
+  default:
+    break;
+  }
+
+  return !isOSDarwin() && !isAndroid() && !isMusl();
 }
 
 bool Triple::isCompatibleWith(const Triple &Other) const {
@@ -2511,6 +2568,7 @@ ExceptionHandling Triple::getDefaultExceptionHandling() const {
   case Triple::lanai:
   case Triple::m68k:
   case Triple::msp430:
+  case Triple::nanomips:
   case Triple::systemz:
   case Triple::xcore:
   case Triple::xtensa:
@@ -2604,11 +2662,14 @@ LongDoubleFormat Triple::getDefaultLongDoubleFormat() const {
   case aarch64_be:
   case aarch64_32:
     // AArch64 uses IEEE quad, except on Windows and Darwin.
-    if (isOSWindows() || isOSDarwin())
+    if (isOSWindows() || isOSDarwin() || isUEFI())
       return LongDoubleFormat::IEEEdouble;
     return LongDoubleFormat::IEEEquad;
   case mips64:
   case mips64el:
+    // 64-bit MIPS uses IEEE quad, except on FreeBSD.
+    if (isOSFreeBSD())
+      return LongDoubleFormat::IEEEdouble;
     return LongDoubleFormat::IEEEquad;
   case avr:
   case tce:

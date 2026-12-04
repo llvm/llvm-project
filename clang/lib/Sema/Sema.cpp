@@ -23,7 +23,6 @@
 #include "clang/AST/ExprCXX.h"
 #include "clang/AST/PrettyDeclStackTrace.h"
 #include "clang/AST/StmtCXX.h"
-#include "clang/AST/TypeOrdering.h"
 #include "clang/Basic/DarwinSDKInfo.h"
 #include "clang/Basic/DiagnosticOptions.h"
 #include "clang/Basic/PartialDiagnostic.h"
@@ -346,6 +345,9 @@ Sema::Sema(Preprocessor &pp, ASTContext &ctxt, ASTConsumer &consumer,
   // Tell diagnostics how to render things from the AST library.
   Diags.SetArgToStringFn(&FormatASTNodeDiagnosticArgument, &Context);
 
+  Context.setDeclVisibilityCallback(
+      [this](const NamedDecl *D) { return isVisible(D); });
+
   // This evaluation context exists to ensure that there's always at least one
   // valid evaluation context available. It is never removed from the
   // evaluation stack.
@@ -625,6 +627,9 @@ Sema::~Sema() {
   if (ExternalSemaSource *ExternalSema
         = dyn_cast_or_null<ExternalSemaSource>(Context.getExternalSource()))
     ExternalSema->ForgetSema();
+
+  // Clear the ASTContext's callback to us.
+  Context.setDeclVisibilityCallback(nullptr);
 
   // Delete cached satisfactions.
   for (auto [_, Node] : SatisfactionCache)
@@ -1331,6 +1336,7 @@ void Sema::ActOnEndOfTranslationUnit() {
 
   DiagnoseUnterminatedPragmaAlignPack();
   DiagnoseUnterminatedPragmaAttribute();
+  BPF().DiagnoseAnonymousPreserveAIEnums();
   OpenMP().DiagnoseUnterminatedOpenMPDeclareTarget();
   DiagnosePrecisionLossInComplexDivision();
   DiagnoseUnusedAPINotesSelectors();
@@ -2795,9 +2801,15 @@ bool Sema::shouldRetainCommentsInAST(SourceLocation Loc) {
   return areDocumentationDiagsEnabled(Loc);
 }
 
+/// The diagnostic groups that documentation comments are checked for.
+static constexpr diag::Group DocumentationDiagGroups[] = {
+    diag::Group::Documentation, diag::Group::DocumentationPedantic};
+
 bool Sema::computeDocumentationDiagsAt(SourceLocation Loc) const {
-  return !Diags.areAllIgnored("documentation", Loc) ||
-         !Diags.areAllIgnored("documentation-pedantic", Loc);
+  return llvm::any_of(DocumentationDiagGroups, [&](diag::Group G) {
+    return !Diags.areAllIgnored(DiagnosticIDs::getWarningOptionForGroup(G),
+                                Loc);
+  });
 }
 
 void Sema::clearDocumentationDiagsCache() {
@@ -2805,10 +2817,27 @@ void Sema::clearDocumentationDiagsCache() {
   DocDiagsExactComputed = 0;
 }
 
+bool Sema::areDocumentationDiagsSourceLocationDependent() {
+  if (DocDiagsInSuppressionMapping)
+    return *DocDiagsInSuppressionMapping;
+
+  // Documentation diagnostics are not location-dependent, except if a
+  // (location-dependent) warning suppression mapping has a section for them.
+  SmallVector<diag::kind, 64> DocDiags;
+  for (diag::Group G : DocumentationDiagGroups)
+    Diags.getDiagnosticIDs()->getDiagnosticsInGroup(
+        diag::Flavor::WarningOrError,
+        DiagnosticIDs::getWarningOptionForGroup(G), DocDiags);
+  DocDiagsInSuppressionMapping = llvm::any_of(DocDiags, [&](diag::kind D) {
+    return Diags.hasDiagSuppressionMappingFor(D);
+  });
+  return *DocDiagsInSuppressionMapping;
+}
+
 bool Sema::areDocumentationDiagsEnabled(SourceLocation Loc) {
-  // Under a suppression mapping the severity depends on the file path rather
-  // than the diagnostic state, so there is nothing stable to key a cache on.
-  if (Loc.isInvalid() || Diags.hasDiagSuppressionMapping())
+  // Under a suppression mapping the severity can depend on the file path rather
+  // than the diagnostic state. Then there is nothing stable to key a cache on.
+  if (Loc.isInvalid() || areDocumentationDiagsSourceLocationDependent())
     return computeDocumentationDiagsAt(Loc);
 
   const void *StateKey = Diags.getDiagStateKeyForLoc(Loc);

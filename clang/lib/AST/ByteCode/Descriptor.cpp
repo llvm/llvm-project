@@ -484,6 +484,21 @@ bool Descriptor::hasTrivialDtor() const {
   return ElemDesc->hasTrivialDtor();
 }
 
+bool Descriptor::hasNothrowDtor() const {
+  if (isPrimitive() || isPrimitiveArray())
+    return true;
+
+  if (isRecord()) {
+    assert(ElemRecord);
+    return ElemRecord->hasNothrowDtor();
+  }
+
+  if (!ElemDesc)
+    return true;
+  // Composite arrays.
+  return ElemDesc->hasNothrowDtor();
+}
+
 bool Descriptor::isUnion() const { return isRecord() && ElemRecord->isUnion(); }
 
 unsigned Descriptor::getElemDataSize() const {

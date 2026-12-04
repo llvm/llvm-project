@@ -16,6 +16,7 @@ include "RISCVProfiles.td"
 // the instruction definitions. Define placeholders for the models referenced
 // by the processor definitions.
 def Andes45Model : SchedMachineModel;
+def GaislerGR765Model : SchedMachineModel;
 def GenericOOOModel : SchedMachineModel;
 def MIPSP8700Model : SchedMachineModel;
 def RocketModel : SchedMachineModel;
@@ -38,6 +39,7 @@ def SyntacoreSCR5RV64Model : SchedMachineModel;
 def SyntacoreSCR7Model : SchedMachineModel;
 def TTAscalonXGModel : SchedMachineModel;
 def TTAscalonXModel : SchedMachineModel;
+def VeeREH1Model : SchedMachineModel;
 def XiangShanKunMingHuModel : SchedMachineModel;
 def XiangShanNanHuModel : SchedMachineModel;
 

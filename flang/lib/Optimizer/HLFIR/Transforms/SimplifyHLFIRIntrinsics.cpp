@@ -134,8 +134,10 @@ public:
     llvm::SmallVector<mlir::Value, 1> typeParams;
     hlfir::genLengthParameters(loc, builder, array, typeParams);
 
-    auto genKernel = [&array](mlir::Location loc, fir::FirOpBuilder &builder,
-                              mlir::ValueRange inputIndices) -> hlfir::Entity {
+    auto genKernel =
+        [&array](
+            mlir::Location loc, fir::FirOpBuilder &builder,
+            mlir::ValueRange inputIndices) -> hlfir::ElementalKernelResult {
       assert(inputIndices.size() == 2 && "checked in TransposeOp::validate");
       const std::initializer_list<mlir::Value> initList = {inputIndices[1],
                                                            inputIndices[0]};
@@ -143,7 +145,7 @@ public:
       hlfir::Entity element =
           hlfir::getElementAt(loc, builder, array, transposedIndices);
       hlfir::Entity val = hlfir::loadTrivialScalar(loc, builder, element);
-      return val;
+      return {val, std::nullopt};
     };
     hlfir::ElementalOp elementalOp = hlfir::genElementalOp(
         loc, builder, elementType, resultShape, typeParams, genKernel,
@@ -1180,8 +1182,9 @@ mlir::LogicalResult ReductionAsElementalConverter::convert() {
       maskValue = genMaskValue(mask, isPresentPred, {});
   }
 
-  auto genKernel = [&](mlir::Location loc, fir::FirOpBuilder &builder,
-                       mlir::ValueRange inputIndices) -> hlfir::Entity {
+  auto genKernel =
+      [&](mlir::Location loc, fir::FirOpBuilder &builder,
+          mlir::ValueRange inputIndices) -> hlfir::ElementalKernelResult {
     // Loop over all indices in the DIM dimension, and reduce all values.
     // If DIM is not present, do total reduction.
 
@@ -1248,11 +1251,11 @@ mlir::LogicalResult ReductionAsElementalConverter::convert() {
     llvm::SmallVector<mlir::Value, 1> reductionFinalValues =
         hlfir::genLoopNestWithReductions(
             loc, builder, extents, reductionInitValues, genBody, isUnordered());
-    return genFinalResult(reductionFinalValues);
+    return {genFinalResult(reductionFinalValues), std::nullopt};
   };
 
   if (isTotalReduce) {
-    hlfir::Entity result = genKernel(loc, builder, mlir::ValueRange{});
+    hlfir::Entity result = genKernel(loc, builder, mlir::ValueRange{}).first;
     rewriter.replaceOp(op, result);
     return mlir::success();
   }
@@ -1362,7 +1365,8 @@ mlir::Value ReductionAsElementalConverter::genMaskValue(
 template <typename Op>
 class ReductionConversion : public mlir::OpRewritePattern<Op> {
 public:
-  using mlir::OpRewritePattern<Op>::OpRewritePattern;
+  ReductionConversion(mlir::MLIRContext *context, bool compensatedSum = false)
+      : mlir::OpRewritePattern<Op>{context}, compensatedSum{compensatedSum} {}
 
   llvm::LogicalResult
   matchAndRewrite(Op op, mlir::PatternRewriter &rewriter) const override {
@@ -1374,6 +1378,14 @@ public:
       AllAnyAsElementalConverter<Op> converter(op, rewriter);
       return converter.convert();
     } else if constexpr (std::is_same_v<Op, hlfir::SumOp>) {
+      mlir::Type elementType =
+          hlfir::getFortranElementType(op.getResult().getType());
+
+      if (compensatedSum &&
+          mlir::isa<mlir::FloatType, mlir::ComplexType>(elementType))
+        return rewriter.notifyMatchFailure(
+            op, "preserve compensated real or complex SUM");
+
       SumAsElementalConverter converter{op, rewriter};
       return converter.convert();
     } else if constexpr (std::is_same_v<Op, hlfir::ProductOp>) {
@@ -1382,6 +1394,9 @@ public:
     }
     return rewriter.notifyMatchFailure(op, "unexpected reduction operation");
   }
+
+private:
+  bool compensatedSum;
 };
 
 /// Convert an operation that is a partial or total max/min reduction
@@ -1767,8 +1782,9 @@ private:
       std::tie(boundaryVal, boundaryIsScalarPred) =
           genScalarBoundaryForEOShift(loc, builder, op);
 
-    auto genKernel = [&](mlir::Location loc, fir::FirOpBuilder &builder,
-                         mlir::ValueRange inputIndices) -> hlfir::Entity {
+    auto genKernel =
+        [&](mlir::Location loc, fir::FirOpBuilder &builder,
+            mlir::ValueRange inputIndices) -> hlfir::ElementalKernelResult {
       llvm::SmallVector<mlir::Value, maxRank> indices{inputIndices};
       if (!shiftVal) {
         // When the array is not a vector, section
@@ -1832,7 +1848,7 @@ private:
                 .genElse(
                     [&]() { fir::ResultOp::create(builder, loc, boundaryVal); })
                 .getResults()[0];
-        return hlfir::Entity{result};
+        return {hlfir::Entity{result}, std::nullopt};
       } else {
         // CSHIFT:
         // Element i of the result (1-based) is element
@@ -1862,7 +1878,7 @@ private:
         indices[dimVal - 1] = newIndex;
         hlfir::Entity element =
             hlfir::getElementAt(loc, builder, array, indices);
-        return hlfir::loadTrivialScalar(loc, builder, element);
+        return {hlfir::loadTrivialScalar(loc, builder, element), std::nullopt};
       }
     };
 
@@ -3053,8 +3069,9 @@ private:
                      mlir::Value innerProductExtent) {
     mlir::OpBuilder::InsertionGuard guard(builder);
     mlir::Type resultElementType = resultType.getElementType();
-    auto genKernel = [&](mlir::Location loc, fir::FirOpBuilder &builder,
-                         mlir::ValueRange resultIndices) -> hlfir::Entity {
+    auto genKernel =
+        [&](mlir::Location loc, fir::FirOpBuilder &builder,
+            mlir::ValueRange resultIndices) -> hlfir::ElementalKernelResult {
       mlir::Value initValue =
           fir::factory::createZeroValue(builder, loc, resultElementType);
       // The inner product loop may be unordered if FastMathFlags::reassoc
@@ -3107,7 +3124,7 @@ private:
       llvm::SmallVector<mlir::Value, 1> innerProductValue =
           hlfir::genLoopNestWithReductions(loc, builder, {innerProductExtent},
                                            {initValue}, genBody, isUnordered);
-      return hlfir::Entity{innerProductValue[0]};
+      return {hlfir::Entity{innerProductValue[0]}, std::nullopt};
     };
     hlfir::ElementalOp elementalOp = hlfir::genElementalOp(
         loc, builder, resultElementType, resultShape, /*typeParams=*/{},
@@ -3256,8 +3273,9 @@ public:
           builder.createIntegerConstant(loc, indexType, idx + 1)));
     auto resultShape = fir::ShapeOp::create(builder, loc, resultExtents);
 
-    auto genKernel = [&](mlir::Location loc, fir::FirOpBuilder &builder,
-                         mlir::ValueRange inputIndices) -> hlfir::Entity {
+    auto genKernel =
+        [&](mlir::Location loc, fir::FirOpBuilder &builder,
+            mlir::ValueRange inputIndices) -> hlfir::ElementalKernelResult {
       mlir::Value linearIndex =
           computeLinearIndex(loc, builder, resultExtents, inputIndices);
       fir::IfOp ifOp;
@@ -3306,7 +3324,7 @@ public:
         arrayElement = ifOp.getResult(0);
       }
 
-      return hlfir::Entity{arrayElement};
+      return {hlfir::Entity{arrayElement}, std::nullopt};
     };
     hlfir::ElementalOp elementalOp = hlfir::genElementalOp(
         loc, builder, elementType, resultShape, typeParams, genKernel,
@@ -3442,44 +3460,49 @@ public:
         mlir::GreedySimplifyRegionLevel::Disabled);
 
     mlir::RewritePatternSet patterns(context);
-    patterns.insert<TransposeAsElementalConversion>(context);
-    patterns.insert<ReductionConversion<hlfir::SumOp>>(context);
-    patterns.insert<ReductionConversion<hlfir::ProductOp>>(context);
-    patterns.insert<ArrayShiftConversion<hlfir::CShiftOp>>(context);
-    patterns.insert<ArrayShiftConversion<hlfir::EOShiftOp>>(context);
-    patterns.insert<CmpCharOpConversion>(context);
-    patterns.insert<IndexOpConversion>(context);
-    patterns.insert<CharTrimOpConversion>(context);
-    patterns.insert<MatmulConversion<hlfir::MatmulTransposeOp>>(context);
-    patterns.insert<ReductionConversion<hlfir::CountOp>>(context);
-    patterns.insert<ReductionConversion<hlfir::AnyOp>>(context);
-    patterns.insert<ReductionConversion<hlfir::AllOp>>(context);
-    patterns.insert<ExtremumReductionConversion<hlfir::MaxlocOp>>(
-        context, this->fpMaxminBehavior);
-    patterns.insert<ExtremumReductionConversion<hlfir::MinlocOp>>(
-        context, this->fpMaxminBehavior);
-    patterns.insert<ExtremumReductionConversion<hlfir::MaxvalOp>>(
-        context, this->fpMaxminBehavior);
-    patterns.insert<ExtremumReductionConversion<hlfir::MinvalOp>>(
-        context, this->fpMaxminBehavior);
 
-    // If forceMatmulAsElemental is false, then hlfir.matmul inlining
-    // will introduce hlfir.eval_in_mem operation with new memory side
-    // effects. This conflicts with CSE and optimized bufferization, e.g.:
-    //   A(1:N,1:N) =  A(1:N,1:N) - MATMUL(...)
-    // If we introduce hlfir.eval_in_mem before CSE, then the current
-    // MLIR CSE won't be able to optimize the trivial loads of 'N' value
-    // that happen before and after hlfir.matmul.
-    // If 'N' loads are not optimized, then the optimized bufferization
-    // won't be able to prove that the slices of A are identical
-    // on both sides of the assignment.
-    // This is actually the CSE problem, but we can work it around
-    // for the time being.
-    if (forceMatmulAsElemental || this->allowNewSideEffects)
-      patterns.insert<MatmulConversion<hlfir::MatmulOp>>(context);
+    patterns.insert<ReductionConversion<hlfir::SumOp>>(context,
+                                                       this->compensatedSum);
 
-    patterns.insert<DotProductConversion>(context);
-    patterns.insert<ReshapeAsElementalConversion>(context);
+    if (!this->onlySum) {
+      patterns.insert<TransposeAsElementalConversion>(context);
+      patterns.insert<ReductionConversion<hlfir::ProductOp>>(context);
+      patterns.insert<ArrayShiftConversion<hlfir::CShiftOp>>(context);
+      patterns.insert<ArrayShiftConversion<hlfir::EOShiftOp>>(context);
+      patterns.insert<CmpCharOpConversion>(context);
+      patterns.insert<IndexOpConversion>(context);
+      patterns.insert<CharTrimOpConversion>(context);
+      patterns.insert<MatmulConversion<hlfir::MatmulTransposeOp>>(context);
+      patterns.insert<ReductionConversion<hlfir::CountOp>>(context);
+      patterns.insert<ReductionConversion<hlfir::AnyOp>>(context);
+      patterns.insert<ReductionConversion<hlfir::AllOp>>(context);
+      patterns.insert<ExtremumReductionConversion<hlfir::MaxlocOp>>(
+          context, this->fpMaxminBehavior);
+      patterns.insert<ExtremumReductionConversion<hlfir::MinlocOp>>(
+          context, this->fpMaxminBehavior);
+      patterns.insert<ExtremumReductionConversion<hlfir::MaxvalOp>>(
+          context, this->fpMaxminBehavior);
+      patterns.insert<ExtremumReductionConversion<hlfir::MinvalOp>>(
+          context, this->fpMaxminBehavior);
+
+      // If forceMatmulAsElemental is false, then hlfir.matmul inlining
+      // will introduce hlfir.eval_in_mem operation with new memory side
+      // effects. This conflicts with CSE and optimized bufferization, e.g.:
+      //   A(1:N,1:N) =  A(1:N,1:N) - MATMUL(...)
+      // If we introduce hlfir.eval_in_mem before CSE, then the current
+      // MLIR CSE won't be able to optimize the trivial loads of 'N' value
+      // that happen before and after hlfir.matmul.
+      // If 'N' loads are not optimized, then the optimized bufferization
+      // won't be able to prove that the slices of A are identical
+      // on both sides of the assignment.
+      // This is actually the CSE problem, but we can work it around
+      // for the time being.
+      if (forceMatmulAsElemental || this->allowNewSideEffects)
+        patterns.insert<MatmulConversion<hlfir::MatmulOp>>(context);
+
+      patterns.insert<DotProductConversion>(context);
+      patterns.insert<ReshapeAsElementalConversion>(context);
+    }
 
     if (mlir::failed(mlir::applyPatternsGreedily(
             getOperation(), std::move(patterns), config))) {

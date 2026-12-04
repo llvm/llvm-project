@@ -35,16 +35,16 @@ def : GINodeEquiv<G_UNMERGE_VALUES, RISCVSplitF64>;
 
 def GPRPairAsFPR : AsmOperandClass {
   let Name = "GPRPairAsFPR";
-  let ParserMethod = "parseGPRPairAsFPR64";
-  let PredicateMethod = "isGPRPairAsFPR64";
-  let RenderMethod = "addRegOperands";
+  let PredicateMethod = "isEvenGPRForFP64";
+  let PredicateUsesSubtarget = true;
+  let RenderMethod = "addGPRPairOperands";
   let DiagnosticString = "register must be an even-numbered GPR when used as an FP operand";
 }
 
 def GPRF64AsFPR : AsmOperandClass {
   let Name = "GPRF64AsFPR";
-  let PredicateMethod = "isGPRAsFPR";
-  let ParserMethod = "parseGPRAsFPR64";
+  let PredicateMethod = "isGPRForFP64";
+  let PredicateUsesSubtarget = true;
   let RenderMethod = "addRegOperands";
   let DiagnosticString = "register must be a GPR when used as an FP operand";
 }
@@ -406,8 +406,6 @@ foreach Ext = DExts in {
   defm : PatFprFpr_m<fmaxnum, FMAX_D, Ext>;
   defm : PatFprFpr_m<fminimumnum, FMIN_D, Ext>;
   defm : PatFprFpr_m<fmaximumnum, FMAX_D, Ext>;
-  defm : PatFprFpr_m<riscv_fmin, FMIN_D, Ext>;
-  defm : PatFprFpr_m<riscv_fmax, FMAX_D, Ext>;
   let Predicates = Ext.Predicates in {
     def : Pat<(f64 (fcanonicalize Ext.PrimaryTy:$rs1)),
               (!cast<Instruction>("FMIN_D"#Ext.Suffix) $rs1, $rs1)>;

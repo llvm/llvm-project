@@ -268,10 +268,9 @@ void CIRGenItaniumCXXABI::emitInstanceFunctionProlog(SourceLocation loc,
   /// 1) getThisValue is currently protected
   /// 2) in theory, an ABI could implement 'this' returns some other way;
   ///    HasThisReturn only specifies a contract, not the implementation
-  if (hasThisReturn(cgf.curGD)) {
-    cgf.cgm.errorNYI(cgf.curFuncDecl->getLocation(),
-                     "emitInstanceFunctionProlog: hasThisReturn");
-  }
+  if (hasThisReturn(cgf.curGD))
+    cgf.getBuilder().createStore(cgf.getLoc(loc), cgf.cxxabiThisValue,
+                                 cgf.returnValue);
 }
 
 CIRGenCXXABI::AddedStructorArgCounts
@@ -526,6 +525,9 @@ void CIRGenItaniumCXXABI::emitVTableDefinitions(CIRGenVTables &cgvt,
   mlir::SymbolTable::setSymbolVisibility(
       vtable, CIRGenModule::getMLIRVisibility(vtable));
 
+  if (cgm.mayVTableBeDuplicated(linkage))
+    vtable.setUnnamedAddr(true);
+
   if (cgm.supportsCOMDAT() && cir::isWeakForLinker(linkage))
     vtable.setSelfComdat();
 
@@ -554,16 +556,25 @@ void CIRGenItaniumCXXABI::emitVTableDefinitions(CIRGenVTables &cgvt,
   // definitions to ensure we associate derived classes with base classes
   // defined in headers but with a strong definition only in a shared
   // library.
-  assert(!cir::MissingFeatures::vtableEmitMetadata());
+  if (!vtable.isDeclarationForLinker() ||
+      cgm.getCodeGenOpts().WholeProgramVTables ||
+      cgm.getCodeGenOpts().DevirtualizeSpeculatively) {
+    cgm.emitVTableTypeMetadata(rd, vtable, vtLayout);
+    // Keep available_externally vtables alive for whole program analysis.
+    if (vtable.isDeclarationForLinker()) {
+      assert(cgm.getCodeGenOpts().WholeProgramVTables ||
+             cgm.getCodeGenOpts().DevirtualizeSpeculatively);
+      cgm.addCompilerUsedGlobal(vtable);
+    }
+  }
   if (cgm.getCodeGenOpts().WholeProgramVTables) {
     cgm.errorNYI(rd->getSourceRange(),
                  "emitVTableDefinitions: WholeProgramVTables");
   }
 
-  assert(!cir::MissingFeatures::vtableRelativeLayout());
-  if (cgm.getLangOpts().RelativeCXXABIVTables) {
-    cgm.errorNYI(rd->getSourceRange(), "vtableRelativeLayout");
-  }
+  if (cgm.getLangOpts().RelativeCXXABIVTables &&
+      cgm.getLangOpts().Sanitize.has(SanitizerKind::HWAddress))
+    cgm.errorNYI(rd->getSourceRange(), "relative vtables with hwasan");
 }
 
 mlir::Value CIRGenItaniumCXXABI::emitVirtualDestructorCall(
@@ -736,6 +747,7 @@ const char *vTableClassNameForType(const CIRGenModule &cgm, const Type *ty) {
   case Type::Vector:
   case Type::ExtVector:
   case Type::ConstantMatrix:
+  case Type::CooperativeMatrix:
   case Type::Complex:
   case Type::Atomic:
   // FIXME: GCC treats block pointers as fundamental types?!
@@ -861,12 +873,18 @@ CIRGenItaniumRTTIBuilder::getAddrOfTypeName(mlir::Location loc, QualType ty,
   llvm::raw_svector_ostream out(name);
   cgm.getCXXABI().getMangleContext().mangleCXXRTTIName(ty, out);
 
-  // We know that the mangled name of the type starts at index 4 of the
-  // mangled name of the typename, so we can just index into it in order to
-  // get the mangled name of the type.
+  // RTTI type-name symbol has form "_ZTS<mangled-string>". The string stored in
+  // type_info object excludes the "_ZTS" prefix. So we skip past the first 4
+  // characters. For types that do not have externally visible Clang/C++
+  // linkage, '*' is prepended to the type-name string so that within libstdc++
+  // RTTI names compare correctly via strcmp across translation units. Linkage
+  // of the type name is used, not the LLVM linkage of the typeinfo.
+  SmallString<256> typeName;
+  if (!isExternallyVisible(ty->getLinkage()))
+    typeName += '*';
+  typeName += StringRef(name).substr(4);
   mlir::Attribute init = builder.getString(
-      name.substr(4), cgm.convertType(cgm.getASTContext().CharTy),
-      std::nullopt);
+      typeName, cgm.convertType(cgm.getASTContext().CharTy), std::nullopt);
 
   CharUnits align =
       cgm.getASTContext().getTypeAlignInChars(cgm.getASTContext().CharTy);
@@ -1208,6 +1226,7 @@ CIRGenItaniumRTTIBuilder::buildTypeInfo(mlir::Location loc, QualType ty,
   case Type::Vector:
   case Type::ExtVector:
   case Type::ConstantMatrix:
+  case Type::CooperativeMatrix:
   case Type::Complex:
   case Type::BlockPointer:
     // Itanium C++ ABI 2.9.5p4:
@@ -1392,21 +1411,8 @@ mlir::Value CIRGenItaniumCXXABI::emitTypeid(CIRGenFunction &cgf, QualType srcTy,
   auto *classDecl = srcTy->castAsCXXRecordDecl();
   mlir::Location loc = cgm.getLoc(classDecl->getSourceRange());
   mlir::Value vptr = cgf.getVTablePtr(loc, thisPtr, classDecl);
-  mlir::Value vtbl;
-
-  // TODO(cir): In classic codegen relative layouts cause us to do a
-  // 'load_relative' of -4 here. We probably don't want to reprensent this in
-  // CIR at all, but we should have the NYI here since this could be
-  // meaningful/notable for implementation of relative layout in the future.
-  if (cgm.getLangOpts().RelativeCXXABIVTables)
-    cgm.errorNYI("buildVTablePointer: isRelativeLayout");
-  else
-    vtbl = cir::VTableGetTypeInfoOp::create(
-        cgf.getBuilder(), loc, cgf.getBuilder().getPointerTo(typeInfoPtrTy),
-        vptr);
-
-  return cgf.getBuilder().createAlignedLoad(loc, typeInfoPtrTy, vtbl,
-                                            cgf.getPointerAlign());
+  return cir::VTableGetTypeInfoOp::create(cgf.getBuilder(), loc, typeInfoPtrTy,
+                                          vptr);
 }
 
 mlir::Attribute CIRGenItaniumCXXABI::getAddrOfRTTIDescriptor(mlir::Location loc,
@@ -1622,8 +1628,8 @@ cir::GlobalOp CIRGenItaniumCXXABI::getAddrOfVTable(const CXXRecordDecl *rd,
       cgm.getLoc(rd->getSourceRange()), name, vtableType,
       cir::GlobalLinkageKind::ExternalLinkage,
       cgm.getASTContext().toCharUnitsFromBits(ptrAlign));
-  // LLVM codegen handles unnamedAddr
-  assert(!cir::MissingFeatures::opGlobalUnnamedAddr());
+  if (!cgm.shouldEmitRTTI())
+    vtable.setUnnamedAddr(true);
 
   // In MS C++ if you have a class with virtual functions in which you are using
   // selective member import/export, then all virtual functions must be exported
@@ -1656,25 +1662,20 @@ CIRGenCallee CIRGenItaniumCXXABI::getVirtualFunctionPointer(
   } else {
     assert(!cir::MissingFeatures::emitTypeMetadataCodeForVCall());
 
-    if (cgm.getLangOpts().RelativeCXXABIVTables) {
-      assert(!cir::MissingFeatures::vtableRelativeLayout());
-      cgm.errorNYI(loc, "getVirtualFunctionPointer: isRelativeLayout");
-    } else {
-      auto vfuncOp = cir::VTableGetVirtualFnOp::create(builder, loc, tyPtr,
-                                                       vtable, vtableIndex);
+    auto vfuncOp = cir::VTableGetVirtualFnOp::create(builder, loc, tyPtr,
+                                                     vtable, vtableIndex);
 
-      // Set invariant on the virtual function pointer load to indicate that
-      // function didn't change inside vtable.
-      // It's safe to add it without -fstrict-vtable-pointers, but it would not
-      // help in devirtualization because it will only matter if we will have 2
-      // the same virtual function loads from the same vtable load, which won't
-      // happen without enabled devirtualization with -fstrict-vtable-pointers.
-      if (cgm.getCodeGenOpts().OptimizationLevel > 0 &&
-          cgm.getCodeGenOpts().StrictVTablePointers)
-        vfuncOp.setInvariant(true);
+    // Set invariant on the virtual function pointer load to indicate that
+    // function didn't change inside vtable.
+    // It's safe to add it without -fstrict-vtable-pointers, but it would not
+    // help in devirtualization because it will only matter if we will have 2
+    // the same virtual function loads from the same vtable load, which won't
+    // happen without enabled devirtualization with -fstrict-vtable-pointers.
+    if (cgm.getCodeGenOpts().OptimizationLevel > 0 &&
+        cgm.getCodeGenOpts().StrictVTablePointers)
+      vfuncOp.setInvariant(true);
 
-      vfunc = vfuncOp;
-    }
+    vfunc = vfuncOp;
   }
 
   CIRGenCallee callee(gd, vfunc.getDefiningOp());
@@ -1766,31 +1767,24 @@ bool CIRGenItaniumCXXABI::isVirtualOffsetNeededForVTableField(
   return needsVTTParameter(cgf.curGD);
 }
 
+static int64_t getVTableEntryIndex(CIRGenModule &cgm, int64_t byteOffset) {
+  int64_t entrySize =
+      cir::getVTableEntrySize(cgm.getModule(), cgm.getDataLayout().layout);
+  assert(byteOffset % entrySize == 0 && "unaligned vtable entry offset");
+  return byteOffset / entrySize;
+}
+
 mlir::Value CIRGenItaniumCXXABI::getVirtualBaseClassOffset(
     mlir::Location loc, CIRGenFunction &cgf, Address thisAddr,
     const CXXRecordDecl *classDecl, const CXXRecordDecl *baseClassDecl) {
   CIRGenBuilderTy &builder = cgf.getBuilder();
   mlir::Value vtablePtr = cgf.getVTablePtr(loc, thisAddr, classDecl);
-  mlir::Value vtableBytePtr = builder.createBitcast(vtablePtr, cgm.uInt8PtrTy);
   CharUnits vbaseOffsetOffset =
       cgm.getItaniumVTableContext().getVirtualBaseOffsetOffset(classDecl,
                                                                baseClassDecl);
-  mlir::Value offsetVal =
-      builder.getSInt64(vbaseOffsetOffset.getQuantity(), loc);
-  auto vbaseOffsetPtr = cir::PtrStrideOp::create(builder, loc, cgm.uInt8PtrTy,
-                                                 vtableBytePtr, offsetVal);
-
-  mlir::Value vbaseOffset;
-  if (cgm.getLangOpts().RelativeCXXABIVTables) {
-    assert(!cir::MissingFeatures::vtableRelativeLayout());
-    cgm.errorNYI(loc, "getVirtualBaseClassOffset: relative layout");
-  } else {
-    mlir::Value offsetPtr = builder.createBitcast(
-        vbaseOffsetPtr, builder.getPointerTo(cgm.ptrDiffTy));
-    vbaseOffset = builder.createLoad(
-        loc, Address(offsetPtr, cgm.ptrDiffTy, cgf.getPointerAlign()));
-  }
-  return vbaseOffset;
+  return cir::VTableGetOffsetOp::create(
+      builder, loc, cgm.ptrDiffTy, vtablePtr,
+      getVTableEntryIndex(cgm, vbaseOffsetOffset.getQuantity()));
 }
 
 static cir::FuncOp getBadCastFn(CIRGenFunction &cgf) {
@@ -1850,9 +1844,7 @@ static cir::FuncOp getItaniumDynamicCastFn(CIRGenFunction &cgf) {
 
 static Address emitDynamicCastToVoid(CIRGenFunction &cgf, mlir::Location loc,
                                      QualType srcRecordTy, Address src) {
-  bool vtableUsesRelativeLayout = cgf.cgm.getLangOpts().RelativeCXXABIVTables;
-  mlir::Value ptr = cgf.getBuilder().createDynCastToVoid(
-      loc, src.getPointer(), vtableUsesRelativeLayout);
+  mlir::Value ptr = cgf.getBuilder().createDynCastToVoid(loc, src.getPointer());
   return Address{ptr, src.getAlignment()};
 }
 
@@ -1943,7 +1935,7 @@ static mlir::Value emitExactDynamicCast(CIRGenItaniumCXXABI &abi,
   mlir::Value srcVPtr = builder.createLoad(loc, srcVPtrPtr);
 
   // TODO(cir): decorate SrcVPtr with TBAA info.
-  assert(!cir::MissingFeatures::opTBAA());
+  assert(!cir::MissingFeatures::tbaaVTablePtr());
 
   mlir::Value success =
       builder.createCompare(loc, cir::CmpOpKind::eq, srcVPtr, expectedVPtr);
@@ -2063,18 +2055,7 @@ CIRGenItaniumCXXABI::buildVirtualMethodAttr(cir::MethodType methodTy,
   assert(md->isVirtual() && "only deal with virtual member functions");
 
   uint64_t index = cgm.getItaniumVTableContext().getMethodVTableIndex(md);
-  uint64_t vtableOffset;
-  if (cgm.getLangOpts().RelativeCXXABIVTables) {
-    // Multiply by 4-byte relative offsets.
-    vtableOffset = index * 4;
-  } else {
-    const ASTContext &astContext = cgm.getASTContext();
-    CharUnits pointerWidth = astContext.toCharUnitsFromBits(
-        astContext.getTargetInfo().getPointerWidth(LangAS::Default));
-    vtableOffset = index * pointerWidth.getQuantity();
-  }
-
-  return cir::MethodAttr::get(methodTy, vtableOffset);
+  return cir::MethodAttr::get(methodTy, index);
 }
 /// The Itanium ABI always places an offset to the complete object
 /// at entry -2 in the vtable.
@@ -2175,7 +2156,7 @@ bool CIRGenItaniumCXXABI::hasAnyUnusedVirtualInlineFunction(
 
     StringRef name = cgm.getMangledName(
         vtableComponent.getGlobalDecl(/*HasVectorDeletingDtors=*/false));
-    auto entry = dyn_cast_or_null<cir::GlobalOp>(cgm.getGlobalValue(name));
+    cir::FuncOp entry = cgm.lookupFuncOp(name);
     // This checks if virtual inline function has already been emitted.
     // Note that it is possible that this inline function would be emitted
     // after trying to emit vtable speculatively. Because of this we do
@@ -2288,7 +2269,6 @@ static mlir::Value performTypeAdjustment(CIRGenFunction &cgf,
 
   CIRGenBuilderTy &builder = cgf.getBuilder();
   mlir::Location loc = builder.getUnknownLoc();
-  cir::PointerType ui8DefaultASPtrTy = builder.getUInt8PtrTy();
   mlir::Value v =
       builder.createPtrBitcast(initialPtr.getPointer(), builder.getUInt8Ty());
   auto i8PtrTy = mlir::cast<cir::PointerType>(v.getType());
@@ -2304,19 +2284,10 @@ static mlir::Value performTypeAdjustment(CIRGenFunction &cgf,
   if (virtualAdjustment) {
     mlir::Value vtablePtr = cgf.getVTablePtr(
         loc, Address(v, clang::CharUnits::One()), unadjustedClass);
-    vtablePtr = builder.createBitcast(vtablePtr, ui8DefaultASPtrTy);
 
-    mlir::Value offset;
-    mlir::Value offsetPtr =
-        cir::PtrStrideOp::create(builder, loc, ui8DefaultASPtrTy, vtablePtr,
-                                 builder.getSInt64(virtualAdjustment, loc));
-    if (cgf.cgm.getLangOpts().RelativeCXXABIVTables) {
-      assert(!cir::MissingFeatures::vtableRelativeLayout());
-      cgf.cgm.errorNYI("virtual adjustment for relative layout vtables");
-    } else {
-      offset = builder.createAlignedLoad(loc, cgf.ptrDiffTy, offsetPtr,
-                                         cgf.getPointerAlign());
-    }
+    mlir::Value offset = cir::VTableGetOffsetOp::create(
+        builder, loc, cgf.ptrDiffTy, vtablePtr,
+        getVTableEntryIndex(cgf.cgm, virtualAdjustment));
 
     resultPtr = cir::PtrStrideOp::create(builder, loc, i8PtrTy, v, offset);
   } else {

@@ -98,7 +98,7 @@ ANALYZER_OPTION(bool, ShouldIncludeTemporaryDtorsInCFG, "cfg-temporary-dtors",
 ANALYZER_OPTION(
     bool, ShouldIncludeLifetimeInCFG, "cfg-lifetime",
     "Whether or not end-of-lifetime information should be included in the CFG.",
-    false)
+    true)
 
 ANALYZER_OPTION(bool, ShouldIncludeLoopExitInCFG, "cfg-loopexit",
                 "Whether or not the end of the loop information should "
@@ -226,6 +226,16 @@ ANALYZER_OPTION(
     "Increasing the number of attempts is often more effective at reducing "
     "the number of nondeterministic diagnostics than "
     "\"crosscheck-with-z3-timeout-threshold\" in practice.", 3)
+
+ANALYZER_OPTION(
+    StringRef, UnityBuildFileExtensions, "unitybuild-file-extensions",
+    "Semicolon-separated file extensions (including leading dots, e.g. "
+    "'.cpp;.impl;.c') of included files whose functions are considered "
+    "analysis entry points, regardless of the including file's name. "
+    "This practice is also known as unity build, jumbo build, unified build, "
+    "blob build, amalgamated build, monolithic build, conglomerate build, "
+    "single compilation unit, single translation unit, or unified sources.",
+    "")
 
 ANALYZER_OPTION(bool, ShouldReportIssuesInMainSourceFile,
                 "report-in-main-source-file",

@@ -14,7 +14,6 @@
 
 #include "clang/Sema/AnalysisBasedWarnings.h"
 #include "SemaLifetimeSafety.h"
-#include "TypeLocBuilder.h"
 #include "clang/AST/Decl.h"
 #include "clang/AST/DeclCXX.h"
 #include "clang/AST/DeclObjC.h"
@@ -47,7 +46,6 @@
 #include "clang/Basic/SourceManager.h"
 #include "clang/Lex/Preprocessor.h"
 #include "clang/Sema/ScopeInfo.h"
-#include "clang/Sema/SemaInternal.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/DenseMap.h"
@@ -397,13 +395,6 @@ static void checkThrowInNonThrowingFunc(Sema &S, const FunctionDecl *FD,
     if (throwEscapes(S, Throw, Block, BodyCFG))
       EmitDiagForCXXThrowInNonThrowingFunc(S, Throw->getThrowLoc(), FD);
   });
-}
-
-static bool isNoexcept(const FunctionDecl *FD) {
-  const auto *FPT = FD->getType()->castAs<FunctionProtoType>();
-  if (FPT->isNothrow() || FD->hasAttr<NoThrowAttr>())
-    return true;
-  return false;
 }
 
 /// Checks if the given expression is a reference to a function with
@@ -1250,9 +1241,19 @@ public:
     while (!BlockQueue.empty()) {
       const CFGBlock *P = BlockQueue.front();
       BlockQueue.pop_front();
-      for (const CFGBlock *B : P->succs()) {
+      // The code after an 'analyzer_noreturn' call isn't dead, since the call
+      // can return. The CFG keeps that code as the alternate successor of the
+      // exit edge, so follow it too.
+      bool FollowAlternate = P->hasOnlyAnalyzerNoReturnElement();
+      for (const CFGBlock::AdjacentBlock &Succ : P->succs()) {
+        const CFGBlock *B = Succ.getReachableBlock();
         if (B && ReachableBlocks.insert(B).second)
           BlockQueue.push_back(B);
+        if (!FollowAlternate)
+          continue;
+        const CFGBlock *Alt = Succ.getPossiblyUnreachableBlock();
+        if (Alt && ReachableBlocks.insert(Alt).second)
+          BlockQueue.push_back(Alt);
       }
     }
   }
@@ -2572,31 +2573,6 @@ public:
         D = ME->getMemberDecl();
         MsgParam = 5;
       } else if (const auto *ECE = dyn_cast<ExplicitCastExpr>(Operation)) {
-        QualType destType = ECE->getType();
-
-        if (!isa<PointerType>(destType))
-          return;
-        destType = destType.getTypePtr()->getPointeeType();
-
-        // If destination type is incomplete or dependent, it is unsafe to cast
-        // to anyway, no need to check its type:
-        if (!destType->isIncompleteType() && !destType->isDependentType()) {
-          const uint64_t dSize = Ctx.getTypeSize(destType);
-          QualType srcType = ECE->getSubExpr()->getType();
-
-          assert(srcType->isPointerType());
-
-          QualType srcPointeeType = srcType.getTypePtr()->getPointeeType();
-
-          // Check if source type is incomplete or dependent as well:
-          if (!srcPointeeType->isIncompleteType() &&
-              !srcPointeeType->isDependentType()) {
-            const uint64_t sSize = Ctx.getTypeSize(srcPointeeType);
-
-            if (sSize >= dSize)
-              return;
-          }
-        }
         if (const auto *CE = dyn_cast<CXXMemberCallExpr>(
                 ECE->getSubExpr()->IgnoreParens())) {
           D = CE->getMethodDecl();
@@ -3408,7 +3384,8 @@ void clang::sema::AnalysisBasedWarnings::IssueWarnings(
   // Check for throw out of non-throwing function.
   if (!Diags.isIgnored(diag::warn_throw_in_noexcept_func, D->getBeginLoc()))
     if (const FunctionDecl *FD = dyn_cast<FunctionDecl>(D))
-      if (S.getLangOpts().CPlusPlus && !fscope->isCoroutine() && isNoexcept(FD))
+      if (S.getLangOpts().CPlusPlus && !fscope->isCoroutine() &&
+          FD->isNothrow())
         checkThrowInNonThrowingFunc(S, FD, AC);
 
   // If none of the previous checks caused a CFG build, trigger one here

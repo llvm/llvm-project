@@ -114,6 +114,8 @@ static const StringMap<SPIRV::Extension::Extension> SPIRVExtensionMap = {
      SPIRV::Extension::Extension::SPV_INTEL_inline_assembly},
     {"SPV_INTEL_bindless_images",
      SPIRV::Extension::Extension::SPV_INTEL_bindless_images},
+    {"SPV_EXT_bfloat16_arithmetic",
+     SPIRV::Extension::Extension::SPV_EXT_bfloat16_arithmetic},
     {"SPV_INTEL_bfloat16_arithmetic",
      SPIRV::Extension::Extension::SPV_INTEL_bfloat16_arithmetic},
     {"SPV_INTEL_bfloat16_conversion",
@@ -160,6 +162,8 @@ static const StringMap<SPIRV::Extension::Extension> SPIRVExtensionMap = {
      SPIRV::Extension::Extension::SPV_KHR_float_controls2},
     {"SPV_INTEL_tensor_float32_conversion",
      SPIRV::Extension::Extension::SPV_INTEL_tensor_float32_conversion},
+    {"SPV_INTEL_rounded_divide_sqrt",
+     SPIRV::Extension::Extension::SPV_INTEL_rounded_divide_sqrt},
     {"SPV_KHR_bfloat16", SPIRV::Extension::Extension::SPV_KHR_bfloat16},
     {"SPV_EXT_relaxed_printf_string_address_space",
      SPIRV::Extension::Extension::SPV_EXT_relaxed_printf_string_address_space},
@@ -188,7 +192,9 @@ static const StringMap<SPIRV::Extension::Extension> SPIRVExtensionMap = {
     {"SPV_KHR_compute_shader_derivatives",
      SPIRV::Extension::Extension::SPV_KHR_compute_shader_derivatives},
     {"SPV_KHR_relaxed_extended_instruction",
-     SPIRV::Extension::Extension::SPV_KHR_relaxed_extended_instruction}};
+     SPIRV::Extension::Extension::SPV_KHR_relaxed_extended_instruction},
+    {"SPV_INTEL_device_barrier",
+     SPIRV::Extension::Extension::SPV_INTEL_device_barrier}};
 
 Error SPIRVExtensionsParser::parse(StringRef ArgValue, ExtensionSet &Enabled,
                                    ExtensionSet &Disabled) {
