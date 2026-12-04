@@ -424,8 +424,8 @@ InstructionCost WebAssemblyTTIImpl::getVectorInstrCost(
   // Treat insert at lane 0 into a poison vector as having zero cost. The
   // insert + broadcast shuffle pair will be lowered to a single splat
   // instruction, so the insert is free.
-  if (Opcode == Instruction::InsertElement && Index == 0 && Op0 &&
-      isa<PoisonValue>(Op0))
+  if (ST->hasSIMD128() && Opcode == Instruction::InsertElement && Index == 0 &&
+      Op0 && isa<PoisonValue>(Op0))
     return 0;
 
   InstructionCost Cost = BasicTTIImplBase::getVectorInstrCost(
