@@ -825,3 +825,37 @@ class TestGDBRemoteClient(GDBRemoteTestBase):
                 siginfo.GetValueForExpressionPath(".si_signo").GetValueAsUnsigned(),
                 thread.GetThreadID(),
             )
+
+    def test_qRegisterInfo_oversized_register(self):
+        """Test that lldb skips a register that is larger than the largest
+        register it supports, and that the registers after it keep their
+        numbers."""
+
+        class MyResponder(MockGDBServerResponder):
+            registers = [
+                "name:rax;bitsize:64;encoding:uint;format:hex;set:General Purpose Registers;",
+                "name:big;bitsize:524296;encoding:vector;format:vector-uint8;set:General Purpose Registers;",
+                "name:rip;bitsize:64;encoding:uint;format:hex;set:General Purpose Registers;generic:pc;",
+            ]
+
+            def qRegisterInfo(self, num):
+                try:
+                    return self.registers[num]
+                except IndexError:
+                    return "E45"
+
+            def readRegister(self, register):
+                return "{:02x}".format(register) * 8
+
+        self.server.responder = MyResponder()
+        target = self.createTarget("a.yaml")
+        process = self.connect(target)
+
+        frame = process.GetThreadAtIndex(0).GetFrameAtIndex(0)
+        self.assertFalse(frame.FindRegister("big").IsValid())
+        rax = frame.FindRegister("rax")
+        self.assertTrue(rax.IsValid())
+        self.assertEqual(rax.GetValueAsUnsigned(), 0)
+        rip = frame.FindRegister("rip")
+        self.assertTrue(rip.IsValid())
+        self.assertEqual(rip.GetValueAsUnsigned(), 0x0202020202020202)
