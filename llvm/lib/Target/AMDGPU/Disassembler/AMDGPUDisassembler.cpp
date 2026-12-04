@@ -2224,7 +2224,7 @@ MCOperand AMDGPUDisassembler::decodeNonVGPRSrcOp(const MCInst &Inst,
 
   unsigned InlineFPMax = STI.hasFeature(AMDGPU::FeatureInv2PiInlineImm)
                              ? INLINE_FLOATING_C_MAX
-                             : INLINE_FLOATING_C_MAX - 1;
+                             : INLINE_FLOATING_C_MAX_GFX6_GFX7;
   if ((INLINE_INTEGER_C_MIN <= Val && Val <= INLINE_INTEGER_C_MAX) ||
       (INLINE_FLOATING_C_MIN <= Val && Val <= InlineFPMax) ||
       Val == LITERAL_CONST)
