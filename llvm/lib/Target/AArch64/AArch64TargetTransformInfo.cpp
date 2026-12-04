@@ -6239,27 +6239,16 @@ InstructionCost AArch64TTIImpl::getInterleavedMemoryOpCost(
   // supports factors up to the maximum supported interleave factor.
   if (VecTy->isScalableTy()) {
     if (Factor > TLI->getMaxSupportedInterleaveFactor()) {
-      if (Factor <= 8 && Factor % 2 == 0) {
-        unsigned FactorHalf = Factor / 2;
-        auto *FactorHalfVecTy =
-            VectorType::get(VecVTy->getElementType(),
-                            VecVTy->getElementCount().divideCoefficientBy(2));
-        auto *Factor2VecTy = VectorType::get(
-            VecVTy->getElementType(),
-            VecVTy->getElementCount().divideCoefficientBy(Factor));
-        auto LT = getTypeLegalizationCost(Factor2VecTy);
-        // Cost for Half Factor [de]interleave operations are inflated because
-        // st3/ld3 and st4/ld4 instructions are less profitable compared to
-        // fixed load/store pairs in [de]interleave3/[de]interleave4 operations.
-        InstructionCost FactorHalfCost =
-            4 * getInterleavedMemoryOpCost(Opcode, FactorHalfVecTy, FactorHalf,
-                                           Indices.take_front(FactorHalf),
-                                           Alignment, AddressSpace, CostKind,
-                                           UseMaskForCond, UseMaskForGaps);
-        InstructionCost Factor2Cost = ((2 * LT.first) + Log2_64(2));
-        return (2 * FactorHalfCost) + (Factor2Cost * FactorHalf);
-      }
-      return InstructionCost::getInvalid();
+      if (Factor != 6 && Factor != 8)
+        return InstructionCost::getInvalid();
+
+      InstructionCost MemCost =
+          getMemoryOpCost(Opcode, VecTy, Alignment, AddressSpace, CostKind);
+      // Scalable VF's can use SVE STx/LDx instructions. These are less
+      // profitable than Fixed VF loaded store/load pairs + shuffles so cost is
+      // inflated by the Factor to deter from using Scalable VF's over Fixed if
+      // possible.
+      return (Factor * MemCost) + (Factor * Log2_64(Factor));
     }
 
     if (Factor == 3 &&
