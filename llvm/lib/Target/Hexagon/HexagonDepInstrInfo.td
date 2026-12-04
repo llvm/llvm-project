@@ -430,6 +430,7 @@ let Inst{31-21} = 0b11110101000;
 let BaseOpcode = "A2_combinew";
 let InputType = "reg";
 let isPredicable = 1;
+let isRegSequence = 1;
 }
 def A2_max : HInst<
 (outs IntRegs:$Rd32),

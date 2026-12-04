@@ -2104,6 +2104,14 @@ Instruction *InstCombinerImpl::foldICmpOrConstant(ICmpInst &Cmp,
     return new ICmpInst(Pred, OrOp0, NewC);
   }
 
+  // An `or disjoint` is equivalent to `add nuw nsw`.
+  const APInt *C0;
+  if (match(OrOp1, m_APInt(C0)) && cast<PossiblyDisjointInst>(Or)->isDisjoint())
+    if (Instruction *I = foldICmpAddLikeConstant(Cmp, OrOp0, *C0,
+                                                 /*HasNUW=*/true,
+                                                 /*HasNSW=*/true, C))
+      return I;
+
   const APInt *MaskC;
   if (match(OrOp1, m_APInt(MaskC)) && Cmp.isEquality()) {
     if (*MaskC == C && (C + 1).isPowerOf2()) {
@@ -3181,6 +3189,50 @@ Instruction *InstCombinerImpl::foldICmpBinOpWithConstantViaTruthTable(
   return nullptr;
 }
 
+/// Fold `icmp pred (add X, C2), C` using the no-wrap flags of the add.
+/// This function is also used by `or disjoint X, C2`.
+Instruction *InstCombinerImpl::foldICmpAddLikeConstant(ICmpInst &Cmp, Value *X,
+                                                       const APInt &C2,
+                                                       bool HasNUW, bool HasNSW,
+                                                       const APInt &C) {
+  const CmpPredicate Pred = Cmp.getCmpPredicate();
+  Type *Ty = X->getType();
+
+  // If the add does not wrap, we can always adjust the compare by subtracting
+  // the constants. Equality comparisons are handled elsewhere. SGE/SLE/UGE/ULE
+  // have been canonicalized to SGT/SLT/UGT/ULT.
+  if (HasNUW && (Pred == ICmpInst::ICMP_UGT || Pred == ICmpInst::ICMP_ULT)) {
+    bool Overflow;
+    APInt NewC = C.usub_ov(C2, Overflow);
+    // If there is overflow, the result must be true or false.
+    if (!Overflow)
+      // icmp Pred (add nsw X, C2), C --> icmp Pred X, (C - C2)
+      return new ICmpInst(Pred, X, ConstantInt::get(Ty, NewC));
+  }
+
+  CmpInst::Predicate ChosenPred = Pred.getPreferredSignedPredicate();
+
+  if (HasNSW &&
+      (ChosenPred == ICmpInst::ICMP_SGT || ChosenPred == ICmpInst::ICMP_SLT)) {
+    bool Overflow;
+    APInt NewC = C.ssub_ov(C2, Overflow);
+    if (!Overflow)
+      // icmp samesign ugt/ult (add nsw X, C2), C
+      //   -> icmp sgt/slt X, (C - C2)
+      return new ICmpInst(ChosenPred, X, ConstantInt::get(Ty, NewC));
+  }
+
+  if (ICmpInst::isUnsigned(Pred) && HasNSW && C.isNonNegative() &&
+      (C - C2).isNonNegative() &&
+      computeConstantRange(X, /*ForSigned=*/true, SQ.getWithInstruction(&Cmp))
+          .add(C2)
+          .isAllNonNegative())
+    return new ICmpInst(ICmpInst::getSignedPredicate(Pred), X,
+                        ConstantInt::get(Ty, C - C2));
+
+  return nullptr;
+}
+
 /// Fold icmp (add X, Y), C.
 Instruction *InstCombinerImpl::foldICmpAddConstant(ICmpInst &Cmp,
                                                    BinaryOperator *Add,
@@ -3208,38 +3260,9 @@ Instruction *InstCombinerImpl::foldICmpAddConstant(ICmpInst &Cmp,
   // Fold icmp pred (add X, C2), C.
   Type *Ty = Add->getType();
 
-  // If the add does not wrap, we can always adjust the compare by subtracting
-  // the constants. Equality comparisons are handled elsewhere. SGE/SLE/UGE/ULE
-  // have been canonicalized to SGT/SLT/UGT/ULT.
-  if (Add->hasNoUnsignedWrap() &&
-      (Pred == ICmpInst::ICMP_UGT || Pred == ICmpInst::ICMP_ULT)) {
-    bool Overflow;
-    APInt NewC = C.usub_ov(*C2, Overflow);
-    // If there is overflow, the result must be true or false.
-    if (!Overflow)
-      // icmp Pred (add nsw X, C2), C --> icmp Pred X, (C - C2)
-      return new ICmpInst(Pred, X, ConstantInt::get(Ty, NewC));
-  }
-
-  CmpInst::Predicate ChosenPred = Pred.getPreferredSignedPredicate();
-
-  if (Add->hasNoSignedWrap() &&
-      (ChosenPred == ICmpInst::ICMP_SGT || ChosenPred == ICmpInst::ICMP_SLT)) {
-    bool Overflow;
-    APInt NewC = C.ssub_ov(*C2, Overflow);
-    if (!Overflow)
-      // icmp samesign ugt/ult (add nsw X, C2), C
-      //   -> icmp sgt/slt X, (C - C2)
-      return new ICmpInst(ChosenPred, X, ConstantInt::get(Ty, NewC));
-  }
-
-  if (ICmpInst::isUnsigned(Pred) && Add->hasNoSignedWrap() &&
-      C.isNonNegative() && (C - *C2).isNonNegative() &&
-      computeConstantRange(X, /*ForSigned=*/true, SQ.getWithInstruction(&Cmp))
-          .add(*C2)
-          .isAllNonNegative())
-    return new ICmpInst(ICmpInst::getSignedPredicate(Pred), X,
-                        ConstantInt::get(Ty, C - *C2));
+  if (Instruction *I = foldICmpAddLikeConstant(
+          Cmp, X, *C2, Add->hasNoUnsignedWrap(), Add->hasNoSignedWrap(), C))
+    return I;
 
   auto CR = ConstantRange::makeExactICmpRegion(Pred, C).subtract(*C2);
   const APInt &Upper = CR.getUpper();
@@ -4641,15 +4664,13 @@ static bool isMaskOrZero(const Value *V, bool Not, const SimplifyQuery &Q,
   case Instruction::Add:
     // Pow2 - 1 is a Mask.
     if (!Not && match(I->getOperand(1), m_AllOnes()))
-      return isKnownToBeAPowerOfTwo(I->getOperand(0), Q.DL, /*OrZero*/ true,
-                                    Q.AC, Q.CtxI, Q.DT, /*UseInstrInfo=*/true,
+      return isKnownToBeAPowerOfTwo(I->getOperand(0), /*OrZero=*/true, Q,
                                     Depth);
     break;
   case Instruction::Sub:
     // -Pow2 is a ~Mask.
     if (Not && match(I->getOperand(0), m_Zero()))
-      return isKnownToBeAPowerOfTwo(I->getOperand(1), Q.DL, /*OrZero*/ true,
-                                    Q.AC, Q.CtxI, Q.DT, /*UseInstrInfo=*/true,
+      return isKnownToBeAPowerOfTwo(I->getOperand(1), /*OrZero=*/true, Q,
                                     Depth);
     break;
   case Instruction::Call: {
