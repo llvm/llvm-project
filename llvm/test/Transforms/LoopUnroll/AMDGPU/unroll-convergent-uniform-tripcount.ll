@@ -199,48 +199,13 @@ define amdgpu_kernel void @runtime_unroll_trip_count_from_divergent_exit_loop(pt
 ; CHECK-NEXT:    br i1 %stop, label %loop.ph, label %count
 ; CHECK:       loop.ph:
 ; CHECK-NEXT:    %n.lcssa = phi i32 [ %n.next, %count ]
-; CHECK-NEXT:    %0 = add i32 %n.lcssa, -1
-; CHECK-NEXT:    %xtraiter = and i32 %n.lcssa, 7
-; CHECK-NEXT:    %1 = icmp ult i32 %0, 7
-; CHECK-NEXT:    br i1 %1, label %loop.epil.preheader, label %loop.ph.new
-; CHECK:       loop.ph.new:
-; CHECK-NEXT:    %unroll_iter = sub i32 %n.lcssa, %xtraiter
 ; CHECK-NEXT:    br label %loop
 ; CHECK:       loop:
-; CHECK-NEXT:    %i = phi i32 [ 0, %loop.ph.new ], [ %i.next.7, %loop ]
-; CHECK-NEXT:    %niter = phi i32 [ 0, %loop.ph.new ], [ %niter.next.7, %loop ]
+; CHECK-NEXT:    %i = phi i32 [ 0, %loop.ph ], [ %i.next, %loop ]
 ; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    %i.next.7 = add nuw nsw i32 %i, 8
-; CHECK-NEXT:    %niter.next.7 = add i32 %niter, 8
-; CHECK-NEXT:    %niter.ncmp.7 = icmp eq i32 %niter.next.7, %unroll_iter
-; CHECK-NEXT:    br i1 %niter.ncmp.7, label %exit.unr-lcssa, label %loop
-; CHECK:       exit.unr-lcssa:
-; CHECK-NEXT:    %i.unr = phi i32 [ %i.next.7, %loop ]
-; CHECK-NEXT:    %lcmp.mod = icmp ne i32 %xtraiter, 0
-; CHECK-NEXT:    br i1 %lcmp.mod, label %loop.epil.preheader, label %exit
-; CHECK:       loop.epil.preheader:
-; CHECK-NEXT:    %i.epil.init = phi i32 [ 0, %loop.ph ], [ %i.unr, %exit.unr-lcssa ]
-; CHECK-NEXT:    %lcmp.mod1 = icmp ne i32 %xtraiter, 0
-; CHECK-NEXT:    call void @llvm.assume(i1 %lcmp.mod1)
-; CHECK-NEXT:    br label %loop.epil
-; CHECK:       loop.epil:
-; CHECK-NEXT:    %i.epil = phi i32 [ %i.epil.init, %loop.epil.preheader ], [ %i.next.epil, %loop.epil ]
-; CHECK-NEXT:    %epil.iter = phi i32 [ 0, %loop.epil.preheader ], [ %epil.iter.next, %loop.epil ]
-; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    %i.next.epil = add nuw nsw i32 %i.epil, 1
-; CHECK-NEXT:    %exitcond.epil = icmp eq i32 %i.next.epil, %n.lcssa
-; CHECK-NEXT:    %epil.iter.next = add i32 %epil.iter, 1
-; CHECK-NEXT:    %epil.iter.cmp = icmp ne i32 %epil.iter.next, %xtraiter
-; CHECK-NEXT:    br i1 %epil.iter.cmp, label %loop.epil, label %exit.epilog-lcssa, !llvm.loop !2
-; CHECK:       exit.epilog-lcssa:
-; CHECK-NEXT:    br label %exit
+; CHECK-NEXT:    %i.next = add nuw nsw i32 %i, 1
+; CHECK-NEXT:    %exitcond = icmp eq i32 %i.next, %n.lcssa
+; CHECK-NEXT:    br i1 %exitcond, label %exit, label %loop
 ; CHECK:       exit:
 ; CHECK-NEXT:    ret void
 ;
@@ -289,50 +254,14 @@ define amdgpu_kernel void @runtime_unroll_trip_count_loaded_in_divergent_exit_lo
 ; CHECK-NEXT:    %found = icmp sgt i32 %x, %tid
 ; CHECK-NEXT:    br i1 %found, label %loop.ph, label %search
 ; CHECK:       loop.ph:
-; CHECK-NEXT:    %x.lcssa1 = phi i32 [ %x, %search ]
 ; CHECK-NEXT:    %x.lcssa = phi i32 [ %x, %search ]
-; CHECK-NEXT:    %0 = add i32 %x.lcssa1, -1
-; CHECK-NEXT:    %xtraiter = and i32 %x.lcssa1, 7
-; CHECK-NEXT:    %1 = icmp ult i32 %0, 7
-; CHECK-NEXT:    br i1 %1, label %loop.epil.preheader, label %loop.ph.new
-; CHECK:       loop.ph.new:
-; CHECK-NEXT:    %unroll_iter = sub i32 %x.lcssa1, %xtraiter
 ; CHECK-NEXT:    br label %loop
 ; CHECK:       loop:
-; CHECK-NEXT:    %i = phi i32 [ 0, %loop.ph.new ], [ %i.next.7, %loop ]
-; CHECK-NEXT:    %niter = phi i32 [ 0, %loop.ph.new ], [ %niter.next.7, %loop ]
+; CHECK-NEXT:    %i = phi i32 [ 0, %loop.ph ], [ %i.next, %loop ]
 ; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    %i.next.7 = add nuw nsw i32 %i, 8
-; CHECK-NEXT:    %niter.next.7 = add nuw nsw i32 %niter, 8
-; CHECK-NEXT:    %niter.ncmp.7 = icmp eq i32 %niter.next.7, %unroll_iter
-; CHECK-NEXT:    br i1 %niter.ncmp.7, label %exit.unr-lcssa, label %loop
-; CHECK:       exit.unr-lcssa:
-; CHECK-NEXT:    %i.unr = phi i32 [ %i.next.7, %loop ]
-; CHECK-NEXT:    %lcmp.mod = icmp ne i32 %xtraiter, 0
-; CHECK-NEXT:    br i1 %lcmp.mod, label %loop.epil.preheader, label %exit
-; CHECK:       loop.epil.preheader:
-; CHECK-NEXT:    %i.epil.init = phi i32 [ 0, %loop.ph ], [ %i.unr, %exit.unr-lcssa ]
-; CHECK-NEXT:    %lcmp.mod2 = icmp ne i32 %xtraiter, 0
-; CHECK-NEXT:    call void @llvm.assume(i1 %lcmp.mod2)
-; CHECK-NEXT:    br label %loop.epil
-; CHECK:       loop.epil:
-; CHECK-NEXT:    %i.epil = phi i32 [ %i.epil.init, %loop.epil.preheader ], [ %i.next.epil, %loop.epil ]
-; CHECK-NEXT:    %epil.iter = phi i32 [ 0, %loop.epil.preheader ], [ %epil.iter.next, %loop.epil ]
-; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    %i.next.epil = add nuw nsw i32 %i.epil, 1
-; CHECK-NEXT:    %exitcond.epil = icmp eq i32 %i.next.epil, %x.lcssa
-; CHECK-NEXT:    %epil.iter.next = add i32 %epil.iter, 1
-; CHECK-NEXT:    %epil.iter.cmp = icmp ne i32 %epil.iter.next, %xtraiter
-; CHECK-NEXT:    br i1 %epil.iter.cmp, label %loop.epil, label %exit.epilog-lcssa, !llvm.loop !3
-; CHECK:       exit.epilog-lcssa:
-; CHECK-NEXT:    br label %exit
+; CHECK-NEXT:    %i.next = add nuw nsw i32 %i, 1
+; CHECK-NEXT:    %exitcond = icmp eq i32 %i.next, %x.lcssa
+; CHECK-NEXT:    br i1 %exitcond, label %exit, label %loop
 ; CHECK:       exit:
 ; CHECK-NEXT:    ret void
 ;
@@ -382,47 +311,13 @@ define amdgpu_kernel void @runtime_unroll_trip_count_from_irreducible_divergent_
 ; CHECK-NEXT:    %again = icmp ult i32 %k, %tid
 ; CHECK-NEXT:    br i1 %again, label %A, label %loop.ph
 ; CHECK:       loop.ph:
-; CHECK-NEXT:    %xtraiter = and i32 %k, 7
-; CHECK-NEXT:    %0 = icmp ult i32 %b, 7
-; CHECK-NEXT:    br i1 %0, label %loop.epil.preheader, label %loop.ph.new
-; CHECK:       loop.ph.new:
-; CHECK-NEXT:    %unroll_iter = sub i32 %k, %xtraiter
 ; CHECK-NEXT:    br label %loop
 ; CHECK:       loop:
-; CHECK-NEXT:    %i = phi i32 [ 0, %loop.ph.new ], [ %i.next.7, %loop ]
-; CHECK-NEXT:    %niter = phi i32 [ 0, %loop.ph.new ], [ %niter.next.7, %loop ]
+; CHECK-NEXT:    %i = phi i32 [ 0, %loop.ph ], [ %i.next, %loop ]
 ; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    %i.next.7 = add i32 %i, 8
-; CHECK-NEXT:    %niter.next.7 = add i32 %niter, 8
-; CHECK-NEXT:    %niter.ncmp.7 = icmp eq i32 %niter.next.7, %unroll_iter
-; CHECK-NEXT:    br i1 %niter.ncmp.7, label %exit.unr-lcssa, label %loop
-; CHECK:       exit.unr-lcssa:
-; CHECK-NEXT:    %i.unr = phi i32 [ %i.next.7, %loop ]
-; CHECK-NEXT:    %lcmp.mod = icmp ne i32 %xtraiter, 0
-; CHECK-NEXT:    br i1 %lcmp.mod, label %loop.epil.preheader, label %exit
-; CHECK:       loop.epil.preheader:
-; CHECK-NEXT:    %i.epil.init = phi i32 [ 0, %loop.ph ], [ %i.unr, %exit.unr-lcssa ]
-; CHECK-NEXT:    %lcmp.mod1 = icmp ne i32 %xtraiter, 0
-; CHECK-NEXT:    call void @llvm.assume(i1 %lcmp.mod1)
-; CHECK-NEXT:    br label %loop.epil
-; CHECK:       loop.epil:
-; CHECK-NEXT:    %i.epil = phi i32 [ %i.epil.init, %loop.epil.preheader ], [ %i.next.epil, %loop.epil ]
-; CHECK-NEXT:    %epil.iter = phi i32 [ 0, %loop.epil.preheader ], [ %epil.iter.next, %loop.epil ]
-; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    %i.next.epil = add i32 %i.epil, 1
-; CHECK-NEXT:    %exitcond.epil = icmp eq i32 %i.next.epil, %k
-; CHECK-NEXT:    %epil.iter.next = add i32 %epil.iter, 1
-; CHECK-NEXT:    %epil.iter.cmp = icmp ne i32 %epil.iter.next, %xtraiter
-; CHECK-NEXT:    br i1 %epil.iter.cmp, label %loop.epil, label %exit.epilog-lcssa, !llvm.loop !4
-; CHECK:       exit.epilog-lcssa:
-; CHECK-NEXT:    br label %exit
+; CHECK-NEXT:    %i.next = add i32 %i, 1
+; CHECK-NEXT:    %exitcond = icmp eq i32 %i.next, %k
+; CHECK-NEXT:    br i1 %exitcond, label %exit, label %loop
 ; CHECK:       exit:
 ; CHECK-NEXT:    ret void
 ;
@@ -478,48 +373,13 @@ define amdgpu_kernel void @runtime_unroll_trip_count_from_header_divergent_exit_
 ; CHECK-NEXT:    br label %count
 ; CHECK:       loop.ph:
 ; CHECK-NEXT:    %n.lcssa = phi i32 [ %n.next, %count.exiting ]
-; CHECK-NEXT:    %0 = add i32 %n.lcssa, -1
-; CHECK-NEXT:    %xtraiter = and i32 %n.lcssa, 7
-; CHECK-NEXT:    %1 = icmp ult i32 %0, 7
-; CHECK-NEXT:    br i1 %1, label %loop.epil.preheader, label %loop.ph.new
-; CHECK:       loop.ph.new:
-; CHECK-NEXT:    %unroll_iter = sub i32 %n.lcssa, %xtraiter
 ; CHECK-NEXT:    br label %loop
 ; CHECK:       loop:
-; CHECK-NEXT:    %i = phi i32 [ 0, %loop.ph.new ], [ %i.next.7, %loop ]
-; CHECK-NEXT:    %niter = phi i32 [ 0, %loop.ph.new ], [ %niter.next.7, %loop ]
+; CHECK-NEXT:    %i = phi i32 [ 0, %loop.ph ], [ %i.next, %loop ]
 ; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    %i.next.7 = add nuw nsw i32 %i, 8
-; CHECK-NEXT:    %niter.next.7 = add i32 %niter, 8
-; CHECK-NEXT:    %niter.ncmp.7 = icmp eq i32 %niter.next.7, %unroll_iter
-; CHECK-NEXT:    br i1 %niter.ncmp.7, label %exit.unr-lcssa, label %loop
-; CHECK:       exit.unr-lcssa:
-; CHECK-NEXT:    %i.unr = phi i32 [ %i.next.7, %loop ]
-; CHECK-NEXT:    %lcmp.mod = icmp ne i32 %xtraiter, 0
-; CHECK-NEXT:    br i1 %lcmp.mod, label %loop.epil.preheader, label %exit
-; CHECK:       loop.epil.preheader:
-; CHECK-NEXT:    %i.epil.init = phi i32 [ 0, %loop.ph ], [ %i.unr, %exit.unr-lcssa ]
-; CHECK-NEXT:    %lcmp.mod1 = icmp ne i32 %xtraiter, 0
-; CHECK-NEXT:    call void @llvm.assume(i1 %lcmp.mod1)
-; CHECK-NEXT:    br label %loop.epil
-; CHECK:       loop.epil:
-; CHECK-NEXT:    %i.epil = phi i32 [ %i.epil.init, %loop.epil.preheader ], [ %i.next.epil, %loop.epil ]
-; CHECK-NEXT:    %epil.iter = phi i32 [ 0, %loop.epil.preheader ], [ %epil.iter.next, %loop.epil ]
-; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
-; CHECK-NEXT:    %i.next.epil = add nuw nsw i32 %i.epil, 1
-; CHECK-NEXT:    %exitcond.epil = icmp eq i32 %i.next.epil, %n.lcssa
-; CHECK-NEXT:    %epil.iter.next = add i32 %epil.iter, 1
-; CHECK-NEXT:    %epil.iter.cmp = icmp ne i32 %epil.iter.next, %xtraiter
-; CHECK-NEXT:    br i1 %epil.iter.cmp, label %loop.epil, label %exit.epilog-lcssa, !llvm.loop !5
-; CHECK:       exit.epilog-lcssa:
-; CHECK-NEXT:    br label %exit
+; CHECK-NEXT:    %i.next = add nuw nsw i32 %i, 1
+; CHECK-NEXT:    %exitcond = icmp eq i32 %i.next, %n.lcssa
+; CHECK-NEXT:    br i1 %exitcond, label %exit, label %loop
 ; CHECK:       exit:
 ; CHECK-NEXT:    ret void
 ;
@@ -613,7 +473,7 @@ define amdgpu_kernel void @runtime_unroll_trip_count_from_uniform_exit_loop(ptr 
 ; CHECK-NEXT:    %exitcond.epil = icmp eq i32 %i.next.epil, %n.lcssa
 ; CHECK-NEXT:    %epil.iter.next = add i32 %epil.iter, 1
 ; CHECK-NEXT:    %epil.iter.cmp = icmp ne i32 %epil.iter.next, %xtraiter
-; CHECK-NEXT:    br i1 %epil.iter.cmp, label %loop.epil, label %exit.epilog-lcssa, !llvm.loop !6
+; CHECK-NEXT:    br i1 %epil.iter.cmp, label %loop.epil, label %exit.epilog-lcssa, !llvm.loop !2
 ; CHECK:       exit.epilog-lcssa:
 ; CHECK-NEXT:    br label %exit
 ; CHECK:       exit:
