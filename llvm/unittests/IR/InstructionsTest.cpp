@@ -989,6 +989,28 @@ TEST(InstructionsTest, GEPIndices) {
   delete GEPI;
 }
 
+TEST(InstructionsTest, GEPCollectOffsetScalesAddUpToZero) {
+  LLVMContext C;
+  std::unique_ptr<Module> M = parseIR(C, R"(
+    target datalayout = "p:64:64:64:8"
+    define ptr @f(ptr %p, i8 %v) {
+      %gep = getelementptr [1 x [128 x i8]], ptr %p, i8 %v, i8 %v
+      ret ptr %gep
+    }
+  )");
+  ASSERT_TRUE(M);
+  auto *GEP = cast<GEPOperator>(&*M->getFunction("f")->getEntryBlock().begin());
+  const DataLayout &DL = M->getDataLayout();
+  unsigned BitWidth = DL.getIndexTypeSizeInBits(GEP->getType());
+  SmallMapVector<Value *, APInt, 4> VariableOffsets;
+  APInt ConstantOffset(BitWidth, 0);
+  ASSERT_TRUE(
+      GEP->collectOffset(DL, BitWidth, VariableOffsets, ConstantOffset));
+  EXPECT_TRUE(ConstantOffset.isZero());
+  ASSERT_EQ(VariableOffsets.size(), 1u);
+  EXPECT_TRUE(VariableOffsets.front().second.isZero());
+}
+
 TEST(InstructionsTest, ZeroIndexGEP) {
   LLVMContext Context;
   DataLayout DL;
