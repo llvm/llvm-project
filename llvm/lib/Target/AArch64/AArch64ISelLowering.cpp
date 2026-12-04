@@ -12668,7 +12668,7 @@ SDValue AArch64TargetLowering::LowerCTTZ(SDValue Op, SelectionDAG &DAG) const {
 }
 
 SDValue AArch64TargetLowering::LowerPTRADD(SDValue Op,
-                                          SelectionDAG &DAG) const {
+                                           SelectionDAG &DAG) const {
   SDLoc DL(Op);
   EVT VT = Op.getValueType();
   assert(VT == MVT::nxv2i64 && "Unexpected PTRADD type");
