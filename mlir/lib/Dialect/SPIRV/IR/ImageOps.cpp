@@ -208,8 +208,8 @@ static LogicalResult verifyImageOperands(Operation *imageOp,
       if (spirv::bitEnumContainsAny(attr.getValue(),
                                     spirv::ImageOperands::ZeroExtend) &&
           intTy.isSigned())
-        return imageOp->emitError(
-            "texel type must be unsigned when ZeroExtend is present");
+        return imageOp->emitError("texel type must be unsigned or signless "
+                                  "when ZeroExtend is present");
     } else {
       return imageOp->emitError(
           "texel type must be a scalar or vector of integer type");
