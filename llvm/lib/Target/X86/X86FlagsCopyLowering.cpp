@@ -27,6 +27,8 @@
 #include "llvm/ADT/PostOrderIterator.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/ScopeExit.h"
+#include "llvm/ADT/SetOperations.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
@@ -146,6 +148,32 @@ static bool isArithmeticOp(unsigned Opc) {
          X86::isRCR(Opc) || (Opc == X86::SETB_C32r || Opc == X86::SETB_C64r);
 }
 
+/// If \p MI is an INLINEASM_BR, add its indirect targets to \p Targets.
+template <typename SetT>
+static void addInlineAsmBrTargets(const MachineInstr &MI, SetT &Targets) {
+  if (MI.getOpcode() != TargetOpcode::INLINEASM_BR)
+    return;
+
+  for (const MachineOperand &MO : MI.operands())
+    if (MO.isMBB())
+      Targets.insert(MO.getMBB());
+}
+
+/// Add the blocks that \p MBB goes to from \p I on to \p Targets: those that
+/// a branch or an INLINEASM_BR from \p I on goes to, and the block that \p MBB
+/// falls through to.
+static void addSuccessorsFrom(MachineBasicBlock &MBB,
+                              MachineBasicBlock::instr_iterator I,
+                              SmallPtrSetImpl<MachineBasicBlock *> &Targets) {
+  for (const MachineInstr &MI : make_range(I, MBB.instr_end()))
+    for (const MachineOperand &MO : MI.operands())
+      if (MO.isMBB())
+        Targets.insert(MO.getMBB());
+
+  if (MachineBasicBlock *FallThrough = MBB.getFallThrough())
+    Targets.insert(FallThrough);
+}
+
 static MachineBasicBlock &splitBlock(MachineBasicBlock &MBB,
                                      MachineInstr &SplitI,
                                      const X86InstrInfo &TII) {
@@ -184,6 +212,19 @@ static MachineBasicBlock &splitBlock(MachineBasicBlock &MBB,
                   }) ||
       MBB.getFallThrough() == &UnsplitSucc;
 
+  // An INLINEASM_BR stays in MBB, so MBB keeps the edges to its indirect
+  // targets. Only those that a moved branch also goes to become successors of
+  // the new block.
+  SmallPtrSet<MachineBasicBlock *, 2> AsmTargets;
+  SmallPtrSet<MachineBasicBlock *, 4> TailTargets;
+  if (MBB.mayHaveInlineAsmBr()) {
+    for (const MachineInstr &MI :
+         make_range(MBB.instr_begin(), SplitI.getIterator()))
+      addInlineAsmBrTargets(MI, AsmTargets);
+
+    addSuccessorsFrom(MBB, SplitI.getIterator(), TailTargets);
+  }
+
   MachineBasicBlock &NewMBB = *MF.CreateMachineBasicBlock();
 
   // Insert the new block immediately after the current one. Any existing
@@ -195,18 +236,45 @@ static MachineBasicBlock &splitBlock(MachineBasicBlock &MBB,
 
   // Copy the necessary succesors (and their probability info) into the new
   // block.
-  for (auto SI = MBB.succ_begin(), SE = MBB.succ_end(); SI != SE; ++SI)
-    if (IsEdgeSplit || *SI != &UnsplitSucc)
-      NewMBB.copySuccessor(&MBB, SI);
-  // Normalize the probabilities if we didn't end up splitting the edge.
-  if (!IsEdgeSplit)
+  bool SkippedAsmTarget = false;
+  for (auto SI = MBB.succ_begin(), SE = MBB.succ_end(); SI != SE; ++SI) {
+    if (!IsEdgeSplit && *SI == &UnsplitSucc)
+      continue;
+
+    if (AsmTargets.contains(*SI) && !TailTargets.contains(*SI)) {
+      SkippedAsmTarget = true;
+      continue;
+    }
+
+    NewMBB.copySuccessor(&MBB, SI);
+  }
+
+  // Normalize the probabilities if we didn't copy all of them.
+  if (!IsEdgeSplit || SkippedAsmTarget)
     NewMBB.normalizeSuccProbs();
 
   // Now replace all of the moved successors in the original block with the new
-  // block. This will merge their probabilities.
-  for (MachineBasicBlock *Succ : NewMBB.successors())
-    if (Succ != &UnsplitSucc)
+  // block. This will merge their probabilities. MBB keeps its edge to an
+  // indirect target that the new block also branches to, and gains one to the
+  // new block.
+  bool KeptAsmTarget = false;
+  for (MachineBasicBlock *Succ : NewMBB.successors()) {
+    if (Succ == &UnsplitSucc)
+      continue;
+
+    if (!AsmTargets.contains(Succ)) {
       MBB.replaceSuccessor(Succ, &NewMBB);
+      continue;
+    }
+
+    KeptAsmTarget = true;
+    if (!MBB.isSuccessor(&NewMBB))
+      MBB.addSuccessor(&NewMBB,
+                       MBB.getSuccProbability(find(MBB.successors(), Succ)));
+  }
+
+  if (KeptAsmTarget)
+    MBB.normalizeSuccProbs();
 
   // We should always end up replacing at least one successor.
   assert(MBB.isSuccessor(&NewMBB) &&
@@ -226,8 +294,10 @@ static MachineBasicBlock &splitBlock(MachineBasicBlock &MBB,
         if (OpMBB.getMBB() != &MBB)
           continue;
 
-        // Replace the operand for unsplit successors
-        if (!IsEdgeSplit || Succ != &UnsplitSucc) {
+        // Replace the operand for unsplit successors. MBB is still a
+        // predecessor of an indirect target it kept.
+        if ((!IsEdgeSplit || Succ != &UnsplitSucc) &&
+            !AsmTargets.contains(Succ)) {
           OpMBB.setMBB(&NewMBB);
 
           // We have to continue scanning as there may be multiple entries in
@@ -489,11 +559,7 @@ bool X86FlagsCopyLoweringImpl::runOnMachineFunction(MachineFunction &MF) {
       // No clobber found along a path from the begin to end.
       return false;
     };
-    // Don't hoist out of an INLINEASM_BR's indirect target. The asm branches
-    // there from the middle of its block, so a test at the end of that block
-    // wouldn't run on the way.
     while (TestMBB->isLiveIn(X86::EFLAGS) && !TestMBB->pred_empty() &&
-           !TestMBB->isInlineAsmBrIndirectTarget() &&
            !HasEFLAGSClobber(TestMBB->begin(), TestPos)) {
       // Find the nearest common dominator of the predecessors, as
       // that will be the best candidate to hoist into.
@@ -503,6 +569,12 @@ bool X86FlagsCopyLoweringImpl::runOnMachineFunction(MachineFunction &MF) {
                           [&](MachineBasicBlock *LHS, MachineBasicBlock *RHS) {
                             return MDT->findNearestCommonDominator(LHS, RHS);
                           });
+
+      // Don't hoist into a block with an INLINEASM_BR. The asm branches to its
+      // indirect targets from the middle of the block, so a path through one
+      // of them skips a test at the end of the block.
+      if (HoistMBB->mayHaveInlineAsmBr())
+        break;
 
       // Now we need to scan all predecessors that may be reached along paths to
       // the hoist block. A clobber anywhere in any of these blocks the hoist.
@@ -557,18 +629,31 @@ bool X86FlagsCopyLoweringImpl::runOnMachineFunction(MachineFunction &MF) {
 
     // An INLINEASM_BR before the copy branches to its indirect targets before
     // the copy runs, so the copied EFLAGS don't reach them along that edge.
-    // They read the EFLAGS at the asm instead.
-    SmallPtrSet<MachineBasicBlock *, 2> IndirectTargetsBeforeCopy;
+    // They read the EFLAGS at the asm instead. A successor that only those
+    // edges go to doesn't get the copied EFLAGS. A block that does get them
+    // mustn't be reachable from one of those indirect targets, as it would
+    // merge two values, which needs a PHI.
+    SmallPtrSet<MachineBasicBlock *, 2> IndirectOnlyBeforeCopy;
+    SmallPtrSet<MachineBasicBlock *, 4> ReachedAroundCopy;
     if (MBB.mayHaveInlineAsmBr()) {
       for (const MachineInstr &MI :
-           make_range(MBB.instr_begin(), CopyI->getIterator())) {
-        if (MI.getOpcode() != TargetOpcode::INLINEASM_BR)
-          continue;
+           make_range(MBB.instr_begin(), CopyI->getIterator()))
+        addInlineAsmBrTargets(MI, IndirectOnlyBeforeCopy);
 
-        for (const MachineOperand &MO : MI.operands())
-          if (MO.isMBB())
-            IndirectTargetsBeforeCopy.insert(MO.getMBB());
-      }
+      // Find what the indirect paths reach before they come back to the copy.
+      ReachedAroundCopy.insert_range(IndirectOnlyBeforeCopy);
+      SmallVector<MachineBasicBlock *, 4> Worklist(
+          IndirectOnlyBeforeCopy.begin(), IndirectOnlyBeforeCopy.end());
+      while (!Worklist.empty())
+        for (MachineBasicBlock *SuccMBB : Worklist.pop_back_val()->successors())
+          if (SuccMBB != &MBB && ReachedAroundCopy.insert(SuccMBB).second)
+            Worklist.push_back(SuccMBB);
+
+      // The copied EFLAGS can reach a successor that a branch or an asm after
+      // the copy goes to, or that the block falls through to.
+      SmallPtrSet<MachineBasicBlock *, 4> SuccsAfterCopy;
+      addSuccessorsFrom(MBB, std::next(CopyI->getIterator()), SuccsAfterCopy);
+      set_subtract(IndirectOnlyBeforeCopy, SuccsAfterCopy);
     }
 
     do {
@@ -580,6 +665,9 @@ bool X86FlagsCopyLoweringImpl::runOnMachineFunction(MachineFunction &MF) {
 
       // Track when if/when we find a kill of the flags in this block.
       bool FlagsKilled = false;
+
+      // The blocks that the copied EFLAGS reach from this one, in order.
+      SmallSetVector<MachineBasicBlock *, 4> LiveOutMBBs;
 
       // In most cases, we walk from the beginning to the end of the block. But
       // when the block is the same block as the copy is from, we will visit it
@@ -609,6 +697,11 @@ bool X86FlagsCopyLoweringImpl::runOnMachineFunction(MachineFunction &MF) {
         MachineOperand *FlagUse =
             MI.findRegisterUseOperand(X86::EFLAGS, /*TRI=*/nullptr);
         FlagsKilled = MI.modifiesRegister(X86::EFLAGS, TRI);
+
+        // An INLINEASM_BR that leaves EFLAGS alone passes the copied EFLAGS to
+        // its indirect targets, even if they're redefined later in the block.
+        if (!FlagsKilled)
+          addInlineAsmBrTargets(MI, LiveOutMBBs);
 
         if (!FlagUse && FlagsKilled)
           break;
@@ -659,20 +752,23 @@ bool X86FlagsCopyLoweringImpl::runOnMachineFunction(MachineFunction &MF) {
           break;
       }
 
-      // If the flags were killed, we're done with this block.
-      if (FlagsKilled)
-        continue;
+      // Unless the flags were killed, the copied EFLAGS reach the block's
+      // successors too, except those that only an INLINEASM_BR before the copy
+      // goes to.
+      if (!FlagsKilled)
+        for (MachineBasicBlock *SuccMBB : UseMBB.successors())
+          if (!(ScanFromCopy && IndirectOnlyBeforeCopy.contains(SuccMBB)))
+            LiveOutMBBs.insert(SuccMBB);
 
-      // Otherwise we need to scan successors for ones where the flags live-in
-      // and queue those up for processing.
-      for (MachineBasicBlock *SuccMBB : UseMBB.successors())
+      // Queue up the ones where the flags live-in for processing.
+      for (MachineBasicBlock *SuccMBB : LiveOutMBBs)
         if (SuccMBB->isLiveIn(X86::EFLAGS) &&
-            !(ScanFromCopy && IndirectTargetsBeforeCopy.contains(SuccMBB)) &&
             VisitedBlocks.insert(SuccMBB).second) {
           // We currently don't do any PHI insertion and so we require that the
           // test basic block dominates all of the use basic blocks. Further, we
           // can't have a cycle from the test block back to itself as that would
-          // create a cycle requiring a PHI to break it.
+          // create a cycle requiring a PHI to break it. Nor can an indirect
+          // path from an INLINEASM_BR before the copy reach the use block.
           //
           // We could in theory do PHI insertion here if it becomes useful by
           // just taking undef values in along every edge that we don't trace
@@ -682,7 +778,8 @@ bool X86FlagsCopyLoweringImpl::runOnMachineFunction(MachineFunction &MF) {
           // Because it is theoretically possible that some earlier MI pass or
           // other lowering transformation could induce this to happen, we do
           // a hard check even in non-debug builds here.
-          if (SuccMBB == TestMBB || !MDT->dominates(TestMBB, SuccMBB)) {
+          if (SuccMBB == TestMBB || !MDT->dominates(TestMBB, SuccMBB) ||
+              ReachedAroundCopy.contains(SuccMBB)) {
             LLVM_DEBUG({
               dbgs()
                   << "ERROR: Encountered use that is not dominated by our test "
