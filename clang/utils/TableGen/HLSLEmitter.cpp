@@ -547,7 +547,9 @@ static void emitBuiltinOverloads(raw_ostream &OS, const Record *R) {
   bool EmitLongVectorOverload = R->getValueAsBit("VaryingLongVector");
   std::vector<const Record *> MatrixDimensions =
       R->getValueAsListOfDefs("VaryingMatDims");
-  std::vector<StringRef> Stages = R->getValueAsListOfStrings("Stages");
+  SmallVector<StringRef> Stages;
+  for (const Record *Stage : R->getValueAsListOfDefs("Stages"))
+    Stages.push_back(Stage->getValueAsString("Name"));
 
   // Sort vector sizes and matrix dimensions for consistent output order.
   llvm::sort(VectorSizes);

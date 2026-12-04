@@ -473,7 +473,7 @@ def test_19_stage_availability : HLSLBuiltin<"stagefunc", "__builtin_stagefunc">
   let VaryingVecSizes = [2];
   let VaryingTypes = [HalfTy, FloatTy];
   let Availability = SM6_0;
-  let Stages = ["pixel", "compute"];
+  let Stages = [Pixel, Compute];
 }
 
 // ALIAS-LABEL: // stagefunc overloads

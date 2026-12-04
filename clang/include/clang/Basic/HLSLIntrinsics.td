@@ -138,6 +138,29 @@ foreach i = 0...9 in {
 }
 
 //===----------------------------------------------------------------------===//
+// Shader stages
+//===----------------------------------------------------------------------===//
+
+class ShaderStage<string name> {
+  string Name = name;
+}
+
+def Amplification : ShaderStage<"amplification">;
+def AnyHit : ShaderStage<"anyhit">;
+def Callable : ShaderStage<"callable">;
+def ClosestHit : ShaderStage<"closesthit">;
+def Compute : ShaderStage<"compute">;
+def Domain : ShaderStage<"domain">;
+def Geometry : ShaderStage<"geometry">;
+def Hull : ShaderStage<"hull">;
+def Intersection : ShaderStage<"intersection">;
+def Mesh : ShaderStage<"mesh">;
+def Miss : ShaderStage<"miss">;
+def Pixel : ShaderStage<"pixel">;
+def RayGeneration : ShaderStage<"raygeneration">;
+def Vertex : ShaderStage<"vertex">;
+
+//===----------------------------------------------------------------------===//
 // Matrix dimension records
 //===----------------------------------------------------------------------===//
 
@@ -234,8 +257,9 @@ class HLSLBuiltin<string name, string builtin = ""> {
   // Use NoSM for no availability requirement.
   ShaderModel Availability = NoSM;
 
-  // When empty, the shader model availability applies to all stages.
-  list<string> Stages = [];
+  // List of shader stages in which this builtin is available.
+  // Leave empty to allow its use in all shader stages.
+  list<ShaderStage> Stages = [];
 }
 
 //===----------------------------------------------------------------------===//
@@ -1410,7 +1434,7 @@ def hlsl_quad_all : HLSLBuiltin<"QuadAll", "__builtin_hlsl_quad_all"> {
   let ReturnType = BoolTy;
   let IsConvergent = 1;
   let Availability = SM6_0;
-  let Stages = ["compute", "amplification", "mesh", "pixel"];
+  let Stages = [Compute, Amplification, Mesh, Pixel];
 }
 
 // Reads the value from the lane across the X axis of the quad.
