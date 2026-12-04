@@ -588,6 +588,8 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.sys.uio.readv
     libc.src.sys.uio.process_vm_readv
     libc.src.sys.uio.process_vm_writev
+    libc.src.sys.uio.preadv
+    libc.src.sys.uio.pwritev
 
     # sys/time.h entrypoints
     libc.src.sys.time.setitimer

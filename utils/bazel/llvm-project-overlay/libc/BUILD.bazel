@@ -2268,6 +2268,16 @@ alias(
     actual = "//libc/src/sys/uio:writev",
 )
 
+alias(
+    name = "preadv",
+    actual = "//libc/src/sys/uio:preadv",
+)
+
+alias(
+    name = "pwritev",
+    actual = "//libc/src/sys/uio:pwritev",
+)
+
 ############################# sys/utsname targets ##############################
 
 alias(
