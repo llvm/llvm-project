@@ -578,11 +578,6 @@ def Zn3SlowLEAPredicate : MCSchedPredicate<
   CheckAny<[
     // A 3-operand LEA (base, index, offset).
     IsThreeOperandsLEAFn,
-    // An LEA with a "Scale" different than 1.
-    CheckAll<[
-      CheckIsImmOperand<2>,
-      CheckNot<CheckImmOperand<2, 1>>
-    ]>
   ]>
 >;
 
