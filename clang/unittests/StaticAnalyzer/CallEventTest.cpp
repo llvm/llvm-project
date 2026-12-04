@@ -79,16 +79,12 @@ TEST(CXXDeallocatorCall, SimpleDestructor) {
     }
   )",
                                                          Diags));
-#if defined(_AIX) || defined(__MINGW32__)
-  // AIX and MinGW default to -fno-sized-deallocation.
-  EXPECT_EQ(Diags, "test.CXXDeallocator: NumArgs: 1\n");
-#else
   // z/OS defaults to -fno-sized-deallocation.
-  if (llvm::Triple(llvm::sys::getDefaultTargetTriple()).isOSzOS())
+  llvm::Triple T(llvm::sys::getDefaultTargetTriple());
+  if (T.isOSzOS() || T.isOSAIX() || T.isWindowsGNUEnvironment())
     EXPECT_EQ(Diags, "test.CXXDeallocator: NumArgs: 1\n");
   else
     EXPECT_EQ(Diags, "test.CXXDeallocator: NumArgs: 2\n");
-#endif
 }
 
 TEST(PrivateMethodCache, NeverReturnDanglingPointersWithMultipleASTs) {
