@@ -77,30 +77,21 @@ define void @test_const_follower(ptr %a, ptr %b, ptr %out, i64 %n, i32 %y) {
 ; CHECK-LABEL: test_const_follower:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    mov w8, #5 // =0x5
-; CHECK-NEXT:    b .LBB1_2
+; CHECK-NEXT:    mov w9, #7 // =0x7
+; CHECK-NEXT:    mov w10, #5 // =0x5
 ; CHECK-NEXT:    .p2align 5, , 16
-; CHECK-NEXT:  .LBB1_1: // %select.false.sink
-; CHECK-NEXT:    // in Loop: Header=BB1_2 Depth=1
-; CHECK-NEXT:    ldr w9, [x1], #4
-; CHECK-NEXT:    mov w8, #7 // =0x7
-; CHECK-NEXT:    str w9, [x2], #4
-; CHECK-NEXT:    subs x3, x3, #1
-; CHECK-NEXT:    add x0, x0, #4
-; CHECK-NEXT:    b.eq .LBB1_4
-; CHECK-NEXT:  .LBB1_2: // %loop
+; CHECK-NEXT:  .LBB1_1: // %loop
 ; CHECK-NEXT:    // =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    ldr w9, [x0]
-; CHECK-NEXT:    sdiv w8, w9, w8
-; CHECK-NEXT:    cmp w8, w4
-; CHECK-NEXT:    b.le .LBB1_1
-; CHECK-NEXT:  // %bb.3: // in Loop: Header=BB1_2 Depth=1
-; CHECK-NEXT:    mov w8, #5 // =0x5
-; CHECK-NEXT:    str w9, [x2], #4
+; CHECK-NEXT:    ldr w11, [x0], #4
+; CHECK-NEXT:    ldr w12, [x1], #4
+; CHECK-NEXT:    sdiv w10, w11, w10
+; CHECK-NEXT:    cmp w10, w4
+; CHECK-NEXT:    csel w11, w11, w12, gt
+; CHECK-NEXT:    csel w10, w8, w9, gt
+; CHECK-NEXT:    str w11, [x2], #4
 ; CHECK-NEXT:    subs x3, x3, #1
-; CHECK-NEXT:    add x1, x1, #4
-; CHECK-NEXT:    add x0, x0, #4
-; CHECK-NEXT:    b.ne .LBB1_2
-; CHECK-NEXT:  .LBB1_4: // %exit
+; CHECK-NEXT:    b.ne .LBB1_1
+; CHECK-NEXT:  // %bb.2: // %exit
 ; CHECK-NEXT:    ret
 entry:
   br label %loop
