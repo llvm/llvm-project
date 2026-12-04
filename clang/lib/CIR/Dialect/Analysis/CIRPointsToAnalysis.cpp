@@ -37,6 +37,16 @@ static mlir::remark::RemarkOpts getRemarkOpts(llvm::StringRef name,
   return opts;
 }
 
+/// Walk the operations nested in `op`, without `op` itself.
+static mlir::WalkResult
+walkNested(mlir::Operation *op,
+           llvm::function_ref<mlir::WalkResult(mlir::Operation *)> callback) {
+  for (mlir::Region &region : op->getRegions())
+    if (region.walk(callback).wasInterrupted())
+      return mlir::WalkResult::interrupt();
+  return mlir::WalkResult::advance();
+}
+
 //===----------------------------------------------------------------------===//
 // PointsToSet
 //===----------------------------------------------------------------------===//
@@ -91,9 +101,7 @@ void PointsToAnalysis::compute(mlir::Operation *op) {
   // allocates, each cir.load result starts out pointing to nothing, and a null
   // pointer constant points to nothing.
   uint64_t numOperations = 0;
-  mlir::WalkResult tooLarge = op->walk([&](mlir::Operation *nested) {
-    if (nested == op)
-      return mlir::WalkResult::advance();
+  mlir::WalkResult tooLarge = walkNested(op, [&](mlir::Operation *nested) {
     if (++numOperations > limits.maxOperations)
       return mlir::WalkResult::interrupt();
     llvm::TypeSwitch<mlir::Operation *>(nested)
@@ -111,6 +119,7 @@ void PointsToAnalysis::compute(mlir::Operation *op) {
   });
   if (tooLarge.wasInterrupted()) {
     dropAllSets();
+    operationLimitHit = true;
     return;
   }
 
@@ -123,9 +132,7 @@ void PointsToAnalysis::compute(mlir::Operation *op) {
   bool changed;
   do {
     changed = false;
-    mlir::WalkResult result = op->walk([&](mlir::Operation *nested) {
-      if (nested == op)
-        return mlir::WalkResult::advance();
+    mlir::WalkResult result = walkNested(op, [&](mlir::Operation *nested) {
       if (++work > budget)
         return mlir::WalkResult::interrupt();
       changed |= visit(nested);
@@ -133,6 +140,7 @@ void PointsToAnalysis::compute(mlir::Operation *op) {
     });
     if (result.wasInterrupted()) {
       dropAllSets();
+      workLimitHit = budget;
       return;
     }
     ++iterations;
@@ -144,6 +152,16 @@ void PointsToAnalysis::emitRemarks(llvm::StringRef subCategory) const {
   if (!root->getContext()->getRemarkEngine())
     return;
 
+  if (operationLimitHit)
+    mlir::remark::missed(root->getLoc(),
+                         getRemarkOpts("OperationLimit", root, subCategory))
+        << mlir::remark::add("gave up: more than {0} operations",
+                             limits.maxOperations);
+  if (workLimitHit)
+    mlir::remark::missed(root->getLoc(),
+                         getRemarkOpts("WorkLimit", root, subCategory))
+        << mlir::remark::add("gave up: more than {0} operation visits",
+                             workLimitHit);
   for (auto [object, op] : escaped)
     mlir::remark::missed(op->getLoc(),
                          getRemarkOpts("Escaped", root, subCategory))

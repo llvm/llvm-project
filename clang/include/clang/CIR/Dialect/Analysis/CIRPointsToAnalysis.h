@@ -130,8 +130,9 @@ public:
   /// Report the results as optimization remarks in the "points-to" category,
   /// when remarks are enabled for it: the set of every loaded pointer as an
   /// analysis remark, and what made the analysis lose precision as missed
-  /// remarks: the objects that escaped and the sets that were replaced by
-  /// "unknown". `subCategory` names the client, if any.
+  /// remarks: the objects that escaped, the sets that were replaced by
+  /// "unknown", and the operation or work limit, if the analysis gave up on
+  /// one. `subCategory` names the client, if any.
   /// The analysis doesn't emit remarks by itself.
   void emitRemarks(llvm::StringRef subCategory = {}) const;
 
@@ -173,6 +174,14 @@ private:
   /// The operations that made a set grow past the size limit, and the number of
   /// objects the set held.
   llvm::SmallVector<std::pair<mlir::Operation *, size_t>> sizeLimitHits;
+
+  /// Whether the analysis gave up because the operation has more than
+  /// `maxOperations` operations.
+  bool operationLimitHit = false;
+
+  /// The work limit, in operation visits, if the analysis gave up on it, and 0
+  /// otherwise.
+  uint64_t workLimitHit = 0;
 
   /// The set returned for values that were not analyzed.
   PointsToSet unknownSet;

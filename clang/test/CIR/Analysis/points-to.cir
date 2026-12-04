@@ -313,3 +313,26 @@ cir.func @store_into_escaped() {
   %v = cir.load %a : !cir.ptr<!cir.ptr<!s32i>>, !cir.ptr<!s32i>
   cir.return
 }
+
+// -----
+
+// When the address of a member escapes, the whole object escapes, not only the
+// member: code given the address of `s.b` can get back to `s.a` with offsetof.
+// The analysis does not follow cir.get_member yet, so `s` escapes on the first
+// one.
+
+!s32i = !cir.int<s, 32>
+!rec_S = !cir.struct<"S" {data !s32i, data !s32i}>
+cir.func private @naughty(!cir.ptr<!s32i>)
+cir.func @member_escapes() -> !s32i {
+  %s = cir.alloca "s" align(4) : !cir.ptr<!rec_S>
+  %zero = cir.const #cir.int<0> : !s32i
+  // expected-remark @below {{the address of s escapes}}
+  %a = cir.get_member %s[0] {name = "a"} : !cir.ptr<!rec_S> -> !cir.ptr<!s32i>
+  cir.store %zero, %a : !s32i, !cir.ptr<!s32i>
+  %b = cir.get_member %s[1] {name = "b"} : !cir.ptr<!rec_S> -> !cir.ptr<!s32i>
+  cir.call @naughty(%b) : (!cir.ptr<!s32i>) -> ()
+  %a2 = cir.get_member %s[0] {name = "a"} : !cir.ptr<!rec_S> -> !cir.ptr<!s32i>
+  %v = cir.load %a2 : !cir.ptr<!s32i>, !s32i
+  cir.return %v : !s32i
+}

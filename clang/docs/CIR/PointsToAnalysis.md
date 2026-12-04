@@ -182,8 +182,10 @@ are two kinds:
 - Analysis remarks give the set of every pointer loaded in the function, on the
   `cir.load` that loads it.
 - Missed remarks tell where the analysis lost precision: each object whose
-  address escapes, on the operation that first made it escape, and each set
-  that grew past the size limit and was replaced by unknown.
+  address escapes, on the operation that first made it escape, each set that
+  grew past the size limit and was replaced by unknown, and the operation or
+  work limit when the analysis gave up on it, on the operation it is computed
+  for.
 
 For the example above, in a file `f.c`, the `test-cir-points-to` pass, which
 calls `emitRemarks()`, reports with `--remarks-filter=points-to`:

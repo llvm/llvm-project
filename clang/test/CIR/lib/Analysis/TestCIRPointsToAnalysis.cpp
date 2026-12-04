@@ -8,15 +8,16 @@
 
 #include "mlir/Pass/Pass.h"
 #include "clang/CIR/Dialect/Analysis/CIRPointsToAnalysis.h"
+#include "clang/CIR/Dialect/IR/CIRDialect.h"
 
 using namespace mlir;
 
 namespace {
 
-/// Compute the points-to analysis of the operation, with limits that can be
+/// Compute the points-to analysis of the function, with limits that can be
 /// overridden, and report its results as remarks, which the tests check.
 struct TestCIRPointsToAnalysisPass
-    : PassWrapper<TestCIRPointsToAnalysisPass, OperationPass<>> {
+    : PassWrapper<TestCIRPointsToAnalysisPass, OperationPass<cir::FuncOp>> {
   MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(TestCIRPointsToAnalysisPass)
 
   TestCIRPointsToAnalysisPass() = default;
