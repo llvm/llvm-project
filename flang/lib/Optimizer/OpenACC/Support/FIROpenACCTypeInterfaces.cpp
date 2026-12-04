@@ -1881,7 +1881,8 @@ static bool underlyingStorageHasDataAttr(
   // Handle fir.embox, fir.rebox, and similar ops via
   // FortranObjectViewOpInterface to check the underlying source.
   if (auto viewOp = mlir::dyn_cast<fir::FortranObjectViewOpInterface>(defOp))
-    if (mlir::Value source = viewOp.getViewSource(defOp->getResult(0)))
+    if (mlir::Value source =
+            viewOp.getViewSource(mlir::cast<mlir::OpResult>(currentVal)))
       return underlyingStorageHasDataAttr(source, matches, symbolTables);
 
   // Handle address_of - check the referenced global's data attribute.
