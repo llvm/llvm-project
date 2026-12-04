@@ -2025,7 +2025,7 @@ void Target::ModulesDidLoad(ModuleList &module_list) {
       LoadTypeSummariesForModule(module_sp);
       LoadFormattersForModule(module_sp);
     }
-    // Process::ModulesDidLoad forgets which language runtimes were missing.
+    // Process::ModulesDidLoad clears the list of missing language runtimes.
     // Call it before updating breakpoints, because exception breakpoints ask
     // for the language runtime while they update.
     if (m_process_sp) {

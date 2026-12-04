@@ -1322,8 +1322,8 @@ public:
   // doing anything in the subclass version of the function.
   virtual void ModulesDidLoad(ModuleList &module_list);
 
-  /// Tells the language runtimes that symbols were loaded for the modules in
-  /// \a module_list.
+  /// Called after symbols are loaded for the modules in \a module_list, so
+  /// that the process and its plugins can react to them.
   void SymbolsDidLoad(ModuleList &module_list);
 
   /// Retrieve the list of shared libraries that are loaded for this process
@@ -3595,7 +3595,7 @@ protected:
   /// This variable holds the version of the language runtime plugin list that
   /// m_missing_languages was built against. PluginManager changes the version
   /// whenever a language runtime plugin is added, removed, enabled or
-  /// disabled. When it no longer matches, GetLanguageRuntime forgets
+  /// disabled. When it no longer matches, GetLanguageRuntime clears
   /// m_missing_languages.
   uint32_t m_missing_languages_plugin_generation = 0;
   InstrumentationRuntimeCollection m_instrumentation_runtimes;
@@ -3785,8 +3785,8 @@ protected:
 private:
   Status DestroyImpl(bool force_kill);
 
-  /// Forget which languages GetLanguageRuntime found no runtime for, so that
-  /// the next call for each of them searches again. ModulesDidLoad,
+  /// Clears the list of languages that GetLanguageRuntime found no runtime for,
+  /// so that the next call for each of them searches again. ModulesDidLoad,
   /// SymbolsDidLoad and LoadCore call this, because loaded modules and symbols
   /// can bring a language runtime.
   void ClearMissingLanguageRuntimes();

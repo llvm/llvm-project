@@ -3107,7 +3107,8 @@ Status Process::LoadCore() {
   if (error.Success()) {
     // Some core plugins announce each module before they set its load address,
     // and some language runtimes only accept a module that is loaded. Every
-    // module is loaded now, so search again for the missing runtimes.
+    // module is loaded now, so clear the list of missing runtimes. The next
+    // GetLanguageRuntime call for each of them searches again.
     ClearMissingLanguageRuntimes();
 
     ListenerSP listener_sp(

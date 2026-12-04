@@ -155,8 +155,8 @@ TEST_F(ProcessLanguageRuntimeTest,
   ASSERT_TRUE(bp_sp);
   EXPECT_EQ(g_objc_searches, 1);
 
-  // The process forgets the missing runtimes before the target updates its
-  // breakpoints, so the exception breakpoint searches again.
+  // The process clears its list of missing runtimes before the target updates
+  // its breakpoints, so the exception breakpoint searches again.
   ModuleList modules;
   modules.Append(
       std::make_shared<Module>(ModuleSpec(FileSpec("/test/libtest.so"))));
