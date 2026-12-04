@@ -132,9 +132,9 @@ public:
           return true;
         break;
       default:
-        if (const IdentifierInfo *II = ND.getIdentifier())
-          if (Regex.match(II->getName()))
-            return true;
+        if (const IdentifierInfo *II = ND.getIdentifier();
+            II && Regex.match(II->getName()))
+          return true;
         break;
       }
 
