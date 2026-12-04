@@ -3368,7 +3368,7 @@ void JoinVals::pruneSubRegValues(
     SmallVectorImpl<std::pair<LaneBitmask, SlotIndex>> &PHIKills) {
   // Look for values being erased.
   bool DidPrune = false;
-  SmallPtrSet<LiveInterval::SubRange *, 4> RemovedValNos;
+  SmallPtrSet<LiveInterval::SubRange *, 4> PrunedSubRanges;
   for (unsigned i = 0, e = LR.getNumValNums(); i != e; ++i) {
     Val &V = Vals[i];
     // We should trigger in all cases in which eraseInstrs() does something.
@@ -3411,7 +3411,7 @@ void JoinVals::pruneSubRegValues(
         // Remove the value number.
         if (ValueOut->def == Def) {
           S.removeValNo(ValueOut);
-          RemovedValNos.insert(&S);
+          PrunedSubRanges.insert(&S);
         }
 
         if (V.Identical && S.Query(OtherDef).valueOutOrDead()) {
@@ -3441,7 +3441,7 @@ void JoinVals::pruneSubRegValues(
     }
   }
 
-  for (LiveInterval::SubRange *S : RemovedValNos)
+  for (LiveInterval::SubRange *S : PrunedSubRanges)
     S->RenumberValues();
 
   if (DidPrune)
