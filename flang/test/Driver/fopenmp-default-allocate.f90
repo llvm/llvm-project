@@ -18,5 +18,5 @@
 ! Check that invalid values are rejected at both the driver and frontend level.
 ! The error message is identical, so a single check prefix is used for both.
 ! RUN: not %flang -fopenmp-default-allocate=invalid %s 2>&1 | FileCheck %s --check-prefix=INVALID
-! RUN: not %flang_fc1 -fopenmp-default-allocate=invalid %s 2>&1 | FileCheck %s --check-prefix=INVALID
+! RUN: not %flang_fc1 -fopenmp -fopenmp-default-allocate=invalid %s 2>&1 | FileCheck %s --check-prefix=INVALID
 ! INVALID: error: invalid value 'invalid' in 'fopenmp-default-allocate=', expected one of: target host

@@ -611,9 +611,8 @@ private:
                             !alloc.type.IsPolymorphic() &&
                             !alloc.hasCoarraySpec() && !useAllocateRuntime &&
                             !box.isPointer() && !implicitManagedBacking;
-    const auto &langFeatures = converter.getFoldingContext().languageFeatures();
-    bool isOpenMPAllocatorEnabled = langFeatures.IsEnabled(
-        Fortran::common::LanguageFeature::OpenMPDefaultAllocator);
+    bool isOpenMPAllocatorEnabled =
+        converter.getLoweringOptions().getOpenMPDefaultAllocateTarget();
 
     if (inlineAllocation && !alloc.hasCoarraySpec() &&
         ((isCudaAllocate && isCudaDeviceContext) || !isCudaAllocate)) {
@@ -782,9 +781,8 @@ private:
       isCudaAllocate = propagateCUDAAttrsFromParent(alloc, cudaSymForAlloc);
     unsigned allocatorIdx = Fortran::lower::getAllocatorIdx(*cudaSymForAlloc);
     fir::ExtendedValue exv = isSource ? sourceExv : moldExv;
-    const auto &langFeatures = converter.getFoldingContext().languageFeatures();
-    bool isOpenMPAllocatorEnabled = langFeatures.IsEnabled(
-        Fortran::common::LanguageFeature::OpenMPDefaultAllocator);
+    bool isOpenMPAllocatorEnabled =
+        converter.getLoweringOptions().getOpenMPDefaultAllocateTarget();
 
     bool sourceIsDevice = false;
     if (const Fortran::semantics::Symbol *sym{GetLastSymbol(sourceExpr)})
