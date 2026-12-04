@@ -165,6 +165,14 @@ Type *VPValue::getScalarType() const {
   llvm_unreachable("Unhandled VPValue subclass");
 }
 
+Type *VPValue::getResultType() const {
+  if (const auto *IRV = dyn_cast<VPIRValue>(this))
+    return IRV->getType();
+  if (const auto *RV = dyn_cast<VPRecipeValue>(this))
+    return RV->getResultType();
+  return getScalarType();
+}
+
 Type *VPValue::getWideType(ElementCount VF) const {
   return toVectorizedTy(getScalarType(), getWideningVF(VF));
 }

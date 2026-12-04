@@ -1490,7 +1490,7 @@ VPIRValue *vputils::tryToFoldLiveIns(VPSingleDefRecipe &R,
         Ops.pop_back();
 
       auto *RFlags = dyn_cast<VPRecipeWithIRFlags>(&R);
-      return Folder.FoldIntrinsic(OpcodeOrIID->second, Ops, R.getScalarType(),
+      return Folder.FoldIntrinsic(OpcodeOrIID->second, Ops, R.getResultType(),
                                   RFlags ? RFlags->getFastMathFlagsOrNone()
                                          : FastMathFlags());
     }
@@ -1500,7 +1500,7 @@ VPIRValue *vputils::tryToFoldLiveIns(VPSingleDefRecipe &R,
                               Ops[0], Ops[1]);
     if (Instruction::isCast(Opcode))
       return Folder.FoldCast(static_cast<Instruction::CastOps>(Opcode), Ops[0],
-                             R.getVPSingleValue()->getScalarType());
+                             R.getResultType());
     switch (Opcode) {
     case VPInstruction::Not:
       return Folder.FoldBinOp(Instruction::BinaryOps::Xor, Ops[0],
@@ -1522,10 +1522,10 @@ VPIRValue *vputils::tryToFoldLiveIns(VPSingleDefRecipe &R,
       return Folder.FoldGEP(DL, IntegerType::getInt8Ty(Plan.getContext()),
                             Ops[0], Ops[1],
                             cast<VPRecipeWithIRFlags>(R).getGEPNoWrapFlags());
-    // An extract of a live-in is an extract of a broadcast, so return the
-    // broadcasted element.
     case Instruction::ExtractElement:
-      assert(!Ops[0]->getType()->isVectorTy() && "Live-ins should be scalar");
+      if (Ops[0]->getType()->isVectorTy())
+        return Folder.FoldExtractElement(Ops[0], Ops[1]);
+      // An extract of a scalar live-in is an extract of its broadcast.
       return Ops[0];
     case VPInstruction::ActiveLaneMask:
     case VPInstruction::WideActiveLaneMask: {
@@ -1623,7 +1623,7 @@ VPValue *vputils::reconstructSSA(VPBasicBlock *VPBB,
     return reconstructSSA(cast<VPBasicBlock>(Pred), Defs);
 
   // Multiple predecessors, create a join.
-  Type *Ty = Defs.begin()->second->getScalarType();
+  Type *Ty = Defs.begin()->second->getResultType();
   VPPhi *Phi = VPBuilder(VPBB->getFirstNonPhi())
                    .createScalarPhi({}, DebugLoc::getUnknown(), "", {}, Ty);
   Defs[VPBB] = Phi;

@@ -38,6 +38,41 @@ namespace {
 using VPInstructionTest = VPlanTestBase;
 using VPlanSCEVTest = VPlanTestIRBase;
 
+// Preserve concrete vector types through cloning and result type inference.
+TEST_F(VPInstructionTest, ConcreteVectorResultTypes) {
+  Type *Int32Ty = Type::getInt32Ty(C);
+  VPValue *One = getPlan().getConstantInt(32, 1);
+  EXPECT_FALSE(One->hasConcreteResultType());
+  for (ElementCount VF :
+       {ElementCount::getFixed(2), ElementCount::getScalable(2)}) {
+    auto *ResultTy = VectorType::get(Int32Ty, VF * 4);
+    VPWidenRecipe Add(Instruction::Add, {One, One},
+                      VPIRFlags::getDefaultFlags(Instruction::Add), {}, {},
+                      ResultTy);
+    EXPECT_EQ(Int32Ty, Add.getScalarType());
+    EXPECT_EQ(ResultTy, Add.getResultType());
+    EXPECT_TRUE(Add.hasConcreteResultType());
+    EXPECT_EQ(ResultTy, Add.getWideType(VF));
+    EXPECT_EQ(VF * 4, Add.getWideningVF(VF));
+
+    VPValue *LiveIn = getPlan().getPoison(ResultTy);
+    EXPECT_EQ(ResultTy, LiveIn->getScalarType());
+    EXPECT_EQ(ResultTy, LiveIn->getResultType());
+    EXPECT_TRUE(LiveIn->hasConcreteResultType());
+    VPInstruction MixedAdd(Instruction::Add, {LiveIn, &Add},
+                           VPIRFlags::getDefaultFlags(Instruction::Add));
+    EXPECT_EQ(ResultTy, MixedAdd.getResultType());
+
+    std::unique_ptr<VPWidenRecipe> Clone(Add.clone());
+    EXPECT_EQ(ResultTy, Clone->getResultType());
+    VPInstruction Reverse(VPInstruction::Reverse, {Clone.get()});
+    EXPECT_EQ(ResultTy, Reverse.getResultType());
+    VPInstruction Cmp(Instruction::ICmp, {Clone.get(), Clone.get()},
+                      VPIRFlags(CmpInst::ICMP_EQ));
+    EXPECT_EQ(VectorType::get(Type::getInt1Ty(C), VF * 4), Cmp.getResultType());
+  }
+}
+
 TEST_F(VPInstructionTest, ReductionStartVectorWithScaleEqualToVF) {
   VPlan &Plan = getPlan();
   Type *Int64Ty = Type::getInt64Ty(C);
@@ -122,6 +157,13 @@ loop:
                                      X->getType());
   EXPECT_EQ(SE->getAbsExpr(XSCEV, /*IsNSW=*/false),
             vputils::getSCEVExprForVPValue(&WrappingAbs, PSE, L));
+
+  // A concrete vector result cannot be represented by a scalar SCEV.
+  VPInstruction Wide(Instruction::Add, {Op, Op},
+                     VPIRFlags::getDefaultFlags(Instruction::Add), {}, {}, "",
+                     FixedVectorType::get(X->getType(), 4));
+  EXPECT_EQ(SE->getCouldNotCompute(),
+            vputils::getSCEVExprForVPValue(&Wide, PSE, L));
 }
 
 TEST_F(VPInstructionTest, insertBefore) {
@@ -1911,6 +1953,49 @@ TEST_F(VPInstructionTest, VPSymbolicValueMaterialization) {
 }
 
 using VPUtilsTest = VPlanTestBase;
+
+// Preserve concrete vector types when reconstructing SSA joins.
+TEST_F(VPUtilsTest, ReconstructSSAWithVectorSegments) {
+  VPlan &Plan = getPlan();
+  VPBasicBlock *Other = Plan.createVPBasicBlock("other");
+  VPBasicBlock *Merge = Plan.createVPBasicBlock("merge");
+  VPBlockUtils::connectBlocks(Plan.getEntry(), Other);
+  VPBlockUtils::connectBlocks(Plan.getEntry(), Merge);
+  VPBlockUtils::connectBlocks(Other, Merge);
+  auto *Ty = FixedVectorType::get(Type::getInt32Ty(C), 4);
+  VPValue *A = Plan.getOrAddLiveIn(ConstantInt::get(Ty, 1));
+  VPValue *B = Plan.getOrAddLiveIn(ConstantInt::get(Ty, 2));
+  DenseMap<VPBasicBlock *, VPValue *> Defs = {{Plan.getEntry(), A}, {Other, B}};
+  auto *Phi = cast<VPPhi>(vputils::reconstructSSA(Merge, Defs));
+  EXPECT_EQ(Ty, Phi->getResultType());
+}
+
+// Fold vector constants using their complete types and actual extracted lane.
+TEST_F(VPUtilsTest, FoldVectorLiveIns) {
+  VPlan &Plan = getPlan();
+  VPValue *Input = Plan.getOrAddLiveIn(
+      ConstantDataVector::get(C, ArrayRef<uint32_t>{1, 2, 3, 4}));
+  auto *WideTy = FixedVectorType::get(Type::getInt64Ty(C), 4);
+  auto *Cast = new VPInstruction(Instruction::ZExt, {Input},
+                                 VPIRFlags::getDefaultFlags(Instruction::ZExt),
+                                 {}, {}, "", WideTy);
+  auto *PopCount = new VPWidenIntrinsicRecipe(Intrinsic::ctpop, {Input},
+                                              Input->getResultType());
+  auto *Extract = new VPInstruction(Instruction::ExtractElement,
+                                    {Input, Plan.getConstantInt(32, 2)});
+  VPSingleDefRecipe *Recipes[] = {Cast, PopCount, Extract};
+  for (VPSingleDefRecipe *R : Recipes) {
+    Plan.getEntry()->appendRecipe(R);
+    VPIRValue *Folded =
+        vputils::tryToFoldLiveIns(*R, R->operands(), M->getDataLayout());
+    ASSERT_NE(nullptr, Folded);
+    EXPECT_EQ(R->getResultType(), Folded->getResultType());
+    if (R == Extract)
+      EXPECT_EQ(Plan.getConstantInt(32, 3), Folded);
+  }
+  std::unique_ptr<VPWidenIntrinsicRecipe> Clone(PopCount->clone());
+  EXPECT_EQ(PopCount->getResultType(), Clone->getResultType());
+}
 
 TEST_F(VPUtilsTest, IsUniformAcrossVFsAndUFsWithSharedOperands) {
   VPlan &Plan = getPlan();

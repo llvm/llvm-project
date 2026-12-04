@@ -643,6 +643,34 @@ Type *llvm::computeScalarTypeForInstruction(unsigned Opcode,
   return Op0Ty;
 }
 
+Type *llvm::computeResultTypeForInstruction(unsigned Opcode,
+                                            ArrayRef<VPValue *> Operands) {
+  unsigned DataIdx = Opcode == Instruction::Select ? 1 : 0;
+  if (Instruction::isBinaryOp(Opcode) ||
+      is_contained(
+          ArrayRef<unsigned>(
+              {Instruction::ICmp, Instruction::FCmp, Instruction::Select,
+               Instruction::Freeze, Instruction::PHI,
+               VPInstruction::ResumeForEpilogue, VPInstruction::Reverse,
+               VPInstruction::Not, VPInstruction::ExtractLastPart}),
+          Opcode))
+    if (auto *VTy = dyn_cast<VectorType>(Operands[DataIdx]->getResultType())) {
+      if (Opcode == Instruction::ICmp || Opcode == Instruction::FCmp)
+        return CmpInst::makeCmpResultType(VTy);
+      return VTy;
+    }
+  if (Opcode == Instruction::GetElementPtr) {
+    // Vector pointer and index operands have the same element count.
+    for (VPValue *Op : Operands)
+      if (auto *VTy = dyn_cast<VectorType>(Op->getResultType()))
+        return VectorType::get(Operands[0]->getResultType()->getScalarType(),
+                               VTy->getElementCount());
+  }
+  if (Opcode == Instruction::ExtractElement)
+    return Operands[0]->getResultType()->getScalarType();
+  return computeScalarTypeForInstruction(Opcode, Operands);
+}
+
 Type *VPReplicateRecipe::computeScalarType(const Instruction *I,
                                            ArrayRef<VPValue *> Operands) {
   unsigned Opcode = I->getOpcode();
@@ -676,7 +704,7 @@ VPInstruction::VPInstruction(unsigned Opcode, ArrayRef<VPValue *> Operands,
     : VPRecipeWithIRFlags(
           VPRecipeBase::VPInstructionSC, Operands,
           ResultTy ? ResultTy
-                   : computeScalarTypeForInstruction(Opcode, Operands),
+                   : computeResultTypeForInstruction(Opcode, Operands),
           Flags, DL),
       VPIRMetadata(MD), VPIRAttributes(Attrs), Opcode(Opcode), Name(Name.str()),
       GeneratesSingleScalar(
@@ -820,7 +848,7 @@ Value *VPInstruction::generate(VPTransformState &State,
   if (Instruction::isCast(getOpcode())) {
     Value *Op = State.get(getOperand(0), VPLane(0));
     Value *Res = State.Builder.CreateCast(Instruction::CastOps(getOpcode()), Op,
-                                          getScalarType());
+                                          getResultType());
     if (auto *CastOp = dyn_cast<Instruction>(Res)) {
       applyFlags(*CastOp);
       applyMetadata(*CastOp);
@@ -1441,7 +1469,7 @@ InstructionCost VPRecipeWithIRFlags::getCostForRecipeWithOpcode(
   }
   case Instruction::Select: {
     SelectInst *SI = cast_or_null<SelectInst>(getUnderlyingValue());
-    Type *InitialCondTy = getOperand(0)->getScalarType();
+    Type *InitialCondTy = getOperand(0)->getResultType();
     Type *ScalarTy = this->getScalarType();
     bool IsScalarCond = InitialCondTy->isIntegerTy(1) &&
                         getOperand(0)->isDefinedOutsideLoopRegions();
@@ -1806,7 +1834,8 @@ void VPInstruction::execute(VPTransformState &State) {
   bool GotWidened = ElementCount::isKnownGT(NewEC, InitialEC) ||
                     (NewEC.isScalable() && !InitialEC.isScalable()) ||
                     (NewTy->isVectorTy() && !InitialTy->isVectorTy());
-  assert((GotWidened == !GenerateSingleScalar) &&
+  // Concrete result types do not retain the original type for this check.
+  assert((hasConcreteResultType() || GotWidened == !GenerateSingleScalar) &&
          "scalar value but not only first lane defined");
   State.set(this, GeneratedValue, GenerateSingleScalar);
   if (getOpcode() == VPInstruction::ResumeForEpilogue ||

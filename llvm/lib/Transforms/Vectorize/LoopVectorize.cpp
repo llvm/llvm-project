@@ -5850,9 +5850,9 @@ VPRecipeBase *VPRecipeBuilder::tryToWidenMemory(VPInstruction *VPI,
 
   if (VPI->getOpcode() == Instruction::Load) {
     auto *Load = cast<LoadInst>(I);
-    auto *LoadR =
-        Builder.createWidenLoad(*Load, Ptr, Mask, Consecutive, Load->getAlign(),
-                                *VPI, Load->getDebugLoc());
+    auto *LoadR = Builder.createWidenLoad(
+        *Load, Ptr, Mask, Consecutive, Load->getAlign(), *VPI,
+        Load->getDebugLoc(), VPI->getResultType());
     if (Reverse)
       return Builder.createNaryOp(VPInstruction::Reverse, LoadR,
                                   LoadR->getDebugLoc());
@@ -5919,7 +5919,7 @@ VPRecipeWithIRFlags *VPRecipeBuilder::tryToWiden(VPInstruction *VPI) {
   case Instruction::Freeze:
   case Instruction::ExtractValue:
     return new VPWidenRecipe(*I, VPI->operandsWithoutMask(), *VPI, *VPI,
-                             VPI->getDebugLoc());
+                             VPI->getDebugLoc(), VPI->getResultType());
   };
 }
 
@@ -6074,7 +6074,7 @@ VPSingleDefRecipe *VPRecipeBuilder::handleReplication(VPInstruction *VPI,
   if (IsUniform) {
     return VPBuilder::createSingleScalarOp(
         VPI->getOpcode(), VPI->operandsWithoutMask(), BlockInMask, *VPI, *VPI,
-        VPI->getDebugLoc(), VPI->getScalarType(), I);
+        VPI->getDebugLoc(), VPI->getResultType(), I);
   }
   auto *Recipe = new VPReplicateRecipe(I, VPI->operandsWithoutMask(),
                                        /*IsSingleScalar=*/false, BlockInMask,
@@ -6120,13 +6120,13 @@ VPRecipeBuilder::tryToCreateWidenNonPhiRecipe(VPSingleDefRecipe *R,
     auto *GEP = cast<GetElementPtrInst>(Instr);
     return new VPWidenGEPRecipe(GEP->getSourceElementType(),
                                 VPI->operandsWithoutMask(), *VPI,
-                                VPI->getDebugLoc(), GEP);
+                                VPI->getDebugLoc(), GEP, VPI->getResultType());
   }
 
   if (Instruction::isCast(VPI->getOpcode())) {
     auto *CI = cast<CastInst>(Instr);
     return new VPWidenCastRecipe(CI->getOpcode(), VPI->getOperand(0),
-                                 VPI->getScalarType(), CI, *VPI, *VPI,
+                                 VPI->getResultType(), CI, *VPI, *VPI,
                                  VPI->getDebugLoc());
   }
 

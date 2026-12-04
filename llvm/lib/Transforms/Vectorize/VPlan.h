@@ -598,6 +598,10 @@ protected:
 LLVM_ABI Type *computeScalarTypeForInstruction(unsigned Opcode,
                                                ArrayRef<VPValue *> Operands);
 
+/// Infer a result type, preserving concrete vector shapes of data operands.
+LLVM_ABI Type *computeResultTypeForInstruction(unsigned Opcode,
+                                               ArrayRef<VPValue *> Operands);
+
 /// VPSingleDefRecipe is a base class for recipes that model a sequence of one
 /// or more output IR that define a single result VPValue. Note that
 /// VPSingleDefRecipe must inherit from VPRecipeBase before VPSingleDefValue.
@@ -1720,7 +1724,8 @@ struct LLVM_ABI_FOR_TEST VPPhi : public VPInstruction, public VPPhiAccessors {
   }
 
   VPPhi *clone() override {
-    auto *PhiR = new VPPhi(operands(), *this, getDebugLoc(), getName());
+    auto *PhiR =
+        new VPPhi(operands(), *this, getDebugLoc(), getName(), getResultType());
     PhiR->setUnderlyingValue(getUnderlyingValue());
     return PhiR;
   }
@@ -1850,7 +1855,7 @@ public:
       : VPRecipeWithIRFlags(
             VPRecipeBase::VPWidenSC, Operands,
             ResultTy ? ResultTy
-                     : computeScalarTypeForInstruction(Opcode, Operands),
+                     : computeResultTypeForInstruction(Opcode, Operands),
             Flags, DL),
         VPIRMetadata(Metadata), Opcode(Opcode) {
     assert(flagsValidForOpcode(Opcode) &&
@@ -2017,10 +2022,10 @@ public:
   VPWidenIntrinsicRecipe *clone() override {
     if (Value *CI = getUnderlyingValue())
       return new VPWidenIntrinsicRecipe(*cast<CallInst>(CI), VectorIntrinsicID,
-                                        operands(), getScalarType(), *this,
+                                        operands(), getResultType(), *this,
                                         *this, getDebugLoc());
     return new VPWidenIntrinsicRecipe(VectorIntrinsicID, operands(),
-                                      getScalarType(), *this, *this,
+                                      getResultType(), *this, *this,
                                       getDebugLoc());
   }
 
@@ -2271,10 +2276,12 @@ public:
   VPWidenGEPRecipe(Type *SourceElementTy, ArrayRef<VPValue *> Operands,
                    const VPIRFlags &Flags = {},
                    DebugLoc DL = DebugLoc::getUnknown(),
-                   GetElementPtrInst *UV = nullptr)
+                   GetElementPtrInst *UV = nullptr, Type *ResultTy = nullptr)
       : VPRecipeWithIRFlags(VPRecipeBase::VPWidenGEPSC, Operands,
-                            computeScalarTypeForInstruction(
-                                Instruction::GetElementPtr, Operands),
+                            ResultTy
+                                ? ResultTy
+                                : computeResultTypeForInstruction(
+                                      Instruction::GetElementPtr, Operands),
                             Flags, DL),
         SourceElementTy(SourceElementTy) {
     if (UV) {
@@ -2290,7 +2297,7 @@ public:
   VPWidenGEPRecipe *clone() override {
     return new VPWidenGEPRecipe(
         getSourceElementType(), operands(), *this, getDebugLoc(),
-        cast_or_null<GetElementPtrInst>(getUnderlyingValue()));
+        cast_or_null<GetElementPtrInst>(getUnderlyingValue()), getResultType());
   }
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPWidenGEPSC)

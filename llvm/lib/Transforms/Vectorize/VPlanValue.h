@@ -197,6 +197,14 @@ public:
   /// concrete subclass.
   Type *getScalarType() const;
 
+  /// Returns the stored result type, or the IR type for a live-in.
+  Type *getResultType() const;
+
+  /// Returns true if this value has an explicit vector result type.
+  bool hasConcreteResultType() const {
+    return isa_and_present<VectorType>(getResultType());
+  }
+
   /// Returns the type of this VPValue when widened to \p VF.
   Type *getWideType(ElementCount VF) const;
 
