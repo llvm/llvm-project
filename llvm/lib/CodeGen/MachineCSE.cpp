@@ -21,6 +21,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/CFG.h"
+#include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineBlockFrequencyInfo.h"
 #include "llvm/CodeGen/MachineDominators.h"
@@ -35,6 +36,7 @@
 #include "llvm/CodeGen/TargetOpcodes.h"
 #include "llvm/CodeGen/TargetRegisterInfo.h"
 #include "llvm/CodeGen/TargetSubtargetInfo.h"
+#include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/MC/MCRegister.h"
 #include "llvm/MC/MCRegisterInfo.h"
@@ -60,6 +62,8 @@ STATISTIC(NumPhysCSEs,
 STATISTIC(NumCrossBBCSEs,
           "Number of cross-MBB physreg referencing CS eliminated");
 STATISTIC(NumCommutes,  "Number of copies coalesced after commuting");
+STATISTIC(NumInvertedCSEs,
+          "Number of compares eliminated using an inverted compare");
 
 namespace {
 
@@ -107,6 +111,8 @@ private:
                         const SmallSet<MCRegister, 8> &PhysRefs,
                         const PhysDefVector &PhysDefs, bool &NonLocal) const;
   bool isCSECandidate(MachineInstr *MI);
+  bool canInvertConditionUses(const MachineInstr &MI) const;
+  void invertConditionUses(Register Reg) const;
   bool isProfitableToCSE(Register CSReg, Register Reg, MachineBasicBlock *CSBB,
                          MachineInstr *MI);
   void EnterScope(MachineBasicBlock *MBB);
@@ -422,6 +428,47 @@ bool MachineCSEImpl::isCSECandidate(MachineInstr *MI) {
   return true;
 }
 
+/// Return true if every non-debug use of every value defined by MI can be
+/// rewritten to consume the inverted value.
+bool MachineCSEImpl::canInvertConditionUses(const MachineInstr &MI) const {
+  return all_of(MI.all_defs(), [&](const MachineOperand &Def) {
+    return Def.getReg().isVirtual() &&
+           all_of(MRI->use_nodbg_operands(Def.getReg()),
+                  [&](const MachineOperand &MO) {
+                    return TII->canInvertConditionUse(MO);
+                  });
+  });
+}
+
+/// Rewrite every use of Reg to consume the bitwise complement of its value.
+/// Debug uses describe the complement by xor-ing all bits of Reg, or become
+/// undefined if that cannot be expressed.
+void MachineCSEImpl::invertConditionUses(Register Reg) const {
+  const TypeSize Size = TRI->getRegSizeInBits(*MRI->getRegClass(Reg));
+  const bool CanDescribe = !Size.isScalable() && Size.getFixedValue() > 0 &&
+                           Size.getFixedValue() <= 64;
+  SmallVector<MachineOperand *, 8> Uses(
+      make_pointer_range(MRI->use_operands(Reg)));
+  for (MachineOperand *MO : Uses) {
+    MachineInstr &UseMI = *MO->getParent();
+    if (!UseMI.isDebugInstr()) {
+      TII->invertConditionUse(*MO);
+    } else if (CanDescribe && UseMI.isDebugValue() &&
+               !UseMI.isIndirectDebugValue() && !UseMI.isDebugEntryValue() &&
+               !MO->getSubReg()) {
+      const uint64_t Mask = maskTrailingOnes<uint64_t>(Size.getFixedValue());
+      const DIExpression *Expr = DIExpression::appendOpsToArg(
+          UseMI.getDebugExpression(),
+          {dwarf::DW_OP_constu, Mask, dwarf::DW_OP_xor},
+          UseMI.getDebugOperandIndex(MO), /*StackValue=*/true);
+      UseMI.getDebugExpressionOp().setMetadata(Expr);
+    } else {
+      MO->setReg(Register());
+      MO->setSubReg(0);
+    }
+  }
+}
+
 /// isProfitableToCSE - Return true if it's profitable to eliminate MI with a
 /// common expression that defines Reg. CSBB is basic block where CSReg is
 /// defined.
@@ -557,6 +604,25 @@ bool MachineCSEImpl::ProcessBlockCSE(MachineBasicBlock *MBB) {
       }
     }
 
+    // Look for a compare computing the inverted condition. MI stays inverted
+    // only while it is going to be replaced, and its users are inverted right
+    // before the replacement.
+    bool Inverted = false;
+    if (!FoundCSE && Opts.machine_cse_inverted_compares && MI.isCompare() &&
+        TII->invertCompare(MI)) {
+      Inverted = VNT.count(&MI) && canInvertConditionUses(MI);
+      FoundCSE = Inverted;
+      if (Inverted)
+        Commuted = false;
+      else
+        (void)TII->invertCompare(MI);
+    }
+    auto UndoInversion = [&] {
+      if (Inverted)
+        (void)TII->invertCompare(MI);
+      Inverted = false;
+    };
+
     // If the instruction defines physical registers and the values *may* be
     // used, then it's not safe to replace it with a common subexpression.
     // It's also not safe if the instruction uses physical registers.
@@ -582,6 +648,7 @@ bool MachineCSEImpl::ProcessBlockCSE(MachineBasicBlock *MBB) {
     }
 
     if (!FoundCSE) {
+      UndoInversion();
       VNT.insert(&MI, CurrVN++);
       Exps.push_back(&MI);
       continue;
@@ -605,6 +672,7 @@ bool MachineCSEImpl::ProcessBlockCSE(MachineBasicBlock *MBB) {
     if (MI.isConvergent() && MI.getParent() != CSMI->getParent()) {
       LLVM_DEBUG(dbgs() << "*** Convergent MI and subexpression exist in "
                            "different BBs, avoid CSE!\n");
+      UndoInversion();
       VNT.insert(&MI, CurrVN++);
       Exps.push_back(&MI);
       continue;
@@ -661,6 +729,9 @@ bool MachineCSEImpl::ProcessBlockCSE(MachineBasicBlock *MBB) {
 
     // Actually perform the elimination.
     if (DoCSE) {
+      if (Inverted)
+        for (const std::pair<Register, Register> &CSEPair : CSEPairs)
+          invertConditionUses(CSEPair.first);
       for (const std::pair<Register, Register> &CSEPair : CSEPairs) {
         Register OldReg = CSEPair.first;
         Register NewReg = CSEPair.second;
@@ -721,8 +792,11 @@ bool MachineCSEImpl::ProcessBlockCSE(MachineBasicBlock *MBB) {
         ++NumPhysCSEs;
       if (Commuted)
         ++NumCommutes;
+      if (Inverted)
+        ++NumInvertedCSEs;
       Changed = true;
     } else {
+      UndoInversion();
       VNT.insert(&MI, CurrVN++);
       Exps.push_back(&MI);
     }

@@ -1001,7 +1001,7 @@ def : Pat<(v2f16 (build_vector (f16 (fpround_oneuse f32:$lo)),
 // TODO: Missing slct
 
 multiclass SELP_PATTERN<string TypeStr, RegTyInfo t> {
-  let hasSideEffects = false in
+  let hasSideEffects = false, isSelect = 1 in
   def NAME : BasicNVPTXInst<(outs t.RC:$dst),
                 (ins t.RegOrImm:$a, t.RegOrImm:$b, B1Op:$p), "selp." # TypeStr>;
   def : Pat<(t.Ty (select i1:$p, t.Ty:$a, t.Ty:$b)),

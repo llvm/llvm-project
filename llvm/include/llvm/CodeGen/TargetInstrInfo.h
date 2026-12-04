@@ -585,6 +585,31 @@ public:
     return false;
   }
 
+  /// Modify the compare instruction \p MI, which has isCompare() set, in place
+  /// so that every value it defines becomes the bitwise complement of what it
+  /// was. Applying this twice must restore the original instruction. Returns
+  /// false if \p MI cannot be inverted, in which case it must be left
+  /// unchanged.
+  virtual bool invertCompare(MachineInstr &MI) const { return false; }
+
+  /// Returns true if the instruction reading the non-debug operand \p MO can be
+  /// rewritten by invertConditionUse to compute the same result when the
+  /// register in \p MO holds the bitwise complement of its current value.
+  virtual bool canInvertConditionUse(const MachineOperand &MO) const {
+    return false;
+  }
+
+  /// Rewrite the instruction reading the non-debug operand \p MO, in place, so
+  /// that it computes the same result when the register in \p MO holds the
+  /// bitwise complement of its current value. Must not erase or insert
+  /// instructions. Only valid if canInvertConditionUse returns true for \p MO.
+  /// If the instruction reads the register through several operands accepted
+  /// by canInvertConditionUse, each one is rewritten separately, so the
+  /// rewrites must compose.
+  virtual void invertConditionUse(MachineOperand &MO) const {
+    llvm_unreachable("target did not implement");
+  }
+
   /// If possible, converts the instruction to a simplified/canonical form.
   /// Returns true if the instruction was modified.
   ///

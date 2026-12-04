@@ -206,3 +206,154 @@ bool NVPTXInstrInfo::reverseBranchCondition(
   Cond[1].setImm(!Cond[1].getImm());
   return false;
 }
+
+static bool isIntegerSetp(unsigned Opcode) {
+  switch (Opcode) {
+  case NVPTX::SETP_i16:
+  case NVPTX::SETP_i32:
+  case NVPTX::SETP_i64:
+    return true;
+  default:
+    return false;
+  }
+}
+
+static bool isFloatSetp(unsigned Opcode) {
+  switch (Opcode) {
+  case NVPTX::SETP_bf16:
+  case NVPTX::SETP_f16:
+  case NVPTX::SETP_f32:
+  case NVPTX::SETP_f64:
+    return true;
+  default:
+    return false;
+  }
+}
+
+static int64_t invertIntegerCmpMode(int64_t Mode) {
+  switch (Mode) {
+  case NVPTX::PTXCmpMode::EQ:
+    return NVPTX::PTXCmpMode::NE;
+  case NVPTX::PTXCmpMode::NE:
+    return NVPTX::PTXCmpMode::EQ;
+  case NVPTX::PTXCmpMode::LT:
+    return NVPTX::PTXCmpMode::GE;
+  case NVPTX::PTXCmpMode::LE:
+    return NVPTX::PTXCmpMode::GT;
+  case NVPTX::PTXCmpMode::GT:
+    return NVPTX::PTXCmpMode::LE;
+  case NVPTX::PTXCmpMode::GE:
+    return NVPTX::PTXCmpMode::LT;
+  case NVPTX::PTXCmpMode::LTU:
+    return NVPTX::PTXCmpMode::GEU;
+  case NVPTX::PTXCmpMode::LEU:
+    return NVPTX::PTXCmpMode::GTU;
+  case NVPTX::PTXCmpMode::GTU:
+    return NVPTX::PTXCmpMode::LEU;
+  case NVPTX::PTXCmpMode::GEU:
+    return NVPTX::PTXCmpMode::LTU;
+  default:
+    llvm_unreachable("Invalid integer comparison mode");
+  }
+}
+
+static int64_t invertFloatCmpMode(int64_t Mode) {
+  switch (Mode) {
+  case NVPTX::PTXCmpMode::EQ:
+    return NVPTX::PTXCmpMode::NEU;
+  case NVPTX::PTXCmpMode::NE:
+    return NVPTX::PTXCmpMode::EQU;
+  case NVPTX::PTXCmpMode::EQU:
+    return NVPTX::PTXCmpMode::NE;
+  case NVPTX::PTXCmpMode::NEU:
+    return NVPTX::PTXCmpMode::EQ;
+  case NVPTX::PTXCmpMode::LT:
+    return NVPTX::PTXCmpMode::GEU;
+  case NVPTX::PTXCmpMode::LE:
+    return NVPTX::PTXCmpMode::GTU;
+  case NVPTX::PTXCmpMode::GT:
+    return NVPTX::PTXCmpMode::LEU;
+  case NVPTX::PTXCmpMode::GE:
+    return NVPTX::PTXCmpMode::LTU;
+  case NVPTX::PTXCmpMode::LTU:
+    return NVPTX::PTXCmpMode::GE;
+  case NVPTX::PTXCmpMode::LEU:
+    return NVPTX::PTXCmpMode::GT;
+  case NVPTX::PTXCmpMode::GTU:
+    return NVPTX::PTXCmpMode::LE;
+  case NVPTX::PTXCmpMode::GEU:
+    return NVPTX::PTXCmpMode::LT;
+  case NVPTX::PTXCmpMode::NUM:
+    return NVPTX::PTXCmpMode::NotANumber;
+  case NVPTX::PTXCmpMode::NotANumber:
+    return NVPTX::PTXCmpMode::NUM;
+  default:
+    llvm_unreachable("Invalid floating-point comparison mode");
+  }
+}
+
+bool NVPTXInstrInfo::invertCompare(MachineInstr &MI) const {
+  const unsigned Opcode = MI.getOpcode();
+  if (!isIntegerSetp(Opcode) && !isFloatSetp(Opcode))
+    return false;
+  MachineOperand &ModeOp =
+      MI.getOperand(NVPTX::getNamedOperandIdx(Opcode, NVPTX::OpName::cmp));
+  ModeOp.setImm(isIntegerSetp(Opcode) ? invertIntegerCmpMode(ModeOp.getImm())
+                                      : invertFloatCmpMode(ModeOp.getImm()));
+  return true;
+}
+
+bool NVPTXInstrInfo::canInvertConditionUse(const MachineOperand &MO) const {
+  const MachineInstr &MI = *MO.getParent();
+  const unsigned Opcode = MI.getOpcode();
+  auto GetOperand = [&](NVPTX::OpName Name) -> const MachineOperand * {
+    const int Idx = NVPTX::getNamedOperandIdx(Opcode, Name);
+    return Idx >= 0 ? &MI.getOperand(Idx) : nullptr;
+  };
+  // For now all users must be invertible conditional branches or selects.
+  // TODO: Support other invertible predicate users.
+  if (MI.isConditionalBranch())
+    return GetOperand(NVPTX::OpName::a) == &MO;
+  if (!MI.isSelect() || GetOperand(NVPTX::OpName::p) != &MO)
+    return false;
+  auto IsSwappable = [](const MachineOperand *Op) {
+    return Op && (Op->isReg() || Op->isImm() || Op->isFPImm());
+  };
+  return IsSwappable(GetOperand(NVPTX::OpName::a)) &&
+         IsSwappable(GetOperand(NVPTX::OpName::b));
+}
+
+// Swaps two register or immediate operands of the same instruction.
+static void swapOperands(MachineOperand &A, MachineOperand &B) {
+  auto Assign = [](MachineOperand &Dst, const MachineOperand &Src) {
+    if (Src.isReg()) {
+      Dst.ChangeToRegister(Src.getReg(), /*isDef=*/false, /*isImp=*/false,
+                           Src.isKill(), /*isDead=*/false, Src.isUndef());
+      Dst.setSubReg(Src.getSubReg());
+    } else if (Src.isImm()) {
+      Dst.ChangeToImmediate(Src.getImm(), Src.getTargetFlags());
+    } else {
+      assert(Src.isFPImm() && "Expected a register or immediate operand");
+      Dst.ChangeToFPImmediate(Src.getFPImm(), Src.getTargetFlags());
+    }
+  };
+  const MachineOperand OldA = A;
+  Assign(A, B);
+  Assign(B, OldA);
+}
+
+void NVPTXInstrInfo::invertConditionUse(MachineOperand &MO) const {
+  MachineInstr &MI = *MO.getParent();
+  const unsigned Opcode = MI.getOpcode();
+  if (MI.isConditionalBranch()) {
+    assert(Opcode == NVPTX::CBranch && "Unexpected conditional branch");
+    MachineOperand &Negate =
+        MI.getOperand(NVPTX::getNamedOperandIdx(Opcode, NVPTX::OpName::negate));
+    Negate.setImm(!Negate.getImm());
+  } else {
+    assert(canInvertConditionUse(MO) && "Unexpected condition use");
+    swapOperands(
+        MI.getOperand(NVPTX::getNamedOperandIdx(Opcode, NVPTX::OpName::a)),
+        MI.getOperand(NVPTX::getNamedOperandIdx(Opcode, NVPTX::OpName::b)));
+  }
+}
