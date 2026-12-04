@@ -1594,6 +1594,25 @@ bool Attributor::isAssumedDead(const Use &U,
                        UsedAssumedInformation, CheckBBLivenessOnly, DepClass);
 }
 
+const AAIsDead *
+Attributor::getFunctionLiveness(const Function &F,
+                                const IRPosition::CallBaseContext *CBCtx,
+                                const AbstractAttribute *QueryingAA) {
+  // Most queries are for the same function as the one before. Once created,
+  // the abstract attribute for a position does not change.
+  if (&F == LastLivenessFn && CBCtx == LastLivenessCBCtx)
+    return LastLivenessAA;
+
+  const AAIsDead *LivenessAA = getOrCreateAAFor<AAIsDead>(
+      IRPosition::function(F, CBCtx), QueryingAA, DepClassTy::NONE);
+  if (LivenessAA) {
+    LastLivenessFn = &F;
+    LastLivenessCBCtx = CBCtx;
+    LastLivenessAA = LivenessAA;
+  }
+  return LivenessAA;
+}
+
 bool Attributor::isAssumedDead(const Instruction &I,
                                const AbstractAttribute *QueryingAA,
                                const AAIsDead *FnLivenessAA,
@@ -1610,8 +1629,7 @@ bool Attributor::isAssumedDead(const Instruction &I,
 
   const Function &F = *I.getFunction();
   if (!FnLivenessAA || FnLivenessAA->getAnchorScope() != &F)
-    FnLivenessAA = getOrCreateAAFor<AAIsDead>(IRPosition::function(F, CBCtx),
-                                              QueryingAA, DepClassTy::NONE);
+    FnLivenessAA = getFunctionLiveness(F, CBCtx, QueryingAA);
 
   // Don't use recursive reasoning.
   if (!FnLivenessAA || QueryingAA == FnLivenessAA)
@@ -1713,8 +1731,7 @@ bool Attributor::isAssumedDead(const BasicBlock &BB,
     return false;
   const Function &F = *BB.getParent();
   if (!FnLivenessAA || FnLivenessAA->getAnchorScope() != &F)
-    FnLivenessAA = getOrCreateAAFor<AAIsDead>(IRPosition::function(F),
-                                              QueryingAA, DepClassTy::NONE);
+    FnLivenessAA = getFunctionLiveness(F, nullptr, QueryingAA);
 
   // Don't use recursive reasoning.
   if (!FnLivenessAA || QueryingAA == FnLivenessAA)
