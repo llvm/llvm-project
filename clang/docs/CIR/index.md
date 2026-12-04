@@ -56,6 +56,24 @@ EmitPoints
 
 ## Talks and posts
 
+- Nov 2026: [GSoC 2026: Merging Host and Device ClangIR for Cross-Boundary
+  CUDA/HIP
+  Optimization](https://blog.llvm.org/posts/2026-gsoc-cir-offload-merge/)
+- Nov 2026: Supercomputing Workshop (LLVM-HPC 2026). *GPU Device Compilation
+  in ClangIR: Lowering CUDA and HIP Kernels Through the CIR Pipeline*.
+  [pdf](https://www.computer.org/csdl/pds/api/csdl/proceedings/download-article/2lkuGmqdc3u/pdf)
+- Oct 2026: US LLVM Developers Meeting. *ClangIR in 2026 - Benchmarks,
+  Self-Hosting, and Compile Time*.
+  [pdf](https://discourse.llvm.org/uploads/short-url/zisRrvVMfDNxPjJCKkEVoVgn61T.pdf)
+- Oct 2026: US LLVM Developers Meeting. *The State of ClangIR - High-Level
+  Optimization Opportunities*.
+  [pdf](https://discourse.llvm.org/uploads/short-url/sYq6AIWByO9PV0whO9DdR2s8rQd.pdf)
+- Oct 2026: MLIR Meetup. *Beyond Split Compilation: Exploring Heterogeneous
+  Compilation with ClangIR*.
+  [pdf](https://discourse.llvm.org/uploads/short-url/u0BxkLQZjivHPcKRYQXdhFs2Lcn.pdf)
+- Oct 2026: MLIR Meetup. *Faster CUTLASS C++ compilation with ClangIR and CuTe
+  IR*.
+  [pdf](https://discourse.llvm.org/uploads/short-url/wpHoCkRX6V4gWRlIcx1rnR1jMNu.pdf)
 - Dec 2025: [GSoC 2025: ClangIR
   upstreaming](https://blog.llvm.org/posts/2025-gsoc-clangir-upstreaming/)
 - Oct 2025: US LLVM Developers Meeting (keynote). *ClangIR: Upstreaming an
