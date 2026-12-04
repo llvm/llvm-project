@@ -312,8 +312,8 @@ define float @caller_transitive_nonan(float %arg, ptr %ptr) {
 ; the function is called with a NaN argument and its NaN result is used, so
 ; nofpclass must be inferred neither for %arg nor for the return value.
 define internal float @address_passed_to_itself(float %arg, ptr %fptr, i1 %c) {
-; CHECK-LABEL: define internal nofpclass(nan) float @address_passed_to_itself(
-; CHECK-SAME: float nofpclass(nan inf zero sub nnorm) [[ARG:%.*]], ptr [[FPTR:%.*]], i1 [[C:%.*]]) {
+; CHECK-LABEL: define internal float @address_passed_to_itself(
+; CHECK-SAME: float [[ARG:%.*]], ptr [[FPTR:%.*]], i1 [[C:%.*]]) {
 ; CHECK-NEXT:    br i1 [[C]], label %[[INDIRECT:.*]], label %[[EXIT:.*]]
 ; CHECK:       [[INDIRECT]]:
 ; CHECK-NEXT:    [[R:%.*]] = call float [[FPTR]](float +qnan, ptr [[FPTR]], i1 false)
