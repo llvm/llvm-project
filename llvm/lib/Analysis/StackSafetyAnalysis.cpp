@@ -54,9 +54,6 @@ STATISTIC(NumCombinedParamAccessesAfter,
           "Number of total param accesses after generateParamAccessSummary.");
 STATISTIC(NumCombinedDataFlowNodes,
           "Number of total nodes in combined index for dataflow processing.");
-STATISTIC(NumIndexCalleeUnhandled, "Number of index callee which are unhandled.");
-STATISTIC(NumIndexCalleeMultipleWeak, "Number of index callee non-unique weak.");
-STATISTIC(NumIndexCalleeMultipleExternal, "Number of index callee non-unique external.");
 
 
 namespace {
@@ -712,68 +709,6 @@ StackSafetyDataFlowAnalysis<CalleeTy>::run() {
   return Functions;
 }
 
-// \p IsPrevailing says which copy prevails if there is more than one with weak,
-// linkonce or ODR linkage. It may be null if it is not available, which is the
-// case in the ThinLTO backend. The prevailing definitions have already been
-// resolved in the index then (see thinLTOResolvePrevailingInIndex).
-FunctionSummary *findCalleeFunctionSummary(
-    ValueInfo VI, StringRef ModuleId,
-    function_ref<bool(GlobalValue::GUID, const GlobalValueSummary *)>
-        IsPrevailing) {
-  if (!VI)
-    return nullptr;
-  auto SummaryList = VI.getSummaryList();
-  GlobalValueSummary* S = nullptr;
-  for (const auto& GVS : SummaryList) {
-    if (!GVS->isLive())
-      continue;
-    if (const AliasSummary *AS = dyn_cast<AliasSummary>(GVS.get()))
-      if (!AS->hasAliasee())
-        continue;
-    if (!isa<FunctionSummary>(GVS->getBaseObject()))
-      continue;
-    if (GlobalValue::isLocalLinkage(GVS->linkage())) {
-      if (GVS->modulePath() == ModuleId) {
-        S = GVS.get();
-        break;
-      }
-    } else if (GlobalValue::isExternalLinkage(GVS->linkage())) {
-      if (S) {
-        ++NumIndexCalleeMultipleExternal;
-        return nullptr;
-      }
-      S = GVS.get();
-    } else if (GlobalValue::isWeakLinkage(GVS->linkage()) ||
-               GlobalValue::isLinkOnceLinkage(GVS->linkage())) {
-      // One of the copies is chosen when linking.
-      if (IsPrevailing && !IsPrevailing(VI.getGUID(), GVS.get()))
-        continue;
-      if (S) {
-        ++NumIndexCalleeMultipleWeak;
-        return nullptr;
-      }
-      S = GVS.get();
-    } else if (GlobalValue::isAvailableExternallyLinkage(GVS->linkage())) {
-      // Not the definition that is used.
-    } else {
-      ++NumIndexCalleeUnhandled;
-    }
-  };
-  while (S) {
-    if (!S->isLive())
-      return nullptr;
-    if (FunctionSummary *FS = dyn_cast<FunctionSummary>(S))
-      return FS;
-    AliasSummary *AS = dyn_cast<AliasSummary>(S);
-    if (!AS || !AS->hasAliasee())
-      return nullptr;
-    S = AS->getBaseObject();
-    if (S == AS)
-      return nullptr;
-  }
-  return nullptr;
-}
-
 const Function *findCalleeInModule(const GlobalValue *GV) {
   while (GV) {
     // The parameter access ranges of the callee are only valid if we have the
@@ -818,10 +753,13 @@ void resolveAllCalls(UseInfo<GlobalValue> &Use,
 
     if (!Index)
       return Use.updateRange(FullSet);
-    FunctionSummary *FS = findCalleeFunctionSummary(
-        Index->getValueInfo(C.first.Callee->getGUID()),
-        C.first.Callee->getParent()->getModuleIdentifier(),
-        /*IsPrevailing=*/nullptr);
+    FunctionSummary *FS =
+        // IsPrevailing is not available here, but
+        // thinLTOResolvePrevailingInIndex should have already made
+        // non-prevailing weak definitions available_externally
+        Index->findPrevailingFunctionSummary(
+            C.first.Callee->getGUID(), /*IsPrevailing=*/nullptr,
+            C.first.Callee->getParent()->getModuleIdentifier());
     ++NumModuleCalleeLookupTotal;
     if (!FS) {
       ++NumModuleCalleeLookupFailed;
@@ -1170,10 +1108,10 @@ void llvm::generateParamAccessSummary(
       FunctionSummary *FS = dyn_cast<FunctionSummary>(GV.get());
       if (!FS || FS->paramAccesses().empty())
         continue;
-      // Only the definition that is used when linking is analyzed.
+      // Only prevailing definitions need to be analyzed
       if (FS->isLive() &&
-          findCalleeFunctionSummary(Index.getValueInfo(GVS), FS->modulePath(),
-                                    IsPrevailing) == FS) {
+          Index.findPrevailingFunctionSummary(
+              Index.getValueInfo(GVS), IsPrevailing, FS->modulePath()) == FS) {
         FunctionInfo<FunctionSummary> FI;
         for (const auto &PS : FS->paramAccesses()) {
           auto &US =
@@ -1183,8 +1121,8 @@ void llvm::generateParamAccessSummary(
           US.Range = PS.Use;
           for (const auto &Call : PS.Calls) {
             assert(!Call.Offsets.isFullSet());
-            FunctionSummary *S = findCalleeFunctionSummary(
-                Call.Callee, FS->modulePath(), IsPrevailing);
+            FunctionSummary *S = Index.findPrevailingFunctionSummary(
+                Call.Callee, IsPrevailing, FS->modulePath());
             ++NumCombinedCalleeLookupTotal;
             if (!S) {
               ++NumCombinedCalleeLookupFailed;

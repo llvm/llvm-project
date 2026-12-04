@@ -761,3 +761,74 @@ void ModuleSummaryIndex::exportToDot(
 
   OS << "}";
 }
+
+FunctionSummary *ModuleSummaryIndex::findPrevailingFunctionSummary(
+    ValueInfo VI,
+    function_ref<bool(GlobalValue::GUID, const GlobalValueSummary *)>
+        IsPrevailing,
+    StringRef CallerModule) const {
+  if (!VI)
+    return nullptr;
+
+  FunctionSummary *Local = nullptr;
+  FunctionSummary *Prevailing = nullptr;
+
+  for (const auto &GVS : VI.getSummaryList()) {
+    if (!GVS->isLive())
+      continue;
+
+    // An alias without a known aliasee is skipped.
+    if (const auto *AS = dyn_cast<AliasSummary>(GVS.get()))
+      if (!AS->hasAliasee())
+        continue;
+    FunctionSummary *FS = dyn_cast<FunctionSummary>(GVS->getBaseObject());
+    if (!FS || !FS->isLive())
+      return nullptr;
+
+    // Whether this is a definition that may be the one used when linking.
+    GlobalValue::LinkageTypes Linkage = GVS->linkage();
+    bool Candidate;
+    if (GlobalValue::isLocalLinkage(Linkage)) {
+      // Not visible to the caller, if it is another module's.
+      if (!CallerModule.empty() && GVS->modulePath() != CallerModule)
+        continue;
+      if (Local)
+        return nullptr;
+      Local = FS;
+      continue;
+    } else if (GlobalValue::isExternalLinkage(Linkage)) {
+      // Only one strong definition of a symbol can be linked, so this is the
+      // prevailing one, unless it is a local function that has been promoted,
+      // which the linker does not know about.
+      assert((!IsPrevailing || IsPrevailing(VI.getGUID(), GVS.get()) ||
+              GVS->wasPromoted()) &&
+             "External definition that does not prevail");
+      Candidate = true;
+    } else if (GlobalValue::isWeakAnyLinkage(Linkage) ||
+               GlobalValue::isWeakODRLinkage(Linkage) ||
+               GlobalValue::isLinkOnceAnyLinkage(Linkage) ||
+               GlobalValue::isLinkOnceODRLinkage(Linkage)) {
+      Candidate = !IsPrevailing || IsPrevailing(VI.getGUID(), GVS.get());
+    } else {
+      // available_externally is not the definition that is used.
+      continue;
+    }
+    if (!Candidate)
+      continue;
+    // Without IsPrevailing there is no telling which of several is used.
+    if (Prevailing)
+      return nullptr;
+    Prevailing = FS;
+    // There is only one prevailing definition.
+    if (IsPrevailing)
+      break;
+  }
+
+  // A local function has a different GUID than an external one, so they are
+  // not expected to be found together, unless a promoted local function, which
+  // is external now, has the GUID of one from a file with the same name. For a
+  // caller in a module with a local function it is the one that it refers to.
+  assert((!Local || !Prevailing || !CallerModule.empty()) &&
+         "Local and external definitions of the same function");
+  return Local ? Local : Prevailing;
+}
