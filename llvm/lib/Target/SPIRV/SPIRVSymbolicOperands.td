@@ -228,7 +228,7 @@ def EnvOpenCL : Environment<0>;
 def EnvVulkan : Environment<1>;
 
 //===----------------------------------------------------------------------===//
-// Multiclass used to define Extesions enum values and at the same time
+// Multiclass used to define Extension enum values and at the same time
 // SymbolicOperand entries.
 //===----------------------------------------------------------------------===//
 
@@ -388,7 +388,7 @@ defm SPV_INTEL_tensor_float32_conversion : ExtensionOperand<125, [EnvOpenCL]>;
 defm SPV_KHR_bfloat16 : ExtensionOperand<126, [EnvVulkan, EnvOpenCL]>;
 defm SPV_INTEL_predicated_io : ExtensionOperand<127, [EnvOpenCL]>;
 defm SPV_KHR_maximal_reconvergence : ExtensionOperand<128, [EnvVulkan]>;
-defm SPV_INTEL_bfloat16_arithmetic
+defm SPV_EXT_bfloat16_arithmetic
     : ExtensionOperand<129, [EnvVulkan, EnvOpenCL]>;
 defm SPV_INTEL_16bit_atomics : ExtensionOperand<130, [EnvVulkan, EnvOpenCL]>;
 defm SPV_ALTERA_arbitrary_precision_fixed_point : ExtensionOperand<131, [EnvOpenCL, EnvVulkan]>;
@@ -403,9 +403,22 @@ defm SPV_AMD_weak_linkage : ExtensionOperand<137, [EnvOpenCL]>;
 // Vulkan/Shader support requires emitting explicit layout decorations on the
 // Message Type, which is not yet implemented.
 defm SPV_KHR_abort : ExtensionOperand<138, [EnvOpenCL]>;
-defm SPV_KHR_poison_freeze : ExtensionOperand<139, [EnvVulkan, EnvOpenCL]>;
+// SPV_KHR_poison_freeze is limited to OpenCL until a Vulkan extension enables
+// it. The SPIR-V Environment appendix of the Vulkan specification does not list
+// it, so VUID-VkShaderModuleCreateInfo-pCode-08741 forbids declaring it.
+defm SPV_KHR_poison_freeze : ExtensionOperand<139, [EnvOpenCL]>;
 defm SPV_KHR_untyped_pointers : ExtensionOperand<140, [EnvOpenCL]>;
 defm SPV_EXT_long_vector : ExtensionOperand<141, [EnvOpenCL, EnvVulkan]>;
+defm SPV_KHR_relaxed_extended_instruction : ExtensionOperand<142, [EnvVulkan, EnvOpenCL]>;
+defm SPV_EXT_shader_subgroup_partitioned : ExtensionOperand<143, [EnvVulkan]>;
+defm SPV_KHR_quad_control : ExtensionOperand<144, [EnvVulkan]>;
+defm SPV_KHR_compute_shader_derivatives : ExtensionOperand<145, [EnvVulkan]>;
+// Legacy name for SPV_EXT_bfloat16_arithmetic. It is kept for consumers
+// that recognize only the INTEL name, until they transition to the EXT name.
+defm SPV_INTEL_bfloat16_arithmetic : ExtensionOperand<146, [EnvOpenCL]>;
+defm SPV_INTEL_device_barrier : ExtensionOperand<147, [EnvOpenCL]>;
+// TODO: add support for shader env as well
+defm SPV_INTEL_rounded_divide_sqrt : ExtensionOperand<148, [EnvOpenCL]>;
 
 //===----------------------------------------------------------------------===//
 // Multiclass used to define Capabilities enum values and at the same time
@@ -499,6 +512,8 @@ defm GroupNonUniformShuffle : CapabilityOperand<65, 0x10300, 0, [], [GroupNonUni
 defm GroupNonUniformShuffleRelative : CapabilityOperand<66, 0x10300, 0, [], [GroupNonUniform]>;
 defm GroupNonUniformClustered : CapabilityOperand<67, 0x10300, 0, [], [GroupNonUniform]>;
 defm GroupNonUniformQuad : CapabilityOperand<68, 0x10300, 0, [], [GroupNonUniform]>;
+defm ShaderLayer : CapabilityOperand<69, 0x10500, 0, [], []>;
+defm FragmentShadingRateKHR : CapabilityOperand<4422, 0, 0, [SPV_KHR_fragment_shading_rate], [Shader]>;
 defm SubgroupBallotKHR : CapabilityOperand<4423, 0, 0, [SPV_KHR_shader_ballot], []>;
 defm DrawParameters : CapabilityOperand<4427, 0x10300, 0, [SPV_KHR_shader_draw_parameters], [Shader]>;
 defm SubgroupVoteKHR : CapabilityOperand<4431, 0, 0, [SPV_KHR_subgroup_vote], []>;
@@ -523,18 +538,18 @@ defm RoundingModeRTZ : CapabilityOperand<4468, 0x10400, 0, [SPV_KHR_float_contro
 defm Float16ImageAMD : CapabilityOperand<5008, 0, 0, [], [Shader]>;
 defm ImageGatherBiasLodAMD : CapabilityOperand<5009, 0, 0, [], [Shader]>;
 defm FragmentMaskAMD : CapabilityOperand<5010, 0, 0, [], [Shader]>;
-defm StencilExportEXT : CapabilityOperand<5013, 0, 0, [], [Shader]>;
+defm StencilExportEXT : CapabilityOperand<5013, 0, 0, [SPV_EXT_shader_stencil_export], [Shader]>;
 defm ImageReadWriteLodAMD : CapabilityOperand<5015, 0, 0, [], [Shader]>;
 defm Int64ImageEXT : CapabilityOperand<5016, 0, 0, [SPV_EXT_shader_image_int64], [Int64]>;
 defm ShaderClockKHR : CapabilityOperand<5055, 0, 0, [SPV_KHR_shader_clock], []>;
 defm BFloat16TypeKHR : CapabilityOperand<5116, 0, 0, [SPV_KHR_bfloat16], []>;
 defm SampleMaskOverrideCoverageNV : CapabilityOperand<5249, 0, 0, [], [SampleRateShading]>;
 defm GeometryShaderPassthroughNV : CapabilityOperand<5251, 0, 0, [], [Geometry]>;
-defm ShaderViewportIndexLayerEXT : CapabilityOperand<5254, 0, 0, [], [MultiViewport]>;
+defm ShaderViewportIndexLayerEXT : CapabilityOperand<5254, 0, 0, [SPV_EXT_shader_viewport_index_layer], [MultiViewport]>;
 defm ShaderViewportMaskNV : CapabilityOperand<5255, 0, 0, [], [ShaderViewportIndexLayerEXT]>;
 defm ShaderStereoViewNV : CapabilityOperand<5259, 0, 0, [], [ShaderViewportMaskNV]>;
 defm PerViewAttributesNV : CapabilityOperand<5260, 0, 0, [], [MultiView]>;
-defm FragmentFullyCoveredEXT : CapabilityOperand<5265, 0, 0, [], [Shader]>;
+defm FragmentFullyCoveredEXT : CapabilityOperand<5265, 0, 0, [SPV_EXT_fragment_fully_covered], [Shader]>;
 defm MeshShadingNV : CapabilityOperand<5266, 0, 0, [], [Shader]>;
 defm ShaderNonUniformEXT : CapabilityOperand<5301, 0, 0, [], [Shader]>;
 defm RuntimeDescriptorArrayEXT : CapabilityOperand<5302, 0, 0, [], [Shader]>;
@@ -556,14 +571,24 @@ defm SubgroupImageMediaBlockIOINTEL : CapabilityOperand<5579, 0, 0, [SPV_INTEL_m
 defm SubgroupAvcMotionEstimationINTEL : CapabilityOperand<5696, 0, 0, [], []>;
 defm SubgroupAvcMotionEstimationIntraINTEL : CapabilityOperand<5697, 0, 0, [], []>;
 defm SubgroupAvcMotionEstimationChromaINTEL : CapabilityOperand<5698, 0, 0, [], []>;
-defm GroupNonUniformPartitionedNV : CapabilityOperand<5297, 0, 0, [], []>;
+defm GroupNonUniformPartitionedNV :
+    CapabilityOperand<5297, 0, 0, [SPV_NV_shader_subgroup_partitioned],
+                      [GroupNonUniform]>;
 defm VulkanMemoryModelKHR : CapabilityOperand<5345, 0, 0, [], []>;
 defm VulkanMemoryModelDeviceScopeKHR : CapabilityOperand<5346, 0, 0, [], []>;
 defm ImageFootprintNV : CapabilityOperand<5282, 0, 0, [], []>;
-defm FragmentBarycentricNV : CapabilityOperand<5284, 0, 0, [], []>;
-defm ComputeDerivativeGroupQuadsNV : CapabilityOperand<5288, 0, 0, [], []>;
+defm FragmentBarycentricKHR : CapabilityOperand<5284, 0, 0, [SPV_KHR_fragment_shader_barycentric], [Shader]>;
+defm ComputeDerivativeGroupQuadsKHR
+    : CapabilityOperand<5288, 0, 0, [SPV_KHR_compute_shader_derivatives],
+                        [Shader]>;
+def ComputeDerivativeGroupQuadsNV
+    : Capability<"ComputeDerivativeGroupQuadsNV", 5288>;
 defm DemoteToHelperInvocation : CapabilityOperand<5379, 0x10600, 0, [SPV_EXT_demote_to_helper_invocation], []>;
-defm ComputeDerivativeGroupLinearNV : CapabilityOperand<5350, 0, 0, [], []>;
+defm ComputeDerivativeGroupLinearKHR
+    : CapabilityOperand<5350, 0, 0, [SPV_KHR_compute_shader_derivatives],
+                        [Shader]>;
+def ComputeDerivativeGroupLinearNV
+    : Capability<"ComputeDerivativeGroupLinearNV", 5350>;
 defm FragmentDensityEXT : CapabilityOperand<5291, 0, 0, [], [Shader]>;
 defm PhysicalStorageBufferAddressesEXT : CapabilityOperand<5347, 0, 0, [], [Shader]>;
 defm CooperativeMatrixNV : CapabilityOperand<5357, 0, 0, [], [Shader]>;
@@ -571,6 +596,8 @@ defm ArbitraryPrecisionIntegersALTERA : CapabilityOperand<5844, 0, 0, [SPV_ALTER
 defm OptNoneINTEL : CapabilityOperand<6094, 0, 0, [SPV_INTEL_optnone], []>;
 defm OptNoneEXT : CapabilityOperand<6094, 0, 0, [SPV_EXT_optnone], []>;
 defm BitInstructions : CapabilityOperand<6025, 0, 0, [SPV_KHR_bit_instructions], []>;
+defm QuadControlKHR
+    : CapabilityOperand<5087, 0, 0, [SPV_KHR_quad_control], []>;
 defm ExpectAssumeKHR : CapabilityOperand<5629, 0, 0, [SPV_KHR_expect_assume], []>;
 defm FunctionPointersINTEL : CapabilityOperand<5603, 0, 0, [SPV_INTEL_function_pointers], []>;
 defm IndirectReferencesINTEL : CapabilityOperand<5604, 0, 0, [SPV_INTEL_function_pointers], []>;
@@ -598,8 +625,10 @@ defm AtomicBFloat16LoadStoreINTEL : CapabilityOperand<6262, 0, 0, [SPV_INTEL_16b
 defm VariableLengthArrayINTEL : CapabilityOperand<5817, 0, 0, [SPV_INTEL_variable_length_array], []>;
 defm GroupUniformArithmeticKHR : CapabilityOperand<6400, 0, 0, [SPV_KHR_uniform_group_instructions], []>;
 defm USMStorageClassesINTEL : CapabilityOperand<5935, 0, 0, [SPV_INTEL_usm_storage_classes], [Kernel]>;
+defm BFloat16ArithmeticEXT : CapabilityOperand<6226, 0, 0, [SPV_EXT_bfloat16_arithmetic], []>;
 defm BFloat16ArithmeticINTEL : CapabilityOperand<6226, 0, 0, [SPV_INTEL_bfloat16_arithmetic], []>;
 defm BFloat16ConversionINTEL : CapabilityOperand<6115, 0, 0, [SPV_INTEL_bfloat16_conversion], []>;
+defm DeviceBarrierINTEL : CapabilityOperand<6185, 0, 0, [SPV_INTEL_device_barrier], []>;
 defm GlobalVariableHostAccessINTEL : CapabilityOperand<6187, 0, 0, [SPV_INTEL_global_variable_host_access], []>;
 defm HostAccessINTEL : CapabilityOperand<6188, 0, 0, [SPV_INTEL_global_variable_host_access], []>;
 defm GlobalVariableFPGADecorationsINTEL : CapabilityOperand<6189, 0, 0, [SPV_INTEL_global_variable_fpga_decorations], []>;
@@ -636,6 +665,7 @@ defm Int4TypeINTEL : CapabilityOperand<5112, 0, 0, [SPV_INTEL_int4], []>;
 defm Int4CooperativeMatrixINTEL : CapabilityOperand<5114, 0, 0, [SPV_INTEL_int4], [Int4TypeINTEL, CooperativeMatrixKHR]>;
 defm TensorFloat32RoundingINTEL : CapabilityOperand<6425, 0, 0, [SPV_INTEL_tensor_float32_conversion], []>;
 defm MaskedGatherScatterINTEL : CapabilityOperand<6427, 0, 0, [SPV_INTEL_masked_gather_scatter], []>;
+defm RoundedDivideSqrtINTEL : CapabilityOperand<6265, 0, 0, [SPV_INTEL_rounded_divide_sqrt], []>;
 defm BFloat16DotProductKHR : CapabilityOperand<5117, 0, 0, [SPV_KHR_bfloat16], [BFloat16TypeKHR]>;
 defm BFloat16CooperativeMatrixKHR : CapabilityOperand<5118, 0, 0, [SPV_KHR_bfloat16], [BFloat16TypeKHR, CooperativeMatrixKHR]>;
 defm WeakLinkageAMD : CapabilityOperand<5181, 0, 0, [SPV_AMD_weak_linkage], [Linkage]>;
@@ -645,6 +675,7 @@ defm ArbitraryPrecisionFloatingPointALTERA : CapabilityOperand<5845, 0, 0,[SPV_A
 defm UnstructuredLoopControlsINTEL : CapabilityOperand<5886, 0, 0, [SPV_INTEL_unstructured_loop_controls], []>;
 defm PoisonFreezeKHR : CapabilityOperand<5156, 0, 0, [SPV_KHR_poison_freeze], []>;
 defm UntypedPointersKHR : CapabilityOperand<4473, 0, 0, [SPV_KHR_untyped_pointers], []>;
+defm UntypedVariableLengthArrayINTEL : CapabilityOperand<6243, 0, 0, [SPV_INTEL_variable_length_array], [VariableLengthArrayINTEL, UntypedPointersKHR]>;
 defm LongVectorEXT : CapabilityOperand<5425, 0, 0, [SPV_EXT_long_vector], []>;
 
 //===----------------------------------------------------------------------===//
@@ -841,9 +872,15 @@ defm SignedZeroInfNanPreserve : ExecutionModeOperand<4461, [SignedZeroInfNanPres
 defm RoundingModeRTE : ExecutionModeOperand<4462, [RoundingModeRTE]>;
 defm RoundingModeRTZ : ExecutionModeOperand<4463, [RoundingModeRTZ]>;
 defm StencilRefReplacingEXT : ExecutionModeOperand<5027, [StencilExportEXT]>;
+defm QuadDerivativesKHR : ExecutionModeOperand<5088, [QuadControlKHR]>;
+defm RequireFullQuadsKHR : ExecutionModeOperand<5089, [QuadControlKHR]>;
 defm OutputLinesNV : ExecutionModeOperand<5269, [MeshShadingNV]>;
-defm DerivativeGroupQuadsNV : ExecutionModeOperand<5289, [ComputeDerivativeGroupQuadsNV]>;
-defm DerivativeGroupLinearNV : ExecutionModeOperand<5290, [ComputeDerivativeGroupLinearNV]>;
+defm DerivativeGroupQuadsKHR
+    : ExecutionModeOperand<5289, [ComputeDerivativeGroupQuadsKHR]>;
+def DerivativeGroupQuadsNV : ExecutionMode<"DerivativeGroupQuadsNV", 5289>;
+defm DerivativeGroupLinearKHR
+    : ExecutionModeOperand<5290, [ComputeDerivativeGroupLinearKHR]>;
+def DerivativeGroupLinearNV : ExecutionMode<"DerivativeGroupLinearNV", 5290>;
 defm OutputTrianglesNV : ExecutionModeOperand<5298, [MeshShadingNV]>;
 defm RoundingModeRTPINTEL : ExecutionModeOperand<5620, [RoundToInfinityINTEL]>;
 defm RoundingModeRTNINTEL : ExecutionModeOperand<5621, [RoundToInfinityINTEL]>;
@@ -879,10 +916,11 @@ class StorageClass<string name, bits<32> value> {
   bits<32> Value = value;
 }
 
-multiclass StorageClassOperand<bits<32> value, list<Extension> reqExtensions, list<Capability> reqCapabilities> {
+multiclass StorageClassOperand<bits<32> value, list<Extension> reqExtensions, list<Capability> reqCapabilities, bits<32> minVersion = 0> {
   def : StorageClass<NAME, value>;
-  defm : SymbolicOperandWithRequirements<StorageClassOperand, value, NAME, 0, 0,
-                                         reqExtensions, reqCapabilities, []>;
+  defm : SymbolicOperandWithRequirements<StorageClassOperand, value, NAME,
+                                         minVersion, 0, reqExtensions,
+                                         reqCapabilities, []>;
 }
 
 defm UniformConstant : StorageClassOperand<0, [], []>;
@@ -897,7 +935,7 @@ defm Generic : StorageClassOperand<8, [], [GenericPointer]>;
 defm PushConstant : StorageClassOperand<9, [], [Shader]>;
 defm AtomicCounter : StorageClassOperand<10, [], [AtomicStorage]>;
 defm Image : StorageClassOperand<11, [], []>;
-defm StorageBuffer : StorageClassOperand<12, [], [Shader]>;
+defm StorageBuffer : StorageClassOperand<12, [SPV_KHR_storage_buffer_storage_class], [Shader], 0x10300>;
 defm CallableDataNV : StorageClassOperand<5328, [], [RayTracingNV]>;
 defm IncomingCallableDataNV : StorageClassOperand<5329, [], [RayTracingNV]>;
 defm RayPayloadNV : StorageClassOperand<5338, [], [RayTracingNV]>;
@@ -1294,7 +1332,7 @@ class AccessQualifier<string name, bits<32> value> {
 }
 
 multiclass AccessQualifierOperand<bits<32> value, list<Capability> reqCapabilities> {
-  def NAME : AccessQualifier<NAME, value>;
+  def : AccessQualifier<NAME, value>;
   defm : SymbolicOperandWithRequirements<AccessQualifierOperand, value, NAME, 0,
                                          0, [], reqCapabilities, []>;
 }
@@ -1365,7 +1403,7 @@ multiclass DecorationOperand<bits<32> value, bits<32> minVersion, bits<32> maxVe
 defm RelaxedPrecision : DecorationOperand<0, 0, 0, [], [Shader]>;
 defm SpecId : DecorationOperand<1, 0, 0, [], [Shader, Kernel]>;
 defm Block : DecorationOperand<2, 0, 0, [], [Shader]>;
-defm BufferBlock : DecorationOperand<3, 0, 0, [], [Shader]>;
+defm BufferBlock : DecorationOperand<3, 0, 0x10300, [], [Shader]>;
 defm RowMajor : DecorationOperand<4, 0, 0, [], [Matrix]>;
 defm ColMajor : DecorationOperand<5, 0, 0, [], [Matrix]>;
 defm ArrayStride : DecorationOperand<6, 0, 0, [], [Shader]>;
@@ -1388,7 +1426,7 @@ defm Coherent : DecorationOperand<23, 0, 0, [], []>;
 defm NonWritable : DecorationOperand<24, 0, 0, [], []>;
 defm NonReadable : DecorationOperand<25, 0, 0, [], []>;
 defm Uniform : DecorationOperand<26, 0, 0, [], [Shader]>;
-defm UniformId : DecorationOperand<27, 0, 0, [], [Shader]>;
+defm UniformId : DecorationOperand<27, 0x10400, 0, [], [Shader]>;
 defm SaturatedConversion : DecorationOperand<28, 0, 0, [], [Kernel]>;
 defm Stream : DecorationOperand<29, 0, 0, [], [GeometryStreams]>;
 defm Location : DecorationOperand<30, 0, 0, [], [Shader]>;
@@ -1406,9 +1444,9 @@ defm LinkageAttributes : DecorationOperand<41, 0, 0, [], [Linkage]>;
 defm NoContraction : DecorationOperand<42, 0, 0, [], [Shader]>;
 defm InputAttachmentIndex : DecorationOperand<43, 0, 0, [], [InputAttachment]>;
 defm Alignment : DecorationOperand<44, 0, 0, [], [Kernel]>;
-defm MaxByteOffset : DecorationOperand<45, 0, 0, [], [Addresses]>;
-defm AlignmentId : DecorationOperand<46, 0, 0, [], [Kernel]>;
-defm MaxByteOffsetId : DecorationOperand<47, 0, 0, [], [Addresses]>;
+defm MaxByteOffset : DecorationOperand<45, 0x10100, 0, [], [Addresses]>;
+defm AlignmentId : DecorationOperand<46, 0x10200, 0, [], [Kernel]>;
+defm MaxByteOffsetId : DecorationOperand<47, 0x10200, 0, [], [Addresses]>;
 defm NoSignedWrap : DecorationOperand<4469, 0x10400, 0, [SPV_KHR_no_integer_wrap_decoration], []>;
 defm NoUnsignedWrap : DecorationOperand<4470, 0x10400, 0, [SPV_KHR_no_integer_wrap_decoration], []>;
 defm ExplicitInterpAMD : DecorationOperand<4999, 0, 0, [], []>;
@@ -1418,7 +1456,7 @@ defm ViewportRelativeNV : DecorationOperand<5252, 0, 0, [], [ShaderViewportMaskN
 defm SecondaryViewportRelativeNV : DecorationOperand<5256, 0, 0, [], [ShaderStereoViewNV]>;
 defm PerPrimitiveNV : DecorationOperand<5271, 0, 0, [], [MeshShadingNV]>;
 defm PerViewNV : DecorationOperand<5272, 0, 0, [], [MeshShadingNV]>;
-defm PerVertexNV : DecorationOperand<5273, 0, 0, [], [FragmentBarycentricNV]>;
+defm PerVertexNV : DecorationOperand<5273, 0, 0, [], [FragmentBarycentricKHR]>;
 defm NonUniformEXT : DecorationOperand<5300, 0, 0, [], [ShaderNonUniformEXT]>;
 defm CountBuffer : DecorationOperand<5634, 0, 0, [], []>;
 defm UserSemantic : DecorationOperand<5635, 0, 0, [], []>;
@@ -1439,6 +1477,8 @@ defm FunctionFloatingPointModeINTEL : DecorationOperand<6080, 0, 0, [], [Functio
 defm AliasScopeINTEL : DecorationOperand<5914, 0, 0, [], [MemoryAccessAliasingINTEL]>;
 defm NoAliasINTEL : DecorationOperand<5915, 0, 0, [], [MemoryAccessAliasingINTEL]>;
 defm FPMaxErrorDecorationINTEL : DecorationOperand<6170, 0, 0, [], [FPMaxErrorINTEL]>;
+// Internal-only sentinel; intercepted by SPIRVModuleAnalysis, never emitted.
+defm AuxDataInstructionMetadata : DecorationOperand<0xFFFF, 0, 0, [], []>;
 
 //===----------------------------------------------------------------------===//
 // Multiclass used to define BuiltIn enum values and at the same time
@@ -1514,6 +1554,8 @@ defm SubgroupLtMask : BuiltInOperand<4420, 0, 0, [], [SubgroupBallotKHR, GroupNo
 defm BaseVertex : BuiltInOperand<4424, 0, 0, [], [DrawParameters]>;
 defm BaseInstance : BuiltInOperand<4425, 0, 0, [], [DrawParameters]>;
 defm DrawIndex : BuiltInOperand<4426, 0, 0, [], [DrawParameters, MeshShadingNV]>;
+defm PrimitiveShadingRateKHR : BuiltInOperand<4432, 0, 0, [], [FragmentShadingRateKHR]>;
+defm ShadingRateKHR : BuiltInOperand<4444, 0, 0, [], [FragmentShadingRateKHR]>;
 defm DeviceIndex : BuiltInOperand<4438, 0, 0, [], [DeviceGroup]>;
 defm ViewIndex : BuiltInOperand<4440, 0, 0, [], [MultiView]>;
 defm BaryCoordNoPerspAMD : BuiltInOperand<4492, 0, 0, [], []>;
@@ -1538,8 +1580,12 @@ defm CullDistancePerViewNV : BuiltInOperand<5278, 0, 0, [], [MeshShadingNV]>;
 defm LayerPerViewNV : BuiltInOperand<5279, 0, 0, [], [MeshShadingNV]>;
 defm MeshViewCountNV : BuiltInOperand<5280, 0, 0, [], [MeshShadingNV]>;
 defm MeshViewIndices : BuiltInOperand<5281, 0, 0, [], [MeshShadingNV]>;
-defm BaryCoordNV : BuiltInOperand<5286, 0, 0, [], [FragmentBarycentricNV]>;
-defm BaryCoordNoPerspNV : BuiltInOperand<5287, 0, 0, [], [FragmentBarycentricNV]>;
+defm BaryCoordKHR : BuiltInOperand<5286, 0, 0, [SPV_KHR_fragment_shader_barycentric], [FragmentBarycentricKHR]>;
+defm BaryCoordNoPerspKHR : BuiltInOperand<5287, 0, 0, [SPV_KHR_fragment_shader_barycentric], [FragmentBarycentricKHR]>;
+// NV aliases keep their names recognized. Requirements are looked up by value,
+// so they come from the KHR records above.
+defm BaryCoordNV : BuiltInOperand<5286, 0, 0, [], []>;
+defm BaryCoordNoPerspNV : BuiltInOperand<5287, 0, 0, [], []>;
 defm FragSizeEXT : BuiltInOperand<5292, 0, 0, [], [FragmentDensityEXT]>;
 defm FragInvocationCountEXT : BuiltInOperand<5293, 0, 0, [], [FragmentDensityEXT]>;
 defm LaunchIdNV : BuiltInOperand<5319, 0, 0, [], [RayTracingNV]>;
@@ -1556,6 +1602,10 @@ defm WorldToObjectNV : BuiltInOperand<5331, 0, 0, [], [RayTracingNV]>;
 defm HitTNV : BuiltInOperand<5332, 0, 0, [], [RayTracingNV]>;
 defm HitKindNV : BuiltInOperand<5333, 0, 0, [], [RayTracingNV]>;
 defm IncomingRayFlagsNV : BuiltInOperand<5351, 0, 0, [], [RayTracingNV]>;
+defm DeviceBarrierExecutionValidINTEL : BuiltInOperand<6186, 0, 0, [SPV_INTEL_device_barrier], [DeviceBarrierINTEL]>;
+// Old name, kept so __spirv_BuiltInDeviceBarrierValidINTEL is still recognized.
+// Requirements are looked up by value, so they come from the record above.
+defm DeviceBarrierValidINTEL : BuiltInOperand<6186, 0, 0, [], []>;
 
 //===----------------------------------------------------------------------===//
 // Multiclass used to define SelectionControl enum values and at the same time
@@ -1938,7 +1988,6 @@ defm MatrixBSignedComponentsKHR : CooperativeMatrixOperandsOperand<0x2, [SPV_KHR
 defm MatrixCSignedComponentsKHR : CooperativeMatrixOperandsOperand<0x4, [SPV_KHR_cooperative_matrix], [CooperativeMatrixKHR]>;
 defm MatrixResultSignedComponentsKHR : CooperativeMatrixOperandsOperand<0x8, [SPV_KHR_cooperative_matrix], [CooperativeMatrixKHR]>;
 defm SaturatingAccumulationKHR : CooperativeMatrixOperandsOperand<0x10, [SPV_KHR_cooperative_matrix], [CooperativeMatrixKHR]>;
-defm MatrixAAndBTF32ComponentsINTEL : CooperativeMatrixOperandsOperand<0x20, [SPV_INTEL_joint_matrix], [CooperativeMatrixTF32ComponentTypeINTEL]>;
 defm MatrixAAndBBFloat16ComponentsINTEL : CooperativeMatrixOperandsOperand<0x40, [SPV_INTEL_joint_matrix], [CooperativeMatrixBFloat16ComponentTypeINTEL]>;
 defm MatrixCBFloat16ComponentsINTEL : CooperativeMatrixOperandsOperand<0x80, [SPV_INTEL_joint_matrix], [CooperativeMatrixBFloat16ComponentTypeINTEL]>;
 defm MatrixResultBFloat16ComponentsINTEL : CooperativeMatrixOperandsOperand<0x100, [SPV_INTEL_joint_matrix], [CooperativeMatrixBFloat16ComponentTypeINTEL]>;

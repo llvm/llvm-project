@@ -44,7 +44,11 @@ std::pair<Value *, Value *> llvm::buildCmpXchgValue(IRBuilderBase &Builder,
   LoadInst *Orig =
       Builder.CreateAlignedLoad(Val->getType(), Ptr, Alignment, IsVolatile);
   Value *Equal = Builder.CreateICmpEQ(Orig, Cmp);
-  Value *Res = Builder.CreateSelect(Equal, Val, Orig);
+  // We have no idea what the probability of the value in memory being equal to
+  // the comparison value is without additional VP metadata, so explicitly mark
+  // it unknown.
+  Value *Res =
+      Builder.CreateSelectWithUnknownProfile(Equal, Val, Orig, DEBUG_TYPE);
   Builder.CreateAlignedStore(Res, Ptr, Alignment, IsVolatile);
 
   return {Orig, Equal};
@@ -135,9 +139,10 @@ bool llvm::lowerAtomicRMWInst(AtomicRMWInst *RMWI) {
   Value *Ptr = RMWI->getPointerOperand();
   Value *Val = RMWI->getValOperand();
 
-  LoadInst *Orig = Builder.CreateLoad(Val->getType(), Ptr, RMWI->isVolatile());
+  LoadInst *Orig = Builder.CreateAlignedLoad(
+      Val->getType(), Ptr, RMWI->getAlign(), RMWI->isVolatile());
   Value *Res = buildAtomicRMWValue(RMWI->getOperation(), Builder, Orig, Val);
-  Builder.CreateStore(Res, Ptr)->setVolatile(RMWI->isVolatile());
+  Builder.CreateAlignedStore(Res, Ptr, RMWI->getAlign(), RMWI->isVolatile());
   RMWI->replaceAllUsesWith(Orig);
   RMWI->eraseFromParent();
   return true;

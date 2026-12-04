@@ -14,6 +14,48 @@ module {
 
 // -----
 
+// A real value read into a complex variable is the real part, with a zero
+// imaginary part.
+
+// CHECK-LABEL: llvm.func @convert_read_real_to_complex
+// CHECK: %[[R2C_RMW:.*]] = llvm.atomicrmw _or %{{.*}}, %{{.*}} monotonic : !llvm.ptr, i32
+// CHECK: %[[R2C_REAL:.*]] = llvm.bitcast %[[R2C_RMW]] : i32 to f32
+// CHECK: %[[R2C_VPTR:.*]] = llvm.getelementptr %{{.*}}[%{{.*}}] : (!llvm.ptr, i64) -> !llvm.ptr, !llvm.struct<(f32, f32)>
+// CHECK: %[[R2C_IMAG:.*]] = llvm.mlir.zero : f32
+// CHECK: %[[R2C_UNDEF:.*]] = llvm.mlir.undef : !llvm.struct<(f32, f32)>
+// CHECK: %[[R2C_WITH_REAL:.*]] = llvm.insertvalue %[[R2C_REAL]], %[[R2C_UNDEF]][0] : !llvm.struct<(f32, f32)>
+// CHECK: %[[R2C_VAL:.*]] = llvm.insertvalue %[[R2C_IMAG]], %[[R2C_WITH_REAL]][1] : !llvm.struct<(f32, f32)>
+// CHECK: llvm.store %[[R2C_VAL]], %[[R2C_VPTR]] : !llvm.struct<(f32, f32)>, !llvm.ptr
+
+module {
+  func.func @convert_read_real_to_complex(%v: memref<complex<f32>>, %x: memref<f32>) {
+    acc.atomic.read %v = %x : memref<complex<f32>>, memref<f32>, f32
+    return
+  }
+}
+
+// -----
+
+// A complex value read into a real variable is its real part.
+
+// CHECK-LABEL: llvm.func @convert_read_complex_to_real
+// CHECK: %[[C2R_XPTR:.*]] = llvm.getelementptr %{{.*}}[%{{.*}}] : (!llvm.ptr, i64) -> !llvm.ptr, !llvm.struct<(f32, f32)>
+// CHECK: %[[C2R_ZERO:.*]] = llvm.mlir.constant(0 : i64) : i64
+// CHECK: %[[C2R_RMW:.*]] = llvm.atomicrmw _or %[[C2R_XPTR]], %[[C2R_ZERO]] monotonic : !llvm.ptr, i64
+// CHECK: %[[C2R_VPTR:.*]] = llvm.getelementptr %{{.*}}[%{{.*}}] : (!llvm.ptr, i64) -> !llvm.ptr, f32
+// CHECK: %[[C2R_LOW:.*]] = llvm.trunc %[[C2R_RMW]] : i64 to i32
+// CHECK: %[[C2R_REAL:.*]] = llvm.bitcast %[[C2R_LOW]] : i32 to f32
+// CHECK-NEXT: llvm.store %[[C2R_REAL]], %[[C2R_VPTR]] : f32, !llvm.ptr
+
+module {
+  func.func @convert_read_complex_to_real(%v: memref<f32>, %x: memref<complex<f32>>) {
+    acc.atomic.read %v = %x : memref<f32>, memref<complex<f32>>, complex<f32>
+    return
+  }
+}
+
+// -----
+
 // CHECK-LABEL: llvm.func @convert_write
 // CHECK: llvm.atomicrmw xchg %{{.*}}, %{{.*}} monotonic : !llvm.ptr, i32
 
@@ -188,6 +230,116 @@ module {
 
 // -----
 
+// A complex value captured into a real variable is its real part.
+
+// CHECK-LABEL: llvm.func @convert_capture_rw_complex_to_real
+// CHECK-SAME: %[[RW_VAL:arg[0-9]+]]: !llvm.struct<(f32, f32)>)
+// CHECK: %[[RW_XPTR:.*]] = llvm.getelementptr %{{.*}}[%{{.*}}] : (!llvm.ptr, i64) -> !llvm.ptr, !llvm.struct<(f32, f32)>
+// CHECK: %[[RW_VPTR:.*]] = llvm.getelementptr %{{.*}}[%{{.*}}] : (!llvm.ptr, i64) -> !llvm.ptr, f32
+// CHECK: %[[RW_INIT:.*]] = llvm.load %[[RW_XPTR]] : !llvm.ptr -> i64
+// CHECK: llvm.br ^bb1(%[[RW_INIT]] : i64)
+// CHECK: ^bb1(%[[RW_LOADED:.*]]: i64):
+// CHECK: %[[RW_VAL_RE:.*]] = llvm.extractvalue %[[RW_VAL]][0] : !llvm.struct<(f32, f32)>
+// CHECK: %[[RW_VAL_IM:.*]] = llvm.extractvalue %[[RW_VAL]][1] : !llvm.struct<(f32, f32)>
+// CHECK: %[[RW_VAL_RE_INT:.*]] = llvm.bitcast %[[RW_VAL_RE]] : f32 to i32
+// CHECK: %[[RW_VAL_IM_INT:.*]] = llvm.bitcast %[[RW_VAL_IM]] : f32 to i32
+// CHECK: %[[RW_LOW:.*]] = llvm.zext %[[RW_VAL_RE_INT]] : i32 to i64
+// CHECK: %[[RW_HIGH:.*]] = llvm.zext %[[RW_VAL_IM_INT]] : i32 to i64
+// CHECK: %[[RW_SHIFT:.*]] = llvm.mlir.constant(32 : i64) : i64
+// CHECK: %[[RW_HIGH_SHIFTED:.*]] = llvm.shl %[[RW_HIGH]], %[[RW_SHIFT]] : i64
+// CHECK: %[[RW_NEW:.*]] = llvm.or %[[RW_HIGH_SHIFTED]], %[[RW_LOW]] : i64
+// CHECK: %[[RW_RES:.*]] = llvm.cmpxchg %[[RW_XPTR]], %[[RW_LOADED]], %[[RW_NEW]] acq_rel monotonic : !llvm.ptr, i64
+// CHECK: %[[RW_OLD:.*]] = llvm.extractvalue %[[RW_RES]][0] : !llvm.struct<(i64, i1)>
+// CHECK: %[[RW_OK:.*]] = llvm.extractvalue %[[RW_RES]][1] : !llvm.struct<(i64, i1)>
+// CHECK: llvm.cond_br %[[RW_OK]], ^bb2, ^bb1(%[[RW_OLD]] : i64)
+// CHECK: ^bb2:
+// CHECK: %[[RW_OLD_LOW:.*]] = llvm.trunc %[[RW_OLD]] : i64 to i32
+// CHECK: %[[RW_REAL:.*]] = llvm.bitcast %[[RW_OLD_LOW]] : i32 to f32
+// CHECK: llvm.store %[[RW_REAL]], %[[RW_VPTR]] : f32, !llvm.ptr
+
+module {
+  func.func @convert_capture_rw_complex_to_real(%v: memref<f32>, %x: memref<complex<f32>>, %val: complex<f32>) {
+    acc.atomic.capture {
+      acc.atomic.read %v = %x : memref<f32>, memref<complex<f32>>, complex<f32>
+      acc.atomic.write %x = %val : memref<complex<f32>>, complex<f32>
+    }
+    return
+  }
+}
+
+// -----
+
+// A real value captured into a complex variable is the real part, with a zero
+// imaginary part. The update precedes the read, so the new value is captured.
+
+// CHECK-LABEL: llvm.func @convert_capture_ur_real_to_complex
+// CHECK-SAME: %[[UR_VAL:arg[0-9]+]]: f32)
+// CHECK: %[[UR_XPTR:.*]] = llvm.getelementptr %{{.*}}[%{{.*}}] : (!llvm.ptr, i64) -> !llvm.ptr, f32
+// CHECK: %[[UR_INIT:.*]] = llvm.load %[[UR_XPTR]] : !llvm.ptr -> f32
+// CHECK: llvm.br ^bb1(%[[UR_INIT]] : f32)
+// CHECK: ^bb1(%[[UR_LOADED:.*]]: f32):
+// CHECK: %[[UR_NEW:.*]] = llvm.fmul %[[UR_LOADED]], %[[UR_VAL]] : f32
+// CHECK: %[[UR_VPTR:.*]] = llvm.getelementptr %{{.*}}[%{{.*}}] : (!llvm.ptr, i64) -> !llvm.ptr, !llvm.struct<(f32, f32)>
+// CHECK: %[[UR_NEW_INT:.*]] = llvm.bitcast %[[UR_NEW]] : f32 to i32
+// CHECK: %[[UR_LOADED_INT:.*]] = llvm.bitcast %[[UR_LOADED]] : f32 to i32
+// CHECK: %[[UR_RES:.*]] = llvm.cmpxchg %[[UR_XPTR]], %[[UR_LOADED_INT]], %[[UR_NEW_INT]] acq_rel monotonic : !llvm.ptr, i32
+// CHECK: %[[UR_OLD_INT:.*]] = llvm.extractvalue %[[UR_RES]][0] : !llvm.struct<(i32, i1)>
+// CHECK: %[[UR_OK:.*]] = llvm.extractvalue %[[UR_RES]][1] : !llvm.struct<(i32, i1)>
+// CHECK: %[[UR_OLD:.*]] = llvm.bitcast %[[UR_OLD_INT]] : i32 to f32
+// CHECK: llvm.cond_br %[[UR_OK]], ^bb2, ^bb1(%[[UR_OLD]] : f32)
+// CHECK: ^bb2:
+// CHECK: %[[UR_IMAG:.*]] = llvm.mlir.zero : f32
+// CHECK: %[[UR_UNDEF:.*]] = llvm.mlir.undef : !llvm.struct<(f32, f32)>
+// CHECK: %[[UR_WITH_REAL:.*]] = llvm.insertvalue %[[UR_NEW]], %[[UR_UNDEF]][0] : !llvm.struct<(f32, f32)>
+// CHECK: %[[UR_STORED:.*]] = llvm.insertvalue %[[UR_IMAG]], %[[UR_WITH_REAL]][1] : !llvm.struct<(f32, f32)>
+// CHECK: llvm.store %[[UR_STORED]], %[[UR_VPTR]] : !llvm.struct<(f32, f32)>, !llvm.ptr
+
+module {
+  func.func @convert_capture_ur_real_to_complex(%v: memref<complex<f32>>, %x: memref<f32>, %val: f32) {
+    acc.atomic.capture {
+      acc.atomic.update %x : memref<f32> {
+      ^bb0(%arg: f32):
+        %0 = arith.mulf %arg, %val : f32
+        acc.yield %0 : f32
+      }
+      acc.atomic.read %v = %x : memref<complex<f32>>, memref<f32>, f32
+    }
+    return
+  }
+}
+
+// -----
+
+// `x = x + val` is lowered to a single atomicrmw instead of a cmpxchg loop.
+// The captured value is converted the same way.
+
+// CHECK-LABEL: llvm.func @convert_capture_ru_atomicrmw_real_to_complex
+// CHECK-SAME: %[[RMW_VAL:arg[0-9]+]]: f32)
+// CHECK: %[[RMW_XPTR:.*]] = llvm.getelementptr %{{.*}}[%{{.*}}] : (!llvm.ptr, i64) -> !llvm.ptr, f32
+// CHECK: %[[RMW_VPTR:.*]] = llvm.getelementptr %{{.*}}[%{{.*}}] : (!llvm.ptr, i64) -> !llvm.ptr, !llvm.struct<(f32, f32)>
+// CHECK: %[[RMW_OLD:.*]] = llvm.atomicrmw fadd %[[RMW_XPTR]], %[[RMW_VAL]] monotonic : !llvm.ptr, f32
+// CHECK: %[[RMW_IMAG:.*]] = llvm.mlir.zero : f32
+// CHECK: %[[RMW_UNDEF:.*]] = llvm.mlir.undef : !llvm.struct<(f32, f32)>
+// CHECK: %[[RMW_WITH_REAL:.*]] = llvm.insertvalue %[[RMW_OLD]], %[[RMW_UNDEF]][0] : !llvm.struct<(f32, f32)>
+// CHECK: %[[RMW_STORED:.*]] = llvm.insertvalue %[[RMW_IMAG]], %[[RMW_WITH_REAL]][1] : !llvm.struct<(f32, f32)>
+// CHECK: llvm.store %[[RMW_STORED]], %[[RMW_VPTR]] : !llvm.struct<(f32, f32)>, !llvm.ptr
+
+module {
+  func.func @convert_capture_ru_atomicrmw_real_to_complex(%v: memref<complex<f32>>, %x: memref<f32>, %val: f32) {
+    acc.atomic.capture {
+      acc.atomic.read %v = %x : memref<complex<f32>>, memref<f32>, f32
+      acc.atomic.update %x : memref<f32> {
+      ^bb0(%arg: f32):
+        %0 = arith.addf %arg, %val : f32
+        acc.yield %0 : f32
+      }
+    }
+    return
+  }
+}
+
+// -----
+
 // `expr - x` is not an atomicrmw sub and must keep the cmpxchg loop.
 
 // CHECK-LABEL: llvm.func @convert_capture_sub_rhs
@@ -254,6 +406,39 @@ module {
       %b = arith.addf %re, %im_val : f64
       %result = complex.create %a, %b : complex<f64>
       acc.yield %result : complex<f64>
+    }
+    return
+  }
+}
+
+// -----
+
+// There is no atomic on i1; and/or/xor are applied to the byte it occupies.
+
+// CHECK-LABEL: llvm.func @convert_update_i1
+// CHECK: %[[OR:.*]] = llvm.zext %{{.*}} : i1 to i8
+// CHECK: llvm.atomicrmw _or %{{.*}}, %[[OR]] monotonic : !llvm.ptr, i8
+// CHECK: %[[AND:.*]] = llvm.zext %{{.*}} : i1 to i8
+// CHECK: llvm.atomicrmw _and %{{.*}}, %[[AND]] monotonic : !llvm.ptr, i8
+// CHECK: %[[XOR:.*]] = llvm.zext %{{.*}} : i1 to i8
+// CHECK: llvm.atomicrmw _xor %{{.*}}, %[[XOR]] monotonic : !llvm.ptr, i8
+
+module {
+  func.func @convert_update_i1(%x: memref<i1>, %val: i1) {
+    acc.atomic.update %x : memref<i1> {
+    ^bb0(%arg: i1):
+      %0 = arith.ori %arg, %val : i1
+      acc.yield %0 : i1
+    }
+    acc.atomic.update %x : memref<i1> {
+    ^bb0(%arg: i1):
+      %0 = arith.andi %arg, %val : i1
+      acc.yield %0 : i1
+    }
+    acc.atomic.update %x : memref<i1> {
+    ^bb0(%arg: i1):
+      %0 = arith.xori %arg, %val : i1
+      acc.yield %0 : i1
     }
     return
   }

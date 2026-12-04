@@ -657,7 +657,8 @@ protected:
   /// field has been handled, if any.
   bool HandledFirstNonOverlappingEmptyField;
 
-  typedef llvm::DenseMap<const CXXRecordDecl *, CharUnits> BaseOffsetsMapTy;
+  typedef llvm::SortedVectorMap<const CXXRecordDecl *, CharUnits>
+      BaseOffsetsMapTy;
 
   /// Bases - base classes and their offsets in the record.
   BaseOffsetsMapTy Bases;
@@ -1094,8 +1095,9 @@ void ItaniumRecordLayoutBuilder::LayoutNonVirtualBase(
   CharUnits Offset = LayoutBase(Base);
 
   // Add its base class offset.
-  assert(!Bases.count(Base->Class) && "base offset already exists!");
-  Bases.insert(std::make_pair(Base->Class, Offset));
+  [[maybe_unused]] bool Inserted =
+      Bases.try_emplace(Base->Class, Offset).second;
+  assert(Inserted && "base offset already exists!");
 
   AddPrimaryVirtualBaseOffsets(Base, Offset);
 }
@@ -1112,10 +1114,12 @@ void ItaniumRecordLayoutBuilder::AddPrimaryVirtualBaseOffsets(
            "Primary virtual base is not virtual!");
     if (Info->PrimaryVirtualBaseInfo->Derived == Info) {
       // Add the offset.
-      assert(!VBases.count(Info->PrimaryVirtualBaseInfo->Class) &&
-             "primary vbase offset already exists!");
-      VBases.insert(std::make_pair(Info->PrimaryVirtualBaseInfo->Class,
-                                   ASTRecordLayout::VBaseInfo(Offset, false)));
+      [[maybe_unused]] bool Inserted =
+          VBases
+              .try_emplace(Info->PrimaryVirtualBaseInfo->Class,
+                           ASTRecordLayout::VBaseInfo(Offset, false))
+              .second;
+      assert(Inserted && "primary vbase offset already exists!");
 
       // Traverse the primary virtual base.
       AddPrimaryVirtualBaseOffsets(Info->PrimaryVirtualBaseInfo, Offset);
@@ -1187,9 +1191,10 @@ void ItaniumRecordLayoutBuilder::LayoutVirtualBase(
   CharUnits Offset = LayoutBase(Base);
 
   // Add its base class offset.
-  assert(!VBases.count(Base->Class) && "vbase offset already exists!");
-  VBases.insert(std::make_pair(Base->Class,
-                       ASTRecordLayout::VBaseInfo(Offset, false)));
+  [[maybe_unused]] bool Inserted =
+      VBases.try_emplace(Base->Class, ASTRecordLayout::VBaseInfo(Offset, false))
+          .second;
+  assert(Inserted && "vbase offset already exists!");
 
   AddPrimaryVirtualBaseOffsets(Base, Offset);
 }
@@ -1401,14 +1406,15 @@ void ItaniumRecordLayoutBuilder::Layout(const CXXRecordDecl *RD) {
 
     const CXXRecordDecl *BaseDecl = Base.getType()->getAsCXXRecordDecl();
 
-    assert(Bases.count(BaseDecl) && "Did not find base offset!");
+    assert(Bases.find(BaseDecl) != Bases.end() && "Did not find base offset!");
   }
 
   // And all virtual bases.
   for (const CXXBaseSpecifier &Base : RD->vbases()) {
     const CXXRecordDecl *BaseDecl = Base.getType()->getAsCXXRecordDecl();
 
-    assert(VBases.count(BaseDecl) && "Did not find base offset!");
+    assert(VBases.find(BaseDecl) != VBases.end() &&
+           "Did not find base offset!");
   }
 #endif
 }
@@ -2553,7 +2559,8 @@ struct MicrosoftRecordLayoutBuilder {
     /// the record's alignment (only its required alignment).
     CharUnits NonRequiredAlignment;
   };
-  typedef llvm::DenseMap<const CXXRecordDecl *, CharUnits> BaseOffsetsMapTy;
+  typedef llvm::SortedVectorMap<const CXXRecordDecl *, CharUnits>
+      BaseOffsetsMapTy;
   MicrosoftRecordLayoutBuilder(const ASTContext &Context,
                                EmptySubobjectMap *EmptySubobjects)
       : Context(Context), EmptySubobjects(EmptySubobjects),
@@ -2633,6 +2640,9 @@ public:
   /// The alignment of the record ignoring any over-alignment imposed via
   /// __declspec(align()) / alignas on the record or its bases.
   CharUnits NonRequiredAlignment;
+  /// Natural alignment of pragma-pack-resistant fields (vectors, x87 fp80),
+  /// or zero if none.
+  CharUnits PragmaPackResistantAlignment;
   /// The size of the allocation of the currently active bitfield.
   /// This value isn't meaningful unless LastFieldIsNonZeroWidthBitfield
   /// is true.
@@ -2724,8 +2734,17 @@ MicrosoftRecordLayoutBuilder::getAdjustedElementInfo(
   // The portion of the field's required alignment that comes from its type
   // rather than from over-alignment applied directly to the field.
   CharUnits FieldTypeRequiredAlignment = CharUnits::Zero();
-  // Respect align attributes on the type.
-  if (Context.isAlignmentRequired(FD->getType()))
+  // Types that resist #pragma pack (vectors, x87 fp80) contribute their
+  // natural alignment for the purpose of resisting pragma pack, but do not
+  // affect the record's required alignment.
+  CharUnits FieldTypePragmaPackResistantAlignment = CharUnits::Zero();
+  AlignRequirementKind FieldAlignReq =
+      Context.getTypeInfo(FD->getType()).AlignRequirement;
+  if (FieldAlignReq == AlignRequirementKind::ResistPragmaPack)
+    FieldTypePragmaPackResistantAlignment =
+        Context.getTypeAlignInChars(FD->getType());
+  else if (FieldAlignReq != AlignRequirementKind::None)
+    // Respect align attributes on the type.
     FieldTypeRequiredAlignment = Context.getTypeAlignInChars(FD->getType());
   // Respect attributes applied to subobjects of the field.
   if (FD->isBitField())
@@ -2742,17 +2761,30 @@ MicrosoftRecordLayoutBuilder::getAdjustedElementInfo(
       EndsWithZeroSizedObject = Layout.endsWithZeroSizedObject();
       FieldTypeRequiredAlignment =
           std::max(FieldTypeRequiredAlignment, Layout.getRequiredAlignment());
+      // Propagate pragma-pack-resistant alignment from nested records.
+      FieldTypePragmaPackResistantAlignment =
+          std::max(FieldTypePragmaPackResistantAlignment,
+                   Layout.getPragmaPackResistantAlignment());
     }
     // Capture required alignment as a side-effect.
     RequiredAlignment =
         std::max(RequiredAlignment,
                  std::max(DirectFieldAlignment, FieldTypeRequiredAlignment));
   }
+  // Capture pragma-pack-resistant alignment as a side-effect.
+  PragmaPackResistantAlignment = std::max(
+      PragmaPackResistantAlignment, FieldTypePragmaPackResistantAlignment);
   // Respect pragma pack, attribute pack and declspec align
   if (!MaxFieldAlignment.isZero())
     Info.Alignment = std::min(Info.Alignment, MaxFieldAlignment);
   if (FD->hasAttr<PackedAttr>())
     Info.Alignment = CharUnits::One();
+  // Types that resist #pragma pack restore their natural alignment after
+  // pragma pack clamping, but only when neither the field nor the enclosing
+  // record is explicitly packed via __attribute__((packed)).
+  if (!FD->hasAttr<PackedAttr>() && !FD->getParent()->hasAttr<PackedAttr>())
+    Info.Alignment =
+        std::max(Info.Alignment, FieldTypePragmaPackResistantAlignment);
   // The alignment used to update the record's alignment excludes over-alignment
   // applied directly to the field; the alignment used for placement includes
   // it.  On targets that don't reuse over-aligned tail padding the two are the
@@ -3454,19 +3486,22 @@ ASTContext::getASTRecordLayout(const RecordDecl *D) const {
       Builder.cxxLayout(RD);
       NewEntry = new (*this) ASTRecordLayout(
           *this, Builder.Size, Builder.Alignment, Builder.Alignment,
-          Builder.Alignment, Builder.RequiredAlignment, Builder.HasOwnVFPtr,
+          Builder.Alignment, Builder.RequiredAlignment,
+          Builder.PragmaPackResistantAlignment, Builder.HasOwnVFPtr,
           Builder.HasOwnVFPtr || Builder.PrimaryBase, Builder.VBPtrOffset,
           Builder.DataSize, Builder.FieldOffsets, Builder.NonVirtualSize,
           Builder.Alignment, Builder.Alignment, Builder.NonRequiredAlignment,
           CharUnits::Zero(), Builder.PrimaryBase, false,
           Builder.SharedVBPtrBase, Builder.EndsWithZeroSizedObject,
-          Builder.LeadsWithZeroSizedBase, Builder.Bases, Builder.VBases);
+          Builder.LeadsWithZeroSizedBase, std::move(Builder.Bases),
+          std::move(Builder.VBases));
     } else {
       MicrosoftRecordLayoutBuilder Builder(*this, /*EmptySubobjects=*/nullptr);
       Builder.layout(D);
       NewEntry = new (*this) ASTRecordLayout(
           *this, Builder.Size, Builder.Alignment, Builder.Alignment,
-          Builder.Alignment, Builder.RequiredAlignment, Builder.Size,
+          Builder.Alignment, Builder.RequiredAlignment,
+          Builder.PragmaPackResistantAlignment, Builder.Size,
           Builder.FieldOffsets);
     }
   } else {
@@ -3490,13 +3525,14 @@ ASTContext::getASTRecordLayout(const RecordDecl *D) const {
           *this, Builder.getSize(), Builder.Alignment,
           Builder.PreferredAlignment, Builder.UnadjustedAlignment,
           /*RequiredAlignment : used by MS-ABI)*/
-          Builder.Alignment, Builder.HasOwnVFPtr, RD->isDynamicClass(),
+          Builder.Alignment, /*PragmaPackResistantAlignment=*/CharUnits::Zero(),
+          Builder.HasOwnVFPtr, RD->isDynamicClass(),
           CharUnits::fromQuantity(-1), DataSize, Builder.FieldOffsets,
           NonVirtualSize, Builder.NonVirtualAlignment,
           Builder.PreferredNVAlignment, Builder.NonVirtualAlignment,
           EmptySubobjects.SizeOfLargestEmptySubobject, Builder.PrimaryBase,
-          Builder.PrimaryBaseIsVirtual, nullptr, false, false, Builder.Bases,
-          Builder.VBases);
+          Builder.PrimaryBaseIsVirtual, nullptr, false, false,
+          std::move(Builder.Bases), std::move(Builder.VBases));
     } else {
       ItaniumRecordLayoutBuilder Builder(*this, /*EmptySubobjects=*/nullptr);
       Builder.Layout(D);
@@ -3505,7 +3541,8 @@ ASTContext::getASTRecordLayout(const RecordDecl *D) const {
           *this, Builder.getSize(), Builder.Alignment,
           Builder.PreferredAlignment, Builder.UnadjustedAlignment,
           /*RequiredAlignment : used by MS-ABI)*/
-          Builder.Alignment, Builder.getSize(), Builder.FieldOffsets);
+          Builder.Alignment, /*PragmaPackResistantAlignment=*/CharUnits::Zero(),
+          Builder.getSize(), Builder.FieldOffsets);
     }
   }
 
@@ -3644,7 +3681,8 @@ ASTContext::getObjCLayout(const ObjCInterfaceDecl *D) const {
       *this, Builder.getSize(), Builder.Alignment, Builder.PreferredAlignment,
       Builder.UnadjustedAlignment,
       /*RequiredAlignment : used by MS-ABI)*/
-      Builder.Alignment, Builder.getDataSize(), Builder.FieldOffsets);
+      Builder.Alignment, /*PragmaPackResistantAlignment=*/CharUnits::Zero(),
+      Builder.getDataSize(), Builder.FieldOffsets);
 
   ObjCLayouts[D] = NewEntry;
 

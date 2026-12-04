@@ -20,6 +20,7 @@ const char* g_function_lconcat = "" __FUNCTION__; // expected-warning{{predefine
                                                   // expected-warning{{expansion of predefined identifier '__FUNCTION__' to a string literal is a Microsoft extension}}
 const char* g_function_rconcat = __FUNCTION__ ""; // expected-warning{{predefined identifier is only valid inside function}} \
                                                   // expected-warning{{expansion of predefined identifier '__FUNCTION__' to a string literal is a Microsoft extension}}
+static_assert(sizeof("" __FUNCTION__) == 1, "");  // expected-warning{{expansion of predefined identifier '__FUNCTION__' to a string literal is a Microsoft extension}}
 
 namespace NS
 {

@@ -187,7 +187,7 @@ define void @switch_lookup_with_nonconst_range(i32 %x, i1 %cond) {
 ; CHECK-NEXT:    br i1 [[TMP0]], label [[SWITCH_LOOKUP:%.*]], label [[LOR_END:%.*]]
 ; CHECK:       switch.lookup:
 ; CHECK-NEXT:    [[TMP1:%.*]] = zext nneg i32 [[ADD]] to i64
-; CHECK-NEXT:    [[SWITCH_GEP:%.*]] = getelementptr inbounds [6 x i8], ptr @switch.table.switch_lookup_with_nonconst_range, i64 0, i64 [[TMP1]]
+; CHECK-NEXT:    [[SWITCH_GEP:%.*]] = getelementptr inbounds i8, ptr @switch.table.switch_lookup_with_nonconst_range, i64 [[TMP1]]
 ; CHECK-NEXT:    [[SWITCH_LOAD1:%.*]] = load i8, ptr [[SWITCH_GEP]], align 1
 ; CHECK-NEXT:    [[SWITCH_LOAD:%.*]] = zext i8 [[SWITCH_LOAD1]] to i32
 ; CHECK-NEXT:    br label [[LOR_END]]
@@ -242,3 +242,55 @@ exit: ; preds = %lor.rhs, %entry, %entry, %entry, %entry
   ret i1 %res.ph
 }
 
+; The index covers the full i4 range, so the table needs 16 entries.
+define i4 @switch_lookup_full_range(i4 %x) {
+; CHECK-LABEL: @switch_lookup_full_range(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[SWITCH_CAST:%.*]] = zext i4 [[X:%.*]] to i64
+; CHECK-NEXT:    [[SWITCH_SHIFTAMT:%.*]] = mul nuw nsw i64 [[SWITCH_CAST]], 4
+; CHECK-NEXT:    [[SWITCH_DOWNSHIFT:%.*]] = lshr i64 -7378697632060171879, [[SWITCH_SHIFTAMT]]
+; CHECK-NEXT:    [[SWITCH_MASKED:%.*]] = trunc i64 [[SWITCH_DOWNSHIFT]] to i4
+; CHECK-NEXT:    ret i4 [[SWITCH_MASKED]]
+;
+entry:
+  switch i4 %x, label %default [
+  i4 5, label %end
+  i4 6, label %end
+  i4 7, label %end
+  ]
+
+default:                                          ; preds = %entry
+  br label %end
+
+end:                                              ; preds = %entry, %entry, %entry, %default
+  %r = phi i4 [ 9, %default ], [ 0, %entry ], [ 0, %entry ], [ 0, %entry ]
+  ret i4 %r
+}
+
+; Negative test: The full i3 range needs 8 * 9 = 72 bits, which does not fit
+; the register.
+define i9 @switch_lookup_full_range_negative(i3 %x) {
+; CHECK-LABEL: @switch_lookup_full_range_negative(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[TMP0:%.*]] = icmp ult i3 [[X:%.*]], -4
+; CHECK-NEXT:    [[SWITCH_CAST:%.*]] = zext i3 [[X]] to i36
+; CHECK-NEXT:    [[SWITCH_SHIFTAMT:%.*]] = mul nuw nsw i36 [[SWITCH_CAST]], 9
+; CHECK-NEXT:    [[SWITCH_DOWNSHIFT:%.*]] = lshr i36 9, [[SWITCH_SHIFTAMT]]
+; CHECK-NEXT:    [[SWITCH_MASKED:%.*]] = trunc i36 [[SWITCH_DOWNSHIFT]] to i9
+; CHECK-NEXT:    [[R:%.*]] = select i1 [[TMP0]], i9 [[SWITCH_MASKED]], i9 9
+; CHECK-NEXT:    ret i9 [[R]]
+;
+entry:
+  switch i3 %x, label %default [
+  i3 1, label %end
+  i3 2, label %end
+  i3 3, label %end
+  ]
+
+default:                                          ; preds = %entry
+  br label %end
+
+end:                                              ; preds = %entry, %entry, %entry, %default
+  %r = phi i9 [ 9, %default ], [ 0, %entry ], [ 0, %entry ], [ 0, %entry ]
+  ret i9 %r
+}

@@ -2344,6 +2344,9 @@ global_load_dword v5, v1, s[4:5] offset:-1
 global_load_dword v5, v1, s[4:5] offset:-1 glc
 // CHECK: global_load_dword v5, v1, s[4:5] offset:-1 glc ; encoding: [0xff,0x9f,0x51,0xdc,0x01,0x00,0x04,0x05]
 
+global_load_dword v5, v1, s[4:5] offset:-1 glc nolds
+// CHECK: global_load_dword v5, v1, s[4:5] offset:-1 glc ; encoding: [0xff,0x9f,0x51,0xdc,0x01,0x00,0x04,0x05]
+
 global_load_dword v5, v1, s[4:5] offset:-1 slc
 // CHECK: global_load_dword v5, v1, s[4:5] offset:-1 slc ; encoding: [0xff,0x9f,0x52,0xdc,0x01,0x00,0x04,0x05]
 

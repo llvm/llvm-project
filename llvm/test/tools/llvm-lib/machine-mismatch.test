@@ -49,6 +49,10 @@ RUN: not llvm-lib /machine:X86 %t/x86_64.obj %t/i386.obj 2>&1 | \
 RUN:     FileCheck --check-prefix=OBJ64 %s
 OBJ64: x86_64.obj: file machine type x64 conflicts with library machine type x86 (from '/machine:X86' flag)
 
+RUN: not llvm-lib /machine:mips %t/x86_64.obj 2>&1 | \
+RUN:     FileCheck --check-prefix=OBJMIPS %s
+OBJMIPS: x86_64.obj: file machine type x64 conflicts with library machine type mips (from '/machine:mips' flag)
+
 
 Mixing arm64 and x86_64 is possible using arm64ec:
 

@@ -903,3 +903,30 @@ define i1 @src_x_or_mask_ne_fail_multiuse(i8 %x, i8 %y, i1 %cond) {
   %r = icmp ne i8 %or, -1
   ret i1 %r
 }
+
+define i1 @src_is_mask_lshr_p2_m1_and_chain_fail_depth(i8 %x, i8 %y, i8 %z, i8 %a1, i8 %a2, i8 %a3, i8 %a4, i8 %a5) {
+; CHECK-LABEL: @src_is_mask_lshr_p2_m1_and_chain_fail_depth(
+; CHECK-NEXT:    [[P2:%.*]] = shl nuw i8 1, [[Y:%.*]]
+; CHECK-NEXT:    [[P2ORZ1:%.*]] = and i8 [[P2]], [[A1:%.*]]
+; CHECK-NEXT:    [[P2ORZ2:%.*]] = and i8 [[P2ORZ1]], [[A2:%.*]]
+; CHECK-NEXT:    [[P2ORZ3:%.*]] = and i8 [[P2ORZ2]], [[A3:%.*]]
+; CHECK-NEXT:    [[P2ORZ4:%.*]] = and i8 [[P2ORZ3]], [[A4:%.*]]
+; CHECK-NEXT:    [[P2ORZ5:%.*]] = and i8 [[P2ORZ4]], [[A5:%.*]]
+; CHECK-NEXT:    [[M1:%.*]] = add i8 [[P2ORZ5]], -1
+; CHECK-NEXT:    [[MASK:%.*]] = lshr i8 [[M1]], [[Z:%.*]]
+; CHECK-NEXT:    [[AND:%.*]] = and i8 [[X:%.*]], [[MASK]]
+; CHECK-NEXT:    [[R:%.*]] = icmp eq i8 [[AND]], [[X]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %p2 = shl i8 1, %y
+  %p2orz1 = and i8 %p2, %a1
+  %p2orz2 = and i8 %p2orz1, %a2
+  %p2orz3 = and i8 %p2orz2, %a3
+  %p2orz4 = and i8 %p2orz3, %a4
+  %p2orz5 = and i8 %p2orz4, %a5
+  %m1 = add i8 %p2orz5, -1
+  %mask = lshr i8 %m1, %z
+  %and = and i8 %x, %mask
+  %r = icmp eq i8 %and, %x
+  ret i1 %r
+}
