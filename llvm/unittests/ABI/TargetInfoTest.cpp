@@ -93,6 +93,45 @@ public:
   unsigned getAllocaAddrSpace() const override { return 5; }
 };
 
+class MicrosoftCXXTestTargetInfo : public TestTargetInfo {
+  bool MicrosoftCXXABI;
+  bool SRetInReg;
+  bool HVATrivialForReturn;
+  unsigned SRetAS;
+
+public:
+  MicrosoftCXXTestTargetInfo(TypeBuilder &Builder, bool MicrosoftCXXABI = true,
+                             bool SRetInReg = false,
+                             bool HVATrivialForReturn = false,
+                             unsigned SRetAS = 0)
+      : TestTargetInfo(Builder), MicrosoftCXXABI(MicrosoftCXXABI),
+        SRetInReg(SRetInReg), HVATrivialForReturn(HVATrivialForReturn),
+        SRetAS(SRetAS) {}
+
+  bool isMicrosoftCXXABI() const override { return MicrosoftCXXABI; }
+  bool isSRetInReg() const override { return SRetInReg; }
+  bool isMicrosoftCXXHVATrivialForReturn() const override {
+    return HVATrivialForReturn;
+  }
+  unsigned getSRetAddrSpace() const override { return SRetAS; }
+
+  bool isHomogeneousAggregateBaseType(const ABIType *Ty) const override {
+    if (Ty->isFloat())
+      return true;
+    if (const auto *VT = dyn_cast<llvm::abi::VectorType>(Ty))
+      return !VT->isScalable() && VT->getABISizeInBits() == 128;
+    return false;
+  }
+
+  bool isHomogeneousAggregateSmallEnough(const ABIType * /*Base*/,
+                                         uint64_t Members) const override {
+    return Members <= 4;
+  }
+
+  using TargetInfo::classifyMicrosoftCXXRecordReturnType;
+  using TargetInfo::maybeCommonClassifyReturnType;
+};
+
 class TargetInfoTest : public ::testing::Test {
 protected:
   llvm::BumpPtrAllocator Alloc;
@@ -604,6 +643,179 @@ TEST_F(TargetInfoTest, ConvertTypeForMemPackedMemberHasAlignOne) {
   ASSERT_NE(InnerMem, nullptr);
   EXPECT_EQ(InnerMem->getPacking(), StructPacking::Packed);
   EXPECT_EQ(Mem->getFields()[2].FieldType, I32);
+}
+
+TEST_F(TargetInfoTest, WinX86_64ABIOptionsDefaults) {
+  llvm::abi::WinX86_64ABIOptions Opts;
+  EXPECT_EQ(Opts.AVXLevel, llvm::abi::X86AVXABILevel::None);
+  EXPECT_FALSE(Opts.IsMingw64);
+  EXPECT_FALSE(Opts.IsMicrosoftCXXABI);
+  EXPECT_TRUE(Opts.CompatInfo.IsMatrixHA);
+}
+
+TEST_F(TargetInfoTest, MicrosoftCXXRecordReturnFreeFunction) {
+  MicrosoftCXXTestTargetInfo X64TI(TB, /*MicrosoftCXXABI=*/true,
+                                   /*SRetInReg=*/false);
+  MicrosoftCXXTestTargetInfo AArch64TI(TB, /*MicrosoftCXXABI=*/true,
+                                       /*SRetInReg=*/true,
+                                       /*HVATrivialForReturn=*/true,
+                                       /*SRetAS=*/1);
+
+  const ABIType *TrivialCXX = TB.getRecordType(
+      {FieldInfo(I32, 0)}, llvm::TypeSize::getFixed(32), llvm::Align(4),
+      llvm::Align(4), StructPacking::Default, {}, {},
+      RecordFlags::IsCXXRecord | RecordFlags::CanPassInRegisters |
+          RecordFlags::IsTrivialForMSVC);
+  const ABIType *NonTrivialForMSVCCXX = TB.getRecordType(
+      {FieldInfo(I32, 0)}, llvm::TypeSize::getFixed(32), llvm::Align(4),
+      llvm::Align(4), StructPacking::Default, {}, {},
+      RecordFlags::IsCXXRecord | RecordFlags::CanPassInRegisters);
+  const ABIType *CannotPassCXX = TB.getRecordType(
+      {FieldInfo(I32, 0)}, llvm::TypeSize::getFixed(32), llvm::Align(8),
+      llvm::Align(8), StructPacking::Default, {}, {},
+      RecordFlags::IsCXXRecord | RecordFlags::IsTrivialForMSVC);
+
+  auto TrivialFI = FunctionInfo::create(llvm::CallingConv::C, TrivialCXX, {});
+  EXPECT_FALSE(X64TI.maybeCommonClassifyReturnType(*TrivialFI));
+  EXPECT_FALSE(AArch64TI.maybeCommonClassifyReturnType(*TrivialFI));
+
+  auto NonTrivialX64FI =
+      FunctionInfo::create(llvm::CallingConv::C, NonTrivialForMSVCCXX, {});
+  ASSERT_TRUE(X64TI.maybeCommonClassifyReturnType(*NonTrivialX64FI));
+  const ArgInfo &X64Ret = NonTrivialX64FI->getReturnInfo();
+  EXPECT_TRUE(X64Ret.isIndirect());
+  EXPECT_FALSE(X64Ret.getIndirectByVal());
+  EXPECT_EQ(X64Ret.getIndirectAlign(), llvm::Align(4));
+  EXPECT_EQ(X64Ret.getIndirectAddrSpace(), 0u);
+  EXPECT_FALSE(X64Ret.isSRetAfterThis());
+  EXPECT_FALSE(X64Ret.isInReg());
+
+  auto NonTrivialArmFI =
+      FunctionInfo::create(llvm::CallingConv::C, NonTrivialForMSVCCXX, {});
+  ASSERT_TRUE(AArch64TI.maybeCommonClassifyReturnType(*NonTrivialArmFI));
+  const ArgInfo &ArmRet = NonTrivialArmFI->getReturnInfo();
+  EXPECT_TRUE(ArmRet.isIndirect());
+  EXPECT_FALSE(ArmRet.getIndirectByVal());
+  EXPECT_EQ(ArmRet.getIndirectAlign(), llvm::Align(4));
+  EXPECT_EQ(ArmRet.getIndirectAddrSpace(), 1u);
+  EXPECT_FALSE(ArmRet.isSRetAfterThis());
+  EXPECT_TRUE(ArmRet.isInReg());
+
+  auto CannotPassArmFI =
+      FunctionInfo::create(llvm::CallingConv::C, CannotPassCXX, {});
+  ASSERT_TRUE(AArch64TI.maybeCommonClassifyReturnType(*CannotPassArmFI));
+  const ArgInfo &CannotPassRet = CannotPassArmFI->getReturnInfo();
+  EXPECT_TRUE(CannotPassRet.isIndirect());
+  EXPECT_FALSE(CannotPassRet.getIndirectByVal());
+  EXPECT_EQ(CannotPassRet.getIndirectAlign(), llvm::Align(8));
+  EXPECT_FALSE(CannotPassRet.isSRetAfterThis());
+  EXPECT_TRUE(CannotPassRet.isInReg());
+}
+
+TEST_F(TargetInfoTest, MicrosoftCXXRecordReturnInstanceMethod) {
+  MicrosoftCXXTestTargetInfo X64TI(TB, /*MicrosoftCXXABI=*/true,
+                                   /*SRetInReg=*/false);
+  MicrosoftCXXTestTargetInfo AArch64TI(TB, /*MicrosoftCXXABI=*/true,
+                                       /*SRetInReg=*/true);
+
+  const ABIType *TrivialCXX = TB.getRecordType(
+      {FieldInfo(I32, 0)}, llvm::TypeSize::getFixed(32), llvm::Align(4),
+      llvm::Align(4), StructPacking::Default, {}, {},
+      RecordFlags::IsCXXRecord | RecordFlags::CanPassInRegisters |
+          RecordFlags::IsTrivialForMSVC);
+  const ABIType *CRecord = recordInReg();
+
+  auto X64MethodFI = FunctionInfo::create(llvm::CallingConv::C, TrivialCXX, {},
+                                          llvm::abi::RequiredArgs::All,
+                                          /*IsInstanceMethod=*/true);
+  ASSERT_TRUE(X64TI.maybeCommonClassifyReturnType(*X64MethodFI));
+  const ArgInfo &X64Ret = X64MethodFI->getReturnInfo();
+  EXPECT_TRUE(X64Ret.isIndirect());
+  EXPECT_FALSE(X64Ret.getIndirectByVal());
+  EXPECT_EQ(X64Ret.getIndirectAlign(), llvm::Align(4));
+  EXPECT_TRUE(X64Ret.isSRetAfterThis());
+  EXPECT_FALSE(X64Ret.isInReg());
+
+  auto ArmMethodFI = FunctionInfo::create(llvm::CallingConv::C, TrivialCXX, {},
+                                          llvm::abi::RequiredArgs::All,
+                                          /*IsInstanceMethod=*/true);
+  ASSERT_TRUE(AArch64TI.maybeCommonClassifyReturnType(*ArmMethodFI));
+  const ArgInfo &ArmRet = ArmMethodFI->getReturnInfo();
+  EXPECT_TRUE(ArmRet.isIndirect());
+  EXPECT_FALSE(ArmRet.getIndirectByVal());
+  EXPECT_TRUE(ArmRet.isSRetAfterThis());
+  EXPECT_TRUE(ArmRet.isInReg());
+
+  auto CRecordMethodFI = FunctionInfo::create(llvm::CallingConv::C, CRecord, {},
+                                              llvm::abi::RequiredArgs::All,
+                                              /*IsInstanceMethod=*/true);
+  EXPECT_FALSE(X64TI.maybeCommonClassifyReturnType(*CRecordMethodFI));
+
+  auto ScalarMethodFI = FunctionInfo::create(llvm::CallingConv::C, I32, {},
+                                             llvm::abi::RequiredArgs::All,
+                                             /*IsInstanceMethod=*/true);
+  EXPECT_FALSE(X64TI.maybeCommonClassifyReturnType(*ScalarMethodFI));
+}
+
+TEST_F(TargetInfoTest, MicrosoftCXXRecordReturnHVAOnAArch64) {
+  MicrosoftCXXTestTargetInfo X64TI(TB, /*MicrosoftCXXABI=*/true,
+                                   /*SRetInReg=*/false,
+                                   /*HVATrivialForReturn=*/false);
+  MicrosoftCXXTestTargetInfo AArch64TI(TB, /*MicrosoftCXXABI=*/true,
+                                       /*SRetInReg=*/true,
+                                       /*HVATrivialForReturn=*/true);
+
+  const ABIType *V4F32 =
+      TB.getVectorType(F32, llvm::ElementCount::getFixed(4), llvm::Align(16));
+  const ABIType *NonTrivialHVA = TB.getRecordType(
+      {FieldInfo(V4F32, 0), FieldInfo(V4F32, 128)},
+      llvm::TypeSize::getFixed(256), llvm::Align(16), llvm::Align(16),
+      StructPacking::Default, {}, {},
+      RecordFlags::IsCXXRecord | RecordFlags::CanPassInRegisters);
+  const ABIType *NonTrivialHFA = TB.getRecordType(
+      {FieldInfo(F32, 0), FieldInfo(F32, 32)}, llvm::TypeSize::getFixed(64),
+      llvm::Align(4), llvm::Align(4), StructPacking::Default, {}, {},
+      RecordFlags::IsCXXRecord | RecordFlags::CanPassInRegisters);
+  const ABIType *CannotPassHVA =
+      TB.getRecordType({FieldInfo(V4F32, 0)}, llvm::TypeSize::getFixed(128),
+                       llvm::Align(16), llvm::Align(16), StructPacking::Default,
+                       {}, {}, RecordFlags::IsCXXRecord);
+
+  auto HVAFreeFI =
+      FunctionInfo::create(llvm::CallingConv::C, NonTrivialHVA, {});
+  EXPECT_FALSE(AArch64TI.maybeCommonClassifyReturnType(*HVAFreeFI));
+  EXPECT_TRUE(X64TI.maybeCommonClassifyReturnType(*HVAFreeFI));
+
+  auto HVAMethodFI = FunctionInfo::create(llvm::CallingConv::C, NonTrivialHVA,
+                                          {}, llvm::abi::RequiredArgs::All,
+                                          /*IsInstanceMethod=*/true);
+  ASSERT_TRUE(AArch64TI.maybeCommonClassifyReturnType(*HVAMethodFI));
+  EXPECT_TRUE(HVAMethodFI->getReturnInfo().isSRetAfterThis());
+  EXPECT_TRUE(HVAMethodFI->getReturnInfo().isInReg());
+
+  auto HFAFreeFI =
+      FunctionInfo::create(llvm::CallingConv::C, NonTrivialHFA, {});
+  ASSERT_TRUE(AArch64TI.maybeCommonClassifyReturnType(*HFAFreeFI));
+  EXPECT_TRUE(HFAFreeFI->getReturnInfo().isInReg());
+
+  auto CannotPassHVAFI =
+      FunctionInfo::create(llvm::CallingConv::C, CannotPassHVA, {});
+  ASSERT_TRUE(AArch64TI.maybeCommonClassifyReturnType(*CannotPassHVAFI));
+  EXPECT_TRUE(CannotPassHVAFI->getReturnInfo().isInReg());
+}
+
+TEST_F(TargetInfoTest, NonMicrosoftCXXABIIgnoresMSVCFlags) {
+  MicrosoftCXXTestTargetInfo NonMSVCTI(TB, /*MicrosoftCXXABI=*/false,
+                                       /*SRetInReg=*/true);
+  const ABIType *NonTrivialForMSVCCXX = TB.getRecordType(
+      {FieldInfo(I32, 0)}, llvm::TypeSize::getFixed(32), llvm::Align(4),
+      llvm::Align(4), StructPacking::Default, {}, {},
+      RecordFlags::IsCXXRecord | RecordFlags::CanPassInRegisters);
+
+  auto FI = FunctionInfo::create(llvm::CallingConv::C, NonTrivialForMSVCCXX, {},
+                                 llvm::abi::RequiredArgs::All,
+                                 /*IsInstanceMethod=*/true);
+  EXPECT_FALSE(NonMSVCTI.maybeCommonClassifyReturnType(*FI));
 }
 
 } // namespace
