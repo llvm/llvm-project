@@ -329,13 +329,11 @@ define <4 x double> @mul_conjab_vv(<4 x double> %a, <4 x double> %b) {
 ; CHECK-LABEL: mul_conjab_vv:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    movi v4.2d, #0000000000000000
-; CHECK-NEXT:    fneg v5.2d, v0.2d
 ; CHECK-NEXT:    adrp x8, .LCPI9_0
-; CHECK-NEXT:    fneg v6.2d, v1.2d
-; CHECK-NEXT:    ldr q7, [x8, :lo12:.LCPI9_0]
+; CHECK-NEXT:    ldr q5, [x8, :lo12:.LCPI9_0]
+; CHECK-NEXT:    eor v0.16b, v0.16b, v5.16b
+; CHECK-NEXT:    eor v1.16b, v1.16b, v5.16b
 ; CHECK-NEXT:    fneg v4.2d, v4.2d
-; CHECK-NEXT:    bit v0.16b, v5.16b, v7.16b
-; CHECK-NEXT:    bit v1.16b, v6.16b, v7.16b
 ; CHECK-NEXT:    mov v5.16b, v4.16b
 ; CHECK-NEXT:    mov v6.16b, v4.16b
 ; CHECK-NEXT:    mov v7.16b, v4.16b
@@ -410,16 +408,14 @@ define <4 x double> @mul_conjab_vs(<4 x double> %a, double %b.r, double %b.i) {
 ; CHECK-LABEL: mul_conjab_vs:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    movi v4.2d, #0000000000000000
-; CHECK-NEXT:    fneg v5.2d, v0.2d
 ; CHECK-NEXT:    adrp x8, .LCPI11_0
-; CHECK-NEXT:    fneg v6.2d, v1.2d
-; CHECK-NEXT:    ldr q7, [x8, :lo12:.LCPI11_0]
 ; CHECK-NEXT:    // kill: def $d2 killed $d2 def $q2
 ; CHECK-NEXT:    // kill: def $d3 killed $d3 def $q3
+; CHECK-NEXT:    ldr q5, [x8, :lo12:.LCPI11_0]
 ; CHECK-NEXT:    mov v2.d[1], v3.d[0]
+; CHECK-NEXT:    eor v0.16b, v0.16b, v5.16b
+; CHECK-NEXT:    eor v1.16b, v1.16b, v5.16b
 ; CHECK-NEXT:    fneg v4.2d, v4.2d
-; CHECK-NEXT:    bit v0.16b, v5.16b, v7.16b
-; CHECK-NEXT:    bit v1.16b, v6.16b, v7.16b
 ; CHECK-NEXT:    mov v3.16b, v4.16b
 ; CHECK-NEXT:    mov v5.16b, v4.16b
 ; CHECK-NEXT:    mov v6.16b, v4.16b
@@ -806,13 +802,11 @@ define <4 x double> @addmul_conjab_vv(<4 x double> %a, <4 x double> %b, <4 x dou
 ; CHECK-LABEL: addmul_conjab_vv:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    movi v6.2d, #0000000000000000
-; CHECK-NEXT:    fneg v7.2d, v0.2d
 ; CHECK-NEXT:    adrp x8, .LCPI21_0
-; CHECK-NEXT:    fneg v16.2d, v1.2d
-; CHECK-NEXT:    ldr q17, [x8, :lo12:.LCPI21_0]
+; CHECK-NEXT:    ldr q7, [x8, :lo12:.LCPI21_0]
+; CHECK-NEXT:    eor v0.16b, v0.16b, v7.16b
+; CHECK-NEXT:    eor v1.16b, v1.16b, v7.16b
 ; CHECK-NEXT:    fneg v6.2d, v6.2d
-; CHECK-NEXT:    bit v0.16b, v7.16b, v17.16b
-; CHECK-NEXT:    bit v1.16b, v16.16b, v17.16b
 ; CHECK-NEXT:    mov v7.16b, v6.16b
 ; CHECK-NEXT:    mov v16.16b, v6.16b
 ; CHECK-NEXT:    mov v17.16b, v6.16b
@@ -899,16 +893,14 @@ define <4 x double> @addmul_conjab_vs(<4 x double> %a, double %b.r, double %b.i,
 ; CHECK-LABEL: addmul_conjab_vs:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    movi v6.2d, #0000000000000000
-; CHECK-NEXT:    fneg v7.2d, v0.2d
 ; CHECK-NEXT:    adrp x8, .LCPI23_0
-; CHECK-NEXT:    fneg v16.2d, v1.2d
-; CHECK-NEXT:    ldr q17, [x8, :lo12:.LCPI23_0]
 ; CHECK-NEXT:    // kill: def $d2 killed $d2 def $q2
 ; CHECK-NEXT:    // kill: def $d3 killed $d3 def $q3
+; CHECK-NEXT:    ldr q7, [x8, :lo12:.LCPI23_0]
 ; CHECK-NEXT:    mov v2.d[1], v3.d[0]
+; CHECK-NEXT:    eor v0.16b, v0.16b, v7.16b
+; CHECK-NEXT:    eor v1.16b, v1.16b, v7.16b
 ; CHECK-NEXT:    fneg v6.2d, v6.2d
-; CHECK-NEXT:    bit v0.16b, v7.16b, v17.16b
-; CHECK-NEXT:    bit v1.16b, v16.16b, v17.16b
 ; CHECK-NEXT:    mov v3.16b, v6.16b
 ; CHECK-NEXT:    mov v7.16b, v6.16b
 ; CHECK-NEXT:    mov v16.16b, v6.16b
@@ -1301,13 +1293,11 @@ define <4 x double> @submul_conjab_vv(<4 x double> %a, <4 x double> %b, <4 x dou
 ; CHECK-LABEL: submul_conjab_vv:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    movi v6.2d, #0000000000000000
-; CHECK-NEXT:    fneg v7.2d, v0.2d
 ; CHECK-NEXT:    adrp x8, .LCPI33_0
-; CHECK-NEXT:    fneg v16.2d, v1.2d
-; CHECK-NEXT:    ldr q17, [x8, :lo12:.LCPI33_0]
+; CHECK-NEXT:    ldr q7, [x8, :lo12:.LCPI33_0]
+; CHECK-NEXT:    eor v0.16b, v0.16b, v7.16b
+; CHECK-NEXT:    eor v1.16b, v1.16b, v7.16b
 ; CHECK-NEXT:    fneg v6.2d, v6.2d
-; CHECK-NEXT:    bit v0.16b, v7.16b, v17.16b
-; CHECK-NEXT:    bit v1.16b, v16.16b, v17.16b
 ; CHECK-NEXT:    mov v7.16b, v6.16b
 ; CHECK-NEXT:    mov v16.16b, v6.16b
 ; CHECK-NEXT:    mov v17.16b, v6.16b
@@ -1394,16 +1384,14 @@ define <4 x double> @submul_conjab_vs(<4 x double> %a, double %b.r, double %b.i,
 ; CHECK-LABEL: submul_conjab_vs:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    movi v6.2d, #0000000000000000
-; CHECK-NEXT:    fneg v7.2d, v0.2d
 ; CHECK-NEXT:    adrp x8, .LCPI35_0
-; CHECK-NEXT:    fneg v16.2d, v1.2d
-; CHECK-NEXT:    ldr q17, [x8, :lo12:.LCPI35_0]
 ; CHECK-NEXT:    // kill: def $d2 killed $d2 def $q2
 ; CHECK-NEXT:    // kill: def $d3 killed $d3 def $q3
+; CHECK-NEXT:    ldr q7, [x8, :lo12:.LCPI35_0]
 ; CHECK-NEXT:    mov v2.d[1], v3.d[0]
+; CHECK-NEXT:    eor v0.16b, v0.16b, v7.16b
+; CHECK-NEXT:    eor v1.16b, v1.16b, v7.16b
 ; CHECK-NEXT:    fneg v6.2d, v6.2d
-; CHECK-NEXT:    bit v0.16b, v7.16b, v17.16b
-; CHECK-NEXT:    bit v1.16b, v16.16b, v17.16b
 ; CHECK-NEXT:    mov v3.16b, v6.16b
 ; CHECK-NEXT:    mov v7.16b, v6.16b
 ; CHECK-NEXT:    mov v16.16b, v6.16b
@@ -1441,20 +1429,22 @@ entry:
 define <4 x double> @muladd_vv(<4 x double> %a, <4 x double> %b, <4 x double> %c) {
 ; CHECK-LABEL: muladd_vv:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    zip1 v6.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip2 v7.2d, v0.2d, v1.2d
-; CHECK-NEXT:    zip2 v16.2d, v2.2d, v3.2d
-; CHECK-NEXT:    zip1 v2.2d, v2.2d, v3.2d
-; CHECK-NEXT:    zip2 v3.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip1 v0.2d, v0.2d, v1.2d
-; CHECK-NEXT:    fneg v6.2d, v6.2d
-; CHECK-NEXT:    fmla v3.2d, v2.2d, v7.2d
-; CHECK-NEXT:    fmla v6.2d, v16.2d, v7.2d
-; CHECK-NEXT:    fmla v3.2d, v16.2d, v0.2d
-; CHECK-NEXT:    fneg v1.2d, v6.2d
-; CHECK-NEXT:    fmla v1.2d, v2.2d, v0.2d
-; CHECK-NEXT:    zip1 v0.2d, v1.2d, v3.2d
-; CHECK-NEXT:    zip2 v1.2d, v1.2d, v3.2d
+; CHECK-NEXT:    adrp x8, .LCPI36_0
+; CHECK-NEXT:    ldr q6, [x8, :lo12:.LCPI36_0]
+; CHECK-NEXT:    adrp x8, .LCPI36_1
+; CHECK-NEXT:    ldr q7, [x8, :lo12:.LCPI36_1]
+; CHECK-NEXT:    eor v16.16b, v2.16b, v6.16b
+; CHECK-NEXT:    eor v6.16b, v3.16b, v6.16b
+; CHECK-NEXT:    eor v4.16b, v4.16b, v7.16b
+; CHECK-NEXT:    eor v5.16b, v5.16b, v7.16b
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v16.2d, #90
+; CHECK-NEXT:    fcmla v5.2d, v1.2d, v6.2d, #90
+; CHECK-NEXT:    eor v4.16b, v4.16b, v7.16b
+; CHECK-NEXT:    eor v5.16b, v5.16b, v7.16b
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v2.2d, #0
+; CHECK-NEXT:    fcmla v5.2d, v1.2d, v3.2d, #0
+; CHECK-NEXT:    mov v0.16b, v4.16b
+; CHECK-NEXT:    mov v1.16b, v5.16b
 ; CHECK-NEXT:    ret
 entry:
   %a.r = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -1514,26 +1504,23 @@ define <4 x double> @muladd_vs(<4 x double> %a, double %b.r, double %b.i, <4 x d
 ; CHECK-LABEL: muladd_vs:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    // kill: def $d2 killed $d2 def $q2
-; CHECK-NEXT:    movi v6.2d, #0000000000000000
 ; CHECK-NEXT:    // kill: def $d3 killed $d3 def $q3
-; CHECK-NEXT:    dup v16.2d, v3.d[0]
-; CHECK-NEXT:    dup v2.2d, v2.d[0]
-; CHECK-NEXT:    fneg v7.2d, v2.2d
-; CHECK-NEXT:    fneg v6.2d, v6.2d
+; CHECK-NEXT:    adrp x8, .LCPI38_0
+; CHECK-NEXT:    adrp x9, .LCPI38_1
 ; CHECK-NEXT:    mov v2.d[1], v3.d[0]
-; CHECK-NEXT:    zip2 v17.2d, v16.2d, v7.2d
-; CHECK-NEXT:    ext v7.16b, v16.16b, v7.16b, #8
-; CHECK-NEXT:    mov v16.16b, v6.16b
-; CHECK-NEXT:    mov v3.16b, v6.16b
-; CHECK-NEXT:    fcmla v16.2d, v0.2d, v7.2d, #90
-; CHECK-NEXT:    mov v7.16b, v6.16b
-; CHECK-NEXT:    fcmla v6.2d, v1.2d, v17.2d, #90
+; CHECK-NEXT:    ldr q3, [x8, :lo12:.LCPI38_0]
+; CHECK-NEXT:    ldr q6, [x9, :lo12:.LCPI38_1]
+; CHECK-NEXT:    eor v4.16b, v4.16b, v6.16b
+; CHECK-NEXT:    eor v5.16b, v5.16b, v6.16b
+; CHECK-NEXT:    eor v3.16b, v2.16b, v3.16b
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v3.2d, #90
+; CHECK-NEXT:    fcmla v5.2d, v1.2d, v3.2d, #90
+; CHECK-NEXT:    eor v3.16b, v4.16b, v6.16b
+; CHECK-NEXT:    eor v4.16b, v5.16b, v6.16b
 ; CHECK-NEXT:    fcmla v3.2d, v0.2d, v2.2d, #0
-; CHECK-NEXT:    fcmla v7.2d, v1.2d, v2.2d, #0
-; CHECK-NEXT:    fcadd v0.2d, v16.2d, v4.2d, #270
-; CHECK-NEXT:    fcadd v1.2d, v6.2d, v5.2d, #270
-; CHECK-NEXT:    fcadd v0.2d, v3.2d, v0.2d, #90
-; CHECK-NEXT:    fcadd v1.2d, v7.2d, v1.2d, #90
+; CHECK-NEXT:    fcmla v4.2d, v1.2d, v2.2d, #0
+; CHECK-NEXT:    mov v0.16b, v3.16b
+; CHECK-NEXT:    mov v1.16b, v4.16b
 ; CHECK-NEXT:    ret
 entry:
   %a.r = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -1559,20 +1546,22 @@ entry:
 define <4 x double> @muladd_conja_vv(<4 x double> %a, <4 x double> %b, <4 x double> %c) {
 ; CHECK-LABEL: muladd_conja_vv:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    zip1 v6.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip2 v7.2d, v0.2d, v1.2d
-; CHECK-NEXT:    zip2 v16.2d, v2.2d, v3.2d
-; CHECK-NEXT:    zip1 v2.2d, v2.2d, v3.2d
-; CHECK-NEXT:    zip2 v3.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip1 v0.2d, v0.2d, v1.2d
-; CHECK-NEXT:    fneg v6.2d, v6.2d
-; CHECK-NEXT:    fmls v3.2d, v2.2d, v7.2d
-; CHECK-NEXT:    fmls v6.2d, v16.2d, v7.2d
-; CHECK-NEXT:    fmla v3.2d, v16.2d, v0.2d
-; CHECK-NEXT:    fneg v1.2d, v6.2d
-; CHECK-NEXT:    fmla v1.2d, v2.2d, v0.2d
-; CHECK-NEXT:    zip1 v0.2d, v1.2d, v3.2d
-; CHECK-NEXT:    zip2 v1.2d, v1.2d, v3.2d
+; CHECK-NEXT:    adrp x8, .LCPI39_0
+; CHECK-NEXT:    ldr q6, [x8, :lo12:.LCPI39_0]
+; CHECK-NEXT:    adrp x8, .LCPI39_1
+; CHECK-NEXT:    ldr q7, [x8, :lo12:.LCPI39_1]
+; CHECK-NEXT:    eor v16.16b, v2.16b, v6.16b
+; CHECK-NEXT:    eor v6.16b, v3.16b, v6.16b
+; CHECK-NEXT:    eor v4.16b, v4.16b, v7.16b
+; CHECK-NEXT:    eor v5.16b, v5.16b, v7.16b
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v16.2d, #270
+; CHECK-NEXT:    fcmla v5.2d, v1.2d, v6.2d, #270
+; CHECK-NEXT:    eor v4.16b, v4.16b, v7.16b
+; CHECK-NEXT:    eor v5.16b, v5.16b, v7.16b
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v2.2d, #0
+; CHECK-NEXT:    fcmla v5.2d, v1.2d, v3.2d, #0
+; CHECK-NEXT:    mov v0.16b, v4.16b
+; CHECK-NEXT:    mov v1.16b, v5.16b
 ; CHECK-NEXT:    ret
 entry:
   %a.r = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -1597,20 +1586,24 @@ entry:
 define <4 x double> @muladd_conja_sv(double %a.r, double %a.i, <4 x double> %b, <4 x double> %c) {
 ; CHECK-LABEL: muladd_conja_sv:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    zip1 v6.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip2 v7.2d, v2.2d, v3.2d
-; CHECK-NEXT:    // kill: def $d1 killed $d1 def $q1
+; CHECK-NEXT:    fneg d1, d1
+; CHECK-NEXT:    adrp x8, .LCPI40_0
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 def $q0
-; CHECK-NEXT:    zip1 v2.2d, v2.2d, v3.2d
-; CHECK-NEXT:    zip2 v3.2d, v4.2d, v5.2d
-; CHECK-NEXT:    fneg v6.2d, v6.2d
-; CHECK-NEXT:    fmls v3.2d, v2.2d, v1.d[0]
-; CHECK-NEXT:    fmls v6.2d, v7.2d, v1.d[0]
-; CHECK-NEXT:    fmla v3.2d, v7.2d, v0.d[0]
-; CHECK-NEXT:    fneg v4.2d, v6.2d
-; CHECK-NEXT:    fmla v4.2d, v2.2d, v0.d[0]
-; CHECK-NEXT:    zip1 v0.2d, v4.2d, v3.2d
-; CHECK-NEXT:    zip2 v1.2d, v4.2d, v3.2d
+; CHECK-NEXT:    ldr q6, [x8, :lo12:.LCPI40_0]
+; CHECK-NEXT:    adrp x8, .LCPI40_1
+; CHECK-NEXT:    ldr q7, [x8, :lo12:.LCPI40_1]
+; CHECK-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-NEXT:    eor v1.16b, v2.16b, v6.16b
+; CHECK-NEXT:    eor v4.16b, v4.16b, v7.16b
+; CHECK-NEXT:    eor v6.16b, v3.16b, v6.16b
+; CHECK-NEXT:    eor v5.16b, v5.16b, v7.16b
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v1.2d, #90
+; CHECK-NEXT:    fcmla v5.2d, v0.2d, v6.2d, #90
+; CHECK-NEXT:    eor v4.16b, v4.16b, v7.16b
+; CHECK-NEXT:    eor v1.16b, v5.16b, v7.16b
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v2.2d, #0
+; CHECK-NEXT:    fcmla v1.2d, v0.2d, v3.2d, #0
+; CHECK-NEXT:    mov v0.16b, v4.16b
 ; CHECK-NEXT:    ret
 entry:
   %b.r = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -1639,20 +1632,24 @@ entry:
 define <4 x double> @muladd_conja_vs(<4 x double> %a, double %b.r, double %b.i, <4 x double> %c) {
 ; CHECK-LABEL: muladd_conja_vs:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    zip1 v6.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip2 v7.2d, v0.2d, v1.2d
-; CHECK-NEXT:    // kill: def $d3 killed $d3 def $q3
 ; CHECK-NEXT:    // kill: def $d2 killed $d2 def $q2
-; CHECK-NEXT:    zip2 v4.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip1 v0.2d, v0.2d, v1.2d
-; CHECK-NEXT:    fneg v6.2d, v6.2d
-; CHECK-NEXT:    fmls v4.2d, v7.2d, v2.d[0]
-; CHECK-NEXT:    fmls v6.2d, v7.2d, v3.d[0]
-; CHECK-NEXT:    fmla v4.2d, v0.2d, v3.d[0]
-; CHECK-NEXT:    fneg v1.2d, v6.2d
-; CHECK-NEXT:    fmla v1.2d, v0.2d, v2.d[0]
-; CHECK-NEXT:    zip1 v0.2d, v1.2d, v4.2d
-; CHECK-NEXT:    zip2 v1.2d, v1.2d, v4.2d
+; CHECK-NEXT:    // kill: def $d3 killed $d3 def $q3
+; CHECK-NEXT:    adrp x8, .LCPI41_0
+; CHECK-NEXT:    adrp x9, .LCPI41_1
+; CHECK-NEXT:    mov v2.d[1], v3.d[0]
+; CHECK-NEXT:    ldr q3, [x8, :lo12:.LCPI41_0]
+; CHECK-NEXT:    ldr q6, [x9, :lo12:.LCPI41_1]
+; CHECK-NEXT:    eor v4.16b, v4.16b, v6.16b
+; CHECK-NEXT:    eor v5.16b, v5.16b, v6.16b
+; CHECK-NEXT:    eor v3.16b, v2.16b, v3.16b
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v3.2d, #270
+; CHECK-NEXT:    fcmla v5.2d, v1.2d, v3.2d, #270
+; CHECK-NEXT:    eor v3.16b, v4.16b, v6.16b
+; CHECK-NEXT:    eor v4.16b, v5.16b, v6.16b
+; CHECK-NEXT:    fcmla v3.2d, v0.2d, v2.2d, #0
+; CHECK-NEXT:    fcmla v4.2d, v1.2d, v2.2d, #0
+; CHECK-NEXT:    mov v0.16b, v3.16b
+; CHECK-NEXT:    mov v1.16b, v4.16b
 ; CHECK-NEXT:    ret
 entry:
   %a.r = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -1679,20 +1676,22 @@ entry:
 define <4 x double> @muladd_conjb_vv(<4 x double> %a, <4 x double> %b, <4 x double> %c) {
 ; CHECK-LABEL: muladd_conjb_vv:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    zip1 v6.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip2 v7.2d, v0.2d, v1.2d
-; CHECK-NEXT:    zip2 v16.2d, v2.2d, v3.2d
-; CHECK-NEXT:    zip1 v2.2d, v2.2d, v3.2d
-; CHECK-NEXT:    zip2 v3.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip1 v0.2d, v0.2d, v1.2d
-; CHECK-NEXT:    fneg v6.2d, v6.2d
-; CHECK-NEXT:    fmla v3.2d, v2.2d, v7.2d
-; CHECK-NEXT:    fmls v6.2d, v7.2d, v16.2d
-; CHECK-NEXT:    fmls v3.2d, v0.2d, v16.2d
-; CHECK-NEXT:    fneg v1.2d, v6.2d
-; CHECK-NEXT:    fmla v1.2d, v2.2d, v0.2d
-; CHECK-NEXT:    zip1 v0.2d, v1.2d, v3.2d
-; CHECK-NEXT:    zip2 v1.2d, v1.2d, v3.2d
+; CHECK-NEXT:    adrp x8, .LCPI42_1
+; CHECK-NEXT:    ldr q6, [x8, :lo12:.LCPI42_1]
+; CHECK-NEXT:    adrp x8, .LCPI42_0
+; CHECK-NEXT:    ldr q7, [x8, :lo12:.LCPI42_0]
+; CHECK-NEXT:    eor v4.16b, v4.16b, v6.16b
+; CHECK-NEXT:    eor v5.16b, v5.16b, v6.16b
+; CHECK-NEXT:    eor v16.16b, v2.16b, v7.16b
+; CHECK-NEXT:    eor v7.16b, v3.16b, v7.16b
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v2.2d, #90
+; CHECK-NEXT:    fcmla v5.2d, v1.2d, v3.2d, #90
+; CHECK-NEXT:    eor v2.16b, v4.16b, v6.16b
+; CHECK-NEXT:    eor v3.16b, v5.16b, v6.16b
+; CHECK-NEXT:    fcmla v2.2d, v0.2d, v16.2d, #0
+; CHECK-NEXT:    fcmla v3.2d, v1.2d, v7.2d, #0
+; CHECK-NEXT:    mov v0.16b, v2.16b
+; CHECK-NEXT:    mov v1.16b, v3.16b
 ; CHECK-NEXT:    ret
 entry:
   %a.r = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -1717,20 +1716,24 @@ entry:
 define <4 x double> @muladd_conjb_sv(double %a.r, double %a.i, <4 x double> %b, <4 x double> %c) {
 ; CHECK-LABEL: muladd_conjb_sv:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    zip1 v6.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip2 v7.2d, v2.2d, v3.2d
-; CHECK-NEXT:    // kill: def $d1 killed $d1 def $q1
+; CHECK-NEXT:    adrp x8, .LCPI43_1
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 def $q0
-; CHECK-NEXT:    zip1 v2.2d, v2.2d, v3.2d
-; CHECK-NEXT:    zip2 v3.2d, v4.2d, v5.2d
-; CHECK-NEXT:    fneg v6.2d, v6.2d
-; CHECK-NEXT:    fmla v3.2d, v2.2d, v1.d[0]
-; CHECK-NEXT:    fmls v6.2d, v7.2d, v1.d[0]
-; CHECK-NEXT:    fmls v3.2d, v7.2d, v0.d[0]
-; CHECK-NEXT:    fneg v4.2d, v6.2d
-; CHECK-NEXT:    fmla v4.2d, v2.2d, v0.d[0]
-; CHECK-NEXT:    zip1 v0.2d, v4.2d, v3.2d
-; CHECK-NEXT:    zip2 v1.2d, v4.2d, v3.2d
+; CHECK-NEXT:    // kill: def $d1 killed $d1 def $q1
+; CHECK-NEXT:    ldr q6, [x8, :lo12:.LCPI43_1]
+; CHECK-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-NEXT:    adrp x8, .LCPI43_0
+; CHECK-NEXT:    eor v1.16b, v4.16b, v6.16b
+; CHECK-NEXT:    eor v4.16b, v5.16b, v6.16b
+; CHECK-NEXT:    ldr q5, [x8, :lo12:.LCPI43_0]
+; CHECK-NEXT:    eor v7.16b, v2.16b, v5.16b
+; CHECK-NEXT:    fcmla v1.2d, v0.2d, v2.2d, #90
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v3.2d, #90
+; CHECK-NEXT:    eor v3.16b, v3.16b, v5.16b
+; CHECK-NEXT:    eor v2.16b, v1.16b, v6.16b
+; CHECK-NEXT:    eor v1.16b, v4.16b, v6.16b
+; CHECK-NEXT:    fcmla v2.2d, v0.2d, v7.2d, #0
+; CHECK-NEXT:    fcmla v1.2d, v0.2d, v3.2d, #0
+; CHECK-NEXT:    mov v0.16b, v2.16b
 ; CHECK-NEXT:    ret
 entry:
   %b.r = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -1757,20 +1760,30 @@ entry:
 define <4 x double> @muladd_conjb_vs(<4 x double> %a, double %b.r, double %b.i, <4 x double> %c) {
 ; CHECK-LABEL: muladd_conjb_vs:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    zip1 v6.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip2 v7.2d, v0.2d, v1.2d
 ; CHECK-NEXT:    // kill: def $d3 killed $d3 def $q3
+; CHECK-NEXT:    fneg d6, d3
 ; CHECK-NEXT:    // kill: def $d2 killed $d2 def $q2
-; CHECK-NEXT:    zip2 v4.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip1 v0.2d, v0.2d, v1.2d
+; CHECK-NEXT:    adrp x8, .LCPI44_0
+; CHECK-NEXT:    dup v2.2d, v2.d[0]
+; CHECK-NEXT:    ldr q7, [x8, :lo12:.LCPI44_0]
+; CHECK-NEXT:    dup v3.2d, v3.d[0]
+; CHECK-NEXT:    eor v4.16b, v4.16b, v7.16b
+; CHECK-NEXT:    eor v5.16b, v5.16b, v7.16b
+; CHECK-NEXT:    dup v6.2d, v6.d[0]
+; CHECK-NEXT:    fneg v3.2d, v3.2d
 ; CHECK-NEXT:    fneg v6.2d, v6.2d
-; CHECK-NEXT:    fmla v4.2d, v7.2d, v2.d[0]
-; CHECK-NEXT:    fmls v6.2d, v7.2d, v3.d[0]
-; CHECK-NEXT:    fmls v4.2d, v0.2d, v3.d[0]
-; CHECK-NEXT:    fneg v1.2d, v6.2d
-; CHECK-NEXT:    fmla v1.2d, v0.2d, v2.d[0]
-; CHECK-NEXT:    zip1 v0.2d, v1.2d, v4.2d
-; CHECK-NEXT:    zip2 v1.2d, v1.2d, v4.2d
+; CHECK-NEXT:    zip2 v16.2d, v2.2d, v6.2d
+; CHECK-NEXT:    ext v6.16b, v2.16b, v6.16b, #8
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v6.2d, #90
+; CHECK-NEXT:    fcmla v5.2d, v1.2d, v16.2d, #90
+; CHECK-NEXT:    zip2 v6.2d, v2.2d, v3.2d
+; CHECK-NEXT:    ext v16.16b, v2.16b, v3.16b, #8
+; CHECK-NEXT:    eor v2.16b, v4.16b, v7.16b
+; CHECK-NEXT:    eor v3.16b, v5.16b, v7.16b
+; CHECK-NEXT:    fcmla v2.2d, v0.2d, v16.2d, #0
+; CHECK-NEXT:    fcmla v3.2d, v1.2d, v6.2d, #0
+; CHECK-NEXT:    mov v0.16b, v2.16b
+; CHECK-NEXT:    mov v1.16b, v3.16b
 ; CHECK-NEXT:    ret
 entry:
   %a.r = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -1799,20 +1812,22 @@ entry:
 define <4 x double> @muladd_conjab_vv(<4 x double> %a, <4 x double> %b, <4 x double> %c) {
 ; CHECK-LABEL: muladd_conjab_vv:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    zip1 v6.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip2 v7.2d, v0.2d, v1.2d
-; CHECK-NEXT:    zip2 v16.2d, v2.2d, v3.2d
-; CHECK-NEXT:    zip1 v2.2d, v2.2d, v3.2d
-; CHECK-NEXT:    zip2 v3.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip1 v0.2d, v0.2d, v1.2d
-; CHECK-NEXT:    fneg v6.2d, v6.2d
-; CHECK-NEXT:    fmls v3.2d, v2.2d, v7.2d
-; CHECK-NEXT:    fmla v6.2d, v16.2d, v7.2d
-; CHECK-NEXT:    fmls v3.2d, v0.2d, v16.2d
-; CHECK-NEXT:    fneg v1.2d, v6.2d
-; CHECK-NEXT:    fmla v1.2d, v2.2d, v0.2d
-; CHECK-NEXT:    zip1 v0.2d, v1.2d, v3.2d
-; CHECK-NEXT:    zip2 v1.2d, v1.2d, v3.2d
+; CHECK-NEXT:    adrp x8, .LCPI45_1
+; CHECK-NEXT:    ldr q6, [x8, :lo12:.LCPI45_1]
+; CHECK-NEXT:    adrp x8, .LCPI45_0
+; CHECK-NEXT:    ldr q7, [x8, :lo12:.LCPI45_0]
+; CHECK-NEXT:    eor v4.16b, v4.16b, v6.16b
+; CHECK-NEXT:    eor v5.16b, v5.16b, v6.16b
+; CHECK-NEXT:    eor v16.16b, v2.16b, v7.16b
+; CHECK-NEXT:    eor v7.16b, v3.16b, v7.16b
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v2.2d, #270
+; CHECK-NEXT:    fcmla v5.2d, v1.2d, v3.2d, #270
+; CHECK-NEXT:    eor v2.16b, v4.16b, v6.16b
+; CHECK-NEXT:    eor v3.16b, v5.16b, v6.16b
+; CHECK-NEXT:    fcmla v2.2d, v0.2d, v16.2d, #0
+; CHECK-NEXT:    fcmla v3.2d, v1.2d, v7.2d, #0
+; CHECK-NEXT:    mov v0.16b, v2.16b
+; CHECK-NEXT:    mov v1.16b, v3.16b
 ; CHECK-NEXT:    ret
 entry:
   %a.r = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -1836,20 +1851,24 @@ entry:
 define <4 x double> @muladd_conjab_sv(double %a.r, double %a.i, <4 x double> %b, <4 x double> %c) {
 ; CHECK-LABEL: muladd_conjab_sv:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    zip1 v6.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip2 v7.2d, v2.2d, v3.2d
-; CHECK-NEXT:    // kill: def $d1 killed $d1 def $q1
+; CHECK-NEXT:    adrp x8, .LCPI46_1
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 def $q0
-; CHECK-NEXT:    zip1 v2.2d, v2.2d, v3.2d
-; CHECK-NEXT:    zip2 v3.2d, v4.2d, v5.2d
-; CHECK-NEXT:    fneg v6.2d, v6.2d
-; CHECK-NEXT:    fmls v3.2d, v2.2d, v1.d[0]
-; CHECK-NEXT:    fmla v6.2d, v7.2d, v1.d[0]
-; CHECK-NEXT:    fmls v3.2d, v7.2d, v0.d[0]
-; CHECK-NEXT:    fneg v4.2d, v6.2d
-; CHECK-NEXT:    fmla v4.2d, v2.2d, v0.d[0]
-; CHECK-NEXT:    zip1 v0.2d, v4.2d, v3.2d
-; CHECK-NEXT:    zip2 v1.2d, v4.2d, v3.2d
+; CHECK-NEXT:    // kill: def $d1 killed $d1 def $q1
+; CHECK-NEXT:    ldr q6, [x8, :lo12:.LCPI46_1]
+; CHECK-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-NEXT:    adrp x8, .LCPI46_0
+; CHECK-NEXT:    eor v1.16b, v4.16b, v6.16b
+; CHECK-NEXT:    eor v4.16b, v5.16b, v6.16b
+; CHECK-NEXT:    ldr q5, [x8, :lo12:.LCPI46_0]
+; CHECK-NEXT:    eor v7.16b, v2.16b, v5.16b
+; CHECK-NEXT:    fcmla v1.2d, v0.2d, v2.2d, #270
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v3.2d, #270
+; CHECK-NEXT:    eor v3.16b, v3.16b, v5.16b
+; CHECK-NEXT:    eor v2.16b, v1.16b, v6.16b
+; CHECK-NEXT:    eor v1.16b, v4.16b, v6.16b
+; CHECK-NEXT:    fcmla v2.2d, v0.2d, v7.2d, #0
+; CHECK-NEXT:    fcmla v1.2d, v0.2d, v3.2d, #0
+; CHECK-NEXT:    mov v0.16b, v2.16b
 ; CHECK-NEXT:    ret
 entry:
   %b.r = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -1875,20 +1894,27 @@ entry:
 define <4 x double> @muladd_conjab_vs(<4 x double> %a, double %b.r, double %b.i, <4 x double> %c) {
 ; CHECK-LABEL: muladd_conjab_vs:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    zip1 v6.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip2 v7.2d, v0.2d, v1.2d
-; CHECK-NEXT:    // kill: def $d3 killed $d3 def $q3
 ; CHECK-NEXT:    // kill: def $d2 killed $d2 def $q2
-; CHECK-NEXT:    zip2 v4.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip1 v0.2d, v0.2d, v1.2d
-; CHECK-NEXT:    fneg v6.2d, v6.2d
-; CHECK-NEXT:    fmls v4.2d, v7.2d, v2.d[0]
-; CHECK-NEXT:    fmla v6.2d, v7.2d, v3.d[0]
-; CHECK-NEXT:    fmls v4.2d, v0.2d, v3.d[0]
-; CHECK-NEXT:    fneg v1.2d, v6.2d
-; CHECK-NEXT:    fmla v1.2d, v0.2d, v2.d[0]
-; CHECK-NEXT:    zip1 v0.2d, v1.2d, v4.2d
-; CHECK-NEXT:    zip2 v1.2d, v1.2d, v4.2d
+; CHECK-NEXT:    adrp x8, .LCPI47_0
+; CHECK-NEXT:    // kill: def $d3 killed $d3 def $q3
+; CHECK-NEXT:    dup v2.2d, v2.d[0]
+; CHECK-NEXT:    ldr q7, [x8, :lo12:.LCPI47_0]
+; CHECK-NEXT:    eor v4.16b, v4.16b, v7.16b
+; CHECK-NEXT:    eor v5.16b, v5.16b, v7.16b
+; CHECK-NEXT:    mov v6.16b, v2.16b
+; CHECK-NEXT:    mov v6.d[1], v3.d[0]
+; CHECK-NEXT:    dup v3.2d, v3.d[0]
+; CHECK-NEXT:    fneg v3.2d, v3.2d
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v6.2d, #270
+; CHECK-NEXT:    fcmla v5.2d, v1.2d, v6.2d, #270
+; CHECK-NEXT:    zip2 v6.2d, v2.2d, v3.2d
+; CHECK-NEXT:    ext v16.16b, v2.16b, v3.16b, #8
+; CHECK-NEXT:    eor v2.16b, v4.16b, v7.16b
+; CHECK-NEXT:    eor v3.16b, v5.16b, v7.16b
+; CHECK-NEXT:    fcmla v2.2d, v0.2d, v16.2d, #0
+; CHECK-NEXT:    fcmla v3.2d, v1.2d, v6.2d, #0
+; CHECK-NEXT:    mov v0.16b, v2.16b
+; CHECK-NEXT:    mov v1.16b, v3.16b
 ; CHECK-NEXT:    ret
 entry:
   %a.r = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -1914,20 +1940,22 @@ entry:
 define <4 x double> @muladd_negprod_vv(<4 x double> %a, <4 x double> %b, <4 x double> %c) {
 ; CHECK-LABEL: muladd_negprod_vv:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    zip1 v6.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip2 v7.2d, v0.2d, v1.2d
-; CHECK-NEXT:    zip2 v16.2d, v2.2d, v3.2d
-; CHECK-NEXT:    zip1 v2.2d, v2.2d, v3.2d
-; CHECK-NEXT:    zip2 v3.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip1 v0.2d, v0.2d, v1.2d
-; CHECK-NEXT:    fneg v6.2d, v6.2d
-; CHECK-NEXT:    fmls v3.2d, v2.2d, v7.2d
-; CHECK-NEXT:    fmls v6.2d, v16.2d, v7.2d
-; CHECK-NEXT:    fmls v3.2d, v16.2d, v0.2d
-; CHECK-NEXT:    fneg v1.2d, v6.2d
-; CHECK-NEXT:    fmls v1.2d, v2.2d, v0.2d
-; CHECK-NEXT:    zip1 v0.2d, v1.2d, v3.2d
-; CHECK-NEXT:    zip2 v1.2d, v1.2d, v3.2d
+; CHECK-NEXT:    adrp x8, .LCPI48_0
+; CHECK-NEXT:    ldr q6, [x8, :lo12:.LCPI48_0]
+; CHECK-NEXT:    adrp x8, .LCPI48_1
+; CHECK-NEXT:    ldr q7, [x8, :lo12:.LCPI48_1]
+; CHECK-NEXT:    eor v16.16b, v2.16b, v6.16b
+; CHECK-NEXT:    eor v6.16b, v3.16b, v6.16b
+; CHECK-NEXT:    eor v4.16b, v4.16b, v7.16b
+; CHECK-NEXT:    eor v5.16b, v5.16b, v7.16b
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v16.2d, #270
+; CHECK-NEXT:    fcmla v5.2d, v1.2d, v6.2d, #270
+; CHECK-NEXT:    eor v4.16b, v4.16b, v7.16b
+; CHECK-NEXT:    eor v5.16b, v5.16b, v7.16b
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v2.2d, #180
+; CHECK-NEXT:    fcmla v5.2d, v1.2d, v3.2d, #180
+; CHECK-NEXT:    mov v0.16b, v4.16b
+; CHECK-NEXT:    mov v1.16b, v5.16b
 ; CHECK-NEXT:    ret
 entry:
   %a.r = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -1953,20 +1981,23 @@ entry:
 define <4 x double> @muladd_negprod_sv(double %a.r, double %a.i, <4 x double> %b, <4 x double> %c) {
 ; CHECK-LABEL: muladd_negprod_sv:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    zip1 v6.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip2 v7.2d, v2.2d, v3.2d
-; CHECK-NEXT:    // kill: def $d1 killed $d1 def $q1
-; CHECK-NEXT:    // kill: def $d0 killed $d0 def $q0
-; CHECK-NEXT:    zip1 v2.2d, v2.2d, v3.2d
-; CHECK-NEXT:    zip2 v3.2d, v4.2d, v5.2d
-; CHECK-NEXT:    fneg v6.2d, v6.2d
-; CHECK-NEXT:    fmls v3.2d, v2.2d, v1.d[0]
-; CHECK-NEXT:    fmls v6.2d, v7.2d, v1.d[0]
-; CHECK-NEXT:    fmls v3.2d, v7.2d, v0.d[0]
-; CHECK-NEXT:    fneg v4.2d, v6.2d
-; CHECK-NEXT:    fmls v4.2d, v2.2d, v0.d[0]
-; CHECK-NEXT:    zip1 v0.2d, v4.2d, v3.2d
-; CHECK-NEXT:    zip2 v1.2d, v4.2d, v3.2d
+; CHECK-NEXT:    fneg d6, d0
+; CHECK-NEXT:    fneg d0, d1
+; CHECK-NEXT:    adrp x8, .LCPI49_0
+; CHECK-NEXT:    ldr q1, [x8, :lo12:.LCPI49_0]
+; CHECK-NEXT:    adrp x8, .LCPI49_1
+; CHECK-NEXT:    ldr q7, [x8, :lo12:.LCPI49_1]
+; CHECK-NEXT:    mov v6.d[1], v0.d[0]
+; CHECK-NEXT:    eor v0.16b, v2.16b, v1.16b
+; CHECK-NEXT:    eor v1.16b, v3.16b, v1.16b
+; CHECK-NEXT:    eor v4.16b, v4.16b, v7.16b
+; CHECK-NEXT:    eor v5.16b, v5.16b, v7.16b
+; CHECK-NEXT:    fcmla v4.2d, v6.2d, v0.2d, #90
+; CHECK-NEXT:    fcmla v5.2d, v6.2d, v1.2d, #90
+; CHECK-NEXT:    eor v0.16b, v4.16b, v7.16b
+; CHECK-NEXT:    eor v1.16b, v5.16b, v7.16b
+; CHECK-NEXT:    fcmla v0.2d, v6.2d, v2.2d, #0
+; CHECK-NEXT:    fcmla v1.2d, v6.2d, v3.2d, #0
 ; CHECK-NEXT:    ret
 entry:
   %b.r = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -1998,20 +2029,24 @@ entry:
 define <4 x double> @muladd_negprod_vs(<4 x double> %a, double %b.r, double %b.i, <4 x double> %c) {
 ; CHECK-LABEL: muladd_negprod_vs:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    zip1 v6.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip2 v7.2d, v0.2d, v1.2d
-; CHECK-NEXT:    // kill: def $d3 killed $d3 def $q3
 ; CHECK-NEXT:    // kill: def $d2 killed $d2 def $q2
-; CHECK-NEXT:    zip2 v4.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip1 v0.2d, v0.2d, v1.2d
-; CHECK-NEXT:    fneg v6.2d, v6.2d
-; CHECK-NEXT:    fmls v4.2d, v7.2d, v2.d[0]
-; CHECK-NEXT:    fmls v6.2d, v7.2d, v3.d[0]
-; CHECK-NEXT:    fmls v4.2d, v0.2d, v3.d[0]
-; CHECK-NEXT:    fneg v1.2d, v6.2d
-; CHECK-NEXT:    fmls v1.2d, v0.2d, v2.d[0]
-; CHECK-NEXT:    zip1 v0.2d, v1.2d, v4.2d
-; CHECK-NEXT:    zip2 v1.2d, v1.2d, v4.2d
+; CHECK-NEXT:    // kill: def $d3 killed $d3 def $q3
+; CHECK-NEXT:    adrp x8, .LCPI50_0
+; CHECK-NEXT:    adrp x9, .LCPI50_1
+; CHECK-NEXT:    mov v2.d[1], v3.d[0]
+; CHECK-NEXT:    ldr q3, [x8, :lo12:.LCPI50_0]
+; CHECK-NEXT:    ldr q6, [x9, :lo12:.LCPI50_1]
+; CHECK-NEXT:    eor v4.16b, v4.16b, v6.16b
+; CHECK-NEXT:    eor v5.16b, v5.16b, v6.16b
+; CHECK-NEXT:    eor v3.16b, v2.16b, v3.16b
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v3.2d, #270
+; CHECK-NEXT:    fcmla v5.2d, v1.2d, v3.2d, #270
+; CHECK-NEXT:    eor v3.16b, v4.16b, v6.16b
+; CHECK-NEXT:    eor v4.16b, v5.16b, v6.16b
+; CHECK-NEXT:    fcmla v3.2d, v0.2d, v2.2d, #180
+; CHECK-NEXT:    fcmla v4.2d, v1.2d, v2.2d, #180
+; CHECK-NEXT:    mov v0.16b, v3.16b
+; CHECK-NEXT:    mov v1.16b, v4.16b
 ; CHECK-NEXT:    ret
 entry:
   %a.r = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -2039,20 +2074,22 @@ entry:
 define <4 x double> @muladd_negprod_conja_vv(<4 x double> %a, <4 x double> %b, <4 x double> %c) {
 ; CHECK-LABEL: muladd_negprod_conja_vv:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    zip1 v6.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip2 v7.2d, v0.2d, v1.2d
-; CHECK-NEXT:    zip2 v16.2d, v2.2d, v3.2d
-; CHECK-NEXT:    zip1 v2.2d, v2.2d, v3.2d
-; CHECK-NEXT:    zip2 v3.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip1 v0.2d, v0.2d, v1.2d
-; CHECK-NEXT:    fneg v6.2d, v6.2d
-; CHECK-NEXT:    fmla v3.2d, v2.2d, v7.2d
-; CHECK-NEXT:    fmla v6.2d, v16.2d, v7.2d
-; CHECK-NEXT:    fmls v3.2d, v16.2d, v0.2d
-; CHECK-NEXT:    fneg v1.2d, v6.2d
-; CHECK-NEXT:    fmls v1.2d, v2.2d, v0.2d
-; CHECK-NEXT:    zip1 v0.2d, v1.2d, v3.2d
-; CHECK-NEXT:    zip2 v1.2d, v1.2d, v3.2d
+; CHECK-NEXT:    adrp x8, .LCPI51_0
+; CHECK-NEXT:    ldr q6, [x8, :lo12:.LCPI51_0]
+; CHECK-NEXT:    adrp x8, .LCPI51_1
+; CHECK-NEXT:    ldr q7, [x8, :lo12:.LCPI51_1]
+; CHECK-NEXT:    eor v16.16b, v2.16b, v6.16b
+; CHECK-NEXT:    eor v6.16b, v3.16b, v6.16b
+; CHECK-NEXT:    eor v4.16b, v4.16b, v7.16b
+; CHECK-NEXT:    eor v5.16b, v5.16b, v7.16b
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v16.2d, #90
+; CHECK-NEXT:    fcmla v5.2d, v1.2d, v6.2d, #90
+; CHECK-NEXT:    eor v4.16b, v4.16b, v7.16b
+; CHECK-NEXT:    eor v5.16b, v5.16b, v7.16b
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v2.2d, #180
+; CHECK-NEXT:    fcmla v5.2d, v1.2d, v3.2d, #180
+; CHECK-NEXT:    mov v0.16b, v4.16b
+; CHECK-NEXT:    mov v1.16b, v5.16b
 ; CHECK-NEXT:    ret
 entry:
   %a.r = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -2077,20 +2114,23 @@ entry:
 define <4 x double> @muladd_negprod_conja_sv(double %a.r, double %a.i, <4 x double> %b, <4 x double> %c) {
 ; CHECK-LABEL: muladd_negprod_conja_sv:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    zip1 v6.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip2 v7.2d, v2.2d, v3.2d
+; CHECK-NEXT:    fneg d6, d0
+; CHECK-NEXT:    adrp x8, .LCPI52_0
 ; CHECK-NEXT:    // kill: def $d1 killed $d1 def $q1
-; CHECK-NEXT:    // kill: def $d0 killed $d0 def $q0
-; CHECK-NEXT:    zip1 v2.2d, v2.2d, v3.2d
-; CHECK-NEXT:    zip2 v3.2d, v4.2d, v5.2d
-; CHECK-NEXT:    fneg v6.2d, v6.2d
-; CHECK-NEXT:    fmla v3.2d, v2.2d, v1.d[0]
-; CHECK-NEXT:    fmla v6.2d, v7.2d, v1.d[0]
-; CHECK-NEXT:    fmls v3.2d, v7.2d, v0.d[0]
-; CHECK-NEXT:    fneg v4.2d, v6.2d
-; CHECK-NEXT:    fmls v4.2d, v2.2d, v0.d[0]
-; CHECK-NEXT:    zip1 v0.2d, v4.2d, v3.2d
-; CHECK-NEXT:    zip2 v1.2d, v4.2d, v3.2d
+; CHECK-NEXT:    ldr q0, [x8, :lo12:.LCPI52_0]
+; CHECK-NEXT:    adrp x8, .LCPI52_1
+; CHECK-NEXT:    ldr q7, [x8, :lo12:.LCPI52_1]
+; CHECK-NEXT:    mov v6.d[1], v1.d[0]
+; CHECK-NEXT:    eor v1.16b, v2.16b, v0.16b
+; CHECK-NEXT:    eor v0.16b, v3.16b, v0.16b
+; CHECK-NEXT:    eor v4.16b, v4.16b, v7.16b
+; CHECK-NEXT:    eor v5.16b, v5.16b, v7.16b
+; CHECK-NEXT:    fcmla v4.2d, v6.2d, v1.2d, #90
+; CHECK-NEXT:    fcmla v5.2d, v6.2d, v0.2d, #90
+; CHECK-NEXT:    eor v0.16b, v4.16b, v7.16b
+; CHECK-NEXT:    eor v1.16b, v5.16b, v7.16b
+; CHECK-NEXT:    fcmla v0.2d, v6.2d, v2.2d, #0
+; CHECK-NEXT:    fcmla v1.2d, v6.2d, v3.2d, #0
 ; CHECK-NEXT:    ret
 entry:
   %b.r = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -2119,20 +2159,24 @@ entry:
 define <4 x double> @muladd_negprod_conja_vs(<4 x double> %a, double %b.r, double %b.i, <4 x double> %c) {
 ; CHECK-LABEL: muladd_negprod_conja_vs:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    zip1 v6.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip2 v7.2d, v0.2d, v1.2d
-; CHECK-NEXT:    // kill: def $d3 killed $d3 def $q3
 ; CHECK-NEXT:    // kill: def $d2 killed $d2 def $q2
-; CHECK-NEXT:    zip2 v4.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip1 v0.2d, v0.2d, v1.2d
-; CHECK-NEXT:    fneg v6.2d, v6.2d
-; CHECK-NEXT:    fmla v4.2d, v7.2d, v2.d[0]
-; CHECK-NEXT:    fmla v6.2d, v7.2d, v3.d[0]
-; CHECK-NEXT:    fmls v4.2d, v0.2d, v3.d[0]
-; CHECK-NEXT:    fneg v1.2d, v6.2d
-; CHECK-NEXT:    fmls v1.2d, v0.2d, v2.d[0]
-; CHECK-NEXT:    zip1 v0.2d, v1.2d, v4.2d
-; CHECK-NEXT:    zip2 v1.2d, v1.2d, v4.2d
+; CHECK-NEXT:    // kill: def $d3 killed $d3 def $q3
+; CHECK-NEXT:    adrp x8, .LCPI53_0
+; CHECK-NEXT:    adrp x9, .LCPI53_1
+; CHECK-NEXT:    mov v2.d[1], v3.d[0]
+; CHECK-NEXT:    ldr q3, [x8, :lo12:.LCPI53_0]
+; CHECK-NEXT:    ldr q6, [x9, :lo12:.LCPI53_1]
+; CHECK-NEXT:    eor v4.16b, v4.16b, v6.16b
+; CHECK-NEXT:    eor v5.16b, v5.16b, v6.16b
+; CHECK-NEXT:    eor v3.16b, v2.16b, v3.16b
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v3.2d, #90
+; CHECK-NEXT:    fcmla v5.2d, v1.2d, v3.2d, #90
+; CHECK-NEXT:    eor v3.16b, v4.16b, v6.16b
+; CHECK-NEXT:    eor v4.16b, v5.16b, v6.16b
+; CHECK-NEXT:    fcmla v3.2d, v0.2d, v2.2d, #180
+; CHECK-NEXT:    fcmla v4.2d, v1.2d, v2.2d, #180
+; CHECK-NEXT:    mov v0.16b, v3.16b
+; CHECK-NEXT:    mov v1.16b, v4.16b
 ; CHECK-NEXT:    ret
 entry:
   %a.r = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -2159,20 +2203,22 @@ entry:
 define <4 x double> @muladd_negprod_conjb_vv(<4 x double> %a, <4 x double> %b, <4 x double> %c) {
 ; CHECK-LABEL: muladd_negprod_conjb_vv:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    zip1 v6.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip2 v7.2d, v0.2d, v1.2d
-; CHECK-NEXT:    zip2 v16.2d, v2.2d, v3.2d
-; CHECK-NEXT:    zip1 v2.2d, v2.2d, v3.2d
-; CHECK-NEXT:    zip2 v3.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip1 v0.2d, v0.2d, v1.2d
-; CHECK-NEXT:    fneg v6.2d, v6.2d
-; CHECK-NEXT:    fmls v3.2d, v2.2d, v7.2d
-; CHECK-NEXT:    fmla v6.2d, v16.2d, v7.2d
-; CHECK-NEXT:    fmla v3.2d, v16.2d, v0.2d
-; CHECK-NEXT:    fneg v1.2d, v6.2d
-; CHECK-NEXT:    fmls v1.2d, v2.2d, v0.2d
-; CHECK-NEXT:    zip1 v0.2d, v1.2d, v3.2d
-; CHECK-NEXT:    zip2 v1.2d, v1.2d, v3.2d
+; CHECK-NEXT:    adrp x8, .LCPI54_1
+; CHECK-NEXT:    ldr q6, [x8, :lo12:.LCPI54_1]
+; CHECK-NEXT:    adrp x8, .LCPI54_0
+; CHECK-NEXT:    ldr q7, [x8, :lo12:.LCPI54_0]
+; CHECK-NEXT:    eor v4.16b, v4.16b, v6.16b
+; CHECK-NEXT:    eor v5.16b, v5.16b, v6.16b
+; CHECK-NEXT:    eor v16.16b, v2.16b, v7.16b
+; CHECK-NEXT:    eor v7.16b, v3.16b, v7.16b
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v2.2d, #270
+; CHECK-NEXT:    fcmla v5.2d, v1.2d, v3.2d, #270
+; CHECK-NEXT:    eor v2.16b, v4.16b, v6.16b
+; CHECK-NEXT:    eor v3.16b, v5.16b, v6.16b
+; CHECK-NEXT:    fcmla v2.2d, v0.2d, v16.2d, #180
+; CHECK-NEXT:    fcmla v3.2d, v1.2d, v7.2d, #180
+; CHECK-NEXT:    mov v0.16b, v2.16b
+; CHECK-NEXT:    mov v1.16b, v3.16b
 ; CHECK-NEXT:    ret
 entry:
   %a.r = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -2197,20 +2243,23 @@ entry:
 define <4 x double> @muladd_negprod_conjb_sv(double %a.r, double %a.i, <4 x double> %b, <4 x double> %c) {
 ; CHECK-LABEL: muladd_negprod_conjb_sv:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    zip1 v6.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip2 v7.2d, v2.2d, v3.2d
+; CHECK-NEXT:    fneg d6, d0
+; CHECK-NEXT:    adrp x8, .LCPI55_1
 ; CHECK-NEXT:    // kill: def $d1 killed $d1 def $q1
-; CHECK-NEXT:    // kill: def $d0 killed $d0 def $q0
-; CHECK-NEXT:    zip1 v2.2d, v2.2d, v3.2d
-; CHECK-NEXT:    zip2 v3.2d, v4.2d, v5.2d
-; CHECK-NEXT:    fneg v6.2d, v6.2d
-; CHECK-NEXT:    fmls v3.2d, v2.2d, v1.d[0]
-; CHECK-NEXT:    fmla v6.2d, v7.2d, v1.d[0]
-; CHECK-NEXT:    fmla v3.2d, v7.2d, v0.d[0]
-; CHECK-NEXT:    fneg v4.2d, v6.2d
-; CHECK-NEXT:    fmls v4.2d, v2.2d, v0.d[0]
-; CHECK-NEXT:    zip1 v0.2d, v4.2d, v3.2d
-; CHECK-NEXT:    zip2 v1.2d, v4.2d, v3.2d
+; CHECK-NEXT:    ldr q7, [x8, :lo12:.LCPI55_1]
+; CHECK-NEXT:    adrp x8, .LCPI55_0
+; CHECK-NEXT:    eor v0.16b, v4.16b, v7.16b
+; CHECK-NEXT:    ldr q4, [x8, :lo12:.LCPI55_0]
+; CHECK-NEXT:    mov v6.d[1], v1.d[0]
+; CHECK-NEXT:    eor v1.16b, v5.16b, v7.16b
+; CHECK-NEXT:    fcmla v0.2d, v6.2d, v2.2d, #270
+; CHECK-NEXT:    fcmla v1.2d, v6.2d, v3.2d, #270
+; CHECK-NEXT:    eor v2.16b, v2.16b, v4.16b
+; CHECK-NEXT:    eor v3.16b, v3.16b, v4.16b
+; CHECK-NEXT:    eor v0.16b, v0.16b, v7.16b
+; CHECK-NEXT:    eor v1.16b, v1.16b, v7.16b
+; CHECK-NEXT:    fcmla v0.2d, v6.2d, v2.2d, #0
+; CHECK-NEXT:    fcmla v1.2d, v6.2d, v3.2d, #0
 ; CHECK-NEXT:    ret
 entry:
   %b.r = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -2239,20 +2288,27 @@ entry:
 define <4 x double> @muladd_negprod_conjb_vs(<4 x double> %a, double %b.r, double %b.i, <4 x double> %c) {
 ; CHECK-LABEL: muladd_negprod_conjb_vs:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    zip1 v6.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip2 v7.2d, v0.2d, v1.2d
-; CHECK-NEXT:    // kill: def $d3 killed $d3 def $q3
 ; CHECK-NEXT:    // kill: def $d2 killed $d2 def $q2
-; CHECK-NEXT:    zip2 v4.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip1 v0.2d, v0.2d, v1.2d
-; CHECK-NEXT:    fneg v6.2d, v6.2d
-; CHECK-NEXT:    fmls v4.2d, v7.2d, v2.d[0]
-; CHECK-NEXT:    fmla v6.2d, v7.2d, v3.d[0]
-; CHECK-NEXT:    fmla v4.2d, v0.2d, v3.d[0]
-; CHECK-NEXT:    fneg v1.2d, v6.2d
-; CHECK-NEXT:    fmls v1.2d, v0.2d, v2.d[0]
-; CHECK-NEXT:    zip1 v0.2d, v1.2d, v4.2d
-; CHECK-NEXT:    zip2 v1.2d, v1.2d, v4.2d
+; CHECK-NEXT:    adrp x8, .LCPI56_0
+; CHECK-NEXT:    // kill: def $d3 killed $d3 def $q3
+; CHECK-NEXT:    dup v2.2d, v2.d[0]
+; CHECK-NEXT:    ldr q7, [x8, :lo12:.LCPI56_0]
+; CHECK-NEXT:    eor v4.16b, v4.16b, v7.16b
+; CHECK-NEXT:    eor v5.16b, v5.16b, v7.16b
+; CHECK-NEXT:    mov v6.16b, v2.16b
+; CHECK-NEXT:    mov v6.d[1], v3.d[0]
+; CHECK-NEXT:    dup v3.2d, v3.d[0]
+; CHECK-NEXT:    fneg v3.2d, v3.2d
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v6.2d, #270
+; CHECK-NEXT:    fcmla v5.2d, v1.2d, v6.2d, #270
+; CHECK-NEXT:    zip2 v6.2d, v2.2d, v3.2d
+; CHECK-NEXT:    ext v16.16b, v2.16b, v3.16b, #8
+; CHECK-NEXT:    eor v2.16b, v4.16b, v7.16b
+; CHECK-NEXT:    eor v3.16b, v5.16b, v7.16b
+; CHECK-NEXT:    fcmla v2.2d, v0.2d, v16.2d, #180
+; CHECK-NEXT:    fcmla v3.2d, v1.2d, v6.2d, #180
+; CHECK-NEXT:    mov v0.16b, v2.16b
+; CHECK-NEXT:    mov v1.16b, v3.16b
 ; CHECK-NEXT:    ret
 entry:
   %a.r = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -2279,20 +2335,22 @@ entry:
 define <4 x double> @muladd_negprod_conjab_vv(<4 x double> %a, <4 x double> %b, <4 x double> %c) {
 ; CHECK-LABEL: muladd_negprod_conjab_vv:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    zip1 v6.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip2 v7.2d, v0.2d, v1.2d
-; CHECK-NEXT:    zip2 v16.2d, v2.2d, v3.2d
-; CHECK-NEXT:    zip1 v2.2d, v2.2d, v3.2d
-; CHECK-NEXT:    zip2 v3.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip1 v0.2d, v0.2d, v1.2d
-; CHECK-NEXT:    fneg v6.2d, v6.2d
-; CHECK-NEXT:    fmla v3.2d, v2.2d, v7.2d
-; CHECK-NEXT:    fmls v6.2d, v7.2d, v16.2d
-; CHECK-NEXT:    fmla v3.2d, v16.2d, v0.2d
-; CHECK-NEXT:    fneg v1.2d, v6.2d
-; CHECK-NEXT:    fmls v1.2d, v2.2d, v0.2d
-; CHECK-NEXT:    zip1 v0.2d, v1.2d, v3.2d
-; CHECK-NEXT:    zip2 v1.2d, v1.2d, v3.2d
+; CHECK-NEXT:    adrp x8, .LCPI57_1
+; CHECK-NEXT:    ldr q6, [x8, :lo12:.LCPI57_1]
+; CHECK-NEXT:    adrp x8, .LCPI57_0
+; CHECK-NEXT:    ldr q7, [x8, :lo12:.LCPI57_0]
+; CHECK-NEXT:    eor v4.16b, v4.16b, v6.16b
+; CHECK-NEXT:    eor v5.16b, v5.16b, v6.16b
+; CHECK-NEXT:    eor v16.16b, v2.16b, v7.16b
+; CHECK-NEXT:    eor v7.16b, v3.16b, v7.16b
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v2.2d, #90
+; CHECK-NEXT:    fcmla v5.2d, v1.2d, v3.2d, #90
+; CHECK-NEXT:    eor v2.16b, v4.16b, v6.16b
+; CHECK-NEXT:    eor v3.16b, v5.16b, v6.16b
+; CHECK-NEXT:    fcmla v2.2d, v0.2d, v16.2d, #180
+; CHECK-NEXT:    fcmla v3.2d, v1.2d, v7.2d, #180
+; CHECK-NEXT:    mov v0.16b, v2.16b
+; CHECK-NEXT:    mov v1.16b, v3.16b
 ; CHECK-NEXT:    ret
 entry:
   %a.r = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -2318,20 +2376,23 @@ entry:
 define <4 x double> @muladd_negprod_conjab_sv(double %a.r, double %a.i, <4 x double> %b, <4 x double> %c) {
 ; CHECK-LABEL: muladd_negprod_conjab_sv:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    zip1 v6.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip2 v7.2d, v2.2d, v3.2d
+; CHECK-NEXT:    fneg d6, d0
+; CHECK-NEXT:    adrp x8, .LCPI58_1
 ; CHECK-NEXT:    // kill: def $d1 killed $d1 def $q1
-; CHECK-NEXT:    // kill: def $d0 killed $d0 def $q0
-; CHECK-NEXT:    zip1 v2.2d, v2.2d, v3.2d
-; CHECK-NEXT:    zip2 v3.2d, v4.2d, v5.2d
-; CHECK-NEXT:    fneg v6.2d, v6.2d
-; CHECK-NEXT:    fmla v3.2d, v2.2d, v1.d[0]
-; CHECK-NEXT:    fmls v6.2d, v7.2d, v1.d[0]
-; CHECK-NEXT:    fmla v3.2d, v7.2d, v0.d[0]
-; CHECK-NEXT:    fneg v4.2d, v6.2d
-; CHECK-NEXT:    fmls v4.2d, v2.2d, v0.d[0]
-; CHECK-NEXT:    zip1 v0.2d, v4.2d, v3.2d
-; CHECK-NEXT:    zip2 v1.2d, v4.2d, v3.2d
+; CHECK-NEXT:    ldr q7, [x8, :lo12:.LCPI58_1]
+; CHECK-NEXT:    adrp x8, .LCPI58_0
+; CHECK-NEXT:    eor v0.16b, v4.16b, v7.16b
+; CHECK-NEXT:    ldr q4, [x8, :lo12:.LCPI58_0]
+; CHECK-NEXT:    mov v6.d[1], v1.d[0]
+; CHECK-NEXT:    eor v1.16b, v5.16b, v7.16b
+; CHECK-NEXT:    fcmla v0.2d, v6.2d, v2.2d, #90
+; CHECK-NEXT:    fcmla v1.2d, v6.2d, v3.2d, #90
+; CHECK-NEXT:    eor v2.16b, v2.16b, v4.16b
+; CHECK-NEXT:    eor v3.16b, v3.16b, v4.16b
+; CHECK-NEXT:    eor v0.16b, v0.16b, v7.16b
+; CHECK-NEXT:    eor v1.16b, v1.16b, v7.16b
+; CHECK-NEXT:    fcmla v0.2d, v6.2d, v2.2d, #0
+; CHECK-NEXT:    fcmla v1.2d, v6.2d, v3.2d, #0
 ; CHECK-NEXT:    ret
 entry:
   %b.r = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -2361,31 +2422,30 @@ entry:
 define <4 x double> @muladd_negprod_conjab_vs(<4 x double> %a, double %b.r, double %b.i, <4 x double> %c) {
 ; CHECK-LABEL: muladd_negprod_conjab_vs:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    // kill: def $d2 killed $d2 def $q2
 ; CHECK-NEXT:    // kill: def $d3 killed $d3 def $q3
 ; CHECK-NEXT:    fneg d6, d3
-; CHECK-NEXT:    movi v7.2d, #0000000000000000
+; CHECK-NEXT:    // kill: def $d2 killed $d2 def $q2
+; CHECK-NEXT:    adrp x8, .LCPI59_0
 ; CHECK-NEXT:    dup v2.2d, v2.d[0]
+; CHECK-NEXT:    ldr q7, [x8, :lo12:.LCPI59_0]
 ; CHECK-NEXT:    dup v3.2d, v3.d[0]
-; CHECK-NEXT:    fneg v16.2d, v2.2d
+; CHECK-NEXT:    eor v4.16b, v4.16b, v7.16b
+; CHECK-NEXT:    eor v5.16b, v5.16b, v7.16b
 ; CHECK-NEXT:    dup v6.2d, v6.d[0]
-; CHECK-NEXT:    fneg v7.2d, v7.2d
 ; CHECK-NEXT:    fneg v3.2d, v3.2d
-; CHECK-NEXT:    zip2 v17.2d, v6.2d, v16.2d
-; CHECK-NEXT:    ext v6.16b, v6.16b, v16.16b, #8
-; CHECK-NEXT:    mov v18.16b, v7.16b
-; CHECK-NEXT:    zip2 v16.2d, v2.2d, v3.2d
-; CHECK-NEXT:    ext v2.16b, v2.16b, v3.16b, #8
-; CHECK-NEXT:    mov v3.16b, v7.16b
-; CHECK-NEXT:    fcmla v18.2d, v0.2d, v6.2d, #90
-; CHECK-NEXT:    mov v6.16b, v7.16b
-; CHECK-NEXT:    fcmla v7.2d, v1.2d, v17.2d, #90
-; CHECK-NEXT:    fcmla v3.2d, v0.2d, v2.2d, #180
-; CHECK-NEXT:    fcmla v6.2d, v1.2d, v16.2d, #180
-; CHECK-NEXT:    fcadd v0.2d, v18.2d, v4.2d, #270
-; CHECK-NEXT:    fcadd v1.2d, v7.2d, v5.2d, #270
-; CHECK-NEXT:    fcadd v0.2d, v3.2d, v0.2d, #90
-; CHECK-NEXT:    fcadd v1.2d, v6.2d, v1.2d, #90
+; CHECK-NEXT:    fneg v6.2d, v6.2d
+; CHECK-NEXT:    zip2 v16.2d, v2.2d, v6.2d
+; CHECK-NEXT:    ext v6.16b, v2.16b, v6.16b, #8
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v6.2d, #90
+; CHECK-NEXT:    fcmla v5.2d, v1.2d, v16.2d, #90
+; CHECK-NEXT:    zip2 v6.2d, v2.2d, v3.2d
+; CHECK-NEXT:    ext v16.16b, v2.16b, v3.16b, #8
+; CHECK-NEXT:    eor v2.16b, v4.16b, v7.16b
+; CHECK-NEXT:    eor v3.16b, v5.16b, v7.16b
+; CHECK-NEXT:    fcmla v2.2d, v0.2d, v16.2d, #180
+; CHECK-NEXT:    fcmla v3.2d, v1.2d, v6.2d, #180
+; CHECK-NEXT:    mov v0.16b, v2.16b
+; CHECK-NEXT:    mov v1.16b, v3.16b
 ; CHECK-NEXT:    ret
 entry:
   %a.r = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -2416,21 +2476,26 @@ define <4 x double> @muladd_bcacc_vv(<4 x double> %a, <4 x double> %b, double %c
 ; CHECK-LABEL: muladd_bcacc_vv:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    // kill: def $d4 killed $d4 def $q4
-; CHECK-NEXT:    zip2 v6.2d, v0.2d, v1.2d
-; CHECK-NEXT:    zip2 v7.2d, v2.2d, v3.2d
 ; CHECK-NEXT:    // kill: def $d5 killed $d5 def $q5
-; CHECK-NEXT:    zip1 v2.2d, v2.2d, v3.2d
+; CHECK-NEXT:    adrp x8, .LCPI60_0
 ; CHECK-NEXT:    dup v4.2d, v4.d[0]
-; CHECK-NEXT:    dup v3.2d, v5.d[0]
-; CHECK-NEXT:    zip1 v0.2d, v0.2d, v1.2d
+; CHECK-NEXT:    dup v5.2d, v5.d[0]
+; CHECK-NEXT:    ldr q6, [x8, :lo12:.LCPI60_0]
+; CHECK-NEXT:    adrp x8, .LCPI60_1
 ; CHECK-NEXT:    fneg v4.2d, v4.2d
-; CHECK-NEXT:    fmla v3.2d, v2.2d, v6.2d
-; CHECK-NEXT:    fmla v4.2d, v7.2d, v6.2d
-; CHECK-NEXT:    fmla v3.2d, v7.2d, v0.2d
-; CHECK-NEXT:    fneg v1.2d, v4.2d
-; CHECK-NEXT:    fmla v1.2d, v2.2d, v0.2d
-; CHECK-NEXT:    zip1 v0.2d, v1.2d, v3.2d
-; CHECK-NEXT:    zip2 v1.2d, v1.2d, v3.2d
+; CHECK-NEXT:    ext v7.16b, v4.16b, v5.16b, #8
+; CHECK-NEXT:    zip1 v4.2d, v4.2d, v5.2d
+; CHECK-NEXT:    eor v5.16b, v2.16b, v6.16b
+; CHECK-NEXT:    eor v6.16b, v3.16b, v6.16b
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v5.2d, #90
+; CHECK-NEXT:    fcmla v7.2d, v1.2d, v6.2d, #90
+; CHECK-NEXT:    ldr q5, [x8, :lo12:.LCPI60_1]
+; CHECK-NEXT:    eor v4.16b, v4.16b, v5.16b
+; CHECK-NEXT:    eor v5.16b, v7.16b, v5.16b
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v2.2d, #0
+; CHECK-NEXT:    fcmla v5.2d, v1.2d, v3.2d, #0
+; CHECK-NEXT:    mov v0.16b, v4.16b
+; CHECK-NEXT:    mov v1.16b, v5.16b
 ; CHECK-NEXT:    ret
 entry:
   %a.r = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -2496,30 +2561,29 @@ entry:
 define <4 x double> @muladd_bcacc_vs(<4 x double> %a, double %b.r, double %b.i, double %c.r, double %c.i) {
 ; CHECK-LABEL: muladd_bcacc_vs:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    // kill: def $d2 killed $d2 def $q2
-; CHECK-NEXT:    movi v6.2d, #0000000000000000
-; CHECK-NEXT:    // kill: def $d3 killed $d3 def $q3
-; CHECK-NEXT:    dup v16.2d, v3.d[0]
-; CHECK-NEXT:    // kill: def $d5 killed $d5 def $q5
 ; CHECK-NEXT:    // kill: def $d4 killed $d4 def $q4
-; CHECK-NEXT:    dup v2.2d, v2.d[0]
-; CHECK-NEXT:    mov v4.d[1], v5.d[0]
-; CHECK-NEXT:    fneg v7.2d, v2.2d
-; CHECK-NEXT:    fneg v6.2d, v6.2d
+; CHECK-NEXT:    // kill: def $d3 killed $d3 def $q3
+; CHECK-NEXT:    // kill: def $d2 killed $d2 def $q2
+; CHECK-NEXT:    // kill: def $d5 killed $d5 def $q5
+; CHECK-NEXT:    adrp x8, .LCPI62_0
+; CHECK-NEXT:    dup v4.2d, v4.d[0]
 ; CHECK-NEXT:    mov v2.d[1], v3.d[0]
-; CHECK-NEXT:    zip2 v17.2d, v16.2d, v7.2d
-; CHECK-NEXT:    ext v7.16b, v16.16b, v7.16b, #8
-; CHECK-NEXT:    mov v5.16b, v6.16b
-; CHECK-NEXT:    mov v3.16b, v6.16b
-; CHECK-NEXT:    fcmla v5.2d, v0.2d, v7.2d, #90
-; CHECK-NEXT:    mov v7.16b, v6.16b
-; CHECK-NEXT:    fcmla v6.2d, v1.2d, v17.2d, #90
+; CHECK-NEXT:    dup v3.2d, v5.d[0]
+; CHECK-NEXT:    ldr q5, [x8, :lo12:.LCPI62_0]
+; CHECK-NEXT:    adrp x8, .LCPI62_1
+; CHECK-NEXT:    fneg v4.2d, v4.2d
+; CHECK-NEXT:    ext v6.16b, v4.16b, v3.16b, #8
+; CHECK-NEXT:    zip1 v3.2d, v4.2d, v3.2d
+; CHECK-NEXT:    eor v4.16b, v2.16b, v5.16b
+; CHECK-NEXT:    fcmla v3.2d, v0.2d, v4.2d, #90
+; CHECK-NEXT:    fcmla v6.2d, v1.2d, v4.2d, #90
+; CHECK-NEXT:    ldr q4, [x8, :lo12:.LCPI62_1]
+; CHECK-NEXT:    eor v3.16b, v3.16b, v4.16b
+; CHECK-NEXT:    eor v4.16b, v6.16b, v4.16b
 ; CHECK-NEXT:    fcmla v3.2d, v0.2d, v2.2d, #0
-; CHECK-NEXT:    fcmla v7.2d, v1.2d, v2.2d, #0
-; CHECK-NEXT:    fcadd v0.2d, v5.2d, v4.2d, #270
-; CHECK-NEXT:    fcadd v1.2d, v6.2d, v4.2d, #270
-; CHECK-NEXT:    fcadd v0.2d, v3.2d, v0.2d, #90
-; CHECK-NEXT:    fcadd v1.2d, v7.2d, v1.2d, #90
+; CHECK-NEXT:    fcmla v4.2d, v1.2d, v2.2d, #0
+; CHECK-NEXT:    mov v0.16b, v3.16b
+; CHECK-NEXT:    mov v1.16b, v4.16b
 ; CHECK-NEXT:    ret
 entry:
   %a.r = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -2548,21 +2612,26 @@ define <4 x double> @muladd_bcacc_conja_vv(<4 x double> %a, <4 x double> %b, dou
 ; CHECK-LABEL: muladd_bcacc_conja_vv:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    // kill: def $d4 killed $d4 def $q4
-; CHECK-NEXT:    zip2 v6.2d, v0.2d, v1.2d
-; CHECK-NEXT:    zip2 v7.2d, v2.2d, v3.2d
 ; CHECK-NEXT:    // kill: def $d5 killed $d5 def $q5
-; CHECK-NEXT:    zip1 v2.2d, v2.2d, v3.2d
+; CHECK-NEXT:    adrp x8, .LCPI63_0
 ; CHECK-NEXT:    dup v4.2d, v4.d[0]
-; CHECK-NEXT:    dup v3.2d, v5.d[0]
-; CHECK-NEXT:    zip1 v0.2d, v0.2d, v1.2d
+; CHECK-NEXT:    dup v5.2d, v5.d[0]
+; CHECK-NEXT:    ldr q6, [x8, :lo12:.LCPI63_0]
+; CHECK-NEXT:    adrp x8, .LCPI63_1
 ; CHECK-NEXT:    fneg v4.2d, v4.2d
-; CHECK-NEXT:    fmls v3.2d, v2.2d, v6.2d
-; CHECK-NEXT:    fmls v4.2d, v7.2d, v6.2d
-; CHECK-NEXT:    fmla v3.2d, v7.2d, v0.2d
-; CHECK-NEXT:    fneg v1.2d, v4.2d
-; CHECK-NEXT:    fmla v1.2d, v2.2d, v0.2d
-; CHECK-NEXT:    zip1 v0.2d, v1.2d, v3.2d
-; CHECK-NEXT:    zip2 v1.2d, v1.2d, v3.2d
+; CHECK-NEXT:    ext v7.16b, v4.16b, v5.16b, #8
+; CHECK-NEXT:    zip1 v4.2d, v4.2d, v5.2d
+; CHECK-NEXT:    eor v5.16b, v2.16b, v6.16b
+; CHECK-NEXT:    eor v6.16b, v3.16b, v6.16b
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v5.2d, #270
+; CHECK-NEXT:    fcmla v7.2d, v1.2d, v6.2d, #270
+; CHECK-NEXT:    ldr q5, [x8, :lo12:.LCPI63_1]
+; CHECK-NEXT:    eor v4.16b, v4.16b, v5.16b
+; CHECK-NEXT:    eor v5.16b, v7.16b, v5.16b
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v2.2d, #0
+; CHECK-NEXT:    fcmla v5.2d, v1.2d, v3.2d, #0
+; CHECK-NEXT:    mov v0.16b, v4.16b
+; CHECK-NEXT:    mov v1.16b, v5.16b
 ; CHECK-NEXT:    ret
 entry:
   %a.r = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -2590,21 +2659,28 @@ define <4 x double> @muladd_bcacc_conja_sv(double %a.r, double %a.i, <4 x double
 ; CHECK-LABEL: muladd_bcacc_conja_sv:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    // kill: def $d4 killed $d4 def $q4
-; CHECK-NEXT:    zip2 v6.2d, v2.2d, v3.2d
-; CHECK-NEXT:    // kill: def $d1 killed $d1 def $q1
-; CHECK-NEXT:    zip1 v2.2d, v2.2d, v3.2d
 ; CHECK-NEXT:    // kill: def $d5 killed $d5 def $q5
+; CHECK-NEXT:    fneg d1, d1
+; CHECK-NEXT:    adrp x8, .LCPI64_0
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 def $q0
-; CHECK-NEXT:    dup v3.2d, v5.d[0]
 ; CHECK-NEXT:    dup v4.2d, v4.d[0]
+; CHECK-NEXT:    dup v5.2d, v5.d[0]
+; CHECK-NEXT:    ldr q6, [x8, :lo12:.LCPI64_0]
+; CHECK-NEXT:    adrp x8, .LCPI64_1
 ; CHECK-NEXT:    fneg v4.2d, v4.2d
-; CHECK-NEXT:    fmls v3.2d, v2.2d, v1.d[0]
-; CHECK-NEXT:    fmls v4.2d, v6.2d, v1.d[0]
-; CHECK-NEXT:    fmla v3.2d, v6.2d, v0.d[0]
-; CHECK-NEXT:    fneg v4.2d, v4.2d
-; CHECK-NEXT:    fmla v4.2d, v2.2d, v0.d[0]
-; CHECK-NEXT:    zip1 v0.2d, v4.2d, v3.2d
-; CHECK-NEXT:    zip2 v1.2d, v4.2d, v3.2d
+; CHECK-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-NEXT:    ext v1.16b, v4.16b, v5.16b, #8
+; CHECK-NEXT:    zip1 v4.2d, v4.2d, v5.2d
+; CHECK-NEXT:    eor v5.16b, v2.16b, v6.16b
+; CHECK-NEXT:    eor v6.16b, v3.16b, v6.16b
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v5.2d, #90
+; CHECK-NEXT:    ldr q5, [x8, :lo12:.LCPI64_1]
+; CHECK-NEXT:    fcmla v1.2d, v0.2d, v6.2d, #90
+; CHECK-NEXT:    eor v4.16b, v4.16b, v5.16b
+; CHECK-NEXT:    eor v1.16b, v1.16b, v5.16b
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v2.2d, #0
+; CHECK-NEXT:    fcmla v1.2d, v0.2d, v3.2d, #0
+; CHECK-NEXT:    mov v0.16b, v4.16b
 ; CHECK-NEXT:    ret
 entry:
   %b.r = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -2636,21 +2712,28 @@ define <4 x double> @muladd_bcacc_conja_vs(<4 x double> %a, double %b.r, double 
 ; CHECK-LABEL: muladd_bcacc_conja_vs:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    // kill: def $d4 killed $d4 def $q4
-; CHECK-NEXT:    zip2 v6.2d, v0.2d, v1.2d
-; CHECK-NEXT:    // kill: def $d5 killed $d5 def $q5
 ; CHECK-NEXT:    // kill: def $d3 killed $d3 def $q3
 ; CHECK-NEXT:    // kill: def $d2 killed $d2 def $q2
-; CHECK-NEXT:    zip1 v0.2d, v0.2d, v1.2d
+; CHECK-NEXT:    // kill: def $d5 killed $d5 def $q5
+; CHECK-NEXT:    adrp x8, .LCPI65_0
 ; CHECK-NEXT:    dup v4.2d, v4.d[0]
-; CHECK-NEXT:    dup v5.2d, v5.d[0]
+; CHECK-NEXT:    mov v2.d[1], v3.d[0]
+; CHECK-NEXT:    dup v3.2d, v5.d[0]
+; CHECK-NEXT:    ldr q5, [x8, :lo12:.LCPI65_0]
+; CHECK-NEXT:    adrp x8, .LCPI65_1
 ; CHECK-NEXT:    fneg v4.2d, v4.2d
-; CHECK-NEXT:    fmls v5.2d, v6.2d, v2.d[0]
-; CHECK-NEXT:    fmls v4.2d, v6.2d, v3.d[0]
-; CHECK-NEXT:    fmla v5.2d, v0.2d, v3.d[0]
-; CHECK-NEXT:    fneg v1.2d, v4.2d
-; CHECK-NEXT:    fmla v1.2d, v0.2d, v2.d[0]
-; CHECK-NEXT:    zip1 v0.2d, v1.2d, v5.2d
-; CHECK-NEXT:    zip2 v1.2d, v1.2d, v5.2d
+; CHECK-NEXT:    ext v6.16b, v4.16b, v3.16b, #8
+; CHECK-NEXT:    zip1 v3.2d, v4.2d, v3.2d
+; CHECK-NEXT:    eor v4.16b, v2.16b, v5.16b
+; CHECK-NEXT:    fcmla v3.2d, v0.2d, v4.2d, #270
+; CHECK-NEXT:    fcmla v6.2d, v1.2d, v4.2d, #270
+; CHECK-NEXT:    ldr q4, [x8, :lo12:.LCPI65_1]
+; CHECK-NEXT:    eor v3.16b, v3.16b, v4.16b
+; CHECK-NEXT:    eor v4.16b, v6.16b, v4.16b
+; CHECK-NEXT:    fcmla v3.2d, v0.2d, v2.2d, #0
+; CHECK-NEXT:    fcmla v4.2d, v1.2d, v2.2d, #0
+; CHECK-NEXT:    mov v0.16b, v3.16b
+; CHECK-NEXT:    mov v1.16b, v4.16b
 ; CHECK-NEXT:    ret
 entry:
   %a.r = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -2680,21 +2763,26 @@ define <4 x double> @muladd_bcacc_conjb_vv(<4 x double> %a, <4 x double> %b, dou
 ; CHECK-LABEL: muladd_bcacc_conjb_vv:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    // kill: def $d4 killed $d4 def $q4
-; CHECK-NEXT:    zip2 v6.2d, v0.2d, v1.2d
-; CHECK-NEXT:    zip2 v7.2d, v2.2d, v3.2d
 ; CHECK-NEXT:    // kill: def $d5 killed $d5 def $q5
-; CHECK-NEXT:    zip1 v2.2d, v2.2d, v3.2d
+; CHECK-NEXT:    adrp x8, .LCPI66_0
 ; CHECK-NEXT:    dup v4.2d, v4.d[0]
-; CHECK-NEXT:    dup v3.2d, v5.d[0]
-; CHECK-NEXT:    zip1 v0.2d, v0.2d, v1.2d
+; CHECK-NEXT:    dup v5.2d, v5.d[0]
 ; CHECK-NEXT:    fneg v4.2d, v4.2d
-; CHECK-NEXT:    fmla v3.2d, v2.2d, v6.2d
-; CHECK-NEXT:    fmls v4.2d, v6.2d, v7.2d
-; CHECK-NEXT:    fmls v3.2d, v0.2d, v7.2d
-; CHECK-NEXT:    fneg v1.2d, v4.2d
-; CHECK-NEXT:    fmla v1.2d, v2.2d, v0.2d
-; CHECK-NEXT:    zip1 v0.2d, v1.2d, v3.2d
-; CHECK-NEXT:    zip2 v1.2d, v1.2d, v3.2d
+; CHECK-NEXT:    ext v6.16b, v4.16b, v5.16b, #8
+; CHECK-NEXT:    zip1 v4.2d, v4.2d, v5.2d
+; CHECK-NEXT:    ldr q5, [x8, :lo12:.LCPI66_0]
+; CHECK-NEXT:    adrp x8, .LCPI66_1
+; CHECK-NEXT:    ldr q7, [x8, :lo12:.LCPI66_1]
+; CHECK-NEXT:    eor v16.16b, v2.16b, v5.16b
+; CHECK-NEXT:    eor v5.16b, v3.16b, v5.16b
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v2.2d, #90
+; CHECK-NEXT:    fcmla v6.2d, v1.2d, v3.2d, #90
+; CHECK-NEXT:    eor v2.16b, v4.16b, v7.16b
+; CHECK-NEXT:    eor v3.16b, v6.16b, v7.16b
+; CHECK-NEXT:    fcmla v2.2d, v0.2d, v16.2d, #0
+; CHECK-NEXT:    fcmla v3.2d, v1.2d, v5.2d, #0
+; CHECK-NEXT:    mov v0.16b, v2.16b
+; CHECK-NEXT:    mov v1.16b, v3.16b
 ; CHECK-NEXT:    ret
 entry:
   %a.r = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -2722,21 +2810,28 @@ define <4 x double> @muladd_bcacc_conjb_sv(double %a.r, double %a.i, <4 x double
 ; CHECK-LABEL: muladd_bcacc_conjb_sv:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    // kill: def $d4 killed $d4 def $q4
-; CHECK-NEXT:    zip2 v6.2d, v2.2d, v3.2d
-; CHECK-NEXT:    // kill: def $d1 killed $d1 def $q1
-; CHECK-NEXT:    zip1 v2.2d, v2.2d, v3.2d
 ; CHECK-NEXT:    // kill: def $d5 killed $d5 def $q5
+; CHECK-NEXT:    // kill: def $d1 killed $d1 def $q1
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 def $q0
-; CHECK-NEXT:    dup v3.2d, v5.d[0]
+; CHECK-NEXT:    adrp x8, .LCPI67_0
 ; CHECK-NEXT:    dup v4.2d, v4.d[0]
+; CHECK-NEXT:    dup v5.2d, v5.d[0]
+; CHECK-NEXT:    mov v0.d[1], v1.d[0]
 ; CHECK-NEXT:    fneg v4.2d, v4.2d
-; CHECK-NEXT:    fmla v3.2d, v2.2d, v1.d[0]
-; CHECK-NEXT:    fmls v4.2d, v6.2d, v1.d[0]
-; CHECK-NEXT:    fmls v3.2d, v6.2d, v0.d[0]
-; CHECK-NEXT:    fneg v4.2d, v4.2d
-; CHECK-NEXT:    fmla v4.2d, v2.2d, v0.d[0]
-; CHECK-NEXT:    zip1 v0.2d, v4.2d, v3.2d
-; CHECK-NEXT:    zip2 v1.2d, v4.2d, v3.2d
+; CHECK-NEXT:    ext v1.16b, v4.16b, v5.16b, #8
+; CHECK-NEXT:    zip1 v4.2d, v4.2d, v5.2d
+; CHECK-NEXT:    ldr q5, [x8, :lo12:.LCPI67_0]
+; CHECK-NEXT:    adrp x8, .LCPI67_1
+; CHECK-NEXT:    ldr q6, [x8, :lo12:.LCPI67_1]
+; CHECK-NEXT:    eor v7.16b, v2.16b, v5.16b
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v2.2d, #90
+; CHECK-NEXT:    fcmla v1.2d, v0.2d, v3.2d, #90
+; CHECK-NEXT:    eor v3.16b, v3.16b, v5.16b
+; CHECK-NEXT:    eor v2.16b, v4.16b, v6.16b
+; CHECK-NEXT:    eor v1.16b, v1.16b, v6.16b
+; CHECK-NEXT:    fcmla v2.2d, v0.2d, v7.2d, #0
+; CHECK-NEXT:    fcmla v1.2d, v0.2d, v3.2d, #0
+; CHECK-NEXT:    mov v0.16b, v2.16b
 ; CHECK-NEXT:    ret
 entry:
   %b.r = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -2765,22 +2860,35 @@ entry:
 define <4 x double> @muladd_bcacc_conjb_vs(<4 x double> %a, double %b.r, double %b.i, double %c.r, double %c.i) {
 ; CHECK-LABEL: muladd_bcacc_conjb_vs:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    // kill: def $d4 killed $d4 def $q4
-; CHECK-NEXT:    zip2 v6.2d, v0.2d, v1.2d
-; CHECK-NEXT:    // kill: def $d5 killed $d5 def $q5
 ; CHECK-NEXT:    // kill: def $d3 killed $d3 def $q3
+; CHECK-NEXT:    fneg d6, d3
+; CHECK-NEXT:    // kill: def $d4 killed $d4 def $q4
+; CHECK-NEXT:    // kill: def $d5 killed $d5 def $q5
 ; CHECK-NEXT:    // kill: def $d2 killed $d2 def $q2
-; CHECK-NEXT:    zip1 v0.2d, v0.2d, v1.2d
+; CHECK-NEXT:    adrp x8, .LCPI68_0
 ; CHECK-NEXT:    dup v4.2d, v4.d[0]
+; CHECK-NEXT:    dup v2.2d, v2.d[0]
 ; CHECK-NEXT:    dup v5.2d, v5.d[0]
+; CHECK-NEXT:    dup v3.2d, v3.d[0]
+; CHECK-NEXT:    dup v6.2d, v6.d[0]
 ; CHECK-NEXT:    fneg v4.2d, v4.2d
-; CHECK-NEXT:    fmla v5.2d, v6.2d, v2.d[0]
-; CHECK-NEXT:    fmls v4.2d, v6.2d, v3.d[0]
-; CHECK-NEXT:    fmls v5.2d, v0.2d, v3.d[0]
-; CHECK-NEXT:    fneg v1.2d, v4.2d
-; CHECK-NEXT:    fmla v1.2d, v0.2d, v2.d[0]
-; CHECK-NEXT:    zip1 v0.2d, v1.2d, v5.2d
-; CHECK-NEXT:    zip2 v1.2d, v1.2d, v5.2d
+; CHECK-NEXT:    fneg v3.2d, v3.2d
+; CHECK-NEXT:    fneg v6.2d, v6.2d
+; CHECK-NEXT:    ext v16.16b, v4.16b, v5.16b, #8
+; CHECK-NEXT:    zip1 v4.2d, v4.2d, v5.2d
+; CHECK-NEXT:    ldr q5, [x8, :lo12:.LCPI68_0]
+; CHECK-NEXT:    zip2 v7.2d, v2.2d, v6.2d
+; CHECK-NEXT:    ext v6.16b, v2.16b, v6.16b, #8
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v6.2d, #90
+; CHECK-NEXT:    fcmla v16.2d, v1.2d, v7.2d, #90
+; CHECK-NEXT:    zip2 v6.2d, v2.2d, v3.2d
+; CHECK-NEXT:    ext v7.16b, v2.16b, v3.16b, #8
+; CHECK-NEXT:    eor v2.16b, v4.16b, v5.16b
+; CHECK-NEXT:    eor v3.16b, v16.16b, v5.16b
+; CHECK-NEXT:    fcmla v2.2d, v0.2d, v7.2d, #0
+; CHECK-NEXT:    fcmla v3.2d, v1.2d, v6.2d, #0
+; CHECK-NEXT:    mov v0.16b, v2.16b
+; CHECK-NEXT:    mov v1.16b, v3.16b
 ; CHECK-NEXT:    ret
 entry:
   %a.r = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -2812,21 +2920,26 @@ define <4 x double> @muladd_bcacc_conjab_vv(<4 x double> %a, <4 x double> %b, do
 ; CHECK-LABEL: muladd_bcacc_conjab_vv:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    // kill: def $d4 killed $d4 def $q4
-; CHECK-NEXT:    zip2 v6.2d, v0.2d, v1.2d
-; CHECK-NEXT:    zip2 v7.2d, v2.2d, v3.2d
 ; CHECK-NEXT:    // kill: def $d5 killed $d5 def $q5
-; CHECK-NEXT:    zip1 v2.2d, v2.2d, v3.2d
+; CHECK-NEXT:    adrp x8, .LCPI69_0
 ; CHECK-NEXT:    dup v4.2d, v4.d[0]
-; CHECK-NEXT:    dup v3.2d, v5.d[0]
-; CHECK-NEXT:    zip1 v0.2d, v0.2d, v1.2d
+; CHECK-NEXT:    dup v5.2d, v5.d[0]
 ; CHECK-NEXT:    fneg v4.2d, v4.2d
-; CHECK-NEXT:    fmls v3.2d, v2.2d, v6.2d
-; CHECK-NEXT:    fmla v4.2d, v7.2d, v6.2d
-; CHECK-NEXT:    fmls v3.2d, v0.2d, v7.2d
-; CHECK-NEXT:    fneg v1.2d, v4.2d
-; CHECK-NEXT:    fmla v1.2d, v2.2d, v0.2d
-; CHECK-NEXT:    zip1 v0.2d, v1.2d, v3.2d
-; CHECK-NEXT:    zip2 v1.2d, v1.2d, v3.2d
+; CHECK-NEXT:    ext v6.16b, v4.16b, v5.16b, #8
+; CHECK-NEXT:    zip1 v4.2d, v4.2d, v5.2d
+; CHECK-NEXT:    ldr q5, [x8, :lo12:.LCPI69_0]
+; CHECK-NEXT:    adrp x8, .LCPI69_1
+; CHECK-NEXT:    ldr q7, [x8, :lo12:.LCPI69_1]
+; CHECK-NEXT:    eor v16.16b, v2.16b, v5.16b
+; CHECK-NEXT:    eor v5.16b, v3.16b, v5.16b
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v2.2d, #270
+; CHECK-NEXT:    fcmla v6.2d, v1.2d, v3.2d, #270
+; CHECK-NEXT:    eor v2.16b, v4.16b, v7.16b
+; CHECK-NEXT:    eor v3.16b, v6.16b, v7.16b
+; CHECK-NEXT:    fcmla v2.2d, v0.2d, v16.2d, #0
+; CHECK-NEXT:    fcmla v3.2d, v1.2d, v5.2d, #0
+; CHECK-NEXT:    mov v0.16b, v2.16b
+; CHECK-NEXT:    mov v1.16b, v3.16b
 ; CHECK-NEXT:    ret
 entry:
   %a.r = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -2853,21 +2966,28 @@ define <4 x double> @muladd_bcacc_conjab_sv(double %a.r, double %a.i, <4 x doubl
 ; CHECK-LABEL: muladd_bcacc_conjab_sv:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    // kill: def $d4 killed $d4 def $q4
-; CHECK-NEXT:    zip2 v6.2d, v2.2d, v3.2d
-; CHECK-NEXT:    // kill: def $d1 killed $d1 def $q1
-; CHECK-NEXT:    zip1 v2.2d, v2.2d, v3.2d
 ; CHECK-NEXT:    // kill: def $d5 killed $d5 def $q5
+; CHECK-NEXT:    // kill: def $d1 killed $d1 def $q1
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 def $q0
-; CHECK-NEXT:    dup v3.2d, v5.d[0]
+; CHECK-NEXT:    adrp x8, .LCPI70_0
 ; CHECK-NEXT:    dup v4.2d, v4.d[0]
+; CHECK-NEXT:    dup v5.2d, v5.d[0]
+; CHECK-NEXT:    mov v0.d[1], v1.d[0]
 ; CHECK-NEXT:    fneg v4.2d, v4.2d
-; CHECK-NEXT:    fmls v3.2d, v2.2d, v1.d[0]
-; CHECK-NEXT:    fmla v4.2d, v6.2d, v1.d[0]
-; CHECK-NEXT:    fmls v3.2d, v6.2d, v0.d[0]
-; CHECK-NEXT:    fneg v4.2d, v4.2d
-; CHECK-NEXT:    fmla v4.2d, v2.2d, v0.d[0]
-; CHECK-NEXT:    zip1 v0.2d, v4.2d, v3.2d
-; CHECK-NEXT:    zip2 v1.2d, v4.2d, v3.2d
+; CHECK-NEXT:    ext v1.16b, v4.16b, v5.16b, #8
+; CHECK-NEXT:    zip1 v4.2d, v4.2d, v5.2d
+; CHECK-NEXT:    ldr q5, [x8, :lo12:.LCPI70_0]
+; CHECK-NEXT:    adrp x8, .LCPI70_1
+; CHECK-NEXT:    ldr q6, [x8, :lo12:.LCPI70_1]
+; CHECK-NEXT:    eor v7.16b, v2.16b, v5.16b
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v2.2d, #270
+; CHECK-NEXT:    fcmla v1.2d, v0.2d, v3.2d, #270
+; CHECK-NEXT:    eor v3.16b, v3.16b, v5.16b
+; CHECK-NEXT:    eor v2.16b, v4.16b, v6.16b
+; CHECK-NEXT:    eor v1.16b, v1.16b, v6.16b
+; CHECK-NEXT:    fcmla v2.2d, v0.2d, v7.2d, #0
+; CHECK-NEXT:    fcmla v1.2d, v0.2d, v3.2d, #0
+; CHECK-NEXT:    mov v0.16b, v2.16b
 ; CHECK-NEXT:    ret
 entry:
   %b.r = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -2896,21 +3016,31 @@ define <4 x double> @muladd_bcacc_conjab_vs(<4 x double> %a, double %b.r, double
 ; CHECK-LABEL: muladd_bcacc_conjab_vs:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    // kill: def $d4 killed $d4 def $q4
-; CHECK-NEXT:    zip2 v6.2d, v0.2d, v1.2d
+; CHECK-NEXT:    // kill: def $d2 killed $d2 def $q2
 ; CHECK-NEXT:    // kill: def $d5 killed $d5 def $q5
 ; CHECK-NEXT:    // kill: def $d3 killed $d3 def $q3
-; CHECK-NEXT:    // kill: def $d2 killed $d2 def $q2
-; CHECK-NEXT:    zip1 v0.2d, v0.2d, v1.2d
+; CHECK-NEXT:    dup v6.2d, v3.d[0]
+; CHECK-NEXT:    adrp x8, .LCPI71_0
 ; CHECK-NEXT:    dup v4.2d, v4.d[0]
+; CHECK-NEXT:    dup v2.2d, v2.d[0]
 ; CHECK-NEXT:    dup v5.2d, v5.d[0]
 ; CHECK-NEXT:    fneg v4.2d, v4.2d
-; CHECK-NEXT:    fmls v5.2d, v6.2d, v2.d[0]
-; CHECK-NEXT:    fmla v4.2d, v6.2d, v3.d[0]
-; CHECK-NEXT:    fmls v5.2d, v0.2d, v3.d[0]
-; CHECK-NEXT:    fneg v1.2d, v4.2d
-; CHECK-NEXT:    fmla v1.2d, v0.2d, v2.d[0]
-; CHECK-NEXT:    zip1 v0.2d, v1.2d, v5.2d
-; CHECK-NEXT:    zip2 v1.2d, v1.2d, v5.2d
+; CHECK-NEXT:    mov v7.16b, v2.16b
+; CHECK-NEXT:    mov v7.d[1], v3.d[0]
+; CHECK-NEXT:    ext v3.16b, v4.16b, v5.16b, #8
+; CHECK-NEXT:    zip1 v4.2d, v4.2d, v5.2d
+; CHECK-NEXT:    fneg v5.2d, v6.2d
+; CHECK-NEXT:    ldr q6, [x8, :lo12:.LCPI71_0]
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v7.2d, #270
+; CHECK-NEXT:    fcmla v3.2d, v1.2d, v7.2d, #270
+; CHECK-NEXT:    zip2 v7.2d, v2.2d, v5.2d
+; CHECK-NEXT:    ext v5.16b, v2.16b, v5.16b, #8
+; CHECK-NEXT:    eor v2.16b, v4.16b, v6.16b
+; CHECK-NEXT:    eor v3.16b, v3.16b, v6.16b
+; CHECK-NEXT:    fcmla v2.2d, v0.2d, v5.2d, #0
+; CHECK-NEXT:    fcmla v3.2d, v1.2d, v7.2d, #0
+; CHECK-NEXT:    mov v0.16b, v2.16b
+; CHECK-NEXT:    mov v1.16b, v3.16b
 ; CHECK-NEXT:    ret
 entry:
   %a.r = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>

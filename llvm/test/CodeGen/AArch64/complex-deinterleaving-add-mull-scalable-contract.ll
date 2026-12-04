@@ -424,23 +424,40 @@ entry:
 define <vscale x 4 x double> @muladd_conj_splat_negated_common(double %a.r, double %a.i, <vscale x 4 x double> %b, <vscale x 4 x double> %c) {
 ; CHECK-LABEL: muladd_conj_splat_negated_common:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    // kill: def $d1 killed $d1 def $z1
-; CHECK-NEXT:    fneg d6, d1
-; CHECK-NEXT:    uzp1 z7.d, z2.d, z3.d
-; CHECK-NEXT:    // kill: def $d0 killed $d0 def $z0
-; CHECK-NEXT:    uzp2 z2.d, z2.d, z3.d
-; CHECK-NEXT:    uzp2 z3.d, z4.d, z5.d
-; CHECK-NEXT:    uzp1 z4.d, z4.d, z5.d
-; CHECK-NEXT:    mov z1.d, d1
+; CHECK-NEXT:    str x29, [sp, #-16]! // 8-byte Folded Spill
+; CHECK-NEXT:    addvl sp, sp, #-1
+; CHECK-NEXT:    str p4, [sp, #7, mul vl] // 2-byte Spill
+; CHECK-NEXT:    .cfi_escape 0x0f, 0x08, 0x8f, 0x10, 0x92, 0x2e, 0x00, 0x38, 0x1e, 0x22 // sp + 16 + 8 * VG
+; CHECK-NEXT:    .cfi_offset w29, -16
+; CHECK-NEXT:    fneg d1, d1
 ; CHECK-NEXT:    ptrue p0.d
+; CHECK-NEXT:    // kill: def $d0 killed $d0 def $z0
+; CHECK-NEXT:    mov z6.d, z3.d
+; CHECK-NEXT:    pfalse p2.b
+; CHECK-NEXT:    mov z7.d, z2.d
 ; CHECK-NEXT:    mov z0.d, d0
-; CHECK-NEXT:    mov z5.d, d6
-; CHECK-NEXT:    fmsb z1.d, p0/m, z7.d, z3.d
-; CHECK-NEXT:    fnmls z4.d, p0/m, z2.d, z5.d
-; CHECK-NEXT:    fmla z1.d, p0/m, z0.d, z2.d
-; CHECK-NEXT:    fnmls z4.d, p0/m, z0.d, z7.d
-; CHECK-NEXT:    zip1 z0.d, z4.d, z1.d
-; CHECK-NEXT:    zip2 z1.d, z4.d, z1.d
+; CHECK-NEXT:    zip1 p3.d, p2.d, p0.d
+; CHECK-NEXT:    zip2 p4.d, p2.d, p0.d
+; CHECK-NEXT:    mov z1.d, d1
+; CHECK-NEXT:    zip1 p1.d, p0.d, p2.d
+; CHECK-NEXT:    fneg z7.d, p3/m, z2.d
+; CHECK-NEXT:    zip2 p2.d, p0.d, p2.d
+; CHECK-NEXT:    fneg z6.d, p4/m, z3.d
+; CHECK-NEXT:    ldr p4, [sp, #7, mul vl] // 2-byte Reload
+; CHECK-NEXT:    fneg z4.d, p1/m, z4.d
+; CHECK-NEXT:    zip2 z24.d, z0.d, z1.d
+; CHECK-NEXT:    zip1 z0.d, z0.d, z1.d
+; CHECK-NEXT:    fneg z5.d, p2/m, z5.d
+; CHECK-NEXT:    fcmla z4.d, p0/m, z0.d, z7.d, #90
+; CHECK-NEXT:    fcmla z5.d, p0/m, z24.d, z6.d, #90
+; CHECK-NEXT:    fneg z4.d, p1/m, z4.d
+; CHECK-NEXT:    fneg z5.d, p2/m, z5.d
+; CHECK-NEXT:    fcmla z4.d, p0/m, z0.d, z2.d, #0
+; CHECK-NEXT:    fcmla z5.d, p0/m, z24.d, z3.d, #0
+; CHECK-NEXT:    mov z0.d, z4.d
+; CHECK-NEXT:    mov z1.d, z5.d
+; CHECK-NEXT:    addvl sp, sp, #1
+; CHECK-NEXT:    ldr x29, [sp], #16 // 8-byte Folded Reload
 ; CHECK-NEXT:    ret
 entry:
   %b.deint = tail call { <vscale x 2 x double>, <vscale x 2 x double> } @llvm.vector.deinterleave2.nxv4f64(<vscale x 4 x double> %b)
@@ -472,25 +489,40 @@ entry:
 define <vscale x 4 x double> @muladd_neg_splat_negated_common(double %a.r, double %a.i, <vscale x 4 x double> %b, <vscale x 4 x double> %c) {
 ; CHECK-LABEL: muladd_neg_splat_negated_common:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    // kill: def $d1 killed $d1 def $z1
-; CHECK-NEXT:    fneg d6, d1
-; CHECK-NEXT:    // kill: def $d0 killed $d0 def $z0
-; CHECK-NEXT:    uzp1 z7.d, z2.d, z3.d
-; CHECK-NEXT:    uzp2 z2.d, z2.d, z3.d
-; CHECK-NEXT:    uzp2 z3.d, z4.d, z5.d
-; CHECK-NEXT:    uzp1 z4.d, z4.d, z5.d
-; CHECK-NEXT:    fneg d5, d0
-; CHECK-NEXT:    mov z1.d, d1
+; CHECK-NEXT:    str x29, [sp, #-16]! // 8-byte Folded Spill
+; CHECK-NEXT:    addvl sp, sp, #-1
+; CHECK-NEXT:    str p4, [sp, #7, mul vl] // 2-byte Spill
+; CHECK-NEXT:    .cfi_escape 0x0f, 0x08, 0x8f, 0x10, 0x92, 0x2e, 0x00, 0x38, 0x1e, 0x22 // sp + 16 + 8 * VG
+; CHECK-NEXT:    .cfi_offset w29, -16
+; CHECK-NEXT:    fneg d1, d1
+; CHECK-NEXT:    fneg d0, d0
 ; CHECK-NEXT:    ptrue p0.d
+; CHECK-NEXT:    pfalse p2.b
+; CHECK-NEXT:    mov z6.d, z3.d
+; CHECK-NEXT:    mov z7.d, z2.d
+; CHECK-NEXT:    zip1 p3.d, p2.d, p0.d
+; CHECK-NEXT:    zip2 p4.d, p2.d, p0.d
+; CHECK-NEXT:    mov z1.d, d1
 ; CHECK-NEXT:    mov z0.d, d0
-; CHECK-NEXT:    mov z6.d, d6
-; CHECK-NEXT:    fmsb z1.d, p0/m, z7.d, z3.d
-; CHECK-NEXT:    mov z3.d, d5
-; CHECK-NEXT:    fnmls z4.d, p0/m, z2.d, z6.d
-; CHECK-NEXT:    fmls z1.d, p0/m, z0.d, z2.d
-; CHECK-NEXT:    fnmsb z3.d, p0/m, z7.d, z4.d
-; CHECK-NEXT:    zip1 z0.d, z3.d, z1.d
-; CHECK-NEXT:    zip2 z1.d, z3.d, z1.d
+; CHECK-NEXT:    zip1 p1.d, p0.d, p2.d
+; CHECK-NEXT:    fneg z7.d, p3/m, z2.d
+; CHECK-NEXT:    zip2 p2.d, p0.d, p2.d
+; CHECK-NEXT:    fneg z6.d, p4/m, z3.d
+; CHECK-NEXT:    ldr p4, [sp, #7, mul vl] // 2-byte Reload
+; CHECK-NEXT:    fneg z4.d, p1/m, z4.d
+; CHECK-NEXT:    zip2 z24.d, z0.d, z1.d
+; CHECK-NEXT:    zip1 z0.d, z0.d, z1.d
+; CHECK-NEXT:    fneg z5.d, p2/m, z5.d
+; CHECK-NEXT:    fcmla z4.d, p0/m, z0.d, z7.d, #90
+; CHECK-NEXT:    fcmla z5.d, p0/m, z24.d, z6.d, #90
+; CHECK-NEXT:    fneg z4.d, p1/m, z4.d
+; CHECK-NEXT:    fneg z5.d, p2/m, z5.d
+; CHECK-NEXT:    fcmla z4.d, p0/m, z0.d, z2.d, #0
+; CHECK-NEXT:    fcmla z5.d, p0/m, z24.d, z3.d, #0
+; CHECK-NEXT:    mov z0.d, z4.d
+; CHECK-NEXT:    mov z1.d, z5.d
+; CHECK-NEXT:    addvl sp, sp, #1
+; CHECK-NEXT:    ldr x29, [sp], #16 // 8-byte Folded Reload
 ; CHECK-NEXT:    ret
 entry:
   %b.deint = tail call { <vscale x 2 x double>, <vscale x 2 x double> } @llvm.vector.deinterleave2.nxv4f64(<vscale x 4 x double> %b)

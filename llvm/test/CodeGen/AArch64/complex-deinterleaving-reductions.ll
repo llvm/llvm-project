@@ -279,13 +279,11 @@ define %"struct.std::complex" @complex_mul_conj_contract_reduction(ptr %a, ptr %
 ; CHECK-NEXT:    add x9, x1, x8
 ; CHECK-NEXT:    ldp q4, q3, [x9]
 ; CHECK-NEXT:    add x9, x0, x8
+; CHECK-NEXT:    ldp q6, q5, [x9]
 ; CHECK-NEXT:    add x8, x8, #32
 ; CHECK-NEXT:    cmp x8, #1600
-; CHECK-NEXT:    fneg v5.2d, v4.2d
-; CHECK-NEXT:    fneg v6.2d, v3.2d
-; CHECK-NEXT:    bit v3.16b, v6.16b, v2.16b
-; CHECK-NEXT:    bit v4.16b, v5.16b, v2.16b
-; CHECK-NEXT:    ldp q6, q5, [x9]
+; CHECK-NEXT:    eor v4.16b, v4.16b, v2.16b
+; CHECK-NEXT:    eor v3.16b, v3.16b, v2.16b
 ; CHECK-NEXT:    fcmla v1.2d, v6.2d, v4.2d, #90
 ; CHECK-NEXT:    fcmla v0.2d, v5.2d, v3.2d, #90
 ; CHECK-NEXT:    fcmla v1.2d, v6.2d, v4.2d, #0
@@ -337,24 +335,34 @@ define %"struct.std::complex" @complex_mul_contract_reduction(ptr %a, ptr %b) {
 ; CHECK-LABEL: complex_mul_contract_reduction:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    movi v0.2d, #0000000000000000
-; CHECK-NEXT:    movi v1.2d, #0000000000000000
+; CHECK-NEXT:    movi v3.2d, #0000000000000000
+; CHECK-NEXT:    adrp x8, .LCPI5_0
+; CHECK-NEXT:    adrp x9, .LCPI5_1
+; CHECK-NEXT:    ldr q1, [x8, :lo12:.LCPI5_0]
 ; CHECK-NEXT:    mov x8, xzr
+; CHECK-NEXT:    ldr q2, [x9, :lo12:.LCPI5_1]
 ; CHECK-NEXT:  .LBB5_1: // %vector.body
 ; CHECK-NEXT:    // =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    add x9, x1, x8
+; CHECK-NEXT:    eor v3.16b, v3.16b, v2.16b
+; CHECK-NEXT:    eor v0.16b, v0.16b, v2.16b
+; CHECK-NEXT:    ldp q4, q5, [x9]
 ; CHECK-NEXT:    add x9, x0, x8
-; CHECK-NEXT:    add x10, x1, x8
-; CHECK-NEXT:    fneg v0.2d, v0.2d
-; CHECK-NEXT:    ld2 { v2.2d, v3.2d }, [x9]
-; CHECK-NEXT:    ld2 { v4.2d, v5.2d }, [x10]
+; CHECK-NEXT:    ldp q17, q16, [x9]
 ; CHECK-NEXT:    add x8, x8, #32
 ; CHECK-NEXT:    cmp x8, #1600
-; CHECK-NEXT:    fmla v0.2d, v5.2d, v3.2d
-; CHECK-NEXT:    fmla v1.2d, v4.2d, v3.2d
-; CHECK-NEXT:    fneg v0.2d, v0.2d
-; CHECK-NEXT:    fmla v1.2d, v5.2d, v2.2d
-; CHECK-NEXT:    fmla v0.2d, v4.2d, v2.2d
+; CHECK-NEXT:    eor v6.16b, v4.16b, v1.16b
+; CHECK-NEXT:    eor v7.16b, v5.16b, v1.16b
+; CHECK-NEXT:    fcmla v3.2d, v17.2d, v6.2d, #90
+; CHECK-NEXT:    fcmla v0.2d, v16.2d, v7.2d, #90
+; CHECK-NEXT:    eor v3.16b, v3.16b, v2.16b
+; CHECK-NEXT:    eor v0.16b, v0.16b, v2.16b
+; CHECK-NEXT:    fcmla v3.2d, v17.2d, v4.2d, #0
+; CHECK-NEXT:    fcmla v0.2d, v16.2d, v5.2d, #0
 ; CHECK-NEXT:    b.ne .LBB5_1
 ; CHECK-NEXT:  // %bb.2: // %middle.block
+; CHECK-NEXT:    zip2 v1.2d, v3.2d, v0.2d
+; CHECK-NEXT:    zip1 v0.2d, v3.2d, v0.2d
 ; CHECK-NEXT:    faddp d0, v0.2d
 ; CHECK-NEXT:    faddp d1, v1.2d
 ; CHECK-NEXT:    ret
