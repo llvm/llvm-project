@@ -3523,9 +3523,11 @@ static void genTransferCopy(mlir::Location loc, fir::FirOpBuilder &builder,
   std::uint64_t copySize = std::min(sourceSize, resultSize);
   if (copySize == 0)
     return;
-  fir::CopyOp::create(builder, loc,
-                      genByteArrayView(loc, builder, sourceAddr, copySize),
-                      genByteArrayView(loc, builder, resultAddr, copySize),
+  mlir::Value sourceBytes =
+      genByteArrayView(loc, builder, sourceAddr, copySize);
+  mlir::Value resultBytes =
+      genByteArrayView(loc, builder, resultAddr, copySize);
+  fir::CopyOp::create(builder, loc, sourceBytes, resultBytes,
                       /*no_overlap=*/true);
 }
 
