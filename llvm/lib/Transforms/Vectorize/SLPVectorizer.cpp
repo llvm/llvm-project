@@ -9708,6 +9708,12 @@ BoUpSLP::TreeEntry::EntryState BoUpSLP::getScalarsVectorizationState(
   Instruction *VL0 = S.getMainOp();
   switch (ShuffleOrOp) {
   case Instruction::PHI: {
+    if (const Loop *L = LI->getLoopFor(VL0->getParent());
+        L && areConstantOffsetAffinePHIs(VL, *L, *SE)) {
+      LLVM_DEBUG(dbgs() << "SLP: Gathering affine PHIs with constant offsets "
+                           "to keep them analyzable by LSR.\n");
+      return TreeEntry::NeedToGather;
+    }
     // Too many operands - gather, most probably won't be vectorized.
     if (VL0->getNumOperands() > MaxPHINumOperands)
       return TreeEntry::NeedToGather;
