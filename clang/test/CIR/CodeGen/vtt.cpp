@@ -46,6 +46,8 @@ void f(D *d) {}
 // Trigger vtable and VTT emission for D.
 void D::y() {}
 
+// CIR-COMMON: ![[REC_D_VTABLE:.*]] = !cir.struct<{data !cir.array<!cir.vtable_entry x 5>, data !cir.array<!cir.vtable_entry x 4>, data !cir.array<!cir.vtable_entry x 4>}>
+// CIR-COMMON: ![[REC_B_OR_C_IN_D_VTABLE:.*]]= !cir.struct<{data !cir.array<!cir.vtable_entry x 4>, data !cir.array<!cir.vtable_entry x 4>}>
 // CIR-COMMON: !rec_A2Ebase = !cir.struct<"A.base" packed {data !cir.vptr, data !s32i}>
 // CIR-COMMON: !rec_B2Ebase = !cir.struct<"B.base" packed {data !cir.vptr, data !s32i}>
 // CIR-COMMON: !rec_C2Ebase = !cir.struct<"C.base" {data !cir.vptr, data !s64i}>
@@ -55,34 +57,32 @@ void D::y() {}
 // CIR-COMMON: !rec_D = !cir.struct<class "D" {data !rec_B2Ebase, data !rec_C2Ebase, data !s64i, data !rec_A2Ebase}>
 
 // CIR-RTTI:   ![[REC_TYPE_INFO_VTABLE:.*]]= !cir.struct<{data !cir.ptr<!u8i>, data !cir.ptr<!u8i>, data !u32i, data !u32i, data !cir.ptr<!u8i>, data !s64i, data !cir.ptr<!u8i>, data !s64i}>
-// CIR-COMMON: ![[REC_D_VTABLE:.*]] = !cir.struct<{data !cir.array<!cir.ptr<!u8i> x 5>, data !cir.array<!cir.ptr<!u8i> x 4>, data !cir.array<!cir.ptr<!u8i> x 4>}>
-// CIR-COMMON: ![[REC_B_OR_C_IN_D_VTABLE:.*]]= !cir.struct<{data !cir.array<!cir.ptr<!u8i> x 4>, data !cir.array<!cir.ptr<!u8i> x 4>}>
 
 // Vtable for D
 
 // CIR-COMMON:       cir.global{{.*}} @_ZTV1D = #cir.vtable<{
 // CIR-COMMON-SAME:    #cir.const_array<[
-// CIR-COMMON-SAME:      #cir.ptr<40 : i64> : !cir.ptr<!u8i>,
-// CIR-COMMON-SAME:      #cir.ptr<null> : !cir.ptr<!u8i>,
-// CIR-NO-RTTI-SAME:     #cir.ptr<null> : !cir.ptr<!u8i>,
-// CIR-RTTI-SAME:        #cir.global_view<@_ZTI1D> : !cir.ptr<!u8i>,
-// CIR-COMMON-SAME:      #cir.global_view<@_ZN1B1wEv> : !cir.ptr<!u8i>,
-// CIR-COMMON-SAME:      #cir.global_view<@_ZN1D1yEv> : !cir.ptr<!u8i>
-// CIR-COMMON-SAME:    ]> : !cir.array<!cir.ptr<!u8i> x 5>,
+// CIR-COMMON-SAME:      #cir.vtable_offset<40> : !cir.vtable_entry,
+// CIR-COMMON-SAME:      #cir.vtable_offset<0> : !cir.vtable_entry,
+// CIR-NO-RTTI-SAME:     #cir.vtable_offset<0> : !cir.vtable_entry,
+// CIR-RTTI-SAME:        #cir.global_view<@_ZTI1D> : !cir.vtable_entry,
+// CIR-COMMON-SAME:      #cir.global_view<@_ZN1B1wEv> : !cir.vtable_entry,
+// CIR-COMMON-SAME:      #cir.global_view<@_ZN1D1yEv> : !cir.vtable_entry
+// CIR-COMMON-SAME:    ]> : !cir.array<!cir.vtable_entry x 5>,
 // CIR-COMMON-SAME:    #cir.const_array<[
-// CIR-COMMON-SAME:      #cir.ptr<24 : i64> : !cir.ptr<!u8i>,
-// CIR-COMMON-SAME:      #cir.ptr<-16 : i64> : !cir.ptr<!u8i>,
-// CIR-NO-RTTI-SAME:     #cir.ptr<null> : !cir.ptr<!u8i>,
-// CIR-RTTI-SAME:        #cir.global_view<@_ZTI1D> : !cir.ptr<!u8i>,
-// CIR-COMMON-SAME:      #cir.global_view<@_ZN1C1xEv> : !cir.ptr<!u8i>
-// CIR-COMMON-SAME:    ]> : !cir.array<!cir.ptr<!u8i> x 4>,
+// CIR-COMMON-SAME:      #cir.vtable_offset<24> : !cir.vtable_entry,
+// CIR-COMMON-SAME:      #cir.vtable_offset<-16> : !cir.vtable_entry,
+// CIR-NO-RTTI-SAME:     #cir.vtable_offset<0> : !cir.vtable_entry,
+// CIR-RTTI-SAME:        #cir.global_view<@_ZTI1D> : !cir.vtable_entry,
+// CIR-COMMON-SAME:      #cir.global_view<@_ZN1C1xEv> : !cir.vtable_entry
+// CIR-COMMON-SAME:    ]> : !cir.array<!cir.vtable_entry x 4>,
 // CIR-COMMON-SAME:    #cir.const_array<[
-// CIR-COMMON-SAME:      #cir.ptr<null> : !cir.ptr<!u8i>,
-// CIR-COMMON-SAME:      #cir.ptr<-40 : i64> : !cir.ptr<!u8i>,
-// CIR-NO-RTTI-SAME:     #cir.ptr<null> : !cir.ptr<!u8i>,
-// CIR-RTTI-SAME:        #cir.global_view<@_ZTI1D> : !cir.ptr<!u8i>,
-// CIR-COMMON-SAME:      #cir.global_view<@_ZN1A1vEv> : !cir.ptr<!u8i>
-// CIR-COMMON-SAME:    ]> : !cir.array<!cir.ptr<!u8i> x 4>
+// CIR-COMMON-SAME:      #cir.vtable_offset<0> : !cir.vtable_entry,
+// CIR-COMMON-SAME:      #cir.vtable_offset<-40> : !cir.vtable_entry,
+// CIR-NO-RTTI-SAME:     #cir.vtable_offset<0> : !cir.vtable_entry,
+// CIR-RTTI-SAME:        #cir.global_view<@_ZTI1D> : !cir.vtable_entry,
+// CIR-COMMON-SAME:      #cir.global_view<@_ZN1A1vEv> : !cir.vtable_entry
+// CIR-COMMON-SAME:    ]> : !cir.array<!cir.vtable_entry x 4>
 // CIR-COMMON-SAME: }, address_points = [#cir.address_point<index = 0, offset = 3>, #cir.address_point<index = 1, offset = 3>, #cir.address_point<index = 2, offset = 3>]> : ![[REC_D_VTABLE]] align(8)
 
 // LLVM-NO-RTTI:     @_ZTV1D = unnamed_addr constant { [5 x ptr], [4 x ptr], [4 x ptr] } {
@@ -141,19 +141,19 @@ void D::y() {}
 
 // CIR-COMMON:      cir.global{{.*}} @_ZTC1D0_1B = #cir.vtable<{
 // CIR-COMMON-SAME:    #cir.const_array<[
-// CIR-COMMON-SAME:      #cir.ptr<40 : i64> : !cir.ptr<!u8i>,
-// CIR-COMMON-SAME:      #cir.ptr<null> : !cir.ptr<!u8i>,
-// CIR-NO-RTTI-SAME:     #cir.ptr<null> : !cir.ptr<!u8i>,
-// CIR-RTTI-SAME:        #cir.global_view<@_ZTI1B> : !cir.ptr<!u8i>,
-// CIR-COMMON-SAME:      #cir.global_view<@_ZN1B1wEv> : !cir.ptr<!u8i>
-// CIR-COMMON-SAME:    ]> : !cir.array<!cir.ptr<!u8i> x 4>,
+// CIR-COMMON-SAME:      #cir.vtable_offset<40> : !cir.vtable_entry,
+// CIR-COMMON-SAME:      #cir.vtable_offset<0> : !cir.vtable_entry,
+// CIR-NO-RTTI-SAME:     #cir.vtable_offset<0> : !cir.vtable_entry,
+// CIR-RTTI-SAME:        #cir.global_view<@_ZTI1B> : !cir.vtable_entry,
+// CIR-COMMON-SAME:      #cir.global_view<@_ZN1B1wEv> : !cir.vtable_entry
+// CIR-COMMON-SAME:    ]> : !cir.array<!cir.vtable_entry x 4>,
 // CIR-COMMON-SAME:    #cir.const_array<[
-// CIR-COMMON-SAME:      #cir.ptr<null> : !cir.ptr<!u8i>,
-// CIR-COMMON-SAME:      #cir.ptr<-40 : i64> : !cir.ptr<!u8i>,
-// CIR-NO-RTTI-SAME:     #cir.ptr<null> : !cir.ptr<!u8i>,
-// CIR-RTTI-SAME:        #cir.global_view<@_ZTI1B> : !cir.ptr<!u8i>,
-// CIR-COMMON-SAME:      #cir.global_view<@_ZN1A1vEv> : !cir.ptr<!u8i>
-// CIR-COMMON-SAME:    ]> : !cir.array<!cir.ptr<!u8i> x 4>
+// CIR-COMMON-SAME:      #cir.vtable_offset<0> : !cir.vtable_entry,
+// CIR-COMMON-SAME:      #cir.vtable_offset<-40> : !cir.vtable_entry,
+// CIR-NO-RTTI-SAME:     #cir.vtable_offset<0> : !cir.vtable_entry,
+// CIR-RTTI-SAME:        #cir.global_view<@_ZTI1B> : !cir.vtable_entry,
+// CIR-COMMON-SAME:      #cir.global_view<@_ZN1A1vEv> : !cir.vtable_entry
+// CIR-COMMON-SAME:    ]> : !cir.array<!cir.vtable_entry x 4>
 // CIR-COMMON-SAME:    }, address_points = [#cir.address_point<index = 0, offset = 3>, #cir.address_point<index = 1, offset = 3>]> : ![[REC_B_OR_C_IN_D_VTABLE]]
 
 // LLVM-NO-RTTI:     @_ZTC1D0_1B = unnamed_addr constant { [4 x ptr], [4 x ptr] } {
@@ -182,18 +182,18 @@ void D::y() {}
 
 // CIR-COMMON:       cir.global{{.*}} @_ZTC1D16_1C = #cir.vtable<{
 // CIR-COMMON-SAME:    #cir.const_array<[
-// CIR-COMMON-SAME:      #cir.ptr<24 : i64> : !cir.ptr<!u8i>,
-// CIR-NO-RTTI-SAME:     #cir.ptr<null> : !cir.ptr<!u8i>,
-// CIR-RTTI-SAME:        #cir.global_view<@_ZTI1C> : !cir.ptr<!u8i>,
-// CIR-COMMON-SAME:      #cir.global_view<@_ZN1C1xEv> : !cir.ptr<!u8i>
-// CIR-COMMON-SAME:    ]> : !cir.array<!cir.ptr<!u8i> x 4>,
+// CIR-COMMON-SAME:      #cir.vtable_offset<24> : !cir.vtable_entry,
+// CIR-NO-RTTI-SAME:     #cir.vtable_offset<0> : !cir.vtable_entry,
+// CIR-RTTI-SAME:        #cir.global_view<@_ZTI1C> : !cir.vtable_entry,
+// CIR-COMMON-SAME:      #cir.global_view<@_ZN1C1xEv> : !cir.vtable_entry
+// CIR-COMMON-SAME:    ]> : !cir.array<!cir.vtable_entry x 4>,
 // CIR-COMMON-SAME:    #cir.const_array<[
-// CIR-COMMON-SAME:      #cir.ptr<null> : !cir.ptr<!u8i>,
-// CIR-COMMON-SAME:      #cir.ptr<-24 : i64> : !cir.ptr<!u8i>,
-// CIR-NO-RTTI-SAME:     #cir.ptr<null> : !cir.ptr<!u8i>,
-// CIR-RTTI-SAME:        #cir.global_view<@_ZTI1C> : !cir.ptr<!u8i>,
-// CIR-COMMON-SAME:      #cir.global_view<@_ZN1A1vEv> : !cir.ptr<!u8i>
-// CIR-COMMON-SAME:  ]> : !cir.array<!cir.ptr<!u8i> x 4>}, address_points = [#cir.address_point<index = 0, offset = 3>, #cir.address_point<index = 1, offset = 3>]>
+// CIR-COMMON-SAME:      #cir.vtable_offset<0> : !cir.vtable_entry,
+// CIR-COMMON-SAME:      #cir.vtable_offset<-24> : !cir.vtable_entry,
+// CIR-NO-RTTI-SAME:     #cir.vtable_offset<0> : !cir.vtable_entry,
+// CIR-RTTI-SAME:        #cir.global_view<@_ZTI1C> : !cir.vtable_entry,
+// CIR-COMMON-SAME:      #cir.global_view<@_ZN1A1vEv> : !cir.vtable_entry
+// CIR-COMMON-SAME:  ]> : !cir.array<!cir.vtable_entry x 4>}, address_points = [#cir.address_point<index = 0, offset = 3>, #cir.address_point<index = 1, offset = 3>]>
 // CIR-COMMON-SAME:  : ![[REC_B_OR_C_IN_D_VTABLE]]
 
 // LLVM-NO-RTTI:     @_ZTC1D16_1C = unnamed_addr constant { [4 x ptr], [4 x ptr] } {
@@ -227,7 +227,7 @@ void D::y() {}
 // CIR-RTTI-SAME:   #cir.global_view<@_ZTI1C> : !cir.ptr<!u8i>,
 // CIR-RTTI-SAME:   #cir.int<4098> : !s64i}> : !rec_anon_struct
 
-// CIR-RTTI: cir.global{{.*}} @_ZTV1A : !rec_anon_struct3
+// CIR-RTTI: cir.global{{.*}} @_ZTV1A : !rec_anon_struct2
 
 // LLVM-RTTI: @_ZTVN10__cxxabiv121__vmi_class_type_infoE = external global ptr
 // LLVM-RTTI: @_ZTS1D = constant [3 x i8] c"1D\00", align 1

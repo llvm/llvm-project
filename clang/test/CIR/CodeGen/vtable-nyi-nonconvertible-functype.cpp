@@ -23,11 +23,11 @@ void S1::key() {}
 
 // CIR:  @_ZTV2S1 = #cir.vtable<{
 // CIR-SAME: #cir.const_array<[
-// CIR-SAME:   #cir.ptr<null> : !cir.ptr<!u8i>, 
-// CIR-SAME:   #cir.global_view<@_ZTI2S1> : !cir.ptr<!u8i>,
-// CIR-SAME:   #cir.global_view<@_ZN2S13keyEv> : !cir.ptr<!u8i>,
-// CIR-SAME:   #cir.global_view<@_ZN2S19badReturnEv> : !cir.ptr<!u8i>]> :
-// CIR-SAME: !cir.array<!cir.ptr<!u8i> x 4>}, address_points = [#cir.address_point<index = 0, offset = 2>]>
+// CIR-SAME:   #cir.vtable_offset<0> : !cir.vtable_entry, 
+// CIR-SAME:   #cir.global_view<@_ZTI2S1> : !cir.vtable_entry,
+// CIR-SAME:   #cir.global_view<@_ZN2S13keyEv> : !cir.vtable_entry,
+// CIR-SAME:   #cir.global_view<@_ZN2S19badReturnEv> : !cir.vtable_entry]> :
+// CIR-SAME: !cir.array<!cir.vtable_entry x 4>}, address_points = [#cir.address_point<index = 0, offset = 2>]>
 
 // LLVM: @_ZTV2S1 = {{.*}}{ [4 x ptr] } { [4 x ptr] [
 // LLVM-SAME: ptr null, 
@@ -45,11 +45,11 @@ struct S2 {
 void S2::key() {}
 // CIR: @_ZTV2S2 = #cir.vtable<{
 // CIR-SAME: #cir.const_array<[
-// CIR-SAME:    #cir.ptr<null> : !cir.ptr<!u8i>,
-// CIR-SAME:    #cir.global_view<@_ZTI2S2> : !cir.ptr<!u8i>,
-// CIR-SAME:    #cir.global_view<@_ZN2S23keyEv> : !cir.ptr<!u8i>,
-// CIR-SAME:    #cir.global_view<@_ZN2S28badParamE6Param2> : !cir.ptr<!u8i>]> :
-// CIR-SAME: !cir.array<!cir.ptr<!u8i> x 4>}, address_points = [#cir.address_point<index = 0, offset = 2>]>
+// CIR-SAME:    #cir.vtable_offset<0> : !cir.vtable_entry,
+// CIR-SAME:    #cir.global_view<@_ZTI2S2> : !cir.vtable_entry,
+// CIR-SAME:    #cir.global_view<@_ZN2S23keyEv> : !cir.vtable_entry,
+// CIR-SAME:    #cir.global_view<@_ZN2S28badParamE6Param2> : !cir.vtable_entry]> :
+// CIR-SAME: !cir.array<!cir.vtable_entry x 4>}, address_points = [#cir.address_point<index = 0, offset = 2>]>
 
 // LLVM: @_ZTV2S2 = {{.*}}{ [4 x ptr] } { [4 x ptr] [
 // LLVM-SAME: ptr null, 

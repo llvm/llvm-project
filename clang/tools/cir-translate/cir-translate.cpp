@@ -113,7 +113,8 @@ llvm::LogicalResult prepareCIRModuleDataLayout(mlir::ModuleOp mod,
 
   cir::setMLIRDataLayout(mod, llvm::DataLayout(layoutString),
                          targetInfo->getBitIntMaxAlign(),
-                         targetInfo->getMaxVectorAlign());
+                         targetInfo->getMaxVectorAlign(),
+                         /*relativeVTables=*/false);
 
   return llvm::success();
 }
