@@ -8,10 +8,11 @@
 ; RUN: llc < %s -mtriple=i686-- -mcpu=btver2 | FileCheck %s -check-prefix=X86-PRFCHWSSE
 ; RUN: llc < %s -mtriple=i686-- -mcpu=btver2 -mattr=-prfchw | FileCheck %s -check-prefix=X86-SSE
 ; RUN: llc < %s -mtriple=x86_64-- | FileCheck %s -check-prefix=X64
-; RUN: llc < %s -mtriple=x86_64-- -mattr=-sse | FileCheck %s -check-prefix=X64-NOSSE
+; RUN: llc < %s -mtriple=x86_64-- -mattr=-sse | FileCheck %s -check-prefix=X64
 
 ; Rules:
 ; sse provides prefetch0/1/2/nta
+; x86-64 provides prefetch0/1/2/nta also without sse, because all x86-64 CPUs have them.
 ; supporting prefetchw implicitly provides prefetcht0/1/2/nta as well, as we need something to fall back to for the non-write hint.
 
 define void @t(ptr %ptr) nounwind  {
@@ -56,10 +57,6 @@ define void @t(ptr %ptr) nounwind  {
 ; X64-NEXT:    prefetcht0 (%rdi)
 ; X64-NEXT:    prefetchnta (%rdi)
 ; X64-NEXT:    retq
-;
-; X64-NOSSE-LABEL: t:
-; X64-NOSSE:       # %bb.0: # %entry
-; X64-NOSSE-NEXT:    retq
 
 entry:
   tail call void @llvm.prefetch( ptr %ptr, i32 0, i32 1, i32 1 )
