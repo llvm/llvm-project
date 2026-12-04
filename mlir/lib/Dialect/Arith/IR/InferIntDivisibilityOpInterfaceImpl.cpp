@@ -45,15 +45,17 @@ inferBinaryGCDResultDivisibility(OpTy op, ArrayRef<IntegerDivisibility> argDivs,
 // Like inferBinaryGCDResultDivisibility, but accounts for fixed-width
 // wraparound: without nuw/nsw only the power-of-two part of the gcd survives.
 template <typename OpTy>
-static void inferBinaryGCDResultDivisibilityWithFlags(
-    OpTy op, ArrayRef<IntegerDivisibility> argDivs,
-    SetIntDivisibilityFn setResultDivs) {
+static void
+inferBinaryGCDResultDivisibilityWithFlags(OpTy op,
+                                          ArrayRef<IntegerDivisibility> argDivs,
+                                          SetIntDivisibilityFn setResultDivs) {
   auto lhsDiv = getDivisibilityOfOperand(op.getLhs(), argDivs[0]);
   auto rhsDiv = getDivisibilityOfOperand(op.getRhs(), argDivs[1]);
   auto gcd = lhsDiv.getUnion(rhsDiv);
   uint64_t udiv =
       op.hasNoUnsignedWrap() ? gcd.udiv() : (gcd.udiv() & -gcd.udiv());
-  uint64_t sdiv = op.hasNoSignedWrap() ? gcd.sdiv() : (gcd.sdiv() & -gcd.sdiv());
+  uint64_t sdiv =
+      op.hasNoSignedWrap() ? gcd.sdiv() : (gcd.sdiv() & -gcd.sdiv());
   setResultDivs(op.getResult(), ConstantIntDivisibility(udiv, sdiv));
 }
 
