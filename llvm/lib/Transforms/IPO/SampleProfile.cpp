@@ -368,7 +368,7 @@ protected:
 
   /// Profle Symbol list tells whether a function name appears in the binary
   /// used to generate the current profile.
-  std::shared_ptr<ProfileSymbolList> PSL;
+  std::shared_ptr<const ProfileSymbolList> PSL;
 
   // Information recorded when we declined to inline a call site
   // because we have determined it is too cold is accumulated for

@@ -92,7 +92,7 @@ class SampleProfileMatcher {
   HashKeyMap<DenseMap, FunctionId, Function *> FunctionsWithoutProfile;
 
   // Pointer to the Profile Symbol List in the reader.
-  std::shared_ptr<ProfileSymbolList> PSL;
+  std::shared_ptr<const ProfileSymbolList> PSL;
 
   // Profile mismatch statstics:
   uint64_t TotalProfiledFunc = 0;
@@ -123,7 +123,7 @@ public:
       LazyCallGraph &CG, const PseudoProbeManager *ProbeManager,
       ThinOrFullLTOPhase LTOPhase,
       HashKeyMap<DenseMap, FunctionId, Function *> &SymMap,
-      std::shared_ptr<ProfileSymbolList> PSL,
+      std::shared_ptr<const ProfileSymbolList> PSL,
       HashKeyMap<DenseMap, FunctionId, FunctionId> &FuncNameToProfNameMap,
       bool SalvageStaleProfile, bool SalvageUnusedProfile)
       : Opts(Opts), SalvageStaleProfile(SalvageStaleProfile),
