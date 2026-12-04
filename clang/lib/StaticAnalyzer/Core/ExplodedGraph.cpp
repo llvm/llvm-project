@@ -108,8 +108,8 @@ bool ExplodedGraph::shouldCollect(const ExplodedNode *node) {
     return false;
 
   // Conditions 5, 6, and 7.
-  ProgramStateRef state = node->getState();
-  ProgramStateRef pred_state = pred->getState();
+  const ProgramState *state = node->getState().get();
+  const ProgramState *pred_state = pred->getState().get();
   if (state->store != pred_state->store || state->GDM != pred_state->GDM ||
       progPoint.getStackFrame() != pred->getStackFrame())
     return false;
@@ -145,6 +145,11 @@ bool ExplodedGraph::shouldCollect(const ExplodedNode *node) {
     return false;
 
   return true;
+}
+
+ExplodedNode *ExplodedGraph::addEndOfPath(ExplodedNode *V) {
+  EndNodes.push_back(V);
+  return V;
 }
 
 void ExplodedGraph::collectNode(ExplodedNode *node) {
@@ -347,6 +352,8 @@ const Stmt *ExplodedNode::getNextStmtForDiagnostics() const {
   for (const ExplodedNode *N = getFirstSucc(); N; N = N->getFirstSucc()) {
     if (N->getLocation().isPurgeKind())
       continue;
+    if (N->getLocation().getAs<LifetimeEnd>())
+      continue;
     if (const Stmt *S = N->getStmtForDiagnostics()) {
       // Check if the statement is '?' or '&&'/'||'.  These are "merges",
       // not actual statement points.
@@ -388,9 +395,8 @@ const Stmt *ExplodedNode::getCurrentOrPreviousStmtForDiagnostics() const {
 }
 
 ExplodedNode *ExplodedGraph::getNode(const ProgramPoint &L,
-                                     ProgramStateRef State,
-                                     bool IsSink,
-                                     bool* IsNew) {
+                                     const ProgramState *State, bool IsSink,
+                                     bool *IsNew) {
   // Profile 'State' to determine if we already have an existing node.
   llvm::FoldingSetNodeID profile;
   llvm::FoldingSetInsertToken InsertToken;
@@ -475,7 +481,7 @@ ExplodedGraph::trim(ArrayRef<const NodeTy *> Sinks,
     }
 
     // Visit our predecessors and enqueue them.
-    WL1.append(N->Preds.begin(), N->Preds.end());
+    llvm::append_range(WL1, N->Preds);
   }
 
   // We didn't hit the root? Return with a null pointer for the new graph.
@@ -543,4 +549,14 @@ ExplodedGraph::trim(ArrayRef<const NodeTy *> Sinks,
   }
 
   return G;
+}
+
+llvm::GraphTraits<ExplodedGraph *>::nodes_iterator
+llvm::GraphTraits<ExplodedGraph *>::nodes_begin(const GraphTy G) {
+  return df_begin(G);
+}
+
+llvm::GraphTraits<ExplodedGraph *>::nodes_iterator
+llvm::GraphTraits<ExplodedGraph *>::nodes_end(const GraphTy G) {
+  return df_end(G);
 }

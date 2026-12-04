@@ -152,10 +152,15 @@ public:
   /// single division operation as
   ///
   ///     a ceildiv b =
-  ///         let negative = a <= 0 in
-  ///         let absolute = negative ? -a : a - 1 in
-  ///         let quotient = absolute / b in
-  ///             negative ? -quotient : quotient + 1
+  ///         let nonPositive = a <= 0 in
+  ///         let dividend = nonPositive ? a : a - 1 in
+  ///         let quotient = dividend / b in
+  ///             nonPositive ? quotient : quotient + 1
+  ///
+  /// For a positive `a`, this uses `ceil(a / b) == floor((a - 1) / b) + 1`; as
+  /// `a - 1` is non-negative, truncating division rounds down. For a
+  /// non-positive `a`, truncating division rounds towards zero, i.e. up for a
+  /// negative quotient, so the truncated `a / b` is already the ceiling.
   ///
   /// Note: not using arith.ceildivsi for the same reason as explained in the
   /// visitFloorDivExpr comment.
@@ -174,17 +179,14 @@ public:
     Value oneCst = arith::ConstantIndexOp::create(builder, loc, 1);
     Value nonPositive = arith::CmpIOp::create(
         builder, loc, arith::CmpIPredicate::sle, lhs, zeroCst);
-    Value negated = arith::SubIOp::create(builder, loc, zeroCst, lhs);
     Value decremented = arith::SubIOp::create(builder, loc, lhs, oneCst);
-    Value dividend = arith::SelectOp::create(builder, loc, nonPositive, negated,
-                                             decremented);
+    Value dividend =
+        arith::SelectOp::create(builder, loc, nonPositive, lhs, decremented);
     Value quotient = arith::DivSIOp::create(builder, loc, dividend, rhs);
-    Value negatedQuotient =
-        arith::SubIOp::create(builder, loc, zeroCst, quotient);
     Value incrementedQuotient =
         arith::AddIOp::create(builder, loc, quotient, oneCst);
-    Value result = arith::SelectOp::create(
-        builder, loc, nonPositive, negatedQuotient, incrementedQuotient);
+    Value result = arith::SelectOp::create(builder, loc, nonPositive, quotient,
+                                           incrementedQuotient);
     return result;
   }
 
@@ -548,7 +550,7 @@ void mlir::affine::normalizeAffineParallel(AffineParallelOp op) {
   }
 
   SmallVector<int64_t, 8> newSteps(op.getNumDims(), 1);
-  op.setSteps(newSteps);
+  op.setSteps(std::move(newSteps));
   auto newLowerMap = AffineMap::get(
       /*dimCount=*/0, /*symbolCount=*/0, lbExprs, op.getContext());
   op.setLowerBounds({}, newLowerMap);
@@ -580,22 +582,11 @@ LogicalResult mlir::affine::normalizeAffineFor(AffineForOp op,
 
   // Construct the new upper bound value map.
   AffineMap oldLbMap = op.getLowerBoundMap();
-  // The upper bound can have multiple results. To use
-  // AffineValueMap::difference, we need to have the same number of results in
-  // both lower and upper bound maps. So, we just create a value map for the
-  // lower bound with the only available lower bound result repeated to pad up
-  // to the number of upper bound results.
-  SmallVector<AffineExpr> lbExprs(op.getUpperBoundMap().getNumResults(),
-                                  op.getLowerBoundMap().getResult(0));
   AffineValueMap lbMap(oldLbMap, op.getLowerBoundOperands());
-  AffineMap paddedLbMap =
-      AffineMap::get(oldLbMap.getNumDims(), oldLbMap.getNumSymbols(), lbExprs,
-                     op.getContext());
-  AffineValueMap paddedLbValueMap(paddedLbMap, op.getLowerBoundOperands());
   AffineValueMap ubValueMap(op.getUpperBoundMap(), op.getUpperBoundOperands());
   AffineValueMap newUbValueMap;
-  // Compute the `upper bound - lower bound`.
-  AffineValueMap::difference(ubValueMap, paddedLbValueMap, &newUbValueMap);
+  // Subtract the single lower bound from each upper bound.
+  AffineValueMap::cartesianProductDifference(ubValueMap, lbMap, &newUbValueMap);
   (void)newUbValueMap.canonicalize();
 
   // Scale down the upper bound value map by the loop step.

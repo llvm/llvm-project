@@ -19,7 +19,6 @@
 #include "llvm/DebugInfo/CodeView/RecordSerialization.h"
 #include "llvm/DebugInfo/CodeView/TypeIndex.h"
 #include "llvm/DebugInfo/CodeView/TypeRecord.h"
-#include "llvm/Support/ErrorExtras.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/MD5.h"
 #include "llvm/Support/ScopedPrinter.h"
@@ -667,7 +666,6 @@ Error TypeRecordMapping::visitKnownMember(CVMemberRecord &CVR,
       IO, Record.getAccess(), MethodKind::Vanilla, MethodOptions::None);
   error(IO.mapInteger(Record.Attrs.Attrs, "Attrs: " + Attrs));
 
-  // FIXME: Handle full APInt such as __int128.
   error(IO.mapEncodedInteger(Record.Value, "EnumValue"));
   error(IO.mapStringZ(Record.Name, "Name"));
 

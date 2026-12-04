@@ -11,6 +11,7 @@
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/Decl.h"
 #include "clang/Basic/AtomicLineLogger.h"
+#include "clang/Basic/Builtins.h"
 #include "clang/Basic/CharInfo.h"
 #include "clang/Basic/Diagnostic.h"
 #include "clang/Basic/DiagnosticFrontend.h"
@@ -47,14 +48,12 @@
 #include "clang/Serialization/SerializationDiagnostic.h"
 #include "llvm/ADT/IntrusiveRefCntPtr.h"
 #include "llvm/ADT/STLExtras.h"
-#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Config/llvm-config.h"
 #include "llvm/Plugins/PassPlugin.h"
 #include "llvm/Support/AdvisoryLock.h"
 #include "llvm/Support/BuryPointer.h"
 #include "llvm/Support/CrashRecoveryContext.h"
-#include "llvm/Support/Errc.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
@@ -482,7 +481,10 @@ void CompilerInstance::createPreprocessor(TranslationUnitKind TUKind) {
                                       /*IdentifierInfoLookup=*/nullptr,
                                       /*OwnsHeaderSearch=*/true, TUKind);
   getTarget().adjust(getDiagnostics(), getLangOpts(), getAuxTarget());
-  PP->Initialize(getTarget(), getAuxTarget());
+  if (!SharedBuiltins)
+    SharedBuiltins = std::make_shared<const Builtin::TargetBuiltins>(
+        getTarget(), getAuxTarget());
+  PP->Initialize(getTarget(), getAuxTarget(), SharedBuiltins);
 
   if (PPOpts.DetailedRecord)
     PP->createPreprocessingRecord();
@@ -568,8 +570,8 @@ void CompilerInstance::createPreprocessor(TranslationUnitKind TUKind) {
   if (GetDependencyDirectives)
     PP->setDependencyDirectivesGetter(*GetDependencyDirectives);
 
-  if (auto EC = TextEncoding::setConvertersFromOptions(PP->getTextEncoding(),
-                                                       getLangOpts()))
+  if (auto EC = TextEncoding::setConvertersFromOptions(
+          PP->getTextEncoding(), getLangOpts(), getTarget()))
     PP->getDiagnostics().Report(clang::diag::err_fe_text_encoding_config)
         << PP->getTextEncoding().getLiteralEncoding();
 }
@@ -1135,19 +1137,16 @@ void CompilerInstance::LoadRequestedPlugins() {
   }
 }
 
-void CompilerInstance::parseLLVMArgs() {
-  if (!getFrontendOpts().LLVMArgs.empty()) {
-    unsigned NumArgs = getFrontendOpts().LLVMArgs.size();
-    auto Args = std::make_unique<const char *[]>(NumArgs + 2);
-    Args[0] = "clang (LLVM option parsing)";
-    for (unsigned i = 0; i != NumArgs; ++i)
-      Args[i + 1] = getFrontendOpts().LLVMArgs[i].c_str();
-    Args[NumArgs + 1] = nullptr;
-    llvm::cl::parseCommandLineOptions(LibraryOptions,
-                                      ArrayRef(Args.get(), NumArgs + 1),
-                                      /*Overview=*/"", /*Errs=*/nullptr,
-                                      /*VFS=*/&getVirtualFileSystem());
-  }
+bool CompilerInstance::parseLLVMArgs(raw_ostream *Errs) {
+  const std::vector<std::string> &LLVMArgs = getFrontendOpts().LLVMArgs;
+  if (LLVMArgs.empty())
+    return true;
+  SmallVector<const char *> Args = {"clang (LLVM option parsing)"};
+  for (const std::string &Arg : LLVMArgs)
+    Args.push_back(Arg.c_str());
+  return llvm::cl::parseCommandLineOptions(LibraryOptions, Args,
+                                           /*Overview=*/"", Errs,
+                                           &getVirtualFileSystem());
 }
 
 /// Determine the appropriate source input kind based on language
@@ -1238,6 +1237,10 @@ std::unique_ptr<CompilerInstance> CompilerInstance::cloneForModuleCompileImpl(
   auto InstancePtr = std::make_unique<CompilerInstance>(
       std::move(Invocation), getPCHContainerOperations(), std::move(ModCache));
   auto &Instance = *InstancePtr;
+
+  // The module build has the same targets as this instance, so it can use
+  // the same builtins.
+  Instance.SharedBuiltins = SharedBuiltins;
 
   auto &Inv = Instance.getInvocation();
 
@@ -1396,8 +1399,11 @@ CompilerInstance::compileModule(SourceLocation ImportLoc, StringRef ModuleName,
       !Instance.getFrontendOpts().AllowPCMWithCompilerErrors)
     return nullptr;
 
+  // PCMs don't need to be null-terminated. Since the buffer typically has no
+  // spare capacity, adding the terminator would reallocate and copy it.
   return std::make_unique<llvm::SmallVectorMemoryBuffer>(
-      std::move(Buffer), Instance.getFrontendOpts().OutputFile);
+      std::move(Buffer), Instance.getFrontendOpts().OutputFile,
+      /*RequiresNullTerminator=*/false);
 }
 
 static OptionalFileEntryRef getPublicModuleMap(FileEntryRef File,
@@ -1533,6 +1539,28 @@ static bool readASTAfterCompileModule(CompilerInstance &ImportingInstance,
   return false;
 }
 
+namespace {
+/// A buffer exposing a sub-range of an owned buffer.
+class SubMemoryBuffer : public llvm::MemoryBuffer {
+  std::unique_ptr<llvm::MemoryBuffer> Underlying;
+
+public:
+  SubMemoryBuffer(std::unique_ptr<llvm::MemoryBuffer> Underlying,
+                  StringRef Range)
+      : Underlying(std::move(Underlying)) {
+    init(Range.begin(), Range.end(), /*RequiresNullTerminator=*/false);
+  }
+
+  StringRef getBufferIdentifier() const override {
+    return Underlying->getBufferIdentifier();
+  }
+
+  BufferKind getBufferKind() const override {
+    return Underlying->getBufferKind();
+  }
+};
+} // namespace
+
 /// Compile a module in a separate compiler instance.
 /// Returns true on success, false on failure.
 static bool compileModuleImpl(CompilerInstance &ImportingInstance,
@@ -1559,15 +1587,17 @@ static bool compileModuleImpl(CompilerInstance &ImportingInstance,
 
   off_t Size;
   time_t ModTime;
-  std::error_code EC = ImportingInstance.getModuleCache().write(
-      ModuleFileName, *Buffer, Size, ModTime);
-  if (EC) {
+  llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>> Written =
+      ImportingInstance.getModuleCache().write(
+          ModuleFileName, std::move(Buffer), Size, ModTime);
+  if (!Written) {
     ImportingInstance.getDiagnostics().Report(ModuleNameLoc,
                                               diag::err_module_not_written)
-        << Module->Name << ModuleFileName << EC.message()
+        << Module->Name << ModuleFileName << Written.getError().message()
         << SourceRange(ImportLoc, ModuleNameLoc);
     return false;
   }
+  Buffer = std::move(*Written);
 
   // The module is built successfully, we can update its timestamp now.
   if (ImportingInstance.getPreprocessor()
@@ -1577,15 +1607,13 @@ static bool compileModuleImpl(CompilerInstance &ImportingInstance,
     ImportingInstance.getModuleCache().updateModuleTimestamp(ModuleFileName);
   }
 
-  // This isn't strictly necessary, but it's more efficient to extract the AST
-  // file (which may be wrapped in an object file) now rather than doing so
-  // repeatedly in the readers.
+  // Readers use the module cache's view of the written PCM. Extracting the AST
+  // file (which may be wrapped in an object file) isn't strictly necessary, but
+  // it's more efficient to do so now rather than repeatedly in the readers.
   const PCHContainerReader &Rdr = ImportingInstance.getPCHContainerReader();
   StringRef ExtractedBuffer = Rdr.ExtractPCH(*Buffer);
-  // FIXME: Avoid the copy here by having InMemoryModuleCache accept both the
-  // owning buffer and the StringRef.
-  Buffer = llvm::MemoryBuffer::getMemBufferCopy(ExtractedBuffer);
-
+  Buffer =
+      std::make_unique<SubMemoryBuffer>(std::move(Buffer), ExtractedBuffer);
   ImportingInstance.getModuleCache().getInMemoryModuleCache().addBuiltPCM(
       ModuleFileName, std::move(Buffer), Size, ModTime);
 

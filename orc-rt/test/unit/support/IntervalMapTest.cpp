@@ -202,3 +202,144 @@ TEST(IntervalMapTest, NonCoalescingMapPermitsNonComparableKeys) {
   EXPECT_EQ(M.find(7), M.begin());
   EXPECT_EQ(M.find(8), M.end());
 }
+
+TEST(IntervalMapTest, OverlapsEmptyMap) {
+  // Check that nothing overlaps an empty map.
+  IntervalMap<unsigned, unsigned, IntervalCoalescing::Enabled> M;
+
+  EXPECT_FALSE(M.overlaps(0, 1));
+  EXPECT_FALSE(M.overlaps(7, 10));
+}
+
+TEST(IntervalMapTest, OverlapsSingleRange) {
+  // Check overlap queries against a map containing a single range [7, 10).
+  IntervalMap<unsigned, unsigned, IntervalCoalescing::Enabled> M;
+
+  M.insert(7, 10, 42);
+
+  // Ranges entirely before or after don't overlap.
+  EXPECT_FALSE(M.overlaps(0, 5));
+  EXPECT_FALSE(M.overlaps(12, 15));
+
+  // Ranges abutting either end don't overlap (end is exclusive).
+  EXPECT_FALSE(M.overlaps(5, 7));
+  EXPECT_FALSE(M.overlaps(10, 12));
+
+  // Ranges overlapping either end overlap.
+  EXPECT_TRUE(M.overlaps(5, 8));
+  EXPECT_TRUE(M.overlaps(9, 12));
+
+  // Identical, interior, and enclosing ranges overlap.
+  EXPECT_TRUE(M.overlaps(7, 10));
+  EXPECT_TRUE(M.overlaps(8, 9));
+  EXPECT_TRUE(M.overlaps(7, 8));
+  EXPECT_TRUE(M.overlaps(9, 10));
+  EXPECT_TRUE(M.overlaps(5, 12));
+}
+
+TEST(IntervalMapTest, OverlapsMultipleRanges) {
+  // Check overlap queries against a map with a gap: [7, 8) and [9, 10).
+  // Use distinct values so the ranges don't coalesce.
+  IntervalMap<unsigned, unsigned, IntervalCoalescing::Enabled> M;
+
+  M.insert(7, 8, 1);
+  M.insert(9, 10, 2);
+
+  // A range exactly filling the gap doesn't overlap.
+  EXPECT_FALSE(M.overlaps(8, 9));
+
+  // Ranges extending from the gap into either neighbor overlap.
+  EXPECT_TRUE(M.overlaps(7, 9));
+  EXPECT_TRUE(M.overlaps(8, 10));
+
+  // A range spanning both neighbors overlaps.
+  EXPECT_TRUE(M.overlaps(5, 12));
+
+  // Ranges before the first and after the last don't overlap.
+  EXPECT_FALSE(M.overlaps(0, 7));
+  EXPECT_FALSE(M.overlaps(10, 20));
+}
+
+TEST(IntervalMapTest, OverlapsEmptyQuery) {
+  // Check that an empty query range [P, P) overlaps only ranges that strictly
+  // contain P (matching ExecutorAddrRange::overlaps).
+  IntervalMap<unsigned, unsigned, IntervalCoalescing::Enabled> M1;
+
+  M1.insert(7, 10, 42);
+
+  EXPECT_FALSE(M1.overlaps(7, 7));   // At start: no overlap.
+  EXPECT_TRUE(M1.overlaps(8, 8));    // Interior: overlap.
+  EXPECT_FALSE(M1.overlaps(10, 10)); // At end: no overlap.
+
+  // Check abutting ranges: the shared boundary is the end of one range and
+  // the start of the other, so it overlaps neither.
+  IntervalMap<unsigned, unsigned, IntervalCoalescing::Enabled> M2;
+
+  M2.insert(7, 8, 1);
+  M2.insert(8, 9, 2);
+
+  EXPECT_FALSE(M2.overlaps(8, 8));
+}
+
+TEST(IntervalMapTest, InsertEmptyRange) {
+  // Check that inserting an empty range is a no-op.
+  IntervalMap<unsigned, unsigned, IntervalCoalescing::Enabled> M1;
+
+  M1.insert(8, 8, 42);
+  EXPECT_TRUE(M1.empty());
+
+  // Check that an empty range at the start of an existing range with a
+  // different value is not stored.
+  M1.insert(8, 9, 1);
+  M1.insert(8, 8, 2);
+  EXPECT_EQ(std::next(M1.begin()), M1.end());
+  EXPECT_EQ(M1.lookup(8), 1U);
+
+  // Check the same for non-coalescing maps.
+  IntervalMap<unsigned, unsigned, IntervalCoalescing::Disabled> M2;
+
+  M2.insert(8, 8, 42);
+  EXPECT_TRUE(M2.empty());
+}
+
+TEST(IntervalMapTest, EraseEmptyRange) {
+  // Check that erasing an empty range is a no-op, and in particular doesn't
+  // split the containing range.
+  IntervalMap<unsigned, unsigned, IntervalCoalescing::Enabled> M;
+
+  M.insert(7, 10, 42);
+  M.erase(8, 8);
+  EXPECT_EQ(std::next(M.begin()), M.end());
+  EXPECT_EQ(M.begin()->first.first, 7U);
+  EXPECT_EQ(M.begin()->first.second, 10U);
+}
+
+TEST(IntervalMapTest, EraseBeforeFirstRange) {
+  // Check that erasing a range that precedes every range in the map is a
+  // no-op.
+  IntervalMap<unsigned, unsigned, IntervalCoalescing::Enabled> M;
+
+  M.insert(7, 10, 42);
+  M.erase(2, 4);
+  EXPECT_EQ(std::next(M.begin()), M.end());
+  EXPECT_EQ(M.begin()->first.first, 7U);
+  EXPECT_EQ(M.begin()->first.second, 10U);
+}
+
+// The invalid-range checks are asserts, so only fire in !NDEBUG builds.
+#ifndef NDEBUG
+// Aliases keep template-argument commas out of EXPECT_DEATH's arguments.
+using CoalescingMap =
+    IntervalMap<unsigned, unsigned, IntervalCoalescing::Enabled>;
+using NonCoalescingMap =
+    IntervalMap<unsigned, unsigned, IntervalCoalescing::Disabled>;
+
+TEST(IntervalMapDeathTest, InsertInvalidRange) {
+  EXPECT_DEATH(CoalescingMap().insert(10, 7, 42), "Invalid range");
+  EXPECT_DEATH(NonCoalescingMap().insert(10, 7, 42), "Invalid range");
+}
+
+TEST(IntervalMapDeathTest, EraseInvalidRange) {
+  EXPECT_DEATH(CoalescingMap().erase(10, 7), "Invalid range");
+}
+#endif // NDEBUG

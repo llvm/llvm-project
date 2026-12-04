@@ -786,6 +786,12 @@ static Instruction *foldVecExtTruncToExtElt(TruncInst &Trunc,
   auto *VecOpTy = cast<VectorType>(VecOp->getType());
   auto VecElts = VecOpTy->getElementCount();
 
+  // Do not create bitcasts for vectors with a non-power-of-2 element size,
+  // like <4 x i56> to <56 x i4>. Such bitcasts may not be legalizable by the
+  // backend.
+  if (!isPowerOf2_64(SrcBits))
+    return nullptr;
+
   uint64_t BitCastNumElts = VecElts.getKnownMinValue() * TruncRatio;
   // Computed in 64-bit above to avoid a 32-bit overflow. Bail out if the
   // element count exceeds IntegerType::MAX_INT_BITS, as we cannot create a
@@ -1383,12 +1389,10 @@ Instruction *InstCombinerImpl::visitTrunc(TruncInst &Trunc) {
 
   if (DestTy->isIntegerTy(1))
     if (auto *LI = dyn_cast<LoadInst>(Src))
-      if (auto *GEP = dyn_cast<GetElementPtrInst>(LI->getOperand(0))) {
-        if (Instruction *Res = foldCmpLoadFromIndexedGlobal(
-                LI, GEP, ICmpInst::ICMP_NE, ConstantInt::getNullValue(SrcTy),
-                Trunc, ConstantInt::get(cast<IntegerType>(SrcTy), 1)))
-          return Res;
-      }
+      if (Instruction *Res = foldCmpLoadFromIndexedGlobal(
+              LI, ICmpInst::ICMP_NE, ConstantInt::getNullValue(SrcTy), Trunc,
+              ConstantInt::get(cast<IntegerType>(SrcTy), 1)))
+        return Res;
 
   return Changed ? &Trunc : nullptr;
 }
@@ -3173,15 +3177,22 @@ static Instruction *foldBitCastBitwiseLogic(BitCastInst &BitCast,
     // bitcast(logic(bitcast(X), bitcast(Y))) -> bitcast'(logic(bitcast'(X), Y))
     if (match(BO->getOperand(0), m_OneUse(m_BitCast(m_Value(X)))) &&
         match(BO->getOperand(1), m_OneUse(m_BitCast(m_Value(Y))))) {
+      // Each lane of the new logic op must fit in a lane of the old logic op
+      // or of the result. Otherwise poison in one lane spreads to others.
+      auto FitsInLanes = [&](Type *Ty) {
+        unsigned Bits = Ty->getScalarSizeInBits();
+        return BO->getType()->getScalarSizeInBits() % Bits == 0 ||
+               DestTy->getScalarSizeInBits() % Bits == 0;
+      };
       if (X->getType()->isFPOrFPVectorTy() &&
-          Y->getType()->isIntOrIntVectorTy()) {
+          Y->getType()->isIntOrIntVectorTy() && FitsInLanes(Y->getType())) {
         Value *CastedOp =
             Builder.CreateBitCast(BO->getOperand(0), Y->getType());
         Value *NewBO = Builder.CreateBinOp(BO->getOpcode(), CastedOp, Y);
         return CastInst::CreateBitOrPointerCast(NewBO, DestTy);
       }
       if (X->getType()->isIntOrIntVectorTy() &&
-          Y->getType()->isFPOrFPVectorTy()) {
+          Y->getType()->isFPOrFPVectorTy() && FitsInLanes(X->getType())) {
         Value *CastedOp =
             Builder.CreateBitCast(BO->getOperand(1), X->getType());
         Value *NewBO = Builder.CreateBinOp(BO->getOpcode(), CastedOp, X);

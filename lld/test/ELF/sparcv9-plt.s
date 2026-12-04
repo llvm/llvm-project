@@ -7,6 +7,13 @@
 # RUN: llvm-readelf -S -d -r -s a | FileCheck %s --implicit-check-not=.got.plt
 # RUN: llvm-objdump -d -z -j .text -j .plt --no-print-imm-hex a | FileCheck --check-prefix=DIS %s
 
+## Non-PIC code calls through R_SPARC_WDISP30 instead of R_SPARC_WPLT30. It
+## takes the same PLT entries, also for the protected bar, so the output is the
+## same.
+# RUN: llvm-mc -filetype=obj -triple=sparcv9 a.s -o a-nopic.o
+# RUN: ld.lld a-nopic.o b.so -o a-nopic
+# RUN: cmp a a-nopic
+
 ## SPARC has no .got.plt. The dynamic linker rewrites the PLT entries in place,
 ## so .plt is writable and DT_PLTGOT points at it, and .rela.plt names .plt in
 ## its sh_info.
@@ -61,6 +68,7 @@ _start:
 .type bar,@function
 .type weak,@function
 .type foo,@function
+.protected bar
 bar:
 weak:
 foo:
