@@ -104,9 +104,9 @@ define i32 @use_grid_size_x_max_num_workgroups_zero() #3 {
 define void @workgroup_id_ranges(ptr addrspace(1) %out) #0 {
 ; CHECK-LABEL: define void @workgroup_id_ranges(
 ; CHECK-SAME: ptr addrspace(1) [[OUT:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[X:%.*]] = call i32 @llvm.amdgcn.workgroup.id.x()
-; CHECK-NEXT:    [[Y:%.*]] = call i32 @llvm.amdgcn.workgroup.id.y()
-; CHECK-NEXT:    [[Z:%.*]] = call i32 @llvm.amdgcn.workgroup.id.z()
+; CHECK-NEXT:    [[X:%.*]] = call range(i32 0, 36) i32 @llvm.amdgcn.workgroup.id.x()
+; CHECK-NEXT:    [[Y:%.*]] = call range(i32 0, 42) i32 @llvm.amdgcn.workgroup.id.y()
+; CHECK-NEXT:    [[Z:%.*]] = call range(i32 0, 89) i32 @llvm.amdgcn.workgroup.id.z()
 ; CHECK-NEXT:    [[SUM_XY:%.*]] = add i32 [[X]], [[Y]]
 ; CHECK-NEXT:    [[SUM:%.*]] = add i32 [[SUM_XY]], [[Z]]
 ; CHECK-NEXT:    store i32 [[SUM]], ptr addrspace(1) [[OUT]], align 4
