@@ -11906,6 +11906,9 @@ bool ScalarEvolution::isLoopBackedgeGuardedByCond(const Loop *L,
     return false;
 
   SaveAndRestore ClearOnExit(WalkingBEDominatingConds, true);
+  if (!WalkingDominatingConds)
+    NumDomCondsChecked = 0;
+  SaveAndRestore RestoreWalking(WalkingDominatingConds, true);
 
   // See if we can exploit a trip count to prove the predicate.
   const auto &BETakenInfo = getBackedgeTakenInfo(L);
@@ -11938,7 +11941,6 @@ bool ScalarEvolution::isLoopBackedgeGuardedByCond(const Loop *L,
   if (isImpliedViaGuard(Latch, Pred, LHS, RHS))
     return true;
 
-  unsigned NumCondsChecked = 0;
   for (DomTreeNode *DTN = DT[Latch], *HeaderDTN = DT[L->getHeader()];
        DTN != HeaderDTN; DTN = DTN->getIDom()) {
     assert(DTN && "should reach the loop header before reaching the root!");
@@ -11962,8 +11964,9 @@ bool ScalarEvolution::isLoopBackedgeGuardedByCond(const Loop *L,
     // loop body that dominate the latch.  The dominator tree better agree
     // with us on this:
     assert(DT.dominates(BasicBlockEdge(PBB, BB), Latch) && "should be!");
-    if (++NumCondsChecked > Opts.scalar_evolution_max_dominating_conds)
-      break;
+    if (NumDomCondsChecked >= Opts.scalar_evolution_max_dominating_conds)
+      continue;
+    ++NumDomCondsChecked;
     if (isImpliedCond(Pred, LHS, RHS, ContBr->getCondition(),
                       BB != ContBr->getSuccessor(0)))
       return true;
@@ -11993,6 +11996,9 @@ bool ScalarEvolution::isBasicBlockEntryGuardedByCond(const BasicBlock *BB,
       Pred != NonStrictPredicate.dropSameSign();
   const Instruction *CtxI = &BB->front();
   SmallVector<std::pair<const Value *, bool>> Conds;
+  if (!WalkingDominatingConds)
+    NumDomCondsChecked = 0;
+  SaveAndRestore RestoreWalking(WalkingDominatingConds, true);
 
   // Try to prove (Pred, LHS, RHS) using isImpliedCond.
   auto ProveViaCond = [&](const Value *Condition, bool Inverse) {
@@ -12009,7 +12015,6 @@ bool ScalarEvolution::isBasicBlockEntryGuardedByCond(const BasicBlock *BB,
     PredBB = ContainingLoop->getLoopPredecessor();
   else
     PredBB = BB->getSinglePredecessor();
-  unsigned NumCondsChecked = 0;
   for (std::pair<const BasicBlock *, const BasicBlock *> Pair(PredBB, BB);
        Pair.first; Pair = getPredecessorWithUniqueSuccessorForBB(Pair.first)) {
     const CondBrInst *BlockEntryPredicate =
@@ -12017,8 +12022,9 @@ bool ScalarEvolution::isBasicBlockEntryGuardedByCond(const BasicBlock *BB,
     if (!BlockEntryPredicate)
       continue;
 
-    if (++NumCondsChecked > Opts.scalar_evolution_max_dominating_conds)
+    if (NumDomCondsChecked >= Opts.scalar_evolution_max_dominating_conds)
       break;
+    ++NumDomCondsChecked;
 
     if (ProveViaCond(BlockEntryPredicate->getCondition(),
                      BlockEntryPredicate->getSuccessor(0) != Pair.second))
@@ -14074,6 +14080,7 @@ ScalarEvolution::~ScalarEvolution() {
   assert(PendingLoopPredicates.empty() && "isImpliedCond garbage");
   assert(PendingMerges.empty() && "isImpliedViaMerge garbage");
   assert(!WalkingBEDominatingConds && "isLoopBackedgeGuardedByCond garbage!");
+  assert(!WalkingDominatingConds && "WalkingDominatingConds garbage!");
   assert(!ProvingSplitPredicate && "ProvingSplitPredicate garbage!");
 }
 
