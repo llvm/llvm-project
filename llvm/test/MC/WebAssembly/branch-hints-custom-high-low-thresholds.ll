@@ -18,17 +18,17 @@
 ; C1-NEXT:  .int8 3
 ; C1-DAG:   .uleb128 test0@FUNCINDEX
 ; C1-DAG-NEXT:   .int8 1
-; C1-DAG-NEXT:   .uleb128 .Ltmp0
+; C1-DAG-NEXT:   .uleb128 .Ltmp0-test0
 ; C1-DAG-NEXT:   .int8 1
 ; C1-DAG-NEXT:   .int8 1
 ; C1-DAG:   .uleb128 test1@FUNCINDEX
 ; C1-DAG-NEXT:   .int8 1
-; C1-DAG-NEXT:   .uleb128 .Ltmp1
+; C1-DAG-NEXT:   .uleb128 .Ltmp1-test1
 ; C1-DAG-NEXT:   .int8 1
 ; C1-DAG-NEXT:   .int8 0
 ; C1-DAG:   .uleb128 test2@FUNCINDEX
 ; C1-DAG-NEXT:   .int8 1
-; C1-DAG-NEXT:   .uleb128 .Ltmp2
+; C1-DAG-NEXT:   .uleb128 .Ltmp2-test2
 ; C1-DAG-NEXT:   .int8 1
 ; C1-DAG-NEXT:   .int8 0
 ; C1:  .section  .text.test2,"",@
@@ -43,7 +43,7 @@
 ; C2-NEXT:	.int8	1
 ; C2-DAG:	.uleb128 test2@FUNCINDEX
 ; C2-DAG-NEXT:	.int8	1
-; C2-DAG-NEXT:	.uleb128 .Ltmp2
+; C2-DAG-NEXT:	.uleb128 .Ltmp2-test2
 ; C2-DAG-NEXT:	.int8	1
 ; C2-DAG-NEXT:	.int8	0
 ; C2:	.section	.text.test2,"",@
@@ -58,12 +58,12 @@
 ; C3-NEXT:	.int8	2
 ; C3-DAG:	.uleb128 test0@FUNCINDEX
 ; C3-DAG-NEXT:	.int8	1
-; C3-DAG-NEXT:	.uleb128 .Ltmp0
+; C3-DAG-NEXT:	.uleb128 .Ltmp0-test0
 ; C3-DAG-NEXT:	.int8	1
 ; C3-DAG-NEXT:	.int8	1
 ; C3-DAG:	.uleb128 test2@FUNCINDEX
 ; C3-DAG-NEXT:	.int8	1
-; C3-DAG-NEXT:	.uleb128 .Ltmp2
+; C3-DAG-NEXT:	.uleb128 .Ltmp2-test2
 ; C3-DAG-NEXT:	.int8	1
 ; C3-DAG-NEXT:	.int8	0
 ; C3:	.section	.text.test2,"",@
@@ -75,7 +75,7 @@
 ; YAML-CHECK-NEXT:           Offset:          0x1
 ; YAML-CHECK-NEXT:         - Type:            R_WASM_FUNCTION_INDEX_LEB
 ; YAML-CHECK-NEXT:           Index:           2
-; YAML-CHECK-NEXT:           Offset:          0xE
+; YAML-CHECK-NEXT:           Offset:          0xA
 ; YAML-CHECK-NEXT:       Name:            metadata.code.branch_hint
 ; YAML-CHECK-NEXT:       Entries:
 ; YAML-CHECK-NEXT:         - FuncIdx:         0
@@ -208,12 +208,12 @@ test2:                                  # @test2
         .int8   2
         .uleb128 test0@FUNCINDEX
         .int8   1
-        .uleb128 .Ltmp0
+        .uleb128 .Ltmp0-test0
         .int8   1
         .int8   1
         .uleb128 test2@FUNCINDEX
         .int8   1
-        .uleb128 .Ltmp2
+        .uleb128 .Ltmp2-test2
         .int8   1
         .int8   0
         .section        .text.test2,"",@
