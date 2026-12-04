@@ -338,7 +338,7 @@
 ; CHECK-NEXT:   zfinx                            - 'Zfinx' (Float in Integer).
 ; CHECK-NEXT:   zhinx                            - 'Zhinx' (Half Float in Integer).
 ; CHECK-NEXT:   zhinxmin                         - 'Zhinxmin' (Half Float in Integer Minimal).
-; CHECK-NEXT:   zibi                               - 'Zibi' (Branch with Immediate).
+; CHECK-NEXT:   zibi                             - 'Zibi' (Branch with Immediate).
 ; CHECK-NEXT:   zic64b                           - 'Zic64b' (Cache Block Size Is 64 Bytes).
 ; CHECK-NEXT:   zicbom                           - 'Zicbom' (Cache-Block Management Instructions).
 ; CHECK-NEXT:   zicbop                           - 'Zicbop' (Cache-Block Prefetch Instructions).
