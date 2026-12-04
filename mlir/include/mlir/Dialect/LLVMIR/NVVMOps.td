@@ -3568,7 +3568,21 @@ def NVVM_MmaOp : NVVM_Op<"mma.sync", [AttrSizedOperandSegments]> {
         "std::optional<MMAIntOverflow>":$intOverflow,
         "std::optional<std::array<MMATypes, 2>>":$multiplicandPtxTypes,
         "std::optional<std::array<MMALayout, 2>>":$multiplicandLayouts,
-        CArg<"std::optional<MMAKind>", "std::nullopt">:$kind)>
+        CArg<"std::optional<MMAKind>", "std::nullopt">:$kind)>,
+
+      // Keeps the pre-`kind` signature of the default ODS builder so existing
+      // callers continue to compile; `kind` is left unset.
+      OpBuilder<(ins "Type":$res, "MMAShapeAttr":$shape,
+        "MMAB1OpAttr":$b1Op, "MMAIntOverflowAttr":$intOverflowBehavior,
+        "MMALayoutAttr":$layoutA, "MMALayoutAttr":$layoutB,
+        "MMATypesAttr":$multiplicandAPtxType,
+        "MMATypesAttr":$multiplicandBPtxType,
+        "ValueRange":$operandA, "ValueRange":$operandB,
+        "ValueRange":$operandC), [{
+        build($_builder, $_state, res, shape, b1Op, intOverflowBehavior,
+              layoutA, layoutB, multiplicandAPtxType, multiplicandBPtxType,
+              /*kind=*/nullptr, operandA, operandB, operandC);
+      }]>
     ];
 
   string llvmBuilder = [{
