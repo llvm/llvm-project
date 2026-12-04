@@ -2061,8 +2061,6 @@ void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
 std::pair<int64_t, Align>
 RISCVFrameLowering::assignRVVStackObjectOffsets(MachineFunction &MF) const {
   MachineFrameInfo &MFI = MF.getFrameInfo();
-  // Create a buffer of RVV objects to allocate.
-  SmallVector<int, 8> CalleeSaved, Locals;
   auto pushRVVObjects = [&](SmallVectorImpl<int> &Objects, int FIBegin,
                             int FIEnd) {
     for (int I = FIBegin, E = FIEnd; I != E; ++I) {
@@ -2075,7 +2073,10 @@ RISCVFrameLowering::assignRVVStackObjectOffsets(MachineFunction &MF) const {
       Objects.push_back(I);
     }
   };
-  // RVV callee saved objects stay at the top, only the others are sorted.
+
+  // Create buffers of RVV objects to allocate. RVV callee saved objects stay at
+  // the top, only the others are sorted.
+  SmallVector<int, 8> CalleeSaved, Locals;
   std::vector<CalleeSavedInfo> &CSI = MF.getFrameInfo().getCalleeSavedInfo();
   const auto &RVVCSI = getRVVCalleeSavedInfo(MF, CSI);
   if (!RVVCSI.empty())
