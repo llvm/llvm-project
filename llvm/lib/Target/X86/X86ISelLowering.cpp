@@ -4960,7 +4960,8 @@ static SDValue insert1BitVector(SDValue Op, SelectionDAG &DAG,
   if (ISD::isConstantSplatVectorAllZeros(Vec)) {
     assert(IdxVal != 0 && "Unexpected index");
     // If upper elements of Vec are known undef, then just shift into place.
-    if (llvm::all_of(Vec->ops().slice(IdxVal + SubVecNumElems),
+    if (Vec.getOpcode() == ISD::BUILD_VECTOR &&
+        llvm::all_of(Vec->ops().slice(IdxVal + SubVecNumElems),
                      [](SDValue V) { return V.isUndef(); })) {
       SubVec = DAG.getNode(X86ISD::KSHIFTL, dl, WideOpVT, SubVec,
                            DAG.getTargetConstant(IdxVal, dl, MVT::i8));
