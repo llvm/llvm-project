@@ -3711,10 +3711,11 @@ Type *SPIRVEmitIntrinsicsImpl::deduceFunParamElementType(
 
   SmallPtrSet<Value *, 0> Visited;
   SmallVector<std::pair<Function *, unsigned>> Lookup;
-  // search in function's call sites
+  // search in function's call sites, i.e. calls whose callee is F, not calls
+  // that pass F as an argument
   for (User *U : F->users()) {
     CallInst *CI = dyn_cast<CallInst>(U);
-    if (!CI || OpIdx >= CI->arg_size())
+    if (!CI || CI->getCalledOperand() != F || OpIdx >= CI->arg_size())
       continue;
     Value *OpArg = CI->getArgOperand(OpIdx);
     if (!isPointerTy(OpArg->getType()))
@@ -3786,10 +3787,11 @@ void SPIRVEmitIntrinsicsImpl::processParamTypesByFunHeader(Function *F,
       GR->buildAssignPtr(B, ElemTy, Arg);
       continue;
     }
-    // search in function's call sites
+    // search in function's call sites, i.e. calls whose callee is F, not calls
+    // that pass F as an argument
     for (User *U : F->users()) {
       CallInst *CI = dyn_cast<CallInst>(U);
-      if (!CI || OpIdx >= CI->arg_size())
+      if (!CI || CI->getCalledOperand() != F || OpIdx >= CI->arg_size())
         continue;
       Value *OpArg = CI->getArgOperand(OpIdx);
       if (!isPointerTy(OpArg->getType()))
