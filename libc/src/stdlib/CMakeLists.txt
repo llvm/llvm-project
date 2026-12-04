@@ -81,8 +81,8 @@ add_entrypoint_object(
 # GCC-12 crashed when building environ_internal during GIMPLE pass: waccess.
 set(environ_internal_gcc12_workaround "")
 if((${CMAKE_CXX_COMPILER_ID} STREQUAL "GNU") AND
-  (CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL "12") AND
-  (CMAKE_CXX_COMPILER_VERSION VERSION_LESS "13"))
+    (CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL "12") AND
+    (CMAKE_CXX_COMPILER_VERSION VERSION_LESS "13"))
   set(environ_internal_gcc12_workaround "-Wno-stringop-overflow"
     "-fdisable-tree-waccess1" "-fdisable-tree-waccess2"
     "-fdisable-tree-waccess3")
@@ -91,7 +91,7 @@ endif()
 set(environ_internal_deps
   libc.config.app_h
   libc.hdr.types.size_t
-  libc.src.__support.alloc_checker
+  libc.src.__support.checked_ptr
   libc.src.__support.CPP.new
   libc.src.__support.CPP.optional
   libc.src.__support.CPP.string_view
@@ -190,6 +190,23 @@ add_entrypoint_object(
   DEPENDS
     libc.src.errno.errno
     libc.src.__support.str_to_float
+)
+
+add_entrypoint_object(
+  strtof128
+  SRCS
+    strtof128.cpp
+  HDRS
+    strtof128.h
+  DEPENDS
+    libc.src.__support.CPP.bit
+    libc.src.__support.FPUtil.float128
+    libc.src.__support.common
+    libc.src.__support.libc_errno
+    libc.src.__support.macros.config
+    libc.src.__support.macros.properties.types
+    libc.src.__support.str_to_float
+    libc.src.errno.errno
 )
 
 add_entrypoint_object(
@@ -475,14 +492,14 @@ add_entrypoint_object(
   HDRS
     mbstowcs.h
   DEPENDS
+    libc.hdr.stdint_proxy
     libc.hdr.types.size_t
     libc.hdr.types.wchar_t
-    libc.src.__support.common
-    libc.src.__support.macros.config
-    libc.src.__support.macros.null_check
     libc.src.__support.libc_errno
+    libc.src.__support.macros.null_check
     libc.src.__support.wchar.mbstate
     libc.src.__support.wchar.mbsnrtowcs
+    libc.src.errno.errno
 )
 
 add_entrypoint_object(
@@ -505,10 +522,14 @@ add_entrypoint_object(
   HDRS
     wcstombs.h
   DEPENDS
+    libc.hdr.stdint_proxy
+    libc.hdr.types.size_t
     libc.hdr.types.wchar_t
+    libc.src.__support.libc_errno
+    libc.src.__support.macros.null_check
     libc.src.__support.wchar.mbstate
     libc.src.__support.wchar.wcsnrtombs
-    libc.src.__support.libc_errno
+    libc.src.errno.errno
 )
 
 if(NOT LIBC_TARGET_OS_IS_BAREMETAL AND NOT LIBC_TARGET_OS_IS_GPU)
@@ -577,6 +598,11 @@ if(NOT LIBC_TARGET_OS_IS_BAREMETAL AND NOT LIBC_TARGET_OS_IS_GPU)
         ${SCUDO_DEPS}
     )
     add_entrypoint_external(
+      mallinfo2
+      DEPENDS
+        ${SCUDO_DEPS}
+    )
+    add_entrypoint_external(
       mallopt
       DEPENDS
         ${SCUDO_DEPS}
@@ -604,6 +630,9 @@ if(NOT LIBC_TARGET_OS_IS_BAREMETAL AND NOT LIBC_TARGET_OS_IS_GPU)
     )
     add_entrypoint_external(
       free
+    )
+    add_entrypoint_external(
+      mallinfo2
     )
     add_entrypoint_external(
       mallopt

@@ -91,8 +91,16 @@ AArch64MCSymbolizer::adjustRelocation(const Relocation &Rel,
   // get unexpected results. Hence, we check for the conversion/relaxation, and
   // ignore the relocation. The symbolization is done based on the PC-relative
   // value of the operand instead.
-  if (BC.MIB->isADR(Inst) && (Rel.Type == ELF::R_AARCH64_ADD_ABS_LO12_NC ||
-                              Rel.Type == ELF::R_AARCH64_LD64_GOT_LO12_NC))
+  //
+  // Also when disassembling function, which is implied by `CreateNewSymbols`
+  // being true, we want to skip the ADR_PREL_LO21 relocation associated with
+  // ADR, so we can make the right decision on whether to clone constant island
+  // (if it is referenced by the ADR) in tryAddingSymbolicOperand(), consistent
+  // with when constant island is referenced by LDR.
+  if (BC.MIB->isADR(Inst) &&
+      (Rel.Type == ELF::R_AARCH64_ADD_ABS_LO12_NC ||
+       Rel.Type == ELF::R_AARCH64_LD64_GOT_LO12_NC ||
+       (CreateNewSymbols && Rel.Type == ELF::R_AARCH64_ADR_PREL_LO21)))
     return std::nullopt;
 
   // The linker might perform TLS relocations relaxations, such as changed TLS

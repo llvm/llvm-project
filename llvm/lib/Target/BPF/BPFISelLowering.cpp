@@ -113,6 +113,8 @@ BPFTargetLowering::BPFTargetLowering(const TargetMachine &TM,
   for (auto VT : {MVT::i32, MVT::i64}) {
     setOperationAction(ISD::ATOMIC_LOAD, VT, Custom);
     setOperationAction(ISD::ATOMIC_STORE, VT, Custom);
+    // No atomic sub insn. Expand it into atomic add of the negated value.
+    setOperationAction(ISD::ATOMIC_LOAD_SUB, VT, Expand);
   }
 
   setOperationAction(ISD::ATOMIC_FENCE, MVT::Other, Custom);
@@ -124,8 +126,9 @@ BPFTargetLowering::BPFTargetLowering(const TargetMachine &TM,
     setOperationAction(ISD::SDIVREM, VT, Expand);
     setOperationAction(ISD::UDIVREM, VT, Expand);
     if (!STI.hasSdivSmod()) {
-      setOperationAction(ISD::SDIV, VT, Custom);
-      setOperationAction(ISD::SREM, VT, Custom);
+      LegalizeAction Action = BPFAllowsLibcalls ? Expand : Custom;
+      setOperationAction(ISD::SDIV, VT, Action);
+      setOperationAction(ISD::SREM, VT, Action);
     }
     if (VT == MVT::i32 || !STI.hasHmul()) {
       setOperationAction(ISD::MULHU, VT, Expand);
@@ -353,9 +356,9 @@ void BPFTargetLowering::ReplaceNodeResults(
   }
 
   SDLoc DL(N);
-  // We'll still produce a fatal error downstream, but this diagnostic is more
-  // user-friendly.
   fail(DL, DAG, Msg);
+  for (EVT VT : N->values())
+    Results.push_back(VT == MVT::Other ? N->getOperand(0) : DAG.getUNDEF(VT));
 }
 
 SDValue BPFTargetLowering::LowerOperation(SDValue Op, SelectionDAG &DAG) const {
@@ -841,7 +844,7 @@ BPFTargetLowering::shouldExpandAtomicRMWInIR(const AtomicRMWInst *AI) const {
 }
 
 TargetLowering::AtomicExpansionKind
-BPFTargetLowering::shouldExpandAtomicStoreInIR(StoreInst *SI) const {
+BPFTargetLowering::shouldExpandAtomicStoreInIR(const StoreInst *SI) const {
   // Store release is not ordered with a later load. xchg is fully ordered.
   if (HasLoadAcqStoreRel &&
       SI->getOrdering() == AtomicOrdering::SequentiallyConsistent)
@@ -985,6 +988,21 @@ SDValue BPFTargetLowering::getAddr(NodeTy *N, SelectionDAG &DAG,
   return DAG.getNode(BPFISD::Wrapper, DL, MVT::i64, GA);
 }
 
+// A private table of block addresses becomes a jump table of the function
+// using it.
+static const ConstantArray *getJumpTableInit(const GlobalValue *GV) {
+  const auto *Var = dyn_cast<GlobalVariable>(GV);
+  if (!Var || !Var->hasPrivateLinkage() || !Var->isConstant() ||
+      !Var->hasInitializer())
+    return nullptr;
+
+  const auto *CA = dyn_cast<ConstantArray>(Var->getInitializer());
+  if (!CA || !all_of(CA->operands(),
+                     [](const Use &Op) { return isa<BlockAddress>(Op); }))
+    return nullptr;
+  return CA;
+}
+
 SDValue BPFTargetLowering::LowerGlobalAddress(SDValue Op,
                                               SelectionDAG &DAG) const {
   GlobalAddressSDNode *N = cast<GlobalAddressSDNode>(Op);
@@ -994,6 +1012,15 @@ SDValue BPFTargetLowering::LowerGlobalAddress(SDValue Op,
 
   const GlobalValue *GVal = N->getGlobal();
   SDLoc DL(Op);
+
+  const Function &F = DAG.getMachineFunction().getFunction();
+  const ConstantArray *CA = getJumpTableInit(GVal);
+  if (CA && any_of(CA->operands(), [&F](const Use &Op) {
+        return cast<BlockAddress>(Op)->getFunction() != &F;
+      })) {
+    fail(DL, DAG, "address of a block of another function is not supported");
+    return DAG.getConstant(0, DL, MVT::i64);
+  }
 
   // Wrap it in a TargetGlobalAddress
   SDValue Addr = DAG.getTargetGlobalAddress(GVal, DL, MVT::i64);
@@ -1013,6 +1040,12 @@ SDValue BPFTargetLowering::LowerBlockAddress(SDValue Op,
                                              SelectionDAG &DAG) const {
   const BlockAddress *BA = cast<BlockAddressSDNode>(Op)->getBlockAddress();
   SDLoc DL(Op);
+
+  // gotox only jumps to an entry in a jump table of its own function.
+  if (BA->getFunction() != &DAG.getMachineFunction().getFunction()) {
+    fail(DL, DAG, "address of a block of another function is not supported");
+    return DAG.getConstant(0, DL, MVT::i64);
+  }
 
   // Wrap it in a TargetBlockAddress
   SDValue Addr = DAG.getTargetBlockAddress(BA, MVT::i64);
@@ -1140,19 +1173,11 @@ MachineBasicBlock *BPFTargetLowering::EmitInstrWithCustomInserterLDimm64(
 
   // Must be a global at this point
   const GlobalValue *GVal = MO.getGlobal();
-  const auto *GV = dyn_cast<GlobalVariable>(GVal);
-
-  if (!GV || GV->getLinkage() != GlobalValue::PrivateLinkage ||
-      !GV->isConstant() || !GV->hasInitializer())
-    return emitLDImm64(GVal);
-
-  const auto *CA = dyn_cast<ConstantArray>(GV->getInitializer());
+  const ConstantArray *CA = getJumpTableInit(GVal);
   if (!CA)
     return emitLDImm64(GVal);
 
   for (const Use &Op : CA->operands()) {
-    if (!isa<BlockAddress>(Op))
-      return emitLDImm64(GVal);
     auto *BA = cast<BlockAddress>(Op);
     MachineBasicBlock *TgtMBB = AddressTakenBBs[BA->getBasicBlock()];
     assert(TgtMBB);

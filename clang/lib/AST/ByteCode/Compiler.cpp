@@ -60,6 +60,20 @@ static bool exceedsArraySizeLimit(const LangOptions &LangOpts,
   return Limit != 0 && NumElems > Limit;
 }
 
+template <class Emitter> class RegisterLocalScope {
+public:
+  RegisterLocalScope(Compiler<Emitter> *Ctx, Scope::Local Local,
+                     ScopeKind VarScope = ScopeKind::Block)
+      : Ctx(Ctx), Local(Local), VarScope(VarScope) {}
+
+  ~RegisterLocalScope() { Ctx->VarScope->addForScopeKind(Local, VarScope); }
+
+private:
+  Compiler<Emitter> *Ctx;
+  const Scope::Local Local;
+  const ScopeKind VarScope;
+};
+
 /// Scope chain managing the variable lifetimes.
 template <class Emitter> class VariableScope {
 public:
@@ -125,11 +139,16 @@ public:
 
   /// Emit a Destroy op for this scope.
   ~LocalScope() override {
-    if (!Idx || ExplicitlyDestroyed)
-      return;
-    this->Ctx->emitDestroy(*Idx, SourceInfo{});
-    removeStoredOpaqueValues();
+    // For EvalEmitter, we need to destroy locals in any case, even without an
+    // explicit destroyLocals() call.
+    if constexpr (std::is_same_v<Emitter, EvalEmitter>) {
+      if (!Idx || ExplicitlyDestroyed)
+        return;
+      this->Ctx->emitDestroy(*Idx, SourceInfo{});
+      removeStoredOpaqueValues();
+    }
   }
+
   /// Explicit destruction of local variables.
   bool destroyLocals(const Expr *E = nullptr) override {
     if (!Idx)
@@ -291,7 +310,7 @@ public:
     Ctx->InitStack.push_back(InitLink::Decl(VD));
   }
 
-  ~DeclScope() {
+  ~DeclScope() override {
     this->Ctx->InitializingDecl = OldInitializingDecl;
     this->Ctx->InitStack.pop_back();
   }
@@ -3664,19 +3683,20 @@ bool Compiler<Emitter>::VisitMaterializeTemporaryExpr(
   if (!this->checkLiteralType(Inner))
     return false;
 
-  if (UnsignedOrNone LocalIndex =
-          allocateLocal(E, Inner->getType(), VarScope)) {
-    InitLinkScope<Emitter> ILS(this, InitLink::Temp(*LocalIndex));
+  std::optional<Scope::Local> Local =
+      allocateLocalUnscoped(E, Inner->getType());
+  if (!Local)
+    return false;
+  RegisterLocalScope<Emitter> RLS(this, *Local, VarScope);
 
-    if (!this->VarScope->LocalsAlwaysEnabled &&
-        !this->emitEnableLocal(*LocalIndex, E))
-      return false;
+  InitLinkScope<Emitter> ILS(this, InitLink::Temp(Local->Offset));
+  if (!this->VarScope->LocalsAlwaysEnabled &&
+      !this->emitEnableLocal(Local->Offset, E))
+    return false;
 
-    if (!this->emitGetPtrLocal(*LocalIndex, E))
-      return false;
-    return this->visitInitializer(Inner);
-  }
-  return false;
+  if (!this->emitGetPtrLocal(Local->Offset, E))
+    return false;
+  return this->visitInitializer(Inner);
 }
 
 template <class Emitter>
@@ -4583,6 +4603,9 @@ bool Compiler<Emitter>::VisitBlockExpr(const BlockExpr *E) {
 
 template <class Emitter>
 bool Compiler<Emitter>::VisitCXXTypeidExpr(const CXXTypeidExpr *E) {
+  if (E->containsErrors())
+    return false;
+
   const Type *TypeInfoType = E->getType().getTypePtr();
 
   auto canonType = [](const Type *T) {
@@ -4722,6 +4745,35 @@ bool Compiler<Emitter>::VisitCXXRewrittenBinaryOperator(
 
 template <class Emitter>
 bool Compiler<Emitter>::VisitPseudoObjectExpr(const PseudoObjectExpr *E) {
+  // Diagnose a relocated BPF enumerator, i.e., of an enum with the
+  // preserve_access_index attribute, which is not a constant expression. Return
+  // true if diagnosed.
+  auto getAccessIndexConstantDecl = [&]() -> const EnumConstantDecl * {
+    const auto *DRE = dyn_cast<DeclRefExpr>(E->getSyntacticForm());
+    if (!DRE)
+      return nullptr;
+    const auto *ECD = dyn_cast<EnumConstantDecl>(DRE->getDecl());
+    if (!ECD)
+      return nullptr;
+    const auto *ED = dyn_cast<EnumDecl>(ECD->getDeclContext());
+    if (ED && ED->hasAttr<BPFPreserveAccessIndexAttr>())
+      return ECD;
+    return nullptr;
+  };
+
+  if (const EnumConstantDecl *ECD = getAccessIndexConstantDecl()) {
+    const auto *ED = cast<EnumDecl>(ECD->getDeclContext());
+    // An anonymous enum is only relocated through its typedef name.
+    QualType EnumTy;
+    if (ED->getDeclName())
+      EnumTy = Ctx.getASTContext().getCanonicalTagType(ED);
+    else if (const TypedefNameDecl *TD = ED->getTypedefNameForAnonDecl())
+      EnumTy = Ctx.getASTContext().getTypeDeclType(TD);
+    else
+      return false;
+
+    return this->emitInvalidAccessIndexAttr(ECD, EnumTy.getTypePtr(), E);
+  }
 
   for (const Expr *SemE : E->semantics()) {
     if (auto *OVE = dyn_cast<OpaqueValueExpr>(SemE)) {
@@ -5016,7 +5068,7 @@ bool Compiler<Emitter>::VisitStmtExpr(const StmtExpr *E) {
 
     assert(S == Result);
     if (const Expr *ResultExpr = dyn_cast<Expr>(S))
-      return this->delegate(ResultExpr);
+      return this->delegate(ResultExpr) && BS.destroyLocals();
     if (!this->visitStmt(S))
       return false;
     return this->emitUnsupported(E);
@@ -5072,14 +5124,15 @@ template <class Emitter> bool Compiler<Emitter>::visit(const Expr *E) {
 
   // Create local variable to hold the return value.
   if (!E->isGLValue() && !canClassify(E->getType())) {
-    UnsignedOrNone LocalIndex = allocateLocal(
-        stripDerivedToBaseCasts(E), QualType(), ScopeKind::FullExpression);
-    if (!LocalIndex)
+    std::optional<Scope::Local> Local =
+        allocateLocalUnscoped(stripDerivedToBaseCasts(E));
+    if (!Local)
       return false;
+    RegisterLocalScope<Emitter> RLS(this, *Local, ScopeKind::FullExpression);
 
-    if (!this->emitGetPtrLocal(*LocalIndex, E))
+    InitLinkScope<Emitter> ILS(this, InitLink::Temp(Local->Offset));
+    if (!this->emitGetPtrLocal(Local->Offset, E))
       return false;
-    InitLinkScope<Emitter> ILS(this, InitLink::Temp(*LocalIndex));
     return this->visitInitializer(E);
   }
 
@@ -5484,6 +5537,16 @@ unsigned Compiler<Emitter>::allocateLocalPrimitive(DeclOrExpr Src, PrimType Ty,
 template <class Emitter>
 UnsignedOrNone Compiler<Emitter>::allocateLocal(DeclOrExpr Src, QualType Ty,
                                                 ScopeKind SC) {
+  std::optional<Scope::Local> Local = allocateLocalUnscoped(Src, Ty);
+  if (!Local)
+    return std::nullopt;
+  VarScope->addForScopeKind(*Local, SC);
+  return Local->Offset;
+}
+
+template <class Emitter>
+std::optional<Scope::Local>
+Compiler<Emitter>::allocateLocalUnscoped(DeclOrExpr Src, QualType Ty) {
   const ValueDecl *Key = nullptr;
   const Expr *Init = nullptr;
   bool IsTemporary = false;
@@ -5508,8 +5571,7 @@ UnsignedOrNone Compiler<Emitter>::allocateLocal(DeclOrExpr Src, QualType Ty,
   Scope::Local Local = this->createLocal(D, this->VariablesAreConstexprUnknown);
   if (Key)
     Locals.insert({Key, Local});
-  VarScope->addForScopeKind(Local, SC);
-  return Local.Offset;
+  return Local;
 }
 
 template <class Emitter>
@@ -5806,17 +5868,15 @@ VarCreationState Compiler<Emitter>::visitVarDecl(const VarDecl *VD,
     return this->emitSetLocal(*VarT, Offset, VD);
   }
   // Local composite variables.
-  if (UnsignedOrNone Offset =
-          this->allocateLocal(VD, VarTy, ScopeKind::Block)) {
-    if (!Init)
-      return true;
-
-    if (!this->emitGetPtrLocal(*Offset, Init))
-      return false;
-
-    return visitInitializerPop(Init);
-  }
-  return false;
+  std::optional<Scope::Local> Local = this->allocateLocalUnscoped(VD, VarTy);
+  if (!Local)
+    return false;
+  RegisterLocalScope<Emitter> RLS(this, *Local, ScopeKind::Block);
+  if (!Init)
+    return true;
+  if (!this->emitGetPtrLocal(Local->Offset, Init))
+    return false;
+  return this->visitInitializerPop(Init);
 }
 
 template <class Emitter>
@@ -6996,7 +7056,11 @@ bool Compiler<Emitter>::visitReturnStmt(const ReturnStmt *RS) {
   }
 
   // Void return.
-  this->emitCleanup();
+  if (!this->emitCleanup())
+    return false;
+  if (DtorEpilogLabel)
+    return this->jump(*DtorEpilogLabel, RS);
+
   return this->emitRetVoid(RS);
 }
 
@@ -7769,6 +7833,8 @@ bool Compiler<Emitter>::compileConstructor(const CXXConstructorDecl *Ctor) {
         if (!this->visitInitializerPop(Init->getInit()))
           return false;
       }
+      if (!VirtLocalScope.destroyLocals())
+        return false;
     }
 
     this->fallthrough(AfterVirtBasesLabel);
@@ -7900,8 +7966,16 @@ bool Compiler<Emitter>::compileDestructor(const CXXDestructorDecl *Dtor) {
     return false;
 
   if (!Dtor->isTrivial() && Dtor->getBody()) {
-    if (!this->visitStmt(Dtor->getBody()))
-      return false;
+    // If we return somewhere in the destructor body, we still need to destroy
+    // the members and bases.
+    LabelTy EpilogLabel = this->getLabel();
+    {
+      llvm::SaveAndRestore<OptLabelTy> SaveLabel(DtorEpilogLabel, EpilogLabel);
+      if (!this->visitStmt(Dtor->getBody()))
+        return false;
+    }
+    this->fallthrough(EpilogLabel);
+    this->emitLabel(EpilogLabel);
   }
 
   if (!this->emitThis(Dtor))

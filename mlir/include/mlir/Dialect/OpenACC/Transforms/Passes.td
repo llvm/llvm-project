@@ -37,7 +37,8 @@ def AccTheDeviceTypesOption : ListOption<"theDeviceTypes", "the-device-types",
 // Pass definitions
 //===----------------------------------------------------------------------===//
 
-def LegalizeDataValuesInRegion : Pass<"openacc-legalize-data-values", "mlir::func::FuncOp"> {
+def LegalizeDataValuesInRegion
+    : InterfacePass<"openacc-legalize-data-values", "mlir::FunctionOpInterface"> {
   let summary = "Legalizes SSA values in compute regions with results from data clause operations";
   let description = [{
     This pass replace uses of the `varPtr` in compute regions (kernels,
@@ -304,6 +305,59 @@ def ACCLoopTiling : Pass<"acc-loop-tiling", "mlir::func::FuncOp"> {
   ];
 }
 
+def ACCLoopCollapse : Pass<"acc-loop-collapse", "mlir::func::FuncOp"> {
+  let summary = "Collapse multi-dimensional parallel loops";
+  let description = [{
+    This pass collapses each multi-dimensional `scf.parallel` loop inside an
+    `acc.compute_region` into a one-dimensional `scf.parallel` loop whose
+    iteration space is the product of the original ones. Loops outside an
+    `acc.compute_region` are left unchanged. The original induction variables
+    are recovered from the collapsed one with remainder and division
+    operations. Reductions of the original loop are carried over to the
+    collapsed loop.
+
+    The number of collapsed dimensions is recorded in `acc.collapse_count`.
+
+    Example:
+    ```
+    // Before:
+    scf.parallel (%i, %j) = (%c0, %c0) to (%c10, %c20) step (%c1, %c1) {
+      ...
+    } {acc.par_dims = #acc<par_dims[block_x]>}
+
+    // After:
+    scf.parallel (%ij) = (%c0) to (%c200) step (%c1) {
+      %j = arith.remsi %ij, %c20 : index
+      %i = arith.divsi %ij, %c20 : index
+      ...
+    } {acc.collapse_count = 2 : i64, acc.par_dims = #acc<par_dims[block_x]>}
+    ```
+  }];
+  let dependentDialects = [
+    "mlir::affine::AffineDialect",
+    "mlir::arith::ArithDialect",
+    "mlir::scf::SCFDialect"
+  ];
+}
+
+def ACCPartitionKernelLoops
+    : InterfacePass<"acc-partition-kernel-loops", "mlir::FunctionOpInterface"> {
+  let summary = "Give each OpenACC parallel loop one GPU dimension";
+  let description = [{
+    Strip-mines each `scf.parallel` in an `acc.compute_region` over the GPU
+    dimensions in its `acc.par_dims`. Each dimension becomes an outer loop
+    bounded by that dimension's launch width, and the original loop walks the
+    remaining iterations. A `gang(static:N)` loop also gets a chunk loop of
+    width N. The result is the one-dimension-per-loop form that GPU lowering
+    expects.
+  }];
+  let dependentDialects = [
+    "mlir::arith::ArithDialect",
+    "mlir::scf::SCFDialect",
+    "mlir::LLVM::LLVMDialect"
+  ];
+}
+
 def ACCSpecializeForDevice : Pass<"acc-specialize-for-device", "mlir::func::FuncOp"> {
   let summary = "Strip OpenACC constructs inside device code";
   let description = [{
@@ -327,6 +381,8 @@ def ACCSpecializeForDevice : Pass<"acc-specialize-for-device", "mlir::func::Func
                   (folded if known): acc.on_device
   }];
   let options = [ AccTheDeviceTypesOption ];
+  // Multi-block regions are unwrapped into scf.execute_region.
+  let dependentDialects = ["mlir::scf::SCFDialect"];
 }
 
 def ACCSpecializeForHost : Pass<"acc-specialize-for-host", "mlir::func::FuncOp"> {
@@ -396,7 +452,9 @@ def ACCIfClauseLowering : Pass<"acc-if-clause-lowering", "mlir::func::FuncOp"> {
   let dependentDialects = ["mlir::scf::SCFDialect"];
 }
 
-def OffloadLiveInValueCanonicalization : Pass<"offload-livein-value-canonicalization", "mlir::func::FuncOp"> {
+def OffloadLiveInValueCanonicalization
+    : InterfacePass<"offload-livein-value-canonicalization",
+                    "mlir::FunctionOpInterface"> {
   let summary = "Canonicalize live-in values for regions destined for outlining";
   let description = [{
     This pass canonicalizes live-in values for regions destined for outlining.
@@ -519,7 +577,8 @@ def OffloadTargetVerifier : Pass<"offload-target-verifier", "mlir::func::FuncOp"
   ];
 }
 
-def ACCComputeLowering : Pass<"acc-compute-lowering", "mlir::func::FuncOp"> {
+def ACCComputeLowering
+    : InterfacePass<"acc-compute-lowering", "mlir::FunctionOpInterface"> {
   let summary = "Lower ACC compute constructs to acc.compute_region";
   let description = [{
     Converts ACC frontend compute constructs (`acc.parallel`, `acc.kernels`,
