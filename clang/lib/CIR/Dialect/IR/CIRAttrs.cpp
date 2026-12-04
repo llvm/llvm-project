@@ -1079,9 +1079,8 @@ LogicalResult cir::VTableAttr::verify(
             return;
           if (auto view = mlir::dyn_cast<GlobalViewAttr>(attr)) {
             if (!mlir::isa<VTableEntryType>(view.getType())) {
-              eltTypeCheck = emitError()
-                             << "expected !cir.vtable_entry, got "
-                             << view.getType();
+              eltTypeCheck = emitError() << "expected !cir.vtable_entry, got "
+                                         << view.getType();
               return;
             }
             if (view.getIndices())
