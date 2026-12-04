@@ -1043,7 +1043,7 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
   const InstrumentationOptions &Opts;
   Function &F;
   MemorySanitizer &MS;
-  SmallVector<PHINode *, 16> ShadowPHINodes, OriginPHINodes;
+  SmallVector<PHINode *, 16> ShadowPHINodes;
   ValueMap<Value *, Value *> ShadowMap, OriginMap;
   std::unique_ptr<VarArgHelper> VAHelper;
   const TargetLibraryInfo *TLI;

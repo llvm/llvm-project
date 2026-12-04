@@ -1878,21 +1878,19 @@ define void @interleave7_v2i32(ptr %src, ptr %dst) {
 define void @deinterleave7_v2i32(ptr %src, ptr %dst) {
 ; CHECK-LABEL: deinterleave7_v2i32:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    ldr q2, [x0]
 ; CHECK-NEXT:    ldp q1, q0, [x0, #16]
-; CHECK-NEXT:    ldr x8, [x0, #48]
+; CHECK-NEXT:    ldr q2, [x0]
+; CHECK-NEXT:    ldr d16, [x0, #48]
 ; CHECK-NEXT:    mov d5, v2.d[1]
 ; CHECK-NEXT:    mov d3, v1.d[1]
 ; CHECK-NEXT:    mov d4, v0.d[1]
 ; CHECK-NEXT:    ext v6.8b, v2.8b, v0.8b, #4
-; CHECK-NEXT:    lsr x9, x8, #32
 ; CHECK-NEXT:    mov v5.s[1], v0.s[1]
-; CHECK-NEXT:    fmov d0, x8
+; CHECK-NEXT:    ext v0.8b, v1.8b, v16.8b, #4
 ; CHECK-NEXT:    ext v7.16b, v2.16b, v4.16b, #12
 ; CHECK-NEXT:    mov v2.s[1], v3.s[1]
-; CHECK-NEXT:    mov v3.s[1], w9
-; CHECK-NEXT:    ext v0.8b, v1.8b, v0.8b, #4
 ; CHECK-NEXT:    mov v1.s[1], v4.s[1]
+; CHECK-NEXT:    mov v3.s[1], v16.s[1]
 ; CHECK-NEXT:    stp d2, d6, [x1]
 ; CHECK-NEXT:    stp d5, d7, [x1, #16]
 ; CHECK-NEXT:    stp d1, d0, [x1, #32]

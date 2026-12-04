@@ -84,6 +84,64 @@ struct ExpandReallocOpPattern : public OpRewritePattern<memref::ReallocOp> {
                                   ? OpFoldResult{op.getDynamicResultSize()}
                                   : rewriter.getIndexAttr(outputSize);
 
+    // Allocate a new buffer and copy the old contents into it. Returns the new
+    // buffer.
+    auto buildGrowBranch = [&](OpBuilder &builder, Location loc) -> Value {
+      // Allocate the new buffer. If it is a dynamic memref we need to pass
+      // an additional operand for the size at runtime, otherwise the static
+      // size is encoded in the result type.
+      SmallVector<Value> dynamicSizeOperands;
+      if (op.getDynamicResultSize())
+        dynamicSizeOperands.push_back(op.getDynamicResultSize());
+
+      Value newAlloc =
+          memref::AllocOp::create(builder, loc, op.getResult().getType(),
+                                  dynamicSizeOperands, op.getAlignmentAttr());
+
+      // Take a subview of the new (bigger) buffer such that we can copy the
+      // old values over (the copy operation requires both operands to have
+      // the same shape).
+      Value subview = memref::SubViewOp::create(
+          builder, loc, newAlloc,
+          ArrayRef<OpFoldResult>{rewriter.getIndexAttr(0)},
+          ArrayRef<OpFoldResult>{currSize},
+          ArrayRef<OpFoldResult>{rewriter.getIndexAttr(1)});
+      memref::CopyOp::create(builder, loc, op.getSource(), subview);
+
+      // Insert the deallocation of the old buffer only if requested
+      // (enabled by default).
+      if (emitDeallocs)
+        memref::DeallocOp::create(builder, loc, op.getSource());
+      return newAlloc;
+    };
+
+    // Reinterpret the old buffer as the requested (smaller or equal) type.
+    auto buildShrinkBranch = [&](OpBuilder &builder, Location loc) -> Value {
+      // We need to reinterpret-cast here because either the input or output
+      // type might be static, which means we need to cast from static to
+      // dynamic or vice-versa. If both are static and the original buffer
+      // is already bigger than the requested size, the cast represents a
+      // subview operation.
+      return memref::ReinterpretCastOp::create(
+          builder, loc, cast<MemRefType>(op.getResult().getType()),
+          op.getSource(), rewriter.getIndexAttr(0),
+          ArrayRef<OpFoldResult>{targetSize},
+          ArrayRef<OpFoldResult>{rewriter.getIndexAttr(1)});
+    };
+
+    // If both sizes are static, the comparison below is known at compile time
+    // and one branch is statically dead. Emit only the live branch: the grow
+    // branch cannot be built for a static shrink, because it would copy the
+    // (larger) old buffer into a subview of the (smaller) new buffer, which
+    // does not verify.
+    if (!ShapedType::isDynamic(inputSize) &&
+        !ShapedType::isDynamic(outputSize)) {
+      rewriter.replaceOp(op, inputSize < outputSize
+                                 ? buildGrowBranch(rewriter, loc)
+                                 : buildShrinkBranch(rewriter, loc));
+      return success();
+    }
+
     // Only allocate a new buffer and copy over the values in the old buffer if
     // the old buffer is smaller than the requested size.
     Value lhs = getValueOrCreateConstantIndexOp(rewriter, loc, currSize);
@@ -93,46 +151,10 @@ struct ExpandReallocOpPattern : public OpRewritePattern<memref::ReallocOp> {
     auto ifOp = scf::IfOp::create(
         rewriter, loc, cond,
         [&](OpBuilder &builder, Location loc) {
-          // Allocate the new buffer. If it is a dynamic memref we need to pass
-          // an additional operand for the size at runtime, otherwise the static
-          // size is encoded in the result type.
-          SmallVector<Value> dynamicSizeOperands;
-          if (op.getDynamicResultSize())
-            dynamicSizeOperands.push_back(op.getDynamicResultSize());
-
-          Value newAlloc = memref::AllocOp::create(
-              builder, loc, op.getResult().getType(), dynamicSizeOperands,
-              op.getAlignmentAttr());
-
-          // Take a subview of the new (bigger) buffer such that we can copy the
-          // old values over (the copy operation requires both operands to have
-          // the same shape).
-          Value subview = memref::SubViewOp::create(
-              builder, loc, newAlloc,
-              ArrayRef<OpFoldResult>{rewriter.getIndexAttr(0)},
-              ArrayRef<OpFoldResult>{currSize},
-              ArrayRef<OpFoldResult>{rewriter.getIndexAttr(1)});
-          memref::CopyOp::create(builder, loc, op.getSource(), subview);
-
-          // Insert the deallocation of the old buffer only if requested
-          // (enabled by default).
-          if (emitDeallocs)
-            memref::DeallocOp::create(builder, loc, op.getSource());
-
-          scf::YieldOp::create(builder, loc, newAlloc);
+          scf::YieldOp::create(builder, loc, buildGrowBranch(builder, loc));
         },
         [&](OpBuilder &builder, Location loc) {
-          // We need to reinterpret-cast here because either the input or output
-          // type might be static, which means we need to cast from static to
-          // dynamic or vice-versa. If both are static and the original buffer
-          // is already bigger than the requested size, the cast represents a
-          // subview operation.
-          Value casted = memref::ReinterpretCastOp::create(
-              builder, loc, cast<MemRefType>(op.getResult().getType()),
-              op.getSource(), rewriter.getIndexAttr(0),
-              ArrayRef<OpFoldResult>{targetSize},
-              ArrayRef<OpFoldResult>{rewriter.getIndexAttr(1)});
-          scf::YieldOp::create(builder, loc, casted);
+          scf::YieldOp::create(builder, loc, buildShrinkBranch(builder, loc));
         });
 
     rewriter.replaceOp(op, ifOp.getResult(0));

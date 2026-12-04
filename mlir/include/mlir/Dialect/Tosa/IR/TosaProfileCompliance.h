@@ -172,13 +172,9 @@ public:
 
   // Verify if the operation is allowed to be executed in the given target
   // environment.
-  LogicalResult checkProfile(Operation *op, const tosa::TargetEnv &targetEnv);
-  LogicalResult checkExtension(Operation *op, const tosa::TargetEnv &targetEnv);
   LogicalResult checkInvalid(Operation *op);
-
-  template <typename T>
-  LogicalResult checkProfileOrExtension(Operation *op,
-                                        const tosa::TargetEnv &targetEnv);
+  LogicalResult checkCompliance(Operation *op,
+                                const tosa::TargetEnv &targetEnv);
 
   bool isSameTypeInfo(const TypeInfo &a, const TypeInfo &b) {
     return a.typeID == b.typeID && a.bitWidth == b.bitWidth &&
@@ -193,13 +189,6 @@ public:
   findMatchedEntries(Operation *op, ArrayRef<OpComplianceInfo<T>> compInfo);
 
   // Debug utilites.
-  template <typename T>
-  SmallVector<StringRef> stringifyProfile(ArrayRef<T> profiles);
-
-  template <typename T>
-  SmallVector<StringRef>
-  stringifyProfile(const SmallVector<ArrayRef<T>> &profileSet);
-
   static llvm::SmallString<32> stringifyTypeInfo(const TypeInfo &typeInfo);
 
 private:

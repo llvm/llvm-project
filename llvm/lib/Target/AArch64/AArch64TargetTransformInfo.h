@@ -75,7 +75,7 @@ class AArch64TTIImpl final : public BasicTTIImplBase<AArch64TTIImpl> {
   InstructionCost getVectorInstrCostHelper(
       unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind, unsigned Index,
       const Instruction *I = nullptr, Value *Scalar = nullptr,
-      ArrayRef<std::tuple<Value *, User *, int>> ScalarUserAndIdx = {},
+      ArrayRef<std::tuple<Value *, User *, unsigned>> ScalarUserAndIdx = {},
       TTI::VectorInstrContext VIC = TTI::VectorInstrContext::None) const;
 
 public:
@@ -132,6 +132,12 @@ public:
     }
     return 31;
   }
+
+  /// Gets the cost for a histogram operation, consisting of at least one
+  /// set of gather + histcnt + scatter instructions.
+  InstructionCost getHistogramCost(const AArch64Subtarget *ST,
+                                   const IntrinsicCostAttributes &ICA,
+                                   TTI::TargetCostKind CostKind) const;
 
   InstructionCost
   getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
@@ -228,7 +234,7 @@ public:
   InstructionCost getVectorInstrCost(
       unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind, unsigned Index,
       Value *Scalar,
-      ArrayRef<std::tuple<Value *, User *, int>> ScalarUserAndIdx,
+      ArrayRef<std::tuple<Value *, User *, unsigned>> ScalarUserAndIdx,
       TTI::VectorInstrContext VIC =
           TTI::VectorInstrContext::None) const override;
 

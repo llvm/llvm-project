@@ -1050,3 +1050,24 @@ to instruction memory, with the length specified by ``len``, which should be
 0-31 (1-32 chunks, units of 128 bytes).
 }];
 }
+
+//===----------------------------------------------------------------------===//
+// Wait Builtins
+//===----------------------------------------------------------------------===//
+
+def DocCatAMDGPUWait : DocumentationCategory<"Wait Builtins"> {
+  let Content = [{
+These builtins ensure that the specified outstanding operations have completed.
+}];
+}
+
+def DocSWaitIdle : Documentation {
+  let Category = DocCatAMDGPUWait;
+  let Content = [{
+Ensures that all of the wave's dependency and memory counters have reached zero,
+i.e., all of its outstanding operations have completed.
+
+This builtin is not a memory fence and must not be used to establish
+synchronization or memory ordering.
+}];
+}
