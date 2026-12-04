@@ -72,6 +72,8 @@ BuildIDRef getBuildID(const COFFObjectFile &Obj) {
       consumeError(std::move(E));
       return {};
     }
+    // Only the fixed RSDS fields are needed here. Unlike getDebugPDBInfo(),
+    // Build ID extraction does not require an additional filename byte.
     if (Data.size() < sizeof(codeview::PDB70DebugInfo) ||
         support::endian::read32le(Data.data()) != OMF::Signature::PDB70)
       return {};

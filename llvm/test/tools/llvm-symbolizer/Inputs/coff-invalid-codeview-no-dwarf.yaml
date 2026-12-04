@@ -14,11 +14,17 @@ sections:
     Characteristics: [ IMAGE_SCN_CNT_INITIALIZED_DATA, IMAGE_SCN_MEM_READ ]
     VirtualAddress: 4096
     VirtualSize: 28
-    SectionData: 000000000000000000000000020000001C000000FFFFFFFF00000000
+    SectionData: 000000000000000000000000020000001C000000[[CODEVIEW_RVA=FFFFFFFF]]00000000
   - Name: .text
     Characteristics: [ IMAGE_SCN_CNT_CODE, IMAGE_SCN_MEM_EXECUTE, IMAGE_SCN_MEM_READ ]
     VirtualAddress: 20480
     VirtualSize: 1
     SectionData: C3
-symbols: []
+symbols:
+  - Name: fallback_function
+    Value: 0
+    SectionNumber: 2
+    SimpleType: IMAGE_SYM_TYPE_NULL
+    ComplexType: IMAGE_SYM_DTYPE_FUNCTION
+    StorageClass: IMAGE_SYM_CLASS_EXTERNAL
 ...

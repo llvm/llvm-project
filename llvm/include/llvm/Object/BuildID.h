@@ -35,9 +35,9 @@ class ObjectFile;
 LLVM_ABI BuildID parseBuildID(StringRef Str);
 
 /// Returns the build ID, if any, contained in the given object file. For a PE
-/// image, this consists of the 16 raw GUID bytes from the first RSDS CodeView
-/// debug entry, in the byte order found in the object file (not canonical GUID
-/// string order). The PDB age is intentionally excluded. This matches the
+/// image, if the first CodeView debug entry is RSDS, this consists of its 16
+/// raw GUID bytes in the byte order found in the object file (not canonical
+/// GUID string order). The PDB age is intentionally excluded. This matches the
 /// 16-byte ID produced by lld and written into Windows profile data by
 /// compiler-rt. The returned reference is valid only while the object file's
 /// underlying buffer remains alive.

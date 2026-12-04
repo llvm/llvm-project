@@ -816,11 +816,18 @@ LLVMSymbolizer::getOrCreateModuleInfo(StringRef ModuleName) {
     if (!HasDwarf) {
       const codeview::DebugInfo *DebugInfo = nullptr;
       StringRef PDBFileName;
-      if (Error PDBInfoErr =
-              CoffObject->getDebugPDBInfo(DebugInfo, PDBFileName)) {
-        Modules.emplace(ModuleName, std::unique_ptr<SymbolizableModule>());
-        return createFileError(Objects.first->getFileName(),
-                               std::move(PDBInfoErr));
+      for (const debug_directory &D : CoffObject->debug_directories()) {
+        if (D.Type != COFF::IMAGE_DEBUG_TYPE_CODEVIEW)
+          continue;
+        if (D.AddressOfRawData != 0) {
+          if (Error PDBInfoErr =
+                  CoffObject->getDebugPDBInfo(&D, DebugInfo, PDBFileName)) {
+            Modules.emplace(ModuleName, std::unique_ptr<SymbolizableModule>());
+            return createFileError(Objects.first->getFileName(),
+                                   std::move(PDBInfoErr));
+          }
+        }
+        break;
       }
       if (DebugInfo != nullptr && !PDBFileName.empty()) {
         using namespace pdb;
