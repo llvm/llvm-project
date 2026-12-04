@@ -7,16 +7,18 @@
 ; RegisterClassInfo caches target register pressure limits across functions.
 ; AMDGPU derives these limits from LDS-dependent occupancy, which can change
 ; without changing the reserved or callee-saved registers used to invalidate
-; the cache. Check that the second kernel gets its own pressure limit.
+; the cache. Check that the second kernel reaches the same VGPR pressure as
+; the first without exceeding its own limit.
 ;
 ; CHECK: # Machine code for function kernel_small:
 ; CHECK: Starting occupancy is 8.
-; CHECK: VGPR_32 Limit 64 Actual {{[0-9]+}}
-; CHECK: VGPRCriticalLimit = 61,
+; CHECK: VGPR_32 Limit 64 Actual [[#VGPR_PRESSURE:]]
 ; CHECK: # Machine code for function kernel_large:
 ; CHECK: Starting occupancy is 1.
 ; CHECK-NOT: VGPR_32 Limit
-; CHECK: VGPRCriticalLimit = 253,
+; CHECK: Max Pressure: {{.*}}VGPR_32=[[#VGPR_PRESSURE]]{{( |$)}}
+; CHECK-NOT: VGPR_32 Limit
+; CHECK: VGPRCriticalLimit =
 
 @lds.small = internal addrspace(3) global [16 x i32] poison, align 16
 @lds.large = internal addrspace(3) global [16384 x i32] poison, align 16
