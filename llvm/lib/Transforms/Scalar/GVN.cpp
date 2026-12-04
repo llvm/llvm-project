@@ -76,6 +76,7 @@
 #include "llvm/Transforms/Utils/AssumeBundleBuilder.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
 #include "llvm/Transforms/Utils/Local.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include "llvm/Transforms/Utils/SSAUpdater.h"
 #include "llvm/Transforms/Utils/VNCoercion.h"
 #include <algorithm>
@@ -2782,12 +2783,11 @@ std::optional<GVNPassImpl::ReachingMemVal> GVNPassImpl::accessMayModifyLocation(
     if (II->getIntrinsicID() == Intrinsic::lifetime_start) {
       MemoryLocation IIObjLoc = MemoryLocation::getForArgument(II, 0, TLI);
       AliasResult AR = AA.alias(IIObjLoc, Loc);
-      if (AR == AliasResult::MustAlias)
+      if (AR == AliasResult::MustAlias || AR == AliasResult::PartialAlias)
         return ReachingMemVal::getDef(Loc.Ptr, ClobberI);
       if (AR == AliasResult::NoAlias)
         return std::nullopt;
       // Treat lifetime.start that may overlap the location as a clobber.
-      // TODO: Should be possible to treat a PartialAlias overlap as a def too.
       return ReachingMemVal::getClobber(Loc.Ptr, ClobberI);
     }
   }

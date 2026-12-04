@@ -10,31 +10,29 @@ define void @PR246932(i64 %z, ptr %p) {
 ; SSE2-LABEL: PR246932:
 ; SSE2:       # %bb.0:
 ; SSE2-NEXT:    movq %rdi, %rcx
-; SSE2-NEXT:    movq %rdi, %xmm1
-; SSE2-NEXT:    pshufd {{.*#+}} xmm0 = xmm1[0,1,0,1]
+; SSE2-NEXT:    movq %rdi, %xmm2
+; SSE2-NEXT:    pshufd {{.*#+}} xmm0 = xmm2[0,1,0,1]
+; SSE2-NEXT:    movd {{.*#+}} xmm1 = [3,0,0,0]
 ; SSE2-NEXT:    xorl %eax, %eax
 ; SSE2-NEXT:    shldq %cl, %rcx, %rax
-; SSE2-NEXT:    movd {{.*#+}} xmm2 = [3,0,0,0]
-; SSE2-NEXT:    pand %xmm1, %xmm2
+; SSE2-NEXT:    pand %xmm0, %xmm1
 ; SSE2-NEXT:    movdqa {{.*#+}} xmm3 = [63,63]
-; SSE2-NEXT:    movdqa %xmm1, %xmm4
-; SSE2-NEXT:    pand %xmm3, %xmm4
-; SSE2-NEXT:    psllq %xmm4, %xmm5
-; SSE2-NEXT:    pandn %xmm3, %xmm1
+; SSE2-NEXT:    movdqa %xmm2, %xmm4
+; SSE2-NEXT:    pandn %xmm3, %xmm4
 ; SSE2-NEXT:    psrlq $1, %xmm0
-; SSE2-NEXT:    psrlq %xmm1, %xmm0
-; SSE2-NEXT:    por %xmm0, %xmm5
-; SSE2-NEXT:    psllq %xmm4, %xmm2
-; SSE2-NEXT:    por %xmm0, %xmm2
-; SSE2-NEXT:    pshufd {{.*#+}} xmm1 = xmm2[2,3,2,3]
-; SSE2-NEXT:    movq %xmm1, %rcx
+; SSE2-NEXT:    psrlq %xmm4, %xmm0
+; SSE2-NEXT:    pand %xmm3, %xmm2
+; SSE2-NEXT:    psllq %xmm2, %xmm1
+; SSE2-NEXT:    por %xmm0, %xmm1
+; SSE2-NEXT:    pshufd {{.*#+}} xmm2 = xmm1[2,3,2,3]
+; SSE2-NEXT:    movq %xmm2, %rcx
 ; SSE2-NEXT:    xorq $1, %rcx
-; SSE2-NEXT:    movq %rcx, %xmm1
-; SSE2-NEXT:    shufps {{.*#+}} xmm1 = xmm1[0,1],xmm5[2,3]
+; SSE2-NEXT:    movq %rcx, %xmm2
+; SSE2-NEXT:    shufps {{.*#+}} xmm2 = xmm2[0,1],xmm0[2,3]
 ; SSE2-NEXT:    movq %rax, 48(%rsi)
 ; SSE2-NEXT:    movdqa %xmm0, 32(%rsi)
-; SSE2-NEXT:    movdqa %xmm2, (%rsi)
-; SSE2-NEXT:    movaps %xmm1, 16(%rsi)
+; SSE2-NEXT:    movdqa %xmm1, (%rsi)
+; SSE2-NEXT:    movaps %xmm2, 16(%rsi)
 ; SSE2-NEXT:    retq
 ;
 ; SSE42-LABEL: PR246932:
@@ -42,42 +40,46 @@ define void @PR246932(i64 %z, ptr %p) {
 ; SSE42-NEXT:    movq %rdi, %rcx
 ; SSE42-NEXT:    xorl %eax, %eax
 ; SSE42-NEXT:    shldq %cl, %rcx, %rax
-; SSE42-NEXT:    movq %rdi, %xmm0
-; SSE42-NEXT:    pshufd {{.*#+}} xmm1 = xmm0[0,1,0,1]
-; SSE42-NEXT:    movd {{.*#+}} xmm2 = [3,0,0,0]
-; SSE42-NEXT:    pand %xmm0, %xmm2
-; SSE42-NEXT:    movd {{.*#+}} xmm3 = [30,0,0,0]
-; SSE42-NEXT:    pand %xmm0, %xmm3
+; SSE42-NEXT:    movdqa {{.*#+}} xmm0 = [u,6]
+; SSE42-NEXT:    pinsrq $0, %rdi, %xmm0
+; SSE42-NEXT:    movq %rdi, %xmm1
+; SSE42-NEXT:    pshufd {{.*#+}} xmm2 = xmm1[0,1,0,1]
+; SSE42-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; SSE42-NEXT:    movd {{.*#+}} xmm3 = [3,0,0,0]
+; SSE42-NEXT:    pand %xmm2, %xmm3
 ; SSE42-NEXT:    movdqa {{.*#+}} xmm4 = [63,63]
-; SSE42-NEXT:    movdqa %xmm0, %xmm5
+; SSE42-NEXT:    movdqa %xmm1, %xmm5
 ; SSE42-NEXT:    pand %xmm4, %xmm5
+; SSE42-NEXT:    psllq %xmm5, %xmm0
+; SSE42-NEXT:    pandn %xmm4, %xmm1
+; SSE42-NEXT:    psrlq $1, %xmm2
+; SSE42-NEXT:    psrlq %xmm1, %xmm2
 ; SSE42-NEXT:    psllq %xmm5, %xmm3
-; SSE42-NEXT:    pandn %xmm4, %xmm0
-; SSE42-NEXT:    psrlq $1, %xmm1
-; SSE42-NEXT:    psrlq %xmm0, %xmm1
-; SSE42-NEXT:    psllq %xmm5, %xmm2
-; SSE42-NEXT:    por %xmm1, %xmm2
-; SSE42-NEXT:    pextrq $1, %xmm2, %rcx
-; SSE42-NEXT:    por %xmm1, %xmm3
+; SSE42-NEXT:    por %xmm2, %xmm3
+; SSE42-NEXT:    pextrq $1, %xmm3, %rcx
+; SSE42-NEXT:    por %xmm2, %xmm0
 ; SSE42-NEXT:    xorq $1, %rcx
-; SSE42-NEXT:    pinsrq $0, %rcx, %xmm3
+; SSE42-NEXT:    pinsrq $0, %rcx, %xmm0
 ; SSE42-NEXT:    movq %rax, 48(%rsi)
-; SSE42-NEXT:    movdqa %xmm1, 32(%rsi)
-; SSE42-NEXT:    movdqa %xmm2, (%rsi)
-; SSE42-NEXT:    movdqa %xmm3, 16(%rsi)
+; SSE42-NEXT:    movdqa %xmm2, 32(%rsi)
+; SSE42-NEXT:    movdqa %xmm3, (%rsi)
+; SSE42-NEXT:    movdqa %xmm0, 16(%rsi)
 ; SSE42-NEXT:    retq
 ;
 ; AVX2-LABEL: PR246932:
 ; AVX2:       # %bb.0:
 ; AVX2-NEXT:    vmovq %rdi, %xmm0
+; AVX2-NEXT:    vpbroadcastq {{.*#+}} xmm1 = [6,6]
+; AVX2-NEXT:    vpinsrq $0, %rdi, %xmm1, %xmm1
 ; AVX2-NEXT:    vpbroadcastq %xmm0, %ymm0
-; AVX2-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %ymm0, %ymm1
+; AVX2-NEXT:    vinserti128 $1, %xmm1, %ymm0, %ymm1
+; AVX2-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %ymm1, %ymm1
 ; AVX2-NEXT:    vpbroadcastq {{.*#+}} ymm2 = [63,63,63,63]
+; AVX2-NEXT:    vpand %xmm2, %xmm0, %xmm3
+; AVX2-NEXT:    vpsllq %xmm3, %ymm1, %ymm1
 ; AVX2-NEXT:    vpandn %xmm2, %xmm0, %xmm3
 ; AVX2-NEXT:    vpsrlq $1, %ymm0, %ymm4
 ; AVX2-NEXT:    vpsrlq %xmm3, %ymm4, %ymm3
-; AVX2-NEXT:    vpand %xmm2, %xmm0, %xmm5
-; AVX2-NEXT:    vpsllq %xmm5, %ymm1, %ymm1
 ; AVX2-NEXT:    vpor %ymm3, %ymm1, %ymm1
 ; AVX2-NEXT:    vpandn %ymm2, %ymm0, %ymm0
 ; AVX2-NEXT:    vpextrq $1, %xmm1, %rax
@@ -96,23 +98,26 @@ define void @PR246932(i64 %z, ptr %p) {
 ; AVX512-LABEL: PR246932:
 ; AVX512:       # %bb.0:
 ; AVX512-NEXT:    vpbroadcastq %rdi, %zmm0
-; AVX512-NEXT:    vpandq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm0, %zmm1
+; AVX512-NEXT:    vbroadcasti64x4 {{.*#+}} zmm1 = [0,0,0,14,0,0,0,14]
+; AVX512-NEXT:    # zmm1 = mem[0,1,2,3,0,1,2,3]
+; AVX512-NEXT:    vpermi2q {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to8}, %zmm0, %zmm1
+; AVX512-NEXT:    vpandq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm1, %zmm1
 ; AVX512-NEXT:    vpbroadcastq {{.*#+}} zmm2 = [63,63,63,63,63,63,63,63]
-; AVX512-NEXT:    vpandnq %zmm2, %zmm0, %zmm3
-; AVX512-NEXT:    vpsrlq $1, %zmm0, %zmm4
-; AVX512-NEXT:    vpsrlvq %zmm3, %zmm4, %zmm3
-; AVX512-NEXT:    vpand %xmm2, %xmm0, %xmm0
-; AVX512-NEXT:    vpsllq %xmm0, %zmm1, %zmm0
-; AVX512-NEXT:    vporq %zmm3, %zmm0, %zmm0
-; AVX512-NEXT:    vpextrq $1, %xmm3, %rax
+; AVX512-NEXT:    vpand %xmm2, %xmm0, %xmm3
+; AVX512-NEXT:    vpsllq %xmm3, %zmm1, %zmm1
+; AVX512-NEXT:    vpandnq %zmm2, %zmm0, %zmm2
+; AVX512-NEXT:    vpsrlq $1, %zmm0, %zmm0
+; AVX512-NEXT:    vpsrlvq %zmm2, %zmm0, %zmm0
+; AVX512-NEXT:    vporq %zmm0, %zmm1, %zmm1
+; AVX512-NEXT:    vpextrq $1, %xmm0, %rax
 ; AVX512-NEXT:    xorq $1, %rax
 ; AVX512-NEXT:    movb $4, %cl
 ; AVX512-NEXT:    kmovd %ecx, %k1
-; AVX512-NEXT:    vpbroadcastq %rax, %zmm0 {%k1}
-; AVX512-NEXT:    vextracti32x4 $3, %zmm3, %xmm1
-; AVX512-NEXT:    vmovq %xmm1, 48(%rsi)
-; AVX512-NEXT:    vextracti32x4 $2, %zmm0, 32(%rsi)
-; AVX512-NEXT:    vmovdqa %ymm0, (%rsi)
+; AVX512-NEXT:    vpbroadcastq %rax, %zmm1 {%k1}
+; AVX512-NEXT:    vextracti32x4 $3, %zmm0, %xmm0
+; AVX512-NEXT:    vmovq %xmm0, 48(%rsi)
+; AVX512-NEXT:    vextracti32x4 $2, %zmm1, 32(%rsi)
+; AVX512-NEXT:    vmovdqa %ymm1, (%rsi)
 ; AVX512-NEXT:    vzeroupper
 ; AVX512-NEXT:    retq
   %ins = insertelement <7 x i64> poison, i64 %z, i64 0

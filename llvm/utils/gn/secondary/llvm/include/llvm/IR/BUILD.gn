@@ -79,6 +79,10 @@ gen_arch_intrinsics("IntrinsicsNVPTX") {
   intrinsic_prefix = "nvvm"
 }
 
+gen_arch_intrinsics("IntrinsicsPISA") {
+  intrinsic_prefix = "pisa"
+}
+
 gen_arch_intrinsics("IntrinsicsPowerPC") {
   intrinsic_prefix = "ppc"
 }
@@ -142,6 +146,7 @@ group("public_tablegen") {
     ":IntrinsicsLoongArch",
     ":IntrinsicsMips",
     ":IntrinsicsNVPTX",
+    ":IntrinsicsPISA",
     ":IntrinsicsPowerPC",
     ":IntrinsicsR600",
     ":IntrinsicsRISCV",

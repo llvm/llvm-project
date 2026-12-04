@@ -252,6 +252,31 @@ private:
         alignedPtr, offset);
   }
 
+  /// Convert `value`, read from `x` by `read`, to the type of `v`. `value`
+  /// has the type of `x` or the type of its atomic access, e.g. an integer
+  /// for a complex value. Returns a null value if a conversion is not
+  /// supported.
+  Value convertReadValue(AtomicReadOp read, Value value, Location loc,
+                         ConversionPatternRewriter &rewriter) const {
+    Type xValueType = getReferencedElementType(read.getX());
+    Type vValueType = getReferencedElementType(read.getV());
+
+    if (xValueType == vValueType)
+      return value;
+
+    if (value.getType() != xValueType) {
+      // Only the real part of a complex `x` is needed for a non-complex `v`.
+      if (getComplexStructElementSizeInBits(xValueType) &&
+          !getComplexStructElementSizeInBits(vValueType))
+        value = deserializeRealPart(value, xValueType, rewriter);
+      else
+        value = deserializeExpr(value, xValueType, rewriter);
+    }
+
+    return genConvert(cast<PointerLikeType>(read.getV().getType()), value,
+                      vValueType, loc, rewriter);
+  }
+
   Block *constructCmpxchgLoop(Value ptr, Type type, Value expr,
                               ConversionPatternRewriter &rewriter) const;
 
@@ -294,27 +319,11 @@ LogicalResult ACCAtomicOpConversion<AtomicReadOp>::matchAndRewrite(
   Value vRef = read.getV();
   Value vPtr = getAtomicPointer(vRef, adaptor.getV(), loc, rewriter);
 
-  // `xType` is the type of the atomic access, e.g. an integer for a complex
-  // value, so compare and convert the converted element types instead.
-  Type xValueType = getReferencedElementType(xRef);
-  Type vValueType = getReferencedElementType(vRef);
+  storeVal = convertReadValue(read, storeVal, loc, rewriter);
 
-  if (xValueType != vValueType) {
-    // Convert `x` if the types do not match.
-    // Only the real part of a complex `x` is needed for a non-complex `v`.
-    if (getComplexStructElementSizeInBits(xValueType) &&
-        !getComplexStructElementSizeInBits(vValueType))
-      storeVal = deserializeRealPart(storeVal, xValueType, rewriter);
-    else
-      storeVal = deserializeExpr(storeVal, xValueType, rewriter);
-
-    storeVal = genConvert(cast<PointerLikeType>(vRef.getType()), storeVal,
-                          vValueType, loc, rewriter);
-
-    if (!storeVal) {
-      return rewriter.notifyMatchFailure(
-          read, "failed to convert the loaded value to the destination type");
-    }
+  if (!storeVal) {
+    return rewriter.notifyMatchFailure(
+        read, "failed to convert the loaded value to the destination type");
   }
 
   auto storeOp = LLVM::StoreOp::create(rewriter, loc, storeVal, vPtr);
@@ -882,6 +891,10 @@ LogicalResult ACCAtomicOpConversion<AtomicOpTy>::tryEmitCaptureAtomicRMW(
     binOp->replaceUsesOfWith(arg, captured);
     captured = binOp->getResult(0);
   }
+
+  captured = convertReadValue(read, captured, loc, rewriter);
+  assert(captured && "failed to convert the captured value to the type of `v`");
+
   rewriter.replaceOpWithNewOp<LLVM::StoreOp>(capture, captured, vPtr);
   return success();
 }
@@ -959,6 +972,10 @@ LogicalResult ACCAtomicOpConversion<AtomicCaptureOp>::matchAndRewrite(
   }
   // Generate `v = x`.
   rewriter.setInsertionPoint(capture);
+  storeVal = convertReadValue(capture.getAtomicReadOp(), storeVal,
+                              capture.getLoc(), rewriter);
+  assert(storeVal && "failed to convert the captured value to the type of `v`");
+
   rewriter.replaceOpWithNewOp<LLVM::StoreOp>(capture, storeVal, vPtr);
   return success();
 }

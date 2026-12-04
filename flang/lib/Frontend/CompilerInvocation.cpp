@@ -1945,6 +1945,9 @@ bool CompilerInvocation::createFromArgs(
   if (args.hasArg(clang::options::OPT_foffload_device))
     invoc.getLangOpts().OffloadDevice = 1;
 
+  if (args.hasArg(clang::options::OPT_fexperimental_openacc_exec))
+    invoc.getLangOpts().ExperimentalOpenACCExec = 1;
+
   success &= parseLangOptionsArgs(invoc, args, diags);
 
   success &= parseLinkerOptionsArgs(invoc, args, diags);

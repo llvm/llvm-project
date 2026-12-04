@@ -89,6 +89,32 @@ static bool canMoveAcross(const MachineInstr &Moved,
   return true;
 }
 
+// Keep the registers read by \p First, the first instruction of an adjacent
+// activation/weight pair, live until \p Second by adding them to \p Second as
+// implicit uses. Both instructions read their registers in the same packet, so
+// the values must be available at \p Second anyway. Otherwise, the register
+// allocator may assign a register killed by \p First to a reload or a copy
+// inserted between the two instructions, and the pair cannot be put back
+// together after register allocation.
+static void extendUsesToPartner(MachineInstr &First, MachineInstr &Second,
+                                LiveIntervals &LIS) {
+  SmallVector<Register, 2> Regs;
+  for (MachineOperand &MO : First.operands()) {
+    if (!MO.isReg() || !MO.readsReg() || !MO.getReg().isVirtual())
+      continue;
+    MO.setIsKill(false);
+    Register R = MO.getReg();
+    if (!is_contained(Regs, R) && !Second.readsRegister(R, /*TRI=*/nullptr))
+      Regs.push_back(R);
+  }
+  for (Register R : Regs) {
+    Second.addOperand(MachineOperand::CreateReg(R, /*isDef=*/false,
+                                                /*isImp=*/true));
+    LIS.removeInterval(R);
+    LIS.createAndComputeVirtRegInterval(R);
+  }
+}
+
 // Move each HMX activation instruction next to its matching weight instruction
 // (or vice versa), so that the packetizer can put them in the same packet, as
 // required by the hardware. Warn about activation or weight instructions that
@@ -129,6 +155,7 @@ static bool runActivateWeight(MachineFunction &MF, LiveIntervals *LIS) {
       MachineBasicBlock::iterator Between =
           std::next(MachineBasicBlock::iterator(Pending));
       MachineBasicBlock::iterator Second(MI);
+      bool Paired = true;
       if (canMoveAcross(*Pending, Between, Second, TRI)) {
         if (Between != Second) {
           MBB.splice(Second, &MBB, Pending);
@@ -142,6 +169,14 @@ static bool runActivateWeight(MachineFunction &MF, LiveIntervals *LIS) {
           LIS->handleMove(MI, /*UpdateFlags=*/true);
         Changed = true;
       } else {
+        Paired = false;
+      }
+
+      // Pending is now immediately followed by MI.
+      if (Paired && LIS) {
+        extendUsesToPartner(*Pending, MI, *LIS);
+        Changed = true;
+      } else if (!Paired) {
         Warn();
       }
       Pending = nullptr;

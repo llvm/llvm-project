@@ -303,6 +303,11 @@ void f(non_forward_iterator non_fwd,
   }
 
   {
+    (void)std::remove(pol, non_fwd, non_fwd, val);     // expected-error@*:* {{static assertion failed: remove}}
+    (void)std::remove_if(pol, non_fwd, non_fwd, pred); // expected-error@*:* {{static assertion failed: remove_if}}
+  }
+
+  {
     (void)std::replace_if(
         pol, non_fwd, non_fwd, pred, val);               // expected-error@*:* {{static assertion failed: replace_if}}
     (void)std::replace(pol, non_fwd, non_fwd, val, val); // expected-error@*:* {{static assertion failed: replace}}
@@ -569,6 +574,11 @@ void f(non_forward_iterator non_fwd,
         pol, non_fwd, n, it); // expected-error@*:* {{static assertion failed: uninitialized_move_n}}
     std::uninitialized_move_n(
         pol, it, n, non_fwd); // expected-error@*:* {{static assertion failed: uninitialized_move_n}}
+  }
+
+  {
+    (void)std::unique(pol, non_fwd, non_fwd);       // expected-error@*:* {{static assertion failed: unique}}
+    (void)std::unique(pol, non_fwd, non_fwd, pred); // expected-error@*:* {{static assertion failed: unique}}
   }
 
   {
