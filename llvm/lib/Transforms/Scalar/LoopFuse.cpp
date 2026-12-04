@@ -1520,35 +1520,24 @@ private:
     }
   }
 
-  /// Determine if two fusion candidates have identical guards
-  ///
-  /// This method will determine if two fusion candidates have the same guards.
-  /// The guards are considered the same if:
-  ///   1. The instructions to compute the condition used in the compare are
-  ///      identical.
-  ///   2. The successors of the guard have the same flow into/around the loop.
-  /// If the compare instructions are identical, then the first successor of the
-  /// guard must go to the same place (either the preheader of the loop or the
-  /// NonLoopBlock). In other words, the first successor of both loops must
-  /// both go into the loop (i.e., the preheader) or go around the loop (i.e.,
-  /// the NonLoopBlock). The same must be true for the second successor.
+  /// Check whether both guards enter their loop on the same condition.
   bool haveIdenticalGuards(const FusionCandidate &FC0,
                            const FusionCandidate &FC1) const {
     assert(FC0.GuardBranch && FC1.GuardBranch &&
            "Expecting FC0 and FC1 to be guarded loops.");
 
-    auto *FC0CmpInst = dyn_cast<Instruction>(FC0.GuardBranch->getCondition());
-    auto *FC1CmpInst = dyn_cast<Instruction>(FC1.GuardBranch->getCondition());
-    if ((!FC0CmpInst || !FC1CmpInst) &&
-        FC0.GuardBranch->getCondition() != FC1.GuardBranch->getCondition())
-      return false;
+    Value *Cond0 = FC0.GuardBranch->getCondition();
+    Value *Cond1 = FC1.GuardBranch->getCondition();
+    if (Cond0 != Cond1) {
+      // Identical comparisons of the same operands produce the same condition.
+      // Other instructions, such as two freezes of poison, can disagree.
+      auto *Cmp0 = dyn_cast<CmpInst>(Cond0);
+      auto *Cmp1 = dyn_cast<CmpInst>(Cond1);
+      if (!Cmp0 || !Cmp1 || !Cmp0->isIdenticalTo(Cmp1))
+        return false;
+    }
 
-    if (FC0CmpInst && FC1CmpInst && !FC0CmpInst->isIdenticalTo(FC1CmpInst))
-      return false;
-
-    // The compare instructions are identical.
-    // Now make sure the successor of the guards have the same flow into/around
-    // the loop
+    // Both guards must enter the loop on the same branch successor.
     if (FC0.GuardBranch->getSuccessor(0) == FC0.Preheader)
       return (FC1.GuardBranch->getSuccessor(0) == FC1.Preheader);
     return (FC1.GuardBranch->getSuccessor(1) == FC1.Preheader);
