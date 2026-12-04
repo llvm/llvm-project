@@ -290,6 +290,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - ``auto()`` casts are accepted as an extension pre-C++23.
 
+- Fixed a regression where Clang incorrectly considered a concept satisfied
+  when a private member access appeared in a nested concept-id argument.
+  (#GH246008)
+
 #### C++2d Feature Support
 
 - Clang now supports [P3658R1](https://wg21.link/p3658r1) (Adjust identifier
