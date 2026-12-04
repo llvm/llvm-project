@@ -45,19 +45,20 @@ define <4 x double> @mul_add_mull(<4 x double> %a, <4 x double> %b, <4 x double>
 ; CHECK-LABEL: mul_add_mull:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    movi v16.2d, #0000000000000000
-; CHECK-NEXT:    movi v17.2d, #0000000000000000
-; CHECK-NEXT:    movi v18.2d, #0000000000000000
-; CHECK-NEXT:    movi v19.2d, #0000000000000000
-; CHECK-NEXT:    fcmla v16.2d, v2.2d, v0.2d, #0
+; CHECK-NEXT:    fneg v16.2d, v16.2d
+; CHECK-NEXT:    mov v17.16b, v16.16b
+; CHECK-NEXT:    mov v18.16b, v16.16b
+; CHECK-NEXT:    mov v19.16b, v16.16b
+; CHECK-NEXT:    fcmla v16.2d, v7.2d, v5.2d, #0
+; CHECK-NEXT:    fcmla v17.2d, v2.2d, v0.2d, #0
 ; CHECK-NEXT:    fcmla v18.2d, v3.2d, v1.2d, #0
-; CHECK-NEXT:    fcmla v17.2d, v7.2d, v5.2d, #0
 ; CHECK-NEXT:    fcmla v19.2d, v6.2d, v4.2d, #0
-; CHECK-NEXT:    fcmla v16.2d, v2.2d, v0.2d, #90
+; CHECK-NEXT:    fcmla v16.2d, v7.2d, v5.2d, #90
+; CHECK-NEXT:    fcmla v17.2d, v2.2d, v0.2d, #90
 ; CHECK-NEXT:    fcmla v18.2d, v3.2d, v1.2d, #90
-; CHECK-NEXT:    fcmla v17.2d, v7.2d, v5.2d, #90
 ; CHECK-NEXT:    fcmla v19.2d, v6.2d, v4.2d, #90
-; CHECK-NEXT:    fadd v1.2d, v18.2d, v17.2d
-; CHECK-NEXT:    fadd v0.2d, v16.2d, v19.2d
+; CHECK-NEXT:    fadd v0.2d, v17.2d, v19.2d
+; CHECK-NEXT:    fadd v1.2d, v18.2d, v16.2d
 ; CHECK-NEXT:    ret
 entry:
   %strided.vec = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -86,9 +87,10 @@ entry:
   ret <4 x double> %interleaved.vec
 }
 
-; a * b - c * d
-define <4 x double> @mul_sub_mull(<4 x double> %a, <4 x double> %b, <4 x double> %c, <4 x double> %d) {
-; CHECK-LABEL: mul_sub_mull:
+; Same as mul_add_mull but the sign of zero is insignificant, so +0.0 can be
+; used as the initial accumulator.
+define <4 x double> @mul_add_mull_nsz(<4 x double> %a, <4 x double> %b, <4 x double> %c, <4 x double> %d) {
+; CHECK-LABEL: mul_add_mull_nsz:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    movi v16.2d, #0000000000000000
 ; CHECK-NEXT:    movi v17.2d, #0000000000000000
@@ -102,8 +104,55 @@ define <4 x double> @mul_sub_mull(<4 x double> %a, <4 x double> %b, <4 x double>
 ; CHECK-NEXT:    fcmla v18.2d, v3.2d, v1.2d, #90
 ; CHECK-NEXT:    fcmla v17.2d, v7.2d, v5.2d, #90
 ; CHECK-NEXT:    fcmla v19.2d, v6.2d, v4.2d, #90
-; CHECK-NEXT:    fsub v1.2d, v18.2d, v17.2d
-; CHECK-NEXT:    fsub v0.2d, v16.2d, v19.2d
+; CHECK-NEXT:    fadd v1.2d, v18.2d, v17.2d
+; CHECK-NEXT:    fadd v0.2d, v16.2d, v19.2d
+; CHECK-NEXT:    ret
+entry:
+  %strided.vec = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %strided.vec51 = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %strided.vec53 = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %strided.vec54 = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %0 = fmul contract nsz <2 x double> %strided.vec, %strided.vec54
+  %1 = fmul contract nsz <2 x double> %strided.vec51, %strided.vec53
+  %2 = fadd contract nsz <2 x double> %1, %0
+  %3 = fmul contract nsz <2 x double> %strided.vec, %strided.vec53
+  %4 = fmul contract nsz <2 x double> %strided.vec51, %strided.vec54
+  %5 = fsub contract nsz <2 x double> %3, %4
+  %strided.vec56 = shufflevector <4 x double> %c, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %strided.vec57 = shufflevector <4 x double> %c, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %strided.vec59 = shufflevector <4 x double> %d, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %strided.vec60 = shufflevector <4 x double> %d, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %6 = fmul contract nsz <2 x double> %strided.vec56, %strided.vec60
+  %7 = fmul contract nsz <2 x double> %strided.vec57, %strided.vec59
+  %8 = fadd contract nsz <2 x double> %7, %6
+  %9 = fmul contract nsz <2 x double> %strided.vec56, %strided.vec59
+  %10 = fmul contract nsz <2 x double> %strided.vec57, %strided.vec60
+  %11 = fsub contract nsz <2 x double> %9, %10
+  %12 = fadd contract nsz <2 x double> %5, %11
+  %13 = fadd contract nsz <2 x double> %2, %8
+  %interleaved.vec = shufflevector <2 x double> %12, <2 x double> %13, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
+  ret <4 x double> %interleaved.vec
+}
+
+; a * b - c * d
+define <4 x double> @mul_sub_mull(<4 x double> %a, <4 x double> %b, <4 x double> %c, <4 x double> %d) {
+; CHECK-LABEL: mul_sub_mull:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    movi v16.2d, #0000000000000000
+; CHECK-NEXT:    fneg v16.2d, v16.2d
+; CHECK-NEXT:    mov v17.16b, v16.16b
+; CHECK-NEXT:    mov v18.16b, v16.16b
+; CHECK-NEXT:    mov v19.16b, v16.16b
+; CHECK-NEXT:    fcmla v16.2d, v7.2d, v5.2d, #0
+; CHECK-NEXT:    fcmla v17.2d, v2.2d, v0.2d, #0
+; CHECK-NEXT:    fcmla v18.2d, v3.2d, v1.2d, #0
+; CHECK-NEXT:    fcmla v19.2d, v6.2d, v4.2d, #0
+; CHECK-NEXT:    fcmla v16.2d, v7.2d, v5.2d, #90
+; CHECK-NEXT:    fcmla v17.2d, v2.2d, v0.2d, #90
+; CHECK-NEXT:    fcmla v18.2d, v3.2d, v1.2d, #90
+; CHECK-NEXT:    fcmla v19.2d, v6.2d, v4.2d, #90
+; CHECK-NEXT:    fsub v0.2d, v17.2d, v19.2d
+; CHECK-NEXT:    fsub v1.2d, v18.2d, v16.2d
 ; CHECK-NEXT:    ret
 entry:
   %strided.vec = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
@@ -137,19 +186,20 @@ define <4 x double> @mul_conj_mull(<4 x double> %a, <4 x double> %b, <4 x double
 ; CHECK-LABEL: mul_conj_mull:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    movi v16.2d, #0000000000000000
-; CHECK-NEXT:    movi v17.2d, #0000000000000000
-; CHECK-NEXT:    movi v18.2d, #0000000000000000
-; CHECK-NEXT:    movi v19.2d, #0000000000000000
-; CHECK-NEXT:    fcmla v16.2d, v2.2d, v0.2d, #0
+; CHECK-NEXT:    fneg v16.2d, v16.2d
+; CHECK-NEXT:    mov v17.16b, v16.16b
+; CHECK-NEXT:    mov v18.16b, v16.16b
+; CHECK-NEXT:    mov v19.16b, v16.16b
+; CHECK-NEXT:    fcmla v16.2d, v5.2d, v7.2d, #0
+; CHECK-NEXT:    fcmla v17.2d, v2.2d, v0.2d, #0
 ; CHECK-NEXT:    fcmla v18.2d, v3.2d, v1.2d, #0
-; CHECK-NEXT:    fcmla v17.2d, v5.2d, v7.2d, #0
 ; CHECK-NEXT:    fcmla v19.2d, v4.2d, v6.2d, #0
-; CHECK-NEXT:    fcmla v16.2d, v2.2d, v0.2d, #90
+; CHECK-NEXT:    fcmla v16.2d, v5.2d, v7.2d, #270
+; CHECK-NEXT:    fcmla v17.2d, v2.2d, v0.2d, #90
 ; CHECK-NEXT:    fcmla v18.2d, v3.2d, v1.2d, #90
-; CHECK-NEXT:    fcmla v17.2d, v5.2d, v7.2d, #270
 ; CHECK-NEXT:    fcmla v19.2d, v4.2d, v6.2d, #270
-; CHECK-NEXT:    fadd v1.2d, v18.2d, v17.2d
-; CHECK-NEXT:    fadd v0.2d, v16.2d, v19.2d
+; CHECK-NEXT:    fadd v0.2d, v17.2d, v19.2d
+; CHECK-NEXT:    fadd v1.2d, v18.2d, v16.2d
 ; CHECK-NEXT:    ret
 entry:
   %strided.vec = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>

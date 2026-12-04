@@ -37095,10 +37095,15 @@ Value *AArch64TargetLowering::createComplexDeinterleavingIR(
     ComplexDeinterleavingRotation Rotation, Value *InputA, Value *InputB,
     Value *Accumulator) const {
   VectorType *Ty = cast<VectorType>(InputA->getType());
-  if (Accumulator == nullptr)
-    Accumulator = Constant::getNullValue(Ty);
   bool IsScalable = Ty->isScalableTy();
   bool IsInt = Ty->getElementType()->isIntegerTy();
+  // -0.0 rather than +0.0 is the identity of floating point addition: the sign
+  // of a product that is zero is kept. +0.0 is cheaper to materialize and can
+  // be used if the sign of zero is insignificant.
+  if (Accumulator == nullptr)
+    Accumulator = IsInt || B.getFastMathFlags().noSignedZeros()
+                      ? Constant::getNullValue(Ty)
+                      : ConstantFP::getNegativeZero(Ty);
 
   unsigned TyWidth =
       Ty->getScalarSizeInBits() * Ty->getElementCount().getKnownMinValue();

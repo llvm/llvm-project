@@ -3813,7 +3813,8 @@ public:
 
   /// Create the IR node for the given complex deinterleaving operation.
   /// If one cannot be created using all the given inputs, nullptr should be
-  /// returned.
+  /// returned. If \p Accumulator is null, the fast math flags of \p B tell
+  /// whether the sign of a zero result is insignificant.
   virtual Value *createComplexDeinterleavingIR(
       IRBuilderBase &B, ComplexDeinterleavingOperation OperationType,
       ComplexDeinterleavingRotation Rotation, Value *InputA, Value *InputB,
