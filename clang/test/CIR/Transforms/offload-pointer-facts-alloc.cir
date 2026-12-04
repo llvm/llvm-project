@@ -1,0 +1,96 @@
+// RUN: cir-opt %s -split-input-file \
+// RUN:   -pass-pipeline="builtin.module(mem2reg,cir-offload-pointer-facts)" \
+// RUN:   | FileCheck %s
+
+// HIP: hipMalloc into slots mem2reg promotes, so the launch takes the
+// allocation results directly.
+// CHECK-LABEL: cir.func nested @kern_hip(
+// CHECK-SAME: %arg0: !cir.ptr<!cir.float> {llvm.noalias}
+// CHECK-SAME: %arg1: !cir.ptr<!cir.float> {llvm.noalias}
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
+!u32i = !cir.int<u, 32>
+!u64i = !cir.int<u, 64>
+!void = !cir.void
+module attributes {cir.offload.container, cir.offload.linked} {
+  cir.func @launch_hip(%n: !u64i) {
+    %a = cir.alloca "a" align(8) : !cir.ptr<!cir.ptr<!cir.float>>
+    %b = cir.alloca "b" align(8) : !cir.ptr<!cir.ptr<!cir.float>>
+    %ea_ptr, %ea = cir.offload.alloc %n : !u64i -> (!cir.ptr<!cir.float>, !u32i)
+    cir.store %ea_ptr, %a : !cir.ptr<!cir.float>, !cir.ptr<!cir.ptr<!cir.float>>
+    %eb_ptr, %eb = cir.offload.alloc %n : !u64i -> (!cir.ptr<!cir.float>, !u32i)
+    cir.store %eb_ptr, %b : !cir.ptr<!cir.float>, !cir.ptr<!cir.ptr<!cir.float>>
+    %pa = cir.load %a : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
+    %pb = cir.load %b : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
+    %dim = cir.const #cir.zero : !rec_dim3_t
+    %shm = cir.const #cir.int<0> : !u64i
+    %str = cir.const #cir.ptr<null> : !cir.ptr<!void>
+    cir.offload.launch [@cir.device.0::@kern_hip] grid(%dim : !rec_dim3_t) block(%dim : !rec_dim3_t) shared_mem(%shm : !u64i) stream(%str : !cir.ptr<!void>) args(%pa, %pb : !cir.ptr<!cir.float>, !cir.ptr<!cir.float>)
+    %fa = cir.load %a : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
+    %ra = cir.offload.free %fa : !cir.ptr<!cir.float> -> !u32i
+    cir.return
+  }
+  module @cir.device.0 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.func nested @kern_hip(%arg0: !cir.ptr<!cir.float>, %arg1: !cir.ptr<!cir.float>) cc(amdgpu_kernel) {
+      cir.return
+    }
+  }
+}
+
+// -----
+
+// A hipFree of the promoted allocation before the launch drops the fact.
+// CHECK-LABEL: cir.func nested @kern_freed(
+// CHECK-NOT: llvm.noalias
+// CHECK: cir.return
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
+!u32i = !cir.int<u, 32>
+!u64i = !cir.int<u, 64>
+!void = !cir.void
+module attributes {cir.offload.container, cir.offload.linked} {
+  cir.func @launch_freed(%n: !u64i) {
+    %a = cir.alloca "a" align(8) : !cir.ptr<!cir.ptr<!cir.float>>
+    %ea_ptr, %ea = cir.offload.alloc %n : !u64i -> (!cir.ptr<!cir.float>, !u32i)
+    cir.store %ea_ptr, %a : !cir.ptr<!cir.float>, !cir.ptr<!cir.ptr<!cir.float>>
+    %fa = cir.load %a : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
+    %ra = cir.offload.free %fa : !cir.ptr<!cir.float> -> !u32i
+    %pa = cir.load %a : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
+    %dim = cir.const #cir.zero : !rec_dim3_t
+    %shm = cir.const #cir.int<0> : !u64i
+    %str = cir.const #cir.ptr<null> : !cir.ptr<!void>
+    cir.offload.launch [@cir.device.0::@kern_freed] grid(%dim : !rec_dim3_t) block(%dim : !rec_dim3_t) shared_mem(%shm : !u64i) stream(%str : !cir.ptr<!void>) args(%pa : !cir.ptr<!cir.float>)
+    cir.return
+  }
+  module @cir.device.0 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.func nested @kern_freed(%arg0: !cir.ptr<!cir.float>) cc(amdgpu_kernel) {
+      cir.return
+    }
+  }
+}
+
+// -----
+
+// The C++ template shim cudaMalloc<float> is an allocation too.
+// CHECK-LABEL: cir.func nested @kern_shim(
+// CHECK-SAME: %arg0: !cir.ptr<!cir.float> {llvm.noalias}
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
+!u32i = !cir.int<u, 32>
+!u64i = !cir.int<u, 64>
+!void = !cir.void
+module attributes {cir.offload.container, cir.offload.linked} {
+  cir.func @launch_shim(%n: !u64i) {
+    %a = cir.alloca "a" align(8) : !cir.ptr<!cir.ptr<!cir.float>>
+    %ea_ptr, %ea = cir.offload.alloc %n : !u64i -> (!cir.ptr<!cir.float>, !u32i)
+    cir.store %ea_ptr, %a : !cir.ptr<!cir.float>, !cir.ptr<!cir.ptr<!cir.float>>
+    %pa = cir.load %a : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
+    %dim = cir.const #cir.zero : !rec_dim3_t
+    %shm = cir.const #cir.int<0> : !u64i
+    %str = cir.const #cir.ptr<null> : !cir.ptr<!void>
+    cir.offload.launch [@cir.device.0::@kern_shim] grid(%dim : !rec_dim3_t) block(%dim : !rec_dim3_t) shared_mem(%shm : !u64i) stream(%str : !cir.ptr<!void>) args(%pa : !cir.ptr<!cir.float>)
+    cir.return
+  }
+  module @cir.device.0 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.func nested @kern_shim(%arg0: !cir.ptr<!cir.float>) cc(ptx_kernel) {
+      cir.return
+    }
+  }
+}

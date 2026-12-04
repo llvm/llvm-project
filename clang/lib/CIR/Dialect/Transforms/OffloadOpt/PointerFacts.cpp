@@ -10,8 +10,8 @@
 // in an offload container and stamps them as parameter attributes.
 //
 // Host side: each pointer argument of a launch is traced to its root, the
-// allocation call whose result reaches the launch. Only cudaMalloc is
-// recognized today. A root freed before the launch does not count.
+// cir.offload.alloc whose result reaches the launch. A root freed before the
+// launch does not count.
 // Device side: every pointer in the kernel and its callees must come from a
 // known source, so a buffer is reached only through its parameter.
 //
@@ -26,13 +26,12 @@
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
 #include "clang/CIR/Dialect/IR/CIROpsEnums.h"
 #include "clang/CIR/Dialect/Passes.h"
-#include "clang/CIR/Dialect/Transforms/OffloadOpt/KernelBindingTable.h"
+#include "clang/CIR/Dialect/Transforms/OffloadOpt/OffloadLaunch.h"
 #include "mlir/Dialect/LLVMIR/LLVMDialect.h"
 #include "mlir/IR/BuiltinAttributes.h"
 #include "mlir/IR/Dominance.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
-#include "llvm/Demangle/Demangle.h"
 #include "llvm/Support/DebugLog.h"
 #include "llvm/TargetParser/Triple.h"
 
@@ -71,10 +70,11 @@ static void remarkStamped(cir::FuncOp kernel, llvm::StringRef kernelName,
       << remark::metric("launchSites", numLaunchSites);
 }
 
-// The cudaMalloc out-parameter slot a launch argument derives from.
+// The allocation a launch argument derives from, and the host variable it was
+// stored to, if any.
 struct SlotRoot {
   Value slot;
-  cir::CallOp malloc;
+  cir::OffloadAllocOp alloc;
 };
 
 static bool resolveValueToRoot(Value v, SlotRoot &out, DominanceInfo &dom,
@@ -276,31 +276,15 @@ static bool bodyAllowsNoalias(cir::FuncOp kernel) {
   return true;
 }
 
-// The runtime declares cudaMalloc as a C function, but the C++ headers also
-// provide an inline `template <class T> cudaMalloc(T **, size_t)` shim that
-// PolyBench-style code calls without a cast; CIRGen keeps the call to the
-// instantiation visible (no inlining runs before this pass), so recognize both
-// the plain symbol and its mangled C++ template instantiations. Only Itanium
-// mangling is handled; under another scheme the shim is not recognized and the
-// launch gets no facts.
-//TODO: Implement this for HIP symbols!.
-static bool isCudaMallocSymbol(llvm::StringRef callee) {
-  if (callee == "cudaMalloc")
-    return true;
-  if (!callee.starts_with("_Z"))
-    return false;
-  std::string demangled = llvm::demangle(callee.str());
-  return llvm::StringRef(demangled).contains("cudaMalloc<");
-}
-
 // Sorts every use of a host variable holding a device pointer (`float *A`), and
 // of the casts that still point at it.
 //   Ignored:   a load of the variable (it only reads the device address out:
 //              the launch, cudaMemcpy, `C = A`), a cast that still points at
 //              the variable, and lifetime markers (they only bound when A is
 //              alive; reading A outside that range is undefined).
-//   Collected: cudaMalloc(&A, ...) and a store into A (`A = ...`); these change
-//              which device address A holds.
+//   Collected: a store into A (`A = ...`, including the store of a
+//              cir.offload.alloc result); it changes which device address A
+//              holds.
 //   Rejected:  anything else, such as passing &A to another callee or storing
 //              &A somewhere; whoever holds &A could rewrite A unseen.
 // Returns false on the first rejected use.
@@ -320,16 +304,8 @@ classifyDevPtrWriters(const llvm::SmallPtrSetImpl<Value> &family,
           continue;
         return false;
       }
-      if (auto call = mlir::dyn_cast<cir::CallOp>(user)) {
-        std::optional<llvm::StringRef> callee = call.getCallee();
-        if (callee && isCudaMallocSymbol(*callee) &&
-            !call.getArgOperands().empty() &&
-            call.getArgOperands().front() == cur) {
-          devPtrWriters.push_back(call);
-          continue;
-        }
-        return false; // Slot address handed to another callee: escape.
-      }
+      if (mlir::isa<cir::CallOp>(user))
+        return false; // Slot address handed to a callee: escape.
       if (auto store = mlir::dyn_cast<cir::StoreOp>(user)) {
         if (store.getAddr() == cur) {
           devPtrWriters.push_back(store);
@@ -346,7 +322,7 @@ classifyDevPtrWriters(const llvm::SmallPtrSetImpl<Value> &family,
 }
 
 // The slot and every cast of it that still points at the slot (such as the
-// `ptr<ptr<T>> -> ptr<ptr<void>>` cast cudaMalloc takes).
+// `ptr<ptr<T>> -> ptr<ptr<void>>` cast cudaMalloc took).
 static void collectSlotFamily(Value slot,
                               llvm::SmallPtrSetImpl<Value> &family) {
   llvm::SmallVector<Value, 8> work{slot};
@@ -396,9 +372,9 @@ static Operation *reachingWriter(llvm::ArrayRef<Operation *> devPtrWriters,
 
 // Resolve the variable `devPtrLoad` reads from to its allocation root. The
 // variable must be an alloca whose address never escapes; the writer reaching
-// `devPtrLoad` is either a cudaMalloc (the root) or a store whose value is
-// resolved in turn. `devPtrLoad` starts as the launch argument's load and, when
-// following `C = A`, becomes the load of A feeding that store.
+// `devPtrLoad` is a store whose value is resolved in turn. `devPtrLoad` starts
+// as the launch argument's load and, when following `C = A`, becomes the load
+// of A feeding that store.
 static bool resolveAddressToRoot(Value addr, Operation *devPtrLoad,
                                  SlotRoot &out, DominanceInfo &dom,
                                  unsigned depth) {
@@ -415,15 +391,13 @@ static bool resolveAddressToRoot(Value addr, Operation *devPtrLoad,
   if (!classifyDevPtrWriters(family, devPtrWriters))
     return false;
 
-  Operation *writer = reachingWriter(devPtrWriters, devPtrLoad, dom);
-  if (!writer)
+  auto writer = mlir::dyn_cast_or_null<cir::StoreOp>(
+      reachingWriter(devPtrWriters, devPtrLoad, dom));
+  if (!writer || !resolveValueToRoot(writer.getValue(), out, dom, depth + 1))
     return false;
-  if (auto malloc = mlir::dyn_cast<cir::CallOp>(writer)) {
-    out = {addr, malloc};
-    return true;
-  }
-  return resolveValueToRoot(mlir::cast<cir::StoreOp>(writer).getValue(), out,
-                            dom, depth + 1);
+  if (!out.slot)
+    out.slot = addr;
+  return true;
 }
 
 static bool resolveValueToRoot(Value v, SlotRoot &out, DominanceInfo &dom,
@@ -431,6 +405,10 @@ static bool resolveValueToRoot(Value v, SlotRoot &out, DominanceInfo &dom,
   if (!v || depth > 8)
     return false;
   v = cir::getUnderlyingObject(v);
+  if (auto alloc = v.getDefiningOp<cir::OffloadAllocOp>()) {
+    out = {Value(), alloc};
+    return true;
+  }
   if (auto load = v.getDefiningOp<cir::LoadOp>())
     return resolveAddressToRoot(load.getAddr(), load, out, dom, depth + 1);
   return false;
@@ -452,7 +430,7 @@ static bool isAfterInProgramOrder(Operation *a, Operation *b) {
 // Whether a free can run between the root malloc and the launch. A free that
 // always runs before the malloc is replaced by it; one after the launch only
 // matters if a loop brings control back to the launch without the malloc.
-static bool freeCanReachLaunch(Operation *free, cir::CallOp malloc,
+static bool freeCanReachLaunch(Operation *free, Operation *malloc,
                                Operation *launch, DominanceInfo &dom) {
   if (dom.properlyDominates(free, malloc))
     return false;
@@ -467,31 +445,39 @@ static bool freeCanReachLaunch(Operation *free, cir::CallOp malloc,
 
 // Whether the launched allocation is freed between its allocation and the
 // launch: the pointer would then be dangling and the fact unsound. A free after
-// the launch is the normal cleanup and does not invalidate the fact.
-static bool allocationFreed(cir::CallOp mallocCall, Value slot,
-                            Operation *launch, DominanceInfo &dom) {
-  auto hostFn = mallocCall->getParentOfType<cir::FuncOp>();
+// the launch is the normal cleanup and does not invalidate the fact. Any call
+// with `free` in its name counts, as well as cir.offload.free.
+static bool allocationFreed(SlotRoot root, Operation *launch,
+                            DominanceInfo &dom) {
+  auto hostFn = root.alloc->getParentOfType<cir::FuncOp>();
   if (!hostFn)
     return false;
 
+  auto freesRoot = [&](Value arg) {
+    arg = cir::stripPointerCasts(arg);
+    if (arg == root.alloc.getPtr())
+      return true;
+    auto load = arg.getDefiningOp<cir::LoadOp>();
+    return root.slot && load &&
+           cir::stripPointerCasts(load.getAddr()) == root.slot;
+  };
+
   bool freed = false;
-  hostFn.walk([&](cir::CallOp call) {
+  hostFn.walk([&](Operation *op) {
     if (freed)
       return;
-    std::optional<llvm::StringRef> callee = call.getCallee();
-    if (!callee || !callee->contains_insensitive("free"))
-      return;
-    // The launch itself can match by name (a kernel called `*free*`).
-    if (call.getOperation() == launch ||
-        !freeCanReachLaunch(call, mallocCall, launch, dom))
-      return;
-    for (Value arg : call.getArgOperands()) {
-      auto load = cir::stripPointerCasts(arg).getDefiningOp<cir::LoadOp>();
-      if (load && cir::stripPointerCasts(load.getAddr()) == slot) {
-        freed = true;
+    OperandRange args = op->getOperands();
+    if (auto call = mlir::dyn_cast<cir::CallOp>(op)) {
+      std::optional<llvm::StringRef> callee = call.getCallee();
+      if (!callee || !callee->contains_insensitive("free"))
         return;
-      }
+      args = call.getArgOperands();
+    } else if (!mlir::isa<cir::OffloadFreeOp>(op)) {
+      return;
     }
+    if (!freeCanReachLaunch(op, root.alloc, launch, dom))
+      return;
+    freed = llvm::any_of(args, freesRoot);
   });
   return freed;
 }
@@ -503,106 +489,76 @@ struct OffloadPointerFactsPass
 
 void OffloadPointerFactsPass::runOnOperation() {
   mlir::ModuleOp container = getOperation();
-  // The pass is anchored on a module, but only an offload container holds the
-  // host<->device correspondence it reasons about. Any other module is left
-  // alone, matching the other container passes.
-  if (!cir::isOffloadContainer(container))
+  // Launches are only visible as cir.offload.launch in a linked container.
+  if (!cir::isLinkedOffloadContainer(container))
     return;
 
-  // Allocation and stub matching assume the Itanium ABI. MSVC hosts are not
-  // handled yet.
-  mlir::ModuleOp host = cir::getOffloadContainerHostModule(container);
-  if (auto triple = host->getAttrOfType<mlir::StringAttr>(
+  // Allocation matching assumes the Itanium ABI. MSVC hosts are not handled
+  // yet.
+  if (auto triple = container->getAttrOfType<mlir::StringAttr>(
           cir::CIRDialect::getTripleAttrName());
       triple && llvm::Triple(triple.getValue()).isWindowsMSVCEnvironment()) {
     LDBG() << "skipped: MSVC host";
     return;
   }
 
-  cir::KernelBindingTable &table = getAnalysis<cir::KernelBindingTable>();
   DominanceInfo &dom = getAnalysis<DominanceInfo>();
   bool changed = false;
 
-  auto anchorOf = [](const cir::KernelBinding &binding) {
-    return binding.deviceKernels.empty() ? binding.hostStub
-                                         : binding.deviceKernels.front();
-  };
+  auto launchesByKernel = cir::collectLaunches(container);
+  LDBG() << "container has " << launchesByKernel.size()
+         << " launched kernel(s)";
 
-  LDBG() << "container has " << table.size() << " kernel binding(s)";
-
-  for (const auto &entry : table) {
-    llvm::StringRef kernelName = entry.first;
-    const cir::KernelBinding &binding = entry.second;
-
-    LDBG() << "kernel '" << kernelName << "': " << binding.launchSites.size()
-           << " launch site(s), " << binding.deviceKernels.size()
-           << " device kernel(s)";
-
-    // Closed-world gate: reuse the binding table's linkage/visibility predicate
-    // so this pass and the other container passes agree on which launches are
-    // observable. A kernel launched nowhere yields no launch-derived facts.
-    if (binding.launchSites.empty()) {
-      LDBG() << "  skipped: no launch site in this translation unit";
-      remarkSkipped(anchorOf(binding), kernelName,
-                    "no launch site in this translation unit",
-                    binding.launchSites.size());
-      ++numKernelsSkipped;
+  for (const auto &entry : launchesByKernel) {
+    llvm::ArrayRef<cir::OffloadLaunchOp> launches = entry.second;
+    llvm::SmallVector<cir::FuncOp> kernels =
+        cir::getLaunchedKernels(launches.front());
+    if (kernels.empty())
       continue;
-    }
-    if (binding.deviceKernels.empty()) {
-      LDBG() << "  skipped: no device kernel bound";
-      remarkSkipped(anchorOf(binding), kernelName, "no device kernel bound",
-                    binding.launchSites.size());
-      ++numKernelsSkipped;
-      continue;
-    }
-    if (!table.allLaunchSitesVisible(kernelName)) {
+    cir::FuncOp anchor = kernels.front();
+    llvm::StringRef kernelName = anchor.getSymName();
+
+    LDBG() << "kernel '" << kernelName << "': " << launches.size()
+           << " launch site(s), " << kernels.size() << " device kernel(s)";
+
+    if (!llvm::all_of(kernels, cir::isClosedKernel)) {
       LDBG() << "  skipped: launch sites not all visible";
-      remarkSkipped(anchorOf(binding), kernelName,
-                    "launch sites not all visible",
-                    binding.launchSites.size());
+      remarkSkipped(anchor, kernelName, "launch sites not all visible",
+                    launches.size());
       ++numKernelsSkipped;
       continue;
     }
 
     std::string reason;
-    bool kernelOk = true;
-    for (cir::FuncOp kernel : binding.deviceKernels)
-      if (!bodyAllowsNoalias(kernel)) {
-        kernelOk = false;
-        break;
-      }
+    bool kernelOk = llvm::all_of(kernels, bodyAllowsNoalias);
     if (!kernelOk) {
       LDBG() << "  skipped: kernel body has a drop-table violation";
-      remarkSkipped(anchorOf(binding), kernelName,
-                    "kernel body has a drop-table violation",
-                    binding.launchSites.size());
+      remarkSkipped(anchor, kernelName,
+                    "kernel body has a drop-table violation", launches.size());
       ++numKernelsSkipped;
       continue;
     }
 
-    cir::FuncOp stub = binding.hostStub;
-    unsigned numArgs = stub.getNumArguments();
+    llvm::ArrayRef<mlir::Type> params = anchor.getFunctionType().getInputs();
+    unsigned numArgs = params.size();
     llvm::SmallVector<bool> isPointer(numArgs, false);
     for (unsigned i = 0; i != numArgs; ++i)
-      isPointer[i] = mlir::isa<cir::PointerType>(stub.getArgument(i).getType());
+      isPointer[i] = mlir::isa<cir::PointerType>(params[i]);
 
     // Meet across every launch: all pointer arguments must be provable and
     // pairwise distinct at every site, or the kernel gets no annotations.
-    for (const cir::LaunchSite &site : binding.launchSites) {
+    for (cir::OffloadLaunchOp launch : launches) {
       llvm::SmallVector<SlotRoot> roots(numArgs);
       for (unsigned i = 0; i != numArgs && kernelOk; ++i) {
         if (!isPointer[i])
           continue;
         SlotRoot root;
-        cir::CallOp launchCall = site.stubCall;
-        if (!resolveValueToRoot(site.getArg(i), root, dom, 0)) {
+        if (!resolveValueToRoot(launch.getArgs()[i], root, dom, 0)) {
           kernelOk = false;
           reason = "no allocation root for pointer argument " + std::to_string(i);
           break;
         }
-        if (allocationFreed(root.malloc, root.slot, launchCall.getOperation(),
-                            dom)) {
+        if (allocationFreed(root, launch.getOperation(), dom)) {
           kernelOk = false;
           reason = "allocation freed before the launch for pointer argument " +
                    std::to_string(i);
@@ -619,7 +575,7 @@ void OffloadPointerFactsPass::runOnOperation() {
         for (unsigned j = i + 1; j != numArgs; ++j) {
           if (!isPointer[j])
             continue;
-          if (roots[i].malloc == roots[j].malloc) {
+          if (roots[i].alloc == roots[j].alloc) {
             kernelOk = false;
             reason = "repeated allocation root across pointer arguments";
             break;
@@ -629,14 +585,13 @@ void OffloadPointerFactsPass::runOnOperation() {
     }
     if (!kernelOk) {
       LDBG() << "  skipped: " << reason;
-      remarkSkipped(anchorOf(binding), kernelName, reason,
-                    binding.launchSites.size());
+      remarkSkipped(anchor, kernelName, reason, launches.size());
       ++numKernelsSkipped;
       continue;
     }
 
     // In-place attachment on the existing kernel parameters; no clones.
-    for (cir::FuncOp kernel : binding.deviceKernels) {
+    for (cir::FuncOp kernel : kernels) {
       unsigned stamped = 0;
       for (unsigned i = 0; i != numArgs && i < kernel.getNumArguments(); ++i) {
         if (!isPointer[i] ||
@@ -650,12 +605,29 @@ void OffloadPointerFactsPass::runOnOperation() {
       if (stamped) {
         LDBG() << "  '" << kernel.getSymName() << "': stamped " << stamped
                << " pointer parameter(s)";
-        remarkStamped(kernel, kernelName, stamped, binding.launchSites.size());
+        remarkStamped(kernel, kernelName, stamped, launches.size());
         ++numKernelsNoalias;
         numParamsNoalias += stamped;
       }
     }
   }
+
+  // Kernels no launch refers to.
+  llvm::SmallPtrSet<mlir::Operation *, 8> launched;
+  for (const auto &entry : launchesByKernel)
+    for (cir::FuncOp kernel : cir::getLaunchedKernels(entry.second.front()))
+      launched.insert(kernel);
+  for (mlir::ModuleOp device : cir::getOffloadContainerDeviceModules(container))
+    for (auto kernel : device.getOps<cir::FuncOp>()) {
+      cir::CallingConv cc = kernel.getCallingConv();
+      if ((cc != cir::CallingConv::PTXKernel &&
+           cc != cir::CallingConv::AMDGPUKernel) ||
+          launched.contains(kernel))
+        continue;
+      remarkSkipped(kernel, kernel.getSymName(),
+                    "no launch site in this translation unit", 0);
+      ++numKernelsSkipped;
+    }
 
   if (!changed)
     markAllAnalysesPreserved();

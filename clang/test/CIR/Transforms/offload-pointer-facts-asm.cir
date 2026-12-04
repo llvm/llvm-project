@@ -1,37 +1,37 @@
 // RUN: cir-opt %s -split-input-file \
-// RUN:   -pass-pipeline="builtin.module(cir-offload-pointer-facts)" | FileCheck %s
+// RUN:   -cir-offload-pointer-facts | FileCheck %s
 
 // Inline asm is opaque to the pass, so any asm in the kernel drops the facts.
 
 // The asm receives a kernel pointer and may capture it.
-// CHECK-LABEL: cir.func @k(
+// CHECK-LABEL: cir.func nested @k(
 // CHECK-NOT: llvm.noalias
 // CHECK-SAME: cc(ptx_kernel)
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
 !s32i = !cir.int<s, 32>
 !u64i = !cir.int<u, 64>
 !void = !cir.void
-module attributes {cir.offload.container} {
-  builtin.module @host attributes {cir.offload.kind = #cir.offload<host>} {
-    cir.func private @cudaMalloc(!cir.ptr<!cir.ptr<!void>>, !u64i) -> !s32i
-    cir.func internal private @stub(%arg0: !cir.ptr<!cir.float>, %arg1: !cir.ptr<!cir.float>) attributes {cu.kernel_name = #cir.cu.kernel_name<"k">} {
-      cir.return
-    }
-    cir.func @launch() {
-      %a = cir.alloca "a" align(8) : !cir.ptr<!cir.ptr<!cir.float>>
-      %b = cir.alloca "b" align(8) : !cir.ptr<!cir.ptr<!cir.float>>
-      %sz = cir.const #cir.int<16> : !u64i
-      %ca = cir.cast bitcast %a : !cir.ptr<!cir.ptr<!cir.float>> -> !cir.ptr<!cir.ptr<!void>>
-      %ea = cir.call @cudaMalloc(%ca, %sz) : (!cir.ptr<!cir.ptr<!void>>, !u64i) -> !s32i
-      %cb = cir.cast bitcast %b : !cir.ptr<!cir.ptr<!cir.float>> -> !cir.ptr<!cir.ptr<!void>>
-      %eb = cir.call @cudaMalloc(%cb, %sz) : (!cir.ptr<!cir.ptr<!void>>, !u64i) -> !s32i
-      %pa = cir.load %a : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
-      %pb = cir.load %b : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
-      cir.call @stub(%pa, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!cir.ptr<!cir.float>, !cir.ptr<!cir.float>) -> ()
-      cir.return
-    }
+module attributes {cir.offload.container, cir.offload.linked} {
+  cir.func @launch() {
+    %a = cir.alloca "a" align(8) : !cir.ptr<!cir.ptr<!cir.float>>
+    %b = cir.alloca "b" align(8) : !cir.ptr<!cir.ptr<!cir.float>>
+    %sz = cir.const #cir.int<16> : !u64i
+    %ca = cir.cast bitcast %a : !cir.ptr<!cir.ptr<!cir.float>> -> !cir.ptr<!cir.ptr<!void>>
+    %ea_ptr, %ea = cir.offload.alloc %sz : !u64i -> (!cir.ptr<!void>, !s32i)
+    cir.store %ea_ptr, %ca : !cir.ptr<!void>, !cir.ptr<!cir.ptr<!void>>
+    %cb = cir.cast bitcast %b : !cir.ptr<!cir.ptr<!cir.float>> -> !cir.ptr<!cir.ptr<!void>>
+    %eb_ptr, %eb = cir.offload.alloc %sz : !u64i -> (!cir.ptr<!void>, !s32i)
+    cir.store %eb_ptr, %cb : !cir.ptr<!void>, !cir.ptr<!cir.ptr<!void>>
+    %pa = cir.load %a : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
+    %pb = cir.load %b : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
+    %dim0 = cir.const #cir.zero : !rec_dim3_t
+    %shm0 = cir.const #cir.int<0> : !cir.int<u, 64>
+    %str0 = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+    cir.offload.launch [@cir.device.0::@k] grid(%dim0 : !rec_dim3_t) block(%dim0 : !rec_dim3_t) shared_mem(%shm0 : !cir.int<u, 64>) stream(%str0 : !cir.ptr<!cir.void>) args(%pa, %pb : !cir.ptr<!cir.float>, !cir.ptr<!cir.float>)
+    cir.return
   }
-  builtin.module @device_0 attributes {cir.offload.kind = #cir.offload<device>} {
-    cir.func @k(%arg0: !cir.ptr<!cir.float>, %arg1: !cir.ptr<!cir.float>) cc(ptx_kernel) {
+  module @cir.device.0 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.func nested @k(%arg0: !cir.ptr<!cir.float>, %arg1: !cir.ptr<!cir.float>) cc(ptx_kernel) {
       cir.asm(x86_att,
         out = [],
         in = [%arg0 : !cir.ptr<!cir.float>],
@@ -46,34 +46,34 @@ module attributes {cir.offload.container} {
 
 // The asm takes no operands but may write any memory, e.g. through a
 // device global holding a kernel buffer.
-// CHECK-LABEL: cir.func @k(
+// CHECK-LABEL: cir.func nested @k(
 // CHECK-NOT: llvm.noalias
 // CHECK-SAME: cc(ptx_kernel)
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
 !s32i = !cir.int<s, 32>
 !u64i = !cir.int<u, 64>
 !void = !cir.void
-module attributes {cir.offload.container} {
-  builtin.module @host attributes {cir.offload.kind = #cir.offload<host>} {
-    cir.func private @cudaMalloc(!cir.ptr<!cir.ptr<!void>>, !u64i) -> !s32i
-    cir.func internal private @stub(%arg0: !cir.ptr<!cir.float>, %arg1: !cir.ptr<!cir.float>) attributes {cu.kernel_name = #cir.cu.kernel_name<"k">} {
-      cir.return
-    }
-    cir.func @launch() {
-      %a = cir.alloca "a" align(8) : !cir.ptr<!cir.ptr<!cir.float>>
-      %b = cir.alloca "b" align(8) : !cir.ptr<!cir.ptr<!cir.float>>
-      %sz = cir.const #cir.int<16> : !u64i
-      %ca = cir.cast bitcast %a : !cir.ptr<!cir.ptr<!cir.float>> -> !cir.ptr<!cir.ptr<!void>>
-      %ea = cir.call @cudaMalloc(%ca, %sz) : (!cir.ptr<!cir.ptr<!void>>, !u64i) -> !s32i
-      %cb = cir.cast bitcast %b : !cir.ptr<!cir.ptr<!cir.float>> -> !cir.ptr<!cir.ptr<!void>>
-      %eb = cir.call @cudaMalloc(%cb, %sz) : (!cir.ptr<!cir.ptr<!void>>, !u64i) -> !s32i
-      %pa = cir.load %a : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
-      %pb = cir.load %b : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
-      cir.call @stub(%pa, %pb) {cu.kernel_name = #cir.cu.kernel_name<"k">} : (!cir.ptr<!cir.float>, !cir.ptr<!cir.float>) -> ()
-      cir.return
-    }
+module attributes {cir.offload.container, cir.offload.linked} {
+  cir.func @launch() {
+    %a = cir.alloca "a" align(8) : !cir.ptr<!cir.ptr<!cir.float>>
+    %b = cir.alloca "b" align(8) : !cir.ptr<!cir.ptr<!cir.float>>
+    %sz = cir.const #cir.int<16> : !u64i
+    %ca = cir.cast bitcast %a : !cir.ptr<!cir.ptr<!cir.float>> -> !cir.ptr<!cir.ptr<!void>>
+    %ea_ptr, %ea = cir.offload.alloc %sz : !u64i -> (!cir.ptr<!void>, !s32i)
+    cir.store %ea_ptr, %ca : !cir.ptr<!void>, !cir.ptr<!cir.ptr<!void>>
+    %cb = cir.cast bitcast %b : !cir.ptr<!cir.ptr<!cir.float>> -> !cir.ptr<!cir.ptr<!void>>
+    %eb_ptr, %eb = cir.offload.alloc %sz : !u64i -> (!cir.ptr<!void>, !s32i)
+    cir.store %eb_ptr, %cb : !cir.ptr<!void>, !cir.ptr<!cir.ptr<!void>>
+    %pa = cir.load %a : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
+    %pb = cir.load %b : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
+    %dim1 = cir.const #cir.zero : !rec_dim3_t
+    %shm1 = cir.const #cir.int<0> : !cir.int<u, 64>
+    %str1 = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+    cir.offload.launch [@cir.device.0::@k] grid(%dim1 : !rec_dim3_t) block(%dim1 : !rec_dim3_t) shared_mem(%shm1 : !cir.int<u, 64>) stream(%str1 : !cir.ptr<!cir.void>) args(%pa, %pb : !cir.ptr<!cir.float>, !cir.ptr<!cir.float>)
+    cir.return
   }
-  builtin.module @device_0 attributes {cir.offload.kind = #cir.offload<device>} {
-    cir.func @k(%arg0: !cir.ptr<!cir.float>, %arg1: !cir.ptr<!cir.float>) cc(ptx_kernel) {
+  module @cir.device.0 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.func nested @k(%arg0: !cir.ptr<!cir.float>, %arg1: !cir.ptr<!cir.float>) cc(ptx_kernel) {
       %one = cir.const #cir.fp<1.0> : !cir.float
       cir.store %one, %arg0 : !cir.float, !cir.ptr<!cir.float>
       cir.asm(x86_att,
