@@ -2836,8 +2836,9 @@ static void CollectArgsForIntegratedAssembler(Compilation &C,
                 .Case("-Aleon", {"-v8plus", "-v9", "+v8", "+leon",
                                  "+hasleoncasa", "+leonpwrpsr"})
                 // As in GNU as, these have all of the V8 instructions.
-                .Cases({"-Asparclite", "-Asparclet", "-Asparc86x"},
-                       {"-v8plus", "-v9", "+v8"})
+                .Cases({"-Asparclite", "-Asparc86x"},
+                       {"-v8plus", "-v9", "+v8", "+sparclite"})
+                .Case("-Asparclet", {"-v8plus", "-v9", "+v8", "+sparclet"})
                 .Case("-Av8plus", {"+v8plus", "+v9"})
                 .Case("-Av8plusa", {"+v8plus", "+v9", "+vis"})
                 .Case("-Av8plusb", {"+v8plus", "+v9", "+vis", "+vis2"})
