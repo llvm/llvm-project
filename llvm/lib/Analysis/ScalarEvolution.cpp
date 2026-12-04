@@ -10897,6 +10897,9 @@ static bool MatchBinarySub(const SCEV *S, SCEVUse &LHS, SCEVUse &RHS) {
   return false;
 }
 
+/// The largest min/max whose compare with one of its operands is simplified.
+static constexpr unsigned MaxMinMaxCmpOperands = 8;
+
 bool ScalarEvolution::SimplifyICmpOperands(CmpPredicate &Pred, SCEVUse &LHS,
                                            SCEVUse &RHS, unsigned Depth) {
   bool Changed = false;
@@ -10951,7 +10954,13 @@ bool ScalarEvolution::SimplifyICmpOperands(CmpPredicate &Pred, SCEVUse &LHS,
   for (bool Swapped : {false, true}) {
     auto *UMin = dyn_cast<SCEVUMinExpr>(Swapped ? RHS : LHS);
     const SCEV *E = Swapped ? LHS : RHS;
-    if (!UMin || !is_contained(UMin->operands(), E))
+    // Compare the operands without use flags, also on their operands.
+    const SCEV *CanonicalE = E->getCanonical();
+    auto IsE = [CanonicalE](SCEVUse Op) {
+      return Op.getCanonical() == CanonicalE;
+    };
+    if (!UMin || UMin->getNumOperands() > MaxMinMaxCmpOperands ||
+        none_of(UMin->operands(), IsE))
       continue;
     CmpPredicate P = Swapped ? ICmpInst::getSwappedCmpPredicate(Pred) : Pred;
     switch (P) {
@@ -10972,7 +10981,7 @@ bool ScalarEvolution::SimplifyICmpOperands(CmpPredicate &Pred, SCEVUse &LHS,
     }
     SmallVector<SCEVUse, 4> Others;
     copy_if(UMin->operands(), std::back_inserter(Others),
-            [E](SCEVUse Op) { return Op != E; });
+            [&](SCEVUse Op) { return !IsE(Op); });
     LHS = getUMinExpr(Others);
     RHS = E;
     Pred = P;

@@ -342,10 +342,9 @@ exit:
 define void @exit_cmp_umin_nine_operands_n_ule(i64 %n, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6) {
 ; CHECK-LABEL: 'exit_cmp_umin_nine_operands_n_ule'
 ; CHECK-NEXT:  Determining loop execution counts for: @exit_cmp_umin_nine_operands_n_ule
-; CHECK-NEXT:  Loop %loop: backedge-taken count is i1 false
-; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i1 false
-; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is i1 false
-; CHECK-NEXT:  Loop %loop: Trip multiple is 1
+; CHECK-NEXT:  Loop %loop: Unpredictable backedge-taken count.
+; CHECK-NEXT:  Loop %loop: Unpredictable constant max backedge-taken count.
+; CHECK-NEXT:  Loop %loop: Unpredictable symbolic max backedge-taken count.
 ;
 entry:
   br label %loop
