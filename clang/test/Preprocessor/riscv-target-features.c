@@ -867,13 +867,13 @@
 // RUN:   -o - | FileCheck --check-prefix=CHECK-ZHINXMIN-EXT %s
 // CHECK-ZHINXMIN-EXT: __riscv_zhinxmin 1000000{{$}}
 
-// RUN: %clang --target=riscv32 -menable-experimental-extensions \
-// RUN:   -march=rv32i_zibi0p1 -E -dM %s \
+// RUN: %clang --target=riscv32-unknown-linux-gnu \
+// RUN:   -march=rv32izibi1p0 -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-ZIBI-EXT %s
-// RUN: %clang --target=riscv64 -menable-experimental-extensions \
-// RUN:   -march=rv64i_zibi0p1 -E -dM %s \
+// RUN: %clang --target=riscv64-unknown-linux-gnu \
+// RUN:   -march=rv64izibi1p0 -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-ZIBI-EXT %s
-// CHECK-ZIBI-EXT: __riscv_zibi
+// CHECK-ZIBI-EXT: __riscv_zibi 1000000{{$}}
 
 // RUN: %clang --target=riscv32-unknown-linux-gnu \
 // RUN:   -march=rv32izic64b -E -dM %s \
