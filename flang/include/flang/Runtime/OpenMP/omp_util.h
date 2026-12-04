@@ -19,10 +19,12 @@ namespace Fortran::runtime::omp {
 /// so that deallocation can target the correct device even if
 /// omp_set_default_device() was called in between.
 ///
-/// Implemented as a dynamically-grown flat array with linear search and
-/// a global lock, to avoid pulling in C++ runtime dependencies (e.g.
-/// std::unordered_map).  This is adequate for the expected allocation
-/// counts in typical Fortran programs.
+/// Implemented as a flat array that grows and shrinks with the number of
+/// live entries, with linear search and a global lock, to avoid pulling in
+/// C++ runtime dependencies (e.g. std::unordered_map).  This is considered
+/// adequate for the expected allocation counts in typical Fortran programs.
+/// TODO: if turns out to be the bottleneck, replace with a more scalable
+///       data structure.
 class PointerDeviceMap {
 public:
   /// Record that \p pointer was allocated on \p device.
@@ -42,6 +44,7 @@ private:
   };
 
   void grow();
+  void shrinkIfSparse();
 
   Entry *entries_{nullptr};
   std::size_t count_{0};

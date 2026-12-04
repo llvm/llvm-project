@@ -37,6 +37,22 @@ void PointerDeviceMap::grow() {
   capacity_ = newCapacity;
 }
 
+/// Halve the capacity of the entries array once it is at most a quarter full,
+/// but never below initialCapacity.  Shrinking at a quarter (rather than at
+/// half) avoids repeated grow/shrink cycles around a capacity boundary.  If
+/// realloc fails, the larger array is kept.  Must be called under the lock.
+void PointerDeviceMap::shrinkIfSparse() {
+  if (capacity_ <= initialCapacity || count_ > capacity_ / 4) {
+    return;
+  }
+  std::size_t newCapacity = capacity_ / 2;
+  if (Entry *newEntries = static_cast<Entry *>(
+          std::realloc(entries_, newCapacity * sizeof(Entry)))) {
+    entries_ = newEntries;
+    capacity_ = newCapacity;
+  }
+}
+
 /// Record that \p pointer was allocated on \p device.  Thread-safe.
 void PointerDeviceMap::insert(void *pointer, int device) {
   CriticalSection guard(pointerDeviceMapLock);
@@ -55,6 +71,7 @@ int PointerDeviceMap::removeAndGet(void *pointer) {
       int device = entries_[i].device;
       // Swap with last entry and shrink.
       entries_[i] = entries_[--count_];
+      shrinkIfSparse();
       return device;
     }
   }
