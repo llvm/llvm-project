@@ -84,6 +84,7 @@ enum class SPIRVInterfaceDecoration : uint32_t {
 // SPIR-V BuiltIn enumerants used as the operand of a BuiltIn decoration. The
 // values match the SPIR-V specification.
 enum class SPIRVBuiltIn : uint32_t {
+  CullDistance = 4,
   Layer = 9,
   ViewportIndex = 10,
   SampleMask = 20,

@@ -1095,6 +1095,7 @@ void RequirementHandler::initAvailableCapabilitiesForVulkan(
   addAvailableCaps({Capability::Int64,
                     Capability::Geometry,
                     Capability::MultiViewport,
+                    Capability::CullDistance,
                     Capability::Float16,
                     Capability::Float64,
                     Capability::GroupNonUniform,
