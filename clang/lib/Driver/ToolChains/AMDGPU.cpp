@@ -559,13 +559,20 @@ void RocmInstallationDetector::AddHIPIncludeArgs(const ArgList &DriverArgs,
     CC1Args.push_back(DriverArgs.MakeArgString(P));
   }
 
-  // Newer ROCm installs rocThrust and rocPRIM under include/hipccl. It is
-  // searched before include so the newer headers win if both are installed.
-  SmallString<128> HipcclInc(getIncludePath());
-  llvm::sys::path::append(HipcclInc, "hipccl");
+  const auto AddAfter = [&](const Twine &Path) {
+    CC1Args.append({"-idirafter", DriverArgs.MakeArgString(Path)});
+  };
+  SmallString<128> HipcclInc;
+  if (HasHipStdPar) {
+    HipcclInc = getIncludePath();
+    llvm::sys::path::append(HipcclInc, "hipccl");
+    if (HasRocThrustLibrary)
+      AddAfter(HIPRocThrustPathArg);
+    if (HasRocPrimLibrary)
+      AddAfter(HIPRocPrimPathArg);
+  }
 
-  const size_t SDKIncludeStart = CC1Args.size();
-  const auto HandleHipStdPar = [=, &DriverArgs, &CC1Args]() {
+  const auto HandleHipStdPar = [&]() {
     StringRef Inc = getIncludePath();
     auto &FS = D.getVFS();
     auto ExistsInSDK = [&](StringRef Sub) {
@@ -602,26 +609,10 @@ void RocmInstallationDetector::AddHIPIncludeArgs(const ArgList &DriverArgs,
       D.Diag(diag::err_drv_no_hipstdpar_prim_lib);
       return;
     }
-    const char *ThrustPath;
-    if (HasRocThrustLibrary)
-      ThrustPath = DriverArgs.MakeArgString(HIPRocThrustPathArg);
-    else
-      ThrustPath = DriverArgs.MakeArgString(Inc + "/thrust");
-
-    const char *PrimPath;
-    if (HasRocPrimLibrary)
-      PrimPath = DriverArgs.MakeArgString(HIPRocPrimPathArg);
-    else
-      PrimPath = DriverArgs.MakeArgString(getIncludePath() + "/rocprim");
-
-    // Explicit component paths must be searched before SDK defaults.
-    ArgStringList OverrideArgs;
-    (HasRocThrustLibrary ? OverrideArgs : CC1Args)
-        .append({"-idirafter", ThrustPath});
-    (HasRocPrimLibrary ? OverrideArgs : CC1Args)
-        .append({"-idirafter", PrimPath});
-    CC1Args.insert(CC1Args.begin() + SDKIncludeStart, OverrideArgs.begin(),
-                   OverrideArgs.end());
+    if (!HasRocThrustLibrary)
+      AddAfter(Inc + "/thrust");
+    if (!HasRocPrimLibrary)
+      AddAfter(Inc + "/rocprim");
     for (const char *Path : ForwarderPaths)
       CC1Args.append({"-idirafter", Path});
     CC1Args.append({"-include", "hipstdpar_lib.hpp"});
@@ -640,16 +631,14 @@ void RocmInstallationDetector::AddHIPIncludeArgs(const ArgList &DriverArgs,
     return;
   }
 
+  // Prefer the newer HIPStdPar headers when both SDK layouts are installed.
   if (HasHipStdPar)
-    CC1Args.append({"-idirafter", DriverArgs.MakeArgString(HipcclInc)});
-  CC1Args.push_back("-idirafter");
-  CC1Args.push_back(DriverArgs.MakeArgString(getIncludePath()));
+    AddAfter(HipcclInc);
+  AddAfter(getIncludePath());
   SmallString<128> LibHipCxxPath(getIncludePath());
   llvm::sys::path::append(LibHipCxxPath, "libhipcxx");
-  if (D.getVFS().exists(LibHipCxxPath)) {
-    CC1Args.push_back("-idirafter");
-    CC1Args.push_back(DriverArgs.MakeArgString(LibHipCxxPath));
-  }
+  if (D.getVFS().exists(LibHipCxxPath))
+    AddAfter(LibHipCxxPath);
   if (UsesRuntimeWrapper)
     CC1Args.append({"-include", "__clang_hip_runtime_wrapper.h"});
   if (HasHipStdPar)

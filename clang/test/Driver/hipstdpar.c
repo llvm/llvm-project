@@ -77,3 +77,12 @@
 // HIPSTDPAR-HIPCCL-SAME: "-idirafter" "[[INC]]{{/|\\\\}}hipccl/thrust/system/hip/hipstdpar"
 // HIPSTDPAR-HIPCCL-SAME: "-idirafter" "[[INC]]/thrust/system/hip/hipstdpar"
 // HIPSTDPAR-HIPCCL-SAME: "-include" "hipstdpar_lib.hpp"
+
+// A Thrust override can coexist with rocPRIM in hipccl and a legacy forwarder.
+// RUN: rm -rf %t.sdk
+// RUN: mkdir -p %t.sdk/include/hipccl/thrust %t.sdk/include/hipccl/rocprim %t.sdk/include/thrust/system/hip/hipstdpar
+// RUN: echo legacy_forwarder_selected > %t.sdk/include/thrust/system/hip/hipstdpar/hipstdpar_lib.hpp
+// RUN: %clang --target=x86_64-unknown-linux-gnu --hipstdpar --offload-host-only \
+// RUN:   --rocm-path=%t.sdk --hipstdpar-thrust-path=%S/Inputs/hipstdpar/thrust \
+// RUN:   -E %s | FileCheck %s --check-prefix=LEGACY-FORWARDER
+// LEGACY-FORWARDER: {{^}}legacy_forwarder_selected{{$}}
