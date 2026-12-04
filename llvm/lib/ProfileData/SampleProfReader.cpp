@@ -665,16 +665,25 @@ SampleProfileReaderBinary::readSampleContextFromTable() {
       return EC;
     Context = SampleContext(*FName);
   }
-  // Since MD5SampleContextStart may point to the profile's file data, need to
-  // make sure it is reading the same value on big endian CPU.
-  uint64_t Hash = support::endian::read64le(MD5SampleContextStart + Idx);
-  // Lazy computing of hash value, write back to the table to cache it. Only
-  // compute the context's hash value if it is being referenced for the first
-  // time.
-  if (Hash == 0) {
-    assert(MD5SampleContextStart == MD5SampleContextTable.data());
-    Hash = Context.getHashCode();
-    support::endian::write64le(&MD5SampleContextTable[Idx], Hash);
+  uint64_t Hash;
+  if (SharedMD5SampleContextStart) {
+    Hash = SharedMD5SampleContextStart[Idx].load(std::memory_order_relaxed);
+    if (Hash == 0) {
+      Hash = Context.getHashCode();
+      SharedMD5SampleContextStart[Idx].store(Hash, std::memory_order_relaxed);
+    }
+  } else {
+    // Since MD5SampleContextStart may point to the profile's file data, need to
+    // make sure it is reading the same value on big endian CPU.
+    Hash = support::endian::read64le(MD5SampleContextStart + Idx);
+    // Lazy computing of hash value, write back to the table to cache it. Only
+    // compute the context's hash value if it is being referenced for the first
+    // time.
+    if (Hash == 0) {
+      assert(MD5SampleContextStart == MD5SampleContextTable.data());
+      Hash = Context.getHashCode();
+      support::endian::write64le(&MD5SampleContextTable[Idx], Hash);
+    }
   }
   return std::make_pair(Context, Hash);
 }
@@ -1283,6 +1292,8 @@ std::error_code SampleProfileReaderExtBinaryBase::readFuncProfiles(
     }
   } else if (useMD5()) {
     assert(!useFuncOffsetList());
+    if (!FuncOffsetTable)
+      return sampleprof_error::success;
     for (auto Name : FuncsToUse) {
       auto GUID = MD5Hash(Name);
       if (auto Offset = FuncOffsetTable->lookup(GUID)) {
@@ -1316,6 +1327,8 @@ std::error_code SampleProfileReaderExtBinaryBase::readFuncProfiles(
     }
   } else {
     assert(!useFuncOffsetList());
+    if (!FuncOffsetTable)
+      return sampleprof_error::success;
     for (auto Name : FuncsToUse) {
       if (auto Offset = FuncOffsetTable->lookup(MD5Hash(Name))) {
         const uint8_t *FuncProfileAddr = Start + *Offset;
@@ -1426,11 +1439,106 @@ std::error_code SampleProfileReaderExtBinaryBase::decompressSection(
   return sampleprof_error::success;
 }
 
+std::error_code SampleProfileReaderExtBinaryBase::readOneSharedSection(
+    const SharedSampleProfile::SharedSection &Sec,
+    const SecHdrTableEntry &Entry) {
+  Data = Sec.Start;
+  End = Sec.Start + Sec.Size;
+  switch (Entry.Type) {
+  case SecProfSummary:
+    if (Sec.Summary)
+      Summary = std::make_unique<ProfileSummary>(*Sec.Summary);
+    ProfileIsCS = Sec.ProfileIsCS;
+    ProfileIsPreInlined = Sec.ProfileIsPreInlined;
+    ProfileIsFS = Sec.ProfileIsFS;
+    ReadVTableProf = Sec.ReadVTableProf;
+    FunctionSamples::ProfileIsCS = ProfileIsCS;
+    FunctionSamples::ProfileIsPreInlined = ProfileIsPreInlined;
+    FunctionSamples::ProfileIsFS = ProfileIsFS;
+    Data = End;
+    break;
+  case SecNameTable:
+    NameTable = Sec.NameTable;
+    SharedMD5SampleContextStart =
+        Sec.SharedMD5Table ? Sec.SharedMD5Table->data() : nullptr;
+    MD5SampleContextStart = Sec.MD5SampleContextStart;
+    ProfileIsMD5 = ProfileIsMD5 || Sec.SectionUseMD5;
+    FunctionSamples::HasUniqSuffix = Sec.SectionHasUniqSuffix;
+    Data = End;
+    break;
+  case SecCSNameTable:
+    Data = End;
+    break;
+  case SecLBRProfile:
+  case SecCompositeProfile:
+    ProfileSecRange = {Data, End, Entry.Type == SecCompositeProfile};
+    if (std::error_code EC = readFuncProfiles())
+      return EC;
+    break;
+  case SecFuncOffsetTable:
+  case SecCompositeFuncOffsetTable:
+    if (!M) {
+      Data = End;
+    } else {
+      bool Share =
+          Sec.FuncOffsetTable
+              ? (Sec.FuncOffsetTable->isEytzinger() || !useFuncOffsetList())
+              : (Sec.FuncOffsetList && useFuncOffsetList());
+      if (Share) {
+        FuncOffsetTable = Sec.FuncOffsetTable;
+        FuncOffsetList = Sec.FuncOffsetList;
+        Data = End;
+      } else {
+        FuncOffsetList.reset();
+        bool IsNested = !hasSecFlag(Entry, SecCommonFlags::SecFlagFlat);
+        if (std::error_code EC =
+                readFuncOffsetTable(/*IsEytzinger=*/false, IsNested))
+          return EC;
+      }
+    }
+    break;
+  case SecFuncMetadata: {
+    ProfileIsProbeBased =
+        hasSecFlag(Entry, SecFuncMetadataFlags::SecFlagIsProbeBased);
+    FunctionSamples::ProfileIsProbeBased = ProfileIsProbeBased;
+    ProfileHasAttribute =
+        hasSecFlag(Entry, SecFuncMetadataFlags::SecFlagHasAttribute);
+    FuncMetadataIndex = Sec.FuncMetadataIndex;
+    DenseSet<FunctionSamples *> ProfilesToReadMetadata;
+    for (auto &KV : Profiles)
+      ProfilesToReadMetadata.insert(&KV.second);
+    if (std::error_code EC = readFuncMetadata(ProfilesToReadMetadata))
+      return EC;
+    Data = End;
+    break;
+  }
+  case SecProfileSymbolList:
+    SharedProfSymList = Sec.ProfSymList
+                            ? std::shared_ptr<const ProfileSymbolList>(
+                                  SharedProfile, Sec.ProfSymList.get())
+                            : nullptr;
+    Data = End;
+    break;
+  default:
+    if (std::error_code EC = readCustomSection(Entry))
+      return EC;
+    break;
+  }
+  if (Data != End)
+    return sampleprof_error::malformed;
+  return sampleprof_error::success;
+}
+
 std::error_code SampleProfileReaderExtBinaryBase::readImpl() {
+  ProfileIsProbeBased = FunctionSamples::ProfileIsProbeBased = false;
+  SharedProfSymList.reset();
+
   const uint8_t *BufStart =
       reinterpret_cast<const uint8_t *>(Buffer->getBufferStart());
+  uint64_t BufSize = Buffer->getBufferSize();
 
-  for (auto &Entry : SecHdrTable) {
+  for (size_t I = 0, E = SecHdrTable.size(); I < E; ++I) {
+    const auto &Entry = SecHdrTable[I];
     // Skip empty section.
     if (!Entry.Size)
       continue;
@@ -1438,6 +1546,16 @@ std::error_code SampleProfileReaderExtBinaryBase::readImpl() {
     // Skip sections without inlined functions when SkipFlatProf is true.
     if (SkipFlatProf && hasSecFlag(Entry, SecCommonFlags::SecFlagFlat))
       continue;
+
+    if (SharedProfile) {
+      if (std::error_code EC =
+              readOneSharedSection(SharedProfile->Sections[I], Entry))
+        return EC;
+      continue;
+    }
+
+    if (Entry.Offset > BufSize || Entry.Size > BufSize - Entry.Offset)
+      return sampleprof_error::truncated;
 
     const uint8_t *SecStart = BufStart + Entry.Offset;
     uint64_t SecSize = Entry.Size;
@@ -1513,8 +1631,11 @@ std::error_code SampleProfileReaderBinary::readNameTable() {
       return EC;
     if (UseMD5) {
       FunctionId FID(*Name);
-      if (!ProfileIsCS)
-        MD5SampleContextTable.emplace_back(FID.getHashCode());
+      if (!ProfileIsCS) {
+        uint64_t Hash = 0;
+        support::endian::write64le(&Hash, FID.getHashCode());
+        MD5SampleContextTable.emplace_back(Hash);
+      }
       TableVec.emplace_back(FID);
     } else
       TableVec.push_back(FunctionId(*Name));
@@ -1835,6 +1956,12 @@ std::error_code SampleProfileReaderExtBinaryBase::readSecHdrTable() {
 }
 
 std::error_code SampleProfileReaderExtBinaryBase::readHeader() {
+  if (SharedProfile) {
+    FormatVersion = SharedProfile->FormatVersion;
+    SecHdrTable = SharedProfile->SecHdrTable;
+    return sampleprof_error::success;
+  }
+
   const uint8_t *BufStart =
       reinterpret_cast<const uint8_t *>(Buffer->getBufferStart());
   Data = BufStart;
@@ -2442,8 +2569,9 @@ ErrorOr<std::unique_ptr<SampleProfileReader>> SampleProfileReader::finishCreate(
     Reader->Remapper = std::move(ReaderOrErr.get());
   }
 
-  if (std::error_code EC = Reader->readHeader())
+  if (std::error_code EC = Reader->readHeader()) {
     return EC;
+  }
 
   Reader->setDiscriminatorMaskedBitFrom(P);
 
@@ -2477,6 +2605,199 @@ SampleProfileReader::create(std::unique_ptr<MemoryBuffer> &B, LLVMContext &C,
   else
     return sampleprof_error::unrecognized_format;
 
+  return finishCreate(std::move(Reader), C, FS, P, RemapFilename);
+}
+
+static std::shared_ptr<std::vector<std::atomic<uint64_t>>>
+buildSharedMD5Table(const std::vector<uint64_t> &Table) {
+  size_t N = Table.size();
+  auto Shared = std::make_shared<std::vector<std::atomic<uint64_t>>>(N);
+  for (size_t K = 0; K < N; ++K)
+    (*Shared)[K].store(support::endian::read64le(&Table[K]),
+                       std::memory_order_relaxed);
+  return Shared;
+}
+
+std::error_code SharedSampleProfile::populateExtBinary() {
+  LLVMContext C;
+  SampleProfileReaderExtBinary Helper(
+      MemoryBuffer::getMemBuffer(Buffer->getMemBufferRef(),
+                                 /*RequiresNullTerminator=*/false),
+      C);
+  if (std::error_code EC = Helper.readHeader())
+    return EC;
+
+  FormatVersion = Helper.FormatVersion;
+  SecHdrTable = Helper.SecHdrTable;
+  Sections.resize(SecHdrTable.size());
+
+  const uint8_t *BufStart =
+      reinterpret_cast<const uint8_t *>(Buffer->getBufferStart());
+  uint64_t BufSize = Buffer->getBufferSize();
+
+  for (size_t I = 0; I < SecHdrTable.size(); ++I) {
+    const SecHdrTableEntry &Entry = SecHdrTable[I];
+    if (!Entry.Size)
+      continue;
+
+    if (Entry.Offset > BufSize || Entry.Size > BufSize - Entry.Offset)
+      return sampleprof_error::truncated;
+
+    const uint8_t *SecStart = BufStart + Entry.Offset;
+    uint64_t SecSize = Entry.Size;
+    if (hasSecFlag(Entry, SecCommonFlags::SecFlagCompress)) {
+      const uint8_t *DecompressBuf = nullptr;
+      uint64_t DecompressBufSize = 0;
+      if (std::error_code EC =
+              Helper.decompressSection(SecStart, SecSize, DecompressBuf,
+                                       DecompressBufSize, DecompressAllocator))
+        return EC;
+      SecStart = DecompressBuf;
+      SecSize = DecompressBufSize;
+    }
+
+    SharedSection &Sec = Sections[I];
+    Sec.Start = SecStart;
+    Sec.Size = SecSize;
+    Helper.Data = SecStart;
+    Helper.End = SecStart + SecSize;
+
+    switch (Entry.Type) {
+    case SecProfSummary:
+      if (std::error_code EC = Helper.readSummary())
+        return EC;
+      if (hasSecFlag(Entry, SecProfSummaryFlags::SecFlagPartial))
+        Helper.Summary->setPartialProfile(true);
+      if (hasSecFlag(Entry, SecProfSummaryFlags::SecFlagFullContext))
+        return sampleprof_error::unrecognized_format;
+      if (hasSecFlag(Entry, SecProfSummaryFlags::SecFlagIsPreInlined))
+        Helper.ProfileIsPreInlined = Sec.ProfileIsPreInlined = true;
+      if (hasSecFlag(Entry, SecProfSummaryFlags::SecFlagFSDiscriminator))
+        Helper.ProfileIsFS = Sec.ProfileIsFS = true;
+      if (hasSecFlag(Entry, SecProfSummaryFlags::SecFlagHasVTableTypeProf))
+        Helper.ReadVTableProf = Sec.ReadVTableProf = true;
+      Sec.Summary = std::move(Helper.Summary);
+      break;
+    case SecNameTable: {
+      bool FixedLengthMD5 =
+          hasSecFlag(Entry, SecNameTableFlags::SecFlagFixedLengthMD5);
+      bool UseMD5 = hasSecFlag(Entry, SecNameTableFlags::SecFlagMD5Name);
+      bool UniqSuffix = hasSecFlag(Entry, SecNameTableFlags::SecFlagUniqSuffix);
+      bool IsEytzinger = hasSecFlag(Entry, SecNameTableFlags::SecFlagEytzinger);
+
+      Helper.ProfileIsMD5 = Helper.ProfileIsMD5 || UseMD5;
+      Sec.SectionUseMD5 = UseMD5;
+      Sec.SectionHasUniqSuffix = UniqSuffix;
+
+      Helper.MD5SampleContextTable.clear();
+      Helper.MD5SampleContextStart = nullptr;
+      Helper.SharedMD5SampleContextStart = nullptr;
+      if (std::error_code EC =
+              Helper.readNameTableSec(UseMD5, FixedLengthMD5, IsEytzinger))
+        return EC;
+      Sec.NameTable = Helper.NameTable;
+      if (!Helper.MD5SampleContextTable.empty() &&
+          Helper.MD5SampleContextStart == Helper.MD5SampleContextTable.data()) {
+        Sec.SharedMD5Table = buildSharedMD5Table(Helper.MD5SampleContextTable);
+        Helper.SharedMD5SampleContextStart = Sec.SharedMD5Table->data();
+        Sec.MD5SampleContextStart = nullptr;
+      } else {
+        Sec.MD5SampleContextStart = Helper.MD5SampleContextStart;
+      }
+      break;
+    }
+    case SecCSNameTable:
+      if (std::error_code EC = Helper.readCSNameTableSec())
+        return EC;
+      break;
+    case SecLBRProfile:
+    case SecCompositeProfile:
+      // Per-module readers decode only the functions relevant to their Module.
+      Helper.Data = Helper.End;
+      break;
+    case SecFuncOffsetTable:
+    case SecCompositeFuncOffsetTable: {
+      bool IsEytzinger =
+          hasSecFlag(Entry, SecFuncOffsetFlags::SecFlagEytzinger);
+      bool IsFlat = hasSecFlag(Entry, SecCommonFlags::SecFlagFlat);
+      bool IsNested = !IsFlat;
+      if (IsEytzinger) {
+        if (std::error_code EC = Helper.readEytzingerFuncOffsetTable(IsNested))
+          return EC;
+        Sec.FuncOffsetTable = std::move(Helper.FuncOffsetTable);
+      } else {
+        if (std::error_code EC = Helper.readLegacyFuncOffsetTable())
+          return EC;
+        if (Helper.useFuncOffsetList()) {
+          Sec.FuncOffsetList = std::move(Helper.FuncOffsetList);
+        } else {
+          Sec.FuncOffsetTable = std::move(Helper.FuncOffsetTable);
+        }
+      }
+      break;
+    }
+    case SecFuncMetadata:
+      Helper.ProfileIsProbeBased =
+          hasSecFlag(Entry, SecFuncMetadataFlags::SecFlagIsProbeBased);
+      Helper.ProfileHasAttribute =
+          hasSecFlag(Entry, SecFuncMetadataFlags::SecFlagHasAttribute);
+      Helper.FuncMetadataIndex.reset();
+      if (std::error_code EC = Helper.readFuncMetadata())
+        return EC;
+      Sec.FuncMetadataIndex = std::move(Helper.FuncMetadataIndex);
+      break;
+    case SecProfileSymbolList:
+      Helper.ProfSymList.reset();
+      if (std::error_code EC = Helper.readProfileSymbolList(
+              hasSecFlag(Entry, SecProfileSymbolListFlags::SecFlagMD5)))
+        return EC;
+      Sec.ProfSymList = std::move(Helper.ProfSymList);
+      break;
+    default:
+      if (std::error_code EC =
+              static_cast<SampleProfileReaderExtBinaryBase &>(Helper)
+                  .readCustomSection(Entry))
+        return EC;
+      break;
+    }
+
+    if (Helper.Data != SecStart + SecSize)
+      return sampleprof_error::malformed;
+  }
+
+  return sampleprof_error::success;
+}
+
+ErrorOr<std::shared_ptr<const SharedSampleProfile>>
+SharedSampleProfile::create(StringRef Filename, vfs::FileSystem &FS) {
+  auto BufferOrError = setupMemoryBuffer(Filename, FS);
+  if (std::error_code EC = BufferOrError.getError())
+    return EC;
+  return create(std::move(BufferOrError.get()));
+}
+
+ErrorOr<std::shared_ptr<const SharedSampleProfile>>
+SharedSampleProfile::create(std::unique_ptr<MemoryBuffer> B) {
+  if (!B || !SampleProfileReaderExtBinary::hasFormat(*B))
+    return sampleprof_error::unrecognized_format;
+
+  auto Shared =
+      std::make_shared<SharedSampleProfile>(SharedSampleProfile::PrivateTag{});
+  Shared->Buffer = std::move(B);
+  if (std::error_code EC = Shared->populateExtBinary())
+    return EC;
+  return Shared;
+}
+
+ErrorOr<std::unique_ptr<SampleProfileReader>> SampleProfileReader::create(
+    const std::shared_ptr<const SharedSampleProfile> &SharedProf,
+    LLVMContext &C, vfs::FileSystem &FS, FSDiscriminatorPass P,
+    StringRef RemapFilename) {
+  if (!SharedProf)
+    return sampleprof_error::malformed;
+
+  std::unique_ptr<SampleProfileReader> Reader =
+      std::make_unique<SampleProfileReaderExtBinary>(SharedProf, C);
   return finishCreate(std::move(Reader), C, FS, P, RemapFilename);
 }
 

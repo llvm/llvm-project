@@ -268,6 +268,7 @@
 #include "llvm/ProfileData/GCOV.h"
 #include "llvm/ProfileData/SampleProf.h"
 #include "llvm/ProfileData/SymbolRemappingReader.h"
+#include "llvm/Support/Allocator.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/Discriminator.h"
@@ -276,6 +277,7 @@
 #include "llvm/Support/Threading.h"
 #include "llvm/Support/VirtualFileSystemFwd.h"
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <list>
 #include <memory>
@@ -292,6 +294,7 @@ class Twine;
 namespace sampleprof {
 
 class SampleProfileReader;
+class SharedSampleProfile;
 
 /// SampleProfileReaderItaniumRemapper remaps the profile data from a
 /// sample profile data reader, by applying a provided set of equivalences
@@ -695,6 +698,15 @@ public:
          FSDiscriminatorPass P = FSDiscriminatorPass::Base,
          StringRef RemapFilename = "");
 
+  /// Create a sample profile reader from a pre-parsed shared profile.
+  /// Create a remapper underlying if RemapFilename is not empty.
+  /// Parameter P specifies the FSDiscriminatorPass.
+  LLVM_ABI static ErrorOr<std::unique_ptr<SampleProfileReader>>
+  create(const std::shared_ptr<const SharedSampleProfile> &SharedProf,
+         LLVMContext &C, vfs::FileSystem &FS,
+         FSDiscriminatorPass P = FSDiscriminatorPass::Base,
+         StringRef RemapFilename = "");
+
   /// Return the profile summary.
   ProfileSummary &getSummary() const { return *Summary; }
 
@@ -718,6 +730,11 @@ public:
   virtual std::unique_ptr<ProfileSymbolList> getProfileSymbolList() {
     return nullptr;
   };
+
+  virtual std::shared_ptr<const ProfileSymbolList>
+  takeSharedProfileSymbolList() {
+    return getProfileSymbolList();
+  }
 
   /// It includes all the names that have samples either in outline instance
   /// or inline instance.
@@ -1026,6 +1043,9 @@ protected:
   /// to the start of MD5SampleContextTable.
   const uint64_t *MD5SampleContextStart = nullptr;
 
+  /// Atomic cache for lazy MD5 hashes when backed by SharedSampleProfile.
+  std::atomic<uint64_t> *SharedMD5SampleContextStart = nullptr;
+
 private:
   std::error_code readSummaryEntry(std::vector<ProfileSummaryEntry> &Entries);
   virtual std::error_code verifySPMagic(uint64_t Magic) = 0;
@@ -1136,6 +1156,63 @@ private:
   ArrayRef<support::ulittle32_t> FuncOffsetSpan;
 };
 
+/// Immutable, thread-safe representation of an ExtBinary sample profile's
+/// parsed tables and decompressed section buffers that can be shared
+/// concurrently across multiple per-module SampleProfileReader instances (e.g.
+/// parallel CGUs).
+class LLVM_ABI SharedSampleProfile {
+  struct PrivateTag {};
+
+public:
+  explicit SharedSampleProfile(PrivateTag) {}
+  SharedSampleProfile(const SharedSampleProfile &) = delete;
+  SharedSampleProfile &operator=(const SharedSampleProfile &) = delete;
+  SharedSampleProfile(SharedSampleProfile &&) = delete;
+  SharedSampleProfile &operator=(SharedSampleProfile &&) = delete;
+
+  /// Load and pre-parse \p Filename so multiple readers can share it.
+  static ErrorOr<std::shared_ptr<const SharedSampleProfile>>
+  create(StringRef Filename, vfs::FileSystem &FS);
+
+  /// Pre-parse \p B so multiple readers can share it.
+  static ErrorOr<std::shared_ptr<const SharedSampleProfile>>
+  create(std::unique_ptr<MemoryBuffer> B);
+
+private:
+  friend class SampleProfileReaderExtBinaryBase;
+
+  struct SharedSection {
+    const uint8_t *Start = nullptr;
+    uint64_t Size = 0;
+    std::unique_ptr<ProfileSummary> Summary;
+    std::shared_ptr<const SampleProfileNameTable> NameTable;
+    std::shared_ptr<std::vector<std::atomic<uint64_t>>> SharedMD5Table;
+    const uint64_t *MD5SampleContextStart = nullptr;
+    std::shared_ptr<const SampleProfileFuncOffsetTable> FuncOffsetTable;
+    std::shared_ptr<const std::vector<std::pair<SampleContext, uint64_t>>>
+        FuncOffsetList;
+    std::shared_ptr<
+        const DenseMap<uint64_t, std::pair<const uint8_t *, const uint8_t *>>>
+        FuncMetadataIndex;
+    std::unique_ptr<ProfileSymbolList> ProfSymList;
+    bool ProfileIsCS = false;
+    bool ProfileIsPreInlined = false;
+    bool ProfileIsFS = false;
+    bool ReadVTableProf = false;
+    bool SectionUseMD5 = false;
+    bool SectionHasUniqSuffix = false;
+  };
+
+  std::unique_ptr<MemoryBuffer> Buffer;
+  uint64_t FormatVersion = 0;
+
+  BumpPtrAllocator DecompressAllocator;
+  std::vector<SecHdrTableEntry> SecHdrTable;
+  std::vector<SharedSection> Sections;
+
+  std::error_code populateExtBinary();
+};
+
 /// SampleProfileReaderExtBinaryBase/SampleProfileWriterExtBinaryBase defines
 /// the basic structure of the extensible binary format.
 /// The format is organized in sections except the magic and version number
@@ -1157,6 +1234,8 @@ private:
 /// SampleProfileReaderExtBinaryBase/SampleProfileWriterExtBinaryBase.
 class LLVM_ABI SampleProfileReaderExtBinaryBase
     : public SampleProfileReaderBinary {
+  friend class SharedSampleProfile;
+
 private:
   std::error_code decompressSection(const uint8_t *SecStart,
                                     const uint64_t SecSize,
@@ -1198,6 +1277,9 @@ protected:
   std::error_code verifySPMagic(uint64_t Magic) override = 0;
   virtual std::error_code readOneSection(const uint8_t *Start, uint64_t Size,
                                          const SecHdrTableEntry &Entry);
+  std::error_code
+  readOneSharedSection(const SharedSampleProfile::SharedSection &Sec,
+                       const SecHdrTableEntry &Entry);
   // placeholder for subclasses to dispatch their own section readers.
   virtual std::error_code readCustomSection(const SecHdrTableEntry &Entry) = 0;
 
@@ -1206,6 +1288,12 @@ protected:
   bool useFuncOffsetList() const;
 
   std::unique_ptr<ProfileSymbolList> ProfSymList;
+  // SharedProfile (a derived member) is released before base NameTable,
+  // Profiles, and the non-owning Buffer view; this is safe because shared
+  // tables hold their own shared_ptrs and base destructors do not dereference
+  // string or buffer data.
+  std::shared_ptr<const SharedSampleProfile> SharedProfile;
+  std::shared_ptr<const ProfileSymbolList> SharedProfSymList;
 
   /// The table mapping from a function context's MD5 to the offset of its
   /// FunctionSample towards file start.
@@ -1226,6 +1314,14 @@ public:
       : SampleProfileReaderBinary(std::move(B), C, Format),
         FuncOffsetTable(
             std::make_shared<SampleProfileFuncOffsetTable>(InMemoryMode)) {}
+  SampleProfileReaderExtBinaryBase(
+      std::shared_ptr<const SharedSampleProfile> Shared, LLVMContext &C,
+      SampleProfileFormat Format)
+      : SampleProfileReaderBinary(
+            MemoryBuffer::getMemBuffer(Shared->Buffer->getMemBufferRef(),
+                                       /*RequiresNullTerminator=*/false),
+            C, Format),
+        SharedProfile(std::move(Shared)) {}
 
   /// Read sample profiles in extensible format from the associated file.
   std::error_code readImpl() override;
@@ -1248,8 +1344,15 @@ public:
   bool collectFuncsFromModule() override;
 
   std::unique_ptr<ProfileSymbolList> getProfileSymbolList() override {
+    assert(!SharedProfile &&
+           "Use takeSharedProfileSymbolList() for SharedSampleProfile");
     return std::move(ProfSymList);
   };
+
+  std::shared_ptr<const ProfileSymbolList>
+  takeSharedProfileSymbolList() override {
+    return SharedProfile ? SharedProfSymList : std::move(ProfSymList);
+  }
 
 private:
   /// Read the profiles on-demand for the given functions. This is used after
@@ -1274,6 +1377,10 @@ public:
   SampleProfileReaderExtBinary(std::unique_ptr<MemoryBuffer> B, LLVMContext &C,
                                SampleProfileFormat Format = SPF_Ext_Binary)
       : SampleProfileReaderExtBinaryBase(std::move(B), C, Format) {}
+  SampleProfileReaderExtBinary(
+      std::shared_ptr<const SharedSampleProfile> Shared, LLVMContext &C,
+      SampleProfileFormat Format = SPF_Ext_Binary)
+      : SampleProfileReaderExtBinaryBase(std::move(Shared), C, Format) {}
 
   /// \brief Return true if \p Buffer is in the format supported by this class.
   static bool hasFormat(const MemoryBuffer &Buffer);
