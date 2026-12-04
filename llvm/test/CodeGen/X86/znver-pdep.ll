@@ -1263,3 +1263,13 @@ define i64 @pdep_single_bit_i64_minsize(i64 %mask, i64 %n) nounwind minsize {
   %r = call i64 @llvm.pdep.i64(i64 %bit, i64 %mask)
   ret i64 %r
 }
+
+define i64 @pdep_const_two_bits_i64(i64 %mask) nounwind {
+; SCALAR-LABEL: pdep_const_two_bits_i64:
+; SCALAR:       # %bb.0:
+; SCALAR-NEXT:    movl $257, %eax # imm = 0x101
+; SCALAR-NEXT:    pdepq %rdi, %rax, %rax
+; SCALAR-NEXT:    retq
+  %r = call i64 @llvm.pdep.i64(i64 257, i64 %mask)
+  ret i64 %r
+}

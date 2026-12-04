@@ -9623,15 +9623,34 @@ SDValue TargetLowering::expandPDEP(SDNode *Node, SelectionDAG &DAG,
   if (VT.isVector() && isOperationLegal(ISD::PDEP, VT.getVectorElementType()))
     return AllowFullExpansion ? DAG.UnrollVectorOp(Node) : SDValue();
 
-  // Depositing a single bit per lane selects the Nth set bit of each mask.
-  // Find it by counting the bits in the lower half and selecting a half.
   bool CanUseVectorSearch = VT.isFixedLengthVector() &&
                             isOperationLegalOrCustom(ISD::SHL, VT) &&
                             isOperationLegalOrCustom(ISD::SRL, VT) &&
                             isOperationLegalOrCustom(ISD::VSELECT, VT);
-  if (isPowerOf2_32(BW) && Val.getOpcode() == ISD::SHL &&
-      isOneOrOneSplat(Val.getOperand(0)) &&
-      (VT.isScalarInteger() || CanUseVectorSearch)) {
+  bool CanUseSingleBitExpansion =
+      isPowerOf2_32(BW) && (VT.isScalarInteger() || CanUseVectorSearch);
+  if (const auto *C = isConstOrConstSplat(Val, /*AllowUndefs=*/false,
+                                          /*AllowTruncation=*/true);
+      CanUseSingleBitExpansion && C) {
+    APInt Bits = C->getAPIntValue().zextOrTrunc(BW);
+    unsigned Rank = Bits.countr_zero();
+    // Clear the lower set bits for small ranks. Bound the dependency chain
+    // introduced by unrolling the clears.
+    constexpr unsigned MaxClearSteps = 8;
+    if (Bits.isPowerOf2() && Rank <= MaxClearSteps) {
+      SDValue One = DAG.getConstant(1, DL, VT);
+      SDValue M = Msk;
+      for (unsigned I = 0; I < Rank; ++I)
+        M = DAG.getNode(ISD::AND, DL, VT, M,
+                        DAG.getNode(ISD::SUB, DL, VT, M, One));
+      return DAG.getNode(ISD::AND, DL, VT, M, DAG.getNegative(M, DL, VT));
+    }
+  }
+
+  // Depositing a single bit per lane selects the Nth set bit of each mask.
+  // Find it by counting the bits in the lower half and selecting a half.
+  if (CanUseSingleBitExpansion && Val.getOpcode() == ISD::SHL &&
+      isOneOrOneSplat(Val.getOperand(0))) {
     EVT CCVT = getSetCCResultType(DAG.getDataLayout(), *DAG.getContext(), VT);
     EVT ShiftVT = getShiftAmountTy(VT, DAG.getDataLayout());
     SDValue Zero = DAG.getConstant(0, DL, VT);
