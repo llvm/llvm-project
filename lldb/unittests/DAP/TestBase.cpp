@@ -39,11 +39,9 @@ void TransportBase::SetUp() {
 
   log = std::make_unique<Log>(llvm::outs(), log_mutex);
   dap = std::make_unique<DAP>(
-      /*log=*/*log,
-      /*default_repl_mode=*/ReplMode::Auto,
-      /*pre_init_commands=*/std::vector<String>(),
-      /*no_lldbinit=*/false,
       /*client_name=*/"test_client",
+      /*session_options=*/SessionOptions{},
+      /*log=*/*log,
       /*transport=*/*to_client, /*loop=*/loop);
 
   EXPECT_THAT_ERROR(to_server->RegisterMessageHandler(*dap), Succeeded());

@@ -53,13 +53,11 @@ class DWARFCompileUnit;
 class DWARFDebugAranges;
 class DWARFDebugInfo;
 class DWARFDebugInfoEntry;
-class DWARFDebugLine;
 class DWARFDeclContext;
 class DWARFFormValue;
 class DWARFTypeUnit;
 class SymbolFileDWARFDebugMap;
 class SymbolFileDWARFDwo;
-class SymbolFileDWARFDwp;
 struct StandaloneDWARFLineTableInfo;
 
 #define DIE_IS_BEING_PARSED ((lldb_private::Type *)1)
@@ -321,11 +319,13 @@ public:
   static lldb::LanguageType GetLanguageFamily(DWARFUnit &unit);
 
   StatsDuration::Duration GetDebugInfoParseTime() override {
-    return m_parse_time;
+    return GetDebugInfoParseTimeRef();
   }
   StatsDuration::Duration GetDebugInfoIndexTime() override;
 
-  StatsDuration &GetDebugInfoParseTimeRef() { return m_parse_time; }
+  /// The timer that parsing this file's debug info adds to. For a .dwo or
+  /// .dwp file, this is the timer of the module's symbol file.
+  virtual StatsDuration &GetDebugInfoParseTimeRef() { return m_parse_time; }
 
   void ResetStatistics() override;
 
