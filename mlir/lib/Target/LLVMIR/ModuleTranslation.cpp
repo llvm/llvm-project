@@ -44,6 +44,7 @@
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/InlineAsm.h"
+#include "llvm/IR/InstIterator.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/MDBuilder.h"
 #include "llvm/IR/Metadata.h"
@@ -1686,6 +1687,21 @@ LogicalResult ModuleTranslation::convertFunctionMetadata() {
   return success();
 }
 
+/// Marks the intrinsic calls of a function with strict floating-point semantics
+/// `strictfp`. LLVM requires the mark on every call in such a function, and the
+/// intrinsic operations do not carry it, so the translation derives it from the
+/// function. This way no transformation that creates or rewrites an intrinsic
+/// operation can lose it.
+static void markIntrinsicCallsStrictFP(llvm::Function &llvmFunc) {
+  if (!llvmFunc.hasFnAttribute(llvm::Attribute::StrictFP))
+    return;
+  for (llvm::Instruction &inst : llvm::instructions(llvmFunc)) {
+    auto *call = dyn_cast<llvm::CallBase>(&inst);
+    if (call && call->getIntrinsicID() != llvm::Intrinsic::not_intrinsic)
+      call->addFnAttr(llvm::Attribute::StrictFP);
+  }
+}
+
 LogicalResult ModuleTranslation::convertOneFunction(LLVMFuncOp func) {
   // Clear the block, branch value mappings, they are only relevant within one
   // function.
@@ -1794,6 +1810,8 @@ LogicalResult ModuleTranslation::convertOneFunction(LLVMFuncOp func) {
   // After all blocks have been traversed and values mapped, connect the PHI
   // nodes to the results of preceding blocks.
   detail::connectPHINodes(func.getBody(), *this);
+
+  markIntrinsicCallsStrictFP(*llvmFunc);
 
   // Finally, convert dialect attributes attached to the function.
   return convertDialectAttributes(func, {});
