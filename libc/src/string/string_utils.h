@@ -132,6 +132,7 @@ LIBC_INLINE void *find_first_character(const unsigned char *src,
   return const_cast<void *>(find_first_character_impl(src, ch, max_strlen));
 }
 
+// TODO: optimize this
 template <typename T> LIBC_INLINE size_t strnlen(const T *s, size_t max_len) {
   if constexpr (cpp::is_same_v<T, char>) {
     const void *temp = internal::find_first_character(
