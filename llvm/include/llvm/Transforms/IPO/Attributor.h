@@ -2386,12 +2386,14 @@ public:
   /// all call sites are known, hence the function has internal linkage.
   /// If true is returned, \p UsedAssumedInformation is set if assumed
   /// information was used to skip or simplify potential call sites.
+  /// If \p IncludeAssumedDead is set, \p Pred is also invoked on call sites
+  /// that are assumed dead.
   LLVM_ABI bool checkForAllCallSites(function_ref<bool(AbstractCallSite)> Pred,
                                      const Function &Fn,
                                      bool RequireAllCallSites,
                                      const AbstractAttribute *QueryingAA,
                                      bool &UsedAssumedInformation,
-                                     bool CheckPotentiallyDead = false);
+                                     bool IncludeAssumedDead = false);
 
   /// Check \p Pred on all values potentially returned by the function
   /// associated with \p QueryingAA.
@@ -2408,24 +2410,28 @@ public:
   ///
   /// This method will evaluate \p Pred on all instructions with an opcode
   /// present in \p Opcode and return true if \p Pred holds on all of them.
+  /// If \p IncludeAssumedDead is set, \p Pred is also invoked on instructions
+  /// that are assumed dead.
   LLVM_ABI bool checkForAllInstructions(function_ref<bool(Instruction &)> Pred,
                                         const Function *Fn,
                                         const AbstractAttribute *QueryingAA,
                                         ArrayRef<unsigned> Opcodes,
                                         bool &UsedAssumedInformation,
                                         bool CheckBBLivenessOnly = false,
-                                        bool CheckPotentiallyDead = false);
+                                        bool IncludeAssumedDead = false);
 
   /// Check \p Pred on all instructions with an opcode present in \p Opcodes.
   ///
   /// This method will evaluate \p Pred on all instructions with an opcode
   /// present in \p Opcode and return true if \p Pred holds on all of them.
+  /// If \p IncludeAssumedDead is set, \p Pred is also invoked on instructions
+  /// that are assumed dead.
   LLVM_ABI bool checkForAllInstructions(function_ref<bool(Instruction &)> Pred,
                                         const AbstractAttribute &QueryingAA,
                                         ArrayRef<unsigned> Opcodes,
                                         bool &UsedAssumedInformation,
                                         bool CheckBBLivenessOnly = false,
-                                        bool CheckPotentiallyDead = false);
+                                        bool IncludeAssumedDead = false);
 
   /// Check \p Pred on all call-like instructions (=CallBased derived).
   ///
@@ -2434,12 +2440,12 @@ public:
                                        const AbstractAttribute &QueryingAA,
                                        bool &UsedAssumedInformation,
                                        bool CheckBBLivenessOnly = false,
-                                       bool CheckPotentiallyDead = false) {
+                                       bool IncludeAssumedDead = false) {
     return checkForAllInstructions(
         Pred, QueryingAA,
         {(unsigned)Instruction::Invoke, (unsigned)Instruction::CallBr,
          (unsigned)Instruction::Call},
-        UsedAssumedInformation, CheckBBLivenessOnly, CheckPotentiallyDead);
+        UsedAssumedInformation, CheckBBLivenessOnly, IncludeAssumedDead);
   }
 
   /// Check \p Pred on all Read/Write instructions.
