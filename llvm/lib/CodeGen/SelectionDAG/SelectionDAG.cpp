@@ -1530,10 +1530,16 @@ SDNode *SelectionDAG::lookupNode(const SDNodeKey &Key, const SDLoc &DL,
 }
 
 void SelectionDAG::clear() {
+  // CSEMap never shrinks, so clear() zeroes as many buckets as the largest DAG
+  // needed. If it's mostly empty, clear only the buckets this DAG's nodes use.
+  if (CSEMap.size() * 8 < CSEMap.capacity())
+    CSEMap.clear(AllNodes);
+  else
+    CSEMap.clear();
+
   allnodes_clear();
   OperandRecycler.clear(OperandAllocator);
   OperandAllocator.Reset();
-  CSEMap.clear();
 
   ExtendedValueTypeNodes.clear();
   ExternalSymbols.clear();
