@@ -448,6 +448,24 @@ public:
   }
 };
 
+class ConstantFunctionPointerPattern
+    : public SPIRVToLLVMConversion<spirv::INTELConstantFunctionPointerOp> {
+public:
+  using SPIRVToLLVMConversion<
+      spirv::INTELConstantFunctionPointerOp>::SPIRVToLLVMConversion;
+
+  LogicalResult
+  matchAndRewrite(spirv::INTELConstantFunctionPointerOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    Type dstType = getTypeConverter()->convertType(op.getType());
+    if (!dstType)
+      return rewriter.notifyMatchFailure(op, "type conversion failed");
+    rewriter.replaceOpWithNewOp<LLVM::AddressOfOp>(op, dstType,
+                                                   op.getFunction());
+    return success();
+  }
+};
+
 class BitFieldInsertPattern
     : public SPIRVToLLVMConversion<spirv::BitFieldInsertOp> {
 public:
@@ -1286,13 +1304,13 @@ public:
   }
 };
 
-class FunctionCallPattern
-    : public SPIRVToLLVMConversion<spirv::FunctionCallOp> {
+template <typename SPIRVOp>
+class FunctionCallPattern : public SPIRVToLLVMConversion<SPIRVOp> {
 public:
-  using SPIRVToLLVMConversion<spirv::FunctionCallOp>::SPIRVToLLVMConversion;
+  using SPIRVToLLVMConversion<SPIRVOp>::SPIRVToLLVMConversion;
 
   LogicalResult
-  matchAndRewrite(spirv::FunctionCallOp callOp, OpAdaptor adaptor,
+  matchAndRewrite(SPIRVOp callOp, typename SPIRVOp::Adaptor adaptor,
                   ConversionPatternRewriter &rewriter) const override {
     LLVM::CallOp::Properties properties{};
     SmallVector<NamedAttribute> discardableAttrs;
@@ -1311,7 +1329,7 @@ public:
     }
 
     // Function returns a single result.
-    auto dstType = getTypeConverter()->convertType(callOp.getType(0));
+    Type dstType = this->getTypeConverter()->convertType(callOp.getType(0));
     if (!dstType)
       return rewriter.notifyMatchFailure(callOp, "type conversion failed");
     rewriter.replaceOpWithNewOp<LLVM::CallOp>(
@@ -3114,12 +3132,14 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
                ConstantScalarAndVectorPattern>(ctx, typeConverter);
 
   // Control Flow ops
-  patterns.add<BranchConversionPattern, BranchConditionalConversionPattern,
-               SwitchConversionPattern, FunctionCallPattern, LoopPattern,
-               SelectionPattern, ErasePattern<spirv::MergeOp>,
-               LifetimePattern<spirv::LifetimeStartOp, LLVM::LifetimeStartOp>,
-               LifetimePattern<spirv::LifetimeStopOp, LLVM::LifetimeEndOp>>(
-      ctx, typeConverter);
+  patterns
+      .add<BranchConversionPattern, BranchConditionalConversionPattern,
+           SwitchConversionPattern, FunctionCallPattern<spirv::FunctionCallOp>,
+           FunctionCallPattern<spirv::INTELFunctionPointerCallOp>, LoopPattern,
+           SelectionPattern, ErasePattern<spirv::MergeOp>,
+           LifetimePattern<spirv::LifetimeStartOp, LLVM::LifetimeStartOp>,
+           LifetimePattern<spirv::LifetimeStopOp, LLVM::LifetimeEndOp>>(
+          ctx, typeConverter);
 
   // Entry points and execution mode are handled separately.
   patterns.add<EntryPointPattern, ExecutionModePattern>(ctx, typeConverter);
@@ -3239,8 +3259,9 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
       PtrAccessChainPattern<spirv::InBoundsPtrAccessChainOp, /*InBounds=*/true>,
       IComparePattern<spirv::PtrEqualOp, LLVM::ICmpPredicate::eq>,
       IComparePattern<spirv::PtrNotEqualOp, LLVM::ICmpPredicate::ne>,
-      AddressOfPattern, CopyMemoryPattern, LoadStorePattern<spirv::LoadOp>,
-      LoadStorePattern<spirv::StoreOp>, VariablePattern>(ctx, typeConverter);
+      AddressOfPattern, ConstantFunctionPointerPattern, CopyMemoryPattern,
+      LoadStorePattern<spirv::LoadOp>, LoadStorePattern<spirv::StoreOp>,
+      VariablePattern>(ctx, typeConverter);
 
   // Miscellaneous ops
   patterns.add<CompositeConstructPattern, CompositeExtractPattern,

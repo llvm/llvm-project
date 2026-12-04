@@ -486,17 +486,18 @@ public:
     return llvm::MaskedValueIsZero(V, Mask, SQ.getWithInstruction(CtxI), Depth);
   }
 
-  unsigned ComputeNumSignBits(const Value *Op,
+  unsigned computeNumSignBits(const Value *Op,
                               const Instruction *CtxI = nullptr,
                               unsigned Depth = 0) const {
-    return llvm::ComputeNumSignBits(Op, DL, &AC, CtxI, &DT,
+    return llvm::computeNumSignBits(Op, DL, &AC, CtxI, &DT,
                                     /*UseInstrInfo=*/true, Depth);
   }
 
   unsigned ComputeMaxSignificantBits(const Value *Op,
                                      const Instruction *CtxI = nullptr,
                                      unsigned Depth = 0) const {
-    return llvm::ComputeMaxSignificantBits(Op, DL, &AC, CtxI, &DT, Depth);
+    return llvm::ComputeMaxSignificantBits(
+        Op, SimplifyQuery(DL, &DT, &AC, CtxI), Depth);
   }
 
   /// Return true if the cast from integer to FP can be proven to be exact
