@@ -34,13 +34,15 @@ template <class F> int hdr_call(F f) { return f(); }
 struct S { int m(int x) { return x - 1; } };
 int main_plain(int x) { return x + 1; }
 inline int main_inline(int x) { return x * 7; }
-static inline int main_static_inline(int x) { return x * 5; }
 template <class T> int main_tmpl(T x) { return hdr_call([&] { return x * 2; }); }
 
 int use(int x) {
-  return main_plain(x) + main_inline(x) + main_static_inline(x) + main_tmpl(x) +
-         hdr_inline(x) + S().m(x);
+  return main_plain(x) + main_inline(x) + main_tmpl(x) + hdr_inline(x) +
+         S().m(x);
 }
+
+static inline int main_static_inline(int x) { return x * 5; }
+int use_static(int x) { return main_static_inline(x); }
 
 // Inline functions, template instantiations and lambdas defined in main.cpp.
 // These may share an attribute group, so each is checked by a separate run.
