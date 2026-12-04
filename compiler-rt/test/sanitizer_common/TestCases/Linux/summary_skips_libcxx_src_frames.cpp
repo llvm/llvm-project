@@ -25,8 +25,8 @@ extern "C" void *allocate_from_libcxx_src(size_t size);
 
 #ifdef HELPER
 
-extern "C" __attribute__((noinline)) void *
-allocate_from_libcxx_src(size_t size) {
+extern "C"
+    __attribute__((noinline)) void *allocate_from_libcxx_src(size_t size) {
   void *p = malloc(size);
   // Prevent this from becoming a tail call.
   __asm__ volatile("" : : "r"(p) : "memory");
