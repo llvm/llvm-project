@@ -8631,11 +8631,11 @@ static bool checkBitCastConstexprEligibilityType(SourceLocation Loc,
     unsigned PackedEltBits = VTy->getPackedVectorElementBits(Ctx);
     unsigned EltSize = PackedEltBits ? PackedEltBits : Ctx.getTypeSize(EltTy);
 
-    if ((NElts * EltSize) % Ctx.getCharWidth() != 0) {
-      // The vector's size in bits is not a multiple of the target's byte size,
-      // so its layout is unspecified. For now, we'll simply treat these cases
-      // as unsupported (this should only be possible with OpenCL bool vectors
-      // whose element count isn't a multiple of the byte size).
+    if ((NElts * EltSize) % Ctx.getCharWidth() != 0 ||
+        (PackedEltBits && static_cast<uint64_t>(NElts) * EltSize !=
+                              Ctx.getTypeSize(QualType(VTy, 0)))) {
+      // The vector's bit size does not match a dense multiple of char width
+      // without padding, so bit_cast layout is rejected.
       if (Info)
         Info->FFDiag(Loc, diag::note_constexpr_bit_cast_invalid_vector)
             << QualType(VTy, 0) << EltSize << NElts << Ctx.getCharWidth();

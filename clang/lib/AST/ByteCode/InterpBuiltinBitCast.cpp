@@ -319,11 +319,11 @@ static bool checkBitcastType(InterpState &S, CodePtr OpPC, QualType T,
     unsigned EltSize =
         PackedEltBits ? PackedEltBits : ASTCtx.getTypeSize(EltTy);
 
-    if ((NElts * EltSize) % ASTCtx.getCharWidth() != 0) {
-      // The vector's size in bits is not a multiple of the target's byte size,
-      // so its layout is unspecified. For now, we'll simply treat these cases
-      // as unsupported (this should only be possible with OpenCL bool vectors
-      // whose element count isn't a multiple of the byte size).
+    if ((NElts * EltSize) % ASTCtx.getCharWidth() != 0 ||
+        (PackedEltBits && static_cast<uint64_t>(NElts) * EltSize !=
+                              ASTCtx.getTypeSize(QualType(VT, 0)))) {
+      // The vector's size in bits is not a multiple of the target's byte size
+      // or has trailing padding, so its layout is unsupported.
       S.FFDiag(S.Current->getSource(OpPC),
                diag::note_constexpr_bit_cast_invalid_vector)
           << QualType(VT, 0) << EltSize << NElts << ASTCtx.getCharWidth();
@@ -535,17 +535,16 @@ bool clang::interp::DoBitCastPtr(InterpState &S, CodePtr OpPC,
         if (llvm::sys::IsBigEndianHost)
           swapBytes(Memory.get(), FullBitWidth.roundToBytes());
 
+        unsigned APBits = PackedElemBits.nonZero()
+                              ? PackedElemBits.getQuantity()
+                              : FullBitWidth.getQuantity();
         if (T == PT_IntAPS) {
-          P.deref<IntegralAP<true>>() =
-              S.allocAP<IntegralAP<true>>(FullBitWidth.getQuantity());
-          IntegralAP<true>::bitcastFromMemory(Memory.get(),
-                                              FullBitWidth.getQuantity(),
+          P.deref<IntegralAP<true>>() = S.allocAP<IntegralAP<true>>(APBits);
+          IntegralAP<true>::bitcastFromMemory(Memory.get(), APBits,
                                               &P.deref<IntegralAP<true>>());
         } else if (T == PT_IntAP) {
-          P.deref<IntegralAP<false>>() =
-              S.allocAP<IntegralAP<false>>(FullBitWidth.getQuantity());
-          IntegralAP<false>::bitcastFromMemory(Memory.get(),
-                                               FullBitWidth.getQuantity(),
+          P.deref<IntegralAP<false>>() = S.allocAP<IntegralAP<false>>(APBits);
+          IntegralAP<false>::bitcastFromMemory(Memory.get(), APBits,
                                                &P.deref<IntegralAP<false>>());
         } else {
           BITCAST_TYPE_SWITCH_FIXED_SIZE(T, {

@@ -13828,6 +13828,18 @@ QualType Sema::CheckCompareOperands(ExprResult &LHS, ExprResult &RHS,
 
 QualType Sema::GetSignedVectorType(QualType V) {
   const VectorType *VTy = V->castAs<VectorType>();
+  if (VTy->isPackedBitIntVectorType()) {
+    const auto *BIT = VTy->getElementType()->castAs<BitIntType>();
+    // Signed _BitInt(1) is invalid, so fall back to bool/signed char.
+    QualType SignedElt =
+        BIT->getNumBits() == 1
+            ? (isa<ExtVectorType>(VTy) ? Context.BoolTy : Context.SignedCharTy)
+            : Context.getBitIntType(/*IsUnsigned=*/false, BIT->getNumBits());
+    if (isa<ExtVectorType>(VTy))
+      return Context.getExtVectorType(SignedElt, VTy->getNumElements());
+    return Context.getVectorType(SignedElt, VTy->getNumElements(),
+                                 VectorKind::Generic);
+  }
   unsigned TypeSize = Context.getTypeSize(VTy->getElementType());
 
   if (isa<ExtVectorType>(VTy)) {

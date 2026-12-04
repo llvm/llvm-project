@@ -16207,6 +16207,14 @@ private:
       VisitPackedBooleanVector(VT, StartBitOffset);
       return;
     }
+    if (VT->isPackedBitIntVectorType()) {
+      uint64_t OccupiedBits =
+          static_cast<uint64_t>(
+              VT->getElementType()->castAs<BitIntType>()->getNumBits()) *
+          VT->getNumElements();
+      VisitBitIntStorage(OccupiedBits, Ctx.getTypeSize(VT), StartBitOffset);
+      return;
+    }
 
     uint64_t SizeBit = getScalarOccupiedSizeInBits(VT->getElementType()) *
                        VT->getNumElements();
@@ -16214,27 +16222,27 @@ private:
         ASTContext::BitInterval{StartBitOffset, StartBitOffset + SizeBit});
   }
 
-  /// Compute the occupied bit intervals for a BitInt.
+  /// Compute the occupied bit intervals for integer storage padded up to a
+  /// power-of-2 / target-aligned storage width (used by BitInt and bit-packed
+  /// _BitInt vectors).
   ///
   /// In the case of little endian, the occupied bits are always contiguous so a
   /// single interval is sufficient. However in big endian, the intervals can be
   /// disjoint.
-  void VisitBitInt(const BitIntType *Ty, uint64_t StartBitOffset) {
-    const uint64_t OccupiedSizeInBits = Ty->getNumBits();
-
+  void VisitBitIntStorage(uint64_t OccupiedSizeInBits,
+                          uint64_t StorageSizeInBits, uint64_t StartBitOffset) {
     if (Ctx.getTargetInfo().isLittleEndian()) {
       OccuppiedIntervals.push_back(
           {StartBitOffset, StartBitOffset + OccupiedSizeInBits});
       return;
     }
 
-    // In big endian mode, the layout of a BitInt in memory has its bytes in
-    // reverse order, and is pictured in this order:
+    // In big endian mode, the layout of integer-packed storage has its bytes
+    // in reverse order, and is pictured in this order:
     //   1. Fully padding bytes.
     //   2. One partially occupied byte, with padding at the most significant
     //   bits. ("remaining occupied bits")
     //   3. A sequence of fully occupied bytes up until the end of the storage.
-    const uint64_t StorageSizeInBits = Ctx.getTypeSize(Ty);
     const uint64_t CharWidth = Ctx.getCharWidth();
     const uint64_t NumFullyPaddingBytes =
         (StorageSizeInBits - OccupiedSizeInBits) / CharWidth;
@@ -16253,6 +16261,10 @@ private:
       OccuppiedIntervals.push_back({StartBitOffset + StorageSizeInBits -
                                         NumFullyOccupiedBytes * CharWidth,
                                     StartBitOffset + StorageSizeInBits});
+  }
+
+  void VisitBitInt(const BitIntType *Ty, uint64_t StartBitOffset) {
+    VisitBitIntStorage(Ty->getNumBits(), Ctx.getTypeSize(Ty), StartBitOffset);
   }
 
   void VisitPackedBooleanVector(const VectorType *VTy,

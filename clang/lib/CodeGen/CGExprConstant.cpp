@@ -2109,6 +2109,36 @@ llvm::Constant *ConstantEmitter::emitForMemory(CodeGenModule &CGM,
     return MemoryValue;
   }
 
+  if (destType->isPackedBitIntVectorType()) {
+    llvm::Type *MemTy = CGM.getTypes().ConvertTypeForMem(destType);
+    if (C->getType() != MemTy) {
+      llvm::Type *LoadStoreTy =
+          CGM.getTypes().convertTypeForLoadStore(destType);
+      auto *VecTy = cast<llvm::FixedVectorType>(C->getType());
+      unsigned TotalBits =
+          VecTy->getNumElements() * VecTy->getScalarSizeInBits();
+      llvm::Type *IntTy =
+          llvm::IntegerType::get(CGM.getLLVMContext(), TotalBits);
+      llvm::Constant *Res = llvm::ConstantFoldCastOperand(
+          llvm::Instruction::BitCast, C, IntTy, CGM.getDataLayout());
+      if (Res && LoadStoreTy != IntTy)
+        Res = llvm::ConstantFoldCastOperand(llvm::Instruction::ZExt, Res,
+                                            LoadStoreTy, CGM.getDataLayout());
+      assert(Res && "Constant folding must succeed");
+      if (isa<llvm::ArrayType>(MemTy)) {
+        if (isa<llvm::PoisonValue>(Res))
+          return llvm::PoisonValue::get(MemTy);
+        if (isa<llvm::UndefValue>(Res))
+          return llvm::UndefValue::get(MemTy);
+        ConstantAggregateBuilder Builder(CGM);
+        llvm::APInt Value = cast<llvm::ConstantInt>(Res)->getValue();
+        Builder.addBits(Value, /*OffsetInBits=*/0, /*AllowOverwrite=*/false);
+        return Builder.build(MemTy, /*AllowOversized*/ false);
+      }
+      return Res;
+    }
+  }
+
   return C;
 }
 

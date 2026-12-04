@@ -31,8 +31,8 @@ uint64_t llvm::abi::Type::getABISizeInBits() const {
       return 0;
     const Type *EltTy = VT->getElementType();
     const auto *IT = dyn_cast<IntegerType>(EltTy);
-    uint64_t EltWidth = IT && !IT->isBitInt() ? IT->getFixedSizeInBitsOrZero()
-                                              : EltTy->getABISizeInBits();
+    uint64_t EltWidth =
+        IT ? IT->getFixedSizeInBitsOrZero() : EltTy->getABISizeInBits();
     uint64_t Width = EltWidth * VT->getNumElements().getFixedValue();
     return bit_ceil(std::max<uint64_t>(Width, 8));
   }

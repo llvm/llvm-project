@@ -214,6 +214,7 @@ class LValue {
   llvm::Constant *MatrixRowElts = nullptr;
 
   QualType Type;
+  QualType BaseVecType;
 
   // 'const' is unused here
   Qualifiers Quals;
@@ -251,6 +252,7 @@ private:
   void Initialize(QualType Type, Qualifiers Quals, Address Addr,
                   LValueBaseInfo BaseInfo, TBAAAccessInfo TBAAInfo) {
     this->Type = Type;
+    this->BaseVecType = QualType();
     this->Quals = Quals;
     const unsigned MaxAlign = 1U << 31;
     CharUnits Alignment = Addr.getAlignment();
@@ -432,6 +434,10 @@ public:
     assert(isExtVectorElt());
     return VectorElts;
   }
+  QualType getExtVectorBaseType() const {
+    assert(isExtVectorElt());
+    return BaseVecType;
+  }
 
   // bitfield lvalue
   Address getBitFieldAddress() const {
@@ -473,11 +479,13 @@ public:
 
   static LValue MakeExtVectorElt(Address Addr, llvm::Constant *Elts,
                                  QualType type, LValueBaseInfo BaseInfo,
-                                 TBAAAccessInfo TBAAInfo) {
+                                 TBAAAccessInfo TBAAInfo,
+                                 QualType baseVecType = QualType()) {
     LValue R;
     R.LVType = ExtVectorElt;
     R.VectorElts = Elts;
     R.Initialize(type, type.getQualifiers(), Addr, BaseInfo, TBAAInfo);
+    R.BaseVecType = baseVecType;
     return R;
   }
 
