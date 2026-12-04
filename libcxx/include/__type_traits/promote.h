@@ -11,7 +11,7 @@
 
 #include <__config>
 #include <__type_traits/enable_if.h>
-#include <__type_traits/is_arithmetic.h>
+#include <__type_traits/is_integral.h>
 
 #if !defined(_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER)
 #  pragma GCC system_header
@@ -22,11 +22,11 @@ _LIBCPP_BEGIN_NAMESPACE_STD
 float __promote_impl(float);
 double __promote_impl(double);
 long double __promote_impl(long double);
-double __promote_impl(...);
+template <class _Tp>
+__enable_if_t<is_integral<_Tp>::value, double> __promote_impl(_Tp);
 
 template <class... _Args>
-using __promote_t _LIBCPP_NODEBUG =
-    decltype((__enable_if_t<(is_arithmetic<_Args>::value && ...)>)0, (std::__promote_impl(_Args()) + ...));
+using __promote_t _LIBCPP_NODEBUG = decltype((std::__promote_impl(_Args()) + ...));
 
 _LIBCPP_END_NAMESPACE_STD
 
