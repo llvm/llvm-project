@@ -137,6 +137,7 @@
 #include "llvm/CodeGen/LocalStackSlotAllocation.h"
 #include "llvm/CodeGen/LowerEmuTLS.h"
 #include "llvm/CodeGen/MIR2Vec.h"
+#include "llvm/CodeGen/MIRFSDiscriminator.h"
 #include "llvm/CodeGen/MIRPrinter.h"
 #include "llvm/CodeGen/MachineBlockFrequencyInfo.h"
 #include "llvm/CodeGen/MachineBlockHashInfo.h"
@@ -1552,6 +1553,11 @@ Expected<bool> parseSeparateConstOffsetFromGEPPassOptions(StringRef Params) {
 Expected<bool> parseStructurizeCFGPassOptions(StringRef Params) {
   return PassBuilder::parseSinglePassOption(Params, "skip-uniform-regions",
                                             "StructurizeCFG");
+}
+
+Expected<bool> parseVectorCombinePassOptions(StringRef Params) {
+  return PassBuilder::parseSinglePassOption(Params, "early-folds-only",
+                                            "VectorCombine");
 }
 
 Expected<OptimizationLevel>

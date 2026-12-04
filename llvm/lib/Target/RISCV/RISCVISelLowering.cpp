@@ -685,10 +685,10 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
       setOperationAction(FPRndMode, MVT::f16,
                          Subtarget.hasStdExtZfa() ? Legal : Custom);
       setOperationAction(ISD::IS_FPCLASS, MVT::f16, Custom);
-      setOperationAction({ISD::FMAXIMUM, ISD::FMINIMUM}, MVT::f16,
-                         Subtarget.hasStdExtZfa() ? Legal : Custom);
-      if (Subtarget.hasStdExtZfa())
+      if (Subtarget.hasStdExtZfa()) {
         setOperationAction(ISD::ConstantFP, MVT::f16, Custom);
+        setOperationAction({ISD::FMAXIMUM, ISD::FMINIMUM}, MVT::f16, Legal);
+      }
     } else {
       setOperationAction(ZfhminZfbfminPromoteOps, MVT::f16, Promote);
       setOperationAction({ISD::FMAXIMUM, ISD::FMINIMUM}, MVT::f16, Promote);
@@ -772,8 +772,6 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
       setOperationAction(ISD::ConstantFP, MVT::f32, Custom);
       setOperationAction(ISD::FNEARBYINT, MVT::f32, Legal);
       setOperationAction({ISD::FMAXIMUM, ISD::FMINIMUM}, MVT::f32, Legal);
-    } else {
-      setOperationAction({ISD::FMAXIMUM, ISD::FMINIMUM}, MVT::f32, Custom);
     }
   }
 
@@ -799,11 +797,8 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
       setOperationAction(FPRndMode, MVT::f64, Legal);
       setOperationAction(ISD::FNEARBYINT, MVT::f64, Legal);
       setOperationAction({ISD::FMAXIMUM, ISD::FMINIMUM}, MVT::f64, Legal);
-    } else {
-      if (Subtarget.is64Bit())
-        setOperationAction(FPRndMode, MVT::f64, Custom);
-
-      setOperationAction({ISD::FMAXIMUM, ISD::FMINIMUM}, MVT::f64, Custom);
+    } else if (Subtarget.is64Bit()) {
+      setOperationAction(FPRndMode, MVT::f64, Custom);
     }
 
     setOperationAction(ISD::STRICT_FP_ROUND, MVT::f32, Legal);
@@ -8026,30 +8021,7 @@ static SDValue lowerFMAXIMUM_FMINIMUM(SDValue Op, SelectionDAG &DAG,
   SDValue X = Op.getOperand(0);
   SDValue Y = Op.getOperand(1);
 
-  if (!VT.isVector()) {
-    MVT XLenVT = Subtarget.getXLenVT();
-
-    // If X is a nan, replace Y with X. If Y is a nan, replace X with Y. This
-    // ensures that when one input is a nan, the other will also be a nan
-    // allowing the nan to propagate. If both inputs are nan, this will swap the
-    // inputs which is harmless.
-
-    SDValue NewY = Y;
-    if (!Op->getFlags().hasNoNaNs() && !DAG.isKnownNeverNaN(X)) {
-      SDValue XIsNonNan = DAG.getSetCC(DL, XLenVT, X, X, ISD::SETOEQ);
-      NewY = DAG.getSelect(DL, VT, XIsNonNan, Y, X);
-    }
-
-    SDValue NewX = X;
-    if (!Op->getFlags().hasNoNaNs() && !DAG.isKnownNeverNaN(Y)) {
-      SDValue YIsNonNan = DAG.getSetCC(DL, XLenVT, Y, Y, ISD::SETOEQ);
-      NewX = DAG.getSelect(DL, VT, YIsNonNan, X, Y);
-    }
-
-    unsigned Opc =
-        Op.getOpcode() == ISD::FMAXIMUM ? RISCVISD::FMAX : RISCVISD::FMIN;
-    return DAG.getNode(Opc, DL, VT, NewX, NewY);
-  }
+  assert(VT.isVector() && "Unexpected scalar type");
 
   // Check no NaNs before converting to fixed vector scalable.
   bool XIsNeverNan = Op->getFlags().hasNoNaNs() || DAG.isKnownNeverNaN(X);
@@ -27674,6 +27646,11 @@ bool RISCVTargetLowering::targetShrinkDemandedConstant(
       // Verify the new constant is legal.
       APInt CandidateMask(64, DupConstant);
       if (IsLegalMask(CandidateMask)) {
+        // Preserve an already replicated mask to prevent different demanded
+        // bits queries from repeatedly shrinking and restoring the mask.
+        if (CandidateMask == Mask)
+          return true;
+
         unsigned OrigCost =
             RISCVMatInt::generateInstSeq(ShrunkMask.getSExtValue(), Subtarget)
                 .size();
@@ -29175,6 +29152,12 @@ SDValue RISCVTargetLowering::LowerFormalArguments(
         "machine",
         "supervisor",
         "rnmi",
+        "machine-preemptible",
+        "supervisor-preemptible",
+        "machine-push-pop",
+        "supervisor-push-pop",
+        "machine-preemptible-push-pop",
+        "supervisor-preemptible-push-pop",
         "qci-nest",
         "qci-nonest",
         "SiFive-CLIC-preemptible",
@@ -29192,6 +29175,20 @@ SDValue RISCVTargetLowering::LowerFormalArguments(
     if (Kind.starts_with("SiFive-CLIC-") && !Subtarget.hasVendorXSfmclic())
       reportFatalUsageError(
           "'SiFive-CLIC-*' interrupt kinds require XSfmclic extension");
+
+    const auto *RVFI = MF.getInfo<RISCVMachineFunctionInfo>();
+    const bool IsACLICPreemptible = RVFI->isACLICPreemptibleInterrupt(MF);
+    const bool IsACLICPushPop = RVFI->isACLICPushPopInterrupt(MF);
+    const bool IsACLICSupervisor = RVFI->isACLICSupervisorInterrupt(MF);
+    if (IsACLICPreemptible && (IsACLICSupervisor ? !Subtarget.hasStdExtSsnip()
+                                                 : !Subtarget.hasStdExtSmnip()))
+      reportFatalUsageError(
+          "'preemptible' interrupt kinds require Smnip/Ssnip extension");
+
+    if (IsACLICPushPop && (IsACLICSupervisor ? !Subtarget.hasStdExtSsip()
+                                             : !Subtarget.hasStdExtSmip()))
+      reportFatalUsageError(
+          "'push-pop' interrupt kinds require Smip/Ssip extension");
 
     if (Kind == "rnmi" && !Subtarget.hasStdExtSmrnmi())
       reportFatalUsageError("'rnmi' interrupt kind requires Srnmi extension");
@@ -30082,9 +30079,11 @@ RISCVTargetLowering::LowerReturn(SDValue Chain, CallingConv::ID CallConv,
     StringRef Kind =
       MF.getFunction().getFnAttribute("interrupt").getValueAsString();
 
-    if (Kind == "supervisor")
-      RetOpc = RISCVISD::SRET_GLUE;
-    else if (Kind == "rnmi") {
+    const bool IsSupervisor = Kind.starts_with("supervisor");
+    const bool IsPushPop =
+        MF.getInfo<RISCVMachineFunctionInfo>()->isACLICPushPopInterrupt(MF);
+
+    if (Kind == "rnmi") {
       assert(Subtarget.hasFeature(RISCV::FeatureStdExtSmrnmi) &&
              "Need Smrnmi extension for rnmi");
       RetOpc = RISCVISD::MNRET_GLUE;
@@ -30092,6 +30091,10 @@ RISCVTargetLowering::LowerReturn(SDValue Chain, CallingConv::ID CallConv,
       assert(Subtarget.hasFeature(RISCV::FeatureVendorXqciint) &&
              "Need Xqciint for qci-(no)nest");
       RetOpc = RISCVISD::QC_C_MILEAVERET_GLUE;
+    } else if (IsPushPop) {
+      RetOpc = IsSupervisor ? RISCVISD::SIPOPRET_GLUE : RISCVISD::MIPOPRET_GLUE;
+    } else if (IsSupervisor) {
+      RetOpc = RISCVISD::SRET_GLUE;
     } else
       RetOpc = RISCVISD::MRET_GLUE;
   }
@@ -30463,14 +30466,39 @@ RISCVTargetLowering::getRegForInlineAsmConstraint(const TargetRegisterInfo *TRI,
                         .Case("{v31}", RISCV::V31)
                         .Default(RISCV::NoRegister);
     if (VReg != RISCV::NoRegister) {
-      if (TRI->isTypeLegalForClass(RISCV::ZZZ_VMRegClass, VT.SimpleTy))
-        return std::make_pair(VReg, &RISCV::ZZZ_VMRegClass);
-      if (TRI->isTypeLegalForClass(RISCV::VRRegClass, VT.SimpleTy))
-        return std::make_pair(VReg, &RISCV::VRRegClass);
-      for (const auto *RC :
-           {&RISCV::VRM2RegClass, &RISCV::VRM4RegClass, &RISCV::VRM8RegClass}) {
+      // Check mask and fractional LMUL classes first so those types use the
+      // class that matches their register type instead of VR.
+      for (const auto *RC : {&RISCV::ZZZ_VMRegClass, &RISCV::ZZZ_VRMF8RegClass,
+                             &RISCV::ZZZ_VRMF4RegClass,
+                             &RISCV::ZZZ_VRMF2RegClass, &RISCV::VRRegClass})
+        if (TRI->isTypeLegalForClass(*RC, VT.SimpleTy))
+          return std::make_pair(VReg, RC);
+
+      // Multi-register classes. The named register is the first register of
+      // the group.
+      std::pair<const TargetRegisterClass *, unsigned> MultiRegClasses[] = {
+          {&RISCV::VRM2RegClass, RISCV::sub_vrm1_0},
+          {&RISCV::VRM4RegClass, RISCV::sub_vrm1_0},
+          {&RISCV::VRM8RegClass, RISCV::sub_vrm1_0},
+          {&RISCV::VRN2M1RegClass, RISCV::sub_vrm1_0},
+          {&RISCV::VRN3M1RegClass, RISCV::sub_vrm1_0},
+          {&RISCV::VRN4M1RegClass, RISCV::sub_vrm1_0},
+          {&RISCV::VRN5M1RegClass, RISCV::sub_vrm1_0},
+          {&RISCV::VRN6M1RegClass, RISCV::sub_vrm1_0},
+          {&RISCV::VRN7M1RegClass, RISCV::sub_vrm1_0},
+          {&RISCV::VRN8M1RegClass, RISCV::sub_vrm1_0},
+          {&RISCV::VRN2M2RegClass, RISCV::sub_vrm2_0},
+          {&RISCV::VRN3M2RegClass, RISCV::sub_vrm2_0},
+          {&RISCV::VRN4M2RegClass, RISCV::sub_vrm2_0},
+          {&RISCV::VRN2M4RegClass, RISCV::sub_vrm4_0}};
+      for (const auto &[RC, SubIdx] : MultiRegClasses) {
         if (TRI->isTypeLegalForClass(*RC, VT.SimpleTy)) {
-          VReg = TRI->getMatchingSuperReg(VReg, RISCV::sub_vrm1_0, RC);
+          // The register isn't a valid start of a register group of this
+          // size. Reject it rather than letting the caller treat the missing
+          // register as "any register in the class".
+          VReg = TRI->getMatchingSuperReg(VReg, SubIdx, RC);
+          if (!VReg)
+            return std::make_pair(0U, nullptr);
           return std::make_pair(VReg, RC);
         }
       }
@@ -31231,6 +31259,13 @@ SDValue RISCVTargetLowering::joinRegisterPartsIntoValue(
     return Val;
   }
 
+  // Tuple types with different element counts can use the same register class.
+  // Reinterpret the register value as the requested tuple type.
+  if (ValueVT.isRISCVVectorTuple() && PartVT.isRISCVVectorTuple()) {
+    assert(NumParts == 1 && "Expected a single register for a vector tuple");
+    return DAG.getNode(RISCVISD::TUPLE_CAST, DL, ValueVT, Parts[0]);
+  }
+
   if (ValueVT.isFixedLengthVector() && PartVT.isScalableVector()) {
     LLVMContext &Context = *DAG.getContext();
     SDValue Val = Parts[0];
@@ -31508,7 +31543,13 @@ bool RISCVTargetLowering::fallBackToDAGISel(const Instruction &Inst) const {
       Op == Instruction::And || Op == Instruction::Or ||
       Op == Instruction::Xor || Op == Instruction::InsertElement ||
       Op == Instruction::ShuffleVector || Op == Instruction::Load ||
-      Op == Instruction::Freeze || Op == Instruction::Store)
+      Op == Instruction::Freeze || Op == Instruction::Store ||
+      Op == Instruction::Mul || Op == Instruction::SDiv ||
+      Op == Instruction::UDiv || Op == Instruction::SRem ||
+      Op == Instruction::URem || Op == Instruction::Shl ||
+      Op == Instruction::LShr || Op == Instruction::AShr ||
+      Op == Instruction::ICmp || Op == Instruction::ZExt ||
+      Op == Instruction::SExt)
     return false;
 
   if (auto *II = dyn_cast<IntrinsicInst>(&Inst)) {

@@ -3006,7 +3006,7 @@ unsigned PPCInstrInfo::getInstSizeInBytes(const MachineInstr &MI) const {
   case TargetOpcode::PATCHABLE_RET: {
     // Size of xray sled.
     unsigned RetOpcode = MI.getOperand(0).getImm();
-    bool IsConditional = RetOpcode == PPC::BCCLR;
+    bool IsConditional = isPredicatedBLR8(RetOpcode);
     return (8 + IsConditional) * 4;
   }
   case TargetOpcode::BUNDLE:
@@ -3308,6 +3308,7 @@ bool PPCInstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
         .addReg(PPC::CR7)
         .addImm(1);
     MI.setDesc(get(PPC::ISYNC));
+    MI.removeOperand(1);
     MI.removeOperand(0);
     return true;
   }
@@ -5692,15 +5693,13 @@ namespace {
 class PPCPipelinerLoopInfo : public TargetInstrInfo::PipelinerLoopInfo {
   MachineInstr *Loop, *EndLoop, *LoopCount;
   MachineFunction *MF;
-  const TargetInstrInfo *TII;
   int64_t TripCount;
 
 public:
   PPCPipelinerLoopInfo(MachineInstr *Loop, MachineInstr *EndLoop,
                        MachineInstr *LoopCount)
       : Loop(Loop), EndLoop(EndLoop), LoopCount(LoopCount),
-        MF(Loop->getParent()->getParent()),
-        TII(MF->getSubtarget().getInstrInfo()) {
+        MF(Loop->getParent()->getParent()) {
     // Inspect the Loop instruction up-front, as it may be deleted when we call
     // createTripCountGreaterCondition.
     if (LoopCount->getOpcode() == PPC::LI8 || LoopCount->getOpcode() == PPC::LI)

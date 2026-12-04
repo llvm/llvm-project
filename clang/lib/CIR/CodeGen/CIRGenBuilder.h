@@ -463,8 +463,8 @@ public:
                             cir::DynamicCastInfoAttr info) {
     auto castKind =
         isRefCast ? cir::DynamicCastKind::Ref : cir::DynamicCastKind::Ptr;
-    return cir::DynamicCastOp::create(*this, loc, destType, castKind, src,
-                                      info);
+    return cir::DynamicCastOp::create(*this, loc, destType, castKind, src, info,
+                                      /*tbaa=*/cir::TBAATagAttr());
   }
 
   mlir::Value createDynCastToVoid(mlir::Location loc, mlir::Value src) {
@@ -472,7 +472,8 @@ public:
     cir::PointerType destTy = getVoidPtrTy(srcPtrTy.getAddrSpace());
     return cir::DynamicCastOp::create(*this, loc, destTy,
                                       cir::DynamicCastKind::Ptr, src,
-                                      cir::DynamicCastInfoAttr{});
+                                      cir::DynamicCastInfoAttr{},
+                                      /*tbaa=*/cir::TBAATagAttr());
   }
 
   //===--------------------------------------------------------------------===//
@@ -555,7 +556,7 @@ public:
                                /*alignment=*/align,
                                /*sync_scope=*/cir::SyncScopeKindAttr{},
                                /*mem_order=*/cir::MemOrderAttr{},
-                               /*invariant=*/false);
+                               /*invariant=*/false, /*tbaa=*/{});
   }
 
   cir::LoadOp createAlignedLoad(mlir::Location loc, mlir::Type ty,
@@ -569,7 +570,7 @@ public:
                                alignAttr,
                                /*sync_scope=*/cir::SyncScopeKindAttr{},
                                /*mem_order=*/cir::MemOrderAttr{},
-                               /*invariant=*/false);
+                               /*invariant=*/false, /*tbaa=*/{});
   }
 
   cir::LoadOp
