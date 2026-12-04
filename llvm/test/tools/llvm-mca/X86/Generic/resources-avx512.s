@@ -421,6 +421,66 @@ vfmadd231ss       {rd-sae}, %xmm16, %xmm17, %xmm19
 vfmadd231ss       {rd-sae}, %xmm16, %xmm17, %xmm19 {k1}
 vfmadd231ss       {rd-sae}, %xmm16, %xmm17, %xmm19 {z}{k1}
 
+vfmsub132sd       %xmm16, %xmm17, %xmm19
+vfmsub132sd       (%rax), %xmm17, %xmm19
+vfmsub132sd       %xmm16, %xmm17, %xmm19 {k1}
+vfmsub132sd       (%rax), %xmm17, %xmm19 {k1}
+vfmsub132sd       %xmm16, %xmm17, %xmm19 {z}{k1}
+vfmsub132sd       (%rax), %xmm17, %xmm19 {z}{k1}
+vfmsub132sd       {rd-sae}, %xmm16, %xmm17, %xmm19
+vfmsub132sd       {rd-sae}, %xmm16, %xmm17, %xmm19 {k1}
+vfmsub132sd       {rd-sae}, %xmm16, %xmm17, %xmm19 {z}{k1}
+
+vfmsub213sd       %xmm16, %xmm17, %xmm19
+vfmsub213sd       (%rax), %xmm17, %xmm19
+vfmsub213sd       %xmm16, %xmm17, %xmm19 {k1}
+vfmsub213sd       (%rax), %xmm17, %xmm19 {k1}
+vfmsub213sd       %xmm16, %xmm17, %xmm19 {z}{k1}
+vfmsub213sd       (%rax), %xmm17, %xmm19 {z}{k1}
+vfmsub213sd       {rd-sae}, %xmm16, %xmm17, %xmm19
+vfmsub213sd       {rd-sae}, %xmm16, %xmm17, %xmm19 {k1}
+vfmsub213sd       {rd-sae}, %xmm16, %xmm17, %xmm19 {z}{k1}
+
+vfmsub231sd       %xmm16, %xmm17, %xmm19
+vfmsub231sd       (%rax), %xmm17, %xmm19
+vfmsub231sd       %xmm16, %xmm17, %xmm19 {k1}
+vfmsub231sd       (%rax), %xmm17, %xmm19 {k1}
+vfmsub231sd       %xmm16, %xmm17, %xmm19 {z}{k1}
+vfmsub231sd       (%rax), %xmm17, %xmm19 {z}{k1}
+vfmsub231sd       {rd-sae}, %xmm16, %xmm17, %xmm19
+vfmsub231sd       {rd-sae}, %xmm16, %xmm17, %xmm19 {k1}
+vfmsub231sd       {rd-sae}, %xmm16, %xmm17, %xmm19 {z}{k1}
+
+vfmsub132ss       %xmm16, %xmm17, %xmm19
+vfmsub132ss       (%rax), %xmm17, %xmm19
+vfmsub132ss       %xmm16, %xmm17, %xmm19 {k1}
+vfmsub132ss       (%rax), %xmm17, %xmm19 {k1}
+vfmsub132ss       %xmm16, %xmm17, %xmm19 {z}{k1}
+vfmsub132ss       (%rax), %xmm17, %xmm19 {z}{k1}
+vfmsub132ss       {rd-sae}, %xmm16, %xmm17, %xmm19
+vfmsub132ss       {rd-sae}, %xmm16, %xmm17, %xmm19 {k1}
+vfmsub132ss       {rd-sae}, %xmm16, %xmm17, %xmm19 {z}{k1}
+
+vfmsub213ss       %xmm16, %xmm17, %xmm19
+vfmsub213ss       (%rax), %xmm17, %xmm19
+vfmsub213ss       %xmm16, %xmm17, %xmm19 {k1}
+vfmsub213ss       (%rax), %xmm17, %xmm19 {k1}
+vfmsub213ss       %xmm16, %xmm17, %xmm19 {z}{k1}
+vfmsub213ss       (%rax), %xmm17, %xmm19 {z}{k1}
+vfmsub213ss       {rd-sae}, %xmm16, %xmm17, %xmm19
+vfmsub213ss       {rd-sae}, %xmm16, %xmm17, %xmm19 {k1}
+vfmsub213ss       {rd-sae}, %xmm16, %xmm17, %xmm19 {z}{k1}
+
+vfmsub231ss       %xmm16, %xmm17, %xmm19
+vfmsub231ss       (%rax), %xmm17, %xmm19
+vfmsub231ss       %xmm16, %xmm17, %xmm19 {k1}
+vfmsub231ss       (%rax), %xmm17, %xmm19 {k1}
+vfmsub231ss       %xmm16, %xmm17, %xmm19 {z}{k1}
+vfmsub231ss       (%rax), %xmm17, %xmm19 {z}{k1}
+vfmsub231ss       {rd-sae}, %xmm16, %xmm17, %xmm19
+vfmsub231ss       {rd-sae}, %xmm16, %xmm17, %xmm19 {k1}
+vfmsub231ss       {rd-sae}, %xmm16, %xmm17, %xmm19 {z}{k1}
+
 vgatherdpd        (%rax,%ymm1,2), %zmm2 {k1}
 vgatherdps        (%rax,%zmm1,2), %zmm2 {k1}
 vgatherqpd        (%rax,%zmm1,2), %zmm2 {k1}
@@ -1609,6 +1669,60 @@ vunpcklps         (%rax){1to16}, %zmm17, %zmm19 {z}{k1}
 # CHECK-NEXT:  1      5     0.50                        vfmadd231ss	{rd-sae}, %xmm16, %xmm17, %xmm19
 # CHECK-NEXT:  1      5     0.50                        vfmadd231ss	{rd-sae}, %xmm16, %xmm17, %xmm19 {%k1}
 # CHECK-NEXT:  1      5     0.50                        vfmadd231ss	{rd-sae}, %xmm16, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  1      5     0.50                        vfmsub132sd	%xmm16, %xmm17, %xmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub132sd	(%rax), %xmm17, %xmm19
+# CHECK-NEXT:  1      5     0.50                        vfmsub132sd	%xmm16, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub132sd	(%rax), %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  1      5     0.50                        vfmsub132sd	%xmm16, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub132sd	(%rax), %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  1      5     0.50                        vfmsub132sd	{rd-sae}, %xmm16, %xmm17, %xmm19
+# CHECK-NEXT:  1      5     0.50                        vfmsub132sd	{rd-sae}, %xmm16, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  1      5     0.50                        vfmsub132sd	{rd-sae}, %xmm16, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  1      5     0.50                        vfmsub213sd	%xmm16, %xmm17, %xmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub213sd	(%rax), %xmm17, %xmm19
+# CHECK-NEXT:  1      5     0.50                        vfmsub213sd	%xmm16, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub213sd	(%rax), %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  1      5     0.50                        vfmsub213sd	%xmm16, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub213sd	(%rax), %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  1      5     0.50                        vfmsub213sd	{rd-sae}, %xmm16, %xmm17, %xmm19
+# CHECK-NEXT:  1      5     0.50                        vfmsub213sd	{rd-sae}, %xmm16, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  1      5     0.50                        vfmsub213sd	{rd-sae}, %xmm16, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  1      5     0.50                        vfmsub231sd	%xmm16, %xmm17, %xmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub231sd	(%rax), %xmm17, %xmm19
+# CHECK-NEXT:  1      5     0.50                        vfmsub231sd	%xmm16, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub231sd	(%rax), %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  1      5     0.50                        vfmsub231sd	%xmm16, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub231sd	(%rax), %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  1      5     0.50                        vfmsub231sd	{rd-sae}, %xmm16, %xmm17, %xmm19
+# CHECK-NEXT:  1      5     0.50                        vfmsub231sd	{rd-sae}, %xmm16, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  1      5     0.50                        vfmsub231sd	{rd-sae}, %xmm16, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  1      5     0.50                        vfmsub132ss	%xmm16, %xmm17, %xmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub132ss	(%rax), %xmm17, %xmm19
+# CHECK-NEXT:  1      5     0.50                        vfmsub132ss	%xmm16, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub132ss	(%rax), %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  1      5     0.50                        vfmsub132ss	%xmm16, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub132ss	(%rax), %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  1      5     0.50                        vfmsub132ss	{rd-sae}, %xmm16, %xmm17, %xmm19
+# CHECK-NEXT:  1      5     0.50                        vfmsub132ss	{rd-sae}, %xmm16, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  1      5     0.50                        vfmsub132ss	{rd-sae}, %xmm16, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  1      5     0.50                        vfmsub213ss	%xmm16, %xmm17, %xmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub213ss	(%rax), %xmm17, %xmm19
+# CHECK-NEXT:  1      5     0.50                        vfmsub213ss	%xmm16, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub213ss	(%rax), %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  1      5     0.50                        vfmsub213ss	%xmm16, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub213ss	(%rax), %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  1      5     0.50                        vfmsub213ss	{rd-sae}, %xmm16, %xmm17, %xmm19
+# CHECK-NEXT:  1      5     0.50                        vfmsub213ss	{rd-sae}, %xmm16, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  1      5     0.50                        vfmsub213ss	{rd-sae}, %xmm16, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  1      5     0.50                        vfmsub231ss	%xmm16, %xmm17, %xmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub231ss	(%rax), %xmm17, %xmm19
+# CHECK-NEXT:  1      5     0.50                        vfmsub231ss	%xmm16, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub231ss	(%rax), %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  1      5     0.50                        vfmsub231ss	%xmm16, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub231ss	(%rax), %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  1      5     0.50                        vfmsub231ss	{rd-sae}, %xmm16, %xmm17, %xmm19
+# CHECK-NEXT:  1      5     0.50                        vfmsub231ss	{rd-sae}, %xmm16, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  1      5     0.50                        vfmsub231ss	{rd-sae}, %xmm16, %xmm17, %xmm19 {%k1} {z}
 # CHECK-NEXT:  1      5     0.50    *                   vgatherdpd	(%rax,%ymm1,2), %zmm2 {%k1}
 # CHECK-NEXT:  1      5     0.50    *                   vgatherdps	(%rax,%zmm1,2), %zmm2 {%k1}
 # CHECK-NEXT:  1      5     0.50    *                   vgatherqpd	(%rax,%zmm1,2), %zmm2 {%k1}
@@ -2332,7 +2446,7 @@ vunpcklps         (%rax){1to16}, %zmm17, %zmm19 {z}{k1}
 
 # CHECK:      Resource pressure per iteration:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6.0]  [6.1]
-# CHECK-NEXT:  -     1506.00 225.00 362.00 25.00 604.00 328.50 328.50
+# CHECK-NEXT:  -     1506.00 252.00 389.00 25.00 604.00 337.50 337.50
 
 # CHECK:      Resource pressure by instruction:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6.0]  [6.1]  Instructions:
@@ -2705,6 +2819,60 @@ vunpcklps         (%rax){1to16}, %zmm17, %zmm19 {z}{k1}
 # CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmadd231ss	{rd-sae}, %xmm16, %xmm17, %xmm19
 # CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmadd231ss	{rd-sae}, %xmm16, %xmm17, %xmm19 {%k1}
 # CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmadd231ss	{rd-sae}, %xmm16, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub132sd	%xmm16, %xmm17, %xmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub132sd	(%rax), %xmm17, %xmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub132sd	%xmm16, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub132sd	(%rax), %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub132sd	%xmm16, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub132sd	(%rax), %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub132sd	{rd-sae}, %xmm16, %xmm17, %xmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub132sd	{rd-sae}, %xmm16, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub132sd	{rd-sae}, %xmm16, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub213sd	%xmm16, %xmm17, %xmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub213sd	(%rax), %xmm17, %xmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub213sd	%xmm16, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub213sd	(%rax), %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub213sd	%xmm16, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub213sd	(%rax), %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub213sd	{rd-sae}, %xmm16, %xmm17, %xmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub213sd	{rd-sae}, %xmm16, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub213sd	{rd-sae}, %xmm16, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub231sd	%xmm16, %xmm17, %xmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub231sd	(%rax), %xmm17, %xmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub231sd	%xmm16, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub231sd	(%rax), %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub231sd	%xmm16, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub231sd	(%rax), %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub231sd	{rd-sae}, %xmm16, %xmm17, %xmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub231sd	{rd-sae}, %xmm16, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub231sd	{rd-sae}, %xmm16, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub132ss	%xmm16, %xmm17, %xmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub132ss	(%rax), %xmm17, %xmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub132ss	%xmm16, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub132ss	(%rax), %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub132ss	%xmm16, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub132ss	(%rax), %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub132ss	{rd-sae}, %xmm16, %xmm17, %xmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub132ss	{rd-sae}, %xmm16, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub132ss	{rd-sae}, %xmm16, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub213ss	%xmm16, %xmm17, %xmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub213ss	(%rax), %xmm17, %xmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub213ss	%xmm16, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub213ss	(%rax), %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub213ss	%xmm16, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub213ss	(%rax), %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub213ss	{rd-sae}, %xmm16, %xmm17, %xmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub213ss	{rd-sae}, %xmm16, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub213ss	{rd-sae}, %xmm16, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub231ss	%xmm16, %xmm17, %xmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub231ss	(%rax), %xmm17, %xmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub231ss	%xmm16, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub231ss	(%rax), %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub231ss	%xmm16, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub231ss	(%rax), %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub231ss	{rd-sae}, %xmm16, %xmm17, %xmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub231ss	{rd-sae}, %xmm16, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub231ss	{rd-sae}, %xmm16, %xmm17, %xmm19 {%k1} {z}
 # CHECK-NEXT:  -      -      -      -      -      -     0.50   0.50   vgatherdpd	(%rax,%ymm1,2), %zmm2 {%k1}
 # CHECK-NEXT:  -      -      -      -      -      -     0.50   0.50   vgatherdps	(%rax,%zmm1,2), %zmm2 {%k1}
 # CHECK-NEXT:  -      -      -      -      -      -     0.50   0.50   vgatherqpd	(%rax,%zmm1,2), %zmm2 {%k1}
