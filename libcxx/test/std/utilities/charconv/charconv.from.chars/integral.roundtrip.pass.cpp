@@ -74,8 +74,6 @@ struct test_signed : roundtrip_test_base
 };
 
 #if defined(__BITINT_MAXWIDTH__) && __BITINT_MAXWIDTH__ >= 4096
-// Round-trip is the broad-coverage backbone for wide _BitInt: to_chars then
-// from_chars must recover the value and consume exactly what was written.
 template <int Bits>
 TEST_CONSTEXPR_CXX23 void rt_one(unsigned _BitInt(Bits) u, int base) {
   char buf[Bits + 2]; // base 2 is the widest: up to Bits digits, plus a sign
@@ -108,15 +106,19 @@ TEST_CONSTEXPR_CXX23 void rt_width() {
   }
 }
 
-// Byte-aligned widths only, kept small enough for constant evaluation.
 TEST_CONSTEXPR_CXX23 bool test_wide() {
   rt_width<256>();
+#  if !TEST_HAS_FEATURE(memory_sanitizer)
+  rt_width<129>();
+  rt_width<257>();
+#    ifdef TEST_HAS_NO_INT128
+  rt_width<65>();
+  rt_width<96>();
+#    endif
+#  endif
   return true;
 }
 
-// 4096 bits is the headline "reasonable width": exercise it in constant
-// evaluation too, on a representative base/value subset. The full base sweep at
-// this width is kept at runtime (test_wide_runtime) to bound constexpr cost.
 TEST_CONSTEXPR_CXX23 bool test_wide_4096() {
   using U        = unsigned _BitInt(4096);
   using S        = signed _BitInt(4096);
@@ -135,9 +137,7 @@ TEST_CONSTEXPR_CXX23 bool test_wide_4096() {
   return true;
 }
 
-// Independent oracle: dec/hex strings computed by Python's bignum catch a bug
-// to_chars and from_chars could share (a round-trip cannot). Sparse bit pattern
-// gives long interior-zero digit runs.
+// Python-generated strings provide an independent oracle for both conversions.
 TEST_CONSTEXPR_CXX23 bool test_wide_oracle() {
   using U   = unsigned _BitInt(4096);
   const U v = (U(1) << 4095) | (U(1) << 3000) | (U(1) << 1500) | (U(1) << 700) | U(0xDEADBEEFCAFEULL);
@@ -166,8 +166,6 @@ TEST_CONSTEXPR_CXX23 bool test_wide_oracle() {
       "00000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000"
       "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
       "0000000000000000000000deadbeefcafe";
-  // Base 36 exercises the generic loop's full 0-9a-z alphabet, which the base-10
-  // and base-16 (LUT) checks above do not reach.
   const char b36[] =
       "1c58ccvc205beuqph4wbfhcolylc3mogv6cfu44q0ny092hqw421ukr2pnoci21sapp8q00xd2kotzuf65r9stubez1tfplsprvrzegyah5l9h"
       "71zr6zddlj4112jbkymn7hv9porwxfhp8jmu3gjgabuvjoc0t3p140isx85z3k4yuaoxq4r9wmummh8rujjxrazfodidhk9o6apnne4pacu79i"
@@ -208,20 +206,10 @@ TEST_CONSTEXPR_CXX23 bool test_wide_oracle() {
   return true;
 }
 
-// Wider and non-byte-aligned widths at runtime. Non-aligned widths are excluded
-// from constant evaluation pending the clang-23 fix for constexpr
-// __builtin_mul_overflow on non-byte-aligned _BitInt (llvm.org/PR204085).
 void test_wide_runtime() {
   rt_width<512>();
-  rt_width<129>();
-  rt_width<257>();
-#  if __SIZEOF_POINTER__ >= 8
-  // The widest sweeps are quadratic and, with 32-bit limbs, overrun the lit
-  // timeout on a 32-bit target (seen on clang-21 i686-mingw). 64-bit configs
-  // cover them; 32-bit keeps the smaller wide widths above.
   rt_width<1000>();
   rt_width<4096>();
-#  endif
 }
 #endif
 
@@ -242,20 +230,12 @@ int main(int, char**) {
 #if defined(__BITINT_MAXWIDTH__) && __BITINT_MAXWIDTH__ >= 4096
     test_wide();
     test_wide_runtime();
-    // 4096-bit round-trips (runtime and constant-evaluated) run on 64-bit targets
-    // only. On a 32-bit target the quadratic base-10 conversion is slow enough to
-    // exceed the lit timeout (seen on clang-21 i686-mingw); the smaller wide
-    // widths in test_wide / test_wide_runtime still cover 32-bit.
-#  if __SIZEOF_POINTER__ >= 8
     test_wide_4096();
     test_wide_oracle();
-#  endif
 #  if TEST_STD_VER > 20
     static_assert(test_wide());
-#    if __SIZEOF_POINTER__ >= 8
     static_assert(test_wide_4096());
     static_assert(test_wide_oracle());
-#    endif
 #  endif
 #endif
 

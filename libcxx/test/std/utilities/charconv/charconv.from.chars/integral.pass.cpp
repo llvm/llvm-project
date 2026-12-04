@@ -150,8 +150,6 @@ struct test_signed
 };
 
 #if defined(__BITINT_MAXWIDTH__) && __BITINT_MAXWIDTH__ >= 256
-// _BitInt wider than 128 bits parses via the generic Horner accumulator. The
-// error paths must leave value unmodified; check that with a sentinel.
 template <class T, std::size_t N>
 TEST_CONSTEXPR_CXX23 void fc_ok(const char (&s)[N], T expect, std::size_t consumed, int base = 10) {
   T v    = 0x55;
@@ -159,6 +157,11 @@ TEST_CONSTEXPR_CXX23 void fc_ok(const char (&s)[N], T expect, std::size_t consum
   assert(r.ec == std::errc{});
   assert(r.ptr == s + consumed);
   assert(v == expect);
+  if (base == 10) {
+    v = 0x55;
+    r = std::from_chars(s, s + N - 1, v);
+    assert(r.ec == std::errc{} && r.ptr == s + consumed && v == expect);
+  }
 }
 
 template <class T, std::size_t N>
@@ -195,6 +198,9 @@ TEST_CONSTEXPR_CXX23 bool test_wide() {
   fc_ok<U>("0x10", U(0), 1, 16); // no 0x prefix: matches '0', stops at 'x'
   fc_ok<U>("0b10", U(0), 1, 2);  // no 0b prefix: matches '0', stops at 'b'
   fc_ok<U>("12", U(1), 1, 2);    // '2' >= base 2: stops
+  fc_ok<U>("1000000001!", U(1000000001u), 10);
+  fc_ok<U>("1000000000000000001", U(1000000000000000001ULL), 19);
+  fc_ok<U>("0000000000000000000000000000000000000000000000000000000000000000007", U(7), 67);
 
   // No match: value unmodified, ptr == first.
   fc_invalid<U>("");
@@ -210,9 +216,9 @@ TEST_CONSTEXPR_CXX23 bool test_wide() {
   fc_oor<U>("115792089237316195423570985008687907853269984665640564039457584007913129639936zzz", 78);
   fc_oor<S>("57896044618658097711785492504343953926634992332820282019728792003956564819968",
             77); // 2^255 = signed max + 1
+  fc_oor<S>("-57896044618658097711785492504343953926634992332820282019728792003956564819969!", 78);
 
-  // Most-negative -2^255 succeeds: magnitude is signed max + 1 but valid as a
-  // negative value.
+  // The positive magnitude is out of range, but the negative value is valid.
   fc_ok<S>("-57896044618658097711785492504343953926634992332820282019728792003956564819968",
            std::numeric_limits<S>::min(),
            78);
@@ -224,6 +230,18 @@ TEST_CONSTEXPR_CXX23 bool test_wide() {
   fc_ok<S>("57896044618658097711785492504343953926634992332820282019728792003956564819967",
            std::numeric_limits<S>::max(),
            77); // 2^255 - 1
+#  if !TEST_HAS_FEATURE(memory_sanitizer)
+  using U129 = unsigned _BitInt(129);
+  fc_ok<U129>("680564733841876926926749214863536422911", std::numeric_limits<U129>::max(), 39);
+  fc_ok<U129>("fvvvvvvvvvvvvvvvvvvvvvvvvv", std::numeric_limits<U129>::max(), 26, 32);
+  fc_ok<U129>("v", U129(31), 1, 32);
+  fc_oor<U129>("680564733841876926926749214863536422912!", 39);
+  fc_oor<U129>("20000000000000000000000000000000000000000000000000000000000000000!", 65, 4);
+  fc_oor<U129>("10000000000000000000000000000000000000000000!", 44, 8);
+  fc_oor<U129>("200000000000000000000000000000000!", 33, 16);
+  fc_oor<U129>("g0000000000000000000000000!", 26, 32);
+  fc_oor<U129>("ub7vu3zybfbdjxbgx6zz9le68!", 25, 36);
+#  endif
   return true;
 }
 #endif

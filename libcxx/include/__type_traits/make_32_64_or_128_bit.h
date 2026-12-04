@@ -44,18 +44,18 @@ using __make_32_64_or_128_bit_t _LIBCPP_NODEBUG =
     > > >;
 // clang-format on
 
-// True for a _BitInt wider than 128 bits, i.e. an integer with no 32/64/128-bit
-// promotion target. charconv converts these with a bignum path built on the
-// type's own arithmetic. __make_32_64_or_128_bit_t is not usable to detect this:
-// for such a type it is not void but ill-formed (it feeds void to __make_unsigned),
-// so the test is on sizeof, matching the trait's own logic.
+#if _LIBCPP_STD_VER >= 17
+
+// Integers without a native charconv promotion target use the limb path.
 template <class _Tp>
 inline const bool __is_wide_bitint_v =
-#if _LIBCPP_HAS_INT128
+#  if _LIBCPP_HAS_INT128
     sizeof(_Tp) > sizeof(__int128_t);
-#else
+#  else
     sizeof(_Tp) > sizeof(long long);
-#endif
+#  endif
+
+#endif // _LIBCPP_STD_VER >= 17
 
 _LIBCPP_END_NAMESPACE_STD
 

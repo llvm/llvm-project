@@ -288,26 +288,39 @@ struct test_signed : to_chars_test_base
 };
 
 #if defined(__BITINT_MAXWIDTH__) && __BITINT_MAXWIDTH__ >= 4096
-// _BitInt wider than 128 bits has no native promotion target, so the native
-// harness above (fixed buffer, strtoll reference) does not apply. Check it with
-// hand-verified literals plus exact-fit / one-too-short buffer handling.
+// The native harness uses a fixed buffer and a strtoll reference.
 template <class T, std::size_t N>
 TEST_CONSTEXPR_CXX23 void test_wide_one(T v, const char (&expect)[N], int base = 10) {
-  const std::size_t len = N - 1;
-  char buf[4200];
-
-  std::to_chars_result r = std::to_chars(buf, buf + sizeof(buf), v, base);
-  assert(r.ec == std::errc{});
-  assert(static_cast<std::size_t>(r.ptr - buf) == len);
-  for (std::size_t i = 0; i < len; ++i)
-    assert(buf[i] == expect[i]);
-
-  // Exact-fit buffer succeeds; one byte short fails with ptr == last and no
-  // assertion on the (unspecified) buffer contents.
-  r = std::to_chars(buf, buf + len, v, base);
-  assert(r.ec == std::errc{} && r.ptr == buf + len);
-  r = std::to_chars(buf, buf + len - 1, v, base);
-  assert(r.ec == std::errc::value_too_large && r.ptr == buf + len - 1);
+  const std::size_t len          = N - 1;
+  const std::size_t capacities[] = {0, len - 1, len, len + 1};
+  for (std::size_t capacity : capacities) {
+    char buf[N + 2] = {};
+    for (char& c : buf)
+      c = '#';
+    char* first = buf + 1;
+    auto r      = std::to_chars(first, first + capacity, v, base);
+    assert(buf[0] == '#');
+    for (std::size_t i = capacity + 1; i < sizeof(buf); ++i)
+      assert(buf[i] == '#');
+    if (capacity < len) {
+      assert(r.ec == std::errc::value_too_large && r.ptr == first + capacity);
+    } else {
+      assert(r.ec == std::errc{} && r.ptr == first + len);
+      for (std::size_t i = 0; i < len; ++i)
+        assert(first[i] == expect[i]);
+      assert(first[len] == '#');
+    }
+  }
+  if (base == 10) {
+    char buf[N] = {};
+    for (char& c : buf)
+      c = '#';
+    auto r = std::to_chars(buf, buf + len, v);
+    assert(r.ec == std::errc{} && r.ptr == buf + len);
+    for (std::size_t i = 0; i < len; ++i)
+      assert(buf[i] == expect[i]);
+    assert(buf[len] == '#');
+  }
 }
 
 TEST_CONSTEXPR_CXX23 bool test_wide() {
@@ -326,12 +339,16 @@ TEST_CONSTEXPR_CXX23 bool test_wide() {
   test_wide_one(S(-255), "-ff", 16);
   test_wide_one(S(-10), "-1010", 2);
 
-  // Trailing/interior zeros must survive (no stray digit dropping).
+  // Decimal chunk boundaries include zero-filled chunks.
+  test_wide_one(U(999999999u), "999999999");
   test_wide_one(U(1000000000u), "1000000000");
+  test_wide_one(U(1000000001u), "1000000001");
+  test_wide_one(U(1000000000000000000ULL), "1000000000000000000");
+  test_wide_one(U(1000000000000000001ULL), "1000000000000000001");
+  test_wide_one((U(1) << 128) | (U(1) << 64) | (U(1) << 32) | 1, "4000000000000000000002000000000040000000001", 8);
+  test_wide_one((U(1) << 128) | (U(1) << 64) | (U(1) << 32) | 1, "8000000000000g000004000001", 32);
+  test_wide_one((U(1) << 129) - 1, "13333333333333333333333333333333333333333333333333333333333333333", 4);
 
-  // Signed min = -2^255: magnitude 2^255 is not representable in S, so it must
-  // be formed in the unsigned counterpart. (Base 2 is covered by the round-trip
-  // test to avoid a 257-character literal.)
   test_wide_one(SLn::min(), "-57896044618658097711785492504343953926634992332820282019728792003956564819968");
   test_wide_one(SLn::min(), "-8000000000000000000000000000000000000000000000000000000000000000", 16);
 
