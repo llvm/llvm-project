@@ -1,0 +1,244 @@
+Check how dsymutil finds the dSYM of a merged library, and that without a
+usable one, the object files of the library are linked instead.
+
+The inputs are those of mergeable-libs-relocation-map.test, plus a _debug
+build variant of libfoo, which is built at -O0 under the same install name,
+and merged with libbar into libvariant:
+
+$ cd llvm/test/tools/dsymutil
+$ D=Inputs/mergeable-libs/dwarf5
+$ LINK="clang -target arm64-apple-macos15 -dynamiclib \
+    -Wl,-oso_prefix,$(pwd -P)/ -Wl,-segalign,0x1000"
+$ clang -target arm64-apple-macos15 -isysroot / -g -gdwarf-5 -O0 \
+    -fdebug-compilation-dir=/tmp -c Inputs/mergeable-libs/foo.c \
+    -o $D/foo_debug.o
+$ ZERO_AR_DATE=1 $LINK -Wl,-make_mergeable \
+    -install_name /path/to/libfoo.dylib $D/foo_debug.o -o $D/libfoo_debug.dylib
+$ ZERO_AR_DATE=1 $LINK $D/client.o -Wl,-merge_library,$D/libfoo_debug.dylib \
+    -Wl,-merge_library,$D/libbar.dylib -o $D/libvariant.dylib
+
+DEFINE: %{in} = %p/../Inputs/mergeable-libs/dwarf5
+DEFINE: %{dsymutil} = dsymutil -oso-prepend-path=%p/..
+DEFINE: %{map} = Contents/Resources/Relocations/aarch64
+
+Each binary is linked with both DWARF linkers.
+
+DEFINE: %{args} =
+DEFINE: %{warnings} =
+DEFINE: %{check} =
+DEFINE: %{link} = \
+DEFINE:   rm -rf %t/classic.dSYM %t/parallel.dSYM \
+DEFINE:   && %{dsymutil} --linker classic %{args} -o %t/classic.dSYM 2>&1 \
+DEFINE:     | %{warnings} \
+DEFINE:   && %{dsymutil} --linker parallel %{args} -o %t/parallel.dSYM 2>&1 \
+DEFINE:     | %{warnings} \
+DEFINE:   && llvm-dwarfdump --debug-info %t/classic.dSYM | FileCheck %s %{check} \
+DEFINE:   && llvm-dwarfdump --debug-info %t/parallel.dSYM | FileCheck %s %{check}
+
+RUN: rm -rf %t && split-file %s %t
+
+A variant has its own DWARF and relocation map in the dSYM of the library,
+which are used before those of the library itself. libbar has no variant.
+Search paths without the dSYMs are skipped silently.
+
+RUN: %{dsymutil} %{in}/libfoo.dylib -o %t/dsyms/libfoo.dylib.dSYM
+RUN: %{dsymutil} %{in}/libfoo_debug.dylib -o %t/dsyms/libfoo.dylib.dSYM
+RUN: %{dsymutil} %{in}/libbar.dylib -o %t/dsyms/libbar.dylib.dSYM
+REDEFINE: %{args} = -build-variant-suffix=_debug -D %t/nowhere -D %t/dsyms \
+REDEFINE:   %{in}/libvariant.dylib
+REDEFINE: %{warnings} = count 0
+REDEFINE: %{check} = --check-prefix=VARIANT
+RUN: %{link}
+
+VARIANT:      DW_AT_name ("Inputs/mergeable-libs/foo.c")
+VARIANT:      DW_AT_APPLE_origin ("/path/to/libfoo.dylib")
+VARIANT:      DW_TAG_subprogram
+VARIANT-NEXT:   DW_AT_low_pc (0x00000000000004f4)
+VARIANT:        DW_AT_name ("foo")
+VARIANT:      DW_TAG_formal_parameter
+VARIANT-NEXT:   DW_AT_location (DW_OP_breg31 WSP+8)
+VARIANT:      DW_AT_name ("Inputs/mergeable-libs/bar.c")
+VARIANT:      DW_AT_APPLE_origin ("/path/to/libbar.dylib")
+VARIANT:      DW_TAG_subprogram
+VARIANT-NEXT:   DW_AT_low_pc (0x0000000000000574)
+VARIANT:        DW_AT_name ("bar")
+
+The DWARF of libfoo describes other code than its variant. When the variant is
+in the dSYM but unusable, the object file of libfoo is linked.
+
+RUN: cp -r %t/dsyms %t/badvariant
+RUN: cp %t/empty.yml \
+RUN:   %t/badvariant/libfoo.dylib.dSYM/%{map}/libfoo_debug.dylib.yml
+REDEFINE: %{args} = -build-variant-suffix=_debug -D %t/badvariant \
+REDEFINE:   %{in}/libvariant.dylib
+REDEFINE: %{warnings} = FileCheck %s --check-prefix=BADVARIANT-WARN \
+REDEFINE:   --implicit-check-not=warning
+REDEFINE: %{check} = --check-prefix=BADVARIANT
+RUN: %{link}
+
+BADVARIANT-WARN:      warning: (arm64) {{.*}}libfoo_debug.dylib.yml relocation map file has no usable relocation
+BADVARIANT-WARN-NEXT: warning: (arm64) /path/to/libfoo.dylib no usable dSYM of the library was found in the dSYM search paths, linking its object files instead
+
+BADVARIANT:      DW_AT_name ("Inputs/mergeable-libs/foo.c")
+BADVARIANT-NOT:  DW_AT_APPLE_origin
+BADVARIANT:      DW_TAG_subprogram
+BADVARIANT-NEXT:   DW_AT_low_pc (0x00000000000004f4)
+BADVARIANT:        DW_AT_name ("foo")
+BADVARIANT:      DW_AT_name ("Inputs/mergeable-libs/bar.c")
+BADVARIANT:      DW_AT_APPLE_origin ("/path/to/libbar.dylib")
+
+Without the dSYM of libbar, its object file is linked. libbar comes after
+libfoo, whose dSYM is found, and must not get the symbols of libbar.
+
+RUN: %{dsymutil} %{in}/libfoo.dylib -o %t/onlyfoo/libfoo.dylib.dSYM
+REDEFINE: %{args} = -D %t/onlyfoo %{in}/libclient.dylib
+REDEFINE: %{warnings} = FileCheck %s --check-prefix=NOBAR-WARN \
+REDEFINE:   --implicit-check-not=warning
+REDEFINE: %{check} = --check-prefix=NOBAR
+RUN: %{link}
+
+NOBAR-WARN: warning: (arm64) /path/to/libbar.dylib no usable dSYM of the library was found in the dSYM search paths, linking its object files instead
+
+NOBAR:      DW_AT_name ("Inputs/mergeable-libs/foo.c")
+NOBAR:      DW_AT_APPLE_origin ("/path/to/libfoo.dylib")
+NOBAR:      DW_TAG_subprogram
+NOBAR-NEXT:   DW_AT_low_pc (0x00000000000004f4)
+NOBAR:        DW_AT_name ("foo")
+NOBAR:      DW_AT_name ("Inputs/mergeable-libs/bar.c")
+NOBAR-NOT:  DW_AT_APPLE_origin
+NOBAR:      DW_TAG_variable
+NOBAR-NEXT:   DW_AT_name ("bar_counter")
+NOBAR:        DW_AT_location (DW_OP_addr 0x1028)
+NOBAR:      DW_TAG_subprogram
+NOBAR-NEXT:   DW_AT_low_pc (0x0000000000000558)
+NOBAR:        DW_AT_name ("bar")
+
+A merged library has an N_LIB entry for each of its object files: the missing
+dSYM of libclient is reported once, and its three object files are linked.
+
+REDEFINE: %{args} = -D %t/nowhere %{in}/libtop.dylib
+REDEFINE: %{warnings} = FileCheck %s --check-prefix=NOCLIENT-WARN \
+REDEFINE:   --implicit-check-not=warning
+REDEFINE: %{check} = --check-prefix=NOCLIENT \
+REDEFINE:   --implicit-check-not=DW_AT_APPLE_origin
+RUN: %{link}
+
+NOCLIENT-WARN: warning: (arm64) /path/to/libclient.dylib no usable dSYM of the library was found in the dSYM search paths, linking its object files instead
+
+NOCLIENT:      DW_AT_name ("Inputs/mergeable-libs/top.c")
+NOCLIENT:      DW_AT_name ("Inputs/mergeable-libs/client.c")
+NOCLIENT:      DW_TAG_subprogram
+NOCLIENT-NEXT:   DW_AT_low_pc (0x00000000000004e0)
+NOCLIENT:        DW_AT_name ("display")
+NOCLIENT:      DW_AT_name ("Inputs/mergeable-libs/foo.c")
+NOCLIENT:      DW_TAG_subprogram
+NOCLIENT-NEXT:   DW_AT_low_pc (0x000000000000050c)
+NOCLIENT:        DW_AT_name ("foo")
+NOCLIENT:      DW_AT_name ("Inputs/mergeable-libs/bar.c")
+NOCLIENT:      DW_TAG_subprogram
+NOCLIENT-NEXT:   DW_AT_low_pc (0x0000000000000570)
+NOCLIENT:        DW_AT_name ("bar")
+
+A dSYM is unusable without the relocations to merge its debug info: when its
+relocation map has none, as older dsymutils wrote for DWARF 5, or none of a
+size dsymutil applies, or when the relocations could not be in its DWARF.
+
+RUN: %{dsymutil} %{in}/libfoo.dylib -o %t/bad/libfoo.dylib.dSYM
+RUN: %{dsymutil} %{in}/libbar.dylib -o %t/bad/libbar.dylib.dSYM
+RUN: cp %t/empty.yml %t/bad/libfoo.dylib.dSYM/%{map}/libfoo.dylib.yml
+RUN: cp %t/outside.yml %t/bad/libbar.dylib.dSYM/%{map}/libbar.dylib.yml
+REDEFINE: %{args} = -D %t/bad %{in}/libclient.dylib
+REDEFINE: %{warnings} = FileCheck %s --check-prefix=BAD-WARN \
+REDEFINE:   --implicit-check-not=warning
+REDEFINE: %{check} = --check-prefix=BAD --implicit-check-not=DW_AT_APPLE_origin
+RUN: %{link}
+RUN: cp %t/unsupported.yml %t/bad/libfoo.dylib.dSYM/%{map}/libfoo.dylib.yml
+RUN: %{link}
+
+BAD-WARN:      warning: (arm64) {{.*}}libfoo.dylib.yml relocation map file has no usable relocation
+BAD-WARN-NEXT: warning: (arm64) /path/to/libfoo.dylib no usable dSYM of the library was found in the dSYM search paths, linking its object files instead
+BAD-WARN-NEXT: warning: (arm64) {{.*}}libbar.dylib.yml relocation map file does not match the DWARF of the dSYM
+BAD-WARN-NEXT: warning: (arm64) /path/to/libbar.dylib no usable dSYM of the library was found in the dSYM search paths, linking its object files instead
+
+BAD:      DW_AT_name ("Inputs/mergeable-libs/foo.c")
+BAD:      DW_TAG_subprogram
+BAD-NEXT:   DW_AT_low_pc (0x00000000000004f4)
+BAD:        DW_AT_name ("foo")
+BAD:      DW_AT_name ("Inputs/mergeable-libs/bar.c")
+BAD:      DW_TAG_subprogram
+BAD-NEXT:   DW_AT_low_pc (0x0000000000000558)
+BAD:        DW_AT_name ("bar")
+
+The linked inputs keep the N_LIB entries of a library together, so the binary
+which separates those of libfoo is written by hand. libfoo keeps the debug map
+object it got first, which gets the symbols of both of its entries.
+
+RUN: yaml2obj %t/interleaved.yaml -o %t/interleaved
+RUN: dsymutil -dump-debug-map -D %t/dsyms %t/interleaved 2>&1 \
+RUN:   | FileCheck %s --check-prefix=INTERLEAVED \
+RUN:       --implicit-check-not=filename: --implicit-check-not=warning:
+
+INTERLEAVED:      filename: {{.*}}libfoo.dylib.dSYM{{.*}}libfoo.dylib
+INTERLEAVED:      sym: _foo,
+INTERLEAVED-NEXT: sym: _foo_unused,
+INTERLEAVED:      filename: {{.*}}libbar.dylib.dSYM{{.*}}libbar.dylib
+INTERLEAVED:      sym: _bar,
+
+#--- empty.yml
+---
+triple:          'arm64-apple-darwin'
+binary-path:     libfoo.dylib
+relocations:     []
+...
+#--- outside.yml
+---
+triple:          'arm64-apple-darwin'
+binary-path:     libbar.dylib
+relocations:
+  - { offset: 0x100000, size: 0x8, addend: 0x0, symName: _bar, symBinAddr: 0x380, symSize: 0x18 }
+...
+#--- unsupported.yml
+---
+triple:          'arm64-apple-darwin'
+binary-path:     libfoo.dylib
+relocations:
+  - { offset: 0x8, size: 0x2, addend: 0x0, symName: _foo, symBinAddr: 0x380, symSize: 0x18 }
+...
+#--- interleaved.yaml
+--- !mach-o
+IsLittleEndian: true
+FileHeader:
+  magic:      0xFEEDFACF
+  cputype:    0x100000C
+  cpusubtype: 0x0
+  filetype:   0x2
+  ncmds:      1
+  sizeofcmds: 24
+  flags:      0x0
+  reserved:   0x0
+LoadCommands:
+  - cmd:     LC_SYMTAB
+    cmdsize: 24
+    symoff:  56
+    nsyms:   9
+    stroff:  200
+    strsize: 67
+LinkEditData:
+  NameList:
+    - { n_strx: 1, n_type: 0x68, n_sect: 0, n_desc: 0, n_value: 0 }
+    - { n_strx: 45, n_type: 0x24, n_sect: 0, n_desc: 0, n_value: 0x4F4 }
+    - { n_strx: 0, n_type: 0x24, n_sect: 0, n_desc: 0, n_value: 0x5C }
+    - { n_strx: 23, n_type: 0x68, n_sect: 0, n_desc: 0, n_value: 0 }
+    - { n_strx: 50, n_type: 0x24, n_sect: 0, n_desc: 0, n_value: 0x558 }
+    - { n_strx: 0, n_type: 0x24, n_sect: 0, n_desc: 0, n_value: 0x18 }
+    - { n_strx: 1, n_type: 0x68, n_sect: 0, n_desc: 0, n_value: 0 }
+    - { n_strx: 55, n_type: 0x24, n_sect: 0, n_desc: 0, n_value: 0x550 }
+    - { n_strx: 0, n_type: 0x24, n_sect: 0, n_desc: 0, n_value: 0x8 }
+  StringTable:
+    - ''
+    - '/path/to/libfoo.dylib'
+    - '/path/to/libbar.dylib'
+    - _foo
+    - _bar
+    - _foo_unused
+...

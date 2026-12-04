@@ -52,6 +52,18 @@ void OverriddenSymbolVisibilityOp::setVisibility(
 }
 
 //===----------------------------------------------------------------------===//
+// TestAllocBufferOp
+//===----------------------------------------------------------------------===//
+
+std::optional<Operation *> TestAllocBufferOp::buildDealloc(OpBuilder &builder,
+                                                           Value alloc) {
+  if (!isa<BaseMemRefType>(alloc.getType()))
+    return std::nullopt;
+  return TestDeallocBufferOp::create(builder, alloc.getLoc(), alloc)
+      .getOperation();
+}
+
+//===----------------------------------------------------------------------===//
 // TestBranchOp
 //===----------------------------------------------------------------------===//
 
@@ -2218,8 +2230,7 @@ bool TestOwningAccess::loadsFrom(const MemorySlot &slot) {
 }
 
 bool TestOwningAccess::storesTo(const MemorySlot &slot) {
-  PromotableMemOpInterface access = getOwnedAccess(*this);
-  return access && access.storesTo(slot);
+  return ownsWrappedBlockingUses() && getOwnedAccess(*this).storesTo(slot);
 }
 
 Value TestOwningAccess::getStored(const MemorySlot &slot, OpBuilder &builder,

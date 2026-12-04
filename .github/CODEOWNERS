@@ -233,6 +233,10 @@
 #  MLIR : end
 # =============================================================================
 
+# PISA backend.
+/llvm/lib/Target/PISA/ @michalpaszkowski @jsji @vmustya @igorban-intel
+/llvm/test/CodeGen/PISA/ @michalpaszkowski @jsji @vmustya @igorban-intel
+
 # SPIR-V backend.
 /llvm/lib/Target/SPIRV/ @maarquitos14 @aobolensk @idubinov @MrSidims @AlexVlx @michalpaszkowski @alexander-shaposhnikov @farzonl @dnovillo
 /llvm/test/CodeGen/SPIRV/ @maarquitos14 @aobolensk @idubinov @MrSidims @AlexVlx @michalpaszkowski @alexander-shaposhnikov @farzonl @dnovillo

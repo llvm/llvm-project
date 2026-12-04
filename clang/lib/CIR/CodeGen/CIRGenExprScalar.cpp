@@ -3048,10 +3048,8 @@ mlir::Value ScalarExprEmitter::VisitCastExpr(CastExpr *ce) {
       return builder.createVecShuffle(loc, matrix, resultTy, mask);
     }
 
-    cgf.getCIRGenModule().errorNYI(subExpr->getSourceRange(),
-                                   "ScalarExprEmitter::VisitCastExpr: HLSL "
-                                   "Matrix truncation with non-matrix dest");
-    return {};
+    cir::ConstantOp zero = builder.getNullValue(cgf.sizeTy, loc);
+    return builder.createMatrixExtract(loc, matrix, zero, zero);
   }
   default:
     cgf.getCIRGenModule().errorNYI(subExpr->getSourceRange(),
