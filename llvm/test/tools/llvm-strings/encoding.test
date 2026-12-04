@@ -62,7 +62,7 @@ CHECK-UTF8:efgh
 # Check UTF-16 and UTF-32 separately. All the following tests are the same as
 # the previous UTF-8 tests, except that partial and invalid UTF-8 characters
 # have been replaced by suitably partial UTF-16 and invalid UTF-16/UTF-32
-# characters.
+# characters, and except where otherwise noted.
 
 # Check UTF-16LE:
 RUN: echo -n -e 'a\0\n\0' > %t.utf16le
@@ -73,7 +73,12 @@ RUN: echo -n -e 'b\0c\0d\0e\0\0240\0\n\0' >> %t.utf16le
 RUN: echo -n -e 'c\0d\0e\0f\0\0240\0\0237\0\n\0' >> %t.utf16le
 RUN: echo -n -e '\0\0330d\0e\0f\0g\0\0337\0337\n\0' >> %t.utf16le
 RUN: echo -n -e '\0\0330\0\0330e\0f\0g\0h\0\0337\0337\n\0' >> %t.utf16le
-RUN: llvm-strings -e l %t.utf16le | FileCheck --check-prefixes CHECK,CHECK-UTF8 --strict-whitespace --match-full-lines %s
+# Check that we do not try matching misaligned strings. This will produce a match, but not "abcd".
+RUN: echo -n -e '\0a\0b\0c\0d\0\n' >> %t.utf16le
+# Check that we do not implicitly add a trailing null byte.
+RUN: echo -n -e 'a\0b\0c\0d' >> %t.utf16le
+RUN: llvm-strings -e l %t.utf16le | FileCheck --check-prefixes CHECK,CHECK-UTF8,CHECK-UTF16 --strict-whitespace --match-full-lines --implicit-check-not={{.}} %s
+
 # Check UTF-16BE:
 RUN: echo -n -e '\0a\0\n' > %t.utf16be
 RUN: echo -n -e '\0a\0b\0\n' >> %t.utf16be
@@ -83,7 +88,15 @@ RUN: echo -n -e '\0b\0c\0d\0e\0\0240\0\n' >> %t.utf16be
 RUN: echo -n -e '\0c\0d\0e\0f\0\0240\0\0237\0\n' >> %t.utf16be
 RUN: echo -n -e '\0330\0\0d\0e\0f\0g\0337\0337\0\n' >> %t.utf16be
 RUN: echo -n -e '\0330\0\0330\0\0e\0f\0g\0h\0337\0337\0\n' >> %t.utf16be
-RUN: llvm-strings -e b %t.utf16be | FileCheck --check-prefixes CHECK,CHECK-UTF8 --strict-whitespace --match-full-lines %s
+# Check that we do not try matching misaligned strings. This will produce a match, but not "abcd".
+RUN: echo -n -e 'a\0b\0c\0d\0\n\0' >> %t.utf16be
+# Check that we do not attempt to read the second half of a surrogate pair past the end.
+RUN: echo -n -e '\0330\0' >> %t.utf16be
+RUN: llvm-strings -e b %t.utf16be | FileCheck --check-prefixes CHECK,CHECK-UTF8,CHECK-UTF16 --strict-whitespace --match-full-lines --implicit-check-not={{.}} %s
+
+# UTF-8 representation of U+6100 U+6200 U+6300 U+6400 resulting from misaligned "abcd".
+CHECK-UTF16:{{\xe6\x84\x80\xe6\x88\x80\xe6\x8c\x80\xe6\x90\x80}}
+
 # Check UTF-32LE:
 RUN: echo -n -e 'a\0\0\0\n\0\0\0' > %t.utf32le
 RUN: echo -n -e 'a\0\0\0b\0\0\0\n\0\0\0' >> %t.utf32le
@@ -93,7 +106,11 @@ RUN: echo -n -e 'b\0\0\0c\0\0\0d\0\0\0e\0\0\0\0240\0\0\0\n\0\0\0' >> %t.utf32le
 RUN: echo -n -e 'c\0\0\0d\0\0\0e\0\0\0f\0\0\0\0240\0\0\0\0237\0\0\0\n\0\0\0' >> %t.utf32le
 RUN: echo -n -e '\0\0330\0\0d\0\0\0e\0\0\0f\0\0\0g\0\0\0\0337\0337\0\0\n\0\0\0' >> %t.utf32le
 RUN: echo -n -e '\0\0330\0\0\0\0337\0\0e\0\0\0f\0\0\0g\0\0\0h\0\0\0\0377\0377\0377\0377\n\0\0\0' >> %t.utf32le
-RUN: llvm-strings -e L %t.utf32le | FileCheck --check-prefixes CHECK,CHECK-UTF8 --strict-whitespace --match-full-lines %s
+# Check that we do not try matching misaligned strings. This will not produce a match.
+RUN: echo -n -e '\0\0\0a\0\0\0b\0\0\0c\0\0\0d\0\0\0\n' >> %t.utf32le
+# Check that we do not implicitly add trailing null bytes.
+RUN: echo -n -e 'a\0\0\0b\0\0\0c\0\0\0d\0\0' >> %t.utf32le
+RUN: llvm-strings -e L %t.utf32le | FileCheck --check-prefixes CHECK,CHECK-UTF8 --strict-whitespace --match-full-lines --implicit-check-not={{.}} %s
 # Check UTF-32BE:
 RUN: echo -n -e '\0\0\0a\0\0\0\n' > %t.utf32be
 RUN: echo -n -e '\0\0\0a\0\0\0b\0\0\0\n' >> %t.utf32be
@@ -103,7 +120,9 @@ RUN: echo -n -e '\0\0\0b\0\0\0c\0\0\0d\0\0\0e\0\0\0\0240\0\0\0\n' >> %t.utf32be
 RUN: echo -n -e '\0\0\0c\0\0\0d\0\0\0e\0\0\0f\0\0\0\0240\0\0\0\0237\0\0\0\n' >> %t.utf32be
 RUN: echo -n -e '\0\0\0330\0\0\0\0d\0\0\0e\0\0\0f\0\0\0g\0\0\0337\0337\0\0\0\n' >> %t.utf32be
 RUN: echo -n -e '\0\0\0330\0\0\0\0337\0\0\0\0e\0\0\0f\0\0\0g\0\0\0h\0377\0377\0377\0377\0\0\0\n' >> %t.utf32be
-RUN: llvm-strings -e B %t.utf32be | FileCheck --check-prefixes CHECK,CHECK-UTF8 --strict-whitespace --match-full-lines %s
+# Check that we do not try matching misaligned strings. This will not produce a match.
+RUN: echo -n -e 'a\0\0\0b\0\0\0c\0\0\0d\0\0\0\n\0\0\0' >> %t.utf32le
+RUN: llvm-strings -e B %t.utf32be | FileCheck --check-prefixes CHECK,CHECK-UTF8 --strict-whitespace --match-full-lines --implicit-check-not={{.}} %s
 
 # Check that invalid --encoding values are rejected.
 RUN: not llvm-strings --encoding x 2>&1 %t | FileCheck --check-prefix CHECK-ERROR %s
