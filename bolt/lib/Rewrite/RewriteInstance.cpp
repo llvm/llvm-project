@@ -59,7 +59,10 @@
 #include "llvm/Support/Errc.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/FileSystem.h"
+#include "llvm/Support/FormatVariadic.h"
+#include "llvm/Support/JSON.h"
 #include "llvm/Support/ManagedStatic.h"
+#include "llvm/Support/Process.h"
 #include "llvm/Support/Timer.h"
 #include "llvm/Support/ToolOutputFile.h"
 #include "llvm/Support/raw_ostream.h"
@@ -87,6 +90,7 @@ ALWAYS_ENABLED_STATISTIC(OverwrittenScore,
 
 namespace opts {
 
+extern cl::opt<bool> DynoStatsAll;
 extern cl::list<std::string> HotTextMoveSections;
 extern cl::opt<bool> Hugify;
 extern cl::opt<bool> Instrument;
@@ -94,6 +98,8 @@ extern cl::opt<uint32_t> InstrumentationSleepTime;
 extern cl::opt<bool> KeepNops;
 extern cl::opt<bool> LargeCodeModel;
 extern cl::opt<bool> Lite;
+extern cl::opt<unsigned> PercentileForProfileQualityCheck;
+extern cl::opt<bool> PrintDynoStats;
 extern cl::list<std::string> PrintOnly;
 extern cl::opt<std::string> PrintOnlyFile;
 extern cl::list<std::string> ReorderData;
@@ -7247,4 +7253,93 @@ bool RewriteInstance::isDebugSection(StringRef SectionName) {
 
 bool RewriteInstance::isCompressedDebugSection(const SectionRef &Section) {
   return (ELFSectionRef(Section).getFlags() & ELF::SHF_COMPRESSED) != 0;
+}
+
+/// Split -stats-json output into BOLT statistics and timers.
+static void getStatisticsAndTimers(json::Object &Stats, json::Object &Timers) {
+  std::string Buf;
+  raw_string_ostream OS(Buf);
+  PrintStatisticsJSON(OS);
+  Expected<json::Value> V = json::parse(Buf);
+  if (!V) {
+    consumeError(V.takeError());
+    return;
+  }
+  json::Object *Obj = V->getAsObject();
+  if (!Obj)
+    return;
+  for (auto &[Key, Value] : *Obj) {
+    StringRef Name = Key;
+    if (Name.starts_with("time."))
+      Timers[Name.str()] = std::move(Value);
+    else if (Name.starts_with("bolt")) // Skip LLVM statistics.
+      Stats[Name.str()] = std::move(Value);
+  }
+}
+
+Error RewriteInstance::writeReportJSON(
+    StringRef Path, std::chrono::steady_clock::time_point StartTime) {
+  json::Object Report{
+      {"version", 1},
+      {"bolt_revision", BoltRevision},
+      {"architecture",
+       Triple::getArchTypeName((llvm::Triple::ArchType)InputFile->getArch())},
+      {"mode", json::Object{{"relocation", BC->HasRelocations},
+                            {"lite", bool(opts::Lite)},
+                            {"bat", bool(opts::EnableBAT)},
+                            {"split_dwarf", bool(BC->getNumDWOCUs())}}}};
+
+  // Printed by rewriteFunctionsInPlace() in non-relocation mode.
+  if (!BC->HasRelocations && BC->TotalScore && CountOverwrittenFunctions)
+    Report["coverage"] = json::Object{
+        {"rewritten_exec_count", OverwrittenScore / (double)BC->TotalScore}};
+
+  const BinaryContext::BinaryStats::ProfileQualityStats &PQ =
+      BC->Stats.ProfileQuality;
+  if (PQ.NumFunctions)
+    Report["profile_quality"] = json::Object{
+        {"percentile", opts::PercentileForProfileQualityCheck.getValue()},
+        {"top_functions", PQ.NumFunctions},
+        {"cfg_discontinuity", PQ.CFGDiscontinuity},
+        {"cg_flow_gap", PQ.CallGraphFlowGap},
+        {"cfg_flow_gap", PQ.CFGFlowGap},
+        {"cfg_flow_gap_worst", PQ.CFGFlowGapWorst},
+        {"eh_usage_bbec", PQ.EHUsageBBEC},
+        {"eh_usage_invoke_ec", PQ.EHUsageInvokeEC}};
+
+  if (opts::PrintDynoStats || opts::DynoStatsAll)
+    Report["dyno_stats"] =
+        json::Object{{"before", BC->InitialDynoStats.toJSON()},
+                     {"after", BC->FinalDynoStats.toJSON()}};
+
+  if (opts::HotText)
+    Report["hot_text"] =
+        json::Object{{"start", getNewValueForSymbol("__hot_start")},
+                     {"end", getNewValueForSymbol("__hot_end")}};
+
+  json::Object Stats, Timers;
+  getStatisticsAndTimers(Stats, Timers);
+  Report["stats"] = std::move(Stats);
+  if (!Timers.empty())
+    Report["timers"] = std::move(Timers);
+
+  if (auto Usage = sys::Process::getStatistics()) {
+    using Seconds = std::chrono::duration<double>;
+    Report["resources"] = json::Object{
+        {"user_time_s", Seconds(Usage->UserTime).count()},
+        {"sys_time_s", Seconds(Usage->TotalTime - Usage->UserTime).count()},
+        {"wall_time_s",
+         Seconds(std::chrono::steady_clock::now() - StartTime).count()},
+        {"peak_rss_kb", Usage->PeakMemory}};
+  }
+
+  std::error_code EC;
+  raw_fd_ostream OS(Path, EC, sys::fs::OF_Text);
+  if (EC)
+    return createFileError(Path, EC);
+  OS << formatv("{0:2}", json::Value(std::move(Report))) << '\n';
+  OS.close();
+  if (OS.has_error())
+    return createFileError(Path, OS.error());
+  return Error::success();
 }

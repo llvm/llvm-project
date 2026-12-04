@@ -3386,7 +3386,7 @@ void Attributor::checkAndQueryIRAttr(const IRPosition &IRP, AttributeSet Attrs,
                                      bool SkipHasAttrCheck) {
   bool IsKnown;
   if (SkipHasAttrCheck || !Attrs.hasAttribute(AK))
-    if (!Configuration.Allowed || Configuration.Allowed->contains<AAType>())
+    if (isAllowed<AAType>())
       if (!AA::hasAssumedIRAttr<AK>(*this, nullptr, IRP, DepClassTy::NONE,
                                     IsKnown))
         getOrCreateAAFor<AAType>(IRP);
@@ -3659,11 +3659,10 @@ void Attributor::identifyDefaultAbstractAttributes(Function &F) {
     return true;
   };
 
-  auto &OpcodeInstMap = InfoCache.getOpcodeInstMapForFunction(F);
   [[maybe_unused]] bool Success;
   bool UsedAssumedInformation = false;
   Success = checkForAllInstructionsImpl(
-      nullptr, OpcodeInstMap, CallSitePred, nullptr, nullptr,
+      nullptr, FI.OpcodeInstMap, CallSitePred, nullptr, nullptr,
       {(unsigned)Instruction::Invoke, (unsigned)Instruction::CallBr,
        (unsigned)Instruction::Call},
       UsedAssumedInformation);
@@ -3695,7 +3694,7 @@ void Attributor::identifyDefaultAbstractAttributes(Function &F) {
     return true;
   };
   Success = checkForAllInstructionsImpl(
-      nullptr, OpcodeInstMap, LoadStorePred, nullptr, nullptr,
+      nullptr, FI.OpcodeInstMap, LoadStorePred, nullptr, nullptr,
       {(unsigned)Instruction::Load, (unsigned)Instruction::Store},
       UsedAssumedInformation);
   assert(Success && "Expected the check call to be successful!");
@@ -3707,7 +3706,7 @@ void Attributor::identifyDefaultAbstractAttributes(Function &F) {
   };
 
   Success = checkForAllInstructionsImpl(
-      nullptr, OpcodeInstMap, AAAllocationInfoPred, nullptr, nullptr,
+      nullptr, FI.OpcodeInstMap, AAAllocationInfoPred, nullptr, nullptr,
       {(unsigned)Instruction::Alloca}, UsedAssumedInformation);
   assert(Success && "Expected the check call to be successful!");
 }
@@ -4005,10 +4004,14 @@ static bool runAttributorLightOnFunctions(InformationCache &InfoCache,
     if (F->isDeclaration())
       continue;
 
-    if (F->hasExactDefinition())
-      NumFnWithExactDefinition++;
-    else
+    // Like FunctionAttrs, only deduce attributes for functions with an exact
+    // definition, as the attributes of other functions cannot be derived from
+    // their body.
+    if (!F->hasExactDefinition()) {
       NumFnWithoutExactDefinition++;
+      continue;
+    }
+    NumFnWithExactDefinition++;
 
     // We look at internal functions only on-demand but if any use is not a
     // direct call or outside the current set of analyzed functions, we have
