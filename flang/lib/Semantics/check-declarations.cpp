@@ -1316,15 +1316,15 @@ void CheckHelper::CheckObjectEntity(
     }
     // Managed objects are only rejected for an explicit SAVE attribute; a
     // blanket SAVE statement or -fno-automatic does not make them an error.
-    // An implicit MANAGED attribute (from -gpu=managed) was not written by the
-    // user and must not trigger the diagnostic.
+    // A saved pointer is accepted for MANAGED, like an allocatable: only its
+    // target is managed, while the descriptor is ordinary static storage. This
+    // also covers the implicit MANAGED attribute added by -gpu=managed, which
+    // only applies to allocatables and pointers.
     if (subpDetails /* not a module variable */ && !inDeviceSubprogram &&
-        !IsAllocatable(symbol) &&
-        ((attr == common::CUDADataAttr::Device &&
-             symbol.attrs().test(Attr::SAVE)) ||
+        symbol.attrs().test(Attr::SAVE) &&
+        ((attr == common::CUDADataAttr::Device && !IsAllocatable(symbol)) ||
             (attr == common::CUDADataAttr::Managed &&
-                !details.cudaDataAttrIsImplicit() &&
-                symbol.attrs().test(Attr::SAVE)))) {
+                !IsAllocatableOrPointer(symbol)))) {
       messages_.Say(
           "Saved object '%s' in host code may not have ATTRIBUTES(%s) unless allocatable"_err_en_US,
           symbol.name(),
