@@ -361,7 +361,7 @@ public:
   }
 
   constexpr explicit handle(typename __basic_format_arg_value<_Context>::__handle& __handle) noexcept
-    : __handle_(__handle) {}
+      : __handle_(__handle) {}
 
 private:
   typename __basic_format_arg_value<_Context>::__handle& __handle_;
