@@ -892,7 +892,7 @@ IR_ENTRY_REF_RE = re.compile(r"%entry(?![\w.$-])")
 def normalize_local_names(ir):
     """Give local values the same names, whichever path produced the IR.
 
-    Classic CodeGen and CIR emit the same code with different names, for
+    Clang's Classic CodeGen and CIR emit the same code with different names, for
     example %op.addr in one and %0 in the other. This function:
       - drops the "entry:" label when nothing jumps to it,
       - renames arguments, instructions and numbered block labels to %0, %1,

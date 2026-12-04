@@ -36,22 +36,28 @@ SUBST = {
 }
 
 
-# A lit.local.cfg substitution built on %clang_cc1, e.g. in AArch64/lit.local.cfg:
-#   config.substitutions.append(("%name", clang_cc1 + " -triple ... -o -"))
+# Matches a %clang_cc1 shortcut defined in a lit.local.cfg, e.g.
+# %clang_cc1_cg_arm64_sve in clang/test/CodeGen/AArch64/lit.local.cfg, which is
+# %clang_cc1 -triple arm64-none-linux-gnu -target-feature +sve -o -.
 LIT_CFG_CLANG_CC1_SUBST_RE = re.compile(
     r"""config\.substitutions\.append\(\s*\(\s*["'](%\w+)["']\s*,"""
     r"""\s*clang_cc1\s*\+\s*["']([^"']*)["']\s*\)\s*\)"""
 )
+# lit.cfg.py marks the root of the test suite in the source tree (clang/test/) and
+# lit.site.cfg.py marks the root in the build tree (build/tools/clang/test/).
+# Running this script on a test under clang/test/ stops at lit.cfg.py. Running
+# a lit test of this script stops at lit.site.cfg.py, because lit copies the test
+# into the build tree first.
 LIT_SUITE_CONFIGS = ("lit.cfg.py", "lit.site.cfg.py")
 
 
 def get_local_substitutions(test_path):
-    """Return the %clang_cc1 based substitutions of the test's lit.local.cfg files.
+    """Return the %clang_cc1 shortcuts from the test's lit.local.cfg files.
 
-    Reads every lit.local.cfg from the test's directory up to the root of its
-    test suite, the nearest file winning. Reading them, rather than copying the
-    substitutions here, keeps both in sync. Other forms of substitution are
-    ignored.
+    Walks up from the test's directory to the suite root and reads each
+    lit.local.cfg on the way. If two files define the same shortcut, the nearer
+    one wins. Only shortcuts written as `clang_cc1 + "<flags>"` are read; other
+    substitutions are ignored.
     """
     found = {}
     path = os.path.dirname(os.path.abspath(test_path))
@@ -321,11 +327,6 @@ def get_function_body(
                     )
                     sys.exit(1)
                 extra_args[0] = args.opt
-            elif extra_args[0] == "cir-opt":
-                # Prefer the cir-opt built with this clang, then fall back to PATH.
-                cir_opt = os.path.join(os.path.dirname(args.clang), "cir-opt")
-                if find_executable(cir_opt):
-                    extra_args[0] = cir_opt
             raw_tool_output = common.invoke_tool(extra_args[0], extra_args[1:], f.name)
         finally:
             os.remove(f.name)

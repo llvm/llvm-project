@@ -2,8 +2,9 @@
 
 This file does two things:
   1. It writes CHECK lines for RUN lines that use -emit-cir.
-  2. With --body-prefixes, it lets the CIR and LLVM RUN lines share one set of
-     CHECK lines for each function (the "body"), so they are not written twice.
+  2. With --body-prefixes, it lets the CIR (`-emit-cir`) and LLVM
+     (`-emit-llvm`) RUN lines share one set of CHECK lines for each function
+     (the "body"), so they are not written twice.
 
 Example with --body-prefixes LLVM,CIR:
 

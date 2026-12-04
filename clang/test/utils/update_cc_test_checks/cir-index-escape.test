@@ -13,4 +13,4 @@
 # RUN: diff -u %S/Inputs/cir-index-escape.c.expected %t.c
 
 ## The {{\[}} check must match the real output.
-# RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -emit-cir -o - %t.c | FileCheck %t.c --check-prefix=CIR
+# RUN: %clang_cc1 -fclangir -emit-cir -o - %t.c | FileCheck %t.c --check-prefix=CIR
