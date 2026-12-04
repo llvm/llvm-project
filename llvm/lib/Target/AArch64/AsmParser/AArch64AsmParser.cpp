@@ -966,9 +966,9 @@ public:
     return {};
   }
 
-  bool isAddSubImm() const {
+  DiagnosticPredicate isAddSubImm() const {
     if (!isShiftedImm() && !isImm())
-      return false;
+      return DiagnosticPredicate::NoMatch;
 
     const MCExpr *Expr;
 
@@ -977,7 +977,7 @@ public:
       unsigned Shift = ShiftedImm.ShiftAmount;
       Expr = ShiftedImm.Val;
       if (Shift != 0 && Shift != 12)
-        return false;
+        return DiagnosticPredicate::NearMatch;
     } else {
       Expr = getImm();
     }
@@ -987,26 +987,28 @@ public:
     int64_t Addend;
     if (AArch64AsmParser::classifySymbolRef(Expr, ELFSpec, DarwinSpec,
                                             Addend)) {
-      return DarwinSpec == AArch64::S_MACHO_PAGEOFF ||
-             DarwinSpec == AArch64::S_MACHO_TLVPPAGEOFF ||
-             (DarwinSpec == AArch64::S_MACHO_GOTPAGEOFF && Addend == 0) ||
-             llvm::is_contained(
-                 {AArch64::S_LO12, AArch64::S_GOT_AUTH_LO12,
-                  AArch64::S_DTPREL_HI12, AArch64::S_DTPREL_LO12,
-                  AArch64::S_DTPREL_LO12_NC, AArch64::S_TPREL_HI12,
-                  AArch64::S_TPREL_LO12, AArch64::S_TPREL_LO12_NC,
-                  AArch64::S_TLSDESC_LO12, AArch64::S_TLSDESC_AUTH_LO12,
-                  AArch64::S_SECREL_HI12, AArch64::S_SECREL_LO12},
-                 ELFSpec);
+      return DiagnosticPredicate(
+          DarwinSpec == AArch64::S_MACHO_PAGEOFF ||
+          DarwinSpec == AArch64::S_MACHO_TLVPPAGEOFF ||
+          (DarwinSpec == AArch64::S_MACHO_GOTPAGEOFF && Addend == 0) ||
+          llvm::is_contained({AArch64::S_LO12, AArch64::S_GOT_AUTH_LO12,
+                              AArch64::S_DTPREL_HI12, AArch64::S_DTPREL_LO12,
+                              AArch64::S_DTPREL_LO12_NC, AArch64::S_TPREL_HI12,
+                              AArch64::S_TPREL_LO12, AArch64::S_TPREL_LO12_NC,
+                              AArch64::S_TLSDESC_LO12,
+                              AArch64::S_TLSDESC_AUTH_LO12,
+                              AArch64::S_SECREL_HI12, AArch64::S_SECREL_LO12},
+                             ELFSpec));
     }
 
     // If it's a constant, it should be a real immediate in range.
     if (auto ShiftedVal = getShiftedVal<12>())
-      return ShiftedVal->first >= 0 && ShiftedVal->first <= 0xfff;
+      return DiagnosticPredicate(ShiftedVal->first >= 0 &&
+                                 ShiftedVal->first <= 0xfff);
 
     // If it's an expression, we hope for the best and let the fixup/relocation
     // code deal with it.
-    return true;
+    return DiagnosticPredicate::Match;
   }
 
   bool isAddSubImmNeg() const {
@@ -1173,10 +1175,11 @@ public:
   }
   bool isSysReg() const { return Kind == k_SysReg; }
 
-  bool isMRSSystemRegister() const {
-    if (!isSysReg()) return false;
+  DiagnosticPredicate isMRSSystemRegister() const {
+    if (!isSysReg())
+      return DiagnosticPredicate::NoMatch;
 
-    return SysReg.MRSReg != -1U;
+    return DiagnosticPredicate(SysReg.MRSReg != -1U);
   }
 
   bool isMSRSystemRegister() const {
@@ -1195,10 +1198,10 @@ public:
     return AArch64PState::lookupPStateImm0_15ByEncoding(SysReg.PStateField);
   }
 
-  bool isSVCR() const {
+  DiagnosticPredicate isSVCR() const {
     if (Kind != k_SVCR)
-      return false;
-    return SVCR.PStateField != -1U;
+      return DiagnosticPredicate::NoMatch;
+    return DiagnosticPredicate(SVCR.PStateField != -1U);
   }
 
   bool isReg() const override {
@@ -1566,11 +1569,12 @@ public:
            getShiftExtendAmount() <= 4;
   }
 
-  bool isLSLImm3Shift() const {
+  DiagnosticPredicate isLSLImm3Shift() const {
     if (!isShiftExtend())
-      return false;
+      return DiagnosticPredicate::NoMatch;
     AArch64_AM::ShiftExtendType ET = getShiftExtendType();
-    return ET == AArch64_AM::LSL && getShiftExtendAmount() <= 7;
+    return DiagnosticPredicate(ET == AArch64_AM::LSL &&
+                               getShiftExtendAmount() <= 7);
   }
 
   template<int Width> bool isMemXExtend() const {
@@ -1614,28 +1618,28 @@ public:
            getShiftExtendAmount() < width;
   }
 
-  bool isMovImm32Shifter() const {
+  DiagnosticPredicate isMovImm32Shifter() const {
     if (!isShifter())
-      return false;
+      return DiagnosticPredicate::NoMatch;
 
     // A MOVi shifter is LSL of 0, 16, 32, or 48.
     AArch64_AM::ShiftExtendType ST = getShiftExtendType();
     if (ST != AArch64_AM::LSL)
-      return false;
+      return DiagnosticPredicate::NoMatch;
     uint64_t Val = getShiftExtendAmount();
-    return (Val == 0 || Val == 16);
+    return DiagnosticPredicate(Val == 0 || Val == 16);
   }
 
-  bool isMovImm64Shifter() const {
+  DiagnosticPredicate isMovImm64Shifter() const {
     if (!isShifter())
-      return false;
+      return DiagnosticPredicate::NoMatch;
 
     // A MOVi shifter is LSL of 0 or 16.
     AArch64_AM::ShiftExtendType ST = getShiftExtendType();
     if (ST != AArch64_AM::LSL)
-      return false;
+      return DiagnosticPredicate::NoMatch;
     uint64_t Val = getShiftExtendAmount();
-    return (Val == 0 || Val == 16 || Val == 32 || Val == 48);
+    return DiagnosticPredicate(Val == 0 || Val == 16 || Val == 32 || Val == 48);
   }
 
   bool isLogicalVecShifter() const {
@@ -1678,20 +1682,20 @@ public:
     return isSImm<9>() && !isUImm12Offset<Width / 8>();
   }
 
-  bool isAdrpLabel() const {
+  DiagnosticPredicate isAdrpLabel() const {
     // Validation was handled during parsing, so we just verify that
     // something didn't go haywire.
     if (!isImm())
-        return false;
+      return DiagnosticPredicate::NoMatch;
 
     if (const MCConstantExpr *CE = dyn_cast<MCConstantExpr>(Imm.Val)) {
       int64_t Val = CE->getValue();
       int64_t Min = - (4096 * (1LL << (21 - 1)));
       int64_t Max = 4096 * ((1LL << (21 - 1)) - 1);
-      return (Val % 4096) == 0 && Val >= Min && Val <= Max;
+      return DiagnosticPredicate((Val % 4096) == 0 && Val >= Min && Val <= Max);
     }
 
-    return true;
+    return DiagnosticPredicate::Match;
   }
 
   bool isAdrLabel() const {
