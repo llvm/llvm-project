@@ -101,8 +101,6 @@ types:
   - type_name: off_t
   - type_name: off64_t
   - type_name: pid_t
-  - type_name: size_t
-  - type_name: ssize_t
   - type_name: struct_f_owner_ex
   - type_name: struct_flock
   - type_name: struct_flock64
