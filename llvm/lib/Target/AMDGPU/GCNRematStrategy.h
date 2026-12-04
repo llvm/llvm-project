@@ -33,10 +33,10 @@ namespace llvm {
 ///    target-independent logic, or if not, has no non-constant and
 ///    non-ignorable physical register use.
 /// 3  The register has no virtual register use whose live range would be
-///    extended by the rematerialization. When reducing spilling and
-///    rematerializations without extension did not satisfy all targets,
-///    candidates are re-created which have extended dependencies. Extended
-///    dependencies are whose live range is extended to reach the
+///    extended by the rematerialization with one exception. When reducing
+///    spilling and rematerializations without extension did not satisfy all
+///    targets, candidates are re-created which have extended dependencies.
+///    Extended dependencies are whose live range is extended to reach the
 ///    rematerialization points of the candidate. During the candidate creation,
 ///    the strategy checks whether the register's pressure covers the pressure
 ///    of those dependencies in vector register class, whether SGPR dependencies
@@ -45,10 +45,10 @@ namespace llvm {
 ///    last user of the register in its defining region. Re-creation of
 ///    candidates also groups candidates with the same extended dependencies and
 ///    the same live-ins/live-outs. Those creation conditions and groupings are
-///    for satisfying the invariants of the rematerializer not to increase the
+///    for satisfying the invariants of the strategy not to increase the
 ///    number of regions with excess RP. During the rematerialization process,
-///    the strategy remateiralize candidates only if their combined net-save is
-///    beneficial for the common dependencies's cost so that the number of
+///    the strategy rematerialize candidates only if their combined net-save is
+///    beneficial for the common dependencies' cost so that the number of
 ///    regions with excess RP does not increase.
 /// 4. The register has at least one user outside its defining region. If
 ///    rematerialized, one copy is made per using region and the original

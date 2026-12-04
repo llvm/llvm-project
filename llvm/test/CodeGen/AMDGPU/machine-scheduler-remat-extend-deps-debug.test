@@ -1,7 +1,7 @@
 # NOTE: Assertions are hand-written; they check -debug-only output, which
 # NOTE: utils/update_mir_test_checks.py does not generate.
 # REQUIRES: asserts
-# RUN: llc -mtriple=amdgpu9.08 -run-pass=machine-scheduler -amdgpu-disable-unclustered-high-rp-reschedule -verify-machineinstrs %S/machine-scheduler-remat-extend-deps.mir -o /dev/null -debug-only=machine-scheduler,gcn-rematerialization-strategy 2>&1 | FileCheck %s
+# RUN: llc -mtriple=amdgpu9.08-amd-amdhsa -run-pass=machine-scheduler -amdgpu-disable-unclustered-high-rp-reschedule -verify-machineinstrs %S/machine-scheduler-remat-extend-deps.mir -o /dev/null -debug-only=machine-scheduler,gcn-rematerialization-strategy 2>&1 | FileCheck %s
 
 # Shows how the pre-RA rematerialization stage reaches its pressure target in
 # machine-scheduler-remat-extend-deps.mir. The final MIR only shows the

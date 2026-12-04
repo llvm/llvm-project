@@ -1,6 +1,6 @@
 # NOTE: Assertions are hand-written; do not regenerate them with
 # NOTE: utils/update_llc_test_checks.py.
-# RUN: llc -mtriple=amdgpu9.08 -start-before=machine-scheduler -amdgpu-disable-unclustered-high-rp-reschedule -verify-machineinstrs %S/machine-scheduler-remat-extend-deps.mir -o - | FileCheck %s
+# RUN: llc -mtriple=amdgpu9.08-amd-amdhsa -start-before=machine-scheduler -amdgpu-disable-unclustered-high-rp-reschedule -verify-machineinstrs %S/machine-scheduler-remat-extend-deps.mir -o - | FileCheck %s
 
 # Runs the full pipeline from machine-scheduler-remat-extend-deps.mir to show
 # the effect of extending the live range of rematerializable dependencies on
