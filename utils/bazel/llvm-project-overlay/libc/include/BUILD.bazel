@@ -436,6 +436,11 @@ libc_support_library(
 )
 
 libc_support_library(
+    name = "llvm_libc_types_off64_t",
+    hdrs = ["llvm-libc-types/off64_t.h"],
+)
+
+libc_support_library(
     name = "llvm_libc_types_struct_cmsghdr",
     hdrs = ["llvm-libc-types/struct_cmsghdr.h"],
     deps = [
