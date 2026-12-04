@@ -253,6 +253,8 @@ features cannot lower the translation-unit ABI level;
   largest version for which a libstdc++ include directory exists. If there is
   no such installation, the one with the largest version is selected as before.
   Use `--gcc-install-dir=` to select a specific installation if necessary.
+  `-Wgcc-install-dir-libstdcxx` is deprecated and will be removed in a future
+  version of Clang.
 
 ### Clang Python Bindings Potentially Breaking Changes
 
