@@ -647,8 +647,13 @@ public:
              ctx.hasSameType(field->getType()->getPointeeType(),
                              arrayType->getElementType()) &&
              "Expected std::initializer_list second field to be const E *");
-      mlir::Value arrayEnd = builder.createPtrStride(
-          loc, arrayStart, size, cir::PtrOffsetFlags::InBounds);
+      mlir::Type cirArrayTy = cgf.convertTypeForMem(QualType(arrayType, 0));
+      assert(mlir::cast<cir::PointerType>(arrayStart.getType()).getPointee() ==
+                 cirArrayTy &&
+             "Expected std::initializer_list backing array of the array type");
+      mlir::Value arrayEnd = builder.getArrayElement(
+          loc, loc, arrayStart, cirArrayTy, size,
+          /*shouldDecay=*/true, cir::PtrOffsetFlags::InBounds);
       cgf.emitStoreThroughLValue(RValue::get(arrayEnd), endOrLength);
     }
   }

@@ -34,9 +34,8 @@ void initalizer_list_with_two_pointers_layout() {
 // CIR: cir.store {{.*}} %[[ARR_ADDR]], %[[ARR_BEGIN_PTR]] : !cir.ptr<!cir.array<!s32i x 3>>, !cir.ptr<!cir.ptr<!cir.array<!s32i x 3>>>
 // CIR: %[[CONST_U64_3:.*]] = cir.const #cir.int<3> : !u64i
 // CIR: %[[END_PTR:.*]] = cir.get_member %[[A_ADDR]][1] {name = "__end_"} : !cir.ptr<!rec_std3A3Ainitializer_list3Cint3E> -> !cir.ptr<!cir.ptr<!s32i>>
-// CIR: %[[ARR_END:.*]] = cir.ptr_stride inbounds %[[ARR_ADDR]], %[[CONST_U64_3]] : (!cir.ptr<!cir.array<!s32i x 3>>, !u64i) -> !cir.ptr<!cir.array<!s32i x 3>>
-// CIR: %[[ARR_END_PTR:.*]] = cir.cast bitcast %[[END_PTR]] : !cir.ptr<!cir.ptr<!s32i>> -> !cir.ptr<!cir.ptr<!cir.array<!s32i x 3>>>
-// CIR: cir.store {{.*}} %[[ARR_END]], %[[ARR_END_PTR]] : !cir.ptr<!cir.array<!s32i x 3>>, !cir.ptr<!cir.ptr<!cir.array<!s32i x 3>>>
+// CIR: %[[ARR_END:.*]] = cir.get_element inbounds %[[ARR_ADDR]][%[[CONST_U64_3]] : !u64i] : !cir.ptr<!cir.array<!s32i x 3>> -> !cir.ptr<!s32i>
+// CIR: cir.store {{.*}} %[[ARR_END]], %[[END_PTR]] : !cir.ptr<!s32i>, !cir.ptr<!cir.ptr<!s32i>>
 
 // LLVM: %[[ARR_ADDR:.*]] = alloca [3 x i32], align 4
 // LLVM: %[[A_ADDR:.*]] = alloca %"class.std::initializer_list<int>", align 8
@@ -49,7 +48,7 @@ void initalizer_list_with_two_pointers_layout() {
 // LLVM: %[[BEGIN_PTR:.*]] = getelementptr inbounds nuw %"class.std::initializer_list<int>", ptr %[[A_ADDR]], i32 0, i32 0
 // LLVM: store ptr %[[ARR_ADDR]], ptr %[[BEGIN_PTR]], align 8
 // LLVM: %[[END_PTR:.*]] = getelementptr inbounds nuw %"class.std::initializer_list<int>", ptr %[[A_ADDR]], i32 0, i32 1
-// LLVM: %[[ARR_END:.*]] = getelementptr inbounds [3 x i32], ptr %[[ARR_ADDR]], i64 3
+// LLVM: %[[ARR_END:.*]] = getelementptr inbounds [3 x i32], ptr %[[ARR_ADDR]], i64 0, i64 3
 // LLVM: store ptr %[[ARR_END]], ptr %[[END_PTR]], align 8
 // LLVM: ret void
 
