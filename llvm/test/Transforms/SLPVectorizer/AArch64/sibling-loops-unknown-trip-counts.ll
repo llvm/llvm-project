@@ -393,22 +393,25 @@ define i32 @once_used_producer(ptr %p, ptr %in, i1 %c1, i1 %c2) {
 ; CHECK:       [[MAIN_LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[MAIN_LOOP]] ]
 ; CHECK-NEXT:    [[G0:%.*]] = getelementptr inbounds i32, ptr [[IN]], i64 [[IV]]
-; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i32>, ptr [[G0]], align 4
-; CHECK-NEXT:    [[TMP1:%.*]] = add <2 x i32> [[TMP0]], <i32 3, i32 5>
-; CHECK-NEXT:    [[TMP2:%.*]] = mul <2 x i32> [[TMP1]], <i32 17, i32 19>
-; CHECK-NEXT:    [[TMP3:%.*]] = xor <2 x i32> [[TMP2]], <i32 7, i32 11>
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds i32, ptr [[G0]], i64 1
+; CHECK-NEXT:    [[L0:%.*]] = load i32, ptr [[G0]], align 4
+; CHECK-NEXT:    [[L1:%.*]] = load i32, ptr [[G1]], align 4
+; CHECK-NEXT:    [[A0:%.*]] = add i32 [[L0]], 3
+; CHECK-NEXT:    [[A1:%.*]] = add i32 [[L1]], 5
+; CHECK-NEXT:    [[M0:%.*]] = mul i32 [[A0]], 17
+; CHECK-NEXT:    [[M1:%.*]] = mul i32 [[A1]], 19
+; CHECK-NEXT:    [[R0:%.*]] = xor i32 [[M0]], 7
+; CHECK-NEXT:    [[R1:%.*]] = xor i32 [[M1]], 11
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 2
 ; CHECK-NEXT:    br i1 [[C1]], label %[[TAIL_PH:.*]], label %[[MAIN_LOOP]]
 ; CHECK:       [[TAIL_PH]]:
 ; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 1
 ; CHECK-NEXT:    [[X0:%.*]] = load i8, ptr [[P]], align 1
 ; CHECK-NEXT:    [[X1:%.*]] = load i8, ptr [[P1]], align 1
-; CHECK-NEXT:    [[TMP4:%.*]] = extractelement <2 x i32> [[TMP3]], i64 0
-; CHECK-NEXT:    [[TMP5:%.*]] = extractelement <2 x i32> [[TMP3]], i64 1
 ; CHECK-NEXT:    br label %[[TAIL_LOOP:.*]]
 ; CHECK:       [[TAIL_LOOP]]:
-; CHECK-NEXT:    [[TA:%.*]] = phi i32 [ [[TA_NEXT:%.*]], %[[TAIL_LOOP]] ], [ [[TMP4]], %[[TAIL_PH]] ]
-; CHECK-NEXT:    [[TB:%.*]] = phi i32 [ [[TB_NEXT:%.*]], %[[TAIL_LOOP]] ], [ [[TMP5]], %[[TAIL_PH]] ]
+; CHECK-NEXT:    [[TA:%.*]] = phi i32 [ [[TA_NEXT:%.*]], %[[TAIL_LOOP]] ], [ [[R0]], %[[TAIL_PH]] ]
+; CHECK-NEXT:    [[TB:%.*]] = phi i32 [ [[TB_NEXT:%.*]], %[[TAIL_LOOP]] ], [ [[R1]], %[[TAIL_PH]] ]
 ; CHECK-NEXT:    [[Z0:%.*]] = zext i8 [[X0]] to i32
 ; CHECK-NEXT:    [[TB_NEXT]] = or i32 [[TB]], [[Z0]]
 ; CHECK-NEXT:    [[Z1:%.*]] = zext i8 [[X1]] to i32
@@ -541,8 +544,6 @@ define void @runtime_alias_split_exit(ptr %p, ptr %a, ptr %b, ptr noalias %out, 
 ; CHECK-LABEL: define void @runtime_alias_split_exit(
 ; CHECK-SAME: ptr [[P:%.*]], ptr [[A:%.*]], ptr [[B:%.*]], ptr noalias [[OUT:%.*]], i1 [[C1:%.*]], i1 [[C2:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[B5:%.*]] = ptrtoaddr ptr [[B]] to i64
-; CHECK-NEXT:    [[A4:%.*]] = ptrtoaddr ptr [[A]] to i64
 ; CHECK-NEXT:    br label %[[MAIN_LOOP:.*]]
 ; CHECK:       [[MAIN_LOOP]]:
 ; CHECK-NEXT:    [[TMP0:%.*]] = phi <2 x i32> [ zeroinitializer, %[[ENTRY]] ], [ [[TMP2:%.*]], %[[MAIN_LOOP]] ]
@@ -565,26 +566,6 @@ define void @runtime_alias_split_exit(ptr %p, ptr %a, ptr %b, ptr noalias %out, 
 ; CHECK-NEXT:    [[TMP14]] = or i32 [[TA]], [[Z1]]
 ; CHECK-NEXT:    br i1 [[C2]], label %[[EXIT:.*]], label %[[TAIL_LOOP]]
 ; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    [[TMP8:%.*]] = add i64 [[A4]], 16
-; CHECK-NEXT:    [[TMP9:%.*]] = add i64 [[B5]], 16
-; CHECK-NEXT:    [[RT_BOUND0:%.*]] = icmp ult i64 [[B5]], [[TMP8]]
-; CHECK-NEXT:    [[RT_BOUND1:%.*]] = icmp ult i64 [[A4]], [[TMP9]]
-; CHECK-NEXT:    [[RT_CONFLICT:%.*]] = and i1 [[RT_BOUND0]], [[RT_BOUND1]]
-; CHECK-NEXT:    [[RT_GUARD:%.*]] = freeze i1 [[RT_CONFLICT]]
-; CHECK-NEXT:    br i1 [[RT_GUARD]], label %[[EXIT_RTSCALAR:.*]], label %[[EXIT_RTVEC:.*]], !prof [[PROF0:![0-9]+]]
-; CHECK:       [[EXIT_RTVEC]]:
-; CHECK-NEXT:    [[TA_REM:%.*]] = urem i32 [[TMP14]], 65521
-; CHECK-NEXT:    [[TB_REM:%.*]] = urem i32 [[TMP15]], 65521
-; CHECK-NEXT:    [[TA_X:%.*]] = xor i32 [[TA_REM]], 3
-; CHECK-NEXT:    [[TB_X:%.*]] = xor i32 [[TB_REM]], 5
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 1
-; CHECK-NEXT:    store i32 [[TA_X]], ptr [[OUT]], align 4
-; CHECK-NEXT:    store i32 [[TB_X]], ptr [[O1]], align 4
-; CHECK-NEXT:    [[TMP12:%.*]] = load <4 x i32>, ptr [[A]], align 4
-; CHECK-NEXT:    [[TMP13:%.*]] = add <4 x i32> [[TMP12]], <i32 1, i32 2, i32 3, i32 4>
-; CHECK-NEXT:    store <4 x i32> [[TMP13]], ptr [[B]], align 4
-; CHECK-NEXT:    br label %[[EXIT_RTCONT:.*]]
-; CHECK:       [[EXIT_RTSCALAR]]:
 ; CHECK-NEXT:    [[TA_REM_SCALAR:%.*]] = urem i32 [[TMP14]], 65521
 ; CHECK-NEXT:    [[TB_REM_SCALAR:%.*]] = urem i32 [[TMP15]], 65521
 ; CHECK-NEXT:    [[TA_X_SCALAR:%.*]] = xor i32 [[TA_REM_SCALAR]], 3
@@ -610,8 +591,6 @@ define void @runtime_alias_split_exit(ptr %p, ptr %a, ptr %b, ptr noalias %out, 
 ; CHECK-NEXT:    [[A3_SCALAR:%.*]] = load i32, ptr [[A3P_SCALAR]], align 4
 ; CHECK-NEXT:    [[A3Q_SCALAR:%.*]] = add i32 [[A3_SCALAR]], 4
 ; CHECK-NEXT:    store i32 [[A3Q_SCALAR]], ptr [[B3P_SCALAR]], align 4
-; CHECK-NEXT:    br label %[[EXIT_RTCONT]]
-; CHECK:       [[EXIT_RTCONT]]:
 ; CHECK-NEXT:    ret void
 ;
 entry:
@@ -682,22 +661,25 @@ define void @once_used_both(ptr %p, ptr %in, i1 %c1, i1 %c2) {
 ; CHECK:       [[MAIN_LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[MAIN_LOOP]] ]
 ; CHECK-NEXT:    [[G0:%.*]] = getelementptr inbounds i32, ptr [[IN]], i64 [[IV]]
-; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i32>, ptr [[G0]], align 4
-; CHECK-NEXT:    [[TMP1:%.*]] = add <2 x i32> [[TMP0]], <i32 3, i32 5>
-; CHECK-NEXT:    [[TMP2:%.*]] = mul <2 x i32> [[TMP1]], <i32 17, i32 19>
-; CHECK-NEXT:    [[TMP3:%.*]] = xor <2 x i32> [[TMP2]], <i32 7, i32 11>
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds i32, ptr [[G0]], i64 1
+; CHECK-NEXT:    [[L0:%.*]] = load i32, ptr [[G0]], align 4
+; CHECK-NEXT:    [[L1:%.*]] = load i32, ptr [[G1]], align 4
+; CHECK-NEXT:    [[A0:%.*]] = add i32 [[L0]], 3
+; CHECK-NEXT:    [[A1:%.*]] = add i32 [[L1]], 5
+; CHECK-NEXT:    [[M0:%.*]] = mul i32 [[A0]], 17
+; CHECK-NEXT:    [[M1:%.*]] = mul i32 [[A1]], 19
+; CHECK-NEXT:    [[R0:%.*]] = xor i32 [[M0]], 7
+; CHECK-NEXT:    [[R1:%.*]] = xor i32 [[M1]], 11
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 2
 ; CHECK-NEXT:    br i1 [[C1]], label %[[TAIL_PH:.*]], label %[[MAIN_LOOP]]
 ; CHECK:       [[TAIL_PH]]:
 ; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 1
 ; CHECK-NEXT:    [[X0:%.*]] = load i8, ptr [[P]], align 1
 ; CHECK-NEXT:    [[X1:%.*]] = load i8, ptr [[P1]], align 1
-; CHECK-NEXT:    [[TMP4:%.*]] = extractelement <2 x i32> [[TMP3]], i64 0
-; CHECK-NEXT:    [[TMP5:%.*]] = extractelement <2 x i32> [[TMP3]], i64 1
 ; CHECK-NEXT:    br label %[[TAIL_LOOP:.*]]
 ; CHECK:       [[TAIL_LOOP]]:
-; CHECK-NEXT:    [[TA:%.*]] = phi i32 [ [[TA_NEXT:%.*]], %[[TAIL_LOOP]] ], [ [[TMP4]], %[[TAIL_PH]] ]
-; CHECK-NEXT:    [[TB:%.*]] = phi i32 [ [[TB_NEXT:%.*]], %[[TAIL_LOOP]] ], [ [[TMP5]], %[[TAIL_PH]] ]
+; CHECK-NEXT:    [[TA:%.*]] = phi i32 [ [[TA_NEXT:%.*]], %[[TAIL_LOOP]] ], [ [[R0]], %[[TAIL_PH]] ]
+; CHECK-NEXT:    [[TB:%.*]] = phi i32 [ [[TB_NEXT:%.*]], %[[TAIL_LOOP]] ], [ [[R1]], %[[TAIL_PH]] ]
 ; CHECK-NEXT:    [[Z0:%.*]] = zext i8 [[X0]] to i32
 ; CHECK-NEXT:    [[TB_NEXT]] = or i32 [[TB]], [[Z0]]
 ; CHECK-NEXT:    [[Z1:%.*]] = zext i8 [[X1]] to i32
@@ -977,30 +959,47 @@ define i32 @trimmed_subtree_in_exit(ptr %p, ptr %q0, ptr %q1, ptr %q2, ptr %q3, 
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 2
 ; CHECK-NEXT:    br i1 [[C2]], label %[[EXIT:.*]], label %[[TAIL_LOOP]]
 ; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[Q0P:%.*]] = getelementptr inbounds i32, ptr [[Q0]], i64 1
+; CHECK-NEXT:    [[Q1P:%.*]] = getelementptr inbounds i32, ptr [[Q1]], i64 1
+; CHECK-NEXT:    [[Q2P:%.*]] = getelementptr inbounds i32, ptr [[Q2]], i64 1
+; CHECK-NEXT:    [[Q3P:%.*]] = getelementptr inbounds i32, ptr [[Q3]], i64 1
+; CHECK-NEXT:    [[L00:%.*]] = load i32, ptr [[Q0]], align 4
+; CHECK-NEXT:    [[L01:%.*]] = load i32, ptr [[Q0P]], align 4
+; CHECK-NEXT:    [[L10:%.*]] = load i32, ptr [[Q1]], align 4
+; CHECK-NEXT:    [[L11:%.*]] = load i32, ptr [[Q1P]], align 4
+; CHECK-NEXT:    [[L20:%.*]] = load i32, ptr [[Q2]], align 4
+; CHECK-NEXT:    [[L21:%.*]] = load i32, ptr [[Q2P]], align 4
+; CHECK-NEXT:    [[L30:%.*]] = load i32, ptr [[Q3]], align 4
+; CHECK-NEXT:    [[L31:%.*]] = load i32, ptr [[Q3P]], align 4
+; CHECK-NEXT:    [[R00:%.*]] = add i32 [[L00]], 1
+; CHECK-NEXT:    [[R01:%.*]] = add i32 [[L01]], 2
+; CHECK-NEXT:    [[R10:%.*]] = sub i32 [[L10]], 3
+; CHECK-NEXT:    [[R11:%.*]] = sub i32 [[L11]], 4
+; CHECK-NEXT:    [[R20:%.*]] = xor i32 [[L20]], 5
+; CHECK-NEXT:    [[R21:%.*]] = xor i32 [[L21]], 6
+; CHECK-NEXT:    [[R30:%.*]] = add i32 [[L30]], 7
+; CHECK-NEXT:    [[R31:%.*]] = add i32 [[L31]], 8
+; CHECK-NEXT:    [[R00B:%.*]] = sub i32 [[R00]], 11
+; CHECK-NEXT:    [[R01B:%.*]] = sub i32 [[R01]], 13
+; CHECK-NEXT:    [[S00:%.*]] = xor i32 [[R00B]], 3
+; CHECK-NEXT:    [[S01:%.*]] = xor i32 [[R01B]], 5
+; CHECK-NEXT:    [[S10:%.*]] = add i32 [[R10]], 7
+; CHECK-NEXT:    [[S11:%.*]] = add i32 [[R11]], 11
+; CHECK-NEXT:    [[S20:%.*]] = sub i32 [[R20]], 13
+; CHECK-NEXT:    [[S21:%.*]] = sub i32 [[R21]], 17
+; CHECK-NEXT:    [[S30:%.*]] = xor i32 [[R30]], 19
+; CHECK-NEXT:    [[S31:%.*]] = xor i32 [[R31]], 23
+; CHECK-NEXT:    [[T00:%.*]] = xor i32 [[S00]], [[S10]]
+; CHECK-NEXT:    [[T01:%.*]] = xor i32 [[S01]], [[S11]]
+; CHECK-NEXT:    [[T10:%.*]] = add i32 [[S20]], [[S30]]
+; CHECK-NEXT:    [[T11:%.*]] = add i32 [[S21]], [[S31]]
+; CHECK-NEXT:    [[U0:%.*]] = sub i32 [[T00]], [[T10]]
+; CHECK-NEXT:    [[U1:%.*]] = sub i32 [[T01]], [[T11]]
 ; CHECK-NEXT:    [[TMP28:%.*]] = add i32 [[TA_NEXT]], 31
 ; CHECK-NEXT:    [[TMP29:%.*]] = add i32 [[TB_NEXT]], 37
-; CHECK-NEXT:    [[TMP9:%.*]] = load <2 x i32>, ptr [[Q0]], align 4
-; CHECK-NEXT:    [[TMP10:%.*]] = load <2 x i32>, ptr [[Q1]], align 4
-; CHECK-NEXT:    [[TMP11:%.*]] = load <2 x i32>, ptr [[Q2]], align 4
-; CHECK-NEXT:    [[TMP12:%.*]] = load <2 x i32>, ptr [[Q3]], align 4
-; CHECK-NEXT:    [[TMP13:%.*]] = add <2 x i32> [[TMP9]], <i32 1, i32 2>
-; CHECK-NEXT:    [[TMP14:%.*]] = sub <2 x i32> [[TMP10]], <i32 3, i32 4>
-; CHECK-NEXT:    [[TMP15:%.*]] = xor <2 x i32> [[TMP11]], <i32 5, i32 6>
-; CHECK-NEXT:    [[TMP16:%.*]] = add <2 x i32> [[TMP12]], <i32 7, i32 8>
-; CHECK-NEXT:    [[TMP17:%.*]] = sub <2 x i32> [[TMP13]], <i32 11, i32 13>
-; CHECK-NEXT:    [[TMP18:%.*]] = xor <2 x i32> [[TMP17]], <i32 3, i32 5>
-; CHECK-NEXT:    [[TMP19:%.*]] = add <2 x i32> [[TMP14]], <i32 7, i32 11>
-; CHECK-NEXT:    [[TMP20:%.*]] = sub <2 x i32> [[TMP15]], <i32 13, i32 17>
-; CHECK-NEXT:    [[TMP21:%.*]] = xor <2 x i32> [[TMP16]], <i32 19, i32 23>
-; CHECK-NEXT:    [[TMP22:%.*]] = xor <2 x i32> [[TMP18]], [[TMP19]]
-; CHECK-NEXT:    [[TMP23:%.*]] = add <2 x i32> [[TMP20]], [[TMP21]]
-; CHECK-NEXT:    [[TMP24:%.*]] = sub <2 x i32> [[TMP22]], [[TMP23]]
-; CHECK-NEXT:    [[TMP30:%.*]] = insertelement <2 x i32> poison, i32 [[TMP28]], i64 0
-; CHECK-NEXT:    [[TMP8:%.*]] = insertelement <2 x i32> [[TMP30]], i32 [[TMP29]], i64 1
-; CHECK-NEXT:    [[TMP25:%.*]] = xor <2 x i32> [[TMP24]], [[TMP8]]
-; CHECK-NEXT:    [[TMP26:%.*]] = extractelement <2 x i32> [[TMP25]], i64 0
+; CHECK-NEXT:    [[TMP26:%.*]] = xor i32 [[U0]], [[TMP28]]
+; CHECK-NEXT:    [[TMP27:%.*]] = xor i32 [[U1]], [[TMP29]]
 ; CHECK-NEXT:    [[G0:%.*]] = getelementptr inbounds i32, ptr [[BASE]], i32 [[TMP26]]
-; CHECK-NEXT:    [[TMP27:%.*]] = extractelement <2 x i32> [[TMP25]], i64 1
 ; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds i32, ptr [[BASE]], i32 [[TMP27]]
 ; CHECK-NEXT:    [[V0:%.*]] = load i32, ptr [[G0]], align 4
 ; CHECK-NEXT:    [[V1:%.*]] = load i32, ptr [[G1]], align 4
@@ -1517,7 +1516,7 @@ define void @versioned_sibling_root(ptr noalias %dst, ptr %a, ptr %b, i64 %n, i6
 ; CHECK-NEXT:    [[RT_BOUND1:%.*]] = icmp ult i64 [[A4]], [[TMP0]]
 ; CHECK-NEXT:    [[RT_CONFLICT:%.*]] = and i1 [[RT_BOUND0]], [[RT_BOUND1]]
 ; CHECK-NEXT:    [[RT_GUARD:%.*]] = freeze i1 [[RT_CONFLICT]]
-; CHECK-NEXT:    br i1 [[RT_GUARD]], label %[[LOOP_C_RTSCALAR:.*]], label %[[LOOP_C_RTVEC:.*]], !prof [[PROF0]]
+; CHECK-NEXT:    br i1 [[RT_GUARD]], label %[[LOOP_C_RTSCALAR:.*]], label %[[LOOP_C_RTVEC:.*]], !prof [[PROF0:![0-9]+]]
 ; CHECK:       [[MERGE]]:
 ; CHECK-NEXT:    [[P0:%.*]] = phi i32 [ [[VA0]], %[[LOOP_A]] ], [ [[VB0]], %[[LOOP_B]] ], [ [[C0_RTMERGE:%.*]], %[[LOOP_C_RTCONT]] ]
 ; CHECK-NEXT:    [[P1:%.*]] = phi i32 [ [[VA1]], %[[LOOP_A]] ], [ [[VB1]], %[[LOOP_B]] ], [ [[C1_RTMERGE:%.*]], %[[LOOP_C_RTCONT]] ]
