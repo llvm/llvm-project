@@ -13,6 +13,10 @@ Members:
     OffloadKind:      OFK_OpenACC
   - ImageKind:        IMG_Fatbinary
   - ImageKind:        IMG_PTX
+  - ImageKind:        IMG_SPIRV
+    OffloadKind:      OFK_SYCL
+  - ImageKind:        IMG_PISA
+    OffloadKind:      OFK_SYCL
   - ImageKind:        999
     OffloadKind:      999
 
@@ -38,6 +42,12 @@ Members:
 # CHECK-NEXT:     Flags:           0
 # CHECK-NEXT:   - ImageKind:       IMG_PTX
 # CHECK-NEXT:     OffloadKind:     OFK_None
+# CHECK-NEXT:     Flags:           0
+# CHECK-NEXT:   - ImageKind:       IMG_SPIRV
+# CHECK-NEXT:     OffloadKind:     OFK_SYCL
+# CHECK-NEXT:     Flags:           0
+# CHECK-NEXT:   - ImageKind:       IMG_PISA
+# CHECK-NEXT:     OffloadKind:     OFK_SYCL
 # CHECK-NEXT:     Flags:           0
 # CHECK-NEXT:   - ImageKind:       0x3E7
 # CHECK-NEXT:     OffloadKind:     0x3E7

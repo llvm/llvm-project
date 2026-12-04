@@ -516,6 +516,7 @@ ImageKind object::getImageKind(StringRef Name) {
       .Case("fatbin", IMG_Fatbinary)
       .Case("s", IMG_PTX)
       .Case("spv", IMG_SPIRV)
+      .Case("pisa", IMG_PISA)
       .Default(IMG_None);
 }
 
@@ -533,6 +534,8 @@ StringRef object::getImageKindName(ImageKind Kind) {
     return "s";
   case IMG_SPIRV:
     return "spv";
+  case IMG_PISA:
+    return "pisa";
   default:
     return "";
   }
