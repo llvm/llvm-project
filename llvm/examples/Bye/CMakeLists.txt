@@ -11,6 +11,7 @@ if (NOT WIN32 AND NOT CYGWIN)
     Bye.cpp
     DEPENDS
     intrinsics_gen
+    LINK_LIBS PRIVATE "$<COMPILE_ONLY:LLVMPasses>"
     BUILDTREE_ONLY
    )
 

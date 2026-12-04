@@ -1,5 +1,6 @@
 add_llvm_library(TestPlugin MODULE BUILDTREE_ONLY
     TestPlugin.cpp
+    LINK_LIBS PRIVATE "$<COMPILE_ONLY:LLVMPasses>"
     )
 
 # Put PLUGIN next to the unit test executable.

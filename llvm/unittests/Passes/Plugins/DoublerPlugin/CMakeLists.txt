@@ -1,5 +1,6 @@
 add_llvm_library(DoublerPlugin MODULE BUILDTREE_ONLY
     DoublerPlugin.cpp
+    LINK_LIBS PRIVATE "$<COMPILE_ONLY:LLVMPasses>"
     )
 
 # Put PLUGIN next to the unit test executable.
