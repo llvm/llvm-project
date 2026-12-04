@@ -114,11 +114,6 @@ public:
     return TTI::TCC_Expensive;
   }
 
-  virtual bool isProfitableToExpandMemset(const MemSetInst &MS,
-                                          bool OptForSize) const {
-    return false;
-  }
-
   virtual uint64_t getMaxMemIntrinsicInlineSizeThreshold() const { return 64; }
 
   virtual uint64_t getMaxBoundedMemSetInlineSize() const { return 0; }

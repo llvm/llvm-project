@@ -1443,11 +1443,6 @@ InstructionCost TargetTransformInfo::getMemcpyCost(const Instruction *I) const {
   return Cost;
 }
 
-bool TargetTransformInfo::isProfitableToExpandMemset(const MemSetInst &MS,
-                                                     bool OptForSize) const {
-  return TTIImpl->isProfitableToExpandMemset(MS, OptForSize);
-}
-
 uint64_t TargetTransformInfo::getMaxMemIntrinsicInlineSizeThreshold() const {
   return TTIImpl->getMaxMemIntrinsicInlineSizeThreshold();
 }

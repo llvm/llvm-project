@@ -23,7 +23,6 @@ namespace llvm {
 class AAResults;
 class BatchAAResults;
 class AssumptionCache;
-class BlockFrequencyInfo;
 class CallBase;
 class CallInst;
 class DominatorTree;
@@ -37,18 +36,13 @@ class MemorySSA;
 class MemorySSAUpdater;
 class MemSetInst;
 class PostDominatorTree;
-class ProfileSummaryInfo;
 class StoreInst;
 class TargetLibraryInfo;
-class TargetTransformInfo;
 class TypeSize;
 class Value;
 
 class MemCpyOptPass : public OptionalPassInfoMixin<MemCpyOptPass> {
   TargetLibraryInfo *TLI = nullptr;
-  const TargetTransformInfo *TTI = nullptr;
-  ProfileSummaryInfo *PSI = nullptr;
-  BlockFrequencyInfo *BFI = nullptr;
   AAResults *AA = nullptr;
   AssumptionCache *AC = nullptr;
   DominatorTree *DT = nullptr;
