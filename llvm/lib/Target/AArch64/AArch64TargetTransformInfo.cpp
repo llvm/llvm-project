@@ -3675,7 +3675,6 @@ static std::optional<Instruction *> instCombineSVEAnd(InstCombiner &IC,
 }
 
 namespace {
-
 template <Intrinsic::ID IntrID, typename Predicate, typename LHS, typename RHS>
 struct PredicatedSVEBinIntrinsicWithEitherDataOrder_match {
   Predicate P;
@@ -3693,6 +3692,7 @@ struct PredicatedSVEBinIntrinsicWithEitherDataOrder_match {
            (L.match(II->getArgOperand(2)) && R.match(II->getArgOperand(1)));
   }
 };
+} // namespace
 
 /// Match a predicated SVE predicated binary intrinsic with either data-operand
 /// order.
@@ -3704,8 +3704,8 @@ m_SVEPredicatedBinIntrinsicWithEitherDataOrder(const T0 &Op0, const T1 &Op1,
       Op0, Op1, Op2);
 }
 
-} // namespace
-
+/// Replace the given intrinsic instruction with a SVE BIC intrinsic with the
+/// given arguments and return the new instruction.
 static Instruction *replaceWithSVEBic(InstCombiner &IC, IntrinsicInst &II,
                                       ArrayRef<Value *> Args,
                                       Intrinsic::ID BicIID) {
