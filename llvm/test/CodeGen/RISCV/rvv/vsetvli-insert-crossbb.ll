@@ -1122,23 +1122,20 @@ for.cond.cleanup:
 define i32 @pre_ratio_only_loop_m1(ptr %weights, ptr %input, i32 %bias) nounwind {
 ; CHECK-LABEL: pre_ratio_only_loop_m1:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    li a4, 0
 ; CHECK-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
 ; CHECK-NEXT:    vmv.v.i v8, 0
-; CHECK-NEXT:    li a3, 1016
+; CHECK-NEXT:    addi a3, a1, 1016
 ; CHECK-NEXT:    vsetivli zero, 8, e16, m1, ta, ma
 ; CHECK-NEXT:  .LBB28_1: # %for.body
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    mv a5, a4
-; CHECK-NEXT:    add a4, a4, a0
-; CHECK-NEXT:    vle8.v v10, (a4)
-; CHECK-NEXT:    add a4, a1, a5
-; CHECK-NEXT:    vle8.v v11, (a4)
+; CHECK-NEXT:    vle8.v v10, (a0)
+; CHECK-NEXT:    vle8.v v11, (a1)
 ; CHECK-NEXT:    vsext.vf2 v12, v10
 ; CHECK-NEXT:    vzext.vf2 v10, v11
 ; CHECK-NEXT:    vwmaccsu.vv v8, v12, v10
-; CHECK-NEXT:    addi a4, a5, 8
-; CHECK-NEXT:    bltu a5, a3, .LBB28_1
+; CHECK-NEXT:    addi a1, a1, 8
+; CHECK-NEXT:    addi a0, a0, 8
+; CHECK-NEXT:    bgeu a3, a1, .LBB28_1
 ; CHECK-NEXT:  # %bb.2: # %for.cond.cleanup
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m2, ta, ma
 ; CHECK-NEXT:    vmv.s.x v10, a2
@@ -1173,23 +1170,20 @@ for.body:                                         ; preds = %entry, %for.body
 define i32 @pre_ratio_only_loop_m2(ptr %weights, ptr %input, i32 %bias) nounwind {
 ; CHECK-LABEL: pre_ratio_only_loop_m2:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    li a4, 0
 ; CHECK-NEXT:    vsetivli zero, 16, e32, m4, ta, ma
 ; CHECK-NEXT:    vmv.v.i v8, 0
-; CHECK-NEXT:    li a3, 1008
+; CHECK-NEXT:    addi a3, a1, 1008
 ; CHECK-NEXT:    vsetivli zero, 16, e16, m2, ta, ma
 ; CHECK-NEXT:  .LBB29_1: # %for.body
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    mv a5, a4
-; CHECK-NEXT:    add a4, a4, a0
-; CHECK-NEXT:    vle8.v v14, (a4)
-; CHECK-NEXT:    add a4, a1, a5
+; CHECK-NEXT:    vle8.v v14, (a0)
 ; CHECK-NEXT:    vsext.vf2 v12, v14
-; CHECK-NEXT:    vle8.v v16, (a4)
+; CHECK-NEXT:    vle8.v v16, (a1)
 ; CHECK-NEXT:    vzext.vf2 v14, v16
 ; CHECK-NEXT:    vwmaccsu.vv v8, v12, v14
-; CHECK-NEXT:    addi a4, a5, 16
-; CHECK-NEXT:    bltu a5, a3, .LBB29_1
+; CHECK-NEXT:    addi a1, a1, 16
+; CHECK-NEXT:    addi a0, a0, 16
+; CHECK-NEXT:    bgeu a3, a1, .LBB29_1
 ; CHECK-NEXT:  # %bb.2: # %for.cond.cleanup
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m4, ta, ma
 ; CHECK-NEXT:    vmv.s.x v12, a2

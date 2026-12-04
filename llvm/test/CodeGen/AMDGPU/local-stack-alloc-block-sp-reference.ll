@@ -21,19 +21,19 @@ define amdgpu_kernel void @local_stack_offset_uses_sp(ptr addrspace(1) %out) #1 
 ; MUBUF:       ; %bb.0: ; %entry
 ; MUBUF-NEXT:    s_add_u32 s0, s0, s17
 ; MUBUF-NEXT:    v_mov_b32_e32 v1, 0x3000
+; MUBUF-NEXT:    s_movk_i32 s4, 0x3000
 ; MUBUF-NEXT:    s_addc_u32 s1, s1, 0
 ; MUBUF-NEXT:    v_add_u32_e32 v0, 64, v1
 ; MUBUF-NEXT:    v_mov_b32_e32 v1, 0
 ; MUBUF-NEXT:    v_mov_b32_e32 v2, 0x2000
-; MUBUF-NEXT:    s_mov_b32 s4, 0
+; MUBUF-NEXT:    s_add_i32 s5, s4, 0x2000
 ; MUBUF-NEXT:    buffer_store_dword v1, v2, s[0:3], 0 offen
 ; MUBUF-NEXT:    s_waitcnt vmcnt(0)
 ; MUBUF-NEXT:  .LBB0_1: ; %static-memset-expansion-main-body
 ; MUBUF-NEXT:    ; =>This Inner Loop Header: Depth=1
-; MUBUF-NEXT:    v_mov_b32_e32 v3, 0x3000
-; MUBUF-NEXT:    v_add_u32_e32 v2, s4, v3
+; MUBUF-NEXT:    v_mov_b32_e32 v2, s4
 ; MUBUF-NEXT:    s_addk_i32 s4, 0x100
-; MUBUF-NEXT:    s_cmpk_lt_u32 s4, 0x2100
+; MUBUF-NEXT:    s_cmp_le_u32 s4, s5
 ; MUBUF-NEXT:    buffer_store_dword v1, v2, s[0:3], 0 offen offset:252
 ; MUBUF-NEXT:    s_waitcnt vmcnt(0)
 ; MUBUF-NEXT:    buffer_store_dword v1, v2, s[0:3], 0 offen offset:248
@@ -210,53 +210,54 @@ define amdgpu_kernel void @local_stack_offset_uses_sp(ptr addrspace(1) %out) #1 
 ; FLATSCR-NEXT:    s_addc_u32 flat_scratch_hi, s9, 0
 ; FLATSCR-NEXT:    v_mov_b32_e32 v0, 0
 ; FLATSCR-NEXT:    s_movk_i32 s0, 0x2000
+; FLATSCR-NEXT:    s_mov_b32 s8, 0
 ; FLATSCR-NEXT:    scratch_store_dword off, v0, s0
 ; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    s_mov_b32 s0, 0
-; FLATSCR-NEXT:    s_mov_b32 s1, s0
-; FLATSCR-NEXT:    s_mov_b32 s2, s0
-; FLATSCR-NEXT:    s_mov_b32 s3, s0
-; FLATSCR-NEXT:    v_mov_b32_e32 v0, s0
-; FLATSCR-NEXT:    v_mov_b32_e32 v1, s1
-; FLATSCR-NEXT:    v_mov_b32_e32 v2, s2
-; FLATSCR-NEXT:    v_mov_b32_e32 v3, s3
+; FLATSCR-NEXT:    s_movk_i32 s0, 0x3000
+; FLATSCR-NEXT:    s_mov_b32 s9, s8
+; FLATSCR-NEXT:    s_mov_b32 s10, s8
+; FLATSCR-NEXT:    s_mov_b32 s11, s8
+; FLATSCR-NEXT:    s_add_i32 s1, s0, 0x2000
+; FLATSCR-NEXT:    v_mov_b32_e32 v0, s8
+; FLATSCR-NEXT:    v_mov_b32_e32 v1, s9
+; FLATSCR-NEXT:    v_mov_b32_e32 v2, s10
+; FLATSCR-NEXT:    v_mov_b32_e32 v3, s11
 ; FLATSCR-NEXT:  .LBB0_1: ; %static-memset-expansion-main-body
 ; FLATSCR-NEXT:    ; =>This Inner Loop Header: Depth=1
-; FLATSCR-NEXT:    s_add_i32 s1, s0, 0x3000
+; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s0 offset:240
+; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s0 offset:224
+; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s0 offset:208
+; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s0 offset:192
+; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s0 offset:176
+; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s0 offset:160
+; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s0 offset:144
+; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s0 offset:128
+; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s0 offset:112
+; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s0 offset:96
+; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s0 offset:80
+; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s0 offset:64
+; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s0 offset:48
+; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s0 offset:32
+; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s0 offset:16
+; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s0
+; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
 ; FLATSCR-NEXT:    s_addk_i32 s0, 0x100
-; FLATSCR-NEXT:    s_cmpk_lt_u32 s0, 0x2100
-; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s1 offset:240
-; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s1 offset:224
-; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s1 offset:208
-; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s1 offset:192
-; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s1 offset:176
-; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s1 offset:160
-; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s1 offset:144
-; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s1 offset:128
-; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s1 offset:112
-; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s1 offset:96
-; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s1 offset:80
-; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s1 offset:64
-; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s1 offset:48
-; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s1 offset:32
-; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s1 offset:16
-; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s1
-; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    s_cmp_le_u32 s0, s1
 ; FLATSCR-NEXT:    s_cbranch_scc1 .LBB0_1
 ; FLATSCR-NEXT:  ; %bb.2: ; %static-memset-post-expansion
 ; FLATSCR-NEXT:    s_movk_i32 s0, 0x2000
@@ -304,28 +305,27 @@ define void @func_local_stack_offset_uses_sp(ptr addrspace(1) %out) #1 {
 ; MUBUF-LABEL: func_local_stack_offset_uses_sp:
 ; MUBUF:       ; %bb.0: ; %entry
 ; MUBUF-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; MUBUF-NEXT:    s_mov_b32 s5, s33
+; MUBUF-NEXT:    s_mov_b32 s6, s33
 ; MUBUF-NEXT:    s_add_i32 s33, s32, 0x7ffc0
 ; MUBUF-NEXT:    s_and_b32 s33, s33, 0xfff80000
+; MUBUF-NEXT:    s_mov_b32 s7, s34
+; MUBUF-NEXT:    s_mov_b32 s34, s32
+; MUBUF-NEXT:    s_add_i32 s32, s32, 0x200000
 ; MUBUF-NEXT:    v_lshrrev_b32_e64 v3, 6, s33
+; MUBUF-NEXT:    s_lshr_b32 s4, s33, 6
 ; MUBUF-NEXT:    v_add_u32_e32 v3, 0x3000, v3
-; MUBUF-NEXT:    s_mov_b32 s6, s34
+; MUBUF-NEXT:    s_addk_i32 s4, 0x3000
 ; MUBUF-NEXT:    v_add_u32_e32 v2, 64, v3
 ; MUBUF-NEXT:    v_mov_b32_e32 v3, 0
 ; MUBUF-NEXT:    v_mov_b32_e32 v4, 0x2000
-; MUBUF-NEXT:    s_mov_b32 s4, 0
-; MUBUF-NEXT:    s_mov_b32 s34, s32
-; MUBUF-NEXT:    s_add_i32 s32, s32, 0x200000
+; MUBUF-NEXT:    s_add_i32 s5, s4, 0x2000
 ; MUBUF-NEXT:    buffer_store_dword v3, v4, s[0:3], s33 offen
 ; MUBUF-NEXT:    s_waitcnt vmcnt(0)
 ; MUBUF-NEXT:  .LBB1_1: ; %static-memset-expansion-main-body
 ; MUBUF-NEXT:    ; =>This Inner Loop Header: Depth=1
-; MUBUF-NEXT:    v_lshrrev_b32_e64 v5, 6, s33
-; MUBUF-NEXT:    v_add_u32_e32 v4, s4, v5
-; MUBUF-NEXT:    v_mov_b32_e32 v5, 0x3000
+; MUBUF-NEXT:    v_mov_b32_e32 v4, s4
 ; MUBUF-NEXT:    s_addk_i32 s4, 0x100
-; MUBUF-NEXT:    v_add_u32_e32 v4, v5, v4
-; MUBUF-NEXT:    s_cmpk_lt_u32 s4, 0x2100
+; MUBUF-NEXT:    s_cmp_le_u32 s4, s5
 ; MUBUF-NEXT:    buffer_store_dword v3, v4, s[0:3], 0 offen offset:252
 ; MUBUF-NEXT:    s_waitcnt vmcnt(0)
 ; MUBUF-NEXT:    buffer_store_dword v3, v4, s[0:3], 0 offen offset:248
@@ -494,8 +494,8 @@ define void @func_local_stack_offset_uses_sp(ptr addrspace(1) %out) #1 {
 ; MUBUF-NEXT:    buffer_load_dword v7, v2, s[0:3], 0 offen offset:4 glc
 ; MUBUF-NEXT:    s_waitcnt vmcnt(0)
 ; MUBUF-NEXT:    s_mov_b32 s32, s34
-; MUBUF-NEXT:    s_mov_b32 s34, s6
-; MUBUF-NEXT:    s_mov_b32 s33, s5
+; MUBUF-NEXT:    s_mov_b32 s34, s7
+; MUBUF-NEXT:    s_mov_b32 s33, s6
 ; MUBUF-NEXT:    v_add_co_u32_e32 v2, vcc, v4, v6
 ; MUBUF-NEXT:    v_addc_co_u32_e32 v3, vcc, v5, v7, vcc
 ; MUBUF-NEXT:    global_store_dwordx2 v[0:1], v[2:3], off
@@ -505,62 +505,63 @@ define void @func_local_stack_offset_uses_sp(ptr addrspace(1) %out) #1 {
 ; FLATSCR-LABEL: func_local_stack_offset_uses_sp:
 ; FLATSCR:       ; %bb.0: ; %entry
 ; FLATSCR-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; FLATSCR-NEXT:    s_mov_b32 s5, s33
+; FLATSCR-NEXT:    s_mov_b32 s8, s33
 ; FLATSCR-NEXT:    s_add_i32 s33, s32, 0x1fff
 ; FLATSCR-NEXT:    s_and_b32 s33, s33, 0xffffe000
-; FLATSCR-NEXT:    s_mov_b32 s6, s34
+; FLATSCR-NEXT:    s_mov_b32 s9, s34
 ; FLATSCR-NEXT:    s_mov_b32 s34, s32
 ; FLATSCR-NEXT:    s_add_i32 s32, s32, 0x8000
-; FLATSCR-NEXT:    v_mov_b32_e32 v2, 0
 ; FLATSCR-NEXT:    s_add_i32 s0, s33, 0x2000
+; FLATSCR-NEXT:    v_mov_b32_e32 v2, 0
+; FLATSCR-NEXT:    s_add_i32 s1, s33, 0x3000
+; FLATSCR-NEXT:    s_mov_b32 s4, 0
 ; FLATSCR-NEXT:    scratch_store_dword off, v2, s0
 ; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    s_mov_b32 s0, 0
-; FLATSCR-NEXT:    s_mov_b32 s1, s0
-; FLATSCR-NEXT:    s_mov_b32 s2, s0
-; FLATSCR-NEXT:    s_mov_b32 s3, s0
-; FLATSCR-NEXT:    v_mov_b32_e32 v5, s3
-; FLATSCR-NEXT:    v_mov_b32_e32 v4, s2
-; FLATSCR-NEXT:    v_mov_b32_e32 v3, s1
-; FLATSCR-NEXT:    v_mov_b32_e32 v2, s0
+; FLATSCR-NEXT:    s_mov_b32 s0, s1
+; FLATSCR-NEXT:    s_mov_b32 s5, s4
+; FLATSCR-NEXT:    s_mov_b32 s6, s4
+; FLATSCR-NEXT:    s_mov_b32 s7, s4
+; FLATSCR-NEXT:    s_add_i32 s1, s0, 0x2000
+; FLATSCR-NEXT:    v_mov_b32_e32 v2, s4
+; FLATSCR-NEXT:    v_mov_b32_e32 v3, s5
+; FLATSCR-NEXT:    v_mov_b32_e32 v4, s6
+; FLATSCR-NEXT:    v_mov_b32_e32 v5, s7
 ; FLATSCR-NEXT:  .LBB1_1: ; %static-memset-expansion-main-body
 ; FLATSCR-NEXT:    ; =>This Inner Loop Header: Depth=1
-; FLATSCR-NEXT:    s_add_i32 s1, s33, s0
-; FLATSCR-NEXT:    s_addk_i32 s1, 0x3000
+; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[2:5], s0 offset:240
+; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[2:5], s0 offset:224
+; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[2:5], s0 offset:208
+; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[2:5], s0 offset:192
+; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[2:5], s0 offset:176
+; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[2:5], s0 offset:160
+; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[2:5], s0 offset:144
+; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[2:5], s0 offset:128
+; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[2:5], s0 offset:112
+; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[2:5], s0 offset:96
+; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[2:5], s0 offset:80
+; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[2:5], s0 offset:64
+; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[2:5], s0 offset:48
+; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[2:5], s0 offset:32
+; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[2:5], s0 offset:16
+; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[2:5], s0
+; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
 ; FLATSCR-NEXT:    s_addk_i32 s0, 0x100
-; FLATSCR-NEXT:    s_cmpk_lt_u32 s0, 0x2100
-; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[2:5], s1 offset:240
-; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[2:5], s1 offset:224
-; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[2:5], s1 offset:208
-; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[2:5], s1 offset:192
-; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[2:5], s1 offset:176
-; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[2:5], s1 offset:160
-; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[2:5], s1 offset:144
-; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[2:5], s1 offset:128
-; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[2:5], s1 offset:112
-; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[2:5], s1 offset:96
-; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[2:5], s1 offset:80
-; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[2:5], s1 offset:64
-; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[2:5], s1 offset:48
-; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[2:5], s1 offset:32
-; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[2:5], s1 offset:16
-; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[2:5], s1
-; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    s_cmp_le_u32 s0, s1
 ; FLATSCR-NEXT:    s_cbranch_scc1 .LBB1_1
 ; FLATSCR-NEXT:  ; %bb.2: ; %static-memset-post-expansion
 ; FLATSCR-NEXT:    s_movk_i32 s0, 0x2000
@@ -584,8 +585,8 @@ define void @func_local_stack_offset_uses_sp(ptr addrspace(1) %out) #1 {
 ; FLATSCR-NEXT:    scratch_load_dwordx2 v[4:5], off, s0 offset:64 glc
 ; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
 ; FLATSCR-NEXT:    s_mov_b32 s32, s34
-; FLATSCR-NEXT:    s_mov_b32 s34, s6
-; FLATSCR-NEXT:    s_mov_b32 s33, s5
+; FLATSCR-NEXT:    s_mov_b32 s34, s9
+; FLATSCR-NEXT:    s_mov_b32 s33, s8
 ; FLATSCR-NEXT:    v_add_co_u32_e32 v2, vcc, v2, v4
 ; FLATSCR-NEXT:    v_addc_co_u32_e32 v3, vcc, v3, v5, vcc
 ; FLATSCR-NEXT:    global_store_dwordx2 v[0:1], v[2:3], off
@@ -609,18 +610,18 @@ define amdgpu_kernel void @local_stack_offset_uses_sp_flat(ptr addrspace(1) %out
 ; MUBUF-LABEL: local_stack_offset_uses_sp_flat:
 ; MUBUF:       ; %bb.0: ; %entry
 ; MUBUF-NEXT:    s_add_u32 s0, s0, s17
+; MUBUF-NEXT:    s_movk_i32 s4, 0x4000
 ; MUBUF-NEXT:    s_addc_u32 s1, s1, 0
 ; MUBUF-NEXT:    v_mov_b32_e32 v0, 0
 ; MUBUF-NEXT:    v_mov_b32_e32 v1, 0x2000
-; MUBUF-NEXT:    s_mov_b32 s4, 0
+; MUBUF-NEXT:    s_add_i32 s5, s4, 0x2000
 ; MUBUF-NEXT:    buffer_store_dword v0, v1, s[0:3], 0 offen
 ; MUBUF-NEXT:    s_waitcnt vmcnt(0)
 ; MUBUF-NEXT:  .LBB2_1: ; %static-memset-expansion-main-body
 ; MUBUF-NEXT:    ; =>This Inner Loop Header: Depth=1
-; MUBUF-NEXT:    v_mov_b32_e32 v2, 0x4000
-; MUBUF-NEXT:    v_add_u32_e32 v1, s4, v2
+; MUBUF-NEXT:    v_mov_b32_e32 v1, s4
 ; MUBUF-NEXT:    s_addk_i32 s4, 0x100
-; MUBUF-NEXT:    s_cmpk_lt_u32 s4, 0x2100
+; MUBUF-NEXT:    s_cmp_le_u32 s4, s5
 ; MUBUF-NEXT:    buffer_store_dword v0, v1, s[0:3], 0 offen offset:252
 ; MUBUF-NEXT:    s_waitcnt vmcnt(0)
 ; MUBUF-NEXT:    buffer_store_dword v0, v1, s[0:3], 0 offen offset:248
@@ -837,24 +838,23 @@ define amdgpu_kernel void @local_stack_offset_uses_sp_flat(ptr addrspace(1) %out
 ; FLATSCR-LABEL: local_stack_offset_uses_sp_flat:
 ; FLATSCR:       ; %bb.0: ; %entry
 ; FLATSCR-NEXT:    s_add_u32 flat_scratch_lo, s8, s13
+; FLATSCR-NEXT:    s_mov_b32 s8, 0
 ; FLATSCR-NEXT:    s_addc_u32 flat_scratch_hi, s9, 0
 ; FLATSCR-NEXT:    v_mov_b32_e32 v0, 0
 ; FLATSCR-NEXT:    s_movk_i32 s0, 0x2000
+; FLATSCR-NEXT:    s_mov_b32 s9, s8
+; FLATSCR-NEXT:    s_mov_b32 s10, s8
+; FLATSCR-NEXT:    s_mov_b32 s11, s8
 ; FLATSCR-NEXT:    scratch_store_dword off, v0, s0
 ; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    s_mov_b32 s0, 0
-; FLATSCR-NEXT:    s_mov_b32 s1, s0
-; FLATSCR-NEXT:    s_mov_b32 s2, s0
-; FLATSCR-NEXT:    s_mov_b32 s3, s0
-; FLATSCR-NEXT:    v_mov_b32_e32 v0, s0
-; FLATSCR-NEXT:    v_mov_b32_e32 v1, s1
-; FLATSCR-NEXT:    v_mov_b32_e32 v2, s2
-; FLATSCR-NEXT:    v_mov_b32_e32 v3, s3
+; FLATSCR-NEXT:    s_addk_i32 s0, 0x4000
+; FLATSCR-NEXT:    s_movk_i32 s1, 0x4000
+; FLATSCR-NEXT:    v_mov_b32_e32 v0, s8
+; FLATSCR-NEXT:    v_mov_b32_e32 v1, s9
+; FLATSCR-NEXT:    v_mov_b32_e32 v2, s10
+; FLATSCR-NEXT:    v_mov_b32_e32 v3, s11
 ; FLATSCR-NEXT:  .LBB2_1: ; %static-memset-expansion-main-body
 ; FLATSCR-NEXT:    ; =>This Inner Loop Header: Depth=1
-; FLATSCR-NEXT:    s_add_i32 s1, s0, 0x4000
-; FLATSCR-NEXT:    s_addk_i32 s0, 0x100
-; FLATSCR-NEXT:    s_cmpk_lt_u32 s0, 0x2100
 ; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s1 offset:240
 ; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
 ; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s1 offset:224
@@ -887,6 +887,8 @@ define amdgpu_kernel void @local_stack_offset_uses_sp_flat(ptr addrspace(1) %out
 ; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
 ; FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s1
 ; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; FLATSCR-NEXT:    s_addk_i32 s1, 0x100
+; FLATSCR-NEXT:    s_cmp_le_u32 s1, s0
 ; FLATSCR-NEXT:    s_cbranch_scc1 .LBB2_1
 ; FLATSCR-NEXT:  ; %bb.2: ; %static-memset-post-expansion
 ; FLATSCR-NEXT:    s_movk_i32 s0, 0x2000

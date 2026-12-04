@@ -2210,6 +2210,8 @@ class LSRInstance {
   ICmpInst *OptimizeLoopTermCondToEquality(ICmpInst *Cond,
                                            IVStrideUse *&CondUse,
                                            BasicBlock *ExitingBlock);
+  bool OptimizeLoopTermCondToPointer(ICmpInst *Cond, IVStrideUse *&CondUse,
+                                     BasicBlock *ExitingBlock);
   void OptimizeLoopTermCond();
 
   void ChainInstruction(Instruction *UserInst, Instruction *IVOper,
@@ -2527,6 +2529,121 @@ ICmpInst *LSRInstance::OptimizeLoopTermCondToEquality(
   return NewCond;
 }
 
+/// Rewrite an increasing loop's relational exit test as a pointer comparison.
+/// Compare the next address with the address on the final iteration so the
+/// induction variable needs no register of its own inside the loop.
+bool LSRInstance::OptimizeLoopTermCondToPointer(ICmpInst *Cond,
+                                                IVStrideUse *&CondUse,
+                                                BasicBlock *ExitingBlock) {
+  // Match signed and unsigned < or <= with the IV on the left.
+  Value *IVOperand = CondUse->getOperandValToReplace();
+  auto Pred = Cond->getPredicate();
+  if (IVOperand == Cond->getOperand(1))
+    Pred = ICmpInst::getSwappedPredicate(Pred);
+  Pred = ICmpInst::getSignedPredicate(Pred);
+
+  // Preserve the target's preferred post-index addressing.
+  if (AMK == TTI::AMK_PostIndexed)
+    return false;
+
+  // Use the last address only with a single latch exit.
+  auto *TermBr = cast<CondBrInst>(ExitingBlock->getTerminator());
+  if ((Pred != ICmpInst::ICMP_SLT && Pred != ICmpInst::ICMP_SLE) ||
+      ExitingBlock != L->getLoopLatch() ||
+      L->getExitingBlock() != ExitingBlock ||
+      !L->contains(TermBr->getSuccessor(0)))
+    return false;
+
+  const auto *AR = dyn_cast<SCEVAddRecExpr>(SE.getSCEV(IVOperand));
+  if (!AR || AR->getLoop() != L || !AR->isAffine())
+    return false;
+  const auto *Step = dyn_cast<SCEVConstant>(AR->getStepRecurrence(SE));
+  if (!Step || !Step->getAPInt().isStrictlyPositive())
+    return false;
+
+  // The comparison may use the PHI or its increment.
+  PHINode *IV = nullptr;
+  for (PHINode &P : L->getHeader()->phis()) {
+    if (!P.getType()->isIntegerTy())
+      continue;
+    const auto *PhiAR = dyn_cast<SCEVAddRecExpr>(SE.getSCEV(&P));
+    if (!PhiAR || (PhiAR != AR && PhiAR->getPostIncExpr(SE) != AR))
+      continue;
+    IV = &P;
+    AR = PhiAR;
+    break;
+  }
+  if (!IV)
+    return false;
+
+  // Require direct GEP, increment and exit uses of the index.
+  Value *Inc = IV->getIncomingValueForBlock(ExitingBlock);
+  auto IsOtherUse = [&](User *U) {
+    return U != IV && U != Inc && U != Cond && !isa<GetElementPtrInst>(U);
+  };
+  if (any_of(IV->users(), IsOtherUse) || any_of(Inc->users(), IsOtherUse))
+    return false;
+
+  const SCEV *ExitCount = SE.getExitCount(L, ExitingBlock);
+  if (isa<SCEVCouldNotCompute>(ExitCount))
+    return false;
+
+  // Keep the exit count below the recurrence's period.
+  const APInt &StepValue = Step->getAPInt();
+  unsigned RecurrencePeriodLog2 =
+      StepValue.getBitWidth() - StepValue.countr_zero();
+  if (!SE.getUnsignedRangeMax(ExitCount).isIntN(RecurrencePeriodLog2))
+    return false;
+
+  // Find an inbounds byte GEP with a base available before the loop.
+  Instruction *PreheaderTerm = L->getLoopPreheader()->getTerminator();
+  GetElementPtrInst *AddrGEP = nullptr;
+  for (User *U : IV->users()) {
+    auto *GEP = dyn_cast<GetElementPtrInst>(U);
+    if (!GEP || !GEP->isInBounds() ||
+        SE.getDataLayout().isNonIntegralPointerType(GEP->getType()) ||
+        GEP->getNumIndices() != 1 ||
+        !GEP->getSourceElementType()->isIntegerTy(8) ||
+        GEP->getOperand(1) != IV ||
+        IV->getType()->getIntegerBitWidth() !=
+            SE.getDataLayout().getIndexTypeSizeInBits(GEP->getType()) ||
+        !DT.dominates(GEP, TermBr) ||
+        !DT.dominates(GEP->getPointerOperand(), PreheaderTerm))
+      continue;
+    AddrGEP = GEP;
+    break;
+  }
+  if (!AddrGEP)
+    return false;
+
+  LLVM_DEBUG(dbgs() << "  Rewriting loop exit to compare " << *AddrGEP
+                    << " against its last value\n");
+
+  // Form the limit from the last iteration's inbounds GEP.
+  const SCEV *ExitIndex = AR->evaluateAtIteration(ExitCount, SE);
+  Value *ExitIndexV =
+      Rewriter.expandCodeFor(ExitIndex, IV->getType(), PreheaderTerm);
+  IRBuilder<> Builder(PreheaderTerm);
+  Type *I8Ty = AddrGEP->getSourceElementType();
+  auto *End = Builder.CreateInBoundsGEP(I8Ty, AddrGEP->getPointerOperand(),
+                                        ExitIndexV, "lsr.end");
+
+  Builder.SetInsertPoint(TermBr);
+  auto *Next = Builder.CreateGEP(
+      I8Ty, AddrGEP, ConstantInt::get(IV->getType(), StepValue), "lsr.next");
+  auto *NewCond = cast<ICmpInst>(
+      Builder.CreateICmp(ICmpInst::ICMP_ULE, Next, End, "lsr.exitcond"));
+  TermBr->setCondition(NewCond);
+
+  // Removing the old comparison also removes its stride use.
+  if (Cond->use_empty())
+    Cond->eraseFromParent();
+  CondUse = &IU.AddUser(NewCond, Next);
+
+  Changed = true;
+  return true;
+}
+
 /// Rewrite the loop's terminating condition if it uses a max computation.
 ///
 /// This is a narrow solution to a specific, but acute, problem. For loops
@@ -2755,6 +2872,12 @@ LSRInstance::OptimizeLoopTermCond() {
 
     if (auto *Cmp = dyn_cast<ICmpInst>(Cond))
       Cond = OptimizeLoopTermCondToEquality(Cmp, CondUse, ExitingBlock);
+
+    // A pointer exit comparison already uses the value of the next iteration,
+    // so there is nothing left to post-increment.
+    if (auto *Cmp = dyn_cast<ICmpInst>(Cond))
+      if (OptimizeLoopTermCondToPointer(Cmp, CondUse, ExitingBlock))
+        continue;
 
     // Conservatively avoid trying to use the post-inc value in non-latch
     // exits if there may be pre-inc users in intervening blocks.
