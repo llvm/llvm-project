@@ -29,8 +29,6 @@ void registerOpenACCExtensions(mlir::DialectRegistry &registry) {
         PartialEntityAccessModel<cir::GetElementOp>>(*ctx);
     cir::GetRuntimeMemberOp::attachInterface<
         PartialEntityAccessModel<cir::GetRuntimeMemberOp>>(*ctx);
-    cir::BaseClassAddrOp::attachInterface<
-        PartialEntityAccessModel<cir::BaseClassAddrOp>>(*ctx);
     cir::ComplexRealPtrOp::attachInterface<
         PartialEntityAccessModel<cir::ComplexRealPtrOp>>(*ctx);
     cir::ComplexImagPtrOp::attachInterface<

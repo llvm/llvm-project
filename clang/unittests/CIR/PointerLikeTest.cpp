@@ -834,13 +834,13 @@ TEST_F(CIROpenACCPointerLikeTest, testPointerDerivedFromAllocation) {
 
   // The operations are partial accesses of the entity they derive from.
   EXPECT_EQ(mlir::acc::getBaseEntity(element), arrayVar);
-  EXPECT_EQ(mlir::acc::getBaseEntity(toBase), derivedVar);
   EXPECT_EQ(mlir::acc::getBaseEntity(real), complexVar);
   EXPECT_EQ(mlir::acc::getBaseEntity(imag), complexVar);
   EXPECT_EQ(mlir::acc::getBaseEntity(runtimeMember), derivedVar);
 
-  // A derived class address encloses the object it converts, so the lookup
-  // does not follow it.
+  // A class cast gives the entity its own type, so the lookup does not follow
+  // it to the object it converts.
+  EXPECT_EQ(mlir::acc::getBaseEntity(toBase), toBase);
   Value toDerived = cir::DerivedClassAddrOp::create(
       b, loc, derivedPtr, toBase, mlir::APInt(64, 0), /*assumeNotNull=*/true);
   EXPECT_EQ(mlir::acc::getBaseEntity(toDerived), toDerived);
