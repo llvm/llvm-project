@@ -36,6 +36,9 @@ struct CIRInlinerInterface : public mlir::DialectInlinerInterface {
 
   bool isLegalToInline(mlir::Operation *call, mlir::Operation *callable,
                        bool wouldBeCloned) const final {
+    // A launch runs the kernel on the device; it is not a host call.
+    if (mlir::isa<cir::OffloadLaunchOp>(call))
+      return false;
     auto func = mlir::dyn_cast<cir::FuncOp>(callable);
     if (!func || func.isDeclaration() ||
         func->hasAttr(cir::CUDAKernelNameAttr::getMnemonic()))

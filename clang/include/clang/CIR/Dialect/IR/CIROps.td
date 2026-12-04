@@ -3852,10 +3852,11 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
 
   let extraClassDeclaration = [{
     // An appending global (llvm.used, llvm.global_ctors) is used without a
-    // symbol use.
+    // symbol use. The offload runtime module is used by cir-offload-lower.
     bool canDiscardOnUseEmpty() {
       return getVisibility() != mlir::SymbolTable::Visibility::Public &&
-             !cir::isAppendingLinkage(getLinkage());
+             !cir::isAppendingLinkage(getLinkage()) &&
+             !cir::isOffloadRuntimeModule((*this)->getParentOp());
     }
 
     bool isDeclaration() {
@@ -5048,10 +5049,12 @@ def CIR_FuncOp : CIR_Op<"func", [
   >];
 
   let extraClassDeclaration = [{
-    // A global ctor/dtor is used without a symbol use.
+    // A global ctor/dtor is used without a symbol use. The offload runtime
+    // module is used by cir-offload-lower.
     bool canDiscardOnUseEmpty() {
       return getVisibility() != mlir::SymbolTable::Visibility::Public &&
-             !getGlobalCtorPriority() && !getGlobalDtorPriority();
+             !getGlobalCtorPriority() && !getGlobalDtorPriority() &&
+             !cir::isOffloadRuntimeModule((*this)->getParentOp());
     }
 
     /// Returns the region on the current operation that is callable. This may
@@ -11446,6 +11449,80 @@ def CIR_OffloadPrintfOp : CIR_Op<"offload.printf"> {
   let assemblyFormat = [{
     `(` $format (`,` $args^)? `)` attr-dict `:` functional-type(operands, results)
   }];
+}
+
+//===----------------------------------------------------------------------===//
+// OffloadLaunchOp
+//===----------------------------------------------------------------------===//
+
+def CIR_OffloadLaunchOp : CIR_Op<"offload.launch", [
+  CallOpInterface,
+  DeclareOpInterfaceMethods<SymbolUserOpInterface>
+]> {
+  let summary = "Host launch of a device kernel";
+  let description = [{
+    Launches a device kernel from host code in a linked offload container.
+    `kernels` holds one reference per device module, all copies of the same
+    kernel. The host stub that performs the launch at runtime is kept in the
+    container's runtime module until cir-offload-lower.
+
+    `grid` and `block` are the `dim3` values, `shared_mem` the dynamic shared
+    memory size in bytes and `stream` the stream. `args` are passed to the
+    kernel parameters.
+
+    The op is a call to the first kernel in `kernels`, so interprocedural
+    analyses see the launch arguments flow into the kernel parameters. The
+    launch geometry is not a kernel argument.
+
+    Example:
+
+    ```mlir
+    cir.offload.launch [@cir.device.0::@_Z1kPi]
+        grid(%g : !rec_dim3) block(%b : !rec_dim3)
+        shared_mem(%m : !u64i) stream(%s : !cir.ptr<!rec_cudaStream>)
+        args(%p : !cir.ptr<!s32i>)
+    ```
+  }];
+
+  let arguments = (ins
+    SymbolRefArrayAttr:$kernels,
+    CIR_AnyType:$grid,
+    CIR_AnyType:$block,
+    CIR_AnyIntType:$shared_mem,
+    CIR_AnyPtrType:$stream,
+    Variadic<CIR_AnyType>:$args
+  );
+
+  let assemblyFormat = [{
+    $kernels
+    `grid` `(` $grid `:` type($grid) `)`
+    `block` `(` $block `:` type($block) `)`
+    `shared_mem` `(` $shared_mem `:` type($shared_mem) `)`
+    `stream` `(` $stream `:` qualified(type($stream)) `)`
+    (`args` `(` $args^ `:` type($args) `)`)?
+    attr-dict
+  }];
+
+  let extraClassDeclaration = [{
+    mlir::OperandRange getArgOperands() { return getArgs(); }
+    mlir::MutableOperandRange getArgOperandsMutable() {
+      return getArgsMutable();
+    }
+    mlir::CallInterfaceCallable getCallableForCallee() {
+      return mlir::cast<mlir::SymbolRefAttr>(getKernels()[0]);
+    }
+    void setCalleeFromCallable(mlir::CallInterfaceCallable callee);
+
+    // A launch carries no argument or result attributes.
+    mlir::ArrayAttr getArgAttrsAttr() { return {}; }
+    mlir::ArrayAttr getResAttrsAttr() { return {}; }
+    void setArgAttrsAttr(mlir::ArrayAttr) {}
+    void setResAttrsAttr(mlir::ArrayAttr) {}
+    mlir::Attribute removeArgAttrsAttr() { return {}; }
+    mlir::Attribute removeResAttrsAttr() { return {}; }
+  }];
+
+  let hasLLVMLowering = false;
 }
 
 //===----------------------------------------------------------------------===//

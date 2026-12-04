@@ -1,0 +1,97 @@
+// RUN: cir-opt %s -split-input-file -symbol-dce | FileCheck %s
+
+!rec_dim3 = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
+!u64i = !cir.int<u, 64>
+
+// Open kernels are kept, launched or not: other TUs may launch them.
+module attributes {cir.offload.container, cir.offload.linked} {
+  cir.func @launch(%d: !rec_dim3, %s: !u64i, %t: !cir.ptr<!cir.void>) {
+    cir.offload.launch [@cir.device.0::@_Z3extv] grid(%d : !rec_dim3) block(%d : !rec_dim3) shared_mem(%s : !u64i) stream(%t : !cir.ptr<!cir.void>)
+    cir.return
+  }
+  module @cir.device.0 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.func @_Z3extv() cc(ptx_kernel) {
+      cir.return
+    }
+    cir.func @_Z10ext_unusedv() cc(ptx_kernel) {
+      cir.return
+    }
+  }
+}
+
+// CHECK-LABEL: cir.func @_Z3extv() cc(ptx_kernel)
+// CHECK: cir.func @_Z10ext_unusedv() cc(ptx_kernel)
+
+// -----
+
+!rec_dim3 = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
+!u64i = !cir.int<u, 64>
+
+// A closed kernel is erased once no launch is left: here the only launch is in
+// a dead host function.
+module attributes {cir.offload.container, cir.offload.linked} {
+  cir.func internal private @dead(%d: !rec_dim3, %s: !u64i, %t: !cir.ptr<!cir.void>) {
+    cir.offload.launch [@cir.device.0::@_ZL4deadv] grid(%d : !rec_dim3) block(%d : !rec_dim3) shared_mem(%s : !u64i) stream(%t : !cir.ptr<!cir.void>)
+    cir.return
+  }
+  module @cir.device.0 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.func comdat nested @_ZL4deadv() cc(ptx_kernel) {
+      cir.return
+    }
+    cir.func comdat nested @_ZL9st_unusedv() cc(ptx_kernel) {
+      cir.return
+    }
+  }
+}
+
+// CHECK: module attributes {cir.offload.container, cir.offload.linked} {
+// CHECK-NEXT: module @cir.device.0 attributes {cir.offload.kind = #cir.offload<device>} {
+// CHECK-NEXT: }
+// CHECK-NEXT: }
+
+// -----
+
+!rec_dim3 = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
+!u64i = !cir.int<u, 64>
+
+// A closed kernel referenced from device code of a live kernel (dynamic
+// parallelism) is kept by that use.
+module attributes {cir.offload.container, cir.offload.linked} {
+  cir.func @launch(%d: !rec_dim3, %s: !u64i, %t: !cir.ptr<!cir.void>) {
+    cir.offload.launch [@cir.device.0::@_Z6parentv] grid(%d : !rec_dim3) block(%d : !rec_dim3) shared_mem(%s : !u64i) stream(%t : !cir.ptr<!cir.void>)
+    cir.return
+  }
+  module @cir.device.0 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.func comdat nested @_ZL5childv() cc(ptx_kernel) {
+      cir.return
+    }
+    cir.func nested @_Z6parentv() cc(ptx_kernel) {
+      %0 = cir.get_global @_ZL5childv : !cir.ptr<!cir.func<()>>
+      cir.return
+    }
+  }
+}
+
+// CHECK-LABEL: cir.func comdat nested @_ZL5childv() cc(ptx_kernel)
+// CHECK: cir.func nested @_Z6parentv() cc(ptx_kernel)
+
+// -----
+
+// The runtime module is used by cir-offload-lower: nothing in it is erased.
+module attributes {cir.offload.container, cir.offload.linked} {
+  module @cir.device.0 attributes {cir.offload.kind = #cir.offload<device>} {
+  }
+  module @cir.runtime attributes {cir.offload.kind = #cir.offload<host>} {
+    cir.global "private" internal @handle = #cir.global_view<@stub> : !cir.ptr<!cir.func<()>>
+    cir.func private @cudaLaunchKernel()
+    cir.func internal private @stub() {
+      cir.call @cudaLaunchKernel() : () -> ()
+      cir.return
+    }
+  }
+}
+
+// CHECK-LABEL: module @cir.runtime
+// CHECK-NEXT: cir.global "private" internal @handle
+// CHECK-NEXT: cir.func private @cudaLaunchKernel()
+// CHECK-NEXT: cir.func internal private @stub()
