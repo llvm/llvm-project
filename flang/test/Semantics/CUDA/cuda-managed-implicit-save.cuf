@@ -1,0 +1,32 @@
+! An implicit MANAGED attribute (added to unattributed pointers and
+! allocatables by -gpu=managed) must not trigger the saved-object error.
+! An explicit MANAGED attribute still must.
+
+! RUN: not bbc -fcuda -gpu=managed -emit-hlfir -o /dev/null %s 2>&1 | FileCheck %s
+
+! Only the explicit MANAGED object in s5 may be diagnosed.
+
+subroutine s1()
+  integer, pointer, save :: y(:) => null()
+  if (.not. associated(y)) allocate(y(10))
+end subroutine
+
+subroutine s2()
+  integer, pointer, save :: p
+end subroutine
+
+subroutine s3()
+  integer, pointer :: p
+  save :: p
+end subroutine
+
+subroutine s4()
+  integer, allocatable, save :: x(:)
+end subroutine
+
+subroutine s5()
+! CHECK: Saved object 'm' in host code may not have ATTRIBUTES(MANAGED) unless allocatable
+  integer, pointer, managed, save :: m(:) => null()
+end subroutine
+
+! CHECK-NOT: error:
