@@ -12919,17 +12919,7 @@ private:
 
     const auto *AUO = A.getOrCreateAAFor<AAUnderlyingObjects>(
         getIRPosition(), this, DepClassTy::REQUIRED);
-    bool IsConstrained =
-        AUO && AUO->forallUnderlyingObjects(IsLocallyConstrainedIfPointer);
-    if (IsConstrained) {
-      if (const auto *CB = dyn_cast<CallBase>(&getAnchorValue()))
-        if (isIntrinsicReturningPointerAliasingArgumentWithoutCapturing(
-                CB, /*MustPreserveOffset=*/false))
-          IsConstrained = all_of(CB->args(), [&](const Use &Arg) {
-            return IsLocallyConstrainedIfPointer(*Arg);
-          });
-    }
-    if (IsConstrained)
+    if (AUO && AUO->forallUnderlyingObjects(IsLocallyConstrainedIfPointer))
       return ChangeStatus::UNCHANGED;
 
     removeAssumedBits(IS_LOCALLY_CONSTRAINED);
