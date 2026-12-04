@@ -12,11 +12,11 @@ define void @i16_store_size_stride(ptr %p, i64 %n) {
 ; CHECK-LABEL: define void @i16_store_size_stride(
 ; CHECK-SAME: ptr [[P:%.*]], i64 [[N:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    call void @llvm.experimental.memset.pattern.p0.i16.i64(ptr align 1 [[P]], i16 2571, i64 [[N]], i1 false)
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds [2 x i8], ptr [[P]], i64 [[I]]
+; CHECK-NEXT:    store i16 2571, ptr [[A]], align 1
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[I_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT:.*]], label %[[LOOP]]
