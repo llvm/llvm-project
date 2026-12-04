@@ -241,10 +241,8 @@ TYPED_TEST(LlvmLibcTypedCharacterConverterUTF8To32Test,
                       static_cast<char>(0xC2), static_cast<char>(0x80)};
 
   LIBC_NAMESPACE::internal::CharacterConverter char_conv(&state);
-  // Overlong encoding should be rejected U+007F
+  // Overlong encoding should be rejected on first byte U+007F
   int err = char_conv.push(static_cast<char8_t>(ch[0]));
-  ASSERT_EQ(err, 0);
-  err = char_conv.push(static_cast<char8_t>(ch[1]));
   ASSERT_EQ(err, EILSEQ);
   ASSERT_TRUE(char_conv.isEmpty());
 
@@ -270,12 +268,10 @@ TYPED_TEST(LlvmLibcTypedCharacterConverterUTF8To32Test,
                       static_cast<char>(0xA0), static_cast<char>(0x80)};
 
   LIBC_NAMESPACE::internal::CharacterConverter char_conv(&state);
-  // Overlong encoding should be rejected U+07FF
+  // Overlong encoding should be rejected on second byte U+07FF
   int err = char_conv.push(static_cast<char8_t>(ch[0]));
   ASSERT_EQ(err, 0);
   err = char_conv.push(static_cast<char8_t>(ch[1]));
-  ASSERT_EQ(err, 0);
-  err = char_conv.push(static_cast<char8_t>(ch[2]));
   ASSERT_EQ(err, EILSEQ);
   ASSERT_TRUE(char_conv.isEmpty());
 
@@ -304,14 +300,10 @@ TYPED_TEST(LlvmLibcTypedCharacterConverterUTF8To32Test,
                       static_cast<char>(0x80), static_cast<char>(0x80)};
 
   LIBC_NAMESPACE::internal::CharacterConverter char_conv(&state);
-  // Overlong encoding should be rejected U+FFFF
+  // Overlong encoding should be rejected on second byte U+FFFF
   int err = char_conv.push(static_cast<char8_t>(ch[0]));
   ASSERT_EQ(err, 0);
   err = char_conv.push(static_cast<char8_t>(ch[1]));
-  ASSERT_EQ(err, 0);
-  err = char_conv.push(static_cast<char8_t>(ch[2]));
-  ASSERT_EQ(err, 0);
-  err = char_conv.push(static_cast<char8_t>(ch[3]));
   ASSERT_EQ(err, EILSEQ);
   ASSERT_TRUE(char_conv.isEmpty());
 
@@ -335,31 +327,33 @@ TYPED_TEST(LlvmLibcTypedCharacterConverterUTF8To32Test, RejectOutOfRange) {
   LIBC_NAMESPACE::internal::mbstate state;
   state.bytes_stored = 0;
   state.total_bytes = 0;
-  const char ch[8] = {static_cast<char>(0xF4), static_cast<char>(0x90),
-                      static_cast<char>(0x80), static_cast<char>(0x80),
-                      static_cast<char>(0xF4), static_cast<char>(0x8F),
-                      static_cast<char>(0xBF), static_cast<char>(0xBF)};
+  const char ch[12] = {static_cast<char>(0xF5), static_cast<char>(0x80),
+                       static_cast<char>(0x80), static_cast<char>(0x80),
+                       static_cast<char>(0xF4), static_cast<char>(0x90),
+                       static_cast<char>(0x80), static_cast<char>(0x80),
+                       static_cast<char>(0xF4), static_cast<char>(0x8F),
+                       static_cast<char>(0xBF), static_cast<char>(0xBF)};
 
   LIBC_NAMESPACE::internal::CharacterConverter char_conv(&state);
-  // Out of range code point should be rejected U+110000
+  // Out of range code point should be rejected on first byte U+140000
   int err = char_conv.push(static_cast<char8_t>(ch[0]));
+  ASSERT_EQ(err, EILSEQ);
+  ASSERT_TRUE(char_conv.isEmpty());
+  // Out of range code point should be rejected on second byte U+110000
+  err = char_conv.push(static_cast<char8_t>(ch[4]));
   ASSERT_EQ(err, 0);
-  err = char_conv.push(static_cast<char8_t>(ch[1]));
-  ASSERT_EQ(err, 0);
-  err = char_conv.push(static_cast<char8_t>(ch[2]));
-  ASSERT_EQ(err, 0);
-  err = char_conv.push(static_cast<char8_t>(ch[3]));
+  err = char_conv.push(static_cast<char8_t>(ch[5]));
   ASSERT_EQ(err, EILSEQ);
   ASSERT_TRUE(char_conv.isEmpty());
 
   // In range, don't reject U+10FFFF
-  err = char_conv.push(static_cast<char8_t>(ch[4]));
+  err = char_conv.push(static_cast<char8_t>(ch[8]));
   ASSERT_EQ(err, 0);
-  err = char_conv.push(static_cast<char8_t>(ch[5]));
+  err = char_conv.push(static_cast<char8_t>(ch[9]));
   ASSERT_EQ(err, 0);
-  err = char_conv.push(static_cast<char8_t>(ch[6]));
+  err = char_conv.push(static_cast<char8_t>(ch[10]));
   ASSERT_EQ(err, 0);
-  err = char_conv.push(static_cast<char8_t>(ch[7]));
+  err = char_conv.push(static_cast<char8_t>(ch[11]));
   ASSERT_EQ(err, 0);
   auto wch = char_conv.pop<CharType32>();
   ASSERT_TRUE(wch.has_value());
@@ -367,19 +361,50 @@ TYPED_TEST(LlvmLibcTypedCharacterConverterUTF8To32Test, RejectOutOfRange) {
 }
 
 TYPED_TEST(LlvmLibcTypedCharacterConverterUTF8To32Test, RejectSurrogates) {
+  using CharType32 = TypeParam;
+
   LIBC_NAMESPACE::internal::mbstate state;
   state.bytes_stored = 0;
   state.total_bytes = 0;
-  const char ch[3] = {static_cast<char>(0xED), static_cast<char>(0xA0),
-                      static_cast<char>(0x80)};
+  const char ch[12] = {static_cast<char>(0xED), static_cast<char>(0xA0),
+                       static_cast<char>(0x80), static_cast<char>(0xED),
+                       static_cast<char>(0xBF), static_cast<char>(0xBF),
+                       static_cast<char>(0xED), static_cast<char>(0x9F),
+                       static_cast<char>(0xBF), static_cast<char>(0xEE),
+                       static_cast<char>(0x80), static_cast<char>(0x80)};
 
   LIBC_NAMESPACE::internal::CharacterConverter char_conv(&state);
-  // Surrogates should be rejected U+D800
+  // Surrogates should be rejected on second byte U+D800
   int err = char_conv.push(static_cast<char8_t>(ch[0]));
   ASSERT_EQ(err, 0);
   err = char_conv.push(static_cast<char8_t>(ch[1]));
-  ASSERT_EQ(err, 0);
-  err = char_conv.push(static_cast<char8_t>(ch[2]));
   ASSERT_EQ(err, EILSEQ);
   ASSERT_TRUE(char_conv.isEmpty());
+  // Surrogates should be rejected on second byte U+DFFF
+  err = char_conv.push(static_cast<char8_t>(ch[3]));
+  ASSERT_EQ(err, 0);
+  err = char_conv.push(static_cast<char8_t>(ch[4]));
+  ASSERT_EQ(err, EILSEQ);
+  ASSERT_TRUE(char_conv.isEmpty());
+
+  // Not surrogate, don't reject U+D7FF
+  err = char_conv.push(static_cast<char8_t>(ch[6]));
+  ASSERT_EQ(err, 0);
+  err = char_conv.push(static_cast<char8_t>(ch[7]));
+  ASSERT_EQ(err, 0);
+  err = char_conv.push(static_cast<char8_t>(ch[8]));
+  ASSERT_EQ(err, 0);
+  auto wch = char_conv.pop<CharType32>();
+  ASSERT_TRUE(wch.has_value());
+  ASSERT_EQ(static_cast<int>(wch.value()), 0xd7ff);
+  // Not surrogate, don't reject U+E000
+  err = char_conv.push(static_cast<char8_t>(ch[9]));
+  ASSERT_EQ(err, 0);
+  err = char_conv.push(static_cast<char8_t>(ch[10]));
+  ASSERT_EQ(err, 0);
+  err = char_conv.push(static_cast<char8_t>(ch[11]));
+  ASSERT_EQ(err, 0);
+  wch = char_conv.pop<CharType32>();
+  ASSERT_TRUE(wch.has_value());
+  ASSERT_EQ(static_cast<int>(wch.value()), 0xe000);
 }
