@@ -15,7 +15,7 @@
 //--- rv64.s
 /// Start in RVI compatibility mode: C+D implies Zcd.
 ymodeswi
-// CHECK-LABEL: <$xrv64i2p1_f2p2_d2p2_c2p0_zicsr2p0_zyhybrid0p910_zca1p0_zcd1p0>:
+// CHECK-LABEL: <$xrv64i2p1_f2p2_d2p2_c2p0_zicsr2p0_zyhybrid0p911_zca1p0_zcd1p0>:
 // CHECK-NEXT:    ymodeswi
 
 /// `.option pop` restores the mode from before `.option push`.
@@ -23,10 +23,10 @@ ymodeswi
 ymodeswy
 // CHECK-NEXT:    ymodeswy
 /// TODO: This `.option arch` should be implicit in `ymodeswy`.
-.option arch, rv64y0p910_c_d_zyhybrid0p910
+.option arch, rv64y0p911_c_d_zyhybrid0p911
 nop
 // CHECK-EMPTY:
-// CHECK-NEXT:  <$xrv64y0p910_f2p2_d2p2_c2p0_zicsr2p0_zyhybrid0p910_zca1p0>:
+// CHECK-NEXT:  <$xrv64y0p911_f2p2_d2p2_c2p0_zicsr2p0_zyhybrid0p911_zca1p0_zcy0p911>:
 // CHECK-NEXT:    nop
 .option pop
 
@@ -34,29 +34,29 @@ nop
 /// Zcd until switching back to RVI compatibility mode.
 ymodeswy
 // CHECK-EMPTY:
-// CHECK-NEXT:  <$xrv64i2p1_f2p2_d2p2_c2p0_zicsr2p0_zyhybrid0p910_zca1p0_zcd1p0>:
+// CHECK-NEXT:  <$xrv64i2p1_f2p2_d2p2_c2p0_zicsr2p0_zyhybrid0p911_zca1p0_zcd1p0>:
 // CHECK-NEXT:    ymodeswy
 /// TODO: This `.option arch` should be implicit in `ymodeswy`.
-.option arch, rv64y0p910_c_d_zyhybrid0p910
+.option arch, rv64y0p911_c_d_zyhybrid0p911
 nop
 // CHECK-EMPTY:
-// CHECK-NEXT:  <$xrv64y0p910_f2p2_d2p2_c2p0_zicsr2p0_zyhybrid0p910_zca1p0>:
+// CHECK-NEXT:  <$xrv64y0p911_f2p2_d2p2_c2p0_zicsr2p0_zyhybrid0p911_zca1p0_zcy0p911>:
 // CHECK-NEXT:    nop
 .option norvc
 nop
 // CHECK-EMPTY:
-// CHECK-NEXT:  <$xrv64y0p910_f2p2_d2p2_zicsr2p0_zyhybrid0p910>:
+// CHECK-NEXT:  <$xrv64y0p911_f2p2_d2p2_zicsr2p0_zyhybrid0p911>:
 // CHECK-NEXT:    nop
 .option rvc
 ymodeswi
 // CHECK-EMPTY:
-// CHECK-NEXT:  <$xrv64y0p910_f2p2_d2p2_c2p0_zicsr2p0_zyhybrid0p910_zca1p0>:
+// CHECK-NEXT:  <$xrv64y0p911_f2p2_d2p2_c2p0_zicsr2p0_zyhybrid0p911_zca1p0_zcy0p911>:
 // CHECK-NEXT:    ymodeswi
 /// TODO: This `.option arch` should be implicit in `ymodeswi`.
-.option arch, rv64i_c_d_zyhybrid0p910
+.option arch, rv64i_c_d_zyhybrid0p911
 nop
 // CHECK-EMPTY:
-// CHECK-NEXT:  <$xrv64i2p1_f2p2_d2p2_c2p0_zicsr2p0_zyhybrid0p910_zca1p0_zcd1p0>:
+// CHECK-NEXT:  <$xrv64i2p1_f2p2_d2p2_c2p0_zicsr2p0_zyhybrid0p911_zca1p0_zcd1p0>:
 // CHECK-NEXT:    nop
 // CHECK-EMPTY:
 
@@ -64,19 +64,19 @@ nop
 /// Zcd is compatible with RV32Y, so only Zcf is omitted in capability mode.
 .option arch, +d
 ymodeswy
-// CHECK-LABEL: <$xrv32i2p1_f2p2_d2p2_c2p0_zicsr2p0_zyhybrid0p910_zca1p0_zcd1p0_zcf1p0>:
+// CHECK-LABEL: <$xrv32i2p1_f2p2_d2p2_c2p0_zicsr2p0_zyhybrid0p911_zca1p0_zcd1p0_zcf1p0>:
 // CHECK-NEXT:    ymodeswy
 /// TODO: This `.option arch` should be implicit in `ymodeswy`.
-.option arch, rv32y0p910_c_d_zyhybrid0p910
+.option arch, rv32y0p911_c_d_zyhybrid0p911
 ymodeswi
 // CHECK-EMPTY:
-// CHECK-NEXT:  <$xrv32y0p910_f2p2_d2p2_c2p0_zicsr2p0_zyhybrid0p910_zca1p0_zcd1p0>:
+// CHECK-NEXT:  <$xrv32y0p911_f2p2_d2p2_c2p0_zicsr2p0_zyhybrid0p911_zca1p0_zcd1p0_zcy0p911>:
 // CHECK-NEXT:    ymodeswi
 /// TODO: This `.option arch` should be implicit in `ymodeswi`.
-.option arch, rv32i_c_d_zyhybrid0p910
+.option arch, rv32i_c_d_zyhybrid0p911
 nop
 // CHECK-EMPTY:
-// CHECK-NEXT:  <$xrv32i2p1_f2p2_d2p2_c2p0_zicsr2p0_zyhybrid0p910_zca1p0_zcd1p0_zcf1p0>:
+// CHECK-NEXT:  <$xrv32i2p1_f2p2_d2p2_c2p0_zicsr2p0_zyhybrid0p911_zca1p0_zcd1p0_zcf1p0>:
 // CHECK-NEXT:    nop
 // CHECK-EMPTY:
 
@@ -87,21 +87,21 @@ nop
 .option arch, -y
 // CHECK: :[[#@LINE-1]]:16: error: passing '+y'/'-y' is not supported yet; specify a full arch string instead
 
-/// Extensions that conflict with RVY cannot be enabled in capability pointer mode.
+/// Extensions that conflict with Zcy cannot be enabled when Zcy is active.
 ymodeswy
 /// TODO: This `.option arch` should be implicit in `ymodeswy`.
 .ifdef RV64
-.option arch, rv64y0p910_c_d_zyhybrid0p910
+.option arch, rv64y0p911_c_d_zyhybrid0p911
 .option arch, +zcd
-// RV64: :[[#@LINE-1]]:16: error: 'zcd' is incompatible with rv64y base
+// RV64: :[[#@LINE-1]]:16: error: 'zcd' and 'zcy' extensions are incompatible
 .option arch, +zcmp
-// RV64: :[[#@LINE-1]]:16: error: 'zcmp' is incompatible with rv64y base
+// RV64: :[[#@LINE-1]]:16: error: 'zcmp' and 'zcy' extensions are incompatible
 .option arch, +zcmt
-// RV64: :[[#@LINE-1]]:16: error: 'zcmt' is incompatible with rv64y base
+// RV64: :[[#@LINE-1]]:16: error: 'zcmt' and 'zcy' extensions are incompatible
 .else
-.option arch, rv32y0p910_c_d_zyhybrid0p910
+.option arch, rv32y0p911_c_d_zyhybrid0p911
 .option arch, +zcf
-// RV32: :[[#@LINE-1]]:16: error: 'zcf' is incompatible with rv32y base
+// RV32: :[[#@LINE-1]]:16: error: 'zcf' and 'zcy' extensions are incompatible
 .option arch, +zclsd
-// RV32: :[[#@LINE-1]]:16: error: 'zclsd' is incompatible with rv32y base
+// RV32: :[[#@LINE-1]]:16: error: 'zclsd' and 'zcy' extensions are incompatible
 .endif
