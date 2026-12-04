@@ -50,7 +50,6 @@
 
 using namespace lldb;
 using namespace lldb_private;
-using namespace lldb_private::plugin::dwarf;
 using namespace llvm::dwarf;
 
 namespace {

@@ -52,6 +52,10 @@ public:
   // LLVM RTTI support
   static char ID;
 
+  /// Returns a new parser for \p type_system if it is a TypeSystemClang.
+  static std::unique_ptr<DWARFASTParser>
+  CreateInstance(lldb_private::TypeSystem &type_system);
+
   // DWARFASTParser interface.
   lldb::TypeSP
   ParseTypeFromDWARF(const lldb_private::SymbolContext &sc,
