@@ -280,3 +280,54 @@ TEST(IntervalMapTest, OverlapsEmptyQuery) {
 
   EXPECT_FALSE(M2.overlaps(8, 8));
 }
+
+TEST(IntervalMapTest, InsertEmptyRange) {
+  // Check that inserting an empty range is a no-op.
+  IntervalMap<unsigned, unsigned, IntervalCoalescing::Enabled> M1;
+
+  M1.insert(8, 8, 42);
+  EXPECT_TRUE(M1.empty());
+
+  // Check that an empty range at the start of an existing range with a
+  // different value is not stored.
+  M1.insert(8, 9, 1);
+  M1.insert(8, 8, 2);
+  EXPECT_EQ(std::next(M1.begin()), M1.end());
+  EXPECT_EQ(M1.lookup(8), 1U);
+
+  // Check the same for non-coalescing maps.
+  IntervalMap<unsigned, unsigned, IntervalCoalescing::Disabled> M2;
+
+  M2.insert(8, 8, 42);
+  EXPECT_TRUE(M2.empty());
+}
+
+TEST(IntervalMapTest, EraseEmptyRange) {
+  // Check that erasing an empty range is a no-op, and in particular doesn't
+  // split the containing range.
+  IntervalMap<unsigned, unsigned, IntervalCoalescing::Enabled> M;
+
+  M.insert(7, 10, 42);
+  M.erase(8, 8);
+  EXPECT_EQ(std::next(M.begin()), M.end());
+  EXPECT_EQ(M.begin()->first.first, 7U);
+  EXPECT_EQ(M.begin()->first.second, 10U);
+}
+
+// The invalid-range checks are asserts, so only fire in !NDEBUG builds.
+#ifndef NDEBUG
+// Aliases keep template-argument commas out of EXPECT_DEATH's arguments.
+using CoalescingMap =
+    IntervalMap<unsigned, unsigned, IntervalCoalescing::Enabled>;
+using NonCoalescingMap =
+    IntervalMap<unsigned, unsigned, IntervalCoalescing::Disabled>;
+
+TEST(IntervalMapDeathTest, InsertInvalidRange) {
+  EXPECT_DEATH(CoalescingMap().insert(10, 7, 42), "Invalid range");
+  EXPECT_DEATH(NonCoalescingMap().insert(10, 7, 42), "Invalid range");
+}
+
+TEST(IntervalMapDeathTest, EraseInvalidRange) {
+  EXPECT_DEATH(CoalescingMap().erase(10, 7), "Invalid range");
+}
+#endif // NDEBUG

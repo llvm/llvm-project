@@ -106,9 +106,11 @@ public:
   }
 
   // Erase [KS, KE), which must be entirely containing within one existing
-  // range in the map. Removal is allowed to split the range.
+  // range in the map. Removal is allowed to split the range. Erasing an empty
+  // range is a no-op.
   void erase(KeyT KS, KeyT KE) {
-    if (empty())
+    assert(KS <= KE && "Invalid range");
+    if (KS == KE || empty())
       return;
 
     auto J = Impl.upper_bound(KS);
@@ -149,8 +151,13 @@ template <typename KeyT, typename ValT>
 class IntervalMap<KeyT, ValT, IntervalCoalescing::Enabled>
     : public IntervalMapBase<KeyT, ValT> {
 public:
-  // Coalescing insert. Requires that ValTs be equality-comparable.
+  // Coalescing insert. Requires that ValTs be equality-comparable. Inserting
+  // an empty range is a no-op.
   void insert(KeyT KS, KeyT KE, ValT V) {
+    assert(KS <= KE && "Invalid range");
+    if (KS == KE)
+      return;
+
     auto J = this->Impl.upper_bound(KS);
 
     // Coalesce-right if possible. Either way, J points at our insertion
@@ -178,7 +185,11 @@ class IntervalMap<KeyT, ValT, IntervalCoalescing::Disabled>
     : public IntervalMapBase<KeyT, ValT> {
 public:
   // Non-coalescing insert. Does not require ValT to be equality-comparable.
+  // Inserting an empty range is a no-op.
   void insert(KeyT KS, KeyT KE, ValT V) {
+    assert(KS <= KE && "Invalid range");
+    if (KS == KE)
+      return;
     this->Impl.insert(std::make_pair(std::make_pair(KS, KE), std::move(V)));
   }
 };
