@@ -404,6 +404,14 @@ def String :
 
 def TBAAOmnipotentCharAttr : DialectAttribute<(attr)>;
 
+def TBAAVTablePointerAttr : DialectAttribute<(attr)>;
+
+def TBAAStructFieldAttr : DialectAttribute<(attr
+  VarInt:$offset,
+  VarInt:$size,
+  Attr<"cir::TBAATagAttr">:$tag
+)>;
+
 def TBAAScalarAttr : DialectAttribute<(attr
   String:$id,
   OptionalAttribute<"cir::TBAAScalarAttr">:$parent
@@ -504,6 +512,8 @@ def CIRDialectAttributes : DialectAttributes<"CIR"> {
     TBAAMemberAttr,
     TBAAStructAttr,
     TBAATagAttr,
+    TBAAVTablePointerAttr,
+    TBAAStructFieldAttr,
     VTableOffsetAttr,
     // APPEND ONLY. An entry's position in this list *is* its kind
     // discriminator on disk, so inserting one renumbers every entry after

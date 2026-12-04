@@ -1546,21 +1546,20 @@ define void @store_i8_stride7_vf4(ptr %in.vecptr0, ptr %in.vecptr1, ptr %in.vecp
 define void @store_i8_stride7_vf8(ptr %in.vecptr0, ptr %in.vecptr1, ptr %in.vecptr2, ptr %in.vecptr3, ptr %in.vecptr4, ptr %in.vecptr5, ptr %in.vecptr6, ptr %out.vec) nounwind {
 ; SSE-LABEL: store_i8_stride7_vf8:
 ; SSE:       # %bb.0:
-; SSE-NEXT:    pushq %r14
 ; SSE-NEXT:    pushq %rbx
 ; SSE-NEXT:    movq {{[0-9]+}}(%rsp), %rax
-; SSE-NEXT:    movq {{[0-9]+}}(%rsp), %r14
-; SSE-NEXT:    movq (%rdi), %r11
+; SSE-NEXT:    movq {{[0-9]+}}(%rsp), %rbx
+; SSE-NEXT:    movq (%rdi), %r10
 ; SSE-NEXT:    movq (%rsi), %rdi
-; SSE-NEXT:    movq (%rdx), %r10
-; SSE-NEXT:    movq (%rcx), %rbx
-; SSE-NEXT:    movq (%r8), %rsi
+; SSE-NEXT:    movq (%rdx), %rsi
+; SSE-NEXT:    movq (%rcx), %r11
+; SSE-NEXT:    movq (%r8), %r8
 ; SSE-NEXT:    movq (%r9), %rdx
-; SSE-NEXT:    movq (%r14), %rcx
+; SSE-NEXT:    movq (%rbx), %rcx
 ; SSE-NEXT:    movd %edi, %xmm3
 ; SSE-NEXT:    movdqa %xmm3, %xmm0
 ; SSE-NEXT:    psrld $16, %xmm0
-; SSE-NEXT:    movd %r11d, %xmm4
+; SSE-NEXT:    movd %r10d, %xmm4
 ; SSE-NEXT:    movdqa %xmm4, %xmm1
 ; SSE-NEXT:    psrld $16, %xmm1
 ; SSE-NEXT:    punpcklbw {{.*#+}} xmm1 = xmm1[0],xmm0[0],xmm1[1],xmm0[1],xmm1[2],xmm0[2],xmm1[3],xmm0[3],xmm1[4],xmm0[4],xmm1[5],xmm0[5],xmm1[6],xmm0[6],xmm1[7],xmm0[7]
@@ -1572,14 +1571,14 @@ define void @store_i8_stride7_vf8(ptr %in.vecptr0, ptr %in.vecptr1, ptr %in.vecp
 ; SSE-NEXT:    psrld $8, %xmm8
 ; SSE-NEXT:    punpcklbw {{.*#+}} xmm8 = xmm8[0],xmm0[0],xmm8[1],xmm0[1],xmm8[2],xmm0[2],xmm8[3],xmm0[3],xmm8[4],xmm0[4],xmm8[5],xmm0[5],xmm8[6],xmm0[6],xmm8[7],xmm0[7]
 ; SSE-NEXT:    punpcklwd {{.*#+}} xmm8 = xmm8[0],xmm1[0],xmm8[1],xmm1[1],xmm8[2],xmm1[2],xmm8[3],xmm1[3]
-; SSE-NEXT:    movd %esi, %xmm6
+; SSE-NEXT:    movd %r8d, %xmm6
 ; SSE-NEXT:    movdqa %xmm6, %xmm0
 ; SSE-NEXT:    psrld $8, %xmm0
-; SSE-NEXT:    movd %ebx, %xmm7
+; SSE-NEXT:    movd %r11d, %xmm7
 ; SSE-NEXT:    movdqa %xmm7, %xmm1
 ; SSE-NEXT:    psrld $8, %xmm1
 ; SSE-NEXT:    punpcklbw {{.*#+}} xmm1 = xmm1[0],xmm0[0],xmm1[1],xmm0[1],xmm1[2],xmm0[2],xmm1[3],xmm0[3],xmm1[4],xmm0[4],xmm1[5],xmm0[5],xmm1[6],xmm0[6],xmm1[7],xmm0[7]
-; SSE-NEXT:    movd %r10d, %xmm0
+; SSE-NEXT:    movd %esi, %xmm0
 ; SSE-NEXT:    movdqa %xmm0, %xmm9
 ; SSE-NEXT:    psrld $8, %xmm9
 ; SSE-NEXT:    movdqa %xmm3, %xmm10
@@ -1601,19 +1600,19 @@ define void @store_i8_stride7_vf8(ptr %in.vecptr0, ptr %in.vecptr1, ptr %in.vecp
 ; SSE-NEXT:    punpcklwd {{.*#+}} xmm8 = xmm8[0],xmm11[0],xmm8[1],xmm11[1],xmm8[2],xmm11[2],xmm8[3],xmm11[3]
 ; SSE-NEXT:    punpckldq {{.*#+}} xmm1 = xmm1[0],xmm8[0],xmm1[1],xmm8[1]
 ; SSE-NEXT:    punpcklqdq {{.*#+}} xmm1 = xmm1[0],xmm10[0]
-; SSE-NEXT:    movq %rbx, %r8
-; SSE-NEXT:    shrq $32, %r8
-; SSE-NEXT:    movd %r8d, %xmm8
-; SSE-NEXT:    movq %r10, %r8
-; SSE-NEXT:    shrq $32, %r8
-; SSE-NEXT:    movd %r8d, %xmm9
+; SSE-NEXT:    movq %r11, %r9
+; SSE-NEXT:    shrq $32, %r9
+; SSE-NEXT:    movd %r9d, %xmm8
+; SSE-NEXT:    movq %rsi, %r9
+; SSE-NEXT:    shrq $32, %r9
+; SSE-NEXT:    movd %r9d, %xmm9
 ; SSE-NEXT:    punpcklbw {{.*#+}} xmm9 = xmm9[0],xmm8[0],xmm9[1],xmm8[1],xmm9[2],xmm8[2],xmm9[3],xmm8[3],xmm9[4],xmm8[4],xmm9[5],xmm8[5],xmm9[6],xmm8[6],xmm9[7],xmm8[7]
-; SSE-NEXT:    movq %rdi, %r8
-; SSE-NEXT:    shrq $32, %r8
-; SSE-NEXT:    movd %r8d, %xmm8
-; SSE-NEXT:    movq %r11, %r8
-; SSE-NEXT:    shrq $32, %r8
-; SSE-NEXT:    movd %r8d, %xmm10
+; SSE-NEXT:    movq %rdi, %r9
+; SSE-NEXT:    shrq $32, %r9
+; SSE-NEXT:    movd %r9d, %xmm8
+; SSE-NEXT:    movq %r10, %r9
+; SSE-NEXT:    shrq $32, %r9
+; SSE-NEXT:    movd %r9d, %xmm10
 ; SSE-NEXT:    punpcklbw {{.*#+}} xmm10 = xmm10[0],xmm8[0],xmm10[1],xmm8[1],xmm10[2],xmm8[2],xmm10[3],xmm8[3],xmm10[4],xmm8[4],xmm10[5],xmm8[5],xmm10[6],xmm8[6],xmm10[7],xmm8[7]
 ; SSE-NEXT:    punpcklwd {{.*#+}} xmm10 = xmm10[0],xmm9[0],xmm10[1],xmm9[1],xmm10[2],xmm9[2],xmm10[3],xmm9[3]
 ; SSE-NEXT:    movdqa %xmm2, %xmm8
@@ -1645,98 +1644,101 @@ define void @store_i8_stride7_vf8(ptr %in.vecptr0, ptr %in.vecptr1, ptr %in.vecp
 ; SSE-NEXT:    punpcklwd {{.*#+}} xmm0 = xmm0[0],xmm6[0],xmm0[1],xmm6[1],xmm0[2],xmm6[2],xmm0[3],xmm6[3]
 ; SSE-NEXT:    punpckldq {{.*#+}} xmm0 = xmm0[0],xmm2[0],xmm0[1],xmm2[1]
 ; SSE-NEXT:    punpcklqdq {{.*#+}} xmm0 = xmm0[0],xmm8[0]
-; SSE-NEXT:    movq %rdx, %r8
-; SSE-NEXT:    shrq $48, %r8
-; SSE-NEXT:    movd %r8d, %xmm2
-; SSE-NEXT:    movq %rsi, %r8
-; SSE-NEXT:    shrq $48, %r8
-; SSE-NEXT:    movd %r8d, %xmm3
+; SSE-NEXT:    movq %rdx, %r9
+; SSE-NEXT:    shrq $48, %r9
+; SSE-NEXT:    movd %r9d, %xmm2
+; SSE-NEXT:    movq %r8, %r9
+; SSE-NEXT:    shrq $48, %r9
+; SSE-NEXT:    movd %r9d, %xmm3
 ; SSE-NEXT:    punpcklbw {{.*#+}} xmm3 = xmm3[0],xmm2[0],xmm3[1],xmm2[1],xmm3[2],xmm2[2],xmm3[3],xmm2[3],xmm3[4],xmm2[4],xmm3[5],xmm2[5],xmm3[6],xmm2[6],xmm3[7],xmm2[7]
-; SSE-NEXT:    movq %rbx, %r8
-; SSE-NEXT:    shrq $48, %r8
-; SSE-NEXT:    movd %r8d, %xmm2
-; SSE-NEXT:    movq %r10, %r8
-; SSE-NEXT:    shrq $48, %r8
-; SSE-NEXT:    movd %r8d, %xmm4
+; SSE-NEXT:    movq %r11, %r9
+; SSE-NEXT:    shrq $48, %r9
+; SSE-NEXT:    movd %r9d, %xmm2
+; SSE-NEXT:    movq %rsi, %r9
+; SSE-NEXT:    shrq $48, %r9
+; SSE-NEXT:    movd %r9d, %xmm4
 ; SSE-NEXT:    punpcklbw {{.*#+}} xmm4 = xmm4[0],xmm2[0],xmm4[1],xmm2[1],xmm4[2],xmm2[2],xmm4[3],xmm2[3],xmm4[4],xmm2[4],xmm4[5],xmm2[5],xmm4[6],xmm2[6],xmm4[7],xmm2[7]
 ; SSE-NEXT:    punpcklwd {{.*#+}} xmm4 = xmm4[0],xmm3[0],xmm4[1],xmm3[1],xmm4[2],xmm3[2],xmm4[3],xmm3[3]
-; SSE-NEXT:    movq %rdi, %r8
-; SSE-NEXT:    shrq $48, %r8
-; SSE-NEXT:    movd %r8d, %xmm2
-; SSE-NEXT:    movq %r11, %r8
-; SSE-NEXT:    shrq $48, %r8
-; SSE-NEXT:    movd %r8d, %xmm5
+; SSE-NEXT:    movq %rdi, %r9
+; SSE-NEXT:    shrq $48, %r9
+; SSE-NEXT:    movd %r9d, %xmm2
+; SSE-NEXT:    movq %r10, %r9
+; SSE-NEXT:    shrq $48, %r9
+; SSE-NEXT:    movd %r9d, %xmm5
 ; SSE-NEXT:    punpcklbw {{.*#+}} xmm5 = xmm5[0],xmm2[0],xmm5[1],xmm2[1],xmm5[2],xmm2[2],xmm5[3],xmm2[3],xmm5[4],xmm2[4],xmm5[5],xmm2[5],xmm5[6],xmm2[6],xmm5[7],xmm2[7]
-; SSE-NEXT:    movq %rcx, %r8
-; SSE-NEXT:    shrq $40, %r8
-; SSE-NEXT:    movd %r8d, %xmm2
-; SSE-NEXT:    movq %rdx, %r8
-; SSE-NEXT:    shrq $40, %r8
-; SSE-NEXT:    movd %r8d, %xmm3
+; SSE-NEXT:    movq %rcx, %r9
+; SSE-NEXT:    shrq $40, %r9
+; SSE-NEXT:    movd %r9d, %xmm2
+; SSE-NEXT:    movq %rdx, %r9
+; SSE-NEXT:    shrq $40, %r9
+; SSE-NEXT:    movd %r9d, %xmm3
 ; SSE-NEXT:    punpcklbw {{.*#+}} xmm3 = xmm3[0],xmm2[0],xmm3[1],xmm2[1],xmm3[2],xmm2[2],xmm3[3],xmm2[3],xmm3[4],xmm2[4],xmm3[5],xmm2[5],xmm3[6],xmm2[6],xmm3[7],xmm2[7]
 ; SSE-NEXT:    punpcklwd {{.*#+}} xmm3 = xmm3[0],xmm5[0],xmm3[1],xmm5[1],xmm3[2],xmm5[2],xmm3[3],xmm5[3]
 ; SSE-NEXT:    punpckldq {{.*#+}} xmm3 = xmm3[0],xmm4[0],xmm3[1],xmm4[1]
-; SSE-NEXT:    movq %rsi, %r8
-; SSE-NEXT:    shrq $40, %r8
-; SSE-NEXT:    movd %r8d, %xmm2
-; SSE-NEXT:    movq %rbx, %r8
-; SSE-NEXT:    shrq $40, %r8
-; SSE-NEXT:    movd %r8d, %xmm4
+; SSE-NEXT:    movq %r8, %r9
+; SSE-NEXT:    shrq $40, %r9
+; SSE-NEXT:    movd %r9d, %xmm2
+; SSE-NEXT:    movq %r11, %r9
+; SSE-NEXT:    shrq $40, %r9
+; SSE-NEXT:    movd %r9d, %xmm4
 ; SSE-NEXT:    punpcklbw {{.*#+}} xmm4 = xmm4[0],xmm2[0],xmm4[1],xmm2[1],xmm4[2],xmm2[2],xmm4[3],xmm2[3],xmm4[4],xmm2[4],xmm4[5],xmm2[5],xmm4[6],xmm2[6],xmm4[7],xmm2[7]
-; SSE-NEXT:    movq %r10, %r8
-; SSE-NEXT:    shrq $40, %r8
-; SSE-NEXT:    movd %r8d, %xmm2
-; SSE-NEXT:    movq %rdi, %r8
-; SSE-NEXT:    shrq $40, %r8
-; SSE-NEXT:    movd %r8d, %xmm5
+; SSE-NEXT:    movq %rsi, %r9
+; SSE-NEXT:    shrq $40, %r9
+; SSE-NEXT:    movd %r9d, %xmm2
+; SSE-NEXT:    movq %rdi, %r9
+; SSE-NEXT:    shrq $40, %r9
+; SSE-NEXT:    movd %r9d, %xmm5
 ; SSE-NEXT:    punpcklbw {{.*#+}} xmm5 = xmm5[0],xmm2[0],xmm5[1],xmm2[1],xmm5[2],xmm2[2],xmm5[3],xmm2[3],xmm5[4],xmm2[4],xmm5[5],xmm2[5],xmm5[6],xmm2[6],xmm5[7],xmm2[7]
 ; SSE-NEXT:    punpcklwd {{.*#+}} xmm5 = xmm5[0],xmm4[0],xmm5[1],xmm4[1],xmm5[2],xmm4[2],xmm5[3],xmm4[3]
-; SSE-NEXT:    movq %r11, %r8
-; SSE-NEXT:    shrq $40, %r8
-; SSE-NEXT:    movd %r8d, %xmm2
-; SSE-NEXT:    movq %rcx, %r8
-; SSE-NEXT:    shrq $32, %r8
-; SSE-NEXT:    movd %r8d, %xmm4
+; SSE-NEXT:    movq %r10, %r9
+; SSE-NEXT:    shrq $40, %r9
+; SSE-NEXT:    movd %r9d, %xmm2
+; SSE-NEXT:    movq %rcx, %r9
+; SSE-NEXT:    shrq $32, %r9
+; SSE-NEXT:    movd %r9d, %xmm4
 ; SSE-NEXT:    punpcklbw {{.*#+}} xmm4 = xmm4[0],xmm2[0],xmm4[1],xmm2[1],xmm4[2],xmm2[2],xmm4[3],xmm2[3],xmm4[4],xmm2[4],xmm4[5],xmm2[5],xmm4[6],xmm2[6],xmm4[7],xmm2[7]
-; SSE-NEXT:    movq %rdx, %r8
-; SSE-NEXT:    shrq $32, %r8
-; SSE-NEXT:    movd %r8d, %xmm6
-; SSE-NEXT:    movq %rsi, %r8
-; SSE-NEXT:    shrq $32, %r8
-; SSE-NEXT:    movd %r8d, %xmm2
+; SSE-NEXT:    movq %rdx, %r9
+; SSE-NEXT:    shrq $32, %r9
+; SSE-NEXT:    movd %r9d, %xmm6
+; SSE-NEXT:    movq %r8, %r9
+; SSE-NEXT:    shrq $32, %r9
+; SSE-NEXT:    movd %r9d, %xmm2
 ; SSE-NEXT:    punpcklbw {{.*#+}} xmm2 = xmm2[0],xmm6[0],xmm2[1],xmm6[1],xmm2[2],xmm6[2],xmm2[3],xmm6[3],xmm2[4],xmm6[4],xmm2[5],xmm6[5],xmm2[6],xmm6[6],xmm2[7],xmm6[7]
 ; SSE-NEXT:    punpcklwd {{.*#+}} xmm2 = xmm2[0],xmm4[0],xmm2[1],xmm4[1],xmm2[2],xmm4[2],xmm2[3],xmm4[3]
 ; SSE-NEXT:    punpckldq {{.*#+}} xmm2 = xmm2[0],xmm5[0],xmm2[1],xmm5[1]
 ; SSE-NEXT:    punpcklqdq {{.*#+}} xmm2 = xmm2[0],xmm3[0]
-; SSE-NEXT:    shrq $56, %rbx
-; SSE-NEXT:    shrq $56, %rsi
-; SSE-NEXT:    shll $8, %esi
-; SSE-NEXT:    orl %ebx, %esi
+; SSE-NEXT:    shrq $56, %r8
+; SSE-NEXT:    shll $8, %r8d
 ; SSE-NEXT:    shrq $56, %r11
-; SSE-NEXT:    shll $8, %r11d
+; SSE-NEXT:    movzbl %r11b, %r9d
+; SSE-NEXT:    orl %r8d, %r9d
 ; SSE-NEXT:    movq %rcx, %r8
 ; SSE-NEXT:    shrq $48, %r8
 ; SSE-NEXT:    movzbl %r8b, %r8d
-; SSE-NEXT:    orl %r11d, %r8d
-; SSE-NEXT:    shrq $56, %rdi
-; SSE-NEXT:    shll $16, %edi
-; SSE-NEXT:    orl %r8d, %edi
 ; SSE-NEXT:    shrq $56, %r10
-; SSE-NEXT:    shll $24, %r10d
-; SSE-NEXT:    orl %edi, %r10d
-; SSE-NEXT:    movd %r10d, %xmm3
-; SSE-NEXT:    pinsrw $2, %esi, %xmm3
-; SSE-NEXT:    shrq $56, %rdx
+; SSE-NEXT:    movzbl %r10b, %r10d
+; SSE-NEXT:    shll $8, %r10d
+; SSE-NEXT:    orl %r8d, %r10d
+; SSE-NEXT:    shrq $56, %rdi
+; SSE-NEXT:    movzbl %dil, %edi
+; SSE-NEXT:    shll $16, %edi
+; SSE-NEXT:    orl %r10d, %edi
+; SSE-NEXT:    shrq $56, %rsi
+; SSE-NEXT:    shll $24, %esi
+; SSE-NEXT:    orl %edi, %esi
+; SSE-NEXT:    movd %esi, %xmm3
+; SSE-NEXT:    pinsrw $2, %r9d, %xmm3
 ; SSE-NEXT:    shrq $56, %rcx
 ; SSE-NEXT:    shll $8, %ecx
-; SSE-NEXT:    orl %edx, %ecx
-; SSE-NEXT:    pinsrw $3, %ecx, %xmm3
+; SSE-NEXT:    shrq $56, %rdx
+; SSE-NEXT:    movzbl %dl, %edx
+; SSE-NEXT:    orl %ecx, %edx
+; SSE-NEXT:    pinsrw $3, %edx, %xmm3
 ; SSE-NEXT:    movdqa %xmm2, 32(%rax)
 ; SSE-NEXT:    movdqa %xmm0, 16(%rax)
 ; SSE-NEXT:    movdqa %xmm1, (%rax)
 ; SSE-NEXT:    movq %xmm3, 48(%rax)
 ; SSE-NEXT:    popq %rbx
-; SSE-NEXT:    popq %r14
 ; SSE-NEXT:    retq
 ;
 ; AVX-LABEL: store_i8_stride7_vf8:
