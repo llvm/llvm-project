@@ -561,12 +561,13 @@ private:
   void SetSoftenedFloat(SDValue Op, SDValue Result);
 
   // Convert Float Results to Integer.
-  void SoftenFloatResult(SDNode *N, unsigned ResNo);
+  void SoftenFloatResult(SDNode *N, unsigned ResNo, SDValue Root);
   SDValue SoftenFloatRes_NoLibcall(SDNode *N, EVT NVT);
   SDValue SoftenFloatRes_Unary(SDNode *N, RTLIB::Libcall LC);
   bool SoftenFloatRes_UnaryWithTwoFPResults(
       SDNode *N, RTLIB::Libcall LC, std::optional<unsigned> CallRetResNo = {});
-  SDValue SoftenFloatRes_Binary(SDNode *N, RTLIB::Libcall LC);
+  SDValue SoftenFloatRes_Binary(SDNode *N, RTLIB::Libcall LC,
+                                SDValue TailCallRoot = SDValue());
   SDValue SoftenFloatRes_MERGE_VALUES(SDNode *N, unsigned ResNo);
   SDValue SoftenFloatRes_ARITH_FENCE(SDNode *N);
   SDValue SoftenFloatRes_BITCAST(SDNode *N);
@@ -580,8 +581,8 @@ private:
   SDValue SoftenFloatRes_FATAN(SDNode *N);
   SDValue SoftenFloatRes_FATAN2(SDNode *N);
   SDValue SoftenFloatRes_FCANONICALIZE(SDNode *N);
-  SDValue SoftenFloatRes_FMINNUM(SDNode *N);
-  SDValue SoftenFloatRes_FMAXNUM(SDNode *N);
+  SDValue SoftenFloatRes_FMINNUM(SDNode *N, SDValue Root);
+  SDValue SoftenFloatRes_FMAXNUM(SDNode *N, SDValue Root);
   SDValue SoftenFloatRes_FMINIMUMNUM(SDNode *N);
   SDValue SoftenFloatRes_FMAXIMUMNUM(SDNode *N);
   SDValue SoftenFloatRes_FMINIMUM(SDNode *N);

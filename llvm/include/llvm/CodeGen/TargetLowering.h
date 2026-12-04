@@ -5274,10 +5274,11 @@ public:
     bool IsReturnValueUsed : 1;
     bool IsPostTypeLegalization : 1;
     bool IsSoften : 1;
+    bool IsTailCall : 1;
 
     MakeLibCallOptions()
         : IsSigned(false), DoesNotReturn(false), IsReturnValueUsed(true),
-          IsPostTypeLegalization(false), IsSoften(false) {}
+          IsPostTypeLegalization(false), IsSoften(false), IsTailCall(false) {}
 
     MakeLibCallOptions &setIsSigned(bool Value = true) {
       IsSigned = Value;
