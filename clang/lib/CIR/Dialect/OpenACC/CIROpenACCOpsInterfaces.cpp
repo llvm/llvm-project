@@ -29,9 +29,6 @@ static mlir::Value getEnclosingObject(cir::GetRuntimeMemberOp op) {
 static mlir::Value getEnclosingObject(cir::BaseClassAddrOp op) {
   return op.getSrcAddr();
 }
-static mlir::Value getEnclosingObject(cir::DerivedClassAddrOp op) {
-  return op.getSrcAddr();
-}
 static mlir::Value getEnclosingObject(cir::ComplexRealPtrOp op) {
   return op.getOperand();
 }
@@ -49,7 +46,6 @@ template struct PartialEntityAccessModel<cir::GetMemberOp>;
 template struct PartialEntityAccessModel<cir::GetElementOp>;
 template struct PartialEntityAccessModel<cir::GetRuntimeMemberOp>;
 template struct PartialEntityAccessModel<cir::BaseClassAddrOp>;
-template struct PartialEntityAccessModel<cir::DerivedClassAddrOp>;
 template struct PartialEntityAccessModel<cir::ComplexRealPtrOp>;
 template struct PartialEntityAccessModel<cir::ComplexImagPtrOp>;
 

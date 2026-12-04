@@ -819,12 +819,6 @@ TEST_F(CIROpenACCPointerLikeTest, testPointerDerivedFromAllocation) {
   EXPECT_EQ(category(toBase, base), mlir::acc::VariableTypeCategory::composite);
   EXPECT_FALSE(allocate(toBase));
 
-  Value toDerived = cir::DerivedClassAddrOp::create(
-      b, loc, derivedPtr, toBase, mlir::APInt(64, 0), /*assumeNotNull=*/true);
-  EXPECT_EQ(category(toDerived, derived),
-            mlir::acc::VariableTypeCategory::composite);
-  EXPECT_FALSE(allocate(toDerived));
-
   Value real = cir::ComplexRealPtrOp::create(b, loc, f32Ptr, complexVar);
   Value imag = cir::ComplexImagPtrOp::create(b, loc, f32Ptr, complexVar);
   EXPECT_EQ(category(real, f32), mlir::acc::VariableTypeCategory::scalar);
@@ -841,10 +835,15 @@ TEST_F(CIROpenACCPointerLikeTest, testPointerDerivedFromAllocation) {
   // The operations are partial accesses of the entity they derive from.
   EXPECT_EQ(mlir::acc::getBaseEntity(element), arrayVar);
   EXPECT_EQ(mlir::acc::getBaseEntity(toBase), derivedVar);
-  EXPECT_EQ(mlir::acc::getBaseEntity(toDerived), toBase);
   EXPECT_EQ(mlir::acc::getBaseEntity(real), complexVar);
   EXPECT_EQ(mlir::acc::getBaseEntity(imag), complexVar);
   EXPECT_EQ(mlir::acc::getBaseEntity(runtimeMember), derivedVar);
+
+  // A derived class address encloses the object it converts, so the lookup
+  // does not follow it.
+  Value toDerived = cir::DerivedClassAddrOp::create(
+      b, loc, derivedPtr, toBase, mlir::APInt(64, 0), /*assumeNotNull=*/true);
+  EXPECT_EQ(mlir::acc::getBaseEntity(toDerived), toDerived);
 }
 
 // A conversion that still names the whole allocation is copied as that
