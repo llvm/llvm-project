@@ -1433,19 +1433,13 @@ void Flang::ConstructJob(Compilation &C, const JobAction &JA,
 
       if (Args.hasArg(options::OPT_fopenmp_force_usm))
         CmdArgs.push_back("-fopenmp-force-usm");
+      // The value of -fopenmp-default-allocate= is validated by the frontend.
+      // Do not repeat the warning for device compilation jobs.
       if (const Arg *A =
               Args.getLastArg(options::OPT_fopenmp_default_allocate_EQ)) {
-        StringRef Val(A->getValue());
-        if (Val != "target" && Val != "host") {
-          D.Diag(diag::err_drv_invalid_value_with_suggestion)
-              << A->getOption().getName() << Val << "target host";
-        } else {
-          // Do not repeat the warning for device compilation jobs.
-          if (!JA.isDeviceOffloading(Action::OFK_OpenMP))
-            D.Diag(diag::warn_openmp_default_allocate_experimental);
-          CmdArgs.push_back(
-              Args.MakeArgString("-fopenmp-default-allocate=" + Val));
-        }
+        if (!JA.isDeviceOffloading(Action::OFK_OpenMP))
+          D.Diag(diag::warn_openmp_default_allocate_experimental);
+        A->render(Args, CmdArgs);
       }
       Args.AddLastArg(CmdArgs, options::OPT_fopenmp_simd,
                       options::OPT_fno_openmp_simd);

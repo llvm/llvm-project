@@ -1,5 +1,5 @@
 ! Check that the driver forwards -fopenmp-default-allocate= to fc1 only when
-! OpenMP is enabled.
+! OpenMP is enabled, and that the frontend validates its value.
 
 ! RUN: %flang -### -fopenmp -fopenmp-default-allocate=target %s 2>&1 | FileCheck %s --check-prefix=TARGET
 ! RUN: %flang -### -fopenmp -fopenmp-default-allocate=host %s 2>&1 | FileCheck %s --check-prefix=HOST
@@ -18,8 +18,7 @@
 ! NO-OPENMP: warning: argument unused during compilation: '-fopenmp-default-allocate=target'
 ! NO-OPENMP-NOT: "-fopenmp-default-allocate=target"
 
-! Check that invalid values are rejected at both the driver and frontend level.
-! The error message is identical, so a single check prefix is used for both.
+! Invalid values are diagnosed by the frontend.
 ! RUN: not %flang -fopenmp -fopenmp-default-allocate=invalid %s 2>&1 | FileCheck %s --check-prefix=INVALID
 ! RUN: not %flang_fc1 -fopenmp -fopenmp-default-allocate=invalid %s 2>&1 | FileCheck %s --check-prefix=INVALID
 ! INVALID: error: invalid value 'invalid' in 'fopenmp-default-allocate=', expected one of: target host
