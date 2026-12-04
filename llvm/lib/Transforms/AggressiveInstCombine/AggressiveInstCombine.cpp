@@ -2113,7 +2113,9 @@ static void collectStoreChain(
     });
     llvm::erase_if(
         PreservationCheckValues, [&](const PreservationCheckValue &Previous) {
-          return Previous.Access == *CurrentAccess || MayOverwrite(Previous);
+          if (CurrentAccess->Base == Previous.Access.Base)
+            return CurrentAccess->Bits.overlaps(Previous.Access.Bits);
+          return MayOverwrite(Previous);
         });
   }
 

@@ -125,6 +125,58 @@ define void @low_nine_bits(ptr %p, ptr noalias %q, i16 %x) {
   ret void
 }
 
+; The GEP chain exceeds BasicAA's lookup limit. The intervening byte store
+; is disjoint from the i16 load, so the first masked update can use that value.
+define void @disjoint_store_with_deep_gep(ptr %p, i16 %x) {
+; CHECK-LABEL: define void @disjoint_store_with_deep_gep(
+; CHECK-SAME: ptr [[P:%.*]], i16 [[X:%.*]]) {
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i8, ptr [[P1]], i64 1
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i8, ptr [[P2]], i64 1
+; CHECK-NEXT:    [[P4:%.*]] = getelementptr inbounds i8, ptr [[P3]], i64 1
+; CHECK-NEXT:    [[P5:%.*]] = getelementptr inbounds i8, ptr [[P4]], i64 1
+; CHECK-NEXT:    [[P6:%.*]] = getelementptr inbounds i8, ptr [[P5]], i64 1
+; CHECK-NEXT:    [[P7:%.*]] = getelementptr inbounds i8, ptr [[P6]], i64 1
+; CHECK-NEXT:    [[P8:%.*]] = getelementptr inbounds i8, ptr [[P7]], i64 1
+; CHECK-NEXT:    [[P9:%.*]] = getelementptr inbounds i8, ptr [[P8]], i64 1
+; CHECK-NEXT:    [[P10:%.*]] = getelementptr inbounds i8, ptr [[P9]], i64 1
+; CHECK-NEXT:    [[P11:%.*]] = getelementptr inbounds i8, ptr [[P10]], i64 1
+; CHECK-NEXT:    [[P12:%.*]] = getelementptr inbounds i8, ptr [[P11]], i64 1
+; CHECK-NEXT:    [[OLD:%.*]] = load i16, ptr [[P]], align 2
+; CHECK-NEXT:    store i8 0, ptr [[P12]], align 1
+; CHECK-NEXT:    [[KEEP_HIGH:%.*]] = and i16 [[OLD]], -256
+; CHECK-NEXT:    [[LOW:%.*]] = and i16 [[X]], 255
+; CHECK-NEXT:    [[FIRST:%.*]] = or disjoint i16 [[KEEP_HIGH]], [[LOW]]
+; CHECK-NEXT:    [[HIGH:%.*]] = and i16 [[X]], -256
+; CHECK-NEXT:    [[SECOND:%.*]] = or disjoint i16 [[LOW]], [[HIGH]]
+; CHECK-NEXT:    store i16 [[SECOND]], ptr [[P]], align 2
+; CHECK-NEXT:    ret void
+;
+  %p1 = getelementptr inbounds i8, ptr %p, i64 1
+  %p2 = getelementptr inbounds i8, ptr %p1, i64 1
+  %p3 = getelementptr inbounds i8, ptr %p2, i64 1
+  %p4 = getelementptr inbounds i8, ptr %p3, i64 1
+  %p5 = getelementptr inbounds i8, ptr %p4, i64 1
+  %p6 = getelementptr inbounds i8, ptr %p5, i64 1
+  %p7 = getelementptr inbounds i8, ptr %p6, i64 1
+  %p8 = getelementptr inbounds i8, ptr %p7, i64 1
+  %p9 = getelementptr inbounds i8, ptr %p8, i64 1
+  %p10 = getelementptr inbounds i8, ptr %p9, i64 1
+  %p11 = getelementptr inbounds i8, ptr %p10, i64 1
+  %p12 = getelementptr inbounds i8, ptr %p11, i64 1
+  %old = load i16, ptr %p, align 2
+  store i8 0, ptr %p12, align 1
+  %keep.high = and i16 %old, -256
+  %low = and i16 %x, 255
+  %first = or disjoint i16 %keep.high, %low
+  store i16 %first, ptr %p, align 2
+  %keep.low = and i16 %first, 255
+  %high = and i16 %x, -256
+  %second = or disjoint i16 %keep.low, %high
+  store i16 %second, ptr %p, align 2
+  ret void
+}
+
 ; The whole-word update separates %low from the following two bit updates.
 define void @whole_access_update(ptr %p, i16 %x, i16 %seed) {
 ; CHECK-LABEL: define void @whole_access_update(
