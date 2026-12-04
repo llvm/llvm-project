@@ -377,9 +377,6 @@ mlir::LogicalResult StructType::verify(
   return verifyRecordMemberKinds(emitError, members.size(), member_kinds);
 }
 
-// The accessors shared with UnionType are in CIR_RecordTypeBase.
-bool StructType::getIsClass() const { return getImpl()->is_class; }
-
 bool StructType::getPadded() const {
   return llvm::is_contained(getMemberKinds(), RecordMemberKind::Pad);
 }
@@ -589,9 +586,7 @@ UnionType::verify(function_ref<mlir::InFlightDiagnostic()> emitError,
   return verifyRecordMemberKinds(emitError, members.size(), member_kinds);
 }
 
-// The accessors shared with StructType are in CIR_RecordTypeBase.
 bool UnionType::getPadded() const { return getPadding() ? true : false; }
-mlir::Type UnionType::getPadding() const { return getImpl()->padding; }
 
 void UnionType::complete(ArrayRef<Type> members, bool packed,
                          mlir::Type padding,
