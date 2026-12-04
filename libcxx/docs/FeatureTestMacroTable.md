@@ -329,6 +329,7 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_start_lifetime`                             | *unimplemented* |
 | `__cpp_lib_string_subview`                             | `202506L`       |
 | `__cpp_lib_string_view`                                | `202403L`       |
+| `__cpp_lib_structural_types`                           | *unimplemented* |
 | `__cpp_lib_submdspan`                                  | *unimplemented* |
 | `__cpp_lib_task`                                       | *unimplemented* |
 | `__cpp_lib_text_encoding`                              | `202306L`       |
@@ -338,12 +339,16 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_type_order`                                 | `202506L`       |
 | `__cpp_lib_variant`                                    | `202306L`       |
 | **C++29**                                              |                 |
+| `__cpp_lib_any_view`                                   | *unimplemented* |
 | `__cpp_lib_bitops`                                     | `202606L`       |
+| `__cpp_lib_clmul`                                      | *unimplemented* |
 | `__cpp_lib_expected`                                   | `202606L`       |
 | `__cpp_lib_map_lookup`                                 | *unimplemented* |
 | `__cpp_lib_mdspan_copy`                                | *unimplemented* |
 | `__cpp_lib_pointer_tag_pair`                           | *unimplemented* |
+| `__cpp_lib_ranges_slice`                               | *unimplemented* |
 | `__cpp_lib_simd_bitops`                                | *unimplemented* |
+| `__cpp_lib_simd_clmul`                                 | *unimplemented* |
 | `__cpp_lib_simd_complex`                               | *unimplemented* |
 | `__cpp_lib_thread_attributes`                          | *unimplemented* |
 | `__cpp_lib_view_interface`                             | `202606L`       |

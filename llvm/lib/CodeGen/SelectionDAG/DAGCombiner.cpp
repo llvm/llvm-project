@@ -6456,12 +6456,14 @@ static SDValue performNanGuardFpToSatCombine(SDNode *N, SelectionDAG &DAG) {
   //   select (setcc X, 0.0, ord), (fp_to_sint/uint X), 0
   //   select (setcc X, 0.0, uno), 0, (and (fp_to_sint/uint X), M)
   //   select (setcc X, 0.0, ord), (and (fp_to_sint/uint X), M), 0
+  // The isnan check may also have been canonicalized to (setcc X, X, uno/ord).
   SDValue X, GuardedVal;
+  auto IsNanRHS = m_AnyOf(m_AnyZeroFP(), m_Deferred(X));
   if (!sd_match(N, m_SelectLike(m_OneUse(m_SpecificSetCC(ISD::SETUO, m_Value(X),
-                                                         m_AnyZeroFP())),
+                                                         IsNanRHS)),
                                 m_Zero(), m_Value(GuardedVal))) &&
       !sd_match(N, m_SelectLike(m_OneUse(m_SpecificSetCC(ISD::SETO, m_Value(X),
-                                                         m_AnyZeroFP())),
+                                                         IsNanRHS)),
                                 m_Value(GuardedVal), m_Zero())))
     return SDValue();
 
@@ -8022,9 +8024,18 @@ SDValue DAGCombiner::visitAND(SDNode *N) {
         // of the BuildVec must mask the bottom bits of the extended element
         // type
         if (Splat->getAPIntValue().isMask(MemVT.getScalarSizeInBits())) {
+          // The pass-through lanes need the same zero extension. When the load
+          // is frozen, freeze the pass-through first, so that a poison lane
+          // still gets zero upper bits. A frozen undef or poison pass-through
+          // can take any value, so use zero instead.
+          SDValue PassThru = MLoad->getPassThru();
+          if (Frozen)
+            PassThru = PassThru.isUndef() ? DAG.getConstant(0, DL, VT)
+                                          : DAG.getFreeze(PassThru);
+          PassThru = DAG.getNode(ISD::AND, DL, VT, PassThru, N1);
           SDValue NewLoad = DAG.getMaskedLoad(
               VT, DL, MLoad->getChain(), MLoad->getBasePtr(),
-              MLoad->getOffset(), MLoad->getMask(), MLoad->getPassThru(), MemVT,
+              MLoad->getOffset(), MLoad->getMask(), PassThru, MemVT,
               MLoad->getMemOperand(), MLoad->getAddressingMode(), ISD::ZEXTLOAD,
               MLoad->isExpandingLoad());
           CombineTo(N, Frozen ? N0 : NewLoad);
@@ -8246,8 +8257,10 @@ SDValue DAGCombiner::visitAND(SDNode *N) {
     if (SDValue(GN0, 0).hasOneUse() &&
         isConstantSplatVectorMaskForType(N1, ScalarVT) &&
         TLI.isVectorLoadExtDesirable(SDValue(N, 0))) {
-      SDValue Ops[] = {GN0->getChain(),   GN0->getPassThru(), GN0->getMask(),
-                       GN0->getBasePtr(), GN0->getIndex(),    GN0->getScale()};
+      // The pass-through lanes need the same zero extension.
+      SDValue PassThru = DAG.getNode(ISD::AND, DL, VT, GN0->getPassThru(), N1);
+      SDValue Ops[] = {GN0->getChain(),   PassThru,        GN0->getMask(),
+                       GN0->getBasePtr(), GN0->getIndex(), GN0->getScale()};
 
       SDValue ZExtLoad = DAG.getMaskedGather(
           DAG.getVTList(VT, MVT::Other), MemVT, DL, Ops, GN0->getMemOperand(),
@@ -17696,9 +17709,18 @@ SDValue DAGCombiner::visitSIGN_EXTEND_INREG(SDNode *N) {
         Ld->getExtensionType() != ISD::LoadExtType::NON_EXTLOAD &&
         TLI.isLoadLegal(VT, ExtVT, Ld->getAlign(), Ld->getAddressSpace(),
                         ISD::SEXTLOAD, false)) {
+      // The pass-through lanes need the same sign extension. When the load is
+      // frozen, freeze the pass-through first, so that a poison lane still gets
+      // sign-extended upper bits. A frozen undef or poison pass-through can
+      // take any value, so use zero instead.
+      SDValue PassThru = Ld->getPassThru();
+      if (Frozen)
+        PassThru = PassThru.isUndef() ? DAG.getConstant(0, DL, VT)
+                                      : DAG.getFreeze(PassThru);
+      PassThru = DAG.getNode(ISD::SIGN_EXTEND_INREG, DL, VT, PassThru, N1);
       SDValue ExtMaskedLoad = DAG.getMaskedLoad(
           VT, DL, Ld->getChain(), Ld->getBasePtr(), Ld->getOffset(),
-          Ld->getMask(), Ld->getPassThru(), ExtVT, Ld->getMemOperand(),
+          Ld->getMask(), PassThru, ExtVT, Ld->getMemOperand(),
           Ld->getAddressingMode(), ISD::SEXTLOAD, Ld->isExpandingLoad());
       CombineTo(N, Frozen ? N0 : ExtMaskedLoad);
       CombineTo(Ld, ExtMaskedLoad, ExtMaskedLoad.getValue(1));
@@ -17710,8 +17732,11 @@ SDValue DAGCombiner::visitSIGN_EXTEND_INREG(SDNode *N) {
   if (auto *GN0 = dyn_cast<MaskedGatherSDNode>(N0)) {
     if (SDValue(GN0, 0).hasOneUse() && ExtVT == GN0->getMemoryVT() &&
         TLI.isVectorLoadExtDesirable(SDValue(N, 0))) {
-      SDValue Ops[] = {GN0->getChain(),   GN0->getPassThru(), GN0->getMask(),
-                       GN0->getBasePtr(), GN0->getIndex(),    GN0->getScale()};
+      // The pass-through lanes need the same sign extension.
+      SDValue PassThru =
+          DAG.getNode(ISD::SIGN_EXTEND_INREG, DL, VT, GN0->getPassThru(), N1);
+      SDValue Ops[] = {GN0->getChain(),   PassThru,        GN0->getMask(),
+                       GN0->getBasePtr(), GN0->getIndex(), GN0->getScale()};
 
       SDValue ExtLoad = DAG.getMaskedGather(
           DAG.getVTList(VT, MVT::Other), ExtVT, DL, Ops, GN0->getMemOperand(),
@@ -19254,6 +19279,14 @@ SDValue DAGCombiner::visitFSUBForFMACombine(SDNode *N) {
 
   // If the subtraction is not contractable, do not combine.
   if (!AllowFusionGlobally && !N->getFlags().hasAllowContract())
+    return SDValue();
+
+  // Folding fsub (fmul x, y), (fmul x, y) -> fma x, y, (fneg (fmul x, y)) is
+  // never beneficial. It does not reduce latency. It increases register
+  // pressure, since the fmul must still be computed for the addend. It also
+  // replaces an fsub with an fma, which is a more complex instruction. Further,
+  // the result is the rounding error of the product rather than 0.0.
+  if (N0 == N1)
     return SDValue();
 
   if (TLI.generateFMAsInMachineCombiner(VT, OptLevel))
@@ -26694,14 +26727,10 @@ SDValue DAGCombiner::visitEXTRACT_VECTOR_ELT(SDNode *N) {
     //      -> extract_vector_elt b, 1
     EVT ConcatVT = VecOp.getOperand(0).getValueType();
     unsigned ConcatNumElts = ConcatVT.getVectorNumElements();
-    SDValue NewIdx = DAG.getConstant(Elt % ConcatNumElts, DL,
-                                     Index.getValueType());
-
     SDValue ConcatOp = VecOp.getOperand(Elt / ConcatNumElts);
-    SDValue Elt = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL,
-                              ConcatVT.getVectorElementType(),
-                              ConcatOp, NewIdx);
-    return DAG.getNode(ISD::BITCAST, DL, ScalarVT, Elt);
+    SDValue Extract = DAG.getExtractVectorElt(
+        DL, ConcatVT.getVectorElementType(), ConcatOp, Elt % ConcatNumElts);
+    return DAG.getNode(ISD::BITCAST, DL, ScalarVT, Extract);
   }
 
   // Make sure we found a non-volatile load and the extractelement is
@@ -28927,6 +28956,10 @@ SDValue DAGCombiner::visitEXTRACT_SUBVECTOR(SDNode *N) {
         TLI.isOperationLegalOrCustom(ISD::EXTRACT_SUBVECTOR, NVT))
       return DAG.getExtractSubvector(DL, NVT, V.getOperand(0), NewExtIdx);
   }
+
+  if (V.getOpcode() == ISD::SCALAR_TO_VECTOR && V.hasOneUse() && ExtIdx == 0)
+    if (!LegalOperations || TLI.isOperationLegal(ISD::SCALAR_TO_VECTOR, NVT))
+      return DAG.getNode(ISD::SCALAR_TO_VECTOR, DL, NVT, V.getOperand(0));
 
   // ty1 extract_vector(ty2 splat(V))) -> ty1 splat(V)
   if (V.getOpcode() == ISD::SPLAT_VECTOR)
