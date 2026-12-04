@@ -11,6 +11,7 @@
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/Decl.h"
 #include "clang/Basic/AtomicLineLogger.h"
+#include "clang/Basic/Builtins.h"
 #include "clang/Basic/CharInfo.h"
 #include "clang/Basic/Diagnostic.h"
 #include "clang/Basic/DiagnosticFrontend.h"
@@ -165,8 +166,16 @@ bool CompilerInstance::createTarget() {
   // created. This complexity should be lifted elsewhere.
   getTarget().adjust(getDiagnostics(), getLangOpts(), getAuxTarget());
 
-  if (auto *Aux = getAuxTarget())
+  if (auto *Aux = getAuxTarget()) {
+    if (getLangOpts().CUDAIsDevice) {
+      // The host's alignment rules depend on its language options, such as
+      // -fclang-abi-compat. Adjust the host before the device copies them.
+      LangOptions HostLangOpts = getLangOpts();
+      HostLangOpts.CUDAIsDevice = false;
+      Aux->adjust(getDiagnostics(), HostLangOpts, &getTarget());
+    }
     getTarget().setAuxTarget(Aux);
+  }
 
   return true;
 }
@@ -480,7 +489,10 @@ void CompilerInstance::createPreprocessor(TranslationUnitKind TUKind) {
                                       /*IdentifierInfoLookup=*/nullptr,
                                       /*OwnsHeaderSearch=*/true, TUKind);
   getTarget().adjust(getDiagnostics(), getLangOpts(), getAuxTarget());
-  PP->Initialize(getTarget(), getAuxTarget());
+  if (!SharedBuiltins)
+    SharedBuiltins = std::make_shared<const Builtin::TargetBuiltins>(
+        getTarget(), getAuxTarget());
+  PP->Initialize(getTarget(), getAuxTarget(), SharedBuiltins);
 
   if (PPOpts.DetailedRecord)
     PP->createPreprocessingRecord();
@@ -1234,6 +1246,10 @@ std::unique_ptr<CompilerInstance> CompilerInstance::cloneForModuleCompileImpl(
       std::move(Invocation), getPCHContainerOperations(), std::move(ModCache));
   auto &Instance = *InstancePtr;
 
+  // The module build has the same targets as this instance, so it can use
+  // the same builtins.
+  Instance.SharedBuiltins = SharedBuiltins;
+
   auto &Inv = Instance.getInvocation();
 
   if (ThreadSafeConfig) {
@@ -1531,28 +1547,6 @@ static bool readASTAfterCompileModule(CompilerInstance &ImportingInstance,
   return false;
 }
 
-namespace {
-/// A buffer exposing a sub-range of an owned buffer.
-class SubMemoryBuffer : public llvm::MemoryBuffer {
-  std::unique_ptr<llvm::MemoryBuffer> Underlying;
-
-public:
-  SubMemoryBuffer(std::unique_ptr<llvm::MemoryBuffer> Underlying,
-                  StringRef Range)
-      : Underlying(std::move(Underlying)) {
-    init(Range.begin(), Range.end(), /*RequiresNullTerminator=*/false);
-  }
-
-  StringRef getBufferIdentifier() const override {
-    return Underlying->getBufferIdentifier();
-  }
-
-  BufferKind getBufferKind() const override {
-    return Underlying->getBufferKind();
-  }
-};
-} // namespace
-
 /// Compile a module in a separate compiler instance.
 /// Returns true on success, false on failure.
 static bool compileModuleImpl(CompilerInstance &ImportingInstance,
@@ -1602,10 +1596,8 @@ static bool compileModuleImpl(CompilerInstance &ImportingInstance,
   // Readers use the module cache's view of the written PCM. Extracting the AST
   // file (which may be wrapped in an object file) isn't strictly necessary, but
   // it's more efficient to do so now rather than repeatedly in the readers.
-  const PCHContainerReader &Rdr = ImportingInstance.getPCHContainerReader();
-  StringRef ExtractedBuffer = Rdr.ExtractPCH(*Buffer);
   Buffer =
-      std::make_unique<SubMemoryBuffer>(std::move(Buffer), ExtractedBuffer);
+      ImportingInstance.getPCHContainerReader().ExtractPCH(std::move(Buffer));
   ImportingInstance.getModuleCache().getInMemoryModuleCache().addBuiltPCM(
       ModuleFileName, std::move(Buffer), Size, ModTime);
 

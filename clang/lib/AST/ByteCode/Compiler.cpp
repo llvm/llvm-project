@@ -139,11 +139,16 @@ public:
 
   /// Emit a Destroy op for this scope.
   ~LocalScope() override {
-    if (!Idx || ExplicitlyDestroyed)
-      return;
-    this->Ctx->emitDestroy(*Idx, SourceInfo{});
-    removeStoredOpaqueValues();
+    // For EvalEmitter, we need to destroy locals in any case, even without an
+    // explicit destroyLocals() call.
+    if constexpr (std::is_same_v<Emitter, EvalEmitter>) {
+      if (!Idx || ExplicitlyDestroyed)
+        return;
+      this->Ctx->emitDestroy(*Idx, SourceInfo{});
+      removeStoredOpaqueValues();
+    }
   }
+
   /// Explicit destruction of local variables.
   bool destroyLocals(const Expr *E = nullptr) override {
     if (!Idx)
@@ -305,7 +310,7 @@ public:
     Ctx->InitStack.push_back(InitLink::Decl(VD));
   }
 
-  ~DeclScope() {
+  ~DeclScope() override {
     this->Ctx->InitializingDecl = OldInitializingDecl;
     this->Ctx->InitStack.pop_back();
   }
@@ -5063,7 +5068,7 @@ bool Compiler<Emitter>::VisitStmtExpr(const StmtExpr *E) {
 
     assert(S == Result);
     if (const Expr *ResultExpr = dyn_cast<Expr>(S))
-      return this->delegate(ResultExpr);
+      return this->delegate(ResultExpr) && BS.destroyLocals();
     if (!this->visitStmt(S))
       return false;
     return this->emitUnsupported(E);
@@ -7051,7 +7056,11 @@ bool Compiler<Emitter>::visitReturnStmt(const ReturnStmt *RS) {
   }
 
   // Void return.
-  this->emitCleanup();
+  if (!this->emitCleanup())
+    return false;
+  if (DtorEpilogLabel)
+    return this->jump(*DtorEpilogLabel, RS);
+
   return this->emitRetVoid(RS);
 }
 
@@ -7824,6 +7833,8 @@ bool Compiler<Emitter>::compileConstructor(const CXXConstructorDecl *Ctor) {
         if (!this->visitInitializerPop(Init->getInit()))
           return false;
       }
+      if (!VirtLocalScope.destroyLocals())
+        return false;
     }
 
     this->fallthrough(AfterVirtBasesLabel);
@@ -7955,8 +7966,16 @@ bool Compiler<Emitter>::compileDestructor(const CXXDestructorDecl *Dtor) {
     return false;
 
   if (!Dtor->isTrivial() && Dtor->getBody()) {
-    if (!this->visitStmt(Dtor->getBody()))
-      return false;
+    // If we return somewhere in the destructor body, we still need to destroy
+    // the members and bases.
+    LabelTy EpilogLabel = this->getLabel();
+    {
+      llvm::SaveAndRestore<OptLabelTy> SaveLabel(DtorEpilogLabel, EpilogLabel);
+      if (!this->visitStmt(Dtor->getBody()))
+        return false;
+    }
+    this->fallthrough(EpilogLabel);
+    this->emitLabel(EpilogLabel);
   }
 
   if (!this->emitThis(Dtor))

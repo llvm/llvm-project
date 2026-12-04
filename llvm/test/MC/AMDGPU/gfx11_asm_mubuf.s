@@ -1837,6 +1837,9 @@ buffer_load_b128 v[5:8], v0, s[8:11], s3 idxen offset:4095
 buffer_load_b128 v[5:8], v0, s[8:11], s3 offen offset:4095
 // GFX11: buffer_load_b128 v[5:8], v0, s[8:11], s3 offen offset:4095 ; encoding: [0xff,0x0f,0x5c,0xe0,0x00,0x05,0x42,0x03]
 
+buffer_load_b32 v1, off, s[4:7], s1 notfe
+// GFX11: buffer_load_b32 v1, off, s[4:7], s1     ; encoding: [0x00,0x00,0x50,0xe0,0x00,0x01,0x01,0x01]
+
 buffer_load_b32 v255, off, s[8:11], s3 offset:4095
 // GFX11: buffer_load_b32 v255, off, s[8:11], s3 offset:4095 ; encoding: [0xff,0x0f,0x50,0xe0,0x00,0xff,0x02,0x03]
 
@@ -3252,6 +3255,9 @@ buffer_store_b32 v1, off, s[12:15], s4 offset:7
 
 buffer_store_b32 v1, off, s[16:19], s4 offset:4095
 // GFX11: buffer_store_b32 v1, off, s[16:19], s4 offset:4095 ; encoding: [0xff,0x0f,0x68,0xe0,0x00,0x01,0x04,0x04]
+
+buffer_store_b32 v1, off, s[4:7], s1 notfe
+// GFX11: buffer_store_b32 v1, off, s[4:7], s1    ; encoding: [0x00,0x00,0x68,0xe0,0x00,0x01,0x01,0x01]
 
 buffer_store_b32 v1, off, s[96:99], s4 offset:4095
 // GFX11: buffer_store_b32 v1, off, s[96:99], s4 offset:4095 ; encoding: [0xff,0x0f,0x68,0xe0,0x00,0x01,0x18,0x04]

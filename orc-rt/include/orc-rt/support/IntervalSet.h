@@ -78,6 +78,12 @@ public:
 
   const_iterator find(KeyT K) const { return const_iterator(Map.find(K)); }
 
+  /// Returns true if [KS, KE) overlaps any range(s) in the set. See
+  /// IntervalMap::overlaps.
+  bool overlaps(KeyT KS, KeyT KE) const noexcept {
+    return Map.overlaps(KS, KE);
+  }
+
   void insert(KeyT KS, KeyT KE) {
     Map.insert(std::move(KS), std::move(KE), std::monostate());
   }

@@ -54,6 +54,17 @@ public:
   bool lowerCall(MachineIRBuilder &MIRBuilder,
                  CallLoweringInfo &Info) const override;
 };
+
+// Get or create the type of the OpFunction of F, which may be a function other
+// than the one being lowered.
+SPIRVTypeInst getOrCreateSPIRVFunctionType(const Function &F,
+                                           SPIRVGlobalRegistry *GR,
+                                           MachineIRBuilder &MIRBuilder);
+
+// Same as above, but reuses the already computed SPIR-V types of F's arguments.
+SPIRVTypeInst getOrCreateSPIRVFunctionType(
+    const Function &F, const SmallVector<SPIRVTypeInst, 4> &ArgTypeVRegs,
+    SPIRVGlobalRegistry *GR, MachineIRBuilder &MIRBuilder);
 } // end namespace llvm
 
 #endif // LLVM_LIB_TARGET_SPIRV_SPIRVCALLLOWERING_H

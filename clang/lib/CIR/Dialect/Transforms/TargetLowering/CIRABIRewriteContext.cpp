@@ -1689,11 +1689,8 @@ static void prependIndirectCallee(cir::CallOp call,
   cir::FuncType calleeFnTy = getIndirectCalleeType(call);
   assert((calleeFnTy.isVarArg() || numEllipsisArgs == 0) &&
          "only a variadic callee takes arguments through an ellipsis");
-  auto newPtrTy = cir::PointerType::get(
-      cir::FuncType::get(paramTypes, retTy, calleeFnTy.isVarArg()));
-  if (calleePtr.getType() != newPtrTy)
-    calleePtr = cir::CastOp::create(builder, call.getLoc(), newPtrTy,
-                                    cir::CastKind::bitcast, calleePtr);
+  calleePtr = CIRBaseBuilderTy(builder).createPtrBitcast(
+      calleePtr, cir::FuncType::get(paramTypes, retTy, calleeFnTy.isVarArg()));
   args.insert(args.begin(), calleePtr);
 }
 
@@ -1800,14 +1797,8 @@ rewriteIndirectReturnCall(cir::CallOp call, const FunctionClassification &fc,
       return mlir::failure();
   } else {
     builder.setInsertionPointAfter(newCall);
-    auto load = cir::LoadOp::create(builder, call.getLoc(), origRetTy, sretSlot,
-                                    /*isDeref=*/mlir::UnitAttr(),
-                                    /*isVolatile=*/mlir::UnitAttr(),
-                                    /*is_nontemporal=*/mlir::UnitAttr(),
-                                    /*alignment=*/mlir::IntegerAttr(),
-                                    /*sync_scope=*/cir::SyncScopeKindAttr(),
-                                    /*mem_order=*/cir::MemOrderAttr(),
-                                    /*invariant=*/mlir::UnitAttr());
+    auto load =
+        cir::LoadOp::create(builder, call.getLoc(), origRetTy, sretSlot);
     call.getResult().replaceAllUsesWith(load);
   }
   call->erase();
