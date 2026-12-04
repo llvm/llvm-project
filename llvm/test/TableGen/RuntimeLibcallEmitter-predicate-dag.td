@@ -11,6 +11,7 @@ def FUNC3 : RuntimeLibcall;
 def FUNC4 : RuntimeLibcall;
 def FUNC5 : RuntimeLibcall;
 def FUNC6 : RuntimeLibcall;
+def FUNC7 : RuntimeLibcall;
 
 def impl0 : RuntimeLibcallImpl<FUNC0>;
 def impl1 : RuntimeLibcallImpl<FUNC1>;
@@ -19,6 +20,7 @@ def impl3 : RuntimeLibcallImpl<FUNC3>;
 def impl4 : RuntimeLibcallImpl<FUNC4>;
 def impl5 : RuntimeLibcallImpl<FUNC5>;
 def impl6 : RuntimeLibcallImpl<FUNC6>;
+def impl7 : RuntimeLibcallImpl<FUNC7>;
 
 def IsAArch64        : LibcallPredicate<[{TT.isAArch64()}]>;
 def IsOSDarwin       : LibcallPredicate<[{TT.isOSDarwin()}]>;
@@ -54,6 +56,10 @@ def isNotX86_32 : RuntimeLibcallAvailability<(not IsX86_32)>;
 def isDarwinARMOrThumb
     : RuntimeLibcallAvailability<(all_of IsOSDarwin, IsARMOrThumb)>;
 
+// none_of over several leaves.
+def isNotDarwinOrX86_32
+    : RuntimeLibcallAvailability<(none_of IsOSDarwin, IsX86_32)>;
+
 def IsTargetArch : LibcallPredicate<[{isTargetArch()}]>;
 def isTargetArch : RuntimeLibcallAvailability<(all_of IsTargetArch)>;
 
@@ -64,7 +70,8 @@ def Libc : LibcallLibrary<"libc",
        LibcallImpls<(add impl3), isAArch64DarwinOrGNU>,
        LibcallImpls<(add impl4), isAArch64OrNotDarwinGNU>,
        LibcallImpls<(add impl5), isNotX86_32>,
-       LibcallImpls<(add impl6), isDarwinARMOrThumb>)
+       LibcallImpls<(add impl6), isDarwinARMOrThumb>,
+       LibcallImpls<(add impl7), isNotDarwinOrX86_32>)
 >;
 
 def TheSystemLibrary : SystemRuntimeLibrary<isTargetArch, ["libc"]>;
@@ -84,5 +91,7 @@ def TheSystemLibrary : SystemRuntimeLibrary<isTargetArch, ["libc"]>;
 // CHECK: RTLIB::impl_impl1
 // CHECK: if (!(TT.isOSDarwin())) {
 // CHECK: RTLIB::impl_impl2
+// CHECK: if (!((TT.isOSDarwin()) || (TT.getArch() == Triple::x86))) {
+// CHECK: RTLIB::impl_impl7
 // CHECK: if (!(TT.getArch() == Triple::x86)) {
 // CHECK: RTLIB::impl_impl5

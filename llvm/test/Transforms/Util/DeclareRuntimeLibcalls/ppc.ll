@@ -215,6 +215,7 @@
 ; AIX32-NEXT: declare i32 @__ltdf2(double, double) [[NOMEM_ATTRS]]
 ; AIX32-NEXT: declare i32 @__ltkf2(fp128, fp128) [[NOMEM_ATTRS]]
 ; AIX32-NEXT: declare i32 @__ltsf2(float, float) [[NOMEM_ATTRS]]
+; AIX32-NEXT: declare void @__mcount(ptr)
 ; AIX32-NEXT: declare ptr @__memcpy_chk(ptr noalias writeonly, ptr noalias readonly captures(none), i32, i32) [[CHK_ARGMEM_ATTRS:#[0-9]+]]
 ; AIX32-NEXT: declare ptr @__memmove_chk(ptr writeonly, ptr readonly captures(none), i32, i32) [[CHK_ARGMEM_ATTRS]]
 ; AIX32-NEXT: declare ptr @__memset_chk(ptr writeonly, i32, i32, i32) [[CHK_ARGMEM_WRITE_ATTRS:#[0-9]+]]
@@ -711,6 +712,7 @@
 ; AIX64-NEXT: declare i64 @__ltdf2(double, double) [[NOMEM_ATTRS]]
 ; AIX64-NEXT: declare i64 @__ltkf2(fp128, fp128) [[NOMEM_ATTRS]]
 ; AIX64-NEXT: declare i64 @__ltsf2(float, float) [[NOMEM_ATTRS]]
+; AIX64-NEXT: declare void @__mcount(ptr)
 ; AIX64-NEXT: declare ptr @__memcpy_chk(ptr noalias writeonly, ptr noalias readonly captures(none), i64, i64) [[CHK_ARGMEM_ATTRS:#[0-9]+]]
 ; AIX64-NEXT: declare ptr @__memmove_chk(ptr writeonly, ptr readonly captures(none), i64, i64) [[CHK_ARGMEM_ATTRS]]
 ; AIX64-NEXT: declare ptr @__memset_chk(ptr writeonly, i32 signext, i64, i64) [[CHK_ARGMEM_WRITE_ATTRS:#[0-9]+]]
@@ -1292,6 +1294,7 @@
 ; LINUX-NEXT: declare i64 @__unorddf2(double, double) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare i64 @__unordkf2(fp128, fp128) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare i64 @__unordsf2(float, float) [[NOMEM_ATTRS]]
+; LINUX-NEXT: declare void @_mcount()
 ; LINUX-NEXT: declare double @acos(double) [[ERRNO_ATTRS]]
 ; LINUX-NEXT: declare float @acosf(float) [[ERRNO_ATTRS]]
 ; LINUX-NEXT: declare fp128 @acosf128(fp128) [[ERRNO_ATTRS]]
@@ -1425,6 +1428,7 @@
 ; LINUX-NEXT: declare i64 @lroundf128(fp128) [[ERRNO_ATTRS]]
 ; LINUX-NEXT: declare i64 @lroundl(ppc_fp128) [[ERRNO_ATTRS]]
 ; LINUX-NEXT: declare noalias noundef ptr @malloc(i64 noundef) [[MALLOC_ATTRS:#[0-9]+]]
+; LINUX-NEXT: declare void @mcount()
 ; LINUX-NEXT: declare ptr @memcpy(ptr noalias returned writeonly, ptr noalias readonly, i64) [[ARGMEM_ATTRS]]
 ; LINUX-NEXT: declare ptr @memmove(ptr returned writeonly, ptr readonly, i64) [[ARGMEM_ATTRS]]
 ; LINUX-NEXT: declare ptr @memset(ptr returned writeonly, i32 signext, i64) [[ARGMEM_WRITE_ATTRS]]

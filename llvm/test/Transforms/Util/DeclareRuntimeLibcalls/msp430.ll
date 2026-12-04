@@ -273,6 +273,7 @@
 ; CHECK-NEXT: declare i16 @__unorddf2(double, double) [[NOMEM_ATTRS]]
 ; CHECK-NEXT: declare i16 @__unordsf2(float, float) [[NOMEM_ATTRS]]
 ; CHECK-NEXT: declare i16 @__unordtf2(fp128, fp128) [[NOMEM_ATTRS]]
+; CHECK-NEXT: declare void @_mcount()
 ; CHECK-NEXT: declare double @acos(double) [[ERRNO_ATTRS:#[0-9]+]]
 ; CHECK-NEXT: declare float @acosf(float) [[ERRNO_ATTRS]]
 ; CHECK-NEXT: declare double @asin(double) [[ERRNO_ATTRS]]
@@ -344,6 +345,7 @@
 ; CHECK-NEXT: declare i32 @lround(double) [[ERRNO_ATTRS]]
 ; CHECK-NEXT: declare i32 @lroundf(float) [[ERRNO_ATTRS]]
 ; CHECK-NEXT: declare noalias noundef ptr @malloc(i16 noundef) [[MALLOC_ATTRS:#[0-9]+]]
+; CHECK-NEXT: declare void @mcount()
 ; CHECK-NEXT: declare ptr @memcpy(ptr noalias returned writeonly, ptr noalias readonly, i16) [[ARGMEM_ATTRS]]
 ; CHECK-NEXT: declare ptr @memmove(ptr returned writeonly, ptr readonly, i16) [[ARGMEM_ATTRS]]
 ; CHECK-NEXT: declare ptr @memset(ptr returned writeonly, i16, i16) [[ARGMEM_WRITE_ATTRS]]

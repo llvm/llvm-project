@@ -388,6 +388,7 @@
 ; LINUX-NEXT: declare i32 @__unorddf2(double, double) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare i32 @__unordsf2(float, float) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare i32 @__unordtf2(fp128, fp128) [[NOMEM_ATTRS]]
+; LINUX-NEXT: declare void @_mcount(ptr)
 ; LINUX-NEXT: declare double @acos(double) [[ERRNO_ATTRS]]
 ; LINUX-NEXT: declare float @acosf(float) [[ERRNO_ATTRS]]
 ; LINUX-NEXT: declare fp128 @acosl(fp128) [[ERRNO_ATTRS]]
@@ -491,6 +492,7 @@
 ; LINUX-NEXT: declare i64 @lroundf(float) [[ERRNO_ATTRS]]
 ; LINUX-NEXT: declare i64 @lroundl(fp128) [[ERRNO_ATTRS]]
 ; LINUX-NEXT: declare noalias noundef ptr @malloc(i64 noundef) [[MALLOC_ATTRS:#[0-9]+]]
+; LINUX-NEXT: declare void @mcount(ptr)
 ; LINUX-NEXT: declare ptr @memcpy(ptr noalias returned writeonly, ptr noalias readonly, i64) [[ARGMEM_ATTRS]]
 ; LINUX-NEXT: declare ptr @memmove(ptr returned writeonly, ptr readonly, i64) [[ARGMEM_ATTRS]]
 ; LINUX-NEXT: declare ptr @memset(ptr returned writeonly, i32, i64) [[ARGMEM_WRITE_ATTRS]]
@@ -1429,6 +1431,7 @@
 ; WINMSVC-NEXT: declare i32 @__unorddf2(double, double) [[NOMEM_ATTRS]]
 ; WINMSVC-NEXT: declare i32 @__unordsf2(float, float) [[NOMEM_ATTRS]]
 ; WINMSVC-NEXT: declare i32 @__unordtf2(fp128, fp128) [[NOMEM_ATTRS]]
+; WINMSVC-NEXT: declare void @_mcount(ptr)
 ; WINMSVC-NEXT: declare double @acos(double) [[ERRNO_ATTRS:#[0-9]+]]
 ; WINMSVC-NEXT: declare float @acosf(float) [[ERRNO_ATTRS]]
 ; WINMSVC-NEXT: declare double @asin(double) [[ERRNO_ATTRS]]
@@ -1488,6 +1491,7 @@
 ; WINMSVC-NEXT: declare i32 @lround(double) [[ERRNO_ATTRS]]
 ; WINMSVC-NEXT: declare i32 @lroundf(float) [[ERRNO_ATTRS]]
 ; WINMSVC-NEXT: declare noalias noundef ptr @malloc(i64 noundef) [[MALLOC_ATTRS:#[0-9]+]]
+; WINMSVC-NEXT: declare void @mcount(ptr)
 ; WINMSVC-NEXT: declare ptr @memcpy(ptr noalias returned writeonly, ptr noalias readonly, i64) [[ARGMEM_ATTRS]]
 ; WINMSVC-NEXT: declare ptr @memmove(ptr returned writeonly, ptr readonly, i64) [[ARGMEM_ATTRS]]
 ; WINMSVC-NEXT: declare ptr @memset(ptr returned writeonly, i32, i64) [[ARGMEM_WRITE_ATTRS]]
@@ -1889,6 +1893,7 @@
 ; MINGW-NEXT: declare i32 @__unorddf2(double, double) [[NOMEM_ATTRS]]
 ; MINGW-NEXT: declare i32 @__unordsf2(float, float) [[NOMEM_ATTRS]]
 ; MINGW-NEXT: declare i32 @__unordtf2(fp128, fp128) [[NOMEM_ATTRS]]
+; MINGW-NEXT: declare void @_mcount(ptr)
 ; MINGW-NEXT: declare double @acos(double) [[ERRNO_ATTRS:#[0-9]+]]
 ; MINGW-NEXT: declare float @acosf(float) [[ERRNO_ATTRS]]
 ; MINGW-NEXT: declare double @asin(double) [[ERRNO_ATTRS]]
@@ -1950,6 +1955,7 @@
 ; MINGW-NEXT: declare i32 @lround(double) [[ERRNO_ATTRS]]
 ; MINGW-NEXT: declare i32 @lroundf(float) [[ERRNO_ATTRS]]
 ; MINGW-NEXT: declare noalias noundef ptr @malloc(i64 noundef) [[MALLOC_ATTRS:#[0-9]+]]
+; MINGW-NEXT: declare void @mcount(ptr)
 ; MINGW-NEXT: declare ptr @memcpy(ptr noalias returned writeonly, ptr noalias readonly, i64) [[ARGMEM_ATTRS]]
 ; MINGW-NEXT: declare ptr @memmove(ptr returned writeonly, ptr readonly, i64) [[ARGMEM_ATTRS]]
 ; MINGW-NEXT: declare ptr @memset(ptr returned writeonly, i32, i64) [[ARGMEM_WRITE_ATTRS]]
@@ -2374,6 +2380,7 @@
 ; ANDROID-NEXT: declare i32 @__unorddf2(double, double) [[NOMEM_ATTRS]]
 ; ANDROID-NEXT: declare i32 @__unordsf2(float, float) [[NOMEM_ATTRS]]
 ; ANDROID-NEXT: declare i32 @__unordtf2(fp128, fp128) [[NOMEM_ATTRS]]
+; ANDROID-NEXT: declare void @_mcount(ptr)
 ; ANDROID-NEXT: declare double @acos(double) [[NOMEM_ATTRS]]
 ; ANDROID-NEXT: declare float @acosf(float) [[NOMEM_ATTRS]]
 ; ANDROID-NEXT: declare fp128 @acosl(fp128) [[NOMEM_ATTRS]]
@@ -2462,6 +2469,7 @@
 ; ANDROID-NEXT: declare i64 @lroundf(float) [[NOMEM_ATTRS]]
 ; ANDROID-NEXT: declare i64 @lroundl(fp128) [[NOMEM_ATTRS]]
 ; ANDROID-NEXT: declare noalias noundef ptr @malloc(i64 noundef) [[MALLOC_ATTRS:#[0-9]+]]
+; ANDROID-NEXT: declare void @mcount(ptr)
 ; ANDROID-NEXT: declare ptr @memcpy(ptr noalias returned writeonly, ptr noalias readonly, i64) [[ARGMEM_ATTRS]]
 ; ANDROID-NEXT: declare ptr @memmove(ptr returned writeonly, ptr readonly, i64) [[ARGMEM_ATTRS]]
 ; ANDROID-NEXT: declare ptr @memset(ptr returned writeonly, i32, i64) [[ARGMEM_WRITE_ATTRS]]

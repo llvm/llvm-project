@@ -367,6 +367,7 @@
 ; SJLJ-NEXT: declare arm_aapcscc i32 @__unorddf2(double, double) [[NOMEM_ATTRS]]
 ; SJLJ-NEXT: declare arm_aapcscc i32 @__unordsf2(float, float) [[NOMEM_ATTRS]]
 ; SJLJ-NEXT: declare arm_aapcscc i32 @__unordtf2(fp128, fp128) [[NOMEM_ATTRS]]
+; SJLJ-NEXT: declare arm_aapcscc void @_mcount()
 ; SJLJ-NEXT: declare arm_aapcscc double @acos(double) [[ERRNO_ATTRS]]
 ; SJLJ-NEXT: declare arm_aapcscc float @acosf(float) [[ERRNO_ATTRS]]
 ; SJLJ-NEXT: declare arm_aapcscc double @asin(double) [[ERRNO_ATTRS]]
@@ -438,6 +439,7 @@
 ; SJLJ-NEXT: declare arm_aapcscc i32 @lround(double) [[ERRNO_ATTRS]]
 ; SJLJ-NEXT: declare arm_aapcscc i32 @lroundf(float) [[ERRNO_ATTRS]]
 ; SJLJ-NEXT: declare arm_aapcscc noalias noundef ptr @malloc(i32 noundef) [[MALLOC_ATTRS:#[0-9]+]]
+; SJLJ-NEXT: declare arm_aapcscc void @mcount()
 ; SJLJ-NEXT: declare arm_aapcscc ptr @memcpy(ptr noalias returned writeonly, ptr noalias readonly, i32) [[ARGMEM_ATTRS]]
 ; SJLJ-NEXT: declare arm_aapcscc ptr @memmove(ptr returned writeonly, ptr readonly, i32) [[ARGMEM_ATTRS]]
 ; SJLJ-NEXT: declare arm_aapcscc ptr @memset(ptr returned writeonly, i32, i32) [[ARGMEM_WRITE_ATTRS]]
@@ -858,6 +860,7 @@
 ; DWARF-NEXT: declare arm_aapcscc i32 @__unorddf2(double, double) [[NOMEM_ATTRS]]
 ; DWARF-NEXT: declare arm_aapcscc i32 @__unordsf2(float, float) [[NOMEM_ATTRS]]
 ; DWARF-NEXT: declare arm_aapcscc i32 @__unordtf2(fp128, fp128) [[NOMEM_ATTRS]]
+; DWARF-NEXT: declare arm_aapcscc void @_mcount()
 ; DWARF-NEXT: declare arm_aapcscc double @acos(double) [[ERRNO_ATTRS]]
 ; DWARF-NEXT: declare arm_aapcscc float @acosf(float) [[ERRNO_ATTRS]]
 ; DWARF-NEXT: declare arm_aapcscc double @asin(double) [[ERRNO_ATTRS]]
@@ -929,6 +932,7 @@
 ; DWARF-NEXT: declare arm_aapcscc i32 @lround(double) [[ERRNO_ATTRS]]
 ; DWARF-NEXT: declare arm_aapcscc i32 @lroundf(float) [[ERRNO_ATTRS]]
 ; DWARF-NEXT: declare arm_aapcscc noalias noundef ptr @malloc(i32 noundef) [[MALLOC_ATTRS:#[0-9]+]]
+; DWARF-NEXT: declare arm_aapcscc void @mcount()
 ; DWARF-NEXT: declare arm_aapcscc ptr @memcpy(ptr noalias returned writeonly, ptr noalias readonly, i32) [[ARGMEM_ATTRS]]
 ; DWARF-NEXT: declare arm_aapcscc ptr @memmove(ptr returned writeonly, ptr readonly, i32) [[ARGMEM_ATTRS]]
 ; DWARF-NEXT: declare arm_aapcscc ptr @memset(ptr returned writeonly, i32, i32) [[ARGMEM_WRITE_ATTRS]]

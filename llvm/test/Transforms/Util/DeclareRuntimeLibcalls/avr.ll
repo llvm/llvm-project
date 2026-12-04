@@ -221,6 +221,7 @@
 ; CHECK-NEXT: declare i8 @__unorddf2(double, double) addrspace(1) [[NOMEM_ATTRS]]
 ; CHECK-NEXT: declare i8 @__unordsf2(float, float) addrspace(1) [[NOMEM_ATTRS]]
 ; CHECK-NEXT: declare i8 @__unordtf2(fp128, fp128) addrspace(1) [[NOMEM_ATTRS]]
+; CHECK-NEXT: declare void @_mcount() addrspace(1)
 ; CHECK-NEXT: declare double @acos(double) addrspace(1) [[ERRNO_ATTRS:#[0-9]+]]
 ; CHECK-NEXT: declare float @acosf(float) addrspace(1) [[ERRNO_ATTRS]]
 ; CHECK-NEXT: declare double @asin(double) addrspace(1) [[ERRNO_ATTRS]]
@@ -291,6 +292,7 @@
 ; CHECK-NEXT: declare i32 @lround(double) addrspace(1) [[ERRNO_ATTRS]]
 ; CHECK-NEXT: declare i32 @lroundf(float) addrspace(1) [[ERRNO_ATTRS]]
 ; CHECK-NEXT: declare noalias noundef ptr @malloc(i16 noundef) addrspace(1) [[MALLOC_ATTRS:#[0-9]+]]
+; CHECK-NEXT: declare void @mcount() addrspace(1)
 ; CHECK-NEXT: declare ptr @memcpy(ptr noalias returned writeonly, ptr noalias readonly, i16) addrspace(1) [[ARGMEM_ATTRS]]
 ; CHECK-NEXT: declare ptr @memmove(ptr returned writeonly, ptr readonly, i16) addrspace(1) [[ARGMEM_ATTRS]]
 ; CHECK-NEXT: declare ptr @memset(ptr returned writeonly, i16, i16) addrspace(1) [[ARGMEM_WRITE_ATTRS]]

@@ -267,6 +267,7 @@
 ; M68K-NEXT: declare i32 @__unorddf2(double, double) [[NOMEM_ATTRS]]
 ; M68K-NEXT: declare i32 @__unordsf2(float, float) [[NOMEM_ATTRS]]
 ; M68K-NEXT: declare i32 @__unordtf2(fp128, fp128) [[NOMEM_ATTRS]]
+; M68K-NEXT: declare void @_mcount()
 ; M68K-NEXT: declare double @acos(double) [[ERRNO_ATTRS:#[0-9]+]]
 ; M68K-NEXT: declare float @acosf(float) [[ERRNO_ATTRS]]
 ; M68K-NEXT: declare double @asin(double) [[ERRNO_ATTRS]]
@@ -338,6 +339,7 @@
 ; M68K-NEXT: declare i32 @lround(double) [[ERRNO_ATTRS]]
 ; M68K-NEXT: declare i32 @lroundf(float) [[ERRNO_ATTRS]]
 ; M68K-NEXT: declare noalias noundef ptr @malloc(i32 noundef) [[MALLOC_ATTRS:#[0-9]+]]
+; M68K-NEXT: declare void @mcount()
 ; M68K-NEXT: declare ptr @memcpy(ptr noalias returned writeonly, ptr noalias readonly, i32) [[ARGMEM_ATTRS]]
 ; M68K-NEXT: declare ptr @memmove(ptr returned writeonly, ptr readonly, i32) [[ARGMEM_ATTRS]]
 ; M68K-NEXT: declare ptr @memset(ptr returned writeonly, i32, i32) [[ARGMEM_WRITE_ATTRS]]
