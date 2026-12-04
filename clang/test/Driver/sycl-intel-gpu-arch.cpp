@@ -50,10 +50,18 @@
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-arch=xe-pvc -Xarch_igca_20ca -DFOO -Xarch_xe-pvc -DBAR \
 // RUN:   -c %s 2>&1 | FileCheck -check-prefixes=CHK-XARCH %s
-// CHK-XARCH: warning: argument unused during compilation: '-Xarch_xe-pvc -DBAR'
+// CHK-XARCH: warning: '-Xarch_xe-pvc' names an Intel GPU, which is compiled for its IGCA target 'igca_20ca'; use '-Xarch_igca_20ca' instead
+// CHK-XARCH-NOT: argument unused during compilation
 // CHK-XARCH-NOT: "-D" "BAR"
 // CHK-XARCH: "-cc1" "-triple" "spirv64-unknown-unknown"{{.*}} "-D" "FOO"
 // CHK-XARCH-NOT: "-D" "BAR"
+
+/// If the Intel GPU's IGCA target isn't compiled, there is nothing to suggest,
+/// so the argument is reported as unused.
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-arch=xe-mtl-u -Xarch_xe-pvc -DBAR -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-XARCH-OTHER %s
+// CHK-XARCH-OTHER: warning: argument unused during compilation: '-Xarch_xe-pvc -DBAR'
 
 /// Static libraries are searched for the IGCA target of an Intel GPU, once for
 /// Intel GPUs that share it.
