@@ -14935,30 +14935,35 @@ SDValue RISCVTargetLowering::lowerINSERT_SUBVECTOR(SDValue Op,
                : DAG.getNode(ISD::CONCAT_VECTORS, DL, VecVT, Other, SubVec);
   }
 
-  // Widen the illegal 32-bit subvector to a v2i32 build_vector instead of
-  // letting it scalarize into element inserts; selects PPAIREO.W or PACK.
+  // Widen the illegal 32-bit subvector and shuffle the two halves into place,
+  // letting the P shuffle lowering select PPAIREO.W (low half) or PACK (high
+  // half).
   if (Subtarget.hasStdExtP() && Subtarget.is64Bit() &&
       (SubVecVT == MVT::v4i8 || SubVecVT == MVT::v2i16)) {
     if (VecVT != MVT::v8i8 && VecVT != MVT::v4i16)
       return SDValue();
-    unsigned HalfElts = VecVT.getVectorNumElements() / 2;
+    unsigned NumElts = VecVT.getVectorNumElements();
+    unsigned HalfElts = NumElts / 2;
     if (Vec.isUndef() || (OrigIdx != 0 && OrigIdx != HalfElts))
       return SDValue();
 
-    SDValue Vec64 = DAG.getBitcast(MVT::i64, Vec);
-    SDValue Sub32 = DAG.getBitcast(MVT::i32, SubVec);
-    SDValue Lo, Hi;
+    SDValue WideSub =
+        DAG.getInsertSubvector(DL, DAG.getUNDEF(VecVT), SubVec, 0);
+    SmallVector<int, 8> Mask;
     if (OrigIdx == 0) {
-      Lo = Sub32;
-      Hi = DAG.getNode(
-          ISD::TRUNCATE, DL, MVT::i32,
-          DAG.getNode(ISD::SRL, DL, MVT::i64, Vec64,
-                      DAG.getShiftAmountConstant(32, MVT::i64, DL)));
+      // Subvector in the low half, Vec's high half preserved.
+      for (unsigned I = 0; I != HalfElts; ++I)
+        Mask.push_back(NumElts + I);
+      for (unsigned I = HalfElts; I != NumElts; ++I)
+        Mask.push_back(I);
     } else {
-      Lo = DAG.getNode(ISD::TRUNCATE, DL, MVT::i32, Vec64);
-      Hi = Sub32;
+      // Vec's low half preserved, subvector in the high half.
+      for (unsigned I = 0; I != HalfElts; ++I)
+        Mask.push_back(I);
+      for (unsigned I = 0; I != HalfElts; ++I)
+        Mask.push_back(NumElts + I);
     }
-    return DAG.getBitcast(VecVT, DAG.getBuildVector(MVT::v2i32, DL, {Lo, Hi}));
+    return DAG.getVectorShuffle(VecVT, DL, Vec, WideSub, Mask);
   }
 
   if (OrigIdx == 0 && Vec.isUndef())
