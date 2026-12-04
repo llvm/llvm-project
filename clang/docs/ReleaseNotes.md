@@ -439,6 +439,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   be detected by watching the directories or by comparing their modification
   times.
 
+- `vector_size` and `ext_vector_type` vectors now support arbitrary `_BitInt(N)`
+  element widths rather than restricting `N` to powers of 2. Non-power-of-2 and
+  sub-byte `_BitInt(N)` vectors are stored bit-packed without per-element byte
+  padding. Matrix types continue to require power-of-2 `_BitInt` element
+  widths.
+
 ### New Compiler Flags
 
 - Added `-fpch-base-dir-is-cwd` to serialize precompiled header input paths

@@ -4755,10 +4755,7 @@ QualType ASTContext::getScalableVectorType(QualType EltTy, unsigned NumElts,
 /// the specified element type and size. VectorType must be a built-in type.
 QualType ASTContext::getVectorType(QualType vecType, unsigned NumElts,
                                    VectorKind VecKind) const {
-  assert(vecType->isBuiltinType() ||
-         (vecType->isBitIntType() &&
-          // Only support _BitInt elements with byte-sized power of 2 NumBits.
-          llvm::isPowerOf2_32(vecType->castAs<BitIntType>()->getNumBits())));
+  assert(vecType->isBuiltinType() || vecType->isBitIntType());
 
   // Check if we've already instantiated a vector of this type.
   llvm::FoldingSetNodeID ID;
@@ -4826,9 +4823,7 @@ QualType ASTContext::getDependentVectorType(QualType VecType, Expr *SizeExpr,
 QualType ASTContext::getExtVectorType(QualType vecType,
                                       unsigned NumElts) const {
   assert(vecType->isBuiltinType() || vecType->isDependentType() ||
-         (vecType->isBitIntType() &&
-          // Only support _BitInt elements with byte-sized power of 2 NumBits.
-          llvm::isPowerOf2_32(vecType->castAs<BitIntType>()->getNumBits())));
+         vecType->isBitIntType());
 
   // Check if we've already instantiated a vector of this type.
   llvm::FoldingSetNodeID ID;

@@ -2418,15 +2418,6 @@ QualType Sema::BuildArrayType(QualType T, ArraySizeModifier ASM,
   return T;
 }
 
-static bool CheckBitIntElementType(Sema &S, SourceLocation AttrLoc,
-                                   const BitIntType *BIT,
-                                   bool ForMatrixType = false) {
-  if (!llvm::isPowerOf2_32(BIT->getNumBits()))
-    return S.Diag(AttrLoc, diag::err_attribute_invalid_bitint_vector_type)
-           << ForMatrixType;
-  return false;
-}
-
 static bool isPackedBitIntVectorTooLarge(QualType EltTy, uint64_t NumElts) {
   const auto *BIT = EltTy->getAs<BitIntType>();
   if (!BIT)
@@ -2459,10 +2450,6 @@ QualType Sema::BuildVectorType(QualType CurType, Expr *SizeExpr,
     Diag(AttrLoc, diag::err_attribute_invalid_vector_type) << CurType;
     return QualType();
   }
-
-  if (const auto *BIT = CurType->getAs<BitIntType>();
-      BIT && CheckBitIntElementType(*this, AttrLoc, BIT))
-    return QualType();
 
   if (SizeExpr->isTypeDependent() || SizeExpr->isValueDependent())
     return Context.getDependentVectorType(CurType, SizeExpr, AttrLoc,
@@ -2538,10 +2525,6 @@ QualType Sema::BuildExtVectorType(QualType T, Expr *SizeExpr,
     Diag(AttrLoc, diag::err_attribute_invalid_vector_type) << T;
     return QualType();
   }
-
-  if (const auto *BIT = T->getAs<BitIntType>();
-      BIT && CheckBitIntElementType(*this, AttrLoc, BIT))
-    return QualType();
 
   if (!SizeExpr->isTypeDependent() && !SizeExpr->isValueDependent()) {
     std::optional<llvm::APSInt> VecSize =

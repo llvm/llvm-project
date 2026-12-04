@@ -108,11 +108,9 @@ template void check<FloatGnu4, IntGnu4>(FloatGnu4, FloatGnu4);
 template void check<DoubleGnu4, LongLongGnu4>(DoubleGnu4, DoubleGnu4);
 template void check<LongDoubleGnu2, Int128Gnu2>(LongDoubleGnu2, LongDoubleGnu2);
 
-// expected-error@+1{{'_BitInt' vector element width must be a power of 2}}
 typedef _BitInt(7) __attribute__((ext_vector_type(4))) ExtVec7x4;
-// expected-error@+1{{'_BitInt' vector element width must be a power of 2}}
 typedef _BitInt(255) __attribute__((ext_vector_type(2))) ExtVec255x2;
-// expected-error@+1{{'_BitInt' vector element width must be a power of 2}}
+// expected-error@+1{{vector size not an integral multiple of component size}}
 typedef _BitInt(255) __attribute__((vector_size(64))) GnuVec255x2;
 } // namespace GH200665
 
