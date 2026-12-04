@@ -18,7 +18,9 @@
 #include <cstdlib>
 
 // Bits of NVCOMPILER_ACC_SYNCHRONOUS that make a kernel launch wait for the
-// kernel to complete. Bit 1 is for OpenACC and is not used here.
+// kernel to complete. Bit 1 is for OpenACC and is not used here. The variable
+// is described in the CUDA Fortran Programming Guide:
+// https://docs.nvidia.com/hpc-sdk/compilers/cuda-fortran-prog-guide/index.html#managed-and-unified-memory-options-and-interoperability
 enum SynchronousBits { AfterCUFKernel = 2, AfterKernelCall = 4 };
 static constexpr long allSynchronousBits{1 | AfterCUFKernel | AfterKernelCall};
 
