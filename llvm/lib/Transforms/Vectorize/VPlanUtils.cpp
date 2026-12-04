@@ -805,18 +805,18 @@ VPIRFlags vputils::getFlagsForInduction(const InductionDescriptor &ID,
   return VPIRFlags::WrapFlagsTy(false, false);
 }
 
+MemoryLocation vputils::getMemoryLocationFromMetadata(const VPIRMetadata &MD) {
+  MemoryLocation Loc;
+  Loc.AATags.NoAlias = MD.getMetadata(LLVMContext::MD_noalias);
+  Loc.AATags.Scope = MD.getMetadata(LLVMContext::MD_alias_scope);
+  return Loc;
+}
+
 std::optional<MemoryLocation>
 vputils::getMemoryLocation(const VPRecipeBase &R) {
-  auto *M = dyn_cast<VPIRMetadata>(&R);
-  if (!M)
-    return std::nullopt;
-  MemoryLocation Loc;
-  // Populate noalias metadata from VPIRMetadata.
-  if (MDNode *NoAliasMD = M->getMetadata(LLVMContext::MD_noalias))
-    Loc.AATags.NoAlias = NoAliasMD;
-  if (MDNode *AliasScopeMD = M->getMetadata(LLVMContext::MD_alias_scope))
-    Loc.AATags.Scope = AliasScopeMD;
-  return Loc;
+  if (auto *MD = dyn_cast<VPIRMetadata>(&R))
+    return getMemoryLocationFromMetadata(*MD);
+  return std::nullopt;
 }
 
 VPInstruction *vputils::findCanonicalIVIncrement(VPlan &Plan) {
