@@ -193,13 +193,10 @@ define i32 @weighted_selects(i32 %a, i32 %b) !prof !19 {
 define i32 @weighted_select_consts(i32 %a) nounwind {
 ; CHECK-LABEL: weighted_select_consts:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    cmpl $10, %edi
-; CHECK-NEXT:    ja .LBB12_1
-; CHECK-NEXT:  # %bb.2: # %select.false
-; CHECK-NEXT:    movl $5, %eax
-; CHECK-NEXT:    retq
-; CHECK-NEXT:  .LBB12_1:
-; CHECK-NEXT:    movl $7, %eax
+; CHECK-NEXT:    xorl %eax, %eax
+; CHECK-NEXT:    cmpl $11, %edi
+; CHECK-NEXT:    setae %al
+; CHECK-NEXT:    leal 5(%rax,%rax), %eax
 ; CHECK-NEXT:    retq
   %cmp = icmp ugt i32 %a, 10
   %sel = select i1 %cmp, i32 7, i32 5, !prof !16
@@ -213,13 +210,10 @@ declare i64 @slow(i64, ptr, i64) nounwind
 define ptr @weighted_select_null_global(i32 %a) nounwind {
 ; CHECK-LABEL: weighted_select_null_global:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    cmpl $10, %edi
-; CHECK-NEXT:    ja .LBB13_1
-; CHECK-NEXT:  # %bb.2: # %select.false
-; CHECK-NEXT:    movl $g, %eax
-; CHECK-NEXT:    retq
-; CHECK-NEXT:  .LBB13_1:
 ; CHECK-NEXT:    xorl %eax, %eax
+; CHECK-NEXT:    cmpl $11, %edi
+; CHECK-NEXT:    movl $g, %ecx
+; CHECK-NEXT:    cmovbq %rcx, %rax
 ; CHECK-NEXT:    retq
   %cmp = icmp ugt i32 %a, 10
   %sel = select i1 %cmp, ptr null, ptr @g, !prof !16
@@ -232,21 +226,16 @@ define i64 @weighted_logical_or_br(i64 %gas, ptr %m, i64 %n) nounwind {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    movq (%rsi), %rax
 ; CHECK-NEXT:    addq $32, %rax
-; CHECK-NEXT:    cmpq 8(%rsi), %rax
-; CHECK-NEXT:    seta %cl
 ; CHECK-NEXT:    cmpq %rax, %rdx
-; CHECK-NEXT:    ja .LBB14_1
-; CHECK-NEXT:  .LBB14_2: # %select.end
-; CHECK-NEXT:    testb %cl, %cl
-; CHECK-NEXT:    jne slow@PLT # TAILCALL
-; CHECK-NEXT:  # %bb.3: # %fast
+; CHECK-NEXT:    ja slow@PLT # TAILCALL
+; CHECK-NEXT:  # %bb.1:
+; CHECK-NEXT:    cmpq 8(%rsi), %rax
+; CHECK-NEXT:    ja slow@PLT # TAILCALL
+; CHECK-NEXT:  # %bb.2: # %fast
 ; CHECK-NEXT:    movq %rax, (%rsi)
 ; CHECK-NEXT:    addq $-3, %rdi
 ; CHECK-NEXT:    movq %rdi, %rax
 ; CHECK-NEXT:    retq
-; CHECK-NEXT:  .LBB14_1:
-; CHECK-NEXT:    movb $1, %cl
-; CHECK-NEXT:    jmp .LBB14_2
   %size = load i64, ptr %m, align 8
   %s = add i64 %size, 32
   %c1 = icmp ugt i64 %n, %s
@@ -276,24 +265,19 @@ define i64 @weighted_logical_or3_br(i64 %gas, ptr %m, i64 %n, i64 %k) nounwind {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    movq (%rsi), %rax
 ; CHECK-NEXT:    addq $32, %rax
-; CHECK-NEXT:    cmpq 8(%rsi), %rax
-; CHECK-NEXT:    seta %r8b
-; CHECK-NEXT:    cmpq %rax, %rdx
-; CHECK-NEXT:    ja .LBB15_1
-; CHECK-NEXT:  .LBB15_2: # %select.end
 ; CHECK-NEXT:    cmpq %rax, %rcx
 ; CHECK-NEXT:    ja slow@PLT # TAILCALL
-; CHECK-NEXT:  # %bb.3: # %select.end
-; CHECK-NEXT:    testb %r8b, %r8b
-; CHECK-NEXT:    jne slow@PLT # TAILCALL
-; CHECK-NEXT:  # %bb.4: # %fast
+; CHECK-NEXT:  # %bb.1:
+; CHECK-NEXT:    cmpq %rax, %rdx
+; CHECK-NEXT:    ja slow@PLT # TAILCALL
+; CHECK-NEXT:  # %bb.2:
+; CHECK-NEXT:    cmpq 8(%rsi), %rax
+; CHECK-NEXT:    ja slow@PLT # TAILCALL
+; CHECK-NEXT:  # %bb.3: # %fast
 ; CHECK-NEXT:    movq %rax, (%rsi)
 ; CHECK-NEXT:    addq $-3, %rdi
 ; CHECK-NEXT:    movq %rdi, %rax
 ; CHECK-NEXT:    retq
-; CHECK-NEXT:  .LBB15_1:
-; CHECK-NEXT:    movb $1, %r8b
-; CHECK-NEXT:    jmp .LBB15_2
   %size = load i64, ptr %m, align 8
   %s = add i64 %size, 32
   %c1 = icmp ugt i64 %n, %s
@@ -326,25 +310,15 @@ define i64 @weighted_logical_or3_nested_br(i64 %gas, ptr %m, i64 %n) nounwind {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    movq (%rsi), %rax
 ; CHECK-NEXT:    addq $32, %rax
-; CHECK-NEXT:    cmpq 8(%rsi), %rax
-; CHECK-NEXT:    seta %r9b
 ; CHECK-NEXT:    cmpq %rax, %rdx
-; CHECK-NEXT:    movb $1, %cl
-; CHECK-NEXT:    movb $1, %r8b
-; CHECK-NEXT:    ja .LBB16_2
-; CHECK-NEXT:  # %bb.1: # %select.false
-; CHECK-NEXT:    movl %r9d, %r8d
-; CHECK-NEXT:  .LBB16_2: # %select.end
+; CHECK-NEXT:    ja slow@PLT # TAILCALL
+; CHECK-NEXT:  # %bb.1:
+; CHECK-NEXT:    cmpq 8(%rsi), %rax
+; CHECK-NEXT:    ja slow@PLT # TAILCALL
+; CHECK-NEXT:  # %bb.2:
 ; CHECK-NEXT:    cmpq 16(%rsi), %rax
-; CHECK-NEXT:    seta %r9b
-; CHECK-NEXT:    testb %r8b, %r8b
-; CHECK-NEXT:    jne .LBB16_4
-; CHECK-NEXT:  # %bb.3: # %select.false2
-; CHECK-NEXT:    movl %r9d, %ecx
-; CHECK-NEXT:  .LBB16_4: # %select.end1
-; CHECK-NEXT:    testb %cl, %cl
-; CHECK-NEXT:    jne slow@PLT # TAILCALL
-; CHECK-NEXT:  # %bb.5: # %fast
+; CHECK-NEXT:    ja slow@PLT # TAILCALL
+; CHECK-NEXT:  # %bb.3: # %fast
 ; CHECK-NEXT:    movq %rax, (%rsi)
 ; CHECK-NEXT:    addq $-3, %rdi
 ; CHECK-NEXT:    movq %rdi, %rax
@@ -381,23 +355,21 @@ slow:
 define i64 @weighted_logical_or4_br(i64 %gas, ptr %m, i64 %n) nounwind {
 ; CHECK-LABEL: weighted_logical_or4_br:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movq (%rsi), %rax
-; CHECK-NEXT:    xorq %rdx, %rax
-; CHECK-NEXT:    orq 8(%rsi), %rax
-; CHECK-NEXT:    orq 16(%rsi), %rax
-; CHECK-NEXT:    jne .LBB17_1
-; CHECK-NEXT:  # %bb.2: # %select.false
-; CHECK-NEXT:    movzbl 24(%rsi), %eax
-; CHECK-NEXT:  .LBB17_3: # %select.end
-; CHECK-NEXT:    testb $1, %al
+; CHECK-NEXT:    cmpq %rdx, (%rsi)
+; CHECK-NEXT:    jne slow@PLT # TAILCALL
+; CHECK-NEXT:  # %bb.1:
+; CHECK-NEXT:    cmpq $0, 8(%rsi)
+; CHECK-NEXT:    jne slow@PLT # TAILCALL
+; CHECK-NEXT:  # %bb.2:
+; CHECK-NEXT:    cmpq $0, 16(%rsi)
+; CHECK-NEXT:    jne slow@PLT # TAILCALL
+; CHECK-NEXT:  # %bb.3:
+; CHECK-NEXT:    testb $1, 24(%rsi)
 ; CHECK-NEXT:    jne slow@PLT # TAILCALL
 ; CHECK-NEXT:  # %bb.4: # %fast
 ; CHECK-NEXT:    addq $-3, %rdi
 ; CHECK-NEXT:    movq %rdi, %rax
 ; CHECK-NEXT:    retq
-; CHECK-NEXT:  .LBB17_1:
-; CHECK-NEXT:    movb $1, %al
-; CHECK-NEXT:    jmp .LBB17_3
   %a = load i64, ptr %m, align 8
   %c1 = icmp ne i64 %a, %n
   %bp = getelementptr inbounds nuw i8, ptr %m, i64 8
@@ -431,13 +403,10 @@ slow:
 define double @weighted_select_fp_consts(i32 %a) nounwind {
 ; CHECK-LABEL: weighted_select_fp_consts:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    cmpl $10, %edi
-; CHECK-NEXT:    ja .LBB18_1
-; CHECK-NEXT:  # %bb.2: # %select.false
-; CHECK-NEXT:    movsd {{.*#+}} xmm0 = [2.5E+0,0.0E+0]
-; CHECK-NEXT:    retq
-; CHECK-NEXT:  .LBB18_1:
-; CHECK-NEXT:    movsd {{.*#+}} xmm0 = [1.5E+0,0.0E+0]
+; CHECK-NEXT:    xorl %eax, %eax
+; CHECK-NEXT:    cmpl $11, %edi
+; CHECK-NEXT:    setae %al
+; CHECK-NEXT:    movsd {{.*#+}} xmm0 = mem[0],zero
 ; CHECK-NEXT:    retq
   %cmp = icmp ugt i32 %a, 10
   %sel = select i1 %cmp, double 1.500000e+00, double 2.500000e+00, !prof !16
@@ -448,8 +417,11 @@ define double @weighted_select_fp_consts(i32 %a) nounwind {
 define i32 @weighted_logical_and_br_cond_shared(i32 %a, i32 %b) nounwind {
 ; CHECK-LABEL: weighted_logical_and_br_cond_shared:
 ; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    cmpl $11, %edi
+; CHECK-NEXT:    setae %al
 ; CHECK-NEXT:    cmpl $21, %esi
 ; CHECK-NEXT:    setae %cl
+; CHECK-NEXT:    andb %al, %cl
 ; CHECK-NEXT:    cmpl $10, %edi
 ; CHECK-NEXT:    movl %edi, %eax
 ; CHECK-NEXT:    jbe .LBB19_1
@@ -459,7 +431,6 @@ define i32 @weighted_logical_and_br_cond_shared(i32 %a, i32 %b) nounwind {
 ; CHECK-NEXT:  # %bb.3: # %common.ret
 ; CHECK-NEXT:    retq
 ; CHECK-NEXT:  .LBB19_1: # %select.false
-; CHECK-NEXT:    xorl %ecx, %ecx
 ; CHECK-NEXT:    movl %esi, %eax
 ; CHECK-NEXT:    jmp .LBB19_2
 entry:

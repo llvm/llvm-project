@@ -7548,6 +7548,16 @@ bool CodeGenPrepare::optimizeSelectInst(SelectInst *SI) {
   if (!Opts.disable_select_optimize)
     return false;
 
+  const TargetLowering::SelectSupportKind SelectKind =
+      SI->getType()->isVectorTy() ? TargetLowering::ScalarCondVectorVal
+                                  : TargetLowering::ScalarValSelect;
+  const bool SelectSupported = TLI->isSelectSupported(SelectKind);
+
+  // Like SelectOptimize, do not start a group with a select that the target
+  // does not treat like a select, such as a logical and/or or two constants.
+  if (SelectSupported && !TTI->shouldTreatInstructionLikeSelect(SI))
+    return false;
+
   // Find all consecutive select instructions that share the same condition.
   SmallVector<SelectInst *, 2> ASI;
   ASI.push_back(SI);
@@ -7577,13 +7587,7 @@ bool CodeGenPrepare::optimizeSelectInst(SelectInst *SI) {
   if (VectorCond || SI->getMetadata(LLVMContext::MD_unpredictable))
     return false;
 
-  TargetLowering::SelectSupportKind SelectKind;
-  if (SI->getType()->isVectorTy())
-    SelectKind = TargetLowering::ScalarCondVectorVal;
-  else
-    SelectKind = TargetLowering::ScalarValSelect;
-
-  if (TLI->isSelectSupported(SelectKind) &&
+  if (SelectSupported &&
       (!isFormingBranchFromSelectProfitable(TTI, TLI, SI) ||
        llvm::shouldOptimizeForSize(SI->getParent(), PSI, BFI)))
     return false;
