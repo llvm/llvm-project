@@ -1222,7 +1222,16 @@ std::vector<ValidReloc> DwarfLinkerForBinary::AddressManager::getRelocations(
 
   while (CurReloc != Relocs.end() && CurReloc->Offset >= StartPos &&
          (uint64_t)CurReloc->Offset < EndPos) {
-    Res.push_back(*CurReloc);
+    // A relocation running past the range does not describe its content.
+    // Rejecting it for every lookup keeps the content from counting as
+    // relocated, and applyValidRelocs() from writing past its DIE.
+    if (CurReloc->Size > EndPos - CurReloc->Offset)
+      Linker.reportWarning("ignoring relocation at offset 0x" +
+                               Twine::utohexstr(CurReloc->Offset) +
+                               ", which runs past the data it relocates",
+                           SrcFileName);
+    else
+      Res.push_back(*CurReloc);
     CurReloc++;
   }
 

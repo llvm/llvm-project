@@ -356,6 +356,29 @@ def DotAccumulateType : I32EnumAttr<"DotAccumulateType",
 }
 def DotAccumulateTypeAttr : EnumAttr<NVVM_Dialect, DotAccumulateType, "dot_accumulate_type">;
 
+// Comparison operators for the packed integer compare and set operation.
+def CompareOpKindUeq : I32EnumAttrCase<"UEQ", 0, "ueq">;
+def CompareOpKindUne : I32EnumAttrCase<"UNE", 1, "une">;
+def CompareOpKindUgt : I32EnumAttrCase<"UGT", 2, "ugt">;
+def CompareOpKindUge : I32EnumAttrCase<"UGE", 3, "uge">;
+def CompareOpKindUlt : I32EnumAttrCase<"ULT", 4, "ult">;
+def CompareOpKindUle : I32EnumAttrCase<"ULE", 5, "ule">;
+def CompareOpKindSeq : I32EnumAttrCase<"SEQ", 6, "seq">;
+def CompareOpKindSne : I32EnumAttrCase<"SNE", 7, "sne">;
+def CompareOpKindSgt : I32EnumAttrCase<"SGT", 8, "sgt">;
+def CompareOpKindSge : I32EnumAttrCase<"SGE", 9, "sge">;
+def CompareOpKindSlt : I32EnumAttrCase<"SLT", 10, "slt">;
+def CompareOpKindSle : I32EnumAttrCase<"SLE", 11, "sle">;
+
+def CompareOpKind : I32EnumAttr<"CompareOpKind", "NVVM compare op kind",
+  [CompareOpKindUeq, CompareOpKindUne, CompareOpKindUgt, CompareOpKindUge,
+   CompareOpKindUlt, CompareOpKindUle, CompareOpKindSeq, CompareOpKindSne,
+   CompareOpKindSgt, CompareOpKindSge, CompareOpKindSlt, CompareOpKindSle]> {
+  let genSpecializedAttr = 0;
+  let cppNamespace = "::mlir::NVVM";
+}
+def CompareOpKindAttr : EnumAttr<NVVM_Dialect, CompareOpKind, "compare_op_kind">;
+
 //===----------------------------------------------------------------------===//
 // MMA, WMMA and ldmatrix/stmatrix enums
 //===----------------------------------------------------------------------===//
@@ -940,5 +963,30 @@ def TensormapFillMode : I32Enum<"TensormapFillMode", "NVVM Tensormap Fill Mode",
 }
 def TensormapFillModeAttr : EnumAttr<NVVM_Dialect,
   TensormapFillMode, "tensormap_fill_mode">;
+
+def TensormapAllocClassSmall : I32EnumAttrCase<"SMALL", 0, "small">;
+def TensormapAllocClassLarge : I32EnumAttrCase<"LARGE", 1, "large">;
+def TensormapAllocClassSame  : I32EnumAttrCase<"SAME", 2, "same">;
+
+def TensormapAllocClass : I32EnumAttr<"TensormapAllocClass",
+  "NVVM Tensormap Allocation Class",
+  [TensormapAllocClassSmall, TensormapAllocClassLarge,
+   TensormapAllocClassSame]> {
+  let genSpecializedAttr = 0;
+  let cppNamespace = "::mlir::NVVM";
+}
+def TensormapAllocClassAttr : EnumAttr<NVVM_Dialect, TensormapAllocClass,
+  "tensormap_alloc_class"> {
+  let summary = "Describes the allocation class of a tensor-map object";
+  let description = [{
+    A `nvvm.tensormap_alloc_class` attribute specifies the tensor allocation
+    size class of a tensor-map object. It can be one of the following values:
+    - `small`: The tensor allocation size is small.
+    - `large`: The tensor allocation size is large.
+    - `same`: The tensor allocation size is left unchanged.
+
+    [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#data-movement-and-conversion-instructions-tensormap-replace)
+  }];
+}
 
 #endif // NVVMIR_ENUMS

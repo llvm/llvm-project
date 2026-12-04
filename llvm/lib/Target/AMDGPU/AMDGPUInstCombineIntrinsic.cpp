@@ -1902,10 +1902,17 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     Value *Old = II.getArgOperand(0);
 
     auto *BC = cast<ConstantInt>(II.getArgOperand(5));
-    auto *RM = cast<ConstantInt>(II.getArgOperand(3));
-    auto *BM = cast<ConstantInt>(II.getArgOperand(4));
-    if (BC->isNullValue() || RM->getZExtValue() != 0xF ||
-        BM->getZExtValue() != 0xF || isa<PoisonValue>(Old))
+    // Each row has 16 lanes, so wave32 has only 2 rows.
+    unsigned NumRows = ST->getWavefrontSize() / 16;
+    APInt RM =
+        cast<ConstantInt>(II.getArgOperand(3))->getValue().trunc(NumRows);
+    APInt BM = cast<ConstantInt>(II.getArgOperand(4))->getValue().trunc(4);
+    // No lanes are updated if all rows or all banks are disabled.
+    if (RM.isZero() || BM.isZero())
+      return IC.replaceInstUsesWith(II, Old);
+
+    if (BC->isNullValue() || !RM.isAllOnes() || !BM.isAllOnes() ||
+        isa<PoisonValue>(Old))
       break;
 
     // If bound_ctrl = 1, row mask = bank mask = 0xf we can omit old value.
@@ -2122,6 +2129,21 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     if (Instruction *I = foldAddIntoDotAccumulator(II, 4, 5, IC))
       return I;
 
+    break;
+  }
+  case Intrinsic::amdgcn_wmma_i32_16x16x16_iu8:
+  case Intrinsic::amdgcn_wmma_i32_16x16x16_iu4:
+  case Intrinsic::amdgcn_wmma_i32_16x16x32_iu4:
+  case Intrinsic::amdgcn_wmma_i32_16x16x64_iu8:
+  case Intrinsic::amdgcn_swmmac_i32_16x16x32_iu8:
+  case Intrinsic::amdgcn_swmmac_i32_16x16x32_iu4:
+  case Intrinsic::amdgcn_swmmac_i32_16x16x64_iu4:
+  case Intrinsic::amdgcn_swmmac_i32_16x16x128_iu8: {
+    // A * 0 + C == C for integer matrices. Matrix multiplication is not
+    // commutative, so check both A and B.
+    if (match(II.getArgOperand(1), m_Zero()) ||
+        match(II.getArgOperand(3), m_Zero()))
+      return IC.replaceInstUsesWith(II, II.getArgOperand(4));
     break;
   }
   case Intrinsic::amdgcn_fmul_legacy: {

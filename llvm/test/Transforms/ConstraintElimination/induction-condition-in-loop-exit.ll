@@ -245,13 +245,13 @@ exit:
   ret i1 %u
 }
 
-define i1 @multi_exiting_loop_eq_same_unique_exit_successors_swapped(ptr %s) {
+define i1 @multi_exiting_loop_eq_same_unique_exit_successors_swapped(ptr %s, i32 %start) {
 ; CHECK-LABEL: define i1 @multi_exiting_loop_eq_same_unique_exit_successors_swapped(
-; CHECK-SAME: ptr [[S:%.*]]) {
+; CHECK-SAME: ptr [[S:%.*]], i32 [[START:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]
 ; CHECK:       [[LOOP_HEADER]]:
-; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
 ; CHECK-NEXT:    [[EXITCOND_NOT:%.*]] = icmp eq i32 [[IV]], 1234
 ; CHECK-NEXT:    br i1 [[EXITCOND_NOT]], label %[[LOOP_LATCH]], label %[[EXIT:.*]]
 ; CHECK:       [[LOOP_LATCH]]:
@@ -268,7 +268,7 @@ entry:
   br label %loop.header
 
 loop.header:
-  %iv = phi i32 [ 0, %entry ], [ %iv.next, %loop.latch ]
+  %iv = phi i32 [ %start, %entry ], [ %iv.next, %loop.latch ]
   %exitcond.not = icmp eq i32 %iv, 1234
   br i1 %exitcond.not, label %loop.latch, label %exit
 
@@ -438,13 +438,13 @@ exit:
   ret i1 %t
 }
 
-define i1 @multi_exiting_loop_ne_same_unique_exit_successors_swapped(ptr %s) {
+define i1 @multi_exiting_loop_ne_same_unique_exit_successors_swapped(ptr %s, i32 %start) {
 ; CHECK-LABEL: define i1 @multi_exiting_loop_ne_same_unique_exit_successors_swapped(
-; CHECK-SAME: ptr [[S:%.*]]) {
+; CHECK-SAME: ptr [[S:%.*]], i32 [[START:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]
 ; CHECK:       [[LOOP_HEADER]]:
-; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
 ; CHECK-NEXT:    [[EXITCOND_NOT:%.*]] = icmp ne i32 [[IV]], 1234
 ; CHECK-NEXT:    br i1 [[EXITCOND_NOT]], label %[[EXIT:.*]], label %[[LOOP_LATCH]]
 ; CHECK:       [[LOOP_LATCH]]:
@@ -461,7 +461,7 @@ entry:
   br label %loop.header
 
 loop.header:
-  %iv = phi i32 [ 0, %entry ], [ %iv.next, %loop.latch ]
+  %iv = phi i32 [ %start, %entry ], [ %iv.next, %loop.latch ]
   %exitcond.not = icmp ne i32 %iv, 1234
   br i1 %exitcond.not, label %exit, label %loop.latch
 

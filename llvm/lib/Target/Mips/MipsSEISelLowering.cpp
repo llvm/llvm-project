@@ -155,10 +155,11 @@ MipsSETargetLowering::MipsSETargetLowering(const MipsTargetMachine &TM,
     // We're using soft promotion for f16, but msa has some instructions for
     // conversion to/from f16. Mark those conversions as custom so we can take
     // advantage of these instructions.
-    for (MVT VT : {MVT::f32, MVT::f64}) {
-      setOperationAction(ISD::FP16_TO_FP, VT, Custom);
-      setOperationAction(ISD::FP_TO_FP16, VT, Custom);
-    }
+    setOperationAction(ISD::FP16_TO_FP, MVT::f32, Custom);
+    setOperationAction(ISD::FP16_TO_FP, MVT::f64, Custom);
+    // Only f32 -> f16 can use fexdo.h directly. Converting f64 -> f16 through
+    // f32 would round twice, so leave it to the __truncdfhf2 libcall.
+    setOperationAction(ISD::FP_TO_FP16, MVT::f32, Custom);
 
     setTargetDAGCombine(
         {ISD::AND, ISD::OR, ISD::SRA, ISD::VSELECT, ISD::XOR, ISD::FP_TO_UINT});
@@ -212,6 +213,14 @@ MipsSETargetLowering::MipsSETargetLowering(const MipsTargetMachine &TM,
         setOperationAction(Op, MVT::f32, Expand);
         setOperationAction(Op, MVT::f64, Expand);
       }
+    }
+
+    setOperationAction(ISD::STRICT_SINT_TO_FP, MVT::i32, Legal);
+    if (!Subtarget.isSingleFloat()) {
+      setOperationAction(ISD::STRICT_FP_ROUND, MVT::f32, Legal);
+      setOperationAction(ISD::STRICT_FP_EXTEND, MVT::f64, Legal);
+      if (Subtarget.isGP64bit() && Subtarget.isFP64bit())
+        setOperationAction(ISD::STRICT_SINT_TO_FP, MVT::i64, Legal);
     }
   }
 
@@ -551,27 +560,17 @@ SDValue MipsSETargetLowering::lowerFP16_TO_FP(SDValue Op,
   return Res;
 }
 
-// Lower FP_TO_FP16 (the soft-promote-half representation of an f32/f64 -> f16
-// conversion)
+// Lower FP_TO_FP16 (the soft-promote-half representation of an f32 -> f16
+// conversion).
 SDValue MipsSETargetLowering::lowerFP_TO_FP16(SDValue Op,
                                               SelectionDAG &DAG) const {
   SDLoc DL(Op);
   EVT ResTy = Op.getValueType();
   SDValue In = Op.getOperand(0);
-  assert((In.getValueType() == MVT::f32 || In.getValueType() == MVT::f64) &&
-         "Unexpected FP_TO_FP16");
+  assert(In.getValueType() == MVT::f32 && "Unexpected FP_TO_FP16");
 
-  SDValue F32Vec;
-  if (In.getValueType() == MVT::f64) {
-    // Splat f64 to v2f64, then convert to v4f32.
-    SDValue F64Vec = DAG.getSplatBuildVector(MVT::v2f64, DL, In);
-    F32Vec = DAG.getNode(ISD::INTRINSIC_WO_CHAIN, DL, MVT::v4f32,
-                         DAG.getConstant(Intrinsic::mips_fexdo_w, DL, MVT::i32),
-                         F64Vec, F64Vec);
-  } else {
-    // Splat f32 to v4f32.
-    F32Vec = DAG.getSplatBuildVector(MVT::v4f32, DL, In);
-  }
+  // Splat f32 to v4f32.
+  SDValue F32Vec = DAG.getSplatBuildVector(MVT::v4f32, DL, In);
 
   // Then convert from v4f32 to v8f16.
   SDValue HVec = DAG.getNode(
@@ -817,7 +816,6 @@ static SDValue performORCombine(SDNode *N, SelectionDAG &DAG,
     bool IsLittleEndian = !Subtarget.isLittle();
 
     SDValue IfSet, IfClr, Cond;
-    bool IsConstantMask = false;
     APInt Mask, InvMask;
 
     // If Op0Op0 is an appropriate mask, try to find it's inverse in either
@@ -834,8 +832,6 @@ static SDValue performORCombine(SDNode *N, SelectionDAG &DAG,
       else if (isVSplat(Op1Op1, InvMask, IsLittleEndian) &&
                Mask.getBitWidth() == InvMask.getBitWidth() && Mask == ~InvMask)
         IfClr = Op1Op0;
-
-      IsConstantMask = true;
     }
 
     // If IfClr is not yet set, and Op0Op1 is an appropriate mask, try the same
@@ -851,9 +847,12 @@ static SDValue performORCombine(SDNode *N, SelectionDAG &DAG,
       else if (isVSplat(Op1Op1, InvMask, IsLittleEndian) &&
                Mask.getBitWidth() == InvMask.getBitWidth() && Mask == ~InvMask)
         IfClr = Op1Op0;
-
-      IsConstantMask = true;
     }
+
+    // Only treat the mask as constant if its inverse was found above. A
+    // constant splat without a matching inverse may still match below as a
+    // non-constant mask, and Mask must not be used to fold that case.
+    bool IsConstantMask = IfClr.getNode() != nullptr;
 
     // If IfClr is not yet set, try looking for a non-constant match.
     // IfClr will be set if we find a valid match amongst the eight

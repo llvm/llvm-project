@@ -83,17 +83,19 @@ protected:
   void printCandidateDecision(const SchedCandidate &Current,
                               const SchedCandidate &Preferred);
 
-  void getRegisterPressures(bool AtTop, const RegPressureTracker &RPTracker,
-                            SUnit *SU, std::vector<unsigned> &Pressure,
-                            std::vector<unsigned> &MaxPressure,
-                            const GCNDownwardRPTrackerBase &DownwardTracker,
-                            const GCNUpwardRPTracker &UpwardTracker,
-                            ScheduleDAGMI *DAG, const SIRegisterInfo *SRI);
+  /// \returns the GCN trackers' pressure after scheduling \p SU.
+  GCNRegPressure getGCNTrackerPressure(bool AtTop, SUnit *SU,
+                                       const SIRegisterInfo *SRI) const;
 
   /// \returns the ArchVGPR and AGPR pressure of \p RP after distributing
   /// bank-agnostic AVGPR pressure across the two banks.
   std::pair<unsigned, unsigned>
   getBankedPressure(const GCNRegPressure &RP) const;
+
+  /// \returns the ArchVGPR pressure, VGPRs and AV registers, in a
+  /// RegPressureTracker pressure vector. The AV_32 set counts them together
+  /// with AGPRs, so this subtracts the AGPR_32 set from it.
+  static unsigned getArchVGPRPressure(ArrayRef<unsigned> Pressure);
 
   const AMDGPUOptions &CLOpts;
 
@@ -112,10 +114,6 @@ protected:
   /// Budget for the combined ArchVGPR + AGPR file, or zero on targets without
   /// one.
   unsigned UnifiedVGPRExcessLimit = 0;
-
-  /// Combined-file pressure of the candidate most recently passed to
-  /// getRegisterPressures(). Only maintained when the GCN trackers are in use.
-  unsigned CandUnifiedVGPRPressure = 0;
 
   unsigned TargetOccupancy;
 

@@ -57,6 +57,7 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.fcntl.posix_fadvise
     libc.src.fcntl.posix_fadvise64
     libc.src.fcntl.posix_fallocate
+    libc.src.fcntl.splice
 
     # grp.h entrypoints
     libc.src.grp.endgrent
@@ -668,6 +669,8 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.sys.uio.readv
     libc.src.sys.uio.process_vm_readv
     libc.src.sys.uio.process_vm_writev
+    libc.src.sys.uio.preadv
+    libc.src.sys.uio.pwritev
 
     # sys/time.h entrypoints
     libc.src.sys.time.setitimer
@@ -1260,6 +1263,7 @@ list(APPEND TARGET_LIBM_ENTRYPOINTS
   libc.src.math.hypotbf16
   libc.src.math.ilogbbf16
   libc.src.math.iscanonicalbf16
+  libc.src.math.isnanbf16
   libc.src.math.issignalingbf16
   libc.src.math.ldexpbf16
   libc.src.math.llogbbf16
