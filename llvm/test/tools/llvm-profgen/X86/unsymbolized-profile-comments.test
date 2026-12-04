@@ -2,18 +2,18 @@
 ; RUN: split-file %s %t
 ; RUN: touch %t/empty.raw.prof
 
-;; Trailing simpleperf build_id and binary path metadata footers (non-CS).
-; RUN: llvm-profgen --format=text --unsymbolized-profile=%t/simpleperf.raw.prof --binary=%S/Inputs/inline-noprobe.perfbin --output=%t/simpleperf.out
-; RUN: FileCheck %s --input-file=%t/simpleperf.out --check-prefix=CHECK-NONCS
+;; Trailing // comments at EOF (non-CS).
+; RUN: llvm-profgen --format=text --unsymbolized-profile=%t/trailing.raw.prof --binary=%S/Inputs/inline-noprobe.perfbin --output=%t/trailing.out
+; RUN: FileCheck %s --input-file=%t/trailing.out --check-prefix=CHECK-NONCS
 
 ;; Verify the --up alias works as well.
-; RUN: llvm-profgen --format=text --up=%t/simpleperf.raw.prof --binary=%S/Inputs/inline-noprobe.perfbin --output=%t/simpleperf-up.out
-; RUN: diff -u %t/simpleperf.out %t/simpleperf-up.out
+; RUN: llvm-profgen --format=text --up=%t/trailing.raw.prof --binary=%S/Inputs/inline-noprobe.perfbin --output=%t/trailing-up.out
+; RUN: diff -u %t/trailing.out %t/trailing-up.out
 
 ;; Leading, indented, bare, and interleaved // comments across sections and lists (non-CS).
 ; RUN: llvm-profgen --format=text --unsymbolized-profile=%t/interleaved.raw.prof --binary=%S/Inputs/inline-noprobe.perfbin --output=%t/interleaved.out
 ; RUN: FileCheck %s --input-file=%t/interleaved.out --check-prefix=CHECK-NONCS
-; RUN: diff -u %t/simpleperf.out %t/interleaved.out
+; RUN: diff -u %t/trailing.out %t/interleaved.out
 
 ;; Context-sensitive profile with leading, interleaved, and trailing // comments.
 ; RUN: llvm-profgen --format=text --unsymbolized-profile=%t/cs-baseline.raw.prof --binary=%S/Inputs/inline-noprobe2.perfbin --output=%t/cs-baseline.out --profile-summary-cold-count=0 --csspgo-preinliner=0 --gen-cs-nested-profile=0
@@ -38,7 +38,7 @@
 ; RUN: not llvm-profgen --format=text --unsymbolized-profile=%t/err-blank-line.raw.prof --binary=%S/Inputs/inline-noprobe.perfbin --output=%t/err.out 2>&1 | FileCheck %s --check-prefix=ERR-BLANK
 ; RUN: not llvm-profgen --format=text --unsymbolized-profile=%t/err-trailing-slash.raw.prof --binary=%S/Inputs/inline-noprobe.perfbin --output=%t/err.out 2>&1 | FileCheck %s --check-prefix=ERR-TRAILING-SLASH
 ; RUN: not llvm-profgen --format=text --unsymbolized-profile=%t/err-truncated-comment.raw.prof --binary=%S/Inputs/inline-noprobe.perfbin --output=%t/err.out 2>&1 | FileCheck %s --check-prefix=ERR-TRUNCATED
-; RUN: not llvm-profgen --format=text --unsymbolized-profile=%t/err-unsplit-multibin.raw.prof --binary=%S/Inputs/inline-noprobe.perfbin --output=%t/err.out 2>&1 | FileCheck %s --check-prefix=ERR-MULTIBIN
+; RUN: not llvm-profgen --format=text --unsymbolized-profile=%t/err-multiple-noncs-blocks.raw.prof --binary=%S/Inputs/inline-noprobe.perfbin --output=%t/err.out 2>&1 | FileCheck %s --check-prefix=ERR-MULTI-BLOCK
 ; RUN: not llvm-profgen --format=text --unsymbolized-profile=%t/err-cs-missing-header.raw.prof --binary=%S/Inputs/inline-noprobe2.perfbin --output=%t/err.out 2>&1 | FileCheck %s --check-prefix=ERR-CS-HEADER
 ; RUN: not llvm-profgen --format=text --unsymbolized-profile=%t/err-inline-comment.raw.prof --binary=%S/Inputs/inline-noprobe.perfbin --output=%t/err.out 2>&1 | FileCheck %s --check-prefix=ERR-INLINE
 ; RUN: not llvm-profgen --format=text --unsymbolized-profile=%t/err-mixed-noncs-cs.raw.prof --binary=%S/Inputs/inline-noprobe.perfbin --output=%t/err.out 2>&1 | FileCheck %s --check-prefix=ERR-MIXED
@@ -81,15 +81,15 @@
 ; ERR-TRAILING-SLASH:      llvm-profgen: error: Invalid raw profile at line 5: / stray
 ; ERR-TRAILING-SLASH-NEXT: note: Unexpected content after the single sample counter block in a non-CS profile; only '//' comments may follow
 ; ERR-TRUNCATED:           llvm-profgen: error: Invalid raw profile!
-; ERR-MULTIBIN:            llvm-profgen: error: Invalid raw profile at line 7: 1
-; ERR-MULTIBIN-NEXT:       note: Unexpected content after the single sample counter block in a non-CS profile; only '//' comments may follow
+; ERR-MULTI-BLOCK:         llvm-profgen: error: Invalid raw profile at line 7: 1
+; ERR-MULTI-BLOCK-NEXT:    note: Unexpected content after the single sample counter block in a non-CS profile; only '//' comments may follow
 ; ERR-CS-HEADER:           llvm-profgen: error: Invalid raw profile at line 7: 1
 ; ERR-CS-HEADER-NEXT:      note: Expected a '[context]' header in a CS unsymbolized profile
 ; ERR-INLINE:              llvm-profgen: error: Invalid raw profile at line 3: 650-691:21 // inline
 ; ERR-MIXED:               llvm-profgen: error: Invalid raw profile at line 6: [main]
 ; ERR-MIXED-NEXT:          note: Unexpected content after the single sample counter block in a non-CS profile; only '//' comments may follow
 
-;--- simpleperf.raw.prof
+;--- trailing.raw.prof
 3
 650-691:21
 669-677:20
@@ -98,7 +98,7 @@
 677->650:21
 691->669:43
 // build_id: 0x0c9a20bf9c009d0e4e8bbf9fad0300ae00000000
-// /data/local/tmp/etm_test_loop
+// /path/to/binary
 ;--- interleaved.raw.prof
 // leading comment
   // indented leading comment
@@ -185,18 +185,18 @@ bad-range
 2
 650-691:21
 // comment at EOF does not count as second entry
-;--- err-unsplit-multibin.raw.prof
-// Please split this file. Profgen only supports one binary per profile.
+;--- err-multiple-noncs-blocks.raw.prof
+// header comment
 1
 650-691:21
 0
-// build_id: 0x0c9a20bf9c009d0e4e8bbf9fad0300ae00000000
-// /data/local/tmp/bin1
+// footer comment 1
+// footer comment 2
 1
 710-720:10
 0
-// build_id: 0xdeadbeef
-// /data/local/tmp/bin2
+// trailing comment 1
+// trailing comment 2
 ;--- err-cs-missing-header.raw.prof
 [partition_pivot_first:4.2 @ swap]
   1
