@@ -43,7 +43,7 @@ extern constexpr Item items[] = {
 // LLVM: %[[VTBL_LOAD:.*]] = load ptr, ptr %[[THIS_LOAD]]
 // LLVM: %[[OFFSET_STRIDE:.*]] = getelementptr {{.*}}i8, ptr %[[VTBL_LOAD]], i64 -24
 // LLVM: %[[OFFSET_LOAD:.*]] = load i64, ptr %[[OFFSET_STRIDE]]
-// LLVM: %[[APPLY_OFFSET:.*]] = getelementptr {{.*}}i8, ptr %[[THIS_LOAD]], i64 %[[OFFSET_LOAD]]
+// LLVM: %[[APPLY_OFFSET:.*]] = getelementptr inbounds i8, ptr %[[THIS_LOAD]], i64 %[[OFFSET_LOAD]]
 // LLVM: call void @_ZN1CD1Ev(ptr {{.*}}%[[APPLY_OFFSET]])
 //
 // CIR-LABEL: cir.func {{.*}}@_ZTv0_n24_N1CD0Ev
@@ -63,5 +63,5 @@ extern constexpr Item items[] = {
 // LLVM: %[[VTBL_LOAD:.*]] = load ptr, ptr %[[THIS_LOAD]]
 // LLVM: %[[OFFSET_STRIDE:.*]] = getelementptr {{.*}}i8, ptr %[[VTBL_LOAD]], i64 -24
 // LLVM: %[[OFFSET_LOAD:.*]] = load i64, ptr %[[OFFSET_STRIDE]]
-// LLVM: %[[APPLY_OFFSET:.*]] = getelementptr {{.*}}i8, ptr %[[THIS_LOAD]], i64 %[[OFFSET_LOAD]]
+// LLVM: %[[APPLY_OFFSET:.*]] = getelementptr inbounds i8, ptr %[[THIS_LOAD]], i64 %[[OFFSET_LOAD]]
 // LLVM: call void @_ZN1CD0Ev(ptr {{.*}}%[[APPLY_OFFSET]])

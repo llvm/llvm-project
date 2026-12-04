@@ -99,7 +99,7 @@ double va_double(int count, ...) {
 // LLVM:   getelementptr inbounds nuw %struct.__va_list, ptr %[[ARGS]], i32 0, i32 2
 // LLVM:   %[[STACK_P:.*]] = getelementptr inbounds nuw %struct.__va_list, ptr %[[ARGS]], i32 0, i32 0
 // LLVM:   %[[STACK:.*]] = load ptr, ptr %[[STACK_P]], align 8
-// LLVM:   getelementptr {{.*}}i8, ptr %[[STACK]], i64 8
+// LLVM:   getelementptr inbounds i8, ptr %[[STACK]], i64 8
 // LLVM:   %[[ADDR:.*]] = phi ptr
 // LLVM:   %{{.*}} = load double, ptr %[[ADDR]], align 8
 
@@ -176,7 +176,7 @@ struct HFA va_hfa(int count, ...) {
 // LLVM:   %[[ELEM2:.*]] = load float, ptr %{{.*}}, align 16
 // LLVM:   store float %[[ELEM2]], ptr %{{.*}}, align 4
 // LLVM:   %[[STACK:.*]] = load ptr, ptr %{{.*}}, align 8
-// LLVM:   getelementptr {{.*}}i8, ptr %[[STACK]], i64 16
+// LLVM:   getelementptr inbounds i8, ptr %[[STACK]], i64 16
 // LLVMCIR: %[[ADDR:.*]] = phi ptr [ %[[STACK]], %{{.*}} ], [ %[[HFA_TMP]], %{{.*}} ]
 // OGCG:  %[[ADDR:.*]] = phi ptr [ %[[HFA_TMP]], %{{.*}} ], [ %[[STACK]], %{{.*}} ]
 // LLVM:   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %{{.*}}, ptr align 4 %[[ADDR]], i64 12, i1 false)
@@ -224,7 +224,7 @@ struct Align16 va_align16(int count, ...) {
 // LLVMCIR: %[[REG_ADDR:.*]] = getelementptr inbounds i8, ptr %{{.*}}, i64 %[[ALIGNED_EXT]]
 // OGCG:  %[[REG_ADDR:.*]] = getelementptr inbounds i8, ptr %{{.*}}, i32 %[[ALIGNED]]
 // LLVM:   %[[STACK_ALIGNED:.*]] = call ptr @llvm.ptrmask.p0.i64(ptr %{{.*}}, i64 -16)
-// LLVM:   getelementptr {{.*}}i8, ptr %[[STACK_ALIGNED]], i64 16
+// LLVM:   getelementptr inbounds i8, ptr %[[STACK_ALIGNED]], i64 16
 // LLVMCIR: %[[ADDR:.*]] = phi ptr [ %[[STACK_ALIGNED]], %{{.*}} ], [ %[[REG_ADDR]], %{{.*}} ]
 // OGCG:  %[[ADDR:.*]] = phi ptr [ %[[REG_ADDR]], %{{.*}} ], [ %[[STACK_ALIGNED]], %{{.*}} ]
 // LLVM:   call void @llvm.memcpy.p0.p0.i64(ptr align 16 %{{.*}}, ptr align 8 %[[ADDR]], i64 16, i1 false)
@@ -258,7 +258,7 @@ struct Big va_big(int count, ...) {
 // LLVM:   add i32 %[[GR_OFFS]], 8
 // LLVM:   %[[STACK_P:.*]] = getelementptr inbounds nuw %struct.__va_list, ptr %{{.*}}, i32 0, i32 0
 // LLVM:   %[[STACK:.*]] = load ptr, ptr %[[STACK_P]], align 8
-// LLVM:   getelementptr {{.*}}i8, ptr %[[STACK]], i64 8
+// LLVM:   getelementptr inbounds i8, ptr %[[STACK]], i64 8
 // LLVM:   %[[ADDR:.*]] = phi ptr
 // LLVM:   %[[VAL_P:.*]] = load ptr, ptr %[[ADDR]], align 8
 // LLVM:   call void @llvm.memcpy.p0.p0.i64(ptr align 8 %{{.*}}, ptr align 8 %[[VAL_P]], i64 40, i1 false)

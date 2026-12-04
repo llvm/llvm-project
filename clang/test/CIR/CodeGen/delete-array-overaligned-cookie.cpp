@@ -43,8 +43,8 @@ void test_delete_array(OverAligned *a) {
 // LLVM: %[[A:.*]] = alloca ptr, align 8
 // LLVM-CIR: %[[ARRAY_IDX:.*]] = alloca ptr, align 8
 // LLVM: %[[LOAD_A:.*]] = load ptr, ptr %[[A]], align 8
-// LLVM: %[[BEFORE_COOKIE:.*]] = getelementptr {{.*}}i8, ptr %[[LOAD_A]], i64 -64
-// LLVM: %[[AFTER_COUNT:.*]] = getelementptr {{.*}}i8, ptr %[[BEFORE_COOKIE]], i64 56
+// LLVM: %[[BEFORE_COOKIE:.*]] = getelementptr inbounds i8, ptr %[[LOAD_A]], i64 -64
+// LLVM: %[[AFTER_COUNT:.*]] = getelementptr inbounds i8, ptr %[[BEFORE_COOKIE]], i64 56
 // LLVM: %[[LOAD_VAL:.*]] = load i64, ptr %[[AFTER_COUNT]], align 8
 // LLVM-CIR: store ptr %{{.*}}, ptr %[[ARRAY_IDX]], align 8
 // LLVM: %[[ELT_OFFSET:.*]] = mul i64 64, %[[LOAD_VAL]]
@@ -84,8 +84,8 @@ void test_not_aligned_new_but_need_cookie(NotAlignedNewButNeedCookie *a) {
 // LLVM: %[[A:.*]] = alloca ptr, align 8
 // LLVM-CIR: %[[ARRAY_IDX:.*]] = alloca ptr, align 8
 // LLVM: %[[LOAD_A:.*]] = load ptr, ptr %[[A]], align 8
-// LLVM: %[[BEFORE_COOKIE:.*]] = getelementptr {{.*}}i8, ptr %[[LOAD_A]], i64 -16
-// LLVM: %[[AFTER_COUNT:.*]] = getelementptr {{.*}}i8, ptr %[[BEFORE_COOKIE]], i64 8
+// LLVM: %[[BEFORE_COOKIE:.*]] = getelementptr inbounds i8, ptr %[[LOAD_A]], i64 -16
+// LLVM: %[[AFTER_COUNT:.*]] = getelementptr inbounds i8, ptr %[[BEFORE_COOKIE]], i64 8
 // LLVM: %[[LOAD_VAL:.*]] = load i64, ptr %[[AFTER_COUNT]], align 8
 // LLVM-CIR: store ptr %{{.*}}, ptr %[[ARRAY_IDX]], align 8
 // LLVM: %[[ELT_OFFEST:.*]] = mul i64 16, %[[LOAD_VAL]]

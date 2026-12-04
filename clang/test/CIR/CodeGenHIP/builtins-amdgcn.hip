@@ -143,11 +143,11 @@ __device__ void test_grid_size(unsigned *out) {
 // CIR: cir.const #cir.int<16> : !u64i
 // LLVM-LABEL: @_Z19test_workgroup_sizePj
 // LLVM: [[P:%.*]] = call{{.*}} ptr addrspace(4) @llvm.amdgcn.implicitarg.ptr()
-// LLVM: [[GEP:%.*]] = getelementptr{{.*}} i8, ptr addrspace(4) [[P]], i64 12
+// LLVM: [[GEP:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[P]], i64 12
 // LLVM: [[SIZE:%.*]] = load i16, ptr addrspace(4) [[GEP]], align 2, {{.*}}!invariant.load
 // LLVM: zext i16 [[SIZE]] to i32
-// LLVM: getelementptr{{.*}} i8, ptr addrspace(4) %{{.*}}, i64 14
-// LLVM: getelementptr{{.*}} i8, ptr addrspace(4) %{{.*}}, i64 16
+// LLVM: getelementptr inbounds i8, ptr addrspace(4) %{{.*}}, i64 14
+// LLVM: getelementptr inbounds i8, ptr addrspace(4) %{{.*}}, i64 16
 // LLVM-NOT: @llvm.amdgcn.workgroup.id
 // LLVM: ret void
 __device__ void test_workgroup_size(unsigned *out) {

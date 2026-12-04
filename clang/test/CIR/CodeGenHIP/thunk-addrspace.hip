@@ -20,4 +20,4 @@ __device__ void C::g() {}
 
 // LLVM-LABEL: define spir_func void @_ZThn8_N1C1gEv(
 // LLVM:         %[[THIS:.*]] = load ptr addrspace(4), ptr addrspace(4)
-// LLVM:         getelementptr {{.*}}i8, ptr addrspace(4) %[[THIS]], i64 -8
+// LLVM:         getelementptr inbounds i8, ptr addrspace(4) %[[THIS]], i64 -8

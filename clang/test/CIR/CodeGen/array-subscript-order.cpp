@@ -34,7 +34,7 @@ int test1(void) {
 // LLVM-LABEL: define{{.*}} i32 @_Z5test1v()
 // LLVM:         %[[BASE:.*]] = call {{.*}} ptr @_Z6baseFnv()
 // LLVM-NEXT:    %[[IDX:.*]] = call {{.*}} i32 @_Z5idxFnv()
-// LLVM:         getelementptr {{.*}}i32, ptr %[[BASE]],
+// LLVM:         getelementptr inbounds i32, ptr %[[BASE]],
 
 int test2(void) {
   return idxFn()[baseFn()];
@@ -48,7 +48,7 @@ int test2(void) {
 // LLVM-LABEL: define{{.*}} i32 @_Z5test2v()
 // LLVM:         %[[IDX:.*]] = call {{.*}} i32 @_Z5idxFnv()
 // LLVM-NEXT:    %[[BASE:.*]] = call {{.*}} ptr @_Z6baseFnv()
-// LLVM:         getelementptr {{.*}}i32, ptr %[[BASE]],
+// LLVM:         getelementptr inbounds i32, ptr %[[BASE]],
 
 int test3(void) {
   return getArr()[idxFn()];
@@ -110,4 +110,4 @@ int test_vla(int n, int m, int arr[n][m]) {
 // LLVM-NEXT:    %[[ARR:.*]] = load ptr, ptr
 // LLVM-NEXT:    %[[IDX:.*]] = call {{.*}} i32 @_Z5idxFnv()
 // LLVM:         mul nsw i64
-// LLVM:         getelementptr {{.*}}ptr %[[ARR]],
+// LLVM:         getelementptr inbounds i32, ptr %[[ARR]], i64 %{{.*}}
