@@ -68,7 +68,7 @@ static bool isAddressNotCapturedByCalls(mlir::Value v) {
 // callee whose fir.internal_name is a procedure. An indirect call is not.
 static bool
 isCallToFortranUserProcedure(fir::CallOp call,
-                             mlir::SymbolTableCollection &symbolTable) {
+                             mlir::SymbolTableCollection *symbolTable) {
   if (fir::hasBindcAttr(call))
     return true;
   std::optional<mlir::SymbolRefAttr> callee = call.getCallee();
@@ -78,8 +78,12 @@ isCallToFortranUserProcedure(fir::CallOp call,
   if (fir::NameUniquer::deconstruct(calleeName.getValue()).first ==
       fir::NameUniquer::NameKind::PROCEDURE)
     return true;
-  auto funcOp = symbolTable.lookupNearestSymbolFrom<mlir::FunctionOpInterface>(
-      call, calleeName);
+  auto funcOp =
+      symbolTable
+          ? symbolTable->lookupNearestSymbolFrom<mlir::FunctionOpInterface>(
+                call, calleeName)
+          : mlir::SymbolTable::lookupNearestSymbolFrom<
+                mlir::FunctionOpInterface>(call, calleeName);
   if (!funcOp)
     return false;
   auto internalName = funcOp->getAttrOfType<mlir::StringAttr>(
@@ -91,7 +95,7 @@ isCallToFortranUserProcedure(fir::CallOp call,
 
 bool CallModel::isAddressNotCaptured(
     mlir::Operation *op, mlir::Value tracked, mlir::Value address,
-    mlir::SymbolTableCollection &symbolTable) const {
+    mlir::SymbolTableCollection *symbolTable) const {
   auto call = mlir::cast<fir::CallOp>(op);
   if (!llvm::is_contained(call.getArgOperands(), address))
     return false;
@@ -102,7 +106,7 @@ bool CallModel::isAddressNotCaptured(
 
 bool DispatchCallModel::isAddressNotCaptured(
     mlir::Operation *op, mlir::Value tracked, mlir::Value address,
-    mlir::SymbolTableCollection &) const {
+    mlir::SymbolTableCollection *) const {
   auto dispatch = mlir::cast<fir::DispatchOp>(op);
   // The object is the passed-object dummy. It is a real argument and is not
   // included in getArgOperands(). A fir.dispatch names a type-bound procedure.

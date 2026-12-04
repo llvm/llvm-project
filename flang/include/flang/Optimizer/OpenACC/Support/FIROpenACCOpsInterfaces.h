@@ -64,7 +64,7 @@ struct CallModel
                                                            fir::CallOp> {
   bool isAddressNotCaptured(mlir::Operation *op, mlir::Value tracked,
                             mlir::Value address,
-                            mlir::SymbolTableCollection &symbolTable) const;
+                            mlir::SymbolTableCollection *symbolTable) const;
 };
 
 struct DispatchCallModel
@@ -72,7 +72,7 @@ struct DispatchCallModel
                                                            fir::DispatchOp> {
   bool isAddressNotCaptured(mlir::Operation *op, mlir::Value tracked,
                             mlir::Value address,
-                            mlir::SymbolTableCollection &symbolTable) const;
+                            mlir::SymbolTableCollection *symbolTable) const;
 };
 
 /// fir.store writes its value operand through its memory operand.

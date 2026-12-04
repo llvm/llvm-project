@@ -68,7 +68,6 @@ struct FIROpenACCCallLikeOpInterfaceTest : public testing::Test {
 
   MLIRContext context;
   OwningOpRef<ModuleOp> module;
-  SymbolTableCollection symbolTable;
   unsigned nextFunc = 0;
 };
 
@@ -79,7 +78,7 @@ TEST_F(FIROpenACCCallLikeOpInterfaceTest, UserProcedureArgument) {
       callDirect(var, fir::NameUniquer::doProcedure({}, {}, "callee"));
   auto iface = dyn_cast<acc::CallLikeOpInterface>(call.getOperation());
   ASSERT_TRUE(iface);
-  EXPECT_TRUE(iface.isAddressNotCaptured(var, var, symbolTable));
+  EXPECT_TRUE(iface.isAddressNotCaptured(var, var, /*symbolTable=*/nullptr));
 }
 
 // The same call, asked about a value it does not receive.
@@ -93,7 +92,7 @@ TEST_F(FIROpenACCCallLikeOpInterfaceTest, ValueThatIsNotAnArgument) {
       llvm::ArrayRef<Type>{}, ValueRange{});
   auto iface = dyn_cast<acc::CallLikeOpInterface>(call.getOperation());
   ASSERT_TRUE(iface);
-  EXPECT_FALSE(iface.isAddressNotCaptured(var, var, symbolTable));
+  EXPECT_FALSE(iface.isAddressNotCaptured(var, var, /*symbolTable=*/nullptr));
 }
 
 // fir.call @_FortranAStopStatementText(%x): a runtime entry may keep it.
@@ -102,7 +101,7 @@ TEST_F(FIROpenACCCallLikeOpInterfaceTest, RuntimeCall) {
   fir::CallOp call = callDirect(var, "_FortranAStopStatementText");
   auto iface = dyn_cast<acc::CallLikeOpInterface>(call.getOperation());
   ASSERT_TRUE(iface);
-  EXPECT_FALSE(iface.isAddressNotCaptured(var, var, symbolTable));
+  EXPECT_FALSE(iface.isAddressNotCaptured(var, var, /*symbolTable=*/nullptr));
 }
 
 // proc_attrs<bind_c> is still a source procedure, whatever the symbol spells.
@@ -113,7 +112,7 @@ TEST_F(FIROpenACCCallLikeOpInterfaceTest, BindCCall) {
       &context, fir::FortranProcedureFlagsEnum::bind_c));
   auto iface = dyn_cast<acc::CallLikeOpInterface>(call.getOperation());
   ASSERT_TRUE(iface);
-  EXPECT_TRUE(iface.isAddressNotCaptured(var, var, symbolTable));
+  EXPECT_TRUE(iface.isAddressNotCaptured(var, var, /*symbolTable=*/nullptr));
 }
 
 // fir.call %fp(%x): the callee is a value, so the procedure is unknown.
@@ -134,7 +133,7 @@ TEST_F(FIROpenACCCallLikeOpInterfaceTest, IndirectCall) {
       llvm::ArrayRef<Type>{}, ValueRange{entry->getArgument(0), var});
   auto iface = dyn_cast<acc::CallLikeOpInterface>(call.getOperation());
   ASSERT_TRUE(iface);
-  EXPECT_FALSE(iface.isAddressNotCaptured(var, var, symbolTable));
+  EXPECT_FALSE(iface.isAddressNotCaptured(var, var, /*symbolTable=*/nullptr));
 }
 
 // The symbol is not a procedure name. The func's fir.internal_name is.
@@ -152,7 +151,9 @@ TEST_F(FIROpenACCCallLikeOpInterfaceTest, InternalProcedureName) {
       ValueRange{var});
   auto iface = dyn_cast<acc::CallLikeOpInterface>(call.getOperation());
   ASSERT_TRUE(iface);
-  EXPECT_TRUE(iface.isAddressNotCaptured(var, var, symbolTable));
+  EXPECT_TRUE(iface.isAddressNotCaptured(var, var, /*symbolTable=*/nullptr));
+  SymbolTableCollection symbolTable;
+  EXPECT_TRUE(iface.isAddressNotCaptured(var, var, &symbolTable));
 }
 
 // A TARGET or VOLATILE variable may be used after the call returns.
@@ -168,9 +169,10 @@ TEST_F(FIROpenACCCallLikeOpInterfaceTest, CapturingVariable) {
       callDirect(volatileVar, callee).getOperation());
   ASSERT_TRUE(targetCall);
   ASSERT_TRUE(volatileCall);
-  EXPECT_FALSE(targetCall.isAddressNotCaptured(target, target, symbolTable));
   EXPECT_FALSE(
-      volatileCall.isAddressNotCaptured(volatileVar, volatileVar, symbolTable));
+      targetCall.isAddressNotCaptured(target, target, /*symbolTable=*/nullptr));
+  EXPECT_FALSE(volatileCall.isAddressNotCaptured(
+      volatileVar, volatileVar, /*symbolTable=*/nullptr));
 }
 
 // fir.dispatch receives its object and its arguments. The method is a
@@ -198,9 +200,10 @@ TEST_F(FIROpenACCCallLikeOpInterfaceTest, Dispatch) {
       /*procedure_attrs=*/fir::FortranProcedureFlagsEnumAttr{});
   auto iface = dyn_cast<acc::CallLikeOpInterface>(dispatch.getOperation());
   ASSERT_TRUE(iface);
-  EXPECT_TRUE(iface.isAddressNotCaptured(var, var, symbolTable));
-  EXPECT_TRUE(iface.isAddressNotCaptured(obj, obj, symbolTable));
-  EXPECT_FALSE(iface.isAddressNotCaptured(unused, unused, symbolTable));
+  EXPECT_TRUE(iface.isAddressNotCaptured(var, var, /*symbolTable=*/nullptr));
+  EXPECT_TRUE(iface.isAddressNotCaptured(obj, obj, /*symbolTable=*/nullptr));
+  EXPECT_FALSE(
+      iface.isAddressNotCaptured(unused, unused, /*symbolTable=*/nullptr));
 }
 
 // func.call has no model of this fact.
