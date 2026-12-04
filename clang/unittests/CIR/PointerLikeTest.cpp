@@ -762,7 +762,6 @@ TEST_F(CIROpenACCPointerLikeTest, testPointerDerivedFromAllocation) {
   Type f32 = cir::SingleType::get(&context);
   Type i32Ptr = cir::PointerType::get(i32);
   Type f32Ptr = cir::PointerType::get(f32);
-  Type voidPtr = cir::PointerType::get(cir::VoidType::get(&context));
   Type arrayTy = cir::ArrayType::get(i32, 4);
   Type complexTy = cir::ComplexType::get(f32);
   IntegerAttr align = getAlignOne(&context);
@@ -782,13 +781,10 @@ TEST_F(CIROpenACCPointerLikeTest, testPointerDerivedFromAllocation) {
   Type basePtr = cir::PointerType::get(base);
   Type derivedPtr = cir::PointerType::get(derived);
 
-  // The pointer to a data member and to a member function are only available
-  // as values, so they are arguments of a function.
+  // The pointer to a data member is only available as a value, so it is an
+  // argument of a function.
   Type dataMemberTy = cir::DataMemberType::get(i32, derived);
-  auto methodFuncTy = cir::FuncType::get(SmallVector<Type, 1>{voidPtr},
-                                         cir::VoidType::get(&context));
-  Type methodTy = cir::MethodType::get(methodFuncTy, derived);
-  auto funcTy = cir::FuncType::get(SmallVector<Type, 2>{dataMemberTy, methodTy},
+  auto funcTy = cir::FuncType::get(SmallVector<Type, 1>{dataMemberTy},
                                    cir::VoidType::get(&context));
   cir::FuncOp func = cir::FuncOp::create(b, loc, "f", funcTy);
   mlir::Block *entry = func.addEntryBlock();
@@ -841,13 +837,6 @@ TEST_F(CIROpenACCPointerLikeTest, testPointerDerivedFromAllocation) {
   EXPECT_EQ(category(runtimeMember, i32),
             mlir::acc::VariableTypeCategory::composite);
   EXPECT_FALSE(allocate(runtimeMember));
-
-  auto method =
-      cir::GetMethodOp::create(b, loc, cir::PointerType::get(methodFuncTy),
-                               voidPtr, entry->getArgument(1), derivedVar);
-  EXPECT_EQ(category(method.getAdjustedThis(), derived),
-            mlir::acc::VariableTypeCategory::composite);
-  EXPECT_FALSE(allocate(method.getAdjustedThis()));
 
   // The operations are partial accesses of the entity they derive from.
   EXPECT_EQ(mlir::acc::getBaseEntity(element), arrayVar);

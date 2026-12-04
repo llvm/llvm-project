@@ -62,13 +62,6 @@ static AllocaInfo findAlloca(mlir::Value value) {
       value = partial.getBaseEntity();
       continue;
     }
-    // Only the adjusted `this` of a method lookup points into the object.
-    if (auto method = mlir::dyn_cast<cir::GetMethodOp>(def);
-        method && value == method.getAdjustedThis()) {
-      baseEntity = false;
-      value = method.getObject();
-      continue;
-    }
     break;
   }
   return {};
