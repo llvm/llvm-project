@@ -39,6 +39,7 @@ add_mlir_dialect_library(MLIRBufferizationTransforms
   MLIRFunctionInterfaces
   MLIRInferTypeOpInterface
   MLIRIR
+  MLIRMemRefAllocationOpInterfaceImpl
   MLIRMemRefDialect
   MLIRPass
   MLIRTensorDialect

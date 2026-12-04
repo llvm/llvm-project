@@ -242,17 +242,23 @@ void RISCVAsmBackend::relaxInstruction(MCInst &Inst,
   switch (Inst.getOpcode()) {
   default:
     llvm_unreachable("Opcode not expected!");
+  // These are expanded by hand rather than with `RISCVRVC::uncompress`: the
+  // decompression patterns only accept a bare symbol as the target, but the
+  // assembler also accepts `symbol + offset` here.
   case RISCV::C_BEQZ:
   case RISCV::C_BNEZ:
-  case RISCV::C_J:
-  case RISCV::C_JAL: {
-    [[maybe_unused]] bool Success = RISCVRVC::uncompress(Res, Inst, STI);
-    assert(Success && "Can't uncompress instruction");
-    assert(Res.getOpcode() ==
-               getRelaxedOpcode(Inst.getOpcode(), Inst.getOperands(), STI) &&
-           "Branch Relaxation Error");
+    Res.setOpcode(getRelaxedOpcode(Inst.getOpcode(), Inst.getOperands(), STI));
+    Res.addOperand(Inst.getOperand(0));
+    Res.addOperand(MCOperand::createReg(RISCV::X0));
+    Res.addOperand(Inst.getOperand(1));
     break;
-  }
+  case RISCV::C_J:
+  case RISCV::C_JAL:
+    Res.setOpcode(getRelaxedOpcode(Inst.getOpcode(), Inst.getOperands(), STI));
+    Res.addOperand(MCOperand::createReg(
+        Inst.getOpcode() == RISCV::C_J ? RISCV::X0 : RISCV::X1));
+    Res.addOperand(Inst.getOperand(0));
+    break;
   case RISCV::JAL: {
     // This has to be written manually because the QC.E.J -> JAL is
     // compression-only, so that it is not used when printing disassembly.
@@ -311,6 +317,51 @@ void RISCVAsmBackend::relaxInstruction(MCInst &Inst,
     break;
   }
   Inst = std::move(Res);
+}
+
+void RISCVAsmBackend::relaxInstruction(MCFragment &F) const {
+  MCInst Inst = F.getInst();
+  const MCSubtargetInfo &STI = *F.getSubtargetInfo();
+  relaxInstruction(Inst, STI);
+
+  // A long branch is an inverted branch over a JAL. Under linker relaxation,
+  // the inverted branch targets a symbol after the JAL so that the JAL can be
+  // relaxed.
+  switch (Inst.getOpcode()) {
+  case RISCV::PseudoLongBEQ:
+  case RISCV::PseudoLongBNE:
+  case RISCV::PseudoLongBEQI:
+  case RISCV::PseudoLongBNEI:
+  case RISCV::PseudoLongBLT:
+  case RISCV::PseudoLongBGE:
+  case RISCV::PseudoLongBLTU:
+  case RISCV::PseudoLongBGEU:
+  case RISCV::PseudoLongQC_BEQI:
+  case RISCV::PseudoLongQC_BNEI:
+  case RISCV::PseudoLongQC_BLTI:
+  case RISCV::PseudoLongQC_BGEI:
+  case RISCV::PseudoLongQC_BLTUI:
+  case RISCV::PseudoLongQC_BGEUI:
+  case RISCV::PseudoLongQC_E_BEQI:
+  case RISCV::PseudoLongQC_E_BNEI:
+  case RISCV::PseudoLongQC_E_BLTI:
+  case RISCV::PseudoLongQC_E_BGEI:
+  case RISCV::PseudoLongQC_E_BLTUI:
+  case RISCV::PseudoLongQC_E_BGEUI:
+  case RISCV::PseudoLongCV_BEQIMM:
+  case RISCV::PseudoLongCV_BNEIMM:
+    if (STI.hasFeature(RISCV::FeatureRelax)) {
+      // F must be linker-relaxable, or the skip would resolve to a constant.
+      assert(F.isLinkerRelaxable() && F.getNext());
+      MCSymbol *Skip = getContext().createTempSymbol();
+      Skip->setFragment(F.getNext());
+      Asm->registerSymbol(*Skip);
+      Inst.addOperand(
+          MCOperand::createExpr(MCSymbolRefExpr::create(Skip, getContext())));
+    }
+    break;
+  }
+  F.setInst(Inst);
 }
 
 // Check if an R_RISCV_ALIGN relocation is needed for an alignment directive.
@@ -726,7 +777,37 @@ const MCFixup *getPCRelHiFixup(const MCSpecifierExpr &Expr,
   return nullptr;
 }
 
-std::optional<bool> RISCVAsmBackend::evaluateFixup(const MCFragment &,
+// For a PC-relative fixup whose expression is `Sym - . + C`, where `.` is the
+// address of the instruction itself, return `Sym + C`. The target operand of a
+// branch or jump is the offset from the instruction, so this is a reference to
+// `Sym + C`, which a relocation can express even when the distance to `Sym` is
+// only known at link time.
+static std::optional<MCValue>
+getPCRelTargetOfDotDifference(const MCAssembler &Asm, const MCFragment &F,
+                              const MCFixup &Fixup) {
+  MCValue Raw;
+  if (!Fixup.isPCRel() ||
+      !Fixup.getValue()->evaluateAsRelocatable(Raw, nullptr) ||
+      !Raw.getAddSym() || !Raw.getSubSym() || Raw.getSpecifier())
+    return std::nullopt;
+
+  const MCSymbol &Sub = *Raw.getSubSym();
+  if (!Sub.isInSection() || &Sub.getSection() != F.getParent())
+    return std::nullopt;
+
+  // Fixups in the variable part belong to the (relaxable) instruction that
+  // starts it; when that instruction is relaxed into a sequence, its fixups may
+  // be past the start. Otherwise the fixup is at the start of its instruction.
+  uint64_t InsnStart = Fixup.getOffset() >= F.getFixedSize()
+                           ? F.getFixedSize()
+                           : Fixup.getOffset();
+  if (Asm.getSymbolOffset(Sub) != Asm.getFragmentOffset(F) + InsnStart)
+    return std::nullopt;
+
+  return MCValue::get(Raw.getAddSym(), nullptr, Raw.getConstant());
+}
+
+std::optional<bool> RISCVAsmBackend::evaluateFixup(const MCFragment &F,
                                                    MCFixup &Fixup,
                                                    MCValue &Target,
                                                    uint64_t &Value) {
@@ -735,6 +816,8 @@ std::optional<bool> RISCVAsmBackend::evaluateFixup(const MCFragment &,
   MCValue AUIPCTarget;
   switch (Fixup.getKind()) {
   default:
+    if (auto PCRelTarget = getPCRelTargetOfDotDifference(*Asm, F, Fixup))
+      Target = *PCRelTarget;
     // Use default handling for `Value` and `IsResolved`.
     return {};
   case RISCV::fixup_qc_access_16:
@@ -874,7 +957,13 @@ bool RISCVAsmBackend::addReloc(const MCFragment &F, const MCFixup &Fixup,
       TB = ELF::R_RISCV_SUB_ULEB128;
       break;
     default:
-      llvm_unreachable("unsupported fixup size");
+      // There are no ADD/SUB relocations for instruction fields, so a symbol
+      // difference that is only known at link time (e.g. because of linker
+      // relaxation) cannot be encoded here.
+      getContext().reportError(Fixup.getLoc(),
+                               "unsupported symbol difference in instruction");
+      FixedValue = 0;
+      return false;
     }
     MCValue A = MCValue::get(Target.getAddSym(), nullptr, Target.getConstant());
     MCValue B = MCValue::get(Target.getSubSym());

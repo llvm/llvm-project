@@ -24,6 +24,7 @@ def CIR_Dialect : Dialect {
                 "supported languages";
 
   let cppNamespace = "::cir";
+  let useDefaultOperationRegistration = 1;
 
   let hasAttributes = 1;
   let hasTypes = 1;
@@ -72,6 +73,9 @@ def CIR_Dialect : Dialect {
     static llvm::StringRef getDontCallErrorAttrName() { return "dontcall-error"; }
     static llvm::StringRef getDontCallWarnAttrName() { return "dontcall-warn"; }
     static llvm::StringRef getSrcLocAttrName() { return "cir.srcloc"; }
+    static llvm::StringRef getTypeMetadataAttrName() {
+      return "cir.type_metadata";
+    }
     static llvm::StringRef getNoUnwindAttrName() { return "nounwind"; }
     static llvm::StringRef getWillReturnAttrName() { return "willreturn"; }
     static llvm::StringRef getModuleLevelAsmAttrName() { return "cir.module_asm"; }
@@ -129,6 +133,8 @@ def CIR_Dialect : Dialect {
     // Raw bytes of the device-side fat binary, read by CIRGen so LoweringPrepare
     // can build the runtime-registration globals without doing file I/O.
     static llvm::StringRef getCUDADeviceBinaryAttrName() { return "cir.cu.device_binary"; }
+    // #cir.cu.offload_entry attributes, emitted after the globals they refer to.
+    static llvm::StringRef getCUDAOffloadEntriesAttrName() { return "cir.cu.offload_entries"; }
     // Mangled symbol name of the C++20 named-module initializer function,
     // precomputed by CIRGen so later passes don't need a live ASTContext.
     static llvm::StringRef getCXXModuleInitFnNameAttrName() { return "cir.cxx_module_init_fn_name"; }

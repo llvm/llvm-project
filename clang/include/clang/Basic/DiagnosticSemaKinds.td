@@ -897,6 +897,8 @@ def err_arm_invalid_specialreg : Error<"invalid special register for builtin">;
 def err_arm_invalid_coproc : Error<"coprocessor %0 must be configured as "
   "%select{GCP|CDE}1">;
 def warn_invalid_cpu_supports : Warning<"invalid cpu feature string for builtin">;
+def err_cpu_builtin_string_literal_char_width : Error<
+  "CPU builtin argument must be a narrow string literal">;
 def err_invalid_cpu_is : Error<"invalid cpu name for builtin">;
 def err_invalid_cpu_specific_dispatch_value : Error<
 "invalid option '%0' for %select{cpu_specific|cpu_dispatch}1">;
@@ -1225,6 +1227,9 @@ def warn_pragma_pack_invalid_alignment : Warning<
   InGroup<IgnoredPragmas>;
 def err_pragma_pack_invalid_alignment : Error<
   warn_pragma_pack_invalid_alignment.Summary>;
+def warn_pragma_pack_fpack_struct : Warning<
+  "#pragma pack has no effect with -fpack-struct; ignored">,
+  InGroup<IgnoredPragmas>;
 def warn_pragma_pack_non_default_at_include : Warning<
   "non-default #pragma pack value changes the alignment of struct or union "
   "members in the included file">, InGroup<PragmaPackSuspiciousInclude>,
@@ -1858,6 +1863,7 @@ def note_unsatisfied_trait
     : Note<"%0 is not %enum_select<TraitName>{"
            "%TriviallyRelocatable{trivially relocatable}|"
            "%TriviallyCopyable{trivially copyable}|"
+           "%TriviallyCopyConstructible{trivially copy constructible}|"
            "%Empty{empty}|"
            "%StandardLayout{standard-layout}|"
            "%Aggregate{aggregate}|"
@@ -1880,6 +1886,8 @@ def note_unsatisfied_trait_reason
            "%NTRField{has a non-trivially-relocatable member %1 of type %2}|"
            "%NTCBase{has a non-trivially-copyable base %1}|"
            "%NTCField{has a non-trivially-copyable member %1 of type %2}|"
+           "%NTCCBase{has a non-trivially-copy-constructible base %1}|"
+           "%NTCCField{has a non-trivially-copy-constructible member %1 of type %2}|"
            "%NonEmptyMember{has a non-static data member %1 of type %2}|"
            "%PolymorphicType{is a polymorphic type}|"
            "%VirtualFunction{has a virtual function %1}|"
@@ -1897,6 +1905,8 @@ def note_unsatisfied_trait_reason
            "%UserDeclaredCtr{has a user-declared constructor}|"
            "%InheritedCtr{has an inherited constructor}|"
            "%DeletedCtr{has a deleted %select{copy|move}1 "
+           "constructor}|"
+           "%InaccessibleCtr{has an inaccessible %select{copy|move}1 "
            "constructor}|"
            "%UserProvidedAssign{has a user provided %select{copy|move}1 "
            "assignment operator}|"
@@ -4376,11 +4386,12 @@ def warn_thread_attribute_ignored : Warning<
   InGroup<ThreadSafetyAttributes>, DefaultIgnore;
 def warn_thread_attribute_not_on_non_static_member : Warning<
   "%0 attribute without capability arguments can only be applied to non-static "
-  "methods of a class">,
+  "methods and function pointer members of a class">,
   InGroup<ThreadSafetyAttributes>, DefaultIgnore;
 def warn_thread_attribute_not_on_capability_member : Warning<
-  "%0 attribute without capability arguments refers to 'this', but %1 isn't "
-  "annotated with 'capability' or 'scoped_lockable' attribute">,
+  "%0 attribute without capability arguments refers to "
+  "%select{'this'|the object it is called through}2, but %1 isn't annotated "
+  "with 'capability' or 'scoped_lockable' attribute">,
   InGroup<ThreadSafetyAttributes>, DefaultIgnore;
 def warn_thread_attribute_argument_not_lockable : Warning<
   "%0 attribute requires arguments whose type is annotated "
@@ -9964,7 +9975,7 @@ def err_cannot_pass_to_vararg_format : Error<
   "string was %3">;
 
 def err_typecheck_call_invalid_ordered_compare : Error<
-  "ordered compare requires two args of floating point type"
+  "floating point comparison requires two arguments of floating point type"
   "%diff{ ($ and $)|}0,1">;
 def err_typecheck_call_invalid_unary_fp : Error<
   "floating point classification requires argument of floating point type "
@@ -11711,6 +11722,8 @@ def err_x86_builtin_invalid_scale : Error<
   "scale argument must be 1, 2, 4, or 8">;
 def err_x86_builtin_tile_arg_duplicate : Error<
   "tile arguments must refer to different tiles">;
+def err_x86_builtin_invalid_scale_group : Error<
+  "scale group argument must have bits 2, 5, 6, and 7 clear">;
 
 def err_builtin_target_unsupported : Error<
   "builtin is not supported on this target">;
@@ -12123,6 +12136,47 @@ def ext_opencl_ext_vector_type_rgba_selector: ExtWarn<
 
 def err_openclcxx_placement_new : Error<
   "use of placement new requires explicit declaration">;
+
+// OpenCL C Cooperative Matrix.
+def err_coopmat_without_pragma
+    : Error<"cooperative matrix types require OpenCL extension '%0' to be enabled via pragma">;
+
+def err_invalid_coopmat_attr
+    : Error<"invalid '%0' argument of cooperative matrix attribute">;
+
+def err_invalid_coopmat_mem_layout
+    : Error<"memory layout for cooperative matrix load/store should be "
+            "CLK_COOPERATIVE_MATRIX_LAYOUT_ROW_MAJOR or "
+            "CLK_COOPERATIVE_MATRIX_LAYOUT_COLUMN_MAJOR">;
+
+def err_invalid_coopmat_arg
+    : Error<"argument must be a valid cooperative matrix">;
+
+def err_invalid_coopmat_matrix_operand_type
+    : Error<"fourth argument of 'coop_mat_mulAdd' must have enum or integer type">;
+
+def err_invalid_coopmat_use : Error<"argument of cooperative matrix must have '%0' use">;
+
+def err_invalid_coopmat_element_type
+    : Error<"cooperative matrix element type %0 is invalid">;
+
+def err_coopmat_shapes_incompatible
+    : Error<"cooperative matrix types with incompatible shapes">;
+
+def err_unsupported_coopmat_binary_operator
+    : Error<"unsupported cooperative matrix binary operator">;
+
+def err_unsupported_coopmat_scalar_operator
+    : Error<"unsupported cooperative matrix scalar operator">;
+
+def err_incompatible_coopmat_types
+    : Error<"incompatible cooperative matrix types">;
+
+def err_invalid_coopmat_builtin_arg
+    : Error<"invalid argument of cooperative matrix builtin">;
+
+def err_invalid_coopmat_address_of
+    : Error<"cannot take the address of a cooperative matrix">;
 
 // MIG routine annotations.
 def warn_mig_server_routine_does_not_return_kern_return_t : Warning<
@@ -13668,13 +13722,6 @@ def warn_preserve_access_index_enumerator_not_relocated : Warning<
   "enumerator %0 is not relocated where a constant is required, although %1 "
   "has the 'preserve_access_index' attribute">,
   InGroup<BPFEnumNotRelocated>, DefaultError;
-def note_preserve_enum_value_not_const : Note<
-  "an explicit '__builtin_preserve_enum_value' call is relocated at load time, "
-  "so it is not a constant">;
-def note_preserve_enum_value_case_attr : Note<
-  "a case label with an enumerator of an enum with the "
-  "'preserve_access_index' attribute is relocated, and compared like an 'if' "
-  "condition before the switch">;
 
 def err_bit_cast_non_trivially_copyable : Error<
   "'__builtin_bit_cast' %select{source|destination}0 type must be trivially copyable">;
@@ -13940,6 +13987,8 @@ def err_hlsl_semantic_invalid_type
 def err_hlsl_init_priority_unsupported : Error<
   "initializer priorities are not supported in HLSL">;
 def err_hlsl_semantic_index_overlap : Error<"semantic index overlap %0">;
+def err_hlsl_semantic_mutually_exclusive
+    : Error<"semantics '%0' and '%1' are mutually exclusive in %2 shader %3">;
 def err_hlsl_semantic_unsupported_iotype_for_stage
     : Error<"semantic %0 is not supported in %1 shader %2">;
 def err_hlsl_semantic_in_wrong_shader_model
@@ -13988,9 +14037,9 @@ def err_hlsl_rootsignature_entry: Error<
 def err_hlsl_operator_unsupported : Error<
   "the '%select{&|*|->}0' operator is unsupported in HLSL">;
 
-def warn_hlsl_groupshared_202x : Warning<
-  "support for groupshared parameter annotation not added until HLSL 202x">,
-  InGroup<HLSLAvailability>;
+def ext_hlsl_groupshared_202x : ExtWarn<
+  "'groupshared' parameter annotation is an HLSL 202x extension">,
+  InGroup<HLSL202x>;
 def warn_hlsl_groupshared_inout : Warning<
   "passing groupshared variable to a parameter annotated with inout. "
   "See 'groupshared' parameter annotation added in 202x">,

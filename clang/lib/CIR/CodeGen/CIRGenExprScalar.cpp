@@ -151,18 +151,18 @@ public:
       return {};
 
     if (mlir::Attribute result = ConstantEmitter(cgf).tryEmitConstantExpr(e)) {
-      if (e->isGLValue()) {
-        cgf.cgm.errorNYI(e->getSourceRange(),
-                         "ScalarExprEmitter: constant expr GL Value");
-        return {};
-      }
-
-      return builder.getConstant(cgf.getLoc(e->getSourceRange()),
-                                 mlir::cast<mlir::TypedAttr>(result));
+      mlir::Value val = builder.getConstant(
+          cgf.getLoc(e->getSourceRange()), mlir::cast<mlir::TypedAttr>(result));
+      // This was already converted to an rvalue when it was constant evaluated.
+      if (!e->isGLValue() ||
+          (e->hasAPValueResult() && !e->getAPValueResult().isLValue()))
+        return val;
+      return cgf.emitLoadOfScalar(
+          cgf.makeNaturalAlignPointeeAddrLValue(val, e->getType()),
+          e->getExprLoc());
     }
 
-    cgf.cgm.errorNYI(e->getSourceRange(), "ScalarExprEmitter: constant expr");
-    return {};
+    return Visit(e->getSubExpr());
   }
 
   mlir::Value VisitPackIndexingExpr(PackIndexingExpr *e) {
@@ -360,8 +360,7 @@ public:
       const mlir::Location loc = cgf.getLoc(e->getSourceRange());
       const mlir::Value vecValue = Visit(e->getBase());
       const mlir::Value indexValue = Visit(e->getIdx());
-      return cir::VecExtractOp::create(cgf.getBuilder(), loc, vecValue,
-                                       indexValue);
+      return builder.createExtractElement(loc, vecValue, indexValue);
     }
     // Just load the lvalue formed by the subscript expression.
     return emitLoadOfLValue(e);
@@ -1769,6 +1768,7 @@ LValue ScalarExprEmitter::emitCompoundAssignLValue(
 
   opInfo.lhs = emitLoadOfLValue(lhsLV, e->getExprLoc());
 
+  CIRGenFunction::CIRGenFPOptionsRAII fpOptsRAII(cgf, opInfo.fpFeatures);
   CIRGenFunction::SourceLocRAIIObject sourceloc{cgf, e->getSourceRange()};
   SourceLocation loc = e->getExprLoc();
   if (!promotionTypeLHS.isNull())
@@ -1790,7 +1790,7 @@ LValue ScalarExprEmitter::emitCompoundAssignLValue(
   // 'An assignment expression has the value of the left operand after the
   // assignment...'.
   if (lhsLV.isBitField())
-    cgf.emitStoreThroughBitfieldLValue(RValue::get(result), lhsLV);
+    result = cgf.emitStoreThroughBitfieldLValue(RValue::get(result), lhsLV);
   else
     cgf.emitStoreThroughLValue(RValue::get(result), lhsLV);
 
@@ -2064,9 +2064,9 @@ static mlir::Value emitPointerArithmetic(CIRGenFunction &cgf,
   const BinaryOperator *expr = cast<BinaryOperator>(op.e);
 
   mlir::Value pointer = op.lhs;
-  Expr *pointerOperand = expr->getLHS();
+  const Expr *pointerOperand = expr->getLHS();
   mlir::Value index = op.rhs;
-  Expr *indexOperand = expr->getRHS();
+  const Expr *indexOperand = expr->getRHS();
 
   // In the case of subtraction, the FE has ensured that the LHS is always the
   // pointer. However, addition can have the pointer on either side. We will
@@ -2076,6 +2076,13 @@ static mlir::Value emitPointerArithmetic(CIRGenFunction &cgf,
     std::swap(pointer, index);
     std::swap(pointerOperand, indexOperand);
   }
+  return cgf.emitPointerArithmetic(expr, pointerOperand, pointer, indexOperand,
+                                   index, isSubtraction);
+}
+
+mlir::Value CIRGenFunction::emitPointerArithmetic(
+    const BinaryOperator *expr, const Expr *pointerOperand, mlir::Value pointer,
+    const Expr *indexOperand, mlir::Value index, bool isSubtraction) {
   assert(mlir::isa<cir::PointerType>(pointer.getType()) &&
          "Need a pointer operand");
   assert(mlir::isa<cir::IntType>(index.getType()) && "Need an integer operand");
@@ -2098,47 +2105,46 @@ static mlir::Value emitPointerArithmetic(CIRGenFunction &cgf,
   //   The pointer type is not byte-sized.
   //
   if (BinaryOperator::isNullPointerArithmeticExtension(
-          cgf.getContext(), op.opcode, expr->getLHS(), expr->getRHS()))
-    return cgf.getBuilder().createIntToPtr(index, pointer.getType());
+          getContext(), expr->getOpcode(), expr->getLHS(), expr->getRHS()))
+    return builder.createIntToPtr(index, pointer.getType());
 
   // Differently from LLVM codegen, ABI bits for index sizes is handled during
   // LLVM lowering.
 
   // If this is subtraction, negate the index.
   if (isSubtraction)
-    index = cgf.getBuilder().createNeg(cgf.getLoc(op.e->getExprLoc()), index);
+    index = builder.createNeg(getLoc(expr->getExprLoc()), index);
 
   assert(!cir::MissingFeatures::sanitizers());
 
   const PointerType *pointerType =
       pointerOperand->getType()->getAs<PointerType>();
   if (!pointerType) {
-    cgf.cgm.errorNYI("Objective-C:pointer arithmetic with non-pointer type");
+    cgm.errorNYI("Objective-C:pointer arithmetic with non-pointer type");
     return nullptr;
   }
 
   QualType elementType = pointerType->getPointeeType();
   if (const VariableArrayType *vla =
-          cgf.getContext().getAsVariableArrayType(elementType)) {
-    mlir::Value numElements = cgf.getVLASize(vla).numElts;
-    mlir::Location loc = cgf.getLoc(op.e->getExprLoc());
-    index = cgf.getBuilder().createCast(cir::CastKind::integral, index,
-                                        numElements.getType());
+          getContext().getAsVariableArrayType(elementType)) {
+    mlir::Value numElements = getVLASize(vla).numElts;
+    mlir::Location loc = getLoc(expr->getExprLoc());
+    index = builder.createCast(cir::CastKind::integral, index,
+                               numElements.getType());
     // GEP indexes are signed, and scaling an index isn't permitted to
     // signed-overflow, so we use the same semantics for our explicit
     // multiply.  We suppress this if overflow is not undefined behavior.
-    cir::OverflowFlags overflowFlags = cgf.getLangOpts().PointerOverflowDefined
+    cir::OverflowFlags overflowFlags = getLangOpts().PointerOverflowDefined
                                            ? cir::OverflowFlags::None
                                            : cir::OverflowFlags::NoSignedWrap;
-    index = cgf.getBuilder().createMul(loc, index, numElements, overflowFlags);
+    index = builder.createMul(loc, index, numElements, overflowFlags);
     assert(!cir::MissingFeatures::sanitizers());
-    return cir::PtrStrideOp::create(cgf.getBuilder(), loc, pointer.getType(),
-                                    pointer, index);
+    return cir::PtrStrideOp::create(builder, loc, pointer.getType(), pointer,
+                                    index);
   }
 
   assert(!cir::MissingFeatures::sanitizers());
-  return cir::PtrStrideOp::create(cgf.getBuilder(),
-                                  cgf.getLoc(op.e->getExprLoc()),
+  return cir::PtrStrideOp::create(builder, getLoc(expr->getExprLoc()),
                                   pointer.getType(), pointer, index);
 }
 
@@ -2702,7 +2708,8 @@ mlir::Value ScalarExprEmitter::VisitCastExpr(CastExpr *ce) {
     mlir::Type destElemTy = cgf.convertTypeForMem(destTy);
     Address destAddr = sourceAddr.withElementType(cgf.getBuilder(), destElemTy);
     LValue destLVal = cgf.makeAddrLValue(destAddr, destTy);
-    assert(!cir::MissingFeatures::opTBAA());
+    if (kind == CK_LValueToRValueBitCast)
+      destLVal.setTBAAInfo(TBAAAccessInfo::getMayAliasInfo());
     return emitLoadOfLValue(destLVal, ce->getExprLoc());
   }
 
@@ -3009,8 +3016,11 @@ mlir::Value ScalarExprEmitter::VisitCastExpr(CastExpr *ce) {
       std::iota(mask.begin(), mask.end(), 0);
       return builder.createVecShuffle(loc, vec, mask);
     }
-    return builder.createExtractElement(loc, vec, /*idx=*/0);
+
+    return builder.createExtractElement(loc, vec, cgf.sizeTy,
+                                        /*idx=*/0);
   }
+
   case CK_HLSLMatrixTruncation: {
     assert((destTy->isMatrixType() || destTy->isBuiltinType()) &&
            "Destination type must be a matrix or builtin type.");
@@ -3095,7 +3105,8 @@ ScalarExprEmitter::emitVectorInitWithSubvectors(mlir::Location loc,
   for (mlir::Value init : inits) {
     auto initType = mlir::dyn_cast<cir::VectorType>(init.getType());
     if (!initType) {
-      result = builder.createInsertElement(loc, result, init, curIdx++);
+      result = builder.createInsertElement(loc, result, init,
+                                           builder.getUInt64Ty(), curIdx++);
       continue;
     }
 
@@ -3120,7 +3131,8 @@ ScalarExprEmitter::emitVectorInitWithSubvectors(mlir::Location loc,
     const mlir::Value zeroValue =
         builder.getNullValue(vectorType.getElementType(), loc);
     for (; curIdx < resElts; ++curIdx)
-      result = builder.createInsertElement(loc, result, zeroValue, curIdx);
+      result = builder.createInsertElement(loc, result, zeroValue,
+                                           builder.getUInt64Ty(), curIdx);
   }
   return result;
 }

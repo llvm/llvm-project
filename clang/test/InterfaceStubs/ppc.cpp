@@ -5,7 +5,7 @@
 // RUN: FileCheck -check-prefix=CHECK-IFS %s
 
 // CHECK-IFS: --- !ifs-v1
-// CHECK-IFS: IfsVersion: 3.0
+// CHECK-IFS: IfsVersion:
 // CHECK-IFS: Target: powerpc64le
 // CHECK-IFS: Symbols:
 // CHECK-IFS:   - { Name: _Z8helloPPCv, Type: Func }

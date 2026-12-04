@@ -339,6 +339,17 @@ amaclean@nvidia.com (email), [AlexMaclean](https://github.com/AlexMaclean) (GitH
 Durgadoss R \
 durgadossr@nvidia.com (email), [durga4github](https://github.com/durga4github) (GitHub)
 
+#### PISA backend
+
+Michal Paszkowski \
+michal@michalpaszkowski.com, michal.paszkowski@intel.com (email), [michalpaszkowski](https://github.com/michalpaszkowski) (GitHub) \
+Victor Mustya \
+victor.mustya@intel.com (email), [vmustya](https://github.com/vmustya) (GitHub) \
+Jinsong Ji \
+jinsong.ji@intel.com (email), [jsji](https://github.com/jsji) (GitHub) \
+Igor Gorban \
+igor.gorban@intel.com (email), [igorban-intel](https://github.com/igorban-intel) (GitHub)
+
 #### PowerPC backend
 
 Amy Kwan (esp. release issues) \

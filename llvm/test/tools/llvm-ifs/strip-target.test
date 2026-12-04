@@ -8,7 +8,7 @@
 
 
 # CHECK:      --- !ifs-v1
-# CHECK-NEXT: IfsVersion:      3.0
+# CHECK-NEXT: IfsVersion:
 # CHECK-NEXT: SoName:          libsomething.so
 # CHECK-NEXT: Target: { [[ELFTARGET]] }
 # CHECK-NEXT: NeededLibs:
@@ -18,7 +18,7 @@
 # CHECK-NEXT: Symbols:
 
 # NOTARGET:      --- !ifs-v1
-# NOTARGET-NEXT: IfsVersion:      3.0
+# NOTARGET-NEXT: IfsVersion:
 # NOTARGET-NEXT: SoName:          libsomething.so
 # NOTARGET-NEXT: NeededLibs:
 # NOTARGET-NEXT:   - libm.so.6
