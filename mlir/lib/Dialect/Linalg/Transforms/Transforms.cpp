@@ -516,8 +516,8 @@ PackedOperandsDimList::extractPackSizesForOperand(int64_t operandPos) {
   return res;
 }
 
-/// Reshape each dimension `D` in `innerDimsToPack` of `operand` into D/t x t, with
-/// t from `tileSizesForPacking`, and rewrite `map` in place to index the
+/// Reshape each dimension `D` in `innerDimsToPack` of `operand` into D/t x t,
+/// with t from `tileSizesForPacking`, and rewrite `map` in place to index the
 /// result. Unlike `linalg.pack`, no data moves and nothing is padded, so fail
 /// if a dimension may not be a multiple of its tile size.
 static FailureOr<tensor::ExpandShapeOp>
