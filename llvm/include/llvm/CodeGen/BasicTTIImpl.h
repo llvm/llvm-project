@@ -1527,8 +1527,8 @@ public:
       TTI::VectorInstrContext VIC =
           TTI::VectorInstrContext::None) const override {
     assert(Val->isVectorTy() && "Vector instr must have vector type");
-    ElementCount EC = cast<VectorType>(Val)->getElementCount();
-    assert(!ElementCount::isKnownGE(ElementCount::getFixed(Index), EC) &&
+    assert(!ElementCount::isKnownGE(ElementCount::getFixed(Index),
+                                    cast<VectorType>(Val)->getElementCount()) &&
            "Extract with index outside of vector");
     return getVectorInstrCost(Opcode, Val, CostKind, Index, nullptr, nullptr,
                               VIC);
