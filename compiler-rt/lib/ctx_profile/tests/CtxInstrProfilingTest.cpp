@@ -311,3 +311,51 @@ TEST_F(ContextTest, MustNotBeRoot) {
       __llvm_ctx_profile_get_context(&FData, &FakeCalleeAddress, 2, 3, 1);
   EXPECT_TRUE(isScratch(Subctx));
 }
+
+TEST_F(ContextTest, FlatProfileWrittenForNonRootableFunction) {
+  __llvm_ctx_profile_start_collection();
+  FunctionData NonRootable;
+  NonRootable.CtxRoot = reinterpret_cast<ContextRoot *>(1U);
+  ASSERT_FALSE(canBeRoot(NonRootable.CtxRoot));
+  int FakeCalleeAddr = 0;
+
+  auto *Ctx = __llvm_ctx_profile_get_context(&NonRootable, &FakeCalleeAddr,
+                                             /*Guid=*/42, /*NumCounters=*/3,
+                                             /*NumCallsites=*/0);
+  EXPECT_TRUE(isScratch(Ctx));
+  ASSERT_NE(NonRootable.FlatCtx, nullptr);
+  EXPECT_EQ(NonRootable.FlatCtx->entrycount(), 1U);
+
+  // Also register a real root that collected a flat profile before becoming a
+  // root; fetch should still omit active roots from the flat section.
+  FunctionData RealRoot;
+  int FakeRootAddr = 0;
+  EXPECT_TRUE(isScratch(
+      __llvm_ctx_profile_get_context(&RealRoot, &FakeRootAddr, 43, 2, 0)));
+  ASSERT_NE(RealRoot.FlatCtx, nullptr);
+  ASSERT_NE(RealRoot.getOrAllocateContextRoot(), nullptr);
+
+  struct FlatOnlyProfileWriter : public ProfileWriter {
+    int FlatsWritten = 0;
+    std::vector<std::pair<GUID, std::vector<uint64_t>>> FlatProfiles;
+
+    void startContextSection() override {}
+    void writeContextual(const ContextNode &, const ContextNode *,
+                         uint64_t) override {}
+    void endContextSection() override {}
+    void startFlatSection() override {}
+    void writeFlat(GUID Guid, const uint64_t *Buffer,
+                   size_t BufferSize) override {
+      ++FlatsWritten;
+      FlatProfiles.emplace_back(
+          Guid, std::vector<uint64_t>(Buffer, Buffer + BufferSize));
+    }
+    void endFlatSection() override {}
+  };
+
+  FlatOnlyProfileWriter W;
+  EXPECT_TRUE(__llvm_ctx_profile_fetch(W));
+  ASSERT_EQ(W.FlatsWritten, 1);
+  EXPECT_EQ(W.FlatProfiles[0].first, 42U);
+  EXPECT_EQ(W.FlatProfiles[0].second, (std::vector<uint64_t>{1, 0, 0}));
+}

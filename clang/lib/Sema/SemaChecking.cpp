@@ -9443,6 +9443,20 @@ bool CheckPrintfHandler::HandlePrintfSpecifier(
   // FreeBSD kernel extensions.
   if (CS.getKind() == ConversionSpecifier::FreeBSDbArg ||
       CS.getKind() == ConversionSpecifier::FreeBSDDArg) {
+    // The OpenBSD kernel's %b takes length modifiers (e.g. %llb) and reads
+    // the value with the type they give, like %x.
+    bool IsOpenBSDbArg =
+        CS.getKind() == ConversionSpecifier::FreeBSDbArg &&
+        S.getASTContext().getTargetInfo().getTriple().isOSOpenBSD();
+    if (IsOpenBSDbArg) {
+      if (!FS.hasValidLengthModifier(S.getASTContext().getTargetInfo(),
+                                     S.getLangOpts()))
+        HandleInvalidLengthModifier(FS, CS, startSpecifier, specifierLen,
+                                    diag::warn_format_nonsensical_length);
+      else if (!FS.hasStandardLengthModifier())
+        HandleNonStandardLengthModifier(FS, startSpecifier, specifierLen);
+    }
+
     // We need at least two arguments.
     if (!CheckNumArgs(FS, CS, startSpecifier, specifierLen, argIndex + 1))
       return false;
@@ -9451,19 +9465,25 @@ bool CheckPrintfHandler::HandlePrintfSpecifier(
       // Claim the second argument.
       CoveredArgs.set(argIndex + 1);
 
-      // Type check the first argument (int for %b, pointer for %D)
       const Expr *Ex = getDataArg(argIndex);
-      const analyze_printf::ArgType &AT =
-          (CS.getKind() == ConversionSpecifier::FreeBSDbArg)
-              ? ArgType(S.Context.IntTy)
-              : ArgType::CPointerTy;
-      if (AT.isValid() && !AT.matchesType(S.Context, Ex->getType()))
-        EmitFormatDiagnostic(
-            S.PDiag(diag::warn_format_conversion_argument_type_mismatch)
-                << AT.getRepresentativeTypeName(S.Context) << Ex->getType()
-                << false << Ex->getSourceRange(),
-            Ex->getBeginLoc(), /*IsStringLocation*/ false,
-            getSpecifierRange(startSpecifier, specifierLen));
+      if (IsOpenBSDbArg) {
+        // Type check the first argument against the length modifier.
+        if (!checkFormatExpr(FS, startSpecifier, specifierLen, Ex))
+          return false;
+      } else {
+        // Type check the first argument (int for %b, pointer for %D)
+        const analyze_printf::ArgType &AT =
+            (CS.getKind() == ConversionSpecifier::FreeBSDbArg)
+                ? ArgType(S.Context.IntTy)
+                : ArgType::CPointerTy;
+        if (AT.isValid() && !AT.matchesType(S.Context, Ex->getType()))
+          EmitFormatDiagnostic(
+              S.PDiag(diag::warn_format_conversion_argument_type_mismatch)
+                  << AT.getRepresentativeTypeName(S.Context) << Ex->getType()
+                  << false << Ex->getSourceRange(),
+              Ex->getBeginLoc(), /*IsStringLocation*/ false,
+              getSpecifierRange(startSpecifier, specifierLen));
+      }
 
       // Type check the second argument (char * for both %b and %D)
       Ex = getDataArg(argIndex + 1);
