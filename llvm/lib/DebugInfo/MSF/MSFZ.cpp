@@ -606,7 +606,7 @@ class MSFZWriter::Impl {
     bool IsNil = false;
   };
 
-  struct BlockLocation {
+  struct MSFBlockLocation {
     uint32_t StreamIndex = InvalidStreamIndex;
     uint32_t StreamOffset = 0;
   };
@@ -671,21 +671,24 @@ public:
       return streamError("MSFZ output: write is outside the MSF layout");
 
     while (!Data.empty()) {
-      uint64_t Block = MSFLayoutOffset / BlockSize;
-      uint32_t OffsetInBlock = MSFLayoutOffset % BlockSize;
-      if (Block >= BlockLocations.size())
-        return streamError("MSFZ output: write references an invalid block");
-      const BlockLocation &Location = BlockLocations[Block];
+      uint64_t MSFBlock = MSFLayoutOffset / MSFBlockSize;
+      uint32_t OffsetInMSFBlock = MSFLayoutOffset % MSFBlockSize;
+      if (MSFBlock >= MSFBlockLocations.size())
+        return streamError(
+            "MSFZ output: write references an invalid MSF block");
+      const MSFBlockLocation &Location = MSFBlockLocations[MSFBlock];
       if (Location.StreamIndex == InvalidStreamIndex)
-        return streamError("MSFZ output: write references a non-stream block");
+        return streamError(
+            "MSFZ output: write references a non-stream MSF block");
 
       OutputStream &Stream = Streams[Location.StreamIndex];
-      uint64_t StreamOffset = uint64_t(Location.StreamOffset) + OffsetInBlock;
+      uint64_t StreamOffset =
+          uint64_t(Location.StreamOffset) + OffsetInMSFBlock;
       if (StreamOffset != Stream.NextOffset)
         return streamError("MSFZ output: stream writes must be forward");
 
       uint32_t Bytes = static_cast<uint32_t>(
-          std::min<uint64_t>(Data.size(), BlockSize - OffsetInBlock));
+          std::min<uint64_t>(Data.size(), MSFBlockSize - OffsetInMSFBlock));
       if (Bytes > Stream.Size - Stream.NextOffset)
         return streamError("MSFZ output: write exceeds the logical stream");
 
@@ -835,37 +838,40 @@ private:
     if (Layout.StreamSizes.size() > std::numeric_limits<uint32_t>::max())
       return streamError("MSFZ output: too many streams");
 
-    BlockSize = Layout.SB->BlockSize;
-    if (BlockSize == 0)
+    MSFBlockSize = Layout.SB->BlockSize;
+    if (MSFBlockSize == 0)
       return streamError("MSFZ output: invalid MSF block size");
-    MSFImageSize = uint64_t(BlockSize) * Layout.SB->NumBlocks;
-    BlockLocations.resize(Layout.SB->NumBlocks);
+    MSFImageSize = uint64_t(MSFBlockSize) * Layout.SB->NumBlocks;
+    MSFBlockLocations.resize(Layout.SB->NumBlocks);
     Streams.reserve(Layout.StreamSizes.size());
     for (size_t I = 0; I != Layout.StreamSizes.size(); ++I) {
       uint32_t Size = Layout.StreamSizes[I];
-      ArrayRef<support::ulittle32_t> Blocks = Layout.StreamMap[I];
+      ArrayRef<support::ulittle32_t> MSFBlocks = Layout.StreamMap[I];
       bool IsNil = Size == NilStreamMarker;
       OutputStream &Stream = Streams.emplace_back();
       Stream.Size = IsNil ? 0 : Size;
       Stream.IsNil = IsNil;
       if (IsNil) {
-        if (!Blocks.empty())
-          return streamError("MSFZ output: nil stream has blocks");
+        if (!MSFBlocks.empty())
+          return streamError("MSFZ output: nil stream has MSF blocks");
         continue;
       }
-      uint64_t ExpectedBlocks = bytesToBlocks(Size, BlockSize);
-      if (Blocks.size() != ExpectedBlocks)
-        return streamError("MSFZ output: stream block count is invalid");
-      for (uint32_t BlockIndex = 0; BlockIndex != Blocks.size(); ++BlockIndex) {
-        uint32_t Block = Blocks[BlockIndex];
-        if (Block >= BlockLocations.size())
-          return streamError("MSFZ output: stream block is outside the MSF");
-        BlockLocation &Location = BlockLocations[Block];
+      uint64_t ExpectedMSFBlocks = bytesToBlocks(Size, MSFBlockSize);
+      if (MSFBlocks.size() != ExpectedMSFBlocks)
+        return streamError("MSFZ output: stream MSF block count is invalid");
+      for (uint32_t MSFBlockIndex = 0; MSFBlockIndex != MSFBlocks.size();
+           ++MSFBlockIndex) {
+        uint32_t MSFBlock = MSFBlocks[MSFBlockIndex];
+        if (MSFBlock >= MSFBlockLocations.size())
+          return streamError(
+              "MSFZ output: stream MSF block is outside the MSF");
+        MSFBlockLocation &Location = MSFBlockLocations[MSFBlock];
         if (Location.StreamIndex != InvalidStreamIndex)
-          return streamError("MSFZ output: stream block is assigned twice");
-        uint64_t StreamOffset = uint64_t(BlockIndex) * BlockSize;
+          return streamError("MSFZ output: stream MSF block is assigned twice");
+        uint64_t StreamOffset = uint64_t(MSFBlockIndex) * MSFBlockSize;
         if (StreamOffset > std::numeric_limits<uint32_t>::max())
-          return streamError("MSFZ output: stream block offset is too large");
+          return streamError(
+              "MSFZ output: stream MSF block offset is too large");
         Location.StreamIndex = I;
         Location.StreamOffset = static_cast<uint32_t>(StreamOffset);
       }
@@ -1074,8 +1080,8 @@ private:
   size_t QueuedCompressionBytes = 0;
   unsigned MaxPendingChunks = 1;
   uint64_t MSFImageSize = 0;
-  uint32_t BlockSize = 0;
-  std::vector<BlockLocation> BlockLocations;
+  uint32_t MSFBlockSize = 0;
+  std::vector<MSFBlockLocation> MSFBlockLocations;
   SmallVector<uint8_t, 0> ChunkData;
   SmallVector<MSFZChunkEntry, 16> Chunks;
   SmallVector<OutputStream, 32> Streams;
@@ -1167,18 +1173,18 @@ Error llvm::msf::writeMSFZ(StringRef Path, const MSFLayout &Layout,
 
   if (!Layout.SB)
     return streamError("MSFZ output: missing MSF super block");
-  uint32_t BlockSize = Layout.SB->BlockSize;
+  uint32_t MSFBlockSize = Layout.SB->BlockSize;
   for (size_t StreamIndex = 0; StreamIndex != Layout.StreamSizes.size();
        ++StreamIndex) {
     uint32_t Size = Layout.StreamSizes[StreamIndex];
     if (Size == 0 || Size == NilStreamMarker)
       continue;
     uint32_t Remaining = Size;
-    for (uint32_t Block : Layout.StreamMap[StreamIndex]) {
-      uint64_t Offset = uint64_t(Block) * BlockSize;
-      uint32_t Bytes = std::min(Remaining, BlockSize);
+    for (uint32_t MSFBlock : Layout.StreamMap[StreamIndex]) {
+      uint64_t Offset = uint64_t(MSFBlock) * MSFBlockSize;
+      uint32_t Bytes = std::min(Remaining, MSFBlockSize);
       if (Offset > MsfData.size() || Bytes > MsfData.size() - Offset)
-        return streamError("MSFZ output: stream block is outside MSF data");
+        return streamError("MSFZ output: stream MSF block is outside MSF data");
       if (Error E = Writer->writeBytes(Offset, MsfData.slice(Offset, Bytes)))
         return E;
       Remaining -= Bytes;

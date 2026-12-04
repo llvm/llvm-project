@@ -84,27 +84,27 @@ TEST(MSFZTest, RejectsDeflateCompression) {
 }
 
 TEST(MSFZTest, CompatibilityWrapperWritesCompressedStreams) {
-  constexpr uint32_t BlockSize = 512;
+  constexpr uint32_t MSFBlockSize = 512;
   constexpr StringLiteral Contents = "hello MSFZ";
 
   SuperBlock SB = {};
-  SB.BlockSize = BlockSize;
+  SB.BlockSize = MSFBlockSize;
   SB.NumBlocks = 2;
 
   support::ulittle32_t Sizes[3];
   Sizes[0] = 0;
   Sizes[1] = Contents.size();
   Sizes[2] = std::numeric_limits<uint32_t>::max();
-  support::ulittle32_t StreamBlock;
-  StreamBlock = 1;
+  support::ulittle32_t StreamMSFBlock;
+  StreamMSFBlock = 1;
 
   MSFLayout Layout;
   Layout.SB = &SB;
   Layout.StreamSizes = Sizes;
-  Layout.StreamMap = {{}, {&StreamBlock, 1}, {}};
+  Layout.StreamMap = {{}, {&StreamMSFBlock, 1}, {}};
 
-  SmallVector<uint8_t, BlockSize * 2> MsfData(BlockSize * 2);
-  std::memcpy(MsfData.data() + BlockSize, Contents.data(), Contents.size());
+  SmallVector<uint8_t, MSFBlockSize * 2> MsfData(MSFBlockSize * 2);
+  std::memcpy(MsfData.data() + MSFBlockSize, Contents.data(), Contents.size());
 
   unittest::TempDir TestDirectory("msfz-test", /*Unique=*/true);
   SmallString<128> Path = TestDirectory.path("test.pdz");
@@ -178,25 +178,25 @@ TEST(MSFZTest, CompatibilityWrapperWritesCompressedStreams) {
 
 TEST(MSFZTest, SplitsFragmentsAtChunkBoundaries) {
   constexpr uint32_t TestChunkSize = 1024 * 1024;
-  constexpr uint32_t BlockSize = TestChunkSize + 1;
+  constexpr uint32_t MSFBlockSize = TestChunkSize + 1;
   SuperBlock SB = {};
-  SB.BlockSize = BlockSize;
+  SB.BlockSize = MSFBlockSize;
   SB.NumBlocks = 2;
 
   support::ulittle32_t Sizes[2];
   Sizes[0] = 0;
-  Sizes[1] = BlockSize;
-  support::ulittle32_t StreamBlock;
-  StreamBlock = 1;
+  Sizes[1] = MSFBlockSize;
+  support::ulittle32_t StreamMSFBlock;
+  StreamMSFBlock = 1;
 
   MSFLayout Layout;
   Layout.SB = &SB;
   Layout.StreamSizes = Sizes;
-  Layout.StreamMap = {{}, {&StreamBlock, 1}};
+  Layout.StreamMap = {{}, {&StreamMSFBlock, 1}};
 
-  SmallVector<uint8_t, 0> MsfData(BlockSize * 2);
-  MsfData[BlockSize + TestChunkSize - 1] = 'A';
-  MsfData[BlockSize + TestChunkSize] = 'B';
+  SmallVector<uint8_t, 0> MsfData(MSFBlockSize * 2);
+  MsfData[MSFBlockSize + TestChunkSize - 1] = 'A';
+  MsfData[MSFBlockSize + TestChunkSize] = 'B';
   unittest::TempDir TestDirectory("msfz-chunks-test", /*Unique=*/true);
   SmallString<128> Path = TestDirectory.path("test.pdz");
   ASSERT_THAT_ERROR(writeMSFZ(Path, Layout, MsfData), Succeeded());
@@ -229,7 +229,7 @@ TEST(MSFZTest, SplitsFragmentsAtChunkBoundaries) {
   std::memcpy(CrossChunkFile.data(), &CrossChunkHeader,
               sizeof(CrossChunkHeader));
   uint64_t StreamDirectoryOffset = CrossChunkHeader.StreamDirectoryOffset;
-  writeU32(CrossChunkFile, StreamDirectoryOffset + 4, BlockSize);
+  writeU32(CrossChunkFile, StreamDirectoryOffset + 4, MSFBlockSize);
   writeU32(CrossChunkFile, StreamDirectoryOffset + 16, 0);
 
   BumpPtrAllocator Allocator;
@@ -296,12 +296,12 @@ TEST(MSFZTest, ConfigurableChunkSize) {
   support::ulittle32_t Sizes[2];
   Sizes[0] = 0;
   Sizes[1] = StreamSize;
-  support::ulittle32_t Block;
-  Block = 1;
+  support::ulittle32_t MSFBlock;
+  MSFBlock = 1;
   MSFLayout Layout;
   Layout.SB = &SB;
   Layout.StreamSizes = Sizes;
-  Layout.StreamMap = {{}, {&Block, 1}};
+  Layout.StreamMap = {{}, {&MSFBlock, 1}};
   SmallVector<uint8_t, 0> Data(StreamSize, 'x');
   unittest::TempDir TestDirectory("msfz-chunk-size", /*Unique=*/true);
   SmallString<128> Path = TestDirectory.path("test.pdz");
@@ -358,12 +358,12 @@ TEST(MSFZTest, ParallelCompressionHandlesChunksAboveQueueBudget) {
   support::ulittle32_t Sizes[2];
   Sizes[0] = 0;
   Sizes[1] = StreamSize;
-  support::ulittle32_t Block;
-  Block = 1;
+  support::ulittle32_t MSFBlock;
+  MSFBlock = 1;
   MSFLayout Layout;
   Layout.SB = &SB;
   Layout.StreamSizes = Sizes;
-  Layout.StreamMap = {{}, {&Block, 1}};
+  Layout.StreamMap = {{}, {&MSFBlock, 1}};
   SmallVector<uint8_t, 0> Data(StreamSize);
   for (uint32_t I = 0; I != StreamSize; ++I)
     Data[I] = static_cast<uint8_t>(I * 37);
@@ -441,13 +441,13 @@ TEST(MSFZTest, ParallelCompressionIsDeterministic) {
   support::ulittle32_t Sizes[2];
   Sizes[0] = 0;
   Sizes[1] = StreamSize;
-  support::ulittle32_t StreamBlock;
-  StreamBlock = 1;
+  support::ulittle32_t StreamMSFBlock;
+  StreamMSFBlock = 1;
 
   MSFLayout Layout;
   Layout.SB = &SB;
   Layout.StreamSizes = Sizes;
-  Layout.StreamMap = {{}, {&StreamBlock, 1}};
+  Layout.StreamMap = {{}, {&StreamMSFBlock, 1}};
 
   SmallVector<uint8_t, 0> MsfData(uint64_t(StreamSize) * 2);
   for (uint32_t I = 0; I != StreamSize; ++I)
@@ -642,22 +642,22 @@ TEST(MSFZTest, RejectsUnboundedMetadataAllocations) {
 }
 
 TEST(MSFZTest, StreamsShuffledMSFBlocks) {
-  constexpr uint32_t BlockSize = 512;
+  constexpr uint32_t MSFBlockSize = 512;
   SuperBlock SB = {};
-  SB.BlockSize = BlockSize;
+  SB.BlockSize = MSFBlockSize;
   SB.NumBlocks = 5;
 
   support::ulittle32_t Sizes[2];
   Sizes[0] = 0;
-  Sizes[1] = BlockSize + 7;
-  support::ulittle32_t StreamBlocks[2];
-  StreamBlocks[0] = 3;
-  StreamBlocks[1] = 1;
+  Sizes[1] = MSFBlockSize + 7;
+  support::ulittle32_t StreamMSFBlocks[2];
+  StreamMSFBlocks[0] = 3;
+  StreamMSFBlocks[1] = 1;
 
   MSFLayout Layout;
   Layout.SB = &SB;
   Layout.StreamSizes = Sizes;
-  Layout.StreamMap = {{}, StreamBlocks};
+  Layout.StreamMap = {{}, StreamMSFBlocks};
 
   unittest::TempDir TestDirectory("msfz-streaming-test", /*Unique=*/true);
   SmallString<128> Path = TestDirectory.path("test.pdz");
@@ -666,10 +666,12 @@ TEST(MSFZTest, StreamsShuffledMSFBlocks) {
   ASSERT_THAT_EXPECTED(WriterOrErr, Succeeded());
   std::unique_ptr<MSFZWriter> Writer = std::move(*WriterOrErr);
 
-  SmallVector<uint8_t, 0> FirstBlock(BlockSize, 'A');
-  SmallVector<uint8_t, 0> SecondBlock(7, 'B');
-  ASSERT_THAT_ERROR(Writer->writeBytes(3 * BlockSize, FirstBlock), Succeeded());
-  ASSERT_THAT_ERROR(Writer->writeBytes(BlockSize, SecondBlock), Succeeded());
+  SmallVector<uint8_t, 0> FirstMSFBlock(MSFBlockSize, 'A');
+  SmallVector<uint8_t, 0> SecondMSFBlock(7, 'B');
+  ASSERT_THAT_ERROR(Writer->writeBytes(3 * MSFBlockSize, FirstMSFBlock),
+                    Succeeded());
+  ASSERT_THAT_ERROR(Writer->writeBytes(MSFBlockSize, SecondMSFBlock),
+                    Succeeded());
   ASSERT_THAT_ERROR(Writer->finalize(), Succeeded());
 
   auto FileOrErr = MemoryBuffer::getFile(Path, /*IsText=*/false);
@@ -689,30 +691,31 @@ TEST(MSFZTest, StreamsShuffledMSFBlocks) {
                         StreamData, Chunk.UncompressedSize),
                     Succeeded());
   SmallVector<uint8_t, 0> Expected;
-  append_range(Expected, FirstBlock);
-  append_range(Expected, SecondBlock);
+  append_range(Expected, FirstMSFBlock);
+  append_range(Expected, SecondMSFBlock);
   EXPECT_EQ(StreamData, Expected);
 }
 
 TEST(MSFZTest, CanonicalDigestIgnoresWriteScheduling) {
-  constexpr uint32_t BlockSize = 512;
+  constexpr uint32_t MSFBlockSize = 512;
   SuperBlock SB = {};
-  SB.BlockSize = BlockSize;
+  SB.BlockSize = MSFBlockSize;
   SB.NumBlocks = 3;
 
   support::ulittle32_t Sizes[3];
   Sizes[0] = 0;
   Sizes[1] = 2;
   Sizes[2] = 2;
-  support::ulittle32_t FirstStreamBlock;
-  FirstStreamBlock = 1;
-  support::ulittle32_t SecondStreamBlock;
-  SecondStreamBlock = 2;
+  support::ulittle32_t FirstStreamMSFBlock;
+  FirstStreamMSFBlock = 1;
+  support::ulittle32_t SecondStreamMSFBlock;
+  SecondStreamMSFBlock = 2;
 
   MSFLayout Layout;
   Layout.SB = &SB;
   Layout.StreamSizes = Sizes;
-  Layout.StreamMap = {{}, {&FirstStreamBlock, 1}, {&SecondStreamBlock, 1}};
+  Layout.StreamMap = {
+      {}, {&FirstStreamMSFBlock, 1}, {&SecondStreamMSFBlock, 1}};
 
   unittest::TempDir TestDirectory("msfz-digest-test", /*Unique=*/true);
   SmallString<128> FirstPath = TestDirectory.path("first.pdz");
@@ -723,8 +726,9 @@ TEST(MSFZTest, CanonicalDigestIgnoresWriteScheduling) {
 
   const uint8_t FirstData[] = {'a', 'b'};
   const uint8_t SecondData[] = {'c', 'd'};
-  ASSERT_THAT_ERROR(FirstWriter->writeBytes(BlockSize, FirstData), Succeeded());
-  ASSERT_THAT_ERROR(FirstWriter->writeBytes(2 * BlockSize, SecondData),
+  ASSERT_THAT_ERROR(FirstWriter->writeBytes(MSFBlockSize, FirstData),
+                    Succeeded());
+  ASSERT_THAT_ERROR(FirstWriter->writeBytes(2 * MSFBlockSize, SecondData),
                     Succeeded());
   auto FirstDigest = FirstWriter->getCanonicalDigest();
   ASSERT_THAT_EXPECTED(FirstDigest, Succeeded());
@@ -735,9 +739,9 @@ TEST(MSFZTest, CanonicalDigestIgnoresWriteScheduling) {
       SecondPath, Layout, compression::zstd::BestSpeedCompression);
   ASSERT_THAT_EXPECTED(SecondWriterOrErr, Succeeded());
   std::unique_ptr<MSFZWriter> SecondWriter = std::move(*SecondWriterOrErr);
-  ASSERT_THAT_ERROR(SecondWriter->writeBytes(2 * BlockSize, SecondData),
+  ASSERT_THAT_ERROR(SecondWriter->writeBytes(2 * MSFBlockSize, SecondData),
                     Succeeded());
-  ASSERT_THAT_ERROR(SecondWriter->writeBytes(BlockSize, FirstData),
+  ASSERT_THAT_ERROR(SecondWriter->writeBytes(MSFBlockSize, FirstData),
                     Succeeded());
   auto SecondDigest = SecondWriter->getCanonicalDigest();
   ASSERT_THAT_EXPECTED(SecondDigest, Succeeded());
@@ -750,24 +754,24 @@ TEST(MSFZTest, InitialUncompressedStreamIsPatchable) {
   ThreadPoolStrategy SavedStrategy = parallel::strategy;
   scope_exit RestoreStrategy([&] { parallel::strategy = SavedStrategy; });
 
-  constexpr uint32_t BlockSize = 512;
+  constexpr uint32_t MSFBlockSize = 512;
   SuperBlock SB = {};
-  SB.BlockSize = BlockSize;
+  SB.BlockSize = MSFBlockSize;
   SB.NumBlocks = 2;
 
   support::ulittle32_t Sizes[2];
   Sizes[0] = 0;
-  Sizes[1] = BlockSize;
-  support::ulittle32_t StreamBlock;
-  StreamBlock = 1;
+  Sizes[1] = MSFBlockSize;
+  support::ulittle32_t StreamMSFBlock;
+  StreamMSFBlock = 1;
 
   MSFLayout Layout;
   Layout.SB = &SB;
   Layout.StreamSizes = Sizes;
-  Layout.StreamMap = {{}, {&StreamBlock, 1}};
+  Layout.StreamMap = {{}, {&StreamMSFBlock, 1}};
 
   unittest::TempDir TestDirectory("msfz-patch-test", /*Unique=*/true);
-  SmallVector<uint8_t, 0> Data(BlockSize);
+  SmallVector<uint8_t, 0> Data(MSFBlockSize);
   for (uint32_t I = 0; I != Data.size(); ++I)
     Data[I] = I;
   const uint8_t Patch[] = {4, 3, 2, 1};
@@ -782,7 +786,7 @@ TEST(MSFZTest, InitialUncompressedStreamIsPatchable) {
     if (Error E = Writer->setInitialUncompressedStream(
             /*StreamIndex=*/1, sizeof(Patch)))
       return E;
-    if (Error E = Writer->writeBytes(BlockSize, Data))
+    if (Error E = Writer->writeBytes(MSFBlockSize, Data))
       return E;
     if (Error E = Writer->patchStream(/*StreamIndex=*/1, /*Offset=*/0, Patch))
       return E;
@@ -810,28 +814,28 @@ TEST(MSFZTest, InitialUncompressedStreamIsPatchable) {
   support::ulittle64_t StreamLocation;
   std::memcpy(&StreamLocation, Directory.data() + 8, sizeof(StreamLocation));
   EXPECT_EQ(StreamLocation, sizeof(MSFZHeader));
-  EXPECT_LE(uint64_t(StreamLocation) + BlockSize, 4096u);
+  EXPECT_LE(uint64_t(StreamLocation) + MSFBlockSize, 4096u);
 
   llvm::copy(Patch, Data.begin());
-  EXPECT_EQ(File.slice(uint64_t(StreamLocation), BlockSize), ArrayRef(Data));
+  EXPECT_EQ(File.slice(uint64_t(StreamLocation), MSFBlockSize), ArrayRef(Data));
 }
 
 TEST(MSFZTest, RejectsIncompleteAndNonForwardStreamWrites) {
-  constexpr uint32_t BlockSize = 512;
+  constexpr uint32_t MSFBlockSize = 512;
   SuperBlock SB = {};
-  SB.BlockSize = BlockSize;
+  SB.BlockSize = MSFBlockSize;
   SB.NumBlocks = 2;
 
   support::ulittle32_t Sizes[2];
   Sizes[0] = 0;
   Sizes[1] = 8;
-  support::ulittle32_t StreamBlock;
-  StreamBlock = 1;
+  support::ulittle32_t StreamMSFBlock;
+  StreamMSFBlock = 1;
 
   MSFLayout Layout;
   Layout.SB = &SB;
   Layout.StreamSizes = Sizes;
-  Layout.StreamMap = {{}, {&StreamBlock, 1}};
+  Layout.StreamMap = {{}, {&StreamMSFBlock, 1}};
 
   unittest::TempDir TestDirectory("msfz-errors-test", /*Unique=*/true);
   SmallVector<uint8_t, 8> Data(8);
@@ -848,7 +852,7 @@ TEST(MSFZTest, RejectsIncompleteAndNonForwardStreamWrites) {
   ASSERT_THAT_EXPECTED(IncompleteOrErr, Succeeded());
   std::unique_ptr<MSFZWriter> Incomplete = std::move(*IncompleteOrErr);
   ASSERT_THAT_ERROR(
-      Incomplete->writeBytes(BlockSize, ArrayRef(Data).take_front(4)),
+      Incomplete->writeBytes(MSFBlockSize, ArrayRef(Data).take_front(4)),
       Succeeded());
   EXPECT_THAT_ERROR(Incomplete->finalize(), Failed());
 
@@ -858,7 +862,7 @@ TEST(MSFZTest, RejectsIncompleteAndNonForwardStreamWrites) {
   ASSERT_THAT_EXPECTED(NonForwardOrErr, Succeeded());
   std::unique_ptr<MSFZWriter> NonForward = std::move(*NonForwardOrErr);
   EXPECT_THAT_ERROR(
-      NonForward->writeBytes(BlockSize + 1, ArrayRef(Data).drop_front(1)),
+      NonForward->writeBytes(MSFBlockSize + 1, ArrayRef(Data).drop_front(1)),
       Failed());
 
   SmallString<128> FinalizedPath = TestDirectory.path("finalized.pdz");
@@ -869,7 +873,7 @@ TEST(MSFZTest, RejectsIncompleteAndNonForwardStreamWrites) {
   ASSERT_THAT_ERROR(Finalized->setInitialUncompressedStream(
                         /*StreamIndex=*/1, /*PatchablePrefixSize=*/4),
                     Succeeded());
-  ASSERT_THAT_ERROR(Finalized->writeBytes(BlockSize, Data), Succeeded());
+  ASSERT_THAT_ERROR(Finalized->writeBytes(MSFBlockSize, Data), Succeeded());
   ASSERT_THAT_ERROR(Finalized->finalize(), Succeeded());
   EXPECT_THAT_ERROR(Finalized->patchStream(/*StreamIndex=*/1, /*Offset=*/0,
                                            ArrayRef(Data).take_front(4)),

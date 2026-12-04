@@ -115,16 +115,16 @@ private:
   std::unique_ptr<Impl> PImpl;
 };
 
-/// A streaming writer that maps a classic MSF layout to an MSFZ container.
-/// Although we represent those offsets as if they were in an MSF image, none
-/// is ever written to disk. The writer maps addressed MSF blocks to logical
+/// A streaming writer that maps an \c MSFLayout to an MSFZ container.
+/// Although offsets are represented as if they were in an MSF image, no MSF
+/// image is written to disk. The writer maps addressed MSF blocks to logical
 /// streams and requires contiguous, forward writes within each stream.
 class LLVM_ABI MSFZWriter : public WritableBinaryStream {
 public:
   /// Create a writer using zstd's fastest compression level.
   ///
-  /// \p Layout defines the logical streams and their source MSF block
-  /// locations, using classic MSF's 32-bit stream sizes and nil markers.
+  /// \p Layout defines the logical streams using classic MSF block locations,
+  /// 32-bit stream sizes, and nil markers.
   /// Output is staged in a temporary file; creation errors include invalid
   /// layouts and failures opening that file.
   static Expected<std::unique_ptr<MSFZWriter>> create(StringRef Path,
@@ -218,9 +218,9 @@ private:
 /// Write the streams described by \p Layout from \p MsfData to an MSFZ file.
 ///
 /// \p MsfData is borrowed for the duration of the call and must contain every
-/// block referenced by the layout. The function finalizes \p Path before
-/// returning and reports invalid layouts, missing blocks, compression errors,
-/// and output failures.
+/// MSF block referenced by the layout. The function finalizes \p Path before
+/// returning and reports invalid layouts, missing MSF blocks, compression
+/// errors, and output failures.
 LLVM_ABI Error writeMSFZ(StringRef Path, const MSFLayout &Layout,
                          ArrayRef<uint8_t> MsfData);
 
