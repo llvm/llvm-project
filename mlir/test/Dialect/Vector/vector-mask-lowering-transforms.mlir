@@ -92,7 +92,7 @@ module attributes {transform.with_named_sequence} {
       : (!transform.any_op) -> !transform.any_op
 
     transform.apply_patterns to %f {
-      transform.apply_patterns.vector.lower_masks
+      transform.apply_patterns.vector.lower_create_mask
     } : !transform.any_op
     transform.yield
   }

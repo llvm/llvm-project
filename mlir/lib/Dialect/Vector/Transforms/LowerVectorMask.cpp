@@ -160,7 +160,7 @@ public:
 };
 } // namespace
 
-void mlir::vector::populateVectorMaskOpLoweringPatterns(
+void mlir::vector::populateVectorCreateMaskAndConstantMaskOpLoweringPatterns(
     RewritePatternSet &patterns, PatternBenefit benefit) {
   patterns.add<CreateMaskOpLowering, ConstantMaskOpLowering>(
       patterns.getContext(), benefit);
