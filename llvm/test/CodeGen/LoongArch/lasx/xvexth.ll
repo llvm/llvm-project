@@ -104,31 +104,34 @@ define void @xvexth_q_d(ptr %a, ptr %r) nounwind {
 ; LA32-LABEL: xvexth_q_d:
 ; LA32:       # %bb.0: # %entry
 ; LA32-NEXT:    xvld $xr0, $a0, 0
-; LA32-NEXT:    xvpickve2gr.w $a0, $xr0, 7
-; LA32-NEXT:    xvpickve2gr.w $a2, $xr0, 3
-; LA32-NEXT:    srai.w $a2, $a2, 31
+; LA32-NEXT:    xvpermi.q $xr1, $xr0, 1
+; LA32-NEXT:    vpackod.d $vr0, $vr1, $vr0
+; LA32-NEXT:    vpickve2gr.w $a0, $vr0, 1
 ; LA32-NEXT:    srai.w $a0, $a0, 31
-; LA32-NEXT:    xvstelm.w $xr0, $a1, 20, 7
-; LA32-NEXT:    xvstelm.w $xr0, $a1, 16, 6
-; LA32-NEXT:    xvstelm.w $xr0, $a1, 4, 3
-; LA32-NEXT:    xvstelm.w $xr0, $a1, 0, 2
-; LA32-NEXT:    st.w $a0, $a1, 28
-; LA32-NEXT:    st.w $a0, $a1, 24
-; LA32-NEXT:    st.w $a2, $a1, 12
-; LA32-NEXT:    st.w $a2, $a1, 8
+; LA32-NEXT:    vpickve2gr.w $a2, $vr1, 3
+; LA32-NEXT:    srai.w $a2, $a2, 31
+; LA32-NEXT:    vstelm.w $vr1, $a1, 20, 3
+; LA32-NEXT:    vstelm.w $vr0, $a1, 16, 2
+; LA32-NEXT:    vstelm.w $vr0, $a1, 4, 1
+; LA32-NEXT:    vstelm.w $vr0, $a1, 0, 0
+; LA32-NEXT:    st.w $a2, $a1, 28
+; LA32-NEXT:    st.w $a2, $a1, 24
+; LA32-NEXT:    st.w $a0, $a1, 12
+; LA32-NEXT:    st.w $a0, $a1, 8
 ; LA32-NEXT:    ret
 ;
 ; LA64-LABEL: xvexth_q_d:
 ; LA64:       # %bb.0: # %entry
 ; LA64-NEXT:    xvld $xr0, $a0, 0
-; LA64-NEXT:    xvpickve2gr.d $a0, $xr0, 3
-; LA64-NEXT:    xvpickve2gr.d $a2, $xr0, 1
-; LA64-NEXT:    srai.d $a2, $a2, 63
+; LA64-NEXT:    xvpermi.q $xr1, $xr0, 1
+; LA64-NEXT:    vpickve2gr.d $a0, $vr1, 1
 ; LA64-NEXT:    srai.d $a0, $a0, 63
-; LA64-NEXT:    xvstelm.d $xr0, $a1, 16, 3
-; LA64-NEXT:    xvstelm.d $xr0, $a1, 0, 1
-; LA64-NEXT:    st.d $a0, $a1, 24
+; LA64-NEXT:    vpickve2gr.d $a2, $vr0, 1
+; LA64-NEXT:    srai.d $a2, $a2, 63
+; LA64-NEXT:    vstelm.d $vr0, $a1, 0, 1
+; LA64-NEXT:    vstelm.d $vr1, $a1, 16, 1
 ; LA64-NEXT:    st.d $a2, $a1, 8
+; LA64-NEXT:    st.d $a0, $a1, 24
 ; LA64-NEXT:    ret
 entry:
   %0 = load <4 x i64>, ptr %a
@@ -225,23 +228,26 @@ define void @xvexth_qu_du(ptr %a, ptr %r) nounwind {
 ; LA32-LABEL: xvexth_qu_du:
 ; LA32:       # %bb.0: # %entry
 ; LA32-NEXT:    xvld $xr0, $a0, 0
+; LA32-NEXT:    xvpermi.q $xr1, $xr0, 1
+; LA32-NEXT:    vpackod.d $vr0, $vr1, $vr0
 ; LA32-NEXT:    st.w $zero, $a1, 28
 ; LA32-NEXT:    st.w $zero, $a1, 24
-; LA32-NEXT:    xvstelm.w $xr0, $a1, 20, 7
-; LA32-NEXT:    xvstelm.w $xr0, $a1, 16, 6
 ; LA32-NEXT:    st.w $zero, $a1, 12
 ; LA32-NEXT:    st.w $zero, $a1, 8
-; LA32-NEXT:    xvstelm.w $xr0, $a1, 4, 3
-; LA32-NEXT:    xvstelm.w $xr0, $a1, 0, 2
+; LA32-NEXT:    vstelm.w $vr0, $a1, 20, 3
+; LA32-NEXT:    vstelm.w $vr0, $a1, 16, 2
+; LA32-NEXT:    vstelm.w $vr0, $a1, 4, 1
+; LA32-NEXT:    vstelm.w $vr0, $a1, 0, 0
 ; LA32-NEXT:    ret
 ;
 ; LA64-LABEL: xvexth_qu_du:
 ; LA64:       # %bb.0: # %entry
 ; LA64-NEXT:    xvld $xr0, $a0, 0
+; LA64-NEXT:    xvpermi.q $xr1, $xr0, 1
 ; LA64-NEXT:    st.d $zero, $a1, 24
-; LA64-NEXT:    xvstelm.d $xr0, $a1, 16, 3
 ; LA64-NEXT:    st.d $zero, $a1, 8
-; LA64-NEXT:    xvstelm.d $xr0, $a1, 0, 1
+; LA64-NEXT:    vstelm.d $vr0, $a1, 0, 1
+; LA64-NEXT:    vstelm.d $vr1, $a1, 16, 1
 ; LA64-NEXT:    ret
 entry:
   %0 = load <4 x i64>, ptr %a
