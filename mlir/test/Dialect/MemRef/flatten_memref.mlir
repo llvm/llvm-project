@@ -234,20 +234,6 @@ func.func @transfer_read_memref_non_id(%input: memref<4x8xi2>, %value: vector<8x
 
 // -----
 
-func.func @transfer_write_memref(%input: memref<4x8xi2>, %value: vector<8xi2>, %row: index, %col: index) {
-   vector.transfer_write %value, %input[%col, %row] {in_bounds = [true]} : vector<8xi2>, memref<4x8xi2>
-   return
-}
-
-// CHECK: #[[MAP:.*]] = affine_map<()[s0, s1] -> (s0 * 8 + s1)>
-// CHECK: func @transfer_write_memref
-// CHECK-SAME: (%[[ARG0:.*]]: memref<4x8xi2>, %[[ARG1:.*]]: vector<8xi2>, %[[ARG2:.*]]: index, %[[ARG3:.*]]: index)
-// CHECK: %[[IDX:.*]] = affine.apply #[[MAP]]()[%[[ARG3]], %[[ARG2]]]
-// CHECK: %[[REINT:.*]] = memref.reinterpret_cast %[[ARG0]]
-// CHECK: vector.transfer_write %[[ARG1]], %[[REINT]][%[[IDX]]]
-
-// -----
-
 func.func @transfer_read_memref_masked(%input: memref<4x8xi2>, %mask: vector<8xi1>, %row: index, %col: index) -> vector<8xi2> {
    %c0 = arith.constant 0 : i2
    %0 = vector.mask %mask { vector.transfer_read %input[%col, %row], %c0 {in_bounds = [true]} : memref<4x8xi2>, vector<8xi2> } : vector<8xi1> -> vector<8xi2>
@@ -261,6 +247,20 @@ func.func @transfer_read_memref_masked(%input: memref<4x8xi2>, %mask: vector<8xi
 // CHECK: %[[IDX:.*]] = affine.apply #[[MAP]]()[%[[ARG3]], %[[ARG2]]]
 // CHECK-NEXT: %[[REINT:.*]] = memref.reinterpret_cast %[[ARG0]]
 // CHECK-NEXT: vector.mask %[[MASK]] { vector.transfer_read %[[REINT]][%[[IDX]]], %[[C0]]
+
+// -----
+
+func.func @transfer_write_memref(%input: memref<4x8xi2>, %value: vector<8xi2>, %row: index, %col: index) {
+   vector.transfer_write %value, %input[%col, %row] {in_bounds = [true]} : vector<8xi2>, memref<4x8xi2>
+   return
+}
+
+// CHECK: #[[MAP:.*]] = affine_map<()[s0, s1] -> (s0 * 8 + s1)>
+// CHECK: func @transfer_write_memref
+// CHECK-SAME: (%[[ARG0:.*]]: memref<4x8xi2>, %[[ARG1:.*]]: vector<8xi2>, %[[ARG2:.*]]: index, %[[ARG3:.*]]: index)
+// CHECK: %[[IDX:.*]] = affine.apply #[[MAP]]()[%[[ARG3]], %[[ARG2]]]
+// CHECK: %[[REINT:.*]] = memref.reinterpret_cast %[[ARG0]]
+// CHECK: vector.transfer_write %[[ARG1]], %[[REINT]][%[[IDX]]]
 
 // -----
 
