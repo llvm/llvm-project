@@ -309,8 +309,8 @@ public:
   /// Whether loads and stores in this function get TBAA access tags.
   bool emitTBAATags = true;
 
-  /// Attaches the TBAA access tag of \p tbaaInfo to the load or store \p op,
-  /// unless this function does not emit TBAA access tags.
+  /// Attaches the TBAA access tag of \p tbaaInfo to \p op, unless this
+  /// function does not emit TBAA access tags.
   template <typename OpTy>
   void decorateOperationWithTBAA(OpTy op, TBAAAccessInfo tbaaInfo) {
     if (emitTBAATags)

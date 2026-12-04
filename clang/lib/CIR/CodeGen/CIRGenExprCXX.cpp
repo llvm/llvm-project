@@ -108,6 +108,8 @@ CIRGenFunction::emitCXXMemberPointerCallExpr(const CXXMemberCallExpr *ce,
   mlir::Location loc = getLoc(ce->getExprLoc());
   auto [/*mlir::Value*/ calleePtr, /*mlir::Value*/ adjustedThis] =
       builder.createGetMethod(loc, memFnPtr, thisAddr.getPointer());
+  decorateOperationWithTBAA(calleePtr.getDefiningOp<cir::GetMethodOp>(),
+                            cgm.getTBAAVTablePtrAccessInfo());
 
   // Prepare the call arguments.
   CallArgList argsList;

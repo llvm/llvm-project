@@ -1845,6 +1845,8 @@ static cir::FuncOp getItaniumDynamicCastFn(CIRGenFunction &cgf) {
 static Address emitDynamicCastToVoid(CIRGenFunction &cgf, mlir::Location loc,
                                      QualType srcRecordTy, Address src) {
   mlir::Value ptr = cgf.getBuilder().createDynCastToVoid(loc, src.getPointer());
+  cgf.decorateOperationWithTBAA(ptr.getDefiningOp<cir::DynamicCastOp>(),
+                                cgf.cgm.getTBAAVTablePtrAccessInfo());
   return Address{ptr, src.getAlignment()};
 }
 
@@ -1864,6 +1866,7 @@ static mlir::Value emitExactDynamicCast(CIRGenItaniumCXXABI &abi,
   // Find an offset within `destDecl` where a `srcDecl` instance and its vptr
   // might appear.
   std::optional<CharUnits> offset;
+  bool castToMostDerived = false;
   for (const CXXBasePath &path : paths) {
     // dynamic_cast only finds public inheritance paths.
     if (path.Access != AS_public)
@@ -1897,6 +1900,7 @@ static mlir::Value emitExactDynamicCast(CIRGenItaniumCXXABI &abi,
       src = emitDynamicCastToVoid(cgf, loc, srcRecordTy, src);
       srcDecl = destDecl;
       offset = CharUnits::Zero();
+      castToMostDerived = true;
       break;
     }
   }
@@ -1932,10 +1936,11 @@ static mlir::Value emitExactDynamicCast(CIRGenItaniumCXXABI &abi,
   mlir::Type vptrPtrTy = builder.getPointerTo(vptrTy);
   Address srcVPtrPtr(builder.createBitcast(src.getPointer(), vptrPtrTy),
                      src.getAlignment());
-  mlir::Value srcVPtr = builder.createLoad(loc, srcVPtrPtr);
-
-  // TODO(cir): decorate SrcVPtr with TBAA info.
-  assert(!cir::MissingFeatures::tbaaVTablePtr());
+  cir::LoadOp srcVPtr = builder.createLoad(loc, srcVPtrPtr);
+  // Classic CodeGen only tags the load when it goes through GetVTablePtr.
+  if (!castToMostDerived)
+    cgf.decorateOperationWithTBAA(srcVPtr,
+                                  cgf.cgm.getTBAAVTablePtrAccessInfo());
 
   mlir::Value success =
       builder.createCompare(loc, cir::CmpOpKind::eq, srcVPtr, expectedVPtr);
