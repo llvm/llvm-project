@@ -94,7 +94,7 @@
 ; MIPS-NEXT:     mips-constant-islands
 ; MIPS-NEXT:     funclet-layout
 ; MIPS-NEXT:     remove-loads-into-fake-uses
-; MIPS-NEXT:     StackMapLivenessPass
+; MIPS-NEXT:     stackmap-liveness
 ; MIPS-NEXT:     live-debug-values
 ; MIPS-NEXT:     machine-sanmd
 ; MIPS-NEXT:     stack-frame-layout
@@ -193,7 +193,7 @@
 ; MIPS-OS16-NEXT:     mips-constant-islands
 ; MIPS-OS16-NEXT:     funclet-layout
 ; MIPS-OS16-NEXT:     remove-loads-into-fake-uses
-; MIPS-OS16-NEXT:     StackMapLivenessPass
+; MIPS-OS16-NEXT:     stackmap-liveness
 ; MIPS-OS16-NEXT:     live-debug-values
 ; MIPS-OS16-NEXT:     machine-sanmd
 ; MIPS-OS16-NEXT:     stack-frame-layout
@@ -292,7 +292,7 @@
 ; MIPS-MFIX4300-NEXT:     mips-constant-islands
 ; MIPS-MFIX4300-NEXT:     funclet-layout
 ; MIPS-MFIX4300-NEXT:     remove-loads-into-fake-uses
-; MIPS-MFIX4300-NEXT:     StackMapLivenessPass
+; MIPS-MFIX4300-NEXT:     stackmap-liveness
 ; MIPS-MFIX4300-NEXT:     live-debug-values
 ; MIPS-MFIX4300-NEXT:     machine-sanmd
 ; MIPS-MFIX4300-NEXT:     stack-frame-layout
