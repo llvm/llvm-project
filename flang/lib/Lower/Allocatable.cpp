@@ -185,17 +185,16 @@ useOpenMPTargetAllocator(Fortran::lower::AbstractConverter &converter,
 static void genOpenMPAllocatableSetAllocIdx(fir::FirOpBuilder &builder,
                                             mlir::Location loc,
                                             const fir::MutableBoxValue &box) {
-  auto *context = builder.getContext();
-  mlir::Type descriptorTy = box.getAddr().getType();
-  mlir::IntegerType posTy = builder.getI32Type();
-  mlir::func::FuncOp callee = builder.createFunction(
-      loc, RTNAME_STRING(OpenMPAllocatableSetAllocIdx),
-      mlir::FunctionType::get(context, {descriptorTy, posTy}, {}));
-  llvm::SmallVector<mlir::Value> args{box.getAddr()};
-  args.push_back(builder.createIntegerConstant(loc, builder.getI32Type(),
-                                               kOpenMPTargetAllocatorPos));
+  using namespace Fortran::runtime::omp;
+  mlir::func::FuncOp callee =
+      fir::runtime::getRuntimeFunc<mkRTKey(OpenMPAllocatableSetAllocIdx)>(
+          loc, builder);
+  mlir::FunctionType fTy = callee.getFunctionType();
+  mlir::Value pos = builder.createIntegerConstant(loc, fTy.getInput(1),
+                                                  kOpenMPTargetAllocatorPos);
+  llvm::SmallVector<mlir::Value> args{box.getAddr(), pos};
   llvm::SmallVector<mlir::Value> operands;
-  for (auto [fst, snd] : llvm::zip(args, callee.getFunctionType().getInputs()))
+  for (auto [fst, snd] : llvm::zip(args, fTy.getInputs()))
     operands.emplace_back(builder.createConvert(loc, snd, fst));
   fir::CallOp::create(builder, loc, callee, operands);
 }
