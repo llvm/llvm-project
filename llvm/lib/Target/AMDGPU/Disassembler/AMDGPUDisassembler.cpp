@@ -1039,6 +1039,9 @@ DecodeStatus AMDGPUDisassembler::getInstruction(MCInst &MI, uint64_t &Size,
     }
   }
 
+  // The IsAsync operand of LDS DMA loads is not encoded.
+  insertNamedMCOperand(MI, MCOperand::createImm(0), AMDGPU::OpName::IsAsync);
+
   const MCInstrDesc &Desc = MCII->get(MI.getOpcode());
   if (SIInstrFlags::isMIMG(Desc)) {
     int VAddr0Idx =
