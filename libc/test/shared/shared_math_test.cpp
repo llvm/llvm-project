@@ -969,6 +969,7 @@ TEST(LlvmLibcSharedMathTest, AllBFloat16) {
 
 TEST(LlvmLibcSharedMathTest, StaticRounding) {
   using FPBits = LIBC_NAMESPACE::fputil::FPBits<float>;
+  using DoubleFPBits = LIBC_NAMESPACE::fputil::FPBits<double>;
 
   EXPECT_FP_EQ(
       1.0f, LIBC_NAMESPACE::shared::static_rounding::expf(0.0f, FE_TONEAREST));
@@ -1012,6 +1013,21 @@ TEST(LlvmLibcSharedMathTest, StaticRounding) {
                                    0.5f, FE_DOWNWARD));
   EXPECT_FP_EQ(0x1.94c582p+1f, LIBC_NAMESPACE::shared::static_rounding::exp10f(
                                    0.5f, FE_TOWARDZERO));
+
+  // Generated with Sollya:
+  // > prec = 200;
+  // > display = hexadecimal;
+  // > print(round(exp(1), D, RN), round(exp(1), D, RU),
+  //         round(exp(1), D, RD), round(exp(1), D, RZ));
+  EXPECT_FP_EQ(0x1.5bf0a8b145769p+1,
+               LIBC_NAMESPACE::shared::static_rounding::exp(1.0, FE_TONEAREST));
+  EXPECT_FP_EQ(0x1.5bf0a8b14576ap+1,
+               LIBC_NAMESPACE::shared::static_rounding::exp(1.0, FE_UPWARD));
+  EXPECT_FP_EQ(0x1.5bf0a8b145769p+1,
+               LIBC_NAMESPACE::shared::static_rounding::exp(1.0, FE_DOWNWARD));
+  EXPECT_FP_EQ(
+      0x1.5bf0a8b145769p+1,
+      LIBC_NAMESPACE::shared::static_rounding::exp(1.0, FE_TOWARDZERO));
 
   int rounding_modes[] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO};
   for (int rm : rounding_modes) {
@@ -1057,5 +1073,16 @@ TEST(LlvmLibcSharedMathTest, StaticRounding) {
                            FPBits::inf(Sign::NEG).get_val(), rm));
     EXPECT_FP_EQ(0.0f, LIBC_NAMESPACE::shared::static_rounding::exp10f(
                            FPBits::inf(Sign::NEG).get_val(), rm));
+
+    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::shared::static_rounding::exp(0.0, rm));
+    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::shared::static_rounding::exp(-0.0, rm));
+    EXPECT_TRUE(DoubleFPBits(LIBC_NAMESPACE::shared::static_rounding::exp(
+                                 DoubleFPBits::quiet_nan().get_val(), rm))
+                    .is_nan());
+    EXPECT_FP_EQ(DoubleFPBits::inf(Sign::POS).get_val(),
+                 LIBC_NAMESPACE::shared::static_rounding::exp(
+                     DoubleFPBits::inf(Sign::POS).get_val(), rm));
+    EXPECT_FP_EQ(0.0, LIBC_NAMESPACE::shared::static_rounding::exp(
+                          DoubleFPBits::inf(Sign::NEG).get_val(), rm));
   }
 }

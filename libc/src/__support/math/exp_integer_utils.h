@@ -11,7 +11,10 @@
 /// functions.
 ///
 //===----------------------------------------------------------------------===//
-//
+
+#ifndef LLVM_LIBC_SRC___SUPPORT_MATH_EXP_INTEGER_UTILS_H
+#define LLVM_LIBC_SRC___SUPPORT_MATH_EXP_INTEGER_UTILS_H
+
 #include "hdr/fenv_macros.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/FPUtil/multiply_add.h"
@@ -22,9 +25,6 @@
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h"
 #include "src/__support/macros/properties/types.h"
-
-#ifndef LLVM_LIBC_SRC___SUPPORT_MATH_EXP_INTEGER_UTILS_H
-#define LLVM_LIBC_SRC___SUPPORT_MATH_EXP_INTEGER_UTILS_H
 
 namespace LIBC_NAMESPACE_DECL {
 namespace math {
@@ -170,11 +170,15 @@ LIBC_ALWAYS_INLINE void exp_scale(uint64_t x_s_shifted, int x_e_unbiased,
 
   uint64_t k = 0;
   if (x_e_unbiased >= -1) {
-    int shift = 62 - x_e_unbiased;
+    // -1 <= x_e_unbiased <= 9
+    // 0 < 53 <= shift <= 63
+    uint32_t shift = static_cast<uint32_t>(62 - x_e_unbiased);
     k = (x_ln2 >> (64 + shift)).val[0];
     l2y_r = x_ln2 << (64 - shift);
   } else {
-    int shift = -x_e_unbiased - 2;
+    // -53 <= x_e_unbiased <= -2
+    // 0 <= -x_e_unbiased - 2 <= 51
+    uint32_t shift = static_cast<uint32_t>(-x_e_unbiased - 2);
     l2y_r = (shift < 128) ? (x_ln2 >> shift) : Frac128{};
   }
 

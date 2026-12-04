@@ -54,14 +54,24 @@ public:
     EXPECT_MATH_ERRNO(0);
   }
 
-  void test_overflow(double (*func)(double)) {
-    EXPECT_FP_EQ_WITH_EXCEPTION(inf, func(0x1.0p20), FE_OVERFLOW);
-    EXPECT_MATH_ERRNO(ERANGE);
+  void test_overflow(double (*func)(double),
+                     bool check_exception_and_errno = true) {
+    if (check_exception_and_errno) {
+      EXPECT_FP_EQ_WITH_EXCEPTION(inf, func(0x1.0p20), FE_OVERFLOW);
+      EXPECT_MATH_ERRNO(ERANGE);
+    } else {
+      EXPECT_FP_EQ(inf, func(0x1.0p20));
+    }
   }
 
-  void test_underflow(double (*func)(double)) {
-    EXPECT_FP_EQ_WITH_EXCEPTION(zero, func(-0x1.0p20), FE_UNDERFLOW);
-    EXPECT_MATH_ERRNO(ERANGE);
+  void test_underflow(double (*func)(double),
+                      bool check_exception_and_errno = true) {
+    if (check_exception_and_errno) {
+      EXPECT_FP_EQ_WITH_EXCEPTION(zero, func(-0x1.0p20), FE_UNDERFLOW);
+      EXPECT_MATH_ERRNO(ERANGE);
+    } else {
+      EXPECT_FP_EQ(zero, func(-0x1.0p20));
+    }
   }
 
 #ifdef LIBC_TEST_FTZ_DAZ
@@ -91,26 +101,26 @@ public:
 #define LIST_EXP_FTZ_DAZ_TESTS(suffix, func)
 #endif // LIBC_TEST_FTZ_DAZ
 
-#define LIST_EXP_TESTS(suffix, func, check_snan_invalid, check_exception)      \
+#define LIST_EXP_TESTS(suffix, func, check_snan_invalid,                       \
+                       check_exception_and_errno)                              \
   using LlvmLibcExpTest##suffix = ExpTest;                                     \
   TEST_F(LlvmLibcExpTest##suffix, SpecialNumbers) {                            \
     test_special_numbers(&func, check_snan_invalid);                           \
   }                                                                            \
   TEST_F(LlvmLibcExpTest##suffix, OverflowUnderflow) {                         \
-    if (check_exception) {                                                     \
-      test_overflow(&func);                                                    \
-      test_underflow(&func);                                                   \
-    }                                                                          \
+    test_overflow(&func, check_exception_and_errno);                           \
+    test_underflow(&func, check_exception_and_errno);                          \
   }                                                                            \
   LIST_EXP_FTZ_DAZ_TESTS(suffix, func)                                         \
   static_assert(true, "Require semicolon.")
 
 LIST_EXP_TESTS(Default, LIBC_NAMESPACE::exp, /*check_snan_invalid=*/true,
-               /*check_exception=*/true);
+               /*check_exception_and_errno=*/true);
 LIST_EXP_TESTS(DoubleEval, exp_double_eval, /*check_snan_invalid=*/false,
-               /*check_exception=*/true);
+               /*check_exception_and_errno=*/true);
 LIST_EXP_TESTS(IntegerEval, LIBC_NAMESPACE::math::integer_eval::exp,
-               /*check_snan_invalid=*/false, /*check_exception=*/false);
+               /*check_snan_invalid=*/false,
+               /*check_exception_and_errno=*/false);
 
 static double exp_static_rounding(double x) {
   return LIBC_NAMESPACE::math::static_rounding::exp(
@@ -118,4 +128,5 @@ static double exp_static_rounding(double x) {
 }
 
 LIST_EXP_TESTS(StaticRounding, exp_static_rounding,
-               /*check_snan_invalid=*/false, /*check_exception=*/false);
+               /*check_snan_invalid=*/false,
+               /*check_exception_and_errno=*/false);

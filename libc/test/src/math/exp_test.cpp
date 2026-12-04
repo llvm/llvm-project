@@ -58,12 +58,22 @@ public:
     EXPECT_FP_EQ_ALL_ROUNDING(1.0, func(-0.0));
   }
 
-  void test_overflow(double (*func)(double)) {
-    EXPECT_FP_EQ_WITH_EXCEPTION(inf, func(0x1.0p20), FE_OVERFLOW);
+  void test_overflow(double (*func)(double),
+                     bool check_exception_and_errno = true) {
+    if (check_exception_and_errno) {
+      EXPECT_FP_EQ_WITH_EXCEPTION(inf, func(0x1.0p20), FE_OVERFLOW);
+    } else {
+      EXPECT_FP_EQ(inf, func(0x1.0p20));
+    }
   }
 
-  void test_underflow(double (*func)(double)) {
-    EXPECT_FP_EQ_WITH_EXCEPTION(zero, func(-0x1.0p20), FE_UNDERFLOW);
+  void test_underflow(double (*func)(double),
+                      bool check_exception_and_errno = true) {
+    if (check_exception_and_errno) {
+      EXPECT_FP_EQ_WITH_EXCEPTION(zero, func(-0x1.0p20), FE_UNDERFLOW);
+    } else {
+      EXPECT_FP_EQ(zero, func(-0x1.0p20));
+    }
   }
 
   void test_tricky_inputs(double (*func)(double), double ulp_tolerance = 0.5,
@@ -170,16 +180,14 @@ public:
 };
 
 #define LIST_EXP_TESTS(suffix, func, ulp_tolerance, all_rounding,              \
-                       check_exception)                                        \
+                       check_exception_and_errno)                              \
   using LlvmLibcExpTest##suffix = ExpTest;                                     \
   TEST_F(LlvmLibcExpTest##suffix, SpecialNumbers) {                            \
     test_special_numbers(&func);                                               \
   }                                                                            \
   TEST_F(LlvmLibcExpTest##suffix, OverflowUnderflow) {                         \
-    if (check_exception) {                                                     \
-      test_overflow(&func);                                                    \
-      test_underflow(&func);                                                   \
-    }                                                                          \
+    test_overflow(&func, check_exception_and_errno);                           \
+    test_underflow(&func, check_exception_and_errno);                          \
   }                                                                            \
   TEST_F(LlvmLibcExpTest##suffix, TrickyInputs) {                              \
     test_tricky_inputs(&func, ulp_tolerance, all_rounding);                    \
@@ -191,13 +199,15 @@ public:
 
 LIST_EXP_TESTS(Default, LIBC_NAMESPACE::exp,
                /*ulp_tolerance=*/TOLERANCE + 0.5,
-               /*all_rounding=*/ALL_ROUNDING, /*check_exception=*/true);
+               /*all_rounding=*/ALL_ROUNDING,
+               /*check_exception_and_errno_and_errno=*/true);
 LIST_EXP_TESTS(DoubleEval, exp_double_eval,
                /*ulp_tolerance=*/TOLERANCE + 0.5,
-               /*all_rounding=*/ALL_ROUNDING, /*check_exception=*/true);
+               /*all_rounding=*/ALL_ROUNDING,
+               /*check_exception_and_errno=*/true);
 LIST_EXP_TESTS(IntegerEval, LIBC_NAMESPACE::math::integer_eval::exp,
-               /*ulp_tolerance=*/1.0, /*all_rounding=*/false,
-               /*check_exception=*/false);
+               /*ulp_tolerance=*/0.5, /*all_rounding=*/false,
+               /*check_exception_and_errno=*/false);
 
 static double exp_static_rounding(double x) {
   return LIBC_NAMESPACE::math::static_rounding::exp(
@@ -206,4 +216,4 @@ static double exp_static_rounding(double x) {
 
 LIST_EXP_TESTS(StaticRounding, exp_static_rounding,
                /*ulp_tolerance=*/0.5, /*all_rounding=*/true,
-               /*check_exception=*/false);
+               /*check_exception_and_errno=*/false);

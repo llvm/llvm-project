@@ -24,7 +24,8 @@
 #include "src/__support/macros/optimization.h"
 #include "src/__support/math/exp_integer_utils.h"
 
-// TODO: share *_integer_utils.h with exp2 the same way we did with expf/exp2f.
+// TODO: share *_integer_utils.h with exp2 the same way we did with
+// expf/exp2f.
 
 namespace LIBC_NAMESPACE_DECL {
 namespace math {
@@ -124,8 +125,8 @@ LIBC_ALWAYS_INLINE uint64_t exp_bits(uint64_t x_u,
   //  - 2^lo ~ 1 + lo + a0 * lo^2 + ...
   //
   // Then we can construct exp(x) pretty easily, as hi, mid, lo bits can be
-  // separate and be used independently, then we only need to reconstruct in the
-  // final steps, which makes our life easier.
+  // separate and be used independently, then we only need to reconstruct in
+  // the final steps, which makes our life easier.
   //
   // This algorithm will be implemented in 2 paths: fast (64-bit) and accurate
   // (128-bit) paths. The accurate path will only kick in when it's hard to
@@ -147,21 +148,13 @@ LIBC_ALWAYS_INLINE uint64_t exp_bits(uint64_t x_u,
 
   exp_scale(x_s_shifted, x_e_unbiased, is_neg, l2y_r, e_y, d);
 
-  // d >= 53 --> k >= 1076
-  // --> guaranteed to be below 2^-1074
-  //
-  // underflow
-  if (LIBC_UNLIKELY(is_neg && d >= 53)) {
-    return 0.0;
-  }
-
   Frac64 result = exp_fast_path(l2y_r.val[1]);
 
 #ifdef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
   return exp_handle_rounding(result, is_neg, d, e_y, rounding);
 #endif // LIBC_MATH_HAS_SKIP_ACCURATE_PASS
 
-  unsigned shift = is_neg && d >= 0 ? static_cast<unsigned>(12 + d) : 11;
+  uint32_t shift = is_neg && d >= 0 ? static_cast<uint32_t>(12 + d) : 11;
   uint64_t mask = UINT64_MAX >> (64 - shift);
 
   constexpr uint64_t ROUNDING_ERROR = 32;
