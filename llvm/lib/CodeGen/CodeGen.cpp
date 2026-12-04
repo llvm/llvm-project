@@ -76,7 +76,7 @@ void llvm::initializeCodeGen(PassRegistry &Registry) {
   initializeLowerEmuTLSPass(Registry);
   initializeLowerGlobalDtorsLegacyPassPass(Registry);
   initializeLowerIntrinsicsPass(Registry);
-  initializeMIRAddFSDiscriminatorsPass(Registry);
+  initializeMIRAddFSDiscriminatorsLegacyPass(Registry);
   initializeMIRCanonicalizerPass(Registry);
   initializeMIRNamerPass(Registry);
   initializeMIRProfileLoaderPassPass(Registry);
