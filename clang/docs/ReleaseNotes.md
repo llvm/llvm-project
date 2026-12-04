@@ -1827,9 +1827,14 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - The lock-order-reversal check in ``alpha.unix.PthreadLock`` is now disabled by default.
   It can be re-enabled with the ``WarnOnLockOrderReversal`` option.
 
+- The CFG lifetime-end elements are now enabled by default. The analyzer models the end of
+  an object's lifetime without explicitly needing the `cfg-lifetime=true` flag. (#GH228228)
+
 #### Moved checkers
 
 The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.UseAfterLifetimeEnd`.
+
+- The `alpha.core.DanglingPtrDeref` checker is now a core checker and carries a new name `core.StackUseAfterScope` (#GH233889).
 
 #### Diagnostic changes
 
