@@ -2398,6 +2398,27 @@ class PseudoCmpXchg128Pat
 def PseudoCmpXchg128 : PseudoCmpXchg128Pat;
 def PseudoCmpXchg128Acquire : PseudoCmpXchg128Pat;
 
+// i128 atomicrmw, expanded to a single LL.D/LD.D/SC.Q loop. For nand, $val is
+// the inverted operand.
+class PseudoAtomicRMW128
+    : Pseudo<(outs GPR:$res_lo, GPR:$res_hi, GPR:$scratch_lo, GPR:$scratch_hi),
+             (ins GPR:$addr, GPR:$val_lo, GPR:$val_hi)> {
+  let Constraints = "@earlyclobber $res_lo,@earlyclobber $res_hi,"
+                    "@earlyclobber $scratch_lo,@earlyclobber $scratch_hi";
+  let mayLoad = 1;
+  let mayStore = 1;
+  let hasSideEffects = 0;
+  let Size = 36;
+}
+
+def PseudoAtomicSwap128 : PseudoAtomicRMW128;
+def PseudoAtomicLoadAdd128 : PseudoAtomicRMW128;
+def PseudoAtomicLoadSub128 : PseudoAtomicRMW128;
+def PseudoAtomicLoadAnd128 : PseudoAtomicRMW128;
+def PseudoAtomicLoadOr128 : PseudoAtomicRMW128;
+def PseudoAtomicLoadXor128 : PseudoAtomicRMW128;
+def PseudoAtomicLoadNand128 : PseudoAtomicRMW128;
+
 def PseudoMaskedCmpXchg32
     : Pseudo<(outs GPR:$res, GPR:$scratch),
              (ins GPR:$addr, GPR:$cmpval, GPR:$newval, GPR:$mask,

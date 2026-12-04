@@ -529,6 +529,113 @@ static bool expandAtomicCmpXchg(MachineBasicBlock &MBB,
   return true;
 }
 
+static bool expandAtomicBinOp128(MachineBasicBlock &MBB,
+                                 MachineBasicBlock::iterator MBBI,
+                                 AtomicRMWInst::BinOp BinOp,
+                                 MachineBasicBlock::iterator &NextMBBI,
+                                 const LoongArchInstrInfo *TII) {
+  MachineInstr &MI = *MBBI;
+  DebugLoc DL = MI.getDebugLoc();
+  MachineFunction *MF = MBB.getParent();
+  auto LoopMBB = MF->CreateMachineBasicBlock(MBB.getBasicBlock());
+  auto DoneMBB = MF->CreateMachineBasicBlock(MBB.getBasicBlock());
+
+  // Insert new MBBs.
+  MF->insert(++MBB.getIterator(), LoopMBB);
+  MF->insert(++LoopMBB->getIterator(), DoneMBB);
+
+  // Set up successors and transfer remaining instructions to DoneMBB.
+  LoopMBB->addSuccessor(LoopMBB);
+  LoopMBB->addSuccessor(DoneMBB);
+  DoneMBB->splice(DoneMBB->end(), &MBB, MI, MBB.end());
+  DoneMBB->transferSuccessors(&MBB);
+  MBB.addSuccessor(LoopMBB);
+
+  Register DestLoReg = MI.getOperand(0).getReg();
+  Register DestHiReg = MI.getOperand(1).getReg();
+  Register ScratchLoReg = MI.getOperand(2).getReg();
+  Register ScratchHiReg = MI.getOperand(3).getReg();
+  Register AddrReg = MI.getOperand(4).getReg();
+  Register ValLoReg = MI.getOperand(5).getReg();
+  Register ValHiReg = MI.getOperand(6).getReg();
+
+  auto BuildOp = [&](unsigned Opc, Register Rd, Register Rj, Register Rk) {
+    BuildMI(LoopMBB, DL, TII->get(Opc), Rd).addReg(Rj).addReg(Rk);
+  };
+
+  // .loop:
+  //   ll.d dest_lo, (addr)
+  //   dbar acquire
+  //   ld.d dest_hi, (addr), 8
+  //   binop scratch_lo, scratch_hi, dest_lo, dest_hi, val_lo, val_hi
+  //   sc.q scratch_lo, scratch_hi, (addr)
+  //   beqz scratch_lo, loop
+  BuildMI(LoopMBB, DL, TII->get(LoongArch::LL_D), DestLoReg)
+      .addReg(AddrReg)
+      .addImm(0);
+  BuildMI(LoopMBB, DL, TII->get(LoongArch::DBAR)).addImm(0b10100);
+  BuildMI(LoopMBB, DL, TII->get(LoongArch::LD_D), DestHiReg)
+      .addReg(AddrReg)
+      .addImm(8);
+  Register StoreHiReg = ScratchHiReg;
+  switch (BinOp) {
+  default:
+    llvm_unreachable("Unexpected AtomicRMW BinOp");
+  case AtomicRMWInst::Xchg:
+    BuildOp(LoongArch::OR, ScratchLoReg, ValLoReg, LoongArch::R0);
+    StoreHiReg = ValHiReg;
+    break;
+  case AtomicRMWInst::Add:
+    // lo = dest_lo + val_lo; hi = dest_hi + val_hi + (lo < dest_lo)
+    BuildOp(LoongArch::ADD_D, ScratchLoReg, DestLoReg, ValLoReg);
+    BuildOp(LoongArch::SLTU, ScratchHiReg, ScratchLoReg, DestLoReg);
+    BuildOp(LoongArch::ADD_D, ScratchHiReg, ScratchHiReg, DestHiReg);
+    BuildOp(LoongArch::ADD_D, ScratchHiReg, ScratchHiReg, ValHiReg);
+    break;
+  case AtomicRMWInst::Sub:
+    // lo = dest_lo - val_lo; hi = dest_hi - (dest_lo < val_lo) - val_hi
+    BuildOp(LoongArch::SLTU, ScratchHiReg, DestLoReg, ValLoReg);
+    BuildOp(LoongArch::SUB_D, ScratchLoReg, DestLoReg, ValLoReg);
+    BuildOp(LoongArch::SUB_D, ScratchHiReg, DestHiReg, ScratchHiReg);
+    BuildOp(LoongArch::SUB_D, ScratchHiReg, ScratchHiReg, ValHiReg);
+    break;
+  case AtomicRMWInst::And:
+    BuildOp(LoongArch::AND, ScratchLoReg, DestLoReg, ValLoReg);
+    BuildOp(LoongArch::AND, ScratchHiReg, DestHiReg, ValHiReg);
+    break;
+  case AtomicRMWInst::Or:
+    BuildOp(LoongArch::OR, ScratchLoReg, DestLoReg, ValLoReg);
+    BuildOp(LoongArch::OR, ScratchHiReg, DestHiReg, ValHiReg);
+    break;
+  case AtomicRMWInst::Xor:
+    BuildOp(LoongArch::XOR, ScratchLoReg, DestLoReg, ValLoReg);
+    BuildOp(LoongArch::XOR, ScratchHiReg, DestHiReg, ValHiReg);
+    break;
+  case AtomicRMWInst::Nand:
+    // val is already inverted: ~(dest & v) = ~v | ~dest
+    BuildOp(LoongArch::ORN, ScratchLoReg, ValLoReg, DestLoReg);
+    BuildOp(LoongArch::ORN, ScratchHiReg, ValHiReg, DestHiReg);
+    break;
+  }
+  BuildMI(LoopMBB, DL, TII->get(LoongArch::SC_Q), ScratchLoReg)
+      .addReg(ScratchLoReg)
+      .addReg(StoreHiReg)
+      .addReg(AddrReg);
+  BuildMI(LoopMBB, DL, TII->get(LoongArch::BEQ))
+      .addReg(ScratchLoReg)
+      .addReg(LoongArch::R0)
+      .addMBB(LoopMBB);
+
+  NextMBBI = MBB.end();
+  MI.eraseFromParent();
+
+  LivePhysRegs LiveRegs;
+  computeAndAddLiveIns(LiveRegs, *LoopMBB);
+  computeAndAddLiveIns(LiveRegs, *DoneMBB);
+
+  return true;
+}
+
 static bool expandAtomicCmpXchg128(MachineBasicBlock &MBB,
                                    MachineBasicBlock::iterator MBBI,
                                    MachineBasicBlock::iterator &NextMBBI,
@@ -723,6 +830,20 @@ static bool expandMI(MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI,
   case LoongArch::PseudoCmpXchg128:
   case LoongArch::PseudoCmpXchg128Acquire:
     return expandAtomicCmpXchg128(MBB, MBBI, NextMBBI, TII);
+  case LoongArch::PseudoAtomicSwap128:
+    return expandAtomicBinOp128(MBB, MBBI, AtomicRMWInst::Xchg, NextMBBI, TII);
+  case LoongArch::PseudoAtomicLoadAdd128:
+    return expandAtomicBinOp128(MBB, MBBI, AtomicRMWInst::Add, NextMBBI, TII);
+  case LoongArch::PseudoAtomicLoadSub128:
+    return expandAtomicBinOp128(MBB, MBBI, AtomicRMWInst::Sub, NextMBBI, TII);
+  case LoongArch::PseudoAtomicLoadAnd128:
+    return expandAtomicBinOp128(MBB, MBBI, AtomicRMWInst::And, NextMBBI, TII);
+  case LoongArch::PseudoAtomicLoadOr128:
+    return expandAtomicBinOp128(MBB, MBBI, AtomicRMWInst::Or, NextMBBI, TII);
+  case LoongArch::PseudoAtomicLoadXor128:
+    return expandAtomicBinOp128(MBB, MBBI, AtomicRMWInst::Xor, NextMBBI, TII);
+  case LoongArch::PseudoAtomicLoadNand128:
+    return expandAtomicBinOp128(MBB, MBBI, AtomicRMWInst::Nand, NextMBBI, TII);
   case LoongArch::PseudoMaskedCmpXchg32:
     return expandAtomicCmpXchg(MBB, MBBI, true, 32, NextMBBI, TII);
   case LoongArch::PseudoMaskedAtomicLoadMax32:
