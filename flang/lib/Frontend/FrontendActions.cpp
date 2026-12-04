@@ -995,42 +995,39 @@ void CodeGenAction::runOptimizationPipeline(llvm::raw_pwrite_stream &os) {
 
   if (opts.hasProfileIRInstr()) {
     // -fprofile-generate.
-    pgoOpt = llvm::PGOOptions(
+    pgoOpt.emplace();
+    pgoOpt->ProfileFile =
         opts.InstrProfileOutput.empty()
             ? llvm::driver::getDefaultProfileGenName(libraryOptions)
-            : opts.InstrProfileOutput,
-        "", "", opts.MemoryProfileUsePath, llvm::PGOOptions::IRInstr,
-        llvm::PGOOptions::NoCSAction, llvm::PGOOptions::ColdFuncOpt::Default,
-        opts.DebugInfoForProfiling,
-        /*PseudoProbeForProfiling=*/false, false);
+            : opts.InstrProfileOutput;
+    pgoOpt->MemoryProfile = opts.MemoryProfileUsePath;
+    pgoOpt->Action = llvm::PGOOptions::IRInstr;
+    pgoOpt->DebugInfoForProfiling = opts.DebugInfoForProfiling;
   } else if (opts.hasProfileIRUse()) {
     // -fprofile-use.
-    auto CSAction = opts.hasProfileCSIRUse() ? llvm::PGOOptions::CSIRUse
-                                             : llvm::PGOOptions::NoCSAction;
-    pgoOpt = llvm::PGOOptions(
-        opts.ProfileInstrumentUsePath, "", opts.ProfileRemappingFile,
-        opts.MemoryProfileUsePath, llvm::PGOOptions::IRUse, CSAction,
-        llvm::PGOOptions::ColdFuncOpt::Default, opts.DebugInfoForProfiling);
+    pgoOpt.emplace();
+    pgoOpt->ProfileFile = opts.ProfileInstrumentUsePath;
+    pgoOpt->ProfileRemappingFile = opts.ProfileRemappingFile;
+    pgoOpt->MemoryProfile = opts.MemoryProfileUsePath;
+    pgoOpt->Action = llvm::PGOOptions::IRUse;
+    pgoOpt->CSAction = opts.hasProfileCSIRUse() ? llvm::PGOOptions::CSIRUse
+                                                : llvm::PGOOptions::NoCSAction;
+    pgoOpt->DebugInfoForProfiling = opts.DebugInfoForProfiling;
   } else if (!opts.SampleProfileFile.empty()) {
-    pgoOpt = llvm::PGOOptions(
-        opts.SampleProfileFile, "", opts.ProfileRemappingFile,
-        opts.MemoryProfileUsePath, llvm::PGOOptions::SampleUse,
-        llvm::PGOOptions::NoCSAction, llvm::PGOOptions::ColdFuncOpt::Default,
-        opts.DebugInfoForProfiling, opts.PseudoProbeForProfiling);
+    pgoOpt.emplace();
+    pgoOpt->ProfileFile = opts.SampleProfileFile;
+    pgoOpt->ProfileRemappingFile = opts.ProfileRemappingFile;
+    pgoOpt->MemoryProfile = opts.MemoryProfileUsePath;
+    pgoOpt->Action = llvm::PGOOptions::SampleUse;
+    pgoOpt->DebugInfoForProfiling = opts.DebugInfoForProfiling;
+    pgoOpt->PseudoProbeForProfiling = opts.PseudoProbeForProfiling;
   } else if (opts.PseudoProbeForProfiling) {
-    pgoOpt = llvm::PGOOptions(
-        /*ProfileFile=*/"", /*CSProfileGenFile=*/"",
-        /*ProfileRemappingFile=*/"",
-        /*MemoryProfile=*/"", llvm::PGOOptions::NoAction,
-        llvm::PGOOptions::NoCSAction, llvm::PGOOptions::ColdFuncOpt::Default,
-        opts.DebugInfoForProfiling, /*PseudoProbeForProfiling=*/true);
+    pgoOpt.emplace();
+    pgoOpt->DebugInfoForProfiling = opts.DebugInfoForProfiling;
+    pgoOpt->PseudoProbeForProfiling = true;
   } else if (opts.DebugInfoForProfiling) {
-    pgoOpt = llvm::PGOOptions(/*ProfileFile=*/"", /*CSProfileGenFile=*/"",
-                              /*ProfileRemappingFile=*/"", /*MemoryProfile=*/"",
-                              llvm::PGOOptions::NoAction,
-                              llvm::PGOOptions::NoCSAction,
-                              llvm::PGOOptions::ColdFuncOpt::Default,
-                              /*DebugInfoForProfiling=*/true);
+    pgoOpt.emplace();
+    pgoOpt->DebugInfoForProfiling = true;
   }
 
   llvm::StandardInstrumentations si(llvmModule->getContext(),

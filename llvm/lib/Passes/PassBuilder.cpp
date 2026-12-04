@@ -580,6 +580,8 @@ PassBuilder::PassBuilder(LLVMContext &Context, TargetMachine *TM,
       PTO(PTO.value_or(PipelineTuningOptions())
               .resolve(Context.getLibraryOptions())),
       PGOOpt(PGOOpt), PIC(PIC), FS(std::move(FS)) {
+  if (this->PGOOpt)
+    this->PGOOpt->resolve();
   if (TM)
     TM->registerPassBuilderCallbacks(*this);
   if (PIC) {

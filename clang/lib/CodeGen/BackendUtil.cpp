@@ -829,45 +829,54 @@ void EmitAssemblyHelper::RunOptimizationPipeline(
       CodeGen::getCodeGenCLOptions(TheModule->getContext());
   std::optional<PGOOptions> PGOOpt;
 
-  if (CodeGenOpts.hasProfileIRInstr())
+  if (CodeGenOpts.hasProfileIRInstr()) {
     // -fprofile-generate.
-    PGOOpt = PGOOptions(getProfileGenName(LibraryOptions, CodeGenOpts), "", "",
-                        CodeGenOpts.MemoryProfileUsePath, PGOOptions::IRInstr,
-                        PGOOptions::NoCSAction, CLOpts.pgo_cold_func_opt,
-                        CodeGenOpts.DebugInfoForProfiling,
-                        /*PseudoProbeForProfiling=*/false,
-                        CodeGenOpts.AtomicProfileUpdate);
-  else if (CodeGenOpts.hasProfileIRUse()) {
+    PGOOpt.emplace();
+    PGOOpt->ProfileFile = getProfileGenName(LibraryOptions, CodeGenOpts);
+    PGOOpt->MemoryProfile = CodeGenOpts.MemoryProfileUsePath;
+    PGOOpt->Action = PGOOptions::IRInstr;
+    PGOOpt->ColdOptType = CLOpts.pgo_cold_func_opt;
+    PGOOpt->DebugInfoForProfiling = CodeGenOpts.DebugInfoForProfiling;
+    PGOOpt->AtomicCounterUpdate = CodeGenOpts.AtomicProfileUpdate;
+  } else if (CodeGenOpts.hasProfileIRUse()) {
     // -fprofile-use.
-    auto CSAction = CodeGenOpts.hasProfileCSIRUse() ? PGOOptions::CSIRUse
-                                                    : PGOOptions::NoCSAction;
-    PGOOpt = PGOOptions(CodeGenOpts.ProfileInstrumentUsePath, "",
-                        CodeGenOpts.ProfileRemappingFile,
-                        CodeGenOpts.MemoryProfileUsePath, PGOOptions::IRUse,
-                        CSAction, CLOpts.pgo_cold_func_opt,
-                        CodeGenOpts.DebugInfoForProfiling);
-  } else if (!CodeGenOpts.SampleProfileFile.empty())
+    PGOOpt.emplace();
+    PGOOpt->ProfileFile = CodeGenOpts.ProfileInstrumentUsePath;
+    PGOOpt->ProfileRemappingFile = CodeGenOpts.ProfileRemappingFile;
+    PGOOpt->MemoryProfile = CodeGenOpts.MemoryProfileUsePath;
+    PGOOpt->Action = PGOOptions::IRUse;
+    PGOOpt->CSAction = CodeGenOpts.hasProfileCSIRUse() ? PGOOptions::CSIRUse
+                                                       : PGOOptions::NoCSAction;
+    PGOOpt->ColdOptType = CLOpts.pgo_cold_func_opt;
+    PGOOpt->DebugInfoForProfiling = CodeGenOpts.DebugInfoForProfiling;
+  } else if (!CodeGenOpts.SampleProfileFile.empty()) {
     // -fprofile-sample-use
-    PGOOpt = PGOOptions(
-        CodeGenOpts.SampleProfileFile, "", CodeGenOpts.ProfileRemappingFile,
-        CodeGenOpts.MemoryProfileUsePath, PGOOptions::SampleUse,
-        PGOOptions::NoCSAction, CLOpts.pgo_cold_func_opt,
-        CodeGenOpts.DebugInfoForProfiling, CodeGenOpts.PseudoProbeForProfiling);
-  else if (!CodeGenOpts.MemoryProfileUsePath.empty())
+    PGOOpt.emplace();
+    PGOOpt->ProfileFile = CodeGenOpts.SampleProfileFile;
+    PGOOpt->ProfileRemappingFile = CodeGenOpts.ProfileRemappingFile;
+    PGOOpt->MemoryProfile = CodeGenOpts.MemoryProfileUsePath;
+    PGOOpt->Action = PGOOptions::SampleUse;
+    PGOOpt->ColdOptType = CLOpts.pgo_cold_func_opt;
+    PGOOpt->DebugInfoForProfiling = CodeGenOpts.DebugInfoForProfiling;
+    PGOOpt->PseudoProbeForProfiling = CodeGenOpts.PseudoProbeForProfiling;
+  } else if (!CodeGenOpts.MemoryProfileUsePath.empty()) {
     // -fmemory-profile-use (without any of the above options)
-    PGOOpt =
-        PGOOptions("", "", "", CodeGenOpts.MemoryProfileUsePath,
-                   PGOOptions::NoAction, PGOOptions::NoCSAction,
-                   CLOpts.pgo_cold_func_opt, CodeGenOpts.DebugInfoForProfiling);
-  else if (CodeGenOpts.PseudoProbeForProfiling)
+    PGOOpt.emplace();
+    PGOOpt->MemoryProfile = CodeGenOpts.MemoryProfileUsePath;
+    PGOOpt->ColdOptType = CLOpts.pgo_cold_func_opt;
+    PGOOpt->DebugInfoForProfiling = CodeGenOpts.DebugInfoForProfiling;
+  } else if (CodeGenOpts.PseudoProbeForProfiling) {
     // -fpseudo-probe-for-profiling
-    PGOOpt = PGOOptions("", "", "", /*MemoryProfile=*/"", PGOOptions::NoAction,
-                        PGOOptions::NoCSAction, CLOpts.pgo_cold_func_opt,
-                        CodeGenOpts.DebugInfoForProfiling, true);
-  else if (CodeGenOpts.DebugInfoForProfiling)
+    PGOOpt.emplace();
+    PGOOpt->ColdOptType = CLOpts.pgo_cold_func_opt;
+    PGOOpt->DebugInfoForProfiling = CodeGenOpts.DebugInfoForProfiling;
+    PGOOpt->PseudoProbeForProfiling = true;
+  } else if (CodeGenOpts.DebugInfoForProfiling) {
     // -fdebug-info-for-profiling
-    PGOOpt = PGOOptions("", "", "", /*MemoryProfile=*/"", PGOOptions::NoAction,
-                        PGOOptions::NoCSAction, CLOpts.pgo_cold_func_opt, true);
+    PGOOpt.emplace();
+    PGOOpt->ColdOptType = CLOpts.pgo_cold_func_opt;
+    PGOOpt->DebugInfoForProfiling = true;
+  }
 
   // Check to see if we want to generate a CS profile.
   if (CodeGenOpts.hasProfileCSIRInstr()) {
@@ -881,11 +890,13 @@ void EmitAssemblyHelper::RunOptimizationPipeline(
              " pass");
       PGOOpt->CSProfileGenFile = getProfileGenName(LibraryOptions, CodeGenOpts);
       PGOOpt->CSAction = PGOOptions::CSIRInstr;
-    } else
-      PGOOpt = PGOOptions(
-          "", getProfileGenName(LibraryOptions, CodeGenOpts), "",
-          /*MemoryProfile=*/"", PGOOptions::NoAction, PGOOptions::CSIRInstr,
-          CLOpts.pgo_cold_func_opt, CodeGenOpts.DebugInfoForProfiling);
+    } else {
+      PGOOpt.emplace();
+      PGOOpt->CSProfileGenFile = getProfileGenName(LibraryOptions, CodeGenOpts);
+      PGOOpt->CSAction = PGOOptions::CSIRInstr;
+      PGOOpt->ColdOptType = CLOpts.pgo_cold_func_opt;
+      PGOOpt->DebugInfoForProfiling = CodeGenOpts.DebugInfoForProfiling;
+    }
   }
   if (TM)
     TM->setPGOOption(PGOOpt);

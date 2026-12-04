@@ -265,26 +265,30 @@ static void runNewPMPasses(const Config &Conf, Module &Mod, TargetMachine *TM,
                            const ModuleSummaryIndex *ImportSummary,
                            const DenseSet<StringRef> &BitcodeLibFuncs) {
   std::optional<PGOOptions> PGOOpt;
-  if (!Conf.SampleProfile.empty())
-    PGOOpt = PGOOptions(Conf.SampleProfile, "", Conf.ProfileRemapping,
-                        /*MemoryProfile=*/"", PGOOptions::SampleUse,
-                        PGOOptions::NoCSAction,
-                        PGOOptions::ColdFuncOpt::Default, true);
-  else if (Conf.RunCSIRInstr) {
-    PGOOpt = PGOOptions("", Conf.CSIRProfile, Conf.ProfileRemapping,
-                        /*MemoryProfile=*/"", PGOOptions::IRUse,
-                        PGOOptions::CSIRInstr, PGOOptions::ColdFuncOpt::Default,
-                        Conf.AddFSDiscriminator);
+  if (!Conf.SampleProfile.empty()) {
+    PGOOpt.emplace();
+    PGOOpt->ProfileFile = Conf.SampleProfile;
+    PGOOpt->ProfileRemappingFile = Conf.ProfileRemapping;
+    PGOOpt->Action = PGOOptions::SampleUse;
+    PGOOpt->DebugInfoForProfiling = true;
+  } else if (Conf.RunCSIRInstr) {
+    PGOOpt.emplace();
+    PGOOpt->CSProfileGenFile = Conf.CSIRProfile;
+    PGOOpt->ProfileRemappingFile = Conf.ProfileRemapping;
+    PGOOpt->Action = PGOOptions::IRUse;
+    PGOOpt->CSAction = PGOOptions::CSIRInstr;
+    PGOOpt->DebugInfoForProfiling = Conf.AddFSDiscriminator;
   } else if (!Conf.CSIRProfile.empty()) {
-    PGOOpt =
-        PGOOptions(Conf.CSIRProfile, "", Conf.ProfileRemapping,
-                   /*MemoryProfile=*/"", PGOOptions::IRUse, PGOOptions::CSIRUse,
-                   PGOOptions::ColdFuncOpt::Default, Conf.AddFSDiscriminator);
+    PGOOpt.emplace();
+    PGOOpt->ProfileFile = Conf.CSIRProfile;
+    PGOOpt->ProfileRemappingFile = Conf.ProfileRemapping;
+    PGOOpt->Action = PGOOptions::IRUse;
+    PGOOpt->CSAction = PGOOptions::CSIRUse;
+    PGOOpt->DebugInfoForProfiling = Conf.AddFSDiscriminator;
     NoPGOWarnMismatch = !Conf.PGOWarnMismatch;
   } else if (Conf.AddFSDiscriminator) {
-    PGOOpt = PGOOptions("", "", "", /*MemoryProfile=*/"", PGOOptions::NoAction,
-                        PGOOptions::NoCSAction,
-                        PGOOptions::ColdFuncOpt::Default, true);
+    PGOOpt.emplace();
+    PGOOpt->DebugInfoForProfiling = true;
   }
   TM->setPGOOption(PGOOpt);
 

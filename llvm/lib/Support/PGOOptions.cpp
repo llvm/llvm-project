@@ -10,19 +10,10 @@
 
 using namespace llvm;
 
-PGOOptions::PGOOptions(std::string ProfileFile, std::string CSProfileGenFile,
-                       std::string ProfileRemappingFile,
-                       std::string MemoryProfile, PGOAction Action,
-                       CSPGOAction CSAction, ColdFuncOpt ColdType,
-                       bool DebugInfoForProfiling, bool PseudoProbeForProfiling,
-                       bool AtomicCounterUpdate)
-    : ProfileFile(ProfileFile), CSProfileGenFile(CSProfileGenFile),
-      ProfileRemappingFile(ProfileRemappingFile), MemoryProfile(MemoryProfile),
-      Action(Action), CSAction(CSAction), ColdOptType(ColdType),
-      DebugInfoForProfiling(DebugInfoForProfiling ||
-                            (Action == SampleUse && !PseudoProbeForProfiling)),
-      PseudoProbeForProfiling(PseudoProbeForProfiling),
-      AtomicCounterUpdate(AtomicCounterUpdate) {
+void PGOOptions::resolve() {
+  DebugInfoForProfiling = DebugInfoForProfiling ||
+                          (Action == SampleUse && !PseudoProbeForProfiling);
+
   // Note, we do allow ProfileFile.empty() for Action=IRUse LTO can
   // callback with IRUse action without ProfileFile.
 
@@ -46,6 +37,8 @@ PGOOptions::PGOOptions(std::string ProfileFile, std::string CSProfileGenFile,
          !this->MemoryProfile.empty() || this->DebugInfoForProfiling ||
          this->PseudoProbeForProfiling);
 }
+
+PGOOptions::PGOOptions() = default;
 
 PGOOptions::PGOOptions(const PGOOptions &) = default;
 

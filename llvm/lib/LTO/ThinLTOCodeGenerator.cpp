@@ -242,22 +242,22 @@ static void optimizeModule(Module &TheModule, TargetMachine &TM,
                            bool DebugPassManager, ModuleSummaryIndex *Index) {
   std::optional<PGOOptions> PGOOpt;
   if (LTORunCSIRInstr) {
-    PGOOpt =
-        PGOOptions("", LTOCSIRProfile, "",
-                   /*MemoryProfile=*/"", PGOOptions::IRUse,
-                   PGOOptions::CSIRInstr, PGOOptions::ColdFuncOpt::Default);
+    PGOOpt.emplace();
+    PGOOpt->CSProfileGenFile = LTOCSIRProfile;
+    PGOOpt->Action = PGOOptions::IRUse;
+    PGOOpt->CSAction = PGOOptions::CSIRInstr;
   } else if (!LTOCSIRProfile.empty()) {
-    PGOOpt = PGOOptions(LTOCSIRProfile, "", "",
-                        /*MemoryProfile=*/"", PGOOptions::IRUse,
-                        PGOOptions::CSIRUse, PGOOptions::ColdFuncOpt::Default);
+    PGOOpt.emplace();
+    PGOOpt->ProfileFile = LTOCSIRProfile;
+    PGOOpt->Action = PGOOptions::IRUse;
+    PGOOpt->CSAction = PGOOptions::CSIRUse;
   } else if (StringRef SampleProfileFile =
                  SampleProfileLoaderPass::getSampleProfileFile(
                      TheModule.getContext());
              !SampleProfileFile.empty()) {
-    PGOOpt =
-        PGOOptions(SampleProfileFile.str(), "", "",
-                   /*MemoryProfile=*/"", PGOOptions::SampleUse,
-                   PGOOptions::NoCSAction, PGOOptions::ColdFuncOpt::Default);
+    PGOOpt.emplace();
+    PGOOpt->ProfileFile = SampleProfileFile.str();
+    PGOOpt->Action = PGOOptions::SampleUse;
   }
   LoopAnalysisManager LAM;
   FunctionAnalysisManager FAM;
