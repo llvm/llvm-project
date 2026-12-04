@@ -98,6 +98,13 @@ def GlobalVariableOpInterface : OpInterface<"GlobalVariableOpInterface"> {
       "isCompilerGenerated", (ins), [{
         return false;
       }]>,
+    InterfaceMethod<[{
+        Check if the global variable has local linkage. This matches LLVM's
+        `hasLocalLinkage`, which is true for private or internal linkage.
+      }],
+      "bool", "hasLocalLinkage", (ins), [{
+        return false;
+      }]>,
   ];
 }
 
@@ -179,6 +186,22 @@ def OutlineIdentityOperandOpInterface
                       "instance that reference values defined outside its "
                       "containing region.",
                       "void", "dropOutlinedIdentityOperands", (ins), [{}]>,
+  ];
+}
+
+def StoreLikeOpInterface : OpInterface<"StoreLikeOpInterface"> {
+  let cppNamespace = "::mlir::acc";
+
+  let description = [{
+    Names the bits an operation stores and the operands that receive them.
+    The source is an SSA operand, one dereference of an operand or symbol,
+    a symbol's address, or a source the operation cannot name.
+  }];
+
+  let methods = [
+    InterfaceMethod<"Appends each value stored by this operation.",
+      "void", "getStoredValues",
+      (ins "::llvm::SmallVectorImpl<::mlir::acc::StoredValue> &":$stored)>,
   ];
 }
 

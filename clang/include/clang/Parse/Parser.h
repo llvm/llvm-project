@@ -21,6 +21,7 @@
 #include "clang/Sema/SemaCodeCompletion.h"
 #include "clang/Sema/SemaObjC.h"
 #include "clang/Sema/SemaOpenMP.h"
+#include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/STLForwardCompat.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Frontend/OpenMP/OMPContext.h"
@@ -2813,11 +2814,13 @@ private:
   void ParseParameterDeclarationClause(
       Declarator &D, ParsedAttributes &attrs,
       SmallVectorImpl<DeclaratorChunk::ParamInfo> &ParamInfo,
-      SourceLocation &EllipsisLoc) {
+      SourceLocation &EllipsisLoc,
+      LateParsedAttrList *LateParamAttrs = nullptr) {
     return ParseParameterDeclarationClause(
         D.getContext(), attrs, ParamInfo, EllipsisLoc,
         D.getCXXScopeSpec().isSet() &&
-            D.isFunctionDeclaratorAFunctionDeclaration());
+            D.isFunctionDeclaratorAFunctionDeclaration(),
+        LateParamAttrs);
   }
 
   /// ParseParameterDeclarationClause - Parse a (possibly empty) parameter-list
@@ -2858,7 +2861,8 @@ private:
   void ParseParameterDeclarationClause(
       DeclaratorContext DeclaratorContext, ParsedAttributes &attrs,
       SmallVectorImpl<DeclaratorChunk::ParamInfo> &ParamInfo,
-      SourceLocation &EllipsisLoc, bool IsACXXFunctionDeclaration = false);
+      SourceLocation &EllipsisLoc, bool IsACXXFunctionDeclaration = false,
+      LateParsedAttrList *LateParamAttrs = nullptr);
 
   /// \verbatim
   /// [C90]   direct-declarator '[' constant-expression[opt] ']'
@@ -7382,7 +7386,7 @@ public:
   StmtResult
   ParseStatement(SourceLocation *TrailingElseLoc = nullptr,
                  ParsedStmtContext StmtCtx = ParsedStmtContext::SubStmt,
-                 LabelDecl *PrecedingLabel = nullptr);
+                 llvm::ArrayRef<LabelDecl *> PrecedingLabels = {});
 
   /// ParseStatementOrDeclaration - Read 'statement' or 'declaration'.
   /// \verbatim
@@ -7438,12 +7442,13 @@ public:
   StmtResult
   ParseStatementOrDeclaration(StmtVector &Stmts, ParsedStmtContext StmtCtx,
                               SourceLocation *TrailingElseLoc = nullptr,
-                              LabelDecl *PrecedingLabel = nullptr);
+                              llvm::ArrayRef<LabelDecl *> PrecedingLabels = {});
 
   StmtResult ParseStatementOrDeclarationAfterAttributes(
       StmtVector &Stmts, ParsedStmtContext StmtCtx,
       SourceLocation *TrailingElseLoc, ParsedAttributes &DeclAttrs,
-      ParsedAttributes &DeclSpecAttrs, LabelDecl *PrecedingLabel);
+      ParsedAttributes &DeclSpecAttrs,
+      llvm::ArrayRef<LabelDecl *> PrecedingLabels);
 
   /// Parse an expression statement.
   StmtResult ParseExprStatement(ParsedStmtContext StmtCtx);
@@ -7460,7 +7465,8 @@ public:
   /// \endverbatim
   ///
   StmtResult ParseLabeledStatement(ParsedAttributes &Attrs,
-                                   ParsedStmtContext StmtCtx);
+                                   ParsedStmtContext StmtCtx,
+                                   llvm::ArrayRef<LabelDecl *> PrecedingLabels);
 
   /// ParseCaseStatement
   /// \verbatim
@@ -7469,9 +7475,10 @@ public:
   /// [GNU]   'case' constant-expression '...' constant-expression ':' statement
   /// \endverbatim
   ///
-  StmtResult ParseCaseStatement(ParsedStmtContext StmtCtx,
-                                bool MissingCase = false,
-                                ExprResult Expr = ExprResult());
+  StmtResult
+  ParseCaseStatement(ParsedStmtContext StmtCtx, bool MissingCase = false,
+                     ExprResult Expr = ExprResult(),
+                     llvm::ArrayRef<LabelDecl *> PrecedingLabels = {});
 
   /// ParseDefaultStatement
   /// \verbatim
@@ -7480,9 +7487,12 @@ public:
   /// \endverbatim
   /// Note that this does not parse the 'statement' at the end.
   ///
-  StmtResult ParseDefaultStatement(ParsedStmtContext StmtCtx);
+  StmtResult
+  ParseDefaultStatement(ParsedStmtContext StmtCtx,
+                        llvm::ArrayRef<LabelDecl *> PrecedingLabels = {});
 
-  StmtResult ParseCompoundStatement(bool isStmtExpr = false);
+  StmtResult ParseCompoundStatement(bool isStmtExpr = false,
+                                    bool *StmtExprHasResult = nullptr);
 
   /// ParseCompoundStatement - Parse a "{}" block.
   ///
@@ -7508,7 +7518,8 @@ public:
   /// [GNU]   '__label__' identifier-list ';'
   /// \endverbatim
   ///
-  StmtResult ParseCompoundStatement(bool isStmtExpr, unsigned ScopeFlags);
+  StmtResult ParseCompoundStatement(bool isStmtExpr, unsigned ScopeFlags,
+                                    bool *StmtExprHasResult = nullptr);
 
   /// Parse any pragmas at the start of the compound expression. We handle these
   /// separately since some pragmas (FP_CONTRACT) must appear before any C
@@ -7525,7 +7536,8 @@ public:
   /// followed by a label and invoke the ActOnCompoundStmt action.  This expects
   /// the '{' to be the current token, and consume the '}' at the end of the
   /// block.  It does not manipulate the scope stack.
-  StmtResult ParseCompoundStatementBody(bool isStmtExpr = false);
+  StmtResult ParseCompoundStatementBody(bool isStmtExpr = false,
+                                        bool *StmtExprHasResult = nullptr);
 
   /// ParseParenExprOrCondition:
   /// \verbatim
@@ -7569,7 +7581,7 @@ public:
   /// [C++]   'switch' '(' condition ')' statement
   /// \endverbatim
   StmtResult ParseSwitchStatement(SourceLocation *TrailingElseLoc,
-                                  LabelDecl *PrecedingLabel);
+                                  llvm::ArrayRef<LabelDecl *> PrecedingLabels);
 
   /// ParseWhileStatement
   /// \verbatim
@@ -7578,7 +7590,7 @@ public:
   /// [C++]   'while' '(' condition ')' statement
   /// \endverbatim
   StmtResult ParseWhileStatement(SourceLocation *TrailingElseLoc,
-                                 LabelDecl *PrecedingLabel);
+                                 llvm::ArrayRef<LabelDecl *> PrecedingLabels);
 
   /// ParseDoStatement
   /// \verbatim
@@ -7586,7 +7598,7 @@ public:
   ///         'do' statement 'while' '(' expression ')' ';'
   /// \endverbatim
   /// Note: this lets the caller parse the end ';'.
-  StmtResult ParseDoStatement(LabelDecl *PrecedingLabel);
+  StmtResult ParseDoStatement(llvm::ArrayRef<LabelDecl *> PrecedingLabels);
 
   /// ParseForStatement
   /// \verbatim
@@ -7614,7 +7626,7 @@ public:
   /// [C++0x]   braced-init-list            [TODO]
   /// \endverbatim
   StmtResult ParseForStatement(SourceLocation *TrailingElseLoc,
-                               LabelDecl *PrecedingLabel,
+                               llvm::ArrayRef<LabelDecl *> PrecedingLabels,
                                CXXExpansionStmtDecl *ESD = nullptr);
 
   void ParseForRangeInitializerAfterColon(ForRangeInit &FRI,
@@ -7688,14 +7700,15 @@ public:
   ///       expression
   ///       expansion-init-list
   /// \endverbatim
-  StmtResult ParseExpansionStatement(SourceLocation *TrailingElseLoc,
-                                     LabelDecl *PrecedingLabel,
-                                     SourceLocation TemplateLoc);
+  StmtResult
+  ParseExpansionStatement(SourceLocation *TrailingElseLoc,
+                          llvm::ArrayRef<LabelDecl *> PrecedingLabels,
+                          SourceLocation TemplateLoc);
 
   StmtResult ParsePragmaLoopHint(StmtVector &Stmts, ParsedStmtContext StmtCtx,
                                  SourceLocation *TrailingElseLoc,
                                  ParsedAttributes &Attrs,
-                                 LabelDecl *PrecedingLabel);
+                                 llvm::ArrayRef<LabelDecl *> PrecedingLabels);
 
   void ParseMicrosoftIfExistsStatement(StmtVector &Stmts);
 

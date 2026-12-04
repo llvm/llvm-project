@@ -17,6 +17,7 @@
 #include "CIRGenCUDARuntime.h"
 #include "CIRGenCall.h"
 #include "CIRGenOpenMPRuntime.h"
+#include "CIRGenTBAA.h"
 #include "CIRGenTypeCache.h"
 #include "CIRGenTypes.h"
 #include "CIRGenVTables.h"
@@ -113,6 +114,9 @@ private:
   /// Holds the OpenMP runtime
   std::unique_ptr<CIRGenOpenMPRuntime> openMPRuntime;
 
+  /// Holds the TBAA information, if TBAA is enabled.
+  std::unique_ptr<CIRGenTBAA> tbaa;
+
   /// Per-function codegen information. Updated everytime emitCIR is called
   /// for FunctionDecls's.
   CIRGenFunction *curCGF = nullptr;
@@ -165,6 +169,9 @@ private:
 
   /// A queue of (optional) vtables to consider emitting.
   std::vector<const CXXRecordDecl *> deferredVTables;
+
+  /// Cache of type ids for virtual member function pointer types.
+  llvm::DenseMap<QualType, mlir::StringAttr> virtualMetadataIdMap;
 
   /// A queue of (optional) vtables that may be emitted opportunistically.
   std::vector<const CXXRecordDecl *> opportunisticVTables;
@@ -541,10 +548,12 @@ public:
   /// with codegen.
   clang::CharUnits getNaturalTypeAlignment(clang::QualType t,
                                            LValueBaseInfo *baseInfo = nullptr,
+                                           TBAAAccessInfo *tbaaInfo = nullptr,
                                            bool forPointeeType = false);
   clang::CharUnits
   getNaturalPointeeTypeAlignment(clang::QualType t,
-                                 LValueBaseInfo *baseInfo = nullptr);
+                                 LValueBaseInfo *baseInfo = nullptr,
+                                 TBAAAccessInfo *tbaaInfo = nullptr);
 
   /// Returns the minimum object size for an object of the given class type
   /// (or a class derived from it).
@@ -555,6 +564,46 @@ public:
     if (CXXRecordDecl *rd = ty->getAsCXXRecordDecl())
       return getMinimumClassObjectSize(rd);
     return getASTContext().getTypeSizeInChars(ty);
+  }
+
+  /// Returns the type descriptor used to describe accesses to objects of the
+  /// given type, or null if TBAA is disabled.
+  cir::TBAATypeDescriptorAttr getTBAATypeInfo(QualType qty);
+
+  /// Returns the TBAA information that describes an access to an object of the
+  /// given type.
+  TBAAAccessInfo getTBAAAccessInfo(QualType accessType);
+
+  /// Returns the type descriptor that describes the given base access type, or
+  /// null if the type is not suitable for use in TBAA access tags.
+  cir::TBAATypeDescriptorAttr getTBAABaseTypeInfo(QualType qty);
+
+  /// Returns the TBAA access tag for the given memory access.
+  cir::TBAATagAttr getTBAAAccessTagInfo(TBAAAccessInfo tbaaInfo);
+
+  /// Returns the merged TBAA information for the purpose of type casts.
+  TBAAAccessInfo mergeTBAAInfoForCast(TBAAAccessInfo sourceInfo,
+                                      TBAAAccessInfo targetInfo);
+
+  /// Returns the merged TBAA information for the purpose of conditional
+  /// operator.
+  TBAAAccessInfo mergeTBAAInfoForConditionalOperator(TBAAAccessInfo infoA,
+                                                     TBAAAccessInfo infoB);
+
+  /// Returns the TBAA information for an access with a given base lvalue.
+  TBAAAccessInfo getTBAAInfoForSubobject(LValue base, QualType accessType) {
+    if (base.getTBAAInfo().isMayAlias())
+      return TBAAAccessInfo::getMayAliasInfo();
+    return getTBAAAccessInfo(accessType);
+  }
+
+  /// Attaches the TBAA access tag of \p tbaaInfo to the load or store \p op.
+  template <typename OpTy>
+  void decorateOperationWithTBAA(OpTy op, TBAAAccessInfo tbaaInfo) {
+    static_assert(llvm::is_one_of<OpTy, cir::LoadOp, cir::StoreOp>::value,
+                  "expected a load or a store");
+    if (cir::TBAATagAttr tag = getTBAAAccessTagInfo(tbaaInfo))
+      op.setTbaaAttr(tag);
   }
 
   /// TODO: Add TBAAAccessInfo
@@ -661,6 +710,17 @@ public:
   /// address in the program, in which case its address is insignificant and it
   /// can be marked unnamed_addr.
   bool mayVTableBeDuplicated(cir::GlobalLinkageKind linkage) const;
+
+  /// Attach !type metadata to \p vtable.
+  void emitVTableTypeMetadata(const CXXRecordDecl *rd, cir::GlobalOp vtable,
+                              const VTableLayout &vtLayout);
+
+  /// Type metadata entry \p typeId for \p t at \p offset.
+  cir::TypeMetadataAttr createTypeMetadata(QualType t, CharUnits offset,
+                                           mlir::StringAttr typeId);
+
+  /// Type id of the virtual member function pointer type \p t.
+  mlir::StringAttr getVirtualMemPtrTypeId(QualType t);
 
   // Return whether RTTI information should be emitted for this target.
   bool shouldEmitRTTI(bool forEH = false) {

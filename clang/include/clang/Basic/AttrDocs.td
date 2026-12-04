@@ -685,13 +685,23 @@ follows.
 ```c++
 namespace sycl {
 class handler {
-  template<typename KernelName, typename... Ts>
-  void sycl_kernel_launch(const char* kernelSymbol, Ts&&... kernelArgs) {
+  template<typename KernelInfo, typename... Ts>
+  void sycl_kernel_launch(Ts&&... kernelArgs) {
     // This code will run on the host and is responsible for calling functions
     // appropriate for the desired offload backend (OpenCL, CUDA, HIP,
     // Level Zero, etc...) to copy the kernel arguments denoted by kernelArgs
     // to a device and to schedule an invocation of the offload kernel entry
-    // point denoted by kernelSymbol with the copied arguments.
+    // point with the copied arguments.
+    //
+    // The KernelInfo template parameter denotes an unspecified type which
+    // contains metadata for the kernel. It has the following members:
+    // - kernel_name: a type alias for the kernel name type. This corresponds
+    //   to the KernelName template parameter of SYCL kernel invocation
+    //   functions.
+    // - kernel_entry_point_name: a static constexpr array of char containing
+    //   the name of the generated offload kernel entry point function. The
+    //   array is suitable for use in constant expressions, including non-type
+    //   template arguments.
   }
 
   template<typename KernelName, typename KernelType>
@@ -709,9 +719,8 @@ public:
     // trigger generation of an offload kernel entry point and to schedule
     // an invocation of it on a device with kernelFunc (a SYCL kernel object)
     // passed as a kernel argument. This call will result in an implicit call
-    // to sycl_kernel_launch() with the symbol name for the generated offload
-    // kernel entry point passed as the first function argument followed by
-    // kernelFunc.
+    // to sycl_kernel_launch() with a synthesized kernel information type
+    // passed as the first template argument.
     kernel_entry_point<KernelName>(kernelFunc);
   }
 };
@@ -803,10 +812,15 @@ There are a few items worthy of note:
 
 Within `single_task()`, the call to `kernel_entry_point()` is effectively
 replaced with a synthesized call to a `sycl_kernel_launch` template that
-looks approximately as follows.
+looks approximately as follows where `kernel-info` is an exposition only
+name.
 
 ```c++
-sycl_kernel_launch<KN>("sycl-kernel-caller-for-KN", kernelFunc);
+struct kernel-info {
+  using kernel_name = KN;
+  static constexpr const char kernel_entry_point_name[] = "sycl-kernel-caller-for-KN";
+};
+sycl_kernel_launch<kernel-info>(kernelFunc);
 ```
 
 There are a few items worthy of note:
@@ -821,10 +835,10 @@ There are a few items worthy of note:
 3. The `sycl_kernel_launch` template is expected to be provided by the SYCL
    library implementation. It is responsible for copying the kernel arguments
    to device memory and for scheduling execution of the generated offload
-   kernel entry point identified by the symbol name passed as the first
-   function argument. `sycl-kernel-caller-for-KN` is substituted above for
-   the actual symbol name that would be generated for the offload kernel entry
-   point.
+   kernel entry point identified by the `kernel_entry_point_name` member of
+   the first template parameter. `sycl-kernel-caller-for-KN` is substituted
+   above for the actual symbol name that would be generated for the offload
+   kernel entry point.
 
 It is not necessary for a function declared with the `sycl_kernel_entry_point`
 attribute to be called for the offload kernel entry point to be emitted. For
@@ -1482,6 +1496,52 @@ f16_x16 reverse(f16_x16 v) { return v.sfedcba9876543210; }
 ```
 
 See the OpenCL documentation for some more complete examples.
+  }];
+}
+
+def CoopMatrixTypeDocs : Documentation {
+  let Category = DocCatType;
+  let Heading = "coop_mat";
+  let Content = [{
+The `coop_mat` attribute declares an OpenCL cooperative matrix type. Cooperative
+matrix operations are distributed across a set of invocations, such as a
+subgroup, allowing the implementation to optimize matrix multiply operations.
+
+The attribute is applied to a scalar numerical component type and takes four
+arguments:
+
+```c
+__attribute__((coop_mat(scope, rows, columns, use)))
+```
+- scope specifies the memory scope of the cooperative matrix.
+  Only one of the OpenCL memory scopes (memory_scope_sub_group) is supported for cooperative matrix.
+- rows specifies the number of rows in the matrix. It must be a constant expression.
+- columns specifies the number of columns in the matrix. It must be a constant expression.
+- use specifies the operand role of the matrix in coop_mat_muladd. It must be one of:
+  CLK_COOPERATIVE_MATRIX_A
+  CLK_COOPERATIVE_MATRIX_B
+  CLK_COOPERATIVE_MATRIX_ACCUMULATOR
+
+The coop_mat attribute can be used to declare local variables, function parameters, and function return values. Cooperative matrix types must not be used as kernel arguments.
+
+```c
+float vmat1 __attribute__((coop_mat(
+    memory_scope_sub_group,
+    8,
+    8,
+    CLK_COOPERATIVE_MATRIX_A)));
+
+typedef half chmat44 __attribute__((coop_mat(
+    memory_scope_sub_group,
+    4,
+    4,
+    CLK_COOPERATIVE_MATRIX_B)));
+chmat44 vmat2;
+```
+See [OpenCL C cl_khr_cooperative_matrix extension](https://github.com/KhronosGroup/OpenCL-Docs/pull/1627)
+for more details about the cooperative matrix usage and limitations.
+The OpenCL cooperative matrix extension is experimental, and its specification is still in draft form.
+This implementation and its interfaces may change.
   }];
 }
 
@@ -3105,20 +3165,27 @@ in the same way.
 If an enumerator does not exist in the kernel, libbpf poisons the instruction
 that loads its relocated value, and the verifier rejects the program if that
 instruction is reachable. A relocated case label is compared before the switch,
-so the program is rejected if the switch is reachable. A case label cannot have
-an existence check, so compare an enumerator that may not exist in an `if`
-instead, e.g., with libbpf's `bpf_core_enum_value_exists()`:
+so the program is rejected if the switch is reachable. An explicit
+`__builtin_preserve_enum_value()` call is relocated in a case label in the same
+way, so a case label can check whether an enumerator exists, e.g., with
+libbpf's `bpf_core_enum_value_exists()`:
 
 ```c
-if (bpf_core_enum_value_exists(enum E, B) && x == B)
-  return 1;
 switch (x) {
 case A:
   return 2;
+case bpf_core_enum_value_exists(enum E, B) ? B : -1:
+  return 1;
 default:
   return 0;
 }
 ```
+
+The relocated value of `B` is only loaded if `B` exists, and otherwise the case
+compares `x` with `-1`, so `-1` should not be a value of `x`. The local value of
+an explicit call, i.e., 1 for `bpf_core_enum_value_exists()` and the value in
+the local enum for `bpf_core_enum_value()`, is used for the checks above. An
+explicit call requires -g, as elsewhere.
 
 The `default:` label handles the enumerators that the kernel has but the local
 enum does not. `-fbpf-no-enum-reloc=` below is not an alternative for an enum
@@ -3348,12 +3415,21 @@ the backend to generate appropriate function entry/exit code so that it can be
 used directly as an interrupt service routine.
 
 Permissible values for this parameter are `machine`, `supervisor`,
-`rnmi`, `qci-nest`, `qci-nonest`, `SiFive-CLIC-preemptible`, and
-`SiFive-CLIC-stack-swap`. If there is no parameter, then it defaults to
-`machine`.
+`rnmi`, `preemptible`, `push-pop`, `qci-nest`, `qci-nonest`,
+`SiFive-CLIC-preemptible`, and `SiFive-CLIC-stack-swap`. If there is no
+parameter, then it defaults to `machine`.
 
 The `rnmi` value is used for resumable non-maskable interrupts. It requires the
 standard Smrnmi extension.
+
+The `preemptible` and `push-pop` values are used with the ACLIC fast Interrupt
+extensions. The `preemptible` value requires `Smnip` for machine-mode
+interrupts or `Ssnip` for supervisor-mode interrupts. It saves the interrupt
+status and exception PC before re-enabling interrupts. The `push-pop` value
+requires `Smip` for machine-mode interrupts or `Ssip` for supervisor-mode
+interrupts. It assumes that `a0`-`a5` were saved by the interrupt trap and
+returns with `mipopret` or `sipopret`. These values may be combined with each
+other and with either `machine` or `supervisor`.
 
 The `qci-nest` and `qci-nonest` values require Qualcomm's Xqciint extension
 and are used for Machine-mode Interrupts and Machine-mode Non-maskable
@@ -3378,6 +3454,7 @@ to be emitted. In case of repeated declarations, the last one prevails.
 References:
 - [GCC RISC-V Attributes](https://gcc.gnu.org/onlinedocs/gcc/RISC-V-Function-Attributes.html)
 - [The RISC-V Instruction Set Manual Volume II: Privileged Architecture Version 1.10](https://docs.riscv.org/reference/isa/v1.10/_attachments/riscv-privileged.pdf)
+- [RISC-V Fast Interrupt v0.20](https://github.com/riscv/riscv-fast-interrupt/releases/tag/v0.20)
 - [Xqci extension v0.13](https://github.com/quic/riscv-unified-db/releases/tag/Xqci-0.13.0)
 - [SiFive Interrupt Cookbook Version 1.2](https://sifive.cdn.prismic.io/sifive/d1984d2b-c9b9-4c91-8de0-d68a5e64fa0f_sifive-interrupt-cookbook-v1p2.pdf)
   }];
@@ -9842,8 +9919,13 @@ Currently supported built-ins:
 * `PointSize`: the GLSL equivalent is `gl_PointSize`. Must be a scalar
   `float`, or a `half` when native 16-bit types are not enabled (it is then
   treated as `float`). Can be used as a vertex or mesh shader output, or as a
-  hull, domain or geometry shader input or output. It cannot be used in a pixel
-  shader.
+  hull, domain or geometry shader input or output. It can be declared as a
+  pixel shader input, so that a pixel shader can reuse the vertex shader's
+  output struct, but Vulkan does not allow the pixel shader to use it.
+  Compilation fails if a read of the value survives optimization. At `-O0`,
+  it also fails for an unread struct field, because the entry point copies
+  every field of the struct. An unread scalar input compiles at every
+  optimization level. It cannot be a pixel shader output.
 
 A declaration annotated with `[[vk::builtin]]` does not take part in
 `vk::location` assignment, and cannot also be annotated with `[[vk::location]]`.
