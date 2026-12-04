@@ -7496,9 +7496,9 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
           A->getOption().matches(options::OPT_fstack_check) ||
           A->getOption().matches(options::OPT_fstack_clash_protection);
   } else {
-    UseStackChecking = Args.hasFlag(options::OPT_fstack_check,
-                                    options::OPT_fno_stack_check,
-                                    UseStackChecking);
+    UseStackChecking =
+        Args.hasFlag(options::OPT_fstack_check, options::OPT_fno_stack_check,
+                     UseStackChecking);
   }
   if (UseStackChecking)
     CmdArgs.push_back("-fstack-check");

@@ -2664,7 +2664,7 @@ bool AArch64LegalizerInfo::legalizeDynStackAlloc(
   // The "probe-stack" attribute either holds the symbol to call, or the
   // special string "inline-asm".
   StringRef ProbeStackAttr =
-    MF.getFunction().getFnAttribute("probe-stack").getValueAsString();
+      MF.getFunction().getFnAttribute("probe-stack").getValueAsString();
 
   // FIXME: "inline-asm" isn't supported on darwin here, fallback to the
   // generic implementation.

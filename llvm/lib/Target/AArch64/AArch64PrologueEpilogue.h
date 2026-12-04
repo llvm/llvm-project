@@ -131,8 +131,7 @@ private:
 
   void emitEmptyStackFramePrologue(int64_t NumBytes,
                                    MachineBasicBlock::iterator MBBI,
-                                   const DebugLoc &DL,
-                                   int StackProbeSize,
+                                   const DebugLoc &DL, int StackProbeSize,
                                    StringRef ProbeSym) const;
 
   void emitFramePointerSetup(MachineBasicBlock::iterator MBBI,

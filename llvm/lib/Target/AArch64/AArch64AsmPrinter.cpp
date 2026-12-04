@@ -1147,8 +1147,8 @@ void AArch64AsmPrinter::LowerPtrAuthStkChkIndirectCall(const MachineInstr &MI) {
   OutStreamer->emitInstruction(
       MCInstBuilder(AArch64::ADRP)
           .addReg(AArch64::X17)
-          .addExpr(MCSymbolRefExpr::create(
-              TargetFnSym, AArch64::S_MACHO_PAGE, OutContext)),
+          .addExpr(MCSymbolRefExpr::create(TargetFnSym, AArch64::S_MACHO_PAGE,
+                                           OutContext)),
       *STI);
 
   MCSymbol *LOHLabel2 = createTempSymbol("loh");

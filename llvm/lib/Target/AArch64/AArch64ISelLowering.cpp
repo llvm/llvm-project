@@ -34772,8 +34772,8 @@ void AArch64TargetLowering::finalizeLowering(MachineFunction &MF) const {
 // Unlike X86, we let frame lowering assign offsets to all catch objects.
 bool AArch64TargetLowering::needsFixedCatchObjects() const { return true; }
 
-StringRef
-AArch64TargetLowering::getStackProbeSymbolName(const MachineFunction &MF) const {
+StringRef AArch64TargetLowering::getStackProbeSymbolName(
+    const MachineFunction &MF) const {
   // If the function specifically requests stack probes, emit them.
   if (MF.getFunction().hasFnAttribute("probe-stack"))
     return MF.getFunction().getFnAttribute("probe-stack").getValueAsString();

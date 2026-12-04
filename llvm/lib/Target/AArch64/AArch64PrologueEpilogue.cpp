@@ -1037,8 +1037,8 @@ void AArch64PrologueEmitter::emitSwiftAsyncContextFramePointer(
 }
 
 void AArch64PrologueEmitter::emitEmptyStackFramePrologue(
-    int64_t NumBytes, MachineBasicBlock::iterator MBBI,
-    const DebugLoc &DL, int StackProbeSize, StringRef ProbeSym) const {
+    int64_t NumBytes, MachineBasicBlock::iterator MBBI, const DebugLoc &DL,
+    int StackProbeSize, StringRef ProbeSym) const {
   assert(!HasFP && "unexpected function without stack frame but with FP");
   assert(!AFL.getSVEStackSize(MF) &&
          "unexpected function without stack frame but with SVE objects");
@@ -1234,8 +1234,8 @@ void AArch64PrologueEmitter::emitDarwinStackProbe(
       .setMIFlags(MachineInstr::FrameSetup);
 
   BuildMI(MBB, MBBI, DL, TII->get(AArch64::StkChkIndirectCall))
-    .addRegMask(RegInfo->getDarwinStackProbePreservedMask())
-    .setMIFlags(MachineInstr::FrameSetup);
+      .addRegMask(RegInfo->getDarwinStackProbePreservedMask())
+      .setMIFlags(MachineInstr::FrameSetup);
 
   if (SaveScratchRegs) {
     if (X16Live || X17Live)
