@@ -147,9 +147,12 @@ class PCHContainerGenerator : public ASTConsumer {
   void emitDeferredDebugInfo() {
     CodeGen::CGDebugInfo &DI = *Builder->getModuleDebugInfo();
     DebugTypeVisitor DTV(DI, *Ctx);
+#ifndef NDEBUG
+    size_t NumDeferred = Deferred.size();
+#endif
     for (const DeferredDecl &E : Deferred) {
       if (Diags.hasErrorOccurred())
-        return;
+        break;
       switch (E.K) {
       case DeferredDecl::Traverse:
         DTV.TraverseDecl(const_cast<Decl *>(E.D));
@@ -162,6 +165,8 @@ class PCHContainerGenerator : public ASTConsumer {
         break;
       }
     }
+    assert(Deferred.size() == NumDeferred &&
+           "generating debug info must not record more callbacks");
   }
 
   /// Imports are not deferred: CGDebugInfo scopes them to the module that
