@@ -81,6 +81,12 @@ The rules are:
   outside the operation the analysis was computed for.
 - If `%p` points to unknown, a load through `%p` returns unknown and a store
   through `%p` makes the stored objects escape.
+- Comparing two pointers with `cir.cmp`, or testing a pointer for null with
+  `cir.cast ptr_to_bool`, doesn't make the objects they point to escape: the
+  result is a boolean, from which code can't get back to an object. Such code
+  does learn something about the address, so a user that needs to know whether
+  an address may be compared, for example to fold `&a == p`, can't rely on
+  escapes for it.
 - Any other use of a value makes the objects it points to escape.
 
 When an object escapes, code the analysis does not see may access it, so its

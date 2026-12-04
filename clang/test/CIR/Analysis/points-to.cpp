@@ -65,3 +65,16 @@ void two_paths(bool c) {
     p = &b;
   *p = 1; // expected-remark {{points to [a, b]}}
 }
+
+// Testing `pp` for null and comparing `p` with `q` give booleans, from which
+// code can't get back to an object, so `p` and `a` don't escape.
+bool null_check_and_compare(int *q) {
+  int a;
+  int *p = &a;
+  int **pp = &p;
+  if (pp) // expected-remark {{points to [p]}}
+    // expected-remark @+1 {{points to [p]}}
+    **pp = 1; // expected-remark {{points to [a]}}
+  // expected-remark @+1 {{points to [a]}}
+  return p == q; // expected-remark {{points to [unknown]}}
+}

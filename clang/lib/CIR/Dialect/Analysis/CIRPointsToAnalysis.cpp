@@ -247,6 +247,16 @@ bool PointsToAnalysis::markEscaped(llvm::ArrayRef<mlir::Value> objects,
 }
 
 bool PointsToAnalysis::visit(mlir::Operation *op) {
+  // The analysis does not know what any other operation does with an address
+  // it receives, so the objects it points to escape. The results of such an
+  // operation have no set, and so point to "unknown".
+  auto escapeOperands = [&] {
+    bool changed = false;
+    for (mlir::Value operand : op->getOperands())
+      changed |= markEscaped(getPointsTo(operand).getObjects(), op);
+    return changed;
+  };
+
   return llvm::TypeSwitch<mlir::Operation *, bool>(op)
       .Case([&](cir::StoreOp store) {
         const PointsToSet &addr = getPointsTo(store.getAddr());
@@ -275,13 +285,13 @@ bool PointsToAnalysis::visit(mlir::Operation *op) {
           loaded.insertUnknown();
         return addTo(valuePointsTo[load.getResult()], loaded, op);
       })
-      .Default([&](mlir::Operation *) {
-        // The analysis does not know what any other operation does with an
-        // address it receives, so the objects it points to escape. The results
-        // of such an operation have no set, and so point to "unknown".
-        bool changed = false;
-        for (mlir::Value operand : op->getOperands())
-          changed |= markEscaped(getPointsTo(operand).getObjects(), op);
-        return changed;
-      });
+      // Comparing addresses or testing one for null gives a boolean, from
+      // which no code can get back to an object, so nothing escapes.
+      .Case([&](cir::CmpOp) { return false; })
+      .Case([&](cir::CastOp cast) {
+        if (cast.getKind() == cir::CastKind::ptr_to_bool)
+          return false;
+        return escapeOperands();
+      })
+      .Default([&](mlir::Operation *) { return escapeOperands(); });
 }

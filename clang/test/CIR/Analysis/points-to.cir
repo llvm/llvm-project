@@ -336,3 +336,30 @@ cir.func @member_escapes() -> !s32i {
   %v = cir.load %a2 : !cir.ptr<!s32i>, !s32i
   cir.return %v : !s32i
 }
+
+// -----
+
+// Comparing pointers or testing one for null gives a boolean, from which code
+// cannot get back to an object, so `a` and `p` don't escape. Other casts make
+// the object escape, see @unmodeled_op.
+
+!s32i = !cir.int<s, 32>
+cir.func @compare(%q: !cir.ptr<!s32i>) {
+  %a = cir.alloca "a" align(4) : !cir.ptr<!s32i>
+  %p = cir.alloca "p" align(8) : !cir.ptr<!cir.ptr<!s32i>>
+  cir.store %a, %p : !cir.ptr<!s32i>, !cir.ptr<!cir.ptr<!s32i>>
+  %eq = cir.cmp eq %a, %q : !cir.ptr<!s32i>
+  // expected-remark @below {{points to [a]}}
+  %v = cir.load %p : !cir.ptr<!cir.ptr<!s32i>>, !cir.ptr<!s32i>
+  cir.return
+}
+
+cir.func @null_check() {
+  %a = cir.alloca "a" align(4) : !cir.ptr<!s32i>
+  %p = cir.alloca "p" align(8) : !cir.ptr<!cir.ptr<!s32i>>
+  cir.store %a, %p : !cir.ptr<!s32i>, !cir.ptr<!cir.ptr<!s32i>>
+  %nonnull = cir.cast ptr_to_bool %p : !cir.ptr<!cir.ptr<!s32i>> -> !cir.bool
+  // expected-remark @below {{points to [a]}}
+  %v = cir.load %p : !cir.ptr<!cir.ptr<!s32i>>, !cir.ptr<!s32i>
+  cir.return
+}
