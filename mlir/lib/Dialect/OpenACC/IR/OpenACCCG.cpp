@@ -789,6 +789,9 @@ BlockArgument ComputeRegionOp::gpuParWidth(gpu::Processor processor) {
 }
 
 LogicalResult ComputeRegionOp::verify() {
+  if (getOperation()->getParentOfType<ComputeRegionOp>())
+    return emitOpError("cannot be nested inside another acc.compute_region");
+
   for (auto op : getLaunchArgs())
     if (!op.getDefiningOp<acc::ParWidthOp>())
       return emitOpError(

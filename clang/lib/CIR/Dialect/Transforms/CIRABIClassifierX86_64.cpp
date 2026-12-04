@@ -75,6 +75,8 @@ protected:
   const llvm::abi::TargetInfo &
   getTargetInfo(cir::FuncOp featureSource) override;
 
+  bool hasSseUpClass() const override { return true; }
+
 private:
   /// One library classifier per AVX level, built on first use.  A
   /// per-function target attribute can raise the level above the module's.
