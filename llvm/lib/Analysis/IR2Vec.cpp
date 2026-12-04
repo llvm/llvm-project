@@ -175,8 +175,7 @@ Embedding SymbolicEmbedder::computeEmbeddings(const Instruction &I) const {
       continue;
     ArgEmb += Vocab[*Op];
   }
-  auto InstVector =
-      Vocab[I.getOpcode()] + Vocab[I.getType()->getTypeID()] + ArgEmb;
+  auto InstVector = Vocab[I.getOpcode()] + Vocab[*I.getType()] + ArgEmb;
   if (const auto *IC = dyn_cast<CmpInst>(&I))
     InstVector += Vocab[IC->getPredicate()];
   return InstVector;
@@ -225,8 +224,7 @@ Embedding FlowAwareEmbedder::computeEmbeddings(const Instruction &I) const {
   }
   // Create the instruction vector by combining opcode, type, and arguments
   // embeddings
-  auto InstVector =
-      Vocab[I.getOpcode()] + Vocab[I.getType()->getTypeID()] + ArgEmb;
+  auto InstVector = Vocab[I.getOpcode()] + Vocab[*I.getType()] + ArgEmb;
   if (const auto *IC = dyn_cast<CmpInst>(&I))
     InstVector += Vocab[IC->getPredicate()];
   InstVecMap[&I] = InstVector;
