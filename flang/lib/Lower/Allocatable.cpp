@@ -192,11 +192,9 @@ static void genOpenMPAllocatableSetAllocIdx(fir::FirOpBuilder &builder,
   mlir::FunctionType fTy = callee.getFunctionType();
   mlir::Value pos = builder.createIntegerConstant(loc, fTy.getInput(1),
                                                   kOpenMPTargetAllocatorPos);
-  llvm::SmallVector<mlir::Value> args{box.getAddr(), pos};
-  llvm::SmallVector<mlir::Value> operands;
-  for (auto [fst, snd] : llvm::zip(args, fTy.getInputs()))
-    operands.emplace_back(builder.createConvert(loc, snd, fst));
-  fir::CallOp::create(builder, loc, callee, operands);
+  llvm::SmallVector<mlir::Value> args =
+      fir::runtime::createArguments(builder, loc, fTy, box.getAddr(), pos);
+  fir::CallOp::create(builder, loc, callee, args);
 }
 
 /// Generate a sequence of runtime calls to allocate memory.
