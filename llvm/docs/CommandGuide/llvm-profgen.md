@@ -35,8 +35,8 @@ must contain branch stacks, for example from recording with `-b`.
 
 :::{option} --unsymbolized-profile=<unsymbolized profile>, --up
 Path of the unsymbolized profile created by `llvm-profgen` with
-`--skip-symbolization` (or another tool emitting the same format). Lines
-starting with `//` (after optional leading whitespace) are treated as
+`--skip-symbolization` (or a compatible producer emitting the same format).
+Lines starting with `//` (after optional leading whitespace) are treated as
 comments and ignored.
 :::
 
