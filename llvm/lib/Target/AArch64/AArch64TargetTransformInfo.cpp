@@ -5031,7 +5031,7 @@ InstructionCost AArch64TTIImpl::getVectorInstrCostHelper(
     if (Scalar) {
       assert(Index < cast<FixedVectorType>(Ty)->getNumElements() &&
              "Extract with index outside of vector");
-      bool HasScalarUser = false;
+      [[maybe_unused]] bool HasScalarUser = false;
       for (auto &[S, U, L] : ScalarUserAndIdx) {
         if (!IsUserFMulScalarTy(U)) {
           // Every user of Scalar must be suitable FMul
