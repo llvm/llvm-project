@@ -722,8 +722,9 @@ void CIRGenFunction::initializeVTablePointer(mlir::Location loc,
   auto vtablePtr =
       cir::VTableGetVPtrOp::create(builder, loc, classAddr.getPointer());
   Address vtableField = Address(vtablePtr, classAddr.getAlignment());
-  builder.createStore(loc, vtableAddressPoint, vtableField);
-  assert(!cir::MissingFeatures::tbaaVTablePtr());
+  cir::StoreOp store =
+      builder.createStore(loc, vtableAddressPoint, vtableField);
+  decorateOperationWithTBAA(store, cgm.getTBAAVTablePtrAccessInfo());
   assert(!cir::MissingFeatures::createInvariantGroup());
 }
 
@@ -1604,8 +1605,8 @@ mlir::Value CIRGenFunction::getVTablePtr(mlir::Location loc, Address thisAddr,
       cir::VTableGetVPtrOp::create(builder, loc, thisAddr.getPointer());
   Address vtablePtrAddr = Address(vtablePtr, thisAddr.getAlignment());
 
-  auto vtable = builder.createLoad(loc, vtablePtrAddr);
-  assert(!cir::MissingFeatures::tbaaVTablePtr());
+  cir::LoadOp vtable = builder.createLoad(loc, vtablePtrAddr);
+  decorateOperationWithTBAA(vtable, cgm.getTBAAVTablePtrAccessInfo());
 
   if (cgm.getCodeGenOpts().OptimizationLevel > 0 &&
       cgm.getCodeGenOpts().StrictVTablePointers) {

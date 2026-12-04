@@ -23399,29 +23399,29 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
         getScalarizationOverhead(*TTI, Opts.slp_revec, VL.front()->getType(),
                                  MaskVecTy, DemandedElts, /*Insert=*/true,
                                  /*Extract=*/false, CostKind);
-    const TreeEntry *BestEntry = nullptr;
-    auto MaskSlice = MutableArrayRef(Mask).slice(MaskBase, VL.size());
+    std::optional<unsigned> BestEntry;
     if (FirstShuffleCost < ShuffleCost) {
-      for (int &Idx : MaskSlice)
-        if (Idx >= static_cast<int>(VF))
-          Idx = PoisonMaskElem;
-      BestEntry = Entries.front();
+      BestEntry = 0;
       ShuffleCost = FirstShuffleCost;
     }
     if (SecondShuffleCost < ShuffleCost) {
-      for (int &Idx : MaskSlice) {
-        if (Idx < static_cast<int>(VF))
-          Idx = PoisonMaskElem;
-        else
-          Idx -= VF;
-      }
-      BestEntry = Entries[1];
+      BestEntry = 1;
       ShuffleCost = SecondShuffleCost;
     }
     if (BuildVectorCost >= ShuffleCost) {
       if (BestEntry) {
+        // Keep only the lanes of the best entry, the other lanes are inserted.
+        for (int &Idx : MutableArrayRef(Mask).slice(MaskBase, VL.size())) {
+          if (Idx == PoisonMaskElem)
+            continue;
+          if ((Idx >= static_cast<int>(VF)) != (*BestEntry == 1))
+            Idx = PoisonMaskElem;
+          else if (*BestEntry == 1)
+            Idx -= VF;
+        }
+        const TreeEntry *Entry = Entries[*BestEntry];
         Entries.clear();
-        Entries.push_back(BestEntry);
+        Entries.push_back(Entry);
       }
       return Entries.size() > 1 ? TargetTransformInfo::SK_PermuteTwoSrc
                                 : TargetTransformInfo::SK_PermuteSingleSrc;
