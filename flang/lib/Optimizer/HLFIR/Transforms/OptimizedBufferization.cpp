@@ -810,18 +810,28 @@ static bool hasOnlySupportedTemporaryUses(fir::AllocMemOp alloc,
         continue;
       }
 
-      if (auto write = mlir::dyn_cast<hlfir::AssignOp>(user)) {
-        if (write.getLhs() != value ||
-            !fir::isa_trivial(write.getRhs().getType()) ||
-            write.isAllocatableAssignment())
+      if (auto store =
+              mlir::dyn_cast<fir::FortranObjectStoreOpInterface>(user)) {
+        llvm::SmallVector<fir::StoredValue, 1> stored;
+        store.getStoredValues(stored);
+        if (stored.size() != 1)
           return false;
-        continue;
-      }
 
-      if (auto store = mlir::dyn_cast<fir::StoreOp>(user)) {
-        if (store.getMemref() != value ||
-            store.getValue().getType() != elementType)
+        const fir::StoredValue &write = stored.front();
+        if (write.source.kind != fir::StoredSourceKind::Operand ||
+            write.locations.size() != 1 ||
+            !write.locations.front().destination ||
+            write.locations.front().destination->get() != value)
           return false;
+
+        mlir::Type sourceType = write.source.operand->get().getType();
+        if (auto assign = mlir::dyn_cast<hlfir::AssignOp>(user)) {
+          if ((!fir::isa_trivial(sourceType) ||
+               assign.isAllocatableAssignment()))
+            return false;
+        } else if (sourceType != elementType) {
+          return false;
+        }
         continue;
       }
       return false;
