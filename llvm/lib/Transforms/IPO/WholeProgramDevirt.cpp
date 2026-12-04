@@ -2597,7 +2597,9 @@ bool DevirtModule::run() {
     // Whether any caller uses `null_pointer_is_valid`.
     auto CallerUsesNullPointerIsDefined = [](const CallSiteInfo &CSI) {
       return any_of(CSI.CallSites, [](const VirtualCallSite &VCS) {
-        return NullPointerIsDefined(VCS.CB.getFunction());
+        return NullPointerIsDefined(
+            VCS.CB.getFunction(),
+            VCS.CB.getCalledOperand()->getType()->getPointerAddressSpace());
       });
     };
 
