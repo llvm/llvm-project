@@ -368,25 +368,26 @@ public:
   /// false.
   static constexpr unsigned MaxDoesHoldDepth = 2;
 
+  using DecomposeKey = std::pair<PointerIntPair<Value *, 1, bool>, unsigned>;
+
 private:
   /// Decompositions computed against the current state of the systems. Must be
   /// cleared when the system changes.
-  DenseMap<PointerIntPair<Value *, 1, bool>, Decomposition> DecomposeCache;
+  DenseMap<DecomposeKey, Decomposition> DecomposeCache;
 
   /// Current nesting depth of doesHold.
   unsigned DoesHoldDepth = 0;
 
-  /// Number of doesHold queries that have been cut off by MaxDoesHoldDepth so
-  /// far.
-  unsigned NumDepthLimitHits = 0;
-
 public:
-  DenseMap<PointerIntPair<Value *, 1, bool>, Decomposition> &
-  getDecomposeCache() {
+  DenseMap<DecomposeKey, Decomposition> &getDecomposeCache() {
     return DecomposeCache;
   }
 
-  unsigned getNumDepthLimitHits() const { return NumDepthLimitHits; }
+  unsigned getDoesHoldDepth() const { return DoesHoldDepth; }
+
+  static DecomposeKey getDecomposeKey(Value *V, bool IsSigned, unsigned Depth) {
+    return {{V, IsSigned}, Depth};
+  }
 
   ConstraintInfo(const DataLayout &DL, ArrayRef<Value *> FunctionArgs)
       : UnsignedCS(FunctionArgs), SignedCS(FunctionArgs), DL(DL) {
@@ -437,10 +438,12 @@ public:
   /// system implies it or because ValueTracking can prove it.
   bool isKnownPositive(Value *V);
 
-  /// Returns true if \p V is known to be negative, false if \p V is known to be
-  /// nonnegative, or std::nullopt if neither the signed system nor
-  /// ValueTracking can prove it.
-  std::optional<bool> getKnownSign(Value *V);
+  /// Returns the sign of \p V, if known. The result is false if \p V is known
+  /// to be non-negative. Otherwise it is true if \p V is known to be negative
+  /// (if \p StrictlyNegative), or non-positive (if not \p StrictlyNegative).
+  /// Returns std::nullopt if neither ValueTracking, nor the signed system can
+  /// prove either fact.
+  std::optional<bool> getKnownSign(Value *V, bool StrictlyNegative);
 
   void addFact(CmpInst::Predicate Pred, Value *A, Value *B, unsigned NumIn,
                unsigned NumOut, SmallVectorImpl<StackEntry> &DFSInStack);
@@ -640,10 +643,16 @@ static bool isKnownNoWrap(Instruction::BinaryOps Opcode, Value *Op0, Value *Op1,
     if (!Signed)
       return Info.doesHold(CmpInst::ICMP_UGE, Op0, Op1);
 
-    // Op0 - Op1 does not wrap signed if 0 <=s Op1 <=s Op0.
-    if (Info.isKnownNonNegative(Op1) &&
-        Info.doesHold(CmpInst::ICMP_SGE, Op0, Op1))
-      return true;
+    if (auto Op1Sign = Info.getKnownSign(Op1, /*StrictlyNegative=*/false)) {
+      // Op0 - Op1 does not wrap signed if 0 <=s Op1 <=s Op0.
+      if (!*Op1Sign && Info.doesHold(CmpInst::ICMP_SGE, Op0, Op1))
+        return true;
+
+      // A signed sub of operands with the same sign cannot wrap. Only Op0 must
+      // be strictly negative, as 0 - INT_MIN wraps but INT_MIN - 0 does not.
+      if (Info.getKnownSign(Op0, /*StrictlyNegative=*/true) == Op1Sign)
+        return true;
+    }
   }
 
   if (!Signed && (NoWrapFlags & OBO::NoSignedWrap) &&
@@ -653,15 +662,22 @@ static bool isKnownNoWrap(Instruction::BinaryOps Opcode, Value *Op0, Value *Op1,
 
   // For a constant Op1, the ranges of Op0 for which the operation does not
   // wrap are known exactly; check if the systems imply one of them.
-  auto *C = dyn_cast<ConstantInt>(Op1);
-  if (!C)
-    return false;
+  if (auto *C = dyn_cast<ConstantInt>(Op1)) {
+    auto Range = ConstantRange::makeExactNoWrapRegion(
+        Opcode, C->getValue(),
+        Signed ? OBO::NoSignedWrap : OBO::NoUnsignedWrap);
+    return doesHoldInRange(Info, Op0, Range, Signed);
+  }
 
-  return doesHoldInRange(Info, Op0,
-                         ConstantRange::makeExactNoWrapRegion(
-                             Opcode, C->getValue(),
-                             Signed ? OBO::NoSignedWrap : OBO::NoUnsignedWrap),
-                         Signed);
+  // A signed sum of operands with opposite signs cannot wrap.
+  if (Signed && Opcode == Instruction::Add) {
+    if (auto Op0Sign = Info.getKnownSign(Op0, /*StrictlyNegative=*/false))
+      if (auto Op1Sign = Info.getKnownSign(Op1, /*StrictlyNegative=*/false))
+        if (*Op0Sign != *Op1Sign)
+          return true;
+  }
+
+  return false;
 }
 
 /// Returns true if \p V is known to not wrap in signed or unsigned, depending
@@ -779,18 +795,19 @@ static Decomposition decompose(Value *V, ConstraintInfo &Info, bool IsSigned,
   if (!mayLookThrough(V))
     return decomposeImpl(V, Info, IsSigned, DL);
 
-  PointerIntPair<Value *, 1, bool> Key(V, IsSigned);
+  // Entries computed at a shallower doesHold depth had more nesting budget
+  // available, so they are at least as precise and can be reused here.
   auto &Cache = Info.getDecomposeCache();
-  auto It = Cache.find(Key);
-  if (It != Cache.end())
-    return It->second;
+  unsigned CurDepth = Info.getDoesHoldDepth();
+  for (unsigned Depth = 0; Depth <= CurDepth; ++Depth) {
+    auto It = Cache.find(ConstraintInfo::getDecomposeKey(V, IsSigned, Depth));
+    if (It != Cache.end())
+      return It->second;
+  }
 
-  unsigned HitsBefore = Info.getNumDepthLimitHits();
   Decomposition Result = decomposeImpl(V, Info, IsSigned, DL);
-  // If a doesHold query was cut off while decomposing, the result may be less
-  // precise than what a shallower query could compute, so don't cache it.
-  if (Info.getNumDepthLimitHits() == HitsBefore)
-    Info.getDecomposeCache().insert({Key, Result});
+  Info.getDecomposeCache().insert(
+      {ConstraintInfo::getDecomposeKey(V, IsSigned, CurDepth), Result});
   return Result;
 }
 
@@ -986,8 +1003,11 @@ static RowTy getRowForLessEqual(const Decomposition &ADec,
       NewVariables.push_back(V);
     return Value2Index.size() + Idx + 1;
   };
-  for (const DecompEntry &KV : ADec.Vars)
-    GetCoefficient(GetOrAddIndex(KV.Variable)) += KV.Coefficient;
+  for (const DecompEntry &KV : ADec.Vars) {
+    auto &Coeff = GetCoefficient(GetOrAddIndex(KV.Variable));
+    if (AddOverflow(Coeff, KV.Coefficient, Coeff))
+      return {};
+  }
 
   for (const DecompEntry &KV : BDec.Vars) {
     auto &Coeff = GetCoefficient(GetOrAddIndex(KV.Variable));
@@ -1181,7 +1201,6 @@ bool ConstraintInfo::doesHold(CmpInst::Predicate Pred, Value *A, Value *B) {
   // operations. Cut off deep nesting to bound stack usage and compile time.
   if (DoesHoldDepth >= MaxDoesHoldDepth) {
     ++NumDoesHoldDepthLimitHit;
-    ++NumDepthLimitHits;
     return false;
   }
   SaveAndRestore DepthScope(DoesHoldDepth, DoesHoldDepth + 1);
@@ -1213,7 +1232,10 @@ bool ConstraintInfo::isKnownPositive(Value *V) {
          doesHold(CmpInst::ICMP_SGT, V, ConstantInt::get(V->getType(), 0));
 }
 
-std::optional<bool> ConstraintInfo::getKnownSign(Value *V) {
+std::optional<bool> ConstraintInfo::getKnownSign(Value *V,
+                                                 bool StrictlyNegative) {
+  if (auto *CI = dyn_cast<ConstantInt>(V))
+    return CI->isNegative();
   KnownBits Known = computeKnownBits(V, DL);
   if (Known.isNonNegative())
     return false;
@@ -1222,7 +1244,10 @@ std::optional<bool> ConstraintInfo::getKnownSign(Value *V) {
   Constant *Zero = ConstantInt::get(V->getType(), 0);
   if (doesHold(CmpInst::ICMP_SGE, V, Zero))
     return false;
-  if (doesHold(CmpInst::ICMP_SLT, V, Zero))
+  if (!StrictlyNegative && Known.isNonPositive())
+    return true;
+  auto NegativePred = StrictlyNegative ? CmpInst::ICMP_SLT : CmpInst::ICMP_SLE;
+  if (doesHold(NegativePred, V, Zero))
     return true;
   return std::nullopt;
 }
@@ -2721,8 +2746,10 @@ static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
           // The operands also have the same sign: if one of them is known to
           // be non-negative (or negative), so is the other.
           if (A->getType()->isIntegerTy()) {
-            std::optional<bool> ASign = Info.getKnownSign(A);
-            std::optional<bool> BSign = Info.getKnownSign(B);
+            std::optional<bool> ASign =
+                Info.getKnownSign(A, /*StrictlyNegative=*/true);
+            std::optional<bool> BSign =
+                Info.getKnownSign(B, /*StrictlyNegative=*/true);
             if (ASign.has_value() != BSign.has_value()) {
               bool IsNegative = ASign ? *ASign : *BSign;
               Value *OtherOp = ASign ? B : A;

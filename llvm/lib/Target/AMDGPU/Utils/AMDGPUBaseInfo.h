@@ -162,6 +162,14 @@ struct WMMAInstInfo {
   WMMAVariant CoExecVariant;
 };
 
+struct VOPCoexecClassInfo {
+  uint32_t Opcode;
+  uint8_t CoexecYounger;
+  uint8_t CoexecOlder;
+  uint8_t CoexecYounger64BitAndMul32;
+  uint8_t CoexecOlder64BitAndMul32;
+};
+
 #define GET_MIMGBaseOpcode_DECL
 #define GET_MIMGDim_DECL
 #define GET_MIMGEncoding_DECL
@@ -173,6 +181,7 @@ struct WMMAInstInfo {
 #define GET_isCvtScaleF32_F32F16ToF8F4Table_DECL
 #define GET_True16D16Table_DECL
 #define GET_WMMAInstInfoTable_DECL
+#define GET_VOPCoexecClassTable_DECL
 #include "AMDGPUGenSearchableTables.inc"
 
 using TargetIDSetting = AMDGPU::TargetIDSetting;
@@ -1814,6 +1823,10 @@ bool isDPALU_DPP32BitOpc(unsigned Opc);
 /// \returns true if an instruction is a DP ALU DPP.
 bool isDPALU_DPP(const MCInstrDesc &OpDesc, const MCInstrInfo &MII,
                  const MCSubtargetInfo &ST);
+
+/// \returns true if an instruction is a VOP3 DPP REV-type where DPP applies to
+/// src1, so it must be a VGPR even on targets with FeatureDPPSrc1SGPR.
+bool isVOP3DPPSrc1RevOpc(const MCSubtargetInfo &STI, unsigned Opc);
 
 /// \returns true if the intrinsic is divergent
 bool isIntrinsicSourceOfDivergence(unsigned IntrID);

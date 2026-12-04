@@ -542,7 +542,7 @@ bool RuntimePointerChecking::tryToCreateDiffCheck(
       DC.getInstructionsForAccess(Sink->PointerValue, Sink->IsWritePtr);
   Type *SrcTy = getLoadStoreType(SrcInsts[0]);
   Type *DstTy = getLoadStoreType(SinkInsts[0]);
-  if (isa<ScalableVectorType>(SrcTy) || isa<ScalableVectorType>(DstTy))
+  if (SrcTy->isScalableTy() || DstTy->isScalableTy())
     return false;
 
   const DataLayout &DL = InnerLoop->getHeader()->getDataLayout();
@@ -1808,7 +1808,7 @@ std::optional<int64_t>
 llvm::getStrideFromAddRec(const SCEVAddRecExpr *AR, const Loop *Lp,
                           Type *AccessTy, Value *Ptr,
                           PredicatedScalarEvolution &PSE) {
-  if (isa<ScalableVectorType>(AccessTy)) {
+  if (AccessTy->isScalableTy()) {
     LLVM_DEBUG(dbgs() << "LAA: Bad stride - Scalable object: " << *AccessTy
                       << "\n");
     return std::nullopt;
@@ -1863,8 +1863,7 @@ llvm::getStrideFromAddRec(const SCEVAddRecExpr *AR, const Loop *Lp,
 /// no-wrap based on \p Stride.
 static bool
 isNoWrap(PredicatedScalarEvolution &PSE, const SCEVAddRecExpr *AR, Value *Ptr,
-         Type *AccessTy, const Loop *L, const DominatorTree &DT,
-         std::optional<int64_t> Stride,
+         const Loop *L, const DominatorTree &DT, std::optional<int64_t> Stride,
          SmallVectorImpl<const SCEVPredicate *> *Predicates = nullptr) {
   // FIXME: This should probably only return true for NUW.
   if (any(AR->getNoWrapFlags()))
@@ -2173,8 +2172,8 @@ bool AccessAnalysis::createCheckForAccess(RuntimePointerChecking &RtCheck,
 
     std::optional<int64_t> Stride =
         getStrideFromAddRec(AR, TheLoop, AccessTy, Ptr, PSE);
-    if (!isNoWrap(PSE, AR, RTCheckPtrs.size() == 1 ? Ptr : nullptr, AccessTy,
-                  TheLoop, DT, Stride, Assume ? &Predicates : nullptr))
+    if (!isNoWrap(PSE, AR, RTCheckPtrs.size() == 1 ? Ptr : nullptr, TheLoop, DT,
+                  Stride, Assume ? &Predicates : nullptr))
       return false;
   }
   PSE.addPredicates(Predicates);
@@ -2608,7 +2607,7 @@ llvm::getPtrStride(PredicatedScalarEvolution &PSE, Type *AccessTy, Value *Ptr,
   std::optional<int64_t> Stride =
       getStrideFromAddRec(AR, Lp, AccessTy, Ptr, PSE);
   if (!ShouldCheckWrap || !Stride ||
-      isNoWrap(PSE, AR, Ptr, AccessTy, Lp, DT, Stride, Predicates))
+      isNoWrap(PSE, AR, Ptr, Lp, DT, Stride, Predicates))
     return Stride;
 
   LLVM_DEBUG(
@@ -3084,10 +3083,22 @@ MemoryDepChecker::getDependenceDistanceStrideAndSize(
   // At least Src or Sink are loop invariant and the other is strided or
   // invariant.
   if (!StrideAPtrInt || !StrideBPtrInt) {
-    // If both are loop-invariant and access the same location, we cannot
-    // vectorize.
-    if (!StrideAPtrInt && !StrideBPtrInt && Dist->isZero())
-      return MemoryDepChecker::Dependence::InvariantUnsafe;
+    if (!StrideAPtrInt && !StrideBPtrInt && !isa<SCEVCouldNotCompute>(Dist)) {
+      // If both are loop-invariant and access the same location, we cannot
+      // vectorize.
+      if (Dist->isZero())
+        return MemoryDepChecker::Dependence::InvariantUnsafe;
+      // Each access touches the same bytes in every iteration, so they are
+      // independent iff they do not overlap: B, which starts Dist bytes after
+      // A, starts at or after the end of A, or ends at or before the start of
+      // A.
+      const SCEV *AStoreSzSCEV = SE.getStoreSizeOfExpr(Dist->getType(), ATy);
+      const SCEV *BStoreSzSCEV = SE.getStoreSizeOfExpr(Dist->getType(), BTy);
+      if (SE.isKnownPredicate(CmpInst::ICMP_SGE, Dist, AStoreSzSCEV) ||
+          SE.isKnownPredicate(CmpInst::ICMP_SLE, Dist,
+                              SE.getNegativeSCEV(BStoreSzSCEV)))
+        return MemoryDepChecker::Dependence::NoDep;
+    }
     // Otherwise, we can generate a runtime check to disambiguate the accesses.
     return MemoryDepChecker::Dependence::Unknown;
   }

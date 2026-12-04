@@ -103,6 +103,10 @@ let Definition = "modulelist_index_cache_type", Path = "symbols.lldb-index-cache
     Global,
     DefaultTrue,
     Desc<"Cache the symbol tables of modules read out of process memory, for improved performance in subsequent debug sessions.">;
+  def IndexCacheTypeMemoryModuleHeaderBytes: Property<"memory-module-header-bytes", "Boolean">,
+    Global,
+    DefaultTrue,
+    Desc<"Cache the header bytes (e.g. the Mach-O header and load commands) of modules read out of process memory, for improved performance in subsequent debug sessions.">;
 }
 
 let Definition = "modulelist_experimental", Path = "symbols.experimental" in {

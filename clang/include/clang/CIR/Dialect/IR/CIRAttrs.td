@@ -27,8 +27,9 @@ include "clang/CIR/Interfaces/ASTAttrInterfaces.td"
 // CIR Attrs
 //===----------------------------------------------------------------------===//
 
-class CIR_Attr<string name, string attrMnemonic, list<Trait> traits = []>
-    : AttrDef<CIR_Dialect, name, traits> {
+class CIR_Attr<string name, string attrMnemonic, list<Trait> traits = [],
+               string baseCppClass = "::mlir::Attribute">
+    : AttrDef<CIR_Dialect, name, traits, baseCppClass> {
   let cppIncludes = ["clang/CIR/Dialect/IR/CIRAttrs.h"];
   let mnemonic = attrMnemonic;
   // Setting this to 0 will make the CXXABILowering always consider this
@@ -2932,8 +2933,38 @@ def CIR_AnnotationArrayAttr
     : CIR_TypedArrayAttrBase<CIR_AnnotationAttr,
                              "array of cir.annotation attributes">;
 
+//===----------------------------------------------------------------------===//
+// TypeMetadataAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_TypeMetadataAttr : CIR_Attr<"TypeMetadata", "type_metadata"> {
+  let summary = "LLVM !type metadata entry";
+  let description = [{
+    Type identifier `type_id` at byte `offset` of a global, lowered to LLVM
+    `!type` metadata. `internal` ids are lowered to distinct nodes.
+
+    ```
+    #cir.type_metadata<16, "_ZTS1A">
+    #cir.type_metadata<16, "_ZTSN12_GLOBAL__N_11BE", internal true>
+    ```
+  }];
+
+  let parameters = (ins "uint64_t":$offset,
+                        "mlir::StringAttr":$type_id,
+                        DefaultValuedParameter<"bool", "false">:$internal);
+
+  let assemblyFormat = [{
+    `<` $offset `,` $type_id (`,` `internal` $internal^)? `>`
+  }];
+}
+
+def CIR_TypeMetadataArrayAttr
+    : CIR_TypedArrayAttrBase<CIR_TypeMetadataAttr,
+                             "array of cir.type_metadata attributes">;
+
 include "clang/CIR/Dialect/IR/CIROpenCLAttrs.td"
 include "clang/CIR/Dialect/IR/CIRCUDAAttrs.td"
+include "clang/CIR/Dialect/IR/CIRTBAAAttrs.td"
 
 //===----------------------------------------------------------------------===//
 // CXXModuleInitAttr
