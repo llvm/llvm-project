@@ -1,0 +1,72 @@
+// RUN: cir-opt %s -split-input-file \
+// RUN:   -cir-offload-pointer-facts \
+// RUN:   | FileCheck %s
+
+// An AMDGPU kernel keeps its parameter in a private slot and reaches the slot
+// through an address-space cast. The reload is the parameter again.
+// CHECK-LABEL: cir.func nested @kern_slot(
+// CHECK-SAME: {llvm.noalias}
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
+!u32i = !cir.int<u, 32>
+!u64i = !cir.int<u, 64>
+!void = !cir.void
+module attributes {cir.offload.container, cir.offload.linked} {
+  cir.func @launch_slot(%n: !u64i) {
+    %a = cir.alloca "a" align(8) : !cir.ptr<!cir.ptr<!cir.float>>
+    %ea_ptr, %ea = cir.offload.alloc %n : !u64i -> (!cir.ptr<!cir.float>, !u32i)
+    cir.store %ea_ptr, %a : !cir.ptr<!cir.float>, !cir.ptr<!cir.ptr<!cir.float>>
+    %pa = cir.load %a : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
+    %dim = cir.const #cir.zero : !rec_dim3_t
+    %shm = cir.const #cir.int<0> : !u64i
+    %str = cir.const #cir.ptr<null> : !cir.ptr<!void>
+    cir.offload.launch [@cir.device.0::@kern_slot] grid(%dim : !rec_dim3_t) block(%dim : !rec_dim3_t) shared_mem(%shm : !u64i) stream(%str : !cir.ptr<!void>) args(%pa : !cir.ptr<!cir.float>)
+    cir.return
+  }
+  module @cir.device.0 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.func nested @kern_slot(%arg0: !cir.ptr<!cir.float>) cc(amdgpu_kernel) {
+      %0 = cir.alloca "a" align(8) init : !cir.ptr<!cir.ptr<!cir.float>, lang_address_space(offload_private)>
+      %1 = cir.cast address_space %0 : !cir.ptr<!cir.ptr<!cir.float>, lang_address_space(offload_private)> -> !cir.ptr<!cir.ptr<!cir.float>>
+      cir.store %arg0, %1 : !cir.ptr<!cir.float>, !cir.ptr<!cir.ptr<!cir.float>>
+      %2 = cir.load %1 : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
+      %3 = cir.const #cir.fp<1.0> : !cir.float
+      cir.store %3, %2 : !cir.float, !cir.ptr<!cir.float>
+      cir.return
+    }
+  }
+}
+
+// -----
+
+// The reloaded parameter escapes to a global: no fact.
+// CHECK-LABEL: cir.func nested @kern_escape(
+// CHECK-NOT: llvm.noalias
+// CHECK: cir.return
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
+!u32i = !cir.int<u, 32>
+!u64i = !cir.int<u, 64>
+!void = !cir.void
+module attributes {cir.offload.container, cir.offload.linked} {
+  cir.func @launch_escape(%n: !u64i) {
+    %a = cir.alloca "a" align(8) : !cir.ptr<!cir.ptr<!cir.float>>
+    %ea_ptr, %ea = cir.offload.alloc %n : !u64i -> (!cir.ptr<!cir.float>, !u32i)
+    cir.store %ea_ptr, %a : !cir.ptr<!cir.float>, !cir.ptr<!cir.ptr<!cir.float>>
+    %pa = cir.load %a : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
+    %dim = cir.const #cir.zero : !rec_dim3_t
+    %shm = cir.const #cir.int<0> : !u64i
+    %str = cir.const #cir.ptr<null> : !cir.ptr<!void>
+    cir.offload.launch [@cir.device.0::@kern_escape] grid(%dim : !rec_dim3_t) block(%dim : !rec_dim3_t) shared_mem(%shm : !u64i) stream(%str : !cir.ptr<!void>) args(%pa : !cir.ptr<!cir.float>)
+    cir.return
+  }
+  module @cir.device.0 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.global external @sink = #cir.ptr<null> : !cir.ptr<!cir.float>
+    cir.func nested @kern_escape(%arg0: !cir.ptr<!cir.float>) cc(amdgpu_kernel) {
+      %0 = cir.alloca "a" align(8) init : !cir.ptr<!cir.ptr<!cir.float>, lang_address_space(offload_private)>
+      %1 = cir.cast address_space %0 : !cir.ptr<!cir.ptr<!cir.float>, lang_address_space(offload_private)> -> !cir.ptr<!cir.ptr<!cir.float>>
+      cir.store %arg0, %1 : !cir.ptr<!cir.float>, !cir.ptr<!cir.ptr<!cir.float>>
+      %2 = cir.load %1 : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
+      %3 = cir.get_global @sink : !cir.ptr<!cir.ptr<!cir.float>>
+      cir.store %2, %3 : !cir.ptr<!cir.float>, !cir.ptr<!cir.ptr<!cir.float>>
+      cir.return
+    }
+  }
+}

@@ -80,6 +80,25 @@ struct SlotRoot {
 static bool resolveValueToRoot(Value v, SlotRoot &out, DominanceInfo &dom,
                                unsigned depth);
 static bool isCleanSlot(Value slot);
+static void collectSlotFamily(Value slot, llvm::SmallPtrSetImpl<Value> &family);
+
+// The pointer values stored into the local slot behind `addr`, through the
+// slot or any cast that still points at it. False if `addr` is not a slot.
+static bool collectSlotStores(Value addr,
+                              llvm::SmallVectorImpl<Value> &values) {
+  cir::AllocaOp alloca = cir::getUnderlyingAlloca(addr);
+  if (!alloca)
+    return false;
+  llvm::SmallPtrSet<Value, 8> family;
+  collectSlotFamily(alloca, family);
+  for (Value member : family)
+    for (Operation *user : member.getUsers())
+      if (auto store = mlir::dyn_cast<cir::StoreOp>(user))
+        if (store.getAddr() == member &&
+            mlir::isa<cir::PointerType>(store.getValue().getType()))
+          values.push_back(store.getValue());
+  return true;
+}
 
 // Whether `v` transitively derives from a pointer parameter of `kernel`. Only
 // pointer-typed operands are followed, so comparing a pointer against null and
@@ -110,13 +129,8 @@ static bool derivesFromPointerParam(Value v, cir::FuncOp kernel) {
     // the stores into such a slot so a reloaded pointer still counts as
     // derived.
     if (auto load = mlir::dyn_cast<cir::LoadOp>(def))
-      if (auto slot = load.getAddr().getDefiningOp<cir::AllocaOp>()) {
-        for (Operation *user : slot->getUsers())
-          if (auto store = mlir::dyn_cast<cir::StoreOp>(user))
-            if (mlir::isa<cir::PointerType>(store.getValue().getType()))
-              work.push_back(store.getValue());
+      if (collectSlotStores(load.getAddr(), work))
         continue;
-      }
     for (Value operand : def->getOperands())
       if (mlir::isa<cir::PointerType>(operand.getType()))
         work.push_back(operand);
@@ -127,13 +141,11 @@ static bool derivesFromPointerParam(Value v, cir::FuncOp kernel) {
 // A local slot holding a pointer derived from a kernel parameter carries that
 // pointer on the stack; forwarding the slot itself to a callee can leak it.
 static bool slotHoldsDerivedPointer(Value slot, cir::FuncOp kernel) {
-  if (!slot.getDefiningOp<cir::AllocaOp>())
+  llvm::SmallVector<Value, 4> values;
+  if (!collectSlotStores(slot, values))
     return false;
-  for (Operation *user : slot.getUsers())
-    if (auto store = mlir::dyn_cast<cir::StoreOp>(user))
-      if (derivesFromPointerParam(store.getValue(), kernel))
-        return true;
-  return false;
+  return llvm::any_of(
+      values, [&](Value v) { return derivesFromPointerParam(v, kernel); });
 }
 
 // A callee without a body whose memory behavior is known: libdevice math
@@ -242,7 +254,7 @@ static bool functionAllowsNoalias(cir::FuncOp fn,
       // through memory or callees are caught by the other obligations (and by
       // slotHoldsDerivedPointer at call sites).
       if (derivesFromPointerParam(store.getValue(), fn) &&
-          !store.getAddr().getDefiningOp<cir::AllocaOp>()) {
+          !cir::getUnderlyingAlloca(store.getAddr())) {
         ok = false;
         return;
       }
@@ -341,12 +353,14 @@ static void collectSlotFamily(Value slot,
 // A device-side local slot is clean when plain pointer stores are its only
 // writers, so a pointer reloaded from it is one the function already held.
 // memcpy into the slot, an atomic on it, or handing it to a callee makes it
-// dirty.
+// dirty. The slot may be reached through casts that keep pointing at it, such
+// as the address-space cast of an AMDGPU private alloca.
 static bool isCleanSlot(Value slot) {
-  if (!slot.getDefiningOp<cir::AllocaOp>())
+  cir::AllocaOp alloca = cir::getUnderlyingAlloca(slot);
+  if (!alloca)
     return false;
   llvm::SmallPtrSet<Value, 8> family;
-  collectSlotFamily(slot, family);
+  collectSlotFamily(alloca, family);
   llvm::SmallVector<Operation *, 4> writers;
   if (!classifyDevPtrWriters(family, writers))
     return false;
