@@ -34,17 +34,17 @@ TEST(OffloadArchTest, TargetArchClassification) {
   EXPECT_FALSE(IntelCPU.isAMDGCNSPIRV());
   EXPECT_TRUE(IntelCPU.isIntel());
   EXPECT_TRUE(IntelCPU.isIntelCPU());
-  EXPECT_FALSE(IntelCPU.isIntelGPU());
+  EXPECT_FALSE(IntelCPU.isIntelGPUPhysicalDevice());
 
   OffloadArch IntelGPU = parse("xe-bmg-g21");
   EXPECT_TRUE(IntelGPU.isIntel());
   EXPECT_FALSE(IntelGPU.isIntelCPU());
-  EXPECT_TRUE(IntelGPU.isIntelGPU());
-  EXPECT_TRUE(parse("xe-dg2").isIntelGPU());
+  EXPECT_TRUE(IntelGPU.isIntelGPUPhysicalDevice());
+  EXPECT_TRUE(parse("xe-dg2").isIntelGPUPhysicalDevice());
 
   OffloadArch IGCA = parse("igca_20ca");
-  EXPECT_TRUE(IGCA.isIntelIGCA());
-  EXPECT_FALSE(IGCA.isIntelGPU());
+  EXPECT_TRUE(IGCA.isIntelGPUVirtualArch());
+  EXPECT_FALSE(IGCA.isIntelGPUPhysicalDevice());
   EXPECT_FALSE(IGCA.isIntelCPU());
   EXPECT_TRUE(IGCA.isIntel());
   EXPECT_FALSE(IGCA.isNVPTX());
@@ -132,7 +132,7 @@ TEST(OffloadArchTest, IntelIGCAComparison) {
                            "igca_35"};
   for (size_t I = 0; I < std::size(Ordered); ++I) {
     OffloadArch A = parse(Ordered[I]);
-    ASSERT_TRUE(A.isIntelIGCA()) << Ordered[I];
+    ASSERT_TRUE(A.isIntelGPUVirtualArch()) << Ordered[I];
     EXPECT_EQ(A, parse(Ordered[I])) << Ordered[I];
     EXPECT_FALSE(A < A) << Ordered[I];
     if (I + 1 < std::size(Ordered)) {
