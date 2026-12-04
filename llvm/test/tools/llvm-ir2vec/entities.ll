@@ -1,6 +1,6 @@
 ; RUN: llvm-ir2vec entities | FileCheck %s
 
-CHECK: 115
+CHECK: {{^}}[[#ENTITIES:]]{{$}}
 CHECK-NEXT: Ret	0
 CHECK-NEXT: UncondBr	1
 CHECK-NEXT: CondBr	2
@@ -116,3 +116,5 @@ CHECK-NEXT: ICMP_sgt	111
 CHECK-NEXT: ICMP_sge	112
 CHECK-NEXT: ICMP_slt	113
 CHECK-NEXT: ICMP_sle	114
+CHECK-NEXT: llvm.abs	115
+CHECK: {{^}}llvm.{{.+}}	[[#ENTITIES-1]]{{$}}
