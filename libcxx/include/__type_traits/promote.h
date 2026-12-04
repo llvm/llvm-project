@@ -20,19 +20,9 @@
 _LIBCPP_BEGIN_NAMESPACE_STD
 
 float __promote_impl(float);
-double __promote_impl(char);
-double __promote_impl(int);
-double __promote_impl(unsigned);
-double __promote_impl(long);
-double __promote_impl(unsigned long);
-double __promote_impl(long long);
-double __promote_impl(unsigned long long);
-#if _LIBCPP_HAS_INT128
-double __promote_impl(__int128_t);
-double __promote_impl(__uint128_t);
-#endif
 double __promote_impl(double);
 long double __promote_impl(long double);
+double __promote_impl(...);
 
 template <class... _Args>
 using __promote_t _LIBCPP_NODEBUG =
