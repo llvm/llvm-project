@@ -54,7 +54,6 @@
 #include "llvm/IR/User.h"
 #include "llvm/IR/Value.h"
 #include "llvm/Support/Casting.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
@@ -96,10 +95,6 @@ STATISTIC(NumThinLinkNoRecurse,
           "Number of functions marked as norecurse during thinlink");
 STATISTIC(NumThinLinkNoUnwind,
           "Number of functions marked as nounwind during thinlink");
-
-static cl::opt<bool> DisableThinLTOPropagation(
-    "disable-thinlto-funcattrs", cl::init(true), cl::Hidden,
-    cl::desc("Don't propagate function-attrs in thinLTO"));
 
 static void addCapturesStat(CaptureInfo CI) {
   if (capturesNothing(CI))
@@ -410,12 +405,12 @@ static FunctionSummary *calculatePrevailingSummary(
 }
 
 bool llvm::thinLTOPropagateFunctionAttrs(
-    ModuleSummaryIndex &Index,
+    const cl::LibraryOptionsContext &LibraryOptions, ModuleSummaryIndex &Index,
     function_ref<bool(GlobalValue::GUID, const GlobalValueSummary *)>
         IsPrevailing) {
   // TODO: implement addNoAliasAttrs once
   // there's more information about the return type in the summary
-  if (DisableThinLTOPropagation)
+  if (!LibraryOptions.get<IPOOptions>().thinlto_funcattrs)
     return false;
 
   DenseMap<ValueInfo, FunctionSummary *> CachedPrevailingSummary;
@@ -742,9 +737,15 @@ ArgumentAccessInfo getArgumentAccessInfo(const Instruction *I,
         ConstantRangeList AccessRanges;
         Attribute Attr = CB->getParamAttr(ArgNo, Attribute::Initializes);
         ConstantRangeList CBCRL = Attr.getValueAsConstantRangeList();
-        for (ConstantRange &CR : CBCRL)
-          AccessRanges.insert(ConstantRange(CR.getLower() + *ArgUse.Offset,
-                                            CR.getUpper() + *ArgUse.Offset));
+        APInt Offset(64, *ArgUse.Offset, true);
+        for (ConstantRange &CR : CBCRL) {
+          bool LowOverflow, HighOverflow;
+          APInt Low = CR.getLower().sadd_ov(Offset, LowOverflow);
+          APInt High = CR.getUpper().sadd_ov(Offset, HighOverflow);
+          // Skip ranges that overflow signed 64-bit int.
+          if (!LowOverflow && !HighOverflow)
+            AccessRanges.insert(ConstantRange(Low, High));
+        }
         return {Access, AccessRanges};
       }
     }
@@ -1738,7 +1739,8 @@ static void addNoUndefAttrs(const SCCNodeSet &SCCNodes,
 
             FPClassTest AttrFPClass = Attrs.getRetNoFPClass();
             if (AttrFPClass != fcNone) {
-              KnownFPClass ComputedFPClass = computeKnownFPClass(RetVal, DL);
+              KnownFPClass ComputedFPClass =
+                  computeKnownFPClass(RetVal, fcAllFlags, DL);
               if (!ComputedFPClass.isKnownNever(AttrFPClass))
                 return false;
             }
@@ -2276,6 +2278,26 @@ deriveAttrsInPostOrder(ArrayRef<Function *> Functions, AARGetterT &&AARGetter,
   return Changed;
 }
 
+/// Invalidate analyses for a function with modified attributes, so that we
+/// don't have to invalidate all analyses for all functions.
+static void invalidateChangedFunction(FunctionAnalysisManager &FAM,
+                                      Function &Changed) {
+  PreservedAnalyses FuncPA;
+  // We haven't changed the CFG for modified functions.
+  FuncPA.preserveSet<CFGAnalyses>();
+  FAM.invalidate(Changed, FuncPA);
+  // Also invalidate any direct callers of changed functions since analyses
+  // may care about attributes of direct callees. For example, MemorySSA cares
+  // about whether or not a call's callee modifies memory and queries that
+  // through function attributes.
+  for (auto *U : Changed.users()) {
+    if (auto *Call = dyn_cast<CallBase>(U)) {
+      if (Call->getCalledOperand() == &Changed)
+        FAM.invalidate(*Call->getFunction(), FuncPA);
+    }
+  }
+}
+
 PreservedAnalyses PostOrderFunctionAttrsPass::run(LazyCallGraph::SCC &C,
                                                   CGSCCAnalysisManager &AM,
                                                   LazyCallGraph &CG,
@@ -2309,24 +2331,8 @@ PreservedAnalyses PostOrderFunctionAttrsPass::run(LazyCallGraph::SCC &C,
   if (ChangedFunctions.empty())
     return PreservedAnalyses::all();
 
-  // Invalidate analyses for modified functions so that we don't have to
-  // invalidate all analyses for all functions in this SCC.
-  PreservedAnalyses FuncPA;
-  // We haven't changed the CFG for modified functions.
-  FuncPA.preserveSet<CFGAnalyses>();
-  for (Function *Changed : ChangedFunctions) {
-    FAM.invalidate(*Changed, FuncPA);
-    // Also invalidate any direct callers of changed functions since analyses
-    // may care about attributes of direct callees. For example, MemorySSA cares
-    // about whether or not a call's callee modifies memory and queries that
-    // through function attributes.
-    for (auto *U : Changed->users()) {
-      if (auto *Call = dyn_cast<CallBase>(U)) {
-        if (Call->getCalledOperand() == Changed)
-          FAM.invalidate(*Call->getFunction(), FuncPA);
-      }
-    }
-  }
+  for (Function *Changed : ChangedFunctions)
+    invalidateChangedFunction(FAM, *Changed);
 
   PreservedAnalyses PA;
   // We have not added or removed functions.
@@ -2423,7 +2429,8 @@ static bool addNoFPClassAttrsTopDown(Function &F) {
   return Changed;
 }
 
-static bool deduceFunctionAttributeInRPO(Module &M, LazyCallGraph &CG) {
+static bool deduceFunctionAttributeInRPO(Module &M, LazyCallGraph &CG,
+                                         FunctionAnalysisManager &FAM) {
   // We only have a post-order SCC traversal (because SCCs are inherently
   // discovered in post-order), so we accumulate them in a vector and then walk
   // it in reverse. This is simpler than using the RPO iterator infrastructure
@@ -2445,8 +2452,12 @@ static bool deduceFunctionAttributeInRPO(Module &M, LazyCallGraph &CG) {
   }
   bool Changed = false;
   for (auto *F : llvm::reverse(Worklist)) {
-    Changed |= addNoRecurseAttrsTopDown(*F);
-    Changed |= addNoFPClassAttrsTopDown(*F);
+    bool FChanged = addNoRecurseAttrsTopDown(*F);
+    FChanged |= addNoFPClassAttrsTopDown(*F);
+    if (FChanged) {
+      invalidateChangedFunction(FAM, *F);
+      Changed = true;
+    }
   }
 
   return Changed;
@@ -2456,11 +2467,16 @@ PreservedAnalyses
 ReversePostOrderFunctionAttrsPass::run(Module &M, ModuleAnalysisManager &AM) {
   auto &CG = AM.getResult<LazyCallGraphAnalysis>(M);
 
-  if (!deduceFunctionAttributeInRPO(M, CG))
+  FunctionAnalysisManager &FAM =
+      AM.getResult<FunctionAnalysisManagerModuleProxy>(M).getManager();
+
+  if (!deduceFunctionAttributeInRPO(M, CG, FAM))
     return PreservedAnalyses::all();
 
   PreservedAnalyses PA;
   PA.preserve<LazyCallGraphAnalysis>();
+  PA.preserve<FunctionAnalysisManagerModuleProxy>();
+  PA.preserveSet<AllAnalysesOn<Function>>();
   return PA;
 }
 
@@ -2486,6 +2502,8 @@ PreservedAnalyses NoRecurseLTOInferencePass::run(Module &M,
   // module.
   bool Changed = false;
   LazyCallGraph &CG = MAM.getResult<LazyCallGraphAnalysis>(M);
+  FunctionAnalysisManager &FAM =
+      MAM.getResult<FunctionAnalysisManagerModuleProxy>(M).getManager();
   CG.buildRefSCCs();
 
   for (LazyCallGraph::RefSCC &RC : CG.postorder_ref_sccs()) {
@@ -2511,14 +2529,17 @@ PreservedAnalyses NoRecurseLTOInferencePass::run(Module &M,
     if (!mayHaveRecursiveCallee(F, AnyFunctionsAddressIsTaken)) {
       F.setDoesNotRecurse();
       ++NumNoRecurse;
+      invalidateChangedFunction(FAM, F);
       Changed = true;
     }
   }
 
+  if (!Changed)
+    return PreservedAnalyses::all();
+
   PreservedAnalyses PA;
-  if (Changed)
-    PA.preserve<LazyCallGraphAnalysis>();
-  else
-    PA = PreservedAnalyses::all();
+  PA.preserve<LazyCallGraphAnalysis>();
+  PA.preserve<FunctionAnalysisManagerModuleProxy>();
+  PA.preserveSet<AllAnalysesOn<Function>>();
   return PA;
 }

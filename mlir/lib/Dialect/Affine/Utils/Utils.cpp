@@ -152,10 +152,15 @@ public:
   /// single division operation as
   ///
   ///     a ceildiv b =
-  ///         let negative = a <= 0 in
-  ///         let absolute = negative ? -a : a - 1 in
-  ///         let quotient = absolute / b in
-  ///             negative ? -quotient : quotient + 1
+  ///         let nonPositive = a <= 0 in
+  ///         let dividend = nonPositive ? a : a - 1 in
+  ///         let quotient = dividend / b in
+  ///             nonPositive ? quotient : quotient + 1
+  ///
+  /// For a positive `a`, this uses `ceil(a / b) == floor((a - 1) / b) + 1`; as
+  /// `a - 1` is non-negative, truncating division rounds down. For a
+  /// non-positive `a`, truncating division rounds towards zero, i.e. up for a
+  /// negative quotient, so the truncated `a / b` is already the ceiling.
   ///
   /// Note: not using arith.ceildivsi for the same reason as explained in the
   /// visitFloorDivExpr comment.
@@ -174,17 +179,14 @@ public:
     Value oneCst = arith::ConstantIndexOp::create(builder, loc, 1);
     Value nonPositive = arith::CmpIOp::create(
         builder, loc, arith::CmpIPredicate::sle, lhs, zeroCst);
-    Value negated = arith::SubIOp::create(builder, loc, zeroCst, lhs);
     Value decremented = arith::SubIOp::create(builder, loc, lhs, oneCst);
-    Value dividend = arith::SelectOp::create(builder, loc, nonPositive, negated,
-                                             decremented);
+    Value dividend =
+        arith::SelectOp::create(builder, loc, nonPositive, lhs, decremented);
     Value quotient = arith::DivSIOp::create(builder, loc, dividend, rhs);
-    Value negatedQuotient =
-        arith::SubIOp::create(builder, loc, zeroCst, quotient);
     Value incrementedQuotient =
         arith::AddIOp::create(builder, loc, quotient, oneCst);
-    Value result = arith::SelectOp::create(
-        builder, loc, nonPositive, negatedQuotient, incrementedQuotient);
+    Value result = arith::SelectOp::create(builder, loc, nonPositive, quotient,
+                                           incrementedQuotient);
     return result;
   }
 

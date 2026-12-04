@@ -135,8 +135,6 @@ private:
 
     StringRef SrcFileName;
 
-    uint8_t DebugMapObjectType;
-
     std::shared_ptr<DwarfLinkerForBinaryRelocationMap> DwarfLinkerRelocMap;
 
     std::optional<std::string> LibInstallName;
@@ -147,10 +145,8 @@ private:
     /// Sorted linked start addresses of the symbols with a known size.
     std::vector<uint64_t> LinkedSymbolStarts;
 
-    /// Returns list of valid relocations from \p Relocs,
-    /// between \p StartOffset and \p NextOffset.
-    ///
-    /// \returns true if any relocation is found.
+    /// Returns the relocations from \p Relocs lying between \p StartPos and
+    /// \p EndPos. Warns about one starting there and running past \p EndPos.
     std::vector<ValidReloc>
     getRelocations(const std::vector<ValidReloc> &Relocs, uint64_t StartPos,
                    uint64_t EndPos);
@@ -171,15 +167,21 @@ private:
                    const DebugMapObject &DMO,
                    std::shared_ptr<DwarfLinkerForBinaryRelocationMap> DLBRM)
         : Linker(Linker), SrcFileName(DMO.getObjectFilename()),
-          DebugMapObjectType(MachO::N_OSO), DwarfLinkerRelocMap(DLBRM) {
+          DwarfLinkerRelocMap(DLBRM) {
       if (DMO.getRelocationMap().has_value()) {
-        DebugMapObjectType = MachO::N_LIB;
         LibInstallName.emplace(DMO.getInstallName().value());
         const RelocationMap &RM = DMO.getRelocationMap().value();
         auto AddRelocs =
             [&](iterator_range<RelocationMap::const_iterator> Relocs,
                 std::vector<ValidReloc> &ValidRelocs) {
               for (const auto &Reloc : Relocs) {
+                if (!Reloc.hasSupportedSize()) {
+                  Linker.reportWarning("ignoring relocation at offset 0x" +
+                                           Twine::utohexstr(Reloc.Offset) +
+                                           ", whose size is not 4 or 8 bytes",
+                                       SrcFileName);
+                  continue;
+                }
                 const auto *DebugMapEntry = DMO.lookupSymbol(Reloc.SymbolName);
                 if (!DebugMapEntry)
                   continue;

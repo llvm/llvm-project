@@ -645,11 +645,10 @@ validateConnection(llvm::StringRef conn) {
   return make_error();
 }
 
-static llvm::Error
-serveConnection(const Socket::SocketProtocol &protocol, llvm::StringRef name,
-                Log &log, const ReplMode default_repl_mode,
-                const std::vector<protocol::String> &pre_init_commands,
-                bool no_lldbinit, std::chrono::seconds connection_timeout) {
+static llvm::Error serveConnection(const Socket::SocketProtocol &protocol,
+                                   llvm::StringRef name,
+                                   const SessionOptions &options, Log &log,
+                                   std::chrono::seconds connection_timeout) {
   Status status;
   static std::unique_ptr<Socket> listener = Socket::Create(protocol, status);
   if (status.Fail()) {
@@ -696,8 +695,7 @@ serveConnection(const Socket::SocketProtocol &protocol, llvm::StringRef name,
 
       MainLoop loop;
       Transport transport(client_log, loop, io, io);
-      DAP dap(client_log, default_repl_mode, pre_init_commands, no_lldbinit,
-              client_name, transport, loop);
+      DAP dap(client_name, options, client_log, transport, loop);
 
       if (auto Err = dap.ConfigureIO()) {
         DAP_LOG(client_log, "error: Failed to configure stdout redirect: {}",
@@ -842,16 +840,16 @@ int main(int argc, char *argv[]) {
     return EXIT_SUCCESS;
   }
 
-  ReplMode default_repl_mode = ReplMode::Auto;
+  SessionOptions options;
   if (input_args.hasArg(OPT_repl_mode)) {
     llvm::opt::Arg *repl_mode = input_args.getLastArg(OPT_repl_mode);
     llvm::StringRef repl_mode_value = repl_mode->getValue();
     if (repl_mode_value == "auto") {
-      default_repl_mode = ReplMode::Auto;
+      options.repl_mode = ReplMode::Auto;
     } else if (repl_mode_value == "variable") {
-      default_repl_mode = ReplMode::Variable;
+      options.repl_mode = ReplMode::Variable;
     } else if (repl_mode_value == "command") {
-      default_repl_mode = ReplMode::Command;
+      options.repl_mode = ReplMode::Command;
     } else {
       llvm::errs() << "'" << repl_mode_value
                    << "' is not a valid option, use 'variable', 'command' or "
@@ -975,13 +973,12 @@ int main(int argc, char *argv[]) {
     lldb::SBDebugger::Terminate();
   });
 
-  std::vector<protocol::String> pre_init_commands;
   for (const std::string &arg :
        input_args.getAllArgValues(OPT_pre_init_command)) {
-    pre_init_commands.push_back(arg);
+    options.pre_init_commands.push_back(arg);
   }
 
-  bool no_lldbinit = input_args.hasArg(OPT_no_lldbinit);
+  options.load_lldbinit = !input_args.hasArg(OPT_no_lldbinit);
 
   if (!connection.empty()) {
     auto maybeProtoclAndName = validateConnection(connection);
@@ -996,9 +993,8 @@ int main(int argc, char *argv[]) {
     Socket::SocketProtocol protocol;
     std::string name;
     std::tie(protocol, name) = *maybeProtoclAndName;
-    if (auto Err = serveConnection(protocol, name, log, default_repl_mode,
-                                   pre_init_commands, no_lldbinit,
-                                   connection_timeout)) {
+    if (auto Err =
+            serveConnection(protocol, name, options, log, connection_timeout)) {
       llvm::logAllUnhandledErrors(std::move(Err), llvm::errs(),
                                   "Connection failed: ");
       return EXIT_FAILURE;
@@ -1035,8 +1031,7 @@ int main(int argc, char *argv[]) {
   MainLoop loop;
   Log client_log = log.WithPrefix("(stdio)");
   Transport transport(client_log, loop, input, output);
-  DAP dap(client_log, default_repl_mode, pre_init_commands, no_lldbinit,
-          client_name, transport, loop);
+  DAP dap(client_name, std::move(options), client_log, transport, loop);
 
   // stdout/stderr redirection to the IDE's console
   if (auto Err = dap.ConfigureIO(stdout, stderr)) {

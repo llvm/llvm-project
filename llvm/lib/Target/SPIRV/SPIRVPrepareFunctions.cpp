@@ -117,16 +117,45 @@ static Function *getOrCreateFunction(Module *M, Type *RetTy,
   return NewF;
 }
 
+// Rewrites a memset with constant value and length as a copy from a constant
+// global array.
+static bool lowerConstantMemSet(MemSetInst *MSI, const SPIRVSubtarget &STI) {
+  auto *Val = dyn_cast<Constant>(MSI->getValue());
+  auto *Len = dyn_cast<ConstantInt>(MSI->getLength());
+  if (!Val || !Len)
+    return false;
+  if (Len->isZero() || (isa<UndefValue>(Val) && !MSI->isVolatile())) {
+    MSI->eraseFromParent();
+    return true;
+  }
+  // Undef bytes may be refined to zeros.
+  if (isa<UndefValue>(Val))
+    Val = Constant::getNullValue(Val->getType());
+  uint64_t Num = Len->getZExtValue();
+  auto *ArrTy = ArrayType::get(Val->getType(), Num);
+  Constant *Init =
+      Val->isNullValue()
+          ? Constant::getNullValue(ArrTy)
+          : ConstantArray::get(ArrTy, SmallVector<Constant *>(Num, Val));
+  // Vulkan rejects initializers on UniformConstant variables.
+  unsigned AS = STI.isShader() ? SPIRVAS::Private : SPIRVAS::UniformConstant;
+  auto *GV = new GlobalVariable(*MSI->getModule(), ArrTy, /*isConstant=*/true,
+                                GlobalValue::InternalLinkage, Init, "", nullptr,
+                                GlobalValue::NotThreadLocal, AS);
+  MaybeAlign Align = MSI->getDestAlign();
+  GV->setAlignment(Align);
+  IRBuilder<> IRB(MSI);
+  IRB.CreateMemTransferInst(MSI->getIntrinsicID() == Intrinsic::memset_inline
+                                ? Intrinsic::memcpy_inline
+                                : Intrinsic::memcpy,
+                            MSI->getDest(), Align, GV, Align, Len,
+                            MSI->isVolatile(), MSI->getAAMetadata());
+  MSI->eraseFromParent();
+  return true;
+}
+
 static bool lowerIntrinsicToFunction(IntrinsicInst *Intrinsic,
                                      const TargetTransformInfo &TTI) {
-  // For @llvm.memset.* intrinsic cases with constant value and length arguments
-  // are emulated via "storing" a constant array to the destination. For other
-  // cases we wrap the intrinsic in @spirv.llvm_memset_* function and expand the
-  // intrinsic to a loop via expandMemSetAsLoop().
-  if (auto *MSI = dyn_cast<MemSetInst>(Intrinsic))
-    if (isa<Constant>(MSI->getValue()) && isa<ConstantInt>(MSI->getLength()))
-      return false; // It is handled later using OpCopyMemorySized.
-
   // An intrinsic with a metadata argument has no SPIR-V lowering and can't be
   // turned into a function.
   if (any_of(Intrinsic->args(), IsaPred<MetadataAsValue>)) {
@@ -474,6 +503,17 @@ lowerConstrainedFmuladd(IntrinsicInst *II,
   EraseFromParent.push_back(II);
 }
 
+// Give a zero minnum/maxnum result the sign llvm.minimum/maximum(num) require.
+static Value *fixZeroSign(IRBuilderBase &Builder, bool IsMax, Value *Res,
+                          Value *X, Value *Y) {
+  Type *Ty = X->getType();
+  Value *XSign = Builder.CreateCopySign(ConstantFP::get(Ty, 1.0), X);
+  Value *XNeg = Builder.CreateFCmpOLT(XSign, ConstantFP::getZero(Ty));
+  Value *Sign = IsMax ? Builder.CreateSelect(XNeg, Y, X)
+                      : Builder.CreateSelect(XNeg, X, Y);
+  return Builder.CreateCopySign(Res, Sign);
+}
+
 // llvm.minimum/llvm.maximum return NaN if either operand is NaN and order -0.0
 // before +0.0, whereas OpenCL.std fmin/fmax and GLSL.std.450 NMin/NMax return
 // the other operand for a NaN and may return either zero. Expand them like
@@ -495,13 +535,8 @@ static Value *expandFMinimumMaximum(IRBuilderBase &Builder, bool IsMax,
   Type *Ty = X->getType();
   Value *Res = Builder.CreateIntrinsic(
       IsMax ? Intrinsic::maxnum : Intrinsic::minnum, {Ty}, {X, Y}, FMF);
-  if (!FMF.noSignedZeros()) {
-    Value *XSign = Builder.CreateCopySign(ConstantFP::get(Ty, 1.0), X);
-    Value *XNeg = Builder.CreateFCmpOLT(XSign, ConstantFP::getZero(Ty));
-    Value *Sign = IsMax ? Builder.CreateSelect(XNeg, Y, X)
-                        : Builder.CreateSelect(XNeg, X, Y);
-    Res = Builder.CreateCopySign(Res, Sign);
-  }
+  if (!FMF.noSignedZeros())
+    Res = fixZeroSign(Builder, IsMax, Res, X, Y);
   if (!FMF.noNaNs()) {
     Value *Uno = Builder.CreateFCmpUNO(X, Y);
     Res = Builder.CreateSelect(Uno, ConstantFP::getQNaN(Ty), Res);
@@ -515,6 +550,32 @@ static void lowerFMinimumMaximum(IntrinsicInst *II,
   Value *Res = expandFMinimumMaximum(
       Builder, II->getIntrinsicID() == Intrinsic::maximum, II->getArgOperand(0),
       II->getArgOperand(1), II->getFastMathFlags());
+  Res->takeName(II);
+  II->replaceAllUsesWith(Res);
+  EraseFromParent.push_back(II);
+}
+
+// The SPIR-V fmin/fmax and NMin/NMax that minnum/maxnum lower to may return NaN
+// for an sNaN input and either zero for -0.0 vs +0.0; minimumnum/maximumnum
+// may not.
+static void
+lowerFMinimumMaximumNum(IntrinsicInst *II,
+                        SmallVector<Instruction *> &EraseFromParent) {
+  IRBuilder<> Builder(II);
+  bool IsMax = II->getIntrinsicID() == Intrinsic::maximumnum;
+  Value *X = II->getArgOperand(0), *Y = II->getArgOperand(1);
+  Type *Ty = X->getType();
+  FastMathFlags FMF = II->getFastMathFlags();
+  if (!FMF.noNaNs()) {
+    X = Builder.CreateSelect(Builder.CreateFCmpUNO(X, X), Y, X);
+    Y = Builder.CreateSelect(Builder.CreateFCmpUNO(Y, Y), X, Y);
+  }
+  // Don't forward flags: SPIR-V NSZ and Fast would also drop the sign of
+  // same-sign zeros.
+  Value *Res = Builder.CreateIntrinsic(
+      IsMax ? Intrinsic::maxnum : Intrinsic::minnum, {Ty}, {X, Y});
+  if (!FMF.noSignedZeros())
+    Res = fixZeroSign(Builder, IsMax, Res, X, Y);
   Res->takeName(II);
   II->replaceAllUsesWith(Res);
   EraseFromParent.push_back(II);
@@ -564,6 +625,11 @@ bool SPIRVPrepareFunctionsImpl::substituteIntrinsicCalls(Function *F) {
       if (Intrinsic::isTargetIntrinsic(II->getIntrinsicID()) &&
           II->getCalledOperand()->getName().starts_with("llvm.spv"))
         continue;
+      if (auto *MSI = dyn_cast<MemSetInst>(II);
+          MSI && lowerConstantMemSet(MSI, STI)) {
+        Changed = true;
+        continue;
+      }
       switch (II->getIntrinsicID()) {
       case Intrinsic::memset:
       case Intrinsic::bswap:
@@ -577,6 +643,11 @@ bool SPIRVPrepareFunctionsImpl::substituteIntrinsicCalls(Function *F) {
       case Intrinsic::minimum:
       case Intrinsic::maximum:
         lowerFMinimumMaximum(II, EraseFromParent);
+        Changed = true;
+        break;
+      case Intrinsic::minimumnum:
+      case Intrinsic::maximumnum:
+        lowerFMinimumMaximumNum(II, EraseFromParent);
         Changed = true;
         break;
       case Intrinsic::vector_reduce_fminimum:
