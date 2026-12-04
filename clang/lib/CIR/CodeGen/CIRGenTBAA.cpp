@@ -356,18 +356,17 @@ bool CIRGenTBAA::collectFields(uint64_t baseOffset, QualType qty,
 }
 
 mlir::ArrayAttr CIRGenTBAA::getTBAAStructInfo(QualType qty) {
-  // may_alias may come from typedef sugar, which the canonical type drops.
   const clang::Type *ty = astContext.getCanonicalType(qty).getTypePtr();
-  bool mayAlias = CodeGenUtils::typeHasMayAlias(qty);
-  auto [it, inserted] = structMetadataCache.try_emplace(
-      llvm::PointerIntPair<const clang::Type *, 1, bool>(ty, mayAlias));
-  if (!inserted)
-    return it->second;
+  if (undescribedStructTypes.contains(ty))
+    return {};
 
   SmallVector<mlir::Attribute, 4> fields;
-  if (collectFields(0, qty, fields, mayAlias))
-    it->second = mlir::ArrayAttr::get(&mlirContext, fields);
-  return it->second;
+  if (collectFields(0, qty, fields, CodeGenUtils::typeHasMayAlias(qty)))
+    return mlir::ArrayAttr::get(&mlirContext, fields);
+
+  // For now, handle any other kind of type conservatively.
+  undescribedStructTypes.insert(ty);
+  return {};
 }
 
 cir::TBAATypeDescriptorAttr

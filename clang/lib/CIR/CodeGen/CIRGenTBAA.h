@@ -20,7 +20,7 @@
 #include "clang/AST/Type.h"
 #include "clang/CIR/Dialect/IR/CIRAttrs.h"
 #include "llvm/ADT/DenseMap.h"
-#include "llvm/ADT/PointerIntPair.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/SmallVector.h"
 
 #include <memory>
@@ -126,11 +126,8 @@ class CIRGenTBAA {
   llvm::DenseMap<const clang::Type *, cir::TBAATypeDescriptorAttr>
       baseTypeMetadataCache;
 
-  /// Maps clang types, and whether the copied type is may_alias, to the
-  /// tbaa.struct fields describing copies of them.
-  llvm::DenseMap<llvm::PointerIntPair<const clang::Type *, 1, bool>,
-                 mlir::ArrayAttr>
-      structMetadataCache;
+  /// Clang types whose copies cannot be described by tbaa.struct fields.
+  llvm::DenseSet<const clang::Type *> undescribedStructTypes;
 
   /// Appends the tbaa.struct fields of an object of type \p qty at
   /// \p baseOffset. Returns false if the copy cannot be described.
