@@ -1261,6 +1261,8 @@ end subroutine
 ! CHECK-SAME:        %[[DC_J]]#0 -> %[[DC_J_PRIV:[^ ]+]] :
 ! CHECK-NOT:       {{omp\.(wsloop|simd|loop_nest)|fir\.do_loop}}
 ! CHECK:             omp.loop_nest (%[[DC_I_IV:[^, ]+]], %[[DC_J_IV:[^) ]+]])
+! CHECK-SAME:          to (%[[DC_I_BOUND:[^, ]+]], %[[DC_J_BOUND:[^) ]+]])
+! CHECK-SAME:          step (%[[DC_I_STEP:[^, ]+]], %[[DC_J_STEP:[^) ]+]])
 ! CHECK-SAME:          collapse(2)
 ! CHECK-NOT:       {{omp\.(wsloop|simd|loop_nest)|fir\.do_loop}}
 ! CHECK:               %[[DC_I_DECL:.*]]:2 =
@@ -1286,11 +1288,7 @@ end subroutine
 ! CHECK:               hlfir.assign %[[DC_SUM]] to %[[DC_ELEMENT]]
 ! CHECK-NOT:       {{omp\.(wsloop|simd|loop_nest)|fir\.do_loop}}
 ! CHECK-NOT:           {{^ *}}}
-! CHECK:               %[[DC_I_BOUND:.*]] = fir.load %[[DC_N]]#0
-! CHECK-NEXT:          %[[DC_I_STEP:.*]] = arith.constant 1 : i32
-! CHECK-NEXT:          %[[DC_J_BOUND:.*]] = fir.load %[[DC_N]]#0
-! CHECK-NEXT:          %[[DC_J_STEP:.*]] = arith.constant 1 : i32
-! CHECK-NEXT:          %[[DC_I_NEXT:.*]] = arith.addi
+! CHECK:               %[[DC_I_NEXT:.*]] = arith.addi
 ! CHECK-SAME:            %[[DC_I_IV]], %[[DC_I_STEP]]
 ! CHECK-NEXT:          %[[DC_I_ZERO:.*]] = arith.constant 0 : i32
 ! CHECK-NEXT:          %[[DC_I_NEG:.*]] = arith.cmpi slt,
@@ -1533,6 +1531,8 @@ end subroutine
 ! CHECK-SAME:      %[[SC_J]]#0 -> %[[SC_J_PRIV:[^ ]+]] :
 ! CHECK-NOT:     {{omp\.(wsloop|simd|loop_nest)|fir\.do_loop}}
 ! CHECK:           omp.loop_nest (%[[SC_I_IV:[^, ]+]], %[[SC_J_IV:[^) ]+]])
+! CHECK-SAME:        to (%[[SC_I_BOUND:[^, ]+]], %[[SC_J_BOUND:[^) ]+]])
+! CHECK-SAME:        step (%[[SC_I_STEP:[^, ]+]], %[[SC_J_STEP:[^) ]+]])
 ! CHECK-SAME:        collapse(2)
 ! CHECK-NOT:     {{omp\.(wsloop|simd|loop_nest)|fir\.do_loop}}
 ! CHECK:             %[[SC_I_DECL:.*]]:2 = hlfir.declare %[[SC_I_PRIV]]
@@ -1552,11 +1552,7 @@ end subroutine
 ! CHECK-NEXT:        hlfir.assign %[[SC_SUM]] to %[[SC_ELEMENT]]
 ! CHECK-NOT:     {{omp\.(wsloop|simd|loop_nest)|fir\.do_loop}}
 ! CHECK-NOT:         {{^ *}}}
-! CHECK:             %[[SC_I_BOUND:.*]] = fir.load %[[SC_N]]#0
-! CHECK-NEXT:        %[[SC_I_STEP:.*]] = arith.constant 1 : i32
-! CHECK-NEXT:        %[[SC_J_BOUND:.*]] = fir.load %[[SC_N]]#0
-! CHECK-NEXT:        %[[SC_J_STEP:.*]] = arith.constant 1 : i32
-! CHECK-NEXT:        %[[SC_I_NEXT:.*]] = arith.addi
+! CHECK:             %[[SC_I_NEXT:.*]] = arith.addi
 ! CHECK-SAME:          %[[SC_I_IV]], %[[SC_I_STEP]]
 ! CHECK-NEXT:        %[[SC_I_ZERO:.*]] = arith.constant 0 : i32
 ! CHECK-NEXT:        %[[SC_I_NEG:.*]] = arith.cmpi slt,
