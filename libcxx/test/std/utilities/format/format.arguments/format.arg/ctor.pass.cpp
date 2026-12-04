@@ -50,7 +50,7 @@ int main(int, char**) {
   test();
 
 #if TEST_STD_VER >= 26
-    static_assert(test());
+  static_assert(test());
 #endif
 
   return 0;
