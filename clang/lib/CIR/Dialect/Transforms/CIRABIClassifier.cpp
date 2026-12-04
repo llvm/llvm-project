@@ -339,11 +339,12 @@ static mlir::Type getABIVectorElementForm(mlir::Type ty) {
     return ty;
   mlir::Type elemTy = vecTy.getElementType();
   if (auto longDoubleTy = dyn_cast<cir::LongDoubleType>(elemTy))
-    return cir::VectorType::get(longDoubleTy.getUnderlying(), vecTy.getSize());
+    return cir::VectorType::get(longDoubleTy.getUnderlying(), vecTy.getSize(),
+                                vecTy.getKind());
   if (isa<cir::MFloat8Type>(elemTy))
     return cir::VectorType::get(
         cir::IntType::get(ty.getContext(), 8, /*isSigned=*/false),
-        vecTy.getSize());
+        vecTy.getSize(), vecTy.getKind());
   return ty;
 }
 
@@ -409,6 +410,14 @@ static const llvm::abi::Type *mapCIRType(mlir::Type type,
             llvm::Align(cirDL.getTypeLanguageAlignment(type)));
       })
       .Case([&](cir::VectorType vecTy) {
+        // An mfp8 element is mapped as an unsigned 8-bit integer, since the
+        // classifier's opaque 8-bit float is a scalar only.
+        mlir::Type elemTy = vecTy.getElementType();
+        auto mapElement = [&] {
+          return isa<cir::MFloat8Type>(elemTy)
+                     ? tb.getIntegerType(8, llvm::Align(1), /*Signed=*/false)
+                     : mapCIRType(elemTy, typeMapper, dl, cirDL, modOp);
+        };
         if (vecTy.isScalable()) {
           switch (vecTy.getKind()) {
           case cir::VectorAbiKind::Generic:
@@ -416,21 +425,13 @@ static const llvm::abi::Type *mapCIRType(mlir::Type type,
           case cir::VectorAbiKind::SVEPredicate:
             return tb.getScalablePredicateVectorType(llvm::Align(2));
           case cir::VectorAbiKind::SVEData:
-            return tb.getVectorType(mapCIRType(vecTy.getElementType(),
-                                               typeMapper, dl, cirDL, modOp),
-                                    vecTy.getSize(), llvm::Align(16),
+            return tb.getVectorType(mapElement(), vecTy.getSize(),
+                                    llvm::Align(16),
                                     llvm::abi::VectorKind::SVEData);
           }
           llvm_unreachable("unknown vector ABI kind");
         }
-        // In a fixed-length vector, an mfp8 element is mapped as an unsigned
-        // 8-bit integer, since the classifier's opaque 8-bit float is a
-        // scalar only.
-        mlir::Type elemTy = vecTy.getElementType();
-        const llvm::abi::Type *elemAbi =
-            isa<cir::MFloat8Type>(elemTy)
-                ? tb.getIntegerType(8, llvm::Align(1), /*Signed=*/false)
-                : mapCIRType(elemTy, typeMapper, dl, cirDL, modOp);
+        const llvm::abi::Type *elemAbi = mapElement();
         return tb.getVectorType(
             elemAbi, vecTy.getSize(),
             llvm::Align(cirDL.getTypeLanguageAlignment(type)),

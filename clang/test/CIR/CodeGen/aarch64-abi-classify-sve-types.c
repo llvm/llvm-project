@@ -32,6 +32,14 @@ void arg_svbool(__SVBool_t p) {}
 // CHECK-LABEL: define{{.*}} void @arg_svbool(
 // CHECK-SAME:  <vscale x 16 x i1> %{{[^)]+}})
 
+void arg_svmfloat8(__SVMfloat8_t v) {}
+// CHECK-LABEL: define{{.*}} void @arg_svmfloat8(
+// CHECK-SAME:  <vscale x 16 x i8> %{{[^)]+}})
+
+__SVMfloat8_t ret_svmfloat8(__SVMfloat8_t v) { return v; }
+// CHECK-LABEL: define{{.*}} <vscale x 16 x i8> @ret_svmfloat8(
+// CHECK-SAME:  <vscale x 16 x i8> %{{[^)]+}})
+
 __SVInt32_t ret_svint32(__SVInt32_t v) { return v; }
 // CHECK-LABEL: define{{.*}} <vscale x 4 x i32> @ret_svint32(
 // CHECK-SAME:  <vscale x 4 x i32> %{{[^)]+}})
