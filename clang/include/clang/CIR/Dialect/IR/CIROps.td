@@ -522,6 +522,7 @@ def CIR_DynamicCastOp : CIR_Op<"dyn_cast"> {
 
     The optional `tbaa` attribute holds the type-based alias analysis access
     tag of the vtable pointer load that a cast to void pointer is lowered to.
+    It is only allowed on a cast to void pointer.
 
     Examples:
 
@@ -568,6 +569,7 @@ def CIR_DynamicCastOp : CIR_Op<"dyn_cast"> {
     }
   }];
 
+  let hasVerifier = 1;
   let hasLLVMLowering = false;
   let hasCXXABILowering = true;
 }

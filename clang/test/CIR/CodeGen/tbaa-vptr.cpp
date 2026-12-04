@@ -48,6 +48,24 @@ B *cast(A *a) { return dynamic_cast<B *>(a); }
 // LLVM-LABEL: define {{.*}}ptr @_Z4castP1A(
 // LLVM: load ptr, ptr %{{.*}}, align 8, !tbaa [[VPTR_TAG]]
 
+struct D : A { D(); };
+struct E : A { E(); };
+struct H final : D, E { H(); };
+H *castMostDerived(A *a) { return dynamic_cast<H *>(a); }
+
+// CIR-BEFORE-LABEL: cir.func {{.*}}@_Z15castMostDerivedP1A
+// CIR-BEFORE: cir.dyn_cast ptr %{{.+}} : !cir.ptr<!rec_A> -> !cir.ptr<!void> tbaa(#[[VPTR_TAG]])
+// CIR-BEFORE: cir.load align(8) %{{.+}} : !cir.ptr<!cir.vptr>, !cir.vptr{{( loc.*)?$}}
+
+// CIR-LABEL: cir.func {{.*}}@_Z15castMostDerivedP1A
+// CIR: cir.load align(8) %{{.+}} : !cir.ptr<!cir.vptr>, !cir.vptr tbaa(#[[VPTR_TAG]])
+// CIR: cir.load align(8) %{{.+}} : !cir.ptr<!cir.vptr>, !cir.vptr{{( loc.*)?$}}
+
+// LLVM-LABEL: define {{.*}}ptr @_Z15castMostDerivedP1A(
+// LLVM: load ptr, ptr %{{.*}}, align 8, !tbaa [[VPTR_TAG]]
+// LLVM: load i64, ptr %{{.*}}, align 8{{$}}
+// LLVM: load ptr, ptr %{{.*}}, align 8{{$}}
+
 // Casting to void * loads the vtable pointer to find the offset to the top.
 void *castToVoid(A *a) { return dynamic_cast<void *>(a); }
 

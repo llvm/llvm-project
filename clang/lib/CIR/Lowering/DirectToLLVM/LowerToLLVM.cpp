@@ -1444,7 +1444,7 @@ struct ConvertCIRToLLVMPass
   }
   void runOnOperation() final;
 
-  void processCIRAttrs(mlir::ModuleOp module);
+  void processCIRAttrs(mlir::ModuleOp module, LLVMTBAALowering &tbaaLowering);
 
   void resolveBlockAddressOp(LLVMBlockAddressInfo &blockInfoAddr);
 
@@ -5959,7 +5959,8 @@ lowerLoopHints(mlir::ConversionPatternRewriter &rewriter,
   return LoopHintConverter(rewriter, hints).convert(loopId);
 }
 
-void ConvertCIRToLLVMPass::processCIRAttrs(mlir::ModuleOp module) {
+void ConvertCIRToLLVMPass::processCIRAttrs(mlir::ModuleOp module,
+                                           LLVMTBAALowering &tbaaLowering) {
   // Lower the module attributes to LLVM equivalents.
   if (mlir::Attribute tripleAttr =
           module->getAttr(cir::CIRDialect::getTripleAttrName()))
@@ -5983,6 +5984,11 @@ void ConvertCIRToLLVMPass::processCIRAttrs(mlir::ModuleOp module) {
     mlir::LLVM::ModuleFlagsOp::create(builder, module.getLoc(),
                                       builder.getArrayAttr({flag}));
   }
+
+  if (auto errnoTag = module->getAttrOfType<cir::TBAATagAttr>(
+          cir::CIRDialect::getErrnoTBAAAttrName()))
+    module->setAttr(cir::CIRDialect::getErrnoTBAAAttrName(),
+                    tbaaLowering.lowerTagAttr(errnoTag));
 
   lowerOpenCLModuleMetadataAttrs(module);
 }
@@ -6037,10 +6043,6 @@ void ConvertCIRToLLVMPass::runOnOperation() {
   mlir::SymbolTableCollection symbolTables;
   LLVMAnnotationGlobals annotationGlobals(module);
   LLVMTBAALowering tbaaLowering(module);
-  if (auto errnoTag = module->getAttrOfType<cir::TBAATagAttr>(
-          cir::CIRDialect::getErrnoTBAAAttrName()))
-    module->setAttr(cir::CIRDialect::getErrnoTBAAAttrName(),
-                    tbaaLowering.lowerTagAttr(errnoTag));
   mlir::RewritePatternSet patterns(&getContext());
   patterns.add<CIRToLLVMVarAnnotationOpLowering,
                CIRToLLVMPtrAnnotationOpLowering, CIRToLLVMAnnotationOpLowering>(
@@ -6065,7 +6067,7 @@ void ConvertCIRToLLVMPass::runOnOperation() {
           converter, patterns.getContext(), dl, symbolTables,
           preConversionTypes);
 
-  processCIRAttrs(module);
+  processCIRAttrs(module, tbaaLowering);
 
   // Collect annotation info from cir.func / cir.global before conversion;
   // the annotations attribute is filtered out during FuncOp/GlobalOp lowering.

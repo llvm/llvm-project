@@ -1,7 +1,9 @@
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -O1 -disable-llvm-passes -fclangir -emit-cir %s -o %t.cir
 // RUN: FileCheck --input-file=%t.cir %s -check-prefix=CIR
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -O1 -disable-llvm-passes -fclangir -emit-llvm %s -o %t-cir.ll
-// RUN: FileCheck --input-file=%t-cir.ll %s -check-prefix=LLVM
+// RUN: FileCheck --input-file=%t-cir.ll %s -check-prefixes=LLVM,CIR-LLVM
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -O1 -disable-llvm-passes -emit-llvm %s -o %t.ll
+// RUN: FileCheck --input-file=%t.ll %s -check-prefixes=LLVM,OGCG
 
 struct S { int a; _Atomic int b; };
 union V { _Complex double z; long l; };
@@ -41,8 +43,12 @@ void complexCopy(_Complex float *a, _Complex float *b) { *a = *b; }
 // CIR: cir.store {{.*}} : !cir.complex<!cir.float>, !cir.ptr<!cir.complex<!cir.float>> tbaa(#[[FLOAT_TAG]])
 
 // LLVM-LABEL: define {{.*}}void @complexCopy(
-// LLVM: load { float, float }, ptr %{{.*}}, align 4, !tbaa [[FLOAT_TAG:![0-9]+]]
-// LLVM: store { float, float } %{{.*}}, ptr %{{.*}}, align 4, !tbaa [[FLOAT_TAG]]
+// CIR-LLVM: load { float, float }, ptr %{{.*}}, align 4, !tbaa [[FLOAT_TAG:![0-9]+]]
+// CIR-LLVM: store { float, float } %{{.*}}, ptr %{{.*}}, align 4, !tbaa [[FLOAT_TAG]]
+// OGCG: load float, ptr %{{.*}}, align 4, !tbaa [[FLOAT_TAG:![0-9]+]]
+// OGCG: load float, ptr %{{.*}}, align 4, !tbaa [[FLOAT_TAG]]
+// OGCG: store float %{{.*}}, ptr %{{.*}}, align 4, !tbaa [[FLOAT_TAG]]
+// OGCG: store float %{{.*}}, ptr %{{.*}}, align 4, !tbaa [[FLOAT_TAG]]
 
 void complexUnion(union V *v, _Complex double z) { v->z = z; }
 
@@ -50,7 +56,9 @@ void complexUnion(union V *v, _Complex double z) { v->z = z; }
 // CIR: cir.store {{.*}} : !cir.complex<!cir.double>, !cir.ptr<!cir.complex<!cir.double>> tbaa(#[[CHAR_TAG]])
 
 // LLVM-LABEL: define {{.*}}void @complexUnion(
-// LLVM: store { double, double } %{{.*}}, ptr %{{.*}}, align 8, !tbaa [[CHAR_TAG]]
+// CIR-LLVM: store { double, double } %{{.*}}, ptr %{{.*}}, align 8, !tbaa [[CHAR_TAG]]
+// OGCG: store double %{{.*}}, ptr %{{.*}}, align 8, !tbaa [[CHAR_TAG]]
+// OGCG: store double %{{.*}}, ptr %{{.*}}, align 8, !tbaa [[CHAR_TAG]]
 
 // LLVM-DAG: [[ROOT:![0-9]+]] = !{!"Simple C/C++ TBAA"}
 // LLVM-DAG: [[CHAR:![0-9]+]] = !{!"omnipotent char", [[ROOT]], i64 0}

@@ -1470,6 +1470,18 @@ OpFoldResult cir::CastOp::fold(FoldAdaptor adaptor) {
 }
 
 //===----------------------------------------------------------------------===//
+// DynamicCastOp
+//===----------------------------------------------------------------------===//
+
+LogicalResult cir::DynamicCastOp::verify() {
+  // Only a cast to void pointer is lowered to a vtable pointer load.
+  if (getTbaa() && !isCastToVoid())
+    return emitOpError("TBAA access tag is only allowed on a cast to a void "
+                       "pointer");
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
 // BuiltinIntCastOp
 //===----------------------------------------------------------------------===//
 
