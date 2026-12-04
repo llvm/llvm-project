@@ -63,7 +63,7 @@ bool ReplModeCommand::DoExecute(lldb::SBDebugger debugger, char **command,
   // If a new mode is not specified report the current mode.
   if (!command || llvm::StringRef(command[0]).empty()) {
     std::string mode;
-    switch (dap.repl_mode) {
+    switch (dap.options.repl_mode) {
     case ReplMode::Variable:
       mode = "variable";
       break;
@@ -84,11 +84,11 @@ bool ReplModeCommand::DoExecute(lldb::SBDebugger debugger, char **command,
   llvm::StringRef new_mode{command[0]};
 
   if (new_mode == "variable") {
-    dap.repl_mode = ReplMode::Variable;
+    dap.options.repl_mode = ReplMode::Variable;
   } else if (new_mode == "command") {
-    dap.repl_mode = ReplMode::Command;
+    dap.options.repl_mode = ReplMode::Command;
   } else if (new_mode == "auto") {
-    dap.repl_mode = ReplMode::Auto;
+    dap.options.repl_mode = ReplMode::Auto;
   } else {
     lldb::SBStream error_message;
     error_message.Printf("Invalid repl-mode '%s'. Expected one of 'variable', "

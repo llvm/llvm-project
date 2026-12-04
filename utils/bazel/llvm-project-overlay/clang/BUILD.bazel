@@ -3253,6 +3253,7 @@ cc_library(
     deps = [
         ":MLIRCIRTypeConstraintsIncGen",
         ":cir_dialect",
+        "//llvm:Support",
         "//mlir:IR",
         "//mlir:OpenACCDialect",
         "//mlir:OpenACCOpsIncGen",
