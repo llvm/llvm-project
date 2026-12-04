@@ -234,13 +234,14 @@ func.func @scf_for_changing_step(%cond: i1) {
 // -----
 
 // CHECK-LABEL: @addi_wrapping
-func.func @addi_wrapping() -> i8 {
-  %c3 = arith.constant 3 : i8
-  %c255 = arith.constant 255 : i8
-  %0 = arith.addi %c3, %c255 : i8
-  // 3 + 255 wraps to 2 in i8; gcd(3, 255) = 3 but only its power-of-two
-  // part survives. Signed gcd is gcd(3, 1) = 1.
-  // CHECK: divisibility = "udiv = 1, sdiv = 1"
+func.func @addi_wrapping(%x : i8, %y : i8) -> i8 {
+  %c12 = arith.constant 12 : i8
+  %c18 = arith.constant 18 : i8
+  %a = arith.muli %x, %c12 : i8
+  %b = arith.muli %y, %c18 : i8
+  %0 = arith.addi %a, %b : i8
+  // gcd(12, 18) = 6, but wrapping keeps only the power-of-two part.
+  // CHECK: divisibility = "udiv = 2, sdiv = 2"
   %1 = "test.int_divisibility"(%0) : (i8) -> i8
   return %1 : i8
 }
@@ -248,13 +249,14 @@ func.func @addi_wrapping() -> i8 {
 // -----
 
 // CHECK-LABEL: @subi_wrapping
-func.func @subi_wrapping() -> i8 {
-  %c0 = arith.constant 0 : i8
-  %c3 = arith.constant 3 : i8
-  %0 = arith.subi %c0, %c3 : i8
-  // 0 - 3 wraps to 253 in i8; gcd(0, 3) = 3 but only its power-of-two
-  // part survives.
-  // CHECK: divisibility = "udiv = 1, sdiv = 1"
+func.func @subi_wrapping(%x : i8, %y : i8) -> i8 {
+  %c12 = arith.constant 12 : i8
+  %c18 = arith.constant 18 : i8
+  %a = arith.muli %x, %c12 : i8
+  %b = arith.muli %y, %c18 : i8
+  %0 = arith.subi %a, %b : i8
+  // gcd(12, 18) = 6, but wrapping keeps only the power-of-two part.
+  // CHECK: divisibility = "udiv = 2, sdiv = 2"
   %1 = "test.int_divisibility"(%0) : (i8) -> i8
   return %1 : i8
 }
@@ -263,11 +265,11 @@ func.func @subi_wrapping() -> i8 {
 
 // CHECK-LABEL: @addi_nuw
 func.func @addi_nuw() -> i8 {
-  %c3 = arith.constant 3 : i8
-  %c6 = arith.constant 6 : i8
-  %0 = arith.addi %c3, %c6 overflow<nuw> : i8
-  // gcd(3, 6) = 3; nuw keeps the full unsigned divisor, signed reduces to 1.
-  // CHECK: divisibility = "udiv = 3, sdiv = 1"
+  %c12 = arith.constant 12 : i8
+  %c18 = arith.constant 18 : i8
+  %0 = arith.addi %c12, %c18 overflow<nuw> : i8
+  // gcd(12, 18) = 6; nuw keeps the full unsigned divisor, signed reduces to 2.
+  // CHECK: divisibility = "udiv = 6, sdiv = 2"
   %1 = "test.int_divisibility"(%0) : (i8) -> i8
   return %1 : i8
 }
@@ -276,11 +278,11 @@ func.func @addi_nuw() -> i8 {
 
 // CHECK-LABEL: @addi_nsw
 func.func @addi_nsw() -> i8 {
-  %c3 = arith.constant 3 : i8
-  %c6 = arith.constant 6 : i8
-  %0 = arith.addi %c3, %c6 overflow<nsw> : i8
-  // gcd(3, 6) = 3; nsw keeps the full signed divisor, unsigned reduces to 1.
-  // CHECK: divisibility = "udiv = 1, sdiv = 3"
+  %c12 = arith.constant 12 : i8
+  %c18 = arith.constant 18 : i8
+  %0 = arith.addi %c12, %c18 overflow<nsw> : i8
+  // gcd(12, 18) = 6; nsw keeps the full signed divisor, unsigned reduces to 2.
+  // CHECK: divisibility = "udiv = 2, sdiv = 6"
   %1 = "test.int_divisibility"(%0) : (i8) -> i8
   return %1 : i8
 }
