@@ -16,7 +16,6 @@ namespace {
 
 using LIBC_NAMESPACE::fputil::testing::ForceRoundingMode;
 using LIBC_NAMESPACE::fputil::testing::RoundingMode;
-using LIBC_NAMESPACE::testing::opaque;
 
 // The result is an integer r with |x - r| <= 0.5 in all rounding modes.  For
 // the inputs below, exactly one integer satisfies that.
@@ -48,7 +47,8 @@ template <typename T> void test_all_rounding_modes() {
     if (!r.success)
       continue;
     for (const Case<T> &c : cases) {
-      T x = opaque(c.input);
+      // volatile prevents constant folding with a default rounding mode.
+      volatile T x = c.input;
       // The sign of a zero result depends on the rounding mode.
       EXPECT_TRUE(LIBC_NAMESPACE::fputil::generic::nearest_integer(x) ==
                   c.expected);
