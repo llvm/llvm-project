@@ -1,4 +1,4 @@
-// RUN: mlir-opt %s -test-vector-transfer-unrolling-patterns --split-input-file | FileCheck %s --check-prefix=ALL
+// RUN: mlir-opt %s -test-vector-transfer-unrolling-patterns --split-input-file | FileCheck %s --check-prefixes=ALL,CHECK
 // RUN: mlir-opt %s -test-vector-transfer-unrolling-patterns=reverse-unroll-order --split-input-file | FileCheck %s --check-prefixes=ALL,ORDER
 
 // ALL-LABEL:   func @transfer_read_unroll
@@ -31,6 +31,54 @@ func.func @transfer_read_unroll(%mem : memref<4x4xf32>) -> vector<4x4xf32> {
   %cf0 = arith.constant 0.0 : f32
   %res = vector.transfer_read %mem[%c0, %c0], %cf0 : memref<4x4xf32>, vector<4x4xf32>
   return %res : vector<4x4xf32>
+}
+
+// -----
+
+// Only a scalable trailing dim is supported. The target shape keeps it whole,
+// so only the leading dim is unrolled and the tiles stay scalable.
+
+// ALL-LABEL:   func @transfer_read_unroll_scalable
+//   ALL-DAG:     %[[C2:.*]] = arith.constant 2 : index
+//   ALL-DAG:     %[[C0:.*]] = arith.constant 0 : index
+//       ALL:     %[[VTR0:.*]] = vector.transfer_read {{.*}}[%[[C0]], %[[C0]]], %{{.*}} : memref<4x?xf32>, vector<2x[2]xf32>
+//  ALL-NEXT:     %[[VEC0:.*]] = vector.insert_strided_slice %[[VTR0]], %{{.*}} offsets = [0, 0], strides = [1, 1] : vector<2x[2]xf32> into vector<4x[2]xf32>
+//  ALL-NEXT:     %[[VTR1:.*]] = vector.transfer_read {{.*}}[%[[C2]], %[[C0]]], %{{.*}} : memref<4x?xf32>, vector<2x[2]xf32>
+//  ALL-NEXT:     %[[VEC1:.*]] = vector.insert_strided_slice %[[VTR1]], %[[VEC0]] offsets = [2, 0], strides = [1, 1] : vector<2x[2]xf32> into vector<4x[2]xf32>
+//  ALL-NEXT:     return %[[VEC1]] : vector<4x[2]xf32>
+func.func @transfer_read_unroll_scalable(%mem : memref<4x?xf32>) -> vector<4x[2]xf32> {
+  %c0 = arith.constant 0 : index
+  %cf0 = arith.constant 0.0 : f32
+  %res = vector.transfer_read %mem[%c0, %c0], %cf0 : memref<4x?xf32>, vector<4x[2]xf32>
+  return %res : vector<4x[2]xf32>
+}
+
+// -----
+
+// Not supported: the target shape would split the scalable dim.
+
+// ALL-LABEL:   func @negative_transfer_read_unroll_scalable_split
+//       ALL:     %[[RES:.*]] = vector.transfer_read {{.*}} : memref<4x?xf32>, vector<4x[4]xf32>
+//  ALL-NEXT:     return %[[RES]]
+func.func @negative_transfer_read_unroll_scalable_split(%mem : memref<4x?xf32>) -> vector<4x[4]xf32> {
+  %c0 = arith.constant 0 : index
+  %cf0 = arith.constant 0.0 : f32
+  %res = vector.transfer_read %mem[%c0, %c0], %cf0 : memref<4x?xf32>, vector<4x[4]xf32>
+  return %res : vector<4x[4]xf32>
+}
+
+// -----
+
+// Not supported: only a scalable trailing dim is.
+
+// ALL-LABEL:   func @negative_transfer_read_unroll_scalable_leading
+//       ALL:     %[[RES:.*]] = vector.transfer_read {{.*}} : memref<?x4xf32>, vector<[2]x4xf32>
+//  ALL-NEXT:     return %[[RES]]
+func.func @negative_transfer_read_unroll_scalable_leading(%mem : memref<?x4xf32>) -> vector<[2]x4xf32> {
+  %c0 = arith.constant 0 : index
+  %cf0 = arith.constant 0.0 : f32
+  %res = vector.transfer_read %mem[%c0, %c0], %cf0 : memref<?x4xf32>, vector<[2]x4xf32>
+  return %res : vector<[2]x4xf32>
 }
 
 // -----
@@ -68,15 +116,66 @@ func.func @transfer_write_unroll(%mem : memref<4x4xf32>, %vec : vector<4x4xf32>)
 
 // -----
 
+// ALL-LABEL:   func @transfer_write_unroll_scalable
+//   ALL-DAG:     %[[C2:.*]] = arith.constant 2 : index
+//   ALL-DAG:     %[[C0:.*]] = arith.constant 0 : index
+//       ALL:     %[[S0:.*]] = vector.extract_strided_slice %{{.*}} offsets = [0, 0], sizes = [2, 2], strides = [1, 1] : vector<4x[2]xf32> to vector<2x[2]xf32>
+//  ALL-NEXT:     vector.transfer_write %[[S0]], {{.*}}[%[[C0]], %[[C0]]] {{.*}} : vector<2x[2]xf32>, memref<4x?xf32>
+//  ALL-NEXT:     %[[S1:.*]] = vector.extract_strided_slice %{{.*}} offsets = [2, 0], sizes = [2, 2], strides = [1, 1] : vector<4x[2]xf32> to vector<2x[2]xf32>
+//  ALL-NEXT:     vector.transfer_write %[[S1]], {{.*}}[%[[C2]], %[[C0]]] {{.*}} : vector<2x[2]xf32>, memref<4x?xf32>
+//  ALL-NEXT:     return
+func.func @transfer_write_unroll_scalable(%mem : memref<4x?xf32>, %vec : vector<4x[2]xf32>) {
+  %c0 = arith.constant 0 : index
+  vector.transfer_write %vec, %mem[%c0, %c0] : vector<4x[2]xf32>, memref<4x?xf32>
+  return
+}
+
+// -----
+
+// ALL-LABEL:   func @negative_transfer_write_unroll_scalable_split
+//       ALL:     vector.transfer_write {{.*}} : vector<4x[4]xf32>, memref<4x?xf32>
+//  ALL-NEXT:     return
+func.func @negative_transfer_write_unroll_scalable_split(%mem : memref<4x?xf32>, %vec : vector<4x[4]xf32>) {
+  %c0 = arith.constant 0 : index
+  vector.transfer_write %vec, %mem[%c0, %c0] : vector<4x[4]xf32>, memref<4x?xf32>
+  return
+}
+
+// -----
+
+// ALL-LABEL:   func @negative_transfer_write_unroll_scalable_leading
+//       ALL:     vector.transfer_write {{.*}} : vector<[2]x4xf32>, memref<?x4xf32>
+//  ALL-NEXT:     return
+func.func @negative_transfer_write_unroll_scalable_leading(%mem : memref<?x4xf32>, %vec : vector<[2]x4xf32>) {
+  %c0 = arith.constant 0 : index
+  vector.transfer_write %vec, %mem[%c0, %c0] : vector<[2]x4xf32>, memref<?x4xf32>
+  return
+}
+
+// -----
+
 // Ensure that cases with mismatched target and source shape ranks
 // do not lead to a crash.
 // Note: The vector unrolling target shape in `test-vector-transfer-unrolling-patterns`
 // is currently hard-coded to [2, 2].
 
-// CHECK-LABEL: func @negative_transfer_write
-//   CHECK-NOT:   vector.extract_strided_slice
-//       CHECK:   vector.transfer_write
-//       CHECK:   return
+// ALL-LABEL: func @negative_transfer_read
+//       ALL:   vector.transfer_read
+//   ALL-NOT:   vector.insert_strided_slice
+//       ALL:   return
+func.func @negative_transfer_read(%t: tensor<2x2x2xi32>) -> vector<2x2x2xi32> {
+  %c0 = arith.constant 0 : index
+  %pad = arith.constant 0 : i32
+  %x = vector.transfer_read %t[%c0, %c0, %c0], %pad {in_bounds = [true, true, true]} : tensor<2x2x2xi32>, vector<2x2x2xi32>
+  return %x : vector<2x2x2xi32>
+}
+
+// -----
+
+// ALL-LABEL: func @negative_transfer_write
+//   ALL-NOT:   vector.extract_strided_slice
+//       ALL:   vector.transfer_write
+//       ALL:   return
 func.func @negative_transfer_write(%vec: vector<6x34x62xi8>) {
   %c0 = arith.constant 0 : index
   %alloc = memref.alloc() : memref<6x34x62xi8>
@@ -86,7 +185,7 @@ func.func @negative_transfer_write(%vec: vector<6x34x62xi8>) {
 
 // -----
 
-// CHECK-LABEL: func @transfer_readwrite_unroll
+// ALL-LABEL:   func @transfer_readwrite_unroll
 // CHECK-DAG:     %[[C2:.*]] = arith.constant 2 : index
 // CHECK-DAG:     %[[C0:.*]] = arith.constant 0 : index
 // CHECK:         %[[VTR0:.*]] = vector.transfer_read {{.*}}[%[[C0]], %[[C0]]], %{{.*}} : memref<4x4xf32>, vector<2x2xf32>
@@ -109,7 +208,7 @@ func.func @transfer_readwrite_unroll(%mem : memref<4x4xf32>) {
 
 // -----
 
-// CHECK-LABEL: func @transfer_read_unroll_tensor
+// ALL-LABEL:   func @transfer_read_unroll_tensor
 // CHECK-DAG:     %[[C2:.*]] = arith.constant 2 : index
 // CHECK-DAG:     %[[C0:.*]] = arith.constant 0 : index
 // CHECK:         %[[VTR0:.*]] = vector.transfer_read {{.*}}[%[[C0]], %[[C0]]], %{{.*}} : tensor<4x4xf32>, vector<2x2xf32>
@@ -131,7 +230,7 @@ func.func @transfer_read_unroll_tensor(%arg0 : tensor<4x4xf32>) -> vector<4x4xf3
 
 // -----
 
-// CHECK-LABEL: func @transfer_write_unroll_tensor
+// ALL-LABEL:   func @transfer_write_unroll_tensor
 // CHECK-DAG:     %[[C2:.*]] = arith.constant 2 : index
 // CHECK-DAG:     %[[C0:.*]] = arith.constant 0 : index
 // CHECK:         %[[S0:.*]] = vector.extract_strided_slice %{{.*}} offsets = [0, 0], sizes = [2, 2], strides = [1, 1] : vector<4x4xf32> to vector<2x2xf32>
@@ -154,7 +253,7 @@ func.func @transfer_write_unroll_tensor(%arg0 : tensor<4x4xf32>,
 
 // -----
 
-// CHECK-LABEL: func @transfer_readwrite_unroll_tensor
+// ALL-LABEL:   func @transfer_readwrite_unroll_tensor
 // CHECK-DAG:     %[[C2:.*]] = arith.constant 2 : index
 // CHECK-DAG:     %[[C0:.*]] = arith.constant 0 : index
 // CHECK:         %[[VTR0:.*]] = vector.transfer_read {{.*}}[%[[C0]], %[[C0]]], %{{.*}} : tensor<4x4xf32>, vector<2x2xf32>
@@ -178,7 +277,7 @@ func.func @transfer_readwrite_unroll_tensor(%arg0 : tensor<4x4xf32>, %arg1 : ten
 
 // -----
 
-// CHECK-LABEL: func @transfer_read_unroll_permutation
+// ALL-LABEL:   func @transfer_read_unroll_permutation
 // CHECK-DAG:     %[[C4:.*]] = arith.constant 4 : index
 // CHECK-DAG:     %[[C2:.*]] = arith.constant 2 : index
 // CHECK-DAG:     %[[C0:.*]] = arith.constant 0 : index
@@ -205,7 +304,7 @@ func.func @transfer_read_unroll_permutation(%mem : memref<6x4xf32>) -> vector<4x
 
 // -----
 
-// CHECK-LABEL: func @transfer_read_unroll_broadcast
+// ALL-LABEL:   func @transfer_read_unroll_broadcast
 // CHECK-DAG:     %[[C2:.*]] = arith.constant 2 : index
 // CHECK-DAG:     %[[C0:.*]] = arith.constant 0 : index
 // CHECK:         %[[VTR0:.*]] = vector.transfer_read {{.*}}[%[[C0]], %[[C0]]], %{{.*}} : memref<6x4xf32>, vector<2x2xf32>
@@ -231,7 +330,7 @@ func.func @transfer_read_unroll_broadcast(%mem : memref<6x4xf32>) -> vector<6x4x
 
 // -----
 
-// CHECK-LABEL: func @transfer_read_unroll_broadcast_permuation
+// ALL-LABEL:   func @transfer_read_unroll_broadcast_permuation
 // CHECK-DAG:     %[[C4:.*]] = arith.constant 4 : index
 // CHECK-DAG:     %[[C2:.*]] = arith.constant 2 : index
 // CHECK-DAG:     %[[C0:.*]] = arith.constant 0 : index
@@ -414,5 +513,129 @@ func.func @transfer_read_unroll_dynamic_index(%mem : memref<4x4xf32>, %idx : ind
 //       ALL:   vector.transfer_write %{{.*}}, %[[MEM]][%[[MAP]], %[[IDX]]] : vector<2x2xf32>, memref<4x4xf32>
 func.func @transfer_write_unroll_dynamic_index(%mem : memref<4x4xf32>, %vec : vector<4x2xf32>, %idx : index) {
   vector.transfer_write %vec, %mem[%idx, %idx] : vector<4x2xf32>, memref<4x4xf32>
+  return
+}
+
+// -----
+
+// Transfers masked by vector.mask are unrolled into one vector.mask per tile,
+// each with its tile of the mask (and of the passthru, if any). The first three
+// tests check tile [0, 2], which would not match if the mask dims were swapped,
+// and that the last tile, [2, 2] in both unroll orders, provides the result
+// (or, for the memref write, is the last op).
+
+// TargetShape is [2x2]
+// ALL-LABEL: func @masked_transfer_read_unroll(
+//  ALL-SAME:     %[[MEM:.*]]: memref<4x4xf32>, %[[IDX:.*]]: index, %[[MASK:.*]]: vector<4x4xi1>
+//   ALL-DAG:   %[[M:.*]] = vector.extract_strided_slice %[[MASK]] offsets = [0, 2], sizes = [2, 2]
+//   ALL-DAG:   %[[R:.*]] = vector.mask %[[M]] { vector.transfer_read %[[MEM]]{{.*}} : memref<4x4xf32>, vector<2x2xf32> } : vector<2x2xi1> -> vector<2x2xf32>
+// (...) Tile [0, 0]
+//
+//   ALL-DAG:   vector.insert_strided_slice %[[R]], %{{.*}} offsets = [0, 2]
+//
+// (...) Tile [2, 0]
+//
+//       ALL:   %[[RES:.*]] = vector.insert_strided_slice %{{.*}}, %{{.*}} offsets = [2, 2]
+//  ALL-NEXT:   return %[[RES]]
+func.func @masked_transfer_read_unroll(%mem : memref<4x4xf32>, %idx : index, %mask : vector<4x4xi1>) -> vector<4x4xf32> {
+  %cf0 = arith.constant 0.0 : f32
+  %res = vector.mask %mask { vector.transfer_read %mem[%idx, %idx], %cf0 : memref<4x4xf32>, vector<4x4xf32> } : vector<4x4xi1> -> vector<4x4xf32>
+  return %res : vector<4x4xf32>
+}
+
+// -----
+
+// TargetShape is [2x2]
+// ALL-LABEL: func @masked_transfer_read_passthru_unroll(
+//  ALL-SAME:     %[[MASK:[a-z0-9]+]]: vector<4x4xi1>, %[[PASS:[a-z0-9]+]]: vector<4x4xf32>
+//   ALL-DAG:   %[[M:.*]] = vector.extract_strided_slice %[[MASK]] offsets = [0, 2], sizes = [2, 2]
+//   ALL-DAG:   %[[P:.*]] = vector.extract_strided_slice %[[PASS]] offsets = [0, 2], sizes = [2, 2]
+//   ALL-DAG:   vector.mask %[[M]], %[[P]] { vector.transfer_read {{.*}} : memref<4x4xf32>, vector<2x2xf32> } : vector<2x2xi1> -> vector<2x2xf32>
+//       ALL:   %[[RES:.*]] = vector.insert_strided_slice %{{.*}}, %{{.*}} offsets = [2, 2]
+//  ALL-NEXT:   return %[[RES]]
+func.func @masked_transfer_read_passthru_unroll(%mem : memref<4x4xf32>, %idx : index, %mask : vector<4x4xi1>, %pass : vector<4x4xf32>) -> vector<4x4xf32> {
+  %cf0 = arith.constant 0.0 : f32
+  %res = vector.mask %mask, %pass { vector.transfer_read %mem[%idx, %idx], %cf0 : memref<4x4xf32>, vector<4x4xf32> } : vector<4x4xi1> -> vector<4x4xf32>
+  return %res : vector<4x4xf32>
+}
+
+// -----
+
+// TargetShape is [2x2]
+// ALL-LABEL: func @masked_transfer_write_unroll(
+//  ALL-SAME:     %[[MEM:.*]]: memref<4x4xf32>, %[[VEC:.*]]: vector<4x4xf32>, %[[IDX:.*]]: index, %[[MASK:.*]]: vector<4x4xi1>
+//   ALL-DAG:   %[[V:.*]] = vector.extract_strided_slice %[[VEC]] offsets = [0, 2], sizes = [2, 2]
+//   ALL-DAG:   %[[M:.*]] = vector.extract_strided_slice %[[MASK]] offsets = [0, 2], sizes = [2, 2]
+//   ALL-DAG:   vector.mask %[[M]] { vector.transfer_write %[[V]], %[[MEM]]{{.*}} : vector<2x2xf32>, memref<4x4xf32> } : vector<2x2xi1>
+//       ALL:   %[[M3:.*]] = vector.extract_strided_slice %[[MASK]] offsets = [2, 2], sizes = [2, 2]
+//       ALL:   vector.mask %[[M3]] { vector.transfer_write {{.*}} : vector<2x2xf32>, memref<4x4xf32> } : vector<2x2xi1>
+//  ALL-NEXT:   return
+func.func @masked_transfer_write_unroll(%mem : memref<4x4xf32>, %vec : vector<4x4xf32>, %idx : index, %mask : vector<4x4xi1>) {
+  vector.mask %mask { vector.transfer_write %vec, %mem[%idx, %idx] : vector<4x4xf32>, memref<4x4xf32> } : vector<4x4xi1>
+  return
+}
+
+// -----
+
+// With a tensor, each tile's vector.mask returns the updated tensor, which
+// becomes the destination of the next tile.
+
+// TargetShape is [2x2]
+// ALL-LABEL: func @masked_transfer_write_tensor_unroll(
+//  ALL-SAME:     %[[T:.*]]: tensor<4x4xf32>
+//       ALL:   %[[T0:.*]] = vector.mask %{{.*}} { vector.transfer_write %{{.*}}, %[[T]][{{.*}}] : vector<2x2xf32>, tensor<4x4xf32> } : vector<2x2xi1> -> tensor<4x4xf32>
+//       ALL:   %[[T1:.*]] = vector.mask %{{.*}} { vector.transfer_write %{{.*}}, %[[T0]][{{.*}}] : vector<2x2xf32>, tensor<4x4xf32> } : vector<2x2xi1> -> tensor<4x4xf32>
+//       ALL:   %[[T2:.*]] = vector.mask %{{.*}} { vector.transfer_write %{{.*}}, %[[T1]][{{.*}}] : vector<2x2xf32>, tensor<4x4xf32> } : vector<2x2xi1> -> tensor<4x4xf32>
+//       ALL:   %[[T3:.*]] = vector.mask %{{.*}} { vector.transfer_write %{{.*}}, %[[T2]][{{.*}}] : vector<2x2xf32>, tensor<4x4xf32> } : vector<2x2xi1> -> tensor<4x4xf32>
+//       ALL:   return %[[T3]]
+func.func @masked_transfer_write_tensor_unroll(%t : tensor<4x4xf32>, %vec : vector<4x4xf32>, %idx : index, %mask : vector<4x4xi1>) -> tensor<4x4xf32> {
+  %res = vector.mask %mask { vector.transfer_write %vec, %t[%idx, %idx] : vector<4x4xf32>, tensor<4x4xf32> } : vector<4x4xi1> -> tensor<4x4xf32>
+  return %res : tensor<4x4xf32>
+}
+
+// -----
+
+// A minor identity map that drops the leading memref dim: the index of that dim
+// is kept, and in_bounds is copied to each tile.
+
+// TargetShape is [2x2]
+// ALL-LABEL: func @masked_transfer_read_rank_reducing_unroll(
+//  ALL-SAME:     %[[MEM:.*]]: memref<?x4x4xf32>, %[[K:.*]]: index, %[[IDX:.*]]: index, %[[MASK:.*]]: vector<4x4xi1>
+//       ALL:   %[[M0:.*]] = vector.extract_strided_slice %[[MASK]] offsets = [0, 0], sizes = [2, 2]
+//       ALL:   vector.mask %[[M0]] { vector.transfer_read %[[MEM]][%[[K]], %[[IDX]], %[[IDX]]], %{{.*}} {in_bounds = [false, true]} : memref<?x4x4xf32>, vector<2x2xf32> }
+// ALL-COUNT-3:   vector.mask %{{.*}} { vector.transfer_read %[[MEM]][%[[K]], {{.*}} {in_bounds = [false, true]}
+//       ALL:   %[[RES:.*]] = vector.insert_strided_slice %{{.*}}, %{{.*}} offsets = [2, 2]
+//  ALL-NEXT:   return %[[RES]]
+func.func @masked_transfer_read_rank_reducing_unroll(%mem : memref<?x4x4xf32>, %k : index, %idx : index, %mask : vector<4x4xi1>) -> vector<4x4xf32> {
+  %cf0 = arith.constant 0.0 : f32
+  %res = vector.mask %mask { vector.transfer_read %mem[%k, %idx, %idx], %cf0 {in_bounds = [false, true]} : memref<?x4x4xf32>, vector<4x4xf32> } : vector<4x4xi1> -> vector<4x4xf32>
+  return %res : vector<4x4xf32>
+}
+
+// -----
+
+// Not supported yet: with a non-minor-identity map, the mask tiles are not at
+// the offsets of the vector tiles.
+
+// TargetShape is [2x2]
+// ALL-LABEL: func @negative_masked_transfer_read_permutation(
+//       ALL:   %[[R:.*]] = vector.mask %{{.*}} { vector.transfer_read {{.*}} : memref<4x4xf32>, vector<4x4xf32> }
+//  ALL-NEXT:   return %[[R]]
+func.func @negative_masked_transfer_read_permutation(%mem : memref<4x4xf32>, %idx : index, %mask : vector<4x4xi1>) -> vector<4x4xf32> {
+  %cf0 = arith.constant 0.0 : f32
+  %res = vector.mask %mask { vector.transfer_read %mem[%idx, %idx], %cf0 {permutation_map = affine_map<(d0, d1) -> (d1, d0)>} : memref<4x4xf32>, vector<4x4xf32> } : vector<4x4xi1> -> vector<4x4xf32>
+  return %res : vector<4x4xf32>
+}
+
+// -----
+
+// Not supported yet: masked transfers with scalable vectors.
+
+// TargetShape is [2x2]
+// ALL-LABEL: func @negative_masked_transfer_write_scalable(
+//  ALL-NEXT:   vector.mask %{{.*}} { vector.transfer_write {{.*}} : vector<4x[2]xf32>, memref<4x?xf32> }
+//  ALL-NEXT:   return
+func.func @negative_masked_transfer_write_scalable(%mem : memref<4x?xf32>, %vec : vector<4x[2]xf32>, %idx : index, %mask : vector<4x[2]xi1>) {
+  vector.mask %mask { vector.transfer_write %vec, %mem[%idx, %idx] : vector<4x[2]xf32>, memref<4x?xf32> } : vector<4x[2]xi1>
   return
 }

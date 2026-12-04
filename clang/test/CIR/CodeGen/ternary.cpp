@@ -10,9 +10,9 @@ int x(int y) {
 }
 
 // CIR-LABEL: cir.func{{.*}} @_Z1xi(
-// CIR-SAME: %[[ARG0:.*]]: !s32i {{.*}}) -> (!s32i{{.*}}) attributes {{{.*}}nothrow} {
+// CIR-SAME: %[[ARG0:.*]]: !s32i {{.*}}) -> (!s32i{{.*}}) attributes {{{.*}}nothrow, optnone} {
+// CIR: [[RETVAL:%.+]] = cir.alloca "" {{.*}} return_slot : !cir.ptr<!s32i>
 // CIR: [[Y:%.+]] = cir.alloca "y" {{.*}} init : !cir.ptr<!s32i>
-// CIR: [[RETVAL:%.+]] = cir.alloca "__retval" {{.*}} : !cir.ptr<!s32i>
 // CIR: cir.store %[[ARG0]], [[Y]] : !s32i, !cir.ptr<!s32i>
 // CIR: [[YVAL:%.+]] = cir.load{{.*}} [[Y]] : !cir.ptr<!s32i>, !s32i
 // CIR: [[ZERO:%.+]] = cir.const #cir.int<0> : !s32i
@@ -27,14 +27,11 @@ int x(int y) {
 // LLVM-LABEL: define{{.*}} i32 @_Z1xi(
 // LLVM-SAME: i32 {{.*}} %[[ARG0:.+]])
 // LLVM: %[[Y:.*]] = alloca i32
-// LLVM: %[[RETVAL:.*]] = alloca i32
 // LLVM: store i32 %[[ARG0]], ptr %[[Y]]
 // LLVM: %[[YVAL:.*]] = load i32, ptr %[[Y]]
 // LLVM: %[[CMP:.*]] = icmp sgt i32 %[[YVAL]], 0
 // LLVM: %[[SELECT:.*]] = select i1 %[[CMP]], i32 3, i32 5
-// LLVM: store i32 %[[SELECT]], ptr %[[RETVAL]]
-// LLVM: %[[RESULT:.*]] = load i32, ptr %[[RETVAL]]
-// LLVM: ret i32 %[[RESULT]]
+// LLVM: ret i32 %[[SELECT]]
 
 // OGCG-LABEL: define{{.*}} i32 @_Z1xi(
 // OGCG-SAME: i32 {{.*}} %[[ARG0:.+]])
@@ -52,10 +49,9 @@ int foo(int a, int b) {
 }
 
 // CIR-LABEL: cir.func{{.*}} @_Z3fooii(
-// CIR-SAME: %[[ARG0:.*]]: !s32i {{.*}}, %[[ARG1:.*]]: !s32i {{.*}}) -> (!s32i{{.*}}) attributes {{{.*}}nothrow} {
+// CIR-SAME: %[[ARG0:.*]]: !s32i {{.*}}, %[[ARG1:.*]]: !s32i {{.*}}) -> (!s32i{{.*}}) attributes {{{.*}}nothrow, optnone} {
 // CIR: [[A:%.+]] = cir.alloca "a" {{.*}} init : !cir.ptr<!s32i>
 // CIR: [[B:%.+]] = cir.alloca "b" {{.*}} init : !cir.ptr<!s32i>
-// CIR: [[RETVAL:%.+]] = cir.alloca "__retval" {{.*}} : !cir.ptr<!s32i>
 // CIR: cir.store %[[ARG0]], [[A]] : !s32i, !cir.ptr<!s32i>
 // CIR: cir.store %[[ARG1]], [[B]] : !s32i, !cir.ptr<!s32i>
 // CIR: cir.scope {
@@ -84,9 +80,9 @@ int foo(int a, int b) {
 
 // LLVM-LABEL: define{{.*}} i32 @_Z3fooii(
 // LLVM-SAME: i32 {{.*}} %[[ARG0:.*]], i32 {{.*}} %[[ARG1:.*]])
+// LLVM: %[[RETVAL:.*]] = alloca i32
 // LLVM: %[[A:.*]] = alloca i32
 // LLVM: %[[B:.*]] = alloca i32
-// LLVM: %[[RETVAL:.*]] = alloca i32
 // LLVM: store i32 %[[ARG0]], ptr %[[A]]
 // LLVM: store i32 %[[ARG1]], ptr %[[B]]
 // LLVM: br label %[[ENTRY_BB:.*]]
@@ -103,13 +99,11 @@ int foo(int a, int b) {
 // LLVM: [[MERGE_BB]]:
 // LLVM: %[[PHI:.*]] = phi i32 [ %[[AVAL2]], %[[FALSE_BB]] ], [ 0, %[[TRUE_BB]] ]
 // LLVM: %[[COND:.*]] = icmp ne i32 %[[PHI]], 0
-// LLVM: br i1 %[[COND]], label %[[RETURN_MINUS_ONE:.*]], label %[[CONT_BB:.*]]
+// LLVM: br i1 %[[COND]], label %[[RETURN_MINUS_ONE:.*]], label %[[RETURN_ZERO:.*]]
 // LLVM: [[RETURN_MINUS_ONE]]:
 // LLVM: store i32 -1, ptr %[[RETVAL]]
 // LLVM: %[[RET1:.*]] = load i32, ptr %[[RETVAL]]
 // LLVM: ret i32 %[[RET1]]
-// LLVM: [[CONT_BB]]:
-// LLVM: br label %[[RETURN_ZERO:.*]]
 // LLVM: [[RETURN_ZERO]]:
 // LLVM: store i32 0, ptr %[[RETVAL]]
 // LLVM: %[[RET2:.*]] = load i32, ptr %[[RETVAL]]
@@ -228,9 +222,7 @@ int& test_cond_lvalue_ref(bool cond, int x, int y) {
 // LLVM:   %[[PHI:.*]] = phi ptr [ %[[Y]], %[[FALSE_BB]] ], [ %[[X]], %[[TRUE_BB]] ]
 // LLVM:   br label %[[CONT:.*]]
 // LLVM: [[CONT]]:
-// LLVM:   store ptr %[[PHI]]
-// LLVM:   %[[RET:.*]] = load ptr
-// LLVM:   ret ptr %[[RET]]
+// LLVM:   ret ptr %[[PHI]]
 
 // OGCG-LABEL: define{{.*}} ptr @_Z20test_cond_lvalue_refbii(
 // OGCG: %[[COND:.*]] = alloca i8

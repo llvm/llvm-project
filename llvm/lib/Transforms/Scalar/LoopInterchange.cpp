@@ -28,6 +28,7 @@
 #include "llvm/Analysis/OptimizationRemarkEmitter.h"
 #include "llvm/Analysis/ScalarEvolution.h"
 #include "llvm/Analysis/ScalarEvolutionExpressions.h"
+#include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/IR/Dominators.h"
@@ -40,7 +41,6 @@
 #include "llvm/IR/Value.h"
 #include "llvm/IR/Verifier.h"
 #include "llvm/Support/Casting.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/raw_ostream.h"
@@ -73,41 +73,19 @@ using LoopVector = SmallVector<Loop *, 8>;
 // TODO: Check if we can use a sparse matrix here.
 using CharMatrix = std::vector<std::vector<char>>;
 
-/// Types of rules used in profitability check.
-enum class RuleTy {
-  PerLoopCacheAnalysis,
-  PerInstrOrderCost,
-  ForVectorization,
-  Ignore
-};
-
 } // end anonymous namespace
 
-// We prefer cache cost to vectorization by default.
-static cl::list<RuleTy> Profitabilities(
-    "loop-interchange-profitabilities", cl::MiscFlags::CommaSeparated,
-    cl::Hidden,
-    cl::desc("List of profitability heuristics to be used. They are applied in "
-             "the given order"),
-    cl::list_init<RuleTy>({RuleTy::PerInstrOrderCost,
-                           RuleTy::ForVectorization}),
-    cl::values(clEnumValN(RuleTy::PerLoopCacheAnalysis, "cache",
-                          "Prioritize loop cache cost"),
-               clEnumValN(RuleTy::PerInstrOrderCost, "instorder",
-                          "Prioritize the IVs order of each instruction"),
-               clEnumValN(RuleTy::ForVectorization, "vectorize",
-                          "Prioritize vectorization"),
-               clEnumValN(RuleTy::Ignore, "ignore",
-                          "Ignore profitability, force interchange (does not "
-                          "work with other options)")));
+constexpr LoopInterchangeRule DefaultProfitabilities[] = {
+    LoopInterchangeRule::PerInstrOrderCost,
+    LoopInterchangeRule::ForVectorization};
 
 #ifndef NDEBUG
-static bool noDuplicateRulesAndIgnore(ArrayRef<RuleTy> Rules) {
-  SmallSet<RuleTy, 4> Set;
-  for (RuleTy Rule : Rules) {
+static bool noDuplicateRulesAndIgnore(ArrayRef<LoopInterchangeRule> Rules) {
+  SmallSet<LoopInterchangeRule, 4> Set;
+  for (LoopInterchangeRule Rule : Rules) {
     if (!Set.insert(Rule).second)
       return false;
-    if (Rule == RuleTy::Ignore)
+    if (Rule == LoopInterchangeRule::Ignore)
       return false;
   }
   return true;
@@ -491,6 +469,11 @@ public:
     /// The memory Location.
     Value *MemRef;
     Type *ElemTy;
+    /// The instructions computing MemRef that do not dominate the inner
+    /// loop. reduction2Memory() hoists these into the inner loop preheader
+    /// so that the address is available to the load and store it places inside
+    /// the inner loop. Empty when MemRef is already available there.
+    SmallVector<Instruction *, 4> AddressInstsToHoist;
   };
 
   ArrayRef<InnerReduction> getInnerReductions() const {
@@ -500,6 +483,13 @@ public:
 private:
   bool tightlyNested(Loop *Outer, Loop *Inner);
   bool containsUnsafeInstructions(BasicBlock *BB, Instruction *Skip);
+
+  /// Collect into \p AddressInsts the instructions computing \p V that
+  /// do not already dominate the header of \p InnerL.
+  /// Return false if any of them cannot be hoisted out.
+  bool collectAddressInstsToHoist(Value *V, Loop *InnerL,
+                                  SmallVectorImpl<Instruction *> &AddressInsts,
+                                  SmallPtrSetImpl<Instruction *> &Visited);
 
   /// Traverse all PHI nodes in the header of each loop in the loop nest
   /// starting from \p OuterLoop, and perform the following checks:
@@ -658,11 +648,11 @@ struct LoopInterchange {
   /// Interface to emit optimization remarks.
   OptimizationRemarkEmitter *ORE;
 
-  LoopInterchange(ScalarEvolution *SE, LoopInfo *LI, DependenceInfo *DI,
-                  DominatorTree *DT, LoopStandardAnalysisResults *AR,
+  LoopInterchange(const ScalarOptions &Opts, ScalarEvolution *SE, LoopInfo *LI,
+                  DependenceInfo *DI, DominatorTree *DT,
+                  LoopStandardAnalysisResults *AR,
                   OptimizationRemarkEmitter *ORE)
-      : Opts(ScalarOptions::Global), SE(SE), LI(LI), DI(DI), DT(DT), AR(AR),
-        ORE(ORE) {}
+      : Opts(Opts), SE(SE), LI(LI), DI(DI), DT(DT), AR(AR), ORE(ORE) {}
 
   bool run(Loop *L) {
     if (L->getParentLoop())
@@ -853,6 +843,25 @@ struct LoopInterchange {
 };
 
 } // end anonymous namespace
+
+bool LoopInterchangeLegality::collectAddressInstsToHoist(
+    Value *V, Loop *InnerL, SmallVectorImpl<Instruction *> &AddressInsts,
+    SmallPtrSetImpl<Instruction *> &Visited) {
+  auto *I = dyn_cast<Instruction>(V);
+  if (!I || DT->dominates(I, InnerL->getHeader()) || !Visited.insert(I).second)
+    return true;
+  if (Visited.size() > Opts.loop_interchange_max_address_insts_to_hoist ||
+      InnerL->contains(I) || I->mayReadFromMemory() ||
+      !isSafeToSpeculativelyExecute(I))
+    return false;
+
+  for (Value *Op : I->operands())
+    if (!collectAddressInstsToHoist(Op, InnerL, AddressInsts, Visited))
+      return false;
+
+  AddressInsts.push_back(I);
+  return true;
+}
 
 bool LoopInterchangeLegality::containsUnsafeInstructions(BasicBlock *BB,
                                                          Instruction *Skip) {
@@ -1320,20 +1329,22 @@ bool LoopInterchangeLegality::isInnerReduction(
   Value *MemRef = LcssaStore->getOperand(1);
   Type *ElemTy = LcssaStore->getOperand(0)->getType();
 
-  // LcssaStore stores the reduction result in BB.
-  // When the reduction is initialized from a constant value, we need to load
-  // from the memory object into the target basic block of the inner loop. This
-  // means the memory reference was used prematurely. So we must ensure that the
-  // memory reference does not dominate the target basic block.
-  // TODO: Move the memory reference definition into the loop header.
-  if (!DT->dominates(dyn_cast<Instruction>(MemRef), L->getHeader())) {
-    LLVM_DEBUG(dbgs() << "Only supported when memory reference dominate "
-                         "the inner loop.\n");
+  // LcssaStore stores the reduction result in BB. When the reduction is
+  // initialized from a constant value, we need to load from the memory object
+  // into the target basic block of the inner loop, so the address has to be
+  // available there. In cases where the final GEP is present next to
+  // the store instead, in the inner loop's exit block, collect the computation
+  // producing the address so that reduction2Memory() can hoist it.
+  SmallVector<Instruction *, 4> AddressInstsToHoist;
+  SmallPtrSet<Instruction *, 8> Visited;
+  if (!collectAddressInstsToHoist(MemRef, L, AddressInstsToHoist, Visited)) {
+    LLVM_DEBUG(dbgs() << "Only supported when the memory reference can be "
+                         "computed before the inner loop.\n");
     ORE->emit([&]() {
       return OptimizationRemarkMissed(DEBUG_TYPE, "UnsupportedInnerReduction",
                                       L->getStartLoc(), L->getHeader())
-             << "Only supported when memory reference dominate the inner "
-                "loop.";
+             << "Only supported when the memory reference can be computed "
+                "before the inner loop.";
     });
     return false;
   }
@@ -1347,6 +1358,7 @@ bool LoopInterchangeLegality::isInnerReduction(
   SR.LcssaStore = LcssaStore;
   SR.MemRef = MemRef;
   SR.ElemTy = ElemTy;
+  SR.AddressInstsToHoist = std::move(AddressInstsToHoist);
 
   InnerReductions.push_back(SR);
   return true;
@@ -1657,6 +1669,19 @@ bool LoopInterchangeLegality::canInterchangeLoops(unsigned InnerLoopId,
       // Loads and stores are checked separately, so we can skip them here.
       if (isa<LoadInst, StoreInst, PseudoProbeInst>(&I))
         continue;
+
+      // Re-nesting or cloning a convergent operation can change the set of
+      // threads that execute it together. Conservatively reject a convergent
+      // operation anywhere in the two loops.
+      if (auto *CB = dyn_cast<CallBase>(&I); CB && CB->isConvergent()) {
+        LLVM_DEBUG(dbgs() << "Loops contain a convergent operation\n");
+        ORE->emit([&]() {
+          return OptimizationRemarkMissed(DEBUG_TYPE, "UnsafeInst",
+                                          I.getDebugLoc(), I.getParent())
+                 << "Cannot interchange loops due to a convergent operation.";
+        });
+        return false;
+      }
 
       // We cannot ignore potential memory reads, e.g., loads inside the called
       // function.
@@ -2016,8 +2041,14 @@ bool LoopInterchangeProfitability::isProfitable(
     return false;
   }
 
+  ArrayRef<LoopInterchangeRule> Profitabilities =
+      Opts.loop_interchange_profitabilities;
+  if (Profitabilities.empty())
+    Profitabilities = DefaultProfitabilities;
+
   // Return true if interchange is forced and the cost-model ignored.
-  if (Profitabilities.size() == 1 && Profitabilities[0] == RuleTy::Ignore)
+  if (Profitabilities.size() == 1 &&
+      Profitabilities[0] == LoopInterchangeRule::Ignore)
     return true;
   assert(noDuplicateRulesAndIgnore(Profitabilities) &&
          "Duplicate rules and option 'ignore' are not allowed");
@@ -2031,22 +2062,22 @@ bool LoopInterchangeProfitability::isProfitable(
   // Likewise, if it failed to analysis the profitability then only, the last
   // rule (isProfitableForVectorization by default) will decide.
   std::optional<bool> shouldInterchange;
-  for (RuleTy RT : Profitabilities) {
+  for (LoopInterchangeRule RT : Profitabilities) {
     switch (RT) {
-    case RuleTy::PerLoopCacheAnalysis: {
+    case LoopInterchangeRule::PerLoopCacheAnalysis: {
       CacheCost *CC = CCM.getCacheCost();
       const DenseMap<const Loop *, unsigned> &CostMap = CCM.getCostMap();
       shouldInterchange = isProfitablePerLoopCacheAnalysis(CostMap, CC);
       break;
     }
-    case RuleTy::PerInstrOrderCost:
+    case LoopInterchangeRule::PerInstrOrderCost:
       shouldInterchange = isProfitablePerInstrOrderCost();
       break;
-    case RuleTy::ForVectorization:
+    case LoopInterchangeRule::ForVectorization:
       shouldInterchange =
           isProfitableForVectorization(InnerLoopId, OuterLoopId, DepMatrix);
       break;
-    case RuleTy::Ignore:
+    case LoopInterchangeRule::Ignore:
       llvm_unreachable("Option 'ignore' is not supported with other options");
       break;
     }
@@ -2194,6 +2225,15 @@ void LoopInterchangeTransform::reduction2Memory() {
          "So far we only support at most one reduction.");
 
   LoopInterchangeLegality::InnerReduction SR = InnerReductions[0];
+
+  // Make the store address available inside the inner loop.
+  BasicBlock::iterator InsertPt =
+      InnerLoop->getLoopPreheader()->getTerminator()->getIterator();
+  for (Instruction *I : SR.AddressInstsToHoist) {
+    LLVM_DEBUG(dbgs() << "Hoisting address computation: " << *I << "\n");
+    I->moveBefore(InsertPt);
+  }
+
   BasicBlock *InnerLoopHeader = InnerLoop->getHeader();
   IRBuilder<> Builder(InnerLoopHeader->getFirstNonPHIIt());
 
@@ -2728,7 +2768,8 @@ PreservedAnalyses LoopInterchangePass::run(LoopNest &LN,
   });
 
   DependenceInfo DI(&F, &AR.AA, &AR.SE, &AR.LI);
-  if (!LoopInterchange(&AR.SE, &AR.LI, &DI, &AR.DT, &AR, &ORE).run(LN))
+  const ScalarOptions &Opts = getScalarOptions(F);
+  if (!LoopInterchange(Opts, &AR.SE, &AR.LI, &DI, &AR.DT, &AR, &ORE).run(LN))
     return PreservedAnalyses::all();
   U.markLoopNestChanged(true);
   return getLoopPassPreservedAnalyses();

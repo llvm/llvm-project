@@ -29,9 +29,12 @@ add_llvm_component_library(LLVMOrcJIT
   ExecutionUtils.cpp
   ExecutorResolutionGenerator.cpp
   ObjectFileInterface.cpp
+  HandleLookupInJITDylib.cpp
   IndirectionUtils.cpp
   InProcessEPC.cpp
   InProcessMemoryAccess.cpp
+  InstanceSymbolGenerator.cpp
+  InstanceSymbolGeneratorSPS.cpp
   IRCompileLayer.cpp
   IRTransformLayer.cpp
   IRPartitionLayer.cpp

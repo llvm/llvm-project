@@ -1,9 +1,14 @@
-//===-- Utility class to test different flavors of fma --------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Smoke test template for fma implementations.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_TEST_SRC_MATH_FMATEST_H
@@ -90,24 +95,104 @@ public:
     EXPECT_FP_EQ_ALL_ROUNDING(func(InType(-0.25), in_z, in_z),
                               func(InType(1.75), in_z, -in_z));
 
-    // Exact cancellation.
+    // Exact cancellation. The rounding mode decides the sign of the zero, so
+    // the inputs must not be known to the compiler.
+    auto exact = [&](InType x, InType y, InType z) {
+      return func(LIBC_NAMESPACE::testing::opaque(x),
+                  LIBC_NAMESPACE::testing::opaque(y),
+                  LIBC_NAMESPACE::testing::opaque(z));
+    };
     EXPECT_FP_EQ_ROUNDING_NEAREST(
-        out.zero, func(InType(3.0), InType(5.0), InType(-15.0)));
-    EXPECT_FP_EQ_ROUNDING_UPWARD(out.zero,
-                                 func(InType(3.0), InType(5.0), InType(-15.0)));
+        out.zero, exact(InType(3.0), InType(5.0), InType(-15.0)));
+    EXPECT_FP_EQ_ROUNDING_UPWARD(
+        out.zero, exact(InType(3.0), InType(5.0), InType(-15.0)));
     EXPECT_FP_EQ_ROUNDING_TOWARD_ZERO(
-        out.zero, func(InType(3.0), InType(5.0), InType(-15.0)));
+        out.zero, exact(InType(3.0), InType(5.0), InType(-15.0)));
     EXPECT_FP_EQ_ROUNDING_DOWNWARD(
-        out.neg_zero, func(InType(3.0), InType(5.0), InType(-15.0)));
+        out.neg_zero, exact(InType(3.0), InType(5.0), InType(-15.0)));
 
     EXPECT_FP_EQ_ROUNDING_NEAREST(
-        out.zero, func(InType(-3.0), InType(5.0), InType(15.0)));
-    EXPECT_FP_EQ_ROUNDING_UPWARD(out.zero,
-                                 func(InType(-3.0), InType(5.0), InType(15.0)));
+        out.zero, exact(InType(-3.0), InType(5.0), InType(15.0)));
+    EXPECT_FP_EQ_ROUNDING_UPWARD(
+        out.zero, exact(InType(-3.0), InType(5.0), InType(15.0)));
     EXPECT_FP_EQ_ROUNDING_TOWARD_ZERO(
-        out.zero, func(InType(-3.0), InType(5.0), InType(15.0)));
+        out.zero, exact(InType(-3.0), InType(5.0), InType(15.0)));
     EXPECT_FP_EQ_ROUNDING_DOWNWARD(
-        out.neg_zero, func(InType(-3.0), InType(5.0), InType(15.0)));
+        out.neg_zero, exact(InType(-3.0), InType(5.0), InType(15.0)));
+
+    // Underflow to zero with z = ±0.0. The non-zero product determines the
+    // sign of an underflowed zero regardless of the sign of z.
+    EXPECT_FP_EQ_ROUNDING_NEAREST(
+        out.neg_zero, exact(in.min_normal, -in.min_normal, in.zero));
+    EXPECT_FP_EQ_ROUNDING_UPWARD(out.neg_zero,
+                                 exact(in.min_normal, -in.min_normal, in.zero));
+    EXPECT_FP_EQ_ROUNDING_TOWARD_ZERO(
+        out.neg_zero, exact(in.min_normal, -in.min_normal, in.zero));
+    EXPECT_FP_EQ_ROUNDING_DOWNWARD(
+        -out.min_denormal, exact(in.min_normal, -in.min_normal, in.zero));
+
+    EXPECT_FP_EQ_ROUNDING_NEAREST(
+        out.neg_zero, exact(-in.min_normal, in.min_normal, in.zero));
+    EXPECT_FP_EQ_ROUNDING_UPWARD(out.neg_zero,
+                                 exact(-in.min_normal, in.min_normal, in.zero));
+    EXPECT_FP_EQ_ROUNDING_TOWARD_ZERO(
+        out.neg_zero, exact(-in.min_normal, in.min_normal, in.zero));
+    EXPECT_FP_EQ_ROUNDING_DOWNWARD(
+        -out.min_denormal, exact(-in.min_normal, in.min_normal, in.zero));
+
+    EXPECT_FP_EQ_ROUNDING_NEAREST(
+        out.zero, exact(in.min_normal, in.min_normal, in.neg_zero));
+    EXPECT_FP_EQ_ROUNDING_UPWARD(
+        out.min_denormal, exact(in.min_normal, in.min_normal, in.neg_zero));
+    EXPECT_FP_EQ_ROUNDING_TOWARD_ZERO(
+        out.zero, exact(in.min_normal, in.min_normal, in.neg_zero));
+    EXPECT_FP_EQ_ROUNDING_DOWNWARD(
+        out.zero, exact(in.min_normal, in.min_normal, in.neg_zero));
+
+    EXPECT_FP_EQ_ROUNDING_NEAREST(
+        out.zero, exact(-in.min_normal, -in.min_normal, in.neg_zero));
+    EXPECT_FP_EQ_ROUNDING_UPWARD(
+        out.min_denormal, exact(-in.min_normal, -in.min_normal, in.neg_zero));
+    EXPECT_FP_EQ_ROUNDING_TOWARD_ZERO(
+        out.zero, exact(-in.min_normal, -in.min_normal, in.neg_zero));
+    EXPECT_FP_EQ_ROUNDING_DOWNWARD(
+        out.zero, exact(-in.min_normal, -in.min_normal, in.neg_zero));
+
+    EXPECT_FP_EQ_ROUNDING_NEAREST(
+        out.neg_zero, exact(in.min_normal, -in.min_normal, in.neg_zero));
+    EXPECT_FP_EQ_ROUNDING_UPWARD(
+        out.neg_zero, exact(in.min_normal, -in.min_normal, in.neg_zero));
+    EXPECT_FP_EQ_ROUNDING_TOWARD_ZERO(
+        out.neg_zero, exact(in.min_normal, -in.min_normal, in.neg_zero));
+    EXPECT_FP_EQ_ROUNDING_DOWNWARD(
+        -out.min_denormal, exact(in.min_normal, -in.min_normal, in.neg_zero));
+
+    EXPECT_FP_EQ_ROUNDING_NEAREST(out.zero,
+                                  exact(in.min_normal, in.min_normal, in.zero));
+    EXPECT_FP_EQ_ROUNDING_UPWARD(out.min_denormal,
+                                 exact(in.min_normal, in.min_normal, in.zero));
+    EXPECT_FP_EQ_ROUNDING_TOWARD_ZERO(
+        out.zero, exact(in.min_normal, in.min_normal, in.zero));
+    EXPECT_FP_EQ_ROUNDING_DOWNWARD(
+        out.zero, exact(in.min_normal, in.min_normal, in.zero));
+
+    // Narrowing FMA with z = 0.0 must round the exact product only once.
+    // float <- double: x * y = 2^-150 * (1 + 2^-78), just above half of
+    // float's smallest subnormal. Rounding it to double first gives exactly
+    // 2^-150, a tie that rounds to 0 instead of 2^-149. The float16 <- double
+    // case uses the same mantissas, with x * y = 2^-25 * (1 + 2^-78).
+    if constexpr (OutFPBits::FRACTION_LEN == 23 &&
+                  InFPBits::FRACTION_LEN == 52) {
+      EXPECT_FP_EQ_ROUNDING_NEAREST(
+          OutType(0x1p-149), exact(InType(0x1.0000004p-75),
+                                   InType(0x1.ffffff8000002p-76), in.zero));
+    }
+    if constexpr (OutFPBits::FRACTION_LEN == 10 &&
+                  InFPBits::FRACTION_LEN == 52) {
+      EXPECT_FP_EQ_ROUNDING_NEAREST(
+          OutType(0x1p-24), exact(InType(0x1.0000004p-12),
+                                  InType(0x1.ffffff8000002p-14), in.zero));
+    }
   }
 };
 
