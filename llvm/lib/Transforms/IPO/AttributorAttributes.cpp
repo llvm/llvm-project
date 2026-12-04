@@ -597,26 +597,23 @@ struct AACalleeToCallSite : public BaseType {
 
 /// Helper function to accumulate uses.
 ///
-/// The uses of \p Val are visited first, followed by the transitive uses in
-/// \p Uses, which are added to as they are found.
+/// Visit the uses of each value in \p Values and add the users that should be
+/// followed transitively to \p Values.
 template <class AAType, typename StateType = typename AAType::StateType>
 static void followUsesInContext(AAType &AA, Attributor &A,
                                 MustBeExecutedContextExplorer &Explorer,
-                                const Instruction *CtxI, const Value &Val,
-                                SetVector<const Use *> &Uses,
+                                const Instruction *CtxI,
+                                SmallSetVector<const Value *, 8> &Values,
                                 StateType &State) {
-  auto FollowUse = [&](const Use *U) {
-    if (const Instruction *UserI = dyn_cast<Instruction>(U->getUser())) {
-      bool Found = Explorer.isInContextOf(UserI, CtxI);
-      // The uses of Val itself are visited anyway.
-      if (Found && AA.followUseInMBEC(A, U, UserI, State) && UserI != &Val)
-        Uses.insert_range(llvm::make_pointer_range(UserI->uses()));
+  for (unsigned Idx = 0; Idx < Values.size(); ++Idx) {
+    for (const Use &U : Values[Idx]->uses()) {
+      if (const Instruction *UserI = dyn_cast<Instruction>(U.getUser())) {
+        bool Found = Explorer.isInContextOf(UserI, CtxI);
+        if (Found && AA.followUseInMBEC(A, &U, UserI, State))
+          Values.insert(UserI);
+      }
     }
-  };
-  for (const Use &U : Val.uses())
-    FollowUse(&U);
-  for (unsigned u = 0; u < Uses.size(); ++u)
-    FollowUse(Uses[u]);
+  }
 }
 
 /// Use the must-be-executed-context around \p I to add information into \p S.
@@ -640,9 +637,11 @@ static void followUsesInMBEC(AAType &AA, Attributor &A, StateType &S,
   if (!Explorer)
     return;
 
-  // Container for the transitive uses of the associated value.
-  SetVector<const Use *> Uses;
-  followUsesInContext<AAType>(AA, A, *Explorer, &CtxI, Val, Uses, S);
+  // Container for the associated value and its users that are followed
+  // transitively.
+  SmallSetVector<const Value *, 8> Values;
+  Values.insert(&Val);
+  followUsesInContext<AAType>(AA, A, *Explorer, &CtxI, Values, S);
 
   if (S.isAtFixpoint())
     return;
@@ -697,13 +696,12 @@ static void followUsesInMBEC(AAType &AA, Attributor &A, StateType &S,
     for (const BasicBlock *BB : Br->successors()) {
       StateType ChildState;
 
-      size_t BeforeSize = Uses.size();
-      followUsesInContext(AA, A, *Explorer, &BB->front(), Val, Uses,
-                          ChildState);
+      size_t BeforeSize = Values.size();
+      followUsesInContext(AA, A, *Explorer, &BB->front(), Values, ChildState);
 
-      // Erase uses which only appear in the child.
-      for (auto It = Uses.begin() + BeforeSize; It != Uses.end();)
-        It = Uses.erase(It);
+      // Erase values which only appear in the child.
+      for (auto It = Values.begin() + BeforeSize; It != Values.end();)
+        It = Values.erase(It);
 
       ParentState &= ChildState;
     }
