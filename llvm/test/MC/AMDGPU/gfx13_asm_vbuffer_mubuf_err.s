@@ -14,3 +14,6 @@ buffer_load_b32 v5, off, rsrcidx(s8, s3 offset:0
 
 buffer_load_b32 v5, off, rsrcidx(off), s3 offset:0
 // GFX13-ERR: :[[@LINE-1]]:34: error: invalid register name
+
+buffer_load_b32 v[1:2], off, s[4:7], s1 notfe
+// GFX13-ERR: :[[@LINE-1]]:41: error: invalid operand for instruction

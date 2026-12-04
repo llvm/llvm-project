@@ -1773,12 +1773,17 @@ CIRGenFunction::emitArraySubscriptExpr(const clang::ArraySubscriptExpr *e) {
   return lv;
 }
 
+mlir::Value CIRGenFunction::emitMatrixIndexExpr(const Expr *e) {
+  mlir::Value idx = emitScalarExpr(e);
+  return builder.createIntCast(idx, uIntPtrTy);
+}
+
 LValue CIRGenFunction::emitMatrixSubscriptExpr(const MatrixSubscriptExpr *e) {
   assert(!e->isIncomplete() &&
          "incomplete matrix subscript expressions should be rejected in Sema");
   LValue base = emitLValue(e->getBase());
-  mlir::Value rowIdx = emitScalarExpr(e->getRowIdx());
-  mlir::Value colIdx = emitScalarExpr(e->getColumnIdx());
+  mlir::Value rowIdx = emitMatrixIndexExpr(e->getRowIdx());
+  mlir::Value colIdx = emitMatrixIndexExpr(e->getColumnIdx());
 
   if (isMatrixRowMajor(getLangOpts(), e->getBase()->getType()))
     cgm.errorNYI(e->getSourceRange(),

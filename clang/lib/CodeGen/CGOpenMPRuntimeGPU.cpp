@@ -725,8 +725,6 @@ checkAndGetNoLoopDirective(ASTContext &Ctx, const OMPExecutableDirective &D) {
   // Do not filter out 'ordered' since Sema rejects it on these directives.
   if (LD.getLoopsNumber() != 1 || LD.hasClausesOfKind<OMPNumTeamsClause>() ||
       LD.hasClausesOfKind<OMPReductionClause>() ||
-      LD.hasClausesOfKind<OMPLastprivateClause>() ||
-      LD.hasClausesOfKind<OMPLinearClause>() ||
       LD.getSingleClause<OMPScheduleClause>() ||
       LD.getSingleClause<OMPDistScheduleClause>())
     return nullptr;
@@ -1169,7 +1167,7 @@ void CGOpenMPRuntimeGPU::emitGenericVarsProlog(CodeGenFunction &CGF,
 
     // Cast the void pointer and get the address of the globalized variable.
     llvm::Value *CastedVoidPtr = Bld.CreatePointerBitCastOrAddrSpaceCast(
-        VoidPtr, Bld.getPtrTy(0), VD->getName() + "_on_stack");
+        VoidPtr, CGF.DefaultPtrTy, VD->getName() + "_on_stack");
     LValue VarAddr =
         CGF.MakeNaturalAlignPointeeRawAddrLValue(CastedVoidPtr, VarTy);
     Rec.second.PrivateAddr = VarAddr.getAddress();
@@ -2458,7 +2456,6 @@ void CGOpenMPRuntimeGPU::processRequiresDirective(const OMPRequiresDecl *D) {
 }
 
 llvm::Value *CGOpenMPRuntimeGPU::getGPUNumThreads(CodeGenFunction &CGF) {
-  CGBuilderTy &Bld = CGF.Builder;
   llvm::Module *M = &CGF.CGM.getModule();
   const char *LocSize = "__kmpc_get_hardware_num_threads_in_block";
   llvm::Function *F = M->getFunction(LocSize);
@@ -2466,8 +2463,11 @@ llvm::Value *CGOpenMPRuntimeGPU::getGPUNumThreads(CodeGenFunction &CGF) {
     F = llvm::Function::Create(llvm::FunctionType::get(CGF.Int32Ty, {}, false),
                                llvm::GlobalVariable::ExternalLinkage, LocSize,
                                &CGF.CGM.getModule());
+    F->setCallingConv(CGM.getRuntimeCC());
   }
-  return Bld.CreateCall(F, {}, "nvptx_num_threads");
+  // Use the runtime calling convention, as the device runtime's definition
+  // does; e.g. on SPIR-V a C-convention call to the spir_func definition is UB.
+  return CGF.EmitRuntimeCall(F, {}, "nvptx_num_threads");
 }
 
 llvm::Value *CGOpenMPRuntimeGPU::getGPUThreadID(CodeGenFunction &CGF) {

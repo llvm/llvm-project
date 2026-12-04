@@ -820,7 +820,8 @@ protected:
   RedeclarableTemplateDecl(Kind DK, ASTContext &C, DeclContext *DC,
                            SourceLocation L, DeclarationName Name,
                            TemplateParameterList *Params, NamedDecl *Decl)
-      : TemplateDecl(DK, DC, L, Name, Params, Decl), redeclarable_base(C) {}
+      : TemplateDecl(DK, DC, L, Name, Params, Decl),
+        redeclarable_base(C, this) {}
 
 public:
   friend class ASTDeclReader;
@@ -2324,6 +2325,7 @@ protected:
 public:
 
   friend class ASTDeclReader;
+  friend class ASTDeclUnmerger;
   friend class ASTDeclWriter;
   friend class TemplateDeclInstantiator;
 
