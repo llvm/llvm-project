@@ -22,6 +22,8 @@
 
 namespace llvm {
 
+class CCValAssign;
+
 namespace RISCVRI {
 enum : uint8_t {
   // The IsVRegClass value of this RegisterClass.
@@ -70,6 +72,12 @@ struct RISCVRegisterInfo : public RISCVGenRegisterInfo {
 
   const uint32_t *getCallPreservedMask(const MachineFunction &MF,
                                        CallingConv::ID) const override;
+
+  /// Return the call preserved mask of a preserve_mostcc callee, which does
+  /// not preserve the registers it uses to return a value (\p RetLocs).
+  const uint32_t *
+  getPreserveMostCallPreservedMask(MachineFunction &MF,
+                                   ArrayRef<CCValAssign> RetLocs) const;
 
   unsigned getCSRCost() const override {
     // The cost will be compared against BlockFrequency where entry has the

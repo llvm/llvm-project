@@ -445,19 +445,51 @@ define void @preserve_mostcc4() nounwind {
 define preserve_mostcc void @preserve_mostcc5() nounwind {
 ; RV32I-LABEL: preserve_mostcc5:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    tail preserve_mostcc_ret_i64_func
+; RV32I-NEXT:    addi sp, sp, -16
+; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    sw a0, 8(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    sw a1, 4(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    call preserve_mostcc_ret_i64_func
+; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw a0, 8(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw a1, 4(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    addi sp, sp, 16
+; RV32I-NEXT:    ret
 ;
 ; RV64I-LABEL: preserve_mostcc5:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    tail preserve_mostcc_ret_i64_func
+; RV64I-NEXT:    addi sp, sp, -16
+; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
+; RV64I-NEXT:    sd a0, 0(sp) # 8-byte Folded Spill
+; RV64I-NEXT:    call preserve_mostcc_ret_i64_func
+; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
+; RV64I-NEXT:    ld a0, 0(sp) # 8-byte Folded Reload
+; RV64I-NEXT:    addi sp, sp, 16
+; RV64I-NEXT:    ret
 ;
 ; RV32E-LABEL: preserve_mostcc5:
 ; RV32E:       # %bb.0:
-; RV32E-NEXT:    tail preserve_mostcc_ret_i64_func
+; RV32E-NEXT:    addi sp, sp, -12
+; RV32E-NEXT:    sw ra, 8(sp) # 4-byte Folded Spill
+; RV32E-NEXT:    sw a0, 4(sp) # 4-byte Folded Spill
+; RV32E-NEXT:    sw a1, 0(sp) # 4-byte Folded Spill
+; RV32E-NEXT:    call preserve_mostcc_ret_i64_func
+; RV32E-NEXT:    lw ra, 8(sp) # 4-byte Folded Reload
+; RV32E-NEXT:    lw a0, 4(sp) # 4-byte Folded Reload
+; RV32E-NEXT:    lw a1, 0(sp) # 4-byte Folded Reload
+; RV32E-NEXT:    addi sp, sp, 12
+; RV32E-NEXT:    ret
 ;
 ; RV64E-LABEL: preserve_mostcc5:
 ; RV64E:       # %bb.0:
-; RV64E-NEXT:    tail preserve_mostcc_ret_i64_func
+; RV64E-NEXT:    addi sp, sp, -16
+; RV64E-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
+; RV64E-NEXT:    sd a0, 0(sp) # 8-byte Folded Spill
+; RV64E-NEXT:    call preserve_mostcc_ret_i64_func
+; RV64E-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
+; RV64E-NEXT:    ld a0, 0(sp) # 8-byte Folded Reload
+; RV64E-NEXT:    addi sp, sp, 16
+; RV64E-NEXT:    ret
   tail call preserve_mostcc i64 @preserve_mostcc_ret_i64_func()
   ret void
 }

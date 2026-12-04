@@ -13,26 +13,19 @@ define preserve_mostcc i64 @ret_i64(i64 %a, i64 %b) nounwind {
 ; RV32-LABEL: ret_i64:
 ; RV32:       # %bb.0:
 ; RV32-NEXT:    addi sp, sp, -16
-; RV32-NEXT:    sw a0, 12(sp) # 4-byte Folded Spill
-; RV32-NEXT:    sw a1, 8(sp) # 4-byte Folded Spill
-; RV32-NEXT:    sw a2, 4(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw a2, 12(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    add a2, a0, a2
 ; RV32-NEXT:    add a1, a1, a3
-; RV32-NEXT:    sltu t0, a2, a0
-; RV32-NEXT:    add a1, a1, t0
-; RV32-NEXT:    lw a0, 12(sp) # 4-byte Folded Reload
-; RV32-NEXT:    lw a1, 8(sp) # 4-byte Folded Reload
-; RV32-NEXT:    lw a2, 4(sp) # 4-byte Folded Reload
+; RV32-NEXT:    sltu a0, a2, a0
+; RV32-NEXT:    add a1, a1, a0
+; RV32-NEXT:    mv a0, a2
+; RV32-NEXT:    lw a2, 12(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    addi sp, sp, 16
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: ret_i64:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    addi sp, sp, -16
-; RV64-NEXT:    sd a0, 8(sp) # 8-byte Folded Spill
 ; RV64-NEXT:    add a0, a0, a1
-; RV64-NEXT:    ld a0, 8(sp) # 8-byte Folded Reload
-; RV64-NEXT:    addi sp, sp, 16
 ; RV64-NEXT:    ret
   %s = add i64 %a, %b
   ret i64 %s
@@ -43,25 +36,20 @@ define preserve_mostcc i64 @ret_i64(i64 %a, i64 %b) nounwind {
 define preserve_mostcc i64 @ret_i64_clobber_x11(i32 %a) nounwind {
 ; RV32-LABEL: ret_i64_clobber_x11:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    addi sp, sp, -16
-; RV32-NEXT:    sw a1, 12(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    #APP
 ; RV32-NEXT:    #NO_APP
-; RV32-NEXT:    lw a1, 12(sp) # 4-byte Folded Reload
-; RV32-NEXT:    addi sp, sp, 16
+; RV32-NEXT:    li a1, 0
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: ret_i64_clobber_x11:
 ; RV64:       # %bb.0:
 ; RV64-NEXT:    addi sp, sp, -16
-; RV64-NEXT:    sd a0, 8(sp) # 8-byte Folded Spill
-; RV64-NEXT:    sd a1, 0(sp) # 8-byte Folded Spill
+; RV64-NEXT:    sd a1, 8(sp) # 8-byte Folded Spill
 ; RV64-NEXT:    slli a0, a0, 32
 ; RV64-NEXT:    srli a0, a0, 32
 ; RV64-NEXT:    #APP
 ; RV64-NEXT:    #NO_APP
-; RV64-NEXT:    ld a0, 8(sp) # 8-byte Folded Reload
-; RV64-NEXT:    ld a1, 0(sp) # 8-byte Folded Reload
+; RV64-NEXT:    ld a1, 8(sp) # 8-byte Folded Reload
 ; RV64-NEXT:    addi sp, sp, 16
 ; RV64-NEXT:    ret
   call void asm sideeffect "", "~{x11}"()
