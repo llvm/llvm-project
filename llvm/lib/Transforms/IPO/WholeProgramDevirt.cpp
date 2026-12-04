@@ -548,10 +548,12 @@ struct DevirtModule {
       std::vector<VTableBits> &Bits,
       DenseMap<Metadata *, std::set<TypeMemberInfo>> &TypeIdMap);
 
-  bool tryFindVirtualCallTargets(
-      std::vector<VirtualCallTarget> &TargetsForSlot,
-      const std::set<TypeMemberInfo> &TypeMemberInfos, uint64_t ByteOffset,
-      ModuleSummaryIndex *ExportSummary, bool &HasPublicTarget);
+  bool
+  tryFindVirtualCallTargets(std::vector<VirtualCallTarget> &TargetsForSlot,
+                            const std::set<TypeMemberInfo> &TypeMemberInfos,
+                            uint64_t ByteOffset,
+                            ModuleSummaryIndex *ExportSummary,
+                            bool SkipNullSlots, bool &HasPublicTarget);
 
   void applySingleImplDevirt(VTableSlotInfo &SlotInfo, Constant *TheFn,
                              bool HasPublicTarget, bool &IsExported);
@@ -1048,7 +1050,8 @@ void DevirtModule::buildTypeIdentifierMap(
 bool DevirtModule::tryFindVirtualCallTargets(
     std::vector<VirtualCallTarget> &TargetsForSlot,
     const std::set<TypeMemberInfo> &TypeMemberInfos, uint64_t ByteOffset,
-    ModuleSummaryIndex *ExportSummary, bool &HasPublicTarget) {
+    ModuleSummaryIndex *ExportSummary, bool SkipNullSlots,
+    bool &HasPublicTarget) {
   HasPublicTarget = false;
 
   for (const TypeMemberInfo &TM : TypeMemberInfos) {
@@ -1073,9 +1076,11 @@ bool DevirtModule::tryFindVirtualCallTargets(
         getFunctionAtVTableOffset(TM.Bits->GV, TM.Offset + ByteOffset, M);
 
     if (!Fn) {
-      // Calling a null pointer is UB, so a null slot does not provide a call
-      // target. Rust uses null for the drop slot of types without drop glue.
-      if (isNullVTableSlot(TM.Bits->GV, TM.Offset + ByteOffset, M))
+      // When SkipNullSlots is true, calling a null pointer is UB, so a null
+      // slot does not provide a call target. Rust uses null for the drop
+      // slot of types without drop glue.
+      if (SkipNullSlots &&
+          isNullVTableSlot(TM.Bits->GV, TM.Offset + ByteOffset, M))
         continue;
       return false;
     }
@@ -2589,10 +2594,23 @@ bool DevirtModule::run() {
                      cast<MDString>(S.first.TypeID)->getString())
                  .WPDRes[S.first.ByteOffset];
 
+    // Whether any caller uses `null_pointer_is_valid`.
+    auto CallerUsesNullPointerIsDefined = [](const CallSiteInfo &CSI) {
+      return any_of(CSI.CallSites, [](const VirtualCallSite &VCS) {
+        return NullPointerIsDefined(VCS.CB.getFunction());
+      });
+    };
+
+    // Whether a NULL slot indicates that there is no valid call target.
+    bool SkipNullSlots = !CallerUsesNullPointerIsDefined(S.second.CSInfo) &&
+                         none_of(S.second.ConstCSInfo, [&](auto &P) {
+                           return CallerUsesNullPointerIsDefined(P.second);
+                         });
+
     bool HasPublicTarget = true;
     if (tryFindVirtualCallTargets(TargetsForSlot, TypeMemberInfos,
                                   S.first.ByteOffset, ExportSummary,
-                                  HasPublicTarget)) {
+                                  SkipNullSlots, HasPublicTarget)) {
       bool SingleImplDevirt = trySingleImplDevirt(
           ExportSummary, TargetsForSlot, S.second, Res, HasPublicTarget);
       if (!SingleImplDevirt && !HasPublicTarget) {

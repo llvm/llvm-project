@@ -18,6 +18,10 @@ target triple = "x86_64-unknown-linux-gnu"
 @vtable3 = constant { [1 x ptr] } { [1 x ptr] [ptr inttoptr (i64 1 to ptr)] }, !type !1
 @vtable4 = constant { [1 x ptr] } { [1 x ptr] [ptr @vf2] }, !type !1
 
+; A null slot is a possible call target when a caller uses null_pointer_is_valid.
+@vtable5 = constant <{ [8 x i8] }> zeroinitializer, !type !2
+@vtable6 = constant { [1 x ptr] } { [1 x ptr] [ptr @vf1] }, !type !2
+
 define internal void @vf1(ptr %this) {
   ret void
 }
@@ -47,5 +51,16 @@ define void @not_a_function(ptr %obj) {
   ret void
 }
 
+; CHECK-LABEL: define void @null_pointer_is_valid(
+define void @null_pointer_is_valid(ptr %obj) null_pointer_is_valid {
+  %vtable = load ptr, ptr %obj
+  %pair = call { ptr, i1 } @llvm.type.checked.load(ptr %vtable, i32 0, metadata !"typeid3")
+  %fptr = extractvalue { ptr, i1 } %pair, 0
+  ; CHECK: call void %{{.*}}(ptr %obj)
+  call void %fptr(ptr %obj)
+  ret void
+}
+
 !0 = !{i64 0, !"typeid1"}
 !1 = !{i64 0, !"typeid2"}
+!2 = !{i64 0, !"typeid3"}
