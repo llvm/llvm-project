@@ -11,7 +11,7 @@
 // Older versions don't mark RTTI names of types with internal linkage with a '*'
 // XFAIL: clang-21, clang-22, clang-23, apple-clang
 
-// TODO: Re-enable once CI's clang-24 includes '*' prepended to RTTI names of types with internal linkage
+// TODO: Re-enable once CI's clang-24 includes https://llvm.org/PR220864
 // UNSUPPORTED: clang-24
 
 // Itanium ABI implementations prefix the RTTI name of a type with internal linkage with a '*',
