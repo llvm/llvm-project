@@ -1332,14 +1332,15 @@ void PassBuilder::addVectorPasses(OptimizationLevel Level,
   // convert to more optimized IR using more aggressive simplify CFG options.
   // The extra sinking transform can create larger basic blocks, so do this
   // before SLP vectorization.
-  FPM.addPass(SimplifyCFGPass(SimplifyCFGOptions()
-                                  .forwardSwitchCondToPhi(true)
-                                  .convertSwitchRangeToICmp(true)
-                                  .convertSwitchToArithmetic(true)
-                                  .convertSwitchToLookupTable(true)
-                                  .needCanonicalLoops(isFullLTOPreLink(LTOPhase))
-                                  .hoistCommonInsts(true)
-                                  .sinkCommonInsts(true)));
+  FPM.addPass(
+      SimplifyCFGPass(SimplifyCFGOptions()
+                          .forwardSwitchCondToPhi(true)
+                          .convertSwitchRangeToICmp(true)
+                          .convertSwitchToArithmetic(true)
+                          .convertSwitchToLookupTable(true)
+                          .needCanonicalLoops(isFullLTOPreLink(LTOPhase))
+                          .hoistCommonInsts(true)
+                          .sinkCommonInsts(true)));
 
   if (isFullLTOPostLink(LTOPhase)) {
     FPM.addPass(SCCPPass());
