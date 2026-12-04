@@ -2355,15 +2355,31 @@ void MachineInstr::setPhysRegsDeadExcept(ArrayRef<Register> UsedRegs,
 
 unsigned
 MachineInstrExpressionTrait::getHashValue(const MachineInstr* const &MI) {
-  // Build up a buffer of hash code components.
-  SmallVector<size_t, 16> HashComponents;
-  HashComponents.reserve(MI->getNumOperands() + 1);
+  // Build up a buffer of hash code components, and hash it once at the end.
+  // Register and immediate operands (the vast majority) contribute their
+  // identifying fields directly instead of being hashed one at a time with
+  // hash_value(MachineOperand), as each hash is a call to xxh3 and this is hot
+  // in MachineCSE. These fields must stay in sync with
+  // MachineOperand::isIdenticalTo.
+  SmallVector<uint64_t, 32> HashComponents;
+  HashComponents.reserve(2 * MI->getNumOperands() + 1);
   HashComponents.push_back(MI->getOpcode());
   for (const MachineOperand &MO : MI->operands()) {
-    if (MO.isReg() && MO.isDef() && MO.getReg().isVirtual())
-      continue;  // Skip virtual register defs.
-
-    HashComponents.push_back(hash_value(MO));
+    if (MO.isReg()) {
+      if (MO.isDef() && MO.getReg().isVirtual())
+        continue; // Skip virtual register defs.
+      // Register operands don't have target flags.
+      HashComponents.push_back(uint64_t(MO.getType()) |
+                               uint64_t(MO.getSubReg()) << 8 |
+                               uint64_t(MO.isDef()) << 40);
+      HashComponents.push_back(MO.getReg().id());
+    } else if (MO.isImm()) {
+      HashComponents.push_back(uint64_t(MO.getType()) |
+                               uint64_t(MO.getTargetFlags()) << 8);
+      HashComponents.push_back(uint64_t(MO.getImm()));
+    } else {
+      HashComponents.push_back(hash_value(MO));
+    }
   }
   return hash_combine_range(HashComponents);
 }

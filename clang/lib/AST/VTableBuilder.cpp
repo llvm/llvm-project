@@ -2999,7 +2999,12 @@ void VFTableBuilder::CalculateVtordispAdjustment(
       Context.getTypeSizeInChars(Context.IntTy).getQuantity() *
       VTables.getVBTableIndex(MostDerivedClass, Overrider.VirtualBase);
 
-  TA.NonVirtual = (ThisOffset - Overrider.Offset).getQuantity();
+  // The vbtable lookup yields the virtual base that contains the overrider,
+  // so the static part is relative to that base. The overrider's class need
+  // not be at offset zero inside it.
+  CharUnits OffsetOfOverriderVBase =
+      MostDerivedClassLayout.getVBaseClassOffset(Overrider.VirtualBase);
+  TA.NonVirtual = (ThisOffset - OffsetOfOverriderVBase).getQuantity();
 }
 
 static void GroupNewVirtualOverloads(

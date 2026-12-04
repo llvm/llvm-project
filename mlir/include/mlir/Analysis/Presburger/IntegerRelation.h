@@ -163,7 +163,7 @@ public:
 
   /// Return the intersection of the two relations.
   /// If there are locals, they will be merged.
-  IntegerRelation intersect(IntegerRelation other) const;
+  [[nodiscard]] IntegerRelation intersect(IntegerRelation other) const;
 
   /// Return whether `this` and `other` are equal. This is integer-exact
   /// and somewhat expensive, since it uses the integer emptiness check
@@ -728,10 +728,10 @@ public:
   }
 
   /// Return a set corresponding to all points in the domain of the relation.
-  IntegerPolyhedron getDomainSet() const;
+  [[nodiscard]] IntegerPolyhedron getDomainSet() const;
 
   /// Return a set corresponding to all points in the range of the relation.
-  IntegerPolyhedron getRangeSet() const;
+  [[nodiscard]] IntegerPolyhedron getRangeSet() const;
 
   /// Intersect the given `poly` with the domain in-place.
   ///
@@ -788,7 +788,7 @@ public:
   /// R1: (i, j) -> k : f(i, j, k) = 0
   /// R2: (i, j) -> l : g(i, j, l) = 0
   /// R1.rangeProduct(R2): (i, j) -> (k, l) : f(i, j, k) = 0 and g(i, j, l) = 0
-  IntegerRelation rangeProduct(const IntegerRelation &rel);
+  [[nodiscard]] IntegerRelation rangeProduct(const IntegerRelation &rel);
 
   /// Given a relation `other: (A -> B)`, this operation merges the symbol and
   /// local variables and then takes the composition of `other` on `this: (B ->
@@ -799,7 +799,7 @@ public:
   /// vars in all disjuncts have division representations. This representation
   /// may involve local vars that correspond to divisions, and may also be a
   /// union of convex disjuncts.
-  PresburgerRelation computeReprWithOnlyDivLocals() const;
+  [[nodiscard]] PresburgerRelation computeReprWithOnlyDivLocals() const;
 
   /// Compute the symbolic integer lexmin of the relation.
   ///
@@ -836,7 +836,8 @@ public:
 
   /// Return the set difference of this set and the given set, i.e.,
   /// return `this \ set`.
-  PresburgerRelation subtract(const PresburgerRelation &set) const;
+  [[nodiscard]] PresburgerRelation
+  subtract(const PresburgerRelation &set) const;
 
   // Remove equalities which have only zero coefficients.
   void removeTrivialEqualities();
@@ -937,6 +938,13 @@ protected:
   /// redundant.
   void removeRedundantConstraintsFromSimplex(const Simplex &simplex,
                                              unsigned offset);
+
+  /// Eliminates the variable at column `col` from every other equality and
+  /// every inequality of `this` using the equality at index `eqIdx` (see
+  /// IntMatrix::eliminateColumnUsingRow), leaving that equality itself
+  /// unchanged. Constraints are not normalized afterwards. The equality at
+  /// `eqIdx` must have a non-zero coefficient at `col`.
+  void eliminateVarUsingEquality(unsigned col, unsigned eqIdx);
 
   /// Returns false if the fields corresponding to various variable counts, or
   /// equality/inequality buffer sizes aren't consistent; true otherwise. This
@@ -1083,11 +1091,12 @@ public:
 
   /// Return the intersection of the two relations.
   /// If there are locals, they will be merged.
-  IntegerPolyhedron intersect(const IntegerPolyhedron &other) const;
+  [[nodiscard]] IntegerPolyhedron
+  intersect(const IntegerPolyhedron &other) const;
 
   /// Return the set difference of this set and the given set, i.e.,
   /// return `this \ set`.
-  PresburgerSet subtract(const PresburgerSet &other) const;
+  [[nodiscard]] PresburgerSet subtract(const PresburgerSet &other) const;
 };
 
 } // namespace presburger
