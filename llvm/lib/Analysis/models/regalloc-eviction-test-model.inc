@@ -1,11 +1,12 @@
 class Model {
 public:
   int64_t fieldName0[33];
-  const std::map<std::string, char *> reflectionMap = {
-      {"mask", reinterpret_cast<char *>(&fieldName0)}};
+  const std::map<std::string, std::pair<char *, size_t>> reflectionMap = {
+      {"mask", {reinterpret_cast<char *>(&fieldName0), sizeof(fieldName0)}}};
   char *getBufferForName(std::string v1) {
-    char *v2 = reflectionMap.at(v1);
-    return v2;
+    std::pair<char *, size_t> v2 = reflectionMap.at(v1);
+    char *v3 = v2.first;
+    return v3;
   }
   int64_t operator()() {
     size_t v1 = 0;

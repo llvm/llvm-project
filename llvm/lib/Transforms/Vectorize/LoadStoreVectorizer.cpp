@@ -103,6 +103,7 @@
 #include "llvm/Support/ModRef.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/Utils/Local.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include <algorithm>
 #include <cassert>
 #include <cstdint>
@@ -185,11 +186,11 @@ using EquivalenceClassMap =
 // FIXME: Assuming stack alignment of 4 is always good enough
 constexpr unsigned StackAdjustedAlignment = 4;
 
-Instruction *propagateMetadata(Instruction *I, const Chain &C) {
+Instruction *propagateMetadataForVectorization(Instruction *I, const Chain &C) {
   SmallVector<Value *, 8> Values;
   for (const ChainElem &E : C)
     Values.emplace_back(E.Inst);
-  return propagateMetadata(I, Values);
+  return propagateMetadataForVectorization(I, Values);
 }
 
 bool isInvariantLoad(const Instruction *I) {
@@ -774,15 +775,18 @@ std::vector<Chain> Vectorizer::splitChainByContiguity(Chain &C) {
       }
     }
 
-    if (AreContiguous || GapFilled)
+    if (AreContiguous || GapFilled) {
       CurChain.push_back(*It);
-    else
+      // In certain cases when handling redundant elements with partial
+      // overlaps, the previous element may still extend beyond the current
+      // element. Only update Prev if the current element is the new end of the
+      // chain.
+      if (ReadEnd.sge(PrevReadEnd))
+        Prev = *It;
+    } else {
       Ret.push_back({*It});
-    // In certain cases when handling redundant elements with partial overlaps,
-    // the previous element may still extend beyond the current element. Only
-    // update Prev if the current element is the new end of the chain.
-    if (ReadEnd.sge(PrevReadEnd))
       Prev = *It;
+    }
   }
 
   // Filter out length-1 chains, these are uninteresting.
@@ -1247,7 +1251,7 @@ bool Vectorizer::vectorizeChain(Chain &C) {
     }
   }
 
-  propagateMetadata(VecInst, C);
+  propagateMetadataForVectorization(VecInst, C);
 
   for (const ChainElem &E : C)
     ToErase.emplace_back(E.Inst);
@@ -2003,7 +2007,8 @@ ChainElem Vectorizer::createExtraElementAfter(const ChainElem &Prev, Type *Ty,
   }
 
   // Attach all metadata to the new element.
-  // propagateMetadata will fold it into the final vector when applicable.
+  // propagateMetadataForVectorization will fold it into the final vector when
+  // applicable.
   NewElement->copyMetadata(*Prev.Inst);
 
   // Cache created elements for tracking and cleanup

@@ -75,6 +75,68 @@ static Type *getWidenedType(Type *ElemTy, unsigned N) {
   return N == 1 ? ElemTy : FixedVectorType::get(ElemTy, N);
 }
 
+template <typename TypeRangeT>
+bool LoadStoreVec::canUnpack(FixedVectorType *FromTy, TypeRangeT ToTypes) {
+  Type *VecElemTy = FromTy->getElementType();
+  return all_of(ToTypes, [this, VecElemTy](Type *ToTy) {
+    unsigned NumElems =
+        Utils::getNumBits(ToTy, *DL) / Utils::getNumBits(VecElemTy, *DL);
+    return SameSizeReinterpret::canReinterpret(
+        getWidenedType(VecElemTy, NumElems), ToTy, *DL);
+  });
+}
+
+/// Replaces the uses of \p V for which \p ShouldReplace returns true with the
+/// value returned by \p NewValBuilder.
+static void lazyRAUWIf(Value *V, function_ref<bool(const Use &)> ShouldReplace,
+                       function_ref<Value *()> NewValBuilder) {
+  Value *NewVal = nullptr;
+  for (auto It = V->use_begin(), E = V->use_end(); It != E;) {
+    Use U = *It;
+    ++It; // Advance first: U.set() unlinks U from V's use list.
+    if (!ShouldReplace(U))
+      continue;
+    if (NewVal == nullptr)
+      NewVal = NewValBuilder();
+    U.set(NewVal);
+  }
+}
+
+void LoadStoreVec::unpackIfNeeded(LoadInst *VecLoad,
+                                  BndlRef<Instruction *> OrigLoads,
+                                  BndlRef<Instruction *> SkipUsers) {
+  Type *VecElemTy = cast<FixedVectorType>(VecLoad->getType())->getElementType();
+  BasicBlock::iterator WhereIt = std::next(VecLoad->getIterator());
+  unsigned Lane = 0;
+  for (Instruction *I : OrigLoads) {
+    auto *Orig = cast<LoadInst>(I);
+    unsigned NumElems = Utils::getNumBits(Orig->getType(), *DL) /
+                        Utils::getNumBits(VecElemTy, *DL);
+    Type *LanesTy = getWidenedType(VecElemTy, NumElems);
+    auto CreateUnpack = [&, Lane]() -> Value * {
+      Value *Unpacked = VecUtils::unpack(VecLoad, LanesTy, Lane, WhereIt);
+      return SameSizeReinterpret::reinterpretValue(Unpacked, Orig->getType(),
+                                                   WhereIt, *Ctx, *DL);
+    };
+
+    // This is used instead of the usual `Value::replaceUsesWithIf()` because
+    // that API takes the replacement value up front. Here the replacement (an
+    // unpack plus possible reinterpret casts) is materialized as new
+    // instructions, so building it eagerly would leave dead instructions behind
+    // whenever no use ends up being replaced (e.g. all users are in the skip
+    // list). Instead,
+    // \p NewValBuilder is invoked lazily, at most once, only when the first use
+    // that needs replacing is found.
+    lazyRAUWIf(
+        Orig,
+        [&SkipUsers](const Use &U) {
+          return !is_contained(SkipUsers, U.getUser());
+        },
+        CreateUnpack);
+    Lane += VecUtils::getNumLanes(LanesTy);
+  }
+}
+
 LoadInst *LoadStoreVec::createVectorLoad(BndlRef<Instruction *> Loads) {
   Type *Ty = VecUtils::getCombinedVectorTypeFor(Loads, *DL);
   Value *LdPtr = cast<LoadInst>(Loads[0])->getPointerOperand();
@@ -82,7 +144,7 @@ LoadInst *LoadStoreVec::createVectorLoad(BndlRef<Instruction *> Loads) {
   auto LdWhereIt = std::next(VecUtils::getLowest(Loads)->getIterator());
   auto *VecL =
       LoadInst::create(Ty, LdPtr, LdAlign, LdWhereIt, *Ctx, "VecIinitL");
-  Utils::propagateMetadata(VecL, Loads);
+  Utils::propagateMetadataForVectorization(VecL, Loads);
   return VecL;
 }
 
@@ -284,21 +346,13 @@ bool LoadStoreVec::vectorizeStores(BndlRef<Instruction *> Stores, Region &Rgn) {
   BasicBlock *BB = Stores[0]->getParent();
   // TODO: For now we only support load operands.
   // TODO: For now we don't cross BBs.
-  // TODO: For now don't vectorize if the loads have external uses.
-  bool AllLoads = all_of(Operands, [BB](Value *V) {
+  bool AllLoadsInSameBB = all_of(Operands, [BB](Value *V) {
     auto *LI = dyn_cast<LoadInst>(V);
-    if (LI == nullptr)
-      return false;
-    // TODO: For now we don't cross BBs.
-    if (LI->getParent() != BB)
-      return false;
-    if (LI->hasNUsesOrMore(2))
-      return false;
-    return true;
+    return LI && LI->getParent() == BB;
   });
   bool AllConstants =
       all_of(Operands, [](Value *V) { return isa<Constant>(V); });
-  if (!AllLoads && !AllConstants)
+  if (!AllLoadsInSameBB && !AllConstants)
     return false;
 
   // Vectorizing mixed floats and integers with external uses may not be
@@ -306,14 +360,28 @@ bool LoadStoreVec::vectorizeStores(BndlRef<Instruction *> Stores, Region &Rgn) {
   saveIR(Rgn);
   Value *VecOp = nullptr;
   SmallVector<Instruction *, 8> Loads;
-  if (AllLoads) {
+  SmallVector<Type *, 8> TypeVec;
+  if (AllLoadsInSameBB) {
     Loads.reserve(Operands.size());
-    for (Value *Op : Operands)
+    TypeVec.reserve(Operands.size());
+    for (Value *Op : Operands) {
       Loads.push_back(cast<Instruction>(Op));
-    if (!canVectorize(Loads)) {
+      TypeVec.push_back(Op->getType());
+    }
+
+    std::optional<Type *> LoadsVecTy = canVectorize(Loads);
+
+    if (!LoadsVecTy) {
+      // TODO: Add an optimization remark
       Ctx->accept();
       return false;
     }
+    if (!canUnpack(cast<FixedVectorType>(*LoadsVecTy), TypeVec)) {
+      // TODO: Add an optimization remark
+      Ctx->accept();
+      return false;
+    }
+
     VecOp = createVectorLoad(Loads);
     assert(VecOp != nullptr && "Expected vector value!");
   } else if (AllConstants) {
@@ -333,11 +401,15 @@ bool LoadStoreVec::vectorizeStores(BndlRef<Instruction *> Stores, Region &Rgn) {
   Align StAlign = VecUtils::getVecAlignment(Stores);
   auto StWhereIt = std::next(VecUtils::getLowest(Stores)->getIterator());
   auto *VecS = StoreInst::create(VecOp, StPtr, StAlign, StWhereIt, *Ctx);
-  Utils::propagateMetadata(VecS, Stores);
+  Utils::propagateMetadataForVectorization(VecS, Stores);
 
-  DeadInstrMorgue.collectPotentiallyDeadInstrs(Stores);
-  if (AllLoads)
+  if (AllLoadsInSameBB) {
+    // The scalar stores are about to be erased, so only unpack the loads for
+    // their other users.
+    unpackIfNeeded(cast<LoadInst>(VecOp), Loads, Stores);
     DeadInstrMorgue.collectPotentiallyDeadInstrs<Instruction>(Loads);
+  }
+  DeadInstrMorgue.collectPotentiallyDeadInstrs(Stores);
   DeadInstrMorgue.tryEraseDeadInstrs();
 
   return acceptOrRevert();
@@ -351,37 +423,15 @@ LoadInst *LoadStoreVec::vectorizeLoads(BndlRef<Instruction *> Loads,
 
   // Each load is unpacked from the lanes it occupies in the vector and, for a
   // chain of mixed types, reinterpreted back as the type of the load.
-  Type *VecElemTy = cast<FixedVectorType>(*VecTy)->getElementType();
-  unsigned ElemBits = Utils::getNumBits(VecElemTy, *DL);
-  if (any_of(Loads, [this, VecElemTy, ElemBits](Instruction *I) {
-        unsigned NumElems = Utils::getNumBits(I) / ElemBits;
-        return !SameSizeReinterpret::canReinterpret(
-            getWidenedType(VecElemTy, NumElems), I->getType(), *DL);
-      }))
+  if (!canUnpack(cast<FixedVectorType>(*VecTy),
+                 map_range(Loads, [](Instruction *I) { return I->getType(); })))
     return nullptr;
 
   saveIR(Rgn);
 
   auto *VecLoad = createVectorLoad(Loads);
   assert(VecLoad != nullptr && "Expected vector load");
-
-  // Lanes are counted in units of VecElemTy, so a load wider than VecElemTy
-  // spans several lanes.
-  BasicBlock::iterator WhereIt = std::next(VecLoad->getIterator());
-  unsigned Lane = 0;
-  for (Instruction *I : Loads) {
-    unsigned NumElems =
-        Utils::getNumBits(I) / Utils::getNumBits(VecElemTy, *DL);
-    Type *UnpackTy = getWidenedType(VecElemTy, NumElems);
-    unsigned NumLanes = VecUtils::getNumLanes(UnpackTy);
-    if (!I->hasNUses(0)) {
-      Value *Unpacked = VecUtils::unpack(VecLoad, UnpackTy, Lane, WhereIt);
-      Unpacked = SameSizeReinterpret::reinterpretValue(Unpacked, I->getType(),
-                                                       WhereIt, *Ctx, *DL);
-      I->replaceAllUsesWith(Unpacked);
-    }
-    Lane += NumLanes;
-  }
+  unpackIfNeeded(VecLoad, Loads);
 
   DeadInstrMorgue.collectPotentiallyDeadInstrs(Loads);
   DeadInstrMorgue.tryEraseDeadInstrs();
@@ -422,6 +472,9 @@ bool LoadStoreVec::runOnRegion(Region &Rgn, const Analyses &RegionAnalyses) {
                      F.getContext(), IMaps, Dir);
   Legality = &L;
 
+  // Save state for the top-level roll-back if not Changed (below).
+  Ctx->save();
+
   bool Changed = false;
   switch (Opc) {
   case Instruction::Opcode::Load:
@@ -433,6 +486,13 @@ bool LoadStoreVec::runOnRegion(Region &Rgn, const Analyses &RegionAnalyses) {
   default:
     llvm_unreachable("Expected Load or Store");
   }
+
+  // The IR may have changed even if Changed == false, because of scheduling.
+  // So to be save revert the state.
+  if (!Changed)
+    Ctx->revert();
+  else
+    Ctx->accept();
   return Changed;
 }
 
