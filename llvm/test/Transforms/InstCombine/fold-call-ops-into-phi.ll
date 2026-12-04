@@ -6,9 +6,11 @@
 @abcd = constant [5 x i8] c"abcd\00"
 @buf = global [8 x i8] zeroinitializer
 
-declare i64 @strlen(ptr)
-declare double @sqrt(double)
-declare double @exp2(double) speculatable
+; The libcalls carry the attributes that inferattrs would give them, as the
+; fold requires the call to be side-effect free.
+declare i64 @strlen(ptr) nounwind willreturn memory(argmem: read)
+declare double @sqrt(double) nounwind willreturn memory(errnomem: write)
+declare double @exp2(double) speculatable nounwind willreturn memory(errnomem: write)
 declare void @side()
 declare void @use(ptr)
 
@@ -266,7 +268,7 @@ join:
   ret i64 %len
 }
 
-; Negative test: an unused call has nothing to replace.
+; An unused call has nothing to replace, and is simply removed as dead.
 define void @strlen_phi_unused(i1 %c) {
 ; CHECK-LABEL: @strlen_phi_unused(
 ; CHECK-NEXT:  entry:
@@ -277,8 +279,6 @@ define void @strlen_phi_unused(i1 %c) {
 ; CHECK:       else:
 ; CHECK-NEXT:    br label [[JOIN]]
 ; CHECK:       join:
-; CHECK-NEXT:    [[P:%.*]] = phi ptr [ @abc, [[THEN]] ], [ @abcd, [[ELSE]] ]
-; CHECK-NEXT:    [[LEN:%.*]] = call i64 @strlen(ptr noundef nonnull dereferenceable(1) [[P]])
 ; CHECK-NEXT:    ret void
 ;
 entry:
@@ -309,7 +309,7 @@ define i64 @strlen_phi_nobuiltin(i1 %c) {
 ; CHECK-NEXT:    br label [[JOIN]]
 ; CHECK:       join:
 ; CHECK-NEXT:    [[P:%.*]] = phi ptr [ @abc, [[THEN]] ], [ @abcd, [[ELSE]] ]
-; CHECK-NEXT:    [[LEN:%.*]] = call i64 @strlen(ptr nonnull [[P]]) #[[ATTR1:[0-9]+]]
+; CHECK-NEXT:    [[LEN:%.*]] = call i64 @strlen(ptr nonnull [[P]]) #[[ATTR3:[0-9]+]]
 ; CHECK-NEXT:    ret i64 [[LEN]]
 ;
 entry:
@@ -328,6 +328,7 @@ join:
   ret i64 %len
 }
 
+; Negative test: math libcalls may write errno, and are not side-effect free.
 define double @sqrt_phi(i1 %c) {
 ; CHECK-LABEL: @sqrt_phi(
 ; CHECK-NEXT:  entry:
@@ -338,7 +339,8 @@ define double @sqrt_phi(i1 %c) {
 ; CHECK:       else:
 ; CHECK-NEXT:    br label [[JOIN]]
 ; CHECK:       join:
-; CHECK-NEXT:    [[P:%.*]] = phi double [ 2.000000e+00, [[THEN]] ], [ 3.000000e+00, [[ELSE]] ]
+; CHECK-NEXT:    [[P1:%.*]] = phi double [ 4.000000e+00, [[THEN]] ], [ 9.000000e+00, [[ELSE]] ]
+; CHECK-NEXT:    [[P:%.*]] = call double @sqrt(double [[P1]])
 ; CHECK-NEXT:    ret double [[P]]
 ;
 entry:
@@ -357,13 +359,14 @@ join:
   ret double %res
 }
 
+; The call does not write errno, and can be speculated in the predecessor.
 define double @exp2_speculatable_phi_other_block(i1 %c, double %x) {
 ; CHECK-LABEL: @exp2_speculatable_phi_other_block(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    br i1 [[C:%.*]], label [[THEN:%.*]], label [[ELSE:%.*]]
 ; CHECK:       then:
 ; CHECK-NEXT:    call void @side()
-; CHECK-NEXT:    [[TMP0:%.*]] = call double @exp2(double [[X:%.*]])
+; CHECK-NEXT:    [[TMP0:%.*]] = call double @exp2(double [[X:%.*]]) #[[ATTR4:[0-9]+]]
 ; CHECK-NEXT:    br label [[JOIN:%.*]]
 ; CHECK:       else:
 ; CHECK-NEXT:    br label [[JOIN]]
@@ -390,6 +393,6 @@ join:
   br label %exit
 
 exit:
-  %res = call double @exp2(double %p)
+  %res = call double @exp2(double %p) memory(none)
   ret double %res
 }

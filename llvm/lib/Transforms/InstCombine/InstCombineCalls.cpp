@@ -5346,11 +5346,12 @@ Instruction *InstCombinerImpl::visitCallBase(CallBase &Call) {
     if (Instruction *I = tryOptimizeCall(CI))
       return eraseInstFromFunction(*I);
 
-    // Try to fold a constant-foldable call into a phi operand. There is
-    // nothing to replace if the call is unused, and attempting the fold would
-    // create a dead phi on every visit.
-    Function *F = CI->getCalledFunction();
-    if (F && !CI->use_empty() && canConstantFoldCallTo(CI, F, &TLI))
+    // Try to fold a call that is side-effect free into a phi operand; in
+    // particular the trivially-dead check has the downside of forbidding math
+    // libcalls entirely, but those cases appear relatively infrequently in the
+    // real-world. There is nothing to replace if the call is unused, and
+    // attempting the fold would create a dead phi on every visit.
+    if (!CI->use_empty() && wouldInstructionBeTriviallyDead(CI))
       for (auto *Phi : make_isa_range<PHINode>(CI->args()))
         if (Instruction *R = foldOpIntoPhi(*CI, Phi))
           return eraseInstFromFunction(*R);
