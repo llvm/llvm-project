@@ -6,12 +6,17 @@
 // RUN: FileCheck %s --input-file=%t-cir.ll -check-prefix=LLVM
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -std=c++20 -emit-llvm %s -o %t.ll
 // RUN: FileCheck %s --input-file=%t.ll -check-prefix=OGCG
+// RUN: %clang_cc1 -triple spir64 -std=c++20 -fclangir -emit-cir %s -o - | FileCheck %s -check-prefix=CIR-SPIR
 
 struct Base {
   virtual ~Base();
 };
 
 struct Derived : Base {};
+
+// CIR-SPIR-DAG: cir.global {{.*}} target_address_space(1) @_ZTI4Base : !cir.ptr<!u8i, target_address_space(1)>
+// CIR-SPIR-DAG: cir.global {{.*}} target_address_space(1) @_ZTI7Derived
+// CIR-SPIR-DAG: cir.func private {{.*}} @__dynamic_cast(!cir.ptr<!void>, !cir.ptr<!u8i, target_address_space(1)>, !cir.ptr<!u8i, target_address_space(1)>, !s64i) -> !cir.ptr<!void>
 
 // CIR-BEFORE-DAG: !rec_Base = !cir.struct
 // CIR-BEFORE-DAG: !rec_Derived = !cir.struct

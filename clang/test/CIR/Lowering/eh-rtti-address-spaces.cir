@@ -1,0 +1,119 @@
+// RUN: cir-opt %s -cir-to-llvm | FileCheck %s
+
+!s32i = !cir.int<s, 32>
+!u8i = !cir.int<u, 8>
+
+module attributes {
+  cir.triple = "amdgcn-amd-amdhsa",
+  dlti.dl_spec = #dlti.dl_spec<
+    "dlti.global_memory_space" = 1 : ui64>
+} {
+  cir.func private @__gxx_personality_v0(...) -> !s32i
+
+  cir.global "private" constant external target_address_space(1) @_ZTI1
+      : !cir.ptr<!u8i, target_address_space(1)>
+  cir.global "private" constant external target_address_space(2) @_ZTI2
+      : !cir.ptr<!u8i, target_address_space(2)>
+  cir.global "private" constant external target_address_space(3) @_ZTI3
+      : !cir.ptr<!u8i, target_address_space(3)>
+  cir.global "private" constant external target_address_space(2) @_ZTIAlias
+      alias(@_ZTI2) : !cir.ptr<!u8i, target_address_space(2)>
+
+  cir.func @throw_global_rtti(%exception: !cir.ptr<!s32i>) {
+    cir.throw %exception : !cir.ptr<!s32i> type_info @_ZTI1
+    cir.unreachable
+  }
+
+  cir.func @throw_other_rtti(%exception: !cir.ptr<!s32i>) {
+    cir.throw %exception : !cir.ptr<!s32i> type_info @_ZTI2
+    cir.unreachable
+  }
+
+  cir.func @throw_without_rtti(%exception: !cir.ptr<!s32i>) {
+    cir.throw %exception : !cir.ptr<!s32i>
+    cir.unreachable
+  }
+
+  // CHECK: llvm.func @__cxa_throw(!llvm.ptr, !llvm.ptr<1>, !llvm.ptr)
+  // CHECK-LABEL: llvm.func @throw_global_rtti
+  // CHECK: %[[THROW_RTTI:.*]] = llvm.mlir.addressof @_ZTI1 : !llvm.ptr<1>
+  // CHECK: llvm.call @__cxa_throw(%{{.*}}, %[[THROW_RTTI]], %{{.*}}) : (!llvm.ptr, !llvm.ptr<1>, !llvm.ptr) -> ()
+
+  // CHECK-LABEL: llvm.func @throw_other_rtti
+  // CHECK: %[[THROW_RTTI:.*]] = llvm.mlir.addressof @_ZTI2 : !llvm.ptr<2>
+  // CHECK: %[[THROW_RTTI_CAST:.*]] = llvm.addrspacecast %[[THROW_RTTI]] : !llvm.ptr<2> to !llvm.ptr<1>
+  // CHECK: llvm.call @__cxa_throw(%{{.*}}, %[[THROW_RTTI_CAST]], %{{.*}}) : (!llvm.ptr, !llvm.ptr<1>, !llvm.ptr) -> ()
+
+  // CHECK-LABEL: llvm.func @throw_without_rtti
+  // CHECK: %[[NULL_RTTI:.*]] = llvm.mlir.zero : !llvm.ptr<1>
+  // CHECK: llvm.call @__cxa_throw(%{{.*}}, %[[NULL_RTTI]], %{{.*}}) : (!llvm.ptr, !llvm.ptr<1>, !llvm.ptr) -> ()
+
+  cir.func @matching_catch_and_filter() personality(@__gxx_personality_v0) {
+    %exception_ptr, %type_id =
+        cir.eh.inflight_exception [@_ZTI1] filter [@_ZTI1]
+    cir.return
+  }
+
+  // CHECK-LABEL: llvm.func @matching_catch_and_filter()
+  // CHECK: %[[FILTER_UNDEF:.*]] = llvm.mlir.undef : !llvm.array<1 x ptr<1>>
+  // CHECK: %[[FILTER_ADDR:.*]] = llvm.mlir.addressof @_ZTI1 : !llvm.ptr<1>
+  // CHECK-NOT: llvm.addrspacecast
+  // CHECK: %[[FILTER:.*]] = llvm.insertvalue %[[FILTER_ADDR]], %[[FILTER_UNDEF]][0] : !llvm.array<1 x ptr<1>>
+  // CHECK: %[[CATCH_ADDR:.*]] = llvm.mlir.addressof @_ZTI1 : !llvm.ptr<1>
+  // CHECK-NOT: llvm.addrspacecast
+  // CHECK: llvm.landingpad (catch %[[CATCH_ADDR]] : !llvm.ptr<1>) (filter %[[FILTER]] : !llvm.array<1 x ptr<1>>)
+
+  cir.func @mismatched_catch() personality(@__gxx_personality_v0) {
+    %exception_ptr, %type_id = cir.eh.inflight_exception [@_ZTI2]
+    cir.return
+  }
+
+  // CHECK-LABEL: llvm.func @mismatched_catch()
+  // CHECK: %[[CATCH_ADDR:.*]] = llvm.mlir.addressof @_ZTI2 : !llvm.ptr<2>
+  // CHECK-NOT: llvm.addrspacecast
+  // CHECK: llvm.landingpad (catch %[[CATCH_ADDR]] : !llvm.ptr<2>)
+
+  cir.func @mixed_filter() personality(@__gxx_personality_v0) {
+    %exception_ptr, %type_id =
+        cir.eh.inflight_exception cleanup filter [@_ZTI2, @_ZTI3]
+    cir.return
+  }
+
+  // CHECK-LABEL: llvm.func @mixed_filter()
+  // CHECK: %[[FILTER_UNDEF:.*]] = llvm.mlir.undef : !llvm.array<2 x ptr<2>>
+  // CHECK: %[[ADDR2:.*]] = llvm.mlir.addressof @_ZTI2 : !llvm.ptr<2>
+  // CHECK: %[[ADDR3:.*]] = llvm.mlir.addressof @_ZTI3 : !llvm.ptr<3>
+  // CHECK: %[[FILTER0:.*]] = llvm.insertvalue %[[ADDR2]], %[[FILTER_UNDEF]][0] : !llvm.array<2 x ptr<2>>
+  // CHECK: %[[CAST3:.*]] = llvm.addrspacecast %[[ADDR3]] : !llvm.ptr<3> to !llvm.ptr<2>
+  // CHECK: %[[FILTER1:.*]] = llvm.insertvalue %[[CAST3]], %[[FILTER0]][1] : !llvm.array<2 x ptr<2>>
+  // CHECK: llvm.landingpad cleanup (filter %[[FILTER1]] : !llvm.array<2 x ptr<2>>)
+
+  cir.func @mismatched_typeid() {
+    %type_id = cir.eh.typeid @_ZTI2
+    cir.return
+  }
+
+  // CHECK-LABEL: llvm.func @mismatched_typeid()
+  // CHECK: %[[TYPEID_ADDR:.*]] = llvm.mlir.addressof @_ZTI2 : !llvm.ptr<2>
+  // CHECK: %[[TYPEID_CAST:.*]] = llvm.addrspacecast %[[TYPEID_ADDR]] : !llvm.ptr<2> to !llvm.ptr
+  // CHECK: llvm.intr.eh.typeid.for %[[TYPEID_CAST]] : (!llvm.ptr) -> i32
+
+  cir.func @alias_typeid() {
+    %type_id = cir.eh.typeid @_ZTIAlias
+    cir.return
+  }
+
+  // CHECK-LABEL: llvm.func @alias_typeid()
+  // CHECK: %[[ALIAS_ADDR:.*]] = llvm.mlir.addressof @_ZTIAlias : !llvm.ptr<2>
+  // CHECK: %[[ALIAS_CAST:.*]] = llvm.addrspacecast %[[ALIAS_ADDR]] : !llvm.ptr<2> to !llvm.ptr
+  // CHECK: llvm.intr.eh.typeid.for %[[ALIAS_CAST]] : (!llvm.ptr) -> i32
+
+  cir.func @empty_filter() personality(@__gxx_personality_v0) {
+    %exception_ptr, %type_id = cir.eh.inflight_exception filter []
+    cir.return
+  }
+
+  // CHECK-LABEL: llvm.func @empty_filter()
+  // CHECK: %[[EMPTY_FILTER:.*]] = llvm.mlir.zero : !llvm.array<0 x ptr>
+  // CHECK: llvm.landingpad (filter %[[EMPTY_FILTER]] : !llvm.array<0 x ptr>)
+}
