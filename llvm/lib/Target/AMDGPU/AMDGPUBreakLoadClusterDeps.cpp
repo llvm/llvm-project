@@ -480,11 +480,12 @@ bool AMDGPUBreakLoadClusterDepsImpl::runOnMachineBasicBlock(
     if (isVGPRLoad(MI))
       AllVectorLoads.push_back(&MI);
 
-  std::reverse(AllVectorLoads.begin(), AllVectorLoads.end()); // efficiency
   BitVector UsedLoadSourcePhysregs(NumVGPR32), UsedLoadDestPhysregs(NumVGPR32);
   std::unordered_set<MachineInstr *> ClusterLoads;
-  while (!AllVectorLoads.empty()) {
-    MachineInstr &VecLoadIns = *AllVectorLoads.back();
+  std::vector<MachineInstr *>::iterator AllVectorIt = AllVectorLoads.begin(),
+                                        AllVectorEnd = AllVectorLoads.end();
+  while (AllVectorIt != AllVectorEnd) {
+    MachineInstr &VecLoadIns = **AllVectorIt;
     BitVector InsDefs, InsUses;
     std::tie(InsDefs, InsUses) = getUsesAndDefsFor(VecLoadIns);
     bool SingleLoadCluster = false;
@@ -516,7 +517,7 @@ bool AMDGPUBreakLoadClusterDepsImpl::runOnMachineBasicBlock(
     // There's no reason to rename register for a load that can't cluster with
     // any other loads.
     if (SingleLoadCluster) {
-      AllVectorLoads.pop_back();
+      ++AllVectorIt;
       continue;
     }
 
@@ -582,7 +583,7 @@ bool AMDGPUBreakLoadClusterDepsImpl::runOnMachineBasicBlock(
     // Coda
     UsedLoadDestPhysregs |= InsDefs;
     UsedLoadSourcePhysregs |= InsUses;
-    AllVectorLoads.pop_back();
+    ++AllVectorIt;
   }
 
   return ToReturn;
