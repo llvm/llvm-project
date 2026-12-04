@@ -329,6 +329,7 @@ PRESERVE_NONE inline bool Resume(InterpState &S) {
   if (!F->canThrow())
     return diagnoseNoexceptEscape(S);
 
+  // Clear everything this function left on the stack.
   while (S.Stk.size() != S.Current->getFrameOffset())
     S.Stk.discardSlow();
 

@@ -4518,7 +4518,7 @@ namespace PointerRefHandlers {
     try {
       throw (int *)nullptr;
     } catch (int *&p) {
-      return __builtin_bit_cast(unsigned long, p) == 0; // expected-note {{bit_cast from a pointer type is not allowed in a constant expression}}
+      return __builtin_bit_cast(__INTPTR_TYPE__, p) == 0; // expected-note {{bit_cast from a pointer type is not allowed in a constant expression}}
     }
   }
   static_assert(bitCast()); // expected-error {{not an integral constant expression}} \
