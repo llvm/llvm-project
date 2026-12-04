@@ -673,9 +673,11 @@ public:
   void VisitVAArgExpr(VAArgExpr *e) {
     // emitVAArg returns an aggregate value (not a pointer) at the CIR level.
     // ABI-specific pointer handling will be done later in LoweringPrepare.
+    mlir::Value vaArgValue = cgf.emitVAArg(e);
+    if (dest.isIgnored())
+      return;
     mlir::Location loc = cgf.getLoc(e->getSourceRange());
     AggValueSlot slot = ensureSlot(loc, e->getType());
-    mlir::Value vaArgValue = cgf.emitVAArg(e);
     cgf.emitAggregateStore(vaArgValue, slot.getAddress());
   }
 

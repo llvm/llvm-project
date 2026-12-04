@@ -515,6 +515,8 @@ long varargs_packed_overaligned(int count, ...) {
 // LLVM:     %[[ALIGNED:.+]] = call ptr @llvm.ptrmask.p0.i64(ptr %{{.+}}, i64 -32)
 // LLVM:     call void @llvm.memcpy.p0.p0.i64(ptr align 32 %{{.+}}, ptr align 32 %[[ALIGNED]], i64 32, i1 false)
 
+// Member access wraps VAArgExpr in MaterializeTemporaryExpr, exercising
+// direct-to-slot emission.
 long varargs_aggregate_lvalue(int count, ...) {
   __builtin_va_list args;
   __builtin_va_start(args, count);
@@ -537,6 +539,8 @@ long varargs_aggregate_lvalue(int count, ...) {
 
 typedef int IntArr[4];
 
+// Array-typed va_arg (with -Wno-varargs) is the only C/C++ input that reaches
+// emitLValue on a bare VAArgExpr without MaterializeTemporaryExpr.
 int varargs_array_lvalue(int count, ...) {
   __builtin_va_list args;
   __builtin_va_start(args, count);
@@ -547,15 +551,27 @@ int varargs_array_lvalue(int count, ...) {
 
 // CIR-LABEL: cir.func {{.*}} @varargs_array_lvalue(
 // CIR:         %[[AGG_TMP:.+]] = cir.alloca "tmp" align(4) : !cir.ptr<!cir.array<!s32i x 4>>
-// CIR:         %[[VAL:.+]] = cir.load align(4) %{{.+}} : !cir.ptr<!cir.array<!s32i x 4>>, !cir.array<!s32i x 4>
-// CIR:         cir.store align(4) %[[VAL]], %[[AGG_TMP]] : !cir.array<!s32i x 4>, !cir.ptr<!cir.array<!s32i x 4>>
+// CIR:         cir.copy %{{.+}} align(4) to %[[AGG_TMP]] align(4) : !cir.ptr<!cir.array<!s32i x 4>>
 // CIR:         %[[ELEM:.+]] = cir.get_element inbounds %[[AGG_TMP]][%{{.+}} : !s64i] : !cir.ptr<!cir.array<!s32i x 4>> -> !cir.ptr<!s32i>
 // CIR:         %{{.+}} = cir.load align(4) %[[ELEM]] : !cir.ptr<!s32i>, !s32i
 
 // LLVM-LABEL: define dso_local i32 @varargs_array_lvalue(i32 noundef %{{.*}}, ...)
 // LLVM:         %[[AGG_TMP:.+]] = alloca [4 x i32], align 4
-// LLVMCIR:      %[[VAL:.+]] = load [4 x i32], ptr %{{.+}}, align 4
-// LLVMCIR:      store [4 x i32] %[[VAL]], ptr %[[AGG_TMP]], align 4
-// OGCG:         call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[AGG_TMP]], ptr align 4 %{{.+}}, i64 16, i1 false)
+// LLVM:         call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[AGG_TMP]], ptr align 4 %{{.+}}, i64 16, i1 false)
 // LLVM:         %[[ELEM:.+]] = getelementptr inbounds [4 x i32], ptr %[[AGG_TMP]], i64 0, i64 0
 // LLVM:         %{{.+}} = load i32, ptr %[[ELEM]], align 4
+
+void varargs_aggregate_ignored(int count, ...) {
+  __builtin_va_list args;
+  __builtin_va_start(args, count);
+  (void)__builtin_va_arg(args, struct LongPair);
+  __builtin_va_end(args);
+}
+
+// CIR-LABEL: cir.func {{.*}} @varargs_aggregate_ignored(
+// CIR-NOT:     cir.copy
+// CIR:         cir.va_end
+
+// LLVM-LABEL: define dso_local void @varargs_aggregate_ignored(i32 noundef %{{.*}}, ...)
+// LLVM-NOT:     memcpy
+// LLVM:         call void @llvm.va_end.p0(

@@ -305,12 +305,13 @@ Value va_value(int n, ...) {
 }
 
 // CIR-LABEL: cir.func {{.*}} @_Z8va_valueiz(
+// CIR:   %[[RETVAL:.+]] = cir.alloca "" align(16) {{.*}}return_slot : !cir.ptr<!rec_Value>
 // CIR:   %[[REG:.+]] = cir.alloca "vaarg.reg" align(16) : !cir.ptr<!rec_Value>
 // CIR:   %[[ADDR:.+]] = cir.ternary(
 // CIR:     %[[REGSLOT:.+]] = cir.cast bitcast %{{[^ ]+}} : !cir.ptr<!u8i> -> !cir.ptr<!rec_Value>
 // CIR:     cir.copy %[[REGSLOT]] align(8) to %[[REG]] align(16) : !cir.ptr<!rec_Value>
 // CIR:   %[[RES:.+]] = cir.cast bitcast %[[ADDR]] : !cir.ptr<!u8i> -> !cir.ptr<!rec_Value>
-// CIR:   cir.copy %[[RES]] align(16) to %{{.+}} align(16) : !cir.ptr<!rec_Value>
+// CIR:   cir.copy %[[RES]] align(16) to %[[RETVAL]] align(16) : !cir.ptr<!rec_Value>
 
 // LLVM-LABEL: define dso_local { i64, i64 } @_Z8va_valueiz(i32 noundef %{{[^,)]+}}, ...)
 // LLVM:   call void @llvm.memcpy.p0.p0.i64(ptr align 16 %{{[^,)]+}}, ptr align 8 %{{[^,)]+}}, i64 16, i1 false)
@@ -327,12 +328,13 @@ WideInt va_wide(int n, ...) {
 }
 
 // CIR-LABEL: cir.func {{.*}} @_Z7va_wideiz(
+// CIR:   %[[RETVAL:.+]] = cir.alloca "" align(16) {{.*}}return_slot : !cir.ptr<!rec_WideInt>
 // CIR:   %[[REG:.+]] = cir.alloca "vaarg.reg" align(16) : !cir.ptr<!rec_WideInt>
 // CIR:   %[[ADDR:.+]] = cir.ternary(
 // CIR:     %[[REGSLOT:.+]] = cir.cast bitcast %{{[^ ]+}} : !cir.ptr<!u8i> -> !cir.ptr<!rec_WideInt>
 // CIR:     cir.copy %[[REGSLOT]] align(8) to %[[REG]] align(16) : !cir.ptr<!rec_WideInt>
 // CIR:   %[[RES:.+]] = cir.cast bitcast %[[ADDR]] : !cir.ptr<!u8i> -> !cir.ptr<!rec_WideInt>
-// CIR:   cir.copy %[[RES]] align(16) to %{{.+}} align(16) : !cir.ptr<!rec_WideInt>
+// CIR:   cir.copy %[[RES]] align(16) to %[[RETVAL]] align(16) : !cir.ptr<!rec_WideInt>
 
 // LLVMCIR-LABEL: define dso_local i128 @_Z7va_wideiz(i32 noundef %{{[^,)]+}}, ...)
 // OGCG-LABEL:    define dso_local { i64, i64 } @_Z7va_wideiz(i32 noundef %{{[^,)]+}}, ...)
