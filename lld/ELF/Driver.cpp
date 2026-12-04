@@ -3591,6 +3591,10 @@ void LinkerDriver::link(opt::InputArgList &args) {
   if (ctx.arg.emachine == EM_RISCV)
     mergeRISCVAttributesSections(ctx);
 
+  // Merge SPARC .gnu.attributes sections.
+  if (ctx.arg.emachine == EM_SPARCV9)
+    mergeSparcAttributesSections(ctx);
+
   {
     llvm::TimeTraceScope timeScope("Assign sections");
 

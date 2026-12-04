@@ -10,7 +10,9 @@
 #include "Symbols.h"
 #include "SyntheticSections.h"
 #include "Target.h"
+#include "llvm/Support/ELFAttrParserCompact.h"
 #include "llvm/Support/Endian.h"
+#include "llvm/Support/LEB128.h"
 
 using namespace llvm;
 using namespace llvm::object;
@@ -434,6 +436,105 @@ void SPARCV9::writePlt(uint8_t *buf, const Symbol & /*sym*/,
   uint64_t off = pltEntryAddr - ctx.in.plt->getVA();
   relocateNoSym(buf, R_SPARC_22, off);
   relocateNoSym(buf + 4, R_SPARC_WDISP19, -(off + 4 - pltEntrySize));
+}
+
+namespace {
+// The GNU attributes of a SPARC object: Tag_GNU_Sparc_HWCAPS and
+// Tag_GNU_Sparc_HWCAPS2 are bit masks of the hardware capabilities that the
+// code uses, such as VIS or VIS3.
+enum : unsigned { Tag_GNU_Sparc_HWCAPS = 4, Tag_GNU_Sparc_HWCAPS2 = 8 };
+
+class SparcAttributeParser final : public ELFCompactAttrParser {
+  static constexpr TagNameItem tags[] = {
+      {Tag_GNU_Sparc_HWCAPS, "Tag_GNU_Sparc_HWCAPS"},
+      {Tag_GNU_Sparc_HWCAPS2, "Tag_GNU_Sparc_HWCAPS2"},
+  };
+
+  Error handler(uint64_t tag, bool &handled) override {
+    handled = tag == Tag_GNU_Sparc_HWCAPS || tag == Tag_GNU_Sparc_HWCAPS2;
+    return handled ? integerAttribute(tag) : Error::success();
+  }
+
+public:
+  SparcAttributeParser() : ELFCompactAttrParser(tags, "gnu") {}
+};
+
+class SparcAttributesSection final : public SyntheticSection {
+public:
+  SparcAttributesSection(Ctx &ctx)
+      : SyntheticSection(ctx, ".gnu.attributes", SHT_GNU_ATTRIBUTES, 0, 1) {}
+
+  size_t getSize() const override { return size; }
+  void writeTo(uint8_t *buf) override;
+
+  static constexpr StringRef vendor = "gnu";
+  uint64_t hwcaps = 0, hwcaps2 = 0;
+  size_t size = 0;
+};
+} // namespace
+
+void SparcAttributesSection::writeTo(uint8_t *buf) {
+  uint8_t *const end = buf + size;
+  *buf = ELFAttrs::Format_Version;
+  write32(ctx, buf + 1, size - 1);
+  buf += 5;
+
+  memcpy(buf, vendor.data(), vendor.size());
+  buf += vendor.size() + 1;
+
+  *buf = ELFAttrs::File;
+  write32(ctx, buf + 1, end - buf);
+  buf += 5;
+
+  for (auto [tag, value] : {std::pair(Tag_GNU_Sparc_HWCAPS, hwcaps),
+                            std::pair(Tag_GNU_Sparc_HWCAPS2, hwcaps2)}) {
+    if (!value)
+      continue;
+    buf += encodeULEB128(tag, buf);
+    buf += encodeULEB128(value, buf);
+  }
+}
+
+// Merge the .gnu.attributes sections into one, as GNU ld does: the output
+// needs the union of the hardware capabilities of its inputs. Concatenating
+// them would make an invalid section.
+void elf::mergeSparcAttributesSections(Ctx &ctx) {
+  // Find the first input SHT_GNU_ATTRIBUTES; return if not found.
+  size_t place =
+      llvm::find_if(ctx.inputSections,
+                    [](auto *s) { return s->type == SHT_GNU_ATTRIBUTES; }) -
+      ctx.inputSections.begin();
+  if (place == ctx.inputSections.size())
+    return;
+
+  auto merged = std::make_unique<SparcAttributesSection>(ctx);
+  llvm::erase_if(ctx.inputSections, [&](InputSection *s) {
+    if (s->type != SHT_GNU_ATTRIBUTES)
+      return false;
+    SparcAttributeParser parser;
+    if (Error e = parser.parse(s->content(), llvm::endianness::big))
+      Warn(ctx) << s << ": " << std::move(e);
+    merged->hwcaps |=
+        parser.getAttributeValue(Tag_GNU_Sparc_HWCAPS).value_or(0);
+    merged->hwcaps2 |=
+        parser.getAttributeValue(Tag_GNU_Sparc_HWCAPS2).value_or(0);
+    return true;
+  });
+  if (!merged->hwcaps && !merged->hwcaps2)
+    return;
+
+  // The total size of headers: format-version [ <section-length> "vendor-name"
+  // [ <file-tag> <size>.
+  merged->size = 5 + merged->vendor.size() + 1 + 5;
+  if (merged->hwcaps)
+    merged->size +=
+        getULEB128Size(Tag_GNU_Sparc_HWCAPS) + getULEB128Size(merged->hwcaps);
+  if (merged->hwcaps2)
+    merged->size +=
+        getULEB128Size(Tag_GNU_Sparc_HWCAPS2) + getULEB128Size(merged->hwcaps2);
+
+  ctx.inputSections.insert(ctx.inputSections.begin() + place, merged.get());
+  ctx.in.sparcAttributes = std::move(merged);
 }
 
 void elf::setSPARCV9TargetInfo(Ctx &ctx) { ctx.target.reset(new SPARCV9(ctx)); }
