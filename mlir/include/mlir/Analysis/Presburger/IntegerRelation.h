@@ -692,9 +692,15 @@ public:
   /// tightening) and unused local variables are removed. For a non-trivial
   /// context, if the intersection of `this` and `context` is found to be empty
   /// rationally (including when `context` itself turns out to be rationally
-  /// empty), `this` becomes empty. Constraints are removed using rational
-  /// reasoning (Simplex), GCD tightening and Gaussian elimination, so some
-  /// constraints that are only redundant over the integers may be kept.
+  /// empty), `this` becomes empty. Redundancy of inequalities is
+  /// integer-exact: an inequality is removed if no integer point of the
+  /// context and the remaining constraints violates it (note that if `context`
+  /// is rationally non-empty but integer-empty and only inequalities remain,
+  /// all inequalities are dropped and `this` becomes the universe, which still
+  /// has the same empty intersection with `context`). Equalities are removed
+  /// using rational reasoning (Simplex), GCD tightening and Gaussian
+  /// elimination, so some equalities that are only redundant over the integers
+  /// may be kept.
   ///
   /// The spaces of `this` and `context` must be compatible; their local
   /// variables are aligned internally and may differ.
