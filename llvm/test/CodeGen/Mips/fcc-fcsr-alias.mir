@@ -1,0 +1,28 @@
+# RUN: llc -mtriple=mipsel -mcpu=p5600 -O3 -start-before=post-RA-sched %s \
+# RUN:   -o - | FileCheck %s
+# RUN: llc -mtriple=mipsel -mcpu=mips32r2 -O3 -start-before=post-RA-sched %s \
+# RUN:   -o - | FileCheck %s
+
+# $fcc0 is bit 23 of the FCSR, so a write of the FCSR with ctc1 must stay
+# outside of a compare and the movt.s that reads its result.
+
+# CHECK-LABEL: f:
+# CHECK:       mul $1, $4, $5
+# CHECK-NEXT:  ctc1 $1, $31
+# CHECK-NEXT:  c.olt.s $f12, $f14
+# CHECK-NEXT:  jr $ra
+# CHECK-NEXT:  movt.s $f0, $f2, $fcc0
+
+---
+name:            f
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    liveins: $f12, $f14, $f0, $f2, $r4, $r5
+
+    renamable $r1 = MUL killed renamable $r4, killed renamable $r5, implicit-def dead $hi0, implicit-def dead $lo0
+    $fcr31 = CTC1 killed $r1
+    nofpexcept FCMP_S32 killed $f12, killed $f14, 4, implicit-def $fcc0
+    renamable $f0 = MOVT_S killed renamable $f2, killed $fcc0, killed renamable $f0
+    PseudoReturn undef $r31, implicit killed $f0
+...
