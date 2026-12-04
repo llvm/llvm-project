@@ -1248,19 +1248,22 @@ private:
     uint64_t RawOffset = Offset.getLimitedValue();
     uint64_t Size = Length ? Length->getLimitedValue() : AllocSize - RawOffset;
 
-    // Check for the special case where the same exact value is used for both
-    // source and dest.
-    if (*U == II.getRawDest() && *U == II.getRawSource()) {
-      // For non-volatile transfers this is a no-op.
-      if (!II.isVolatile())
-        return markAsDead(II);
-
-      return insertUse(II, Offset, Size, /*IsSplittable=*/false);
-    }
-
     // Record the index of the slice we're about to insert, so we can find it if
-    // we visit this instruction a second time for the other operand.
-    MemTransferSliceMap[&II] = AS.Slices.size();
+    // we visit this instruction a second time for the other operand, or get the
+    // index of the previous slice if we've visited this instruction before.
+    auto [MTPI, Inserted] = MemTransferSliceMap.insert({&II, AS.Slices.size()});
+
+    // If we have seen both source and destination for a mem transfer, then
+    // they both point to the same alloca. If the begin offsets match and this
+    // is a non-volatile transfer then we can completely elide the transfer.
+    if (!Inserted && AS.Slices[MTPI->second].beginOffset() == RawOffset) {
+      if (II.isVolatile()) {
+        return insertUse(II, Offset, Size, /*IsSplittable=*/false);
+      } else {
+        AS.Slices[MTPI->second].kill();
+        return markAsDead(II);
+      }
+    }
 
     // Memory transfers with known length are splittable
     insertUse(II, Offset, Size, /*IsSplittable=*/Length);
