@@ -478,6 +478,20 @@ builtin.module {
     return
   }
 
+  // A non-zero padding that does not fit in 64 bits (2^100).
+  // CHECK-LABEL: @negative_read_with_mask_i128_wide_padding(
+  func.func @negative_read_with_mask_i128_wide_padding(%a: memref<1024x1024xi128>, %sz: index) {
+    %0 = memref.alloc() : memref<4x32x1xi128, #gpu.address_space<workgroup>>
+    %c0 = arith.constant 0 : index
+    %pad = arith.constant 1267650600228229401496703205376 : i128
+    // CHECK-NOT: nvgpu.device_async_copy
+    //     CHECK: vector.transfer_write
+    %mask = vector.create_mask %sz : vector<1xi1>
+    %1 = vector.transfer_read %a[%c0, %c0], %pad, %mask {in_bounds = [true]} : memref<1024x1024xi128>, vector<1xi128>
+    vector.transfer_write %1, %0[%c0, %c0, %c0] {in_bounds = [true]} : vector<1xi128>, memref<4x32x1xi128, #gpu.address_space<workgroup>>
+    return
+  }
+
   module attributes {transform.with_named_sequence} {
     transform.named_sequence @__transform_main(%variant_op: !transform.any_op {transform.readonly}) {
       %top_level_func = transform.structured.match ops{["func.func"]} in %variant_op : (!transform.any_op) -> !transform.any_op
