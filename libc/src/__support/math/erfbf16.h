@@ -1,21 +1,27 @@
-//===-- Implementation header for erfbf16 -----------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// This file contains the BFloat16 implementation of the error function.
+///
+//===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_ERFBF16_H
 #define LLVM_LIBC_SRC___SUPPORT_MATH_ERFBF16_H
 
 #include "hdr/fenv_macros.h"
+#include "hdr/stdint_proxy.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/FPUtil/bfloat16.h"
 #include "src/__support/FPUtil/cast.h"
 #include "src/__support/FPUtil/multiply_add.h"
-#include "src/__support/FPUtil/rounding_mode.h"
+#include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h"
 #include "src/__support/macros/properties/types.h"
@@ -39,9 +45,9 @@ LIBC_INLINE_VAR constexpr double COEFFS[12] = {
 LIBC_INLINE bfloat16 erfbf16(bfloat16 x) {
   using FPBits = fputil::FPBits<bfloat16>;
 
-  const FPBits x_bits(x);
-  const uint16_t x_abs = x_bits.uintval() & 0x7fffU;
-  const bool negative = x_bits.is_neg();
+  FPBits x_bits(x);
+  uint16_t x_abs = x_bits.uintval() & 0x7fffU;
+  bool negative = x_bits.is_neg();
 
   // Handle NaN.
   if (LIBC_UNLIKELY(x_bits.is_nan())) {
@@ -65,7 +71,7 @@ LIBC_INLINE bfloat16 erfbf16(bfloat16 x) {
   if (LIBC_UNLIKELY(x_abs >= 0x400dU)) {
     int mode = fputil::get_round();
 
-    const uint16_t result_bits =
+    uint16_t result_bits =
         negative
             ? ((mode == FE_UPWARD || mode == FE_TOWARDZERO) ? 0xbf7fU : 0xbf80U)
             : ((mode == FE_DOWNWARD || mode == FE_TOWARDZERO) ? 0x3f7fU
@@ -76,17 +82,17 @@ LIBC_INLINE bfloat16 erfbf16(bfloat16 x) {
   }
 
   // Evaluate erf(x) using a polynomial approximation.
-  const double ax = fputil::cast<double>(FPBits(x_abs).get_val());
-  const double z = ax * ax;
+  double ax = fputil::cast<double>(FPBits(x_abs).get_val());
+  double z = ax * ax;
 
   double p = erfbf16_internal::COEFFS[0];
 
   for (int i = 1; i < 12; ++i)
     p = fputil::multiply_add(p, z, erfbf16_internal::COEFFS[i]);
 
-  const double y = negative ? -(ax * p) : (ax * p);
+  double y = negative ? -(ax * p) : (ax * p);
 
-  const bfloat16 rounded = fputil::cast<bfloat16>(y);
+  bfloat16 rounded = fputil::cast<bfloat16>(y);
 
   fputil::raise_except_if_required(FE_INEXACT);
 
