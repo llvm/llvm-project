@@ -21,7 +21,7 @@ entry:
 ; byte of its four-byte allocation unchanged, so the call fits in [3 x i8].
 define void @test_memset_pattern_i24_object_size() {
 ; CHECK-LABEL: Function: test_memset_pattern_i24_object_size
-; CHECK:      NoModRef:  Ptr: i8* %a.gep.1	<->  call void @llvm.experimental.memset.pattern.p0.i24.i64(ptr %a, i24 0, i64 1, i1 false)
+; CHECK:      Just Mod:  Ptr: i8* %a.gep.1	<->  call void @llvm.experimental.memset.pattern.p0.i24.i64(ptr %a, i24 0, i64 1, i1 false)
 
 entry:
   %a = alloca [3 x i8]
