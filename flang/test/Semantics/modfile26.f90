@@ -18,8 +18,8 @@ module m1
   logical, parameter :: ipcheck = &
     all([1, 1, 2, 2, 4, 4, 8, 8, 16, 16, -1] == intpkinds)
 
-  ! REAL(KIND=2)  handles       P < 4  (if available)
   ! REAL(KIND=3)  handles       P < 3  (if available)
+  ! REAL(KIND=2)  handles       P = 3  (if available)
   ! REAL(KIND=4)  handles  4 <= P < 7
   ! REAL(KIND=8)  handles  7 <= P < 16
   ! REAL(KIND=16) handles 19 <= P < 34 (would be 32 with Power double/double)
@@ -31,9 +31,10 @@ module m1
   integer, parameter :: realpkinds(*) = &
     [(selected_real_kind(realpvals(j),0),j=1,size(realpvals))]
   logical, parameter :: realpcheck = &
-    all([2, 2, 4, 4, 8, 8, 16, 16, -1] == realpkinds)
-  ! REAL(KIND=2)  handles       R < 5 (if available)
-  ! REAL(KIND=3)  handles  5 <= R < 38 (if available, same range as KIND=4)
+    all([3, 2, 4, 4, 8, 8, 16, 16, -1] == realpkinds)
+  ! REAL(KIND=3)  handles       R < 38 (if available, lower precision than
+  !                                     KIND=2 and same range as KIND=4)
+  ! REAL(KIND=2)  handles       R < 5  (if no KIND=3)
   ! REAL(KIND=4)  handles  5 <= R < 38 (if no KIND=3)
   ! REAL(KIND=8)  handles 38 <= R < 308
   ! REAL(KIND=16) handles 308 <= R < 4932 (except Power double/double)
@@ -46,7 +47,7 @@ module m1
   integer, parameter :: realrkinds(*) = &
     [(selected_real_kind(0,realrvals(j)),j=1,size(realrvals))]
   logical, parameter :: realrcheck = &
-    all([2, 2, 3, 3, 8, 8, -2] == realrkinds)
+    all([3, 3, 3, 3, 8, 8, -2] == realrkinds)
   logical, parameter :: radixcheck = &
     all([radix(0._2), radix(0._3), radix(0._4), radix(0._8), &
          radix(0._16)] == 2)
@@ -74,13 +75,13 @@ end module m1
 !intrinsic::precision
 !logical(4),parameter::rpreccheck=.true._4
 !integer(4),parameter::realpvals(1_8:*)=[INTEGER(4)::0_4,3_4,4_4,6_4,7_4,15_4,19_4,33_4,34_4]
-!integer(4),parameter::realpkinds(1_8:*)=[INTEGER(4)::2_4,2_4,4_4,4_4,8_4,8_4,16_4,16_4,-1_4]
+!integer(4),parameter::realpkinds(1_8:*)=[INTEGER(4)::3_4,2_4,4_4,4_4,8_4,8_4,16_4,16_4,-1_4]
 !intrinsic::selected_real_kind
 !logical(4),parameter::realpcheck=.true._4
 !integer(4),parameter::realranges(1_8:*)=[INTEGER(4)::4_4,37_4,37_4,307_4,4931_4]
 !logical(4),parameter::rrangecheck=.true._4
 !integer(4),parameter::realrvals(1_8:*)=[INTEGER(4)::0_4,4_4,5_4,37_4,38_4,307_4,4932_4]
-!integer(4),parameter::realrkinds(1_8:*)=[INTEGER(4)::2_4,2_4,3_4,3_4,8_4,8_4,-2_4]
+!integer(4),parameter::realrkinds(1_8:*)=[INTEGER(4)::3_4,3_4,3_4,3_4,8_4,8_4,-2_4]
 !logical(4),parameter::realrcheck=.true._4
 !logical(4),parameter::radixcheck=.true._4
 !intrinsic::radix
