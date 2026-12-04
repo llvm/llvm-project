@@ -86,6 +86,8 @@
     "Arguments": {
         "Function": [1, 2, 3],
         "Pointer": [4, 5, 6],
+        "Pointer_AS1": [30, 40, 50],
+        "Pointer_AS3": [60, 70, 80],
         "Constant": [7, 8, 9],
         "Variable": [10, 11, 12],
         "Label": [91, 92, 93],

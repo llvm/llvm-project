@@ -43,6 +43,8 @@ declare i32 @g(i32, i32)
 ; CHECK:       Instruction:   %r = call i32 @llvm.amdgcn.workgroup.id.x() [ 0.20  0.40  0.60 ]
 
 ; VOCAB:      Key: ICMP_sle:
+; VOCAB-NEXT: Key: Pointer_AS1:  [ 6.00  8.00  10.00 ]
+; VOCAB-NEXT: Key: Pointer_AS3:  [ 12.00  14.00  16.00 ]
 ; VOCAB-NEXT: Key: llvm.smax:  [ 10.00  12.00  14.00 ]
 ; VOCAB-NEXT: Key: llvm.amdgcn.workitem.id.x:  [ 20.00  40.00  60.00 ]
 ; VOCAB-NOT:  Key:

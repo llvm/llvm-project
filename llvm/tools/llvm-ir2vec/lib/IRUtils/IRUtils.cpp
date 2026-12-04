@@ -90,10 +90,9 @@ TripletResult IR2VecTool::generateTriplets(const Function &F) const {
 
       // Add "Type" relationship
       Result.Triplets.push_back({Opcode, TypeID, TypeRelation});
-      LLVM_DEBUG(
-          dbgs() << Vocabulary::getVocabKeyForOpcode(Opcode + 1) << '\t'
-                 << Vocabulary::getVocabKeyForTypeID(I.getType()->getTypeID())
-                 << '\t' << "Type\n");
+      LLVM_DEBUG(dbgs() << Vocabulary::getVocabKeyForOpcode(Opcode + 1) << '\t'
+                        << Vocabulary::getStringKey(TypeID) << '\t'
+                        << "Type\n");
 
       // Add "Arg" relationships
       unsigned ArgIndex = 0;
