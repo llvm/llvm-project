@@ -348,7 +348,8 @@ public:
   __basic_format_arg_value<_Context> __value_;
   __format::__arg_t __type_;
 
-  _LIBCPP_CONSTEXPR_SINCE_CXX26 explicit basic_format_arg(__format::__arg_t __type, __basic_format_arg_value<_Context> __value) noexcept
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 explicit basic_format_arg(
+      __format::__arg_t __type, __basic_format_arg_value<_Context> __value) noexcept
       : __value_(__value), __type_(__type) {}
 };
 
@@ -359,7 +360,8 @@ public:
     __handle_.__format_(__parse_ctx, __ctx, __handle_.__ptr_);
   }
 
-  constexpr explicit handle(typename __basic_format_arg_value<_Context>::__handle& __handle) noexcept : __handle_(__handle) {}
+  constexpr explicit handle(typename __basic_format_arg_value<_Context>::__handle& __handle) noexcept
+    : __handle_(__handle) {}
 
 private:
   typename __basic_format_arg_value<_Context>::__handle& __handle_;
