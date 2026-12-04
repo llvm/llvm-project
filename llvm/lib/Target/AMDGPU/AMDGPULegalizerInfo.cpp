@@ -3452,7 +3452,7 @@ bool AMDGPULegalizerInfo::legalizeGlobalValue(
     // We ignore the initializer for now and legalize it to allow selection.
     // The initializer will anyway get errored out during assembly emission.
     const SITargetLowering *TLI = ST.getTargetLowering();
-    if (!TLI->shouldUseLDSConstAddress(GV)) {
+    if (AS == AMDGPUAS::LOCAL_ADDRESS && !TLI->shouldUseLDSConstAddress(GV)) {
       MI.getOperand(1).setTargetFlags(SIInstrInfo::MO_ABS32_LO);
       return true; // Leave in place;
     }
@@ -9025,6 +9025,38 @@ bool AMDGPULegalizerInfo::legalizeIntrinsic(LegalizerHelper &Helper,
         .addMemOperand(*MI.memoperands_begin());
     MI.eraseFromParent();
     return true;
+  case Intrinsic::amdgcn_global_load_async_to_lds_b8:
+  case Intrinsic::amdgcn_global_load_async_to_lds_b32:
+  case Intrinsic::amdgcn_global_load_async_to_lds_b64:
+  case Intrinsic::amdgcn_global_load_async_to_lds_b128:
+  case Intrinsic::amdgcn_cluster_load_async_to_lds_b8:
+  case Intrinsic::amdgcn_cluster_load_async_to_lds_b32:
+  case Intrinsic::amdgcn_cluster_load_async_to_lds_b64:
+  case Intrinsic::amdgcn_cluster_load_async_to_lds_b128:
+  case Intrinsic::amdgcn_global_store_async_from_lds_b8:
+  case Intrinsic::amdgcn_global_store_async_from_lds_b32:
+  case Intrinsic::amdgcn_global_store_async_from_lds_b64:
+  case Intrinsic::amdgcn_global_store_async_from_lds_b128: {
+    // The LDS address gets only the low 16 bits of the instruction offset,
+    // so fold any other offset into both addresses.
+    int64_t Offset = MI.getOperand(3).getImm();
+    if (isUInt<16>(Offset))
+      return true;
+    B.setInstrAndDebugLoc(MI);
+    Register NewPtrs[2];
+    for (unsigned I : {0, 1}) {
+      Register Ptr = MI.getOperand(I + 1).getReg();
+      LLT PtrTy = MRI.getType(Ptr);
+      auto Off = B.buildConstant(LLT::integer(PtrTy.getSizeInBits()), Offset);
+      NewPtrs[I] = B.buildPtrAdd(PtrTy, Ptr, Off).getReg(0);
+    }
+    Helper.Observer.changingInstr(MI);
+    MI.getOperand(1).setReg(NewPtrs[0]);
+    MI.getOperand(2).setReg(NewPtrs[1]);
+    MI.getOperand(3).setImm(0);
+    Helper.Observer.changedInstr(MI);
+    return true;
+  }
   default: {
     if (const AMDGPU::ImageDimIntrinsicInfo *ImageDimIntr =
             AMDGPU::getImageDimIntrinsicInfo(IntrID))

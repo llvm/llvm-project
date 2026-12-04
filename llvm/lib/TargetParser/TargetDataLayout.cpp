@@ -235,9 +235,10 @@ static std::string computePowerDataLayout(const Triple &T, StringRef ABIName) {
   // Specify the vector alignment explicitly. For v256i1 and v512i1, the
   // calculated alignment would be 256*alignment(i1) and 512*alignment(i1),
   // which is 256 and 512 bytes - way over aligned.
-  // FreeBSD uses the ELFv2 ABI and has the same 16-byte stack alignment as
-  // Linux.
-  if (is64Bit && (T.isOSAIX() || T.isOSLinux() || T.isOSFreeBSD()))
+  // FreeBSD and OpenBSD use the ELFv2 ABI and have the same 16-byte stack
+  // alignment as Linux.
+  if (is64Bit &&
+      (T.isOSAIX() || T.isOSLinux() || T.isOSFreeBSD() || T.isOSOpenBSD()))
     Ret += "-S128-v256:256:256-v512:512:512";
 
   return Ret;
@@ -437,6 +438,16 @@ static std::string computeSPIRVDataLayout(const Triple &TT) {
          "v512:512-v1024:1024-n8:16:32:64-G1";
 }
 
+static std::string computePISADataLayout(const Triple &) {
+  // Keep pointer specifications sorted by address space: 0-generic, 1-global,
+  // 2-constant, 3-shared, 4-private. Global variables default to address space
+  // 1, and allocas default to address space 4.
+  return "e-p:64:64-p1:64:64-p2:64:64-p3:32:32-p4:32:32-i1:8:8-i8:8:8-"
+         "i16:16:16-i32:32:32-i64:64:64-f32:32:32-f64:64:64-v16:16:16-"
+         "v24:32:32-v32:32:32-v48:64:64-v64:64:64-v96:128:128-"
+         "v128:128:128-v192:256:256-v256:256:256-n16:32:64-S64-G1-A4";
+}
+
 static std::string computeLanaiDataLayout() {
   // Data layout (keep in sync with clang/lib/Basic/Targets.cpp)
   return "E"        // Big endian
@@ -563,6 +574,8 @@ std::string Triple::computeDataLayout(StringRef ABIName) const {
   case Triple::spirv32:
   case Triple::spirv64:
     return computeSPIRVDataLayout(*this);
+  case Triple::pisa:
+    return computePISADataLayout(*this);
   case Triple::lanai:
     return computeLanaiDataLayout();
   case Triple::wasm32:
