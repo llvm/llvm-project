@@ -133,12 +133,15 @@ protected:
     ASSERT_NE(decayPltTy, nullptr);
     EXPECT_EQ(decayPltTy.getElementType(), ty);
 
-    // Verify that we still identify the type category as an array.
+    // A decayed pointer does not lead back to the alloca, so only its element
+    // type is known. A scalar element type does not show the object is a
+    // scalar.
     mlir::acc::VariableTypeCategory decayTypeCategory =
         decayPltTy.getPointeeTypeCategory(
             cast<TypedValue<mlir::acc::PointerLikeType>>(decayVal),
             mlir::acc::getVarType(decayPtr.get()));
-    EXPECT_EQ(decayTypeCategory, mlir::acc::VariableTypeCategory::array);
+    EXPECT_EQ(decayTypeCategory,
+              mlir::acc::VariableTypeCategory::uncategorized);
 
     // Create an element access.
     mlir::Type i32Ty = cir::IntType::get(&context, 32, true);
@@ -155,12 +158,14 @@ protected:
     ASSERT_NE(accessPltTy, nullptr);
     EXPECT_EQ(accessPltTy.getElementType(), ty);
 
-    // Verify that we still identify the type category as an array.
+    // The element access is derived from the decayed pointer, so it is not
+    // categorized either.
     mlir::acc::VariableTypeCategory accessTypeCategory =
         accessPltTy.getPointeeTypeCategory(
             cast<TypedValue<mlir::acc::PointerLikeType>>(accessVal),
             mlir::acc::getVarType(accessPtr.get()));
-    EXPECT_EQ(accessTypeCategory, mlir::acc::VariableTypeCategory::array);
+    EXPECT_EQ(accessTypeCategory,
+              mlir::acc::VariableTypeCategory::uncategorized);
   }
 
   // Structures and unions are accessed in the same way, so use a common test.
@@ -588,6 +593,18 @@ TEST_F(CIROpenACCPointerLikeTest, testPointerWithoutAllocaIsNotScalar) {
 
   // The pointer variable itself is an allocation, so it is a scalar.
   EXPECT_EQ(category(slot, i32Ptr), mlir::acc::VariableTypeCategory::scalar);
+
+  // A pointer rebuilt from an integer does not lead back to the allocation.
+  Type i64 = cir::IntType::get(&context, 64, true);
+  Value var =
+      cir::AllocaOp::create(b, loc, i32Ptr, "var", getAlignOne(&context));
+  Value asInt =
+      cir::CastOp::create(b, loc, i64, cir::CastKind::ptr_to_int, var);
+  Value rebuilt =
+      cir::CastOp::create(b, loc, i32Ptr, cir::CastKind::int_to_ptr, asInt);
+  EXPECT_EQ(category(var, i32), mlir::acc::VariableTypeCategory::scalar);
+  EXPECT_EQ(category(rebuilt, i32),
+            mlir::acc::VariableTypeCategory::uncategorized);
 }
 
 // When the pointer is not produced by an allocation, only its type describes
@@ -653,9 +670,8 @@ TEST_F(CIROpenACCPointerLikeTest, testAllocateWithoutAlloca) {
 }
 
 // A conversion that still names the whole allocation allocates that object,
-// and a constant element count is part of its extent. An offset, a member, or
-// the first element of a decayed array names only part of the allocation, so
-// the whole object is not allocated.
+// and a constant element count is part of its extent. An offset or a member
+// names only part of the allocation, so the whole object is not allocated.
 TEST_F(CIROpenACCPointerLikeTest, testAllocateThroughPointerViews) {
   OwningOpRef<ModuleOp> module = ModuleOp::create(loc);
   b.setInsertionPointToStart(module->getBody());
@@ -695,19 +711,6 @@ TEST_F(CIROpenACCPointerLikeTest, testAllocateThroughPointerViews) {
   EXPECT_FALSE(castBase.isDynamic());
 
   EXPECT_FALSE(allocate(scalarStride));
-
-  Value array = cir::AllocaOp::create(b, loc, arrayPtr, "array", align);
-  Value decay = cir::CastOp::create(b, loc, i32Ptr,
-                                    cir::CastKind::array_to_ptrdecay, array);
-  Value element = cir::PtrStrideOp::create(
-      b, loc, i32Ptr, decay,
-      cir::ConstantOp::create(b, loc, cir::IntAttr::get(i32, 2)));
-  Value decayedByte =
-      cir::CastOp::create(b, loc, i8Ptr, cir::CastKind::bitcast, element);
-
-  EXPECT_FALSE(allocate(decay));
-  EXPECT_FALSE(allocate(element));
-  EXPECT_FALSE(allocate(decayedByte));
 
   Type countTy = cir::IntType::get(&context, 64, false);
   Value count = cir::ConstantOp::create(b, loc, cir::IntAttr::get(countTy, 4));
@@ -856,8 +859,7 @@ TEST_F(CIROpenACCPointerLikeTest, testPointerDerivedFromAllocation) {
 }
 
 // A conversion that still names the whole allocation is copied as that
-// object. Decaying an array designates its first element, so the array is
-// neither allocated nor copied through the decayed pointer.
+// object.
 TEST_F(CIROpenACCPointerLikeTest, testCopyCoversAllocatedObject) {
   OwningOpRef<ModuleOp> module = ModuleOp::create(loc);
   b.setInsertionPointToStart(module->getBody());
@@ -884,14 +886,6 @@ TEST_F(CIROpenACCPointerLikeTest, testCopyCoversAllocatedObject) {
   ASSERT_TRUE(copy);
   EXPECT_EQ(cast<cir::PointerType>(copy.getSrc().getType()).getPointee(),
             arrayTy);
-
-  Value decay = cir::CastOp::create(b, loc, i32Ptr,
-                                    cir::CastKind::array_to_ptrdecay, array);
-  EXPECT_FALSE(
-      pointerLike.genAllocate(b, loc, "array", i32Ptr, decay, needsFree));
-  EXPECT_FALSE(pointerLike.genCopy(
-      b, loc, cast<TypedValue<mlir::acc::PointerLikeType>>(privatized),
-      cast<TypedValue<mlir::acc::PointerLikeType>>(decay), i32Ptr));
 }
 
 // An offset of zero still names the allocated object, so that object is

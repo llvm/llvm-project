@@ -45,7 +45,9 @@ static AllocaInfo findAlloca(mlir::Value value) {
     if (auto alloca = mlir::dyn_cast<cir::AllocaOp>(def))
       return {alloca, baseEntity};
     if (auto cast = mlir::dyn_cast<cir::CastOp>(def)) {
-      baseEntity &= cast.isAllocaPreservingCast();
+      // Only casts that preserve the alloca lead to it.
+      if (!cast.isAllocaPreservingCast())
+        break;
       value = cast.getSrc();
       continue;
     }
