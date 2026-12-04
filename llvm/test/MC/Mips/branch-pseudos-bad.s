@@ -7,6 +7,22 @@
 # CHECK: error: invalid operand for instruction
   beq $t0, ($t0), 1
 
+# A numeric target is an offset, which must fit the expanded branch.
+  blt $7, $8, 6
+# CHECK: :[[@LINE-1]]:3: error: branch to misaligned address
+  blt $7, $8, 131072
+# CHECK: :[[@LINE-1]]:3: error: branch target out of range
+  bge $7, 5, -131076
+# CHECK: :[[@LINE-1]]:3: error: branch target out of range
+  bltl $7, $0, 2
+# CHECK: :[[@LINE-1]]:3: error: branch to misaligned address
+  beq $7, 5, 6
+# CHECK: :[[@LINE-1]]:3: error: branch to misaligned address
+  beql $7, 0, 6
+# CHECK: :[[@LINE-1]]:3: error: branch to misaligned address
+  bnel $7, 5, 131072
+# CHECK: :[[@LINE-1]]:3: error: branch target out of range
+
 
 # Check for errors when using conditional branch pseudos after .set noat.
   .set noat
