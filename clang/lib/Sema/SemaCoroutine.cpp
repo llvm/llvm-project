@@ -1873,8 +1873,11 @@ static void noteMemberDeclaredHere(Sema &S, Expr *E, FunctionScopeInfo &Fn) {
     S.Diag(MethodDecl->getLocation(), diag::note_member_declared_here)
         << MethodDecl;
   }
-  S.Diag(Fn.FirstCoroutineStmtLoc, diag::note_declared_coroutine_here)
-      << Fn.getFirstCoroutineStmtKeyword();
+
+  if (Fn.FirstCoroutineStmtLoc.isValid()) {
+    S.Diag(Fn.FirstCoroutineStmtLoc, diag::note_declared_coroutine_here)
+        << Fn.getFirstCoroutineStmtKeyword();
+  }
 }
 
 bool CoroutineStmtBuilder::makeGroDeclAndReturnStmt() {
