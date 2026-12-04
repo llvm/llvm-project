@@ -191,7 +191,9 @@ static auto qualifyCalleeCandidates(
 /// order of CalleeSummaryList entries). While looking for a callee definition,
 /// sets \p TooLargeOrNoInlineSummary to the last seen too-large or noinline
 /// candidate; other modules may want to know the function summary or
-/// declaration even if a definition is not needed.
+/// declaration even if a definition is not needed. \p IsCriticalCallsite
+/// accepts noinline candidates, since the caller requested the import
+/// explicitly.
 ///
 /// FIXME: select "best" instead of first that fits. But what is "best"?
 /// - The smallest: more likely to be inlined.
@@ -205,7 +207,8 @@ selectCallee(const IPOOptions &Opts, const ModuleSummaryIndex &Index,
              ArrayRef<std::unique_ptr<GlobalValueSummary>> CalleeSummaryList,
              unsigned Threshold, StringRef CallerModulePath,
              const GlobalValueSummary *&TooLargeOrNoInlineSummary,
-             FunctionImporter::ImportFailureReason &Reason) {
+             FunctionImporter::ImportFailureReason &Reason,
+             bool IsCriticalCallsite) {
   // Records the last summary with reason noinline or too-large.
   TooLargeOrNoInlineSummary = nullptr;
   auto QualifiedCandidates =
@@ -227,8 +230,10 @@ selectCallee(const IPOOptions &Opts, const ModuleSummaryIndex &Index,
       continue;
     }
 
-    // Don't bother importing the definition if we can't inline it anyway.
-    if (Summary->fflags().NoInline && !Opts.force_import_all) {
+    // Don't bother importing the definition if we can't inline it anyway,
+    // unless the caller requested it explicitly with a critical edge.
+    if (Summary->fflags().NoInline && !Opts.force_import_all &&
+        !IsCriticalCallsite) {
       TooLargeOrNoInlineSummary = Summary;
       Reason = FunctionImporter::ImportFailureReason::NoInline;
       continue;
@@ -955,9 +960,9 @@ void ModuleImportsManager::computeImportForFunction(
 
       // `SummaryForDeclImport` is an summary eligible for declaration import.
       const GlobalValueSummary *SummaryForDeclImport = nullptr;
-      CalleeSummary =
-          selectCallee(Opts, Index, VI.getSummaryList(), NewThreshold,
-                       Summary.modulePath(), SummaryForDeclImport, Reason);
+      CalleeSummary = selectCallee(
+          Opts, Index, VI.getSummaryList(), NewThreshold, Summary.modulePath(),
+          SummaryForDeclImport, Reason, IsCriticalCallsite);
       if (!CalleeSummary) {
         // There isn't a callee for definition import but one for declaration
         // import.
