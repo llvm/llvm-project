@@ -757,6 +757,12 @@ class mubuf_intrinsic_store<SDPatternOperator name, ValueType vt> : PatFrag <
   let MemoryVT = vt;
 }
 
+class mubuf_intrinsic_store_hi16<SDPatternOperator name> : PatFrag <
+  (ops node:$vdata, node:$rsrc, node:$vindex, node:$voffset, node:$soffset, node:$offset,
+            node:$auxiliary, node:$idxen),
+  (name (srl node:$vdata, (i32 16)), node:$rsrc, node:$vindex, node:$voffset, node:$soffset, 
+        node:$offset, node:$auxiliary, node:$idxen)>;
+
 class mtbuf_intrinsic_load<SDPatternOperator name, ValueType vt> : PatFrag <
   (ops node:$rsrc, node:$vindex, node:$voffset, node:$soffset, node:$offset,
             node:$format, node:$auxiliary, node:$idxen),
