@@ -873,12 +873,18 @@ CIRGenItaniumRTTIBuilder::getAddrOfTypeName(mlir::Location loc, QualType ty,
   llvm::raw_svector_ostream out(name);
   cgm.getCXXABI().getMangleContext().mangleCXXRTTIName(ty, out);
 
-  // We know that the mangled name of the type starts at index 4 of the
-  // mangled name of the typename, so we can just index into it in order to
-  // get the mangled name of the type.
+  // RTTI type-name symbol has form "_ZTS<mangled-string>". The string stored in
+  // type_info object excludes the "_ZTS" prefix. So we skip past the first 4
+  // characters. For types that do not have externally visible Clang/C++
+  // linkage, '*' is prepended to the type-name string so that within libstdc++
+  // RTTI names compare correctly via strcmp across translation units. Linkage
+  // of the type name is used, not the LLVM linkage of the typeinfo.
+  SmallString<256> typeName;
+  if (!isExternallyVisible(ty->getLinkage()))
+    typeName += '*';
+  typeName += StringRef(name).substr(4);
   mlir::Attribute init = builder.getString(
-      name.substr(4), cgm.convertType(cgm.getASTContext().CharTy),
-      std::nullopt);
+      typeName, cgm.convertType(cgm.getASTContext().CharTy), std::nullopt);
 
   CharUnits align =
       cgm.getASTContext().getTypeAlignInChars(cgm.getASTContext().CharTy);
@@ -1839,6 +1845,8 @@ static cir::FuncOp getItaniumDynamicCastFn(CIRGenFunction &cgf) {
 static Address emitDynamicCastToVoid(CIRGenFunction &cgf, mlir::Location loc,
                                      QualType srcRecordTy, Address src) {
   mlir::Value ptr = cgf.getBuilder().createDynCastToVoid(loc, src.getPointer());
+  cgf.decorateOperationWithTBAA(ptr.getDefiningOp<cir::DynamicCastOp>(),
+                                cgf.cgm.getTBAAVTablePtrAccessInfo());
   return Address{ptr, src.getAlignment()};
 }
 
@@ -1858,6 +1866,7 @@ static mlir::Value emitExactDynamicCast(CIRGenItaniumCXXABI &abi,
   // Find an offset within `destDecl` where a `srcDecl` instance and its vptr
   // might appear.
   std::optional<CharUnits> offset;
+  bool castToMostDerived = false;
   for (const CXXBasePath &path : paths) {
     // dynamic_cast only finds public inheritance paths.
     if (path.Access != AS_public)
@@ -1891,6 +1900,7 @@ static mlir::Value emitExactDynamicCast(CIRGenItaniumCXXABI &abi,
       src = emitDynamicCastToVoid(cgf, loc, srcRecordTy, src);
       srcDecl = destDecl;
       offset = CharUnits::Zero();
+      castToMostDerived = true;
       break;
     }
   }
@@ -1926,10 +1936,11 @@ static mlir::Value emitExactDynamicCast(CIRGenItaniumCXXABI &abi,
   mlir::Type vptrPtrTy = builder.getPointerTo(vptrTy);
   Address srcVPtrPtr(builder.createBitcast(src.getPointer(), vptrPtrTy),
                      src.getAlignment());
-  mlir::Value srcVPtr = builder.createLoad(loc, srcVPtrPtr);
-
-  // TODO(cir): decorate SrcVPtr with TBAA info.
-  assert(!cir::MissingFeatures::tbaaVTablePtr());
+  cir::LoadOp srcVPtr = builder.createLoad(loc, srcVPtrPtr);
+  // Classic CodeGen only tags the load when it goes through GetVTablePtr.
+  if (!castToMostDerived)
+    cgf.decorateOperationWithTBAA(srcVPtr,
+                                  cgf.cgm.getTBAAVTablePtrAccessInfo());
 
   mlir::Value success =
       builder.createCompare(loc, cir::CmpOpKind::eq, srcVPtr, expectedVPtr);

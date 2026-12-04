@@ -354,13 +354,7 @@ inline uint32_t getMemoryAccessAlignment(Align A) {
   return std::min(A, Align(1u << 31)).value();
 }
 
-inline bool hasInitializer(const GlobalVariable *GV) {
-  if (!GV->hasInitializer())
-    return false;
-  if (const auto *Init = GV->getInitializer(); isa<UndefValue>(Init))
-    return GV->isConstant() && Init->getType()->isAggregateType();
-  return true;
-}
+bool hasInitializer(const GlobalVariable *GV, const SPIRVSubtarget &STI);
 
 // True if this is an instance of TypedPointerType.
 inline bool isTypedPointerTy(const Type *T) {

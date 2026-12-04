@@ -190,6 +190,11 @@ features cannot lower the translation-unit ABI level;
   accesses to these fields. `__attribute__((packed))` on the field or the
   enclosing record still reduces the alignment. (#GH208256)
 
+- Fixed RTTI name for internal-linkage types lacking '*', fixed breaking
+  type_info::operator== and dynamic_cast with libstdc++. Fixed libc++ NonUnique
+  implementation incorrectly comparing internal-linkage types equal via strcmp.
+  (#GH34255)
+
 - On 32-bit Arm Windows, the C++ throw information (`ThrowInfo`,
   `CatchableTypeArray` and `CatchableType`) is now image-relative, as the MSVC
   runtime expects.
@@ -227,6 +232,16 @@ features cannot lower the translation-unit ABI level;
   zero inside the virtual base that contains it. The overrider was called with
   a wrong `this` pointer. The mangled names of the affected thunks change.
   (#GH205392)
+
+- In CUDA and HIP, the device now mangles a language address space, such as
+  `__attribute__((opencl_global))`, by its name, like the host does. Before,
+  the device mangled it by its number, so the host registered such a kernel
+  with a name that the device didn't have. This changes the device names of
+  functions and variables that have such an address space in their types, e.g.
+  `_Z6kernelPU3AS1i` becomes `_Z6kernelPU8CLglobali`. A numeric address space,
+  `__attribute__((address_space(N)))`, is still mangled by its number, and
+  `-Xclang -faddress-space-map-mangling=yes` in the device compilation keeps
+  the old names.
 
 ### AST Dumping Potentially Breaking Changes
 
@@ -309,7 +324,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Clang now supports [P3668R4](https://wg21.link/p3668r4) (Defaulting postfix
   increment and decrement operations), which allows the postfix `operator++(int)`
-  and `operator--(int)` to be explicitly defaulted. 
+  and `operator--(int)` to be explicitly defaulted.
   This is available in all C++ language modes as an extension, controlled
   by `-Wc++2d-extensions` and `-Wpre-c++2d-compat`.
 
@@ -592,7 +607,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed a false-positive `-Wimplicit-fallthrough` warning when
   consecutive switch labels share a body and are annotated with
   attributes like `[[unlikely]]`. (#GH230802)
- 
+
 - Fixed missing `-Wuninitialized-explicit-init` warnings for C file-scope
   tentative definitions of structure types which contain a field marked with
   the `require_explicit_initialization` attribute. (#GH232483)
@@ -1435,7 +1450,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed incorrect comparisons between `ObjCProtocolLoc` nodes stored in a
   `DynTypedNode`. This subsequently fixes incorrect nodes found by
   `ASTContext::getParents()` for an `ObjCProtocolLoc`.
-  
+
 #### Miscellaneous Bug Fixes
 
 - Fixed `clang-cl` optimization options such as `/O1`, `/O2`, and
@@ -1496,8 +1511,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   parameter substituted through an alias template is used as the base of an
   unresolved name, such as `TT<T>::value` in a non-type template parameter's
   type. (#GH88592)
-- Fixed an assertion failure that caused clangd to crash on preprocessor 
-  directives that contain an undefined identifier and end inside an unfinished 
+- Fixed an assertion failure that caused clangd to crash on preprocessor
+  directives that contain an undefined identifier and end inside an unfinished
   subexpression, e.g. due to unclosed parenthesis. (#GH226555)
 - Fixed an assertion when emitting base destructor as alias on targets (such
   as AVR) which have different address spaces for code and data. (#GH236285)
@@ -1782,7 +1797,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed crashes when a macro whose value the analyzer reads, such as `EOF` or
   `O_NONBLOCK`, is defined as empty or as an integer that does not fit into
   `int64_t`. (#GH246164)
-  
+
 - Fixed a regression in the `alpha.unix.PthreadLock` checker, introduced in
   Clang 11, where a zero return value of the XNU try-lock functions
   (`lck_mtx_try_lock`, `lck_rw_try_lock_exclusive` and
@@ -1822,9 +1837,14 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - The lock-order-reversal check in ``alpha.unix.PthreadLock`` is now disabled by default.
   It can be re-enabled with the ``WarnOnLockOrderReversal`` option.
 
+- The CFG lifetime-end elements are now enabled by default. The analyzer models the end of
+  an object's lifetime without explicitly needing the `cfg-lifetime=true` flag. (#GH228228)
+
 #### Moved checkers
 
 The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.UseAfterLifetimeEnd`.
+
+- The `alpha.core.DanglingPtrDeref` checker is now a core checker and carries a new name `core.StackUseAfterScope` (#GH233889).
 
 #### Diagnostic changes
 
