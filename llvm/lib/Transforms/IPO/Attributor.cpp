@@ -2050,11 +2050,13 @@ bool Attributor::checkForAllInstructions(function_ref<bool(Instruction &)> Pred,
   if (!Fn || Fn->isDeclaration())
     return false;
 
-  const IRPosition &QueryIRP = IRPosition::function(*Fn);
-  const auto *LivenessAA =
-      CheckPotentiallyDead && QueryingAA
-          ? (getAAFor<AAIsDead>(*QueryingAA, QueryIRP, DepClassTy::NONE))
-          : nullptr;
+  const AAIsDead *LivenessAA = nullptr;
+  if (!CheckPotentiallyDead && Configuration.UseLiveness) {
+    const IRPosition::CallBaseContext *CBCtx =
+        QueryingAA ? QueryingAA->getCallBaseContext() : nullptr;
+    LivenessAA = getOrCreateAAFor<AAIsDead>(IRPosition::function(*Fn, CBCtx),
+                                            QueryingAA, DepClassTy::NONE);
+  }
 
   auto &OpcodeInstMap = InfoCache.getOpcodeInstMapForFunction(*Fn);
   if (!checkForAllInstructionsImpl(this, OpcodeInstMap, Pred, QueryingAA,
