@@ -14,12 +14,12 @@ body:             |
     ; RV32I: liveins: $x10
     ; RV32I-NEXT: {{  $}}
     ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(p0) = COPY $x10
-    ; RV32I-NEXT: [[LOAD:%[0-9]+]]:gprb(s32) = G_LOAD [[COPY]](p0) :: (load (s8))
-    ; RV32I-NEXT: $x10 = COPY [[LOAD]](s32)
+    ; RV32I-NEXT: [[LOAD:%[0-9]+]]:gprb(i32) = G_LOAD [[COPY]](p0) :: (load (s8))
+    ; RV32I-NEXT: $x10 = COPY [[LOAD]](i32)
     ; RV32I-NEXT: PseudoRET implicit $x10
     %0:_(p0) = COPY $x10
-    %3:_(s32) = G_LOAD %0(p0) :: (load (s8))
-    $x10 = COPY %3(s32)
+    %3:_(i32) = G_LOAD %0(p0) :: (load (s8))
+    $x10 = COPY %3(i32)
     PseudoRET implicit $x10
 
 ...
@@ -34,12 +34,12 @@ body:             |
     ; RV32I: liveins: $x10
     ; RV32I-NEXT: {{  $}}
     ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(p0) = COPY $x10
-    ; RV32I-NEXT: [[LOAD:%[0-9]+]]:gprb(s32) = G_LOAD [[COPY]](p0) :: (load (s16))
-    ; RV32I-NEXT: $x10 = COPY [[LOAD]](s32)
+    ; RV32I-NEXT: [[LOAD:%[0-9]+]]:gprb(i32) = G_LOAD [[COPY]](p0) :: (load (s16))
+    ; RV32I-NEXT: $x10 = COPY [[LOAD]](i32)
     ; RV32I-NEXT: PseudoRET implicit $x10
     %0:_(p0) = COPY $x10
-    %3:_(s32) = G_LOAD %0(p0) :: (load (s16))
-    $x10 = COPY %3(s32)
+    %3:_(i32) = G_LOAD %0(p0) :: (load (s16))
+    $x10 = COPY %3(i32)
     PseudoRET implicit $x10
 
 ...
@@ -54,12 +54,12 @@ body:             |
     ; RV32I: liveins: $x10
     ; RV32I-NEXT: {{  $}}
     ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(p0) = COPY $x10
-    ; RV32I-NEXT: [[LOAD:%[0-9]+]]:gprb(s32) = G_LOAD [[COPY]](p0) :: (load (s32))
-    ; RV32I-NEXT: $x10 = COPY [[LOAD]](s32)
+    ; RV32I-NEXT: [[LOAD:%[0-9]+]]:gprb(i32) = G_LOAD [[COPY]](p0) :: (load (s32))
+    ; RV32I-NEXT: $x10 = COPY [[LOAD]](i32)
     ; RV32I-NEXT: PseudoRET implicit $x10
     %0:_(p0) = COPY $x10
-    %3:_(s32) = G_LOAD %0(p0) :: (load (s32))
-    $x10 = COPY %3(s32)
+    %3:_(i32) = G_LOAD %0(p0) :: (load (s32))
+    $x10 = COPY %3(i32)
     PseudoRET implicit $x10
 
 ...
@@ -94,12 +94,12 @@ body:             |
     ; RV32I: liveins: $x10
     ; RV32I-NEXT: {{  $}}
     ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(p0) = COPY $x10
-    ; RV32I-NEXT: [[ZEXTLOAD:%[0-9]+]]:gprb(s32) = G_ZEXTLOAD [[COPY]](p0) :: (load (s8))
-    ; RV32I-NEXT: $x10 = COPY [[ZEXTLOAD]](s32)
+    ; RV32I-NEXT: [[ZEXTLOAD:%[0-9]+]]:gprb(i32) = G_ZEXTLOAD [[COPY]](p0) :: (load (s8))
+    ; RV32I-NEXT: $x10 = COPY [[ZEXTLOAD]](i32)
     ; RV32I-NEXT: PseudoRET implicit $x10
     %0:_(p0) = COPY $x10
-    %1:_(s32) = G_ZEXTLOAD %0(p0) :: (load (s8))
-    $x10 = COPY %1(s32)
+    %1:_(i32) = G_ZEXTLOAD %0(p0) :: (load (s8))
+    $x10 = COPY %1(i32)
     PseudoRET implicit $x10
 
 ...
@@ -114,12 +114,12 @@ body:             |
     ; RV32I: liveins: $x10
     ; RV32I-NEXT: {{  $}}
     ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(p0) = COPY $x10
-    ; RV32I-NEXT: [[ZEXTLOAD:%[0-9]+]]:gprb(s32) = G_ZEXTLOAD [[COPY]](p0) :: (load (s16))
-    ; RV32I-NEXT: $x10 = COPY [[ZEXTLOAD]](s32)
+    ; RV32I-NEXT: [[ZEXTLOAD:%[0-9]+]]:gprb(i32) = G_ZEXTLOAD [[COPY]](p0) :: (load (s16))
+    ; RV32I-NEXT: $x10 = COPY [[ZEXTLOAD]](i32)
     ; RV32I-NEXT: PseudoRET implicit $x10
     %0:_(p0) = COPY $x10
-    %1:_(s32) = G_ZEXTLOAD %0(p0) :: (load (s16))
-    $x10 = COPY %1(s32)
+    %1:_(i32) = G_ZEXTLOAD %0(p0) :: (load (s16))
+    $x10 = COPY %1(i32)
     PseudoRET implicit $x10
 
 ...
@@ -134,12 +134,12 @@ body:             |
     ; RV32I: liveins: $x10
     ; RV32I-NEXT: {{  $}}
     ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(p0) = COPY $x10
-    ; RV32I-NEXT: [[SEXTLOAD:%[0-9]+]]:gprb(s32) = G_SEXTLOAD [[COPY]](p0) :: (load (s8))
-    ; RV32I-NEXT: $x10 = COPY [[SEXTLOAD]](s32)
+    ; RV32I-NEXT: [[SEXTLOAD:%[0-9]+]]:gprb(i32) = G_SEXTLOAD [[COPY]](p0) :: (load (s8))
+    ; RV32I-NEXT: $x10 = COPY [[SEXTLOAD]](i32)
     ; RV32I-NEXT: PseudoRET implicit $x10
     %0:_(p0) = COPY $x10
-    %1:_(s32) = G_SEXTLOAD %0(p0) :: (load (s8))
-    $x10 = COPY %1(s32)
+    %1:_(i32) = G_SEXTLOAD %0(p0) :: (load (s8))
+    $x10 = COPY %1(i32)
     PseudoRET implicit $x10
 
 ...
@@ -154,12 +154,12 @@ body:             |
     ; RV32I: liveins: $x10
     ; RV32I-NEXT: {{  $}}
     ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(p0) = COPY $x10
-    ; RV32I-NEXT: [[SEXTLOAD:%[0-9]+]]:gprb(s32) = G_SEXTLOAD [[COPY]](p0) :: (load (s16))
-    ; RV32I-NEXT: $x10 = COPY [[SEXTLOAD]](s32)
+    ; RV32I-NEXT: [[SEXTLOAD:%[0-9]+]]:gprb(i32) = G_SEXTLOAD [[COPY]](p0) :: (load (s16))
+    ; RV32I-NEXT: $x10 = COPY [[SEXTLOAD]](i32)
     ; RV32I-NEXT: PseudoRET implicit $x10
     %0:_(p0) = COPY $x10
-    %1:_(s32) = G_SEXTLOAD %0(p0) :: (load (s16))
-    $x10 = COPY %1(s32)
+    %1:_(i32) = G_SEXTLOAD %0(p0) :: (load (s16))
+    $x10 = COPY %1(i32)
     PseudoRET implicit $x10
 
 ...

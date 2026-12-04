@@ -4,86 +4,86 @@
 # RUN:   -o - | FileCheck -check-prefix=RV32I %s
 
 ---
-name:            fp_select_s32
+name:            fp_select_f32
 legalized:       true
 body:             |
   bb.0.entry:
     liveins: $x10, $f10_f, $f11_f
 
-    ; RV32I-LABEL: name: fp_select_s32
+    ; RV32I-LABEL: name: fp_select_f32
     ; RV32I: liveins: $x10, $f10_f, $f11_f
     ; RV32I-NEXT: {{  $}}
-    ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(s32) = COPY $x10
-    ; RV32I-NEXT: [[COPY1:%[0-9]+]]:fprb(s32) = COPY $f10_f
-    ; RV32I-NEXT: [[COPY2:%[0-9]+]]:fprb(s32) = COPY $f11_f
-    ; RV32I-NEXT: [[C:%[0-9]+]]:gprb(s32) = G_CONSTANT i32 1
-    ; RV32I-NEXT: [[AND:%[0-9]+]]:gprb(s32) = G_AND [[COPY]], [[C]]
-    ; RV32I-NEXT: [[SELECT:%[0-9]+]]:fprb(s32) = G_SELECT [[AND]](s32), [[COPY1]], [[COPY2]]
-    ; RV32I-NEXT: $f10_f = COPY [[SELECT]](s32)
+    ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(i32) = COPY $x10
+    ; RV32I-NEXT: [[COPY1:%[0-9]+]]:fprb(f32) = COPY $f10_f
+    ; RV32I-NEXT: [[COPY2:%[0-9]+]]:fprb(f32) = COPY $f11_f
+    ; RV32I-NEXT: [[C:%[0-9]+]]:gprb(i32) = G_CONSTANT i32 1
+    ; RV32I-NEXT: [[AND:%[0-9]+]]:gprb(i32) = G_AND [[COPY]], [[C]]
+    ; RV32I-NEXT: [[SELECT:%[0-9]+]]:fprb(f32) = G_SELECT [[AND]](i32), [[COPY1]], [[COPY2]]
+    ; RV32I-NEXT: $f10_f = COPY [[SELECT]](f32)
     ; RV32I-NEXT: PseudoRET implicit $f10_f
-    %3:_(s32) = COPY $x10
-    %4:_(s32) = COPY $f10_f
-    %5:_(s32) = COPY $f11_f
-    %12:_(s32) = G_CONSTANT i32 1
-    %11:_(s32) = G_AND %3, %12
-    %10:_(s32) = G_SELECT %11(s32), %4, %5
-    $f10_f = COPY %10(s32)
+    %3:_(i32) = COPY $x10
+    %4:_(f32) = COPY $f10_f
+    %5:_(f32) = COPY $f11_f
+    %12:_(i32) = G_CONSTANT i32 1
+    %11:_(i32) = G_AND %3, %12
+    %10:_(f32) = G_SELECT %11(i32), %4, %5
+    $f10_f = COPY %10(f32)
     PseudoRET implicit $f10_f
 
 ...
 ---
-name:            fp_select_s64
+name:            fp_select_f64
 legalized:       true
 body:             |
   bb.0.entry:
     liveins: $x10, $f10_d, $f11_d
 
-    ; RV32I-LABEL: name: fp_select_s64
+    ; RV32I-LABEL: name: fp_select_f64
     ; RV32I: liveins: $x10, $f10_d, $f11_d
     ; RV32I-NEXT: {{  $}}
-    ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(s32) = COPY $x10
-    ; RV32I-NEXT: [[COPY1:%[0-9]+]]:fprb(s64) = COPY $f10_d
-    ; RV32I-NEXT: [[COPY2:%[0-9]+]]:fprb(s64) = COPY $f11_d
-    ; RV32I-NEXT: [[C:%[0-9]+]]:gprb(s32) = G_CONSTANT i32 1
-    ; RV32I-NEXT: [[AND:%[0-9]+]]:gprb(s32) = G_AND [[COPY]], [[C]]
-    ; RV32I-NEXT: [[SELECT:%[0-9]+]]:fprb(s64) = G_SELECT [[AND]](s32), [[COPY1]], [[COPY2]]
-    ; RV32I-NEXT: $f10_d = COPY [[SELECT]](s64)
+    ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(i32) = COPY $x10
+    ; RV32I-NEXT: [[COPY1:%[0-9]+]]:fprb(f64) = COPY $f10_d
+    ; RV32I-NEXT: [[COPY2:%[0-9]+]]:fprb(f64) = COPY $f11_d
+    ; RV32I-NEXT: [[C:%[0-9]+]]:gprb(i32) = G_CONSTANT i32 1
+    ; RV32I-NEXT: [[AND:%[0-9]+]]:gprb(i32) = G_AND [[COPY]], [[C]]
+    ; RV32I-NEXT: [[SELECT:%[0-9]+]]:fprb(f64) = G_SELECT [[AND]](i32), [[COPY1]], [[COPY2]]
+    ; RV32I-NEXT: $f10_d = COPY [[SELECT]](f64)
     ; RV32I-NEXT: PseudoRET implicit $f10_d
-    %3:_(s32) = COPY $x10
-    %4:_(s64) = COPY $f10_d
-    %5:_(s64) = COPY $f11_d
-    %12:_(s32) = G_CONSTANT i32 1
-    %11:_(s32) = G_AND %3, %12
-    %10:_(s64) = G_SELECT %11(s32), %4, %5
-    $f10_d = COPY %10(s64)
+    %3:_(i32) = COPY $x10
+    %4:_(f64) = COPY $f10_d
+    %5:_(f64) = COPY $f11_d
+    %12:_(i32) = G_CONSTANT i32 1
+    %11:_(i32) = G_AND %3, %12
+    %10:_(f64) = G_SELECT %11(i32), %4, %5
+    $f10_d = COPY %10(f64)
     PseudoRET implicit $f10_d
 
 ...
 ---
-name:            fp_select_gpr_use_s32
+name:            fp_select_gpr_use_f32
 legalized:       true
 body:             |
   bb.0.entry:
     liveins: $x10, $f10_f, $f11_f
 
-    ; RV32I-LABEL: name: fp_select_gpr_use_s32
+    ; RV32I-LABEL: name: fp_select_gpr_use_f32
     ; RV32I: liveins: $x10, $f10_f, $f11_f
     ; RV32I-NEXT: {{  $}}
-    ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(s32) = COPY $x10
-    ; RV32I-NEXT: [[COPY1:%[0-9]+]]:fprb(s32) = COPY $f10_f
-    ; RV32I-NEXT: [[COPY2:%[0-9]+]]:fprb(s32) = COPY $f11_f
-    ; RV32I-NEXT: [[C:%[0-9]+]]:gprb(s32) = G_CONSTANT i32 1
-    ; RV32I-NEXT: [[AND:%[0-9]+]]:gprb(s32) = G_AND [[COPY]], [[C]]
-    ; RV32I-NEXT: [[SELECT:%[0-9]+]]:fprb(s32) = G_SELECT [[AND]](s32), [[COPY1]], [[COPY2]]
-    ; RV32I-NEXT: $x10 = COPY [[SELECT]](s32)
+    ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(i32) = COPY $x10
+    ; RV32I-NEXT: [[COPY1:%[0-9]+]]:fprb(f32) = COPY $f10_f
+    ; RV32I-NEXT: [[COPY2:%[0-9]+]]:fprb(f32) = COPY $f11_f
+    ; RV32I-NEXT: [[C:%[0-9]+]]:gprb(i32) = G_CONSTANT i32 1
+    ; RV32I-NEXT: [[AND:%[0-9]+]]:gprb(i32) = G_AND [[COPY]], [[C]]
+    ; RV32I-NEXT: [[SELECT:%[0-9]+]]:fprb(f32) = G_SELECT [[AND]](i32), [[COPY1]], [[COPY2]]
+    ; RV32I-NEXT: $x10 = COPY [[SELECT]](f32)
     ; RV32I-NEXT: PseudoRET implicit $x10
-    %3:_(s32) = COPY $x10
-    %4:_(s32) = COPY $f10_f
-    %5:_(s32) = COPY $f11_f
-    %12:_(s32) = G_CONSTANT i32 1
-    %11:_(s32) = G_AND %3, %12
-    %10:_(s32) = G_SELECT %11(s32), %4, %5
-    $x10 = COPY %10(s32)
+    %3:_(i32) = COPY $x10
+    %4:_(f32) = COPY $f10_f
+    %5:_(f32) = COPY $f11_f
+    %12:_(i32) = G_CONSTANT i32 1
+    %11:_(i32) = G_AND %3, %12
+    %10:_(f32) = G_SELECT %11(i32), %4, %5
+    $x10 = COPY %10(f32)
     PseudoRET implicit $x10
 
 ...
@@ -117,30 +117,30 @@ body:             |
 
 ...
 ---
-name:            fp_select_only_fpr_use_s32
+name:            fp_select_only_fpr_use_f32
 legalized:       true
 body:             |
   bb.0.entry:
     liveins: $x10, $x11, $x12
 
-    ; RV32I-LABEL: name: fp_select_only_fpr_use_s32
+    ; RV32I-LABEL: name: fp_select_only_fpr_use_f32
     ; RV32I: liveins: $x10, $x11, $x12
     ; RV32I-NEXT: {{  $}}
-    ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(s32) = COPY $x10
-    ; RV32I-NEXT: [[COPY1:%[0-9]+]]:gprb(s32) = COPY $x11
-    ; RV32I-NEXT: [[COPY2:%[0-9]+]]:gprb(s32) = COPY $x12
-    ; RV32I-NEXT: [[C:%[0-9]+]]:gprb(s32) = G_CONSTANT i32 1
-    ; RV32I-NEXT: [[AND:%[0-9]+]]:gprb(s32) = G_AND [[COPY]], [[C]]
-    ; RV32I-NEXT: [[SELECT:%[0-9]+]]:gprb(s32) = G_SELECT [[AND]](s32), [[COPY1]], [[COPY2]]
-    ; RV32I-NEXT: $f10_f = COPY [[SELECT]](s32)
+    ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(i32) = COPY $x10
+    ; RV32I-NEXT: [[COPY1:%[0-9]+]]:gprb(i32) = COPY $x11
+    ; RV32I-NEXT: [[COPY2:%[0-9]+]]:gprb(i32) = COPY $x12
+    ; RV32I-NEXT: [[C:%[0-9]+]]:gprb(i32) = G_CONSTANT i32 1
+    ; RV32I-NEXT: [[AND:%[0-9]+]]:gprb(i32) = G_AND [[COPY]], [[C]]
+    ; RV32I-NEXT: [[SELECT:%[0-9]+]]:gprb(i32) = G_SELECT [[AND]](i32), [[COPY1]], [[COPY2]]
+    ; RV32I-NEXT: $f10_f = COPY [[SELECT]](i32)
     ; RV32I-NEXT: PseudoRET implicit $f10_f
-    %3:_(s32) = COPY $x10
-    %4:_(s32) = COPY $x11
-    %5:_(s32) = COPY $x12
-    %12:_(s32) = G_CONSTANT i32 1
-    %11:_(s32) = G_AND %3, %12
-    %10:_(s32) = G_SELECT %11(s32), %4, %5
-    $f10_f = COPY %10(s32)
+    %3:_(i32) = COPY $x10
+    %4:_(i32) = COPY $x11
+    %5:_(i32) = COPY $x12
+    %12:_(i32) = G_CONSTANT i32 1
+    %11:_(i32) = G_AND %3, %12
+    %10:_(i32) = G_SELECT %11(i32), %4, %5
+    $f10_f = COPY %10(i32)
     PseudoRET implicit $f10_f
 
 ...

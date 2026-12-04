@@ -4,42 +4,42 @@
 # RUN:   -o - | FileCheck %s
 
 ---
-name:            sitofp_s16_s64
+name:            sitofp_f16_i64
 legalized:       true
 body:             |
   bb.0:
     liveins: $x10
 
-    ; CHECK-LABEL: name: sitofp_s16_s64
+    ; CHECK-LABEL: name: sitofp_f16_i64
     ; CHECK: liveins: $x10
     ; CHECK-NEXT: {{  $}}
-    ; CHECK-NEXT: [[COPY:%[0-9]+]]:gprb(s64) = COPY $x10
-    ; CHECK-NEXT: [[SITOFP:%[0-9]+]]:fprb(s16) = G_SITOFP [[COPY]](s64)
-    ; CHECK-NEXT: $f10_h = COPY [[SITOFP]](s16)
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:gprb(i64) = COPY $x10
+    ; CHECK-NEXT: [[SITOFP:%[0-9]+]]:fprb(f16) = G_SITOFP [[COPY]](i64)
+    ; CHECK-NEXT: $f10_h = COPY [[SITOFP]](f16)
     ; CHECK-NEXT: PseudoRET implicit $f10_h
-    %0:_(s64) = COPY $x10
-    %1:_(s16) = G_SITOFP %0(s64)
-    $f10_h = COPY %1(s16)
+    %0:_(i64) = COPY $x10
+    %1:_(f16) = G_SITOFP %0(i64)
+    $f10_h = COPY %1(f16)
     PseudoRET implicit $f10_h
 
 ...
 ---
-name:            uitofp_s16_s64
+name:            uitofp_f16_i64
 legalized:       true
 body:             |
   bb.0:
     liveins: $x10
 
-    ; CHECK-LABEL: name: uitofp_s16_s64
+    ; CHECK-LABEL: name: uitofp_f16_i64
     ; CHECK: liveins: $x10
     ; CHECK-NEXT: {{  $}}
-    ; CHECK-NEXT: [[COPY:%[0-9]+]]:gprb(s64) = COPY $x10
-    ; CHECK-NEXT: [[UITOFP:%[0-9]+]]:fprb(s16) = G_UITOFP [[COPY]](s64)
-    ; CHECK-NEXT: $f10_h = COPY [[UITOFP]](s16)
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:gprb(i64) = COPY $x10
+    ; CHECK-NEXT: [[UITOFP:%[0-9]+]]:fprb(f16) = G_UITOFP [[COPY]](i64)
+    ; CHECK-NEXT: $f10_h = COPY [[UITOFP]](f16)
     ; CHECK-NEXT: PseudoRET implicit $f10_h
-    %0:_(s64) = COPY $x10
-    %1:_(s16) = G_UITOFP %0(s64)
-    $f10_h = COPY %1(s16)
+    %0:_(i64) = COPY $x10
+    %1:_(f16) = G_UITOFP %0(i64)
+    $f10_h = COPY %1(f16)
     PseudoRET implicit $f10_h
 
 ...
