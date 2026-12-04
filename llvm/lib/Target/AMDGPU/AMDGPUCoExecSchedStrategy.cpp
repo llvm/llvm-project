@@ -1457,14 +1457,17 @@ bool AMDGPUCoExecSchedStrategy::tryDSReadRelease(SchedCandidate &TryCand,
   // Equal cost here: a WMMA beats a DS read; a held DS read loses and a
   // released DS read wins against any other candidate. Against an instruction
   // that is not a DS read, a read wins only if it was actually held, i.e. its
-  // release cycle is after its ready cycle; a read that was never held keeps
-  // its normal priority there.
+  // release cycle is after its ready cycle, and has no consumer in the region,
+  // e.g. a loop refill or a read only ordered before a fence; nothing else
+  // pulls such a read. A read with a consumer would pull the consumer ahead of
+  // other work as well and extend live ranges, which the hold is meant to
+  // avoid. Otherwise, the read keeps its normal priority there.
   const SUnit &TrySU = *TryCand.SU, &CandSU = *Cand.SU;
   if (tryGreater(DSBP.isWMMA(TrySU) && DSBP.isDSRead(CandSU),
                  DSBP.isWMMA(CandSU) && DSBP.isDSRead(TrySU), TryCand, Cand,
                  RegCritical))
     return true;
-  // -1: held, 1: released, 0: no release cycle or never held.
+  // -1: held, 1: released, 0: no release cycle, never held or has a consumer.
   bool BothReads = DSBP.isDSRead(TrySU) && DSBP.isDSRead(CandSU);
   auto GetUrgency = [&](const SUnit &SU) {
     std::optional<unsigned> Release = DSBP.getRelease(SU);
@@ -1472,7 +1475,9 @@ bool AMDGPUCoExecSchedStrategy::tryDSReadRelease(SchedCandidate &TryCand,
       return 0;
     if (Zone.getCurrCycle() < *Release)
       return -1;
-    return BothReads || *Release > SU.TopReadyCycle ? 1 : 0;
+    if (BothReads)
+      return 1;
+    return *Release > SU.TopReadyCycle && !DSBP.hasConsumer(SU) ? 1 : 0;
   };
   return tryGreater(GetUrgency(TrySU), GetUrgency(CandSU), TryCand, Cand,
                     RegCritical);

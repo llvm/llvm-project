@@ -68,6 +68,10 @@ public:
   /// \returns the release cycle of DS read \p SU at the current pick, if
   /// computed.
   std::optional<unsigned> getRelease(const SUnit &SU) const;
+  /// \returns true if DS read \p SU has a data consumer in the region.
+  bool hasConsumer(const SUnit &SU) const {
+    return isDSRead(SU) && Reads[Nodes[SU.NodeNum].Idx].HasConsumer;
+  }
 
 private:
   enum NodeFlag : uint8_t {

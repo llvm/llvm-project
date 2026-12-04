@@ -14,6 +14,8 @@
   define void @loop_refill() #0 { ret void }
   define void @loop_refill_late_consumer() #0 { ret void }
   define void @loop_refill_release_fence() #0 { ret void }
+  define void @released_read_consumer() #0 { ret void }
+  define void @released_read_no_consumer() #0 { ret void }
 
   attributes #0 = { "amdgpu-waves-per-eu"="1,1" }
 ...
@@ -562,4 +564,119 @@ body: |
 
   bb.2:
     S_ENDPGM 0, implicit %4, implicit %6
+...
+
+# Once released, a held read with a consumer in the region keeps its normal
+# priority against other work, so the independent VALU %10 issues first.
+# Winning that tie would pull the WMMA consumer ahead of other work as well and
+# extend live ranges. The VALU chain delays the WMMA, so the read is ready
+# before its release.
+
+---
+name: released_read_consumer
+tracksRegLiveness: true
+isSSA: false
+body: |
+  bb.0:
+    ; ON-LABEL: name: released_read_consumer
+    ; ON: [[DEF:%[0-9]+]]:vreg_256_align2 = IMPLICIT_DEF
+    ; ON-NEXT: [[DEF1:%[0-9]+]]:vgpr_32 = IMPLICIT_DEF
+    ; ON-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[DEF1]], [[DEF1]], 0, implicit $exec
+    ; ON-NEXT: [[DEF2:%[0-9]+]]:vreg_256_align2 = IMPLICIT_DEF
+    ; ON-NEXT: [[DEF3:%[0-9]+]]:vreg_256_align2 = IMPLICIT_DEF
+    ; ON-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[V_ADD_U32_e64_]], [[V_ADD_U32_e64_]], 0, implicit $exec
+    ; ON-NEXT: [[V_ADD_U32_e64_2:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[V_ADD_U32_e64_1]], [[V_ADD_U32_e64_1]], 0, implicit $exec
+    ; ON-NEXT: [[V_ADD_U32_e64_3:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[V_ADD_U32_e64_1]], [[DEF1]], 0, implicit $exec
+    ; ON-NEXT: [[DEF3:%[0-9]+]].sub0_sub1_sub2_sub3:vreg_256_align2 = DS_READ_B128_gfx9 [[V_ADD_U32_e64_]], 0, 0, implicit $exec :: (load (s128), addrspace 3)
+    ; ON-NEXT: [[V_ADD_U32_e64_4:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[V_ADD_U32_e64_2]], [[V_ADD_U32_e64_2]], 0, implicit $exec
+    ; ON-NEXT: [[V_ADD_U32_e64_5:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[V_ADD_U32_e64_4]], [[V_ADD_U32_e64_4]], 0, implicit $exec
+    ; ON-NEXT: [[DEF2:%[0-9]+]].sub0:vreg_256_align2 = V_ADD_U32_e64 [[V_ADD_U32_e64_5]], [[V_ADD_U32_e64_5]], 0, implicit $exec
+    ; ON-NEXT: early-clobber %9:vreg_256_align2 = V_WMMA_I32_16X16X64_IU8_w32_threeaddr 8, [[DEF2]], 8, [[DEF3]], [[DEF]], 0, 0, 0, 0, implicit $exec
+    ; ON-NEXT: S_ENDPGM 0, implicit %9, implicit [[V_ADD_U32_e64_3]]
+    ;
+    ; OFF-LABEL: name: released_read_consumer
+    ; OFF: [[DEF:%[0-9]+]]:vreg_256_align2 = IMPLICIT_DEF
+    ; OFF-NEXT: [[DEF1:%[0-9]+]]:vgpr_32 = IMPLICIT_DEF
+    ; OFF-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[DEF1]], [[DEF1]], 0, implicit $exec
+    ; OFF-NEXT: [[DEF2:%[0-9]+]]:vreg_256_align2 = IMPLICIT_DEF
+    ; OFF-NEXT: [[DEF3:%[0-9]+]]:vreg_256_align2 = IMPLICIT_DEF
+    ; OFF-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[V_ADD_U32_e64_]], [[V_ADD_U32_e64_]], 0, implicit $exec
+    ; OFF-NEXT: [[DEF3:%[0-9]+]].sub0_sub1_sub2_sub3:vreg_256_align2 = DS_READ_B128_gfx9 [[V_ADD_U32_e64_]], 0, 0, implicit $exec :: (load (s128), addrspace 3)
+    ; OFF-NEXT: [[V_ADD_U32_e64_2:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[V_ADD_U32_e64_1]], [[V_ADD_U32_e64_1]], 0, implicit $exec
+    ; OFF-NEXT: [[V_ADD_U32_e64_3:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[V_ADD_U32_e64_1]], [[DEF1]], 0, implicit $exec
+    ; OFF-NEXT: [[V_ADD_U32_e64_4:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[V_ADD_U32_e64_2]], [[V_ADD_U32_e64_2]], 0, implicit $exec
+    ; OFF-NEXT: [[V_ADD_U32_e64_5:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[V_ADD_U32_e64_4]], [[V_ADD_U32_e64_4]], 0, implicit $exec
+    ; OFF-NEXT: [[DEF2:%[0-9]+]].sub0:vreg_256_align2 = V_ADD_U32_e64 [[V_ADD_U32_e64_5]], [[V_ADD_U32_e64_5]], 0, implicit $exec
+    ; OFF-NEXT: early-clobber %9:vreg_256_align2 = V_WMMA_I32_16X16X64_IU8_w32_threeaddr 8, [[DEF2]], 8, [[DEF3]], [[DEF]], 0, 0, 0, 0, implicit $exec
+    ; OFF-NEXT: S_ENDPGM 0, implicit %9, implicit [[V_ADD_U32_e64_3]]
+    %0:vreg_256_align2 = IMPLICIT_DEF
+    %1:vgpr_32 = IMPLICIT_DEF
+    %2:vreg_256_align2 = IMPLICIT_DEF
+    %3:vreg_256_align2 = IMPLICIT_DEF
+    %4:vgpr_32 = V_ADD_U32_e64 %1, %1, 0, implicit $exec
+    %3.sub0_sub1_sub2_sub3:vreg_256_align2 = DS_READ_B128_gfx9 %4, 0, 0, implicit $exec :: (load (s128), addrspace 3)
+    %5:vgpr_32 = V_ADD_U32_e64 %4, %4, 0, implicit $exec
+    %6:vgpr_32 = V_ADD_U32_e64 %5, %5, 0, implicit $exec
+    %7:vgpr_32 = V_ADD_U32_e64 %6, %6, 0, implicit $exec
+    %8:vgpr_32 = V_ADD_U32_e64 %7, %7, 0, implicit $exec
+    %2.sub0:vreg_256_align2 = V_ADD_U32_e64 %8, %8, 0, implicit $exec
+    early-clobber %9:vreg_256_align2 = V_WMMA_I32_16X16X64_IU8_w32_threeaddr 8, %2, 8, %3, %0, 0, 0, 0, 0, implicit $exec
+    %10:vgpr_32 = V_ADD_U32_e64 %5, %1, 0, implicit $exec
+    S_ENDPGM 0, implicit %9, implicit %10
+...
+
+# The same read without a consumer in the region still wins the tie once
+# released and issues before %10: nothing else pulls it.
+
+---
+name: released_read_no_consumer
+tracksRegLiveness: true
+isSSA: false
+body: |
+  bb.0:
+    ; ON-LABEL: name: released_read_no_consumer
+    ; ON: [[DEF:%[0-9]+]]:vreg_256_align2 = IMPLICIT_DEF
+    ; ON-NEXT: [[DEF1:%[0-9]+]]:vgpr_32 = IMPLICIT_DEF
+    ; ON-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[DEF1]], [[DEF1]], 0, implicit $exec
+    ; ON-NEXT: [[DEF2:%[0-9]+]]:vreg_256_align2 = IMPLICIT_DEF
+    ; ON-NEXT: [[DEF3:%[0-9]+]]:vreg_256_align2 = IMPLICIT_DEF
+    ; ON-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[V_ADD_U32_e64_]], [[V_ADD_U32_e64_]], 0, implicit $exec
+    ; ON-NEXT: [[V_ADD_U32_e64_2:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[V_ADD_U32_e64_1]], [[V_ADD_U32_e64_1]], 0, implicit $exec
+    ; ON-NEXT: [[DEF3:%[0-9]+]].sub0_sub1_sub2_sub3:vreg_256_align2 = DS_READ_B128_gfx9 [[V_ADD_U32_e64_]], 0, 0, implicit $exec :: (load (s128), addrspace 3)
+    ; ON-NEXT: [[V_ADD_U32_e64_3:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[V_ADD_U32_e64_1]], [[DEF1]], 0, implicit $exec
+    ; ON-NEXT: [[V_ADD_U32_e64_4:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[V_ADD_U32_e64_2]], [[V_ADD_U32_e64_2]], 0, implicit $exec
+    ; ON-NEXT: [[V_ADD_U32_e64_5:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[V_ADD_U32_e64_4]], [[V_ADD_U32_e64_4]], 0, implicit $exec
+    ; ON-NEXT: [[DEF2:%[0-9]+]].sub0:vreg_256_align2 = V_ADD_U32_e64 [[V_ADD_U32_e64_5]], [[V_ADD_U32_e64_5]], 0, implicit $exec
+    ; ON-NEXT: early-clobber %9:vreg_256_align2 = V_WMMA_I32_16X16X64_IU8_w32_threeaddr 8, [[DEF2]], 8, [[DEF]], [[DEF]], 0, 0, 0, 0, implicit $exec
+    ; ON-NEXT: S_ENDPGM 0, implicit [[DEF3]], implicit %9, implicit [[V_ADD_U32_e64_3]]
+    ;
+    ; OFF-LABEL: name: released_read_no_consumer
+    ; OFF: [[DEF:%[0-9]+]]:vreg_256_align2 = IMPLICIT_DEF
+    ; OFF-NEXT: [[DEF1:%[0-9]+]]:vgpr_32 = IMPLICIT_DEF
+    ; OFF-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[DEF1]], [[DEF1]], 0, implicit $exec
+    ; OFF-NEXT: [[DEF2:%[0-9]+]]:vreg_256_align2 = IMPLICIT_DEF
+    ; OFF-NEXT: [[DEF3:%[0-9]+]]:vreg_256_align2 = IMPLICIT_DEF
+    ; OFF-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[V_ADD_U32_e64_]], [[V_ADD_U32_e64_]], 0, implicit $exec
+    ; OFF-NEXT: [[DEF3:%[0-9]+]].sub0_sub1_sub2_sub3:vreg_256_align2 = DS_READ_B128_gfx9 [[V_ADD_U32_e64_]], 0, 0, implicit $exec :: (load (s128), addrspace 3)
+    ; OFF-NEXT: [[V_ADD_U32_e64_2:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[V_ADD_U32_e64_1]], [[V_ADD_U32_e64_1]], 0, implicit $exec
+    ; OFF-NEXT: [[V_ADD_U32_e64_3:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[V_ADD_U32_e64_1]], [[DEF1]], 0, implicit $exec
+    ; OFF-NEXT: [[V_ADD_U32_e64_4:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[V_ADD_U32_e64_2]], [[V_ADD_U32_e64_2]], 0, implicit $exec
+    ; OFF-NEXT: [[V_ADD_U32_e64_5:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[V_ADD_U32_e64_4]], [[V_ADD_U32_e64_4]], 0, implicit $exec
+    ; OFF-NEXT: [[DEF2:%[0-9]+]].sub0:vreg_256_align2 = V_ADD_U32_e64 [[V_ADD_U32_e64_5]], [[V_ADD_U32_e64_5]], 0, implicit $exec
+    ; OFF-NEXT: early-clobber %9:vreg_256_align2 = V_WMMA_I32_16X16X64_IU8_w32_threeaddr 8, [[DEF2]], 8, [[DEF]], [[DEF]], 0, 0, 0, 0, implicit $exec
+    ; OFF-NEXT: S_ENDPGM 0, implicit [[DEF3]], implicit %9, implicit [[V_ADD_U32_e64_3]]
+    %0:vreg_256_align2 = IMPLICIT_DEF
+    %1:vgpr_32 = IMPLICIT_DEF
+    %2:vreg_256_align2 = IMPLICIT_DEF
+    %3:vreg_256_align2 = IMPLICIT_DEF
+    %4:vgpr_32 = V_ADD_U32_e64 %1, %1, 0, implicit $exec
+    %3.sub0_sub1_sub2_sub3:vreg_256_align2 = DS_READ_B128_gfx9 %4, 0, 0, implicit $exec :: (load (s128), addrspace 3)
+    %5:vgpr_32 = V_ADD_U32_e64 %4, %4, 0, implicit $exec
+    %6:vgpr_32 = V_ADD_U32_e64 %5, %5, 0, implicit $exec
+    %7:vgpr_32 = V_ADD_U32_e64 %6, %6, 0, implicit $exec
+    %8:vgpr_32 = V_ADD_U32_e64 %7, %7, 0, implicit $exec
+    %2.sub0:vreg_256_align2 = V_ADD_U32_e64 %8, %8, 0, implicit $exec
+    early-clobber %9:vreg_256_align2 = V_WMMA_I32_16X16X64_IU8_w32_threeaddr 8, %2, 8, %0, %0, 0, 0, 0, 0, implicit $exec
+    %10:vgpr_32 = V_ADD_U32_e64 %5, %1, 0, implicit $exec
+    S_ENDPGM 0, implicit %3, implicit %9, implicit %10
 ...
