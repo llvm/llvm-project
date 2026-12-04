@@ -5112,7 +5112,7 @@ cc_library(
     local_defines = select({
         ":libunwind_eh_frame_registration_enabled": ["HAVE_UNW_ADD_DYNAMIC_FDE=1"],
         "//conditions:default": [],
-    }),
+    }) + (["HEXAGON_TARGET_ENABLED"] if "Hexagon" in llvm_targets else []),
     deps = [
         ":BinaryFormat",
         ":CodeGen",
@@ -5129,7 +5129,7 @@ cc_library(
         ":Target",
         ":TargetParser",
         ":config",
-    ],
+    ]  + ([":HexagonUtilsAndDesc"] if "Hexagon" in llvm_targets else []),
 )
 
 cc_library(
