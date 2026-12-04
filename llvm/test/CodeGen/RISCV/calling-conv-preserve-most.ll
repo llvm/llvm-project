@@ -439,3 +439,49 @@ define void @preserve_mostcc4() nounwind {
   call void asm sideeffect "", "{x6},{x7},{x8},{x9},{x28}"(i32 %1, i32 %2, i32 %3, i32 %4, i32 %5)
   ret void
 }
+
+; The callee returns in X10, which a function returning void has to
+; preserve, so this is not a tail call.
+define preserve_mostcc void @preserve_mostcc5() nounwind {
+; RV32I-LABEL: preserve_mostcc5:
+; RV32I:       # %bb.0:
+; RV32I-NEXT:    tail preserve_mostcc_ret_i64_func
+;
+; RV64I-LABEL: preserve_mostcc5:
+; RV64I:       # %bb.0:
+; RV64I-NEXT:    tail preserve_mostcc_ret_i64_func
+;
+; RV32E-LABEL: preserve_mostcc5:
+; RV32E:       # %bb.0:
+; RV32E-NEXT:    tail preserve_mostcc_ret_i64_func
+;
+; RV64E-LABEL: preserve_mostcc5:
+; RV64E:       # %bb.0:
+; RV64E-NEXT:    tail preserve_mostcc_ret_i64_func
+  tail call preserve_mostcc i64 @preserve_mostcc_ret_i64_func()
+  ret void
+}
+
+; Tail calling a function with the same return type is fine.
+define preserve_mostcc i64 @preserve_mostcc6(i64 %x) nounwind {
+; RV32I-LABEL: preserve_mostcc6:
+; RV32I:       # %bb.0:
+; RV32I-NEXT:    tail preserve_mostcc_tail_call_callee
+;
+; RV64I-LABEL: preserve_mostcc6:
+; RV64I:       # %bb.0:
+; RV64I-NEXT:    tail preserve_mostcc_tail_call_callee
+;
+; RV32E-LABEL: preserve_mostcc6:
+; RV32E:       # %bb.0:
+; RV32E-NEXT:    tail preserve_mostcc_tail_call_callee
+;
+; RV64E-LABEL: preserve_mostcc6:
+; RV64E:       # %bb.0:
+; RV64E-NEXT:    tail preserve_mostcc_tail_call_callee
+  %r = tail call preserve_mostcc i64 @preserve_mostcc_tail_call_callee(i64 %x)
+  ret i64 %r
+}
+
+declare preserve_mostcc i64 @preserve_mostcc_ret_i64_func()
+declare preserve_mostcc i64 @preserve_mostcc_tail_call_callee(i64)
