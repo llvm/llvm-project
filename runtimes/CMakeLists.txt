@@ -405,6 +405,14 @@ foreach(entry ${runtimes})
   add_subdirectory(${entry} ${projName})
 endforeach()
 
+# Only test the support library if a runtime uses it and GTest is already built
+# for a runtime's unit tests.
+if(TARGET llvm-runtimes-support AND TARGET default_gtest AND
+   LLVM_INCLUDE_TESTS AND NOT CMAKE_CROSSCOMPILING AND
+   NOT LLVM_DEFAULT_TARGET_TRIPLE MATCHES "^amdgpu|^amdgcn|^nvptx|^spirv")
+  add_subdirectory(support/unittests)
+endif()
+
 # Define runtimes-test-depends so the parent build can use it unconditionally.
 add_custom_target(runtimes-test-depends)
 

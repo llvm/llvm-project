@@ -1,4 +1,4 @@
-//===- TestStringRef.cpp - Tests for kmp_str_ref class -------------------===//
+//===- StringRefTest.cpp - Tests for rts::StringRef ----------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -6,15 +6,20 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "kmp_adt.h"
-#include "kmp.h"
+#include "rts/StringRef.h"
+#include "TestUtils.h"
 #include "gtest/gtest.h"
+#include <cctype>
+#include <climits>
 #include <cstring>
+#include <string>
 
 namespace {
 
-// Helper to compare kmp_str_ref content with a C string
-static bool equals(const kmp_str_ref &s, const char *expected) {
+using StringRef = llvm_rts::StringRef<TestOps>;
+
+// Helper to compare StringRef content with a C string
+static bool equals(const StringRef &s, const char *expected) {
   size_t expected_len = strlen(expected);
   if (s.length() != expected_len)
     return false;
@@ -25,40 +30,40 @@ static bool equals(const kmp_str_ref &s, const char *expected) {
 // Construction and Basic Properties
 //===----------------------------------------------------------------------===//
 
-TEST(kmp_str_ref_test, ConstructFromCString) {
-  kmp_str_ref s("Hello");
+TEST(StringRefTest, ConstructFromCString) {
+  StringRef s("Hello");
   EXPECT_EQ(s.length(), 5u);
   EXPECT_TRUE(equals(s, "Hello"));
 }
 
-TEST(kmp_str_ref_test, ConstructFromCStringWithLength) {
-  kmp_str_ref s("Hello World", 5);
+TEST(StringRefTest, ConstructFromCStringWithLength) {
+  StringRef s("Hello World", 5);
   EXPECT_EQ(s.length(), 5u);
   EXPECT_TRUE(equals(s, "Hello"));
 }
 
-TEST(kmp_str_ref_test, ConstructEmpty) {
-  kmp_str_ref s("");
+TEST(StringRefTest, ConstructEmpty) {
+  StringRef s("");
   EXPECT_EQ(s.length(), 0u);
   EXPECT_TRUE(s.empty());
 }
 
-TEST(kmp_str_ref_test, ConstructFromNullptr) {
+TEST(StringRefTest, ConstructFromNullptr) {
   const char *null_str = nullptr;
-  kmp_str_ref s(null_str);
+  StringRef s(null_str);
   EXPECT_EQ(s.length(), 0u);
   EXPECT_TRUE(s.empty());
 }
 
-TEST(kmp_str_ref_test, ConstructFromNullptrWithLength) {
-  kmp_str_ref s(nullptr, 0);
+TEST(StringRefTest, ConstructFromNullptrWithLength) {
+  StringRef s(nullptr, 0);
   EXPECT_EQ(s.length(), 0u);
   EXPECT_TRUE(s.empty());
 }
 
-TEST(kmp_str_ref_test, NullptrOperations) {
+TEST(StringRefTest, NullptrOperations) {
   const char *null_str = nullptr;
-  kmp_str_ref s(null_str);
+  StringRef s(null_str);
 
   // Iterators on a null-backed string must be consistent and yield no
   // elements.
@@ -81,36 +86,36 @@ TEST(kmp_str_ref_test, NullptrOperations) {
   EXPECT_EQ(s.count_while([](char) { return true; }), 0u);
 }
 
-TEST(kmp_str_ref_test, Length) {
-  EXPECT_EQ(kmp_str_ref("").length(), 0u);
-  EXPECT_EQ(kmp_str_ref("a").length(), 1u);
-  EXPECT_EQ(kmp_str_ref("hello").length(), 5u);
-  EXPECT_EQ(kmp_str_ref("hello world").length(), 11u);
+TEST(StringRefTest, Length) {
+  EXPECT_EQ(StringRef("").length(), 0u);
+  EXPECT_EQ(StringRef("a").length(), 1u);
+  EXPECT_EQ(StringRef("hello").length(), 5u);
+  EXPECT_EQ(StringRef("hello world").length(), 11u);
 }
 
-TEST(kmp_str_ref_test, Size) {
-  EXPECT_EQ(kmp_str_ref("").size(), 0u);
-  EXPECT_EQ(kmp_str_ref("a").size(), 1u);
-  EXPECT_EQ(kmp_str_ref("hello").size(), 5u);
-  EXPECT_EQ(kmp_str_ref("hello world").size(), 11u);
+TEST(StringRefTest, Size) {
+  EXPECT_EQ(StringRef("").size(), 0u);
+  EXPECT_EQ(StringRef("a").size(), 1u);
+  EXPECT_EQ(StringRef("hello").size(), 5u);
+  EXPECT_EQ(StringRef("hello world").size(), 11u);
 }
 
 //===----------------------------------------------------------------------===//
 // empty
 //===----------------------------------------------------------------------===//
 
-TEST(kmp_str_ref_test, EmptyString) {
-  kmp_str_ref s("");
+TEST(StringRefTest, EmptyString) {
+  StringRef s("");
   EXPECT_TRUE(s.empty());
 }
 
-TEST(kmp_str_ref_test, NonEmptyString) {
-  kmp_str_ref s("hello");
+TEST(StringRefTest, NonEmptyString) {
+  StringRef s("hello");
   EXPECT_FALSE(s.empty());
 }
 
-TEST(kmp_str_ref_test, EmptyAfterConsumeFront) {
-  kmp_str_ref s("hello");
+TEST(StringRefTest, EmptyAfterConsumeFront) {
+  StringRef s("hello");
   EXPECT_FALSE(s.empty());
 
   s.consume_front("hello");
@@ -119,8 +124,8 @@ TEST(kmp_str_ref_test, EmptyAfterConsumeFront) {
   EXPECT_EQ(s.length(), 0u);
 }
 
-TEST(kmp_str_ref_test, EmptyAfterDropFront) {
-  kmp_str_ref s("abc");
+TEST(StringRefTest, EmptyAfterDropFront) {
+  StringRef s("abc");
   EXPECT_FALSE(s.empty());
 
   s.drop_front(3);
@@ -129,8 +134,8 @@ TEST(kmp_str_ref_test, EmptyAfterDropFront) {
   EXPECT_EQ(s.length(), 0u);
 }
 
-TEST(kmp_str_ref_test, EmptyAfterDropWhile) {
-  kmp_str_ref s("12345");
+TEST(StringRefTest, EmptyAfterDropWhile) {
+  StringRef s("12345");
   EXPECT_FALSE(s.empty());
 
   s.drop_while([](char c) {
@@ -141,8 +146,8 @@ TEST(kmp_str_ref_test, EmptyAfterDropWhile) {
   EXPECT_EQ(s.length(), 0u);
 }
 
-TEST(kmp_str_ref_test, EmptyAfterConsumeInteger) {
-  kmp_str_ref s("42");
+TEST(StringRefTest, EmptyAfterConsumeInteger) {
+  StringRef s("42");
   int value = 0;
   EXPECT_FALSE(s.empty());
 
@@ -153,8 +158,8 @@ TEST(kmp_str_ref_test, EmptyAfterConsumeInteger) {
   EXPECT_EQ(value, 42);
 }
 
-TEST(kmp_str_ref_test, NotEmptyAfterPartialConsume) {
-  kmp_str_ref s("123abc");
+TEST(StringRefTest, NotEmptyAfterPartialConsume) {
+  StringRef s("123abc");
   int value = 0;
 
   s.consume_integer(value);
@@ -168,14 +173,14 @@ TEST(kmp_str_ref_test, NotEmptyAfterPartialConsume) {
 // Iterators
 //===----------------------------------------------------------------------===//
 
-TEST(kmp_str_ref_test, BeginEnd) {
-  kmp_str_ref s("Hello");
+TEST(StringRefTest, BeginEnd) {
+  StringRef s("Hello");
   EXPECT_EQ(s.end() - s.begin(), 5);
   EXPECT_EQ(*s.begin(), 'H');
 }
 
-TEST(kmp_str_ref_test, RangeBasedFor) {
-  kmp_str_ref s("abc");
+TEST(StringRefTest, RangeBasedFor) {
+  StringRef s("abc");
   std::string result;
   for (char c : s) {
     result += c;
@@ -187,9 +192,9 @@ TEST(kmp_str_ref_test, RangeBasedFor) {
 // Assignment
 //===----------------------------------------------------------------------===//
 
-TEST(kmp_str_ref_test, Assignment) {
-  kmp_str_ref s1("First");
-  kmp_str_ref s2("Second");
+TEST(StringRefTest, Assignment) {
+  StringRef s1("First");
+  StringRef s2("Second");
 
   s1 = s2;
 
@@ -197,9 +202,9 @@ TEST(kmp_str_ref_test, Assignment) {
   EXPECT_EQ(s1.length(), 6u);
 }
 
-TEST(kmp_str_ref_test, SelfAssignment) {
-  kmp_str_ref s("Test");
-  kmp_str_ref &s_ref = s;
+TEST(StringRefTest, SelfAssignment) {
+  StringRef s("Test");
+  StringRef &s_ref = s;
   s = s_ref; // Avoid self-assignment warning
   EXPECT_TRUE(equals(s, "Test"));
   EXPECT_EQ(s.length(), 4u);
@@ -209,45 +214,45 @@ TEST(kmp_str_ref_test, SelfAssignment) {
 // consume_front
 //===----------------------------------------------------------------------===//
 
-TEST(kmp_str_ref_test, ConsumeFrontSuccess) {
-  kmp_str_ref s("Hello World");
+TEST(StringRefTest, ConsumeFrontSuccess) {
+  StringRef s("Hello World");
 
   EXPECT_TRUE(s.consume_front("Hello"));
   EXPECT_EQ(s.length(), 6u);
   EXPECT_TRUE(equals(s, " World"));
 }
 
-TEST(kmp_str_ref_test, ConsumeFrontFailure) {
-  kmp_str_ref s("Hello World");
+TEST(StringRefTest, ConsumeFrontFailure) {
+  StringRef s("Hello World");
 
   EXPECT_FALSE(s.consume_front("World"));
   EXPECT_EQ(s.length(), 11u);
   EXPECT_TRUE(equals(s, "Hello World"));
 }
 
-TEST(kmp_str_ref_test, ConsumeFrontEmpty) {
-  kmp_str_ref s("Hello");
+TEST(StringRefTest, ConsumeFrontEmpty) {
+  StringRef s("Hello");
 
   EXPECT_TRUE(s.consume_front(""));
   EXPECT_EQ(s.length(), 5u);
 }
 
-TEST(kmp_str_ref_test, ConsumeFrontTooLong) {
-  kmp_str_ref s("Hi");
+TEST(StringRefTest, ConsumeFrontTooLong) {
+  StringRef s("Hi");
 
   EXPECT_FALSE(s.consume_front("Hello"));
   EXPECT_EQ(s.length(), 2u);
 }
 
-TEST(kmp_str_ref_test, ConsumeFrontExact) {
-  kmp_str_ref s("Hello");
+TEST(StringRefTest, ConsumeFrontExact) {
+  StringRef s("Hello");
 
   EXPECT_TRUE(s.consume_front("Hello"));
   EXPECT_EQ(s.length(), 0u);
 }
 
-TEST(kmp_str_ref_test, ConsumeFrontMultiple) {
-  kmp_str_ref s("prefix:middle:suffix");
+TEST(StringRefTest, ConsumeFrontMultiple) {
+  StringRef s("prefix:middle:suffix");
 
   EXPECT_TRUE(s.consume_front("prefix"));
   EXPECT_TRUE(s.consume_front(":"));
@@ -260,8 +265,8 @@ TEST(kmp_str_ref_test, ConsumeFrontMultiple) {
 // consume_integer
 //===----------------------------------------------------------------------===//
 
-TEST(kmp_str_ref_test, ConsumeIntegerSimple) {
-  kmp_str_ref s("42");
+TEST(StringRefTest, ConsumeIntegerSimple) {
+  StringRef s("42");
   int value = 0;
 
   EXPECT_TRUE(s.consume_integer(value));
@@ -269,8 +274,8 @@ TEST(kmp_str_ref_test, ConsumeIntegerSimple) {
   EXPECT_EQ(s.length(), 0u);
 }
 
-TEST(kmp_str_ref_test, ConsumeIntegerWithTrailing) {
-  kmp_str_ref s("123abc");
+TEST(StringRefTest, ConsumeIntegerWithTrailing) {
+  StringRef s("123abc");
   int value = 0;
 
   EXPECT_TRUE(s.consume_integer(value));
@@ -278,8 +283,8 @@ TEST(kmp_str_ref_test, ConsumeIntegerWithTrailing) {
   EXPECT_TRUE(equals(s, "abc"));
 }
 
-TEST(kmp_str_ref_test, ConsumeIntegerZero) {
-  kmp_str_ref s("0");
+TEST(StringRefTest, ConsumeIntegerZero) {
+  StringRef s("0");
   int value = -1;
 
   // allow_zero = true by default
@@ -288,8 +293,8 @@ TEST(kmp_str_ref_test, ConsumeIntegerZero) {
   EXPECT_EQ(s.length(), 0u);
 }
 
-TEST(kmp_str_ref_test, ConsumeIntegerZeroNotAllowed) {
-  kmp_str_ref s("0rest");
+TEST(StringRefTest, ConsumeIntegerZeroNotAllowed) {
+  StringRef s("0rest");
   int value = -1;
 
   EXPECT_FALSE(s.consume_integer(value, /*allow_zero=*/false));
@@ -297,8 +302,8 @@ TEST(kmp_str_ref_test, ConsumeIntegerZeroNotAllowed) {
   EXPECT_TRUE(equals(s, "0rest"));
 }
 
-TEST(kmp_str_ref_test, ConsumeIntegerNoDigits) {
-  kmp_str_ref s("abc");
+TEST(StringRefTest, ConsumeIntegerNoDigits) {
+  StringRef s("abc");
   int value = -1;
 
   // No digits to consume, should fail
@@ -307,16 +312,16 @@ TEST(kmp_str_ref_test, ConsumeIntegerNoDigits) {
   EXPECT_TRUE(equals(s, "abc"));
 }
 
-TEST(kmp_str_ref_test, ConsumeIntegerEmpty) {
-  kmp_str_ref s("");
+TEST(StringRefTest, ConsumeIntegerEmpty) {
+  StringRef s("");
   int value = -1;
 
   // Empty string has no digits, should fail
   EXPECT_FALSE(s.consume_integer(value));
 }
 
-TEST(kmp_str_ref_test, ConsumeIntegerLeadingZero) {
-  kmp_str_ref s("007");
+TEST(StringRefTest, ConsumeIntegerLeadingZero) {
+  StringRef s("007");
   int value = -1;
 
   EXPECT_TRUE(s.consume_integer(value));
@@ -324,8 +329,8 @@ TEST(kmp_str_ref_test, ConsumeIntegerLeadingZero) {
   EXPECT_EQ(s.length(), 0u);
 }
 
-TEST(kmp_str_ref_test, ConsumeIntegerNegativeAllowed) {
-  kmp_str_ref s("-42rest");
+TEST(StringRefTest, ConsumeIntegerNegativeAllowed) {
+  StringRef s("-42rest");
   int value = 0;
 
   EXPECT_TRUE(s.consume_integer(value, true, true));
@@ -333,8 +338,8 @@ TEST(kmp_str_ref_test, ConsumeIntegerNegativeAllowed) {
   EXPECT_TRUE(equals(s, "rest"));
 }
 
-TEST(kmp_str_ref_test, ConsumeIntegerNegativeNotAllowed) {
-  kmp_str_ref s("-42");
+TEST(StringRefTest, ConsumeIntegerNegativeNotAllowed) {
+  StringRef s("-42");
   int value = 0;
 
   EXPECT_FALSE(s.consume_integer(value, true, false));
@@ -342,61 +347,88 @@ TEST(kmp_str_ref_test, ConsumeIntegerNegativeNotAllowed) {
   EXPECT_TRUE(equals(s, "-42"));
 }
 
-TEST(kmp_str_ref_test, ConsumeIntegerMultipleDigits) {
-  kmp_str_ref s("1234567890");
+TEST(StringRefTest, ConsumeIntegerMultipleDigits) {
+  StringRef s("1234567890");
   int value = 0;
 
   EXPECT_TRUE(s.consume_integer(value));
   EXPECT_EQ(value, 1234567890);
 }
 
-//===----------------------------------------------------------------------===//
-// copy
-//===----------------------------------------------------------------------===//
+TEST(StringRefTest, ConsumeIntegerMax) {
+  std::string str = std::to_string(INT_MAX) + "rest";
+  StringRef s(str.c_str());
+  int value = 0;
 
-TEST(kmp_str_ref_test, Copy) {
-  kmp_str_ref s("Hello");
-  char *copied = s.copy();
-
-  EXPECT_NE(copied, nullptr);
-  EXPECT_STREQ(copied, "Hello");
-  EXPECT_NE(copied, s.begin()); // Different pointer
-
-  KMP_INTERNAL_FREE(copied);
+  EXPECT_TRUE(s.consume_integer(value));
+  EXPECT_EQ(value, INT_MAX);
+  EXPECT_TRUE(equals(s, "rest"));
 }
 
-TEST(kmp_str_ref_test, CopyEmpty) {
-  kmp_str_ref s("");
-  char *copied = s.copy();
+TEST(StringRefTest, ConsumeIntegerNegativeMax) {
+  std::string str = std::to_string(-INT_MAX) + "rest";
+  StringRef s(str.c_str());
+  int value = 0;
 
-  EXPECT_NE(copied, nullptr);
-  EXPECT_STREQ(copied, "");
-
-  KMP_INTERNAL_FREE(copied);
+  EXPECT_TRUE(s.consume_integer(value, true, true));
+  EXPECT_EQ(value, -INT_MAX);
+  EXPECT_TRUE(equals(s, "rest"));
 }
 
-TEST(kmp_str_ref_test, CopySubstring) {
-  // Test copying a substring that doesn't have a null terminator at len
-  kmp_str_ref full("device-0)rest");
-  kmp_str_ref sub = full.take_while([](char c) { return c != ')'; });
+TEST(StringRefTest, ConsumeIntegerMin) {
+  std::string str = std::to_string(INT_MIN) + "rest";
+  StringRef s(str.c_str());
+  int value = 0;
 
-  EXPECT_EQ(sub.length(), 8u); // "device-0"
+  EXPECT_TRUE(s.consume_integer(value, true, true));
+  EXPECT_EQ(value, INT_MIN);
+  EXPECT_TRUE(equals(s, "rest"));
+}
 
-  char *copied = sub.copy();
+TEST(StringRefTest, ConsumeIntegerUnderflowByOne) {
+  std::string str = std::to_string(static_cast<long long>(INT_MIN) - 1);
+  StringRef s(str.c_str());
+  int value = 0;
 
-  EXPECT_NE(copied, nullptr);
-  EXPECT_STREQ(copied, "device-0"); // Should NOT include ")"
-  EXPECT_EQ(strlen(copied), 8u);
+  EXPECT_FALSE(s.consume_integer(value, true, true));
+  // State should be restored on failure
+  EXPECT_TRUE(equals(s, str.c_str()));
+}
 
-  KMP_INTERNAL_FREE(copied);
+TEST(StringRefTest, ConsumeIntegerOverflowByOne) {
+  std::string str = std::to_string(static_cast<long long>(INT_MAX) + 1);
+  StringRef s(str.c_str());
+  int value = 0;
+
+  EXPECT_FALSE(s.consume_integer(value));
+  // State should be restored on failure
+  EXPECT_TRUE(equals(s, str.c_str()));
+}
+
+TEST(StringRefTest, ConsumeIntegerOverflowManyDigits) {
+  StringRef s("99999999999999999999999999999999rest");
+  int value = 0;
+
+  EXPECT_FALSE(s.consume_integer(value));
+  // State should be restored on failure
+  EXPECT_TRUE(equals(s, "99999999999999999999999999999999rest"));
+}
+
+TEST(StringRefTest, ConsumeIntegerNegativeOverflow) {
+  StringRef s("-99999999999999999999999999999999rest");
+  int value = 0;
+
+  EXPECT_FALSE(s.consume_integer(value, true, true));
+  // State should be restored on failure, including the sign
+  EXPECT_TRUE(equals(s, "-99999999999999999999999999999999rest"));
 }
 
 //===----------------------------------------------------------------------===//
 // drop_front
 //===----------------------------------------------------------------------===//
 
-TEST(kmp_str_ref_test, DropFront) {
-  kmp_str_ref s("Hello World");
+TEST(StringRefTest, DropFront) {
+  StringRef s("Hello World");
 
   s.drop_front(6);
 
@@ -404,8 +436,8 @@ TEST(kmp_str_ref_test, DropFront) {
   EXPECT_TRUE(equals(s, "World"));
 }
 
-TEST(kmp_str_ref_test, DropFrontZero) {
-  kmp_str_ref s("Hello");
+TEST(StringRefTest, DropFrontZero) {
+  StringRef s("Hello");
 
   s.drop_front(0);
 
@@ -413,16 +445,16 @@ TEST(kmp_str_ref_test, DropFrontZero) {
   EXPECT_TRUE(equals(s, "Hello"));
 }
 
-TEST(kmp_str_ref_test, DropFrontAll) {
-  kmp_str_ref s("Hello");
+TEST(StringRefTest, DropFrontAll) {
+  StringRef s("Hello");
 
   s.drop_front(5);
 
   EXPECT_EQ(s.length(), 0u);
 }
 
-TEST(kmp_str_ref_test, DropFrontMoreThanLength) {
-  kmp_str_ref s("Hi");
+TEST(StringRefTest, DropFrontMoreThanLength) {
+  StringRef s("Hi");
 
   s.drop_front(100);
 
@@ -433,8 +465,8 @@ TEST(kmp_str_ref_test, DropFrontMoreThanLength) {
 // drop_while
 //===----------------------------------------------------------------------===//
 
-TEST(kmp_str_ref_test, DropWhileDigits) {
-  kmp_str_ref s("123abc");
+TEST(StringRefTest, DropWhileDigits) {
+  StringRef s("123abc");
 
   s.drop_while([](char c) {
     return static_cast<bool>(isdigit(static_cast<unsigned char>(c)));
@@ -443,24 +475,24 @@ TEST(kmp_str_ref_test, DropWhileDigits) {
   EXPECT_TRUE(equals(s, "abc"));
 }
 
-TEST(kmp_str_ref_test, DropWhileSpaces) {
-  kmp_str_ref s("   hello");
+TEST(StringRefTest, DropWhileSpaces) {
+  StringRef s("   hello");
 
   s.drop_while([](char c) { return c == ' '; });
 
   EXPECT_TRUE(equals(s, "hello"));
 }
 
-TEST(kmp_str_ref_test, DropWhileNone) {
-  kmp_str_ref s("hello");
+TEST(StringRefTest, DropWhileNone) {
+  StringRef s("hello");
 
   s.drop_while([](char c) { return c == ' '; });
 
   EXPECT_TRUE(equals(s, "hello"));
 }
 
-TEST(kmp_str_ref_test, DropWhileAll) {
-  kmp_str_ref s("12345");
+TEST(StringRefTest, DropWhileAll) {
+  StringRef s("12345");
 
   s.drop_while([](char c) {
     return static_cast<bool>(isdigit(static_cast<unsigned char>(c)));
@@ -473,8 +505,8 @@ TEST(kmp_str_ref_test, DropWhileAll) {
 // count_while
 //===----------------------------------------------------------------------===//
 
-TEST(kmp_str_ref_test, CountWhileDigits) {
-  kmp_str_ref s("123abc");
+TEST(StringRefTest, CountWhileDigits) {
+  StringRef s("123abc");
 
   size_t n = s.count_while(
       [](char c) { return isdigit(static_cast<unsigned char>(c)) != 0; });
@@ -482,8 +514,8 @@ TEST(kmp_str_ref_test, CountWhileDigits) {
   EXPECT_EQ(n, 3u);
 }
 
-TEST(kmp_str_ref_test, CountWhileAll) {
-  kmp_str_ref s("12345");
+TEST(StringRefTest, CountWhileAll) {
+  StringRef s("12345");
 
   size_t n = s.count_while(
       [](char c) { return isdigit(static_cast<unsigned char>(c)) != 0; });
@@ -491,8 +523,8 @@ TEST(kmp_str_ref_test, CountWhileAll) {
   EXPECT_EQ(n, s.length());
 }
 
-TEST(kmp_str_ref_test, CountWhileNone) {
-  kmp_str_ref s("abc");
+TEST(StringRefTest, CountWhileNone) {
+  StringRef s("abc");
 
   size_t n = s.count_while(
       [](char c) { return isdigit(static_cast<unsigned char>(c)) != 0; });
@@ -500,8 +532,8 @@ TEST(kmp_str_ref_test, CountWhileNone) {
   EXPECT_EQ(n, 0u);
 }
 
-TEST(kmp_str_ref_test, CountWhileEmpty) {
-  kmp_str_ref s("");
+TEST(StringRefTest, CountWhileEmpty) {
+  StringRef s("");
 
   size_t n = s.count_while([](char c) { return c == 'a'; });
 
@@ -512,8 +544,8 @@ TEST(kmp_str_ref_test, CountWhileEmpty) {
 // find_if
 //===----------------------------------------------------------------------===//
 
-TEST(kmp_str_ref_test, FindIfDigit) {
-  kmp_str_ref s("abc123");
+TEST(StringRefTest, FindIfDigit) {
+  StringRef s("abc123");
 
   size_t i = s.find_if(
       [](char c) { return isdigit(static_cast<unsigned char>(c)) != 0; });
@@ -521,45 +553,45 @@ TEST(kmp_str_ref_test, FindIfDigit) {
   EXPECT_EQ(i, 3u);
 }
 
-TEST(kmp_str_ref_test, FindIfFirstChar) {
-  kmp_str_ref s("hello");
+TEST(StringRefTest, FindIfFirstChar) {
+  StringRef s("hello");
 
   size_t i = s.find_if([](char c) { return c == 'h'; });
 
   EXPECT_EQ(i, 0u);
 }
 
-TEST(kmp_str_ref_test, FindIfLastChar) {
-  kmp_str_ref s("hello");
+TEST(StringRefTest, FindIfLastChar) {
+  StringRef s("hello");
 
   size_t i = s.find_if([](char c) { return c == 'o'; });
 
   EXPECT_EQ(i, 4u);
 }
 
-TEST(kmp_str_ref_test, FindIfNoMatch) {
-  kmp_str_ref s("hello");
+TEST(StringRefTest, FindIfNoMatch) {
+  StringRef s("hello");
 
   size_t i = s.find_if(
       [](char c) { return isdigit(static_cast<unsigned char>(c)) != 0; });
 
-  EXPECT_EQ(i, kmp_str_ref::npos);
+  EXPECT_EQ(i, StringRef::npos);
 }
 
-TEST(kmp_str_ref_test, FindIfEmpty) {
-  kmp_str_ref s("");
+TEST(StringRefTest, FindIfEmpty) {
+  StringRef s("");
 
   size_t i = s.find_if([](char c) { return c == 'a'; });
 
-  EXPECT_EQ(i, kmp_str_ref::npos);
+  EXPECT_EQ(i, StringRef::npos);
 }
 
 //===----------------------------------------------------------------------===//
 // find_if_not
 //===----------------------------------------------------------------------===//
 
-TEST(kmp_str_ref_test, FindIfNotDigit) {
-  kmp_str_ref s("123abc");
+TEST(StringRefTest, FindIfNotDigit) {
+  StringRef s("123abc");
 
   size_t i = s.find_if_not(
       [](char c) { return isdigit(static_cast<unsigned char>(c)) != 0; });
@@ -567,17 +599,17 @@ TEST(kmp_str_ref_test, FindIfNotDigit) {
   EXPECT_EQ(i, 3u);
 }
 
-TEST(kmp_str_ref_test, FindIfNotAllMatch) {
-  kmp_str_ref s("12345");
+TEST(StringRefTest, FindIfNotAllMatch) {
+  StringRef s("12345");
 
   size_t i = s.find_if_not(
       [](char c) { return isdigit(static_cast<unsigned char>(c)) != 0; });
 
-  EXPECT_EQ(i, kmp_str_ref::npos);
+  EXPECT_EQ(i, StringRef::npos);
 }
 
-TEST(kmp_str_ref_test, FindIfNotNoneMatch) {
-  kmp_str_ref s("abc");
+TEST(StringRefTest, FindIfNotNoneMatch) {
+  StringRef s("abc");
 
   size_t i = s.find_if_not(
       [](char c) { return isdigit(static_cast<unsigned char>(c)) != 0; });
@@ -585,52 +617,52 @@ TEST(kmp_str_ref_test, FindIfNotNoneMatch) {
   EXPECT_EQ(i, 0u);
 }
 
-TEST(kmp_str_ref_test, FindIfNotEmpty) {
-  kmp_str_ref s("");
+TEST(StringRefTest, FindIfNotEmpty) {
+  StringRef s("");
 
   size_t i = s.find_if_not([](char c) { return c == 'a'; });
 
-  EXPECT_EQ(i, kmp_str_ref::npos);
+  EXPECT_EQ(i, StringRef::npos);
 }
 
 //===----------------------------------------------------------------------===//
 // skip_space
 //===----------------------------------------------------------------------===//
 
-TEST(kmp_str_ref_test, SkipSpace) {
-  kmp_str_ref s("   hello");
+TEST(StringRefTest, SkipSpace) {
+  StringRef s("   hello");
 
   s.skip_space();
 
   EXPECT_TRUE(equals(s, "hello"));
 }
 
-TEST(kmp_str_ref_test, SkipSpaceNoSpaces) {
-  kmp_str_ref s("hello");
+TEST(StringRefTest, SkipSpaceNoSpaces) {
+  StringRef s("hello");
 
   s.skip_space();
 
   EXPECT_TRUE(equals(s, "hello"));
 }
 
-TEST(kmp_str_ref_test, SkipSpaceAllSpaces) {
-  kmp_str_ref s("     ");
+TEST(StringRefTest, SkipSpaceAllSpaces) {
+  StringRef s("     ");
 
   s.skip_space();
 
   EXPECT_EQ(s.length(), 0u);
 }
 
-TEST(kmp_str_ref_test, SkipSpaceOnlyLeading) {
-  kmp_str_ref s("  hello world  ");
+TEST(StringRefTest, SkipSpaceOnlyLeading) {
+  StringRef s("  hello world  ");
 
   s.skip_space();
 
   EXPECT_TRUE(equals(s, "hello world  "));
 }
 
-TEST(kmp_str_ref_test, SkipSpaceWithTabs) {
-  kmp_str_ref s("\t\n  hello");
+TEST(StringRefTest, SkipSpaceWithTabs) {
+  StringRef s("\t\n  hello");
 
   s.skip_space();
 
@@ -641,10 +673,10 @@ TEST(kmp_str_ref_test, SkipSpaceWithTabs) {
 // take_while
 //===----------------------------------------------------------------------===//
 
-TEST(kmp_str_ref_test, TakeWhileDigits) {
-  kmp_str_ref s("123abc");
+TEST(StringRefTest, TakeWhileDigits) {
+  StringRef s("123abc");
 
-  kmp_str_ref digits = s.take_while([](char c) {
+  StringRef digits = s.take_while([](char c) {
     return static_cast<bool>(isdigit(static_cast<unsigned char>(c)));
   });
 
@@ -654,10 +686,10 @@ TEST(kmp_str_ref_test, TakeWhileDigits) {
   EXPECT_EQ(s.length(), 6u);
 }
 
-TEST(kmp_str_ref_test, TakeWhileAlpha) {
-  kmp_str_ref s("hello123");
+TEST(StringRefTest, TakeWhileAlpha) {
+  StringRef s("hello123");
 
-  kmp_str_ref alpha = s.take_while([](char c) {
+  StringRef alpha = s.take_while([](char c) {
     return static_cast<bool>(isalpha(static_cast<unsigned char>(c)));
   });
 
@@ -665,20 +697,20 @@ TEST(kmp_str_ref_test, TakeWhileAlpha) {
   EXPECT_TRUE(equals(alpha, "hello"));
 }
 
-TEST(kmp_str_ref_test, TakeWhileNone) {
-  kmp_str_ref s("123abc");
+TEST(StringRefTest, TakeWhileNone) {
+  StringRef s("123abc");
 
-  kmp_str_ref result = s.take_while([](char c) {
+  StringRef result = s.take_while([](char c) {
     return static_cast<bool>(isalpha(static_cast<unsigned char>(c)));
   });
 
   EXPECT_EQ(result.length(), 0u);
 }
 
-TEST(kmp_str_ref_test, TakeWhileAll) {
-  kmp_str_ref s("hello");
+TEST(StringRefTest, TakeWhileAll) {
+  StringRef s("hello");
 
-  kmp_str_ref result = s.take_while([](char c) {
+  StringRef result = s.take_while([](char c) {
     return static_cast<bool>(isalpha(static_cast<unsigned char>(c)));
   });
 
@@ -690,10 +722,10 @@ TEST(kmp_str_ref_test, TakeWhileAll) {
 // Integration / Complex Scenarios
 //===----------------------------------------------------------------------===//
 
-TEST(kmp_str_ref_test, ParseKeyValuePair) {
-  kmp_str_ref s("key=value");
+TEST(StringRefTest, ParseKeyValuePair) {
+  StringRef s("key=value");
 
-  kmp_str_ref key = s.take_while([](char c) { return c != '='; });
+  StringRef key = s.take_while([](char c) { return c != '='; });
   s.drop_front(key.length());
   s.consume_front("=");
 
@@ -702,8 +734,8 @@ TEST(kmp_str_ref_test, ParseKeyValuePair) {
   EXPECT_TRUE(equals(s, "value"));
 }
 
-TEST(kmp_str_ref_test, ParseCommaSeparated) {
-  kmp_str_ref s("1,2,3");
+TEST(StringRefTest, ParseCommaSeparated) {
+  StringRef s("1,2,3");
   int values[3] = {0, 0, 0};
   int count = 0;
 
@@ -718,14 +750,14 @@ TEST(kmp_str_ref_test, ParseCommaSeparated) {
   EXPECT_EQ(values[2], 3);
 }
 
-TEST(kmp_str_ref_test, ParseWithWhitespace) {
-  kmp_str_ref s("  hello  world  ");
+TEST(StringRefTest, ParseWithWhitespace) {
+  StringRef s("  hello  world  ");
 
   s.skip_space();
-  kmp_str_ref word1 = s.take_while([](char c) { return c != ' '; });
+  StringRef word1 = s.take_while([](char c) { return c != ' '; });
   s.drop_front(word1.length());
   s.skip_space();
-  kmp_str_ref word2 = s.take_while([](char c) { return c != ' '; });
+  StringRef word2 = s.take_while([](char c) { return c != ' '; });
 
   EXPECT_EQ(word1.length(), 5u);
   EXPECT_TRUE(equals(word1, "hello"));

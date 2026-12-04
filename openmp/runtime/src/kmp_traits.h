@@ -14,7 +14,37 @@
 #define OPENMP_TRAITS_H
 
 #include "kmp.h"
-#include "kmp_adt.h"
+#include "kmp_str.h"
+
+#include "rts/Ops.h"
+#include "rts/SmallVector.h"
+#include "rts/StringRef.h"
+
+#include <cassert>
+
+/// Checks, memory operations and heap memory for rts classes.
+struct kmp_rts_ops : llvm_rts::DefaultMemoryOps {
+#ifdef NDEBUG
+  static constexpr bool checksEnabled = false;
+#else
+  static constexpr bool checksEnabled = true;
+  static void check(bool cond, const char *msg) { assert(cond && msg); }
+#endif
+  static void *reallocate(void *ptr, size_t num, size_t size) {
+    void *res = nullptr;
+    if (!size || num <= SIZE_MAX / size)
+      res = KMP_INTERNAL_REALLOC(ptr, num * size);
+    if (!res)
+      KMP_FATAL(MemoryAllocFailed);
+    return res;
+  }
+  static void deallocate(void *ptr) { KMP_INTERNAL_FREE(ptr); }
+};
+
+using kmp_str_ref = llvm_rts::StringRef<kmp_rts_ops>;
+
+template <typename T, size_t N = 8>
+using kmp_vector = llvm_rts::SmallVector<T, N, kmp_rts_ops>;
 
 // Lexer for the OpenMP trait grammar (the grammar is documented in
 // kmp_traits.cpp).
@@ -161,7 +191,8 @@ class kmp_uid_trait final : public kmp_trait {
   const char *(*get_uid_from_device)(int device) = omp_get_uid_from_device;
 
 public:
-  kmp_uid_trait(kmp_str_ref uid) : kmp_trait(UID_T), uid(uid.copy()) {}
+  kmp_uid_trait(kmp_str_ref uid)
+      : kmp_trait(UID_T), uid(__kmp_str_ndup(uid.data(), uid.size())) {}
 
   ~kmp_uid_trait() override {
     if (uid)

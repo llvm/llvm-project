@@ -106,6 +106,9 @@ void __kmp_str_loc_free(kmp_str_loc_t *loc);
 int __kmp_str_eqf(char const *lhs, char const *rhs);
 char *__kmp_str_format(char const *format, ...);
 void __kmp_str_free(char **str);
+/// Return a nul-terminated copy of the first len characters of str. Must be
+/// freed with KMP_INTERNAL_FREE().
+char *__kmp_str_ndup(char const *str, size_t len);
 int __kmp_str_match(char const *target, int len, char const *data);
 bool __kmp_str_contains(char const *target, int len, char const *data);
 int __kmp_str_match_false(char const *data);
