@@ -31,10 +31,11 @@ class RISCVTargetMachine : public CodeGenTargetMachineImpl {
   /// The attributes that select a subtarget.
   struct SubtargetAttrs {
     Attribute CPU, TuneCPU, FS, VScaleRange;
+    StringRef ABIName;
 
     bool operator==(const SubtargetAttrs &RHS) const {
       return CPU == RHS.CPU && TuneCPU == RHS.TuneCPU && FS == RHS.FS &&
-             VScaleRange == RHS.VScaleRange;
+             VScaleRange == RHS.VScaleRange && ABIName == RHS.ABIName;
     }
 
     bool operator!=(const SubtargetAttrs &RHS) const { return !(*this == RHS); }

@@ -26,7 +26,9 @@ libc_test(
     deps = [
         "//libc/hdr:wchar_macros",
         "//libc/hdr/types:wint_t",
+        "//libc/src/__support:sign",
         "//libc/src/__support/FPUtil:fp_bits",
+        "//libc/src/__support/macros/properties:types",
         "//libc/src/__support/printf_core:printf_config",
         "//libc/src/stdio:sprintf",
         "//libc/test/UnitTest:fp_test_helpers",
