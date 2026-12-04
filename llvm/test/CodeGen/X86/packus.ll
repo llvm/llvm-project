@@ -326,7 +326,7 @@ define <16 x i8> @packuswb_icmp_zero_128(<8 x i16> %a0) {
 ; X86-SSE:       # %bb.0:
 ; X86-SSE-NEXT:    pxor %xmm1, %xmm1
 ; X86-SSE-NEXT:    pcmpeqw %xmm1, %xmm0
-; X86-SSE-NEXT:    packsswb %xmm0, %xmm0
+; X86-SSE-NEXT:    packsswb %xmm1, %xmm0
 ; X86-SSE-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0
 ; X86-SSE-NEXT:    retl
 ;
@@ -334,7 +334,7 @@ define <16 x i8> @packuswb_icmp_zero_128(<8 x i16> %a0) {
 ; X64-SSE:       # %bb.0:
 ; X64-SSE-NEXT:    pxor %xmm1, %xmm1
 ; X64-SSE-NEXT:    pcmpeqw %xmm1, %xmm0
-; X64-SSE-NEXT:    packsswb %xmm0, %xmm0
+; X64-SSE-NEXT:    packsswb %xmm1, %xmm0
 ; X64-SSE-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; X64-SSE-NEXT:    retq
 ;
@@ -342,7 +342,7 @@ define <16 x i8> @packuswb_icmp_zero_128(<8 x i16> %a0) {
 ; X86-AVX:       # %bb.0:
 ; X86-AVX-NEXT:    vpxor %xmm1, %xmm1, %xmm1
 ; X86-AVX-NEXT:    vpcmpeqw %xmm1, %xmm0, %xmm0
-; X86-AVX-NEXT:    vpacksswb %xmm0, %xmm0, %xmm0
+; X86-AVX-NEXT:    vpacksswb %xmm1, %xmm0, %xmm0
 ; X86-AVX-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0, %xmm0
 ; X86-AVX-NEXT:    retl
 ;
@@ -350,7 +350,7 @@ define <16 x i8> @packuswb_icmp_zero_128(<8 x i16> %a0) {
 ; X64-AVX:       # %bb.0:
 ; X64-AVX-NEXT:    vpxor %xmm1, %xmm1, %xmm1
 ; X64-AVX-NEXT:    vpcmpeqw %xmm1, %xmm0, %xmm0
-; X64-AVX-NEXT:    vpacksswb %xmm0, %xmm0, %xmm0
+; X64-AVX-NEXT:    vpacksswb %xmm1, %xmm0, %xmm0
 ; X64-AVX-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
 ; X64-AVX-NEXT:    retq
 ;
