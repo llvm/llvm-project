@@ -4,6 +4,9 @@
 buffer_load_dword v1, off, s[4:7], s1 nolds nolds
 // GFX9ERR: :[[@LINE-1]]:45: error: invalid operand for instruction
 
+buffer_load_dword v[1:2], off, s[4:7], s1 notfe
+// GFX9ERR: :[[@LINE-1]]:43: error: invalid operand for instruction
+
 global_load_dword v[2:3], off
 // GFX9ERR: :[[@LINE-1]]:1: error: too few operands for instruction
 

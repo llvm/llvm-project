@@ -363,6 +363,20 @@ class MUBUFHasLDSVariant<MUBUF_Pseudo ps> {
                  !exists<MUBUF_Pseudo>(LDSName));
 }
 
+// Whether a buffer instruction has a TFE variant, e.g.,
+// BUFFER_LOAD_DWORD_TFE_OFFSET for BUFFER_LOAD_DWORD_OFFSET and
+// BUFFER_LOAD_DWORD_TFE_VBUFFER_OFFSET for BUFFER_LOAD_DWORD_VBUFFER_OFFSET.
+class MUBUFHasTFEVariant<MUBUF_Pseudo ps> {
+  defvar Name = !cast<string>(ps);
+  defvar TFEName =
+    !if(!ne(!find(Name, "_VBUFFER"), -1),
+        !subst("_VBUFFER", "_TFE_VBUFFER", Name),
+        !foldl(Name, ["_OFFSET", "_OFFEN", "_IDXEN", "_BOTHEN", "_ADDR64"],
+               N, Addr, !subst(Addr, "_TFE" # Addr, N)));
+  bit ret = !and(!not(ps.tfe), !ne(TFEName, Name),
+                 !exists<MUBUF_Pseudo>(TFEName));
+}
+
 class MUBUF_Real <MUBUF_Pseudo ps, string real_name = ps.Mnemonic> :
   InstSI <ps.OutOperandList, ps.InOperandList, real_name # ps.AsmOperands, []> {
 
@@ -373,11 +387,21 @@ class MUBUF_Real <MUBUF_Pseudo ps, string real_name = ps.Mnemonic> :
     !if(!not(HasLDSOp), ps.AsmOperands,
         !if(ps.lds, !subst(" lds", "$lds", ps.AsmOperands),
             ps.AsmOperands # "$lds"));
+
+  // Likewise, whether the instruction has the tfe modifier.
+  bit HasTFEOp = 0;
+  string TFELDSAsmOperands =
+    !if(!not(HasTFEOp), LDSAsmOperands,
+        !if(ps.tfe, !subst(" tfe", "$tfe", LDSAsmOperands),
+            LDSAsmOperands # "$tfe"));
+
   let InOperandList =
     !con(ps.InOperandList,
-         !if(HasLDSOp, (ins !if(ps.lds, LDS1, LDS0):$lds), (ins)));
-  let AsmString = real_name # LDSAsmOperands;
+         !if(HasLDSOp, (ins !if(ps.lds, LDS1, LDS0):$lds), (ins)),
+         !if(HasTFEOp, (ins !if(ps.tfe, TFE1, TFE0):$tfe), (ins)));
+  let AsmString = real_name # TFELDSAsmOperands;
   bits<1> lds = ps.lds;
+  bits<1> tfe = ps.tfe;
 
   let isPseudo = 0;
   let isCodeGenOnly = 0;
@@ -2612,12 +2636,13 @@ class Base_MUBUF_Real_gfx6_gfx7_gfx10_gfx11 <MUBUF_Pseudo ps, int ef,
 multiclass MUBUF_Real_gfx11<bits<8> op, string real_name = !cast<MUBUF_Pseudo>(NAME).Mnemonic> {
   defvar ps = !cast<MUBUF_Pseudo>(NAME);
   def _gfx11 : Base_MUBUF_Real_gfx6_gfx7_gfx10_gfx11<ps, SIEncodingFamily.GFX11, real_name> {
+    let HasTFEOp = !or(ps.tfe, MUBUFHasTFEVariant<ps>.ret);
     let Inst{12}    = !if(ps.has_slc, cpol{CPolBit.SLC}, ?);
     // In GFX11 dlc is applicable to all loads/stores/atomics.
     let Inst{13}    = !if(!or(ps.mayLoad, ps.mayStore), cpol{CPolBit.DLC}, ps.dlc_value);
     let Inst{14}    = !if(ps.has_glc, cpol{CPolBit.GLC}, ps.glc_value);
     let Inst{25-18} = op;
-    let Inst{53}    = ps.tfe;
+    let Inst{53}    = tfe;
     let Inst{54}    = ps.offen;
     let Inst{55}    = ps.idxen;
     let AssemblerPredicate = isGFX11Only;
@@ -2628,13 +2653,14 @@ multiclass MUBUF_Real_gfx11<bits<8> op, string real_name = !cast<MUBUF_Pseudo>(N
 class Base_MUBUF_Real_gfx6_gfx7_gfx10<bits<7> op, MUBUF_Pseudo ps, int ef, string asmName> :
   Base_MUBUF_Real_gfx6_gfx7_gfx10_gfx11<ps, ef, asmName> {
   let HasLDSOp = !or(ps.lds, MUBUFHasLDSVariant<ps>.ret);
+  let HasTFEOp = !or(ps.tfe, MUBUFHasTFEVariant<ps>.ret);
   let Inst{12}    = ps.offen;
   let Inst{13}    = ps.idxen;
   let Inst{14}    = !if(ps.has_glc, cpol{CPolBit.GLC}, ps.glc_value);
   let Inst{16}    = lds;
   let Inst{24-18} = op;
   let Inst{54}    = !if(ps.has_slc, cpol{CPolBit.SLC}, ?);
-  let Inst{55}    = ps.tfe;
+  let Inst{55}    = tfe;
 }
 
 multiclass MUBUF_Real_gfx10<bits<8> op, string psName = NAME,
@@ -2683,6 +2709,17 @@ multiclass MUBUF_Real_gfx7<bits<8> op> {
 class VBUFFER_Real <bits<8> op, BUF_Pseudo ps, string real_name> :
   InstSI <ps.OutOperandList, ps.InOperandList, real_name # ps.AsmOperands, []>, Enc96 {
 
+  // Whether the instruction has the tfe modifier, as in MUBUF_Real.
+  bit HasTFEOp = 0;
+  let InOperandList =
+    !con(ps.InOperandList,
+         !if(HasTFEOp, (ins !if(ps.tfe, TFE1, TFE0):$tfe), (ins)));
+  let AsmString =
+    real_name # !if(!not(HasTFEOp), ps.AsmOperands,
+                    !if(ps.tfe, !subst(" tfe", "$tfe", ps.AsmOperands),
+                        ps.AsmOperands # "$tfe"));
+  bits<1> tfe = ps.tfe;
+
   let isPseudo = 0;
   let isCodeGenOnly = 0;
 
@@ -2724,7 +2761,7 @@ class VBUFFER_Real <bits<8> op, BUF_Pseudo ps, string real_name> :
   let Inst{49-41} = !if(ps.has_srsrc, srsrc, ?);
   let Inst{6-0}   = !if(ps.has_soffset, soffset, ?);
   let Inst{21-14} = op;
-  let Inst{22}    = ps.tfe;
+  let Inst{22}    = tfe;
   let Inst{62}    = ps.offen;
   let Inst{63}    = ps.idxen;
 
@@ -2741,7 +2778,9 @@ class VBUFFER_Real_gfx12<bits<8> op, BUF_Pseudo ps, string real_name> :
 
 multiclass VBUFFER_MUBUF_Real_gfx12<bits<8> op, string real_name> {
   defvar ps = !cast<MUBUF_Pseudo>(NAME);
+  defvar HasTFE = !or(ps.tfe, MUBUFHasTFEVariant<ps>.ret);
   def _gfx12 : VBUFFER_Real_gfx12<op, ps, real_name> {
+    let HasTFEOp = HasTFE;
     // Set the format field to be 1 to avoid round-trip issues, as some tools
     // print BUF_FMT_INVALID for format 0.
     let Inst{61-55} = 0b0000001;
@@ -2749,6 +2788,7 @@ multiclass VBUFFER_MUBUF_Real_gfx12<bits<8> op, string real_name> {
   // Have a version of the instruction to disassemble to for any other
   // format field values.
   def _gfx12_format : VBUFFER_Real<op, ps, real_name> {
+    let HasTFEOp = HasTFE;
     let AsmVariantName = "NonParsable";
     let DecoderNamespace = "GFX12";
   }
@@ -2775,6 +2815,7 @@ class VBUFFER_Real_gfx13<bits<8> op, BUF_Pseudo ps, string real_name, bit isInde
 multiclass VBUFFER_MUBUF_Real_gfx13<bits<8> op, string real_name, bit isIndexed = 0> {
   defvar ps = !cast<MUBUF_Pseudo>(NAME);
   def _gfx13 : VBUFFER_Real_gfx13<op, ps, real_name, isIndexed> {
+    let HasTFEOp = !or(ps.tfe, MUBUFHasTFEVariant<ps>.ret);
     // Set the format field to be 1 to avoid round-trip issues, as some tools
     // print BUF_FMT_INVALID for format 0.
     let Inst{61-55} = 0b0000001;
@@ -3477,8 +3518,9 @@ multiclass MUBUF_Real_vi <bits<7> op,
   def _vi : MUBUF_Real_Base_vi<op, ps, SIEncodingFamily.VI, has_sccb> {
     let AssemblerPredicate = isGFX8GFX9NotGFX90A;
     let DecoderNamespace = "GFX8";
+    let HasTFEOp = !or(ps.tfe, MUBUFHasTFEVariant<ps>.ret);
 
-    let Inst{55}    = ps.tfe;
+    let Inst{55}    = tfe;
   }
 }
 
@@ -3489,7 +3531,7 @@ multiclass MUBUF_Real_gfx90a <bits<7> op,
     let AssemblerPredicate = isGFX90APlus;
     let DecoderNamespace = "GFX90A";
     let AsmString = ps.Mnemonic # !subst("$sccb", !if(has_sccb, "$sccb",""),
-                                  LDSAsmOperands);
+                                  TFELDSAsmOperands);
 
     let Inst{55}    = acc;
   }
@@ -3499,7 +3541,7 @@ class MUBUF_Real_gfx940 <bits<7> op, MUBUF_Pseudo ps> :
   MUBUF_Real_Base_vi<op, ps, SIEncodingFamily.GFX940> {
   let AssemblerPredicate = isGFX940Plus;
   let DecoderNamespace = "GFX9";
-  let AsmString = ps.Mnemonic # LDSAsmOperands;
+  let AsmString = ps.Mnemonic # TFELDSAsmOperands;
 
   let Inst{55} = acc;
 }
@@ -3569,6 +3611,7 @@ multiclass MUBUF_Real_gfx80 <bits<7> op> {
                SIMCInstr<ps.PseudoInstr, SIEncodingFamily.GFX80> {
     let AssemblerPredicate=HasUnpackedD16VMem;
     let DecoderNamespace="GFX80_UNPACKED";
+    let HasTFEOp = !or(ps.tfe, MUBUFHasTFEVariant<ps>.ret);
 
     let Inst{11-0}  = !if(ps.has_offset, offset, ?);
     let Inst{12}    = ps.offen;
@@ -3581,7 +3624,7 @@ multiclass MUBUF_Real_gfx80 <bits<7> op> {
     let Inst{39-32} = !if(ps.has_vaddr, vaddr, ?);
     let Inst{47-40} = !if(ps.has_vdata, vdata{7-0}, ?);
     let Inst{52-48} = !if(ps.has_srsrc, srsrc{6-2}, ?);
-    let Inst{55}    = ps.tfe;
+    let Inst{55}    = tfe;
     let Inst{63-56} = !if(ps.has_soffset, soffset, ?);
   }
 }
