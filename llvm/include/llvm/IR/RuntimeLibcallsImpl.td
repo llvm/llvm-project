@@ -13,6 +13,7 @@ include "llvm/TableGen/SetTheory.td"
 def all_of;
 def any_of;
 def not;
+def none_of;
 
 // Composable predicate leaf expressed as a C++ boolean over an
 // `Triple TT`. Generally should check a single triple property.
@@ -102,6 +103,7 @@ def Ptr : FuncArgType;      // Any pointer type.
 def CFltPair : FuncArgType; // struct { float, float }
 def CDblPair : FuncArgType; // struct { double, double }
 def AllocaPtr : FuncArgType; // Pointer in the alloca address space.
+def ProgramPtr : FuncArgType; // Pointer in the program address space.
 def Struct : FuncArgType;   // Any struct type.
 def Ellip : FuncArgType;    // The ellipsis (...).
 def Same : FuncArgType;     // Same argument type as the previous one.

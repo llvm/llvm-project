@@ -343,6 +343,7 @@
 ; MSVC-NEXT: declare i64 @__unorddf2(double, double) [[NOMEM_ATTRS]]
 ; MSVC-NEXT: declare i64 @__unordsf2(float, float) [[NOMEM_ATTRS]]
 ; MSVC-NEXT: declare i64 @__unordtf2(fp128, fp128) [[NOMEM_ATTRS]]
+; MSVC-NEXT: declare void @_mcount()
 ; MSVC-NEXT: declare double @acos(double) [[ERRNO_ATTRS]]
 ; MSVC-NEXT: declare float @acosf(float) [[ERRNO_ATTRS]]
 ; MSVC-NEXT: declare double @asin(double) [[ERRNO_ATTRS]]
@@ -412,6 +413,7 @@
 ; MSVC-NEXT: declare i32 @lround(double) [[ERRNO_ATTRS]]
 ; MSVC-NEXT: declare i32 @lroundf(float) [[ERRNO_ATTRS]]
 ; MSVC-NEXT: declare noalias noundef ptr @malloc(i64 noundef) [[MALLOC_ATTRS:#[0-9]+]]
+; MSVC-NEXT: declare void @mcount()
 ; MSVC-NEXT: declare ptr @memcpy(ptr noalias returned writeonly, ptr noalias readonly, i64) [[ARGMEM_ATTRS]]
 ; MSVC-NEXT: declare ptr @memmove(ptr returned writeonly, ptr readonly, i64) [[ARGMEM_ATTRS]]
 ; MSVC-NEXT: declare ptr @memset(ptr returned writeonly, i32, i64) [[ARGMEM_WRITE_ATTRS]]
@@ -818,6 +820,7 @@
 ; MINGW-NEXT: declare i64 @__unorddf2(double, double) [[NOMEM_ATTRS]]
 ; MINGW-NEXT: declare i64 @__unordsf2(float, float) [[NOMEM_ATTRS]]
 ; MINGW-NEXT: declare i64 @__unordtf2(fp128, fp128) [[NOMEM_ATTRS]]
+; MINGW-NEXT: declare void @_mcount()
 ; MINGW-NEXT: declare double @acos(double) [[ERRNO_ATTRS]]
 ; MINGW-NEXT: declare float @acosf(float) [[ERRNO_ATTRS]]
 ; MINGW-NEXT: declare fp128 @acosf128(fp128) [[ERRNO_ATTRS]]
@@ -951,6 +954,7 @@
 ; MINGW-NEXT: declare i32 @lroundf128(fp128) [[ERRNO_ATTRS]]
 ; MINGW-NEXT: declare i32 @lroundl(x86_fp80) [[ERRNO_ATTRS]]
 ; MINGW-NEXT: declare noalias noundef ptr @malloc(i64 noundef) [[MALLOC_ATTRS:#[0-9]+]]
+; MINGW-NEXT: declare void @mcount()
 ; MINGW-NEXT: declare ptr @memcpy(ptr noalias returned writeonly, ptr noalias readonly, i64) [[ARGMEM_ATTRS]]
 ; MINGW-NEXT: declare ptr @memmove(ptr returned writeonly, ptr readonly, i64) [[ARGMEM_ATTRS]]
 ; MINGW-NEXT: declare ptr @memset(ptr returned writeonly, i32, i64) [[ARGMEM_WRITE_ATTRS]]
@@ -1374,6 +1378,7 @@
 ; CYGWIN-NEXT: declare i64 @__unorddf2(double, double) [[NOMEM_ATTRS]]
 ; CYGWIN-NEXT: declare i64 @__unordsf2(float, float) [[NOMEM_ATTRS]]
 ; CYGWIN-NEXT: declare i64 @__unordtf2(fp128, fp128) [[NOMEM_ATTRS]]
+; CYGWIN-NEXT: declare void @_mcount()
 ; CYGWIN-NEXT: declare double @acos(double) [[ERRNO_ATTRS]]
 ; CYGWIN-NEXT: declare float @acosf(float) [[ERRNO_ATTRS]]
 ; CYGWIN-NEXT: declare x86_fp80 @acosl(x86_fp80) [[ERRNO_ATTRS]]
@@ -1477,6 +1482,7 @@
 ; CYGWIN-NEXT: declare i64 @lroundf(float) [[ERRNO_ATTRS]]
 ; CYGWIN-NEXT: declare i64 @lroundl(x86_fp80) [[ERRNO_ATTRS]]
 ; CYGWIN-NEXT: declare noalias noundef ptr @malloc(i64 noundef) [[MALLOC_ATTRS:#[0-9]+]]
+; CYGWIN-NEXT: declare void @mcount()
 ; CYGWIN-NEXT: declare ptr @memcpy(ptr noalias returned writeonly, ptr noalias readonly, i64) [[ARGMEM_ATTRS]]
 ; CYGWIN-NEXT: declare ptr @memmove(ptr returned writeonly, ptr readonly, i64) [[ARGMEM_ATTRS]]
 ; CYGWIN-NEXT: declare ptr @memset(ptr returned writeonly, i32, i64) [[ARGMEM_WRITE_ATTRS]]
@@ -1877,6 +1883,7 @@
 ; UEFI-NEXT: declare i64 @__unorddf2(double, double) [[NOMEM_ATTRS]]
 ; UEFI-NEXT: declare i64 @__unordsf2(float, float) [[NOMEM_ATTRS]]
 ; UEFI-NEXT: declare i64 @__unordtf2(fp128, fp128) [[NOMEM_ATTRS]]
+; UEFI-NEXT: declare void @_mcount()
 ; UEFI-NEXT: declare double @acos(double) [[ERRNO_ATTRS]]
 ; UEFI-NEXT: declare float @acosf(float) [[ERRNO_ATTRS]]
 ; UEFI-NEXT: declare double @asin(double) [[ERRNO_ATTRS]]
@@ -1948,6 +1955,7 @@
 ; UEFI-NEXT: declare i32 @lround(double) [[ERRNO_ATTRS]]
 ; UEFI-NEXT: declare i32 @lroundf(float) [[ERRNO_ATTRS]]
 ; UEFI-NEXT: declare noalias noundef ptr @malloc(i64 noundef) [[MALLOC_ATTRS:#[0-9]+]]
+; UEFI-NEXT: declare void @mcount()
 ; UEFI-NEXT: declare ptr @memcpy(ptr noalias returned writeonly, ptr noalias readonly, i64) [[ARGMEM_ATTRS]]
 ; UEFI-NEXT: declare ptr @memmove(ptr returned writeonly, ptr readonly, i64) [[ARGMEM_ATTRS]]
 ; UEFI-NEXT: declare ptr @memset(ptr returned writeonly, i32, i64) [[ARGMEM_WRITE_ATTRS]]
