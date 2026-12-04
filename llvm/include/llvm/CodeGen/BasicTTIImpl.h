@@ -64,18 +64,12 @@ namespace llvm {
 class Function;
 class GlobalValue;
 class LLVMContext;
-class MemSetInst;
 class ScalarEvolution;
 class SCEV;
-class TargetLowering;
 class TargetMachine;
 
 /// Returns -partial-unrolling-threshold if specified.
 LLVM_ABI std::optional<unsigned> getPartialUnrollingThreshold();
-
-/// Estimate whether the stores for a fixed-size memset fit the target's budget.
-LLVM_ABI bool isProfitableToExpandMemset(const MemSetInst &MS, bool OptForSize,
-                                         const TargetLowering *TLI);
 
 /// Base class which can be used to help build a TTI implementation.
 ///
@@ -744,12 +738,6 @@ public:
   }
 
   int getInlinerVectorBonusPercent() const override { return 150; }
-
-  bool isProfitableToExpandMemset(const MemSetInst &MS,
-                                  bool OptForSize) const override {
-    return llvm::isProfitableToExpandMemset(MS, OptForSize,
-                                            getST()->getTargetLowering());
-  }
 
   void getUnrollingPreferences(Loop *L, ScalarEvolution &SE,
                                TTI::UnrollingPreferences &UP,

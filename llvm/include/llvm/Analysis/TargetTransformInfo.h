@@ -63,7 +63,6 @@ class LoadInst;
 class Loop;
 class LoopInfo;
 class LoopVectorizationLegality;
-class MemSetInst;
 class ProfileSummaryInfo;
 class RecurrenceDescriptor;
 class SCEV;
@@ -485,12 +484,6 @@ public:
   /// \return the expected cost of a memcpy, which could e.g. depend on the
   /// source/destination type and alignment and the number of bytes copied.
   LLVM_ABI InstructionCost getMemcpyCost(const Instruction *I) const;
-
-  /// Estimate whether this fixed-size memset is profitable to expand into a
-  /// sequence of stores. OptForSize indicates whether the block containing
-  /// the memset is being optimized for size.
-  LLVM_ABI bool isProfitableToExpandMemset(const MemSetInst &MS,
-                                           bool OptForSize) const;
 
   /// Returns the maximum memset / memcpy size in bytes that still makes it
   /// profitable to inline the call.

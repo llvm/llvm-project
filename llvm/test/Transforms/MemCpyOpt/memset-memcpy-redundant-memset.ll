@@ -417,21 +417,17 @@ define void @test_volatile_memset_larger_than_memcpy(ptr %src, ptr noalias %dst,
   ret void
 }
 
-define void @test_const_dst_size_dynamic_src_size(ptr noalias %src, i64 %src_size, ptr noalias %dst) {
-; CHECK-LABEL: @test_const_dst_size_dynamic_src_size(
+define void @test_large_const_dst_size_dynamic_src_size(ptr noalias %src, i64 %src_size, ptr noalias %dst) {
+; CHECK-LABEL: @test_large_const_dst_size_dynamic_src_size(
 ; CHECK-NEXT:    [[NON_ZERO:%.*]] = icmp ne i64 [[SRC_SIZE:%.*]], 0
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[NON_ZERO]])
-; CHECK-NEXT:    [[TMP1:%.*]] = icmp ule i64 30, [[SRC_SIZE]]
-; CHECK-NEXT:    [[TMP2:%.*]] = sub i64 30, [[SRC_SIZE]]
-; CHECK-NEXT:    [[TMP3:%.*]] = select i1 [[TMP1]], i64 0, i64 [[TMP2]]
-; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[DST:%.*]], i64 [[SRC_SIZE]]
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 1 [[TMP4]], i8 0, i64 [[TMP3]], i1 false)
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr [[DST:%.*]], i8 0, i64 4096, i1 false)
 ; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[DST]], ptr [[SRC:%.*]], i64 [[SRC_SIZE]], i1 false)
 ; CHECK-NEXT:    ret void
 ;
   %non.zero = icmp ne i64 %src_size, 0
   call void @llvm.assume(i1 %non.zero)
-  call void @llvm.memset.p0.i64(ptr %dst, i8 0, i64 30, i1 false)
+  call void @llvm.memset.p0.i64(ptr %dst, i8 0, i64 4096, i1 false)
   call void @llvm.memcpy.p0.p0.i64(ptr %dst, ptr %src, i64 %src_size, i1 false)
   ret void
 }
@@ -450,15 +446,24 @@ define void @test_memcpy_covers_memset(ptr noalias %dst, ptr %src, i32 %size) {
   ret void
 }
 
+define void @test_one_byte_nonzero_copy(ptr noalias %dst, ptr %src, i64 %n) {
+; CHECK-LABEL: @test_one_byte_nonzero_copy(
+; CHECK-NEXT:    [[NONZERO:%.*]] = icmp ne i64 [[N:%.*]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[NONZERO]])
+; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[DST:%.*]], ptr [[SRC:%.*]], i64 [[N]], i1 false)
+; CHECK-NEXT:    ret void
+;
+  %nonzero = icmp ne i64 %n, 0
+  call void @llvm.assume(i1 %nonzero)
+  call void @llvm.memset.p0.i64(ptr %dst, i8 0, i64 1, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr %dst, ptr %src, i64 %n, i1 false)
+  ret void
+}
+
 define void @test_narrow_memcpy_cannot_cover_memset(ptr noalias %dst, ptr %src, i8 range(i8 4, 8) %size) {
 ; CHECK-LABEL: @test_narrow_memcpy_cannot_cover_memset(
-; CHECK-NEXT:    [[TMP1:%.*]] = zext i8 [[SIZE:%.*]] to i64
-; CHECK-NEXT:    [[TMP2:%.*]] = icmp ule i64 260, [[TMP1]]
-; CHECK-NEXT:    [[TMP3:%.*]] = sub i64 260, [[TMP1]]
-; CHECK-NEXT:    [[TMP4:%.*]] = select i1 [[TMP2]], i64 0, i64 [[TMP3]]
-; CHECK-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[DST:%.*]], i64 [[TMP1]]
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 1 [[TMP5]], i8 0, i64 [[TMP4]], i1 false)
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i8(ptr [[DST]], ptr [[SRC:%.*]], i8 [[SIZE]], i1 false)
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr [[DST:%.*]], i8 0, i64 260, i1 false)
+; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i8(ptr [[DST]], ptr [[SRC:%.*]], i8 [[SIZE:%.*]], i1 false)
 ; CHECK-NEXT:    ret void
 ;
   call void @llvm.memset.p0.i64(ptr %dst, i8 0, i64 260, i1 false)
