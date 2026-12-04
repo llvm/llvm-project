@@ -1366,10 +1366,6 @@ void Flang::ConstructJob(Compilation &C, const JobAction &JA,
     } else {
       D.Diag(diag::warn_openmp_default_allocate_experimental);
       CmdArgs.push_back(Args.MakeArgString("-fopenmp-default-allocate=" + Val));
-      if (Val == "target") {
-        CmdArgs.push_back("-mmlir");
-        CmdArgs.push_back("-use-alloc-runtime");
-      }
     }
   }
 

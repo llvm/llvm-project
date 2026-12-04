@@ -590,15 +590,22 @@ private:
       implicitManagedBacking = true;
     }
 
+    // Under -fopenmp-default-allocate=target, plain allocatables allocated by
+    // host code are placed in OpenMP target memory.
+    const bool openMPTargetBacking =
+        allocatorIdx == kDefaultAllocator && !isCudaAllocate &&
+        !implicitManagedBacking && !alloc.hasCoarraySpec() &&
+        box.isAllocatable() && useOpenMPTargetAllocator(converter, builder);
+
     // The inlined allocation path emits a plain heap allocmem that ignores the
     // allocator index; use the runtime path when we redirected an otherwise
-    // plain allocatable to a managed allocator so the index is honored.
+    // plain allocatable to a managed or OpenMP target allocator so the index is
+    // honored.
     bool inlineAllocation = !box.isDerived() && !errorManager.hasStatSpec() &&
                             !alloc.type.IsPolymorphic() &&
                             !alloc.hasCoarraySpec() && !useAllocateRuntime &&
-                            !box.isPointer() && !implicitManagedBacking;
-    bool isOpenMPAllocatorEnabled =
-        useOpenMPTargetAllocator(converter, builder);
+                            !box.isPointer() && !implicitManagedBacking &&
+                            !openMPTargetBacking;
 
     if (inlineAllocation && !alloc.hasCoarraySpec() &&
         ((isCudaAllocate && isCudaDeviceContext) || !isCudaAllocate)) {
@@ -634,7 +641,7 @@ private:
           alloc.getCoarraySpec(), errorManager.errMsgAddr,
           errorManager.hasStatSpec());
     } else if (!isCudaAllocate) {
-      if (isOpenMPAllocatorEnabled)
+      if (openMPTargetBacking)
         genOpenMPAllocatableSetAllocIdx(builder, loc, box);
       stat = genRuntimeAllocate(builder, loc, box, errorManager);
       setPinnedToFalse();
@@ -767,13 +774,18 @@ private:
       isCudaAllocate = propagateCUDAAttrsFromParent(alloc, cudaSymForAlloc);
     unsigned allocatorIdx = Fortran::lower::getAllocatorIdx(*cudaSymForAlloc);
     fir::ExtendedValue exv = isSource ? sourceExv : moldExv;
-    bool isOpenMPAllocatorEnabled =
-        useOpenMPTargetAllocator(converter, builder);
 
     bool sourceIsDevice = false;
     if (const Fortran::semantics::Symbol *sym{GetLastSymbol(sourceExpr)})
       if (Fortran::semantics::IsCUDADevice(*sym))
         sourceIsDevice = true;
+
+    // Under -fopenmp-default-allocate=target, plain allocatables allocated by
+    // host code are placed in OpenMP target memory.
+    const bool openMPTargetBacking =
+        allocatorIdx == kDefaultAllocator && !isCudaAllocate &&
+        !sourceIsDevice && !alloc.hasCoarraySpec() && box.isAllocatable() &&
+        useOpenMPTargetAllocator(converter, builder);
 
     // Generate a sequence of runtime calls.
     errorManager.genStatCheck(builder, loc);
@@ -799,7 +811,7 @@ private:
     } else if (isCudaAllocate || sourceIsDevice) {
       stat = genCudaAllocate(builder, loc, box, errorManager, *cudaSymForAlloc);
     } else {
-      if (isOpenMPAllocatorEnabled)
+      if (openMPTargetBacking)
         genOpenMPAllocatableSetAllocIdx(builder, loc, box);
       if (isSource)
         stat = genRuntimeAllocateSource(builder, loc, box, exv, errorManager);
@@ -1048,10 +1060,16 @@ genDeallocate(fir::FirOpBuilder &builder,
       (box.isAllocatable() || box.isPointer()) &&
       converter.getFoldingContext().languageFeatures().IsEnabled(
           Fortran::common::LanguageFeature::CudaUnified);
+  // Under -fopenmp-default-allocate=target, a plain allocatable may have been
+  // allocated with the OpenMP target allocator, so its deallocation must go
+  // through the runtime, which honors the allocator index in the descriptor.
+  bool openMPTargetBacking = !isCudaSymbol && box.isAllocatable() &&
+                             useOpenMPTargetAllocator(converter, builder);
   bool inlineDeallocation =
       !box.isDerived() && !box.isPolymorphic() && !box.hasAssumedRank() &&
       !box.isUnlimitedPolymorphic() && !errorManager.hasStatSpec() &&
-      !useAllocateRuntime && !box.isPointer() && !implicitManagedBacking;
+      !useAllocateRuntime && !box.isPointer() && !implicitManagedBacking &&
+      !openMPTargetBacking;
   bool isCoarraySymbol = symbol && Fortran::evaluate::IsCoarray(*symbol);
 
   // Deallocate intrinsic types inline.
