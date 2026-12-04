@@ -560,7 +560,7 @@ bool X86FlagsCopyLoweringImpl::runOnMachineFunction(MachineFunction &MF) {
     // They read the EFLAGS at the asm instead.
     SmallPtrSet<MachineBasicBlock *, 2> IndirectTargetsBeforeCopy;
     if (MBB.mayHaveInlineAsmBr()) {
-      for (MachineInstr &MI :
+      for (const MachineInstr &MI :
            make_range(MBB.instr_begin(), CopyI->getIterator())) {
         if (MI.getOpcode() != TargetOpcode::INLINEASM_BR)
           continue;
