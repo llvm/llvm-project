@@ -77,6 +77,27 @@ public:
     return const_cast<IntervalMapBase<KeyT, ValT> *>(this)->find(K);
   }
 
+  /// Returns true if [KS, KE) overlaps any range(s) in the map.
+  bool overlaps(KeyT KS, KeyT KE) const noexcept {
+    // Use lower_bound so that a range starting at KS is the following range.
+    // An empty [KS, KS) then overlaps only ranges strictly containing KS,
+    // matching ExecutorAddrRange::overlaps.
+    auto I = Impl.lower_bound(KS);
+
+    // If there's a following range and the end of [KS, KE) extends past the
+    // start of it then we overlap.
+    if (I != Impl.end() && KE > I->first.first)
+      return true;
+
+    // If there's a previous range and the end of that range extends past the
+    // start of [KS, KE) then we overlap.
+    if (I != Impl.begin() && std::prev(I)->first.second > KS)
+      return true;
+
+    // Otherwise we don't overlap.
+    return false;
+  }
+
   ValT lookup(KeyT K, ValT NotFound = ValT()) const {
     auto I = find(K);
     if (I == end())
