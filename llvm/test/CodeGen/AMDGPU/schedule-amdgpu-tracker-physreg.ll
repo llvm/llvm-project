@@ -1,17 +1,23 @@
 ; RUN: llc -mtriple=amdgpu6.00-amd-amdhsa -amdgpu-s-branch-bits=5 -amdgpu-long-branch-factor=0  < %s | FileCheck --check-prefix=GCN %s
 ; RUN: llc -mtriple=amdgpu6.00-amd-amdhsa -amdgpu-s-branch-bits=5 -amdgpu-long-branch-factor=0 -amdgpu-use-amdgpu-trackers=1  < %s | FileCheck --check-prefix=GCN-GCNTRACKERS %s
+; RUN: llc -mtriple=amdgpu6.00-amd-amdhsa -amdgpu-s-branch-bits=5 -amdgpu-long-branch-factor=0 -amdgpu-use-amdgpu-trackers=1 -amdgpu-track-physregs-in-gcn-trackers=1 < %s | FileCheck --check-prefix=GCN-GCNTRACKERS-PHYS %s
 
 ; CHECK-LABEL: {{^}}spill:
 ; GCN:    NumSgprs: 104
 ; GCN-GCNTRACKERS:    NumSgprs: 104
 ; GCN:    NumVgprs: 1
 ; GCN-GCNTRACKERS:    NumVgprs: 2
+; GCN-GCNTRACKERS-PHYS:    NumVgprs: 1
 ; GCN:    ScratchSize: 0
 ; GCN-GCNTRACKERS:    ScratchSize: 0
+; GCN-GCNTRACKERS-PHYS:    ScratchSize: 0
 ; GCN:    Occupancy: 4
 ; GCN-GCNTRACKERS:    Occupancy: 4
+; GCN-GCNTRACKERS-PHYS:    Occupancy: 4
 
-; FIXME: GCN Trackers do not track pressure from PhysRegs, so scheduling is actually worse
+; FIXME: GCN Trackers do not track pressure from PhysRegs by default, so
+; scheduling is actually worse. GCN-GCNTRACKERS-PHYS enables physical register
+; tracking and matches the generic tracker.
 
 define amdgpu_kernel void @spill(ptr addrspace(1) %arg, i32 %cnd) #0 {
 entry:
@@ -248,8 +254,10 @@ bb3:
 ; GCN-GCNTRACKERS:    NumSgprs: 104
 ; GCN:    NumVgprs: 2
 ; GCN-GCNTRACKERS:    NumVgprs: 3
+; GCN-GCNTRACKERS-PHYS:    NumVgprs: 2
 ; GCN:    ScratchSize: 8
 ; GCN-GCNTRACKERS:    ScratchSize: 12
+; GCN-GCNTRACKERS-PHYS:    ScratchSize: 8
 
 define void @spill_func(ptr addrspace(1) %arg) #0 {
 entry:

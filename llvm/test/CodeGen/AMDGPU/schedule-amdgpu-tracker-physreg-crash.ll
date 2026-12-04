@@ -1,5 +1,6 @@
 ; RUN: not --crash llc -mtriple=amdgpu9.00-amd-amdhsa --amdgpu-xnack=true -amdgpu-use-amdgpu-trackers=1 -verify-machineinstrs  2>&1  < %s | FileCheck -check-prefixes=ERR-GCNTRACKERS %s
 ; RUN: llc -mtriple=amdgpu9.00-amd-amdhsa --amdgpu-xnack=true 2>&1  < %s | FileCheck -check-prefixes=GCN %s
+; RUN: llc -mtriple=amdgpu9.00-amd-amdhsa --amdgpu-xnack=true -amdgpu-use-amdgpu-trackers=1 -amdgpu-track-physregs-in-gcn-trackers=1 2>&1 < %s | FileCheck -check-prefixes=GCN-PHYS %s
 
 %asm.output = type { <16 x i32>, <16 x i32>, <16 x i32>, <8 x i32>, <2 x i32>, i32, ; sgprs
                      <16 x i32>, <7 x i32>, ; vgprs
@@ -22,7 +23,11 @@
 ; ERR-GCNTRACKERS: unhandled SGPR spill to memory
 ; GCN-NOT: ran out of registers during register allocation
 
-; FIXME: GCN Trackers do not track pressure from PhysRegs, so scheduling is actually worse
+; FIXME: GCN Trackers do not track pressure from PhysRegs by default, so
+; scheduling is actually worse. With physical register tracking the tracker
+; accounts for the inline asm operands and register allocation succeeds.
+; GCN-PHYS-NOT: ran out of registers during register allocation
+; GCN-PHYS-NOT: unhandled SGPR spill to memory
 
 define void @scalar_mov_materializes_frame_index_no_live_scc_no_live_sgprs() #0 {
   %alloca0 = alloca [4096 x i32], align 64, addrspace(5)

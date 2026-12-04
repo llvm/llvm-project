@@ -266,7 +266,7 @@ bool SIFormMemoryClausesImpl::run(MachineFunction &MF) {
       "amdgpu-max-memory-clause", ST->getCLOpts().max_memory_clause);
 
   for (MachineBasicBlock &MBB : MF) {
-    GCNDownwardRPTracker RPT(*LIS);
+    GCNDownwardRPTracker RPT(*LIS, *MRI);
     MachineBasicBlock::instr_iterator Next;
     for (auto I = MBB.instr_begin(), E = MBB.instr_end(); I != E; I = Next) {
       MachineInstr &MI = *I;
@@ -288,9 +288,10 @@ bool SIFormMemoryClausesImpl::run(MachineFunction &MF) {
       }
 
       const GCNRPTracker::LiveRegSet LiveRegsCopy(RPT.getVirtLiveRegs());
+      const BitVector PhysRegsCopy(RPT.getPhysLiveRegUnits());
       RegUse Defs, Uses;
       if (!processRegUses(MI, Defs, Uses, RPT)) {
-        RPT.reset(MI, MBB.end(), &LiveRegsCopy);
+        RPT.reset(MI, LiveRegsCopy, PhysRegsCopy);
         continue;
       }
 
@@ -314,7 +315,7 @@ bool SIFormMemoryClausesImpl::run(MachineFunction &MF) {
         ++Length;
       }
       if (Length < 2) {
-        RPT.reset(MI, MBB.end(), &LiveRegsCopy);
+        RPT.reset(MI, LiveRegsCopy, PhysRegsCopy);
         continue;
       }
 
@@ -381,7 +382,7 @@ bool SIFormMemoryClausesImpl::run(MachineFunction &MF) {
       }
 
       // Restore the state after processing the end of the bundle.
-      RPT.reset(MI, MBB.end(), &LiveRegsCopy);
+      RPT.reset(MI, LiveRegsCopy, PhysRegsCopy);
 
       if (!Kill)
         continue;
