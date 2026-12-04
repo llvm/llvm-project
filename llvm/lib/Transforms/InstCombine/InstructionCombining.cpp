@@ -1654,10 +1654,10 @@ Instruction *InstCombinerImpl::foldFBinOpOfIntCastsFromSign(
     if (MaxRepresentableBits < IntSz) {
       // Otherwise if its signed cast check that fp precisions >= bitwidth(op) -
       // numSignBits(op).
-      // TODO: If we add support for `WithCache` in `ComputeNumSignBits`, change
+      // TODO: If we add support for `WithCache` in `computeNumSignBits`, change
       // `IntOps[OpNo]` arguments to `KnownOps[OpNo]`.
       if (OpsFromSigned)
-        NumUsedLeadingBits[OpNo] = IntSz - ComputeNumSignBits(IntOps[OpNo]);
+        NumUsedLeadingBits[OpNo] = IntSz - computeNumSignBits(IntOps[OpNo]);
       // Finally for unsigned check that fp precision >= bitwidth(op) -
       // numLeadingZeros(op).
       else {
@@ -4579,7 +4579,7 @@ Instruction *InstCombinerImpl::visitSwitchInst(SwitchInst &SI) {
   unsigned LeadingKnownOnes = Known.countMinLeadingOnes();
 
   // Compute the number of leading bits we can ignore.
-  // TODO: A better way to determine this would use ComputeNumSignBits().
+  // TODO: A better way to determine this would use computeNumSignBits().
   for (const auto &C : SI.cases()) {
     LeadingKnownZeros =
         std::min(LeadingKnownZeros, C.getCaseValue()->getValue().countl_zero());
