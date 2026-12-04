@@ -37,7 +37,6 @@
 #include "flang/Semantics/tools.h"
 #include "flang/Semantics/type.h"
 #include "flang/Support/Fortran-features.h"
-#include "mlir/Dialect/OpenMP/OpenMPDialect.h"
 #include "mlir/Dialect/OpenMP/OpenMPInterfaces.h"
 #include "llvm/Support/CommandLine.h"
 
@@ -166,36 +165,26 @@ static void genRuntimeInitCharacter(fir::FirOpBuilder &builder,
   fir::CallOp::create(builder, loc, callee, convertedArgs);
 }
 
-/// Return true if \p region is (transitively) nested inside an omp.target
-/// region or inside a function marked as declare target.
-static bool isRegionNestedInOmpTarget(mlir::Region &region) {
-  mlir::Operation *parentOp = region.getParentOp();
-  while (parentOp) {
-    if (auto declareTargetOp =
-            llvm::dyn_cast<mlir::omp::DeclareTargetInterface>(parentOp)) {
-      if (declareTargetOp.getDeclareTarget())
-        return true;
-    }
-    if (llvm::isa<mlir::omp::TargetOp>(parentOp))
-      return true;
-    mlir::Region *parentRegion = parentOp->getParentRegion();
-    if (!parentRegion)
-      break;
-    parentOp = parentRegion->getParentOp();
-  }
-  return false;
+/// Return true if plain (non-CUDA) allocatables allocated by the code being
+/// lowered must use the OpenMP target memory allocator, i.e. if
+/// -fopenmp-default-allocate=target is in effect and this is not a target
+/// device compilation. Device code keeps allocating directly on the device.
+static bool
+useOpenMPTargetAllocator(Fortran::lower::AbstractConverter &converter,
+                         fir::FirOpBuilder &builder) {
+  if (!converter.getLoweringOptions().getOpenMPDefaultAllocateTarget())
+    return false;
+  auto offloadMod = llvm::dyn_cast<mlir::omp::OffloadModuleInterface>(
+      builder.getModule().getOperation());
+  return !offloadMod || !offloadMod.getIsTargetDevice();
 }
 
 /// Emit a call to the runtime that records the OpenMP target allocator index
-/// (kOpenMPTargetAllocatorPos) on \p box so subsequent runtime allocations for
-/// \p box are serviced by the OpenMP target allocator.  Skipped inside device
-/// code, where allocations are handled directly by the target runtime.
-static void
-genOpenMPRuntimeDescriptorSetAllocIdx(fir::FirOpBuilder &builder,
-                                      mlir::Location loc,
-                                      const fir::MutableBoxValue &box) {
-  if (isRegionNestedInOmpTarget(builder.getRegion()))
-    return;
+/// on \p box, so that the subsequent runtime allocation for \p box is serviced
+/// by omp_target_alloc.
+static void genOpenMPAllocatableSetAllocIdx(fir::FirOpBuilder &builder,
+                                            mlir::Location loc,
+                                            const fir::MutableBoxValue &box) {
   auto *context = builder.getContext();
   mlir::Type descriptorTy = box.getAddr().getType();
   mlir::IntegerType posTy = builder.getI32Type();
@@ -612,7 +601,7 @@ private:
                             !alloc.hasCoarraySpec() && !useAllocateRuntime &&
                             !box.isPointer() && !implicitManagedBacking;
     bool isOpenMPAllocatorEnabled =
-        converter.getLoweringOptions().getOpenMPDefaultAllocateTarget();
+        useOpenMPTargetAllocator(converter, builder);
 
     if (inlineAllocation && !alloc.hasCoarraySpec() &&
         ((isCudaAllocate && isCudaDeviceContext) || !isCudaAllocate)) {
@@ -649,7 +638,7 @@ private:
           errorManager.hasStatSpec());
     } else if (!isCudaAllocate) {
       if (isOpenMPAllocatorEnabled)
-        genOpenMPRuntimeDescriptorSetAllocIdx(builder, loc, box);
+        genOpenMPAllocatableSetAllocIdx(builder, loc, box);
       stat = genRuntimeAllocate(builder, loc, box, errorManager);
       setPinnedToFalse();
     } else {
@@ -782,7 +771,7 @@ private:
     unsigned allocatorIdx = Fortran::lower::getAllocatorIdx(*cudaSymForAlloc);
     fir::ExtendedValue exv = isSource ? sourceExv : moldExv;
     bool isOpenMPAllocatorEnabled =
-        converter.getLoweringOptions().getOpenMPDefaultAllocateTarget();
+        useOpenMPTargetAllocator(converter, builder);
 
     bool sourceIsDevice = false;
     if (const Fortran::semantics::Symbol *sym{GetLastSymbol(sourceExpr)})
@@ -814,7 +803,7 @@ private:
       stat = genCudaAllocate(builder, loc, box, errorManager, *cudaSymForAlloc);
     } else {
       if (isOpenMPAllocatorEnabled)
-        genOpenMPRuntimeDescriptorSetAllocIdx(builder, loc, box);
+        genOpenMPAllocatableSetAllocIdx(builder, loc, box);
       if (isSource)
         stat = genRuntimeAllocateSource(builder, loc, box, exv, errorManager);
       else
