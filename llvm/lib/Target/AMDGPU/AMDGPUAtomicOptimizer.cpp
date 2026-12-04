@@ -79,6 +79,7 @@ private:
   const GCNSubtarget &ST;
   bool IsPixelShader;
   ScanOptions ScanImpl;
+  bool DivergentAddressOpt;
 
   Value *buildScan(IRBuilder<> &B, AtomicRMWInst::BinOp Op, Value *V,
                    Value *const Identity) const;
@@ -103,7 +104,12 @@ public:
                             ScanOptions ScanImpl)
       : F(F), UA(UA), DL(F.getDataLayout()), DTU(DTU), ST(ST),
         IsPixelShader(F.getCallingConv() == CallingConv::AMDGPU_PS),
-        ScanImpl(ScanImpl) {}
+        ScanImpl(ScanImpl) {
+    Attribute DivergentAddressAttr =
+        F.getFnAttribute("amdgpu-atomic-optimizer-divergent-address");
+    DivergentAddressOpt = !DivergentAddressAttr.isValid() ||
+                          DivergentAddressAttr.getValueAsBool();
+  }
 
   bool run();
 
@@ -237,8 +243,9 @@ void AMDGPUAtomicOptimizerImpl::visitAtomicRMWInst(AtomicRMWInst &I) {
   // operation on a different address, and we cannot optimize that.
   // Except if there are wave_match and exclusive_scan instructions.
   if (UA.isDivergentAtUse(I.getOperandUse(PtrIdx))) {
-    if (ST.hasWaveMatchInsts() && ST.hasExclusiveScanInsts() &&
-        I.getType()->isIntegerTy() && I.getType()->getIntegerBitWidth() <= 32)
+    if (DivergentAddressOpt && ST.hasWaveMatchInsts() &&
+        ST.hasExclusiveScanInsts() && I.getType()->isIntegerTy() &&
+        I.getType()->getIntegerBitWidth() <= 32)
       ToReplace.push_back(
           {&I, Op, ValIdx, ValDivergent, IsLDS, PtrIdx, /*PtrDivergent=*/true});
     return;
@@ -362,8 +369,8 @@ void AMDGPUAtomicOptimizerImpl::visitIntrinsicInst(IntrinsicInst &I) {
   const bool ValDivergent = UA.isDivergentAtUse(I.getOperandUse(ValIdx));
 
   if (CanOptimizeDivergentOffset) {
-    if (ST.hasWaveMatchInsts() && ST.hasExclusiveScanInsts() &&
-        I.getType()->isIntegerTy(32))
+    if (DivergentAddressOpt && ST.hasWaveMatchInsts() &&
+        ST.hasExclusiveScanInsts() && I.getType()->isIntegerTy(32))
       ToReplace.push_back({&I, Op, ValIdx, ValDivergent, /*IsLDS=*/false,
                            OffsetArg, /*PtrDivergent=*/true});
     return;
