@@ -2025,11 +2025,14 @@ void Target::ModulesDidLoad(ModuleList &module_list) {
       LoadTypeSummariesForModule(module_sp);
       LoadFormattersForModule(module_sp);
     }
-    m_breakpoint_list.UpdateBreakpoints(module_list, true, false);
-    m_internal_breakpoint_list.UpdateBreakpoints(module_list, true, false);
+    // Process::ModulesDidLoad clears the list of missing language runtimes.
+    // Call it before updating breakpoints, because exception breakpoints ask
+    // for the language runtime while they update.
     if (m_process_sp) {
       m_process_sp->ModulesDidLoad(module_list);
     }
+    m_breakpoint_list.UpdateBreakpoints(module_list, true, false);
+    m_internal_breakpoint_list.UpdateBreakpoints(module_list, true, false);
     m_scratch_type_system_map.ForEach([&](lldb::TypeSystemSP type_system) {
       type_system->ModulesDidLoad(module_list);
       return true;
@@ -2043,11 +2046,8 @@ void Target::ModulesDidLoad(ModuleList &module_list) {
 
 void Target::SymbolsDidLoad(ModuleList &module_list) {
   if (m_valid && module_list.GetSize()) {
-    if (m_process_sp) {
-      for (LanguageRuntime *runtime : m_process_sp->GetLanguageRuntimes()) {
-        runtime->SymbolsDidLoad(module_list);
-      }
-    }
+    if (m_process_sp)
+      m_process_sp->SymbolsDidLoad(module_list);
 
     m_breakpoint_list.UpdateBreakpoints(module_list, true, false);
     m_internal_breakpoint_list.UpdateBreakpoints(module_list, true, false);
