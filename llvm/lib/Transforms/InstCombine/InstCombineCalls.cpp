@@ -5346,10 +5346,18 @@ Instruction *InstCombinerImpl::visitCallBase(CallBase &Call) {
   // this.  None of these calls are seen as possibly dead so go ahead and
   // delete the instruction now.
   if (CallInst *CI = dyn_cast<CallInst>(&Call)) {
-    Instruction *I = tryOptimizeCall(CI);
-    // If we changed something return the result, etc. Otherwise let
-    // the fallthrough check.
-    if (I) return eraseInstFromFunction(*I);
+    // Try to optimize the call via LibcallSimplifier.
+    if (Instruction *I = tryOptimizeCall(CI))
+      return eraseInstFromFunction(*I);
+
+    // Try to fold a constant-foldable call into a phi operand. There is
+    // nothing to replace if the call is unused, and attempting the fold would
+    // create a dead phi on every visit.
+    Function *F = CI->getCalledFunction();
+    if (F && !CI->use_empty() && canConstantFoldCallTo(CI, F, &TLI))
+      for (auto *Phi : make_isa_range<PHINode>(CI->args()))
+        if (Instruction *R = foldOpIntoPhi(*CI, Phi))
+          return eraseInstFromFunction(*R);
   }
 
   if (!Call.use_empty() && !Call.isMustTailCall())

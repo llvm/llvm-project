@@ -84,8 +84,7 @@ define i64 @strlen_phi_diff_len(i1 %c) {
 ; CHECK:       else:
 ; CHECK-NEXT:    br label [[JOIN]]
 ; CHECK:       join:
-; CHECK-NEXT:    [[P:%.*]] = phi ptr [ @abc, [[THEN]] ], [ @abcd, [[ELSE]] ]
-; CHECK-NEXT:    [[LEN:%.*]] = call i64 @strlen(ptr noundef nonnull dereferenceable(1) [[P]])
+; CHECK-NEXT:    [[LEN:%.*]] = phi i64 [ 3, [[THEN]] ], [ 4, [[ELSE]] ]
 ; CHECK-NEXT:    ret i64 [[LEN]]
 ;
 entry:
@@ -114,10 +113,7 @@ define i64 @strlen_phi_multi_use_identical(i1 %c) {
 ; CHECK:       else:
 ; CHECK-NEXT:    br label [[JOIN]]
 ; CHECK:       join:
-; CHECK-NEXT:    [[P1:%.*]] = phi ptr [ @abc, [[THEN]] ], [ @abcd, [[ELSE]] ]
-; CHECK-NEXT:    [[LEN1:%.*]] = call i64 @strlen(ptr noundef nonnull dereferenceable(1) [[P1]])
-; CHECK-NEXT:    [[LEN2:%.*]] = call i64 @strlen(ptr noundef nonnull dereferenceable(1) [[P1]])
-; CHECK-NEXT:    [[P:%.*]] = mul i64 [[LEN1]], [[LEN2]]
+; CHECK-NEXT:    [[P:%.*]] = phi i64 [ 9, [[THEN]] ], [ 16, [[ELSE]] ]
 ; CHECK-NEXT:    ret i64 [[P]]
 ;
 entry:
@@ -181,11 +177,10 @@ define i64 @strlen_phi_other_block(i1 %c) {
 ; CHECK:       else:
 ; CHECK-NEXT:    br label [[JOIN]]
 ; CHECK:       join:
-; CHECK-NEXT:    [[P1:%.*]] = phi ptr [ @abc, [[THEN]] ], [ @abcd, [[ELSE]] ]
+; CHECK-NEXT:    [[P:%.*]] = phi i64 [ 3, [[THEN]] ], [ 4, [[ELSE]] ]
 ; CHECK-NEXT:    call void @side()
 ; CHECK-NEXT:    br label [[EXIT:%.*]]
 ; CHECK:       exit:
-; CHECK-NEXT:    [[P:%.*]] = call i64 @strlen(ptr noundef nonnull dereferenceable(1) [[P1]])
 ; CHECK-NEXT:    ret i64 [[P]]
 ;
 entry:
@@ -343,8 +338,7 @@ define double @sqrt_phi(i1 %c) {
 ; CHECK:       else:
 ; CHECK-NEXT:    br label [[JOIN]]
 ; CHECK:       join:
-; CHECK-NEXT:    [[P1:%.*]] = phi double [ 4.000000e+00, [[THEN]] ], [ 9.000000e+00, [[ELSE]] ]
-; CHECK-NEXT:    [[P:%.*]] = call double @sqrt(double [[P1]])
+; CHECK-NEXT:    [[P:%.*]] = phi double [ 2.000000e+00, [[THEN]] ], [ 3.000000e+00, [[ELSE]] ]
 ; CHECK-NEXT:    ret double [[P]]
 ;
 entry:
@@ -369,15 +363,15 @@ define double @exp2_speculatable_phi_other_block(i1 %c, double %x) {
 ; CHECK-NEXT:    br i1 [[C:%.*]], label [[THEN:%.*]], label [[ELSE:%.*]]
 ; CHECK:       then:
 ; CHECK-NEXT:    call void @side()
+; CHECK-NEXT:    [[TMP0:%.*]] = call double @exp2(double [[X:%.*]])
 ; CHECK-NEXT:    br label [[JOIN:%.*]]
 ; CHECK:       else:
 ; CHECK-NEXT:    br label [[JOIN]]
 ; CHECK:       join:
-; CHECK-NEXT:    [[P1:%.*]] = phi double [ [[X:%.*]], [[THEN]] ], [ 3.000000e+00, [[ELSE]] ]
+; CHECK-NEXT:    [[P:%.*]] = phi double [ [[TMP0]], [[THEN]] ], [ 8.000000e+00, [[ELSE]] ]
 ; CHECK-NEXT:    call void @side()
 ; CHECK-NEXT:    br label [[EXIT:%.*]]
 ; CHECK:       exit:
-; CHECK-NEXT:    [[P:%.*]] = call double @exp2(double [[P1]])
 ; CHECK-NEXT:    ret double [[P]]
 ;
 entry:
