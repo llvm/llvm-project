@@ -671,4 +671,15 @@ def ACCCGToGPU : InterfacePass<"acc-cg-to-gpu", "mlir::FunctionOpInterface"> {
   ];
 }
 
+def ACCMarkBarrierFreeLoops : InterfacePass<"acc-mark-barrier-free-loops",
+                                            "mlir::FunctionOpInterface"> {
+  let summary = "Mark vector loops that need no barrier after them";
+  let description = [{
+    Sets `acc.no_barrier_after` on the thread-x loops of acc.compute_region
+    whose lanes only access their own elements before and after the loop.
+    `acc-cg-to-gpu` emits no barrier after a marked loop. A loop without the
+    attribute keeps its barrier, so the pass is optional.
+  }];
+}
+
 #endif // MLIR_DIALECT_OPENACC_TRANSFORMS_PASSES

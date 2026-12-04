@@ -1,4 +1,4 @@
-// RUN: mlir-opt %s --pass-pipeline="builtin.module(func.func(acc-cg-to-gpu{device-type=nvidia}),gpu.module(gpu.func(acc-cg-to-gpu{device-type=nvidia})))" --split-input-file | FileCheck %s
+// RUN: mlir-opt %s --pass-pipeline="builtin.module(func.func(acc-mark-barrier-free-loops,acc-cg-to-gpu{device-type=nvidia}),gpu.module(gpu.func(acc-cg-to-gpu{device-type=nvidia})))" --split-input-file | FileCheck %s
 
 // The barrier after a loop partitioned across the lanes of a row orders the
 // accesses of different lanes that run before it and after it. It is not

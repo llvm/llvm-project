@@ -135,6 +135,7 @@
 namespace mlir {
 namespace acc {
 #define GEN_PASS_DEF_ACCCGTOGPU
+#define GEN_PASS_DEF_ACCMARKBARRIERFREELOOPS
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h.inc"
 } // namespace acc
 } // namespace mlir
@@ -5142,14 +5143,6 @@ public:
                                           ? cachedAnalysis->get()
                                           : getAnalysis<acc::OpenACCSupport>();
 
-    // Decide which barriers are not needed before anything is lowered; the
-    // lowering only reads the result.
-    IRRewriter marker(context);
-    funcOp->walk([&](acc::ComputeRegionOp op) {
-      ACCCGToGPULowering(op, marker, accSupport, options)
-          .markLoopsWithoutBarrier();
-    });
-
     RewritePatternSet patterns(context);
     patterns.insert<ACCComputeRegionToGPUPattern>(context, accSupport, options);
     patterns.insert<RemoveParWidth>(context);
@@ -5160,6 +5153,27 @@ public:
                                       std::move(patterns)))) {
       signalPassFailure();
     }
+  }
+};
+
+/// Decides which barriers after vector loops are not needed, ahead of the
+/// lowering, which only reads the result.
+class ACCMarkBarrierFreeLoops
+    : public acc::impl::ACCMarkBarrierFreeLoopsBase<ACCMarkBarrierFreeLoops> {
+public:
+  void runOnOperation() override {
+    FunctionOpInterface funcOp = getOperation();
+    std::optional<std::reference_wrapper<acc::OpenACCSupport>> cachedAnalysis =
+        getCachedParentAnalysis<acc::OpenACCSupport>(funcOp->getParentOp());
+    acc::OpenACCSupport &accSupport = cachedAnalysis
+                                          ? cachedAnalysis->get()
+                                          : getAnalysis<acc::OpenACCSupport>();
+    ACCCGToGPUOptions options;
+    IRRewriter rewriter(funcOp->getContext());
+    funcOp->walk([&](acc::ComputeRegionOp op) {
+      ACCCGToGPULowering(op, rewriter, accSupport, options)
+          .markLoopsWithoutBarrier();
+    });
   }
 };
 } // namespace
