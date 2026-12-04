@@ -3682,6 +3682,8 @@ static Constant *ConstantFoldIntrinsicCall2(Intrinsic::ID IntrinsicID, Type *Ty,
     case Intrinsic::minimum:
     case Intrinsic::maximumnum:
     case Intrinsic::minimumnum:
+    case Intrinsic::nvvm_fmax_d:
+    case Intrinsic::nvvm_fmin_d:
       // If one argument is undef, return the other argument.
       if (IsOp0Undef)
         return Operands[1];
@@ -3689,7 +3691,6 @@ static Constant *ConstantFoldIntrinsicCall2(Intrinsic::ID IntrinsicID, Type *Ty,
         return Operands[0];
       break;
 
-    case Intrinsic::nvvm_fmax_d:
     case Intrinsic::nvvm_fmax_f:
     case Intrinsic::nvvm_fmax_ftz_f:
     case Intrinsic::nvvm_fmax_ftz_nan_f:
@@ -3699,7 +3700,6 @@ static Constant *ConstantFoldIntrinsicCall2(Intrinsic::ID IntrinsicID, Type *Ty,
     case Intrinsic::nvvm_fmax_nan_xorsign_abs_f:
     case Intrinsic::nvvm_fmax_xorsign_abs_f:
 
-    case Intrinsic::nvvm_fmin_d:
     case Intrinsic::nvvm_fmin_f:
     case Intrinsic::nvvm_fmin_ftz_f:
     case Intrinsic::nvvm_fmin_ftz_nan_f:
@@ -3708,15 +3708,21 @@ static Constant *ConstantFoldIntrinsicCall2(Intrinsic::ID IntrinsicID, Type *Ty,
     case Intrinsic::nvvm_fmin_nan_f:
     case Intrinsic::nvvm_fmin_nan_xorsign_abs_f:
     case Intrinsic::nvvm_fmin_xorsign_abs_f:
-      // If one arg is undef, apply the intrinsic's FTZ and NaN handling to
-      // the other constant argument.
+      // If one arg is undef, the other arg can be returned only if it is
+      // constant, as we may need to flush it to sign-preserving zero or
+      // canonicalize the NaN.
       if (!IsOp0Undef && !IsOp1Undef)
         break;
       if (auto *Op = dyn_cast<ConstantFP>(Operands[IsOp0Undef ? 1 : 0])) {
-        const APFloat &V = Op->getValueAPF();
-        // min(x, x) applies flushing and the NaN policy to the chosen operand.
-        return nvvm::tryFoldNVVMFPConst(Ty, FPOp::MinimumNum, {V, V},
-                                        nvvm::FMinFMaxShouldFTZ(IntrinsicID));
+        if (Op->isNaN()) {
+          APInt NVCanonicalNaN(32, 0x7fffffff);
+          return ConstantFP::get(
+              Ty, APFloat(Ty->getFltSemantics(), NVCanonicalNaN));
+        }
+        if (nvvm::FMinFMaxShouldFTZ(IntrinsicID))
+          return ConstantFP::get(Ty, FTZPreserveSign(Op->getValueAPF()));
+        else
+          return Op;
       }
       break;
     }

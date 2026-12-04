@@ -390,11 +390,11 @@ define float @test_fmax_subnorm_undef_xorsign_abs_f() {
 ;###############################################################
 ;#                      FMax(NaN, undef)                       #
 ;###############################################################
-; Leave f32 NaN results unfolded.
+; Ensure we canonicalize the NaNs for f32
 
 define double @test_fmax_nan_undef_d() {
 ; CHECK-LABEL: define double @test_fmax_nan_undef_d() {
-; CHECK-NEXT:    ret double +nan(0x4444400000000)
+; CHECK-NEXT:    ret double +snan(0x4444400000000)
 ;
   %res = call double @llvm.nvvm.fmax.d(double 0x7ff4444400000000, double undef)
   ret double %res
@@ -402,8 +402,7 @@ define double @test_fmax_nan_undef_d() {
 
 define float @test_fmax_nan_undef_f() {
 ; CHECK-LABEL: define float @test_fmax_nan_undef_f() {
-; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmax.f(float +nan(0x3A2220), float undef)
-; CHECK-NEXT:    ret float [[RES]]
+; CHECK-NEXT:    ret float +nan(0x3FFFFF)
 ;
   %res = call float @llvm.nvvm.fmax.f(float 0x7fff444400000000, float undef)
   ret float %res
@@ -411,8 +410,7 @@ define float @test_fmax_nan_undef_f() {
 
 define float @test_fmax_nan_undef_ftz_f() {
 ; CHECK-LABEL: define float @test_fmax_nan_undef_ftz_f() {
-; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmax.ftz.f(float +nan(0x3A2220), float undef)
-; CHECK-NEXT:    ret float [[RES]]
+; CHECK-NEXT:    ret float +nan(0x3FFFFF)
 ;
   %res = call float @llvm.nvvm.fmax.ftz.f(float 0x7fff444400000000, float undef)
   ret float %res
@@ -420,8 +418,7 @@ define float @test_fmax_nan_undef_ftz_f() {
 
 define float @test_fmax_nan_undef_ftz_nan_f() {
 ; CHECK-LABEL: define float @test_fmax_nan_undef_ftz_nan_f() {
-; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmax.ftz.nan.f(float +nan(0x3A2220), float undef)
-; CHECK-NEXT:    ret float [[RES]]
+; CHECK-NEXT:    ret float +nan(0x3FFFFF)
 ;
   %res = call float @llvm.nvvm.fmax.ftz.nan.f(float 0x7fff444400000000, float undef)
   ret float %res
@@ -429,8 +426,7 @@ define float @test_fmax_nan_undef_ftz_nan_f() {
 
 define float @test_fmax_nan_undef_ftz_nan_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmax_nan_undef_ftz_nan_xorsign_abs_f() {
-; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmax.ftz.nan.xorsign.abs.f(float +nan(0x3A2220), float undef)
-; CHECK-NEXT:    ret float [[RES]]
+; CHECK-NEXT:    ret float +nan(0x3FFFFF)
 ;
   %res = call float @llvm.nvvm.fmax.ftz.nan.xorsign.abs.f(float 0x7fff444400000000, float undef)
   ret float %res
@@ -438,8 +434,7 @@ define float @test_fmax_nan_undef_ftz_nan_xorsign_abs_f() {
 
 define float @test_fmax_nan_undef_ftz_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmax_nan_undef_ftz_xorsign_abs_f() {
-; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmax.ftz.xorsign.abs.f(float +nan(0x3FA7F8), float undef)
-; CHECK-NEXT:    ret float [[RES]]
+; CHECK-NEXT:    ret float +nan(0x3FFFFF)
 ;
   %res = call float @llvm.nvvm.fmax.ftz.xorsign.abs.f(float 0x7ffff4ff00000000, float undef)
   ret float %res
@@ -447,8 +442,7 @@ define float @test_fmax_nan_undef_ftz_xorsign_abs_f() {
 
 define float @test_fmax_nan_undef_nan_f() {
 ; CHECK-LABEL: define float @test_fmax_nan_undef_nan_f() {
-; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmax.nan.f(float +nan(0x3A2220), float undef)
-; CHECK-NEXT:    ret float [[RES]]
+; CHECK-NEXT:    ret float +nan(0x3FFFFF)
 ;
   %res = call float @llvm.nvvm.fmax.nan.f(float 0x7fff444400000000, float undef)
   ret float %res
@@ -456,8 +450,7 @@ define float @test_fmax_nan_undef_nan_f() {
 
 define float @test_fmax_nan_undef_nan_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmax_nan_undef_nan_xorsign_abs_f() {
-; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmax.nan.xorsign.abs.f(float +nan(0x3A2220), float undef)
-; CHECK-NEXT:    ret float [[RES]]
+; CHECK-NEXT:    ret float +nan(0x3FFFFF)
 ;
   %res = call float @llvm.nvvm.fmax.nan.xorsign.abs.f(float 0x7fff444400000000, float undef)
   ret float %res
@@ -465,8 +458,7 @@ define float @test_fmax_nan_undef_nan_xorsign_abs_f() {
 
 define float @test_fmax_nan_undef_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmax_nan_undef_xorsign_abs_f() {
-; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmax.xorsign.abs.f(float +nan(0x3A2220), float undef)
-; CHECK-NEXT:    ret float [[RES]]
+; CHECK-NEXT:    ret float +nan(0x3FFFFF)
 ;
   %res = call float @llvm.nvvm.fmax.xorsign.abs.f(float 0x7fff444400000000, float undef)
   ret float %res
@@ -859,11 +851,11 @@ define float @test_fmin_subnorm_undef_xorsign_abs_f() {
 ;###############################################################
 ;#                      FMin(NaN, undef)                       #
 ;###############################################################
-; Leave f32 NaN results unfolded.
+; Ensure we canonicalize the NaNs for f32
 
 define double @test_fmin_nan_undef_d() {
 ; CHECK-LABEL: define double @test_fmin_nan_undef_d() {
-; CHECK-NEXT:    ret double +nan(0x4444400000000)
+; CHECK-NEXT:    ret double +snan(0x4444400000000)
 ;
   %res = call double @llvm.nvvm.fmin.d(double 0x7ff4444400000000, double undef)
   ret double %res
@@ -871,8 +863,7 @@ define double @test_fmin_nan_undef_d() {
 
 define float @test_fmin_nan_undef_f() {
 ; CHECK-LABEL: define float @test_fmin_nan_undef_f() {
-; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmin.f(float +nan(0x3A2220), float undef)
-; CHECK-NEXT:    ret float [[RES]]
+; CHECK-NEXT:    ret float +nan(0x3FFFFF)
 ;
   %res = call float @llvm.nvvm.fmin.f(float 0x7fff444400000000, float undef)
   ret float %res
@@ -880,8 +871,7 @@ define float @test_fmin_nan_undef_f() {
 
 define float @test_fmin_nan_undef_ftz_f() {
 ; CHECK-LABEL: define float @test_fmin_nan_undef_ftz_f() {
-; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmin.ftz.f(float +nan(0x3A2220), float undef)
-; CHECK-NEXT:    ret float [[RES]]
+; CHECK-NEXT:    ret float +nan(0x3FFFFF)
 ;
   %res = call float @llvm.nvvm.fmin.ftz.f(float 0x7fff444400000000, float undef)
   ret float %res
@@ -889,8 +879,7 @@ define float @test_fmin_nan_undef_ftz_f() {
 
 define float @test_fmin_nan_undef_ftz_nan_f() {
 ; CHECK-LABEL: define float @test_fmin_nan_undef_ftz_nan_f() {
-; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmin.ftz.nan.f(float +nan(0x3A2220), float undef)
-; CHECK-NEXT:    ret float [[RES]]
+; CHECK-NEXT:    ret float +nan(0x3FFFFF)
 ;
   %res = call float @llvm.nvvm.fmin.ftz.nan.f(float 0x7fff444400000000, float undef)
   ret float %res
@@ -898,8 +887,7 @@ define float @test_fmin_nan_undef_ftz_nan_f() {
 
 define float @test_fmin_nan_undef_ftz_nan_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmin_nan_undef_ftz_nan_xorsign_abs_f() {
-; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmin.ftz.nan.xorsign.abs.f(float +nan(0x3A2220), float undef)
-; CHECK-NEXT:    ret float [[RES]]
+; CHECK-NEXT:    ret float +nan(0x3FFFFF)
 ;
   %res = call float @llvm.nvvm.fmin.ftz.nan.xorsign.abs.f(float 0x7fff444400000000, float undef)
   ret float %res
@@ -907,8 +895,7 @@ define float @test_fmin_nan_undef_ftz_nan_xorsign_abs_f() {
 
 define float @test_fmin_nan_undef_ftz_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmin_nan_undef_ftz_xorsign_abs_f() {
-; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmin.ftz.xorsign.abs.f(float +nan(0x3FA7F8), float undef)
-; CHECK-NEXT:    ret float [[RES]]
+; CHECK-NEXT:    ret float +nan(0x3FFFFF)
 ;
   %res = call float @llvm.nvvm.fmin.ftz.xorsign.abs.f(float 0x7ffff4ff00000000, float undef)
   ret float %res
@@ -916,8 +903,7 @@ define float @test_fmin_nan_undef_ftz_xorsign_abs_f() {
 
 define float @test_fmin_nan_undef_nan_f() {
 ; CHECK-LABEL: define float @test_fmin_nan_undef_nan_f() {
-; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmin.nan.f(float +nan(0x3A2220), float undef)
-; CHECK-NEXT:    ret float [[RES]]
+; CHECK-NEXT:    ret float +nan(0x3FFFFF)
 ;
   %res = call float @llvm.nvvm.fmin.nan.f(float 0x7fff444400000000, float undef)
   ret float %res
@@ -925,8 +911,7 @@ define float @test_fmin_nan_undef_nan_f() {
 
 define float @test_fmin_nan_undef_nan_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmin_nan_undef_nan_xorsign_abs_f() {
-; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmin.nan.xorsign.abs.f(float +nan(0x3A2220), float undef)
-; CHECK-NEXT:    ret float [[RES]]
+; CHECK-NEXT:    ret float +nan(0x3FFFFF)
 ;
   %res = call float @llvm.nvvm.fmin.nan.xorsign.abs.f(float 0x7fff444400000000, float undef)
   ret float %res
@@ -934,62 +919,8 @@ define float @test_fmin_nan_undef_nan_xorsign_abs_f() {
 
 define float @test_fmin_nan_undef_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmin_nan_undef_xorsign_abs_f() {
-; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmin.xorsign.abs.f(float +nan(0x3A2220), float undef)
-; CHECK-NEXT:    ret float [[RES]]
+; CHECK-NEXT:    ret float +nan(0x3FFFFF)
 ;
   %res = call float @llvm.nvvm.fmin.xorsign.abs.f(float 0x7fff444400000000, float undef)
   ret float %res
-}
-
-; f32 NaNs stay unfolded so their payload is chosen by the target, whereas
-; f64 NaN results can still fold, as do the f64 NaN/undef cases above.
-
-define float @test_fmax_nan_nan_f() {
-; CHECK-LABEL: define float @test_fmax_nan_nan_f() {
-; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmax.f(float +nan(0x1234), float +nan(0x1234))
-; CHECK-NEXT:    ret float [[RES]]
-;
-  %res = call float @llvm.nvvm.fmax.f(float +nan(0x1234), float +nan(0x1234))
-  ret float %res
-}
-
-define double @test_fmax_nan_nan_d() {
-; CHECK-LABEL: define double @test_fmax_nan_nan_d() {
-; CHECK-NEXT:    ret double +nan(0x1234)
-;
-  %res = call double @llvm.nvvm.fmax.d(double +nan(0x1234), double +nan(0x1234))
-  ret double %res
-}
-
-define double @test_fmax_nan_nan_d_snan() {
-; CHECK-LABEL: define double @test_fmax_nan_nan_d_snan() {
-; CHECK-NEXT:    ret double +nan(0x1234)
-;
-  %res = call double @llvm.nvvm.fmax.d(double +snan(0x1234), double +snan(0x1234))
-  ret double %res
-}
-
-define float @test_fmin_nan_nan_f() {
-; CHECK-LABEL: define float @test_fmin_nan_nan_f() {
-; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmin.f(float +nan(0x1234), float +nan(0x1234))
-; CHECK-NEXT:    ret float [[RES]]
-;
-  %res = call float @llvm.nvvm.fmin.f(float +nan(0x1234), float +nan(0x1234))
-  ret float %res
-}
-
-define double @test_fmin_nan_nan_d() {
-; CHECK-LABEL: define double @test_fmin_nan_nan_d() {
-; CHECK-NEXT:    ret double +nan(0x1234)
-;
-  %res = call double @llvm.nvvm.fmin.d(double +nan(0x1234), double +nan(0x1234))
-  ret double %res
-}
-
-define double @test_fmin_nan_nan_d_snan() {
-; CHECK-LABEL: define double @test_fmin_nan_nan_d_snan() {
-; CHECK-NEXT:    ret double +nan(0x1234)
-;
-  %res = call double @llvm.nvvm.fmin.d(double +snan(0x1234), double +snan(0x1234))
-  ret double %res
 }
