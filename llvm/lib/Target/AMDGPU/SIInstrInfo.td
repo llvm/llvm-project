@@ -1311,7 +1311,9 @@ def omod0 : DefaultOperand<omod, 0>;
 // default to help deal with some cases where the operand appears
 // before a mandatory operand.
 def Clamp : NamedBitOperand<"clamp">;
-def Clamp0 : DefaultOperand<Clamp, 0>;
+def Clamp0 : DefaultOperand<Clamp, 0> {
+  let DecoderMethod = "decodeClamp";
+}
 def highmod : NamedBitOperand<"high", "High">;
 
 def CPol : CustomOperand<1>;
