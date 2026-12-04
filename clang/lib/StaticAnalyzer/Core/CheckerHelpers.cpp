@@ -13,7 +13,9 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/CheckerHelpers.h"
 #include "clang/AST/Decl.h"
 #include "clang/AST/Expr.h"
+#include "clang/Basic/TargetInfo.h"
 #include "clang/Lex/Preprocessor.h"
+#include "clang/StaticAnalyzer/Core/PathSensitive/APSIntType.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ProgramState.h"
 #include "llvm/ADT/STLExtras.h"
 #include <iterator>
@@ -121,6 +123,9 @@ std::optional<int> tryExpandAsInteger(StringRef Macro, const Preprocessor &PP) {
   };
   llvm::copy_if(MI->tokens(), std::back_inserter(FilteredTokens), IsNotParen);
 
+  if (FilteredTokens.empty())
+    return std::nullopt;
+
   // Parse an integer at the end of the macro definition.
   const Token &T = FilteredTokens.back();
 
@@ -154,7 +159,14 @@ std::optional<int> tryExpandAsInteger(StringRef Macro, const Preprocessor &PP) {
     }
   }
 
-  return IntValue.getExtValue();
+  // System headers may spell a negative int as a literal above INT_MAX (e.g.
+  // 0xFFFFFFFF), so accept every value that fits into the bits of an int.
+  const APSIntType IntType(PP.getTargetInfo().getIntWidth(),
+                           /*Unsigned=*/false);
+  if (IntType.testInRange(IntValue, /*AllowMixedSign=*/true) !=
+      APSIntType::RTR_Within)
+    return std::nullopt;
+  return IntType.convert(IntValue).getExtValue();
 }
 
 OperatorKind operationKindFromOverloadedOperator(OverloadedOperatorKind OOK,

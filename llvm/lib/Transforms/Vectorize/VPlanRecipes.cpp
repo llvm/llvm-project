@@ -41,6 +41,7 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
 #include "llvm/Transforms/Utils/LoopUtils.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include <cassert>
 
 using namespace llvm;
@@ -675,6 +676,8 @@ VPInstruction::VPInstruction(unsigned Opcode, ArrayRef<VPValue *> Operands,
       (!alwaysGeneratesSingleScalar(Opcode) || this->GeneratesSingleScalar) &&
       "GeneratesSingleScalar must be set for opcodes that always generate "
       "a single scalar");
+  assert((!this->GeneratesSingleScalar || !isVectorToScalar()) &&
+         "vector-to-scalar opcodes must not be marked GeneratesSingleScalar");
   assert(flagsValidForOpcode(getOpcode()) &&
          "Set flags not supported for the provided opcode");
   assert(hasRequiredFlagsForOpcode(getOpcode(), getScalarType()) &&
@@ -1843,6 +1846,8 @@ bool VPInstruction::opcodeMayReadOrWriteFromMemory() const {
 
 bool VPInstruction::usesFirstLaneOnly(const VPValue *Op) const {
   assert(is_contained(operands(), Op) && "Op must be an operand of the recipe");
+  if (doesGenerateSingleScalar())
+    return true;
   if (vputils::propagatesFirstLaneUse(this, Op))
     return vputils::onlyFirstLaneUsed(this);
 
@@ -1855,19 +1860,14 @@ bool VPInstruction::usesFirstLaneOnly(const VPValue *Op) const {
     return Op == getOperand(1) || Op == getOperand(2);
   case VPInstruction::ExtractLastActive:
     return Op == getOperand(0);
-  case Instruction::PHI:
-  case Instruction::Load:
   case VPInstruction::ActiveLaneMask:
   case VPInstruction::WideActiveLaneMask:
-  case VPInstruction::ExplicitVectorLength:
   case VPInstruction::CanonicalIVIncrementForPart:
   case VPInstruction::BranchOnCount:
   case VPInstruction::BranchOnCond:
   case VPInstruction::BranchOnTwoConds:
   case VPInstruction::Broadcast:
-  case VPInstruction::Intrinsic:
   case VPInstruction::ReductionStartVector:
-  case VPInstruction::ResumeForEpilogue:
   case VPInstruction::BuildVector:
     return true;
   case VPInstruction::WideVectorLoad:
@@ -4373,9 +4373,11 @@ InstructionCost VPReplicateRecipe::computeCost(ElementCount VF,
       }
     }
 
+    Type *ResTy = this->getScalarType();
+    if (!ResTy->isVoidTy() && vputils::onlyScalarValuesUsed(this))
+      ResTy = Type::getVoidTy(ResTy->getContext());
     ScalarCost = ScalarCost * VF.getFixedValue() +
-                 Ctx.getScalarizationOverhead(this->getScalarType(),
-                                              to_vector(operands()), VF);
+                 Ctx.getScalarizationOverhead(ResTy, to_vector(operands()), VF);
     // If the recipe is not predicated (i.e. not in a replicate region), return
     // the scalar cost. Otherwise handle predicated cost.
     const VPRegionBlock *ParentRegion = getRegion();
@@ -4911,6 +4913,7 @@ void VPInterleaveRecipe::execute(VPTransformState &State) {
   assert((!needsMaskForGaps() || !State.VF.isScalable()) &&
          "Masking gaps for scalable vectors is not yet supported.");
   const InterleaveGroup<Instruction> *Group = getInterleaveGroup();
+  SmallVector<Value *, 4> GroupMembers(Group->members());
   Instruction *Instr = Group->getInsertPos();
 
   // Prepare for the vector type of the interleaved load/store.
@@ -4968,7 +4971,7 @@ void VPInterleaveRecipe::execute(VPTransformState &State) {
                                                 Group->getAlign(), "wide.vec");
     applyMetadata(*NewLoad);
     // TODO: Also manage existing metadata using VPIRMetadata.
-    Group->addMetadata(NewLoad);
+    propagateMetadataForVectorization(NewLoad, GroupMembers);
 
     ArrayRef<VPRecipeValue *> VPDefs = definedValues();
     if (VecTy->isScalableTy()) {
@@ -5072,7 +5075,7 @@ void VPInterleaveRecipe::execute(VPTransformState &State) {
 
   applyMetadata(*NewStoreInstr);
   // TODO: Also manage existing metadata using VPIRMetadata.
-  Group->addMetadata(NewStoreInstr);
+  propagateMetadataForVectorization(NewStoreInstr, GroupMembers);
 }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
@@ -5111,6 +5114,7 @@ void VPInterleaveEVLRecipe::execute(VPTransformState &State) {
   assert(!needsMaskForGaps() &&
          "Masking gaps for scalable vectors is not yet supported.");
   const InterleaveGroup<Instruction> *Group = getInterleaveGroup();
+  SmallVector<Value *, 4> GroupMembers(Group->members());
   Instruction *Instr = Group->getInsertPos();
 
   // Prepare for the vector type of the interleaved load/store.
@@ -5148,7 +5152,7 @@ void VPInterleaveEVLRecipe::execute(VPTransformState &State) {
 
     applyMetadata(*NewLoad);
     // TODO: Also manage existing metadata using VPIRMetadata.
-    Group->addMetadata(NewLoad);
+    propagateMetadataForVectorization(NewLoad, GroupMembers);
 
     // Scalable vectors cannot use arbitrary shufflevectors (only splats),
     // so must use intrinsics to deinterleave.
@@ -5213,7 +5217,7 @@ void VPInterleaveEVLRecipe::execute(VPTransformState &State) {
 
   applyMetadata(*NewStore);
   // TODO: Also manage existing metadata using VPIRMetadata.
-  Group->addMetadata(NewStore);
+  propagateMetadataForVectorization(NewStore, GroupMembers);
 }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)

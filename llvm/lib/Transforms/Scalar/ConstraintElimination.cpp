@@ -368,25 +368,26 @@ public:
   /// false.
   static constexpr unsigned MaxDoesHoldDepth = 2;
 
+  using DecomposeKey = std::pair<PointerIntPair<Value *, 1, bool>, unsigned>;
+
 private:
   /// Decompositions computed against the current state of the systems. Must be
   /// cleared when the system changes.
-  DenseMap<PointerIntPair<Value *, 1, bool>, Decomposition> DecomposeCache;
+  DenseMap<DecomposeKey, Decomposition> DecomposeCache;
 
   /// Current nesting depth of doesHold.
   unsigned DoesHoldDepth = 0;
 
-  /// Number of doesHold queries that have been cut off by MaxDoesHoldDepth so
-  /// far.
-  unsigned NumDepthLimitHits = 0;
-
 public:
-  DenseMap<PointerIntPair<Value *, 1, bool>, Decomposition> &
-  getDecomposeCache() {
+  DenseMap<DecomposeKey, Decomposition> &getDecomposeCache() {
     return DecomposeCache;
   }
 
-  unsigned getNumDepthLimitHits() const { return NumDepthLimitHits; }
+  unsigned getDoesHoldDepth() const { return DoesHoldDepth; }
+
+  static DecomposeKey getDecomposeKey(Value *V, bool IsSigned, unsigned Depth) {
+    return {{V, IsSigned}, Depth};
+  }
 
   ConstraintInfo(const DataLayout &DL, ArrayRef<Value *> FunctionArgs)
       : UnsignedCS(FunctionArgs), SignedCS(FunctionArgs), DL(DL) {
@@ -642,10 +643,16 @@ static bool isKnownNoWrap(Instruction::BinaryOps Opcode, Value *Op0, Value *Op1,
     if (!Signed)
       return Info.doesHold(CmpInst::ICMP_UGE, Op0, Op1);
 
-    // Op0 - Op1 does not wrap signed if 0 <=s Op1 <=s Op0.
-    if (Info.isKnownNonNegative(Op1) &&
-        Info.doesHold(CmpInst::ICMP_SGE, Op0, Op1))
-      return true;
+    if (auto Op1Sign = Info.getKnownSign(Op1, /*StrictlyNegative=*/false)) {
+      // Op0 - Op1 does not wrap signed if 0 <=s Op1 <=s Op0.
+      if (!*Op1Sign && Info.doesHold(CmpInst::ICMP_SGE, Op0, Op1))
+        return true;
+
+      // A signed sub of operands with the same sign cannot wrap. Only Op0 must
+      // be strictly negative, as 0 - INT_MIN wraps but INT_MIN - 0 does not.
+      if (Info.getKnownSign(Op0, /*StrictlyNegative=*/true) == Op1Sign)
+        return true;
+    }
   }
 
   if (!Signed && (NoWrapFlags & OBO::NoSignedWrap) &&
@@ -788,18 +795,19 @@ static Decomposition decompose(Value *V, ConstraintInfo &Info, bool IsSigned,
   if (!mayLookThrough(V))
     return decomposeImpl(V, Info, IsSigned, DL);
 
-  PointerIntPair<Value *, 1, bool> Key(V, IsSigned);
+  // Entries computed at a shallower doesHold depth had more nesting budget
+  // available, so they are at least as precise and can be reused here.
   auto &Cache = Info.getDecomposeCache();
-  auto It = Cache.find(Key);
-  if (It != Cache.end())
-    return It->second;
+  unsigned CurDepth = Info.getDoesHoldDepth();
+  for (unsigned Depth = 0; Depth <= CurDepth; ++Depth) {
+    auto It = Cache.find(ConstraintInfo::getDecomposeKey(V, IsSigned, Depth));
+    if (It != Cache.end())
+      return It->second;
+  }
 
-  unsigned HitsBefore = Info.getNumDepthLimitHits();
   Decomposition Result = decomposeImpl(V, Info, IsSigned, DL);
-  // If a doesHold query was cut off while decomposing, the result may be less
-  // precise than what a shallower query could compute, so don't cache it.
-  if (Info.getNumDepthLimitHits() == HitsBefore)
-    Info.getDecomposeCache().insert({Key, Result});
+  Info.getDecomposeCache().insert(
+      {ConstraintInfo::getDecomposeKey(V, IsSigned, CurDepth), Result});
   return Result;
 }
 
@@ -1190,7 +1198,6 @@ bool ConstraintInfo::doesHold(CmpInst::Predicate Pred, Value *A, Value *B) {
   // operations. Cut off deep nesting to bound stack usage and compile time.
   if (DoesHoldDepth >= MaxDoesHoldDepth) {
     ++NumDoesHoldDepthLimitHit;
-    ++NumDepthLimitHits;
     return false;
   }
   SaveAndRestore DepthScope(DoesHoldDepth, DoesHoldDepth + 1);
@@ -1229,11 +1236,13 @@ std::optional<bool> ConstraintInfo::getKnownSign(Value *V,
   KnownBits Known = computeKnownBits(V, DL);
   if (Known.isNonNegative())
     return false;
-  if (StrictlyNegative ? Known.isNegative() : Known.isNonPositive())
+  if (Known.isNegative())
     return true;
   Constant *Zero = ConstantInt::get(V->getType(), 0);
   if (doesHold(CmpInst::ICMP_SGE, V, Zero))
     return false;
+  if (!StrictlyNegative && Known.isNonPositive())
+    return true;
   auto NegativePred = StrictlyNegative ? CmpInst::ICMP_SLT : CmpInst::ICMP_SLE;
   if (doesHold(NegativePred, V, Zero))
     return true;

@@ -29,3 +29,9 @@ ymoder a0, a1 // expected-error:1 {{instruction requires the following: 'Zyhybri
 ymodew a0, a1, a2 // expected-error:1 {{instruction requires the following: 'Zyhybrid' (Hybrid Extension for RVI Compatibility)}}
 ymodeswy // expected-error:1 {{instruction requires the following: 'Zyhybrid' (Hybrid Extension for RVI Compatibility)}}
 ymodeswi // expected-error:1 {{instruction requires the following: 'Zyhybrid' (Hybrid Extension for RVI Compatibility)}}
+
+lw a0, 0(f0) // expected-error:10 {{register must be a GPR excluding zero (x0)}}
+ly f0, 0(a0) // expected-error:4 {{register must be a GPR}}
+ly a0, 0(f0) // expected-error:10 {{register must be a GPR excluding zero (x0)}}
+sy f0, 0(a0) // expected-error:4 {{register must be a GPR}}
+yaddi f0, a0, 0 // expected-error:7 {{register must be a GPR}}
