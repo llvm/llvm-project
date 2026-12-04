@@ -28,11 +28,16 @@ extern "C" void omp_target_free(void *, int);
 // and DEALLOCATE.
 static PointerDeviceMap allocDeviceMap;
 
-/// Allocate \p AllocationSize bytes on the current default OpenMP device.
-static void *OpenMPAlloc(
-    std::size_t AllocationSize, std::size_t, std::int64_t *) {
+/// Allocate \p sizeInBytes bytes on the current default OpenMP device.
+/// The alignment request is not forwarded: omp_target_alloc has no alignment
+/// argument and offload device allocators return memory that is aligned well
+/// beyond kDefaultArrayAlignment (the CUDA Fortran allocators make the same
+/// assumption).
+static void *OpenMPAlloc(std::size_t sizeInBytes,
+    [[maybe_unused]] std::size_t alignment,
+    [[maybe_unused]] std::int64_t *asyncObject) {
   int device{omp_get_default_device()};
-  void *pointer{omp_target_alloc(AllocationSize, device)};
+  void *pointer{omp_target_alloc(sizeInBytes, device)};
   if (pointer) {
     allocDeviceMap.insert(pointer, device);
   }
