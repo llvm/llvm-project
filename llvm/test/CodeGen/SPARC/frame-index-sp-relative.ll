@@ -109,6 +109,66 @@ define void @var_sized(i32 %n) nounwind {
   ret void
 }
 
+; Inline asm that moves %sp, so %small has to be addressed from %fp.
+define i32 @inline_asm_moves_sp() nounwind {
+; V8-LABEL: inline_asm_moves_sp:
+; V8:       ! %bb.0:
+; V8-NEXT:    sethi 8, %g1
+; V8-NEXT:    xor %g1, -96, %g1
+; V8-NEXT:    save %sp, %g1, %sp
+; V8-NEXT:    sethi 7, %g1
+; V8-NEXT:    xor %g1, -1024, %g1
+; V8-NEXT:    add %g1, %fp, %g1
+; V8-NEXT:    call use
+; V8-NEXT:    add %g1, 0, %o0
+; V8-NEXT:    mov 1, %i0
+; V8-NEXT:    sethi 8, %g1
+; V8-NEXT:    xor %g1, -4, %g1
+; V8-NEXT:    add %g1, %fp, %g1
+; V8-NEXT:    st %i0, [%g1]
+; V8-NEXT:    !APP
+; V8-NEXT:    add %sp, -64, %sp
+; V8-NEXT:    !NO_APP
+; V8-NEXT:    sethi 8, %g1
+; V8-NEXT:    xor %g1, -4, %g1
+; V8-NEXT:    add %g1, %fp, %g1
+; V8-NEXT:    ld [%g1], %i0
+; V8-NEXT:    ret
+; V8-NEXT:    restore
+;
+; V9-LABEL: inline_asm_moves_sp:
+; V9:       ! %bb.0:
+; V9-NEXT:    sethi 8, %g1
+; V9-NEXT:    xor %g1, -192, %g1
+; V9-NEXT:    save %sp, %g1, %sp
+; V9-NEXT:    sethi 6, %g1
+; V9-NEXT:    xor %g1, -1, %g1
+; V9-NEXT:    add %g1, %fp, %g1
+; V9-NEXT:    call use
+; V9-NEXT:    add %g1, 0, %o0
+; V9-NEXT:    mov 1, %i0
+; V9-NEXT:    sethi 6, %g1
+; V9-NEXT:    xor %g1, -5, %g1
+; V9-NEXT:    add %g1, %fp, %g1
+; V9-NEXT:    st %i0, [%g1]
+; V9-NEXT:    !APP
+; V9-NEXT:    add %sp, -64, %sp
+; V9-NEXT:    !NO_APP
+; V9-NEXT:    sethi 6, %g1
+; V9-NEXT:    xor %g1, -5, %g1
+; V9-NEXT:    add %g1, %fp, %g1
+; V9-NEXT:    ld [%g1], %i0
+; V9-NEXT:    ret
+; V9-NEXT:    restore
+  %big = alloca [8192 x i8], align 8
+  %small = alloca i32, align 4
+  call void @use(ptr %big)
+  store i32 1, ptr %small
+  call void asm sideeffect "add %sp, -64, %sp", "~{o6}"()
+  %v = load volatile i32, ptr %small
+  ret i32 %v
+}
+
 define void @far_from_both() nounwind {
 ; V8-LABEL: far_from_both:
 ; V8:       ! %bb.0:
