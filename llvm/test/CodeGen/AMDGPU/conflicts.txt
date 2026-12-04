@@ -1,0 +1,15 @@
+GlobalISel/llvm.amdgcn.div.fmas.ll
+GlobalISel/load-uniform-in-vgpr.ll
+GlobalISel/load-zero-and-sign-extending-uniform-in-vgpr.ll
+a-v-flat-atomic-cmpxchg.ll
+a-v-flat-atomicrmw.ll
+bitinsert-bitextract-fp.ll
+bitinsert-bitextract.ll
+call-argument-types.ll
+fneg-combines.ll
+llvm.amdgcn.sched.group.barrier.ll
+llvm.round.ll
+load-global-i32.ll
+local-stack-alloc-block-sp-reference.ll
+ptradd-sdag-optimizations.ll
+shrink-add-sub-constant.ll
