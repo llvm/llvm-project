@@ -76,8 +76,12 @@ class OpenACCClauseCIREmitter final
       lastDeviceTypeValues.push_back(decodeDeviceType(arg.getIdentifierInfo()));
   }
 
-  mlir::Value emitIntExpr(const Expr *intExpr, bool signless = false) {
-    return cgf.emitOpenACCIntExpr(intExpr, signless);
+  mlir::Value emitIntExpr(const Expr *intExpr) {
+    return cgf.emitOpenACCIntExpr(intExpr);
+  }
+
+  mlir::Value emitSignlessIntExpr(const Expr *intExpr) {
+    return cgf.emitOpenACCSignlessIntExpr(intExpr);
   }
 
   // 'condition' as an OpenACC grammar production is used for 'if' and (some
@@ -388,10 +392,9 @@ public:
   void VisitNumWorkersClause(const OpenACCNumWorkersClause &clause) {
     if constexpr (isOneOfTypes<OpTy, mlir::acc::ParallelOp,
                                mlir::acc::KernelsOp>) {
-      operation.addNumWorkersOperand(
-          builder.getContext(),
-          emitIntExpr(clause.getIntExpr(), /*signless=*/true),
-          lastDeviceTypeValues);
+      operation.addNumWorkersOperand(builder.getContext(),
+                                     emitSignlessIntExpr(clause.getIntExpr()),
+                                     lastDeviceTypeValues);
     } else if constexpr (isCombinedType<OpTy>) {
       applyToComputeOp(clause);
     } else {
@@ -402,10 +405,9 @@ public:
   void VisitVectorLengthClause(const OpenACCVectorLengthClause &clause) {
     if constexpr (isOneOfTypes<OpTy, mlir::acc::ParallelOp,
                                mlir::acc::KernelsOp>) {
-      operation.addVectorLengthOperand(
-          builder.getContext(),
-          emitIntExpr(clause.getIntExpr(), /*signless=*/true),
-          lastDeviceTypeValues);
+      operation.addVectorLengthOperand(builder.getContext(),
+                                       emitSignlessIntExpr(clause.getIntExpr()),
+                                       lastDeviceTypeValues);
     } else if constexpr (isCombinedType<OpTy>) {
       applyToComputeOp(clause);
     } else {
@@ -542,7 +544,7 @@ public:
                                mlir::acc::KernelsOp>) {
       llvm::SmallVector<mlir::Value> values;
       for (const Expr *E : clause.getIntExprs())
-        values.push_back(emitIntExpr(E, /*signless=*/true));
+        values.push_back(emitSignlessIntExpr(E));
 
       operation.addNumGangsOperands(builder.getContext(), values,
                                     lastDeviceTypeValues);
@@ -664,10 +666,9 @@ public:
   void VisitWorkerClause(const OpenACCWorkerClause &clause) {
     if constexpr (isOneOfTypes<OpTy, mlir::acc::LoopOp>) {
       if (clause.hasIntExpr())
-        operation.addWorkerNumOperand(
-            builder.getContext(),
-            emitIntExpr(clause.getIntExpr(), /*signless=*/true),
-            lastDeviceTypeValues);
+        operation.addWorkerNumOperand(builder.getContext(),
+                                      emitSignlessIntExpr(clause.getIntExpr()),
+                                      lastDeviceTypeValues);
       else
         operation.addEmptyWorker(builder.getContext(), lastDeviceTypeValues);
 
@@ -681,10 +682,9 @@ public:
   void VisitVectorClause(const OpenACCVectorClause &clause) {
     if constexpr (isOneOfTypes<OpTy, mlir::acc::LoopOp>) {
       if (clause.hasIntExpr())
-        operation.addVectorOperand(
-            builder.getContext(),
-            emitIntExpr(clause.getIntExpr(), /*signless=*/true),
-            lastDeviceTypeValues);
+        operation.addVectorOperand(builder.getContext(),
+                                   emitSignlessIntExpr(clause.getIntExpr()),
+                                   lastDeviceTypeValues);
       else
         operation.addEmptyVector(builder.getContext(), lastDeviceTypeValues);
 
@@ -717,7 +717,7 @@ public:
           } else if (isa<OpenACCAsteriskSizeExpr>(expr)) {
             values.push_back(createConstantInt(exprLoc, 64, -1));
           } else {
-            values.push_back(emitIntExpr(expr, /*signless=*/true));
+            values.push_back(emitSignlessIntExpr(expr));
           }
         }
 
