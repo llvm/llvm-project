@@ -216,3 +216,6 @@
 "[P4159R0](https://wg21.link/P4159R0)","Make `sender_in` and `receiver_of` exposition-only","2026-03 (Croydon)","","","[#189632](https://github.com/llvm/llvm-project/issues/189632)",""
 "[P4154R0](https://wg21.link/P4154R0)","Renaming various execution things","2026-03 (Croydon)","","","[#189633](https://github.com/llvm/llvm-project/issues/189633)",""
 "","","","","","",""
+"[P4451R2](https://wg21.link/P4451R2)","Early Adoption of an Always-Enforced Label","2026-11 (Búzios)","","","[#247458](https://github.com/llvm/llvm-project/issues/247458)",""
+"[P4453R1](https://wg21.link/P4453R1)","Memory allocation with senders/receivers; a response to IE-133","2026-11 (Búzios)","","","[#247459](https://github.com/llvm/llvm-project/issues/247459)",""
+"[P3861R1](https://wg21.link/P3861R1)","Pragmatic approach to standard structural types","2026-11 (Búzios)","","","[#247460](https://github.com/llvm/llvm-project/issues/247460)",""
