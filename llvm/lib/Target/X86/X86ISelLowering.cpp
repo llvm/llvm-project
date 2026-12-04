@@ -43680,7 +43680,8 @@ static SDValue canonicalizeShuffleWithOp(SDValue N, SelectionDAG &DAG,
     // bitcasts. Other constant build vectors do not peek through bitcasts. Only
     // merge with target shuffles if it has one use so shuffle combining is
     // likely to kick in. Shuffles of splats are expected to be removed.
-    return ISD::isConstantVectorAllOnes(Op) || ISD::isConstantVectorAllZeros(Op) ||
+    return ISD::isConstantVectorAllOnes(Op) ||
+           ISD::isConstantVectorAllZeros(Op) ||
            ISD::isBuildVectorOfConstantSDNodes(Op) ||
            ISD::isBuildVectorOfConstantFPSDNodes(Op) ||
            getTargetConstantFromNode(dyn_cast<LoadSDNode>(Op)) ||
@@ -47384,7 +47385,8 @@ static bool checkBitcastSrcVectorSize(SDValue Src, unsigned Size,
            checkBitcastSrcVectorSize(Src.getOperand(2), Size, AllowTruncate,
                                      Depth + 1);
   case ISD::BUILD_VECTOR:
-    return ISD::isConstantVectorAllZeros(Src) || ISD::isConstantVectorAllOnes(Src);
+    return ISD::isConstantVectorAllZeros(Src) ||
+           ISD::isConstantVectorAllOnes(Src);
   }
   return false;
 }
@@ -50077,7 +50079,8 @@ static SDValue combineSelect(SDNode *N, SelectionDAG &DAG,
   // swapping the operands and inverting the condition.
   if (N->getOpcode() == ISD::VSELECT && Cond.hasOneUse() &&
       Subtarget.hasAVX512() && CondVT.getVectorElementType() == MVT::i1 &&
-      ISD::isConstantVectorAllZeros(LHS) && !ISD::isConstantVectorAllZeros(RHS)) {
+      ISD::isConstantVectorAllZeros(LHS) &&
+      !ISD::isConstantVectorAllZeros(RHS)) {
     // Invert the cond to not(cond) : xor(op,allones)=not(op)
     SDValue CondNew = DAG.getNOT(DL, Cond, CondVT);
     // Vselect cond, op1, op2 = Vselect not(cond), op2, op1
@@ -50742,7 +50745,8 @@ static SDValue combinePTESTCC(SDValue EFLAGS, X86::CondCode &CC,
       }
     }
     // PTESTC(PCMPEQ(X,0),-1) == PTESTZ(X,X)
-    if (EFLAGS.getOpcode() == X86ISD::PTEST && ISD::isConstantVectorAllOnes(Op1)) {
+    if (EFLAGS.getOpcode() == X86ISD::PTEST &&
+        ISD::isConstantVectorAllOnes(Op1)) {
       SDValue BC0 = peekThroughBitcasts(Op0);
       if (BC0.getOpcode() == X86ISD::PCMPEQ &&
           ISD::isConstantVectorAllZeros(BC0.getOperand(1))) {
@@ -63510,7 +63514,8 @@ static SDValue combineINSERT_SUBVECTOR(SDNode *N, SelectionDAG &DAG,
     // with implicit upper bit zeroing during isel.
     // We do this here because we don't want combineConcatVectorOps to
     // create INSERT_SUBVECTOR from CONCAT_VECTORS.
-    if (SubVectorOps.size() == 2 && ISD::isConstantVectorAllZeros(SubVectorOps[1]))
+    if (SubVectorOps.size() == 2 &&
+        ISD::isConstantVectorAllZeros(SubVectorOps[1]))
       return DAG.getNode(ISD::INSERT_SUBVECTOR, dl, OpVT,
                          getZeroVector(OpVT, Subtarget, DAG, dl),
                          SubVectorOps[0], DAG.getVectorIdxConstant(0, dl));

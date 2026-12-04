@@ -16275,8 +16275,7 @@ SDValue RISCVTargetLowering::lowerMaskedStore(SDValue Op,
     IsCompressingStore = MStore->isCompressingStore();
   }
 
-  bool IsUnmasked =
-      ISD::isConstantVectorAllOnes(Mask) || IsCompressingStore;
+  bool IsUnmasked = ISD::isConstantVectorAllOnes(Mask) || IsCompressingStore;
 
   MVT VT = Val.getSimpleValueType();
   MVT XLenVT = Subtarget.getXLenVT();
