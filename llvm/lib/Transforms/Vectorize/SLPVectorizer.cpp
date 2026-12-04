@@ -21636,7 +21636,7 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
   // Keep track {Scalar, Index, User} tuple.
   // On AArch64, this helps in fusing a mov instruction, associated with
   // extractelement, with fmul in the backend so that extractelement is free.
-  SmallVector<std::tuple<Value *, User *, int>, 4> ScalarUserAndIdx;
+  SmallVector<std::tuple<Value *, User *, unsigned>, 4> ScalarUserAndIdx;
   // Record every external use: a missing entry is indistinguishable from
   // lane 0 and is priced as a free extract by the extract-fusion cost model.
   for (ExternalUser &EU : Shared.ExternalUses)
