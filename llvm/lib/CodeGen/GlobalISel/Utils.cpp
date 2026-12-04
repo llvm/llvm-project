@@ -14,7 +14,6 @@
 #include "llvm/ADT/APInt.h"
 #include "llvm/Analysis/ConstantFolding.h"
 #include "llvm/Analysis/ValueTracking.h"
-#include "llvm/CodeGen/CodeGenCommonISel.h"
 #include "llvm/CodeGen/GlobalISel/GISelChangeObserver.h"
 #include "llvm/CodeGen/GlobalISel/GISelValueTracking.h"
 #include "llvm/CodeGen/GlobalISel/GenericMachineInstrs.h"
@@ -1828,31 +1827,6 @@ void llvm::eraseInstrs(ArrayRef<MachineInstr *> DeadInstrs,
 void llvm::eraseInstr(MachineInstr &MI, MachineRegisterInfo &MRI,
                       LostDebugLocObserver *LocObserver) {
   return eraseInstrs({&MI}, MRI, LocObserver);
-}
-
-void llvm::salvageDebugInfo(const MachineRegisterInfo &MRI, MachineInstr &MI) {
-  for (auto &Def : MI.defs()) {
-    assert(Def.isReg() && "Must be a reg");
-
-    SmallVector<MachineOperand *, 16> DbgUsers;
-    for (auto &MOUse : MRI.use_operands(Def.getReg())) {
-      MachineInstr *DbgValue = MOUse.getParent();
-      // Ignore partially formed DBG_VALUEs (a complete one has 4 operands:
-      // location, offset, variable and expression).
-      if (!DbgValue->isDebugValueList() &&
-          !(DbgValue->isNonListDebugValue() && DbgValue->getNumOperands() == 4))
-        continue;
-      DbgUsers.push_back(&MOUse);
-    }
-
-    if (!DbgUsers.empty()) {
-      salvageDebugInfoForDbgValue(MRI, MI, DbgUsers);
-    }
-
-    // MI is about to go away, so whatever could not be salvaged would be left
-    // referring to a register without a definition.
-    MRI.markUsesInDebugValueAsUndef(Def.getReg());
-  }
 }
 
 bool llvm::isPreISelGenericFloatingPointOpcode(unsigned Opc) {
