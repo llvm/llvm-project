@@ -1456,6 +1456,9 @@ Error Session::setupPlatform(const Triple &TT) {
     else
       return P.takeError();
     return Error::success();
+  default:
+    // Other values are handled below.
+    break;
   }
 
   // Set up the platform.
