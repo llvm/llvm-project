@@ -78,13 +78,13 @@ define amdgpu_kernel void @truncstore_arg_v16i32_to_v16i8(ptr addrspace(1) %out,
 ; VI-NEXT:    v_lshlrev_b32_e32 v4, 16, v4
 ; VI-NEXT:    v_or_b32_e32 v1, v1, v4
 ; VI-NEXT:    v_mov_b32_e32 v4, s9
-; VI-NEXT:    v_mov_b32_e32 v5, s11
-; VI-NEXT:    v_perm_b32 v4, s8, v4, v0
-; VI-NEXT:    v_perm_b32 v0, s10, v5, v0
+; VI-NEXT:    v_perm_b32 v6, s8, v4, v0
+; VI-NEXT:    v_mov_b32_e32 v4, s11
+; VI-NEXT:    v_perm_b32 v0, s10, v4, v0
 ; VI-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
-; VI-NEXT:    v_or_b32_e32 v0, v4, v0
 ; VI-NEXT:    v_mov_b32_e32 v5, s1
 ; VI-NEXT:    v_mov_b32_e32 v4, s0
+; VI-NEXT:    v_or_b32_e32 v0, v6, v0
 ; VI-NEXT:    flat_store_dwordx4 v[4:5], v[0:3]
 ; VI-NEXT:    s_endpgm
   %trunc = trunc <16 x i32> %in to <16 x i8>
@@ -170,13 +170,13 @@ define amdgpu_kernel void @truncstore_arg_v16i64_to_v16i8(ptr addrspace(1) %out,
 ; VI-NEXT:    v_lshlrev_b32_e32 v4, 16, v4
 ; VI-NEXT:    v_or_b32_e32 v1, v1, v4
 ; VI-NEXT:    v_mov_b32_e32 v4, s2
-; VI-NEXT:    v_mov_b32_e32 v5, s6
-; VI-NEXT:    v_perm_b32 v4, s0, v4, v0
-; VI-NEXT:    v_perm_b32 v0, s4, v5, v0
+; VI-NEXT:    v_perm_b32 v6, s0, v4, v0
+; VI-NEXT:    v_mov_b32_e32 v4, s6
+; VI-NEXT:    v_perm_b32 v0, s4, v4, v0
 ; VI-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
-; VI-NEXT:    v_or_b32_e32 v0, v4, v0
 ; VI-NEXT:    v_mov_b32_e32 v4, s34
 ; VI-NEXT:    v_mov_b32_e32 v5, s35
+; VI-NEXT:    v_or_b32_e32 v0, v6, v0
 ; VI-NEXT:    flat_store_dwordx4 v[4:5], v[0:3]
 ; VI-NEXT:    s_endpgm
   %trunc = trunc <16 x i64> %in to <16 x i8>

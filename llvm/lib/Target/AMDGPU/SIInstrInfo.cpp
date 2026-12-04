@@ -11776,10 +11776,32 @@ unsigned SIInstrInfo::getInstrLatency(const InstrItineraryData *ItinData,
 
 unsigned SIInstrInfo::getIssueCyclesForCopy(const MachineInstr &MI) const {
   assert(MI.isCopy());
-  // TODO - this is an oversimplified cost and does not match copyPhysReg very
-  // closely in some cases. For example, in cases where we copying across
-  // register-classes (e.g. VGPR<->AGPR COPYs), or on targets without V_MOV_B64
-  return divideCeil(getOpSizeCeil(MI, 0), 8);
+  unsigned SizeInBytes = getOpSizeCeil(MI, 0);
+
+  const TargetRegisterClass *DstRC = getOpRegClass(MI, 0);
+  const TargetRegisterClass *SrcRC = getOpRegClass(MI, 1);
+
+  // SGPRs always have S_MOV_B64, so copies are paired into 64-bit moves.
+  if (RI.isSGPRClass(DstRC))
+    return divideCeil(SizeInBytes, 8);
+
+  // AGPR copies are always 32-bit. On targets without GFX90A instructions,
+  // AGPR<->AGPR and SGPR->AGPR copies go through an intermediate VGPR,
+  // doubling the instruction count.
+  if (RI.isAGPRClass(DstRC)) {
+    unsigned NumCopies = divideCeil(SizeInBytes, 4);
+    bool NeedsIndirectCopy = !ST.hasGFX90AInsts() && !RI.isVGPRClass(SrcRC);
+    return NeedsIndirectCopy ? NumCopies * 2 : NumCopies;
+  }
+  if (RI.isAGPRClass(SrcRC))
+    return divideCeil(SizeInBytes, 4);
+
+  // VGPR copies can use 64-bit V_MOV_B64 or V_PK_MOV_B32 if available.
+  if (ST.hasVMovB64Inst() || ST.hasPkMovB32())
+    return divideCeil(SizeInBytes, 8);
+
+  // Otherwise, VGPR copies decompose into 32-bit V_MOV_B32.
+  return divideCeil(SizeInBytes, 4);
 }
 
 unsigned SIInstrInfo::getBlockingCycles(const MachineInstr &MI) const {

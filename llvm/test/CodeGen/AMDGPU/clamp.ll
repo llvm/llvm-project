@@ -4117,11 +4117,11 @@ define amdgpu_kernel void @v_clamp_diff_source_f32(ptr addrspace(1) %out, ptr ad
 ; GFX8-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX8-NEXT:    v_mov_b32_e32 v0, s5
 ; GFX8-NEXT:    v_mov_b32_e32 v1, s2
-; GFX8-NEXT:    v_add_f32_e32 v0, s4, v0
-; GFX8-NEXT:    v_add_f32_e32 v1, s4, v1
-; GFX8-NEXT:    v_max_f32_e64 v2, v0, v1 clamp
+; GFX8-NEXT:    v_add_f32_e32 v2, s4, v0
+; GFX8-NEXT:    v_add_f32_e32 v3, s4, v1
 ; GFX8-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX8-NEXT:    v_mov_b32_e32 v1, s1
+; GFX8-NEXT:    v_max_f32_e64 v2, v2, v3 clamp
 ; GFX8-NEXT:    flat_store_dword v[0:1], v2
 ; GFX8-NEXT:    s_endpgm
 ;

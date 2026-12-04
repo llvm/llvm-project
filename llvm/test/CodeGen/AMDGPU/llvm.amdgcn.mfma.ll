@@ -1045,18 +1045,18 @@ define amdgpu_kernel void @test_mfma_f32_4x4x1f32(ptr addrspace(1) %arg) #0 {
 ; NOLIT-SRCC-LABEL: test_mfma_f32_4x4x1f32:
 ; NOLIT-SRCC:       ; %bb.0: ; %bb
 ; NOLIT-SRCC-NEXT:    s_load_dwordx2 s[6:7], s[4:5], 0x24
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v0, 1.0
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v4, 0
 ; NOLIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
 ; NOLIT-SRCC-NEXT:    s_load_dwordx4 s[0:3], s[6:7], 0x0
 ; NOLIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v5, s0
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v1, s1
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v2, s2
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v0, s1
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v1, s2
 ; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a0, v5
+; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a1, v0
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v5, s3
-; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a1, v1
-; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a2, v2
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v0, 1.0
+; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a2, v1
 ; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a3, v5
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v1, 2.0
 ; NOLIT-SRCC-NEXT:    s_nop 1
@@ -1073,18 +1073,18 @@ define amdgpu_kernel void @test_mfma_f32_4x4x1f32(ptr addrspace(1) %arg) #0 {
 ; GFX908-GISEL-LABEL: test_mfma_f32_4x4x1f32:
 ; GFX908-GISEL:       ; %bb.0: ; %bb
 ; GFX908-GISEL-NEXT:    s_load_dwordx2 s[6:7], s[4:5], 0x24
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, 1.0
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v4, 0
 ; GFX908-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX908-GISEL-NEXT:    s_load_dwordx4 s[0:3], s[6:7], 0x0
 ; GFX908-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v5, s0
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s1
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v2, s2
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, s1
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s2
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a0, v5
+; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a1, v0
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v5, s3
-; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a1, v1
-; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a2, v2
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, 1.0
+; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a2, v1
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a3, v5
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, 2.0
 ; GFX908-GISEL-NEXT:    s_nop 1
@@ -1101,18 +1101,18 @@ define amdgpu_kernel void @test_mfma_f32_4x4x1f32(ptr addrspace(1) %arg) #0 {
 ; LIT-SRCC-LABEL: test_mfma_f32_4x4x1f32:
 ; LIT-SRCC:       ; %bb.0: ; %bb
 ; LIT-SRCC-NEXT:    s_load_dwordx2 s[6:7], s[4:5], 0x24
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v0, 1.0
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v4, 0
 ; LIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
 ; LIT-SRCC-NEXT:    s_load_dwordx4 s[0:3], s[6:7], 0x0
 ; LIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v5, s0
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v1, s1
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v2, s2
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v0, s1
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v1, s2
 ; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a0, v5
+; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a1, v0
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v5, s3
-; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a1, v1
-; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a2, v2
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v0, 1.0
+; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a2, v1
 ; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a3, v5
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v1, 2.0
 ; LIT-SRCC-NEXT:    s_nop 1
@@ -1608,18 +1608,18 @@ define amdgpu_kernel void @test_mfma_f32_16x16x4f32(ptr addrspace(1) %arg) #0 {
 ; NOLIT-SRCC-LABEL: test_mfma_f32_16x16x4f32:
 ; NOLIT-SRCC:       ; %bb.0: ; %bb
 ; NOLIT-SRCC-NEXT:    s_load_dwordx2 s[6:7], s[4:5], 0x24
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v0, 1.0
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v4, 0
 ; NOLIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
 ; NOLIT-SRCC-NEXT:    s_load_dwordx4 s[0:3], s[6:7], 0x0
 ; NOLIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v5, s0
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v1, s1
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v2, s2
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v0, s1
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v1, s2
 ; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a0, v5
+; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a1, v0
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v5, s3
-; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a1, v1
-; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a2, v2
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v0, 1.0
+; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a2, v1
 ; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a3, v5
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v1, 2.0
 ; NOLIT-SRCC-NEXT:    s_nop 1
@@ -1636,18 +1636,18 @@ define amdgpu_kernel void @test_mfma_f32_16x16x4f32(ptr addrspace(1) %arg) #0 {
 ; GFX908-GISEL-LABEL: test_mfma_f32_16x16x4f32:
 ; GFX908-GISEL:       ; %bb.0: ; %bb
 ; GFX908-GISEL-NEXT:    s_load_dwordx2 s[6:7], s[4:5], 0x24
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, 1.0
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v4, 0
 ; GFX908-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX908-GISEL-NEXT:    s_load_dwordx4 s[0:3], s[6:7], 0x0
 ; GFX908-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v5, s0
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s1
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v2, s2
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, s1
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s2
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a0, v5
+; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a1, v0
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v5, s3
-; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a1, v1
-; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a2, v2
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, 1.0
+; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a2, v1
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a3, v5
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, 2.0
 ; GFX908-GISEL-NEXT:    s_nop 1
@@ -1664,18 +1664,18 @@ define amdgpu_kernel void @test_mfma_f32_16x16x4f32(ptr addrspace(1) %arg) #0 {
 ; LIT-SRCC-LABEL: test_mfma_f32_16x16x4f32:
 ; LIT-SRCC:       ; %bb.0: ; %bb
 ; LIT-SRCC-NEXT:    s_load_dwordx2 s[6:7], s[4:5], 0x24
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v0, 1.0
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v4, 0
 ; LIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
 ; LIT-SRCC-NEXT:    s_load_dwordx4 s[0:3], s[6:7], 0x0
 ; LIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v5, s0
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v1, s1
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v2, s2
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v0, s1
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v1, s2
 ; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a0, v5
+; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a1, v0
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v5, s3
-; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a1, v1
-; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a2, v2
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v0, 1.0
+; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a2, v1
 ; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a3, v5
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v1, 2.0
 ; LIT-SRCC-NEXT:    s_nop 1
@@ -1929,7 +1929,6 @@ define amdgpu_kernel void @test_mfma_f32_32x32x4f16(ptr addrspace(1) %arg, ptr a
 ; GFX908-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX908-GISEL-NEXT:    s_load_dwordx16 s[0:15], s[36:37], 0x0
 ; GFX908-GISEL-NEXT:    s_load_dwordx16 s[16:31], s[36:37], 0x40
-; GFX908-GISEL-NEXT:    s_load_dwordx4 s[40:43], s[38:39], 0x0
 ; GFX908-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, s1
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v33, s0
@@ -1984,6 +1983,7 @@ define amdgpu_kernel void @test_mfma_f32_32x32x4f16(ptr addrspace(1) %arg, ptr a
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a25, v0
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s26
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, s28
+; GFX908-GISEL-NEXT:    s_load_dwordx4 s[0:3], s[38:39], 0x0
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a24, v33
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a26, v1
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v33, s27
@@ -1994,11 +1994,12 @@ define amdgpu_kernel void @test_mfma_f32_32x32x4f16(ptr addrspace(1) %arg, ptr a
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a29, v1
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v33, s30
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a31, v0
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, s40
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s41
+; GFX908-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, s0
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s1
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a30, v33
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v2, s42
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v3, s43
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v2, s2
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v3, s3
 ; GFX908-GISEL-NEXT:    s_nop 1
 ; GFX908-GISEL-NEXT:    v_mfma_f32_32x32x4f16 a[0:31], v[0:1], v[2:3], a[0:31] cbsz:1 abid:2 blgp:3
 ; GFX908-GISEL-NEXT:    s_nop 15
@@ -2491,44 +2492,45 @@ define amdgpu_kernel void @test_mfma_f32_16x16x4f16(ptr addrspace(1) %arg, ptr a
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v16, 0
 ; NOLIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
 ; NOLIT-SRCC-NEXT:    s_load_dwordx16 s[0:15], s[16:17], 0x0
-; NOLIT-SRCC-NEXT:    s_load_dwordx4 s[20:23], s[18:19], 0x0
 ; NOLIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v17, s0
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v0, s1
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v1, s2
 ; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a0, v17
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v17, s3
 ; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a1, v0
 ; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a2, v1
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v17, s3
+; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a3, v17
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v0, s4
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v1, s5
-; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a3, v17
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v17, s6
 ; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a4, v0
 ; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a5, v1
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v17, s6
+; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a6, v17
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v0, s7
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v1, s8
-; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a6, v17
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v17, s9
 ; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a7, v0
 ; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a8, v1
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v17, s9
+; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a9, v17
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v0, s10
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v1, s11
-; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a9, v17
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v17, s12
 ; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a10, v0
 ; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a11, v1
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v17, s12
+; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a12, v17
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v0, s13
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v1, s14
-; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a12, v17
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v17, s15
+; NOLIT-SRCC-NEXT:    s_load_dwordx4 s[0:3], s[18:19], 0x0
 ; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a13, v0
 ; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a14, v1
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v17, s15
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v0, s20
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v1, s21
 ; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a15, v17
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v2, s22
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v3, s23
+; NOLIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v0, s0
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v1, s1
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v2, s2
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v3, s3
 ; NOLIT-SRCC-NEXT:    s_nop 1
 ; NOLIT-SRCC-NEXT:    v_mfma_f32_16x16x4f16 a[0:15], v[0:1], v[2:3], a[0:15] cbsz:1 abid:2 blgp:3
 ; NOLIT-SRCC-NEXT:    s_nop 9
@@ -2560,44 +2562,45 @@ define amdgpu_kernel void @test_mfma_f32_16x16x4f16(ptr addrspace(1) %arg, ptr a
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v16, 0
 ; GFX908-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX908-GISEL-NEXT:    s_load_dwordx16 s[0:15], s[16:17], 0x0
-; GFX908-GISEL-NEXT:    s_load_dwordx4 s[20:23], s[18:19], 0x0
 ; GFX908-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v17, s0
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, s1
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s2
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a0, v17
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v17, s3
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a1, v0
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a2, v1
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v17, s3
+; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a3, v17
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, s4
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s5
-; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a3, v17
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v17, s6
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a4, v0
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a5, v1
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v17, s6
+; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a6, v17
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, s7
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s8
-; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a6, v17
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v17, s9
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a7, v0
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a8, v1
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v17, s9
+; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a9, v17
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, s10
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s11
-; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a9, v17
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v17, s12
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a10, v0
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a11, v1
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v17, s12
+; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a12, v17
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, s13
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s14
-; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a12, v17
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v17, s15
+; GFX908-GISEL-NEXT:    s_load_dwordx4 s[0:3], s[18:19], 0x0
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a13, v0
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a14, v1
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v17, s15
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, s20
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s21
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a15, v17
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v2, s22
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v3, s23
+; GFX908-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, s0
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s1
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v2, s2
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v3, s3
 ; GFX908-GISEL-NEXT:    s_nop 1
 ; GFX908-GISEL-NEXT:    v_mfma_f32_16x16x4f16 a[0:15], v[0:1], v[2:3], a[0:15] cbsz:1 abid:2 blgp:3
 ; GFX908-GISEL-NEXT:    s_nop 9
@@ -2629,44 +2632,45 @@ define amdgpu_kernel void @test_mfma_f32_16x16x4f16(ptr addrspace(1) %arg, ptr a
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v16, 0
 ; LIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
 ; LIT-SRCC-NEXT:    s_load_dwordx16 s[0:15], s[16:17], 0x0
-; LIT-SRCC-NEXT:    s_load_dwordx4 s[20:23], s[18:19], 0x0
 ; LIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v17, s0
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v0, s1
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v1, s2
 ; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a0, v17
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v17, s3
 ; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a1, v0
 ; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a2, v1
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v17, s3
+; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a3, v17
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v0, s4
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v1, s5
-; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a3, v17
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v17, s6
 ; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a4, v0
 ; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a5, v1
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v17, s6
+; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a6, v17
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v0, s7
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v1, s8
-; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a6, v17
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v17, s9
 ; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a7, v0
 ; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a8, v1
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v17, s9
+; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a9, v17
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v0, s10
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v1, s11
-; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a9, v17
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v17, s12
 ; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a10, v0
 ; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a11, v1
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v17, s12
+; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a12, v17
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v0, s13
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v1, s14
-; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a12, v17
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v17, s15
+; LIT-SRCC-NEXT:    s_load_dwordx4 s[0:3], s[18:19], 0x0
 ; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a13, v0
 ; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a14, v1
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v17, s15
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v0, s20
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v1, s21
 ; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a15, v17
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v2, s22
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v3, s23
+; LIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v0, s0
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v1, s1
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v2, s2
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v3, s3
 ; LIT-SRCC-NEXT:    s_nop 1
 ; LIT-SRCC-NEXT:    v_mfma_f32_16x16x4f16 a[0:15], v[0:1], v[2:3], a[0:15] cbsz:1 abid:2 blgp:3
 ; LIT-SRCC-NEXT:    s_nop 9
@@ -2873,24 +2877,24 @@ define amdgpu_kernel void @test_mfma_f32_4x4x4f16(ptr addrspace(1) %arg, ptr add
 ; NOLIT-SRCC-LABEL: test_mfma_f32_4x4x4f16:
 ; NOLIT-SRCC:       ; %bb.0: ; %bb
 ; NOLIT-SRCC-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x24
-; NOLIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
-; NOLIT-SRCC-NEXT:    s_load_dwordx4 s[4:7], s[2:3], 0x0
-; NOLIT-SRCC-NEXT:    s_load_dwordx4 s[8:11], s[0:1], 0x0
-; NOLIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v0, s4
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v5, s8
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v1, s5
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v3, s9
-; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a0, v5
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v4, s10
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v5, s11
-; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a1, v3
-; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a2, v4
-; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a3, v5
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v2, s6
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v3, s7
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v4, 0
-; NOLIT-SRCC-NEXT:    s_nop 0
+; NOLIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
+; NOLIT-SRCC-NEXT:    s_load_dwordx4 s[4:7], s[0:1], 0x0
+; NOLIT-SRCC-NEXT:    s_load_dwordx4 s[8:11], s[2:3], 0x0
+; NOLIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v5, s4
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v0, s5
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v1, s6
+; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a0, v5
+; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a1, v0
+; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a2, v1
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v5, s7
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v0, s8
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v1, s9
+; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a3, v5
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v2, s10
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v3, s11
+; NOLIT-SRCC-NEXT:    s_nop 1
 ; NOLIT-SRCC-NEXT:    v_mfma_f32_4x4x4f16 a[0:3], v[0:1], v[2:3], a[0:3] cbsz:1 abid:2 blgp:3
 ; NOLIT-SRCC-NEXT:    s_nop 3
 ; NOLIT-SRCC-NEXT:    v_accvgpr_read_b32 v0, a0
@@ -2906,21 +2910,21 @@ define amdgpu_kernel void @test_mfma_f32_4x4x4f16(ptr addrspace(1) %arg, ptr add
 ; GFX908-GISEL-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x24
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v4, 0
 ; GFX908-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX908-GISEL-NEXT:    s_load_dwordx4 s[4:7], s[2:3], 0x0
-; GFX908-GISEL-NEXT:    s_load_dwordx4 s[8:11], s[0:1], 0x0
+; GFX908-GISEL-NEXT:    s_load_dwordx4 s[4:7], s[0:1], 0x0
+; GFX908-GISEL-NEXT:    s_load_dwordx4 s[8:11], s[2:3], 0x0
 ; GFX908-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, s4
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v5, s8
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s5
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v2, s9
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v5, s4
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, s5
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s6
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a0, v5
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v3, s10
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v5, s11
-; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a1, v2
-; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a2, v3
+; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a1, v0
+; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a2, v1
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v5, s7
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, s8
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s9
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a3, v5
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v2, s6
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v3, s7
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v2, s10
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v3, s11
 ; GFX908-GISEL-NEXT:    s_nop 1
 ; GFX908-GISEL-NEXT:    v_mfma_f32_4x4x4f16 a[0:3], v[0:1], v[2:3], a[0:3] cbsz:1 abid:2 blgp:3
 ; GFX908-GISEL-NEXT:    s_nop 3
@@ -2935,24 +2939,24 @@ define amdgpu_kernel void @test_mfma_f32_4x4x4f16(ptr addrspace(1) %arg, ptr add
 ; LIT-SRCC-LABEL: test_mfma_f32_4x4x4f16:
 ; LIT-SRCC:       ; %bb.0: ; %bb
 ; LIT-SRCC-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x24
-; LIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
-; LIT-SRCC-NEXT:    s_load_dwordx4 s[4:7], s[2:3], 0x0
-; LIT-SRCC-NEXT:    s_load_dwordx4 s[8:11], s[0:1], 0x0
-; LIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v0, s4
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v5, s8
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v1, s5
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v3, s9
-; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a0, v5
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v4, s10
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v5, s11
-; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a1, v3
-; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a2, v4
-; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a3, v5
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v2, s6
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v3, s7
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v4, 0
-; LIT-SRCC-NEXT:    s_nop 0
+; LIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
+; LIT-SRCC-NEXT:    s_load_dwordx4 s[4:7], s[0:1], 0x0
+; LIT-SRCC-NEXT:    s_load_dwordx4 s[8:11], s[2:3], 0x0
+; LIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v5, s4
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v0, s5
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v1, s6
+; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a0, v5
+; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a1, v0
+; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a2, v1
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v5, s7
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v0, s8
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v1, s9
+; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a3, v5
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v2, s10
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v3, s11
+; LIT-SRCC-NEXT:    s_nop 1
 ; LIT-SRCC-NEXT:    v_mfma_f32_4x4x4f16 a[0:3], v[0:1], v[2:3], a[0:3] cbsz:1 abid:2 blgp:3
 ; LIT-SRCC-NEXT:    s_nop 3
 ; LIT-SRCC-NEXT:    v_accvgpr_read_b32 v0, a0
@@ -3093,44 +3097,45 @@ define amdgpu_kernel void @test_mfma_f32_32x32x8f16(ptr addrspace(1) %arg, ptr a
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v16, 0
 ; NOLIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
 ; NOLIT-SRCC-NEXT:    s_load_dwordx16 s[0:15], s[16:17], 0x0
-; NOLIT-SRCC-NEXT:    s_load_dwordx4 s[20:23], s[18:19], 0x0
 ; NOLIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v17, s0
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v0, s1
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v1, s2
 ; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a0, v17
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v17, s3
 ; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a1, v0
 ; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a2, v1
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v17, s3
+; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a3, v17
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v0, s4
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v1, s5
-; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a3, v17
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v17, s6
 ; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a4, v0
 ; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a5, v1
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v17, s6
+; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a6, v17
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v0, s7
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v1, s8
-; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a6, v17
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v17, s9
 ; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a7, v0
 ; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a8, v1
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v17, s9
+; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a9, v17
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v0, s10
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v1, s11
-; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a9, v17
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v17, s12
 ; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a10, v0
 ; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a11, v1
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v17, s12
+; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a12, v17
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v0, s13
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v1, s14
-; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a12, v17
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v17, s15
+; NOLIT-SRCC-NEXT:    s_load_dwordx4 s[0:3], s[18:19], 0x0
 ; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a13, v0
 ; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a14, v1
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v17, s15
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v0, s20
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v1, s21
 ; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a15, v17
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v2, s22
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v3, s23
+; NOLIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v0, s0
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v1, s1
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v2, s2
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v3, s3
 ; NOLIT-SRCC-NEXT:    s_nop 1
 ; NOLIT-SRCC-NEXT:    v_mfma_f32_32x32x8f16 a[0:15], v[0:1], v[2:3], a[0:15] cbsz:1 abid:2 blgp:3
 ; NOLIT-SRCC-NEXT:    s_nop 15
@@ -3163,44 +3168,45 @@ define amdgpu_kernel void @test_mfma_f32_32x32x8f16(ptr addrspace(1) %arg, ptr a
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v16, 0
 ; GFX908-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX908-GISEL-NEXT:    s_load_dwordx16 s[0:15], s[16:17], 0x0
-; GFX908-GISEL-NEXT:    s_load_dwordx4 s[20:23], s[18:19], 0x0
 ; GFX908-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v17, s0
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, s1
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s2
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a0, v17
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v17, s3
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a1, v0
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a2, v1
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v17, s3
+; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a3, v17
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, s4
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s5
-; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a3, v17
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v17, s6
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a4, v0
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a5, v1
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v17, s6
+; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a6, v17
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, s7
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s8
-; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a6, v17
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v17, s9
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a7, v0
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a8, v1
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v17, s9
+; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a9, v17
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, s10
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s11
-; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a9, v17
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v17, s12
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a10, v0
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a11, v1
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v17, s12
+; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a12, v17
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, s13
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s14
-; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a12, v17
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v17, s15
+; GFX908-GISEL-NEXT:    s_load_dwordx4 s[0:3], s[18:19], 0x0
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a13, v0
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a14, v1
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v17, s15
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, s20
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s21
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a15, v17
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v2, s22
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v3, s23
+; GFX908-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, s0
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s1
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v2, s2
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v3, s3
 ; GFX908-GISEL-NEXT:    s_nop 1
 ; GFX908-GISEL-NEXT:    v_mfma_f32_32x32x8f16 a[0:15], v[0:1], v[2:3], a[0:15] cbsz:1 abid:2 blgp:3
 ; GFX908-GISEL-NEXT:    s_nop 15
@@ -3233,44 +3239,45 @@ define amdgpu_kernel void @test_mfma_f32_32x32x8f16(ptr addrspace(1) %arg, ptr a
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v16, 0
 ; LIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
 ; LIT-SRCC-NEXT:    s_load_dwordx16 s[0:15], s[16:17], 0x0
-; LIT-SRCC-NEXT:    s_load_dwordx4 s[20:23], s[18:19], 0x0
 ; LIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v17, s0
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v0, s1
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v1, s2
 ; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a0, v17
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v17, s3
 ; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a1, v0
 ; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a2, v1
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v17, s3
+; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a3, v17
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v0, s4
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v1, s5
-; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a3, v17
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v17, s6
 ; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a4, v0
 ; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a5, v1
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v17, s6
+; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a6, v17
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v0, s7
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v1, s8
-; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a6, v17
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v17, s9
 ; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a7, v0
 ; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a8, v1
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v17, s9
+; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a9, v17
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v0, s10
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v1, s11
-; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a9, v17
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v17, s12
 ; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a10, v0
 ; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a11, v1
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v17, s12
+; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a12, v17
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v0, s13
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v1, s14
-; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a12, v17
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v17, s15
+; LIT-SRCC-NEXT:    s_load_dwordx4 s[0:3], s[18:19], 0x0
 ; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a13, v0
 ; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a14, v1
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v17, s15
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v0, s20
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v1, s21
 ; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a15, v17
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v2, s22
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v3, s23
+; LIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v0, s0
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v1, s1
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v2, s2
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v3, s3
 ; LIT-SRCC-NEXT:    s_nop 1
 ; LIT-SRCC-NEXT:    v_mfma_f32_32x32x8f16 a[0:15], v[0:1], v[2:3], a[0:15] cbsz:1 abid:2 blgp:3
 ; LIT-SRCC-NEXT:    s_nop 15
@@ -3480,24 +3487,24 @@ define amdgpu_kernel void @test_mfma_f32_16x16x16f16(ptr addrspace(1) %arg, ptr 
 ; NOLIT-SRCC-LABEL: test_mfma_f32_16x16x16f16:
 ; NOLIT-SRCC:       ; %bb.0: ; %bb
 ; NOLIT-SRCC-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x24
-; NOLIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
-; NOLIT-SRCC-NEXT:    s_load_dwordx4 s[4:7], s[2:3], 0x0
-; NOLIT-SRCC-NEXT:    s_load_dwordx4 s[8:11], s[0:1], 0x0
-; NOLIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v0, s4
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v5, s8
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v1, s5
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v3, s9
-; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a0, v5
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v4, s10
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v5, s11
-; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a1, v3
-; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a2, v4
-; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a3, v5
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v2, s6
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v3, s7
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v4, 0
-; NOLIT-SRCC-NEXT:    s_nop 0
+; NOLIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
+; NOLIT-SRCC-NEXT:    s_load_dwordx4 s[4:7], s[0:1], 0x0
+; NOLIT-SRCC-NEXT:    s_load_dwordx4 s[8:11], s[2:3], 0x0
+; NOLIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v5, s4
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v0, s5
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v1, s6
+; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a0, v5
+; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a1, v0
+; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a2, v1
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v5, s7
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v0, s8
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v1, s9
+; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a3, v5
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v2, s10
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v3, s11
+; NOLIT-SRCC-NEXT:    s_nop 1
 ; NOLIT-SRCC-NEXT:    v_mfma_f32_16x16x16f16 a[0:3], v[0:1], v[2:3], a[0:3] cbsz:1 abid:2 blgp:3
 ; NOLIT-SRCC-NEXT:    s_nop 9
 ; NOLIT-SRCC-NEXT:    v_accvgpr_read_b32 v0, a0
@@ -3513,21 +3520,21 @@ define amdgpu_kernel void @test_mfma_f32_16x16x16f16(ptr addrspace(1) %arg, ptr 
 ; GFX908-GISEL-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x24
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v4, 0
 ; GFX908-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX908-GISEL-NEXT:    s_load_dwordx4 s[4:7], s[2:3], 0x0
-; GFX908-GISEL-NEXT:    s_load_dwordx4 s[8:11], s[0:1], 0x0
+; GFX908-GISEL-NEXT:    s_load_dwordx4 s[4:7], s[0:1], 0x0
+; GFX908-GISEL-NEXT:    s_load_dwordx4 s[8:11], s[2:3], 0x0
 ; GFX908-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, s4
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v5, s8
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s5
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v2, s9
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v5, s4
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, s5
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s6
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a0, v5
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v3, s10
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v5, s11
-; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a1, v2
-; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a2, v3
+; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a1, v0
+; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a2, v1
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v5, s7
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, s8
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s9
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a3, v5
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v2, s6
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v3, s7
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v2, s10
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v3, s11
 ; GFX908-GISEL-NEXT:    s_nop 1
 ; GFX908-GISEL-NEXT:    v_mfma_f32_16x16x16f16 a[0:3], v[0:1], v[2:3], a[0:3] cbsz:1 abid:2 blgp:3
 ; GFX908-GISEL-NEXT:    s_nop 9
@@ -3542,24 +3549,24 @@ define amdgpu_kernel void @test_mfma_f32_16x16x16f16(ptr addrspace(1) %arg, ptr 
 ; LIT-SRCC-LABEL: test_mfma_f32_16x16x16f16:
 ; LIT-SRCC:       ; %bb.0: ; %bb
 ; LIT-SRCC-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x24
-; LIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
-; LIT-SRCC-NEXT:    s_load_dwordx4 s[4:7], s[2:3], 0x0
-; LIT-SRCC-NEXT:    s_load_dwordx4 s[8:11], s[0:1], 0x0
-; LIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v0, s4
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v5, s8
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v1, s5
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v3, s9
-; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a0, v5
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v4, s10
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v5, s11
-; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a1, v3
-; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a2, v4
-; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a3, v5
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v2, s6
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v3, s7
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v4, 0
-; LIT-SRCC-NEXT:    s_nop 0
+; LIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
+; LIT-SRCC-NEXT:    s_load_dwordx4 s[4:7], s[0:1], 0x0
+; LIT-SRCC-NEXT:    s_load_dwordx4 s[8:11], s[2:3], 0x0
+; LIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v5, s4
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v0, s5
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v1, s6
+; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a0, v5
+; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a1, v0
+; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a2, v1
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v5, s7
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v0, s8
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v1, s9
+; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a3, v5
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v2, s10
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v3, s11
+; LIT-SRCC-NEXT:    s_nop 1
 ; LIT-SRCC-NEXT:    v_mfma_f32_16x16x16f16 a[0:3], v[0:1], v[2:3], a[0:3] cbsz:1 abid:2 blgp:3
 ; LIT-SRCC-NEXT:    s_nop 9
 ; LIT-SRCC-NEXT:    v_accvgpr_read_b32 v0, a0
@@ -5048,18 +5055,18 @@ define amdgpu_kernel void @test_mfma_i32_4x4x4i8(ptr addrspace(1) %arg) #0 {
 ; NOLIT-SRCC-LABEL: test_mfma_i32_4x4x4i8:
 ; NOLIT-SRCC:       ; %bb.0: ; %bb
 ; NOLIT-SRCC-NEXT:    s_load_dwordx2 s[6:7], s[4:5], 0x24
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v0, 1
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v4, 0
 ; NOLIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
 ; NOLIT-SRCC-NEXT:    s_load_dwordx4 s[0:3], s[6:7], 0x0
 ; NOLIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v5, s0
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v1, s1
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v2, s2
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v0, s1
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v1, s2
 ; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a0, v5
+; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a1, v0
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v5, s3
-; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a1, v1
-; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a2, v2
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v0, 1
+; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a2, v1
 ; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a3, v5
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v1, 2
 ; NOLIT-SRCC-NEXT:    s_nop 1
@@ -5076,18 +5083,18 @@ define amdgpu_kernel void @test_mfma_i32_4x4x4i8(ptr addrspace(1) %arg) #0 {
 ; GFX908-GISEL-LABEL: test_mfma_i32_4x4x4i8:
 ; GFX908-GISEL:       ; %bb.0: ; %bb
 ; GFX908-GISEL-NEXT:    s_load_dwordx2 s[6:7], s[4:5], 0x24
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, 1
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v4, 0
 ; GFX908-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX908-GISEL-NEXT:    s_load_dwordx4 s[0:3], s[6:7], 0x0
 ; GFX908-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v5, s0
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s1
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v2, s2
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, s1
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s2
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a0, v5
+; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a1, v0
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v5, s3
-; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a1, v1
-; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a2, v2
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, 1
+; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a2, v1
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a3, v5
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, 2
 ; GFX908-GISEL-NEXT:    s_nop 1
@@ -5104,18 +5111,18 @@ define amdgpu_kernel void @test_mfma_i32_4x4x4i8(ptr addrspace(1) %arg) #0 {
 ; LIT-SRCC-LABEL: test_mfma_i32_4x4x4i8:
 ; LIT-SRCC:       ; %bb.0: ; %bb
 ; LIT-SRCC-NEXT:    s_load_dwordx2 s[6:7], s[4:5], 0x24
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v0, 1
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v4, 0
 ; LIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
 ; LIT-SRCC-NEXT:    s_load_dwordx4 s[0:3], s[6:7], 0x0
 ; LIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v5, s0
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v1, s1
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v2, s2
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v0, s1
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v1, s2
 ; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a0, v5
+; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a1, v0
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v5, s3
-; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a1, v1
-; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a2, v2
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v0, 1
+; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a2, v1
 ; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a3, v5
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v1, 2
 ; LIT-SRCC-NEXT:    s_nop 1
@@ -5449,13 +5456,13 @@ define amdgpu_kernel void @test_mfma_i32_4x4x4i8_splat_k_src2_1(ptr addrspace(1)
 ; GFX908-GISEL-NEXT:    s_movk_i32 s2, 0x41
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v5, s2
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, 1
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v2, s2
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s2
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a0, v5
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v3, s2
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v2, s2
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v5, s2
 ; GFX908-GISEL-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
-; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a1, v2
-; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a2, v3
+; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a1, v1
+; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a2, v2
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a3, v5
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, 2
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v4, 0
@@ -6647,18 +6654,18 @@ define amdgpu_kernel void @test_mfma_f32_4x4x1f32_forward_acc(ptr addrspace(1) %
 ; NOLIT-SRCC-LABEL: test_mfma_f32_4x4x1f32_forward_acc:
 ; NOLIT-SRCC:       ; %bb.0: ; %bb
 ; NOLIT-SRCC-NEXT:    s_load_dwordx2 s[6:7], s[4:5], 0x24
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v0, 1.0
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v4, 0
 ; NOLIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
 ; NOLIT-SRCC-NEXT:    s_load_dwordx4 s[0:3], s[6:7], 0x0
 ; NOLIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v5, s0
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v1, s1
-; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v2, s2
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v0, s1
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v1, s2
 ; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a0, v5
+; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a1, v0
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v5, s3
-; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a1, v1
-; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a2, v2
+; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v0, 1.0
+; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a2, v1
 ; NOLIT-SRCC-NEXT:    v_accvgpr_write_b32 a3, v5
 ; NOLIT-SRCC-NEXT:    v_mov_b32_e32 v1, 2.0
 ; NOLIT-SRCC-NEXT:    s_nop 1
@@ -6676,18 +6683,18 @@ define amdgpu_kernel void @test_mfma_f32_4x4x1f32_forward_acc(ptr addrspace(1) %
 ; GFX908-GISEL-LABEL: test_mfma_f32_4x4x1f32_forward_acc:
 ; GFX908-GISEL:       ; %bb.0: ; %bb
 ; GFX908-GISEL-NEXT:    s_load_dwordx2 s[6:7], s[4:5], 0x24
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, 1.0
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v4, 0
 ; GFX908-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX908-GISEL-NEXT:    s_load_dwordx4 s[0:3], s[6:7], 0x0
 ; GFX908-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v5, s0
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s1
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v2, s2
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, s1
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s2
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a0, v5
+; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a1, v0
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v5, s3
-; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a1, v1
-; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a2, v2
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, 1.0
+; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a2, v1
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a3, v5
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, 2.0
 ; GFX908-GISEL-NEXT:    s_nop 1
@@ -6705,18 +6712,18 @@ define amdgpu_kernel void @test_mfma_f32_4x4x1f32_forward_acc(ptr addrspace(1) %
 ; LIT-SRCC-LABEL: test_mfma_f32_4x4x1f32_forward_acc:
 ; LIT-SRCC:       ; %bb.0: ; %bb
 ; LIT-SRCC-NEXT:    s_load_dwordx2 s[6:7], s[4:5], 0x24
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v0, 1.0
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v4, 0
 ; LIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
 ; LIT-SRCC-NEXT:    s_load_dwordx4 s[0:3], s[6:7], 0x0
 ; LIT-SRCC-NEXT:    s_waitcnt lgkmcnt(0)
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v5, s0
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v1, s1
-; LIT-SRCC-NEXT:    v_mov_b32_e32 v2, s2
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v0, s1
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v1, s2
 ; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a0, v5
+; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a1, v0
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v5, s3
-; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a1, v1
-; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a2, v2
+; LIT-SRCC-NEXT:    v_mov_b32_e32 v0, 1.0
+; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a2, v1
 ; LIT-SRCC-NEXT:    v_accvgpr_write_b32 a3, v5
 ; LIT-SRCC-NEXT:    v_mov_b32_e32 v1, 2.0
 ; LIT-SRCC-NEXT:    s_nop 1
@@ -8179,9 +8186,9 @@ define amdgpu_kernel void @test_mfma_f32_4x4x1f32_imm(ptr addrspace(1) %arg) #0 
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, 1.0
 ; GFX908-GISEL-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a0, 1.0
-; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a1, 2.0
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a2, 1.0
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a3, 1.0
+; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a1, 2.0
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, 2.0
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v4, 0
 ; GFX908-GISEL-NEXT:    s_nop 0
@@ -8384,7 +8391,6 @@ define amdgpu_kernel void @test_mfma_f32_16x16x1f32_imm(ptr addrspace(1) %arg) #
 ; GFX908-GISEL:       ; %bb.0: ; %bb
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, 1.0
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a0, 1.0
-; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a15, 2.0
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a1, 1.0
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a2, 1.0
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a3, 1.0
@@ -8399,6 +8405,7 @@ define amdgpu_kernel void @test_mfma_f32_16x16x1f32_imm(ptr addrspace(1) %arg) #
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a12, 1.0
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a13, 1.0
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a14, 1.0
+; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a15, 2.0
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, 2.0
 ; GFX908-GISEL-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v16, 0
@@ -8781,7 +8788,6 @@ define amdgpu_kernel void @test_mfma_f32_32x32x1f32_imm(ptr addrspace(1) %arg) #
 ; GFX908-GISEL-LABEL: test_mfma_f32_32x32x1f32_imm:
 ; GFX908-GISEL:       ; %bb.0: ; %bb
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, 1.0
-; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a0, 1.0
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a1, 0
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a2, 0
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a3, 0
@@ -8813,6 +8819,7 @@ define amdgpu_kernel void @test_mfma_f32_32x32x1f32_imm(ptr addrspace(1) %arg) #
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a29, 0
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a30, 0
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a31, 0
+; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a0, 1.0
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, 2.0
 ; GFX908-GISEL-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v32, 0
@@ -9386,13 +9393,13 @@ define amdgpu_kernel void @test_mfma_f32_4x4x1f32_lit_splat(ptr addrspace(1) %ar
 ; GFX908-GISEL-NEXT:    s_mov_b32 s2, 0x42f60000
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v5, s2
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, 1.0
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v3, s2
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v2, s2
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a0, v5
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v4, s2
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v3, s2
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v5, s2
 ; GFX908-GISEL-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
-; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a1, v3
-; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a2, v4
+; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a1, v2
+; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a2, v3
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a3, v5
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v2, 2.0
 ; GFX908-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 4, v0
@@ -9582,13 +9589,13 @@ define amdgpu_kernel void @test_mfma_f32_4x4x1f32_lit_splat_bad_code(ptr addrspa
 ; GFX908-GISEL-NEXT:    s_mov_b32 s2, 0x42f60000
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v5, s2
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v0, 1.0
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v2, s2
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, s2
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a0, v5
-; GFX908-GISEL-NEXT:    v_mov_b32_e32 v3, s2
+; GFX908-GISEL-NEXT:    v_mov_b32_e32 v2, s2
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v5, s2
 ; GFX908-GISEL-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
-; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a1, v2
-; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a2, v3
+; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a1, v1
+; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a2, v2
 ; GFX908-GISEL-NEXT:    v_accvgpr_write_b32 a3, v5
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v1, 2.0
 ; GFX908-GISEL-NEXT:    v_mov_b32_e32 v4, 0

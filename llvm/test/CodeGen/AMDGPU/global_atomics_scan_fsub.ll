@@ -6095,9 +6095,9 @@ define amdgpu_kernel void @global_atomic_fsub_double_uni_address_div_value_agent
 ; GFX7LESS-NEXT:  .LBB10_1: ; =>This Inner Loop Header: Depth=1
 ; GFX7LESS-NEXT:    s_ff1_i32_b64 s6, s[0:1]
 ; GFX7LESS-NEXT:    v_readlane_b32 s2, v0, s6
-; GFX7LESS-NEXT:    v_readlane_b32 s3, v1, s6
 ; GFX7LESS-NEXT:    v_mov_b32_e32 v3, s4
 ; GFX7LESS-NEXT:    v_mov_b32_e32 v4, s5
+; GFX7LESS-NEXT:    v_readlane_b32 s3, v1, s6
 ; GFX7LESS-NEXT:    v_add_f64 v[3:4], s[2:3], v[3:4]
 ; GFX7LESS-NEXT:    s_bitset0_b64 s[0:1], s6
 ; GFX7LESS-NEXT:    v_readfirstlane_b32 s4, v3
@@ -6172,9 +6172,9 @@ define amdgpu_kernel void @global_atomic_fsub_double_uni_address_div_value_agent
 ; GFX9-NEXT:  .LBB10_1: ; =>This Inner Loop Header: Depth=1
 ; GFX9-NEXT:    s_ff1_i32_b64 s6, s[2:3]
 ; GFX9-NEXT:    v_readlane_b32 s4, v0, s6
-; GFX9-NEXT:    v_readlane_b32 s5, v1, s6
 ; GFX9-NEXT:    v_mov_b32_e32 v4, s1
 ; GFX9-NEXT:    v_mov_b32_e32 v3, s0
+; GFX9-NEXT:    v_readlane_b32 s5, v1, s6
 ; GFX9-NEXT:    v_add_f64 v[3:4], s[4:5], v[3:4]
 ; GFX9-NEXT:    s_bitset0_b64 s[2:3], s6
 ; GFX9-NEXT:    s_cmp_lg_u64 s[2:3], 0
@@ -7495,9 +7495,9 @@ define amdgpu_kernel void @global_atomic_fsub_double_uni_address_div_value_one_a
 ; GFX7LESS-NEXT:  .LBB12_1: ; =>This Inner Loop Header: Depth=1
 ; GFX7LESS-NEXT:    s_ff1_i32_b64 s6, s[0:1]
 ; GFX7LESS-NEXT:    v_readlane_b32 s2, v0, s6
-; GFX7LESS-NEXT:    v_readlane_b32 s3, v1, s6
 ; GFX7LESS-NEXT:    v_mov_b32_e32 v3, s4
 ; GFX7LESS-NEXT:    v_mov_b32_e32 v4, s5
+; GFX7LESS-NEXT:    v_readlane_b32 s3, v1, s6
 ; GFX7LESS-NEXT:    v_add_f64 v[3:4], s[2:3], v[3:4]
 ; GFX7LESS-NEXT:    s_bitset0_b64 s[0:1], s6
 ; GFX7LESS-NEXT:    v_readfirstlane_b32 s4, v3
@@ -7572,9 +7572,9 @@ define amdgpu_kernel void @global_atomic_fsub_double_uni_address_div_value_one_a
 ; GFX9-NEXT:  .LBB12_1: ; =>This Inner Loop Header: Depth=1
 ; GFX9-NEXT:    s_ff1_i32_b64 s6, s[2:3]
 ; GFX9-NEXT:    v_readlane_b32 s4, v0, s6
-; GFX9-NEXT:    v_readlane_b32 s5, v1, s6
 ; GFX9-NEXT:    v_mov_b32_e32 v4, s1
 ; GFX9-NEXT:    v_mov_b32_e32 v3, s0
+; GFX9-NEXT:    v_readlane_b32 s5, v1, s6
 ; GFX9-NEXT:    v_add_f64 v[3:4], s[4:5], v[3:4]
 ; GFX9-NEXT:    s_bitset0_b64 s[2:3], s6
 ; GFX9-NEXT:    s_cmp_lg_u64 s[2:3], 0
@@ -8896,9 +8896,9 @@ define amdgpu_kernel void @global_atomic_fsub_double_uni_address_div_value_agent
 ; GFX7LESS-NEXT:  .LBB14_1: ; =>This Inner Loop Header: Depth=1
 ; GFX7LESS-NEXT:    s_ff1_i32_b64 s6, s[0:1]
 ; GFX7LESS-NEXT:    v_readlane_b32 s2, v0, s6
-; GFX7LESS-NEXT:    v_readlane_b32 s3, v1, s6
 ; GFX7LESS-NEXT:    v_mov_b32_e32 v3, s4
 ; GFX7LESS-NEXT:    v_mov_b32_e32 v4, s5
+; GFX7LESS-NEXT:    v_readlane_b32 s3, v1, s6
 ; GFX7LESS-NEXT:    v_add_f64 v[3:4], s[2:3], v[3:4]
 ; GFX7LESS-NEXT:    s_bitset0_b64 s[0:1], s6
 ; GFX7LESS-NEXT:    v_readfirstlane_b32 s4, v3
@@ -8973,9 +8973,9 @@ define amdgpu_kernel void @global_atomic_fsub_double_uni_address_div_value_agent
 ; GFX9-NEXT:  .LBB14_1: ; =>This Inner Loop Header: Depth=1
 ; GFX9-NEXT:    s_ff1_i32_b64 s6, s[2:3]
 ; GFX9-NEXT:    v_readlane_b32 s4, v0, s6
-; GFX9-NEXT:    v_readlane_b32 s5, v1, s6
 ; GFX9-NEXT:    v_mov_b32_e32 v4, s1
 ; GFX9-NEXT:    v_mov_b32_e32 v3, s0
+; GFX9-NEXT:    v_readlane_b32 s5, v1, s6
 ; GFX9-NEXT:    v_add_f64 v[3:4], s[4:5], v[3:4]
 ; GFX9-NEXT:    s_bitset0_b64 s[2:3], s6
 ; GFX9-NEXT:    s_cmp_lg_u64 s[2:3], 0
@@ -9839,9 +9839,9 @@ define amdgpu_kernel void @global_atomic_fsub_double_uni_address_div_value_agent
 ; GFX7LESS-NEXT:  .LBB15_1: ; =>This Inner Loop Header: Depth=1
 ; GFX7LESS-NEXT:    s_ff1_i32_b64 s6, s[0:1]
 ; GFX7LESS-NEXT:    v_readlane_b32 s2, v0, s6
-; GFX7LESS-NEXT:    v_readlane_b32 s3, v1, s6
 ; GFX7LESS-NEXT:    v_mov_b32_e32 v3, s4
 ; GFX7LESS-NEXT:    v_mov_b32_e32 v4, s5
+; GFX7LESS-NEXT:    v_readlane_b32 s3, v1, s6
 ; GFX7LESS-NEXT:    v_add_f64 v[3:4], s[2:3], v[3:4]
 ; GFX7LESS-NEXT:    s_bitset0_b64 s[0:1], s6
 ; GFX7LESS-NEXT:    v_readfirstlane_b32 s4, v3
@@ -9916,9 +9916,9 @@ define amdgpu_kernel void @global_atomic_fsub_double_uni_address_div_value_agent
 ; GFX9-NEXT:  .LBB15_1: ; =>This Inner Loop Header: Depth=1
 ; GFX9-NEXT:    s_ff1_i32_b64 s6, s[2:3]
 ; GFX9-NEXT:    v_readlane_b32 s4, v0, s6
-; GFX9-NEXT:    v_readlane_b32 s5, v1, s6
 ; GFX9-NEXT:    v_mov_b32_e32 v4, s1
 ; GFX9-NEXT:    v_mov_b32_e32 v3, s0
+; GFX9-NEXT:    v_readlane_b32 s5, v1, s6
 ; GFX9-NEXT:    v_add_f64 v[3:4], s[4:5], v[3:4]
 ; GFX9-NEXT:    s_bitset0_b64 s[2:3], s6
 ; GFX9-NEXT:    s_cmp_lg_u64 s[2:3], 0
@@ -11239,9 +11239,9 @@ define amdgpu_kernel void @global_atomic_fsub_double_uni_address_div_value_defau
 ; GFX7LESS-NEXT:  .LBB17_1: ; =>This Inner Loop Header: Depth=1
 ; GFX7LESS-NEXT:    s_ff1_i32_b64 s6, s[0:1]
 ; GFX7LESS-NEXT:    v_readlane_b32 s2, v0, s6
-; GFX7LESS-NEXT:    v_readlane_b32 s3, v1, s6
 ; GFX7LESS-NEXT:    v_mov_b32_e32 v3, s4
 ; GFX7LESS-NEXT:    v_mov_b32_e32 v4, s5
+; GFX7LESS-NEXT:    v_readlane_b32 s3, v1, s6
 ; GFX7LESS-NEXT:    v_add_f64 v[3:4], s[2:3], v[3:4]
 ; GFX7LESS-NEXT:    s_bitset0_b64 s[0:1], s6
 ; GFX7LESS-NEXT:    v_readfirstlane_b32 s4, v3
@@ -11316,9 +11316,9 @@ define amdgpu_kernel void @global_atomic_fsub_double_uni_address_div_value_defau
 ; GFX9-NEXT:  .LBB17_1: ; =>This Inner Loop Header: Depth=1
 ; GFX9-NEXT:    s_ff1_i32_b64 s6, s[2:3]
 ; GFX9-NEXT:    v_readlane_b32 s4, v0, s6
-; GFX9-NEXT:    v_readlane_b32 s5, v1, s6
 ; GFX9-NEXT:    v_mov_b32_e32 v4, s1
 ; GFX9-NEXT:    v_mov_b32_e32 v3, s0
+; GFX9-NEXT:    v_readlane_b32 s5, v1, s6
 ; GFX9-NEXT:    v_add_f64 v[3:4], s[4:5], v[3:4]
 ; GFX9-NEXT:    s_bitset0_b64 s[2:3], s6
 ; GFX9-NEXT:    s_cmp_lg_u64 s[2:3], 0

@@ -6,19 +6,20 @@ define amdgpu_kernel void @max_12regs_13a_used(i32 %cond, ptr addrspace(1) %arg,
 ; GFX908-LABEL: max_12regs_13a_used:
 ; GFX908:       ; %bb.0: ; %bb
 ; GFX908-NEXT:    s_load_dwordx4 s[4:7], s[0:1], 0x2c
-; GFX908-NEXT:    v_mov_b32_e32 v0, 1.0
+; GFX908-NEXT:    s_nop 0
 ; GFX908-NEXT:    s_load_dword s0, s[0:1], 0x24
 ; GFX908-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX908-NEXT:    s_cmp_lg_u32 s0, 0
 ; GFX908-NEXT:    s_load_dwordx4 s[8:11], s[4:5], 0x0
 ; GFX908-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX908-NEXT:    v_mov_b32_e32 v5, s8
-; GFX908-NEXT:    v_mov_b32_e32 v1, s9
-; GFX908-NEXT:    v_mov_b32_e32 v2, s10
+; GFX908-NEXT:    v_mov_b32_e32 v0, s9
+; GFX908-NEXT:    v_mov_b32_e32 v1, s10
 ; GFX908-NEXT:    v_accvgpr_write_b32 a0, v5
+; GFX908-NEXT:    v_accvgpr_write_b32 a1, v0
 ; GFX908-NEXT:    v_mov_b32_e32 v5, s11
-; GFX908-NEXT:    v_accvgpr_write_b32 a1, v1
-; GFX908-NEXT:    v_accvgpr_write_b32 a2, v2
+; GFX908-NEXT:    v_mov_b32_e32 v0, 1.0
+; GFX908-NEXT:    v_accvgpr_write_b32 a2, v1
 ; GFX908-NEXT:    v_accvgpr_write_b32 a3, v5
 ; GFX908-NEXT:    s_nop 0
 ; GFX908-NEXT:    v_mfma_f32_4x4x1f32 a[0:3], v0, v0, a[0:3]
@@ -58,16 +59,16 @@ define amdgpu_kernel void @max_12regs_13a_used(i32 %cond, ptr addrspace(1) %arg,
 ; GFX90A-LABEL: max_12regs_13a_used:
 ; GFX90A:       ; %bb.0: ; %bb
 ; GFX90A-NEXT:    s_load_dwordx4 s[4:7], s[0:1], 0x2c
+; GFX90A-NEXT:    s_load_dword s8, s[0:1], 0x24
 ; GFX90A-NEXT:    v_mov_b32_e32 v0, 1.0
-; GFX90A-NEXT:    s_load_dword s0, s[0:1], 0x24
 ; GFX90A-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX90A-NEXT:    s_cmp_lg_u32 s0, 0
-; GFX90A-NEXT:    s_load_dwordx4 s[8:11], s[4:5], 0x0
+; GFX90A-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x0
+; GFX90A-NEXT:    s_cmp_lg_u32 s8, 0
 ; GFX90A-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX90A-NEXT:    v_accvgpr_write_b32 a0, s8
-; GFX90A-NEXT:    v_accvgpr_write_b32 a1, s9
-; GFX90A-NEXT:    v_accvgpr_write_b32 a2, s10
-; GFX90A-NEXT:    v_accvgpr_write_b32 a3, s11
+; GFX90A-NEXT:    v_accvgpr_write_b32 a0, s0
+; GFX90A-NEXT:    v_accvgpr_write_b32 a1, s1
+; GFX90A-NEXT:    v_accvgpr_write_b32 a2, s2
+; GFX90A-NEXT:    v_accvgpr_write_b32 a3, s3
 ; GFX90A-NEXT:    s_nop 1
 ; GFX90A-NEXT:    v_mfma_f32_4x4x1f32 a[0:3], v0, v0, a[0:3]
 ; GFX90A-NEXT:    v_mfma_f32_4x4x1f32 a[4:7], v0, v0, a[0:3]
@@ -192,76 +193,76 @@ define amdgpu_kernel void @max_32regs_mfma32(ptr addrspace(1) %arg) #3 {
 ; GFX908-LABEL: max_32regs_mfma32:
 ; GFX908:       ; %bb.0: ; %bb
 ; GFX908-NEXT:    v_mov_b32_e32 v0, 0x40400000
-; GFX908-NEXT:    v_mov_b32_e32 v1, 0x40c00000
-; GFX908-NEXT:    v_mov_b32_e32 v2, 0x40e00000
-; GFX908-NEXT:    v_accvgpr_write_b32 a2, v0
-; GFX908-NEXT:    v_mov_b32_e32 v0, 0x40a00000
-; GFX908-NEXT:    v_accvgpr_write_b32 a5, v1
-; GFX908-NEXT:    v_accvgpr_write_b32 a6, v2
-; GFX908-NEXT:    v_accvgpr_write_b32 a4, v0
-; GFX908-NEXT:    v_mov_b32_e32 v0, 0x41000000
-; GFX908-NEXT:    v_mov_b32_e32 v1, 0x41100000
-; GFX908-NEXT:    v_mov_b32_e32 v2, 0x41200000
-; GFX908-NEXT:    v_accvgpr_write_b32 a7, v0
-; GFX908-NEXT:    v_accvgpr_write_b32 a8, v1
-; GFX908-NEXT:    v_accvgpr_write_b32 a9, v2
-; GFX908-NEXT:    v_mov_b32_e32 v0, 0x41300000
-; GFX908-NEXT:    v_mov_b32_e32 v1, 0x41400000
-; GFX908-NEXT:    v_mov_b32_e32 v2, 0x41500000
-; GFX908-NEXT:    v_accvgpr_write_b32 a10, v0
-; GFX908-NEXT:    v_accvgpr_write_b32 a11, v1
-; GFX908-NEXT:    v_accvgpr_write_b32 a12, v2
-; GFX908-NEXT:    v_mov_b32_e32 v0, 0x41600000
-; GFX908-NEXT:    v_mov_b32_e32 v1, 0x41700000
-; GFX908-NEXT:    v_mov_b32_e32 v2, 0x41800000
-; GFX908-NEXT:    v_accvgpr_write_b32 a13, v0
-; GFX908-NEXT:    v_accvgpr_write_b32 a14, v1
-; GFX908-NEXT:    v_accvgpr_write_b32 a15, v2
-; GFX908-NEXT:    v_mov_b32_e32 v0, 0x41880000
-; GFX908-NEXT:    v_mov_b32_e32 v1, 0x41900000
-; GFX908-NEXT:    v_mov_b32_e32 v2, 0x41980000
-; GFX908-NEXT:    v_accvgpr_write_b32 a16, v0
-; GFX908-NEXT:    v_accvgpr_write_b32 a17, v1
-; GFX908-NEXT:    v_accvgpr_write_b32 a18, v2
-; GFX908-NEXT:    v_mov_b32_e32 v0, 0x41a00000
-; GFX908-NEXT:    v_mov_b32_e32 v1, 0x41a80000
-; GFX908-NEXT:    v_mov_b32_e32 v2, 0x41b00000
-; GFX908-NEXT:    v_accvgpr_write_b32 a19, v0
-; GFX908-NEXT:    v_accvgpr_write_b32 a20, v1
-; GFX908-NEXT:    v_accvgpr_write_b32 a21, v2
-; GFX908-NEXT:    v_mov_b32_e32 v0, 0x41b80000
-; GFX908-NEXT:    v_mov_b32_e32 v1, 0x41c00000
-; GFX908-NEXT:    v_mov_b32_e32 v2, 0x41c80000
-; GFX908-NEXT:    v_accvgpr_write_b32 a22, v0
-; GFX908-NEXT:    v_accvgpr_write_b32 a23, v1
-; GFX908-NEXT:    v_accvgpr_write_b32 a24, v2
-; GFX908-NEXT:    v_mov_b32_e32 v0, 0x41d00000
-; GFX908-NEXT:    v_mov_b32_e32 v1, 0x41d80000
-; GFX908-NEXT:    v_mov_b32_e32 v2, 0x41e00000
-; GFX908-NEXT:    v_accvgpr_write_b32 a25, v0
-; GFX908-NEXT:    v_accvgpr_write_b32 a26, v1
-; GFX908-NEXT:    v_accvgpr_write_b32 a27, v2
-; GFX908-NEXT:    v_mov_b32_e32 v0, 0x41e80000
-; GFX908-NEXT:    v_mov_b32_e32 v1, 0x41f00000
-; GFX908-NEXT:    v_mov_b32_e32 v2, 0x41f80000
-; GFX908-NEXT:    v_mov_b32_e32 v3, 1.0
+; GFX908-NEXT:    v_mov_b32_e32 v1, 0x40a00000
 ; GFX908-NEXT:    ;;#ASMSTART
 ; GFX908-NEXT:    ;;#ASMEND
-; GFX908-NEXT:    v_accvgpr_read_b32 v4, a0
+; GFX908-NEXT:    v_accvgpr_read_b32 v2, a0
+; GFX908-NEXT:    v_accvgpr_write_b32 a2, v0
+; GFX908-NEXT:    v_mov_b32_e32 v0, 0x40c00000
+; GFX908-NEXT:    v_accvgpr_write_b32 a4, v1
+; GFX908-NEXT:    v_mov_b32_e32 v1, 0x40e00000
+; GFX908-NEXT:    v_accvgpr_write_b32 a5, v0
+; GFX908-NEXT:    v_mov_b32_e32 v0, 0x41000000
+; GFX908-NEXT:    v_accvgpr_write_b32 a6, v1
+; GFX908-NEXT:    v_mov_b32_e32 v1, 0x41100000
+; GFX908-NEXT:    v_accvgpr_write_b32 a7, v0
+; GFX908-NEXT:    v_mov_b32_e32 v0, 0x41200000
+; GFX908-NEXT:    v_accvgpr_write_b32 a8, v1
+; GFX908-NEXT:    v_mov_b32_e32 v1, 0x41300000
+; GFX908-NEXT:    v_accvgpr_write_b32 a9, v0
+; GFX908-NEXT:    v_mov_b32_e32 v0, 0x41400000
+; GFX908-NEXT:    v_accvgpr_write_b32 a10, v1
+; GFX908-NEXT:    v_mov_b32_e32 v1, 0x41500000
+; GFX908-NEXT:    v_accvgpr_write_b32 a11, v0
+; GFX908-NEXT:    v_mov_b32_e32 v0, 0x41600000
+; GFX908-NEXT:    v_accvgpr_write_b32 a12, v1
+; GFX908-NEXT:    v_mov_b32_e32 v1, 0x41700000
+; GFX908-NEXT:    v_accvgpr_write_b32 a13, v0
+; GFX908-NEXT:    v_mov_b32_e32 v0, 0x41800000
+; GFX908-NEXT:    v_accvgpr_write_b32 a14, v1
+; GFX908-NEXT:    v_mov_b32_e32 v1, 0x41880000
+; GFX908-NEXT:    v_accvgpr_write_b32 a15, v0
+; GFX908-NEXT:    v_mov_b32_e32 v0, 0x41900000
+; GFX908-NEXT:    v_accvgpr_write_b32 a16, v1
+; GFX908-NEXT:    v_mov_b32_e32 v1, 0x41980000
+; GFX908-NEXT:    v_accvgpr_write_b32 a17, v0
+; GFX908-NEXT:    v_mov_b32_e32 v0, 0x41a00000
+; GFX908-NEXT:    v_accvgpr_write_b32 a18, v1
+; GFX908-NEXT:    v_mov_b32_e32 v1, 0x41a80000
+; GFX908-NEXT:    v_accvgpr_write_b32 a19, v0
+; GFX908-NEXT:    v_mov_b32_e32 v0, 0x41b00000
+; GFX908-NEXT:    v_accvgpr_write_b32 a20, v1
+; GFX908-NEXT:    v_mov_b32_e32 v1, 0x41b80000
+; GFX908-NEXT:    v_accvgpr_write_b32 a21, v0
+; GFX908-NEXT:    v_mov_b32_e32 v0, 0x41c00000
+; GFX908-NEXT:    v_accvgpr_write_b32 a22, v1
+; GFX908-NEXT:    v_mov_b32_e32 v1, 0x41c80000
+; GFX908-NEXT:    v_accvgpr_write_b32 a23, v0
+; GFX908-NEXT:    v_mov_b32_e32 v0, 0x41d00000
+; GFX908-NEXT:    v_accvgpr_write_b32 a24, v1
+; GFX908-NEXT:    v_mov_b32_e32 v1, 0x41d80000
+; GFX908-NEXT:    v_accvgpr_write_b32 a25, v0
+; GFX908-NEXT:    v_mov_b32_e32 v0, 0x41e00000
+; GFX908-NEXT:    v_accvgpr_write_b32 a26, v1
+; GFX908-NEXT:    v_mov_b32_e32 v1, 0x41e80000
+; GFX908-NEXT:    v_accvgpr_write_b32 a27, v0
+; GFX908-NEXT:    v_mov_b32_e32 v0, 0x41f00000
+; GFX908-NEXT:    v_accvgpr_write_b32 a28, v1
+; GFX908-NEXT:    v_mov_b32_e32 v1, 0x41f80000
+; GFX908-NEXT:    v_accvgpr_write_b32 a29, v0
+; GFX908-NEXT:    v_mov_b32_e32 v0, 1.0
 ; GFX908-NEXT:    v_accvgpr_write_b32 a0, 1.0
 ; GFX908-NEXT:    v_accvgpr_write_b32 a1, 2.0
-; GFX908-NEXT:    v_accvgpr_write_b32 a3, 4.0
-; GFX908-NEXT:    v_accvgpr_write_b32 a28, v0
-; GFX908-NEXT:    v_accvgpr_write_b32 a29, v1
-; GFX908-NEXT:    v_accvgpr_write_b32 a30, v2
+; GFX908-NEXT:    v_accvgpr_write_b32 a30, v1
 ; GFX908-NEXT:    v_accvgpr_write_b32 a31, 2.0
+; GFX908-NEXT:    v_accvgpr_write_b32 a3, 4.0
 ; GFX908-NEXT:    s_load_dwordx2 s[2:3], s[0:1], 0x24
-; GFX908-NEXT:    v_mfma_f32_32x32x1f32 a[0:31], v3, v3, a[0:31]
+; GFX908-NEXT:    v_mfma_f32_32x32x1f32 a[0:31], v0, v0, a[0:31]
 ; GFX908-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX908-NEXT:    s_nop 15
 ; GFX908-NEXT:    s_nop 0
 ; GFX908-NEXT:    v_accvgpr_read_b32 v0, a0
-; GFX908-NEXT:    v_accvgpr_write_b32 a0, v4
+; GFX908-NEXT:    v_accvgpr_write_b32 a0, v2
 ; GFX908-NEXT:    ;;#ASMSTART
 ; GFX908-NEXT:    ;;#ASMEND
 ; GFX908-NEXT:    s_waitcnt lgkmcnt(0)

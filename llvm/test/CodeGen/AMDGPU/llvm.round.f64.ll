@@ -140,6 +140,7 @@ define amdgpu_kernel void @round_v2f64(ptr addrspace(1) %out, <2 x double> %in) 
 ; SI-NEXT:    s_mov_b32 s2, -1
 ; SI-NEXT:    s_mov_b32 s7, 0xfffff
 ; SI-NEXT:    s_mov_b32 s6, s2
+; SI-NEXT:    v_mov_b32_e32 v4, 0
 ; SI-NEXT:    s_waitcnt lgkmcnt(0)
 ; SI-NEXT:    s_bfe_u32 s0, s11, 0xb0014
 ; SI-NEXT:    s_add_i32 s12, s0, 0xfffffc01
@@ -160,7 +161,7 @@ define amdgpu_kernel void @round_v2f64(ptr addrspace(1) %out, <2 x double> %in) 
 ; SI-NEXT:    s_brev_b32 s10, -2
 ; SI-NEXT:    s_and_b64 s[4:5], s[14:15], exec
 ; SI-NEXT:    s_cselect_b32 s3, 0x3ff00000, 0
-; SI-NEXT:    v_mov_b32_e32 v0, s3
+; SI-NEXT:    v_mov_b32_e32 v2, s3
 ; SI-NEXT:    s_bfe_u32 s3, s9, 0xb0014
 ; SI-NEXT:    s_addk_i32 s3, 0xfc01
 ; SI-NEXT:    s_lshr_b64 s[4:5], s[6:7], s3
@@ -172,20 +173,19 @@ define amdgpu_kernel void @round_v2f64(ptr addrspace(1) %out, <2 x double> %in) 
 ; SI-NEXT:    s_cmp_gt_i32 s3, 51
 ; SI-NEXT:    s_cselect_b32 s5, s9, s5
 ; SI-NEXT:    s_cselect_b32 s4, s8, s4
-; SI-NEXT:    v_mov_b32_e32 v2, s4
-; SI-NEXT:    v_mov_b32_e32 v3, s5
-; SI-NEXT:    v_add_f64 v[2:3], s[8:9], -v[2:3]
-; SI-NEXT:    v_mov_b32_e32 v1, s11
-; SI-NEXT:    v_cmp_ge_f64_e64 s[6:7], |v[2:3]|, 0.5
-; SI-NEXT:    v_bfi_b32 v1, s10, v0, v1
+; SI-NEXT:    v_mov_b32_e32 v0, s4
+; SI-NEXT:    v_mov_b32_e32 v1, s5
+; SI-NEXT:    v_add_f64 v[0:1], s[8:9], -v[0:1]
+; SI-NEXT:    v_mov_b32_e32 v3, s11
+; SI-NEXT:    v_cmp_ge_f64_e64 s[6:7], |v[0:1]|, 0.5
+; SI-NEXT:    v_bfi_b32 v5, s10, v2, v3
 ; SI-NEXT:    s_and_b64 s[6:7], s[6:7], exec
-; SI-NEXT:    v_mov_b32_e32 v0, 0
 ; SI-NEXT:    s_cselect_b32 s3, 0x3ff00000, 0
-; SI-NEXT:    v_add_f64 v[2:3], s[12:13], v[0:1]
-; SI-NEXT:    v_mov_b32_e32 v1, s3
-; SI-NEXT:    v_mov_b32_e32 v4, s9
-; SI-NEXT:    v_bfi_b32 v1, s10, v1, v4
-; SI-NEXT:    v_add_f64 v[0:1], s[4:5], v[0:1]
+; SI-NEXT:    v_mov_b32_e32 v0, s3
+; SI-NEXT:    v_mov_b32_e32 v1, s9
+; SI-NEXT:    v_add_f64 v[2:3], s[12:13], v[4:5]
+; SI-NEXT:    v_bfi_b32 v5, s10, v0, v1
+; SI-NEXT:    v_add_f64 v[0:1], s[4:5], v[4:5]
 ; SI-NEXT:    s_mov_b32 s3, 0xf000
 ; SI-NEXT:    s_waitcnt lgkmcnt(0)
 ; SI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0
@@ -250,10 +250,10 @@ define amdgpu_kernel void @round_v4f64(ptr addrspace(1) %out, <4 x double> %in) 
 ; SI-NEXT:    v_add_f64 v[0:1], s[10:11], -v[0:1]
 ; SI-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x9
 ; SI-NEXT:    v_cmp_ge_f64_e64 s[18:19], |v[0:1]|, 0.5
-; SI-NEXT:    v_mov_b32_e32 v1, s11
+; SI-NEXT:    v_mov_b32_e32 v3, s11
 ; SI-NEXT:    s_and_b64 s[4:5], s[18:19], exec
 ; SI-NEXT:    s_cselect_b32 s3, 0x3ff00000, 0
-; SI-NEXT:    v_mov_b32_e32 v0, s3
+; SI-NEXT:    v_mov_b32_e32 v2, s3
 ; SI-NEXT:    s_bfe_u32 s3, s9, 0xb0014
 ; SI-NEXT:    s_addk_i32 s3, 0xfc01
 ; SI-NEXT:    s_lshr_b64 s[4:5], s[6:7], s3
@@ -263,37 +263,37 @@ define amdgpu_kernel void @round_v4f64(ptr addrspace(1) %out, <4 x double> %in) 
 ; SI-NEXT:    s_cselect_b32 s4, 0, s4
 ; SI-NEXT:    s_cselect_b32 s5, s10, s5
 ; SI-NEXT:    s_cmp_gt_i32 s3, 51
-; SI-NEXT:    s_brev_b32 s18, -2
 ; SI-NEXT:    s_cselect_b32 s5, s9, s5
 ; SI-NEXT:    s_cselect_b32 s4, s8, s4
-; SI-NEXT:    v_bfi_b32 v5, s18, v0, v1
 ; SI-NEXT:    v_mov_b32_e32 v0, s4
 ; SI-NEXT:    v_mov_b32_e32 v1, s5
 ; SI-NEXT:    v_add_f64 v[0:1], s[8:9], -v[0:1]
-; SI-NEXT:    v_add_f64 v[2:3], s[16:17], v[4:5]
+; SI-NEXT:    s_brev_b32 s18, -2
 ; SI-NEXT:    v_cmp_ge_f64_e64 s[10:11], |v[0:1]|, 0.5
-; SI-NEXT:    v_mov_b32_e32 v6, s9
+; SI-NEXT:    v_bfi_b32 v5, s18, v2, v3
 ; SI-NEXT:    s_and_b64 s[10:11], s[10:11], exec
 ; SI-NEXT:    s_cselect_b32 s3, 0x3ff00000, 0
+; SI-NEXT:    v_add_f64 v[2:3], s[16:17], v[4:5]
 ; SI-NEXT:    v_mov_b32_e32 v5, s3
 ; SI-NEXT:    s_bfe_u32 s3, s15, 0xb0014
 ; SI-NEXT:    s_addk_i32 s3, 0xfc01
-; SI-NEXT:    s_lshr_b64 s[8:9], s[6:7], s3
-; SI-NEXT:    s_andn2_b64 s[8:9], s[14:15], s[8:9]
-; SI-NEXT:    s_and_b32 s10, s15, 0x80000000
+; SI-NEXT:    s_lshr_b64 s[10:11], s[6:7], s3
+; SI-NEXT:    s_andn2_b64 s[10:11], s[14:15], s[10:11]
+; SI-NEXT:    s_and_b32 s8, s15, 0x80000000
 ; SI-NEXT:    s_cmp_lt_i32 s3, 0
-; SI-NEXT:    s_cselect_b32 s8, 0, s8
-; SI-NEXT:    s_cselect_b32 s9, s10, s9
+; SI-NEXT:    s_cselect_b32 s10, 0, s10
+; SI-NEXT:    s_cselect_b32 s8, s8, s11
 ; SI-NEXT:    s_cmp_gt_i32 s3, 51
-; SI-NEXT:    s_cselect_b32 s9, s15, s9
-; SI-NEXT:    s_cselect_b32 s8, s14, s8
-; SI-NEXT:    v_mov_b32_e32 v0, s8
-; SI-NEXT:    v_mov_b32_e32 v1, s9
+; SI-NEXT:    s_cselect_b32 s11, s15, s8
+; SI-NEXT:    s_cselect_b32 s10, s14, s10
+; SI-NEXT:    v_mov_b32_e32 v0, s10
+; SI-NEXT:    v_mov_b32_e32 v1, s11
 ; SI-NEXT:    v_add_f64 v[0:1], s[14:15], -v[0:1]
+; SI-NEXT:    v_mov_b32_e32 v6, s9
+; SI-NEXT:    v_cmp_ge_f64_e64 s[8:9], |v[0:1]|, 0.5
 ; SI-NEXT:    v_bfi_b32 v5, s18, v5, v6
-; SI-NEXT:    v_cmp_ge_f64_e64 s[10:11], |v[0:1]|, 0.5
 ; SI-NEXT:    v_add_f64 v[0:1], s[4:5], v[4:5]
-; SI-NEXT:    s_and_b64 s[4:5], s[10:11], exec
+; SI-NEXT:    s_and_b64 s[4:5], s[8:9], exec
 ; SI-NEXT:    s_cselect_b32 s3, 0x3ff00000, 0
 ; SI-NEXT:    v_mov_b32_e32 v8, s3
 ; SI-NEXT:    s_bfe_u32 s3, s13, 0xb0014
@@ -315,7 +315,7 @@ define amdgpu_kernel void @round_v4f64(ptr addrspace(1) %out, <4 x double> %in) 
 ; SI-NEXT:    v_bfi_b32 v5, s18, v8, v9
 ; SI-NEXT:    s_and_b64 s[6:7], s[6:7], exec
 ; SI-NEXT:    s_cselect_b32 s3, 0x3ff00000, 0
-; SI-NEXT:    v_add_f64 v[6:7], s[8:9], v[4:5]
+; SI-NEXT:    v_add_f64 v[6:7], s[10:11], v[4:5]
 ; SI-NEXT:    v_mov_b32_e32 v5, s3
 ; SI-NEXT:    v_mov_b32_e32 v8, s13
 ; SI-NEXT:    v_bfi_b32 v5, s18, v5, v8
@@ -404,10 +404,10 @@ define amdgpu_kernel void @round_v8f64(ptr addrspace(1) %out, <8 x double> %in) 
 ; SI-NEXT:    v_add_f64 v[0:1], s[10:11], -v[0:1]
 ; SI-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x9
 ; SI-NEXT:    v_cmp_ge_f64_e64 s[26:27], |v[0:1]|, 0.5
-; SI-NEXT:    v_mov_b32_e32 v1, s11
+; SI-NEXT:    v_mov_b32_e32 v3, s11
 ; SI-NEXT:    s_and_b64 s[4:5], s[26:27], exec
 ; SI-NEXT:    s_cselect_b32 s3, 0x3ff00000, 0
-; SI-NEXT:    v_mov_b32_e32 v0, s3
+; SI-NEXT:    v_mov_b32_e32 v2, s3
 ; SI-NEXT:    s_bfe_u32 s3, s9, 0xb0014
 ; SI-NEXT:    s_addk_i32 s3, 0xfc01
 ; SI-NEXT:    s_lshr_b64 s[4:5], s[6:7], s3
@@ -417,47 +417,47 @@ define amdgpu_kernel void @round_v8f64(ptr addrspace(1) %out, <8 x double> %in) 
 ; SI-NEXT:    s_cselect_b32 s4, 0, s4
 ; SI-NEXT:    s_cselect_b32 s5, s10, s5
 ; SI-NEXT:    s_cmp_gt_i32 s3, 51
-; SI-NEXT:    s_brev_b32 s26, -2
 ; SI-NEXT:    s_cselect_b32 s5, s9, s5
 ; SI-NEXT:    s_cselect_b32 s4, s8, s4
-; SI-NEXT:    v_bfi_b32 v5, s26, v0, v1
 ; SI-NEXT:    v_mov_b32_e32 v0, s4
 ; SI-NEXT:    v_mov_b32_e32 v1, s5
 ; SI-NEXT:    v_add_f64 v[0:1], s[8:9], -v[0:1]
-; SI-NEXT:    v_add_f64 v[2:3], s[24:25], v[4:5]
+; SI-NEXT:    s_brev_b32 s26, -2
 ; SI-NEXT:    v_cmp_ge_f64_e64 s[10:11], |v[0:1]|, 0.5
-; SI-NEXT:    v_mov_b32_e32 v6, s9
+; SI-NEXT:    v_bfi_b32 v5, s26, v2, v3
 ; SI-NEXT:    s_and_b64 s[10:11], s[10:11], exec
 ; SI-NEXT:    s_cselect_b32 s3, 0x3ff00000, 0
+; SI-NEXT:    v_add_f64 v[2:3], s[24:25], v[4:5]
 ; SI-NEXT:    v_mov_b32_e32 v5, s3
 ; SI-NEXT:    s_bfe_u32 s3, s15, 0xb0014
 ; SI-NEXT:    s_addk_i32 s3, 0xfc01
-; SI-NEXT:    s_lshr_b64 s[8:9], s[6:7], s3
-; SI-NEXT:    s_andn2_b64 s[8:9], s[14:15], s[8:9]
-; SI-NEXT:    s_and_b32 s10, s15, 0x80000000
+; SI-NEXT:    s_lshr_b64 s[10:11], s[6:7], s3
+; SI-NEXT:    s_andn2_b64 s[10:11], s[14:15], s[10:11]
+; SI-NEXT:    s_and_b32 s8, s15, 0x80000000
 ; SI-NEXT:    s_cmp_lt_i32 s3, 0
-; SI-NEXT:    s_cselect_b32 s8, 0, s8
-; SI-NEXT:    s_cselect_b32 s9, s10, s9
+; SI-NEXT:    s_cselect_b32 s10, 0, s10
+; SI-NEXT:    s_cselect_b32 s8, s8, s11
 ; SI-NEXT:    s_cmp_gt_i32 s3, 51
-; SI-NEXT:    s_cselect_b32 s9, s15, s9
-; SI-NEXT:    s_cselect_b32 s8, s14, s8
-; SI-NEXT:    v_mov_b32_e32 v0, s8
-; SI-NEXT:    v_mov_b32_e32 v1, s9
+; SI-NEXT:    s_cselect_b32 s11, s15, s8
+; SI-NEXT:    s_cselect_b32 s10, s14, s10
+; SI-NEXT:    v_mov_b32_e32 v0, s10
+; SI-NEXT:    v_mov_b32_e32 v1, s11
 ; SI-NEXT:    v_add_f64 v[0:1], s[14:15], -v[0:1]
+; SI-NEXT:    v_mov_b32_e32 v6, s9
+; SI-NEXT:    v_cmp_ge_f64_e64 s[8:9], |v[0:1]|, 0.5
 ; SI-NEXT:    v_bfi_b32 v5, s26, v5, v6
-; SI-NEXT:    v_cmp_ge_f64_e64 s[10:11], |v[0:1]|, 0.5
 ; SI-NEXT:    v_add_f64 v[0:1], s[4:5], v[4:5]
-; SI-NEXT:    s_and_b64 s[4:5], s[10:11], exec
+; SI-NEXT:    s_and_b64 s[4:5], s[8:9], exec
 ; SI-NEXT:    s_cselect_b32 s3, 0x3ff00000, 0
 ; SI-NEXT:    v_mov_b32_e32 v8, s3
 ; SI-NEXT:    s_bfe_u32 s3, s13, 0xb0014
 ; SI-NEXT:    s_addk_i32 s3, 0xfc01
 ; SI-NEXT:    s_lshr_b64 s[4:5], s[6:7], s3
 ; SI-NEXT:    s_andn2_b64 s[4:5], s[12:13], s[4:5]
-; SI-NEXT:    s_and_b32 s10, s13, 0x80000000
+; SI-NEXT:    s_and_b32 s8, s13, 0x80000000
 ; SI-NEXT:    s_cmp_lt_i32 s3, 0
 ; SI-NEXT:    s_cselect_b32 s4, 0, s4
-; SI-NEXT:    s_cselect_b32 s5, s10, s5
+; SI-NEXT:    s_cselect_b32 s5, s8, s5
 ; SI-NEXT:    s_cmp_gt_i32 s3, 51
 ; SI-NEXT:    s_cselect_b32 s5, s13, s5
 ; SI-NEXT:    s_cselect_b32 s4, s12, s4
@@ -465,15 +465,15 @@ define amdgpu_kernel void @round_v8f64(ptr addrspace(1) %out, <8 x double> %in) 
 ; SI-NEXT:    v_mov_b32_e32 v5, s4
 ; SI-NEXT:    v_add_f64 v[6:7], s[12:13], -v[5:6]
 ; SI-NEXT:    v_mov_b32_e32 v9, s15
-; SI-NEXT:    v_cmp_ge_f64_e64 s[10:11], |v[6:7]|, 0.5
+; SI-NEXT:    v_cmp_ge_f64_e64 s[8:9], |v[6:7]|, 0.5
 ; SI-NEXT:    v_bfi_b32 v5, s26, v8, v9
-; SI-NEXT:    v_add_f64 v[8:9], s[8:9], v[4:5]
-; SI-NEXT:    s_and_b64 s[8:9], s[10:11], exec
+; SI-NEXT:    s_and_b64 s[8:9], s[8:9], exec
 ; SI-NEXT:    s_cselect_b32 s3, 0x3ff00000, 0
 ; SI-NEXT:    v_mov_b32_e32 v10, s3
 ; SI-NEXT:    s_bfe_u32 s3, s19, 0xb0014
 ; SI-NEXT:    s_addk_i32 s3, 0xfc01
 ; SI-NEXT:    s_lshr_b64 s[8:9], s[6:7], s3
+; SI-NEXT:    v_add_f64 v[8:9], s[10:11], v[4:5]
 ; SI-NEXT:    s_andn2_b64 s[8:9], s[18:19], s[8:9]
 ; SI-NEXT:    s_and_b32 s10, s19, 0x80000000
 ; SI-NEXT:    s_cmp_lt_i32 s3, 0

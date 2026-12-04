@@ -787,40 +787,40 @@ define b231 @test_bitinsert_double_b231_var(b231 %base, double %val, i32 %off) {
 ; GFX12-NEXT:    s_wait_bvhcnt 0x0
 ; GFX12-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-NEXT:    s_mov_b32 s0, 0
-; GFX12-NEXT:    v_lshrrev_b32_e32 v15, 3, v10
+; GFX12-NEXT:    v_mov_b32_e32 v13, -1
 ; GFX12-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-NEXT:    s_mov_b32 s1, s0
+; GFX12-NEXT:    v_lshrrev_b32_e32 v15, 3, v10
 ; GFX12-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-NEXT:    v_dual_mov_b32 v11, -1 :: v_dual_mov_b32 v14, s1
-; GFX12-NEXT:    v_mov_b32_e32 v13, s0
+; GFX12-NEXT:    v_dual_mov_b32 v12, s1 :: v_dual_mov_b32 v11, s0
+; GFX12-NEXT:    v_mov_b32_e32 v14, v13
 ; GFX12-NEXT:    s_add_co_i32 s0, s32, 32
-; GFX12-NEXT:    s_delay_alu instid0(VALU_DEP_2)
-; GFX12-NEXT:    v_dual_mov_b32 v12, v11 :: v_dual_and_b32 v25, 63, v10
-; GFX12-NEXT:    s_clause 0x5
-; GFX12-NEXT:    scratch_store_b64 off, v[13:14], s32 offset:56
-; GFX12-NEXT:    scratch_store_b64 off, v[13:14], s32 offset:48
-; GFX12-NEXT:    scratch_store_b64 off, v[13:14], s32 offset:40
-; GFX12-NEXT:    scratch_store_b64 off, v[11:12], s32 offset:32
-; GFX12-NEXT:    scratch_store_b64 off, v[13:14], s32 offset:24
-; GFX12-NEXT:    scratch_store_b64 off, v[13:14], s32 offset:16
-; GFX12-NEXT:    v_and_b32_e32 v11, 24, v15
+; GFX12-NEXT:    v_and_b32_e32 v25, 63, v10
+; GFX12-NEXT:    s_clause 0x3
+; GFX12-NEXT:    scratch_store_b64 off, v[11:12], s32 offset:40
+; GFX12-NEXT:    scratch_store_b64 off, v[13:14], s32 offset:32
+; GFX12-NEXT:    scratch_store_b64 off, v[11:12], s32 offset:24
+; GFX12-NEXT:    scratch_store_b64 off, v[11:12], s32 offset:16
+; GFX12-NEXT:    v_and_b32_e32 v13, 24, v15
 ; GFX12-NEXT:    s_clause 0x9
-; GFX12-NEXT:    scratch_store_b64 off, v[13:14], s32 offset:8
-; GFX12-NEXT:    scratch_store_b64 off, v[13:14], s32
-; GFX12-NEXT:    scratch_store_b64 off, v[13:14], s32 offset:120
-; GFX12-NEXT:    scratch_store_b64 off, v[13:14], s32 offset:112
-; GFX12-NEXT:    scratch_store_b64 off, v[13:14], s32 offset:104
+; GFX12-NEXT:    scratch_store_b64 off, v[11:12], s32 offset:56
+; GFX12-NEXT:    scratch_store_b64 off, v[11:12], s32 offset:48
+; GFX12-NEXT:    scratch_store_b64 off, v[11:12], s32 offset:8
+; GFX12-NEXT:    scratch_store_b64 off, v[11:12], s32
+; GFX12-NEXT:    scratch_store_b64 off, v[11:12], s32 offset:120
+; GFX12-NEXT:    scratch_store_b64 off, v[11:12], s32 offset:112
+; GFX12-NEXT:    scratch_store_b64 off, v[11:12], s32 offset:104
 ; GFX12-NEXT:    scratch_store_b64 off, v[8:9], s32 offset:96
-; GFX12-NEXT:    scratch_store_b64 off, v[13:14], s32 offset:88
-; GFX12-NEXT:    scratch_store_b64 off, v[13:14], s32 offset:80
-; GFX12-NEXT:    scratch_store_b64 off, v[13:14], s32 offset:72
-; GFX12-NEXT:    scratch_store_b64 off, v[13:14], s32 offset:64
+; GFX12-NEXT:    scratch_store_b64 off, v[11:12], s32 offset:88
+; GFX12-NEXT:    scratch_store_b64 off, v[11:12], s32 offset:80
 ; GFX12-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-NEXT:    v_sub_nc_u32_e32 v19, s0, v11
+; GFX12-NEXT:    v_sub_nc_u32_e32 v19, s0, v13
 ; GFX12-NEXT:    s_add_co_i32 s0, s32, 0x60
-; GFX12-NEXT:    v_xor_b32_e32 v37, 63, v25
+; GFX12-NEXT:    s_clause 0x1
+; GFX12-NEXT:    scratch_store_b64 off, v[11:12], s32 offset:72
+; GFX12-NEXT:    scratch_store_b64 off, v[11:12], s32 offset:64
 ; GFX12-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-NEXT:    v_sub_nc_u32_e32 v23, s0, v11
+; GFX12-NEXT:    v_sub_nc_u32_e32 v23, s0, v13
 ; GFX12-NEXT:    s_clause 0x1
 ; GFX12-NEXT:    scratch_load_b64 v[8:9], v19, off offset:24
 ; GFX12-NEXT:    scratch_load_b64 v[11:12], v19, off offset:16
@@ -833,6 +833,7 @@ define b231 @test_bitinsert_double_b231_var(b231 %base, double %val, i32 %off) {
 ; GFX12-NEXT:    s_clause 0x1
 ; GFX12-NEXT:    scratch_load_b64 v[21:22], v23, off offset:8
 ; GFX12-NEXT:    scratch_load_b64 v[23:24], v23, off
+; GFX12-NEXT:    v_xor_b32_e32 v37, 63, v25
 ; GFX12-NEXT:    s_wait_loadcnt 0x7
 ; GFX12-NEXT:    v_lshlrev_b64_e32 v[8:9], v10, v[8:9]
 ; GFX12-NEXT:    s_wait_loadcnt 0x6

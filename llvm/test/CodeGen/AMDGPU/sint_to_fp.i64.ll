@@ -462,14 +462,14 @@ define amdgpu_kernel void @s_sint_to_fp_v2i64_to_v2f32(ptr addrspace(1) %out, <2
 ; GFX8-NEXT:    s_min_u32 s2, s8, s2
 ; GFX8-NEXT:    s_lshl_b64 s[0:1], s[0:1], s2
 ; GFX8-NEXT:    s_min_u32 s0, s0, 1
+; GFX8-NEXT:    s_sub_i32 s3, 32, s6
 ; GFX8-NEXT:    s_or_b32 s0, s1, s0
-; GFX8-NEXT:    v_cvt_f32_i32_e32 v2, s0
-; GFX8-NEXT:    s_sub_i32 s0, 32, s6
-; GFX8-NEXT:    v_ldexp_f32 v1, v0, s0
+; GFX8-NEXT:    v_ldexp_f32 v1, v0, s3
+; GFX8-NEXT:    v_cvt_f32_i32_e32 v0, s0
 ; GFX8-NEXT:    s_sub_i32 s0, 32, s2
-; GFX8-NEXT:    v_ldexp_f32 v0, v2, s0
 ; GFX8-NEXT:    v_mov_b32_e32 v2, s4
 ; GFX8-NEXT:    v_mov_b32_e32 v3, s5
+; GFX8-NEXT:    v_ldexp_f32 v0, v0, s0
 ; GFX8-NEXT:    flat_store_dwordx2 v[2:3], v[0:1]
 ; GFX8-NEXT:    s_endpgm
 ;
@@ -790,14 +790,14 @@ define amdgpu_kernel void @s_sint_to_fp_v2i64_to_v2f16(ptr addrspace(1) %out, <2
 ; GFX8-NEXT:    s_or_b32 s0, s1, s0
 ; GFX8-NEXT:    v_cvt_f32_i32_e32 v1, s0
 ; GFX8-NEXT:    s_sub_i32 s6, 32, s6
-; GFX8-NEXT:    s_sub_i32 s0, 32, s2
 ; GFX8-NEXT:    v_ldexp_f32 v0, v0, s6
-; GFX8-NEXT:    v_ldexp_f32 v1, v1, s0
-; GFX8-NEXT:    v_cvt_f16_f32_sdwa v0, v0 dst_sel:WORD_1 dst_unused:UNUSED_PAD src0_sel:DWORD
-; GFX8-NEXT:    v_cvt_f16_f32_e32 v1, v1
-; GFX8-NEXT:    v_or_b32_e32 v2, v1, v0
+; GFX8-NEXT:    s_sub_i32 s0, 32, s2
+; GFX8-NEXT:    v_cvt_f16_f32_sdwa v2, v0 dst_sel:WORD_1 dst_unused:UNUSED_PAD src0_sel:DWORD
+; GFX8-NEXT:    v_ldexp_f32 v0, v1, s0
+; GFX8-NEXT:    v_cvt_f16_f32_e32 v3, v0
 ; GFX8-NEXT:    v_mov_b32_e32 v0, s4
 ; GFX8-NEXT:    v_mov_b32_e32 v1, s5
+; GFX8-NEXT:    v_or_b32_e32 v2, v3, v2
 ; GFX8-NEXT:    flat_store_dword v[0:1], v2
 ; GFX8-NEXT:    s_endpgm
 ;

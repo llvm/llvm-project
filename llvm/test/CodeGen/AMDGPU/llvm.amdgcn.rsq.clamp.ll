@@ -25,8 +25,8 @@ define amdgpu_kernel void @rsq_clamp_f32(ptr addrspace(1) %out, float %src) #0 {
 ; VI-NEXT:    s_waitcnt lgkmcnt(0)
 ; VI-NEXT:    v_rsq_f32_e32 v0, s0
 ; VI-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
-; VI-NEXT:    v_min_f32_e32 v0, 0x7f7fffff, v0
-; VI-NEXT:    v_max_f32_e32 v2, 0xff7fffff, v0
+; VI-NEXT:    v_min_f32_e32 v2, 0x7f7fffff, v0
+; VI-NEXT:    v_max_f32_e32 v2, 0xff7fffff, v2
 ; VI-NEXT:    s_waitcnt lgkmcnt(0)
 ; VI-NEXT:    v_mov_b32_e32 v0, s0
 ; VI-NEXT:    v_mov_b32_e32 v1, s1
@@ -50,8 +50,8 @@ define amdgpu_kernel void @rsq_clamp_f32(ptr addrspace(1) %out, float %src) #0 {
 ; VI-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
 ; VI-GISEL-NEXT:    v_rsq_f32_e32 v0, s0
 ; VI-GISEL-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
-; VI-GISEL-NEXT:    v_min_f32_e32 v0, 0x7f7fffff, v0
-; VI-GISEL-NEXT:    v_max_f32_e32 v2, 0xff7fffff, v0
+; VI-GISEL-NEXT:    v_min_f32_e32 v2, 0x7f7fffff, v0
+; VI-GISEL-NEXT:    v_max_f32_e32 v2, 0xff7fffff, v2
 ; VI-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v0, s0
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v1, s1
@@ -147,8 +147,8 @@ define amdgpu_kernel void @rsq_clamp_undef_f32(ptr addrspace(1) %out) #0 {
 ; VI-GISEL:       ; %bb.0:
 ; VI-GISEL-NEXT:    v_rsq_f32_e32 v0, s0
 ; VI-GISEL-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
-; VI-GISEL-NEXT:    v_min_f32_e32 v0, 0x7f7fffff, v0
-; VI-GISEL-NEXT:    v_max_f32_e32 v2, 0xff7fffff, v0
+; VI-GISEL-NEXT:    v_min_f32_e32 v2, 0x7f7fffff, v0
+; VI-GISEL-NEXT:    v_max_f32_e32 v2, 0xff7fffff, v2
 ; VI-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v0, s0
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v1, s1

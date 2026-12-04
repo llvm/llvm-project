@@ -67,9 +67,9 @@ define amdgpu_kernel void @uniform_i64(ptr addrspace(1) %out, i64 %x) {
 ; GFX1030-NEXT:    s_bitcmp1_b32 s2, 0
 ; GFX1030-NEXT:    s_cbranch_scc1 .LBB1_2
 ; GFX1030-NEXT:  ; %bb.1: ; %store
-; GFX1030-NEXT:    v_mov_b32_e32 v2, 0
 ; GFX1030-NEXT:    v_mov_b32_e32 v0, s2
 ; GFX1030-NEXT:    v_mov_b32_e32 v1, s3
+; GFX1030-NEXT:    v_mov_b32_e32 v2, 0
 ; GFX1030-NEXT:    global_store_dwordx2 v2, v[0:1], s[0:1]
 ; GFX1030-NEXT:    s_waitcnt_vscnt null, 0x0
 ; GFX1030-NEXT:  .LBB1_2: ; %exit

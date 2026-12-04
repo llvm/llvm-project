@@ -7754,27 +7754,18 @@ define amdgpu_kernel void @test_mfma_scale_f32_32x32x64_f8f6f4_0_0__nonmac(<8 x 
 ;
 ; AGPR-SDAG-LABEL: test_mfma_scale_f32_32x32x64_f8f6f4_0_0__nonmac:
 ; AGPR-SDAG:       ; %bb.0:
-; AGPR-SDAG-NEXT:    s_load_dwordx16 s[12:27], s[4:5], 0x0
+; AGPR-SDAG-NEXT:    s_load_dwordx16 s[36:51], s[4:5], 0x0
+; AGPR-SDAG-NEXT:    s_load_dwordx16 s[8:23], s[4:5], 0x40
 ; AGPR-SDAG-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x80
 ; AGPR-SDAG-NEXT:    s_waitcnt lgkmcnt(0)
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v2, s12
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v3, s13
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v4, s14
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v5, s15
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v6, s16
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v7, s17
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v8, s18
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v9, s19
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v10, s20
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v11, s21
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v12, s22
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v13, s23
-; AGPR-SDAG-NEXT:    s_load_dwordx16 s[8:23], s[4:5], 0x40
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v14, s24
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v15, s25
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v16, s26
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v17, s27
-; AGPR-SDAG-NEXT:    s_waitcnt lgkmcnt(0)
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v2, s36
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v3, s37
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v4, s38
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v5, s39
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v6, s40
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v7, s41
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v8, s42
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v9, s43
 ; AGPR-SDAG-NEXT:    v_accvgpr_write_b32 a0, s8
 ; AGPR-SDAG-NEXT:    v_accvgpr_write_b32 a1, s9
 ; AGPR-SDAG-NEXT:    v_accvgpr_write_b32 a2, s10
@@ -7791,6 +7782,14 @@ define amdgpu_kernel void @test_mfma_scale_f32_32x32x64_f8f6f4_0_0__nonmac(<8 x 
 ; AGPR-SDAG-NEXT:    v_accvgpr_write_b32 a13, s21
 ; AGPR-SDAG-NEXT:    v_accvgpr_write_b32 a14, s22
 ; AGPR-SDAG-NEXT:    v_accvgpr_write_b32 a15, s23
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v10, s44
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v11, s45
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v12, s46
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v13, s47
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v14, s48
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v15, s49
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v16, s50
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v17, s51
 ; AGPR-SDAG-NEXT:    v_mov_b32_e32 v0, s0
 ; AGPR-SDAG-NEXT:    v_mov_b32_e32 v1, s1
 ; AGPR-SDAG-NEXT:    s_nop 1
@@ -7836,8 +7835,8 @@ define amdgpu_kernel void @test_mfma_scale_f32_32x32x64_f8f6f4_0_0__nonmac(<8 x 
 ; AGPR-GISEL-LABEL: test_mfma_scale_f32_32x32x64_f8f6f4_0_0__nonmac:
 ; AGPR-GISEL:       ; %bb.0:
 ; AGPR-GISEL-NEXT:    s_load_dwordx16 s[36:51], s[4:5], 0x0
-; AGPR-GISEL-NEXT:    s_load_dwordx16 s[8:23], s[4:5], 0x40
 ; AGPR-GISEL-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x80
+; AGPR-GISEL-NEXT:    s_load_dwordx16 s[8:23], s[4:5], 0x40
 ; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[32:33], 0
 ; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[34:35], 16
 ; AGPR-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
@@ -7845,10 +7844,6 @@ define amdgpu_kernel void @test_mfma_scale_f32_32x32x64_f8f6f4_0_0__nonmac(<8 x 
 ; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[2:3], s[38:39]
 ; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[4:5], s[40:41]
 ; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[6:7], s[42:43]
-; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[8:9], s[44:45]
-; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[10:11], s[46:47]
-; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[12:13], s[48:49]
-; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[14:15], s[50:51]
 ; AGPR-GISEL-NEXT:    v_accvgpr_write_b32 a0, s8
 ; AGPR-GISEL-NEXT:    v_accvgpr_write_b32 a1, s9
 ; AGPR-GISEL-NEXT:    v_accvgpr_write_b32 a2, s10
@@ -7865,6 +7860,10 @@ define amdgpu_kernel void @test_mfma_scale_f32_32x32x64_f8f6f4_0_0__nonmac(<8 x 
 ; AGPR-GISEL-NEXT:    v_accvgpr_write_b32 a13, s21
 ; AGPR-GISEL-NEXT:    v_accvgpr_write_b32 a14, s22
 ; AGPR-GISEL-NEXT:    v_accvgpr_write_b32 a15, s23
+; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[8:9], s[44:45]
+; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[10:11], s[46:47]
+; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[12:13], s[48:49]
+; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[14:15], s[50:51]
 ; AGPR-GISEL-NEXT:    v_mov_b32_e32 v16, s0
 ; AGPR-GISEL-NEXT:    v_mov_b32_e32 v17, s1
 ; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[18:19], s[10:11]
@@ -8048,24 +8047,19 @@ define amdgpu_kernel void @test_mfma_scale_f32_32x32x64_f8f6f4_25_42__nonmac(<8 
 ;
 ; AGPR-SDAG-LABEL: test_mfma_scale_f32_32x32x64_f8f6f4_25_42__nonmac:
 ; AGPR-SDAG:       ; %bb.0:
-; AGPR-SDAG-NEXT:    s_load_dwordx16 s[16:31], s[4:5], 0x0
+; AGPR-SDAG-NEXT:    s_load_dwordx16 s[36:51], s[4:5], 0x0
+; AGPR-SDAG-NEXT:    s_load_dwordx16 s[8:23], s[4:5], 0x40
 ; AGPR-SDAG-NEXT:    v_mov_b32_e32 v0, 42
 ; AGPR-SDAG-NEXT:    v_mov_b32_e32 v1, 25
 ; AGPR-SDAG-NEXT:    s_waitcnt lgkmcnt(0)
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v2, s16
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v3, s17
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v4, s18
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v5, s19
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v6, s20
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v7, s21
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v8, s22
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v9, s23
-; AGPR-SDAG-NEXT:    s_load_dwordx16 s[8:23], s[4:5], 0x40
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v10, s24
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v11, s25
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v12, s26
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v13, s27
-; AGPR-SDAG-NEXT:    s_waitcnt lgkmcnt(0)
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v2, s36
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v3, s37
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v4, s38
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v5, s39
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v6, s40
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v7, s41
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v8, s42
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v9, s43
 ; AGPR-SDAG-NEXT:    v_accvgpr_write_b32 a0, s8
 ; AGPR-SDAG-NEXT:    v_accvgpr_write_b32 a1, s9
 ; AGPR-SDAG-NEXT:    v_accvgpr_write_b32 a2, s10
@@ -8082,10 +8076,14 @@ define amdgpu_kernel void @test_mfma_scale_f32_32x32x64_f8f6f4_25_42__nonmac(<8 
 ; AGPR-SDAG-NEXT:    v_accvgpr_write_b32 a13, s21
 ; AGPR-SDAG-NEXT:    v_accvgpr_write_b32 a14, s22
 ; AGPR-SDAG-NEXT:    v_accvgpr_write_b32 a15, s23
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v14, s28
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v15, s29
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v16, s30
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v17, s31
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v10, s44
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v11, s45
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v12, s46
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v13, s47
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v14, s48
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v15, s49
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v16, s50
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v17, s51
 ; AGPR-SDAG-NEXT:    s_nop 1
 ; AGPR-SDAG-NEXT:    v_mfma_scale_f32_32x32x64_f8f6f4 a[0:15], v[2:9], v[10:17], a[0:15], v1, v0 op_sel_hi:[0,0,0] blgp:2
 ; AGPR-SDAG-NEXT:    v_mov_b32_e32 v2, s20
@@ -8138,10 +8136,6 @@ define amdgpu_kernel void @test_mfma_scale_f32_32x32x64_f8f6f4_25_42__nonmac(<8 
 ; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[2:3], s[38:39]
 ; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[4:5], s[40:41]
 ; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[6:7], s[42:43]
-; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[8:9], s[44:45]
-; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[10:11], s[46:47]
-; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[12:13], s[48:49]
-; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[14:15], s[50:51]
 ; AGPR-GISEL-NEXT:    v_accvgpr_write_b32 a0, s8
 ; AGPR-GISEL-NEXT:    v_accvgpr_write_b32 a1, s9
 ; AGPR-GISEL-NEXT:    v_accvgpr_write_b32 a2, s10
@@ -8158,6 +8152,10 @@ define amdgpu_kernel void @test_mfma_scale_f32_32x32x64_f8f6f4_25_42__nonmac(<8 
 ; AGPR-GISEL-NEXT:    v_accvgpr_write_b32 a13, s21
 ; AGPR-GISEL-NEXT:    v_accvgpr_write_b32 a14, s22
 ; AGPR-GISEL-NEXT:    v_accvgpr_write_b32 a15, s23
+; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[8:9], s[44:45]
+; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[10:11], s[46:47]
+; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[12:13], s[48:49]
+; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[14:15], s[50:51]
 ; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[18:19], s[10:11]
 ; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[34:35], 16
 ; AGPR-GISEL-NEXT:    v_mfma_scale_f32_32x32x64_f8f6f4 a[0:15], v[0:7], v[8:15], a[0:15], v16, v17 op_sel_hi:[0,0,0] blgp:2

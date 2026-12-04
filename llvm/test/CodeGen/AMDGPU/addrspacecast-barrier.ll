@@ -57,13 +57,13 @@ define amdgpu_kernel void @barrier_to_generic(ptr addrspace(15) %bar, ptr %out) 
 ; GFX1030-SDAG-NEXT:    s_or_b32 s1, s1, 1
 ; GFX1030-SDAG-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX1030-SDAG-NEXT:    s_cmp_lg_u32 s0, 0
-; GFX1030-SDAG-NEXT:    v_mov_b32_e32 v2, s2
+; GFX1030-SDAG-NEXT:    v_mov_b32_e32 v0, s2
 ; GFX1030-SDAG-NEXT:    s_cselect_b32 s0, s0, 0
 ; GFX1030-SDAG-NEXT:    s_cselect_b32 s1, s1, 0
-; GFX1030-SDAG-NEXT:    v_mov_b32_e32 v0, s0
-; GFX1030-SDAG-NEXT:    v_mov_b32_e32 v1, s1
-; GFX1030-SDAG-NEXT:    v_mov_b32_e32 v3, s3
-; GFX1030-SDAG-NEXT:    flat_store_dwordx2 v[2:3], v[0:1]
+; GFX1030-SDAG-NEXT:    v_mov_b32_e32 v1, s3
+; GFX1030-SDAG-NEXT:    v_mov_b32_e32 v2, s0
+; GFX1030-SDAG-NEXT:    v_mov_b32_e32 v3, s1
+; GFX1030-SDAG-NEXT:    flat_store_dwordx2 v[0:1], v[2:3]
 ; GFX1030-SDAG-NEXT:    s_endpgm
 ;
 ; GFX1030-GISEL-LABEL: barrier_to_generic:
@@ -96,12 +96,12 @@ define amdgpu_kernel void @barrier_to_generic(ptr addrspace(15) %bar, ptr %out) 
 ; GFX1200-SDAG-NEXT:    s_or_b32 s1, s1, 1
 ; GFX1200-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX1200-SDAG-NEXT:    s_cmp_lg_u32 s0, 0
-; GFX1200-SDAG-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1200-SDAG-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
 ; GFX1200-SDAG-NEXT:    s_cselect_b32 s0, s0, 0
 ; GFX1200-SDAG-NEXT:    s_cselect_b32 s1, s1, 0
 ; GFX1200-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX1200-SDAG-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1200-SDAG-NEXT:    flat_store_b64 v[2:3], v[0:1]
+; GFX1200-SDAG-NEXT:    v_dual_mov_b32 v2, s0 :: v_dual_mov_b32 v3, s1
+; GFX1200-SDAG-NEXT:    flat_store_b64 v[0:1], v[2:3]
 ; GFX1200-SDAG-NEXT:    s_endpgm
 ;
 ; GFX1200-GISEL-LABEL: barrier_to_generic:
@@ -228,11 +228,11 @@ define amdgpu_kernel void @barrier_gv_to_generic(ptr %out) {
 ; GFX1200-SDAG:       ; %bb.0:
 ; GFX1200-SDAG-NEXT:    s_load_b64 s[2:3], s[4:5], 0x0
 ; GFX1200-SDAG-NEXT:    s_mov_b64 s[0:1], src_shared_base
-; GFX1200-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX1200-SDAG-NEXT:    v_mov_b32_e32 v0, 1
 ; GFX1200-SDAG-NEXT:    s_or_b32 s0, s1, 1
-; GFX1200-SDAG-NEXT:    v_dual_mov_b32 v0, 1 :: v_dual_mov_b32 v1, s0
 ; GFX1200-SDAG-NEXT:    s_wait_kmcnt 0x0
-; GFX1200-SDAG-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1200-SDAG-NEXT:    v_dual_mov_b32 v1, s0 :: v_dual_mov_b32 v2, s2
+; GFX1200-SDAG-NEXT:    v_mov_b32_e32 v3, s3
 ; GFX1200-SDAG-NEXT:    flat_store_b64 v[2:3], v[0:1]
 ; GFX1200-SDAG-NEXT:    s_endpgm
 ;
@@ -332,7 +332,7 @@ define amdgpu_kernel void @barrier_null_to_generic(ptr %out) {
 ; GFX1200-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX1200-SDAG-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_mov_b32 v3, s1
 ; GFX1200-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1200-SDAG-NEXT:    v_dual_mov_b32 v1, v0 :: v_dual_mov_b32 v2, s0
+; GFX1200-SDAG-NEXT:    v_dual_mov_b32 v2, s0 :: v_dual_mov_b32 v1, v0
 ; GFX1200-SDAG-NEXT:    flat_store_b64 v[2:3], v[0:1]
 ; GFX1200-SDAG-NEXT:    s_endpgm
 ;
@@ -402,29 +402,17 @@ define amdgpu_kernel void @generic_to_barrier(ptr %generic, ptr %out) {
 ; GFX1030-NEXT:    flat_store_dword v[0:1], v2
 ; GFX1030-NEXT:    s_endpgm
 ;
-; GFX1200-SDAG-LABEL: generic_to_barrier:
-; GFX1200-SDAG:       ; %bb.0:
-; GFX1200-SDAG-NEXT:    s_load_b128 s[0:3], s[4:5], 0x0
-; GFX1200-SDAG-NEXT:    s_wait_kmcnt 0x0
-; GFX1200-SDAG-NEXT:    s_cmp_lg_u64 s[0:1], 0
-; GFX1200-SDAG-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
-; GFX1200-SDAG-NEXT:    s_cselect_b32 s0, s0, 0
-; GFX1200-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX1200-SDAG-NEXT:    v_mov_b32_e32 v2, s0
-; GFX1200-SDAG-NEXT:    flat_store_b32 v[0:1], v2
-; GFX1200-SDAG-NEXT:    s_endpgm
-;
-; GFX1200-GISEL-LABEL: generic_to_barrier:
-; GFX1200-GISEL:       ; %bb.0:
-; GFX1200-GISEL-NEXT:    s_load_b128 s[0:3], s[4:5], 0x0
-; GFX1200-GISEL-NEXT:    s_wait_kmcnt 0x0
-; GFX1200-GISEL-NEXT:    s_cmp_lg_u64 s[0:1], 0
-; GFX1200-GISEL-NEXT:    v_mov_b32_e32 v0, s2
-; GFX1200-GISEL-NEXT:    s_cselect_b32 s0, s0, 0
-; GFX1200-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX1200-GISEL-NEXT:    v_dual_mov_b32 v1, s3 :: v_dual_mov_b32 v2, s0
-; GFX1200-GISEL-NEXT:    flat_store_b32 v[0:1], v2
-; GFX1200-GISEL-NEXT:    s_endpgm
+; GFX1200-LABEL: generic_to_barrier:
+; GFX1200:       ; %bb.0:
+; GFX1200-NEXT:    s_load_b128 s[0:3], s[4:5], 0x0
+; GFX1200-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-NEXT:    s_cmp_lg_u64 s[0:1], 0
+; GFX1200-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1200-NEXT:    s_cselect_b32 s0, s0, 0
+; GFX1200-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1200-NEXT:    v_mov_b32_e32 v2, s0
+; GFX1200-NEXT:    flat_store_b32 v[0:1], v2
+; GFX1200-NEXT:    s_endpgm
 ;
 ; GFX1250-SDAG-LABEL: generic_to_barrier:
 ; GFX1250-SDAG:       ; %bb.0:
@@ -460,5 +448,3 @@ define amdgpu_kernel void @generic_to_barrier(ptr %generic, ptr %out) {
   store ptr addrspace(15) %res, ptr %out
   ret void
 }
-;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
-; GFX1200: {{.*}}

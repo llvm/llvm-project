@@ -82,8 +82,8 @@ define amdgpu_kernel void @test_mfma_f32_32x32x16_bf16(<8 x bfloat> %arg0, <8 x 
 ; SDAG-AGPR-NEXT:    s_load_dwordx8 s[24:31], s[4:5], 0x24
 ; SDAG-AGPR-NEXT:    s_load_dwordx16 s[8:23], s[4:5], 0x64
 ; SDAG-AGPR-NEXT:    v_mov_b64_e32 v[0:1], 48
-; SDAG-AGPR-NEXT:    v_mov_b64_e32 v[2:3], 32
 ; SDAG-AGPR-NEXT:    v_mov_b64_e32 v[4:5], 16
+; SDAG-AGPR-NEXT:    v_mov_b64_e32 v[2:3], 32
 ; SDAG-AGPR-NEXT:    s_waitcnt lgkmcnt(0)
 ; SDAG-AGPR-NEXT:    v_mov_b64_e32 v[8:9], s[24:25]
 ; SDAG-AGPR-NEXT:    v_mov_b64_e32 v[10:11], s[26:27]
@@ -105,17 +105,24 @@ define amdgpu_kernel void @test_mfma_f32_32x32x16_bf16(<8 x bfloat> %arg0, <8 x 
 ; SDAG-AGPR-NEXT:    v_accvgpr_write_b32 a13, s21
 ; SDAG-AGPR-NEXT:    v_accvgpr_write_b32 a14, s22
 ; SDAG-AGPR-NEXT:    v_accvgpr_write_b32 a15, s23
-; SDAG-AGPR-NEXT:    v_mov_b32_e32 v20, s20
-; SDAG-AGPR-NEXT:    v_mov_b32_e32 v21, s21
+; SDAG-AGPR-NEXT:    v_mov_b32_e32 v28, s12
+; SDAG-AGPR-NEXT:    v_mov_b32_e32 v29, s13
 ; SDAG-AGPR-NEXT:    v_mfma_f32_32x32x16_bf16 a[16:31], v[8:11], v[12:15], a[0:15]
-; SDAG-AGPR-NEXT:    v_mov_b32_e32 v22, s22
-; SDAG-AGPR-NEXT:    v_mov_b32_e32 v23, s23
+; SDAG-AGPR-NEXT:    v_mov_b32_e32 v30, s14
+; SDAG-AGPR-NEXT:    v_mov_b32_e32 v31, s15
 ; SDAG-AGPR-NEXT:    v_mov_b64_e32 v[6:7], 0
 ; SDAG-AGPR-NEXT:    v_mov_b32_e32 v16, s16
 ; SDAG-AGPR-NEXT:    v_mov_b32_e32 v17, s17
 ; SDAG-AGPR-NEXT:    v_mov_b32_e32 v18, s18
 ; SDAG-AGPR-NEXT:    v_mov_b32_e32 v19, s19
-; SDAG-AGPR-NEXT:    s_nop 4
+; SDAG-AGPR-NEXT:    v_mov_b32_e32 v20, s20
+; SDAG-AGPR-NEXT:    v_mov_b32_e32 v21, s21
+; SDAG-AGPR-NEXT:    v_mov_b32_e32 v22, s22
+; SDAG-AGPR-NEXT:    v_mov_b32_e32 v23, s23
+; SDAG-AGPR-NEXT:    v_mov_b32_e32 v24, s8
+; SDAG-AGPR-NEXT:    v_mov_b32_e32 v25, s9
+; SDAG-AGPR-NEXT:    v_mov_b32_e32 v26, s10
+; SDAG-AGPR-NEXT:    v_mov_b32_e32 v27, s11
 ; SDAG-AGPR-NEXT:    global_store_dwordx4 v[0:1], a[28:31], off sc0 sc1
 ; SDAG-AGPR-NEXT:    s_waitcnt vmcnt(0)
 ; SDAG-AGPR-NEXT:    global_store_dwordx4 v[2:3], a[24:27], off sc0 sc1
@@ -128,18 +135,9 @@ define amdgpu_kernel void @test_mfma_f32_32x32x16_bf16(<8 x bfloat> %arg0, <8 x 
 ; SDAG-AGPR-NEXT:    s_waitcnt vmcnt(0)
 ; SDAG-AGPR-NEXT:    global_store_dwordx4 v[0:1], v[20:23], off sc0 sc1
 ; SDAG-AGPR-NEXT:    s_waitcnt vmcnt(0)
-; SDAG-AGPR-NEXT:    v_mov_b32_e32 v0, s8
-; SDAG-AGPR-NEXT:    v_mov_b32_e32 v1, s9
-; SDAG-AGPR-NEXT:    v_mov_b32_e32 v2, s10
-; SDAG-AGPR-NEXT:    v_mov_b32_e32 v3, s11
-; SDAG-AGPR-NEXT:    global_store_dwordx4 v[6:7], v[0:3], off sc0 sc1
+; SDAG-AGPR-NEXT:    global_store_dwordx4 v[6:7], v[24:27], off sc0 sc1
 ; SDAG-AGPR-NEXT:    s_waitcnt vmcnt(0)
-; SDAG-AGPR-NEXT:    s_nop 0
-; SDAG-AGPR-NEXT:    v_mov_b32_e32 v0, s12
-; SDAG-AGPR-NEXT:    v_mov_b32_e32 v1, s13
-; SDAG-AGPR-NEXT:    v_mov_b32_e32 v2, s14
-; SDAG-AGPR-NEXT:    v_mov_b32_e32 v3, s15
-; SDAG-AGPR-NEXT:    global_store_dwordx4 v[4:5], v[0:3], off sc0 sc1
+; SDAG-AGPR-NEXT:    global_store_dwordx4 v[4:5], v[28:31], off sc0 sc1
 ; SDAG-AGPR-NEXT:    s_waitcnt vmcnt(0)
 ; SDAG-AGPR-NEXT:    s_endpgm
 ;
@@ -396,8 +394,8 @@ define amdgpu_kernel void @test_mfma_f32_32x32x16_bf16__flags(<8 x bfloat> %arg0
 ; SDAG-AGPR-NEXT:    s_load_dwordx8 s[24:31], s[4:5], 0x24
 ; SDAG-AGPR-NEXT:    s_load_dwordx16 s[8:23], s[4:5], 0x64
 ; SDAG-AGPR-NEXT:    v_mov_b64_e32 v[0:1], 48
-; SDAG-AGPR-NEXT:    v_mov_b64_e32 v[2:3], 32
 ; SDAG-AGPR-NEXT:    v_mov_b64_e32 v[4:5], 16
+; SDAG-AGPR-NEXT:    v_mov_b64_e32 v[2:3], 32
 ; SDAG-AGPR-NEXT:    s_waitcnt lgkmcnt(0)
 ; SDAG-AGPR-NEXT:    v_mov_b64_e32 v[8:9], s[24:25]
 ; SDAG-AGPR-NEXT:    v_mov_b64_e32 v[10:11], s[26:27]
@@ -419,17 +417,24 @@ define amdgpu_kernel void @test_mfma_f32_32x32x16_bf16__flags(<8 x bfloat> %arg0
 ; SDAG-AGPR-NEXT:    v_accvgpr_write_b32 a13, s21
 ; SDAG-AGPR-NEXT:    v_accvgpr_write_b32 a14, s22
 ; SDAG-AGPR-NEXT:    v_accvgpr_write_b32 a15, s23
-; SDAG-AGPR-NEXT:    v_mov_b32_e32 v20, s20
-; SDAG-AGPR-NEXT:    v_mov_b32_e32 v21, s21
+; SDAG-AGPR-NEXT:    v_mov_b32_e32 v28, s12
+; SDAG-AGPR-NEXT:    v_mov_b32_e32 v29, s13
 ; SDAG-AGPR-NEXT:    v_mfma_f32_32x32x16_bf16 a[16:31], v[8:11], v[12:15], a[0:15] cbsz:2 abid:3 blgp:1
-; SDAG-AGPR-NEXT:    v_mov_b32_e32 v22, s22
-; SDAG-AGPR-NEXT:    v_mov_b32_e32 v23, s23
+; SDAG-AGPR-NEXT:    v_mov_b32_e32 v30, s14
+; SDAG-AGPR-NEXT:    v_mov_b32_e32 v31, s15
 ; SDAG-AGPR-NEXT:    v_mov_b64_e32 v[6:7], 0
 ; SDAG-AGPR-NEXT:    v_mov_b32_e32 v16, s16
 ; SDAG-AGPR-NEXT:    v_mov_b32_e32 v17, s17
 ; SDAG-AGPR-NEXT:    v_mov_b32_e32 v18, s18
 ; SDAG-AGPR-NEXT:    v_mov_b32_e32 v19, s19
-; SDAG-AGPR-NEXT:    s_nop 4
+; SDAG-AGPR-NEXT:    v_mov_b32_e32 v20, s20
+; SDAG-AGPR-NEXT:    v_mov_b32_e32 v21, s21
+; SDAG-AGPR-NEXT:    v_mov_b32_e32 v22, s22
+; SDAG-AGPR-NEXT:    v_mov_b32_e32 v23, s23
+; SDAG-AGPR-NEXT:    v_mov_b32_e32 v24, s8
+; SDAG-AGPR-NEXT:    v_mov_b32_e32 v25, s9
+; SDAG-AGPR-NEXT:    v_mov_b32_e32 v26, s10
+; SDAG-AGPR-NEXT:    v_mov_b32_e32 v27, s11
 ; SDAG-AGPR-NEXT:    global_store_dwordx4 v[0:1], a[28:31], off sc0 sc1
 ; SDAG-AGPR-NEXT:    s_waitcnt vmcnt(0)
 ; SDAG-AGPR-NEXT:    global_store_dwordx4 v[2:3], a[24:27], off sc0 sc1
@@ -442,18 +447,9 @@ define amdgpu_kernel void @test_mfma_f32_32x32x16_bf16__flags(<8 x bfloat> %arg0
 ; SDAG-AGPR-NEXT:    s_waitcnt vmcnt(0)
 ; SDAG-AGPR-NEXT:    global_store_dwordx4 v[0:1], v[20:23], off sc0 sc1
 ; SDAG-AGPR-NEXT:    s_waitcnt vmcnt(0)
-; SDAG-AGPR-NEXT:    v_mov_b32_e32 v0, s8
-; SDAG-AGPR-NEXT:    v_mov_b32_e32 v1, s9
-; SDAG-AGPR-NEXT:    v_mov_b32_e32 v2, s10
-; SDAG-AGPR-NEXT:    v_mov_b32_e32 v3, s11
-; SDAG-AGPR-NEXT:    global_store_dwordx4 v[6:7], v[0:3], off sc0 sc1
+; SDAG-AGPR-NEXT:    global_store_dwordx4 v[6:7], v[24:27], off sc0 sc1
 ; SDAG-AGPR-NEXT:    s_waitcnt vmcnt(0)
-; SDAG-AGPR-NEXT:    s_nop 0
-; SDAG-AGPR-NEXT:    v_mov_b32_e32 v0, s12
-; SDAG-AGPR-NEXT:    v_mov_b32_e32 v1, s13
-; SDAG-AGPR-NEXT:    v_mov_b32_e32 v2, s14
-; SDAG-AGPR-NEXT:    v_mov_b32_e32 v3, s15
-; SDAG-AGPR-NEXT:    global_store_dwordx4 v[4:5], v[0:3], off sc0 sc1
+; SDAG-AGPR-NEXT:    global_store_dwordx4 v[4:5], v[28:31], off sc0 sc1
 ; SDAG-AGPR-NEXT:    s_waitcnt vmcnt(0)
 ; SDAG-AGPR-NEXT:    s_endpgm
 ;

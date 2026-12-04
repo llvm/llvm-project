@@ -4353,10 +4353,10 @@ define amdgpu_kernel void @srem_v4i64(ptr addrspace(1) %out, ptr addrspace(1) %i
 ; TONGA-NEXT:    v_mov_b32_e32 v0, s4
 ; TONGA-NEXT:    v_mov_b32_e32 v1, s5
 ; TONGA-NEXT:    s_addc_u32 s1, s5, 0
+; TONGA-NEXT:    v_mov_b32_e32 v3, s1
+; TONGA-NEXT:    v_mov_b32_e32 v2, s0
 ; TONGA-NEXT:    flat_store_dwordx4 v[0:1], v[8:11]
-; TONGA-NEXT:    v_mov_b32_e32 v0, s0
-; TONGA-NEXT:    v_mov_b32_e32 v1, s1
-; TONGA-NEXT:    flat_store_dwordx4 v[0:1], v[12:15]
+; TONGA-NEXT:    flat_store_dwordx4 v[2:3], v[12:15]
 ; TONGA-NEXT:    s_endpgm
   %tid = call i32 @llvm.amdgcn.workitem.id.x()
   %in.tid = getelementptr inbounds <4 x i64>, ptr addrspace(1) %in, i32 %tid
@@ -5186,9 +5186,9 @@ define amdgpu_kernel void @srem_v2i32_4_uniform(ptr addrspace(1) %out, <2 x i32>
 ; TONGA-NEXT:    s_sub_i32 s2, s2, s4
 ; TONGA-NEXT:    s_sub_i32 s3, s3, s5
 ; TONGA-NEXT:    v_mov_b32_e32 v0, s2
-; TONGA-NEXT:    v_mov_b32_e32 v1, s3
 ; TONGA-NEXT:    v_mov_b32_e32 v3, s1
 ; TONGA-NEXT:    v_mov_b32_e32 v2, s0
+; TONGA-NEXT:    v_mov_b32_e32 v1, s3
 ; TONGA-NEXT:    flat_store_dwordx2 v[2:3], v[0:1]
 ; TONGA-NEXT:    s_endpgm
   %result = srem <2 x i32> %num, <i32 4, i32 4>
@@ -5292,9 +5292,9 @@ define amdgpu_kernel void @srem_v4i32_4_uniform(ptr addrspace(1) %out, <4 x i32>
 ; TONGA-NEXT:    v_mov_b32_e32 v0, s0
 ; TONGA-NEXT:    v_mov_b32_e32 v1, s1
 ; TONGA-NEXT:    v_mov_b32_e32 v2, s2
-; TONGA-NEXT:    v_mov_b32_e32 v3, s3
 ; TONGA-NEXT:    v_mov_b32_e32 v4, s4
 ; TONGA-NEXT:    v_mov_b32_e32 v5, s5
+; TONGA-NEXT:    v_mov_b32_e32 v3, s3
 ; TONGA-NEXT:    flat_store_dwordx4 v[4:5], v[0:3]
 ; TONGA-NEXT:    s_endpgm
   %result = srem <4 x i32> %num, <i32 4, i32 4, i32 4, i32 4>
@@ -5456,27 +5456,27 @@ define amdgpu_kernel void @srem_i64_uniform(ptr addrspace(1) %out, i64 %num, i64
 ; GCN-NEXT:    s_cmp_ge_u32 s2, s6
 ; GCN-NEXT:    s_cselect_b32 s4, s3, s2
 ; GCN-NEXT:  .LBB19_3: ; %.split
-; GCN-NEXT:    v_mov_b32_e32 v2, 0
 ; GCN-NEXT:    v_mov_b32_e32 v0, s4
 ; GCN-NEXT:    v_mov_b32_e32 v1, s5
+; GCN-NEXT:    v_mov_b32_e32 v2, 0
 ; GCN-NEXT:    global_store_dwordx2 v2, v[0:1], s[0:1]
 ; GCN-NEXT:    s_endpgm
 ;
 ; TAHITI-LABEL: srem_i64_uniform:
 ; TAHITI:       ; %bb.0:
 ; TAHITI-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x9
-; TAHITI-NEXT:    s_load_dwordx2 s[6:7], s[4:5], 0xd
+; TAHITI-NEXT:    s_load_dwordx2 s[4:5], s[4:5], 0xd
 ; TAHITI-NEXT:    s_waitcnt lgkmcnt(0)
-; TAHITI-NEXT:    s_or_b64 s[4:5], s[2:3], s[6:7]
-; TAHITI-NEXT:    s_cmp_lg_u32 s5, 0
-; TAHITI-NEXT:    s_mov_b32 s5, 0
+; TAHITI-NEXT:    s_or_b64 s[6:7], s[2:3], s[4:5]
+; TAHITI-NEXT:    s_cmp_lg_u32 s7, 0
+; TAHITI-NEXT:    s_mov_b32 s7, 0
 ; TAHITI-NEXT:    s_cbranch_scc0 .LBB19_2
 ; TAHITI-NEXT:  ; %bb.1:
-; TAHITI-NEXT:    s_ashr_i32 s4, s7, 31
-; TAHITI-NEXT:    s_add_u32 s6, s6, s4
-; TAHITI-NEXT:    s_mov_b32 s5, s4
-; TAHITI-NEXT:    s_addc_u32 s7, s7, s4
-; TAHITI-NEXT:    s_xor_b64 s[4:5], s[6:7], s[4:5]
+; TAHITI-NEXT:    s_ashr_i32 s6, s5, 31
+; TAHITI-NEXT:    s_add_u32 s4, s4, s6
+; TAHITI-NEXT:    s_mov_b32 s7, s6
+; TAHITI-NEXT:    s_addc_u32 s5, s5, s6
+; TAHITI-NEXT:    s_xor_b64 s[4:5], s[4:5], s[6:7]
 ; TAHITI-NEXT:    v_cvt_f32_u32_e32 v0, s4
 ; TAHITI-NEXT:    v_cvt_f32_u32_e32 v1, s5
 ; TAHITI-NEXT:    s_sub_u32 s6, 0, s4
@@ -5546,44 +5546,44 @@ define amdgpu_kernel void @srem_i64_uniform(ptr addrspace(1) %out, i64 %num, i64
 ; TAHITI-NEXT:    s_mul_i32 s6, s8, s6
 ; TAHITI-NEXT:    s_add_u32 s6, s7, s6
 ; TAHITI-NEXT:    s_addc_u32 s7, 0, s10
-; TAHITI-NEXT:    s_add_u32 s9, s9, s6
-; TAHITI-NEXT:    s_addc_u32 s8, s8, s7
-; TAHITI-NEXT:    s_ashr_i32 s6, s3, 31
-; TAHITI-NEXT:    s_add_u32 s2, s2, s6
-; TAHITI-NEXT:    s_mov_b32 s7, s6
-; TAHITI-NEXT:    s_addc_u32 s3, s3, s6
-; TAHITI-NEXT:    s_xor_b64 s[2:3], s[2:3], s[6:7]
-; TAHITI-NEXT:    v_mov_b32_e32 v0, s8
+; TAHITI-NEXT:    s_add_u32 s6, s9, s6
+; TAHITI-NEXT:    s_addc_u32 s7, s8, s7
+; TAHITI-NEXT:    s_ashr_i32 s8, s3, 31
+; TAHITI-NEXT:    s_add_u32 s2, s2, s8
+; TAHITI-NEXT:    s_mov_b32 s9, s8
+; TAHITI-NEXT:    s_addc_u32 s3, s3, s8
+; TAHITI-NEXT:    s_xor_b64 s[2:3], s[2:3], s[8:9]
+; TAHITI-NEXT:    v_mov_b32_e32 v0, s7
 ; TAHITI-NEXT:    v_mul_hi_u32 v1, s2, v0
-; TAHITI-NEXT:    v_mov_b32_e32 v2, s9
+; TAHITI-NEXT:    v_mov_b32_e32 v2, s6
 ; TAHITI-NEXT:    v_mul_hi_u32 v3, s2, v2
-; TAHITI-NEXT:    s_mul_i32 s10, s2, s8
+; TAHITI-NEXT:    s_mul_i32 s10, s2, s7
 ; TAHITI-NEXT:    v_readfirstlane_b32 s11, v1
 ; TAHITI-NEXT:    v_mul_hi_u32 v1, s3, v2
 ; TAHITI-NEXT:    v_readfirstlane_b32 s12, v3
 ; TAHITI-NEXT:    v_mul_hi_u32 v0, s3, v0
 ; TAHITI-NEXT:    s_add_u32 s10, s12, s10
 ; TAHITI-NEXT:    s_addc_u32 s11, 0, s11
-; TAHITI-NEXT:    s_mul_i32 s9, s3, s9
+; TAHITI-NEXT:    s_mul_i32 s6, s3, s6
 ; TAHITI-NEXT:    v_readfirstlane_b32 s12, v1
-; TAHITI-NEXT:    s_add_u32 s9, s10, s9
-; TAHITI-NEXT:    s_addc_u32 s9, s11, s12
+; TAHITI-NEXT:    s_add_u32 s6, s10, s6
+; TAHITI-NEXT:    s_addc_u32 s6, s11, s12
 ; TAHITI-NEXT:    v_readfirstlane_b32 s10, v0
 ; TAHITI-NEXT:    s_addc_u32 s10, s10, 0
-; TAHITI-NEXT:    s_mul_i32 s8, s3, s8
-; TAHITI-NEXT:    s_add_u32 s8, s9, s8
-; TAHITI-NEXT:    v_mov_b32_e32 v0, s8
+; TAHITI-NEXT:    s_mul_i32 s7, s3, s7
+; TAHITI-NEXT:    s_add_u32 s6, s6, s7
+; TAHITI-NEXT:    v_mov_b32_e32 v0, s6
 ; TAHITI-NEXT:    v_mul_hi_u32 v0, s4, v0
-; TAHITI-NEXT:    s_addc_u32 s9, 0, s10
-; TAHITI-NEXT:    s_mul_i32 s9, s4, s9
+; TAHITI-NEXT:    s_addc_u32 s7, 0, s10
+; TAHITI-NEXT:    s_mul_i32 s7, s4, s7
 ; TAHITI-NEXT:    v_readfirstlane_b32 s10, v0
-; TAHITI-NEXT:    s_add_i32 s9, s10, s9
-; TAHITI-NEXT:    s_mul_i32 s10, s5, s8
-; TAHITI-NEXT:    s_add_i32 s12, s9, s10
+; TAHITI-NEXT:    s_add_i32 s7, s10, s7
+; TAHITI-NEXT:    s_mul_i32 s10, s5, s6
+; TAHITI-NEXT:    s_add_i32 s12, s7, s10
 ; TAHITI-NEXT:    s_sub_i32 s10, s3, s12
-; TAHITI-NEXT:    s_mul_i32 s8, s4, s8
-; TAHITI-NEXT:    s_sub_u32 s2, s2, s8
-; TAHITI-NEXT:    s_cselect_b64 s[8:9], -1, 0
+; TAHITI-NEXT:    s_mul_i32 s6, s4, s6
+; TAHITI-NEXT:    s_sub_u32 s2, s2, s6
+; TAHITI-NEXT:    s_cselect_b64 s[6:7], -1, 0
 ; TAHITI-NEXT:    s_subb_u32 s13, s10, s5
 ; TAHITI-NEXT:    s_sub_u32 s14, s2, s4
 ; TAHITI-NEXT:    s_cselect_b64 s[10:11], -1, 0
@@ -5601,24 +5601,24 @@ define amdgpu_kernel void @srem_i64_uniform(ptr addrspace(1) %out, i64 %num, i64
 ; TAHITI-NEXT:    s_cmp_lg_u32 s16, 0
 ; TAHITI-NEXT:    s_cselect_b32 s11, s11, s14
 ; TAHITI-NEXT:    s_cselect_b32 s10, s10, s15
-; TAHITI-NEXT:    s_or_b32 s8, s8, s9
+; TAHITI-NEXT:    s_or_b32 s6, s6, s7
 ; TAHITI-NEXT:    s_subb_u32 s3, s3, s12
 ; TAHITI-NEXT:    s_cmp_ge_u32 s3, s5
-; TAHITI-NEXT:    s_cselect_b32 s8, -1, 0
+; TAHITI-NEXT:    s_cselect_b32 s6, -1, 0
 ; TAHITI-NEXT:    s_cmp_ge_u32 s2, s4
 ; TAHITI-NEXT:    s_cselect_b32 s4, -1, 0
 ; TAHITI-NEXT:    s_cmp_eq_u32 s3, s5
-; TAHITI-NEXT:    s_cselect_b32 s4, s4, s8
+; TAHITI-NEXT:    s_cselect_b32 s4, s4, s6
 ; TAHITI-NEXT:    s_cmp_lg_u32 s4, 0
 ; TAHITI-NEXT:    s_cselect_b32 s3, s10, s3
 ; TAHITI-NEXT:    s_cselect_b32 s2, s11, s2
-; TAHITI-NEXT:    s_xor_b64 s[2:3], s[2:3], s[6:7]
-; TAHITI-NEXT:    s_sub_u32 s4, s2, s6
-; TAHITI-NEXT:    s_subb_u32 s5, s3, s6
+; TAHITI-NEXT:    s_xor_b64 s[2:3], s[2:3], s[8:9]
+; TAHITI-NEXT:    s_sub_u32 s6, s2, s8
+; TAHITI-NEXT:    s_subb_u32 s7, s3, s8
 ; TAHITI-NEXT:    s_branch .LBB19_3
 ; TAHITI-NEXT:  .LBB19_2:
-; TAHITI-NEXT:    v_cvt_f32_u32_e32 v0, s6
-; TAHITI-NEXT:    s_sub_i32 s3, 0, s6
+; TAHITI-NEXT:    v_cvt_f32_u32_e32 v0, s4
+; TAHITI-NEXT:    s_sub_i32 s3, 0, s4
 ; TAHITI-NEXT:    v_rcp_iflag_f32_e32 v0, v0
 ; TAHITI-NEXT:    v_mul_f32_e32 v0, 0x4f7ffffe, v0
 ; TAHITI-NEXT:    v_cvt_u32_f32_e32 v0, v0
@@ -5627,37 +5627,37 @@ define amdgpu_kernel void @srem_i64_uniform(ptr addrspace(1) %out, i64 %num, i64
 ; TAHITI-NEXT:    v_add_i32_e32 v0, vcc, v0, v1
 ; TAHITI-NEXT:    v_mul_hi_u32 v0, s2, v0
 ; TAHITI-NEXT:    v_readfirstlane_b32 s3, v0
-; TAHITI-NEXT:    s_mul_i32 s3, s3, s6
+; TAHITI-NEXT:    s_mul_i32 s3, s3, s4
 ; TAHITI-NEXT:    s_sub_i32 s2, s2, s3
-; TAHITI-NEXT:    s_sub_i32 s3, s2, s6
-; TAHITI-NEXT:    s_cmp_ge_u32 s2, s6
+; TAHITI-NEXT:    s_sub_i32 s3, s2, s4
+; TAHITI-NEXT:    s_cmp_ge_u32 s2, s4
 ; TAHITI-NEXT:    s_cselect_b32 s2, s3, s2
-; TAHITI-NEXT:    s_sub_i32 s3, s2, s6
-; TAHITI-NEXT:    s_cmp_ge_u32 s2, s6
-; TAHITI-NEXT:    s_cselect_b32 s4, s3, s2
+; TAHITI-NEXT:    s_sub_i32 s3, s2, s4
+; TAHITI-NEXT:    s_cmp_ge_u32 s2, s4
+; TAHITI-NEXT:    s_cselect_b32 s6, s3, s2
 ; TAHITI-NEXT:  .LBB19_3: ; %.split
 ; TAHITI-NEXT:    s_mov_b32 s3, 0xf000
+; TAHITI-NEXT:    v_mov_b32_e32 v0, s6
+; TAHITI-NEXT:    v_mov_b32_e32 v1, s7
 ; TAHITI-NEXT:    s_mov_b32 s2, -1
-; TAHITI-NEXT:    v_mov_b32_e32 v0, s4
-; TAHITI-NEXT:    v_mov_b32_e32 v1, s5
 ; TAHITI-NEXT:    buffer_store_dwordx2 v[0:1], off, s[0:3], 0
 ; TAHITI-NEXT:    s_endpgm
 ;
 ; TONGA-LABEL: srem_i64_uniform:
 ; TONGA:       ; %bb.0:
 ; TONGA-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x24
-; TONGA-NEXT:    s_load_dwordx2 s[6:7], s[4:5], 0x34
+; TONGA-NEXT:    s_load_dwordx2 s[4:5], s[4:5], 0x34
 ; TONGA-NEXT:    s_waitcnt lgkmcnt(0)
-; TONGA-NEXT:    s_or_b64 s[4:5], s[2:3], s[6:7]
-; TONGA-NEXT:    s_cmp_lg_u32 s5, 0
-; TONGA-NEXT:    s_mov_b32 s5, 0
+; TONGA-NEXT:    s_or_b64 s[6:7], s[2:3], s[4:5]
+; TONGA-NEXT:    s_cmp_lg_u32 s7, 0
+; TONGA-NEXT:    s_mov_b32 s7, 0
 ; TONGA-NEXT:    s_cbranch_scc0 .LBB19_2
 ; TONGA-NEXT:  ; %bb.1:
-; TONGA-NEXT:    s_ashr_i32 s4, s7, 31
-; TONGA-NEXT:    s_add_u32 s6, s6, s4
-; TONGA-NEXT:    s_mov_b32 s5, s4
-; TONGA-NEXT:    s_addc_u32 s7, s7, s4
-; TONGA-NEXT:    s_xor_b64 s[4:5], s[6:7], s[4:5]
+; TONGA-NEXT:    s_ashr_i32 s6, s5, 31
+; TONGA-NEXT:    s_add_u32 s4, s4, s6
+; TONGA-NEXT:    s_mov_b32 s7, s6
+; TONGA-NEXT:    s_addc_u32 s5, s5, s6
+; TONGA-NEXT:    s_xor_b64 s[4:5], s[4:5], s[6:7]
 ; TONGA-NEXT:    v_cvt_f32_u32_e32 v0, s4
 ; TONGA-NEXT:    v_cvt_f32_u32_e32 v1, s5
 ; TONGA-NEXT:    s_sub_u32 s8, 0, s4
@@ -5691,11 +5691,14 @@ define amdgpu_kernel void @srem_i64_uniform(ptr addrspace(1) %out, i64 %num, i64
 ; TONGA-NEXT:    v_mad_u64_u32 v[0:1], s[6:7], s8, v5, 0
 ; TONGA-NEXT:    v_mul_lo_u32 v2, s8, v6
 ; TONGA-NEXT:    v_mul_lo_u32 v3, s9, v5
+; TONGA-NEXT:    s_ashr_i32 s8, s3, 31
 ; TONGA-NEXT:    v_mul_hi_u32 v8, v5, v0
 ; TONGA-NEXT:    v_add_u32_e32 v1, vcc, v2, v1
 ; TONGA-NEXT:    v_add_u32_e32 v7, vcc, v3, v1
 ; TONGA-NEXT:    v_mad_u64_u32 v[1:2], s[6:7], v5, v7, 0
 ; TONGA-NEXT:    v_mad_u64_u32 v[3:4], s[6:7], v6, v0, 0
+; TONGA-NEXT:    s_add_u32 s2, s2, s8
+; TONGA-NEXT:    s_mov_b32 s9, s8
 ; TONGA-NEXT:    v_add_u32_e32 v8, vcc, v8, v1
 ; TONGA-NEXT:    v_mad_u64_u32 v[0:1], s[6:7], v6, v7, 0
 ; TONGA-NEXT:    v_addc_u32_e32 v2, vcc, 0, v2, vcc
@@ -5703,43 +5706,40 @@ define amdgpu_kernel void @srem_i64_uniform(ptr addrspace(1) %out, i64 %num, i64
 ; TONGA-NEXT:    v_addc_u32_e32 v2, vcc, v2, v4, vcc
 ; TONGA-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
 ; TONGA-NEXT:    v_add_u32_e32 v0, vcc, v2, v0
-; TONGA-NEXT:    s_ashr_i32 s6, s3, 31
 ; TONGA-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
-; TONGA-NEXT:    s_add_u32 s2, s2, s6
 ; TONGA-NEXT:    v_add_u32_e32 v2, vcc, v5, v0
-; TONGA-NEXT:    s_mov_b32 s7, s6
-; TONGA-NEXT:    s_addc_u32 s3, s3, s6
+; TONGA-NEXT:    s_addc_u32 s3, s3, s8
 ; TONGA-NEXT:    v_addc_u32_e32 v3, vcc, v6, v1, vcc
-; TONGA-NEXT:    s_xor_b64 s[2:3], s[2:3], s[6:7]
-; TONGA-NEXT:    v_mad_u64_u32 v[0:1], s[8:9], s2, v3, 0
+; TONGA-NEXT:    s_xor_b64 s[2:3], s[2:3], s[8:9]
+; TONGA-NEXT:    v_mad_u64_u32 v[0:1], s[6:7], s2, v3, 0
 ; TONGA-NEXT:    v_mul_hi_u32 v4, s2, v2
 ; TONGA-NEXT:    v_readfirstlane_b32 s10, v1
 ; TONGA-NEXT:    v_readfirstlane_b32 s11, v0
-; TONGA-NEXT:    v_mad_u64_u32 v[0:1], s[8:9], s3, v2, 0
-; TONGA-NEXT:    v_readfirstlane_b32 s8, v4
-; TONGA-NEXT:    s_add_u32 s11, s8, s11
+; TONGA-NEXT:    v_mad_u64_u32 v[0:1], s[6:7], s3, v2, 0
+; TONGA-NEXT:    v_readfirstlane_b32 s6, v4
+; TONGA-NEXT:    s_add_u32 s11, s6, s11
 ; TONGA-NEXT:    s_addc_u32 s10, 0, s10
 ; TONGA-NEXT:    v_readfirstlane_b32 s12, v1
-; TONGA-NEXT:    v_mad_u64_u32 v[1:2], s[8:9], s3, v3, 0
-; TONGA-NEXT:    v_readfirstlane_b32 s8, v0
-; TONGA-NEXT:    s_add_u32 s8, s11, s8
-; TONGA-NEXT:    s_addc_u32 s8, s10, s12
-; TONGA-NEXT:    v_readfirstlane_b32 s9, v2
-; TONGA-NEXT:    s_addc_u32 s10, s9, 0
-; TONGA-NEXT:    v_readfirstlane_b32 s9, v1
-; TONGA-NEXT:    s_add_u32 s11, s8, s9
+; TONGA-NEXT:    v_mad_u64_u32 v[1:2], s[6:7], s3, v3, 0
+; TONGA-NEXT:    v_readfirstlane_b32 s6, v0
+; TONGA-NEXT:    s_add_u32 s6, s11, s6
+; TONGA-NEXT:    s_addc_u32 s6, s10, s12
+; TONGA-NEXT:    v_readfirstlane_b32 s7, v2
+; TONGA-NEXT:    s_addc_u32 s10, s7, 0
+; TONGA-NEXT:    v_readfirstlane_b32 s7, v1
+; TONGA-NEXT:    s_add_u32 s11, s6, s7
 ; TONGA-NEXT:    v_mov_b32_e32 v0, s11
-; TONGA-NEXT:    v_mad_u64_u32 v[0:1], s[8:9], s4, v0, 0
-; TONGA-NEXT:    s_addc_u32 s8, 0, s10
-; TONGA-NEXT:    s_mul_i32 s8, s4, s8
-; TONGA-NEXT:    v_readfirstlane_b32 s9, v1
-; TONGA-NEXT:    s_add_i32 s8, s9, s8
-; TONGA-NEXT:    s_mul_i32 s9, s5, s11
-; TONGA-NEXT:    s_add_i32 s12, s8, s9
+; TONGA-NEXT:    v_mad_u64_u32 v[0:1], s[6:7], s4, v0, 0
+; TONGA-NEXT:    s_addc_u32 s6, 0, s10
+; TONGA-NEXT:    s_mul_i32 s6, s4, s6
+; TONGA-NEXT:    v_readfirstlane_b32 s7, v1
+; TONGA-NEXT:    s_add_i32 s6, s7, s6
+; TONGA-NEXT:    s_mul_i32 s7, s5, s11
+; TONGA-NEXT:    s_add_i32 s12, s6, s7
 ; TONGA-NEXT:    s_sub_i32 s10, s3, s12
-; TONGA-NEXT:    v_readfirstlane_b32 s8, v0
-; TONGA-NEXT:    s_sub_u32 s2, s2, s8
-; TONGA-NEXT:    s_cselect_b64 s[8:9], -1, 0
+; TONGA-NEXT:    v_readfirstlane_b32 s6, v0
+; TONGA-NEXT:    s_sub_u32 s2, s2, s6
+; TONGA-NEXT:    s_cselect_b64 s[6:7], -1, 0
 ; TONGA-NEXT:    s_subb_u32 s13, s10, s5
 ; TONGA-NEXT:    s_sub_u32 s14, s2, s4
 ; TONGA-NEXT:    s_cselect_b64 s[10:11], -1, 0
@@ -5757,24 +5757,24 @@ define amdgpu_kernel void @srem_i64_uniform(ptr addrspace(1) %out, i64 %num, i64
 ; TONGA-NEXT:    s_cmp_lg_u32 s16, 0
 ; TONGA-NEXT:    s_cselect_b32 s11, s11, s14
 ; TONGA-NEXT:    s_cselect_b32 s10, s10, s15
-; TONGA-NEXT:    s_cmp_lg_u64 s[8:9], 0
+; TONGA-NEXT:    s_cmp_lg_u64 s[6:7], 0
 ; TONGA-NEXT:    s_subb_u32 s3, s3, s12
 ; TONGA-NEXT:    s_cmp_ge_u32 s3, s5
-; TONGA-NEXT:    s_cselect_b32 s8, -1, 0
+; TONGA-NEXT:    s_cselect_b32 s6, -1, 0
 ; TONGA-NEXT:    s_cmp_ge_u32 s2, s4
 ; TONGA-NEXT:    s_cselect_b32 s4, -1, 0
 ; TONGA-NEXT:    s_cmp_eq_u32 s3, s5
-; TONGA-NEXT:    s_cselect_b32 s4, s4, s8
+; TONGA-NEXT:    s_cselect_b32 s4, s4, s6
 ; TONGA-NEXT:    s_cmp_lg_u32 s4, 0
 ; TONGA-NEXT:    s_cselect_b32 s3, s10, s3
 ; TONGA-NEXT:    s_cselect_b32 s2, s11, s2
-; TONGA-NEXT:    s_xor_b64 s[2:3], s[2:3], s[6:7]
-; TONGA-NEXT:    s_sub_u32 s4, s2, s6
-; TONGA-NEXT:    s_subb_u32 s5, s3, s6
+; TONGA-NEXT:    s_xor_b64 s[2:3], s[2:3], s[8:9]
+; TONGA-NEXT:    s_sub_u32 s6, s2, s8
+; TONGA-NEXT:    s_subb_u32 s7, s3, s8
 ; TONGA-NEXT:    s_branch .LBB19_3
 ; TONGA-NEXT:  .LBB19_2:
-; TONGA-NEXT:    v_cvt_f32_u32_e32 v0, s6
-; TONGA-NEXT:    s_sub_i32 s3, 0, s6
+; TONGA-NEXT:    v_cvt_f32_u32_e32 v0, s4
+; TONGA-NEXT:    s_sub_i32 s3, 0, s4
 ; TONGA-NEXT:    v_rcp_iflag_f32_e32 v0, v0
 ; TONGA-NEXT:    v_mul_f32_e32 v0, 0x4f7ffffe, v0
 ; TONGA-NEXT:    v_cvt_u32_f32_e32 v0, v0
@@ -5783,19 +5783,19 @@ define amdgpu_kernel void @srem_i64_uniform(ptr addrspace(1) %out, i64 %num, i64
 ; TONGA-NEXT:    v_add_u32_e32 v0, vcc, v0, v1
 ; TONGA-NEXT:    v_mul_hi_u32 v0, s2, v0
 ; TONGA-NEXT:    v_readfirstlane_b32 s3, v0
-; TONGA-NEXT:    s_mul_i32 s3, s3, s6
+; TONGA-NEXT:    s_mul_i32 s3, s3, s4
 ; TONGA-NEXT:    s_sub_i32 s2, s2, s3
-; TONGA-NEXT:    s_sub_i32 s3, s2, s6
-; TONGA-NEXT:    s_cmp_ge_u32 s2, s6
+; TONGA-NEXT:    s_sub_i32 s3, s2, s4
+; TONGA-NEXT:    s_cmp_ge_u32 s2, s4
 ; TONGA-NEXT:    s_cselect_b32 s2, s3, s2
-; TONGA-NEXT:    s_sub_i32 s3, s2, s6
-; TONGA-NEXT:    s_cmp_ge_u32 s2, s6
-; TONGA-NEXT:    s_cselect_b32 s4, s3, s2
+; TONGA-NEXT:    s_sub_i32 s3, s2, s4
+; TONGA-NEXT:    s_cmp_ge_u32 s2, s4
+; TONGA-NEXT:    s_cselect_b32 s6, s3, s2
 ; TONGA-NEXT:  .LBB19_3: ; %.split
 ; TONGA-NEXT:    v_mov_b32_e32 v0, s0
+; TONGA-NEXT:    v_mov_b32_e32 v2, s6
+; TONGA-NEXT:    v_mov_b32_e32 v3, s7
 ; TONGA-NEXT:    v_mov_b32_e32 v1, s1
-; TONGA-NEXT:    v_mov_b32_e32 v2, s4
-; TONGA-NEXT:    v_mov_b32_e32 v3, s5
 ; TONGA-NEXT:    flat_store_dwordx2 v[0:1], v[2:3]
 ; TONGA-NEXT:    s_endpgm
   %result = srem i64 %num, %den

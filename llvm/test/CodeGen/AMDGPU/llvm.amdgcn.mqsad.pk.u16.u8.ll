@@ -81,7 +81,7 @@ define amdgpu_kernel void @v_mqsad_pk_u16_u8(ptr addrspace(1) %out, i64 %src) {
 ; VI-GISEL-LABEL: v_mqsad_pk_u16_u8:
 ; VI-GISEL:       ; %bb.0:
 ; VI-GISEL-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x24
-; VI-GISEL-NEXT:    v_mov_b32_e32 v6, 0x64
+; VI-GISEL-NEXT:    v_mov_b32_e32 v8, 0x64
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v2, 0x64
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v3, 0
 ; VI-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
@@ -90,15 +90,15 @@ define amdgpu_kernel void @v_mqsad_pk_u16_u8(ptr addrspace(1) %out, i64 %src) {
 ; VI-GISEL-NEXT:    ;;#ASMSTART
 ; VI-GISEL-NEXT:    ; def v[4:5], use v[0:1]
 ; VI-GISEL-NEXT:    ;;#ASMEND
-; VI-GISEL-NEXT:    v_mqsad_pk_u16_u8 v[0:1], v[4:5], v6, v[2:3]
+; VI-GISEL-NEXT:    v_mqsad_pk_u16_u8 v[0:1], v[4:5], v8, v[2:3]
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v5, v1
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v4, v0
+; VI-GISEL-NEXT:    v_mov_b32_e32 v7, s1
+; VI-GISEL-NEXT:    v_mov_b32_e32 v6, s0
 ; VI-GISEL-NEXT:    ;;#ASMSTART
 ; VI-GISEL-NEXT:    ;; force constraint
 ; VI-GISEL-NEXT:    ;;#ASMEND
-; VI-GISEL-NEXT:    v_mov_b32_e32 v3, s1
-; VI-GISEL-NEXT:    v_mov_b32_e32 v2, s0
-; VI-GISEL-NEXT:    flat_store_dwordx2 v[2:3], v[0:1]
+; VI-GISEL-NEXT:    flat_store_dwordx2 v[6:7], v[0:1]
 ; VI-GISEL-NEXT:    s_endpgm
   %tmp = call i64 asm "; def $0, use $1", "={v[4:5]},v"(i64 %src) #0
   %tmp1 = call i64 @llvm.amdgcn.mqsad.pk.u16.u8(i64 %tmp, i32 100, i64 100) #0
@@ -116,17 +116,17 @@ define amdgpu_kernel void @v_mqsad_pk_u16_u8_non_immediate(ptr addrspace(1) %out
 ; SI-SDAG-NEXT:    s_mov_b32 s7, 0xf000
 ; SI-SDAG-NEXT:    s_mov_b32 s6, -1
 ; SI-SDAG-NEXT:    s_waitcnt lgkmcnt(0)
+; SI-SDAG-NEXT:    v_mov_b32_e32 v4, s10
 ; SI-SDAG-NEXT:    v_mov_b32_e32 v0, s2
 ; SI-SDAG-NEXT:    v_mov_b32_e32 v1, s3
 ; SI-SDAG-NEXT:    ;;#ASMSTART
 ; SI-SDAG-NEXT:    ; def v[2:3], use v[0:1]
 ; SI-SDAG-NEXT:    ;;#ASMEND
-; SI-SDAG-NEXT:    v_mov_b32_e32 v0, s10
-; SI-SDAG-NEXT:    ;;#ASMSTART
-; SI-SDAG-NEXT:    v_mov_b32_e32 v4, v0
-; SI-SDAG-NEXT:    ;;#ASMEND
 ; SI-SDAG-NEXT:    v_mov_b32_e32 v0, s8
 ; SI-SDAG-NEXT:    v_mov_b32_e32 v1, s9
+; SI-SDAG-NEXT:    ;;#ASMSTART
+; SI-SDAG-NEXT:    v_mov_b32_e32 v4, v4
+; SI-SDAG-NEXT:    ;;#ASMEND
 ; SI-SDAG-NEXT:    ;;#ASMSTART
 ; SI-SDAG-NEXT:    ; def v[6:7], use v[0:1]
 ; SI-SDAG-NEXT:    ;;#ASMEND
@@ -149,17 +149,17 @@ define amdgpu_kernel void @v_mqsad_pk_u16_u8_non_immediate(ptr addrspace(1) %out
 ; SI-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
 ; SI-GISEL-NEXT:    v_mov_b32_e32 v0, s2
 ; SI-GISEL-NEXT:    v_mov_b32_e32 v1, s3
-; SI-GISEL-NEXT:    v_mov_b32_e32 v4, s6
+; SI-GISEL-NEXT:    v_mov_b32_e32 v2, s6
+; SI-GISEL-NEXT:    v_mov_b32_e32 v6, s5
+; SI-GISEL-NEXT:    v_mov_b32_e32 v5, s4
+; SI-GISEL-NEXT:    ;;#ASMSTART
+; SI-GISEL-NEXT:    v_mov_b32_e32 v4, v2
+; SI-GISEL-NEXT:    ;;#ASMEND
 ; SI-GISEL-NEXT:    ;;#ASMSTART
 ; SI-GISEL-NEXT:    ; def v[2:3], use v[0:1]
 ; SI-GISEL-NEXT:    ;;#ASMEND
-; SI-GISEL-NEXT:    v_mov_b32_e32 v0, s4
-; SI-GISEL-NEXT:    v_mov_b32_e32 v1, s5
 ; SI-GISEL-NEXT:    ;;#ASMSTART
-; SI-GISEL-NEXT:    v_mov_b32_e32 v4, v4
-; SI-GISEL-NEXT:    ;;#ASMEND
-; SI-GISEL-NEXT:    ;;#ASMSTART
-; SI-GISEL-NEXT:    ; def v[6:7], use v[0:1]
+; SI-GISEL-NEXT:    ; def v[6:7], use v[5:6]
 ; SI-GISEL-NEXT:    ;;#ASMEND
 ; SI-GISEL-NEXT:    v_mqsad_pk_u16_u8 v[0:1], v[2:3], v4, v[6:7]
 ; SI-GISEL-NEXT:    v_mov_b32_e32 v3, v1
@@ -183,12 +183,12 @@ define amdgpu_kernel void @v_mqsad_pk_u16_u8_non_immediate(ptr addrspace(1) %out
 ; VI-SDAG-NEXT:    ;;#ASMSTART
 ; VI-SDAG-NEXT:    ; def v[2:3], use v[0:1]
 ; VI-SDAG-NEXT:    ;;#ASMEND
-; VI-SDAG-NEXT:    v_mov_b32_e32 v0, s6
-; VI-SDAG-NEXT:    ;;#ASMSTART
-; VI-SDAG-NEXT:    v_mov_b32_e32 v4, v0
-; VI-SDAG-NEXT:    ;;#ASMEND
+; VI-SDAG-NEXT:    v_mov_b32_e32 v4, s6
 ; VI-SDAG-NEXT:    v_mov_b32_e32 v0, s4
 ; VI-SDAG-NEXT:    v_mov_b32_e32 v1, s5
+; VI-SDAG-NEXT:    ;;#ASMSTART
+; VI-SDAG-NEXT:    v_mov_b32_e32 v4, v4
+; VI-SDAG-NEXT:    ;;#ASMEND
 ; VI-SDAG-NEXT:    ;;#ASMSTART
 ; VI-SDAG-NEXT:    ; def v[6:7], use v[0:1]
 ; VI-SDAG-NEXT:    ;;#ASMEND
@@ -211,27 +211,27 @@ define amdgpu_kernel void @v_mqsad_pk_u16_u8_non_immediate(ptr addrspace(1) %out
 ; VI-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v0, s2
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v1, s3
-; VI-GISEL-NEXT:    v_mov_b32_e32 v4, s6
+; VI-GISEL-NEXT:    v_mov_b32_e32 v2, s6
+; VI-GISEL-NEXT:    v_mov_b32_e32 v6, s5
+; VI-GISEL-NEXT:    v_mov_b32_e32 v5, s4
+; VI-GISEL-NEXT:    ;;#ASMSTART
+; VI-GISEL-NEXT:    v_mov_b32_e32 v4, v2
+; VI-GISEL-NEXT:    ;;#ASMEND
 ; VI-GISEL-NEXT:    ;;#ASMSTART
 ; VI-GISEL-NEXT:    ; def v[2:3], use v[0:1]
 ; VI-GISEL-NEXT:    ;;#ASMEND
-; VI-GISEL-NEXT:    v_mov_b32_e32 v0, s4
-; VI-GISEL-NEXT:    v_mov_b32_e32 v1, s5
 ; VI-GISEL-NEXT:    ;;#ASMSTART
-; VI-GISEL-NEXT:    v_mov_b32_e32 v4, v4
-; VI-GISEL-NEXT:    ;;#ASMEND
-; VI-GISEL-NEXT:    ;;#ASMSTART
-; VI-GISEL-NEXT:    ; def v[6:7], use v[0:1]
+; VI-GISEL-NEXT:    ; def v[6:7], use v[5:6]
 ; VI-GISEL-NEXT:    ;;#ASMEND
 ; VI-GISEL-NEXT:    v_mqsad_pk_u16_u8 v[0:1], v[2:3], v4, v[6:7]
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v3, v1
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v2, v0
+; VI-GISEL-NEXT:    v_mov_b32_e32 v5, s1
+; VI-GISEL-NEXT:    v_mov_b32_e32 v4, s0
 ; VI-GISEL-NEXT:    ;;#ASMSTART
 ; VI-GISEL-NEXT:    ;; force constraint
 ; VI-GISEL-NEXT:    ;;#ASMEND
-; VI-GISEL-NEXT:    v_mov_b32_e32 v3, s1
-; VI-GISEL-NEXT:    v_mov_b32_e32 v2, s0
-; VI-GISEL-NEXT:    flat_store_dwordx2 v[2:3], v[0:1]
+; VI-GISEL-NEXT:    flat_store_dwordx2 v[4:5], v[0:1]
 ; VI-GISEL-NEXT:    s_endpgm
   %tmp = call i64 asm "; def $0, use $1", "={v[2:3]},v"(i64 %src) #0
   %tmp1 = call i32 asm "v_mov_b32_e32 $0, $1", "={v4},v"(i32 %a) #0

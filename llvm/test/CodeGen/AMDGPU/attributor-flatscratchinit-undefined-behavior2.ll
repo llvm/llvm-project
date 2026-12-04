@@ -508,26 +508,26 @@ define amdgpu_kernel void @call_with_private_to_flat_addrspacecast_cc_kernel(ptr
 define amdgpu_kernel void @private_constant_expression_use(ptr addrspace(1) nocapture %out) #0 {
 ; GFX8-LABEL: private_constant_expression_use:
 ; GFX8:       ; %bb.0:
-; GFX8-NEXT:    s_load_dword s2, s[8:9], 0xc8
 ; GFX8-NEXT:    s_load_dwordx2 s[0:1], s[8:9], 0x0
+; GFX8-NEXT:    s_load_dword s2, s[8:9], 0xc8
 ; GFX8-NEXT:    v_mov_b32_e32 v0, 0x7b
 ; GFX8-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX8-NEXT:    v_mov_b32_e32 v1, s2
 ; GFX8-NEXT:    v_mov_b32_e32 v3, s1
 ; GFX8-NEXT:    v_mov_b32_e32 v2, s0
+; GFX8-NEXT:    v_mov_b32_e32 v1, s2
 ; GFX8-NEXT:    flat_store_dwordx2 v[2:3], v[0:1]
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
 ; GFX8-NEXT:    s_endpgm
 ;
 ; GFX8-ARCH-FLAT-LABEL: private_constant_expression_use:
 ; GFX8-ARCH-FLAT:       ; %bb.0:
-; GFX8-ARCH-FLAT-NEXT:    s_load_dword s2, s[4:5], 0xc8
 ; GFX8-ARCH-FLAT-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x0
+; GFX8-ARCH-FLAT-NEXT:    s_load_dword s2, s[4:5], 0xc8
 ; GFX8-ARCH-FLAT-NEXT:    v_mov_b32_e32 v0, 0x7b
 ; GFX8-ARCH-FLAT-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX8-ARCH-FLAT-NEXT:    v_mov_b32_e32 v1, s2
 ; GFX8-ARCH-FLAT-NEXT:    v_mov_b32_e32 v3, s1
 ; GFX8-ARCH-FLAT-NEXT:    v_mov_b32_e32 v2, s0
+; GFX8-ARCH-FLAT-NEXT:    v_mov_b32_e32 v1, s2
 ; GFX8-ARCH-FLAT-NEXT:    flat_store_dwordx2 v[2:3], v[0:1]
 ; GFX8-ARCH-FLAT-NEXT:    s_waitcnt vmcnt(0)
 ; GFX8-ARCH-FLAT-NEXT:    s_endpgm

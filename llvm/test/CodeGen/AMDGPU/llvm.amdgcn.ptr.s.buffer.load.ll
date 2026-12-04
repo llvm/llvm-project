@@ -267,12 +267,12 @@ define amdgpu_kernel void @ptr_s_buffer_load_v2i32(ptr addrspace(1) %out, ptr ad
 ; GFX1200-SDAG-NEXT:    s_clause 0x1
 ; GFX1200-SDAG-NEXT:    s_load_b128 s[0:3], s[4:5], 0x10
 ; GFX1200-SDAG-NEXT:    s_load_b32 s6, s[4:5], 0x20
+; GFX1200-SDAG-NEXT:    v_mov_b32_e32 v2, 0
 ; GFX1200-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX1200-SDAG-NEXT:    s_buffer_load_b64 s[0:1], s[0:3], s6 offset:0x0
 ; GFX1200-SDAG-NEXT:    s_load_b64 s[2:3], s[4:5], 0x0
 ; GFX1200-SDAG-NEXT:    s_wait_kmcnt 0x0
-; GFX1200-SDAG-NEXT:    v_dual_mov_b32 v2, 0 :: v_dual_mov_b32 v1, s1
-; GFX1200-SDAG-NEXT:    v_mov_b32_e32 v0, s0
+; GFX1200-SDAG-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
 ; GFX1200-SDAG-NEXT:    global_store_b64 v2, v[0:1], s[2:3]
 ; GFX1200-SDAG-NEXT:    s_endpgm
 ;
@@ -678,14 +678,14 @@ define amdgpu_kernel void @ptr_s_buffer_load_v8i32_divergent_offset_glc(ptr addr
 ; GFX7-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX7-NEXT:    s_add_u32 s2, s0, 16
 ; GFX7-NEXT:    s_addc_u32 s3, s1, 0
-; GFX7-NEXT:    v_mov_b32_e32 v12, s3
-; GFX7-NEXT:    v_mov_b32_e32 v11, s2
-; GFX7-NEXT:    v_mov_b32_e32 v10, s1
-; GFX7-NEXT:    v_mov_b32_e32 v9, s0
+; GFX7-NEXT:    v_mov_b32_e32 v10, s3
+; GFX7-NEXT:    v_mov_b32_e32 v9, s2
+; GFX7-NEXT:    v_mov_b32_e32 v12, s1
+; GFX7-NEXT:    v_mov_b32_e32 v11, s0
 ; GFX7-NEXT:    s_waitcnt vmcnt(1)
-; GFX7-NEXT:    flat_store_dwordx4 v[11:12], v[1:4]
+; GFX7-NEXT:    flat_store_dwordx4 v[9:10], v[1:4]
 ; GFX7-NEXT:    s_waitcnt vmcnt(1)
-; GFX7-NEXT:    flat_store_dwordx4 v[9:10], v[5:8]
+; GFX7-NEXT:    flat_store_dwordx4 v[11:12], v[5:8]
 ; GFX7-NEXT:    s_endpgm
 ;
 ; GFX8-LABEL: ptr_s_buffer_load_v8i32_divergent_offset_glc:
@@ -701,14 +701,14 @@ define amdgpu_kernel void @ptr_s_buffer_load_v8i32_divergent_offset_glc(ptr addr
 ; GFX8-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX8-NEXT:    s_add_u32 s2, s0, 16
 ; GFX8-NEXT:    s_addc_u32 s3, s1, 0
-; GFX8-NEXT:    v_mov_b32_e32 v12, s3
-; GFX8-NEXT:    v_mov_b32_e32 v11, s2
-; GFX8-NEXT:    v_mov_b32_e32 v10, s1
-; GFX8-NEXT:    v_mov_b32_e32 v9, s0
+; GFX8-NEXT:    v_mov_b32_e32 v10, s3
+; GFX8-NEXT:    v_mov_b32_e32 v9, s2
+; GFX8-NEXT:    v_mov_b32_e32 v12, s1
+; GFX8-NEXT:    v_mov_b32_e32 v11, s0
 ; GFX8-NEXT:    s_waitcnt vmcnt(1)
-; GFX8-NEXT:    flat_store_dwordx4 v[11:12], v[1:4]
+; GFX8-NEXT:    flat_store_dwordx4 v[9:10], v[1:4]
 ; GFX8-NEXT:    s_waitcnt vmcnt(1)
-; GFX8-NEXT:    flat_store_dwordx4 v[9:10], v[5:8]
+; GFX8-NEXT:    flat_store_dwordx4 v[11:12], v[5:8]
 ; GFX8-NEXT:    s_endpgm
 ;
 ; GFX9-LABEL: ptr_s_buffer_load_v8i32_divergent_offset_glc:

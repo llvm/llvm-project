@@ -709,14 +709,13 @@ define amdgpu_kernel void @fp_to_sint_v4i64(ptr addrspace(1) %out, <4 x float> %
 ; GFX11-GISEL-NEXT:    s_ashr_i32 s6, s3, 31
 ; GFX11-GISEL-NEXT:    v_dual_mov_b32 v2, s10 :: v_dual_mov_b32 v3, s11
 ; GFX11-GISEL-NEXT:    s_mov_b32 s7, s6
-; GFX11-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-GISEL-NEXT:    v_mov_b32_e32 v8, 0
 ; GFX11-GISEL-NEXT:    s_xor_b64 s[2:3], s[14:15], s[6:7]
+; GFX11-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
 ; GFX11-GISEL-NEXT:    s_sub_u32 s2, s2, s6
 ; GFX11-GISEL-NEXT:    s_subb_u32 s3, s3, s6
-; GFX11-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX11-GISEL-NEXT:    v_dual_mov_b32 v8, 0 :: v_dual_mov_b32 v7, s3
-; GFX11-GISEL-NEXT:    v_dual_mov_b32 v6, s2 :: v_dual_mov_b32 v5, s1
-; GFX11-GISEL-NEXT:    v_mov_b32_e32 v4, s0
+; GFX11-GISEL-NEXT:    v_dual_mov_b32 v6, s2 :: v_dual_mov_b32 v7, s3
+; GFX11-GISEL-NEXT:    v_dual_mov_b32 v5, s1 :: v_dual_mov_b32 v4, s0
 ; GFX11-GISEL-NEXT:    s_clause 0x1
 ; GFX11-GISEL-NEXT:    global_store_b128 v8, v[0:3], s[4:5]
 ; GFX11-GISEL-NEXT:    global_store_b128 v8, v[4:7], s[4:5] offset:16

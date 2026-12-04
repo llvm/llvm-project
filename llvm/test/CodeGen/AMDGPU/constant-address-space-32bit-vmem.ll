@@ -1206,25 +1206,25 @@ define void @as4_i56_a8(ptr addrspace(4) inreg %p, ptr addrspace(1) inreg %out) 
 ; GFX8-NEXT:    s_addc_u32 s5, s17, 0
 ; GFX8-NEXT:    v_mov_b32_e32 v0, s4
 ; GFX8-NEXT:    v_mov_b32_e32 v1, s5
-; GFX8-NEXT:    flat_load_ubyte v2, v[0:1]
+; GFX8-NEXT:    flat_load_ubyte v4, v[0:1]
 ; GFX8-NEXT:    s_load_dwordx2 s[4:5], s[16:17], 0x0
 ; GFX8-NEXT:    s_add_u32 s6, s18, 4
 ; GFX8-NEXT:    s_addc_u32 s7, s19, 0
 ; GFX8-NEXT:    v_mov_b32_e32 v0, s6
 ; GFX8-NEXT:    v_mov_b32_e32 v1, s7
 ; GFX8-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX8-NEXT:    v_mov_b32_e32 v3, s5
-; GFX8-NEXT:    flat_store_short v[0:1], v3
-; GFX8-NEXT:    v_mov_b32_e32 v3, s4
+; GFX8-NEXT:    v_mov_b32_e32 v2, s5
+; GFX8-NEXT:    v_mov_b32_e32 v5, s4
 ; GFX8-NEXT:    s_add_u32 s4, s18, 6
+; GFX8-NEXT:    flat_store_short v[0:1], v2
 ; GFX8-NEXT:    v_mov_b32_e32 v0, s18
 ; GFX8-NEXT:    v_mov_b32_e32 v1, s19
 ; GFX8-NEXT:    s_addc_u32 s5, s19, 0
-; GFX8-NEXT:    flat_store_dword v[0:1], v3
-; GFX8-NEXT:    v_mov_b32_e32 v0, s4
-; GFX8-NEXT:    v_mov_b32_e32 v1, s5
+; GFX8-NEXT:    v_mov_b32_e32 v2, s4
+; GFX8-NEXT:    v_mov_b32_e32 v3, s5
+; GFX8-NEXT:    flat_store_dword v[0:1], v5
 ; GFX8-NEXT:    s_waitcnt vmcnt(2)
-; GFX8-NEXT:    flat_store_byte v[0:1], v2
+; GFX8-NEXT:    flat_store_byte v[2:3], v4
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
 ; GFX8-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -1251,25 +1251,25 @@ define void @as4_i56_a8(ptr addrspace(4) inreg %p, ptr addrspace(1) inreg %out) 
 ; FLAT-NEXT:    s_addc_u32 s5, s17, 0
 ; FLAT-NEXT:    v_mov_b32_e32 v0, s4
 ; FLAT-NEXT:    v_mov_b32_e32 v1, s5
-; FLAT-NEXT:    flat_load_ubyte v2, v[0:1]
+; FLAT-NEXT:    flat_load_ubyte v4, v[0:1]
 ; FLAT-NEXT:    s_load_dwordx2 s[4:5], s[16:17], 0x0
 ; FLAT-NEXT:    s_add_u32 s6, s18, 4
 ; FLAT-NEXT:    s_addc_u32 s7, s19, 0
 ; FLAT-NEXT:    v_mov_b32_e32 v0, s6
 ; FLAT-NEXT:    v_mov_b32_e32 v1, s7
 ; FLAT-NEXT:    s_waitcnt lgkmcnt(0)
-; FLAT-NEXT:    v_mov_b32_e32 v3, s5
-; FLAT-NEXT:    flat_store_short v[0:1], v3
-; FLAT-NEXT:    v_mov_b32_e32 v3, s4
+; FLAT-NEXT:    v_mov_b32_e32 v2, s5
+; FLAT-NEXT:    v_mov_b32_e32 v5, s4
 ; FLAT-NEXT:    s_add_u32 s4, s18, 6
+; FLAT-NEXT:    flat_store_short v[0:1], v2
 ; FLAT-NEXT:    v_mov_b32_e32 v0, s18
 ; FLAT-NEXT:    v_mov_b32_e32 v1, s19
 ; FLAT-NEXT:    s_addc_u32 s5, s19, 0
-; FLAT-NEXT:    flat_store_dword v[0:1], v3
-; FLAT-NEXT:    v_mov_b32_e32 v0, s4
-; FLAT-NEXT:    v_mov_b32_e32 v1, s5
+; FLAT-NEXT:    v_mov_b32_e32 v2, s4
+; FLAT-NEXT:    v_mov_b32_e32 v3, s5
+; FLAT-NEXT:    flat_store_dword v[0:1], v5
 ; FLAT-NEXT:    s_waitcnt vmcnt(2)
-; FLAT-NEXT:    flat_store_byte v[0:1], v2
+; FLAT-NEXT:    flat_store_byte v[2:3], v4
 ; FLAT-NEXT:    s_waitcnt vmcnt(0)
 ; FLAT-NEXT:    s_setpc_b64 s[30:31]
 ;

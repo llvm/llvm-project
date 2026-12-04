@@ -92,25 +92,25 @@ define amdgpu_kernel void @idot8_acc32(ptr addrspace(1) %src1,
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
 ; GFX8-NEXT:    v_bfe_i32 v2, v0, 0, 4
 ; GFX8-NEXT:    v_bfe_i32 v5, v0, 4, 4
-; GFX8-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX8-NEXT:    v_mad_i32_i24 v1, v1, v2, s0
 ; GFX8-NEXT:    v_bfe_i32 v7, v0, 8, 4
-; GFX8-NEXT:    v_mad_i32_i24 v1, v4, v5, v1
 ; GFX8-NEXT:    v_bfe_i32 v9, v0, 12, 4
-; GFX8-NEXT:    v_mad_i32_i24 v1, v6, v7, v1
 ; GFX8-NEXT:    v_bfe_i32 v11, v0, 16, 4
-; GFX8-NEXT:    v_mad_i32_i24 v1, v8, v9, v1
 ; GFX8-NEXT:    v_bfe_i32 v13, v0, 20, 4
-; GFX8-NEXT:    v_mad_i32_i24 v1, v10, v11, v1
-; GFX8-NEXT:    v_bfe_i32 v14, v3, 24, 4
 ; GFX8-NEXT:    v_bfe_i32 v15, v0, 24, 4
-; GFX8-NEXT:    v_mad_i32_i24 v1, v12, v13, v1
+; GFX8-NEXT:    v_ashrrev_i32_e32 v16, 28, v0
+; GFX8-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX8-NEXT:    v_mad_i32_i24 v0, v1, v2, s0
+; GFX8-NEXT:    v_mad_i32_i24 v0, v4, v5, v0
+; GFX8-NEXT:    v_mad_i32_i24 v0, v6, v7, v0
+; GFX8-NEXT:    v_mad_i32_i24 v0, v8, v9, v0
+; GFX8-NEXT:    v_mad_i32_i24 v0, v10, v11, v0
+; GFX8-NEXT:    v_bfe_i32 v14, v3, 24, 4
+; GFX8-NEXT:    v_mad_i32_i24 v0, v12, v13, v0
 ; GFX8-NEXT:    v_ashrrev_i32_e32 v3, 28, v3
-; GFX8-NEXT:    v_ashrrev_i32_e32 v0, 28, v0
-; GFX8-NEXT:    v_mad_i32_i24 v1, v14, v15, v1
-; GFX8-NEXT:    v_mad_i32_i24 v2, v3, v0, v1
+; GFX8-NEXT:    v_mad_i32_i24 v2, v14, v15, v0
 ; GFX8-NEXT:    v_mov_b32_e32 v0, s4
 ; GFX8-NEXT:    v_mov_b32_e32 v1, s5
+; GFX8-NEXT:    v_mad_i32_i24 v2, v3, v16, v2
 ; GFX8-NEXT:    flat_store_dword v[0:1], v2
 ; GFX8-NEXT:    s_endpgm
 ;
@@ -1406,43 +1406,43 @@ define amdgpu_kernel void @idot8_multiuses_mul1(ptr addrspace(1) %src1,
 ; GFX8-NEXT:    v_mov_b32_e32 v1, s3
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, s2, v2
 ; GFX8-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
-; GFX8-NEXT:    flat_load_dword v0, v[0:1]
+; GFX8-NEXT:    flat_load_dword v2, v[0:1]
 ; GFX8-NEXT:    s_load_dword s0, s[4:5], 0x0
 ; GFX8-NEXT:    s_mov_b32 s14, -1
 ; GFX8-NEXT:    s_mov_b32 s15, 0xe80000
 ; GFX8-NEXT:    s_add_u32 s12, s12, s11
-; GFX8-NEXT:    s_addc_u32 s13, s13, 0
-; GFX8-NEXT:    s_waitcnt vmcnt(1)
-; GFX8-NEXT:    v_bfe_i32 v1, v3, 0, 4
-; GFX8-NEXT:    v_bfe_i32 v4, v3, 4, 4
-; GFX8-NEXT:    v_bfe_i32 v6, v3, 8, 4
-; GFX8-NEXT:    v_bfe_i32 v8, v3, 12, 4
-; GFX8-NEXT:    v_bfe_i32 v10, v3, 16, 4
-; GFX8-NEXT:    v_bfe_i32 v12, v3, 20, 4
-; GFX8-NEXT:    s_waitcnt vmcnt(0)
-; GFX8-NEXT:    v_bfe_i32 v2, v0, 0, 4
-; GFX8-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX8-NEXT:    v_mad_i32_i24 v16, v1, v2, s0
-; GFX8-NEXT:    v_bfe_i32 v5, v0, 4, 4
-; GFX8-NEXT:    v_mad_i32_i24 v1, v1, v2, v16
-; GFX8-NEXT:    v_bfe_i32 v7, v0, 8, 4
-; GFX8-NEXT:    v_mad_i32_i24 v1, v4, v5, v1
-; GFX8-NEXT:    v_bfe_i32 v9, v0, 12, 4
-; GFX8-NEXT:    v_mad_i32_i24 v1, v6, v7, v1
-; GFX8-NEXT:    v_bfe_i32 v11, v0, 16, 4
-; GFX8-NEXT:    v_mad_i32_i24 v1, v8, v9, v1
-; GFX8-NEXT:    v_bfe_i32 v13, v0, 20, 4
-; GFX8-NEXT:    v_mad_i32_i24 v1, v10, v11, v1
-; GFX8-NEXT:    v_bfe_i32 v14, v3, 24, 4
-; GFX8-NEXT:    v_bfe_i32 v15, v0, 24, 4
-; GFX8-NEXT:    v_mad_i32_i24 v1, v12, v13, v1
-; GFX8-NEXT:    v_ashrrev_i32_e32 v3, 28, v3
-; GFX8-NEXT:    v_ashrrev_i32_e32 v0, 28, v0
-; GFX8-NEXT:    v_mad_i32_i24 v1, v14, v15, v1
-; GFX8-NEXT:    v_mad_i32_i24 v0, v3, v0, v1
-; GFX8-NEXT:    v_add_u32_e32 v2, vcc, v16, v0
 ; GFX8-NEXT:    v_mov_b32_e32 v0, s4
 ; GFX8-NEXT:    v_mov_b32_e32 v1, s5
+; GFX8-NEXT:    s_addc_u32 s13, s13, 0
+; GFX8-NEXT:    s_waitcnt vmcnt(1)
+; GFX8-NEXT:    v_bfe_i32 v4, v3, 0, 4
+; GFX8-NEXT:    v_bfe_i32 v6, v3, 4, 4
+; GFX8-NEXT:    v_bfe_i32 v8, v3, 8, 4
+; GFX8-NEXT:    v_bfe_i32 v10, v3, 12, 4
+; GFX8-NEXT:    v_bfe_i32 v12, v3, 16, 4
+; GFX8-NEXT:    v_bfe_i32 v14, v3, 20, 4
+; GFX8-NEXT:    s_waitcnt vmcnt(0)
+; GFX8-NEXT:    v_bfe_i32 v5, v2, 0, 4
+; GFX8-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX8-NEXT:    v_mad_i32_i24 v18, v4, v5, s0
+; GFX8-NEXT:    v_bfe_i32 v7, v2, 4, 4
+; GFX8-NEXT:    v_mad_i32_i24 v4, v4, v5, v18
+; GFX8-NEXT:    v_bfe_i32 v9, v2, 8, 4
+; GFX8-NEXT:    v_mad_i32_i24 v4, v6, v7, v4
+; GFX8-NEXT:    v_bfe_i32 v11, v2, 12, 4
+; GFX8-NEXT:    v_mad_i32_i24 v4, v8, v9, v4
+; GFX8-NEXT:    v_bfe_i32 v13, v2, 16, 4
+; GFX8-NEXT:    v_mad_i32_i24 v4, v10, v11, v4
+; GFX8-NEXT:    v_bfe_i32 v15, v2, 20, 4
+; GFX8-NEXT:    v_mad_i32_i24 v4, v12, v13, v4
+; GFX8-NEXT:    v_bfe_i32 v16, v3, 24, 4
+; GFX8-NEXT:    v_bfe_i32 v17, v2, 24, 4
+; GFX8-NEXT:    v_mad_i32_i24 v4, v14, v15, v4
+; GFX8-NEXT:    v_ashrrev_i32_e32 v3, 28, v3
+; GFX8-NEXT:    v_ashrrev_i32_e32 v2, 28, v2
+; GFX8-NEXT:    v_mad_i32_i24 v4, v16, v17, v4
+; GFX8-NEXT:    v_mad_i32_i24 v2, v3, v2, v4
+; GFX8-NEXT:    v_add_u32_e32 v2, vcc, v18, v2
 ; GFX8-NEXT:    flat_store_dword v[0:1], v2
 ; GFX8-NEXT:    s_endpgm
 ;
@@ -1790,8 +1790,8 @@ define amdgpu_kernel void @idot8_acc32_vecMul(ptr addrspace(1) %src1,
 ; GFX8-NEXT:    s_add_u32 s12, s12, s11
 ; GFX8-NEXT:    s_addc_u32 s13, s13, 0
 ; GFX8-NEXT:    s_waitcnt vmcnt(1)
-; GFX8-NEXT:    v_ashrrev_i32_e32 v1, 28, v3
-; GFX8-NEXT:    v_bfe_i32 v2, v3, 24, 4
+; GFX8-NEXT:    v_ashrrev_i32_e32 v2, 28, v3
+; GFX8-NEXT:    v_bfe_i32 v1, v3, 24, 4
 ; GFX8-NEXT:    v_bfe_i32 v4, v3, 20, 4
 ; GFX8-NEXT:    v_bfe_i32 v5, v3, 16, 4
 ; GFX8-NEXT:    v_bfe_i32 v6, v3, 12, 4
@@ -1814,10 +1814,10 @@ define amdgpu_kernel void @idot8_acc32_vecMul(ptr addrspace(1) %src1,
 ; GFX8-NEXT:    v_mad_i32_i24 v0, v6, v13, v0
 ; GFX8-NEXT:    v_mad_i32_i24 v0, v5, v12, v0
 ; GFX8-NEXT:    v_mad_i32_i24 v0, v4, v11, v0
-; GFX8-NEXT:    v_mad_i32_i24 v0, v2, v10, v0
-; GFX8-NEXT:    v_mad_i32_i24 v2, v1, v9, v0
+; GFX8-NEXT:    v_mad_i32_i24 v3, v1, v10, v0
 ; GFX8-NEXT:    v_mov_b32_e32 v0, s4
 ; GFX8-NEXT:    v_mov_b32_e32 v1, s5
+; GFX8-NEXT:    v_mad_i32_i24 v2, v2, v9, v3
 ; GFX8-NEXT:    flat_store_dword v[0:1], v2
 ; GFX8-NEXT:    s_endpgm
 ;

@@ -40,22 +40,22 @@ define amdgpu_kernel void @v_msad_u8(ptr addrspace(1) %out, i32 %src) {
 ; GFX803-SDAG-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
 ; GFX803-SDAG-NEXT:    s_movk_i32 s3, 0x64
 ; GFX803-SDAG-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX803-SDAG-NEXT:    v_mov_b32_e32 v0, s2
-; GFX803-SDAG-NEXT:    v_msad_u8 v2, v0, s3, s3
+; GFX803-SDAG-NEXT:    v_mov_b32_e32 v2, s2
 ; GFX803-SDAG-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX803-SDAG-NEXT:    v_mov_b32_e32 v1, s1
+; GFX803-SDAG-NEXT:    v_msad_u8 v2, v2, s3, s3
 ; GFX803-SDAG-NEXT:    flat_store_dword v[0:1], v2
 ; GFX803-SDAG-NEXT:    s_endpgm
 ;
 ; GFX803-GISEL-LABEL: v_msad_u8:
 ; GFX803-GISEL:       ; %bb.0:
-; GFX803-GISEL-NEXT:    s_load_dword s2, s[4:5], 0x2c
 ; GFX803-GISEL-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
-; GFX803-GISEL-NEXT:    v_mov_b32_e32 v0, 0x64
+; GFX803-GISEL-NEXT:    s_load_dword s2, s[4:5], 0x2c
+; GFX803-GISEL-NEXT:    v_mov_b32_e32 v2, 0x64
 ; GFX803-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX803-GISEL-NEXT:    v_msad_u8 v2, s2, v0, v0
 ; GFX803-GISEL-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX803-GISEL-NEXT:    v_mov_b32_e32 v1, s1
+; GFX803-GISEL-NEXT:    v_msad_u8 v2, s2, v2, v2
 ; GFX803-GISEL-NEXT:    flat_store_dword v[0:1], v2
 ; GFX803-GISEL-NEXT:    s_endpgm
 ;
@@ -114,11 +114,11 @@ define amdgpu_kernel void @v_msad_u8_non_immediate(ptr addrspace(1) %out, i32 %s
 ; GFX803-SDAG-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x2c
 ; GFX803-SDAG-NEXT:    s_load_dwordx2 s[4:5], s[4:5], 0x24
 ; GFX803-SDAG-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX803-SDAG-NEXT:    v_mov_b32_e32 v0, s1
-; GFX803-SDAG-NEXT:    v_mov_b32_e32 v1, s2
-; GFX803-SDAG-NEXT:    v_msad_u8 v2, s0, v0, v1
+; GFX803-SDAG-NEXT:    v_mov_b32_e32 v2, s1
+; GFX803-SDAG-NEXT:    v_mov_b32_e32 v3, s2
 ; GFX803-SDAG-NEXT:    v_mov_b32_e32 v0, s4
 ; GFX803-SDAG-NEXT:    v_mov_b32_e32 v1, s5
+; GFX803-SDAG-NEXT:    v_msad_u8 v2, s0, v2, v3
 ; GFX803-SDAG-NEXT:    flat_store_dword v[0:1], v2
 ; GFX803-SDAG-NEXT:    s_endpgm
 ;
@@ -127,11 +127,11 @@ define amdgpu_kernel void @v_msad_u8_non_immediate(ptr addrspace(1) %out, i32 %s
 ; GFX803-GISEL-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x24
 ; GFX803-GISEL-NEXT:    s_load_dword s4, s[4:5], 0x34
 ; GFX803-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX803-GISEL-NEXT:    v_mov_b32_e32 v0, s3
-; GFX803-GISEL-NEXT:    v_mov_b32_e32 v1, s4
-; GFX803-GISEL-NEXT:    v_msad_u8 v2, s2, v0, v1
+; GFX803-GISEL-NEXT:    v_mov_b32_e32 v2, s3
+; GFX803-GISEL-NEXT:    v_mov_b32_e32 v3, s4
 ; GFX803-GISEL-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX803-GISEL-NEXT:    v_mov_b32_e32 v1, s1
+; GFX803-GISEL-NEXT:    v_msad_u8 v2, s2, v2, v3
 ; GFX803-GISEL-NEXT:    flat_store_dword v[0:1], v2
 ; GFX803-GISEL-NEXT:    s_endpgm
 ;

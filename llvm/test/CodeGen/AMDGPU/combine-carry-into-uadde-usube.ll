@@ -3620,12 +3620,12 @@ define i64 @s_add_zext_icmp_to_i64_ext_multi_use(i32 inreg %a, i32 inreg %b, i64
 ; GFX9-SDAG-NEXT:    s_cselect_b64 s[4:5], 1, 0
 ; GFX9-SDAG-NEXT:    s_add_u32 s6, s18, s4
 ; GFX9-SDAG-NEXT:    v_mov_b32_e32 v2, 0
-; GFX9-SDAG-NEXT:    s_addc_u32 s7, s19, s5
 ; GFX9-SDAG-NEXT:    v_mov_b32_e32 v0, s4
 ; GFX9-SDAG-NEXT:    v_mov_b32_e32 v1, s5
+; GFX9-SDAG-NEXT:    s_addc_u32 s4, s19, s5
 ; GFX9-SDAG-NEXT:    global_store_dwordx2 v2, v[0:1], s[20:21]
 ; GFX9-SDAG-NEXT:    v_mov_b32_e32 v0, s6
-; GFX9-SDAG-NEXT:    v_mov_b32_e32 v1, s7
+; GFX9-SDAG-NEXT:    v_mov_b32_e32 v1, s4
 ; GFX9-SDAG-NEXT:    s_waitcnt vmcnt(0)
 ; GFX9-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -3656,9 +3656,9 @@ define i64 @s_add_zext_icmp_to_i64_ext_multi_use(i32 inreg %a, i32 inreg %b, i64
 ; GFX12-NEXT:    s_cmp_lt_u32 s0, s1
 ; GFX12-NEXT:    s_cselect_b64 s[0:1], 1, 0
 ; GFX12-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-NEXT:    v_dual_mov_b32 v2, 0 :: v_dual_mov_b32 v1, s1
-; GFX12-NEXT:    v_mov_b32_e32 v0, s0
+; GFX12-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
 ; GFX12-NEXT:    s_add_nc_u64 s[0:1], s[2:3], s[0:1]
+; GFX12-NEXT:    v_mov_b32_e32 v2, 0
 ; GFX12-NEXT:    global_store_b64 v2, v[0:1], s[16:17]
 ; GFX12-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
@@ -3678,12 +3678,12 @@ define i64 @s_sub_sext_icmp_to_i64_ext_multi_use(i32 inreg %a, i32 inreg %b, i64
 ; GFX9-SDAG-NEXT:    s_cselect_b64 s[4:5], -1, 0
 ; GFX9-SDAG-NEXT:    s_sub_u32 s6, s18, s4
 ; GFX9-SDAG-NEXT:    v_mov_b32_e32 v2, 0
-; GFX9-SDAG-NEXT:    s_subb_u32 s7, s19, s5
 ; GFX9-SDAG-NEXT:    v_mov_b32_e32 v0, s4
 ; GFX9-SDAG-NEXT:    v_mov_b32_e32 v1, s5
+; GFX9-SDAG-NEXT:    s_subb_u32 s4, s19, s5
 ; GFX9-SDAG-NEXT:    global_store_dwordx2 v2, v[0:1], s[20:21]
 ; GFX9-SDAG-NEXT:    v_mov_b32_e32 v0, s6
-; GFX9-SDAG-NEXT:    v_mov_b32_e32 v1, s7
+; GFX9-SDAG-NEXT:    v_mov_b32_e32 v1, s4
 ; GFX9-SDAG-NEXT:    s_waitcnt vmcnt(0)
 ; GFX9-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -3713,9 +3713,9 @@ define i64 @s_sub_sext_icmp_to_i64_ext_multi_use(i32 inreg %a, i32 inreg %b, i64
 ; GFX12-NEXT:    s_cmp_lt_u32 s0, s1
 ; GFX12-NEXT:    s_cselect_b64 s[0:1], -1, 0
 ; GFX12-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-NEXT:    v_dual_mov_b32 v2, 0 :: v_dual_mov_b32 v1, s1
-; GFX12-NEXT:    v_mov_b32_e32 v0, s0
+; GFX12-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
 ; GFX12-NEXT:    s_sub_nc_u64 s[0:1], s[2:3], s[0:1]
+; GFX12-NEXT:    v_mov_b32_e32 v2, 0
 ; GFX12-NEXT:    global_store_b64 v2, v[0:1], s[16:17]
 ; GFX12-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1

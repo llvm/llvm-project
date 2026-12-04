@@ -405,15 +405,15 @@ define amdgpu_ps void @load_uniform_P1_v2i32(ptr addrspace(1) inreg %ptra, ptr a
 ; GFX7-NEXT:    buffer_load_dwordx2 v[2:3], off, s[0:3], 0
 ; GFX7-NEXT:    buffer_load_dwordx2 v[4:5], off, s[0:3], 0 glc
 ; GFX7-NEXT:    s_waitcnt vmcnt(0)
-; GFX7-NEXT:    s_mov_b32 s2, 0
 ; GFX7-NEXT:    v_readfirstlane_b32 s0, v2
 ; GFX7-NEXT:    v_readfirstlane_b32 s1, v3
-; GFX7-NEXT:    v_readfirstlane_b32 s4, v4
-; GFX7-NEXT:    v_readfirstlane_b32 s5, v5
-; GFX7-NEXT:    s_add_i32 s0, s0, s4
-; GFX7-NEXT:    s_add_i32 s1, s1, s5
+; GFX7-NEXT:    v_readfirstlane_b32 s2, v4
+; GFX7-NEXT:    v_readfirstlane_b32 s4, v5
+; GFX7-NEXT:    s_add_i32 s0, s0, s2
+; GFX7-NEXT:    s_add_i32 s1, s1, s4
 ; GFX7-NEXT:    v_mov_b32_e32 v3, s1
 ; GFX7-NEXT:    v_mov_b32_e32 v2, s0
+; GFX7-NEXT:    s_mov_b32 s2, 0
 ; GFX7-NEXT:    s_mov_b64 s[0:1], 0
 ; GFX7-NEXT:    buffer_store_dwordx2 v[2:3], v[0:1], s[0:3], 0 addr64
 ; GFX7-NEXT:    s_endpgm
@@ -634,36 +634,36 @@ define amdgpu_ps void @load_uniform_P1_v8i32(ptr addrspace(1) inreg %ptra, ptr a
 ; GFX7-NEXT:    s_waitcnt vmcnt(0)
 ; GFX7-NEXT:    buffer_load_dwordx4 v[14:17], off, s[0:3], 0 offset:16 glc
 ; GFX7-NEXT:    s_waitcnt vmcnt(0)
-; GFX7-NEXT:    s_mov_b32 s2, 0
-; GFX7-NEXT:    s_mov_b64 s[0:1], 0
-; GFX7-NEXT:    v_readfirstlane_b32 s4, v2
-; GFX7-NEXT:    v_readfirstlane_b32 s5, v3
-; GFX7-NEXT:    v_readfirstlane_b32 s6, v4
+; GFX7-NEXT:    v_readfirstlane_b32 s0, v2
+; GFX7-NEXT:    v_readfirstlane_b32 s1, v3
+; GFX7-NEXT:    v_readfirstlane_b32 s2, v4
 ; GFX7-NEXT:    v_readfirstlane_b32 s7, v5
-; GFX7-NEXT:    v_readfirstlane_b32 s12, v10
-; GFX7-NEXT:    v_readfirstlane_b32 s13, v11
-; GFX7-NEXT:    v_readfirstlane_b32 s14, v12
-; GFX7-NEXT:    v_readfirstlane_b32 s15, v13
+; GFX7-NEXT:    v_readfirstlane_b32 s4, v10
+; GFX7-NEXT:    v_readfirstlane_b32 s5, v11
+; GFX7-NEXT:    v_readfirstlane_b32 s6, v12
+; GFX7-NEXT:    v_readfirstlane_b32 s12, v13
 ; GFX7-NEXT:    v_readfirstlane_b32 s8, v6
 ; GFX7-NEXT:    v_readfirstlane_b32 s9, v7
 ; GFX7-NEXT:    v_readfirstlane_b32 s10, v8
 ; GFX7-NEXT:    v_readfirstlane_b32 s11, v9
-; GFX7-NEXT:    v_readfirstlane_b32 s16, v14
-; GFX7-NEXT:    v_readfirstlane_b32 s17, v15
-; GFX7-NEXT:    v_readfirstlane_b32 s18, v16
-; GFX7-NEXT:    v_readfirstlane_b32 s19, v17
-; GFX7-NEXT:    s_add_i32 s4, s4, s12
-; GFX7-NEXT:    s_add_i32 s5, s5, s13
-; GFX7-NEXT:    s_add_i32 s6, s6, s14
-; GFX7-NEXT:    s_add_i32 s7, s7, s15
-; GFX7-NEXT:    s_add_i32 s8, s8, s16
-; GFX7-NEXT:    s_add_i32 s9, s9, s17
-; GFX7-NEXT:    s_add_i32 s10, s10, s18
-; GFX7-NEXT:    s_add_i32 s11, s11, s19
+; GFX7-NEXT:    v_readfirstlane_b32 s13, v14
+; GFX7-NEXT:    v_readfirstlane_b32 s14, v15
+; GFX7-NEXT:    v_readfirstlane_b32 s15, v16
+; GFX7-NEXT:    v_readfirstlane_b32 s16, v17
+; GFX7-NEXT:    s_add_i32 s4, s0, s4
+; GFX7-NEXT:    s_add_i32 s5, s1, s5
+; GFX7-NEXT:    s_add_i32 s6, s2, s6
+; GFX7-NEXT:    s_add_i32 s7, s7, s12
+; GFX7-NEXT:    s_add_i32 s8, s8, s13
+; GFX7-NEXT:    s_add_i32 s9, s9, s14
+; GFX7-NEXT:    s_add_i32 s10, s10, s15
+; GFX7-NEXT:    s_add_i32 s11, s11, s16
 ; GFX7-NEXT:    v_mov_b32_e32 v2, s4
 ; GFX7-NEXT:    v_mov_b32_e32 v3, s5
 ; GFX7-NEXT:    v_mov_b32_e32 v4, s6
 ; GFX7-NEXT:    v_mov_b32_e32 v5, s7
+; GFX7-NEXT:    s_mov_b32 s2, 0
+; GFX7-NEXT:    s_mov_b64 s[0:1], 0
 ; GFX7-NEXT:    v_mov_b32_e32 v6, s8
 ; GFX7-NEXT:    v_mov_b32_e32 v7, s9
 ; GFX7-NEXT:    v_mov_b32_e32 v8, s10
@@ -1604,15 +1604,15 @@ define amdgpu_ps void @load_uniform_P4_v2i32(ptr addrspace(4) inreg %ptra, ptr a
 ; GFX7-NEXT:    s_mov_b32 s3, 0xf000
 ; GFX7-NEXT:    buffer_load_dwordx2 v[2:3], off, s[0:3], 0
 ; GFX7-NEXT:    s_load_dwordx2 s[0:1], s[0:1], 0x0
-; GFX7-NEXT:    s_mov_b32 s2, 0
 ; GFX7-NEXT:    s_waitcnt vmcnt(0)
-; GFX7-NEXT:    v_readfirstlane_b32 s4, v2
-; GFX7-NEXT:    v_readfirstlane_b32 s5, v3
+; GFX7-NEXT:    v_readfirstlane_b32 s2, v2
+; GFX7-NEXT:    v_readfirstlane_b32 s4, v3
 ; GFX7-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX7-NEXT:    s_add_i32 s0, s4, s0
-; GFX7-NEXT:    s_add_i32 s1, s5, s1
+; GFX7-NEXT:    s_add_i32 s0, s2, s0
+; GFX7-NEXT:    s_add_i32 s1, s4, s1
 ; GFX7-NEXT:    v_mov_b32_e32 v3, s1
 ; GFX7-NEXT:    v_mov_b32_e32 v2, s0
+; GFX7-NEXT:    s_mov_b32 s2, 0
 ; GFX7-NEXT:    s_mov_b64 s[0:1], 0
 ; GFX7-NEXT:    buffer_store_dwordx2 v[2:3], v[0:1], s[0:3], 0 addr64
 ; GFX7-NEXT:    s_endpgm
@@ -1806,31 +1806,31 @@ define amdgpu_ps void @load_uniform_P4_v8i32(ptr addrspace(4) inreg %ptra, ptr a
 ; GFX7-NEXT:    buffer_load_dwordx4 v[2:5], off, s[0:3], 0
 ; GFX7-NEXT:    buffer_load_dwordx4 v[6:9], off, s[0:3], 0 offset:16
 ; GFX7-NEXT:    s_load_dwordx8 s[4:11], s[0:1], 0x0
-; GFX7-NEXT:    s_mov_b32 s2, 0
-; GFX7-NEXT:    s_mov_b64 s[0:1], 0
 ; GFX7-NEXT:    s_waitcnt vmcnt(1)
-; GFX7-NEXT:    v_readfirstlane_b32 s12, v2
-; GFX7-NEXT:    v_readfirstlane_b32 s13, v3
-; GFX7-NEXT:    v_readfirstlane_b32 s14, v4
-; GFX7-NEXT:    v_readfirstlane_b32 s15, v5
+; GFX7-NEXT:    v_readfirstlane_b32 s0, v2
+; GFX7-NEXT:    v_readfirstlane_b32 s1, v3
+; GFX7-NEXT:    v_readfirstlane_b32 s2, v4
+; GFX7-NEXT:    v_readfirstlane_b32 s12, v5
 ; GFX7-NEXT:    s_waitcnt vmcnt(0)
-; GFX7-NEXT:    v_readfirstlane_b32 s16, v6
-; GFX7-NEXT:    v_readfirstlane_b32 s17, v7
-; GFX7-NEXT:    v_readfirstlane_b32 s18, v8
-; GFX7-NEXT:    v_readfirstlane_b32 s19, v9
+; GFX7-NEXT:    v_readfirstlane_b32 s13, v6
+; GFX7-NEXT:    v_readfirstlane_b32 s14, v7
+; GFX7-NEXT:    v_readfirstlane_b32 s15, v8
+; GFX7-NEXT:    v_readfirstlane_b32 s16, v9
 ; GFX7-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX7-NEXT:    s_add_i32 s4, s12, s4
-; GFX7-NEXT:    s_add_i32 s5, s13, s5
-; GFX7-NEXT:    s_add_i32 s6, s14, s6
-; GFX7-NEXT:    s_add_i32 s7, s15, s7
-; GFX7-NEXT:    s_add_i32 s8, s16, s8
-; GFX7-NEXT:    s_add_i32 s9, s17, s9
-; GFX7-NEXT:    s_add_i32 s10, s18, s10
-; GFX7-NEXT:    s_add_i32 s11, s19, s11
+; GFX7-NEXT:    s_add_i32 s4, s0, s4
+; GFX7-NEXT:    s_add_i32 s5, s1, s5
+; GFX7-NEXT:    s_add_i32 s6, s2, s6
+; GFX7-NEXT:    s_add_i32 s7, s12, s7
+; GFX7-NEXT:    s_add_i32 s8, s13, s8
+; GFX7-NEXT:    s_add_i32 s9, s14, s9
+; GFX7-NEXT:    s_add_i32 s10, s15, s10
+; GFX7-NEXT:    s_add_i32 s11, s16, s11
 ; GFX7-NEXT:    v_mov_b32_e32 v2, s4
 ; GFX7-NEXT:    v_mov_b32_e32 v3, s5
 ; GFX7-NEXT:    v_mov_b32_e32 v4, s6
 ; GFX7-NEXT:    v_mov_b32_e32 v5, s7
+; GFX7-NEXT:    s_mov_b32 s2, 0
+; GFX7-NEXT:    s_mov_b64 s[0:1], 0
 ; GFX7-NEXT:    v_mov_b32_e32 v6, s8
 ; GFX7-NEXT:    v_mov_b32_e32 v7, s9
 ; GFX7-NEXT:    v_mov_b32_e32 v8, s10

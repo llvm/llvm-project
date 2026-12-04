@@ -8,13 +8,13 @@ define amdgpu_kernel void @test_sched_group_barrier_pipeline_SWMMAC_cluster(ptr 
 ; GCN-LABEL: test_sched_group_barrier_pipeline_SWMMAC_cluster:
 ; GCN:       ; %bb.0: ; %entry
 ; GCN-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
-; GCN-NEXT:    v_lshlrev_b32_e32 v0, 4, v0
-; GCN-NEXT:    v_mov_b32_e32 v48, 0
-; GCN-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_1)
-; GCN-NEXT:    v_and_b32_e32 v28, 0x3ff0, v0
+; GCN-NEXT:    v_dual_mov_b32 v49, 0 :: v_dual_lshlrev_b32 v0, 4, v0
+; GCN-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
+; GCN-NEXT:    v_and_b32_e32 v48, 0x3ff0, v0
 ; GCN-NEXT:    s_wait_kmcnt 0x0
-; GCN-NEXT:    v_add_nc_u32_e32 v0, s0, v28
-; GCN-NEXT:    v_dual_mov_b32 v50, s1 :: v_dual_add_nc_u32 v49, s1, v28
+; GCN-NEXT:    v_add_nc_u32_e32 v0, s0, v48
+; GCN-NEXT:    v_add_nc_u32_e32 v48, s1, v48
+; GCN-NEXT:    v_mov_b32_e32 v50, s1
 ; GCN-NEXT:    ds_load_b128 v[8:11], v0
 ; GCN-NEXT:    ds_load_b128 v[12:15], v0 offset:512
 ; GCN-NEXT:    ds_load_b128 v[16:19], v0 offset:1536
@@ -39,12 +39,12 @@ define amdgpu_kernel void @test_sched_group_barrier_pipeline_SWMMAC_cluster(ptr 
 ; GCN-NEXT:    v_dual_mov_b32 v47, v27 :: v_dual_mov_b32 v46, v26
 ; GCN-NEXT:    v_dual_mov_b32 v45, v25 :: v_dual_mov_b32 v44, v24
 ; GCN-NEXT:    s_wait_dscnt 0x0
-; GCN-NEXT:    v_swmmac_f16_16x16x32_f16 v[28:31], v[8:11], v[0:7], v48
-; GCN-NEXT:    v_swmmac_f16_16x16x32_f16 v[32:35], v[12:15], v[0:7], v48
-; GCN-NEXT:    v_swmmac_f16_16x16x32_f16 v[36:39], v[16:19], v[0:7], v48
-; GCN-NEXT:    v_swmmac_f16_16x16x32_f16 v[40:43], v[20:23], v[0:7], v48
-; GCN-NEXT:    v_swmmac_f16_16x16x32_f16 v[44:47], v[24:27], v[0:7], v48
-; GCN-NEXT:    ds_store_b128 v49, v[28:31]
+; GCN-NEXT:    v_swmmac_f16_16x16x32_f16 v[28:31], v[8:11], v[0:7], v49
+; GCN-NEXT:    v_swmmac_f16_16x16x32_f16 v[32:35], v[12:15], v[0:7], v49
+; GCN-NEXT:    v_swmmac_f16_16x16x32_f16 v[36:39], v[16:19], v[0:7], v49
+; GCN-NEXT:    v_swmmac_f16_16x16x32_f16 v[40:43], v[20:23], v[0:7], v49
+; GCN-NEXT:    v_swmmac_f16_16x16x32_f16 v[44:47], v[24:27], v[0:7], v49
+; GCN-NEXT:    ds_store_b128 v48, v[28:31]
 ; GCN-NEXT:    ds_store_b128 v50, v[32:35] offset:512
 ; GCN-NEXT:    ds_store_b128 v50, v[36:39] offset:1024
 ; GCN-NEXT:    ds_store_b128 v50, v[40:43] offset:1536
@@ -56,13 +56,13 @@ define amdgpu_kernel void @test_sched_group_barrier_pipeline_SWMMAC_cluster(ptr 
 ; EXACTCUTOFF-LABEL: test_sched_group_barrier_pipeline_SWMMAC_cluster:
 ; EXACTCUTOFF:       ; %bb.0: ; %entry
 ; EXACTCUTOFF-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
-; EXACTCUTOFF-NEXT:    v_lshlrev_b32_e32 v0, 4, v0
-; EXACTCUTOFF-NEXT:    v_mov_b32_e32 v48, 0
-; EXACTCUTOFF-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_1)
-; EXACTCUTOFF-NEXT:    v_and_b32_e32 v28, 0x3ff0, v0
+; EXACTCUTOFF-NEXT:    v_dual_mov_b32 v49, 0 :: v_dual_lshlrev_b32 v0, 4, v0
+; EXACTCUTOFF-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
+; EXACTCUTOFF-NEXT:    v_and_b32_e32 v48, 0x3ff0, v0
 ; EXACTCUTOFF-NEXT:    s_wait_kmcnt 0x0
-; EXACTCUTOFF-NEXT:    v_add_nc_u32_e32 v0, s0, v28
-; EXACTCUTOFF-NEXT:    v_dual_mov_b32 v50, s1 :: v_dual_add_nc_u32 v49, s1, v28
+; EXACTCUTOFF-NEXT:    v_add_nc_u32_e32 v0, s0, v48
+; EXACTCUTOFF-NEXT:    v_add_nc_u32_e32 v48, s1, v48
+; EXACTCUTOFF-NEXT:    v_mov_b32_e32 v50, s1
 ; EXACTCUTOFF-NEXT:    ds_load_b128 v[8:11], v0
 ; EXACTCUTOFF-NEXT:    ds_load_b128 v[12:15], v0 offset:512
 ; EXACTCUTOFF-NEXT:    ds_load_b128 v[16:19], v0 offset:1536
@@ -87,12 +87,12 @@ define amdgpu_kernel void @test_sched_group_barrier_pipeline_SWMMAC_cluster(ptr 
 ; EXACTCUTOFF-NEXT:    v_dual_mov_b32 v47, v27 :: v_dual_mov_b32 v46, v26
 ; EXACTCUTOFF-NEXT:    v_dual_mov_b32 v45, v25 :: v_dual_mov_b32 v44, v24
 ; EXACTCUTOFF-NEXT:    s_wait_dscnt 0x0
-; EXACTCUTOFF-NEXT:    v_swmmac_f16_16x16x32_f16 v[28:31], v[8:11], v[0:7], v48
-; EXACTCUTOFF-NEXT:    v_swmmac_f16_16x16x32_f16 v[32:35], v[12:15], v[0:7], v48
-; EXACTCUTOFF-NEXT:    v_swmmac_f16_16x16x32_f16 v[36:39], v[16:19], v[0:7], v48
-; EXACTCUTOFF-NEXT:    v_swmmac_f16_16x16x32_f16 v[40:43], v[20:23], v[0:7], v48
-; EXACTCUTOFF-NEXT:    v_swmmac_f16_16x16x32_f16 v[44:47], v[24:27], v[0:7], v48
-; EXACTCUTOFF-NEXT:    ds_store_b128 v49, v[28:31]
+; EXACTCUTOFF-NEXT:    v_swmmac_f16_16x16x32_f16 v[28:31], v[8:11], v[0:7], v49
+; EXACTCUTOFF-NEXT:    v_swmmac_f16_16x16x32_f16 v[32:35], v[12:15], v[0:7], v49
+; EXACTCUTOFF-NEXT:    v_swmmac_f16_16x16x32_f16 v[36:39], v[16:19], v[0:7], v49
+; EXACTCUTOFF-NEXT:    v_swmmac_f16_16x16x32_f16 v[40:43], v[20:23], v[0:7], v49
+; EXACTCUTOFF-NEXT:    v_swmmac_f16_16x16x32_f16 v[44:47], v[24:27], v[0:7], v49
+; EXACTCUTOFF-NEXT:    ds_store_b128 v48, v[28:31]
 ; EXACTCUTOFF-NEXT:    ds_store_b128 v50, v[32:35] offset:512
 ; EXACTCUTOFF-NEXT:    ds_store_b128 v50, v[36:39] offset:1024
 ; EXACTCUTOFF-NEXT:    ds_store_b128 v50, v[40:43] offset:1536

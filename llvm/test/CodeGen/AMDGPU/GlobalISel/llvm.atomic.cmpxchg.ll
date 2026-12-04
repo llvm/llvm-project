@@ -231,14 +231,14 @@ define amdgpu_kernel void @test_region_p2_s32_divergent(ptr addrspace(2) %gds_ba
 define amdgpu_kernel void @test_region_p2_s64_uniform(ptr addrspace(2) %gds, i64 %cmp, i64 %new) #0 {
 ; GFX9-LABEL: test_region_p2_s64_uniform:
 ; GFX9:       ; %bb.0:
-; GFX9-NEXT:    s_load_dword s6, s[4:5], 0x24
 ; GFX9-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x2c
+; GFX9-NEXT:    s_load_dword s6, s[4:5], 0x24
 ; GFX9-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX9-NEXT:    v_mov_b32_e32 v4, s6
 ; GFX9-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX9-NEXT:    v_mov_b32_e32 v1, s1
 ; GFX9-NEXT:    v_mov_b32_e32 v2, s2
 ; GFX9-NEXT:    v_mov_b32_e32 v3, s3
+; GFX9-NEXT:    v_mov_b32_e32 v4, s6
 ; GFX9-NEXT:    ds_cmpst_b64 v4, v[0:1], v[2:3] gds
 ; GFX9-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX9-NEXT:    buffer_wbinvl1_vol
@@ -250,15 +250,15 @@ define amdgpu_kernel void @test_region_p2_s64_uniform(ptr addrspace(2) %gds, i64
 define amdgpu_kernel void @test_region_p2_s64_divergent(ptr addrspace(2) %gds_base, i64 %cmp, i64 %new) #0 {
 ; GFX9-LABEL: test_region_p2_s64_divergent:
 ; GFX9:       ; %bb.0:
-; GFX9-NEXT:    s_load_dword s6, s[4:5], 0x24
 ; GFX9-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x2c
-; GFX9-NEXT:    v_lshlrev_b32_e32 v0, 3, v0
+; GFX9-NEXT:    s_load_dword s6, s[4:5], 0x24
+; GFX9-NEXT:    v_lshlrev_b32_e32 v4, 3, v0
 ; GFX9-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX9-NEXT:    v_add_u32_e32 v4, s6, v0
 ; GFX9-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX9-NEXT:    v_mov_b32_e32 v1, s1
 ; GFX9-NEXT:    v_mov_b32_e32 v2, s2
 ; GFX9-NEXT:    v_mov_b32_e32 v3, s3
+; GFX9-NEXT:    v_add_u32_e32 v4, s6, v4
 ; GFX9-NEXT:    ds_cmpst_b64 v4, v[0:1], v[2:3] gds
 ; GFX9-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX9-NEXT:    buffer_wbinvl1_vol
@@ -303,11 +303,11 @@ define amdgpu_ps i64 @test_local_p3_s64_uniform(ptr addrspace(3) inreg %ptr, i64
 ; GFX9-NEXT:    s_mov_b32 s7, s2
 ; GFX9-NEXT:    s_mov_b32 s2, s3
 ; GFX9-NEXT:    s_mov_b32 s3, s4
-; GFX9-NEXT:    v_mov_b32_e32 v4, s0
 ; GFX9-NEXT:    v_mov_b32_e32 v0, s6
 ; GFX9-NEXT:    v_mov_b32_e32 v1, s7
 ; GFX9-NEXT:    v_mov_b32_e32 v2, s2
 ; GFX9-NEXT:    v_mov_b32_e32 v3, s3
+; GFX9-NEXT:    v_mov_b32_e32 v4, s0
 ; GFX9-NEXT:    ds_cmpst_rtn_b64 v[0:1], v4, v[0:1], v[2:3]
 ; GFX9-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX9-NEXT:    v_readfirstlane_b32 s0, v0

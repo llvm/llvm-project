@@ -170,15 +170,15 @@ define amdgpu_kernel void @load_v3i16_tfe(ptr addrspace(8) inreg %rsrc, ptr addr
 ; GFX8-PACKED-SDAG-NEXT:    buffer_load_format_d16_xyz v[0:2], v0, s[8:11], 0 idxen tfe
 ; GFX8-PACKED-SDAG-NEXT:    s_add_u32 s0, s12, 4
 ; GFX8-PACKED-SDAG-NEXT:    s_addc_u32 s1, s13, 0
-; GFX8-PACKED-SDAG-NEXT:    v_mov_b32_e32 v8, s1
-; GFX8-PACKED-SDAG-NEXT:    v_mov_b32_e32 v7, s0
+; GFX8-PACKED-SDAG-NEXT:    v_mov_b32_e32 v6, s1
+; GFX8-PACKED-SDAG-NEXT:    v_mov_b32_e32 v5, s0
 ; GFX8-PACKED-SDAG-NEXT:    v_mov_b32_e32 v3, s14
 ; GFX8-PACKED-SDAG-NEXT:    v_mov_b32_e32 v4, s15
-; GFX8-PACKED-SDAG-NEXT:    v_mov_b32_e32 v5, s12
-; GFX8-PACKED-SDAG-NEXT:    v_mov_b32_e32 v6, s13
+; GFX8-PACKED-SDAG-NEXT:    v_mov_b32_e32 v7, s12
+; GFX8-PACKED-SDAG-NEXT:    v_mov_b32_e32 v8, s13
 ; GFX8-PACKED-SDAG-NEXT:    s_waitcnt vmcnt(0)
-; GFX8-PACKED-SDAG-NEXT:    flat_store_short v[7:8], v1
-; GFX8-PACKED-SDAG-NEXT:    flat_store_dword v[5:6], v0
+; GFX8-PACKED-SDAG-NEXT:    flat_store_short v[5:6], v1
+; GFX8-PACKED-SDAG-NEXT:    flat_store_dword v[7:8], v0
 ; GFX8-PACKED-SDAG-NEXT:    flat_store_dword v[3:4], v2
 ; GFX8-PACKED-SDAG-NEXT:    s_endpgm
 ;
@@ -205,10 +205,10 @@ define amdgpu_kernel void @load_v3i16_tfe(ptr addrspace(8) inreg %rsrc, ptr addr
 ; GFX8-PACKED-GISEL-NEXT:    v_mov_b32_e32 v3, s0
 ; GFX8-PACKED-GISEL-NEXT:    s_add_u32 s0, s12, 4
 ; GFX8-PACKED-GISEL-NEXT:    s_addc_u32 s1, s13, 0
+; GFX8-PACKED-GISEL-NEXT:    v_mov_b32_e32 v8, s1
+; GFX8-PACKED-GISEL-NEXT:    v_mov_b32_e32 v7, s0
 ; GFX8-PACKED-GISEL-NEXT:    flat_store_short v[3:4], v0
-; GFX8-PACKED-GISEL-NEXT:    v_mov_b32_e32 v4, s1
-; GFX8-PACKED-GISEL-NEXT:    v_mov_b32_e32 v3, s0
-; GFX8-PACKED-GISEL-NEXT:    flat_store_short v[3:4], v1
+; GFX8-PACKED-GISEL-NEXT:    flat_store_short v[7:8], v1
 ; GFX8-PACKED-GISEL-NEXT:    flat_store_dword v[5:6], v2
 ; GFX8-PACKED-GISEL-NEXT:    s_endpgm
 ;
@@ -512,8 +512,6 @@ define amdgpu_kernel void @load_v4f16_tfe(ptr addrspace(8) inreg %rsrc, ptr addr
 ; GFX8-UNPACKED-GISEL-NEXT:    buffer_load_format_d16_xyzw v[0:4], v0, s[0:3], 0 idxen tfe
 ; GFX8-UNPACKED-GISEL-NEXT:    v_mov_b32_e32 v6, s5
 ; GFX8-UNPACKED-GISEL-NEXT:    v_mov_b32_e32 v5, s4
-; GFX8-UNPACKED-GISEL-NEXT:    v_mov_b32_e32 v8, s7
-; GFX8-UNPACKED-GISEL-NEXT:    v_mov_b32_e32 v7, s6
 ; GFX8-UNPACKED-GISEL-NEXT:    s_waitcnt vmcnt(0)
 ; GFX8-UNPACKED-GISEL-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX8-UNPACKED-GISEL-NEXT:    v_readfirstlane_b32 s1, v1
@@ -527,8 +525,10 @@ define amdgpu_kernel void @load_v4f16_tfe(ptr addrspace(8) inreg %rsrc, ptr addr
 ; GFX8-UNPACKED-GISEL-NEXT:    s_or_b32 s1, s2, s3
 ; GFX8-UNPACKED-GISEL-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX8-UNPACKED-GISEL-NEXT:    v_mov_b32_e32 v1, s1
+; GFX8-UNPACKED-GISEL-NEXT:    v_mov_b32_e32 v2, s6
+; GFX8-UNPACKED-GISEL-NEXT:    v_mov_b32_e32 v3, s7
 ; GFX8-UNPACKED-GISEL-NEXT:    flat_store_dwordx2 v[5:6], v[0:1]
-; GFX8-UNPACKED-GISEL-NEXT:    flat_store_dword v[7:8], v4
+; GFX8-UNPACKED-GISEL-NEXT:    flat_store_dword v[2:3], v4
 ; GFX8-UNPACKED-GISEL-NEXT:    s_endpgm
 ;
 ; GFX8-PACKED-SDAG-LABEL: load_v4f16_tfe:
@@ -648,8 +648,6 @@ define amdgpu_kernel void @load_v4i16_tfe(ptr addrspace(8) inreg %rsrc, ptr addr
 ; GFX8-UNPACKED-GISEL-NEXT:    buffer_load_format_d16_xyzw v[0:4], v0, s[0:3], 0 idxen tfe
 ; GFX8-UNPACKED-GISEL-NEXT:    v_mov_b32_e32 v6, s5
 ; GFX8-UNPACKED-GISEL-NEXT:    v_mov_b32_e32 v5, s4
-; GFX8-UNPACKED-GISEL-NEXT:    v_mov_b32_e32 v8, s7
-; GFX8-UNPACKED-GISEL-NEXT:    v_mov_b32_e32 v7, s6
 ; GFX8-UNPACKED-GISEL-NEXT:    s_waitcnt vmcnt(0)
 ; GFX8-UNPACKED-GISEL-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX8-UNPACKED-GISEL-NEXT:    v_readfirstlane_b32 s1, v1
@@ -663,8 +661,10 @@ define amdgpu_kernel void @load_v4i16_tfe(ptr addrspace(8) inreg %rsrc, ptr addr
 ; GFX8-UNPACKED-GISEL-NEXT:    s_or_b32 s1, s2, s3
 ; GFX8-UNPACKED-GISEL-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX8-UNPACKED-GISEL-NEXT:    v_mov_b32_e32 v1, s1
+; GFX8-UNPACKED-GISEL-NEXT:    v_mov_b32_e32 v2, s6
+; GFX8-UNPACKED-GISEL-NEXT:    v_mov_b32_e32 v3, s7
 ; GFX8-UNPACKED-GISEL-NEXT:    flat_store_dwordx2 v[5:6], v[0:1]
-; GFX8-UNPACKED-GISEL-NEXT:    flat_store_dword v[7:8], v4
+; GFX8-UNPACKED-GISEL-NEXT:    flat_store_dword v[2:3], v4
 ; GFX8-UNPACKED-GISEL-NEXT:    s_endpgm
 ;
 ; GFX8-PACKED-SDAG-LABEL: load_v4i16_tfe:

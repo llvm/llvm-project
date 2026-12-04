@@ -561,7 +561,7 @@ define amdgpu_kernel void @test_mfma_f32_16x16x1f32(ptr addrspace(1) %arg) #0 {
 ; GREEDY908-LABEL: test_mfma_f32_16x16x1f32:
 ; GREEDY908:       ; %bb.0: ; %bb
 ; GREEDY908-NEXT:    s_load_dwordx2 s[16:17], s[4:5], 0x24
-; GREEDY908-NEXT:    v_mov_b32_e32 v5, 0
+; GREEDY908-NEXT:    v_mov_b32_e32 v16, 0
 ; GREEDY908-NEXT:    s_waitcnt lgkmcnt(0)
 ; GREEDY908-NEXT:    s_load_dwordx16 s[0:15], s[16:17], 0x0
 ; GREEDY908-NEXT:    s_waitcnt lgkmcnt(0)
@@ -606,34 +606,34 @@ define amdgpu_kernel void @test_mfma_f32_16x16x1f32(ptr addrspace(1) %arg) #0 {
 ; GREEDY908-NEXT:    v_accvgpr_read_b32 v19, a16
 ; GREEDY908-NEXT:    v_accvgpr_read_b32 v2, a17
 ; GREEDY908-NEXT:    v_accvgpr_read_b32 v4, a13
-; GREEDY908-NEXT:    v_accvgpr_read_b32 v6, a12
-; GREEDY908-NEXT:    v_accvgpr_read_b32 v7, a11
-; GREEDY908-NEXT:    v_accvgpr_read_b32 v8, a10
-; GREEDY908-NEXT:    v_accvgpr_read_b32 v9, a9
-; GREEDY908-NEXT:    v_accvgpr_read_b32 v10, a8
-; GREEDY908-NEXT:    v_accvgpr_read_b32 v11, a7
-; GREEDY908-NEXT:    v_accvgpr_read_b32 v12, a6
-; GREEDY908-NEXT:    v_accvgpr_read_b32 v13, a5
-; GREEDY908-NEXT:    v_accvgpr_read_b32 v14, a4
-; GREEDY908-NEXT:    v_accvgpr_read_b32 v15, a3
-; GREEDY908-NEXT:    v_accvgpr_read_b32 v16, a2
+; GREEDY908-NEXT:    v_accvgpr_read_b32 v5, a12
+; GREEDY908-NEXT:    v_accvgpr_read_b32 v6, a11
+; GREEDY908-NEXT:    v_accvgpr_read_b32 v7, a10
+; GREEDY908-NEXT:    v_accvgpr_read_b32 v8, a9
+; GREEDY908-NEXT:    v_accvgpr_read_b32 v9, a8
+; GREEDY908-NEXT:    v_accvgpr_read_b32 v10, a7
+; GREEDY908-NEXT:    v_accvgpr_read_b32 v11, a6
+; GREEDY908-NEXT:    v_accvgpr_read_b32 v12, a5
+; GREEDY908-NEXT:    v_accvgpr_read_b32 v13, a4
+; GREEDY908-NEXT:    v_accvgpr_read_b32 v14, a3
+; GREEDY908-NEXT:    v_accvgpr_read_b32 v15, a2
 ; GREEDY908-NEXT:    v_accvgpr_read_b32 v17, a1
 ; GREEDY908-NEXT:    v_accvgpr_read_b32 v18, a0
 ; GREEDY908-NEXT:    v_accvgpr_write_b32 a0, v19
 ; GREEDY908-NEXT:    v_accvgpr_write_b32 a1, v2
 ; GREEDY908-NEXT:    v_accvgpr_write_b32 a2, v18
 ; GREEDY908-NEXT:    v_accvgpr_write_b32 a3, v17
-; GREEDY908-NEXT:    v_accvgpr_write_b32 a4, v16
-; GREEDY908-NEXT:    v_accvgpr_write_b32 a5, v15
-; GREEDY908-NEXT:    v_accvgpr_write_b32 a6, v14
-; GREEDY908-NEXT:    v_accvgpr_write_b32 a7, v13
-; GREEDY908-NEXT:    v_accvgpr_write_b32 a8, v12
-; GREEDY908-NEXT:    v_accvgpr_write_b32 a9, v11
-; GREEDY908-NEXT:    v_accvgpr_write_b32 a10, v10
-; GREEDY908-NEXT:    v_accvgpr_write_b32 a11, v9
-; GREEDY908-NEXT:    v_accvgpr_write_b32 a12, v8
-; GREEDY908-NEXT:    v_accvgpr_write_b32 a13, v7
-; GREEDY908-NEXT:    v_accvgpr_write_b32 a14, v6
+; GREEDY908-NEXT:    v_accvgpr_write_b32 a4, v15
+; GREEDY908-NEXT:    v_accvgpr_write_b32 a5, v14
+; GREEDY908-NEXT:    v_accvgpr_write_b32 a6, v13
+; GREEDY908-NEXT:    v_accvgpr_write_b32 a7, v12
+; GREEDY908-NEXT:    v_accvgpr_write_b32 a8, v11
+; GREEDY908-NEXT:    v_accvgpr_write_b32 a9, v10
+; GREEDY908-NEXT:    v_accvgpr_write_b32 a10, v9
+; GREEDY908-NEXT:    v_accvgpr_write_b32 a11, v8
+; GREEDY908-NEXT:    v_accvgpr_write_b32 a12, v7
+; GREEDY908-NEXT:    v_accvgpr_write_b32 a13, v6
+; GREEDY908-NEXT:    v_accvgpr_write_b32 a14, v5
 ; GREEDY908-NEXT:    v_accvgpr_write_b32 a15, v4
 ; GREEDY908-NEXT:    s_nop 0
 ; GREEDY908-NEXT:    v_mfma_f32_16x16x1f32 a[0:15], v0, v1, a[0:15]
@@ -642,29 +642,22 @@ define amdgpu_kernel void @test_mfma_f32_16x16x1f32(ptr addrspace(1) %arg) #0 {
 ; GREEDY908-NEXT:    v_accvgpr_read_b32 v2, a14
 ; GREEDY908-NEXT:    v_accvgpr_read_b32 v1, a13
 ; GREEDY908-NEXT:    v_accvgpr_read_b32 v0, a12
-; GREEDY908-NEXT:    v_accvgpr_read_b32 v4, a11
-; GREEDY908-NEXT:    s_nop 0
-; GREEDY908-NEXT:    global_store_dwordx4 v5, v[0:3], s[16:17] offset:48
-; GREEDY908-NEXT:    s_nop 0
-; GREEDY908-NEXT:    v_accvgpr_read_b32 v3, a10
-; GREEDY908-NEXT:    v_accvgpr_read_b32 v2, a9
-; GREEDY908-NEXT:    v_accvgpr_read_b32 v1, a8
-; GREEDY908-NEXT:    v_accvgpr_read_b32 v0, a4
-; GREEDY908-NEXT:    s_nop 0
-; GREEDY908-NEXT:    global_store_dwordx4 v5, v[1:4], s[16:17] offset:32
-; GREEDY908-NEXT:    s_nop 0
-; GREEDY908-NEXT:    v_accvgpr_read_b32 v3, a7
-; GREEDY908-NEXT:    v_accvgpr_read_b32 v2, a6
-; GREEDY908-NEXT:    v_accvgpr_read_b32 v1, a5
-; GREEDY908-NEXT:    s_nop 1
-; GREEDY908-NEXT:    global_store_dwordx4 v5, v[0:3], s[16:17] offset:16
-; GREEDY908-NEXT:    s_nop 0
-; GREEDY908-NEXT:    v_accvgpr_read_b32 v3, a3
-; GREEDY908-NEXT:    v_accvgpr_read_b32 v2, a2
-; GREEDY908-NEXT:    v_accvgpr_read_b32 v1, a1
-; GREEDY908-NEXT:    v_accvgpr_read_b32 v0, a0
-; GREEDY908-NEXT:    s_nop 1
-; GREEDY908-NEXT:    global_store_dwordx4 v5, v[0:3], s[16:17]
+; GREEDY908-NEXT:    v_accvgpr_read_b32 v7, a11
+; GREEDY908-NEXT:    v_accvgpr_read_b32 v6, a10
+; GREEDY908-NEXT:    v_accvgpr_read_b32 v5, a9
+; GREEDY908-NEXT:    v_accvgpr_read_b32 v4, a8
+; GREEDY908-NEXT:    v_accvgpr_read_b32 v11, a7
+; GREEDY908-NEXT:    v_accvgpr_read_b32 v10, a6
+; GREEDY908-NEXT:    v_accvgpr_read_b32 v9, a5
+; GREEDY908-NEXT:    v_accvgpr_read_b32 v8, a4
+; GREEDY908-NEXT:    v_accvgpr_read_b32 v15, a3
+; GREEDY908-NEXT:    v_accvgpr_read_b32 v14, a2
+; GREEDY908-NEXT:    v_accvgpr_read_b32 v13, a1
+; GREEDY908-NEXT:    v_accvgpr_read_b32 v12, a0
+; GREEDY908-NEXT:    global_store_dwordx4 v16, v[0:3], s[16:17] offset:48
+; GREEDY908-NEXT:    global_store_dwordx4 v16, v[4:7], s[16:17] offset:32
+; GREEDY908-NEXT:    global_store_dwordx4 v16, v[8:11], s[16:17] offset:16
+; GREEDY908-NEXT:    global_store_dwordx4 v16, v[12:15], s[16:17]
 ; GREEDY908-NEXT:    s_endpgm
 ;
 ; GREEDY90A-LABEL: test_mfma_f32_16x16x1f32:
@@ -858,18 +851,18 @@ define amdgpu_kernel void @test_mfma_f32_4x4x1f32(ptr addrspace(1) %arg) #0 {
 ; GREEDY908-LABEL: test_mfma_f32_4x4x1f32:
 ; GREEDY908:       ; %bb.0: ; %bb
 ; GREEDY908-NEXT:    s_load_dwordx2 s[6:7], s[4:5], 0x24
-; GREEDY908-NEXT:    v_mov_b32_e32 v0, 1.0
 ; GREEDY908-NEXT:    v_mov_b32_e32 v4, 0
 ; GREEDY908-NEXT:    s_waitcnt lgkmcnt(0)
 ; GREEDY908-NEXT:    s_load_dwordx4 s[0:3], s[6:7], 0x0
 ; GREEDY908-NEXT:    s_waitcnt lgkmcnt(0)
 ; GREEDY908-NEXT:    v_mov_b32_e32 v5, s0
-; GREEDY908-NEXT:    v_mov_b32_e32 v1, s1
-; GREEDY908-NEXT:    v_mov_b32_e32 v2, s2
+; GREEDY908-NEXT:    v_mov_b32_e32 v0, s1
+; GREEDY908-NEXT:    v_mov_b32_e32 v1, s2
 ; GREEDY908-NEXT:    v_accvgpr_write_b32 a0, v5
+; GREEDY908-NEXT:    v_accvgpr_write_b32 a1, v0
 ; GREEDY908-NEXT:    v_mov_b32_e32 v5, s3
-; GREEDY908-NEXT:    v_accvgpr_write_b32 a1, v1
-; GREEDY908-NEXT:    v_accvgpr_write_b32 a2, v2
+; GREEDY908-NEXT:    v_mov_b32_e32 v0, 1.0
+; GREEDY908-NEXT:    v_accvgpr_write_b32 a2, v1
 ; GREEDY908-NEXT:    v_accvgpr_write_b32 a3, v5
 ; GREEDY908-NEXT:    v_mov_b32_e32 v1, 2.0
 ; GREEDY908-NEXT:    s_nop 1

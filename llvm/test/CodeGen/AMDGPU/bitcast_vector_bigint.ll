@@ -731,19 +731,19 @@ define <128 x i4> @shuffle_v4i4_to_v128i4(<4 x i4> %arg) {
 ; GFX12-TRUE16-NEXT:    s_mov_b32 s2, s0
 ; GFX12-TRUE16-NEXT:    s_mov_b32 s3, s0
 ; GFX12-TRUE16-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-TRUE16-NEXT:    v_dual_mov_b32 v1, 0 :: v_dual_mov_b32 v10, s2
-; GFX12-TRUE16-NEXT:    v_dual_mov_b32 v11, s3 :: v_dual_mov_b32 v8, s0
-; GFX12-TRUE16-NEXT:    v_mov_b32_e32 v9, s1
-; GFX12-TRUE16-NEXT:    v_lshl_or_b32 v4, v3, 24, v2
+; GFX12-TRUE16-NEXT:    v_dual_mov_b32 v1, 0 :: v_dual_mov_b32 v6, s2
+; GFX12-TRUE16-NEXT:    v_dual_mov_b32 v7, s3 :: v_dual_mov_b32 v4, s0
+; GFX12-TRUE16-NEXT:    v_mov_b32_e32 v5, s1
+; GFX12-TRUE16-NEXT:    v_lshl_or_b32 v8, v3, 24, v2
 ; GFX12-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_4)
 ; GFX12-TRUE16-NEXT:    v_dual_mov_b32 v2, v1 :: v_dual_mov_b32 v3, v1
-; GFX12-TRUE16-NEXT:    v_dual_mov_b32 v6, s0 :: v_dual_mov_b32 v5, s0
-; GFX12-TRUE16-NEXT:    v_mov_b32_e32 v7, s0
+; GFX12-TRUE16-NEXT:    v_dual_mov_b32 v10, s0 :: v_dual_mov_b32 v9, s0
+; GFX12-TRUE16-NEXT:    v_mov_b32_e32 v11, s0
 ; GFX12-TRUE16-NEXT:    s_clause 0x3
-; GFX12-TRUE16-NEXT:    scratch_store_b128 v0, v[8:11], off offset:48
-; GFX12-TRUE16-NEXT:    scratch_store_b128 v0, v[8:11], off offset:32
+; GFX12-TRUE16-NEXT:    scratch_store_b128 v0, v[4:7], off offset:48
+; GFX12-TRUE16-NEXT:    scratch_store_b128 v0, v[4:7], off offset:32
 ; GFX12-TRUE16-NEXT:    scratch_store_b128 v0, v[0:3], off offset:16
-; GFX12-TRUE16-NEXT:    scratch_store_b128 v0, v[4:7], off
+; GFX12-TRUE16-NEXT:    scratch_store_b128 v0, v[8:11], off
 ; GFX12-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX12-FAKE16-LABEL: shuffle_v4i4_to_v128i4:

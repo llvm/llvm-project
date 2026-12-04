@@ -994,12 +994,12 @@ define amdgpu_ps <2 x float> @test_fminimum_f64_ss(double inreg %a, double inreg
 ; GFX9-GISEL-NEXT:    v_mov_b32_e32 v1, s3
 ; GFX9-GISEL-NEXT:    v_min_f64 v[2:3], s[0:1], v[0:1]
 ; GFX9-GISEL-NEXT:    v_cmp_o_f64_e32 vcc, s[0:1], v[0:1]
-; GFX9-GISEL-NEXT:    s_mov_b32 s2, 0
-; GFX9-GISEL-NEXT:    s_mov_b32 s3, 0x7ff80000
-; GFX9-GISEL-NEXT:    v_readfirstlane_b32 s0, v2
-; GFX9-GISEL-NEXT:    v_readfirstlane_b32 s1, v3
+; GFX9-GISEL-NEXT:    s_mov_b32 s0, 0
+; GFX9-GISEL-NEXT:    s_mov_b32 s1, 0x7ff80000
+; GFX9-GISEL-NEXT:    v_readfirstlane_b32 s2, v2
+; GFX9-GISEL-NEXT:    v_readfirstlane_b32 s3, v3
 ; GFX9-GISEL-NEXT:    s_cmp_lg_u64 vcc, 0
-; GFX9-GISEL-NEXT:    s_cselect_b64 s[0:1], s[0:1], s[2:3]
+; GFX9-GISEL-NEXT:    s_cselect_b64 s[0:1], s[2:3], s[0:1]
 ; GFX9-GISEL-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX9-GISEL-NEXT:    v_mov_b32_e32 v1, s1
 ; GFX9-GISEL-NEXT:    ; return to shader part epilog
@@ -1044,17 +1044,17 @@ define amdgpu_ps <4 x float> @test_fminimum_v2f64_ss(<2 x double> inreg %a, <2 x
 ; GFX9-SDAG:       ; %bb.0:
 ; GFX9-SDAG-NEXT:    v_mov_b32_e32 v0, s4
 ; GFX9-SDAG-NEXT:    v_mov_b32_e32 v1, s5
+; GFX9-SDAG-NEXT:    v_mov_b32_e32 v4, s6
+; GFX9-SDAG-NEXT:    v_mov_b32_e32 v5, s7
 ; GFX9-SDAG-NEXT:    v_min_f64 v[2:3], s[0:1], v[0:1]
 ; GFX9-SDAG-NEXT:    v_cmp_u_f64_e32 vcc, s[0:1], v[0:1]
-; GFX9-SDAG-NEXT:    v_mov_b32_e32 v0, s6
-; GFX9-SDAG-NEXT:    v_mov_b32_e32 v1, s7
-; GFX9-SDAG-NEXT:    v_min_f64 v[4:5], s[2:3], v[0:1]
-; GFX9-SDAG-NEXT:    v_cmp_u_f64_e64 s[0:1], s[2:3], v[0:1]
-; GFX9-SDAG-NEXT:    v_mov_b32_e32 v6, 0x7ff80000
+; GFX9-SDAG-NEXT:    v_min_f64 v[6:7], s[2:3], v[4:5]
+; GFX9-SDAG-NEXT:    v_cmp_u_f64_e64 s[0:1], s[2:3], v[4:5]
+; GFX9-SDAG-NEXT:    v_mov_b32_e32 v4, 0x7ff80000
 ; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v0, v2, 0, vcc
-; GFX9-SDAG-NEXT:    v_cndmask_b32_e32 v1, v3, v6, vcc
-; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v2, v4, 0, s[0:1]
-; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v3, v5, v6, s[0:1]
+; GFX9-SDAG-NEXT:    v_cndmask_b32_e32 v1, v3, v4, vcc
+; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v2, v6, 0, s[0:1]
+; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v3, v7, v4, s[0:1]
 ; GFX9-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX9-GISEL-LABEL: test_fminimum_v2f64_ss:
@@ -1200,63 +1200,63 @@ define amdgpu_ps <8 x float> @test_fminimum_v4f64_ss(<4 x double> inreg %a, <4 x
 ; GFX9-SDAG-NEXT:    v_mov_b32_e32 v1, s9
 ; GFX9-SDAG-NEXT:    v_min_f64 v[2:3], s[0:1], v[0:1]
 ; GFX9-SDAG-NEXT:    v_cmp_u_f64_e32 vcc, s[0:1], v[0:1]
-; GFX9-SDAG-NEXT:    v_mov_b32_e32 v1, s10
-; GFX9-SDAG-NEXT:    v_mov_b32_e32 v10, 0x7ff80000
-; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v0, v2, 0, vcc
-; GFX9-SDAG-NEXT:    v_mov_b32_e32 v2, s11
-; GFX9-SDAG-NEXT:    v_min_f64 v[4:5], s[2:3], v[1:2]
-; GFX9-SDAG-NEXT:    v_cmp_u_f64_e64 s[0:1], s[2:3], v[1:2]
+; GFX9-SDAG-NEXT:    v_mov_b32_e32 v4, s10
+; GFX9-SDAG-NEXT:    v_mov_b32_e32 v5, s11
 ; GFX9-SDAG-NEXT:    v_mov_b32_e32 v1, s12
+; GFX9-SDAG-NEXT:    v_mov_b32_e32 v8, s14
+; GFX9-SDAG-NEXT:    v_mov_b32_e32 v9, s15
+; GFX9-SDAG-NEXT:    v_min_f64 v[6:7], s[2:3], v[4:5]
+; GFX9-SDAG-NEXT:    v_cmp_u_f64_e64 s[0:1], s[2:3], v[4:5]
+; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v0, v2, 0, vcc
 ; GFX9-SDAG-NEXT:    v_mov_b32_e32 v2, s13
-; GFX9-SDAG-NEXT:    v_min_f64 v[6:7], s[4:5], v[1:2]
+; GFX9-SDAG-NEXT:    v_min_f64 v[4:5], s[4:5], v[1:2]
 ; GFX9-SDAG-NEXT:    v_cmp_u_f64_e64 s[2:3], s[4:5], v[1:2]
-; GFX9-SDAG-NEXT:    v_mov_b32_e32 v1, s14
-; GFX9-SDAG-NEXT:    v_mov_b32_e32 v2, s15
-; GFX9-SDAG-NEXT:    v_min_f64 v[8:9], s[6:7], v[1:2]
-; GFX9-SDAG-NEXT:    v_cmp_u_f64_e64 s[4:5], s[6:7], v[1:2]
-; GFX9-SDAG-NEXT:    v_cndmask_b32_e32 v1, v3, v10, vcc
-; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v2, v4, 0, s[0:1]
-; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v3, v5, v10, s[0:1]
-; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v4, v6, 0, s[2:3]
-; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v5, v7, v10, s[2:3]
-; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v6, v8, 0, s[4:5]
-; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v7, v9, v10, s[4:5]
+; GFX9-SDAG-NEXT:    v_min_f64 v[10:11], s[6:7], v[8:9]
+; GFX9-SDAG-NEXT:    v_cmp_u_f64_e64 s[4:5], s[6:7], v[8:9]
+; GFX9-SDAG-NEXT:    v_mov_b32_e32 v8, 0x7ff80000
+; GFX9-SDAG-NEXT:    v_cndmask_b32_e32 v1, v3, v8, vcc
+; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v2, v6, 0, s[0:1]
+; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v3, v7, v8, s[0:1]
+; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v4, v4, 0, s[2:3]
+; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v5, v5, v8, s[2:3]
+; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v6, v10, 0, s[4:5]
+; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v7, v11, v8, s[4:5]
 ; GFX9-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX9-GISEL-LABEL: test_fminimum_v4f64_ss:
 ; GFX9-GISEL:       ; %bb.0:
 ; GFX9-GISEL-NEXT:    v_mov_b32_e32 v0, s8
 ; GFX9-GISEL-NEXT:    v_mov_b32_e32 v1, s9
-; GFX9-GISEL-NEXT:    v_cmp_o_f64_e32 vcc, s[0:1], v[0:1]
 ; GFX9-GISEL-NEXT:    v_min_f64 v[2:3], s[0:1], v[0:1]
+; GFX9-GISEL-NEXT:    v_cmp_o_f64_e32 vcc, s[0:1], v[0:1]
 ; GFX9-GISEL-NEXT:    v_mov_b32_e32 v0, s10
 ; GFX9-GISEL-NEXT:    v_mov_b32_e32 v1, s11
-; GFX9-GISEL-NEXT:    v_min_f64 v[4:5], s[2:3], v[0:1]
 ; GFX9-GISEL-NEXT:    s_mov_b32 s8, 0
 ; GFX9-GISEL-NEXT:    s_mov_b32 s9, 0x7ff80000
-; GFX9-GISEL-NEXT:    s_cmp_lg_u64 vcc, 0
-; GFX9-GISEL-NEXT:    v_cmp_o_f64_e32 vcc, s[2:3], v[0:1]
 ; GFX9-GISEL-NEXT:    v_readfirstlane_b32 s0, v2
 ; GFX9-GISEL-NEXT:    v_readfirstlane_b32 s1, v3
+; GFX9-GISEL-NEXT:    v_min_f64 v[2:3], s[2:3], v[0:1]
+; GFX9-GISEL-NEXT:    s_cmp_lg_u64 vcc, 0
+; GFX9-GISEL-NEXT:    v_cmp_o_f64_e32 vcc, s[2:3], v[0:1]
 ; GFX9-GISEL-NEXT:    v_mov_b32_e32 v0, s12
 ; GFX9-GISEL-NEXT:    v_mov_b32_e32 v1, s13
 ; GFX9-GISEL-NEXT:    s_cselect_b64 s[10:11], s[0:1], s[8:9]
-; GFX9-GISEL-NEXT:    v_min_f64 v[2:3], s[4:5], v[0:1]
+; GFX9-GISEL-NEXT:    v_min_f64 v[4:5], s[4:5], v[0:1]
 ; GFX9-GISEL-NEXT:    v_cmp_o_f64_e64 s[0:1], s[4:5], v[0:1]
 ; GFX9-GISEL-NEXT:    v_mov_b32_e32 v0, s14
 ; GFX9-GISEL-NEXT:    v_mov_b32_e32 v1, s15
-; GFX9-GISEL-NEXT:    v_readfirstlane_b32 s2, v4
-; GFX9-GISEL-NEXT:    v_readfirstlane_b32 s3, v5
-; GFX9-GISEL-NEXT:    v_min_f64 v[4:5], s[6:7], v[0:1]
+; GFX9-GISEL-NEXT:    v_readfirstlane_b32 s2, v2
+; GFX9-GISEL-NEXT:    v_readfirstlane_b32 s3, v3
+; GFX9-GISEL-NEXT:    v_min_f64 v[2:3], s[6:7], v[0:1]
 ; GFX9-GISEL-NEXT:    s_cmp_lg_u64 vcc, 0
 ; GFX9-GISEL-NEXT:    v_cmp_o_f64_e32 vcc, s[6:7], v[0:1]
 ; GFX9-GISEL-NEXT:    s_cselect_b64 s[2:3], s[2:3], s[8:9]
-; GFX9-GISEL-NEXT:    v_readfirstlane_b32 s4, v2
-; GFX9-GISEL-NEXT:    v_readfirstlane_b32 s5, v3
-; GFX9-GISEL-NEXT:    s_cmp_lg_u64 s[0:1], 0
-; GFX9-GISEL-NEXT:    s_cselect_b64 s[0:1], s[4:5], s[8:9]
 ; GFX9-GISEL-NEXT:    v_readfirstlane_b32 s4, v4
 ; GFX9-GISEL-NEXT:    v_readfirstlane_b32 s5, v5
+; GFX9-GISEL-NEXT:    s_cmp_lg_u64 s[0:1], 0
+; GFX9-GISEL-NEXT:    s_cselect_b64 s[0:1], s[4:5], s[8:9]
+; GFX9-GISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX9-GISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX9-GISEL-NEXT:    s_cmp_lg_u64 vcc, 0
 ; GFX9-GISEL-NEXT:    s_cselect_b64 s[4:5], s[4:5], s[8:9]
 ; GFX9-GISEL-NEXT:    v_mov_b32_e32 v0, s10
