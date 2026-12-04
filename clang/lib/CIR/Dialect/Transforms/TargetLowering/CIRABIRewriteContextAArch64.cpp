@@ -115,8 +115,11 @@ mlir::LogicalResult AArch64ABIRewriteContext::expandVAArg(
     baseTy = arrTy.getElementType();
     numRegs = arrTy.getSize();
   }
+  // An mfp8 is passed in a vector register, as a <1 x i8>.
   bool isFPR =
-      !softFloat && mlir::isa<cir::FPTypeInterface, cir::VectorType>(baseTy);
+      !softFloat &&
+      mlir::isa<cir::FPTypeInterface, cir::VectorType, cir::MFloat8Type>(
+          baseTy);
   bool isHFA = isFPR && isAggregate;
 
   // Each vector register save slot is 16 bytes, whatever part of it the value

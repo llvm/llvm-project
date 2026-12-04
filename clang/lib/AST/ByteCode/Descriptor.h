@@ -271,6 +271,7 @@ public:
 
   /// Whether variables of this descriptor need their destructor called or not.
   bool hasTrivialDtor() const;
+  bool hasNothrowDtor() const;
 
   /// Returns the kind of dynamic allocation source of this block.
   static DynAllocKind getDynAllocKindForExpr(const Expr *E);

@@ -215,6 +215,13 @@ struct TransferOpRewriter final
       return rewriter.notifyMatchFailure(
           op, "no computation to extract: offsets are 0s");
 
+    // If the operation is inside a `vector.mask`, move the insertion point
+    // before the `vector.mask`, since only a single operation is allowed inside
+    // `vector.mask`.
+    auto maskableOp = dyn_cast<vector::MaskableOpInterface>(op.getOperation());
+    if (maskableOp && maskableOp.isMasked())
+      rewriter.setInsertionPoint(maskableOp.getMaskingOp());
+
     Location loc = op.getLoc();
     SmallVector<OpFoldResult> offsets = getAsOpFoldResult(op.getIndices());
     SmallVector<OpFoldResult> strides(rank, rewriter.getIndexAttr(1));

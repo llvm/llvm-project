@@ -6,6 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "MCTargetDesc/SystemZMCFixups.h"
 #include "MCTargetDesc/SystemZMCTargetDesc.h"
 #include "SystemZMCAsmInfo.h"
 #include "llvm/MC/MCGOFFObjectWriter.h"
@@ -35,9 +36,13 @@ unsigned SystemZGOFFObjectWriter::getRelocType(const MCValue &Target,
     return Reloc_Type_VCon;
   case SystemZ::S_QCon:
     return Reloc_Type_QCon;
+  case SystemZ::S_JCon:
+    return Reloc_Type_JCon;
   case SystemZ::S_None:
     if (Fixup.isPCRel())
       return Reloc_Type_RICon;
+    if (Fixup.getKind() == SystemZ::FK_390_S20Imm)
+      return Reloc_Type_LDCon;
     return Reloc_Type_ACon;
   }
   llvm_unreachable("Modifier not supported");
