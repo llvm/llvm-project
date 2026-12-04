@@ -65,9 +65,11 @@
 #include "mlir/Dialect/OpenACC/OpenACCUtilsTiling.h"
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h"
 #include "mlir/IR/BuiltinAttributes.h"
+#include "mlir/IR/IRMapping.h"
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/Support/LLVM.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/Debug.h"
 
@@ -169,6 +171,93 @@ struct ACCLoopTilingImpl : public OpRewritePattern<acc::LoopOp> {
     });
   }
 
+  // A reduction whose private storage was materialized outside of a loop
+  // that uses it, together with the op that combines the storage back.
+  struct OuterReduction {
+    acc::ReductionInitOp init;
+    Operation *combine; // acc.reduction_combine_region or acc.reduction_combine
+  };
+
+  static Value getCombineSource(Operation *op) {
+    if (auto region = dyn_cast<acc::ReductionCombineRegionOp>(op))
+      return region.getSrcVar();
+    if (auto combine = dyn_cast<acc::ReductionCombineOp>(op))
+      return combine.getSrcMemref();
+    return nullptr;
+  }
+
+  // Returns the reductions materialized outside of `loop` whose storage the
+  // loop uses, or failure if one of them is used outside of the loop by
+  // anything but its combine.
+  static FailureOr<SmallVector<OuterReduction>>
+  collectOuterReductions(acc::LoopOp loop) {
+    llvm::SmallSetVector<acc::ReductionInitOp, 4> inits;
+    loop.getRegion().walk([&](Operation *op) {
+      for (Value operand : op->getOperands())
+        if (auto init = operand.getDefiningOp<acc::ReductionInitOp>())
+          if (!loop->isAncestor(init))
+            inits.insert(init);
+    });
+    SmallVector<OuterReduction> reductions;
+    for (acc::ReductionInitOp init : inits) {
+      Operation *combine = nullptr;
+      for (Operation *user : init->getUsers())
+        if (getCombineSource(user) == init.getResult() &&
+            user->getBlock() == loop->getBlock())
+          combine = user;
+      if (!combine)
+        return failure();
+      for (Operation *user : init->getUsers())
+        if (!loop->isAncestor(user) && !combine->isAncestor(user))
+          return failure();
+      reductions.push_back({init, combine});
+    }
+    return reductions;
+  }
+
+  // Drops the parallel dimensions of a reduction init or combine op so that
+  // they are assigned for the loop the op now belongs to.
+  static void clearParDims(Operation *op) {
+    if (auto combine = dyn_cast<acc::ReductionCombineOp>(op))
+      combine.removeParDimsAttr();
+    else
+      op->removeDiscardableAttr(acc::GPUParallelDimsAttr::name);
+  }
+
+  static acc::LoopOp getElementLoop(acc::LoopOp tileLoop) {
+    auto loops = tileLoop.getBody().getOps<acc::LoopOp>();
+    assert(llvm::hasSingleElement(loops) &&
+           "expected a single element loop in the tile loop");
+    return *loops.begin();
+  }
+
+  // Gives the element loop its own private copy of `outer`'s storage,
+  // combined into the tile loop's copy after the element loop.
+  static void addElementLoopReduction(OuterReduction outer,
+                                      acc::LoopOp elementLoop,
+                                      RewriterBase &rewriter) {
+    Value outerStorage = outer.init.getResult();
+    rewriter.setInsertionPoint(elementLoop);
+    IRMapping initMapping;
+    initMapping.map(outer.init.getVar(), outerStorage);
+    auto innerInit = cast<acc::ReductionInitOp>(
+        rewriter.clone(*outer.init.getOperation(), initMapping));
+    clearParDims(innerInit);
+    Value innerStorage = innerInit.getResult();
+    rewriter.replaceUsesWithIf(outerStorage, innerStorage, [&](OpOperand &use) {
+      return elementLoop->isAncestor(use.getOwner());
+    });
+    rewriter.setInsertionPointAfter(elementLoop);
+    IRMapping combineMapping;
+    combineMapping.map(outer.init.getVar(), outerStorage);
+    combineMapping.map(outerStorage, innerStorage);
+    Operation *innerCombine = rewriter.clone(*outer.combine, combineMapping);
+    innerCombine->walk([](Operation *op) {
+      if (isa<acc::ReductionCombineRegionOp, acc::ReductionCombineOp>(op))
+        clearParDims(op);
+    });
+  }
+
   LogicalResult matchAndRewrite(acc::LoopOp origLoop,
                                 PatternRewriter &rewriter) const override {
 
@@ -200,6 +289,15 @@ struct ACCLoopTilingImpl : public OpRewritePattern<acc::LoopOp> {
     if (failed(checkTileSizeTypes(origLoop, tileSizes)))
       return failure();
 
+    FailureOr<SmallVector<OuterReduction>> reductions =
+        collectOuterReductions(origLoop);
+    if (failed(reductions)) {
+      mlir::emitWarning(origLoop.getLoc())
+          << "tile clause ignored: unsupported reduction on the tiled loop";
+      clearTileOperands(origLoop, rewriter);
+      return success();
+    }
+
     // Emit remarks for loop tiling. This is emitted before the original loop
     // is modified. However, it assumes that tiling will not fail.
     emitTilingRemarks(origLoop, tileSizes);
@@ -212,6 +310,11 @@ struct ACCLoopTilingImpl : public OpRewritePattern<acc::LoopOp> {
     // multi-IV "tile group" loop wrapping one multi-IV "element group" loop.
     // The utility handles unknown tile sizes (*) by using `defaultTileSize`.
     acc::tileACCLoops(origLoop, tileSizes, defaultTileSize, rewriter);
+
+    acc::LoopOp elementLoop = getElementLoop(origLoop);
+    if (!elementLoop.hasSeq())
+      for (const OuterReduction &reduction : *reductions)
+        addElementLoopReduction(reduction, elementLoop, rewriter);
 
     LLVM_DEBUG(llvm::dbgs() << "\nAfter tiling:\n " << *origLoop << "\n");
     return success();
