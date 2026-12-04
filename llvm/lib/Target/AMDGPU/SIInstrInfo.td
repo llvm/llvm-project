@@ -1297,6 +1297,12 @@ def Offset1 : NamedIntOperand<"offset1">;
 
 def gds : NamedBitOperand<"gds", "GDS">;
 
+// The lds modifier of LDS DMA loads and stores, and of the loads that have
+// LDS DMA variants, where it can only be zero.
+def lds : NamedBitOperand<"lds", "LDS">;
+def LDS0 : ValuePredicatedOperand<lds, "!Op.getImm()", 1>;
+def LDS1 : ValuePredicatedOperand<lds, "Op.getImm()">;
+
 def omod : CustomOperand<1, "OModSI">;
 def omod0 : DefaultOperand<omod, 0>;
 

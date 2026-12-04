@@ -289,6 +289,12 @@ void AMDGPUMCInstLower::lower(const MachineInstr *MI, MCInst &OutMI) const {
     bool Row = Opcode == AMDGPU::EXP_ROW || Opcode == AMDGPU::EXP_ROW_DONE;
     OutMI.addOperand(MCOperand::createImm(Row));
   }
+
+  // The real buffer, global and scratch loads that have the lds modifier have
+  // an explicit operand for it.
+  int LDSIdx = AMDGPU::getNamedOperandIdx(MCOpcode, AMDGPU::OpName::lds);
+  if (LDSIdx >= (int)OutMI.getNumOperands())
+    OutMI.addOperand(MCOperand::createImm(SIInstrInfo::isLDSDMA(*MI)));
 }
 
 bool AMDGPUAsmPrinter::lowerOperand(const MachineOperand &MO,

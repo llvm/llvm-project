@@ -353,8 +353,31 @@ class MUBUF_Pseudo <string opName, dag outs, dag ins,
   let usesCustomInserter = 1;
 }
 
+// Whether a load has an LDS DMA variant, e.g., BUFFER_LOAD_DWORD_LDS_OFFSET
+// for BUFFER_LOAD_DWORD_OFFSET.
+class MUBUFHasLDSVariant<MUBUF_Pseudo ps> {
+  defvar LDSName = !foldl(!cast<string>(ps),
+                          ["_OFFSET", "_OFFEN", "_IDXEN", "_BOTHEN", "_ADDR64"],
+                          Name, Addr, !subst(Addr, "_LDS" # Addr, Name));
+  bit ret = !and(!not(ps.lds), !ne(LDSName, !cast<string>(ps)),
+                 !exists<MUBUF_Pseudo>(LDSName));
+}
+
 class MUBUF_Real <MUBUF_Pseudo ps, string real_name = ps.Mnemonic> :
   InstSI <ps.OutOperandList, ps.InOperandList, real_name # ps.AsmOperands, []> {
+
+  // Whether the instruction has the lds modifier. The LDS DMA instructions
+  // have it, and so do the loads that have LDS DMA variants.
+  bit HasLDSOp = 0;
+  string LDSAsmOperands =
+    !if(!not(HasLDSOp), ps.AsmOperands,
+        !if(ps.lds, !subst(" lds", "$lds", ps.AsmOperands),
+            ps.AsmOperands # "$lds"));
+  let InOperandList =
+    !con(ps.InOperandList,
+         !if(HasLDSOp, (ins !if(ps.lds, LDS1, LDS0):$lds), (ins)));
+  let AsmString = real_name # LDSAsmOperands;
+  bits<1> lds = ps.lds;
 
   let isPseudo = 0;
   let isCodeGenOnly = 0;
@@ -2604,10 +2627,11 @@ multiclass MUBUF_Real_gfx11<bits<8> op, string real_name = !cast<MUBUF_Pseudo>(N
 
 class Base_MUBUF_Real_gfx6_gfx7_gfx10<bits<7> op, MUBUF_Pseudo ps, int ef, string asmName> :
   Base_MUBUF_Real_gfx6_gfx7_gfx10_gfx11<ps, ef, asmName> {
+  let HasLDSOp = !or(ps.lds, MUBUFHasLDSVariant<ps>.ret);
   let Inst{12}    = ps.offen;
   let Inst{13}    = ps.idxen;
   let Inst{14}    = !if(ps.has_glc, cpol{CPolBit.GLC}, ps.glc_value);
-  let Inst{16}    = ps.lds;
+  let Inst{16}    = lds;
   let Inst{24-18} = op;
   let Inst{54}    = !if(ps.has_slc, cpol{CPolBit.SLC}, ?);
   let Inst{55}    = ps.tfe;
@@ -3430,13 +3454,14 @@ class MUBUF_Real_Base_vi <bits<7> op, MUBUF_Pseudo ps, int Enc,
   MUBUF_Real<ps>,
   Enc64,
   SIMCInstr<ps.PseudoInstr, Enc> {
+  let HasLDSOp = !or(ps.lds, MUBUFHasLDSVariant<ps>.ret);
 
   let Inst{11-0}  = !if(ps.has_offset, offset, ?);
   let Inst{12}    = ps.offen;
   let Inst{13}    = ps.idxen;
   let Inst{14}    = !if(ps.has_glc, cpol{CPolBit.GLC}, ps.glc_value);
   let Inst{15}    = !if(has_sccb, cpol{CPolBit.SCC}, ps.sccb_value);
-  let Inst{16}    = ps.lds;
+  let Inst{16}    = lds;
   let Inst{17}    = !if(ps.has_slc, cpol{CPolBit.SLC}, ?);
   let Inst{24-18} = op;
   let Inst{31-26} = 0x38; //encoding
@@ -3464,7 +3489,7 @@ multiclass MUBUF_Real_gfx90a <bits<7> op,
     let AssemblerPredicate = isGFX90APlus;
     let DecoderNamespace = "GFX90A";
     let AsmString = ps.Mnemonic # !subst("$sccb", !if(has_sccb, "$sccb",""),
-                                  ps.AsmOperands);
+                                  LDSAsmOperands);
 
     let Inst{55}    = acc;
   }
@@ -3474,7 +3499,7 @@ class MUBUF_Real_gfx940 <bits<7> op, MUBUF_Pseudo ps> :
   MUBUF_Real_Base_vi<op, ps, SIEncodingFamily.GFX940> {
   let AssemblerPredicate = isGFX940Plus;
   let DecoderNamespace = "GFX9";
-  let AsmString = ps.Mnemonic # ps.AsmOperands;
+  let AsmString = ps.Mnemonic # LDSAsmOperands;
 
   let Inst{55} = acc;
 }
@@ -3549,7 +3574,7 @@ multiclass MUBUF_Real_gfx80 <bits<7> op> {
     let Inst{12}    = ps.offen;
     let Inst{13}    = ps.idxen;
     let Inst{14}    = !if(ps.has_glc, cpol{CPolBit.GLC}, ps.glc_value);
-    let Inst{16}    = ps.lds;
+    let Inst{16}    = lds;
     let Inst{17}    = !if(ps.has_slc, cpol{CPolBit.SLC}, ?);
     let Inst{24-18} = op;
     let Inst{31-26} = 0x38; //encoding
