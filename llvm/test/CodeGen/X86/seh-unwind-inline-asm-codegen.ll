@@ -72,14 +72,16 @@ declare dso_local void @printf(ptr, ...)
 ; CHECK-NEXT:    .long    .Ltmp1@IMGREL                   # IP
 ; CHECK-NEXT:    .long    -1                              # ToState
 
-; Empty unwinding asm has no call return address to pad.
+; The pass handles all unwinding inline asm alike, even if it is empty.
 define dso_local void @test_empty() personality ptr @__CxxFrameHandler3 {
 ; CHECK-LABEL: test_empty:
 ; CHECK:       #APP
 ; CHECK-NEXT:  #NO_APP
+; CHECK-NEXT:  nop
 ; CHECK-NEXT:  .Ltmp{{[0-9]+}}:{{.*}}# EH_LABEL
 ; MIR-LABEL:   name: test_empty
 ; MIR:         INLINEASM &"", sideeffect unwind
+; MIR-NEXT:    NOOP
 ; MIR-NEXT:    EH_LABEL
 entry:
   invoke void asm sideeffect unwind "", ""()

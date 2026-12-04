@@ -85,9 +85,7 @@ static bool isCallInstruction(const MachineInstr &MI) {
 }
 
 static bool isUnwindingInlineAsm(const MachineInstr &MI) {
-  // Empty inline asm emits no instructions, even if marked as unwinding.
   return MI.isInlineAsm() &&
-         MI.getOperand(InlineAsm::MIOp_AsmString).getSymbolName()[0] != '\0' &&
          (MI.getOperand(InlineAsm::MIOp_ExtraInfo).getImm() &
           InlineAsm::Extra_MayUnwind);
 }
