@@ -166,8 +166,7 @@ private:
   bool selectStackRestore(MachineInstr &I) const;
 
   bool selectMemOperation(Register ResVReg, MachineInstr &I) const;
-  Register getOrCreateMemSetGlobal(MachineInstr &I) const;
-  bool selectCopyMemory(MachineInstr &I, Register SrcReg) const;
+  bool selectCopyMemory(MachineInstr &I) const;
 
   bool selectAtomicRMW(Register ResVReg, SPIRVTypeInst ResType, MachineInstr &I,
                        unsigned NewOpcode, unsigned NegateOpcode = 0) const;
@@ -487,6 +486,7 @@ private:
                    MachineInstr &I) const;
   bool selectSincos(Register ResVReg, SPIRVTypeInst ResType,
                     MachineInstr &I) const;
+  bool selectSincospi(Register ResVReg, MachineInstr &I) const;
   bool selectExp10(Register ResVReg, SPIRVTypeInst ResType,
                    MachineInstr &I) const;
   bool selectDerivativeInst(Register ResVReg, SPIRVTypeInst ResType,
@@ -1070,8 +1070,6 @@ bool SPIRVInstructionSelector::spvSelect(Register ResVReg,
   case TargetOpcode::G_MEMMOVE:
   case TargetOpcode::G_MEMCPY:
   case TargetOpcode::G_MEMCPY_INLINE:
-  case TargetOpcode::G_MEMSET:
-  case TargetOpcode::G_MEMSET_INLINE:
     return selectMemOperation(ResVReg, I);
 
   case TargetOpcode::G_ICMP:
@@ -1190,9 +1188,13 @@ bool SPIRVInstructionSelector::spvSelect(Register ResVReg,
   case TargetOpcode::G_ABS:
     return selectExtInst(ResVReg, ResType, I, CL::s_abs, GL::SAbs);
 
+  // nsz and reassoc both grant SPIR-V NSZ here, which lets fmin(-0.0, -0.0)
+  // return +0.0; nsz on llvm.minnum/maxnum does not.
   case TargetOpcode::G_FMINNUM:
+    I.clearFlags(MachineInstr::FmNsz | MachineInstr::FmReassoc);
     return selectExtInst(ResVReg, ResType, I, CL::fmin, GL::NMin);
   case TargetOpcode::G_FMAXNUM:
+    I.clearFlags(MachineInstr::FmNsz | MachineInstr::FmReassoc);
     return selectExtInst(ResVReg, ResType, I, CL::fmax, GL::NMax);
 
   case TargetOpcode::G_FCOPYSIGN:
@@ -1786,6 +1788,27 @@ bool SPIRVInstructionSelector::selectSincos(Register ResVReg,
   return false;
 }
 
+bool SPIRVInstructionSelector::selectSincospi(Register ResVReg,
+                                              MachineInstr &I) const {
+  if (!STI.canUseExtInstSet(SPIRV::InstructionSet::OpenCL_std))
+    return diagnoseUnsupported(
+        I, "llvm.sincospi requires the OpenCL.std extended instruction set");
+  // Operands: sin, cos, intrinsic ID, argument.
+  Register Src = I.getOperand(3).getReg();
+  // An unused result has no float type, so take it from the argument.
+  SPIRVTypeInst Ty = GR.getSPIRVTypeForVReg(Src);
+  if (Ty->getOpcode() == SPIRV::OpTypeVectorIdEXT ||
+      GR.getScalarOrVectorBitWidth(Ty) > 64)
+    return diagnoseUnsupported(I, "llvm.sincospi requires a 16, 32 or 64-bit "
+                                  "float or a vector of 2, 3, 4, 8 or 16");
+  for (auto [Res, Op] : {std::pair{ResVReg, CL::sinpi},
+                         std::pair{I.getOperand(1).getReg(), CL::cospi}})
+    if (!MRI->use_nodbg_empty(Res))
+      selectExtInst(Res, Ty, I, Op, /*setMIFlags=*/true, /*useMISrc=*/false,
+                    {Src});
+  return true;
+}
+
 bool SPIRVInstructionSelector::selectOpWithSrcs(Register ResVReg,
                                                 SPIRVTypeInst ResType,
                                                 MachineInstr &I,
@@ -2023,7 +2046,8 @@ addMemoryOperands(const MachineMemOperand *MemOp, MachineInstrBuilder &MIB,
   if (SpvMemOp != static_cast<uint32_t>(SPIRV::MemoryOperand::None)) {
     MIB.addImm(SpvMemOp);
     if (SpvMemOp & static_cast<uint32_t>(SPIRV::MemoryOperand::Aligned))
-      MIB.addImm(AlignOverride.value_or(MemOp->getAlign()).value());
+      MIB.addImm(
+          getMemoryAccessAlignment(AlignOverride.value_or(MemOp->getAlign())));
     if (AliasList)
       MIB.addUse(AliasList->getOperand(0).getReg());
     if (NoAliasList)
@@ -2491,60 +2515,10 @@ bool SPIRVInstructionSelector::selectStackRestore(MachineInstr &I) const {
   return true;
 }
 
-Register
-SPIRVInstructionSelector::getOrCreateMemSetGlobal(MachineInstr &I) const {
-  MachineIRBuilder MIRBuilder(I);
-  assert(I.getOperand(1).isReg() && I.getOperand(2).isReg());
-
-  // TODO: check if we have such GV, add init, use buildGlobalVariable.
-  unsigned Num = getIConstVal(I.getOperand(2).getReg(), MRI);
-  Function &CurFunction = GR.CurMF->getFunction();
-  Type *LLVMArrTy =
-      ArrayType::get(IntegerType::get(CurFunction.getContext(), 8), Num);
-  GlobalVariable *GV = new GlobalVariable(*CurFunction.getParent(), LLVMArrTy,
-                                          true, GlobalValue::InternalLinkage,
-                                          Constant::getNullValue(LLVMArrTy));
-
-  Type *ValTy = Type::getInt8Ty(I.getMF()->getFunction().getContext());
-  Type *ArrTy = ArrayType::get(ValTy, Num);
-  SPIRVTypeInst VarTy = GR.getOrCreateSPIRVPointerType(
-      ArrTy, MIRBuilder, SPIRV::StorageClass::UniformConstant);
-
-  SPIRVTypeInst SpvArrTy = GR.getOrCreateSPIRVType(
-      ArrTy, MIRBuilder, SPIRV::AccessQualifier::None, false);
-
-  unsigned Val = getIConstVal(I.getOperand(1).getReg(), MRI);
-  Register Const = GR.getOrCreateConstIntArray(Val, Num, I, SpvArrTy, TII);
-
-  Register VarReg = MRI->createGenericVirtualRegister(LLT::scalar(64));
-  // With SPV_KHR_untyped_pointers enabled, getOrCreateSPIRVPointerType returns
-  // an untyped pointer type. An untyped pointer result type is only legal on
-  // OpUntypedVariableKHR, not on OpVariable.
-  // Pick the matching opcode/operands so the synthesized constant global is
-  // valid SPIR-V.
-  const bool IsUntyped = VarTy->getOpcode() == SPIRV::OpTypeUntypedPointerKHR;
-  auto MIBVar = BuildMI(*I.getParent(), I, I.getDebugLoc(),
-                        TII.get(IsUntyped ? SPIRV::OpUntypedVariableKHR
-                                          : SPIRV::OpVariable))
-                    .addDef(VarReg)
-                    .addUse(GR.getSPIRVTypeID(VarTy))
-                    .addImm(SPIRV::StorageClass::UniformConstant);
-  if (IsUntyped)
-    MIBVar.addUse(GR.getSPIRVTypeID(SpvArrTy)); // Data Type
-  MIBVar.addUse(Const);                         // Initializer
-  MIBVar.constrainAllUses(TII, TRI, RBI);
-
-  GR.add(GV, MIBVar);
-  GR.addGlobalObject(GV, GR.CurMF, VarReg);
-
-  buildOpDecorate(VarReg, I, TII, SPIRV::Decoration::Constant, {});
-  return VarReg;
-}
-
-bool SPIRVInstructionSelector::selectCopyMemory(MachineInstr &I,
-                                                Register SrcReg) const {
+bool SPIRVInstructionSelector::selectCopyMemory(MachineInstr &I) const {
   MachineBasicBlock &BB = *I.getParent();
   Register DstReg = I.getOperand(0).getReg();
+  Register SrcReg = I.getOperand(1).getReg();
   const bool IsLogical = STI.isLogicalSPIRV();
   if (IsLogical) {
     SPIRVTypeInst DstTy = GR.getSPIRVTypeForVReg(DstReg);
@@ -2577,9 +2551,8 @@ bool SPIRVInstructionSelector::selectCopyMemory(MachineInstr &I,
     const MachineMemOperand *DstMemOp = *I.memoperands_begin();
     const Align DstAlign = DstMemOp->getAlign();
     Align SrcAlign = DstAlign;
-    // Copies carry destination and source MMOs; memset carries only the
-    // destination. Shader memory operands do not include alignment.
-    if (I.getNumMemOperands() > 1 && !STI.isShader())
+    // Shader memory operands do not include alignment.
+    if (!STI.isShader())
       SrcAlign = (*std::next(I.memoperands_begin()))->getAlign();
 
     // A single mask applies to both pointers. SPIR-V 1.4 allows separate
@@ -2599,27 +2572,14 @@ bool SPIRVInstructionSelector::selectCopyMemory(MachineInstr &I,
 
 bool SPIRVInstructionSelector::selectMemOperation(Register ResVReg,
                                                   MachineInstr &I) const {
-  // Zero-sized memcpy/memmove/memset are no-ops.
+  // Zero-sized memcpy/memmove are no-ops.
   Register SizeReg = I.getOperand(2).getReg();
   if (MachineInstr *SizeDef = getDefInstrMaybeConstant(SizeReg, MRI);
       SizeDef && SizeDef->getOpcode() == TargetOpcode::G_CONSTANT &&
       getIConstVal(SizeReg, MRI) == 0)
     return true;
 
-  Register SrcReg = I.getOperand(1).getReg();
-  if (I.getOpcode() == TargetOpcode::G_MEMSET ||
-      I.getOpcode() == TargetOpcode::G_MEMSET_INLINE) {
-    Register VarReg = getOrCreateMemSetGlobal(I);
-    if (!VarReg.isValid())
-      return false;
-    Type *ValTy = Type::getInt8Ty(I.getMF()->getFunction().getContext());
-    SPIRVTypeInst SourceTy = GR.getOrCreateSPIRVPointerType(
-        ValTy, I, SPIRV::StorageClass::UniformConstant);
-    SrcReg = MRI->createGenericVirtualRegister(LLT::scalar(64));
-    if (!selectOpWithSrcs(SrcReg, SourceTy, I, {VarReg}, SPIRV::OpBitcast))
-      return false;
-  }
-  if (!selectCopyMemory(I, SrcReg))
+  if (!selectCopyMemory(I))
     return false;
   if (ResVReg.isValid() && ResVReg != I.getOperand(0).getReg())
     if (!BuildCOPY(ResVReg, I.getOperand(0).getReg(), I))
@@ -2817,9 +2777,6 @@ bool SPIRVInstructionSelector::selectOverflowArith(Register ResVReg,
   // A new virtual register to store the result struct.
   Register StructVReg = MRI->createGenericVirtualRegister(LLT::scalar(64));
   MRI->setRegClass(StructVReg, &SPIRV::IDRegClass);
-  // Build the result name if needed.
-  if (ResName.size() > 0)
-    buildOpName(StructVReg, ResName, MIRBuilder);
   // Build the arithmetic with overflow instruction.
   MachineBasicBlock &BB = *I.getParent();
   auto MIB =
@@ -2829,6 +2786,8 @@ bool SPIRVInstructionSelector::selectOverflowArith(Register ResVReg,
   for (unsigned i = I.getNumDefs(); i < I.getNumOperands(); ++i)
     MIB.addUse(I.getOperand(i).getReg());
   MIB.constrainAllUses(TII, TRI, RBI);
+  // Build the result name if needed.
+  buildOpName(StructVReg, ResName, MIRBuilder);
   // Build instructions to extract fields of the instruction's result.
   // A new virtual register to store the higher part of the result struct.
   Register HigherVReg = MRI->createGenericVirtualRegister(LLT::scalar(64));
@@ -4451,6 +4410,13 @@ bool SPIRVInstructionSelector::selectFreeze(Register ResVReg,
     case SPIRV::OpUndef:
       Reg = Def->getOperand(1).getReg();
       break;
+    case TargetOpcode::G_IMPLICIT_DEF:
+      Reg = GR.getSPIRVTypeID(ResType);
+      break;
+    case TargetOpcode::G_INTRINSIC_W_SIDE_EFFECTS:
+      if (isSpvIntrinsic(*Def, Intrinsic::spv_undef))
+        Reg = GR.getSPIRVTypeID(ResType);
+      break;
     }
     unsigned DestOpCode;
     if (Reg.isValid()) {
@@ -4666,6 +4632,7 @@ Register SPIRVInstructionSelector::buildI32ConstantInEntryBlock(
   Register NewReg = GR.find(ConstInt, GR.CurMF);
   if (!NewReg.isValid()) {
     NewReg = MRI->createGenericVirtualRegister(LLT::scalar(64));
+    MRI->setRegClass(NewReg, GR.getRegClass(SpvI32Ty));
     auto InsertIt = getOpVariableMBBIt(*I.getMF());
     MachineBasicBlock &EntryBB = *InsertIt->getParent();
     MachineInstr *MI = nullptr;
@@ -6028,6 +5995,8 @@ bool SPIRVInstructionSelector::selectIntrinsic(Register ResVReg,
       return selectMaskedScatter(I);
     return diagnoseUnsupported(
         I, "llvm.masked.scatter requires SPV_INTEL_masked_gather_scatter");
+  case Intrinsic::sincospi:
+    return selectSincospi(ResVReg, I);
   case Intrinsic::returnaddress:
   case Intrinsic::frameaddress: {
     // SPIR-V does not have a stack or return address. Lower to null.

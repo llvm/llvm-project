@@ -2154,6 +2154,8 @@ bool ShuffleVectorInst::isExtractSubvectorMask(ArrayRef<int> Mask,
     if (M < 0)
       continue;
     int Offset = (M % NumSrcElts) - i;
+    if (Offset < 0)
+      return false;
     if (0 <= SubIndex && SubIndex != Offset)
       return false;
     SubIndex = Offset;

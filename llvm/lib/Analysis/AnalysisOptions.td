@@ -222,8 +222,8 @@ defm : BoolField<"inline-remark-attribute", "false",
   "Enable adding inline-remark attribute to callsites processed by inliner but decided to be not inlined">;
 // This flag is used to enable IR2Vec embeddings in the ML inliner; Only valid
 // with ML inliner. The vocab file is used to initialize the embeddings.
-defm : ValueField<"ml-inliner-ir2vec-vocab-file", "StringRef", "",
-  "Vocab file for IR2Vec; Setting this enables configuring the model to use IR2Vec embeddings">;
+defm : BoolField<"ml-inliner-use-ir2vec", "false",
+  "Use IR2Vec embeddings in the ML inliner (vocab from -ir2vec-vocab-path)">;
 
 // InlineCost.cpp
 defm : ValueField<"cold-callsite-rel-freq", "int", "2",

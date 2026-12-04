@@ -81,6 +81,7 @@ static_library("IR") {
     "NVVMIntrinsicUtils.cpp",
     "Operator.cpp",
     "OptBisect.cpp",
+    "PISAIntrinsicUtils.cpp",
     "Pass.cpp",
     "PassInstrumentation.cpp",
     "PassManager.cpp",
