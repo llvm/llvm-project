@@ -54,7 +54,8 @@ static RTLIB::Libcall GetFPLibCall(EVT VT,
 //  Convert Float Results to Integer
 //===----------------------------------------------------------------------===//
 
-void DAGTypeLegalizer::SoftenFloatResult(SDNode *N, unsigned ResNo) {
+void DAGTypeLegalizer::SoftenFloatResult(SDNode *N, unsigned ResNo,
+                                         SDValue Root) {
   LLVM_DEBUG(dbgs() << "Soften float result " << ResNo << ": "; N->dump(&DAG));
   SDValue R = SDValue();
 
@@ -79,9 +80,9 @@ void DAGTypeLegalizer::SoftenFloatResult(SDNode *N, unsigned ResNo) {
     case ISD::FCANONICALIZE:
       R = SoftenFloatRes_FCANONICALIZE(N); break;
     case ISD::STRICT_FMINNUM:
-    case ISD::FMINNUM:     R = SoftenFloatRes_FMINNUM(N); break;
+    case ISD::FMINNUM:     R = SoftenFloatRes_FMINNUM(N, Root); break;
     case ISD::STRICT_FMAXNUM:
-    case ISD::FMAXNUM:     R = SoftenFloatRes_FMAXNUM(N); break;
+    case ISD::FMAXNUM:     R = SoftenFloatRes_FMAXNUM(N, Root); break;
     case ISD::FMINIMUMNUM:    R = SoftenFloatRes_FMINIMUMNUM(N); break;
     case ISD::FMAXIMUMNUM:    R = SoftenFloatRes_FMAXIMUMNUM(N); break;
     case ISD::FMINIMUM:    R = SoftenFloatRes_FMINIMUM(N); break;
@@ -227,7 +228,8 @@ SDValue DAGTypeLegalizer::SoftenFloatRes_Unary(SDNode *N, RTLIB::Libcall LC) {
   return Tmp.first;
 }
 
-SDValue DAGTypeLegalizer::SoftenFloatRes_Binary(SDNode *N, RTLIB::Libcall LC) {
+SDValue DAGTypeLegalizer::SoftenFloatRes_Binary(SDNode *N, RTLIB::Libcall LC,
+                                                SDValue TailCallRoot) {
   bool IsStrict = N->isStrictFPOpcode();
   EVT NVT = TLI.getTypeToTransformTo(*DAG.getContext(), N->getValueType(0));
   unsigned Offset = IsStrict ? 1 : 0;
@@ -240,11 +242,30 @@ SDValue DAGTypeLegalizer::SoftenFloatRes_Binary(SDNode *N, RTLIB::Libcall LC) {
   if (LCImpl == RTLIB::Unsupported)
     return SoftenFloatRes_NoLibcall(N, NVT);
   TargetLowering::MakeLibCallOptions CallOptions;
+  SDValue TailChain = DAG.getEntryNode();
+  if (TailCallRoot && TailCallRoot.hasOneUse() && !IsStrict &&
+      !DAG.hasSwiftErrorArg() &&
+      N->getValueType(0).getTypeForEVT(*DAG.getContext()) ==
+          DAG.getMachineFunction().getFunction().getReturnType() &&
+      TLI.isInTailCallPosition(DAG, N, TailChain)) {
+    CallOptions.IsTailCall = true;
+    Chain = TailChain;
+  }
   EVT OpsVT[2] = { N->getOperand(0 + Offset).getValueType(),
                    N->getOperand(1 + Offset).getValueType() };
   CallOptions.setTypeListBeforeSoften(OpsVT, N->getValueType(0));
   std::pair<SDValue, SDValue> Tmp =
       TLI.makeLibCall(DAG, LCImpl, NVT, Ops, CallOptions, SDLoc(N), Chain);
+  if (CallOptions.IsTailCall && !Tmp.second) {
+    // LowerCallTo sets the DAG root for tail calls. During type legalization
+    // the return has not been legalized and its sole user is the root handle.
+    SDValue TailCall = DAG.getRoot();
+    AnalyzeNewValue(TailCall);
+    DAG.ReplaceAllUsesOfValueWith(TailCallRoot, TailCall);
+    DAG.setRoot(SDValue());
+    // The old return's value is dead but its users still need legalization.
+    return DAG.getPOISON(NVT);
+  }
   if (IsStrict)
     ReplaceValueWith(SDValue(N, 1), Tmp.second);
   return Tmp.first;
@@ -359,16 +380,16 @@ SDValue DAGTypeLegalizer::SoftenFloatRes_FCANONICALIZE(SDNode *N) {
   return BitConvertToInteger(Mul);
 }
 
-SDValue DAGTypeLegalizer::SoftenFloatRes_FMINNUM(SDNode *N) {
+SDValue DAGTypeLegalizer::SoftenFloatRes_FMINNUM(SDNode *N, SDValue Root) {
   if (SDValue SelCC = TLI.createSelectForFMINNUM_FMAXNUM(N, DAG))
     return SoftenFloatRes_SELECT_CC(SelCC.getNode());
-  return SoftenFloatRes_Binary(N, RTLIB::getFMIN(N->getValueType(0)));
+  return SoftenFloatRes_Binary(N, RTLIB::getFMIN(N->getValueType(0)), Root);
 }
 
-SDValue DAGTypeLegalizer::SoftenFloatRes_FMAXNUM(SDNode *N) {
+SDValue DAGTypeLegalizer::SoftenFloatRes_FMAXNUM(SDNode *N, SDValue Root) {
   if (SDValue SelCC = TLI.createSelectForFMINNUM_FMAXNUM(N, DAG))
     return SoftenFloatRes_SELECT_CC(SelCC.getNode());
-  return SoftenFloatRes_Binary(N, RTLIB::getFMAX(N->getValueType(0)));
+  return SoftenFloatRes_Binary(N, RTLIB::getFMAX(N->getValueType(0)), Root);
 }
 
 SDValue DAGTypeLegalizer::SoftenFloatRes_FMINIMUMNUM(SDNode *N) {
