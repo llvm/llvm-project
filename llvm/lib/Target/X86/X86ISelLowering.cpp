@@ -32326,25 +32326,22 @@ static SDValue LowerShift(SDValue Op, const X86Subtarget &Subtarget,
     SDValue Zero = DAG.getConstant(0, dl, VT);
     SDValue BlendMask = DAG.getTargetConstant(0xaa, dl, MVT::i8);
 
-    SDValue REven, ROdd;
     SDValue AmtEven = DAG.getBitcast(
         ExtVT, DAG.getNode(X86ISD::BLENDI, dl, VT, Amt, Zero, BlendMask));
     SDValue AmtOdd = getTargetVShiftByConstNode(
         X86ISD::VSRLI, dl, ExtVT, DAG.getBitcast(ExtVT, Amt), 16, DAG);
     SDValue RExt = DAG.getBitcast(ExtVT, R);
+    SDValue REven = RExt, ROdd = RExt;
     switch (Opc) {
     case ISD::SHL:
-      REven = RExt;
       ROdd = DAG.getBitcast(
           ExtVT, DAG.getNode(X86ISD::BLENDI, dl, VT, Zero, R, BlendMask));
       break;
     case ISD::SRL:
-      ROdd = RExt;
       REven = DAG.getBitcast(
           ExtVT, DAG.getNode(X86ISD::BLENDI, dl, VT, R, Zero, BlendMask));
       break;
     case ISD::SRA:
-      ROdd = RExt;
       REven =
           getTargetVShiftByConstNode(X86ISD::VSHLI, dl, ExtVT, ROdd, 16, DAG);
       REven =
