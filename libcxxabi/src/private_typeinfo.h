@@ -78,6 +78,17 @@ struct catch_info {
   const void* vbase_cookie;
 };
 
+inline constexpr struct has_unique_dst_type_tag {
+} has_unique_dst_type;
+
+struct search_flags {
+  explicit search_flags() = default;
+  explicit search_flags(has_unique_dst_type_tag) : has_unique_dst_type(true) {}
+
+  bool is_public_path      = true;
+  bool has_unique_dst_type = false;
+};
+
 struct _LIBCXXABI_HIDDEN __dynamic_cast_info {
   // const data supplied to the search:
 
@@ -101,11 +112,6 @@ struct _LIBCXXABI_HIDDEN __dynamic_cast_info {
 
   // Number of dst_types not below (static_ptr, static_type)
   int number_to_dst_ptr;
-
-  // Data that helps stop the search before the entire tree is searched:
-
-  // Whether we know that there is a unique dst_type in the graph.
-  bool has_unique_dst_type;
 };
 
 enum class result {
@@ -124,67 +130,67 @@ public:
   _LIBCXXABI_HIDDEN ~__class_type_info() override;
 
   _LIBCXXABI_HIDDEN [[nodiscard]] result
-  process_static_type_above_dst(__dynamic_cast_info*, const void*, const void*, path_kind) const;
-  _LIBCXXABI_HIDDEN void process_static_type_below_dst(__dynamic_cast_info*, const void*, path_kind) const;
+  process_static_type_above_dst(__dynamic_cast_info*, const void*, const void*, search_flags) const;
+  _LIBCXXABI_HIDDEN void process_static_type_below_dst(__dynamic_cast_info*, const void*, search_flags) const;
   _LIBCXXABI_HIDDEN [[nodiscard]] result process_found_base_class(catch_info*, void*, path_kind) const;
 
   template <bool use_strcmp>
   [[nodiscard]] _LIBCXXABI_HIDDEN result search_above_dst(
-      __dynamic_cast_info* info, const void* dst_ptr, const void* current_ptr, path_kind path_below) const {
+      __dynamic_cast_info* info, const void* dst_ptr, const void* current_ptr, search_flags flags) const {
 #ifdef _LIBCXXABI_FORGIVING_DYNAMIC_CAST
     if constexpr (use_strcmp)
-      return search_above_dst_strcmp(info, dst_ptr, current_ptr, path_below);
+      return search_above_dst_strcmp(info, dst_ptr, current_ptr, flags);
     else
-      return search_above_dst_ptrcmp(info, dst_ptr, current_ptr, path_below);
+      return search_above_dst_ptrcmp(info, dst_ptr, current_ptr, flags);
 #else
     static_assert(!use_strcmp);
-    return search_above_dst_ptrcmp(info, dst_ptr, current_ptr, path_below);
+    return search_above_dst_ptrcmp(info, dst_ptr, current_ptr, flags);
 #endif
   }
 
   template <bool use_strcmp>
   [[nodiscard]] _LIBCXXABI_HIDDEN result
-  search_below_dst(__dynamic_cast_info* info, const void* current_ptr, path_kind path_below) const {
+  search_below_dst(__dynamic_cast_info* info, const void* current_ptr, search_flags flags) const {
 #ifdef _LIBCXXABI_FORGIVING_DYNAMIC_CAST
     if constexpr (use_strcmp)
-      return search_below_dst_strcmp(info, current_ptr, path_below);
+      return search_below_dst_strcmp(info, current_ptr, flags);
     else
-      return search_below_dst_ptrcmp(info, current_ptr, path_below);
+      return search_below_dst_ptrcmp(info, current_ptr, flags);
 #else
     static_assert(!use_strcmp);
-    return search_below_dst_ptrcmp(info, current_ptr, path_below);
+    return search_below_dst_ptrcmp(info, current_ptr, flags);
 #endif
   }
 
   template <bool use_strcmp>
   _LIBCXXABI_HIDDEN result search_above_dst_impl(
-      __dynamic_cast_info* info, const void* dst_ptr, const void* current_ptr, path_kind path_below) const;
+      __dynamic_cast_info* info, const void* dst_ptr, const void* current_ptr, search_flags flags) const;
 
   _LIBCXXABI_HIDDEN [[nodiscard]] virtual result search_above_dst_ptrcmp(
-      __dynamic_cast_info* info, const void* dst_ptr, const void* current_ptr, path_kind path_below) const {
-    return search_above_dst_impl<false>(info, dst_ptr, current_ptr, path_below);
+      __dynamic_cast_info* info, const void* dst_ptr, const void* current_ptr, search_flags flags) const {
+    return search_above_dst_impl<false>(info, dst_ptr, current_ptr, flags);
   }
 
 #ifdef _LIBCXXABI_FORGIVING_DYNAMIC_CAST
   _LIBCXXABI_HIDDEN [[nodiscard]] virtual result search_above_dst_strcmp(
-      __dynamic_cast_info* info, const void* dst_ptr, const void* current_ptr, path_kind path_below) const {
-    return search_above_dst_impl<true>(info, dst_ptr, current_ptr, path_below);
+      __dynamic_cast_info* info, const void* dst_ptr, const void* current_ptr, search_flags flags) const {
+    return search_above_dst_impl<true>(info, dst_ptr, current_ptr, flags);
   }
 #endif
 
   template <bool use_strcmp>
   [[nodiscard]] _LIBCXXABI_HIDDEN
-      result search_below_dst_impl(__dynamic_cast_info* info, const void* current_ptr, path_kind path_below) const;
+      result search_below_dst_impl(__dynamic_cast_info* info, const void* current_ptr, search_flags flags) const;
 
   _LIBCXXABI_HIDDEN [[nodiscard]] virtual result
-  search_below_dst_ptrcmp(__dynamic_cast_info* catch_info, const void* current_ptr, path_kind path_below) const {
-    return search_below_dst_impl<false>(catch_info, current_ptr, path_below);
+  search_below_dst_ptrcmp(__dynamic_cast_info* catch_info, const void* current_ptr, search_flags flags) const {
+    return search_below_dst_impl<false>(catch_info, current_ptr, flags);
   }
 
 #ifdef _LIBCXXABI_FORGIVING_DYNAMIC_CAST
   _LIBCXXABI_HIDDEN [[nodiscard]] virtual result
-  search_below_dst_strcmp(__dynamic_cast_info* info, const void* current_ptr, path_kind path_below) const {
-    return search_below_dst_impl<true>(info, current_ptr, path_below);
+  search_below_dst_strcmp(__dynamic_cast_info* info, const void* current_ptr, search_flags flags) const {
+    return search_below_dst_impl<true>(info, current_ptr, flags);
   }
 #endif
 
@@ -201,26 +207,26 @@ public:
 
   template <bool use_strcmp>
   [[nodiscard]] _LIBCXXABI_HIDDEN result
-  search_above_dst_impl(__dynamic_cast_info*, const void*, const void*, path_kind) const;
+  search_above_dst_impl(__dynamic_cast_info*, const void*, const void*, search_flags) const;
 
   _LIBCXXABI_HIDDEN [[nodiscard]] result search_above_dst_ptrcmp(
-      __dynamic_cast_info* info, const void* dst_ptr, const void* current_ptr, path_kind path_below) const final {
-    return search_above_dst_impl<false>(info, dst_ptr, current_ptr, path_below);
+      __dynamic_cast_info* info, const void* dst_ptr, const void* current_ptr, search_flags flags) const final {
+    return search_above_dst_impl<false>(info, dst_ptr, current_ptr, flags);
   }
 
 #ifdef _LIBCXXABI_FORGIVING_DYNAMIC_CAST
   _LIBCXXABI_HIDDEN [[nodiscard]] result search_above_dst_strcmp(
-      __dynamic_cast_info* info, const void* dst_ptr, const void* current_ptr, path_kind path_below) const final {
-    return search_above_dst_impl<true>(info, dst_ptr, current_ptr, path_below);
+      __dynamic_cast_info* info, const void* dst_ptr, const void* current_ptr, search_flags flags) const final {
+    return search_above_dst_impl<true>(info, dst_ptr, current_ptr, flags);
   }
 #endif
 
   template <bool use_strcmp>
-  [[nodiscard]] _LIBCXXABI_HIDDEN result search_below_dst_impl(__dynamic_cast_info*, const void*, path_kind) const;
+  [[nodiscard]] _LIBCXXABI_HIDDEN result search_below_dst_impl(__dynamic_cast_info*, const void*, search_flags) const;
 
   _LIBCXXABI_HIDDEN [[nodiscard]] result
-  search_below_dst_ptrcmp(__dynamic_cast_info* info, const void* current_ptr, path_kind path_below) const final {
-    return search_below_dst_impl<false>(info, current_ptr, path_below);
+  search_below_dst_ptrcmp(__dynamic_cast_info* info, const void* current_ptr, search_flags flags) const final {
+    return search_below_dst_impl<false>(info, current_ptr, flags);
   }
 
   _LIBCXXABI_HIDDEN [[nodiscard]] result has_unambiguous_public_base(catch_info*, void*, path_kind) const final;
@@ -238,9 +244,9 @@ public:
   };
 
   template <bool use_strcmp>
-  [[nodiscard]] result search_above_dst(__dynamic_cast_info*, const void*, const void*, path_kind) const;
+  [[nodiscard]] result search_above_dst(__dynamic_cast_info*, const void*, const void*, search_flags) const;
   template <bool use_strcmp>
-  [[nodiscard]] result search_below_dst(__dynamic_cast_info*, const void*, path_kind) const;
+  [[nodiscard]] result search_below_dst(__dynamic_cast_info*, const void*, search_flags) const;
   [[nodiscard]] result has_unambiguous_public_base(catch_info*, void*, path_kind) const;
 };
 
@@ -262,29 +268,29 @@ public:
 
   template <bool use_strcmp>
   [[nodiscard]] _LIBCXXABI_HIDDEN result
-  search_above_dst_impl(__dynamic_cast_info*, const void*, const void*, path_kind) const;
+  search_above_dst_impl(__dynamic_cast_info*, const void*, const void*, search_flags) const;
   _LIBCXXABI_HIDDEN [[nodiscard]] result search_above_dst_ptrcmp(
-      __dynamic_cast_info* info, const void* dst_ptr, const void* current_ptr, path_kind path_below) const final {
-    return search_above_dst_impl<false>(info, dst_ptr, current_ptr, path_below);
+      __dynamic_cast_info* info, const void* dst_ptr, const void* current_ptr, search_flags flags) const final {
+    return search_above_dst_impl<false>(info, dst_ptr, current_ptr, flags);
   }
 #ifdef _LIBCXXABI_FORGIVING_DYNAMIC_CAST
   _LIBCXXABI_HIDDEN [[nodiscard]] result search_above_dst_strcmp(
-      __dynamic_cast_info* info, const void* dst_ptr, const void* current_ptr, path_kind path_below) const final {
-    return search_above_dst_impl<true>(info, dst_ptr, current_ptr, path_below);
+      __dynamic_cast_info* info, const void* dst_ptr, const void* current_ptr, search_flags flags) const final {
+    return search_above_dst_impl<true>(info, dst_ptr, current_ptr, flags);
   }
 #endif
 
   template <bool use_strcmp>
-  [[nodiscard]] _LIBCXXABI_HIDDEN result search_below_dst_impl(__dynamic_cast_info*, const void*, path_kind) const;
+  [[nodiscard]] _LIBCXXABI_HIDDEN result search_below_dst_impl(__dynamic_cast_info*, const void*, search_flags) const;
 
   _LIBCXXABI_HIDDEN [[nodiscard]] result
-  search_below_dst_ptrcmp(__dynamic_cast_info* info, const void* current_ptr, path_kind path_below) const final {
-    return search_below_dst_impl<false>(info, current_ptr, path_below);
+  search_below_dst_ptrcmp(__dynamic_cast_info* info, const void* current_ptr, search_flags flags) const final {
+    return search_below_dst_impl<false>(info, current_ptr, flags);
   }
 #ifdef _LIBCXXABI_FORGIVING_DYNAMIC_CAST
   _LIBCXXABI_HIDDEN [[nodiscard]] result
-  search_below_dst_strcmp(__dynamic_cast_info* info, const void* current_ptr, path_kind path_below) const final {
-    return search_below_dst_impl<true>(info, current_ptr, path_below);
+  search_below_dst_strcmp(__dynamic_cast_info* info, const void* current_ptr, search_flags flags) const final {
+    return search_below_dst_impl<true>(info, current_ptr, flags);
   }
 #endif
   _LIBCXXABI_HIDDEN [[nodiscard]] result has_unambiguous_public_base(catch_info*, void*, path_kind) const final;
