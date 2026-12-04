@@ -2808,6 +2808,15 @@ def CIR_CmpOp : CIR_FenvOp<"cmp", [SameTypeOperands]> {
     }]>
   ];
 
+  let extraClassDeclaration = [{
+    /// The comparison of `lhs` and `rhs` as a `#cir.bool`, when both are
+    /// integer or boolean constants; null otherwise.
+    // TODO: Make this the op's folder. That folds constant comparisons in
+    // the default pipeline too.
+    mlir::Attribute foldConstantOperands(mlir::Attribute lhs,
+                                         mlir::Attribute rhs);
+  }];
+
   let hasVerifier = 1;
   let isLLVMLoweringRecursive = true;
   let hasCXXABILowering = true;

@@ -90,6 +90,32 @@ int for_ever(int x) {
   }
 }
 
+// Constant comparisons in loop conditions fold.
+
+// CHECK-DAG: function-exit.cpp:[[@LINE+1]]:1: remark: [Analysis] function-exit | Category:function-exit | Kind=return_only, Remark="control returns but never reaches the end of the body"
+int while_const_cmp(int x) {
+  while (1 == 1) {
+    if (x)
+      return 1;
+  }
+}
+
+// CHECK-DAG: function-exit.cpp:[[@LINE+1]]:1: remark: [Analysis] function-exit | Category:function-exit | Kind=return_only, Remark="control returns but never reaches the end of the body"
+int for_sizeof_cmp(int x) {
+  for (; sizeof(int) == 4;) {
+    if (x)
+      return 1;
+  }
+}
+
+// CHECK-DAG: function-exit.cpp:[[@LINE+1]]:1: remark: [Analysis] function-exit | Category:function-exit | Kind=return_only, Remark="control returns but never reaches the end of the body"
+int do_while_const_cmp(int x) {
+  do {
+    if (x)
+      return 1;
+  } while (2 > 1);
+}
+
 // CHECK-DAG: function-exit.cpp:[[@LINE+1]]:1: remark: [Analysis] function-exit | Category:function-exit | Kind=may_reach_end, Remark="control reaches the end of the body on some paths"
 int while_may_not_run(int x) {
   while (x)
