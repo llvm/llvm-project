@@ -21,12 +21,7 @@
 
 #include "test_iterators.h"
 
-struct S {
-  int member;
-  const long& get_const_ref() const;
-  S&& get_rvalue_ref();
-  S* get_pointer() const;
-};
+struct S {};
 
 // The identity projection yields the value type of the iterator, without cv-qualifiers.
 static_assert(std::same_as<std::projected_value_t<int*, std::identity>, int>);
@@ -50,8 +45,9 @@ static_assert(std::same_as<std::projected_value_t<bidirectional_iterator<S*>, in
 static_assert(std::same_as<std::projected_value_t<random_access_iterator<S*>, int S::*>, int>);
 static_assert(std::same_as<std::projected_value_t<contiguous_iterator<S*>, int S::*>, int>);
 
-// The projection is invoked with an lvalue of the value type (iter_value_t<I>&), not with the
-// reference type of the iterator.
+// The projection is invoked with an lvalue of the value type (iter_value_t<I>&). The value type is a cv-unqualified
+// object type, so iter_value_t<I>& is potentially different from the reference type of the iterator.
+// For const int*, iter_value_t<I>& is int& while iter_reference_t<I> is const int&.
 struct ValueOrReference {
   int operator()(std::iter_value_t<const int*>&) const;
   long operator()(std::iter_reference_t<const int*>) const;
@@ -61,12 +57,18 @@ static_assert(std::same_as<std::projected_value_t<const int*, ValueOrReference>,
 // In particular, the result is the value type for iterators whose reference type is a proxy.
 static_assert(std::same_as<std::projected_value_t<std::vector<bool>::iterator, std::identity>, bool>);
 
-// The projection is invoked as an lvalue (Proj&).
-struct LvalueOrRvalue {
+// The projection is invoked as a non-const, non-volatile lvalue (Proj&).
+struct QualifiedCallOperators {
   int operator()(int&) &;
+  long operator()(int&) const&;
+  long operator()(int&) volatile&;
+  long operator()(int&) const volatile&;
   long operator()(int&) &&;
+  long operator()(int&) const&&;
+  long operator()(int&) volatile&&;
+  long operator()(int&) const volatile&&;
 };
-static_assert(std::same_as<std::projected_value_t<int*, LvalueOrRvalue>, int>);
+static_assert(std::same_as<std::projected_value_t<int*, QualifiedCallOperators>, int>);
 
 template <class I, class Proj>
 constexpr bool has_projected_value = requires { typename std::projected_value_t<I, Proj>; };
