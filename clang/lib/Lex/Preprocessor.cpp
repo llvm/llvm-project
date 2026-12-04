@@ -57,7 +57,6 @@
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
-#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/Capacity.h"
@@ -200,8 +199,29 @@ Preprocessor::~Preprocessor() {
     delete &HeaderInfo;
 }
 
-void Preprocessor::Initialize(const TargetInfo &Target,
-                              const TargetInfo *AuxTarget) {
+#ifndef NDEBUG
+/// Whether \p Builtins were collected for \p Target and \p AuxTarget.
+static bool areBuiltinsFor(const Builtin::TargetBuiltins &Builtins,
+                           const TargetInfo &Target,
+                           const TargetInfo *AuxTarget) {
+  auto SameShards = [](ArrayRef<Builtin::InfosShard> A,
+                       ArrayRef<Builtin::InfosShard> B) {
+    return llvm::equal(
+        A, B, [](const Builtin::InfosShard &X, const Builtin::InfosShard &Y) {
+          return X.Infos.data() == Y.Infos.data() &&
+                 X.Infos.size() == Y.Infos.size();
+        });
+  };
+  return SameShards(Builtins.getTargetShards(), Target.getTargetBuiltins()) &&
+         SameShards(Builtins.getAuxTargetShards(),
+                    AuxTarget ? AuxTarget->getTargetBuiltins()
+                              : SmallVector<Builtin::InfosShard>());
+}
+#endif
+
+void Preprocessor::Initialize(
+    const TargetInfo &Target, const TargetInfo *AuxTarget,
+    std::shared_ptr<const Builtin::TargetBuiltins> SharedBuiltins) {
   assert((!this->Target || this->Target == &Target) &&
          "Invalid override of target information");
   this->Target = &Target;
@@ -210,12 +230,22 @@ void Preprocessor::Initialize(const TargetInfo &Target,
          "Invalid override of aux target information.");
   this->AuxTarget = AuxTarget;
 
-  // Initialize information about built-ins.
-  BuiltinInfo->InitializeTarget(Target, AuxTarget);
+  // Initialize information about built-ins. The context is replaced rather
+  // than created here because an ASTContext may already refer to it.
+  assert(
+      (!SharedBuiltins || areBuiltinsFor(*SharedBuiltins, Target, AuxTarget)) &&
+      "Builtins collected for other targets");
+  *BuiltinInfo = SharedBuiltins ? Builtin::Context(std::move(SharedBuiltins))
+                                : Builtin::Context(Target, AuxTarget);
   HeaderInfo.setTarget(Target);
 
   // Populate the identifier table with info about keywords for the current language.
   Identifiers.AddKeywords(LangOpts);
+
+  // Make the identifier table assign builtin IDs. This is done before any AST
+  // file gets loaded, so that the identifiers read from AST files get their
+  // builtin IDs from this compilation rather than from the AST file.
+  Identifiers.setBuiltinInfo(*BuiltinInfo, LangOpts);
 
   // Initialize the __FTL_EVAL_METHOD__ macro to the TargetInfo.
   setTUFPEvalMethod(getTargetInfo().getFPEvalMethod());
@@ -1020,11 +1050,21 @@ void Preprocessor::Lex(Token &Result) {
     // This token is injected to represent the translation of '#include "a.h"'
     // into "import a.h;". Mimic the notional ';'.
     case tok::annot_module_include:
-    case tok::annot_repl_input_end:
     case tok::semi:
       TrackGMFState.handleSemi();
       StdCXXImportSeqState.handleSemi();
       ModuleDeclState.handleSemi();
+      break;
+    case tok::eof:
+      if (getLangOpts().IncrementalExtensions) {
+        TrackGMFState.handleSemi();
+        StdCXXImportSeqState.handleSemi();
+        ModuleDeclState.handleSemi();
+      } else {
+        TrackGMFState.handleMisc();
+        StdCXXImportSeqState.handleMisc();
+        ModuleDeclState.handleMisc();
+      }
       break;
     case tok::header_name:
     case tok::annot_header_unit:
@@ -1098,8 +1138,7 @@ void Preprocessor::LexTokensUntilEOF(std::vector<Token> *Tokens) {
   while (1) {
     Token Tok;
     Lex(Tok);
-    if (Tok.isOneOf(tok::unknown, tok::eof, tok::eod,
-                    tok::annot_repl_input_end))
+    if (Tok.isOneOf(tok::unknown, tok::eof, tok::eod))
       break;
     if (Tokens != nullptr)
       Tokens->push_back(Tok);
@@ -1415,7 +1454,6 @@ bool Preprocessor::HandleModuleContextualKeyword(Token &Result) {
         LookUpIdentifierInfo(*NextTok);
       if (NextTok->isOneOf(tok::identifier, tok::colon, tok::semi)) {
         Result.setKind(tok::kw_module);
-        ModuleDeclLoc = Result.getLocation();
         return true;
       }
     }

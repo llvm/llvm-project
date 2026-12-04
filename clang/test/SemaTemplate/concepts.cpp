@@ -2115,3 +2115,54 @@ void baz() {
   auto qux = bar<S>(true, [] {}); // expected-error {{no matching function for call to 'bar'}}
 }
 }
+
+namespace GH223220 {
+
+template <class> struct pair {
+  template <class _Tp>
+  auto operator()(_Tp __t) requires requires { __t < __t; } {return 0;}
+};
+
+pair<int> P;
+template <class _U1>
+decltype(P(_U1())) operator<=>(pair<_U1>, pair<_U1>);
+decltype(P(pair<int>())) g;
+
+}
+
+namespace GH226663 {
+namespace N1 {
+template <typename T>
+concept foo = true;
+}
+
+namespace N2 {
+void bar() {
+  N1::template foo<int>; // expected-warning {{expression result unused}}
+  N2::template foo<int>; // expected-error {{no member named 'foo' in namespace 'GH226663::N2'}}
+}
+} // namespace N2
+}
+
+namespace GH246501 {
+
+template<auto... Vs>
+concept Two = sizeof...(Vs) == 2; // #GH246501_Two
+
+template<auto... Vs>
+  requires Two<Vs...> // #GH246501_Use
+struct S {};
+
+S<1> s;
+// expected-error@-1 {{not satisfied}}
+// expected-note@#GH246501_Use {{does not satisfy}}
+// expected-note@#GH246501_Two {{false}}
+
+S<1, 2> s2;
+
+S<1, 2, 3> s3;
+// expected-error@-1 {{not satisfied}}
+// expected-note@#GH246501_Use {{evaluated to false}}
+// expected-note@#GH246501_Two {{false}}
+
+}

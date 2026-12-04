@@ -42,6 +42,13 @@ def riscv_tuple_extract : RVSDNode<"TUPLE_EXTRACT",
                                    SDTypeProfile<1, 2, [SDTCisVec<0>,
                                                         SDTCisVT<2, i32>]>>;
 
+// Reinterprets a RISC-V vector tuple value as a different vector tuple type
+// with the same register class (i.e. same NF and LMUL), but a different
+// minimum number of elements per field. This is a no-op at the register
+// level, unlike TUPLE_INSERT/TUPLE_EXTRACT which operate on individual
+// vector subregisters.
+def riscv_tuple_cast : RVSDNode<"TUPLE_CAST", SDTypeProfile<1, 1, []>>;
+
 
 //===----------------------------------------------------------------------===//
 // Helpers to define the VL patterns.
@@ -61,18 +68,6 @@ def SDT_RISCVIntBinOp_VL : SDTypeProfile<1, 5, [SDTCisSameAs<0, 1>,
                                                 SDTCVecEltisVT<4, i1>,
                                                 SDTCisSameNumEltsAs<0, 4>,
                                                 SDTCisVT<5, XLenVT>]>;
-
-// Input: (vector, vector/scalar, passthru, mask, roundmode, vl)
-def SDT_RISCVVNBinOp_RM_VL : SDTypeProfile<1, 6, [SDTCisVec<0>, SDTCisInt<0>,
-                                                  SDTCisSameAs<0, 3>,
-                                                  SDTCisSameNumEltsAs<0, 1>,
-                                                  SDTCisVec<1>,
-                                                  SDTCisOpSmallerThanOp<2, 1>,
-                                                  SDTCisSameAs<0, 2>,
-                                                  SDTCisSameNumEltsAs<0, 4>,
-                                                  SDTCVecEltisVT<4, i1>,
-                                                  SDTCisVT<5, XLenVT>,
-                                                  SDTCisVT<6, XLenVT>]>;
 
 def SDT_RISCVFPUnOp_VL : SDTypeProfile<1, 3, [SDTCisSameAs<0, 1>,
                                               SDTCisVec<0>, SDTCisFP<0>,
@@ -745,6 +740,8 @@ def SplatPat_simm5_plus1_nodec
 def SplatPat_simm5_plus1_nonzero
     : ComplexPattern<vAny, 1, "selectVSplatSimm5Plus1NonZero", [], [], 3>;
 def SplatPat_imm64_neg : ComplexPattern<vAny, 1, "selectVSplatImm64Neg", [], [], 3>;
+def gi_SplatPat_simm5 : GIComplexOperandMatcher<s32, "selectVSplatSimm5">,
+                        GIComplexPatternEquiv<SplatPat_simm5>;
 
 // Selects extends or truncates of splats where we only care about the lowest 8
 // bits of each element.
@@ -760,6 +757,14 @@ def sew8simm5  : ComplexPattern<XLenVT, 1, "selectRVVSimm5<8>",  []>;
 def sew16simm5 : ComplexPattern<XLenVT, 1, "selectRVVSimm5<16>", []>;
 def sew32simm5 : ComplexPattern<XLenVT, 1, "selectRVVSimm5<32>", []>;
 def sew64simm5 : ComplexPattern<XLenVT, 1, "selectRVVSimm5<64>", []>;
+def gi_sew8simm5  : GIComplexOperandMatcher<s32, "selectRVVSimm5<8>">,
+                    GIComplexPatternEquiv<sew8simm5>;
+def gi_sew16simm5 : GIComplexOperandMatcher<s32, "selectRVVSimm5<16>">,
+                    GIComplexPatternEquiv<sew16simm5>;
+def gi_sew32simm5 : GIComplexOperandMatcher<s32, "selectRVVSimm5<32>">,
+                    GIComplexPatternEquiv<sew32simm5>;
+def gi_sew64simm5 : GIComplexOperandMatcher<s32, "selectRVVSimm5<64>">,
+                    GIComplexPatternEquiv<sew64simm5>;
 
 class VPatUnaryVL_V<SDPatternOperator vop,
                     string instruction_name,

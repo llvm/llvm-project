@@ -20,7 +20,6 @@ class ASTStructExtractor;
 class Address;
 class AddressRange;
 class AddressRanges;
-class AddressRangeList;
 class AddressResolver;
 class ProcessAddress;
 class ArchSpec;
@@ -139,6 +138,7 @@ class ObjectFileJITDelegate;
 class OperatingSystem;
 class OperatingSystemInterface;
 class OptionGroup;
+class OptionGroupLanguageExpression;
 class OptionGroupOptions;
 class OptionGroupPlatform;
 class OptionValue;
@@ -197,6 +197,7 @@ class ScriptedMetadata;
 class ScriptedBreakpointInterface;
 class ScriptedCommandInterface;
 class ScriptedHookInterface;
+class ScriptedInstanceRegistry;
 class ScriptedPlatformInterface;
 class ScriptedProcessInterface;
 class ScriptedThreadInterface;
@@ -210,7 +211,6 @@ class Section;
 class SectionList;
 class SectionLoadHistory;
 class SectionLoadList;
-class Settings;
 class SourceManager;
 class SourceManagerImpl;
 class StackFrame;
@@ -248,6 +248,7 @@ class SyntheticFrameProvider;
 class SystemRuntime;
 class Progress;
 class Target;
+class TargetGroup;
 class TargetList;
 class TargetProperties;
 class Thread;
@@ -298,7 +299,6 @@ class UnwindPlan;
 class UnwindTable;
 class UserExpression;
 class UtilityFunction;
-class VMRange;
 class Value;
 class ValueList;
 class ValueObject;
@@ -314,9 +314,8 @@ class Watchpoint;
 class WatchpointList;
 class WatchpointOptions;
 class WatchpointResource;
-class WatchpointResourceCollection;
-class WatchpointSetOptions;
 struct CompilerContext;
+struct InitializationOptions;
 struct LineEntry;
 struct PropertyDefinition;
 struct ScriptSummaryFormat;
@@ -436,6 +435,10 @@ typedef std::unique_ptr<lldb_private::ScriptedProcessInterface>
     ScriptedProcessInterfaceUP;
 typedef std::shared_ptr<lldb_private::ScriptedHookInterface>
     ScriptedHookInterfaceSP;
+typedef std::shared_ptr<lldb_private::ScriptedInstanceRegistry>
+    ScriptedInstanceRegistrySP;
+typedef std::weak_ptr<lldb_private::ScriptedInstanceRegistry>
+    ScriptedInstanceRegistryWP;
 typedef std::shared_ptr<lldb_private::ScriptedThreadInterface>
     ScriptedThreadInterfaceSP;
 typedef std::shared_ptr<lldb_private::ScriptedThreadPlanInterface>
@@ -485,6 +488,8 @@ typedef std::shared_ptr<lldb_private::SyntheticChildrenFrontEnd>
     SyntheticChildrenFrontEndSP;
 typedef std::shared_ptr<lldb_private::Target> TargetSP;
 typedef std::weak_ptr<lldb_private::Target> TargetWP;
+typedef std::shared_ptr<lldb_private::TargetGroup> TargetGroupSP;
+typedef std::weak_ptr<lldb_private::TargetGroup> TargetGroupWP;
 typedef std::shared_ptr<lldb_private::Thread> ThreadSP;
 typedef std::weak_ptr<lldb_private::Thread> ThreadWP;
 typedef std::shared_ptr<lldb_private::ThreadCollection> ThreadCollectionSP;

@@ -16,10 +16,13 @@
 #include "llvm/Analysis/LoopAccessAnalysis.h"
 #include "llvm/Analysis/MemoryLocation.h"
 #include "llvm/Analysis/ScalarEvolution.h"
+#include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
+#include "llvm/Analysis/VectorUtils.h"
 #include "llvm/IR/Verifier.h"
 #include "llvm/SandboxIR/Function.h"
 #include "llvm/SandboxIR/Instruction.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include <optional>
 
 namespace llvm::sandboxir {
@@ -131,6 +134,26 @@ public:
   static bool verifyFunction(const Function *F, raw_ostream &OS) {
     const auto &LLVMF = *cast<llvm::Function>(F->Val);
     return llvm::verifyFunction(LLVMF, &OS);
+  }
+
+  static bool TTIAllowsMisalignedMemoryAccesses(TargetTransformInfo &TTI,
+                                                Context &Ctx, unsigned BitWidth,
+                                                unsigned AddressSpace = 0,
+                                                Align Alignment = Align(1),
+                                                unsigned *Fast = nullptr) {
+    return TTI.allowsMisalignedMemoryAccesses(Ctx.LLVMCtx, BitWidth,
+                                              AddressSpace, Alignment, Fast);
+  }
+
+  template <typename ValueRangeT>
+  static void propagateMetadataForVectorization(Instruction *I,
+                                                const ValueRangeT &VL) {
+    auto *LLVM_I = cast<llvm::Instruction>(I->Val);
+    SmallVector<llvm::Value *> LLVM_VL;
+    LLVM_VL.reserve(VL.size());
+    for (Value *V : VL)
+      LLVM_VL.push_back(V->Val);
+    llvm::propagateMetadataForVectorization(LLVM_I, LLVM_VL);
   }
 };
 

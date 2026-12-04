@@ -530,23 +530,23 @@ define void @vf_ordering_issue(ptr %pl, ptr %ps) {
 ; CHECK-NEXT:    [[GEP_S0:%.*]] = getelementptr i8, ptr [[PL]], i64 0
 ; CHECK-NEXT:    [[GEP_L1:%.*]] = getelementptr i8, ptr [[PL]], i64 38
 ; CHECK-NEXT:    [[GEP_L14:%.*]] = getelementptr i8, ptr [[PL]], i64 92
-; CHECK-NEXT:    [[GEP_S11:%.*]] = getelementptr i8, ptr [[PL]], i64 33
+; CHECK-NEXT:    [[GEP_L5:%.*]] = getelementptr i8, ptr [[PL]], i64 33
 ; CHECK-NEXT:    [[GEP_L4:%.*]] = getelementptr i8, ptr [[PL]], i64 4
-; CHECK-NEXT:    [[GEP_L20:%.*]] = getelementptr i8, ptr [[PL]], i64 13
-; CHECK-NEXT:    [[GEP_L21:%.*]] = getelementptr i8, ptr [[PL]], i64 83
-; CHECK-NEXT:    [[GEP_L22:%.*]] = getelementptr i8, ptr [[PL]], i64 32
+; CHECK-NEXT:    [[GEP_L12:%.*]] = getelementptr i8, ptr [[PL]], i64 13
+; CHECK-NEXT:    [[GEP_L13:%.*]] = getelementptr i8, ptr [[PL]], i64 83
+; CHECK-NEXT:    [[GEP_L15:%.*]] = getelementptr i8, ptr [[PL]], i64 32
 ; CHECK-NEXT:    [[GEP_L3:%.*]] = getelementptr i8, ptr [[PL]], i64 15
 ; CHECK-NEXT:    [[GEP_L23:%.*]] = getelementptr i8, ptr [[PL]], i64 23
-; CHECK-NEXT:    [[LOAD5:%.*]] = load i8, ptr [[GEP_S0]], align 1
-; CHECK-NEXT:    [[LOAD7:%.*]] = load i8, ptr [[GEP_L1]], align 1
+; CHECK-NEXT:    [[LOAD0:%.*]] = load i8, ptr [[GEP_S0]], align 1
+; CHECK-NEXT:    [[LOAD1:%.*]] = load i8, ptr [[GEP_L1]], align 1
 ; CHECK-NEXT:    [[LOAD14:%.*]] = load i8, ptr [[GEP_L14]], align 1
-; CHECK-NEXT:    [[LOAD15:%.*]] = load i8, ptr [[GEP_S11]], align 1
-; CHECK-NEXT:    [[LOAD20:%.*]] = load i8, ptr [[GEP_L20]], align 1
-; CHECK-NEXT:    [[LOAD21:%.*]] = load i8, ptr [[GEP_L21]], align 1
-; CHECK-NEXT:    [[LOAD22:%.*]] = load i8, ptr [[GEP_L22]], align 1
+; CHECK-NEXT:    [[LOAD3:%.*]] = load i8, ptr [[GEP_L5]], align 1
+; CHECK-NEXT:    [[LOAD12:%.*]] = load i8, ptr [[GEP_L12]], align 1
+; CHECK-NEXT:    [[LOAD13:%.*]] = load i8, ptr [[GEP_L13]], align 1
+; CHECK-NEXT:    [[LOAD15:%.*]] = load i8, ptr [[GEP_L15]], align 1
 ; CHECK-NEXT:    [[LOAD23:%.*]] = load i8, ptr [[GEP_L23]], align 1
 ; CHECK-NEXT:    [[GEP_S5:%.*]] = getelementptr i8, ptr [[PS]], i64 0
-; CHECK-NEXT:    [[GEP_S7:%.*]] = getelementptr i8, ptr [[PS]], i64 2
+; CHECK-NEXT:    [[GEP_S1:%.*]] = getelementptr i8, ptr [[PS]], i64 2
 ; CHECK-NEXT:    [[GEP_S9:%.*]] = getelementptr i8, ptr [[PS]], i64 4
 ; CHECK-NEXT:    [[GEP_S3:%.*]] = getelementptr i8, ptr [[PS]], i64 6
 ; CHECK-NEXT:    [[GEP_S4:%.*]] = getelementptr i8, ptr [[PS]], i64 8
@@ -558,14 +558,14 @@ define void @vf_ordering_issue(ptr %pl, ptr %ps) {
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <8 x i8>, ptr [[GEP_L4]], align 1
 ; CHECK-NEXT:    [[TMP2:%.*]] = add <8 x i8> [[TMP1]], splat (i8 1)
 ; CHECK-NEXT:    [[TMP3:%.*]] = load <8 x i8>, ptr [[GEP_L3]], align 1
-; CHECK-NEXT:    store i8 [[LOAD5]], ptr [[GEP_S5]], align 1
-; CHECK-NEXT:    store i8 [[LOAD7]], ptr [[GEP_S7]], align 1
+; CHECK-NEXT:    store i8 [[LOAD0]], ptr [[GEP_S5]], align 1
+; CHECK-NEXT:    store i8 [[LOAD1]], ptr [[GEP_S1]], align 1
 ; CHECK-NEXT:    store i8 [[LOAD14]], ptr [[GEP_S9]], align 1
-; CHECK-NEXT:    store i8 [[LOAD15]], ptr [[GEP_S3]], align 1
+; CHECK-NEXT:    store i8 [[LOAD3]], ptr [[GEP_S3]], align 1
 ; CHECK-NEXT:    store <8 x i8> [[TMP2]], ptr [[GEP_S4]], align 1
-; CHECK-NEXT:    store i8 [[LOAD20]], ptr [[GEP_S12]], align 1
-; CHECK-NEXT:    store i8 [[LOAD21]], ptr [[GEP_S13]], align 1
-; CHECK-NEXT:    store i8 [[LOAD22]], ptr [[GEP_S14]], align 1
+; CHECK-NEXT:    store i8 [[LOAD12]], ptr [[GEP_S12]], align 1
+; CHECK-NEXT:    store i8 [[LOAD13]], ptr [[GEP_S13]], align 1
+; CHECK-NEXT:    store i8 [[LOAD15]], ptr [[GEP_S14]], align 1
 ; CHECK-NEXT:    call void @llvm.experimental.vp.strided.store.v8i8.p0.i64(<8 x i8> [[TMP3]], ptr align 1 [[GEP_S15]], i64 2, <8 x i1> splat (i1 true), i32 8)
 ; CHECK-NEXT:    store i8 [[LOAD23]], ptr [[GEP_S23]], align 1
 ; CHECK-NEXT:    ret void
@@ -822,5 +822,30 @@ define void @reversed_addr_data_reorder(ptr %pl, ptr %ps) {
   store i8 %v7, ptr %s5, align 1
   store i8 %v5, ptr %s6, align 1
   store i8 %v4, ptr %s7, align 1
+  ret void
+}
+
+define void @reversed_constant_stride(ptr noalias %pl, ptr noalias %ps) {
+; CHECK-LABEL: define void @reversed_constant_stride(
+; CHECK-SAME: ptr noalias [[PL:%.*]], ptr noalias [[PS:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[GS3:%.*]] = getelementptr inbounds i8, ptr [[PS]], i64 12
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i8>, ptr [[PL]], align 1
+; CHECK-NEXT:    call void @llvm.experimental.vp.strided.store.v4i8.p0.i64(<4 x i8> [[TMP1]], ptr align 1 [[GS3]], i64 -4, <4 x i1> splat (i1 true), i32 4)
+; CHECK-NEXT:    ret void
+;
+  %gl1 = getelementptr inbounds i8, ptr %pl, i64 1
+  %gl2 = getelementptr inbounds i8, ptr %pl, i64 2
+  %gl3 = getelementptr inbounds i8, ptr %pl, i64 3
+  %l0 = load i8, ptr %pl, align 1
+  %l1 = load i8, ptr %gl1, align 1
+  %l2 = load i8, ptr %gl2, align 1
+  %l3 = load i8, ptr %gl3, align 1
+  %gs1 = getelementptr inbounds i8, ptr %ps, i64 4
+  %gs2 = getelementptr inbounds i8, ptr %ps, i64 8
+  %gs3 = getelementptr inbounds i8, ptr %ps, i64 12
+  store i8 %l0, ptr %gs3, align 1
+  store i8 %l1, ptr %gs2, align 1
+  store i8 %l2, ptr %gs1, align 1
+  store i8 %l3, ptr %ps, align 1
   ret void
 }

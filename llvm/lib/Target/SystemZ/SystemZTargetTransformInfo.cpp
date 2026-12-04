@@ -354,14 +354,6 @@ SystemZTTIImpl::getIntImmCostIntrin(Intrinsic::ID IID, unsigned Idx,
   return SystemZTTIImpl::getIntImmCost(Imm, Ty, CostKind);
 }
 
-TargetTransformInfo::PopcntSupportKind
-SystemZTTIImpl::getPopcntSupport(unsigned TyWidth) const {
-  assert(isPowerOf2_32(TyWidth) && "Type width must be power of 2");
-  if (ST->hasPopulationCount() && TyWidth <= 64)
-    return TTI::PSK_FastHardware;
-  return TTI::PSK_Software;
-}
-
 void SystemZTTIImpl::getUnrollingPreferences(
     Loop *L, ScalarEvolution &SE, TTI::UnrollingPreferences &UP,
     OptimizationRemarkEmitter *ORE) const {
@@ -611,13 +603,14 @@ static bool isFoldableRMW(const Instruction *I, Type *Ty) {
 InstructionCost SystemZTTIImpl::getArithmeticInstrCost(
     unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind,
     TTI::OperandValueInfo Op1Info, TTI::OperandValueInfo Op2Info,
-    ArrayRef<const Value *> Args, const Instruction *CxtI) const {
+    ArrayRef<const Value *> Args, const Instruction *CtxI,
+    const TargetLibraryInfo *TLibInfo, ArrayRef<const Value *> Scalars) const {
 
   // TODO: Handle more cost kinds.
   if (CostKind != TTI::TCK_RecipThroughput)
-    return BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Op1Info,
-                                         Op2Info, Args, CxtI);
-  if (CxtI && Ty && !Ty->isVectorTy() && isFoldableRMW(CxtI, Ty))
+    return BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Op1Info, Op2Info,
+                                         Args, CtxI, TLibInfo, Scalars);
+  if (CtxI && Ty && !Ty->isVectorTy() && isFoldableRMW(CtxI, Ty))
     return TTI::TCC_Free;
   // TODO: return a good value for BB-VECTORIZER that includes the
   // immediate loads, which we do not want to count for the loop
@@ -791,15 +784,14 @@ InstructionCost SystemZTTIImpl::getArithmeticInstrCost(
 
   // Fallback to the default implementation.
   return BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Op1Info, Op2Info,
-                                       Args, CxtI);
+                                       Args, CtxI, TLibInfo, Scalars);
 }
 
-InstructionCost
-SystemZTTIImpl::getShuffleCost(TTI::ShuffleKind Kind, VectorType *DstTy,
-                               VectorType *SrcTy, TTI::TargetCostKind CostKind,
-                               ArrayRef<int> Mask, int Index, VectorType *SubTp,
-                               ArrayRef<const Value *> Args,
-                               const Instruction *CxtI) const {
+InstructionCost SystemZTTIImpl::getShuffleCost(
+    TTI::ShuffleKind Kind, VectorType *DstTy, VectorType *SrcTy,
+    TTI::TargetCostKind CostKind, ArrayRef<int> Mask, int Index,
+    VectorType *SubTp, ArrayRef<const Value *> Args, const Instruction *CtxI,
+    TTI::VectorInstrContext VIC) const {
   Kind = improveShuffleKindFromMask(Kind, Mask, SrcTy, Index, SubTp);
   if (ST->hasVector()) {
     unsigned NumVectors = getNumVectorRegs(SrcTy);
@@ -1293,7 +1285,7 @@ bool SystemZTTIImpl::isFoldableLoad(const LoadInst *Ld,
   if (!Ld->hasOneUse())
     return false;
   FoldedValue = Ld;
-  const Instruction *UserI = cast<Instruction>(*Ld->user_begin());
+  const Instruction *UserI = *Ld->user_begin();
   unsigned LoadedBits = getScalarSizeInBits(Ld->getType());
   unsigned TruncBits = 0;
   unsigned SExtBits = 0;
@@ -1309,7 +1301,7 @@ bool SystemZTTIImpl::isFoldableLoad(const LoadInst *Ld,
   }
   if (TruncBits || SExtBits || ZExtBits) {
     FoldedValue = UserI;
-    UserI = cast<Instruction>(*UserI->user_begin());
+    UserI = *UserI->user_begin();
     // Load (single use) -> trunc/extend (single use) -> UserI
   }
   if ((UserI->getOpcode() == Instruction::Sub ||
@@ -1402,7 +1394,7 @@ InstructionCost SystemZTTIImpl::getMemoryOpCost(unsigned Opcode, Type *Src,
     // Store the load or its truncated or extended value in FoldedValue.
     const Instruction *FoldedValue = nullptr;
     if (isFoldableLoad(cast<LoadInst>(I), FoldedValue)) {
-      const Instruction *UserI = cast<Instruction>(*FoldedValue->user_begin());
+      const Instruction *UserI = *FoldedValue->user_begin();
       assert (UserI->getNumOperands() == 2 && "Expected a binop.");
 
       // UserI can't fold two loads, so in that case return 0 cost only
@@ -1442,7 +1434,7 @@ InstructionCost SystemZTTIImpl::getMemoryOpCost(unsigned Opcode, Type *Src,
   if (((!Src->isVectorTy() && NumOps == 1) || ST->hasVectorEnhancements2()) &&
       I != nullptr) {
     if (Opcode == Instruction::Load && I->hasOneUse()) {
-      const Instruction *LdUser = cast<Instruction>(*I->user_begin());
+      const Instruction *LdUser = *I->user_begin();
       // In case of load -> bswap -> store, return normal cost for the load.
       if (isBswapIntrinsicCall(LdUser) &&
           (!LdUser->hasOneUse() || !isa<StoreInst>(*LdUser->user_begin())))
