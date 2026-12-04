@@ -11,9 +11,10 @@
 // `implicit` terminator). Operations implementing RegionBranchOpInterface are
 // walked through their region successors, narrowed by constant operands;
 // break, continue, switches and cleanup scopes are handled on their own.
-// Reachable noreturn calls, user traps and throws are one more kind of exit,
-// the edges CheckFallThrough uses to tell MaybeFallThrough from
-// AlwaysFallThrough.
+// Reachable noreturn calls, user traps and throws no catch-all handler catches
+// are one more kind of exit, the edges CheckFallThrough uses to tell
+// MaybeFallThrough from AlwaysFallThrough. Constructs not classified the way
+// the CFG does yet make the result Unknown.
 //
 //===----------------------------------------------------------------------===//
 
@@ -21,6 +22,7 @@
 
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/Remarks.h"
+#include "mlir/IR/SymbolTable.h"
 #include "mlir/IR/Threading.h"
 #include "mlir/Interfaces/ControlFlowInterfaces.h"
 #include "clang/CIR/Dialect/Analysis/CIRConstantFolding.h"
@@ -153,7 +155,7 @@ public:
   FunctionExitAnalyzer(FuncOp func, GlobalBlockAddresses &globalAddresses)
       : func(func), gotoTargets(func, globalAddresses) {}
 
-  FunctionExitKind run();
+  void run(FunctionExitResult &result);
 
 private:
   using BranchTerminators =
@@ -170,10 +172,27 @@ private:
   void visitTerminator(mlir::Operation *op, Exits &exits,
                        llvm::SmallVectorImpl<mlir::Block *> &liveSuccessors,
                        BranchTerminators *branchTerms);
+  bool isCaughtByCatchAll(ThrowOp op) const;
+  bool setsNoReturnFlag(mlir::Operation &op) const;
+
+  /// Keeps the first operation the analysis does not support.
+  void markUnsupported(mlir::Operation *op, llvm::StringRef reason) {
+    if (!unsupportedOp) {
+      unsupportedOp = op;
+      unsupportedReason = reason;
+    }
+  }
 
   FuncOp func;
+  /// The region analyzed: the function's body, or a coroutine's user body.
+  mlir::Region *body = nullptr;
   GotoTargets gotoTargets;
   ConstantFolder folder;
+  mlir::Operation *unsupportedOp = nullptr;
+  llvm::StringRef unsupportedReason;
+  /// Flags of the enclosing cleanup scopes that guard a noreturn call in their
+  /// cleanup.
+  llvm::SmallVector<mlir::Value> noReturnFlags;
   /// The enclosing switches, innermost last. A reachable switch dispatches to
   /// all of its cases, wherever they are nested in its body.
   struct SwitchState {
@@ -235,6 +254,60 @@ static bool isNoReturnCall(mlir::Operation *op) {
   return call && call.isNoReturn();
 }
 
+/// Whether `value` is the address of a noreturn function.
+static bool isNoReturnFunctionAddress(mlir::Value value) {
+  mlir::FlatSymbolRefAttr symbol;
+  if (auto getGlobal = value.getDefiningOp<GetGlobalOp>()) {
+    symbol = getGlobal.getNameAttr();
+  } else if (auto constant = value.getDefiningOp<ConstantOp>()) {
+    auto view = mlir::dyn_cast<GlobalViewAttr>(constant.getValue());
+    if (view && !view.getIndices())
+      symbol = view.getSymbol();
+  }
+  if (!symbol)
+    return false;
+  auto callee = mlir::SymbolTable::lookupNearestSymbolFrom<FuncOp>(
+      value.getParentRegion()->getParentOp(), symbol);
+  return callee && callee->hasAttr(CIRDialect::getNoReturnAttrName());
+}
+
+/// Whether the indirect `call` may call a noreturn function: its callee is a
+/// constant address of one, or is loaded from a variable one is stored into.
+/// Sema then treats a call right before the end of the body as noreturn.
+// TODO: Mirror Sema's areAllValuesNoReturn.
+static bool mayCallNoReturnFunctionPointer(CIRCallOpInterface call) {
+  if (!call.isIndirect())
+    return false;
+  mlir::Value callee = call.getIndirectCall();
+  if (isNoReturnFunctionAddress(callee))
+    return true;
+  auto load = callee.getDefiningOp<LoadOp>();
+  auto alloca = load ? load.getAddr().getDefiningOp<AllocaOp>() : AllocaOp();
+  return alloca && llvm::any_of(alloca->getUsers(), [&](mlir::Operation *user) {
+           auto store = mlir::dyn_cast<StoreOp>(user);
+           return store && store.getAddr() == alloca.getResult() &&
+                  isNoReturnFunctionAddress(store.getValue());
+         });
+}
+
+/// Adds to `flags` the variables guarding a noreturn call in the `cleanup`
+/// region of a cleanup scope, e.g. destroying a temporary with a noreturn
+/// destructor made in one arm of a conditional operator.
+static void collectNoReturnFlags(mlir::Region &cleanup,
+                                 llvm::SmallVectorImpl<mlir::Value> &flags) {
+  if (!cleanup.hasOneBlock())
+    return;
+  for (IfOp ifOp : cleanup.front().getOps<IfOp>()) {
+    auto load = ifOp.getCondition().getDefiningOp<LoadOp>();
+    mlir::Region &thenRegion = ifOp.getThenRegion();
+    if (load && load.getAddr().getDefiningOp<AllocaOp>() &&
+        thenRegion.hasOneBlock() &&
+        llvm::any_of(thenRegion.front(),
+                     [](mlir::Operation &op) { return isNoReturnCall(&op); }))
+      flags.push_back(load.getAddr());
+  }
+}
+
 /// `__builtin_assume(0)` is noreturn for the CFG check.
 static bool isAssumeFalse(ConstantFolder &folder, mlir::Operation *op) {
   auto assume = mlir::dyn_cast<AssumeOp>(op);
@@ -273,18 +346,21 @@ static mlir::Region &getCoroutineUserBody(CoroutineOp coro) {
   return coro.getBody();
 }
 
-FunctionExitKind FunctionExitAnalyzer::run() {
+void FunctionExitAnalyzer::run(FunctionExitResult &result) {
   // For a coroutine, the end is that of the code written in its body, and
   // co_return is its return.
-  mlir::Region *body = &func.getBody();
+  body = &func.getBody();
   if (func.getCoroutineKind().has_value()) {
     CoroutineOp coro;
     func.walk<mlir::WalkOrder::PreOrder>([&](CoroutineOp op) {
       coro = op;
       return mlir::WalkResult::interrupt();
     });
-    if (!coro)
-      return FunctionExitKind::Unknown;
+    if (!coro) {
+      result.unsupportedOp = func;
+      result.unsupportedReason = "coroutine without a cir.coroutine";
+      return;
+    }
     body = &getCoroutineUserBody(coro);
   }
 
@@ -293,15 +369,21 @@ FunctionExitKind FunctionExitAnalyzer::run() {
   do {
     gotoTargets.startWalk();
     exits = visitRegion(*body, /*entered=*/true);
-  } while (gotoTargets.finishWalk());
+  } while (!unsupportedOp && gotoTargets.finishWalk());
 
+  if (unsupportedOp) {
+    result.unsupportedOp = unsupportedOp;
+    result.unsupportedReason = unsupportedReason;
+    return;
+  }
   bool explicitReturn = mayExitVia(exits, Exits::ExplicitReturn);
   if (!mayExitVia(exits, Exits::Normal | Exits::ImplicitReturn))
-    return explicitReturn ? FunctionExitKind::ReturnOnly
-                          : FunctionExitKind::NoReturn;
-  if (explicitReturn || mayExitVia(exits, Exits::NoReturn))
-    return FunctionExitKind::MayReachEnd;
-  return FunctionExitKind::MustReachEnd;
+    result.kind = explicitReturn ? FunctionExitKind::ReturnOnly
+                                 : FunctionExitKind::NoReturn;
+  else if (explicitReturn || mayExitVia(exits, Exits::NoReturn))
+    result.kind = FunctionExitKind::MayReachEnd;
+  else
+    result.kind = FunctionExitKind::MustReachEnd;
 }
 
 bool GotoTargets::finishWalk() {
@@ -405,8 +487,16 @@ Exits FunctionExitAnalyzer::visitRegion(mlir::Region &region, bool entered,
       if (!live)
         continue;
 
-      if (isNoReturnCall(&op) || isAssumeFalse(folder, &op) ||
-          mlir::isa<ThrowOp>(op)) {
+      auto call = mlir::dyn_cast<CIRCallOpInterface>(op);
+      if (call && mayCallNoReturnFunctionPointer(call))
+        markUnsupported(&op, "call through a pointer to a noreturn function");
+
+      if (auto throwOp = mlir::dyn_cast<ThrowOp>(op);
+          throwOp && isCaughtByCatchAll(throwOp)) {
+        // The handlers are entered with the try.
+        live = false;
+      } else if ((call && call.isNoReturn()) || isAssumeFalse(folder, &op) ||
+                 mlir::isa<ThrowOp>(op) || setsNoReturnFlag(op)) {
         exits |= Exits::NoReturn;
         // A noreturn cir.try_call may still unwind.
         if (auto tryCall = mlir::dyn_cast<TryCallOp>(op))
@@ -469,6 +559,32 @@ void FunctionExitAnalyzer::visitTerminator(
       .Default([&](mlir::Operation *op) {
         llvm::append_range(liveSuccessors, op->getSuccessors());
       });
+}
+
+/// Whether a catch-all handler catches `op`. As in the CFG, a try without one
+/// passes the exception on to the enclosing try.
+bool FunctionExitAnalyzer::isCaughtByCatchAll(ThrowOp op) const {
+  for (mlir::Region *region = op->getParentRegion(); region != body;
+       region = region->getParentOp()->getParentRegion()) {
+    auto tryOp = mlir::dyn_cast<TryOp>(region->getParentOp());
+    if (tryOp && region == &tryOp.getTryRegion() &&
+        llvm::any_of(tryOp.getHandlerTypes(), llvm::IsaPred<CatchAllAttr>))
+      return true;
+  }
+  return false;
+}
+
+/// Whether `op` sets a flag guarding a noreturn call in the cleanup of an
+/// enclosing cleanup scope: leaving the scope then does not return.
+bool FunctionExitAnalyzer::setsNoReturnFlag(mlir::Operation &op) const {
+  if (noReturnFlags.empty())
+    return false;
+  auto store = mlir::dyn_cast<StoreOp>(op);
+  if (!store || !llvm::is_contained(noReturnFlags, store.getAddr()))
+    return false;
+  auto value = store.getValue().getDefiningOp<ConstantOp>();
+  auto set = value ? mlir::dyn_cast<BoolAttr>(value.getValue()) : BoolAttr();
+  return set && set.getValue();
 }
 
 Exits FunctionExitAnalyzer::visitStructured(mlir::Operation *op, bool entered) {
@@ -578,6 +694,10 @@ Exits FunctionExitAnalyzer::visitRegionBranch(mlir::RegionBranchOpInterface op,
 }
 
 Exits FunctionExitAnalyzer::visitSwitch(SwitchOp op, bool entered) {
+  // TODO: Dispatch only to the matching case, as the CFG does.
+  if (entered && folder.fold(op.getCondition()))
+    markUnsupported(op, "switch on a constant condition");
+
   // The switch body is entered through its cases only, so code ahead of the
   // first case is dead.
   SwitchScope scope(*this, entered);
@@ -595,9 +715,15 @@ Exits FunctionExitAnalyzer::visitSwitch(SwitchOp op, bool entered) {
 }
 
 Exits FunctionExitAnalyzer::visitCleanupScope(CleanupScopeOp op, bool entered) {
-  Exits bodyExits = visitRegion(op.getBodyRegion(), entered);
   if (op.getCleanupKind() == CleanupKind::EH)
-    return bodyExits;
+    return visitRegion(op.getBodyRegion(), entered);
+
+  // Leaving the body with a flag set that guards a noreturn call in the
+  // cleanup does not return.
+  size_t numFlags = noReturnFlags.size();
+  collectNoReturnFlags(op.getCleanupRegion(), noReturnFlags);
+  Exits bodyExits = visitRegion(op.getBodyRegion(), entered);
+  noReturnFlags.truncate(numFlags);
 
   // A cleanup that cannot complete (e.g. a noreturn destructor) stops every
   // path leaving the body.
@@ -646,12 +772,15 @@ static llvm::StringRef describeFunctionExitKind(FunctionExitKind kind) {
 }
 
 void FunctionExitResult::emitRemark(llvm::StringRef subCategory) const {
-  mlir::remark::analysis(func->getLoc(),
-                         mlir::remark::RemarkOpts::name("function-exit")
-                             .category("function-exit")
-                             .subCategory(subCategory))
+  auto opts = mlir::remark::RemarkOpts::name("function-exit")
+                  .category("function-exit")
+                  .subCategory(subCategory);
+  mlir::remark::analysis(func->getLoc(), opts)
       << mlir::remark::metric("Kind", stringifyFunctionExitKind(kind))
       << mlir::remark::add("{0}", describeFunctionExitKind(kind));
+  if (unsupportedOp)
+    mlir::remark::missed(unsupportedOp->getLoc(), opts)
+        << mlir::remark::reason("{0}", unsupportedReason);
 }
 
 llvm::SmallVector<FunctionExitResult>
@@ -674,8 +803,7 @@ cir::analyzeFunctionExits(mlir::ModuleOp module) {
   GlobalBlockAddresses globalAddresses(module);
   mlir::parallelFor(module.getContext(), 0, numTasks, [&](size_t task) {
     for (size_t i = task; i < results.size(); i += numTasks)
-      results[i].kind =
-          FunctionExitAnalyzer(results[i].func, globalAddresses).run();
+      FunctionExitAnalyzer(results[i].func, globalAddresses).run(results[i]);
   });
   return results;
 }

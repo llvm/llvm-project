@@ -179,4 +179,12 @@ int ends_in_throw() {
   co_await a;
   throw 1;
 }
+
+// The implicit try does not catch a throw in the body.
+// EH-DAG: function-exit-coroutine.cpp:[[@LINE+1]]:1: remark: {{.*}}Kind=may_reach_end
+int throw_on_some_path(bool b) {
+  if (b)
+    throw 1;
+  co_await a;
+} // expected-warning {{non-void coroutine does not return a value in all control paths}}
 #endif

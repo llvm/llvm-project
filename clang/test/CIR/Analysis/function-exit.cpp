@@ -257,6 +257,44 @@ int try_body_noreturn() {
   }
 } // expected-warning {{non-void function does not return a value in all control paths}}
 
+// CHECK-DAG: function-exit.cpp:[[@LINE+1]]:1: remark: {{.*}}Kind=must_reach_end
+int throw_caught_by_catch_all() {
+  try {
+    throw 1;
+  } catch (...) {
+  }
+} // expected-warning {{non-void function does not return a value}}
+
+// CHECK-DAG: function-exit.cpp:[[@LINE+1]]:1: remark: {{.*}}Kind=may_reach_end
+int throw_may_not_be_caught() {
+  try {
+    throw 1;
+  } catch (int) {
+  }
+} // expected-warning {{non-void function does not return a value in all control paths}}
+
+// A try without a catch-all handler passes the exception on to the enclosing
+// try.
+// CHECK-DAG: function-exit.cpp:[[@LINE+1]]:1: remark: {{.*}}Kind=must_reach_end
+int throw_caught_by_outer_catch_all() {
+  try {
+    try {
+      throw 1;
+    } catch (int) {
+    }
+  } catch (...) {
+  }
+} // expected-warning {{non-void function does not return a value}}
+
+// CHECK-DAG: function-exit.cpp:[[@LINE+1]]:1: remark: {{.*}}Kind=may_reach_end
+int rethrow_in_handler() {
+  try {
+    g();
+  } catch (...) {
+    throw;
+  }
+} // expected-warning {{non-void function does not return a value in all control paths}}
+
 struct NoReturnDtor {
   [[noreturn]] ~NoReturnDtor();
 };
@@ -265,6 +303,17 @@ struct NoReturnDtor {
 int noreturn_destructor() {
   NoReturnDtor d;
 }
+
+// Either arm makes a temporary with a noreturn destructor.
+// CHECK-DAG: function-exit.cpp:[[@LINE+1]]:1: remark: {{.*}}Kind=no_return
+int noreturn_temporary_in_both_arms(bool b) {
+  (void)(b ? (NoReturnDtor(), 0) : (NoReturnDtor(), 1));
+}
+
+// CHECK-DAG: function-exit.cpp:[[@LINE+1]]:1: remark: {{.*}}Kind=may_reach_end
+int noreturn_temporary_in_one_arm(bool b) {
+  (void)(b ? (NoReturnDtor(), 0) : 1);
+} // expected-warning {{non-void function does not return a value in all control paths}}
 
 struct Dtor {
   ~Dtor();
@@ -304,6 +353,27 @@ out:;
 
 // CHECK-DAG: function-exit.cpp:[[@LINE+1]]:1: remark: {{.*}}Kind=must_reach_end
 void void_function() {}
+
+// Not supported yet: the CFG dispatches only to the matching case.
+// CHECK-DAG: function-exit.cpp:[[@LINE+2]]:1: remark: {{.*}}Kind=unknown
+// CHECK-DAG: function-exit.cpp:[[@LINE+2]]:3: remark: [Missed] {{.*}}Reason="switch on a constant condition"
+int switch_constant_condition() {
+  switch (1) {
+  case 1:
+    return 0;
+  }
+}
+
+// Not supported yet: the CFG treats a call through a variable whose values are
+// all noreturn functions as noreturn, if it is right before the end.
+// CHECK-DAG: function-exit.cpp:[[@LINE+6]]:3: remark: [Missed] {{.*}}Reason="call through a pointer to a noreturn function"
+// CHECK-DAG: function-exit.cpp:[[@LINE+1]]:1: remark: {{.*}}Kind=unknown
+int call_through_noreturn_function_pointer(int x) {
+  void (*p)() = die;
+  if (x)
+    return 1;
+  p();
+}
 
 // CHECK-DAG: function-exit.cpp:[[@LINE+1]]:1: remark: {{.*}}Kind=return_only
 int use_lambda(int x) {

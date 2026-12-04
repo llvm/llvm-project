@@ -28,7 +28,8 @@ namespace cir {
 
 /// How control can leave a function. Mirrors Sema's ControlFlowKind.
 enum class FunctionExitKind {
-  /// Not analyzed, e.g. no body.
+  /// Not analyzed, e.g. the body has a construct the analysis cannot classify
+  /// the way Sema does.
   Unknown,
   /// Returns; never reaches the end of the body.
   ReturnOnly,
@@ -43,9 +44,13 @@ enum class FunctionExitKind {
 struct FunctionExitResult {
   cir::FuncOp func;
   FunctionExitKind kind = FunctionExitKind::Unknown;
+  /// For Unknown, the first operation the analysis does not support, and why.
+  mlir::Operation *unsupportedOp = nullptr;
+  llvm::StringRef unsupportedReason;
 
   /// Emits an analysis remark with `kind` at `func`'s location, under the
-  /// "function-exit" category. `subCategory` names the client, if any.
+  /// "function-exit" category, and a missed remark at `unsupportedOp`, if any.
+  /// `subCategory` names the client, if any.
   void emitRemark(llvm::StringRef subCategory = {}) const;
 };
 
