@@ -2,8 +2,26 @@
 ; RUN: llc -mtriple=aarch64-unknown-linux-gnu -O0 -fast-isel -verify-machineinstrs < %s | FileCheck %s --check-prefix=FASTISEL
 ; RUN: llc -mtriple=aarch64-unknown-linux-gnu -verify-machineinstrs < %s | FileCheck %s --check-prefix=LINUX
 ; RUN: llc -mtriple=aarch64-pc-windows-msvc -verify-machineinstrs < %s | FileCheck %s --check-prefix=WIN
+; RUN: llc -mtriple=aarch64-unknown-uefi -verify-machineinstrs < %s | FileCheck %s --check-prefix=WIN
 
-declare preserve_nonecc i64 @pn_callee(i64, i64)
+define preserve_nonecc i64 @pn_callee(i64 %a, i64 %b) nounwind noinline {
+; FASTISEL-LABEL: pn_callee:
+; FASTISEL:       // %bb.0:
+; FASTISEL-NEXT:    add x0, x20, x21
+; FASTISEL-NEXT:    ret
+;
+; LINUX-LABEL: pn_callee:
+; LINUX:       // %bb.0:
+; LINUX-NEXT:    add x0, x20, x21
+; LINUX-NEXT:    ret
+;
+; WIN-LABEL: pn_callee:
+; WIN:       // %bb.0:
+; WIN-NEXT:    add x0, x20, x21
+; WIN-NEXT:    ret
+  %sum = add i64 %a, %b
+  ret i64 %sum
+}
 
 define preserve_mostcc i64 @fastisel_pm_calls_pn(i64 %a, i64 %b) nounwind {
 ; FASTISEL-LABEL: fastisel_pm_calls_pn:
@@ -232,5 +250,106 @@ define preserve_nonecc void @pn_zero_used_gpr_arg_x15(i64 %a0, i64 %a1, i64 %a2,
 ; WIN-NEXT:    mov x9, #0 // =0x0
 ; WIN-NEXT:    ret
   store volatile i64 %a22, ptr %p, align 8
+  ret void
+}
+
+define ghccc void @ghc_zero_all_gpr() nounwind "zero-call-used-regs"="all-gpr" {
+; FASTISEL-LABEL: ghc_zero_all_gpr:
+; FASTISEL:       // %bb.0:
+; FASTISEL-NEXT:    mov x0, #0 // =0x0
+; FASTISEL-NEXT:    mov x1, #0 // =0x0
+; FASTISEL-NEXT:    mov x2, #0 // =0x0
+; FASTISEL-NEXT:    mov x3, #0 // =0x0
+; FASTISEL-NEXT:    mov x4, #0 // =0x0
+; FASTISEL-NEXT:    mov x5, #0 // =0x0
+; FASTISEL-NEXT:    mov x6, #0 // =0x0
+; FASTISEL-NEXT:    mov x7, #0 // =0x0
+; FASTISEL-NEXT:    mov x8, #0 // =0x0
+; FASTISEL-NEXT:    mov x9, #0 // =0x0
+; FASTISEL-NEXT:    mov x10, #0 // =0x0
+; FASTISEL-NEXT:    mov x11, #0 // =0x0
+; FASTISEL-NEXT:    mov x12, #0 // =0x0
+; FASTISEL-NEXT:    mov x13, #0 // =0x0
+; FASTISEL-NEXT:    mov x14, #0 // =0x0
+; FASTISEL-NEXT:    mov x15, #0 // =0x0
+; FASTISEL-NEXT:    mov x16, #0 // =0x0
+; FASTISEL-NEXT:    mov x17, #0 // =0x0
+; FASTISEL-NEXT:    mov x18, #0 // =0x0
+; FASTISEL-NEXT:    mov x19, #0 // =0x0
+; FASTISEL-NEXT:    mov x20, #0 // =0x0
+; FASTISEL-NEXT:    mov x21, #0 // =0x0
+; FASTISEL-NEXT:    mov x22, #0 // =0x0
+; FASTISEL-NEXT:    mov x23, #0 // =0x0
+; FASTISEL-NEXT:    mov x24, #0 // =0x0
+; FASTISEL-NEXT:    mov x25, #0 // =0x0
+; FASTISEL-NEXT:    mov x26, #0 // =0x0
+; FASTISEL-NEXT:    mov x27, #0 // =0x0
+; FASTISEL-NEXT:    mov x28, #0 // =0x0
+; FASTISEL-NEXT:    ret
+;
+; LINUX-LABEL: ghc_zero_all_gpr:
+; LINUX:       // %bb.0:
+; LINUX-NEXT:    mov x0, #0 // =0x0
+; LINUX-NEXT:    mov x1, #0 // =0x0
+; LINUX-NEXT:    mov x2, #0 // =0x0
+; LINUX-NEXT:    mov x3, #0 // =0x0
+; LINUX-NEXT:    mov x4, #0 // =0x0
+; LINUX-NEXT:    mov x5, #0 // =0x0
+; LINUX-NEXT:    mov x6, #0 // =0x0
+; LINUX-NEXT:    mov x7, #0 // =0x0
+; LINUX-NEXT:    mov x8, #0 // =0x0
+; LINUX-NEXT:    mov x9, #0 // =0x0
+; LINUX-NEXT:    mov x10, #0 // =0x0
+; LINUX-NEXT:    mov x11, #0 // =0x0
+; LINUX-NEXT:    mov x12, #0 // =0x0
+; LINUX-NEXT:    mov x13, #0 // =0x0
+; LINUX-NEXT:    mov x14, #0 // =0x0
+; LINUX-NEXT:    mov x15, #0 // =0x0
+; LINUX-NEXT:    mov x16, #0 // =0x0
+; LINUX-NEXT:    mov x17, #0 // =0x0
+; LINUX-NEXT:    mov x18, #0 // =0x0
+; LINUX-NEXT:    mov x19, #0 // =0x0
+; LINUX-NEXT:    mov x20, #0 // =0x0
+; LINUX-NEXT:    mov x21, #0 // =0x0
+; LINUX-NEXT:    mov x22, #0 // =0x0
+; LINUX-NEXT:    mov x23, #0 // =0x0
+; LINUX-NEXT:    mov x24, #0 // =0x0
+; LINUX-NEXT:    mov x25, #0 // =0x0
+; LINUX-NEXT:    mov x26, #0 // =0x0
+; LINUX-NEXT:    mov x27, #0 // =0x0
+; LINUX-NEXT:    mov x28, #0 // =0x0
+; LINUX-NEXT:    ret
+;
+; WIN-LABEL: ghc_zero_all_gpr:
+; WIN:       // %bb.0:
+; WIN-NEXT:    mov x0, #0 // =0x0
+; WIN-NEXT:    mov x1, #0 // =0x0
+; WIN-NEXT:    mov x2, #0 // =0x0
+; WIN-NEXT:    mov x3, #0 // =0x0
+; WIN-NEXT:    mov x4, #0 // =0x0
+; WIN-NEXT:    mov x5, #0 // =0x0
+; WIN-NEXT:    mov x6, #0 // =0x0
+; WIN-NEXT:    mov x7, #0 // =0x0
+; WIN-NEXT:    mov x8, #0 // =0x0
+; WIN-NEXT:    mov x9, #0 // =0x0
+; WIN-NEXT:    mov x10, #0 // =0x0
+; WIN-NEXT:    mov x11, #0 // =0x0
+; WIN-NEXT:    mov x12, #0 // =0x0
+; WIN-NEXT:    mov x13, #0 // =0x0
+; WIN-NEXT:    mov x14, #0 // =0x0
+; WIN-NEXT:    mov x15, #0 // =0x0
+; WIN-NEXT:    mov x16, #0 // =0x0
+; WIN-NEXT:    mov x17, #0 // =0x0
+; WIN-NEXT:    mov x19, #0 // =0x0
+; WIN-NEXT:    mov x20, #0 // =0x0
+; WIN-NEXT:    mov x21, #0 // =0x0
+; WIN-NEXT:    mov x22, #0 // =0x0
+; WIN-NEXT:    mov x23, #0 // =0x0
+; WIN-NEXT:    mov x24, #0 // =0x0
+; WIN-NEXT:    mov x25, #0 // =0x0
+; WIN-NEXT:    mov x26, #0 // =0x0
+; WIN-NEXT:    mov x27, #0 // =0x0
+; WIN-NEXT:    mov x28, #0 // =0x0
+; WIN-NEXT:    ret
   ret void
 }
