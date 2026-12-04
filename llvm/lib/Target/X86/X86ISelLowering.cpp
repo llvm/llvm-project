@@ -32317,30 +32317,34 @@ static SDValue LowerShift(SDValue Op, const X86Subtarget &Subtarget,
     }
   }
 
+  // Same as the AVX512BW v64i8 shifts above, but for AVX2 v16i16 shifts
   if (Subtarget.hasInt256() && !Subtarget.hasXOP() && VT == MVT::v16i16) {
-    // Same logic as for the AVX512BW v64i8 shifts above, applied to v16i16
-    // shifts on AVX2
-
     MVT ExtVT = MVT::v8i32;
+
+    R = DAG.getFreeze(R);
+    Amt = DAG.getFreeze(Amt);
+    SDValue Zero = DAG.getConstant(0, dl, VT);
+    SDValue BlendMask = DAG.getTargetConstant(0xaa, dl, MVT::i8);
+
     SDValue REven, ROdd;
-    SDValue AmtEven =
-        DAG.getNode(ISD::AND, dl, ExtVT, DAG.getBitcast(ExtVT, Amt),
-                    DAG.getConstant(0x0000ffff, dl, ExtVT));
+    SDValue AmtEven = DAG.getBitcast(
+        ExtVT, DAG.getNode(X86ISD::BLENDI, dl, VT, Amt, Zero, BlendMask));
     SDValue AmtOdd = getTargetVShiftByConstNode(
         X86ISD::VSRLI, dl, ExtVT, DAG.getBitcast(ExtVT, Amt), 16, DAG);
+    SDValue RExt = DAG.getBitcast(ExtVT, R);
     switch (Opc) {
     case ISD::SHL:
-      REven = DAG.getBitcast(ExtVT, R);
-      ROdd = DAG.getNode(ISD::AND, dl, ExtVT, REven,
-                         DAG.getConstant(0xffff0000, dl, ExtVT));
+      REven = RExt;
+      ROdd = DAG.getBitcast(
+          ExtVT, DAG.getNode(X86ISD::BLENDI, dl, VT, Zero, R, BlendMask));
       break;
     case ISD::SRL:
-      ROdd = DAG.getBitcast(ExtVT, R);
-      REven = DAG.getNode(ISD::AND, dl, ExtVT, ROdd,
-                          DAG.getConstant(0x0000ffff, dl, ExtVT));
+      ROdd = RExt;
+      REven = DAG.getBitcast(
+          ExtVT, DAG.getNode(X86ISD::BLENDI, dl, VT, R, Zero, BlendMask));
       break;
     case ISD::SRA:
-      ROdd = DAG.getBitcast(ExtVT, R);
+      ROdd = RExt;
       REven =
           getTargetVShiftByConstNode(X86ISD::VSHLI, dl, ExtVT, ROdd, 16, DAG);
       REven =
@@ -32356,7 +32360,7 @@ static SDValue LowerShift(SDValue Op, const X86Subtarget &Subtarget,
         DAG.getBitcast(VT, DAG.getNode(Opc, dl, ExtVT, ROdd, AmtOdd));
 
     return DAG.getNode(X86ISD::BLENDI, dl, VT, ShiftedEven, ShiftedOdd,
-                       DAG.getTargetConstant(0xaa, dl, MVT::i8));
+                       BlendMask);
   }
 
   if (VT == MVT::v8i16) {
