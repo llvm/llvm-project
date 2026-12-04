@@ -231,11 +231,8 @@ static mlir::Region &getLatch(LoopOpInterface loop) {
 /// Whether `op` is a call known not to return, e.g. to a [[noreturn]]
 /// function.
 static bool isNoReturnCall(mlir::Operation *op) {
-  if (auto call = mlir::dyn_cast<CallOp>(op))
-    return call.isNoReturn();
-  if (auto tryCall = mlir::dyn_cast<TryCallOp>(op))
-    return tryCall.isNoReturn();
-  return false;
+  auto call = mlir::dyn_cast<CIRCallOpInterface>(op);
+  return call && call.isNoReturn();
 }
 
 /// `__builtin_assume(0)` is noreturn for the CFG check.

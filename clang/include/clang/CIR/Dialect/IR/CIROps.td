@@ -5136,11 +5136,6 @@ class CIR_CallOpBase<string mnemonic, list<Trait> extra_traits = []>
     /// cannot be resolved.
     cir::FuncOp resolveCalleeInTable(mlir::SymbolTableCollection &symbolTable);
 
-    /// Whether the callee is known not to return, e.g. it is [[noreturn]].
-    bool isNoReturn() {
-      return (*this)->hasAttr(cir::CIRDialect::getNoReturnAttrName());
-    }
-
     void setArg(unsigned index, mlir::Value value) {
       if (!isIndirect()) {
         setOperand(index, value);
@@ -5154,6 +5149,10 @@ class CIR_CallOpBase<string mnemonic, list<Trait> extra_traits = []>
 
   let extraClassDefinition = [{
     bool $cppClass::isIndirect() { return !getCallee(); }
+
+    bool $cppClass::isNoReturn() {
+      return (*this)->hasAttr(cir::CIRDialect::getNoReturnAttrName());
+    }
 
     void $cppClass::setCalleeFromCallable(
         ::mlir::CallInterfaceCallable callee) {
