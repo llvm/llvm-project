@@ -1394,14 +1394,16 @@ static Operation *vectorizeAffineStore(AffineStoreOp storeOp,
       SmallVector<Value>(indices.begin(), indices.end()),
       /*useInBoundsInsteadOfMasking=*/false, permutationMap);
 
-  // The write is always masked to the memref here, since its index along a
-  // vectorized dim is not constant.
+  // Combine the trip count mask with the memref mask, if the write has one.
   if (tripCountMask) {
-    auto maskOp = cast<vector::MaskOp>(transfer);
-    OpBuilder::InsertionGuard guard(state.builder);
-    state.builder.setInsertionPoint(maskOp);
-    maskOp.getMaskMutable().assign(arith::AndIOp::create(
-        state.builder, storeOp.getLoc(), maskOp.getMask(), tripCountMask));
+    if (auto maskOp = dyn_cast<vector::MaskOp>(transfer)) {
+      OpBuilder::InsertionGuard guard(state.builder);
+      state.builder.setInsertionPoint(maskOp);
+      maskOp.getMaskMutable().assign(arith::AndIOp::create(
+          state.builder, storeOp.getLoc(), maskOp.getMask(), tripCountMask));
+    } else {
+      transfer = vector::maskOperation(state.builder, transfer, tripCountMask);
+    }
   }
   LLVM_DEBUG(dbgs() << "\n[early-vect]+++++ vectorized store: " << *transfer);
 
