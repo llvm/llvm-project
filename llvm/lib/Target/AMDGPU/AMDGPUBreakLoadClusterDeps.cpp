@@ -464,6 +464,10 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
   return true;
 }
 
+// Scavenge free VGPRs and rename along each address def chain so the chains
+// become register-disjoint, staying within the budget.  The downstream
+// post-RA load-cluster scheduler then reorders the now independent loads into
+// a cluster.
 bool AMDGPUBreakLoadClusterDepsImpl::runOnMachineBasicBlock(
     MachineBasicBlock &MBB) {
   bool ToReturn = false;
@@ -580,11 +584,6 @@ bool AMDGPUBreakLoadClusterDepsImpl::runOnMachineBasicBlock(
     UsedLoadSourcePhysregs |= InsUses;
     AllVectorLoads.pop_back();
   }
-
-  // Scavenge free VGPRs and rename along each address def chain so the chains
-  // become register-disjoint, staying within the budget.  The downstream
-  // post-RA load-cluster scheduler then reorders the now independent loads into
-  // a cluster.
 
   return ToReturn;
 }
