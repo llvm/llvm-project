@@ -832,6 +832,7 @@
 ; DARWIN-NEXT: declare void @__atomic_store_2(ptr captures(none), i16 zeroext, i32) [[ATOMIC_ATTRS]]
 ; DARWIN-NEXT: declare void @__atomic_store_4(ptr captures(none), i32, i32) [[ATOMIC_ATTRS]]
 ; DARWIN-NEXT: declare void @__atomic_store_8(ptr captures(none), i64, i32) [[ATOMIC_ATTRS]]
+; DARWIN-NEXT: declare void @__chkstk_darwin()
 ; DARWIN-NEXT: declare void @__clear_cache(ptr captures(none), ptr captures(none)) [[ATOMIC_ATTRS]]
 ; DARWIN-NEXT: declare i32 @__clzdi2(i64) [[NOMEM_ATTRS]]
 ; DARWIN-NEXT: declare i32 @__clzsi2(i32) [[NOMEM_ATTRS]]

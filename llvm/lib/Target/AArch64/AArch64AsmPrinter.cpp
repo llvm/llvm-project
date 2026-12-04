@@ -166,6 +166,7 @@ public:
   void LowerHWASAN_CHECK_MEMACCESS(const MachineInstr &MI);
   void emitHwasanMemaccessSymbols(Module &M);
 
+  MCSymbol *getDarwinStackProbeSymbol() const;
   void LowerStkChkIndirectCall(const MachineInstr &MI);
   void LowerPtrAuthStkChkIndirectCall(const MachineInstr &MI);
 
@@ -1055,16 +1056,19 @@ void AArch64AsmPrinter::emitHwasanMemaccessSymbols(Module &M) {
   this->STI = nullptr;
 }
 
+MCSymbol *AArch64AsmPrinter::getDarwinStackProbeSymbol() const {
+  const AArch64TargetLowering *TLI = STI->getTargetLowering();
+  RTLIB::LibcallImpl ProbeImpl = TLI->getLibcallImpl(RTLIB::STACK_PROBE);
+  if (ProbeImpl == RTLIB::Unsupported)
+    reportFatalUsageError("no available implementation of __chkstk_darwin");
+  return GetExternalSymbolSymbol(TLI->getLibcallImplName(ProbeImpl));
+}
+
 void AArch64AsmPrinter::LowerStkChkIndirectCall(const MachineInstr &MI) {
-  const MachineBasicBlock &MBB = *MI.getParent();
-  const MachineFunction &MF = *MBB.getParent();
+  const MachineFunction &MF = *MI.getMF();
 
   if (MF.getFunction().hasFnAttribute("ptrauth-calls"))
     return LowerPtrAuthStkChkIndirectCall(MI);
-
-  StringRef TargetFn = "__chkstk_darwin";
-  if (!STI->getTargetLowering()->getStackProbeSymbolName(MF).empty())
-    TargetFn = STI->getTargetLowering()->getStackProbeSymbolName(MF);
 
   // We emit:
   // ADRP x16, symbol
@@ -1072,8 +1076,7 @@ void AArch64AsmPrinter::LowerStkChkIndirectCall(const MachineInstr &MI) {
   // BLR x16
   // We also expect x9 as an input to contain the amount of bytes
   // to check.
-  MCSymbol *TargetFnSym = OutContext.getOrCreateSymbol(
-      Twine(MF.getDataLayout().getGlobalPrefix()) + TargetFn);
+  MCSymbol *TargetFnSym = getDarwinStackProbeSymbol();
 
   unsigned LDROpcode, LDRDstReg;
   if (STI->isTargetILP32()) {
@@ -1113,19 +1116,11 @@ void AArch64AsmPrinter::LowerStkChkIndirectCall(const MachineInstr &MI) {
   LateLOHs.push_back(LateLOHEntry(MCLOH_AdrpLdrGot, MCArgs));
 }
 
-void AArch64AsmPrinter::LowerPtrAuthStkChkIndirectCall(
-    const MachineInstr &MI) {
-  const MachineBasicBlock &MBB = *MI.getParent();
-  const MachineFunction &MF = *MBB.getParent();
+void AArch64AsmPrinter::LowerPtrAuthStkChkIndirectCall(const MachineInstr &MI) {
   auto *MachOTLOF =
-    static_cast<AArch64_MachoTargetObjectFile *>(TM.getObjFileLowering());
+      static_cast<AArch64_MachoTargetObjectFile *>(TM.getObjFileLowering());
 
-  StringRef TargetFn = "__chkstk_darwin";
-  if (!STI->getTargetLowering()->getStackProbeSymbolName(MF).empty())
-    TargetFn = STI->getTargetLowering()->getStackProbeSymbolName(MF);
-
-  MCSymbol *TargetFnSym = OutContext.getOrCreateSymbol(
-      Twine(MF.getDataLayout().getGlobalPrefix()) + TargetFn);
+  MCSymbol *TargetFnSym = getDarwinStackProbeSymbol();
 
   MCSymbol *LOHLabel = createTempSymbol("loh");
   OutStreamer->emitLabel(LOHLabel);
