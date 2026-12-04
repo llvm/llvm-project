@@ -71,6 +71,10 @@ MCRegister getCOP0Register(const MCRegisterInfo &MRI, unsigned Encoding);
 
 StringRef selectMipsCPU(const Triple &TT, StringRef CPU);
 
+/// MIPS III and later, and MIPS32r6, default to 64-bit FPRs. Turn on
+/// FeatureFP64Bit for them unless \p FS has +fp64 or -fp64.
+void setDefaultFP64(MCSubtargetInfo &STI, StringRef FS);
+
 /// Match a symbolic name in RegClassID, or return an invalid register.
 MCRegister matchRegisterName(StringRef Name, const MCRegisterInfo &MRI,
                              unsigned RegClassID, unsigned AltIdx);
