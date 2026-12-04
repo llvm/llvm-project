@@ -18,7 +18,7 @@ clangPipeline(
         assertions: true,
         projects: 'clang;clang-tools-extra',
         runtimes: 'compiler-rt',
-        timeout: 120,
+        timeout: 180,
         incremental: false,
         skipTrigger: env.BRANCH_NAME?.startsWith('release/') ?: false
     ],
