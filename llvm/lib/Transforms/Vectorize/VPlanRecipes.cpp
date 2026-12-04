@@ -4443,7 +4443,7 @@ InstructionCost VPReplicateRecipe::computeCost(ElementCount VF,
           !(!IsLoad && EfficientVectorLoadStore))
         append_range(OpsToScalarize, operands());
 
-      if (!EfficientVectorLoadStore)
+      if (!EfficientVectorLoadStore && !vputils::onlyScalarValuesUsed(this))
         ResultTy = this->getScalarType();
     }
 
