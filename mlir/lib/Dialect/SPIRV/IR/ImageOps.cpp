@@ -203,9 +203,17 @@ static LogicalResult verifyImageOperands(Operation *imageOp,
     if (auto vecTy = dyn_cast<mlir::VectorType>(texelValueTy))
       elemTy = vecTy.getElementType();
 
-    if (!isa<mlir::IntegerType>(elemTy))
+    if (auto intTy = dyn_cast<mlir::IntegerType>(elemTy)) {
+      // ZeroExtend has a single additional constraint over SignExtend
+      if (spirv::bitEnumContainsAny(attr.getValue(),
+                                    spirv::ImageOperands::ZeroExtend) &&
+          intTy.isSigned())
+        return imageOp->emitError(
+            "texel type must be unsigned when ZeroExtend is present");
+    } else {
       return imageOp->emitError(
           "texel type must be a scalar or vector of integer type");
+    }
   }
 
   // TODO: Add the validation rules for the following Image Operands.
