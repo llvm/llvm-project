@@ -1060,12 +1060,14 @@ def PackOp : Op<Transform_Dialect, "structured.pack", [
     #### Operands to pack
 
     By default all operands are packed. If `operands_to_pack` is present, only
-    the operands it lists (operand numbers, inputs first) are packed, so an
-    empty list packs none of them. The other operands keep their layout: each packed dimension of size `D` with packed
-    size `t` is reshaped with a `tensor.expand_shape` into two adjacent
-    dimensions `D/t x t`, and an init is collapsed back after the op. These are
-    the same outer and inner dimensions that `linalg.pack` would create, but
-    the inner one is not moved to the end, so no data moves.
+    the listed operands are packed (inputs followed by outputs, zero based) are packed,
+    so an empty list packs none of them. The other operands keep their in-memory layout.
+    Instead, each packed dimension of size `D` with packed size `t` is reshaped
+    with a `tensor.expand_shape` into two adjacent dimensions `D/t x t`, and an
+    init is collapsed back after the op. These are the same outer and inner
+    dimensions that `linalg.pack` would create. However, unlike for `linalg.pack`,
+    inner and outer dimensions are interleaved (due to the semantics of
+    `tensor.expand_shape`) and no hence data movement is required.
 
     In the example above, `operands_to_pack = [0, 1]` packs `A` and `B` as
     before, while `C` is expanded instead:
@@ -1076,14 +1078,15 @@ def PackOp : Op<Transform_Dialect, "structured.pack", [
           : tensor<?x?xf32> into tensor<?x2x?x3xf32>
     ```
 
-    The packed sizes of the operands that are not packed must be static, and
-    a static dimension must be a multiple of its packed size: unlike
-    `linalg.pack`, a reshape cannot pad. A dynamic dimension cannot be
-    checked, so it is rejected unless its packed size is 1 or
-    `assume_dynamic_dims_divisible` is set. With it, the payload guarantees
-    that the dimension is a multiple (e.g., after `transform.structured.split`)
-    and the behavior is undefined otherwise. The flag has no effect on static
-    dimensions. Operands with an encoding cannot be reshaped and are rejected.
+    The packed sizes for unpacked operands may be statically specified.
+    Any static dimension must be a multiple of its packed size:
+    unlike `linalg.pack`, reshape cannot pad.
+    Dynamic dimensions cannot be checked, so they are rejected unless their packed
+    size is 1 or `assume_dynamic_dims_divisible` is set. When set, the payload guarantees
+    that each such dimension is a multiple of its packed size
+    (e.g., after `transform.structured.split`), otherwise, behavior is undefined.
+    The flag does not affect static dimensions. Operands with an encoding cannot be reshaped
+    and are rejected.
 
     #### Return modes
 
