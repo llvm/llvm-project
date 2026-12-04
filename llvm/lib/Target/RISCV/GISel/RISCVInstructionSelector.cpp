@@ -146,6 +146,17 @@ private:
     return selectZExtBits(Root, Bits);
   }
 
+  ComplexRendererFns selectRVVSimm5(MachineOperand &Root, unsigned Width) const;
+  template <unsigned Width>
+  ComplexRendererFns selectRVVSimm5(MachineOperand &Root) const {
+    return selectRVVSimm5(Root, Width);
+  }
+
+  ComplexRendererFns
+  selectVSplatImmHelper(MachineOperand &Root,
+                        function_ref<bool(int64_t)> ValidateImm) const;
+  ComplexRendererFns selectVSplatSimm5(MachineOperand &Root) const;
+
   ComplexRendererFns selectSHXADDOp(MachineOperand &Root, unsigned ShAmt) const;
   template <unsigned ShAmt>
   ComplexRendererFns selectSHXADDOp(MachineOperand &Root) const {
@@ -420,6 +431,54 @@ RISCVInstructionSelector::selectZExtBits(MachineOperand &Root,
     return {{[=](MachineInstrBuilder &MIB) { MIB.add(Root); }}};
 
   return std::nullopt;
+}
+
+InstructionSelector::ComplexRendererFns
+RISCVInstructionSelector::selectRVVSimm5(MachineOperand &Root,
+                                         unsigned Width) const {
+  if (!Root.isReg())
+    return std::nullopt;
+
+  std::optional<int64_t> CstVal = getIConstantVRegSExtVal(Root.getReg(), *MRI);
+  if (!CstVal)
+    return std::nullopt;
+
+  int64_t ImmVal = SignExtend64(*CstVal, Width);
+  if (!isInt<5>(ImmVal))
+    return std::nullopt;
+
+  return {{[=](MachineInstrBuilder &MIB) { MIB.addImm(ImmVal); }}};
+}
+
+InstructionSelector::ComplexRendererFns
+RISCVInstructionSelector::selectVSplatImmHelper(
+    MachineOperand &Root, function_ref<bool(int64_t)> ValidateImm) const {
+  if (!Root.isReg())
+    return std::nullopt;
+
+  // Instructions are selected bottom-up, so a splat used by the instruction
+  // being selected is still a G_SPLAT_VECTOR.
+  MachineInstr *Splat = MRI->getVRegDef(Root.getReg());
+  if (!Splat || Splat->getOpcode() != TargetOpcode::G_SPLAT_VECTOR)
+    return std::nullopt;
+
+  std::optional<int64_t> CstVal =
+      getIConstantVRegSExtVal(Splat->getOperand(1).getReg(), *MRI);
+  if (!CstVal)
+    return std::nullopt;
+
+  // The scalar is truncated to the element width, so sign-extend from there.
+  unsigned EltSize = MRI->getType(Root.getReg()).getScalarSizeInBits();
+  int64_t ImmVal = SignExtend64(*CstVal, EltSize);
+  if (!ValidateImm(ImmVal))
+    return std::nullopt;
+
+  return {{[=](MachineInstrBuilder &MIB) { MIB.addImm(ImmVal); }}};
+}
+
+InstructionSelector::ComplexRendererFns
+RISCVInstructionSelector::selectVSplatSimm5(MachineOperand &Root) const {
+  return selectVSplatImmHelper(Root, [](int64_t Imm) { return isInt<5>(Imm); });
 }
 
 InstructionSelector::ComplexRendererFns

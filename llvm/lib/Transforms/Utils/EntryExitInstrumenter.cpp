@@ -103,7 +103,7 @@ static void insertCall(Function &CurFn, StringRef Func,
 
   // We only know how to call a fixed set of instrumentation functions, because
   // they all expect different arguments, etc.
-  report_fatal_error(Twine("Unknown instrumentation function: '") + Func + "'");
+  C.emitError("unknown instrumentation function '" + Func + "'");
 }
 
 static bool runOnFunction(Function &F, bool PostInlining) {
