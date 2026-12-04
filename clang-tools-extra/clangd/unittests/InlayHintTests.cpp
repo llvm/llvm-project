@@ -1917,13 +1917,15 @@ TEST(DesignatorHints, StructuredBindings) {
     };
     Person p;
     auto [$n[[n]], $a[[a]], $e[[e]]] = p;
+    // No hints when every binding name matches its field.
+    void f() { auto [name, age, email] = p; }
     // No hint when the binding name matches its field, but one when swapped.
     auto &[name, $email[[email]], $age[[age]]] = p;
   )cpp",
-                        ExpectedHint{"=.name", "n"}, ExpectedHint{"=.age", "a"},
-                        ExpectedHint{"=.email", "e"},
-                        ExpectedHint{"=.age", "email"},
-                        ExpectedHint{"=.email", "age"});
+                        ExpectedHint{".name=", "n"}, ExpectedHint{".age=", "a"},
+                        ExpectedHint{".email=", "e"},
+                        ExpectedHint{".age=", "email"},
+                        ExpectedHint{".email=", "age"});
 }
 
 TEST(DesignatorHints, StructuredBindings_FieldKinds) {
@@ -1944,36 +1946,41 @@ TEST(DesignatorHints, StructuredBindings_FieldKinds) {
       auto [$first[[first]], ...rest] = b;
     }
   )cpp",
-                        ExpectedHint{"=.x", "x"}, ExpectedHint{"=.y", "y"},
-                        ExpectedHint{"=.a", "a"}, ExpectedHint{"=.b", "b"},
-                        ExpectedHint{"=.r", "r"}, ExpectedHint{"=.cr", "cr"},
-                        ExpectedHint{"=.m", "m"}, ExpectedHint{"=.x", "first"});
+                        ExpectedHint{".x=", "x"}, ExpectedHint{".y=", "y"},
+                        ExpectedHint{".a=", "a"}, ExpectedHint{".b=", "b"},
+                        ExpectedHint{".r=", "r"}, ExpectedHint{".cr=", "cr"},
+                        ExpectedHint{".m=", "m"}, ExpectedHint{".x=", "first"});
 }
 
 TEST(DesignatorHints, StructuredBindings_NotMembers) {
+  // Bindings that don't refer to a named data member get no hint.
   assertDesignatorHints(R"cpp(
-    // Array and tuple-like bindings have no field names.
-    struct IntPair { int a, b; };
+    // Minimal tuple protocol, so TupleLike is decomposed with get<I>()
+    // rather than by its members.
     namespace std {
-      template <typename T> struct tuple_size;
-      template <> struct tuple_size<IntPair> {
-        constexpr static unsigned value = 2;
-      };
-      template <unsigned I, typename T> struct tuple_element;
-      template <unsigned I> struct tuple_element<I, IntPair> {
-        using type = int;
-      };
+      template <typename> struct tuple_size;
+      template <unsigned, typename> struct tuple_element;
     }
-    template <unsigned I> int get(const IntPair &p) { return I ? p.b : p.a; }
-    void f(IntPair p) {
-      int arr[2];
-      auto [x, y] = arr;
-      auto [z, w] = p;
-    }
-    // Dependent bindings are not resolved.
-    template <typename T> void g(T t) { auto [u, v] = t; }
+    struct TupleLike {
+      int a, b;
+      template <unsigned I> int get() const { return I ? b : a; }
+    };
+    template <> struct std::tuple_size<TupleLike> {
+      static constexpr unsigned value = 2;
+    };
+    template <unsigned I> struct std::tuple_element<I, TupleLike> {
+      using type = int;
+    };
+
     struct Point { int x, y; };
-    void h() { g(Point{}); }
+    template <typename T> void dependent(T t) { auto [u, v] = t; }
+
+    void f(TupleLike t) {
+      int arr[2];
+      auto [a1, a2] = arr; // array
+      auto [t1, t2] = t;   // tuple-like
+      dependent(Point{});  // dependent, not resolved in the template
+    }
   )cpp");
 }
 
@@ -1988,15 +1995,13 @@ TEST(InlayHints, StructuredBindingsTypeAndDesignator) {
   Cfg.InlayHints.Designators = true;
   WithContextValue WithCfg(Config::Key, std::move(Cfg));
   auto Hints = inlayHints(AST, std::nullopt, DefaultOptsForTests);
+  // The designator goes before the binding's name and the type after it.
   EXPECT_THAT(
       Hints,
-      ElementsAre(HintMatcher(ExpectedHint{"=.x", "a", Right}, Source),
+      ElementsAre(HintMatcher(ExpectedHint{".x=", "a", Left}, Source),
                   HintMatcher(ExpectedHint{": int", "a", Right}, Source),
-                  HintMatcher(ExpectedHint{"=.y", "b", Right}, Source),
+                  HintMatcher(ExpectedHint{".y=", "b", Left}, Source),
                   HintMatcher(ExpectedHint{": int", "b", Right}, Source)));
-  // Both kinds of hint are placed after the binding's name.
-  for (const auto &Hint : Hints)
-    EXPECT_EQ(Hint.position, Hint.range.end);
 }
 
 TEST(InlayHints, RestrictRange) {

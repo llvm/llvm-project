@@ -65,7 +65,7 @@ infrastructure are described first, followed by tool-specific sections.
 #### Inlay hints
 
 - Structured bindings to data members now show which member each binding
-  refers to, e.g. `auto [n=.name, a=.age] = person;`. The hint is omitted when
+  refers to, e.g. `auto [.name=n, .age=a] = person;`. The hint is omitted when
   the binding has the same name as the member. It is controlled by the
   `InlayHints.Designators` configuration option.
 
