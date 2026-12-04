@@ -28,32 +28,6 @@
 namespace LIBC_NAMESPACE_DECL {
 namespace scanf_core {
 
-/// Matches the input against the lowercase string \p expected, ignoring case.
-/// \p cur_char is the first character of the input and has to match the first
-/// character of \p expected. Every matched character is appended to
-/// \p out_str, and \p matched is set to their count. Matching stops at the end
-/// of \p expected, when \p out_str is \p max_width long, or at the first
-/// character that doesn't match, which is pushed back. Returns false if
-/// appending to \p out_str fails.
-template <typename T>
-bool match_ignoring_case(Reader<T> *reader, char cur_char,
-                         cpp::string_view expected, size_t max_width,
-                         CharVector &out_str, size_t &matched) {
-  matched = 0;
-  for (;;) {
-    if (!out_str.append(cur_char))
-      return false;
-    ++matched;
-    if (matched == expected.size() || out_str.length() == max_width)
-      return true;
-    cur_char = reader->getc();
-    if (internal::tolower(cur_char) != expected[matched]) {
-      reader->ungetc(cur_char);
-      return true;
-    }
-  }
-}
-
 // All of the floating point conversions are the same for scanf, every name will
 // accept every style.
 template <typename T>
@@ -84,6 +58,29 @@ int convert_float(Reader<T> *reader, const FormatSection &to_conv) {
     }
   }
 
+  // Matches the input against the lowercase string `expected`, ignoring case.
+  // `cur_char` must already match `expected[0]`. Appends matched characters to
+  // `out_str`, sets `matched` to their count, and pushes back the first
+  // non-matching character. Returns false if appending to `out_str` fails.
+  auto match_ignoring_case = [reader, cur_char, max_width,
+                              &out_str](cpp::string_view expected,
+                                        size_t &matched) -> bool {
+    char ch = cur_char;
+    matched = 0;
+    for (;;) {
+      if (!out_str.append(ch))
+        return false;
+      ++matched;
+      if (matched == expected.size() || out_str.length() == max_width)
+        return true;
+      ch = reader->getc();
+      if (internal::tolower(ch) != expected[matched]) {
+        reader->ungetc(ch);
+        return true;
+      }
+    }
+  };
+
   static constexpr char DECIMAL_POINT = '.';
   static const char inf_string[] = "infinity";
 
@@ -92,8 +89,7 @@ int convert_float(Reader<T> *reader, const FormatSection &to_conv) {
   if (internal::tolower(cur_char) == inf_string[0]) {
     size_t inf_index = 0;
 
-    if (!match_ignoring_case(reader, cur_char, inf_string, max_width, out_str,
-                             inf_index))
+    if (!match_ignoring_case(inf_string, inf_index))
       return ALLOCATION_FAILURE;
 
     if (inf_index == 3 || inf_index == sizeof(inf_string) - 1) {
@@ -109,8 +105,7 @@ int convert_float(Reader<T> *reader, const FormatSection &to_conv) {
   if (internal::tolower(cur_char) == nan_string[0]) {
     size_t nan_index = 0;
 
-    if (!match_ignoring_case(reader, cur_char, nan_string, max_width, out_str,
-                             nan_index))
+    if (!match_ignoring_case(nan_string, nan_index))
       return ALLOCATION_FAILURE;
 
     if (nan_index == sizeof(nan_string) - 1) {
