@@ -46,6 +46,9 @@ public:
                          bool JIT);
   ~LoongArchTargetMachine() override;
 
+  /// Reset internal state.
+  void reset() override;
+
   TargetTransformInfo getTargetTransformInfo(const Function &F) const override;
   const LoongArchSubtarget *getSubtargetImpl(const Function &F) const override;
   const LoongArchSubtarget *getSubtargetImpl() const = delete;

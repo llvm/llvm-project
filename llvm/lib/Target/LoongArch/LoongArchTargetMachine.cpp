@@ -111,6 +111,11 @@ LoongArchTargetMachine::LoongArchTargetMachine(
 
 LoongArchTargetMachine::~LoongArchTargetMachine() = default;
 
+void LoongArchTargetMachine::reset() {
+  SubtargetMap.clear();
+  LastSubtarget.clear();
+}
+
 const LoongArchSubtarget *
 LoongArchTargetMachine::getSubtargetImpl(const Function &F) const {
   AttributeSet FnAttrs = F.getAttributes().getFnAttrs();
