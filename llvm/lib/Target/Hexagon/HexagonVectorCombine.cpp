@@ -4007,7 +4007,7 @@ auto HexagonVectorCombine::calculatePointerDifference(Value *Ptr0,
 auto HexagonVectorCombine::getNumSignificantBits(const Value *V,
                                                  const Instruction *CtxI) const
     -> unsigned {
-  return ComputeMaxSignificantBits(V, DL, &AC, CtxI, &DT);
+  return ComputeMaxSignificantBits(V, SimplifyQuery(DL, &DT, &AC, CtxI));
 }
 
 auto HexagonVectorCombine::getKnownBits(const Value *V,

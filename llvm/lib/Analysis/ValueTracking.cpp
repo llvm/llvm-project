@@ -344,13 +344,12 @@ unsigned llvm::ComputeNumSignBits(const Value *V, const DataLayout &DL,
       V, SimplifyQuery(DL, DT, AC, safeCtxI(V, CtxI), UseInstrInfo), Depth);
 }
 
-unsigned llvm::ComputeMaxSignificantBits(const Value *V, const DataLayout &DL,
-                                         AssumptionCache *AC,
-                                         const Instruction *CtxI,
-                                         const DominatorTree *DT,
+unsigned llvm::ComputeMaxSignificantBits(const Value *V,
+                                         const SimplifyQuery &SQ,
                                          unsigned Depth) {
-  unsigned SignBits =
-      ComputeNumSignBits(V, DL, AC, CtxI, DT, /*UseInstrInfo=*/true, Depth);
+  // TODO: Should use the SimplifyQuery API of ComputeNumSignBits.
+  unsigned SignBits = ComputeNumSignBits(V, SQ.DL, SQ.AC, SQ.CtxI, SQ.DT,
+                                         /*UseInstrInfo=*/true, Depth);
   return V->getType()->getScalarSizeInBits() - SignBits + 1;
 }
 
