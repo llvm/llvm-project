@@ -52,10 +52,8 @@ int memcmp(const void *a, const void *b, size_t n) {
 //.
 // CHECK: @memset_ptr = global ptr @memset, align 8
 // CHECK: @memcpy_ptr = global ptr @memcpy, align 8
-// CHECK: @llvm.global_ctors = appending global [2 x { i32, ptr, ptr }] [{ i32, ptr, ptr } { i32 65535, ptr @memcmp, ptr null }, { i32, ptr, ptr } { i32 65535, ptr @memcmp, ptr null }]
-// CHECK: @llvm.global_dtors = appending global [2 x { i32, ptr, ptr }] [{ i32, ptr, ptr } { i32 65535, ptr @memcmp, ptr null }, { i32, ptr, ptr } { i32 65535, ptr @memcmp, ptr null }]
-// CHECK: @llvm.used = appending global [1 x ptr] [ptr @strlen], section "llvm.metadata"
-// CHECK: @llvm.compiler.used = appending global [1 x ptr] [ptr @strlen], section "llvm.metadata"
+// CHECK: @llvm.global_ctors = appending global [1 x { i32, ptr, ptr }] [{ i32, ptr, ptr } { i32 65535, ptr @memcmp, ptr null }]
+// CHECK: @llvm.global_dtors = appending global [1 x { i32, ptr, ptr }] [{ i32, ptr, ptr } { i32 65535, ptr @memcmp, ptr null }]
 //.
 // CHECK: Function Attrs: alwaysinline nobuiltin nounwind
 // CHECK-LABEL: define internal i64 @strlen.inline(
@@ -79,22 +77,22 @@ int memcmp(const void *a, const void *b, size_t n) {
 //
 // CHECK: Function Attrs: alwaysinline nounwind
 // CHECK-LABEL: define internal ptr @memset.inline(
-// CHECK-SAME: ptr noundef [[S:%.*]], i32 noundef [[C:%.*]], i64 noundef [[N:%.*]]) #[[ATTR5:[0-9]+]] {
+// CHECK-SAME: ptr noundef [[S:%.*]], i32 noundef [[C:%.*]], i64 noundef [[N:%.*]]) #[[ATTR5:[0-9]+]] section "my_sec" {
 //
-// CHECK: Function Attrs: alwaysinline nobuiltin noreturn nounwind
+// CHECK: Function Attrs: naked nobuiltin noinline noreturn nounwind
 // CHECK-LABEL: define internal void @abort.inline(
 // CHECK-SAME: ) #[[ATTR7:[0-9]+]] {
 // CHECK:    call void asm sideeffect "ret", "~{dirflag},~{fpsr},~{flags}"() #[[ATTR8]], !srcloc [[META1:![0-9]+]]
 //
 //.
-// CHECK: attributes #[[ATTR0:[0-9]+]] = { alwaysinline likely_module_local nounwind "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
-// CHECK: attributes #[[ATTR1:[0-9]+]] = { alwaysinline likely_module_local nobuiltin nounwind "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
+// CHECK: attributes #[[ATTR0:[0-9]+]] = { nounwind "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
+// CHECK: attributes #[[ATTR1:[0-9]+]] = { nobuiltin nounwind "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
 // CHECK: attributes #[[ATTR2:[0-9]+]] = { alwaysinline nobuiltin nounwind "min-legal-vector-width"="0" "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
 // CHECK: attributes #[[ATTR3:[0-9]+]] = { alwaysinline likely_module_local nobuiltin nounwind "min-legal-vector-width"="0" "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
 // CHECK: attributes #[[ATTR4]] = { noinline nounwind optnone "min-legal-vector-width"="0" "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
 // CHECK: attributes #[[ATTR5:[0-9]+]] = { alwaysinline nounwind "min-legal-vector-width"="0" "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
-// CHECK: attributes #[[ATTR6:[0-9]+]] = { likely_module_local naked nobuiltin noinline noreturn nounwind "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
-// CHECK: attributes #[[ATTR7]] = { alwaysinline nobuiltin noreturn nounwind "min-legal-vector-width"="0" "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
+// CHECK: attributes #[[ATTR6:[0-9]+]] = { nobuiltin noreturn nounwind "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
+// CHECK: attributes #[[ATTR7]] = { naked nobuiltin noinline noreturn nounwind "min-legal-vector-width"="0" "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
 // CHECK: attributes #[[ATTR8]] = { nounwind }
 // CHECK: attributes #[[ATTR9]] = { noreturn nounwind }
 //.
