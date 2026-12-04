@@ -47,6 +47,8 @@ template <> struct ScalarEnumerationTraits<llvm::pdb::PDB_Machine> {
     io.enumCase(Value, "Thumb", PDB_Machine::Thumb);
     io.enumCase(Value, "WceMipsV2", PDB_Machine::WceMipsV2);
     io.enumCase(Value, "Arm64", PDB_Machine::Arm64);
+    io.enumCase(Value, "Arm64EC", PDB_Machine::Arm64EC);
+    io.enumCase(Value, "Arm64X", PDB_Machine::Arm64X);
   }
 };
 

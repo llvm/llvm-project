@@ -23,14 +23,14 @@ RUN: not llvm-pdbutil yaml2pdb -pdb=%t/conflicting.pdb %t/conflicting.yaml 2>&1 
 CHECK:      Fixup Data
 CHECK:      Records: 4
 CHECK-NEXT: RVA | Source | TargetRVA | Target | Type | Flags | Tag
-CHECK-NEXT: 00001004 | .text | 00001010 | .text | 4 | 0x9000 | FUNCTION GUEST{{$}}
-CHECK-NEXT: 00001008 | .text | 00002000 | .tls  | 3 | 0x2000 | TLS{{$}}
-CHECK-NEXT: 0000100C | .text | 00001014 | .text | 4 | 0x4000 | CODE{{$}}
-CHECK-NEXT: 00001020 | ?     | 00001000 | .text | 3 | 0x0000 | DATA{{$}}
+CHECK-NEXT: 00001004 | .text | 00001010 | .text | AMD64_REL32          | 0x9000 | FUNCTION GUEST{{$}}
+CHECK-NEXT: 00001008 | .text | 00002000 | .tls  | ARM64_ADDR32NB       | 0x2000 | TLS{{$}}
+CHECK-NEXT: 0000100C | .text | 00001014 | .text | ARM64_PAGEBASE_REL21 | 0x4000 | CODE{{$}}
+CHECK-NEXT: 00001020 | ?     | 00001000 | .text | 65535                | 0x0000 | DATA{{$}}
 
 NO-SECTIONS:      Records: 1
 NO-SECTIONS-NEXT: RVA | Source | TargetRVA | Target | Type | Flags | Tag
-NO-SECTIONS-NEXT: 00001004 | ? | 00001010 | ? | 4 | 0x9000 | FUNCTION GUEST
+NO-SECTIONS-NEXT: 00001004 | ? | 00001010 | ? | AMD64_REL32 | 0x9000 | FUNCTION GUEST
 
 EMPTY: Fixup Data
 EMPTY: Records: 0
@@ -38,6 +38,7 @@ ABSENT: Fixup Data
 ABSENT: Fixup stream not present
 TRUNCATED: Fixup stream size is not a multiple of the PEFIXUP record size
 
+YAML:      MachineType: Arm64X
 YAML:      Fixups:
 YAML-NEXT:   - Type: 4
 YAML-NEXT:     Flags: 0x9000
@@ -49,6 +50,7 @@ CONFLICT:  Fixups and FixupData cannot be used together
 #--- records.yaml
 ---
 DbiStream:
+  MachineType: Arm64X
   SectionHeaders:
     - Name: .text
       VirtualAddress: 0x1000
@@ -61,7 +63,7 @@ DbiStream:
       Flags: 0x9000
       Rva: 0x1004
       RvaTarget: 0x1010
-    - Type: 3
+    - Type: 2
       Flags: 0x2000
       Rva: 0x1008
       RvaTarget: 0x2000
@@ -69,7 +71,7 @@ DbiStream:
       Flags: 0x4000
       Rva: 0x100c
       RvaTarget: 0x1014
-    - Type: 3
+    - Type: 65535
       Flags: 0
       Rva: 0x1020
       RvaTarget: 0x1000
@@ -78,6 +80,7 @@ DbiStream:
 #--- no-sections.yaml
 ---
 DbiStream:
+  MachineType: Arm64EC
   Fixups:
     - Type: 4
       Flags: 0x9000

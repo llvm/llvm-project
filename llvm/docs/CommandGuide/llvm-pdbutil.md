@@ -395,8 +395,9 @@ Dump image section headers.
 :::
 
 :::{option} -fixups
-Dump the PDB FIXUP stream, including the site and target RVAs, relocation type,
-and classification flags for each record.
+Dump the PDB FIXUP stream, including the site and target RVAs, the COFF
+relocation name without the `IMAGE_REL_` prefix, and classification flags for
+each record. Unrecognized relocation types are printed as numbers.
 :::
 
 :::{option} -dxcontainer

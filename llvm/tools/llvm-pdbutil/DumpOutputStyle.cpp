@@ -49,6 +49,7 @@
 #include "llvm/DebugInfo/PDB/Native/SymbolStream.h"
 #include "llvm/DebugInfo/PDB/Native/TpiStream.h"
 #include "llvm/Object/COFF.h"
+#include "llvm/Object/WindowsMachineFlag.h"
 #include "llvm/Support/BinaryStreamReader.h"
 #include "llvm/Support/FormatAdapters.h"
 #include "llvm/Support/FormatVariadic.h"
@@ -1123,11 +1124,23 @@ Error DumpOutputStyle::dumpFixups() {
     return "?";
   };
 
+  auto Machine = static_cast<COFF::MachineTypes>(Dbi->getMachineType());
+  Triple::ArchType Arch = getMachineArchType(Machine);
+  bool IsHybrid = COFF::isArm64EC(Machine);
   P.formatLine("Records: {0}", NumRecords);
   P.printLine("    RVA    | Source       | TargetRVA  | Target       "
-              "| Type | Flags  | Tag");
+              "| Type                  | Flags  | Tag");
   for (const FixupRecord &R : Records) {
     uint16_t Flags = R.Flags;
+    Triple::ArchType RelocArch =
+        IsHybrid && (Flags & FixupRecord::Guest) ? Triple::x86_64 : Arch;
+    StringRef TypeName = object::getCOFFRelocationTypeName(RelocArch, R.Type);
+    std::string TypeNumber;
+    if (!TypeName.consume_front("IMAGE_REL_")) {
+      TypeNumber = utostr(R.Type);
+      TypeName = TypeNumber;
+    }
+
     SmallString<32> Tag;
     if (Flags & FixupRecord::Function)
       Tag += "FUNCTION ";
@@ -1142,9 +1155,9 @@ Error DumpOutputStyle::dumpFixups() {
     else
       Tag.pop_back();
     P.formatLine(
-        " {0:X-8} | {1,-12} | {2:X-8}  | {3,-12} | {4,4} | 0x{5:X-4} | {6}",
+        " {0:X-8} | {1,-12} | {2:X-8}  | {3,-12} | {4,-21} | 0x{5:X-4} | {6}",
         uint32_t(R.Rva), sectionForRVA(R.Rva), uint32_t(R.RvaTarget),
-        sectionForRVA(R.RvaTarget), uint16_t(R.Type), Flags, StringRef(Tag));
+        sectionForRVA(R.RvaTarget), TypeName, Flags, StringRef(Tag));
   }
   return Error::success();
 }
