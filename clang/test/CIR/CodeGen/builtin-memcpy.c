@@ -70,5 +70,4 @@ void *test_mempcpy(void *dst, const void *src, size_t n) {
 // LLVM-NEXT:    %[[SRC:.*]] = load ptr, ptr %{{.*}}, align 8
 // LLVM-NEXT:    %[[N:.*]] = load i64, ptr %{{.*}}, align 8
 // LLVM-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 1 %[[DST]], ptr align 1 %[[SRC]], i64 %[[N]], i1 false)
-// LLVM-NEXT:    getelementptr{{.*}} i8, ptr %[[DST]], i64 %[[N]]
-// Note: OG emits getelementptr inbounds; CIR omits inbounds (missing feature in cir.ptr_stride lowering).
+// LLVM-NEXT:    getelementptr inbounds i8, ptr %[[DST]], i64 %[[N]]
