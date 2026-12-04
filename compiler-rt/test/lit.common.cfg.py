@@ -445,9 +445,7 @@ elif config.target_os == "Darwin" and not config.apple_target_is_host:
             if not ios_sim_devices:
                 lit_config.fatal(
                     "No available iPhone simulator devices found; set {} in the "
-                    "environment to select which simulator to use".format(
-                        device_id_env
-                    )
+                    "environment to select which simulator to use".format(device_id_env)
                 )
             lit_config.note(
                 "{} not set, using simulator device '{}'".format(
