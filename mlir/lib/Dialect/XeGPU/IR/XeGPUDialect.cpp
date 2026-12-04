@@ -1425,8 +1425,12 @@ DistributeLayoutAttr SliceAttr::expandDim(int64_t dim,
                         DenseI64ArrayAttr::get(getContext(), newSliceDims));
 }
 
-SmallVector<int64_t> getPermForParentLayout(ArrayRef<int64_t> sliceDims,
-                                            ArrayRef<int64_t> permutation) {
+// Lift the slice layout's visible-dimension permutation to the parent layout.
+// Sliced dimensions stay fixed; visible dimensions move only among themselves.
+// For example, sliceDims = [0] and permutation = [1, 0] give [0, 2, 1].
+static SmallVector<int64_t>
+getPermForParentLayout(ArrayRef<int64_t> sliceDims,
+                       ArrayRef<int64_t> permutation) {
   int64_t parentRank = sliceDims.size() + permutation.size();
   SmallVector<int64_t> visibleDims;
   for (int64_t dim = 0; dim < parentRank; ++dim)
