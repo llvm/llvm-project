@@ -111,6 +111,7 @@ RUN: echo -n -e '\0\0\0a\0\0\0b\0\0\0c\0\0\0d\0\0\0\n' >> %t.utf32le
 # Check that we do not implicitly add trailing null bytes.
 RUN: echo -n -e 'a\0\0\0b\0\0\0c\0\0\0d\0\0' >> %t.utf32le
 RUN: llvm-strings -e L %t.utf32le | FileCheck --check-prefixes CHECK,CHECK-UTF8 --strict-whitespace --match-full-lines --implicit-check-not={{.}} %s
+
 # Check UTF-32BE:
 RUN: echo -n -e '\0\0\0a\0\0\0\n' > %t.utf32be
 RUN: echo -n -e '\0\0\0a\0\0\0b\0\0\0\n' >> %t.utf32be
@@ -165,7 +166,8 @@ RUN: FileCheck %s --check-prefix=CHECK-UTF8-CHUNK-B --match-full-lines --strict-
 CHECK-UTF8-CHUNK-B:{{e\xc2\xa0e\xc2\xa0e}}
 
 # Likewise for UTF-16, except that rather than four variants, we have eight to
-# also test both big and little endian.
+# also test both big and little endian. But not UTF-32, which cannot cross a
+# chunk boundary in the same way.
 
 RUN: printf "%16380s" | tr " " "\0" > %t.chunk
 #                          v chunk boundary
