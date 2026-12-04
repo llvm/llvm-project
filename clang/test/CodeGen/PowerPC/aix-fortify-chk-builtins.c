@@ -62,22 +62,6 @@ char *test_strncat(char *d, const char *s, size_t n, size_t sz) {
   return __builtin___strncat_chk(d, s, n, sz);
 }
 
-// AIX-LABEL: @test_strlcpy(
-// AIX:         call {{i32|i64}} @strlcpy(ptr {{.*}}, ptr {{.*}}, {{i32|i64}} {{.*}})
-// OTHER-LABEL: @test_strlcpy(
-// OTHER:       call {{i32|i64}} @__strlcpy_chk(ptr {{.*}}, ptr {{.*}}, {{i32|i64}} {{.*}}, {{i32|i64}} {{.*}})
-size_t test_strlcpy(char *d, const char *s, size_t n, size_t sz) {
-  return __builtin___strlcpy_chk(d, s, n, sz);
-}
-
-// AIX-LABEL: @test_strlcat(
-// AIX:         call {{i32|i64}} @strlcat(ptr {{.*}}, ptr {{.*}}, {{i32|i64}} {{.*}})
-// OTHER-LABEL: @test_strlcat(
-// OTHER:       call {{i32|i64}} @__strlcat_chk(ptr {{.*}}, ptr {{.*}}, {{i32|i64}} {{.*}}, {{i32|i64}} {{.*}})
-size_t test_strlcat(char *d, const char *s, size_t n, size_t sz) {
-  return __builtin___strlcat_chk(d, s, n, sz);
-}
-
 // Memory builtins with non-constant sizes (cannot be folded to an intrinsic).
 
 // AIX-LABEL: @test_memcpy(

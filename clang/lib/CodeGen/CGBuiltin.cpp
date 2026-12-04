@@ -6921,8 +6921,6 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
     case Builtin::BI__builtin___stpncpy_chk:
     case Builtin::BI__builtin___strcat_chk:
     case Builtin::BI__builtin___strcpy_chk:
-    case Builtin::BI__builtin___strlcat_chk:
-    case Builtin::BI__builtin___strlcpy_chk:
     case Builtin::BI__builtin___strncat_chk:
     case Builtin::BI__builtin___strncpy_chk: {
       // The builtin is named "__builtin___<name>_chk"; recover "<name>".
