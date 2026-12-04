@@ -750,6 +750,48 @@ subroutine test_parenthesized_condition(a)
   !$omp &      implementation={vendor(score(3): llvm)}: taskwait)
 end subroutine
 
+! Only parentheses are ignored, so `v .and. v` is a different condition from
+! `v` and is tested first. `v` is VOLATILE, so it's still tested when
+! `v .and. v` is false.
+! CHECK-LABEL: func.func @_QPtest_repeated_volatile_condition(
+! CHECK:         %[[DECL:.*]]:2 = hlfir.declare
+! CHECK:         %[[LOAD1:.*]] = fir.load %[[DECL]]#0
+! CHECK:         %[[LOAD2:.*]] = fir.load %[[DECL]]#0
+! CHECK:         %[[AND:.*]] = fir.logical_and %[[LOAD1]], %[[LOAD2]]
+! CHECK:         %[[COND:.*]] = fir.convert %[[AND]] : (!fir.logical<4>) -> i1
+! CHECK:         fir.if %[[COND]] {
+! CHECK-NEXT:      omp.taskwait
+! CHECK-NEXT:    } else {
+! CHECK-NEXT:      fir.load %[[DECL]]#0
+! CHECK-NEXT:    }
+! CHECK-NEXT:    return
+subroutine test_repeated_volatile_condition(v)
+  logical, volatile :: v
+  !$omp metadirective &
+  !$omp & when(user={condition(v .and. v)}: taskwait) &
+  !$omp & when(user={condition(v)}, implementation={vendor(llvm)}:)
+end subroutine
+
+! `a .and. a` is also tested first. It's false only when `a` is, so `a` isn't
+! tested again.
+! CHECK-LABEL: func.func @_QPtest_repeated_condition(
+! CHECK:         %[[DECL:.*]]:2 = hlfir.declare
+! CHECK:         %[[LOAD1:.*]] = fir.load %[[DECL]]#0
+! CHECK:         %[[LOAD2:.*]] = fir.load %[[DECL]]#0
+! CHECK:         %[[AND:.*]] = fir.logical_and %[[LOAD1]], %[[LOAD2]]
+! CHECK:         %[[COND:.*]] = fir.convert %[[AND]] : (!fir.logical<4>) -> i1
+! CHECK:         fir.if %[[COND]] {
+! CHECK-NEXT:      omp.taskwait
+! CHECK-NEXT:    } else {
+! CHECK-NEXT:    }
+! CHECK-NEXT:    return
+subroutine test_repeated_condition(a)
+  logical, intent(in) :: a
+  !$omp metadirective &
+  !$omp & when(user={condition(a .and. a)}: taskwait) &
+  !$omp & when(user={condition(a)}, implementation={vendor(llvm)}:)
+end subroutine
+
 ! Under match_none, both candidates score 3 and `a` is tested first.
 ! CHECK-LABEL: func.func @_QPtest_distinct_conditions_match_none(
 ! CHECK-SAME:    %[[ARG0:[^,]*]]: !fir.ref<!fir.logical<4>>

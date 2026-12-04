@@ -2504,7 +2504,7 @@ static void AppendConstructTraitsForDirective(
     add(llvm::omp::TraitProperty::construct_dispatch_dispatch);
 }
 
-static SomeExpr NormalizeMetadirectiveCondition(const SomeExpr &expr);
+static SomeExpr RemoveConditionParentheses(const SomeExpr &expr);
 namespace {
 template <typename T>
 bool AreSameMetadirectiveCondition(const T &left, const T &right);
@@ -2641,13 +2641,14 @@ std::optional<MetadirectiveCandidateSet> BuildMetadirectiveCandidateSet(
   };
 
   // Identify each distinct runtime condition, so that different conditions
-  // are not strict subsets of each other.
+  // are not strict subsets of each other. Only parentheses are ignored, since
+  // `x .and. x` can differ from `x`, e.g. when x is VOLATILE.
   llvm::SmallVector<SomeExpr, 4> runtimeConditions;
   auto getConditionKey = [&](const DynamicUserCondition &condition) {
     const SomeExpr *expr{GetExpr(context, *condition.expr)};
     if (!expr)
       return std::string{};
-    SomeExpr normalized{NormalizeMetadirectiveCondition(*expr)};
+    SomeExpr normalized{RemoveConditionParentheses(*expr)};
     auto *it{llvm::find_if(runtimeConditions, [&](const SomeExpr &condition) {
       return AreSameMetadirectiveCondition(condition, normalized);
     })};
@@ -2846,7 +2847,7 @@ bool AreSameMetadirectiveCondition(const T &left, const T &right) {
   return leftSymbols == rightSymbols;
 }
 
-struct MetadirectiveConditionNormalizer : evaluate::rewrite::Identity {
+struct ConditionParenthesesRemover : evaluate::rewrite::Identity {
   using evaluate::rewrite::Identity::operator();
 
   template <typename T>
@@ -2854,6 +2855,12 @@ struct MetadirectiveConditionNormalizer : evaluate::rewrite::Identity {
       evaluate::Expr<T> &&, const evaluate::Parentheses<T> &parentheses) {
     return common::Clone(parentheses.left());
   }
+};
+
+// Also folds `x .and. x` and `x .or. x` into `x`, which is only valid when x
+// can be evaluated twice.
+struct MetadirectiveConditionNormalizer : ConditionParenthesesRemover {
+  using ConditionParenthesesRemover::operator();
 
   evaluate::Expr<evaluate::Type<common::TypeCategory::Logical>> operator()(
       evaluate::Expr<evaluate::Type<common::TypeCategory::Logical>> &&expr,
@@ -2883,6 +2890,12 @@ bool isRepeatableMetadirectiveCondition(const SomeExpr &expr) {
   return true;
 }
 } // namespace
+
+static SomeExpr RemoveConditionParentheses(const SomeExpr &expr) {
+  ConditionParenthesesRemover remover;
+  evaluate::rewrite::Mutator remove{remover};
+  return remove(expr);
+}
 
 static SomeExpr NormalizeMetadirectiveCondition(const SomeExpr &expr) {
   MetadirectiveConditionNormalizer normalizer;
