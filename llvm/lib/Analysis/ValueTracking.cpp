@@ -56,6 +56,7 @@
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/IntrinsicsAArch64.h"
 #include "llvm/IR/IntrinsicsAMDGPU.h"
+#include "llvm/IR/IntrinsicsNVPTX.h"
 #include "llvm/IR/IntrinsicsRISCV.h"
 #include "llvm/IR/IntrinsicsX86.h"
 #include "llvm/IR/LLVMContext.h"
@@ -6990,6 +6991,94 @@ bool llvm::intrinsicPropagatesPoison(Intrinsic::ID IID) {
   case Intrinsic::experimental_constrained_fma:
   case Intrinsic::fmuladd:
   case Intrinsic::experimental_constrained_fmuladd:
+  case Intrinsic::minnum:
+  case Intrinsic::maxnum:
+  case Intrinsic::minimum:
+  case Intrinsic::maximum:
+  case Intrinsic::minimumnum:
+  case Intrinsic::maximumnum:
+  case Intrinsic::nvvm_fmax_bf16:
+  case Intrinsic::nvvm_fmax_bf16x2:
+  case Intrinsic::nvvm_fmax_d:
+  case Intrinsic::nvvm_fmax_f:
+  case Intrinsic::nvvm_fmax_f16:
+  case Intrinsic::nvvm_fmax_f16x2:
+  case Intrinsic::nvvm_fmax_ftz_bf16:
+  case Intrinsic::nvvm_fmax_ftz_bf16x2:
+  case Intrinsic::nvvm_fmax_ftz_f:
+  case Intrinsic::nvvm_fmax_ftz_f16:
+  case Intrinsic::nvvm_fmax_ftz_f16x2:
+  case Intrinsic::nvvm_fmax_ftz_nan_bf16:
+  case Intrinsic::nvvm_fmax_ftz_nan_bf16x2:
+  case Intrinsic::nvvm_fmax_ftz_nan_f:
+  case Intrinsic::nvvm_fmax_ftz_nan_f16:
+  case Intrinsic::nvvm_fmax_ftz_nan_f16x2:
+  case Intrinsic::nvvm_fmax_ftz_nan_xorsign_abs_bf16:
+  case Intrinsic::nvvm_fmax_ftz_nan_xorsign_abs_bf16x2:
+  case Intrinsic::nvvm_fmax_ftz_nan_xorsign_abs_f:
+  case Intrinsic::nvvm_fmax_ftz_nan_xorsign_abs_f16:
+  case Intrinsic::nvvm_fmax_ftz_nan_xorsign_abs_f16x2:
+  case Intrinsic::nvvm_fmax_ftz_xorsign_abs_bf16:
+  case Intrinsic::nvvm_fmax_ftz_xorsign_abs_bf16x2:
+  case Intrinsic::nvvm_fmax_ftz_xorsign_abs_f:
+  case Intrinsic::nvvm_fmax_ftz_xorsign_abs_f16:
+  case Intrinsic::nvvm_fmax_ftz_xorsign_abs_f16x2:
+  case Intrinsic::nvvm_fmax_nan_bf16:
+  case Intrinsic::nvvm_fmax_nan_bf16x2:
+  case Intrinsic::nvvm_fmax_nan_f:
+  case Intrinsic::nvvm_fmax_nan_f16:
+  case Intrinsic::nvvm_fmax_nan_f16x2:
+  case Intrinsic::nvvm_fmax_nan_xorsign_abs_bf16:
+  case Intrinsic::nvvm_fmax_nan_xorsign_abs_bf16x2:
+  case Intrinsic::nvvm_fmax_nan_xorsign_abs_f:
+  case Intrinsic::nvvm_fmax_nan_xorsign_abs_f16:
+  case Intrinsic::nvvm_fmax_nan_xorsign_abs_f16x2:
+  case Intrinsic::nvvm_fmax_xorsign_abs_bf16:
+  case Intrinsic::nvvm_fmax_xorsign_abs_bf16x2:
+  case Intrinsic::nvvm_fmax_xorsign_abs_f:
+  case Intrinsic::nvvm_fmax_xorsign_abs_f16:
+  case Intrinsic::nvvm_fmax_xorsign_abs_f16x2:
+  case Intrinsic::nvvm_fmin_bf16:
+  case Intrinsic::nvvm_fmin_bf16x2:
+  case Intrinsic::nvvm_fmin_d:
+  case Intrinsic::nvvm_fmin_f:
+  case Intrinsic::nvvm_fmin_f16:
+  case Intrinsic::nvvm_fmin_f16x2:
+  case Intrinsic::nvvm_fmin_ftz_bf16:
+  case Intrinsic::nvvm_fmin_ftz_bf16x2:
+  case Intrinsic::nvvm_fmin_ftz_f:
+  case Intrinsic::nvvm_fmin_ftz_f16:
+  case Intrinsic::nvvm_fmin_ftz_f16x2:
+  case Intrinsic::nvvm_fmin_ftz_nan_bf16:
+  case Intrinsic::nvvm_fmin_ftz_nan_bf16x2:
+  case Intrinsic::nvvm_fmin_ftz_nan_f:
+  case Intrinsic::nvvm_fmin_ftz_nan_f16:
+  case Intrinsic::nvvm_fmin_ftz_nan_f16x2:
+  case Intrinsic::nvvm_fmin_ftz_nan_xorsign_abs_bf16:
+  case Intrinsic::nvvm_fmin_ftz_nan_xorsign_abs_bf16x2:
+  case Intrinsic::nvvm_fmin_ftz_nan_xorsign_abs_f:
+  case Intrinsic::nvvm_fmin_ftz_nan_xorsign_abs_f16:
+  case Intrinsic::nvvm_fmin_ftz_nan_xorsign_abs_f16x2:
+  case Intrinsic::nvvm_fmin_ftz_xorsign_abs_bf16:
+  case Intrinsic::nvvm_fmin_ftz_xorsign_abs_bf16x2:
+  case Intrinsic::nvvm_fmin_ftz_xorsign_abs_f:
+  case Intrinsic::nvvm_fmin_ftz_xorsign_abs_f16:
+  case Intrinsic::nvvm_fmin_ftz_xorsign_abs_f16x2:
+  case Intrinsic::nvvm_fmin_nan_bf16:
+  case Intrinsic::nvvm_fmin_nan_bf16x2:
+  case Intrinsic::nvvm_fmin_nan_f:
+  case Intrinsic::nvvm_fmin_nan_f16:
+  case Intrinsic::nvvm_fmin_nan_f16x2:
+  case Intrinsic::nvvm_fmin_nan_xorsign_abs_bf16:
+  case Intrinsic::nvvm_fmin_nan_xorsign_abs_bf16x2:
+  case Intrinsic::nvvm_fmin_nan_xorsign_abs_f:
+  case Intrinsic::nvvm_fmin_nan_xorsign_abs_f16:
+  case Intrinsic::nvvm_fmin_nan_xorsign_abs_f16x2:
+  case Intrinsic::nvvm_fmin_xorsign_abs_bf16:
+  case Intrinsic::nvvm_fmin_xorsign_abs_bf16x2:
+  case Intrinsic::nvvm_fmin_xorsign_abs_f:
+  case Intrinsic::nvvm_fmin_xorsign_abs_f16:
+  case Intrinsic::nvvm_fmin_xorsign_abs_f16x2:
   case Intrinsic::exp:
   case Intrinsic::experimental_constrained_exp:
   case Intrinsic::exp2:
