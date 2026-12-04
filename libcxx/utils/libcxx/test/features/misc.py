@@ -324,14 +324,22 @@ features = [
         name="has-splitfile",
         when=lambda cfg: runScriptExitCode(cfg, ["split-file --version"]) == 0,
     ),
+    # The RTTI comparison test links against a shared library by its path on the build host.
+    # This path can be recorded in the executable and may not exist on the machine running
+    # the test, as with a Windows host running Linux tests on a remote Linux machine. Check
+    # that a program linked against the library can run, not just that the library can be built.
     Feature(
         name="can-build-shared-libraries",
-        when=lambda cfg: sourceBuilds(
+        when=lambda cfg: runScriptExitCode(
             cfg,
-            """
-            void* f() { return new int; }
-            """,
-            ["-fPIC", "-shared"],
-        ),
+            [
+                "echo 'void* f() { return new int; }' > %t.lib.cpp",
+                "%{cxx} %t.lib.cpp %{flags} %{compile_flags} %{link_flags} -fPIC -shared -o %t.lib.so",
+                "echo 'void* f(); int main(int, char**) { return f() ? 0 : 1; }' > %s",
+                "%{build} %t.lib.so",
+                "%{run}",
+            ],
+        )
+        == 0,
     ),
 ]
