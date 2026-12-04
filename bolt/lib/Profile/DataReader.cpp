@@ -52,13 +52,6 @@ bool hasVolatileName(const BinaryFunction &BF) {
   return false;
 }
 
-/// Return standard escaped name of the function possibly renamed by BOLT.
-std::string normalizeName(StringRef NameRef) {
-  // Strip "PG." prefix used for globalized locals.
-  NameRef = NameRef.starts_with("PG.") ? NameRef.substr(2) : NameRef;
-  return getEscapedName(NameRef);
-}
-
 } // anonymous namespace
 
 raw_ostream &operator<<(raw_ostream &OS, const Location &Loc) {
@@ -1283,15 +1276,12 @@ void DataReader::buildLTONameMaps() {
 }
 
 template <typename MapTy>
-static typename MapTy::mapped_type *fetchMapEntryForName(MapTy &Map,
-                                                         StringRef Name) {
-  // Prefer the full escaped name, including any "PG" prefix and local symbol
-  // ID. Fall back to the original symbol name for profiles without the added
-  // prefix.
-  auto I = Map.find(getEscapedName(Name));
-  if (I == Map.end())
-    I = Map.find(normalizeName(Name));
-  return I != Map.end() ? &I->second : nullptr;
+static auto fetchMapEntryForName(MapTy &Map, StringRef Name) {
+  const std::string EscapedName = getEscapedName(Name);
+  auto I = Map.find(EscapedName);
+  if (I == Map.end() && Name.starts_with("PG."))
+    return Map.find(StringRef(EscapedName).drop_front(2));
+  return I;
 }
 
 template <typename MapTy>
@@ -1300,8 +1290,9 @@ fetchMapEntry(MapTy &Map, const std::vector<MCSymbol *> &Symbols) {
   // Do a reverse order iteration since the name in profile has a higher chance
   // of matching a name at the end of the list.
   for (const MCSymbol *Symbol : llvm::reverse(Symbols)) {
-    if (auto *Entry = fetchMapEntryForName(Map, Symbol->getName()))
-      return Entry;
+    auto I = fetchMapEntryForName(Map, Symbol->getName());
+    if (I != Map.end())
+      return &I->second;
   }
   return nullptr;
 }
@@ -1312,8 +1303,9 @@ fetchMapEntry(MapTy &Map, const std::vector<StringRef> &FuncNames) {
   // Do a reverse order iteration since the name in profile has a higher chance
   // of matching a name at the end of the list.
   for (StringRef Name : llvm::reverse(FuncNames)) {
-    if (auto *Entry = fetchMapEntryForName(Map, Name))
-      return Entry;
+    auto I = fetchMapEntryForName(Map, Name);
+    if (I != Map.end())
+      return &I->second;
   }
   return nullptr;
 }
@@ -1328,18 +1320,18 @@ fetchMapEntriesRegex(MapTy &Map,
   // Do a reverse order iteration since the name in profile has a higher chance
   // of matching a name at the end of the list.
   for (StringRef FuncName : llvm::reverse(FuncNames)) {
-    std::string Name = normalizeName(FuncName);
-    const std::optional<StringRef> LTOCommonName = getLTOCommonName(Name);
+    const std::optional<StringRef> LTOCommonName = getLTOCommonName(FuncName);
     if (LTOCommonName) {
-      auto I = LTOCommonNameMap.find(*LTOCommonName);
+      auto I = fetchMapEntryForName(LTOCommonNameMap, *LTOCommonName);
       if (I != LTOCommonNameMap.end()) {
         const std::vector<typename MapTy::mapped_type *> &CommonData =
             I->second;
         AllData.insert(AllData.end(), CommonData.begin(), CommonData.end());
       }
     } else {
-      if (auto *Entry = fetchMapEntryForName(Map, FuncName))
-        return {Entry};
+      auto I = fetchMapEntryForName(Map, FuncName);
+      if (I != Map.end())
+        return {&I->second};
     }
   }
   return AllData;
