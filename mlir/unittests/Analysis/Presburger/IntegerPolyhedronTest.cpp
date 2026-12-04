@@ -1955,6 +1955,44 @@ TEST(IntegerPolyhedronTest, gistNonDivLocalContextImpliesBound) {
              universe(1), 0);
 }
 
+TEST(IntegerPolyhedronTest, gistIntegerOnlyRedundancyWithStrideDropped) {
+  // x >= 2 is not implied by x >= 1 rationally, but it is implied for even x.
+  expectGist(
+      parseIntegerPolyhedron("(x) : (x - 2 >= 0)"),
+      parseIntegerPolyhedron("(x) : (x - 2*(x floordiv 2) == 0, x - 1 >= 0)"),
+      universe(1), 0);
+}
+
+TEST(IntegerPolyhedronTest, gistIntegerOnlyRedundancyDropped) {
+  // The rational point (1.2, 1.2) lies in the context but violates
+  // x + y <= 2, while all integer points of the context satisfy it.
+  expectGist(parseIntegerPolyhedron("(x, y) : (2 - x - y >= 0)"),
+             parseIntegerPolyhedron("(x, y) : (x >= 0, y >= 0, "
+                                    "6 - 2*x - 3*y >= 0, 6 - 3*x - 2*y >= 0)"),
+             universe(2), 0);
+}
+
+TEST(IntegerPolyhedronTest, gistIntegerExactBoxEnumeration) {
+  // A larger system: check the intersection with the context by enumerating
+  // all points of the box [0, 10]^3 that contains the set.
+  IntegerPolyhedron set = parseIntegerPolyhedron(
+      "(x, y, z) : (x >= 0, -x + 10 >= 0, y >= 0, -y + 10 >= 0, "
+      "z >= 0, -z + 10 >= 0, x + y - z >= 0, x - y + z + 5 >= 0, "
+      "-x + y + z + 3 >= 0, x + y + z - 4 >= 0)");
+  IntegerPolyhedron context =
+      parseIntegerPolyhedron("(x, y, z) : (x - 1 >= 0, y - 2 >= 0, z - 1 >= 0, "
+                             "-x - y - z + 25 >= 0, 2*x - 3*y + 7 >= 0)");
+  IntegerPolyhedron gist = expectGist(set, context);
+  IntegerPolyhedron setAndContext = set.intersect(context);
+  IntegerPolyhedron gistAndContext = gist.intersect(context);
+  for (int64_t x = 0; x <= 10; ++x)
+    for (int64_t y = 0; y <= 10; ++y)
+      for (int64_t z = 0; z <= 10; ++z)
+        EXPECT_EQ(containsPointNoLocal(setAndContext, {x, y, z}),
+                  containsPointNoLocal(gistAndContext, {x, y, z}))
+            << "at point (" << x << ", " << y << ", " << z << ")";
+}
+
 TEST(IntegerPolyhedronTest, gistStrideInCoarserStrideInvariantsOnly) {
   // Stride constraints from the ISL test suite. Only the invariants are
   // checked.

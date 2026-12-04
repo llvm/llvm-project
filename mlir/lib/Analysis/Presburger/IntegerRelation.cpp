@@ -1785,6 +1785,30 @@ void IntegerRelation::gistAligned(const IntegerRelation &ctx) {
   simplex.detectRedundant(offset);
   removeRedundantConstraintsFromSimplex(simplex, offset);
 
+  // Integer-exact pass: an inequality is redundant if its negation together
+  // with the context and the remaining constraints has no integer solution.
+  // The negation of `c >= 0` is `-c - 1 >= 0`. This costs one integer
+  // emptiness check per remaining inequality.
+  if (getNumInequalities() != 0) {
+    IntegerRelation combined = ctx;
+    combined.append(*this);
+    unsigned ctxIneqs = ctx.getNumInequalities();
+    unsigned numCols = getNumCols();
+    for (unsigned i = getNumInequalities(); i-- > 0;) {
+      unsigned r = ctxIneqs + i;
+      combined.inequalities.negateRow(r);
+      --combined.atIneq(r, numCols - 1);
+      if (combined.isIntegerEmpty()) {
+        removeInequality(i);
+        combined.removeInequality(r);
+        continue;
+      }
+      // Restore the inequality.
+      ++combined.atIneq(r, numCols - 1);
+      combined.inequalities.negateRow(r);
+    }
+  }
+
   if (numLocals == 0)
     return;
 
