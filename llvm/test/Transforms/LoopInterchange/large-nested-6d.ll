@@ -43,10 +43,10 @@ target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i6
 ; There are a few issues that prevent loop-interchange to perform its
 ; transformation on this test case:
 ;
-; 1. LoopNest checks: the first check that is perform is whether loop 'L.header'
-;    and 'M.header' are perfectly nested, which they are not. It needs to be
-;    investigate why the whole loop nest rooted under L is rejected as a
-;    candidate.
+; 1. Candidates: loop 'M.header' contains several loops, so 'L.header' and
+;    'M.header' are a candidate on their own, and the nest of 'i', 'j', 'IL'
+;    and 'JL' is another. Both are rejected because a direction vector is '*'
+;    for all of their loops.
 ;
 ; 2. DependenceAnalysis: it finds this dependency:
 ;
@@ -61,6 +61,13 @@ target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i6
 ; CHECK-NEXT:  Function:        test
 ; CHECK-NEXT:  Args:
 ; CHECK-NEXT:    - String:          Computed dependence info, invoking the transform.
+; CHECK-NEXT:  ...
+; CHECK-NEXT:  --- !Missed
+; CHECK-NEXT:  Pass:            loop-interchange
+; CHECK-NEXT:  Name:            Dependence
+; CHECK-NEXT:  Function:        test
+; CHECK-NEXT:  Args:
+; CHECK-NEXT:    - String:          All loops have dependencies in all directions.
 ; CHECK-NEXT:  ...
 ; CHECK-NEXT:  --- !Missed
 ; CHECK-NEXT:  Pass:            loop-interchange
