@@ -1098,8 +1098,6 @@ BitVector GCNScheduleDAGMILive::computeBlockPhysLiveRegUnits(
   const SIRegisterInfo *SRI =
       static_cast<const SIRegisterInfo *>(MRI.getTargetRegisterInfo());
   BitVector LiveUnits(SRI->getNumRegUnits());
-  if (!isPhysRegTrackingEnabled())
-    return LiveUnits;
 
   // Index the region boundaries by the instruction they precede.
   DenseMap<const MachineInstr *, SmallVector<unsigned, 2>> RegionsStartingAt,
@@ -1239,8 +1237,7 @@ void GCNScheduleDAGMILive::computeBlockPressure(unsigned RegionIdx,
       NonDbgMI = &*skipDebugInstructionsForward(Rgn.first, Rgn.second);
     }
     RPTracker.advanceBeforeNext();
-    assert((!isPhysRegTrackingEnabled() ||
-            (Regions[CurRegion].first != I && NonDbgMI != I) ||
+    assert(((Regions[CurRegion].first != I && NonDbgMI != I) ||
             RPTracker.getPhysLiveRegUnits() == PhysLiveIns[CurRegion]) &&
            "tracked physical live-ins differ from the backward walk");
     RPTracker.advanceToNext();
