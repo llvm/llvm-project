@@ -5300,13 +5300,14 @@ LoopVectorizationPlanner::precomputeCosts(VPlan &Plan, ElementCount VF,
 
   auto UseVPlanCostModel = [](Instruction *I) -> bool {
     switch (I->getOpcode()) {
-    case Instruction::SDiv:
-    case Instruction::UDiv:
-    case Instruction::SRem:
-    case Instruction::URem:
-      return true;
-    default:
+    case Instruction::Alloca:
+    case Instruction::Call:
+    case Instruction::Load:
+    case Instruction::Store:
+    case Instruction::ExtractValue:
       return false;
+    default:
+      return true;
     }
   };
   for (const auto &[Scalarized, ScalarCost] : CostCtx.CM.InstsToScalarize[VF]) {
