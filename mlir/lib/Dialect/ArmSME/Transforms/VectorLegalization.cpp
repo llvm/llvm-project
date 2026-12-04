@@ -121,6 +121,28 @@ bool isSupportedMaskOp(Value mask) {
   return !mask || mask.getDefiningOp<vector::CreateMaskOp>();
 }
 
+/// Returns the op that a rewrite of `writeOp` replaces and the mask of the
+/// write. For a write in `vector.mask`, these are the `vector.mask` and its
+/// mask, as the region can only hold one op.
+std::pair<Operation *, Value>
+getRootOpAndMask(vector::TransferWriteOp writeOp) {
+  if (!writeOp.isMasked())
+    return {writeOp, writeOp.getMask()};
+  auto maskOp = writeOp.getMaskingOp();
+  return {maskOp, maskOp.getMask()};
+}
+
+/// Replaces `writeOp` and the `vector.mask` around it, if any, with `results`.
+/// `writeOp` goes first, as the conversion driver expects the matched op itself
+/// to be replaced.
+void replaceWriteOp(ConversionPatternRewriter &rewriter,
+                    vector::TransferWriteOp writeOp, ValueRange results) {
+  Operation *maskOp = writeOp.isMasked() ? writeOp.getMaskingOp() : nullptr;
+  rewriter.replaceOp(writeOp, results);
+  if (maskOp)
+    rewriter.replaceOp(maskOp, results);
+}
+
 /// Extracts a mask for an SME sub-tile from the mask of a larger vector type.
 Value extractSMEMask(OpBuilder &builder, Location loc, Value mask,
                      SMESubTile smeTile) {
@@ -342,7 +364,7 @@ struct LegalizeTransferWriteOpsByDecomposition
       return rewriter.notifyMatchFailure(writeOp,
                                          kMatchFailureNotSMETileTypeMultiple);
 
-    auto mask = writeOp.getMask();
+    auto [rootOp, mask] = getRootOpAndMask(writeOp);
     if (!isSupportedMaskOp(mask))
       return rewriter.notifyMatchFailure(writeOp,
                                          kMatchFailureUnsupportedMaskOp);
@@ -359,6 +381,7 @@ struct LegalizeTransferWriteOpsByDecomposition
     auto loc = writeOp.getLoc();
     auto smeTileType = getSMETileTypeForElement(vectorType.getElementType());
     auto inputSMETiles = adaptor.getValueToStore();
+    rewriter.setInsertionPoint(rootOp);
 
     Value destTensorOrMemref = writeOp.getBase();
     for (auto [index, smeTile] : llvm::enumerate(decomposeToSMETiles(
@@ -372,11 +395,10 @@ struct LegalizeTransferWriteOpsByDecomposition
         destTensorOrMemref = smeWrite.getResult();
     }
 
-    if (writeOp.hasPureTensorSemantics())
-      rewriter.replaceOp(writeOp, destTensorOrMemref);
-    else
-      rewriter.eraseOp(writeOp);
-
+    replaceWriteOp(rewriter, writeOp,
+                   writeOp.hasPureTensorSemantics()
+                       ? ValueRange(destTensorOrMemref)
+                       : ValueRange());
     return success();
   }
 };
@@ -443,14 +465,16 @@ struct LegalizeMultiTileTransferWriteAsStoreLoop
       return rewriter.notifyMatchFailure(writeOp,
                                          kMatchFailureNotSMETileTypeMultiple);
 
+    auto [rootOp, mask] = getRootOpAndMask(writeOp);
+
     // Note: We also disallow masks where any dimension is > 16 because that
     // prevents the masking from being lowered to use arm_sve.psel.
-    auto mask = writeOp.getMask();
     if (!isSupportedMaskOp(mask) || (mask && (vectorType.getDimSize(0) > 16 ||
                                               vectorType.getDimSize(1) > 16)))
       return rewriter.notifyMatchFailure(writeOp,
                                          kMatchFailureUnsupportedMaskOp);
 
+    rewriter.setInsertionPoint(rootOp);
     auto loc = writeOp.getLoc();
     auto createVscaleMultiple =
         vector::makeVscaleConstantBuilder(rewriter, loc);
@@ -511,7 +535,7 @@ struct LegalizeMultiTileTransferWriteAsStoreLoop
               ArrayRef<bool>(writeOp.getInBoundsValues()).drop_front()));
     }
 
-    rewriter.eraseOp(writeOp);
+    replaceWriteOp(rewriter, writeOp, {});
     return success();
   }
 };
@@ -762,12 +786,15 @@ struct LiftIllegalVectorTransposeToMemory
 ///
 /// Values larger than a single tile are supported via decomposition.
 struct LowerIllegalTransposeStoreViaZA
-    : public OpRewritePattern<vector::TransferWriteOp> {
-  using Base::Base;
+    : public vector::MaskableOpRewritePattern<vector::TransferWriteOp> {
+  using MaskableOpRewritePattern::MaskableOpRewritePattern;
 
-  LogicalResult matchAndRewrite(vector::TransferWriteOp writeOp,
-                                PatternRewriter &rewriter) const override {
-    if (!isSupportedMaskOp(writeOp.getMask()))
+  FailureOr<Value>
+  matchAndRewriteMaskableOp(vector::TransferWriteOp writeOp,
+                            vector::MaskingOpInterface maskingOp,
+                            PatternRewriter &rewriter) const override {
+    Value mask = maskingOp ? maskingOp.getMask() : writeOp.getMask();
+    if (!isSupportedMaskOp(mask))
       return rewriter.notifyMatchFailure(writeOp,
                                          kMatchFailureUnsupportedMaskOp);
 
@@ -840,7 +867,7 @@ struct LowerIllegalTransposeStoreViaZA
       // 3. Compute mask for tile store.
       Value maskRows;
       Value maskCols;
-      if (auto mask = writeOp.getMask()) {
+      if (mask) {
         auto createMask = mask.getDefiningOp<vector::CreateMaskOp>();
         maskRows = arith::SubIOp::create(
             rewriter, loc, createMask.getOperand(0), transposedRow);
@@ -870,11 +897,8 @@ struct LowerIllegalTransposeStoreViaZA
     }
 
     if (writeOp.hasPureTensorSemantics())
-      rewriter.replaceOp(writeOp, destTensorOrMemref);
-    else
-      rewriter.eraseOp(writeOp);
-
-    return success();
+      return destTensorOrMemref;
+    return Value();
   }
 };
 
