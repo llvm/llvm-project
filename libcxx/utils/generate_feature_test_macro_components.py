@@ -168,6 +168,7 @@ feature_test_macros = [
             "values": {
                 "c++17": 201603,
                 # "c++26": 202506,  # P1317R2: Remove return type deduction in std::apply
+                # "c++26": 202603,  # LWG4567: Feature test macro value for `apply_result`, `is_applicable`
             },
             "headers": ["tuple"],
         },
@@ -649,6 +650,12 @@ feature_test_macros = [
             "name": "__cpp_lib_default_template_type_for_algorithm_values",
             "values": {"c++26": 202403}, # P2248R8: Enabling list-initialization for algorithms
             "headers": ["algorithm", "deque", "forward_list", "list", "ranges", "string", "vector"],
+            "unimplemented": True,
+        },
+        {
+            "name": "__cpp_lib_destroy_at",
+            "values": {"c++20": 202611},
+            "headers": ["memory"],
             "unimplemented": True,
         },
         {

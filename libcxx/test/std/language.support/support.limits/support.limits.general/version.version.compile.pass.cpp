@@ -364,6 +364,10 @@
 #    error "__cpp_lib_default_template_type_for_algorithm_values should not be defined before c++26"
 #  endif
 
+#  ifdef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should not be defined before c++20"
+#  endif
+
 #  ifdef __cpp_lib_destroying_delete
 #    error "__cpp_lib_destroying_delete should not be defined before c++20"
 #  endif
@@ -1574,6 +1578,10 @@
 
 #  ifdef __cpp_lib_default_template_type_for_algorithm_values
 #    error "__cpp_lib_default_template_type_for_algorithm_values should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should not be defined before c++20"
 #  endif
 
 #  ifdef __cpp_lib_destroying_delete
@@ -2894,6 +2902,10 @@
 
 #  ifdef __cpp_lib_default_template_type_for_algorithm_values
 #    error "__cpp_lib_default_template_type_for_algorithm_values should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should not be defined before c++20"
 #  endif
 
 #  ifdef __cpp_lib_destroying_delete
@@ -4478,6 +4490,19 @@
 
 #  ifdef __cpp_lib_default_template_type_for_algorithm_values
 #    error "__cpp_lib_default_template_type_for_algorithm_values should not be defined before c++26"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_destroy_at
+#      error "__cpp_lib_destroy_at should be defined in c++20"
+#    endif
+#    if __cpp_lib_destroy_at != 202611L
+#      error "__cpp_lib_destroy_at should have the value 202611L in c++20"
+#    endif
+#  else
+#    ifdef __cpp_lib_destroy_at
+#      error "__cpp_lib_destroy_at should not be defined because it is unimplemented in libc++!"
+#    endif
 #  endif
 
 #  if defined(__cpp_impl_destroying_delete) && __cpp_impl_destroying_delete >= 201806L
@@ -6269,6 +6294,19 @@
 
 #  ifdef __cpp_lib_default_template_type_for_algorithm_values
 #    error "__cpp_lib_default_template_type_for_algorithm_values should not be defined before c++26"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_destroy_at
+#      error "__cpp_lib_destroy_at should be defined in c++23"
+#    endif
+#    if __cpp_lib_destroy_at != 202611L
+#      error "__cpp_lib_destroy_at should have the value 202611L in c++23"
+#    endif
+#  else
+#    ifdef __cpp_lib_destroy_at
+#      error "__cpp_lib_destroy_at should not be defined because it is unimplemented in libc++!"
+#    endif
 #  endif
 
 #  if defined(__cpp_impl_destroying_delete) && __cpp_impl_destroying_delete >= 201806L
@@ -8485,6 +8523,19 @@
 #  else
 #    ifdef __cpp_lib_default_template_type_for_algorithm_values
 #      error "__cpp_lib_default_template_type_for_algorithm_values should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_destroy_at
+#      error "__cpp_lib_destroy_at should be defined in c++26"
+#    endif
+#    if __cpp_lib_destroy_at != 202611L
+#      error "__cpp_lib_destroy_at should have the value 202611L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_destroy_at
+#      error "__cpp_lib_destroy_at should not be defined because it is unimplemented in libc++!"
 #    endif
 #  endif
 
@@ -11287,6 +11338,19 @@
 #  else
 #    ifdef __cpp_lib_default_template_type_for_algorithm_values
 #      error "__cpp_lib_default_template_type_for_algorithm_values should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_destroy_at
+#      error "__cpp_lib_destroy_at should be defined in c++29"
+#    endif
+#    if __cpp_lib_destroy_at != 202611L
+#      error "__cpp_lib_destroy_at should have the value 202611L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_destroy_at
+#      error "__cpp_lib_destroy_at should not be defined because it is unimplemented in libc++!"
 #    endif
 #  endif
 
