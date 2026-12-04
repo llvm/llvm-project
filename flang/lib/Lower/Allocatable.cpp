@@ -179,6 +179,17 @@ useOpenMPTargetAllocator(Fortran::lower::AbstractConverter &converter,
   return !offloadMod || !offloadMod.getIsTargetDevice();
 }
 
+/// Return true if the ALLOCATE of \p sym must be serviced by the OpenMP target
+/// memory allocator. Allocatable function results are excluded: the caller
+/// frees them inline (fir.freemem), which would not honor the allocator index.
+static bool isOpenMPTargetAllocation(
+    Fortran::lower::AbstractConverter &converter, fir::FirOpBuilder &builder,
+    const fir::MutableBoxValue &box, const Fortran::semantics::Symbol &sym) {
+  return box.isAllocatable() &&
+         !Fortran::semantics::IsFunctionResult(sym.GetUltimate()) &&
+         useOpenMPTargetAllocator(converter, builder);
+}
+
 /// Emit a call to the runtime that records the OpenMP target allocator index
 /// on \p box, so that the subsequent runtime allocation for \p box is serviced
 /// by omp_target_alloc.
@@ -595,7 +606,7 @@ private:
     const bool openMPTargetBacking =
         allocatorIdx == kDefaultAllocator && !isCudaAllocate &&
         !implicitManagedBacking && !alloc.hasCoarraySpec() &&
-        box.isAllocatable() && useOpenMPTargetAllocator(converter, builder);
+        isOpenMPTargetAllocation(converter, builder, box, alloc.getSymbol());
 
     // The inlined allocation path emits a plain heap allocmem that ignores the
     // allocator index; use the runtime path when we redirected an otherwise
@@ -784,8 +795,8 @@ private:
     // host code are placed in OpenMP target memory.
     const bool openMPTargetBacking =
         allocatorIdx == kDefaultAllocator && !isCudaAllocate &&
-        !sourceIsDevice && !alloc.hasCoarraySpec() && box.isAllocatable() &&
-        useOpenMPTargetAllocator(converter, builder);
+        !sourceIsDevice && !alloc.hasCoarraySpec() &&
+        isOpenMPTargetAllocation(converter, builder, box, alloc.getSymbol());
 
     // Generate a sequence of runtime calls.
     errorManager.genStatCheck(builder, loc);
