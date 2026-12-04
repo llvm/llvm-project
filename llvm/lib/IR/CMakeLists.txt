@@ -1,6 +1,6 @@
 set(LLVM_TABLEGEN_PROJECT LLVM_HEADERS)
 set(LLVM_TARGET_DEFINITIONS IROptions.td)
-tablegen(LLVM IROptions.inc -gen-opt-parser-defs)
+llvm_tablegen(IROptions.inc -gen-opt-parser-defs)
 add_public_tablegen_target(IROptionsTableGen)
 
 add_llvm_component_library(LLVMCore
@@ -37,6 +37,7 @@ add_llvm_component_library(LLVMCore
   EHPersonalities.cpp
   FPEnv.cpp
   Function.cpp
+  FunctionLocalMetadata.cpp
   GCStrategy.cpp
   GVMaterializer.cpp
   Globals.cpp
@@ -55,6 +56,7 @@ add_llvm_component_library(LLVMCore
   LLVMRemarkStreamer.cpp
   LegacyPassManager.cpp
   MDBuilder.cpp
+  MemCacheHint.cpp
   MemoryModelRelaxationAnnotations.cpp
   Mangler.cpp
   Metadata.cpp
@@ -68,6 +70,7 @@ add_llvm_component_library(LLVMCore
   PassManager.cpp
   PassRegistry.cpp
   PassTimingInfo.cpp
+  PISAIntrinsicUtils.cpp
   PrintPasses.cpp
   ProfDataUtils.cpp
   SafepointIRVerifier.cpp

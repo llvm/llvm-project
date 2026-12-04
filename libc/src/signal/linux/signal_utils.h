@@ -1,9 +1,14 @@
-//===-- Internal header for Linux signals -----------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Internal helpers for Linux signal handling and rt_sigaction conversion.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC_SIGNAL_LINUX_SIGNAL_UTILS_H
@@ -84,6 +89,14 @@ private:
 
 public:
   LIBC_INLINE SigAbortGuard(bool exclusive) : old_mask{} {
+    // Signals must be blocked for as long as the lock is held. Otherwise, a
+    // handler interrupting this thread could try to acquire the lock again
+    // and deadlock.
+    //
+    // This uses a valid sigset_t size and internal storage. A failure here
+    // would indicate a kernel ABI mismatch, which is not actionable here.
+    (void)signals::block_all(&old_mask);
+
     RawRwLock::LockResult result = RawRwLock::LockResult::Success;
     do {
       if (exclusive)
@@ -91,30 +104,26 @@ public:
       else
         result = abort_lock.read_lock(cpp::nullopt);
     } while (result == RawRwLock::LockResult::Overflow);
-
-    // This uses a valid sigset_t size and internal storage. A failure here
-    // would indicate a kernel ABI mismatch, which is not actionable here.
-    (void)signals::block_all(&old_mask);
   }
 
   LIBC_INLINE ~SigAbortGuard() {
+    (void)abort_lock.unlock();
     // This restores a previously saved mask from internal storage. A failure
     // here would likewise be a non-recoverable kernel ABI issue.
     (void)signals::set_mask(old_mask);
-    (void)abort_lock.unlock();
   }
 };
 
 LIBC_INLINE ErrorOr<int>
 unchecked_sigaction(int signal, const struct sigaction *__restrict libc_new,
                     struct sigaction *__restrict libc_old) {
-  vdso::TypedSymbol<vdso::VDSOSym::RTSigReturn> rt_sigreturn;
   KernelSigaction kernel_new;
   if (libc_new) {
     kernel_new = *libc_new;
     if (!(kernel_new.sa_flags & SA_RESTORER)) {
+      vdso::TypedSymbol<vdso::VDSOSym::RTSigReturn> rt_sigreturn;
       kernel_new.sa_flags |= SA_RESTORER;
-      kernel_new.sa_restorer = rt_sigreturn ? rt_sigreturn : __restore_rt;
+      kernel_new.sa_restorer = rt_sigreturn ? rt_sigreturn.get() : __restore_rt;
     }
   }
 

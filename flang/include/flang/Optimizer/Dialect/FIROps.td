@@ -205,6 +205,11 @@ def fir_AllocaOp : fir_Op<"alloca", [
 
     The pinned attribute is used to flag fir.alloca operation in a specific
     region and avoid them being hoisted in an alloca hoisting pass.
+
+    The optional alignment attribute requests a minimum byte alignment for
+    the allocation, as `fir.allocmem` and `fir.global` do. It must be a
+    positive power of two. Code generation never lowers the alignment below
+    the ABI alignment of the allocated type.
   }];
 
   let arguments = (ins
@@ -213,7 +218,8 @@ def fir_AllocaOp : fir_Op<"alloca", [
     OptionalAttr<StrAttr>:$bindc_name,
     UnitAttr:$pinned,
     Variadic<AnyIntegerType>:$typeparams,
-    Variadic<AnyIntegerType>:$shape
+    Variadic<AnyIntegerType>:$shape,
+    OptionalAttr<I64Attr>:$alignment
   );
 
   let results =
@@ -389,6 +395,7 @@ def fir_LoadOp : fir_OneResultOp<"load", [
 
 def fir_StoreOp : fir_Op<"store", [
   FirAliasTagOpInterface,
+  DeclareOpInterfaceMethods<fir_FortranObjectStoreOpInterface>,
   DeclareOpInterfaceMethods<MemoryEffectsOpInterface>,
   DeclareOpInterfaceMethods<PromotableMemOpInterface>
 ]> {
@@ -461,7 +468,10 @@ def fir_PrefetchOp : fir_Op<"prefetch", [MemoryEffects<[MemAlloc<DefaultResource
   let hasCustomAssemblyFormat = 1;
 }
 
-def fir_CopyOp : fir_Op<"copy", [DeclareOpInterfaceMethods<MemoryEffectsOpInterface>]> {
+def fir_CopyOp : fir_Op<"copy", [
+  DeclareOpInterfaceMethods<fir_FortranObjectStoreOpInterface>,
+  DeclareOpInterfaceMethods<MemoryEffectsOpInterface>
+]> {
   let summary = "copy constant size memory";
 
   let description = [{
@@ -499,7 +509,10 @@ def fir_CopyOp : fir_Op<"copy", [DeclareOpInterfaceMethods<MemoryEffectsOpInterf
 }
 
 
-def fir_SaveResultOp : fir_Op<"save_result", [AttrSizedOperandSegments]> {
+def fir_SaveResultOp : fir_Op<"save_result", [
+  AttrSizedOperandSegments,
+  DeclareOpInterfaceMethods<fir_FortranObjectStoreOpInterface>
+]> {
   let summary = [{
     save an array, box, or record function result SSA-value to a memory location
   }];
@@ -547,7 +560,9 @@ def fir_SaveResultOp : fir_Op<"save_result", [AttrSizedOperandSegments]> {
   let hasVerifier = 1;
 }
 
-def fir_CharConvertOp : fir_Op<"char_convert", []> {
+def fir_CharConvertOp : fir_Op<"char_convert", [
+  DeclareOpInterfaceMethods<fir_FortranObjectStoreOpInterface>
+]> {
   let summary = [{
     Primitive to convert an entity of type CHARACTER from one KIND to a
     different KIND.
@@ -649,7 +664,8 @@ class fir_SwitchTerminatorOp<string mnemonic, list<Trait> traits = []> :
   let arguments = (ins
     AnyType:$selector,
     Variadic<AnyType>:$compareArgs,
-    Variadic<AnyType>:$targetArgs
+    Variadic<AnyType>:$targetArgs,
+    DenseI32ArrayAttr:$target_operand_offsets
   );
 
   let results = (outs);
@@ -737,7 +753,7 @@ class fir_IntegralSwitchTerminatorOp<string mnemonic,
       }
       $_state.addAttribute(getOperandSegmentSizeAttr(),
         $_builder.getDenseI32ArrayAttr({1, 0, sumArgs}));
-      $_state.addAttribute(getTargetOffsetAttr(),
+      $_state.addAttribute(getTargetOperandOffsetsAttrName($_state.name),
         $_builder.getDenseI32ArrayAttr(argOffs));
       $_state.addAttributes(attributes);
     }]

@@ -7,7 +7,8 @@
 //===----------------------------------------------------------------------===//
 //
 // This file implements the MemProfUsePass which reads memory profiling data
-// and uses it to add metadata to instructions to guide optimization.
+// and uses it to add metadata to instructions to guide profile-guided memory
+// optimization (MemPGO).
 //
 //===----------------------------------------------------------------------===//
 
@@ -46,7 +47,6 @@ using namespace llvm::memprof;
 
 namespace llvm {
 extern cl::opt<bool> NoPGOWarnMismatch;
-extern cl::opt<bool> AnnotateStringLiteralSectionPrefix;
 } // namespace llvm
 
 // Matching statistics
@@ -144,8 +144,9 @@ stackFrameIncludesInlinedCallStack(ArrayRef<Frame> ProfileCallStack,
 }
 
 static bool isAllocationWithHotColdVariant(const InstrumentationOptions &Opts,
-                                           const Function *Callee,
+                                           const CallBase &CB,
                                            const TargetLibraryInfo &TLI) {
+  const Function *Callee = CB.getCalledFunction();
   if (!Callee)
     return false;
   LibFunc Func = TLI.getLibFunc(*Callee);
@@ -173,7 +174,18 @@ static bool isAllocationWithHotColdVariant(const InstrumentationOptions &Opts,
   case LibFunc_ZnamSt11align_val_tRKSt9nothrow_t12__hot_cold_t:
   case LibFunc_size_returning_new_hot_cold:
   case LibFunc_size_returning_new_aligned_hot_cold:
-    return Opts.memprof_match_hot_cold_new;
+    if (!Opts.memprof_match_hot_cold_new)
+      return false;
+    // Skip calls that already pass a compile-time constant 0 (coldest) hint.
+    // Taking the minimum with any compiler hint leaves 0 unchanged, and
+    // matching them only triggers no-op ThinLTO cloning.
+    if (!CB.arg_empty()) {
+      if (const auto *Hint =
+              dyn_cast<ConstantInt>(CB.getArgOperand(CB.arg_size() - 1)))
+        if (Hint->isZero())
+          return false;
+    }
+    return true;
   default:
     return false;
   }
@@ -242,8 +254,7 @@ struct AllocMatchInfo {
 DenseMap<uint64_t, SmallVector<CallEdgeTy, 0>>
 memprof::extractCallsFromIR(Module &M, const TargetLibraryInfo &TLI,
                             function_ref<bool(uint64_t)> IsPresentInProfile) {
-  const InstrumentationOptions &Opts =
-      M.getContext().getLibraryOptions().get<InstrumentationOptions>();
+  const InstrumentationOptions &Opts = getInstrumentationOptions(M);
   DenseMap<uint64_t, SmallVector<CallEdgeTy, 0>> Calls;
 
   for (Function &F : M) {
@@ -264,8 +275,7 @@ memprof::extractCallsFromIR(Module &M, const TargetLibraryInfo &TLI,
         StringRef CalleeName = CalledFunction->getName();
         // True if we are calling a heap allocation function that supports
         // hot/cold variants.
-        bool IsAlloc =
-            isAllocationWithHotColdVariant(Opts, CalledFunction, TLI);
+        bool IsAlloc = isAllocationWithHotColdVariant(Opts, *CB, TLI);
         // True for the first iteration below, indicating that we are looking at
         // a leaf node.
         bool IsLeaf = true;
@@ -550,7 +560,7 @@ static void handleCallSite(const InstrumentationOptions &Opts, Instruction &I,
                            OptimizationRemarkEmitter &ORE) {
   auto &Ctx = M.getContext();
   // Set of Callee GUIDs to attach to indirect calls. We accumulate all of them
-  // to support cases where the instuction's inlined frames match multiple call
+  // to support cases where the instruction's inlined frames match multiple call
   // site entries, which can happen if the profile was collected from a binary
   // where this instruction was eventually inlined into multiple callers.
   SetVector<GlobalValue::GUID> CalleeGuids;
@@ -817,7 +827,7 @@ readMemprof(const InstrumentationOptions &Opts, Module &M, Function &F,
       // allocation context with the same leaf.
       if (AllocInfoIter != LocHashToAllocInfo.end() &&
           // Only consider allocations which support hinting.
-          isAllocationWithHotColdVariant(Opts, CI->getCalledFunction(), TLI))
+          isAllocationWithHotColdVariant(Opts, *CI, TLI))
         handleAllocSite(Opts, I, CI, InlinedCallStack, Ctx, ORE, MaxColdSize,
                         AllocInfoIter->second, FullStackIdToAllocMatchInfo);
       else if (CallSitesIter != LocHashToCallSites.end())
@@ -838,8 +848,7 @@ MemProfUsePass::MemProfUsePass(std::string MemoryProfileFile,
 }
 
 PreservedAnalyses MemProfUsePass::run(Module &M, ModuleAnalysisManager &AM) {
-  const InstrumentationOptions &Opts =
-      M.getContext().getLibraryOptions().get<InstrumentationOptions>();
+  const InstrumentationOptions &Opts = getInstrumentationOptions(M);
   // Return immediately if the module doesn't contain any function or global
   // variables.
   if (M.empty() && M.globals().empty())
@@ -975,7 +984,7 @@ bool MemProfUsePass::annotateGlobalVariables(
     SymbolHandleRef Handle = SymbolHandleRef(Name);
     // Skip string literals as their mangled names don't stay stable across
     // binary releases.
-    if (!AnnotateStringLiteralSectionPrefix)
+    if (!shouldAnnotateStringLiteralSectionPrefix(GVar.getContext()))
       if (Name.starts_with(".str"))
         continue;
 

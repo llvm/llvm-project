@@ -284,12 +284,6 @@ const Comdat *GlobalValue::getComdat() const {
   return cast<GlobalObject>(this)->getComdat();
 }
 
-bool GlobalValue::isComdatLeader() const {
-  if (hasComdat())
-    return getParent()->getComdatSymbolTable().contains(getName());
-  return false;
-}
-
 void GlobalObject::setComdat(Comdat *C) {
   if (ObjComdat)
     ObjComdat->removeUser(this);
@@ -644,6 +638,9 @@ void GlobalVariable::replaceInitializer(Constant *InitVal) {
 }
 
 uint64_t GlobalVariable::getGlobalSize(const DataLayout &DL) const {
+  if (!getValueType()->isSized())
+    return 0;
+
   // We don't support scalable global variables.
   return DL.getTypeAllocSize(getValueType()).getFixedValue();
 }
