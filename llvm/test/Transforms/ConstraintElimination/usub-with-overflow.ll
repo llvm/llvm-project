@@ -329,20 +329,20 @@ define void @usub_operand_cmp_in_later_block(i8 %a) {
 ; CHECK-LABEL: @usub_operand_cmp_in_later_block(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    br label [[DOM:%.*]]
-; CHECK:       t:
+; CHECK:       cmp.true:
 ; CHECK-NEXT:    call void @use_i1(i1 true)
 ; CHECK-NEXT:    call void @use_i1(i1 true)
 ; CHECK-NEXT:    ret void
-; CHECK:       dom:
+; CHECK:       cmp:
 ; CHECK-NEXT:    [[C:%.*]] = icmp ult i8 [[A:%.*]], 10
 ; CHECK-NEXT:    br i1 [[C]], label [[T:%.*]], label [[EXIT:%.*]]
-; CHECK:       exit:
+; CHECK:       cmp.false:
 ; CHECK-NEXT:    ret void
 ;
 entry:
-  br label %dom
+  br label %cmp
 
-t:
+cmp.true:
   %wo = call { i1, i1 } @llvm.usub.with.overflow.i1(i1 %c, i1 false)
   %r = extractvalue { i1, i1 } %wo, 0
   call void @use_i1(i1 %r)
@@ -351,11 +351,11 @@ t:
   call void @use_i1(i1 %r.2)
   ret void
 
-dom:
+cmp:
   %c = icmp ult i8 %a, 10
-  br i1 %c, label %t, label %exit
+  br i1 %c, label %cmp.true, label %cmp.false
 
-exit:
+cmp.false:
   ret void
 }
 
@@ -363,20 +363,20 @@ define void @usub_flag_only_operand_cmp_in_later_block(i8 %a) {
 ; CHECK-LABEL: @usub_flag_only_operand_cmp_in_later_block(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    br label [[DOM:%.*]]
-; CHECK:       t:
+; CHECK:       cmp.true:
 ; CHECK-NEXT:    call void @use_i1(i1 false)
 ; CHECK-NEXT:    call void @use_i1(i1 true)
 ; CHECK-NEXT:    ret void
-; CHECK:       dom:
+; CHECK:       cmp:
 ; CHECK-NEXT:    [[C:%.*]] = icmp ult i8 [[A:%.*]], 10
 ; CHECK-NEXT:    br i1 [[C]], label [[T:%.*]], label [[EXIT:%.*]]
-; CHECK:       exit:
+; CHECK:       cmp.false:
 ; CHECK-NEXT:    ret void
 ;
 entry:
-  br label %dom
+  br label %cmp
 
-t:
+cmp.true:
   %wo = call { i1, i1 } @llvm.usub.with.overflow.i1(i1 %c, i1 false)
   %ov = extractvalue { i1, i1 } %wo, 1
   call void @use_i1(i1 %ov)
@@ -385,11 +385,11 @@ t:
   call void @use_i1(i1 %r.2)
   ret void
 
-dom:
+cmp:
   %c = icmp ult i8 %a, 10
-  br i1 %c, label %t, label %exit
+  br i1 %c, label %cmp.true, label %cmp.false
 
-exit:
+cmp.false:
   ret void
 }
 
@@ -397,22 +397,22 @@ define void @usub_struct_user_operand_cmp_in_later_block(i8 %a) {
 ; CHECK-LABEL: @usub_struct_user_operand_cmp_in_later_block(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    br label [[DOM:%.*]]
-; CHECK:       t:
+; CHECK:       cmp.true:
 ; CHECK-NEXT:    [[WO:%.*]] = call { i1, i1 } @llvm.usub.with.overflow.i1(i1 true, i1 false)
 ; CHECK-NEXT:    call void @use_struct_i1({ i1, i1 } [[WO]])
 ; CHECK-NEXT:    call void @use_i1(i1 true)
 ; CHECK-NEXT:    call void @use_i1(i1 true)
 ; CHECK-NEXT:    ret void
-; CHECK:       dom:
+; CHECK:       cmp:
 ; CHECK-NEXT:    [[C:%.*]] = icmp ult i8 [[A:%.*]], 10
 ; CHECK-NEXT:    br i1 [[C]], label [[T:%.*]], label [[EXIT:%.*]]
-; CHECK:       exit:
+; CHECK:       cmp.false:
 ; CHECK-NEXT:    ret void
 ;
 entry:
-  br label %dom
+  br label %cmp
 
-t:
+cmp.true:
   %wo = call { i1, i1 } @llvm.usub.with.overflow.i1(i1 %c, i1 false)
   call void @use_struct_i1({ i1, i1 } %wo)
   %r = extractvalue { i1, i1 } %wo, 0
@@ -422,11 +422,11 @@ t:
   call void @use_i1(i1 %r.2)
   ret void
 
-dom:
+cmp:
   %c = icmp ult i8 %a, 10
-  br i1 %c, label %t, label %exit
+  br i1 %c, label %cmp.true, label %cmp.false
 
-exit:
+cmp.false:
   ret void
 }
 
@@ -434,24 +434,24 @@ define void @usub_operand_cmp_dom_first(i8 %a) {
 ; CHECK-LABEL: @usub_operand_cmp_dom_first(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    br label [[DOM:%.*]]
-; CHECK:       dom:
+; CHECK:       cmp:
 ; CHECK-NEXT:    [[C:%.*]] = icmp ult i8 [[A:%.*]], 10
 ; CHECK-NEXT:    br i1 [[C]], label [[T:%.*]], label [[EXIT:%.*]]
-; CHECK:       t:
+; CHECK:       cmp.true:
 ; CHECK-NEXT:    call void @use_i1(i1 true)
 ; CHECK-NEXT:    call void @use_i1(i1 true)
 ; CHECK-NEXT:    ret void
-; CHECK:       exit:
+; CHECK:       cmp.false:
 ; CHECK-NEXT:    ret void
 ;
 entry:
-  br label %dom
+  br label %cmp
 
-dom:
+cmp:
   %c = icmp ult i8 %a, 10
-  br i1 %c, label %t, label %exit
+  br i1 %c, label %cmp.true, label %cmp.false
 
-t:
+cmp.true:
   %wo = call { i1, i1 } @llvm.usub.with.overflow.i1(i1 %c, i1 false)
   %r = extractvalue { i1, i1 } %wo, 0
   call void @use_i1(i1 %r)
@@ -460,7 +460,7 @@ t:
   call void @use_i1(i1 %r.2)
   ret void
 
-exit:
+cmp.false:
   ret void
 }
 
