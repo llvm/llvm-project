@@ -45,9 +45,7 @@ public:
   template <class U>
   MyAllocator(MyAllocator<U> const& other) : id(other.id) {}
 
-  pointer allocate(std::size_t n) {
-    return pointer(static_cast<T*>(::operator new(n * sizeof(T))));
-  }
+  pointer allocate(std::size_t n) { return pointer(static_cast<T*>(::operator new(n * sizeof(T)))); }
 
   void deallocate(pointer p, std::size_t) { return ::operator delete(p); }
 
