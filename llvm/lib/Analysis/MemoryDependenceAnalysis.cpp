@@ -1052,14 +1052,14 @@ bool MemoryDependenceResults::getNonLocalPointerDepFromBB(
   // If we already have a cache entry for this CacheKey, we may need to do some
   // work to reconcile the cache entry and the current query.
   // Invariant loads don't participate in caching. Thus no need to reconcile.
-  bool CacheCleared = false;
+  bool ClearCache = false;
   if (!isInvariantLoad && !Pair.second) {
     if (CacheInfo->Size != Loc.Size) {
       // The query's Size is not equal to the cached one. Throw out the cached
       // data and proceed with the query with the new size and tags.
       CacheInfo->Size = Loc.Size;
       CacheInfo->AATags = Loc.AATags;
-      CacheCleared = true;
+      ClearCache = true;
     } else if (CacheInfo->AATags != Loc.AATags) {
       // If the query's AATags are inconsistent with the cached one,
       // conservatively intersect the tags and throw out the cached data if the
@@ -1067,12 +1067,12 @@ bool MemoryDependenceResults::getNonLocalPointerDepFromBB(
       AAMDNodes CommonAATags = CacheInfo->AATags.intersect(Loc.AATags);
       if (CacheInfo->AATags != CommonAATags) {
         CacheInfo->AATags = CommonAATags;
-        CacheCleared = true;
+        ClearCache = true;
       }
       Loc.AATags = CommonAATags;
     }
 
-    if (CacheCleared) {
+    if (ClearCache) {
       CacheInfo->Pair = BBSkipFirstBlockPair();
       for (auto &Entry : CacheInfo->NonLocalDeps)
         if (Instruction *Inst = Entry.getResult().getInst())
@@ -1136,7 +1136,7 @@ bool MemoryDependenceResults::getNonLocalPointerDepFromBB(
   // Invariant loads don't affect cache in any way thus no need to update
   // CacheInfo as well.
   if (!isInvariantLoad) {
-    if (!CacheCleared && Cache->empty())
+    if (!ClearCache && Cache->empty())
       CacheInfo->Pair = BBSkipFirstBlockPair(StartBB, SkipFirstBlock);
     else
       CacheInfo->Pair = BBSkipFirstBlockPair();
