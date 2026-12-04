@@ -217,12 +217,13 @@ def CallLikeOpInterface : OpInterface<"CallLikeOpInterface"> {
   let methods = [
     InterfaceMethod<[{
         Return true when this call receives `address` and cannot use the
-        storage of `tracked` after it returns. `symbolTable` is the cache
-        for the symbol lookups this makes; the caller reuses it.
+        storage of `tracked` after it returns. `symbolTable`, when
+        non-null, caches symbol lookups across repeated queries. If the
+        caller may invalidate a symbol table, pass null.
       }],
       "bool", "isAddressNotCaptured",
       (ins "::mlir::Value":$tracked, "::mlir::Value":$address,
-           "::mlir::SymbolTableCollection &":$symbolTable), [{
+           "::mlir::SymbolTableCollection *":$symbolTable), [{
         return false;
       }]>,
   ];
