@@ -65,15 +65,13 @@ define i32 @or_of_selects(ptr %a, i32 %x) {
 define i32 @or_like_chain(ptr %a, i32 %idx) {
 ; CHECK-LABEL: define i32 @or_like_chain(
 ; CHECK-SAME: ptr [[A:%.*]], i32 [[IDX:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x i32> <i32 100, i32 poison>, i32 [[IDX]], i64 1
-; CHECK-NEXT:    [[TMP2:%.*]] = freeze <2 x i32> [[TMP1]]
-; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <2 x i32> [[TMP2]], <2 x i32> poison, <4 x i32> <i32 1, i32 1, i32 0, i32 1>
-; CHECK-NEXT:    [[TMP4:%.*]] = load <4 x i32>, ptr [[A]], align 4
-; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <2 x i32> [[TMP2]], <2 x i32> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
-; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <4 x i32> <i32 4, i32 4, i32 poison, i32 5>, <4 x i32> [[TMP5]], <4 x i32> <i32 0, i32 1, i32 5, i32 3>
+; CHECK-NEXT:    [[IDX_FR:%.*]] = freeze i32 [[IDX]]
+; CHECK-NEXT:    [[TMP6:%.*]] = insertelement <4 x i32> <i32 4, i32 4, i32 poison, i32 5>, i32 [[IDX_FR]], i64 2
+; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <4 x i32> [[TMP6]], <4 x i32> <i32 100, i32 poison, i32 poison, i32 poison>, <4 x i32> <i32 2, i32 2, i32 4, i32 2>
 ; CHECK-NEXT:    [[TMP7:%.*]] = icmp ugt <4 x i32> [[TMP6]], [[TMP3]]
 ; CHECK-NEXT:    [[TMP8:%.*]] = icmp eq <4 x i32> [[TMP6]], [[TMP3]]
 ; CHECK-NEXT:    [[TMP9:%.*]] = shufflevector <4 x i1> [[TMP7]], <4 x i1> [[TMP8]], <4 x i32> <i32 0, i32 5, i32 2, i32 7>
+; CHECK-NEXT:    [[TMP4:%.*]] = load <4 x i32>, ptr [[A]], align 4
 ; CHECK-NEXT:    [[TMP10:%.*]] = select <4 x i1> [[TMP9]], <4 x i32> [[TMP4]], <4 x i32> zeroinitializer
 ; CHECK-NEXT:    [[TMP11:%.*]] = call i32 @llvm.vector.reduce.or.v4i32(<4 x i32> [[TMP10]])
 ; CHECK-NEXT:    ret i32 [[TMP11]]
