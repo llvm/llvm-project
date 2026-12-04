@@ -1,12 +1,16 @@
 ; RUN: llc -mtriple=aarch64-pc-windows-msvc -enable-shrink-wrap=true \
-; RUN:   -verify-machineinstrs %s -o - | FileCheck %s --check-prefix=ASM
+; RUN:   -verify-machineinstrs %s -o - | FileCheck %s --check-prefixes=ASM,POP
 ; RUN: llc -mtriple=aarch64-pc-windows-msvc -enable-shrink-wrap=true \
 ; RUN:   -verify-machineinstrs -filetype=obj %s -o %t.obj
 ; RUN: llvm-readobj --unwind %t.obj | FileCheck %s --check-prefix=UNWIND
+; RUN: llc -mtriple=aarch64-unknown-linux-gnu -verify-machineinstrs %s -o - \
+; RUN:   | FileCheck %s --check-prefix=POP
+; RUN: llc -mtriple=aarch64-unknown-linux-gnu -enable-shrink-wrap=true \
+; RUN:   -verify-machineinstrs %s -o - | FileCheck %s --check-prefix=POP
 
 ; Forcing shrink wrapping must still honor Windows CFI placement restrictions.
 ; A supported function moves its frame off the early-return path, whereas a
-; personality, signed return address, or realigned stack requires an entry frame.
+; personality or signed return address requires an entry frame.
 define i32 @supported(i1 %skip) uwtable {
 ; ASM-LABEL: supported:
 ; ASM-NOT: .seh_proc
@@ -72,27 +76,30 @@ return:
   ret i32 %value
 }
 
-define i32 @realigned_stack(i1 %skip) uwtable {
-; ASM-LABEL: realigned_stack:
-; ASM: .seh_proc realigned_stack
-; ASM-NOT: tbz
-; ASM: .seh_endprologue
-; ASM: and sp,
-; ASM: tbz
-; ASM: bl work
-; UNWIND: Function: realigned_stack (
+; Even the early return must pop the incoming stack arguments.
+define swifttailcc i32 @callee_pop(i1 %skip, i64 %a1, i64 %a2, i64 %a3,
+                                  i64 %a4, i64 %a5, i64 %a6, i64 %a7,
+                                  i64 %a8, i64 %a9) uwtable {
+; POP-LABEL: callee_pop:
+; POP-NOT: tbz
+; POP: str x30, [sp, #-16]!
+; POP: tbz w0, #0,
+; POP-NOT: {{^[ \t]+}}ret
+; POP: ldr x30, [sp], #16
+; POP-NOT: {{^[ \t]+}}ret
+; POP: add sp, sp, #16
+; POP: ret
+; UNWIND: Function: callee_pop (
 entry:
-  %buffer = alloca [4 x i64], align 64
-  br i1 %skip, label %return, label %slow
+  br i1 %skip, label %early, label %slow
 
 slow:
-  %called = call i32 @work(ptr %buffer)
-  %result = add i32 %called, 1
-  br label %return
+  %r = call i32 @work(ptr null)
+  %v = add i32 %r, 1
+  ret i32 %v
 
-return:
-  %value = phi i32 [ 0, %entry ], [ %result, %slow ]
-  ret i32 %value
+early:
+  ret i32 0
 }
 
 declare i32 @work(ptr)

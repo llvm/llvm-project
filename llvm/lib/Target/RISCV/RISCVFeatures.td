@@ -476,11 +476,12 @@ def HasStdExtZcmt : Predicate<"Subtarget->hasStdExtZcmt()">,
                            AssemblerPredicate<(all_of FeatureStdExtZcmt),
                            "'Zcmt' (table jump instructions for code-size reduction)">;
 
+// Zce also implies Zcmp and Zcmt except on RV64Y (where it implies Zcy instead).
+// This is handled in RISCVISAInfo and RISCV::updateCZceFeatureImplications.
 def FeatureStdExtZce
     : RISCVExtension<1, 0,
                      "Compressed extensions for microcontrollers",
-                     [FeatureStdExtZca, FeatureStdExtZcb, FeatureStdExtZcmp,
-                      FeatureStdExtZcmt]>;
+                     [FeatureStdExtZca, FeatureStdExtZcb]>;
 
 def FeatureStdExtZcmop
     : RISCVExtension<1, 0, "Compressed May-Be-Operations",
@@ -1346,10 +1347,14 @@ def HasStdExtZbkbOrP
 // - -y, +zyhybrid: RVY in Integral Pointer Mode (RVI compatible, but custom-3
 //                  no longer reserved for vendor extension).
 def FeatureStdExtY
-    : RISCVExperimentalExtension<0, 910, "'Base Y' (CHERI)", [],
+    : RISCVExperimentalExtension<0, 911, "'Base Y' (CHERI)", [],
                                  "HasStdExtYCapMode">;
+def FeatureStdExtZcy
+    : RISCVExperimentalExtension<
+          0, 911, "Compressed Capability Load and Store Instructions",
+          [FeatureStdExtZca]>;
 def FeatureStdExtZyhybrid
-    : RISCVExperimentalExtension<0, 910,
+    : RISCVExperimentalExtension<0, 911,
                                  "Hybrid Extension for RVI Compatibility">;
 
 def HasYInstructions
@@ -1357,10 +1362,21 @@ def HasYInstructions
       AssemblerPredicate<(any_of FeatureStdExtY, FeatureStdExtZyhybrid),
                          "'Base Y' (CHERI) or "
                          "'Zyhybrid' (Hybrid Extension for RVI Compatibility)">;
+def HasStdExtZcy
+    : Predicate<"Subtarget->hasStdExtZcy()">,
+      AssemblerPredicate<
+          (all_of FeatureStdExtZcy),
+          "'Zcy' (Compressed Capability Load and Store Instructions)">;
 def HasStdExtZyhybrid
     : Predicate<"Subtarget->hasStdExtZyhybrid()">,
       AssemblerPredicate<(all_of FeatureStdExtZyhybrid),
                          "'Zyhybrid' (Hybrid Extension for RVI Compatibility)">;
+def HasStdExtYCapMode
+    : Predicate<"Subtarget->hasStdExtYCapMode()">,
+      AssemblerPredicate<(all_of FeatureStdExtY), "RVY capability pointer mode">;
+def NoStdExtYCapMode
+    : Predicate<"!Subtarget->hasStdExtYCapMode()">,
+      AssemblerPredicate<(none_of FeatureStdExtY), "RVI integral pointer mode">;
 
 //===----------------------------------------------------------------------===//
 // Vendor extensions
@@ -1633,6 +1649,14 @@ def FeatureVendorXSfmclic
 def FeatureVendorXSfsclic
     : RISCVExperimentalExtension<0, 1,
                                  "SiFive CLIC Supervisor-mode CSRs">;
+
+def FeatureVendorXSfvfofp4min
+    : RISCVExtension<0, 1, "SiFive Vector OFP4 Conversion Instruction",
+                     [FeatureStdExtZve32f]>;
+def HasVendorXSfvfofp4min
+    : Predicate<"Subtarget->hasVendorXSfvfofp4min()">,
+      AssemblerPredicate<(all_of FeatureVendorXSfvfofp4min),
+                         "'XSfvfofp4min' (SiFive Vector OFP4 Conversion Instruction)">;
 
 // Core-V Extensions
 
@@ -2093,6 +2117,13 @@ def FeatureTaggedGlobals : SubtargetFeature<"tagged-globals",
     "AllowTaggedGlobals",
     "true", "Use an instruction sequence for taking the address of a global "
     "that allows a memory tag in the upper address bits">;
+
+def FeatureFixSiFiveMAL9174
+    : SubtargetFeature<"fix-sifive-mal-9174",
+                       "FixSiFiveMAL9174", "true",
+                       "Workaround SiFive erratum MAL-9174 by "
+                       "disallowing overlapping source and destination for "
+                       "vector indexed loads">;
 
 //===----------------------------------------------------------------------===//
 // Tuning features

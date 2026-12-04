@@ -637,6 +637,9 @@ public:
   /// diagnostics.suggest-bugreport is on.
   bool ShouldSuggestBugReport(llvm::StringRef failure);
 
+  /// Writes the 'bugreport' note to \p strm if ShouldSuggestBugReport.
+  void SuggestBugReport(llvm::StringRef failure, Stream &strm);
+
   /// Report info events.
   ///
   /// Unlike warning and error events, info events are not broadcast but are
@@ -709,7 +712,6 @@ protected:
   friend class CommandInterpreter;
   friend class REPL;
   friend class Progress;
-  friend class ProgressManager;
   friend class Statusline;
 
   /// Report progress events.

@@ -11,14 +11,19 @@ add_libc_test(
   SRCS
     affinity_test.cpp
   DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.stdint_proxy
     libc.hdr.types.cpu_set_t
     libc.hdr.types.pid_t
-    libc.include.sys_syscall
-    libc.src.__support.OSUtil.osutil
+    libc.hdr.types.size_t
+    libc.src.__support.CPP.limits
+    libc.src.__support.OSUtil.linux.syscall_wrappers.gettid
     libc.src.sched.sched_getaffinity
     libc.src.sched.sched_setaffinity
+    libc.src.string.memory_utils.inline_memset
     libc.test.UnitTest.ErrnoCheckingTest
     libc.test.UnitTest.ErrnoSetterMatcher
+    libc.test.UnitTest.MemoryMatcher
 )
 
 add_libc_test(
@@ -30,6 +35,19 @@ add_libc_test(
   DEPENDS
     libc.src.sched.sched_yield
     libc.test.UnitTest.ErrnoCheckingTest
+)
+
+add_libc_test(
+  unshare_test
+  SUITE
+    libc-sched-tests
+  SRCS
+    unshare_test.cpp
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.src.sched.unshare
+    libc.test.UnitTest.ErrnoCheckingTest
+    libc.test.UnitTest.ErrnoSetterMatcher
 )
 
 add_libc_test(
@@ -130,8 +148,7 @@ add_libc_test(
     libc.hdr.sched_macros
     libc.hdr.types.cpu_set_t
     libc.hdr.types.pid_t
-    libc.include.sys_syscall
-    libc.src.__support.OSUtil.osutil
+    libc.src.__support.OSUtil.linux.syscall_wrappers.gettid
     libc.src.sched.sched_getaffinity
     libc.src.sched.__sched_clrcpuset
     libc.src.sched.__sched_getcpucount
