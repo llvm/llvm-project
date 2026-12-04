@@ -45,6 +45,10 @@ private:
     SmallVector<MachineInstr *, 4> Src2Bridges;
     /// Reaching uses of dst that must read a bridge copy instead of dst.
     SmallVector<MachineOperand *, 4> DstUseBridges;
+    /// Reaching uses of dst in the group that read the AGPR-form result of an
+    /// unsafe dst directly: they have to be pointed at the register that
+    /// carries it.
+    SmallVector<MachineOperand *, 4> DstDirectUses;
     /// Reaching defs of those uses that need a bridge copy after them.
     SmallVector<MachineInstr *, 4> DstUseDefBridges;
     /// True if the AGPR-form result has to be copied back into the original

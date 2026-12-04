@@ -238,6 +238,28 @@ bool RewriteMFMAFormStage::buildPlan(MFMARewritePlan &Plan,
   // VGPR class, so it can never be recolored.
   DenseSet<Register> RedefRegs;
 
+  // Whether a register that a group MFMA defines can be recolored is decided
+  // for the register as a whole, with the reaching uses of all its defs set
+  // aside.
+  DenseMap<Register, bool> DstRecolorable;
+  DenseMap<Register, SmallVector<MachineOperand *, 8>> Redirectable;
+  for (MachineInstr *MI : Plan.MFMAs) {
+    SmallVector<MachineOperand *, 8> Uses;
+    findReachingUses(MI, DAG.LIS, Uses);
+    erase_if(Uses, [](const MachineOperand *MO) { return MO->isDef(); });
+    append_range(Redirectable[MI->getOperand(0).getReg()], Uses);
+  }
+  for (const auto &[Reg, Ops] : Redirectable)
+    DstRecolorable[Reg] = MFMAToAGPR->canRecolorToAGPR(Reg, Ops);
+
+  // The dst of an MFMA that cannot be recolored gets a fresh register, which
+  // cannot stand for a part of the original one.
+  for (MachineInstr *MI : Plan.MFMAs) {
+    const MachineOperand &Dst = MI->getOperand(0);
+    if (Dst.getSubReg() && !DstRecolorable[Dst.getReg()])
+      return false;
+  }
+
   // The (block, register) pairs that already have a bridge copy for uses
   // outside the MFMA's own block, shared by every MFMA defining the register.
   DenseMap<std::pair<MachineBasicBlock *, Register>, unsigned>
@@ -259,8 +281,10 @@ bool RewriteMFMAFormStage::buildPlan(MFMARewritePlan &Plan,
       // along with it and no bridge copy is needed. Otherwise every reaching
       // def outside the group has to be bridged; a group member already
       // produces its result in an AGPR.
-      if (RedefRegs.contains(Src2Reg) ||
-          !MFMAToAGPR->canRecolorToAGPR(Src2Reg)) {
+      bool Src2Recolorable = DstRecolorable.contains(Src2Reg)
+                                 ? DstRecolorable[Src2Reg]
+                                 : MFMAToAGPR->canRecolorToAGPR(Src2Reg);
+      if (RedefRegs.contains(Src2Reg) || !Src2Recolorable) {
         SmallVector<MachineInstr *, 8> ReachingDefs;
         findReachingDefs(Src2->getReg(), *MI, DAG.LIS, ReachingDefs);
         for (MachineInstr *RD : ReachingDefs) {
@@ -289,8 +313,7 @@ bool RewriteMFMAFormStage::buildPlan(MFMARewritePlan &Plan,
       if (!MO->isDef())
         RedirectableUses.push_back(MO);
     Entry.DstRecolorSafe =
-        !RedefRegs.contains(DstReg) &&
-        MFMAToAGPR->canRecolorToAGPR(DstReg, RedirectableUses);
+        !RedefRegs.contains(DstReg) && DstRecolorable.lookup(DstReg);
     const TargetRegisterClass *DstAGPRClass =
         SRI->getEquivalentAGPRClass(DAG.MRI.getRegClass(DstReg));
 
@@ -326,9 +349,19 @@ bool RewriteMFMAFormStage::buildPlan(MFMARewritePlan &Plan,
       // way. Beyond that, a group member reads the AGPR result wherever
       // apply() leaves it, while any other user reads the original register,
       // which stays VGPR unless the dst is recolored.
-      bool CanReadAGPR =
-          (Plan.MFMASet.contains(UserMI) || Entry.DstRecolorSafe) &&
-          MFMAToAGPR->operandAcceptsClass(*RUOp, DstAGPRClass);
+      // A copy into a vector register reads an AGPR as well, so it is the
+      // bridge copy already.
+      bool IsVectorCopy =
+          UserMI->isCopy() &&
+          SRI->isVectorRegister(DAG.MRI, UserMI->getOperand(0).getReg());
+      bool CanReadAGPR = (Plan.MFMASet.contains(UserMI) ||
+                          Entry.DstRecolorSafe || IsVectorCopy) &&
+                         MFMAToAGPR->operandAcceptsClass(*RUOp, DstAGPRClass);
+      // An unsafe dst keeps its VGPR register, so a direct reader is pointed
+      // at the register that carries the result.
+      if (CanReadAGPR && !Entry.DstRecolorSafe &&
+          !is_contained(Entry.DstDirectUses, RUOp))
+        Entry.DstDirectUses.push_back(RUOp);
       if (!CanReadAGPR && !is_contained(Entry.DstUseBridges, RUOp)) {
         Entry.DstUseBridges.push_back(RUOp);
 
@@ -480,7 +513,15 @@ RewriteMFMAFormStage::measure(const MFMARewritePlan &Plan) {
   // A src2 that cannot be recolored is copied into an AGPR after each reaching
   // def, and the MFMA reads the copy. The register stays a VGPR for its other
   // readers: the AGPR is live from the def to the MFMA, the VGPR to its last
-  // other reader unless something reads it past the MFMA.
+  // other reader unless something reads it past the MFMA. MFMAs that read the
+  // same register share the copy, which is live to the last of them.
+  struct Src2Bridge {
+    Register Reg;
+    const MachineInstr *RD;
+    SlotIndex From, To;
+    bool ReadLater;
+  };
+  SmallVector<Src2Bridge, 8> Src2Bridges;
   SmallVector<Register, 8> Bridged;
   for (const MFMARewriteEntry &Entry : Plan.Entries) {
     if (Entry.Src2Bridges.empty())
@@ -496,8 +537,6 @@ RewriteMFMAFormStage::measure(const MFMARewritePlan &Plan) {
     if (!is_contained(Bridged, Reg))
       Bridged.push_back(Reg);
     const LiveInterval &LI = DAG.LIS->getInterval(Reg);
-    GCNRegPressure InVGPR = VGPRPressureOf(Reg);
-    GCNRegPressure InAGPR = agprPressureOf(Reg);
     SlotIndex UseIdx = DAG.LIS->getInstructionIndex(*Entry.MFMA);
     bool ReadLater = LI.liveAt(UseIdx.getDeadSlot());
     for (const MachineInstr *RD : Entry.Src2Bridges) {
@@ -505,21 +544,31 @@ RewriteMFMAFormStage::measure(const MFMARewritePlan &Plan) {
       SlotIndex To = UseIdx.getRegSlot();
       if (To <= From)
         To = DAG.LIS->getMBBEndIdx(RD->getParent());
-      Ranges.push_back({From, To, {}, InAGPR});
-      if (ReadLater)
-        continue;
-      // The VGPR is needed up to the last reader that is not in the plan.
-      SlotIndex Last = From;
-      for (const MachineOperand &MO : DAG.MRI.use_nodbg_operands(Reg)) {
-        const MachineInstr *UseMI = MO.getParent();
-        if (Plan.MFMASet.contains(UseMI))
-          continue;
-        SlotIndex Idx = DAG.LIS->getInstructionIndex(*UseMI).getRegSlot();
-        if (Idx > Last && Idx < To)
-          Last = Idx;
-      }
-      Ranges.push_back({Last.getNextSlot(), To, InVGPR, {}});
+      Src2Bridge *Shared = find_if(Src2Bridges, [&](const Src2Bridge &B) {
+        return B.Reg == Reg && B.RD == RD;
+      });
+      if (Shared == Src2Bridges.end())
+        Src2Bridges.push_back({Reg, RD, From, To, ReadLater});
+      else if (Shared->To < To)
+        Shared->To = To, Shared->ReadLater = ReadLater;
     }
+  }
+
+  for (const Src2Bridge &B : Src2Bridges) {
+    Ranges.push_back({B.From, B.To, {}, agprPressureOf(B.Reg)});
+    if (B.ReadLater)
+      continue;
+    // The VGPR is needed up to the last reader that is not in the plan.
+    SlotIndex Last = B.From;
+    for (const MachineOperand &MO : DAG.MRI.use_nodbg_operands(B.Reg)) {
+      const MachineInstr *UseMI = MO.getParent();
+      if (Plan.MFMASet.contains(UseMI))
+        continue;
+      SlotIndex Idx = DAG.LIS->getInstructionIndex(*UseMI).getRegSlot();
+      if (Idx > Last && Idx < B.To)
+        Last = Idx;
+    }
+    Ranges.push_back({Last.getNextSlot(), B.To, VGPRPressureOf(B.Reg), {}});
   }
 
   // Restored registers and bridged src2s keep a VGPR, so they are not flipped.
@@ -563,7 +612,13 @@ RewriteMFMAFormStage::measure(const MFMARewritePlan &Plan) {
           for (const PressureRange *R : Active) {
             if (Idx < R->Begin || Idx >= R->End)
               continue;
-            if (Step.getArchVGPRNum() >= R->Sub.getArchVGPRNum())
+            // Take the range off only where the step holds it. Compare the
+            // VGPR and AV registers separately, as they are subtracted
+            // separately: their sum can be enough when one of them is not.
+            if (Step.getNumRegs(GCNRegPressure::VGPR) >=
+                    R->Sub.getNumRegs(GCNRegPressure::VGPR) &&
+                Step.getNumRegs(GCNRegPressure::AVGPR) >=
+                    R->Sub.getNumRegs(GCNRegPressure::AVGPR))
               Step -= R->Sub;
             Step += R->Add;
           }
@@ -678,7 +733,7 @@ RewriteMFMAFormStage::cost(const MFMARewritePlan &Plan,
     // far more than the register-to-register copies charged below, which are a
     // single VALU op each.
     int64_t SpillCost =
-        ((int)SpillCostAfter - (int)SpillCostBefore) * SpillCostPerReg;
+        ((int64_t)SpillCostAfter - (int64_t)SpillCostBefore) * SpillCostPerReg;
 
     // Also account for the block frequency.
     if (RelativeFreqIsDenom)
@@ -711,7 +766,7 @@ RewriteMFMAFormStage::cost(const MFMARewritePlan &Plan,
   // Charge for every bridge copy apply() is going to emit, weighted by the
   // frequency of the block it lands in. A bridge crosses the register banks, so
   // it is priced as an AGPR copy even though the register is still VGPR here.
-  unsigned CopyCost = 0, HotCopyCost = 0;
+  int64_t CopyCost = 0, HotCopyCost = 0;
   auto ChargeCopy = [&](const MachineBasicBlock *MBB, Register Reg) {
     uint64_t BlockFreq = MBFI->getBlockFreq(MBB).getFrequency();
 
@@ -745,7 +800,9 @@ RewriteMFMAFormStage::cost(const MFMARewritePlan &Plan,
     ChargeCopy(Bridge.MBB, Bridge.Reg);
 
   // Count the free ArchVGPRs only under the soft AGPR limit; past it more AGPRs
-  // are a risk.
+  // are a risk. The limit is an experimentally found margin of an eighth of the
+  // AGPR file, for what the allocator needs beyond the pressure, such as
+  // alignment and fragmentation.
   unsigned SoftAGPRLimit = AGPRThreshold * 7 / 8;
   unsigned Peak = MaxAGPRAfter <= SoftAGPRLimit
                       ? ArchPeak
@@ -905,8 +962,11 @@ void RewriteMFMAFormStage::apply(const MFMARewritePlan &Plan) {
     // An unsafe dst must be mapped even when it has no def to bridge, so that
     // reclassification recolors the mapped reg instead of illegally recoloring
     // the original VGPR dst to AGPR.
-    if (!Entry.DstRecolorSafe)
+    if (!Entry.DstRecolorSafe) {
       getMappedReg(DstReg);
+      for (MachineOperand *RU : Entry.DstDirectUses)
+        ReplaceMap[DstReg].insert(RU);
+    }
 
     for (MachineInstr *RD : Entry.DstUseDefBridges)
       bridgeAfterDef(RD, DstReg, getMappedReg(DstReg),
