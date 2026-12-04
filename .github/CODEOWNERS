@@ -78,8 +78,8 @@
 /mlir/include/mlir/IR/Properties.td @krzysz00
 
 # MLIR Interfaces.
-/mlir/include/mlir/Interfaces/TilingInterface.* @MaheshRavishankar @nicolasvasilache
-/mlir/lib/Interfaces/TilingInterface.* @MaheshRavishankar @nicolasvasilache
+/mlir/include/mlir/Interfaces/TilingInterface.* @MaheshRavishankar
+/mlir/lib/Interfaces/TilingInterface.* @MaheshRavishankar
 /mlir/include/mlir/Interfaces/ValueBoundsOpInterface.* @matthias-springer
 /mlir/lib/Interfaces/ValueBoundsOpInterface.* @matthias-springer
 /mlir/**/ValueBoundsOpInterfaceImpl.* @matthias-springer
@@ -139,17 +139,17 @@
 /mlir/**/DataLayoutInterfaces.* @rolfmorel
 
 # Linalg Dialect in MLIR.
-/mlir/include/mlir/Dialect/Linalg @dcaballe @nicolasvasilache @rengolin
-/mlir/lib/Dialect/Linalg @dcaballe @nicolasvasilache @rengolin
-/mlir/lib/Dialect/Linalg/Transforms/DecomposeLinalgOps.cpp @MaheshRavishankar @nicolasvasilache
-/mlir/lib/Dialect/Linalg/Transforms/DropUnitDims.cpp @dcaballe @MaheshRavishankar @nicolasvasilache
-/mlir/lib/Dialect/Linalg/Transforms/ElementwiseOpFusion.cpp @MaheshRavishankar @nicolasvasilache
-/mlir/lib/Dialect/Linalg/Transforms/DataLayoutPropagation.cpp @nicolasvasilache
-/mlir/lib/Dialect/Linalg/Transforms/Transforms.cpp @dcaballe @nicolasvasilache
-/mlir/lib/Dialect/Linalg/Transforms/Vectorization.cpp @banach-space @dcaballe @FedericoBruzzone @nicolasvasilache @Groverkss
+/mlir/include/mlir/Dialect/Linalg @dcaballe @rengolin
+/mlir/lib/Dialect/Linalg @dcaballe @rengolin
+/mlir/lib/Dialect/Linalg/Transforms/DecomposeLinalgOps.cpp @MaheshRavishankar
+/mlir/lib/Dialect/Linalg/Transforms/DropUnitDims.cpp @dcaballe @MaheshRavishankar
+/mlir/lib/Dialect/Linalg/Transforms/ElementwiseOpFusion.cpp @MaheshRavishankar
+/mlir/lib/Dialect/Linalg/Transforms/DataLayoutPropagation.cpp
+/mlir/lib/Dialect/Linalg/Transforms/Transforms.cpp @dcaballe
+/mlir/lib/Dialect/Linalg/Transforms/Vectorization.cpp @banach-space @dcaballe @FedericoBruzzone @Groverkss
 
 # MemRef Dialect in MLIR.
-/mlir/lib/Dialect/MemRef/Transforms/EmulateNarrowType.cpp @MaheshRavishankar @nicolasvasilache
+/mlir/lib/Dialect/MemRef/Transforms/EmulateNarrowType.cpp @MaheshRavishankar
 
 # SCF parallel loop fusion in MLIR.
 /mlir/lib/Dialect/SCF/Transforms/ParallelLoopFusion.cpp @Hardcode84
@@ -160,25 +160,25 @@
 /mlir/**/Dialect/UB.* @Hardcode84
 
 # Vector Dialect in MLIR.
-/mlir/**/*Neon* @banach-space @dcaballe @nicolasvasilache
-/mlir/**/*SME* @banach-space @dcaballe @nicolasvasilache
-/mlir/**/*SVE* @banach-space @dcaballe @nicolasvasilache
-/mlir/**/*VectorInterfaces* @dcaballe @FedericoBruzzone @nicolasvasilache
-/mlir/**/*VectorToSCF* @banach-space @dcaballe @FedericoBruzzone @matthias-springer @nicolasvasilache
-/mlir/**/*VectorToLLVM* @banach-space @dcaballe @FedericoBruzzone @nicolasvasilache
-/mlir/**/*X86* @aartbik @dcaballe @nicolasvasilache @adam-smnk
-/mlir/include/mlir/Dialect/Vector @banach-space @dcaballe @FedericoBruzzone @nicolasvasilache @Groverkss
+/mlir/**/*Neon* @banach-space @dcaballe
+/mlir/**/*SME* @banach-space @dcaballe
+/mlir/**/*SVE* @banach-space @dcaballe
+/mlir/**/*VectorInterfaces* @dcaballe @FedericoBruzzone
+/mlir/**/*VectorToSCF* @banach-space @dcaballe @FedericoBruzzone @matthias-springer
+/mlir/**/*VectorToLLVM* @banach-space @dcaballe @FedericoBruzzone
+/mlir/**/*X86* @aartbik @dcaballe @adam-smnk
+/mlir/include/mlir/Dialect/Vector @banach-space @dcaballe @FedericoBruzzone @Groverkss
 /mlir/include/mlir/Dialect/Vector/IR @kuhar
-/mlir/lib/Dialect/Vector @banach-space @dcaballe @FedericoBruzzone @nicolasvasilache @Groverkss
-/mlir/lib/Dialect/Vector/Transforms/* @banach-space @dcaballe @FedericoBruzzone @nicolasvasilache
+/mlir/lib/Dialect/Vector @banach-space @dcaballe @FedericoBruzzone @Groverkss
+/mlir/lib/Dialect/Vector/Transforms/* @banach-space @dcaballe @FedericoBruzzone
 /mlir/**/*EmulateNarrowType* @dcaballe
 
 # Presburger library in MLIR
 /mlir/**/*Presburger* @Groverkss @Superty
 
 # Tensor Dialect in MLIR.
-/mlir/lib/Dialect/Tensor/IR/TensorTilingInterfaceImpl.cpp @nicolasvasilache
-/mlir/lib/Dialect/Tensor/Transforms/* @nicolasvasilache
+/mlir/lib/Dialect/Tensor/IR/TensorTilingInterfaceImpl.cpp
+/mlir/lib/Dialect/Tensor/Transforms/*
 
 # Transform Dialect in MLIR.
 /mlir/include/mlir/Dialect/Transform/* @ftynse @nicolasvasilache @rolfmorel
@@ -232,6 +232,10 @@
 # =============================================================================
 #  MLIR : end
 # =============================================================================
+
+# PISA backend.
+/llvm/lib/Target/PISA/ @michalpaszkowski @jsji @vmustya @igorban-intel
+/llvm/test/CodeGen/PISA/ @michalpaszkowski @jsji @vmustya @igorban-intel
 
 # SPIR-V backend.
 /llvm/lib/Target/SPIRV/ @maarquitos14 @aobolensk @idubinov @MrSidims @AlexVlx @michalpaszkowski @alexander-shaposhnikov @farzonl @dnovillo

@@ -3976,14 +3976,10 @@ bool TargetLowering::SimplifyDemandedVectorElts(
     KnownUndef = UndefLHS & UndefRHS;
     KnownZero = ZeroLHS & ZeroRHS;
 
-    // If we know that the selected element is always zero, we don't need the
-    // select value element.
-    APInt DemandedSel = DemandedElts & ~KnownZero;
-    if (DemandedSel != DemandedElts)
-      if (SimplifyDemandedVectorElts(Sel, DemandedSel, UndefSel, ZeroSel, TLO,
-                                     Depth + 1))
-        return true;
-
+    // FIXME: If we know that the selected element is always zero, we don't
+    // need the select value element. However, we must not make any of the
+    // originally demanded condition elements more poisonous, as
+    // vselect(poison, 0, 0) is poison.
     break;
   }
   case ISD::VECTOR_SHUFFLE: {
@@ -10750,6 +10746,7 @@ SDValue TargetLowering::expandFMINIMUM_FMAXIMUM(SDNode *N,
   // available, use plain select with setcc instead.
   SDValue MinMax;
   unsigned CompOpcIeee = IsMax ? ISD::FMAXNUM_IEEE : ISD::FMINNUM_IEEE;
+  unsigned CompOpcMinimumNum = IsMax ? ISD::FMAXIMUMNUM : ISD::FMINIMUMNUM;
   unsigned CompOpc = IsMax ? ISD::FMAXNUM : ISD::FMINNUM;
 
   // FIXME: We should probably define fminnum/fmaxnum variants with correct
@@ -10758,6 +10755,9 @@ SDValue TargetLowering::expandFMINIMUM_FMAXIMUM(SDNode *N,
 
   if (isOperationLegalOrCustom(CompOpcIeee, VT)) {
     MinMax = DAG.getNode(CompOpcIeee, DL, VT, LHS, RHS, Flags);
+    MinMaxMustRespectOrderedZero = true;
+  } else if (isOperationLegalOrCustom(CompOpcMinimumNum, VT)) {
+    MinMax = DAG.getNode(CompOpcMinimumNum, DL, VT, LHS, RHS, Flags);
     MinMaxMustRespectOrderedZero = true;
   } else if (isOperationLegalOrCustom(CompOpc, VT)) {
     MinMax = DAG.getNode(CompOpc, DL, VT, LHS, RHS, Flags);

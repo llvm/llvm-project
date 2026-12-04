@@ -215,10 +215,6 @@ public:
   /// as that function, and if both are defined, it outputs the lexmax/lexmin of
   /// the two outputs. On points where neither function is defined, the returned
   /// function is not defined either.
-  ///
-  /// Currently this does not support PWMAFunctions which have pieces containing
-  /// divisions.
-  /// TODO: Support division in pieces.
   PWMAFunction unionLexMin(const PWMAFunction &func);
   PWMAFunction unionLexMax(const PWMAFunction &func);
 

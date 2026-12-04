@@ -34,7 +34,7 @@ namespace ifs {
 
 struct IFSStub;
 
-const VersionTuple IFSVersionCurrent(3, 0);
+const VersionTuple IFSVersionCurrent(3, 1);
 
 /// Attempts to read an IFS interface file from a StringRef buffer.
 LLVM_ABI Expected<std::unique_ptr<IFSStub>> readIFSFromBuffer(StringRef Buf);

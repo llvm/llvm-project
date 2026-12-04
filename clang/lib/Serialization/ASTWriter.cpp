@@ -3945,6 +3945,9 @@ bool IsInterestingIdentifier(const IdentifierInfo *II, uint64_t MacroOffset,
                              bool IsModule, bool IsCPlusPlus) {
   bool NeedDecls = !IsModule || !IsCPlusPlus;
 
+  // TODO: The reader no longer restores builtin IDs from a PCH (they come
+  // from the importing compilation), so a builtin ID no longer makes an
+  // identifier interesting. Dropping it changes which identifiers get written.
   bool IsInteresting =
       II->getNotableIdentifierID() != tok::NotableIdentifierKind::not_notable ||
       II->getBuiltinID() != Builtin::ID::NotBuiltin ||
@@ -7289,6 +7292,40 @@ void ASTWriter::getLazyUpdates(const Decl *D) {
     UpdatedDeclContexts.insert(DC);
     UpdatedDeclContextsLazy.remove(DC);
   }
+}
+
+void ASTWriter::preserveSubobjectDestructors(const CXXDestructorDecl *DD) {
+  if (!GeneratingReducedBMI)
+    return;
+
+  const CXXRecordDecl *RD = DD->getParent();
+  if (RD->isDependentContext() || RD->isUnion() || !RD->hasDefinition())
+    return;
+
+  // A destructor body contains no AST nodes for implicit base and member
+  // destruction. Preserve newly added implicit destructors or lazy updates on
+  // imported subobjects.
+  auto Touch = [&](QualType T) {
+    if (T.isDestructedType() != QualType::DK_cxx_destructor)
+      return;
+    const auto *SubRD =
+        T->getBaseElementTypeUnsafe()->castAsCXXRecordDecl()->getDefinition();
+    if (!SubRD->isFromASTFile())
+      return;
+    if (const auto *Dtor = SubRD->getDestructor(); Dtor && Dtor->isUsed()) {
+      if (!Dtor->isFromASTFile())
+        GetDeclRef(Dtor);
+      else
+        getLazyUpdates(Dtor);
+    }
+  };
+
+  for (const CXXBaseSpecifier &Base : RD->bases())
+    Touch(Base.getType());
+  for (const CXXBaseSpecifier &VBase : RD->vbases())
+    Touch(VBase.getType());
+  for (const FieldDecl *Field : RD->fields())
+    Touch(Field->getType());
 }
 
 void ASTWriter::associateDeclWithFile(const Decl *D, LocalDeclID ID) {

@@ -14,6 +14,7 @@ add_mlir_dialect_library(MLIROpenACCTransforms
   ACCLegalizeSerial.cpp
   ACCLoopCollapse.cpp
   ACCLoopTiling.cpp
+  ACCPartitionKernelLoops.cpp
   ACCRecipeMaterialization.cpp
   ACCRoutineLowering.cpp
   ACCRoutineToGPUFunc.cpp

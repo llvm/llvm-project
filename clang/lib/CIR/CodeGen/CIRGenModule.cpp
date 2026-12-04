@@ -1622,8 +1622,7 @@ void CIRGenModule::addUsedGlobal(cir::CIRGlobalValueInterface gv) {
 }
 
 void CIRGenModule::addCompilerUsedGlobal(cir::CIRGlobalValueInterface gv) {
-  assert(!gv.isDeclarationForLinker() &&
-         "Only globals with definition can force usage.");
+  assert(gv.isDefinition() && "Only globals with definition can force usage.");
   llvmCompilerUsed.emplace_back(gv);
 }
 
