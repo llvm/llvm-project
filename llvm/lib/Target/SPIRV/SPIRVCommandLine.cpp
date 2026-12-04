@@ -41,6 +41,7 @@ static const StringMap<SPIRV::Extension::Extension> SPIRVExtensionMap = {
      SPIRV::Extension::Extension::SPV_EXT_demote_to_helper_invocation},
     {"SPV_EXT_descriptor_indexing",
      SPIRV::Extension::Extension::SPV_EXT_descriptor_indexing},
+    {"SPV_EXT_float8", SPIRV::Extension::Extension::SPV_EXT_float8},
     {"SPV_EXT_fragment_fully_covered",
      SPIRV::Extension::Extension::SPV_EXT_fragment_fully_covered},
     {"SPV_EXT_fragment_invocation_density",
