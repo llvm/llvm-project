@@ -746,6 +746,11 @@ features cannot lower the translation-unit ABI level;
 
 #### Crash and bug fixes
 
+- Fixed false positives such as `core.UndefinedBinaryOperatorResult` when a
+  coroutine reads its promise object, e.g. in `return_value()` at `co_return`.
+  The promise is constructed outside the analyzed coroutine body, so its
+  contents are now treated as unknown instead of uninitialized.
+
 % comment:
 % This is for the Static Analyzer.
 % Use `####` headings for subsections:
