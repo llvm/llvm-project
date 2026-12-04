@@ -550,28 +550,28 @@ let hasNoSchedulingInfo = 1, hasSideEffects = 1, mayLoad = 1 in {
     // Move the stack guard to the stack.
     let usesCustomInserter = 1 in
       def MOV_STACKGUARD_DAG : Pseudo<(outs),
-                                        (ins bdaddr12only:$grdloc), [
+                                        (ins bdaddr20only:$grdloc), [
                                           (z_mov_stackguard 
-                                            bdaddr12only:$grdloc
+                                            bdaddr20only:$grdloc
                                           )
                                      ]>;
     let Constraints = "@earlyclobber $grdaddr" in
       def MOV_STACKGUARD : Pseudo<(outs ADDR64:$grdaddr),
-                                    (ins bdaddr12only:$grdloc), []>;
+                                    (ins bdaddr20only:$grdloc), []>;
   }
   let Defs = [CC] in {
     // Compare the stack guard against the one on the stack.
     let usesCustomInserter = 1 in
       def CMP_STACKGUARD_DAG : Pseudo<(outs),
-                                           (ins bdaddr12only:$grdloc), 
+                                           (ins bdaddr20only:$grdloc),
                                            [(set CC, 
                                              (z_cmp_stackguard
-                                              (load bdaddr12only:$grdloc)
+                                              (load bdaddr20only:$grdloc)
                                              )
                                             )]>;
     let Constraints = "@earlyclobber $grdaddr" in
       def CMP_STACKGUARD : Pseudo<(outs ADDR64:$grdaddr),
-                                       (ins bdaddr12only:$grdloc), []>;
+                                       (ins bdaddr20only:$grdloc), []>;
   }
 }
 
