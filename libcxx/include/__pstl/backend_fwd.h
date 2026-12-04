@@ -80,7 +80,8 @@ struct __statpart_backend_tag;
 using __current_configuration _LIBCPP_NODEBUG =
     __backend_configuration<__statpart_backend_tag, __composition_backend_tag, __serial_backend_tag>;
 #  else // ...New vendors can add parallel backends here...
-using __current_configuration _LIBCPP_NODEBUG = __backend_configuration<__serial_backend_tag, __composition_backend_tag>;
+using __current_configuration _LIBCPP_NODEBUG =
+    __backend_configuration<__serial_backend_tag, __composition_backend_tag>;
 #  endif
 
 template <class _Backend, class _ExecutionPolicy>
