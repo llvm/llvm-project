@@ -470,7 +470,8 @@ class AddFeature(ConfigAction):
     This action defines the given Lit feature when running the test suite.
 
     The name of the feature can be a string or a callable, in which case it is
-    called with the configuration to produce the feature name (as a string).
+    called with the configuration to produce the feature name (as a string), or
+    None to not define any feature.
     """
 
     def __init__(self, name):
@@ -478,17 +479,24 @@ class AddFeature(ConfigAction):
 
     def _getName(self, config):
         name = self._name(config) if callable(self._name) else self._name
-        if not isinstance(name, str):
+        if name is not None and not isinstance(name, str):
             raise ValueError(
                 "Lit feature did not resolve to a string (got {})".format(name)
             )
         return name
 
     def applyTo(self, config):
-        config.available_features.add(self._getName(config))
+        name = self._getName(config)
+        if name is not None:
+            config.available_features.add(name)
 
     def pretty(self, config, litParams):
-        return "add Lit feature {}".format(self._getName(config))
+        name = self._getName(config)
+        return (
+            "add Lit feature {}".format(name)
+            if name is not None
+            else "add no Lit feature"
+        )
 
 
 class AddFlag(ConfigAction):

@@ -1197,6 +1197,15 @@ static void threadPrivatizeVars(lower::AbstractConverter &converter,
   llvm::SetVector<const semantics::Symbol *> commonSyms;
   for (std::size_t i = 0; i < threadprivateSyms.size(); i++) {
     const semantics::Symbol *sym = threadprivateSyms[i];
+    // Variables declared in nested BLOCK constructs have no binding yet. Their
+    // threadprivate operations are generated when the BLOCK is instantiated.
+    // Already instantiated variables from enclosing BLOCKs still need to be
+    // rebound inside this parallel region.
+    if (sym->GetUltimate().owner().kind() ==
+            semantics::Scope::Kind::BlockConstruct &&
+        !converter.getSymbolAddress(*sym))
+      continue;
+
     mlir::Value symThreadprivateValue;
     // The variable may be used more than once, and each reference has one
     // symbol with the same name. Only do once for references of one variable.
@@ -2709,14 +2718,16 @@ static void genTaskClauses(lower::AbstractConverter &converter,
                            lower::StatementContext &stmtCtx,
                            const List<Clause> &clauses, mlir::Location loc,
                            mlir::omp::TaskOperands &clauseOps,
-                           llvm::SmallVectorImpl<Object> &inReductionObjects) {
+                           llvm::SmallVectorImpl<Object> &inReductionObjects,
+                           bool &hasUserDefinedReduction) {
   ClauseProcessor cp(converter, semaCtx, clauses);
   cp.processAffinity(clauseOps);
   cp.processAllocate(clauseOps);
   cp.processDepend(symTable, stmtCtx, clauseOps);
   cp.processFinal(stmtCtx, clauseOps);
   cp.processIf(llvm::omp::Directive::OMPD_task, clauseOps);
-  cp.processInReduction(loc, clauseOps, inReductionObjects);
+  cp.processInReduction(loc, clauseOps, inReductionObjects,
+                        &hasUserDefinedReduction);
   cp.processMergeable(clauseOps);
   cp.processPriority(stmtCtx, clauseOps);
   cp.processThreadset(clauseOps);
@@ -4690,8 +4701,9 @@ genTaskOp(lower::AbstractConverter &converter, lower::SymMap &symTable,
           ConstructQueue::const_iterator item) {
   mlir::omp::TaskOperands clauseOps;
   llvm::SmallVector<Object> inReductionObjects;
+  bool hasUserDefinedReduction = false;
   genTaskClauses(converter, semaCtx, symTable, stmtCtx, item->clauses, loc,
-                 clauseOps, inReductionObjects);
+                 clauseOps, inReductionObjects, hasUserDefinedReduction);
 
   if (!enableDelayedPrivatization)
     return genOpWithBody<mlir::omp::TaskOp>(
@@ -4716,13 +4728,25 @@ genTaskOp(lower::AbstractConverter &converter, lower::SymMap &symTable,
   taskArgs.inReduction.objects = inReductionObjects;
   taskArgs.inReduction.vars = clauseOps.inReductionVars;
 
-  return genOpWithBody<mlir::omp::TaskOp>(
+  auto taskOp = genOpWithBody<mlir::omp::TaskOp>(
       OpWithBodyGenInfo(converter, symTable, semaCtx, loc, eval,
                         llvm::omp::Directive::OMPD_task)
           .setClauses(&item->clauses)
           .setDataSharingProcessor(&dsp)
           .setEntryBlockArgs(&taskArgs),
       queue, item, clauseOps);
+  if (!clauseOps.privateVars.empty() &&
+      llvm::all_of(clauseOps.privateVars, [](mlir::Value variable) {
+        return canAssumeBoundedRecipeEffects(variable);
+      }))
+    taskOp.setPrivateAssumeBoundedRecipeEffects(true);
+
+  if (!hasUserDefinedReduction && !clauseOps.inReductionVars.empty() &&
+      llvm::all_of(clauseOps.inReductionVars, [](mlir::Value variable) {
+        return canAssumeBoundedRecipeEffects(variable);
+      }))
+    taskOp.setInReductionAssumeBoundedRecipeEffects(true);
+  return taskOp;
 }
 
 static mlir::omp::TaskgroupOp
@@ -5414,6 +5438,12 @@ static mlir::omp::DistributeOp genCompositeDistributeParallelDo(
   // Operands evaluated outside omp.parallel are destroyed once, after it.
   lower::StatementContext parallelStmtCtx;
 
+  // DISTRIBUTE encloses PARALLEL in the source, so its clauses are evaluated
+  // before omp.parallel, even though omp.distribute is nested inside it.
+  mlir::omp::DistributeOperands distributeClauseOps;
+  genDistributeClauses(converter, semaCtx, parallelStmtCtx,
+                       distributeItem->clauses, loc, distributeClauseOps);
+
   // Create parent omp.parallel first.
   mlir::omp::ParallelOperands parallelClauseOps;
   llvm::SmallVector<Object> parallelReductionObjects;
@@ -5437,10 +5467,6 @@ static mlir::omp::DistributeOp genCompositeDistributeParallelDo(
                     /*isComposite=*/true);
 
   // Clause processing.
-  mlir::omp::DistributeOperands distributeClauseOps;
-  genDistributeClauses(converter, semaCtx, stmtCtx, distributeItem->clauses,
-                       loc, distributeClauseOps);
-
   mlir::omp::WsloopOperands wsloopClauseOps;
   llvm::SmallVector<Object> wsloopReductionObjects;
   llvm::SmallVector<const semantics::Symbol *> wsloopLinearSyms;
@@ -5495,6 +5521,12 @@ static mlir::omp::DistributeOp genCompositeDistributeParallelDoSimd(
   // Operands evaluated outside omp.parallel are destroyed once, after it.
   lower::StatementContext parallelStmtCtx;
 
+  // DISTRIBUTE encloses PARALLEL in the source, so its clauses are evaluated
+  // before omp.parallel, even though omp.distribute is nested inside it.
+  mlir::omp::DistributeOperands distributeClauseOps;
+  genDistributeClauses(converter, semaCtx, parallelStmtCtx,
+                       distributeItem->clauses, loc, distributeClauseOps);
+
   // Create parent omp.parallel first.
   mlir::omp::ParallelOperands parallelClauseOps;
   llvm::SmallVector<Object> parallelReductionObjects;
@@ -5521,10 +5553,6 @@ static mlir::omp::DistributeOp genCompositeDistributeParallelDoSimd(
   // Use a shared cache so that both wsloop and simd produce the same SSA
   // values for array/box reduction variables. See genCompositeDoSimd.
   llvm::DenseMap<const semantics::Symbol *, mlir::Value> reductionVarCache;
-
-  mlir::omp::DistributeOperands distributeClauseOps;
-  genDistributeClauses(converter, semaCtx, stmtCtx, distributeItem->clauses,
-                       loc, distributeClauseOps);
 
   mlir::omp::WsloopOperands wsloopClauseOps;
   llvm::SmallVector<Object> wsloopReductionObjects;

@@ -53,6 +53,10 @@ void SetSignalHandler(const FuzzingOptions& Options);
 // Platform-specific one-time initialization, called early in FuzzerDriver.
 void PlatformInit();
 
+// Terminates the process immediately with ExitCode without running atexit
+// handlers or DLL_PROCESS_DETACH callbacks.
+[[noreturn]] void ExitImmediately(int ExitCode);
+
 void SleepSeconds(int Seconds);
 
 unsigned long GetPid();

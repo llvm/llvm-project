@@ -147,6 +147,11 @@ bool ExplodedGraph::shouldCollect(const ExplodedNode *node) {
   return true;
 }
 
+ExplodedNode *ExplodedGraph::addEndOfPath(ExplodedNode *V) {
+  EndNodes.push_back(V);
+  return V;
+}
+
 void ExplodedGraph::collectNode(ExplodedNode *node) {
   // Removing a node means:
   // (a) changing the predecessors successor to the successor of this node
@@ -474,7 +479,7 @@ ExplodedGraph::trim(ArrayRef<const NodeTy *> Sinks,
     }
 
     // Visit our predecessors and enqueue them.
-    WL1.append(N->Preds.begin(), N->Preds.end());
+    llvm::append_range(WL1, N->Preds);
   }
 
   // We didn't hit the root? Return with a null pointer for the new graph.
@@ -542,4 +547,14 @@ ExplodedGraph::trim(ArrayRef<const NodeTy *> Sinks,
   }
 
   return G;
+}
+
+llvm::GraphTraits<ExplodedGraph *>::nodes_iterator
+llvm::GraphTraits<ExplodedGraph *>::nodes_begin(const GraphTy G) {
+  return df_begin(G);
+}
+
+llvm::GraphTraits<ExplodedGraph *>::nodes_iterator
+llvm::GraphTraits<ExplodedGraph *>::nodes_end(const GraphTy G) {
+  return df_end(G);
 }

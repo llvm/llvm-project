@@ -2188,6 +2188,9 @@ buffer_atomic_xor_x2 v[5:6], v0, s[8:11], s3 offen offset:4095
 buffer_load_dword off, s[8:11], s3 offset:4095 lds
 // CHECK: buffer_load_dword off, s[8:11], s3 offset:4095 lds ; encoding: [0xff,0x0f,0x51,0xe0,0x00,0x00,0x02,0x03]
 
+buffer_load_dword v1, v[2:3], s[4:7], s1 idxen offen offset:4 glc nolds
+// CHECK: buffer_load_dword v1, v[2:3], s[4:7], s1 idxen offen offset:4 glc ; encoding: [0x04,0x70,0x50,0xe0,0x02,0x01,0x01,0x01]
+
 buffer_load_dword v255, off, s[8:11], s3 offset:4095
 // CHECK: buffer_load_dword v255, off, s[8:11], s3 offset:4095 ; encoding: [0xff,0x0f,0x50,0xe0,0x00,0xff,0x02,0x03]
 
@@ -2442,6 +2445,9 @@ buffer_load_dwordx3 v[5:7], v0, s[8:11], s3 idxen offset:4095
 
 buffer_load_dwordx3 v[5:7], v0, s[8:11], s3 offen offset:4095
 // CHECK: buffer_load_dwordx3 v[5:7], v0, s[8:11], s3 offen offset:4095 ; encoding: [0xff,0x1f,0x58,0xe0,0x00,0x05,0x02,0x03]
+
+buffer_load_dwordx4 v[1:4], off, s[4:7], s1 nolds
+// CHECK: buffer_load_dwordx4 v[1:4], off, s[4:7], s1 ; encoding: [0x00,0x00,0x5c,0xe0,0x00,0x01,0x01,0x01]
 
 buffer_load_dwordx4 v[252:255], off, s[8:11], s3 offset:4095
 // CHECK: buffer_load_dwordx4 v[252:255], off, s[8:11], s3 offset:4095 ; encoding: [0xff,0x0f,0x5c,0xe0,0x00,0xfc,0x02,0x03]
