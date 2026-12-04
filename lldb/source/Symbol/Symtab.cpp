@@ -13,6 +13,7 @@
 
 #include "lldb/Core/DataFileCache.h"
 #include "lldb/Core/Module.h"
+#include "lldb/Core/PluginManager.h"
 #include "lldb/Core/Section.h"
 #include "lldb/Symbol/ObjectFile.h"
 #include "lldb/Symbol/Symbol.h"
@@ -26,6 +27,8 @@
 #include "lldb/Utility/Timer.h"
 
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/DJB.h"
 
@@ -1117,7 +1120,7 @@ void Symtab::FindFunctionSymbols(ConstString name, uint32_t name_type_mask,
        {lldb::eFunctionNameTypeBase, lldb::eFunctionNameTypeMethod,
         lldb::eFunctionNameTypeSelector}) {
     if (name_type_mask & type) {
-      auto map = GetNameToSymbolIndexMap(type);
+      const auto &map = GetNameToSymbolIndexMap(type);
 
       const UniqueCStringMap<uint32_t>::Entry *match;
       for (match = map.FindFirstValueForName(name); match != nullptr;
@@ -1147,6 +1150,23 @@ const Symbol *Symtab::GetParent(Symbol *child_symbol) const {
   return nullptr;
 }
 
+/// Returns a hash of the names of the enabled language plugins.
+///
+/// The language plugins decide how symbol names are demangled and which base
+/// names, method names and selectors are indexed, so a cached symbol table is
+/// only valid for an LLDB with the same language plugins. The names are sorted
+/// so the hash doesn't depend on the order in which plugins were registered,
+/// and the hash function is stable across LLDB builds.
+static uint32_t GetLanguagePluginsHash() {
+  llvm::SmallVector<std::string> names;
+  for (const RegisteredPluginInfo &info :
+       PluginManager::GetLanguagePluginInfo())
+    if (info.enabled)
+      names.push_back(info.name.str());
+  llvm::sort(names);
+  return llvm::djbHash(llvm::join(names, ","));
+}
+
 std::string Symtab::GetCacheKey() {
   std::string key;
   llvm::raw_string_ostream strm(key);
@@ -1154,7 +1174,8 @@ std::string Symtab::GetCacheKey() {
   // module can have one object file as the main executable and might have
   // another object file in a separate symbol file.
   strm << m_objfile->GetModule()->GetCacheKey() << "-symtab-"
-      << llvm::format_hex(m_objfile->GetCacheHash(), 10);
+       << llvm::format_hex(m_objfile->GetCacheHash(), 10) << "-"
+       << llvm::format_hex(GetLanguagePluginsHash(), 10);
   return key;
 }
 

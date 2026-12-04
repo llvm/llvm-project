@@ -521,7 +521,8 @@ private:
     unsigned addrSpace;
   };
 
-  LoweredGlobalSymbol getAddressOfSymbol(mlir::FlatSymbolRefAttr symbol);
+  LoweredGlobalSymbol getAddressOfSymbol(mlir::FlatSymbolRefAttr symbol,
+                                         bool isVTable = false);
   mlir::Value castGlobalAddrToType(mlir::Value addr, mlir::Type attrType,
                                    mlir::Type sourceType, unsigned addrSpace);
 
@@ -645,13 +646,10 @@ static llvm::StringRef getConstrainedRoundingMetadata(cir::FenvAttr fenv) {
 }
 
 static llvm::StringRef getConstrainedExceptMetadata(cir::FenvAttr fenv) {
-  std::optional<cir::FPExceptionMode> exceptMode = fenv.getExceptMode();
-  if (exceptMode == cir::FPExceptionMode::Masked)
+  if (fenv.canIgnoreExceptions())
     return "fpexcept.ignore";
-  mlir::BoolAttr strictExcept = fenv.getStrictExcept();
-  if (!strictExcept)
-    return "fpexcept.ignore";
-  return strictExcept.getValue() ? "fpexcept.strict" : "fpexcept.maytrap";
+  return fenv.getStrictExceptOrDefault() ? "fpexcept.strict"
+                                         : "fpexcept.maytrap";
 }
 
 static mlir::Value
@@ -1110,14 +1108,88 @@ mlir::Value CIRAttrToValue::visitCirAttr(cir::ConstVectorAttr attr) {
                                    mlirValues));
 }
 
+/// The LLVM type of the vtable global whose CIR type is \p cirTy. CIR describes
+/// every vtable entry as a pointer. In the relative layout each one is a 32-bit
+/// integer instead, whether it is an offset or refers to another symbol.
+static mlir::Type convertVTableType(const mlir::TypeConverter &converter,
+                                    mlir::ModuleOp module, mlir::Type cirTy) {
+  if (!usesRelativeVTables(module))
+    return converter.convertType(cirTy);
+
+  mlir::MLIRContext *ctx = cirTy.getContext();
+  mlir::Type entryTy = mlir::IntegerType::get(ctx, 32);
+  llvm::SmallVector<mlir::Type> vtableTys;
+  for (mlir::Type member : mlir::cast<cir::RecordType>(cirTy).getMembers())
+    vtableTys.push_back(mlir::LLVM::LLVMArrayType::get(
+        entryTy, mlir::cast<cir::ArrayType>(member).getSize()));
+  return mlir::LLVM::LLVMStructType::getLiteral(ctx, vtableTys);
+}
+
+/// Whether \p op is a vtable in the relative layout.
+static bool isRelativeVTable(cir::GlobalOp op) {
+  std::optional<mlir::Attribute> init = op.getInitialValue();
+  return init && mlir::isa<cir::VTableAttr>(*init) &&
+         usesRelativeVTables(op->getParentOfType<mlir::ModuleOp>());
+}
+
+/// Whether the relative layout vtable \p op is defined under a local name, with
+/// its own name an alias to it. The offsets in the vtable are computed by the
+/// assembler, which cannot do so against a symbol that may be preempted, so a
+/// vtable that is not dso_local needs a name that is.
+static bool hasLocalVTableAlias(cir::GlobalOp op) {
+  return isRelativeVTable(op) && !op.getDsoLocal() &&
+         op.getLinkage() != cir::GlobalLinkageKind::AvailableExternallyLinkage;
+}
+
+/// The name that the rest of the module refers to the vtable \p symbol by. In
+/// the relative layout, a vtable that is defined under a local name is referred
+/// to by it, instead of through its alias, which can be preempted and so has to
+/// be reached through a relocation. Otherwise it is \p name.
+static std::string getVTableRefName(mlir::ModuleOp module,
+                                    mlir::Operation *symbol,
+                                    llvm::StringRef name) {
+  if (!usesRelativeVTables(module))
+    return name.str();
+  if (auto global = mlir::dyn_cast<cir::GlobalOp>(symbol)) {
+    if (hasLocalVTableAlias(global))
+      return (name + ".local").str();
+  } else if (auto alias = mlir::dyn_cast<mlir::LLVM::AliasOp>(symbol)) {
+    // The global the alias was created for.
+    if (auto aliasee = mlir::dyn_cast<mlir::LLVM::AddressOfOp>(
+            alias.getInitializerBlock().front()))
+      return aliasee.getGlobalName().str();
+  }
+  return name.str();
+}
+
+/// The address space of the pointer to \p symbol, which is the one of a global
+/// or an alias, and the program address space for a function. Classic codegen
+/// gets it from the type of the symbol.
+static unsigned getSymbolAddrSpace(const cir::CIRDataLayout &cirDataLayout,
+                                   mlir::Operation *symbol) {
+  if (auto global = mlir::dyn_cast<cir::GlobalOp>(symbol)) {
+    if (auto targetAS = mlir::dyn_cast_if_present<cir::TargetAddressSpaceAttr>(
+            global.getAddrSpaceAttr()))
+      return targetAS.getValue();
+    return 0;
+  }
+  if (auto global = mlir::dyn_cast<mlir::LLVM::GlobalOp>(symbol))
+    return global.getAddrSpace();
+  if (auto alias = mlir::dyn_cast<mlir::LLVM::AliasOp>(symbol))
+    return alias.getAddrSpace();
+  assert((mlir::isa<cir::FuncOp, mlir::LLVM::LLVMFuncOp>(symbol)) &&
+         "expected a function, a global, or an alias");
+  return cirDataLayout.getProgramAddressSpace();
+}
+
 // GlobalViewAttr / GlobalOffsetAttr visitors.
 CIRAttrToValue::LoweredGlobalSymbol
-CIRAttrToValue::getAddressOfSymbol(mlir::FlatSymbolRefAttr symbol) {
+CIRAttrToValue::getAddressOfSymbol(mlir::FlatSymbolRefAttr symbol,
+                                   bool isVTable) {
   cir::CIRDataLayout cirDataLayout(parentModule);
   const mlir::DataLayout &dataLayout = cirDataLayout.layout;
   mlir::Type sourceType;
   mlir::Type originalType;
-  unsigned addrSpace = 0;
   llvm::StringRef symName;
   mlir::Operation *sourceSymbol =
       symbolTables.lookupSymbolIn(parentModule, symbol);
@@ -1130,14 +1202,10 @@ CIRAttrToValue::getAddressOfSymbol(mlir::FlatSymbolRefAttr symbol) {
       sourceType = llvmSymbol.getType();
     }
     symName = llvmSymbol.getSymName();
-    addrSpace = llvmSymbol.getAddrSpace();
   } else if (auto cirSymbol = dyn_cast<cir::GlobalOp>(sourceSymbol)) {
     originalType = cirSymbol.getSymType();
     sourceType = convertTypeForMemory(*converter, dataLayout, originalType);
     symName = cirSymbol.getSymName();
-    if (auto targetAS = mlir::dyn_cast_if_present<cir::TargetAddressSpaceAttr>(
-            cirSymbol.getAddrSpaceAttr()))
-      addrSpace = targetAS.getValue();
   } else if (auto llvmFun = dyn_cast<mlir::LLVM::LLVMFuncOp>(sourceSymbol)) {
     if (mlir::Type preType = preConversionTypes.lookup(llvmFun.getSymName())) {
       originalType = preType;
@@ -1146,12 +1214,10 @@ CIRAttrToValue::getAddressOfSymbol(mlir::FlatSymbolRefAttr symbol) {
       sourceType = llvmFun.getFunctionType();
     }
     symName = llvmFun.getSymName();
-    addrSpace = cirDataLayout.getProgramAddressSpace();
   } else if (auto fun = dyn_cast<cir::FuncOp>(sourceSymbol)) {
     originalType = fun.getFunctionType();
     sourceType = converter->convertType(originalType);
     symName = fun.getSymName();
-    addrSpace = cirDataLayout.getProgramAddressSpace();
   } else if (auto alias = dyn_cast<mlir::LLVM::AliasOp>(sourceSymbol)) {
     if (mlir::Type preType = preConversionTypes.lookup(alias.getSymName())) {
       originalType = preType;
@@ -1163,15 +1229,18 @@ CIRAttrToValue::getAddressOfSymbol(mlir::FlatSymbolRefAttr symbol) {
       sourceType = alias.getType();
     }
     symName = alias.getSymName();
-    addrSpace = alias.getAddrSpace();
   } else {
     llvm_unreachable("Unexpected GlobalOp type");
   }
+  unsigned addrSpace = getSymbolAddrSpace(cirDataLayout, sourceSymbol);
 
+  std::string refName =
+      isVTable ? getVTableRefName(parentModule, sourceSymbol, symName)
+               : symName.str();
   mlir::Value addr = mlir::LLVM::AddressOfOp::create(
       rewriter, parentLoc,
       mlir::LLVM::LLVMPointerType::get(rewriter.getContext(), addrSpace),
-      symName);
+      refName);
   return {addr, sourceType, originalType, addrSpace};
 }
 
@@ -1220,7 +1289,8 @@ mlir::Value CIRAttrToValue::castGlobalAddrToType(mlir::Value addr,
 }
 
 mlir::Value CIRAttrToValue::visitCirAttr(cir::GlobalViewAttr globalAttr) {
-  LoweredGlobalSymbol lowered = getAddressOfSymbol(globalAttr.getSymbol());
+  LoweredGlobalSymbol lowered =
+      getAddressOfSymbol(globalAttr.getSymbol(), globalAttr.getAddressPoint());
   mlir::Value addrOp = lowered.addr;
   mlir::Type sourceType = lowered.sourceType;
 
@@ -1242,17 +1312,16 @@ mlir::Value CIRAttrToValue::visitCirAttr(cir::GlobalViewAttr globalAttr) {
     }
     mlir::Type resTy = addrOp.getType();
     mlir::Type eltTy = converter->convertType(sourceType);
+    // The address point indexes into the vtable, so it needs to see the
+    // layout the vtable was emitted with.
+    if (globalAttr.getAddressPoint() && usesRelativeVTables(parentModule)) {
+      assert(lowered.originalType && "vtable symbol without a CIR type");
+      eltTy = convertVTableType(*converter, parentModule, lowered.originalType);
+    }
     auto gep =
         mlir::LLVM::GEPOp::create(rewriter, parentLoc, resTy, eltTy, addrOp,
                                   indices, mlir::LLVM::GEPNoWrapFlags::none);
     if (globalAttr.getAddressPoint()) {
-      assert(!cir::MissingFeatures::vtableRelativeLayout());
-      if (usesRelativeVTables(parentModule)) {
-        mlir::emitError(parentLoc)
-            << "NYI: address point of a relative layout vtable";
-        return {};
-      }
-
       // Like classic codegen, a vtable address point is inbounds, and only the
       // one vtable of the group it points into can be accessed through it.
       auto indices =
@@ -1333,12 +1402,11 @@ mlir::Value CIRAttrToValue::visitCirAttr(cir::PoisonAttr poisonAttr) {
 
 // VTableAttr visitor.
 mlir::Value CIRAttrToValue::visitCirAttr(cir::VTableAttr vtableArr) {
-  assert(!cir::MissingFeatures::vtableRelativeLayout());
-  if (usesRelativeVTables(parentModule)) {
-    mlir::emitError(parentLoc)
-        << "NYI: initializer of a relative layout vtable";
-    return {};
-  }
+  // The initializer of a relative layout vtable is built from the vtable's own
+  // global, so the lowering of the global handles it (see
+  // lowerRelativeVTableInit).
+  assert(!usesRelativeVTables(parentModule) &&
+         "relative layout vtable initializer lowered as an attribute");
 
   mlir::Type llvmTy = converter->convertType(vtableArr.getType());
   mlir::Value result = mlir::LLVM::UndefOp::create(rewriter, parentLoc, llvmTy);
@@ -1941,22 +2009,6 @@ mlir::LogicalResult CIRToLLVMBitParityOpLowering::matchAndRewrite(
   rewriter.replaceOp(op, popcntMod2);
 
   return mlir::LogicalResult::success();
-}
-
-mlir::LogicalResult CIRToLLVMBrCondOpLowering::matchAndRewrite(
-    cir::BrCondOp brOp, OpAdaptor adaptor,
-    mlir::ConversionPatternRewriter &rewriter) const {
-  // When ZExtOp is implemented, we'll need to check if the condition is a
-  // ZExtOp and if so, delete it if it has a single use.
-  assert(!cir::MissingFeatures::zextOp());
-
-  mlir::Value i1Condition = adaptor.getCond();
-
-  rewriter.replaceOpWithNewOp<mlir::LLVM::CondBrOp>(
-      brOp, i1Condition, brOp.getDestTrue(), adaptor.getDestOperandsTrue(),
-      brOp.getDestFalse(), adaptor.getDestOperandsFalse());
-
-  return mlir::success();
 }
 
 mlir::Type CIRToLLVMCastOpLowering::convertTy(mlir::Type ty) const {
@@ -2784,6 +2836,72 @@ mlir::LogicalResult CIRToLLVMAMDGPUFeaturePredicateOpLowering::matchAndRewrite(
   return mlir::success();
 }
 
+/// Lowers CIR TBAA attributes to the LLVM dialect, caching the lowered type
+/// descriptors for the whole module.
+struct LLVMTBAALowering {
+  explicit LLVMTBAALowering(mlir::ModuleOp module) {
+    mlir::MLIRContext *ctx = module.getContext();
+    auto lang = module->getAttrOfType<cir::SourceLanguageAttr>(
+        cir::CIRDialect::getSourceLanguageAttrName());
+    bool isCXX = lang && (lang.isCXX() || lang.isOpenCLCXX());
+    auto root = mlir::LLVM::TBAARootAttr::get(
+        ctx, mlir::StringAttr::get(ctx, isCXX ? "Simple C++ TBAA"
+                                              : "Simple C/C++ TBAA"));
+    cache[cir::TBAAOmnipotentCharAttr::get(ctx)] =
+        createScalarTypeNode("omnipotent char", root);
+  }
+
+  /// Returns the LLVM access tags for \p tag, or null if there is no tag.
+  mlir::ArrayAttr lowerTag(cir::TBAATagAttr tag) {
+    if (!tag)
+      return {};
+    return mlir::ArrayAttr::get(
+        tag.getContext(),
+        mlir::LLVM::TBAATagAttr::get(lowerTypeDescriptor(tag.getBase()),
+                                     lowerTypeDescriptor(tag.getAccess()),
+                                     tag.getOffset()));
+  }
+
+private:
+  mlir::LLVM::TBAATypeDescriptorAttr
+  createScalarTypeNode(llvm::StringRef name, mlir::LLVM::TBAANodeAttr parent) {
+    return mlir::LLVM::TBAATypeDescriptorAttr::get(
+        parent.getContext(), name,
+        mlir::LLVM::TBAAMemberAttr::get(parent, /*offset=*/0));
+  }
+
+  mlir::LLVM::TBAATypeDescriptorAttr
+  lowerTypeDescriptor(cir::TBAATypeDescriptorAttr typeDesc) {
+    if (mlir::LLVM::TBAATypeDescriptorAttr cached = cache.lookup(typeDesc))
+      return cached;
+
+    mlir::LLVM::TBAATypeDescriptorAttr lowered =
+        llvm::TypeSwitch<cir::TBAATypeDescriptorAttr,
+                         mlir::LLVM::TBAATypeDescriptorAttr>(typeDesc)
+            .Case([&](cir::TBAAScalarAttr scalar) {
+              cir::TBAATypeDescriptorAttr parent = scalar.getParent();
+              if (!parent)
+                parent = cir::TBAAOmnipotentCharAttr::get(scalar.getContext());
+              return createScalarTypeNode(scalar.getId(),
+                                          lowerTypeDescriptor(parent));
+            })
+            .Case([&](cir::TBAAStructAttr record) {
+              llvm::SmallVector<mlir::LLVM::TBAAMemberAttr> members;
+              for (cir::TBAAMemberAttr member : record.getMembers())
+                members.push_back(mlir::LLVM::TBAAMemberAttr::get(
+                    lowerTypeDescriptor(member.getTypeDesc()),
+                    member.getOffset()));
+              return mlir::LLVM::TBAATypeDescriptorAttr::get(
+                  record.getContext(), record.getId(), members);
+            });
+    return cache[typeDesc] = lowered;
+  }
+
+  llvm::DenseMap<cir::TBAATypeDescriptorAttr,
+                 mlir::LLVM::TBAATypeDescriptorAttr>
+      cache;
+};
+
 mlir::LogicalResult CIRToLLVMLoadOpLowering::matchAndRewrite(
     cir::LoadOp op, OpAdaptor adaptor,
     mlir::ConversionPatternRewriter &rewriter) const {
@@ -2808,12 +2926,13 @@ mlir::LogicalResult CIRToLLVMLoadOpLowering::matchAndRewrite(
       /*isNoundef=*/false, ordering, llvmSyncScope.value_or(std::string()));
   if (mlir::Attribute domain = op->getAttr("cir.riscv_nontemporal_domain"))
     newLoad->setAttr("cir.riscv_nontemporal_domain", domain);
+  if (mlir::ArrayAttr tbaa = tbaaLowering.lowerTag(op.getTbaaAttr()))
+    newLoad.setTBAATags(tbaa);
 
   // Convert adapted result to its original type if needed.
   mlir::Value result = emitFromMemory(rewriter, *getTypeConverter(), dataLayout,
                                       op, newLoad.getResult());
   rewriter.replaceOp(op, result);
-  assert(!cir::MissingFeatures::opLoadStoreTbaa());
   return mlir::LogicalResult::success();
 }
 
@@ -2859,7 +2978,6 @@ mlir::LogicalResult CIRToLLVMStoreOpLowering::matchAndRewrite(
   // Convert adapted value to its memory type if needed.
   mlir::Value value = emitToMemory(rewriter, dataLayout,
                                    op.getValue().getType(), adaptor.getValue());
-  assert(!cir::MissingFeatures::opLoadStoreTbaa());
 
   std::optional<llvm::StringRef> llvmSyncScope = getLLVMSyncScope(
       op.getSyncScope(), op->getParentOfType<mlir::ModuleOp>());
@@ -2871,8 +2989,9 @@ mlir::LogicalResult CIRToLLVMStoreOpLowering::matchAndRewrite(
       memorder, llvmSyncScope.value_or(std::string()));
   if (mlir::Attribute domain = op->getAttr("cir.riscv_nontemporal_domain"))
     storeOp->setAttr("cir.riscv_nontemporal_domain", domain);
+  if (mlir::ArrayAttr tbaa = tbaaLowering.lowerTag(op.getTbaaAttr()))
+    storeOp.setTBAATags(tbaa);
   rewriter.replaceOp(op, storeOp);
-  assert(!cir::MissingFeatures::opLoadStoreTbaa());
   return mlir::LogicalResult::success();
 }
 
@@ -2966,7 +3085,7 @@ mlir::LogicalResult CIRToLLVMConstantOpLowering::matchAndRewrite(
     // Unlike a global initializer, the constant must keep its type.
     mlir::Attribute value = spellOutSplitTrailingZeros(op.getValue());
     const auto constArr = mlir::dyn_cast<cir::ConstArrayAttr>(value);
-    if (!constArr && !isa<cir::ZeroAttr, cir::UndefAttr>(value))
+    if (!constArr && !isa<cir::ZeroAttr>(value))
       return op.emitError() << "array does not have a constant initializer";
 
     std::optional<mlir::Attribute> denseAttr;
@@ -3001,7 +3120,7 @@ mlir::LogicalResult CIRToLLVMConstantOpLowering::matchAndRewrite(
     rewriter.replaceOp(op, initVal);
     return mlir::success();
   } else if (mlir::isa<cir::RecordType>(op.getType())) {
-    if (mlir::isa<cir::ZeroAttr, cir::UndefAttr>(attr)) {
+    if (mlir::isa<cir::ZeroAttr>(attr)) {
       mlir::Value initVal =
           lowerCirAttrAsValue(op->getLoc(), moduleOp, attr, rewriter,
                               symbolTables, typeConverter, preConversionTypes);
@@ -3013,43 +3132,19 @@ mlir::LogicalResult CIRToLLVMConstantOpLowering::matchAndRewrite(
     return op.emitError() << "unsupported lowering for record constant type "
                           << op.getType();
   } else if (auto complexTy = mlir::dyn_cast<cir::ComplexType>(op.getType())) {
-    mlir::Type complexElemTy = complexTy.getElementType();
-    mlir::Type complexElemLLVMTy = typeConverter->convertType(complexElemTy);
-
-    if (auto zeroInitAttr = mlir::dyn_cast<cir::ZeroAttr>(op.getValue())) {
-      mlir::TypedAttr zeroAttr = rewriter.getZeroAttr(complexElemLLVMTy);
-      mlir::ArrayAttr array = rewriter.getArrayAttr({zeroAttr, zeroAttr});
-      rewriter.replaceOpWithNewOp<mlir::LLVM::ConstantOp>(
-          op, getTypeConverter()->convertType(op.getType()), array);
-      return mlir::success();
-    }
-
-    if (mlir::isa<cir::UndefAttr>(op.getValue())) {
-      rewriter.replaceOpWithNewOp<mlir::LLVM::UndefOp>(
-          op, getTypeConverter()->convertType(op.getType()));
-      return mlir::success();
-    }
-
-    auto complexAttr = mlir::cast<cir::ConstComplexAttr>(op.getValue());
-
-    mlir::Attribute components[2];
-    if (mlir::isa<cir::IntType>(complexElemTy)) {
-      components[0] = rewriter.getIntegerAttr(
-          complexElemLLVMTy,
-          mlir::cast<cir::IntAttr>(complexAttr.getReal()).getValue());
-      components[1] = rewriter.getIntegerAttr(
-          complexElemLLVMTy,
-          mlir::cast<cir::IntAttr>(complexAttr.getImag()).getValue());
+    if (mlir::isa<cir::ZeroAttr>(op.getValue())) {
+      mlir::TypedAttr zeroAttr = rewriter.getZeroAttr(
+          typeConverter->convertType(complexTy.getElementType()));
+      attr = rewriter.getArrayAttr({zeroAttr, zeroAttr});
     } else {
-      components[0] = rewriter.getFloatAttr(
-          complexElemLLVMTy,
-          mlir::cast<cir::FPAttr>(complexAttr.getReal()).getValue());
-      components[1] = rewriter.getFloatAttr(
-          complexElemLLVMTy,
-          mlir::cast<cir::FPAttr>(complexAttr.getImag()).getValue());
+      mlir::Value initVal =
+          lowerCirAttrAsValue(op->getLoc(), moduleOp, op.getValue(), rewriter,
+                              symbolTables, typeConverter, preConversionTypes);
+      if (!initVal)
+        return mlir::failure();
+      rewriter.replaceOp(op, initVal);
+      return mlir::success();
     }
-
-    attr = rewriter.getArrayAttr(components);
   } else {
     return op.emitError() << "unsupported constant type " << op.getType();
   }
@@ -3447,6 +3542,11 @@ CIRToLLVMGlobalOpLowering::lowerGlobalAttributes(
     attributes.push_back(rewriter.getNamedAttr("externally_initialized",
                                                rewriter.getUnitAttr()));
 
+  // Becomes !type metadata during LLVM IR translation.
+  if (mlir::ArrayAttr typeMD = op.getTypeMetadataAttr())
+    attributes.push_back(rewriter.getNamedAttr(
+        cir::CIRDialect::getTypeMetadataAttrName(), typeMD));
+
   return attributes;
 }
 
@@ -3482,9 +3582,15 @@ CIRToLLVMGlobalOpLowering::setupRegionInitializedLLVMGlobalOp(
   // Keep the global's type in sync with the value built by CIRAttrToValue: a
   // flexible array member initializer requires an oversized anonymous struct.
   mlir::Type failedType = op.getSymType();
-  if (std::optional<mlir::Attribute> init = op.getInitialValue())
-    llvmType = adjustGlobalTypeForInit(llvmType, *init, *getTypeConverter(),
-                                       dataLayout, &failedType);
+  if (std::optional<mlir::Attribute> init = op.getInitialValue()) {
+    if (isRelativeVTable(op))
+      llvmType = convertVTableType(*getTypeConverter(),
+                                   op->getParentOfType<mlir::ModuleOp>(),
+                                   op.getSymType());
+    else
+      llvmType = adjustGlobalTypeForInit(llvmType, *init, *getTypeConverter(),
+                                         dataLayout, &failedType);
+  }
   if (!llvmType) {
     emitTypeConversionError(op, failedType);
     return {};
@@ -3499,23 +3605,217 @@ CIRToLLVMGlobalOpLowering::setupRegionInitializedLLVMGlobalOp(
   if (auto targetAS = mlir::dyn_cast_if_present<cir::TargetAddressSpaceAttr>(
           op.getAddrSpaceAttr()))
     addrSpace = targetAS.getValue();
-  const bool isDsoLocal = op.getDsoLocal();
+  bool isDsoLocal = op.getDsoLocal();
   mlir::LLVM::ThreadLocalMode threadLocalMode =
       convertTlsModelAttrToLLVM(op.getTlsModelAttr());
-  const uint64_t alignment = op.getAlignment().value_or(0);
-  const mlir::LLVM::Linkage linkage = convertLinkage(op.getLinkage());
-  const StringRef symbol = op.getSymName();
+  uint64_t alignment = op.getAlignment().value_or(0);
+  mlir::LLVM::Linkage linkage = convertLinkage(op.getLinkage());
+  std::string symbol = op.getSymName().str();
 
   SmallVector<mlir::NamedAttribute> attributes =
       lowerGlobalAttributes(op, rewriter);
+
+  bool isHiddenVisibility = false;
+  if (isRelativeVTable(op) && hasLocalVTableAlias(op)) {
+    // The alias gets the name and linkage the vtable would have had. Unless
+    // the comdat has to keep it visible, the vtable itself is local to the
+    // linkage unit, and otherwise it is hidden.
+    symbol += ".local";
+    isDsoLocal = true;
+    if (!op.getComdat())
+      linkage = mlir::LLVM::Linkage::Internal;
+    else
+      isHiddenVisibility = true;
+  }
 
   mlir::LLVM::GlobalOp newGlobalOp = mlir::LLVM::GlobalOp::create(
       rewriter, op.getLoc(), llvmType, isConst, linkage, symbol, nullptr,
       alignment, addrSpace, isDsoLocal, threadLocalMode, mlir::SymbolRefAttr{},
       attributes);
+  if (isHiddenVisibility)
+    newGlobalOp.setVisibility_(mlir::LLVM::Visibility::Hidden);
   rewriter.createBlock(&newGlobalOp.getRegion());
   rewriter.setInsertionPointToEnd(newGlobalOp.getInitializerBlock());
   return newGlobalOp;
+}
+
+static mlir::SymbolRefAttr
+getComdatAttrHelper(mlir::ModuleOp modOp, mlir::OpBuilder &builder,
+                    StringRef symName, mlir::LLVM::ComdatOp &comdatOp,
+                    mlir::SymbolTableCollection &symbolTables);
+
+/// The symbol that \p symbol is, once the aliases that it is are followed.
+/// Classic codegen does the same to the entries of a vtable, so that the entry
+/// of an alias is of what it is an alias of: a function, or the RTTI, and not
+/// something else because the alias has been lowered by now. An alias is a
+/// `cir.func` or `cir.global` that has not been lowered, or an
+/// `llvm.mlir.alias` that has been.
+static mlir::Operation *
+resolveAliases(mlir::SymbolTableCollection &symbolTables, mlir::ModuleOp mod,
+               mlir::Operation *symbol) {
+  while (true) {
+    std::optional<llvm::StringRef> aliasee;
+    if (auto func = mlir::dyn_cast<cir::FuncOp>(symbol))
+      aliasee = func.getAliasee();
+    else if (auto global = mlir::dyn_cast<cir::GlobalOp>(symbol))
+      aliasee = global.getAliasee();
+    else if (auto alias = mlir::dyn_cast<mlir::LLVM::AliasOp>(symbol))
+      if (auto addr = mlir::dyn_cast<mlir::LLVM::AddressOfOp>(
+              alias.getInitializerBlock().front()))
+        aliasee = addr.getGlobalName();
+
+    if (!aliasee)
+      return symbol;
+    symbol = symbolTables.lookupSymbolIn(
+        mod, mlir::StringAttr::get(mod.getContext(), *aliasee));
+    assert(symbol && "alias of a missing symbol");
+  }
+}
+
+/// Build the initializer of the relative layout vtable that is the LLVM global
+/// \p vtableGlobal.
+///
+/// Every entry is 32 bits wide. An offset is stored as is. A function or RTTI
+/// entry is stored as the distance from the address point of the vtable it is
+/// in to the entry's target, which is the function itself, or the proxy of the
+/// RTTI. The RTTI symbols whose proxy is needed, and the address space of each,
+/// are appended to \p rttiRefs.
+static mlir::Value lowerRelativeVTableInit(
+    mlir::ConversionPatternRewriter &rewriter,
+    mlir::SymbolTableCollection &symbolTables, mlir::ModuleOp mod,
+    mlir::Location loc, mlir::LLVM::GlobalOp vtableGlobal,
+    cir::VTableAttr vtable, mlir::Type llvmTy,
+    llvm::SmallVectorImpl<std::pair<llvm::StringRef, unsigned>> &rttiRefs) {
+  cir::CIRDataLayout cirDataLayout(mod);
+  mlir::MLIRContext *ctx = rewriter.getContext();
+  auto ptrTy = mlir::LLVM::LLVMPointerType::get(ctx);
+  mlir::Type i32Ty = rewriter.getI32Type();
+  mlir::Type intPtrTy =
+      rewriter.getIntegerType(mlir::DataLayout(mod).getTypeSizeInBits(ptrTy));
+  auto vtablesTy = mlir::cast<mlir::LLVM::LLVMStructType>(llvmTy);
+
+  auto vtablePtrTy =
+      mlir::LLVM::LLVMPointerType::get(ctx, vtableGlobal.getAddrSpace());
+  mlir::Value vtableAddr = mlir::LLVM::AddressOfOp::create(
+      rewriter, loc, vtablePtrTy, vtableGlobal.getSymName());
+  mlir::Value result = mlir::LLVM::UndefOp::create(rewriter, loc, llvmTy);
+
+  for (auto [vtableIdx, vtableAttr] : llvm::enumerate(vtable.getData())) {
+    auto entries = mlir::cast<cir::ConstArrayAttr>(vtableAttr);
+    auto addrPoint =
+        mlir::cast<cir::AddressPointAttr>(vtable.getAddressPoints()[vtableIdx]);
+    assert(addrPoint.getIndex() == static_cast<int32_t>(vtableIdx) &&
+           "unordered address points");
+
+    mlir::Value addrPointInt = mlir::LLVM::PtrToIntOp::create(
+        rewriter, loc, intPtrTy,
+        mlir::LLVM::GEPOp::create(
+            rewriter, loc, vtablePtrTy, llvmTy, vtableAddr,
+            llvm::ArrayRef<mlir::LLVM::GEPArg>{
+                0, static_cast<int32_t>(vtableIdx),
+                static_cast<int32_t>(addrPoint.getOffset())},
+            mlir::LLVM::GEPNoWrapFlags::inbounds));
+
+    mlir::Type vtableTy = vtablesTy.getBody()[vtableIdx];
+    mlir::Value vtableVal =
+        entries.hasTrailingZeros()
+            ? mlir::LLVM::ZeroOp::create(rewriter, loc, vtableTy).getResult()
+            : mlir::LLVM::UndefOp::create(rewriter, loc, vtableTy).getResult();
+
+    for (auto [idx, entry] :
+         llvm::enumerate(mlir::cast<mlir::ArrayAttr>(entries.getElts()))) {
+      mlir::Value entryVal;
+      if (auto ptr = mlir::dyn_cast<cir::ConstPtrAttr>(entry)) {
+        // An offset, or nothing at all.
+        entryVal = mlir::LLVM::ConstantOp::create(
+            rewriter, loc, i32Ty,
+            rewriter.getI32IntegerAttr(ptr.getValue().getInt()));
+      } else {
+        auto view = mlir::cast<cir::GlobalViewAttr>(entry);
+        assert(!view.getIndices() && "vtable entry refers into a symbol");
+        mlir::Operation *viewed =
+            symbolTables.lookupSymbolIn(mod, view.getSymbol());
+        assert(viewed && "vtable entry refers to a missing symbol");
+        mlir::Operation *symbol = resolveAliases(symbolTables, mod, viewed);
+        llvm::StringRef symbolName = mlir::SymbolTable::getSymbolName(symbol);
+        unsigned symbolAddrSpace = getSymbolAddrSpace(cirDataLayout, symbol);
+
+        mlir::Value target;
+        if (mlir::isa<cir::FuncOp, mlir::LLVM::LLVMFuncOp>(symbol)) {
+          target = mlir::LLVM::DSOLocalEquivalentOp::create(
+              rewriter, loc,
+              mlir::LLVM::LLVMPointerType::get(ctx, symbolAddrSpace),
+              mlir::FlatSymbolRefAttr::get(ctx, symbolName));
+        } else {
+          // The proxy itself is in the default address space, and is a pointer
+          // to the RTTI, which can be in another.
+          rttiRefs.push_back({symbolName, symbolAddrSpace});
+          target = mlir::LLVM::AddressOfOp::create(
+              rewriter, loc, ptrTy, (symbolName + ".rtti_proxy").str());
+        }
+        mlir::Value targetInt =
+            mlir::LLVM::PtrToIntOp::create(rewriter, loc, intPtrTy, target);
+        mlir::Value offset =
+            mlir::LLVM::SubOp::create(rewriter, loc, targetInt, addrPointInt);
+        entryVal = mlir::LLVM::TruncOp::create(rewriter, loc, i32Ty, offset);
+      }
+      vtableVal = mlir::LLVM::InsertValueOp::create(rewriter, loc, vtableVal,
+                                                    entryVal, idx);
+    }
+    result = mlir::LLVM::InsertValueOp::create(rewriter, loc, result, vtableVal,
+                                               vtableIdx);
+  }
+  return result;
+}
+
+/// Create the proxy of the RTTI symbol \p rtti, which the entries of a relative
+/// layout vtable refer to instead of the RTTI itself. The RTTI is not always
+/// emitted in the same linkage unit as the vtable, and the offset to a symbol
+/// outside of it cannot be computed. The proxy is a pointer to the RTTI that is
+/// always local, so the pointer, not the RTTI, is what the offset is to. The
+/// type of the pointer is the one of the RTTI, so it is in the address space of
+/// the RTTI.
+static void createRTTIProxy(mlir::ConversionPatternRewriter &rewriter,
+                            mlir::SymbolTableCollection &symbolTables,
+                            mlir::LLVM::ComdatOp &comdatOp, mlir::ModuleOp mod,
+                            mlir::Location loc, llvm::StringRef rtti,
+                            unsigned rttiAddrSpace, bool vtableIsLocal) {
+  std::string name = (rtti + ".rtti_proxy").str();
+  mlir::SymbolTable &symbolTable = symbolTables.getSymbolTable(mod);
+  if (symbolTable.lookup(name))
+    return;
+
+  mlir::MLIRContext *ctx = rewriter.getContext();
+  auto rttiPtrTy = mlir::LLVM::LLVMPointerType::get(ctx, rttiAddrSpace);
+
+  // The proxy has to be emitted even where the vtable's own symbol would not
+  // be, so it is never discarded with the vtable. When it can be shared with
+  // other linkage units, it is hidden, and placed in a comdat so that the
+  // copies are merged.
+  mlir::SymbolRefAttr comdat;
+  if (!vtableIsLocal)
+    comdat = getComdatAttrHelper(mod, rewriter, name, comdatOp, symbolTables);
+
+  auto globalAS = mlir::dyn_cast_if_present<mlir::IntegerAttr>(
+      mlir::DataLayout(mod).getGlobalMemorySpace());
+  auto proxy = mlir::LLVM::GlobalOp::create(
+      rewriter, loc, rttiPtrTy, /*isConstant=*/true,
+      vtableIsLocal ? mlir::LLVM::Linkage::Internal
+                    : mlir::LLVM::Linkage::LinkonceODR,
+      name, /*value=*/nullptr, /*alignment=*/0,
+      globalAS ? globalAS.getUInt() : 0,
+      /*dsoLocal=*/true, mlir::LLVM::ThreadLocalMode::NotThreadLocal, comdat);
+  proxy.setUnnamedAddr(mlir::LLVM::UnnamedAddr::Global);
+  if (!vtableIsLocal)
+    proxy.setVisibility_(mlir::LLVM::Visibility::Hidden);
+  {
+    mlir::OpBuilder::InsertionGuard guard(rewriter);
+    rewriter.createBlock(&proxy.getRegion());
+    mlir::Value addr =
+        mlir::LLVM::AddressOfOp::create(rewriter, loc, rttiPtrTy, rtti);
+    mlir::LLVM::ReturnOp::create(rewriter, loc, addr);
+  }
+  symbolTable.insert(proxy);
 }
 
 mlir::LogicalResult
@@ -3552,7 +3852,15 @@ CIRToLLVMGlobalOpLowering::matchAndRewriteRegionInitializedGlobal(
   CIRAttrToValue valueConverter(loc, moduleOp, rewriter, symbolTables,
                                 typeConverter, preConversionTypes,
                                 &blockInfoAddr);
-  mlir::Value value = valueConverter.visit(init);
+  llvm::SmallVector<std::pair<llvm::StringRef, unsigned>> rttiRefs;
+  mlir::Value value;
+  if (isRelativeVTable(op))
+    value = lowerRelativeVTableInit(
+        rewriter, symbolTables, moduleOp, loc, newGlobalOp,
+        mlir::cast<cir::VTableAttr>(init), newGlobalOp.getType(), rttiRefs);
+  else
+    value = valueConverter.visit(init);
+
   if (!value) {
     // Drop the speculative replacement; the table still holds the live
     // root op for the driver to report on. Everything created so far
@@ -3567,8 +3875,39 @@ CIRToLLVMGlobalOpLowering::matchAndRewriteRegionInitializedGlobal(
   // above only has the new global itself to drop.
   if (mlir::SymbolRefAttr comdatAttr = getComdatAttr(op, rewriter))
     newGlobalOp.setComdatAttr(comdatAttr);
+
+  // The proxies of a relative layout vtable are module-level ops too, so they
+  // also wait for the visit.
+  if (!rttiRefs.empty()) {
+    rewriter.setInsertionPoint(newGlobalOp);
+    for (auto [rtti, rttiAddrSpace] : rttiRefs)
+      createRTTIProxy(rewriter, symbolTables, comdatOp, moduleOp, loc, rtti,
+                      rttiAddrSpace, cir::isLocalLinkage(op.getLinkage()));
+  }
+
   symbolTable.remove(op);
   symbolTable.insert(newGlobalOp);
+
+  if (hasLocalVTableAlias(op)) {
+    // The vtable is defined under a local name; its own is an alias to it.
+    rewriter.setInsertionPointAfter(newGlobalOp);
+    auto aliasOp = mlir::LLVM::AliasOp::create(
+        rewriter, loc, newGlobalOp.getType(), convertLinkage(op.getLinkage()),
+        op.getSymName(), op.getDsoLocal(),
+        mlir::LLVM::ThreadLocalMode::NotThreadLocal,
+        lowerGlobalAttributes(op, rewriter));
+    {
+      mlir::OpBuilder::InsertionGuard guard(rewriter);
+      rewriter.createBlock(&aliasOp.getInitializerRegion());
+      mlir::Value addr = mlir::LLVM::AddressOfOp::create(
+          rewriter, loc,
+          mlir::LLVM::LLVMPointerType::get(getContext(),
+                                           newGlobalOp.getAddrSpace()),
+          newGlobalOp.getSymName());
+      mlir::LLVM::ReturnOp::create(rewriter, loc, addr);
+    }
+    symbolTable.insert(aliasOp);
+  }
   rewriter.eraseOp(op);
   return mlir::success();
 }
@@ -4614,10 +4953,14 @@ static void prepareTypeConverter(mlir::LLVMTypeConverter &converter,
                                               "aarch64.svcount", {}, {});
   });
   converter.addConversion([&](cir::VectorType type) -> mlir::Type {
-    // Vector-of-_BitInt memory layout is not modeled here (the element would
-    // stay at its literal width); report a conversion failure rather than emit
-    // an unvalidated vector.
-    if (cir::isBitIntType(type.getElementType()))
+    // Sema and the CIR type verifier allow vectors of _BitInt where
+    // the width of the _BitInt is any power of two, but there is an
+    // ongoing problem with the handling of sub-byte _BitInts
+    // (see https://github.com/llvm/llvm-project/issues/244489).
+    // While that is being resolved, we skip the conversion here.
+    // This will result in an NYI diagnostic.
+    if (auto intTy = mlir::dyn_cast<cir::IntType>(type.getElementType());
+        intTy && intTy.isBitInt() && (intTy.getWidth() < 8))
       return {};
     mlir::Type ty = converter.convertType(type.getElementType());
     if (!ty)
@@ -5213,6 +5556,395 @@ void ConvertCIRToLLVMPass::resolveBlockAddressOp(
   blockInfoAddr.clearUnresolvedMap();
 }
 
+namespace {
+/// Converts a `#cir.loop_hint` to the `llvm.loop_annotation` that lowers to the
+/// same `!llvm.loop` metadata as classic codegen's `LoopInfo::createMetadata`.
+/// Each `create*` function below corresponds to the function of the same name
+/// in CGLoopInfo.cpp, and the transformations are chained in the same order:
+/// full unroll, distribute, vectorize, unroll-and-jam, partial unroll, and
+/// pipelining. A hint that has to be applied after an earlier transformation
+/// goes into that transformation's follow-up.
+class LoopHintConverter {
+public:
+  LoopHintConverter(mlir::Builder builder, cir::LoopHintAttr hints)
+      : builder(builder), hints(hints) {}
+
+  /// Returns the annotation of the loop. Like classic codegen, a loop that has
+  /// hints always gets a node of its own, even when it has no properties, as
+  /// is the case for a loop that is jammed into its parent. \p loopID makes the
+  /// annotation unique to one loop.
+  mlir::LLVM::LoopAnnotationAttr convert(mlir::DistinctAttr loopID) {
+    Fields props;
+    props.mustProgress = hints.getMustProgress() != nullptr;
+    props.licmDisabled = hints.getLicmDisabled() != nullptr;
+    props.codeAlign = hints.getCodeAlign();
+
+    // TODO(cir): `parallel` needs an access group on the memory operations of
+    // the loop, which the LLVM dialect's loop annotation refers to.
+    assert(!cir::MissingFeatures::loopParallelAccesses());
+
+    bool hasTransforms = false;
+    return createFullUnroll(props, hasTransforms)
+        .toAttr(builder.getContext(), loopID);
+  }
+
+private:
+  /// The properties of one `!llvm.loop` node (or one of its follow-ups). Each
+  /// member maps to the member of the LLVM dialect's loop annotation that is
+  /// named in the comment.
+  struct Fields {
+    bool mustProgress = false;   // mustProgress
+    bool licmDisabled = false;   // licm.disable
+    uint32_t codeAlign = 0;      // align
+    mlir::BoolAttr isVectorized; // isVectorized
+
+    mlir::BoolAttr vectorizeDisable;   // vectorize.disable (negated)
+    mlir::BoolAttr vectorizePredicate; // vectorize.predicateEnable
+    mlir::BoolAttr vectorizeScalable;  // vectorize.scalableEnable
+    mlir::IntegerAttr vectorizeWidth;  // vectorize.width
+    mlir::LLVM::LoopAnnotationAttr vectorizeFollowup;
+    mlir::IntegerAttr interleaveCount; // interleave.count
+
+    mlir::BoolAttr unrollDisable; // unroll.disable (enable if false)
+    mlir::IntegerAttr unrollCount;
+    mlir::BoolAttr unrollFull;
+    mlir::LLVM::LoopAnnotationAttr unrollFollowup;
+
+    mlir::BoolAttr unrollAndJamDisable;
+    mlir::IntegerAttr unrollAndJamCount;
+    mlir::LLVM::LoopAnnotationAttr unrollAndJamFollowup;
+    mlir::LLVM::LoopAnnotationAttr unrollAndJamFollowupInner;
+
+    mlir::BoolAttr distributeDisable;
+    mlir::LLVM::LoopAnnotationAttr distributeFollowup;
+
+    mlir::BoolAttr pipelineDisable;
+    mlir::IntegerAttr pipelineInterval;
+
+    /// Add the properties of \p other that are not already set.
+    void merge(const Fields &other) {
+      mustProgress |= other.mustProgress;
+      licmDisabled |= other.licmDisabled;
+      if (!codeAlign)
+        codeAlign = other.codeAlign;
+      auto take = [](auto &mine, auto theirs) {
+        if (!mine)
+          mine = theirs;
+      };
+      take(isVectorized, other.isVectorized);
+      take(vectorizeDisable, other.vectorizeDisable);
+      take(vectorizePredicate, other.vectorizePredicate);
+      take(vectorizeScalable, other.vectorizeScalable);
+      take(vectorizeWidth, other.vectorizeWidth);
+      take(vectorizeFollowup, other.vectorizeFollowup);
+      take(interleaveCount, other.interleaveCount);
+      take(unrollDisable, other.unrollDisable);
+      take(unrollCount, other.unrollCount);
+      take(unrollFull, other.unrollFull);
+      take(unrollFollowup, other.unrollFollowup);
+      take(unrollAndJamDisable, other.unrollAndJamDisable);
+      take(unrollAndJamCount, other.unrollAndJamCount);
+      take(unrollAndJamFollowup, other.unrollAndJamFollowup);
+      take(unrollAndJamFollowupInner, other.unrollAndJamFollowupInner);
+      take(distributeDisable, other.distributeDisable);
+      take(distributeFollowup, other.distributeFollowup);
+      take(pipelineDisable, other.pipelineDisable);
+      take(pipelineInterval, other.pipelineInterval);
+    }
+
+    mlir::LLVM::LoopAnnotationAttr
+    toAttr(mlir::MLIRContext *ctx, mlir::DistinctAttr loopID = {}) const {
+      using namespace mlir::LLVM;
+      LoopVectorizeAttr vectorize;
+      if (vectorizeDisable || vectorizePredicate || vectorizeScalable ||
+          vectorizeWidth || vectorizeFollowup)
+        vectorize = LoopVectorizeAttr::get(
+            ctx, vectorizeDisable, vectorizePredicate, vectorizeScalable,
+            vectorizeWidth, /*followupVectorized=*/{}, /*followupEpilogue=*/{},
+            vectorizeFollowup);
+
+      LoopInterleaveAttr interleave;
+      if (interleaveCount)
+        interleave = LoopInterleaveAttr::get(ctx, interleaveCount);
+
+      LoopUnrollAttr unroll;
+      if (unrollDisable || unrollCount || unrollFull || unrollFollowup)
+        unroll = LoopUnrollAttr::get(ctx, unrollDisable, unrollCount,
+                                     /*runtimeDisable=*/{}, unrollFull,
+                                     /*followupUnrolled=*/{},
+                                     /*followupRemainder=*/{}, unrollFollowup);
+
+      LoopUnrollAndJamAttr unrollAndJam;
+      if (unrollAndJamDisable || unrollAndJamCount || unrollAndJamFollowup ||
+          unrollAndJamFollowupInner)
+        unrollAndJam = LoopUnrollAndJamAttr::get(
+            ctx, unrollAndJamDisable, unrollAndJamCount,
+            /*followupOuter=*/unrollAndJamFollowup,
+            /*followupInner=*/unrollAndJamFollowupInner,
+            /*followupRemainderOuter=*/{}, /*followupRemainderInner=*/{},
+            /*followupAll=*/{});
+
+      LoopLICMAttr licm;
+      if (licmDisabled)
+        licm = LoopLICMAttr::get(ctx, mlir::BoolAttr::get(ctx, true),
+                                 /*versioningDisable=*/{});
+
+      LoopDistributeAttr distribute;
+      if (distributeDisable || distributeFollowup)
+        distribute = LoopDistributeAttr::get(
+            ctx, distributeDisable, /*followupCoincident=*/{},
+            /*followupSequential=*/{}, /*followupFallback=*/{},
+            distributeFollowup);
+
+      LoopPipelineAttr pipeline;
+      if (pipelineDisable || pipelineInterval)
+        pipeline =
+            LoopPipelineAttr::get(ctx, pipelineDisable, pipelineInterval);
+
+      // Missing startLoc/endLoc.
+      assert(!cir::MissingFeatures::generateDebugInfo());
+      return LoopAnnotationAttr::get(
+          ctx, loopID, /*disableNonforced=*/{}, vectorize, interleave, unroll,
+          unrollAndJam, licm, distribute, pipeline, /*peeled=*/{},
+          /*unswitch=*/{},
+          mustProgress ? mlir::BoolAttr::get(ctx, true) : mlir::BoolAttr(),
+          isVectorized, codeAlign, /*startLoc=*/{}, /*endLoc=*/{},
+          /*parallelAccesses=*/{});
+    }
+  };
+
+  /// Builds a follow-up from the result of the next transformation.
+  mlir::LLVM::LoopAnnotationAttr followup(const Fields &fields) const {
+    return fields.toAttr(builder.getContext());
+  }
+
+  Fields createPipelining(const Fields &props, bool &hasTransforms) {
+    std::optional<bool> enabled;
+    if (hints.getPipelineDisabled())
+      enabled = false;
+    else if (hints.getPipelineInitiationInterval() != 0)
+      enabled = true;
+
+    Fields args = props;
+    if (enabled != true) {
+      if (enabled == false)
+        args.pipelineDisable = builder.getBoolAttr(true);
+      return args;
+    }
+
+    args.pipelineInterval =
+        builder.getI32IntegerAttr(hints.getPipelineInitiationInterval());
+    // No follow-up: this is the last transformation.
+    hasTransforms = true;
+    return args;
+  }
+
+  Fields createPartialUnroll(const Fields &props, bool &hasTransforms) {
+    std::optional<cir::LoopUnrollMode> mode = hints.getUnroll();
+    std::optional<bool> enabled;
+    if (mode == cir::LoopUnrollMode::Disable)
+      enabled = false;
+    else if (mode == cir::LoopUnrollMode::Full)
+      enabled = std::nullopt;
+    else if (mode || hints.getUnrollCount() != 0)
+      enabled = true;
+
+    // createFullUnroll already disabled unrolling if that was requested.
+    if (enabled != true)
+      return createPipelining(props, hasTransforms);
+
+    // Don't unroll an already unrolled loop.
+    Fields followupProps = props;
+    followupProps.unrollDisable = builder.getBoolAttr(true);
+    bool followupHasTransforms = false;
+    Fields next = createPipelining(followupProps, followupHasTransforms);
+
+    Fields args = props;
+    if (hints.getUnrollCount() > 0)
+      args.unrollCount = builder.getI32IntegerAttr(hints.getUnrollCount());
+    if (mode == cir::LoopUnrollMode::Enable)
+      args.unrollDisable = builder.getBoolAttr(false);
+    if (followupHasTransforms)
+      args.unrollFollowup = followup(next);
+
+    hasTransforms = true;
+    return args;
+  }
+
+  Fields createUnrollAndJam(const Fields &props, bool &hasTransforms) {
+    std::optional<cir::LoopUnrollMode> mode = hints.getUnrollAndJam();
+    std::optional<bool> enabled;
+    if (mode == cir::LoopUnrollMode::Disable)
+      enabled = false;
+    else if (mode == cir::LoopUnrollMode::Enable ||
+             hints.getUnrollAndJamCount() != 0)
+      enabled = true;
+
+    if (enabled != true) {
+      Fields newProps = props;
+      if (enabled == false)
+        newProps.unrollAndJamDisable = builder.getBoolAttr(true);
+      return createPartialUnroll(newProps, hasTransforms);
+    }
+
+    Fields followupProps = props;
+    followupProps.unrollAndJamDisable = builder.getBoolAttr(true);
+    bool followupHasTransforms = false;
+    Fields next = createPartialUnroll(followupProps, followupHasTransforms);
+
+    Fields args = props;
+    if (hints.getUnrollAndJamCount() > 0)
+      args.unrollAndJamCount =
+          builder.getI32IntegerAttr(hints.getUnrollAndJamCount());
+    if (mode == cir::LoopUnrollMode::Enable)
+      args.unrollAndJamDisable = builder.getBoolAttr(false);
+    if (followupHasTransforms)
+      args.unrollAndJamFollowup = followup(next);
+
+    // CIR codegen has already split the hints of the first loop inside of this
+    // one into the ones before and after the jam, like classic codegen does,
+    // so the latter are what is left to do to that loop after the jam. When it
+    // was vectorized before, which the hints say, it must not be again.
+    if (cir::LoopHintAttr inner = hints.getUnrollAndJamInnerHints()) {
+      Fields innerProps;
+      if (inner.getVectorized())
+        innerProps.isVectorized = builder.getBoolAttr(true);
+      bool innerHasTransforms = false;
+      Fields innerFields =
+          LoopHintConverter(builder, inner)
+              .createFullUnroll(innerProps, innerHasTransforms);
+      if (innerHasTransforms)
+        args.unrollAndJamFollowupInner = followup(innerFields);
+    }
+
+    hasTransforms = true;
+    return args;
+  }
+
+  Fields createVectorize(const Fields &props, bool &hasTransforms) {
+    mlir::BoolAttr vectorize = hints.getVectorizeEnable();
+    bool vectorizeOn = vectorize && vectorize.getValue();
+    bool vectorizeOff = vectorize && !vectorize.getValue();
+
+    mlir::BoolAttr predicate = hints.getVectorizePredicate();
+    mlir::BoolAttr scalable = hints.getVectorizeScalable();
+    uint32_t width = hints.getVectorizeWidth();
+
+    // Vectorization that is explicitly disabled has no other vectorization
+    // hints that apply, and it is kept in the properties of what follows.
+    if (vectorizeOff) {
+      Fields newProps = props;
+      newProps.vectorizeDisable = builder.getBoolAttr(true);
+      return createUnrollAndJam(newProps, hasTransforms);
+    }
+
+    bool enabled = vectorizeOn || predicate || scalable ||
+                   hints.getInterleaveCount() != 0 || width != 0;
+    if (!enabled)
+      return createUnrollAndJam(props, hasTransforms);
+
+    Fields args = props;
+    bool predicateEnabled = predicate && predicate.getValue();
+    if (predicate)
+      args.vectorizePredicate = predicate;
+    if (width > 0)
+      args.vectorizeWidth = builder.getI32IntegerAttr(width);
+    if (scalable)
+      args.vectorizeScalable = scalable;
+    if (hints.getInterleaveCount() > 0)
+      args.interleaveCount =
+          builder.getI32IntegerAttr(hints.getInterleaveCount());
+
+    // vectorize.enable is set if:
+    // 1) loop hint vectorize.enable is set, or
+    // 2) it is implied when vectorize.predicate is set, or
+    // 3) it is implied when vectorize.width is set to a value > 1
+    // 4) it is implied when vectorize.scalable.enable is true
+    // 5) it is implied when vectorize.width is unset (0) and the user
+    //    explicitly requested fixed-width vectorization, i.e.
+    //    vectorize.scalable.enable is false.
+    bool vectorizeEnabled = false;
+    if (vectorizeOn || (predicateEnabled && width != 1) || width > 1 ||
+        (scalable && scalable.getValue()) ||
+        (scalable && !scalable.getValue() && width != 1)) {
+      vectorizeEnabled = true;
+      args.vectorizeDisable = builder.getBoolAttr(false);
+    }
+
+    // Apply all loop properties to the vectorized loop. If vectorization is
+    // not explicitly enabled, the follow-up is merged into this node instead,
+    // which would duplicate the properties.
+    Fields followupProps;
+    if (vectorizeEnabled)
+      followupProps = props;
+    // Don't vectorize an already vectorized loop.
+    followupProps.isVectorized = builder.getBoolAttr(true);
+
+    bool followupHasTransforms = false;
+    Fields next = createUnrollAndJam(followupProps, followupHasTransforms);
+    if (followupHasTransforms) {
+      if (vectorizeEnabled)
+        args.vectorizeFollowup = followup(next);
+      else
+        args.merge(next);
+    }
+
+    hasTransforms = true;
+    return args;
+  }
+
+  Fields createDistribute(const Fields &props, bool &hasTransforms) {
+    mlir::BoolAttr mode = hints.getDistribute();
+    if (!mode || !mode.getValue()) {
+      Fields newProps = props;
+      if (mode)
+        newProps.distributeDisable = builder.getBoolAttr(true);
+      return createVectorize(newProps, hasTransforms);
+    }
+
+    bool followupHasTransforms = false;
+    Fields next = createVectorize(props, followupHasTransforms);
+
+    Fields args = props;
+    args.distributeDisable = builder.getBoolAttr(false);
+    if (followupHasTransforms)
+      args.distributeFollowup = followup(next);
+
+    hasTransforms = true;
+    return args;
+  }
+
+  Fields createFullUnroll(const Fields &props, bool &hasTransforms) {
+    std::optional<cir::LoopUnrollMode> mode = hints.getUnroll();
+    if (mode != cir::LoopUnrollMode::Full) {
+      Fields newProps = props;
+      if (mode == cir::LoopUnrollMode::Disable)
+        newProps.unrollDisable = builder.getBoolAttr(true);
+      return createDistribute(newProps, hasTransforms);
+    }
+
+    Fields args = props;
+    args.unrollFull = builder.getBoolAttr(true);
+    // No follow-up: there is no loop after full unrolling.
+    hasTransforms = true;
+    return args;
+  }
+
+  mlir::Builder builder;
+  cir::LoopHintAttr hints;
+};
+} // namespace
+
+/// Returns the annotation for a loop back edge, or null if it has no hints. The
+/// back edges of a loop share \p loopId, so they share the annotation as well.
+static mlir::LLVM::LoopAnnotationAttr
+lowerLoopHints(mlir::ConversionPatternRewriter &rewriter,
+               cir::LoopHintAttr hints, mlir::DistinctAttr loopId) {
+  if (!hints)
+    return {};
+  return LoopHintConverter(rewriter, hints).convert(loopId);
+}
+
 void ConvertCIRToLLVMPass::processCIRAttrs(mlir::ModuleOp module) {
   // Lower the module attributes to LLVM equivalents.
   if (mlir::Attribute tripleAttr =
@@ -5290,10 +6022,13 @@ void ConvertCIRToLLVMPass::runOnOperation() {
   /// repeated O(M) module-wide symbol scans for every call site.
   mlir::SymbolTableCollection symbolTables;
   LLVMAnnotationGlobals annotationGlobals(module);
+  LLVMTBAALowering tbaaLowering(module);
   mlir::RewritePatternSet patterns(&getContext());
   patterns.add<CIRToLLVMVarAnnotationOpLowering,
                CIRToLLVMPtrAnnotationOpLowering, CIRToLLVMAnnotationOpLowering>(
       converter, patterns.getContext(), dl, symbolTables, annotationGlobals);
+  patterns.add<CIRToLLVMLoadOpLowering, CIRToLLVMStoreOpLowering>(
+      converter, patterns.getContext(), dl, symbolTables, tbaaLowering);
   patterns.add<CIRToLLVMBlockAddressOpLowering, CIRToLLVMLabelOpLowering>(
       converter, patterns.getContext(), dl, symbolTables, blockInfoAddr);
   patterns.add<CIRToLLVMGlobalOpLowering, CIRToLLVMConstantOpLowering>(
@@ -5408,9 +6143,29 @@ void ConvertCIRToLLVMPass::runOnOperation() {
 mlir::LogicalResult CIRToLLVMBrOpLowering::matchAndRewrite(
     cir::BrOp op, OpAdaptor adaptor,
     mlir::ConversionPatternRewriter &rewriter) const {
-  rewriter.replaceOpWithNewOp<mlir::LLVM::BrOp>(op, adaptor.getOperands(),
-                                                op.getDest());
+  rewriter.replaceOpWithNewOp<mlir::LLVM::BrOp>(
+      op, adaptor.getOperands(),
+      lowerLoopHints(rewriter, op.getLoopHintsAttr(), op.getLoopIdAttr()),
+      op.getDest());
   return mlir::LogicalResult::success();
+}
+
+mlir::LogicalResult CIRToLLVMBrCondOpLowering::matchAndRewrite(
+    cir::BrCondOp brOp, OpAdaptor adaptor,
+    mlir::ConversionPatternRewriter &rewriter) const {
+  // When ZExtOp is implemented, we'll need to check if the condition is a
+  // ZExtOp and if so, delete it if it has a single use.
+  assert(!cir::MissingFeatures::zextOp());
+
+  mlir::Value i1Condition = adaptor.getCond();
+
+  rewriter.replaceOpWithNewOp<mlir::LLVM::CondBrOp>(
+      brOp, i1Condition, adaptor.getDestOperandsTrue(),
+      adaptor.getDestOperandsFalse(), /*branchWeights=*/nullptr,
+      lowerLoopHints(rewriter, brOp.getLoopHintsAttr(), brOp.getLoopIdAttr()),
+      brOp.getDestTrue(), brOp.getDestFalse());
+
+  return mlir::success();
 }
 
 mlir::LogicalResult CIRToLLVMGetMemberOpLowering::matchAndRewrite(
@@ -5530,8 +6285,11 @@ mlir::LogicalResult CIRToLLVMThrowOpLowering::matchAndRewrite(
   }
 
   auto llvmPtrTy = mlir::LLVM::LLVMPointerType::get(rewriter.getContext());
+  cir::CIRDataLayout cirDataLayout(op->getParentOfType<mlir::ModuleOp>());
+  auto dtorPtrTy = mlir::LLVM::LLVMPointerType::get(
+      rewriter.getContext(), cirDataLayout.getProgramAddressSpace());
   auto fnTy = mlir::LLVM::LLVMFunctionType::get(
-      voidTy, {llvmPtrTy, llvmPtrTy, llvmPtrTy});
+      voidTy, {llvmPtrTy, llvmPtrTy, dtorPtrTy});
 
   // Get or create `declare void @__cxa_throw(ptr, ptr, ptr)`
   const llvm::StringRef fnName = "__cxa_throw";
@@ -5543,10 +6301,10 @@ mlir::LogicalResult CIRToLLVMThrowOpLowering::matchAndRewrite(
 
   mlir::Value dtor;
   if (op.getDtor()) {
-    dtor = mlir::LLVM::AddressOfOp::create(rewriter, loc, llvmPtrTy,
+    dtor = mlir::LLVM::AddressOfOp::create(rewriter, loc, dtorPtrTy,
                                            adaptor.getDtorAttr());
   } else {
-    dtor = mlir::LLVM::ZeroOp::create(rewriter, loc, llvmPtrTy);
+    dtor = mlir::LLVM::ZeroOp::create(rewriter, loc, dtorPtrTy);
   }
 
   auto cxaThrowCall = mlir::LLVM::CallOp::create(
@@ -5787,19 +6545,27 @@ getValueForVTableSymbol(mlir::Operation *op,
 mlir::LogicalResult CIRToLLVMVTableAddrPointOpLowering::matchAndRewrite(
     cir::VTableAddrPointOp op, OpAdaptor adaptor,
     mlir::ConversionPatternRewriter &rewriter) const {
-  assert(!cir::MissingFeatures::vtableRelativeLayout());
-  if (usesRelativeVTables(op->getParentOfType<mlir::ModuleOp>()))
-    return op.emitError("NYI: address point of a relative layout vtable");
-
   const mlir::TypeConverter *converter = getTypeConverter();
   mlir::Type targetType = converter->convertType(op.getType());
   llvm::SmallVector<mlir::LLVM::GEPArg> offsets;
-  mlir::Type eltType;
-  mlir::Value symAddr =
-      getValueForVTableSymbol(op, rewriter, symbolTables, converter,
-                              preConversionTypes, op.getNameAttr(), eltType);
-  if (!symAddr)
+  auto mod = op->getParentOfType<mlir::ModuleOp>();
+
+  mlir::Type cirType = preConversionTypes.lookup(op.getName());
+  assert(cirType && "vtable symbol without a CIR type");
+  mlir::Type eltType = convertVTableType(*converter, mod, cirType);
+  if (!eltType) {
+    emitTypeConversionError(op, cirType)
+        << " for vtable symbol " << op.getNameAttr();
     return mlir::failure();
+  }
+
+  llvm::StringRef name = op.getName();
+  std::string refName = getVTableRefName(
+      mod, symbolTables.lookupSymbolIn(mod, op.getNameAttr()), name);
+
+  mlir::Value symAddr = mlir::LLVM::AddressOfOp::create(
+      rewriter, op.getLoc(), mlir::LLVM::LLVMPointerType::get(op.getContext()),
+      refName);
 
   offsets = llvm::SmallVector<mlir::LLVM::GEPArg>{
       0, op.getAddressPointAttr().getIndex(),

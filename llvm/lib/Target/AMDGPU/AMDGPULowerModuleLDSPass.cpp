@@ -936,6 +936,8 @@ public:
     // but global-scope variables are excluded from the set).
     SmallVector<std::pair<Function *, GlobalVariable *>, 4> FuncToLdsStruct;
     DenseSet<GlobalVariable *> AllReplacedVars;
+    // The struct field that replaces each variable in AllReplacedVars.
+    DenseMap<GlobalVariable *, Constant *> ReplacementGEPs;
     for (auto &KV : AllLDSUses) {
       Function *F = KV.first;
       DenseSet<GlobalVariable *> FuncScopeVars;
@@ -966,6 +968,8 @@ public:
           });
 
       AllReplacedVars.insert(FuncScopeVars.begin(), FuncScopeVars.end());
+      ReplacementGEPs.insert(Replacement.LDSVarsToConstantGEP.begin(),
+                             Replacement.LDSVarsToConstantGEP.end());
     }
 
     // Internal-linkage LDS variables used by multiple functions would collide
@@ -984,6 +988,8 @@ public:
       replaceLDSVariablesWithStruct(
           M, InternalMultiUserVars, Replacement,
           [](const Use &U) { return isa<Instruction>(U.getUser()); });
+      ReplacementGEPs.insert(Replacement.LDSVarsToConstantGEP.begin(),
+                             Replacement.LDSVarsToConstantGEP.end());
 
       DenseSet<Function *> FuncsUsingInternalVars;
       for (GlobalVariable *V : InternalMultiUserVars) {
@@ -1028,8 +1034,12 @@ public:
     removeLocalVarsFromUsedLists(M, AllLDSVarsForCleanup);
     for (GlobalVariable *GV : AllReplacedVars) {
       GV->removeDeadConstantUsers();
-      if (GV->use_empty())
-        GV->eraseFromParent();
+      // The remaining uses are not in instructions, for example in the
+      // initializer of a table in global memory. The variable now lives in a
+      // struct that the linker places once, so these uses get the same field.
+      if (!GV->use_empty())
+        GV->replaceAllUsesWith(ReplacementGEPs.at(GV));
+      GV->eraseFromParent();
     }
 
     return true;
@@ -1570,6 +1580,13 @@ llvm::createAMDGPULowerModuleLDSLegacyPass(const AMDGPUTargetMachine *TM) {
 
 PreservedAnalyses AMDGPULowerModuleLDSPass::run(Module &M,
                                                 ModuleAnalysisManager &) {
-  return AMDGPULowerModuleLDS(TM).runOnModule(M) ? PreservedAnalyses::none()
-                                                 : PreservedAnalyses::all();
+  if (!AMDGPULowerModuleLDS(TM).runOnModule(M))
+    return PreservedAnalyses::all();
+
+  // Only global variables are created or deleted, and instructions are only
+  // inserted into existing blocks.
+  PreservedAnalyses PA;
+  PA.preserve<FunctionAnalysisManagerModuleProxy>();
+  PA.preserveSet<CFGAnalyses>();
+  return PA;
 }

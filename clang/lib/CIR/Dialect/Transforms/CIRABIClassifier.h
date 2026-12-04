@@ -125,6 +125,9 @@ protected:
   virtual const llvm::abi::TargetInfo &
   getTargetInfo(cir::FuncOp featureSource) = 0;
 
+  /// Whether the target's classifier has the SSEUP register class.
+  virtual bool hasSseUpClass() const { return false; }
+
   /// Classify \p ty, the type fetched by a `cir.va_arg`, as an unnamed
   /// argument with every argument register free.
   mlir::FailureOr<mlir::abi::ArgClassification>
