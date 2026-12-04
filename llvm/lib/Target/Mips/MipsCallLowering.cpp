@@ -308,6 +308,11 @@ bool MipsCallLowering::lowerFormalArguments(MachineIRBuilder &MIRBuilder,
                                             ArrayRef<ArrayRef<Register>> VRegs,
                                             FunctionLoweringInfo &FLI) const {
 
+  // Instruction selection assumes MIPS32 or later, for example mul, movn and
+  // sync. Before that, fall back to SelectionDAG when allowed.
+  if (!MIRBuilder.getMF().getSubtarget<MipsSubtarget>().hasMips32())
+    return false;
+
   // Quick exit if there aren't any args.
   if (F.arg_empty())
     return true;
