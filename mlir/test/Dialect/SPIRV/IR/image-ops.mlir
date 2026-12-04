@@ -169,7 +169,7 @@ func.func @image_read_zero_extend_unsigned_texel(%arg0: !spirv.image<ui32, Dim2D
 // -----
 
 func.func @image_read_zero_extend_signed_texel(%arg0: !spirv.image<si32, Dim2D, NoDepth, NonArrayed, SingleSampled, NoSampler, Rgba8>, %arg1: vector<2xsi32>) -> () {
-  // expected-error @+1 {{texel type must be unsigned when ZeroExtend is present}}
+  // expected-error @+1 {{texel type must be unsigned or signless when ZeroExtend is present}}
   %0 = spirv.ImageRead %arg0, %arg1 ["ZeroExtend"] : !spirv.image<si32, Dim2D, NoDepth, NonArrayed, SingleSampled, NoSampler, Rgba8>, vector<2xsi32> -> vector<4xsi32>
   spirv.Return
 }
