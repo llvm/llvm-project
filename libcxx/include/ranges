@@ -429,19 +429,19 @@ namespace std::ranges {
 
   namespace views { inline constexpr unspecified stride = unspecified; }   // C++23
 
+  // [range.cartesian], cartesian product view
+  template<input_range First, forward_range... Vs>
+    requires (view<First> && ... && view<Vs>)
+  class cartesian_product_view;                                                     // C++23
+
+  namespace views { inline constexpr unspecified cartesian_product = unspecified; } // C++23
+
   // [range.cache.latest], cache latest view
   template<input_range V>
     requires view<V>
   class cache_latest_view;                                                      // C++26
 
   namespace views { inline constexpr unspecified cache_latest = unspecified; }  // C++26
-
-  // [range.cartesian], cartesian product view
-  template<input_range First, forward_range... Vs>
-    requires (view<First> && ... && view<Vs>)
-  class cartesian_product_view;                                                   // C++23
-
-  namespace views { inline constexpr unspecified cartesian_product = unspecified; } // C++23
 }
 
 namespace std {
