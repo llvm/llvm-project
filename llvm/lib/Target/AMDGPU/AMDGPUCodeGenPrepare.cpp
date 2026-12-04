@@ -298,7 +298,7 @@ AMDGPUCodeGenPrepareImpl::numBitsUnsigned(Value *Op,
 unsigned
 AMDGPUCodeGenPrepareImpl::numBitsSigned(Value *Op,
                                         const Instruction *CtxI) const {
-  return ComputeMaxSignificantBits(Op, SQ.DL, SQ.AC, CtxI, SQ.DT);
+  return ComputeMaxSignificantBits(Op, SQ.getWithInstruction(CtxI));
 }
 
 static void extractValues(IRBuilder<> &Builder,

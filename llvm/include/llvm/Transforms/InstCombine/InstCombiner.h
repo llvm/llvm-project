@@ -496,7 +496,8 @@ public:
   unsigned ComputeMaxSignificantBits(const Value *Op,
                                      const Instruction *CtxI = nullptr,
                                      unsigned Depth = 0) const {
-    return llvm::ComputeMaxSignificantBits(Op, DL, &AC, CtxI, &DT, Depth);
+    return llvm::ComputeMaxSignificantBits(
+        Op, SimplifyQuery(DL, &DT, &AC, CtxI), Depth);
   }
 
   /// Return true if the cast from integer to FP can be proven to be exact
