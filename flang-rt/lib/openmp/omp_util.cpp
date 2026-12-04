@@ -14,8 +14,8 @@
 #include "flang/Runtime/OpenMP/omp_util.h"
 #include "flang-rt/runtime/lock.h"
 #include "flang-rt/runtime/terminator.h"
+#include <cstdio>
 #include <cstdlib>
-#include <cstring>
 
 namespace Fortran::runtime::omp {
 
