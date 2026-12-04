@@ -1040,9 +1040,7 @@ class CIR_RecordTypeBase<string name, string typeMnemonic>
   let genVerifyDecl = 1;
   let hasCustomAssemblyFormat = 1;
 
-  // The declarations both records share. Each record starts its
-  // extraClassDeclaration with them.
-  code recordDeclarations = [{
+  let extraClassDeclaration = [{
     bool isComplete() const { return !isIncomplete(); }
     bool isIncomplete() const;
 
@@ -1213,7 +1211,7 @@ def CIR_StructType : CIR_RecordTypeBase<"Struct", "struct"> {
     }]>
   ];
 
-  let extraClassDeclaration = recordDeclarations # [{
+  let append extraClassDeclaration = [{
     /// Verifies a storage key, as sub-element replacement rebuilds from one.
     /// It is a template because the storage class is incomplete here.
     template <typename StorageKey>
@@ -1266,6 +1264,10 @@ def CIR_StructType : CIR_RecordTypeBase<"Struct", "struct"> {
     unsigned computeStructSize(const mlir::DataLayout &dataLayout) const;
     uint64_t computeStructAlignment(const mlir::DataLayout &dataLayout) const;
   public:
+  }];
+
+  let append extraClassDefinition = [{
+    bool $cppClass::getIsClass() const { return getImpl()->is_class; }
   }];
 }
 
@@ -1349,7 +1351,7 @@ def CIR_UnionType : CIR_RecordTypeBase<"Union", "union"> {
     }]>
   ];
 
-  let extraClassDeclaration = recordDeclarations # [{
+  let append extraClassDeclaration = [{
     /// Verifies a storage key, as sub-element replacement rebuilds from one.
     /// It is a template because the storage class is incomplete here.
     template <typename StorageKey>
@@ -1394,6 +1396,10 @@ def CIR_UnionType : CIR_RecordTypeBase<"Union", "union"> {
     /// Marks are provenance rather than layout, so two unions that differ only
     /// in how their members were produced are layout-identical.
     bool isLayoutIdentical(const UnionType &other);
+  }];
+
+  let append extraClassDefinition = [{
+    mlir::Type $cppClass::getPadding() const { return getImpl()->padding; }
   }];
 }
 
