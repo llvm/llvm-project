@@ -17,17 +17,17 @@ namespace Fortran::runtime::omp {
 extern "C" {
 
 /// Register the OpenMP target device allocator with the Fortran runtime's
-/// allocator registry.  Called once from the generated main() when
-/// -fopenmp-default-allocate=target is active.  The allocator uses
-/// omp_target_alloc/omp_target_free to place Fortran ALLOCATABLE storage
-/// on the current default device.
+/// allocator registry at index kOpenMPTargetAllocatorPos.  Called once from
+/// the generated main() when -fopenmp-default-allocate=target is active.  The
+/// allocator uses omp_target_alloc/omp_target_free to place Fortran
+/// ALLOCATABLE storage on the current default device.
 void RTDECL(OpenMPRegisterAllocator)();
 
 /// Set the allocator index on an allocatable descriptor so that subsequent
 /// AllocatableAllocate calls route through the registered OpenMP allocator.
 /// \p descriptor must be an unallocated ALLOCATABLE; \p pos is the allocator
-/// registry slot (typically 1).  No-op if the descriptor is already allocated
-/// or is not allocatable.
+/// registry slot (kOpenMPTargetAllocatorPos for the OpenMP target allocator).
+/// No-op if the descriptor is already allocated or is not allocatable.
 void RTDECL(OpenMPAllocatableSetAllocIdx)(Descriptor &descriptor, int pos);
 }
 

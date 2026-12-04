@@ -2,7 +2,7 @@
 
 subroutine allocate_deallocate()
   real, allocatable :: x
-! CHECK: fir.call @_FortranAOpenMPAllocatableSetAllocIdx({{.*}}, %c1{{[^)]*}}) {{.*}} : (!fir.ref<!fir.box<!fir.heap<f32>>>, i32) -> ()
+! CHECK: fir.call @_FortranAOpenMPAllocatableSetAllocIdx({{.*}}, %c5{{[^)]*}}) {{.*}} : (!fir.ref<!fir.box<!fir.heap<f32>>>, i32) -> ()
 ! CHECK: fir.call @_FortranAAllocatableAllocate
   allocate(x)
 
@@ -14,7 +14,7 @@ subroutine test_allocatable_scalar(a)
   real, save, allocatable :: x1, x2
   real :: a
 
-! CHECK: fir.call @_FortranAOpenMPAllocatableSetAllocIdx({{.*}}, %c1{{[^)]*}}) {{.*}} : (!fir.ref<!fir.box<!fir.heap<f32>>>, i32) -> ()
+! CHECK: fir.call @_FortranAOpenMPAllocatableSetAllocIdx({{.*}}, %c5{{[^)]*}}) {{.*}} : (!fir.ref<!fir.box<!fir.heap<f32>>>, i32) -> ()
 ! CHECK: fir.call @_FortranAAllocatableAllocateSource
   allocate(x1, x2, source = a)
 end

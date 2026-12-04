@@ -186,13 +186,14 @@ static bool isRegionNestedInOmpTarget(mlir::Region &region) {
   return false;
 }
 
-/// Emit a call to the runtime that records the allocator index (\p allocatorId)
-/// on \p box so subsequent runtime allocations for \p box are serviced by the
-/// OpenMP target allocator.  Skipped inside device code, where allocations are
-/// handled directly by the target runtime.
-static void genOpenMPRuntimeDescriptorSetAllocIdx(
-    fir::FirOpBuilder &builder, mlir::Location loc,
-    const fir::MutableBoxValue &box, int allocatorId) {
+/// Emit a call to the runtime that records the OpenMP target allocator index
+/// (kOpenMPTargetAllocatorPos) on \p box so subsequent runtime allocations for
+/// \p box are serviced by the OpenMP target allocator.  Skipped inside device
+/// code, where allocations are handled directly by the target runtime.
+static void
+genOpenMPRuntimeDescriptorSetAllocIdx(fir::FirOpBuilder &builder,
+                                      mlir::Location loc,
+                                      const fir::MutableBoxValue &box) {
   if (isRegionNestedInOmpTarget(builder.getRegion()))
     return;
   auto *context = builder.getContext();
@@ -202,8 +203,8 @@ static void genOpenMPRuntimeDescriptorSetAllocIdx(
       loc, RTNAME_STRING(OpenMPAllocatableSetAllocIdx),
       mlir::FunctionType::get(context, {descriptorTy, posTy}, {}));
   llvm::SmallVector<mlir::Value> args{box.getAddr()};
-  args.push_back(
-      builder.createIntegerConstant(loc, builder.getI32Type(), allocatorId));
+  args.push_back(builder.createIntegerConstant(loc, builder.getI32Type(),
+                                               kOpenMPTargetAllocatorPos));
   llvm::SmallVector<mlir::Value> operands;
   for (auto [fst, snd] : llvm::zip(args, callee.getFunctionType().getInputs()))
     operands.emplace_back(builder.createConvert(loc, snd, fst));
@@ -649,7 +650,7 @@ private:
           errorManager.hasStatSpec());
     } else if (!isCudaAllocate) {
       if (isOpenMPAllocatorEnabled)
-        genOpenMPRuntimeDescriptorSetAllocIdx(builder, loc, box, 1);
+        genOpenMPRuntimeDescriptorSetAllocIdx(builder, loc, box);
       stat = genRuntimeAllocate(builder, loc, box, errorManager);
       setPinnedToFalse();
     } else {
@@ -815,7 +816,7 @@ private:
       stat = genCudaAllocate(builder, loc, box, errorManager, *cudaSymForAlloc);
     } else {
       if (isOpenMPAllocatorEnabled)
-        genOpenMPRuntimeDescriptorSetAllocIdx(builder, loc, box, 1);
+        genOpenMPRuntimeDescriptorSetAllocIdx(builder, loc, box);
       if (isSource)
         stat = genRuntimeAllocateSource(builder, loc, box, exv, errorManager);
       else

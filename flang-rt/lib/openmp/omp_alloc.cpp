@@ -50,7 +50,8 @@ static void OpenMPFree(void *pointer) {
 
 extern "C" {
 void RTDEF(OpenMPRegisterAllocator)() {
-  allocatorRegistry.Register(1, {&OpenMPAlloc, &OpenMPFree});
+  allocatorRegistry.Register(
+      kOpenMPTargetAllocatorPos, {&OpenMPAlloc, &OpenMPFree});
 }
 
 void RTDEF(OpenMPAllocatableSetAllocIdx)(Descriptor &descriptor, int pos) {
