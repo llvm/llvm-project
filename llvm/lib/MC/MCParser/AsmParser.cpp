@@ -2861,8 +2861,9 @@ bool AsmParser::handleMacroEntry(MCAsmMacro *M, SMLoc NameLoc) {
 
   // Create the macro instantiation object and add to the current macro
   // instantiation stack.
-  ActiveMacros.emplace_back(new MacroInstantiation{
-      NameLoc, CurBuffer, getTok().getLoc(), TheCondStack.size()});
+  ActiveMacros.push_back(
+      std::make_unique<MacroInstantiation>(MacroInstantiation{
+          NameLoc, CurBuffer, getTok().getLoc(), TheCondStack.size()}));
 
   ++NumOfMacroInstantiations;
 
@@ -5804,8 +5805,9 @@ void AsmParser::instantiateMacroLikeBody(MCAsmMacro *M, SMLoc DirectiveLoc,
 
   // Create the macro instantiation object and add to the current macro
   // instantiation stack.
-  ActiveMacros.emplace_back(new MacroInstantiation{
-      DirectiveLoc, CurBuffer, getTok().getLoc(), TheCondStack.size()});
+  ActiveMacros.push_back(
+      std::make_unique<MacroInstantiation>(MacroInstantiation{
+          DirectiveLoc, CurBuffer, getTok().getLoc(), TheCondStack.size()}));
 
   // Jump to the macro instantiation and prime the lexer.
   CurBuffer = SrcMgr.AddNewSourceBuffer(std::move(Instantiation), SMLoc());
