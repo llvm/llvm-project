@@ -1474,7 +1474,6 @@ feature_test_macros = [
             "name": "__cpp_lib_ranges_cartesian_product",
             "values": {"c++23": 202207},
             "headers": ["ranges"],
-            "unimplemented": True,
         },
         {
             "name": "__cpp_lib_ranges_chunk",
