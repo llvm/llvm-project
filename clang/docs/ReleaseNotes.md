@@ -1581,7 +1581,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 #### CUDA Support
 
-- `--[no-]offload-embed-virtual-arch` now also controls PTX, like
+- `--[no-]offload-embed-virtual-arch` now also controls PTX, behaving like
   `--[no-]cuda-include-ptx=all`.
 
 - Fixed argument-dependent lookup for CUDA and HIP kernel launches, including

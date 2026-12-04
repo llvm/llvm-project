@@ -675,10 +675,6 @@ SmallVector<StringRef> getCodeDevices(const OffloadBinary &Binary) {
   return Devices;
 }
 
-/// \return true if device code of offload kind \p Kind keeps the virtual
-/// architecture code by default when it is compiled ahead of time.
-bool embedsVirtualArchByDefault(OffloadKind Kind) { return Kind == OFK_SYCL; }
-
 /// \return the name to extract \p Binary to.
 std::string getExtractedFileName(const OffloadBinary &Binary) {
   std::string Name =

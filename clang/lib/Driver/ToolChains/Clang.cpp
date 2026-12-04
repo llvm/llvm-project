@@ -44,6 +44,7 @@
 #include "llvm/Config/llvm-config.h"
 #include "llvm/Frontend/Debug/Options.h"
 #include "llvm/Object/ObjectFile.h"
+#include "llvm/Object/OffloadBinary.h"
 #include "llvm/Option/ArgList.h"
 #include "llvm/ProfileData/InstrProfReader.h"
 #include "llvm/Support/CodeGen.h"
@@ -9805,7 +9806,9 @@ void OffloadPackager::ConstructJob(Compilation &C, const JobAction &JA,
     bool DropVirtualArch =
         !Devices.empty() && !C.isRequestedIGCATarget(TC, Arch.ArchName) &&
         !TCArgs.hasFlag(options::OPT_offload_embed_virtual_arch,
-                        options::OPT_no_offload_embed_virtual_arch, true);
+                        options::OPT_no_offload_embed_virtual_arch,
+                        llvm::object::embedsVirtualArchByDefault(
+                            llvm::object::getOffloadKind(Kind)));
     if (DropVirtualArch)
       Parts.emplace_back("embed-virtual-arch=0");
 
