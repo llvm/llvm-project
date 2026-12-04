@@ -9800,8 +9800,8 @@ void OffloadPackager::ConstructJob(Compilation &C, const JobAction &JA,
 
     // Ask to drop the virtual architecture code only for device code that is
     // compiled ahead of time, and keep it if the user also gave the IGCA
-    // target itself in --offload-arch. The option is read last, so clang
-    // reports it as unused where it can't do anything.
+    // target itself in --offload-arch. The option is read only after the
+    // other checks, so it is reported as unused where it has no effect.
     bool DropVirtualArch =
         !Devices.empty() && !C.isRequestedIGCATarget(TC, Arch.ArchName) &&
         !TCArgs.hasFlag(options::OPT_offload_embed_virtual_arch,

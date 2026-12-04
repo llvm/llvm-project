@@ -410,7 +410,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 ### New Compiler Flags
 
 - Added `--[no-]offload-embed-virtual-arch`, which controls whether the virtual
-  architecture image is embedded alongside native code compiled for a real
+  architecture code is embedded alongside native code compiled for a real
   architecture. It is on by default for SYCL. For CUDA, it is off by default
   and works like `--[no-]cuda-include-ptx=all`; with `-Xarch_<arch>`, it
   applies to one GPU, like `--[no-]cuda-include-ptx=<arch>`. As with
