@@ -10454,6 +10454,7 @@ cc_library(
         ":MLProgramTransforms",
         ":MPIDialect",
         ":MathDialect",
+        ":MemRefAllocationOpInterfaceImpl",
         ":MemRefDialect",
         ":MemRefTransforms",
         ":NVGPUDialect",
@@ -14602,14 +14603,23 @@ cc_library(
         [
             "lib/Dialect/MemRef/Transforms/*.cpp",
         ],
+        exclude = [
+            "lib/Dialect/MemRef/Transforms/AllocationOpInterfaceImpl.cpp",
+        ],
     ),
-    hdrs = glob(["include/mlir/Dialect/MemRef/Transforms/*.h"]),
+    hdrs = glob(
+        [
+            "include/mlir/Dialect/MemRef/Transforms/*.h",
+        ],
+        exclude = [
+            "include/mlir/Dialect/MemRef/Transforms/AllocationOpInterfaceImpl.h",
+        ],
+    ),
     includes = ["include"],
     deps = [
         ":AffineDialect",
         ":AffineTransforms",
         ":AffineUtils",
-        ":AllocationOpInterface",
         ":ArithDialect",
         ":ArithTransforms",
         ":ArithUtils",
@@ -14636,6 +14646,19 @@ cc_library(
         ":VectorDialect",
         ":VectorUtils",
         "//llvm:Support",
+    ],
+)
+
+cc_library(
+    name = "MemRefAllocationOpInterfaceImpl",
+    srcs = ["lib/Dialect/MemRef/Transforms/AllocationOpInterfaceImpl.cpp"],
+    hdrs = ["include/mlir/Dialect/MemRef/Transforms/AllocationOpInterfaceImpl.h"],
+    includes = ["include"],
+    deps = [
+        ":AllocationOpInterface",
+        ":BufferizationDialect",
+        ":IR",
+        ":MemRefDialect",
     ],
 )
 
@@ -15195,6 +15218,7 @@ cc_library(
         ":FunctionInterfaces",
         ":IR",
         ":LoopLikeInterface",
+        ":MemRefAllocationOpInterfaceImpl",
         ":MemRefDialect",
         ":MemRefUtils",
         ":Pass",
@@ -15222,6 +15246,7 @@ cc_library(
         ":FuncDialect",
         ":IR",
         ":LoopLikeInterface",
+        ":MemRefAllocationOpInterfaceImpl",
         ":MemRefDialect",
         ":Pass",
         ":SCFDialect",
