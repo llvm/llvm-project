@@ -401,7 +401,7 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
 
   // Lowering emits relational compares, which SPIR-V lacks for bool operands.
   getActionDefinitionsBuilder({G_SCMP, G_UCMP})
-      .customIf(typeInSet(1, allBoolScalarsAndVectors))
+      .customIf(scalarOrEltNarrowerThan(1, 2))
       .lower();
 
   getActionDefinitionsBuilder({G_SSHLSAT, G_USHLSAT}).lower();
