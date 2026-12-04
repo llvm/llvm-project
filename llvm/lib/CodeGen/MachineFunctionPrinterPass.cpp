@@ -80,7 +80,7 @@ char MachineFunctionPrinterLegacy::ID = 0;
 } // namespace
 
 char &llvm::MachineFunctionPrinterPassID = MachineFunctionPrinterLegacy::ID;
-INITIALIZE_PASS(MachineFunctionPrinterLegacy, "machineinstr-printer",
+INITIALIZE_PASS(MachineFunctionPrinterLegacy, "machine-instr-printer",
                 "Machine Function Printer", false, false)
 
 /// Returns a newly-created MachineFunction Printer pass. The

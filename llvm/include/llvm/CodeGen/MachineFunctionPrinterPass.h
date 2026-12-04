@@ -25,8 +25,8 @@ class MachineFunctionPrinterPass
 public:
   LLVM_ABI MachineFunctionPrinterPass();
 
-  MachineFunctionPrinterPass(raw_ostream &os, const std::string &banner)
-      : OS(os), Banner(banner) {}
+  MachineFunctionPrinterPass(raw_ostream &OS, const std::string &Banner)
+      : OS(OS), Banner(Banner) {}
 
   LLVM_ABI PreservedAnalyses
   run(MachineFunction &MachineFunction,

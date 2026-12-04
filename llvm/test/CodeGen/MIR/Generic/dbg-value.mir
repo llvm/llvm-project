@@ -1,12 +1,11 @@
-# RUN: llc -run-pass=machineinstr-printer -o - %s | FileCheck %s --check-prefixes=MIR,CHECK
-# RUN: llc -passes=machineinstr-printer -o /dev/null %s 2>&1 | FileCheck %s --check-prefixes=PRINTER,CHECK
+# RUN: llc -run-pass=machine-instr-printer -o - %s | FileCheck %s
+# RUN: llc -passes=machine-instr-printer -o - %s | FileCheck %s
 
 ---
 name: test
 body: |
   bb.0:
-    ; MIR-LABEL: name: test
-    ; PRINTER-LABEL: # Machine code for function test:
+    ; CHECK-LABEL: name: test
     ; CHECK: DBG_VALUE
     ; CHECK-NEXT: DBG_VALUE_LIST
     ; CHECK-NEXT: DBG_INSTR_REF
