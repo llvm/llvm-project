@@ -18829,30 +18829,10 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
       case TreeEntry::NeedToGather:
         llvm_unreachable("Unexpected vectorization state.");
       }
-      // Widening this load can break store-to-load forwarding for a nearby
-      // loop-carried store, scalar or widened by this tree. Add the target's
-      // modeled STLF penalty instead of rejecting the tree. The penalty is a
-      // throughput/latency hazard, so only account for it under those cost
-      // kinds. It is charged on the load, so trimming that keeps the load
-      // scalar also drops the penalty. The load width is this entry: the
-      // scalar list, or the compress mask's full span. For an interleaved
-      // entry, Scalars already lists every lane across all streams
-      // (buildTreeRec is handed the full segmented slice, sized
-      // InterleaveFactor * per-stream VF), so it is not rescaled by the
-      // interleave factor again here.
-      //
-      // Covers Vectorize (plain contiguous window) and CompressVectorize
-      // (single masked-load window; some lanes are skipped by the compress
-      // mask). Not covered, each for a concrete geometric reason:
-      //   - ExpandVectorize is store-only (see the `llvm_unreachable` above).
-      //   - StridedVectorize has a real span ((VF-1)*stride+elementSize),
-      //     but the stride is a general Value (TreeEntryToStridedPtrInfoMap's
-      //     StrideVal), not always a compile-time constant, so a single
-      //     byte-distance check cannot be derived for it in general.
-      //   - ScatterVectorize (masked.gather to independent addresses) and
-      //     BlendedLoadVectorize (two candidate bases blended by a select)
-      //     have no single contiguous byte window / no single base pointer
-      //     compatible with this hazard model.
+      // Charge the store-to-load forwarding penalty on the load entry so
+      // trimming that keeps the load scalar drops the penalty. Only
+      // single-window load forms have a constant contiguous byte span for the
+      // hazard check.
       if (E->State == TreeEntry::Vectorize ||
           E->State == TreeEntry::CompressVectorize) {
         if (InstructionCost STLFCost = getSTLFCost();
@@ -31472,8 +31452,8 @@ bool BoUpSLP::storeConflictsWithLoad(StoreInst *BaseStore,
   bool OverlapsStore = Offset < StoreBytes && Offset > -LoadBytes;
   bool PartialOverlap = Offset < 0 || Offset > StoreBytes - LoadBytes;
   // Same-iteration forwarding depends on the scalars that share bytes, not on
-  // the lane-0 anchors. The wide load is inserted at the last bundled scalar,
-  // which may be a later lane. A copyable load may sit in a predecessor.
+  // the lane-0 anchors. Order starts at the main op and moves to a later
+  // non-copyable scalar when the bundle extends past it.
   auto StorePrecedesLoad = [&]() {
     BasicBlock *StoreBB = BaseStore->getParent();
     Instruction *LoadAnchor = LoadTE.getMainOp();
@@ -31485,7 +31465,7 @@ bool BoUpSLP::storeConflictsWithLoad(StoreInst *BaseStore,
       return DT->dominates(BaseStore, LoadAnchor);
     const uint64_t StoreEltBytes = StoreSize.getFixedValue();
     auto GetStoreAt = [&](int64_t ByteOff) -> StoreInst * {
-      if (!StoreE || StoreEltBytes == 0 || ByteOff < 0)
+      if (!StoreE)
         return BaseStore;
       uint64_t Idx = static_cast<uint64_t>(ByteOff) / StoreEltBytes;
       if (Idx >= StoreE->Scalars.size())
@@ -31495,20 +31475,17 @@ bool BoUpSLP::storeConflictsWithLoad(StoreInst *BaseStore,
         return nullptr;
       return SI;
     };
-    // The vector memory op is inserted at the last bundled scalar in this
-    // block (setInsertPointAfterBundle), not at the lane-0 anchor. A gap or
-    // undef lane has no scalar to order against, so fall back to those
-    // positions. Copyable lanes are not part of the bundle.
+    // A gap or undef lane has no scalar to order against. Start at the anchor
+    // and move to a later non-copyable scalar in this block when the bundle
+    // extends past it. Copyable lanes are not part of the bundle.
     auto LastInBlock = [&](const TreeEntry &TE,
                            Instruction *Fallback) -> Instruction * {
-      Instruction *Last = nullptr;
-      for (Instruction *I : make_isa_range<Instruction>(TE.Scalars)) {
-        if (I->getParent() != StoreBB || TE.isCopyableElement(I))
-          continue;
-        if (!Last || Last->comesBefore(I))
+      Instruction *Last = Fallback;
+      for (Instruction *I : make_isa_range<Instruction>(TE.Scalars))
+        if (I->getParent() == StoreBB && !TE.isCopyableElement(I) &&
+            Last->comesBefore(I))
           Last = I;
-      }
-      return Last ? Last : Fallback;
+      return Last;
     };
     auto AnchorPrecedes = [&]() {
       Instruction *StorePos =
@@ -31536,8 +31513,7 @@ bool BoUpSLP::storeConflictsWithLoad(StoreInst *BaseStore,
     // Bytes of the store covered by the load, [Lo, Hi). StoreBytes and
     // LoadBytes are in [1, INT64_MAX] and OverlapsStore holds, so this
     // intersection is non-empty and the sums and lane products below cannot
-    // overflow. The old std::min of a uint64_t lane and size_t failed to
-    // compile where those are different types (macOS arm64 and 32-bit).
+    // overflow.
     int64_t Lo = std::max<int64_t>(0, Offset);
     int64_t Hi =
         Offset <= StoreBytes - LoadBytes ? Offset + LoadBytes : StoreBytes;
