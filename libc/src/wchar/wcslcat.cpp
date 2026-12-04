@@ -24,9 +24,7 @@ namespace LIBC_NAMESPACE_DECL {
 LLVM_LIBC_FUNCTION(size_t, wcslcat,
                    (wchar_t *__restrict dst, const wchar_t *__restrict src,
                     size_t dstsize)) {
-  size_t dstlen = 0;
-  while (dstlen < dstsize && dst[dstlen] != L'\0')
-    ++dstlen;
+  const size_t dstlen = internal::strnlen(dst, dstsize);
   const size_t srclen = internal::string_length(src);
   if (dstlen == dstsize)
     return dstsize + srclen;

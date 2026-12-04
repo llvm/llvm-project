@@ -17,6 +17,7 @@
 
 #include "hdr/types/size_t.h"
 #include "src/__support/CPP/bitset.h"
+#include "src/__support/CPP/type_traits.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h" // LIBC_UNLIKELY
@@ -131,10 +132,18 @@ LIBC_INLINE void *find_first_character(const unsigned char *src,
   return const_cast<void *>(find_first_character_impl(src, ch, max_strlen));
 }
 
-LIBC_INLINE size_t strnlen(const char *s, size_t max_len) {
-  const void *temp = internal::find_first_character(
-      reinterpret_cast<const unsigned char *>(s), '\0', max_len);
-  return temp ? reinterpret_cast<const char *>(temp) - s : max_len;
+template <typename T> LIBC_INLINE size_t strnlen(const T *s, size_t max_len) {
+  if constexpr (cpp::is_same_v<T, char>) {
+    const void *temp = internal::find_first_character(
+        reinterpret_cast<const unsigned char *>(s), '\0', max_len);
+    return temp ? static_cast<size_t>(reinterpret_cast<const char *>(temp) - s)
+                : max_len;
+  } else {
+    size_t len = 0;
+    for (; len < max_len && s[len]; ++len)
+      ;
+    return len;
+  }
 }
 
 } // namespace internal
