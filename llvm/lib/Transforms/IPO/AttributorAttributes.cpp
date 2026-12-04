@@ -2420,7 +2420,7 @@ bool AANonNull::isImpliedByIR(Attributor &A, const IRPosition &IRP,
               return true;
             },
             IRP.getAssociatedFunction(), nullptr, {Instruction::Ret},
-            UsedAssumedInformation, false, /*CheckPotentiallyDead=*/true))
+            UsedAssumedInformation, false, /*IncludeAssumedDead=*/true))
       return false;
   }
 
@@ -6655,7 +6655,7 @@ struct AAHeapToStackFunction final : public AAHeapToStack {
     bool Success = A.checkForAllCallLikeInstructions(
         AllocationIdentifierCB, *this, UsedAssumedInformation,
         /* CheckBBLivenessOnly */ false,
-        /* CheckPotentiallyDead */ true);
+        /*IncludeAssumedDead=*/true);
     (void)Success;
     assert(Success && "Did not expect the call base visit callback to fail!");
 

@@ -1887,7 +1887,7 @@ bool Attributor::checkForAllCallSites(function_ref<bool(AbstractCallSite)> Pred,
                                       bool RequireAllCallSites,
                                       const AbstractAttribute *QueryingAA,
                                       bool &UsedAssumedInformation,
-                                      bool CheckPotentiallyDead) {
+                                      bool IncludeAssumedDead) {
   if (RequireAllCallSites && !Fn.hasLocalLinkage()) {
     LLVM_DEBUG(
         dbgs()
@@ -1911,7 +1911,7 @@ bool Attributor::checkForAllCallSites(function_ref<bool(AbstractCallSite)> Pred,
         dbgs() << "[Attributor] Check use: " << *U << " in " << *U.getUser()
                << "\n";
     });
-    if (!CheckPotentiallyDead &&
+    if (!IncludeAssumedDead &&
         isAssumedDead(U, QueryingAA, nullptr, UsedAssumedInformation,
                       /* CheckBBLivenessOnly */ true)) {
       DEBUG_WITH_TYPE(VERBOSE_DEBUG_TYPE,
@@ -2015,7 +2015,7 @@ static bool checkForAllInstructionsImpl(
     function_ref<bool(Instruction &)> Pred, const AbstractAttribute *QueryingAA,
     const AAIsDead *LivenessAA, ArrayRef<unsigned> Opcodes,
     bool &UsedAssumedInformation, bool CheckBBLivenessOnly = false,
-    bool CheckPotentiallyDead = false) {
+    bool IncludeAssumedDead = false) {
   for (unsigned Opcode : Opcodes) {
     // Check if we have instructions with this opcode at all first.
     auto *Insts = OpcodeInstMap[Opcode];
@@ -2024,7 +2024,7 @@ static bool checkForAllInstructionsImpl(
 
     for (Instruction *I : *Insts) {
       // Skip dead instructions.
-      if (A && !CheckPotentiallyDead &&
+      if (A && !IncludeAssumedDead &&
           A->isAssumedDead(IRPosition::inst(*I), QueryingAA, LivenessAA,
                            UsedAssumedInformation, CheckBBLivenessOnly)) {
         DEBUG_WITH_TYPE(VERBOSE_DEBUG_TYPE,
@@ -2046,13 +2046,13 @@ bool Attributor::checkForAllInstructions(function_ref<bool(Instruction &)> Pred,
                                          ArrayRef<unsigned> Opcodes,
                                          bool &UsedAssumedInformation,
                                          bool CheckBBLivenessOnly,
-                                         bool CheckPotentiallyDead) {
+                                         bool IncludeAssumedDead) {
   // Since we need to provide instructions we have to have an exact definition.
   if (!Fn || Fn->isDeclaration())
     return false;
 
   const AAIsDead *LivenessAA = nullptr;
-  if (!CheckPotentiallyDead && Configuration.UseLiveness) {
+  if (!IncludeAssumedDead && Configuration.UseLiveness) {
     const IRPosition::CallBaseContext *CBCtx =
         QueryingAA ? QueryingAA->getCallBaseContext() : nullptr;
     LivenessAA = getOrCreateAAFor<AAIsDead>(IRPosition::function(*Fn, CBCtx),
@@ -2062,7 +2062,7 @@ bool Attributor::checkForAllInstructions(function_ref<bool(Instruction &)> Pred,
   auto &OpcodeInstMap = InfoCache.getOpcodeInstMapForFunction(*Fn);
   if (!checkForAllInstructionsImpl(this, OpcodeInstMap, Pred, QueryingAA,
                                    LivenessAA, Opcodes, UsedAssumedInformation,
-                                   CheckBBLivenessOnly, CheckPotentiallyDead))
+                                   CheckBBLivenessOnly, IncludeAssumedDead))
     return false;
 
   return true;
@@ -2073,12 +2073,12 @@ bool Attributor::checkForAllInstructions(function_ref<bool(Instruction &)> Pred,
                                          ArrayRef<unsigned> Opcodes,
                                          bool &UsedAssumedInformation,
                                          bool CheckBBLivenessOnly,
-                                         bool CheckPotentiallyDead) {
+                                         bool IncludeAssumedDead) {
   const IRPosition &IRP = QueryingAA.getIRPosition();
   const Function *AssociatedFunction = IRP.getAssociatedFunction();
   return checkForAllInstructions(Pred, AssociatedFunction, &QueryingAA, Opcodes,
                                  UsedAssumedInformation, CheckBBLivenessOnly,
-                                 CheckPotentiallyDead);
+                                 IncludeAssumedDead);
 }
 
 bool Attributor::checkForAllReadWriteInstructions(
@@ -2908,7 +2908,7 @@ bool Attributor::isValidFunctionSignatureRewrite(
   bool UsedAssumedInformation = false;
   if (!checkForAllCallSites(CallSiteCanBeChanged, *Fn, true, nullptr,
                             UsedAssumedInformation,
-                            /* CheckPotentiallyDead */ true)) {
+                            /*IncludeAssumedDead=*/true)) {
     LLVM_DEBUG(dbgs() << "[Attributor] Cannot rewrite all call sites\n");
     return false;
   }
@@ -3147,7 +3147,7 @@ ChangeStatus Attributor::rewriteFunctionSignatures(
     bool UsedAssumedInformation = false;
     bool Success = checkForAllCallSites(CallSiteReplacementCreator, *OldFn,
                                         true, nullptr, UsedAssumedInformation,
-                                        /* CheckPotentiallyDead */ true);
+                                        /*IncludeAssumedDead=*/true);
     (void)Success;
     assert(Success && "Assumed call site replacement to succeed!");
 
