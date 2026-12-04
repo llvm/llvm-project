@@ -83,6 +83,7 @@ NativeProcessOpenBSD::Manager::Launch(ProcessLaunchInfo &launch_info,
                     .LaunchProcess(launch_info, status)
                     .GetProcessId();
   LLDB_LOG(log, "pid = {0:x}", pid);
+
   if (status.Fail()) {
     LLDB_LOG(log, "failed to launch process: {0}", status);
     return status.ToError();
@@ -98,6 +99,7 @@ NativeProcessOpenBSD::Manager::Launch(ProcessLaunchInfo &launch_info,
              WaitStatus::Decode(wstatus));
     return llvm::createStringError("could not sync with inferior process");
   }
+
   LLDB_LOG(log, "inferior started, now in stopped state");
 
   ProcessInstanceInfo Info;
@@ -120,6 +122,7 @@ NativeProcessOpenBSD::Manager::Launch(ProcessLaunchInfo &launch_info,
   process_up->m_trapped_tid = process_up->GetTrappedThreadID();
   for (const auto &thread : process_up->m_threads)
     static_cast<NativeThreadOpenBSD &>(*thread).SetStoppedBySignal(SIGSTOP);
+
   process_up->SetState(StateType::eStateStopped, false);
 
   return std::move(process_up);
@@ -230,6 +233,7 @@ void NativeProcessOpenBSD::MonitorSIGTRAP(lldb::pid_t pid) {
       FixupBreakpointPCAsNeeded(t);
     }
   }
+
   if (m_trapped_tid != LLDB_INVALID_THREAD_ID)
     SetCurrentThreadID(m_trapped_tid);
   SetState(StateType::eStateStopped, true);
@@ -246,6 +250,7 @@ void NativeProcessOpenBSD::MonitorSignal(lldb::pid_t pid, int signal) {
     else
       t.SetStoppedWithNoReason();
   }
+
   if (m_trapped_tid != LLDB_INVALID_THREAD_ID)
     SetCurrentThreadID(m_trapped_tid);
   SetState(StateType::eStateStopped, true);
@@ -324,6 +329,7 @@ Status NativeProcessOpenBSD::Resume(const ResumeActionList &resume_actions) {
 
   lldb::pid_t target = GetID();
   int req;
+
   if (step_thread) {
 #ifdef PT_STEP
     if (step_thread->GetID() != m_trapped_tid)
@@ -331,6 +337,7 @@ Status NativeProcessOpenBSD::Resume(const ResumeActionList &resume_actions) {
           "OpenBSD can only single-step the thread that reported the last "
           "stop (tid %" PRIu64 ")",
           m_trapped_tid);
+
     req = PT_STEP;
     // With the thread ID only the stepping thread runs, which is what lldb
     // wants when the other threads are suspended (e.g. stepping over a
@@ -370,6 +377,7 @@ Status NativeProcessOpenBSD::Resume(const ResumeActionList &resume_actions) {
     else if (whole_process || thread.GetID() == target)
       thread.SetRunning();
   }
+
   m_step_tid = step_thread ? step_thread->GetID() : LLDB_INVALID_THREAD_ID;
   SetState(step_thread ? eStateStepping : eStateRunning, true);
 
@@ -381,8 +389,10 @@ Status NativeProcessOpenBSD::Halt() {
   // the SIGSTOP to get queued and stop the process again once resumed.
   if (StateIsStoppedState(m_state, false))
     return Status();
+
   if (kill(GetID(), SIGSTOP) != 0)
     return Status::FromErrno();
+
   return Status();
 }
 
@@ -402,6 +412,7 @@ Status NativeProcessOpenBSD::Detach() {
 Status NativeProcessOpenBSD::Signal(int signo) {
   if (kill(GetID(), signo) != 0)
     return Status::FromErrno();
+
   return Status();
 }
 
@@ -478,6 +489,7 @@ NativeProcessOpenBSD::GetFileLoadAddress(const llvm::StringRef &file_name,
 
 void NativeProcessOpenBSD::SigchldHandler() {
   Log *log = GetLog(POSIXLog::Process);
+
   // Process all pending waitpid notifications.
   int status;
   ::pid_t wait_pid =
@@ -666,6 +678,7 @@ Status NativeProcessOpenBSD::RefreshThreads() {
       PtraceWrapper(PT_GET_THREAD_FIRST, GetID(), &info, sizeof(info));
   if (error.Fail())
     return error;
+
   while (info.pts_tid > 0) {
     kernel_threads.emplace_back(
         info.pts_tid,

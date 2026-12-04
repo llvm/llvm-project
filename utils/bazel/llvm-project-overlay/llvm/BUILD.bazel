@@ -1157,6 +1157,10 @@ llvm_target_intrinsics_list = [
         "intrinsic_prefix": "nvvm",
     },
     {
+        "name": "PISA",
+        "intrinsic_prefix": "pisa",
+    },
+    {
         "name": "PowerPC",
         "intrinsic_prefix": "ppc",
     },

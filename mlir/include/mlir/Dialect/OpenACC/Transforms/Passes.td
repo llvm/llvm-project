@@ -340,6 +340,24 @@ def ACCLoopCollapse : Pass<"acc-loop-collapse", "mlir::func::FuncOp"> {
   ];
 }
 
+def ACCPartitionKernelLoops
+    : InterfacePass<"acc-partition-kernel-loops", "mlir::FunctionOpInterface"> {
+  let summary = "Give each OpenACC parallel loop one GPU dimension";
+  let description = [{
+    Strip-mines each `scf.parallel` in an `acc.compute_region` over the GPU
+    dimensions in its `acc.par_dims`. Each dimension becomes an outer loop
+    bounded by that dimension's launch width, and the original loop walks the
+    remaining iterations. A `gang(static:N)` loop also gets a chunk loop of
+    width N. The result is the one-dimension-per-loop form that GPU lowering
+    expects.
+  }];
+  let dependentDialects = [
+    "mlir::arith::ArithDialect",
+    "mlir::scf::SCFDialect",
+    "mlir::LLVM::LLVMDialect"
+  ];
+}
+
 def ACCSpecializeForDevice : Pass<"acc-specialize-for-device", "mlir::func::FuncOp"> {
   let summary = "Strip OpenACC constructs inside device code";
   let description = [{
