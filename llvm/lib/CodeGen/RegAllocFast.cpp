@@ -1790,7 +1790,8 @@ void RegAllocFastImpl::allocateInstruction(MachineInstr &MI) {
         continue;
       // The implicit super-register def must not free the assignment while a
       // non-undef use tied to an overlapping subregister def is still pending.
-      if (any_of(TRI->regunits(Reg), [&](MCRegUnit Unit) {
+      if (!TiedSubRegUnits.empty() &&
+          any_of(TRI->regunits(Reg), [&](MCRegUnit Unit) {
             return TiedSubRegUnits.contains(Unit);
           }))
         continue;
