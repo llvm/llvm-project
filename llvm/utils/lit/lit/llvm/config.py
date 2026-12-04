@@ -111,6 +111,8 @@ class LLVMConfig:
             features.add("system-freebsd")
         elif platform.system() == "NetBSD":
             features.add("system-netbsd")
+        elif platform.system() == "OpenBSD":
+            features.add("system-openbsd")
         elif platform.system() == "AIX":
             features.add("system-aix")
         elif platform.system() == "SunOS":

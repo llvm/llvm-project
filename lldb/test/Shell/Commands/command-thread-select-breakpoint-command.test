@@ -1,0 +1,35 @@
+# Check that `thread select` prints the thread status itself, before the next
+# command runs. If the debugger's event handler thread prints it instead, it
+# formats the Objective-C argument concurrently with `bt`, and both lazily set
+# up the language runtime.
+#
+# REQUIRES: system-darwin
+#
+# RUN: split-file %s %t
+# RUN: %clang_host -g -framework Foundation %t/main.m -o %t.out
+# RUN: %lldb -b -s %t/commands.input %t.out | FileCheck %s
+
+# CHECK: (lldb){{ +}}thread select 1
+# CHECK-NEXT: * thread #1{{.*}}stop reason = breakpoint 1.1
+# CHECK-NEXT: frame #0: {{.*}}`foo(obj=
+# CHECK: (lldb){{ +}}bt
+# CHECK: frame #0: {{.*}}`foo(obj=
+# CHECK: frame #1: {{.*}}`main
+
+#--- main.m
+#import <Foundation/Foundation.h>
+
+void foo(NSObject *obj) {}
+
+int main() {
+  foo([NSObject new]);
+  return 0;
+}
+
+#--- commands.input
+breakpoint set -n foo
+breakpoint command add 1
+thread select 1
+bt
+DONE
+run

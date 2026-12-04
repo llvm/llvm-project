@@ -161,8 +161,9 @@ namespace {
 class BufferDeallocation {
 public:
   BufferDeallocation(Operation *op, DeallocationOptions options,
+                     RegisteredOperationName allocationOp,
                      SymbolTableCollection &symbolTables)
-      : state(op, symbolTables), options(options) {}
+      : state(op, symbolTables), options(options), allocationOp(allocationOp) {}
 
   /// Performs the actual placement/creation of all dealloc operations.
   LogicalResult deallocate(FunctionOpInterface op);
@@ -448,6 +449,9 @@ private:
 
   /// Collects all pass options in a single place.
   DeallocationOptions options;
+
+  /// The operation named by `options.allocationOp`; only its results are owned.
+  RegisteredOperationName allocationOp;
 };
 
 } // namespace
@@ -623,7 +627,10 @@ LogicalResult BufferDeallocation::deallocate(Block *block) {
     }
 
     if (li.getParentRegion()->isProperAncestor(block->getParent())) {
-      Value falseVal = buildBoolValue(builder, li.getLoc(), false);
+      // Create the constant in the block that defines the memref: the regions
+      // in between may not allow other ops (e.g., the region of `vector.mask`).
+      OpBuilder defBuilder = OpBuilder::atBlockBegin(li.getParentBlock());
+      Value falseVal = buildBoolValue(defBuilder, li.getLoc(), false);
       state.updateOwnership(li, falseVal, block);
     }
   }
@@ -913,10 +920,11 @@ BufferDeallocation::handleInterface(MemoryEffectOpInterface op) {
         continue;
       }
 
-      if (op->hasDiscardableAttr(BufferizationDialect::kManualDeallocation)) {
-        // This allocation will be deallocated manually. Assign an ownership of
-        // "false", so that it will never be deallocated by the buffer
-        // deallocation pass.
+      if (op->hasDiscardableAttr(BufferizationDialect::kManualDeallocation) ||
+          op->getName() != allocationOp) {
+        // This allocation will be deallocated manually, or by a run of this
+        // pass for its own allocation operation. Assign an ownership of
+        // "false", so that this run will never deallocate it.
         state.resetOwnerships(res, block);
         state.updateOwnership(res, buildBoolValue(builder, op.getLoc(), false));
         continue;
@@ -1015,6 +1023,18 @@ void BufferDeallocation::populateRemainingOwnerships(Operation *op) {
 // OwnershipBasedBufferDeallocationPass
 //===----------------------------------------------------------------------===//
 
+/// Returns the registered operation named `name`. Fails with an error at `op`
+/// if there is none.
+static FailureOr<RegisteredOperationName> lookupAllocationOp(Operation *op,
+                                                             StringRef name) {
+  std::optional<RegisteredOperationName> allocationOp =
+      RegisteredOperationName::lookup(name, op->getContext());
+  if (!allocationOp)
+    return emitError(op->getLoc())
+           << "unknown allocation operation '" << name << "'";
+  return *allocationOp;
+}
+
 namespace {
 
 /// The actual buffer deallocation pass that inserts and moves dealloc nodes
@@ -1025,9 +1045,21 @@ struct OwnershipBasedBufferDeallocationPass
           OwnershipBasedBufferDeallocationPass> {
   using Base::Base;
 
+  void getDependentDialects(DialectRegistry &registry) const override {
+    Base::getDependentDialects(registry);
+    // The allocation operation is looked up by name, which finds it only once
+    // its dialect is loaded.
+    registry.addDialectToPreload(StringRef(allocationOp).split('.').first);
+  }
+
   void runOnOperation() override {
+    // The name is checked also where no function has a body.
+    if (failed(lookupAllocationOp(getOperation(), allocationOp)))
+      return signalPassFailure();
+
     DeallocationOptions options;
     options.privateFuncDynamicOwnership = privateFuncDynamicOwnership;
+    options.allocationOp = allocationOp;
 
     mlir::SymbolTableCollection symbolTables;
 
@@ -1054,8 +1086,13 @@ struct OwnershipBasedBufferDeallocationPass
 LogicalResult bufferization::deallocateBuffersOwnershipBased(
     FunctionOpInterface op, DeallocationOptions options,
     SymbolTableCollection &symbolTables) {
+  FailureOr<RegisteredOperationName> allocationOp =
+      lookupAllocationOp(op, options.allocationOp);
+  if (failed(allocationOp))
+    return failure();
+
   // Gather all required allocation nodes and prepare the deallocation phase.
-  BufferDeallocation deallocation(op, options, symbolTables);
+  BufferDeallocation deallocation(op, options, *allocationOp, symbolTables);
 
   // Place all required temporary clone and dealloc nodes.
   return deallocation.deallocate(op);

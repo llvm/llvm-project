@@ -1,4 +1,5 @@
 ; RUN: llc -O0 -mtriple=spirv32-unknown-unknown %s -o - | FileCheck %s
+; RUN: llc -O0 -mtriple=spirv32-unknown-unknown -enable-new-pm -verify-analysis-invalidation %s -o - | FileCheck %s
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv32-unknown-unknown %s -o - -filetype=obj | spirv-val %}
 
 ; CHECK-DAG: OpDecorate %[[#Memset_p0i32:]] LinkageAttributes "spirv.llvm_memset_p0_i32" Export
@@ -24,12 +25,15 @@
 ; CHECK-DAG: %[[#ConstNull:]] = OpConstantNull %[[#Int8x12]]
 ; CHECK-DAG: %[[#VarComp:]] = OpVariable %[[#]] UniformConstant %[[#ConstComp]]
 ; CHECK-DAG: %[[#VarNull:]] = OpVariable %[[#]] UniformConstant %[[#ConstNull]]
+; CHECK-DAG: %[[#VarCompInline:]] = OpVariable %[[#]] UniformConstant %[[#ConstComp]]
+; CHECK-DAG: %[[#ConstNull4:]] = OpConstantNull %[[#Int8x4]]
+; CHECK-DAG: %[[#VarUndef:]] = OpVariable %[[#]] UniformConstant %[[#ConstNull4]]
 
-; CHECK-DAG: %[[#Int8PtrConst:]] = OpTypePointer UniformConstant %[[#Int8]]
-; CHECK: OpCopyMemorySized %[[#Target:]] %[[#Source:]] %[[#Const12]] Aligned 4
-
-; CHECK: %[[#SourceComp:]] = OpBitcast %[[#Int8PtrConst]] %[[#VarComp]]
-; CHECK: OpCopyMemorySized %[[#]] %[[#SourceComp]] %[[#Const4]] Aligned 4
+; CHECK: OpCopyMemorySized %[[#]] %[[#VarNull]] %[[#Const12]] Aligned 4
+; CHECK: OpCopyMemorySized %[[#]] %[[#VarComp]] %[[#Const4]] Aligned 4
+; CHECK: OpCopyMemorySized %[[#]] %[[#VarCompInline]] %[[#Const4]] Aligned 4
+; CHECK-NOT: OpCopyMemorySized
+; CHECK: OpCopyMemorySized %[[#]] %[[#VarUndef]] %[[#Const4]] Volatile|Aligned 4
 
 ; CHECK: %[[#]] = OpFunctionCall %[[#]] %[[#Memset_p0i32]] %[[#]] %[[#]] %[[#]] %[[#False]]
 
@@ -70,6 +74,11 @@ define spir_func void @_Z5foo11v(ptr addrspace(4) noalias nocapture sret(ptr add
   %a = bitcast ptr addrspace(4) %agg.result to ptr addrspace(4)
   tail call void @llvm.memset.p4.i32(ptr addrspace(4) align 4 %a, i8 0, i32 12, i1 false)
   tail call void @llvm.memset.p0.i32(ptr align 4 %x.bc, i8 21, i32 4, i1 false)
+  tail call void @llvm.memset.inline.p0.i32(ptr align 4 %x.bc, i8 21, i32 4, i1 false)
+
+  ;; Non-volatile poison value is dropped, volatile is zero-filled.
+  tail call void @llvm.memset.p0.i32(ptr align 4 %x.bc, i8 poison, i32 4, i1 false)
+  tail call void @llvm.memset.p0.i32(ptr align 4 %x.bc, i8 poison, i32 4, i1 true)
 
   ;; non-const value
   tail call void @llvm.memset.p0.i32(ptr align 4 %x.bc, i8 %v, i32 3, i1 false)

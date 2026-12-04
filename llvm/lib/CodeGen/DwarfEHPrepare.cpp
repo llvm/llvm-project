@@ -160,9 +160,11 @@ size_t DwarfEHPrepare::pruneUnreachableResumes(
       BasicBlock *BB = RI->getParent();
       new UnreachableInst(Ctx, RI->getIterator());
       RI->eraseFromParent();
-      simplifyCFG(BB, *TTI, DTU);
+      simplifyCFG(BB, *TTI);
     }
   }
+  // simplifyCFG does not update the dominator tree, so rebuild it.
+  DTU->recalculate(F);
   Resumes.resize(ResumesLeft);
   return ResumesLeft;
 }
