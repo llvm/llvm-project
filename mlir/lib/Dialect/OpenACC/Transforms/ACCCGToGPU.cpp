@@ -116,6 +116,7 @@
 #include "mlir/IR/IRMapping.h"
 #include "mlir/IR/OpDefinition.h"
 #include "mlir/IR/PatternMatch.h"
+#include "mlir/IR/RegionGraphTraits.h"
 #include "mlir/IR/SymbolTable.h"
 #include "mlir/IR/Value.h"
 #include "mlir/Interfaces/CallInterfaces.h"
@@ -125,6 +126,7 @@
 #include "mlir/Transforms/DialectConversion.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/PostOrderIterator.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/Twine.h"
@@ -4186,13 +4188,22 @@ void ACCCGToGPULowering::processExecuteRegion(scf::ExecuteRegionOp op) {
     mapping.map(oldBlock.getArguments(), newBlock->getArguments());
   }
 
+  // Process the blocks in reverse post-order, not in their order in the
+  // region. A block can come before a block that dominates it (e.g. after a
+  // forward branch) and use values defined there; those values must be mapped
+  // before the use is cloned.
+  llvm::ReversePostOrderTraversal<Block *> rpot(&oldRegion.front());
+  SmallVector<Block *> blockOrder(rpot.begin(), rpot.end());
+  assert(blockOrder.size() == oldRegion.getBlocks().size() &&
+         "expected all blocks to be reachable from the entry block");
+
   // Iterate over all blocks of oldRegion and all operations inside them
   // process all the ops except the terminator
-  for (auto [oldBlock, newBlock] :
-       llvm::zip(oldRegion.getBlocks(), region.getBlocks())) {
+  for (Block *oldBlock : blockOrder) {
+    Block &newBlock = *blockMap.lookup(oldBlock);
     OpBuilder::InsertionGuard blockGuard(rewriter);
     rewriter.setInsertionPointToStart(&newBlock);
-    for (auto &bodyOp : oldBlock.getOperations()) {
+    for (auto &bodyOp : oldBlock->getOperations()) {
       // Skip terminators during normal iteration - handle them separately
       if (bodyOp.hasTrait<OpTrait::IsTerminator>())
         continue;
@@ -4200,7 +4211,7 @@ void ACCCGToGPULowering::processExecuteRegion(scf::ExecuteRegionOp op) {
     }
 
     // Copy the terminator from old block to new block
-    Operation *oldTerminator = oldBlock.getTerminator();
+    Operation *oldTerminator = oldBlock->getTerminator();
     rewriter.setInsertionPointToEnd(&newBlock);
     Operation *newTerminator = rewriter.clone(*oldTerminator, mapping);
 
