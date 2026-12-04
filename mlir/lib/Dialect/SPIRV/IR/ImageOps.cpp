@@ -180,13 +180,40 @@ static LogicalResult verifyImageOperands(Operation *imageOp,
     index += 2;
   }
 
+  if (spirv::bitEnumContainsAny(attr.getValue(),
+                                spirv::ImageOperands::SignExtend |
+                                    spirv::ImageOperands::ZeroExtend)) {
+    if (spirv::bitEnumContainsAll(attr.getValue(),
+                                  spirv::ImageOperands::SignExtend |
+                                      spirv::ImageOperands::ZeroExtend))
+      return imageOp->emitError(
+          "it is invalid to set both the sign extend and zero extend operands");
+
+    mlir::Type texelValueTy;
+    // TODO : Support sparse images when the relevant op are added to the
+    // dialect per spec "for sparse images, the texel value type is the second
+    // member of the result type."
+    if (auto imgWriteOp = dyn_cast<spirv::ImageWriteOp>(imageOp)) {
+      texelValueTy = imgWriteOp.getTexel().getType();
+    } else {
+      texelValueTy = imageOp->getResult(0).getType();
+    }
+
+    mlir::Type elemTy = texelValueTy;
+    if (auto vecTy = dyn_cast<mlir::VectorType>(texelValueTy))
+      elemTy = vecTy.getElementType();
+
+    if (!isa<mlir::IntegerType>(elemTy))
+      return imageOp->emitError(
+          "texel type must be a scalar or vector of integer type");
+  }
+
   // TODO: Add the validation rules for the following Image Operands.
   spirv::ImageOperands noSupportOperands =
       spirv::ImageOperands::ConstOffset | spirv::ImageOperands::Offset |
       spirv::ImageOperands::ConstOffsets | spirv::ImageOperands::Sample |
       spirv::ImageOperands::MinLod | spirv::ImageOperands::MakeTexelAvailable |
-      spirv::ImageOperands::MakeTexelVisible |
-      spirv::ImageOperands::SignExtend | spirv::ImageOperands::ZeroExtend;
+      spirv::ImageOperands::MakeTexelVisible;
 
   assert(!spirv::bitEnumContainsAny(attr.getValue(), noSupportOperands) &&
          "unimplemented operands of Image Operands");
