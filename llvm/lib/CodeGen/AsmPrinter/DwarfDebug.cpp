@@ -2285,10 +2285,6 @@ void DwarfDebug::beginInstruction(const MachineInstr *MI) {
         // Reinstate the source location but not marked as a statement.
         RecordSourceLine(DL, Flags);
       }
-      // No new line-table row is needed for an unchanged primary location, but
-      // a target may still have to emit directives derived from operands the
-      // line table ignores.
-      recordTargetSameSourceLine(DL, Flags);
       return;
     }
   }
@@ -2321,12 +2317,8 @@ void DwarfDebug::beginInstruction(const MachineInstr *MI) {
   // We have an explicit location, different from the previous location.
   // Don't repeat a line-0 record, but otherwise emit the new location.
   // (The new location might be an explicit line 0, which we do emit.)
-  if (DL.getLine() == 0 && LastAsmLine == 0) {
-    // The line-0 row is not repeated, but as in the same-location case above
-    // a target may still have directives to emit for this instruction.
-    recordTargetSameSourceLine(DL, Flags);
+  if (DL.getLine() == 0 && LastAsmLine == 0)
     return;
-  }
   if (MI == PrologEndLoc) {
     Flags |= DWARF2_FLAG_PROLOGUE_END | DWARF2_FLAG_IS_STMT;
     PrologEndLoc = nullptr;

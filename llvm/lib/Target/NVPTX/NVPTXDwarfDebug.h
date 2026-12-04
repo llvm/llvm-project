@@ -49,6 +49,11 @@ public:
   /// for the given MachineFunction.
   bool isEnhancedLineinfo(const MachineFunction &MF) const;
 
+  /// Also emits the .loc_intermediate directives of an instruction that gets
+  /// no new .loc: its layers can differ from the previous instruction's while
+  /// its source location does not.
+  void beginInstruction(const MachineInstr *MI) override;
+
   bool shouldResetBaseAddress(const MCSection &Section) const override;
   const DIExpression *adjustExpressionForTarget(
       const DIExpression *Expr,
@@ -63,7 +68,6 @@ protected:
                                   DwarfCompileUnit &NewCU) override;
   void initializeTargetDebugInfo(const MachineFunction &MF) override;
   void recordTargetSourceLine(const DebugLoc &DL, unsigned Flags) override;
-  void recordTargetSameSourceLine(const DebugLoc &DL, unsigned Flags) override;
   bool shouldAttachCompileUnitRanges() const override;
   bool shouldEmitDwarfPubSections() const override { return false; }
 
