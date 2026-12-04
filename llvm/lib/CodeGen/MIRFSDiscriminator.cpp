@@ -33,7 +33,7 @@ using namespace llvm;
 using namespace sampleprof;
 using namespace sampleprofutil;
 
-#define DEBUG_TYPE "mirfs-discriminators"
+#define DEBUG_TYPE "mir-fs-discriminators"
 
 // TODO(xur): Remove this option and related code once we make true as the
 // default.
