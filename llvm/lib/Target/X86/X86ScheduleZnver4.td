@@ -586,7 +586,6 @@ def Zn4Write3OpsLEA : SchedWriteRes<[Zn4ALU0123]> {
 }
 
 // On Znver4, a slow LEA is either a 3Ops LEA (base, index, offset),
-// or an LEA with a `Scale` value different than 1.
 def Zn4SlowLEAPredicate : MCSchedPredicate<
   CheckAny<[
     // A 3-operand LEA (base, index, offset).
