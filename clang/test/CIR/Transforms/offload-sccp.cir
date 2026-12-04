@@ -1,0 +1,298 @@
+// RUN: cir-opt %s -split-input-file \
+// RUN:   -cir-offload-sccp \
+// RUN:   | FileCheck %s
+
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
+!s32i = !cir.int<s, 32>
+
+// Single launch with a constant argument: uses of the kernel parameter are
+// replaced, the signature is untouched.
+module attributes {cir.offload.container, cir.offload.linked} {
+  cir.func @launch_single() {
+    %0 = cir.const #cir.int<7> : !s32i
+    %dim0 = cir.const #cir.zero : !rec_dim3_t
+    %shm0 = cir.const #cir.int<0> : !cir.int<u, 64>
+    %str0 = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+    cir.offload.launch [@cir.device.0::@kern_single] grid(%dim0 : !rec_dim3_t) block(%dim0 : !rec_dim3_t) shared_mem(%shm0 : !cir.int<u, 64>) stream(%str0 : !cir.ptr<!cir.void>) args(%0 : !s32i)
+    cir.return
+  }
+  module @cir.device.0 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.func nested @kern_single(%arg0: !s32i) cc(ptx_kernel) {
+      cir.call @use_single(%arg0) : (!s32i) -> ()
+      cir.return
+    }
+    cir.func private @use_single(!s32i)
+  }
+}
+
+// CHECK-LABEL: cir.func nested @kern_single(%arg0: !s32i) cc(ptx_kernel)
+// CHECK-NEXT: %[[C:.*]] = cir.const #cir.int<7> : !s32i
+// CHECK-NEXT: cir.call @use_single(%[[C]])
+
+// -----
+
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
+!s32i = !cir.int<s, 32>
+
+// Two launches agreeing on the constant.
+module attributes {cir.offload.container, cir.offload.linked} {
+  cir.func @launch_a_agree() {
+    %0 = cir.const #cir.int<7> : !s32i
+    %dim1 = cir.const #cir.zero : !rec_dim3_t
+    %shm1 = cir.const #cir.int<0> : !cir.int<u, 64>
+    %str1 = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+    cir.offload.launch [@cir.device.0::@kern_agree] grid(%dim1 : !rec_dim3_t) block(%dim1 : !rec_dim3_t) shared_mem(%shm1 : !cir.int<u, 64>) stream(%str1 : !cir.ptr<!cir.void>) args(%0 : !s32i)
+    cir.return
+  }
+  cir.func @launch_b_agree() {
+    %0 = cir.const #cir.int<7> : !s32i
+    %dim2 = cir.const #cir.zero : !rec_dim3_t
+    %shm2 = cir.const #cir.int<0> : !cir.int<u, 64>
+    %str2 = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+    cir.offload.launch [@cir.device.0::@kern_agree] grid(%dim2 : !rec_dim3_t) block(%dim2 : !rec_dim3_t) shared_mem(%shm2 : !cir.int<u, 64>) stream(%str2 : !cir.ptr<!cir.void>) args(%0 : !s32i)
+    cir.return
+  }
+  module @cir.device.0 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.func nested @kern_agree(%arg0: !s32i) cc(ptx_kernel) {
+      cir.call @use_agree(%arg0) : (!s32i) -> ()
+      cir.return
+    }
+    cir.func private @use_agree(!s32i)
+  }
+}
+
+// CHECK-LABEL: cir.func nested @kern_agree(%arg0: !s32i) cc(ptx_kernel)
+// CHECK-NEXT: %[[C:.*]] = cir.const #cir.int<7> : !s32i
+// CHECK-NEXT: cir.call @use_agree(%[[C]])
+
+// -----
+
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
+!s32i = !cir.int<s, 32>
+
+// The constant applies to every arch's copy of the kernel.
+module attributes {cir.offload.container, cir.offload.linked} {
+  cir.func @launch_multiarch() {
+    %0 = cir.const #cir.int<7> : !s32i
+    %dim3 = cir.const #cir.zero : !rec_dim3_t
+    %shm3 = cir.const #cir.int<0> : !cir.int<u, 64>
+    %str3 = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+    cir.offload.launch [@cir.device.0::@kern_multiarch, @cir.device.1::@kern_multiarch] grid(%dim3 : !rec_dim3_t) block(%dim3 : !rec_dim3_t) shared_mem(%shm3 : !cir.int<u, 64>) stream(%str3 : !cir.ptr<!cir.void>) args(%0 : !s32i)
+    cir.return
+  }
+  module @cir.device.0 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.func nested @kern_multiarch(%arg0: !s32i) cc(ptx_kernel) {
+      cir.call @use_multiarch(%arg0) : (!s32i) -> ()
+      cir.return
+    }
+    cir.func private @use_multiarch(!s32i)
+  }
+  module @cir.device.1 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.func nested @kern_multiarch(%arg0: !s32i) cc(ptx_kernel) {
+      cir.call @use_multiarch(%arg0) : (!s32i) -> ()
+      cir.return
+    }
+    cir.func private @use_multiarch(!s32i)
+  }
+}
+
+// CHECK: module @cir.device.0
+// CHECK: cir.func nested @kern_multiarch(%arg0: !s32i) cc(ptx_kernel)
+// CHECK-NEXT: %[[C0:.*]] = cir.const #cir.int<7> : !s32i
+// CHECK-NEXT: cir.call @use_multiarch(%[[C0]])
+// CHECK: module @cir.device.1
+// CHECK: cir.func nested @kern_multiarch(%arg0: !s32i) cc(ptx_kernel)
+// CHECK-NEXT: %[[C1:.*]] = cir.const #cir.int<7> : !s32i
+// CHECK-NEXT: cir.call @use_multiarch(%[[C1]])
+
+// -----
+
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
+!s32i = !cir.int<s, 32>
+
+// Launch sites disagree: nothing is propagated.
+module attributes {cir.offload.container, cir.offload.linked} {
+  cir.func @launch_a_disagree() {
+    %0 = cir.const #cir.int<7> : !s32i
+    %dim4 = cir.const #cir.zero : !rec_dim3_t
+    %shm4 = cir.const #cir.int<0> : !cir.int<u, 64>
+    %str4 = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+    cir.offload.launch [@cir.device.0::@kern_disagree] grid(%dim4 : !rec_dim3_t) block(%dim4 : !rec_dim3_t) shared_mem(%shm4 : !cir.int<u, 64>) stream(%str4 : !cir.ptr<!cir.void>) args(%0 : !s32i)
+    cir.return
+  }
+  cir.func @launch_b_disagree() {
+    %0 = cir.const #cir.int<9> : !s32i
+    %dim5 = cir.const #cir.zero : !rec_dim3_t
+    %shm5 = cir.const #cir.int<0> : !cir.int<u, 64>
+    %str5 = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+    cir.offload.launch [@cir.device.0::@kern_disagree] grid(%dim5 : !rec_dim3_t) block(%dim5 : !rec_dim3_t) shared_mem(%shm5 : !cir.int<u, 64>) stream(%str5 : !cir.ptr<!cir.void>) args(%0 : !s32i)
+    cir.return
+  }
+  module @cir.device.0 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.func nested @kern_disagree(%arg0: !s32i) cc(ptx_kernel) {
+      cir.call @use_disagree(%arg0) : (!s32i) -> ()
+      cir.return
+    }
+    cir.func private @use_disagree(!s32i)
+  }
+}
+
+// CHECK-LABEL: cir.func nested @kern_disagree(%arg0: !s32i) cc(ptx_kernel)
+// CHECK-NEXT: cir.call @use_disagree(%arg0)
+
+// -----
+
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
+!s32i = !cir.int<s, 32>
+
+// Open kernel: another TU may launch it with a different value.
+module attributes {cir.offload.container, cir.offload.linked} {
+  cir.func @launch_external() {
+    %0 = cir.const #cir.int<7> : !s32i
+    %dim6 = cir.const #cir.zero : !rec_dim3_t
+    %shm6 = cir.const #cir.int<0> : !cir.int<u, 64>
+    %str6 = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+    cir.offload.launch [@cir.device.0::@kern_external] grid(%dim6 : !rec_dim3_t) block(%dim6 : !rec_dim3_t) shared_mem(%shm6 : !cir.int<u, 64>) stream(%str6 : !cir.ptr<!cir.void>) args(%0 : !s32i)
+    cir.return
+  }
+  module @cir.device.0 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.func @kern_external(%arg0: !s32i) cc(ptx_kernel) {
+      cir.call @use_external(%arg0) : (!s32i) -> ()
+      cir.return
+    }
+    cir.func private @use_external(!s32i)
+  }
+}
+
+// CHECK-LABEL: cir.func @kern_external(%arg0: !s32i) cc(ptx_kernel)
+// CHECK-NEXT: cir.call @use_external(%arg0)
+
+// -----
+
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
+!s32i = !cir.int<s, 32>
+
+// The stub's address escapes to a host function, so it may be called
+// indirectly with arguments this pass cannot see.
+module attributes {cir.offload.container, cir.offload.linked} {
+  cir.func internal private @stub_escaped(%arg0: !s32i) attributes {cu.kernel_name = #cir.cu.kernel_name<"kern_escaped">} {
+    cir.return
+  }
+  cir.func @launch_escaped() {
+    %0 = cir.const #cir.int<7> : !s32i
+    %dim7 = cir.const #cir.zero : !rec_dim3_t
+    %shm7 = cir.const #cir.int<0> : !cir.int<u, 64>
+    %str7 = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+    cir.offload.launch [@cir.device.0::@kern_escaped] grid(%dim7 : !rec_dim3_t) block(%dim7 : !rec_dim3_t) shared_mem(%shm7 : !cir.int<u, 64>) stream(%str7 : !cir.ptr<!cir.void>) args(%0 : !s32i)
+    %1 = cir.get_global @stub_escaped : !cir.ptr<!cir.func<(!s32i)>>
+    cir.call @escape_escaped(%1) : (!cir.ptr<!cir.func<(!s32i)>>) -> ()
+    cir.return
+  }
+  cir.func private @escape_escaped(!cir.ptr<!cir.func<(!s32i)>>)
+  module @cir.device.0 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.func @kern_escaped(%arg0: !s32i) cc(ptx_kernel) {
+      cir.call @use_escaped(%arg0) : (!s32i) -> ()
+      cir.return
+    }
+    cir.func private @use_escaped(!s32i)
+  }
+}
+
+// CHECK-LABEL: cir.func @kern_escaped(%arg0: !s32i) cc(ptx_kernel)
+// CHECK-NEXT: cir.call @use_escaped(%arg0)
+
+// -----
+
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
+!s32i = !cir.int<s, 32>
+
+// Kernel never launched in this TU: nothing is known about its arguments.
+module attributes {cir.offload.container, cir.offload.linked} {
+  module @cir.device.0 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.func nested @kern_nolaunch(%arg0: !s32i) cc(ptx_kernel) {
+      cir.call @use_nolaunch(%arg0) : (!s32i) -> ()
+      cir.return
+    }
+    cir.func private @use_nolaunch(!s32i)
+  }
+}
+
+// CHECK-LABEL: cir.func nested @kern_nolaunch(%arg0: !s32i) cc(ptx_kernel)
+// CHECK-NEXT: cir.call @use_nolaunch(%arg0)
+
+// -----
+
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
+!s32i = !cir.int<s, 32>
+
+// Agreement is per argument: the sites disagree on the first argument and
+// agree on the second, so only the second is propagated.
+module attributes {cir.offload.container, cir.offload.linked} {
+  cir.func @launch_a_mixed() {
+    %0 = cir.const #cir.int<7> : !s32i
+    %1 = cir.const #cir.int<42> : !s32i
+    %dim8 = cir.const #cir.zero : !rec_dim3_t
+    %shm8 = cir.const #cir.int<0> : !cir.int<u, 64>
+    %str8 = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+    cir.offload.launch [@cir.device.0::@kern_mixed] grid(%dim8 : !rec_dim3_t) block(%dim8 : !rec_dim3_t) shared_mem(%shm8 : !cir.int<u, 64>) stream(%str8 : !cir.ptr<!cir.void>) args(%0, %1 : !s32i, !s32i)
+    cir.return
+  }
+  cir.func @launch_b_mixed() {
+    %0 = cir.const #cir.int<9> : !s32i
+    %1 = cir.const #cir.int<42> : !s32i
+    %dim9 = cir.const #cir.zero : !rec_dim3_t
+    %shm9 = cir.const #cir.int<0> : !cir.int<u, 64>
+    %str9 = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+    cir.offload.launch [@cir.device.0::@kern_mixed] grid(%dim9 : !rec_dim3_t) block(%dim9 : !rec_dim3_t) shared_mem(%shm9 : !cir.int<u, 64>) stream(%str9 : !cir.ptr<!cir.void>) args(%0, %1 : !s32i, !s32i)
+    cir.return
+  }
+  module @cir.device.0 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.func nested @kern_mixed(%arg0: !s32i, %arg1: !s32i) cc(ptx_kernel) {
+      cir.call @use_mixed(%arg0) : (!s32i) -> ()
+      cir.call @use_mixed(%arg1) : (!s32i) -> ()
+      cir.return
+    }
+    cir.func private @use_mixed(!s32i)
+  }
+}
+
+// CHECK-LABEL: cir.func nested @kern_mixed(%arg0: !s32i, %arg1: !s32i) cc(ptx_kernel)
+// CHECK-NEXT: %[[C:.*]] = cir.const #cir.int<42> : !s32i
+// CHECK-NEXT: cir.call @use_mixed(%arg0)
+// CHECK-NEXT: cir.call @use_mixed(%[[C]])
+
+// -----
+
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
+!s32i = !cir.int<s, 32>
+
+// A stub call outside the launch shape is not raised, so the kernel is open
+// and nothing is propagated.
+module attributes {cir.offload.container, cir.offload.linked} {
+  cir.func internal private @stub_untagged(%arg0: !s32i) attributes {cu.kernel_name = #cir.cu.kernel_name<"kern_untagged">} {
+    cir.return
+  }
+  cir.func @launch_a_untagged() {
+    %0 = cir.const #cir.int<7> : !s32i
+    %dim10 = cir.const #cir.zero : !rec_dim3_t
+    %shm10 = cir.const #cir.int<0> : !cir.int<u, 64>
+    %str10 = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+    cir.offload.launch [@cir.device.0::@kern_untagged] grid(%dim10 : !rec_dim3_t) block(%dim10 : !rec_dim3_t) shared_mem(%shm10 : !cir.int<u, 64>) stream(%str10 : !cir.ptr<!cir.void>) args(%0 : !s32i)
+    cir.return
+  }
+  cir.func @launch_b_untagged() {
+    %0 = cir.const #cir.int<99> : !s32i
+    cir.call @stub_untagged(%0) : (!s32i) -> ()
+    cir.return
+  }
+  module @cir.device.0 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.func @kern_untagged(%arg0: !s32i) cc(ptx_kernel) {
+      cir.call @use_untagged(%arg0) : (!s32i) -> ()
+      cir.return
+    }
+    cir.func private @use_untagged(!s32i)
+  }
+}
+
+// CHECK-LABEL: cir.func @kern_untagged(%arg0: !s32i) cc(ptx_kernel)
+// CHECK-NEXT: cir.call @use_untagged(%arg0)

@@ -1,0 +1,257 @@
+// RUN: cir-opt %s -split-input-file -cir-offload-raise | FileCheck %s
+// RUN: cir-opt %s -split-input-file -cir-offload-raise="closed-world=false" \
+// RUN:   | FileCheck %s --check-prefix=OPEN
+// RUN: cir-opt %s -split-input-file \
+// RUN:   -pass-pipeline="builtin.module(cir-offload-raise,symbol-dce,cir-offload-lower)" \
+// RUN:   | FileCheck %s --check-prefix=DCE
+
+// Lowering gives back the input.
+// RUN: cir-opt %s -split-input-file -o %t.ref.cir
+// RUN: cir-opt %s -split-input-file \
+// RUN:   -pass-pipeline="builtin.module(cir-offload-raise,cir-offload-lower)" \
+// RUN:   -o %t.lowered.cir
+// RUN: diff %t.ref.cir %t.lowered.cir
+
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
+!s32i = !cir.int<s, 32>
+
+// Internal stub, every use is a launch: the kernel is closed.
+module attributes {cir.offload.container} {
+  builtin.module @host attributes {cir.offload.kind = #cir.offload<host>} {
+    cir.func private @__cudaPushCallConfiguration(!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
+    cir.func internal private @stub_closed(%arg0: !s32i) attributes {cu.kernel_name = #cir.cu.kernel_name<"kern_closed">} {
+      cir.return
+    }
+    cir.func @launch_closed() {
+      %0 = cir.const #cir.int<7> : !s32i
+      %dim = cir.const #cir.zero : !rec_dim3_t
+      %shm = cir.const #cir.int<0> : !cir.int<u, 64>
+      %str = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+      %cfg = cir.call @__cudaPushCallConfiguration(%dim, %dim, %shm, %str) : (!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
+      %cnd = cir.cast int_to_bool %cfg : !cir.int<s, 32> -> !cir.bool
+      cir.if %cnd {
+      } else {
+        cir.call @stub_closed(%0) {cu.kernel_name = #cir.cu.kernel_name<"kern_closed">} : (!s32i) -> ()
+      }
+      cir.return
+    }
+  }
+  builtin.module @device_0 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.func @kern_closed(%arg0: !s32i) cc(ptx_kernel) {
+      cir.return
+    }
+  }
+}
+
+// CHECK: module attributes {cir.offload.container, cir.offload.linked} {
+// CHECK-NEXT: cir.func @launch_closed()
+// CHECK: %[[A:.*]] = cir.const #cir.int<7>
+// CHECK-NOT: cir.call
+// CHECK: cir.offload.launch [@cir.device.0::@kern_closed] grid(%{{.*}} : !rec_dim3) block(%{{.*}} : !rec_dim3) shared_mem(%{{.*}} : !u64i) stream(%{{.*}} : !cir.ptr<!void>) args(%[[A]] : !s32i)
+// CHECK-NEXT: cir.return
+// CHECK: module @cir.device.0 attributes {cir.offload.kind = #cir.offload<device>}
+// CHECK-NEXT: cir.func nested @kern_closed(%arg0: !s32i) cc(ptx_kernel) {
+// CHECK: module @cir.runtime attributes {cir.offload.kind = #cir.offload<host>, cir.offload.saved = {calls = {__cudaPushCallConfiguration = {{.*}}, stub_closed = {{.*}}}, container = {cir.offload.container}, devices = ["device_0"], host = "host"}}
+// CHECK-NEXT: cir.func private @__cudaPushCallConfiguration(
+// CHECK-NEXT: cir.func internal private @stub_closed(
+
+// OPEN-LABEL: cir.func @launch_closed()
+// OPEN: module @cir.device.0
+// OPEN-NEXT: cir.func @kern_closed(
+
+// -----
+
+
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
+!s32i = !cir.int<s, 32>
+
+// External stub: launches may come from other translation units.
+module attributes {cir.offload.container} {
+  builtin.module @host attributes {cir.offload.kind = #cir.offload<host>} {
+    cir.func private @__cudaPushCallConfiguration(!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
+    cir.func @stub_open(%arg0: !s32i) attributes {cu.kernel_name = #cir.cu.kernel_name<"kern_open">} {
+      cir.return
+    }
+    cir.func @launch_open() {
+      %0 = cir.const #cir.int<7> : !s32i
+      %dim = cir.const #cir.zero : !rec_dim3_t
+      %shm = cir.const #cir.int<0> : !cir.int<u, 64>
+      %str = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+      %cfg = cir.call @__cudaPushCallConfiguration(%dim, %dim, %shm, %str) : (!rec_dim3_t, !rec_dim3_t, !cir.int<u, 64>, !cir.ptr<!cir.void>) -> !cir.int<s, 32>
+      %cnd = cir.cast int_to_bool %cfg : !cir.int<s, 32> -> !cir.bool
+      cir.if %cnd {
+      } else {
+        cir.call @stub_open(%0) {cu.kernel_name = #cir.cu.kernel_name<"kern_open">} : (!s32i) -> ()
+      }
+      cir.return
+    }
+  }
+  builtin.module @device_0 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.func @kern_open(%arg0: !s32i) cc(ptx_kernel) {
+      cir.return
+    }
+  }
+}
+
+// CHECK-LABEL: cir.func @launch_open()
+// CHECK: cir.offload.launch [@cir.device.0::@kern_open]
+// CHECK: cir.func @kern_open(
+// CHECK: module @cir.runtime
+// CHECK: cir.func @stub_open(
+
+// -----
+
+
+!s32i = !cir.int<s, 32>
+
+// A stub call outside the push-config shape is not raised and keeps the
+// kernel open.
+module attributes {cir.offload.container} {
+  builtin.module @host attributes {cir.offload.kind = #cir.offload<host>} {
+    cir.func internal private @stub_bare(%arg0: !s32i) attributes {cu.kernel_name = #cir.cu.kernel_name<"kern_bare">} {
+      cir.return
+    }
+    cir.func @launch_bare() {
+      %0 = cir.const #cir.int<7> : !s32i
+      cir.call @stub_bare(%0) {cu.kernel_name = #cir.cu.kernel_name<"kern_bare">} : (!s32i) -> ()
+      cir.return
+    }
+  }
+  builtin.module @device_0 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.func @kern_bare(%arg0: !s32i) cc(ptx_kernel) {
+      cir.return
+    }
+  }
+}
+
+// CHECK: module attributes {cir.offload.container, cir.offload.linked} {
+// CHECK-NEXT: cir.func internal private @stub_bare(
+// CHECK: cir.func @launch_bare()
+// CHECK-NOT: cir.offload.launch
+// CHECK: cir.call @stub_bare(
+// CHECK: cir.func @kern_bare(
+// CHECK: module @cir.runtime attributes {cir.offload.kind = #cir.offload<host>, cir.offload.saved = {container = {cir.offload.container}, devices = ["device_0"], host = "host"}} {
+// CHECK-NEXT: }
+
+// -----
+
+
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
+!s32i = !cir.int<s, 32>
+!u32i = !cir.int<u, 32>
+!u64i = !cir.int<u, 64>
+!fn = !cir.func<(!s32i)>
+
+// HIP: the stub reads the kernel handle, a global holding the stub address.
+// User code also calls hipLaunchKernel, so the declaration stays and the
+// runtime module gets a copy.
+module attributes {cir.offload.container} {
+  builtin.module @host attributes {cir.offload.kind = #cir.offload<host>} {
+    cir.global "private" constant internal @kern_hip = #cir.global_view<@stub_hip> : !cir.ptr<!fn>
+    cir.func private @__hipPushCallConfiguration(!rec_dim3_t, !rec_dim3_t, !u64i, !cir.ptr<!cir.void>) -> !u32i
+    cir.func private @hipLaunchKernel(!cir.ptr<!cir.void>) -> !u32i
+    cir.func internal private @stub_hip(%arg0: !s32i) attributes {cu.kernel_name = #cir.cu.kernel_name<"kern_hip">} {
+      %0 = cir.get_global @kern_hip : !cir.ptr<!cir.ptr<!fn>>
+      %1 = cir.cast bitcast %0 : !cir.ptr<!cir.ptr<!fn>> -> !cir.ptr<!cir.void>
+      %2 = cir.call @hipLaunchKernel(%1) : (!cir.ptr<!cir.void>) -> !u32i
+      cir.return
+    }
+    cir.func @launch_hip() {
+      %0 = cir.const #cir.int<7> : !s32i
+      %dim = cir.const #cir.zero : !rec_dim3_t
+      %shm = cir.const #cir.int<0> : !u64i
+      %str = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+      %cfg = cir.call @__hipPushCallConfiguration(%dim, %dim, %shm, %str) : (!rec_dim3_t, !rec_dim3_t, !u64i, !cir.ptr<!cir.void>) -> !u32i
+      %cnd = cir.cast int_to_bool %cfg : !u32i -> !cir.bool
+      cir.if %cnd {
+      } else {
+        cir.call @stub_hip(%0) : (!s32i) -> ()
+      }
+      cir.return
+    }
+    cir.func @direct(%p: !cir.ptr<!cir.void>) {
+      %0 = cir.call @hipLaunchKernel(%p) : (!cir.ptr<!cir.void>) -> !u32i
+      cir.return
+    }
+  }
+  builtin.module @device_0 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.func @kern_hip(%arg0: !s32i) cc(amdgpu_kernel) {
+      cir.return
+    }
+  }
+}
+
+// CHECK: module attributes {cir.offload.container, cir.offload.linked} {
+// CHECK-NEXT: cir.func private @hipLaunchKernel(
+// CHECK-NEXT: cir.func @launch_hip()
+// CHECK: cir.offload.launch [@cir.device.0::@kern_hip]
+// CHECK: cir.func @direct(
+// CHECK: cir.func nested @kern_hip(
+// CHECK: module @cir.runtime attributes {cir.offload.kind = #cir.offload<host>, cir.offload.saved = {after = {stub_hip = ["hipLaunchKernel"]}, {{.*}}}}
+// CHECK-NEXT: cir.global "private" constant internal @kern_hip = #cir.global_view<@stub_hip>
+// CHECK-NEXT: cir.func private @__hipPushCallConfiguration(
+// CHECK-NEXT: cir.func private @hipLaunchKernel(
+// CHECK-NEXT: cir.func internal private @stub_hip(
+
+// -----
+
+
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
+!s32i = !cir.int<s, 32>
+!u64i = !cir.int<u, 64>
+
+// Only a dead function launches kern_dead: symbol-dce erases the kernel and
+// lowering drops its stub.
+module attributes {cir.offload.container} {
+  builtin.module @host attributes {cir.offload.kind = #cir.offload<host>} {
+    cir.func private @__cudaPushCallConfiguration(!rec_dim3_t, !rec_dim3_t, !u64i, !cir.ptr<!cir.void>) -> !s32i
+    cir.func internal private @stub_live(%arg0: !s32i) attributes {cu.kernel_name = #cir.cu.kernel_name<"kern_live">} {
+      cir.return
+    }
+    cir.func internal private @stub_dead(%arg0: !s32i) attributes {cu.kernel_name = #cir.cu.kernel_name<"kern_dead">} {
+      cir.return
+    }
+    cir.func @launch_live() {
+      %0 = cir.const #cir.int<7> : !s32i
+      %dim = cir.const #cir.zero : !rec_dim3_t
+      %shm = cir.const #cir.int<0> : !u64i
+      %str = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+      %cfg = cir.call @__cudaPushCallConfiguration(%dim, %dim, %shm, %str) : (!rec_dim3_t, !rec_dim3_t, !u64i, !cir.ptr<!cir.void>) -> !s32i
+      %cnd = cir.cast int_to_bool %cfg : !s32i -> !cir.bool
+      cir.if %cnd {
+      } else {
+        cir.call @stub_live(%0) : (!s32i) -> ()
+      }
+      cir.return
+    }
+    cir.func internal private @launch_dead() {
+      %0 = cir.const #cir.int<7> : !s32i
+      %dim = cir.const #cir.zero : !rec_dim3_t
+      %shm = cir.const #cir.int<0> : !u64i
+      %str = cir.const #cir.ptr<null> : !cir.ptr<!cir.void>
+      %cfg = cir.call @__cudaPushCallConfiguration(%dim, %dim, %shm, %str) : (!rec_dim3_t, !rec_dim3_t, !u64i, !cir.ptr<!cir.void>) -> !s32i
+      %cnd = cir.cast int_to_bool %cfg : !s32i -> !cir.bool
+      cir.if %cnd {
+      } else {
+        cir.call @stub_dead(%0) : (!s32i) -> ()
+      }
+      cir.return
+    }
+  }
+  builtin.module @device_0 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.func @kern_live(%arg0: !s32i) cc(ptx_kernel) {
+      cir.return
+    }
+    cir.func @kern_dead(%arg0: !s32i) cc(ptx_kernel) {
+      cir.return
+    }
+  }
+}
+
+// DCE-LABEL: cir.func internal private @stub_live(
+// DCE-NOT: @stub_dead
+// DCE: cir.func @launch_live()
+// DCE-NOT: @launch_dead
+// DCE: module @device_0
+// DCE-NEXT: cir.func @kern_live(
+// DCE-NOT: @kern_dead

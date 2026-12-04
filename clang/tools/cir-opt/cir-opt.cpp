@@ -145,6 +145,18 @@ int main(int argc, char **argv) {
     return mlir::createOffloadPointerFactsPass();
   });
 
+  ::mlir::registerPass([]() -> std::unique_ptr<::mlir::Pass> {
+    return mlir::createOffloadRaisePass();
+  });
+
+  ::mlir::registerPass([]() -> std::unique_ptr<::mlir::Pass> {
+    return mlir::createOffloadLowerPass();
+  });
+
+  ::mlir::registerPass([]() -> std::unique_ptr<::mlir::Pass> {
+    return mlir::createOffloadSCCPPass();
+  });
+
   mlir::acc::registerOpenACCPasses();
   cir::direct::registerCIRToLLVMPasses();
   mlir::registerTransformsPasses();

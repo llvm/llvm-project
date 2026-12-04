@@ -1,0 +1,31 @@
+// RUN: cir-opt %s -cir-offload-lower | FileCheck %s
+
+!u32i = !cir.int<u, 32>
+!u64i = !cir.int<u, 64>
+!void = !cir.void
+
+// No store follows the allocation, as after the slot was promoted: lowering
+// goes through a new slot.
+module attributes {cir.offload.container, cir.offload.linked} {
+  cir.func @f(%n: !u64i) -> !u32i {
+    %p, %err = cir.offload.alloc %n : !u64i -> (!cir.ptr<!void>, !u32i)
+    %ferr = cir.offload.free %p : !cir.ptr<!void> -> !u32i
+    cir.return %err : !u32i
+  }
+  module @cir.device.0 attributes {cir.offload.kind = #cir.offload<device>} {
+  }
+  module @cir.runtime attributes {cir.offload.kind = #cir.offload<host>, cir.offload.saved = {calls = {cudaFree = {}, cudaMalloc = {}}, container = {cir.offload.container}, devices = ["device_0"], host = "host"}} {
+    cir.func private @cudaMalloc(!cir.ptr<!cir.ptr<!void>>, !u64i) -> !u32i
+    cir.func private @cudaFree(!cir.ptr<!void>) -> !u32i
+  }
+}
+
+// CHECK: module @host attributes {cir.offload.kind = #cir.offload<host>} {
+// CHECK-NEXT: cir.func private @cudaMalloc(
+// CHECK-NEXT: cir.func private @cudaFree(
+// CHECK-NEXT: cir.func @f(
+// CHECK-NEXT: %[[SLOT:.*]] = cir.alloca "offload.alloc.slot" align(8) : !cir.ptr<!cir.ptr<!void>>
+// CHECK-NEXT: %[[ERR:.*]] = cir.call @cudaMalloc(%[[SLOT]], %arg0) : (!cir.ptr<!cir.ptr<!void>>, !u64i) -> !u32i
+// CHECK-NEXT: %[[P:.*]] = cir.load %[[SLOT]] : !cir.ptr<!cir.ptr<!void>>, !cir.ptr<!void>
+// CHECK-NEXT: cir.call @cudaFree(%[[P]]) : (!cir.ptr<!void>) -> !u32i
+// CHECK-NEXT: cir.return %[[ERR]]

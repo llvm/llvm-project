@@ -330,6 +330,61 @@ def CallConvLowering : CIRPass<"cir-call-conv-lowering", "mlir::ModuleOp"> {
   ];
 }
 
+def OffloadRaise : CIRPass<"cir-offload-raise", "mlir::ModuleOp"> {
+  let summary = "Raise host kernel launches to cir.offload.launch";
+  let description = [{
+    Turns a `cir.offload.container` into linked form. The host symbols move to
+    the container top level and each device module is renamed
+    `cir.device.N`. Each launch site in the shape CIRGen emits becomes a
+    `cir.offload.launch` that refers to the kernel in every device module.
+    `cudaMalloc`/`hipMalloc` and `cudaFree`/`hipFree` calls become
+    `cir.offload.alloc` and `cir.offload.free`.
+
+    The machinery these ops stand for (device stubs, kernel handles and
+    runtime declarations) moves to `module @cir.runtime`, together with what
+    lowering needs to rebuild the calls and the flat container. Symbols in it
+    are never erased by `symbol-dce`.
+
+    A public kernel gets `nested` visibility when every launch of it is
+    raised: the host stub has internal linkage, nothing but the stub refers to
+    it, and no device code refers to the kernel. Stock `sccp` then propagates
+    launch arguments into the kernel and `symbol-dce` erases kernels that are
+    never launched.
+
+    `cir-offload-lower` gives back the flat container.
+  }];
+  let options = [
+    Option<"closedWorld", "closed-world", "bool", /*default=*/"true",
+           "Give kernels whose launches are all raised nested visibility">,
+  ];
+  let constructor = "mlir::createOffloadRaisePass()";
+  let dependentDialects = ["cir::CIRDialect"];
+}
+
+def OffloadLower : CIRPass<"cir-offload-lower", "mlir::ModuleOp"> {
+  let summary = "Lower cir.offload.launch and restore the flat container";
+  let description = [{
+    Inverse of `cir-offload-raise`. Each `cir.offload.launch` becomes the push
+    configuration call, the `cir.if` and the stub call, each allocation and
+    free the runtime call. The runtime module goes back into the host module,
+    minus the stubs no launch is left for. Kernel visibility and device module
+    names are restored.
+  }];
+  let constructor = "mlir::createOffloadLowerPass()";
+  let dependentDialects = ["cir::CIRDialect"];
+}
+
+def OffloadSCCP : CIRPass<"cir-offload-sccp", "mlir::ModuleOp"> {
+  let summary = "Run sccp with each device module as the launch callee";
+  let description = [{
+    A `cir.offload.launch` calls the kernel in the first device module. With
+    several device modules, this runs `sccp` once per module, each time with
+    the launches calling that module's copy of the kernel.
+  }];
+  let constructor = "mlir::createOffloadSCCPPass()";
+  let dependentDialects = ["cir::CIRDialect"];
+}
+
 def OffloadDeadKernelElimination
     : CIRPass<"cir-offload-dead-kernel-elimination", "mlir::ModuleOp"> {
   let summary = "Remove device kernels that can never be launched";

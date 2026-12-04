@@ -1,0 +1,100 @@
+// RUN: cir-opt %s -split-input-file -cir-offload-raise | FileCheck %s
+
+// Lowering gives back the input.
+// RUN: cir-opt %s -split-input-file -o %t.ref.cir
+// RUN: cir-opt %s -split-input-file \
+// RUN:   -pass-pipeline="builtin.module(cir-offload-raise,cir-offload-lower)" \
+// RUN:   -o %t.lowered.cir
+// RUN: diff %t.ref.cir %t.lowered.cir
+
+!u32i = !cir.int<u, 32>
+!u64i = !cir.int<u, 64>
+!void = !cir.void
+
+module attributes {cir.offload.container} {
+  builtin.module @host attributes {cir.offload.kind = #cir.offload<host>} {
+    cir.func private @cudaMalloc(!cir.ptr<!cir.ptr<!void>>, !u64i) -> !u32i
+    cir.func private @cudaFree(!cir.ptr<!void>) -> !u32i
+    cir.func linkonce_odr @_Z10cudaMallocIfE9cudaErrorPPT_m(%arg0: !cir.ptr<!cir.ptr<!cir.float>>, %arg1: !u64i) -> !u32i {
+      %0 = cir.cast bitcast %arg0 : !cir.ptr<!cir.ptr<!cir.float>> -> !cir.ptr<!cir.ptr<!void>>
+      %1 = cir.call @cudaMalloc(%0, %arg1) : (!cir.ptr<!cir.ptr<!void>>, !u64i) -> !u32i
+      cir.return %1 : !u32i
+    }
+
+    cir.func @cuda(%n: !u64i) -> !u32i {
+      %slot = cir.alloca "p" align(8) : !cir.ptr<!cir.ptr<!cir.float>>
+      %cast = cir.cast bitcast %slot : !cir.ptr<!cir.ptr<!cir.float>> -> !cir.ptr<!cir.ptr<!void>>
+      %err = cir.call @cudaMalloc(%cast, %n) : (!cir.ptr<!cir.ptr<!void>>, !u64i) -> !u32i
+      %p = cir.load %slot : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
+      %pv = cir.cast bitcast %p : !cir.ptr<!cir.float> -> !cir.ptr<!void>
+      %ferr = cir.call @cudaFree(%pv) : (!cir.ptr<!void>) -> !u32i
+      cir.return %err : !u32i
+    }
+
+    // Differs from the first cudaMalloc call: the op keeps its attributes.
+    cir.func @cuda_nothrow(%n: !u64i) {
+      %slot = cir.alloca "p" align(8) : !cir.ptr<!cir.ptr<!void>>
+      %err = cir.call @cudaMalloc(%slot, %n) {nothrow} : (!cir.ptr<!cir.ptr<!void>>, !u64i) -> !u32i
+      cir.return
+    }
+
+    cir.func @shim(%n: !u64i) {
+      %slot = cir.alloca "p" align(8) : !cir.ptr<!cir.ptr<!cir.float>>
+      %err = cir.call @_Z10cudaMallocIfE9cudaErrorPPT_m(%slot, %n) : (!cir.ptr<!cir.ptr<!cir.float>>, !u64i) -> !u32i
+      cir.return
+    }
+  }
+  builtin.module @device_0 attributes {cir.offload.kind = #cir.offload<device>} {
+  }
+}
+
+// CHECK: module attributes {cir.offload.container, cir.offload.linked} {
+// CHECK-NEXT: cir.func @cuda(
+// CHECK: %[[CAST:.*]] = cir.cast bitcast
+// CHECK-NEXT: %[[P:.*]], %[[ERR:.*]] = cir.offload.alloc %{{.*}} : !u64i -> (!cir.ptr<!void>, !u32i)
+// CHECK-NEXT: cir.store %[[P]], %[[CAST]] : !cir.ptr<!void>, !cir.ptr<!cir.ptr<!void>>
+// CHECK-NOT: cir.call
+// CHECK: cir.offload.free %{{.*}} : !cir.ptr<!void> -> !u32i
+// CHECK-NEXT: cir.return %[[ERR]]
+
+// CHECK: cir.func @cuda_nothrow(
+// CHECK: cir.offload.alloc %{{.*}} : !u64i -> (!cir.ptr<!void>, !u32i) {cir.offload.runtime_call = {arg_attrs = [{}, {}], calling_conv = #cir.calling_conv<c>, nothrow, tail_call_kind = #cir.tail_call_kind<none>}}
+
+// CHECK: cir.func @shim(
+// CHECK: %[[SLOT:.*]] = cir.alloca
+// CHECK-NEXT: %[[P:.*]], %{{.*}} = cir.offload.alloc %{{.*}} : !u64i -> (!cir.ptr<!cir.float>, !u32i)
+// CHECK-NEXT: cir.store %[[P]], %[[SLOT]] : !cir.ptr<!cir.float>, !cir.ptr<!cir.ptr<!cir.float>>
+
+// CHECK: module @cir.runtime attributes {cir.offload.kind = #cir.offload<host>, cir.offload.saved = {calls = {_Z10cudaMallocIfE9cudaErrorPPT_m = {{.*}}, cudaFree = {{.*}}, cudaMalloc = {{.*}}}
+// CHECK-NEXT: cir.func private @cudaMalloc(
+// CHECK-NEXT: cir.func private @cudaFree(
+// CHECK-NEXT: cir.func linkonce_odr @_Z10cudaMallocIfE9cudaErrorPPT_m(
+
+// -----
+
+!u32i = !cir.int<u, 32>
+!u64i = !cir.int<u, 64>
+!void = !cir.void
+
+module attributes {cir.offload.container} {
+  builtin.module @host attributes {cir.offload.kind = #cir.offload<host>} {
+    cir.func private @hipMalloc(!cir.ptr<!cir.ptr<!void>>, !u64i) -> !u32i
+    cir.func private @hipFree(!cir.ptr<!void>) -> !u32i
+    cir.func @hip(%n: !u64i) {
+      %slot = cir.alloca "p" align(8) : !cir.ptr<!cir.ptr<!void>>
+      %err = cir.call @hipMalloc(%slot, %n) : (!cir.ptr<!cir.ptr<!void>>, !u64i) -> !u32i
+      %p = cir.load %slot : !cir.ptr<!cir.ptr<!void>>, !cir.ptr<!void>
+      %ferr = cir.call @hipFree(%p) : (!cir.ptr<!void>) -> !u32i
+      cir.return
+    }
+  }
+  builtin.module @device_0 attributes {cir.offload.kind = #cir.offload<device>} {
+  }
+}
+
+// CHECK-LABEL: cir.func @hip(
+// CHECK: cir.offload.alloc %{{.*}} : !u64i -> (!cir.ptr<!void>, !u32i){{$}}
+// CHECK: cir.offload.free %{{.*}} : !cir.ptr<!void> -> !u32i{{$}}
+// CHECK: module @cir.runtime
+// CHECK-NEXT: cir.func private @hipMalloc(
+// CHECK-NEXT: cir.func private @hipFree(
