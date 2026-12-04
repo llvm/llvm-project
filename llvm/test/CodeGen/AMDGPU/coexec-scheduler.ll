@@ -726,9 +726,9 @@ define amdgpu_kernel void @ds_wmma_block_carried(ptr addrspace(3) %base, ptr add
 ; GCN-NEXT:    v_mov_b64_e32 v[72:73], s[14:15]
 ; GCN-NEXT:    s_add_co_i32 s0, s0, s1
 ; GCN-NEXT:    v_mov_b64_e32 v[70:71], s[12:13]
-; GCN-NEXT:    v_mov_b64_e32 v[68:69], s[10:11]
 ; GCN-NEXT:    s_wait_dscnt 0x0
 ; GCN-NEXT:    v_wmma_f32_16x16x32_f16 v[8:15], v[24:31], v[58:65], v[8:15]
+; GCN-NEXT:    v_mov_b64_e32 v[68:69], s[10:11]
 ; GCN-NEXT:    v_mov_b64_e32 v[66:67], s[8:9]
 ; GCN-NEXT:    v_wmma_f32_16x16x32_f16 v[50:57], v[42:49], v[16:23], v[50:57]
 ; GCN-NEXT:    ds_load_tr16_b128 v[42:45], v32
@@ -985,12 +985,11 @@ define amdgpu_kernel void @ds_wmma_loop_carried(ptr addrspace(3) %base, ptr addr
 ; GCN-NEXT:    s_mov_b32 s14, s8
 ; GCN-NEXT:    s_mov_b32 s15, s8
 ; GCN-NEXT:    v_mov_b64_e32 v[70:71], s[12:13]
-; GCN-NEXT:    v_mov_b64_e32 v[72:73], s[14:15]
-; GCN-NEXT:    v_mov_b64_e32 v[68:69], s[10:11]
-; GCN-NEXT:    v_mov_b64_e32 v[66:67], s[8:9]
 ; GCN-NEXT:    s_wait_kmcnt 0x0
-; GCN-NEXT:    v_mov_b32_e32 v32, s2
 ; GCN-NEXT:    s_bitcmp1_b32 s0, 0
+; GCN-NEXT:    v_mov_b32_e32 v32, s2
+; GCN-NEXT:    v_mov_b64_e32 v[72:73], s[14:15]
+; GCN-NEXT:    s_cselect_b32 vcc_lo, exec_lo, 0
 ; GCN-NEXT:    ds_load_tr16_b128 v[16:19], v32 offset:512
 ; GCN-NEXT:    ds_load_tr16_b128 v[20:23], v32 offset:576
 ; GCN-NEXT:    ds_load_tr16_b128 v[50:53], v32 offset:768
@@ -999,13 +998,14 @@ define amdgpu_kernel void @ds_wmma_loop_carried(ptr addrspace(3) %base, ptr addr
 ; GCN-NEXT:    ds_load_tr16_b128 v[38:41], v32 offset:64
 ; GCN-NEXT:    ds_load_tr16_b128 v[24:27], v32 offset:256
 ; GCN-NEXT:    ds_load_tr16_b128 v[28:31], v32 offset:320
+; GCN-NEXT:    v_mov_b64_e32 v[68:69], s[10:11]
 ; GCN-NEXT:    ds_load_tr16_b128 v[58:61], v32 offset:384
 ; GCN-NEXT:    ds_load_tr16_b128 v[62:65], v32 offset:448
+; GCN-NEXT:    v_mov_b64_e32 v[66:67], s[8:9]
 ; GCN-NEXT:    ds_load_tr16_b128 v[74:77], v32 offset:640
 ; GCN-NEXT:    ds_load_tr16_b128 v[78:81], v32 offset:704
 ; GCN-NEXT:    ds_load_tr16_b128 v[82:85], v32 offset:896
 ; GCN-NEXT:    ds_load_tr16_b128 v[86:89], v32 offset:960
-; GCN-NEXT:    s_cselect_b32 vcc_lo, exec_lo, 0
 ; GCN-NEXT:    s_add_co_i32 s0, s2, s1
 ; GCN-NEXT:    s_wait_dscnt 0xc
 ; GCN-NEXT:    v_wmma_f32_16x16x32_f16 v[42:49], v[16:23], v[66:73], 0
@@ -1032,9 +1032,9 @@ define amdgpu_kernel void @ds_wmma_loop_carried(ptr addrspace(3) %base, ptr addr
 ; GCN-NEXT:    v_mov_b64_e32 v[72:73], s[14:15]
 ; GCN-NEXT:    s_add_co_i32 s0, s0, s1
 ; GCN-NEXT:    v_mov_b64_e32 v[70:71], s[12:13]
-; GCN-NEXT:    v_mov_b64_e32 v[68:69], s[10:11]
 ; GCN-NEXT:    s_wait_dscnt 0x0
 ; GCN-NEXT:    v_wmma_f32_16x16x32_f16 v[8:15], v[24:31], v[58:65], v[8:15]
+; GCN-NEXT:    v_mov_b64_e32 v[68:69], s[10:11]
 ; GCN-NEXT:    v_mov_b64_e32 v[66:67], s[8:9]
 ; GCN-NEXT:    v_wmma_f32_16x16x32_f16 v[0:7], v[34:41], v[50:57], v[0:7]
 ; GCN-NEXT:    ds_load_tr16_b128 v[34:37], v32
@@ -1280,12 +1280,11 @@ define amdgpu_kernel void @ds_wmma_no_block_carried(ptr addrspace(3) %base, ptr 
 ; GCN-NEXT:    s_mov_b32 s14, s8
 ; GCN-NEXT:    s_mov_b32 s15, s8
 ; GCN-NEXT:    v_mov_b64_e32 v[102:103], s[12:13]
-; GCN-NEXT:    v_mov_b64_e32 v[104:105], s[14:15]
-; GCN-NEXT:    v_mov_b64_e32 v[100:101], s[10:11]
-; GCN-NEXT:    v_mov_b64_e32 v[98:99], s[8:9]
 ; GCN-NEXT:    s_wait_kmcnt 0x0
-; GCN-NEXT:    v_mov_b32_e32 v48, s0
 ; GCN-NEXT:    s_bitcmp1_b32 s1, 0
+; GCN-NEXT:    v_mov_b32_e32 v48, s0
+; GCN-NEXT:    v_mov_b64_e32 v[104:105], s[14:15]
+; GCN-NEXT:    s_cselect_b32 vcc_lo, exec_lo, 0
 ; GCN-NEXT:    ds_load_tr16_b128 v[0:3], v48
 ; GCN-NEXT:    ds_load_tr16_b128 v[4:7], v48 offset:64
 ; GCN-NEXT:    ds_load_tr16_b128 v[66:69], v48 offset:256
@@ -1302,7 +1301,8 @@ define amdgpu_kernel void @ds_wmma_no_block_carried(ptr addrspace(3) %base, ptr 
 ; GCN-NEXT:    ds_load_tr16_b128 v[86:89], v48 offset:704
 ; GCN-NEXT:    ds_load_tr16_b128 v[90:93], v48 offset:896
 ; GCN-NEXT:    ds_load_tr16_b128 v[94:97], v48 offset:960
-; GCN-NEXT:    s_cselect_b32 vcc_lo, exec_lo, 0
+; GCN-NEXT:    v_mov_b64_e32 v[100:101], s[10:11]
+; GCN-NEXT:    v_mov_b64_e32 v[98:99], s[8:9]
 ; GCN-NEXT:    s_wait_dscnt 0xe
 ; GCN-NEXT:    v_wmma_f32_16x16x32_f16 v[50:57], v[0:7], v[98:105], 0
 ; GCN-NEXT:    s_wait_dscnt 0xc
