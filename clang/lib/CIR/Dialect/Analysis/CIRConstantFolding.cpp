@@ -115,6 +115,10 @@ mlir::Attribute ConstantFolder::foldResult(mlir::OpResult result,
     return foldRegionBranchResult(branch, result.getResultNumber(), operands,
                                   depth);
 
+  // TODO: Drop this once cir.cmp has a folder.
+  if (auto cmp = mlir::dyn_cast<CmpOp>(def))
+    return cmp.foldConstantOperands(operands[0], operands[1]);
+
   // CIR folders never update their operation in place, so this leaves the IR
   // unchanged.
   llvm::SmallVector<mlir::OpFoldResult> results;
