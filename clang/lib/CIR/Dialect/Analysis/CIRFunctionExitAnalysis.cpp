@@ -611,7 +611,8 @@ Exits FunctionExitAnalyzer::visitCleanupScope(CleanupScopeOp op, bool entered) {
   return bodyExits | (cleanupExits & functionExits);
 }
 
-llvm::StringRef cir::stringifyFunctionExitKind(FunctionExitKind kind) {
+/// The remark tag for `kind`.
+static llvm::StringRef stringifyFunctionExitKind(FunctionExitKind kind) {
   switch (kind) {
   case FunctionExitKind::Unknown:
     return "unknown";
@@ -627,7 +628,8 @@ llvm::StringRef cir::stringifyFunctionExitKind(FunctionExitKind kind) {
   llvm_unreachable("unknown FunctionExitKind");
 }
 
-llvm::StringRef cir::describeFunctionExitKind(FunctionExitKind kind) {
+/// A plain description of `kind`.
+static llvm::StringRef describeFunctionExitKind(FunctionExitKind kind) {
   switch (kind) {
   case FunctionExitKind::Unknown:
     return "the body could not be analyzed";

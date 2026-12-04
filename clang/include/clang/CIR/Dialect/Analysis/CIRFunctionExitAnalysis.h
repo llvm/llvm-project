@@ -40,11 +40,6 @@ enum class FunctionExitKind {
   MustReachEnd,
 };
 
-llvm::StringRef stringifyFunctionExitKind(FunctionExitKind kind);
-
-/// A plain description of `kind`.
-llvm::StringRef describeFunctionExitKind(FunctionExitKind kind);
-
 struct FunctionExitResult {
   cir::FuncOp func;
   FunctionExitKind kind = FunctionExitKind::Unknown;
