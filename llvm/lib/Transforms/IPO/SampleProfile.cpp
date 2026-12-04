@@ -251,7 +251,8 @@ public:
       std::function<TargetTransformInfo &(Function &)> GetTargetTransformInfo,
       std::function<const TargetLibraryInfo &(Function &)> GetTLI,
       LazyCallGraph &CG, bool DisableSampleProfileInlining,
-      bool UseFlattenedProfile)
+      bool UseFlattenedProfile,
+      std::shared_ptr<const sampleprof::SharedSampleProfile> SharedProfile)
       : SampleProfileLoaderBaseImpl(std::string(Name), std::string(RemapName),
                                     std::move(FS)),
         Opts(Opts), ProfileMergeInlinee(Opts.sample_profile_merge_inlinee),
@@ -272,7 +273,8 @@ public:
                                     LTOPhase, InlinePass::SampleProfileInliner})
                               : CSINLINE_DEBUG),
         DisableSampleProfileInlining(DisableSampleProfileInlining),
-        UseFlattenedProfile(UseFlattenedProfile) {}
+        UseFlattenedProfile(UseFlattenedProfile),
+        SharedProfile(std::move(SharedProfile)) {}
 
   bool doInitialization(Module &M, FunctionAnalysisManager *FAM = nullptr);
   bool runOnModule(Module &M, ModuleAnalysisManager &AM,
@@ -398,6 +400,9 @@ protected:
 
   // A helper to implement the sample profile matching algorithm.
   std::unique_ptr<SampleProfileMatcher> MatchingManager;
+
+  // Optional pre-parsed shared profile to share across parallel modules.
+  std::shared_ptr<const sampleprof::SharedSampleProfile> SharedProfile;
 
 private:
   const char *getAnnotatedRemarkPassName() const {
@@ -1774,8 +1779,13 @@ bool SampleProfileLoader::doInitialization(Module &M,
   InlineOpts =
       SampleProfileLoaderPass::getInlineOptions(Ctx.getLibraryOptions(), {});
 
-  auto ReaderOrErr = SampleProfileReader::create(
-      Filename, Ctx, *FS, FSDiscriminatorPass::Base, RemappingFilename);
+  auto ReaderOrErr =
+      SharedProfile ? SampleProfileReader::create(SharedProfile, Ctx, *FS,
+                                                  FSDiscriminatorPass::Base,
+                                                  RemappingFilename)
+                    : SampleProfileReader::create(Filename, Ctx, *FS,
+                                                  FSDiscriminatorPass::Base,
+                                                  RemappingFilename);
   if (std::error_code EC = ReaderOrErr.getError()) {
     std::string Msg = "Could not open profile: " + EC.message();
     Ctx.diagnose(DiagnosticInfoSampleProfile(Filename, Msg));
@@ -1792,7 +1802,7 @@ bool SampleProfileLoader::doInitialization(Module &M,
     return false;
   }
 
-  PSL = Reader->getProfileSymbolList();
+  PSL = Reader->takeSharedProfileSymbolList();
 
   DisableSampleProfileInlining =
       !valueOr(Opts.sample_loader_inlining, !DisableSampleProfileInlining);
@@ -2176,11 +2186,13 @@ SampleProfileLoaderPass::getInlineOptions(const cl::LibraryOptionsContext &C,
 SampleProfileLoaderPass::SampleProfileLoaderPass(
     std::string File, std::string RemappingFile, ThinOrFullLTOPhase LTOPhase,
     IntrusiveRefCntPtr<vfs::FileSystem> FS, bool DisableSampleProfileInlining,
-    bool UseFlattenedProfile)
+    bool UseFlattenedProfile,
+    std::shared_ptr<const sampleprof::SharedSampleProfile> SharedProfile)
     : ProfileFileName(File), ProfileRemappingFileName(RemappingFile),
       LTOPhase(LTOPhase), FS(std::move(FS)),
       DisableSampleProfileInlining(DisableSampleProfileInlining),
-      UseFlattenedProfile(UseFlattenedProfile) {}
+      UseFlattenedProfile(UseFlattenedProfile),
+      SharedProfile(std::move(SharedProfile)) {}
 
 PreservedAnalyses SampleProfileLoaderPass::run(Module &M,
                                                ModuleAnalysisManager &AM) {
@@ -2209,7 +2221,7 @@ PreservedAnalyses SampleProfileLoaderPass::run(Module &M,
       ProfileRemappingFileName.empty() ? Opts.sample_profile_remapping_file
                                        : StringRef(ProfileRemappingFileName),
       LTOPhase, FS, GetAssumptionCache, GetTTI, GetTLI, CG,
-      DisableSampleProfileInlining, UseFlattenedProfile);
+      DisableSampleProfileInlining, UseFlattenedProfile, SharedProfile);
   if (!SampleLoader.doInitialization(M, &FAM))
     return PreservedAnalyses::all();
 

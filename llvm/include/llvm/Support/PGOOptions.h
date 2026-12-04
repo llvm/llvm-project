@@ -16,8 +16,13 @@
 
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Error.h"
+#include <memory>
 
 namespace llvm {
+namespace sampleprof {
+class SharedSampleProfile;
+} // namespace sampleprof
+
 /// A struct capturing PGO tunables.
 struct PGOOptions {
   enum PGOAction { NoAction, IRInstr, IRUse, SampleUse };
@@ -42,6 +47,7 @@ struct PGOOptions {
   bool DebugInfoForProfiling = false;
   bool PseudoProbeForProfiling = false;
   bool AtomicCounterUpdate = false;
+  std::shared_ptr<const sampleprof::SharedSampleProfile> SharedSampleProfile;
 };
 } // namespace llvm
 

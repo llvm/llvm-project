@@ -19,9 +19,14 @@
 #include "llvm/Pass.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/VirtualFileSystemFwd.h"
+#include <memory>
 #include <string>
 
 namespace llvm {
+
+namespace sampleprof {
+class SharedSampleProfile;
+} // namespace sampleprof
 
 class LLVMContext;
 class Module;
@@ -50,7 +55,9 @@ public:
       ThinOrFullLTOPhase LTOPhase = ThinOrFullLTOPhase::None,
       IntrusiveRefCntPtr<vfs::FileSystem> FS = nullptr,
       bool DisableSampleProfileInlining = false,
-      bool UseFlattenedProfile = false);
+      bool UseFlattenedProfile = false,
+      std::shared_ptr<const sampleprof::SharedSampleProfile> SharedProfile =
+          nullptr);
 
   LLVM_ABI PreservedAnalyses run(Module &M, ModuleAnalysisManager &AM);
 
@@ -69,6 +76,7 @@ private:
   IntrusiveRefCntPtr<vfs::FileSystem> FS;
   bool DisableSampleProfileInlining;
   bool UseFlattenedProfile;
+  std::shared_ptr<const sampleprof::SharedSampleProfile> SharedProfile;
 };
 
 } // end namespace llvm
