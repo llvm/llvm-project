@@ -475,8 +475,7 @@ static bool maybeCaptured(Value v) {
     Value v = todo.pop_back_val();
     for (Operation *user : v.getUsers()) {
       // When an operation is known to create an alias of the value, consider
-      // if the alias is captured as well. The operation itself may still
-      // capture the value, so it goes through the remaining checks.
+      // if the alias is captured as well.
       if (propagatesCapture(user) == v)
         todo.push_back(user->getResult(0));
 
