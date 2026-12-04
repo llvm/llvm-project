@@ -183,8 +183,7 @@ define i64 @sremneg2_64(i64 %0) {
 define signext i32 @sdiv8_32(i32 signext %0) {
 ; NOSFB-LABEL: sdiv8_32:
 ; NOSFB:       # %bb.0:
-; NOSFB-NEXT:    slli a1, a0, 1
-; NOSFB-NEXT:    srli a1, a1, 61
+; NOSFB-NEXT:    srli a1, a0, 61
 ; NOSFB-NEXT:    add a0, a0, a1
 ; NOSFB-NEXT:    sraiw a0, a0, 3
 ; NOSFB-NEXT:    ret
@@ -204,8 +203,7 @@ define signext i32 @sdiv8_32(i32 signext %0) {
 define signext i32 @sdivneg8_32(i32 signext %0) {
 ; NOSFB-LABEL: sdivneg8_32:
 ; NOSFB:       # %bb.0:
-; NOSFB-NEXT:    slli a1, a0, 1
-; NOSFB-NEXT:    srli a1, a1, 61
+; NOSFB-NEXT:    srli a1, a0, 61
 ; NOSFB-NEXT:    add a0, a0, a1
 ; NOSFB-NEXT:    sraiw a0, a0, 3
 ; NOSFB-NEXT:    neg a0, a0
@@ -271,8 +269,7 @@ define i64 @sdivneg8_64(i64 %0) {
 define signext i32 @srem8_32(i32 signext %0) {
 ; NOSFB-LABEL: srem8_32:
 ; NOSFB:       # %bb.0:
-; NOSFB-NEXT:    slli a1, a0, 1
-; NOSFB-NEXT:    srli a1, a1, 61
+; NOSFB-NEXT:    srli a1, a0, 61
 ; NOSFB-NEXT:    add a1, a1, a0
 ; NOSFB-NEXT:    andi a1, a1, -8
 ; NOSFB-NEXT:    subw a0, a0, a1
@@ -295,8 +292,7 @@ define signext i32 @srem8_32(i32 signext %0) {
 define signext i32 @sremneg8_32(i32 signext %0) {
 ; NOSFB-LABEL: sremneg8_32:
 ; NOSFB:       # %bb.0:
-; NOSFB-NEXT:    slli a1, a0, 1
-; NOSFB-NEXT:    srli a1, a1, 61
+; NOSFB-NEXT:    srli a1, a0, 61
 ; NOSFB-NEXT:    add a1, a1, a0
 ; NOSFB-NEXT:    andi a1, a1, -8
 ; NOSFB-NEXT:    subw a0, a0, a1
