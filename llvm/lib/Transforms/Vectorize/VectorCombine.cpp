@@ -5341,9 +5341,7 @@ static bool isKnownNonPositive(const Value *V, const SimplifyQuery &SQ,
   if (Depth > MaxLocalDepth)
     return false;
 
-  auto NumSignBits = [&](const Value *X) {
-    return ComputeNumSignBits(X, SQ.DL, SQ.AC, SQ.CtxI, SQ.DT);
-  };
+  auto NumSignBits = [&](const Value *X) { return computeNumSignBits(X, SQ); };
   if (NumSignBits(V) == V->getType()->getScalarSizeInBits())
     return true;
 
@@ -5382,7 +5380,7 @@ bool VectorCombine::foldReduceAddCmpZero(Instruction &I) {
   // Summing NumElts lanes can consume up to log2(NumElts) sign bits. Require
   // strictly more headroom than that so the sum cannot wrap to zero.
   unsigned NumElts = VecTy->getNumElements();
-  unsigned NumSignBits = ComputeNumSignBits(Vec, *DL, SQ.AC, &I, &DT);
+  unsigned NumSignBits = computeNumSignBits(Vec, *DL, SQ.AC, &I, &DT);
   if (Log2_32(NumElts) >= NumSignBits)
     return false;
 

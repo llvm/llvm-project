@@ -44,7 +44,7 @@ inline const int __uses_alloc_ctor_v =
         : 0;
 
 template <class _Tp, class _Alloc, class... _Args>
-using __uses_alloc_ctor = integral_constant<int, __uses_alloc_ctor_v<_Tp, _Alloc, _Args...>>;
+using __uses_alloc_ctor _LIBCPP_NODEBUG = integral_constant<int, __uses_alloc_ctor_v<_Tp, _Alloc, _Args...>>;
 
 template <class _Tp, class _Allocator, class... _Args>
 inline void

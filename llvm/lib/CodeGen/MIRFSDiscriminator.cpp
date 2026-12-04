@@ -16,7 +16,9 @@
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/Analysis/BlockFrequencyInfoImpl.h"
 #include "llvm/CodeGen/MIRFSDiscriminatorOptions.h"
+#include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/Passes.h"
+#include "llvm/IR/Analysis.h"
 #include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/Module.h"
@@ -31,7 +33,7 @@ using namespace llvm;
 using namespace sampleprof;
 using namespace sampleprofutil;
 
-#define DEBUG_TYPE "mirfs-discriminators"
+#define DEBUG_TYPE "mir-fs-discriminators"
 
 // TODO(xur): Remove this option and related code once we make true as the
 // default.
@@ -39,16 +41,17 @@ cl::opt<bool> llvm::ImprovedFSDiscriminator(
     "improved-fs-discriminator", cl::Hidden, cl::init(false),
     cl::desc("New FS discriminators encoding (incompatible with the original "
              "encoding)"));
-char MIRAddFSDiscriminators::ID = 0;
+char MIRAddFSDiscriminatorsLegacy::ID = 0;
 
-INITIALIZE_PASS(MIRAddFSDiscriminators, DEBUG_TYPE,
+INITIALIZE_PASS(MIRAddFSDiscriminatorsLegacy, DEBUG_TYPE,
                 "Add MIR Flow Sensitive Discriminators",
                 /* cfg = */ false, /* is_analysis = */ false)
 
-char &llvm::MIRAddFSDiscriminatorsID = MIRAddFSDiscriminators::ID;
+char &llvm::MIRAddFSDiscriminatorsID = MIRAddFSDiscriminatorsLegacy::ID;
 
-FunctionPass *llvm::createMIRAddFSDiscriminatorsPass(FSDiscriminatorPass P) {
-  return new MIRAddFSDiscriminators(P);
+FunctionPass *
+llvm::createMIRAddFSDiscriminatorsLegacyPass(FSDiscriminatorPass P) {
+  return new MIRAddFSDiscriminatorsLegacy(P);
 }
 
 // TODO(xur): Remove this once we switch to ImprovedFSDiscriminator.
@@ -90,7 +93,7 @@ static uint64_t getCallStackHash(const DILocation *DIL) {
 // the latter instruction will get a new discriminator value. The new
 // discriminator keeps the existing discriminator value but sets new bits
 // b/w LowBit and HighBit.
-bool MIRAddFSDiscriminators::runOnMachineFunction(MachineFunction &MF) {
+static bool addFSDiscriminators(MachineFunction &MF, FSDiscriminatorPass Pass) {
   if (!EnableFSDiscriminator)
     return false;
 
@@ -100,7 +103,12 @@ bool MIRAddFSDiscriminators::runOnMachineFunction(MachineFunction &MF) {
   if (!HasPseudoProbe && !MF.getFunction().shouldEmitDebugInfoForProfiling())
     return false;
 
+  const unsigned LowBit = getFSPassBitBegin(Pass);
+  const unsigned HighBit = getFSPassBitEnd(Pass);
+
+  assert(LowBit < HighBit && "HighBit needs to be greater than Lowbit");
   bool Changed = false;
+  bool ProbeLocationChanged = false;
   using LocationDiscriminator =
       std::tuple<StringRef, unsigned, unsigned, uint64_t>;
   using BBSet = DenseSet<const MachineBasicBlock *>;
@@ -153,7 +161,9 @@ bool MIRAddFSDiscriminators::runOnMachineFunction(MachineFunction &MF) {
       // pass as their discriminators should not ever be used.
       if ((Pass == FSDiscriminatorPass::Pass1) && I.isPseudoProbe()) {
         Discriminator = 0;
-        I.setDebugLoc(DIL->cloneWithDiscriminator(0));
+        const DILocation *ResetDIL = DIL->cloneWithDiscriminator(0);
+        ProbeLocationChanged |= DIL != ResetDIL;
+        I.setDebugLoc(ResetDIL);
       }
       uint64_t CallStackHashVal = 0;
       if (ImprovedFSDiscriminator)
@@ -197,5 +207,19 @@ bool MIRAddFSDiscriminators::runOnMachineFunction(MachineFunction &MF) {
     (void) NumNewD;
   }
 
-  return Changed;
+  return Changed || ProbeLocationChanged;
+}
+
+bool MIRAddFSDiscriminatorsLegacy::runOnMachineFunction(MachineFunction &MF) {
+  return addFSDiscriminators(MF, Pass);
+}
+
+PreservedAnalyses MIRAddFSDiscriminatorsPass::run(
+    MachineFunction &MF, MachineFunctionAnalysisManager &MachineFunctionAM) {
+  if (!addFSDiscriminators(MF, Stage))
+    return PreservedAnalyses::all();
+
+  PreservedAnalyses PA;
+  PA.preserveSet<CFGAnalyses>();
+  return PA;
 }

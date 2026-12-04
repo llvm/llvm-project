@@ -112,8 +112,8 @@ private:
                                   &DT);
   }
 
-  unsigned ComputeNumSignBits(const Value *V) const {
-    return llvm::ComputeNumSignBits(
+  unsigned computeNumSignBits(const Value *V) const {
+    return llvm::computeNumSignBits(
         V, DL, &AC, /*CtxI=*/cast<Instruction>(CurrentTruncInst), &DT);
   }
 

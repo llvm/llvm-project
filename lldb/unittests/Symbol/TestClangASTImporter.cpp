@@ -12,6 +12,7 @@
 #include "Plugins/ExpressionParser/Clang/ClangASTMetadata.h"
 #include "Plugins/ExpressionParser/Clang/ClangUtil.h"
 #include "Plugins/SymbolFile/DWARF/DWARFASTParserClang.h"
+#include "Plugins/SymbolFile/DWARF/SymbolFileDWARF.h"
 #include "Plugins/TypeSystem/Clang/TypeSystemClang.h"
 #include "TestingSupport/SubsystemRAII.h"
 #include "TestingSupport/Symbol/ClangTestUtils.h"
@@ -26,7 +27,8 @@ using namespace lldb_private;
 
 class TestClangASTImporter : public testing::Test {
 public:
-  SubsystemRAII<FileSystem, HostInfo> subsystems;
+  SubsystemRAII<FileSystem, HostInfo, plugin::dwarf::SymbolFileDWARF>
+      subsystems;
 };
 
 TEST_F(TestClangASTImporter, CanImportInvalidType) {
@@ -286,8 +288,8 @@ TEST_F(TestClangASTImporter, RecordLayoutFromOrigin) {
 
   clang_utils::SourceASTWithRecord source;
 
-  auto *dwarf_parser =
-      llvm::cast<DWARFASTParserClang>(source.ast->GetDWARFParser());
+  auto *dwarf_parser = llvm::cast<DWARFASTParserClang>(
+      plugin::dwarf::DWARFASTParser::GetParser(*source.ast));
   auto &importer = dwarf_parser->GetClangASTImporter();
 
   // Set the layout for the origin decl in the origin ClangASTImporter.
