@@ -20,6 +20,9 @@
 #include "clang/StaticAnalyzer/Frontend/AnalysisConsumer.h"
 #include "clang/StaticAnalyzer/Frontend/CheckerRegistry.h"
 #include "clang/Tooling/Tooling.h"
+#include "llvm/TargetParser/Host.h"
+#include "llvm/TargetParser/Triple.h"
+
 #include "gtest/gtest.h"
 
 namespace clang {
@@ -76,11 +79,15 @@ TEST(CXXDeallocatorCall, SimpleDestructor) {
     }
   )",
                                                          Diags));
-#if defined(_AIX) || defined(__MVS__) || defined(__MINGW32__)
-  // AIX, ZOS and MinGW default to -fno-sized-deallocation.
+#if defined(_AIX) || defined(__MINGW32__)
+  // AIX and MinGW default to -fno-sized-deallocation.
   EXPECT_EQ(Diags, "test.CXXDeallocator: NumArgs: 1\n");
 #else
-  EXPECT_EQ(Diags, "test.CXXDeallocator: NumArgs: 2\n");
+  // z/OS defaults to -fno-sized-deallocation.
+  if (llvm::Triple(llvm::sys::getDefaultTargetTriple()).isOSzOS())
+    EXPECT_EQ(Diags, "test.CXXDeallocator: NumArgs: 1\n");
+  else
+    EXPECT_EQ(Diags, "test.CXXDeallocator: NumArgs: 2\n");
 #endif
 }
 
