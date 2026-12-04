@@ -408,10 +408,11 @@ class DynamicReloc {
 public:
   /// This constructor records a normal relocation.
   DynamicReloc(RelType type, const InputSection *inputSec, uint64_t offsetInSec,
-               bool isAgainstSymbol, Symbol &sym, int64_t addend, RelExpr expr)
+               bool isAgainstSymbol, Symbol &sym, int64_t addend, RelExpr expr,
+               bool useSectionSymbol = false)
       : sym(&sym), inputSec(inputSec), offsetInSec(offsetInSec), type(type),
         addend(addend), isAgainstSymbol(isAgainstSymbol), isFinal(false),
-        expr(expr) {}
+        useSectionSymbol(useSectionSymbol), expr(expr) {}
   /// This constructor records a relative relocation with no symbol.
   DynamicReloc(RelType type, const InputSection *inputSec, uint64_t offsetInSec,
                int64_t addend = 0)
@@ -448,6 +449,11 @@ private:
   /// Calling computeAddend() is an error.
   LLVM_PREFERRED_TYPE(bool)
   uint8_t isFinal : 1;
+
+  /// The relocation refers to the section symbol of the output section that
+  /// holds sym, not to sym itself.
+  LLVM_PREFERRED_TYPE(bool)
+  uint8_t useSectionSymbol : 1;
 
   // The kind of expression used to calculate the added (required e.g. for
   // relative GOT relocations).
@@ -621,6 +627,9 @@ public:
   void markGlobalPart() { firstGlobalIdx = symbols.size(); }
   size_t getNumSymbols() const { return symbols.size() + 1; }
   size_t getSymbolIndex(const Symbol &sym);
+  size_t getDynSectionSymbolIndex(OutputSection *osec) const {
+    return sectionIndexMap.lookup(osec);
+  }
   ArrayRef<SymbolTableEntry> getSymbols() const { return symbols; }
 
 protected:

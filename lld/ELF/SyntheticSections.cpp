@@ -1475,6 +1475,9 @@ uint32_t DynamicReloc::getSymIndex(SymbolTableBaseSection *symTab) const {
   if (!needsDynSymIndex())
     return 0;
 
+  if (useSectionSymbol)
+    return symTab->getDynSectionSymbolIndex(sym->getOutputSection());
+
   size_t index = symTab->getSymbolIndex(*sym);
   assert((index != 0 ||
           (type != symTab->ctx.target->gotRel &&
@@ -2003,16 +2006,22 @@ void SymbolTableBaseSection::finalizeContents() {
     return;
   }
 
-  // If it is a .dynsym, there should be no local symbols, but we need
-  // to do a few things for the dynamic linker.
+  // If it is a .dynsym, the only local symbols are the section symbols that
+  // some dynamic relocations of SPARC refer to. They precede the others.
+  auto firstGlobal = std::stable_partition(
+      symbols.begin(), symbols.end(),
+      [](const SymbolTableEntry &s) { return s.sym->isLocal(); });
+  size_t numLocals = firstGlobal - symbols.begin();
 
   // Section's Info field has the index of the first non-local symbol.
   // Because the first symbol entry is a null entry, 1 is the first.
-  getParent()->info = 1;
+  getParent()->info = numLocals + 1;
 
   if (ctx.in.gnuHashTab) {
     // NB: It also sorts Symbols to meet the GNU hash table requirements.
-    ctx.in.gnuHashTab->addSymbols(symbols);
+    SmallVector<SymbolTableEntry, 0> globals(firstGlobal, symbols.end());
+    ctx.in.gnuHashTab->addSymbols(globals);
+    llvm::copy(globals, symbols.begin() + numLocals);
   } else if (ctx.arg.emachine == EM_MIPS) {
     sortMipsSymbols(ctx, symbols);
   }
@@ -2021,8 +2030,11 @@ void SymbolTableBaseSection::finalizeContents() {
   // The static .symtab cannot (the slot is taken) and instead uses a lazy
   // lookup table; see getSymbolIndex.
   size_t i = 0;
-  for (const SymbolTableEntry &s : symbols)
+  for (const SymbolTableEntry &s : symbols) {
     s.sym->dynsymIndex = ++i;
+    if (s.sym->type == STT_SECTION)
+      sectionIndexMap[s.sym->getOutputSection()] = i;
+  }
 }
 
 // The ELF spec requires local symbols to precede globals. We additionally group
@@ -2079,8 +2091,8 @@ void SymbolTableBaseSection::maybeAddSttFile() {
 }
 
 void SymbolTableBaseSection::addSymbol(Symbol *b) {
-  // Adding a local symbol to a .dynsym is a bug.
-  assert(this->type != SHT_DYNSYM || !b->isLocal());
+  // Adding a local symbol other than a section symbol to a .dynsym is a bug.
+  assert(this->type != SHT_DYNSYM || !b->isLocal() || b->isSection());
   symbols.push_back({b, strTabSec.addString(b->getName(), false)});
 }
 
