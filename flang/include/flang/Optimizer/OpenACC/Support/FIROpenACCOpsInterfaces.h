@@ -17,6 +17,7 @@
 #include "flang/Optimizer/Dialect/FIROps.h"
 #include "flang/Optimizer/Dialect/FortranVariableInterface.h"
 #include "mlir/Dialect/OpenACC/OpenACC.h"
+#include "mlir/IR/SymbolTable.h"
 
 namespace fir {
 class AddrOfOp;
@@ -62,14 +63,16 @@ struct CallModel
     : public mlir::acc::CallLikeOpInterface::ExternalModel<CallModel,
                                                            fir::CallOp> {
   bool isAddressNotCaptured(mlir::Operation *op, mlir::Value tracked,
-                            mlir::Value address) const;
+                            mlir::Value address,
+                            mlir::SymbolTableCollection &symbolTable) const;
 };
 
 struct DispatchCallModel
     : public mlir::acc::CallLikeOpInterface::ExternalModel<DispatchCallModel,
                                                            fir::DispatchOp> {
   bool isAddressNotCaptured(mlir::Operation *op, mlir::Value tracked,
-                            mlir::Value address) const;
+                            mlir::Value address,
+                            mlir::SymbolTableCollection &symbolTable) const;
 };
 
 /// fir.store writes its value operand through its memory operand.
