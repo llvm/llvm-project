@@ -56,13 +56,13 @@ __device__ S *new_array(int n) { return new S[n]; }
 // CIR: %[[BYTES:.*]] = cir.cast bitcast %[[ALLOC]] : !cir.ptr<!void, target_address_space(4)> -> !cir.ptr<!u8i, target_address_space(4)>
 // CIR: %[[COOKIE:.*]] = cir.cast bitcast %[[BYTES]] : !cir.ptr<!u8i, target_address_space(4)> -> !cir.ptr<!u64i, target_address_space(4)>
 // CIR: cir.store align(8) %{{.*}}, %[[COOKIE]] : !u64i, !cir.ptr<!u64i, target_address_space(4)>
-// CIR: cir.ptr_stride %[[BYTES]], %{{.*}} : (!cir.ptr<!u8i, target_address_space(4)>, !s32i) -> !cir.ptr<!u8i, target_address_space(4)>
+// CIR: cir.ptr_stride inbounds %[[BYTES]], %{{.*}} : (!cir.ptr<!u8i, target_address_space(4)>, !s32i) -> !cir.ptr<!u8i, target_address_space(4)>
 // CIR: cir.call @_ZN1SC1Ev(%{{.*}}) {{.*}} : (!cir.ptr<!rec_S, target_address_space(4)> {{.*}}) -> ()
 
 // LLVM-LABEL: define {{.*}}@_Z9new_arrayi
 // LLVM: %[[ALLOC:.*]] = call spir_func {{.*}} ptr addrspace(4) @_Znam(
 // LLVM: store i64 %{{.*}}, ptr addrspace(4) %[[ALLOC]], align 8
-// LLVM: getelementptr i8, ptr addrspace(4) %[[ALLOC]], i64 8
+// LLVM: getelementptr inbounds i8, ptr addrspace(4) %[[ALLOC]], i64 8
 // LLVM: call spir_func addrspace(4) void @_ZN1SC1Ev(ptr addrspace(4) {{.*}})
 
 // OGCG-LABEL: define {{.*}}@_Z9new_arrayi
@@ -75,7 +75,7 @@ __device__ void delete_array(S *p) { delete[] p; }
 
 // CIR-LABEL: cir.func {{.*}}@_Z12delete_arrayP1S
 // CIR: %[[BYTES:.*]] = cir.cast bitcast %{{.*}} : !cir.ptr<!rec_S, target_address_space(4)> -> !cir.ptr<!u8i, target_address_space(4)>
-// CIR: %[[ALLOC:.*]] = cir.ptr_stride %[[BYTES]], %{{.*}} : (!cir.ptr<!u8i, target_address_space(4)>, !s64i) -> !cir.ptr<!u8i, target_address_space(4)>
+// CIR: %[[ALLOC:.*]] = cir.ptr_stride inbounds %[[BYTES]], %{{.*}} : (!cir.ptr<!u8i, target_address_space(4)>, !s64i) -> !cir.ptr<!u8i, target_address_space(4)>
 // CIR: %[[VOID:.*]] = cir.cast bitcast %[[ALLOC]] : !cir.ptr<!u8i, target_address_space(4)> -> !cir.ptr<!void, target_address_space(4)>
 // CIR: %[[COOKIE:.*]] = cir.cast bitcast %[[ALLOC]] : !cir.ptr<!u8i, target_address_space(4)> -> !cir.ptr<!u64i, target_address_space(4)>
 // CIR: cir.load align(4) %[[COOKIE]] : !cir.ptr<!u64i, target_address_space(4)>, !u64i
@@ -83,7 +83,7 @@ __device__ void delete_array(S *p) { delete[] p; }
 // CIR: cir.call @_ZdaPvm(%[[VOID]], %{{.*}}) {{.*}} : (!cir.ptr<!void, target_address_space(4)>, !u64i) -> ()
 
 // LLVM-LABEL: define {{.*}}@_Z12delete_arrayP1S
-// LLVM: %[[ALLOC:.*]] = getelementptr i8, ptr addrspace(4) %{{.*}}, i64 -8
+// LLVM: %[[ALLOC:.*]] = getelementptr inbounds i8, ptr addrspace(4) %{{.*}}, i64 -8
 // LLVM: load i64, ptr addrspace(4) %[[ALLOC]], align 4
 // LLVM: call spir_func addrspace(4) void @_ZN1SD1Ev(ptr addrspace(4) %{{.*}})
 // LLVM: call spir_func addrspace(4) void @_ZdaPvm(ptr addrspace(4) %[[ALLOC]], i64 %{{.*}})
@@ -103,7 +103,7 @@ __device__ void partial_init() { S arr[4] = {1}; }
 // CIR-EH: } cleanup eh {
 // CIR-EH:   %[[END:.*]] = cir.load align(8) %{{.*}} : !cir.ptr<!cir.ptr<!rec_S, target_address_space(4)>, target_address_space(4)>, !cir.ptr<!rec_S, target_address_space(4)>
 // CIR-EH:   cir.cmp ne %[[END]], %[[BEGIN]] : !cir.ptr<!rec_S, target_address_space(4)>
-// CIR-EH:     cir.ptr_stride %{{.*}}, %{{.*}} : (!cir.ptr<!rec_S, target_address_space(4)>, !s64i) -> !cir.ptr<!rec_S, target_address_space(4)>
+// CIR-EH:     cir.ptr_stride inbounds %{{.*}}, %{{.*}} : (!cir.ptr<!rec_S, target_address_space(4)>, !s64i) -> !cir.ptr<!rec_S, target_address_space(4)>
 // CIR-EH:     cir.call @_ZN1SD1Ev(%{{.*}}) {{.*}} : (!cir.ptr<!rec_S, target_address_space(4)> {{.*}}) -> ()
 
 #endif

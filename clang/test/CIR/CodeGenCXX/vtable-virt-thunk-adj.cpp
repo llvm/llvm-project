@@ -33,7 +33,7 @@ extern constexpr Item items[] = {
 // CIR: %[[VTBL_PTR:.*]] = cir.vtable.get_vptr %[[THIS_CAST]] : !cir.ptr<!u8i> -> !cir.ptr<!cir.vptr>
 // CIR: %[[VTBL_LOAD:.*]] = cir.load {{.*}}%[[VTBL_PTR]] : !cir.ptr<!cir.vptr>, !cir.vptr
 // CIR: %[[OFFSET_LOAD:.*]] = cir.vtable.get_offset %[[VTBL_LOAD]][-3] : !cir.vptr -> !s64i
-// CIR: %[[APPLY_OFFSET:.*]] = cir.ptr_stride %[[THIS_CAST]], %[[OFFSET_LOAD]] : (!cir.ptr<!u8i>, !s64i) -> !cir.ptr<!u8i>
+// CIR: %[[APPLY_OFFSET:.*]] = cir.ptr_stride inbounds %[[THIS_CAST]], %[[OFFSET_LOAD]] : (!cir.ptr<!u8i>, !s64i) -> !cir.ptr<!u8i>
 // CIR: %[[CAST_THIS_BACK:.*]] = cir.cast bitcast %[[APPLY_OFFSET]] : !cir.ptr<!u8i> -> !cir.ptr<!rec_C>
 // CIR: cir.call @_ZN1CD1Ev(%[[CAST_THIS_BACK]])
 //
@@ -53,7 +53,7 @@ extern constexpr Item items[] = {
 // CIR: %[[VTBL_PTR:.*]] = cir.vtable.get_vptr %[[THIS_CAST]] : !cir.ptr<!u8i> -> !cir.ptr<!cir.vptr>
 // CIR: %[[VTBL_LOAD:.*]] = cir.load {{.*}}%[[VTBL_PTR]] : !cir.ptr<!cir.vptr>, !cir.vptr
 // CIR: %[[OFFSET_LOAD:.*]] = cir.vtable.get_offset %[[VTBL_LOAD]][-3] : !cir.vptr -> !s64i
-// CIR: %[[APPLY_OFFSET:.*]] = cir.ptr_stride %[[THIS_CAST]], %[[OFFSET_LOAD]] : (!cir.ptr<!u8i>, !s64i) -> !cir.ptr<!u8i>
+// CIR: %[[APPLY_OFFSET:.*]] = cir.ptr_stride inbounds %[[THIS_CAST]], %[[OFFSET_LOAD]] : (!cir.ptr<!u8i>, !s64i) -> !cir.ptr<!u8i>
 // CIR: %[[CAST_THIS_BACK:.*]] = cir.cast bitcast %[[APPLY_OFFSET]] : !cir.ptr<!u8i> -> !cir.ptr<!rec_C>
 // CIR: cir.call @_ZN1CD0Ev(%[[CAST_THIS_BACK]])
 //

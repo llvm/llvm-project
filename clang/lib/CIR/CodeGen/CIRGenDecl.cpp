@@ -1321,8 +1321,9 @@ struct IrregularPartialArrayDestroy final : EHScopeStack::Cleanup {
                 mlir::Value cur = builder.createLoad(loc, iterAddr);
                 cir::ConstantOp negOne = builder.getConstInt(
                     loc, mlir::cast<cir::IntType>(cgf.ptrDiffTy), -1);
-                mlir::Value prev = cir::PtrStrideOp::create(
-                    builder, loc, ptrToElmType, cur, negOne);
+                mlir::Value prev =
+                    cir::PtrStrideOp::create(builder, loc, ptrToElmType, cur,
+                                             negOne, /*in_bounds=*/true);
                 builder.createStore(loc, prev, iterAddr);
                 Address elemAddr = Address(prev, cirElementType, elementAlign);
                 destroyer(cgf, elemAddr, baseElementType);

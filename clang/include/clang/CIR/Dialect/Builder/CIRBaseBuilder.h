@@ -32,8 +32,8 @@ namespace cir {
 LLVM_ENABLE_BITMASK_ENUMS_IN_NAMESPACE();
 
 /// No-wrap flags of a pointer offset computation: the subset of
-/// llvm::GEPNoWrapFlags that `cir.get_element` carries as its `in_bounds` and
-/// `no_unsigned_wrap` properties.
+/// llvm::GEPNoWrapFlags that `cir.get_element` and `cir.ptr_stride` carry as
+/// their `in_bounds` and `no_unsigned_wrap` properties.
 enum class PtrOffsetFlags {
   None = 0,
   InBounds = 1 << 0,
@@ -610,9 +610,13 @@ public:
                                /*invariant=*/false, /*tbaa=*/{});
   }
 
-  cir::PtrStrideOp createPtrStride(mlir::Location loc, mlir::Value base,
-                                   mlir::Value stride) {
-    return cir::PtrStrideOp::create(*this, loc, base.getType(), base, stride);
+  cir::PtrStrideOp
+  createPtrStride(mlir::Location loc, mlir::Value base, mlir::Value stride,
+                  cir::PtrOffsetFlags flags = cir::PtrOffsetFlags::None) {
+    return cir::PtrStrideOp::create(
+        *this, loc, base.getType(), base, stride,
+        any(flags & cir::PtrOffsetFlags::InBounds),
+        any(flags & cir::PtrOffsetFlags::NoUnsignedWrap));
   }
 
   //===--------------------------------------------------------------------===//

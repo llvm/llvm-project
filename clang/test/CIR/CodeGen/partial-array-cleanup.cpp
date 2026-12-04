@@ -29,7 +29,7 @@ void test_partial_array_cleanup() {
 // CIR:       %[[ARRAY:.*]] = cir.alloca "s" {{.*}} init : !cir.ptr<!cir.array<!rec_S x 4>>
 // CIR:       %[[CONST4:.*]] = cir.const #cir.int<4> : !u64i
 // CIR:       %[[BEGIN:.*]] = cir.cast array_to_ptrdecay %[[ARRAY]] : !cir.ptr<!cir.array<!rec_S x 4>> -> !cir.ptr<!rec_S>
-// CIR:       %[[END:.*]] = cir.ptr_stride %[[BEGIN]], %[[CONST4]] : (!cir.ptr<!rec_S>, !u64i) -> !cir.ptr<!rec_S>
+// CIR:       %[[END:.*]] = cir.ptr_stride inbounds %[[BEGIN]], %[[CONST4]] : (!cir.ptr<!rec_S>, !u64i) -> !cir.ptr<!rec_S>
 // CIR:       %[[ITER:.*]] = cir.alloca "__array_idx" {{.*}} : !cir.ptr<!cir.ptr<!rec_S>>
 // CIR:       cir.store %[[BEGIN]], %[[ITER]] : !cir.ptr<!rec_S>, !cir.ptr<!cir.ptr<!rec_S>>
 // CIR:       cir.cleanup.scope {
@@ -37,7 +37,7 @@ void test_partial_array_cleanup() {
 // CIR:           %[[CUR:.*]] = cir.load %[[ITER]] : !cir.ptr<!cir.ptr<!rec_S>>, !cir.ptr<!rec_S>
 // CIR:           cir.call @_ZN1SC1Ev(%[[CUR]]) : (!cir.ptr<!rec_S>{{.*}}) -> ()
 // CIR:           %[[CONST1:.*]] = cir.const #cir.int<1> : !u64i
-// CIR:           %[[NEXT:.*]] = cir.ptr_stride %[[CUR]], %[[CONST1]] : (!cir.ptr<!rec_S>, !u64i) -> !cir.ptr<!rec_S>
+// CIR:           %[[NEXT:.*]] = cir.ptr_stride inbounds %[[CUR]], %[[CONST1]] : (!cir.ptr<!rec_S>, !u64i) -> !cir.ptr<!rec_S>
 // CIR:           cir.store %[[NEXT]], %[[ITER]] : !cir.ptr<!rec_S>, !cir.ptr<!cir.ptr<!rec_S>>
 // CIR:           cir.yield
 // CIR:         } while {
@@ -53,7 +53,7 @@ void test_partial_array_cleanup() {
 // CIR:           cir.do {
 // CIR:             %[[EL:.*]] = cir.load %[[ITER]] : !cir.ptr<!cir.ptr<!rec_S>>, !cir.ptr<!rec_S>
 // CIR:             %[[NEG1:.*]] = cir.const #cir.int<-1> : !s64i
-// CIR:             %[[PREV:.*]] = cir.ptr_stride %[[EL]], %[[NEG1]] : (!cir.ptr<!rec_S>, !s64i) -> !cir.ptr<!rec_S>
+// CIR:             %[[PREV:.*]] = cir.ptr_stride inbounds %[[EL]], %[[NEG1]] : (!cir.ptr<!rec_S>, !s64i) -> !cir.ptr<!rec_S>
 // CIR:             cir.store %[[PREV]], %[[ITER]] : !cir.ptr<!rec_S>, !cir.ptr<!cir.ptr<!rec_S>>
 // CIR:             cir.call @_ZN1SD1Ev(%[[PREV]]){{.*}} : (!cir.ptr<!rec_S>{{.*}}) -> ()
 // CIR:             cir.yield
@@ -69,7 +69,7 @@ void test_partial_array_cleanup() {
 // LLVM:     define dso_local void @_Z26test_partial_array_cleanupv()
 // LLVM:       %[[ARRAY:.*]] = alloca [4 x %struct.S]
 // LLVM:       %[[BEGIN:.*]] = getelementptr %struct.S, ptr %[[ARRAY]], i32 0
-// LLVM:       %[[END:.*]] = getelementptr %struct.S, ptr %[[BEGIN]], i64 4
+// LLVM:       %[[END:.*]] = getelementptr inbounds %struct.S, ptr %[[BEGIN]], i64 4
 // LLVM:       %[[ITER:.*]] = alloca ptr
 // LLVM:       store ptr %[[BEGIN]], ptr %[[ITER]]
 //
@@ -89,7 +89,7 @@ void test_partial_array_cleanup() {
 // LLVM:         to label %[[CTOR_CONT:.*]] unwind label %[[LPAD:.*]]
 //
 // LLVM:     [[CTOR_CONT]]:
-// LLVM:       %[[NEXT:.*]] = getelementptr %struct.S, ptr %[[CUR]], i64 1
+// LLVM:       %[[NEXT:.*]] = getelementptr inbounds %struct.S, ptr %[[CUR]], i64 1
 // LLVM:       store ptr %[[NEXT]], ptr %[[ITER]]
 // LLVM:       br label %[[CTOR_LOOP_COND]]
 //
@@ -114,7 +114,7 @@ void test_partial_array_cleanup() {
 //            --- partial dtor loop body ---
 // LLVM:     [[DTOR_BODY]]:
 // LLVM:       %[[DCUR:.*]] = load ptr, ptr %[[ITER]]
-// LLVM:       %[[PREV:.*]] = getelementptr %struct.S, ptr %[[DCUR]], i64 -1
+// LLVM:       %[[PREV:.*]] = getelementptr inbounds %struct.S, ptr %[[DCUR]], i64 -1
 // LLVM:       store ptr %[[PREV]], ptr %[[ITER]]
 // LLVM:       call void @_ZN1SD1Ev(ptr{{.*}} %[[PREV]])
 // LLVM:       br label %[[DTOR_LOOP_COND]]
@@ -198,7 +198,7 @@ void test_variable_size_partial_array_cleanup(int n) {
 // CIR:       cir.store {{.*}} %[[STACK]], %[[SAVED_STACK]] : !cir.ptr<!u8i>, !cir.ptr<!cir.ptr<!u8i>>
 // CIR:       cir.cleanup.scope {
 // CIR:         %[[BEGIN:.*]] = cir.alloca "s" {{.*}} init size(%[[N]]) : !cir.ptr<!rec_S>
-// CIR:         %[[END:.*]] = cir.ptr_stride %[[BEGIN]], %[[N]] : (!cir.ptr<!rec_S>, !u64i) -> !cir.ptr<!rec_S>
+// CIR:         %[[END:.*]] = cir.ptr_stride inbounds %[[BEGIN]], %[[N]] : (!cir.ptr<!rec_S>, !u64i) -> !cir.ptr<!rec_S>
 // CIR:         %[[ZERO:.*]] = cir.const #cir.int<0> : !u64i
 // CIR:         %[[IS_NONZERO:.*]] = cir.cmp ne %[[N]], %[[ZERO]] : !u64i
 // CIR:         cir.if %[[IS_NONZERO]] {
@@ -209,7 +209,7 @@ void test_variable_size_partial_array_cleanup(int n) {
 // CIR:               %[[CUR:.*]] = cir.load %[[ITER]] : !cir.ptr<!cir.ptr<!rec_S>>, !cir.ptr<!rec_S>
 // CIR:               cir.call @_ZN1SC1Ev(%[[CUR]]) : (!cir.ptr<!rec_S>{{.*}}) -> ()
 // CIR:               %[[CONST1:.*]] = cir.const #cir.int<1> : !u64i
-// CIR:               %[[NEXT:.*]] = cir.ptr_stride %[[CUR]], %[[CONST1]] : (!cir.ptr<!rec_S>, !u64i) -> !cir.ptr<!rec_S>
+// CIR:               %[[NEXT:.*]] = cir.ptr_stride inbounds %[[CUR]], %[[CONST1]] : (!cir.ptr<!rec_S>, !u64i) -> !cir.ptr<!rec_S>
 // CIR:               cir.store %[[NEXT]], %[[ITER]] : !cir.ptr<!rec_S>, !cir.ptr<!cir.ptr<!rec_S>>
 // CIR:               cir.yield
 // CIR:             } while {
@@ -225,7 +225,7 @@ void test_variable_size_partial_array_cleanup(int n) {
 // CIR:               cir.do {
 // CIR:                 %[[EL:.*]] = cir.load %[[ITER]] : !cir.ptr<!cir.ptr<!rec_S>>, !cir.ptr<!rec_S>
 // CIR:                 %[[NEG1:.*]] = cir.const #cir.int<-1> : !s64i
-// CIR:                 %[[PREV:.*]] = cir.ptr_stride %[[EL]], %[[NEG1]] : (!cir.ptr<!rec_S>, !s64i) -> !cir.ptr<!rec_S>
+// CIR:                 %[[PREV:.*]] = cir.ptr_stride inbounds %[[EL]], %[[NEG1]] : (!cir.ptr<!rec_S>, !s64i) -> !cir.ptr<!rec_S>
 // CIR:                 cir.store %[[PREV]], %[[ITER]] : !cir.ptr<!rec_S>, !cir.ptr<!cir.ptr<!rec_S>>
 // CIR:                 cir.call @_ZN1SD1Ev(%[[PREV]]){{.*}} : (!cir.ptr<!rec_S>{{.*}}) -> ()
 // CIR:                 cir.yield
@@ -241,7 +241,7 @@ void test_variable_size_partial_array_cleanup(int n) {
 //
 //              --- normal dtor ---
 // CIR:         } cleanup all {
-// CIR:           %[[LAST:.*]] = cir.ptr_stride %[[BEGIN]], %[[N]] : (!cir.ptr<!rec_S>, !u64i) -> !cir.ptr<!rec_S>
+// CIR:           %[[LAST:.*]] = cir.ptr_stride inbounds %[[BEGIN]], %[[N]] : (!cir.ptr<!rec_S>, !u64i) -> !cir.ptr<!rec_S>
 // CIR:           %[[DTOR_NE:.*]] = cir.cmp ne %[[LAST]], %[[BEGIN]] : !cir.ptr<!rec_S>
 // CIR:           cir.if %[[DTOR_NE]] {
 // CIR:             %[[DTOR_ITER:.*]] = cir.alloca "__array_idx" {{.*}} : !cir.ptr<!cir.ptr<!rec_S>>
@@ -249,7 +249,7 @@ void test_variable_size_partial_array_cleanup(int n) {
 // CIR:             cir.do {
 // CIR:               %[[DTOR_CUR:.*]] = cir.load %[[DTOR_ITER]] : !cir.ptr<!cir.ptr<!rec_S>>, !cir.ptr<!rec_S>
 // CIR:               %[[DTOR_NEG1:.*]] = cir.const #cir.int<-1> : !s64i
-// CIR:               %[[DTOR_PREV:.*]] = cir.ptr_stride %[[DTOR_CUR]], %[[DTOR_NEG1]] : (!cir.ptr<!rec_S>, !s64i) -> !cir.ptr<!rec_S>
+// CIR:               %[[DTOR_PREV:.*]] = cir.ptr_stride inbounds %[[DTOR_CUR]], %[[DTOR_NEG1]] : (!cir.ptr<!rec_S>, !s64i) -> !cir.ptr<!rec_S>
 // CIR:               cir.store %[[DTOR_PREV]], %[[DTOR_ITER]] : !cir.ptr<!rec_S>, !cir.ptr<!cir.ptr<!rec_S>>
 // CIR:               cir.call @_ZN1SD1Ev(%[[DTOR_PREV]]){{.*}} : (!cir.ptr<!rec_S>{{.*}}) -> ()
 // CIR:               cir.yield
@@ -274,7 +274,7 @@ void test_variable_size_partial_array_cleanup(int n) {
 //
 //            --- VLA alloca + zero check ---
 // LLVM:       %[[BEGIN:.*]] = alloca %struct.S, i64 %[[N]]
-// LLVM:       %[[END:.*]] = getelementptr %struct.S, ptr %[[BEGIN]], i64 %[[N]]
+// LLVM:       %[[END:.*]] = getelementptr inbounds %struct.S, ptr %[[BEGIN]], i64 %[[N]]
 // LLVM:       %[[IS_NONZERO:.*]] = icmp ne i64 %[[N]], 0
 // LLVM:       br i1 %[[IS_NONZERO]], label %[[CTOR_SETUP:.*]], label %[[AFTER_CTOR:.*]]
 //
@@ -299,7 +299,7 @@ void test_variable_size_partial_array_cleanup(int n) {
 // LLVM:         to label %[[CTOR_CONT:.*]] unwind label %[[LPAD:.*]]
 //
 // LLVM:     [[CTOR_CONT]]:
-// LLVM:       %[[NEXT:.*]] = getelementptr %struct.S, ptr %[[CUR]], i64 1
+// LLVM:       %[[NEXT:.*]] = getelementptr inbounds %struct.S, ptr %[[CUR]], i64 1
 // LLVM:       store ptr %[[NEXT]], ptr %[[CTOR_ITER]]
 // LLVM:       br label %[[CTOR_LOOP_COND]]
 //
@@ -324,7 +324,7 @@ void test_variable_size_partial_array_cleanup(int n) {
 //            --- partial dtor loop body ---
 // LLVM:     [[PDTOR_BODY]]:
 // LLVM:       %[[PDCUR:.*]] = load ptr, ptr %[[CTOR_ITER]]
-// LLVM:       %[[PPREV:.*]] = getelementptr %struct.S, ptr %[[PDCUR]], i64 -1
+// LLVM:       %[[PPREV:.*]] = getelementptr inbounds %struct.S, ptr %[[PDCUR]], i64 -1
 // LLVM:       store ptr %[[PPREV]], ptr %[[CTOR_ITER]]
 // LLVM:       call void @_ZN1SD1Ev(ptr{{.*}} %[[PPREV]])
 // LLVM:       br label %[[PDTOR_LOOP_COND]]
@@ -341,7 +341,7 @@ void test_variable_size_partial_array_cleanup(int n) {
 //
 //            --- normal dtor setup ---
 // LLVM:     [[AFTER_CTOR]]:
-// LLVM:       %[[LAST:.*]] = getelementptr %struct.S, ptr %[[BEGIN]], i64 %[[N]]
+// LLVM:       %[[LAST:.*]] = getelementptr inbounds %struct.S, ptr %[[BEGIN]], i64 %[[N]]
 // LLVM:       %[[DTOR_NE:.*]] = icmp ne ptr %[[LAST]], %[[BEGIN]]
 // LLVM:       br i1 %[[DTOR_NE]], label %[[NDTOR_ENTRY:.*]], label %[[NDTOR_DONE:.*]]
 //
@@ -358,7 +358,7 @@ void test_variable_size_partial_array_cleanup(int n) {
 //            --- normal dtor loop body ---
 // LLVM:     [[NDTOR_BODY]]:
 // LLVM:       %[[NDCUR:.*]] = load ptr, ptr %[[DTOR_ITER]]
-// LLVM:       %[[NDPREV:.*]] = getelementptr %struct.S, ptr %[[NDCUR]], i64 -1
+// LLVM:       %[[NDPREV:.*]] = getelementptr inbounds %struct.S, ptr %[[NDCUR]], i64 -1
 // LLVM:       store ptr %[[NDPREV]], ptr %[[DTOR_ITER]]
 // LLVM:       call void @_ZN1SD1Ev(ptr{{.*}} %[[NDPREV]])
 // LLVM:       br label %[[NDTOR_LOOP_COND]]
@@ -508,7 +508,7 @@ void test_multi_dim_vla(int n, int m) {
 //
 //            --- normal dtor ---
 // LLVM:       %[[NM2:.*]] = mul nuw i64 %[[N]], %[[M]]
-// LLVM:       %[[LAST:.*]] = getelementptr %struct.S, ptr %[[BEGIN]], i64 %[[NM2]]
+// LLVM:       %[[LAST:.*]] = getelementptr inbounds %struct.S, ptr %[[BEGIN]], i64 %[[NM2]]
 // LLVM:       %[[DTOR_NE:.*]] = icmp ne ptr %[[LAST]], %[[BEGIN]]
 // LLVM:       call void @_ZN1SD1Ev
 // LLVM:       call void @llvm.stackrestore.p0
@@ -669,18 +669,18 @@ void test_init_list_partial_array_cleanup() {
 //              --- first explicit init ---
 // CIR:         cir.call @_ZN1SC1Ev(%[[BEGIN]])
 //              --- advance + update endOfInit for second element ---
-// CIR:         %[[SECOND:.*]] = cir.ptr_stride %[[BEGIN]], %{{.*}}
+// CIR:         %[[SECOND:.*]] = cir.ptr_stride inbounds %[[BEGIN]], %{{.*}}
 // CIR:         cir.store {{.*}} %[[SECOND]], %[[END_OF_INIT]]
 //              --- second explicit init ---
 // CIR:         cir.call @_ZN1SC1Ev(%[[SECOND]])
 //              --- advance + update endOfInit for filler start ---
-// CIR:         %[[FILLER_START:.*]] = cir.ptr_stride %[[SECOND]], %{{.*}}
+// CIR:         %[[FILLER_START:.*]] = cir.ptr_stride inbounds %[[SECOND]], %{{.*}}
 // CIR:         cir.store {{.*}} %[[FILLER_START]], %[[END_OF_INIT]]
 //              --- do-while filler loop ---
 // CIR:         cir.do {
 // CIR:           %[[CUR:.*]] = cir.load {{.*}} %{{.*}} : !cir.ptr<!cir.ptr<!rec_S>>, !cir.ptr<!rec_S>
 // CIR:           cir.call @_ZN1SC1Ev(%[[CUR]])
-// CIR:           %[[NEXT:.*]] = cir.ptr_stride %[[CUR]], %{{.*}}
+// CIR:           %[[NEXT:.*]] = cir.ptr_stride inbounds %[[CUR]], %{{.*}}
 // CIR:           cir.store {{.*}} %[[NEXT]], %[[END_OF_INIT]]
 // CIR:           cir.yield
 // CIR:         } while {
@@ -695,7 +695,7 @@ void test_init_list_partial_array_cleanup() {
 // CIR:           cir.do {
 // CIR:             %[[EL:.*]] = cir.load {{.*}} %{{.*}} : !cir.ptr<!cir.ptr<!rec_S>>, !cir.ptr<!rec_S>
 // CIR:             %[[NEG1:.*]] = cir.const #cir.int<-1> : !s64i
-// CIR:             %[[PREV:.*]] = cir.ptr_stride %[[EL]], %[[NEG1]] : (!cir.ptr<!rec_S>, !s64i) -> !cir.ptr<!rec_S>
+// CIR:             %[[PREV:.*]] = cir.ptr_stride inbounds %[[EL]], %[[NEG1]] : (!cir.ptr<!rec_S>, !s64i) -> !cir.ptr<!rec_S>
 // CIR:             cir.call @_ZN1SD1Ev(%[[PREV]])
 // CIR:             cir.yield
 // CIR:           } while {
@@ -718,7 +718,7 @@ void test_init_list_partial_array_cleanup() {
 //
 //            --- second ctor ---
 // LLVM:     [[CONT1]]:
-// LLVM:       %[[SECOND:.*]] = getelementptr %struct.S, ptr %[[BEGIN]], i64 1
+// LLVM:       %[[SECOND:.*]] = getelementptr inbounds %struct.S, ptr %[[BEGIN]], i64 1
 // LLVM:       store ptr %[[SECOND]], ptr %[[END_OF_INIT]]
 // LLVM:       invoke void @_ZN1SC1Ev(ptr {{.*}} %[[SECOND]])
 // LLVM:         to label %{{.*}} unwind label %[[LPAD]]
@@ -728,7 +728,7 @@ void test_init_list_partial_array_cleanup() {
 // LLVM:         to label %[[FILLER_CONT:.*]] unwind label %[[LPAD]]
 //
 // LLVM:     [[FILLER_CONT]]:
-// LLVM:       %[[FNEXT:.*]] = getelementptr %struct.S, ptr %{{.*}}, i64 1
+// LLVM:       %[[FNEXT:.*]] = getelementptr inbounds %struct.S, ptr %{{.*}}, i64 1
 // LLVM:       store ptr %[[FNEXT]], ptr %[[END_OF_INIT]]
 //
 //            --- landing pad + cleanup guard ---
@@ -751,7 +751,7 @@ void test_init_list_partial_array_cleanup() {
 //
 // LLVM:     [[DTOR_BODY]]:
 // LLVM:       %[[DCUR:.*]] = load ptr, ptr %[[DTOR_ITER]]
-// LLVM:       %[[PREV:.*]] = getelementptr %struct.S, ptr %[[DCUR]], i64 -1
+// LLVM:       %[[PREV:.*]] = getelementptr inbounds %struct.S, ptr %[[DCUR]], i64 -1
 // LLVM:       store ptr %[[PREV]], ptr %[[DTOR_ITER]]
 // LLVM:       call void @_ZN1SD1Ev(ptr {{.*}} %[[PREV]])
 // LLVM:       br label %[[DTOR_LOOP_COND]]
@@ -842,7 +842,7 @@ void test_multi_dim_init_list_partial_array_cleanup() {
 // CIR-BEFORE-LPP:         cir.cleanup.scope {
 //                           --- row 0: S(), S() ---
 // CIR-BEFORE-LPP:           cir.call @_ZN1SC1Ev(%[[ROW0_ELT0]])
-// CIR-BEFORE-LPP:           %[[ROW0_ELT1:.*]] = cir.ptr_stride %[[ROW0_ELT0]], %{{.*}} : (!cir.ptr<!rec_S>, !s64i) -> !cir.ptr<!rec_S>
+// CIR-BEFORE-LPP:           %[[ROW0_ELT1:.*]] = cir.ptr_stride inbounds %[[ROW0_ELT0]], %{{.*}} : (!cir.ptr<!rec_S>, !s64i) -> !cir.ptr<!rec_S>
 // CIR-BEFORE-LPP:           cir.store {{.*}} %[[ROW0_ELT1]], %[[ROW0_END]]
 // CIR-BEFORE-LPP:           cir.call @_ZN1SC1Ev(%[[ROW0_ELT1]])
 // CIR-BEFORE-LPP:           cir.yield
@@ -854,7 +854,7 @@ void test_multi_dim_init_list_partial_array_cleanup() {
 // CIR-BEFORE-LPP:             cir.store {{.*}} %[[ROW0_EH_END]], %[[ROW0_ITER]]
 // CIR-BEFORE-LPP:             cir.do {
 // CIR-BEFORE-LPP:               %[[ROW0_EH_CUR:.*]] = cir.load {{.*}} %[[ROW0_ITER]] : !cir.ptr<!cir.ptr<!rec_S>>, !cir.ptr<!rec_S>
-// CIR-BEFORE-LPP:               %[[ROW0_EH_PREV:.*]] = cir.ptr_stride %[[ROW0_EH_CUR]], %{{.*}} : (!cir.ptr<!rec_S>, !s64i) -> !cir.ptr<!rec_S>
+// CIR-BEFORE-LPP:               %[[ROW0_EH_PREV:.*]] = cir.ptr_stride inbounds %[[ROW0_EH_CUR]], %{{.*}} : (!cir.ptr<!rec_S>, !s64i) -> !cir.ptr<!rec_S>
 // CIR-BEFORE-LPP:               cir.store {{.*}} %[[ROW0_EH_PREV]], %[[ROW0_ITER]]
 // CIR-BEFORE-LPP:               cir.call @_ZN1SD1Ev(%[[ROW0_EH_PREV]]) nothrow
 // CIR-BEFORE-LPP:               cir.yield
@@ -866,14 +866,14 @@ void test_multi_dim_init_list_partial_array_cleanup() {
 // CIR-BEFORE-LPP:           }
 // CIR-BEFORE-LPP:           cir.yield
 // CIR-BEFORE-LPP:         }
-// CIR-BEFORE-LPP:         %[[ROW1_BEGIN:.*]] = cir.ptr_stride %[[ROW0_BEGIN]], %{{.*}} : (!cir.ptr<!cir.array<!rec_S x 2>>, !s64i) -> !cir.ptr<!cir.array<!rec_S x 2>>
+// CIR-BEFORE-LPP:         %[[ROW1_BEGIN:.*]] = cir.ptr_stride inbounds %[[ROW0_BEGIN]], %{{.*}} : (!cir.ptr<!cir.array<!rec_S x 2>>, !s64i) -> !cir.ptr<!cir.array<!rec_S x 2>>
 // CIR-BEFORE-LPP:         cir.store {{.*}} %[[ROW1_BEGIN]], %[[OUTER_END]]
 // CIR-BEFORE-LPP:         %[[ROW1_ELT0:.*]] = cir.cast array_to_ptrdecay %[[ROW1_BEGIN]] : !cir.ptr<!cir.array<!rec_S x 2>> -> !cir.ptr<!rec_S>
 // CIR-BEFORE-LPP:         cir.store {{.*}} %[[ROW1_ELT0]], %[[ROW1_END]]
 // CIR-BEFORE-LPP:         cir.cleanup.scope {
 //                           --- row 1: S(), S() ---
 // CIR-BEFORE-LPP:           cir.call @_ZN1SC1Ev(%[[ROW1_ELT0]])
-// CIR-BEFORE-LPP:           %[[ROW1_ELT1:.*]] = cir.ptr_stride %[[ROW1_ELT0]], %{{.*}} : (!cir.ptr<!rec_S>, !s64i) -> !cir.ptr<!rec_S>
+// CIR-BEFORE-LPP:           %[[ROW1_ELT1:.*]] = cir.ptr_stride inbounds %[[ROW1_ELT0]], %{{.*}} : (!cir.ptr<!rec_S>, !s64i) -> !cir.ptr<!rec_S>
 // CIR-BEFORE-LPP:           cir.store {{.*}} %[[ROW1_ELT1]], %[[ROW1_END]]
 // CIR-BEFORE-LPP:           cir.call @_ZN1SC1Ev(%[[ROW1_ELT1]])
 // CIR-BEFORE-LPP:           cir.yield
@@ -885,7 +885,7 @@ void test_multi_dim_init_list_partial_array_cleanup() {
 // CIR-BEFORE-LPP:             cir.store {{.*}} %[[ROW1_EH_END]], %[[ROW1_ITER]]
 // CIR-BEFORE-LPP:             cir.do {
 // CIR-BEFORE-LPP:               %[[ROW1_EH_CUR:.*]] = cir.load {{.*}} %[[ROW1_ITER]] : !cir.ptr<!cir.ptr<!rec_S>>, !cir.ptr<!rec_S>
-// CIR-BEFORE-LPP:               %[[ROW1_EH_PREV:.*]] = cir.ptr_stride %[[ROW1_EH_CUR]], %{{.*}} : (!cir.ptr<!rec_S>, !s64i) -> !cir.ptr<!rec_S>
+// CIR-BEFORE-LPP:               %[[ROW1_EH_PREV:.*]] = cir.ptr_stride inbounds %[[ROW1_EH_CUR]], %{{.*}} : (!cir.ptr<!rec_S>, !s64i) -> !cir.ptr<!rec_S>
 // CIR-BEFORE-LPP:               cir.store {{.*}} %[[ROW1_EH_PREV]], %[[ROW1_ITER]]
 // CIR-BEFORE-LPP:               cir.call @_ZN1SD1Ev(%[[ROW1_EH_PREV]]) nothrow
 // CIR-BEFORE-LPP:               cir.yield
@@ -909,7 +909,7 @@ void test_multi_dim_init_list_partial_array_cleanup() {
 // CIR-BEFORE-LPP:           cir.store {{.*}} %[[OUTER_EH_END_BASE]], %[[OUTER_ITER]]
 // CIR-BEFORE-LPP:           cir.do {
 // CIR-BEFORE-LPP:             %[[OUTER_EH_CUR:.*]] = cir.load {{.*}} %[[OUTER_ITER]] : !cir.ptr<!cir.ptr<!rec_S>>, !cir.ptr<!rec_S>
-// CIR-BEFORE-LPP:             %[[OUTER_EH_PREV:.*]] = cir.ptr_stride %[[OUTER_EH_CUR]], %{{.*}} : (!cir.ptr<!rec_S>, !s64i) -> !cir.ptr<!rec_S>
+// CIR-BEFORE-LPP:             %[[OUTER_EH_PREV:.*]] = cir.ptr_stride inbounds %[[OUTER_EH_CUR]], %{{.*}} : (!cir.ptr<!rec_S>, !s64i) -> !cir.ptr<!rec_S>
 // CIR-BEFORE-LPP:             cir.store {{.*}} %[[OUTER_EH_PREV]], %[[OUTER_ITER]]
 // CIR-BEFORE-LPP:             cir.call @_ZN1SD1Ev(%[[OUTER_EH_PREV]]) nothrow
 // CIR-BEFORE-LPP:             cir.yield
@@ -958,7 +958,7 @@ void test_multi_dim_init_list_partial_array_cleanup() {
 // CIR:           cir.do {
 // CIR:             %[[EL:.*]] = cir.load {{.*}} %[[ITER]] : !cir.ptr<!cir.ptr<!rec_S>>, !cir.ptr<!rec_S>
 // CIR:             %[[NEG1:.*]] = cir.const #cir.int<-1> : !s64i
-// CIR:             %[[PREV:.*]] = cir.ptr_stride %[[EL]], %[[NEG1]] : (!cir.ptr<!rec_S>, !s64i) -> !cir.ptr<!rec_S>
+// CIR:             %[[PREV:.*]] = cir.ptr_stride inbounds %[[EL]], %[[NEG1]] : (!cir.ptr<!rec_S>, !s64i) -> !cir.ptr<!rec_S>
 // CIR:             cir.store {{.*}} %[[PREV]], %[[ITER]]
 // CIR:             cir.call @_ZN1SD1Ev(%[[PREV]]) nothrow
 // CIR:             cir.yield
@@ -978,7 +978,7 @@ void test_multi_dim_init_list_partial_array_cleanup() {
 // CIR:         %[[FLAT:.*]] = cir.cast bitcast %[[ARRAY]] : !cir.ptr<!cir.array<!cir.array<!rec_S x 2> x 2>> -> !cir.ptr<!cir.array<!rec_S x 4>>
 // CIR:         %[[FOUR:.*]] = cir.const #cir.int<4> : !u64i
 // CIR:         %[[FLAT_BEGIN:.*]] = cir.cast array_to_ptrdecay %[[FLAT]] : !cir.ptr<!cir.array<!rec_S x 4>> -> !cir.ptr<!rec_S>
-// CIR:         %[[FLAT_END:.*]] = cir.ptr_stride %[[FLAT_BEGIN]], %[[FOUR]] : (!cir.ptr<!rec_S>, !u64i) -> !cir.ptr<!rec_S>
+// CIR:         %[[FLAT_END:.*]] = cir.ptr_stride inbounds %[[FLAT_BEGIN]], %[[FOUR]] : (!cir.ptr<!rec_S>, !u64i) -> !cir.ptr<!rec_S>
 // CIR:         cir.do {
 // CIR:           cir.call @_ZN1SD1Ev
 // CIR:           cir.yield
@@ -999,7 +999,7 @@ void test_multi_dim_init_list_partial_array_cleanup() {
 // LLVM:      invoke void @_ZN1SC1Ev(ptr {{.*}} %[[ROW0_ELT0]])
 // LLVM:        to label %{{.*}} unwind label %[[ROW0_LPAD:.*]]
 //
-// LLVM:      %[[ROW0_ELT1:.*]] = getelementptr %struct.S, ptr %[[ROW0_ELT0]], i64 1
+// LLVM:      %[[ROW0_ELT1:.*]] = getelementptr inbounds %struct.S, ptr %[[ROW0_ELT0]], i64 1
 // LLVM:      store ptr %[[ROW0_ELT1]], ptr %[[ROW0_END_A]]
 // LLVM:      invoke void @_ZN1SC1Ev(ptr {{.*}} %[[ROW0_ELT1]])
 // LLVM:        to label %{{.*}} unwind label %[[ROW0_LPAD]]
@@ -1018,19 +1018,19 @@ void test_multi_dim_init_list_partial_array_cleanup() {
 //
 // LLVM:      [[ROW0_DTOR_BODY]]:
 // LLVM:        %[[ROW0_DCUR:.*]] = load ptr, ptr %[[ROW0_ITER]]
-// LLVM:        %[[ROW0_DPREV:.*]] = getelementptr %struct.S, ptr %[[ROW0_DCUR]], i64 -1
+// LLVM:        %[[ROW0_DPREV:.*]] = getelementptr inbounds %struct.S, ptr %[[ROW0_DCUR]], i64 -1
 // LLVM:        store ptr %[[ROW0_DPREV]], ptr %[[ROW0_ITER]]
 // LLVM:        call void @_ZN1SD1Ev(ptr {{.*}} %[[ROW0_DPREV]])
 //
 //            --- row 1: element 0, element 1 ---
-// LLVM:      %[[ROW1_BEGIN:.*]] = getelementptr [2 x %struct.S], ptr %[[ROW0_BEGIN]], i64 1
+// LLVM:      %[[ROW1_BEGIN:.*]] = getelementptr inbounds [2 x %struct.S], ptr %[[ROW0_BEGIN]], i64 1
 // LLVM:      store ptr %[[ROW1_BEGIN]], ptr %[[OUTER_END_A]]
 // LLVM:      %[[ROW1_ELT0:.*]] = getelementptr %struct.S, ptr %[[ROW1_BEGIN]], i32 0
 // LLVM:      store ptr %[[ROW1_ELT0]], ptr %[[ROW1_END_A:.*]]
 // LLVM:      invoke void @_ZN1SC1Ev(ptr {{.*}} %[[ROW1_ELT0]])
 // LLVM:        to label %{{.*}} unwind label %[[ROW1_LPAD:.*]]
 //
-// LLVM:      %[[ROW1_ELT1:.*]] = getelementptr %struct.S, ptr %[[ROW1_ELT0]], i64 1
+// LLVM:      %[[ROW1_ELT1:.*]] = getelementptr inbounds %struct.S, ptr %[[ROW1_ELT0]], i64 1
 // LLVM:      store ptr %[[ROW1_ELT1]], ptr %[[ROW1_END_A]]
 // LLVM:      invoke void @_ZN1SC1Ev(ptr {{.*}} %[[ROW1_ELT1]])
 // LLVM:        to label %{{.*}} unwind label %[[ROW1_LPAD]]
@@ -1049,7 +1049,7 @@ void test_multi_dim_init_list_partial_array_cleanup() {
 //
 // LLVM:      [[ROW1_DTOR_BODY]]:
 // LLVM:        %[[ROW1_DCUR:.*]] = load ptr, ptr %[[ROW1_ITER]]
-// LLVM:        %[[ROW1_DPREV:.*]] = getelementptr %struct.S, ptr %[[ROW1_DCUR]], i64 -1
+// LLVM:        %[[ROW1_DPREV:.*]] = getelementptr inbounds %struct.S, ptr %[[ROW1_DCUR]], i64 -1
 // LLVM:        store ptr %[[ROW1_DPREV]], ptr %[[ROW1_ITER]]
 // LLVM:        call void @_ZN1SD1Ev(ptr {{.*}} %[[ROW1_DPREV]])
 //
@@ -1064,20 +1064,20 @@ void test_multi_dim_init_list_partial_array_cleanup() {
 //
 // LLVM:      [[OUTER_DTOR_BODY]]:
 // LLVM:        %[[OUTER_DCUR:.*]] = load ptr, ptr %[[OUTER_ITER]]
-// LLVM:        %[[OUTER_DPREV:.*]] = getelementptr %struct.S, ptr %[[OUTER_DCUR]], i64 -1
+// LLVM:        %[[OUTER_DPREV:.*]] = getelementptr inbounds %struct.S, ptr %[[OUTER_DCUR]], i64 -1
 // LLVM:        store ptr %[[OUTER_DPREV]], ptr %[[OUTER_ITER]]
 // LLVM:        call void @_ZN1SD1Ev(ptr {{.*}} %[[OUTER_DPREV]])
 // LLVM:        resume { ptr, i32 }
 //
 //            --- normal (non-EH) cleanup: destroys all 4 elements ---
 // LLVM:      %[[FLAT_BEGIN:.*]] = getelementptr %struct.S, ptr %[[ARR]], i32 0
-// LLVM:      %[[FLAT_END:.*]] = getelementptr %struct.S, ptr %[[FLAT_BEGIN]], i64 4
+// LLVM:      %[[FLAT_END:.*]] = getelementptr inbounds %struct.S, ptr %[[FLAT_BEGIN]], i64 4
 // LLVM:      store ptr %[[FLAT_END]], ptr %[[NORM_ITER:.*]]
 // LLVM:      br label %[[NORM_BODY:.*]]
 //
 // LLVM:      [[NORM_BODY]]:
 // LLVM:        %[[NORM_CUR:.*]] = load ptr, ptr %[[NORM_ITER]]
-// LLVM:        %[[NORM_PREV:.*]] = getelementptr %struct.S, ptr %[[NORM_CUR]], i64 -1
+// LLVM:        %[[NORM_PREV:.*]] = getelementptr inbounds %struct.S, ptr %[[NORM_CUR]], i64 -1
 // LLVM:        store ptr %[[NORM_PREV]], ptr %[[NORM_ITER]]
 // LLVM:        call void @_ZN1SD1Ev(ptr {{.*}} %[[NORM_PREV]])
 // LLVM:      ret void
@@ -1245,7 +1245,7 @@ void Temp2InArray() {
 // CIR:           cir.do {
 // CIR-NEXT:        %[[CURRENT:.*]] = cir.load %[[ARR_IDX]] : !cir.ptr<!cir.ptr<!rec_CausesTemp2>>, !cir.ptr<!rec_CausesTemp2>
 // CIR-NEXT:        %[[NEG_1:.*]] = cir.const #cir.int<-1> : !s64i
-// CIR-NEXT:        %[[STRIDE:.*]] = cir.ptr_stride %[[CURRENT]], %[[NEG_1]] : (!cir.ptr<!rec_CausesTemp2>, !s64i) -> !cir.ptr<!rec_CausesTemp2>
+// CIR-NEXT:        %[[STRIDE:.*]] = cir.ptr_stride inbounds %[[CURRENT]], %[[NEG_1]] : (!cir.ptr<!rec_CausesTemp2>, !s64i) -> !cir.ptr<!rec_CausesTemp2>
 // CIR:             cir.call @_ZN11CausesTemp2D1Ev(%[[STRIDE]]) nothrow 
 // CIR-NEXT:        cir.yield
 // CIR-NEXT:      } while {
@@ -1260,7 +1260,7 @@ void Temp2InArray() {
 // CIR:         cir.do {
 // CIR-NEXT:      %[[ARR_LOAD:.*]] = cir.load %[[ARR_IDX]] : !cir.ptr<!cir.ptr<!rec_CausesTemp2>>, !cir.ptr<!rec_CausesTemp2>
 // CIR-NEXT:      %[[NEG_1:.*]] = cir.const #cir.int<-1> : !s64i
-// CIR-NEXT:      %[[STRIDE:.*]] = cir.ptr_stride %[[ARR_LOAD]], %[[NEG_1]] : (!cir.ptr<!rec_CausesTemp2>, !s64i) -> !cir.ptr<!rec_CausesTemp2>
+// CIR-NEXT:      %[[STRIDE:.*]] = cir.ptr_stride inbounds %[[ARR_LOAD]], %[[NEG_1]] : (!cir.ptr<!rec_CausesTemp2>, !s64i) -> !cir.ptr<!rec_CausesTemp2>
 // CIR:           cir.call @_ZN11CausesTemp2D1Ev(%[[STRIDE]]) nothrow
 // CIR-NEXT:      cir.yield
 // CIR-NEXT:    } while {
@@ -1301,11 +1301,11 @@ void Temp2InArray() {
 // LLVM: br label %[[DTOR_TMP:.*]]
 //
 // LLVM: [[DTOR_TMP]]:
-// LLVM: %[[DTOR_ELT:.*]] = getelementptr %struct.CausesTemp2, ptr %{{.*}}, i64 -1
+// LLVM: %[[DTOR_ELT:.*]] = getelementptr inbounds %struct.CausesTemp2, ptr %{{.*}}, i64 -1
 // LLVM: call void @_ZN11CausesTemp2D1Ev(ptr {{.*}}%[[DTOR_ELT]])
 //
 // Array destruction:
-// LLVM: %[[GET_ELT:.*]] = getelementptr %struct.CausesTemp2, ptr %{{.*}}, i64 -1
+// LLVM: %[[GET_ELT:.*]] = getelementptr inbounds %struct.CausesTemp2, ptr %{{.*}}, i64 -1
 // LLVM: call void @_ZN11CausesTemp2D1Ev(ptr {{.*}}%[[GET_ELT]])
 
 // OGCG-LABEL: define {{.*}}@_Z12Temp2InArrayv()

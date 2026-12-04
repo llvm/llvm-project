@@ -29,7 +29,7 @@ module attributes {
   // CHECK-NEXT:    %[[CUR:.*]] = cir.load %[[AP]] : !cir.ptr<!cir.ptr<!s8i>>, !cir.ptr<!s8i>
   // CHECK-NEXT:    %[[CUR_U8:.*]] = cir.cast bitcast %[[CUR]] : !cir.ptr<!s8i> -> !cir.ptr<!u8i>
   // CHECK-NEXT:    %[[STRIDE:.*]] = cir.const #cir.int<4> : !s32i
-  // CHECK-NEXT:    %[[NEXT_U8:.*]] = cir.ptr_stride %[[CUR_U8]], %[[STRIDE]] : (!cir.ptr<!u8i>, !s32i) -> !cir.ptr<!u8i>
+  // CHECK-NEXT:    %[[NEXT_U8:.*]] = cir.ptr_stride inbounds %[[CUR_U8]], %[[STRIDE]] : (!cir.ptr<!u8i>, !s32i) -> !cir.ptr<!u8i>
   // CHECK-NEXT:    %[[NEXT:.*]] = cir.cast bitcast %[[NEXT_U8]] : !cir.ptr<!u8i> -> !cir.ptr<!s8i>
   // CHECK-NEXT:    cir.store %[[NEXT]], %[[AP]] : !cir.ptr<!s8i>, !cir.ptr<!cir.ptr<!s8i>>
   // CHECK-NEXT:    %[[ARG_PTR:.*]] = cir.cast bitcast %[[CUR_U8]] : !cir.ptr<!u8i> -> !cir.ptr<!s32i>
@@ -48,7 +48,7 @@ module attributes {
   // CHECK:         %[[CUR:.*]] = cir.load %[[AP]] : !cir.ptr<!cir.ptr<!s8i>>, !cir.ptr<!s8i>
   // CHECK-NEXT:    %[[CUR_U8:.*]] = cir.cast bitcast %[[CUR]] : !cir.ptr<!s8i> -> !cir.ptr<!u8i>
   // CHECK-NEXT:    %[[STRIDE:.*]] = cir.const #cir.int<8> : !s32i
-  // CHECK-NEXT:    %[[NEXT_U8:.*]] = cir.ptr_stride %[[CUR_U8]], %[[STRIDE]] : (!cir.ptr<!u8i>, !s32i) -> !cir.ptr<!u8i>
+  // CHECK-NEXT:    %[[NEXT_U8:.*]] = cir.ptr_stride inbounds %[[CUR_U8]], %[[STRIDE]] : (!cir.ptr<!u8i>, !s32i) -> !cir.ptr<!u8i>
   // CHECK-NEXT:    %[[NEXT:.*]] = cir.cast bitcast %[[NEXT_U8]] : !cir.ptr<!u8i> -> !cir.ptr<!s8i>
   // CHECK-NEXT:    cir.store %[[NEXT]], %[[AP]] : !cir.ptr<!s8i>, !cir.ptr<!cir.ptr<!s8i>>
   // CHECK-NEXT:    %[[ARG_PTR:.*]] = cir.cast bitcast %[[CUR_U8]] : !cir.ptr<!u8i> -> !cir.ptr<!cir.double>
@@ -65,7 +65,7 @@ module attributes {
   // CHECK:         %[[CUR:.*]] = cir.load %[[AP]] : !cir.ptr<!cir.ptr<!s8i>>, !cir.ptr<!s8i>
   // CHECK-NEXT:    %[[CUR_U8:.*]] = cir.cast bitcast %[[CUR]] : !cir.ptr<!s8i> -> !cir.ptr<!u8i>
   // CHECK-NEXT:    %[[STRIDE:.*]] = cir.const #cir.int<8> : !s32i
-  // CHECK-NEXT:    %[[NEXT_U8:.*]] = cir.ptr_stride %[[CUR_U8]], %[[STRIDE]] : (!cir.ptr<!u8i>, !s32i) -> !cir.ptr<!u8i>
+  // CHECK-NEXT:    %[[NEXT_U8:.*]] = cir.ptr_stride inbounds %[[CUR_U8]], %[[STRIDE]] : (!cir.ptr<!u8i>, !s32i) -> !cir.ptr<!u8i>
   // CHECK-NEXT:    %[[NEXT:.*]] = cir.cast bitcast %[[NEXT_U8]] : !cir.ptr<!u8i> -> !cir.ptr<!s8i>
   // CHECK-NEXT:    cir.store %[[NEXT]], %[[AP]] : !cir.ptr<!s8i>, !cir.ptr<!cir.ptr<!s8i>>
   // CHECK-NEXT:    %[[ARG_PTR:.*]] = cir.cast bitcast %[[CUR_U8]] : !cir.ptr<!u8i> -> !cir.ptr<!s64i>
@@ -84,7 +84,7 @@ module attributes {
   // CHECK:         %[[CUR:.*]] = cir.load %[[AP]] : !cir.ptr<!cir.ptr<!s8i>>, !cir.ptr<!s8i>
   // CHECK-NEXT:    %[[CUR_U8:.*]] = cir.cast bitcast %[[CUR]] : !cir.ptr<!s8i> -> !cir.ptr<!u8i>
   // CHECK-NEXT:    %[[STRIDE:.*]] = cir.const #cir.int<4> : !s32i
-  // CHECK-NEXT:    %[[NEXT_U8:.*]] = cir.ptr_stride %[[CUR_U8]], %[[STRIDE]] : (!cir.ptr<!u8i>, !s32i) -> !cir.ptr<!u8i>
+  // CHECK-NEXT:    %[[NEXT_U8:.*]] = cir.ptr_stride inbounds %[[CUR_U8]], %[[STRIDE]] : (!cir.ptr<!u8i>, !s32i) -> !cir.ptr<!u8i>
   // CHECK-NEXT:    %[[NEXT:.*]] = cir.cast bitcast %[[NEXT_U8]] : !cir.ptr<!u8i> -> !cir.ptr<!s8i>
   // CHECK-NEXT:    cir.store %[[NEXT]], %[[AP]] : !cir.ptr<!s8i>, !cir.ptr<!cir.ptr<!s8i>>
   // CHECK-NEXT:    %[[ARG_PTR:.*]] = cir.cast bitcast %[[CUR_U8]] : !cir.ptr<!u8i> -> !cir.ptr<!rec_Char>
@@ -103,7 +103,7 @@ module attributes {
   // CHECK:         %[[CUR:.*]] = cir.load %[[AP]] : !cir.ptr<!cir.ptr<!s8i>>, !cir.ptr<!s8i>
   // CHECK-NEXT:    %[[CUR_U8:.*]] = cir.cast bitcast %[[CUR]] : !cir.ptr<!s8i> -> !cir.ptr<!u8i>
   // CHECK-NEXT:    %[[STRIDE:.*]] = cir.const #cir.int<12> : !s32i
-  // CHECK-NEXT:    %[[NEXT_U8:.*]] = cir.ptr_stride %[[CUR_U8]], %[[STRIDE]] : (!cir.ptr<!u8i>, !s32i) -> !cir.ptr<!u8i>
+  // CHECK-NEXT:    %[[NEXT_U8:.*]] = cir.ptr_stride inbounds %[[CUR_U8]], %[[STRIDE]] : (!cir.ptr<!u8i>, !s32i) -> !cir.ptr<!u8i>
   // CHECK-NEXT:    %[[NEXT:.*]] = cir.cast bitcast %[[NEXT_U8]] : !cir.ptr<!u8i> -> !cir.ptr<!s8i>
   // CHECK-NEXT:    cir.store %[[NEXT]], %[[AP]] : !cir.ptr<!s8i>, !cir.ptr<!cir.ptr<!s8i>>
   // CHECK-NEXT:    %[[ARG_PTR:.*]] = cir.cast bitcast %[[CUR_U8]] : !cir.ptr<!u8i> -> !cir.ptr<!rec_Triple>
@@ -122,7 +122,7 @@ module attributes {
   // CHECK:         %[[CUR:.*]] = cir.load %[[AP]] : !cir.ptr<!cir.ptr<!s8i>>, !cir.ptr<!s8i>
   // CHECK-NEXT:    %[[CUR_U8:.*]] = cir.cast bitcast %[[CUR]] : !cir.ptr<!s8i> -> !cir.ptr<!u8i>
   // CHECK-NEXT:    %[[STRIDE:.*]] = cir.const #cir.int<80> : !s32i
-  // CHECK-NEXT:    %[[NEXT_U8:.*]] = cir.ptr_stride %[[CUR_U8]], %[[STRIDE]] : (!cir.ptr<!u8i>, !s32i) -> !cir.ptr<!u8i>
+  // CHECK-NEXT:    %[[NEXT_U8:.*]] = cir.ptr_stride inbounds %[[CUR_U8]], %[[STRIDE]] : (!cir.ptr<!u8i>, !s32i) -> !cir.ptr<!u8i>
   // CHECK-NEXT:    %[[NEXT:.*]] = cir.cast bitcast %[[NEXT_U8]] : !cir.ptr<!u8i> -> !cir.ptr<!s8i>
   // CHECK-NEXT:    cir.store %[[NEXT]], %[[AP]] : !cir.ptr<!s8i>, !cir.ptr<!cir.ptr<!s8i>>
   // CHECK-NEXT:    %[[ARG_PTR:.*]] = cir.cast bitcast %[[CUR_U8]] : !cir.ptr<!u8i> -> !cir.ptr<!rec_Big>

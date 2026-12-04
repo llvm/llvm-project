@@ -110,12 +110,12 @@ AS1 V *to_virtual_base(AS1 W *w) { return w; }
 // CIR: }, false {
 // CIR:   cir.vtable.get_vptr %{{.*}} : !cir.ptr<!rec_W, target_address_space(1)> -> !cir.ptr<!cir.vptr, target_address_space(1)>
 // CIR:   %[[BYTES:.*]] = cir.cast bitcast %{{.*}} : !cir.ptr<!rec_W, target_address_space(1)> -> !cir.ptr<!u8i, target_address_space(1)>
-// CIR:   cir.ptr_stride %[[BYTES]], %{{.*}} : (!cir.ptr<!u8i, target_address_space(1)>, !s64i) -> !cir.ptr<!u8i, target_address_space(1)>
+// CIR:   cir.ptr_stride inbounds %[[BYTES]], %{{.*}} : (!cir.ptr<!u8i, target_address_space(1)>, !s64i) -> !cir.ptr<!u8i, target_address_space(1)>
 // CIR: }) : (!cir.bool) -> !cir.ptr<!rec_V, target_address_space(1)>
 
 // LLVM-LABEL: define {{.*}}@_Z15to_virtual_basePU3AS11W
 // LLVM: load ptr, ptr addrspace(1) %[[W:.*]], align 8
-// LLVM: %[[VBASE:.*]] = getelementptr i8, ptr addrspace(1) %[[W]], i64 %{{.*}}
+// LLVM: %[[VBASE:.*]] = getelementptr inbounds i8, ptr addrspace(1) %[[W]], i64 %{{.*}}
 // LLVM: phi ptr addrspace(1) [ %[[VBASE]], %{{.*}} ], [ null, %{{.*}} ]
 
 // OGCG-LABEL: define {{.*}}@_Z15to_virtual_basePU3AS11W

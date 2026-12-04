@@ -2486,7 +2486,8 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
     if (builtinID == Builtin::BImempcpy ||
         builtinID == Builtin::BI__builtin_mempcpy) {
       mlir::Value destPtr = destCast.getPointer();
-      mlir::Value end = builder.createPtrStride(loc, destPtr, sizeVal);
+      mlir::Value end = builder.createPtrStride(loc, destPtr, sizeVal,
+                                                cir::PtrOffsetFlags::InBounds);
       return RValue::get(end);
     }
     return RValue::get(dest.getPointer());
@@ -2607,8 +2608,9 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
 
     mlir::Value stacksave =
         cir::StackSaveOp::create(builder, loc, voidPtrTy).getResult();
-    cir::PtrStrideOp stackSaveSlot = cir::PtrStrideOp::create(
-        builder, loc, ppTy, castBuf.getPointer(), builder.getSInt32(2, loc));
+    cir::PtrStrideOp stackSaveSlot =
+        cir::PtrStrideOp::create(builder, loc, ppTy, castBuf.getPointer(),
+                                 builder.getSInt32(2, loc), /*in_bounds=*/true);
     llvm::TypeSize voidPtrTySize =
         cgm.getDataLayout().getTypeAllocSize(voidPtrTy);
     CharUnits slotAlign = castBuf.getAlignment().alignmentAtOffset(

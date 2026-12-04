@@ -647,7 +647,8 @@ public:
              ctx.hasSameType(field->getType()->getPointeeType(),
                              arrayType->getElementType()) &&
              "Expected std::initializer_list second field to be const E *");
-      mlir::Value arrayEnd = builder.createPtrStride(loc, arrayStart, size);
+      mlir::Value arrayEnd = builder.createPtrStride(
+          loc, arrayStart, size, cir::PtrOffsetFlags::InBounds);
       cgf.emitStoreThroughLValue(RValue::get(arrayEnd), endOrLength);
     }
   }
@@ -797,7 +798,8 @@ void AggExprEmitter::emitArrayInit(Address destPtr, cir::ArrayType arrayTy,
     // Advance to the next element.
     if (i > 0) {
       one = builder.getConstantInt(loc, cgf.ptrDiffTy, i);
-      element = builder.createPtrStride(loc, begin, one);
+      element = builder.createPtrStride(loc, begin, one,
+                                        cir::PtrOffsetFlags::InBounds);
 
       // Tell the cleanup that it needs to destroy up to this element.
       if (endOfInit.isValid())
@@ -824,7 +826,7 @@ void AggExprEmitter::emitArrayInit(Address destPtr, cir::ArrayType arrayTy,
     if (numInitElements) {
       one = builder.getConstantInt(loc, cgf.ptrDiffTy, 1);
       element = cir::PtrStrideOp::create(builder, loc, cirElementPtrType,
-                                         element, one);
+                                         element, one, /*in_bounds=*/true);
 
       if (endOfInit.isValid())
         builder.createStore(loc, element, endOfInit);
@@ -840,8 +842,9 @@ void AggExprEmitter::emitArrayInit(Address destPtr, cir::ArrayType arrayTy,
     // Compute the end of array
     cir::ConstantOp numArrayElementsConst = builder.getConstInt(
         loc, mlir::cast<cir::IntType>(cgf.ptrDiffTy), numArrayElements);
-    mlir::Value end = cir::PtrStrideOp::create(builder, loc, cirElementPtrType,
-                                               begin, numArrayElementsConst);
+    mlir::Value end =
+        cir::PtrStrideOp::create(builder, loc, cirElementPtrType, begin,
+                                 numArrayElementsConst, /*in_bounds=*/true);
 
     builder.createDoWhile(
         loc,
@@ -885,8 +888,9 @@ void AggExprEmitter::emitArrayInit(Address destPtr, cir::ArrayType arrayTy,
           // Advance pointer and store them to temporary variable
           cir::ConstantOp one = builder.getConstInt(
               loc, mlir::cast<cir::IntType>(cgf.ptrDiffTy), 1);
-          auto nextElement = cir::PtrStrideOp::create(
-              builder, loc, cirElementPtrType, currentElement, one);
+          auto nextElement =
+              cir::PtrStrideOp::create(builder, loc, cirElementPtrType,
+                                       currentElement, one, /*in_bounds=*/true);
 
           // Tell the EH cleanup that we finished with the last element.
           if (endOfInit.isValid())

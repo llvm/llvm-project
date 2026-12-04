@@ -1544,13 +1544,10 @@ static bool isBasedOnAlloca(mlir::Value ptr) {
   return false;
 }
 
-/// Return the no-wrap flags for an array subscript of \p ptr: none when
-/// pointer overflow is defined, otherwise inbounds unless \p ptr may come from
-/// an OpenMP section map, plus nuw unless \p signedIndices.
-static cir::PtrOffsetFlags getArraySubscriptFlags(CIRGenFunction &cgf,
-                                                  mlir::Value ptr,
-                                                  bool signedIndices) {
-  if (cgf.getLangOpts().PointerOverflowDefined)
+cir::PtrOffsetFlags CIRGenFunction::getPtrOffsetFlags(mlir::Value ptr,
+                                                      bool signedIndices,
+                                                      bool isSubtraction) {
+  if (getLangOpts().PointerOverflowDefined)
     return cir::PtrOffsetFlags::None;
 
   // An OpenMP section map passes `section - host_offset`, which can point
@@ -1560,14 +1557,14 @@ static cir::PtrOffsetFlags getArraySubscriptFlags(CIRGenFunction &cgf,
   auto arrayTy = mlir::dyn_cast<cir::ArrayType>(
       mlir::cast<cir::PointerType>(ptr.getType()).getPointee());
   bool isSectionSubscript =
-      cgf.getLangOpts().OpenMPIsTargetDevice && arrayTy &&
+      getLangOpts().OpenMPIsTargetDevice && arrayTy &&
       mlir::isa<cir::ArrayType>(arrayTy.getElementType()) &&
       !isBasedOnAlloca(ptr);
 
   cir::PtrOffsetFlags flags = cir::PtrOffsetFlags::None;
   if (!isSectionSubscript)
     flags |= cir::PtrOffsetFlags::InBounds;
-  if (!signedIndices)
+  if (!signedIndices && !isSubtraction)
     flags |= cir::PtrOffsetFlags::NoUnsignedWrap;
   return flags;
 }
@@ -1581,7 +1578,7 @@ static mlir::Value emitArraySubscriptPtr(CIRGenFunction &cgf,
   assert(!cir::MissingFeatures::emitCheckedInBoundsGEP());
   return cgm.getBuilder().getArrayElement(
       beginLoc, endLoc, ptr, eltTy, idx, shouldDecay,
-      getArraySubscriptFlags(cgf, ptr, signedIndices));
+      cgf.getPtrOffsetFlags(ptr, signedIndices));
 }
 
 static Address emitArraySubscriptPtr(CIRGenFunction &cgf,

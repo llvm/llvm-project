@@ -178,7 +178,7 @@ int main() {
 // CIR: %[[BL_BUF1_CAP:.+]] = cir.get_member %[[BL_THIS_LOAD]][3] {name = "buffer1"} : !cir.ptr<![[CAP_TYPE3]]> -> !cir.ptr<!cir.ptr<!s64i>>
 // CIR: %[[BL_BUF1:.+]] = cir.load %[[BL_BUF1_CAP]] : !cir.ptr<!cir.ptr<!s64i>>, !cir.ptr<!s64i>
 // CIR: %[[BL_OFFSET:.+]] = cir.mul nsw %{{.+}}, %[[BL_SIZE1]] : !u64i
-// CIR: cir.ptr_stride %[[BL_BUF1]], %[[BL_OFFSET]] : (!cir.ptr<!s64i>, !u64i) -> !cir.ptr<!s64i>
+// CIR: cir.ptr_stride inbounds %[[BL_BUF1]], %[[BL_OFFSET]] : (!cir.ptr<!s64i>, !u64i) -> !cir.ptr<!s64i>
 // CIR: cir.mul nuw %{{.+}}, %[[BL_SIZE1]] : !u64i
 // CIR: %[[BL_INNER_VLA_SIZE1:.+]] = cir.get_member %[[BL_INNER_TEMP]][1] {name = "vla-size"} : !cir.ptr<![[CAP_TYPE4]]> -> !cir.ptr<!u64i>
 // CIR: cir.store align(8) %[[BL_SIZE1]], %[[BL_INNER_VLA_SIZE1]] : !u64i, !cir.ptr<!u64i>

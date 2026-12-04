@@ -581,20 +581,29 @@ def CIR_PtrStrideOp : CIR_Op<"ptr_stride", [
     and an integer stride, similar to a single-index `getelementptr` in LLVM IR.
     It moves the pointer by `stride * sizeof(element_type)` bytes.
 
+    The optional `inbounds` and `nuw` (no unsigned wrap) flags have the same
+    semantics as on `cir.get_element`, with `stride` as the index.
+
     ```
     %2 = cir.const #cir.int<1> : !s32i
     %3 = cir.ptr_stride %1, %2 : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
+    %4 = cir.ptr_stride inbounds nuw %1, %u : (!cir.ptr<!s32i>, !u32i)
+      -> !cir.ptr<!s32i>
     ```
   }];
 
   let arguments = (ins
     CIR_PointerType:$base,
-    CIR_AnyFundamentalIntType:$stride
+    CIR_AnyFundamentalIntType:$stride,
+    UnitProp:$in_bounds,
+    UnitProp:$no_unsigned_wrap
   );
 
   let results = (outs CIR_PointerType:$result);
 
   let assemblyFormat = [{
+    (`inbounds` $in_bounds^)?
+    (`nuw` $no_unsigned_wrap^)?
     $base`,` $stride `:` functional-type(operands, results) attr-dict
   }];
 

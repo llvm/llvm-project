@@ -2578,6 +2578,13 @@ public:
 
   LValue emitConditionalOperatorLValue(const AbstractConditionalOperator *expr);
 
+  /// Return the no-wrap flags for offsetting \p ptr by an index, as classic
+  /// codegen sets on its inbounds GEPs: none when pointer overflow is defined,
+  /// otherwise inbounds unless \p ptr may come from an OpenMP section map, plus
+  /// nuw unless \p signedIndices or \p isSubtraction.
+  cir::PtrOffsetFlags getPtrOffsetFlags(mlir::Value ptr, bool signedIndices,
+                                        bool isSubtraction = false);
+
   /// Emits `pointer +/- index` for the pointer arithmetic expression \p expr.
   mlir::Value emitPointerArithmetic(const BinaryOperator *expr,
                                     const Expr *pointerOperand,
