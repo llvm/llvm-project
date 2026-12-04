@@ -1935,7 +1935,8 @@ RISCVFrameLowering::getFrameIndexReference(const MachineFunction &MF, int FI,
   }
 
   // Unlike the scalar callee-saved registers, the vector ones are saved after
-  // FP is set up, but before SP is realigned and BP is set up.
+  // FP is set up, but before SP is realigned and BP is set up, so they sit
+  // above the realignment in the frame layout below.
   if (RI->hasStackRealignment(MF) && StackID == TargetStackID::ScalableVector &&
       MFI.isCalleeSavedObjectIndex(FI)) {
     FrameReg = FPReg;
@@ -1955,6 +1956,10 @@ RISCVFrameLowering::getFrameIndexReference(const MachineFunction &MF, int FI,
     // |--------------------------| <-- FP |
     // | callee-saved registers   | |      |
     // |--------------------------| --     |
+    // | RVV callee-saved         | |      |
+    // | registers (not counted   | |      |
+    // | in MFI.getStackSize())   | |      |
+    // |--------------------------| --     |
     // | realignment (the size of | |      |
     // | this area is not counted | |      |
     // | in MFI.getStackSize())   | |      |
@@ -1965,7 +1970,7 @@ RISCVFrameLowering::getFrameIndexReference(const MachineFunction &MF, int FI,
     // | counted in               | |      |
     // | RVFI.getRVVStackSize())  | |      |
     // |--------------------------| --     |
-    // | RVV objects              | |      |
+    // | other RVV objects        | |      |
     // | (not counted in          | |      |
     // | MFI.getStackSize())      | |      |
     // |--------------------------| --     |
