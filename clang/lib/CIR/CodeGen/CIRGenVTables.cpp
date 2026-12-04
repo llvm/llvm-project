@@ -579,6 +579,8 @@ void CIRGenVTables::emitVTTDefinition(cir::GlobalOp vttOp,
 
   if (cgm.supportsCOMDAT() && vttOp.isWeakForLinker())
     vttOp.setSelfComdat();
+
+  cgm.setGVProperties(vttOp, rd);
 }
 
 uint64_t CIRGenVTables::getSubVTTIndex(const CXXRecordDecl *rd,

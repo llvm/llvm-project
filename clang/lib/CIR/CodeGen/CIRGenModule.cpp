@@ -1401,8 +1401,13 @@ cir::GlobalOp CIRGenModule::getOrCreateCIRGlobal(
     mlir::ptr::MemorySpaceAttrInterface entryCIRAS = entry.getAddrSpaceAttr();
 
     // A weakref's target is only weak until something else names it.
-    if (weakRefReferences.erase(entry) && d && !d->hasAttr<WeakAttr>())
+    if (weakRefReferences.erase(entry) && d && !d->hasAttr<WeakAttr>()) {
       entry.setLinkage(cir::GlobalLinkageKind::ExternalLinkage);
+      if (d->hasAttr<DLLImportAttr>())
+        entry.setDSOLocal(false);
+      else
+        setDSOLocal(static_cast<mlir::Operation *>(entry));
+    }
 
     assert(!cir::MissingFeatures::setDLLStorageClass());
 
@@ -1574,6 +1579,7 @@ mlir::Operation *CIRGenModule::getWeakRefReference(const ValueDecl *vd) {
     aliasee = gv;
   }
 
+  setDSOLocal(aliasee);
   weakRefReferences.insert(aliasee);
   return aliasee;
 }
@@ -3302,7 +3308,10 @@ static bool shouldAssumeDSOLocal(const CIRGenModule &cgm,
     // (and this actually happens in the public interface of libstdc++), so
     // such variables can't be marked as DSO local. (Native TLS variables
     // can't be dllimported at all, though.)
-    cgm.errorNYI("shouldAssumeDSOLocal: MinGW");
+    if (auto globalOp = dyn_cast<cir::GlobalOp>(gv.getOperation());
+        globalOp && gv.isDeclarationForLinker() && !globalOp.getAliasee() &&
+        (!globalOp.getTlsModel() || cgOpts.EmulatedTLS) && cgOpts.AutoImport)
+      return false;
   }
 
   // On COFF, don't mark 'extern_weak' symbols as DSO local. If these symbols
@@ -3357,11 +3366,9 @@ static bool shouldAssumeDSOLocal(const CIRGenModule &cgm,
     // executable, a copy relocation will be needed at link time. dso_local is
     // excluded for thread-local variables because they generally don't support
     // copy relocations.
-    if (auto globalOp = dyn_cast<cir::GlobalOp>(gv.getOperation())) {
-      // Assume variables are not thread-local until that support is added.
-      assert(!cir::MissingFeatures::opGlobalThreadLocal());
-      return true;
-    }
+    if (auto globalOp = dyn_cast<cir::GlobalOp>(gv.getOperation()))
+      if (!globalOp.getTlsModel())
+        return true;
 
     // -fno-pic sets dso_local on a function declaration to allow direct
     // accesses when taking its address (similar to a data symbol). If the
@@ -3458,8 +3465,12 @@ void CIRGenModule::setGVProperties(mlir::Operation *op,
 
 void CIRGenModule::setGVPropertiesAux(mlir::Operation *op,
                                       const NamedDecl *d) const {
-  setGlobalVisibility(cast<cir::CIRGlobalValueInterface>(op), d);
-  setDSOLocal(op);
+  auto gv = cast<cir::CIRGlobalValueInterface>(op);
+  setGlobalVisibility(gv, d);
+  if (d && d->hasAttr<DLLImportAttr>())
+    gv.setDSOLocal(false);
+  else
+    setDSOLocal(gv);
   setPartition(op);
 }
 
