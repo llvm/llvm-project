@@ -40,7 +40,7 @@ enum class Result { Success, Skip, Failure };
 /// Used to iterate over pointer fields.
 using DataFunc =
     llvm::function_ref<Result(PtrView P, PrimType Ty, Bits BitOffset,
-                              Bits FullBitWidth, bool PackedBools)>;
+                              Bits FullBitWidth, Bits PackedElemBits)>;
 
 #define BITCAST_TYPE_SWITCH(Expr, B)                                           \
   do {                                                                         \
@@ -132,8 +132,7 @@ static Result enumerateData(PtrView P, const Context &Ctx, Bits Offset,
   if (FieldDesc->isPrimitive()) {
     Bits FullBitWidth =
         Bits(Ctx.getASTContext().getTypeSize(FieldDesc->getType()));
-    return F(P, FieldDesc->getPrimType(), Offset, FullBitWidth,
-             /*PackedBools=*/false);
+    return F(P, FieldDesc->getPrimType(), Offset, FullBitWidth, Bits::zero());
   }
 
   // Primitive arrays.
@@ -141,16 +140,17 @@ static Result enumerateData(PtrView P, const Context &Ctx, Bits Offset,
     QualType ElemType = FieldDesc->getElemQualType();
     Bits ElemSize = Bits(Ctx.getASTContext().getTypeSize(ElemType));
     PrimType ElemT = *Ctx.classify(ElemType);
-    // Special case, since the bools here are packed.
-    bool PackedBools =
-        FieldDesc->getType()->isPackedVectorBoolType(Ctx.getASTContext());
+    // Special case: packed bool vectors and bit-packed _BitInt vectors store
+    // elements at sub-byte bit offsets.
+    Bits PackedElemBits(
+        FieldDesc->getType()->getPackedVectorElementBits(Ctx.getASTContext()));
     unsigned NumElems = FieldDesc->getNumElems();
     bool Ok = true;
     for (unsigned I = P.getIndex(); I != NumElems; ++I) {
-      Result Res = F(P.atIndex(I), ElemT, Offset, ElemSize, PackedBools);
+      Result Res = F(P.atIndex(I), ElemT, Offset, ElemSize, PackedElemBits);
 
       Ok = Ok && (Res == Result::Success);
-      Offset += PackedBools ? Bits(1) : ElemSize;
+      Offset += PackedElemBits.nonZero() ? PackedElemBits : ElemSize;
       if (Offset >= BitsToRead)
         break;
     }
@@ -315,8 +315,9 @@ static bool checkBitcastType(InterpState &S, CodePtr OpPC, QualType T,
     const ASTContext &ASTCtx = S.getASTContext();
     QualType EltTy = VT->getElementType();
     unsigned NElts = VT->getNumElements();
+    unsigned PackedEltBits = VT->getPackedVectorElementBits(ASTCtx);
     unsigned EltSize =
-        VT->isPackedVectorBoolType(ASTCtx) ? 1 : ASTCtx.getTypeSize(EltTy);
+        PackedEltBits ? PackedEltBits : ASTCtx.getTypeSize(EltTy);
 
     if ((NElts * EltSize) % ASTCtx.getCharWidth() != 0) {
       // The vector's size in bits is not a multiple of the target's byte size,
@@ -355,14 +356,14 @@ bool clang::interp::readPointerToBuffer(const Context &Ctx,
   return enumeratePointerFields(
       FromPtr, Ctx, Buffer.size(),
       [&](PtrView P, PrimType T, Bits BitOffset, Bits FullBitWidth,
-          bool PackedBools) -> Result {
+          Bits PackedElemBits) -> Result {
         Bits BitWidth = FullBitWidth;
 
         if (const FieldDecl *FD = P.getField(); FD && FD->isBitField())
           BitWidth = Bits(std::min(FD->getBitWidthValue(),
                                    (unsigned)FullBitWidth.getQuantity()));
-        else if (T == PT_Bool && PackedBools)
-          BitWidth = Bits(1);
+        else if (PackedElemBits.nonZero())
+          BitWidth = PackedElemBits;
 
         if (BitWidth.isZero())
           return Result::Skip;
@@ -483,7 +484,7 @@ bool clang::interp::DoBitCastPtr(InterpState &S, CodePtr OpPC,
   bool Success = enumeratePointerFields(
       ToPtr, S.getContext(), Buffer.size(),
       [&](PtrView P, PrimType T, Bits BitOffset, Bits FullBitWidth,
-          bool PackedBools) -> Result {
+          Bits PackedElemBits) -> Result {
         QualType PtrType = P.getType();
         if (T == PT_Float) {
           const auto &Semantics = ASTCtx.getFloatTypeSemantics(PtrType);
@@ -507,8 +508,8 @@ bool clang::interp::DoBitCastPtr(InterpState &S, CodePtr OpPC,
         if (const FieldDecl *FD = P.getField(); FD && FD->isBitField())
           BitWidth = Bits(std::min(FD->getBitWidthValue(),
                                    (unsigned)FullBitWidth.getQuantity()));
-        else if (T == PT_Bool && PackedBools)
-          BitWidth = Bits(1);
+        else if (PackedElemBits.nonZero())
+          BitWidth = PackedElemBits;
         else
           BitWidth = FullBitWidth;
 
@@ -583,7 +584,6 @@ bool clang::interp::DoMemcpy(InterpState &S, CodePtr OpPC,
   assert(DestPtr.isBlockPointer());
 
   llvm::SmallVector<PrimTypeVariant> Values;
-
   if (SrcPtr.isStringPointer()) {
     const auto &SP = SrcPtr.asStringPointer();
 
@@ -591,7 +591,7 @@ bool clang::interp::DoMemcpy(InterpState &S, CodePtr OpPC,
     enumeratePointerFields(
         Pointer(B).atIndex(SrcPtr.getIndex()), S.getContext(), Size,
         [&](const PtrView P, PrimType T, Bits BitOffset, Bits FullBitWidth,
-            bool PackedBools) -> Result {
+            Bits PackedElemBits) -> Result {
           TYPE_SWITCH(T, { Values.push_back(P.deref<T>()); });
           return Result::Success;
         },
@@ -599,11 +599,10 @@ bool clang::interp::DoMemcpy(InterpState &S, CodePtr OpPC,
 
     delete[] B;
   } else {
-
     enumeratePointerFields(
         SrcPtr, S.getContext(), Size,
         [&](const PtrView P, PrimType T, Bits BitOffset, Bits FullBitWidth,
-            bool PackedBools) -> Result {
+            Bits PackedElemBits) -> Result {
           TYPE_SWITCH(T, { Values.push_back(P.deref<T>()); });
           return Result::Success;
         },
@@ -614,7 +613,7 @@ bool clang::interp::DoMemcpy(InterpState &S, CodePtr OpPC,
   enumeratePointerFields(
       DestPtr, S.getContext(), Size,
       [&](const PtrView P, PrimType T, Bits BitOffset, Bits FullBitWidth,
-          bool PackedBools) -> Result {
+          Bits PackedElemBits) -> Result {
         TYPE_SWITCH(T, {
           P.deref<T>() = std::get<T>(Values[ValueIndex]);
           P.initialize();

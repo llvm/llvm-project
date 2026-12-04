@@ -2139,9 +2139,11 @@ TypeInfo ASTContext::getTypeInfoImpl(const Type *T) const {
   case Type::Vector: {
     const auto *VT = cast<VectorType>(T);
     TypeInfo EltInfo = getTypeInfo(VT->getElementType());
-    Width = VT->isPackedVectorBoolType(*this)
-                ? VT->getNumElements()
-                : EltInfo.Width * VT->getNumElements();
+    if (unsigned PackedEltBits = VT->getPackedVectorElementBits(*this))
+      Width = llvm::alignTo(
+          static_cast<uint64_t>(PackedEltBits) * VT->getNumElements(), 8);
+    else
+      Width = EltInfo.Width * VT->getNumElements();
     // Enforce at least byte size and alignment.
     Width = std::max<unsigned>(8, Width);
     Align = std::max<unsigned>(

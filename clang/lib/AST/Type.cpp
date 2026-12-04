@@ -545,6 +545,12 @@ bool Type::isPackedVectorBoolType(const ASTContext &ctx) const {
   return isExtVectorBoolType();
 }
 
+unsigned Type::getPackedVectorElementBits(const ASTContext &Ctx) const {
+  if (isPackedVectorBoolType(Ctx))
+    return 1;
+  return 0;
+}
+
 BitIntType::BitIntType(bool IsUnsigned, unsigned NumBits)
     : Type(BitInt, QualType{}, TypeDependence::None), IsUnsigned(IsUnsigned),
       NumBits(NumBits) {}
