@@ -4870,6 +4870,10 @@ are deprecated and should not be used.
   - `NT_AMDGPU_KFD_CORE_STATE`
   - Snapshot of runtime, agent and queues state for use in core dump.
     See {ref}`amdgpu_corefile_note`.
+* - "AMDGPU"
+  - `NT_AMDGPU_CORE_EXT_INFO`
+  - Extended information for use in a standalone core dump.
+    See {ref}`amdgpu_corefile_ext_info_note`.
 :::
 
 %
@@ -4887,6 +4891,8 @@ are deprecated and should not be used.
   - 32
 * - `NT_AMDGPU_KFD_CORE_STATE`
   - 33
+* - `NT_AMDGPU_CORE_EXT_INFO`
+  - 34
 :::
 
 `NT_AMDGPU_METADATA`
@@ -17276,6 +17282,42 @@ usually installed in `/usr/include/linux/kfd_ioctl.h`. The version of the
 `KFD_IOCTL_MAJOR_VERSION` and `KFD_IOCTL_MINOR_VERSION` matching
 the values of `kfd_version_major` and `kfd_version_major` from the
 note.
+
+(amdgpu_corefile_ext_info_note)=
+
+#### Core file extended information note
+
+A standalone split file will contain minimum host information to allow
+debuggers to analyze GPU threads without the need for a host-side core.
+For a standalone split AMDGPU core file to work, in addition to the
+snapshot note, it must also contain an extended information `PT_NOTE` note.
+The information in this note will allow debuggers to correctly parse and
+display the host-side information embedded in standalone file.
+
+The note record vendor field is "`AMDGPU`" and the record type is
+"`NT_AMDGPU_CORE_EXT_INFO`" (see {ref}`amdgpu-note-records-v3-onwards`).
+
+The content of the note is defined in table
+{ref}`amdgpu-core-ext-info-note-layout-table-v1`:
+
+:::{list-table} AMDGPU extended information note format V1
+:name: amdgpu-core-ext-info-note-layout-table-v1
+:header-rows: 1
+:widths: auto
+
+* - Field
+  - Type
+  - Size (bytes)
+  - Byte alignment
+  - Comment
+* - `pid`
+  - `uint32`
+  - 4
+  - 4
+  - Process ID of the process the core file was generated for.
+:::
+
+The `pid` field is the core's host PID.
 
 (amdgpu_corefile_memory)=
 
