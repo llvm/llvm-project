@@ -559,7 +559,8 @@ ABIArgInfo AArch64ABIInfo::classifyReturnType(QualType RetTy,
 
   if (const auto *VT = RetTy->getAs<VectorType>()) {
     if (VT->getVectorKind() == VectorKind::SveFixedLengthData ||
-        VT->getVectorKind() == VectorKind::SveFixedLengthPredicate) {
+        VT->getVectorKind() == VectorKind::SveFixedLengthPredicate ||
+        VT->isPackedBitIntVectorType()) {
       unsigned NSRN = 0, NPRN = 0;
       return coerceIllegalVector(RetTy, NSRN, NPRN);
     }
@@ -646,7 +647,8 @@ bool AArch64ABIInfo::isIllegalVectorType(QualType Ty) const {
     // represented as scalable vectors in function args/return and must be
     // coerced from fixed vectors.
     if (VT->getVectorKind() == VectorKind::SveFixedLengthData ||
-        VT->getVectorKind() == VectorKind::SveFixedLengthPredicate)
+        VT->getVectorKind() == VectorKind::SveFixedLengthPredicate ||
+        VT->isPackedBitIntVectorType())
       return true;
 
     // Check whether VT is legal.

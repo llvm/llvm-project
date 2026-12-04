@@ -1562,8 +1562,8 @@ RValue AtomicInfo::convertAtomicTempToRValue(Address addr,
                               LVal.getBaseInfo(), TBAAAccessInfo()), loc);
   assert(LVal.isExtVectorElt());
   return CGF.EmitLoadOfExtVectorElementLValue(LValue::MakeExtVectorElt(
-      addr, LVal.getExtVectorElts(), LVal.getType(),
-      LVal.getBaseInfo(), TBAAAccessInfo()));
+      addr, LVal.getExtVectorElts(), LVal.getType(), LVal.getBaseInfo(),
+      TBAAAccessInfo(), LVal.getExtVectorBaseType()));
 }
 
 RValue AtomicInfo::ConvertToValueOrAtomic(llvm::Value *Val,
@@ -1896,13 +1896,14 @@ EmitAtomicUpdateValue(CodeGenFunction &CGF, AtomicInfo &Atomics, RValue OldRVal,
           AtomicLVal.getBaseInfo(), AtomicLVal.getTBAAInfo());
     } else {
       assert(AtomicLVal.isExtVectorElt());
-      UpdateLVal = LValue::MakeExtVectorElt(Ptr, AtomicLVal.getExtVectorElts(),
-                                            AtomicLVal.getType(),
-                                            AtomicLVal.getBaseInfo(),
-                                            AtomicLVal.getTBAAInfo());
+      UpdateLVal = LValue::MakeExtVectorElt(
+          Ptr, AtomicLVal.getExtVectorElts(), AtomicLVal.getType(),
+          AtomicLVal.getBaseInfo(), AtomicLVal.getTBAAInfo(),
+          AtomicLVal.getExtVectorBaseType());
       DesiredLVal = LValue::MakeExtVectorElt(
           DesiredAddr, AtomicLVal.getExtVectorElts(), AtomicLVal.getType(),
-          AtomicLVal.getBaseInfo(), AtomicLVal.getTBAAInfo());
+          AtomicLVal.getBaseInfo(), AtomicLVal.getTBAAInfo(),
+          AtomicLVal.getExtVectorBaseType());
     }
     UpRVal = CGF.EmitLoadOfLValue(UpdateLVal, SourceLocation());
   }
@@ -2002,7 +2003,8 @@ static void EmitAtomicUpdateValue(CodeGenFunction &CGF, AtomicInfo &Atomics,
     assert(AtomicLVal.isExtVectorElt());
     DesiredLVal = LValue::MakeExtVectorElt(
         DesiredAddr, AtomicLVal.getExtVectorElts(), AtomicLVal.getType(),
-        AtomicLVal.getBaseInfo(), AtomicLVal.getTBAAInfo());
+        AtomicLVal.getBaseInfo(), AtomicLVal.getTBAAInfo(),
+        AtomicLVal.getExtVectorBaseType());
   }
   // Store new value in the corresponding memory area.
   assert(UpdateRVal.isScalar());
