@@ -1167,6 +1167,18 @@ define i8 @ugt_yx_umin_fval(i8 %x, i8 %y) {
   ret i8 %r
 }
 
+; Requires dropping range attribute.
+define i8 @ugt_yx_umin_fval_range(i8 %x, i8 %y) {
+; CHECK-LABEL: @ugt_yx_umin_fval_range(
+; CHECK-NEXT:    [[M:%.*]] = call range(i8 10, 20) i8 @llvm.umin.i8(i8 [[X:%.*]], i8 [[Y:%.*]])
+; CHECK-NEXT:    ret i8 [[M]]
+;
+  %i = icmp ugt i8 %y, %x
+  %m = call range(i8 10, 20) i8 @llvm.umin.i8(i8 %x, i8 %y)
+  %r = select i1 %i, i8 %x, i8 %m
+  ret i8 %r
+}
+
 define i8 @uge_yx_umin_fval(i8 %x, i8 %y) {
 ; CHECK-LABEL: @uge_yx_umin_fval(
 ; CHECK-NEXT:    [[M:%.*]] = call i8 @llvm.umin.i8(i8 [[Y:%.*]], i8 [[X:%.*]])
