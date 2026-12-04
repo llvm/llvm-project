@@ -18,6 +18,15 @@ licenses(["notice"])
 libc_support_library(
     name = "syscall",
     hdrs = ["syscall.h"],
+    # The Darwin backend is arm64-only: darwin/syscall.h #errors "Unsupported
+    # architecture" on anything else. Everything that depends on this target
+    # is skipped on an Intel Mac instead of failing to compile.
+    target_compatible_with = select({
+        "//libc:macos_arm64": [],
+        "@platforms//os:linux": [],
+        "@platforms//os:windows": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
     textual_hdrs = select({
         "@platforms//os:linux": [
             "linux/syscall.h",

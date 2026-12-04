@@ -13,12 +13,7 @@ When performing tests we make sure to always use the internal version.
 """
 
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
-load(
-    "//libc:libc_build_rules.bzl",
-    "LIBC_INCOMPATIBLE_WITH_MACOS_X86_64",
-    "libc_common_copts",
-    "libc_common_deps",
-)
+load("//libc:libc_build_rules.bzl", "libc_common_copts", "libc_common_deps")
 load("//libc:libc_configure_options.bzl", "LIBC_CONFIGURE_OPTIONS")
 
 _TEST_DEFINES = [
@@ -107,9 +102,6 @@ def libc_test(
             "//conditions:default": [],
         })
         tags = tags + ["llvm-libc-overlay-build-only"]
-
-    # The Darwin backend only supports arm64; see //libc:macos_x86_64.
-    target_compatible_with = target_compatible_with + LIBC_INCOMPATIBLE_WITH_MACOS_X86_64
 
     cc_test(
         name = name,

@@ -26,7 +26,6 @@ cc_library(
         # In full build mode, the MPFR library should be built
         # using our own facilities, which is currently not possible.
         "//libc:full_build": ["@platforms//:incompatible"],
-        "//libc:macos_x86_64": ["@platforms//:incompatible"],
         "//conditions:default": [],
     }),
     deps = select(

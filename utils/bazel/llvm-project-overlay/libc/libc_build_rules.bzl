@@ -75,15 +75,6 @@ def libc_release_copts():
     })
     return copts + platform_copts
 
-# LLVM libc's Darwin backend is arm64-only (src/__support/OSUtil/darwin/
-# syscall.h #errors "Unsupported architecture" otherwise), so on an Intel Mac
-# every target that reaches __support_osutil_io fails to compile. Mark them
-# incompatible there so `bazel build //...` skips them instead of failing.
-LIBC_INCOMPATIBLE_WITH_MACOS_X86_64 = select({
-    Label(":macos_x86_64"): ["@platforms//:incompatible"],
-    "//conditions:default": [],
-})
-
 def _libc_library(
         name,
         deps = [],
@@ -118,9 +109,6 @@ def _libc_library(
             Label(":full_build"): [],
             "//conditions:default": ["@platforms//:incompatible"],
         })
-
-    # The Darwin backend only supports arm64; see the macos_x86_64 setting.
-    target_compatible_with = target_compatible_with + LIBC_INCOMPATIBLE_WITH_MACOS_X86_64
 
     cc_library(
         name = name,
