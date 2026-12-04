@@ -178,7 +178,18 @@ static size_t mbrtoc(char_t *Ch, const char *S, size_t N,
 }
 
 static size_t crtomb(char *S, char_t Ch, std::mbstate_t *MBState) {
-  return c32rtomb(S, Ch, MBState);
+  size_t Result = c32rtomb(S, Ch, MBState);
+#if defined(__sun) || defined(_AIX)
+  // Solaris and AIX let all conversions succeed, and turn code points that are
+  // not representable into replacement characters ('?' on Solaris, a control
+  // character on AIX). We convert the result back to UTF-32 and check if we get
+  // back something other than what we passed in.
+  std::mbstate_t MBState2{};
+  char_t Ch2;
+  if (Result == 1 && mbrtoc32(&Ch2, S, 1, &MBState2) == 1 && Ch2 != Ch)
+    return -1;
+#endif
+  return Result;
 }
 #elif MBTOC == MBTOC_WCHAR
 using char_t = wchar_t;

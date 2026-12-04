@@ -27,8 +27,6 @@ class EXPCommon<bit _row, bit _done, string asm = "",
   let Uses = !if(_row, [EXEC, M0], [EXEC]);
   let SchedRW = [WriteExport];
   let DisableWQM = 1;
-
-  bit row = _row;
 }
 
 class EXP_Pseudo<bit row, bit done>
@@ -47,9 +45,8 @@ class EXP_Real_ComprVM<EXP_Pseudo ps, int subtarget>
 
 // Real instruction with optional asm operand "row_en".
 class EXP_Real_Row<EXP_Pseudo ps, int subtarget, string name = "exp">
-  : EXPCommon<ps.row, 0, name#"$tgt, $src0, $src1, $src2, $src3$done"
-                   #!if(ps.row, " row_en", ""),
-              (ins exp_done:$done)>,
+  : EXPCommon<0, 0, name#"$tgt, $src0, $src1, $src2, $src3$done$row",
+              (ins exp_done:$done, exp_row_en:$row)>,
     SIMCInstr<ps.PseudoInstr, subtarget> {
   let AsmMatchConverter = "cvtExp";
 }
@@ -107,7 +104,6 @@ multiclass EXP_Real_gfx11 {
   def _gfx11 : EXP_Real_Row<ps, SIEncodingFamily.GFX11>, EXPe_Row {
     let AssemblerPredicate = isGFX11Only;
     let DecoderNamespace = "GFX11";
-    let row = ps.row;
   }
 }
 
@@ -118,12 +114,10 @@ multiclass VEXPORT_Real<GFXGen Gen> {
     let AssemblerPredicate = Gen.AssemblerPredicate;
     let OtherPredicates = [HasExportInsts];
     let DecoderNamespace = Gen.DecoderNamespace;
-    let row = ps.row;
   }
 }
 
 defm EXP          : EXP_Real_gfx11, VEXPORT_Real<GFX12Not12_50Gen>, VEXPORT_Real<GFX13Gen>;
-defm EXP_ROW      : EXP_Real_gfx11, VEXPORT_Real<GFX12Not12_50Gen>, VEXPORT_Real<GFX13Gen>;
 
 //===----------------------------------------------------------------------===//
 // EXP Patterns

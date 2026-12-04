@@ -1309,6 +1309,7 @@ def gpu_use_aux_triple_only : Flag<["--"], "gpu-use-aux-triple-only">,
   InternalDriverOpt, HelpText<"Prepare '-aux-triple' only without populating "
                               "'-aux-target-cpu' and '-aux-target-feature'.">;
 def offload_arch_tool_EQ : Joined<["--"], "offload-arch-tool=">,
+  Visibility<[ClangOption, FlangOption]>,
   HelpText<"Tool used for detecting offloading architectures in the system.">;
 def amdgpu_arch_tool_EQ : Joined<["--"], "amdgpu-arch-tool=">,
   Alias<offload_arch_tool_EQ>;
@@ -3189,7 +3190,7 @@ def ffp_contract : Joined<["-"], "ffp-contract=">, Group<f_Group>,
   " | on (only fuses in the same statement unless dictated by pragmas)"
   " | off (never fuses)"
   " | fast-honor-pragmas (fuses across statements unless dictated by pragmas)."
-  " Default is 'fast' for CUDA, 'fast-honor-pragmas' for HIP, and 'on' otherwise.">,
+  " Default is 'fast' for CUDA and for HLSL with fast math enabled, 'fast-honor-pragmas' for HIP, and 'on' otherwise.">,
   HelpText<"Form fused FP ops (e.g. FMAs)">,
   Values<"fast,on,off,fast-honor-pragmas">;
 
@@ -4355,6 +4356,10 @@ let Visibility = [FC1Option, FlangOption, CC1Option, ClangOption] in {
 def fopenacc : Flag<["-"], "fopenacc">, Group<f_Group>,
   HelpText<"Enable OpenACC">;
 } // let Visibility = [FC1Option, FlangOption, CC1Option, ClangOption]
+
+def fexperimental_openacc_exec : Flag<["-"], "fexperimental-openacc-exec">,
+  Visibility<[FlangOption, FC1Option]>, Group<f_Group>, Flags<[HelpHidden]>,
+  HelpText<"Enable experimental support for partially-supported OpenACC constructs.">;
 
 //===----------------------------------------------------------------------===//
 // Optimisation remark options
@@ -10267,7 +10272,7 @@ def spirv_validator_path_EQ : Joined<["--"], "spirv-val-path=">, Group<dxc_Group
 def dxc_disable_validation : DXCFlag<"Vd">,
   HelpText<"Disable validation">;
 def dxc_gis : DXCFlag<"Gis">,
-  HelpText<"Enable IEEE strict mode (equivalent to -ffp-model=strict)">;
+  HelpText<"Enable IEEE strict mode (equivalent to -fno-fast-math -ffp-model=strict)">;
 def : Option<["/", "-"], "Qembed_debug", KIND_FLAG>, Group<dxc_Group>,
   Flags<[Ignored]>, Visibility<[DXCOption]>,
   HelpText<"Embed PDB in shader container (ignored)">;

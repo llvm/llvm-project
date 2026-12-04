@@ -255,7 +255,7 @@ CIRGenModule::CIRGenModule(mlir::MLIRContext &mlirContext,
   if (!codeGenOpts.RelaxedAliasing && codeGenOpts.OptimizationLevel > 0 &&
       !codeGenOpts.NewStructPathTBAA)
     tbaa = std::make_unique<CIRGenTBAA>(mlirContext, astContext, getCXXABI(),
-                                        codeGenOpts, langOpts);
+                                        genTypes, codeGenOpts, langOpts);
 
   // Set the module name to be the name of the main file. TranslationUnitDecl
   // often contains invalid source locations and isn't a reliable source for the
@@ -291,6 +291,18 @@ TBAAAccessInfo CIRGenModule::getTBAAAccessInfo(QualType accessType) {
       return TBAAAccessInfo();
   }
   return tbaa->getAccessInfo(accessType);
+}
+
+mlir::ArrayAttr CIRGenModule::getTBAAStructInfo(QualType qty) {
+  if (!tbaa)
+    return {};
+  return tbaa->getTBAAStructInfo(qty);
+}
+
+TBAAAccessInfo CIRGenModule::getTBAAVTablePtrAccessInfo() {
+  if (!tbaa)
+    return TBAAAccessInfo();
+  return tbaa->getVTablePtrAccessInfo();
 }
 
 cir::TBAATypeDescriptorAttr CIRGenModule::getTBAABaseTypeInfo(QualType qty) {
@@ -1622,8 +1634,7 @@ void CIRGenModule::addUsedGlobal(cir::CIRGlobalValueInterface gv) {
 }
 
 void CIRGenModule::addCompilerUsedGlobal(cir::CIRGlobalValueInterface gv) {
-  assert(!gv.isDeclarationForLinker() &&
-         "Only globals with definition can force usage.");
+  assert(gv.isDefinition() && "Only globals with definition can force usage.");
   llvmCompilerUsed.emplace_back(gv);
 }
 
@@ -4283,6 +4294,10 @@ void CIRGenModule::release() {
   if (getTriple().isAMDGPU() ||
       (getTriple().isSPIRV() && getTriple().getVendor() == llvm::Triple::AMD))
     emitAMDGPUMetadata();
+
+  if (tbaa)
+    getModule()->setAttr(cir::CIRDialect::getErrnoTBAAAttrName(),
+                         tbaa->getErrnoAccessTag());
 
   if (getLangOpts().HIP) {
     // Emit a unique ID so that host and device binaries from the same

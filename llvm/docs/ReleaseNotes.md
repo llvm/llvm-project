@@ -634,6 +634,10 @@ Makes programs 10x faster by doing Special New Thing.
 * `llvm-size` now supports the GNU output format via `-G` / `--format=gnu`
   (including `--totals` and `--common`).
 
+* `llvm-exegesis` now uses `memfd_create` in subprocess mode for creating
+  memory-backed files rather than shm_open. This means subprocess mode now
+  requires Linux 3.17 or newer.
+
 ### Changes to LLDB
 
 * `platform.plugin.wasm.runtime-args` now precede the port argument on the Wasm
@@ -666,6 +670,10 @@ Makes programs 10x faster by doing Special New Thing.
 * Python 3.11 or later is now required for building LLDB 24 on Windows.
 * For better performance, LLDB now turns off the Windows debug heap by default when debugging.
   If you need the debug heap enabled, set `platform.plugin.windows.disable-debug-heap` to `false`.
+* The DIA PDB symbol file reader has been removed. All PDBs now use the native 
+  reader, which became the default in LLDB 22. With this, support for
+  `LLDB_USE_NATIVE_PDB_READER` and `plugin.symbol-file.pdb.reader` has been 
+  removed.
 
 ### Changes to BOLT
 

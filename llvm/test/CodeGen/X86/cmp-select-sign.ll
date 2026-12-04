@@ -136,9 +136,9 @@ define <7 x i8> @sign_7xi8(<7 x i8> %a) {
 ; CHECK-NOBMI-LABEL: sign_7xi8:
 ; CHECK-NOBMI:       # %bb.0:
 ; CHECK-NOBMI-NEXT:    movq %rdi, %rax
-; CHECK-NOBMI-NEXT:    movl {{[0-9]+}}(%rsp), %edi
-; CHECK-NOBMI-NEXT:    shll $8, %edi
-; CHECK-NOBMI-NEXT:    movzbl %r9b, %r9d
+; CHECK-NOBMI-NEXT:    movzbl %r9b, %edi
+; CHECK-NOBMI-NEXT:    movl {{[0-9]+}}(%rsp), %r9d
+; CHECK-NOBMI-NEXT:    shll $8, %r9d
 ; CHECK-NOBMI-NEXT:    orl %edi, %r9d
 ; CHECK-NOBMI-NEXT:    movzbl %sil, %esi
 ; CHECK-NOBMI-NEXT:    movzbl %dl, %edx
@@ -166,9 +166,9 @@ define <7 x i8> @sign_7xi8(<7 x i8> %a) {
 ; CHECK-BMI2-SSE2-LABEL: sign_7xi8:
 ; CHECK-BMI2-SSE2:       # %bb.0:
 ; CHECK-BMI2-SSE2-NEXT:    movq %rdi, %rax
-; CHECK-BMI2-SSE2-NEXT:    movl {{[0-9]+}}(%rsp), %edi
-; CHECK-BMI2-SSE2-NEXT:    shll $8, %edi
-; CHECK-BMI2-SSE2-NEXT:    movzbl %r9b, %r9d
+; CHECK-BMI2-SSE2-NEXT:    movzbl %r9b, %edi
+; CHECK-BMI2-SSE2-NEXT:    movl {{[0-9]+}}(%rsp), %r9d
+; CHECK-BMI2-SSE2-NEXT:    shll $8, %r9d
 ; CHECK-BMI2-SSE2-NEXT:    orl %edi, %r9d
 ; CHECK-BMI2-SSE2-NEXT:    movzbl %sil, %esi
 ; CHECK-BMI2-SSE2-NEXT:    movzbl %dl, %edx

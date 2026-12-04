@@ -197,7 +197,12 @@ static bool tryCombineRestoreWithPrevInst(MachineBasicBlock &MBB,
          MBBI->getOperand(1).getReg() == SP::G0 &&
          MBBI->getOperand(2).getReg() == SP::G0);
 
-  MachineBasicBlock::iterator PrevInst = std::prev(MBBI);
+  // Debug instructions between the two must not prevent the combination, so
+  // that the code does not depend on the debug info.
+  MachineBasicBlock::iterator PrevInst =
+      skipDebugInstructionsBackward(std::prev(MBBI), MBB.begin());
+  if (PrevInst->isDebugInstr())
+    return false;
 
   // It cannot be combined with a bundled instruction.
   if (PrevInst->isBundledWithSucc())
@@ -205,21 +210,36 @@ static bool tryCombineRestoreWithPrevInst(MachineBasicBlock &MBB,
 
   const TargetInstrInfo *TII = Subtarget->getInstrInfo();
 
+  // The debug values between PrevInst and the restore that refer to the
+  // register PrevInst defines. The combined restore defines an output register
+  // of the caller's window instead, so they become invalid.
+  SmallVector<MachineInstr *, 2> DbgValues;
+  if (PrevInst->getNumOperands() && PrevInst->getOperand(0).isReg())
+    for (MachineInstr &MI : make_range(std::next(PrevInst), MBBI))
+      if (MI.isDebugValue() &&
+          MI.hasDebugOperandForReg(PrevInst->getOperand(0).getReg()))
+        DbgValues.push_back(&MI);
+
+  bool Combined = false;
   switch (PrevInst->getOpcode()) {
   default:
     break;
   case SP::ADDrr:
   case SP::ADDri:
-    return combineRestoreADD(MBB, MBBI, PrevInst, TII);
+    Combined = combineRestoreADD(MBB, MBBI, PrevInst, TII);
+    break;
   case SP::ORrr:
   case SP::ORri:
-    return combineRestoreOR(MBB, MBBI, PrevInst, TII);
+    Combined = combineRestoreOR(MBB, MBBI, PrevInst, TII);
+    break;
   case SP::SETHIi:
-    return combineRestoreSETHIi(MBBI, PrevInst, TII);
+    Combined = combineRestoreSETHIi(MBBI, PrevInst, TII);
     break;
   }
-  // It cannot combine with the previous instruction.
-  return false;
+  if (Combined)
+    for (MachineInstr *MI : DbgValues)
+      MI->setDebugValueUndef();
+  return Combined;
 }
 
 /// The restore before a tail call must run in its delay slot: `jmp %reg`
@@ -397,8 +417,9 @@ findDelayInstr(MachineBasicBlock &MBB, MachineBasicBlock::iterator slot,
     return MBB.end();
 
   if (Opc == SP::RETL || Opc == SP::TAIL_CALL || Opc == SP::TAIL_CALLri) {
-    MachineBasicBlock::iterator J = slot;
-    --J;
+    // A debug instruction may sit between the restore and the return.
+    MachineBasicBlock::iterator J =
+        skipDebugInstructionsBackward(std::prev(slot), MBB.begin());
 
     if (J->getOpcode() == SP::RESTORErr || J->getOpcode() == SP::RESTOREri) {
       // change retl to ret.

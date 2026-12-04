@@ -312,8 +312,8 @@ class LLVM_MemcpyIntrOpBase<string name> :
   // The generated builder writes the alias metadata; tbaa.struct is specific to
   // the aggregate-copy intrinsics, so it is appended here rather than in the
   // shared alias code, which also covers loads and stores.
-  let llvmBuilder = baseLlvmBuilder # setAccessGroupsMetadataCode
-      # setAliasAnalysisMetadataCode # setTBAAStructMetadataCode
+  let llvmBuilder = baseLlvmBuilder # setTBAAStructMetadataCode
+      # setAccessGroupsMetadataCode # setAliasAnalysisMetadataCode
       # baseLlvmBuilderArgAndResultAttrs # baseLlvmBuilderCoda;
 }
 
@@ -352,8 +352,8 @@ def LLVM_MemcpyInlineOp :
   ];
 
   // Same as the memcpy base: tbaa.struct is specific to the aggregate copies.
-  let llvmBuilder = baseLlvmBuilder # setAccessGroupsMetadataCode
-      # setAliasAnalysisMetadataCode # setTBAAStructMetadataCode
+  let llvmBuilder = baseLlvmBuilder # setTBAAStructMetadataCode
+      # setAccessGroupsMetadataCode # setAliasAnalysisMetadataCode
       # baseLlvmBuilderArgAndResultAttrs # baseLlvmBuilderCoda;
 }
 
