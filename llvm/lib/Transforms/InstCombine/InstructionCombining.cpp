@@ -2062,6 +2062,12 @@ Instruction *InstCombinerImpl::foldOpIntoPhi(Instruction &I, PHINode *PN,
       continue;
     }
 
+    // If the Instruction is not simplifiable, it must be safe to speculatively
+    // execute in the context of the predecessor.
+    if (!isSafeToSpeculativelyExecute(&I, InBB->getTerminator(), &AC, &DT,
+                                      &TLI))
+      return nullptr;
+
     // Handle some cases that can't be fully simplified, but where we know that
     // the two instructions will fold into one.
     auto WillFold = [&]() {
