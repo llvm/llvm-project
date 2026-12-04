@@ -23,7 +23,7 @@ void test(bool b) {
   // CIR: }
 
   // LLVM: store i32 0, ptr %{{.*}}, align 4
-  // LLVMCIR: store i32 0, ptr %{{.*}}, align 4
+  // LLVM: store i32 0, ptr %{{.*}}, align 4
   S s = b ? S{int()} : S{int()};
 }
 
