@@ -6684,7 +6684,7 @@ public:
       std::string Name = FD->getNameInfo().getAsString();
       IsOpenMPAPI = Name.find("omp_") == 0;
     }
-    TeamsLoopCanBeParallelFor =
+    TeamsLoopCanBeParallelFor &=
         IsOpenMPAPI || SemaRef.getLangOpts().OpenMPNoNestedParallelism;
     if (!TeamsLoopCanBeParallelFor)
       return;
@@ -12062,7 +12062,8 @@ StmtResult SemaOpenMP::ActOnOpenMPTeamsGenericLoopDirective(
   DSAStack->setParentTeamsRegionLoc(StartLoc);
 
   return OMPTeamsGenericLoopDirective::Create(
-      getASTContext(), StartLoc, EndLoc, NestedLoopCount, Clauses, AStmt, B);
+      getASTContext(), StartLoc, EndLoc, NestedLoopCount, Clauses, AStmt, B,
+      teamsLoopCanBeParallelFor(AStmt, SemaRef));
 }
 
 StmtResult SemaOpenMP::ActOnOpenMPTargetTeamsGenericLoopDirective(

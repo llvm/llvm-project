@@ -317,8 +317,8 @@ public:
   }
 
   mlir::Value VisitMatrixSubscriptExpr(MatrixSubscriptExpr *e) {
-    mlir::Value rowIdx = cgf.emitScalarExpr(e->getRowIdx());
-    mlir::Value columnIdx = cgf.emitScalarExpr(e->getColumnIdx());
+    mlir::Value rowIdx = cgf.emitMatrixIndexExpr(e->getRowIdx());
+    mlir::Value columnIdx = cgf.emitMatrixIndexExpr(e->getColumnIdx());
     mlir::Value matrix = Visit(e->getBase());
     mlir::Location loc = cgf.getLoc(e->getSourceRange());
     assert(!cir::MissingFeatures::emitMatrixIndexAssumption());
@@ -326,7 +326,7 @@ public:
   }
 
   mlir::Value VisitMatrixSingleSubscriptExpr(MatrixSingleSubscriptExpr *e) {
-    mlir::Value rowIdx = cgf.emitScalarExpr(e->getRowIdx());
+    mlir::Value rowIdx = cgf.emitMatrixIndexExpr(e->getRowIdx());
     assert(!cir::MissingFeatures::emitMatrixIndexAssumption());
     mlir::Value matrix = Visit(e->getBase());
     mlir::Location loc = cgf.getLoc(e->getSourceRange());
