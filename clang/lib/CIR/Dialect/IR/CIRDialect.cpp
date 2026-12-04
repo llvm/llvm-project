@@ -2667,6 +2667,19 @@ mlir::LogicalResult cir::GlobalOp::verify() {
       return failure();
   }
 
+  // Lowering describes a vtable's entries from the arrays of its type, whether
+  // or not it has an initializer to check them against.
+  if (getVtable()) {
+    auto recTy = mlir::dyn_cast<cir::RecordType>(getSymType());
+    if (!recTy || !llvm::all_of(recTy.getMembers(), [](mlir::Type member) {
+          return mlir::isa<cir::ArrayType>(member);
+        }))
+      return emitOpError("'vtable' global must have a record type of arrays");
+  }
+  if (getInitialValue().has_value() &&
+      mlir::isa<cir::VTableAttr>(*getInitialValue()) && !getVtable())
+    return emitOpError("global with a vtable initializer must be a 'vtable'");
+
   // The initial value can't be recomputed from the type once the ctor is
   // lowered (e.g. a null member pointer becomes -1 after CXXABILowering).
   if (!getCtorRegion().empty() && !getInitialValue().has_value())

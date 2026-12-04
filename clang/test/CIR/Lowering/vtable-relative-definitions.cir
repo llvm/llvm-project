@@ -23,7 +23,7 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options
   cir.global "private" external @_ZTI1A : !cir.ptr<!u8i>
   cir.global "private" external @_ZTI1B : !cir.ptr<!u8i>
 
-  cir.global constant linkonce_odr comdat unnamed_addr @_ZTV1A = #cir.vtable<{
+  cir.global constant linkonce_odr comdat unnamed_addr vtable @_ZTV1A = #cir.vtable<{
       #cir.const_array<[#cir.ptr<null> : !cir.ptr<!u8i>,
                         #cir.global_view<@_ZTI1A> : !cir.ptr<!u8i>,
                         #cir.global_view<@_ZN1A1fEv> : !cir.ptr<!u8i>,
@@ -34,7 +34,7 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options
     }, address_points = [#cir.address_point<index = 0, offset = 2>,
                          #cir.address_point<index = 1, offset = 2>]> : !rec_anon_struct1 align(4)
 
-  cir.global constant internal dso_local @_ZTV1B = #cir.vtable<{
+  cir.global constant internal dso_local vtable @_ZTV1B = #cir.vtable<{
       #cir.const_array<[#cir.ptr<null> : !cir.ptr<!u8i>,
                         #cir.global_view<@_ZTI1B> : !cir.ptr<!u8i>,
                         #cir.global_view<@_ZN1B1fEv> : !cir.ptr<!u8i>]> : !cir.array<!cir.ptr<!u8i> x 3>
@@ -117,14 +117,14 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options
   cir.global external @_ZTI1A_before alias(@_ZTI1A) : !cir.ptr<!u8i>
 
   // The entries of this vtable are aliases that are lowered already.
-  cir.global constant internal dso_local @_ZTV1B = #cir.vtable<{
+  cir.global constant internal dso_local vtable @_ZTV1B = #cir.vtable<{
       #cir.const_array<[#cir.ptr<null> : !cir.ptr<!u8i>,
                         #cir.global_view<@_ZTI1A_before> : !cir.ptr<!u8i>,
                         #cir.global_view<@_ZN1A1fBeforeEv> : !cir.ptr<!u8i>]> : !cir.array<!cir.ptr<!u8i> x 3>
     }, address_points = [#cir.address_point<index = 0, offset = 2>]> : !rec_anon_struct align(4)
 
   // The entries of this one are aliases that are lowered afterwards.
-  cir.global constant internal dso_local @_ZTV1C = #cir.vtable<{
+  cir.global constant internal dso_local vtable @_ZTV1C = #cir.vtable<{
       #cir.const_array<[#cir.ptr<null> : !cir.ptr<!u8i>,
                         #cir.global_view<@_ZTI1A_after> : !cir.ptr<!u8i>,
                         #cir.global_view<@_ZN1A1fAfterEv> : !cir.ptr<!u8i>]> : !cir.array<!cir.ptr<!u8i> x 3>
@@ -179,14 +179,14 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options
   cir.func private @_ZN1A1fEv()
   cir.global "private" external target_address_space(1) @_ZTI1A : !cir.ptr<!u8i>
 
-  cir.global constant internal dso_local target_address_space(3) @_ZTV1A = #cir.vtable<{
+  cir.global constant internal dso_local vtable target_address_space(3) @_ZTV1A = #cir.vtable<{
       #cir.const_array<[#cir.ptr<null> : !cir.ptr<!u8i>,
                         #cir.global_view<@_ZTI1A> : !cir.ptr<!u8i>,
                         #cir.global_view<@_ZN1A1fEv> : !cir.ptr<!u8i>]> : !cir.array<!cir.ptr<!u8i> x 3>
     }, address_points = [#cir.address_point<index = 0, offset = 2>]> : !rec_anon_struct align(4)
 
   // A vtable that can be preempted has an alias, which is where it is too.
-  cir.global constant linkonce_odr comdat target_address_space(3) @_ZTV1B = #cir.vtable<{
+  cir.global constant linkonce_odr comdat vtable target_address_space(3) @_ZTV1B = #cir.vtable<{
       #cir.const_array<[#cir.ptr<null> : !cir.ptr<!u8i>,
                         #cir.ptr<null> : !cir.ptr<!u8i>,
                         #cir.global_view<@_ZN1A1fEv> : !cir.ptr<!u8i>]> : !cir.array<!cir.ptr<!u8i> x 3>

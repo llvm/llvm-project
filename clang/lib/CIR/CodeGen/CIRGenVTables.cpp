@@ -352,6 +352,8 @@ cir::GlobalOp CIRGenVTables::generateConstructionVTable(
   cir::GlobalOp vtable = cgm.createOrReplaceCXXRuntimeVariable(
       loc, name, vtType, linkage, CharUnits::fromQuantity(align));
 
+  vtable.setVtable(true);
+
   // dynamic_cast relies on a unique vtable address, so the address only
   // becomes insignificant without RTTI or when the vtable may be duplicated.
   if (!cgm.shouldEmitRTTI() || cgm.mayVTableBeDuplicated(vtable.getLinkage()))
