@@ -218,4 +218,16 @@ void test_capture_in_requires_expression() {
   };
   (void)b;
 }
+
+void test_capture_enclosing_in_requires_expression(int n) {
+  static_assert(requires {
+    ({
+      #pragma clang __debug captured
+      {
+        n += 1;
+      }
+      7;
+    });
+  });
+}
 #endif

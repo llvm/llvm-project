@@ -182,30 +182,47 @@ void lambda_in_expansion_control() {
   }
 }
 
-void region_in_requires_expression() {
-  bool b = requires {
+void region_in_requires_expression(int n) {
+  int m = n;
+  static_assert(requires {
     ({
 #pragma omp parallel
-      g(1);
+      g(n + m);
       7;
     });
-  };
-  (void)b;
+  });
+  static_assert(requires {
+    ({
+#pragma omp unroll partial(2)
+      for (int i = 0; i < n; i++)
+        g(i);
+      7;
+    });
+  });
 }
 
 template <typename T>
 void region_in_requires_expression_in_template(T t) {
-  bool b = requires {
+  static_assert(requires {
     ({
 #pragma omp parallel for
       for (int i = 0; i < 2; i++)
         g(t + i);
       7;
     });
-  };
-  (void)b;
+  });
 }
 template void region_in_requires_expression_in_template<int>(int);
+
+#pragma omp declare reduction(cap : int : omp_out += ({ _Pragma("clang __debug captured") { omp_out++; } omp_in; }))
+#pragma omp declare reduction(req : int : omp_out += requires { ({ _Pragma("clang __debug captured") { g(__func__[0]); } 7; }); } ? omp_in : 0)
+
+void declare_reduction_with_captured_statement(int n) {
+#pragma omp parallel reduction(cap : n)
+  n++;
+#pragma omp parallel reduction(req : n)
+  n++;
+}
 
 void controls(int n) {
 #pragma omp parallel

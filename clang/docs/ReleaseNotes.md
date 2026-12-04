@@ -1245,8 +1245,6 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   using ``__is_constructible`` on a nested class template inside the definition
   of the containing class. (#GH215166)
 
-- Fixed a crash when an OpenMP directive appears inside a requires-expression or a C++26 expansion statement. (#GH210018)
-
 - Fixed a crash issue when a value dependent recovery init appeared in constant
   evaluation context in default constant evaluator.
 
@@ -1928,6 +1926,9 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
 
 - Optimization remarks for a loop associated with an OpenMP loop directive now
   point at the loop instead of the `#pragma omp` line.
+
+- Fixed a crash when an OpenMP directive or captured statement appears inside a
+  requires-expression. (#GH210018)
 
 ### SYCL Support
 
