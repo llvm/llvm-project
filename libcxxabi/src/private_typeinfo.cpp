@@ -171,6 +171,7 @@ const void* dyn_cast_to_derived(
       dst_type,
       static_ptr,
       static_type,
+      src2dst_offset,
       0,
       0,
       path_kind::unknown,
@@ -205,6 +206,7 @@ const void* dyn_cast_to_derived(
         dst_type,
         static_ptr,
         static_type,
+        src2dst_offset,
         0,
         0,
         path_kind::unknown,
@@ -229,56 +231,6 @@ const void* dyn_cast_to_derived(
   __builtin_unreachable();
 }
 
-/// A helper function for __dynamic_cast that tries to perform a downcast
-/// before giving up and falling back to the slow path.
-const void* dyn_cast_try_downcast(
-    const void* static_ptr,
-    const void* dynamic_ptr,
-    const __class_type_info* dst_type,
-    const __class_type_info* dynamic_type,
-    std::ptrdiff_t src2dst_offset) {
-  if (src2dst_offset < 0) {
-    // We can only optimize the case if the static type is a unique public
-    //   base of dst_type. Give up.
-    return nullptr;
-  }
-
-  // Pretend there is a dst_type object that leads to static_ptr. Later we
-  //   will check whether this imagined dst_type object exists. If it exists
-  //   then it will be the casting result.
-  const void* dst_ptr_to_static = reinterpret_cast<const char*>(static_ptr) - src2dst_offset;
-
-  if (reinterpret_cast<std::intptr_t>(dst_ptr_to_static) < reinterpret_cast<std::intptr_t>(dynamic_ptr)) {
-    // The imagined dst_type object does not exist. Bail-out quickly.
-    return nullptr;
-  }
-
-  // Try to search a path from dynamic_type to dst_type.
-  __dynamic_cast_info dynamic_to_dst_info = {
-      dynamic_type,
-      dst_ptr_to_static,
-      dst_type,
-      0,
-      0,
-      path_kind::unknown,
-      path_kind::unknown,
-      path_kind::unknown,
-      0,
-      true,
-      true, // has_unique_dst_type
-      false,
-      false};
-  result res =
-      dynamic_type->search_above_dst<false>(&dynamic_to_dst_info, dynamic_ptr, dynamic_ptr, path_kind::public_path);
-  if (res != result::failure && dynamic_to_dst_info.path_dst_ptr_to_static_ptr != path_kind::unknown) {
-    // We have found at least one path from dynamic_ptr to dst_ptr. The
-    //   downcast can succeed.
-    return dst_ptr_to_static;
-  }
-
-  return nullptr;
-}
-
 const void* dyn_cast_slow(
     const void* static_ptr,
     const void* dynamic_ptr,
@@ -293,6 +245,7 @@ const void* dyn_cast_slow(
       dst_type,
       static_ptr,
       static_type,
+      src2dst_offset,
       0,
       0,
       path_kind::unknown,
@@ -328,6 +281,7 @@ const void* dyn_cast_slow(
         dst_type,
         static_ptr,
         static_type,
+        src2dst_offset,
         0,
         0,
         path_kind::unknown,
@@ -880,12 +834,6 @@ __dynamic_cast(const void* static_ptr,
     return dyn_cast_to_derived(
         static_ptr, derived_info.dynamic_ptr, static_type, dst_type, derived_info.offset_to_derived, src2dst_offset);
   } else {
-    // Optimize toward downcasting: let's first try to do a downcast before
-    //   falling back to the slow path.
-    if (const void* res = dyn_cast_try_downcast(
-            static_ptr, derived_info.dynamic_ptr, dst_type, derived_info.dynamic_type, src2dst_offset))
-      return res;
-
     return dyn_cast_slow(
         static_ptr, derived_info.dynamic_ptr, static_type, dst_type, derived_info.dynamic_type, src2dst_offset);
   }
@@ -1024,6 +972,20 @@ inline result __vmi_class_type_info::search_below_dst_impl(
         info->path_dynamic_ptr_to_dst_ptr = path_kind::public_path;
     } else // We have haven't been here before
     {
+      if (info->src2dst_offset >= 0) {
+        // We know that dst derives uniquely and publicly from src - no need to traverse further.
+        if (static_cast<const char*>(current_ptr) + info->src2dst_offset == info->static_ptr) {
+          info->dst_ptr_leading_to_static_ptr = current_ptr;
+          info->path_dst_ptr_to_static_ptr    = path_kind::public_path;
+          return result::success;
+        } else {
+          info->dst_ptr_not_leading_to_static_ptr = current_ptr;
+          info->path_dynamic_ptr_to_dst_ptr       = path_below;
+          info->number_to_dst_ptr += 1;
+          return result::unknown;
+        }
+      }
+
       // Record the access path that got us here
       //   If there is more than one dst_type this path doesn't matter.
       info->path_dynamic_ptr_to_dst_ptr           = path_below;
@@ -1172,6 +1134,20 @@ inline result __si_class_type_info::search_below_dst_impl(
       info->path_dynamic_ptr_to_dst_ptr = path_kind::public_path;
   } else // We have haven't been here before
   {
+    if (info->src2dst_offset >= 0) {
+      // We know that dst derives uniquely and publicly from src - no need to traverse further.
+      if (static_cast<const char*>(current_ptr) + info->src2dst_offset == info->static_ptr) {
+        info->dst_ptr_leading_to_static_ptr = current_ptr;
+        info->path_dst_ptr_to_static_ptr    = path_kind::public_path;
+        return result::success;
+      } else {
+        info->dst_ptr_not_leading_to_static_ptr = current_ptr;
+        info->path_dynamic_ptr_to_dst_ptr       = path_below;
+        info->number_to_dst_ptr += 1;
+        return result::unknown;
+      }
+    }
+
     // Record the access path that got us here
     //   If there is more than one dst_type this path doesn't matter.
     info->path_dynamic_ptr_to_dst_ptr           = path_below;

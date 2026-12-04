@@ -83,6 +83,7 @@ struct _LIBCXXABI_HIDDEN __dynamic_cast_info {
   const __class_type_info* dst_type;
   const void* static_ptr;
   const __class_type_info* static_type;
+  ptrdiff_t src2dst_offset;
 
   // Data that represents the answer:
 
