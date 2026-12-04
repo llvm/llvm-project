@@ -56,7 +56,6 @@ class ModuleSlotTracker;
 class raw_ostream;
 template <typename T> class SmallVectorImpl;
 class SmallBitVector;
-class StringRef;
 class TargetInstrInfo;
 class MCRegisterClass;
 using TargetRegisterClass = MCRegisterClass;
@@ -133,6 +132,11 @@ public:
                              // value of the source address space.
   };
 
+  static constexpr uint32_t getPoisonGeneratingFlags() {
+    return NoUWrap | NoSWrap | NoUSWrap | IsExact | Disjoint | NonNeg |
+           FmNoNans | FmNoInfs | SameSign | InBounds;
+  }
+
 private:
   const MCInstrDesc *MCID;              // Instruction descriptor.
   MachineBasicBlock *Parent = nullptr;  // Pointer to the owning basic block.
@@ -166,6 +170,10 @@ private:
   /// Unique instruction number. Used by DBG_INSTR_REFs to refer to the values
   /// defined by this instruction.
   unsigned DebugInstrNum;
+
+  /// One-based handle into the instruction table of the SlotIndexes analysis
+  /// numbering this function. 0 if the instruction is not indexed.
+  unsigned SlotIndexHandle = 0;
 
   /// Internal implementation detail class that provides out-of-line storage for
   /// extra info used by the machine instruction when this info cannot be stored
@@ -347,6 +355,8 @@ private:
 
   // MachineInstrs are pool-allocated and owned by MachineFunction.
   friend class MachineFunction;
+
+  friend class SlotIndexes;
 
   void
   dumprImpl(const MachineRegisterInfo &MRI, unsigned Depth, unsigned MaxDepth,
@@ -658,7 +668,7 @@ public:
   /// Returns true if the instruction has implicit definition.
   bool hasImplicitDef() const {
     for (const MachineOperand &MO : implicit_operands())
-      if (MO.isDef())
+      if (MO.isReg() && MO.isDef())
         return true;
     return false;
   }
@@ -1522,6 +1532,11 @@ public:
     return findRegisterUseOperandIdx(Reg, TRI, false) != -1;
   }
 
+  /// Return true if two operands read (Reg, SubReg) and one is tied to a def of
+  /// another register.  Such reads may not be marked undef: rewriting the tie
+  /// would separate them.
+  LLVM_ABI bool hasTiedAndOtherReadOf(Register Reg, unsigned SubReg) const;
+
   /// Return true if the MachineInstr reads the specified virtual register.
   /// Take into account that a partial define is a
   /// read-modify-write operation.
@@ -1765,6 +1780,14 @@ public:
   /// operands for all registers in UsedRegs.
   LLVM_ABI void setPhysRegsDeadExcept(ArrayRef<Register> UsedRegs,
                                       const TargetRegisterInfo &TRI);
+
+  /// Mark the implicit physreg defs named by the instruction description as
+  /// dead.
+  void setImplicitPhysRegDefsDead() {
+    unsigned Idx = getNumExplicitOperands();
+    for (unsigned E = Idx + MCID->implicit_defs().size(); Idx != E; ++Idx)
+      getOperand(Idx).setIsDead();
+  }
 
   /// Return true if it is safe to move this instruction. If
   /// SawStore is set to true, it means that there is a store (or call) between
