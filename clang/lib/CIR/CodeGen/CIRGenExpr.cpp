@@ -2901,15 +2901,6 @@ Address CIRGenFunction::emitArrayToPointerDecay(const Expr *e,
   LValue lv = emitLValue(e);
   Address addr = lv.getAddress();
 
-  if (e->getType()->isVariableArrayType())
-    return addr;
-
-  // If the array type was an incomplete type, we need to make sure
-  // the decay ends up being the right type.
-  mlir::Type arrayTy = convertType(e->getType());
-  assert(mlir::isa<cir::ArrayType>(arrayTy) && "expected array");
-  addr = addr.withElementType(builder, arrayTy);
-
   // The result of this decay conversion points to an array element within the
   // base lvalue. However, since TBAA currently does not support representing
   // accesses to elements of member arrays, we conservatively represent accesses
@@ -2918,6 +2909,16 @@ Address CIRGenFunction::emitArrayToPointerDecay(const Expr *e,
   QualType eltType = e->getType()->castAsArrayTypeUnsafe()->getElementType();
   if (tbaaInfo)
     *tbaaInfo = cgm.getTBAAAccessInfo(eltType);
+
+  // VLA pointers are always decayed.
+  if (e->getType()->isVariableArrayType())
+    return addr;
+
+  // If the array type was an incomplete type, we need to make sure
+  // the decay ends up being the right type.
+  mlir::Type arrayTy = convertType(e->getType());
+  assert(mlir::isa<cir::ArrayType>(arrayTy) && "expected array");
+  addr = addr.withElementType(builder, arrayTy);
 
   mlir::Value ptr = builder.maybeBuildArrayDecay(
       cgm.getLoc(e->getSourceRange()), addr.getPointer(),
