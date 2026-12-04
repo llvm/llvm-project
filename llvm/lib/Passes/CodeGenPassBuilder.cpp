@@ -46,6 +46,7 @@
 #include "llvm/CodeGen/LiveIntervals.h"
 #include "llvm/CodeGen/LocalStackSlotAllocation.h"
 #include "llvm/CodeGen/LowerEmuTLS.h"
+#include "llvm/CodeGen/MIRFSDiscriminator.h"
 #include "llvm/CodeGen/MIRPrinter.h"
 #include "llvm/CodeGen/MachineBlockPlacement.h"
 #include "llvm/CodeGen/MachineCSE.h"
@@ -98,6 +99,7 @@
 #include "llvm/CodeGen/WasmEHPrepare.h"
 #include "llvm/CodeGen/WinEHPrepare.h"
 #include "llvm/CodeGen/XRayInstrumentation.h"
+#include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/PassManager.h"
 #include "llvm/IR/Verifier.h"
 #include "llvm/IRPrinter/IRPrintingPasses.h"
@@ -677,6 +679,13 @@ Error CodeGenPassBuilder::addMachinePasses(PassManagerWrapper &PMW) {
   // Run pre-ra passes.
   addPreRegAlloc(PMW);
 
+  // Add a FSDiscriminator pass right before RA, so that we could get
+  // more precise SampleFDO profile for RA.
+  if (EnableFSDiscriminator) {
+    addMachineFunctionPass(
+        MIRAddFSDiscriminatorsPass(sampleprof::FSDiscriminatorPass::Pass1),
+        PMW);
+  }
   // Run register allocation and passes that are tightly coupled with it,
   // including phi elimination and scheduling.
   if (auto Err = Opt.OptimizeRegAlloc == cl::boolOrDefault::BOU_TRUE
@@ -767,6 +776,12 @@ Error CodeGenPassBuilder::addMachinePasses(PassManagerWrapper &PMW) {
 
   if (Opt.EnableGCEmptyBlocks)
     addMachineFunctionPass(GCEmptyBasicBlocksPass(), PMW);
+
+  if (EnableFSDiscriminator) {
+    addMachineFunctionPass(
+        MIRAddFSDiscriminatorsPass(sampleprof::FSDiscriminatorPass::PassLast),
+        PMW);
+  }
 
   addPostBBSections(PMW);
 
@@ -991,6 +1006,11 @@ void CodeGenPassBuilder::addMachineLateOptimization(PassManagerWrapper &PMW) {
 
 /// Add standard basic block placement passes.
 void CodeGenPassBuilder::addBlockPlacement(PassManagerWrapper &PMW) {
+  if (EnableFSDiscriminator) {
+    addMachineFunctionPass(
+        MIRAddFSDiscriminatorsPass(sampleprof::FSDiscriminatorPass::Pass2),
+        PMW);
+  }
   addMachineFunctionPass(MachineBlockPlacementPass(Opt.EnableTailMerge), PMW);
   // Run a separate pass to collect block placement statistics.
   if (Opt.EnableBlockPlacementStats)
