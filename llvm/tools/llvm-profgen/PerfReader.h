@@ -718,11 +718,9 @@ private:
     [frame1 @ frame2 @ ...]  # Next context
       ......
 
-Note that a non-CS profile doesn't have the `[...]` context header and only
-contains a single sample counter block. Full-line `//` comments (with optional
-leading whitespace, e.g. trailing `// build_id:` and `// <path>` metadata
-footers emitted by `simpleperf inject --output profgen`) are ignored anywhere
-in the file.
+Note that a non-CS profile has no `[...]` context header and contains only a
+single sample counter block. Full-line `//` comments (with optional leading
+whitespace) are ignored.
 */
 class UnsymbolizedProfileReader : public PerfReaderBase {
 public:
