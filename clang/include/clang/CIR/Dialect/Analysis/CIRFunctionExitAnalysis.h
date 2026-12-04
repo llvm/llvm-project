@@ -45,9 +45,6 @@ llvm::StringRef stringifyFunctionExitKind(FunctionExitKind kind);
 /// A plain description of `kind`.
 llvm::StringRef describeFunctionExitKind(FunctionExitKind kind);
 
-/// Classify how control can leave `func`.
-FunctionExitKind analyzeFunctionExits(cir::FuncOp func);
-
 struct FunctionExitResult {
   cir::FuncOp func;
   FunctionExitKind kind = FunctionExitKind::Unknown;
@@ -57,8 +54,8 @@ struct FunctionExitResult {
   void emitRemark(llvm::StringRef subCategory = {}) const;
 };
 
-/// analyzeFunctionExits over the module's definitions, in parallel when
-/// allowed. In module order.
+/// Classify how control can leave each function defined in `module`, in
+/// parallel when allowed. In module order.
 llvm::SmallVector<FunctionExitResult>
 analyzeFunctionExits(mlir::ModuleOp module);
 
