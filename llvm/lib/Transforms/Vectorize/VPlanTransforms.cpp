@@ -6143,7 +6143,7 @@ void VPlanTransforms::multiversionForUnitStridedMemOps(
                     ->getDebugLoc();
 
   // Rewritten live-ins must be expanded in the vector preheader to remain under
-  // stide check guard to avoid introducing UB.
+  // stride check guard to avoid introducing UB.
   VPBuilder VecPreHeaderExpanderBuilder(VectorPreheader->getFirstNonPhi());
   VPSCEVExpander VecPreHeaderExpander(VecPreHeaderExpanderBuilder, *SE, DL);
 
@@ -6190,7 +6190,7 @@ void VPlanTransforms::multiversionForUnitStridedMemOps(
         // TODO: Support `TypeSize = N * StrideConstantMultiplier`,
         // including negative `N`. For now, only process when they're equal,
         // which matches the useful part of the legacy behavior that
-        // multiversiones GEP index for stride one.
+        // multiversions GEP index for stride one.
         continue;
       }
       ToMultiVersion = StrideNonConstantMultiplier;
@@ -6216,16 +6216,17 @@ void VPlanTransforms::multiversionForUnitStridedMemOps(
     }
 
     // This should probably use a rewrite using a union between
-    // PSE/StridePredicates, but I can't a craft a test as we're bailing out
-    // earlied via `isa<SCEVUnknown>`.
+    // PSE/StridePredicates, but I can't craft a test as we're bailing out
+    // earlier via `isa<SCEVUnknown>`.
     if (SE->isKnownPredicate(CmpInst::ICMP_NE, ToMultiVersion, MVConst))
       continue;
 
     Value *StrideVal = cast<SCEVUnknown>(ToMultiVersion)->getValue();
 
-    // SimplifyQuery can detect extra cases that SE doesn't. It, effective, is
-    // also used in combineRecipes, so doing this check here allows us not to
-    // optimize out entire vector loop later in the VPlan pipeline.
+    // SimplifyQuery can detect extra cases that SE doesn't. It is, in effect,
+    // also used by combineRecipes through tryToFoldLiveIns and
+    // InstSimplifyFolder, so doing this check here allows us not to optimize
+    // out the entire vector loop later in the VPlan pipeline.
     SimplifyQuery SQ(SE->getDataLayout());
     if (isKnownNonEqual(StrideVal, cast<SCEVConstant>(MVConst)->getValue(), SQ))
       continue;
