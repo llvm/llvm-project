@@ -286,3 +286,87 @@ loop:
 exit:
   ret void
 }
+
+; The accesses do not overlap when %n is in range.
+define void @no_overlap_in_range(ptr %p, i32 %n) {
+; CHECK-LABEL: 'no_overlap_in_range'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Memory dependences are safe with run-time checks
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Check 0:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %a = getelementptr inbounds double, ptr %p, i64 %iv
+; CHECK-NEXT:        Against group GRP1:
+; CHECK-NEXT:          %b = getelementptr inbounds double, ptr %q, i64 %iv
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-NEXT:        Group GRP0:
+; CHECK-NEXT:          (Low: %p High: ((8 * (zext i32 %n to i64))<nuw><nsw> + %p))
+; CHECK-NEXT:            Member: {%p,+,8}<nuw><%loop>
+; CHECK-NEXT:        Group GRP1:
+; CHECK-NEXT:          (Low: ((24 * (sext i32 %n to i64))<nsw> + %p) High: ((8 * (zext i32 %n to i64))<nuw><nsw> + (24 * (sext i32 %n to i64))<nsw> + %p))
+; CHECK-NEXT:            Member: {((24 * (sext i32 %n to i64))<nsw> + %p),+,8}<nw><%loop>
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  %ok = icmp ult i32 %n, 8
+  br i1 %ok, label %loop, label %exit
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %off = sext i32 %n to i64
+  %scaled = mul nsw i64 %off, 3
+  %q = getelementptr inbounds double, ptr %p, i64 %scaled
+  %a = getelementptr inbounds double, ptr %p, i64 %iv
+  %b = getelementptr inbounds double, ptr %q, i64 %iv
+  store double 0.0, ptr %a, align 8
+  store double 1.0, ptr %b, align 8
+  %trip = zext i32 %n to i64
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %trip
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; Same as above, but the strided store walks downwards from its highest address.
+define void @no_overlap_in_range_decrementing(ptr %p, i32 %off) {
+; CHECK-LABEL: 'no_overlap_in_range_decrementing'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unknown data dependence.
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        Unknown:
+; CHECK-NEXT:            %l = load i32, ptr %p, align 4 ->
+; CHECK-NEXT:            store i32 %l, ptr %gep, align 4
+; CHECK-EMPTY:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  %gep.off = getelementptr i8, ptr %p, i32 %off
+  %ok = icmp sge i32 %off, 4
+  br i1 %ok, label %loop, label %exit
+
+loop:
+  %iv = phi i32 [ 99, %entry ], [ %iv.next, %loop ]
+  %gep = getelementptr i32, ptr %gep.off, i32 %iv
+  %l = load i32, ptr %p, align 4
+  store i32 %l, ptr %gep, align 4
+  %iv.next = add i32 %iv, -1
+  %ec = icmp eq i32 %iv.next, -1
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
