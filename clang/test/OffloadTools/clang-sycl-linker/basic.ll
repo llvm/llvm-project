@@ -172,9 +172,19 @@
 ; Check that --code needs an IGCA target in --arch.
 ; RUN: not clang-sycl-linker --dry-run -arch=graniterapids --code=xe-bmg-g21 %t/input1.bc -o %t/code-no-igca.out 2>&1 \
 ; RUN:   | FileCheck %s --check-prefix=CODE-NO-IGCA
-; RUN: not clang-sycl-linker --dry-run --code=xe-bmg-g21 %t/input1.bc -o %t/code-no-igca.out 2>&1 \
-; RUN:   | FileCheck %s --check-prefix=CODE-NO-IGCA
-; CODE-NO-IGCA: error: --code requires an IGCA target in --arch
+; CODE-NO-IGCA: error: --code requires an IGCA target in --arch, but --arch is 'graniterapids'
+; RUN: not clang-sycl-linker --dry-run --code=xe-bmg-g21 %t/input1.bc -o %t/code-no-arch.out 2>&1 \
+; RUN:   | FileCheck %s --check-prefix=CODE-NO-ARCH
+; CODE-NO-ARCH: error: --code requires an IGCA target in --arch, but no --arch is given
+;
+; Check that an --arch that isn't an Intel architecture or generic is an error,
+; e.g. a misspelled Intel GPU or an NVPTX GPU.
+; RUN: not clang-sycl-linker --dry-run -arch=xe-pcv %t/input1.bc -o %t/unknown-arch.out 2>&1 \
+; RUN:   | FileCheck %s --check-prefix=UNKNOWN-ARCH
+; UNKNOWN-ARCH: error: invalid value 'xe-pcv' in '--arch=xe-pcv'
+; RUN: not clang-sycl-linker --dry-run -arch=sm_80 %t/input1.bc -o %t/nvptx-arch.out 2>&1 \
+; RUN:   | FileCheck %s --check-prefix=NVPTX-ARCH
+; NVPTX-ARCH: error: invalid value 'sm_80' in '--arch=sm_80'
 ;
 ; Check that --code does not accept an empty Intel GPU name.
 ; RUN: not clang-sycl-linker --dry-run -arch=igca_30r --code= %t/input1.bc -o %t/code-empty.out 2>&1 \

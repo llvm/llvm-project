@@ -1122,12 +1122,21 @@ int main(int argc, char **argv) {
 
   StringRef Arch = Args.getLastArgValue(OPT_arch_EQ);
   OffloadArch OA = StringToOffloadArch(Arch);
+  // --arch must be an IGCA target, an Intel CPU, generic, or missing. An Intel
+  // GPU is reported just below with the IGCA target to use instead.
+  if (!Arch.empty() && !OA.isIntel() && !OA.isGeneric())
+    reportError(createStringError("invalid value '" + Arch +
+                                  "' in '--arch=" + Arch + "'"));
   if (OA.isIntelGPU())
     reportError(createStringError(
         "'--arch=" + Arch + "' is an Intel GPU; use '--arch=" +
         OffloadArchToVirtualArchString(OA) + " --code=" + Arch + "' instead"));
-  if (Args.hasArg(OPT_code_EQ) && !OA.isIntelIGCA())
-    reportError(createStringError("--code requires an IGCA target in --arch"));
+  if (Args.hasArg(OPT_code_EQ) && !OA.isIntelIGCA()) {
+    std::string Given = Arch.empty() ? "no --arch is given"
+                                     : ("--arch is '" + Arch + "'").str();
+    reportError(createStringError(
+        "--code requires an IGCA target in --arch, but " + Given));
+  }
   // --code can list several GPUs separated by commas. Each one must be an
   // Intel GPU of the IGCA target in --arch.
   for (StringRef Code : Args.getAllArgValues(OPT_code_EQ)) {

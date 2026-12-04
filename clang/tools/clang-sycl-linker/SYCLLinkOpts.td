@@ -51,8 +51,8 @@ def code_EQ : Joined<["--", "-"], "code=">,
               MetaVarName<"<device>">,
               HelpText<"Specify a real device to compile the virtual --arch "
                        "for ahead of time. Can be repeated. Without it, a "
-                       "virtual --arch is kept as SPIR-V and compiled just in "
-                       "time.">;
+                       "virtual --arch is kept as virtual architecture code "
+                       "(SPIR-V) and compiled just in time.">;
 def triple_EQ : Joined<["--", "-"], "triple=">,
                 Flags<[LinkerOnlyOption]>,
                 MetaVarName<"<triple>">,
