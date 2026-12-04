@@ -379,8 +379,8 @@ void MappingTraits<wasm::WasmBranchHint>::mapping(
 
 void ScalarEnumerationTraits<wasm::WasmCodeMetadataBranchHint>::enumeration(
     IO &IO, wasm::WasmCodeMetadataBranchHint &Hint) {
-  IO.enumCase(Hint, "UNLIKELY", wasm::WasmCodeMetadataBranchHint::Unlikely);
-  IO.enumCase(Hint, "LIKELY", wasm::WasmCodeMetadataBranchHint::Likely);
+  IO.enumCase(Hint, "UNLIKELY", wasm::WasmCodeMetadataBranchHint::UNLIKELY);
+  IO.enumCase(Hint, "LIKELY", wasm::WasmCodeMetadataBranchHint::LIKELY);
 }
 
 void MappingTraits<WasmYAML::SegmentInfo>::mapping(

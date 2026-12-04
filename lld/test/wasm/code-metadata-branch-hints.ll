@@ -143,100 +143,88 @@ if.else:
 !1 = !{!"branch_weights", i32 1, i32 2000}
 
 #--- gen
-llc -mcpu=mvp -filetype=asm f1.ll -o - -mattr=-branch-hinting
+llc -mcpu=mvp -asm-verbose=false -filetype=asm f1.ll -o - -mattr=-branch-hinting
 echo ""
 echo "#--- f1bh.S"
-llc -mcpu=mvp -filetype=asm f1.ll -o - -mattr=+branch-hinting
+llc -mcpu=mvp -asm-verbose=false -filetype=asm f1.ll -o - -mattr=+branch-hinting
 echo ""
 echo "#--- f2.S"
-llc -mcpu=mvp -filetype=asm f2.ll -o - -mattr=-branch-hinting
+llc -mcpu=mvp -asm-verbose=false -filetype=asm f2.ll -o - -mattr=-branch-hinting
 echo ""
 echo "#--- f2bh.S"
-llc -mcpu=mvp -filetype=asm f2.ll -o - -mattr=+branch-hinting
+llc -mcpu=mvp -asm-verbose=false -filetype=asm f2.ll -o - -mattr=+branch-hinting
 
 #--- f1.S
 	.file	"f1.ll"
 	.functype	_start (i32) -> (i32)
 	.functype	test_func1 (i32) -> (i32)
 	.section	.text._start,"",@
-	.globl	_start                          # -- Begin function _start
+	.globl	_start
 	.type	_start,@function
-_start:                                 # @_start
+_start:
 	.functype	_start (i32) -> (i32)
-# %bb.0:                                # %entry
 	block   	
 	local.get	0
-	br_if   	0                               # 0: down to label0
-# %bb.1:                                # %if.then
+	br_if   	0
 	i32.const	1
 	return
-.LBB0_2:                                # %if.else
-	end_block                               # label0:
+.LBB0_2:
+	end_block
 	i32.const	2
-                                        # fallthrough-return
 	end_function
-                                        # -- End function
+
 	.section	.text.test_func1,"",@
-	.globl	test_func1                      # -- Begin function test_func1
+	.globl	test_func1
 	.type	test_func1,@function
-test_func1:                             # @test_func1
+test_func1:
 	.functype	test_func1 (i32) -> (i32)
-# %bb.0:                                # %entry
 	block   	
 	local.get	0
-	br_if   	0                               # 0: down to label1
-# %bb.1:                                # %if.then
+	br_if   	0
 	i32.const	1
 	return
-.LBB1_2:                                # %if.else
-	end_block                               # label1:
+.LBB1_2:
+	end_block
 	i32.const	2
-                                        # fallthrough-return
 	end_function
-                                        # -- End function
+
 
 #--- f1bh.S
 	.file	"f1.ll"
 	.functype	_start (i32) -> (i32)
 	.functype	test_func1 (i32) -> (i32)
 	.section	.text._start,"",@
-	.globl	_start                          # -- Begin function _start
+	.globl	_start
 	.type	_start,@function
-_start:                                 # @_start
+_start:
 	.functype	_start (i32) -> (i32)
-# %bb.0:                                # %entry
 	block   	
 	local.get	0
 .Ltmp0:
-	br_if   	0                               # 0: down to label0
-# %bb.1:                                # %if.then
+	br_if   	0
 	i32.const	1
 	return
-.LBB0_2:                                # %if.else
-	end_block                               # label0:
+.LBB0_2:
+	end_block
 	i32.const	2
-                                        # fallthrough-return
 	end_function
-                                        # -- End function
+
 	.section	.text.test_func1,"",@
-	.globl	test_func1                      # -- Begin function test_func1
+	.globl	test_func1
 	.type	test_func1,@function
-test_func1:                             # @test_func1
+test_func1:
 	.functype	test_func1 (i32) -> (i32)
-# %bb.0:                                # %entry
 	block   	
 	local.get	0
 .Ltmp1:
-	br_if   	0                               # 0: down to label1
-# %bb.1:                                # %if.then
+	br_if   	0
 	i32.const	1
 	return
-.LBB1_2:                                # %if.else
-	end_block                               # label1:
+.LBB1_2:
+	end_block
 	i32.const	2
-                                        # fallthrough-return
 	end_function
-                                        # -- End function
+
 	.section	.custom_section.target_features,"",@
 	.int8	1
 	.int8	43
@@ -262,99 +250,87 @@ test_func1:                             # @test_func1
 	.functype	test0 (i32) -> (i32)
 	.functype	test1 (i32) -> (i32)
 	.section	.text.test0,"",@
-	.globl	test0                           # -- Begin function test0
+	.globl	test0
 	.type	test0,@function
-test0:                                  # @test0
+test0:
 	.functype	test0 (i32) -> (i32)
-# %bb.0:                                # %entry
 	block   	
 	block   	
 	local.get	0
-	br_if   	0                               # 0: down to label1
-# %bb.1:                                # %if.then
+	br_if   	0
 	local.get	0
 	i32.const	1
 	i32.ne  
-	br_if   	1                               # 1: down to label0
-.LBB0_2:                                # %ret1
-	end_block                               # label1:
+	br_if   	1
+.LBB0_2:
+	end_block
 	i32.const	2
 	return
-.LBB0_3:                                # %ret2
-	end_block                               # label0:
+.LBB0_3:
+	end_block
 	i32.const	1
-                                        # fallthrough-return
 	end_function
-                                        # -- End function
+
 	.section	.text.test1,"",@
-	.globl	test1                           # -- Begin function test1
+	.globl	test1
 	.type	test1,@function
-test1:                                  # @test1
+test1:
 	.functype	test1 (i32) -> (i32)
-# %bb.0:                                # %entry
 	block   	
 	local.get	0
-	br_if   	0                               # 0: down to label2
-# %bb.1:                                # %if.then
+	br_if   	0
 	i32.const	1
 	return
-.LBB1_2:                                # %if.else
-	end_block                               # label2:
+.LBB1_2:
+	end_block
 	i32.const	2
-                                        # fallthrough-return
 	end_function
-                                        # -- End function
+
 
 #--- f2bh.S
 	.file	"f2.ll"
 	.functype	test0 (i32) -> (i32)
 	.functype	test1 (i32) -> (i32)
 	.section	.text.test0,"",@
-	.globl	test0                           # -- Begin function test0
+	.globl	test0
 	.type	test0,@function
-test0:                                  # @test0
+test0:
 	.functype	test0 (i32) -> (i32)
-# %bb.0:                                # %entry
 	block   	
 	block   	
 	local.get	0
 .Ltmp0:
-	br_if   	0                               # 0: down to label1
-# %bb.1:                                # %if.then
+	br_if   	0
 	local.get	0
 	i32.const	1
 	i32.ne  
 .Ltmp1:
-	br_if   	1                               # 1: down to label0
-.LBB0_2:                                # %ret1
-	end_block                               # label1:
+	br_if   	1
+.LBB0_2:
+	end_block
 	i32.const	2
 	return
-.LBB0_3:                                # %ret2
-	end_block                               # label0:
+.LBB0_3:
+	end_block
 	i32.const	1
-                                        # fallthrough-return
 	end_function
-                                        # -- End function
+
 	.section	.text.test1,"",@
-	.globl	test1                           # -- Begin function test1
+	.globl	test1
 	.type	test1,@function
-test1:                                  # @test1
+test1:
 	.functype	test1 (i32) -> (i32)
-# %bb.0:                                # %entry
 	block   	
 	local.get	0
 .Ltmp2:
-	br_if   	0                               # 0: down to label2
-# %bb.1:                                # %if.then
+	br_if   	0
 	i32.const	1
 	return
-.LBB1_2:                                # %if.else
-	end_block                               # label2:
+.LBB1_2:
+	end_block
 	i32.const	2
-                                        # fallthrough-return
 	end_function
-                                        # -- End function
+
 	.section	.custom_section.target_features,"",@
 	.int8	1
 	.int8	43

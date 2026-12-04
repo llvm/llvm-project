@@ -541,8 +541,8 @@ struct WasmSignature {
 };
 
 enum class WasmCodeMetadataBranchHint : uint8_t {
-  Unlikely = 0x0,
-  Likely = 0x1,
+  UNLIKELY = 0x0,
+  LIKELY = 0x1,
 };
 
 struct WasmBranchHint {

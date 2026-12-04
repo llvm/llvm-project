@@ -848,10 +848,10 @@ void WebAssemblyAsmPrinter::recordBranchHint(const MachineInstr *MI) {
   const uint32_t D = BranchProbability::getOne().getDenominator();
   uint8_t HintValue;
   if (Prob > BranchProbability::getRaw(ThresholdProbHigh * D))
-    HintValue = static_cast<uint8_t>(wasm::WasmCodeMetadataBranchHint::Likely);
+    HintValue = static_cast<uint8_t>(wasm::WasmCodeMetadataBranchHint::LIKELY);
   else if (Prob <= BranchProbability::getRaw(ThresholdProbLow * D))
     HintValue =
-        static_cast<uint8_t>(wasm::WasmCodeMetadataBranchHint::Unlikely);
+        static_cast<uint8_t>(wasm::WasmCodeMetadataBranchHint::UNLIKELY);
   else
     return; // Don't emit branch hint between thresholds
 

@@ -112,6 +112,8 @@ private:
 
   std::vector<WasmInitEntry> initFunctions;
   llvm::MapVector<StringRef, std::vector<InputChunk *>> customSectionMapping;
+  llvm::MapVector<StringRef, std::vector<InputChunk *>>
+      codeMetadataSectionMapping;
 
   // Stable storage for command export wrapper function name strings.
   std::list<std::string> commandExportWrapperNames;
@@ -166,6 +168,12 @@ void Writer::calculateCustomSections() {
       // Strip debug section in that option was specified.
       if (stripDebug && name.starts_with(".debug_"))
         continue;
+      // Code metadata sections are handled separately and placed before the
+      // code section.
+      if (name.starts_with("metadata.code.")) {
+        codeMetadataSectionMapping[name].push_back(section);
+        continue;
+      }
       // Otherwise include custom sections by default and concatenate their
       // contents.
       customSectionMapping[name].push_back(section);
@@ -177,11 +185,8 @@ void Writer::createCustomSections() {
   log("createCustomSections");
   for (auto &pair : customSectionMapping) {
     StringRef name = pair.first;
-    if (name.starts_with("metadata.code.")) {
-      // Code metadata sections are created separately before the code section.
-      continue;
-    }
     LLVM_DEBUG(dbgs() << "createCustomSection: " << name << "\n");
+
     OutputSection *sec = make<CustomSection>(std::string(name), pair.second);
     if (ctx.arg.relocatable || ctx.arg.emitRelocs) {
       auto *sym = make<OutputSectionSymbol>(sec);
@@ -194,10 +199,8 @@ void Writer::createCustomSections() {
 
 void Writer::createCodeMetaDataSections() {
   log("createCodeMetaDataSections");
-  for (auto &pair : customSectionMapping) {
+  for (auto &pair : codeMetadataSectionMapping) {
     StringRef name = pair.first;
-    if (!name.starts_with("metadata.code."))
-      continue;
     LLVM_DEBUG(dbgs() << "createCodeMetaDataSection: " << name << "\n");
     OutputSection *sec =
         make<CodeMetaDataOutputSection>(std::string(name), pair.second);
