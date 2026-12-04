@@ -1,8 +1,7 @@
 ; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv32v1.3-unknown-unknown --spirv-ext=+SPV_KHR_no_integer_wrap_decoration,+SPV_KHR_poison_freeze %s -o - | FileCheck %s
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv32v1.3-unknown-unknown --spirv-ext=+SPV_KHR_no_integer_wrap_decoration,+SPV_KHR_poison_freeze %s -o - -filetype=obj | spirv-val --target-env spv1.3 %}
 
-;; Without SPV_KHR_poison_freeze there is no ArithmeticPoisonKHR, so an overflow
-;; under these decorations would be undefined behavior: they must be dropped.
+;; Without SPV_KHR_poison_freeze the decorations are dropped.
 ; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv32v1.3-unknown-unknown --spirv-ext=+SPV_KHR_no_integer_wrap_decoration %s -o - | FileCheck %s --check-prefix=NOPOISON
 
 ; NOPOISON-NOT: NoSignedWrap
