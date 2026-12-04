@@ -1273,7 +1273,8 @@ static mlir::Attribute getNewInitValue(CIRGenModule &cgm, cir::GlobalOp newGlob,
         newElements, mlir::cast<cir::ArrayType>(oldArray.getType()));
   }
   if (auto oldTypeInfo = mlir::dyn_cast<cir::TypeInfoAttr>(oldInit))
-    return cgm.getBuilder().getTypeInfo(getNewInitElements(oldTypeInfo.getData()));
+    return cgm.getBuilder().getTypeInfo(
+        getNewInitElements(oldTypeInfo.getData()));
   if (auto oldRecord = mlir::dyn_cast<cir::ConstRecordAttr>(oldInit)) {
     mlir::ArrayAttr newMembers = getNewInitElements(oldRecord.getMembers());
     auto recordTy = mlir::cast<cir::RecordType>(oldRecord.getType());
