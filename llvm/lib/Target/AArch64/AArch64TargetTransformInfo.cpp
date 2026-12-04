@@ -3722,9 +3722,8 @@ static std::optional<Instruction *> instCombineSVEAndEor(InstCombiner &IC,
         match(B, m_OneUse(m_Intrinsic<InnerMIID>(m_Specific(Pg), m_Value(C),
                                                  m_Specific(A)))))
       return true;
-    if (OuterIID == AndUID &&
-        match(B, m_OneUse(m_Intrinsic<Intrinsic::aarch64_sve_not>(
-                     m_Value(), m_Specific(Pg), m_Value(C)))))
+    if (IsOuterAnd && match(B, m_OneUse(m_Intrinsic<Intrinsic::aarch64_sve_not>(
+                                   m_Value(), m_Specific(Pg), m_Value(C)))))
       return true;
     return false;
   };
@@ -3765,6 +3764,10 @@ AArch64TTIImpl::instCombineIntrinsic(InstCombiner &IC,
     return instCombineSVEAndEor<Intrinsic::aarch64_sve_and_u>(IC, II);
   case Intrinsic::aarch64_sve_eor_u:
     return instCombineSVEAndEor<Intrinsic::aarch64_sve_eor_u>(IC, II);
+  case Intrinsic::aarch64_sve_and:
+    return instCombineSVEAndEor<Intrinsic::aarch64_sve_and>(IC, II);
+  case Intrinsic::aarch64_sve_eor:
+    return instCombineSVEAndEor<Intrinsic::aarch64_sve_eor>(IC, II);
   case Intrinsic::aarch64_dmb:
     return instCombineDMB(IC, II, ST->getCLOpts().dmb_lookahead_threshold);
   case Intrinsic::aarch64_neon_fmaxnm:
