@@ -447,7 +447,6 @@ struct PruningFunctionCloner {
   const Function *OldFunc;
   ValueToValueMapTy &VMap;
   ValueMapper &Remapper;
-  bool ModuleLevelChanges;
   const char *NameSuffix;
   ClonedCodeInfo &CodeInfo;
   bool HostFuncIsStrictFP;
@@ -457,11 +456,9 @@ struct PruningFunctionCloner {
 public:
   PruningFunctionCloner(Function *newFunc, const Function *oldFunc,
                         ValueToValueMapTy &valueMap, ValueMapper &remapper,
-                        bool moduleLevelChanges, const char *nameSuffix,
-                        ClonedCodeInfo &codeInfo)
+                        const char *nameSuffix, ClonedCodeInfo &codeInfo)
       : NewFunc(newFunc), OldFunc(oldFunc), VMap(valueMap), Remapper(remapper),
-        ModuleLevelChanges(moduleLevelChanges), NameSuffix(nameSuffix),
-        CodeInfo(codeInfo) {
+        NameSuffix(nameSuffix), CodeInfo(codeInfo) {
     HostFuncIsStrictFP =
         newFunc->getAttributes().hasFnAttr(Attribute::StrictFP);
   }
@@ -865,8 +862,8 @@ void llvm::CloneAndPruneIntoFromInst(Function *NewFunc, const Function *OldFunc,
   ValueMapper Mapper(VMap,
                      ModuleLevelChanges ? RF_None : RF_NoModuleLevelChanges,
                      TypeMapper, Materializer);
-  PruningFunctionCloner PFC(NewFunc, OldFunc, VMap, Mapper, ModuleLevelChanges,
-                            NameSuffix, CodeInfo);
+  PruningFunctionCloner PFC(NewFunc, OldFunc, VMap, Mapper, NameSuffix,
+                            CodeInfo);
   const BasicBlock *StartingBB;
   if (StartingInst)
     StartingBB = StartingInst->getParent();
