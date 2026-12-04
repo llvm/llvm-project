@@ -4,6 +4,10 @@
 // RUN: FileCheck --check-prefixes=LLVM --input-file=%t.cir.ll %s
 // RUN: %clang_cc1 -x hlsl -triple spirv-unknown-vulkan-library -finclude-default-header -emit-llvm -disable-llvm-passes %s -o %t.ll
 // RUN: FileCheck --check-prefixes=LLVM --input-file=%t.ll %s
+// RUN: %clang_cc1 -x hlsl -triple dxil-pc-shadermodel6.3-library -finclude-default-header -fclangir -emit-llvm %s -o %t.cir.ll
+// RUN: FileCheck --check-prefixes=LLVM --input-file=%t.cir.ll %s
+// RUN: %clang_cc1 -x hlsl -triple dxil-pc-shadermodel6.3-library -finclude-default-header -emit-llvm -disable-llvm-passes %s -o %t.ll
+// RUN: FileCheck --check-prefixes=LLVM --input-file=%t.ll %s
 
 typedef float matrix3x3 __attribute__((matrix_type(3, 3)));
 typedef float vector3 __attribute__((ext_vector_type(3)));
@@ -56,12 +60,12 @@ void matrix_single_subscript_with_u64_index() {
 // LLVM: %[[IDX_I32:.*]] = trunc i64 %[[TMP_IDX]] to i32
 // LLVM: %[[TMP_MATRIX:.*]] = load <9 x float>, ptr %[[MATRIX_ADDR]], align 4
 // LLVM: %[[FLAT_IDX:.*]] = add i32 0, %[[IDX_I32]]
-// LLVM: %[[EXTRAXT_1:.*]] = extractelement <9 x float> %[[TMP_MATRIX]], i32 %[[FLAT_IDX]]
-// LLVM: %[[INSERT_1:.*]] = insertelement <3 x float> poison, float %[[EXTRAXT_1]], i32 0
+// LLVM: %[[EXTRACT_1:.*]] = extractelement <9 x float> %[[TMP_MATRIX]], i32 %[[FLAT_IDX]]
+// LLVM: %[[INSERT_1:.*]] = insertelement <3 x float> poison, float %[[EXTRACT_1]], i32 0
 // LLVM: %[[FLAT_IDX:.*]] = add i32 3, %[[IDX_I32]]
-// LLVM: %[[EXTRAXT_2:.*]] = extractelement <9 x float> %[[TMP_MATRIX]], i32 %[[FLAT_IDX]]
-// LLVM: %[[INSERT_2:.*]] = insertelement <3 x float> %[[INSERT_1]], float %[[EXTRAXT_2]], i32 1
+// LLVM: %[[EXTRACT_2:.*]] = extractelement <9 x float> %[[TMP_MATRIX]], i32 %[[FLAT_IDX]]
+// LLVM: %[[INSERT_2:.*]] = insertelement <3 x float> %[[INSERT_1]], float %[[EXTRACT_2]], i32 1
 // LLVM: %[[FLAT_IDX:.*]] = add i32 6, %[[IDX_I32]]
-// LLVM: %[[EXTRAXT_3:.*]] = extractelement <9 x float> %[[TMP_MATRIX]], i32 %[[FLAT_IDX]]
-// LLVM: %[[INSERT_3:.*]] = insertelement <3 x float> %[[INSERT_2]], float %[[EXTRAXT_3]], i32 2
+// LLVM: %[[EXTRACT_3:.*]] = extractelement <9 x float> %[[TMP_MATRIX]], i32 %[[FLAT_IDX]]
+// LLVM: %[[INSERT_3:.*]] = insertelement <3 x float> %[[INSERT_2]], float %[[EXTRACT_3]], i32 2
 // LLVM: store <3 x float> %[[INSERT_3]], ptr %[[VEC_ADDR]], align 4

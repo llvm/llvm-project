@@ -7249,7 +7249,8 @@ def CIR_VecSplatOp : CIR_Op<"vec.splat", [
 def CIR_MatrixExtractOp : CIR_Op<"matrix.extract", [
   Pure,
   TypesMatchWith<"type of 'result' matches element type of 'matrix'",
-    "matrix", "result", "mlir::cast<cir::MatrixType>($_self).getElementType()">
+    "matrix", "result", "mlir::cast<cir::MatrixType>($_self).getElementType()">,
+  AllTypesMatch<["rowIdx", "columnIdx"]>
 ]> {
   let summary = "Extract one element from a matrix object";
   let description = [{
