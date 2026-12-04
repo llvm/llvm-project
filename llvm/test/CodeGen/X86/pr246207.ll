@@ -36,3 +36,52 @@ define void @PR246207(i32 %c, i16 %d, ptr %pa, ptr %pb) {
   store i8 %e1, ptr %pa
   ret void
 }
+
+define <8 x i8> @PR246207_v8i8(i32 %a, i32 %b, i32 %c, i16 %d, ptr %pa, ptr %pb) {
+; CHECK-LABEL: PR246207_v8i8:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    bsrl %edi, %eax
+; CHECK-NEXT:    xorl $31, %eax
+; CHECK-NEXT:    bsrl %esi, %esi
+; CHECK-NEXT:    xorl $31, %esi
+; CHECK-NEXT:    bsrl %edx, %edx
+; CHECK-NEXT:    xorl $31, %edx
+; CHECK-NEXT:    movzbl %cl, %ecx
+; CHECK-NEXT:    movl %ecx, %edi
+; CHECK-NEXT:    shll $8, %edi
+; CHECK-NEXT:    orl %eax, %edi
+; CHECK-NEXT:    shll $16, %ecx
+; CHECK-NEXT:    orl %edi, %ecx
+; CHECK-NEXT:    shll $24, %eax
+; CHECK-NEXT:    orl %ecx, %eax
+; CHECK-NEXT:    movd %eax, %xmm0
+; CHECK-NEXT:    shll $8, %esi
+; CHECK-NEXT:    pinsrw $2, %esi, %xmm0
+; CHECK-NEXT:    shll $8, %edx
+; CHECK-NEXT:    pinsrw $3, %edx, %xmm0
+; CHECK-NEXT:    pxor %xmm1, %xmm1
+; CHECK-NEXT:    punpcklbw {{.*#+}} xmm0 = xmm0[0],xmm1[0],xmm0[1],xmm1[1],xmm0[2],xmm1[2],xmm0[3],xmm1[3],xmm0[4],xmm1[4],xmm0[5],xmm1[5],xmm0[6],xmm1[6],xmm0[7],xmm1[7]
+; CHECK-NEXT:    pmullw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [171,0,205,0,171,0,205,0,171,0,205,0,171,0,205,0]
+; CHECK-NEXT:    psrlw $8, %xmm0
+; CHECK-NEXT:    pmullw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [128,32,128,32,128,32,128,32]
+; CHECK-NEXT:    psrlw $8, %xmm0
+; CHECK-NEXT:    packuswb %xmm1, %xmm0
+; CHECK-NEXT:    retq
+  %al = call i32 @llvm.ctlz.i32(i32 %a, i1 true)
+  %bl = call i32 @llvm.ctlz.i32(i32 %b, i1 true)
+  %cl = call i32 @llvm.ctlz.i32(i32 %c, i1 true)
+  %at = trunc nuw nsw i32 %al to i8
+  %bt = trunc nuw nsw i32 %bl to i8
+  %ct = trunc nuw nsw i32 %cl to i8
+  %dt = trunc i16 %d to i8
+  %v0 = insertelement <8 x i8> poison, i8 %at, i64 0
+  %v1 = insertelement <8 x i8> %v0, i8 %dt, i64 1
+  %v2 = insertelement <8 x i8> %v1, i8 %dt, i64 2
+  %v3 = insertelement <8 x i8> %v2, i8 %at, i64 3
+  %v4 = insertelement <8 x i8> %v3, i8 0,   i64 4
+  %v5 = insertelement <8 x i8> %v4, i8 %bt, i64 5
+  ; element 6 is poison
+  %v7 = insertelement <8 x i8> %v5, i8 %ct, i64 7
+  %q = udiv <8 x i8> %v7, <i8 3, i8 10, i8 3, i8 10, i8 3, i8 10, i8 3, i8 10>
+  ret <8 x i8> %q
+}
