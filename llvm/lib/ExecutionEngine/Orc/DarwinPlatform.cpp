@@ -14,7 +14,7 @@ namespace llvm::orc {
 
 class DarwinPlatformPlugin : public ObjectLinkingLayer::Plugin {
 public:
-  DarwinPlatformPlugin(DarwinPlatform &DP) : DP(DP) {}
+  DarwinPlatformPlugin(DarwinPlatform &DP) {}
 
   void modifyPassConfig(MaterializationResponsibility &MR,
                         jitlink::LinkGraph &G,
@@ -33,8 +33,6 @@ public:
   void notifyTransferringResources(JITDylib &JD, ResourceKey DstKey,
                                    ResourceKey SrcKey) override {}
 
-private:
-  DarwinPlatform &DP;
 };
 
 Expected<std::unique_ptr<DarwinPlatform>>
