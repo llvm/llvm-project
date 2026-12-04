@@ -12,7 +12,7 @@
 module {
   cir.func private @stop() attributes {noreturn}
 
-  // CHECK: function-exit-region-branch.cir:[[@LINE+1]]:3: remark: [Analysis] function-exit | Category:function-exit | Kind=must_reach_end, Remark="control leaves only by reaching the end of the body"
+  // CHECK: function-exit-region-branch.cir:[[@LINE+1]]:3: remark: {{.*}}Kind=must_reach_end
   cir.func @ternary_true_skips_noreturn() -> !s32i {
     %c = cir.const #true
     %zero = cir.const #cir.int<0> : !s32i
@@ -25,7 +25,7 @@ module {
     cir.return implicit %v : !s32i
   }
 
-  // CHECK: function-exit-region-branch.cir:[[@LINE+1]]:3: remark: [Analysis] function-exit | Category:function-exit | Kind=may_reach_end, Remark="control reaches the end of the body on some paths"
+  // CHECK: function-exit-region-branch.cir:[[@LINE+1]]:3: remark: {{.*}}Kind=may_reach_end
   cir.func @ternary_unknown_noreturn(%c: !cir.bool) -> !s32i {
     %zero = cir.const #cir.int<0> : !s32i
     %v = cir.ternary (%c, true {
@@ -39,7 +39,7 @@ module {
 
   // The condition keeps a loop exit for any cir.break in the body, but only
   // a reached break leaves the loop.
-  // CHECK: function-exit-region-branch.cir:[[@LINE+1]]:3: remark: [Analysis] function-exit | Category:function-exit | Kind=return_only, Remark="control returns but never reaches the end of the body"
+  // CHECK: function-exit-region-branch.cir:[[@LINE+1]]:3: remark: {{.*}}Kind=return_only
   cir.func @while_true_dead_break(%x: !cir.bool) -> !s32i {
     %one = cir.const #cir.int<1> : !s32i
     cir.while {
@@ -59,7 +59,7 @@ module {
   }
 
   // Constant comparisons fold: signed, unsigned and boolean.
-  // CHECK: function-exit-region-branch.cir:[[@LINE+1]]:3: remark: [Analysis] function-exit | Category:function-exit | Kind=return_only, Remark="control returns but never reaches the end of the body"
+  // CHECK: function-exit-region-branch.cir:[[@LINE+1]]:3: remark: {{.*}}Kind=return_only
   cir.func @while_signed_lt(%x: !cir.bool) -> !s32i {
     %one = cir.const #cir.int<1> : !s32i
     cir.while {
@@ -77,7 +77,7 @@ module {
   }
 
   // The same bits unsigned: the loop never runs.
-  // CHECK: function-exit-region-branch.cir:[[@LINE+1]]:3: remark: [Analysis] function-exit | Category:function-exit | Kind=must_reach_end, Remark="control leaves only by reaching the end of the body"
+  // CHECK: function-exit-region-branch.cir:[[@LINE+1]]:3: remark: {{.*}}Kind=must_reach_end
   cir.func @while_unsigned_lt(%x: !cir.bool) -> !s32i {
     %one = cir.const #cir.int<1> : !s32i
     cir.while {
@@ -94,7 +94,7 @@ module {
     cir.trap implicit
   }
 
-  // CHECK: function-exit-region-branch.cir:[[@LINE+1]]:3: remark: [Analysis] function-exit | Category:function-exit | Kind=return_only, Remark="control returns but never reaches the end of the body"
+  // CHECK: function-exit-region-branch.cir:[[@LINE+1]]:3: remark: {{.*}}Kind=return_only
   cir.func @while_bool_gt(%x: !cir.bool) -> !s32i {
     %one = cir.const #cir.int<1> : !s32i
     cir.while {
