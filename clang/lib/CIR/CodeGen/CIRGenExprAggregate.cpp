@@ -1428,9 +1428,14 @@ void CIRGenFunction::emitAggregateCopy(LValue dest, LValue src, QualType ty,
   // NOTE(cir): original codegen would normally convert destPtr and srcPtr to
   // i8* since memcpy operates on bytes. We don't need that in CIR because
   // cir.copy will operate on any CIR pointer that points to a sized type.
-  builder.createCopy(destPtr, srcPtr, isVolatile, skipTailPadding);
+  cir::CopyOp copy =
+      builder.createCopy(destPtr, srcPtr, isVolatile, skipTailPadding);
 
-  assert(!cir::MissingFeatures::tbaaStruct());
+  // Describe the members of the struct, in case the optimizer wishes to expand
+  // the copy into scalar memory operations.
+  if (emitTBAATags)
+    if (mlir::ArrayAttr tbaaStruct = cgm.getTBAAStructInfo(ty))
+      copy.setTbaaStructAttr(tbaaStruct);
 }
 
 // TODO(cir): This could be shared with classic codegen.

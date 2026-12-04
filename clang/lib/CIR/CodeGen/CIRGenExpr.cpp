@@ -2696,17 +2696,26 @@ RValue CIRGenFunction::emitCall(clang::QualType calleeTy,
   CallArgList args;
   EvaluationOrder order = CodeGenUtils::getCallArgEvaluationOrder(e);
 
-  // C++23 static-member operators (`static operator()` /
-  // `static operator[]`) produce a CXXOperatorCallExpr whose first argument
-  // is the object expression even though the operator is static.  Emit the
-  // object for its side effects and drop it before walking the parameter
-  // arguments.
   auto arguments = e->arguments();
   if (const auto *oce = dyn_cast<CXXOperatorCallExpr>(e)) {
     if (const auto *md =
             dyn_cast_if_present<CXXMethodDecl>(oce->getCalleeDecl());
         md && md->isStatic()) {
-      emitIgnoredExpr(e->getArg(0));
+      // C++23 static-member operators (`static operator()` /
+      // `static operator[]`) produce a CXXOperatorCallExpr whose first
+      // argument is the object expression even though the operator is
+      // static.  Emit the object for its side effects and drop it before
+      // walking the parameter arguments.  When the object's type is not the
+      // operator's unqualified class and the address spaces match, Sema
+      // converts it with a CK_NoOp cast, which for an inherited operator
+      // changes the record type without a derived-to-base conversion.  The
+      // object is discarded, so emit it without that cast rather than retype
+      // its address.
+      const Expr *object = e->getArg(0);
+      if (const auto *ice = dyn_cast<ImplicitCastExpr>(object);
+          ice && ice->getCastKind() == CK_NoOp)
+        object = ice->getSubExpr();
+      emitIgnoredExpr(object);
       arguments = llvm::drop_begin(arguments, 1);
     }
   }
@@ -2901,15 +2910,6 @@ Address CIRGenFunction::emitArrayToPointerDecay(const Expr *e,
   LValue lv = emitLValue(e);
   Address addr = lv.getAddress();
 
-  if (e->getType()->isVariableArrayType())
-    return addr;
-
-  // If the array type was an incomplete type, we need to make sure
-  // the decay ends up being the right type.
-  mlir::Type arrayTy = convertType(e->getType());
-  assert(mlir::isa<cir::ArrayType>(arrayTy) && "expected array");
-  addr = addr.withElementType(builder, arrayTy);
-
   // The result of this decay conversion points to an array element within the
   // base lvalue. However, since TBAA currently does not support representing
   // accesses to elements of member arrays, we conservatively represent accesses
@@ -2918,6 +2918,16 @@ Address CIRGenFunction::emitArrayToPointerDecay(const Expr *e,
   QualType eltType = e->getType()->castAsArrayTypeUnsafe()->getElementType();
   if (tbaaInfo)
     *tbaaInfo = cgm.getTBAAAccessInfo(eltType);
+
+  // VLA pointers are always decayed.
+  if (e->getType()->isVariableArrayType())
+    return addr;
+
+  // If the array type was an incomplete type, we need to make sure
+  // the decay ends up being the right type.
+  mlir::Type arrayTy = convertType(e->getType());
+  assert(mlir::isa<cir::ArrayType>(arrayTy) && "expected array");
+  addr = addr.withElementType(builder, arrayTy);
 
   mlir::Value ptr = builder.maybeBuildArrayDecay(
       cgm.getLoc(e->getSourceRange()), addr.getPointer(),
