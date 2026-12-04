@@ -63,16 +63,6 @@ using namespace llvm;
 
 #define DEBUG_TYPE "asm-printer"
 
-static cl::opt<float>
-    WasmHighBranchProb("wasm-branch-prob-high", cl::Hidden,
-                       cl::desc("lowest branch probability to not be annotated "
-                                "as likely taken (range [0.0-1.0])"),
-                       cl::init(0.95f));
-static cl::opt<float>
-    WasmLowBranchProb("wasm-branch-prob-low", cl::Hidden,
-                      cl::desc("highest branch probability to be annotated as "
-                               "unlikely taken (range [0.0-1.0])"),
-                      cl::init(0.05f));
 //===----------------------------------------------------------------------===//
 // Helpers.
 //===----------------------------------------------------------------------===//
@@ -847,8 +837,8 @@ void WebAssemblyAsmPrinter::recordBranchHint(const MachineInstr *MI) {
   }
   const BranchProbability Prob = MBPI->getEdgeProbability(MBB, TrueBlock);
 
-  const float ThresholdProbLow = WasmLowBranchProb.getValue();
-  const float ThresholdProbHigh = WasmHighBranchProb.getValue();
+  const float ThresholdProbLow = Subtarget->getCLOpts().branch_prob_low;
+  const float ThresholdProbHigh = Subtarget->getCLOpts().branch_prob_high;
   assert(ThresholdProbLow >= 0.0f && ThresholdProbLow <= 1.0f &&
          ThresholdProbHigh >= 0.0f && ThresholdProbHigh <= 1.0f &&
          "Branch probability thresholds must be in range [0.0-1.0]");

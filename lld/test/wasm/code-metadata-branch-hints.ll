@@ -13,25 +13,20 @@
 # CHECK-NEXT:         - FuncIdx:         1
 # CHECK-NEXT:           Hints:
 # CHECK-NEXT:             - Offset:          7
-# CHECK-NEXT:               Size:            1
 # CHECK-NEXT:               Data:            UNLIKELY
 # CHECK-NEXT:             - Offset:          14
-# CHECK-NEXT:               Size:            1
 # CHECK-NEXT:               Data:            LIKELY
 # CHECK-NEXT:         - FuncIdx:         2
 # CHECK-NEXT:           Hints:
 # CHECK-NEXT:             - Offset:          5
-# CHECK-NEXT:               Size:            1
 # CHECK-NEXT:               Data:            LIKELY
 # CHECK-NEXT:         - FuncIdx:         3
 # CHECK-NEXT:           Hints:
 # CHECK-NEXT:             - Offset:          5
-# CHECK-NEXT:               Size:            1
 # CHECK-NEXT:               Data:            UNLIKELY
 # CHECK-NEXT:         - FuncIdx:         4
 # CHECK-NEXT:           Hints:
 # CHECK-NEXT:             - Offset:          5
-# CHECK-NEXT:               Size:            1
 # CHECK-NEXT:               Data:            LIKELY
 
 # CHECK:         - Type:            CUSTOM
@@ -75,7 +70,6 @@
 # RCHECK-NEXT:         - FuncIdx:         0
 # RCHECK-NEXT:           Hints:
 # RCHECK-NEXT:             - Offset:          5
-# RCHECK-NEXT:               Size:            1
 # RCHECK-NEXT:               Data:            UNLIKELY
 # RCHECK-NEXT:    - Type:            CODE
 

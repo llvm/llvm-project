@@ -60,15 +60,12 @@
 ; YAML-CHECK-NEXT:       - FuncIdx:         0
 ; YAML-CHECK-NEXT:         Hints:
 ; YAML-CHECK-NEXT:           - Offset:          7
-; YAML-CHECK-NEXT:             Size:            1
 ; YAML-CHECK-NEXT:             Data:            UNLIKELY
 ; YAML-CHECK-NEXT:           - Offset:          14
-; YAML-CHECK-NEXT:             Size:            1
 ; YAML-CHECK-NEXT:             Data:            LIKELY
 ; YAML-CHECK-NEXT:       - FuncIdx:         1
 ; YAML-CHECK-NEXT:         Hints:
 ; YAML-CHECK-NEXT:           - Offset:          5
-; YAML-CHECK-NEXT:             Size:            1
 ; YAML-CHECK-NEXT:             Data:            LIKELY
 
 ; YAML-CHECK:        - Type:            CUSTOM

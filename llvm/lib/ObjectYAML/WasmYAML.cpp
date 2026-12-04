@@ -365,29 +365,22 @@ void MappingTraits<WasmYAML::FeatureEntry>::mapping(
   IO.mapRequired("Name", FeatureEntry.Name);
 }
 
-template <>
-void MappingTraits<WasmYAML::CodeMetadataFuncEntry<WasmYAML::BranchHint>>::
-    mapping(IO &IO,
-            WasmYAML::CodeMetadataFuncEntry<WasmYAML::BranchHint> &FuncEntry) {
+void MappingTraits<wasm::WasmFunctionBranchHints>::mapping(
+    IO &IO, wasm::WasmFunctionBranchHints &FuncEntry) {
   IO.mapRequired("FuncIdx", FuncEntry.FuncIdx);
   IO.mapRequired("Hints", FuncEntry.Hints);
 }
 
-template <>
-void MappingTraits<WasmYAML::CodeMetadataItemEntry<WasmYAML::BranchHint>>::
-    mapping(IO &IO,
-            WasmYAML::CodeMetadataItemEntry<WasmYAML::BranchHint> &ItemEntry) {
+void MappingTraits<wasm::WasmBranchHint>::mapping(
+    IO &IO, wasm::WasmBranchHint &ItemEntry) {
   IO.mapRequired("Offset", ItemEntry.Offset);
-  IO.mapRequired("Size", ItemEntry.Size);
   IO.mapRequired("Data", ItemEntry.Data);
 }
 
-void ScalarEnumerationTraits<WasmYAML::BranchHint>::enumeration(
-    IO &IO, WasmYAML::BranchHint &BranchHint) {
-  IO.enumCase(BranchHint, "UNLIKELY",
-              static_cast<uint8_t>(wasm::WasmCodeMetadataBranchHint::Unlikely));
-  IO.enumCase(BranchHint, "LIKELY",
-              static_cast<uint8_t>(wasm::WasmCodeMetadataBranchHint::Likely));
+void ScalarEnumerationTraits<wasm::WasmCodeMetadataBranchHint>::enumeration(
+    IO &IO, wasm::WasmCodeMetadataBranchHint &Hint) {
+  IO.enumCase(Hint, "UNLIKELY", wasm::WasmCodeMetadataBranchHint::Unlikely);
+  IO.enumCase(Hint, "LIKELY", wasm::WasmCodeMetadataBranchHint::Likely);
 }
 
 void MappingTraits<WasmYAML::SegmentInfo>::mapping(

@@ -23,7 +23,6 @@
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/LEB128.h"
 #include "llvm/Support/ScopedPrinter.h"
-#include "llvm/Support/WithColor.h"
 #include "llvm/TargetParser/SubtargetFeature.h"
 #include "llvm/TargetParser/Triple.h"
 #include <cassert>
@@ -1081,8 +1080,6 @@ Error WasmObjectFile::parseCodeMetadataSection(StringRef Name,
   HintTypeName.consume_front("metadata.code.");
   if (HintTypeName == "branch_hint")
     return parseBranchHintSection(Ctx);
-  WithColor::warning() << "invalid code metadata section: " << Name
-                       << "; ignoring section.\n";
   return Error::success(); // Ignore unknown code metadata sections.
 }
 
@@ -1096,25 +1093,23 @@ Error WasmObjectFile::parseBranchHintSection(ReadContext &Ctx) {
     for (size_t j = 0; j < NumHints; ++j) {
       wasm::WasmBranchHint Hint;
       Hint.Offset = readVaruint32(Ctx);
-      Hint.Size = readVaruint32(Ctx);
-      uint32_t Data = readVaruint32(Ctx);
-      if (Data > 0x1) {
-        WithColor::warning()
-            << "invalid branch hint data; hint out of range [0; 1]; "
-               "ignoring metadata.code.branch_hint section.\n";
-        BranchHints.clear();
-        return Error::success();
-      }
+      uint32_t Size = readVaruint32(Ctx);
+      if (Size != 1)
+        return make_error<GenericBinaryError>(
+            "invalid branch hint size; expected 1", object_error::parse_failed);
+      uint8_t Data = readUint8(Ctx);
+      if (Data > 0x1)
+        return make_error<GenericBinaryError>(
+            "invalid branch hint data; hint out of range [0, 1]",
+            object_error::parse_failed);
       Hint.Data = static_cast<wasm::WasmCodeMetadataBranchHint>(Data);
       FuncEntry.Hints.push_back(Hint);
     }
     BranchHints.emplace_back(std::move(FuncEntry));
   }
-  if (Ctx.Ptr != Ctx.End) {
-    WithColor::warning()
-        << "branch hint section ended prematurely; ignoring section.\n";
-    BranchHints.clear();
-  }
+  if (Ctx.Ptr != Ctx.End)
+    return make_error<GenericBinaryError>(
+        "branch hint section ended prematurely", object_error::parse_failed);
   return Error::success();
 }
 
