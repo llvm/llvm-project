@@ -1990,14 +1990,25 @@ struct PreservationCheckValue {
   Value *StoredValue;
 };
 
-static bool finalizeInterferingStoreChain(Instruction &I, StoreChain &Chain,
-                                          BatchAAResults &BatchAA,
-                                          SmallVectorImpl<StoreChain> &Chains) {
+static bool mayOverwrite(const Instruction &I, const MemoryLocation &Loc,
+                         BatchAAResults &AA) {
+  return isModSet(AA.getModRefInfo(&I, Loc));
+}
+
+template <typename AAType>
+static bool mayReadOrWrite(const Instruction &I, const MemoryLocation &Loc,
+                           AAType &AA) {
+  return isModOrRefSet(AA.getModRefInfo(&I, Loc));
+}
+
+static bool finalizeStoreChainOnModRef(Instruction &I, StoreChain &Chain,
+                                       BatchAAResults &BatchAA,
+                                       SmallVectorImpl<StoreChain> &Chains) {
   // An access outside the chain can read or modify any part of an
   // earlier store's memory location.
   if (!llvm::any_of(Chain.Ranges, [&](const StoreWriteRange &Earlier) {
-        return isModOrRefSet(BatchAA.getModRefInfo(
-            &I, MemoryLocation::get(Earlier.Store).getWithoutAATags()));
+        return mayReadOrWrite(
+            I, MemoryLocation::get(Earlier.Store).getWithoutAATags(), BatchAA);
       }))
     return false;
   finalizeStoreChain(Chain, Chains);
@@ -2012,8 +2023,7 @@ static void updateCurrentStoreChains(StoreChain &CurrentChain,
     // The current store stays first as earlier ranges are appended.
     const StoreWriteRange &Write = CurrentChain.Ranges.front();
     if (CurrentChain.Base != Chain.Base)
-      return finalizeInterferingStoreChain(*Write.Store, Chain, BatchAA,
-                                           Chains);
+      return finalizeStoreChainOnModRef(*Write.Store, Chain, BatchAA, Chains);
     if (!Write.Access.overlaps(Chain.Access))
       return false;
 
@@ -2054,15 +2064,15 @@ static void collectStoreChain(
     SmallVectorImpl<PreservationCheckValue> &PreservationCheckValues,
     BatchAAResults &BatchAA, AliasAnalysis &AA, DominatorTree &DT,
     std::unique_ptr<MemorySSA> &MSSA, SmallVectorImpl<StoreChain> &Chains) {
-  auto MayOverwrite = [&](const PreservationCheckValue &Previous) {
-    return isModSet(BatchAA.getModRefInfo(&Store, Previous.Location));
-  };
   auto CurrentAccess = getAccessRange(Store, DL);
   if (!CurrentAccess) {
     llvm::erase_if(CurrentChains, [&](StoreChain &Chain) {
-      return finalizeInterferingStoreChain(Store, Chain, BatchAA, Chains);
+      return finalizeStoreChainOnModRef(Store, Chain, BatchAA, Chains);
     });
-    llvm::erase_if(PreservationCheckValues, MayOverwrite);
+    llvm::erase_if(
+        PreservationCheckValues, [&](const PreservationCheckValue &Previous) {
+          return mayOverwrite(Store, Previous.Location, BatchAA);
+        });
     return;
   }
 
@@ -2104,18 +2114,18 @@ static void collectStoreChain(
         PreservationCheckValues, [&](const PreservationCheckValue &Previous) {
           if (CurrentAccess->Base == Previous.Access.Base)
             return Update.overlaps(Previous.Access.Bits);
-          return MayOverwrite(Previous);
+          return mayOverwrite(Store, Previous.Location, BatchAA);
         });
     CurrentChains.push_back(std::move(*CurrentChain));
   } else {
     llvm::erase_if(CurrentChains, [&](StoreChain &Chain) {
-      return finalizeInterferingStoreChain(Store, Chain, BatchAA, Chains);
+      return finalizeStoreChainOnModRef(Store, Chain, BatchAA, Chains);
     });
     llvm::erase_if(
         PreservationCheckValues, [&](const PreservationCheckValue &Previous) {
           if (CurrentAccess->Base == Previous.Access.Base)
             return CurrentAccess->Bits.overlaps(Previous.Access.Bits);
-          return MayOverwrite(Previous);
+          return mayOverwrite(Store, Previous.Location, BatchAA);
         });
   }
 
@@ -2133,13 +2143,13 @@ static void processNonStoreAccess(
     BatchAAResults &BatchAA, SmallVectorImpl<StoreChain> &Chains) {
   auto CurrentAccess = getAccessRange(I, DL);
   llvm::erase_if(CurrentChains, [&](StoreChain &Chain) {
-    return finalizeInterferingStoreChain(I, Chain, BatchAA, Chains);
+    return finalizeStoreChainOnModRef(I, Chain, BatchAA, Chains);
   });
   if (!CurrentAccess) {
     if (I.mayWriteToMemory())
       llvm::erase_if(
           PreservationCheckValues, [&](const PreservationCheckValue &Previous) {
-            return isModSet(BatchAA.getModRefInfo(&I, Previous.Location));
+            return mayOverwrite(I, Previous.Location, BatchAA);
           });
     return;
   }
@@ -2163,7 +2173,7 @@ static bool hasInterveningAccess(ArrayRef<StoreWriteRange> Writes,
        llvm::zip_equal(Writes.drop_back(), Writes.drop_front()))
     for (Instruction &I : make_range(std::next(Prev.Store->getIterator()),
                                      Next.Store->getIterator()))
-      if (I.mayReadOrWriteMemory() && isModOrRefSet(AA.getModRefInfo(&I, Loc)))
+      if (I.mayReadOrWriteMemory() && mayReadOrWrite(I, Loc, AA))
         return true;
   return false;
 }
