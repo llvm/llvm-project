@@ -151,3 +151,23 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu"} {
     cir.return
   }
 }
+
+// -----
+
+// Entries of a vtable are pointers in the address space of globals, whatever
+// the address space of the functions.
+
+!entryarray = !cir.array<!cir.vtable_entry x 2>
+!vtable = !cir.struct<{data !entryarray}>
+
+module attributes {cir.triple = "amdgcn-amd-amdhsa", dlti.dl_spec = #dlti.dl_spec<"dlti.global_memory_space" = 1 : ui64>} {
+  cir.func @f() {
+    cir.return
+  }
+
+  // CHECK: llvm.mlir.global external @_ZTV1A() {{.*}} : !llvm.struct<(array<2 x ptr<1>>)>
+  // CHECK: llvm.mlir.zero : !llvm.ptr<1>
+  // CHECK: %[[ADDR:.*]] = llvm.mlir.addressof @f : !llvm.ptr
+  // CHECK: llvm.addrspacecast %[[ADDR]] : !llvm.ptr to !llvm.ptr<1>
+  cir.global external @_ZTV1A = #cir.vtable<{#cir.const_array<[#cir.vtable_offset<0> : !cir.vtable_entry, #cir.global_view<@f> : !cir.vtable_entry]> : !entryarray}, address_points = [#cir.address_point<index = 0, offset = 0>]> : !vtable
+}

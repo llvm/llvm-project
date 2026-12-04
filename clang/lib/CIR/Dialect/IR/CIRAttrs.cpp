@@ -1078,11 +1078,15 @@ LogicalResult cir::VTableAttr::verify(
           if (mlir::isa<VTableOffsetAttr>(attr))
             return;
           if (auto view = mlir::dyn_cast<GlobalViewAttr>(attr)) {
-            if (mlir::isa<VTableEntryType>(view.getType()))
+            if (!mlir::isa<VTableEntryType>(view.getType())) {
+              eltTypeCheck = emitError()
+                             << "expected !cir.vtable_entry, got "
+                             << view.getType();
               return;
-            eltTypeCheck = emitError()
-                           << "expected !cir.vtable_entry, got "
-                           << view.getType();
+            }
+            if (view.getIndices())
+              eltTypeCheck = emitError()
+                             << "a vtable entry cannot refer into a symbol";
             return;
           }
 

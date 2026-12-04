@@ -209,6 +209,15 @@ module {
 
 // -----
 
+!rec_anon_struct = !cir.struct<{data !cir.array<!cir.vtable_entry x 1>}>
+module {
+  cir.global external @tgt = #cir.zero : !rec_anon_struct
+  // expected-error @below {{a vtable entry cannot refer into a symbol}}
+  cir.global external @_ZTV1S = #cir.vtable<{#cir.const_array<[#cir.global_view<@tgt, [0 : i32, 0 : i32]> : !cir.vtable_entry]> : !cir.array<!cir.vtable_entry x 1>}, address_points = [#cir.address_point<index = 0, offset = 0>]> : !rec_anon_struct align(8)
+}
+
+// -----
+
 // The entry that says the layout of the vtables holds a #cir.vtable_kind.
 // expected-error @below {{expected layout attribute for '!cir.vtable_entry' to be a #cir.vtable_kind attribute}}
 module attributes {dlti.dl_spec = #dlti.dl_spec<!cir.vtable_entry = 32 : i64>} {

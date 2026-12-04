@@ -22,7 +22,7 @@ module attributes {dlti.dl_spec = #dlti.dl_spec<!cir.vtable_entry = #cir.vtable_
 
   cir.global external @vt = #cir.vtable<{
     #cir.const_array<[#cir.global_view<@tgt> : !cir.vtable_entry]> : !cir.array<!cir.vtable_entry x 1>,
-    #cir.const_array<[#cir.global_view<@vt, [0 : i32, 2 : i32]> : !cir.vtable_entry]> : !cir.array<!cir.vtable_entry x 1>
+    #cir.const_array<[#cir.global_view<@vt> : !cir.vtable_entry]> : !cir.array<!cir.vtable_entry x 1>
   }, address_points = [#cir.address_point<index = 0, offset = 0>, #cir.address_point<index = 1, offset = 0>]> : !cir.struct<"VT" {data !cir.array<!cir.vtable_entry x 1>, data !cir.array<!cir.vtable_entry x 1>}>
 
   cir.global external @off = #cir.vtable<{
@@ -37,6 +37,6 @@ module attributes {dlti.dl_spec = #dlti.dl_spec<!cir.vtable_entry = #cir.vtable_
 }
 
 // CHECK-DAG: #cir.global_view<@tgt> : !cir.vtable_entry
-// CHECK-DAG: #cir.global_view<@vt, [0 : i32, 2 : i32]> : !cir.vtable_entry
+// CHECK-DAG: #cir.global_view<@vt> : !cir.vtable_entry
 // CHECK-DAG: #cir.block_addr_diff<@fn, "lbl", "lbl2"> : !s32i
 // CHECK-DAG: #cir.vtable_offset<-8> : !cir.vtable_entry

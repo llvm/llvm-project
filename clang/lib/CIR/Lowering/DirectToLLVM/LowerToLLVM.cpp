@@ -902,7 +902,7 @@ mlir::Value CIRAttrToValue::visitCirAttr(cir::VTableOffsetAttr offsetAttr) {
   mlir::DataLayout layout(parentModule);
   mlir::Value ptrVal = mlir::LLVM::ConstantOp::create(
       rewriter, parentLoc,
-      rewriter.getIntegerType(layout.getTypeSizeInBits(llvmTy)),
+      rewriter.getIntegerType(layout.getTypeSizeInBits(offsetAttr.getType())),
       offsetAttr.getValue());
   return mlir::LLVM::IntToPtrOp::create(rewriter, parentLoc, llvmTy, ptrVal);
 }
@@ -1284,10 +1284,9 @@ mlir::Value CIRAttrToValue::castGlobalAddrToType(mlir::Value addr,
   if (mlir::isa<cir::VPtrType>(attrType))
     return addr;
 
-  // An entry of a vtable is a pointer in the default address space, like the
-  // pointer to the function it stands for was before, whatever the address
-  // space of the function. (The entries of a relative layout vtable are not
-  // built from an address.)
+  // An entry of a vtable is a pointer in the address space of globals,
+  // whatever the address space of the function it stands for. (The entries of
+  // a relative layout vtable are not built from an address.)
   if (auto entryTy = mlir::dyn_cast<cir::VTableEntryType>(attrType)) {
     assert(!usesRelativeVTables(parentModule) &&
            "relative layout vtable entry lowered as an address");
@@ -4938,11 +4937,15 @@ static void prepareTypeConverter(mlir::LLVMTypeConverter &converter,
   });
   // An entry of a vtable is a 32-bit offset in the relative layout, and a
   // pointer otherwise.
+  unsigned globalsAS = 0;
+  if (auto globalsASAttr = mlir::dyn_cast_if_present<mlir::IntegerAttr>(
+          dataLayout.getGlobalMemorySpace()))
+    globalsAS = globalsASAttr.getUInt();
   converter.addConversion(
-      [relativeVTables](cir::VTableEntryType type) -> mlir::Type {
+      [relativeVTables, globalsAS](cir::VTableEntryType type) -> mlir::Type {
         if (relativeVTables)
           return mlir::IntegerType::get(type.getContext(), 32);
-        return mlir::LLVM::LLVMPointerType::get(type.getContext());
+        return mlir::LLVM::LLVMPointerType::get(type.getContext(), globalsAS);
       });
   // On the device side, surface reference is represented as an object handle
   // in 64-bit integer.
