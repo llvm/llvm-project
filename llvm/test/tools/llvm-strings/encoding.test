@@ -73,6 +73,8 @@ RUN: echo -n -e 'b\0c\0d\0e\0\0240\0\n\0' >> %t.utf16le
 RUN: echo -n -e 'c\0d\0e\0f\0\0240\0\0237\0\n\0' >> %t.utf16le
 RUN: echo -n -e '\0\0330d\0e\0f\0g\0\0337\0337\n\0' >> %t.utf16le
 RUN: echo -n -e '\0\0330\0\0330e\0f\0g\0h\0\0337\0337\n\0' >> %t.utf16le
+# Check that we handle surrogate pairs.
+RUN: echo -n -e '\0\0330\0\0334\0\0330\01\0334\0\0330\02\0334\0\0330\03\0334\n\0' >> %t.utf16le
 # Check that we do not try matching misaligned strings. This will produce a match, but not "abcd".
 RUN: echo -n -e '\0a\0b\0c\0d\0\n' >> %t.utf16le
 # Check that we do not implicitly add a trailing null byte.
@@ -88,11 +90,16 @@ RUN: echo -n -e '\0b\0c\0d\0e\0\0240\0\n' >> %t.utf16be
 RUN: echo -n -e '\0c\0d\0e\0f\0\0240\0\0237\0\n' >> %t.utf16be
 RUN: echo -n -e '\0330\0\0d\0e\0f\0g\0337\0337\0\n' >> %t.utf16be
 RUN: echo -n -e '\0330\0\0330\0\0e\0f\0g\0h\0337\0337\0\n' >> %t.utf16be
+# Check that we handle surrogate pairs.
+RUN: echo -n -e '\0330\0\0334\0\0330\0\0334\01\0330\0\0334\02\0330\0\0334\03\0\n' >> %t.utf16be
 # Check that we do not try matching misaligned strings. This will produce a match, but not "abcd".
 RUN: echo -n -e 'a\0b\0c\0d\0\n\0' >> %t.utf16be
 # Check that we do not attempt to read the second half of a surrogate pair past the end.
 RUN: echo -n -e '\0330\0' >> %t.utf16be
 RUN: llvm-strings -e b %t.utf16be | FileCheck --check-prefixes CHECK,CHECK-UTF8,CHECK-UTF16 --strict-whitespace --match-full-lines --implicit-check-not={{.}} %s
+
+# UTF-8 representation of U+10000 U+10001 U+10002 U+10003.
+CHECK-UTF16:{{\xf0\x90\x80\x80\xf0\x90\x80\x81\xf0\x90\x80\x82\xf0\x90\x80\x83}}
 
 # UTF-8 representation of U+6100 U+6200 U+6300 U+6400 resulting from misaligned "abcd".
 CHECK-UTF16:{{\xe6\x84\x80\xe6\x88\x80\xe6\x8c\x80\xe6\x90\x80}}
@@ -106,11 +113,13 @@ RUN: echo -n -e 'b\0\0\0c\0\0\0d\0\0\0e\0\0\0\0240\0\0\0\n\0\0\0' >> %t.utf32le
 RUN: echo -n -e 'c\0\0\0d\0\0\0e\0\0\0f\0\0\0\0240\0\0\0\0237\0\0\0\n\0\0\0' >> %t.utf32le
 RUN: echo -n -e '\0\0330\0\0d\0\0\0e\0\0\0f\0\0\0g\0\0\0\0337\0337\0\0\n\0\0\0' >> %t.utf32le
 RUN: echo -n -e '\0\0330\0\0\0\0337\0\0e\0\0\0f\0\0\0g\0\0\0h\0\0\0\0377\0377\0377\0377\n\0\0\0' >> %t.utf32le
+# Check that we handle non-BMP characters.
+RUN: echo -n -e '\0\0\01\0\01\0\01\0\02\0\01\0\03\0\01\0\n\0\0\0' >> %t.utf32le
 # Check that we do not try matching misaligned strings. This will not produce a match.
 RUN: echo -n -e '\0\0\0a\0\0\0b\0\0\0c\0\0\0d\0\0\0\n' >> %t.utf32le
 # Check that we do not implicitly add trailing null bytes.
 RUN: echo -n -e 'a\0\0\0b\0\0\0c\0\0\0d\0\0' >> %t.utf32le
-RUN: llvm-strings -e L %t.utf32le | FileCheck --check-prefixes CHECK,CHECK-UTF8 --strict-whitespace --match-full-lines --implicit-check-not={{.}} %s
+RUN: llvm-strings -e L %t.utf32le | FileCheck --check-prefixes CHECK,CHECK-UTF8,CHECK-UTF32 --strict-whitespace --match-full-lines --implicit-check-not={{.}} %s
 
 # Check UTF-32BE:
 RUN: echo -n -e '\0\0\0a\0\0\0\n' > %t.utf32be
@@ -121,9 +130,14 @@ RUN: echo -n -e '\0\0\0b\0\0\0c\0\0\0d\0\0\0e\0\0\0\0240\0\0\0\n' >> %t.utf32be
 RUN: echo -n -e '\0\0\0c\0\0\0d\0\0\0e\0\0\0f\0\0\0\0240\0\0\0\0237\0\0\0\n' >> %t.utf32be
 RUN: echo -n -e '\0\0\0330\0\0\0\0d\0\0\0e\0\0\0f\0\0\0g\0\0\0337\0337\0\0\0\n' >> %t.utf32be
 RUN: echo -n -e '\0\0\0330\0\0\0\0337\0\0\0\0e\0\0\0f\0\0\0g\0\0\0h\0377\0377\0377\0377\0\0\0\n' >> %t.utf32be
+# Check that we handle non-BMP characters.
+RUN: echo -n -e '\0\01\0\0\0\01\0\01\0\01\0\02\0\01\0\03\0\0\0\n' >> %t.utf32be
 # Check that we do not try matching misaligned strings. This will not produce a match.
 RUN: echo -n -e 'a\0\0\0b\0\0\0c\0\0\0d\0\0\0\n\0\0\0' >> %t.utf32be
-RUN: llvm-strings -e B %t.utf32be | FileCheck --check-prefixes CHECK,CHECK-UTF8 --strict-whitespace --match-full-lines --implicit-check-not={{.}} %s
+RUN: llvm-strings -e B %t.utf32be | FileCheck --check-prefixes CHECK,CHECK-UTF8,CHECK-UTF32 --strict-whitespace --match-full-lines --implicit-check-not={{.}} %s
+
+# UTF-8 representation of U+10000 U+10001 U+10002 U+10003.
+CHECK-UTF32:{{\xf0\x90\x80\x80\xf0\x90\x80\x81\xf0\x90\x80\x82\xf0\x90\x80\x83}}
 
 # Check that invalid --encoding values are rejected.
 RUN: not llvm-strings --encoding x 2>&1 %t | FileCheck --check-prefix CHECK-ERROR %s
