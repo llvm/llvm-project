@@ -164,7 +164,7 @@ BasicBlock *llvm::CloneBasicBlock(const BasicBlock *BB, ValueToValueMapTy &VMap,
         mapAtomInstance(DL.get(), VMap);
     }
 
-    if (isa<CallInst>(I)) {
+    if (isa<CallBase>(I)) {
       hasCalls = true;
       hasMemProfMetadata |= I.hasMetadata(LLVMContext::MD_memprof);
       hasMemProfMetadata |= I.hasMetadata(LLVMContext::MD_callsite);
@@ -738,6 +738,9 @@ void PruningFunctionCloner::CloneBlock(
 
     CodeInfo.OrigVMap[OldTI] = NewInst;
     if (auto *CB = dyn_cast<CallBase>(OldTI)) {
+      hasCalls = true;
+      if (CB->isIndirectCall())
+        CodeInfo.OriginallyIndirectCalls.insert(NewInst);
       if (CB->hasOperandBundles())
         CodeInfo.OperandBundleCallSites.push_back(NewInst);
       if (!hasMemProfMetadata) {
