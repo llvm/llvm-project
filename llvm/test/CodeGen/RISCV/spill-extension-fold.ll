@@ -302,8 +302,7 @@ define i32 @sext_b_load(ptr %p, i1 %c) {
 ; RV32-NEXT:    andi a1, a1, 1
 ; RV32-NEXT:    beqz a1, .LBB2_2
 ; RV32-NEXT:  # %bb.1: # %use
-; RV32-NEXT:    lw a0, 0(a0)
-; RV32-NEXT:    sext.b a0, a0
+; RV32-NEXT:    lb a0, 0(a0)
 ; RV32-NEXT:    ret
 ; RV32-NEXT:  .LBB2_2: # %other
 ; RV32-NEXT:    li a0, 0
@@ -314,8 +313,7 @@ define i32 @sext_b_load(ptr %p, i1 %c) {
 ; RV64-NEXT:    andi a1, a1, 1
 ; RV64-NEXT:    beqz a1, .LBB2_2
 ; RV64-NEXT:  # %bb.1: # %use
-; RV64-NEXT:    lw a0, 0(a0)
-; RV64-NEXT:    sext.b a0, a0
+; RV64-NEXT:    lb a0, 0(a0)
 ; RV64-NEXT:    ret
 ; RV64-NEXT:  .LBB2_2: # %other
 ; RV64-NEXT:    li a0, 0
@@ -337,8 +335,7 @@ define i32 @zext_b_load(ptr %p, i1 %c) {
 ; RV32-NEXT:    andi a1, a1, 1
 ; RV32-NEXT:    beqz a1, .LBB3_2
 ; RV32-NEXT:  # %bb.1: # %use
-; RV32-NEXT:    lw a0, 0(a0)
-; RV32-NEXT:    zext.b a0, a0
+; RV32-NEXT:    lbu a0, 0(a0)
 ; RV32-NEXT:    ret
 ; RV32-NEXT:  .LBB3_2: # %other
 ; RV32-NEXT:    li a0, 0
@@ -349,8 +346,7 @@ define i32 @zext_b_load(ptr %p, i1 %c) {
 ; RV64-NEXT:    andi a1, a1, 1
 ; RV64-NEXT:    beqz a1, .LBB3_2
 ; RV64-NEXT:  # %bb.1: # %use
-; RV64-NEXT:    lw a0, 0(a0)
-; RV64-NEXT:    zext.b a0, a0
+; RV64-NEXT:    lbu a0, 0(a0)
 ; RV64-NEXT:    ret
 ; RV64-NEXT:  .LBB3_2: # %other
 ; RV64-NEXT:    li a0, 0

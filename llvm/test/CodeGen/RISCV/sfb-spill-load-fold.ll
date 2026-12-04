@@ -34,10 +34,9 @@ define ptr @spill_predicated_load(ptr %a, ptr %false, ptr %rhs) nounwind {
 ; RV32-NEXT:    #NO_APP
 ; RV32-NEXT:    lw a0, 8(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    lw a1, 4(sp) # 4-byte Folded Reload
-; RV32-NEXT:    lw a2, 0(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    bne t6, a0, .LBB0_2
 ; RV32-NEXT:  # %bb.1: # %entry
-; RV32-NEXT:    mv a1, a2
+; RV32-NEXT:    lw a1, 0(sp)
 ; RV32-NEXT:  .LBB0_2: # %entry
 ; RV32-NEXT:    mv a0, a1
 ; RV32-NEXT:    lw ra, 60(sp) # 4-byte Folded Reload
@@ -83,10 +82,9 @@ define ptr @spill_predicated_load(ptr %a, ptr %false, ptr %rhs) nounwind {
 ; RV64-NEXT:    #NO_APP
 ; RV64-NEXT:    ld a0, 16(sp) # 8-byte Folded Reload
 ; RV64-NEXT:    ld a1, 8(sp) # 8-byte Folded Reload
-; RV64-NEXT:    ld a2, 0(sp) # 8-byte Folded Reload
 ; RV64-NEXT:    bne t6, a0, .LBB0_2
 ; RV64-NEXT:  # %bb.1: # %entry
-; RV64-NEXT:    mv a1, a2
+; RV64-NEXT:    ld a1, 0(sp)
 ; RV64-NEXT:  .LBB0_2: # %entry
 ; RV64-NEXT:    mv a0, a1
 ; RV64-NEXT:    ld ra, 120(sp) # 8-byte Folded Reload

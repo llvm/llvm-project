@@ -10,8 +10,7 @@ define i32 @sext_b(ptr %p, i1 %c) {
 ; CHECK-NEXT:    andi a1, a1, 1
 ; CHECK-NEXT:    beqz a1, .LBB0_2
 ; CHECK-NEXT:  # %bb.1: # %use
-; CHECK-NEXT:    qc.e.lw a0, 50000(a0)
-; CHECK-NEXT:    sext.b a0, a0
+; CHECK-NEXT:    qc.e.lb a0, 50000(a0)
 ; CHECK-NEXT:    ret
 ; CHECK-NEXT:  .LBB0_2: # %other
 ; CHECK-NEXT:    li a0, 0
@@ -33,8 +32,7 @@ define i32 @zext_b(ptr %p, i1 %c) {
 ; CHECK-NEXT:    andi a1, a1, 1
 ; CHECK-NEXT:    beqz a1, .LBB1_2
 ; CHECK-NEXT:  # %bb.1: # %use
-; CHECK-NEXT:    qc.e.lw a0, 50000(a0)
-; CHECK-NEXT:    zext.b a0, a0
+; CHECK-NEXT:    qc.e.lbu a0, 50000(a0)
 ; CHECK-NEXT:    ret
 ; CHECK-NEXT:  .LBB1_2: # %other
 ; CHECK-NEXT:    li a0, 0
@@ -56,8 +54,7 @@ define i32 @sext_h(ptr %p, i1 %c) {
 ; CHECK-NEXT:    andi a1, a1, 1
 ; CHECK-NEXT:    beqz a1, .LBB2_2
 ; CHECK-NEXT:  # %bb.1: # %use
-; CHECK-NEXT:    qc.e.lw a0, 50000(a0)
-; CHECK-NEXT:    sext.h a0, a0
+; CHECK-NEXT:    qc.e.lh a0, 50000(a0)
 ; CHECK-NEXT:    ret
 ; CHECK-NEXT:  .LBB2_2: # %other
 ; CHECK-NEXT:    li a0, 0
@@ -79,8 +76,7 @@ define i32 @zext_h(ptr %p, i1 %c) {
 ; CHECK-NEXT:    andi a1, a1, 1
 ; CHECK-NEXT:    beqz a1, .LBB3_2
 ; CHECK-NEXT:  # %bb.1: # %use
-; CHECK-NEXT:    qc.e.lw a0, 50000(a0)
-; CHECK-NEXT:    zext.h a0, a0
+; CHECK-NEXT:    qc.e.lhu a0, 50000(a0)
 ; CHECK-NEXT:    ret
 ; CHECK-NEXT:  .LBB3_2: # %other
 ; CHECK-NEXT:    li a0, 0
