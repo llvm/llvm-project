@@ -98,17 +98,22 @@ mlir::Attribute ConstantFolder::fold(mlir::Value value, unsigned depth) {
 mlir::Attribute ConstantFolder::foldResult(mlir::OpResult result,
                                            unsigned depth) {
   mlir::Operation *def = result.getOwner();
-  llvm::SmallVector<mlir::Attribute> operands;
-  for (mlir::Value operand : def->getOperands())
-    operands.push_back(fold(operand, depth + 1));
+  // A region branch folds through whichever operands fold. Any other op needs
+  // all of them, and no effects, so reject it before folding any.
+  auto branch = mlir::dyn_cast<mlir::RegionBranchOpInterface>(def);
+  if (!branch && (def->getNumRegions() != 0 || !mlir::isMemoryEffectFree(def)))
+    return {};
 
-  if (auto branch = mlir::dyn_cast<mlir::RegionBranchOpInterface>(def))
+  llvm::SmallVector<mlir::Attribute> operands;
+  for (mlir::Value operand : def->getOperands()) {
+    operands.push_back(fold(operand, depth + 1));
+    if (!branch && !operands.back())
+      return {};
+  }
+
+  if (branch)
     return foldRegionBranchResult(branch, result.getResultNumber(), operands,
                                   depth);
-
-  if (def->getNumRegions() != 0 || !mlir::isMemoryEffectFree(def) ||
-      llvm::is_contained(operands, mlir::Attribute()))
-    return {};
 
   // CIR folders never update their operation in place, so this leaves the IR
   // unchanged.
