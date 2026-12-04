@@ -4511,12 +4511,12 @@ static SDValue lowerBuildVectorOfConstants(SDValue Op, SelectionDAG &DAG,
   unsigned NumElts = Op.getNumOperands();
 
   if (VT.getVectorElementType() == MVT::i1) {
-    if (ISD::isConstantVectorAllZeros(Op)) {
+    if (ISD::isConstantSplatVectorAllZeros(Op)) {
       SDValue VMClr = DAG.getNode(RISCVISD::VMCLR_VL, DL, ContainerVT, VL);
       return convertFromScalableVector(VT, VMClr, DAG, Subtarget);
     }
 
-    if (ISD::isConstantVectorAllOnes(Op)) {
+    if (ISD::isConstantSplatVectorAllOnes(Op)) {
       SDValue VMSet = DAG.getNode(RISCVISD::VMSET_VL, DL, ContainerVT, VL);
       return convertFromScalableVector(VT, VMSet, DAG, Subtarget);
     }
@@ -7741,7 +7741,7 @@ SDValue RISCVTargetLowering::expandUnalignedVPLoad(SDValue Op,
   SDValue Mask = Load->getMask();
 
   // FIXME: Handled masked loads somehow.
-  if (!ISD::isConstantVectorAllOnes(Mask))
+  if (!ISD::isConstantSplatVectorAllOnes(Mask))
     return SDValue();
 
   SDLoc DL(Op);
@@ -7784,7 +7784,7 @@ SDValue RISCVTargetLowering::expandUnalignedVPStore(SDValue Op,
   SDValue Mask = Store->getMask();
 
   // FIXME: Handled masked stores somehow.
-  if (!ISD::isConstantVectorAllOnes(Mask))
+  if (!ISD::isConstantSplatVectorAllOnes(Mask))
     return SDValue();
 
   SDLoc DL(Op);
@@ -9551,7 +9551,7 @@ SDValue RISCVTargetLowering::LowerOperation(SDValue Op,
       SDLoc DL(Op);
       if (CCVal == ISD::SETNE) {
         // Convert setne X, 0 to setult 0, X.
-        if (ISD::isConstantVectorAllZeros(RHS)) {
+        if (ISD::isConstantSplatVectorAllZeros(RHS)) {
           return DAG.getSetCC(DL, VT, RHS, LHS, ISD::SETULT);
         }
 
@@ -9561,7 +9561,7 @@ SDValue RISCVTargetLowering::LowerOperation(SDValue Op,
       }
 
       if (CCVal == ISD::SETGT) {
-        if (ISD::isConstantVectorAllOnes(RHS)) {
+        if (ISD::isConstantSplatVectorAllOnes(RHS)) {
           SDValue SetCC =
               DAG.getSetCC(DL, VT, LHS, DAG.getConstant(0, DL, VT), ISD::SETLT);
           return DAG.getLogicalNOT(DL, SetCC, VT);
@@ -11386,11 +11386,11 @@ SDValue RISCVTargetLowering::lowerVectorMaskSplat(SDValue Op,
   MVT VT = Op.getSimpleValueType();
   SDValue SplatVal = Op.getOperand(0);
   // All-zeros or all-ones splats are handled specially.
-  if (ISD::isConstantVectorAllOnes(Op)) {
+  if (ISD::isConstantSplatVectorAllOnes(Op)) {
     SDValue VL = getDefaultScalableVLOps(VT, DL, DAG, Subtarget).second;
     return DAG.getNode(RISCVISD::VMSET_VL, DL, VT, VL);
   }
-  if (ISD::isConstantVectorAllZeros(Op)) {
+  if (ISD::isConstantSplatVectorAllZeros(Op)) {
     SDValue VL = getDefaultScalableVLOps(VT, DL, DAG, Subtarget).second;
     return DAG.getNode(RISCVISD::VMCLR_VL, DL, VT, VL);
   }
@@ -11449,7 +11449,7 @@ SDValue RISCVTargetLowering::lowerVectorMaskExt(SDValue Op, SelectionDAG &DAG,
     SDValue SplatZero = DAG.getConstant(0, DL, VecVT);
     SDValue SplatTrueVal = DAG.getSignedConstant(ExtTrueVal, DL, VecVT);
     if (Src.getOpcode() == ISD::XOR &&
-        ISD::isConstantVectorAllOnes(Src.getOperand(1)))
+        ISD::isConstantSplatVectorAllOnes(Src.getOperand(1)))
       return DAG.getNode(ISD::VSELECT, DL, VecVT, Src.getOperand(0), SplatZero,
                          SplatTrueVal);
     return DAG.getNode(ISD::VSELECT, DL, VecVT, Src, SplatTrueVal, SplatZero);
@@ -11473,7 +11473,7 @@ SDValue RISCVTargetLowering::lowerVectorMaskExt(SDValue Op, SelectionDAG &DAG,
       SDValue ScalableOnes = Xor.getOperand(1);
       if (ScalableOnes.getOpcode() == ISD::INSERT_SUBVECTOR &&
           ScalableOnes.getOperand(0).isUndef() &&
-          ISD::isConstantVectorAllOnes(ScalableOnes.getOperand(1))) {
+          ISD::isConstantSplatVectorAllOnes(ScalableOnes.getOperand(1))) {
         CC = Xor.getOperand(0);
         std::swap(SplatZero, SplatTrueVal);
       }
@@ -16127,7 +16127,7 @@ SDValue RISCVTargetLowering::lowerMaskedLoad(SDValue Op,
     IsExpandingLoad = MLoad->isExpandingLoad();
   }
 
-  bool IsUnmasked = ISD::isConstantVectorAllOnes(Mask);
+  bool IsUnmasked = ISD::isConstantSplatVectorAllOnes(Mask);
 
   MVT XLenVT = Subtarget.getXLenVT();
 
@@ -16275,7 +16275,8 @@ SDValue RISCVTargetLowering::lowerMaskedStore(SDValue Op,
     IsCompressingStore = MStore->isCompressingStore();
   }
 
-  bool IsUnmasked = ISD::isConstantVectorAllOnes(Mask) || IsCompressingStore;
+  bool IsUnmasked =
+      ISD::isConstantSplatVectorAllOnes(Mask) || IsCompressingStore;
 
   MVT VT = Val.getSimpleValueType();
   MVT XLenVT = Subtarget.getXLenVT();
@@ -16894,7 +16895,7 @@ SDValue RISCVTargetLowering::lowerVPStridedLoad(SDValue Op,
   auto *VPNode = cast<VPStridedLoadSDNode>(Op);
   // Check if the mask is known to be all ones
   SDValue Mask = VPNode->getMask();
-  bool IsUnmasked = ISD::isConstantVectorAllOnes(Mask);
+  bool IsUnmasked = ISD::isConstantSplatVectorAllOnes(Mask);
 
   SDValue IntID = DAG.getTargetConstant(IsUnmasked ? Intrinsic::riscv_vlse
                                                    : Intrinsic::riscv_vlse_mask,
@@ -16943,7 +16944,7 @@ SDValue RISCVTargetLowering::lowerVPStridedStore(SDValue Op,
 
   // Check if the mask is known to be all ones
   SDValue Mask = VPNode->getMask();
-  bool IsUnmasked = ISD::isConstantVectorAllOnes(Mask);
+  bool IsUnmasked = ISD::isConstantSplatVectorAllOnes(Mask);
 
   SDValue IntID = DAG.getTargetConstant(IsUnmasked ? Intrinsic::riscv_vsse
                                                    : Intrinsic::riscv_vsse_mask,
@@ -17012,7 +17013,7 @@ SDValue RISCVTargetLowering::lowerMaskedGather(SDValue Op,
 
   // If the mask is known to be all ones, optimize to an unmasked intrinsic;
   // the selection of the masked intrinsics doesn't do this for us.
-  bool IsUnmasked = ISD::isConstantVectorAllOnes(Mask);
+  bool IsUnmasked = ISD::isConstantSplatVectorAllOnes(Mask);
 
   MVT ContainerVT = VT;
   if (VT.isFixedLengthVector()) {
@@ -17110,7 +17111,7 @@ SDValue RISCVTargetLowering::lowerMaskedScatter(SDValue Op,
 
   // If the mask is known to be all ones, optimize to an unmasked intrinsic;
   // the selection of the masked intrinsics doesn't do this for us.
-  bool IsUnmasked = ISD::isConstantVectorAllOnes(Mask);
+  bool IsUnmasked = ISD::isConstantSplatVectorAllOnes(Mask);
 
   MVT ContainerVT = VT;
   if (VT.isFixedLengthVector()) {
@@ -22992,11 +22993,11 @@ static SDValue simplifyOp_VL(SDNode *N) {
     // TODO:This could be a vmerge instead
     return SDValue();
   ;
-  if (ISD::isConstantVectorAllZeros(B))
+  if (ISD::isConstantSplatVectorAllZeros(B))
     return A;
   // Peek through fixed to scalable
   if (B.getOpcode() == ISD::INSERT_SUBVECTOR && B.getOperand(0).isUndef() &&
-      ISD::isConstantVectorAllZeros(B.getOperand(1)))
+      ISD::isConstantSplatVectorAllZeros(B.getOperand(1)))
     return A;
   return SDValue();
 }
@@ -23165,7 +23166,7 @@ static SDValue combineVWADDSUBWSelect(SDNode *N, SelectionDAG &DAG) {
       (isNullOrNullSplat(Z.getOperand(0)) || Z.getOperand(0).isUndef()))
     Z = Z.getOperand(1);
 
-  if (!ISD::isConstantVectorAllZeros(Z))
+  if (!ISD::isConstantSplatVectorAllZeros(Z))
     return SDValue();
 
   return DAG.getNode(Opc, SDLoc(N), N->getValueType(0),
@@ -25450,7 +25451,7 @@ legalizeScatterGatherIndexType(SDLoc DL, SDValue &Index,
 /// a unit strided access and shuffle is legal.
 static bool matchIndexAsShuffle(EVT VT, SDValue Index, SDValue Mask,
                                 SmallVector<int> &ShuffleMask) {
-  if (!ISD::isConstantVectorAllOnes(Mask))
+  if (!ISD::isConstantSplatVectorAllOnes(Mask))
     return false;
   if (!ISD::isBuildVectorOfConstantSDNodes(Index))
     return false;
@@ -25485,7 +25486,7 @@ static bool matchIndexAsShuffle(EVT VT, SDValue Index, SDValue Mask,
 /// come out ahead.
 static bool matchIndexAsWiderOp(EVT VT, SDValue Index, SDValue Mask,
                                 Align BaseAlign, const RISCVSubtarget &ST) {
-  if (!ISD::isConstantVectorAllOnes(Mask))
+  if (!ISD::isConstantSplatVectorAllOnes(Mask))
     return false;
   if (!ISD::isBuildVectorOfConstantSDNodes(Index))
     return false;

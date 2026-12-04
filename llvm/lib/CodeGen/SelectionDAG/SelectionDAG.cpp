@@ -172,7 +172,7 @@ bool ISD::isConstantSplatVector(SDValue V, APInt &SplatVal) {
 // FIXME: AllOnes and AllZeros duplicate a lot of code. Could these be
 // specializations of the more general isConstantSplatVector()?
 
-bool ISD::isConstantVectorAllOnes(SDValue V) {
+bool ISD::isConstantSplatVectorAllOnes(SDValue V) {
   V = peekThroughBitcasts(V);
 
   if (V.getOpcode() == ISD::SPLAT_VECTOR) {
@@ -217,7 +217,7 @@ bool ISD::isConstantVectorAllOnes(SDValue V) {
   return true;
 }
 
-bool ISD::isConstantVectorAllZeros(SDValue V) {
+bool ISD::isConstantSplatVectorAllZeros(SDValue V) {
   V = peekThroughBitcasts(V);
 
   if (V.getOpcode() == ISD::SPLAT_VECTOR) {

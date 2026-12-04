@@ -94,11 +94,11 @@ LLVM_ABI bool isConstantSplatVector(SDValue V, APInt &SplatValue);
 
 /// Return true if the specified value is a constant vector where
 /// all of the elements are ~0 or undef.
-LLVM_ABI bool isConstantVectorAllOnes(SDValue V);
+LLVM_ABI bool isConstantSplatVectorAllOnes(SDValue V);
 
 /// Return true if the specified value is a constant vector where
 /// all of the elements are 0 or undef.
-LLVM_ABI bool isConstantVectorAllZeros(SDValue V);
+LLVM_ABI bool isConstantSplatVectorAllZeros(SDValue V);
 
 /// Return true if the specified value is a BUILD_VECTOR node of all
 /// ConstantSDNode or undef.

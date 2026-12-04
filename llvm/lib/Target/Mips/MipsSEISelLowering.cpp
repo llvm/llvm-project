@@ -1216,9 +1216,9 @@ static SDValue performXORCombine(SDNode *N, SelectionDAG &DAG,
     SDValue Op1 = N->getOperand(1);
     SDValue NotOp;
 
-    if (ISD::isConstantVectorAllOnes(Op0))
+    if (ISD::isConstantSplatVectorAllOnes(Op0))
       NotOp = Op1;
-    else if (ISD::isConstantVectorAllOnes(Op1))
+    else if (ISD::isConstantSplatVectorAllOnes(Op1))
       NotOp = Op0;
     else
       return SDValue();

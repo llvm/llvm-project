@@ -7543,9 +7543,9 @@ DAGTypeLegalizer::convertMaskTreeImpl(SDValue V, EVT ToVT, unsigned Depth) {
   // Base case: all-zeros or all-ones vectors. Type-lenient since these are
   // invariant under sign-extend/truncate. Materialize "true" using the
   // target's vector boolean contents (e.g. 1 on ZeroOrOne targets).
-  if (ISD::isConstantVectorAllZeros(V))
+  if (ISD::isConstantSplatVectorAllZeros(V))
     return {DAG.getConstant(0, DL, ToVT), /*IsTypeLenient=*/true};
-  if (ISD::isConstantVectorAllOnes(V))
+  if (ISD::isConstantSplatVectorAllOnes(V))
     return {DAG.getBoolConstant(true, DL, ToVT, ToVT), /*IsTypeLenient=*/true};
 
   // Logical operations (AND/OR/XOR): try picking the best fitting width out

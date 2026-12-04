@@ -3967,11 +3967,11 @@ void SelectionDAGISel::SelectCodeCommon(SDNode *NodeToMatch,
       if (!::CheckOrImm(MatcherTable, MatcherIndex, N, *this)) break;
       continue;
     case OPC_CheckImmAllOnesV:
-      if (!ISD::isConstantVectorAllOnes(N))
+      if (!ISD::isConstantSplatVectorAllOnes(N))
         break;
       continue;
     case OPC_CheckImmAllZerosV:
-      if (!ISD::isConstantVectorAllZeros(N))
+      if (!ISD::isConstantSplatVectorAllZeros(N))
         break;
       continue;
     case OPC_CheckUndef:

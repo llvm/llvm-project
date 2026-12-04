@@ -4552,9 +4552,9 @@ bool PPCDAGToDAGISel::trySETCC(SDNode *N) {
     if (CC == ISD::SETNE) {
       // Only optimize for integer types (avoid FP completely)
       if (VecVT.getVectorElementType().isInteger()) {
-        if (ISD::isConstantVectorAllZeros(RHS))
+        if (ISD::isConstantSplatVectorAllZeros(RHS))
           CC = ISD::SETUGT;
-        else if (ISD::isConstantVectorAllZeros(LHS))
+        else if (ISD::isConstantSplatVectorAllZeros(LHS))
           CC = ISD::SETULT;
       }
     }

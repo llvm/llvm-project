@@ -2953,7 +2953,7 @@ SDValue DAGCombiner::visitADDLike(SDNode *N) {
       return FoldedVOp;
 
     // fold (add x, 0) -> x, vector edition
-    if (ISD::isConstantVectorAllZeros(N1))
+    if (ISD::isConstantSplatVectorAllZeros(N1))
       return N0;
   }
 
@@ -3372,7 +3372,7 @@ SDValue DAGCombiner::visitADDSAT(SDNode *N) {
       return FoldedVOp;
 
     // fold (add_sat x, 0) -> x, vector edition
-    if (ISD::isConstantVectorAllZeros(N1))
+    if (ISD::isConstantSplatVectorAllZeros(N1))
       return N0;
   }
 
@@ -4291,7 +4291,7 @@ SDValue DAGCombiner::visitSUB(SDNode *N) {
       return FoldedVOp;
 
     // fold (sub x, 0) -> x, vector edition
-    if (ISD::isConstantVectorAllZeros(N1))
+    if (ISD::isConstantSplatVectorAllZeros(N1))
       return N0;
   }
 
@@ -4717,7 +4717,7 @@ SDValue DAGCombiner::visitSUBSAT(SDNode *N) {
       return FoldedVOp;
 
     // fold (sub_sat x, 0) -> x, vector edition
-    if (ISD::isConstantVectorAllZeros(N1))
+    if (ISD::isConstantSplatVectorAllZeros(N1))
       return N0;
   }
 
@@ -5723,7 +5723,7 @@ SDValue DAGCombiner::visitMULHS(SDNode *N) {
 
     // fold (mulhs x, 0) -> 0
     // do not return N1, because undef node may exist.
-    if (ISD::isConstantVectorAllZeros(N1))
+    if (ISD::isConstantSplatVectorAllZeros(N1))
       return DAG.getConstant(0, DL, VT);
   }
 
@@ -5782,7 +5782,7 @@ SDValue DAGCombiner::visitMULHU(SDNode *N) {
 
     // fold (mulhu x, 0) -> 0
     // do not return N1, because undef node may exist.
-    if (ISD::isConstantVectorAllZeros(N1))
+    if (ISD::isConstantSplatVectorAllZeros(N1))
       return DAG.getConstant(0, DL, VT);
   }
 
@@ -7967,13 +7967,13 @@ SDValue DAGCombiner::visitAND(SDNode *N) {
       return FoldedVOp;
 
     // fold (and x, 0) -> 0, vector edition
-    if (ISD::isConstantVectorAllZeros(N1))
+    if (ISD::isConstantSplatVectorAllZeros(N1))
       // do not return N1, because undef node may exist in N1
       return DAG.getConstant(APInt::getZero(N1.getScalarValueSizeInBits()), DL,
                              N1.getValueType());
 
     // fold (and x, -1) -> x, vector edition
-    if (ISD::isConstantVectorAllOnes(N1))
+    if (ISD::isConstantSplatVectorAllOnes(N1))
       return N0;
 
     // fold (and buildvector(x,0,-1,w), buildvector(0,y,z,w))
@@ -8979,11 +8979,11 @@ SDValue DAGCombiner::visitOR(SDNode *N) {
       return FoldedVOp;
 
     // fold (or x, 0) -> x, vector edition
-    if (ISD::isConstantVectorAllZeros(N1))
+    if (ISD::isConstantSplatVectorAllZeros(N1))
       return N0;
 
     // fold (or x, -1) -> -1, vector edition
-    if (ISD::isConstantVectorAllOnes(N1))
+    if (ISD::isConstantSplatVectorAllOnes(N1))
       // do not return N1, because undef node may exist in N1
       return DAG.getAllOnesConstant(DL, N1.getValueType());
 
@@ -9026,10 +9026,10 @@ SDValue DAGCombiner::visitOR(SDNode *N) {
     auto *SV0 = dyn_cast<ShuffleVectorSDNode>(N0);
     auto *SV1 = dyn_cast<ShuffleVectorSDNode>(N1);
     if (SV0 && SV1 && TLI.isTypeLegal(VT)) {
-      bool ZeroN00 = ISD::isConstantVectorAllZeros(N0.getOperand(0));
-      bool ZeroN01 = ISD::isConstantVectorAllZeros(N0.getOperand(1));
-      bool ZeroN10 = ISD::isConstantVectorAllZeros(N1.getOperand(0));
-      bool ZeroN11 = ISD::isConstantVectorAllZeros(N1.getOperand(1));
+      bool ZeroN00 = ISD::isConstantSplatVectorAllZeros(N0.getOperand(0));
+      bool ZeroN01 = ISD::isConstantSplatVectorAllZeros(N0.getOperand(1));
+      bool ZeroN10 = ISD::isConstantSplatVectorAllZeros(N1.getOperand(0));
+      bool ZeroN11 = ISD::isConstantSplatVectorAllZeros(N1.getOperand(1));
       // Ensure both shuffles have a zero input.
       if ((ZeroN00 != ZeroN01) && (ZeroN10 != ZeroN11)) {
         assert((!ZeroN00 || !ZeroN01) && "Both inputs zero!");
@@ -10630,7 +10630,7 @@ SDValue DAGCombiner::visitXOR(SDNode *N) {
       return FoldedVOp;
 
     // fold (xor x, 0) -> x, vector edition
-    if (ISD::isConstantVectorAllZeros(N1))
+    if (ISD::isConstantSplatVectorAllZeros(N1))
       return N0;
   }
 
@@ -12584,7 +12584,7 @@ SDValue DAGCombiner::visitCLMUL(SDNode *N) {
     return DAG.getNode(Opcode, DL, VT, N1, N0);
 
   // fold (clmul x, 0) -> 0
-  if (isNullConstant(N1) || ISD::isConstantVectorAllZeros(N1))
+  if (isNullConstant(N1) || ISD::isConstantSplatVectorAllZeros(N1))
     return DAG.getConstant(0, DL, VT);
 
   // fold (clmul x, c_pow2) -> (shl x, log2(c_pow2))
@@ -13968,7 +13968,7 @@ SDValue DAGCombiner::visitVPSCATTER(SDNode *N) {
   SDLoc DL(N);
 
   // Zap scatters with a zero mask.
-  if (ISD::isConstantVectorAllZeros(Mask))
+  if (ISD::isConstantSplatVectorAllZeros(Mask))
     return Chain;
 
   if (refineUniformBase(BasePtr, Index, MSC->isIndexScaled(), DAG, DL)) {
@@ -13998,7 +13998,7 @@ SDValue DAGCombiner::visitMSCATTER(SDNode *N) {
   SDLoc DL(N);
 
   // Zap scatters with a zero mask.
-  if (ISD::isConstantVectorAllZeros(Mask))
+  if (ISD::isConstantSplatVectorAllZeros(Mask))
     return Chain;
 
   if (refineUniformBase(BasePtr, Index, MSC->isIndexScaled(), DAG, DL)) {
@@ -14061,7 +14061,7 @@ SDValue DAGCombiner::visitMSTORE(SDNode *N) {
   EVT VT = Value.getValueType();
 
   // Zap masked stores with a zero mask.
-  if (ISD::isConstantVectorAllZeros(Mask))
+  if (ISD::isConstantSplatVectorAllZeros(Mask))
     return Chain;
 
   // Remove a masked store if base pointers and masks are equal.
@@ -14071,7 +14071,7 @@ SDValue DAGCombiner::visitMSTORE(SDNode *N) {
         !MST->getBasePtr().isUndef() &&
         ((Mask == MST1->getMask() && MST->getMemoryVT().getStoreSize() ==
                                          MST1->getMemoryVT().getStoreSize()) ||
-         ISD::isConstantVectorAllOnes(Mask)) &&
+         ISD::isConstantSplatVectorAllOnes(Mask)) &&
         TypeSize::isKnownLE(MST1->getMemoryVT().getStoreSize(),
                             MST->getMemoryVT().getStoreSize())) {
       CombineTo(MST1, MST1->getChain());
@@ -14086,7 +14086,7 @@ SDValue DAGCombiner::visitMSTORE(SDNode *N) {
   // FIXME: Can we do this for indexed, compressing, or truncating stores?
   if (MST->isUnindexed() && !MST->isCompressingStore() &&
       !MST->isTruncatingStore()) {
-    if (ISD::isConstantVectorAllOnes(Mask))
+    if (ISD::isConstantSplatVectorAllOnes(Mask))
       return DAG.getStore(MST->getChain(), SDLoc(N), MST->getValue(),
                           MST->getBasePtr(), MST->getPointerInfo(),
                           MST->getBaseAlign(), MST->getMemOperand()->getFlags(),
@@ -14264,7 +14264,7 @@ SDValue DAGCombiner::visitMGATHER(SDNode *N) {
   SDLoc DL(N);
 
   // Zap gathers with a zero mask.
-  if (ISD::isConstantVectorAllZeros(Mask))
+  if (ISD::isConstantSplatVectorAllZeros(Mask))
     return CombineTo(N, PassThru, MGT->getChain());
 
   if (refineUniformBase(BasePtr, Index, MGT->isIndexScaled(), DAG, DL)) {
@@ -14289,12 +14289,12 @@ SDValue DAGCombiner::visitMLOAD(SDNode *N) {
   SDValue Mask = MLD->getMask();
 
   // Zap masked loads with a zero mask.
-  if (ISD::isConstantVectorAllZeros(Mask))
+  if (ISD::isConstantSplatVectorAllZeros(Mask))
     return CombineTo(N, MLD->getPassThru(), MLD->getChain());
 
   // If this is a masked load with an all ones mask, we can use a unmasked load.
   // FIXME: Can we do this for indexed, expanding, or extending loads?
-  if (ISD::isConstantVectorAllOnes(Mask) && MLD->isUnindexed() &&
+  if (ISD::isConstantSplatVectorAllOnes(Mask) && MLD->isUnindexed() &&
       !MLD->isExpandingLoad() && MLD->getExtensionType() == ISD::NON_EXTLOAD) {
     SDValue NewLd =
         DAG.getLoad(N->getValueType(0), SDLoc(N), MLD->getChain(),
@@ -14326,7 +14326,7 @@ SDValue DAGCombiner::visitMHISTOGRAM(SDNode *N) {
   MachineMemOperand *MMO = HG->getMemOperand();
   ISD::MemIndexType IndexType = HG->getIndexType();
 
-  if (ISD::isConstantVectorAllZeros(Mask))
+  if (ISD::isConstantSplatVectorAllZeros(Mask))
     return Chain;
 
   if (refineUniformBase(BasePtr, Index, HG->isIndexScaled(), DAG, DL) ||
@@ -14719,10 +14719,10 @@ static SDValue combineVSelectWithAllOnesOrZeros(SDValue Cond, SDValue TVal,
   EVT CondVT = Cond.getValueType();
   assert(CondVT.isVector() && "Vector select expects a vector selector!");
 
-  bool IsTAllZero = ISD::isConstantVectorAllZeros(TVal);
-  bool IsTAllOne = ISD::isConstantVectorAllOnes(TVal);
-  bool IsFAllZero = ISD::isConstantVectorAllZeros(FVal);
-  bool IsFAllOne = ISD::isConstantVectorAllOnes(FVal);
+  bool IsTAllZero = ISD::isConstantSplatVectorAllZeros(TVal);
+  bool IsTAllOne = ISD::isConstantSplatVectorAllOnes(TVal);
+  bool IsFAllZero = ISD::isConstantSplatVectorAllZeros(FVal);
+  bool IsFAllOne = ISD::isConstantSplatVectorAllOnes(FVal);
 
   // no vselect(cond, 0/-1, X) or vselect(cond, X, 0/-1), return
   if (!IsTAllZero && !IsTAllOne && !IsFAllZero && !IsFAllOne)
@@ -14740,8 +14740,8 @@ static SDValue combineVSelectWithAllOnesOrZeros(SDValue Cond, SDValue TVal,
       Cond.getOperand(2) == DAG.getCondCode(ISD::SETGT) &&
       Cond.getOperand(0).getValueType() == VT && VT.isSimple() &&
       ISD::isConstantSplatVector(TVal, TValAPInt) && TValAPInt.isOne() &&
-      ISD::isConstantVectorAllOnes(Cond.getOperand(1)) &&
-      ISD::isConstantVectorAllOnes(FVal) &&
+      ISD::isConstantSplatVectorAllOnes(Cond.getOperand(1)) &&
+      ISD::isConstantSplatVectorAllOnes(FVal) &&
       !TLI.shouldAvoidTransformToShift(VT, VT.getScalarSizeInBits() - 1)) {
     SDValue LHS = Cond.getOperand(0);
     SDValue ShiftC =
@@ -14850,15 +14850,15 @@ SDValue DAGCombiner::visitVSELECT(SDNode *N) {
     SDValue LHS = N0.getOperand(0), RHS = N0.getOperand(1);
     ISD::CondCode CC = N0.getOperandCondCode(2);
     bool isAbs = false;
-    bool RHSIsAllZeros = ISD::isConstantVectorAllZeros(RHS);
+    bool RHSIsAllZeros = ISD::isConstantSplatVectorAllZeros(RHS);
 
     if (((RHSIsAllZeros && (CC == ISD::SETGT || CC == ISD::SETGE)) ||
-         (ISD::isConstantVectorAllOnes(RHS) && CC == ISD::SETGT)) &&
+         (ISD::isConstantSplatVectorAllOnes(RHS) && CC == ISD::SETGT)) &&
         N1 == LHS && N2.getOpcode() == ISD::SUB && N1 == N2.getOperand(1))
-      isAbs = ISD::isConstantVectorAllZeros(N2.getOperand(0));
+      isAbs = ISD::isConstantSplatVectorAllZeros(N2.getOperand(0));
     else if ((RHSIsAllZeros && (CC == ISD::SETLT || CC == ISD::SETLE)) &&
              N2 == LHS && N1.getOpcode() == ISD::SUB && N2 == N1.getOperand(1))
-      isAbs = ISD::isConstantVectorAllZeros(N1.getOperand(0));
+      isAbs = ISD::isConstantSplatVectorAllZeros(N1.getOperand(0));
 
     if (isAbs) {
       if (TLI.isOperationLegalOrCustom(ISD::ABS, VT))
@@ -14938,10 +14938,10 @@ SDValue DAGCombiner::visitVSELECT(SDNode *N) {
       // If it's on the left side invert the predicate to simplify logic below.
       SDValue Other;
       ISD::CondCode SatCC = CC;
-      if (ISD::isConstantVectorAllOnes(N1)) {
+      if (ISD::isConstantSplatVectorAllOnes(N1)) {
         Other = N2;
         SatCC = ISD::getSetCCInverse(SatCC, VT.getScalarType());
-      } else if (ISD::isConstantVectorAllOnes(N2)) {
+      } else if (ISD::isConstantSplatVectorAllOnes(N2)) {
         Other = N1;
       }
 
@@ -14985,10 +14985,10 @@ SDValue DAGCombiner::visitVSELECT(SDNode *N) {
       // the left side invert the predicate to simplify logic below.
       SDValue Other;
       ISD::CondCode SatCC = CC;
-      if (ISD::isConstantVectorAllZeros(N1)) {
+      if (ISD::isConstantSplatVectorAllZeros(N1)) {
         Other = N2;
         SatCC = ISD::getSetCCInverse(SatCC, VT.getScalarType());
-      } else if (ISD::isConstantVectorAllZeros(N2)) {
+      } else if (ISD::isConstantSplatVectorAllZeros(N2)) {
         Other = N1;
       }
 
@@ -15046,7 +15046,7 @@ SDValue DAGCombiner::visitVSELECT(SDNode *N) {
               APInt SplatValue;
               if (SatCC == ISD::SETLT && Other.getOpcode() == ISD::XOR &&
                   ISD::isConstantSplatVector(OpRHS, SplatValue) &&
-                  ISD::isConstantVectorAllZeros(CondRHS) &&
+                  ISD::isConstantSplatVectorAllZeros(CondRHS) &&
                   SplatValue.isSignMask()) {
                 // Note that we have to rebuild the RHS constant here to
                 // ensure we don't rely on particular values of undef lanes.
@@ -15069,10 +15069,10 @@ SDValue DAGCombiner::visitVSELECT(SDNode *N) {
     return SDValue(N, 0);  // Don't revisit N.
 
   // Fold (vselect all_ones, N1, N2) -> N1
-  if (ISD::isConstantVectorAllOnes(N0))
+  if (ISD::isConstantSplatVectorAllOnes(N0))
     return N1;
   // Fold (vselect all_zeros, N1, N2) -> N2
-  if (ISD::isConstantVectorAllZeros(N0))
+  if (ISD::isConstantSplatVectorAllZeros(N0))
     return N2;
 
   // The ConvertSelectToConcatVector function is assuming both the above
@@ -18885,7 +18885,7 @@ SDValue DAGCombiner::visitFREEZE(SDNode *N) {
   if (N0.getOpcode() == ISD::BUILD_VECTOR) {
     SDLoc DL(N0);
     EVT VT = N0.getValueType();
-    if (llvm::ISD::isConstantVectorAllOnes(N0) && VT.isInteger())
+    if (llvm::ISD::isConstantSplatVectorAllOnes(N0) && VT.isInteger())
       return DAG.getAllOnesConstant(DL, VT);
     if (llvm::ISD::isBuildVectorOfConstantSDNodes(N0)) {
       SmallVector<SDValue, 8> NewVecC;
@@ -24183,7 +24183,7 @@ bool DAGCombiner::tryStoreMergeOfConstants(
         IsElementZero = C->isZero();
       else if (ConstantFPSDNode *C = dyn_cast<ConstantFPSDNode>(StoredVal))
         IsElementZero = C->getConstantFPValue()->isNullValue();
-      else if (ISD::isConstantVectorAllZeros(StoredVal))
+      else if (ISD::isConstantSplatVectorAllZeros(StoredVal))
         IsElementZero = true;
       if (IsElementZero) {
         if (NonZero && FirstZeroAfterNonZero == NumConsecutiveStores)
@@ -29278,9 +29278,9 @@ static SDValue combineShuffleOfScalars(ShuffleVectorSDNode *SVN,
 
     bool N0AnyConst = isAnyConstantBuildVector(N0);
     bool N1AnyConst = isAnyConstantBuildVector(N1);
-    if (N0AnyConst && !N1AnyConst && !ISD::isConstantVectorAllZeros(N0))
+    if (N0AnyConst && !N1AnyConst && !ISD::isConstantSplatVectorAllZeros(N0))
       return SDValue();
-    if (!N0AnyConst && N1AnyConst && !ISD::isConstantVectorAllZeros(N1))
+    if (!N0AnyConst && N1AnyConst && !ISD::isConstantSplatVectorAllZeros(N1))
       return SDValue();
   }
 
@@ -31041,7 +31041,7 @@ SDValue DAGCombiner::visitVPOp(SDNode *N) {
     AreAllEltsDisabled |= isNullConstant(N->getOperand(*EVLIdx));
   if (auto MaskIdx = ISD::getVPMaskIdx(N->getOpcode()))
     AreAllEltsDisabled |=
-        ISD::isConstantVectorAllZeros(N->getOperand(*MaskIdx));
+        ISD::isConstantSplatVectorAllZeros(N->getOperand(*MaskIdx));
 
   // This is the only generic VP combine we support for now.
   if (!AreAllEltsDisabled)
