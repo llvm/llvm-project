@@ -32,7 +32,8 @@ static PointerDeviceMap allocDeviceMap;
 /// The alignment request is not forwarded: omp_target_alloc has no alignment
 /// argument and offload device allocators return memory that is aligned well
 /// beyond kDefaultArrayAlignment (the CUDA Fortran allocators make the same
-/// assumption).
+/// assumption). Zero-sized requests never reach this function, because
+/// Descriptor::Allocate always requests at least one byte.
 static void *OpenMPAlloc(std::size_t sizeInBytes,
     [[maybe_unused]] std::size_t alignment,
     [[maybe_unused]] std::int64_t *asyncObject) {
@@ -46,6 +47,9 @@ static void *OpenMPAlloc(std::size_t sizeInBytes,
 
 /// Free a pointer previously allocated by OpenMPAlloc on the correct device.
 static void OpenMPFree(void *pointer) {
+  if (!pointer) {
+    return;
+  }
   int device{allocDeviceMap.removeAndGet(pointer)};
   if (device == -1) {
     Terminator{__FILE__, __LINE__}.Crash(
