@@ -607,9 +607,9 @@ Embedding MIREmbedder::computeEmbeddings(const MachineBasicBlock &MBB) const {
   }
 
   // Process each machine instruction in the basic block
-  for (const auto &MI : MBB) {
-    // Skip debug instructions and other metadata
-    if (MI.isDebugInstr())
+  for (const auto &MI : MBB.instrs()) {
+    // Skip debug instructions, other metadata and bundle headers
+    if (MI.isDebugInstr() || MI.isBundle())
       continue;
     MBBVector += computeEmbeddings(MI);
   }
@@ -731,10 +731,9 @@ static void printEmbeddings(const MachineFunction &MF,
 
   OS << "Machine instruction vectors:\n";
   for (const MachineBasicBlock &MBB : MF) {
-    for (const MachineInstr &MI : MBB) {
-      // Skip debug instructions as they are not
-      // embedded
-      if (MI.isDebugInstr())
+    for (const MachineInstr &MI : MBB.instrs()) {
+      // Skip debug instructions and bundle headers as they are not embedded
+      if (MI.isDebugInstr() || MI.isBundle())
         continue;
 
       OS << "Machine instruction: ";
