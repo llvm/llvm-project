@@ -1106,9 +1106,10 @@ bool VectorCombine::foldBitcastShuffle(Instruction &I) {
   if (!DestTy || !SrcTy)
     return false;
 
-  unsigned DestEltSize = DestTy->getScalarSizeInBits();
-  unsigned SrcEltSize = SrcTy->getScalarSizeInBits();
-  if (SrcTy->getPrimitiveSizeInBits() % DestEltSize != 0)
+  unsigned DestEltSize = DL->getTypeSizeInBits(DestTy->getScalarType());
+  unsigned SrcEltSize = DL->getTypeSizeInBits(SrcTy->getScalarType());
+  uint64_t SrcSize = DL->getTypeSizeInBits(SrcTy);
+  if (SrcSize % DestEltSize != 0)
     return false;
 
   bool IsUnary = isa<UndefValue>(V1);
@@ -1143,9 +1144,25 @@ bool VectorCombine::foldBitcastShuffle(Instruction &I) {
 
   // Bitcast the shuffle src - keep its original width but using the destination
   // scalar type.
-  unsigned NumSrcElts = SrcTy->getPrimitiveSizeInBits() / DestEltSize;
+  unsigned NumSrcElts = SrcSize / DestEltSize;
   auto *NewShuffleTy =
       FixedVectorType::get(DestTy->getScalarType(), NumSrcElts);
+  // Look through an operand bitcast only if its source can be bitcast to the
+  // new type (an integer can't be bitcast to a pointer). If that leaves no
+  // operand looked through, don't fold: the new bitcast of a bitcast can be
+  // turned back into the original form by foldShuffleToIdentity.
+  Value *Src0 = peekThroughBitcasts(V0);
+  Value *Src1 = peekThroughBitcasts(V1);
+  bool Invalid0 =
+      !CastInst::castIsValid(Instruction::BitCast, Src0, NewShuffleTy);
+  bool Invalid1 =
+      !CastInst::castIsValid(Instruction::BitCast, Src1, NewShuffleTy);
+  if (Invalid0)
+    Src0 = V0;
+  if (Invalid1)
+    Src1 = V1;
+  if ((Invalid0 || Invalid1) && Src0 == V0 && Src1 == V1)
+    return false;
   auto *OldShuffleTy =
       FixedVectorType::get(SrcTy->getScalarType(), Mask.size());
   unsigned NumOps = IsUnary ? 1 : 2;
@@ -1174,8 +1191,8 @@ bool VectorCombine::foldBitcastShuffle(Instruction &I) {
 
   // bitcast (shuf V0, V1, MaskC) --> shuf (bitcast V0), (bitcast V1), MaskC'
   ++NumShufOfBitcast;
-  Value *CastV0 = Builder.CreateBitCast(peekThroughBitcasts(V0), NewShuffleTy);
-  Value *CastV1 = Builder.CreateBitCast(peekThroughBitcasts(V1), NewShuffleTy);
+  Value *CastV0 = Builder.CreateBitCast(Src0, NewShuffleTy);
+  Value *CastV1 = Builder.CreateBitCast(Src1, NewShuffleTy);
   Value *Shuf = Builder.CreateShuffleVector(CastV0, CastV1, NewMask);
   replaceValue(I, *Shuf);
   return true;
