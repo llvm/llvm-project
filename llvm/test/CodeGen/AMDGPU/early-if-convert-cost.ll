@@ -1,5 +1,6 @@
 ; RUN: llc -stress-early-ifcvt -amdgpu-early-ifcvt=1 -mtriple=amdgpu6.01 < %s | FileCheck -check-prefixes=GCN,SI %s
 ; RUN: llc -stress-early-ifcvt -amdgpu-early-ifcvt=1 -mtriple=amdgpu7.00 < %s | FileCheck -check-prefixes=GCN,GCNX3 %s
+; RUN: llc -stress-early-ifcvt -amdgpu-early-ifcvt=1 -mtriple=amdgpu6.01 -stop-before=machine-scheduler < %s | FileCheck -check-prefix=MIR %s
 
 ; FIXME: Most of these cases that don't trigger because of broken cost
 ; heuristics. Should not need -stress-early-ifcvt
@@ -111,6 +112,19 @@ endif:
   ret void
 }
 
+; The scheduler sees several implicit uses of one $vcc def. PressureDiffs
+; counted $vcc once per use, which failed the expensive checks pressure
+; verification. The MIR checks make sure the scheduler input keeps that shape.
+
+; MIR-LABEL: name: test_vccnz_ifcvt_triangle96_func
+; MIR: $vcc = COPY %{{[0-9]+}}
+; MIR-NEXT: V_ADD_CO_U32_e64
+; MIR-NEXT: V_ADD_CO_U32_e64
+; MIR-NEXT: V_ADD_CO_U32_e64
+; MIR-NEXT: V_CNDMASK_B32_e32 %{{[0-9]+}}, %{{[0-9]+}}, implicit $vcc, implicit $exec
+; MIR-NEXT: V_CNDMASK_B32_e32 %{{[0-9]+}}, %{{[0-9]+}}, implicit $vcc, implicit $exec
+; MIR-NEXT: V_CNDMASK_B32_e32 %{{[0-9]+}}, %{{[0-9]+}}, implicit $vcc, implicit $exec
+
 ; GCN-LABEL: {{^}}test_vccnz_ifcvt_triangle96_func:
 ; GCN: v_cmp_neq_f32_e64 vcc, s{{[0-9]+}}, 1.0
 
@@ -135,6 +149,17 @@ endif:
   %r = phi <3 x i32> [ %v, %entry ], [ %u, %if ]
   ret <3 x i32> %r
 }
+
+; MIR-LABEL: name: test_vccnz_ifcvt_triangle128_func
+; MIR: $vcc = COPY %{{[0-9]+}}
+; MIR-NEXT: V_ADD_CO_U32_e64
+; MIR-NEXT: V_ADD_CO_U32_e64
+; MIR-NEXT: V_ADD_CO_U32_e64
+; MIR-NEXT: V_ADD_CO_U32_e64
+; MIR-NEXT: V_CNDMASK_B32_e32 %{{[0-9]+}}, %{{[0-9]+}}, implicit $vcc, implicit $exec
+; MIR-NEXT: V_CNDMASK_B32_e32 %{{[0-9]+}}, %{{[0-9]+}}, implicit $vcc, implicit $exec
+; MIR-NEXT: V_CNDMASK_B32_e32 %{{[0-9]+}}, %{{[0-9]+}}, implicit $vcc, implicit $exec
+; MIR-NEXT: V_CNDMASK_B32_e32 %{{[0-9]+}}, %{{[0-9]+}}, implicit $vcc, implicit $exec
 
 ; GCN-LABEL: {{^}}test_vccnz_ifcvt_triangle128_func:
 ; GCN: v_cmp_neq_f32_e64 vcc, s{{[0-9]+}}, 1.0
