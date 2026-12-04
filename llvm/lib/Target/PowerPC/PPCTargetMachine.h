@@ -17,6 +17,7 @@
 #include "PPCSubtarget.h"
 #include "llvm/CodeGen/CodeGenTargetMachineImpl.h"
 #include "llvm/IR/DataLayout.h"
+#include "llvm/Target/LastSubtargetCache.h"
 #include <optional>
 
 namespace llvm {
@@ -35,6 +36,21 @@ private:
 
   mutable StringMap<std::unique_ptr<PPCSubtarget>> SubtargetMap;
 
+  /// The attributes that select a subtarget.
+  struct SubtargetAttrs {
+    Attribute TargetCPU, TuneCPU, TargetFeatures, UseSoftFloat;
+    StringRef TargetABI;
+
+    bool operator==(const SubtargetAttrs &RHS) const {
+      return TargetCPU == RHS.TargetCPU && TuneCPU == RHS.TuneCPU &&
+             TargetFeatures == RHS.TargetFeatures &&
+             UseSoftFloat == RHS.UseSoftFloat && TargetABI == RHS.TargetABI;
+    }
+
+    bool operator!=(const SubtargetAttrs &RHS) const { return !(*this == RHS); }
+  };
+  mutable LastSubtargetCache<PPCSubtarget, SubtargetAttrs> LastSubtarget;
+
 public:
   PPCTargetMachine(const Target &T, const Triple &TT, StringRef CPU,
                    StringRef FS, const TargetOptions &Options,
@@ -43,6 +59,9 @@ public:
                    bool JIT);
 
   ~PPCTargetMachine() override;
+
+  /// Reset internal state.
+  void reset() override;
 
   const PPCOptions &getCLOpts() const { return CLOpts; }
   const PPCSubtarget *getSubtargetImpl(const Function &F) const override;
