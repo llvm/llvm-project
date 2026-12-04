@@ -45,7 +45,9 @@ using namespace llvm::MCD;
 
 #define SGPR_MAX                                                               \
   (isGFX10Plus() ? AMDGPU::EncValues::SGPR_MAX_GFX10                           \
-                 : AMDGPU::EncValues::SGPR_MAX_SI)
+   : STI.hasFeature(AMDGPU::FeatureGCN3Encoding)                               \
+       ? AMDGPU::EncValues::SGPR_MAX_VI                                        \
+       : AMDGPU::EncValues::SGPR_MAX_SI)
 
 using DecodeStatus = llvm::MCDisassembler::DecodeStatus;
 
@@ -1731,8 +1733,6 @@ MCOperand AMDGPUDisassembler::createRegOperand(unsigned RegClassID,
 inline
 MCOperand AMDGPUDisassembler::createSRegOperand(unsigned SRegClassID,
                                                 unsigned Val) const {
-  // ToDo: SI/CI have 104 SGPRs, VI - 102
-  // Valery: here we accepting as much as we can, let assembler sort it out
   int shift = 0;
   switch (SRegClassID) {
   case AMDGPU::SGPR_32RegClassID:
@@ -2275,8 +2275,18 @@ MCOperand AMDGPUDisassembler::decodeSpecialReg32(unsigned Val) const {
   // clang-format off
   case 102: return createRegOperand(FLAT_SCR_LO);
   case 103: return createRegOperand(FLAT_SCR_HI);
-  case 104: return createRegOperand(XNACK_MASK_LO);
-  case 105: return createRegOperand(XNACK_MASK_HI);
+  case 104:
+    if (STI.hasFeature(FeatureGCN3Encoding))
+      return createRegOperand(XNACK_MASK_LO);
+    if (STI.hasFeature(FeatureFlatAddressSpace))
+      return createRegOperand(FLAT_SCR_LO);
+    break;
+  case 105:
+    if (STI.hasFeature(FeatureGCN3Encoding))
+      return createRegOperand(XNACK_MASK_HI);
+    if (STI.hasFeature(FeatureFlatAddressSpace))
+      return createRegOperand(FLAT_SCR_HI);
+    break;
   case 106: return createRegOperand(VCC_LO);
   case 107: return createRegOperand(VCC_HI);
   case 108: return createRegOperand(TBA_LO);
@@ -2326,7 +2336,12 @@ MCOperand AMDGPUDisassembler::decodeSpecialReg64(unsigned Val) const {
 
   switch (Val) {
   case 102: return createRegOperand(FLAT_SCR);
-  case 104: return createRegOperand(XNACK_MASK);
+  case 104:
+    if (STI.hasFeature(FeatureGCN3Encoding))
+      return createRegOperand(XNACK_MASK);
+    if (STI.hasFeature(FeatureFlatAddressSpace))
+      return createRegOperand(FLAT_SCR);
+    break;
   case 106: return createRegOperand(VCC);
   case 108: return createRegOperand(TBA);
   case 110: return createRegOperand(TMA);

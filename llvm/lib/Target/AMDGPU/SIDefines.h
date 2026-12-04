@@ -565,7 +565,8 @@ namespace EncValues { // Encoding values of enum9/8/7 operands
 
 enum : unsigned {
   SGPR_MIN = 0,
-  SGPR_MAX_SI = 101,
+  SGPR_MAX_SI = 103,
+  SGPR_MAX_VI = 101,
   SGPR_MAX_GFX10 = 105,
   TTMP_VI_MIN = 112,
   TTMP_VI_MAX = 123,
