@@ -95,30 +95,44 @@ static RValue emitBuiltinVectorReduction(CIRGenFunction &cgf,
           .getResult());
 }
 
-/// Emit a clz/ctz bit op with optional fallback for __builtin_c[lt]zg.
+/// Emit a clz/ctz bit op with optional fallback for __builtin_c[lt]zg and
+/// __builtin_elementwise_c[lt]zg.
 /// When a fallback is present, the result is the fallback value if the input is
 /// zero, otherwise the bit count.
 template <typename Op>
 static RValue emitBuiltinBitOpWithFallback(CIRGenFunction &cgf,
-                                           const CallExpr *e) {
+                                           const CallExpr *e,
+                                           bool isElementwise = false) {
   bool hasFallback = e->getNumArgs() > 1;
-  bool poisonZero = hasFallback || cgf.getTarget().isCLZForZeroUndef();
+  bool poisonZero =
+      hasFallback || isElementwise || cgf.getTarget().isCLZForZeroUndef();
 
-  if (!hasFallback) {
+  if (!hasFallback)
     assert(!cir::MissingFeatures::builtinCheckKind());
-    return emitBuiltinBitOp<Op>(cgf, e, poisonZero);
-  }
-
-  assert(!cir::MissingFeatures::builtinBitCountExpr());
-  mlir::Value arg = cgf.emitScalarExpr(e->getArg(0));
-  mlir::Value result = createBuiltinBitOp<Op>(cgf, e, arg, poisonZero);
+  else
+    assert(!cir::MissingFeatures::builtinBitCountExpr());
 
   CIRGenBuilderTy &builder = cgf.getBuilder();
+  QualType argTy = e->getArg(0)->getType();
+  mlir::Value arg = builder.createIntCast(
+      cgf.emitScalarExpr(e->getArg(0)),
+      cgf.convertType(cgf.getContext().getCorrespondingUnsignedType(argTy)));
+  mlir::Value result = createBuiltinBitOp<Op>(cgf, e, arg, poisonZero);
+  if (!hasFallback)
+    return RValue::get(result);
+
   mlir::Location loc = cgf.getLoc(e->getSourceRange());
   mlir::Value zero = builder.getNullValue(arg.getType(), loc);
-  mlir::Value isZero =
-      builder.createCompare(loc, cir::CmpOpKind::eq, arg, zero);
   mlir::Value fallbackValue = cgf.emitScalarExpr(e->getArg(1));
+  mlir::Value isZero;
+  if (auto vecTy = mlir::dyn_cast<cir::VectorType>(arg.getType())) {
+    auto boolVecTy = cir::VectorType::get(builder.getBoolTy(), vecTy.getSize(),
+                                          vecTy.getKind());
+    isZero =
+        builder.createVecCompare(loc, boolVecTy, cir::CmpOpKind::eq, arg, zero);
+  } else {
+    isZero = builder.createCompare(loc, cir::CmpOpKind::eq, arg, zero);
+  }
   return RValue::get(builder.createSelect(loc, isZero, fallbackValue, result));
 }
 
@@ -1462,8 +1476,8 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
   case Builtin::BI__builtin_ctzg:
     return emitBuiltinBitOpWithFallback<cir::BitCtzOp>(*this, e);
   case Builtin::BI__builtin_elementwise_ctzg:
-    cgm.errorNYI(e->getSourceRange(), "__builtin_elementwise_ctzg");
-    return RValue::get(nullptr);
+    return emitBuiltinBitOpWithFallback<cir::BitCtzOp>(*this, e,
+                                                       /*isElementwise=*/true);
 
   case Builtin::BI__builtin_clzs:
   case Builtin::BI__builtin_clz:
@@ -1475,8 +1489,8 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
   case Builtin::BI__builtin_clzg:
     return emitBuiltinBitOpWithFallback<cir::BitClzOp>(*this, e);
   case Builtin::BI__builtin_elementwise_clzg:
-    cgm.errorNYI(e->getSourceRange(), "__builtin_elementwise_clzg");
-    return RValue::get(nullptr);
+    return emitBuiltinBitOpWithFallback<cir::BitClzOp>(*this, e,
+                                                       /*isElementwise=*/true);
 
   case Builtin::BI__builtin_ffs:
   case Builtin::BI__builtin_ffsl:
