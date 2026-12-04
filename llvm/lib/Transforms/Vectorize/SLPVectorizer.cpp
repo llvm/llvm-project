@@ -11008,7 +11008,7 @@ class InstructionsCompatibilityAnalysis {
         !isTypeLimitNeutral(V, MinMax->getIntrinsicID() == Intrinsic::smax,
                             DL)) {
       // TODO: add AC to both width queries once the analysis has one.
-      unsigned Width = ComputeMaxSignificantBits(V, DL, nullptr, nullptr, &DT);
+      unsigned Width = ComputeMaxSignificantBits(V, SimplifyQuery(DL, &DT));
       APInt Limit = MinMax->getIntrinsicID() == Intrinsic::smax
                         ? APInt::getSignedMinValue(Width)
                         : APInt::getSignedMaxValue(Width);
@@ -13491,7 +13491,7 @@ void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
       } else if (ShuffleOrOp == Instruction::SIToFP ||
                  ShuffleOrOp == Instruction::UIToFP) {
         unsigned NumSignBits =
-            ComputeNumSignBits(VL0->getOperand(0), *DL, AC, nullptr, DT);
+            computeNumSignBits(VL0->getOperand(0), *DL, AC, nullptr, DT);
         if (auto *OpI = dyn_cast<Instruction>(VL0->getOperand(0))) {
           APInt Mask = DB->getDemandedBits(OpI);
           NumSignBits = std::max(NumSignBits, Mask.countl_zero());
@@ -13546,12 +13546,12 @@ void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
       buildTreeRec(Operands.back(), Depth, {TE, 1});
       if (ShuffleOrOp == Instruction::ICmp) {
         unsigned NumSignBits0 =
-            ComputeNumSignBits(VL0->getOperand(0), *DL, AC, nullptr, DT);
+            computeNumSignBits(VL0->getOperand(0), *DL, AC, nullptr, DT);
         if (NumSignBits0 * 2 >=
             DL->getTypeSizeInBits(VL0->getOperand(0)->getType()))
           Candidate.ExtraBitWidthNodes.insert(getOperandEntry(TE, 0)->Idx);
         unsigned NumSignBits1 =
-            ComputeNumSignBits(VL0->getOperand(1), *DL, AC, nullptr, DT);
+            computeNumSignBits(VL0->getOperand(1), *DL, AC, nullptr, DT);
         if (NumSignBits1 * 2 >=
             DL->getTypeSizeInBits(VL0->getOperand(1)->getType()))
           Candidate.ExtraBitWidthNodes.insert(getOperandEntry(TE, 1)->Idx);
@@ -21636,7 +21636,7 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
   // Keep track {Scalar, Index, User} tuple.
   // On AArch64, this helps in fusing a mov instruction, associated with
   // extractelement, with fmul in the backend so that extractelement is free.
-  SmallVector<std::tuple<Value *, User *, int>, 4> ScalarUserAndIdx;
+  SmallVector<std::tuple<Value *, User *, unsigned>, 4> ScalarUserAndIdx;
   // Record every external use: a missing entry is indistinguishable from
   // lane 0 and is priced as a free extract by the extract-fusion cost model.
   for (ExternalUser &EU : Shared.ExternalUses)
@@ -23399,29 +23399,29 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
         getScalarizationOverhead(*TTI, Opts.slp_revec, VL.front()->getType(),
                                  MaskVecTy, DemandedElts, /*Insert=*/true,
                                  /*Extract=*/false, CostKind);
-    const TreeEntry *BestEntry = nullptr;
-    auto MaskSlice = MutableArrayRef(Mask).slice(MaskBase, VL.size());
+    std::optional<unsigned> BestEntry;
     if (FirstShuffleCost < ShuffleCost) {
-      for (int &Idx : MaskSlice)
-        if (Idx >= static_cast<int>(VF))
-          Idx = PoisonMaskElem;
-      BestEntry = Entries.front();
+      BestEntry = 0;
       ShuffleCost = FirstShuffleCost;
     }
     if (SecondShuffleCost < ShuffleCost) {
-      for (int &Idx : MaskSlice) {
-        if (Idx < static_cast<int>(VF))
-          Idx = PoisonMaskElem;
-        else
-          Idx -= VF;
-      }
-      BestEntry = Entries[1];
+      BestEntry = 1;
       ShuffleCost = SecondShuffleCost;
     }
     if (BuildVectorCost >= ShuffleCost) {
       if (BestEntry) {
+        // Keep only the lanes of the best entry, the other lanes are inserted.
+        for (int &Idx : MutableArrayRef(Mask).slice(MaskBase, VL.size())) {
+          if (Idx == PoisonMaskElem)
+            continue;
+          if ((Idx >= static_cast<int>(VF)) != (*BestEntry == 1))
+            Idx = PoisonMaskElem;
+          else if (*BestEntry == 1)
+            Idx -= VF;
+        }
+        const TreeEntry *Entry = Entries[*BestEntry];
         Entries.clear();
-        Entries.push_back(BestEntry);
+        Entries.push_back(Entry);
       }
       return Entries.size() > 1 ? TargetTransformInfo::SK_PermuteTwoSrc
                                 : TargetTransformInfo::SK_PermuteSingleSrc;
@@ -30750,7 +30750,7 @@ bool BoUpSLP::collectValuesToDemote(
       if (MaskedValueIsZero(V, Mask, SimplifyQuery(*DL)))
         return true;
     }
-    unsigned NumSignBits = ComputeNumSignBits(V, *DL, AC, nullptr, DT);
+    unsigned NumSignBits = computeNumSignBits(V, *DL, AC, nullptr, DT);
     unsigned BitWidth1 = OrigBitWidth - NumSignBits;
     if (IsSignedNode)
       ++BitWidth1;
@@ -31023,12 +31023,12 @@ bool BoUpSLP::collectValuesToDemote(
           return true;
         unsigned ShiftedBits = OrigBitWidth - BitWidth;
         if (E.isCopyableElement(V))
-          return ShiftedBits < ComputeNumSignBits(V, *DL, AC, nullptr, DT);
+          return ShiftedBits < computeNumSignBits(V, *DL, AC, nullptr, DT);
         auto *I = cast<Instruction>(V);
         KnownBits AmtKnownBits = computeKnownBits(I->getOperand(1), *DL);
         return AmtKnownBits.getMaxValue().ult(BitWidth) &&
                ShiftedBits <
-                   ComputeNumSignBits(I->getOperand(0), *DL, AC, nullptr, DT);
+                   computeNumSignBits(I->getOperand(0), *DL, AC, nullptr, DT);
       });
     };
     return TryProcessInstruction(BitWidth, GetOperandEntries(), AShrChecker);
@@ -31094,7 +31094,7 @@ bool BoUpSLP::collectValuesToDemote(
         unsigned SignBits = OrigBitWidth - BitWidth;
         APInt Mask = APInt::getBitsSetFrom(OrigBitWidth, BitWidth - 1);
         auto CheckOp = [&](Value *Op) {
-          unsigned OpSignBits = ComputeNumSignBits(Op, *DL, AC, nullptr, DT);
+          unsigned OpSignBits = computeNumSignBits(Op, *DL, AC, nullptr, DT);
           return SignBits <= OpSignBits &&
                  ((SignBits != OpSignBits &&
                    !isKnownNonNegative(Op, SimplifyQuery(*DL))) ||
@@ -31104,7 +31104,7 @@ bool BoUpSLP::collectValuesToDemote(
         if (E.isCopyableElement(V))
           return CheckOp(V) &&
                  (isTypeLimitNeutral(V, ID == Intrinsic::smax, *DL) ||
-                  ComputeMaxSignificantBits(V, *DL, nullptr, nullptr, DT) <=
+                  ComputeMaxSignificantBits(V, SimplifyQuery(*DL, DT)) <=
                       BitWidth);
         auto *I = cast<Instruction>(V);
         return CheckOp(I->getOperand(0)) && CheckOp(I->getOperand(1));
@@ -31117,7 +31117,7 @@ bool BoUpSLP::collectValuesToDemote(
         unsigned SignBits = OrigBitWidth - BitWidth;
         APInt Mask = APInt::getBitsSetFrom(OrigBitWidth, BitWidth - 1);
         unsigned Op0SignBits =
-            ComputeNumSignBits(I->getOperand(0), *DL, AC, nullptr, DT);
+            computeNumSignBits(I->getOperand(0), *DL, AC, nullptr, DT);
         return SignBits <= Op0SignBits &&
                ((SignBits != Op0SignBits &&
                  !isKnownNonNegative(I->getOperand(0), SimplifyQuery(*DL))) ||
@@ -31324,7 +31324,7 @@ void BoUpSLP::computeMinimumValueSizes() {
         if (BitWidth2 <= MaxBitWidth)
           continue;
       }
-      unsigned NumSignBits = ComputeNumSignBits(Root, *DL, AC, nullptr, DT);
+      unsigned NumSignBits = computeNumSignBits(Root, *DL, AC, nullptr, DT);
       TypeSize NumTypeBits =
           DL->getTypeSizeInBits(Root->getType()->getScalarType());
       unsigned BitWidth1 = NumTypeBits - NumSignBits;
@@ -31414,7 +31414,7 @@ void BoUpSLP::computeMinimumValueSizes() {
       for (Value *V : make_filter_range(Candidate.UserIgnoreSet, [](Value *V) {
              return !isa<PoisonValue>(V);
            })) {
-        unsigned NumSignBits = ComputeNumSignBits(V, *DL, AC, nullptr, DT);
+        unsigned NumSignBits = computeNumSignBits(V, *DL, AC, nullptr, DT);
         TypeSize NumTypeBits = DL->getTypeSizeInBits(V->getType());
         unsigned BitWidth1 = NumTypeBits - NumSignBits;
         if (!isKnownNonNegative(V, SimplifyQuery(*DL)))
@@ -31512,7 +31512,7 @@ void BoUpSLP::computeMinimumValueSizes() {
       unsigned NumBits =
           !IsSigned
               ? computeKnownBits(I, *DL, AC, nullptr, DT).countMaxActiveBits()
-              : ComputeMaxSignificantBits(I, *DL, AC, nullptr, DT);
+              : ComputeMaxSignificantBits(I, SimplifyQuery(*DL, DT, AC));
       if (NumBits <= MaxBitWidth)
         return false;
       SmallVector<Instruction *> Worklist(1, I);

@@ -1050,7 +1050,7 @@ vector<_Tp, _Alloc>::emplace_back(_Args&&... __args) {
         auto __old_begin   = __self.__layout_.__begin_ptr();
         __alloc_traits::construct(__alloc, __ptr + __size, std::forward<_Args>(__largs)...);
         auto __guard = std::__make_exception_guard([&] { __alloc_traits::destroy(__alloc, __ptr + __size); });
-        std::__uninitialized_allocator_relocate(
+        std::__uninitialized_allocator_relocate_strong(
             __alloc, std::__to_address(__old_begin), std::__to_address(__self.__layout_.__end_ptr()), __ptr);
         __guard.__complete();
         auto __old_cap = __self.capacity();
@@ -1152,7 +1152,7 @@ vector<_Tp, _Allocator>::__insert_with_sentinel(const_iterator __position, _Inpu
     __v.__construct_at_end_with_sentinel(std::move(__first), std::move(__last));
     _SplitBuffer __merged(
         __recommend(size() + __v.size()), __off, __layout_.__alloc()); // has `__off` positions available at the front
-    std::__uninitialized_allocator_relocate(
+    std::__uninitialized_allocator_relocate_strong(
         __layout_.__alloc(),
         std::__to_address(__old_last),
         std::__to_address(__layout_.__end_ptr()),
@@ -1161,7 +1161,7 @@ vector<_Tp, _Allocator>::__insert_with_sentinel(const_iterator __position, _Inpu
                           // successfully relocated.
     __merged.__set_sentinel(__merged.end() + (__layout_.__end_ptr() - __old_last));
     __layout_.__set_bound_using_pointer(__old_last);
-    std::__uninitialized_allocator_relocate(
+    std::__uninitialized_allocator_relocate_strong(
         __layout_.__alloc(),
         std::__to_address(__v.begin()),
         std::__to_address(__v.end()),

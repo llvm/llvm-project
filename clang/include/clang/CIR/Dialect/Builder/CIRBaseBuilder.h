@@ -1192,7 +1192,8 @@ public:
     cir::PointerType calleeTy = getPointerTo(calleeFuncTy);
 
     auto op = cir::GetMethodOp::create(*this, loc, calleeTy, adjustedThisTy,
-                                       method, objectPtr);
+                                       method, objectPtr,
+                                       /*tbaa=*/cir::TBAATagAttr());
     return {op.getCallee(), op.getAdjustedThis()};
   }
 };
