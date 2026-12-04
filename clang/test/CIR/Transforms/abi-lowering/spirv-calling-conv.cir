@@ -42,11 +42,11 @@ module attributes {
 
   // The call site carries the same extension.
   cir.func @call_s8(%arg0: !s8i) cc(spir_function) requires_call_conv_lowering {
-    cir.call @take_s8(%arg0) : (!s8i) -> ()
+    cir.call @take_s8(%arg0) cc(spir_function) : (!s8i) -> ()
     cir.return
   }
 
-  // CHECK: cir.call @take_s8(%arg0) : (!s8i {
+  // CHECK: cir.call @take_s8(%arg0) cc(spir_function) : (!s8i {
   // CHECK-SAME: llvm.signext}) -> ()
 
   // A bool return is zero-extended.

@@ -305,6 +305,13 @@ void CallConvLoweringPass::runOnOperation() {
     cir::FuncOp callee = lookupCallee(op, symbolTable);
     if (!callee || !callee.getRequiresCallConvLowering())
       return;
+    if (call.getCallingConv() != callee.getCallingConv()) {
+      op->emitOpError() << "direct call whose calling convention differs from "
+                           "the calling convention of its callee not yet "
+                           "implemented in CallConvLowering";
+      anyFailed = true;
+      return;
+    }
     callers[callee].push_back(op);
 
     cir::FuncType calleeTy = callee.getFunctionType();

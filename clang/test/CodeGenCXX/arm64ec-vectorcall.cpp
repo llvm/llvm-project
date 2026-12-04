@@ -1,4 +1,5 @@
 // RUN: %clang_cc1 -triple arm64ec-windows-msvc -emit-llvm -o - %s -verify
+// RUN: %if cir-enabled %{ %clang_cc1 -triple arm64ec-windows-msvc -fclangir -emit-llvm -o - %s -verify %}
 
 // ARM64EC doesn't support generating __vectorcall calls... but __vectorcall
 // function types need to be distinct from __cdecl function types to support

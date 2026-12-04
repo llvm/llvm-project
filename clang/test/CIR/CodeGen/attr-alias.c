@@ -39,6 +39,10 @@ extern int weak_var_alias __attribute__((weak, alias("weak_var_target")));
 void weak_func_target(void) {}
 extern void weak_func_alias(void) __attribute__((weak, alias("weak_func_target")));
 
+int __attribute__((ms_abi)) ms_abi_func_target(int x) { return x; }
+extern int __attribute__((ms_abi)) ms_abi_func_alias(int x) __attribute__((alias("ms_abi_func_target")));
+int call_ms_abi_func_alias(int x) { return ms_abi_func_alias(x); }
+
 // CIR-DAG: cir.global external @alias_target = #cir.int<42> : !s32i
 // CIR-DAG: cir.global external @alias_var alias(@alias_target) : !s32i
 // CIR-DAG: cir.global external @prior_decl_var_target = #cir.int<7>
@@ -52,11 +56,15 @@ extern void weak_func_alias(void) __attribute__((weak, alias("weak_func_target")
 // CIR-DAG: cir.func{{.*}} @weak_func_target()
 // CIR-DAG: cir.func weak @weak_func_alias() alias(@weak_func_target)
 // CIR-DAG: cir.func @test13_alias(!u32i) alias(@test13)
+// CIR-DAG: cir.func {{.*}}@ms_abi_func_target({{.*}}) -> !s32i cc(win64)
+// CIR-DAG: cir.func @ms_abi_func_alias(!s32i) -> !s32i alias(@ms_abi_func_target) cc(win64)
+// CIR-DAG: cir.call @ms_abi_func_alias(%{{.*}}) cc(win64)
 
 // CIR-PIE-DAG: cir.func dso_local @alias_func() alias(@alias_func_target)
 // CIR-PIE-DAG: cir.func dso_local @prior_decl_func() alias(@prior_decl_func_target)
 // CIR-PIE-DAG: cir.func weak dso_local @weak_func_alias() alias(@weak_func_target)
 // CIR-PIE-DAG: cir.func dso_local @test13_alias(!u32i) alias(@test13)
+// CIR-PIE-DAG: cir.func dso_local @ms_abi_func_alias(!s32i) -> !s32i alias(@ms_abi_func_target) cc(win64)
 
 // LLVM-DAG: @alias_target = global i32 42
 // LLVM-DAG: @prior_decl_var_target = global i32 7
@@ -68,7 +76,10 @@ extern void weak_func_alias(void) __attribute__((weak, alias("weak_func_target")
 // LLVM-DAG: @prior_decl_func = alias void (), ptr @prior_decl_func_target
 // LLVM-DAG: @weak_func_alias = weak alias void (), ptr @weak_func_target
 // LLVM-DAG: @test13_alias = alias void (i32), ptr @test13
+// LLVM-DAG: @ms_abi_func_alias = alias i32 (i32), ptr @ms_abi_func_target
 // LLVM: define {{.*}}void @alias_func_target()
+// LLVM: define {{.*}}win64cc i32 @ms_abi_func_target(i32 noundef %{{.*}})
+// LLVM: call win64cc i32 @ms_abi_func_alias(i32 noundef %{{.*}})
 
 // OGCG-DAG: @alias_target = {{.*}}global i32 42
 // OGCG-DAG: @prior_decl_var_target = {{.*}}global i32 7
@@ -80,7 +91,10 @@ extern void weak_func_alias(void) __attribute__((weak, alias("weak_func_target")
 // OGCG-DAG: @prior_decl_func = {{.*}}alias void (), ptr @prior_decl_func_target
 // OGCG-DAG: @weak_func_alias = {{.*}}weak alias void (), ptr @weak_func_target
 // OGCG-DAG: @test13_alias = alias {}, ptr @test13
+// OGCG-DAG: @ms_abi_func_alias = {{.*}}alias i32 (i32), ptr @ms_abi_func_target
 // OGCG: define {{.*}}void @alias_func_target()
+// OGCG: define {{.*}}win64cc i32 @ms_abi_func_target(i32 noundef %{{.*}})
+// OGCG: call win64cc i32 @ms_abi_func_alias(i32 noundef %{{.*}})
 
 // OGCG-PIE-DAG: @alias_var = dso_local alias i32, ptr @alias_target
 // OGCG-PIE-DAG: @prior_decl_var = dso_local alias i32, ptr @prior_decl_var_target
@@ -89,6 +103,7 @@ extern void weak_func_alias(void) __attribute__((weak, alias("weak_func_target")
 // OGCG-PIE-DAG: @prior_decl_func = dso_local alias void (), ptr @prior_decl_func_target
 // OGCG-PIE-DAG: @weak_func_alias = weak dso_local alias void (), ptr @weak_func_target
 // OGCG-PIE-DAG: @test13_alias = dso_local alias {}, ptr @test13
+// OGCG-PIE-DAG: @ms_abi_func_alias = dso_local alias i32 (i32), ptr @ms_abi_func_target
 // OGCG-PIE: define dso_local void @alias_func_target()
 
 // Test that a non visible (-Wvisibility) type doesn't assert.

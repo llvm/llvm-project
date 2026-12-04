@@ -1,0 +1,14 @@
+// RUN: cir-opt %s -verify-diagnostics -split-input-file
+
+// expected-error @below {{'builtin.module' op expects 'cir.regcall_v4' to be a unit attribute}}
+module attributes {cir.regcall_v4 = 1 : i32} {
+}
+
+// -----
+
+module {
+  // expected-error @below {{'cir.func' op expects 'cir.regcall_v4' attribute to be attached to 'builtin.module'}}
+  cir.func @f() attributes {cir.regcall_v4} {
+    cir.return
+  }
+}

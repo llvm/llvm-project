@@ -784,18 +784,35 @@ CIRGenTypes::clangCallConvToCIRCallConv(clang::CallingConv cc) {
     if (cgm.getTriple().isSPIROrSPIRV())
       return cir::CallingConv::SpirFunction;
     return cir::CallingConv::C;
-  case CC_PreserveNone:
-    return cir::CallingConv::PreserveNone;
-  case CC_DeviceKernel:
-    return cgm.getTargetCIRGenInfo().getDeviceKernelCallingConv();
+  case CC_X86RegCall:
+    if (cgm.getTriple().getArch() == llvm::Triple::x86)
+      break;
+    return cir::CallingConv::X86_RegCall;
+  case CC_Win64:
+    return cir::CallingConv::Win64;
+  case CC_X86_64SysV:
+    return cir::CallingConv::X86_64_SysV;
+  case CC_X86VectorCall:
+    if (cgm.getTriple().getArch() == llvm::Triple::x86)
+      break;
+    return cir::CallingConv::X86_VectorCall;
   case CC_AArch64VectorCall:
     return cir::CallingConv::AArch64VectorCall;
+  case CC_DeviceKernel:
+    return cgm.getTargetCIRGenInfo().getDeviceKernelCallingConv();
+  case CC_PreserveMost:
+    return cir::CallingConv::PreserveMost;
+  case CC_PreserveAll:
+    return cir::CallingConv::PreserveAll;
+  case CC_PreserveNone:
+    return cir::CallingConv::PreserveNone;
   default:
-    // TODO(cir): Support the remaining target-specific calling conventions.
-    cgm.errorNYI(SourceLocation(), "calling convention",
-                 FunctionType::getNameForCallConv(cc));
-    return cir::CallingConv::C;
+    break;
   }
+  // TODO(cir): Support the remaining target-specific calling conventions.
+  cgm.errorNYI(SourceLocation(), "calling convention",
+               FunctionType::getNameForCallConv(cc));
+  return cir::CallingConv::C;
 }
 
 /// Whether a by-value ABI type is `_Atomic` or contains an `_Atomic` member.

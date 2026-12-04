@@ -1447,6 +1447,11 @@ CIRGenFunction::CallGenInfo CIRGenFunction::getCallGenInfo(
                              info.callingConv,
                              /*attrOnCallSite=*/true, /*isThunk=*/false);
 
+  if (info.callingConv == cir::CallingConv::X86_VectorCall &&
+      cgm.getTarget().getTriple().isWindowsArm64EC())
+    cgm.error(clangLoc.getBegin(),
+              "__vectorcall calling convention is not currently supported");
+
   if (targetDecl) {
     // alloc_align: mark the alignment parameter, and when the alignment is a
     // constant power of two also raise the `align` of the returned pointer.

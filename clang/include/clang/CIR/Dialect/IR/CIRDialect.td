@@ -70,6 +70,7 @@ defset list<CIR_NamedAttr> CIR_NamedAttrs = {
   def CIR_ModuleLevelAsmAttrName : CIR_NamedAttr<"cir.module_asm">;
   def CIR_ModuleFramePointerAttrName : CIR_NamedAttr<"cir.frame_pointer">;
   def CIR_SanitizerMetadataAttrName : CIR_NamedAttr<"cir.sanitizer_metadata">;
+  def CIR_ModuleRegCallV4AttrName : CIR_NamedUnitAttr<"cir.regcall_v4">;
   def CIR_GlobalCtorsAttrName : CIR_NamedAttr<"cir.global_ctors">;
   def CIR_GlobalDtorsAttrName : CIR_NamedAttr<"cir.global_dtors">;
   def CIR_OffloadContainerAttrName : CIR_NamedUnitAttr<"cir.offload.container">;

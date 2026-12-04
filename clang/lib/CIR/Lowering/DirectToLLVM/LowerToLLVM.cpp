@@ -305,16 +305,28 @@ static mlir::LLVM::CConv convertCallingConv(cir::CallingConv callingConv) {
   switch (callingConv) {
   case CIR::C:
     return LLVM::C;
+  case CIR::PreserveMost:
+    return LLVM::PreserveMost;
+  case CIR::PreserveAll:
+    return LLVM::PreserveAll;
   case CIR::PreserveNone:
     return LLVM::PreserveNone;
-  case CIR::SpirKernel:
-    return LLVM::SPIR_KERNEL;
-  case CIR::SpirFunction:
-    return LLVM::SPIR_FUNC;
   case CIR::PTXKernel:
     return LLVM::PTX_Kernel;
+  case CIR::SpirFunction:
+    return LLVM::SPIR_FUNC;
+  case CIR::SpirKernel:
+    return LLVM::SPIR_KERNEL;
+  case CIR::X86_64_SysV:
+    return LLVM::X86_64_SysV;
+  case CIR::Win64:
+    return LLVM::Win64;
+  case CIR::X86_VectorCall:
+    return LLVM::X86_VectorCall;
   case CIR::AMDGPUKernel:
     return LLVM::AMDGPU_KERNEL;
+  case CIR::X86_RegCall:
+    return LLVM::X86_RegCall;
   case CIR::AArch64VectorCall:
     return LLVM::AArch64_VectorCall;
   }
@@ -6102,17 +6114,29 @@ void ConvertCIRToLLVMPass::processCIRAttrs(mlir::ModuleOp module,
     module->setAttr(mlir::LLVM::LLVMDialect::getModuleLevelAsmAttrName(),
                     asmAttr);
 
+  llvm::SmallVector<mlir::Attribute> moduleFlags;
   if (auto framePointerAttr = module->getAttrOfType<cir::FramePointerKindAttr>(
           cir::CIRDialect::getModuleFramePointerAttrName())) {
+    moduleFlags.push_back(mlir::LLVM::ModuleFlagAttr::get(
+        module.getContext(), mlir::LLVM::ModFlagBehavior::Max,
+        mlir::StringAttr::get(module.getContext(), "frame-pointer"),
+        mlir::IntegerAttr::get(
+            mlir::IntegerType::get(module.getContext(), 32),
+            static_cast<int32_t>(convertFramePointerKindToLLVMIR(
+                framePointerAttr.getValue())))));
+  }
+  if (cir::hasUnitAttr(module, cir::UnitAttrKind::ModuleRegCallV4)) {
+    moduleFlags.push_back(mlir::LLVM::ModuleFlagAttr::get(
+        module.getContext(), mlir::LLVM::ModFlagBehavior::Override,
+        mlir::StringAttr::get(module.getContext(), "RegCallv4"),
+        mlir::IntegerAttr::get(mlir::IntegerType::get(module.getContext(), 32),
+                               1)));
+  }
+  if (!moduleFlags.empty()) {
     mlir::OpBuilder builder(module.getContext());
     builder.setInsertionPointToEnd(module.getBody());
-    auto flag = mlir::LLVM::ModuleFlagAttr::get(
-        module.getContext(), mlir::LLVM::ModFlagBehavior::Max,
-        builder.getStringAttr("frame-pointer"),
-        builder.getI32IntegerAttr(static_cast<int32_t>(
-            convertFramePointerKindToLLVMIR(framePointerAttr.getValue()))));
     mlir::LLVM::ModuleFlagsOp::create(builder, module.getLoc(),
-                                      builder.getArrayAttr({flag}));
+                                      builder.getArrayAttr(moduleFlags));
   }
 
   if (auto errnoTag = module->getAttrOfType<cir::TBAATagAttr>(
@@ -6121,6 +6145,105 @@ void ConvertCIRToLLVMPass::processCIRAttrs(mlir::ModuleOp module,
                     tbaaLowering.lowerTagAttr(errnoTag));
 
   lowerOpenCLModuleMetadataAttrs(module);
+}
+
+static bool isDirectScalarForUnloweredCC(mlir::Type ty) {
+  if (auto intTy = mlir::dyn_cast<cir::IntType>(ty)) {
+    if (intTy.isBitInt())
+      return false;
+    unsigned width = intTy.getWidth();
+    return width == 32 || width == 64;
+  }
+  return mlir::isa<cir::SingleType, cir::DoubleType, cir::PointerType>(ty);
+}
+
+static bool requiresABIClassificationWithoutPass(cir::CallingConv cc) {
+  switch (cc) {
+  case cir::CallingConv::Win64:
+  case cir::CallingConv::X86_64_SysV:
+  case cir::CallingConv::X86_VectorCall:
+  case cir::CallingConv::X86_RegCall:
+  case cir::CallingConv::AArch64VectorCall:
+  case cir::CallingConv::PreserveMost:
+  case cir::CallingConv::PreserveAll:
+  case cir::CallingConv::PreserveNone:
+    return true;
+  default:
+    return false;
+  }
+}
+
+static bool isTrivialDirectSignature(cir::CallingConv cc, mlir::Type retTy,
+                                     mlir::TypeRange argTys, bool isVarArg) {
+  if (isVarArg)
+    return false;
+  if (!mlir::isa<cir::VoidType>(retTy) && !isDirectScalarForUnloweredCC(retTy))
+    return false;
+  unsigned fpArgCount = 0;
+  for (mlir::Type ty : argTys) {
+    if (!isDirectScalarForUnloweredCC(ty))
+      return false;
+    if (mlir::isa<cir::SingleType, cir::DoubleType>(ty))
+      ++fpArgCount;
+  }
+  if (cc == cir::CallingConv::X86_RegCall && fpArgCount > 16)
+    return false;
+  return true;
+}
+
+static mlir::LogicalResult verifyUnloweredCallingConvs(mlir::ModuleOp module) {
+  mlir::SymbolTableCollection symbolTables;
+
+  bool failed = false;
+  module.walk([&](cir::FuncOp func) {
+    if (!func.isDeclaration() && func.getRequiresCallConvLowering() &&
+        requiresABIClassificationWithoutPass(func.getCallingConv())) {
+      cir::FuncType fnTy = func.getFunctionType();
+      if (!isTrivialDirectSignature(func.getCallingConv(), fnTy.getReturnType(),
+                                    fnTy.getInputs(), fnTy.isVarArg())) {
+        func.emitOpError()
+            << "calling convention not yet implemented for this signature "
+               "without CallConvLowering";
+        failed = true;
+      }
+    }
+    func.walk([&](cir::CIRCallOpInterface call) {
+      if (!requiresABIClassificationWithoutPass(call.getCallingConv()))
+        return;
+      mlir::Type retTy;
+      bool isVarArg = false;
+      if (call.isIndirect()) {
+        if (!func.getRequiresCallConvLowering())
+          return;
+        auto fnTy = mlir::cast<cir::FuncType>(
+            mlir::cast<cir::PointerType>(call.getIndirectCall().getType())
+                .getPointee());
+        retTy = fnTy.getReturnType();
+        isVarArg = fnTy.isVarArg();
+      } else {
+        auto symAttr = call->getAttrOfType<mlir::FlatSymbolRefAttr>(
+            cir::CIRDialect::getCalleeAttrName());
+        cir::FuncOp callee =
+            symAttr ? symbolTables.lookupNearestSymbolFrom<cir::FuncOp>(call,
+                                                                        symAttr)
+                    : cir::FuncOp();
+        if (!callee || !callee.getRequiresCallConvLowering())
+          return;
+        retTy = call->getNumResults() ? call->getResult(0).getType()
+                                      : cir::VoidType::get(module.getContext());
+        isVarArg = callee.getFunctionType().isVarArg();
+      }
+      if (!isTrivialDirectSignature(call.getCallingConv(), retTy,
+                                    call.getArgOperands().getTypes(),
+                                    isVarArg)) {
+        call->emitOpError()
+            << "calling convention not yet implemented for this signature "
+               "without CallConvLowering";
+        failed = true;
+      }
+    });
+  });
+  return mlir::failure(failed);
 }
 
 namespace {
@@ -6163,6 +6286,10 @@ void ConvertCIRToLLVMPass::runOnOperation() {
           return mlir::WalkResult::advance();
         return mlir::WalkResult::skip();
       });
+  if (mlir::failed(verifyUnloweredCallingConvs(module))) {
+    signalPassFailure();
+    return;
+  }
   mlir::DataLayout dl(module);
   mlir::LLVMTypeConverter converter(&getContext());
   prepareTypeConverter(converter, dl, usesRelativeVTables(module));

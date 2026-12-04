@@ -420,6 +420,17 @@ cir::CIRDialect::verifyOperationAttribute(mlir::Operation *op,
     return success();
   }
 
+  if (attrName == getModuleRegCallV4AttrName()) {
+    if (!mlir::isa<mlir::ModuleOp>(op))
+      return op->emitOpError() << "expects '" << getModuleRegCallV4AttrName()
+                               << "' attribute to be attached to '"
+                               << mlir::ModuleOp::getOperationName() << "'";
+    if (!mlir::isa<mlir::UnitAttr>(attr.getValue()))
+      return op->emitOpError() << "expects '" << getModuleRegCallV4AttrName()
+                               << "' to be a unit attribute";
+    return success();
+  }
+
   // LoweringPrepare uses this attribute directly as the fatbin global's
   // initializer, so it must be a valid #cir.const_array payload for its type.
   if (attrName == getCUDADeviceBinaryAttrName()) {
