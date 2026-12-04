@@ -329,9 +329,15 @@ ContextNode *getUnhandledContext(FunctionData &Data, void *Callee, GUID Guid,
   // profiling starts - because profiling should start after the server is up
   // and running (which is equivalent to "message pumps are set up").
   if (!CtxRoot) {
-    if (auto *RAD = getRootDetector())
+    if (auto *RAD = getRootDetector()) {
       RAD->sample();
-    else if (auto *CR = Data.CtxRoot) {
+      // Keep UnderContextDepth balanced with __llvm_ctx_profile_release_context
+      // if this function already has a ContextRoot while auto-detection runs.
+      if (auto *CR = Data.CtxRoot; CR && canBeRoot(CR)) {
+        assert(UnderContextDepth < UINT32_MAX);
+        ++UnderContextDepth;
+      }
+    } else if (auto *CR = Data.CtxRoot) {
       if (canBeRoot(CR))
         return tryStartContextGivenRoot(CR, Guid, NumCounters, NumCallsites);
     }

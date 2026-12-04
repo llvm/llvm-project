@@ -565,3 +565,63 @@ TEST_F(ContextTest, FlatProfileUnderRecursiveAndNestedContendedRoots) {
   Holder1.join();
   Holder2.join();
 }
+
+TEST_F(ContextTest, FlatProfileUnderContendedRootDuringAutodetect) {
+  __llvm_ctx_profile_start_collection(/*AutodetectDuration=*/1);
+  __sanitizer::Semaphore RootLocked;
+  __sanitizer::Semaphore ReleaseHolder;
+
+  std::thread Holder([&]() {
+    EXPECT_FALSE(isScratch(__llvm_ctx_profile_start_context(&Root, 1, 10, 4)));
+    RootLocked.Post();
+    ReleaseHolder.Wait();
+    __llvm_ctx_profile_release_context(&Root);
+  });
+
+  RootLocked.Wait();
+
+  FunctionData PromotedRoot;
+  PromotedRoot.getOrAllocateContextRoot();
+  int PromotedAddr = 0;
+
+  // Enter contended outer root, then enter and exit an already-promoted root
+  // while RootAutoDetector is still active. UnderContextDepth must remain
+  // balanced so subsequent callees under the outer root do not flat-profile.
+  EXPECT_TRUE(isScratch(__llvm_ctx_profile_start_context(&Root, 1, 10, 4)));
+  EXPECT_TRUE(isScratch(
+      __llvm_ctx_profile_get_context(&PromotedRoot, &PromotedAddr, 2, 4, 0)));
+  EXPECT_EQ(PromotedRoot.FlatCtx, nullptr);
+  __llvm_ctx_profile_release_context(&PromotedRoot);
+
+  FunctionData UnderOuter;
+  int UnderOuterAddr = 0;
+  EXPECT_TRUE(isScratch(
+      __llvm_ctx_profile_get_context(&UnderOuter, &UnderOuterAddr, 3, 2, 0)));
+  EXPECT_EQ(UnderOuter.FlatCtx, nullptr);
+
+  __llvm_ctx_profile_release_context(&Root);
+
+  FunctionData AfterOuter;
+  int AfterOuterAddr = 0;
+  EXPECT_TRUE(isScratch(
+      __llvm_ctx_profile_get_context(&AfterOuter, &AfterOuterAddr, 4, 2, 0)));
+  ASSERT_NE(AfterOuter.FlatCtx, nullptr);
+  EXPECT_EQ(AfterOuter.FlatCtx->entrycount(), 1U);
+
+  ReleaseHolder.Post();
+  Holder.join();
+
+  // Join the auto-detector worker thread before local FunctionData objects go
+  // out of scope and before TearDown frees runtime state.
+  struct NoopWriter : ProfileWriter {
+    void startContextSection() override {}
+    void writeContextual(const ContextNode &, const ContextNode *,
+                         uint64_t) override {}
+    void endContextSection() override {}
+    void startFlatSection() override {}
+    void writeFlat(GUID, const uint64_t *, size_t) override {}
+    void endFlatSection() override {}
+  };
+  NoopWriter W;
+  EXPECT_TRUE(__llvm_ctx_profile_fetch(W));
+}
