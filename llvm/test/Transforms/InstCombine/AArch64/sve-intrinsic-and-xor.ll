@@ -288,8 +288,7 @@ define <vscale x 4 x i32> @eor_m_and_m_zeroing_predicate(<vscale x 16 x i1> %pg,
 ; CHECK-SAME: <vscale x 16 x i1> [[PG:%.*]], <vscale x 4 x i32> [[A:%.*]], <vscale x 4 x i32> [[B:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[TMP1:%.*]] = tail call <vscale x 4 x i1> @llvm.aarch64.sve.convert.from.svbool.nxv4i1(<vscale x 16 x i1> [[PG]])
 ; CHECK-NEXT:    [[SELECT:%.*]] = select <vscale x 4 x i1> [[TMP1]], <vscale x 4 x i32> [[A]], <vscale x 4 x i32> zeroinitializer
-; CHECK-NEXT:    [[AND:%.*]] = tail call <vscale x 4 x i32> @llvm.aarch64.sve.and.nxv4i32(<vscale x 4 x i1> [[TMP1]], <vscale x 4 x i32> [[SELECT]], <vscale x 4 x i32> [[B]])
-; CHECK-NEXT:    [[EOR:%.*]] = tail call <vscale x 4 x i32> @llvm.aarch64.sve.eor.nxv4i32(<vscale x 4 x i1> [[TMP1]], <vscale x 4 x i32> [[SELECT]], <vscale x 4 x i32> [[AND]])
+; CHECK-NEXT:    [[EOR:%.*]] = call <vscale x 4 x i32> @llvm.aarch64.sve.bic.nxv4i32(<vscale x 4 x i1> [[TMP1]], <vscale x 4 x i32> [[SELECT]], <vscale x 4 x i32> [[B]])
 ; CHECK-NEXT:    ret <vscale x 4 x i32> [[EOR]]
 ;
   %1 = tail call <vscale x 4 x i1> @llvm.aarch64.sve.convert.from.svbool.nxv4i1(<vscale x 16 x i1> %pg)
