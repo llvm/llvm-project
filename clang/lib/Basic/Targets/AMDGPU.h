@@ -452,6 +452,12 @@ public:
 
   bool hasHIPImageSupport() const override { return HasImage; }
 
+  bool supportsIsDebuggingEnabled() const override {
+    return getTriple().isAMDGCN() &&
+           llvm::AMDGPU::getFeatureBitset(GPUKind).test(
+               llvm::AMDGPU::FEAT_DEBUGGING_ENABLED_QUERY);
+  }
+
   std::pair<unsigned, unsigned> hardwareInterferenceSizes() const override {
     // This is imprecise as the value can vary between 64, 128 (even 256!) bytes
     // depending on the level of cache and the target architecture. We select

@@ -176,6 +176,12 @@ defm TrapHandler: AMDGPUSubtargetFeature<"trap-handler",
   /*GenPredicate=*/0, /*GenAssemblerPredicate=*/1, [], InlineIgnore
 >;
 
+defm DebuggingEnabledQuery : AMDGPUSubtargetFeature<
+  "debugging-enabled-query",
+  "Support observing debugging state through register reads and CDBG branch fusion",
+  /*GenPredicate=*/1, /*GenAssemblerPredicate=*/0
+>;
+
 defm UnalignedScratchAccess : AMDGPUSubtargetFeature<"unaligned-scratch-access",
   "Support unaligned scratch loads and stores",
   /*GenPredicate=*/1, /*GenAssemblerPredicate=*/1, [], InlineIgnore
@@ -2424,6 +2430,7 @@ def FeatureISAVersion11_0_3 : FeatureSet<
 def FeatureISAVersion11_5_Common : FeatureSet<
   !listconcat(FeatureISAVersion11_Common.Features,
     [FeatureVOPDInterlockHazard,
+     FeatureDebuggingEnabledQuery,
      FeatureSALUFloatInsts,
      FeatureDPPSrc1SGPR,
      FeatureRequiredExportPriority,
@@ -2468,6 +2475,7 @@ def FeatureISAVersion12 : FeatureSet<
   [FeatureGFX12,
    Feature32BitNumRecordsBufferResource,
    FeatureSupportsWave64, FeatureSupportsWGP,
+   FeatureDebuggingEnabledQuery,
    FeatureBackOffBarrier,
    FeatureAddressableLocalMemorySize65536,
    FeatureLDSAllocGranularity1024,
@@ -2539,6 +2547,7 @@ def FeatureISAVersion12_50_Common : FeatureSet<
   [FeatureGFX12,
    FeatureAsyncBarrierArriveReplayBug,
    FeatureGFX1250Insts,
+   FeatureDebuggingEnabledQuery,
    FeatureBackOffBarrier,
    FeatureRequiresAlignedVGPRs,
    FeatureCuMode,
@@ -2788,6 +2797,7 @@ def FeatureISAVersion13 : FeatureSet<
    FeatureGFX1250Insts,
    FeatureWaveMatchInsts,
    FeatureExclusiveScanInsts,
+   FeatureDebuggingEnabledQuery,
    FeatureAddressableLocalMemorySize196608,
    FeatureLDSAllocGranularity1024,
    FeatureLDSEncodingGranularity1024,
@@ -2883,6 +2893,7 @@ def AMDGPUFrontendVisibleFeatures {
   FeatureCIInsts,
   FeatureClusters, FeatureCubeInsts, FeatureCvtPkNormVOP2Insts,
   FeatureCvtSrPkBF16F32Inst, FeatureDLInsts, FeatureDPP,
+  FeatureDebuggingEnabledQuery,
   FeatureDot10Insts, FeatureDot11Insts, FeatureDot12Insts,
   FeatureDot13Insts, FeatureDot1Insts, FeatureDot2Insts,
   FeatureDot3Insts, FeatureDot4Insts, FeatureDot5Insts,
