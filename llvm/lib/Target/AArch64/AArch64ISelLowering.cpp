@@ -5531,12 +5531,9 @@ SDValue AArch64TargetLowering::LowerVectorXRINT(SDValue Op,
 
   assert(VT.isVector() && "Expected vector type");
 
-  EVT CastVT = VT.changeVectorElementType(
-      *DAG.getContext(), Src.getValueType().getVectorElementType());
-
   // Round the floating-point value into a floating-point register with the
   // current rounding mode.
-  SDValue FOp = DAG.getNode(ISD::FRINT, DL, CastVT, Src);
+  SDValue FOp = DAG.getNode(ISD::FRINT, DL, Src.getValueType(), Src);
 
   // Truncate the rounded floating point to an integer.
   return DAG.getFreeze(DAG.getNode(ISD::FP_TO_SINT, DL, VT, FOp));
