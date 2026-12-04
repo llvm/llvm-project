@@ -396,6 +396,7 @@ def IIT_V6 : IIT_Vec<6, 50>;
 def IIT_V10 : IIT_Vec<10, 51>;
 def IIT_V2048 : IIT_Vec<2048, 52>;
 def IIT_V4096 : IIT_Vec<4096, 53>;
+def IIT_V8192 : IIT_Vec<8192, 54>;
 }
 
 defvar IIT_all_FixedTypes = !filter(iit, IIT_all,
@@ -684,6 +685,7 @@ def llvm_v512i1_ty     : LLVMType<v512i1>;   // 512 x i1
 def llvm_v1024i1_ty    : LLVMType<v1024i1>;  //1024 x i1
 def llvm_v2048i1_ty    : LLVMType<v2048i1>;  //2048 x i1
 def llvm_v4096i1_ty    : LLVMType<v4096i1>;  //4096 x i1
+def llvm_v8192i1_ty    : LLVMType<v8192i1>;  //8192 x i1
 
 def llvm_v1i8_ty       : LLVMType<v1i8>;     //  1 x i8
 def llvm_v2i8_ty       : LLVMType<v2i8>;     //  2 x i8
@@ -695,6 +697,8 @@ def llvm_v32i8_ty      : LLVMType<v32i8>;    // 32 x i8
 def llvm_v64i8_ty      : LLVMType<v64i8>;    // 64 x i8
 def llvm_v128i8_ty     : LLVMType<v128i8>;   //128 x i8
 def llvm_v256i8_ty     : LLVMType<v256i8>;   //256 x i8
+def llvm_v4096i8_ty    : LLVMType<v4096i8>;  //4096 x i8
+def llvm_v8192i8_ty    : LLVMType<v8192i8>;  //8192 x i8
 
 def llvm_v1i16_ty      : LLVMType<v1i16>;     //    1 x i16
 def llvm_v2i16_ty      : LLVMType<v2i16>;     //    2 x i16

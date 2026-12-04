@@ -554,7 +554,7 @@ namespace llvm {
     /// the table; if a target has vector VTs that do not fit, building
     /// MachineValueType.cpp, which defines the table, will fail.
     struct VecVTTable {
-      static constexpr unsigned MaxNumElements = 4096;
+      static constexpr unsigned MaxNumElements = 8192;
       static constexpr unsigned NumSlots = 32;
       // Maps number of elements to a compact slot index. Only element counts
       // used by any vector type get a slot; others stay 0. There are only a
