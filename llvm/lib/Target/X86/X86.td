@@ -2160,7 +2160,7 @@ foreach P = ["pantherlake", "wildcatlake"] in {
   def : ProcModel<P, LunarlakePModel, ProcessorFeatures.PTLFeatures,
                   ProcessorFeatures.ADLTuning>;
 }
-def : ProcModel<"novalake", LunarlakePModel, ProcessorFeatures.NVLFeatures,
+def : ProcModel<"novalake", AlderlakePModel, ProcessorFeatures.NVLFeatures,
                 ProcessorFeatures.NVLTuning>;
 
 def : ProcModel<"clearwaterforest", AlderlakePModel,
