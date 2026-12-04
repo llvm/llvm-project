@@ -4298,7 +4298,7 @@ bool llvm::foldBranchToCommonDest(CondBrInst *BI, MemorySSAUpdater *MSSAU,
       ++NumBonusInsts;
 
       // Early exit once we reach the limit.
-      if (NumBonusInsts * Preds.size() >
+      if (NumBonusInsts >
           BonusInstThreshold * BranchFoldToCommonDestVectorMultiplier)
         return false;
     }

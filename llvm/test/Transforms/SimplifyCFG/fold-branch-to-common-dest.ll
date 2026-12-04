@@ -1336,7 +1336,6 @@ final_right:
   ret void
 }
 
-; Can't speculate, as assume only present in one predecessor.
 define void @load_derefable_two_preds_assume_one(i8 %v0, i8 %v1, i8 %v2, ptr %p) {
 ; CHECK-LABEL: @load_derefable_two_preds_assume_one(
 ; CHECK-NEXT:  entry:
@@ -1387,7 +1386,6 @@ final_right:
   ret void
 }
 
-; We should handle this case, but currently don't.
 define void @load_derefable_two_preds_assume_both(i8 %v0, i8 %v1, i8 %v2, ptr %p) {
 ; CHECK-LABEL: @load_derefable_two_preds_assume_both(
 ; CHECK-NEXT:  entry:
