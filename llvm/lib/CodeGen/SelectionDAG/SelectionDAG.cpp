@@ -8776,9 +8776,7 @@ SDValue SelectionDAG::getNode(unsigned Opcode, const SDLoc &DL, EVT VT,
     break;
   case ISD::OR:
   case ISD::XOR:
-  case ISD::ADD:
   case ISD::PTRADD:
-  case ISD::SUB:
     assert(VT.isInteger() && "This operator does not apply to FP types!");
     assert(N1.getValueType() == N2.getValueType() &&
            N1.getValueType() == VT && "Binary operator types must match!");
@@ -8789,19 +8787,29 @@ SDValue SelectionDAG::getNode(unsigned Opcode, const SDLoc &DL, EVT VT,
     // support them. If/when we introduce pointer types to the SDAG, we will
     // need to relax this constraint.
 
-    // (X ^|+- 0) -> X.  This commonly occurs when legalizing i64 values, so
+    // (X ^|+ 0) -> X.  This commonly occurs when legalizing i64 values, so
     // it's worth handling here.
     if (N2CV && N2CV->isZero())
       return N1;
-    if ((Opcode == ISD::ADD || Opcode == ISD::SUB) &&
-        VT.getScalarType() == MVT::i1)
+    break;
+  case ISD::ADD:
+  case ISD::SUB:
+    assert(VT.isInteger() && "This operator does not apply to FP types!");
+    assert(N1.getValueType() == N2.getValueType() && N1.getValueType() == VT &&
+           "Binary operator types must match!");
+    // (X +- 0) -> X.  This commonly occurs when legalizing i64 values, so
+    // it's worth handling here.
+    if (N2CV && N2CV->isZero())
+      return N1;
+    if (VT.getScalarType() == MVT::i1)
       return getNode(ISD::XOR, DL, VT, N1, N2);
     // Fold (add (vscale * C0), (vscale * C1)) to (vscale * (C0 + C1)).
-    if (Opcode == ISD::ADD && N1.getOpcode() == ISD::VSCALE &&
-        N2.getOpcode() == ISD::VSCALE) {
+    // Fold (sub (vscale * C0), (vscale * C1)) to (vscale * (C0 - C1)).
+    if (N1.getOpcode() == ISD::VSCALE && N2.getOpcode() == ISD::VSCALE) {
       const APInt &C1 = N1->getConstantOperandAPInt(0);
       const APInt &C2 = N2->getConstantOperandAPInt(0);
-      return getVScale(DL, VT, C1 + C2);
+      if (auto VScaleMulImm = FoldValue(Opcode, C1, C2))
+        return getVScale(DL, VT, *VScaleMulImm);
     }
     break;
   case ISD::MUL:
@@ -8889,6 +8897,11 @@ SDValue SelectionDAG::getNode(unsigned Opcode, const SDLoc &DL, EVT VT,
            N1.getValueType() == VT && "Binary operator types must match!");
     if (VT.getScalarType() == MVT::i1)
       return getNode(ISD::AND, DL, VT, N1, N2);
+    if (N1.getOpcode() == ISD::VSCALE && N2C) {
+      const APInt &C1 = N1->getConstantOperandAPInt(0);
+      if (Opcode == ISD::UMIN && N2C->getAPIntValue().ule(C1))
+        return N2;
+    }
     break;
   case ISD::FADD:
   case ISD::FSUB:
