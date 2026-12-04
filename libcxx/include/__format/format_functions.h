@@ -467,7 +467,7 @@ template <class _CharT>
   if (bool __is_identity =
           [&] [[__gnu__::__pure__]] // Make sure the compiler knows this call can be eliminated
       {
-        char __vals[] = {'{', '}'};
+        char __vals[] = {_CharT('{'), _CharT('}')};
         return std::find_first_of(__fmt.begin(), __fmt.end(), std::begin(__vals), std::end(__vals)) == __fmt.end();
       }();
       __builtin_constant_p(__is_identity) && __is_identity)
