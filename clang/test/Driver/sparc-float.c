@@ -38,6 +38,20 @@
 // RUN:   | FileCheck --check-prefix=CHECK-ERRMSG %s
 // CHECK-ERRMSG: error: invalid float ABI '-mfloat-abi=x'
 //
+// The SPARClite CPUs without an FPU default to soft-float.
+// RUN: %clang -c %s -### -o %t.o 2>&1 \
+// RUN:     -target sparc-elf -mcpu=f930 \
+// RUN:   | FileCheck --check-prefix=CHECK-SOFT %s
+// RUN: %clang -c %s -### -o %t.o 2>&1 \
+// RUN:     -target sparc-elf -mcpu=sparclite86x \
+// RUN:   | FileCheck --check-prefix=CHECK-SOFT %s
+// RUN: %clang -c %s -### -o %t.o 2>&1 \
+// RUN:     -target sparc-elf -mcpu=f930 -mhard-float \
+// RUN:   | FileCheck --check-prefix=CHECK-FLOATABIHARD %s
+// RUN: %clang -c %s -### -o %t.o 2>&1 \
+// RUN:     -target sparc-elf -mcpu=f934 \
+// RUN:   | FileCheck --check-prefix=CHECK-FLOATABIHARD %s
+//
 // Default sparc64
 // RUN: %clang -c %s -### -o %t.o 2>&1 \
 // RUN:     -target sparc64-linux-gnu \
