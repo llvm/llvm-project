@@ -229,56 +229,6 @@ const void* dyn_cast_to_derived(
   __builtin_unreachable();
 }
 
-/// A helper function for __dynamic_cast that tries to perform a downcast
-/// before giving up and falling back to the slow path.
-const void* dyn_cast_try_downcast(
-    const void* static_ptr,
-    const void* dynamic_ptr,
-    const __class_type_info* dst_type,
-    const __class_type_info* dynamic_type,
-    std::ptrdiff_t src2dst_offset) {
-  if (src2dst_offset < 0) {
-    // We can only optimize the case if the static type is a unique public
-    //   base of dst_type. Give up.
-    return nullptr;
-  }
-
-  // Pretend there is a dst_type object that leads to static_ptr. Later we
-  //   will check whether this imagined dst_type object exists. If it exists
-  //   then it will be the casting result.
-  const void* dst_ptr_to_static = reinterpret_cast<const char*>(static_ptr) - src2dst_offset;
-
-  if (reinterpret_cast<std::intptr_t>(dst_ptr_to_static) < reinterpret_cast<std::intptr_t>(dynamic_ptr)) {
-    // The imagined dst_type object does not exist. Bail-out quickly.
-    return nullptr;
-  }
-
-  // Try to search a path from dynamic_type to dst_type.
-  __dynamic_cast_info dynamic_to_dst_info = {
-      dynamic_type,
-      dst_ptr_to_static,
-      dst_type,
-      0,
-      0,
-      path_kind::unknown,
-      path_kind::unknown,
-      path_kind::unknown,
-      0,
-      true,
-      true, // has_unique_dst_type
-      false,
-      false};
-  result res =
-      dynamic_type->search_above_dst<false>(&dynamic_to_dst_info, dynamic_ptr, dynamic_ptr, path_kind::public_path);
-  if (res != result::failure && dynamic_to_dst_info.path_dst_ptr_to_static_ptr != path_kind::unknown) {
-    // We have found at least one path from dynamic_ptr to dst_ptr. The
-    //   downcast can succeed.
-    return dst_ptr_to_static;
-  }
-
-  return nullptr;
-}
-
 const void* dyn_cast_slow(
     const void* static_ptr,
     const void* dynamic_ptr,
@@ -300,7 +250,7 @@ const void* dyn_cast_slow(
       path_kind::unknown,
       0,
       true,
-      0,
+      src2dst_offset >= 0,
       false,
       false};
 
@@ -335,7 +285,7 @@ const void* dyn_cast_slow(
         path_kind::unknown,
         0,
         true,
-        0,
+        src2dst_offset >= 0,
         false,
         false};
     res = dynamic_type->search_below_dst<true>(&info, dynamic_ptr, path_kind::public_path);
@@ -880,12 +830,6 @@ __dynamic_cast(const void* static_ptr,
     return dyn_cast_to_derived(
         static_ptr, derived_info.dynamic_ptr, static_type, dst_type, derived_info.offset_to_derived, src2dst_offset);
   } else {
-    // Optimize toward downcasting: let's first try to do a downcast before
-    //   falling back to the slow path.
-    if (const void* res = dyn_cast_try_downcast(
-            static_ptr, derived_info.dynamic_ptr, dst_type, derived_info.dynamic_type, src2dst_offset))
-      return res;
-
     return dyn_cast_slow(
         static_ptr, derived_info.dynamic_ptr, static_type, dst_type, derived_info.dynamic_type, src2dst_offset);
   }
