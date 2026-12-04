@@ -2988,7 +2988,7 @@ void format_test_pointer(TestFunction check, ExceptionTest check_exception) {
 }
 
 template <class CharT, class TestFunction, class ExceptionTest>
-void format_test_handle(TestFunction check, ExceptionTest check_exception) {
+TEST_CONSTEXPR_CXX26 void format_test_handle(TestFunction check, ExceptionTest check_exception) {
   // *** Valid permutations ***
   check(SV("answer is '0xaaaa'"), SV("answer is '{}'"), status::foo);
   check(SV("answer is '0xaaaa'"), SV("answer is '{:x}'"), status::foo);
@@ -3279,6 +3279,7 @@ TEST_CONSTEXPR_CXX26 void format_tests_constexpr(TestFunction check, ExceptionTe
   format_test_unsigned_integer<CharT>(check, check_exception);
   format_test_char<CharT>(check, check_exception);
   format_test_char_as_integer<CharT>(check, check_exception);
+  format_test_handle<CharT>(check, check_exception);
 
   // *** Storing a non-constexpr-formattable argument is constexpr. ***
   check(SV("42"), SV("{}"), 42, 3.0);
