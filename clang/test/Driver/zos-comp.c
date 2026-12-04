@@ -5,6 +5,7 @@
 
 // CHECK: "-D_UNIX03_WITHDRAWN"
 // CHECK-SAME: "-D_OPEN_DEFAULT"
+// CHECK-SAME: "-D_ENHANCED_ASCII_EXT=0x410A0000"
 // CHECK-SAME: "-resource-dir" "[[RESOURCE_DIR:[^"]+]]"
 // CHECK-SAME: "-internal-isystem" "[[RESOURCE_DIR]]{{(/|\\\\)}}include{{(/|\\\\)}}zos_wrappers"
 // CHECK-SAME: "-internal-isystem" "[[RESOURCE_DIR]]{{(/|\\\\)}}include"
@@ -19,6 +20,7 @@
 
 // CHECK2: "-D_UNIX03_WITHDRAWN"
 // CHECK2-SAME: "-D_OPEN_DEFAULT"
+// CHECK2-SAME: "-D_ENHANCED_ASCII_EXT=0x410A0000"
 // CHECK2-SAME: "-resource-dir" "[[RESOURCE_DIR:[^"]+]]"
 // CHECK2-SAME: "-internal-isystem" "[[RESOURCE_DIR]]{{(/|\\\\)}}include{{(/|\\\\)}}zos_wrappers"
 // CHECK2-SAME: "-internal-isystem" "[[RESOURCE_DIR]]{{(/|\\\\)}}include"
@@ -34,6 +36,7 @@
 
 // CHECK3: "-D_UNIX03_WITHDRAWN"
 // CHECK3-SAME: "-D_OPEN_DEFAULT"
+// CHECK3-SAME: "-D_ENHANCED_ASCII_EXT=0x410A0000"
 // CHECK3-SAME: "-resource-dir" "[[RESOURCE_DIR:[^"]+]]"
 // CHECK3-SAME: "-internal-isystem" "[[RESOURCE_DIR]]{{(/|\\\\)}}include{{(/|\\\\)}}zos_wrappers"
 // CHECK3-SAME: "-internal-isystem" "[[RESOURCE_DIR]]{{(/|\\\\)}}include"
@@ -50,6 +53,7 @@
 
 // CHECK4: "-D_UNIX03_WITHDRAWN"
 // CHECK4-SAME: "-D_OPEN_DEFAULT"
+// CHECK4-SAME: "-D_ENHANCED_ASCII_EXT=0x410A0000"
 // CHECK4-SAME: "-resource-dir" "[[RESOURCE_DIR:[^"]+]]"
 // CHECK4-NOT: "-internal-isystem" "[[RESOURCE_DIR]]{{(/|\\\\)}}include{{(/|\\\\)}}zos_wrappers"
 // CHECK4-NOT: "-internal-isystem" "[[RESOURCE_DIR]]{{(/|\\\\)}}include"
@@ -65,6 +69,7 @@
 
 // CHECK5: "-D_UNIX03_WITHDRAWN"
 // CHECK5-SAME: "-D_OPEN_DEFAULT"
+// CHECK5-SAME: "-D_ENHANCED_ASCII_EXT=0x410A0000"
 // CHECK5-SAME: "-resource-dir" "[[RESOURCE_DIR:[^"]+]]"
 // CHECK5-NOT: "-internal-isystem" "[[RESOURCE_DIR]]{{(/|\\\\)}}include{{(/|\\\\)}}zos_wrappers"
 // CHECK5-NOT: "-internal-isystem" "[[RESOURCE_DIR]]{{(/|\\\\)}}include"
