@@ -1504,6 +1504,11 @@ alias(
     actual = "//libc/src/fcntl:creat",
 )
 
+alias(
+    name = "splice",
+    actual = "//libc/src/fcntl:splice",
+)
+
 ################################ time targets ##################################
 
 ################################ unistd targets ################################
