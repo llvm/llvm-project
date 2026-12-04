@@ -9,7 +9,7 @@ target triple = "x86_64-unknown-linux-gnu"
 ; loop, and this value cannot be expanded at loop's preheader.
 
 ; CHECK-NOT:   irce: in function test_01: constrained Loop
-; CHECK-NOT:   irce: in function test_02: constrained Loop
+; CHECK-LABEL: irce: in function test_02: constrained Loop
 ; CHECK-LABEL: irce: in function test_03: constrained Loop
 
 define void @test_01() {
@@ -64,22 +64,58 @@ define void @test_02(ptr %p1, ptr %p2, i1 %maybe_exit) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[NUM:%.*]] = load i64, ptr [[P1]], align 4, !range [[RNG0:![0-9]+]]
 ; CHECK-NEXT:    [[DENOM:%.*]] = load i64, ptr [[P2]], align 4, !range [[RNG0]]
+; CHECK-NEXT:    [[TMP0:%.*]] = freeze i64 [[DENOM]]
+; CHECK-NEXT:    [[TMP1:%.*]] = call i64 @llvm.umax.i64(i64 [[TMP0]], i64 1)
+; CHECK-NEXT:    [[TMP2:%.*]] = udiv i64 [[NUM]], [[TMP1]]
+; CHECK-NEXT:    [[TMP3:%.*]] = add nsw i64 [[TMP2]], -1
+; CHECK-NEXT:    [[EXIT_MAINLOOP_AT:%.*]] = call i64 @llvm.smax.i64(i64 [[TMP3]], i64 0)
+; CHECK-NEXT:    [[TMP4:%.*]] = icmp slt i64 0, [[EXIT_MAINLOOP_AT]]
+; CHECK-NEXT:    br i1 [[TMP4]], label %[[LOOP_PREHEADER:.*]], label %[[MAIN_PSEUDO_EXIT:.*]]
+; CHECK:       [[LOOP_PREHEADER]]:
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[EXIT:.*]]:
+; CHECK-NEXT:    br label %[[EXIT1:.*]]
+; CHECK:       [[EXIT_LOOPEXIT1:.*]]:
+; CHECK-NEXT:    br label %[[EXIT1]]
+; CHECK:       [[EXIT1]]:
 ; CHECK-NEXT:    ret void
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[GUARDED:.*]] ]
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[IV_NEXT:%.*]], %[[GUARDED:.*]] ], [ 0, %[[LOOP_PREHEADER]] ]
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
-; CHECK-NEXT:    br i1 [[MAYBE_EXIT]], label %[[RANGE_CHECK:.*]], label %[[EXIT]]
+; CHECK-NEXT:    br i1 [[MAYBE_EXIT]], label %[[RANGE_CHECK:.*]], label %[[EXIT_LOOPEXIT1]]
 ; CHECK:       [[RANGE_CHECK]]:
 ; CHECK-NEXT:    [[DIV_RESULT:%.*]] = udiv i64 [[NUM]], [[DENOM]]
 ; CHECK-NEXT:    [[RC:%.*]] = icmp slt i64 [[IV_NEXT]], [[DIV_RESULT]]
-; CHECK-NEXT:    br i1 [[RC]], label %[[GUARDED]], label %[[EXIT]]
+; CHECK-NEXT:    br i1 true, label %[[GUARDED]], label %[[EXIT_LOOPEXIT1]]
 ; CHECK:       [[GUARDED]]:
 ; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i64, ptr [[P1]], i64 [[IV_NEXT]]
 ; CHECK-NEXT:    [[LOADED:%.*]] = load i64, ptr [[GEP]], align 4
 ; CHECK-NEXT:    [[TMP7:%.*]] = icmp slt i64 [[IV_NEXT]], 1000
-; CHECK-NEXT:    br i1 [[TMP7]], label %[[LOOP]], label %[[EXIT]]
+; CHECK-NEXT:    [[TMP5:%.*]] = icmp slt i64 [[IV_NEXT]], [[EXIT_MAINLOOP_AT]]
+; CHECK-NEXT:    br i1 [[TMP5]], label %[[LOOP]], label %[[MAIN_EXIT_SELECTOR:.*]]
+; CHECK:       [[MAIN_EXIT_SELECTOR]]:
+; CHECK-NEXT:    [[IV_NEXT_LCSSA:%.*]] = phi i64 [ [[IV_NEXT]], %[[GUARDED]] ]
+; CHECK-NEXT:    [[TMP6:%.*]] = icmp slt i64 [[IV_NEXT_LCSSA]], 1000
+; CHECK-NEXT:    br i1 [[TMP6]], label %[[MAIN_PSEUDO_EXIT]], label %[[EXIT1]]
+; CHECK:       [[MAIN_PSEUDO_EXIT]]:
+; CHECK-NEXT:    [[IV_COPY:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT_LCSSA]], %[[MAIN_EXIT_SELECTOR]] ]
+; CHECK-NEXT:    [[INDVAR_END:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT_LCSSA]], %[[MAIN_EXIT_SELECTOR]] ]
+; CHECK-NEXT:    br label %[[POSTLOOP:.*]]
+; CHECK:       [[POSTLOOP]]:
+; CHECK-NEXT:    br label %[[LOOP_POSTLOOP:.*]]
+; CHECK:       [[LOOP_POSTLOOP]]:
+; CHECK-NEXT:    [[IV_POSTLOOP:%.*]] = phi i64 [ [[IV_COPY]], %[[POSTLOOP]] ], [ [[IV_NEXT_POSTLOOP:%.*]], %[[GUARDED_POSTLOOP:.*]] ]
+; CHECK-NEXT:    [[IV_NEXT_POSTLOOP]] = add nuw nsw i64 [[IV_POSTLOOP]], 1
+; CHECK-NEXT:    br i1 [[MAYBE_EXIT]], label %[[RANGE_CHECK_POSTLOOP:.*]], label %[[EXIT]]
+; CHECK:       [[RANGE_CHECK_POSTLOOP]]:
+; CHECK-NEXT:    [[DIV_RESULT_POSTLOOP:%.*]] = udiv i64 [[NUM]], [[DENOM]]
+; CHECK-NEXT:    [[RC_POSTLOOP:%.*]] = icmp slt i64 [[IV_NEXT_POSTLOOP]], [[DIV_RESULT_POSTLOOP]]
+; CHECK-NEXT:    br i1 [[RC_POSTLOOP]], label %[[GUARDED_POSTLOOP]], label %[[EXIT]]
+; CHECK:       [[GUARDED_POSTLOOP]]:
+; CHECK-NEXT:    [[GEP_POSTLOOP:%.*]] = getelementptr i64, ptr [[P1]], i64 [[IV_NEXT_POSTLOOP]]
+; CHECK-NEXT:    [[LOADED_POSTLOOP:%.*]] = load i64, ptr [[GEP_POSTLOOP]], align 4
+; CHECK-NEXT:    [[TMP7_POSTLOOP:%.*]] = icmp slt i64 [[IV_NEXT_POSTLOOP]], 1000
+; CHECK-NEXT:    br i1 [[TMP7_POSTLOOP]], label %[[LOOP_POSTLOOP]], label %[[EXIT]], !llvm.loop [[LOOP1:![0-9]+]], !loop_constrainer.loop.clone [[META6:![0-9]+]]
 ;
 entry:
   %num = load i64, ptr %p1, align 4, !range !0
@@ -157,7 +193,7 @@ define void @test_03(ptr %p1, ptr %p2, i1 %maybe_exit) {
 ; CHECK-NEXT:    [[GEP_POSTLOOP:%.*]] = getelementptr i64, ptr [[P1]], i64 [[IV_NEXT_POSTLOOP]]
 ; CHECK-NEXT:    [[LOADED_POSTLOOP:%.*]] = load i64, ptr [[GEP_POSTLOOP]], align 4
 ; CHECK-NEXT:    [[TMP7_POSTLOOP:%.*]] = icmp slt i64 [[IV_NEXT_POSTLOOP]], 1000
-; CHECK-NEXT:    br i1 [[TMP7_POSTLOOP]], label %[[LOOP_POSTLOOP]], label %[[EXIT_LOOPEXIT]], !llvm.loop [[LOOP1:![0-9]+]], !loop_constrainer.loop.clone [[META6:![0-9]+]]
+; CHECK-NEXT:    br i1 [[TMP7_POSTLOOP]], label %[[LOOP_POSTLOOP]], label %[[EXIT_LOOPEXIT]], !llvm.loop [[LOOP7:![0-9]+]], !loop_constrainer.loop.clone [[META6]]
 ;
 
 entry:

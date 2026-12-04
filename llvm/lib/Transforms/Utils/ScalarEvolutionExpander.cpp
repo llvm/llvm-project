@@ -722,11 +722,8 @@ Value *SCEVExpander::visitUDivExpr(SCEVUseT<const SCEVUDivExpr *> S) {
 
 Value *SCEVExpander::expandDivisor(const SCEV *Divisor) {
   Value *V = expand(Divisor);
-  if (!SafeDivisorMode)
-    return V;
 
-  bool GuaranteedNotPoison =
-      ScalarEvolution::isGuaranteedNotToBePoison(Divisor);
+  bool GuaranteedNotPoison = SE.isGuaranteedNotToBePoison(Divisor);
   if (!GuaranteedNotPoison)
     V = Builder.CreateFreeze(V);
 
@@ -2480,13 +2477,6 @@ struct SCEVFindUnsafe {
       : SE(SE), CanonicalMode(CanonicalMode) {}
 
   bool follow(const SCEV *S) {
-    if (const SCEVUDivExpr *D = dyn_cast<SCEVUDivExpr>(S)) {
-      if (!SE.isKnownNonZero(D->getRHS()) ||
-          !SE.isGuaranteedNotToBePoison(D->getRHS())) {
-        IsUnsafe = true;
-        return false;
-      }
-    }
     if (const SCEVAddRecExpr *AR = dyn_cast<SCEVAddRecExpr>(S)) {
       // For non-affine addrecs or in non-canonical mode we need a preheader
       // to insert into.
