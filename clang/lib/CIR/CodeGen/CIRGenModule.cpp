@@ -40,6 +40,7 @@
 #include "clang/CodeGenUtils/ModuleUtils.h"
 #include "clang/CodeGenUtils/RecordLayoutUtils.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/StringSwitch.h"
@@ -784,8 +785,11 @@ void CIRGenModule::emitGlobal(clang::GlobalDecl gd) {
     // Make sure we don't double-emit this declaration.
     if (auto existing = dyn_cast_if_present<cir::CIRGlobalValueInterface>(
             getGlobalValue(getMangledName(gd)));
-        existing && !existing.isDeclaration())
+        existing && !existing.isDeclaration()) {
+      if (const auto *vd = dyn_cast<VarDecl>(global))
+        diagnoseUnsupportedMSStaticDataMemberDLLAttr(vd);
       return;
+    }
 
     // Emit the definition if it can't be deferred.
     emitGlobalDefinition(gd);
@@ -1372,6 +1376,18 @@ void CIRGenModule::replaceGlobal(cir::GlobalOp oldGV, cir::GlobalOp newGV) {
   oldGV.erase();
 }
 
+bool CIRGenModule::diagnoseUnsupportedMSStaticDataMemberDLLAttr(
+    const VarDecl *d) {
+  if (!d || !astContext.isMSStaticDataMemberInlineDefinition(d))
+    return false;
+  if (!d->hasAttr<DLLExportAttr>() && !d->hasAttr<DLLImportAttr>())
+    return false;
+  if (diagnosedMSStaticMemberDLLDecls.insert(d->getCanonicalDecl()).second)
+    errorNYI(d->getSourceRange(),
+             "DLL storage class on MS static data member inline definition");
+  return true;
+}
+
 /// If the specified mangled name is not in the module,
 /// create and return an mlir GlobalOp with the specified type (TODO(cir):
 /// address space).
@@ -1408,6 +1424,7 @@ cir::GlobalOp CIRGenModule::getOrCreateCIRGlobal(
       entry.setLinkage(cir::GlobalLinkageKind::ExternalLinkage);
 
     assert(!cir::MissingFeatures::setDLLStorageClass());
+    diagnoseUnsupportedMSStaticDataMemberDLLAttr(d);
 
     if (langOpts.OpenMP && !langOpts.OpenMPSimd && d)
       getOpenMPRuntime().registerTargetGlobalVariable(d);
@@ -1496,9 +1513,9 @@ cir::GlobalOp CIRGenModule::getOrCreateCIRGlobal(
 
     // If required by the ABI, treat declarations of static data members with
     // inline initializers as definitions.
-    if (astContext.isMSStaticDataMemberInlineDefinition(d))
-      errorNYI(d->getSourceRange(),
-               "getOrCreateCIRGlobal: MS static data member inline definition");
+    if (astContext.isMSStaticDataMemberInlineDefinition(d) &&
+        !diagnoseUnsupportedMSStaticDataMemberDLLAttr(d))
+      emitGlobalVarDefinition(d);
 
     // Emit section information for extern variables.
     if (d->hasExternalStorage()) {
@@ -1702,6 +1719,12 @@ void CIRGenModule::emitLLVMUsed() {
 
 void CIRGenModule::emitGlobalVarDefinition(const clang::VarDecl *vd,
                                            bool isTentative) {
+  const VarDecl *canonicalVD = vd->getCanonicalDecl();
+  if (!globalVarDefinitionsInProgress.insert(canonicalVD).second)
+    return;
+  llvm::scope_exit finishDefinition(
+      [&] { globalVarDefinitionsInProgress.erase(canonicalVD); });
+
   // OpenCL global variables of sampler type are translated to function calls,
   // therefore no need to be translated.
   if (getLangOpts().OpenCL && vd->getType()->isSamplerT())
