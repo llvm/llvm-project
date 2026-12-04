@@ -161,7 +161,9 @@ static Error processString(StringRef Str, NullHandlingMethod NullHandler,
     for (char C : Str) {
       if ((unsigned char)C > 0x7F)
         return createError("Non-ASCII 8-bit codepoint (" + Twine(C) +
-                           ") can't be interpreted in the current codepage");
+                           ") can't be interpreted in " +
+                           (CodePage == CpAcp ? Twine("the current codepage")
+                                              : "codepage " + Twine(CodePage)));
       Chars.push_back((unsigned char)C);
     }
   }
@@ -372,7 +374,7 @@ Error ResourceFileWriter::writeCString(StringRef Str, bool WriteTerminator) {
   bool IsLongString;
   RETURN_IF_ERROR(processString(Str, NullHandlingMethod::CutAtNull,
                                 IsLongString, ProcessedString,
-                                Params.CodePage));
+                                Params.getCodePage(Str)));
   for (auto Ch : ProcessedString)
     writeInt<uint16_t>(Ch);
   if (WriteTerminator)
@@ -1356,7 +1358,8 @@ Error ResourceFileWriter::writeStringTableBundleBody(const RCResource *Base) {
       bool IsLongString;
       for (StringRef S : *Res->Bundle.Data[ID])
         RETURN_IF_ERROR(processString(S, NullHandlingMethod::CutAtDoubleNull,
-                                      IsLongString, Data, Params.CodePage));
+                                      IsLongString, Data,
+                                      Params.getCodePage(S)));
       if (AppendNull)
         Data.push_back('\0');
     }
@@ -1404,9 +1407,9 @@ Error ResourceFileWriter::writeUserDefinedBody(const RCResource *Base) {
 
     SmallVector<UTF16, 128> ProcessedString;
     bool IsLongString;
-    RETURN_IF_ERROR(
-        processString(Elem.getString(), NullHandlingMethod::UserResource,
-                      IsLongString, ProcessedString, Params.CodePage));
+    RETURN_IF_ERROR(processString(
+        Elem.getString(), NullHandlingMethod::UserResource, IsLongString,
+        ProcessedString, Params.getCodePage(Elem.getString())));
 
     for (auto Ch : ProcessedString) {
       if (IsLongString) {
