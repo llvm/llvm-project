@@ -11,7 +11,7 @@
 /// load-clustering scheduler can issue the loads as a cluster and expose more
 /// memory-level parallelism.
 ///
-/// Register allocation may pack the per-lane index/address computation of
+/// Register allocation may pack the per-subreg index/address computation of
 /// several adjacent loads into a small set of registers (e.g. funneling every
 /// extracted index through a single scratch VGPR, or reusing one address
 /// register pair across two loads). Those reuses are anti-dependencies: they
@@ -69,7 +69,7 @@ using namespace llvm;
 
 #define DEBUG_TYPE "amdgpu-break-load-cluster-deps"
 
-// The lane sets only ever hold 32-bit VGPRs, so they are indexed by
+// The subreg sets only ever hold 32-bit VGPRs, so they are indexed by
 // (Reg - AMDGPU::VGPR0) into a BitVector sized to the number of 32-bit VGPRs,
 // rather than one spanning every target register (which would be tens of
 // thousands of bits).
@@ -83,11 +83,11 @@ class AMDGPUBreakLoadClusterDepsImpl {
   const SIInstrInfo *TII = nullptr;
   MachineRegisterInfo *MRI = nullptr;
   unsigned OccupancyBudget;
-  // Number of 32-bit VGPRs; the size of every lane-set BitVector below.
+  // Number of 32-bit VGPRs; the size of every subreg-set BitVector below.
   unsigned NumVGPR32 = 0;
 
-  // True if any lane set in \p A is not set in \p B (i.e. A \ B is non-empty).
-  static bool anyLanesOutside(const BitVector &A, const BitVector &B) {
+  // True if any subreg set in \p A is not set in \p B (i.e. A \ B is non-empty).
+  static bool anySubregsOutside(const BitVector &A, const BitVector &B) {
     BitVector Tmp = A;
     Tmp.reset(B);
     return Tmp.any();
@@ -155,8 +155,8 @@ public:
 
 } // end anonymous namespace
 
-// Return the set of 32-bit VGPR lanes covered by physical VGPR `Reg` (any
-// width), indexed by (lane - AMDGPU::VGPR0).
+// Return the set of 32-bit VGPR subregs covered by physical VGPR `Reg` (any
+// width), indexed by (subreg - AMDGPU::VGPR0).
 inline BitVector
 AMDGPUBreakLoadClusterDepsImpl::getVGPR32Components(Register Reg) const {
   BitVector ToReturn(NumVGPR32);
@@ -178,6 +178,10 @@ AMDGPUBreakLoadClusterDepsImpl::getVGPR32Components(Register Reg) const {
   return ToReturn;
 }
 
+// Return a pair of BitVectors set to the 32-bit VGPR subregs defined and used
+// by the passed instruction.  The .first element of the pair is the set of
+// 32-bit VGPR subregs defines.  The .second element is the sef of 32-bit VGPR
+// subregs used.
 inline std::pair<BitVector, BitVector>
 AMDGPUBreakLoadClusterDepsImpl::getUsesAndDefsFor(MachineInstr &MI) const {
   std::pair<BitVector, BitVector> ToReturn{BitVector(NumVGPR32),
@@ -233,7 +237,7 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
       MachineInstr *NewKiller = KillerIns ? KillerIns : nullptr;
       Register OldOldReg = OldReg;
       for (MachineBasicBlock::iterator It = DefToRename->getIterator();
-           anyLanesOutside(OldRegClobbers, ClobberedSubregs) && It != MBB.end();
+           anySubregsOutside(OldRegClobbers, ClobberedSubregs) && It != MBB.end();
            ++It) {
         if (It->isDebugInstr())
           continue;
@@ -275,7 +279,7 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
       // Are we live out with no true kill?  Fail: we can't do this with a
       // block-local analysis.
       if (OldOldReg == OldReg &&
-          anyLanesOutside(OldRegClobbers, ClobberedSubregs)) {
+          anySubregsOutside(OldRegClobbers, ClobberedSubregs)) {
         LiveRegUnits LRU(*TRI);
         LRU.addLiveOuts(MBB);
         if (!LRU.available(OldReg))
@@ -299,7 +303,7 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
           ClobberedSubregs |= UsesAndDefs.first;
         if (!PassedDefToRename && RIt->readsRegister(OldReg, TRI))
           ClobberedSubregs.reset(UsesAndDefs.second);
-        if (!anyLanesOutside(OldRegClobbers, ClobberedSubregs)) {
+        if (!anySubregsOutside(OldRegClobbers, ClobberedSubregs)) {
           NewDef = &*RIt;
           break;
         }
@@ -336,10 +340,10 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
 
   // Partial-overlap guard: registers of the same class can overlap OldReg
   // without either containing the other -- e.g. $vgpr12_vgpr13_vgpr14_vgpr15
-  // and $vgpr14_vgpr15_vgpr16_vgpr17 share two lanes but neither is a
+  // and $vgpr14_vgpr15_vgpr16_vgpr17 share two subregs but neither is a
   // sub-register of the other.  A whole-operand rewrite can only remap an
   // operand that is contained in OldReg (a sub-register of it) or equals it; an
-  // operand that overlaps OldReg yet has lanes beyond it cannot be renamed
+  // operand that overlaps OldReg yet has subregs beyond it cannot be renamed
   // correctly.  Bail.
   for (MachineBasicBlock::iterator It = DefToRename->getIterator(),
                                    End = std::next(MachineBasicBlock::iterator(
@@ -347,7 +351,7 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
        It != End; ++It)
     for (const MachineOperand &Operand : It->operands())
       if (Operand.isReg() && TRI->regsOverlap(Operand.getReg(), OldReg) &&
-          anyLanesOutside(getVGPR32Components(Operand.getReg()),
+          anySubregsOutside(getVGPR32Components(Operand.getReg()),
                           OldRegClobbers))
         return false;
 
@@ -375,14 +379,14 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
   // Iterate over registers in physical register class
   const TargetRegisterClass &DefinedRegClass =
       *TRI->getPhysRegBaseClass(OldReg);
-  // A candidate tuple occupies CandLanes 32-bit registers starting at its
-  // hardware index, so its highest lane is index + CandLanes - 1.  Require the
-  // whole tuple to fit under the budget, not just its first lane.
-  unsigned CandLanes =
+  // A candidate tuple occupies CandSubregs 32-bit registers starting at its
+  // hardware index, so its highest subreg is index + CandSubregs - 1.  Require the
+  // whole tuple to fit under the budget, not just its first subreg.
+  unsigned CandSubregs =
       TRI->getRegSizeInBits(DefinedRegClass).getFixedValue() / 32;
   unsigned I;
   for (I = 0; I < DefinedRegClass.getRegisters().size(); I++) {
-    if (TRI->getHWRegIndex(DefinedRegClass.getRegisters()[I]) + CandLanes >
+    if (TRI->getHWRegIndex(DefinedRegClass.getRegisters()[I]) + CandSubregs >
         OccupancyBudget)
       continue;
     if (!MRI->isReserved(DefinedRegClass.getRegisters()[I]) &&
@@ -590,7 +594,7 @@ bool AMDGPUBreakLoadClusterDepsImpl::run(MachineFunction &MF) {
   TRI = ST->getRegisterInfo();
   TII = ST->getInstrInfo();
   MRI = &MF.getRegInfo();
-  // Lane sets are indexed by (Reg - AMDGPU::VGPR0), so size them to the number
+  // Subreg sets are indexed by (Reg - AMDGPU::VGPR0), so size them to the number
   // of 32-bit VGPRs the target defines.
   NumVGPR32 = AMDGPU::VGPR_32RegClass.getNumRegs();
   // getDynamicVGPRBlockSize() already returns 0 when dynamic VGPRs are
