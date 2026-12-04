@@ -271,6 +271,12 @@ InstructionCost RISCVTTIImpl::getIntImmCostInst(unsigned Opcode, unsigned Idx,
     // One more or less than a power of 2 can use SLLI+ADD/SUB.
     if ((Imm + 1).isPowerOf2() || (Imm - 1).isPowerOf2())
       return TTI::TCC_Free;
+    // 2 * XLEN with single bit set in each half. Can use shift by immediates in
+    // place of the MUL and MULHU.
+    if (Imm.getBitWidth() == (2 * ST->getXLen()) &&
+        Imm.extractBits(ST->getXLen(), 0).isPowerOf2() &&
+        Imm.extractBits(ST->getXLen(), ST->getXLen()).isPowerOf2())
+      return TTI::TCC_Free;
     // FIXME: There is no MULI instruction.
     Takes12BitImm = true;
     break;

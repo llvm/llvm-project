@@ -89,8 +89,7 @@ define <vscale x 4 x i32> @add_imm_16(<vscale x 4 x i32> %x) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    li a0, 16
 ; CHECK-NEXT:    vsetvli a1, zero, e32, m2, ta, ma
-; CHECK-NEXT:    vmv.v.x v10, a0
-; CHECK-NEXT:    vadd.vv v8, v8, v10
+; CHECK-NEXT:    vadd.vx v8, v8, a0
 ; CHECK-NEXT:    ret
   %r = add <vscale x 4 x i32> %x, splat (i32 16)
   ret <vscale x 4 x i32> %r
@@ -101,9 +100,52 @@ define <vscale x 4 x i32> @add_imm_m17(<vscale x 4 x i32> %x) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    li a0, -17
 ; CHECK-NEXT:    vsetvli a1, zero, e32, m2, ta, ma
-; CHECK-NEXT:    vmv.v.x v10, a0
-; CHECK-NEXT:    vadd.vv v8, v8, v10
+; CHECK-NEXT:    vadd.vx v8, v8, a0
 ; CHECK-NEXT:    ret
   %r = add <vscale x 4 x i32> %x, splat (i32 -17)
   ret <vscale x 4 x i32> %r
+}
+
+define <vscale x 4 x i32> @mul_imm_100(<vscale x 4 x i32> %x) {
+; CHECK-LABEL: mul_imm_100:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    li a0, 100
+; CHECK-NEXT:    vsetvli a1, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vmul.vx v8, v8, a0
+; CHECK-NEXT:    ret
+  %r = mul <vscale x 4 x i32> %x, splat (i32 100)
+  ret <vscale x 4 x i32> %r
+}
+
+define <vscale x 4 x i32> @rsub_imm_100(<vscale x 4 x i32> %x) {
+; CHECK-LABEL: rsub_imm_100:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    li a0, 100
+; CHECK-NEXT:    vsetvli a1, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vrsub.vx v8, v8, a0
+; CHECK-NEXT:    ret
+  %r = sub <vscale x 4 x i32> splat (i32 100), %x
+  ret <vscale x 4 x i32> %r
+}
+
+define <vscale x 4 x i32> @and_imm_100(<vscale x 4 x i32> %x) {
+; CHECK-LABEL: and_imm_100:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    li a0, 100
+; CHECK-NEXT:    vsetvli a1, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vand.vx v8, v8, a0
+; CHECK-NEXT:    ret
+  %r = and <vscale x 4 x i32> %x, splat (i32 100)
+  ret <vscale x 4 x i32> %r
+}
+
+define <vscale x 4 x i1> @icmp_eq_imm_100(<vscale x 4 x i32> %x) {
+; CHECK-LABEL: icmp_eq_imm_100:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    li a0, 100
+; CHECK-NEXT:    vsetvli a1, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vmseq.vx v0, v8, a0
+; CHECK-NEXT:    ret
+  %r = icmp eq <vscale x 4 x i32> %x, splat (i32 100)
+  ret <vscale x 4 x i1> %r
 }
