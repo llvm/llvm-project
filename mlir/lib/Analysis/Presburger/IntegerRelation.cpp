@@ -1464,6 +1464,47 @@ void IntegerRelation::simplify() {
   // Current set is not empty.
 }
 
+/// Removes the inequalities of `rel` that are obviously implied by a single
+/// inequality of `context`, i.e., that have the same linear part as an
+/// inequality of `context` with a constant term that is at least as large, as
+/// well as trivially true inequalities. Both relations must have the same
+/// columns. Returns true if any inequality was removed. This is a port of
+/// ISL's mark_shifted_constraints.
+static bool removeShiftedConstraints(IntegerRelation &rel,
+                                     const IntegerRelation &context) {
+  assert(rel.getNumCols() == context.getNumCols() && "columns must match");
+
+  // Map from the linear part of a context inequality to its smallest constant
+  // term, i.e., the tightest context bound with that linear part.
+  SmallDenseMap<ArrayRef<DynamicAPInt>, DynamicAPInt> contextBounds;
+  for (unsigned i = 0, e = context.getNumInequalities(); i < e; ++i) {
+    ArrayRef<DynamicAPInt> ineq = context.getInequality(i);
+    DynamicAPInt constTerm = ineq.back();
+    auto [it, inserted] =
+        contextBounds.try_emplace(ineq.drop_back(), constTerm);
+    if (!inserted && constTerm < it->second)
+      it->second = constTerm;
+  }
+
+  bool removed = false;
+  for (unsigned i = rel.getNumInequalities(); i-- > 0;) {
+    ArrayRef<DynamicAPInt> ineq = rel.getInequality(i);
+    ArrayRef<DynamicAPInt> linearPart = ineq.drop_back();
+    DynamicAPInt constTerm = ineq.back();
+    if (constTerm >= 0 && rangeIsZero(linearPart)) {
+      rel.removeInequality(i);
+      removed = true;
+      continue;
+    }
+    auto it = contextBounds.find(linearPart);
+    if (it != contextBounds.end() && constTerm >= it->second) {
+      rel.removeInequality(i);
+      removed = true;
+    }
+  }
+  return removed;
+}
+
 void IntegerRelation::gist(const IntegerRelation &context) {
   assert(space.isCompatible(context.getSpace()) &&
          "Spaces must be compatible.");
@@ -1501,7 +1542,8 @@ void IntegerRelation::gist(const IntegerRelation &context) {
   // Establish the preconditions of gistAligned: both relations use the same
   // columns, with locals that have the same division representation merged
   // and one-sided locals appended as zero columns (the caller's `context` is
-  // left untouched), and both are GCD-tightened and normalized. Tighten and
+  // left untouched), and both are GCD-tightened and normalized so that
+  // shifted-constraint matching compares canonical rows. Tighten and
   // normalize before merging so unnormalized division constraints match, and
   // re-tighten `ctx` after merging in case duplicate locals inside `ctx` were
   // combined into a tighter or contradictory constraint.
@@ -1609,11 +1651,39 @@ void IntegerRelation::gistAligned(const IntegerRelation &ctx) {
     }
   }
 
+  // Drop inequalities that are obviously implied by a single inequality of
+  // the context.
+  bool removedShifted = removeShiftedConstraints(*this, ctx);
+  if (getNumConstraints() == 0)
+    return;
+
+  // Track which locals still have their original division representation after
+  // `removeShiftedConstraints`, so that if implicit equality promotion rewrites
+  // constraints below we only refresh definitions that were not already
+  // dropped.
+  llvm::SmallBitVector hadOrigRepr(numLocals);
+  if (numLocals != 0) {
+    if (!removedShifted) {
+      for (unsigned i = 0; i < numLocals; ++i)
+        if (divDefs[i].exists)
+          hadOrigRepr[i] = true;
+    } else {
+      const DivisionRepr curDivs = getLocalReprs();
+      for (unsigned i = 0; i < numLocals; ++i)
+        if (divDefs[i].exists && curDivs.hasRepr(i) &&
+            curDivs.getDenom(i) == origDivs.getDenom(i) &&
+            curDivs.getDividend(i) == origDivs.getDividend(i))
+          hadOrigRepr[i] = true;
+    }
+  }
+
   // Among mutually redundant constraints, `Simplex::detectRedundant` marks the
   // ones that come first as redundant. Move the constraints that involve locals
   // to the front so that they are removed in favor of those that do not, as ISL
   // does.
-  if (numLocals != 0) {
+  auto moveLocalConstraintsFirst = [&]() {
+    if (numLocals == 0)
+      return;
     unsigned front = 0;
     for (unsigned i = 0, e = getNumInequalities(); i < e; ++i)
       if (!rangeIsZero(getInequality(i).slice(localOffset, numLocals)))
@@ -1622,16 +1692,93 @@ void IntegerRelation::gistAligned(const IntegerRelation &ctx) {
     for (unsigned i = 0, e = getNumEqualities(); i < e; ++i)
       if (!rangeIsZero(getEquality(i).slice(localOffset, numLocals)))
         equalities.swapRows(i, front++);
-  }
+  };
 
   // Add the constraints of `this` to the Simplex of the context. Only the
   // constraints of `this`, starting at `offset`, are checked for redundancy;
   // the context constraints are always respected.
   unsigned offset = simplex.getNumConstraints();
+  moveLocalConstraintsFirst();
   simplex.intersectIntegerRelation(*this);
   if (simplex.isEmpty()) {
     *this = getEmpty(getSpace());
     return;
+  }
+
+  // Detect implicit equalities: an inequality whose maximum over the
+  // intersection with the context is zero holds as an equality there.
+  bool foundEquality = false;
+  for (unsigned i = getNumInequalities(); i-- > 0;) {
+    MaybeOptimum<Fraction> max =
+        simplex.computeOptimum(Simplex::Direction::Up, getInequality(i));
+    if (max.isBounded() && *max == Fraction(0, 1)) {
+      addEquality(getInequality(i));
+      removeInequality(i);
+      foundEquality = true;
+    }
+  }
+  if (foundEquality) {
+    // Use the equalities to eliminate variables from the other constraints,
+    // pivoting on the last variable of each equality (as in
+    // reduceUsingEqualities), so that locals are eliminated in favor of
+    // dimensions and later dimensions in favor of earlier ones.
+    SmallVector<unsigned, 8> cols(
+        llvm::reverse(llvm::seq<unsigned>(0, getNumVars())));
+    SmallVector<unsigned, 8> pivotCols = equalities.rowReduce(cols);
+    for (auto [pivotRow, pivotCol] : llvm::enumerate(pivotCols)) {
+      ArrayRef<DynamicAPInt> pivot = getEquality(pivotRow);
+      for (unsigned i = 0, e = getNumInequalities(); i < e; ++i) {
+        if (atIneq(i, pivotCol) != 0) {
+          inequalities.eliminateColumnUsingRow(pivotCol, pivot, i);
+          inequalities.normalizeRow(i);
+        }
+      }
+    }
+    // The rows after `pivotCols.size()` are now constant; a non-zero constant
+    // means that the set is empty.
+    removeTrivialRedundancy();
+    removeTrivialEqualities();
+    if (isObviouslyEmpty()) {
+      *this = getEmpty(getSpace());
+      return;
+    }
+
+    // Refresh division definitions for locals whose defining constraints were
+    // still present before elimination and may now have been rewritten.
+    if (hadOrigRepr.any()) {
+      std::vector<MaybeLocalRepr> newReprs(numLocals);
+      DivisionRepr newDivs = getLocalReprs(&newReprs);
+      for (unsigned i = 0; i < numLocals; ++i) {
+        if (!hadOrigRepr[i] || !newDivs.hasRepr(i))
+          continue;
+        origDivs.setDiv(i, newDivs.getDividend(i), newDivs.getDenom(i));
+        DivDef &def = divDefs[i];
+        def = DivDef{};
+        if (newReprs[i].kind == ReprKind::Equality) {
+          ArrayRef<DynamicAPInt> eq = getEquality(newReprs[i].repr.equalityIdx);
+          def.first.assign(eq.begin(), eq.end());
+          def.isEq = def.exists = true;
+        } else if (newReprs[i].kind == ReprKind::Inequality) {
+          ArrayRef<DynamicAPInt> lb =
+              getInequality(newReprs[i].repr.inequalityPair.lowerBoundIdx);
+          ArrayRef<DynamicAPInt> ub =
+              getInequality(newReprs[i].repr.inequalityPair.upperBoundIdx);
+          def.first.assign(lb.begin(), lb.end());
+          def.second.assign(ub.begin(), ub.end());
+          def.exists = true;
+        }
+      }
+    }
+
+    // Rebuild the Simplex with the new constraint layout; the offset does not
+    // change since the context is unchanged.
+    simplex = Simplex(ctx);
+    moveLocalConstraintsFirst();
+    simplex.intersectIntegerRelation(*this);
+    if (simplex.isEmpty()) {
+      *this = getEmpty(getSpace());
+      return;
+    }
   }
 
   // Remove the constraints of `this` that are redundant in the context.
