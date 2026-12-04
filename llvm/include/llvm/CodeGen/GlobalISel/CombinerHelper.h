@@ -1003,6 +1003,13 @@ public:
   matchExtractVectorElementWithDifferentIndices(const MachineOperand &MO,
                                                 BuildFnTy &MatchInfo) const;
 
+  /// Return true if \p ExtractIdx and \p InsertIdx are constants with the same
+  /// value, so an extract of an insert at these indices reads the inserted
+  /// value.
+  LLVM_ABI bool
+  matchExtractVectorElementWithSameConstIndices(Register ExtractIdx,
+                                                Register InsertIdx) const;
+
   /// Remove references to rhs if it is undef
   LLVM_ABI bool matchShuffleUndefRHS(MachineInstr &MI,
                                      BuildFnTy &MatchInfo) const;
