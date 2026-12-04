@@ -316,7 +316,8 @@ bool isSGPROccupancyLimited(const MCSubtargetInfo &STI);
 /// \returns SGPR-limited occupancy (waves per EU) for subtarget \p STI: the
 /// inverse of getMaxNumSGPRs(). Unlike getMaxNumSGPRs() the budget is not
 /// clamped to the addressable count, since the allocated count callers pass in
-/// can exceed it.
+/// can exceed it. \p SGPRs above the maximum allocatable count (e.g. pre-RA
+/// pressure) saturate at that count.
 unsigned getOccupancyWithNumSGPRs(const MCSubtargetInfo &STI, unsigned SGPRs);
 
 /// \returns SGPR-limited occupancy computed from explicit budget parameters
