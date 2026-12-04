@@ -7069,8 +7069,6 @@ static mlir::Value
 computeMatrixFlatIndex(mlir::ConversionPatternRewriter &rewriter,
                        mlir::Location loc, cir::MatrixType matrixTy,
                        mlir::Value rowIdx, mlir::Value columnIdx) {
-  rowIdx = createIntCast(rewriter, rowIdx, rewriter.getI64Type(), false);
-  columnIdx = createIntCast(rewriter, columnIdx, rewriter.getI64Type(), false);
   mlir::Type indexTy = rowIdx.getType();
   mlir::Value numRows = mlir::LLVM::ConstantOp::create(
       rewriter, loc, indexTy,
