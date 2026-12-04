@@ -8,8 +8,8 @@ add_llvm_component_library(LLVMFrontendHLSL
   HLSLBinding.cpp
   HLSLResource.cpp
   HLSLRootSignature.cpp
-  IntrinsicStageInfo.cpp
   HLSLUtils.cpp
+  IntrinsicStageInfo.cpp
   RootSignatureMetadata.cpp
   RootSignatureValidations.cpp
   SemanticSignaturePacking.cpp
