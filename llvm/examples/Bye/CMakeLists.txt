@@ -10,6 +10,7 @@ if (NOT WIN32 AND NOT CYGWIN)
   add_llvm_pass_plugin(Bye
     Bye.cpp
     DEPENDS
+    analysis_gen
     intrinsics_gen
     BUILDTREE_ONLY
    )

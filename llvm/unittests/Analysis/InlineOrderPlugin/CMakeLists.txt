@@ -6,6 +6,10 @@ if ((NOT WIN32 AND NOT CYGWIN) OR LLVM_BUILD_LLVM_DYLIB)
   unset(LLVM_LINK_COMPONENTS)
   add_llvm_library(InlineOrderPlugin MODULE BUILDTREE_ONLY
     InlineOrderPlugin.cpp
+
+    DEPENDS
+    analysis_gen
+    intrinsics_gen
     )
   # Put PLUGIN next to the unit test executable.
   set_output_directory(InlineOrderPlugin
@@ -14,8 +18,5 @@ if ((NOT WIN32 AND NOT CYGWIN) OR LLVM_BUILD_LLVM_DYLIB)
       )
   set_target_properties(InlineOrderPlugin PROPERTIES FOLDER "Tests")
 
-  # The plugin depends on some of the output files of intrinsics_gen, so make sure
-  # it is built before the plugin.
-  add_dependencies(InlineOrderPlugin intrinsics_gen)
   add_dependencies(AnalysisTests InlineOrderPlugin)
 endif()
