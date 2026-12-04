@@ -4771,9 +4771,10 @@ static Value *simplifySelectBitTest(Value *TrueVal, Value *FalseVal, Value *X,
   return nullptr;
 }
 
-static Value *simplifyCmpSelOfMaxMin(Value *CmpLHS, Value *CmpRHS,
-                                     CmpPredicate Pred, Value *TVal,
-                                     Value *FVal) {
+static Value *
+simplifyCmpSelOfMaxMin(Value *CmpLHS, Value *CmpRHS, CmpPredicate Pred,
+                       Value *TVal, Value *FVal,
+                       SmallVectorImpl<Instruction *> *DropAnnotations) {
   // Canonicalize common cmp+sel operand as CmpLHS.
   if (CmpRHS == TVal || CmpRHS == FVal) {
     std::swap(CmpLHS, CmpRHS);
@@ -4818,7 +4819,7 @@ static Value *simplifyCmpSelOfMaxMin(Value *CmpLHS, Value *CmpRHS,
   // (X > Y) ? X : Y --> max(X, Y)
   ICmpInst::Predicate MMPred = MMI->getPredicate();
   if (MMPred == CmpInst::getStrictPredicate(Pred))
-    return MMI;
+    return withPoisonGeneratingAnnotationsDropped(MMI, DropAnnotations);
 
   // Other transforms are not valid with a shuffle.
   if (PeekedThroughSelectShuffle)
@@ -4885,8 +4886,8 @@ static Value *simplifySelectWithICmpCond(
   if (!match(CondVal, m_ICmp(Pred, m_Value(CmpLHS), m_Value(CmpRHS))))
     return nullptr;
 
-  if (Value *V =
-          simplifyCmpSelOfMaxMin(CmpLHS, CmpRHS, Pred, TrueVal, FalseVal))
+  if (Value *V = simplifyCmpSelOfMaxMin(CmpLHS, CmpRHS, Pred, TrueVal, FalseVal,
+                                        DropAnnotations))
     return V;
 
   // Canonicalize ne to eq predicate.
