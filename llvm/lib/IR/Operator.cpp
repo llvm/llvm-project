@@ -285,7 +285,7 @@ bool GEPOperator::collectOffset(
       auto *It = VariableOffsets.insert({V, APInt(BitWidth, 0)}).first;
       It->second += IndexedSize;
       if (It->second.isZero())
-        VariableOffsets.erase(V);
+        VariableOffsets.erase(It);
     }
   }
   return true;
