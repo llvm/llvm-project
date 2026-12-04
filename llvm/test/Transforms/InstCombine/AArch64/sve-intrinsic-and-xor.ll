@@ -75,18 +75,6 @@ define <vscale x 4 x i32> @eor_u_and_m_pred_mismatch(<vscale x 4 x i1> %pg1, <vs
   ret <vscale x 4 x i32> %outer
 }
 
-define <vscale x 4 x i32> @and_u_eor_z(<vscale x 4 x i1> %pg, <vscale x 4 x i32> %a, <vscale x 4 x i32> %b) #0 {
-; CHECK-LABEL: define <vscale x 4 x i32> @and_u_eor_z(
-; CHECK-SAME: <vscale x 4 x i1> [[PG:%.*]], <vscale x 4 x i32> [[A:%.*]], <vscale x 4 x i32> [[B:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[TMP1:%.*]] = call <vscale x 4 x i32> @llvm.aarch64.sve.eor.z.nxv4i32(<vscale x 4 x i1> [[PG]], <vscale x 4 x i32> [[A]], <vscale x 4 x i32> [[B]])
-; CHECK-NEXT:    [[OUTER:%.*]] = call <vscale x 4 x i32> @llvm.aarch64.sve.and.u.nxv4i32(<vscale x 4 x i1> [[PG]], <vscale x 4 x i32> [[A]], <vscale x 4 x i32> [[TMP1]])
-; CHECK-NEXT:    ret <vscale x 4 x i32> [[OUTER]]
-;
-  %inner = call <vscale x 4 x i32> @llvm.aarch64.sve.eor.z.nxv4i32(<vscale x 4 x i1> %pg, <vscale x 4 x i32> %a, <vscale x 4 x i32> %b)
-  %outer = call <vscale x 4 x i32> @llvm.aarch64.sve.and.u.nxv4i32(<vscale x 4 x i1> %pg, <vscale x 4 x i32> %a, <vscale x 4 x i32> %inner)
-  ret <vscale x 4 x i32> %outer
-}
-
 define <vscale x 4 x i32> @and_u_eor_m_outer_commuted(<vscale x 4 x i1> %pg, <vscale x 4 x i32> %a, <vscale x 4 x i32> %b) #0 {
 ; CHECK-LABEL: define <vscale x 4 x i32> @and_u_eor_m_outer_commuted(
 ; CHECK-SAME: <vscale x 4 x i1> [[PG:%.*]], <vscale x 4 x i32> [[A:%.*]], <vscale x 4 x i32> [[B:%.*]]) #[[ATTR0]] {
@@ -107,18 +95,6 @@ define <vscale x 4 x i32> @eor_u_and_m_outer_commuted(<vscale x 4 x i1> %pg, <vs
 ; CHECK-NEXT:    ret <vscale x 4 x i32> [[OUTER]]
 ;
   %inner = call <vscale x 4 x i32> @llvm.aarch64.sve.and.nxv4i32(<vscale x 4 x i1> %pg, <vscale x 4 x i32> %b, <vscale x 4 x i32> %a)
-  %outer = call <vscale x 4 x i32> @llvm.aarch64.sve.eor.u.nxv4i32(<vscale x 4 x i1> %pg, <vscale x 4 x i32> %inner, <vscale x 4 x i32> %a)
-  ret <vscale x 4 x i32> %outer
-}
-
-define <vscale x 4 x i32> @eor_u_and_z_commuted(<vscale x 4 x i1> %pg, <vscale x 4 x i32> %a, <vscale x 4 x i32> %b) #0 {
-; CHECK-LABEL: define <vscale x 4 x i32> @eor_u_and_z_commuted(
-; CHECK-SAME: <vscale x 4 x i1> [[PG:%.*]], <vscale x 4 x i32> [[A:%.*]], <vscale x 4 x i32> [[B:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[INNER:%.*]] = call <vscale x 4 x i32> @llvm.aarch64.sve.and.z.nxv4i32(<vscale x 4 x i1> [[PG]], <vscale x 4 x i32> [[B]], <vscale x 4 x i32> [[A]])
-; CHECK-NEXT:    [[OUTER:%.*]] = call <vscale x 4 x i32> @llvm.aarch64.sve.eor.u.nxv4i32(<vscale x 4 x i1> [[PG]], <vscale x 4 x i32> [[INNER]], <vscale x 4 x i32> [[A]])
-; CHECK-NEXT:    ret <vscale x 4 x i32> [[OUTER]]
-;
-  %inner = call <vscale x 4 x i32> @llvm.aarch64.sve.and.z.nxv4i32(<vscale x 4 x i1> %pg, <vscale x 4 x i32> %b, <vscale x 4 x i32> %a)
   %outer = call <vscale x 4 x i32> @llvm.aarch64.sve.eor.u.nxv4i32(<vscale x 4 x i1> %pg, <vscale x 4 x i32> %inner, <vscale x 4 x i32> %a)
   ret <vscale x 4 x i32> %outer
 }
@@ -147,14 +123,14 @@ define <vscale x 4 x i32> @and_u_not_commuted(<vscale x 4 x i1> %pg, <vscale x 4
   ret <vscale x 4 x i32> %outer
 }
 
-define <vscale x 4 x i32> @eor_u_and_z_predicate_mismatch(<vscale x 4 x i1> %pg, <vscale x 4 x i1> %inner.pg, <vscale x 4 x i32> %a, <vscale x 4 x i32> %b) #0 {
-; CHECK-LABEL: define <vscale x 4 x i32> @eor_u_and_z_predicate_mismatch(
+define <vscale x 4 x i32> @eor_u_and_m_predicate_mismatch(<vscale x 4 x i1> %pg, <vscale x 4 x i1> %inner.pg, <vscale x 4 x i32> %a, <vscale x 4 x i32> %b) #0 {
+; CHECK-LABEL: define <vscale x 4 x i32> @eor_u_and_m_predicate_mismatch(
 ; CHECK-SAME: <vscale x 4 x i1> [[PG:%.*]], <vscale x 4 x i1> [[INNER_PG:%.*]], <vscale x 4 x i32> [[A:%.*]], <vscale x 4 x i32> [[B:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[INNER:%.*]] = call <vscale x 4 x i32> @llvm.aarch64.sve.and.z.nxv4i32(<vscale x 4 x i1> [[INNER_PG]], <vscale x 4 x i32> [[A]], <vscale x 4 x i32> [[B]])
+; CHECK-NEXT:    [[INNER:%.*]] = call <vscale x 4 x i32> @llvm.aarch64.sve.and.nxv4i32(<vscale x 4 x i1> [[INNER_PG]], <vscale x 4 x i32> [[A]], <vscale x 4 x i32> [[B]])
 ; CHECK-NEXT:    [[OUTER:%.*]] = call <vscale x 4 x i32> @llvm.aarch64.sve.eor.u.nxv4i32(<vscale x 4 x i1> [[PG]], <vscale x 4 x i32> [[A]], <vscale x 4 x i32> [[INNER]])
 ; CHECK-NEXT:    ret <vscale x 4 x i32> [[OUTER]]
 ;
-  %inner = call <vscale x 4 x i32> @llvm.aarch64.sve.and.z.nxv4i32(<vscale x 4 x i1> %inner.pg, <vscale x 4 x i32> %a, <vscale x 4 x i32> %b)
+  %inner = call <vscale x 4 x i32> @llvm.aarch64.sve.and.m.nxv4i32(<vscale x 4 x i1> %inner.pg, <vscale x 4 x i32> %a, <vscale x 4 x i32> %b)
   %outer = call <vscale x 4 x i32> @llvm.aarch64.sve.eor.u.nxv4i32(<vscale x 4 x i1> %pg, <vscale x 4 x i32> %a, <vscale x 4 x i32> %inner)
   ret <vscale x 4 x i32> %outer
 }
