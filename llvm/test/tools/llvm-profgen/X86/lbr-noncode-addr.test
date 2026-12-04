@@ -1,0 +1,18 @@
+; REQUIRES: x86_64-linux
+; Test that LBR addresses in the binary that are not instructions count as
+; mismatches.
+
+;; With a build ID, every address with the binary's build ID is its own:
+;; 0x4005c9 and 0x4005dd are in the middle of instructions and 0x7f0000001000
+;; is outside the binary. The address with another build ID is not checked.
+; RUN: llvm-profgen --format=text --perfscript=%S/Inputs/buildid-noncode-addr.aggperfscript --binary=%S/Inputs/noinline-cs-noprobe.perfbin --output=%t1 --skip-symbolization --filter-build-id=aabb1122 2>&1 | FileCheck %s --check-prefix=CHECK-BUILDID
+; CHECK-BUILDID: warning: 40.00%(2/5) of branch samples do not match the binary.
+; CHECK-BUILDID: warning: 20.00%(1/5) of branch targets do not match the binary.
+
+;; Without a build ID, only addresses in the binary's text sections are its own.
+; RUN: llvm-profgen --format=text --perfscript=%S/Inputs/noncode-addr.aggperfscript --binary=%S/Inputs/noinline-cs-noprobe.perfbin --output=%t2 --skip-symbolization 2>&1 | FileCheck %s --check-prefix=CHECK-NOBUILDID
+; CHECK-NOBUILDID: warning: 33.33%(1/3) of branch samples do not match the binary.
+
+;; Matching samples report nothing.
+; RUN: llvm-profgen --format=text --perfscript=%S/Inputs/buildid-cs-noprobe.aggperfscript --binary=%S/Inputs/noinline-cs-noprobe.perfbin --output=%t3 --skip-symbolization --filter-build-id=aabb1122 2>&1 | FileCheck %s --check-prefix=CHECK-MATCH --allow-empty
+; CHECK-MATCH-NOT: do not match the binary
