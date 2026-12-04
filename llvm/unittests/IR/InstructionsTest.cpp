@@ -1007,8 +1007,7 @@ TEST(InstructionsTest, GEPCollectOffsetScalesAddUpToZero) {
   ASSERT_TRUE(
       GEP->collectOffset(DL, BitWidth, VariableOffsets, ConstantOffset));
   EXPECT_TRUE(ConstantOffset.isZero());
-  ASSERT_EQ(VariableOffsets.size(), 1u);
-  EXPECT_TRUE(VariableOffsets.front().second.isZero());
+  EXPECT_TRUE(VariableOffsets.empty());
 }
 
 TEST(InstructionsTest, ZeroIndexGEP) {
