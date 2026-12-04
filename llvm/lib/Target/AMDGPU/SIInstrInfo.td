@@ -1296,6 +1296,7 @@ def Offset1 : NamedIntOperand<"offset1">;
 }
 
 def gds : NamedBitOperand<"gds", "GDS">;
+def GDS1 : ValuePredicatedOperand<gds, "Op.getImm()">;
 
 // The lds modifier of LDS DMA loads and stores, and of the loads that have
 // LDS DMA variants, where it can only be zero.
@@ -1324,6 +1325,9 @@ def CPol_NonGLC_WithDefault : DefaultOperand<CPol_NonGLC, 0>;
 def IsAsync : NamedBitOperand<"isasync">;
 
 def TFE : NamedBitOperand<"tfe">;
+def TFE0 : ValuePredicatedOperand<TFE, "!Op.getImm()", 1>;
+def TFE1 : ValuePredicatedOperand<TFE, "Op.getImm()">;
+
 def UNorm : NamedBitOperand<"unorm">;
 def DA : NamedBitOperand<"da">;
 def R128A16 : CustomOperand<1, type=i1>;
