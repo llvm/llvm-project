@@ -121,7 +121,7 @@ RUN: echo -n -e '\0\0\0c\0\0\0d\0\0\0e\0\0\0f\0\0\0\0240\0\0\0\0237\0\0\0\n' >> 
 RUN: echo -n -e '\0\0\0330\0\0\0\0d\0\0\0e\0\0\0f\0\0\0g\0\0\0337\0337\0\0\0\n' >> %t.utf32be
 RUN: echo -n -e '\0\0\0330\0\0\0\0337\0\0\0\0e\0\0\0f\0\0\0g\0\0\0h\0377\0377\0377\0377\0\0\0\n' >> %t.utf32be
 # Check that we do not try matching misaligned strings. This will not produce a match.
-RUN: echo -n -e 'a\0\0\0b\0\0\0c\0\0\0d\0\0\0\n\0\0\0' >> %t.utf32le
+RUN: echo -n -e 'a\0\0\0b\0\0\0c\0\0\0d\0\0\0\n\0\0\0' >> %t.utf32be
 RUN: llvm-strings -e B %t.utf32be | FileCheck --check-prefixes CHECK,CHECK-UTF8 --strict-whitespace --match-full-lines --implicit-check-not={{.}} %s
 
 # Check that invalid --encoding values are rejected.
