@@ -490,23 +490,22 @@ shouldPrintDebug(const char *Component, const char *Type, uint32_t &Level) {
   return OsPrefix.str();
 }
 
-/// Name of an OpenMPInfoType category for LIBOMPTARGET_DEBUG.
+/// Name of an OpenMPInfoType category for LIBOMPTARGET_DEBUG. Categories use
+/// the name of the debug type of the same events, so that in OMPTARGET_DEBUG
+/// builds the name selects both the information and the debug messages.
 [[maybe_unused]] static const char *infoTypeName(uint32_t Flag) {
   switch (Flag) {
   case OMP_INFOTYPE_KERNEL_ARGS:
-    return "KernelArgs";
+  case OMP_INFOTYPE_PLUGIN_KERNEL:
+    return "Kernel";
   case OMP_INFOTYPE_MAPPING_EXISTS:
-    return "MappingExists";
+  case OMP_INFOTYPE_MAPPING_CHANGED:
+  case OMP_INFOTYPE_EMPTY_MAPPING:
+    return "Mapping";
   case OMP_INFOTYPE_DUMP_TABLE:
     return "DumpTable";
-  case OMP_INFOTYPE_MAPPING_CHANGED:
-    return "MappingChanged";
-  case OMP_INFOTYPE_PLUGIN_KERNEL:
-    return "PluginKernel";
   case OMP_INFOTYPE_DATA_TRANSFER:
-    return "DataCopy";
-  case OMP_INFOTYPE_EMPTY_MAPPING:
-    return "EmptyMapping";
+    return "DataTransfer";
   default:
     return "all";
   }
@@ -693,12 +692,7 @@ constexpr const char *ODT_DataTransfer = OLDT_DataTransfer;
 constexpr const char *ODT_Sync = OLDT_Sync;
 constexpr const char *ODT_Deinit = OLDT_Deinit;
 constexpr const char *ODT_Error = OLDT_Error;
-constexpr const char *ODT_KernelArgs = "KernelArgs";
-constexpr const char *ODT_MappingExists = "MappingExists";
 constexpr const char *ODT_DumpTable = "DumpTable";
-constexpr const char *ODT_MappingChanged = "MappingChanged";
-constexpr const char *ODT_PluginKernel = "PluginKernel";
-constexpr const char *ODT_EmptyMapping = "EmptyMapping";
 constexpr const char *ODT_Device = OLDT_Device;
 constexpr const char *ODT_Interface = OLDT_Interface;
 constexpr const char *ODT_Alloc = OLDT_Alloc;

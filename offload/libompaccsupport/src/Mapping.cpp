@@ -63,9 +63,9 @@ int MappingInfoTy::associatePtr(void *HstPtrBegin, void *TgtPtrBegin,
     bool IsValid = HDTT.HstPtrEnd == (uintptr_t)HstPtrBegin + Size &&
                    HDTT.TgtPtrBegin == (uintptr_t)TgtPtrBegin;
     if (IsValid) {
-      ODBG(ODT_MappingExists) << "Attempt to re-associate the same device "
-                              << "ptr+offset with the same "
-                              << "host ptr, nothing to do";
+      ODBG(ODT_Mapping) << "Attempt to re-associate the same device "
+                        << "ptr+offset with the same "
+                        << "host ptr, nothing to do";
       return OFFLOAD_SUCCESS;
     }
     REPORT() << "Not allowed to re-associate a different device ptr+offset "
