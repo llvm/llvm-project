@@ -7584,7 +7584,8 @@ static SDValue unfoldBSTRPICK(SDValue V, SelectionDAG &DAG) {
   unsigned Bits = VT.getSizeInBits();
   uint64_t Msb = Pick.getConstantOperandVal(1);
   uint64_t Lsb = Pick.getConstantOperandVal(2);
-  if ((Lsb != Shamt && Lsb != 0) || Msb >= Bits)
+  assert(Lsb <= Msb && Msb < Bits && "Invalid BSTRPICK");
+  if (Lsb != Shamt && Lsb != 0)
     return V;
   SDLoc DL(V);
   SDValue And = DAG.getNode(
@@ -7624,9 +7625,8 @@ static SDValue performORCombine(SDNode *N, SelectionDAG &DAG,
   if (ValBits != 32 && ValBits != 64)
     return SDValue();
 
-  // Match the patterns on the AND form of the operands, but build results
-  // from the original operands. The unfolded nodes are then dead and the DAG
-  // combiner deletes them.
+  // Match on the AND form of the operands, but build results from the
+  // original operands, so the unfolded nodes stay dead.
   SDValue Orig0 = N0, Orig1 = N1;
   N0 = unfoldBSTRPICK(N0, DAG);
   N1 = unfoldBSTRPICK(N1, DAG);
