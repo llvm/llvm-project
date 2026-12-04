@@ -25,7 +25,6 @@ TEST_CONSTEXPR_CXX17 void test(It i,
     typedef typename std::iterator_traits<It>::value_type value_type;
     const std::reverse_iterator<It> r(i);
     ASSERT_SAME_TYPE(decltype(r[n]), typename std::reverse_iterator<It>::reference);
-    ASSERT_SAME_TYPE(decltype(r[n]), const typename std::reverse_iterator<It>::reference);
     value_type rr = r[n];
     assert(rr == x);
 }
