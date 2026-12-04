@@ -58,18 +58,10 @@ TEST_F(FormatTestMacroExpansion, UnexpandConfiguredMacros) {
   verifyFormat("ASSIGN_OR_RETURN(MySomewhatLongType *variable,\n"
                "                 MySomewhatLongFunction(SomethingElse()));",
                Style);
-  verifyFormat(
-      "ASSIGN_OR_RETURN(MySomewhatLongType *variable,\n"
-      "                 MySomewhatLongFunction(SomethingElse()), RetMe());",
-      Style);
-
-  verifyFormat(
-      "void f() {\n"
-      "  ASSIGN_OR_RETURN(MySomewhatLongType* variable,\n"
-      "                   MySomewhatLongFunction(SomethingElse()));\n"
-      "  ASSIGN_OR_RETURN(MySomewhatLongType* variable,\n"
-      "                   MySomewhatLongFunction(SomethingElse()), RetMe());",
-      getGoogleStyle());
+  verifyFormat("ASSIGN_OR_RETURN(MySomewhatLongType *variable,\n"
+               "                 MySomewhatLongFunction(SomethingElse()), "
+               "ReturnMe());",
+               Style);
 
   verifyFormat(R"(
 #define MACRO(a, b) ID(a + b)
@@ -701,7 +693,11 @@ TEST_F(FormatTestMacroExpansion, NestedMacrosInLambdas) {
 TEST_F(FormatTestMacroExpansion, GoogleMacrosFormatsAsPtrDecl) {
   verifyFormat("void f() { ASSIGN_OR_RETURN(Type* x, F()); }",
                getGoogleStyle());
+  verifyFormat("void f() { ASSIGN_OR_RETURN(Type* x, F(), R()); }",
+               getGoogleStyle());
   verifyFormat("void f() { ABSL_ASSIGN_OR_RETURN(Type* x, F()); }",
+               getGoogleStyle());
+  verifyFormat("void f() { ABSL_ASSIGN_OR_RETURN(Type* x, F(), R()); }",
                getGoogleStyle());
   verifyFormat("void f() { ASSERT_OK_AND_ASSIGN(Type* x, F()); }",
                getGoogleStyle());
