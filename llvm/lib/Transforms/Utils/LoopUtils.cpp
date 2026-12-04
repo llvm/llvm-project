@@ -1758,8 +1758,7 @@ static bool hasHardUserWithinLoop(const Loop *L, const Instruction *I) {
     if (Curr->mayHaveSideEffects())
       return true;
     // Otherwise, add all its users to worklist.
-    for (const auto *U : Curr->users()) {
-      auto *UI = cast<Instruction>(U);
+    for (const Instruction *UI : Curr->users()) {
       if (Visited.insert(UI).second)
         WorkList.push_back(UI);
     }
@@ -2577,16 +2576,13 @@ bool llvm::collectCompressedPtrs(
   assert(L.isInnermost() && "Expected innermost loop!");
 
   const DataLayout &DL = SE.getDataLayout();
-  const SCEV *ApproximatePhiSCEV = CondID.getUnconditionalAddRec(SE, L);
+  SCEVUse ApproximatePhiSCEV = CondID.getUnconditionalAddRec(SE, L);
   ValueToSCEVMapTy PhiMap{{CondID.getHeaderPHI(), ApproximatePhiSCEV}};
 
   auto GetCompressedPtrSCEV = [&](Value *Ptr,
                                   Type *AccessTy) -> const SCEVAddRecExpr * {
     using namespace SCEVPatternMatch;
-    // TODO: Take into account the non-wrap flags of the MD when rewriting the
-    // SCEV expressions for pointers. This should allow folding away zext/sext
-    // operations.
-    const SCEV *PtrSCEV =
+    SCEVUse PtrSCEV =
         SCEVParameterRewriter::rewrite(SE.getSCEV(Ptr), SE, PhiMap);
 
     // Check the pointer is described by an add recurrence with a step matching

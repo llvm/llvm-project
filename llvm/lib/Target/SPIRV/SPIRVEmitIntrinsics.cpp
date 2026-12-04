@@ -1224,8 +1224,8 @@ Type *SPIRVEmitIntrinsicsImpl::deduceElementTypeHelper(
       auto *HandleType = cast<TargetExtType>(II->getOperand(0)->getType());
       if (HandleType->getTargetExtName() == "spirv.Image" ||
           HandleType->getTargetExtName() == "spirv.SignedImage") {
-        for (User *U : II->users()) {
-          Ty = cast<Instruction>(U)->getAccessType();
+        for (Instruction *U : II->users()) {
+          Ty = U->getAccessType();
           if (Ty)
             break;
         }
@@ -2122,6 +2122,17 @@ Instruction *SPIRVEmitIntrinsicsImpl::visitCallInst(CallInst &Call) {
 // Use a tip about rounding mode to create a decoration.
 void SPIRVEmitIntrinsicsImpl::useRoundingMode(ConstrainedFPIntrinsic *FPI,
                                               IRBuilder<> &B) {
+  // FPRoundingMode on OpFDiv and the OpenCL sqrt requires
+  // SPV_INTEL_rounded_divide_sqrt and an IEEE 754 type (half, float, double).
+  if (FPI->getIntrinsicID() == Intrinsic::experimental_constrained_fdiv ||
+      FPI->getIntrinsicID() == Intrinsic::experimental_constrained_sqrt) {
+    Type *ElemTy = FPI->getType()->getScalarType();
+    if (!TM.getSubtargetImpl(*CurrF)->canUseExtension(
+            SPIRV::Extension::SPV_INTEL_rounded_divide_sqrt) ||
+        !(ElemTy->isHalfTy() || ElemTy->isFloatTy() || ElemTy->isDoubleTy()))
+      return;
+  }
+
   std::optional<RoundingMode> RM = FPI->getRoundingMode();
   if (!RM.has_value())
     return;

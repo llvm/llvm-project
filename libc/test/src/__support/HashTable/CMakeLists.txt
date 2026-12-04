@@ -1,3 +1,7 @@
+if(NOT "libc.src.search.hsearch" IN_LIST TARGET_LLVMLIBC_ENTRYPOINTS)
+  return()
+endif()
+
 add_libc_test(
   bitmask_test
   SUITE
@@ -6,7 +10,6 @@ add_libc_test(
     bitmask_test.cpp
   DEPENDS
     libc.src.__support.HashTable.bitmask
-    libc.src.search.hsearch
 )
 
 add_libc_test(
@@ -16,10 +19,11 @@ add_libc_test(
   SRCS
     table_test.cpp
   DEPENDS
+    libc.hdr.types.ENTRY
+    libc.src.__support.CPP.bit
     libc.src.__support.HashTable.randomness
     libc.src.__support.HashTable.table
     libc.src.__support.common
-    libc.src.search.hsearch
 )
 
 add_libc_test(
@@ -32,5 +36,4 @@ add_libc_test(
     libc.hdr.stdint_proxy
     libc.src.__support.HashTable.bitmask
     libc.src.stdlib.rand
-    libc.src.search.hsearch
 )

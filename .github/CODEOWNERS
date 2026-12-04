@@ -151,6 +151,14 @@
 # MemRef Dialect in MLIR.
 /mlir/lib/Dialect/MemRef/Transforms/EmulateNarrowType.cpp @MaheshRavishankar @nicolasvasilache
 
+# SCF parallel loop fusion in MLIR.
+/mlir/lib/Dialect/SCF/Transforms/ParallelLoopFusion.cpp @Hardcode84
+/mlir/test/Dialect/SCF/parallel-loop-fusion.mlir @Hardcode84
+
+# UB dialect in MLIR.
+/mlir/**/Dialect/UB/ @Hardcode84
+/mlir/**/Dialect/UB.* @Hardcode84
+
 # Vector Dialect in MLIR.
 /mlir/**/*Neon* @banach-space @dcaballe @nicolasvasilache
 /mlir/**/*SME* @banach-space @dcaballe @nicolasvasilache
@@ -224,6 +232,10 @@
 # =============================================================================
 #  MLIR : end
 # =============================================================================
+
+# PISA backend.
+/llvm/lib/Target/PISA/ @michalpaszkowski @jsji @vmustya @igorban-intel
+/llvm/test/CodeGen/PISA/ @michalpaszkowski @jsji @vmustya @igorban-intel
 
 # SPIR-V backend.
 /llvm/lib/Target/SPIRV/ @maarquitos14 @aobolensk @idubinov @MrSidims @AlexVlx @michalpaszkowski @alexander-shaposhnikov @farzonl @dnovillo

@@ -43,7 +43,7 @@ class RISCVTuneInfo {
   bits<32> MaxLoadsPerMemcmpOptSize = 4;
   bits<32> MaxLoadsPerMemcmp = 8;
 
-  bits<8> MaxVectorCoalesceElts = 2;
+  bits<8> MaxVectorCoalesceElts = 1;
 
   // The direction of PostRA scheduling.
   code PostRASchedDirection = TopDown;
@@ -1152,7 +1152,7 @@ def XUANTIE_C920V2 : RISCVProcessorModel<"xt-c920v2",
                                           TunePostRAScheduler]>;
 
 def GAISLER_GR765 : RISCVProcessorModel<"gaisler-gr765",
-                                        NoSchedModel,
+                                        GaislerGR765Model,
                                         [Feature64Bit,
                                          FeatureStdExtI,
                                          FeatureStdExtZifencei,

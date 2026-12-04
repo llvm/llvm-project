@@ -14,6 +14,7 @@
 #include "orc-rt/bedrock/sps/CallSPSCI.h"
 #include "orc-rt/bedrock/sps/DWARFEHFrameRegistrarSPSCI.h"
 #include "orc-rt/bedrock/sps/GDBJITRegistrarSPSCI.h"
+#include "orc-rt/bedrock/sps/LoaderEngineSPSCI.h"
 #include "orc-rt/bedrock/sps/MemoryAccessSPSCI.h"
 #include "orc-rt/bedrock/sps/NativeDylibManagerSPSCI.h"
 #include "orc-rt/bedrock/sps/SessionSPSCI.h"
@@ -27,6 +28,7 @@ Error addAll(SimpleSymbolTable &ST) {
   AdderFn Adders[] = {
       addCall,
       addGDBJITRegistrar,
+      addLoaderEngine,
       addMemoryAccess,
       addNativeDylibManager,
       addSession,

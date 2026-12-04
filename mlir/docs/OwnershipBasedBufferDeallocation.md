@@ -386,6 +386,13 @@ check whether two MemRef values come from the same allocation at runtime (when
 the `buffer-deallocation-simplification` pass wasn't able to determine it
 statically).
 
+The pass, the `-ownership-based-buffer-deallocation` pass and the
+`-buffer-deallocation-pipeline` take an `allocation-op` option that names an
+operation implementing `AllocationOpInterface`, by default `memref.alloc`. A
+buffer that operation allocates is owned, a buffer any other operation
+allocates is not owned and thus not deallocated, and each deallocation is built
+by the named operation's `buildDealloc`.
+
 The same lowering of the `bufferization.dealloc` operation is also part of the
 `-convert-bufferization-to-memref` conversion pass which also lowers all the
 other operations of the bufferization dialect.

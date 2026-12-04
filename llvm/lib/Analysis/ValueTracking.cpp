@@ -272,16 +272,6 @@ bool llvm::isOnlyUsedInZeroEqualityComparison(const Instruction *I) {
   });
 }
 
-bool llvm::isKnownToBeAPowerOfTwo(const Value *V, const DataLayout &DL,
-                                  bool OrZero, AssumptionCache *AC,
-                                  const Instruction *CtxI,
-                                  const DominatorTree *DT, bool UseInstrInfo,
-                                  unsigned Depth) {
-  return ::isKnownToBeAPowerOfTwo(
-      V, OrZero, SimplifyQuery(DL, DT, AC, safeCtxI(V, CtxI), UseInstrInfo),
-      Depth);
-}
-
 static bool isKnownNonZero(const Value *V, const APInt &DemandedElts,
                            const SimplifyQuery &Q, unsigned Depth);
 
@@ -354,12 +344,12 @@ unsigned llvm::ComputeNumSignBits(const Value *V, const DataLayout &DL,
       V, SimplifyQuery(DL, DT, AC, safeCtxI(V, CtxI), UseInstrInfo), Depth);
 }
 
-unsigned llvm::ComputeMaxSignificantBits(const Value *V, const DataLayout &DL,
-                                         AssumptionCache *AC,
-                                         const Instruction *CtxI,
-                                         const DominatorTree *DT,
+unsigned llvm::ComputeMaxSignificantBits(const Value *V,
+                                         const SimplifyQuery &SQ,
                                          unsigned Depth) {
-  unsigned SignBits = ComputeNumSignBits(V, DL, AC, CtxI, DT, Depth);
+  // TODO: Should use the SimplifyQuery API of ComputeNumSignBits.
+  unsigned SignBits = ComputeNumSignBits(V, SQ.DL, SQ.AC, SQ.CtxI, SQ.DT,
+                                         /*UseInstrInfo=*/true, Depth);
   return V->getType()->getScalarSizeInBits() - SignBits + 1;
 }
 
@@ -704,8 +694,7 @@ static bool isEphemeralValueOf(const Instruction *I, const Value *E) {
   bool ReachesI = false;
   while (!WorkList.empty()) {
     const Instruction *V = WorkList.pop_back_val();
-    for (const User *U : V->users()) {
-      const auto *UI = cast<Instruction>(U);
+    for (const Instruction *UI : V->users()) {
       if (UI == I) {
         ReachesI = true;
         continue;
@@ -1065,6 +1054,16 @@ static void computeKnownBitsFromCmp(const Value *V, CmpInst::Predicate Pred,
         Known.Zero.setHighBits(
             (*C - (Pred == ICmpInst::ICMP_ULT)).countLeadingZeros());
       }
+    }
+    if (Pred == ICmpInst::ICMP_SGT) {
+      // X | Y s> -1 -> X s> -1 && Y s> -1
+      if (C->isAllOnes() && match(LHS, m_c_Or(m_V, m_Value())))
+        Known.makeNonNegative();
+    }
+    if (Pred == ICmpInst::ICMP_SLT) {
+      // X & Y s< 0 -> X s< 0 && Y s< 0
+      if (C->isZero() && match(LHS, m_c_And(m_V, m_Value())))
+        Known.makeNegative();
     }
   } break;
   }
@@ -2170,7 +2169,7 @@ static void computeKnownBitsFromOperator(const Operator *I,
 
         // See if we can further use a conditional branch into the phi
         // to help us determine the range of the value.
-        if (!Known2.isConstant()) {
+        if (!Known2.isConstant() && IncValue->getType()->isIntegerTy()) {
           CmpPredicate Pred;
           Value *RHSValue = nullptr;
           BasicBlock *TrueSucc, *FalseSucc;
@@ -2184,24 +2183,28 @@ static void computeKnownBitsFromOperator(const Operator *I,
               // If we're using the false successor, invert the predicate.
               if (FalseSucc == CtxPhi->getParent())
                 Pred = CmpInst::getInversePredicate(Pred);
-              // Get the knownbits implied by the incoming phi condition.
-              KnownBits RHSKnown = computeKnownBits(
-                  RHSValue, DemandedElts, RecQ, MaxAnalysisRecursionDepth - 1);
-              if (!RHSKnown.isUnknown()) {
-                ConstantRange RHSRange = ConstantRange::fromKnownBits(
-                    RHSKnown, /*IsSigned=*/ICmpInst::isSigned(Pred));
-                auto CR = ConstantRange::makeAllowedICmpRegion(Pred, RHSRange);
-                KnownBits KnownUnion = Known2.unionWith(CR.toKnownBits());
-                // We can have conflicts here if we are analyzing deadcode (its
-                // impossible for us reach this BB based the icmp).
-                if (KnownUnion.hasConflict()) {
-                  // No reason to continue analyzing in a known dead region, so
-                  // just resetAll and break. This will cause us to also exit
-                  // the outer loop.
-                  Known.resetAll();
-                  break;
+              // ICMP_NE does not usefully bound the range.
+              if (Pred != CmpInst::ICMP_NE) {
+                KnownBits RHSKnown =
+                    computeKnownBits(RHSValue, DemandedElts, RecQ,
+                                     MaxAnalysisRecursionDepth - 1);
+                if (!RHSKnown.isUnknown()) {
+                  ConstantRange RHSRange = ConstantRange::fromKnownBits(
+                      RHSKnown, ICmpInst::isSigned(Pred));
+                  auto CR =
+                      ConstantRange::makeAllowedICmpRegion(Pred, RHSRange);
+                  KnownBits KnownUnion = Known2.unionWith(CR.toKnownBits());
+                  // We can have conflicts here if we are analyzing deadcode
+                  // (its impossible for us reach this BB based the icmp).
+                  if (KnownUnion.hasConflict()) {
+                    // No reason to continue analyzing in a known dead region,
+                    // so just resetAll and break. This will cause us to also
+                    // exit the outer loop.
+                    Known.resetAll();
+                    break;
+                  }
+                  Known2 = KnownUnion;
                 }
-                Known2 = KnownUnion;
               }
             }
           }
@@ -6616,6 +6619,24 @@ static bool isGuaranteedNotToBeUndefOrPoison(
         isa<ConstantPointerNull>(C) || isa<Function>(C) || isa<ConstantData>(C))
       return true;
 
+    // Limit constexpr GEPs to just two operands for simplicity, since when the
+    // GEP has a inbounds/nuw flags we need to ensure that every addition to the
+    // underlying object will stay inbound and not wrap.
+    const Value *BaseObj;
+    const APInt *BaseOff;
+    if (C && CtxI &&
+        match(C, m_PtrAdd(CtxI->getDataLayout(), m_Value(BaseObj),
+                          m_APInt(BaseOff)))) {
+      const GlobalVariable *GV = dyn_cast<GlobalVariable>(BaseObj);
+      // Exclude global variables with absolute symbol refs or external weak
+      // linkage because these could be null.
+      if (GV && !GV->isAbsoluteSymbolRef() && !GV->hasExternalWeakLinkage() &&
+          BaseOff->sge(0) &&
+          BaseOff->slt(GV->getGlobalSize(CtxI->getDataLayout()))) {
+        return true;
+      }
+    }
+
     if (C->getType()->isVectorTy() || C->getType()->isAggregateType()) {
       if (isa<ConstantExpr>(C)) {
         // Scalable vectors can use a ConstantExpr to build a splat.
@@ -6804,8 +6825,8 @@ bool llvm::mustExecuteUBIfPoisonOnPathTo(Instruction *Root,
       continue;
 
     if (KnownPoison.insert(I).second)
-      for (const User *User : I->users())
-        Worklist.push_back(cast<Instruction>(User));
+      for (const Instruction *User : I->users())
+        Worklist.push_back(User);
   }
 
   // Might be non-UB, or might have a path we couldn't prove must execute on
@@ -9406,6 +9427,20 @@ void llvm::findValuesAffectedByCondition(
             if (match(A, m_And(m_Value(X), m_Value(Y))) ||
                 match(A, m_Or(m_Value(X), m_Value(Y))) ||
                 match(A, m_NUWAdd(m_Value(X), m_Value(Y)))) {
+              AddAffected(X);
+              AddAffected(Y);
+            }
+          }
+          if (ICmpInst::isSigned(Pred)) {
+            // X | Y s> -1 -> X s> -1 && Y s> -1
+            Value *Y = nullptr;
+            if (match(B, m_AllOnes()) &&
+                match(A, m_Or(m_Value(X), m_Value(Y)))) {
+              AddAffected(X);
+              AddAffected(Y);
+            }
+            // X & Y s< 0 -> X s< 0 && Y s< 0
+            if (match(B, m_Zero()) && match(A, m_And(m_Value(X), m_Value(Y)))) {
               AddAffected(X);
               AddAffected(Y);
             }
