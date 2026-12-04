@@ -12,11 +12,13 @@
 #include "mlir/Analysis/Presburger/PresburgerSpace.h"
 #include "mlir/Analysis/Presburger/Simplex.h"
 #include "mlir/Analysis/Presburger/Utils.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallBitVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Support/raw_ostream.h"
 #include <cassert>
+#include <deque>
 #include <functional>
 #include <optional>
 #include <utility>
@@ -1042,6 +1044,157 @@ PresburgerRelation PresburgerRelation::simplify() const {
   return result;
 }
 
+PresburgerRelation
+PresburgerRelation::gist(const IntegerRelation &context) const {
+  assert(space.isCompatible(context.getSpace()) && "Spaces should match");
+  // Anything is the universe in an obviously empty context.
+  if (context.isObviouslyEmpty())
+    return getUniverse(getSpace());
+
+  PresburgerRelation result(getSpace());
+  for (const IntegerRelation &disjunct : disjuncts) {
+    IntegerRelation simplified = disjunct;
+    simplified.gist(context);
+    if (simplified.isObviouslyEmpty())
+      continue;
+    // If a disjunct becomes the universe, so does the whole union.
+    if (simplified.getNumConstraints() == 0)
+      return getUniverse(getSpace());
+    result.unionInPlace(simplified);
+  }
+  return result;
+}
+
+/// Returns a convex over-approximation of `context`, which must not be
+/// obviously empty, to be used as the context for simplifying `rel`: the
+/// universe together with those constraints of the disjuncts of `context` and
+/// of `rel` that do not involve local variables and that hold in every disjunct
+/// of `context`. Including the constraints of `rel` allows constraints of `rel`
+/// to be simplified away that are implied by every disjunct of the context but
+/// not by its simple hull. This follows ISL's
+/// isl_map_unshifted_simple_hull_from_map_list, which is used by isl_map_gist.
+static IntegerRelation
+getValidConstraintsHull(const PresburgerRelation &context,
+                        const PresburgerRelation &rel) {
+  const PresburgerSpace &space = context.getSpace();
+  assert(space.getNumLocalVars() == 0 && "space should not have locals");
+  unsigned numVars = space.getNumVars();
+
+  // A Simplex for each non-empty disjunct of the context.
+  SmallVector<Simplex, 2> simplices;
+  SmallVector<const IntegerRelation *, 2> nonEmptyCtxDisjuncts;
+  for (const IntegerRelation &disjunct : context.getAllDisjuncts()) {
+    if (disjunct.isObviouslyEmpty())
+      continue;
+    simplices.emplace_back(disjunct);
+    if (simplices.back().isEmpty()) {
+      simplices.pop_back();
+      continue;
+    }
+    nonEmptyCtxDisjuncts.emplace_back(&disjunct);
+  }
+  if (simplices.empty())
+    return IntegerRelation::getEmpty(space);
+
+  // Check whether the constraint with coefficients `coeffs` over the non-local
+  // variables holds in every disjunct of the context. If `skipSimplexIdx` is
+  // set, that Simplex comes from the disjunct that originated the constraint
+  // and does not need to be re-checked.
+  SmallVector<DynamicAPInt, 8> padded;
+  auto isValid = [&](ArrayRef<DynamicAPInt> coeffs, bool isEq,
+                     std::optional<unsigned> skipSimplexIdx) {
+    for (auto [idx, simplex] : llvm::enumerate(simplices)) {
+      if (skipSimplexIdx && idx == *skipSimplexIdx)
+        continue;
+      padded.assign(coeffs.begin(), coeffs.end() - 1);
+      padded.append(simplex.getNumVariables() - numVars, DynamicAPInt(0));
+      padded.emplace_back(coeffs.back());
+      if (isEq ? !simplex.isRedundantEquality(padded)
+               : !simplex.isRedundantInequality(padded))
+        return false;
+    }
+    return true;
+  };
+
+  IntegerRelation hull = IntegerRelation::getUniverse(space);
+  // Deduplicate normalized candidates across disjuncts to avoid redundant LP
+  // solves. Use a deque so ArrayRef keys stored in the DenseSets remain valid.
+  std::deque<SmallVector<DynamicAPInt, 8>> candidateStorage;
+  llvm::SmallDenseSet<ArrayRef<DynamicAPInt>> seenEqs, seenIneqs;
+  SmallVector<DynamicAPInt, 8> candidate;
+  auto addCandidates = [&](const IntegerRelation &disjunct,
+                           std::optional<unsigned> skipSimplexIdx) {
+    unsigned numLocals = disjunct.getNumLocalVars();
+    // Returns false if the constraint involves local variables, is trivially
+    // valid, or was already seen; otherwise, stores the normalized constraint
+    // without the local columns in `candidate`.
+    auto extract = [&](ArrayRef<DynamicAPInt> coeffs, bool isEq) {
+      if (llvm::any_of(coeffs.slice(numVars, numLocals),
+                       [](const DynamicAPInt &c) { return c != 0; }))
+        return false;
+      candidate.assign(coeffs.begin(), coeffs.begin() + numVars);
+      candidate.emplace_back(coeffs.back());
+      bool linearAllZero =
+          llvm::all_of(ArrayRef<DynamicAPInt>(candidate).drop_back(),
+                       [](const DynamicAPInt &c) { return c == 0; });
+      if (linearAllZero &&
+          (isEq ? candidate.back() == 0 : candidate.back() >= 0))
+        return false;
+      normalizeRange(candidate);
+      llvm::SmallDenseSet<ArrayRef<DynamicAPInt>> &seen =
+          isEq ? seenEqs : seenIneqs;
+      if (seen.contains(candidate))
+        return false;
+      candidateStorage.emplace_back(candidate);
+      seen.insert(candidateStorage.back());
+      return true;
+    };
+    for (unsigned i = 0, e = disjunct.getNumEqualities(); i < e; ++i)
+      if (extract(disjunct.getEquality(i), /*isEq=*/true) &&
+          isValid(candidate, /*isEq=*/true, skipSimplexIdx))
+        hull.addEquality(candidate);
+    for (unsigned i = 0, e = disjunct.getNumInequalities(); i < e; ++i)
+      if (extract(disjunct.getInequality(i), /*isEq=*/false) &&
+          isValid(candidate, /*isEq=*/false, skipSimplexIdx))
+        hull.addInequality(candidate);
+  };
+  for (auto [idx, disjunct] : llvm::enumerate(nonEmptyCtxDisjuncts))
+    addCandidates(*disjunct, idx);
+  for (const IntegerRelation &disjunct : rel.getAllDisjuncts())
+    addCandidates(disjunct, /*skipSimplexIdx=*/std::nullopt);
+
+  hull.simplify();
+  return hull;
+}
+
+PresburgerRelation
+PresburgerRelation::gist(const PresburgerRelation &context) const {
+  assert(space.isCompatible(context.getSpace()) && "Spaces should match");
+
+  // Anything is the universe in an empty context, and the universe stays the
+  // universe (canonicalized to a single unconstrained disjunct).
+  if (isObviouslyUniverse() || context.isObviouslyEmpty() ||
+      isObviouslyEqual(context))
+    return getUniverse(getSpace());
+  // In the universe context, simplify each disjunct independently so redundant
+  // constraints and empty disjuncts are removed consistently with the convex
+  // overload.
+  if (context.isObviouslyUniverse())
+    return gist(IntegerRelation::getUniverse(getSpace()));
+  // With multiple disjuncts, the per-disjunct simplification may not be able
+  // to detect that the context is a subset of `this`, in which case all
+  // constraints can be removed. Guard with `hasOnlyDivLocals()` as a cost
+  // check to avoid expensive Fourier-Motzkin elimination
+  // (`computeReprWithOnlyDivLocals`) during subtraction on non-div locals.
+  if ((getNumDisjuncts() != 1 || context.getNumDisjuncts() != 1) &&
+      hasOnlyDivLocals() && context.isSubsetOf(*this))
+    return getUniverse(getSpace());
+
+  if (context.getNumDisjuncts() == 1)
+    return gist(context.getDisjunct(0));
+  return gist(getValidConstraintsHull(context, *this));
+}
+
 bool PresburgerRelation::isFullDim() const {
   return llvm::any_of(getAllDisjuncts(), [](IntegerRelation disjunct) {
     return disjunct.isFullDim();
@@ -1094,4 +1247,12 @@ PresburgerSet PresburgerSet::subtract(const PresburgerRelation &set) const {
 
 PresburgerSet PresburgerSet::coalesce() const {
   return PresburgerSet(PresburgerRelation::coalesce());
+}
+
+PresburgerSet PresburgerSet::gist(const IntegerRelation &context) const {
+  return PresburgerSet(PresburgerRelation::gist(context));
+}
+
+PresburgerSet PresburgerSet::gist(const PresburgerRelation &context) const {
+  return PresburgerSet(PresburgerRelation::gist(context));
 }
