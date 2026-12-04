@@ -18,7 +18,6 @@
 
 ---
 name: multi_def_reg
-tracksRegLiveness: true
 machineFunctionInfo:
   isEntryFunction: true
 body: |

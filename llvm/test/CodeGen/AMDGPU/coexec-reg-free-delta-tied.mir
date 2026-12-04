@@ -18,7 +18,6 @@
 # order.
 ---
 name: in_region_and_live_in
-tracksRegLiveness: true
 machineFunctionInfo:
   isEntryFunction: true
 body: |
@@ -56,7 +55,6 @@ body: |
 # register.
 ---
 name: in_place_form
-tracksRegLiveness: true
 isSSA: false
 machineFunctionInfo:
   isEntryFunction: true
@@ -95,7 +93,6 @@ body: |
 # later in the source.
 ---
 name: above_growth
-tracksRegLiveness: true
 machineFunctionInfo:
   isEntryFunction: true
 body: |

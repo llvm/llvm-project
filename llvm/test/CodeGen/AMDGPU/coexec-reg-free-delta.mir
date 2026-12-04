@@ -12,7 +12,6 @@
 
 ---
 name: wide_def_is_not_a_free
-tracksRegLiveness: true
 machineFunctionInfo:
   isEntryFunction: true
 body: |

@@ -19,7 +19,6 @@
 # used to count as nothing, which tied the two and kept %av first.
 ---
 name: av_def
-tracksRegLiveness: true
 machineFunctionInfo:
   isEntryFunction: true
 body: |
@@ -47,7 +46,6 @@ body: |
 # never die at %first, which would grow it by one too and keep %second first.
 ---
 name: av_read_lanes
-tracksRegLiveness: true
 machineFunctionInfo:
   isEntryFunction: true
 body: |
@@ -81,7 +79,6 @@ body: |
 # too and %second would stay first.
 ---
 name: vgpr_subreg_def
-tracksRegLiveness: true
 machineFunctionInfo:
   isEntryFunction: true
 body: |
