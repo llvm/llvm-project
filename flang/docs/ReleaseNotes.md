@@ -187,6 +187,11 @@ page](https://llvm.org/releases/).
   
 - Added `-b <arg>` on AIX, which passes `-b <arg>` to the linker.
 
+- Added `-fcompensated-sum` to enable compensated summation for the
+  `SUM` intrinsic on `REAL` and `COMPLEX` arrays. This can reduce the rounding
+  error that accumulates when adding array elements. The option is disabled
+  by default.
+
 ## Windows Support
 
 ## Fortran Language Changes in Flang
