@@ -1534,17 +1534,19 @@ public:
     return Res;
   }
 
-  bool isExtend() const {
+  DiagnosticPredicate isExtend() const {
     if (!isShiftExtend())
-      return false;
+      return DiagnosticPredicate::NoMatch;
 
     AArch64_AM::ShiftExtendType ET = getShiftExtendType();
-    return (ET == AArch64_AM::UXTB || ET == AArch64_AM::SXTB ||
-            ET == AArch64_AM::UXTH || ET == AArch64_AM::SXTH ||
-            ET == AArch64_AM::UXTW || ET == AArch64_AM::SXTW ||
-            ET == AArch64_AM::UXTX || ET == AArch64_AM::SXTX ||
-            ET == AArch64_AM::LSL) &&
-           getShiftExtendAmount() <= 4;
+    if (ET != AArch64_AM::UXTB && ET != AArch64_AM::SXTB &&
+        ET != AArch64_AM::UXTH && ET != AArch64_AM::SXTH &&
+        ET != AArch64_AM::UXTW && ET != AArch64_AM::SXTW &&
+        ET != AArch64_AM::UXTX && ET != AArch64_AM::SXTX &&
+        ET != AArch64_AM::LSL)
+      return DiagnosticPredicate::NoMatch;
+
+    return DiagnosticPredicate(getShiftExtendAmount() <= 4);
   }
 
   bool isExtend64() const {
@@ -1591,27 +1593,29 @@ public:
             getShiftExtendAmount() == 0);
   }
 
-  template <unsigned width>
-  bool isArithmeticShifter() const {
+  template <unsigned width> DiagnosticPredicate isArithmeticShifter() const {
     if (!isShifter())
-      return false;
+      return DiagnosticPredicate::NoMatch;
 
     // An arithmetic shifter is LSL, LSR, or ASR.
     AArch64_AM::ShiftExtendType ST = getShiftExtendType();
-    return (ST == AArch64_AM::LSL || ST == AArch64_AM::LSR ||
-            ST == AArch64_AM::ASR) && getShiftExtendAmount() < width;
+    if (ST != AArch64_AM::LSL && ST != AArch64_AM::LSR && ST != AArch64_AM::ASR)
+      return DiagnosticPredicate::NoMatch;
+
+    return DiagnosticPredicate(getShiftExtendAmount() < width);
   }
 
-  template <unsigned width>
-  bool isLogicalShifter() const {
+  template <unsigned width> DiagnosticPredicate isLogicalShifter() const {
     if (!isShifter())
-      return false;
+      return DiagnosticPredicate::NoMatch;
 
     // A logical shifter is LSL, LSR, ASR or ROR.
     AArch64_AM::ShiftExtendType ST = getShiftExtendType();
-    return (ST == AArch64_AM::LSL || ST == AArch64_AM::LSR ||
-            ST == AArch64_AM::ASR || ST == AArch64_AM::ROR) &&
-           getShiftExtendAmount() < width;
+    if (ST != AArch64_AM::LSL && ST != AArch64_AM::LSR &&
+        ST != AArch64_AM::ASR && ST != AArch64_AM::ROR)
+      return DiagnosticPredicate::NoMatch;
+
+    return DiagnosticPredicate(getShiftExtendAmount() < width);
   }
 
   bool isMovImm32Shifter() const {
