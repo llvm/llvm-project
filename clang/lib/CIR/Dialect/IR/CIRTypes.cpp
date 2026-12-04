@@ -637,57 +637,18 @@ bool UnionType::isLayoutIdentical(const UnionType &other) {
 }
 
 //===----------------------------------------------------------------------===//
-// RecordType view-class method implementations
+// RecordType interface helpers
 //===----------------------------------------------------------------------===//
 
-llvm::ArrayRef<mlir::Type> RecordType::getMembers() const {
-  if (auto s = mlir::dyn_cast<StructType>(*this))
-    return s.getMembers();
-  return mlir::cast<UnionType>(*this).getMembers();
-}
-mlir::StringAttr RecordType::getName() const {
-  if (auto s = mlir::dyn_cast<StructType>(*this))
-    return s.getName();
-  return mlir::cast<UnionType>(*this).getName();
-}
-bool RecordType::isIncomplete() const {
-  if (auto s = mlir::dyn_cast<StructType>(*this))
-    return s.isIncomplete();
-  return mlir::cast<UnionType>(*this).isIncomplete();
-}
-bool RecordType::getPacked() const {
-  if (auto s = mlir::dyn_cast<StructType>(*this))
-    return s.getPacked();
-  return mlir::cast<UnionType>(*this).getPacked();
-}
-bool RecordType::getPadded() const {
-  if (auto s = mlir::dyn_cast<StructType>(*this))
-    return s.getPadded();
-  return mlir::cast<UnionType>(*this).getPadded();
-}
-llvm::ArrayRef<RecordMemberKind> RecordType::getMemberKinds() const {
-  if (auto s = mlir::dyn_cast<StructType>(*this))
-    return s.getMemberKinds();
-  return mlir::cast<UnionType>(*this).getMemberKinds();
-}
 bool RecordType::isClass() const {
-  if (auto s = mlir::dyn_cast<StructType>(*this))
-    return s.isClass();
-  return false;
+  auto s = mlir::dyn_cast<StructType>(*this);
+  return s && s.isClass();
 }
 bool RecordType::isStruct() const {
-  if (auto s = mlir::dyn_cast<StructType>(*this))
-    return s.isStruct();
-  return false;
+  auto s = mlir::dyn_cast<StructType>(*this);
+  return s && s.isStruct();
 }
-std::string RecordType::getKindAsStr() const {
-  if (mlir::isa<UnionType>(*this))
-    return "union";
-  return mlir::cast<StructType>(*this).getKindAsStr();
-}
-std::string RecordType::getPrefixedName() const {
-  return getKindAsStr() + "." + getName().getValue().str();
-}
+bool RecordType::isUnion() const { return mlir::isa<UnionType>(*this); }
 void RecordType::complete(ArrayRef<Type> members, bool packed,
                           mlir::Type padding,
                           ArrayRef<RecordMemberKind> memberKinds) {
@@ -697,12 +658,6 @@ void RecordType::complete(ArrayRef<Type> members, bool packed,
   }
   return mlir::cast<UnionType>(*this).complete(members, packed, padding,
                                                memberKinds);
-}
-uint64_t RecordType::getElementOffset(const mlir::DataLayout &dataLayout,
-                                      unsigned idx) const {
-  if (mlir::isa<UnionType>(*this))
-    return 0;
-  return mlir::cast<StructType>(*this).getElementOffset(dataLayout, idx);
 }
 bool RecordType::isLayoutIdentical(const RecordType &other) {
   if (auto s = mlir::dyn_cast<StructType>(*this)) {
@@ -716,21 +671,6 @@ bool RecordType::isLayoutIdentical(const RecordType &other) {
     return false;
   }
   return false;
-}
-bool RecordType::isABIConvertedRecord() const {
-  if (auto s = mlir::dyn_cast<StructType>(*this))
-    return s.isABIConvertedRecord();
-  return mlir::cast<UnionType>(*this).isABIConvertedRecord();
-}
-mlir::StringAttr RecordType::getABIConvertedName() const {
-  if (auto s = mlir::dyn_cast<StructType>(*this))
-    return s.getABIConvertedName();
-  return mlir::cast<UnionType>(*this).getABIConvertedName();
-}
-void RecordType::removeABIConversionNamePrefix() {
-  if (auto s = mlir::dyn_cast<StructType>(*this))
-    return s.removeABIConversionNamePrefix();
-  return mlir::cast<UnionType>(*this).removeABIConversionNamePrefix();
 }
 
 bool RecordType::isEmptyForABI() const {

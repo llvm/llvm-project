@@ -1065,6 +1065,7 @@ class CIR_RecordTypeBase<string name, string typeMnemonic>
     : CIR_Type<name, typeMnemonic, [
         DeclareTypeInterfaceMethods<DataLayoutTypeInterface>,
         DeclareTypeInterfaceMethods<CIR_SizedTypeInterface>,
+        CIR_RecordTypeInterface,
         MutableType,
       ]> {
   // The parameters every record starts with.
