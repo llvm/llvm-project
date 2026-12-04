@@ -670,6 +670,10 @@ Makes programs 10x faster by doing Special New Thing.
 * Python 3.11 or later is now required for building LLDB 24 on Windows.
 * For better performance, LLDB now turns off the Windows debug heap by default when debugging.
   If you need the debug heap enabled, set `platform.plugin.windows.disable-debug-heap` to `false`.
+* The DIA PDB symbol file reader has been removed. All PDBs now use the native 
+  reader, which became the default in LLDB 22. With this, support for
+  `LLDB_USE_NATIVE_PDB_READER` and `plugin.symbol-file.pdb.reader` has been 
+  removed.
 
 ### Changes to BOLT
 

@@ -18,7 +18,6 @@ add_lldb_unittest(SymbolFileDWARFTests
     lldbSymbol
     lldbPluginObjectFilePECOFF
     lldbPluginSymbolFileDWARF
-    lldbPluginSymbolFilePDB
     lldbPluginTypeSystemClang
     lldbPluginTypeSystemFortran
     lldbPluginPlatformMacOSX

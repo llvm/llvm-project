@@ -149,8 +149,8 @@ lldb_plugins += [
     "SymbolFileDWARF",
   ],
   [
-    "//lldb/source/Plugins/SymbolFile/PDB",
-    "SymbolFilePDB",
+    "//lldb/source/Plugins/SymbolFile/NativePDB",
+    "SymbolFileNativePDB",
   ],
   [
     "//lldb/source/Plugins/SymbolFile/Symtab",
