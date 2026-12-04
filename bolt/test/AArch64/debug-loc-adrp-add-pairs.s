@@ -26,28 +26,25 @@
 # CHECK: 0x{{0*}}[[#FOO]] {{.*}} is_stmt{{$}}
 # CHECK: 0x{{0*}}[[#BAR]] {{.*}} is_stmt{{$}}
 
-        .data
-        .p2align 3
+    .data
+    .p2align 3
 table:
     .xword 2
     .size table,.-table
 
-
-        .text
-        .globl foo
-        .type foo,@function
+    .text
+    .globl foo
+    .type foo,@function
 foo:
     adrp x0, table
-
     add x0, x0, :lo12:table
     ret
     .size foo,.-foo
 
-        .text
-        .type bar,@function
+    .text
+    .type bar,@function
 bar:
     nop
-
     ldr x0, table
     ret
     .size bar,.-bar
