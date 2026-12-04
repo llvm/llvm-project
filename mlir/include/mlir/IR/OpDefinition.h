@@ -123,7 +123,9 @@ public:
   }
 
   /// Dump this operation.
-  void dump() { state->dump(); }
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+  LLVM_DUMP_METHOD void dump();
+#endif
 
   /// The source location the operation was defined or derived from.
   Location getLoc() { return state->getLoc(); }
@@ -1643,7 +1645,12 @@ foldTrait(Operation *, ArrayRef<Attribute>, SmallVectorImpl<OpFoldResult> &) {
 template <typename... Ts>
 LogicalResult foldTraits(Operation *op, ArrayRef<Attribute> operands,
                          SmallVectorImpl<OpFoldResult> &results) {
-  return success((succeeded(foldTrait<Ts>(op, operands, results)) || ...));
+  // Reuse one no-op specialization for traits without a folder.
+  return success(
+      (succeeded(
+           foldTrait<std::conditional_t<detect_has_any_fold_trait<Ts>::value,
+                                        Ts, void>>(op, operands, results)) ||
+       ...));
 }
 
 //===----------------------------------------------------------------------===//
@@ -1676,7 +1683,11 @@ LogicalResult verifyTrait(Operation *op) {
 /// Given a set of traits, return the result of verifying the given operation.
 template <typename... Ts>
 LogicalResult verifyTraits(Operation *op) {
-  return success((succeeded(verifyTrait<Ts>(op)) && ...));
+  // Avoid instantiating an identical no-op verifier for each absent hook.
+  return success(
+      (succeeded(verifyTrait<std::conditional_t<
+                     detect_has_verify_trait<Ts>::value, Ts, void>>(op)) &&
+       ...));
 }
 
 /// Verify the given trait if it provides a region verifier.
@@ -1692,7 +1703,12 @@ LogicalResult verifyRegionTrait(Operation *op) {
 /// given operation.
 template <typename... Ts>
 LogicalResult verifyRegionTraits(Operation *op) {
-  return success((succeeded(verifyRegionTrait<Ts>(op)) && ...));
+  // Avoid instantiating an identical no-op verifier for each absent hook.
+  return success(
+      (succeeded(
+           verifyRegionTrait<std::conditional_t<
+               detect_has_verify_region_trait<Ts>::value, Ts, void>>(op)) &&
+       ...));
 }
 } // namespace op_definition_impl
 
@@ -2135,10 +2151,9 @@ private:
   }
 
   static constexpr bool hasNoDataMembers() {
-    // Checking that the derived class does not define any member by comparing
-    // its size to an ad-hoc EmptyOp.
-    class EmptyOp : public Op<EmptyOp, Traits...> {};
-    return sizeof(ConcreteType) == sizeof(EmptyOp);
+    // Compare with the existing base instead of instantiating the traits again
+    // for an otherwise unused operation type.
+    return sizeof(ConcreteType) == sizeof(Op);
   }
 
   /// Allow access to internal implementation methods.
@@ -2162,8 +2177,18 @@ public:
 protected:
   /// Returns the impl interface instance for the given operation.
   static typename InterfaceBase::Concept *getInterfaceFor(Operation *op) {
-    OperationName name = op->getName();
+    return getInterfaceFor(op->getName());
+  }
 
+  /// A static interface method requires the named operation to provide a model.
+  static const typename InterfaceBase::Concept *
+  getInterfaceForStaticMethod(OperationName name) {
+    auto *model = getInterfaceFor(name);
+    assert(model && "expected operation to implement the interface");
+    return model;
+  }
+
+  static typename InterfaceBase::Concept *getInterfaceFor(OperationName name) {
 #ifndef NDEBUG
     // Check that the current interface isn't an unresolved promise for the
     // given operation.
@@ -2175,15 +2200,9 @@ protected:
 #endif
 
     // Access the raw interface from the operation info.
-    if (std::optional<RegisteredOperationName> rInfo =
-            name.getRegisteredInfo()) {
+    if (std::optional<RegisteredOperationName> rInfo = name.getRegisteredInfo())
       if (auto *opIface = rInfo->getInterface<ConcreteType>())
         return opIface;
-      // Fallback to the dialect to provide it with a chance to implement this
-      // interface for this operation.
-      return rInfo->getDialect().getRegisteredInterfaceForOp<ConcreteType>(
-          op->getName());
-    }
     // Fallback to the dialect to provide it with a chance to implement this
     // interface for this operation.
     if (Dialect *dialect = name.getDialect())

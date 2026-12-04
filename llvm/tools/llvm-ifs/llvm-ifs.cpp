@@ -22,9 +22,7 @@
 #include "llvm/Support/Driver.h"
 #include "llvm/Support/Errc.h"
 #include "llvm/Support/Error.h"
-#include "llvm/Support/FileOutputBuffer.h"
 #include "llvm/Support/MemoryBuffer.h"
-#include "llvm/Support/Path.h"
 #include "llvm/Support/VersionTuple.h"
 #include "llvm/Support/WithColor.h"
 #include "llvm/Support/YAMLTraits.h"
@@ -45,7 +43,7 @@ using namespace llvm::ifs;
 #define DEBUG_TYPE "llvm-ifs"
 
 namespace {
-const VersionTuple IfsVersionCurrent(3, 0);
+const VersionTuple IfsVersionCurrent = IFSVersionCurrent;
 
 enum class FileFormat { IFS, ELF, TBD };
 } // end anonymous namespace
@@ -395,7 +393,8 @@ int llvm_ifs_main(int argc, char **argv, const llvm::ToolContext &) {
       Stub.NeededLibs = TargetStub->NeededLibs;
     } else {
       if (Stub.IfsVersion != TargetStub->IfsVersion) {
-        if (Stub.IfsVersion.getMajor() != IfsVersionCurrent.getMajor()) {
+        if (Stub.IfsVersion.getMajor() != IfsVersionCurrent.getMajor() ||
+            TargetStub->IfsVersion.getMajor() != IfsVersionCurrent.getMajor()) {
           WithColor::error()
               << "Interface Stub: IfsVersion Mismatch."
               << "\nFilenames: " << PreviousInputFilePath << " "
@@ -451,6 +450,15 @@ int llvm_ifs_main(int argc, char **argv, const llvm::ToolContext &) {
                            << Symbol.Size << "\n";
 
         return -1;
+      }
+      if (Symbol.Unique != SI->second.Unique) {
+        // A strong global symbol (!Weak && !Unique) overrides Unique; merging
+        // Weak and Unique vague-linkage symbols preserves Unique.
+        bool HasStrong = (!Symbol.Weak && !Symbol.Unique) ||
+                         (!SI->second.Weak && !SI->second.Unique);
+        SI->second.Weak = false;
+        SI->second.Unique = !HasStrong;
+        continue;
       }
       if (Symbol.Weak != SI->second.Weak) {
         Symbol.Weak = false;

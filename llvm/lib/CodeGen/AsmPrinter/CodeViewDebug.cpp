@@ -92,6 +92,10 @@ public:
     OS->emitIntValueInHex(Value, Size);
   }
 
+  void emitAPSIntValue(const APSInt &Value) override {
+    OS->emitIntValue(Value);
+  }
+
   void emitBinaryData(StringRef Data) override { OS->emitBinaryData(Data); }
 
   void AddComment(const Twine &T) override { OS->AddComment(T); }
@@ -759,6 +763,15 @@ void CodeViewDebug::emitTypeInformation() {
   OS.switchSection(Asm->getObjFileLowering().getCOFFDebugTypesSection());
   emitCodeViewMagicVersion();
 
+  // The records in TypeTable are already serialized, and .debug$H hashes those
+  // exact bytes. Decoding and re-encoding them through TypeRecordMapping is
+  // only needed to produce readable, commented assembly.
+  if (!OS.isVerboseAsm()) {
+    for (ArrayRef<uint8_t> Record : TypeTable.records())
+      OS.emitBinaryData(toStringRef(Record));
+    return;
+  }
+
   TypeTableCollection Table(TypeTable.records());
   TypeVisitorCallbackPipeline Pipeline;
 
@@ -1194,7 +1207,7 @@ void CodeViewDebug::emitDebugInfoForFunction(const Function *GV,
       ProcFlags |= ProcSymFlags::HasFP;
     if (GV->hasFnAttribute(Attribute::NoReturn))
       ProcFlags |= ProcSymFlags::IsNoReturn;
-    if (GV->hasFnAttribute(Attribute::NoInline))
+    if (GV->isNoInline())
       ProcFlags |= ProcSymFlags::IsNoInline;
     OS.emitInt8(static_cast<uint8_t>(ProcFlags));
     // Emit the function display name as a null-terminated string.
@@ -3391,8 +3404,8 @@ void CodeViewDebug::emitConstantSymbolRecord(const DIType *DTy, APSInt &Value,
 
   OS.AddComment("Value");
 
-  // Encoded integers shouldn't need more than 10 bytes.
-  uint8_t Data[10];
+  // Encoded integers shouldn't need more than 18 bytes.
+  uint8_t Data[18];
   BinaryStreamWriter Writer(Data, llvm::endianness::little);
   CodeViewRecordIO IO(Writer);
   cantFail(IO.mapEncodedInteger(Value));
@@ -3493,7 +3506,7 @@ void CodeViewDebug::emitDebugInfoForGlobal(const CVGlobalVariable &CVGV) {
     bool isUnsigned = isFloatDIType(DIGV->getType())
                           ? true
                           : DebugHandlerBase::isUnsignedDIType(DIGV->getType());
-    APSInt Value(APInt(/*BitWidth=*/64, DIE->getElement(1)), isUnsigned);
+    APSInt Value(APInt(/*BitWidth=*/64, DIE->getConstantValue()), isUnsigned);
     emitConstantSymbolRecord(DIGV->getType(), Value, QualifiedName);
   }
 }

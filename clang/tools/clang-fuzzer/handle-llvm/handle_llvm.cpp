@@ -16,13 +16,10 @@
 #include "handle_llvm.h"
 #include "input_arrays.h"
 
-#include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/CodeGen/CommandFlags.h"
 #include "llvm/CodeGen/MachineModuleInfo.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
-#include "llvm/ExecutionEngine/JITEventListener.h"
-#include "llvm/ExecutionEngine/JITSymbol.h"
 #include "llvm/ExecutionEngine/MCJIT.h"
 #include "llvm/ExecutionEngine/ObjectCache.h"
 #include "llvm/ExecutionEngine/RTDyldMemoryManager.h"
@@ -38,7 +35,6 @@
 #include "llvm/Passes/PassBuilder.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/SourceMgr.h"
-#include "llvm/Support/TargetSelect.h"
 #include "llvm/Target/TargetMachine.h"
 #include "llvm/TargetParser/Triple.h"
 
@@ -94,7 +90,7 @@ static void RunOptimizationPasses(raw_ostream &OS, Module &M,
   CGSCCAnalysisManager CGAM;
   ModuleAnalysisManager MAM;
 
-  PassBuilder PB;
+  PassBuilder PB(M.getContext());
 
   PB.registerModuleAnalyses(MAM);
   PB.registerCGSCCAnalyses(CGAM);
@@ -122,22 +118,24 @@ static std::string OptLLVM(const std::string &IR, CodeGenOptLevel OLvl) {
 
   Triple ModuleTriple(M->getTargetTriple());
   const TargetOptions Options =
-      codegen::InitTargetOptionsFromCodeGenFlags(ModuleTriple);
+      codegen::getTargetOptions(Context.getLibraryOptions(), ModuleTriple);
   std::string E;
-  const Target *TheTarget =
-      TargetRegistry::lookupTarget(codegen::getMArch(), ModuleTriple, E);
+  const Target *TheTarget = TargetRegistry::lookupTarget(
+      codegen::getMArch(Context.getLibraryOptions()), ModuleTriple, E);
   if (!TheTarget)
     ErrorAndExit(E);
 
   std::unique_ptr<TargetMachine> TM(TheTarget->createTargetMachine(
-      M->getTargetTriple(), codegen::getCPUStr(), codegen::getFeaturesStr(),
-      Options, codegen::getExplicitRelocModel(),
-      codegen::getExplicitCodeModel(), OLvl));
+      M->getTargetTriple(), codegen::getCPUStr(Context.getLibraryOptions()),
+      codegen::getFeaturesStr(Context.getLibraryOptions()), Options,
+      codegen::getExplicitRelocModel(Context.getLibraryOptions()),
+      codegen::getExplicitCodeModel(Context.getLibraryOptions()), OLvl));
   if (!TM)
     ErrorAndExit("Could not create target machine");
 
-  codegen::setFunctionAttributes(*M, codegen::getCPUStr(),
-                                 codegen::getFeaturesStr());
+  codegen::setFunctionAttributes(
+      *M, codegen::getCPUStr(Context.getLibraryOptions()),
+      codegen::getFeaturesStr(Context.getLibraryOptions()));
 
   // Add a pass that writes the optimized IR to an output stream
   std::string outString;
@@ -171,15 +169,15 @@ static void CreateAndRunJITFunc(const std::string &IR, CodeGenOptLevel OLvl) {
   Triple ModuleTriple(M->getTargetTriple());
 
   EngineBuilder builder(std::move(M));
-  builder.setMArch(codegen::getMArch());
-  builder.setMCPU(codegen::getCPUStr());
-  builder.setMAttrs(codegen::getFeatureList());
+  builder.setMArch(codegen::getMArch(Context.getLibraryOptions()));
+  builder.setMCPU(codegen::getCPUStr(Context.getLibraryOptions()));
+  builder.setMAttrs(codegen::getFeatureList(Context.getLibraryOptions()));
   builder.setErrorStr(&ErrorMsg);
   builder.setEngineKind(EngineKind::JIT);
   builder.setMCJITMemoryManager(std::make_unique<SectionMemoryManager>());
   builder.setOptLevel(OLvl);
   builder.setTargetOptions(
-      codegen::InitTargetOptionsFromCodeGenFlags(ModuleTriple));
+      codegen::getTargetOptions(Context.getLibraryOptions(), ModuleTriple));
 
   std::unique_ptr<ExecutionEngine> EE(builder.create());
   if (!EE)

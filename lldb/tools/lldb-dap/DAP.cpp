@@ -117,13 +117,11 @@ static std::string capitalize(llvm::StringRef str) {
 
 llvm::StringRef DAP::debug_adapter_path = "";
 
-DAP::DAP(Log &log, const ReplMode default_repl_mode,
-         const std::vector<String> &pre_init_commands, bool no_lldbinit,
-         llvm::StringRef client_name, DAPTransport &transport, MainLoop &loop)
-    : log(log), transport(transport), reference_storage(log, configuration),
-      broadcaster("lldb-dap"), repl_mode(default_repl_mode),
-      no_lldbinit(no_lldbinit), m_client_name(client_name), m_loop(loop) {
-  configuration.preInitCommands = pre_init_commands;
+DAP::DAP(llvm::StringRef client_name, SessionOptions session_options, Log &log,
+         DAPTransport &transport, MainLoop &loop)
+    : log(log), transport(transport), options(std::move(session_options)),
+      reference_storage(log, configuration), broadcaster("lldb-dap"),
+      m_client_name(client_name), m_loop(loop) {
   RegisterRequests();
 }
 
@@ -489,8 +487,8 @@ ReplMode DAP::DetectReplMode(lldb::SBFrame &frame, std::string &expression,
     return ReplMode::Command;
   }
 
-  if (repl_mode != ReplMode::Auto)
-    return repl_mode;
+  if (options.repl_mode != ReplMode::Auto)
+    return options.repl_mode;
 
   // To determine if the expression is a command or not, check if the first
   // term is a variable or command. If it's a variable in scope we will prefer
@@ -641,8 +639,7 @@ llvm::Error DAP::RunInitCommands() {
 }
 
 llvm::Error DAP::RunPreInitCommands() {
-  if (!RunLLDBCommands("Running preInitCommands:",
-                       configuration.preInitCommands))
+  if (!RunLLDBCommands("Running preInitCommands:", options.pre_init_commands))
     return createRunLLDBCommandsErrorMessage("preInitCommands");
   return llvm::Error::success();
 }
@@ -857,7 +854,18 @@ void DAP::Received(const protocol::Event &event) {
   // no-op, no supported events from the client to the server as of DAP v1.68.
 }
 
+void DAP::InterruptActiveAttach() {
+  std::lock_guard<std::mutex> guard(m_active_request_mutex);
+  if (m_active_request && m_active_request->command == "attach")
+    target.GetProcess().SendAsyncInterrupt();
+}
+
 void DAP::Received(const protocol::Request &request) {
+  // A disconnect must not wait behind a request that can block indefinitely,
+  // such as a waitFor attach.
+  if (request.command == "disconnect")
+    InterruptActiveAttach();
+
   const std::optional<CancelArguments> cancel_args =
       getArgumentsIfRequest<CancelArguments>(request, "cancel");
   if (cancel_args) {
@@ -874,6 +882,8 @@ void DAP::Received(const protocol::Request &request) {
       DAP_LOG(log, "interrupting inflight request (command={0} seq={1})",
               m_active_request->command, m_active_request->seq);
       debugger.RequestInterrupt();
+      if (m_active_request->command == "attach")
+        target.GetProcess().SendAsyncInterrupt();
     }
   }
 
@@ -893,11 +903,13 @@ void DAP::Received(const protocol::Response &response) {
 
 void DAP::OnError(llvm::Error error) {
   DAP_LOG_ERROR(log, std::move(error), "transport error: {0}");
+  InterruptActiveAttach();
   TerminateLoop(/*failed=*/true);
 }
 
 void DAP::OnClosed() {
   DAP_LOG(log, "transport closed");
+  InterruptActiveAttach();
   TerminateLoop();
 }
 
@@ -1311,7 +1323,7 @@ llvm::Error DAP::InitializeDebugger() {
   // extension used by the test suite to prevent sourcing `.lldbinit` and
   // changing its behavior. The CLI flag --no-lldbinit takes precedence over
   // the DAP parameter.
-  bool should_source_init_files = !no_lldbinit && sourceInitFile;
+  bool should_source_init_files = options.load_lldbinit && sourceInitFile;
   if (should_source_init_files) {
     debugger.SkipLLDBInitFiles(false);
     debugger.SkipAppInitFiles(false);

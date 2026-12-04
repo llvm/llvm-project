@@ -73,6 +73,28 @@ static void emitMethodNameAndArgs(const InterfaceMethod &method, StringRef name,
     os << " const";
 }
 
+/// Write the static overload's signature to `os`. Return the C++ identifier
+/// used for its `OperationName` parameter so the generated method body can
+/// refer to it. This is "odsOpName" with trailing underscores added as needed
+/// to avoid a collision with a declared parameter.
+static std::string emitStaticMethodSignature(const InterfaceMethod &method,
+                                             raw_ostream &os,
+                                             StringRef interfaceQualName = {}) {
+  std::string nameArg = "odsOpName";
+  while (llvm::any_of(method.getArguments(),
+                      [&](const auto &arg) { return arg.name == nameArg; }))
+    nameArg += '_';
+
+  emitCPPType(method.getReturnType(), os);
+  if (!interfaceQualName.empty())
+    os << interfaceQualName << "::";
+  os << method.getName() << "(::mlir::OperationName " << nameArg;
+  for (const auto &arg : method.getArguments())
+    emitCPPType(arg.type, os << ", ") << arg.name;
+  os << ')';
+  return nameArg;
+}
+
 /// Get an array of all OpInterface definitions but exclude those subclassing
 /// "DeclareOpInterfaceMethods".
 static std::vector<const Record *>
@@ -119,6 +141,8 @@ protected:
   StringRef valueType;
   /// The C++ base interface type.
   StringRef interfaceBaseType;
+  /// The header declaring the C++ base interface type.
+  StringRef interfaceBaseTypeInclude;
   /// The name of the typename for the value template.
   StringRef valueTemplate;
   /// The name of the substituion variable for the value.
@@ -137,6 +161,7 @@ struct AttrInterfaceGenerator : public InterfaceGenerator {
       : InterfaceGenerator(getAllInterfaceDefinitions(records, "Attr"), os) {
     valueType = "::mlir::Attribute";
     interfaceBaseType = "AttributeInterface";
+    interfaceBaseTypeInclude = "mlir/IR/Attributes.h";
     valueTemplate = "ConcreteAttr";
     substVar = "_attr";
     StringRef castCode = "(::llvm::cast<ConcreteAttr>(tablegen_opaque_val))";
@@ -152,6 +177,7 @@ struct OpInterfaceGenerator : public InterfaceGenerator {
       : InterfaceGenerator(getAllInterfaceDefinitions(records, "Op"), os) {
     valueType = "::mlir::Operation *";
     interfaceBaseType = "OpInterface";
+    interfaceBaseTypeInclude = "mlir/IR/OpDefinition.h";
     valueTemplate = "ConcreteOp";
     substVar = "_op";
     StringRef castCode = "(llvm::cast<ConcreteOp>(tablegen_opaque_val))";
@@ -171,6 +197,7 @@ struct TypeInterfaceGenerator : public InterfaceGenerator {
       : InterfaceGenerator(getAllInterfaceDefinitions(records, "Type"), os) {
     valueType = "::mlir::Type";
     interfaceBaseType = "TypeInterface";
+    interfaceBaseTypeInclude = "mlir/IR/Types.h";
     valueTemplate = "ConcreteType";
     substVar = "_type";
     StringRef castCode = "(::llvm::cast<ConcreteType>(tablegen_opaque_val))";
@@ -191,9 +218,25 @@ static void emitInterfaceMethodDoc(const InterfaceMethod &method,
   if (std::optional<StringRef> description = method.getDescription())
     tblgen::emitDescriptionComment(*description, os, prefix);
 }
+
+static void emitInterfaceMethodBody(const InterfaceMethod &method,
+                                    const Twine &implValue, raw_ostream &os,
+                                    bool isOpInterface) {
+  os << " {\n      return " << implValue << "->" << method.getUniqueName()
+     << '(';
+  if (!method.isStatic()) {
+    os << implValue << ", " << (isOpInterface ? "getOperation()" : "*this");
+    if (!method.arg_empty())
+      os << ", ";
+  }
+  llvm::interleaveComma(method.getArguments(), os,
+                        [&](const auto &arg) { os << arg.name; });
+  os << ");\n  }\n";
+}
+
 static void emitInterfaceDefMethods(StringRef interfaceQualName,
                                     const Interface &interface,
-                                    StringRef valueType, const Twine &implValue,
+                                    StringRef valueType, const Twine &baseImpl,
                                     raw_ostream &os, bool isOpInterface) {
   for (auto &method : interface.getMethods()) {
     emitInterfaceMethodDoc(method, os);
@@ -202,19 +245,16 @@ static void emitInterfaceDefMethods(StringRef interfaceQualName,
     emitMethodNameAndArgs(method, method.getName(), os, valueType,
                           /*addThisArg=*/false,
                           /*addConst=*/!isOpInterface);
+    emitInterfaceMethodBody(method, "getImpl()" + baseImpl, os, isOpInterface);
 
-    // Forward to the method on the concrete operation type.
-    os << " {\n      return " << implValue << "->" << method.getUniqueName()
-       << '(';
-    if (!method.isStatic()) {
-      os << implValue << ", ";
-      os << (isOpInterface ? "getOperation()" : "*this");
-      os << (method.arg_empty() ? "" : ", ");
+    if (isOpInterface && method.isStatic()) {
+      std::string nameArg =
+          emitStaticMethodSignature(method, os, interfaceQualName);
+      emitInterfaceMethodBody(method,
+                              "getInterfaceForStaticMethod(" + Twine(nameArg) +
+                                  ")" + baseImpl,
+                              os, isOpInterface);
     }
-    llvm::interleaveComma(
-        method.getArguments(), os,
-        [&](const InterfaceMethod::Argument &arg) { os << arg.name; });
-    os << ");\n  }\n";
   }
 }
 
@@ -226,14 +266,13 @@ static void emitInterfaceDef(const Interface &interface, StringRef valueType,
 
   // Insert the method definitions.
   bool isOpInterface = isa<OpInterface>(interface);
-  emitInterfaceDefMethods(interfaceQualName, interface, valueType, "getImpl()",
-                          os, isOpInterface);
+  emitInterfaceDefMethods(interfaceQualName, interface, valueType, "", os,
+                          isOpInterface);
 
   // Insert the method definitions for base classes.
   for (auto &base : interface.getBaseInterfaces()) {
     emitInterfaceDefMethods(interfaceQualName, base, valueType,
-                            "getImpl()->impl" + base.getName(), os,
-                            isOpInterface);
+                            "->impl" + base.getName(), os, isOpInterface);
   }
 }
 
@@ -568,6 +607,10 @@ static void emitInterfaceDeclMethods(const Interface &interface,
                           /*addThisArg=*/false,
                           /*addConst=*/!isOpInterface);
     os << ";\n";
+    if (isOpInterface && method.isStatic()) {
+      emitStaticMethodSignature(method, os << "  static ");
+      os << ";\n";
+    }
   }
 
   // Emit any extra declarations.
@@ -679,6 +722,18 @@ bool InterfaceGenerator::emitInterfaceDecls() {
   llvm::sort(sortedDefs, [](const Record *lhs, const Record *rhs) {
     return lhs->getID() < rhs->getID();
   });
+  // Include the headers declaring the C++ base interface type and the base
+  // interfaces.
+  SmallVector<StringRef> includes;
+  if (!sortedDefs.empty())
+    includes.push_back(interfaceBaseTypeInclude);
+  for (const Record *def : sortedDefs) {
+    Interface interface(def);
+    for (const Interface &base : interface.getBaseInterfaces())
+      llvm::append_range(includes, base.getCppIncludes());
+  }
+  tblgen::emitIncludes(os, includes);
+
   for (const Record *def : sortedDefs)
     forwardDeclareInterface(Interface(def));
   for (const Record *def : sortedDefs)

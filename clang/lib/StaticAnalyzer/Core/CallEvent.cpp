@@ -33,6 +33,7 @@
 #include "clang/Basic/IdentifierTable.h"
 #include "clang/Basic/LLVM.h"
 #include "clang/Basic/SourceLocation.h"
+#include "clang/Basic/SourceManager.h"
 #include "clang/Basic/Specifiers.h"
 #include "clang/CrossTU/CrossTranslationUnit.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/CallDescription.h"
@@ -107,6 +108,26 @@ static bool isVoidPointerToNonConst(QualType T) {
     return PointeeTy->isVoidType();
   } else
     return false;
+}
+
+bool CallEvent::isInSystemHeader() const {
+  const Decl *D = getDecl();
+  if (!D)
+    return false;
+
+  SourceLocation Loc = D->getLocation();
+  if (Loc.isValid()) {
+    const SourceManager &SM =
+        getState()->getStateManager().getContext().getSourceManager();
+    return SM.isInSystemHeader(D->getLocation());
+  }
+
+  // Special case for implicitly-declared global operator new/delete.
+  // These should be considered system functions.
+  if (const auto *FD = dyn_cast<FunctionDecl>(D))
+    return FD->isOverloadedOperator() && FD->isImplicit() && FD->isGlobal();
+
+  return false;
 }
 
 bool CallEvent::hasNonNullArgumentsWithType(bool (*Condition)(QualType)) const {
