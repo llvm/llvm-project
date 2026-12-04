@@ -2059,6 +2059,13 @@ class PreservationCheckValues {
 public:
   explicit PreservationCheckValues(BatchAAResults &AA) : AA(AA) {}
 
+  bool mayClobberEntry(const Entry &Previous, const StoreInst &Store,
+                       const AccessRange &Access, BitRange Written) {
+    if (Access.Base == Previous.Access.Base)
+      return Written.overlaps(Previous.Access.Bits);
+    return mayOverwrite(Store, Previous.Location, AA);
+  }
+
   Value *lookup(const AccessRange &Access) const {
     auto Known = llvm::find_if(Values, [&](const Entry &Previous) {
       return Previous.Access == Access;
@@ -2080,12 +2087,9 @@ public:
   }
 
   void recordStore(StoreInst &Store, const AccessRange &Access,
-                   std::optional<BitRange> Update) {
+                   BitRange Written) {
     llvm::erase_if(Values, [&](const Entry &Previous) {
-      if (Update && Access.Base == Previous.Access.Base)
-        return Update->overlaps(Previous.Access.Bits);
-      return Previous.Access == Access ||
-             mayOverwrite(Store, Previous.Location, AA);
+      return mayClobberEntry(Previous, Store, Access, Written);
     });
     remember(Store, Access, Store.getValueOperand());
   }
@@ -2228,7 +2232,8 @@ static void collectStoreChain(StoreInst &Store, const DataLayout &DL,
   else
     CurrentChains.finalizeOnModRef(Store);
 
-  PreservationValues.recordStore(Store, *CurrentAccess, Update);
+  PreservationValues.recordStore(Store, *CurrentAccess,
+                                 Update.value_or(CurrentAccess->Bits));
 }
 
 // End chains observed or modified by a non-store access and invalidate the
