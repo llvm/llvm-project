@@ -40591,24 +40591,16 @@ void X86TargetLowering::computeKnownBitsForTargetNode(const SDValue Op,
   case X86ISD::CVTTP2SIS:
   case X86ISD::CVTTP2UIS:
   case X86ISD::MCVTTP2SIS:
-  case X86ISD::MCVTTP2UIS: {
-    // Truncations/Conversions - upper elements are known zero.
-    EVT SrcVT = Op.getOperand(0).getValueType();
-    if (SrcVT.isVector()) {
-      unsigned NumSrcElts = SrcVT.getVectorNumElements();
-      if (NumElts > NumSrcElts && DemandedElts.countr_zero() >= NumSrcElts)
-        Known.setAllZero();
-    }
-    break;
-  }
+  case X86ISD::MCVTTP2UIS:
   case X86ISD::STRICT_CVTTP2SI:
   case X86ISD::STRICT_CVTTP2UI:
   case X86ISD::STRICT_CVTSI2P:
   case X86ISD::STRICT_CVTUI2P:
   case X86ISD::STRICT_VFPROUND:
   case X86ISD::STRICT_CVTPS2PH: {
-    // Strict Conversions - upper elements are known zero.
-    EVT SrcVT = Op.getOperand(1).getValueType();
+    // Truncations/Conversions - upper elements are known zero.
+    const bool IsStrict = DAG.getSelectionDAGInfo().isTargetStrictFPOpcode(Opc);
+    EVT SrcVT = Op.getOperand(IsStrict ? 1 : 0).getValueType();
     if (SrcVT.isVector()) {
       unsigned NumSrcElts = SrcVT.getVectorNumElements();
       if (NumElts > NumSrcElts && DemandedElts.countr_zero() >= NumSrcElts)
@@ -47172,24 +47164,17 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
   case X86ISD::CVTTP2SIS:
   case X86ISD::CVTTP2UIS:
   case X86ISD::MCVTTP2SIS:
-  case X86ISD::MCVTTP2UIS: {
-    // Truncations/Conversions - upper elements are known zero.
-    EVT SrcVT = Op.getOperand(0).getValueType();
-    if (SrcVT.isVector()) {
-      unsigned NumSrcElts = SrcVT.getVectorNumElements();
-      if (NumElts > NumSrcElts && DemandedElts.countr_zero() >= NumSrcElts)
-        return true;
-    }
-    break;
-  }
+  case X86ISD::MCVTTP2UIS:
   case X86ISD::STRICT_CVTTP2SI:
   case X86ISD::STRICT_CVTTP2UI:
   case X86ISD::STRICT_CVTSI2P:
   case X86ISD::STRICT_CVTUI2P:
   case X86ISD::STRICT_VFPROUND:
   case X86ISD::STRICT_CVTPS2PH: {
-    // Strict Conversions - upper elements are known zero.
-    EVT SrcVT = Op.getOperand(1).getValueType();
+    // Truncations/Conversions - upper elements are known zero.
+    const bool IsStrict =
+        DAG.getSelectionDAGInfo().isTargetStrictFPOpcode(Op.getOpcode());
+    EVT SrcVT = Op.getOperand(IsStrict ? 1 : 0).getValueType();
     if (SrcVT.isVector()) {
       unsigned NumSrcElts = SrcVT.getVectorNumElements();
       if (NumElts > NumSrcElts && DemandedElts.countr_zero() >= NumSrcElts)
