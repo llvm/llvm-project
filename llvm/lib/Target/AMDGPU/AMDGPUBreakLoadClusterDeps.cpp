@@ -157,7 +157,7 @@ public:
 
 // Return the set of 32-bit VGPR lanes covered by physical VGPR `Reg` (any
 // width), indexed by (lane - AMDGPU::VGPR0).
-BitVector
+inline BitVector
 AMDGPUBreakLoadClusterDepsImpl::getVGPR32Components(Register Reg) const {
   BitVector ToReturn(NumVGPR32);
   if (!TRI->isVGPR(*MRI, Reg))
@@ -178,7 +178,7 @@ AMDGPUBreakLoadClusterDepsImpl::getVGPR32Components(Register Reg) const {
   return ToReturn;
 }
 
-std::pair<BitVector, BitVector>
+inline std::pair<BitVector, BitVector>
 AMDGPUBreakLoadClusterDepsImpl::getUsesAndDefsFor(MachineInstr &MI) const {
   std::pair<BitVector, BitVector> ToReturn{BitVector(NumVGPR32),
                                            BitVector(NumVGPR32)};
@@ -491,12 +491,7 @@ bool AMDGPUBreakLoadClusterDepsImpl::runOnMachineBasicBlock(
       for (MachineBasicBlock::iterator ForwardIt = VecLoadIns.getIterator();
            ForwardIt != MBB.end(); ++ForwardIt) {
         if (isVGPRLoad(*ForwardIt)) {
-          BitVector UsedVGPRs(NumVGPR32);
-          for (MachineOperand &Operand : ForwardIt->uses())
-            if (Operand.isReg() && Operand.isUse() &&
-                TRI->isVGPR(*MRI, Operand.getReg()))
-              UsedVGPRs |= getVGPR32Components(Operand.getReg());
-
+          BitVector UsedVGPRs = getUsesAndDefsFor(*ForwardIt).second;
           if (ClusterRAWHazards.anyCommon(UsedVGPRs))
             break;
 
@@ -504,9 +499,7 @@ bool AMDGPUBreakLoadClusterDepsImpl::runOnMachineBasicBlock(
           ClusterRAWHazards |= getVGPR32Components(
               ForwardIt->getOperand(getLoadDestIdx(*ForwardIt)).getReg());
         } else
-          for (MachineOperand &Operand : ForwardIt->defs())
-            if (TRI->isVGPR(*MRI, Operand.getReg()))
-              ClusterRAWHazards.reset(getVGPR32Components(Operand.getReg()));
+          ClusterRAWHazards.reset(getUsesAndDefsFor(*ForwardIt).first);
       }
       SingleLoadCluster = ClusterLoads.size() == 1;
     } else
