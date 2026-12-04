@@ -7484,9 +7484,22 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
       CmdArgs.push_back(Args.MakeArgString("-mstack-alignment=" + Value));
   }
 
-  bool UseStackChecking =
-      Args.hasFlag(options::OPT_fstack_check, options::OPT_fno_stack_check,
-                   getToolChain().useStackChecking(Args));
+  bool UseStackChecking = getToolChain().useStackChecking(Args);
+  if (RawTriple.isOSDarwin()) {
+    // On Darwin, -f[no-]stack-clash-protection is an alias for
+    // -f[no-]stack-check: both mean probing the stack via __chkstk_darwin.
+    if (Arg *A = Args.getLastArg(options::OPT_fstack_check,
+                                 options::OPT_fno_stack_check,
+                                 options::OPT_fstack_clash_protection,
+                                 options::OPT_fno_stack_clash_protection))
+      UseStackChecking =
+          A->getOption().matches(options::OPT_fstack_check) ||
+          A->getOption().matches(options::OPT_fstack_clash_protection);
+  } else {
+    UseStackChecking = Args.hasFlag(options::OPT_fstack_check,
+                                    options::OPT_fno_stack_check,
+                                    UseStackChecking);
+  }
   if (UseStackChecking)
     CmdArgs.push_back("-fstack-check");
 
