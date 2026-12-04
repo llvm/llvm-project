@@ -4,23 +4,23 @@ module @test_illegal_vector {
   // CHECK-LABEL: llvm.func @test_illegal_vector
   // CHECK: %[[ARG0:.*]]: !llvm.ptr, %[[ARG1:.*]]: !llvm.ptr, %[[ARG2:.*]]: !llvm.ptr, %[[ARG3:.*]]: !llvm.ptr, %[[ARG4:.*]]: !llvm.ptr
   llvm.func @test_illegal_vector(%arg0: !llvm.ptr, %arg1: !llvm.ptr, %arg2: !llvm.ptr, %arg3: !llvm.ptr, %arg4: !llvm.ptr) {
-    // CHECK: %[[LOAD0:.*]] = llvm.load %[[ARG0]] : !llvm.ptr -> vector<8xi16>
+    // CHECK-DAG: %[[LOAD0:.*]] = llvm.load %[[ARG0]] : !llvm.ptr -> vector<8xi16>
+    // CHECK-DAG: %[[GEP0:.*]] = llvm.getelementptr %[[ARG0]][8] : (!llvm.ptr) -> !llvm.ptr, i16
+    // CHECK-DAG: %[[LOAD1:.*]] = llvm.load %[[GEP0]] : !llvm.ptr -> vector<8xi16>
+    // CHECK-DAG: %[[GEP1:.*]] = llvm.getelementptr %[[ARG0]][16] : (!llvm.ptr) -> !llvm.ptr, i16
+    // CHECK-DAG: %[[LOAD2:.*]] = llvm.load %[[GEP1]] : !llvm.ptr -> vector<8xi16>
+    // CHECK-DAG: %[[GEP2:.*]] = llvm.getelementptr %[[ARG0]][24] : (!llvm.ptr) -> !llvm.ptr, i16
+    // CHECK-DAG: %[[LOAD3:.*]] = llvm.load %[[GEP2]] : !llvm.ptr -> vector<8xi16>
     // CHECK: %[[BITCAST0:.*]] = llvm.bitcast %[[LOAD0]] : vector<8xi16> to vector<8xf16>
     // CHECK: %[[FPEXT0:.*]] = llvm.fpext %[[BITCAST0]] : vector<8xf16> to vector<8xf32>
-    // CHECK: %[[GEP0:.*]] = llvm.getelementptr %[[ARG0]][8] : (!llvm.ptr) -> !llvm.ptr, i16
-    // CHECK: %[[LOAD1:.*]] = llvm.load %[[GEP0]] : !llvm.ptr -> vector<8xi16>
     // CHECK: %[[BITCAST1:.*]] = llvm.bitcast %[[LOAD1]] : vector<8xi16> to vector<8xf16>
     // CHECK: %[[FPEXT1:.*]] = llvm.fpext %[[BITCAST1]] : vector<8xf16> to vector<8xf32>
     // CHECK: %[[BITCAST2:.*]] = llvm.bitcast %[[FPEXT0]] : vector<8xf32> to vector<8xi32>
     // CHECK: llvm.store %[[BITCAST2]], %[[ARG1]] : vector<8xi32>, !llvm.ptr
     // CHECK: %[[BITCAST3:.*]] = llvm.bitcast %[[FPEXT1]] : vector<8xf32> to vector<8xi32>
     // CHECK: llvm.store %[[BITCAST3]], %[[ARG2]] : vector<8xi32>, !llvm.ptr
-    // CHECK: %[[GEP1:.*]] = llvm.getelementptr %[[ARG0]][16] : (!llvm.ptr) -> !llvm.ptr, i16
-    // CHECK: %[[LOAD2:.*]] = llvm.load %[[GEP1]] : !llvm.ptr -> vector<8xi16>
     // CHECK: %[[BITCAST4:.*]] = llvm.bitcast %[[LOAD2]] : vector<8xi16> to vector<8xf16>
     // CHECK: %[[FPEXT2:.*]] = llvm.fpext %[[BITCAST4]] : vector<8xf16> to vector<8xf32>
-    // CHECK: %[[GEP2:.*]] = llvm.getelementptr %[[ARG0]][24] : (!llvm.ptr) -> !llvm.ptr, i16
-    // CHECK: %[[LOAD3:.*]] = llvm.load %[[GEP2]] : !llvm.ptr -> vector<8xi16>
     // CHECK: %[[BITCAST5:.*]] = llvm.bitcast %[[LOAD3]] : vector<8xi16> to vector<8xf16>
     // CHECK: %[[FPEXT3:.*]] = llvm.fpext %[[BITCAST5]] : vector<8xf16> to vector<8xf32>
     // CHECK: %[[BITCAST6:.*]] = llvm.bitcast %[[FPEXT2]] : vector<8xf32> to vector<8xi32>
@@ -104,10 +104,10 @@ module @test_poison_second_operand {
   // CHECK-SAME: %[[ARG0:.*]]: !llvm.ptr, %[[ARG1:.*]]: !llvm.ptr, %[[ARG2:.*]]: !llvm.ptr
   llvm.func @test_poison_second_operand(%arg0: !llvm.ptr, %arg1: !llvm.ptr, %arg2: !llvm.ptr) {
     // CHECK-NOT: vector<32x
-    // CHECK: %[[LOAD0:.*]] = llvm.load %[[ARG0]] : !llvm.ptr -> vector<8xi16>
+    // CHECK-DAG: %[[LOAD0:.*]] = llvm.load %[[ARG0]] : !llvm.ptr -> vector<8xi16>
+    // CHECK-DAG: %[[GEP0:.*]] = llvm.getelementptr %[[ARG0]][8] : (!llvm.ptr) -> !llvm.ptr, i16
+    // CHECK-DAG: %[[LOAD1:.*]] = llvm.load %[[GEP0]] : !llvm.ptr -> vector<8xi16>
     // CHECK: %[[BITCAST0:.*]] = llvm.bitcast %[[LOAD0]] : vector<8xi16> to vector<8xf16>
-    // CHECK: %[[GEP0:.*]] = llvm.getelementptr %[[ARG0]][8] : (!llvm.ptr) -> !llvm.ptr, i16
-    // CHECK: %[[LOAD1:.*]] = llvm.load %[[GEP0]] : !llvm.ptr -> vector<8xi16>
     // CHECK: %[[BITCAST1:.*]] = llvm.bitcast %[[LOAD1]] : vector<8xi16> to vector<8xf16>
     // CHECK: llvm.store %[[BITCAST0]], %[[ARG1]] : vector<8xf16>, !llvm.ptr
     // CHECK: llvm.store %[[BITCAST1]], %[[ARG2]] : vector<8xf16>, !llvm.ptr
@@ -229,4 +229,79 @@ module @test_bitcast_mask_rescale {
     %1 = llvm.shufflevector %0, %0 [0, 1, 2, 3, 4, 5, 6, 7] : vector<16xbf16>
     llvm.return %1 : vector<8xbf16>
   }
+}
+
+// -----
+
+// A G6 FP4 scale pair from the high half of a 32-byte block load.
+// CHECK-LABEL: llvm.func @block_load_shuffle
+// CHECK:       %[[BUFFER:.*]] = llvm.alloca {{.*}} x i8
+// CHECK:       llvm.call spir_funccc @{{.*}}intel_sub_group_2d_block_read_8b_32r16x1c{{.*}}%[[BUFFER]])
+// CHECK-NOT:   vector<32x
+// CHECK:       %[[ADDR:.*]] = llvm.getelementptr %[[BUFFER]][16] : (!llvm.ptr) -> !llvm.ptr, i8
+// CHECK-NEXT:  %[[HALF:.*]] = llvm.load %[[ADDR]] : !llvm.ptr -> vector<16xi8>
+// CHECK:       %[[PAIR:.*]] = llvm.shufflevector %[[HALF]], %[[HALF]] [1, 3] : vector<16xi8>
+// CHECK-NEXT:  llvm.return %[[PAIR]] : vector<2xi8>
+llvm.func @block_load_shuffle(%src: !llvm.ptr<1>, %width: i32, %height: i32, %pitch: i32, %x: i32, %y: i32) -> vector<2xi8> {
+  %v = xevm.blockload2d %src, %width, %height, %pitch, %x, %y
+    <{elem_size_in_bits = 8 : i32, tile_width = 16 : i32, tile_height = 32 : i32, v_blocks = 1 : i32, transpose = false, pack_register = false}> : (!llvm.ptr<1>, i32, i32, i32, i32, i32) -> vector<32xi8>
+  %poison = llvm.mlir.poison : vector<32xi8>
+  %pair = llvm.shufflevector %v, %poison [17, 19] : vector<32xi8>
+  llvm.return %pair : vector<2xi8>
+}
+
+// -----
+
+// CHECK-LABEL: llvm.func @block_load_extract
+// CHECK:       %[[INDEX:.*]] = llvm.mlir.constant(15 : i32)
+// CHECK:       %[[BUFFER:.*]] = llvm.alloca {{.*}} x i8
+// CHECK:       llvm.call spir_funccc @{{.*}}intel_sub_group_2d_block_read_8b_32r16x1c{{.*}}%[[BUFFER]])
+// CHECK-NOT:   vector<32x
+// CHECK:       %[[ADDR:.*]] = llvm.getelementptr %[[BUFFER]][16] : (!llvm.ptr) -> !llvm.ptr, i8
+// CHECK-NEXT:  %[[HALF:.*]] = llvm.load %[[ADDR]] : !llvm.ptr -> vector<16xi8>
+// CHECK:       %[[BYTE:.*]] = llvm.extractelement %[[HALF]][%[[INDEX]] : i32] : vector<16xi8>
+// CHECK-NEXT:  llvm.return %[[BYTE]] : i8
+llvm.func @block_load_extract(%src: !llvm.ptr<1>, %width: i32, %height: i32, %pitch: i32, %x: i32, %y: i32) -> i8 {
+  %v = xevm.blockload2d %src, %width, %height, %pitch, %x, %y
+    <{elem_size_in_bits = 8 : i32, tile_width = 16 : i32, tile_height = 32 : i32, v_blocks = 1 : i32, transpose = false, pack_register = false}> : (!llvm.ptr<1>, i32, i32, i32, i32, i32) -> vector<32xi8>
+  %index = llvm.mlir.constant(31 : i32) : i32
+  %byte = llvm.extractelement %v[%index : i32] : vector<32xi8>
+  llvm.return %byte : i8
+}
+
+// -----
+
+// A shuffle spanning the aligned-window boundary needs a shifted window.
+// The narrowed load must not move past the clobber or overstate alignment.
+// CHECK-LABEL: llvm.func @shuffle_across_window_boundary
+// CHECK:       %[[ADDR:.*]] = llvm.getelementptr %arg0[1] : (!llvm.ptr) -> !llvm.ptr, i8
+// CHECK-NEXT:  %[[WINDOW:.*]] = llvm.load %[[ADDR]] <alignment = 1> : !llvm.ptr -> vector<16xi8>
+// CHECK-NEXT:  llvm.store %arg1, %arg0 : vector<32xi8>, !llvm.ptr
+// CHECK-NEXT:  llvm.shufflevector %[[WINDOW]], %[[WINDOW]] [15, 13, -1] : vector<16xi8>
+llvm.func @shuffle_across_window_boundary(%src: !llvm.ptr, %new: vector<32xi8>) -> vector<3xi8> {
+  %v = llvm.load %src : !llvm.ptr -> vector<32xi8>
+  llvm.store %new, %src : vector<32xi8>, !llvm.ptr
+  %pair = llvm.shufflevector %v, %v [16, 14, -1] : vector<32xi8>
+  llvm.return %pair : vector<3xi8>
+}
+
+// -----
+
+// Do not narrow a volatile load, a dynamic extract, or a shuffle that
+// cannot fit within one 16-element window.
+// CHECK-LABEL: llvm.func @unsupported_wide_users
+// CHECK:       %[[WIDE:.*]] = llvm.load %arg0 : !llvm.ptr -> vector<32xi8>
+// CHECK:       llvm.extractelement %[[WIDE]][%arg1 : i32] : vector<32xi8>
+// CHECK:       llvm.shufflevector %[[WIDE]], %[[WIDE]] [0, 16] : vector<32xi8>
+// CHECK:       %[[VOL:.*]] = llvm.load volatile %arg0 : !llvm.ptr -> vector<32xi8>
+// CHECK:       llvm.shufflevector %[[VOL]], %[[VOL]] [0, 1] : vector<32xi8>
+llvm.func @unsupported_wide_users(%src: !llvm.ptr, %index: i32, %dst: !llvm.ptr) -> i8 {
+  %v = llvm.load %src : !llvm.ptr -> vector<32xi8>
+  %byte = llvm.extractelement %v[%index : i32] : vector<32xi8>
+  %pair = llvm.shufflevector %v, %v [0, 16] : vector<32xi8>
+  llvm.store %pair, %dst : vector<2xi8>, !llvm.ptr
+  %volatile = llvm.load volatile %src : !llvm.ptr -> vector<32xi8>
+  %slice = llvm.shufflevector %volatile, %volatile [0, 1] : vector<32xi8>
+  llvm.store %slice, %dst : vector<2xi8>, !llvm.ptr
+  llvm.return %byte : i8
 }

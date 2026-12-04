@@ -24,16 +24,20 @@
 #include "mlir/Support/LLVM.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/Support/Alignment.h"
 #include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/MathExtras.h"
 
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/IR/Matchers.h"
 #include "mlir/IR/Types.h"
+#include "mlir/Interfaces/DataLayoutInterfaces.h"
 #include "mlir/Interfaces/SideEffectInterfaces.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 
 #include "llvm/ADT/TypeSwitch.h"
+
+#include <limits>
 
 namespace mlir {
 #define GEN_PASS_DEF_CONVERTXEVMTOLLVMPASS
@@ -1704,6 +1708,12 @@ private:
   }
 };
 
+static bool hasSingleShuffleSource(LLVM::ShuffleVectorOp op) {
+  return op.getV1() == op.getV2() ||
+         isa_and_present<LLVM::PoisonOp, LLVM::UndefOp>(
+             op.getV2().getDefiningOp());
+}
+
 // Checks if shufflevector is used as a way to extract a contiguous slice
 // from a vector.
 // - source vector V2 is either the same as V1, or a poison/undef value. In
@@ -1713,14 +1723,12 @@ private:
 // - mask values represent a sequence of consecutive increasing numbers
 //   that stay in bounds of the source vector when used for indexing.
 static bool isExtractingContiguousSlice(LLVM::ShuffleVectorOp op) {
-  if (op.getV1() != op.getV2() &&
-      !isa_and_present<LLVM::PoisonOp, LLVM::UndefOp>(
-          op.getV2().getDefiningOp()))
+  if (!hasSingleShuffleSource(op))
     return false;
   auto maskAttr = op.getMask();
   int64_t maskSize = static_cast<int64_t>(maskAttr.size());
   int64_t sourceSize = op.getV1().getType().getNumElements();
-  if (maskSize > sourceSize)
+  if (maskSize == 0 || maskSize > sourceSize)
     return false;
   int64_t firstIndex = maskAttr[0];
   if (firstIndex < 0 || firstIndex >= sourceSize)
@@ -1734,6 +1742,49 @@ static bool isExtractingContiguousSlice(LLVM::ShuffleVectorOp op) {
   }
   return true;
 }
+
+// SPIR-V kernels can use vectors of up to 16 elements without long vectors.
+static constexpr int32_t maxVectorLength = 16;
+
+static int32_t getWindowStart(int64_t sourceSize, int32_t first, int32_t last) {
+  // Prefer an aligned window so different uses can share the same slice.
+  int32_t aligned = std::min<int64_t>(first - first % maxVectorLength,
+                                      sourceSize - maxVectorLength);
+  return std::max(aligned, last - (maxVectorLength - 1));
+}
+
+static Value createVectorWindow(PatternRewriter &rewriter, Location loc,
+                                Value source, int32_t start) {
+  SmallVector<int32_t, maxVectorLength> mask;
+  for (int32_t i = 0; i < maxVectorLength; ++i)
+    mask.push_back(start + i);
+  return LLVM::ShuffleVectorOp::create(rewriter, loc, source, source, mask);
+}
+
+struct NarrowExtractElement : OpRewritePattern<LLVM::ExtractElementOp> {
+  using OpRewritePattern::OpRewritePattern;
+
+  LogicalResult matchAndRewrite(LLVM::ExtractElementOp op,
+                                PatternRewriter &rewriter) const override {
+    auto source = op.getVector();
+    auto sourceSize = source.getType().getNumElements();
+    APInt position;
+    if (source.getType().isScalable() || sourceSize <= maxVectorLength ||
+        !matchPattern(op.getPosition(), m_ConstantInt(&position)) ||
+        !position.ult(sourceSize) || !position.isIntN(31))
+      return failure();
+
+    int32_t index = position.getZExtValue();
+    int32_t start = getWindowStart(sourceSize, index, index);
+    auto loc = op.getLoc();
+    Value window = createVectorWindow(rewriter, loc, source, start);
+    Value newPosition = LLVM::ConstantOp::create(
+        rewriter, loc, op.getPosition().getType(), index - start);
+    rewriter.replaceOpWithNewOp<LLVM::ExtractElementOp>(op, window,
+                                                        newPosition);
+    return success();
+  }
+};
 
 // Clones `op` with new operands and result types, preserving its attributes
 // and properties (e.g. an `icmp` predicate or fastmath flags). Same idiom used
@@ -1768,9 +1819,8 @@ class HandleVectorExtractPattern
 
   LogicalResult matchAndRewrite(LLVM::ShuffleVectorOp op,
                                 PatternRewriter &rewriter) const override {
-
     if (!isExtractingContiguousSlice(op))
-      return failure();
+      return narrowShuffle(op, rewriter);
 
     auto mask = op.getMask();
     auto loc = op.getLoc();
@@ -1862,34 +1912,50 @@ class HandleVectorExtractPattern
       } else if (isa<LLVM::LoadOp>(srcOp)) {
         // 3. Merge with load as a smaller load
         auto loadOp = cast<LLVM::LoadOp>(srcOp);
-        auto loadPtr = loadOp.getAddr();
-        auto loadAddrSpace = loadPtr.getType().getAddressSpace();
-        if (loadAddrSpace != 0)
+        Value loadPtr = loadOp.getAddr();
+        auto ptrTy = loadOp.getAddr().getType();
+        if (ptrTy.getAddressSpace() != 0 || loadOp.getVolatile_() ||
+            loadOp.getOrdering() != LLVM::AtomicOrdering::not_atomic)
           return failure();
-        auto loadTy = dyn_cast<VectorType>(loadOp.getType());
-        if (!loadTy)
-          return failure();
+        auto loadTy = cast<VectorType>(loadOp.getType());
         auto elemTy = loadTy.getElementType();
+        // Only scalar elements whose addresses advance by their byte width
+        // can be addressed with an element GEP into the vector.
+        if (!elemTy.isIntOrFloat())
+          return failure();
+        unsigned bits = elemTy.getIntOrFloatBitWidth();
+        DataLayout layout = DataLayout::closest(loadOp);
+        uint64_t elemAlign = layout.getTypeABIAlignment(elemTy);
+        if (bits % 8 != 0 || (bits / 8) % elemAlign != 0)
+          return failure();
         auto firstIndex = mask[0];
         auto newVecTy = VectorType::get(mask.size(), elemTy);
-        // GEPOp is needed if first index is not zero
-        if (firstIndex) {
-          auto newPtr = LLVM::GEPOp::create(
-              rewriter, loc,
-              LLVM::LLVMPointerType::get(rewriter.getContext(), loadAddrSpace),
-              elemTy, loadPtr, ArrayRef<LLVM::GEPArg>{firstIndex});
-          auto newLoad = LLVM::LoadOp::create(rewriter, loc, newVecTy, newPtr);
-          rewriter.replaceOp(op, newLoad);
-        } else {
-          auto newLoad = LLVM::LoadOp::create(rewriter, loc, newVecTy, loadPtr);
-          rewriter.replaceOp(op, newLoad);
-        }
+        uint64_t sourceAlign = loadOp.getAlignment().value_or(0);
+        if (!sourceAlign)
+          sourceAlign = layout.getTypeABIAlignment(loadTy);
+        uint64_t offset = static_cast<uint64_t>(firstIndex) * (bits / 8);
+        uint64_t alignment =
+            llvm::commonAlignment(llvm::Align(sourceAlign), offset).value();
+
+        // Read at the original load, not at the use of its value, which may
+        // follow a clobber of the same memory.
+        OpBuilder::InsertionGuard guard(rewriter);
+        rewriter.setInsertionPoint(loadOp);
+        if (firstIndex)
+          loadPtr = LLVM::GEPOp::create(rewriter, loc, ptrTy, elemTy, loadPtr,
+                                        ArrayRef<LLVM::GEPArg>{firstIndex});
+        if (alignment >= layout.getTypeABIAlignment(newVecTy))
+          alignment = 0;
+        auto newLoad =
+            LLVM::LoadOp::create(rewriter, loc, newVecTy, loadPtr, alignment);
+        rewriter.replaceOp(op, newLoad);
       } else if (isMemoryEffectFree(srcOp) && srcOp->getNumResults() == 1 &&
                  srcOp->getNumOperands() >= 1 &&
                  // Only to legalize. A source of 16 or fewer elements is
                  // already legal, and splitting it would put a narrow copy of
                  // the op next to every slice user.
-                 cast<VectorType>(src.getType()).getNumElements() > 16 &&
+                 cast<VectorType>(src.getType()).getNumElements() >
+                     maxVectorLength &&
                  llvm::all_of(srcOp->getOperands(), [&](Value operand) {
                    auto operandTy = dyn_cast<VectorType>(operand.getType());
                    auto srcTy = cast<VectorType>(src.getType());
@@ -1922,6 +1988,39 @@ class HandleVectorExtractPattern
     }
     return success();
   }
+
+private:
+  static LogicalResult narrowShuffle(LLVM::ShuffleVectorOp op,
+                                     PatternRewriter &rewriter) {
+    auto source = op.getV1();
+    auto sourceSize = source.getType().getNumElements();
+    auto mask = op.getMask();
+    if (source.getType().isScalable() || sourceSize <= maxVectorLength ||
+        mask.size() > maxVectorLength || !hasSingleShuffleSource(op))
+      return failure();
+
+    int32_t first = std::numeric_limits<int32_t>::max();
+    int32_t last = -1;
+    for (int32_t index : mask) {
+      if (index == -1)
+        continue;
+      if (index < 0 || index >= sourceSize)
+        return failure();
+      first = std::min(first, index);
+      last = std::max(last, index);
+    }
+    if (last < 0 || last - first >= maxVectorLength)
+      return failure();
+
+    int32_t start = getWindowStart(sourceSize, first, last);
+    Value window = createVectorWindow(rewriter, op.getLoc(), source, start);
+    auto rebased = llvm::map_to_vector(mask, [start](int32_t index) {
+      return index == -1 ? -1 : index - start;
+    });
+    rewriter.replaceOpWithNewOp<LLVM::ShuffleVectorOp>(op, window, window,
+                                                       rebased);
+    return success();
+  }
 };
 
 //===----------------------------------------------------------------------===//
@@ -1947,12 +2046,11 @@ struct ConvertXeVMToLLVMPass
     // Apply in-dialect lowerings to handle illegal vectors
     {
       RewritePatternSet vectorPatterns(&getContext());
-      vectorPatterns.add<HandleVectorExtractPattern>(&getContext());
+      vectorPatterns.add<HandleVectorExtractPattern, NarrowExtractElement>(
+          &getContext());
       GreedyRewriteConfig config{};
       // folding can remove ops with temporary attributes used to
       // represent LLVM metadata, so disable it here.
-      // Effectively just this single pattern is applied without any
-      // op folding patterns from dialects.
       config.enableFolding(false);
       // config.setMaxIterations(GreedyRewriteConfig::kNoLimit);
       // config.setMaxNumRewrites(GreedyRewriteConfig::kNoLimit);
