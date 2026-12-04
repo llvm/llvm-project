@@ -1058,7 +1058,24 @@ llvm::ConstantFoldUnaryFPOp(unsigned Opcode, LLT DstTy, Register Src,
       const fltSemantics &DstSem = getFltSemanticForLLT(DstEltTy);
       if (!DstDM.isValid())
         DstDM = MRI.getMF().getDenormalMode(DstSem);
-      return getFPValue(tryFoldFPConvert(V, DstSem, SrcDM, DstDM));
+
+      // Conversion flushing can depend on either type and varies by target.
+      bool MayFlush =
+          SrcDM != DenormalMode::getIEEE() || DstDM != DenormalMode::getIEEE();
+      if (MayFlush && V.isDenormal())
+        return std::nullopt;
+
+      APFloat Result = V;
+      bool LosesInfo;
+      auto Status =
+          Result.convert(DstSem, APFloat::rmNearestTiesToEven, &LosesInfo);
+      // Flushing can also affect a tiny result rounded to -0 or min-normal.
+      if (MayFlush &&
+          (Result.isDenormal() ||
+           ((Status & APFloat::opUnderflow) && Result.isNegZero()) ||
+           ((Status & APFloat::opInexact) && Result.isSmallestNormalized())))
+        return std::nullopt;
+      return Result;
     }
     case TargetOpcode::G_FSQRT:
     case TargetOpcode::G_FLOG2: {
