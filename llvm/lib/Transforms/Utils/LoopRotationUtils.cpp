@@ -249,25 +249,15 @@ static void updateBranchWeights(CondBrInst &PreHeaderBI, CondBrInst &LoopBI,
   if (SuccsSwapped)
     std::swap(OrigLoopExitWeight, OrigLoopBackedgeWeight);
 
-  // The first iteration is now unconditional.
-  uint32_t ExitWeight = 0;
-  uint32_t LoopBackWeight = 0;
-  if (OrigLoopBackedgeWeight == 0 && OrigLoopExitWeight > 0) {
-    // The loop is never entered.
-    ExitWeight = 1;
-    LoopBackWeight = 0;
-  } else {
-    // One backedge per exit moved out. The Sample profile may produce backedge
-    // weight less than exit weight. Do not go below zero.
-    ExitWeight = OrigLoopExitWeight;
-    LoopBackWeight = OrigLoopBackedgeWeight > OrigLoopExitWeight
-                         ? OrigLoopBackedgeWeight - OrigLoopExitWeight
-                         : 0;
-  }
+  // One backedge moves out per exit. Clamp to zero for sample profiles.
+  uint32_t ExitWeight = OrigLoopExitWeight;
+  uint32_t BackedgeWeight = OrigLoopBackedgeWeight > OrigLoopExitWeight
+                                ? OrigLoopBackedgeWeight - OrigLoopExitWeight
+                                : 0;
 
   const uint32_t LoopBIWeights[] = {
-      SuccsSwapped ? LoopBackWeight : ExitWeight,
-      SuccsSwapped ? ExitWeight : LoopBackWeight,
+      SuccsSwapped ? BackedgeWeight : ExitWeight,
+      SuccsSwapped ? ExitWeight : BackedgeWeight,
   };
   setBranchWeights(LoopBI, LoopBIWeights, /*IsExpected=*/false);
 }
@@ -693,11 +683,9 @@ bool LoopRotate::rotateLoop(Loop *L, bool SimplifiedLatch,
       !isa<ConstantInt>(Cond) ||
       PHBI->getSuccessor(cast<ConstantInt>(Cond)->isZero()) != NewHeader;
 
-  // Infer the count only for single-exit loops. Keep explicit counts.
+  // Infer the count from the weights for single-exit loops only.
   bool IsMultiExitLoop = !L->getExitingBlock();
-  if (!EstimatedTripCount &&
-      (!IsMultiExitLoop ||
-       getOptionalIntLoopAttribute(L, LLVMLoopEstimatedTripCount)))
+  if (!IsMultiExitLoop)
     EstimatedTripCount = getLoopEstimatedTripCount(L);
 
   // Side exits would be counted as backedges, so keep the cloned weights.
@@ -755,7 +743,7 @@ bool LoopRotate::rotateLoop(Loop *L, bool SimplifiedLatch,
   }
 
   // The first header test moved to the guard, so drop one trip.
-  if (EstimatedTripCount && *EstimatedTripCount != 0)
+  if (EstimatedTripCount)
     --*EstimatedTripCount;
 
   assert(L->getLoopPreheader() && "Invalid loop preheader after loop rotation");
@@ -898,9 +886,8 @@ bool LoopRotate::processLoop(Loop *L) {
   // Save the loop metadata.
   MDNode *LoopMD = L->getLoopID();
 
-  // Rotation moves the latch, so read an explicit trip count from the old one.
-  std::optional<unsigned> EstimatedTripCount =
-      getOptionalIntLoopAttribute(L, LLVMLoopEstimatedTripCount);
+  // Set by rotateLoop. Any count on the input loop is ignored.
+  std::optional<unsigned> EstimatedTripCount;
 
   bool SimplifiedLatch = false;
 
@@ -919,7 +906,7 @@ bool LoopRotate::processLoop(Loop *L) {
   if ((MadeChange || SimplifiedLatch) && LoopMD)
     L->setLoopID(LoopMD);
 
-  // Set the reduced trip count after the restore.
+  // Set the reduced trip count after the restore, or it would be overwritten.
   if (MadeChange && EstimatedTripCount)
     setLoopEstimatedTripCount(L, *EstimatedTripCount);
 
