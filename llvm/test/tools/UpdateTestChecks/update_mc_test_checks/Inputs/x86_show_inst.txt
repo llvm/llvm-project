@@ -1,0 +1,3 @@
+# RUN: llvm-mc -triple=x86_64 -disassemble -show-inst %s | FileCheck %s
+
+0x48 0x89 0xc8
