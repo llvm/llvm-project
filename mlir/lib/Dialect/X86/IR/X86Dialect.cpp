@@ -17,6 +17,7 @@
 #include "mlir/Dialect/LLVMIR/LLVMConstantOps.h"
 #include "mlir/Dialect/LLVMIR/LLVMTypes.h"
 #include "mlir/IR/Builders.h"
+#include "mlir/IR/Matchers.h"
 #include "mlir/IR/OpImplementation.h"
 #include "mlir/IR/TypeUtilities.h"
 
@@ -284,40 +285,35 @@ LogicalResult x86::amx::TileMovRowOp::verify() {
   if (failed(verifyTileSize(*this, tileType)))
     return failure();
 
-  Type tileElemTy = tileType.getElementType();
-  if (!tileElemTy.isF32() && !tileElemTy.isInteger(32))
-    return emitOpError("unsupported tile element type");
-
   // Verify the row index if it is a constant.
-  if (auto rowIdx = getRowIndex().getDefiningOp<arith::ConstantIntOp>()) {
-    int64_t row = rowIdx.value();
-
-    if (row < 0 || row >= tileType.getDimSize(0))
-      return emitOpError("row index ")
-             << row << " is out of bounds for tile with "
-             << tileType.getDimSize(0) << " rows";
-  }
-
-  // Verify the rows operand if it is a constant.
-  if (auto rows = getRows().getDefiningOp<arith::ConstantIntOp>()) {
-    if (rows.value() != tileType.getDimSize(0))
-      return emitOpError("rows operand (")
-             << rows.value() << ") does not match tile row dimension ("
-             << tileType.getDimSize(0) << ")";
-  }
-
-  // Verify the colsb operand if it is a constant.
-  if (auto colsb = getColsb().getDefiningOp<arith::ConstantIntOp>()) {
-    unsigned expectedColsb =
-        tileType.getDimSize(1) * tileElemTy.getIntOrFloatBitWidth() / 8;
-
-    if (colsb.value() != expectedColsb)
-      return emitOpError("colsb operand (")
-             << colsb.value() << ") does not match tile column size in bytes ("
-             << expectedColsb << ")";
-  }
+  APInt row;
+  if (matchPattern(getRowIndex(), m_ConstantInt(&row)) &&
+      (row.isNegative() || row.getSExtValue() >= tileType.getDimSize(0)))
+    return emitOpError("row index ")
+           << row.getSExtValue() << " is out of bounds for tile with "
+           << tileType.getDimSize(0) << " rows";
 
   return success();
+}
+
+SmallVector<Value> x86::amx::TileMovRowOp::getIntrinsicOperands(
+    ArrayRef<Value> operands, const LLVMTypeConverter &typeConverter,
+    RewriterBase &rewriter) {
+  Location loc = getLoc();
+  Adaptor adaptor(operands, *this);
+  SmallVector<Value> intrinsicOperands =
+      getTileSizes(loc, getTileType(), rewriter);
+
+  // The intrinsic takes an i32 row index.
+  Value row = adaptor.getRowIndex();
+  Type i32Type = rewriter.getI32Type();
+  if (row.getType().getIntOrFloatBitWidth() > 32)
+    row = LLVM::TruncOp::create(rewriter, loc, i32Type, row);
+  else if (row.getType().getIntOrFloatBitWidth() < 32)
+    row = LLVM::ZExtOp::create(rewriter, loc, i32Type, row);
+
+  intrinsicOperands.append({adaptor.getTile(), row});
+  return intrinsicOperands;
 }
 
 LogicalResult x86::amx::TileMulFOp::verify() {

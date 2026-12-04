@@ -966,29 +966,26 @@ def TileStoreOp : AMX_Op<"tile_store", [
 //===----------------------------------------------------------------------===//
 
 def TileMovRowOp :
-  AMX_Op<"tilemovrow", [Pure, X86IntrinsicOpInterface]> {
+  AMX_Op<"tile_mov_row", [Pure, X86IntrinsicOpInterface]> {
 
   let summary = "Extract one AMX tile row as vector<16xi32>";
   let description = [{
-  Extracts a single row from an AMX tile and returns it as a
-  `vector<16xi32>`.
+  Extracts a single row from an AMX tile and returns it as a vector.
 
-  The operation takes the tile dimensions (`rows` and `colsb`), the source
-  AMX tile (`tile`), and the zero-based row index (`rowIndex`) identifying
-  the row to extract.
+  The operation takes the source AMX tile (`tile`) and the zero-based row
+  offset (`rowIndex`) of the row to extract. The tile dimensions passed to
+  the intrinsic are derived from the tile type.
 
   Example:
   ```mlir
-      %0 = x86.amx.tilemovrow %rows, %colsb, %tile, %row
-        : (i16, i16, !x86.amx.tile<16x16xi32>, i32) -> vector<16xi32>
+      %0 = x86.amx.tile_mov_row %tile[%row]
+        : !x86.amx.tile<16x16xi32> -> vector<16xi32>
   ```
   }];
 
   let arguments = (ins
-    I16:$rows,
-    I16:$colsb,
     AMXTileF32OrI32:$tile,
-    I32:$rowIndex
+    Index:$rowIndex
   );
   let results = (outs VectorOfLengthAndType<[16], [I32]>:$result);
 
@@ -999,17 +996,18 @@ def TileMovRowOp :
   }
 
    std::string getIntrinsicName() {
-       std::string intr = "llvm.x86.tilemovrow.internal";
-    return intr;
+       return "llvm.x86.tilemovrow.internal";
   }
 
+  SmallVector<Value> getIntrinsicOperands(
+      ::mlir::ArrayRef<Value> operands,
+      const ::mlir::LLVMTypeConverter &typeConverter,
+      ::mlir::RewriterBase &rewriter);
   }];
 
   let assemblyFormat = [{
-    $rows `,` $colsb `,`
-    $tile `,` $rowIndex
-     attr-dict `:`
-     functional-type(operands, results)
+    $tile `[` $rowIndex `]` attr-dict `:`
+    qualified(type($tile)) `->` type($result)
   }];
 
   let hasVerifier = 1;

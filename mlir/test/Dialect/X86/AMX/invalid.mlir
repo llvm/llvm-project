@@ -159,48 +159,28 @@ func.func @muli_type_combination() {
 
 // -----
 
-func.func @tilemovrow_tile_type(%rows: i16, %colsb: i16, %row: i32) {
+func.func @tile_mov_row_tile_type(%row: index) {
   %0 = x86.amx.tile_zero : !x86.amx.tile<16x32xbf16>
-  // expected-error@+1 {{'x86.amx.tilemovrow' op operand #2 must be tile of 32-bit float or 32-bit signless integer values}}
-  %1 = x86.amx.tilemovrow %rows, %colsb, %0, %row : (i16, i16, !x86.amx.tile<16x32xbf16>, i32) -> vector<16xi32>
+  // expected-error@+1 {{'x86.amx.tile_mov_row' op operand #0 must be tile of 32-bit float or 32-bit signless integer values}}
+  %1 = x86.amx.tile_mov_row %0[%row] : !x86.amx.tile<16x32xbf16> -> vector<16xi32>
   return
 }
 
 // -----
 
-func.func @tilemovrow_result_type(%rows: i16, %colsb: i16, %row: i32) {
+func.func @tile_mov_row_result_type(%row: index) {
   %0 = x86.amx.tile_zero : !x86.amx.tile<16x16xf32>
-  // expected-error@+1 {{'x86.amx.tilemovrow' op result #0 must be vector of 32-bit signless integer values of length 16}}
-  %1 = x86.amx.tilemovrow %rows, %colsb, %0, %row : (i16, i16, !x86.amx.tile<16x16xf32>, i32) -> vector<16xf32>
+  // expected-error@+1 {{'x86.amx.tile_mov_row' op result #0 must be vector of 32-bit signless integer values of length 16}}
+  %1 = x86.amx.tile_mov_row %0[%row] : !x86.amx.tile<16x16xf32> -> vector<16xf32>
   return
 }
 
 // -----
 
-func.func @tilemovrow_row_out_of_bounds(%rows: i16, %colsb: i16) {
-  %row = arith.constant 16 : i32
+func.func @tile_mov_row_row_out_of_bounds() {
+  %row = arith.constant 16 : index
   %0 = x86.amx.tile_zero : !x86.amx.tile<16x16xf32>
-  // expected-error@+1 {{'x86.amx.tilemovrow' op row index 16 is out of bounds for tile with 16 rows}}
-  %1 = x86.amx.tilemovrow %rows, %colsb, %0, %row : (i16, i16, !x86.amx.tile<16x16xf32>, i32) -> vector<16xi32>
-  return
-}
-
-// -----
-
-func.func @tilemovrow_rows_mismatch(%colsb: i16, %row: i32) {
-  %rows = arith.constant 8 : i16
-  %0 = x86.amx.tile_zero : !x86.amx.tile<16x16xi32>
-  // expected-error@+1 {{'x86.amx.tilemovrow' op rows operand (8) does not match tile row dimension (16)}}
-  %1 = x86.amx.tilemovrow %rows, %colsb, %0, %row : (i16, i16, !x86.amx.tile<16x16xi32>, i32) -> vector<16xi32>
-  return
-}
-
-// -----
-
-func.func @tilemovrow_colsb_mismatch(%rows: i16, %row: i32) {
-  %colsb = arith.constant 32 : i16
-  %0 = x86.amx.tile_zero : !x86.amx.tile<16x16xi32>
-  // expected-error@+1 {{'x86.amx.tilemovrow' op colsb operand (32) does not match tile column size in bytes (64)}}
-  %1 = x86.amx.tilemovrow %rows, %colsb, %0, %row : (i16, i16, !x86.amx.tile<16x16xi32>, i32) -> vector<16xi32>
+  // expected-error@+1 {{'x86.amx.tile_mov_row' op row index 16 is out of bounds for tile with 16 rows}}
+  %1 = x86.amx.tile_mov_row %0[%row] : !x86.amx.tile<16x16xf32> -> vector<16xi32>
   return
 }
