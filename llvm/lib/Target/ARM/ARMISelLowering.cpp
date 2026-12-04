@@ -93,7 +93,6 @@
 #include "llvm/Support/BranchProbability.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/CodeGen.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
@@ -124,35 +123,6 @@ STATISTIC(NumMovwMovt, "Number of GAs materialized with movw + movt");
 STATISTIC(NumLoopByVals, "Number of loops generated for byval arguments");
 STATISTIC(NumConstpoolPromoted,
   "Number of constants with their storage promoted into constant pools");
-
-static cl::opt<bool>
-ARMInterworking("arm-interworking", cl::Hidden,
-  cl::desc("Enable / disable ARM interworking (for debugging only)"),
-  cl::init(true));
-
-static cl::opt<bool> EnableConstpoolPromotion(
-    "arm-promote-constant", cl::Hidden,
-    cl::desc("Enable / disable promotion of unnamed_addr constants into "
-             "constant pools"),
-    cl::init(false)); // FIXME: set to true by default once PR32780 is fixed
-static cl::opt<unsigned> ConstpoolPromotionMaxSize(
-    "arm-promote-constant-max-size", cl::Hidden,
-    cl::desc("Maximum size of constant to promote into a constant pool"),
-    cl::init(64));
-static cl::opt<unsigned> ConstpoolPromotionMaxTotal(
-    "arm-promote-constant-max-total", cl::Hidden,
-    cl::desc("Maximum size of ALL constants to promote into a constant pool"),
-    cl::init(128));
-
-cl::opt<unsigned>
-MVEMaxSupportedInterleaveFactor("mve-max-interleave-factor", cl::Hidden,
-  cl::desc("Maximum interleave factor for MVE VLDn to generate."),
-  cl::init(2));
-
-cl::opt<unsigned> ArmMaxBaseUpdatesToCheck(
-    "arm-max-base-updates-to-check", cl::Hidden,
-    cl::desc("Maximum number of base-updates to check generating postindex."),
-    cl::init(64));
 
 /// Value type used for "flags" operands / results (either CPSR or FPSCR_NZCV).
 constexpr MVT FlagsVT = MVT::i32;
@@ -584,9 +554,10 @@ ARMTargetLowering::ARMTargetLowering(const TargetMachine &TM_,
     setOperationAction(ISD::BF16_TO_FP, MVT::f32, Expand);
     setOperationAction(ISD::BF16_TO_FP, MVT::f64, Expand);
 
-    for (auto Op : {ISD::FADD, ISD::FSUB, ISD::FMUL, ISD::FDIV, ISD::FCEIL,
-                    ISD::FFLOOR, ISD::FNEARBYINT, ISD::FRINT, ISD::FROUND,
-                    ISD::FROUNDEVEN, ISD::FTRUNC})
+    for (auto Op :
+         {ISD::FADD, ISD::FSUB, ISD::FMUL, ISD::FDIV, ISD::FCEIL, ISD::FFLOOR,
+          ISD::FNEARBYINT, ISD::FRINT, ISD::FROUND, ISD::FROUNDEVEN,
+          ISD::FTRUNC, ISD::FMINNUM, ISD::FMAXNUM, ISD::FSQRT})
       setOperationAction(Op, MVT::bf16, Promote);
 
     for (auto Op : {ISD::FREM,          ISD::FPOW,         ISD::FPOWI,
@@ -1155,8 +1126,8 @@ ARMTargetLowering::ARMTargetLowering(const TargetMachine &TM_,
     if (Subtarget->hasDataBarrier())
       InsertFencesForAtomic = true;
 
-    setOperationAction(ISD::ATOMIC_FENCE,   MVT::Other,
-                       Subtarget->hasAnyDataBarrier() ? Custom : Expand);
+    setOperationAction(ISD::ATOMIC_FENCE, MVT::Other,
+                       Subtarget->hasAnyDataBarrier() ? Custom : LibCall);
 
     // Set them all for libcall, which will force libcalls.
     setOperationAction(
@@ -2563,7 +2534,8 @@ ARMTargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
       bool isDef = GVal->isStrongDefinitionForLinker();
 
       // ARM call to a local ARM function is predicable.
-      isLocalARMFunc = !Subtarget->isThumb() && (isDef || !ARMInterworking);
+      isLocalARMFunc = !Subtarget->isThumb() &&
+                       (isDef || !Subtarget->getCLOpts().interworking);
       // tBX takes a register source operand.
       if (isStub && Subtarget->isThumb1Only() && !Subtarget->hasV5TOps()) {
         assert(TT.isOSBinFormatMachO() && "WrapperPIC use on non-MachO?");
@@ -3602,6 +3574,7 @@ static SDValue promoteToConstantPool(const ARMTargetLowering *TLI,
   // need to be duplicated) or duplicating the constant wouldn't increase code
   // size (implying the constant is no larger than 4 bytes).
   const Function &F = DAG.getMachineFunction().getFunction();
+  const ARMOptions &CLOpts = DAG.getSubtarget<ARMSubtarget>().getCLOpts();
 
   // We rely on this decision to inline being idempotent and unrelated to the
   // use-site. We know that if we inline a variable at one use site, we'll
@@ -3609,9 +3582,9 @@ static SDValue promoteToConstantPool(const ARMTargetLowering *TLI,
   // doesn't know about this optimization, so bail out if it's enabled else
   // we could decide to inline here (and thus never emit the GV) but require
   // the GV from fast-isel generated code.
-  if (!EnableConstpoolPromotion ||
+  if (!CLOpts.promote_constant ||
       DAG.getMachineFunction().getTarget().Options.EnableFastISel)
-      return SDValue();
+    return SDValue();
 
   auto *GVar = dyn_cast<GlobalVariable>(GV);
   if (!GVar || !GVar->hasInitializer() ||
@@ -3638,8 +3611,8 @@ static SDValue promoteToConstantPool(const ARMTargetLowering *TLI,
   unsigned RequiredPadding = 4 - (Size % 4);
   bool PaddingPossible =
     RequiredPadding == 4 || (CDAInit && CDAInit->isString());
-  if (!PaddingPossible || PrefAlign > 4 || Size > ConstpoolPromotionMaxSize ||
-      Size == 0)
+  if (!PaddingPossible || PrefAlign > 4 ||
+      Size > CLOpts.promote_constant_max_size || Size == 0)
     return SDValue();
 
   unsigned PaddedSize = Size + ((RequiredPadding == 4) ? 0 : RequiredPadding);
@@ -3652,7 +3625,7 @@ static SDValue promoteToConstantPool(const ARMTargetLowering *TLI,
   // > 4), ensure we have space to do so up to MaxTotal.
   if (!AFI->getGlobalsPromotedToConstantPool().count(GVar) && Size > 4)
     if (AFI->getPromotedConstpoolIncrease() + PaddedSize - 4 >=
-        ConstpoolPromotionMaxTotal)
+        CLOpts.promote_constant_max_total)
       return SDValue();
 
   // This is only valid if all users are in a single function; we can't clone
@@ -6081,6 +6054,25 @@ SDValue ARMTargetLowering::LowerRETURNADDR(SDValue Op, SelectionDAG &DAG) const{
   // Return LR, which contains the return address. Mark it an implicit live-in.
   Register Reg = MF.addLiveIn(ARM::LR, getRegClassFor(MVT::i32));
   return DAG.getCopyFromReg(DAG.getEntryNode(), dl, Reg, VT);
+}
+
+SDValue ARMTargetLowering::LowerADDROFRETURNADDR(SDValue Op,
+                                                 SelectionDAG &DAG) const {
+  // The return address is in the frame record, at FP + 4. Build the frame
+  // record as with frame-pointer=all, so that LR is saved there even in a leaf
+  // function.
+  const ARMBaseRegisterInfo &ARI =
+      *static_cast<const ARMBaseRegisterInfo *>(RegInfo);
+  MachineFunction &MF = DAG.getMachineFunction();
+  MachineFrameInfo &MFI = MF.getFrameInfo();
+  MFI.setFrameAddressIsTaken(true);
+  MFI.setFramePointerPolicy(FramePointerKind::All);
+
+  EVT VT = Op.getValueType();
+  SDLoc dl(Op);
+  Register FrameReg = ARI.getFrameRegister(MF);
+  SDValue FrameAddr = DAG.getCopyFromReg(DAG.getEntryNode(), dl, FrameReg, VT);
+  return DAG.getNode(ISD::ADD, dl, VT, FrameAddr, DAG.getConstant(4, dl, VT));
 }
 
 SDValue ARMTargetLowering::LowerFRAMEADDR(SDValue Op, SelectionDAG &DAG) const {
@@ -10423,6 +10415,8 @@ SDValue ARMTargetLowering::LowerOperation(SDValue Op, SelectionDAG &DAG) const {
   case ISD::FCOPYSIGN:     return LowerFCOPYSIGN(Op, DAG);
   case ISD::RETURNADDR:    return LowerRETURNADDR(Op, DAG);
   case ISD::FRAMEADDR:     return LowerFRAMEADDR(Op, DAG);
+  case ISD::ADDROFRETURNADDR:
+    return LowerADDROFRETURNADDR(Op, DAG);
   case ISD::EH_SJLJ_SETJMP: return LowerEH_SJLJ_SETJMP(Op, DAG);
   case ISD::EH_SJLJ_LONGJMP: return LowerEH_SJLJ_LONGJMP(Op, DAG);
   case ISD::EH_SJLJ_SETUP_DISPATCH: return LowerEH_SJLJ_SETUP_DISPATCH(Op, DAG);
@@ -16421,7 +16415,9 @@ static SDValue CombineBaseUpdate(SDNode *N,
 
   // Limit the number of possible base-updates we look at to prevent degenerate
   // cases.
-  unsigned MaxBaseUpdates = ArmMaxBaseUpdatesToCheck;
+  unsigned MaxBaseUpdates = DCI.DAG.getSubtarget<ARMSubtarget>()
+                                .getCLOpts()
+                                .max_base_updates_to_check;
 
   SDValue Addr = N->getOperand(AddrOpIdx);
 
@@ -21410,11 +21406,11 @@ ARMTargetLowering::LowerDYNAMIC_STACKALLOC(SDValue Op, SelectionDAG &DAG) const 
   // Get the inputs.
   SDValue Chain = Op.getOperand(0);
   SDValue Size  = Op.getOperand(1);
+  MaybeAlign Align =
+      cast<ConstantSDNode>(Op.getOperand(2))->getMaybeAlignValue();
 
   if (DAG.getMachineFunction().getFunction().hasFnAttribute(
           "no-stack-arg-probe")) {
-    MaybeAlign Align =
-        cast<ConstantSDNode>(Op.getOperand(2))->getMaybeAlignValue();
     SDValue SP = DAG.getCopyFromReg(Chain, DL, ARM::SP, MVT::i32);
     Chain = SP.getValue(1);
     SP = DAG.getNode(ISD::SUB, DL, MVT::i32, SP, Size);
@@ -21438,6 +21434,12 @@ ARMTargetLowering::LowerDYNAMIC_STACKALLOC(SDValue Op, SelectionDAG &DAG) const 
 
   SDValue NewSP = DAG.getCopyFromReg(Chain, DL, ARM::SP, MVT::i32);
   Chain = NewSP.getValue(1);
+
+  if (Align) {
+    NewSP = DAG.getNode(ISD::AND, DL, MVT::i32, NewSP,
+                        DAG.getSignedConstant(-Align->value(), DL, MVT::i32));
+    Chain = DAG.getCopyToReg(Chain, DL, ARM::SP, NewSP);
+  }
 
   SDValue Ops[2] = { NewSP, Chain };
   return DAG.getMergeValues(Ops, DL);
@@ -21948,7 +21950,7 @@ Instruction *ARMTargetLowering::emitTrailingFence(IRBuilderBase &Builder,
 // things go wrong. Cortex M doesn't have ldrexd/strexd though, so don't emit
 // anything for those.
 TargetLoweringBase::AtomicExpansionKind
-ARMTargetLowering::shouldExpandAtomicStoreInIR(StoreInst *SI) const {
+ARMTargetLowering::shouldExpandAtomicStoreInIR(const StoreInst *SI) const {
   bool has64BitLLSC;
   if (Subtarget->isMClass())
     has64BitLLSC = false;
@@ -21976,7 +21978,7 @@ ARMTargetLowering::shouldExpandAtomicStoreInIR(StoreInst *SI) const {
 // guarantee, see DDI0406C ARM architecture reference manual,
 // sections A8.8.72-74 LDRD)
 TargetLowering::AtomicExpansionKind
-ARMTargetLowering::shouldExpandAtomicLoadInIR(LoadInst *LI) const {
+ARMTargetLowering::shouldExpandAtomicLoadInIR(const LoadInst *LI) const {
   bool has64BitLLSC;
   if (Subtarget->isMClass())
     has64BitLLSC = false;
@@ -22304,7 +22306,7 @@ unsigned ARMTargetLowering::getMaxSupportedInterleaveFactor() const {
   if (Subtarget->hasNEON())
     return 4;
   if (Subtarget->hasMVEIntegerOps())
-    return MVEMaxSupportedInterleaveFactor;
+    return Subtarget->getCLOpts().mve_max_interleave_factor;
   return TargetLoweringBase::getMaxSupportedInterleaveFactor();
 }
 

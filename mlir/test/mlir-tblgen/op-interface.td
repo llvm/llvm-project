@@ -49,7 +49,10 @@ def TestInheritanceBaseInterface : OpInterface<"TestInheritanceBaseInterface", [
       /*retTy=*/"int",
       /*methodName=*/"foo",
       /*args=*/(ins "int":$input)
-    >
+    >,
+    StaticInterfaceMethod<"", "int", "foo">,
+    // Exercise a user argument named like the generated OperationName parameter.
+    StaticInterfaceMethod<"", "int", "foo", (ins "int":$odsOpName, "int":$rhs)>
   ];
 }
 def TestInheritanceMiddleBaseInterface
@@ -88,6 +91,10 @@ def TestInheritanceZDerivedInterface
 // DECL:    }
 // DECL:    /// some function comment
 // DECL:    int foo(int input);
+// DECL:    int foo();
+// DECL:    static int foo(::mlir::OperationName odsOpName);
+// DECL:    int foo(int odsOpName, int rhs);
+// DECL:    static int foo(::mlir::OperationName odsOpName_, int odsOpName, int rhs);
 
 // DECL:    //===----------------------------------------------------------------===//
 // DECL:    // Inherited from TestInheritanceMiddleBaseInterface
@@ -100,6 +107,10 @@ def TestInheritanceZDerivedInterface
 
 // DEF: int TestInheritanceZDerivedInterface::foo(int input) {
 // DEF-NEXT:    getImpl()->implTestInheritanceBaseInterface->foo(getImpl()->implTestInheritanceBaseInterface, getOperation(), input);
+// DEF: int TestInheritanceZDerivedInterface::foo(::mlir::OperationName odsOpName) {
+// DEF-NEXT:    return getInterfaceForStaticMethod(odsOpName)->implTestInheritanceBaseInterface->foo_1();
+// DEF: int TestInheritanceZDerivedInterface::foo(::mlir::OperationName odsOpName_, int odsOpName, int rhs) {
+// DEF-NEXT:    return getInterfaceForStaticMethod(odsOpName_)->implTestInheritanceBaseInterface->foo_2(odsOpName, rhs);
 
 // DEF: int TestInheritanceZDerivedInterface::bar(int input) {
 // DEF-NEXT:   return getImpl()->implTestInheritanceMiddleBaseInterface->bar(getImpl()->implTestInheritanceMiddleBaseInterface, getOperation(), input);

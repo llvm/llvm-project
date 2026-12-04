@@ -1,0 +1,42 @@
+# Check that Hexagon Peephole pass replaces HVX vcombine with REG_SEQUENCE
+
+# RUN: llc -mtriple=hexagon -mattr=+hvxv60,+hvx-length64b -run-pass="hexagon-peephole" %s -o - | FileCheck %s
+
+# CHECK-LABEL: foo
+# CHECK: %[[INPUT:([0-9]+)]]:intregs = COPY $r0
+# CHECK-NEXT: %[[REG0:([0-9]+)]]:hvxvr = V6_vL32b_ai %[[INPUT]], 0
+# CHECK-NEXT: %[[REG1:([0-9]+)]]:hvxvr = V6_vL32b_ai %[[INPUT]], 64
+# CHECK-NEXT: %[[REG2:([0-9]+)]]:hvxvr = V6_vL32b_ai %[[INPUT]], 128
+# CHECK-NEXT: %[[REG3:([0-9]+)]]:hvxvr = V6_vL32b_ai %[[INPUT]], 192
+# CHECK-NEXT: %{{[0-9]+}}:hvxwr = REG_SEQUENCE %[[REG0]], %subreg.vsub_hi, %[[REG1]], %subreg.vsub_lo
+# CHECK-NEXT: %{{[0-9]+}}:hvxwr = REG_SEQUENCE %[[REG2]], %subreg.vsub_hi, %[[REG3]], %subreg.vsub_lo
+
+--- |
+
+  define dso_local void @foo() local_unnamed_addr {
+  entry:
+    ret void
+  }
+
+...
+---
+name:            foo
+alignment:       16
+liveins:
+  - { reg: '$r0', virtual-reg: '%0' }
+body:             |
+  bb.0:
+    liveins: $r0
+
+    %0:intregs = COPY $r0
+    %1:hvxvr = V6_vL32b_ai %0, 0
+    %2:hvxvr = V6_vL32b_ai %0, 64
+    %3:hvxvr = V6_vL32b_ai %0, 128
+    %4:hvxvr = V6_vL32b_ai %0, 192
+    %5:hvxwr = V6_vcombine %1, %2
+    %6:hvxwr = V6_vcombine %3, %4
+    %7:hvxwr = V6_vaddw_dv %6, %5
+    $w0 = COPY %7
+    PS_jmpret $r31, implicit-def dead $pc, implicit $w0
+
+...
