@@ -219,7 +219,7 @@ SparcRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
 const TargetRegisterClass *
 SparcRegisterInfo::getScratchRegClass(const MachineFunction &MF) const {
   bool IsLeaf = MF.getInfo<SparcMachineFunctionInfo>()->isLeafProc();
-  if (Is64Bit)
+  if (MF.getSubtarget<SparcSubtarget>().is64Bit())
     return IsLeaf ? &SP::LeafI64RegsRegClass : &SP::I64RegsRegClass;
   return IsLeaf ? &SP::LeafRegsRegClass : &SP::IntRegsRegClass;
 }
