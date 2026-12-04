@@ -22,13 +22,13 @@ entry:
   ret i32 %ret
 }
 
-declare i64 @llvm.llround.f32(float) nounwind readnone
-define range(i64 0, 8) i64 @testmsxs(float %x) {
+declare i64 @llvm.llround.i64.f80(x86_fp80) nounwind readnone
+define range(i64 0, 8) i64 @testmsxs(x86_fp80 %x) {
 ; CHECK-LABEL: testmsxs:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    jmp llroundf@PLT # TAILCALL
+; CHECK-NEXT:    jmp llroundl@PLT # TAILCALL
 entry:
-  %ret = tail call i64 @llvm.llround.f32(float %x)
+  %ret = tail call i64 @llvm.llround.i64.f80(x86_fp80 %x)
   ret i64 %ret
 }
 

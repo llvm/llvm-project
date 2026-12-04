@@ -70,13 +70,46 @@ define i32 @test_lround_i32_f16(half %x) nounwind {
 }
 
 define i32 @test_lround_i32_f32(float %x) nounwind {
-; X86-LABEL: test_lround_i32_f32:
-; X86:       # %bb.0:
-; X86-NEXT:    jmp lroundf # TAILCALL
+; X86-NOSSE-LABEL: test_lround_i32_f32:
+; X86-NOSSE:       # %bb.0:
+; X86-NOSSE-NEXT:    jmp lroundf # TAILCALL
+;
+; X86-SSE2-LABEL: test_lround_i32_f32:
+; X86-SSE2:       # %bb.0:
+; X86-SSE2-NEXT:    movss {{.*#+}} xmm1 = mem[0],zero,zero,zero
+; X86-SSE2-NEXT:    movaps {{.*#+}} xmm0 = [-0.0E+0,-0.0E+0,-0.0E+0,-0.0E+0]
+; X86-SSE2-NEXT:    andps %xmm1, %xmm0
+; X86-SSE2-NEXT:    orps {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0
+; X86-SSE2-NEXT:    cvttps2dq %xmm1, %xmm2
+; X86-SSE2-NEXT:    cvtdq2ps %xmm2, %xmm2
+; X86-SSE2-NEXT:    addss %xmm2, %xmm0
+; X86-SSE2-NEXT:    subss %xmm2, %xmm1
+; X86-SSE2-NEXT:    andps {{\.?LCPI[0-9]+_[0-9]+}}, %xmm1
+; X86-SSE2-NEXT:    movss {{.*#+}} xmm3 = [5.0E-1,0.0E+0,0.0E+0,0.0E+0]
+; X86-SSE2-NEXT:    cmpless %xmm1, %xmm3
+; X86-SSE2-NEXT:    andps %xmm3, %xmm0
+; X86-SSE2-NEXT:    andnps %xmm2, %xmm3
+; X86-SSE2-NEXT:    orps %xmm0, %xmm3
+; X86-SSE2-NEXT:    cvttss2si %xmm3, %eax
+; X86-SSE2-NEXT:    retl
 ;
 ; X64-LABEL: test_lround_i32_f32:
 ; X64:       # %bb.0:
-; X64-NEXT:    jmp lroundf@PLT # TAILCALL
+; X64-NEXT:    movaps {{.*#+}} xmm1 = [-0.0E+0,-0.0E+0,-0.0E+0,-0.0E+0]
+; X64-NEXT:    andps %xmm0, %xmm1
+; X64-NEXT:    orps {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1
+; X64-NEXT:    cvttps2dq %xmm0, %xmm2
+; X64-NEXT:    cvtdq2ps %xmm2, %xmm2
+; X64-NEXT:    addss %xmm2, %xmm1
+; X64-NEXT:    subss %xmm2, %xmm0
+; X64-NEXT:    andps {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; X64-NEXT:    movss {{.*#+}} xmm3 = [5.0E-1,0.0E+0,0.0E+0,0.0E+0]
+; X64-NEXT:    cmpless %xmm0, %xmm3
+; X64-NEXT:    andps %xmm3, %xmm1
+; X64-NEXT:    andnps %xmm2, %xmm3
+; X64-NEXT:    orps %xmm1, %xmm3
+; X64-NEXT:    cvttss2si %xmm3, %eax
+; X64-NEXT:    retq
 ;
 ; GISEL-X86-LABEL: test_lround_i32_f32:
 ; GISEL-X86:       # %bb.0:
@@ -98,13 +131,46 @@ define i32 @test_lround_i32_f32(float %x) nounwind {
 }
 
 define i32 @test_lround_i32_f64(double %x) nounwind {
-; X86-LABEL: test_lround_i32_f64:
-; X86:       # %bb.0:
-; X86-NEXT:    jmp lround # TAILCALL
+; X86-NOSSE-LABEL: test_lround_i32_f64:
+; X86-NOSSE:       # %bb.0:
+; X86-NOSSE-NEXT:    jmp lround # TAILCALL
+;
+; X86-SSE2-LABEL: test_lround_i32_f64:
+; X86-SSE2:       # %bb.0:
+; X86-SSE2-NEXT:    movsd {{.*#+}} xmm1 = mem[0],zero
+; X86-SSE2-NEXT:    movapd {{.*#+}} xmm0 = [-0.0E+0,-0.0E+0]
+; X86-SSE2-NEXT:    andpd %xmm1, %xmm0
+; X86-SSE2-NEXT:    orpd {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0
+; X86-SSE2-NEXT:    cvttpd2dq %xmm1, %xmm2
+; X86-SSE2-NEXT:    cvtdq2pd %xmm2, %xmm2
+; X86-SSE2-NEXT:    addsd %xmm2, %xmm0
+; X86-SSE2-NEXT:    subsd %xmm2, %xmm1
+; X86-SSE2-NEXT:    andpd {{\.?LCPI[0-9]+_[0-9]+}}, %xmm1
+; X86-SSE2-NEXT:    movsd {{.*#+}} xmm3 = [5.0E-1,0.0E+0]
+; X86-SSE2-NEXT:    cmplesd %xmm1, %xmm3
+; X86-SSE2-NEXT:    andpd %xmm3, %xmm0
+; X86-SSE2-NEXT:    andnpd %xmm2, %xmm3
+; X86-SSE2-NEXT:    orpd %xmm0, %xmm3
+; X86-SSE2-NEXT:    cvttsd2si %xmm3, %eax
+; X86-SSE2-NEXT:    retl
 ;
 ; X64-LABEL: test_lround_i32_f64:
 ; X64:       # %bb.0:
-; X64-NEXT:    jmp lround@PLT # TAILCALL
+; X64-NEXT:    movapd {{.*#+}} xmm1 = [-0.0E+0,-0.0E+0]
+; X64-NEXT:    andpd %xmm0, %xmm1
+; X64-NEXT:    orpd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1
+; X64-NEXT:    cvttpd2dq %xmm0, %xmm2
+; X64-NEXT:    cvtdq2pd %xmm2, %xmm2
+; X64-NEXT:    addsd %xmm2, %xmm1
+; X64-NEXT:    subsd %xmm2, %xmm0
+; X64-NEXT:    andpd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; X64-NEXT:    movsd {{.*#+}} xmm3 = [5.0E-1,0.0E+0]
+; X64-NEXT:    cmplesd %xmm0, %xmm3
+; X64-NEXT:    andpd %xmm3, %xmm1
+; X64-NEXT:    andnpd %xmm2, %xmm3
+; X64-NEXT:    orpd %xmm1, %xmm3
+; X64-NEXT:    cvttsd2si %xmm3, %eax
+; X64-NEXT:    retq
 ;
 ; GISEL-X86-LABEL: test_lround_i32_f64:
 ; GISEL-X86:       # %bb.0:
