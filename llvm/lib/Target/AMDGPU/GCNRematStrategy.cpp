@@ -31,12 +31,15 @@ using RegisterIdx = Rematerializer::RegisterIdx;
 GCNRematStrategy::RematRegions::RematRegions(
     ArrayRef<RegionBoundaries> Regions,
     MutableArrayRef<GCNRPTracker::LiveRegSet> LiveIns,
-    MutableArrayRef<GCNRPTracker::LiveRegSet> LiveOuts, LiveIntervals &LIS,
+    MutableArrayRef<GCNRPTracker::LiveRegSet> LiveOuts,
+    ArrayRef<BitVector> PhysLiveIns, LiveIntervals &LIS,
     const MachineBlockFrequencyInfo &MBFI, const MachineRegisterInfo &MRI)
     : Bounds(Regions), LiveIns(LiveIns), LiveOuts(LiveOuts),
-      Frequencies(Regions.size(), 0), LIS(LIS), MRI(MRI) {
+      PhysLiveIns(PhysLiveIns), Frequencies(Regions.size(), 0), LIS(LIS),
+      MRI(MRI) {
   assert(LiveIns.size() == Regions.size());
   assert(LiveOuts.size() == Regions.size());
+  assert(PhysLiveIns.size() == Regions.size());
 
   // Derive frequency of each region. Frequencies are scaled down if they are
   // high to avoid overflow/underflow when combining them.
@@ -67,10 +70,15 @@ GCNRegPressure GCNRematStrategy::RematRegions::computeMaxRegPressure(
     unsigned RegionIdx) const {
   assert(RegionIdx < Bounds.size() && "out of bounds");
   const auto &[Begin, End] = Bounds[RegionIdx];
-  if (Begin == End)
-    return llvm::getVirtRegPressure(MRI, LiveIns[RegionIdx]);
+  if (Begin == End) {
+    GCNRegPressure RP = llvm::getVirtRegPressure(MRI, LiveIns[RegionIdx]);
+    const auto *SRI =
+        static_cast<const SIRegisterInfo *>(MRI.getTargetRegisterInfo());
+    llvm::addPhysRegPressure(RP, *SRI, PhysLiveIns[RegionIdx]);
+    return RP;
+  }
   GCNDownwardRPTracker RPTracker(LIS, MRI);
-  RPTracker.advance(Begin, End, &LiveIns[RegionIdx]);
+  RPTracker.advance(Begin, End, &LiveIns[RegionIdx], &PhysLiveIns[RegionIdx]);
   return RPTracker.moveMaxPressure();
 }
 

@@ -281,7 +281,7 @@ bool SIFormMemoryClausesImpl::run(MachineFunction &MF) {
         continue;
 
       if (!RPT.getNext().isValid())
-        RPT.reset(MI, MBB.end());
+        RPT.reset(MI, MBB.end(), /*VirtLiveRegs=*/nullptr, &MBB);
       else { // Advance the state to the current MI.
         RPT.advance(MachineBasicBlock::const_iterator(MI));
         RPT.advanceBeforeNext();

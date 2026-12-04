@@ -17,6 +17,7 @@
 #include "GCNRegPressure.h"
 #include "SIMachineFunctionInfo.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/BitVector.h"
 #include "llvm/CodeGen/Rematerializer.h"
 
 namespace llvm {
@@ -45,14 +46,17 @@ class GCNRematStrategy {
 
 public:
   /// Creates a strategy that can rematerialize across \p Regions whose live-ins
-  /// \p LiveIns and live-outs \p LiveOuts are provided. The underlying
-  /// rematerializer is created and initialized.
+  /// \p LiveIns and live-outs \p LiveOuts are provided, along with the
+  /// physical register units \p PhysLiveIns live into each region. The
+  /// underlying rematerializer is created and initialized.
   GCNRematStrategy(MachineFunction &MF,
                    MutableArrayRef<RegionBoundaries> Regions,
                    MutableArrayRef<GCNRPTracker::LiveRegSet> LiveIns,
                    MutableArrayRef<GCNRPTracker::LiveRegSet> LiveOuts,
-                   LiveIntervals &LIS, const MachineBlockFrequencyInfo &MBFI)
-      : Regions(Regions, LiveIns, LiveOuts, LIS, MBFI, MF.getRegInfo()),
+                   ArrayRef<BitVector> PhysLiveIns, LiveIntervals &LIS,
+                   const MachineBlockFrequencyInfo &MBFI)
+      : Regions(Regions, LiveIns, LiveOuts, PhysLiveIns, LIS, MBFI,
+                MF.getRegInfo()),
         Remater(MF, Regions, LIS), MF(MF), MRI(MF.getRegInfo()), LIS(LIS) {}
 
   /// Rematerializes with the goal of reducing the maximum pressure in all \ref
@@ -94,7 +98,8 @@ private:
     RematRegions(ArrayRef<RegionBoundaries> Regions,
                  MutableArrayRef<GCNRPTracker::LiveRegSet> LiveIns,
                  MutableArrayRef<GCNRPTracker::LiveRegSet> LiveOuts,
-                 LiveIntervals &LIS, const MachineBlockFrequencyInfo &MBFI,
+                 ArrayRef<BitVector> PhysLiveIns, LiveIntervals &LIS,
+                 const MachineBlockFrequencyInfo &MBFI,
                  const MachineRegisterInfo &MRI);
 
     /// Returns the number of rematerialization regions.
@@ -147,6 +152,9 @@ private:
 
     /// Current live-ins and live-outs for each region.
     MutableArrayRef<GCNRPTracker::LiveRegSet> LiveIns, LiveOuts;
+    /// Physical register units live into each region. Rematerialization only
+    /// moves virtual registers, so these do not change.
+    ArrayRef<BitVector> PhysLiveIns;
     /// Scaled per-region execution frequencies. 0 when unknown.
     SmallVector<uint64_t> Frequencies;
     /// Scaled minimum and maximum observed frequencies.
