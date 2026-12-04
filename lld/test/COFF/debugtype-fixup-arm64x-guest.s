@@ -16,10 +16,10 @@
 // RUN: llvm-pdbutil dump --fixups x.pdb | FileCheck %s --check-prefixes=CHECK,ARM64X
 
 // CHECK:      Fixup Data
-// CHECK-DAG:  | .text | {{[0-9A-F]+}} | .x64fix | 4 | 0x1000 | GUEST
-// CHECK-DAG:  | .ecfix | [[#%X,X64_FN:]] | .text | 2 | 0x4000 | CODE{{$}}
-// CHECK-DAG:  | .x64fix | [[#%.8X,X64_FN]] | .text | 3 | 0x5000 | CODE GUEST
-// ARM64X-DAG: | .armfix | {{[0-9A-F]+}} | .text | 2 | 0x4000 | CODE{{$}}
+// CHECK-DAG:  | .text | {{[0-9A-F]+}} | .x64fix | AMD64_REL32 | 0x1000 | GUEST
+// CHECK-DAG:  | .ecfix | [[#%X,X64_FN:]] | .text | ARM64_ADDR32NB | 0x4000 | CODE{{$}}
+// CHECK-DAG:  | .x64fix | [[#%.8X,X64_FN]] | .text | AMD64_ADDR32NB | 0x5000 | CODE GUEST
+// ARM64X-DAG: | .armfix | {{[0-9A-F]+}} | .text | ARM64_ADDR32NB | 0x4000 | CODE{{$}}
 
 #--- arm64.s
         .text

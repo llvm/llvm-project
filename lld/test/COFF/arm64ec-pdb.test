@@ -17,13 +17,13 @@ RUN: llvm-pdbutil dump out-fixup.pdb --fixups | FileCheck %s --check-prefix=FIXU
 # The auxiliary ARM64 import thunk uses two native fixups; the AMD64
 # thunk uses a guest fixup for its RIP-relative displacement.
 FIXUP:      Fixup Data
-FIXUP:      00001008 | .text | 00005000 | .rdata | 4 | 0x0000 | DATA
-FIXUP-NEXT: 0000100C | .text | 00005000 | .rdata | 7 | 0x0000 | DATA
-FIXUP-NEXT: 00002002 | .text | 00003000 | .rdata | 4 | 0x1000 | GUEST
+FIXUP:      00001008 | .text | 00005000 | .rdata | ARM64_PAGEBASE_REL21 | 0x0000 | DATA
+FIXUP-NEXT: 0000100C | .text | 00005000 | .rdata | ARM64_PAGEOFFSET_12L | 0x0000 | DATA
+FIXUP-NEXT: 00002002 | .text | 00003000 | .rdata | AMD64_REL32 | 0x1000 | GUEST
 
 # References to the auxiliary and import-check thunks are function references.
-FIXUP:      {{[0-9A-F]+}} | .test | 00001008 | .text | 2 | 0x8000 | FUNCTION
-FIXUP-NEXT: {{[0-9A-F]+}} | .test | 00001014 | .text | 2 | 0x8000 | FUNCTION
+FIXUP:      {{[0-9A-F]+}} | .test | 00001008 | .text | ARM64_ADDR32NB | 0x8000 | FUNCTION
+FIXUP-NEXT: {{[0-9A-F]+}} | .test | 00001014 | .text | ARM64_ADDR32NB | 0x8000 | FUNCTION
 
 CHECK:                             Streams
 CHECK-NEXT: ============================================================

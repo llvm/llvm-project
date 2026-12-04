@@ -27,10 +27,10 @@
 # CHECK:      AddressOfRawData: 0x[[#%X,CV:]]
 # CHECK:      Records: 4
 # CHECK-NEXT: RVA
-# CHECK-NEXT: [[#%.8X,DEBUG + 0x14]] | .rdata | [[#%.8X,CV]] | .rdata | 2 | 0x0000 | DATA
-# CHECK-NEXT: [[#%.8X,PDATA]] | .pdata | [[#%.8X,TEXT]] | .text | 2 | 0x8000 | FUNCTION
-# CHECK-NEXT: [[#%.8X,PDATA + 4]] | .pdata {{.*}} | .rdata | 2 | 0x0000 | DATA
-# CHECK-NEXT: [[#%.8X,PDATA + 8]] | .pdata | [[#%.8X,TEXT + 4]] | .text | 2 | 0x8000 | FUNCTION
+# CHECK-NEXT: [[#%.8X,DEBUG + 0x14]] | .rdata | [[#%.8X,CV]] | .rdata | ARM64_ADDR32NB | 0x0000 | DATA
+# CHECK-NEXT: [[#%.8X,PDATA]] | .pdata | [[#%.8X,TEXT]] | .text | ARM64_ADDR32NB | 0x8000 | FUNCTION
+# CHECK-NEXT: [[#%.8X,PDATA + 4]] | .pdata {{.*}} | .rdata | ARM64_ADDR32NB | 0x0000 | DATA
+# CHECK-NEXT: [[#%.8X,PDATA + 8]] | .pdata | [[#%.8X,TEXT + 4]] | .text | ARM64_ADDR32NB | 0x8000 | FUNCTION
 
         .text
         .def    alpha; .scl 2; .type 32; .endef

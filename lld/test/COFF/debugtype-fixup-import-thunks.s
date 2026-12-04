@@ -48,8 +48,8 @@
 # X86:      Fixup Data
 # X86:      Records: 3
 # X86-NEXT:     RVA    | Source       | TargetRVA  | Target       | Type | Flags  | Tag
-# X86-NEXT:  00001001 | .text | [[#%.8X,0x1000 + X86_THUNK]] | .text | 20 | 0x8000 | FUNCTION
-# X86-NEXT:  [[#%.8X,0x1000 + X86_THUNK + 2]] | .text | [[#%.8X,0x2000 + X86_IAT]] | .rdata | 6 | 0x0000 | DATA
+# X86-NEXT:  00001001 | .text | [[#%.8X,0x1000 + X86_THUNK]] | .text | I386_REL32 | 0x8000 | FUNCTION
+# X86-NEXT:  [[#%.8X,0x1000 + X86_THUNK + 2]] | .text | [[#%.8X,0x2000 + X86_IAT]] | .rdata | I386_DIR32 | 0x0000 | DATA
 
 # The call in x64-main.obj contributes the first record. The synthetic import
 # thunk contributes a REL32 record for its disp32 field at thunk +2, targeting
@@ -61,8 +61,8 @@
 # X64:      Fixup Data
 # X64:      Records: 3
 # X64-NEXT:     RVA    | Source       | TargetRVA  | Target       | Type | Flags  | Tag
-# X64-NEXT:  00001001 | .text        | [[#%.8X,0x1000 + X64_THUNK]] | .text        |    4 | 0x8000 | FUNCTION
-# X64-NEXT:  [[#%.8X,0x1000 + X64_THUNK + 2]] | .text        | [[#%.8X,0x2000 + X64_IAT]] | .rdata       |    4 | 0x0000 | DATA
+# X64-NEXT:  00001001 | .text | [[#%.8X,0x1000 + X64_THUNK]] | .text | AMD64_REL32 | 0x8000 | FUNCTION
+# X64-NEXT:  [[#%.8X,0x1000 + X64_THUNK + 2]] | .text | [[#%.8X,0x2000 + X64_IAT]] | .rdata | AMD64_REL32 | 0x0000 | DATA
 
 # The call in arm64-main.obj contributes the first record. The synthetic thunk
 # contributes PAGEBASE_REL21 and PAGEOFFSET_12L records for its ADRP and LDR,
@@ -74,9 +74,9 @@
 # ARM64:      Fixup Data
 # ARM64:      Records: 4
 # ARM64-NEXT:     RVA    | Source       | TargetRVA  | Target       | Type | Flags  | Tag
-# ARM64-NEXT:  00001000 | .text        | [[#%.8X,0x1000 + ARM64_THUNK]] | .text        |    3 | 0x8000 | FUNCTION
-# ARM64-NEXT:  [[#%.8X,0x1000 + ARM64_THUNK]] | .text        | [[#%.8X,0x2000 + ARM64_IAT]] | .rdata       |    4 | 0x0000 | DATA
-# ARM64-NEXT:  [[#%.8X,0x1000 + ARM64_THUNK + 4]] | .text        | [[#%.8X,0x2000 + ARM64_IAT]] | .rdata       |    7 | 0x0000 | DATA
+# ARM64-NEXT:  00001000 | .text | [[#%.8X,0x1000 + ARM64_THUNK]] | .text | ARM64_BRANCH26 | 0x8000 | FUNCTION
+# ARM64-NEXT:  [[#%.8X,0x1000 + ARM64_THUNK]] | .text | [[#%.8X,0x2000 + ARM64_IAT]] | .rdata | ARM64_PAGEBASE_REL21 | 0x0000 | DATA
+# ARM64-NEXT:  [[#%.8X,0x1000 + ARM64_THUNK + 4]] | .text | [[#%.8X,0x2000 + ARM64_IAT]] | .rdata | ARM64_PAGEOFFSET_12L | 0x0000 | DATA
 
 # NOFIXUP: Fixup stream not present
 

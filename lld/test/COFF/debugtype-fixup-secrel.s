@@ -29,7 +29,7 @@
 # CVONLY: ({{ *}}12 bytes): [Fixup Data]
 # CVONLY: Records: 1
 # CVONLY-NEXT: RVA
-# CVONLY-NEXT: [[#%.8X,DEBUG + 0x14]] | .rdata | [[#%.8X,CV]] | .rdata | 3 | 0x0000 | DATA
+# CVONLY-NEXT: [[#%.8X,DEBUG + 0x14]] | .rdata | [[#%.8X,CV]] | .rdata | AMD64_ADDR32NB | 0x0000 | DATA
 
 # Capture .text and .rdata section RVAs. main is the only thing in .text
 # and gMessage is the only thing in .rdata, so symbol RVA == section RVA.
@@ -42,9 +42,9 @@
 # Only the two ADDR32NB-derived records should appear after the CodeView fixup.
 # CHECK:      Records: 3
 # CHECK-NEXT: RVA
-# CHECK-NEXT: | .rdata {{.*}} | .rdata | 3 | 0x0000 | DATA
-# CHECK-NEXT: | .data        | [[#%.8X, TEXT_RVA]]  | .text        |    3 | 0x8000 | FUNCTION
-# CHECK-NEXT: | .data        | [[#%.8X, RDATA_RVA]]  | .rdata       |    3 | 0x0000 | DATA
+# CHECK-NEXT: | .rdata {{.*}} | .rdata | AMD64_ADDR32NB | 0x0000 | DATA
+# CHECK-NEXT: | .data | [[#%.8X, TEXT_RVA]]  | .text  | AMD64_ADDR32NB | 0x8000 | FUNCTION
+# CHECK-NEXT: | .data | [[#%.8X, RDATA_RVA]] | .rdata | AMD64_ADDR32NB | 0x0000 | DATA
 # CHECK-NOT:  | .debug
 
         .cv_file 1 "test.s"

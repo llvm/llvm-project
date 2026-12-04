@@ -25,9 +25,9 @@
 # layout above: main, f, g. Validate each TargetRVA points at the right
 # function by computing it from the captured GuardFidTable VAs.
 # CHECK:      Fixup Data
-# CHECK:      [[#%X, TABLE_RVA:]] | .rdata | [[#%.8X, MAIN_VA - BASE]] | .text | 3 | 0x8000 | FUNCTION
-# CHECK-NEXT: [[#%.8X, TABLE_RVA + 4]] | .rdata | [[#%.8X, F_VA - BASE]] | .text | 3 | 0x8000 | FUNCTION
-# CHECK-NEXT: [[#%.8X, TABLE_RVA + 8]] | .rdata | [[#%.8X, G_VA - BASE]] | .text | 3 | 0x8000 | FUNCTION
+# CHECK:      [[#%X, TABLE_RVA:]] | .rdata | [[#%.8X, MAIN_VA - BASE]] | .text | AMD64_ADDR32NB | 0x8000 | FUNCTION
+# CHECK-NEXT: [[#%.8X, TABLE_RVA + 4]] | .rdata | [[#%.8X, F_VA - BASE]] | .text | AMD64_ADDR32NB | 0x8000 | FUNCTION
+# CHECK-NEXT: [[#%.8X, TABLE_RVA + 8]] | .rdata | [[#%.8X, G_VA - BASE]] | .text | AMD64_ADDR32NB | 0x8000 | FUNCTION
 
         .def     @feat.00; .scl 3; .type 0; .endef
         .globl  @feat.00

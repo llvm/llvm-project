@@ -7,10 +7,10 @@
 
 // VERBOSE: Added 2 thunks with margin {{.*}} in 1 passes
 
-// FIXUPS:      00001008 | .text | 00009014 | .text | 4 | 0x4000 | CODE
-// FIXUPS-NEXT: 0000100C | .text | 00009014 | .text | 6 | 0x4000 | CODE
-// FIXUPS:      00009020 | .text | 0001102C | .text | 4 | 0x4000 | CODE
-// FIXUPS-NEXT: 00009024 | .text | 0001102C | .text | 6 | 0x4000 | CODE
+// FIXUPS:      00001008 | .text | 00009014 | .text | ARM64_PAGEBASE_REL21 | 0x4000 | CODE
+// FIXUPS-NEXT: 0000100C | .text | 00009014 | .text | ARM64_PAGEOFFSET_12A | 0x4000 | CODE
+// FIXUPS:      00009020 | .text | 0001102C | .text | ARM64_PAGEBASE_REL21 | 0x4000 | CODE
+// FIXUPS-NEXT: 00009024 | .text | 0001102C | .text | ARM64_PAGEOFFSET_12A | 0x4000 | CODE
 
     .globl main
     .globl func1

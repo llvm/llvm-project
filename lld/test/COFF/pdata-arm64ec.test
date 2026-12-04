@@ -157,10 +157,10 @@ RUN: FileCheck --check-prefix=FIXUP %s < fixup.txt
 FIXUP: ExceptionTableRVA: 0x[[#%X,X64_PDATA:]]
 FIXUP: ExtraRFETable: 0x[[#%X,ARM_PDATA:]]
 FIXUP: Fixup Data
-FIXUP: [[#%.8X,ARM_PDATA]] | .pdata | [[#%X,ARM_TEXT:]] | .text | 2 |
-FIXUP-NEXT: [[#%.8X,ARM_PDATA + 8]] | .pdata | [[#%.8X,ARM_TEXT + 4]] | .text | 2 |
-FIXUP-NEXT: [[#%.8X,X64_PDATA]] | .pdata | [[#%X,X64_TEXT:]] | .text | 3 |
-FIXUP: [[#%.8X,X64_PDATA + 12]] | .pdata | [[#%.8X,X64_TEXT + 4]] | .text | 3 |
+FIXUP: [[#%.8X,ARM_PDATA]] | .pdata | [[#%X,ARM_TEXT:]] | .text | ARM64_ADDR32NB |
+FIXUP-NEXT: [[#%.8X,ARM_PDATA + 8]] | .pdata | [[#%.8X,ARM_TEXT + 4]] | .text | ARM64_ADDR32NB |
+FIXUP-NEXT: [[#%.8X,X64_PDATA]] | .pdata | [[#%X,X64_TEXT:]] | .text | AMD64_ADDR32NB |
+FIXUP: [[#%.8X,X64_PDATA + 12]] | .pdata | [[#%.8X,X64_TEXT + 4]] | .text | AMD64_ADDR32NB |
 
 RUN: lld-link -out:test6.dll -machine:arm64x arm64ec-func-sym.obj x86_64-func-sym.obj \
 RUN:          arm64-func-sym.obj loadconfig-arm64.obj loadconfig-arm64ec.obj -dll -noentry

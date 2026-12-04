@@ -52,7 +52,7 @@ expected = [(base + 12 * i + 8, target) for i, (_, _, target) in enumerate(entri
 actual = [
     (int(site, 16), int(target, 16))
     for site, target in re.findall(
-        r"^ *([0-9A-F]+) \| \.pdata +\| ([0-9A-F]+) +\| \.rdata +\| +3 \|",
+        r"^ *([0-9A-F]+) \| \.pdata +\| ([0-9A-F]+) +\| \.rdata +\| AMD64_ADDR32NB +\|",
         fixups.read_text(),
         re.M,
     )

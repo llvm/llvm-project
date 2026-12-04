@@ -27,16 +27,16 @@
 # TLS-data ptr (TLS) pointing at gTlsVar in .tls.
 # CHECK:      Records: 3
 # CHECK-NEXT: RVA
-# CHECK-NEXT: | .rdata {{.*}} | .rdata | 3 | 0x0000 | DATA
-# CHECK-NEXT: | .data        | [[#%.8X, TEXT_RVA]]  | .text        |    3 | 0x8000 | FUNCTION
-# CHECK-NEXT: | .data        | [[#%.8X, TLS_RVA]]  | .tls         |    3 | 0x2000 | TLS
+# CHECK-NEXT: | .rdata {{.*}} | .rdata | AMD64_ADDR32NB | 0x0000 | DATA
+# CHECK-NEXT: | .data        | [[#%.8X, TEXT_RVA]]  | .text | AMD64_ADDR32NB | 0x8000 | FUNCTION
+# CHECK-NEXT: | .data        | [[#%.8X, TLS_RVA]]  | .tls   | AMD64_ADDR32NB | 0x2000 | TLS
 
 # Fixup classification follows the final output section: the merged TLS
 # template in .rdata is DATA rather than TLS.
 # MERGED: Name: .rdata
 # MERGED-NOT: Name: .tls
 # MERGED: Records: 3
-# MERGED: | .data {{.*}} | .rdata | 3 | 0x0000 | DATA
+# MERGED: | .data {{.*}} | .rdata | AMD64_ADDR32NB | 0x0000 | DATA
 
         .text
         .def    main; .scl 2; .type 32; .endef

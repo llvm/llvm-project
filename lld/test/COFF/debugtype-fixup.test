@@ -46,11 +46,11 @@
 # FIXUPS:      Fixup Data
 # FIXUPS:      Records: 5
 # FIXUPS:      | Type | Flags  | Tag
-# FIXUPS-NEXT: |    4 | 0x8000 | FUNCTION
-# FIXUPS-NEXT: | .rdata {{.*}} | .rdata | 3 | 0x0000 | DATA
-# FIXUPS-NEXT: |    3 | 0x8000 | FUNCTION
-# FIXUPS-NEXT: |    3 | 0x8000 | FUNCTION
-# FIXUPS-NEXT: |    3 | 0x0000 | DATA
+# FIXUPS-NEXT: | AMD64_REL32 | 0x8000 | FUNCTION
+# FIXUPS-NEXT: | .rdata {{.*}} | .rdata | AMD64_ADDR32NB | 0x0000 | DATA
+# FIXUPS-NEXT: | AMD64_ADDR32NB | 0x8000 | FUNCTION
+# FIXUPS-NEXT: | AMD64_ADDR32NB | 0x8000 | FUNCTION
+# FIXUPS-NEXT: | AMD64_ADDR32NB | 0x0000 | DATA
 
 # NOSTREAM:    Fixup Data
 # NOSTREAM:    Fixup stream not present
