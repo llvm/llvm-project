@@ -3236,8 +3236,9 @@ public:
   // construct variable reference.
   OpenACCDataOperandInfo getOpenACCDataOperandInfo(const Expr *e);
   // Helper function to emit the integer expressions as required by an OpenACC
-  // clause/construct.
-  mlir::Value emitOpenACCIntExpr(const Expr *intExpr);
+  // clause/construct. If 'signless', the result is a signless MLIR integer,
+  // else it is signed/unsigned to match the expression's type.
+  mlir::Value emitOpenACCIntExpr(const Expr *intExpr, bool signless = false);
   // Helper function to emit an integer constant as an mlir int type, used for
   // constants in OpenACC constructs/clauses.
   mlir::Value createOpenACCConstantInt(mlir::Location loc, unsigned width,

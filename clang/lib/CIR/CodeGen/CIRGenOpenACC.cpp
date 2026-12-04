@@ -38,13 +38,15 @@ mlir::Value createBound(CIRGenFunction &cgf, CIRGen::CIRGenBuilderTy &builder,
 }
 } // namespace
 
-mlir::Value CIRGenFunction::emitOpenACCIntExpr(const Expr *intExpr) {
+mlir::Value CIRGenFunction::emitOpenACCIntExpr(const Expr *intExpr,
+                                               bool signless) {
   mlir::Value expr = emitScalarExpr(intExpr);
   mlir::Location exprLoc = cgm.getLoc(intExpr->getBeginLoc());
 
   mlir::IntegerType targetType = mlir::IntegerType::get(
       &getMLIRContext(), getContext().getIntWidth(intExpr->getType()),
-      intExpr->getType()->isSignedIntegerOrEnumerationType()
+      signless ? mlir::IntegerType::SignednessSemantics::Signless
+      : intExpr->getType()->isSignedIntegerOrEnumerationType()
           ? mlir::IntegerType::SignednessSemantics::Signed
           : mlir::IntegerType::SignednessSemantics::Unsigned);
 
