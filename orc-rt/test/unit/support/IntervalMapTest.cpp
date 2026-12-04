@@ -314,6 +314,18 @@ TEST(IntervalMapTest, EraseEmptyRange) {
   EXPECT_EQ(M.begin()->first.second, 10U);
 }
 
+TEST(IntervalMapTest, EraseBeforeFirstRange) {
+  // Check that erasing a range that precedes every range in the map is a
+  // no-op.
+  IntervalMap<unsigned, unsigned, IntervalCoalescing::Enabled> M;
+
+  M.insert(7, 10, 42);
+  M.erase(2, 4);
+  EXPECT_EQ(std::next(M.begin()), M.end());
+  EXPECT_EQ(M.begin()->first.first, 7U);
+  EXPECT_EQ(M.begin()->first.second, 10U);
+}
+
 // The invalid-range checks are asserts, so only fire in !NDEBUG builds.
 #ifndef NDEBUG
 // Aliases keep template-argument commas out of EXPECT_DEATH's arguments.
