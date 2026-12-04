@@ -5029,8 +5029,8 @@ InstructionCost AArch64TTIImpl::getVectorInstrCostHelper(
       return false;
 
     if (Scalar) {
-      unsigned EC = cast<FixedVectorType>(Ty)->getNumElements();
-      assert(Index < EC && "Extract with index outside of vector");
+      assert(Index < cast<FixedVectorType>(Ty)->getNumElements() &&
+             "Extract with index outside of vector");
       bool HasScalarUser = false;
       for (auto &[S, U, L] : ScalarUserAndIdx) {
         if (!IsUserFMulScalarTy(U)) {
