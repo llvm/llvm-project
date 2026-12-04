@@ -1133,8 +1133,7 @@ MachineInstr *RISCVInstrInfo::foldMemoryOperandImpl(
   return BuildMI(*MI.getParent(), InsertPt, MI.getDebugLoc(), get(*NarrowOpc),
                  DstReg)
       .add(LoadMI.getOperand(1))
-      .add(LoadMI.getOperand(2))
-      .cloneMemRefs(LoadMI);
+      .add(LoadMI.getOperand(2));
 }
 
 void RISCVInstrInfo::movImm(MachineBasicBlock &MBB,
