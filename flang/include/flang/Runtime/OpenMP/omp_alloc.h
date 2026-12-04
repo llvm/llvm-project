@@ -20,9 +20,7 @@ extern "C" {
 /// allocator registry.  Called once from the generated main() when
 /// -fopenmp-default-allocate=target is active.  The allocator uses
 /// omp_target_alloc/omp_target_free to place Fortran ALLOCATABLE storage
-/// on the current default device.  The environment variable OMP_ALLOC
-/// (default: "openmp") selects the allocator backend; OMP_ALLOC_DEBUG
-/// enables diagnostic tracing to stderr.
+/// on the current default device.
 void RTDECL(OpenMPRegisterAllocator)();
 
 /// Set the allocator index on an allocatable descriptor so that subsequent
