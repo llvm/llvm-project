@@ -4602,6 +4602,20 @@ required to the value of the stack pointer register.
 `__builtin_stack_address` performs the necessary adjustments and returns the
 correct boundary address.
 
+### C++ standard library support
+
+Several builtin functions are provided which are intended for implementing C++
+standard library functions that require compiler support. These have the same
+effect as the corresponding C++ standard library function, but are usually
+available in older C++ versions or even in C mode.
+
+| Signature                                                 | Standard function            | C mode | C++ mode |
+| --------------------------------------------------------- | ---------------------------- | ------ | -------- |
+| `constexpr T *__builtin_launder(T *);`                    | `std::launder`               | all    | all      |
+| `constexpr To __builtin_bit_cast(type-id To, From from);` | `std::bit_cast`              | none   | all      |
+| `constexpr bool __builtin_is_constant_evaluated();`       | `std::is_constant_evaluated` | none   | all      |
+| `consteval bool __builtin_is_within_lifetime(T *);`       | `std::is_within_lifetime`    | none   | C++20    |
+
 ### Multiprecision Arithmetic Builtins
 
 Clang provides a set of builtins which expose multiprecision arithmetic in a

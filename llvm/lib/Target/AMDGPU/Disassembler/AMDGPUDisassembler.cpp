@@ -62,10 +62,6 @@ AMDGPUDisassembler::AMDGPUDisassembler(const MCSubtargetInfo &STI,
       TargetMaxInstBytes(AMDGPU::getMaxInstLength(STI)),
       TargetID(AMDGPU::createAMDGPUTargetID(STI, "")),
       CodeObjectVersion(AMDGPU::getDefaultAMDHSACodeObjectVersion()) {
-  // ToDo: AMDGPUDisassembler supports only VI ISA.
-  if (!STI.hasFeature(AMDGPU::FeatureGCN3Encoding) && !isGFX10Plus())
-    reportFatalUsageError("disassembly not yet supported for subtarget");
-
   for (auto [Symbol, Code] : AMDGPU::UCVersion::getGFXVersions())
     createConstantSymbolExpr(Symbol, Code);
 
@@ -167,6 +163,17 @@ static int insertNamedMCOperand(MCInst &MI, const MCOperand &Op,
     MI.insert(I, Op);
   }
   return OpIdx;
+}
+
+static DecodeStatus decodeClamp(MCInst &Inst, unsigned Imm, uint64_t Addr,
+                                const MCDisassembler *Decoder) {
+  Inst.addOperand(MCOperand::createImm(Imm));
+  return MCDisassembler::Success;
+}
+
+static DecodeStatus decodeClamp(MCInst &Inst, const MCDisassembler *Decoder) {
+  Inst.addOperand(MCOperand::createImm(0));
+  return MCDisassembler::Success;
 }
 
 static DecodeStatus decodeSOPPBrTarget(MCInst &Inst, uint64_t Imm,
@@ -846,8 +853,16 @@ DecodeStatus AMDGPUDisassembler::getInstruction(MCInst &MI, uint64_t &Size,
           tryDecodeInst(DecoderTableGFX90A64, MI, QW, Address, CS))
         break;
 
-      if ((isVI() || isGFX9()) &&
-          tryDecodeInst(DecoderTableGFX864, MI, QW, Address, CS))
+      if (tryDecodeInst(DecoderTableGFX764, MI, QW, Address, CS))
+        break;
+
+      if (tryDecodeInst(DecoderTableGFX664, MI, QW, Address, CS))
+        break;
+
+      if (tryDecodeInst(DecoderTableGFX6GFX764, MI, QW, Address, CS))
+        break;
+
+      if (tryDecodeInst(DecoderTableGFX864, MI, QW, Address, CS))
         break;
 
       if (isGFX9() && tryDecodeInst(DecoderTableGFX964, MI, QW, Address, CS))
@@ -900,6 +915,12 @@ DecodeStatus AMDGPUDisassembler::getInstruction(MCInst &MI, uint64_t &Size,
     // Try decode 32-bit instruction
     if (Bytes.size() >= 4) {
       const uint32_t DW = eatBytes<uint32_t>(Bytes);
+
+      if (tryDecodeInst(DecoderTableGFX732, MI, DW, Address, CS))
+        break;
+
+      if (tryDecodeInst(DecoderTableGFX6GFX732, MI, DW, Address, CS))
+        break;
 
       if ((isVI() || isGFX9()) &&
           tryDecodeInst(DecoderTableGFX832, MI, DW, Address, CS))
@@ -989,10 +1010,6 @@ DecodeStatus AMDGPUDisassembler::getInstruction(MCInst &MI, uint64_t &Size,
                          AMDGPU::OpName::src2_modifiers);
   }
 
-  if (SIInstrFlags::isDS(*MCII, MI) && !AMDGPU::hasGDS(STI)) {
-    insertNamedMCOperand(MI, MCOperand::createImm(0), AMDGPU::OpName::gds);
-  }
-
   if (SIInstrFlags::isMUBUF(*MCII, MI) || SIInstrFlags::isFLAT(*MCII, MI) ||
       SIInstrFlags::isSMRD(*MCII, MI)) {
     int CPolPos = AMDGPU::getNamedOperandIdx(MI.getOpcode(),
@@ -1042,6 +1059,9 @@ DecodeStatus AMDGPUDisassembler::getInstruction(MCInst &MI, uint64_t &Size,
       MI.insert(SWZIter, MCOperand::createImm(0));
     }
   }
+
+  // The IsAsync operand of LDS DMA loads is not encoded.
+  insertNamedMCOperand(MI, MCOperand::createImm(0), AMDGPU::OpName::IsAsync);
 
   const MCInstrDesc &Desc = MCII->get(MI.getOpcode());
   if (SIInstrFlags::isMIMG(Desc)) {
@@ -1486,11 +1506,8 @@ void AMDGPUDisassembler::convertMIMGInst(MCInst &MI) const {
       AMDGPU::getMIMGBaseOpcodeInfo(Info->BaseOpcode);
 
   assert(VDataIdx != -1);
-  if (BaseOpcode->BVH) {
-    // Add A16 operand for intersect_ray instructions
-    addOperand(MI, MCOperand::createImm(BaseOpcode->A16));
+  if (BaseOpcode->BVH)
     return;
-  }
 
   bool IsAtomic = (VDstIdx != -1);
   bool IsGather4 = SIInstrFlags::isGather4(*MCII, MI);

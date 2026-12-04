@@ -19,16 +19,16 @@ define void @load_i8_stride3_vf2(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, ptr 
 ; SSE-NEXT:    movsd {{.*#+}} xmm0 = mem[0],zero
 ; SSE-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %eax
-; SSE-NEXT:    shll $8, %eax
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %edi
+; SSE-NEXT:    shll $8, %edi
 ; SSE-NEXT:    orl %eax, %edi
-; SSE-NEXT:    movl -{{[0-9]+}}(%rsp), %eax
-; SSE-NEXT:    shll $8, %eax
-; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %r8d
+; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %eax
+; SSE-NEXT:    movl -{{[0-9]+}}(%rsp), %r8d
+; SSE-NEXT:    shll $8, %r8d
 ; SSE-NEXT:    orl %eax, %r8d
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %eax
-; SSE-NEXT:    shll $8, %eax
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %r9d
+; SSE-NEXT:    shll $8, %r9d
 ; SSE-NEXT:    orl %eax, %r9d
 ; SSE-NEXT:    movw %r9w, (%rsi)
 ; SSE-NEXT:    movw %r8w, (%rdx)
@@ -231,8 +231,8 @@ define void @load_i8_stride3_vf4(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, ptr 
 ; SSE-NEXT:    movaps (%rdi), %xmm0
 ; SSE-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %eax
-; SSE-NEXT:    shll $8, %eax
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %edi
+; SSE-NEXT:    shll $8, %edi
 ; SSE-NEXT:    orl %eax, %edi
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %r8d
 ; SSE-NEXT:    shll $16, %r8d
@@ -241,8 +241,8 @@ define void @load_i8_stride3_vf4(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, ptr 
 ; SSE-NEXT:    shll $24, %eax
 ; SSE-NEXT:    orl %r8d, %eax
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %edi
-; SSE-NEXT:    shll $8, %edi
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %r8d
+; SSE-NEXT:    shll $8, %r8d
 ; SSE-NEXT:    orl %edi, %r8d
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %edi
 ; SSE-NEXT:    shll $16, %edi
@@ -251,8 +251,8 @@ define void @load_i8_stride3_vf4(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, ptr 
 ; SSE-NEXT:    shll $24, %r8d
 ; SSE-NEXT:    orl %edi, %r8d
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %edi
-; SSE-NEXT:    shll $8, %edi
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %r9d
+; SSE-NEXT:    shll $8, %r9d
 ; SSE-NEXT:    orl %edi, %r9d
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %edi
 ; SSE-NEXT:    shll $16, %edi
@@ -413,16 +413,16 @@ define void @load_i8_stride3_vf8(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, ptr 
 ; SSE-NEXT:    movaps (%rdi), %xmm0
 ; SSE-NEXT:    movq 16(%rdi), %rax
 ; SSE-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
-; SSE-NEXT:    movaps -{{[0-9]+}}(%rsp), %xmm1
-; SSE-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
+; SSE-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
+; SSE-NEXT:    movaps -{{[0-9]+}}(%rsp), %xmm0
 ; SSE-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %eax
-; SSE-NEXT:    shll $8, %eax
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %edi
+; SSE-NEXT:    shll $8, %edi
 ; SSE-NEXT:    orl %eax, %edi
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %eax
-; SSE-NEXT:    shll $8, %eax
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %r8d
+; SSE-NEXT:    shll $8, %r8d
 ; SSE-NEXT:    orl %eax, %r8d
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %eax
 ; SSE-NEXT:    shll $16, %eax
@@ -433,17 +433,17 @@ define void @load_i8_stride3_vf8(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, ptr 
 ; SSE-NEXT:    movd %r8d, %xmm0
 ; SSE-NEXT:    pinsrw $2, %edi, %xmm0
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %eax
-; SSE-NEXT:    shll $8, %eax
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %edi
+; SSE-NEXT:    shll $8, %edi
 ; SSE-NEXT:    orl %eax, %edi
 ; SSE-NEXT:    pinsrw $3, %edi, %xmm0
-; SSE-NEXT:    movl -{{[0-9]+}}(%rsp), %eax
-; SSE-NEXT:    shll $8, %eax
-; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %edi
+; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %eax
+; SSE-NEXT:    movl -{{[0-9]+}}(%rsp), %edi
+; SSE-NEXT:    shll $8, %edi
 ; SSE-NEXT:    orl %eax, %edi
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %eax
-; SSE-NEXT:    shll $8, %eax
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %r8d
+; SSE-NEXT:    shll $8, %r8d
 ; SSE-NEXT:    orl %eax, %r8d
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %eax
 ; SSE-NEXT:    shll $16, %eax
@@ -454,17 +454,17 @@ define void @load_i8_stride3_vf8(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, ptr 
 ; SSE-NEXT:    movd %r8d, %xmm1
 ; SSE-NEXT:    pinsrw $2, %edi, %xmm1
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %eax
-; SSE-NEXT:    shll $8, %eax
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %edi
+; SSE-NEXT:    shll $8, %edi
 ; SSE-NEXT:    orl %eax, %edi
 ; SSE-NEXT:    pinsrw $3, %edi, %xmm1
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %eax
-; SSE-NEXT:    shll $8, %eax
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %edi
+; SSE-NEXT:    shll $8, %edi
 ; SSE-NEXT:    orl %eax, %edi
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %eax
-; SSE-NEXT:    shll $8, %eax
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %r8d
+; SSE-NEXT:    shll $8, %r8d
 ; SSE-NEXT:    orl %eax, %r8d
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %eax
 ; SSE-NEXT:    shll $16, %eax
@@ -475,8 +475,8 @@ define void @load_i8_stride3_vf8(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, ptr 
 ; SSE-NEXT:    movd %r8d, %xmm2
 ; SSE-NEXT:    pinsrw $2, %edi, %xmm2
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %eax
-; SSE-NEXT:    shll $8, %eax
 ; SSE-NEXT:    movzbl -{{[0-9]+}}(%rsp), %edi
+; SSE-NEXT:    shll $8, %edi
 ; SSE-NEXT:    orl %eax, %edi
 ; SSE-NEXT:    pinsrw $3, %edi, %xmm2
 ; SSE-NEXT:    movq %xmm2, (%rsi)

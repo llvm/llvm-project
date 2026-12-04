@@ -412,13 +412,13 @@ MemDepResult MemoryDependenceResults::getSimplePointerDependencyFrom(
       Intrinsic::ID ID = II->getIntrinsicID();
       switch (ID) {
       case Intrinsic::lifetime_start: {
-        MemoryLocation ArgLoc = MemoryLocation::getAfter(II->getArgOperand(0));
+        MemoryLocation ArgLoc = MemoryLocation::getForArgument(II, 0, TLI);
         AliasResult R = BatchAA.alias(ArgLoc, MemLoc);
-        if (R == AliasResult::MustAlias)
+        if (R == AliasResult::MustAlias || R == AliasResult::PartialAlias)
           return MemDepResult::getDef(II);
         if (R == AliasResult::NoAlias)
           continue;
-        // A partial overlap must act as a barrier.
+        // A possible overlap must act as a barrier.
         return MemDepResult::getClobber(II);
       }
       case Intrinsic::masked_load:

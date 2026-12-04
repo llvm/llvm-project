@@ -2179,7 +2179,7 @@ define i1 @is_olt_smallest_normal_dynamic(float %x) denormal_fpenv(dynamic) {
 ; CHECK-NEXT:    [[IS_DENORM_OR_ZERO:%.*]] = fcmp olt float [[X:%.*]], f0x00800000
 ; CHECK-NEXT:    ret i1 [[IS_DENORM_OR_ZERO]]
 ;
-  %is.denorm.or.zero = fcmp olt float %x, 0x3810000000000000
+  %is.denorm.or.zero = fcmp olt float %x, f0x00800000
   ret i1 %is.denorm.or.zero
 }
 
@@ -2188,7 +2188,7 @@ define i1 @is_olt_smallest_normal_ieee(float %x) denormal_fpenv(dynamic|ieee) {
 ; CHECK-NEXT:    [[IS_DENORM_OR_ZERO:%.*]] = fcmp olt float [[X:%.*]], f0x00800000
 ; CHECK-NEXT:    ret i1 [[IS_DENORM_OR_ZERO]]
 ;
-  %is.denorm.or.zero = fcmp olt float %x, 0x3810000000000000
+  %is.denorm.or.zero = fcmp olt float %x, f0x00800000
   ret i1 %is.denorm.or.zero
 }
 
@@ -2197,7 +2197,7 @@ define i1 @is_olt_smallest_normal_preserve_sign(float %x) denormal_fpenv(dynamic
 ; CHECK-NEXT:    [[IS_DENORM_OR_ZERO:%.*]] = fcmp olt float [[X:%.*]], f0x00800000
 ; CHECK-NEXT:    ret i1 [[IS_DENORM_OR_ZERO]]
 ;
-  %is.denorm.or.zero = fcmp olt float %x, 0x3810000000000000
+  %is.denorm.or.zero = fcmp olt float %x, f0x00800000
   ret i1 %is.denorm.or.zero
 }
 
@@ -2206,7 +2206,7 @@ define i1 @is_olt_smallest_normal_positive_zero(float %x) denormal_fpenv(dynamic
 ; CHECK-NEXT:    [[IS_DENORM_OR_ZERO:%.*]] = fcmp olt float [[X:%.*]], f0x00800000
 ; CHECK-NEXT:    ret i1 [[IS_DENORM_OR_ZERO]]
 ;
-  %is.denorm.or.zero = fcmp olt float %x, 0x3810000000000000
+  %is.denorm.or.zero = fcmp olt float %x, f0x00800000
   ret i1 %is.denorm.or.zero
 }
 
@@ -2217,7 +2217,7 @@ define i1 @is_fabs_olt_smallest_normal_dynamic(float %x) denormal_fpenv(dynamic)
 ; CHECK-NEXT:    ret i1 [[IS_DENORM_OR_ZERO]]
 ;
   %fabs.x = call float @llvm.fabs.f32(float %x)
-  %is.denorm.or.zero = fcmp olt float %fabs.x, 0x3810000000000000
+  %is.denorm.or.zero = fcmp olt float %fabs.x, f0x00800000
   ret i1 %is.denorm.or.zero
 }
 
@@ -2228,7 +2228,7 @@ define i1 @is_fabs_olt_smallest_normal_ieee(float %x) denormal_fpenv(dynamic|iee
 ; CHECK-NEXT:    ret i1 [[IS_DENORM_OR_ZERO]]
 ;
   %fabs.x = call float @llvm.fabs.f32(float %x)
-  %is.denorm.or.zero = fcmp olt float %fabs.x, 0x3810000000000000
+  %is.denorm.or.zero = fcmp olt float %fabs.x, f0x00800000
   ret i1 %is.denorm.or.zero
 }
 
@@ -2239,7 +2239,7 @@ define i1 @is_fabs_olt_smallest_normal_preserve_sign(float %x) denormal_fpenv(dy
 ; CHECK-NEXT:    ret i1 [[IS_DENORM_OR_ZERO]]
 ;
   %fabs.x = call float @llvm.fabs.f32(float %x)
-  %is.denorm.or.zero = fcmp olt float %fabs.x, 0x3810000000000000
+  %is.denorm.or.zero = fcmp olt float %fabs.x, f0x00800000
   ret i1 %is.denorm.or.zero
 }
 
@@ -2250,7 +2250,7 @@ define i1 @is_fabs_olt_smallest_normal_positive_zero(float %x) denormal_fpenv(dy
 ; CHECK-NEXT:    ret i1 [[IS_DENORM_OR_ZERO]]
 ;
   %fabs.x = call float @llvm.fabs.f32(float %x)
-  %is.denorm.or.zero = fcmp olt float %fabs.x, 0x3810000000000000
+  %is.denorm.or.zero = fcmp olt float %fabs.x, f0x00800000
   ret i1 %is.denorm.or.zero
 }
 
