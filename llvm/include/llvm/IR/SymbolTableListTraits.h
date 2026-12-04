@@ -95,9 +95,12 @@ private:
     return Par ? toPtr(Par->getValueSymbolTable()) : nullptr;
   }
 
-  // Called when [First, Last) is added to this list, transferred from
-  // OldOwner's list, or inserted if OldOwner is null.
-  void nodesAdded(ItemParentClass *OldOwner, iterator First, iterator Last);
+  // Called when V is inserted into this list.
+  void nodeInserted(ValueSubClass &V);
+  // Called when [First, Last) moves to this list from OldOwner's list, which
+  // may be this list.
+  void nodesTransferred(ItemParentClass *OldOwner, iterator First,
+                        iterator Last);
 
 public:
   void addNodeToList(ValueSubClass *V);

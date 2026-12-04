@@ -21,14 +21,19 @@
 namespace llvm {
 
 template <typename ValueSubClass, typename... Args>
-void SymbolTableListTraits<ValueSubClass, Args...>::nodesAdded(
+void SymbolTableListTraits<ValueSubClass, Args...>::nodeInserted(
+    ValueSubClass &) {}
+template <typename ValueSubClass, typename... Args>
+void SymbolTableListTraits<ValueSubClass, Args...>::nodesTransferred(
     ItemParentClass *, iterator, iterator) {}
-// Invalidates the instruction ordering and assigns instruction numbers.
+// Invalidate the instruction ordering and assign instruction numbers.
+using InstructionListTraits =
+    SymbolTableListTraits<Instruction, ilist_iterator_bits<true>,
+                          ilist_parent<BasicBlock>>;
+template <> void InstructionListTraits::nodeInserted(Instruction &I);
 template <>
-void SymbolTableListTraits<Instruction, ilist_iterator_bits<true>,
-                           ilist_parent<BasicBlock>>::nodesAdded(BasicBlock *,
-                                                                 iterator,
-                                                                 iterator);
+void InstructionListTraits::nodesTransferred(BasicBlock *OldOwner,
+                                             iterator First, iterator Last);
 
 /// setSymTabObject - This is called when (f.e.) the parent of a basic block
 /// changes.  This requires us to remove all the instruction symtab entries from
@@ -74,7 +79,7 @@ void SymbolTableListTraits<ValueSubClass, Args...>::addNodeToList(
   assert(!V->getParent() && "Value already in a container!!");
   ItemParentClass *Owner = getListOwner();
   V->setParent(Owner);
-  nodesAdded(nullptr, V->getIterator(), std::next(V->getIterator()));
+  nodeInserted(*V);
   if (V->hasName())
     if (ValueSymbolTable *ST = getSymTab(Owner))
       ST->reinsertValue(V);
@@ -94,7 +99,7 @@ void SymbolTableListTraits<ValueSubClass, Args...>::transferNodesFromList(
     SymbolTableListTraits &L2, iterator first, iterator last) {
   ItemParentClass *NewIP = getListOwner();
   ItemParentClass *OldIP = L2.getListOwner();
-  nodesAdded(OldIP, first, last);
+  nodesTransferred(OldIP, first, last);
 
   // Nothing else needs to be done if we're reording nodes within the same list.
   if (NewIP == OldIP)
