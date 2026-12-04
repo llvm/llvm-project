@@ -3396,7 +3396,7 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(GlobalDecl GD,
   // An inline function or template instantiation defined in the main source
   // file is (ignoring unusual setups like #include-ing a .cpp file) not
   // referenced or emitted by any other translation unit.
-  if (CodeGenOpts.ModuleLocalHints) {
+  if (CodeGenOpts.ModuleLocalHints && !F->hasLocalLinkage()) {
     const auto *FD = dyn_cast<FunctionDecl>(D);
     const SourceManager &SM = getContext().getSourceManager();
     // D->getLocation(), for a template instantiation, is the location of the
