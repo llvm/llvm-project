@@ -390,7 +390,7 @@ for.end:
 ; of %tmp2:
 ;
 ; Cost of %tmp2:
-;   (udiv(2) + extractelement(4) + insertelement(4)) / 2 = 5
+;   (udiv(2) + extractelement(4)) / 2 = 3
 ; Cost of %tmp3, including extracting the lanes of %tmp2:
 ;   (udiv(2) + extractelement(4) + insertelement(4)) / 4 = 2.5
 ;
@@ -522,7 +522,7 @@ for.end:
 ; is not packed. We compute the costs as:
 ;
 ; Cost of %tmp2:
-;   (udiv(2) + extractelement(4) + insertelement(4)) / 2 = 5
+;   (udiv(2) + extractelement(4)) / 2 = 3
 ; Cost of %tmp3:
 ;   call(20) + insertelement(4) = 24
 ;
