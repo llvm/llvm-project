@@ -978,12 +978,10 @@ static unsigned getLoadPredicatedOpcode(unsigned Opcode) {
 // Validate Ops and build the destination and nonloaded-value operands. The
 // destination must match the surviving value's register class; callers add the
 // load address before calling finishPredicatedLoadFold.
-static std::optional<MachineInstrBuilder>
-beginPredicatedLoadFold(MachineInstr &MI, unsigned PredOpc,
-                        ArrayRef<unsigned> Ops,
-                        MachineBasicBlock::iterator InsertPt,
-                        MachineRegisterInfo &MRI, const RISCVInstrInfo &TII,
-                        bool &Invert) {
+static std::optional<MachineInstrBuilder> beginPredicatedLoadFold(
+    MachineInstr &MI, unsigned PredOpc, ArrayRef<unsigned> Ops,
+    MachineBasicBlock::iterator InsertPt, MachineRegisterInfo &MRI,
+    const RISCVInstrInfo &TII, bool &Invert) {
   if (Ops.size() != 1 || (Ops[0] != 1 && Ops[0] != 2))
     return std::nullopt;
 
@@ -1034,18 +1032,15 @@ RISCVInstrInfo::foldMemoryOperandImpl(MachineFunction &MF, MachineInstr &MI,
     if (!STI.hasShortForwardBranchILoad())
       return nullptr;
 
-    unsigned BaseLoadOpc = STI.getXLen() == 32
-                              ? RISCV::LW
-                              : RISCV::LD;
+    unsigned BaseLoadOpc = STI.getXLen() == 32 ? RISCV::LW : RISCV::LD;
     unsigned PredOpc = getLoadPredicatedOpcode(BaseLoadOpc);
     MachineRegisterInfo &MRI = MF.getRegInfo();
     bool Invert;
-    std::optional<MachineInstrBuilder> NewMI = beginPredicatedLoadFold(
-        MI, PredOpc, Ops, InsertPt, MRI, *this, Invert);
+    std::optional<MachineInstrBuilder> NewMI =
+        beginPredicatedLoadFold(MI, PredOpc, Ops, InsertPt, MRI, *this, Invert);
     if (!NewMI)
       return nullptr;
-    NewMI->addFrameIndex(FrameIndex)
-          .addImm(0);
+    NewMI->addFrameIndex(FrameIndex).addImm(0);
     return finishPredicatedLoadFold(*NewMI, MI, Invert);
   }
 
@@ -1061,7 +1056,8 @@ RISCVInstrInfo::foldMemoryOperandImpl(MachineFunction &MF, MachineInstr &MI,
 }
 
 // Return DesiredOpc if it reads no more bytes than LoadOpc. The narrowed load
-// reads fresh data from the same address, so LoadOpc's signedness is irrelevant.
+// reads fresh data from the same address, so LoadOpc's signedness is
+// irrelevant.
 static std::optional<unsigned>
 reconcileNarrowedLoadOpcode(unsigned LoadOpc, unsigned DesiredOpc) {
   unsigned LoadWidth = getGPRLoadWidthInBytes(LoadOpc);
@@ -1112,8 +1108,8 @@ MachineInstr *RISCVInstrInfo::foldMemoryOperandImpl(
 
     MachineRegisterInfo &MRI = MF.getRegInfo();
     bool Invert;
-    std::optional<MachineInstrBuilder> NewMI = beginPredicatedLoadFold(
-        MI, PredOpc, Ops, InsertPt, MRI, *this, Invert);
+    std::optional<MachineInstrBuilder> NewMI =
+        beginPredicatedLoadFold(MI, PredOpc, Ops, InsertPt, MRI, *this, Invert);
     if (!NewMI)
       return nullptr;
 
@@ -1134,8 +1130,8 @@ MachineInstr *RISCVInstrInfo::foldMemoryOperandImpl(
     return nullptr;
 
   Register DstReg = MI.getOperand(0).getReg();
-  return BuildMI(*MI.getParent(), InsertPt, MI.getDebugLoc(),
-                  get(*NarrowOpc), DstReg)
+  return BuildMI(*MI.getParent(), InsertPt, MI.getDebugLoc(), get(*NarrowOpc),
+                 DstReg)
       .add(LoadMI.getOperand(1))
       .add(LoadMI.getOperand(2))
       .cloneMemRefs(LoadMI);
