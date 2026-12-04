@@ -499,8 +499,13 @@ class MipsAsmParser : public MCTargetAsmParser, public MipsInstEmitter {
     FeatureBitset FeatureBits = OldFeatures;
     FeatureBits &= ~MipsAssemblerOptions::AllArchRelatedMask;
     STI.setFeatureBits(FeatureBits);
-    setAvailableFeatures(
-        ComputeAvailableFeatures(STI.ToggleFeature(ArchFeature)));
+    FeatureBits = STI.ToggleFeature(ArchFeature);
+    // Like GNU as, select 64-bit FPRs for MIPS III and later, and MIPS32r6.
+    if ((FeatureBits[Mips::FeatureMips3] ||
+         FeatureBits[Mips::FeatureMips32r6]) &&
+        !FeatureBits[Mips::FeatureFP64Bit])
+      FeatureBits = STI.ToggleFeature(Mips::FeatureFP64Bit);
+    setAvailableFeatures(ComputeAvailableFeatures(FeatureBits));
     AssemblerOptions.back()->setFeatures(STI.getFeatureBits());
     emitHazardNopsForISAChange(OldFeatures);
   }
