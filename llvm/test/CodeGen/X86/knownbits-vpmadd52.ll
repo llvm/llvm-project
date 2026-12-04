@@ -167,20 +167,18 @@ define <2 x i64> @kb52l_128_acc0_vzext_movl(<2 x i64> %x, <2 x i64> %y) {
 define <2 x i64> @kb52l_128_acc0_vzext_movl_loads(ptr %p, ptr %q) nounwind {
 ; AVX512VL-LABEL: kb52l_128_acc0_vzext_movl_loads:
 ; AVX512VL:       # %bb.0:
-; AVX512VL-NEXT:    vmovq {{.*#+}} xmm0 = mem[0],zero
 ; AVX512VL-NEXT:    vmovq {{.*#+}} xmm1 = mem[0],zero
-; AVX512VL-NEXT:    vpxor %xmm2, %xmm2, %xmm2
-; AVX512VL-NEXT:    vpmadd52luq %xmm1, %xmm0, %xmm2
-; AVX512VL-NEXT:    vmovq {{.*#+}} xmm0 = xmm2[0],zero
+; AVX512VL-NEXT:    vmovq {{.*#+}} xmm2 = mem[0],zero
+; AVX512VL-NEXT:    vpxor %xmm0, %xmm0, %xmm0
+; AVX512VL-NEXT:    vpmadd52luq %xmm2, %xmm1, %xmm0
 ; AVX512VL-NEXT:    retq
 ;
 ; AVXIFMA-LABEL: kb52l_128_acc0_vzext_movl_loads:
 ; AVXIFMA:       # %bb.0:
-; AVXIFMA-NEXT:    vmovq {{.*#+}} xmm0 = mem[0],zero
 ; AVXIFMA-NEXT:    vmovq {{.*#+}} xmm1 = mem[0],zero
-; AVXIFMA-NEXT:    vpxor %xmm2, %xmm2, %xmm2
-; AVXIFMA-NEXT:    {vex} vpmadd52luq %xmm1, %xmm0, %xmm2
-; AVXIFMA-NEXT:    vmovq {{.*#+}} xmm0 = xmm2[0],zero
+; AVXIFMA-NEXT:    vmovq {{.*#+}} xmm2 = mem[0],zero
+; AVXIFMA-NEXT:    vpxor %xmm0, %xmm0, %xmm0
+; AVXIFMA-NEXT:    {vex} vpmadd52luq %xmm2, %xmm1, %xmm0
 ; AVXIFMA-NEXT:    retq
   %a = load i64, ptr %p
   %b = load i64, ptr %q
@@ -194,20 +192,18 @@ define <2 x i64> @kb52l_128_acc0_vzext_movl_loads(ptr %p, ptr %q) nounwind {
 define <2 x i64> @kb52h_128_acc0_vzext_movl_loads(ptr %p, ptr %q) nounwind {
 ; AVX512VL-LABEL: kb52h_128_acc0_vzext_movl_loads:
 ; AVX512VL:       # %bb.0:
-; AVX512VL-NEXT:    vmovq {{.*#+}} xmm0 = mem[0],zero
 ; AVX512VL-NEXT:    vmovq {{.*#+}} xmm1 = mem[0],zero
-; AVX512VL-NEXT:    vpxor %xmm2, %xmm2, %xmm2
-; AVX512VL-NEXT:    vpmadd52huq %xmm1, %xmm0, %xmm2
-; AVX512VL-NEXT:    vmovq {{.*#+}} xmm0 = xmm2[0],zero
+; AVX512VL-NEXT:    vmovq {{.*#+}} xmm2 = mem[0],zero
+; AVX512VL-NEXT:    vpxor %xmm0, %xmm0, %xmm0
+; AVX512VL-NEXT:    vpmadd52huq %xmm2, %xmm1, %xmm0
 ; AVX512VL-NEXT:    retq
 ;
 ; AVXIFMA-LABEL: kb52h_128_acc0_vzext_movl_loads:
 ; AVXIFMA:       # %bb.0:
-; AVXIFMA-NEXT:    vmovq {{.*#+}} xmm0 = mem[0],zero
 ; AVXIFMA-NEXT:    vmovq {{.*#+}} xmm1 = mem[0],zero
-; AVXIFMA-NEXT:    vpxor %xmm2, %xmm2, %xmm2
-; AVXIFMA-NEXT:    {vex} vpmadd52huq %xmm1, %xmm0, %xmm2
-; AVXIFMA-NEXT:    vmovq {{.*#+}} xmm0 = xmm2[0],zero
+; AVXIFMA-NEXT:    vmovq {{.*#+}} xmm2 = mem[0],zero
+; AVXIFMA-NEXT:    vpxor %xmm0, %xmm0, %xmm0
+; AVXIFMA-NEXT:    {vex} vpmadd52huq %xmm2, %xmm1, %xmm0
 ; AVXIFMA-NEXT:    retq
   %a = load i64, ptr %p
   %b = load i64, ptr %q
