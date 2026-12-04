@@ -18,8 +18,10 @@
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 
+#include "Register/Arch/lldb-arm-register-enums.h"
 #include "Register/Arch/lldb-arm64-register-enums.h"
 #include "Register/Arch/lldb-x86-register-enums.h"
+#include "Register/Common/RegisterInfo_arm.h"
 #include "Register/Common/RegisterInfo_arm64.h"
 #include "Register/OpenBSD/RegisterInfoOpenBSD_i386.h"
 #include "Register/OpenBSD/RegisterInfoOpenBSD_x86_64.h"
@@ -244,3 +246,48 @@ TEST(RegisterInfoOpenBSDTest, arm64) {
 }
 
 #endif // defined(__aarch64__)
+
+#if defined(__arm__)
+
+TEST(RegisterInfoOpenBSDTest, arm) {
+  ArchSpec arch{"armv7-unknown-openbsd"};
+  RegisterInfo_arm reg_ctx{arch};
+
+  // struct reg has the same layout as RegisterInfo_arm::GPR.
+  EXPECT_EQ(sizeof(reg), sizeof(RegisterInfo_arm::GPR));
+  for (uint32_t i = 0; i <= 12; ++i)
+    EXPECT_REG(gpr_r0_arm + i, offsetof(reg, r) + i * sizeof(reg::r[0]),
+               sizeof(reg::r[0]))
+        << "r" << i;
+  EXPECT_REG(gpr_sp_arm, offsetof(reg, r_sp), sizeof(reg::r_sp));
+  EXPECT_REG(gpr_lr_arm, offsetof(reg, r_lr), sizeof(reg::r_lr));
+  EXPECT_REG(gpr_pc_arm, offsetof(reg, r_pc), sizeof(reg::r_pc));
+  EXPECT_REG(gpr_cpsr_arm, offsetof(reg, r_cpsr), sizeof(reg::r_cpsr));
+
+  // struct fpreg follows struct reg and has the same layout as
+  // RegisterInfo_arm::FPU.
+  EXPECT_EQ(sizeof(fpreg), sizeof(RegisterInfo_arm::FPU));
+  size_t base_offset = sizeof(reg);
+
+  for (uint32_t i = 0; i < 32; ++i) {
+    EXPECT_REG(fpu_s0_arm + i, base_offset + offsetof(fpreg, fp_reg) + i * 4,
+               4u)
+        << "s" << i;
+    EXPECT_REG(fpu_d0_arm + i,
+               base_offset + offsetof(fpreg, fp_reg) +
+                   i * sizeof(fpreg::fp_reg[0]),
+               sizeof(fpreg::fp_reg[0]))
+        << "d" << i;
+  }
+
+  for (uint32_t i = 0; i < 16; ++i)
+    EXPECT_REG(fpu_q0_arm + i,
+               base_offset + offsetof(fpreg, fp_reg) +
+                   i * 2 * sizeof(fpreg::fp_reg[0]),
+               2 * sizeof(fpreg::fp_reg[0]))
+        << "q" << i;
+  EXPECT_REG(fpu_fpscr_arm, base_offset + offsetof(fpreg, fp_scr),
+             sizeof(fpreg::fp_scr));
+}
+
+#endif // defined(__arm__)
