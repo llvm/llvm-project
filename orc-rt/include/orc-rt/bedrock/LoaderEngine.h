@@ -13,8 +13,6 @@
 #ifndef ORC_RT_BEDROCK_LOADERENGINE_H
 #define ORC_RT_BEDROCK_LOADERENGINE_H
 
-#include "orc-rt/bedrock/Service.h"
-
 namespace orc_rt {
 
 class LoaderEngine {
