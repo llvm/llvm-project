@@ -1890,6 +1890,7 @@ Triple Triple::get32BitArchVariant() const {
   case Triple::sparcel:
   case Triple::spir:
   case Triple::spirv32:
+  case Triple::systemz32:
   case Triple::tce:
   case Triple::tcele:
   case Triple::thumb:
@@ -1899,12 +1900,6 @@ Triple Triple::get32BitArchVariant() const {
   case Triple::xcore:
   case Triple::xtensa:
     // Already 32-bit.
-    break;
-
-  case Triple::systemz32:
-    // 32-bit SystemZ is only supported on z/OS.
-    if (!isOSzOS())
-      T.setArch(UnknownArch);
     break;
 
   case Triple::aarch64:
@@ -2584,6 +2579,7 @@ LongDoubleFormat Triple::getDefaultLongDoubleFormat() const {
   case riscv32be:
   case riscv64be:
   case sparcv9:
+  case systemz32:
   case systemz:
   case ve:
   case wasm32:
