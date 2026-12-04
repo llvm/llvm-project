@@ -1188,6 +1188,7 @@ private:
     std::shared_ptr<const SampleProfileNameTable> NameTable;
     std::shared_ptr<std::vector<std::atomic<uint64_t>>> SharedMD5Table;
     const uint64_t *MD5SampleContextStart = nullptr;
+    std::shared_ptr<const std::vector<SampleContextFrameVector>> CSNameTable;
     std::shared_ptr<const SampleProfileFuncOffsetTable> FuncOffsetTable;
     std::shared_ptr<const std::vector<std::pair<SampleContext, uint64_t>>>
         FuncOffsetList;
