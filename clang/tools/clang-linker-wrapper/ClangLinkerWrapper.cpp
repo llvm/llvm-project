@@ -852,15 +852,12 @@ wrapDeviceImages(ArrayRef<std::unique_ptr<MemoryBuffer>> Buffers,
             M, BuffersToWrap.front(), offloading::getOffloadEntryArray(M)))
       return std::move(Err);
     break;
-  case OFK_SYCL: {
-    // TODO: fill these options once the Driver supports them.
-    offloading::SYCLJITOptions Options;
+  case OFK_SYCL:
     if (Error Err = offloading::wrapSYCLBinaries(
-            M, BuffersToWrap.front(), Options,
+            M, BuffersToWrap.front(),
             /*IsFinalizedImage=*/Args.hasArg(OPT_relocatable)))
       return std::move(Err);
     break;
-  }
   default:
     return createStringError(getOffloadKindName(Kind) +
                              " wrapping is not supported");
