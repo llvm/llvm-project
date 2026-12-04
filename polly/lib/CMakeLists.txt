@@ -95,6 +95,10 @@ add_llvm_pass_plugin(Polly
   # incompatible with PCH if LLVM is built with RTTI or exceptions.
   DISABLE_PCH_REUSE
 
+  DEPENDS
+  analysis_gen
+  vt_gen
+
   LINK_COMPONENTS
   ${POLLY_COMPONENTS}
   )

@@ -198,6 +198,13 @@ def LoopHintsRequireLoopId : PredOpTrait<
   CPred<"!$loop_hints || $loop_id">
 >;
 
+// 'vectorized' describes a loop that is the result of vectorizing another one,
+// so it is only meaningful in the hints in 'unroll_and_jam_inner'.
+def LoopHintsNotVectorized : PredOpTrait<
+  "'loop_hints' can only have 'vectorized' in 'unroll_and_jam_inner'",
+  CPred<"!$loop_hints || !$loop_hints->getVectorized()">
+>;
+
 // Like `SameTypeOperands`, but the operands are pointers that are only required
 // to share the same pointee type; they may still differ in address space (e.g.
 // a `cir.copy` that assigns through an address-space-qualified pointer).
@@ -276,6 +283,7 @@ def CIR_CastKind : CIR_I32Enum<"CastKind", "cast kind", [
   I32EnumCase<"ptr_to_bool", 23>,
   // CK_ToVoid
   // CK_MatrixCast
+  // CK_CoopMatrixCast
   // CK_VectorSplat
   I32EnumCase<"integral", 27>,
   I32EnumCase<"int_to_bool", 28>,
@@ -898,6 +906,9 @@ def CIR_LoadOp : CIR_Op<"load", [
     A unit attribute `invariant` can be used to indicate that the loaded memory
     never changes, mapping to LLVM IR's `!invariant.load` metadata.
 
+    The optional `tbaa` attribute holds the type-based alias analysis access
+    tag of the load.
+
     Example:
 
     ```
@@ -927,7 +938,8 @@ def CIR_LoadOp : CIR_Op<"load", [
                        OptionalAttr<I64Attr>:$alignment,
                        OptionalAttr<CIR_SyncScopeKindAttr>:$sync_scope,
                        OptionalAttr<CIR_MemOrderAttr>:$mem_order,
-                       UnitAttr:$invariant);
+                       UnitAttr:$invariant,
+                       OptionalAttr<CIR_TBAATagAttr>:$tbaa);
   let results = (outs CIR_AnyType:$result);
 
   let assemblyFormat = [{
@@ -938,7 +950,8 @@ def CIR_LoadOp : CIR_Op<"load", [
     (`align` `(` $alignment^ `)`)?
     (`syncscope` `(` enum($sync_scope)^ `)`)?
     (`atomic` `(` enum($mem_order)^ `)`)?
-    $addr `:` qualified(type($addr)) `,` type($result) attr-dict
+    $addr `:` qualified(type($addr)) `,` type($result)
+    (`tbaa` `(` $tbaa^ `)`)? attr-dict
   }];
 
   let builders = [
@@ -946,17 +959,19 @@ def CIR_LoadOp : CIR_Op<"load", [
       build($_builder, $_state, addr, /*isDeref=*/false,
             /*is_volatile=*/false, /*is_nontemporal=*/false,
             /*alignment=*/mlir::IntegerAttr{}, cir::SyncScopeKindAttr{},
-            cir::MemOrderAttr{}, /*invariant=*/false);
+            cir::MemOrderAttr{}, /*invariant=*/false, /*tbaa=*/{});
     }]>,
     OpBuilder<(ins "mlir::Type":$result, "mlir::Value":$addr), [{
       build($_builder, $_state, result, addr, /*isDeref=*/false,
             /*is_volatile=*/false, /*is_nontemporal=*/false,
             /*alignment=*/mlir::IntegerAttr{}, cir::SyncScopeKindAttr{},
-            cir::MemOrderAttr{}, /*invariant=*/false);
+            cir::MemOrderAttr{}, /*invariant=*/false, /*tbaa=*/{});
     }]>
   ];
 
   let extraClassDeclaration = CIR_VolatileOrAtomicAccessDecl;
+  let customLLVMLoweringConstructorDecl =
+    LoweringBuilders<(ins "LLVMTBAALowering &":$tbaaLowering)>;
 
   // FIXME: add verifier.
 }
@@ -1022,6 +1037,9 @@ def CIR_StoreOp : CIR_Op<"store", [
     a volatile store. Store's can be marked atomic by using
     `atomic(<mem_order>)`.
 
+    The optional `tbaa` attribute holds the type-based alias analysis access
+    tag of the store.
+
     `alignment` can be used to specify an alignment that's different from the
     default, which is computed from `result`'s type ABI data layout.
 
@@ -1046,7 +1064,8 @@ def CIR_StoreOp : CIR_Op<"store", [
                        UnitAttr:$is_nontemporal,
                        OptionalAttr<I64Attr>:$alignment,
                        OptionalAttr<CIR_SyncScopeKindAttr>:$sync_scope,
-                       OptionalAttr<CIR_MemOrderAttr>:$mem_order);
+                       OptionalAttr<CIR_MemOrderAttr>:$mem_order,
+                       OptionalAttr<CIR_TBAATagAttr>:$tbaa);
 
   let assemblyFormat = [{
     (`volatile` $is_volatile^)?
@@ -1055,6 +1074,7 @@ def CIR_StoreOp : CIR_Op<"store", [
     (`syncscope` `(` enum($sync_scope)^ `)`)?
     (`atomic` `(` enum($mem_order)^ `)`)?
     $value `,` $addr attr-dict `:` type($value) `,` qualified(type($addr))
+    (`tbaa` `(` $tbaa^ `)`)?
   }];
 
   let builders = [
@@ -1064,11 +1084,13 @@ def CIR_StoreOp : CIR_Op<"store", [
             /*is_nontemporal=*/mlir::UnitAttr(),
             /*alignment=*/mlir::IntegerAttr(),
             /*sync_scope=*/cir::SyncScopeKindAttr(),
-            /*mem_order=*/cir::MemOrderAttr());
+            /*mem_order=*/cir::MemOrderAttr(), /*tbaa=*/cir::TBAATagAttr());
     }]>
   ];
 
   let extraClassDeclaration = CIR_VolatileOrAtomicAccessDecl;
+  let customLLVMLoweringConstructorDecl =
+    LoweringBuilders<(ins "LLVMTBAALowering &":$tbaaLowering)>;
 
   // FIXME: add verifier.
 }
@@ -1946,7 +1968,7 @@ def CIR_SwitchFlatOp : CIR_Op<"switch.flat", [
 
 def CIR_BrOp : CIR_Op<"br",[
   DeclareOpInterfaceMethods<BranchOpInterface, ["getSuccessorForOperands"]>,
-  Pure, Terminator, LoopHintsRequireLoopId
+  Pure, Terminator, LoopHintsRequireLoopId, LoopHintsNotVectorized
 ]> {
   let summary = "Unconditional branch";
   let description = [{
@@ -2304,7 +2326,8 @@ def CIR_FreezeOp : CIR_Op<"freeze", [Pure, SameOperandsAndResultType]> {
 
 def CIR_BrCondOp : CIR_Op<"brcond", [
   DeclareOpInterfaceMethods<BranchOpInterface, ["getSuccessorForOperands"]>,
-  Pure, Terminator, AttrSizedOperandSegments, LoopHintsRequireLoopId
+  Pure, Terminator, AttrSizedOperandSegments, LoopHintsRequireLoopId,
+  LoopHintsNotVectorized
 ]> {
   let summary = "Conditional branch";
   let description = [{
@@ -2411,7 +2434,8 @@ def CIR_IndirectBrOp : CIR_Op<"indirect_br", [
 //===----------------------------------------------------------------------===//
 
 class CIR_LoopOpBase<string mnemonic> : CIR_Op<mnemonic, [
-  LoopOpInterface, NoRegionArguments, LoopHintsRequireLoopId
+  LoopOpInterface, NoRegionArguments, LoopHintsRequireLoopId,
+  LoopHintsNotVectorized
 ]> {
   let extraClassDefinition = [{
     void $cppClass::getSuccessorRegions(
@@ -3679,6 +3703,9 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
     LoweringPrepare uses it to place the dynamic initializer emitted from
     `ctorRegion` into a priority-specific `_GLOBAL__I_<priority>` function
     instead of the default `_GLOBAL__sub_I_*` function.
+
+    The `type_metadata` attribute holds `!type` entries, see
+    `#cir.type_metadata`.
   }];
 
   // Note that both sym_name and sym_visibility are tied to Symbol trait.
@@ -3705,6 +3732,7 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
                        OptionalAttr<CIR_DynamicInitInfoAttr>:$dynamic_init_info,
                        OptionalAttr<StrAttr>:$section,
                        OptionalAttr<CIR_AnnotationArrayAttr>:$annotations,
+                       OptionalAttr<CIR_TypeMetadataArrayAttr>:$type_metadata,
                        OptionalAttr<FlatSymbolRefAttr>:$aliasee,
                        UnitAttr:$strictfp,
                        OptionalAttr<I32Attr>:$init_priority
@@ -3736,6 +3764,7 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
     (`section` `(` $section^ `)`)?
     (`strictfp` $strictfp^)?
     (`init_priority` `(` $init_priority^ `)`)?
+    (`type_metadata` `(` $type_metadata^ `)`)?
     attr-dict
   }];
 
@@ -8944,6 +8973,11 @@ def CIR_Exp10Op : CIR_UnaryFPToFPBuiltinOp<"exp10", "Exp10Op"> {
 
     Floating-point exceptions are ignored, and it does not set `errno`.
   }];
+
+  // LLVM has no constrained exp10 intrinsic, so the op cannot carry an FP
+  // environment; CIRGen calls the library function instead.
+  let constrainedLLVMIntrinsic = "";
+  let hasVerifier = 1;
 }
 
 def CIR_Exp2Op : CIR_UnaryFPToFPBuiltinOp<"exp2", "Exp2Op"> {

@@ -27,22 +27,16 @@
 //   If initialization fails or the machine has a single CPU core, everything runs serially.
 // - None of this code runs unless PSTL algorithms are used.
 
+#include <__assert>
 #include <__config>
-
-#if _LIBCPP_HAS_THREADS
-
-#  include <__assert>
-#  include <array>
-#  include <atomic>
-#  include <cstddef>
-#  include <new>
-#  include <thread>
+#include <array>
+#include <atomic>
+#include <cstddef>
+#include <new>
+#include <thread>
 
 _LIBCPP_BEGIN_NAMESPACE_STD
 namespace __pstl::__statpart {
-
-// Assumptions that need to hold for this implementation.
-static_assert(std::atomic_size_t::is_always_lock_free);
 
 // Typedefs for apply()'s parameters.
 using ctx_t  = void*;
@@ -53,7 +47,12 @@ using func_t = void (*)(void*, std::size_t);
 // Multiple threads can participate in working on the same task by picking up the next iteration index and applying the
 // function to it.
 struct Task {
-  using state_t                          = std::atomic_unsigned_lock_free::value_type;
+#if defined(_LIBCPP_NO_LOCK_FREE_TYPES)
+  using atomic_state_t = std::atomic_uint;
+#else
+  using atomic_state_t = std::atomic_unsigned_lock_free;
+#endif
+  using state_t                          = atomic_state_t::value_type;
   static constexpr state_t state_unowned = 0;
   static constexpr state_t state_owned   = 1 << 0;
   static constexpr state_t state_open    = 1 << 1;
@@ -63,7 +62,7 @@ struct Task {
   // Bit 0: is the slot owned
   // Bit 1: is the slot open for participation
   // Bits 2+: the number of joined workers
-  alignas(std::hardware_destructive_interference_size) std::atomic_unsigned_lock_free state{state_unowned};
+  alignas(std::hardware_destructive_interference_size) atomic_state_t state{state_unowned};
 
   // The context pointer to be passed to the function.
   ctx_t ctx = nullptr;
@@ -137,7 +136,11 @@ private:
   // Wait-wake mechanism.
   // The epoch is incremented each time a new task is opened for participation.
   // Epoch wraparound would not be a problem since only the change itself matters, not the stored value.
+#if defined(_LIBCPP_NO_LOCK_FREE_TYPES)
+  alignas(std::hardware_destructive_interference_size) std::atomic_uint epoch_{0};
+#else
   alignas(std::hardware_destructive_interference_size) std::atomic_unsigned_lock_free epoch_{0};
+#endif
 };
 
 // When there are fewer than 2 iterations or no worker threads available, fall back to serial execution.
@@ -175,15 +178,15 @@ inline Scheduler::Scheduler() noexcept {
   // thus all cpu threads will be occupied.
   const std::size_t max_workers_count = cpu_threads - 1;
   for (; workers_count_ < max_workers_count; ++workers_count_) {
-#  if _LIBCPP_HAS_EXCEPTIONS
+#if _LIBCPP_HAS_EXCEPTIONS
     try {
-#  endif // _LIBCPP_HAS_EXCEPTIONS
+#endif // _LIBCPP_HAS_EXCEPTIONS
       std::thread(&Scheduler::worker_thread, this).detach();
-#  if _LIBCPP_HAS_EXCEPTIONS
+#if _LIBCPP_HAS_EXCEPTIONS
     } catch (...) {
       break; // Failed to start a worker thread, don't attempt to start any more.
     }
-#  endif // _LIBCPP_HAS_EXCEPTIONS
+#endif // _LIBCPP_HAS_EXCEPTIONS
   }
 }
 
@@ -191,7 +194,7 @@ inline void Scheduler::worker_thread() noexcept {
   // Worker threads live forever and never return.
   while (true) {
     // Load the epoch before looking for work.
-    std::atomic_unsigned_lock_free::value_type epoch = epoch_.load(std::memory_order_acquire);
+    auto epoch = epoch_.load(std::memory_order_acquire);
 
     // Look at every task slot.
     for (Task& task : tasks_) {
@@ -311,7 +314,5 @@ inline void Scheduler::apply(std::size_t iterations, void* ctx, void (*func)(voi
 
 } // namespace __pstl::__statpart
 _LIBCPP_END_NAMESPACE_STD
-
-#endif // _LIBCPP_HAS_THREADS
 
 #endif // _LIBCPP_SRC_PSTL_STD_THREAD_SCHED_H

@@ -323,8 +323,11 @@ bool fir::mayBeAbsentBox(mlir::Value val) {
 
     if (auto viewIface =
             mlir::dyn_cast<fir::FortranObjectViewOpInterface>(defOp)) {
-      val = viewIface.getViewSource(mlir::cast<mlir::OpResult>(val));
-      continue;
+      if (mlir::Value source =
+              viewIface.getViewSource(mlir::cast<mlir::OpResult>(val))) {
+        val = source;
+        continue;
+      }
     }
     break;
   }
@@ -1781,6 +1784,15 @@ llvm::LogicalResult fir::CharConvertOp::verify() {
   return mlir::success();
 }
 
+void fir::CharConvertOp::getStoredValues(
+    llvm::SmallVectorImpl<fir::StoredValue> &stored) {
+  stored.push_back(
+      {{fir::StoredSourceKind::Operand | fir::StoredSourceKind::Contents,
+        &getFromMutable(),
+        {}},
+       {fir::StoreLocation{&getToMutable()}}});
+}
+
 //===----------------------------------------------------------------------===//
 // CmpOp
 //===----------------------------------------------------------------------===//
@@ -2307,10 +2319,13 @@ static mlir::Value getAliasedSlotPointer(mlir::Value value) {
       mlir::dyn_cast<fir::FortranObjectViewOpInterface>(result.getOwner());
   if (!view)
     return {};
+  mlir::Value source = view.getViewSource(result);
+  if (!source)
+    return {};
   std::optional<std::int64_t> offset = view.getViewOffset(result);
   if (!offset || *offset != 0)
     return {};
-  return view.getViewSource(result);
+  return source;
 }
 
 /// Checks whether a write to the slot reached through `pointer` dominates every
@@ -4539,6 +4554,12 @@ llvm::LogicalResult fir::SaveResultOp::verify() {
   return mlir::success();
 }
 
+void fir::SaveResultOp::getStoredValues(
+    llvm::SmallVectorImpl<fir::StoredValue> &stored) {
+  stored.push_back({{fir::StoredSourceKind::Operand, &getValueMutable(), {}},
+                    {fir::StoreLocation{&getMemrefMutable()}}});
+}
+
 //===----------------------------------------------------------------------===//
 // IntegralSwitchTerminator
 //===----------------------------------------------------------------------===//
@@ -5463,6 +5484,12 @@ void fir::StoreOp::getEffects(
   addVolatileMemoryEffects({getMemref().getType()}, effects);
 }
 
+void fir::StoreOp::getStoredValues(
+    llvm::SmallVectorImpl<fir::StoredValue> &stored) {
+  stored.push_back({{fir::StoredSourceKind::Operand, &getValueMutable(), {}},
+                    {fir::StoreLocation{&getMemrefMutable()}}});
+}
+
 //===----------------------------------------------------------------------===//
 // PrefetchOp
 //===----------------------------------------------------------------------===//
@@ -5572,6 +5599,15 @@ void fir::CopyOp::getEffects(
                        mlir::SideEffects::DefaultResource::get());
   addVolatileMemoryEffects({getDestination().getType(), getSource().getType()},
                            effects);
+}
+
+void fir::CopyOp::getStoredValues(
+    llvm::SmallVectorImpl<fir::StoredValue> &stored) {
+  stored.push_back(
+      {{fir::StoredSourceKind::Operand | fir::StoredSourceKind::Contents,
+        &getSourceMutable(),
+        {}},
+       {fir::StoreLocation{&getDestinationMutable()}}});
 }
 
 //===----------------------------------------------------------------------===//

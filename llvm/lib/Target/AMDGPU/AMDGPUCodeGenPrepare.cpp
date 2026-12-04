@@ -298,7 +298,7 @@ AMDGPUCodeGenPrepareImpl::numBitsUnsigned(Value *Op,
 unsigned
 AMDGPUCodeGenPrepareImpl::numBitsSigned(Value *Op,
                                         const Instruction *CtxI) const {
-  return ComputeMaxSignificantBits(Op, SQ.DL, SQ.AC, CtxI, SQ.DT);
+  return ComputeMaxSignificantBits(Op, SQ.getWithInstruction(CtxI));
 }
 
 static void extractValues(IRBuilder<> &Builder,
@@ -1467,8 +1467,13 @@ bool AMDGPUCodeGenPrepareImpl::visitBinaryOperator(BinaryOperator &I) {
         NewDiv = expandDivRem32(Builder, I, Num, Den);
       else {
         NewDiv = shrinkDivRem64(Builder, I, Num, Den);
-        if (!NewDiv)
-          Div64ToExpand.push_back(&I);
+        if (!NewDiv && ExpandDiv64InIR) {
+          // The expansion erases its input. Expand a copy so that I is erased
+          // through DeadVals.
+          auto *Copy = cast<BinaryOperator>(Builder.Insert(I.clone()));
+          Div64ToExpand.push_back(Copy);
+          NewDiv = Copy;
+        }
       }
     }
 
