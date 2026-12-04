@@ -783,6 +783,8 @@ macro(add_custom_libcxx name prefix)
                -DLLVM_INCLUDE_DOCS=OFF
                ${LIBCXX_CMAKE_ARGS}
     STEP_TARGETS configure build install
+    # Clear DESTDIR from the environment so we always to install to the build directory.
+    INSTALL_COMMAND ${CMAKE_COMMAND} -E env DESTDIR= -- ${CMAKE_COMMAND} --build "${prefix}" --target install
     INSTALL_BYPRODUCTS "${prefix}/lib/libc++.a" "${prefix}/lib/libc++abi.a"
     BUILD_ALWAYS 1
     USES_TERMINAL_CONFIGURE 1
