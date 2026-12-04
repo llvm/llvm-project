@@ -6812,7 +6812,7 @@ const ConstantRange &ScalarEvolution::getRangeRef(
 
     // ValueTracking may be able to compute a tighter result for the number of
     // sign bits than for the value of those sign bits.
-    unsigned NS = computeNumSignBits(V, DL, &AC, nullptr, &DT);
+    unsigned NS = computeNumSignBits(V, SimplifyQuery(DL, &DT, &AC));
     if (U->getType()->isPointerTy()) {
       // NS counts the sign bits of the whole pointer; drop those above the
       // index bits.
