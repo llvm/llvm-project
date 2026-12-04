@@ -381,7 +381,6 @@ public:
   bool isFlatOffset() const {
     return isImmTy(ImmTyOffset) || isImmTy(ImmTyInstOffset);
   }
-  bool isGDS() const { return isImmTy(ImmTyGDS); }
   bool isCPol() const { return isImmTy(ImmTyCPol); }
   bool isIndexKey8bit() const { return isImmTy(ImmTyIndexKey8bit); }
   bool isIndexKey16bit() const { return isImmTy(ImmTyIndexKey16bit); }
@@ -7446,12 +7445,6 @@ ParseStatus AMDGPUAsmParser::parseNamedBit(StringRef Name,
   if (Name == "a16" && !hasA16())
     return Error(S, "a16 modifier is not supported on this GPU");
 
-  if (Bit == 0 && Name == "gds") {
-    StringRef Mnemo = ((AMDGPUOperand &)*Operands[0]).getToken();
-    if (Mnemo.starts_with("ds_gws"))
-      return Error(S, "nogds is not allowed");
-  }
-
   if (isGFX9() && ImmTy == AMDGPUOperand::ImmTyA16)
     ImmTy = AMDGPUOperand::ImmTyR128A16;
 
@@ -10834,8 +10827,6 @@ ParseStatus AMDGPUAsmParser::parseCustomOperand(OperandVector &Operands,
     return parseTokenOp("offen", Operands);
   case MCK_off:
     return parseTokenOp("off", Operands);
-  case MCK_gds:
-    return parseNamedBit("gds", Operands, AMDGPUOperand::ImmTyGDS);
   }
   return tryCustomParseOperand(Operands, MCK);
 }
@@ -10853,8 +10844,6 @@ AMDGPUAsmParser::validateTargetOperandClass(const MCParsedAsmOperand &Op,
   switch (Kind) {
   case MCK_addr64:
     return Operand.isAddr64() ? Match_Success : Match_InvalidOperand;
-  case MCK_gds:
-    return Operand.isGDS() ? Match_Success : Match_InvalidOperand;
   case MCK_idxen:
     return Operand.isIdxen() ? Match_Success : Match_InvalidOperand;
   case MCK_offen:

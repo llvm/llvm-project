@@ -308,6 +308,12 @@ void AMDGPUMCInstLower::lower(const MachineInstr *MI, MCInst &OutMI) const {
   int TFEIdx = AMDGPU::getNamedOperandIdx(MCOpcode, AMDGPU::OpName::tfe);
   if (TFEIdx >= (int)OutMI.getNumOperands())
     OutMI.addOperand(MCOperand::createImm(AMDGPU::getMUBUFTfe(Opcode)));
+
+  // The real DS instructions that always access GDS have an explicit operand
+  // for the gds modifier.
+  int GDSIdx = AMDGPU::getNamedOperandIdx(MCOpcode, AMDGPU::OpName::gds);
+  if (GDSIdx >= (int)OutMI.getNumOperands())
+    OutMI.addOperand(MCOperand::createImm(1));
 }
 
 bool AMDGPUAsmPrinter::lowerOperand(const MachineOperand &MO,
