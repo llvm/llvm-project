@@ -187,9 +187,21 @@ void NVPTXDwarfDebug::recordTargetSourceLine(const DebugLoc &DL,
   recordIntermediateLoc(DL);
 }
 
-void NVPTXDwarfDebug::recordTargetSameSourceLine(const DebugLoc &DL,
-                                                 unsigned Flags) {
-  recordIntermediateLoc(DL, /*SkipIfUnchanged=*/true);
+void NVPTXDwarfDebug::beginInstruction(const MachineInstr *MI) {
+  DwarfDebug::beginInstruction(MI);
+
+  // DwarfDebug::beginInstruction emits a .loc and its .loc_intermediate
+  // directives through recordTargetSourceLine. The layers can change while the
+  // .loc stays the same, so call recordIntermediateLoc explicitly.
+  if (!CurMI || MI->isMetaInstruction() ||
+      MI->getFlag(MachineInstr::FrameSetup))
+    return;
+  const DISubprogram *SP = MI->getMF()->getFunction().getSubprogram();
+  if (!SP || SP->getUnit()->getEmissionKind() == DICompileUnit::NoDebug)
+    return;
+  const DebugLoc &DL = MI->getDebugLoc();
+  if (DL)
+    recordIntermediateLoc(DL, /*SkipIfUnchanged=*/true);
 }
 
 void NVPTXDwarfDebug::recordIntermediateLoc(const DebugLoc &DL,
@@ -223,9 +235,9 @@ void NVPTXDwarfDebug::recordIntermediateLoc(const DebugLoc &DL,
   for (unsigned I = 0, E = Layers->getNumLayers(); I != E; ++I) {
     // The verifier guarantees each entry is a non-null DILayerLoc whose file is
     // a non-null DIFile, so no null checks are needed here.
-    const DILayerLoc *L = Layers->getLayer(I);
-    const unsigned Line = L->getLine();
-    const DIFile *OrigFile = L->getFile();
+    const DILayerLoc *Layer = Layers->getLayer(I);
+    const unsigned Line = Layer->getLine();
+    const DIFile *OrigFile = Layer->getFile();
     // Skip the DWARF "no line" sentinel (line 0 is valid IR, not a verifier
     // invariant).
     if (!Line)
@@ -261,7 +273,7 @@ void NVPTXDwarfDebug::recordIntermediateLoc(const DebugLoc &DL,
                             .getOrCreateSourceID(SecondaryFile);
     }
     const unsigned FileNo = CacheIt->second;
-    const unsigned Col = L->getColumn();
+    const unsigned Col = Layer->getColumn();
     auto *TS = static_cast<NVPTXTargetStreamer *>(
         Asm->OutStreamer->getTargetStreamer());
     TS->emitDwarfLocIntermediateDirective(FileNo, Line, Col,
@@ -269,7 +281,7 @@ void NVPTXDwarfDebug::recordIntermediateLoc(const DebugLoc &DL,
     // First encounter wins. DIFiles that collapse onto one number share content
     // by checksum, so their source agrees; a differing kind spelling (possible
     // across LTO-merged producers, not a verifier error) just takes the first.
-    IntermediateFiles.insert({FileNo, {*Source, L->getKind()}});
+    IntermediateFiles.insert({FileNo, {*Source, Layer->getKind()}});
   }
 }
 

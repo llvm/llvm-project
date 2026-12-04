@@ -184,9 +184,9 @@ Example: 64-bit PTX for CUDA Driver API: `nvptx64-nvidia-cuda`
 
 ### Multi-Level Line Tables
 
-A GPU program is often lowered through one or more intermediate IRs before
-reaching LLVM IR, and a tool may want to map an address back to a position in
-each of them, not just to the original source. A `DILocation` can carry those
+Many programs are lowered through one or more intermediate IRs before reaching
+LLVM IR, and a tool may want to map an address back to a position in each of
+them, not just to the original source. A `DILocation` can carry those
 extra positions in its `irlayers:` field, which points at a `DILayerLocList` of
 `DILayerLoc` entries — see
 [LangRef](LangRef.md#dilayerloc). NVPTX is currently the only
