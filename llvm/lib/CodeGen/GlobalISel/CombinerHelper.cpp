@@ -3486,16 +3486,16 @@ bool CombinerHelper::matchCombineBuildUnmergeToShuffle(
       continue;
     }
 
-    if (Op->getOpcode() != TargetOpcode::G_UNMERGE_VALUES ||
-        MRI.getType(Op->getOperand(Op->getNumOperands() - 1).getReg()) != Ty)
+    auto *Unmerge = dyn_cast<GUnmerge>(Op);
+    if (!Unmerge || MRI.getType(Unmerge->getSourceReg()) != Ty)
       return false;
 
     unsigned Idx = 0;
-    for (; Idx < Op->getNumOperands(); Idx++)
-      if (Op->getOperand(Idx).getReg() == OpReg)
+    for (; Idx < Unmerge->getNumDefs(); Idx++)
+      if (Unmerge->getOperand(Idx).getReg() == OpReg)
         break;
 
-    Register Src = Op->getOperand(Op->getNumOperands() - 1).getReg();
+    Register Src = Unmerge->getSourceReg();
     RealLanes++;
 
     if (!ShuffleInfo.Src1.isValid() || ShuffleInfo.Src1 == Src) {
