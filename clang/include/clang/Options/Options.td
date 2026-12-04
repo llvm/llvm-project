@@ -1973,7 +1973,7 @@ def fprofile_remapping_file_EQ : Joined<["-"], "fprofile-remapping-file=">,
     MarshallingInfoString<CodeGenOpts<"ProfileRemappingFile">>;
 def fzos_le_char_mode_EQ : Joined<["-"], "fzos-le-char-mode=">,
     Group<f_Group>, Visibility<[ClangOption, CC1Option]>, MetaVarName<"<mode>">,
-    HelpText<"Select the Language Environment character mode on z/OS">;
+    HelpText<"Set the default runtime character encoding mode on z/OS: 'ascii' or 'ebcdic'">;
 defm coverage_mapping : BoolFOption<"coverage-mapping",
   CodeGenOpts<"CoverageMapping">, DefaultFalse,
   PosFlag<SetTrue, [], [ClangOption, CC1Option],
