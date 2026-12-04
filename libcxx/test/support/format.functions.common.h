@@ -112,7 +112,8 @@ struct std::formatter<status, CharT> {
       buffer[1] = 'X';
       end = std::to_chars(&buffer[2], std::end(buffer), static_cast<std::uint16_t>(s), 16).ptr;
       std::transform(static_cast<const char*>(&buffer[2]), end, &buffer[2], [](char c) {
-        return (c >= 'a' && c <= 'f') ? static_cast<char>(c - 'a' + 'A') : c; });
+        return (c >= 'a' && c <= 'f') ? static_cast<char>(c - 'a' + 'A') : c;
+      });
       buffer[6] = '\0';
       break;
 
