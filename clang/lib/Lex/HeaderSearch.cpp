@@ -2125,6 +2125,8 @@ HeaderSearch::getModuleMapHomeDir(FileEntryRef File,
       DirName = llvm::sys::path::parent_path(DirName);
       if (DirName.ends_with(".framework")) {
         auto MaybeDir = FileMgr.getOptionalDirectoryRef(DirName);
+        // The framework directory may have been removed since we looked up
+        // its Modules subdirectory.
         assert(MaybeDir && "framework directory must exist");
         if (MaybeDir)
           Dir = *MaybeDir;
