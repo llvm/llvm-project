@@ -898,3 +898,40 @@ gpu.module @test {
     gpu.return
   }
 }
+
+// -----
+
+// Only dim 1 of the split group [1, 2] is distributed, so dim 0 sitting
+// between dims 1 and 2 in the order does not prevent the collapse.
+gpu.module @test {
+  // CHECK-LABEL: shape_cast_split_explicit_order
+  gpu.func @shape_cast_split_explicit_order(%src: memref<32x1024xbf16>, %dst: memref<32x32x32xbf16>) kernel {
+    // CHECK: xegpu.load_nd {{.*}} <{layout = #xegpu.layout<sg_layout = [2, 2], sg_data = [16, 512], order = [1, 0]>}>
+    // CHECK: vector.shape_cast {{.*}} {layout_result_0 = #xegpu.layout<sg_layout = [2, 2, 1], sg_data = [16, 16, 32], order = [1, 0, 2]>}
+    %src_desc = xegpu.create_nd_tdesc %src : memref<32x1024xbf16> -> !xegpu.tensor_desc<32x1024xbf16>
+    %data = xegpu.load_nd %src_desc[0, 0] : !xegpu.tensor_desc<32x1024xbf16> -> vector<32x1024xbf16>
+    %cast = vector.shape_cast %data : vector<32x1024xbf16> to vector<32x32x32xbf16>
+    %dst_desc = xegpu.create_nd_tdesc %dst : memref<32x32x32xbf16> -> !xegpu.tensor_desc<32x32x32xbf16>
+    xegpu.store_nd %cast, %dst_desc[0, 0, 0] <{layout = #xegpu.layout<sg_layout = [2, 2, 1], sg_data = [16, 16, 32], order = [1, 0, 2]>}> : vector<32x32x32xbf16>, !xegpu.tensor_desc<32x32x32xbf16>
+    gpu.return
+  }
+}
+
+// -----
+
+// Dims 1 and 2, with sg_layout 1, sit between the split dims 3 and 4 in the
+// order. Only dim 3 is distributed, so the group collapses, and the order is
+// rebuilt from the order list: [4, 1, 2, 3, 0] -> [1, 2, 3, 0].
+gpu.module @test {
+  // CHECK-LABEL: shape_cast_split_unit_dims_between_in_order
+  gpu.func @shape_cast_split_unit_dims_between_in_order(%src: memref<2x1x32x16xf16>, %dst: memref<2x1x32x4x4xf16>) kernel {
+    // CHECK: xegpu.load_nd {{.*}} <{layout = #xegpu.layout<sg_layout = [2, 1, 1, 2], sg_data = [1, 1, 32, 8], order = [1, 2, 3, 0]>}>
+    // CHECK: vector.shape_cast {{.*}} {layout_result_0 = #xegpu.layout<sg_layout = [2, 1, 1, 2, 1], sg_data = [1, 1, 32, 2, 4], order = [4, 1, 2, 3, 0]>}
+    %src_desc = xegpu.create_nd_tdesc %src : memref<2x1x32x16xf16> -> !xegpu.tensor_desc<2x1x32x16xf16>
+    %data = xegpu.load_nd %src_desc[0, 0, 0, 0] : !xegpu.tensor_desc<2x1x32x16xf16> -> vector<2x1x32x16xf16>
+    %cast = vector.shape_cast %data : vector<2x1x32x16xf16> to vector<2x1x32x4x4xf16>
+    %dst_desc = xegpu.create_nd_tdesc %dst : memref<2x1x32x4x4xf16> -> !xegpu.tensor_desc<2x1x32x4x4xf16>
+    xegpu.store_nd %cast, %dst_desc[0, 0, 0, 0, 0] <{layout = #xegpu.layout<sg_layout = [2, 1, 1, 2, 1], sg_data = [1, 1, 32, 2, 4], order = [4, 1, 2, 3, 0]>}> : vector<2x1x32x4x4xf16>, !xegpu.tensor_desc<2x1x32x4x4xf16>
+    gpu.return
+  }
+}

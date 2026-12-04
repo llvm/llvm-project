@@ -913,8 +913,11 @@ xegpu::inferShapeCastSourceLayout(xegpu::DistributeLayoutAttr resLayout,
     auto srcLayout = resLayout;
     // Later groups hold higher dims. Collapse from the last one so earlier
     // groups keep their indices.
-    for (const auto &dimGroup : llvm::reverse(splitDimGroups))
+    for (const auto &dimGroup : llvm::reverse(splitDimGroups)) {
       srcLayout = srcLayout.collapseDims(dimGroup);
+      if (!srcLayout)
+        return nullptr;
+    }
 
     return srcLayout;
   }
@@ -1012,6 +1015,8 @@ xegpu::inferShapeCastResultLayout(xegpu::DistributeLayoutAttr srcLayout,
       if (srcDims.size() == 1)
         continue;
       resLayout = resLayout.collapseDims(llvm::to_vector(srcDims));
+      if (!resLayout)
+        return nullptr;
     }
     return resLayout;
   }
