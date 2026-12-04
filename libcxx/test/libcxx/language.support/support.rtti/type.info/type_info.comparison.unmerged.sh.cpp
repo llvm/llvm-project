@@ -11,7 +11,11 @@
 // the executable each get their own copy.
 
 // UNSUPPORTED: no-rtti
+
+// The executable refers to the shared library by its path on the build host, so it
+// can't be loaded when the test runs on a different machine.
 // UNSUPPORTED: android
+// UNSUPPORTED: buildhost=windows && target={{.+}}-linux{{.*}}
 
 // REQUIRES: can-build-shared-libraries
 
