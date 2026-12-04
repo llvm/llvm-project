@@ -515,7 +515,7 @@ public:
       initPhysLiveUnitsFromRegMaskPairs(SeedPhysMBB->liveouts());
   }
 
-  /// reset tracker to the point just after \p MI (in program order), which can
+  /// Resets tracker to the point just after \p MI (in program order), which can
   /// be a debug instruction. If \p SeedPhysMBB is non-null, also seed physical
   /// live-out state from that MBB's successors.
   void reset(const MachineInstr &MI,
