@@ -3402,6 +3402,12 @@ void JoinVals::pruneSubRegValues(
         SmallVector<SlotIndex, 8> EndPoints;
         LIS->pruneValue(S, Def, &EndPoints);
         DidPrune = true;
+
+        // We may need to eliminate the subrange if the copy introduced a live
+        // out undef value, or clean up dead defs if the value is removed.
+        if (ValueOut->isPHIDef() || ValueOut->def == Def)
+          ShrinkMask |= S.LaneMask;
+
         // Remove the value number.
         if (ValueOut->def == Def) {
           S.removeValNo(ValueOut);
@@ -3417,11 +3423,6 @@ void JoinVals::pruneSubRegValues(
           for (SlotIndex Kill : ValuePHIKills)
             PHIKills.emplace_back(S.LaneMask, Kill);
         }
-
-        // We may need to eliminate the subrange if the copy introduced a live
-        // out undef value.
-        if (ValueOut->isPHIDef())
-          ShrinkMask |= S.LaneMask;
         continue;
       }
 
