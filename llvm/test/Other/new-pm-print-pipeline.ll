@@ -153,3 +153,6 @@
 
 ; RUN: opt -disable-output -disable-verify -print-pipeline-passes -passes='function(normalize,normalize<no-preserve-order;rename-all;fold-all;reorder-operands>,normalize<preserve-order;no-rename-all>,normalize<no-fold-all;no-reorder-operands>)' < %s | FileCheck %s --match-full-lines --check-prefixes=CHECK-48
 ; CHECK-48: function(normalize,normalize,normalize<preserve-order;no-rename-all>,normalize<no-fold-all;no-reorder-operands>)
+
+; RUN: opt -disable-output -disable-verify -print-pipeline-passes -passes='function(vector-combine,vector-combine<early-folds-only>)' < %s | FileCheck %s --match-full-lines --check-prefixes=CHECK-49
+; CHECK-49: function(vector-combine,vector-combine<early-folds-only>)

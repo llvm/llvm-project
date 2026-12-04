@@ -1366,7 +1366,10 @@ protected:
     }
 
     process->GetThreadList().SetSelectedThreadByID(new_thread->GetID(), true);
-    result.SetStatus(eReturnStatusSuccessFinishNoResult);
+    new_thread->GetStatus(result.GetOutputStream(), /*start_frame=*/0,
+                          /*num_frames=*/1, /*num_frames_with_source=*/1,
+                          /*stop_format=*/true, /*show_hidden=*/true);
+    result.SetStatus(eReturnStatusSuccessFinishResult);
   }
 
   OptionGroupThreadSelect m_options;

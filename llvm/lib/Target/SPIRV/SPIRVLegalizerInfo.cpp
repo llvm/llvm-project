@@ -372,10 +372,6 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
       .unsupportedIf(LegalityPredicates::any(typeIs(0, p9), typeIs(1, p9)))
       .legalIf(all(typeInSet(0, allPtrs), typeInSet(1, allPtrs)));
 
-  getActionDefinitionsBuilder({G_MEMSET, G_MEMSET_INLINE})
-      .unsupportedIf(typeIs(0, p9))
-      .legalIf(all(typeInSet(0, allPtrs), typeInSet(1, allIntScalars)));
-
   getActionDefinitionsBuilder(G_ADDRSPACE_CAST)
       .legalForCartesianProduct(allPtrs, allPtrs);
 

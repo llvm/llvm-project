@@ -110,7 +110,6 @@ static Value *EmitTargetArchBuiltinExpr(CodeGenFunction *CGF,
   case llvm::Triple::ppc64le:
     return CGF->EmitPPCBuiltinExpr(BuiltinID, E);
   case llvm::Triple::amdgpu:
-  case llvm::Triple::r600:
     return CGF->EmitAMDGPUBuiltinExpr(BuiltinID, E);
   case llvm::Triple::systemz:
     return CGF->EmitSystemZBuiltinExpr(BuiltinID, E);
@@ -2195,7 +2194,7 @@ llvm::Function *CodeGenFunction::generateBuiltinOSLogHelperFunction(
       FuncTy, llvm::GlobalValue::LinkOnceODRLinkage, Name, &CGM.getModule());
   Fn->setVisibility(llvm::GlobalValue::HiddenVisibility);
   CGM.SetLLVMFunctionAttributes(GlobalDecl(), FI, Fn, /*IsThunk=*/false);
-  CGM.SetLLVMFunctionAttributesForDefinition(nullptr, Fn);
+  CGM.SetLLVMFunctionAttributesForDefinition(GlobalDecl(), Fn);
   Fn->setDoesNotThrow();
 
   // Attach 'noinline' at -Oz.
