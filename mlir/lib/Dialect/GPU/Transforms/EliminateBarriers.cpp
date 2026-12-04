@@ -432,14 +432,15 @@ static bool isFunctionArgument(Value v) {
   return arg && isa<FunctionOpInterface>(arg.getOwner()->getParentOp());
 }
 
-/// Returns the result that the operation "propagates" the given operand to for
-/// capture purposes. That is, if the returned value is captured, then so is the
-/// operand.
-static Value propagatesCapture(Operation *op, Value v) {
-  auto viewLike = dyn_cast<ViewLikeOpInterface>(op);
-  if (viewLike && viewLike.getViewSource() == v)
-    return viewLike.getViewDest();
-  return nullptr;
+/// Returns the operand that the operation "propagates" through it for capture
+/// purposes. That is, if the value produced by this operation is captured, then
+/// so is the returned value.
+static Value propagatesCapture(Operation *op) {
+  return llvm::TypeSwitch<Operation *, Value>(op)
+      .Case(
+          [](ViewLikeOpInterface viewLike) { return viewLike.getViewSource(); })
+      .Case([](CastOpInterface castLike) { return castLike->getOperand(0); })
+      .Default(nullptr);
 }
 
 /// Returns `true` if the given operation is known to capture the given value,
@@ -473,12 +474,11 @@ static bool maybeCaptured(Value v) {
   while (!todo.empty()) {
     Value v = todo.pop_back_val();
     for (Operation *user : v.getUsers()) {
-      // When an operation is known to create an alias, consider if the
-      // alias is captured as well.
-      if (Value alias = propagatesCapture(user, v)) {
-        todo.push_back(alias);
-        continue;
-      }
+      // When an operation is known to create an alias of the value, consider
+      // if the alias is captured as well. The operation itself may still
+      // capture the value, so it goes through the remaining checks.
+      if (propagatesCapture(user) == v)
+        todo.push_back(user->getResult(0));
 
       // Use what is known about the specific operation, if anything.
       std::optional<bool> knownCaptureStatus = getKnownCapturingStatus(user, v);
