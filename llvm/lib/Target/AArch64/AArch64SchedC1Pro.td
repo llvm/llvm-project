@@ -1073,8 +1073,8 @@ def : InstRW<[C1ProWrite_1c_1B_1S], (instrs BLR)>;
 
 // Compare and branch
 // Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_1c_1B], (instrs CBNZW, CBNZX, CBZW, CBZX, TBNZW, TBNZX,
-//     TBZW, TBZX)>;
+// def : InstRW<[C1ProWrite_1c_1B], (instregex
+//     "^(C|T)B(NZ|Z)(W|X)$")>;
 
 // -----------------------------------------------------------------------------
 // 2.4 Arithmetic and logical instructions / 2-3 AArch64 Arithmetic and logical
@@ -1082,14 +1082,15 @@ def : InstRW<[C1ProWrite_1c_1B_1S], (instrs BLR)>;
 
 // ALU, basic
 def : InstRW<[C1ProWrite_1c_1I], (instregex
-    "^(A(D(C(W|X)r|D(W|X)ri)|ND(W|X)r(i|s))|BIC(W|X)rs)$",
-    "^(EO(N(W|X)rs|R(W|X)r(i|s))|OR(N(W|X)rs|R(W|X)r(i|s)))$",
+    "^A(D(C(W|X)r|D(W|X)ri)|ND(W|X)r(i|s))$",
+    "^BIC(W|X)rs$",
+    "^(EO|OR)(N(W|X)rs|R(W|X)r(i|s))$",
     "^S(BC(W|X)r|UB(W|X)ri)$")>;
 
 // ALU, basic, ﬂagset
-def : InstRW<[C1ProWrite_1c_1I], (instrs ADCSWr, ADCSXr, ADDSWri, ADDSXri,
-    ANDSWri, ANDSXri, SBCSWr, SBCSXr)>;
-def : InstRW<[C1ProWrite_1c_1I], (instrs SUBSWri, SUBSXri)>;
+def : InstRW<[C1ProWrite_1c_1I], (instregex
+    "^A(D(CS(W|X)r|DS(W|X)ri)|NDS(W|X)ri)$",
+    "^S(BCS(W|X)r|UBS(W|X)ri)$")>;
 
 // MRS alias: ANDS; predicate: C1ProIsImm3ZeroPred.
 def : InstRW<[C1ProWriteVariant_ANDSWrs], (instrs ANDSWrs)>;
@@ -1105,8 +1106,7 @@ def : InstRW<[C1ProWriteVariant_BICSXrs], (instrs BICSXrs)>;
 
 // ALU, extend and shift
 def : InstRW<[C1ProWrite_2c_1M], (instregex
-    "^ADD(S(Wrx|Xrx(64)?)|Wrx|Xrx(64)?)$",
-    "^SUB(S(Wrx|Xrx(64)?)|Wrx|Xrx(64)?)$")>;
+    "^(ADD|SUB)S?(Wrx|Xrx(64)?)$")>;
 
 // MRS alias: ADD; predicate: IsCheapLSL.
 def : InstRW<[C1ProWriteVariant_ADDWrs], (instrs ADDWrs)>;
@@ -1136,12 +1136,12 @@ def : InstRW<[C1ProWriteVariant_SUBSXrs], (instrs SUBSXrs)>;
 def : InstRW<[C1ProWrite_1c_1I], (instrs ADDG, SUBG)>;
 
 // Conditional compare
-def : InstRW<[C1ProWrite_1c_1I], (instrs CCMNWi, CCMNWr, CCMNXi, CCMNXr, CCMPWi,
-    CCMPWr, CCMPXi, CCMPXr)>;
+def : InstRW<[C1ProWrite_1c_1I], (instregex
+    "^CCM(N|P)(W|X)(i|r)$")>;
 
 // Conditional select
-def : InstRW<[C1ProWrite_1c_1I], (instrs CSELWr, CSELXr, CSINCWr, CSINCXr,
-    CSINVWr, CSINVXr, CSNEGWr, CSNEGXr)>;
+def : InstRW<[C1ProWrite_1c_1I], (instregex
+    "^CS((EL|NEG)(W|X)r|IN(C|V)(W|X)r)$")>;
 
 // Convert ﬂoating-point condition ﬂags
 // Redundant override omitted because the base SchedRW has identical scheduling.
@@ -1209,36 +1209,38 @@ def : InstRW<[C1ProWrite_3c_1M], (instrs SMULHrr, UMULHrr)>;
 // instructions
 
 // Authenticate data address
-def : InstRW<[C1ProWrite_1c_1M], (instrs AUTDA, AUTDB, AUTDZA, AUTDZB)>;
+def : InstRW<[C1ProWrite_1c_1M], (instregex
+    "^AUTDZ?(A|B)$")>;
 
 // Authenticate instruction address
-def : InstRW<[C1ProWrite_1c_1M], (instrs AUTIA, AUTIA1716, AUTIASP, AUTIAZ,
-    AUTIB, AUTIB1716, AUTIBSP, AUTIBZ)>;
-def : InstRW<[C1ProWrite_1c_1M], (instrs AUTIZA, AUTIZB)>;
+def : InstRW<[C1ProWrite_1c_1M], (instregex
+    "^AUTI((A|B)((1716|SP|Z))?|Z(A|B))$")>;
 
 // Branch and link, register, with pointer authentication
-def : InstRW<[C1ProWrite_2c_1M_1B], (instrs BLRAA, BLRAAZ, BLRAB, BLRABZ)>;
+def : InstRW<[C1ProWrite_2c_1M_1B], (instregex
+    "^BLRA(A|B)(Z)?$")>;
 
 // Branch, register, with pointer authentication
-def : InstRW<[C1ProWrite_2c_1M_1B], (instrs BRAA, BRAAZ, BRAB, BRABZ)>;
+def : InstRW<[C1ProWrite_2c_1M_1B], (instregex
+    "^BRA(A|B)(Z)?$")>;
 
 // Branch, return, with pointer authentication
 def : InstRW<[C1ProWrite_2c_1M_1B], (instrs RETAA, RETAB)>;
 
 // Compute pointer authentication code for data address
-def : InstRW<[C1ProWrite_4c_1M], (instrs PACDA, PACDB, PACDZA, PACDZB)>;
+def : InstRW<[C1ProWrite_4c_1M], (instregex
+    "^PACDZ?(A|B)$")>;
 
 // Compute pointer authentication code, using generic key
 def : InstRW<[C1ProWrite_4c_1M], (instrs PACGA)>;
 
 // Compute pointer authentication code for instruction address
-def : InstRW<[C1ProWrite_4c_1M], (instrs PACIA, PACIA1716, PACIASP, PACIAZ,
-    PACIB, PACIB1716, PACIBSP, PACIBZ)>;
-def : InstRW<[C1ProWrite_4c_1M], (instrs PACIZA, PACIZB)>;
+def : InstRW<[C1ProWrite_4c_1M], (instregex
+    "^PACI((A|B)((1716|SP|Z))?|Z(A|B))$")>;
 
 // Load register, with pointer authentication
-def : InstRW<[C1ProWrite_5c_1M_1L_1I_1d2d2rc], (instrs LDRAAindexed,
-    LDRAAwriteback, LDRABindexed, LDRABwriteback)>;
+def : InstRW<[C1ProWrite_5c_1M_1L_1I_1d2d2rc], (instregex
+    "^LDRA(A|B)(indexed|writeback)$")>;
 
 // Strip pointer authentication code
 def : InstRW<[C1ProWrite_1c_1M], (instrs XPACD, XPACI, XPACLRI)>;
@@ -1254,25 +1256,28 @@ def : InstRW<[C1ProWrite_1c_1S], (instrs ADR, ADRP)>;
 def : InstRW<[C1ProWrite_1c_1I], (instrs EXTRWrri, EXTRXrri)>;
 
 // Bitﬁeld move, basic
-def : InstRW<[C1ProWrite_1c_1I], (instrs SBFMWri, SBFMXri, UBFMWri, UBFMXri)>;
+def : InstRW<[C1ProWrite_1c_1I], (instregex
+    "^(S|U)BFM(W|X)ri$")>;
 
 // Bitﬁeld move, insert
 def : InstRW<[C1ProWrite_1c_1I], (instrs BFMWri, BFMXri)>;
 
 // Count leading
-def : InstRW<[C1ProWrite_1c_1I], (instrs CLSWr, CLSXr, CLZWr, CLZXr)>;
+def : InstRW<[C1ProWrite_1c_1I], (instregex
+    "^CL(S|Z)(W|X)r$")>;
 
 // Move immed
-def : InstRW<[C1ProWrite_1c_1I], (instrs MOVKWi, MOVKXi, MOVNWi, MOVNXi, MOVZWi,
-    MOVZXi)>;
+def : InstRW<[C1ProWrite_1c_1I], (instregex
+    "^MOV(K|N|Z)(W|X)i$")>;
 
 // Reverse bits/bytes
-def : InstRW<[C1ProWrite_1c_1I], (instrs RBITWr, RBITXr, REV16Wr, REV16Xr,
-    REV32Xr, REVWr, REVXr)>;
+def : InstRW<[C1ProWrite_1c_1I], (instregex
+    "^R(BIT(W|X)r|EV(16(W|X)r|32Xr|(W|X)r))$")>;
 
 // Variable shift
-def : InstRW<[C1ProWrite_1c_1I], (instrs ASRVWr, ASRVXr, LSLVWr, LSLVXr, LSRVWr,
-    LSRVXr, RORVWr, RORVXr)>;
+def : InstRW<[C1ProWrite_1c_1I], (instregex
+    "^(ASRV|RORV)(W|X)r$",
+    "^LS(L|R)V(W|X)r$")>;
 
 // -----------------------------------------------------------------------------
 // 2.8 Load instructions / 2-7 AArch64 Load instructions
@@ -1282,37 +1287,33 @@ def : InstRW<[C1ProWrite_5c_1L_1S_2d1rc], (instrs LDRSWl, LDRXl, PRFMl)>;
 
 // Load register, unscaled immed
 // Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_4c_1L], (instrs LDURBBi, LDURHHi, LDURSBWi, LDURSBXi,
-//     LDURSHWi, LDURSHXi, LDURSWi, LDURWi)>;
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_4c_1L], (instrs PRFUMi)>;
+// def : InstRW<[C1ProWrite_4c_1L], (instregex
+//     "^LDUR(BBi|HHi|S((B|H)(W|X)i|Wi)|Wi)$",
+//     "^PRFUMi$")>;
 
 // Load register, immed post-index
-def : InstRW<[C1ProWrite_4c_1L_1I], (instrs LDRBBpost, LDRHHpost, LDRSBWpost,
-    LDRSBXpost, LDRSHWpost, LDRSHXpost, LDRSWpost, LDRWpost)>;
+def : InstRW<[C1ProWrite_4c_1L_1I], (instregex
+    "^LDR(BBpost|HHpost|S((B|H)(W|X)post|Wpost)|Wpost)$")>;
 
 // Load register, immed pre-index
-def : InstRW<[C1ProWrite_4c_1L_1I], (instrs LDRBBpre, LDRHHpre, LDRSBWpre,
-    LDRSBXpre, LDRSHWpre, LDRSHXpre, LDRSWpre, LDRWpre)>;
+def : InstRW<[C1ProWrite_4c_1L_1I], (instregex
+    "^LDR(BBpre|HHpre|S((B|H)(W|X)pre|Wpre)|Wpre)$")>;
 
 // Load register, immed unprivileged
 // Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_4c_1L], (instrs LDTRBi, LDTRHi, LDTRSBWi, LDTRSBXi,
-//     LDTRSHWi, LDTRSHXi, LDTRSWi, LDTRWi)>;
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_4c_1L], (instrs LDTRXi)>;
+// def : InstRW<[C1ProWrite_4c_1L], (instregex
+//     "^LDTR((B|H|W|X)i|S((B|H)(W|X)i|Wi))$")>;
 
 // Load register, unsigned immed
 // Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_4c_1L], (instrs LDRBBui, LDRHHui, LDRSBWui, LDRSBXui,
-//     LDRSHWui, LDRSHXui, LDRSWui, LDRWui)>;
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_4c_1L], (instrs PRFMui)>;
+// def : InstRW<[C1ProWrite_4c_1L], (instregex
+//     "^LDR(BBui|HHui|S((B|H)(W|X)ui|Wui)|Wui)$",
+//     "^PRFMui$")>;
 
 // Load register, register oﬀset, basic
 def : InstRW<[C1ProWrite_4c_1L], (instregex
-    "^LDR(BBro(W|X)|HHro(W|X)|S((B|H)(W|X)ro(W|X)|Wro(W|X)))$",
-    "^(LDRWro(W|X)|PRFMro(W|X))$")>;
+    "^LDR(BBro(W|X)|HHro(W|X)|S((B|H)(W|X)ro(W|X)|Wro(W|X))|Wro(W|X))$",
+    "^PRFMro(W|X)$")>;
 
 // Load register, register oﬀset, scale by 4/8
 def : InstRW<[C1ProWrite_4c_1L], (instrs LDRXroW, LDRXroX)>;
@@ -1340,28 +1341,29 @@ def : InstRW<[C1ProWrite_4c_1I_1L_3d2rc], (instrs LDPSWpost, LDPSWpre)>;
 
 // Store register, unscaled immed
 // Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_1c_1L01_1ID_U2], (instrs STURBBi, STURHHi, STURWi,
-//     STURXi)>;
+// def : InstRW<[C1ProWrite_1c_1L01_1ID_U2], (instregex
+//     "^STUR(BBi|HHi|(W|X)i)$")>;
 
 // Store register, immed post-index
-def : InstRW<[C1ProWrite_1c_1L01_1ID_1I_1d1d2rc], (instrs STRBBpost, STRHHpost,
-    STRWpost, STRXpost)>;
+def : InstRW<[C1ProWrite_1c_1L01_1ID_1I_1d1d2rc], (instregex
+    "^STR(BBpost|HHpost|(W|X)post)$")>;
 
 // Store register, immed pre-index
-def : InstRW<[C1ProWrite_1c_1L01_1ID_1I_1d1d2rc], (instrs STRBBpre, STRHHpre,
-    STRWpre, STRXpre)>;
+def : InstRW<[C1ProWrite_1c_1L01_1ID_1I_1d1d2rc], (instregex
+    "^STR(BBpre|HHpre|(W|X)pre)$")>;
 
 // Store register, immed unprivileged
-def : InstRW<[C1ProWrite_1c_1L01_1ID], (instrs STTRBi, STTRHi, STTRWi, STTRXi)>;
+def : InstRW<[C1ProWrite_1c_1L01_1ID], (instregex
+    "^STTR(B|H|W|X)i$")>;
 
 // Store register, unsigned immed
 // Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_1c_1L01_1ID_U2], (instrs STRBBui, STRHHui, STRWui,
-//     STRXui)>;
+// def : InstRW<[C1ProWrite_1c_1L01_1ID_U2], (instregex
+//     "^STR(BBui|HHui|(W|X)ui)$")>;
 
 // Store register, register oﬀset, basic
-def : InstRW<[C1ProWrite_1c_1L01_1ID], (instrs STRBBroW, STRBBroX, STRHHroW,
-    STRHHroX, STRWroW, STRWroX, STRXroW, STRXroX)>;
+def : InstRW<[C1ProWrite_1c_1L01_1ID], (instregex
+    "^STR(BBro(W|X)|HHro(W|X)|(W|X)ro(W|X))$")>;
 
 // Store pair, immed oﬀset
 def : InstRW<[C1ProWrite_1c_1L01_1ID], (instrs STNPWi, STNPXi, STPWi)>;
@@ -1429,22 +1431,22 @@ def : InstRW<[C1ProWrite_1c_1L01_1ID], (instrs STZGM)>;
 
 // FP absolute value
 // Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instrs FABD16, FABD32, FABD64, FABSDr, FABSHr,
-//     FABSSr)>;
+// def : InstRW<[C1ProWrite_2c_1V], (instregex
+//     "^FAB(D(16|32|64)|S(D|H|S)r)$")>;
 
 // FP arithmetic
 // Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instrs FADDDrr, FADDHrr, FADDSrr, FSUBDrr,
-//     FSUBHrr, FSUBSrr)>;
+// def : InstRW<[C1ProWrite_2c_1V], (instregex
+//     "^(FADD|FSUB)(D|H|S)rr$")>;
 
 // FP compare
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU_2rc_T1, C1ProWrite_2c_1V>], (instregex
-    "^FC(CMP((D|H|S)rr|E(D|H|S)rr)|MP(D|H|S)r(i|r))$")>;
+    "^FC(CMPE?(D|H|S)rr|MP(D|H|S)r(i|r))$")>;
 
 // FP compare
 // Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instrs FCMPEDri, FCMPEDrr, FCMPEHri, FCMPEHrr,
-//     FCMPESri, FCMPESrr)>;
+// def : InstRW<[C1ProWrite_2c_1V], (instregex
+//     "^FCMPE(D|H|S)r(i|r)$")>;
 
 // FP divide, H- form
 def : InstRW<[C1ProWrite_5c_1V0], (instrs FDIVHrr)>;
@@ -1459,39 +1461,38 @@ def : InstRW<[C1ProWrite_7c_1V0], (instrs FDIVSrr)>;
 // FP min/max
 // Redundant override omitted because the base SchedRW has identical scheduling.
 // def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^FM(AX((D|H|S)rr|NM(D|H|S)rr)|IN((D|H|S)rr|NM(D|H|S)rr))$")>;
+//     "^(FMAX|FMIN)(NM)?(D|H|S)rr$")>;
 
 // FP multiply
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_3c_1V>], (instrs
-    FMULv1i16_indexed, FMULv1i32_indexed, FMULv1i64_indexed)>;
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU_2rc_Fwd3, C1ProWrite_3c_1V_Fwd3>], (instrs
-    FNMULDrr, FNMULHrr, FNMULSrr)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_3c_1V>], (instregex
+    "^FMULv1i(16_indexed|32_indexed|64_indexed)$")>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU_2rc_Fwd3, C1ProWrite_3c_1V_Fwd3>], (instregex
+    "^FNMUL(D|H|S)rr$")>;
 
 // FP multiply
-def : InstRW<[C1ProWrite_3c_1V_Fwd3], (instrs FMULDrr, FMULHrr, FMULSrr)>;
+def : InstRW<[C1ProWrite_3c_1V_Fwd3], (instregex
+    "^FMUL(D|H|S)rr$")>;
 
 // FP multiply accumulate
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU_2rc_Fwd3, C1ProWrite_4c_1V_Fwd3>, ReadDefault, ReadDefault, C1ProReadAdvance_4], (instrs
-    FMADDDrrr, FMADDHrrr, FMADDSrrr, FNMADDDrrr, FNMADDHrrr, FNMADDSrrr,
-    FNMSUBDrrr, FNMSUBHrrr)>;
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU_2rc_Fwd3, C1ProWrite_4c_1V_Fwd3>, ReadDefault, ReadDefault, C1ProReadAdvance_4], (instrs
-    FNMSUBSrrr)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU_2rc_Fwd3, C1ProWrite_4c_1V_Fwd3>, ReadDefault, ReadDefault, C1ProReadAdvance_4], (instregex
+    "^F(MADD(D|H|S)rrr|NM(ADD|SUB)(D|H|S)rrr)$")>;
 
 // FP multiply accumulate
-def : InstRW<[C1ProWrite_4c_1V_Fwd3, ReadDefault, ReadDefault, C1ProReadAdvance_4], (instrs
-    FMSUBDrrr, FMSUBHrrr, FMSUBSrrr)>;
+def : InstRW<[C1ProWrite_4c_1V_Fwd3, ReadDefault, ReadDefault, C1ProReadAdvance_4], (instregex
+    "^FMSUB(D|H|S)rrr$")>;
 
 // FP negate
 // Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instrs FNEGDr, FNEGHr, FNEGSr)>;
+// def : InstRW<[C1ProWrite_2c_1V], (instregex
+//     "^FNEG(D|H|S)r$")>;
 
 // FP round to integral
 def : InstRW<[C1ProWrite_3c_1V], (instregex
     "^FRINT(32(X|Z)(D|S)r|64(X|Z)(D|S)r|(A|I|M|N|P|X|Z)(D|H|S)r)$")>;
 
 // FP select
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEPERMS_T1, C1ProWrite_2c_1V>], (instrs
-    FCSELDrrr, FCSELHrrr, FCSELSrrr)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEPERMS_T1, C1ProWrite_2c_1V>], (instregex
+    "^FCSEL(D|H|S)rrr$")>;
 
 // FP square root H-form
 def : InstRW<[C1ProWrite_5c_1V0], (instrs FSQRTHr)>;
@@ -1523,28 +1524,30 @@ def : InstRW<[C1ProWrite_3c_1V_1S], (instrs FJCVTZS)>;
 def : InstRW<[C1ProWrite_3c_1V], (instrs FCVTXNv1i64)>;
 
 // FP convert, from vec to vec reg
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_12c_1CMEVXALU_1CMEPERMS_1CMEVX0ALU_4d2d2rc, C1ProWrite_3c_1V>], (instrs
-    FCVTDHr, FCVTDSr, FCVTHDr, FCVTHSr, FCVTSDr, FCVTSHr)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_12c_1CMEVXALU_1CMEPERMS_1CMEVX0ALU_4d2d2rc, C1ProWrite_3c_1V>], (instregex
+    "^FCVT(D(H|S)r|H(D|S)r|S(D|H)r)$")>;
 
 // FP move, immed
 // Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instrs FMOVDi, FMOVHi, FMOVSi)>;
+// def : InstRW<[C1ProWrite_2c_1V], (instregex
+//     "^FMOV(D|H|S)i$")>;
 
 // FP move, register
 // Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instrs FMOVDr, FMOVHr, FMOVSr)>;
+// def : InstRW<[C1ProWrite_2c_1V], (instregex
+//     "^FMOV(D|H|S)r$")>;
 
 // FP transfer, from gen to low half of vec reg
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_3c_1M0>], (instrs
-    FMOVWHr, FMOVWSr, FMOVXDr, FMOVXHr)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_3c_1M0>], (instregex
+    "^FMOV(W(H|S)r|X(D|H)r)$")>;
 
 // FP transfer, from gen to high half of vec reg
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_5c_1M0_1V_1d2rc>], (instrs
     FMOVXDHighr)>;
 
 // FP transfer, from vec to gen reg
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc, C1ProWrite_3c_1V_1S>], (instrs
-    FMOVDXHighr, FMOVDXr, FMOVHWr, FMOVHXr, FMOVSWr)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc, C1ProWrite_3c_1V_1S>], (instregex
+    "^FMOV(DX(Highr|r)|H(W|X)r|SWr)$")>;
 
 // -----------------------------------------------------------------------------
 // 2.14 FP load instructions when not in Streaming SVE mode / 2-13 AArch64 FP
@@ -1554,28 +1557,28 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc, 
 def : InstRW<[C1ProWrite_6c_1L], (instrs LDRDl, LDRQl, LDRSl)>;
 
 // Load vector reg, unscaled immed
-def : InstRW<[C1ProWrite_6c_1L], (instrs LDURBi, LDURDi, LDURHi, LDURQi,
-    LDURSi)>;
+def : InstRW<[C1ProWrite_6c_1L], (instregex
+    "^LDUR(B|D|H|Q|S)i$")>;
 
 // Load vector reg, immed post-index
-def : InstRW<[C1ProWrite_6c_1L_1I], (instrs LDRBpost, LDRDpost, LDRHpost,
-    LDRQpost, LDRSpost)>;
+def : InstRW<[C1ProWrite_6c_1L_1I], (instregex
+    "^LDR(B|D|H|Q|S)post$")>;
 
 // Load vector reg, immed pre-index
-def : InstRW<[C1ProWrite_6c_1L_1I], (instrs LDRBpre, LDRDpre, LDRHpre, LDRQpre,
-    LDRSpre)>;
+def : InstRW<[C1ProWrite_6c_1L_1I], (instregex
+    "^LDR(B|D|H|Q|S)pre$")>;
 
 // Load vector reg, unsigned immed
-def : InstRW<[C1ProWrite_6c_1L], (instrs LDRBui, LDRDui, LDRHui, LDRQui,
-    LDRSui)>;
+def : InstRW<[C1ProWrite_6c_1L], (instregex
+    "^LDR(B|D|H|Q|S)ui$")>;
 
 // Load vector reg, register oﬀset, basic
-def : InstRW<[C1ProWrite_6c_1L], (instrs LDRBroW, LDRBroX, LDRDroW, LDRDroX,
-    LDRHroW, LDRHroX, LDRQroW, LDRQroX)>;
-def : InstRW<[C1ProWrite_6c_1L], (instrs LDRSroW, LDRSroX)>;
+def : InstRW<[C1ProWrite_6c_1L], (instregex
+    "^LDR(B|D|H|Q|S)ro(W|X)$")>;
 
 // Load vector pair, immed oﬀset, S/D-form
-def : InstRW<[C1ProWrite_6c_1L], (instrs LDNPDi, LDNPSi, LDPDi, LDPSi)>;
+def : InstRW<[C1ProWrite_6c_1L], (instregex
+    "^LD(NP|P)(D|S)i$")>;
 
 // Load vector pair, immed oﬀset, Q-form
 def : InstRW<[C1ProWrite_6c_1L_2rc], (instrs LDNPQi, LDPQi)>;
@@ -1597,27 +1600,29 @@ def : InstRW<[C1ProWrite_6c_1L_1I_2d3rc], (instrs LDPQpre)>;
 // store instructions
 
 // Store vector reg, unscaled immed, B/H/S/D-form
-def : InstRW<[C1ProWrite_2c_1L01_1V], (instrs STURBi, STURDi, STURHi, STURSi)>;
+def : InstRW<[C1ProWrite_2c_1L01_1V], (instregex
+    "^STUR(B|D|H|S)i$")>;
 
 // Store vector reg, unscaled immed, Q-form
 def : InstRW<[C1ProWrite_2c_1L01_1V], (instrs STURQi)>;
 
 // Store vector reg, immed post-index, B/H/S/D-form
-def : InstRW<[C1ProWrite_2c_1L01_1V_1I_1d1d2rc], (instrs STRBpost, STRDpost,
-    STRHpost, STRSpost)>;
+def : InstRW<[C1ProWrite_2c_1L01_1V_1I_1d1d2rc], (instregex
+    "^STR(B|D|H|S)post$")>;
 
 // Store vector reg, immed post-index, Q-form
 def : InstRW<[C1ProWrite_2c_1L01_1V_1I_1d1d2rc], (instrs STRQpost)>;
 
 // Store vector reg, immed pre-index, B/H/S/D-form
-def : InstRW<[C1ProWrite_3c_1L01_1V_1I_1d1d2rc], (instrs STRBpre, STRDpre,
-    STRHpre, STRSpre)>;
+def : InstRW<[C1ProWrite_3c_1L01_1V_1I_1d1d2rc], (instregex
+    "^STR(B|D|H|S)pre$")>;
 
 // Store vector reg, immed pre-index, Q-form
 def : InstRW<[C1ProWrite_2c_1L01_1V_1I_1d1d2rc], (instrs STRQpre)>;
 
 // Store vector reg, unsigned immed, B/H/S/D-form
-def : InstRW<[C1ProWrite_2c_1L01_1V], (instrs STRBui, STRDui, STRHui, STRSui)>;
+def : InstRW<[C1ProWrite_2c_1L01_1V], (instregex
+    "^STR(B|D|H|S)ui$")>;
 
 // Store vector reg, unsigned immed, Q-form
 def : InstRW<[C1ProWrite_2c_1L01_1V], (instrs STRQui)>;
@@ -1678,120 +1683,80 @@ def : InstRW<[C1ProWrite_4c_1V1], (instregex
 
 // ASIMD absolute diﬀ accum long
 def : InstRW<[C1ProWrite_4c_1V1], (instregex
-    "^SABALv(16i8_v8i16|2i32_v2i64|4i(16_v4i32|32_v2i64))$",
-    "^SABALv8i(16_v4i32|8_v8i16)$",
-    "^UABALv(16i8_v8i16|2i32_v2i64|4i(16_v4i32|32_v2i64))$",
-    "^UABALv8i(16_v4i32|8_v8i16)$")>;
+    "^[SU]ABALv(16i8_v8i16|2i32_v2i64|4i(16_v4i32|32_v2i64))$",
+    "^[SU]ABALv8i(16_v4i32|8_v8i16)$")>;
 
 // ASIMD absolute diﬀ long
 // Redundant override omitted because the base SchedRW has identical scheduling.
 // def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^SABDLv(16i8_v8i16|2i32_v2i64|4i(16_v4i32|32_v2i64))$",
-//     "^SABDLv8i(16_v4i32|8_v8i16)$",
-//     "^UABDLv(16i8_v8i16|2i32_v2i64|4i(16_v4i32|32_v2i64))$",
-//     "^UABDLv8i(16_v4i32|8_v8i16)$")>;
+//     "^[SU]ABDLv(16i8_v8i16|2i32_v2i64|4i(16_v4i32|32_v2i64))$",
+//     "^[SU]ABDLv8i(16_v4i32|8_v8i16)$")>;
 
 // ASIMD arith, basic
 // Redundant override omitted because the base SchedRW has identical scheduling.
 // def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^ABSv(1(6i8|i64)|2i(32|64)|4i(16|32)|8i(16|8))$",
-//     "^ADDv(1(6i8|i64)|2i(32|64)|4i(16|32)|8i(16|8))$",
-//     "^NEGv(1(6i8|i64)|2i(32|64)|4i(16|32)|8i(16|8))$",
-//     "^SADDLv(16i8_v8i16|2i32_v2i64|4i(16_v4i32|32_v2i64))$",
-//     "^SADDLv8i(16_v4i32|8_v8i16)$",
-//     "^SADDWv(2i32_v2i64|4i16_v4i32|8i8_v8i16)$",
-//     "^SHADDv(16i8|2i32|4i(16|32)|8i(16|8))$",
-//     "^SHSUBv(16i8|2i32|4i(16|32)|8i(16|8))$",
-//     "^SSUBLv(16i8_v8i16|2i32_v2i64|4i(16_v4i32|32_v2i64))$",
-//     "^SSUBLv8i(16_v4i32|8_v8i16)$",
-//     "^SSUBWv(2i32_v2i64|4i16_v4i32|8i8_v8i16)$",
-//     "^SUBv(1(6i8|i64)|2i(32|64)|4i(16|32)|8i(16|8))$",
-//     "^UADDLv(16i8_v8i16|2i32_v2i64|4i(16_v4i32|32_v2i64))$",
-//     "^UADDLv8i(16_v4i32|8_v8i16)$",
-//     "^UADDWv(2i32_v2i64|4i16_v4i32|8i8_v8i16)$",
-//     "^UHADDv(16i8|2i32|4i(16|32)|8i(16|8))$",
-//     "^UHSUBv(16i8|2i32|4i(16|32)|8i(16|8))$",
-//     "^USUBLv(16i8_v8i16|2i32_v2i64|4i(16_v4i32|32_v2i64))$",
-//     "^USUBLv8i(16_v4i32|8_v8i16)$",
-//     "^USUBWv(2i32_v2i64|4i16_v4i32|8i8_v8i16)$")>;
+//     "^(ABS|ADD|NEG|SUB)v(1(6i8|i64)|2i(32|64)|4i(16|32)|8i(16|8))$",
+//     "^[SU](ADDL|SUBL)v(16i8_v8i16|2i32_v2i64|4i(16_v4i32|32_v2i64))$",
+//     "^[SU](ADDL|SUBL)v8i(16_v4i32|8_v8i16)$",
+//     "^[SU](ADDW|SUBW)v(2i32_v2i64|4i16_v4i32|8i8_v8i16)$",
+//     "^[SU](HADD|HSUB)v(16i8|2i32|4i(16|32)|8i(16|8))$")>;
 
 // ASIMD arith, complex
 // Redundant override omitted because the base SchedRW has identical scheduling.
 // def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^ADDHNv(2i64_v2i32|4i32_v4i16|8i16_v8i8)$",
-//     "^RADDHNv(2i64_v2i32|4i32_v4i16|8i16_v8i8)$",
-//     "^RSUBHNv(2i64_v2i32|4i32_v4i16|8i16_v8i8)$",
-//     "^SQABSv(1(6i8|i(16|32|64|8))|2i(32|64)|4i(16|32)|8i(16|8))$",
-//     "^SQADDv(1(6i8|i(16|32|64|8))|2i(32|64)|4i(16|32)|8i(16|8))$",
-//     "^SQNEGv(1(6i8|i(16|32|64|8))|2i(32|64)|4i(16|32)|8i(16|8))$",
-//     "^SQSUBv(1(6i8|i(16|32|64|8))|2i(32|64)|4i(16|32)|8i(16|8))$",
-//     "^SRHADDv(16i8|2i32|4i(16|32)|8i(16|8))$",
-//     "^SUBHNv(2i64_v2i32|4i32_v4i16|8i16_v8i8)$",
-//     "^SUQADDv(1(6i8|i(16|32|64|8))|2i(32|64)|4i(16|32)|8i(16|8))$",
-//     "^UQADDv(1(6i8|i(16|32|64|8))|2i(32|64)|4i(16|32)|8i(16|8))$",
-//     "^UQSUBv(1(6i8|i(16|32|64|8))|2i(32|64)|4i(16|32)|8i(16|8))$",
-//     "^URHADDv(16i8|2i32|4i(16|32)|8i(16|8))$",
-//     "^USQADDv(1(6i8|i(16|32|64|8))|2i(32|64)|4i(16|32)|8i(16|8))$")>;
+//     "^R?(ADDHN|SUBHN)v(2i64_v2i32|4i32_v4i16|8i16_v8i8)$",
+//     "^(SQABS|SQNEG)v(1(6i8|i(16|32|64|8))|2i(32|64)|4i(16|32)|8i(16|8))$",
+//     "^(SU?|US?)QADDv(1(6i8|i(16|32|64|8))|2i(32|64)|4i(16|32)|8i(16|8))$",
+//     "^[SU](QSUB|RHADD)v(16i8|2i32|4i(16|32)|8i(16|8))$",
+//     "^(S|U)QSUBv(1i(16|32|64|8)|2i64)$")>;
 
 // ASIMD arith, pair-wise
 // Redundant override omitted because the base SchedRW has identical scheduling.
 // def : InstRW<[C1ProWrite_2c_1V], (instregex
 //     "^ADDPv(16i8|2i(32|64(p)?)|4i(16|32)|8i(16|8))$",
-//     "^SADDLPv(16i8_v8i16|2i32_v1i64|4i(16_v2i32|32_v2i64))$",
-//     "^SADDLPv8i(16_v4i32|8_v4i16)$",
-//     "^UADDLPv(16i8_v8i16|2i32_v1i64|4i(16_v2i32|32_v2i64))$",
-//     "^UADDLPv8i(16_v4i32|8_v4i16)$")>;
+//     "^[SU]ADDLPv(16i8_v8i16|2i32_v1i64|4i(16_v2i32|32_v2i64))$",
+//     "^[SU]ADDLPv8i(16_v4i32|8_v4i16)$")>;
 
 // ASIMD arith, reduce, 4H/4S
-def : InstRW<[C1ProWrite_3c_1V1], (instrs ADDVv4i16v, ADDVv4i32v, SADDLVv4i16v,
-    SADDLVv4i32v, UADDLVv4i16v, UADDLVv4i32v)>;
+def : InstRW<[C1ProWrite_3c_1V1], (instregex
+    "^(ADDV|SADDLV|UADDLV)v4i(16v|32v)$")>;
 
 // ASIMD arith, reduce, 8B/8H
-def : InstRW<[C1ProWrite_5c_1V1_1V_1d2rc], (instrs ADDVv8i16v, ADDVv8i8v,
-    SADDLVv8i16v, SADDLVv8i8v, UADDLVv8i16v, UADDLVv8i8v)>;
+def : InstRW<[C1ProWrite_5c_1V1_1V_1d2rc], (instregex
+    "^(ADDV|SADDLV|UADDLV)v8i(16v|8v)$")>;
 
 // ASIMD arith, reduce, 16B
-def : InstRW<[C1ProWrite_6c_1V1_2rc], (instrs ADDVv16i8v, SADDLVv16i8v,
-    UADDLVv16i8v)>;
+def : InstRW<[C1ProWrite_6c_1V1_2rc], (instregex
+    "^(ADDV|SADDLV|UADDLV)v16i8v$")>;
 
 // ASIMD compare
 // Redundant override omitted because the base SchedRW has identical scheduling.
 // def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^CMEQv(1(6i8(rz)?|i64(rz)?)|2i(32(rz)?|64(rz)?))$",
-//     "^CMEQv(4i(16(rz)?|32(rz)?)|8i(16(rz)?|8(rz)?))$",
-//     "^CMGEv(1(6i8(rz)?|i64(rz)?)|2i(32(rz)?|64(rz)?))$",
-//     "^CMGEv(4i(16(rz)?|32(rz)?)|8i(16(rz)?|8(rz)?))$",
-//     "^CMGTv(1(6i8(rz)?|i64(rz)?)|2i(32(rz)?|64(rz)?))$",
-//     "^CMGTv(4i(16(rz)?|32(rz)?)|8i(16(rz)?|8(rz)?))$",
-//     "^CMH(I|S)v(1(6i8|i64)|2i(32|64)|4i(16|32)|8i(16|8))$",
-//     "^CMLEv(1(6i8rz|i64rz)|2i(32rz|64rz)|4i(16rz|32rz))$",
-//     "^CMLEv8i(16rz|8rz)$",
-//     "^CMLTv(1(6i8rz|i64rz)|2i(32rz|64rz)|4i(16rz|32rz))$",
-//     "^CMLTv8i(16rz|8rz)$",
-//     "^CMTSTv(1(6i8|i64)|2i(32|64)|4i(16|32)|8i(16|8))$")>;
+//     "^(CMEQ|CMG[ET])v(1(6i8(rz)?|i64(rz)?)|2i(32(rz)?|64(rz)?))$",
+//     "^(CMEQ|CMG[ET])v(4i(16(rz)?|32(rz)?)|8i(16(rz)?|8(rz)?))$",
+//     "^(CMH(I|S)|CMTST)v(1(6i8|i64)|2i(32|64)|4i(16|32)|8i(16|8))$",
+//     "^CML[ET]v(1(6i8rz|i64rz)|2i(32rz|64rz)|4i(16rz|32rz)|8i(16rz|8rz))$")>;
 
 // ASIMD dot product
-def : InstRW<[C1ProWrite_3c_1V], (instrs SDOTlanev16i8, SDOTlanev8i8, SDOTv16i8,
-    SDOTv8i8, UDOTlanev16i8, UDOTlanev8i8, UDOTv16i8, UDOTv8i8)>;
+def : InstRW<[C1ProWrite_3c_1V], (instregex
+    "^(S|U)DOT(lanev(16i8|8i8)|v(16i8|8i8))$")>;
 
 // ASIMD dot product using signed and unsigned integers
-def : InstRW<[C1ProWrite_3c_1V], (instrs SUDOTlanev16i8, SUDOTlanev8i8,
-    USDOTlanev16i8, USDOTlanev8i8, USDOTv16i8, USDOTv8i8)>;
+def : InstRW<[C1ProWrite_3c_1V], (instregex
+    "^SUDOTlanev(16i8|8i8)$",
+    "^USDOT(lanev(16i8|8i8)|v(16i8|8i8))$")>;
 
 // ASIMD logical
 // Redundant override omitted because the base SchedRW has identical scheduling.
 // def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^(ANDv(16i8|8i8)|BICv(16i8|2i32|4i(16|32)|8i(16|8)))$",
-//     "^EORv(16i8|8i8)$",
-//     "^MOVI(D|v(16b_ns|2(d_ns|i32|s_msl)|4(i(16|32)|s_msl)))$",
-//     "^MOVIv8(b_ns|i16)$",
-//     "^MVNIv(2(i32|s_msl)|4(i(16|32)|s_msl)|8i16)$",
-//     "^NOTv(16i8|8i8)$",
-//     "^OR(Nv(16i8|8i8)|Rv(16i8|2i32|4i(16|32)|8i(16|8)))$")>;
+//     "^(AND|EOR|NOT|BIC|ORN|ORR)v(16i8|8i8)$",
+//     "^(BIC|MOVI|MVNI|ORR)v(2i32|4i(16|32)|8i16)$",
+//     "^M(OVIv(16b_ns|2(d_ns|s_msl)|4s_msl|8b_ns)|VNIv(2|4)s_msl)$",
+//     "^MOVID$")>;
 
 // ASIMD logical
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instrs
-    FMOVv2f32_ns, FMOVv2f64_ns, FMOVv4f32_ns)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instregex
+    "^FMOVv(2f(32_ns|64_ns)|4f32_ns)$")>;
 
 // ASIMD matrix multiply- accumulate
 def : InstRW<[C1ProWrite_3c_1V], (instrs SMMLA, UMMLA, USMMLA)>;
@@ -1799,73 +1764,47 @@ def : InstRW<[C1ProWrite_3c_1V], (instrs SMMLA, UMMLA, USMMLA)>;
 // ASIMD max/min, basic and pair-wise
 // Redundant override omitted because the base SchedRW has identical scheduling.
 // def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^SMAXPv(16i8|2i32|4i(16|32)|8i(16|8))$",
-//     "^SMAXv(16i8|2i32|4i(16|32)|8i(16|8))$",
-//     "^SMINPv(16i8|2i32|4i(16|32)|8i(16|8))$",
-//     "^SMINv(16i8|2i32|4i(16|32)|8i(16|8))$",
-//     "^UMAXPv(16i8|2i32|4i(16|32)|8i(16|8))$",
-//     "^UMAXv(16i8|2i32|4i(16|32)|8i(16|8))$",
-//     "^UMINPv(16i8|2i32|4i(16|32)|8i(16|8))$",
-//     "^UMINv(16i8|2i32|4i(16|32)|8i(16|8))$")>;
+//     "^[SU](MAX|MIN)P?v(16i8|2i32|4i(16|32)|8i(16|8))$")>;
 
 // ASIMD max/min, reduce 4H/4S
-def : InstRW<[C1ProWrite_3c_1V1], (instrs SMAXVv4i16v, SMAXVv4i32v, SMINVv4i16v,
-    SMINVv4i32v, UMAXVv4i16v, UMAXVv4i32v, UMINVv4i16v, UMINVv4i32v)>;
+def : InstRW<[C1ProWrite_3c_1V1], (instregex
+    "^[SU](MAXV|MINV)v4i(16v|32v)$")>;
 
 // ASIMD max/min, reduce 8B/8H
-def : InstRW<[C1ProWrite_5c_1V1_1V_1d2rc], (instrs SMAXVv8i16v, SMAXVv8i8v,
-    SMINVv8i16v, SMINVv8i8v, UMAXVv8i16v, UMAXVv8i8v, UMINVv8i16v, UMINVv8i8v)>;
+def : InstRW<[C1ProWrite_5c_1V1_1V_1d2rc], (instregex
+    "^[SU](MAXV|MINV)v8i(16v|8v)$")>;
 
 // ASIMD max/min, reduce 16B
-def : InstRW<[C1ProWrite_6c_1V1_2rc], (instrs SMAXVv16i8v, SMINVv16i8v,
-    UMAXVv16i8v, UMINVv16i8v)>;
+def : InstRW<[C1ProWrite_6c_1V1_2rc], (instregex
+    "^[SU](MAXV|MINV)v16i8v$")>;
 
 // ASIMD multiply
 def : InstRW<[C1ProWrite_4c_1V0], (instregex
     "^MULv(16i8|2i32(_indexed)?|4i(16(_indexed)?|32(_indexed)?))$",
-    "^MULv8i(16(_indexed)?|8)$",
-    "^SQDMULHv(1i(16(_indexed)?|32(_indexed)?)|2i32(_indexed)?)$",
-    "^SQDMULHv(4i(16(_indexed)?|32(_indexed)?)|8i16(_indexed)?)$",
-    "^SQRDMULHv(1i(16(_indexed)?|32(_indexed)?)|2i32(_indexed)?)$",
-    "^SQRDMULHv(4i(16(_indexed)?|32(_indexed)?)|8i16(_indexed)?)$")>;
+    "^(MUL|SQDMULH|SQRDMULH)v8i16(_indexed)?$",
+    "^MULv8i8$",
+    "^SQR?DMULHv((1|4)i(16(_indexed)?|32(_indexed)?)|2i32(_indexed)?)$")>;
 
 // ASIMD multiply accumulate
 def : InstRW<[C1ProWrite_4c_1V0], (instregex
-    "^MLAv(16i8|2i32(_indexed)?|4i(16(_indexed)?|32(_indexed)?))$",
-    "^MLAv8i(16(_indexed)?|8)$",
-    "^MLSv(16i8|2i32(_indexed)?|4i(16(_indexed)?|32(_indexed)?))$",
-    "^MLSv8i(16(_indexed)?|8)$")>;
+    "^ML[AS]v(16i8|2i32(_indexed)?|4i(16(_indexed)?|32(_indexed)?))$",
+    "^ML[AS]v8i(16(_indexed)?|8)$")>;
 
 // ASIMD multiply accumulate high
 def : InstRW<[C1ProWrite_4c_1V0], (instregex
-    "^SQRDMLAHv(1i(16(_indexed)?|32(_indexed)?)|2i32(_indexed)?)$",
-    "^SQRDMLAHv(4i(16(_indexed)?|32(_indexed)?)|8i16(_indexed)?)$",
-    "^SQRDMLSHv(1i(16(_indexed)?|32(_indexed)?)|2i32(_indexed)?)$",
-    "^SQRDMLSHv(4i(16(_indexed)?|32(_indexed)?)|8i16(_indexed)?)$")>;
+    "^SQRDML(AH|SH)v((1|4)i(16(_indexed)?|32(_indexed)?)|2i32(_indexed)?)$",
+    "^SQRDML[AS]Hv8i16(_indexed)?$")>;
 
 // ASIMD multiply accumulate long
 def : InstRW<[C1ProWrite_4c_1V0], (instregex
-    "^SMLALv(16i8_v8i16|2i32_(indexed|v2i64))$",
-    "^SMLALv4i(16_(indexed|v4i32)|32_v2i64)$",
-    "^SMLALv8i(16_v4i32|8_v8i16)$",
-    "^SMLSLv(16i8_v8i16|2i32_(indexed|v2i64))$",
-    "^SMLSLv4i(16_(indexed|v4i32)|32_v2i64)$",
-    "^SMLSLv8i(16_v4i32|8_v8i16)$",
-    "^UMLALv(16i8_v8i16|2i32_(indexed|v2i64))$",
-    "^UMLALv4i(16_(indexed|v4i32)|32_v2i64)$",
-    "^UMLALv8i(16_v4i32|8_v8i16)$",
-    "^UMLSLv(16i8_v8i16|2i32_(indexed|v2i64))$",
-    "^UMLSLv4i(16_(indexed|v4i32)|32_v2i64)$",
-    "^UMLSLv8i(16_v4i32|8_v8i16)$")>;
+    "^[SU]ML[AS]Lv(16i8_v8i16|2i32_(indexed|v2i64))$",
+    "^[SU]ML[AS]Lv(4i(16_(indexed|v4i32)|32_v2i64)|8i(16_v4i32|8_v8i16))$")>;
 
 // ASIMD multiply accumulate saturating long
 def : InstRW<[C1ProWrite_4c_1V0], (instregex
-    "^SQDMLALi(16|32)$",
-    "^SQDMLALv(1i(32_indexed|64_indexed)|2i32_(indexed|v2i64))$",
-    "^SQDMLALv(4i(16_(indexed|v4i32)|32_v2i64)|8i16_v4i32)$",
-    "^SQDMLSLi(16|32)$",
-    "^SQDMLSLv(1i(32_indexed|64_indexed)|2i32_(indexed|v2i64))$",
-    "^SQDMLSLv(4i(16_(indexed|v4i32)|32_v2i64)|8i16_v4i32)$")>;
+    "^SQDML[AS]Li(16|32)$",
+    "^SQDML[AS]Lv(1i(32_indexed|64_indexed)|2i32_(indexed|v2i64))$",
+    "^SQDML[AS]Lv(4i(16_(indexed|v4i32)|32_v2i64)|8i16_v4i32)$")>;
 
 // ASIMD multiply/multiply long (8x8) polynomial, D-form
 def : InstRW<[C1ProWrite_2c_1V0], (instrs PMULLv8i8, PMULv8i8)>;
@@ -1875,79 +1814,53 @@ def : InstRW<[C1ProWrite_2c_1V0], (instrs PMULLv16i8, PMULv16i8)>;
 
 // ASIMD multiply long
 def : InstRW<[C1ProWrite_4c_1V0], (instregex
-    "^SMULLv(16i8_v8i16|2i32_(indexed|v2i64))$",
-    "^SMULLv4i(16_(indexed|v4i32)|32_v2i64)$",
-    "^S(MULLv8i(16_v4i32|8_v8i16)|QDMULLi(16|32))$",
-    "^SQDMULLv(1i(32_indexed|64_indexed)|2i32_(indexed|v2i64))$",
-    "^SQDMULLv(4i(16_(indexed|v4i32)|32_v2i64)|8i16_v4i32)$",
-    "^UMULLv(16i8_v8i16|2i32_(indexed|v2i64))$",
-    "^UMULLv4i(16_(indexed|v4i32)|32_v2i64)$",
-    "^UMULLv8i(16_v4i32|8_v8i16)$")>;
+    "^[SU]MULLv(16i8_v8i16|2i32_(indexed|v2i64))$",
+    "^(SMULL|UMULL|SQDMULL)v(4i(16_(indexed|v4i32)|32_v2i64)|8i16_v4i32)$",
+    "^(S|U)MULLv8i8_v8i16$",
+    "^SQDMULLi(16|32)$",
+    "^SQDMULLv(1i(32_indexed|64_indexed)|2i32_(indexed|v2i64))$")>;
 
 // ASIMD pairwise add and accumulate long
 def : InstRW<[C1ProWrite_4c_1V1], (instregex
-    "^SADALPv(16i8_v8i16|2i32_v1i64|4i(16_v2i32|32_v2i64))$",
-    "^SADALPv8i(16_v4i32|8_v4i16)$",
-    "^UADALPv(16i8_v8i16|2i32_v1i64|4i(16_v2i32|32_v2i64))$",
-    "^UADALPv8i(16_v4i32|8_v4i16)$")>;
+    "^[SU]ADALPv(16i8_v8i16|2i32_v1i64|4i(16_v2i32|32_v2i64))$",
+    "^[SU]ADALPv8i(16_v4i32|8_v4i16)$")>;
 
 // ASIMD shift accumulate
 def : InstRW<[C1ProWrite_4c_1V1], (instregex
-    "^SRSRA(d|v(16i8_shift|2i(32_shift|64_shift)))$",
-    "^SRSRAv(4i(16_shift|32_shift)|8i(16_shift|8_shift))$",
-    "^SSRA(d|v(16i8_shift|2i(32_shift|64_shift)))$",
-    "^SSRAv(4i(16_shift|32_shift)|8i(16_shift|8_shift))$",
-    "^URSRA(d|v(16i8_shift|2i(32_shift|64_shift)))$",
-    "^URSRAv(4i(16_shift|32_shift)|8i(16_shift|8_shift))$",
-    "^USRA(d|v(16i8_shift|2i(32_shift|64_shift)))$",
-    "^USRAv(4i(16_shift|32_shift)|8i(16_shift|8_shift))$")>;
+    "^[SU]RSRAd$",
+    "^(SR?|UR?)SRAv(16i8_shift|2i(32_shift|64_shift)|4i(16_shift|32_shift))$",
+    "^[SU](RSRAv8i(16_shift|8_shift)|SRA(d|v8i(16_shift|8_shift)))$")>;
 
 // ASIMD shift by immed, basic
 // Redundant override omitted because the base SchedRW has identical scheduling.
 // def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^SHL(Lv(16i8|2i32|4i(16|32)|8i(16|8))|d)$",
-//     "^SHLv(16i8_shift|2i(32_shift|64_shift))$",
-//     "^SHLv(4i(16_shift|32_shift)|8i(16_shift|8_shift))$",
-//     "^SSHR(d|v(16i8_shift|2i(32_shift|64_shift)))$",
-//     "^SSHRv(4i(16_shift|32_shift)|8i(16_shift|8_shift))$",
-//     "^USHR(d|v(16i8_shift|2i(32_shift|64_shift)))$",
-//     "^USHRv(4i(16_shift|32_shift)|8i(16_shift|8_shift))$")>;
+//     "^(SHL|SSHR|USHR)d$",
+//     "^SHLLv(16i8|2i32|4i(16|32)|8i(16|8))$",
+//     "^(SHL|SSHR|USHR)v(16i8|2i(32|64)|4i(16|32))_shift$",
+//     "^(SHL|SSHR|USHR)v8i(16_shift|8_shift)$")>;
 
 // ASIMD shift by immed, basic with rounding
 def : InstRW<[C1ProWrite_2c_1V1], (instregex
     "^SHRNv(2i32_shift|4i16_shift|8i8_shift)$",
-    "^SSHLLv(16i8_shift|2i32_shift|4i(16_shift|32_shift))$",
-    "^SSHLLv8i(16_shift|8_shift)$",
-    "^USHLLv(16i8_shift|2i32_shift|4i(16_shift|32_shift))$",
-    "^USHLLv8i(16_shift|8_shift)$")>;
+    "^[SU]SHLLv(16i8_shift|2i32_shift|4i(16_shift|32_shift))$",
+    "^[SU]SHLLv8i(16_shift|8_shift)$")>;
 
 // ASIMD shift by immed and insert, basic
 // Redundant override omitted because the base SchedRW has identical scheduling.
 // def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^SLI(d|v(16i8_shift|2i(32_shift|64_shift)))$",
-//     "^SLIv(4i(16_shift|32_shift)|8i(16_shift|8_shift))$",
-//     "^SRI(d|v(16i8_shift|2i(32_shift|64_shift)))$",
-//     "^SRIv(4i(16_shift|32_shift)|8i(16_shift|8_shift))$")>;
+//     "^(SLI|SRI)d$",
+//     "^S[LR]Iv(16i8_shift|2i(32_shift|64_shift)|4i(16_shift|32_shift))$",
+//     "^(SLI|SRI)v8i(16_shift|8_shift)$")>;
 
 // ASIMD shift by immed, complex
 def : InstRW<[C1ProWrite_4c_1V1], (instregex
     "^RSHRNv(2i32_shift|4i16_shift|8i8_shift)$",
-    "^SQRSHRN((b|h|s)|v(2i32_shift|4i16_shift|8i8_shift))$",
-    "^SQRSHRUN((b|h|s)|v(2i32_shift|4i16_shift|8i8_shift))$",
-    "^SQSHLU((b|d|h|s)|v(16i8_shift|2i(32_shift|64_shift)))$",
-    "^SQSHL(Uv(4i(16_shift|32_shift)|8i(16_shift|8_shift))|b)$",
-    "^SQSHL((d|h|s)|v(16i8_shift|2i(32_shift|64_shift)))$",
-    "^SQSHLv(4i(16_shift|32_shift)|8i(16_shift|8_shift))$",
-    "^SQSHRN((b|h|s)|v(2i32_shift|4i16_shift|8i8_shift))$",
-    "^SQSHRUN((b|h|s)|v(2i32_shift|4i16_shift|8i8_shift))$",
-    "^SRSHR(d|v(16i8_shift|2i(32_shift|64_shift)))$",
-    "^SRSHRv(4i(16_shift|32_shift)|8i(16_shift|8_shift))$",
-    "^UQRSHRN((b|h|s)|v(2i32_shift|4i16_shift|8i8_shift))$",
-    "^UQSHL((b|d|h|s)|v(16i8_shift|2i(32_shift|64_shift)))$",
-    "^UQSHLv(4i(16_shift|32_shift)|8i(16_shift|8_shift))$",
-    "^UQSHRN((b|h|s)|v(2i32_shift|4i16_shift|8i8_shift))$",
-    "^URSHR(d|v(16i8_shift|2i(32_shift|64_shift)))$",
-    "^URSHRv(4i(16_shift|32_shift)|8i(16_shift|8_shift))$")>;
+    "^SQR?SHR(N|UN)((b|h|s)|v(2i32_shift|4i16_shift|8i8_shift))$",
+    "^(SQSHLU|UQSHL|SQSHL)(b|d|h|s)$",
+    "^(SRSHR|URSHR)d$",
+    "^(SQSHLU|SQSHL|SRSHR|UQSHL|URSHR)v(16i8|2i(32|64)|4i(16|32))_shift$",
+    "^(SQSHLU|SQSHL|UQSHL|SRSHR|URSHR)v8i(16_shift|8_shift)$",
+    "^UQR?SHRN((b|h|s)|v(2i32_shift|4i16_shift|8i8_shift))$")>;
 
 // ASIMD shift by register, basic
 def : InstRW<[C1ProWrite_2c_1V1], (instregex
@@ -1955,59 +1868,42 @@ def : InstRW<[C1ProWrite_2c_1V1], (instregex
 
 // ASIMD shift by register, complex
 def : InstRW<[C1ProWrite_4c_1V1], (instregex
-    "^SQRSHLv(1(6i8|i(16|32|64|8))|2i(32|64)|4i(16|32)|8i(16|8))$",
-    "^SQSHLv(1(6i8|i(16|32|64|8))|2i(32|64)|4i(16|32)|8i(16|8))$",
-    "^SRSHLv(1(6i8|i64)|2i(32|64)|4i(16|32)|8i(16|8))$",
-    "^UQRSHLv(1(6i8|i(16|32|64|8))|2i(32|64)|4i(16|32)|8i(16|8))$",
-    "^UQSHLv(1(6i8|i(16|32|64|8))|2i(32|64)|4i(16|32)|8i(16|8))$",
-    "^URSHLv(1(6i8|i64)|2i(32|64)|4i(16|32)|8i(16|8))$")>;
+    "^[SU]QR?SHLv(1(6i8|i(16|32|64|8))|2i(32|64)|4i(16|32)|8i(16|8))$",
+    "^[SU]RSHLv(1(6i8|i64)|2i(32|64)|4i(16|32)|8i(16|8))$")>;
 
 // -----------------------------------------------------------------------------
 // 2.17 ASIMD ﬂoating-point instructions / 2-16 AArch64 ASIMD ﬂoating-point
 // instructions
 
 // ASIMD FP absolute value/ diﬀerence
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instrs
-    FABSv2f32, FABSv2f64, FABSv4f16, FABSv4f32, FABSv8f16)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instregex
+    "^FABSv(2f(32|64)|4f(16|32)|8f16)$")>;
 
 // ASIMD FP absolute value/ diﬀerence
 // Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instrs FABDv2f32, FABDv2f64, FABDv4f16,
-//     FABDv4f32, FABDv8f16)>;
+// def : InstRW<[C1ProWrite_2c_1V], (instregex
+//     "^FABDv(2f(32|64)|4f(16|32)|8f16)$")>;
 
 // ASIMD FP arith, normal
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instrs
-    FADDv2f32, FADDv2f64, FADDv4f16, FADDv4f32, FADDv8f16, FSUBv2f32, FSUBv2f64,
-    FSUBv4f16)>;
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instrs
-    FSUBv4f32, FSUBv8f16)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instregex
+    "^(FADD|FSUB)v(2f(32|64)|4f(16|32)|8f16)$")>;
 
 // ASIMD FP compare
 // Redundant override omitted because the base SchedRW has identical scheduling.
 // def : InstRW<[C1ProWrite_2c_1V], (instregex
 //     "^FACG(E|T)(16|32|64|v(2f(32|64)|4f(16|32)|8f16))$",
-//     "^FCMEQ(16|32|64)$",
-//     "^FCMEQv(1i(16rz|32rz|64rz)|2(f(32|64)|i(32rz|64rz)))$",
-//     "^FCMEQv(4(f(16|32)|i(16rz|32rz))|8(f16|i16rz))$",
-//     "^FCMGE(16|32|64)$",
-//     "^FCMGEv(1i(16rz|32rz|64rz)|2(f(32|64)|i(32rz|64rz)))$",
-//     "^FCMGEv(4(f(16|32)|i(16rz|32rz))|8(f16|i16rz))$",
-//     "^FCMGT(16|32|64)$",
-//     "^FCMGTv(1i(16rz|32rz|64rz)|2(f(32|64)|i(32rz|64rz)))$",
-//     "^FCMGTv(4(f(16|32)|i(16rz|32rz))|8(f16|i16rz))$",
-//     "^FCMLEv(1i(16rz|32rz|64rz)|2i(32rz|64rz)|4i(16rz|32rz))$",
-//     "^FCMLEv8i16rz$",
-//     "^FCMLTv(1i(16rz|32rz|64rz)|2i(32rz|64rz)|4i(16rz|32rz))$",
-//     "^FCMLTv8i16rz$")>;
+//     "^FCM(EQ|GE|GT)(16|32|64|v(1i(16rz|32rz|64rz)|2(f(32|64)|i(32rz|64rz))))$",
+//     "^(FCMEQ|FCMG[ET])v(4(f(16|32)|i(16rz|32rz))|8(f16|i16rz))$",
+//     "^FCML[ET]v(1i(16rz|32rz|64rz)|2i(32rz|64rz)|4i(16rz|32rz)|8i16rz)$")>;
 
 // ASIMD FP complex add
-def : InstRW<[C1ProWrite_3c_1V], (instrs FCADDv2f32, FCADDv2f64, FCADDv4f16,
-    FCADDv4f32, FCADDv8f16)>;
+def : InstRW<[C1ProWrite_3c_1V], (instregex
+    "^FCADDv(2f(32|64)|4f(16|32)|8f16)$")>;
 
 // ASIMD FP complex multiply add
-def : InstRW<[C1ProWrite_4c_1V], (instrs FCMLAv2f32, FCMLAv2f64, FCMLAv4f16,
-    FCMLAv4f16_indexed, FCMLAv4f32, FCMLAv4f32_indexed, FCMLAv8f16,
-    FCMLAv8f16_indexed)>;
+def : InstRW<[C1ProWrite_4c_1V], (instregex
+    "^FCMLAv(2f(32|64)|4f(16(_indexed)?|32(_indexed)?))$",
+    "^FCMLAv8f16(_indexed)?$")>;
 
 // ASIMD FP convert, long (F16 to F32)
 def : InstRW<[C1ProWrite_4c_1V_2rc], (instrs FCVTLv4i16, FCVTLv8i16)>;
@@ -2027,9 +1923,8 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_12c_1CMEVXALU_1CMEPERMS_1CMEVX
     "^FCVTZ(S|U)v2(f(32|64)|i(32_shift|64_shift))$")>;
 
 // ASIMD FP convert, other, D- form F32 and Q-form F64
-def : InstRW<[C1ProWrite_3c_1V], (instrs SCVTFv2f32, SCVTFv2f64,
-    SCVTFv2i32_shift, SCVTFv2i64_shift, UCVTFv2f32, UCVTFv2f64,
-    UCVTFv2i32_shift, UCVTFv2i64_shift)>;
+def : InstRW<[C1ProWrite_3c_1V], (instregex
+    "^(S|U)CVTFv2(f(32|64)|i(32_shift|64_shift))$")>;
 
 // ASIMD FP convert, other, D- form F16 and Q-form F32
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_12c_1CMEVXALU_1CMEPERMS_1CMEVX0ALU_4d2d2rc, C1ProWrite_4c_1V_2rc>], (instregex
@@ -2037,17 +1932,16 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_12c_1CMEVXALU_1CMEPERMS_1CMEVX
     "^FCVTZ(S|U)v4(f(16|32)|i(16_shift|32_shift))$")>;
 
 // ASIMD FP convert, other, D- form F16 and Q-form F32
-def : InstRW<[C1ProWrite_4c_1V_2rc], (instrs SCVTFv4f16, SCVTFv4f32,
-    SCVTFv4i16_shift, SCVTFv4i32_shift, UCVTFv4f16, UCVTFv4f32,
-    UCVTFv4i16_shift, UCVTFv4i32_shift)>;
+def : InstRW<[C1ProWrite_4c_1V_2rc], (instregex
+    "^(S|U)CVTFv4(f(16|32)|i(16_shift|32_shift))$")>;
 
 // ASIMD FP convert, other, Q- form F16
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_12c_1CMEVXALU_1CMEPERMS_1CMEVX0ALU_4d2d2rc, C1ProWrite_6c_1V_4rc>], (instregex
     "^FCVT((A|M|N|P)(S|U)v8f16|Z(S|U)v8(f16|i16_shift))$")>;
 
 // ASIMD FP convert, other, Q- form F16
-def : InstRW<[C1ProWrite_6c_1V_4rc], (instrs SCVTFv8f16, SCVTFv8i16_shift,
-    UCVTFv8f16, UCVTFv8i16_shift)>;
+def : InstRW<[C1ProWrite_6c_1V_4rc], (instregex
+    "^(S|U)CVTFv8(f16|i16_shift)$")>;
 
 // ASIMD FP divide, D-form, F16
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_10c_1CMEMC_10rc, C1ProWrite_8c_1V0_4rc>], (instrs
@@ -2068,75 +1962,58 @@ def : InstRW<[C1ProWrite_13c_1V0_2rc], (instrs FDIVv2f64)>;
 
 // ASIMD FP max/min, normal
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instregex
-    "^FMAXNMv(2f(32|64)|4f(16|32)|8f16)$",
-    "^FMAXv(2f(32|64)|4f(16|32)|8f16)$",
-    "^FMINNMv(2f(32|64)|4f(16|32)|8f16)$",
-    "^FMINv(2f(32|64)|4f(16|32)|8f16)$")>;
+    "^(FMAX|FMIN)(NM)?v(2f(32|64)|4f(16|32)|8f16)$")>;
 
 // ASIMD FP arith, max/min, pairwise
 def : InstRW<[C1ProWrite_3c_1V], (instregex
     "^FADDPv(2(f(32|64)|i(16p|32p|64p))|4f(16|32)|8f16)$",
-    "^FMAXNMPv(2(f(32|64)|i(16p|32p|64p))|4f(16|32)|8f16)$",
-    "^FMAXPv(2(f(32|64)|i(16p|32p|64p))|4f(16|32)|8f16)$",
-    "^FMINNMPv(2(f(32|64)|i(16p|32p|64p))|4f(16|32)|8f16)$",
-    "^FMINPv(2(f(32|64)|i(16p|32p|64p))|4f(16|32)|8f16)$")>;
+    "^(FMAX|FMIN)(NM)?Pv(2(f(32|64)|i(16p|32p|64p))|4f(16|32)|8f16)$")>;
 
 // ASIMD FP max/min, reduce, F32 and D-form F16
-def : InstRW<[C1ProWrite_4c_1V_2rc], (instrs FMAXNMVv4i16v, FMAXNMVv4i32v,
-    FMAXVv4i16v, FMAXVv4i32v, FMINNMVv4i16v, FMINNMVv4i32v, FMINVv4i16v,
-    FMINVv4i32v)>;
+def : InstRW<[C1ProWrite_4c_1V_2rc], (instregex
+    "^(FMAX|FMIN)(NM)?Vv4i(16v|32v)$")>;
 
 // ASIMD FP max/min, reduce, Q-form F16
-def : InstRW<[C1ProWrite_6c_1V_3rc], (instrs FMAXNMVv8i16v, FMAXVv8i16v,
-    FMINNMVv8i16v, FMINVv8i16v)>;
+def : InstRW<[C1ProWrite_6c_1V_3rc], (instregex
+    "^(FMAX|FMIN)(NM)?Vv8i16v$")>;
 
 // ASIMD FP multiply
 def : InstRW<[C1ProWrite_3c_1V], (instregex
     "^FMULX(16|32|64|v1i(16_indexed|32_indexed|64_indexed))$",
     "^FMULXv2(f(32|64)|i(32_indexed|64_indexed))$",
-    "^FMULXv4(f(16|32)|i(16_indexed|32_indexed))$",
-    "^FMULXv8(f16|i16_indexed)$")>;
+    "^FMULXv(4(f(16|32)|i(16_indexed|32_indexed))|8(f16|i16_indexed))$")>;
 
 // ASIMD FP multiply
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_3c_1V>], (instrs
-    FMULv2f32, FMULv2f64, FMULv2i32_indexed, FMULv2i64_indexed, FMULv4f16,
-    FMULv4f32, FMULv4i16_indexed, FMULv4i32_indexed)>;
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_3c_1V>], (instrs
-    FMULv8f16, FMULv8i16_indexed)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_3c_1V>], (instregex
+    "^FMULv2(f(32|64)|i(32_indexed|64_indexed))$",
+    "^FMULv(4(f(16|32)|i(16_indexed|32_indexed))|8(f16|i16_indexed))$")>;
 
 // ASIMD FP multiply accumulate
 def : InstRW<[C1ProWrite_4c_1V], (instregex
-    "^FMLAv1i(16_indexed|32_indexed|64_indexed)$",
-    "^FMLAv2(f(32|64)|i(32_indexed|64_indexed))$",
-    "^FMLAv4(f(16|32)|i(16_indexed|32_indexed))$",
-    "^FMLAv8(f16|i16_indexed)$",
-    "^FMLSv1i(16_indexed|32_indexed|64_indexed)$",
-    "^FMLSv2(f(32|64)|i(32_indexed|64_indexed))$",
-    "^FMLSv4(f(16|32)|i(16_indexed|32_indexed))$",
-    "^FMLSv8(f16|i16_indexed)$")>;
+    "^FML[AS]v1i(16_indexed|32_indexed|64_indexed)$",
+    "^FML[AS]v2(f(32|64)|i(32_indexed|64_indexed))$",
+    "^FML[AS]v(4(f(16|32)|i(16_indexed|32_indexed))|8(f16|i16_indexed))$")>;
 
 // ASIMD FP multiply accumulate long
-def : InstRW<[C1ProWrite_4c_1V], (instrs FMLALlanev4f16, FMLALlanev8f16,
-    FMLALv4f16, FMLALv8f16, FMLSLlanev4f16, FMLSLlanev8f16, FMLSLv4f16,
-    FMLSLv8f16)>;
+def : InstRW<[C1ProWrite_4c_1V], (instregex
+    "^FML(A|S)L(lanev(4|8)f16|v(4|8)f16)$")>;
 
 // ASIMD FP negate
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instrs
-    FNEGv2f32, FNEGv2f64, FNEGv4f16, FNEGv4f32, FNEGv8f16)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instregex
+    "^FNEGv(2f(32|64)|4f(16|32)|8f16)$")>;
 
 // ASIMD FP round, D-form F32 and Q-form F64
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_3c_1V>], (instregex
-    "^FRINT(32(X|Z)v2f(32|64)|64(X|Z)v2f(32|64)|(A|I)v2f(32|64))$",
-    "^FRINT(M|N|P|X|Z)v2f(32|64)$")>;
+    "^FRINT[AIMNPXZ]v2f(32|64)$",
+    "^FRINT(32(X|Z)v2f(32|64)|64(X|Z)v2f(32|64))$")>;
 
 // ASIMD FP round, D-form F16 and Q-form F32
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_4c_1V_2rc>], (instregex
     "^FRINT(32(X|Z)v4f32|64(X|Z)v4f32|(A|I|M|N|P|X|Z)v4f(16|32))$")>;
 
 // ASIMD FP round, Q-form F16
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_6c_1V_4rc>], (instrs
-    FRINTAv8f16, FRINTIv8f16, FRINTMv8f16, FRINTNv8f16, FRINTPv8f16,
-    FRINTXv8f16, FRINTZv8f16)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_6c_1V_4rc>], (instregex
+    "^FRINT(A|I|M|N|P|X|Z)v8f16$")>;
 
 // ASIMD FP square root, D- form, F16
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_10c_1CMEMC_10rc, C1ProWrite_8c_1V0_4rc>], (instrs
@@ -2163,15 +2040,15 @@ def : InstRW<[C1ProWrite_13c_1V0_2rc], (instrs FSQRTv2f64)>;
 def : InstRW<[C1ProWrite_4c_1V_2rc], (instrs BFCVTN, BFCVTN2)>;
 
 // ASIMD dot product
-def : InstRW<[C1ProWrite_4c_1V], (instrs BF16DOTlanev4bf16, BF16DOTlanev8bf16,
-    BFDOTv4bf16, BFDOTv8bf16)>;
+def : InstRW<[C1ProWrite_4c_1V], (instregex
+    "^BF(16DOTlanev(4|8)bf16|DOTv(4|8)bf16)$")>;
 
 // ASIMD matrix multiply accumulate
 def : InstRW<[C1ProWrite_5c_1V], (instrs BFMMLA)>;
 
 // ASIMD multiply accumulate long
-def : InstRW<[C1ProWrite_4c_1V], (instrs BFMLALB, BFMLALBIdx, BFMLALT,
-    BFMLALTIdx)>;
+def : InstRW<[C1ProWrite_4c_1V], (instregex
+    "^BFMLAL(B|T)(Idx)?$")>;
 
 // Scalar convert, F32 to BF16
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_3c_1V>], (instrs
@@ -2187,8 +2064,8 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_3c_1V
 
 // ASIMD bitwise insert
 // Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instrs BIFv16i8, BIFv8i8, BITv16i8, BITv8i8,
-//     BSLv16i8, BSLv8i8)>;
+// def : InstRW<[C1ProWrite_2c_1V], (instregex
+//     "^B(I(F|T)v(16i8|8i8)|SLv(16i8|8i8))$")>;
 
 // ASIMD count
 // Redundant override omitted because the base SchedRW has identical scheduling.
@@ -2196,16 +2073,15 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_3c_1V
 //     "^C(L(S|Z)v(16i8|2i32|4i(16|32)|8i(16|8))|NTv(16i8|8i8))$")>;
 
 // ASIMD duplicate, gen reg
-def : InstRW<[C1ProWrite_3c_1M0], (instrs DUPv16i8gpr, DUPv2i32gpr, DUPv2i64gpr,
-    DUPv4i16gpr, DUPv4i32gpr, DUPv8i16gpr, DUPv8i8gpr)>;
+def : InstRW<[C1ProWrite_3c_1M0], (instregex
+    "^DUPv(16i8gpr|2i(32gpr|64gpr)|4i(16gpr|32gpr)|8i(16gpr|8gpr))$")>;
 
 // ASIMD duplicate, element
 // Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instrs DUPi16, DUPi32, DUPi64, DUPi8,
-//     DUPv16i8lane, DUPv2i32lane, DUPv2i64lane, DUPv4i16lane)>;
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instrs DUPv4i32lane, DUPv8i16lane,
-//     DUPv8i8lane)>;
+// def : InstRW<[C1ProWrite_2c_1V], (instregex
+//     "^DUPi(16|32|64|8)$",
+//     "^DUPv(16i8lane|2i(32lane|64lane)|4i(16lane|32lane))$",
+//     "^DUPv8i(16lane|8lane)$")>;
 
 // ASIMD extract
 // Redundant override omitted because the base SchedRW has identical scheduling.
@@ -2217,18 +2093,16 @@ def : InstRW<[C1ProWrite_3c_1M0], (instrs DUPv16i8gpr, DUPv2i32gpr, DUPv2i64gpr,
 
 // ASIMD extract narrow, saturating
 def : InstRW<[C1ProWrite_4c_1V1], (instregex
-    "^SQXTNv(1i(16|32|8)|2i32|4i16|8i8)$",
-    "^SQXTUNv(1i(16|32|8)|2i32|4i16|8i8)$",
-    "^UQXTNv(1i(16|32|8)|2i32|4i16|8i8)$")>;
+    "^(SQXTN|SQXTUN|UQXTN)v(1i(16|32|8)|2i32|4i16|8i8)$")>;
 
 // ASIMD insert, element to element
 // Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instrs INSvi16lane, INSvi32lane, INSvi64lane,
-//     INSvi8lane)>;
+// def : InstRW<[C1ProWrite_2c_1V], (instregex
+//     "^INSvi(16lane|32lane|64lane|8lane)$")>;
 
 // ASIMD move, FP immed
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instrs
-    FMOVv4f16_ns, FMOVv8f16_ns)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instregex
+    "^FMOVv(4|8)f16_ns$")>;
 
 // ASIMD reciprocal and square root estimate, D-form U32
 def : InstRW<[C1ProWrite_3c_1V], (instrs URECPEv2i32, URSQRTEv2i32)>;
@@ -2240,20 +2114,19 @@ def : InstRW<[C1ProWrite_4c_1V_2rc], (instrs URECPEv4i32, URSQRTEv4i32)>;
 def : InstRW<[C1ProWrite_3c_1V], (instrs FRECPEv2f32, FRSQRTEv2f32)>;
 
 // ASIMD reciprocal and square root estimate, D-form F16 and Q-form F32
-def : InstRW<[C1ProWrite_4c_1V_2rc], (instrs FRECPEv4f16, FRECPEv4f32,
-    FRSQRTEv4f16, FRSQRTEv4f32)>;
+def : InstRW<[C1ProWrite_4c_1V_2rc], (instregex
+    "^FR(ECPEv4f(16|32)|SQRTEv4f(16|32))$")>;
 
 // ASIMD reciprocal and square root estimate, Q-form F16
 def : InstRW<[C1ProWrite_6c_1V_4rc], (instrs FRECPEv8f16, FRSQRTEv8f16)>;
 
 // ASIMD reciprocal exponent
-def : InstRW<[C1ProWrite_3c_1V], (instrs FRECPXv1f16, FRECPXv1i32,
-    FRECPXv1i64)>;
+def : InstRW<[C1ProWrite_3c_1V], (instregex
+    "^FRECPXv1(f16|i(32|64))$")>;
 
 // ASIMD reciprocal step
 def : InstRW<[C1ProWrite_4c_1V], (instregex
-    "^FRECPS(16|32|64|v(2f(32|64)|4f(16|32)|8f16))$",
-    "^FRSQRTS(16|32|64|v(2f(32|64)|4f(16|32)|8f16))$")>;
+    "^(FRECPS|FRSQRTS)(16|32|64|v(2f(32|64)|4f(16|32)|8f16))$")>;
 
 // ASIMD reverse
 // Redundant override omitted because the base SchedRW has identical scheduling.
@@ -2291,8 +2164,8 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc, 
     "^UMOVvi(16(_idx0)?|32(_idx0)?|64_idx0|8(_idx0)?)$")>;
 
 // ASIMD transfer, gen reg to element
-def : InstRW<[C1ProWrite_5c_1M0_1V_1d2rc], (instrs INSvi16gpr, INSvi32gpr,
-    INSvi64gpr, INSvi8gpr)>;
+def : InstRW<[C1ProWrite_5c_1M0_1V_1d2rc], (instregex
+    "^INSvi(16gpr|32gpr|64gpr|8gpr)$")>;
 
 // ASIMD transpose
 // Redundant override omitted because the base SchedRW has identical scheduling.
@@ -2302,83 +2175,76 @@ def : InstRW<[C1ProWrite_5c_1M0_1V_1d2rc], (instrs INSvi16gpr, INSvi32gpr,
 // ASIMD unzip/zip
 // Redundant override omitted because the base SchedRW has identical scheduling.
 // def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^UZP(1|2)v(16i8|2i(32|64)|4i(16|32)|8i(16|8))$",
-//     "^ZIP(1|2)v(16i8|2i(32|64)|4i(16|32)|8i(16|8))$")>;
+//     "^(UZP|ZIP)(1|2)v(16i8|2i(32|64)|4i(16|32)|8i(16|8))$")>;
 
 // -----------------------------------------------------------------------------
 // 2.20 ASIMD load instructions / 2-19 AArch64 ASIMD load instructions
 
 // ASIMD load, 1 element, multiple, 1 reg, D-form
-def : InstRW<[C1ProWrite_6c_1L], (instrs LD1Onev1d, LD1Onev1d_POST, LD1Onev2s,
-    LD1Onev2s_POST, LD1Onev4h, LD1Onev4h_POST, LD1Onev8b, LD1Onev8b_POST)>;
+def : InstRW<[C1ProWrite_6c_1L], (instregex
+    "^LD1Onev(1d(_POST)?|2s(_POST)?|4h(_POST)?|8b(_POST)?)$")>;
 
 // ASIMD load, 1 element, multiple, 1 reg, Q-form
-def : InstRW<[C1ProWrite_6c_1L], (instrs LD1Onev16b, LD1Onev16b_POST, LD1Onev2d,
-    LD1Onev2d_POST, LD1Onev4s, LD1Onev4s_POST, LD1Onev8h, LD1Onev8h_POST)>;
+def : InstRW<[C1ProWrite_6c_1L], (instregex
+    "^LD1Onev(16b(_POST)?|2d(_POST)?|4s(_POST)?|8h(_POST)?)$")>;
 
 // ASIMD load, 1 element, multiple, 2 reg, D-form
-def : InstRW<[C1ProWrite_6c_1L_2rc], (instrs LD1Twov1d, LD1Twov1d_POST,
-    LD1Twov2s, LD1Twov2s_POST, LD1Twov4h, LD1Twov4h_POST, LD1Twov8b,
-    LD1Twov8b_POST)>;
+def : InstRW<[C1ProWrite_6c_1L_2rc], (instregex
+    "^LD1Twov(1d(_POST)?|2s(_POST)?|4h(_POST)?|8b(_POST)?)$")>;
 
 // ASIMD load, 1 element, multiple, 2 reg, Q-form
-def : InstRW<[C1ProWrite_6c_1L_2rc], (instrs LD1Twov16b, LD1Twov16b_POST,
-    LD1Twov2d, LD1Twov2d_POST, LD1Twov4s, LD1Twov4s_POST, LD1Twov8h,
-    LD1Twov8h_POST)>;
+def : InstRW<[C1ProWrite_6c_1L_2rc], (instregex
+    "^LD1Twov(16b(_POST)?|2d(_POST)?|4s(_POST)?|8h(_POST)?)$")>;
 
 // ASIMD load, 1 element, multiple, 3 reg, D-form
-def : InstRW<[C1ProWrite_6c_1L_3rc], (instrs LD1Threev1d, LD1Threev1d_POST,
-    LD1Threev2s, LD1Threev2s_POST, LD1Threev4h, LD1Threev4h_POST, LD1Threev8b,
-    LD1Threev8b_POST)>;
+def : InstRW<[C1ProWrite_6c_1L_3rc], (instregex
+    "^LD1Threev(1d(_POST)?|2s(_POST)?|4h(_POST)?|8b(_POST)?)$")>;
 
 // ASIMD load, 1 element, multiple, 3 reg, Q-form
-def : InstRW<[C1ProWrite_6c_1L_3rc], (instrs LD1Threev16b, LD1Threev16b_POST,
-    LD1Threev2d, LD1Threev2d_POST, LD1Threev4s, LD1Threev4s_POST, LD1Threev8h,
-    LD1Threev8h_POST)>;
+def : InstRW<[C1ProWrite_6c_1L_3rc], (instregex
+    "^LD1Threev(16b(_POST)?|2d(_POST)?|4s(_POST)?|8h(_POST)?)$")>;
 
 // ASIMD load, 1 element, multiple, 4 reg, D-form
-def : InstRW<[C1ProWrite_7c_1L_4rc], (instrs LD1Fourv1d, LD1Fourv1d_POST,
-    LD1Fourv2s, LD1Fourv2s_POST, LD1Fourv4h, LD1Fourv4h_POST, LD1Fourv8b,
-    LD1Fourv8b_POST)>;
+def : InstRW<[C1ProWrite_7c_1L_4rc], (instregex
+    "^LD1Fourv(1d(_POST)?|2s(_POST)?|4h(_POST)?|8b(_POST)?)$")>;
 
 // ASIMD load, 1 element, multiple, 4 reg, Q-form
-def : InstRW<[C1ProWrite_7c_1L_4rc], (instrs LD1Fourv16b, LD1Fourv16b_POST,
-    LD1Fourv2d, LD1Fourv2d_POST, LD1Fourv4s, LD1Fourv4s_POST, LD1Fourv8h,
-    LD1Fourv8h_POST)>;
+def : InstRW<[C1ProWrite_7c_1L_4rc], (instregex
+    "^LD1Fourv(16b(_POST)?|2d(_POST)?|4s(_POST)?|8h(_POST)?)$")>;
 
 // ASIMD load, 1 element, one lane, B/H/S
-def : InstRW<[C1ProWrite_8c_1L_1V_2d1rc_T2], (instrs LD1i16, LD1i16_POST,
-    LD1i32, LD1i32_POST, LD1i8, LD1i8_POST)>;
+def : InstRW<[C1ProWrite_8c_1L_1V_2d1rc_T2], (instregex
+    "^LD1i(16(_POST)?|32(_POST)?|8(_POST)?)$")>;
 
 // ASIMD load, 1 element, one lane, D
 def : InstRW<[C1ProWrite_8c_1L_1V_2d1rc_T2], (instrs LD1i64, LD1i64_POST)>;
 
 // ASIMD load, 1 element, all lanes, D-form, B/H/S
-def : InstRW<[C1ProWrite_6c_1L], (instrs LD1Rv2s, LD1Rv2s_POST, LD1Rv4h,
-    LD1Rv4h_POST, LD1Rv8b, LD1Rv8b_POST)>;
+def : InstRW<[C1ProWrite_6c_1L], (instregex
+    "^LD1Rv(2s(_POST)?|4h(_POST)?|8b(_POST)?)$")>;
 
 // ASIMD load, 1 element, all lanes, D-form, D
 def : InstRW<[C1ProWrite_6c_1L], (instrs LD1Rv1d, LD1Rv1d_POST)>;
 
 // ASIMD load, 1 element, all lanes, Q-form
-def : InstRW<[C1ProWrite_6c_1L], (instrs LD1Rv16b, LD1Rv16b_POST, LD1Rv2d,
-    LD1Rv2d_POST, LD1Rv4s, LD1Rv4s_POST, LD1Rv8h, LD1Rv8h_POST)>;
+def : InstRW<[C1ProWrite_6c_1L], (instregex
+    "^LD1Rv(16b(_POST)?|2d(_POST)?|4s(_POST)?|8h(_POST)?)$")>;
 
 // ASIMD load, 2 element, multiple, D-form, B/H/S
-def : InstRW<[C1ProWrite_8c_1L_1V_2d1rc_T2], (instrs LD2Twov2s, LD2Twov2s_POST,
-    LD2Twov4h, LD2Twov4h_POST, LD2Twov8b, LD2Twov8b_POST)>;
+def : InstRW<[C1ProWrite_8c_1L_1V_2d1rc_T2], (instregex
+    "^LD2Twov(2s(_POST)?|4h(_POST)?|8b(_POST)?)$")>;
 
 // ASIMD load, 2 element, multiple, Q-form, B/H/S
-def : InstRW<[C1ProWrite_8c_1L_1V_2d1rc_T3p2], (instrs LD2Twov16b,
-    LD2Twov16b_POST, LD2Twov4s, LD2Twov4s_POST, LD2Twov8h, LD2Twov8h_POST)>;
+def : InstRW<[C1ProWrite_8c_1L_1V_2d1rc_T3p2], (instregex
+    "^LD2Twov(16b(_POST)?|4s(_POST)?|8h(_POST)?)$")>;
 
 // ASIMD load, 2 element, multiple, Q-form, D
 def : InstRW<[C1ProWrite_8c_1L_1V_2d1rc_T3p2], (instrs LD2Twov2d,
     LD2Twov2d_POST)>;
 
 // ASIMD load, 2 element, one lane, B/H
-def : InstRW<[C1ProWrite_8c_1L_1V_2d1rc_T2], (instrs LD2i16, LD2i16_POST, LD2i8,
-    LD2i8_POST)>;
+def : InstRW<[C1ProWrite_8c_1L_1V_2d1rc_T2], (instregex
+    "^LD2i(16(_POST)?|8(_POST)?)$")>;
 
 // ASIMD load, 2 element, one lane, S
 def : InstRW<[C1ProWrite_8c_1L_1V_2d1rc_T2], (instrs LD2i32, LD2i32_POST)>;
@@ -2387,32 +2253,31 @@ def : InstRW<[C1ProWrite_8c_1L_1V_2d1rc_T2], (instrs LD2i32, LD2i32_POST)>;
 def : InstRW<[C1ProWrite_8c_1L_1V_2d1rc_T2], (instrs LD2i64, LD2i64_POST)>;
 
 // ASIMD load, 2 element, all lanes, D-form, B/H/S
-def : InstRW<[C1ProWrite_6c_1L_2rc], (instrs LD2Rv2s, LD2Rv2s_POST, LD2Rv4h,
-    LD2Rv4h_POST, LD2Rv8b, LD2Rv8b_POST)>;
+def : InstRW<[C1ProWrite_6c_1L_2rc], (instregex
+    "^LD2Rv(2s(_POST)?|4h(_POST)?|8b(_POST)?)$")>;
 
 // ASIMD load, 2 element, all lanes, D-form, D
 def : InstRW<[C1ProWrite_6c_1L_2rc], (instrs LD2Rv1d, LD2Rv1d_POST)>;
 
 // ASIMD load, 2 element, all lanes, Q-form
-def : InstRW<[C1ProWrite_6c_1L_2rc], (instrs LD2Rv16b, LD2Rv16b_POST, LD2Rv2d,
-    LD2Rv2d_POST, LD2Rv4s, LD2Rv4s_POST, LD2Rv8h, LD2Rv8h_POST)>;
+def : InstRW<[C1ProWrite_6c_1L_2rc], (instregex
+    "^LD2Rv(16b(_POST)?|2d(_POST)?|4s(_POST)?|8h(_POST)?)$")>;
 
 // ASIMD load, 3 element, multiple, D-form, B/H/S
-def : InstRW<[C1ProWrite_8c_1L_1V_5d3rc], (instrs LD3Threev2s, LD3Threev2s_POST,
-    LD3Threev4h, LD3Threev4h_POST, LD3Threev8b, LD3Threev8b_POST)>;
+def : InstRW<[C1ProWrite_8c_1L_1V_5d3rc], (instregex
+    "^LD3Threev(2s(_POST)?|4h(_POST)?|8b(_POST)?)$")>;
 
 // ASIMD load, 3 element, multiple, Q-form, B/H/S
-def : InstRW<[C1ProWrite_10c_1L_1V_5d3rc], (instrs LD3Threev16b,
-    LD3Threev16b_POST, LD3Threev4s, LD3Threev4s_POST, LD3Threev8h,
-    LD3Threev8h_POST)>;
+def : InstRW<[C1ProWrite_10c_1L_1V_5d3rc], (instregex
+    "^LD3Threev(16b(_POST)?|4s(_POST)?|8h(_POST)?)$")>;
 
 // ASIMD load, 3 element, multiple, Q-form, D
-def : InstRW<[C1ProWrite_10c_1L_1V_5d3rc], (instrs LD3Threev2d,
-    LD3Threev2d_POST)>;
+def : InstRW<[C1ProWrite_10c_1L_1V_5d3rc], (instregex
+    "^LD3Threev2d(_POST)?$")>;
 
 // ASIMD load, 3 element, one lane, B/H
-def : InstRW<[C1ProWrite_8c_1L_1V_5d3rc], (instrs LD3i16, LD3i16_POST, LD3i8,
-    LD3i8_POST)>;
+def : InstRW<[C1ProWrite_8c_1L_1V_5d3rc], (instregex
+    "^LD3i(16(_POST)?|8(_POST)?)$")>;
 
 // ASIMD load, 3 element, one lane, S
 def : InstRW<[C1ProWrite_8c_1L_1V_5d3rc], (instrs LD3i32, LD3i32_POST)>;
@@ -2421,33 +2286,33 @@ def : InstRW<[C1ProWrite_8c_1L_1V_5d3rc], (instrs LD3i32, LD3i32_POST)>;
 def : InstRW<[C1ProWrite_8c_1L_1V_5d3rc], (instrs LD3i64, LD3i64_POST)>;
 
 // ASIMD load, 3 element, all lanes, D-form, B/H/S
-def : InstRW<[C1ProWrite_6c_1L_3rc], (instrs LD3Rv2s, LD3Rv2s_POST, LD3Rv4h,
-    LD3Rv4h_POST, LD3Rv8b, LD3Rv8b_POST)>;
+def : InstRW<[C1ProWrite_6c_1L_3rc], (instregex
+    "^LD3Rv(2s(_POST)?|4h(_POST)?|8b(_POST)?)$")>;
 
 // ASIMD load, 3 element, all lanes, D-form, D
 def : InstRW<[C1ProWrite_6c_1L_3rc], (instrs LD3Rv1d, LD3Rv1d_POST)>;
 
 // ASIMD load, 3 element, all lanes, Q-form, B/H/S
-def : InstRW<[C1ProWrite_6c_1L_3rc], (instrs LD3Rv16b, LD3Rv16b_POST, LD3Rv4s,
-    LD3Rv4s_POST, LD3Rv8h, LD3Rv8h_POST)>;
+def : InstRW<[C1ProWrite_6c_1L_3rc], (instregex
+    "^LD3Rv(16b(_POST)?|4s(_POST)?|8h(_POST)?)$")>;
 
 // ASIMD load, 3 element, all lanes, Q-form, D
 def : InstRW<[C1ProWrite_6c_1L_3rc], (instrs LD3Rv2d, LD3Rv2d_POST)>;
 
 // ASIMD load, 4 element, multiple, D-form, B/H/S
-def : InstRW<[C1ProWrite_8c_1L_1V_6d4rc], (instrs LD4Fourv2s, LD4Fourv2s_POST,
-    LD4Fourv4h, LD4Fourv4h_POST, LD4Fourv8b, LD4Fourv8b_POST)>;
+def : InstRW<[C1ProWrite_8c_1L_1V_6d4rc], (instregex
+    "^LD4Fourv(2s(_POST)?|4h(_POST)?|8b(_POST)?)$")>;
 
 // ASIMD load, 4 element, multiple, Q-form, B/H/S
-def : InstRW<[C1ProWrite_8c_1L_1V_6d4rc], (instrs LD4Fourv16b, LD4Fourv16b_POST,
-    LD4Fourv4s, LD4Fourv4s_POST, LD4Fourv8h, LD4Fourv8h_POST)>;
+def : InstRW<[C1ProWrite_8c_1L_1V_6d4rc], (instregex
+    "^LD4Fourv(16b(_POST)?|4s(_POST)?|8h(_POST)?)$")>;
 
 // ASIMD load, 4 element, multiple, Q-form, D
 def : InstRW<[C1ProWrite_8c_1L_1V_6d4rc], (instrs LD4Fourv2d, LD4Fourv2d_POST)>;
 
 // ASIMD load, 4 element, one lane, B/H
-def : InstRW<[C1ProWrite_8c_1L_1V_6d4rc], (instrs LD4i16, LD4i16_POST, LD4i8,
-    LD4i8_POST)>;
+def : InstRW<[C1ProWrite_8c_1L_1V_6d4rc], (instregex
+    "^LD4i(16(_POST)?|8(_POST)?)$")>;
 
 // ASIMD load, 4 element, one lane, S
 def : InstRW<[C1ProWrite_8c_1L_1V_6d4rc], (instrs LD4i32, LD4i32_POST)>;
@@ -2456,15 +2321,15 @@ def : InstRW<[C1ProWrite_8c_1L_1V_6d4rc], (instrs LD4i32, LD4i32_POST)>;
 def : InstRW<[C1ProWrite_8c_1L_1V_6d4rc], (instrs LD4i64, LD4i64_POST)>;
 
 // ASIMD load, 4 element, all lanes, D-form, B/H/S
-def : InstRW<[C1ProWrite_8c_1L_1V_5d3rc], (instrs LD4Rv2s, LD4Rv2s_POST,
-    LD4Rv4h, LD4Rv4h_POST, LD4Rv8b, LD4Rv8b_POST)>;
+def : InstRW<[C1ProWrite_8c_1L_1V_5d3rc], (instregex
+    "^LD4Rv(2s(_POST)?|4h(_POST)?|8b(_POST)?)$")>;
 
 // ASIMD load, 4 element, all lanes, D-form, D
 def : InstRW<[C1ProWrite_8c_1L_1V_6d4rc], (instrs LD4Rv1d, LD4Rv1d_POST)>;
 
 // ASIMD load, 4 element, all lanes, Q-form, B/H/S
-def : InstRW<[C1ProWrite_8c_1L_1V_5d3rc], (instrs LD4Rv16b, LD4Rv16b_POST,
-    LD4Rv4s, LD4Rv4s_POST, LD4Rv8h, LD4Rv8h_POST)>;
+def : InstRW<[C1ProWrite_8c_1L_1V_5d3rc], (instregex
+    "^LD4Rv(16b(_POST)?|4s(_POST)?|8h(_POST)?)$")>;
 
 // ASIMD load, 4 element, all lanes, Q-form, D
 def : InstRW<[C1ProWrite_8c_1L_1V_6d4rc], (instrs LD4Rv2d, LD4Rv2d_POST)>;
@@ -2473,86 +2338,77 @@ def : InstRW<[C1ProWrite_8c_1L_1V_6d4rc], (instrs LD4Rv2d, LD4Rv2d_POST)>;
 // 2.21 ASIMD store instructions / 2-20 AArch64 ASIMD store instructions
 
 // ASIMD store, 1 element, multiple, 1 reg, D-form
-def : InstRW<[C1ProWrite_2c_1L01_1V], (instrs ST1Onev1d, ST1Onev1d_POST,
-    ST1Onev2s, ST1Onev2s_POST, ST1Onev4h, ST1Onev4h_POST, ST1Onev8b,
-    ST1Onev8b_POST)>;
+def : InstRW<[C1ProWrite_2c_1L01_1V], (instregex
+    "^ST1Onev(1d(_POST)?|2s(_POST)?|4h(_POST)?|8b(_POST)?)$")>;
 
 // ASIMD store, 1 element, multiple, 1 reg, Q-form
-def : InstRW<[C1ProWrite_2c_1L01_1V], (instrs ST1Onev16b, ST1Onev16b_POST,
-    ST1Onev2d, ST1Onev2d_POST, ST1Onev4s, ST1Onev4s_POST, ST1Onev8h,
-    ST1Onev8h_POST)>;
+def : InstRW<[C1ProWrite_2c_1L01_1V], (instregex
+    "^ST1Onev(16b(_POST)?|2d(_POST)?|4s(_POST)?|8h(_POST)?)$")>;
 
 // ASIMD store, 1 element, multiple, 2 reg, D-form
-def : InstRW<[C1ProWrite_2c_1L01_1V], (instrs ST1Twov1d, ST1Twov1d_POST,
-    ST1Twov2s, ST1Twov2s_POST, ST1Twov4h, ST1Twov4h_POST, ST1Twov8b,
-    ST1Twov8b_POST)>;
+def : InstRW<[C1ProWrite_2c_1L01_1V], (instregex
+    "^ST1Twov(1d(_POST)?|2s(_POST)?|4h(_POST)?|8b(_POST)?)$")>;
 
 // ASIMD store, 1 element, multiple, 2 reg, Q-form
-def : InstRW<[C1ProWrite_2c_1L01_1V], (instrs ST1Twov16b, ST1Twov16b_POST,
-    ST1Twov2d, ST1Twov2d_POST, ST1Twov4s, ST1Twov4s_POST, ST1Twov8h,
-    ST1Twov8h_POST)>;
+def : InstRW<[C1ProWrite_2c_1L01_1V], (instregex
+    "^ST1Twov(16b(_POST)?|2d(_POST)?|4s(_POST)?|8h(_POST)?)$")>;
 
 // ASIMD store, 1 element, multiple, 3 reg, D-form
-def : InstRW<[C1ProWrite_2c_1L01_1V_2rc], (instrs ST1Threev1d, ST1Threev1d_POST,
-    ST1Threev2s, ST1Threev2s_POST, ST1Threev4h, ST1Threev4h_POST, ST1Threev8b,
-    ST1Threev8b_POST)>;
+def : InstRW<[C1ProWrite_2c_1L01_1V_2rc], (instregex
+    "^ST1Threev(1d(_POST)?|2s(_POST)?|4h(_POST)?|8b(_POST)?)$")>;
 
 // ASIMD store, 1 element, multiple, 3 reg, Q-form
-def : InstRW<[C1ProWrite_2c_1L01_1V_2rc], (instrs ST1Threev16b,
-    ST1Threev16b_POST, ST1Threev2d, ST1Threev2d_POST, ST1Threev4s,
-    ST1Threev4s_POST, ST1Threev8h, ST1Threev8h_POST)>;
+def : InstRW<[C1ProWrite_2c_1L01_1V_2rc], (instregex
+    "^ST1Threev(16b(_POST)?|2d(_POST)?|4s(_POST)?|8h(_POST)?)$")>;
 
 // ASIMD store, 1 element, multiple, 4 reg, D-form
-def : InstRW<[C1ProWrite_2c_1L01_1V_2rc], (instrs ST1Fourv1d, ST1Fourv1d_POST,
-    ST1Fourv2s, ST1Fourv2s_POST, ST1Fourv4h, ST1Fourv4h_POST, ST1Fourv8b,
-    ST1Fourv8b_POST)>;
+def : InstRW<[C1ProWrite_2c_1L01_1V_2rc], (instregex
+    "^ST1Fourv(1d(_POST)?|2s(_POST)?|4h(_POST)?|8b(_POST)?)$")>;
 
 // ASIMD store, 1 element, multiple, 4 reg, Q-form
-def : InstRW<[C1ProWrite_2c_1L01_1V_2rc], (instrs ST1Fourv16b, ST1Fourv16b_POST,
-    ST1Fourv2d, ST1Fourv2d_POST, ST1Fourv4s, ST1Fourv4s_POST, ST1Fourv8h,
-    ST1Fourv8h_POST)>;
+def : InstRW<[C1ProWrite_2c_1L01_1V_2rc], (instregex
+    "^ST1Fourv(16b(_POST)?|2d(_POST)?|4s(_POST)?|8h(_POST)?)$")>;
 
 // ASIMD store, 1 element, one lane, B/H/S
-def : InstRW<[C1ProWrite_2c_1L01_1V], (instrs ST1i16, ST1i16_POST, ST1i32,
-    ST1i32_POST, ST1i8, ST1i8_POST)>;
+def : InstRW<[C1ProWrite_2c_1L01_1V], (instregex
+    "^ST1i(16(_POST)?|32(_POST)?|8(_POST)?)$")>;
 
 // ASIMD store, 1 element, one lane, D
 def : InstRW<[C1ProWrite_2c_1L01_1V], (instrs ST1i64, ST1i64_POST)>;
 
 // ASIMD store, 2 element, multiple, D-form, B/H/S
-def : InstRW<[C1ProWrite_2c_1V_1L01], (instrs ST2Twov2s, ST2Twov2s_POST,
-    ST2Twov4h, ST2Twov4h_POST, ST2Twov8b, ST2Twov8b_POST)>;
+def : InstRW<[C1ProWrite_2c_1V_1L01], (instregex
+    "^ST2Twov(2s(_POST)?|4h(_POST)?|8b(_POST)?)$")>;
 
 // ASIMD store, 2 element, multiple, Q-form, B/H/S
-def : InstRW<[C1ProWrite_2c_1V_1L01], (instrs ST2Twov16b, ST2Twov16b_POST,
-    ST2Twov4s, ST2Twov4s_POST, ST2Twov8h, ST2Twov8h_POST)>;
+def : InstRW<[C1ProWrite_2c_1V_1L01], (instregex
+    "^ST2Twov(16b(_POST)?|4s(_POST)?|8h(_POST)?)$")>;
 
 // ASIMD store, 2 element, multiple, Q-form, D
 def : InstRW<[C1ProWrite_2c_1V_1L01], (instrs ST2Twov2d, ST2Twov2d_POST)>;
 
 // ASIMD store, 2 element, one lane, B/H/S
-def : InstRW<[C1ProWrite_2c_1V_1L01], (instrs ST2i16, ST2i16_POST, ST2i32,
-    ST2i32_POST, ST2i8, ST2i8_POST)>;
+def : InstRW<[C1ProWrite_2c_1V_1L01], (instregex
+    "^ST2i(16(_POST)?|32(_POST)?|8(_POST)?)$")>;
 
 // ASIMD store, 2 element, one lane, D
 def : InstRW<[C1ProWrite_2c_1V_1L01], (instrs ST2i64, ST2i64_POST)>;
 
 // ASIMD store, 3 element, multiple, D-form, B/H/S
-def : InstRW<[C1ProWrite_4c_1V_1L01_2rc], (instrs ST3Threev2s, ST3Threev2s_POST,
-    ST3Threev4h, ST3Threev4h_POST, ST3Threev8b, ST3Threev8b_POST)>;
+def : InstRW<[C1ProWrite_4c_1V_1L01_2rc], (instregex
+    "^ST3Threev(2s(_POST)?|4h(_POST)?|8b(_POST)?)$")>;
 
 // ASIMD store, 3 element, multiple, Q-form, B/H/S
-def : InstRW<[C1ProWrite_4c_1V_1L01_3rc], (instrs ST3Threev16b,
-    ST3Threev16b_POST, ST3Threev4s, ST3Threev4s_POST, ST3Threev8h,
-    ST3Threev8h_POST)>;
+def : InstRW<[C1ProWrite_4c_1V_1L01_3rc], (instregex
+    "^ST3Threev(16b(_POST)?|4s(_POST)?|8h(_POST)?)$")>;
 
 // ASIMD store, 3 element, multiple, Q-form, D
-def : InstRW<[C1ProWrite_2c_1V_1L01_3rc], (instrs ST3Threev2d,
-    ST3Threev2d_POST)>;
+def : InstRW<[C1ProWrite_2c_1V_1L01_3rc], (instregex
+    "^ST3Threev2d(_POST)?$")>;
 
 // ASIMD store, 3 element, one lane, B/H
-def : InstRW<[C1ProWrite_2c_1V_1L01_2rc], (instrs ST3i16, ST3i16_POST, ST3i8,
-    ST3i8_POST)>;
+def : InstRW<[C1ProWrite_2c_1V_1L01_2rc], (instregex
+    "^ST3i(16(_POST)?|8(_POST)?)$")>;
 
 // ASIMD store, 3 element, one lane, S
 def : InstRW<[C1ProWrite_2c_1V_1L01_2rc], (instrs ST3i32, ST3i32_POST)>;
@@ -2561,19 +2417,19 @@ def : InstRW<[C1ProWrite_2c_1V_1L01_2rc], (instrs ST3i32, ST3i32_POST)>;
 def : InstRW<[C1ProWrite_2c_1V_1L01_2rc], (instrs ST3i64, ST3i64_POST)>;
 
 // ASIMD store, 4 element, multiple, D-form, B/H/S
-def : InstRW<[C1ProWrite_4c_1V_1L01_2rc], (instrs ST4Fourv2s, ST4Fourv2s_POST,
-    ST4Fourv4h, ST4Fourv4h_POST, ST4Fourv8b, ST4Fourv8b_POST)>;
+def : InstRW<[C1ProWrite_4c_1V_1L01_2rc], (instregex
+    "^ST4Fourv(2s(_POST)?|4h(_POST)?|8b(_POST)?)$")>;
 
 // ASIMD store, 4 element, multiple, Q-form, B/H/S
-def : InstRW<[C1ProWrite_4c_1V_1L01_4rc], (instrs ST4Fourv16b, ST4Fourv16b_POST,
-    ST4Fourv4s, ST4Fourv4s_POST, ST4Fourv8h, ST4Fourv8h_POST)>;
+def : InstRW<[C1ProWrite_4c_1V_1L01_4rc], (instregex
+    "^ST4Fourv(16b(_POST)?|4s(_POST)?|8h(_POST)?)$")>;
 
 // ASIMD store, 4 element, multiple, Q-form, D
 def : InstRW<[C1ProWrite_2c_1V_1L01_2rc], (instrs ST4Fourv2d, ST4Fourv2d_POST)>;
 
 // ASIMD store, 4 element, one lane, B/H/S
-def : InstRW<[C1ProWrite_2c_1V_1L01_2rc], (instrs ST4i16, ST4i16_POST, ST4i32,
-    ST4i32_POST, ST4i8, ST4i8_POST)>;
+def : InstRW<[C1ProWrite_2c_1V_1L01_2rc], (instregex
+    "^ST4i(16(_POST)?|32(_POST)?|8(_POST)?)$")>;
 
 // ASIMD store, 4 element, one lane, D
 def : InstRW<[C1ProWrite_2c_1V_1L01_2rc], (instrs ST4i64, ST4i64_POST)>;
@@ -2583,14 +2439,15 @@ def : InstRW<[C1ProWrite_2c_1V_1L01_2rc], (instrs ST4i64, ST4i64_POST)>;
 
 // Crypto AES ops
 // Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instrs AESDrr, AESErr, AESIMCrr, AESMCrr)>;
+// def : InstRW<[C1ProWrite_2c_1V], (instregex
+//     "^AES((D|E)rr|IMCrr|MCrr)$")>;
 
 // Crypto polynomial (64x64) multiply long
 def : InstRW<[C1ProWrite_2c_1V0], (instrs PMULLv1i64, PMULLv2i64)>;
 
 // Crypto SHA1 hash acceleration ops
-def : InstRW<[C1ProWrite_2c_1V0], (instrs SHA1Crrr, SHA1Hrr, SHA1Mrrr,
-    SHA1Prrr)>;
+def : InstRW<[C1ProWrite_2c_1V0], (instregex
+    "^SHA1((C|M|P)rrr|Hrr)$")>;
 
 // Crypto SHA1 schedule acceleration ops
 def : InstRW<[C1ProWrite_2c_1V0], (instrs SHA1SU0rrr, SHA1SU1rr)>;
@@ -2602,16 +2459,16 @@ def : InstRW<[C1ProWrite_4c_1V0], (instrs SHA256H2rrr, SHA256Hrrr)>;
 def : InstRW<[C1ProWrite_2c_1V0], (instrs SHA256SU0rr, SHA256SU1rrr)>;
 
 // Crypto SHA512 hash acceleration ops
-def : InstRW<[C1ProWrite_2c_1V0], (instrs SHA512H, SHA512H2, SHA512SU0,
-    SHA512SU1)>;
+def : InstRW<[C1ProWrite_2c_1V0], (instregex
+    "^SHA512(H(2)?|SU(0|1))$")>;
 
 // Crypto SHA3 ops
 // Redundant override omitted because the base SchedRW has identical scheduling.
 // def : InstRW<[C1ProWrite_2c_1V], (instrs BCAX, EOR3, RAX1, XAR)>;
 
 // Crypto SM3 ops
-def : InstRW<[C1ProWrite_2c_1V0], (instrs SM3PARTW1, SM3PARTW2, SM3SS1, SM3TT1A,
-    SM3TT1B, SM3TT2A, SM3TT2B)>;
+def : InstRW<[C1ProWrite_2c_1V0], (instregex
+    "^SM3(PARTW(1|2)|SS1|TT(1|2)(A|B))$")>;
 
 // Crypto SM4 ops
 def : InstRW<[C1ProWrite_4c_1V0], (instrs SM4E, SM4ENCKEY)>;
@@ -2620,100 +2477,99 @@ def : InstRW<[C1ProWrite_4c_1V0], (instrs SM4E, SM4ENCKEY)>;
 // 2.23 CRC / 2-22 AArch64 CRC
 
 // CRC checksum ops
-def : InstRW<[C1ProWrite_2c_1M0_Fwd4, C1ProReadAdvance_3], (instrs CRC32Brr,
-    CRC32CBrr, CRC32CHrr, CRC32CWrr, CRC32CXrr, CRC32Hrr, CRC32Wrr, CRC32Xrr)>;
+def : InstRW<[C1ProWrite_2c_1M0_Fwd4, C1ProReadAdvance_3], (instregex
+    "^CRC32C?(B|H|W|X)rr$")>;
 
 // -----------------------------------------------------------------------------
 // 2.24 SVE Predicate instructions / 2-23 SVE Predicate Instructions
 
 // Loop control based on predicate
-def : InstRW<[C1ProWrite_2c_1M], (instrs BRKA_PPmP, BRKA_PPzP, BRKB_PPmP,
-    BRKB_PPzP)>;
+def : InstRW<[C1ProWrite_2c_1M], (instregex
+    "^BRK(A|B)_PP(m|z)P$")>;
 
 // Loop control based on predicate and ﬂag setting
 def : InstRW<[C1ProWrite_2c_1M], (instrs BRKAS_PPzP, BRKBS_PPzP)>;
 
 // Loop control propagating
-def : InstRW<[C1ProWrite_2c_1M], (instrs BRKN_PPzP, BRKPA_PPzPP, BRKPB_PPzPP)>;
+def : InstRW<[C1ProWrite_2c_1M], (instregex
+    "^BRK(N_PPzP|P(A|B)_PPzPP)$")>;
 
 // Loop control propagating and ﬂag setting
-def : InstRW<[C1ProWrite_2c_1M], (instrs BRKNS_PPzP, BRKPAS_PPzPP,
-    BRKPBS_PPzPP)>;
+def : InstRW<[C1ProWrite_2c_1M], (instregex
+    "^BRK(NS_PPzP|P(A|B)S_PPzPP)$")>;
 
 // Loop control based on GPR
 def : InstRW<[C1ProWrite_1c_1M], (instregex
-    "^WHILEG(E|T)_P(WW_(B|D|H|S)|XX_(B|D|H|S))$",
-    "^WHILEH(I|S)_P(WW_(B|D|H|S)|XX_(B|D|H|S))$",
-    "^WHILEL(E|O|S|T)_P(WW_(B|D|H|S)|XX_(B|D|H|S))$",
-    "^WHILE(RW_PXX_(B|D|H|S)|WR_PXX_(B|D|H|S))$")>;
+    "^WHILE(GE|GT|HI|HS|LE|LO|LS|LT)_P(WW|XX)_(B|D|H|S)$",
+    "^WHILE(RW|WR)_PXX_(B|D|H|S)$")>;
 
 // Loop terminate
-def : InstRW<[C1ProWrite_1c_1M], (instrs CTERMEQ_WW, CTERMEQ_XX, CTERMNE_WW,
-    CTERMNE_XX)>;
+def : InstRW<[C1ProWrite_1c_1M], (instregex
+    "^(CTERMEQ|CTERMNE)_(WW|XX)$")>;
 
 // Predicate counting scalar
 def : InstRW<[C1ProWrite_1c_1I], (instregex
-    "^(ADD(P|V)L_XXI|CNT(B|D|H|W)_XPiI|DEC(B|D|H|W)_XPiI)$",
-    "^(INC(B|D|H|W)_XPiI|RDVLI_XI)$",
-    "^SQ(DEC(B|D|H|W)_XPi(I|WdI)|INC(B|D|H|W)_XPi(I|WdI))$",
-    "^UQ(DEC(B|D|H|W)_(W|X)PiI|INC(B|D|H|W)_(W|X)PiI)$")>;
+    "^ADD(P|V)L_XXI$",
+    "^(CNT|DEC|INC)(B|D|H|W)_XPiI$",
+    "^RDVLI_XI$",
+    "^(SQDEC|SQINC)(B|D|H|W)_XPi(I|WdI)$",
+    "^(UQDEC|UQINC)(B|D|H|W)_(W|X)PiI$")>;
 
 // Predicate counting scalar, active predicate
 def : InstRW<[C1ProWrite_2c_1M], (instregex
-    "^(CNTP_XPP_(B|D|H|S)|DECP_XP_(B|D|H|S)|INCP_XP_(B|D|H|S))$",
-    "^SQDECP_XP(Wd_(B|D|H|S)|_(B|D|H|S))$",
-    "^SQINCP_XP(Wd_(B|D|H|S)|_(B|D|H|S))$",
-    "^UQ(DECP_(W|X)P_(B|D|H|S)|INCP_(W|X)P_(B|D|H|S))$")>;
+    "^CNTP_XPP_(B|D|H|S)$",
+    "^(DECP|INCP)_XP_(B|D|H|S)$",
+    "^(SQDECP|SQINCP)_XP(Wd_(B|D|H|S)|_(B|D|H|S))$",
+    "^(UQDECP|UQINCP)_(W|X)P_(B|D|H|S)$")>;
 
 // Predicate counting vector, active predicate
 def : InstRW<[C1ProWrite_7c_1M_1M0_1V_2d1d2rc], (instregex
-    "^(DECP_ZP_(D|H|S)|INCP_ZP_(D|H|S))$",
-    "^(S|U)Q(DECP_ZP_(D|H|S)|INCP_ZP_(D|H|S))$")>;
+    "^(DECP|INCP|SQDECP|SQINCP|UQDECP|UQINCP)_ZP_(D|H|S)$")>;
 
 // Predicate logical
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_1c_1M>], (instrs
-    AND_PPzPP, BIC_PPzPP, EOR_PPzPP, ORN_PPzPP, ORR_PPzPP)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_1c_1M>], (instregex
+    "^(AND|BIC|EOR|OR(N|R))_PPzPP$")>;
 
 // Predicate logical
 def : InstRW<[C1ProWrite_1c_1M], (instrs NAND_PPzPP, NOR_PPzPP)>;
 
 // Predicate logical, ﬂag setting
-def : InstRW<[C1ProWrite_1c_1M], (instrs ANDS_PPzPP, BICS_PPzPP, EORS_PPzPP,
-    NANDS_PPzPP, NORS_PPzPP, ORNS_PPzPP, ORRS_PPzPP)>;
+def : InstRW<[C1ProWrite_1c_1M], (instregex
+    "^(ANDS|BICS|EORS|NANDS|NORS|ORNS|ORRS)_PPzPP$")>;
 
 // Predicate reverse
-def : InstRW<[C1ProWrite_2c_1M], (instrs REV_PP_B, REV_PP_D, REV_PP_H,
-    REV_PP_S)>;
+def : InstRW<[C1ProWrite_2c_1M], (instregex
+    "^REV_PP_(B|D|H|S)$")>;
 
 // Predicate select
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_1c_1M>], (instrs
     SEL_PPPP)>;
 
 // Predicate set
-def : InstRW<[C1ProWrite_2c_1M], (instrs PFALSE, PTRUE_B, PTRUE_D, PTRUE_H,
-    PTRUE_S)>;
+def : InstRW<[C1ProWrite_2c_1M], (instregex
+    "^P(FALSE|TRUE_(B|D|H|S))$")>;
 
 // Predicate set/initialize, set ﬂags
-def : InstRW<[C1ProWrite_2c_1M], (instrs PTRUES_B, PTRUES_D, PTRUES_H,
-    PTRUES_S)>;
+def : InstRW<[C1ProWrite_2c_1M], (instregex
+    "^PTRUES_(B|D|H|S)$")>;
 
 // Predicate ﬁnd ﬁrst/ next
-def : InstRW<[C1ProWrite_2c_1M], (instrs PFIRST_B, PNEXT_B, PNEXT_D, PNEXT_H,
-    PNEXT_S)>;
+def : InstRW<[C1ProWrite_2c_1M], (instregex
+    "^P(FIRST_B|NEXT_(B|D|H|S))$")>;
 
 // Predicate test
 def : InstRW<[C1ProWrite_1c_1M], (instrs PTEST_PP)>;
 
 // Predicate transpose
-def : InstRW<[C1ProWrite_2c_1M], (instrs TRN1_PPP_B, TRN1_PPP_D, TRN1_PPP_H,
-    TRN1_PPP_S, TRN2_PPP_B, TRN2_PPP_D, TRN2_PPP_H, TRN2_PPP_S)>;
+def : InstRW<[C1ProWrite_2c_1M], (instregex
+    "^TRN(1|2)_PPP_(B|D|H|S)$")>;
 
 // Predicate unpack and widen
 def : InstRW<[C1ProWrite_2c_1M], (instrs PUNPKHI_PP, PUNPKLO_PP)>;
 
 // Predicate zip/unzip
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEPERMS_T2, C1ProWrite_2c_1M>], (instregex
-    "^(UZP(1|2)_PPP_(B|D|H|S)|ZIP(1|2)_PPP_(B|D|H|S))$")>;
+    "^(UZP|ZIP)(1|2)_PPP_(B|D|H|S)$")>;
 
 // -----------------------------------------------------------------------------
 // 2.25 SVE ﬂoating-point instructions when not in Streaming SVE mode / 2-24 SVE
@@ -2726,12 +2582,11 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V
 
 // Floating point arithmetic
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instregex
-    "^FADD_ZP(Z(I|Z)_(D|H|S)_(UNDEF|ZERO)|m(I|Z)_(D|H|S))$",
-    "^F(ADD_ZZZ_(D|H|S)|NEG_ZPmZ_(D|H|S)(_UNDEF)?)$",
+    "^(FADD|FSUB)_ZP(Z(I|Z)_(D|H|S)_(UNDEF|ZERO)|m(I|Z)_(D|H|S))$",
+    "^(FADD|FSUB)_ZZZ_(D|H|S)$",
+    "^FNEG_ZPmZ_(D|H|S)(_UNDEF)?$",
     "^FSUBR_ZPZ(I_(D|H|S)_(UNDEF|ZERO)|Z_(D|H|S)_ZERO)$",
-    "^FSUBR_ZPm(I|Z)_(D|H|S)$",
-    "^FSUB_ZP(Z(I|Z)_(D|H|S)_(UNDEF|ZERO)|m(I|Z)_(D|H|S))$",
-    "^FSUB_ZZZ_(D|H|S)$")>;
+    "^FSUBR_ZPm(I|Z)_(D|H|S)$")>;
 
 // Floating point associative add, F16
 def : InstRW<[C1ProWrite_16c_1V_8rc], (instrs FADDA_VPZ_H)>;
@@ -2744,34 +2599,31 @@ def : InstRW<[C1ProWrite_4c_1V_2rc], (instrs FADDA_VPZ_D)>;
 
 // Floating point compare
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU_2rc_T1, C1ProWrite_2c_1V>], (instregex
-    "^FACG(E|T)_PPzZZ_(D|H|S)$",
-    "^FCM(EQ_PPzZ(0|Z)_(D|H|S)|G(E|T)_PPzZ(0|Z)_(D|H|S))$",
-    "^FCM(L(E|T)_PPzZ0_(D|H|S)|NE_PPzZ(0|Z)_(D|H|S))$",
-    "^FCMUO_PPzZZ_(D|H|S)$")>;
+    "^(FACGE|FACGT|FCMEQ|FCMGE|FCMGT|FCMNE|FCMUO)_PPzZZ_(D|H|S)$",
+    "^FCM((EQ|NE)_PPzZ0_(D|H|S)|(G|L)(E|T)_PPzZ0_(D|H|S))$")>;
 
 // Floating point complex add
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_3c_1V>], (instrs
-    FCADD_ZPmZ_D, FCADD_ZPmZ_H, FCADD_ZPmZ_S)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_3c_1V>], (instregex
+    "^FCADD_ZPmZ_(D|H|S)$")>;
 
 // Floating point complex multiply add
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V>], (instrs
-    FCMLA_ZPmZZ_D, FCMLA_ZPmZZ_H, FCMLA_ZPmZZ_S, FCMLA_ZZZI_H, FCMLA_ZZZI_S)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V>], (instregex
+    "^FCMLA_Z(PmZZ_(D|H|S)|ZZI_(H|S))$")>;
 
 // Floating point convert, long or narrow (F16 to F32 or F32 to F16)
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_4c_1V_2rc>], (instrs
-    FCVTLT_ZPmZ_HtoS, FCVTNT_ZPmZ_StoH, FCVT_ZPmZ_HtoS, FCVT_ZPmZ_HtoS_UNDEF,
-    FCVT_ZPmZ_StoH, FCVT_ZPmZ_StoH_UNDEF)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_4c_1V_2rc>], (instregex
+    "^FCVT(LT_ZPmZ_HtoS|NT_ZPmZ_StoH)$",
+    "^FCVT_ZPmZ_(HtoS(_UNDEF)?|StoH(_UNDEF)?)$")>;
 
 // Floating point convert, long or narrow (F16 to F64, F32 to F64, F64 to F32 or
 // F64 to F16)
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_3c_1V>], (instrs
-    FCVTLT_ZPmZ_StoD, FCVTNT_ZPmZ_DtoS, FCVT_ZPmZ_DtoH, FCVT_ZPmZ_DtoH_UNDEF,
-    FCVT_ZPmZ_DtoS, FCVT_ZPmZ_DtoS_UNDEF, FCVT_ZPmZ_HtoD, FCVT_ZPmZ_HtoD_UNDEF,
-    FCVT_ZPmZ_StoD, FCVT_ZPmZ_StoD_UNDEF)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_3c_1V>], (instregex
+    "^FCVT(LT_ZPmZ_StoD|NT_ZPmZ_DtoS)$",
+    "^FCVT_ZPmZ_(Dto(H|S)(_UNDEF)?|(H|S)toD(_UNDEF)?)$")>;
 
 // Floating point convert, round to odd
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_3c_1V>], (instrs
-    FCVTXNT_ZPmZ_DtoS, FCVTX_ZPmZ_DtoS)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_3c_1V>], (instregex
+    "^FCVTX(NT)?_ZPmZ_DtoS$")>;
 
 // Floating point base2 log, F16
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_6c_1V_4rc>], (instrs
@@ -2790,48 +2642,36 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_6c_1V
     "^FCVTZ(S|U)_ZPmZ_Hto(D|H|S)(_UNDEF)?$")>;
 
 // Floating point convert to integer, F32
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_4c_1V_2rc>], (instrs
-    FCVTZS_ZPmZ_StoD, FCVTZS_ZPmZ_StoD_UNDEF, FCVTZS_ZPmZ_StoS,
-    FCVTZS_ZPmZ_StoS_UNDEF, FCVTZU_ZPmZ_StoD, FCVTZU_ZPmZ_StoD_UNDEF,
-    FCVTZU_ZPmZ_StoS, FCVTZU_ZPmZ_StoS_UNDEF)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_4c_1V_2rc>], (instregex
+    "^FCVTZ(S|U)_ZPmZ_Sto(D|S)(_UNDEF)?$")>;
 
 // Floating point convert to integer, F64
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_3c_1V>], (instrs
-    FCVTZS_ZPmZ_DtoD, FCVTZS_ZPmZ_DtoD_UNDEF, FCVTZS_ZPmZ_DtoS,
-    FCVTZS_ZPmZ_DtoS_UNDEF, FCVTZU_ZPmZ_DtoD, FCVTZU_ZPmZ_DtoD_UNDEF,
-    FCVTZU_ZPmZ_DtoS, FCVTZU_ZPmZ_DtoS_UNDEF)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_3c_1V>], (instregex
+    "^FCVTZ(S|U)_ZPmZ_Dto(D|S)(_UNDEF)?$")>;
 
 // Floating point copy
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_1c_1CMEPERMS_T2, C1ProWrite_2c_1V>], (instrs
-    FCPY_ZPmI_D, FCPY_ZPmI_H, FCPY_ZPmI_S, FDUP_ZI_D, FDUP_ZI_H, FDUP_ZI_S)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_1c_1CMEPERMS_T2, C1ProWrite_2c_1V>], (instregex
+    "^F(CPY_ZPmI_(D|H|S)|DUP_ZI_(D|H|S))$")>;
 
 // Floating point divide, F16
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_10c_1CMEMC_10rc, C1ProWrite_12c_1V0_8rc>], (instrs
-    FDIVR_ZPmZ_H, FDIVR_ZPZZ_H_ZERO, FDIV_ZPmZ_H, FDIV_ZPZZ_H_UNDEF,
-    FDIV_ZPZZ_H_ZERO)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_10c_1CMEMC_10rc, C1ProWrite_12c_1V0_8rc>], (instregex
+    "^FDIV(R_ZP(ZZ_H_ZERO|mZ_H)|_ZP(ZZ_H_(UNDEF|ZERO)|mZ_H))$")>;
 
 // Floating point divide, F32
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_11c_1CMEMC_11rc, C1ProWrite_10c_1V0_4rc>], (instrs
-    FDIVR_ZPmZ_S, FDIVR_ZPZZ_S_ZERO, FDIV_ZPmZ_S, FDIV_ZPZZ_S_UNDEF,
-    FDIV_ZPZZ_S_ZERO)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_11c_1CMEMC_11rc, C1ProWrite_10c_1V0_4rc>], (instregex
+    "^FDIV(R_ZP(ZZ_S_ZERO|mZ_S)|_ZP(ZZ_S_(UNDEF|ZERO)|mZ_S))$")>;
 
 // Floating point divide, F64
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_17c_1CMEMC_17rc, C1ProWrite_13c_1V0_2rc>], (instrs
-    FDIVR_ZPmZ_D, FDIVR_ZPZZ_D_ZERO, FDIV_ZPmZ_D, FDIV_ZPZZ_D_UNDEF,
-    FDIV_ZPZZ_D_ZERO)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_17c_1CMEMC_17rc, C1ProWrite_13c_1V0_2rc>], (instregex
+    "^FDIV(R_ZP(ZZ_D_ZERO|mZ_D)|_ZP(ZZ_D_(UNDEF|ZERO)|mZ_D))$")>;
 
 // Floating point arith, min/max pairwise
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_3c_1V>], (instregex
-    "^FADDP_ZPmZZ_(D|H|S)$",
-    "^FMAX(NMP_ZPmZZ_(D|H|S)|P_ZPmZZ_(D|H|S))$",
-    "^FMIN(NMP_ZPmZZ_(D|H|S)|P_ZPmZZ_(D|H|S))$")>;
+    "^F(ADDP_ZPmZZ_(D|H|S)|M(AX|IN)(NMP|P)_ZPmZZ_(D|H|S))$")>;
 
 // Floating point min/max
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instregex
-    "^FMAXNM_ZP(Z(I|Z)_(D|H|S)_(UNDEF|ZERO)|m(I|Z)_(D|H|S))$",
-    "^FMAX_ZP(Z(I|Z)_(D|H|S)_(UNDEF|ZERO)|m(I|Z)_(D|H|S))$",
-    "^FMINNM_ZP(Z(I|Z)_(D|H|S)_(UNDEF|ZERO)|m(I|Z)_(D|H|S))$",
-    "^FMIN_ZP(Z(I|Z)_(D|H|S)_(UNDEF|ZERO)|m(I|Z)_(D|H|S))$")>;
+    "^(FMAX|FMIN)(NM)?_ZP(Z(I|Z)_(D|H|S)_(UNDEF|ZERO)|m(I|Z)_(D|H|S))$")>;
 
 // Floating point multiply
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_3c_1V>], (instregex
@@ -2841,57 +2681,53 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_3c_1V
 
 // Floating point multiply accumulate
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V>], (instregex
-    "^FMAD_ZPmZZ_(D|H|S)$",
-    "^FML(A|S)_Z(P(ZZZ_(D|H|S)_UNDEF|mZZ_(D|H|S))|ZZI_(D|H|S))$",
-    "^F(MSB_ZPmZZ_(D|H|S)|NMAD_ZPmZZ_(D|H|S))$",
-    "^FNML(A|S)_ZP(ZZZ_(D|H|S)_UNDEF|mZZ_(D|H|S))$",
-    "^FNMSB_ZPmZZ_(D|H|S)$")>;
+    "^(FMAD|FMLA|FMLS|FMSB|FNMSB|FNMAD|FNMLA|FNMLS)_ZPmZZ_(D|H|S)$",
+    "^(FMLA|FMLS|FNMLA|FNMLS)_ZPZZZ_(D|H|S)_UNDEF$",
+    "^FML(A|S)_ZZZI_(D|H|S)$")>;
 
 // Floating point multiply add/sub accumulate long
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V>], (instrs
-    FMLALB_ZZZI_SHH, FMLALB_ZZZ_SHH, FMLALT_ZZZI_SHH, FMLALT_ZZZ_SHH,
-    FMLSLB_ZZZI_SHH, FMLSLB_ZZZ_SHH, FMLSLT_ZZZI_SHH, FMLSLT_ZZZ_SHH)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V>], (instregex
+    "^FML(A|S)L(B|T)_ZZZ(I_SHH|_SHH)$")>;
 
 // Floating point reciprocal estimate, F16
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_6c_1V_4rc>], (instrs
-    FRECPX_ZPmZ_H, FRECPX_ZPmZ_H_UNDEF)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_6c_1V_4rc>], (instregex
+    "^FRECPX_ZPmZ_H(_UNDEF)?$")>;
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_6c_1V_4rc>], (instrs
     FRECPE_ZZ_H, FRSQRTE_ZZ_H)>;
 
 // Floating point reciprocal estimate, F32
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_4c_1V_2rc>], (instrs
-    FRECPX_ZPmZ_S, FRECPX_ZPmZ_S_UNDEF)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_4c_1V_2rc>], (instregex
+    "^FRECPX_ZPmZ_S(_UNDEF)?$")>;
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V_2rc>], (instrs
     FRECPE_ZZ_S, FRSQRTE_ZZ_S)>;
 
 // Floating point reciprocal estimate, F64
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_3c_1V>], (instrs
-    FRECPX_ZPmZ_D, FRECPX_ZPmZ_D_UNDEF)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_3c_1V>], (instregex
+    "^FRECPX_ZPmZ_D(_UNDEF)?$")>;
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_3c_1V>], (instrs
     FRECPE_ZZ_D, FRSQRTE_ZZ_D)>;
 
 // Floating point reciprocal step
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V>], (instrs
-    FRECPS_ZZZ_D, FRECPS_ZZZ_H, FRECPS_ZZZ_S, FRSQRTS_ZZZ_D, FRSQRTS_ZZZ_H,
-    FRSQRTS_ZZZ_S)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V>], (instregex
+    "^(FRECPS|FRSQRTS)_ZZZ_(D|H|S)$")>;
 
 // Floating point reduction, F16
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_24c_1CMEVXALU_1CMEPERMS_5d3rc, C1ProWrite_12c_1V_3rc>], (instrs
     FADDV_VPZ_H)>;
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_16c_1CMEVXALU_1CMEPERMF_3d2rc, C1ProWrite_12c_1V_3rc>], (instrs
-    FMAXNMV_VPZ_H, FMAXV_VPZ_H, FMINNMV_VPZ_H, FMINV_VPZ_H)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_16c_1CMEVXALU_1CMEPERMF_3d2rc, C1ProWrite_12c_1V_3rc>], (instregex
+    "^(FMAX|FMIN)(NMV|V)_VPZ_H$")>;
 
 // Floating point reduction, F32
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_20c_1CMEVXALU_1CMEPERMS_4d2rc, C1ProWrite_9c_1V_2rc>], (instrs
     FADDV_VPZ_S)>;
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_16c_1CMEVXALU_1CMEPERMF_3d2rc, C1ProWrite_9c_1V_2rc>], (instrs
-    FMAXNMV_VPZ_S, FMAXV_VPZ_S, FMINNMV_VPZ_S, FMINV_VPZ_S)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_16c_1CMEVXALU_1CMEPERMF_3d2rc, C1ProWrite_9c_1V_2rc>], (instregex
+    "^(FMAX|FMIN)(NMV|V)_VPZ_S$")>;
 
 // Floating point reduction, F64
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_16c_1CMEVXALU_1CMEPERMS_3d2rc, C1ProWrite_6c_1V>], (instrs
     FADDV_VPZ_D)>;
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_16c_1CMEVXALU_1CMEPERMF_3d2rc, C1ProWrite_6c_1V>], (instrs
-    FMAXNMV_VPZ_D, FMAXV_VPZ_D, FMINNMV_VPZ_D, FMINV_VPZ_D)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_16c_1CMEVXALU_1CMEPERMF_3d2rc, C1ProWrite_6c_1V>], (instregex
+    "^(FMAX|FMIN)(NMV|V)_VPZ_D$")>;
 
 // Floating point round to integral, F16
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_6c_1V_4rc>], (instregex
@@ -2906,27 +2742,28 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_3c_1V
     "^FRINT(A|M|N|P|X|Z)_ZPmZ_D(_UNDEF)?$")>;
 
 // Floating point square root, F16
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_10c_1CMEMC_10rc, C1ProWrite_12c_1V0_8rc>], (instrs
-    FSQRT_ZPmZ_H, FSQRT_ZPmZ_H_UNDEF)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_10c_1CMEMC_10rc, C1ProWrite_12c_1V0_8rc>], (instregex
+    "^FSQRT_ZPmZ_H(_UNDEF)?$")>;
 
 // Floating point square root, F32
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_12c_1CMEMC_12rc, C1ProWrite_10c_1V0_4rc>], (instrs
-    FSQRT_ZPmZ_S, FSQRT_ZPmZ_S_UNDEF)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_12c_1CMEMC_12rc, C1ProWrite_10c_1V0_4rc>], (instregex
+    "^FSQRT_ZPmZ_S(_UNDEF)?$")>;
 
 // Floating point square root F64
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_25c_1CMEMC_25rc, C1ProWrite_13c_1V0_2rc>], (instrs
-    FSQRT_ZPmZ_D, FSQRT_ZPmZ_D_UNDEF)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_25c_1CMEMC_25rc, C1ProWrite_13c_1V0_2rc>], (instregex
+    "^FSQRT_ZPmZ_D(_UNDEF)?$")>;
 
 // Floating point trigonometric exponentiation
-def : InstRW<[C1ProWrite_2c_1V], (instrs FEXPA_ZZ_D, FEXPA_ZZ_H, FEXPA_ZZ_S)>;
+def : InstRW<[C1ProWrite_2c_1V], (instregex
+    "^FEXPA_ZZ_(D|H|S)$")>;
 
 // Floating point trigonometric multiply add
-def : InstRW<[C1ProWrite_4c_1V], (instrs FTMAD_ZZI_D, FTMAD_ZZI_H,
-    FTMAD_ZZI_S)>;
+def : InstRW<[C1ProWrite_4c_1V], (instregex
+    "^FTMAD_ZZI_(D|H|S)$")>;
 
 // Floating point trigonometric, miscellaneous
-def : InstRW<[C1ProWrite_3c_1V], (instrs FTSMUL_ZZZ_D, FTSMUL_ZZZ_H,
-    FTSMUL_ZZZ_S, FTSSEL_ZZZ_D, FTSSEL_ZZZ_H, FTSSEL_ZZZ_S)>;
+def : InstRW<[C1ProWrite_3c_1V], (instregex
+    "^(FTSMUL|FTSSEL)_ZZZ_(D|H|S)$")>;
 
 // -----------------------------------------------------------------------------
 // 2.26 SVE BFloat16 (BF16) instructions when not in Streaming SVE mode / 2-25
@@ -2944,8 +2781,8 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXFPDOT, C1ProWrite_4c_
 def : InstRW<[C1ProWrite_5c_1V], (instrs BFMMLA_ZZZ_HtoS)>;
 
 // Multiply accumulate long
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V>], (instrs
-    BFMLALB_ZZZ, BFMLALB_ZZZI, BFMLALT_ZZZ, BFMLALT_ZZZI)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V>], (instregex
+    "^BFMLAL(B|T)_ZZZ(I)?$")>;
 
 // -----------------------------------------------------------------------------
 // 2.27 SVE integer instructions when not in Streaming SVE mode / 2-26 SVE
@@ -2956,9 +2793,8 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V
     "^(S|U)ABD_ZP(ZZ_(B|D|H|S)_UNDEF|mZ_(B|D|H|S))$")>;
 
 // Arithmetic, absolute diﬀ accum
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_2rc, C1ProWrite_4c_1V1>], (instrs
-    SABA_ZZZ_B, SABA_ZZZ_D, SABA_ZZZ_H, SABA_ZZZ_S, UABA_ZZZ_B, UABA_ZZZ_D,
-    UABA_ZZZ_H, UABA_ZZZ_S)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_2rc, C1ProWrite_4c_1V1>], (instregex
+    "^(S|U)ABA_ZZZ_(B|D|H|S)$")>;
 
 // Arithmetic, absolute diﬀ accum long
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_2rc, C1ProWrite_4c_1V1>], (instregex
@@ -2970,163 +2806,125 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V
 
 // Arithmetic, basic
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instregex
-    "^A(BS_ZPmZ_(B|D|H|S)(_UNDEF)?|DD_ZI_(B|D|H|S)(_PSEUDO)?)$",
-    "^ADD_Z(P(ZZ_(B|D|H|S)_ZERO|mZ_(B|D|H|S))|ZZ_(B|D|H|S))$",
+    "^(ABS|CNOT|NEG)_ZPmZ_(B|D|H|S)(_UNDEF)?$",
+    "^(ADD|SUBR?)_Z(I_(B|D|H|S)(_PSEUDO)?|P(ZZ_(B|D|H|S)_ZERO|mZ_(B|D|H|S)))$",
+    "^(ADD|SUB)_ZZZ_(B|D|H|S)$",
     "^ADR_(LSL_ZZZ_(D|S)_(0|1|2|3)|(S|U)XTW_ZZZ_D_(0|1|2|3))$",
-    "^(CNOT_ZPmZ_(B|D|H|S)(_UNDEF)?|NEG_ZPmZ_(B|D|H|S)(_UNDEF)?)$",
-    "^SADDL(B(T_ZZZ_(D|H|S)|_ZZZ_(D|H|S))|T_ZZZ_(D|H|S))$",
-    "^SADDW(B|T)_ZZZ_(D|H|S)$",
-    "^SH(ADD_ZPmZ_(B|D|H|S)|SUBR_ZPmZ_(B|D|H|S))$",
-    "^SHSUB_ZP(ZZ_(B|D|H|S)_UNDEF|mZ_(B|D|H|S))$",
-    "^SSUBLB(T_ZZZ_(D|H|S)|_ZZZ_(D|H|S))$",
-    "^SSUB(LT(B_ZZZ_(D|H|S)|_ZZZ_(D|H|S))|W(B|T)_ZZZ_(D|H|S))$",
-    "^SUB(HN(B|T)_ZZZ_(B|H|S)|R_ZI_(B|D|H|S)(_PSEUDO)?)$",
-    "^SUBR_ZP(ZZ_(B|D|H|S)_ZERO|mZ_(B|D|H|S))$",
-    "^SUB_ZI_(B|D|H|S)(_PSEUDO)?$",
-    "^SUB_Z(P(ZZ_(B|D|H|S)_ZERO|mZ_(B|D|H|S))|ZZ_(B|D|H|S))$",
-    "^UADD(L|W)(B|T)_ZZZ_(D|H|S)$",
-    "^UH(ADD_ZPmZ_(B|D|H|S)|SUBR_ZPmZ_(B|D|H|S))$",
-    "^UHSUB_ZP(ZZ_(B|D|H|S)_UNDEF|mZ_(B|D|H|S))$",
+    "^(SADDLBT|SADDLB|SADDLT|SADDWB|SADDWT|SSUBLBT|SSUBLB)_ZZZ_(D|H|S)$",
+    "^[SU](HADD|HSUBR)_ZPmZ_(B|D|H|S)$",
+    "^(S|U)HSUB_ZP(ZZ_(B|D|H|S)_UNDEF|mZ_(B|D|H|S))$",
+    "^(SSUBLTB|SSUBLT|SSUBWB|SSUBWT|UADDLB|UADDLT|UADDWB|UADDWT)_ZZZ_(D|H|S)$",
+    "^SUBHN(B|T)_ZZZ_(B|H|S)$",
     "^USUB(L|W)(B|T)_ZZZ_(D|H|S)$")>;
 
 // Arithmetic, complex
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instregex
-    "^ADDHN(B|T)_ZZZ_(B|H|S)$",
-    "^R(ADDHN(B|T)_ZZZ_(B|H|S)|SUBHN(B|T)_ZZZ_(B|H|S))$",
-    "^SQABS_ZPmZ_(B|D|H|S)(_UNDEF)?$",
-    "^SQADD_Z(I_(B|D|H|S)(_PSEUDO)?|PmZ_(B|D|H|S)|ZZ_(B|D|H|S))$",
-    "^SQ(NEG_ZPmZ_(B|D|H|S)(_UNDEF)?|SUBR_ZPmZ_(B|D|H|S))$",
-    "^SQSUB_Z(I_(B|D|H|S)(_PSEUDO)?|PmZ_(B|D|H|S)|ZZ_(B|D|H|S))$",
-    "^S(RHADD_ZPmZ_(B|D|H|S)|UQADD_ZPmZ_(B|D|H|S))$",
-    "^UQADD_Z(I_(B|D|H|S)(_PSEUDO)?|PmZ_(B|D|H|S)|ZZ_(B|D|H|S))$",
-    "^UQSUBR_ZPmZ_(B|D|H|S)$",
-    "^UQSUB_Z(I_(B|D|H|S)(_PSEUDO)?|PmZ_(B|D|H|S)|ZZ_(B|D|H|S))$",
-    "^U(RHADD_ZPmZ_(B|D|H|S)|SQADD_ZPmZ_(B|D|H|S))$")>;
+    "^(ADDHNB|ADDHNT|RADDHNB|RADDHNT|RSUBHNB|RSUBHNT)_ZZZ_(B|H|S)$",
+    "^(SQABS|SQNEG)_ZPmZ_(B|D|H|S)(_UNDEF)?$",
+    "^(SQSUBR|SRHADD|SUQADD|UQSUBR|URHADD|USQADD)_ZPmZ_(B|D|H|S)$",
+    "^[SU](QADD|QSUB)_Z(I_(B|D|H|S)(_PSEUDO)?|PmZ_(B|D|H|S)|ZZ_(B|D|H|S))$")>;
 
 // Arithmetic, large integer
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instrs
-    ADCLB_ZZZ_D, ADCLB_ZZZ_S, ADCLT_ZZZ_D, ADCLT_ZZZ_S, SBCLB_ZZZ_D,
-    SBCLB_ZZZ_S, SBCLT_ZZZ_D, SBCLT_ZZZ_S)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instregex
+    "^(ADCL|SBCL)(B|T)_ZZZ_(D|S)$")>;
 
 // Arithmetic, pairwise add
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instrs
-    ADDP_ZPmZ_B, ADDP_ZPmZ_D, ADDP_ZPmZ_H, ADDP_ZPmZ_S)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instregex
+    "^ADDP_ZPmZ_(B|D|H|S)$")>;
 
 // Arithmetic, pairwise add and accum long
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_2rc, C1ProWrite_4c_1V1>], (instrs
-    SADALP_ZPmZ_D, SADALP_ZPmZ_H, SADALP_ZPmZ_S, UADALP_ZPmZ_D, UADALP_ZPmZ_H,
-    UADALP_ZPmZ_S)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_2rc, C1ProWrite_4c_1V1>], (instregex
+    "^(S|U)ADALP_ZPmZ_(D|H|S)$")>;
 
 // Arithmetic, shift by vector or by wide elements
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instregex
-    "^ASR(R_ZPmZ_(B|D|H|S)|_WIDE_Z(PmZ_(B|H|S)|ZZ_(B|H|S)))$",
-    "^ASR_ZP(ZZ_(B|D|H|S)_(UNDEF|ZERO)|mZ_(B|D|H|S))$",
-    "^LSL(R_ZPmZ_(B|D|H|S)|_WIDE_Z(PmZ_(B|H|S)|ZZ_(B|H|S)))$",
-    "^LSL_ZP(ZZ_(B|D|H|S)_(UNDEF|ZERO)|mZ_(B|D|H|S))$",
-    "^LSR(R_ZPmZ_(B|D|H|S)|_WIDE_Z(PmZ_(B|H|S)|ZZ_(B|H|S)))$",
-    "^LSR_ZP(ZZ_(B|D|H|S)_(UNDEF|ZERO)|mZ_(B|D|H|S))$")>;
+    "^(ASRR|ASR|LSL|LSR|LSLR|LSRR)_ZPmZ_(B|D|H|S)$",
+    "^(ASR|LSL|LSR)_WIDE_Z(PmZ_(B|H|S)|ZZ_(B|H|S))$",
+    "^(ASR|LSL|LSR)_ZPZZ_(B|D|H|S)_(UNDEF|ZERO)$")>;
 
 // Arithmetic, shift by immediate predicated
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V1>], (instregex
-    "^ASR_ZP(ZI_(B|D|H|S)_(UNDEF|ZERO)|mI_(B|D|H|S))$",
-    "^LS(L|R)_ZP(ZI_(B|D|H|S)_(UNDEF|ZERO)|mI_(B|D|H|S))$")>;
+    "^(ASR|LS(L|R))_ZP(ZI_(B|D|H|S)_(UNDEF|ZERO)|mI_(B|D|H|S))$")>;
 
 // Arithmetic, shift by immediate unpredicated
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instregex
-    "^(ASR_ZZI_(B|D|H|S)|LS(L|R)_ZZI_(B|D|H|S))$")>;
+    "^(ASR|LS(L|R))_ZZI_(B|D|H|S)$")>;
 
 // Arithmetic, shift and accumulate
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_2rc, C1ProWrite_4c_1V1>], (instregex
-    "^(S|U)(RSRA_ZZI_(B|D|H|S)|SRA_ZZI_(B|D|H|S))$")>;
+    "^[SU](RSRA|SRA)_ZZI_(B|D|H|S)$")>;
 
 // Arithmetic, shift by immediate
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instregex
     "^(S|U)SHLL(B|T)_ZZI_(D|H|S)$")>;
 
 // Arithmetic, shift right narrow by immediate
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V1>], (instrs
-    SHRNB_ZZI_B, SHRNB_ZZI_H, SHRNB_ZZI_S, SHRNT_ZZI_B, SHRNT_ZZI_H,
-    SHRNT_ZZI_S)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V1>], (instregex
+    "^SHRN(B|T)_ZZI_(B|H|S)$")>;
 
 // Arithmetic, shift by immediate and insert
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instrs
-    SLI_ZZI_B, SLI_ZZI_D, SLI_ZZI_H, SLI_ZZI_S, SRI_ZZI_B, SRI_ZZI_D, SRI_ZZI_H,
-    SRI_ZZI_S)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instregex
+    "^S(L|R)I_ZZI_(B|D|H|S)$")>;
 
 // Arithmetic, shift complex
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_4c_1V1>], (instregex
-    "^(RSHRN(B|T)_ZZI_(B|H|S)|SQRSHLR_ZPmZ_(B|D|H|S))$",
-    "^SQRSHL_ZP(ZZ_(B|D|H|S)_UNDEF|mZ_(B|D|H|S))$",
-    "^SQRSHR(N(B|T)_ZZI_(B|H|S)|UN(B|T)_ZZI_(B|H|S))$",
-    "^SQSHLR_ZPmZ_(B|D|H|S)$",
+    "^(RSHRNB|RSHRNT|UQSHRNB|UQSHRNT|UQRSHRNB|UQRSHRNT)_ZZI_(B|H|S)$",
+    "^[SU](QRSHLR|QSHLR)_ZPmZ_(B|D|H|S)$",
+    "^[SU]QRSHL_ZP(ZZ_(B|D|H|S)_UNDEF|mZ_(B|D|H|S))$",
     "^SQSHLU_ZP(ZI_(B|D|H|S)_ZERO|mI_(B|D|H|S))$",
-    "^SQSHL_ZP(Z(I|Z)_(B|D|H|S)_UNDEF|m(I|Z)_(B|D|H|S))$",
-    "^SQSHR(N(B|T)_ZZI_(B|H|S)|UN(B|T)_ZZI_(B|H|S))$",
-    "^UQRSHLR_ZPmZ_(B|D|H|S)$",
-    "^UQRSHL_ZP(ZZ_(B|D|H|S)_UNDEF|mZ_(B|D|H|S))$",
-    "^UQ(RSHRN(B|T)_ZZI_(B|H|S)|SHLR_ZPmZ_(B|D|H|S))$",
-    "^UQSHL_ZP(Z(I|Z)_(B|D|H|S)_UNDEF|m(I|Z)_(B|D|H|S))$",
-    "^UQSHRN(B|T)_ZZI_(B|H|S)$")>;
+    "^SQR?SHR(N|UN)(B|T)_ZZI_(B|H|S)$",
+    "^[SU]QSHL_ZP(Z(I|Z)_(B|D|H|S)_UNDEF|m(I|Z)_(B|D|H|S))$")>;
 
 // Arithmetic, shift right for divide
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_4c_1V1>], (instrs
-    ASRD_ZPmI_B, ASRD_ZPZI_B_ZERO, ASRD_ZPmI_D, ASRD_ZPZI_D_ZERO, ASRD_ZPmI_H,
-    ASRD_ZPZI_H_ZERO, ASRD_ZPmI_S, ASRD_ZPZI_S_ZERO)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_4c_1V1>], (instregex
+    "^ASRD_ZP(ZI_(B|D|H|S)_ZERO|mI_(B|D|H|S))$")>;
 
 // Arithmetic, shift rounding
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_4c_1V1>], (instregex
-    "^SRSHLR_ZPmZ_(B|D|H|S)$",
-    "^SRSHL_ZP(ZZ_(B|D|H|S)_UNDEF|mZ_(B|D|H|S))$",
-    "^SRSHR_ZP(ZI_(B|D|H|S)_ZERO|mI_(B|D|H|S))$",
-    "^URSHLR_ZPmZ_(B|D|H|S)$",
-    "^URSHL_ZP(ZZ_(B|D|H|S)_UNDEF|mZ_(B|D|H|S))$",
-    "^URSHR_ZP(ZI_(B|D|H|S)_ZERO|mI_(B|D|H|S))$")>;
+    "^[SU]RSHL(R_ZPmZ_(B|D|H|S)|_ZP(ZZ_(B|D|H|S)_UNDEF|mZ_(B|D|H|S)))$",
+    "^[SU]RSHR_ZP(ZI_(B|D|H|S)_ZERO|mI_(B|D|H|S))$")>;
 
 // Bit manipulation
 def : InstRW<[C1ProWrite_4c_1V0_2rc], (instregex
-    "^B(DEP_ZZZ_(B|D|H|S)|EXT_ZZZ_(B|D|H|S)|GRP_ZZZ_(B|D|H|S))$")>;
+    "^(BDEP|BEXT|BGRP)_ZZZ_(B|D|H|S)$")>;
 
 // Bitwise select
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instrs
-    BSL1N_ZZZZ, BSL2N_ZZZZ, BSL_ZZZZ, NBSL_ZZZZ)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instregex
+    "^(BSL1N|BSL2N|BSL|NBSL)_ZZZZ$")>;
 
 // Count/reverse bits
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instregex
-    "^(CL(S|Z)_ZPmZ_(B|D|H|S)(_UNDEF)?|RBIT_ZPmZ_(B|D|H|S))$")>;
+    "^CL(S|Z)_ZPmZ_(B|D|H|S)(_UNDEF)?$",
+    "^RBIT_ZPmZ_(B|D|H|S)$")>;
 
 // Broadcast logical bitmask immediate to vector
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEPERMS_T2, C1ProWrite_2c_1V>], (instrs
-    DUPM_ZI, DUP_ZZI_B, DUP_ZZI_D, DUP_ZZI_H, DUP_ZZI_Q, DUP_ZZI_S)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEPERMS_T2, C1ProWrite_2c_1V>], (instregex
+    "^DUP(M_ZI|_ZZI_(B|D|H|Q|S))$")>;
 
 // Compare and set ﬂags
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVX0ALU_2rc, C1ProWrite_2c_1V>], (instregex
-    "^CMPEQ_(PPzZ(I|Z)_(B|D|H|S)|WIDE_PPzZZ_(B|H|S))$",
-    "^CMPG(E|T)_(PPzZ(I|Z)_(B|D|H|S)|WIDE_PPzZZ_(B|H|S))$",
-    "^CMPH(I|S)_(PPzZ(I|Z)_(B|D|H|S)|WIDE_PPzZZ_(B|H|S))$",
-    "^CMPL(E|O|S|T)_(PPzZI_(B|D|H|S)|WIDE_PPzZZ_(B|H|S))$",
-    "^CMPNE_(PPzZ(I|Z)_(B|D|H|S)|WIDE_PPzZZ_(B|H|S))$")>;
+    "^CMP(EQ|G(E|T)|H(I|S)|NE)_(PPzZ(I|Z)_(B|D|H|S)|WIDE_PPzZZ_(B|H|S))$",
+    "^CMPL(E|O|S|T)_(PPzZI_(B|D|H|S)|WIDE_PPzZZ_(B|H|S))$")>;
 
 // Complex add
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instrs
-    CADD_ZZI_B, CADD_ZZI_D, CADD_ZZI_H, CADD_ZZI_S, SQCADD_ZZI_B, SQCADD_ZZI_D,
-    SQCADD_ZZI_H, SQCADD_ZZI_S)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instregex
+    "^(CADD|SQCADD)_ZZI_(B|D|H|S)$")>;
 
 // Complex dot product 8 bit and 16 bit elements vector and indexed forms
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_3c_1V>], (instrs
-    CDOT_ZZZI_D, CDOT_ZZZI_S, CDOT_ZZZ_D, CDOT_ZZZ_S)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_3c_1V>], (instregex
+    "^CDOT_ZZZ(I_(D|S)|_(D|S))$")>;
 
 // Complex multiply-add B H, S element size
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0>], (instrs
-    CMLA_ZZZI_H, CMLA_ZZZI_S, CMLA_ZZZ_H, CMLA_ZZZ_S)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0>], (instregex
+    "^CMLA_ZZZ(I_(H|S)|_(H|S))$")>;
 
 // Complex multiply-add D element size
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0>], (instrs
     CMLA_ZZZ_D)>;
 
 // Conditional extract operations, scalar form
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_12c_1CMEPERMF_1CMEVX0ALU_2rc, C1ProWrite_8c_1M0_1V_1d2rc>], (instrs
-    CLASTA_RPZ_B, CLASTA_RPZ_D, CLASTA_RPZ_H, CLASTA_RPZ_S, CLASTB_RPZ_B,
-    CLASTB_RPZ_D, CLASTB_RPZ_H, CLASTB_RPZ_S)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_12c_1CMEPERMF_1CMEVX0ALU_2rc, C1ProWrite_8c_1M0_1V_1d2rc>], (instregex
+    "^CLAST(A|B)_RPZ_(B|D|H|S)$")>;
 
 // Conditional extract operations, SIMD&FP scalar and vector forms
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEPERMF_T1, C1ProWrite_2c_1V>], (instregex
@@ -3138,59 +2936,51 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_3c_1V
     "^(S|U)CVTF_ZPmZ_(Dto(D|S)(_UNDEF)?|StoD(_UNDEF)?)$")>;
 
 // Convert to ﬂoating point, 32b to single or half
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_4c_1V_2rc>], (instrs
-    SCVTF_ZPmZ_StoH, SCVTF_ZPmZ_StoH_UNDEF, SCVTF_ZPmZ_StoS,
-    SCVTF_ZPmZ_StoS_UNDEF, UCVTF_ZPmZ_StoH, UCVTF_ZPmZ_StoH_UNDEF,
-    UCVTF_ZPmZ_StoS, UCVTF_ZPmZ_StoS_UNDEF)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_4c_1V_2rc>], (instregex
+    "^(S|U)CVTF_ZPmZ_Sto(H|S)(_UNDEF)?$")>;
 
 // Convert to ﬂoating point, 16b to half
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_6c_1V_4rc>], (instrs
-    SCVTF_ZPmZ_HtoH, SCVTF_ZPmZ_HtoH_UNDEF, UCVTF_ZPmZ_HtoH,
-    UCVTF_ZPmZ_HtoH_UNDEF)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_6c_1V_4rc>], (instregex
+    "^(S|U)CVTF_ZPmZ_HtoH(_UNDEF)?$")>;
 
 // Copy, scalar
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEPERMF_1CMEPERMS, C1ProWrite_5c_1M0_1V_1d2rc>], (instrs
-    CPY_ZPmR_B, CPY_ZPmR_D, CPY_ZPmR_H, CPY_ZPmR_S)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEPERMF_1CMEPERMS, C1ProWrite_5c_1M0_1V_1d2rc>], (instregex
+    "^CPY_ZPmR_(B|D|H|S)$")>;
 
 // Copy, scalar SIMD&FP or imm
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEPERMF_1CMEPERMS, C1ProWrite_2c_1V>], (instregex
     "^CPY_ZP(m(I|V)_(B|D|H|S)|zI_(B|D|H|S))$")>;
 
 // Divides, 32 bit
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_11c_1CMEMC_11rc, C1ProWrite_8c_1V0_8rc>], (instrs
-    SDIVR_ZPmZ_S, SDIV_ZPmZ_S, SDIV_ZPZZ_S_UNDEF, UDIVR_ZPmZ_S, UDIV_ZPmZ_S,
-    UDIV_ZPZZ_S_UNDEF)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_11c_1CMEMC_11rc, C1ProWrite_8c_1V0_8rc>], (instregex
+    "^(S|U)DIV(R_ZPmZ_S|_ZP(ZZ_S_UNDEF|mZ_S))$")>;
 
 // Divides, 64 bit
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_11c_1CMEMC_11rc, C1ProWrite_16c_1V0_16rc>], (instrs
-    SDIVR_ZPmZ_D, SDIV_ZPmZ_D, SDIV_ZPZZ_D_UNDEF, UDIVR_ZPmZ_D, UDIV_ZPmZ_D,
-    UDIV_ZPZZ_D_UNDEF)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_11c_1CMEMC_11rc, C1ProWrite_16c_1V0_16rc>], (instregex
+    "^(S|U)DIV(R_ZPmZ_D|_ZP(ZZ_D_UNDEF|mZ_D))$")>;
 
 // Dot product, 8 bit and 16 bit vector and indexed forms
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXMUL_2rc, C1ProWrite_3c_1V>], (instrs
-    SDOT_ZZZI_HtoD, SDOT_ZZZI_HtoS, SDOT_ZZZ_HtoD, SDOT_ZZZ_HtoS,
-    UDOT_ZZZI_HtoD, UDOT_ZZZI_HtoS, UDOT_ZZZ_HtoD, UDOT_ZZZ_HtoS)>;
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_3c_1V>], (instrs
-    SDOT_ZZZI_BtoS, SDOT_ZZZ_BtoS, UDOT_ZZZI_BtoS, UDOT_ZZZ_BtoS)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXMUL_2rc, C1ProWrite_3c_1V>], (instregex
+    "^(S|U)DOT_ZZZ(I_Hto(D|S)|_Hto(D|S))$")>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_3c_1V>], (instregex
+    "^(S|U)DOT_ZZZ(I_BtoS|_BtoS)$")>;
 
 // Dot product, 8 bit, using signed and unsigned integers
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_3c_1V>], (instrs
     SUDOT_ZZZI, USDOT_ZZZ, USDOT_ZZZI)>;
 
 // Duplicate, immediate and indexed form
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEPERMS_T2, C1ProWrite_2c_1V>], (instrs
-    DUP_ZI_B, DUP_ZI_D, DUP_ZI_H, DUP_ZI_S)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEPERMS_T2, C1ProWrite_2c_1V>], (instregex
+    "^DUP_ZI_(B|D|H|S)$")>;
 
 // Duplicate, scalar form
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEPERMF_T3, C1ProWrite_3c_1M0>], (instrs
-    DUP_ZR_B, DUP_ZR_D, DUP_ZR_H, DUP_ZR_S)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEPERMF_T3, C1ProWrite_3c_1M0>], (instregex
+    "^DUP_ZR_(B|D|H|S)$")>;
 
 // Extend, sign or zero
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instregex
-    "^SXT(B_ZPmZ_(D|H|S)(_UNDEF)?|H_ZPmZ_(D|S)(_UNDEF)?)$",
-    "^SXTW_ZPmZ_D(_UNDEF)?$",
-    "^UXT(B_ZPmZ_(D|H|S)(_UNDEF)?|H_ZPmZ_(D|S)(_UNDEF)?)$",
-    "^UXTW_ZPmZ_D(_UNDEF)?$")>;
+    "^[SU]XT(B_ZPmZ_(D|H|S)(_UNDEF)?|H_ZPmZ_(D|S)(_UNDEF)?)$",
+    "^[SU]XTW_ZPmZ_D(_UNDEF)?$")>;
 
 // Extract
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEPERMS_T2, C1ProWrite_2c_1V>], (instrs
@@ -3198,33 +2988,34 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEPERMS_T2, C1ProWrite_2c
 
 // Extract narrow saturating
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_4c_1V1>], (instregex
-    "^SQXT(N(B|T)_ZZ_(B|H|S)|UN(B|T)_ZZ_(B|H|S))$",
+    "^SQXT(N|UN)(B|T)_ZZ_(B|H|S)$",
     "^UQXTN(B|T)_ZZ_(B|H|S)$")>;
 
 // Extract/insert operation SIMD and FP scalar form
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEPERMF_T1, C1ProWrite_2c_1V>], (instregex
-    "^(INSR_ZV_(B|D|H|S)|LAST(A|B)_VPZ_(B|D|H|S))$")>;
+    "^INSR_ZV_(B|D|H|S)$",
+    "^LAST(A|B)_VPZ_(B|D|H|S)$")>;
 
 // Extract/insert operation scalar
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_1CMEPERMF_2d1rc, C1ProWrite_5c_1V>], (instrs
-    LASTA_RPZ_B, LASTA_RPZ_D, LASTA_RPZ_H, LASTA_RPZ_S, LASTB_RPZ_B,
-    LASTB_RPZ_D, LASTB_RPZ_H, LASTB_RPZ_S)>;
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEPERMS_T1, C1ProWrite_5c_1V>], (instrs
-    INSR_ZR_B, INSR_ZR_D, INSR_ZR_H, INSR_ZR_S)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_1CMEPERMF_2d1rc, C1ProWrite_5c_1V>], (instregex
+    "^LAST(A|B)_RPZ_(B|D|H|S)$")>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEPERMS_T1, C1ProWrite_5c_1V>], (instregex
+    "^INSR_ZR_(B|D|H|S)$")>;
 
 // Histogram operations
-def : InstRW<[C1ProWrite_2c_1V], (instrs HISTCNT_ZPzZZ_D, HISTCNT_ZPzZZ_S,
-    HISTSEG_ZZZ)>;
+def : InstRW<[C1ProWrite_2c_1V], (instregex
+    "^HIST(CNT_ZPzZZ_(D|S)|SEG_ZZZ)$")>;
 
 // Horizontal operations, B, H, S form, immediate operands only
-def : InstRW<[C1ProWrite_2c_1V], (instrs INDEX_II_B, INDEX_II_H, INDEX_II_S)>;
+def : InstRW<[C1ProWrite_2c_1V], (instregex
+    "^INDEX_II_(B|H|S)$")>;
 
 // Horizontal operations, B, H, S form, scalar, immediate operands)/ scalar
 // operands only / immediate, scalar operands
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU_1CMEPERMF_2d1rc, C1ProWrite_5c_1M0_1V_1d2rc>], (instrs
-    INDEX_IR_B, INDEX_IR_H, INDEX_IR_S, INDEX_RI_B, INDEX_RI_H, INDEX_RI_S)>;
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_12c_1CMEVX0ALU_1CMEPERMS_1CMEVXALU_3d3d5rc, C1ProWrite_5c_1M0_1V_1d2rc>], (instrs
-    INDEX_RR_B, INDEX_RR_H, INDEX_RR_S)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU_1CMEPERMF_2d1rc, C1ProWrite_5c_1M0_1V_1d2rc>], (instregex
+    "^INDEX_(IR|RI)_(B|H|S)$")>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_12c_1CMEVX0ALU_1CMEPERMS_1CMEVXALU_3d3d5rc, C1ProWrite_5c_1M0_1V_1d2rc>], (instregex
+    "^INDEX_RR_(B|H|S)$")>;
 
 // Horizontal operations, D form, immediate operands only
 def : InstRW<[C1ProWrite_2c_1V], (instrs INDEX_II_D)>;
@@ -3238,45 +3029,32 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_12c_1CMEVX0ALU_1CMEPERMS_1CMEV
 
 // Logical
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instregex
-    "^AND_Z(I(_PSEUDO)?|P(ZZ_(B|D|H|S)_ZERO|mZ_(B|D|H|S))|ZZ)$",
+    "^(AND|EOR|ORR)_Z(I(_PSEUDO)?|P(ZZ_(B|D|H|S)_ZERO|mZ_(B|D|H|S))|ZZ)$",
     "^BIC_Z(P(ZZ_(B|D|H|S)_ZERO|mZ_(B|D|H|S))|ZZ)$",
-    "^EOR(BT_ZZZ_(B|D|H|S)|TB_ZZZ_(B|D|H|S))$",
-    "^EOR_Z(I(_PSEUDO)?|P(ZZ_(B|D|H|S)_ZERO|mZ_(B|D|H|S))|ZZ)$",
-    "^NOT_ZPmZ_(B|D|H|S)(_UNDEF)?$",
-    "^ORR_Z(I(_PSEUDO)?|P(ZZ_(B|D|H|S)_ZERO|mZ_(B|D|H|S))|ZZ)$")>;
+    "^(EORBT|EORTB)_ZZZ_(B|D|H|S)$",
+    "^NOT_ZPmZ_(B|D|H|S)(_UNDEF)?$")>;
 
 // Max/min, basic and pairwise
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instregex
-    "^SMAX(P_ZPmZ_(B|D|H|S)|_ZI_(B|D|H|S)(_PSEUDO)?)$",
-    "^SMAX_ZP(ZZ_(B|D|H|S)_UNDEF|mZ_(B|D|H|S))$",
-    "^SMIN(P_ZPmZ_(B|D|H|S)|_ZI_(B|D|H|S)(_PSEUDO)?)$",
-    "^SMIN_ZP(ZZ_(B|D|H|S)_UNDEF|mZ_(B|D|H|S))$",
-    "^UMAX(P_ZPmZ_(B|D|H|S)|_ZI_(B|D|H|S)(_PSEUDO)?)$",
-    "^UMAX_ZP(ZZ_(B|D|H|S)_UNDEF|mZ_(B|D|H|S))$",
-    "^UMIN(P_ZPmZ_(B|D|H|S)|_ZI_(B|D|H|S)(_PSEUDO)?)$",
-    "^UMIN_ZP(ZZ_(B|D|H|S)_UNDEF|mZ_(B|D|H|S))$")>;
+    "^[SU](MAX|MIN)P?_ZPmZ_(B|D|H|S)$",
+    "^[SU](MAX|MIN)_Z(I_(B|D|H|S)(_PSEUDO)?|PZZ_(B|D|H|S)_UNDEF)$")>;
 
 // Matching operations
-def : InstRW<[C1ProWrite_2c_1V], (instrs MATCH_PPzZZ_B, MATCH_PPzZZ_H,
-    NMATCH_PPzZZ_B, NMATCH_PPzZZ_H)>;
+def : InstRW<[C1ProWrite_2c_1V], (instregex
+    "^(MATCH|NMATCH)_PPzZZ_(B|H)$")>;
 
 // Matrix multiply- accumulate
 def : InstRW<[C1ProWrite_3c_1V], (instrs SMMLA_ZZZ, UMMLA_ZZZ, USMMLA_ZZZ)>;
 
 // Move preﬁx
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEPERMS_T2, C1ProWrite_2c_1V>], (instrs
-    MOVPRFX_ZPmZ_B, MOVPRFX_ZPmZ_D, MOVPRFX_ZPmZ_H, MOVPRFX_ZPmZ_S,
-    MOVPRFX_ZPzZ_B, MOVPRFX_ZPzZ_D, MOVPRFX_ZPzZ_H, MOVPRFX_ZPzZ_S)>;
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEPERMS_T2, C1ProWrite_2c_1V>], (instrs
-    MOVPRFX_ZZ)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEPERMS_T2, C1ProWrite_2c_1V>], (instregex
+    "^MOVPRFX_Z(P(m|z)Z_(B|D|H|S)|Z)$")>;
 
 // Multiply, B, H, S, D element size
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0>], (instregex
-    "^MUL_ZI_(B|D|H|S)(_PSEUDO)?$",
-    "^MUL_ZP(ZZ_(B|D|H|S)_UNDEF|mZ_(B|D|H|S))$",
+    "^MUL_Z(I_(B|D|H|S)(_PSEUDO)?|P(ZZ_(B|D|H|S)_UNDEF|mZ_(B|D|H|S)))$",
     "^MUL_ZZZ(I_(D|H|S)|_(B|D|H|S))$",
-    "^SMULH_Z(P(ZZ_(B|D|H|S)_UNDEF|mZ_(B|D|H|S))|ZZ_(B|D|H|S))$",
-    "^UMULH_Z(P(ZZ_(B|D|H|S)_UNDEF|mZ_(B|D|H|S))|ZZ_(B|D|H|S))$")>;
+    "^(S|U)MULH_Z(P(ZZ_(B|D|H|S)_UNDEF|mZ_(B|D|H|S))|ZZ_(B|D|H|S))$")>;
 
 // Multiply long
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0>], (instregex
@@ -3287,9 +3065,8 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V
     "^ML(A|S)_Z(P(ZZZ_(B|H|S)_UNDEF|mZZ_(B|H|S))|ZZI_(H|S))$")>;
 
 // Multiply accumulate, D element size
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0>], (instrs
-    MAD_ZPmZZ_D, MLA_ZPmZZ_D, MLA_ZPZZZ_D_UNDEF, MLA_ZZZI_D, MLS_ZPmZZ_D,
-    MLS_ZPZZZ_D_UNDEF, MLS_ZZZI_D, MSB_ZPmZZ_D)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0>], (instregex
+    "^M((AD|SB)_ZPmZZ_D|L(A|S)_Z(P(ZZZ_D_UNDEF|mZZ_D)|ZZI_D))$")>;
 
 // Multiply accumulate long
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0>], (instregex
@@ -3297,22 +3074,16 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V
 
 // Multiply accumulate saturating doubling long regular
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0>], (instregex
-    "^SQDMLALB(T_ZZZ_(D|H|S)|_ZZZ(I_(D|S)|_(D|H|S)))$",
-    "^SQDMLALT_ZZZ(I_(D|S)|_(D|H|S))$",
-    "^SQDMLSLB(T_ZZZ_(D|H|S)|_ZZZ(I_(D|S)|_(D|H|S)))$",
-    "^SQDMLSLT_ZZZ(I_(D|S)|_(D|H|S))$")>;
+    "^SQDML[AS]LB(T_ZZZ_(D|H|S)|_ZZZ(I_(D|S)|_(D|H|S)))$",
+    "^SQDML[AS]LT_ZZZ(I_(D|S)|_(D|H|S))$")>;
 
 // Multiply saturating doubling high, B, H, S, D element size
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0>], (instrs
-    SQDMULH_ZZZI_D, SQDMULH_ZZZI_H, SQDMULH_ZZZI_S, SQDMULH_ZZZ_B,
-    SQDMULH_ZZZ_D, SQDMULH_ZZZ_H, SQDMULH_ZZZ_S)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0>], (instregex
+    "^SQDMULH_ZZZ(I_(D|H|S)|_(B|D|H|S))$")>;
 
 // Multiply saturating doubling long
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0>], (instrs
-    SQDMULLB_ZZZI_D, SQDMULLB_ZZZI_S, SQDMULLB_ZZZ_D, SQDMULLB_ZZZ_H,
-    SQDMULLB_ZZZ_S, SQDMULLT_ZZZI_D, SQDMULLT_ZZZI_S, SQDMULLT_ZZZ_D)>;
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0>], (instrs
-    SQDMULLT_ZZZ_H, SQDMULLT_ZZZ_S)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0>], (instregex
+    "^SQDMULL(B|T)_ZZZ(I_(D|S)|_(D|H|S))$")>;
 
 // Multiply saturating rounding doubling regular/complex accumulate, B, H, S, D
 // element size
@@ -3322,48 +3093,42 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V
 
 // Multiply saturating rounding doubling regular/complex, B, H, S, D element
 // size
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0>], (instrs
-    SQRDMULH_ZZZI_D, SQRDMULH_ZZZI_H, SQRDMULH_ZZZI_S, SQRDMULH_ZZZ_B,
-    SQRDMULH_ZZZ_D, SQRDMULH_ZZZ_H, SQRDMULH_ZZZ_S)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0>], (instregex
+    "^SQRDMULH_ZZZ(I_(D|H|S)|_(B|D|H|S))$")>;
 
 // Multiply/multiply long, (8x8) polynomial
-def : InstRW<[C1ProWrite_2c_1V0], (instrs PMULLB_ZZZ_H, PMULLT_ZZZ_H,
-    PMUL_ZZZ_B)>;
+def : InstRW<[C1ProWrite_2c_1V0], (instregex
+    "^PMUL(L(B|T)_ZZZ_H|_ZZZ_B)$")>;
 
 // Predicate counting vector
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instregex
-    "^(CNT_ZPmZ_(B|D|H|S)(_UNDEF)?|DEC(D|H|W)_ZPiI)$",
-    "^(INC(D|H|W)_ZPiI|(S|U)Q(DEC(D|H|W)_ZPiI|INC(D|H|W)_ZPiI))$")>;
+    "^CNT_ZPmZ_(B|D|H|S)(_UNDEF)?$",
+    "^(DEC|INC)(D|H|W)_ZPiI$",
+    "^(S|U)Q(DEC|INC)(D|H|W)_ZPiI$")>;
 
 // Reduction, arithmetic, B form
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_12c_1CMEVXALU_1CMEPERMF_3d2rc, C1ProWrite_8c_1V_1V1_4d2rc>], (instrs
-    SADDV_VPZ_B, SMAXV_VPZ_B, SMINV_VPZ_B, UADDV_VPZ_B, UMAXV_VPZ_B,
-    UMINV_VPZ_B)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_12c_1CMEVXALU_1CMEPERMF_3d2rc, C1ProWrite_8c_1V_1V1_4d2rc>], (instregex
+    "^[SU](ADDV|MAXV|MINV)_VPZ_B$")>;
 
 // Reduction, arithmetic, H form
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_12c_1CMEVXALU_1CMEPERMF_3d2rc, C1ProWrite_7c_1V_1V1_2d1rc>], (instrs
-    SADDV_VPZ_H, SMAXV_VPZ_H, SMINV_VPZ_H, UADDV_VPZ_H, UMAXV_VPZ_H,
-    UMINV_VPZ_H)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_12c_1CMEVXALU_1CMEPERMF_3d2rc, C1ProWrite_7c_1V_1V1_2d1rc>], (instregex
+    "^[SU](ADDV|MAXV|MINV)_VPZ_H$")>;
 
 // Reduction, arithmetic, S form
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_12c_1CMEVXALU_1CMEPERMF_3d2rc, C1ProWrite_5c_1V>], (instrs
-    SADDV_VPZ_S, SMAXV_VPZ_S, SMINV_VPZ_S, UADDV_VPZ_S, UMAXV_VPZ_S,
-    UMINV_VPZ_S)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_12c_1CMEVXALU_1CMEPERMF_3d2rc, C1ProWrite_5c_1V>], (instregex
+    "^[SU](ADDV|MAXV|MINV)_VPZ_S$")>;
 
 // Reduction, arithmetic, D form
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_12c_1CMEVXALU_1CMEPERMF_3d2rc, C1ProWrite_4c_1V>], (instrs
-    SMAXV_VPZ_D, SMINV_VPZ_D, UADDV_VPZ_D, UMAXV_VPZ_D, UMINV_VPZ_D)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_12c_1CMEVXALU_1CMEPERMF_3d2rc, C1ProWrite_4c_1V>], (instregex
+    "^(SMAXV|SMINV|UADDV|UMAXV|UMINV)_VPZ_D$")>;
 
 // Reduction, logical
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_12c_1CMEVXALU_1CMEPERMF_3d2rc, C1ProWrite_5c_1V_1V1_2d1rc>], (instregex
-    "^(ANDV_VPZ_(B|D|H|S)|EORV_VPZ_(B|D|H|S)|ORV_VPZ_(B|D|H|S))$")>;
+    "^(ANDV|EORV|ORV)_VPZ_(B|D|H|S)$")>;
 
 // Reverse, vector
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEPERMS_T2, C1ProWrite_2c_1V>], (instrs
-    REVB_ZPmZ_D, REVB_ZPmZ_H, REVB_ZPmZ_S, REVH_ZPmZ_D, REVH_ZPmZ_S,
-    REVW_ZPmZ_D, REV_ZZ_B, REV_ZZ_D)>;
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEPERMS_T2, C1ProWrite_2c_1V>], (instrs
-    REV_ZZ_H, REV_ZZ_S)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEPERMS_T2, C1ProWrite_2c_1V>], (instregex
+    "^REV(B_ZPmZ_(D|H|S)|H_ZPmZ_(D|S)|W_ZPmZ_D|_ZZ_(B|D|H|S))$")>;
 
 // MRS alias: MOV; predicate: C1ProIsSameReg0And3PredAndSMEMCStreamingSchedPred.
 // MRS alias: SEL; predicate: SMEMCStreamingSchedPred.
@@ -3382,25 +3147,24 @@ def : InstRW<[C1ProWriteVariant_SEL_ZPZZ_H], (instrs SEL_ZPZZ_H)>;
 def : InstRW<[C1ProWriteVariant_SEL_ZPZZ_S], (instrs SEL_ZPZZ_S)>;
 
 // Table lookup
-def : InstRW<[C1ProWrite_2c_1V], (instrs TBL_ZZZ_B, TBL_ZZZ_D, TBL_ZZZ_H,
-    TBL_ZZZ_S)>;
+def : InstRW<[C1ProWrite_2c_1V], (instregex
+    "^TBL_ZZZ_(B|D|H|S)$")>;
 
 // Table lookup extension
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEPERMF_T1, C1ProWrite_2c_1V>], (instrs
-    TBX_ZZZ_B, TBX_ZZZ_D, TBX_ZZZ_H, TBX_ZZZ_S)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEPERMF_T1, C1ProWrite_2c_1V>], (instregex
+    "^TBX_ZZZ_(B|D|H|S)$")>;
 
 // Transpose, vector form
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEPERMS_T2, C1ProWrite_2c_1V>], (instrs
-    TRN1_ZZZ_B, TRN1_ZZZ_D, TRN1_ZZZ_H, TRN1_ZZZ_S, TRN2_ZZZ_B, TRN2_ZZZ_D,
-    TRN2_ZZZ_H, TRN2_ZZZ_S)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEPERMS_T2, C1ProWrite_2c_1V>], (instregex
+    "^TRN(1|2)_ZZZ_(B|D|H|S)$")>;
 
 // Unpack and extend
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEPERMS_T2, C1ProWrite_2c_1V>], (instregex
-    "^(S|U)UNPK(HI_ZZ_(D|H|S)|LO_ZZ_(D|H|S))$")>;
+    "^(S|U)UNPK(HI|LO)_ZZ_(D|H|S)$")>;
 
 // Zip/unzip
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEPERMS_T2, C1ProWrite_2c_1V>], (instregex
-    "^(UZP(1|2)_ZZZ_(B|D|H|S)|ZIP(1|2)_ZZZ_(B|D|H|S))$")>;
+    "^(UZP|ZIP)(1|2)_ZZZ_(B|D|H|S)$")>;
 
 // -----------------------------------------------------------------------------
 // 2.28 SVE Load instructions when not in Streaming SVE mode / 2-27 SVE Load
@@ -3415,57 +3179,57 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMELD, C1ProWrite_5c_1L_1M
     LDR_PXI)>;
 
 // Contiguous load, scalar + imm
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMELD, C1ProWrite_6c_1L>], (instrs
-    LD1B_2Z_IMM, LD1D_2Z_IMM, LD1H_2Z_IMM, LD1W_2Z_IMM)>;
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMELD_2rc, C1ProWrite_6c_1L>], (instrs
-    LD1B_4Z_IMM, LD1D_4Z_IMM, LD1H_4Z_IMM, LD1W_4Z_IMM)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMELD, C1ProWrite_6c_1L>], (instregex
+    "^LD1(B|D|H|W)_2Z_IMM$")>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMELD_2rc, C1ProWrite_6c_1L>], (instregex
+    "^LD1(B|D|H|W)_4Z_IMM$")>;
 
 // Contiguous load, scalar + imm
 def : InstRW<[C1ProWrite_6c_1L], (instregex
-    "^LD1(B_((D|H|S)_IMM|IMM)|D_IMM|H_((D|S)_IMM|IMM))$",
-    "^LD1(S(B_(D|H|S)_IMM|H_(D|S)_IMM|W_D_IMM)|W_(D_IMM|IMM))$")>;
+    "^(LD1B|LD1D|LD1H|LD1W)_IMM$",
+    "^LD1S?(B_(D|H|S)_IMM|H_(D|S)_IMM|W_D_IMM)$")>;
 
 // Contiguous load, scalar + scalar
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMELD, C1ProWrite_6c_1L>], (instregex
-    "^LD1(B(_(2Z|(D|H|S)))?|D(_2Z)?|H(_(2Z|(D|S)))?)$",
-    "^LD1(S(B_(D|H|S)|H_(D|S)|W_D)|W(_(2Z|D))?)$")>;
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMELD_2rc, C1ProWrite_6c_1L>], (instrs
-    LD1B_4Z, LD1D_4Z, LD1H_4Z, LD1W_4Z)>;
+    "^(LD1B|LD1SB)_H$",
+    "^LD1((B|H)(_(2Z|(D|S)))?|D(_2Z)?|S((B|H)_(D|S)|W_D)|W(_(2Z|D))?)$")>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMELD_2rc, C1ProWrite_6c_1L>], (instregex
+    "^LD1(B|D|H|W)_4Z$")>;
 
 // Contiguous load broadcast, scalar + imm
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1L01_1L_2d3rc, C1ProWrite_6c_1L>], (instregex
-    "^LD1R(B_((D|H|S)_IMM|IMM)|D_IMM|H_((D|S)_IMM|IMM))$",
-    "^LD1R(Q_(B|D|H|W)_IMM|S(B_(D|H|S)_IMM|H_(D|S)_IMM|W_IMM))$",
-    "^LD1RW_(D_IMM|IMM)$")>;
+    "^(LD1RB|LD1RD|LD1RH|LD1RSW|LD1RW)_IMM$",
+    "^LD1R(Q_(B|D|H|W)_IMM|W_D_IMM|S?(B_(D|H|S)_IMM|H_(D|S)_IMM))$")>;
 
 // Contiguous load broadcast, scalar + scalar
-def : InstRW<[C1ProWrite_6c_1L], (instrs LD1RQ_B, LD1RQ_D, LD1RQ_H, LD1RQ_W)>;
+def : InstRW<[C1ProWrite_6c_1L], (instregex
+    "^LD1RQ_(B|D|H|W)$")>;
 
 // Non temporal load, scalar + imm
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMELD, C1ProWrite_6c_1L>], (instrs
-    LDNT1B_2Z_IMM, LDNT1D_2Z_IMM, LDNT1H_2Z_IMM, LDNT1W_2Z_IMM)>;
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMELD_2rc, C1ProWrite_6c_1L>], (instrs
-    LDNT1B_4Z_IMM, LDNT1D_4Z_IMM, LDNT1H_4Z_IMM, LDNT1W_4Z_IMM)>;
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1L01_1L_2d3rc, C1ProWrite_6c_1L>], (instrs
-    LDNT1B_ZRI, LDNT1D_ZRI, LDNT1H_ZRI, LDNT1W_ZRI)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMELD, C1ProWrite_6c_1L>], (instregex
+    "^LDNT1(B|D|H|W)_2Z_IMM$")>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMELD_2rc, C1ProWrite_6c_1L>], (instregex
+    "^LDNT1(B|D|H|W)_4Z_IMM$")>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1L01_1L_2d3rc, C1ProWrite_6c_1L>], (instregex
+    "^LDNT1(B|D|H|W)_ZRI$")>;
 
 // Non temporal load, scalar + scalar
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMELD, C1ProWrite_6c_1L>], (instrs
-    LDNT1B_2Z, LDNT1D_2Z, LDNT1H_2Z, LDNT1W_2Z)>;
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMELD_2rc, C1ProWrite_6c_1L>], (instrs
-    LDNT1B_4Z, LDNT1D_4Z, LDNT1H_4Z, LDNT1W_4Z)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMELD, C1ProWrite_6c_1L>], (instregex
+    "^LDNT1(B|D|H|W)_2Z$")>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMELD_2rc, C1ProWrite_6c_1L>], (instregex
+    "^LDNT1(B|D|H|W)_4Z$")>;
 
 // Non temporal load, scalar + scalar
-def : InstRW<[C1ProWrite_6c_1L], (instrs LDNT1B_ZRR, LDNT1D_ZRR, LDNT1H_ZRR,
-    LDNT1W_ZRR)>;
+def : InstRW<[C1ProWrite_6c_1L], (instregex
+    "^LDNT1(B|D|H|W)_ZRR$")>;
 
 // Non temporal gather load, vector + scalar 32-bit element size
-def : InstRW<[C1ProWrite_7c_1L_4rc], (instrs LDNT1B_ZZR_S, LDNT1H_ZZR_S,
-    LDNT1SB_ZZR_S, LDNT1W_ZZR_S)>;
+def : InstRW<[C1ProWrite_7c_1L_4rc], (instregex
+    "^LDNT1(B|H|W|SB)_ZZR_S$")>;
 
 // Non temporal gather load, vector + scalar 64-bit element size
-def : InstRW<[C1ProWrite_6c_1L_4rc], (instrs LDNT1B_ZZR_D, LDNT1D_ZZR_D,
-    LDNT1H_ZZR_D, LDNT1SB_ZZR_D, LDNT1SH_ZZR_D, LDNT1SW_ZZR_D, LDNT1W_ZZR_D)>;
+def : InstRW<[C1ProWrite_6c_1L_4rc], (instregex
+    "^LDNT1(D_ZZR_D|S?(B|H|W)_ZZR_D)$")>;
 
 // Contiguous ﬁrst faulting load, scalar + scalar
 def : InstRW<[C1ProWrite_6c_1L], (instregex
@@ -3474,21 +3238,22 @@ def : InstRW<[C1ProWrite_6c_1L], (instregex
 
 // Contiguous non faulting load, scalar + imm
 def : InstRW<[C1ProWrite_6c_1L], (instregex
-    "^LDNF1(B_((D|H|S)_IMM|IMM)|D_IMM|H_((D|S)_IMM|IMM))$",
-    "^LDNF1(S(B_(D|H|S)_IMM|H_(D|S)_IMM|W_D_IMM)|W_(D_IMM|IMM))$")>;
+    "^(LDNF1B|LDNF1D|LDNF1H|LDNF1W)_IMM$",
+    "^LDNF1S?(B_(D|H|S)_IMM|H_(D|S)_IMM|W_D_IMM)$")>;
 
 // Contiguous Load two structures to two vectors, scalar + imm
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMELD, C1ProWrite_8c_1V_1L_1d2rc>], (instrs
-    LD2B_IMM, LD2D_IMM, LD2H_IMM, LD2W_IMM)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMELD, C1ProWrite_8c_1V_1L_1d2rc>], (instregex
+    "^LD2(B|D|H|W)_IMM$")>;
 
 // Contiguous Load two structures to two vectors, scalar + scalar
-def : InstRW<[C1ProWrite_8c_1V_1L_1d2rc], (instrs LD2B, LD2D, LD2H, LD2W)>;
+def : InstRW<[C1ProWrite_8c_1V_1L_1d2rc], (instregex
+    "^LD2(B|D|H|W)$")>;
 
 // Contiguous Load three structures to three vectors, scalar + imm
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMELD_2rc, C1ProWrite_8c_1V_1L_3d5rc>], (instrs
     LD3D_IMM)>;
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMELD_2rc, C1ProWrite_10c_1V_1L_6d9rc>], (instrs
-    LD3B_IMM, LD3H_IMM, LD3W_IMM)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMELD_2rc, C1ProWrite_10c_1V_1L_6d9rc>], (instregex
+    "^LD3(B|H|W)_IMM$")>;
 
 // Contiguous Load three structures to three vectors, scalar + scalar
 def : InstRW<[C1ProWrite_9c_1V_1L_1I_3d5d6rc], (instrs LD3D)>;
@@ -3497,40 +3262,32 @@ def : InstRW<[C1ProWrite_11c_1V_1L_1I_6d9d12rc], (instrs LD3B, LD3H, LD3W)>;
 // Contiguous Load four structures to four vectors, scalar + imm
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMELD_2rc, C1ProWrite_8c_1V_1L_4d6rc>], (instrs
     LD4D_IMM)>;
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMELD_2rc, C1ProWrite_12c_1V_1L_5d8rc>], (instrs
-    LD4B_IMM, LD4H_IMM, LD4W_IMM)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMELD_2rc, C1ProWrite_12c_1V_1L_5d8rc>], (instregex
+    "^LD4(B|H|W)_IMM$")>;
 
 // Contiguous Load four structures to four vectors, scalar + scalar
 def : InstRW<[C1ProWrite_9c_1L_1V_1I_6d4d8rc], (instrs LD4D)>;
 def : InstRW<[C1ProWrite_13c_1L_1V_1I_8d5d10rc], (instrs LD4B, LD4H, LD4W)>;
 
 // Gather load, vector + imm, 32-bit element size
-def : InstRW<[C1ProWrite_7c_1L_4rc], (instrs GLD1B_S_IMM, GLD1H_S_IMM,
-    GLD1SB_S_IMM, GLD1SH_S_IMM, GLD1W_IMM, GLDFF1B_S_IMM, GLDFF1H_S_IMM,
-    GLDFF1SB_S_IMM)>;
-def : InstRW<[C1ProWrite_7c_1L_4rc], (instrs GLDFF1SH_S_IMM, GLDFF1W_IMM)>;
+def : InstRW<[C1ProWrite_7c_1L_4rc], (instregex
+    "^GLD(FF)?1(W_IMM|S?(B|H)_S_IMM)$")>;
 
 // Gather load, vector + imm, 64-bit element size
 def : InstRW<[C1ProWrite_6c_1L_4rc], (instregex
-    "^GLD1((B|H|W)_D_IMM|D_IMM|S(B|H|W)_D_IMM)$",
-    "^GLDFF1((B|H|W)_D_IMM|D_IMM|S(B|H|W)_D_IMM)$")>;
+    "^GLD(FF)?1(D_IMM|S?(B|H|W)_D_IMM)$")>;
 
 // Gather load, 32-bit scaled, unscaled oﬀset
 def : InstRW<[C1ProWrite_7c_1L_4rc], (instregex
-    "^GLD1(H_S_(S|U)XTW(_SCALED)?|SH_S_(S|U)XTW(_SCALED)?)$",
-    "^GLD1W_(S|U)XTW(_SCALED)?$",
-    "^GLDFF1(H_S_(S|U)XTW(_SCALED)?|SH_S_(S|U)XTW(_SCALED)?)$",
-    "^GLDFF1W_(S|U)XTW(_SCALED)?$")>;
+    "^GLD(FF)?1((H|SH)_S_(S|U)XTW(_SCALED)?|W_(S|U)XTW(_SCALED)?)$")>;
 
 // Gather load, 32-bit unpacked unscaled oﬀset, 64 bit scaled, unscaled oﬀset
 def : InstRW<[C1ProWrite_6c_1L_4rc], (instregex
-    "^GLD1((B|H|W)_D_(S|U)XTW|D_(S|U)XTW|S(B|H|W)_D_(S|U)XTW)$",
-    "^GLDFF1((B|H|W)_D_(S|U)XTW|D_(S|U)XTW|S(B|H|W)_D_(S|U)XTW)$")>;
+    "^GLD(FF)?1(D_(S|U)XTW|S?(B|H|W)_D_(S|U)XTW)$")>;
 
 // Gather load, 32-bit unscaled oﬀset
-def : InstRW<[C1ProWrite_7c_1L_4rc], (instrs GLD1B_S_SXTW, GLD1B_S_UXTW,
-    GLD1SB_S_SXTW, GLD1SB_S_UXTW, GLDFF1B_S_SXTW, GLDFF1B_S_UXTW,
-    GLDFF1SB_S_SXTW, GLDFF1SB_S_UXTW)>;
+def : InstRW<[C1ProWrite_7c_1L_4rc], (instregex
+    "^GLD(FF)?1(B|SB)_S_(S|U)XTW$")>;
 
 // -----------------------------------------------------------------------------
 // 2.29 SVE Store instructions when not in Streaming SVE mode / 2-28 SVE Store
@@ -3546,36 +3303,37 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST, C1ProWrite_2c_1L01_
 
 // Contiguous store, scalar + imm
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST, C1ProWrite_2c_1L01_1V>], (instregex
-    "^ST1(B_(2Z_IMM|(D|H|S)_IMM|IMM)|D_(2Z_IMM|IMM))$",
-    "^ST1(H_(2Z_IMM|(D|S)_IMM|IMM)|W_(2Z_IMM|D_IMM|IMM))$")>;
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST_2rc, C1ProWrite_2c_1L01_1V>], (instrs
-    ST1B_4Z_IMM, ST1D_4Z_IMM, ST1H_4Z_IMM, ST1W_4Z_IMM)>;
+    "^(ST1B|ST1D|ST1H|ST1W)_(2Z_IMM|IMM)$",
+    "^ST1(B_(D|H|S)_IMM|H_(D|S)_IMM|W_D_IMM)$")>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST_2rc, C1ProWrite_2c_1L01_1V>], (instregex
+    "^ST1(B|D|H|W)_4Z_IMM$")>;
 
 // Contiguous store, scalar + scalar
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST, C1ProWrite_2c_1L01_1I_1V_1d2d1rc>], (instrs
     ST1H_2Z)>;
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST_2rc, C1ProWrite_2c_1L01_1I_1V_1d2d1rc>], (instrs
     ST1H_4Z)>;
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST, C1ProWrite_2c_1L01_1V>], (instrs
-    ST1B_2Z, ST1D_2Z, ST1W_2Z)>;
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST_2rc, C1ProWrite_2c_1L01_1V>], (instrs
-    ST1B_4Z, ST1D_4Z, ST1W_4Z)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST, C1ProWrite_2c_1L01_1V>], (instregex
+    "^ST1(B|D|W)_2Z$")>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST_2rc, C1ProWrite_2c_1L01_1V>], (instregex
+    "^ST1(B|D|W)_4Z$")>;
 
 // Contiguous store, scalar + scalar
 def : InstRW<[C1ProWrite_2c_1L01_1I_1V_1d2d1rc], (instrs ST1H, ST1H_D, ST1H_S)>;
-def : InstRW<[C1ProWrite_2c_1L01_1V], (instrs ST1B, ST1B_D, ST1B_H, ST1B_S,
-    ST1D, ST1W, ST1W_D)>;
+def : InstRW<[C1ProWrite_2c_1L01_1V], (instregex
+    "^ST1(B(_(D|H|S))?|D|W(_D)?)$")>;
 
 // Contiguous store two structures from two vectors, scalar + imm
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST, C1ProWrite_2c_1L01_1V>], (instrs
-    ST2B_IMM, ST2D_IMM, ST2H_IMM, ST2W_IMM)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST, C1ProWrite_2c_1L01_1V>], (instregex
+    "^ST2(B|D|H|W)_IMM$")>;
 
 // Contiguous store two structures from two vectors, scalar + scalar
-def : InstRW<[C1ProWrite_2c_1L01_1V], (instrs ST2B, ST2D, ST2H, ST2W)>;
+def : InstRW<[C1ProWrite_2c_1L01_1V], (instregex
+    "^ST2(B|D|H|W)$")>;
 
 // Contiguous store three structures from three vectors, scalar + imm
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST_2rc, C1ProWrite_4c_1L01_1V_3rc>], (instrs
-    ST3B_IMM, ST3H_IMM, ST3W_IMM)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST_2rc, C1ProWrite_4c_1L01_1V_3rc>], (instregex
+    "^ST3(B|H|W)_IMM$")>;
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST_2rc, C1ProWrite_3c_1L01_1V_3rc>], (instrs
     ST3D_IMM)>;
 
@@ -3584,8 +3342,8 @@ def : InstRW<[C1ProWrite_4c_1L01_1I_1V_3d6d3rc], (instrs ST3B, ST3H, ST3W)>;
 def : InstRW<[C1ProWrite_3c_1L01_1I_1V_3d6d3rc], (instrs ST3D)>;
 
 // Contiguous store four structures from four vectors, scalar + imm
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST_2rc, C1ProWrite_6c_1L01_1V_3rc>], (instrs
-    ST4B_IMM, ST4H_IMM, ST4W_IMM)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST_2rc, C1ProWrite_6c_1L01_1V_3rc>], (instregex
+    "^ST4(B|H|W)_IMM$")>;
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST_2rc, C1ProWrite_3c_1L01_1V_4rc>], (instrs
     ST4D_IMM)>;
 
@@ -3594,11 +3352,10 @@ def : InstRW<[C1ProWrite_3c_1L01_1I_1V_4d8d4rc], (instrs ST4D)>;
 def : InstRW<[C1ProWrite_6c_1L01_1I_1V_3d6d3rc], (instrs ST4B, ST4H, ST4W)>;
 
 // Non temporal store, scalar + imm
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST, C1ProWrite_2c_1L01_1V>], (instrs
-    STNT1B_2Z_IMM, STNT1B_ZRI, STNT1D_2Z_IMM, STNT1H_2Z_IMM, STNT1H_ZRI,
-    STNT1W_2Z_IMM)>;
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST_2rc, C1ProWrite_2c_1L01_1V>], (instrs
-    STNT1B_4Z_IMM, STNT1D_4Z_IMM, STNT1H_4Z_IMM, STNT1W_4Z_IMM)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST, C1ProWrite_2c_1L01_1V>], (instregex
+    "^STNT1((B|H)_(2Z_IMM|ZRI)|(D|W)_2Z_IMM)$")>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST_2rc, C1ProWrite_2c_1L01_1V>], (instregex
+    "^STNT1(B|D|H|W)_4Z_IMM$")>;
 
 // Non temporal store, scalar + scalar
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST, C1ProWrite_2c_1L01_1V>], (instrs
@@ -3610,54 +3367,52 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST_2rc, C1ProWrite_2c_1
 def : InstRW<[C1ProWrite_2c_1L01_1V], (instrs STNT1B_ZRR)>;
 
 // Scatter non temporal store, vector + scalar 32-bit element size
-def : InstRW<[C1ProWrite_2c_1L01_1V_2rc], (instrs STNT1B_ZZR_S, STNT1H_ZZR_S,
-    STNT1W_ZRR, STNT1W_ZZR_S)>;
+def : InstRW<[C1ProWrite_2c_1L01_1V_2rc], (instregex
+    "^STNT1((B|H)_ZZR_S|W_Z(RR|ZR_S))$")>;
 
 // Scatter non temporal store, vector + scalar 32-bit element size
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST, C1ProWrite_2c_1L01_1V_2rc>], (instrs
     STNT1W_ZRI)>;
 
 // Scatter non temporal store, vector + scalar 64-bit element size
-def : InstRW<[C1ProWrite_2c_1L01_1V], (instrs STNT1B_ZZR_D, STNT1D_ZRR,
-    STNT1D_ZZR_D, STNT1H_ZZR_D, STNT1W_ZZR_D)>;
+def : InstRW<[C1ProWrite_2c_1L01_1V], (instregex
+    "^STNT1((B|H|W)_ZZR_D|D_Z(RR|ZR_D))$")>;
 
 // Scatter non temporal store, vector + scalar 64-bit element size
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST, C1ProWrite_2c_1L01_1V>], (instrs
     STNT1D_ZRI)>;
 
 // Scatter store vector + imm 32-bit element size
-def : InstRW<[C1ProWrite_2c_1L01_1V_2rc], (instrs SST1B_S_IMM, SST1H_S_IMM,
-    SST1W_IMM)>;
+def : InstRW<[C1ProWrite_2c_1L01_1V_2rc], (instregex
+    "^SST1((B|H)_S_IMM|W_IMM)$")>;
 
 // Scatter store vector + imm 64-bit element size
-def : InstRW<[C1ProWrite_2c_1L01_1V], (instrs SST1B_D_IMM, SST1D_IMM,
-    SST1H_D_IMM, SST1W_D_IMM)>;
+def : InstRW<[C1ProWrite_2c_1L01_1V], (instregex
+    "^SST1((B|H|W)_D_IMM|D_IMM)$")>;
 
 // Scatter store, 32-bit scaled oﬀset
-def : InstRW<[C1ProWrite_2c_1L01_1V_2rc], (instrs SST1H_S_SXTW_SCALED,
-    SST1H_S_UXTW_SCALED, SST1W_SXTW_SCALED, SST1W_UXTW_SCALED)>;
+def : InstRW<[C1ProWrite_2c_1L01_1V_2rc], (instregex
+    "^SST1(H_S_(S|U)XTW_SCALED|W_(S|U)XTW_SCALED)$")>;
 
 // Scatter store, 32-bit unpacked unscaled oﬀset
-def : InstRW<[C1ProWrite_2c_1L01_1V], (instrs SST1B_D_SXTW, SST1B_D_UXTW,
-    SST1D_SXTW, SST1D_UXTW, SST1H_D_SXTW, SST1H_D_UXTW, SST1W_D_SXTW,
-    SST1W_D_UXTW)>;
+def : InstRW<[C1ProWrite_2c_1L01_1V], (instregex
+    "^SST1((B|H|W)_D_(S|U)XTW|D_(S|U)XTW)$")>;
 
 // Scatter store, 32-bit unpacked scaled oﬀset
-def : InstRW<[C1ProWrite_2c_1L01_1V], (instrs SST1D_SXTW_SCALED,
-    SST1D_UXTW_SCALED, SST1H_D_SXTW_SCALED, SST1H_D_UXTW_SCALED,
-    SST1W_D_SXTW_SCALED, SST1W_D_UXTW_SCALED)>;
+def : InstRW<[C1ProWrite_2c_1L01_1V], (instregex
+    "^SST1(D_(S|U)XTW_SCALED|(H|W)_D_(S|U)XTW_SCALED)$")>;
 
 // Scatter store, 32-bit unscaled oﬀset
-def : InstRW<[C1ProWrite_2c_1L01_1V_2rc], (instrs SST1B_S_SXTW, SST1B_S_UXTW,
-    SST1H_S_SXTW, SST1H_S_UXTW, SST1W_SXTW, SST1W_UXTW)>;
+def : InstRW<[C1ProWrite_2c_1L01_1V_2rc], (instregex
+    "^SST1((B|H)_S_(S|U)XTW|W_(S|U)XTW)$")>;
 
 // Scatter store, 64-bit scaled oﬀset
-def : InstRW<[C1ProWrite_2c_1L01_1V], (instrs SST1D_SCALED, SST1H_D_SCALED,
-    SST1W_D_SCALED)>;
+def : InstRW<[C1ProWrite_2c_1L01_1V], (instregex
+    "^SST1(D_SCALED|(H|W)_D_SCALED)$")>;
 
 // Scatter store, 64-bit unscaled oﬀset
-def : InstRW<[C1ProWrite_2c_1L01_1V], (instrs SST1B_D, SST1D, SST1H_D,
-    SST1W_D)>;
+def : InstRW<[C1ProWrite_2c_1L01_1V], (instregex
+    "^SST1((B|H|W)_D|D)$")>;
 
 // -----------------------------------------------------------------------------
 // 2.30 SVE Miscellaneous instructions / 2-29 SVE miscellaneous instructions
@@ -3679,12 +3434,15 @@ def : InstRW<[C1ProWrite_2c_1M0], (instrs WRFFR)>;
 // cryptographic instructions when not in Streaming SVE mode
 
 // Crypto AES ops
-def : InstRW<[C1ProWrite_2c_1V], (instrs AESD_ZZZ_B, AESE_ZZZ_B, AESIMC_ZZ_B,
-    AESMC_ZZ_B)>;
+def : InstRW<[C1ProWrite_2c_1V], (instregex
+    "^AES((D|E)_ZZZ_B|(IMC|MC)_ZZ_B)$")>;
 
 // Crypto SHA3 ops
-def : InstRW<[C1ProWrite_2c_1V], (instrs BCAX_ZZZZ, EOR3_ZZZZ, RAX1_ZZZ_D,
-    XAR_ZZZI_B, XAR_ZZZI_D, XAR_ZZZI_H, XAR_ZZZI_S)>;
+def : InstRW<[C1ProWrite_2c_1V], (instregex
+    "^BCAX_ZZZZ$",
+    "^EOR3_ZZZZ$",
+    "^RAX1_ZZZ_D$",
+    "^XAR_ZZZI_(B|D|H|S)$")>;
 
 // Crypto SM4 ops
 def : InstRW<[C1ProWrite_4c_1V0], (instrs SM4EKEY_ZZZ_S, SM4E_ZZZ_S)>;
@@ -3695,26 +3453,26 @@ def : InstRW<[C1ProWrite_4c_1V0], (instrs SM4EKEY_ZZZ_S, SM4E_ZZZ_S)>;
 
 // BFloat16 ﬂoating-point multiply-subtract long from single-precision vector
 // and indexed forms
-def : InstRW<[C1ProWrite_4c_1V], (instrs BFMLSLB_ZZZI_S, BFMLSLB_ZZZ_S,
-    BFMLSLT_ZZZI_S, BFMLSLT_ZZZ_S)>;
+def : InstRW<[C1ProWrite_4c_1V], (instregex
+    "^BFMLSL(B|T)_ZZZ(I_S|_S)$")>;
 
 // Floating-point clamp to minimum/maximum number
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_5c_1CMEVXALU_2rc, C1ProWrite_2c_1V>], (instrs
-    FCLAMP_VG2_2Z2Z_D, FCLAMP_VG2_2Z2Z_H, FCLAMP_VG2_2Z2Z_S)>;
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_7c_1CMEVXALU_4rc, C1ProWrite_2c_1V>], (instrs
-    FCLAMP_VG4_4Z4Z_D, FCLAMP_VG4_4Z4Z_H, FCLAMP_VG4_4Z4Z_S)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_5c_1CMEVXALU_2rc, C1ProWrite_2c_1V>], (instregex
+    "^FCLAMP_VG2_2Z2Z_(D|H|S)$")>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_7c_1CMEVXALU_4rc, C1ProWrite_2c_1V>], (instregex
+    "^FCLAMP_VG4_4Z4Z_(D|H|S)$")>;
 
 // Floating-point clamp to minimum/maximum number
-def : InstRW<[C1ProWrite_2c_1V], (instrs FCLAMP_ZZZ_D, FCLAMP_ZZZ_H,
-    FCLAMP_ZZZ_S)>;
+def : InstRW<[C1ProWrite_2c_1V], (instregex
+    "^FCLAMP_ZZZ_(D|H|S)$")>;
 
 // Half-precision ﬂoating-point indexed or vector forms dot product
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_4c_1V>], (instrs
     FDOT_ZZZI_S, FDOT_ZZZ_S)>;
 
 // Predicate select between predicate register or all-false
-def : InstRW<[C1ProWrite_2c_1M], (instrs PSEL_PPPRI_B, PSEL_PPPRI_D,
-    PSEL_PPPRI_H, PSEL_PPPRI_S)>;
+def : InstRW<[C1ProWrite_2c_1M], (instregex
+    "^PSEL_PPPRI_(B|D|H|S)$")>;
 
 // Reverse 64-bit doublewords in elements
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEPERMS_T2, C1ProWrite_2c_1V>], (instrs
@@ -3725,67 +3483,55 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEPF_2rc, C1ProWrite_4c_1
     RPRFM)>;
 
 // Signed or unsigned clamp to minimum/maximum vector
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_5c_1CMEVXALU_2rc, C1ProWrite_2c_1V>], (instrs
-    SCLAMP_VG2_2Z2Z_B, SCLAMP_VG2_2Z2Z_D, SCLAMP_VG2_2Z2Z_H, SCLAMP_VG2_2Z2Z_S,
-    UCLAMP_VG2_2Z2Z_B, UCLAMP_VG2_2Z2Z_D, UCLAMP_VG2_2Z2Z_H,
-    UCLAMP_VG2_2Z2Z_S)>;
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_7c_1CMEVXALU_4rc, C1ProWrite_2c_1V>], (instrs
-    SCLAMP_VG4_4Z4Z_B, SCLAMP_VG4_4Z4Z_D, SCLAMP_VG4_4Z4Z_H, SCLAMP_VG4_4Z4Z_S,
-    UCLAMP_VG4_4Z4Z_B, UCLAMP_VG4_4Z4Z_D, UCLAMP_VG4_4Z4Z_H,
-    UCLAMP_VG4_4Z4Z_S)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_5c_1CMEVXALU_2rc, C1ProWrite_2c_1V>], (instregex
+    "^(S|U)CLAMP_VG2_2Z2Z_(B|D|H|S)$")>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_7c_1CMEVXALU_4rc, C1ProWrite_2c_1V>], (instregex
+    "^(S|U)CLAMP_VG4_4Z4Z_(B|D|H|S)$")>;
 
 // Signed or unsigned clamp to minimum/maximum vector
-def : InstRW<[C1ProWrite_2c_1V], (instrs SCLAMP_ZZZ_B, SCLAMP_ZZZ_D,
-    SCLAMP_ZZZ_H, SCLAMP_ZZZ_S, UCLAMP_ZZZ_B, UCLAMP_ZZZ_D, UCLAMP_ZZZ_H,
-    UCLAMP_ZZZ_S)>;
+def : InstRW<[C1ProWrite_2c_1V], (instregex
+    "^(S|U)CLAMP_ZZZ_(B|D|H|S)$")>;
 
 // Signed or unsigned integer indexed or vector forms dot product
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEMML0, C1ProWrite_3c_1V>], (instregex
-    "^SDOT_VG2_M2ZZ(I_(B|H)ToS(_PSEUDO)?|_(B|H)toS(_PSEUDO)?)$",
-    "^UDOT_VG2_M2ZZ(I_(B|H)ToS(_PSEUDO)?|_(B|H)toS(_PSEUDO)?)$")>;
+    "^(S|U)DOT_VG2_M2ZZ(I_(B|H)ToS(_PSEUDO)?|_(B|H)toS(_PSEUDO)?)$")>;
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEMML0_2rc, C1ProWrite_3c_1V>], (instregex
-    "^SDOT_VG4_M4ZZ(I_(B|H)ToS(_PSEUDO)?|_(B|H)toS(_PSEUDO)?)$",
-    "^UDOT_VG4_M4ZZI_(BtoS(_PSEUDO)?|HToS(_PSEUDO)?)$",
-    "^UDOT_VG4_M4ZZ_(B|H)toS(_PSEUDO)?$")>;
+    "^(SDOT|UDOT)_VG4_M4ZZ_(B|H)toS(_PSEUDO)?$",
+    "^SDOT_VG4_M4ZZI_(B|H)ToS(_PSEUDO)?$",
+    "^UDOT_VG4_M4ZZI_(BtoS(_PSEUDO)?|HToS(_PSEUDO)?)$")>;
 
 // Signed or unsigned integer indexed or vector forms dot product
 def : InstRW<[C1ProWrite_3c_1V], (instregex
-    "^SDOT_VG2_M2Z2Z_(B|H)toS(_PSEUDO)?$",
-    "^SDOT_VG4_M4Z4Z_(B|H)toS(_PSEUDO)?$",
-    "^UDOT_VG2_M2Z2Z_(B|H)toS(_PSEUDO)?$",
-    "^UDOT_VG4_M4Z4Z_(B|H)toS(_PSEUDO)?$")>;
+    "^(SDOT|UDOT)_VG(2_M2Z2Z_(B|H)toS(_PSEUDO)?|4_M4Z4Z_(B|H)toS(_PSEUDO)?)$")>;
 
 // Signed or unsigned saturating (unsigned) extract narrow and interleave
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc, C1ProWrite_2c_1V>], (instrs
-    SQCVTN_Z4Z_DtoH, SQCVTN_Z4Z_StoB, SQCVTUN_Z4Z_DtoH, SQCVTUN_Z4Z_StoB,
-    UQCVTN_Z4Z_DtoH, UQCVTN_Z4Z_StoB)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc, C1ProWrite_2c_1V>], (instregex
+    "^(SQCVTN|SQCVTUN|UQCVTN)_Z4Z_(DtoH|StoB)$")>;
 
 // Signed or unsigned saturating (unsigned) extract narrow and interleave
-def : InstRW<[C1ProWrite_2c_1V], (instrs SQCVTN_Z2Z_StoH, SQCVTUN_Z2Z_StoH,
-    UQCVTN_Z2Z_StoH)>;
+def : InstRW<[C1ProWrite_2c_1V], (instregex
+    "^(SQCVTN|SQCVTUN|UQCVTN)_Z2Z_StoH$")>;
 
 // Signed saturating rounding shift right (unsigned) narrow by immediate and
 // interleave
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc, C1ProWrite_6c_1V1>], (instrs
-    SQRSHRN_VG4_Z4ZI_B, SQRSHRN_VG4_Z4ZI_H, SQRSHRUN_VG4_Z4ZI_B,
-    SQRSHRUN_VG4_Z4ZI_H)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc, C1ProWrite_6c_1V1>], (instregex
+    "^SQRSHR(N|UN)_VG4_Z4ZI_(B|H)$")>;
 
 // Signed saturating rounding shift right (unsigned) narrow by immediate and
 // interleave
-def : InstRW<[C1ProWrite_6c_1V1], (instrs SQRSHRN_Z2ZI_StoH,
-    SQRSHRUN_Z2ZI_StoH)>;
+def : InstRW<[C1ProWrite_6c_1V1], (instregex
+    "^SQRSHR(N|UN)_Z2ZI_StoH$")>;
 
 // Unsigned saturating rounding shift right narrow by immediate and interleave
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc, C1ProWrite_4c_1V1>], (instrs
-    UQRSHRN_VG4_Z4ZI_B, UQRSHRN_VG4_Z4ZI_H)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc, C1ProWrite_4c_1V1>], (instregex
+    "^UQRSHRN_VG4_Z4ZI_(B|H)$")>;
 
 // Unsigned saturating rounding shift right narrow by immediate and interleave
 def : InstRW<[C1ProWrite_4c_1V1], (instrs UQRSHRN_Z2ZI_StoH)>;
 
 // Loop control, based on GPR generating predicate pair
 def : InstRW<[C1ProWrite_2c_1M], (instregex
-    "^WHILE(G(E|T)_2PXX_(B|D|H|S)|H(I|S)_2PXX_(B|D|H|S))$",
-    "^WHILEL(E|O|S|T)_2PXX_(B|D|H|S)$")>;
+    "^WHILE(GE|GT|HI|HS|LE|LO|LS|LT)_2PXX_(B|D|H|S)$")>;
 
 // -----------------------------------------------------------------------------
 // 2.33 SVE instructions added by SME but not sent to CME when in Streaming SVE
@@ -3796,330 +3542,302 @@ def : InstRW<[C1ProWrite_2c_1M], (instregex
 def : InstRW<[C1ProWrite_1c_1I], (instrs ADDSPL_XXI, ADDSVL_XXI, RDSVLI_XI)>;
 
 // Predicate counting scalar to count from predicate-as-counter
-def : InstRW<[C1ProWrite_2c_1M], (instrs CNTP_XCI_B, CNTP_XCI_D, CNTP_XCI_H,
-    CNTP_XCI_S)>;
+def : InstRW<[C1ProWrite_2c_1M], (instregex
+    "^CNTP_XCI_(B|D|H|S)$")>;
 
 // Set pair of predicates from predicate-as- counter
-def : InstRW<[C1ProWrite_4c_1M], (instrs PEXT_2PCI_B, PEXT_2PCI_D, PEXT_2PCI_H,
-    PEXT_2PCI_S)>;
+def : InstRW<[C1ProWrite_4c_1M], (instregex
+    "^PEXT_2PCI_(B|D|H|S)$")>;
 
 // Predicate as counter set
-def : InstRW<[C1ProWrite_1c_1M], (instrs PTRUE_C_B, PTRUE_C_D, PTRUE_C_H,
-    PTRUE_C_S)>;
+def : InstRW<[C1ProWrite_1c_1M], (instregex
+    "^PTRUE_C_(B|D|H|S)$")>;
 
 // Loop control, based on GPR generating predicate as counter
 def : InstRW<[C1ProWrite_1c_1M], (instregex
-    "^WHILE(G(E|T)_CXX_(B|D|H|S)|H(I|S)_CXX_(B|D|H|S))$",
-    "^WHILEL(E|O|S|T)_CXX_(B|D|H|S)$")>;
+    "^WHILE(GE|GT|HI|HS|LE|LO|LS|LT)_CXX_(B|D|H|S)$")>;
 
 // -----------------------------------------------------------------------------
 // 3.11 SME Integer instructions / 3-10 SME Integer instructions.
 
 // Add multi-vector to ZA array vector accumulators, 2-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0], (instrs ADD_VG2_M2Z_S,
-    ADD_VG2_M2Z_S_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0], (instregex
+    "^ADD_VG2_M2Z_S(_PSEUDO)?$")>;
 
 // Add multi-vector to ZA array vector accumulators, 4-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instrs ADD_VG4_M4Z_S,
-    ADD_VG4_M4Z_S_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instregex
+    "^ADD_VG4_M4Z_S(_PSEUDO)?$")>;
 
 // Add replicated single vector to multi-vector with ZA array vector results,
 // 2-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0], (instrs ADD_VG2_M2ZZ_S,
-    ADD_VG2_M2ZZ_S_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0], (instregex
+    "^ADD_VG2_M2ZZ_S(_PSEUDO)?$")>;
 
 // Add replicated single vector to multi-vector with ZA array vector results,
 // 4-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instrs ADD_VG4_M4ZZ_S,
-    ADD_VG4_M4ZZ_S_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instregex
+    "^ADD_VG4_M4ZZ_S(_PSEUDO)?$")>;
 
 // Add multi-vector to multi-vector with ZA array vector results, 2-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0], (instrs ADD_VG2_M2Z2Z_S,
-    ADD_VG2_M2Z2Z_S_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0], (instregex
+    "^ADD_VG2_M2Z2Z_S(_PSEUDO)?$")>;
 
 // Add multi-vector to multi-vector with ZA array vector results, 4-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instrs ADD_VG4_M4Z4Z_S,
-    ADD_VG4_M4Z4Z_S_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instregex
+    "^ADD_VG4_M4Z4Z_S(_PSEUDO)?$")>;
 
 // Add replicated single vector to multi-vector with multi-vector result, 2-reg.
-def : InstRW<[C1ProWrite_5c_1CMEVXALU_2rc], (instrs ADD_VG2_2ZZ_B,
-    ADD_VG2_2ZZ_D, ADD_VG2_2ZZ_H, ADD_VG2_2ZZ_S)>;
+def : InstRW<[C1ProWrite_5c_1CMEVXALU_2rc], (instregex
+    "^ADD_VG2_2ZZ_(B|D|H|S)$")>;
 
 // Add replicated single vector to multi-vector with multi-vector result, 4-reg.
-def : InstRW<[C1ProWrite_6c_1CMEVXALU_4rc], (instrs ADD_VG4_4ZZ_B,
-    ADD_VG4_4ZZ_D, ADD_VG4_4ZZ_H, ADD_VG4_4ZZ_S)>;
+def : InstRW<[C1ProWrite_6c_1CMEVXALU_4rc], (instregex
+    "^ADD_VG4_4ZZ_(B|D|H|S)$")>;
 
 // Add horizontally vector elements to ZA tile.
-def : InstRW<[C1ProWrite_4c_1CMEVXALU_4rc], (instrs ADDHA_MPPZ_S,
-    ADDHA_MPPZ_S_PSEUDO_S)>;
+def : InstRW<[C1ProWrite_4c_1CMEVXALU_4rc], (instregex
+    "^ADDHA_MPPZ_S(_PSEUDO_S)?$")>;
 
 // Add vertically vector elements to ZA tile.
-def : InstRW<[C1ProWrite_4c_1CMEVXALU_4rc], (instrs ADDVA_MPPZ_S,
-    ADDVA_MPPZ_S_PSEUDO_S)>;
+def : InstRW<[C1ProWrite_4c_1CMEVXALU_4rc], (instregex
+    "^ADDVA_MPPZ_S(_PSEUDO_S)?$")>;
 
 // Bitwise exclusive population count outer product and accumulate/sub.
-def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instrs BMOPA_MPPZZ_S,
-    BMOPA_MPPZZ_S_PSEUDO, BMOPS_MPPZZ_S, BMOPS_MPPZZ_S_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instregex
+    "^BMOP(A|S)_MPPZZ_S(_PSEUDO)?$")>;
 
 // Multi-vector integer convert to floating-point, 2-reg.
-def : InstRW<[C1ProWrite_4c_1CMEVX0ALU_1CMEPERMF], (instrs SCVTF_2Z2Z_StoS,
-    UCVTF_2Z2Z_StoS)>;
+def : InstRW<[C1ProWrite_4c_1CMEVX0ALU_1CMEPERMF], (instregex
+    "^(S|U)CVTF_2Z2Z_StoS$")>;
 
 // Multi-vector integer convert to floating-point, 4-reg.
-def : InstRW<[C1ProWrite_4c_1CMEVX0ALU_1CMEPERMF_2rc], (instrs SCVTF_4Z4Z_StoS,
-    UCVTF_4Z4Z_StoS)>;
+def : InstRW<[C1ProWrite_4c_1CMEVX0ALU_1CMEPERMF_2rc], (instregex
+    "^(S|U)CVTF_4Z4Z_StoS$")>;
 
 // Multi-vector integer dot-product by indexed elements, 2-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0], (instrs SUDOT_VG2_M2ZZI_BToS,
-    SUDOT_VG2_M2ZZI_BToS_PSEUDO, USDOT_VG2_M2ZZI_BToS,
-    USDOT_VG2_M2ZZI_BToS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0], (instregex
+    "^(SUDOT|USDOT)_VG2_M2ZZI_BToS(_PSEUDO)?$")>;
 
 // Multi-vector integer dot-product by indexed elements, 4-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instrs SUDOT_VG4_M4ZZI_BToS,
-    SUDOT_VG4_M4ZZI_BToS_PSEUDO, USDOT_VG4_M4ZZI_BToS,
-    USDOT_VG4_M4ZZI_BToS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instregex
+    "^(SUDOT|USDOT)_VG4_M4ZZI_BToS(_PSEUDO)?$")>;
 
 // Multi-vector integer dot-product by vector, 2-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0], (instrs SUDOT_VG2_M2ZZ_BToS,
-    SUDOT_VG2_M2ZZ_BToS_PSEUDO, USDOT_VG2_M2ZZ_BToS,
-    USDOT_VG2_M2ZZ_BToS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0], (instregex
+    "^(SUDOT|USDOT)_VG2_M2ZZ_BToS(_PSEUDO)?$")>;
 
 // Multi-vector integer dot-product by vector, 4-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instrs SUDOT_VG4_M4ZZ_BToS,
-    SUDOT_VG4_M4ZZ_BToS_PSEUDO, USDOT_VG4_M4ZZ_BToS,
-    USDOT_VG4_M4ZZ_BToS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instregex
+    "^(SUDOT|USDOT)_VG4_M4ZZ_BToS(_PSEUDO)?$")>;
 
 // Multi-vector unsigned by signed integer dot-product, 2-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0], (instrs USDOT_VG2_M2Z2Z_BToS,
-    USDOT_VG2_M2Z2Z_BToS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0], (instregex
+    "^USDOT_VG2_M2Z2Z_BToS(_PSEUDO)?$")>;
 
 // Multi-vector unsigned by signed integer dot-product, 4-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instrs USDOT_VG4_M4Z4Z_BToS,
-    USDOT_VG4_M4Z4Z_BToS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instregex
+    "^USDOT_VG4_M4Z4Z_BToS(_PSEUDO)?$")>;
 
 // Multi-vector maximum by vector, 2-reg.
 def : InstRW<[C1ProWrite_4c_1CMEVXALU_2rc_T1], (instregex
-    "^(S|U)M(AX_VG2_2ZZ_(B|D|H|S)|IN_VG2_2ZZ_(B|D|H|S))$")>;
+    "^[SU](MAX|MIN)_VG2_2ZZ_(B|D|H|S)$")>;
 
 // Multi-vector maximum by vector, 4-reg.
 def : InstRW<[C1ProWrite_5c_1CMEVXALU_4rc], (instregex
-    "^(S|U)M(AX_VG4_4ZZ_(B|D|H|S)|IN_VG4_4ZZ_(B|D|H|S))$")>;
+    "^[SU](MAX|MIN)_VG4_4ZZ_(B|D|H|S)$")>;
 
 // Multi-vector maximum, 2-reg.
 def : InstRW<[C1ProWrite_4c_1CMEVXALU_2rc_T1], (instregex
-    "^(S|U)M(AX_VG2_2Z2Z_(B|D|H|S)|IN_VG2_2Z2Z_(B|D|H|S))$")>;
+    "^[SU](MAX|MIN)_VG2_2Z2Z_(B|D|H|S)$")>;
 
 // Multi-vector maximum, 4-reg.
 def : InstRW<[C1ProWrite_4c_1CMEVXALU_4rc], (instregex
-    "^(S|U)M(AX_VG4_4Z4Z_(B|D|H|S)|IN_VG4_4Z4Z_(B|D|H|S))$")>;
+    "^[SU](MAX|MIN)_VG4_4Z4Z_(B|D|H|S)$")>;
 
 // Multi-vector integer multiply-add long.
-def : InstRW<[C1ProWrite_2c_1CMEMML0], (instrs SMLAL_MZZ_HtoS,
-    SMLAL_MZZ_HtoS_PSEUDO, UMLAL_MZZ_HtoS, UMLAL_MZZ_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0], (instregex
+    "^(S|U)MLAL_MZZ_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector integer multiply-add long by indexed element.
-def : InstRW<[C1ProWrite_2c_1CMEMML0], (instrs SMLAL_MZZI_HtoS,
-    SMLAL_MZZI_HtoS_PSEUDO, UMLAL_MZZI_HtoS, UMLAL_MZZI_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0], (instregex
+    "^(S|U)MLAL_MZZI_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector integer multiply-add long by indexed element, 2-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0], (instrs SMLAL_VG2_M2ZZI_S,
-    SMLAL_VG2_M2ZZI_S_PSEUDO, UMLAL_VG2_M2ZZI_S, UMLAL_VG2_M2ZZI_S_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0], (instregex
+    "^(S|U)MLAL_VG2_M2ZZI_S(_PSEUDO)?$")>;
 
 // Multi-vector integer multiply-add long by indexed element, 4-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instrs SMLAL_VG4_M4ZZI_HtoS,
-    SMLAL_VG4_M4ZZI_HtoS_PSEUDO, UMLAL_VG4_M4ZZI_HtoS,
-    UMLAL_VG4_M4ZZI_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instregex
+    "^(S|U)MLAL_VG4_M4ZZI_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector integer multiply-add long by vector, 2-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0], (instrs SMLAL_VG2_M2ZZ_HtoS,
-    SMLAL_VG2_M2ZZ_HtoS_PSEUDO, UMLAL_VG2_M2ZZ_HtoS,
-    UMLAL_VG2_M2ZZ_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0], (instregex
+    "^(S|U)MLAL_VG2_M2ZZ_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector integer multiply-add long by vector, 4-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instrs SMLAL_VG4_M4ZZ_HtoS,
-    SMLAL_VG4_M4ZZ_HtoS_PSEUDO, UMLAL_VG4_M4ZZ_HtoS,
-    UMLAL_VG4_M4ZZ_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instregex
+    "^(S|U)MLAL_VG4_M4ZZ_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector integer multiply-add long, 2-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0], (instrs SMLAL_VG2_M2Z2Z_HtoS,
-    SMLAL_VG2_M2Z2Z_HtoS_PSEUDO, UMLAL_VG2_M2Z2Z_HtoS,
-    UMLAL_VG2_M2Z2Z_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0], (instregex
+    "^(S|U)MLAL_VG2_M2Z2Z_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector integer multiply-add long, 4-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instrs SMLAL_VG4_M4Z4Z_HtoS,
-    SMLAL_VG4_M4Z4Z_HtoS_PSEUDO, UMLAL_VG4_M4Z4Z_HtoS,
-    UMLAL_VG4_M4Z4Z_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instregex
+    "^(S|U)MLAL_VG4_M4Z4Z_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector unsigned by signed integer multiply-add long-long.
-def : InstRW<[C1ProWrite_2c_1CMEMML0], (instrs USMLALL_MZZI_BtoS,
-    USMLALL_MZZI_BtoS_PSEUDO, USMLALL_MZZ_BtoS, USMLALL_MZZ_BtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0], (instregex
+    "^USMLALL_MZZ(I_BtoS(_PSEUDO)?|_BtoS(_PSEUDO)?)$")>;
 
 // Multi-vector integer multiply-add long-long by indexed element.
 def : InstRW<[C1ProWrite_2c_1CMEMML0], (instregex
-    "^SMLALL_MZZI_BtoS(_PSEUDO)?$",
-    "^SMLALL_VG(2_M2ZZI_BtoS(_PSEUDO)?|4_M4ZZI_BtoS(_PSEUDO)?)$",
-    "^UMLALL_MZZI_BtoS(_PSEUDO)?$",
-    "^UMLALL_VG(2_M2ZZI_BtoS(_PSEUDO)?|4_M4ZZI_BtoS(_PSEUDO)?)$")>;
+    "^[SU]MLALL_MZZI_BtoS(_PSEUDO)?$",
+    "^[SU]MLALL_VG(2_M2ZZI_BtoS(_PSEUDO)?|4_M4ZZI_BtoS(_PSEUDO)?)$")>;
 
 // Multi-vector integer multiply-add long-long by indexed element, 2-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0], (instrs SUMLALL_VG2_M2ZZI_BtoS,
-    SUMLALL_VG2_M2ZZI_BtoS_PSEUDO, USMLALL_VG2_M2ZZI_BtoS,
-    USMLALL_VG2_M2ZZI_BtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0], (instregex
+    "^(SUMLALL|USMLALL)_VG2_M2ZZI_BtoS(_PSEUDO)?$")>;
 
 // Multi-vector integer multiply-add long-long by indexed element, 4-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instrs SUMLALL_VG4_M4ZZI_BtoS,
-    SUMLALL_VG4_M4ZZI_BtoS_PSEUDO, USMLALL_VG4_M4ZZI_BtoS,
-    USMLALL_VG4_M4ZZI_BtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instregex
+    "^(SUMLALL|USMLALL)_VG4_M4ZZI_BtoS(_PSEUDO)?$")>;
 
 // Multi-vector integer multiply-add long-long by vector, 2-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0], (instrs SUMLALL_VG2_M2ZZ_BtoS,
-    SUMLALL_VG2_M2ZZ_BtoS_PSEUDO, USMLALL_VG2_M2ZZ_BtoS,
-    USMLALL_VG2_M2ZZ_BtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0], (instregex
+    "^(SUMLALL|USMLALL)_VG2_M2ZZ_BtoS(_PSEUDO)?$")>;
 
 // Multi-vector integer multiply-add long-long by vector, 4-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instrs SUMLALL_VG4_M4ZZ_BtoS,
-    SUMLALL_VG4_M4ZZ_BtoS_PSEUDO, USMLALL_VG4_M4ZZ_BtoS,
-    USMLALL_VG4_M4ZZ_BtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instregex
+    "^(SUMLALL|USMLALL)_VG4_M4ZZ_BtoS(_PSEUDO)?$")>;
 
 // Multi-vector unsigned by signed integer multiply-add long-long, 2-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0], (instrs USMLALL_VG2_M2Z2Z_BtoS,
-    USMLALL_VG2_M2Z2Z_BtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0], (instregex
+    "^USMLALL_VG2_M2Z2Z_BtoS(_PSEUDO)?$")>;
 
 // Multi-vector unsigned by signed integer multiply-add long-long, 4-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instrs USMLALL_VG4_M4Z4Z_BtoS,
-    USMLALL_VG4_M4Z4Z_BtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instregex
+    "^USMLALL_VG4_M4Z4Z_BtoS(_PSEUDO)?$")>;
 
 // Multi-vector integer multiply-subtract long.
-def : InstRW<[C1ProWrite_2c_1CMEMML0], (instrs SMLSL_MZZ_HtoS,
-    SMLSL_MZZ_HtoS_PSEUDO, UMLSL_MZZ_HtoS, UMLSL_MZZ_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0], (instregex
+    "^(S|U)MLSL_MZZ_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector integer multiply-subtract long by indexed element.
-def : InstRW<[C1ProWrite_2c_1CMEMML0], (instrs SMLSL_MZZI_HtoS,
-    SMLSL_MZZI_HtoS_PSEUDO, UMLSL_MZZI_HtoS, UMLSL_MZZI_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0], (instregex
+    "^(S|U)MLSL_MZZI_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector integer multiply-subtract long by indexed element, 2-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0], (instrs SMLSL_VG2_M2ZZI_S,
-    SMLSL_VG2_M2ZZI_S_PSEUDO, UMLSL_VG2_M2ZZI_S, UMLSL_VG2_M2ZZI_S_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0], (instregex
+    "^(S|U)MLSL_VG2_M2ZZI_S(_PSEUDO)?$")>;
 
 // Multi-vector integer multiply-subtract long by indexed element, 4-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instrs SMLSL_VG4_M4ZZI_HtoS,
-    SMLSL_VG4_M4ZZI_HtoS_PSEUDO, UMLSL_VG4_M4ZZI_HtoS,
-    UMLSL_VG4_M4ZZI_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instregex
+    "^(S|U)MLSL_VG4_M4ZZI_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector integer multiply-subtract long by vector, 2-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0], (instrs SMLSL_VG2_M2ZZ_HtoS,
-    SMLSL_VG2_M2ZZ_HtoS_PSEUDO, UMLSL_VG2_M2ZZ_HtoS,
-    UMLSL_VG2_M2ZZ_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0], (instregex
+    "^(S|U)MLSL_VG2_M2ZZ_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector integer multiply-subtract long by vector, 4-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instrs SMLSL_VG4_M4ZZ_HtoS,
-    SMLSL_VG4_M4ZZ_HtoS_PSEUDO, UMLSL_VG4_M4ZZ_HtoS,
-    UMLSL_VG4_M4ZZ_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instregex
+    "^(S|U)MLSL_VG4_M4ZZ_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector integer multiply-subtract long, 2-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0], (instrs SMLSL_VG2_M2Z2Z_HtoS,
-    SMLSL_VG2_M2Z2Z_HtoS_PSEUDO, UMLSL_VG2_M2Z2Z_HtoS,
-    UMLSL_VG2_M2Z2Z_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0], (instregex
+    "^(S|U)MLSL_VG2_M2Z2Z_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector integer multiply-subtract long, 4-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instrs SMLSL_VG4_M4Z4Z_HtoS,
-    SMLSL_VG4_M4Z4Z_HtoS_PSEUDO, UMLSL_VG4_M4Z4Z_HtoS,
-    UMLSL_VG4_M4Z4Z_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instregex
+    "^(S|U)MLSL_VG4_M4Z4Z_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector integer multiply-subtract long-long.
-def : InstRW<[C1ProWrite_2c_1CMEMML0], (instrs SMLSLL_MZZ_BtoS,
-    SMLSLL_MZZ_BtoS_PSEUDO, UMLSLL_MZZ_BtoS, UMLSLL_MZZ_BtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0], (instregex
+    "^(S|U)MLSLL_MZZ_BtoS(_PSEUDO)?$")>;
 
 // Multi-vector integer multiply-subtract long-long by indexed element.
-def : InstRW<[C1ProWrite_2c_1CMEMML0], (instrs SMLSLL_MZZI_BtoS,
-    SMLSLL_MZZI_BtoS_PSEUDO, UMLSLL_MZZI_BtoS, UMLSLL_MZZI_BtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0], (instregex
+    "^(S|U)MLSLL_MZZI_BtoS(_PSEUDO)?$")>;
 
 // Multi-vector integer multiply-subtract long-long by indexed element, 2-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0], (instrs SMLSLL_VG2_M2ZZI_BtoS,
-    SMLSLL_VG2_M2ZZI_BtoS_PSEUDO, UMLSLL_VG2_M2ZZI_BtoS,
-    UMLSLL_VG2_M2ZZI_BtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0], (instregex
+    "^(S|U)MLSLL_VG2_M2ZZI_BtoS(_PSEUDO)?$")>;
 
 // Multi-vector integer multiply-subtract long-long by indexed element, 4-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instrs SMLSLL_VG4_M4ZZI_BtoS,
-    SMLSLL_VG4_M4ZZI_BtoS_PSEUDO, UMLSLL_VG4_M4ZZI_BtoS,
-    UMLSLL_VG4_M4ZZI_BtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instregex
+    "^(S|U)MLSLL_VG4_M4ZZI_BtoS(_PSEUDO)?$")>;
 
 // Multi-vector integer multiply-subtract long-long by vector, 2-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0], (instrs SMLSLL_VG2_M2ZZ_BtoS,
-    SMLSLL_VG2_M2ZZ_BtoS_PSEUDO, UMLSLL_VG2_M2ZZ_BtoS,
-    UMLSLL_VG2_M2ZZ_BtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0], (instregex
+    "^(S|U)MLSLL_VG2_M2ZZ_BtoS(_PSEUDO)?$")>;
 
 // Multi-vector integer multiply-subtract long-long by vector, 4-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instrs SMLSLL_VG4_M4ZZ_BtoS,
-    SMLSLL_VG4_M4ZZ_BtoS_PSEUDO, UMLSLL_VG4_M4ZZ_BtoS,
-    UMLSLL_VG4_M4ZZ_BtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instregex
+    "^(S|U)MLSLL_VG4_M4ZZ_BtoS(_PSEUDO)?$")>;
 
 // Multi-vector integer multiply-subtract long-long, 2-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0], (instrs SMLSLL_VG2_M2Z2Z_BtoS,
-    SMLSLL_VG2_M2Z2Z_BtoS_PSEUDO, UMLSLL_VG2_M2Z2Z_BtoS,
-    UMLSLL_VG2_M2Z2Z_BtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0], (instregex
+    "^(S|U)MLSLL_VG2_M2Z2Z_BtoS(_PSEUDO)?$")>;
 
 // Multi-vector integer multiply-subtract long-long, 4-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instrs SMLSLL_VG4_M4Z4Z_BtoS,
-    SMLSLL_VG4_M4Z4Z_BtoS_PSEUDO, UMLSLL_VG4_M4Z4Z_BtoS,
-    UMLSLL_VG4_M4Z4Z_BtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instregex
+    "^(S|U)MLSLL_VG4_M4Z4Z_BtoS(_PSEUDO)?$")>;
 
 // Integer sum of outer products and accumulate, 2-way.
-def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instrs SMOPA_MPPZZ_HtoS,
-    SMOPA_MPPZZ_HtoS_PSEUDO, UMOPA_MPPZZ_HtoS, UMOPA_MPPZZ_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instregex
+    "^(S|U)MOPA_MPPZZ_HtoS(_PSEUDO)?$")>;
 
 // Integer sum of outer products and accumulate, 4-way.
-def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instrs SMOPA_MPPZZ_S,
-    SMOPA_MPPZZ_S_PSEUDO, UMOPA_MPPZZ_S, UMOPA_MPPZZ_S_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instregex
+    "^(S|U)MOPA_MPPZZ_S(_PSEUDO)?$")>;
 
 // Integer sum of outer products and subtract, 2-way.
-def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instrs SMOPS_MPPZZ_HtoS,
-    SMOPS_MPPZZ_HtoS_PSEUDO, UMOPS_MPPZZ_HtoS, UMOPS_MPPZZ_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instregex
+    "^(S|U)MOPS_MPPZZ_HtoS(_PSEUDO)?$")>;
 
 // Integer sum of outer products and subtract, 4-way.
-def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instrs SMOPS_MPPZZ_S,
-    SMOPS_MPPZZ_S_PSEUDO, UMOPS_MPPZZ_S, UMOPS_MPPZZ_S_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instregex
+    "^(S|U)MOPS_MPPZZ_S(_PSEUDO)?$")>;
 
 // Multi-vector saturating extract narrow, 2-reg.
-def : InstRW<[C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc], (instrs SQCVT_Z2Z_StoH,
-    UQCVT_Z2Z_StoH)>;
+def : InstRW<[C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc], (instregex
+    "^(S|U)QCVT_Z2Z_StoH$")>;
 
 // Multi-vector saturating extract narrow, 4-reg.
-def : InstRW<[C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc], (instrs SQCVT_Z4Z_DtoH,
-    SQCVT_Z4Z_StoB, UQCVT_Z4Z_DtoH, UQCVT_Z4Z_StoB)>;
+def : InstRW<[C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc], (instregex
+    "^(S|U)QCVT_Z4Z_(DtoH|StoB)$")>;
 
 // Multi-vector signed saturating unsigned extract narrow, 2-reg.
 def : InstRW<[C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc], (instrs
     SQCVTU_Z2Z_StoH)>;
 
 // Multi-vector signed saturating unsigned extract narrow, 4-reg.
-def : InstRW<[C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc], (instrs SQCVTU_Z4Z_DtoH,
-    SQCVTU_Z4Z_StoB)>;
+def : InstRW<[C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc], (instregex
+    "^SQCVTU_Z4Z_(DtoH|StoB)$")>;
 
 // Multi-vector signed saturating doubling multiply high by vector, 2-reg.
-def : InstRW<[C1ProWrite_5c_1CMEVXALU_2rc], (instrs SQDMULH_VG2_2ZZ_B,
-    SQDMULH_VG2_2ZZ_D, SQDMULH_VG2_2ZZ_H, SQDMULH_VG2_2ZZ_S)>;
+def : InstRW<[C1ProWrite_5c_1CMEVXALU_2rc], (instregex
+    "^SQDMULH_VG2_2ZZ_(B|D|H|S)$")>;
 
 // Multi-vector signed saturating doubling multiply high by vector, 4-reg.
-def : InstRW<[C1ProWrite_5c_1CMEVXALU_4rc], (instrs SQDMULH_VG4_4ZZ_B,
-    SQDMULH_VG4_4ZZ_D, SQDMULH_VG4_4ZZ_H, SQDMULH_VG4_4ZZ_S)>;
+def : InstRW<[C1ProWrite_5c_1CMEVXALU_4rc], (instregex
+    "^SQDMULH_VG4_4ZZ_(B|D|H|S)$")>;
 
 // Multi-vector signed saturating doubling multiply high, 2-reg.
-def : InstRW<[C1ProWrite_4c_1CMEVXALU_2rc_T1], (instrs SQDMULH_VG2_2Z2Z_B,
-    SQDMULH_VG2_2Z2Z_D, SQDMULH_VG2_2Z2Z_H, SQDMULH_VG2_2Z2Z_S)>;
+def : InstRW<[C1ProWrite_4c_1CMEVXALU_2rc_T1], (instregex
+    "^SQDMULH_VG2_2Z2Z_(B|D|H|S)$")>;
 
 // Multi-vector signed saturating doubling multiply high, 4-reg.
-def : InstRW<[C1ProWrite_5c_1CMEVXALU_4rc], (instrs SQDMULH_VG4_4Z4Z_B,
-    SQDMULH_VG4_4Z4Z_D, SQDMULH_VG4_4Z4Z_H, SQDMULH_VG4_4Z4Z_S)>;
+def : InstRW<[C1ProWrite_5c_1CMEVXALU_4rc], (instregex
+    "^SQDMULH_VG4_4Z4Z_(B|D|H|S)$")>;
 
 // Multi-vector saturating rounding shift right narrow by immediate, 2-reg.
-def : InstRW<[C1ProWrite_4c_1CMEVXALU_2rc_T1], (instrs SQRSHR_VG2_Z2ZI_H,
-    UQRSHR_VG2_Z2ZI_H)>;
+def : InstRW<[C1ProWrite_4c_1CMEVXALU_2rc_T1], (instregex
+    "^(S|U)QRSHR_VG2_Z2ZI_H$")>;
 
 // Multi-vector saturating rounding shift right narrow by immediate, 4-reg.
-def : InstRW<[C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc], (instrs
-    SQRSHR_VG4_Z4ZI_B, SQRSHR_VG4_Z4ZI_H, UQRSHR_VG4_Z4ZI_B,
-    UQRSHR_VG4_Z4ZI_H)>;
+def : InstRW<[C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc], (instregex
+    "^(S|U)QRSHR_VG4_Z4ZI_(B|H)$")>;
 
 // Multi-vector signed saturating rounding shift right unsigned narrow by
 // immediate, 2-reg.
@@ -4128,137 +3846,124 @@ def : InstRW<[C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc], (instrs
 
 // Multi-vector signed saturating rounding shift right unsigned narrow by
 // immediate, 4-reg.
-def : InstRW<[C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc], (instrs
-    SQRSHRU_VG4_Z4ZI_B, SQRSHRU_VG4_Z4ZI_H)>;
+def : InstRW<[C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc], (instregex
+    "^SQRSHRU_VG4_Z4ZI_(B|H)$")>;
 
 // Multi-vector signed rounding shift left by vector, 2-reg.
-def : InstRW<[C1ProWrite_5c_1CMEVXALU_2rc], (instrs SRSHL_VG2_2ZZ_B,
-    SRSHL_VG2_2ZZ_D, SRSHL_VG2_2ZZ_H, SRSHL_VG2_2ZZ_S, URSHL_VG2_2ZZ_B,
-    URSHL_VG2_2ZZ_D, URSHL_VG2_2ZZ_H, URSHL_VG2_2ZZ_S)>;
+def : InstRW<[C1ProWrite_5c_1CMEVXALU_2rc], (instregex
+    "^(S|U)RSHL_VG2_2ZZ_(B|D|H|S)$")>;
 
 // Multi-vector signed rounding shift left by vector, 4-reg.
-def : InstRW<[C1ProWrite_6c_1CMEVXALU_4rc], (instrs SRSHL_VG4_4ZZ_B,
-    SRSHL_VG4_4ZZ_D, SRSHL_VG4_4ZZ_H, SRSHL_VG4_4ZZ_S, URSHL_VG4_4ZZ_B,
-    URSHL_VG4_4ZZ_D, URSHL_VG4_4ZZ_H, URSHL_VG4_4ZZ_S)>;
+def : InstRW<[C1ProWrite_6c_1CMEVXALU_4rc], (instregex
+    "^(S|U)RSHL_VG4_4ZZ_(B|D|H|S)$")>;
 
 // Multi-vector rounding shift left, 2-reg.
-def : InstRW<[C1ProWrite_4c_1CMEVXALU_2rc_T1], (instrs SRSHL_VG2_2Z2Z_B,
-    SRSHL_VG2_2Z2Z_D, SRSHL_VG2_2Z2Z_H, SRSHL_VG2_2Z2Z_S, URSHL_VG2_2Z2Z_B,
-    URSHL_VG2_2Z2Z_D, URSHL_VG2_2Z2Z_H, URSHL_VG2_2Z2Z_S)>;
+def : InstRW<[C1ProWrite_4c_1CMEVXALU_2rc_T1], (instregex
+    "^(S|U)RSHL_VG2_2Z2Z_(B|D|H|S)$")>;
 
 // Multi-vector rounding shift left, 4-reg.
-def : InstRW<[C1ProWrite_4c_1CMEVXALU_4rc], (instrs SRSHL_VG4_4Z4Z_B,
-    SRSHL_VG4_4Z4Z_D, SRSHL_VG4_4Z4Z_H, SRSHL_VG4_4Z4Z_S, URSHL_VG4_4Z4Z_B,
-    URSHL_VG4_4Z4Z_D, URSHL_VG4_4Z4Z_H, URSHL_VG4_4Z4Z_S)>;
+def : InstRW<[C1ProWrite_4c_1CMEVXALU_4rc], (instregex
+    "^(S|U)RSHL_VG4_4Z4Z_(B|D|H|S)$")>;
 
 // Subtract multi-vector from ZA array vecor accumulators, 2-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0], (instrs SUB_VG2_M2Z_S,
-    SUB_VG2_M2Z_S_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0], (instregex
+    "^SUB_VG2_M2Z_S(_PSEUDO)?$")>;
 
 // Subtract multi-vector from ZA array vecor accumulators, 4-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instrs SUB_VG4_M4Z_S,
-    SUB_VG4_M4Z_S_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instregex
+    "^SUB_VG4_M4Z_S(_PSEUDO)?$")>;
 
 // Subtract replicated single vector from multi-vector with ZA array vector
 // results, 2-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0], (instrs SUB_VG2_M2ZZ_S,
-    SUB_VG2_M2ZZ_S_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0], (instregex
+    "^SUB_VG2_M2ZZ_S(_PSEUDO)?$")>;
 
 // Subtract replicated single vector from multi-vector with ZA array vector
 // results, 4-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instrs SUB_VG4_M4ZZ_S,
-    SUB_VG4_M4ZZ_S_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instregex
+    "^SUB_VG4_M4ZZ_S(_PSEUDO)?$")>;
 
 // Subtract multi-vector from multi-vector with ZA array vector results, 2-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0], (instrs SUB_VG2_M2Z2Z_S,
-    SUB_VG2_M2Z2Z_S_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0], (instregex
+    "^SUB_VG2_M2Z2Z_S(_PSEUDO)?$")>;
 
 // Subtract multi-vector from multi-vector with ZA array vector results, 4-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instrs SUB_VG4_M4Z4Z_S,
-    SUB_VG4_M4Z4Z_S_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instregex
+    "^SUB_VG4_M4Z4Z_S(_PSEUDO)?$")>;
 
 // Sum of outer products and accumulate.
-def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instrs SUMOPA_MPPZZ_S,
-    SUMOPA_MPPZZ_S_PSEUDO, USMOPA_MPPZZ_S, USMOPA_MPPZZ_S_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instregex
+    "^(SUMOPA|USMOPA)_MPPZZ_S(_PSEUDO)?$")>;
 
 // Sum of outer products and subtract.
-def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instrs SUMOPS_MPPZZ_S,
-    SUMOPS_MPPZZ_S_PSEUDO, USMOPS_MPPZZ_S, USMOPS_MPPZZ_S_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instregex
+    "^(SUMOPS|USMOPS)_MPPZZ_S(_PSEUDO)?$")>;
 
 // Unpack and sign-extend multi-vector elements, 2-reg.
-def : InstRW<[C1ProWrite_4c_1CMEPERMS_T2], (instrs SUNPK_VG2_2ZZ_D,
-    SUNPK_VG2_2ZZ_H, SUNPK_VG2_2ZZ_S, UUNPK_VG2_2ZZ_D, UUNPK_VG2_2ZZ_H,
-    UUNPK_VG2_2ZZ_S)>;
+def : InstRW<[C1ProWrite_4c_1CMEPERMS_T2], (instregex
+    "^(S|U)UNPK_VG2_2ZZ_(D|H|S)$")>;
 
 // Unpack and sign-extend multi-vector elements, 4-reg.
-def : InstRW<[C1ProWrite_4c_1CMEPERMS_T1], (instrs SUNPK_VG4_4Z2Z_D,
-    SUNPK_VG4_4Z2Z_H, SUNPK_VG4_4Z2Z_S, UUNPK_VG4_4Z2Z_D, UUNPK_VG4_4Z2Z_H,
-    UUNPK_VG4_4Z2Z_S)>;
+def : InstRW<[C1ProWrite_4c_1CMEPERMS_T1], (instregex
+    "^(S|U)UNPK_VG4_4Z2Z_(D|H|S)$")>;
 
 // Multi-vector integer vertical dot-product by indexed element.
-def : InstRW<[C1ProWrite_4c_1CMEMML0_3rc], (instrs SUVDOT_VG4_M4ZZI_BToS,
-    SUVDOT_VG4_M4ZZI_BToS_PSEUDO, USVDOT_VG4_M4ZZI_BToS,
-    USVDOT_VG4_M4ZZI_BToS_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0_3rc], (instregex
+    "^(SUVDOT|USVDOT)_VG4_M4ZZI_BToS(_PSEUDO)?$")>;
 
 // Multi-vector integer vertical dot-product by indexed element, 2-reg.
-def : InstRW<[C1ProWrite_2c_1CMEMML0], (instrs SVDOT_VG2_M2ZZI_HtoS,
-    SVDOT_VG2_M2ZZI_HtoS_PSEUDO, UVDOT_VG2_M2ZZI_HtoS,
-    UVDOT_VG2_M2ZZI_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0], (instregex
+    "^(S|U)VDOT_VG2_M2ZZI_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector integer vertical dot-product by indexed element, 4-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0_4rc], (instrs SVDOT_VG4_M4ZZI_BtoS,
-    SVDOT_VG4_M4ZZI_BtoS_PSEUDO, UVDOT_VG4_M4ZZI_BtoS,
-    UVDOT_VG4_M4ZZI_BtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0_4rc], (instregex
+    "^(S|U)VDOT_VG4_M4ZZI_BtoS(_PSEUDO)?$")>;
 
 // -----------------------------------------------------------------------------
 // 3.12 SME Misc instructions / 3-11 SME Misc instructions.
 
 // Multi-vector conditionally select elements from two vectors, 2-reg.
-def : InstRW<[C1ProWrite_4c_1CMEPERMS_T1], (instrs SEL_VG2_2ZC2Z2Z_B,
-    SEL_VG2_2ZC2Z2Z_D, SEL_VG2_2ZC2Z2Z_H, SEL_VG2_2ZC2Z2Z_S)>;
+def : InstRW<[C1ProWrite_4c_1CMEPERMS_T1], (instregex
+    "^SEL_VG2_2ZC2Z2Z_(B|D|H|S)$")>;
 
 // Multi-vector conditionally select elements from two vectors, 4-reg.
-def : InstRW<[C1ProWrite_5c_1CMEPERMS], (instrs SEL_VG4_4ZC4Z4Z_B,
-    SEL_VG4_4ZC4Z4Z_D, SEL_VG4_4ZC4Z4Z_H, SEL_VG4_4ZC4Z4Z_S)>;
+def : InstRW<[C1ProWrite_5c_1CMEPERMS], (instregex
+    "^SEL_VG4_4ZC4Z4Z_(B|D|H|S)$")>;
 
 // Concatenate elements from two vectors.
-def : InstRW<[C1ProWrite_4c_1CMEPERMS_T2], (instrs UZP_VG2_2ZZZ_B,
-    UZP_VG2_2ZZZ_D, UZP_VG2_2ZZZ_H, UZP_VG2_2ZZZ_Q, UZP_VG2_2ZZZ_S)>;
+def : InstRW<[C1ProWrite_4c_1CMEPERMS_T2], (instregex
+    "^UZP_VG2_2ZZZ_(B|D|H|Q|S)$")>;
 
 // Concatenate elements from four vectors.
-def : InstRW<[C1ProWrite_4c_1CMEPERMS_T1], (instrs UZP_VG4_4Z4Z_B,
-    UZP_VG4_4Z4Z_D, UZP_VG4_4Z4Z_H, UZP_VG4_4Z4Z_Q, UZP_VG4_4Z4Z_S)>;
+def : InstRW<[C1ProWrite_4c_1CMEPERMS_T1], (instregex
+    "^UZP_VG4_4Z4Z_(B|D|H|Q|S)$")>;
 
 // Zero ZT0.
 def : InstRW<[C1ProWrite_1c_1CMERNMRET], (instrs ZERO_T)>;
 
 // Interleave elements from two vectors.
-def : InstRW<[C1ProWrite_4c_1CMEPERMS_T2], (instrs ZIP_VG2_2ZZZ_B,
-    ZIP_VG2_2ZZZ_D, ZIP_VG2_2ZZZ_H, ZIP_VG2_2ZZZ_Q, ZIP_VG2_2ZZZ_S)>;
+def : InstRW<[C1ProWrite_4c_1CMEPERMS_T2], (instregex
+    "^ZIP_VG2_2ZZZ_(B|D|H|Q|S)$")>;
 
 // Interleave elements from four vectors.
-def : InstRW<[C1ProWrite_4c_1CMEPERMS_T1], (instrs ZIP_VG4_4Z4Z_B,
-    ZIP_VG4_4Z4Z_D, ZIP_VG4_4Z4Z_H, ZIP_VG4_4Z4Z_Q, ZIP_VG4_4Z4Z_S)>;
+def : InstRW<[C1ProWrite_4c_1CMEPERMS_T1], (instregex
+    "^ZIP_VG4_4Z4Z_(B|D|H|Q|S)$")>;
 
 // -----------------------------------------------------------------------------
 // 3.13 SME MOV instructions / 3-12 SME MOV instructions.
 
 // Move two ZA single-vector groups to two vector registers.
-def : InstRW<[C1ProWrite_9c_1CMEMML1_5rc], (instrs MOVA_2ZMXI_H_B,
-    MOVA_2ZMXI_H_D, MOVA_2ZMXI_H_H, MOVA_2ZMXI_H_S, MOVA_2ZMXI_V_B,
-    MOVA_2ZMXI_V_D, MOVA_2ZMXI_V_H, MOVA_2ZMXI_V_S)>;
+def : InstRW<[C1ProWrite_9c_1CMEMML1_5rc], (instregex
+    "^MOVA_2ZMXI_(H|V)_(B|D|H|S)$")>;
 
 // Move four ZA single-vector groups to four vector registers.
-def : InstRW<[C1ProWrite_13c_1CMEMML1_1CMEPERM_5d10rc], (instrs MOVA_4ZMXI_H_B,
-    MOVA_4ZMXI_H_D, MOVA_4ZMXI_H_H, MOVA_4ZMXI_H_S, MOVA_4ZMXI_V_B,
-    MOVA_4ZMXI_V_D, MOVA_4ZMXI_V_H, MOVA_4ZMXI_V_S)>;
+def : InstRW<[C1ProWrite_13c_1CMEMML1_1CMEPERM_5d10rc], (instregex
+    "^MOVA_4ZMXI_(H|V)_(B|D|H|S)$")>;
 
 // Move one or two ZA tile slices to one or two vector registers.
-def : InstRW<[C1ProWrite_9c_1CMEMML1], (instrs EXTRACT_ZPMXI_H_B,
-    EXTRACT_ZPMXI_H_D, EXTRACT_ZPMXI_H_H, EXTRACT_ZPMXI_H_Q, EXTRACT_ZPMXI_H_S,
-    EXTRACT_ZPMXI_V_B, EXTRACT_ZPMXI_V_D, EXTRACT_ZPMXI_V_H)>;
-def : InstRW<[C1ProWrite_9c_1CMEMML1], (instrs EXTRACT_ZPMXI_V_Q,
-    EXTRACT_ZPMXI_V_S, MOVA_VG2_2ZMXI)>;
+def : InstRW<[C1ProWrite_9c_1CMEMML1], (instregex
+    "^EXTRACT_ZPMXI_(H|V)_(B|D|H|Q|S)$",
+    "^MOVA_VG2_2ZMXI$")>;
 
 // Move four ZA tile slices to four vector registers.
 def : InstRW<[C1ProWrite_9c_1CMEMML1_2rc], (instrs MOVA_VG4_4ZMXI)>;
@@ -4276,12 +3981,12 @@ def : InstRW<[C1ProWrite_5c_1CMEMML0], (instregex
     "^INSERT_MXIPZ_(H|V)_((B|D|H|Q|S)|PSEUDO_(B|D|H|Q|S))$")>;
 
 // Move two vector registers to two ZA tile slices.
-def : InstRW<[C1ProWrite_5c_1CMEMML0], (instrs MOVA_VG2_MXI2Z,
-    MOVA_VG2_MXI2Z_PSEUDO)>;
+def : InstRW<[C1ProWrite_5c_1CMEMML0], (instregex
+    "^MOVA_VG2_MXI2Z(_PSEUDO)?$")>;
 
 // Move four vector registers to four ZA tile slices.
-def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instrs MOVA_VG4_MXI4Z,
-    MOVA_VG4_MXI4Z_PSEUDO)>;
+def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instregex
+    "^MOVA_VG4_MXI4Z(_PSEUDO)?$")>;
 
 // Move 8 bytes from general-purpose register to ZT0.
 def : InstRW<[C1ProWrite_4c_1CMEPERMF_T1], (instrs MOVT_TIX)>;
@@ -4293,27 +3998,27 @@ def : InstRW<[C1ProWrite_8c_1CMEPERMF_1CMEVX0ALU], (instrs MOVT_XTI)>;
 // 3.14 SME LOOKUP instructions / 3-13 SME LOOKUP instructions.
 
 // Lookup table read with 2-bit/4-bit indexes.
-def : InstRW<[C1ProWrite_4c_1CMEPERMF_T1], (instrs LUTI2_ZTZI_B, LUTI2_ZTZI_H,
-    LUTI2_ZTZI_S, LUTI4_ZTZI_B, LUTI4_ZTZI_H, LUTI4_ZTZI_S)>;
+def : InstRW<[C1ProWrite_4c_1CMEPERMF_T1], (instregex
+    "^LUTI(2|4)_ZTZI_(B|H|S)$")>;
 
 // Lookup table read with 2-bit/4-bit indexes, 2-reg.
-def : InstRW<[C1ProWrite_5c_1CMEPERMF_2rc], (instrs LUTI2_2ZTZI_B,
-    LUTI2_2ZTZI_H, LUTI2_2ZTZI_S, LUTI4_2ZTZI_B, LUTI4_2ZTZI_H, LUTI4_2ZTZI_S)>;
+def : InstRW<[C1ProWrite_5c_1CMEPERMF_2rc], (instregex
+    "^LUTI(2|4)_2ZTZI_(B|H|S)$")>;
 
 // Lookup table read with 2-bit/4-bit indexes, 4-reg.
-def : InstRW<[C1ProWrite_7c_1CMEPERMF_4rc], (instrs LUTI2_4ZTZI_B,
-    LUTI2_4ZTZI_H, LUTI2_4ZTZI_S, LUTI4_4ZTZI_H, LUTI4_4ZTZI_S)>;
+def : InstRW<[C1ProWrite_7c_1CMEPERMF_4rc], (instregex
+    "^LUTI(2_4ZTZI_(B|H|S)|4_4ZTZI_(H|S))$")>;
 
 // -----------------------------------------------------------------------------
 // 3.15 SME FP instructions / 3-14 SME FP instructions.
 
 // Floating-point add multi-vector to ZA array vector accumulators, 2-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0], (instrs FADD_VG2_M2Z_S,
-    FADD_VG2_M2Z_S_PSEUDO, FSUB_VG2_M2Z_S, FSUB_VG2_M2Z_S_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0], (instregex
+    "^(FADD|FSUB)_VG2_M2Z_S(_PSEUDO)?$")>;
 
 // Floating-point add multi-vector to ZA array vector accumulators, 4-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instrs FADD_VG4_M4Z_S,
-    FADD_VG4_M4Z_S_PSEUDO, FSUB_VG4_M4Z_S, FSUB_VG4_M4Z_S_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instregex
+    "^(FADD|FSUB)_VG4_M4Z_S(_PSEUDO)?$")>;
 
 // Multi-vector floating-point convert from single-precision to packed
 // half-precision.
@@ -4325,132 +4030,121 @@ def : InstRW<[C1ProWrite_4c_1CMEVXALU_1CMEPERMS_2d1rc], (instrs
     FCVTN_Z2Z_StoH)>;
 
 // Multi-vector floating-point convert to integer, rounding toward zero, 2-reg.
-def : InstRW<[C1ProWrite_4c_1CMEVXALU_2rc_T1], (instrs FCVTZS_2Z2Z_StoS,
-    FCVTZU_2Z2Z_StoS)>;
+def : InstRW<[C1ProWrite_4c_1CMEVXALU_2rc_T1], (instregex
+    "^FCVTZ(S|U)_2Z2Z_StoS$")>;
 
 // Multi-vector floating-point convert to integer, rounding toward zero, 4-reg.
-def : InstRW<[C1ProWrite_4c_1CMEVXALU_4rc], (instrs FCVTZS_4Z4Z_StoS,
-    FCVTZU_4Z4Z_StoS)>;
+def : InstRW<[C1ProWrite_4c_1CMEVXALU_4rc], (instregex
+    "^FCVTZ(S|U)_4Z4Z_StoS$")>;
 
 // Multi-vector half-precision floating-point dot-product by indexed element,
 // 2-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0], (instrs FDOT_VG2_M2ZZI_HtoS,
-    FDOT_VG2_M2ZZI_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0], (instregex
+    "^FDOT_VG2_M2ZZI_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector half-precision floating-point dot-product by indexed element,
 // 4-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instrs FDOT_VG4_M4ZZI_HtoS,
-    FDOT_VG4_M4ZZI_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instregex
+    "^FDOT_VG4_M4ZZI_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector half-precision floating-point dot-product by vector, 2-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0], (instrs FDOT_VG2_M2ZZ_HtoS,
-    FDOT_VG2_M2ZZ_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0], (instregex
+    "^FDOT_VG2_M2ZZ_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector half-precision floating-point dot-product by vector, 4-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instrs FDOT_VG4_M4ZZ_HtoS,
-    FDOT_VG4_M4ZZ_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instregex
+    "^FDOT_VG4_M4ZZ_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector half-precision floating-point dot-product, 2-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0], (instrs FDOT_VG2_M2Z2Z_HtoS,
-    FDOT_VG2_M2Z2Z_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0], (instregex
+    "^FDOT_VG2_M2Z2Z_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector half-precision floating-point dot-product, 4-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instrs FDOT_VG4_M4Z4Z_HtoS,
-    FDOT_VG4_M4Z4Z_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instregex
+    "^FDOT_VG4_M4Z4Z_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector floating-point min/max by vector, 2-reg.
-def : InstRW<[C1ProWrite_5c_1CMEVXALU_2rc], (instrs FMAX_VG2_2ZZ_D,
-    FMAX_VG2_2ZZ_H, FMAX_VG2_2ZZ_S, FMIN_VG2_2ZZ_D, FMIN_VG2_2ZZ_H,
-    FMIN_VG2_2ZZ_S)>;
+def : InstRW<[C1ProWrite_5c_1CMEVXALU_2rc], (instregex
+    "^(FMAX|FMIN)_VG2_2ZZ_(D|H|S)$")>;
 
 // Multi-vector floating-point min/max by vector, 4-reg.
-def : InstRW<[C1ProWrite_5c_1CMEVXALU_4rc], (instrs FMAX_VG4_4ZZ_D,
-    FMAX_VG4_4ZZ_H, FMAX_VG4_4ZZ_S, FMIN_VG4_4ZZ_D, FMIN_VG4_4ZZ_H,
-    FMIN_VG4_4ZZ_S)>;
+def : InstRW<[C1ProWrite_5c_1CMEVXALU_4rc], (instregex
+    "^(FMAX|FMIN)_VG4_4ZZ_(D|H|S)$")>;
 
 // Multi-vector floating-point min/max number by vector, 2-reg.
-def : InstRW<[C1ProWrite_4c_1CMEVXALU_2rc_T1], (instrs FMAXNM_VG2_2ZZ_D,
-    FMAXNM_VG2_2ZZ_H, FMAXNM_VG2_2ZZ_S, FMINNM_VG2_2ZZ_D, FMINNM_VG2_2ZZ_H,
-    FMINNM_VG2_2ZZ_S)>;
+def : InstRW<[C1ProWrite_4c_1CMEVXALU_2rc_T1], (instregex
+    "^(FMAXNM|FMINNM)_VG2_2ZZ_(D|H|S)$")>;
 
 // Multi-vector floating-point min/max number by vector, 4-reg.
-def : InstRW<[C1ProWrite_5c_1CMEVXALU_4rc], (instrs FMAXNM_VG4_4ZZ_D,
-    FMAXNM_VG4_4ZZ_H, FMAXNM_VG4_4ZZ_S, FMINNM_VG4_4ZZ_D, FMINNM_VG4_4ZZ_H,
-    FMINNM_VG4_4ZZ_S)>;
+def : InstRW<[C1ProWrite_5c_1CMEVXALU_4rc], (instregex
+    "^(FMAXNM|FMINNM)_VG4_4ZZ_(D|H|S)$")>;
 
 // Multi-vector floating-point fused multiply-add by indexed element, 2-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0], (instrs FMLA_VG2_M2ZZI_S,
-    FMLA_VG2_M2ZZI_S_PSEUDO, FMLS_VG2_M2ZZI_S, FMLS_VG2_M2ZZI_S_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0], (instregex
+    "^FML(A|S)_VG2_M2ZZI_S(_PSEUDO)?$")>;
 
 // Multi-vector floating-point fused multiply-add by indexed element, 4-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instrs FMLA_VG4_M4ZZI_S,
-    FMLA_VG4_M4ZZI_S_PSEUDO, FMLS_VG4_M4ZZI_S, FMLS_VG4_M4ZZI_S_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instregex
+    "^FML(A|S)_VG4_M4ZZI_S(_PSEUDO)?$")>;
 
 // Multi-vector floating-point fused multiply-add by vector, 2-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0], (instrs FMLA_VG2_M2ZZ_S,
-    FMLA_VG2_M2ZZ_S_PSEUDO, FMLS_VG2_M2ZZ_S, FMLS_VG2_M2ZZ_S_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0], (instregex
+    "^FML(A|S)_VG2_M2ZZ_S(_PSEUDO)?$")>;
 
 // Multi-vector floating-point fused multiply-add by vector, 4-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instrs FMLA_VG4_M4ZZ_S,
-    FMLA_VG4_M4ZZ_S_PSEUDO, FMLS_VG4_M4ZZ_S, FMLS_VG4_M4ZZ_S_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instregex
+    "^FML(A|S)_VG4_M4ZZ_S(_PSEUDO)?$")>;
 
 // Multi-vector floating-point fused multiply-add, 2-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0], (instrs FMLA_VG2_M2Z2Z_S,
-    FMLA_VG2_M2Z2Z_S_PSEUDO, FMLS_VG2_M2Z2Z_S, FMLS_VG2_M2Z2Z_S_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0], (instregex
+    "^FML(A|S)_VG2_M2Z2Z_S(_PSEUDO)?$")>;
 
 // Multi-vector floating-point fused multiply-add, 4-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instrs FMLA_VG4_M4Z4Z_S,
-    FMLA_VG4_M4Z4Z_S_PSEUDO, FMLS_VG4_M4Z4Z_S, FMLS_VG4_M4Z4Z_S_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instregex
+    "^FML(A|S)_VG4_M4Z4Z_S(_PSEUDO)?$")>;
 
 // Multi-vector floating-point multiply-subtract long by indexed element, 2-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0], (instrs FMLAL_VG2_M2ZZI_HtoS,
-    FMLAL_VG2_M2ZZI_HtoS_PSEUDO, FMLSL_VG2_M2ZZI_HtoS,
-    FMLSL_VG2_M2ZZI_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0], (instregex
+    "^FML(A|S)L_VG2_M2ZZI_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector floating-point multiply-subtract long by indexed element, 4-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instrs FMLAL_VG4_M4ZZI_HtoS,
-    FMLAL_VG4_M4ZZI_HtoS_PSEUDO, FMLSL_VG4_M4ZZI_HtoS,
-    FMLSL_VG4_M4ZZI_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instregex
+    "^FML(A|S)L_VG4_M4ZZI_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector floating-point multiply-add long by vector, 2-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0], (instrs FMLAL_VG2_M2ZZ_HtoS,
-    FMLAL_VG2_M2ZZ_HtoS_PSEUDO, FMLSL_VG2_M2ZZ_HtoS,
-    FMLSL_VG2_M2ZZ_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0], (instregex
+    "^FML(A|S)L_VG2_M2ZZ_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector floating-point multiply-add long by vector, 4-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instrs FMLAL_VG4_M4ZZ_HtoS,
-    FMLAL_VG4_M4ZZ_HtoS_PSEUDO, FMLSL_VG4_M4ZZ_HtoS,
-    FMLSL_VG4_M4ZZ_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instregex
+    "^FML(A|S)L_VG4_M4ZZ_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector floating-point multiply-add long, 2-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0], (instrs FMLAL_VG2_M2Z2Z_HtoS,
-    FMLAL_VG2_M2Z2Z_HtoS_PSEUDO, FMLSL_VG2_M2Z2Z_HtoS,
-    FMLSL_VG2_M2Z2Z_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0], (instregex
+    "^FML(A|S)L_VG2_M2Z2Z_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector floating-point multiply-add long, 4-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instrs FMLAL_VG4_M4Z4Z_HtoS,
-    FMLAL_VG4_M4Z4Z_HtoS_PSEUDO, FMLSL_VG4_M4Z4Z_HtoS,
-    FMLSL_VG4_M4Z4Z_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instregex
+    "^FML(A|S)L_VG4_M4Z4Z_HtoS(_PSEUDO)?$")>;
 
 // Floating-point outer product and accumulate, single precision.
-def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instrs FMOPAL_MPPZZ,
-    FMOPAL_MPPZZ_PSEUDO, FMOPA_MPPZZ_S, FMOPA_MPPZZ_S_PSEUDO, FMOPSL_MPPZZ,
-    FMOPSL_MPPZZ_PSEUDO, FMOPS_MPPZZ_S, FMOPS_MPPZZ_S_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instregex
+    "^FMOP(A|S)(L_MPPZZ(_PSEUDO)?|_MPPZZ_S(_PSEUDO)?)$")>;
 
 // Multi-vector floating-point round to integral value, to nearest with ties
 // away from zero, 2-reg.
-def : InstRW<[C1ProWrite_4c_1CMEVXALU_2rc_T1], (instrs FRINTA_2Z2Z_S,
-    FRINTM_2Z2Z_S, FRINTN_2Z2Z_S, FRINTP_2Z2Z_S)>;
+def : InstRW<[C1ProWrite_4c_1CMEVXALU_2rc_T1], (instregex
+    "^FRINT(A|M|N|P)_2Z2Z_S$")>;
 
 // Multi-vector floating-point round to integral value, to nearest with ties
 // away from zero, 4-reg.
-def : InstRW<[C1ProWrite_5c_1CMEVXALU_4rc], (instrs FRINTA_4Z4Z_S,
-    FRINTM_4Z4Z_S, FRINTN_4Z4Z_S, FRINTP_4Z4Z_S)>;
+def : InstRW<[C1ProWrite_5c_1CMEVXALU_4rc], (instregex
+    "^FRINT(A|M|N|P)_4Z4Z_S$")>;
 
 // Multi-vector half-precision floating-point vertical dot-product by indexed
 // element.
-def : InstRW<[C1ProWrite_4c_1CMEMML0], (instrs FVDOT_VG2_M2ZZI_HtoS,
-    FVDOT_VG2_M2ZZI_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0], (instregex
+    "^FVDOT_VG2_M2ZZI_HtoS(_PSEUDO)?$")>;
 
 // -----------------------------------------------------------------------------
 // 3.16 SME BF16 instructions / 3-15 SME BF16 instructions.
@@ -4465,112 +4159,105 @@ def : InstRW<[C1ProWrite_7c_1CMEVXALU_1CMEPERMS_2d1rc], (instrs
     BFCVTN_Z2Z_StoH)>;
 
 // Multi-vector BFloat16 floating-point dot-product by indexed element, 2-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0], (instrs BFDOT_VG2_M2ZZI_HtoS,
-    BFDOT_VG2_M2ZZI_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0], (instregex
+    "^BFDOT_VG2_M2ZZI_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector BFloat16 floating-point dot-product by indexed element, 4-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instrs BFDOT_VG4_M4ZZI_HtoS,
-    BFDOT_VG4_M4ZZI_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instregex
+    "^BFDOT_VG4_M4ZZI_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector BFloat16 floating-point dot-product by vector, 2-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0], (instrs BFDOT_VG2_M2ZZ_HtoS,
-    BFDOT_VG2_M2ZZ_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0], (instregex
+    "^BFDOT_VG2_M2ZZ_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector BFloat16 floating-point dot-product by vector, 4-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instrs BFDOT_VG4_M4ZZ_HtoS,
-    BFDOT_VG4_M4ZZ_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instregex
+    "^BFDOT_VG4_M4ZZ_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector BFloat16 floating-point dot-product, 2-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0], (instrs BFDOT_VG2_M2Z2Z_HtoS,
-    BFDOT_VG2_M2Z2Z_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0], (instregex
+    "^BFDOT_VG2_M2Z2Z_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector BFloat16 floating-point dot-product, 4-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instrs BFDOT_VG4_M4Z4Z_HtoS,
-    BFDOT_VG4_M4Z4Z_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instregex
+    "^BFDOT_VG4_M4Z4Z_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector BFloat16 floating-point multiply-add/sub long by indexed
 // element, 2-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0], (instrs BFMLAL_VG2_M2ZZI_HtoS,
-    BFMLAL_VG2_M2ZZI_HtoS_PSEUDO, BFMLSL_VG2_M2ZZI_HtoS,
-    BFMLSL_VG2_M2ZZI_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0], (instregex
+    "^BFML(A|S)L_VG2_M2ZZI_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector BFloat16 floating-point multiply-add/sub long by indexed
 // element, 4-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instrs BFMLAL_VG4_M4ZZI_HtoS,
-    BFMLAL_VG4_M4ZZI_HtoS_PSEUDO, BFMLSL_VG4_M4ZZI_HtoS,
-    BFMLSL_VG4_M4ZZI_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instregex
+    "^BFML(A|S)L_VG4_M4ZZI_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector BFloat16 floating-point multiply-add/sub long by vector, 2-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0], (instrs BFMLAL_VG2_M2ZZ_HtoS,
-    BFMLAL_VG2_M2ZZ_HtoS_PSEUDO, BFMLSL_VG2_M2ZZ_HtoS,
-    BFMLSL_VG2_M2ZZ_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0], (instregex
+    "^BFML(A|S)L_VG2_M2ZZ_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector BFloat16 floating-point multiply-add/sub long by vector, 4-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instrs BFMLAL_VG4_M4ZZ_HtoS,
-    BFMLAL_VG4_M4ZZ_HtoS_PSEUDO, BFMLSL_VG4_M4ZZ_HtoS,
-    BFMLSL_VG4_M4ZZ_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instregex
+    "^BFML(A|S)L_VG4_M4ZZ_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector BFloat16 floating-point multiply-add/sub long, 2-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0], (instrs BFMLAL_VG2_M2Z2Z_HtoS,
-    BFMLAL_VG2_M2Z2Z_HtoS_PSEUDO, BFMLSL_VG2_M2Z2Z_HtoS,
-    BFMLSL_VG2_M2Z2Z_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0], (instregex
+    "^BFML(A|S)L_VG2_M2Z2Z_HtoS(_PSEUDO)?$")>;
 
 // Multi-vector BFloat16 floating-point multiply-add/sub long, 4-reg.
-def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instrs BFMLAL_VG4_M4Z4Z_HtoS,
-    BFMLAL_VG4_M4Z4Z_HtoS_PSEUDO, BFMLSL_VG4_M4Z4Z_HtoS,
-    BFMLSL_VG4_M4Z4Z_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instregex
+    "^BFML(A|S)L_VG4_M4Z4Z_HtoS(_PSEUDO)?$")>;
 
 // BFloat16 sum of outer products and accumulate/subtract)
-def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instrs BFMOPA_MPPZZ,
-    BFMOPA_MPPZZ_PSEUDO, BFMOPS_MPPZZ, BFMOPS_MPPZZ_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instregex
+    "^BFMOP(A|S)_MPPZZ(_PSEUDO)?$")>;
 
 // Multi-vector BFloat16 floating-point vertical dot-product by indexed element.
-def : InstRW<[C1ProWrite_4c_1CMEMML0], (instrs BFVDOT_VG2_M2ZZI_HtoS,
-    BFVDOT_VG2_M2ZZI_HtoS_PSEUDO)>;
+def : InstRW<[C1ProWrite_4c_1CMEMML0], (instregex
+    "^BFVDOT_VG2_M2ZZI_HtoS(_PSEUDO)?$")>;
 
 // -----------------------------------------------------------------------------
 // 3.17 SME LOAD instructions / 3-16 SME LOAD instructions.
 
 // Contiguous load to multiple strided vectors (immediate index), 2-reg.
-def : InstRW<[C1ProWrite_2c_1CMELD], (instrs LD1B_2Z_STRIDED_IMM,
-    LD1D_2Z_STRIDED_IMM, LD1H_2Z_STRIDED_IMM, LD1W_2Z_STRIDED_IMM)>;
+def : InstRW<[C1ProWrite_2c_1CMELD], (instregex
+    "^LD1(B|D|H|W)_2Z_STRIDED_IMM$")>;
 
 // Contiguous load to multiple strided vectors (immediate index), 4-reg.
-def : InstRW<[C1ProWrite_2c_1CMELD_2rc], (instrs LD1B_4Z_STRIDED_IMM,
-    LD1D_4Z_STRIDED_IMM, LD1H_4Z_STRIDED_IMM, LD1W_4Z_STRIDED_IMM)>;
+def : InstRW<[C1ProWrite_2c_1CMELD_2rc], (instregex
+    "^LD1(B|D|H|W)_4Z_STRIDED_IMM$")>;
 
 // Contiguous load to multiple strided vectors (scalar index), 2-reg.
-def : InstRW<[C1ProWrite_2c_1CMELD], (instrs LD1B_2Z_STRIDED, LD1D_2Z_STRIDED,
-    LD1H_2Z_STRIDED, LD1W_2Z_STRIDED)>;
+def : InstRW<[C1ProWrite_2c_1CMELD], (instregex
+    "^LD1(B|D|H|W)_2Z_STRIDED$")>;
 
 // Contiguous load to multiple strided vectors (scalar index), 4-reg.
-def : InstRW<[C1ProWrite_2c_1CMELD_2rc], (instrs LD1B_4Z_STRIDED,
-    LD1D_4Z_STRIDED, LD1H_4Z_STRIDED, LD1W_4Z_STRIDED)>;
+def : InstRW<[C1ProWrite_2c_1CMELD_2rc], (instregex
+    "^LD1(B|D|H|W)_4Z_STRIDED$")>;
 
 // Contiguous load to ZA tile slice.
-def : InstRW<[C1ProWrite_7c_1CMELD], (instrs LD1_MXIPXX_H_B, LD1_MXIPXX_H_D,
-    LD1_MXIPXX_H_H, LD1_MXIPXX_H_S, LD1_MXIPXX_V_B, LD1_MXIPXX_V_D,
-    LD1_MXIPXX_V_H, LD1_MXIPXX_V_S)>;
+def : InstRW<[C1ProWrite_7c_1CMELD], (instregex
+    "^LD1_MXIPXX_(H|V)_(B|D|H|S)$")>;
 
 // Contiguous load non-temporal to multiple strided vectors (immediate index),
 // 2-reg.
-def : InstRW<[C1ProWrite_2c_1CMELD], (instrs LDNT1B_2Z_STRIDED_IMM,
-    LDNT1D_2Z_STRIDED_IMM, LDNT1H_2Z_STRIDED_IMM, LDNT1W_2Z_STRIDED_IMM)>;
+def : InstRW<[C1ProWrite_2c_1CMELD], (instregex
+    "^LDNT1(B|D|H|W)_2Z_STRIDED_IMM$")>;
 
 // Contiguous load non-temporal to multiple strided vectors (immediate index),
 // 4-reg.
-def : InstRW<[C1ProWrite_2c_1CMELD_2rc], (instrs LDNT1B_4Z_STRIDED_IMM,
-    LDNT1D_4Z_STRIDED_IMM, LDNT1H_4Z_STRIDED_IMM, LDNT1W_4Z_STRIDED_IMM)>;
+def : InstRW<[C1ProWrite_2c_1CMELD_2rc], (instregex
+    "^LDNT1(B|D|H|W)_4Z_STRIDED_IMM$")>;
 
 // Contiguous load non-temporal to multiple strided vectors (scalar index),
 // 2-reg.
-def : InstRW<[C1ProWrite_2c_1CMELD], (instrs LDNT1B_2Z_STRIDED,
-    LDNT1D_2Z_STRIDED, LDNT1H_2Z_STRIDED, LDNT1W_2Z_STRIDED)>;
+def : InstRW<[C1ProWrite_2c_1CMELD], (instregex
+    "^LDNT1(B|D|H|W)_2Z_STRIDED$")>;
 
 // Contiguous load non-temporal to multiple strided vectors (scalar index),
 // 4-reg.
-def : InstRW<[C1ProWrite_2c_1CMELD_2rc], (instrs LDNT1B_4Z_STRIDED,
-    LDNT1D_4Z_STRIDED, LDNT1H_4Z_STRIDED, LDNT1W_4Z_STRIDED)>;
+def : InstRW<[C1ProWrite_2c_1CMELD_2rc], (instregex
+    "^LDNT1(B|D|H|W)_4Z_STRIDED$")>;
 
 // Load ZA array vector.
 def : InstRW<[C1ProWrite_7c_1CMELD], (instrs LDR_ZA)>;
@@ -4579,51 +4266,51 @@ def : InstRW<[C1ProWrite_7c_1CMELD], (instrs LDR_ZA)>;
 def : InstRW<[C1ProWrite_2c_1CMELD], (instrs LDR_TX)>;
 
 // Contiguous load of quadwords to 128-bit element ZA tile slice.
-def : InstRW<[C1ProWrite_2c_1CMELD], (instrs LD1_MXIPXX_H_Q, LD1_MXIPXX_V_Q)>;
+def : InstRW<[C1ProWrite_2c_1CMELD], (instregex
+    "^LD1_MXIPXX_(H|V)_Q$")>;
 
 // -----------------------------------------------------------------------------
 // 3.18 SME STORE instructions / 3-17 SME STORE instructions.
 
 // Contiguous store from multiple strided vectors (immediate index), 2-reg.
-def : InstRW<[C1ProWrite_2c_1CMEST], (instrs ST1B_2Z_STRIDED_IMM,
-    ST1D_2Z_STRIDED_IMM, ST1H_2Z_STRIDED_IMM, ST1W_2Z_STRIDED_IMM)>;
+def : InstRW<[C1ProWrite_2c_1CMEST], (instregex
+    "^ST1(B|D|H|W)_2Z_STRIDED_IMM$")>;
 
 // Contiguous store from multiple strided vectors (immediate index), 4-reg.
-def : InstRW<[C1ProWrite_2c_1CMEST_2rc], (instrs ST1B_4Z_STRIDED_IMM,
-    ST1D_4Z_STRIDED_IMM, ST1H_4Z_STRIDED_IMM, ST1W_4Z_STRIDED_IMM)>;
+def : InstRW<[C1ProWrite_2c_1CMEST_2rc], (instregex
+    "^ST1(B|D|H|W)_4Z_STRIDED_IMM$")>;
 
 // Contiguous store from multiple strided vectors (scalar index), 2-reg.
-def : InstRW<[C1ProWrite_2c_1CMEST], (instrs ST1B_2Z_STRIDED, ST1D_2Z_STRIDED,
-    ST1H_2Z_STRIDED, ST1W_2Z_STRIDED)>;
+def : InstRW<[C1ProWrite_2c_1CMEST], (instregex
+    "^ST1(B|D|H|W)_2Z_STRIDED$")>;
 
 // Contiguous store from multiple strided vectors (scalar index), 4-reg.
-def : InstRW<[C1ProWrite_2c_1CMEST_2rc], (instrs ST1B_4Z_STRIDED,
-    ST1D_4Z_STRIDED, ST1H_4Z_STRIDED, ST1W_4Z_STRIDED)>;
+def : InstRW<[C1ProWrite_2c_1CMEST_2rc], (instregex
+    "^ST1(B|D|H|W)_4Z_STRIDED$")>;
 
 // Contiguous store from ZA tile slice.
-def : InstRW<[C1ProWrite_11c_1CMEST], (instrs ST1_MXIPXX_H_B, ST1_MXIPXX_H_D,
-    ST1_MXIPXX_H_H, ST1_MXIPXX_H_S, ST1_MXIPXX_V_B, ST1_MXIPXX_V_D,
-    ST1_MXIPXX_V_H, ST1_MXIPXX_V_S)>;
+def : InstRW<[C1ProWrite_11c_1CMEST], (instregex
+    "^ST1_MXIPXX_(H|V)_(B|D|H|S)$")>;
 
 // Contiguous store non-temporal from multiple strided vectors (immediate
 // index), 2-reg.
-def : InstRW<[C1ProWrite_2c_1CMEST], (instrs STNT1B_2Z_STRIDED_IMM,
-    STNT1D_2Z_STRIDED_IMM, STNT1H_2Z_STRIDED_IMM, STNT1W_2Z_STRIDED_IMM)>;
+def : InstRW<[C1ProWrite_2c_1CMEST], (instregex
+    "^STNT1(B|D|H|W)_2Z_STRIDED_IMM$")>;
 
 // Contiguous store non-temporal from multiple strided vectors (immediate
 // index), 4-reg.
-def : InstRW<[C1ProWrite_2c_1CMEST_2rc], (instrs STNT1B_4Z_STRIDED_IMM,
-    STNT1D_4Z_STRIDED_IMM, STNT1H_4Z_STRIDED_IMM, STNT1W_4Z_STRIDED_IMM)>;
+def : InstRW<[C1ProWrite_2c_1CMEST_2rc], (instregex
+    "^STNT1(B|D|H|W)_4Z_STRIDED_IMM$")>;
 
 // Contiguous store non-temporal from multiple strided vectors (scalar index),
 // 2-reg.
-def : InstRW<[C1ProWrite_2c_1CMEST], (instrs STNT1B_2Z_STRIDED,
-    STNT1D_2Z_STRIDED, STNT1H_2Z_STRIDED, STNT1W_2Z_STRIDED)>;
+def : InstRW<[C1ProWrite_2c_1CMEST], (instregex
+    "^STNT1(B|D|H|W)_2Z_STRIDED$")>;
 
 // Contiguous store non-temporal from multiple strided vectors (scalar index),
 // 4-reg.
-def : InstRW<[C1ProWrite_2c_1CMEST_2rc], (instrs STNT1B_4Z_STRIDED,
-    STNT1D_4Z_STRIDED, STNT1H_4Z_STRIDED, STNT1W_4Z_STRIDED)>;
+def : InstRW<[C1ProWrite_2c_1CMEST_2rc], (instregex
+    "^STNT1(B|D|H|W)_4Z_STRIDED$")>;
 
 // Store ZA array vector.
 def : InstRW<[C1ProWrite_11c_1CMEST], (instrs STR_ZA)>;
@@ -4632,7 +4319,8 @@ def : InstRW<[C1ProWrite_11c_1CMEST], (instrs STR_ZA)>;
 def : InstRW<[C1ProWrite_2c_1CMEST], (instrs STR_TX)>;
 
 // Contiguous store of quadwords from 128-bit element ZA tile slice.
-def : InstRW<[C1ProWrite_2c_1CMEST], (instrs ST1_MXIPXX_H_Q, ST1_MXIPXX_V_Q)>;
+def : InstRW<[C1ProWrite_2c_1CMEST], (instregex
+    "^ST1_MXIPXX_(H|V)_Q$")>;
 
 // -----------------------------------------------------------------------------
 // Supplemental mappings for absent or incomplete SWOG metrics.
