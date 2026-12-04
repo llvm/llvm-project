@@ -110,10 +110,14 @@ public:
   // range is a no-op.
   void erase(KeyT KS, KeyT KE) {
     assert(KS <= KE && "Invalid range");
-    if (KS == KE || empty())
+    if (KS == KE)
       return;
 
     auto J = Impl.upper_bound(KS);
+
+    // Bail out if there's no previous range (including if the map is empty).
+    if (J == Impl.begin())
+      return;
 
     // Check previous range. Bail out if range to remove is entirely after
     // it.
