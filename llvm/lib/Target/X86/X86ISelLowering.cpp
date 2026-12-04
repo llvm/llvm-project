@@ -48631,18 +48631,42 @@ combineExtractFromVectorLoad(SDNode *N, EVT VecVT, SDValue SrcVec, uint64_t Idx,
   });
 
   auto *LoadVec = dyn_cast<LoadSDNode>(SrcVec);
-  if (LoadVec && ISD::isNormalLoad(LoadVec) && VT.isInteger() &&
+  if (LoadVec && ISD::isUNINDEXEDLoad(LoadVec) && VT.isInteger() &&
       VecVT.getVectorElementType() == VT &&
       VecVT.getSizeInBits() == SrcVec.getValueSizeInBits() &&
       DCI.isAfterLegalizeDAG() && !LikelyUsedAsVector && LoadVec->isSimple()) {
-    SDValue NewPtr = TLI.getVectorElementPointer(
-        DAG, LoadVec->getBasePtr(), VecVT, DAG.getVectorIdxConstant(Idx, dl));
-    unsigned PtrOff = VT.getSizeInBits() * Idx / 8;
-    MachinePointerInfo MPI = LoadVec->getPointerInfo().getWithOffset(PtrOff);
+    ISD::LoadExtType ExtType = LoadVec->getExtensionType();
+    bool IsExtLoad = ExtType != ISD::NON_EXTLOAD;
+    EVT PtrVecVT = VecVT;
+    if (IsExtLoad) {
+      if (VecVT != LoadVec->getValueType(0))
+        return SDValue();
+      EVT MemVT = LoadVec->getMemoryVT();
+      if (!MemVT.isFixedLengthVector() ||
+          MemVT.getVectorNumElements() != VecVT.getVectorNumElements() ||
+          !MemVT.getVectorElementType().isByteSized())
+        return SDValue();
+      PtrVecVT = MemVT;
+    }
+
+    EVT MemEltVT = PtrVecVT.getVectorElementType();
+    unsigned PtrOff = MemEltVT.getSizeInBits() * Idx / 8;
     Align Alignment = commonAlignment(LoadVec->getAlign(), PtrOff);
+    if (IsExtLoad &&
+        !TLI.isLoadLegal(VT, MemEltVT, Alignment, LoadVec->getAddressSpace(),
+                         ExtType, /*Atomic=*/false))
+      return SDValue();
+
+    SDValue NewPtr = TLI.getVectorElementPointer(
+        DAG, LoadVec->getBasePtr(), PtrVecVT, DAG.getVectorIdxConstant(Idx, dl));
+    MachinePointerInfo MPI = LoadVec->getPointerInfo().getWithOffset(PtrOff);
+    MachineMemOperand::Flags MMOFlags = LoadVec->getMemOperand()->getFlags();
     SDValue Load =
-        DAG.getLoad(VT, dl, LoadVec->getChain(), NewPtr, MPI, Alignment,
-                    LoadVec->getMemOperand()->getFlags(), LoadVec->getAAInfo());
+        IsExtLoad ? DAG.getExtLoad(ExtType, dl, VT, LoadVec->getChain(), NewPtr,
+                                   MPI, MemEltVT, Alignment, MMOFlags,
+                                   LoadVec->getAAInfo())
+                  : DAG.getLoad(VT, dl, LoadVec->getChain(), NewPtr, MPI,
+                                Alignment, MMOFlags, LoadVec->getAAInfo());
     DAG.makeEquivalentMemoryOrdering(LoadVec, Load);
     return Load;
   }

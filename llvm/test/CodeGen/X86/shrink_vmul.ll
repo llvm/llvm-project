@@ -2078,53 +2078,62 @@ define void @PR34947(ptr %p0, ptr %p1) nounwind {
 ; X86-AVX1-NEXT:    pushl %ebx
 ; X86-AVX1-NEXT:    pushl %edi
 ; X86-AVX1-NEXT:    pushl %esi
-; X86-AVX1-NEXT:    subl $16, %esp
-; X86-AVX1-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86-AVX1-NEXT:    subl $32, %esp
 ; X86-AVX1-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-AVX1-NEXT:    vpmovzxwd {{.*#+}} xmm0 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero
-; X86-AVX1-NEXT:    vpmovzxwd {{.*#+}} xmm1 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero
-; X86-AVX1-NEXT:    vpmovzxwd {{.*#+}} xmm2 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero
-; X86-AVX1-NEXT:    vmovd %xmm2, %eax
+; X86-AVX1-NEXT:    movzwl (%eax), %ecx
+; X86-AVX1-NEXT:    movl %ecx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
+; X86-AVX1-NEXT:    movzwl 2(%eax), %ecx
+; X86-AVX1-NEXT:    movl %ecx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
+; X86-AVX1-NEXT:    movzwl 4(%eax), %ecx
+; X86-AVX1-NEXT:    movl %ecx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
+; X86-AVX1-NEXT:    movzwl 6(%eax), %ecx
+; X86-AVX1-NEXT:    movl %ecx, (%esp) # 4-byte Spill
+; X86-AVX1-NEXT:    movzwl 8(%eax), %edi
+; X86-AVX1-NEXT:    movzwl 10(%eax), %esi
+; X86-AVX1-NEXT:    movzwl 12(%eax), %ebp
+; X86-AVX1-NEXT:    movzwl 14(%eax), %ecx
+; X86-AVX1-NEXT:    movzwl 16(%eax), %eax
+; X86-AVX1-NEXT:    movl {{[0-9]+}}(%esp), %ebx
 ; X86-AVX1-NEXT:    xorl %edx, %edx
-; X86-AVX1-NEXT:    divl 32(%ecx)
+; X86-AVX1-NEXT:    divl 32(%ebx)
 ; X86-AVX1-NEXT:    movl %edx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
-; X86-AVX1-NEXT:    vpextrd $3, %xmm1, %eax
+; X86-AVX1-NEXT:    movl %ecx, %eax
 ; X86-AVX1-NEXT:    xorl %edx, %edx
-; X86-AVX1-NEXT:    divl 28(%ecx)
+; X86-AVX1-NEXT:    divl 28(%ebx)
 ; X86-AVX1-NEXT:    movl %edx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
-; X86-AVX1-NEXT:    vpextrd $2, %xmm1, %eax
+; X86-AVX1-NEXT:    movl %ebp, %eax
 ; X86-AVX1-NEXT:    xorl %edx, %edx
-; X86-AVX1-NEXT:    divl 24(%ecx)
+; X86-AVX1-NEXT:    divl 24(%ebx)
 ; X86-AVX1-NEXT:    movl %edx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
-; X86-AVX1-NEXT:    vpextrd $1, %xmm1, %eax
+; X86-AVX1-NEXT:    movl %esi, %eax
 ; X86-AVX1-NEXT:    xorl %edx, %edx
-; X86-AVX1-NEXT:    divl 20(%ecx)
-; X86-AVX1-NEXT:    movl %edx, (%esp) # 4-byte Spill
-; X86-AVX1-NEXT:    vmovd %xmm1, %eax
+; X86-AVX1-NEXT:    divl 20(%ebx)
+; X86-AVX1-NEXT:    movl %edx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
+; X86-AVX1-NEXT:    movl %edi, %eax
 ; X86-AVX1-NEXT:    xorl %edx, %edx
-; X86-AVX1-NEXT:    divl 16(%ecx)
-; X86-AVX1-NEXT:    movl %edx, %ebp
-; X86-AVX1-NEXT:    vpextrd $3, %xmm0, %eax
-; X86-AVX1-NEXT:    xorl %edx, %edx
-; X86-AVX1-NEXT:    divl 12(%ecx)
-; X86-AVX1-NEXT:    movl %edx, %ebx
-; X86-AVX1-NEXT:    vpextrd $2, %xmm0, %eax
-; X86-AVX1-NEXT:    xorl %edx, %edx
-; X86-AVX1-NEXT:    divl 8(%ecx)
+; X86-AVX1-NEXT:    divl 16(%ebx)
 ; X86-AVX1-NEXT:    movl %edx, %esi
-; X86-AVX1-NEXT:    vpextrd $1, %xmm0, %eax
+; X86-AVX1-NEXT:    movl (%esp), %eax # 4-byte Reload
 ; X86-AVX1-NEXT:    xorl %edx, %edx
-; X86-AVX1-NEXT:    divl 4(%ecx)
+; X86-AVX1-NEXT:    divl 12(%ebx)
 ; X86-AVX1-NEXT:    movl %edx, %edi
-; X86-AVX1-NEXT:    vmovd %xmm0, %eax
+; X86-AVX1-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %eax # 4-byte Reload
 ; X86-AVX1-NEXT:    xorl %edx, %edx
-; X86-AVX1-NEXT:    divl (%ecx)
+; X86-AVX1-NEXT:    divl 8(%ebx)
+; X86-AVX1-NEXT:    movl %edx, %ecx
+; X86-AVX1-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %eax # 4-byte Reload
+; X86-AVX1-NEXT:    xorl %edx, %edx
+; X86-AVX1-NEXT:    divl 4(%ebx)
+; X86-AVX1-NEXT:    movl %edx, %ebp
+; X86-AVX1-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %eax # 4-byte Reload
+; X86-AVX1-NEXT:    xorl %edx, %edx
+; X86-AVX1-NEXT:    divl (%ebx)
 ; X86-AVX1-NEXT:    vmovd %edx, %xmm0
-; X86-AVX1-NEXT:    vpinsrd $1, %edi, %xmm0, %xmm0
-; X86-AVX1-NEXT:    vpinsrd $2, %esi, %xmm0, %xmm0
-; X86-AVX1-NEXT:    vpinsrd $3, %ebx, %xmm0, %xmm0
-; X86-AVX1-NEXT:    vmovd %ebp, %xmm1
-; X86-AVX1-NEXT:    vpinsrd $1, (%esp), %xmm1, %xmm1 # 4-byte Folded Reload
+; X86-AVX1-NEXT:    vpinsrd $1, %ebp, %xmm0, %xmm0
+; X86-AVX1-NEXT:    vpinsrd $2, %ecx, %xmm0, %xmm0
+; X86-AVX1-NEXT:    vpinsrd $3, %edi, %xmm0, %xmm0
+; X86-AVX1-NEXT:    vmovd %esi, %xmm1
+; X86-AVX1-NEXT:    vpinsrd $1, {{[-0-9]+}}(%e{{[sb]}}p), %xmm1, %xmm1 # 4-byte Folded Reload
 ; X86-AVX1-NEXT:    vpinsrd $2, {{[-0-9]+}}(%e{{[sb]}}p), %xmm1, %xmm1 # 4-byte Folded Reload
 ; X86-AVX1-NEXT:    vpinsrd $3, {{[-0-9]+}}(%e{{[sb]}}p), %xmm1, %xmm1 # 4-byte Folded Reload
 ; X86-AVX1-NEXT:    imull $8199, {{[-0-9]+}}(%e{{[sb]}}p), %eax # 4-byte Folded Reload
@@ -2135,7 +2144,7 @@ define void @PR34947(ptr %p0, ptr %p1) nounwind {
 ; X86-AVX1-NEXT:    vpmulld %xmm2, %xmm1, %xmm1
 ; X86-AVX1-NEXT:    vmovdqa %xmm1, (%eax)
 ; X86-AVX1-NEXT:    vmovdqa %xmm0, (%eax)
-; X86-AVX1-NEXT:    addl $16, %esp
+; X86-AVX1-NEXT:    addl $32, %esp
 ; X86-AVX1-NEXT:    popl %esi
 ; X86-AVX1-NEXT:    popl %edi
 ; X86-AVX1-NEXT:    popl %ebx
@@ -2160,7 +2169,7 @@ define void @PR34947(ptr %p0, ptr %p1) nounwind {
 ; X86-AVX2-NEXT:    vpmovzxdq {{.*#+}} ymm6 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero
 ; X86-AVX2-NEXT:    vpor %ymm2, %ymm6, %ymm6
 ; X86-AVX2-NEXT:    vsubpd %ymm2, %ymm6, %ymm6
-; X86-AVX2-NEXT:    vextracti128 $1, %ymm1, %xmm7
+; X86-AVX2-NEXT:    vpmovzxwd {{.*#+}} xmm7 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero
 ; X86-AVX2-NEXT:    vcvtdq2pd %xmm7, %ymm7
 ; X86-AVX2-NEXT:    vdivpd %ymm6, %ymm7, %ymm6
 ; X86-AVX2-NEXT:    vsubpd %ymm3, %ymm6, %ymm7
@@ -2173,28 +2182,28 @@ define void @PR34947(ptr %p0, ptr %p1) nounwind {
 ; X86-AVX2-NEXT:    vandpd %ymm6, %ymm5, %ymm5
 ; X86-AVX2-NEXT:    vorpd %ymm5, %ymm4, %ymm5
 ; X86-AVX2-NEXT:    vmovd {{.*#+}} xmm4 = mem[0],zero,zero,zero
-; X86-AVX2-NEXT:    vpmulld %ymm0, %ymm5, %ymm5
-; X86-AVX2-NEXT:    vpmovzxwd {{.*#+}} ymm0 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero,mem[4],zero,mem[5],zero,mem[6],zero,mem[7],zero
-; X86-AVX2-NEXT:    vpsubd %ymm5, %ymm1, %ymm1
-; X86-AVX2-NEXT:    vpmovzxdq {{.*#+}} ymm5 = xmm4[0],zero,xmm4[1],zero,xmm4[2],zero,xmm4[3],zero
-; X86-AVX2-NEXT:    vpor %ymm2, %ymm5, %ymm5
-; X86-AVX2-NEXT:    vsubpd %ymm2, %ymm5, %ymm2
-; X86-AVX2-NEXT:    vcvtdq2pd %xmm0, %ymm5
-; X86-AVX2-NEXT:    vdivpd %ymm2, %ymm5, %ymm2
-; X86-AVX2-NEXT:    vcvttpd2dq %ymm2, %xmm5
-; X86-AVX2-NEXT:    vsubpd %ymm3, %ymm2, %ymm2
+; X86-AVX2-NEXT:    vpmulld %ymm0, %ymm5, %ymm0
+; X86-AVX2-NEXT:    vpsubd %ymm0, %ymm1, %ymm0
+; X86-AVX2-NEXT:    vpmovzxdq {{.*#+}} ymm1 = xmm4[0],zero,xmm4[1],zero,xmm4[2],zero,xmm4[3],zero
+; X86-AVX2-NEXT:    vpor %ymm2, %ymm1, %ymm1
+; X86-AVX2-NEXT:    vsubpd %ymm2, %ymm1, %ymm1
+; X86-AVX2-NEXT:    vpmovzxwd {{.*#+}} xmm2 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero
+; X86-AVX2-NEXT:    vcvtdq2pd %xmm2, %ymm5
+; X86-AVX2-NEXT:    vdivpd %ymm1, %ymm5, %ymm1
+; X86-AVX2-NEXT:    vcvttpd2dq %ymm1, %xmm5
+; X86-AVX2-NEXT:    vsubpd %ymm3, %ymm1, %ymm1
 ; X86-AVX2-NEXT:    vpsrad $31, %xmm5, %xmm3
-; X86-AVX2-NEXT:    vcvttpd2dq %ymm2, %xmm2
-; X86-AVX2-NEXT:    vandpd %xmm3, %xmm2, %xmm2
-; X86-AVX2-NEXT:    vorpd %xmm2, %xmm5, %xmm2
+; X86-AVX2-NEXT:    vcvttpd2dq %ymm1, %xmm1
+; X86-AVX2-NEXT:    vandpd %xmm3, %xmm1, %xmm1
+; X86-AVX2-NEXT:    vorpd %xmm1, %xmm5, %xmm1
 ; X86-AVX2-NEXT:    vpbroadcastd {{.*#+}} ymm3 = [8199,8199,8199,8199,8199,8199,8199,8199]
-; X86-AVX2-NEXT:    vpmulld %ymm3, %ymm1, %ymm1
-; X86-AVX2-NEXT:    vpmulld %xmm4, %xmm2, %xmm2
-; X86-AVX2-NEXT:    vpsubd %xmm2, %xmm0, %xmm0
-; X86-AVX2-NEXT:    vmovd %xmm0, %eax
+; X86-AVX2-NEXT:    vpmulld %ymm3, %ymm0, %ymm0
+; X86-AVX2-NEXT:    vpmulld %xmm4, %xmm1, %xmm1
+; X86-AVX2-NEXT:    vpsubd %xmm1, %xmm2, %xmm1
+; X86-AVX2-NEXT:    vmovd %xmm1, %eax
 ; X86-AVX2-NEXT:    imull $8199, %eax, %eax # imm = 0x2007
 ; X86-AVX2-NEXT:    movl %eax, (%eax)
-; X86-AVX2-NEXT:    vmovdqa %ymm1, (%eax)
+; X86-AVX2-NEXT:    vmovdqa %ymm0, (%eax)
 ; X86-AVX2-NEXT:    vzeroupper
 ; X86-AVX2-NEXT:    retl
 ;
@@ -2276,115 +2285,124 @@ define void @PR34947(ptr %p0, ptr %p1) nounwind {
 ; X64-AVX1-LABEL: PR34947:
 ; X64-AVX1:       # %bb.0:
 ; X64-AVX1-NEXT:    pushq %rbp
+; X64-AVX1-NEXT:    pushq %r15
+; X64-AVX1-NEXT:    pushq %r14
 ; X64-AVX1-NEXT:    pushq %rbx
-; X64-AVX1-NEXT:    vpmovzxwd {{.*#+}} xmm0 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero
-; X64-AVX1-NEXT:    vpmovzxwd {{.*#+}} xmm1 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero
-; X64-AVX1-NEXT:    vpmovzxwd {{.*#+}} xmm2 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero
-; X64-AVX1-NEXT:    vmovd %xmm2, %eax
+; X64-AVX1-NEXT:    movzwl (%rdi), %r14d
+; X64-AVX1-NEXT:    movzwl 2(%rdi), %r9d
+; X64-AVX1-NEXT:    movzwl 4(%rdi), %r11d
+; X64-AVX1-NEXT:    movzwl 6(%rdi), %ebp
+; X64-AVX1-NEXT:    movzwl 8(%rdi), %r15d
+; X64-AVX1-NEXT:    movzwl 10(%rdi), %ebx
+; X64-AVX1-NEXT:    movzwl 12(%rdi), %r10d
+; X64-AVX1-NEXT:    movzwl 14(%rdi), %r8d
+; X64-AVX1-NEXT:    movzwl 16(%rdi), %eax
 ; X64-AVX1-NEXT:    xorl %edx, %edx
 ; X64-AVX1-NEXT:    divl 32(%rsi)
 ; X64-AVX1-NEXT:    movl %edx, %ecx
-; X64-AVX1-NEXT:    vpextrd $3, %xmm1, %eax
+; X64-AVX1-NEXT:    movl %r8d, %eax
 ; X64-AVX1-NEXT:    xorl %edx, %edx
 ; X64-AVX1-NEXT:    divl 28(%rsi)
-; X64-AVX1-NEXT:    movl %edx, %edi
-; X64-AVX1-NEXT:    vpextrd $2, %xmm1, %eax
+; X64-AVX1-NEXT:    movl %edx, %r8d
+; X64-AVX1-NEXT:    movl %r10d, %eax
 ; X64-AVX1-NEXT:    xorl %edx, %edx
 ; X64-AVX1-NEXT:    divl 24(%rsi)
-; X64-AVX1-NEXT:    movl %edx, %r8d
-; X64-AVX1-NEXT:    vpextrd $1, %xmm1, %eax
+; X64-AVX1-NEXT:    movl %edx, %r10d
+; X64-AVX1-NEXT:    movl %ebx, %eax
 ; X64-AVX1-NEXT:    xorl %edx, %edx
 ; X64-AVX1-NEXT:    divl 20(%rsi)
-; X64-AVX1-NEXT:    movl %edx, %r9d
-; X64-AVX1-NEXT:    vmovd %xmm1, %eax
+; X64-AVX1-NEXT:    movl %edx, %ebx
+; X64-AVX1-NEXT:    movl %r15d, %eax
 ; X64-AVX1-NEXT:    xorl %edx, %edx
 ; X64-AVX1-NEXT:    divl 16(%rsi)
-; X64-AVX1-NEXT:    movl %edx, %r10d
-; X64-AVX1-NEXT:    vpextrd $3, %xmm0, %eax
+; X64-AVX1-NEXT:    movl %edx, %edi
+; X64-AVX1-NEXT:    movl %ebp, %eax
 ; X64-AVX1-NEXT:    xorl %edx, %edx
 ; X64-AVX1-NEXT:    divl 12(%rsi)
-; X64-AVX1-NEXT:    movl %edx, %r11d
-; X64-AVX1-NEXT:    vpextrd $2, %xmm0, %eax
+; X64-AVX1-NEXT:    movl %edx, %ebp
+; X64-AVX1-NEXT:    movl %r11d, %eax
 ; X64-AVX1-NEXT:    xorl %edx, %edx
 ; X64-AVX1-NEXT:    divl 8(%rsi)
-; X64-AVX1-NEXT:    movl %edx, %ebx
-; X64-AVX1-NEXT:    vpextrd $1, %xmm0, %eax
+; X64-AVX1-NEXT:    movl %edx, %r11d
+; X64-AVX1-NEXT:    movl %r9d, %eax
 ; X64-AVX1-NEXT:    xorl %edx, %edx
 ; X64-AVX1-NEXT:    divl 4(%rsi)
-; X64-AVX1-NEXT:    movl %edx, %ebp
-; X64-AVX1-NEXT:    vmovd %xmm0, %eax
+; X64-AVX1-NEXT:    movl %edx, %r9d
+; X64-AVX1-NEXT:    movl %r14d, %eax
 ; X64-AVX1-NEXT:    xorl %edx, %edx
 ; X64-AVX1-NEXT:    divl (%rsi)
 ; X64-AVX1-NEXT:    vmovd %edx, %xmm0
-; X64-AVX1-NEXT:    vpinsrd $1, %ebp, %xmm0, %xmm0
-; X64-AVX1-NEXT:    vpinsrd $2, %ebx, %xmm0, %xmm0
-; X64-AVX1-NEXT:    vpinsrd $3, %r11d, %xmm0, %xmm0
+; X64-AVX1-NEXT:    vpinsrd $1, %r9d, %xmm0, %xmm0
+; X64-AVX1-NEXT:    vpinsrd $2, %r11d, %xmm0, %xmm0
+; X64-AVX1-NEXT:    vpinsrd $3, %ebp, %xmm0, %xmm0
 ; X64-AVX1-NEXT:    vbroadcastss {{.*#+}} xmm1 = [8199,8199,8199,8199]
 ; X64-AVX1-NEXT:    vpmulld %xmm1, %xmm0, %xmm0
-; X64-AVX1-NEXT:    vmovd %r10d, %xmm2
-; X64-AVX1-NEXT:    vpinsrd $1, %r9d, %xmm2, %xmm2
-; X64-AVX1-NEXT:    vpinsrd $2, %r8d, %xmm2, %xmm2
-; X64-AVX1-NEXT:    vpinsrd $3, %edi, %xmm2, %xmm2
+; X64-AVX1-NEXT:    vmovd %edi, %xmm2
+; X64-AVX1-NEXT:    vpinsrd $1, %ebx, %xmm2, %xmm2
+; X64-AVX1-NEXT:    vpinsrd $2, %r10d, %xmm2, %xmm2
+; X64-AVX1-NEXT:    vpinsrd $3, %r8d, %xmm2, %xmm2
 ; X64-AVX1-NEXT:    vpmulld %xmm1, %xmm2, %xmm1
 ; X64-AVX1-NEXT:    imull $8199, %ecx, %eax # imm = 0x2007
 ; X64-AVX1-NEXT:    movl %eax, (%rax)
 ; X64-AVX1-NEXT:    vmovdqa %xmm1, (%rax)
 ; X64-AVX1-NEXT:    vmovdqa %xmm0, (%rax)
 ; X64-AVX1-NEXT:    popq %rbx
+; X64-AVX1-NEXT:    popq %r14
+; X64-AVX1-NEXT:    popq %r15
 ; X64-AVX1-NEXT:    popq %rbp
 ; X64-AVX1-NEXT:    retq
 ;
 ; X64-AVX2-LABEL: PR34947:
 ; X64-AVX2:       # %bb.0:
 ; X64-AVX2-NEXT:    vmovd {{.*#+}} xmm0 = mem[0],zero,zero,zero
-; X64-AVX2-NEXT:    vmovdqa (%rsi), %ymm2
-; X64-AVX2-NEXT:    vpmovzxwd {{.*#+}} ymm1 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero,mem[4],zero,mem[5],zero,mem[6],zero,mem[7],zero
-; X64-AVX2-NEXT:    vpmovzxwd {{.*#+}} ymm3 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero,mem[4],zero,mem[5],zero,mem[6],zero,mem[7],zero
-; X64-AVX2-NEXT:    vpmovzxdq {{.*#+}} ymm4 = xmm2[0],zero,xmm2[1],zero,xmm2[2],zero,xmm2[3],zero
-; X64-AVX2-NEXT:    vpbroadcastq {{.*#+}} ymm5 = [4.503599627370496E+15,4.503599627370496E+15,4.503599627370496E+15,4.503599627370496E+15]
-; X64-AVX2-NEXT:    vpor %ymm5, %ymm4, %ymm4
-; X64-AVX2-NEXT:    vsubpd %ymm5, %ymm4, %ymm4
-; X64-AVX2-NEXT:    vcvtdq2pd %xmm3, %ymm6
-; X64-AVX2-NEXT:    vdivpd %ymm4, %ymm6, %ymm4
-; X64-AVX2-NEXT:    vbroadcastsd {{.*#+}} ymm6 = [2.147483648E+9,2.147483648E+9,2.147483648E+9,2.147483648E+9]
-; X64-AVX2-NEXT:    vsubpd %ymm6, %ymm4, %ymm7
-; X64-AVX2-NEXT:    vcvttpd2dq %ymm7, %xmm7
-; X64-AVX2-NEXT:    vpmovzxdq {{.*#+}} ymm8 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero
-; X64-AVX2-NEXT:    vpor %ymm5, %ymm8, %ymm8
-; X64-AVX2-NEXT:    vsubpd %ymm5, %ymm8, %ymm8
-; X64-AVX2-NEXT:    vextracti128 $1, %ymm3, %xmm9
-; X64-AVX2-NEXT:    vcvtdq2pd %xmm9, %ymm9
-; X64-AVX2-NEXT:    vdivpd %ymm8, %ymm9, %ymm8
-; X64-AVX2-NEXT:    vsubpd %ymm6, %ymm8, %ymm9
-; X64-AVX2-NEXT:    vcvttpd2dq %ymm9, %xmm9
-; X64-AVX2-NEXT:    vinsertf128 $1, %xmm9, %ymm7, %ymm7
-; X64-AVX2-NEXT:    vcvttpd2dq %ymm4, %xmm4
+; X64-AVX2-NEXT:    vmovdqa (%rsi), %ymm1
+; X64-AVX2-NEXT:    vpmovzxwd {{.*#+}} ymm2 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero,mem[4],zero,mem[5],zero,mem[6],zero,mem[7],zero
+; X64-AVX2-NEXT:    vpmovzxdq {{.*#+}} ymm3 = xmm1[0],zero,xmm1[1],zero,xmm1[2],zero,xmm1[3],zero
+; X64-AVX2-NEXT:    vpbroadcastq {{.*#+}} ymm4 = [4.503599627370496E+15,4.503599627370496E+15,4.503599627370496E+15,4.503599627370496E+15]
+; X64-AVX2-NEXT:    vpor %ymm4, %ymm3, %ymm3
+; X64-AVX2-NEXT:    vsubpd %ymm4, %ymm3, %ymm3
+; X64-AVX2-NEXT:    vcvtdq2pd %xmm2, %ymm5
+; X64-AVX2-NEXT:    vdivpd %ymm3, %ymm5, %ymm3
+; X64-AVX2-NEXT:    vbroadcastsd {{.*#+}} ymm5 = [2.147483648E+9,2.147483648E+9,2.147483648E+9,2.147483648E+9]
+; X64-AVX2-NEXT:    vsubpd %ymm5, %ymm3, %ymm6
+; X64-AVX2-NEXT:    vcvttpd2dq %ymm6, %xmm6
+; X64-AVX2-NEXT:    vpmovzxdq {{.*#+}} ymm7 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero
+; X64-AVX2-NEXT:    vpor %ymm4, %ymm7, %ymm7
+; X64-AVX2-NEXT:    vsubpd %ymm4, %ymm7, %ymm7
+; X64-AVX2-NEXT:    vpmovzxwd {{.*#+}} xmm8 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero
+; X64-AVX2-NEXT:    vcvtdq2pd %xmm8, %ymm8
+; X64-AVX2-NEXT:    vdivpd %ymm7, %ymm8, %ymm7
+; X64-AVX2-NEXT:    vsubpd %ymm5, %ymm7, %ymm8
 ; X64-AVX2-NEXT:    vcvttpd2dq %ymm8, %xmm8
-; X64-AVX2-NEXT:    vinsertf128 $1, %xmm8, %ymm4, %ymm4
-; X64-AVX2-NEXT:    vpsrad $31, %ymm4, %ymm8
-; X64-AVX2-NEXT:    vandpd %ymm7, %ymm8, %ymm7
-; X64-AVX2-NEXT:    vorpd %ymm7, %ymm4, %ymm4
-; X64-AVX2-NEXT:    vpmulld %ymm2, %ymm4, %ymm2
-; X64-AVX2-NEXT:    vpsubd %ymm2, %ymm3, %ymm2
-; X64-AVX2-NEXT:    vpmovzxdq {{.*#+}} ymm3 = xmm0[0],zero,xmm0[1],zero,xmm0[2],zero,xmm0[3],zero
-; X64-AVX2-NEXT:    vpor %ymm5, %ymm3, %ymm3
-; X64-AVX2-NEXT:    vsubpd %ymm5, %ymm3, %ymm3
-; X64-AVX2-NEXT:    vcvtdq2pd %xmm1, %ymm4
-; X64-AVX2-NEXT:    vdivpd %ymm3, %ymm4, %ymm3
-; X64-AVX2-NEXT:    vcvttpd2dq %ymm3, %xmm4
-; X64-AVX2-NEXT:    vpsrad $31, %xmm4, %xmm5
-; X64-AVX2-NEXT:    vsubpd %ymm6, %ymm3, %ymm3
+; X64-AVX2-NEXT:    vinsertf128 $1, %xmm8, %ymm6, %ymm6
 ; X64-AVX2-NEXT:    vcvttpd2dq %ymm3, %xmm3
-; X64-AVX2-NEXT:    vandpd %xmm5, %xmm3, %xmm3
-; X64-AVX2-NEXT:    vorpd %xmm3, %xmm4, %xmm3
+; X64-AVX2-NEXT:    vcvttpd2dq %ymm7, %xmm7
+; X64-AVX2-NEXT:    vinsertf128 $1, %xmm7, %ymm3, %ymm3
+; X64-AVX2-NEXT:    vpsrad $31, %ymm3, %ymm7
+; X64-AVX2-NEXT:    vandpd %ymm7, %ymm6, %ymm6
+; X64-AVX2-NEXT:    vorpd %ymm6, %ymm3, %ymm3
+; X64-AVX2-NEXT:    vpmulld %ymm1, %ymm3, %ymm1
+; X64-AVX2-NEXT:    vpsubd %ymm1, %ymm2, %ymm1
+; X64-AVX2-NEXT:    vpmovzxdq {{.*#+}} ymm2 = xmm0[0],zero,xmm0[1],zero,xmm0[2],zero,xmm0[3],zero
+; X64-AVX2-NEXT:    vpor %ymm4, %ymm2, %ymm2
+; X64-AVX2-NEXT:    vsubpd %ymm4, %ymm2, %ymm2
+; X64-AVX2-NEXT:    vpmovzxwd {{.*#+}} xmm3 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero
+; X64-AVX2-NEXT:    vcvtdq2pd %xmm3, %ymm4
+; X64-AVX2-NEXT:    vdivpd %ymm2, %ymm4, %ymm2
+; X64-AVX2-NEXT:    vcvttpd2dq %ymm2, %xmm4
+; X64-AVX2-NEXT:    vpsrad $31, %xmm4, %xmm6
+; X64-AVX2-NEXT:    vsubpd %ymm5, %ymm2, %ymm2
+; X64-AVX2-NEXT:    vcvttpd2dq %ymm2, %xmm2
+; X64-AVX2-NEXT:    vandpd %xmm6, %xmm2, %xmm2
+; X64-AVX2-NEXT:    vorpd %xmm2, %xmm4, %xmm2
 ; X64-AVX2-NEXT:    vpbroadcastd {{.*#+}} ymm4 = [8199,8199,8199,8199,8199,8199,8199,8199]
-; X64-AVX2-NEXT:    vpmulld %ymm4, %ymm2, %ymm2
-; X64-AVX2-NEXT:    vpmulld %xmm0, %xmm3, %xmm0
-; X64-AVX2-NEXT:    vpsubd %xmm0, %xmm1, %xmm0
+; X64-AVX2-NEXT:    vpmulld %ymm4, %ymm1, %ymm1
+; X64-AVX2-NEXT:    vpmulld %xmm0, %xmm2, %xmm0
+; X64-AVX2-NEXT:    vpsubd %xmm0, %xmm3, %xmm0
 ; X64-AVX2-NEXT:    vmovd %xmm0, %eax
 ; X64-AVX2-NEXT:    imull $8199, %eax, %eax # imm = 0x2007
 ; X64-AVX2-NEXT:    movl %eax, (%rax)
-; X64-AVX2-NEXT:    vmovdqa %ymm2, (%rax)
+; X64-AVX2-NEXT:    vmovdqa %ymm1, (%rax)
 ; X64-AVX2-NEXT:    vzeroupper
 ; X64-AVX2-NEXT:    retq
   %a0 = load <9 x i16>, ptr %p0, align 64
