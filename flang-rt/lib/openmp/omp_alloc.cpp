@@ -9,6 +9,7 @@
 #include "flang/Runtime/OpenMP/omp_alloc.h"
 #include "flang-rt/runtime/allocator-registry.h"
 #include "flang-rt/runtime/descriptor.h"
+#include "flang-rt/runtime/lock.h"
 #include "flang-rt/runtime/terminator.h"
 #include "flang/Runtime/OpenMP/omp_util.h"
 
@@ -48,14 +49,29 @@ static void OpenMPFree(void *pointer) {
   omp_target_free(pointer, device);
 }
 
-extern "C" {
-void RTDEF(OpenMPRegisterAllocator)() {
-  allocatorRegistry.Register(
-      kOpenMPTargetAllocatorPos, {&OpenMPAlloc, &OpenMPFree});
+static Lock registrationLock;
+static bool isRegistered{false};
+
+/// Register the OpenMP target allocator on first use. Registration is lazy so
+/// that it does not depend on the main program being compiled with
+/// -fopenmp-default-allocate=target (or being written in Fortran at all).
+static void EnsureRegistered() {
+  CriticalSection guard{registrationLock};
+  if (!isRegistered) {
+    allocatorRegistry.Register(
+        kOpenMPTargetAllocatorPos, {&OpenMPAlloc, &OpenMPFree});
+    isRegistered = true;
+  }
 }
+
+extern "C" {
+void RTDEF(OpenMPRegisterAllocator)() { EnsureRegistered(); }
 
 void RTDEF(OpenMPAllocatableSetAllocIdx)(Descriptor &descriptor, int pos) {
   if (descriptor.IsAllocatable() && !descriptor.IsAllocated()) {
+    if (pos == static_cast<int>(kOpenMPTargetAllocatorPos)) {
+      EnsureRegistered();
+    }
     descriptor.SetAllocIdx(pos);
   }
 }
