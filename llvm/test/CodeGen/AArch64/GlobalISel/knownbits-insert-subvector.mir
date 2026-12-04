@@ -107,6 +107,7 @@ body: |
 name: insert_min_of_operands
 body: |
   bb.0:
+    liveins: $s0, $s1
   ; CHECK-LABEL: name: @insert_min_of_operands
   ; CHECK-NEXT: %v0:_ KnownBits:???????? SignBits:1 IsKnownNeverZero:0
   ; CHECK-NEXT: %v1:_ KnownBits:???????????????? SignBits:1 IsKnownNeverZero:0
@@ -124,6 +125,7 @@ body: |
 name: extract_untouched_lanes_of_insert
 body: |
   bb.0:
+    liveins: $s0, $s1
   ; CHECK-LABEL: name: @extract_untouched_lanes_of_insert
   ; CHECK-NEXT: %v0:_ KnownBits:???????? SignBits:1 IsKnownNeverZero:0
   ; CHECK-NEXT: %v1:_ KnownBits:???????????????? SignBits:1 IsKnownNeverZero:0
@@ -143,6 +145,7 @@ body: |
 name: extract_inserted_lanes_of_insert
 body: |
   bb.0:
+    liveins: $d0, $h1
   ; CHECK-LABEL: name: @extract_inserted_lanes_of_insert
   ; CHECK-NEXT: %v0:_ KnownBits:???????????????? SignBits:1 IsKnownNeverZero:0
   ; CHECK-NEXT: %v1:_ KnownBits:???????? SignBits:1 IsKnownNeverZero:0
@@ -162,6 +165,7 @@ body: |
 name: insert_scalable
 body: |
   bb.0:
+    liveins: $z0, $z1
   ; CHECK-LABEL: name: @insert_scalable
   ; CHECK-NEXT: %v0:_ KnownBits:???????? SignBits:1 IsKnownNeverZero:0
   ; CHECK-NEXT: %v1:_ KnownBits:???????????????? SignBits:1 IsKnownNeverZero:0
@@ -179,6 +183,7 @@ body: |
 name: insert_fixed_into_scalable
 body: |
   bb.0:
+    liveins: $s1, $z0
   ; CHECK-LABEL: name: @insert_fixed_into_scalable
   ; CHECK-NEXT: %v0:_ KnownBits:???????? SignBits:1 IsKnownNeverZero:0
   ; CHECK-NEXT: %v1:_ KnownBits:???????????????? SignBits:1 IsKnownNeverZero:0
