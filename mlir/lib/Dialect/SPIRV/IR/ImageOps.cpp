@@ -190,9 +190,9 @@ static LogicalResult verifyImageOperands(Operation *imageOp,
           "it is invalid to set both the sign extend and zero extend operands");
 
     mlir::Type texelValueTy;
-    // TODO : Support sparse images when the relevant op are added to the
-    // dialect per spec "for sparse images, the texel value type is the second
-    // member of the result type."
+    // TODO : Support sparse images when the relevant ops are added. Per spec
+    // "for sparse images, the texel value type is the second member of the
+    // result type."
     if (auto imgWriteOp = dyn_cast<spirv::ImageWriteOp>(imageOp)) {
       texelValueTy = imgWriteOp.getTexel().getType();
     } else {
