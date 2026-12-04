@@ -9,6 +9,9 @@
 // Missing some math functions.
 // XFAIL: LLVM-LIBC-FIXME
 
+// Old traits don't work when _BitInt is tested.
+// XFAIL: FROZEN-CXX03-HEADERS-FIXME
+
 // <math.h>
 
 // GCC warns about signbit comparing `bool_v < 0`, which we're testing

@@ -8,6 +8,9 @@
 
 // bool isgreater(floating-point-type x, floating-point-type y); // constexpr since C++23
 
+// Old traits don't work when _BitInt is tested.
+// XFAIL: FROZEN-CXX03-HEADERS-FIXME
+
 #include <cassert>
 #include <cmath>
 #include <limits>
