@@ -2601,7 +2601,6 @@ bool AArch64InstrInfo::removeCmpToZeroOrOne(
 
 bool AArch64InstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
   if (MI.getOpcode() != TargetOpcode::LOAD_STACK_GUARD &&
-      MI.getOpcode() != AArch64::CATCHRET &&
       MI.getOpcode() != AArch64::STACK_GUARD_UNMIX)
     return false;
 
@@ -2621,30 +2620,6 @@ bool AArch64InstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
         .addReg(SrcReg);
 
     MBB.erase(MI);
-    return true;
-  }
-
-  if (MI.getOpcode() == AArch64::CATCHRET) {
-    // Skip to the first instruction before the epilog.
-    const TargetInstrInfo *TII =
-      MBB.getParent()->getSubtarget().getInstrInfo();
-    MachineBasicBlock *TargetMBB = MI.getOperand(0).getMBB();
-    auto MBBI = MachineBasicBlock::iterator(MI);
-    MachineBasicBlock::iterator FirstEpilogSEH = std::prev(MBBI);
-    while (FirstEpilogSEH->getFlag(MachineInstr::FrameDestroy) &&
-           FirstEpilogSEH != MBB.begin())
-      FirstEpilogSEH = std::prev(FirstEpilogSEH);
-    if (FirstEpilogSEH != MBB.begin())
-      FirstEpilogSEH = std::next(FirstEpilogSEH);
-    BuildMI(MBB, FirstEpilogSEH, DL, TII->get(AArch64::ADRP))
-        .addReg(AArch64::X0, RegState::Define)
-        .addMBB(TargetMBB, AArch64II::MO_PAGE);
-    BuildMI(MBB, FirstEpilogSEH, DL, TII->get(AArch64::ADDXri))
-        .addReg(AArch64::X0, RegState::Define)
-        .addReg(AArch64::X0)
-        .addMBB(TargetMBB, AArch64II::MO_PAGEOFF | AArch64II::MO_NC)
-        .addImm(0);
-    TargetMBB->setMachineBlockAddressTaken();
     return true;
   }
 

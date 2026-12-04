@@ -3272,11 +3272,28 @@ AArch64TargetLowering::EmitF128CSEL(MachineInstr &MI,
   return EndBB;
 }
 
-MachineBasicBlock *AArch64TargetLowering::EmitLoweredCatchRet(
-       MachineInstr &MI, MachineBasicBlock *BB) const {
+MachineBasicBlock *
+AArch64TargetLowering::EmitLoweredCatchRet(MachineInstr &MI,
+                                           MachineBasicBlock *BB) const {
   assert(!isAsynchronousEHPersonality(classifyEHPersonality(
              BB->getParent()->getFunction().getPersonalityFn())) &&
          "SEH does not use catchret!");
+
+  MachineBasicBlock *TargetMBB = MI.getOperand(0).getMBB();
+  const TargetInstrInfo *TII = Subtarget->getInstrInfo();
+  // The runtime expects the continuation address in X0. Materialize it before
+  // PEI inserts the epilogue and keep it live through CATCHRET.
+  BuildMI(*BB, MI, MI.getDebugLoc(), TII->get(AArch64::ADRP))
+      .addReg(AArch64::X0, RegState::Define)
+      .addMBB(TargetMBB, AArch64II::MO_PAGE);
+  BuildMI(*BB, MI, MI.getDebugLoc(), TII->get(AArch64::ADDXri))
+      .addReg(AArch64::X0, RegState::Define)
+      .addReg(AArch64::X0)
+      .addMBB(TargetMBB, AArch64II::MO_PAGEOFF | AArch64II::MO_NC)
+      .addImm(0);
+  TargetMBB->setMachineBlockAddressTaken();
+  MI.addOperand(MachineOperand::CreateReg(AArch64::X0, /*IsDef=*/false,
+                                          /*IsImplicit=*/true));
   return BB;
 }
 
