@@ -5,7 +5,7 @@
 ; The alloca and its two GEPs are three pointers to visit. With a limit of 3
 ; the alloca is replaced by the constant global; with a limit of 2 it is kept.
 
-@G = private unnamed_addr constant [4 x i32] [i32 1, i32 2, i32 3, i32 4], align 4
+@G = private unnamed_addr constant [4 x i32] [i32 1, i32 2, i32 3, i32 5], align 4
 
 define i32 @two_geps(i64 %i, i64 %j) {
 ; LIMIT3-LABEL: define i32 @two_geps(
