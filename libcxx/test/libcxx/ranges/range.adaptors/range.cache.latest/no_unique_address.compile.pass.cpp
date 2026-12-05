@@ -20,6 +20,7 @@
 // Check that members are marked [[no_unique_address]].
 
 #include <ranges>
+#include <type_traits>
 
 struct EmptyView : std::ranges::view_base {
   int* begin() const;
