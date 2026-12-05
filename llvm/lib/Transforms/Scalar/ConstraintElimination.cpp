@@ -15,6 +15,7 @@
 #include "ScalarOptions.h"
 #include "llvm/ADT/PointerIntPair.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
@@ -411,6 +412,8 @@ public:
   const ConstraintSystem &getCS(bool Signed) const {
     return Signed ? SignedCS : UnsignedCS;
   }
+
+  const DataLayout &getDataLayout() const { return DL; }
 
   void popLastConstraint(bool Signed) {
     assert(DecomposeCache.empty() && "Cache must be cleared");
@@ -2163,6 +2166,61 @@ static RowTy getDecompositionLinkRow(Value *V, const ConstraintTy &C,
   return NewVariables.empty() ? Row : RowTy();
 }
 
+/// Checks the signed relation \p A \p Pred \p B, splitting signed min/max
+/// results across their respective operands.
+static bool isSignedMinMaxCmpKnownTrue(CmpInst::Predicate Pred, Value *A,
+                                       Value *B, ConstraintInfo &Info) {
+  if (!A->getType()->isIntegerTy())
+    return false;
+
+  // Canonicalize to "<" and "<=".
+  if (Pred == CmpInst::ICMP_SGT || Pred == CmpInst::ICMP_SGE) {
+    Pred = CmpInst::getSwappedPredicate(Pred);
+    std::swap(A, B);
+  }
+
+  if (Pred != CmpInst::ICMP_SLT && Pred != CmpInst::ICMP_SLE)
+    return false;
+
+  const DataLayout &DL = Info.getDataLayout();
+  Decomposition D = decompose(A, Info, /*IsSigned=*/true, DL);
+  if (D.sub(decompose(B, Info, /*IsSigned=*/true, DL)))
+    return false;
+
+  for (const DecompEntry &E : D.Vars) {
+    auto *MM = dyn_cast<MinMaxIntrinsic>(E.Variable);
+    if (!MM || !MM->isSigned())
+      continue;
+    Decomposition Rest(D.Offset);
+    int64_t Coefficient = 0;
+    for (const DecompEntry &Other : D.Vars) {
+      if (Other.Variable != MM)
+        Rest.Vars.push_back(Other);
+      else if (AddOverflow(Coefficient, Other.Coefficient, Coefficient))
+        return false;
+    }
+    if (Coefficient == 0)
+      continue;
+    auto IsKnown = [&](Value *Op) {
+      Decomposition Side = decompose(Op, Info, /*IsSigned=*/true, DL);
+      if (Side.mul(Coefficient) || Side.add(Rest) || Side.mul(-1))
+        return false;
+      SmallVector<Value *> NewVariables;
+      const auto &Value2Index = Info.getValue2Index(/*Signed=*/true);
+      RowTy R = getRowForLessEqual(Decomposition(Pred == CmpInst::ICMP_SLT),
+                                   Side, Value2Index, NewVariables);
+      return !R.empty() && R.back().Id <= Value2Index.size() &&
+             Info.getCS(/*Signed=*/true).isConditionImpliedInSubSystem(R);
+    };
+    if (((MM->getIntrinsicID() == Intrinsic::smax) == (Coefficient > 0))
+            ? IsKnown(MM->getLHS()) && IsKnown(MM->getRHS())
+            : IsKnown(MM->getLHS()) || IsKnown(MM->getRHS()))
+      return true;
+  }
+
+  return false;
+}
+
 static std::optional<bool> checkCondition(CmpInst::Predicate Pred, Value *A,
                                           Value *B, Instruction *CheckInst,
                                           ConstraintInfo &Info) {
@@ -2230,6 +2288,21 @@ static std::optional<bool> checkCondition(CmpInst::Predicate Pred, Value *A,
         return ImpliedCondition;
     }
   }
+
+  // TODO: check the inverse predicate, to prove the condition is false.
+  if (isSignedMinMaxCmpKnownTrue(Pred, A, B, Info)) {
+    if (!DebugCounter::shouldExecute(EliminatedCounter))
+      return std::nullopt;
+
+    LLVM_DEBUG({
+      dbgs() << "Condition ";
+      dumpUnpackedICmp(dbgs(), Pred, A, B);
+      dbgs() << " implied by signed min/max operand deomposition\n";
+      Info.getCS(/*IsSigned*/ true).dump();
+    });
+    return true;
+  }
+
   return std::nullopt;
 }
 
