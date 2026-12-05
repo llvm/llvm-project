@@ -3943,9 +3943,10 @@ static SDValue getCondCode(SelectionDAG &DAG, AArch64CC::CondCode CC) {
 }
 
 static unsigned numberOfInstrToLoadImm(const APInt &C) {
+  assert(C.getBitWidth() == 32 || C.getBitWidth() == 64);
   uint64_t Imm = C.getZExtValue();
   SmallVector<AArch64_IMM::ImmInsnModel> Insn;
-  AArch64_IMM::expandMOVImm(Imm, 32, Insn);
+  AArch64_IMM::expandMOVImm(Imm, C.getBitWidth(), Insn);
   return Insn.size();
 }
 
