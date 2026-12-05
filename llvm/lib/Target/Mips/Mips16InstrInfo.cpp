@@ -138,6 +138,9 @@ bool Mips16InstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
   case Mips::RetRA16:
     ExpandRetRA16(MBB, MI, Mips::JrcRa16);
     break;
+  case Mips::MIPSeh_return32:
+    expandEhReturn(MBB, MI);
+    break;
   }
 
   MBB.erase(MI.getIterator());
@@ -433,6 +436,34 @@ unsigned Mips16InstrInfo::getAnalyzableBrOpc(unsigned Opc) const {
           Opc == Mips::BtnezT8CmpiX16 || Opc == Mips::BtnezT8SltX16 ||
           Opc == Mips::BtnezT8SltuX16 || Opc == Mips::BtnezT8SltiX16 ||
           Opc == Mips::BtnezT8SltiuX16 ) ? Opc : 0;
+}
+
+void Mips16InstrInfo::expandEhReturn(MachineBasicBlock &MBB,
+                                     MachineBasicBlock::iterator I) const {
+  // This pseudo instruction is generated as part of the lowering of
+  // ISD::EH_RETURN. We convert it to a stack increment by OffsetReg, and
+  // indirect jump to TargetReg. MIPS16 cannot add a register to $sp, so
+  // the stack pointer is adjusted through TargetReg once it has been copied
+  // to $ra.
+  Register OffsetReg = I->getOperand(0).getReg();
+  Register TargetReg = I->getOperand(1).getReg();
+  DebugLoc DL = I->getDebugLoc();
+
+  // move $t9, $v0 (PIC only)
+  // move $ra, $v0
+  // move $v0, $sp
+  // addu $v0, $v0, $v1
+  // move $sp, $v0
+  // jrc  $ra
+  if (MBB.getParent()->getTarget().isPositionIndependent())
+    BuildMI(MBB, I, DL, get(Mips::Move32R16), Mips::R25).addReg(TargetReg);
+  BuildMI(MBB, I, DL, get(Mips::Move32R16), Mips::RA).addReg(TargetReg);
+  BuildMI(MBB, I, DL, get(Mips::MoveR3216), TargetReg).addReg(Mips::SP);
+  BuildMI(MBB, I, DL, get(Mips::AdduRxRyRz16), TargetReg)
+      .addReg(TargetReg)
+      .addReg(OffsetReg);
+  BuildMI(MBB, I, DL, get(Mips::Move32R16), Mips::SP).addReg(TargetReg);
+  ExpandRetRA16(MBB, I, Mips::JrcRa16);
 }
 
 void Mips16InstrInfo::ExpandRetRA16(MachineBasicBlock &MBB,
