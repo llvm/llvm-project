@@ -707,15 +707,19 @@ CodeGenModule::CodeGenModule(ASTContext &C,
   if (CodeGenOpts.CoverageMapping)
     CoverageMapping.reset(new CoverageMappingModuleGen(*this, *CoverageInfo));
 
-  // Generate the module name hash here if needed.
-  if (CodeGenOpts.UniqueInternalLinkageNames &&
-      !getModule().getSourceFileName().empty()) {
+  // Remap the source file name to match the mapping used by __FILE__.
+  if (!getModule().getSourceFileName().empty()) {
     SmallString<256> Path(getModule().getSourceFileName());
-    // Check if a path substitution is needed from the MacroPrefixMap.
     clang::Preprocessor::processPathForFileMacro(Path, LangOpts,
                                                  Context.getTargetInfo());
-    ModuleNameHash = llvm::getUniqueInternalLinkagePostfix(Path);
+    getModule().setSourceFileName(Path);
   }
+
+  // Generate the module name hash here if needed.
+  if (CodeGenOpts.UniqueInternalLinkageNames &&
+      !getModule().getSourceFileName().empty())
+    ModuleNameHash =
+        llvm::getUniqueInternalLinkagePostfix(getModule().getSourceFileName());
 
   // Record mregparm value now so it is visible through all of codegen.
   if (Context.getTargetInfo().getTriple().getArch() == llvm::Triple::x86)
