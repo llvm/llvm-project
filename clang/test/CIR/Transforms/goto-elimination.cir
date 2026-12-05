@@ -714,3 +714,30 @@ cir.func @computed_routed(%arg0: !cir.ptr<!void>, %arg1: !cir.bool) {
   cir.label "out"
   cir.return
 }
+
+// A goto into the scope skips the cir.get_global at its start, so the load
+// after the label gets a copy of it.
+cir.global external @counter = #cir.int<0> : !s32i
+cir.func private @use(!s32i)
+// CHECK-LABEL: cir.func @copy_past_goto(
+// CHECK:         cir.scope {
+// CHECK:           cir.get_global @counter
+// CHECK:           %[[COPY:.*]] = cir.get_global @counter : !cir.ptr<!s32i>
+// CHECK-NEXT:      cir.load %[[COPY]]
+// CHECK-NOT:     cir.goto
+cir.func @copy_past_goto(%arg0: !cir.bool) {
+  cir.if %arg0 {
+    cir.goto "in"
+  }
+  cir.scope {
+    %0 = cir.get_global @counter : !cir.ptr<!s32i>
+    cir.call @g() : () -> ()
+    cir.br ^bb1
+  ^bb1:
+    cir.label "in"
+    %1 = cir.load %0 : !cir.ptr<!s32i>, !s32i
+    cir.call @use(%1) : (!s32i) -> ()
+    cir.yield
+  }
+  cir.return
+}
