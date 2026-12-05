@@ -73,8 +73,9 @@ exit:
 define void @interleave_group_member_only_used_by_assume(ptr noalias %a, ptr noalias %b) vscale_range(1,16) {
 ; CHECK-LABEL: LV: Checking a loop in 'interleave_group_member_only_used_by_assume'
 ; CHECK: LV(REG): VF = vscale x 4
-; CHECK-NEXT: LV(REG): Found max usage: 1 item
-; CHECK-NEXT: LV(REG): RegisterClass: Generic::ScalarRC, 2 registers
+; CHECK-NEXT: LV(REG): Found max usage: 2 item
+; CHECK-NEXT: LV(REG): RegisterClass: Generic::ScalarRC, 3 registers
+; CHECK-NEXT: LV(REG): RegisterClass: Generic::VectorRC, 1 registers
 ; CHECK-NEXT: LV(REG): Found invariant usage: 1 item
 
 entry:
@@ -104,8 +105,9 @@ exit:
 define void @interleave_group_member_only_used_by_assume_late(ptr noalias %a, ptr noalias %b) vscale_range(1,16) {
 ; CHECK-LABEL: LV: Checking a loop in 'interleave_group_member_only_used_by_assume_late'
 ; CHECK: LV(REG): VF = vscale x 4
-; CHECK-NEXT: LV(REG): Found max usage: 1 item
-; CHECK-NEXT: LV(REG): RegisterClass: Generic::ScalarRC, 2 registers
+; CHECK-NEXT: LV(REG): Found max usage: 2 item
+; CHECK-NEXT: LV(REG): RegisterClass: Generic::ScalarRC, 3 registers
+; CHECK-NEXT: LV(REG): RegisterClass: Generic::VectorRC, 2 registers
 ; CHECK-NEXT: LV(REG): Found invariant usage: 1 item
 
 entry:
