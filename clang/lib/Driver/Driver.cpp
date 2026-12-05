@@ -4182,7 +4182,7 @@ Driver::getOffloadArchs(Compilation &C, const llvm::opt::DerivedArgList &Args,
       Targets.insert(Target);
       if (ID.isIntelGPUPhysicalDevice())
         C.addIGCADevice(&TC, Target, Arch);
-      else if (ID.isIntelIGCA())
+      else if (ID.isIntelGPUVirtualArch())
         C.addRequestedIGCATarget(&TC, Arch);
     }
     Archs = std::move(Targets);
