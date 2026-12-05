@@ -2560,11 +2560,6 @@ cc_binary(
         "tools/c-index-test/c-index-test.c",
         "tools/c-index-test/core_main.cpp",
     ],
-    copts = select({
-        # cl.exe rejects clang/gcc-style -W flags (D8021).
-        "@platforms//os:windows": [],
-        "//conditions:default": ["-Wno-uninitialized"],
-    }),
     local_defines = select({
         "//third-party:llvm_libxml2_enabled": ["CLANG_HAVE_LIBXML=1"],
         "//conditions:default": [],
