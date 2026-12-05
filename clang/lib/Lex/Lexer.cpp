@@ -1517,10 +1517,10 @@ Slash:
     return {'\\', Size};
   }
 
-  // If this is a trigraph, process it.
+  // Check for a legal trigraph (unlike "??x") so we can decode it when
+  // enabled. If Tok is present, also check when disabled so we can warn that
+  // the trigraph was ignored.
   if ((Tok || LangOpts.Trigraphs) && Ptr[0] == '?' && Ptr[1] == '?') {
-    // If this is actually a legal trigraph (not something like "??x"), emit
-    // a trigraph warning.  If so, and if trigraphs are enabled, return it.
     if (char C = DecodeTrigraphChar(Ptr + 2, Tok ? L : nullptr,
                                     LangOpts.Trigraphs)) {
       // Remember that this token needs to be cleaned.
@@ -1547,7 +1547,7 @@ Lexer::SizedChar Lexer::getCharAndSizeSlow(const char *Ptr, Token *Tok) {
 /// or token flag updates.
 Lexer::SizedChar Lexer::getCharAndSizeSlowNoWarn(const char *Ptr,
                                                  const LangOptions &LangOpts) {
-  return getCharAndSizeSlowImpl(Ptr, LangOpts, nullptr, nullptr);
+  return getCharAndSizeSlowImpl(Ptr, LangOpts, /*L=*/nullptr, /*Tok=*/nullptr);
 }
 
 //===----------------------------------------------------------------------===//
