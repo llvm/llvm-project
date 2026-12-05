@@ -382,11 +382,26 @@ static CallBase &versionCallSiteWithCond(CallBase &CB, Value *Cond,
 // Callee`. See the comment `versionCallSiteWithCond` for the transformation.
 CallBase &llvm::versionCallSite(CallBase &CB, Value *Callee,
                                 MDNode *BranchWeights) {
+  assert(canVersionCallSite(CB) && "Non-constant ptrauth discriminator");
 
   IRBuilder<> Builder(&CB);
 
   // Create the compare.
-  auto *Cond = Builder.CreateICmpEQ(CB.getCalledOperand(), Callee);
+  Value *CalledValue = CB.getCalledOperand();
+  Value *Cond;
+  auto PtrAuthBundle = CB.getOperandBundle(LLVMContext::OB_ptrauth);
+  if (!PtrAuthBundle) {
+    Cond = Builder.CreateICmpEQ(CalledValue, Callee);
+  } else {
+    // The called value is signed, so compare it with the signed callee.
+    auto *Key = cast<ConstantInt>(PtrAuthBundle->Inputs[0]);
+    auto *Disc = cast<ConstantInt>(PtrAuthBundle->Inputs[1]);
+    auto *Null = ConstantPointerNull::get(Builder.getPtrTy());
+    Constant *SignedCallee =
+        ConstantPtrAuth::get(cast<Constant>(Callee), Key, Disc,
+                             /*AddrDisc=*/Null, /*DeactivationSymbol=*/Null);
+    Cond = Builder.CreateICmpEQ(CalledValue, SignedCallee);
+  }
 
   // The address comparison has made the callee's address significant.
   // Strip unnamed_addr so the symbol is recorded as address-significant
@@ -394,12 +409,37 @@ CallBase &llvm::versionCallSite(CallBase &CB, Value *Callee,
   if (auto *GV = dyn_cast<GlobalValue>(Callee->stripPointerCasts()))
     GV->setUnnamedAddr(GlobalValue::UnnamedAddr::None);
 
-  return versionCallSiteWithCond(CB, Cond, BranchWeights);
+  CallBase &NewInst = versionCallSiteWithCond(CB, Cond, BranchWeights);
+  if (!PtrAuthBundle)
+    return NewInst;
+
+  // The condition checked the signature, so drop the bundle.
+  CallBase *NewCall = CallBase::removeOperandBundle(
+      &NewInst, LLVMContext::OB_ptrauth, NewInst.getIterator());
+  NewCall->copyMetadata(NewInst);
+  NewInst.replaceAllUsesWith(NewCall);
+  NewInst.eraseFromParent();
+  return *NewCall;
+}
+
+bool llvm::canVersionCallSite(const CallBase &CB) {
+  // Without a constant discriminator, the condition would have to authenticate
+  // the called value and compare the raw result. Later passes can move that
+  // raw pointer away from the compare, e.g. out of a loop, where it stays live
+  // across calls and can be spilled.
+  auto PtrAuthBundle = CB.getOperandBundle(LLVMContext::OB_ptrauth);
+  return !PtrAuthBundle || isa<ConstantInt>(PtrAuthBundle->Inputs[1]);
 }
 
 bool llvm::isLegalToPromote(const CallBase &CB, Function *Callee,
                             const char **FailureReason) {
   assert(!CB.getCalledFunction() && "Only indirect call sites can be promoted");
+
+  if (!canVersionCallSite(CB)) {
+    if (FailureReason)
+      *FailureReason = "Non-constant ptrauth discriminator";
+    return false;
+  }
 
   auto &DL = Callee->getDataLayout();
 
@@ -595,7 +635,7 @@ CallBase &llvm::promoteCallWithIfThenElse(CallBase &CB, Function *Callee,
 CallBase *llvm::promoteCallWithIfThenElse(CallBase &CB, Function &Callee,
                                           PGOContextualProfile &CtxProf) {
   assert(CB.isIndirectCall());
-  if (!CtxProf.isFunctionKnown(Callee))
+  if (!canVersionCallSite(CB) || !CtxProf.isFunctionKnown(Callee))
     return nullptr;
   auto &Caller = *CB.getFunction();
   auto *CSInstr = CtxProfAnalysis::getCallsiteInstrumentation(CB);
