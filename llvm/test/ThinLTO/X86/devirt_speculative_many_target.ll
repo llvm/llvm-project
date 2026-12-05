@@ -54,7 +54,7 @@
 ; RUN:   -r=%t4.o,_ZTV1B,px \
 ; RUN:   -r=%t4.o,_ZTV1C,px \
 ; RUN:   -r=%t4.o,_ZTV1D,px 2>&1 | FileCheck %s --check-prefix=REMARK
-; RUN: llvm-dis %t5.0.4.opt.bc -o - | FileCheck %s
+; RUN: llvm-dis %t5.0.4.opt.bc -o - | FileCheck %s --check-prefix=REGULAR-LTO
 
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-grtev4-linux-gnu"
@@ -94,6 +94,33 @@ entry:
   ; CHECK:       [[IF_END:.*]]:
   ; CHECK-NEXT:   [[TMP2:%.*]] = phi i32
   ; CHECK-NEXT:   ret i32 [[TMP2]]
+
+  ; REGULAR-LTO-LABEL: define i32 @test(
+  ; REGULAR-LTO-NEXT:  [[ENTRY:.*]]:
+  ; REGULAR-LTO-NEXT:   [[VPTR:%.*]] = load ptr, ptr %p
+  ; REGULAR-LTO-NEXT:   [[FPTR:%.*]] = load ptr, ptr [[VPTR:%.*]]
+  ; REGULAR-LTO-NEXT:   [[ICMP1:%.*]] = icmp eq ptr [[VPTR:%.*]], getelementptr {{.*}} (i8, ptr @_ZTV1A, i64 16)
+  ; REGULAR-LTO-NEXT:   br i1 [[ICMP1:%.*]], label %[[IF_END:.*]], label %[[IF_FALSE1:.*]],
+  ;
+  ; REGULAR-LTO:       [[IF_FALSE1]]:
+  ; REGULAR-LTO-NEXT:   [[ICMP2:%.*]] = icmp eq ptr [[VPTR:%.*]], getelementptr {{.*}} (i8, ptr @_ZTV1B, i64 16)
+  ; REGULAR-LTO-NEXT:   br i1 [[ICMP2:%.*]], label %[[IF_END:.*]], label %[[IF_FALSE2:.*]],
+  ;
+  ; REGULAR-LTO:       [[IF_FALSE2]]:
+  ; REGULAR-LTO-NEXT:   [[ICMP3:%.*]] = icmp eq ptr [[VPTR:%.*]], getelementptr {{.*}} (i8, ptr @_ZTV1C, i64 16)
+  ; REGULAR-LTO-NEXT:   br i1 [[ICMP3:%.*]], label %[[IF_END:.*]], label %[[IF_FALSE3:.*]],
+  ;
+  ; REGULAR-LTO:       [[IF_FALSE3]]:
+  ; REGULAR-LTO-NEXT:   [[ICMP4:%.*]] = icmp eq ptr [[VPTR:%.*]], getelementptr {{.*}} (i8, ptr @_ZTV1D, i64 16)
+  ; REGULAR-LTO-NEXT:   br i1 [[ICMP4:%.*]], label %[[IF_END:.*]], label %[[IF_FALSE4:.*]],
+  ;
+  ; REGULAR-LTO:       [[IF_FALSE4]]:
+  ; REGULAR-LTO-NEXT:   [[TMP1:%.*]] = tail call i32 [[FPTR:%.*]](
+  ; REGULAR-LTO-NEXT:   br label %[[IF_END:.*]]
+  ;
+  ; REGULAR-LTO:       [[IF_END:.*]]:
+  ; REGULAR-LTO-NEXT:   [[TMP2:%.*]] = phi i32
+  ; REGULAR-LTO-NEXT:   ret i32 [[TMP2]]
   %0 = load ptr, ptr %p
   %1 = call i1 @llvm.public.type.test(ptr %0, metadata !"_ZTS1A")
   call void @llvm.assume(i1 %1)

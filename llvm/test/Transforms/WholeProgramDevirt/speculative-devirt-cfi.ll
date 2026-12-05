@@ -33,7 +33,7 @@ define i32 @test(ptr %p) {
 ; CHECK:       [[CONT]]:
 ; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[VTABLE]], i64 0
 ; CHECK-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[TMP1]], align 8
-; CHECK-NEXT:    [[TMP4:%.*]] = icmp eq ptr [[TMP2]], @_ZN1A1fEv
+; CHECK-NEXT:    [[TMP4:%.*]] = icmp eq ptr [[VTABLE]], getelementptr (i8, ptr @_ZTV1A, i64 16)
 ; CHECK-NEXT:    br i1 [[TMP4]], label %[[IF_TRUE_DIRECT_TARG:.*]], label %[[IF_FALSE_ORIG_INDIRECT:.*]], !prof [[PROF1:![0-9]+]]
 ; CHECK:       [[IF_TRUE_DIRECT_TARG]]:
 ; CHECK-NEXT:    [[CALL:%.*]] = call i32 @_ZN1A1fEv(ptr [[TMP0]])

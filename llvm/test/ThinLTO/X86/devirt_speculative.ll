@@ -29,7 +29,7 @@
 ; RUN:   -r=%t4.o,test,px \
 ; RUN:   -r=%t4.o,_ZN1A1fEv,p \
 ; RUN:   -r=%t4.o,_ZTV1A,px 2>&1 | FileCheck %s --check-prefix=REMARK
-; RUN: llvm-dis %t5.0.4.opt.bc -o - | FileCheck %s
+; RUN: llvm-dis %t5.0.4.opt.bc -o - | FileCheck %s --check-prefix=REGULAR-LTO
 
 ; Index based WPD, distributed backends. The thin link records in the combined
 ; index that speculative devirtualization is enabled, so the backend applies
@@ -81,6 +81,18 @@ entry:
   ; CHECK:       [[IF_END]]:
   ; CHECK-NEXT:    [[TMP1:%.*]] = phi i32 [ [[TMP0]], %[[IF_FALSE_ORIG_INDIRECT]] ], [ 12, %[[ENTRY]] ]
   ; CHECK-NEXT:    ret i32 [[TMP1]]
+
+  ; REGULAR-LTO-LABEL: define i32 @test(
+  ; REGULAR-LTO-NEXT:  [[ENTRY:.*]]:
+  ; REGULAR-LTO:         [[ICMP:%.*]] = icmp eq ptr [[VPTR:%.*]], getelementptr {{.*}} (i8, ptr @_ZTV1A, i64 16)
+  ; REGULAR-LTO-NEXT:    br i1 [[ICMP]], label %[[IF_END:.*]], label %[[IF_FALSE_ORIG_INDIRECT:.*]],
+  ; REGULAR-LTO:       [[IF_FALSE_ORIG_INDIRECT]]:
+  ; REGULAR-LTO-NEXT:    [[FPTR:%.*]] = load ptr, ptr [[VPTR]]
+  ; REGULAR-LTO-NEXT:    [[TMP0:%.*]] = tail call i32 [[FPTR]]
+  ; REGULAR-LTO-NEXT:    br label %[[IF_END]]
+  ; REGULAR-LTO:       [[IF_END]]:
+  ; REGULAR-LTO-NEXT:    [[TMP1:%.*]] = phi i32 [ [[TMP0]], %[[IF_FALSE_ORIG_INDIRECT]] ], [ 12, %[[ENTRY]] ]
+  ; REGULAR-LTO-NEXT:    ret i32 [[TMP1]]
   %0 = load ptr, ptr %p
   %1 = call i1 @llvm.public.type.test(ptr %0, metadata !"_ZTS1A")
   call void @llvm.assume(i1 %1)

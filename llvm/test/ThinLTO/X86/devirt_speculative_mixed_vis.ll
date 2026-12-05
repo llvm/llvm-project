@@ -41,7 +41,7 @@
 ; RUN:   -r=%t4.o,_ZN1A1gEv,p \
 ; RUN:   -r=%t4.o,_ZTV1A,px \
 ; RUN:   -r=%t4.o,_ZTV1B,px 2>&1 | FileCheck %s --check-prefix=REMARK
-; RUN: llvm-dis %t5.0.4.opt.bc -o - | FileCheck %s
+; RUN: llvm-dis %t5.0.4.opt.bc -o - | FileCheck %s --check-prefix=REGULAR-LTO
 
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-grtev4-linux-gnu"
@@ -67,6 +67,18 @@ entry:
   ; CHECK:       [[IF_END]]:
   ; CHECK-NEXT:    [[TMP1:%.*]] = phi i32 [ [[TMP0]], %[[IF_FALSE_ORIG_INDIRECT]] ], [ 12, %[[ENTRY1]] ]
   ; CHECK-NEXT:    ret i32 [[TMP1]]
+
+  ; REGULAR-LTO-LABEL: define i32 @test_speculative(
+  ; REGULAR-LTO-NEXT:  [[ENTRY1:.*]]:
+  ; REGULAR-LTO:         [[ICMP:%.*]] = icmp eq ptr [[VPTR:%.*]], getelementptr {{.*}} (i8, ptr @_ZTV1A, i64 16)
+  ; REGULAR-LTO-NEXT:    br i1 [[ICMP]], label %[[IF_END:.*]], label %[[IF_FALSE_ORIG_INDIRECT:.*]],
+  ; REGULAR-LTO:       [[IF_FALSE_ORIG_INDIRECT]]:
+  ; REGULAR-LTO-NEXT:    [[FPTR:%.*]] = load ptr, ptr [[VPTR]]
+  ; REGULAR-LTO-NEXT:    [[TMP0:%.*]] = tail call i32 [[FPTR]]
+  ; REGULAR-LTO-NEXT:    br label %[[IF_END]]
+  ; REGULAR-LTO:       [[IF_END]]:
+  ; REGULAR-LTO-NEXT:    [[TMP1:%.*]] = phi i32 [ [[TMP0]], %[[IF_FALSE_ORIG_INDIRECT]] ], [ 12, %[[ENTRY1]] ]
+  ; REGULAR-LTO-NEXT:    ret i32 [[TMP1]]
   %0 = load ptr, ptr %p
   %1 = call i1 @llvm.public.type.test(ptr %0, metadata !"_ZTS1A")
   call void @llvm.assume(i1 %1)

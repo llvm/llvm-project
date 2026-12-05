@@ -23,31 +23,31 @@ define i32 @test_speculative_5impls(ptr %p) {
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i1 @llvm.public.type.test(ptr [[TMP0]], metadata !"_ZTS1A")
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP1]])
 ; CHECK-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[TMP0]], align 8
-; CHECK-NEXT:    [[TMP3:%.*]] = icmp eq ptr [[TMP2]], @_ZN1A1fEv
+; CHECK-NEXT:    [[TMP3:%.*]] = icmp eq ptr [[TMP0]], getelementptr (i8, ptr @_ZTV1A, i64 16)
 ; CHECK-NEXT:    br i1 [[TMP3]], label %[[IF_TRUE_DIRECT_TARG:.*]], label %[[IF_FALSE_ORIG_INDIRECT:.*]], !prof [[PROF1:![0-9]+]]
 ; CHECK:       [[IF_TRUE_DIRECT_TARG]]:
 ; CHECK-NEXT:    [[TMP4:%.*]] = call i32 @_ZN1A1fEv(ptr [[P]])
 ; CHECK-NEXT:    br label %[[IF_END_ICP:.*]]
 ; CHECK:       [[IF_FALSE_ORIG_INDIRECT]]:
-; CHECK-NEXT:    [[TMP5:%.*]] = icmp eq ptr [[TMP2]], @_ZN1B1fEv
+; CHECK-NEXT:    [[TMP5:%.*]] = icmp eq ptr [[TMP0]], getelementptr (i8, ptr @_ZTV1B, i64 16)
 ; CHECK-NEXT:    br i1 [[TMP5]], label %[[IF_TRUE_DIRECT_TARG1:.*]], label %[[IF_FALSE_ORIG_INDIRECT2:.*]], !prof [[PROF2:![0-9]+]]
 ; CHECK:       [[IF_TRUE_DIRECT_TARG1]]:
 ; CHECK-NEXT:    [[TMP6:%.*]] = call i32 @_ZN1B1fEv(ptr [[P]])
 ; CHECK-NEXT:    br label %[[IF_END_ICP3:.*]]
 ; CHECK:       [[IF_FALSE_ORIG_INDIRECT2]]:
-; CHECK-NEXT:    [[TMP7:%.*]] = icmp eq ptr [[TMP2]], @_ZN1C1fEv
+; CHECK-NEXT:    [[TMP7:%.*]] = icmp eq ptr [[TMP0]], getelementptr (i8, ptr @_ZTV1C, i64 16)
 ; CHECK-NEXT:    br i1 [[TMP7]], label %[[IF_TRUE_DIRECT_TARG4:.*]], label %[[IF_FALSE_ORIG_INDIRECT5:.*]], !prof [[PROF3:![0-9]+]]
 ; CHECK:       [[IF_TRUE_DIRECT_TARG4]]:
 ; CHECK-NEXT:    [[TMP8:%.*]] = call i32 @_ZN1C1fEv(ptr [[P]])
 ; CHECK-NEXT:    br label %[[IF_END_ICP6:.*]]
 ; CHECK:       [[IF_FALSE_ORIG_INDIRECT5]]:
-; CHECK-NEXT:    [[TMP9:%.*]] = icmp eq ptr [[TMP2]], @_ZN1D1fEv
+; CHECK-NEXT:    [[TMP9:%.*]] = icmp eq ptr [[TMP0]], getelementptr (i8, ptr @_ZTV1D, i64 16)
 ; CHECK-NEXT:    br i1 [[TMP9]], label %[[IF_TRUE_DIRECT_TARG7:.*]], label %[[IF_FALSE_ORIG_INDIRECT8:.*]], !prof [[PROF4:![0-9]+]]
 ; CHECK:       [[IF_TRUE_DIRECT_TARG7]]:
 ; CHECK-NEXT:    [[TMP10:%.*]] = call i32 @_ZN1D1fEv(ptr [[P]])
 ; CHECK-NEXT:    br label %[[IF_END_ICP9:.*]]
 ; CHECK:       [[IF_FALSE_ORIG_INDIRECT8]]:
-; CHECK-NEXT:    [[TMP11:%.*]] = icmp eq ptr [[TMP2]], @_ZN1E1fEv
+; CHECK-NEXT:    [[TMP11:%.*]] = icmp eq ptr [[TMP0]], getelementptr (i8, ptr @_ZTV1E, i64 16)
 ; CHECK-NEXT:    br i1 [[TMP11]], label %[[IF_TRUE_DIRECT_TARG10:.*]], label %[[IF_FALSE_ORIG_INDIRECT11:.*]], !prof [[PROF5:![0-9]+]]
 ; CHECK:       [[IF_TRUE_DIRECT_TARG10]]:
 ; CHECK-NEXT:    [[TMP12:%.*]] = call i32 @_ZN1E1fEv(ptr [[P]])
@@ -81,6 +81,10 @@ entry:
 }
 
 define i32 @_ZN1A1fEv(ptr %this) { ret i32 0 }
+; CHECK-LABEL: define i32 @_ZN1A1fEv(
+; CHECK-SAME: ptr [[THIS:%.*]]) {
+; CHECK-NEXT:    ret i32 0
+;
 define i32 @_ZN1B1fEv(ptr %this) { ret i32 0 }
 define i32 @_ZN1C1fEv(ptr %this) { ret i32 0 }
 define i32 @_ZN1D1fEv(ptr %this) { ret i32 0 }

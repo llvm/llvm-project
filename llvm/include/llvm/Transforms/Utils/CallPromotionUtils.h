@@ -110,6 +110,15 @@ LLVM_ABI bool tryPromoteCall(CallBase &CB);
 LLVM_ABI CallBase &versionCallSite(CallBase &CB, Value *Callee,
                                    MDNode *BranchWeights);
 
+/// Predicate and clone the given call site using \p Cond.
+///
+/// This function creates an if-then-else structure at the location of the call
+/// site. The "if" condition is specified by `Cond`.
+/// The original call site is moved into the "else" block, and a clone of the
+/// call site is placed in the "then" block. The cloned instruction is returned.
+LLVM_ABI CallBase &versionCallSiteWithCond(CallBase &CB, Value *Cond,
+                                           MDNode *BranchWeights);
+
 } // end namespace llvm
 
 #endif // LLVM_TRANSFORMS_UTILS_CALLPROMOTIONUTILS_H

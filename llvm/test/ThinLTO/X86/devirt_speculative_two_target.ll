@@ -38,7 +38,7 @@
 ; RUN:   -r=%t4.o,_ZN1B1fEv,p \
 ; RUN:   -r=%t4.o,_ZTV1A,px \
 ; RUN:   -r=%t4.o,_ZTV1B,px 2>&1 | FileCheck %s --check-prefix=REMARK
-; RUN: llvm-dis %t5.0.4.opt.bc -o - | FileCheck %s
+; RUN: llvm-dis %t5.0.4.opt.bc -o - | FileCheck %s --check-prefix=REGULAR-LTO
 
 ; Check that the call is not devirtualized if the parameter for the maximum
 ; number of targets is lower than 2.
@@ -67,7 +67,7 @@ entry:
   ; CHECK-LABEL: define i32 @test(
   ; CHECK-NEXT:  [[ENTRY:.*]]:
   ; CHECK-NEXT:   [[VPTR:%.*]] = load ptr, ptr %p
-  ; CHECK-NEXT:   [[FPTR:%.*]] = load ptr, ptr [[VPTR:%.*]]
+  ; CHECK-NEXT:   [[FPTR:%.*]] = load ptr, ptr [[VPTR]]
   ; CHECK-NEXT:   [[ICMP1:%.*]] = icmp eq ptr [[FPTR]], @_ZN1A1fEv
   ; CHECK-NEXT:   br i1 [[ICMP1]], label %[[IF_END:.*]], label %[[IF_FALSE1:.*]],
   ;
@@ -82,7 +82,26 @@ entry:
   ; CHECK:       [[IF_END]]:
   ; CHECK-NEXT:   [[TMP2:%.*]] = phi i32
   ; CHECK-NEXT:   ret i32 [[TMP2]]
+
+  ; REGULAR-LTO-LABEL: define i32 @test(
+  ; REGULAR-LTO-NEXT:  [[ENTRY:.*]]:
+  ; REGULAR-LTO-NEXT:   [[VPTR:%.*]] = load ptr, ptr %p
+  ; REGULAR-LTO-NEXT:   [[FPTR:%.*]] = load ptr, ptr [[VPTR]]
+  ; REGULAR-LTO-NEXT:   [[ICMP1:%.*]] = icmp eq ptr [[VPTR]], getelementptr {{.*}} (i8, ptr @_ZTV1A, i64 16)
+  ; REGULAR-LTO-NEXT:   br i1 [[ICMP1]], label %[[IF_END:.*]], label %[[IF_FALSE1:.*]],
   ;
+  ; REGULAR-LTO:       [[IF_FALSE1]]:
+  ; REGULAR-LTO-NEXT:   [[ICMP2:%.*]] = icmp eq ptr [[VPTR]], getelementptr {{.*}} (i8, ptr @_ZTV1B, i64 16)
+  ; REGULAR-LTO-NEXT:   br i1 [[ICMP2]], label %[[IF_END]], label %[[IF_FALSE2:.*]],
+  ;
+  ; REGULAR-LTO:       [[IF_FALSE2]]:
+  ; REGULAR-LTO-NEXT:   [[TMP1:%.*]] = tail call i32 [[FPTR]]
+  ; REGULAR-LTO-NEXT:   br label %[[IF_END]]
+  ;
+  ; REGULAR-LTO:       [[IF_END]]:
+  ; REGULAR-LTO-NEXT:   [[TMP2:%.*]] = phi i32
+  ; REGULAR-LTO-NEXT:   ret i32 [[TMP2]]
+
   ; NO-DEVIRT-LABEL: define i32 @test(
   ; NO-DEVIRT-NEXT:  [[ENTRY:.*]]:
   ; NO-DEVIRT-NEXT:   [[VPTR:%.*]] = load ptr, ptr %p

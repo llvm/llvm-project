@@ -655,6 +655,8 @@ defm : ValueField<"wholeprogramdevirt-max-speculative-targets", "unsigned", "2",
   "Maximum number of targets allowed for a call to be speculatively devirtualized">;
 defm : ValueField<"wholeprogramdevirt-max-speculative-call-sites", "unsigned", "250",
   "The maximum number of calls allowed to be created for a single vtable slot by speculative devirtualization">;
+defm : BoolField<"wholeprogramdevirt-speculative-vtable-guards", "true",
+  "Use guards comparing vtables instead of functions for speculatively devirtualizing calls when profitable">;
 // Provide a way to force disable whole program for debugging or workarounds,
 // when enabled via the linker.
 defm : BoolField<"disable-whole-program-visibility", "false",

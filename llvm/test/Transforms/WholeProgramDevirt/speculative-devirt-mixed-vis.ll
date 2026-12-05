@@ -24,7 +24,7 @@ define i32 @test_speculative(ptr %p) {
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i1 @llvm.public.type.test(ptr [[TMP0]], metadata !"_ZTS1A")
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP1]])
 ; CHECK-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[TMP0]], align 8
-; CHECK-NEXT:    [[TMP3:%.*]] = icmp eq ptr [[TMP2]], @_ZN1A1fEv
+; CHECK-NEXT:    [[TMP3:%.*]] = icmp eq ptr [[TMP0]], getelementptr (i8, ptr @_ZTV1A, i64 16)
 ; CHECK-NEXT:    br i1 [[TMP3]], label %[[IF_TRUE_DIRECT_TARG:.*]], label %[[IF_FALSE_ORIG_INDIRECT:.*]], !prof [[PROF2:![0-9]+]]
 ; CHECK:       [[IF_TRUE_DIRECT_TARG]]:
 ; CHECK-NEXT:    [[TMP4:%.*]] = call i32 @_ZN1A1fEv(ptr [[P]])
