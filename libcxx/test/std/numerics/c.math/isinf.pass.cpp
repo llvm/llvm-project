@@ -11,9 +11,6 @@
 // We don't control the implementation on windows
 // UNSUPPORTED: windows
 
-// Old traits don't work when _BitInt is tested.
-// XFAIL: FROZEN-CXX03-HEADERS-FIXME
-
 #include <cassert>
 #include <cmath>
 #include <limits>
