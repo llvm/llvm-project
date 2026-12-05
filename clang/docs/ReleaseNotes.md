@@ -450,6 +450,14 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 ### New Compiler Flags
 
+- Added `--[no-]offload-embed-virtual-arch` for device offloading, which
+  controls whether the virtual architecture code is embedded alongside native
+  code compiled for a real architecture. It is on by default for SYCL. For
+  CUDA, it is off by default and works like `--[no-]cuda-include-ptx=all`, and
+  `-Xarch_<arch>` can be used to set it for one GPU, like
+  `--[no-]cuda-include-ptx=<arch>`. As with `--cuda-include-ptx=`, PTX is only
+  included without `-fgpu-rdc`.
+
 - Added `-fpch-base-dir-is-cwd` to serialize precompiled header input paths
   relative to the current working directory. Paths resolve against the
   consumer's working directory when loading the PCH, allowing a build tree
@@ -1673,6 +1681,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 #### CUDA Support
 
+- `--[no-]offload-embed-virtual-arch` now also controls PTX, behaving like
+  `--[no-]cuda-include-ptx=all`.
+
 - Fixed argument-dependent lookup for CUDA and HIP kernel launches, including
   calls to kernels declared as hidden friends. (#GH45327)
 
@@ -2007,6 +2018,14 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
   `--offload-arch` and `--no-offload-arch` must now name an Intel GPU or CPU, an
   IGCA target or `generic`. Any other value, e.g. a misspelled `xe-pcv`, is an
   error rather than a device job for a device that does not exist.
+- Added `--[no-]offload-embed-virtual-arch`. With
+  `--no-offload-embed-virtual-arch`, a SYCL device image compiled ahead of time
+  for Intel GPUs does not keep the virtual architecture code (SPIR-V) for
+  just-in-time compilation. To apply it to one IGCA target only, use
+  `-Xarch_<IGCA target>`, e.g.
+  `-Xarch_igca_40r --no-offload-embed-virtual-arch`; it then applies to all
+  Intel GPUs of that IGCA target. Don't use `--no-offload-embed-virtual-arch`
+  if the program sets specialization constants to non-default values.
 
 #### Improvements
 

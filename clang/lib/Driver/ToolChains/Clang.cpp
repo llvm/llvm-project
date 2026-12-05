@@ -44,6 +44,7 @@
 #include "llvm/Config/llvm-config.h"
 #include "llvm/Frontend/Debug/Options.h"
 #include "llvm/Object/ObjectFile.h"
+#include "llvm/Object/OffloadBinary.h"
 #include "llvm/Option/ArgList.h"
 #include "llvm/ProfileData/InstrProfReader.h"
 #include "llvm/Support/CodeGen.h"
@@ -9803,8 +9804,22 @@ void OffloadPackager::ConstructJob(Compilation &C, const JobAction &JA,
     // Add one "code=" per Intel GPU requested for this IGCA target.
     // llvm-offload-binary joins them, so the image gets
     // "code=xe-mtl-h,xe-mtl-u".
-    for (StringRef Device : C.getIGCADevices(TC, Arch.ArchName))
+    ArrayRef<StringRef> Devices = C.getIGCADevices(TC, Arch.ArchName);
+    for (StringRef Device : Devices)
       Parts.emplace_back("code=" + Device.str());
+
+    // Ask to drop the virtual architecture code only for device code that is
+    // compiled ahead of time, and keep it if the user also gave the IGCA
+    // target itself in --offload-arch. The option is read only after the
+    // other checks, so it is reported as unused where it has no effect.
+    bool DropVirtualArch =
+        !Devices.empty() && !C.isRequestedIGCATarget(TC, Arch.ArchName) &&
+        !TCArgs.hasFlag(options::OPT_offload_embed_virtual_arch,
+                        options::OPT_no_offload_embed_virtual_arch,
+                        llvm::object::embedsVirtualArchByDefault(
+                            llvm::object::getOffloadKind(Kind)));
+    if (DropVirtualArch)
+      Parts.emplace_back("embed-virtual-arch=0");
 
     if (TC->isUsingLTO(TCArgs, OffloadAction->getOffloadingDeviceKind()))
       for (StringRef Feature : FeatureArgs)
