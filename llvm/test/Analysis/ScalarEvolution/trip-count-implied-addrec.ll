@@ -174,6 +174,18 @@ define void @rhs_mustexit_3(i16 %n.raw) mustprogress {
 ; CHECK-NEXT:  Loop %for.body: Unpredictable backedge-taken count.
 ; CHECK-NEXT:  Loop %for.body: Unpredictable constant max backedge-taken count.
 ; CHECK-NEXT:  Loop %for.body: Unpredictable symbolic max backedge-taken count.
+; CHECK-NEXT:  Loop %for.body: Predicated backedge-taken count is ((-1 + (3 umax (-3 + (zext i8 (trunc i16 %n.raw to i8) to i16))<nsw>)) /u 3)
+; CHECK-NEXT:   Predicates:
+; CHECK-NEXT:      {3,+,3}<%for.body> Added Flags: <nusw>
+; CHECK-NEXT:      Compare predicate: (-3 + (zext i8 (trunc i16 %n.raw to i8) to i16))<nsw> ule) -3
+; CHECK-NEXT:  Loop %for.body: Predicated constant max backedge-taken count is i16 21844
+; CHECK-NEXT:   Predicates:
+; CHECK-NEXT:      {3,+,3}<%for.body> Added Flags: <nusw>
+; CHECK-NEXT:      Compare predicate: (-3 + (zext i8 (trunc i16 %n.raw to i8) to i16))<nsw> ule) -3
+; CHECK-NEXT:  Loop %for.body: Predicated symbolic max backedge-taken count is ((-1 + (3 umax (-3 + (zext i8 (trunc i16 %n.raw to i8) to i16))<nsw>)) /u 3)
+; CHECK-NEXT:   Predicates:
+; CHECK-NEXT:      {3,+,3}<%for.body> Added Flags: <nusw>
+; CHECK-NEXT:      Compare predicate: (-3 + (zext i8 (trunc i16 %n.raw to i8) to i16))<nsw> ule) -3
 ;
 entry:
   %n.and = and i16 %n.raw, 255
@@ -248,6 +260,18 @@ define void @neg_rhs_wrong_range(i16 %n.raw) mustprogress {
 ; CHECK-NEXT:  Loop %for.body: Unpredictable backedge-taken count.
 ; CHECK-NEXT:  Loop %for.body: Unpredictable constant max backedge-taken count.
 ; CHECK-NEXT:  Loop %for.body: Unpredictable symbolic max backedge-taken count.
+; CHECK-NEXT:  Loop %for.body: Predicated backedge-taken count is ((-1 + (2 umax (-1 + (zext i8 (trunc i16 %n.raw to i8) to i16))<nsw>)) /u 2)
+; CHECK-NEXT:   Predicates:
+; CHECK-NEXT:      {2,+,2}<nw><%for.body> Added Flags: <nusw>
+; CHECK-NEXT:      Compare predicate: (-1 + (zext i8 (trunc i16 %n.raw to i8) to i16))<nsw> ule) -2
+; CHECK-NEXT:  Loop %for.body: Predicated constant max backedge-taken count is i16 32766
+; CHECK-NEXT:   Predicates:
+; CHECK-NEXT:      {2,+,2}<nw><%for.body> Added Flags: <nusw>
+; CHECK-NEXT:      Compare predicate: (-1 + (zext i8 (trunc i16 %n.raw to i8) to i16))<nsw> ule) -2
+; CHECK-NEXT:  Loop %for.body: Predicated symbolic max backedge-taken count is ((-1 + (2 umax (-1 + (zext i8 (trunc i16 %n.raw to i8) to i16))<nsw>)) /u 2)
+; CHECK-NEXT:   Predicates:
+; CHECK-NEXT:      {2,+,2}<nw><%for.body> Added Flags: <nusw>
+; CHECK-NEXT:      Compare predicate: (-1 + (zext i8 (trunc i16 %n.raw to i8) to i16))<nsw> ule) -2
 ;
 entry:
   %n.and = and i16 %n.raw, 255
