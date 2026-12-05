@@ -22,24 +22,25 @@ using namespace lld;
 using namespace lld::macho;
 
 Symbol *SymbolTable::find(CachedHashStringRef cachedName) {
-  auto it = symMap.find(cachedName);
-  if (it == symMap.end())
-    return nullptr;
-  return symVector[it->second];
+  const Shard &shard = shardFor(cachedName);
+  auto it = shard.map.find(cachedName);
+  return it == shard.map.end() ? nullptr : it->second;
 }
 
 std::pair<Symbol *, bool> SymbolTable::insert(CachedHashStringRef name,
                                               const InputFile *file) {
-  auto p = symMap.insert({name, (int)symVector.size()});
+  Shard &shard = shardFor(name);
+  auto p = shard.map.insert({name, nullptr});
 
   Symbol *sym;
   if (!p.second) {
     // Name already present in the symbol table.
-    sym = symVector[p.first->second];
+    sym = p.first->second;
   } else {
     // Name is a new symbol.
-    sym = reinterpret_cast<Symbol *>(make<SymbolUnion>());
+    sym = reinterpret_cast<Symbol *>(makeThreadLocal<SymbolUnion>());
     symVector.push_back(sym);
+    p.first->second = sym;
   }
 
   sym->isUsedInRegularObj |= !file || isa<ObjFile>(file);

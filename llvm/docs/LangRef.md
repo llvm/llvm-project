@@ -9385,6 +9385,13 @@ call ptr @malloc(i64 64), !alloc_token !1
 !1 = !{!"<type-name>", i1 <contains-pointer>, !"<function-name>"}
 ```
 
+The metadata may also be attached to a call to an allocation wrapper, i.e. a
+function that returns the result of a call to a memory allocation function,
+either as a pointer or as a whole aggregate such as a `{pointer, size}` pair.
+When such a call is inlined, the metadata is propagated to the calls in the
+inlined body whose result is returned, unless they already carry `alloc_token`
+metadata with a non-empty type name.
+
 #### '`stack-protector`' Metadata
 
 The `stack-protector` metadata may be attached to alloca instructions.  An
