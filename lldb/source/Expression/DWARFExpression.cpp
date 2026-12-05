@@ -23,6 +23,7 @@
 
 #include "lldb/Core/Module.h"
 #include "lldb/Core/Value.h"
+#include "lldb/Symbol/ObjectFile.h"
 #include "lldb/Utility/DataEncoder.h"
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/Utility/Log.h"
@@ -966,6 +967,36 @@ ResolveLoadAddress(EvalContext &eval_ctx, const char *dw_op_type,
   return load_addr;
 }
 
+/// A DW_OP_addr operand always refers to data. For object formats where the
+/// file address ranges of code and data overlap, resolving it by file address
+/// alone can land in the wrong section, so let the object file pick the data
+/// section and use the resulting load address when the module is loaded.
+///
+/// \param eval_ctx Evaluation context (provides target and module_sp).
+/// \param value A FileAddress value. It is converted to a LoadAddress value if
+///              the object file resolves it to a loaded data section, and left
+///              as is otherwise.
+static void ResolveDataAddressIfAmbiguous(EvalContext &eval_ctx, Value &value) {
+  if (!eval_ctx.module_sp || !eval_ctx.target)
+    return;
+
+  ObjectFile *objfile = eval_ctx.module_sp->GetObjectFile();
+  if (!objfile)
+    return;
+
+  Address so_addr;
+  if (!objfile->ResolveDataFileAddress(
+          value.GetScalar().ULongLong(LLDB_INVALID_ADDRESS), so_addr))
+    return;
+
+  const addr_t load_addr = so_addr.GetLoadAddress(eval_ctx.target);
+  if (load_addr == LLDB_INVALID_ADDRESS)
+    return;
+
+  value.GetScalar() = load_addr;
+  value.SetValueType(Value::ValueType::LoadAddress);
+}
+
 /// @brief Helper function to load sized data from a uint8_t buffer.
 ///
 /// @param addr_bytes The buffer containing raw data.
@@ -1650,6 +1681,7 @@ llvm::Expected<Value> DWARFExpression::Evaluate(
     case DW_OP_addr:
       stack.push_back(to_generic(op->getRawOperand(0)));
       stack.back().SetValueType(Value::ValueType::FileAddress);
+      ResolveDataAddressIfAmbiguous(eval_ctx, stack.back());
       break;
 
     case DW_OP_deref: {
@@ -2333,6 +2365,7 @@ llvm::Expected<Value> DWARFExpression::Evaluate(
           eval_ctx.dwarf_cu->ReadAddressFromDebugAddrSection(index);
       stack.push_back(to_generic(value));
       stack.back().SetValueType(Value::ValueType::FileAddress);
+      ResolveDataAddressIfAmbiguous(eval_ctx, stack.back());
     } break;
 
     case DW_OP_GNU_const_index: {

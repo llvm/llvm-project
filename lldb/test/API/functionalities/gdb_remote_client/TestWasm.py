@@ -157,14 +157,14 @@ class FakeMemory:
             chunk[i] = bytes_obj[i]
 
     def get_bytes(self, addr, length):
-        assert addr > self._base_addr
+        assert addr >= self._base_addr
         assert addr < self._base_addr + len(self._memoryview)
 
         offset = addr - self._base_addr
         return self._memoryview[offset : offset + length]
 
     def contains(self, addr):
-        return addr - self._base_addr < len(self._memoryview)
+        return 0 <= addr - self._base_addr < len(self._memoryview)
 
 
 class MyResponder(MockGDBServerResponder):
@@ -1074,6 +1074,25 @@ class TestWasm(GDBRemoteTestBase):
         self.assertSuccess(error)
         self.assertEqual(int.from_bytes(data, "little"), WASM_GLOBALS[0][1])
         self.assertPacketLogReceived(["qWasmGlobal:0;0"])
+
+    @skipIfAsan
+    @skipIfXmlSupportMissing
+    def test_read_static_variable(self):
+        """Test that a static variable is read from the data segment that holds
+        it, although the code section covers its address as well."""
+
+        module = self.build_wasm_module("test_wasm", yaml_path="static_variable.yaml")
+        # The segment holding g_value starts at address 16 of the linear memory.
+        data_addr = (MODULE_ID << 32) | 16
+        memory = FakeMemory(MODULE_ID << 32, (MODULE_ID << 32) + 0x1000)
+        memory.store_bytes(data_addr, (42).to_bytes(4, "little"))
+        target, _ = self.connect_to_modules([module], [], memory=memory)
+
+        g_value = target.FindFirstGlobalVariable("g_value")
+        self.assertTrue(g_value.IsValid())
+        self.assertSuccess(g_value.GetError())
+        self.assertEqual(g_value.GetLoadAddress(), data_addr)
+        self.assertEqual(g_value.GetValueAsUnsigned(), 42)
 
     def reload_modules(self, modules, reloaded_modules):
         """
