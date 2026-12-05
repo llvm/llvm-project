@@ -57,6 +57,9 @@ namespace internal {
 struct SourceLocationRef {
   SourceLocationRef(StringRef FileNameRef, uint32_t Line)
       : FileName(FileNameRef), Line(Line) {}
+  bool operator==(const SourceLocationRef &Other) const {
+    return FileName == Other.FileName && Line == Other.Line;
+  }
   // The filename where the data is located.
   StringRef FileName;
   // The line number in the source code.
@@ -168,6 +171,13 @@ public:
                                       ArrayRef<SourceLocation> Locations);
   /// Add a symbol that's seen in the profiled binary without samples.
   LLVM_ABI Error addKnownSymbolWithoutSamples(SymbolHandleRef SymbolID);
+
+  /// Merge \p Other into this profile, scaling its counts by \p Weight:
+  /// - Sampled counts are combined with saturating multiply-add.
+  /// - Matching records union their source locations.
+  /// - Sampled entries take precedence over known-cold ones.
+  /// - \p Other can be freed afterwards.
+  LLVM_ABI void merge(const DataAccessProfData &Other, uint64_t Weight = 1);
 
   /// The following methods return array reference for various internal data
   /// structures.
