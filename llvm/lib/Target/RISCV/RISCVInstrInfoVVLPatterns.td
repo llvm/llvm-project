@@ -1079,10 +1079,11 @@ class VPatBinaryVL_VF<SDPatternOperator vop,
                       LMULInfo vlmul,
                       VReg result_reg_class,
                       VReg vop_reg_class,
+                      ValueType scalar_type,
                       RegisterClass scalar_reg_class,
                       bit isSEWAware = 0>
     : Pat<(result_type (vop (vop1_type vop_reg_class:$rs1),
-                       (vop2_type (SplatFPOp scalar_reg_class:$rs2)),
+                       (vop2_type (SplatFPPat (scalar_type scalar_reg_class:$rs2))),
                        (result_type result_reg_class:$passthru),
                        (mask_type VMV0:$vm),
                        VLOpFrag)),
@@ -1105,10 +1106,11 @@ class VPatBinaryVL_VF_RM<SDPatternOperator vop,
                       LMULInfo vlmul,
                       VReg result_reg_class,
                       VReg vop_reg_class,
+                      ValueType scalar_type,
                       RegisterClass scalar_reg_class,
                       bit isSEWAware = 0>
     : Pat<(result_type (vop (vop1_type vop_reg_class:$rs1),
-                       (vop2_type (SplatFPOp scalar_reg_class:$rs2)),
+                       (vop2_type (SplatFPPat (scalar_type scalar_reg_class:$rs2))),
                        (result_type result_reg_class:$passthru),
                        (mask_type VMV0:$vm),
                        VLOpFrag)),
@@ -1138,7 +1140,7 @@ multiclass VPatBinaryFPVL_VV_VF<SDPatternOperator vop, string instruction_name,
                                  vti.ScalarSuffix,
                             vti.Vector, vti.Vector, vti.Vector, vti.Mask,
                             vti.Log2SEW, vti.LMul, vti.RegClass, vti.RegClass,
-                            vti.ScalarRegClass, isSEWAware>;
+                            vti.Scalar, vti.ScalarRegClass, isSEWAware>;
     }
   }
 }
@@ -1157,7 +1159,7 @@ multiclass VPatBinaryFPVL_VV_VF_RM<SDPatternOperator vop, string instruction_nam
                                     "_V"#vti.ScalarSuffix,
                                vti.Vector, vti.Vector, vti.Vector, vti.Mask,
                                vti.Log2SEW, vti.LMul, vti.RegClass, vti.RegClass,
-                               vti.ScalarRegClass, isSEWAware>;
+                               vti.Scalar, vti.ScalarRegClass, isSEWAware>;
       }
   }
 }
@@ -1661,7 +1663,7 @@ multiclass VPatBinaryFPWVL_VV_VF<SDNode vop, string instruction_name> {
       def : VPatBinaryVL_VF<vop, instruction_name#"_V"#vti.ScalarSuffix,
                             wti.Vector, vti.Vector, vti.Vector, vti.Mask,
                             vti.Log2SEW, vti.LMul, wti.RegClass, vti.RegClass,
-                            vti.ScalarRegClass>;
+                            vti.Scalar, vti.ScalarRegClass>;
     }
   }
 }
@@ -1681,7 +1683,7 @@ multiclass VPatBinaryFPWVL_VV_VF_RM<SDNode vop, string instruction_name,
       def : VPatBinaryVL_VF_RM<vop, instruction_name#alt#"_V"#vti.ScalarSuffix,
                                         wti.Vector, vti.Vector, vti.Vector, vti.Mask,
                                         vti.Log2SEW, vti.LMul, wti.RegClass, vti.RegClass,
-                                        vti.ScalarRegClass, isSEWAware>;
+                                        vti.Scalar, vti.ScalarRegClass, isSEWAware>;
     }
   }
 }
@@ -1703,7 +1705,7 @@ multiclass VPatBinaryFPWVL_VV_VF_WV_WF<SDNode vop, SDNode vop_w, string instruct
       def : VPatBinaryVL_VF<vop_w, instruction_name#"_W"#vti.ScalarSuffix,
                             wti.Vector, wti.Vector, vti.Vector, vti.Mask,
                             vti.Log2SEW, vti.LMul, wti.RegClass, wti.RegClass,
-                            vti.ScalarRegClass>;
+                            vti.Scalar, vti.ScalarRegClass>;
     }
   }
 }
@@ -1728,7 +1730,7 @@ multiclass VPatBinaryFPWVL_VV_VF_WV_WF_RM<
       def : VPatBinaryVL_VF_RM<vop_w, instruction_name#alt#"_W"#vti.ScalarSuffix,
                                         wti.Vector, wti.Vector, vti.Vector, vti.Mask,
                                         vti.Log2SEW, vti.LMul, wti.RegClass, wti.RegClass,
-                                        vti.ScalarRegClass, isSEWAware>;
+                                        vti.Scalar, vti.ScalarRegClass, isSEWAware>;
     }
   }
 }

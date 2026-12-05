@@ -201,7 +201,7 @@ class VPatBinarySDNode_VF<SDPatternOperator vop,
                           DAGOperand xop_kind,
                           bit isSEWAware = 0> :
     Pat<(result_type (vop (vop_type vop_reg_class:$rs1),
-                          (vop_type (SplatFPOp xop_kind:$rs2)))),
+                          (vop_type (SplatFPPat (xop_type xop_kind:$rs2))))),
         (!cast<Instruction>(
                      !if(isSEWAware,
                          instruction_name#"_"#vlmul.MX#"_E"#!shl(1, log2sew),
@@ -223,7 +223,7 @@ class VPatBinarySDNode_VF_RM<SDPatternOperator vop,
                              DAGOperand xop_kind,
                              bit isSEWAware = 0> :
     Pat<(result_type (vop (vop_type vop_reg_class:$rs1),
-                          (vop_type (SplatFPOp xop_kind:$rs2)))),
+                          (vop_type (SplatFPPat (xop_type xop_kind:$rs2))))),
         (!cast<Instruction>(
                      !if(isSEWAware,
                          instruction_name#"_"#vlmul.MX#"_E"#!shl(1, log2sew),
