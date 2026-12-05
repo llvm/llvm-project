@@ -10,6 +10,8 @@
 
 ; CHECK: attributes #[[#ATTR]] = { {{.*}} "patchable-function-prefix"="3" }
 
+target triple = "x86_64-unknown-linux-gnu"
+
 !llvm.module.flags = !{!0, !1}
 !0 = !{i32 4, !"kcfi", i32 1}
 !1 = !{i32 4, !"kcfi-offset", i32 3}

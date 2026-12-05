@@ -4,7 +4,7 @@
 
 ; Check which triples get the asan runtime functions.
 
-; RUN: opt -S -passes=declare-runtime-libcalls -mtriple=x86_64-unknown-linux-gnu < %s | FileCheck -check-prefixes=ASAN,ASAN64,ELF64,V8 --implicit-check-not=__asan_version_mismatch_check_v9 --implicit-check-not=__asan_report_exp_load_n_noabort --implicit-check-not=__asan_report_exp_store_n_noabort %s
+; RUN: opt -S -passes=declare-runtime-libcalls -mtriple=x86_64-unknown-linux-gnu < %s | FileCheck -check-prefixes=ASAN,ASAN64,ELF64,V8 --implicit-check-not=__asan_version_mismatch_check_v9 --implicit-check-not=__asan_report_exp_ %s
 ; RUN: opt -S -passes=declare-runtime-libcalls -mtriple=riscv64-unknown-linux-gnu < %s | FileCheck -check-prefixes=ASAN,ASAN64,ELF64,V8 --implicit-check-not=__asan_version_mismatch_check_v9 %s
 ; RUN: opt -S -passes=declare-runtime-libcalls -mtriple=aarch64-unknown-linux-android < %s | FileCheck -check-prefixes=ASAN,ASAN64,ELF64,V8 --implicit-check-not=__asan_version_mismatch_check_v9 %s
 ; RUN: opt -S -passes=declare-runtime-libcalls -mtriple=armv7-unknown-linux-androideabi < %s | FileCheck -check-prefixes=ASAN,ASAN32,ELF32,V9 --implicit-check-not=__asan_version_mismatch_check_v8 %s
