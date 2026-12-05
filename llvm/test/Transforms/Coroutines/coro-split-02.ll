@@ -40,7 +40,7 @@ exit:
 
 ; CHECK-LABEL: @a.resume(
 ; CHECK:         %testval = alloca i32
-; CHECK-NOT:     call token @llvm.coro.save(ptr null)
+; CHECK-NOT:     call token @llvm.coro.save.p0(ptr null)
 ; CHECK:         %val = load i32, ptr %ref.tmp7
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr %testval)
 ; CHECK-NEXT:    %test = load i32, ptr %testval

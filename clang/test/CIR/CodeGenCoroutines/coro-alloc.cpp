@@ -64,7 +64,7 @@ int f4(promise_on_alloc_failure_tag) {
 // LLVM-LABEL: @_Z2f428promise_on_alloc_failure_tag(
 // LLVM: %[[RetVal:.*]] = alloca i32
 // LLVM: %[[FrameAddr:.*]] = alloca ptr, align 8
-// LLVM: %[[ID:.*]] = call token @llvm.coro.id(i32 16
+// LLVM: %[[ID:.*]] = call token @llvm.coro.id.p0(i32 16
 // LLVM: %[[ShouldAlloc:.*]] = call i1 @llvm.coro.alloc(token %[[ID]])
 // LLVM: br i1 %[[ShouldAlloc]], label %[[ALLOCBB:[0-9]+]], label %[[INITBB:[0-9]+]]
 
@@ -87,17 +87,17 @@ int f4(promise_on_alloc_failure_tag) {
 // LLVM-NEXT:   br label %[[INITBB]]
 
 // LLVM: [[INITBB]]:
-// LLVM:   call ptr @llvm.coro.begin(token %[[ID]], ptr %{{.*}})
+// LLVM:   call ptr @llvm.coro.begin.p0(token %[[ID]], ptr %{{.*}})
 // LLVM:   %[[OkRet:.*]] = call noundef i32 @_ZNSt16coroutine_traitsIiJ28promise_on_alloc_failure_tagEE12promise_type17get_return_objectEv({{.*}}
 // LLVM-NEXT:   store i32 %[[OkRet]], ptr %[[RetVal]]
 
-// LLVM:   call void @llvm.coro.end(ptr null, i1 false, token none)
+// LLVM:   call void @llvm.coro.end.p0(ptr null, i1 false, token none)
 // LLVM-NEXT:   %[[LoadRet:.*]] = load i32, ptr %[[RetVal]], align 4
 // LLVM-NEXT:   ret i32 %[[LoadRet]]
 
 // OGCG-LABEL: @_Z2f428promise_on_alloc_failure_tag(
 // OGCG: %[[RetVal:.*]] = alloca i32
-// OGCG: %[[ID:.*]] = call token @llvm.coro.id(i32 16
+// OGCG: %[[ID:.*]] = call token @llvm.coro.id.p0(i32 16
 // OGCG: %[[SIZE:.*]] = call i64 @llvm.coro.size.i64()
 // OGCG: %[[MEM:.*]] = call noalias noundef ptr @_ZnwmRKSt9nothrow_t(i64 noundef %[[SIZE]], ptr noundef nonnull align 1 dereferenceable(1) @_ZStL7nothrow)
 // OGCG: %[[OK:.*]] = icmp ne ptr %[[MEM]], null

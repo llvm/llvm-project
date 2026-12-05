@@ -203,7 +203,7 @@ struct coro_nt_t {
 // LLVM: [[BB1]]:
 // LLVM-NEXT: call void @_ZN2NTD1Ev(ptr {{.*}} %[[TMP]])
 // LLVM: [[CORO_CLEANUP]]:
-// LLVM-NEXT: call ptr @llvm.coro.free(
+// LLVM-NEXT: call ptr @llvm.coro.free.p0(
 
 // OGCG-LABEL: define dso_local void @_Z18discard_nontrivialv
 // OGCG: await.cleanup:
@@ -351,7 +351,7 @@ coro_t byval_nontrivial() { consume(co_await AwaitNT{}); }
 // LLVM: [[DESTROY]]:
 // LLVM-NEXT: br label %[[CORO_CLEANUP]]
 // LLVM: [[CORO_CLEANUP]]:
-// LLVM-NEXT: call ptr @llvm.coro.free(
+// LLVM-NEXT: call ptr @llvm.coro.free.p0(
 
 // OGCG-LABEL: define dso_local void @_Z19two_args_nontrivialv
 // OGCG: await.cleanup:

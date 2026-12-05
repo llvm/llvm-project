@@ -58,7 +58,7 @@ Task await_bool_veto() {
   // LLVM:   %[[READY:.*]] = call noundef zeroext i1 @_ZN11BoolAwaiter11await_readyEv(ptr {{.*}} %[[AWAITER:[0-9]+]])
   // LLVM-NEXT:   br i1 %[[READY]], label %[[RESUME:[0-9]+]], label %[[SUSPEND:[0-9]+]]
   // LLVM: [[SUSPEND]]:
-  // LLVM-NEXT:   %[[SAVE:.*]] = call token @llvm.coro.save(ptr null)
+  // LLVM-NEXT:   %[[SAVE:.*]] = call token @llvm.coro.save.p0(ptr null)
   // LLVM:   %[[SUSPEND_RET:.*]] = call noundef zeroext i1 @_ZN11BoolAwaiter13await_suspendESt16coroutine_handleIvE(ptr {{.*}} %[[AWAITER]])
   // LLVM-NEXT:   br i1 %[[SUSPEND_RET]], label %[[DO_SUSPEND:[0-9]+]], label %[[RESUME]]
   // LLVM: [[DO_SUSPEND]]:
@@ -73,7 +73,7 @@ Task await_bool_veto() {
   // OGCG:   %[[READY_RES:.*]] = call noundef zeroext i1 @_ZN11BoolAwaiter11await_readyEv(ptr {{.*}})
   // OGCG:   br i1 %[[READY_RES]], label %[[AWAIT_READY_DEST:.*]], label %[[AWAIT_SUSPEND:.*]]
   // OGCG: [[AWAIT_SUSPEND]]:
-  // OGCG:   %[[SUSP_RET:.*]] = call i1 @llvm.coro.await.suspend.bool(ptr {{.*}}, ptr {{.*}}, ptr {{.*}})
+  // OGCG:   %[[SUSP_RET:.*]] = call i1 @llvm.coro.await.suspend.bool.p0.p0(ptr {{.*}}, ptr {{.*}}, ptr {{.*}})
   // OGCG:   br i1 %[[SUSP_RET]], label %{{.*}}, label %[[AWAIT_READY_DEST]]
   co_await BoolAwaiter{};
 }

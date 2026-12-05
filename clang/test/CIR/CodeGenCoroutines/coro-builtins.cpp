@@ -28,7 +28,7 @@ void f(int n) {
   // CIR: %[[CAS_PROM:.*]] = cir.cast bitcast %[[PROMISE]]
   // CIR: %[[COROID:.*]] = cir.coro.intrinsic.id(%[[CORO_ID_ALIGN]], %[[CAS_PROM]], {{.*}}, {{.*}})
 
-  // LLVM: %[[COROID:.*]] = call token @llvm.coro.id(i32 32, ptr %[[PROMISE]], ptr null, ptr null)
+  // LLVM: %[[COROID:.*]] = call token @llvm.coro.id.p0(i32 32, ptr %[[PROMISE]], ptr null, ptr null)
 
   __builtin_coro_alloc();
   // CIR: cir.coro.intrinsic.alloc(%[[COROID]])
@@ -38,7 +38,7 @@ void f(int n) {
   __builtin_coro_noop();
   // CIR: %[[NOOP:.*]] = cir.coro.intrinsic.noop() : () -> !cir.ptr<!void>
 
-  // LLVM: %[[NOOP:.*]] = call ptr @llvm.coro.noop()
+  // LLVM: %[[NOOP:.*]] = call ptr @llvm.coro.noop.p0()
 
   __builtin_coro_align();
   // CIR64: %[[ALIGN:.*]] = cir.coro.intrinsic.align() : () -> !u64i
@@ -60,37 +60,37 @@ void f(int n) {
   // LLVM32: %[[SIZE:.*]] = call i32 @llvm.coro.size.i32()
   // LLVM32: %[[SIZE_EXT:.*]] = zext i32 %[[SIZE]] to i64
   // LLVM32: %[[MEM:.*]] = call noundef ptr @_Z7myAllocx(i64 noundef %[[SIZE_EXT]])
-  // LLVM: %[[FRAME:.*]] = call ptr @llvm.coro.begin(token %[[COROID]], ptr %[[MEM]])
+  // LLVM: %[[FRAME:.*]] = call ptr @llvm.coro.begin.p0(token %[[COROID]], ptr %[[MEM]])
 
   __builtin_coro_resume(__builtin_coro_frame());
   // CIR: cir.coro.intrinsic.resume(%[[FRAME]]) : (!cir.ptr<!void>)
-  // LLVM-NEXT: call void @llvm.coro.resume(ptr %[[FRAME]])
+  // LLVM-NEXT: call void @llvm.coro.resume.p0(ptr %[[FRAME]])
 
   __builtin_coro_destroy(__builtin_coro_frame());
   // CIR: cir.coro.intrinsic.destroy(%[[FRAME]]) : (!cir.ptr<!void>)
-  // LLVM-NEXT: call void @llvm.coro.destroy(ptr %[[FRAME]])
+  // LLVM-NEXT: call void @llvm.coro.destroy.p0(ptr %[[FRAME]])
 
   __builtin_coro_done(__builtin_coro_frame());
   // CIR: cir.coro.intrinsic.done(%[[FRAME]]) : (!cir.ptr<!void>) -> !cir.bool
-  // LLVM-NEXT: call i1 @llvm.coro.done(ptr %[[FRAME]])
+  // LLVM-NEXT: call i1 @llvm.coro.done.p0(ptr %[[FRAME]])
 
   __builtin_coro_promise(__builtin_coro_frame(), 48, 0);
   // CIR: %[[ALIGN:.*]] = cir.const #cir.int<48> : !s32i
   // CIR: %[[FALSE:.*]] = cir.const #false
   // CIR: cir.coro.intrinsic.promise(%[[FRAME]], %[[ALIGN]], %[[FALSE]])
-  // LLVM: call ptr @llvm.coro.promise(ptr %[[FRAME]], i32 48, i1 false)
+  // LLVM: call ptr @llvm.coro.promise.p0(ptr %[[FRAME]], i32 48, i1 false)
 
   __builtin_coro_free(__builtin_coro_frame());
   // CIR: cir.coro.intrinsic.free(%[[COROID]], %[[FRAME]])
 
-  // LLVM: call ptr @llvm.coro.free(token %[[COROID]], ptr %[[FRAME]])
+  // LLVM: call ptr @llvm.coro.free.p0(token %[[COROID]], ptr %[[FRAME]])
 
   __builtin_coro_end(__builtin_coro_frame(), false);
   // CIR: %[[FALSE:.*]] = cir.const #false
   // CIR: %[[TK_NONE:.*]] = cir.token.none
   // CIR: cir.coro.intrinsic.end(%[[FRAME]], %[[FALSE]], %[[TK_NONE]]) : (!cir.ptr<!void>, !cir.bool, token)
 
-  // LLVM: call void @llvm.coro.end(ptr %[[FRAME]], i1 false, token none)
+  // LLVM: call void @llvm.coro.end.p0(ptr %[[FRAME]], i1 false, token none)
 
   __builtin_coro_suspend(true);
   // CIR: %[[TK_NONE2:.*]] = cir.token.none
