@@ -43,6 +43,16 @@ add_compiler_rt_runtime(clang_rt.ubsan_minimal
   LINK_LIBS ${UBSAN_DYNAMIC_LIBS}
   PARENT_TARGET ubsan-minimal)
 
+# For spirv64, produce a combined bitcode file alongside the static archive.
+# -mlink-builtin-bitcode expects raw LLVM IR and cannot unpack a static archive,
+# so we use llvm-link to merge the archive members into a single .bc file.
+foreach(arch ${UBSAN_SUPPORTED_ARCH})
+  if(NOT "${arch}" MATCHES "^spirv64")
+    continue()
+  endif()
+  add_compiler_rt_bitcode_library(clang_rt.ubsan_minimal ${arch} ubsan-minimal)
+endforeach()
+
 if (SANITIZER_USE_SYMBOLS AND NOT APPLE)
   set(ARCHS_FOR_SYMBOLS ${UBSAN_SUPPORTED_ARCH})
   list(REMOVE_ITEM ARCHS_FOR_SYMBOLS i386 i686)
