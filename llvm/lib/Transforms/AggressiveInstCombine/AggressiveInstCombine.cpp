@@ -977,20 +977,31 @@ static bool tryToRecognizeTableBasedCttz(LoadInst *LI, Type *AccessType,
   if (InputBits != 16 && InputBits != 32 && InputBits != 64 && InputBits != 128)
     return false;
 
-  if (!GEPScale.isIntN(InputBits) ||
-      !isCTTZTable(GVTable->getInitializer(), *MulConst, *ShiftConst,
-                   AndCst ? *AndCst : APInt::getAllOnes(InputBits), AccessType,
-                   InputBits, GEPScale.zextOrTrunc(InputBits), DL))
+  // InputBits maybe of higher width than the table due to earlier widening.
+  unsigned CttzBits = InputBits;
+  if (AndCst) {
+    unsigned IndexBits =
+        ShiftConst->getLimitedValue(InputBits) + AndCst->getActiveBits();
+    CttzBits = std::clamp<unsigned>(PowerOf2Ceil(IndexBits), 16, InputBits);
+  }
+
+  if (!GEPScale.isIntN(CttzBits) ||
+      !isCTTZTable(GVTable->getInitializer(), MulConst->trunc(CttzBits),
+                   ShiftConst->trunc(CttzBits),
+                   AndCst ? AndCst->trunc(CttzBits)
+                          : APInt::getAllOnes(CttzBits),
+                   AccessType, CttzBits, GEPScale.zextOrTrunc(CttzBits), DL))
     return false;
 
   ConstantInt *ZeroTableElem = cast<ConstantInt>(
       ConstantFoldLoadFromConst(GVTable->getInitializer(), AccessType, DL));
-  bool DefinedForZero = ZeroTableElem->equalsInt(InputBits);
+  bool DefinedForZero = ZeroTableElem->equalsInt(CttzBits);
 
   IRBuilder<> B(LI);
   ConstantInt *BoolConst = B.getInt1(!DefinedForZero);
-  Type *XType = X1->getType();
-  auto Cttz = B.CreateIntrinsic(Intrinsic::cttz, {XType}, {X1, BoolConst});
+  Type *XType = B.getIntNTy(CttzBits);
+  Value *X = B.CreateTrunc(X1, XType);
+  Value *Cttz = B.CreateIntrinsic(Intrinsic::cttz, {XType}, {X, BoolConst});
   Value *Res = B.CreateZExtOrTrunc(Cttz, AccessType);
 
   if (!DefinedForZero) {
@@ -999,7 +1010,7 @@ static bool tryToRecognizeTableBasedCttz(LoadInst *LI, Type *AccessType,
     // 0 unchanged, as the table's element type may be wider than the input
     // type (and directly truncating ZeroTableElem into the input type could
     // incorrectly drop bits).
-    auto Cmp = B.CreateICmpEQ(X1, ConstantInt::get(XType, 0));
+    auto Cmp = B.CreateICmpEQ(X, ConstantInt::get(XType, 0));
     Res = B.CreateSelect(Cmp, ZeroTableElem, Res);
 
     // The true branch of select handles the cttz(0) case, which is rare.
