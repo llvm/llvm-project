@@ -41,33 +41,35 @@ define amdgpu_ps void @tensor_load_to_lds_d4_vector(<4 x i32> %D0, <8 x i32> %D1
 ; GFX1250-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-SDAG-NEXT:    s_getreg_b32 s0, hwreg(HW_REG_IB_STS2, 21, 4)
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s1, v5
-; GFX1250-SDAG-NEXT:    s_cmp_eq_u32 s0, 15
-; GFX1250-SDAG-NEXT:    s_mov_b32 s0, 0xffff0000
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s2, v6
-; GFX1250-SDAG-NEXT:    s_cselect_b32 s0, s0, 0xffff7fff
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s3, v7
-; GFX1250-SDAG-NEXT:    v_and_b32_e32 v21, s0, v4
-; GFX1250-SDAG-NEXT:    v_and_b32_e32 v20, 0xffff, v4
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s4, v8
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s8, v0
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s9, v1
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s10, v2
-; GFX1250-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0xffff, v20
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s11, v3
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s5, v9
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s6, v10
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s7, v11
-; GFX1250-SDAG-NEXT:    v_cndmask_b32_e32 v4, v4, v21, vcc_lo
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s12, v12
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s13, v13
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s14, v14
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s15, v15
-; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s0, v4
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s16, v16
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s17, v17
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s18, v18
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s19, v19
-; GFX1250-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-SDAG-NEXT:    s_cmp_eq_u32 s0, 15
+; GFX1250-SDAG-NEXT:    s_mov_b32 s0, 0xffff0000
+; GFX1250-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX1250-SDAG-NEXT:    s_cselect_b32 s0, s0, 0xffff7fff
+; GFX1250-SDAG-NEXT:    v_and_b32_e32 v21, s0, v4
+; GFX1250-SDAG-NEXT:    v_and_b32_e32 v20, 0xffff, v4
+; GFX1250-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX1250-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0xffff, v20
+; GFX1250-SDAG-NEXT:    v_cndmask_b32_e32 v4, v4, v21, vcc_lo
+; GFX1250-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s0, v4
 ; GFX1250-SDAG-NEXT:    tensor_load_to_lds s[8:11], s[0:7], s[12:15], s[16:19]
 ; GFX1250-SDAG-NEXT:    s_endpgm
 ;
@@ -79,33 +81,35 @@ define amdgpu_ps void @tensor_load_to_lds_d4_vector(<4 x i32> %D0, <8 x i32> %D1
 ; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-GISEL-NEXT:    s_getreg_b32 s0, hwreg(HW_REG_IB_STS2, 21, 4)
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s8, v0
-; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s0, 15
-; GFX1250-GISEL-NEXT:    s_mov_b32 s0, 0xffff0000
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s9, v1
-; GFX1250-GISEL-NEXT:    s_cselect_b32 s0, s0, 0xffff7fff
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s10, v2
-; GFX1250-GISEL-NEXT:    v_and_b32_e32 v21, s0, v4
-; GFX1250-GISEL-NEXT:    v_and_b32_e32 v20, 0xffff, v4
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s11, v3
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s1, v5
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s2, v6
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s3, v7
-; GFX1250-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0xffff, v20
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s4, v8
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s5, v9
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s6, v10
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s7, v11
-; GFX1250-GISEL-NEXT:    v_cndmask_b32_e32 v4, v4, v21, vcc_lo
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s12, v12
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s13, v13
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s14, v14
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s15, v15
-; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s0, v4
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s16, v16
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s17, v17
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s18, v18
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s19, v19
-; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s0, 15
+; GFX1250-GISEL-NEXT:    s_mov_b32 s0, 0xffff0000
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX1250-GISEL-NEXT:    s_cselect_b32 s0, s0, 0xffff7fff
+; GFX1250-GISEL-NEXT:    v_and_b32_e32 v21, s0, v4
+; GFX1250-GISEL-NEXT:    v_and_b32_e32 v20, 0xffff, v4
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX1250-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0xffff, v20
+; GFX1250-GISEL-NEXT:    v_cndmask_b32_e32 v4, v4, v21, vcc_lo
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s0, v4
 ; GFX1250-GISEL-NEXT:    tensor_load_to_lds s[8:11], s[0:7], s[12:15], s[16:19]
 ; GFX1250-GISEL-NEXT:    s_endpgm
   call void @llvm.amdgcn.tensor.load.to.lds(<4 x i32> %D0, <8 x i32> %D1, <4 x i32> %D2, <4 x i32> %D3, <8 x i32> zeroinitializer, i32 0)
@@ -144,22 +148,24 @@ define amdgpu_ps void @tensor_load_to_lds_d2_vector(<4 x i32> %D0, <8 x i32> %D1
 ; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-NEXT:    s_getreg_b32 s0, hwreg(HW_REG_IB_STS2, 21, 4)
 ; GFX1250-NEXT:    v_readfirstlane_b32 s8, v0
-; GFX1250-NEXT:    s_cmp_eq_u32 s0, 15
-; GFX1250-NEXT:    s_mov_b32 s0, 0xffff0000
 ; GFX1250-NEXT:    v_readfirstlane_b32 s9, v1
-; GFX1250-NEXT:    s_cselect_b32 s0, s0, 0xffff7fff
 ; GFX1250-NEXT:    v_readfirstlane_b32 s10, v2
-; GFX1250-NEXT:    v_and_b32_e32 v13, s0, v4
-; GFX1250-NEXT:    v_and_b32_e32 v12, 0xffff, v4
 ; GFX1250-NEXT:    v_readfirstlane_b32 s11, v3
 ; GFX1250-NEXT:    v_readfirstlane_b32 s1, v5
 ; GFX1250-NEXT:    v_readfirstlane_b32 s2, v6
 ; GFX1250-NEXT:    v_readfirstlane_b32 s3, v7
-; GFX1250-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0xffff, v12
 ; GFX1250-NEXT:    v_readfirstlane_b32 s4, v8
 ; GFX1250-NEXT:    v_readfirstlane_b32 s5, v9
 ; GFX1250-NEXT:    v_readfirstlane_b32 s6, v10
 ; GFX1250-NEXT:    v_readfirstlane_b32 s7, v11
+; GFX1250-NEXT:    s_cmp_eq_u32 s0, 15
+; GFX1250-NEXT:    s_mov_b32 s0, 0xffff0000
+; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX1250-NEXT:    s_cselect_b32 s0, s0, 0xffff7fff
+; GFX1250-NEXT:    v_and_b32_e32 v13, s0, v4
+; GFX1250-NEXT:    v_and_b32_e32 v12, 0xffff, v4
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX1250-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0xffff, v12
 ; GFX1250-NEXT:    v_cndmask_b32_e32 v4, v4, v13, vcc_lo
 ; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX1250-NEXT:    v_readfirstlane_b32 s0, v4

@@ -1805,9 +1805,9 @@ define amdgpu_kernel void @add_i32_varying(ptr addrspace(1) %out, ptr addrspace(
 ; GFX1332-NEXT:    v_writelane_b32 v3, s5, 16
 ; GFX1332-NEXT:    s_mov_b32 exec_lo, s4
 ; GFX1332-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v0
+; GFX1332-NEXT:    ; implicit-def: $vgpr0
 ; GFX1332-NEXT:    s_mov_b32 s4, s6
 ; GFX1332-NEXT:    s_mov_b32 s6, -1
-; GFX1332-NEXT:    ; implicit-def: $vgpr0
 ; GFX1332-NEXT:    s_and_saveexec_b32 s8, vcc_lo
 ; GFX1332-NEXT:    s_cbranch_execz .LBB2_2
 ; GFX1332-NEXT:  ; %bb.1:
@@ -2710,11 +2710,11 @@ define amdgpu_kernel void @add_i64_uniform(ptr addrspace(1) %out, ptr addrspace(
 ; GFX1364-NEXT:    s_wait_kmcnt 0x0
 ; GFX1364-NEXT:    v_readfirstlane_b32 s3, v1
 ; GFX1364-NEXT:    v_readfirstlane_b32 s2, v0
-; GFX1364-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1364-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX1364-NEXT:    v_mad_co_u64_u32 v[0:1], null, s4, v2, s[2:3]
+; GFX1364-NEXT:    v_mad_co_u64_u32 v[1:2], null, s5, v2, v[1:2]
 ; GFX1364-NEXT:    s_mov_b32 s3, 0x31016000
 ; GFX1364-NEXT:    s_mov_b32 s2, -1
-; GFX1364-NEXT:    v_mad_co_u64_u32 v[1:2], null, s5, v2, v[1:2]
 ; GFX1364-NEXT:    buffer_store_b64 v[0:1], off, s[0:3], null
 ; GFX1364-NEXT:    s_endpgm
 ;
@@ -2754,11 +2754,11 @@ define amdgpu_kernel void @add_i64_uniform(ptr addrspace(1) %out, ptr addrspace(
 ; GFX1332-NEXT:    s_wait_kmcnt 0x0
 ; GFX1332-NEXT:    v_readfirstlane_b32 s3, v1
 ; GFX1332-NEXT:    v_readfirstlane_b32 s2, v0
-; GFX1332-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1332-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX1332-NEXT:    v_mad_co_u64_u32 v[0:1], null, s4, v2, s[2:3]
+; GFX1332-NEXT:    v_mad_co_u64_u32 v[1:2], null, s5, v2, v[1:2]
 ; GFX1332-NEXT:    s_mov_b32 s3, 0x31016000
 ; GFX1332-NEXT:    s_mov_b32 s2, -1
-; GFX1332-NEXT:    v_mad_co_u64_u32 v[1:2], null, s5, v2, v[1:2]
 ; GFX1332-NEXT:    buffer_store_b64 v[0:1], off, s[0:3], null
 ; GFX1332-NEXT:    s_endpgm
 entry:
@@ -5184,8 +5184,9 @@ define amdgpu_kernel void @sub_i32_uniform(ptr addrspace(1) %out, ptr addrspace(
 ; GFX1364-NEXT:    s_wait_kmcnt 0x0
 ; GFX1364-NEXT:    v_mul_lo_u32 v0, s8, v0
 ; GFX1364-NEXT:    v_readfirstlane_b32 s2, v1
-; GFX1364-NEXT:    s_mov_b32 s3, 0x31016000
+; GFX1364-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1364-NEXT:    v_sub_nc_u32_e32 v0, s2, v0
+; GFX1364-NEXT:    s_mov_b32 s3, 0x31016000
 ; GFX1364-NEXT:    s_mov_b32 s2, -1
 ; GFX1364-NEXT:    buffer_store_b32 v0, off, s[0:3], null
 ; GFX1364-NEXT:    s_endpgm
@@ -5222,8 +5223,9 @@ define amdgpu_kernel void @sub_i32_uniform(ptr addrspace(1) %out, ptr addrspace(
 ; GFX1332-NEXT:    s_wait_kmcnt 0x0
 ; GFX1332-NEXT:    v_mul_lo_u32 v0, s4, v0
 ; GFX1332-NEXT:    v_readfirstlane_b32 s2, v1
-; GFX1332-NEXT:    s_mov_b32 s3, 0x31016000
+; GFX1332-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1332-NEXT:    v_sub_nc_u32_e32 v0, s2, v0
+; GFX1332-NEXT:    s_mov_b32 s3, 0x31016000
 ; GFX1332-NEXT:    s_mov_b32 s2, -1
 ; GFX1332-NEXT:    buffer_store_b32 v0, off, s[0:3], null
 ; GFX1332-NEXT:    s_endpgm
@@ -6443,9 +6445,9 @@ define amdgpu_kernel void @sub_i32_varying(ptr addrspace(1) %out, ptr addrspace(
 ; GFX1332-NEXT:    v_writelane_b32 v3, s5, 16
 ; GFX1332-NEXT:    s_mov_b32 exec_lo, s4
 ; GFX1332-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v0
+; GFX1332-NEXT:    ; implicit-def: $vgpr0
 ; GFX1332-NEXT:    s_mov_b32 s4, s6
 ; GFX1332-NEXT:    s_mov_b32 s6, -1
-; GFX1332-NEXT:    ; implicit-def: $vgpr0
 ; GFX1332-NEXT:    s_and_saveexec_b32 s8, vcc_lo
 ; GFX1332-NEXT:    s_cbranch_execz .LBB8_2
 ; GFX1332-NEXT:  ; %bb.1:
@@ -7671,9 +7673,10 @@ define amdgpu_kernel void @sub_i64_uniform(ptr addrspace(1) %out, ptr addrspace(
 ; GFX1364-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
 ; GFX1364-NEXT:    v_mad_co_u64_u32 v[4:5], null, s5, v2, v[4:5]
 ; GFX1364-NEXT:    v_sub_co_u32 v0, vcc, s2, v3
-; GFX1364-NEXT:    s_mov_b32 s2, -1
+; GFX1364-NEXT:    s_delay_alu instid0(VALU_DEP_2)
 ; GFX1364-NEXT:    v_sub_co_ci_u32_e64 v1, null, s3, v4, vcc
 ; GFX1364-NEXT:    s_mov_b32 s3, 0x31016000
+; GFX1364-NEXT:    s_mov_b32 s2, -1
 ; GFX1364-NEXT:    buffer_store_b64 v[0:1], off, s[0:3], null
 ; GFX1364-NEXT:    s_endpgm
 ;
@@ -7717,9 +7720,10 @@ define amdgpu_kernel void @sub_i64_uniform(ptr addrspace(1) %out, ptr addrspace(
 ; GFX1332-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
 ; GFX1332-NEXT:    v_mad_co_u64_u32 v[4:5], null, s5, v2, v[4:5]
 ; GFX1332-NEXT:    v_sub_co_u32 v0, vcc_lo, s2, v3
-; GFX1332-NEXT:    s_mov_b32 s2, -1
+; GFX1332-NEXT:    s_delay_alu instid0(VALU_DEP_2)
 ; GFX1332-NEXT:    v_sub_co_ci_u32_e64 v1, null, s3, v4, vcc_lo
 ; GFX1332-NEXT:    s_mov_b32 s3, 0x31016000
+; GFX1332-NEXT:    s_mov_b32 s2, -1
 ; GFX1332-NEXT:    buffer_store_b64 v[0:1], off, s[0:3], null
 ; GFX1332-NEXT:    s_endpgm
 entry:
@@ -10206,13 +10210,13 @@ define amdgpu_kernel void @uniform_or_i8(ptr addrspace(1) %result, ptr addrspace
 ; GFX1364-TRUE16-NEXT:    v_lshrrev_b32_e32 v0, s13, v2
 ; GFX1364-TRUE16-NEXT:  .LBB12_4: ; %Flow
 ; GFX1364-TRUE16-NEXT:    s_or_b64 exec, exec, s[2:3]
-; GFX1364-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_4) | instid1(VALU_DEP_1)
+; GFX1364-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
 ; GFX1364-TRUE16-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX1364-TRUE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1364-TRUE16-NEXT:    v_cndmask_b16 v0.l, s12, 0, vcc
+; GFX1364-TRUE16-NEXT:    v_or_b16 v0.l, s0, v0.l
 ; GFX1364-TRUE16-NEXT:    s_mov_b32 s11, 0x31016000
 ; GFX1364-TRUE16-NEXT:    s_mov_b32 s10, -1
-; GFX1364-TRUE16-NEXT:    v_or_b16 v0.l, s0, v0.l
 ; GFX1364-TRUE16-NEXT:    buffer_store_b8 v0, off, s[8:11], null
 ; GFX1364-TRUE16-NEXT:    s_endpgm
 ;
@@ -10260,13 +10264,13 @@ define amdgpu_kernel void @uniform_or_i8(ptr addrspace(1) %result, ptr addrspace
 ; GFX1364-FAKE16-NEXT:    v_lshrrev_b32_e32 v0, s13, v2
 ; GFX1364-FAKE16-NEXT:  .LBB12_4: ; %Flow
 ; GFX1364-FAKE16-NEXT:    s_or_b64 exec, exec, s[2:3]
-; GFX1364-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_4) | instid1(VALU_DEP_1)
+; GFX1364-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
 ; GFX1364-FAKE16-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX1364-FAKE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1364-FAKE16-NEXT:    v_cndmask_b32_e64 v0, s12, 0, vcc
+; GFX1364-FAKE16-NEXT:    v_or_b32_e32 v0, s0, v0
 ; GFX1364-FAKE16-NEXT:    s_mov_b32 s11, 0x31016000
 ; GFX1364-FAKE16-NEXT:    s_mov_b32 s10, -1
-; GFX1364-FAKE16-NEXT:    v_or_b32_e32 v0, s0, v0
 ; GFX1364-FAKE16-NEXT:    buffer_store_b8 v0, off, s[8:11], null
 ; GFX1364-FAKE16-NEXT:    s_endpgm
 ;
@@ -10312,13 +10316,13 @@ define amdgpu_kernel void @uniform_or_i8(ptr addrspace(1) %result, ptr addrspace
 ; GFX1332-TRUE16-NEXT:    v_lshrrev_b32_e32 v0, s10, v2
 ; GFX1332-TRUE16-NEXT:  .LBB12_4: ; %Flow
 ; GFX1332-TRUE16-NEXT:    s_or_b32 exec_lo, exec_lo, s2
-; GFX1332-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_4) | instid1(VALU_DEP_1)
+; GFX1332-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
 ; GFX1332-TRUE16-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX1332-TRUE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1332-TRUE16-NEXT:    v_cndmask_b16 v0.l, s1, 0, vcc_lo
+; GFX1332-TRUE16-NEXT:    v_or_b16 v0.l, s0, v0.l
 ; GFX1332-TRUE16-NEXT:    s_mov_b32 s11, 0x31016000
 ; GFX1332-TRUE16-NEXT:    s_mov_b32 s10, -1
-; GFX1332-TRUE16-NEXT:    v_or_b16 v0.l, s0, v0.l
 ; GFX1332-TRUE16-NEXT:    buffer_store_b8 v0, off, s[8:11], null
 ; GFX1332-TRUE16-NEXT:    s_endpgm
 ;
@@ -10364,13 +10368,13 @@ define amdgpu_kernel void @uniform_or_i8(ptr addrspace(1) %result, ptr addrspace
 ; GFX1332-FAKE16-NEXT:    v_lshrrev_b32_e32 v0, s10, v2
 ; GFX1332-FAKE16-NEXT:  .LBB12_4: ; %Flow
 ; GFX1332-FAKE16-NEXT:    s_or_b32 exec_lo, exec_lo, s2
-; GFX1332-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_4) | instid1(VALU_DEP_1)
+; GFX1332-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
 ; GFX1332-FAKE16-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX1332-FAKE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1332-FAKE16-NEXT:    v_cndmask_b32_e64 v0, s1, 0, vcc_lo
+; GFX1332-FAKE16-NEXT:    v_or_b32_e32 v0, s0, v0
 ; GFX1332-FAKE16-NEXT:    s_mov_b32 s11, 0x31016000
 ; GFX1332-FAKE16-NEXT:    s_mov_b32 s10, -1
-; GFX1332-FAKE16-NEXT:    v_or_b32_e32 v0, s0, v0
 ; GFX1332-FAKE16-NEXT:    buffer_store_b8 v0, off, s[8:11], null
 ; GFX1332-FAKE16-NEXT:    s_endpgm
   %rmw = atomicrmw or ptr addrspace(1) %uniform.ptr, i8 %val monotonic, align 1
@@ -12650,13 +12654,13 @@ define amdgpu_kernel void @uniform_or_i16(ptr addrspace(1) %result, ptr addrspac
 ; GFX1364-TRUE16-NEXT:    v_lshrrev_b32_e32 v0, s13, v2
 ; GFX1364-TRUE16-NEXT:  .LBB15_4: ; %Flow
 ; GFX1364-TRUE16-NEXT:    s_or_b64 exec, exec, s[2:3]
-; GFX1364-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_4) | instid1(VALU_DEP_1)
+; GFX1364-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
 ; GFX1364-TRUE16-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX1364-TRUE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1364-TRUE16-NEXT:    v_cndmask_b16 v0.l, s12, 0, vcc
+; GFX1364-TRUE16-NEXT:    v_or_b16 v0.l, s0, v0.l
 ; GFX1364-TRUE16-NEXT:    s_mov_b32 s11, 0x31016000
 ; GFX1364-TRUE16-NEXT:    s_mov_b32 s10, -1
-; GFX1364-TRUE16-NEXT:    v_or_b16 v0.l, s0, v0.l
 ; GFX1364-TRUE16-NEXT:    buffer_store_b16 v0, off, s[8:11], null
 ; GFX1364-TRUE16-NEXT:    s_endpgm
 ;
@@ -12704,13 +12708,13 @@ define amdgpu_kernel void @uniform_or_i16(ptr addrspace(1) %result, ptr addrspac
 ; GFX1364-FAKE16-NEXT:    v_lshrrev_b32_e32 v0, s13, v2
 ; GFX1364-FAKE16-NEXT:  .LBB15_4: ; %Flow
 ; GFX1364-FAKE16-NEXT:    s_or_b64 exec, exec, s[2:3]
-; GFX1364-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_4) | instid1(VALU_DEP_1)
+; GFX1364-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
 ; GFX1364-FAKE16-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX1364-FAKE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1364-FAKE16-NEXT:    v_cndmask_b32_e64 v0, s12, 0, vcc
+; GFX1364-FAKE16-NEXT:    v_or_b32_e32 v0, s0, v0
 ; GFX1364-FAKE16-NEXT:    s_mov_b32 s11, 0x31016000
 ; GFX1364-FAKE16-NEXT:    s_mov_b32 s10, -1
-; GFX1364-FAKE16-NEXT:    v_or_b32_e32 v0, s0, v0
 ; GFX1364-FAKE16-NEXT:    buffer_store_b16 v0, off, s[8:11], null
 ; GFX1364-FAKE16-NEXT:    s_endpgm
 ;
@@ -12756,13 +12760,13 @@ define amdgpu_kernel void @uniform_or_i16(ptr addrspace(1) %result, ptr addrspac
 ; GFX1332-TRUE16-NEXT:    v_lshrrev_b32_e32 v0, s10, v2
 ; GFX1332-TRUE16-NEXT:  .LBB15_4: ; %Flow
 ; GFX1332-TRUE16-NEXT:    s_or_b32 exec_lo, exec_lo, s2
-; GFX1332-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_4) | instid1(VALU_DEP_1)
+; GFX1332-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
 ; GFX1332-TRUE16-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX1332-TRUE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1332-TRUE16-NEXT:    v_cndmask_b16 v0.l, s1, 0, vcc_lo
+; GFX1332-TRUE16-NEXT:    v_or_b16 v0.l, s0, v0.l
 ; GFX1332-TRUE16-NEXT:    s_mov_b32 s11, 0x31016000
 ; GFX1332-TRUE16-NEXT:    s_mov_b32 s10, -1
-; GFX1332-TRUE16-NEXT:    v_or_b16 v0.l, s0, v0.l
 ; GFX1332-TRUE16-NEXT:    buffer_store_b16 v0, off, s[8:11], null
 ; GFX1332-TRUE16-NEXT:    s_endpgm
 ;
@@ -12808,13 +12812,13 @@ define amdgpu_kernel void @uniform_or_i16(ptr addrspace(1) %result, ptr addrspac
 ; GFX1332-FAKE16-NEXT:    v_lshrrev_b32_e32 v0, s10, v2
 ; GFX1332-FAKE16-NEXT:  .LBB15_4: ; %Flow
 ; GFX1332-FAKE16-NEXT:    s_or_b32 exec_lo, exec_lo, s2
-; GFX1332-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_4) | instid1(VALU_DEP_1)
+; GFX1332-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
 ; GFX1332-FAKE16-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX1332-FAKE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1332-FAKE16-NEXT:    v_cndmask_b32_e64 v0, s1, 0, vcc_lo
+; GFX1332-FAKE16-NEXT:    v_or_b32_e32 v0, s0, v0
 ; GFX1332-FAKE16-NEXT:    s_mov_b32 s11, 0x31016000
 ; GFX1332-FAKE16-NEXT:    s_mov_b32 s10, -1
-; GFX1332-FAKE16-NEXT:    v_or_b32_e32 v0, s0, v0
 ; GFX1332-FAKE16-NEXT:    buffer_store_b16 v0, off, s[8:11], null
 ; GFX1332-FAKE16-NEXT:    s_endpgm
   %rmw = atomicrmw or ptr addrspace(1) %uniform.ptr, i16 %val monotonic, align 2

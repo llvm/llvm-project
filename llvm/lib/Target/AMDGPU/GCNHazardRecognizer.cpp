@@ -558,7 +558,7 @@ static bool isVALUDefsSGPR(const MachineInstr &MI,
   if (!SIInstrInfo::isVALU(MI, false))
     return false;
 
-  for (const MachineOperand &Op : MI.defs()) {
+  for (const MachineOperand &Op : MI.all_defs()) {
     if (TRI.isSGPRReg(MRI, Op.getReg()))
       return true;
   }
@@ -572,11 +572,14 @@ static bool isVALUReadsSGPR(const MachineInstr &MI,
   if (!SIInstrInfo::isVALU(MI, false))
     return false;
 
-  for (const MachineOperand &Op : MI.explicit_uses()) {
+  for (const MachineOperand &Op : MI.all_uses()) {
     if (!Op.isReg())
       continue;
 
     Register Reg = Op.getReg();
+    if (Reg == AMDGPU::EXEC || Reg == AMDGPU::EXEC_LO)
+      continue;
+
     if (Reg == AMDGPU::M0)
       return true;
 
@@ -584,17 +587,6 @@ static bool isVALUReadsSGPR(const MachineInstr &MI,
       return true;
   }
   return false;
-}
-
-// Check if \p MI is a CBRANCH instruction that reads VCCZ.
-static bool isCBranchReadVCCZ(const MachineInstr &MI) {
-  unsigned Opc = MI.getOpcode();
-  return Opc == AMDGPU::S_CBRANCH_VCCZ || Opc == AMDGPU::S_CBRANCH_VCCNZ;
-}
-
-static bool isCBranchReadEXECZ(const MachineInstr &MI) {
-  unsigned Opc = MI.getOpcode();
-  return Opc == AMDGPU::S_CBRANCH_EXECZ || Opc == AMDGPU::S_CBRANCH_EXECNZ;
 }
 
 unsigned
@@ -608,8 +600,6 @@ GCNHazardRecognizer::checkVASSrcVASDstHazards(const MachineInstr &MI) const {
   bool IsDS = SIInstrInfo::isDS(MI);
   bool IsEXP = SIInstrInfo::isEXP(MI);
   bool IsVMEM = SIInstrInfo::isVMEM(MI);
-  bool IsCBranchVCCZ = isCBranchReadVCCZ(MI);
-  bool IsCBranchEXECZ = isCBranchReadEXECZ(MI);
 
   const MachineRegisterInfo &MRI = MF.getRegInfo();
   bool IsSALUCopy = false;
@@ -625,8 +615,7 @@ GCNHazardRecognizer::checkVASSrcVASDstHazards(const MachineInstr &MI) const {
   unsigned StallsNeeded = 0;
 
   // Check for va_sdst hazards.
-  if (!IsSALU && !IsSMEM && !IsSALUCopy && !IsCBranchVCCZ && !IsCBranchEXECZ &&
-      !IsVMEM && !IsDS && !IsEXP)
+  if (!IsSALU && !IsSMEM && !IsSALUCopy && !IsVMEM && !IsDS && !IsEXP)
     return StallsNeeded;
 
   // 1. VALU writes SGPR, and SALU/SMEM/Tex/LDS/Export reads any SGPR
@@ -635,12 +624,8 @@ GCNHazardRecognizer::checkVASSrcVASDstHazards(const MachineInstr &MI) const {
   // register which may be assigned to VCC. Thus, to define this hazard in terms
   // of RegisterClass, we can only capture an extremely narrow subset. For now,
   // it is just folded in here.
-  // TODO: Can we use opcode based approach to do finer-grain hazard detection
-  // 3. VALU writes VCCZ/EXECZ and CBRANCH reads VCCZ/EXECZ. We use VALU writes
-  // VCC / EXEC as a proxy for writing VCCZ / EXECZ. See note above.
   const int VASdstWaitStates = ST.isWave64() ? 17 : 16;
-  if (isMemOrSALUReadsSGPR(MI, MRI, TRI) || IsSALUCopy || IsCBranchVCCZ ||
-      IsCBranchEXECZ) {
+  if (isMemOrSALUReadsSGPR(MI, MRI, TRI) || IsSALUCopy) {
     auto IsVALUDefsSGPRHazardFn = [&MRI, this](const MachineInstr &MI) {
       return isVALUDefsSGPR(MI, MRI, TRI);
     };
@@ -654,13 +639,13 @@ GCNHazardRecognizer::checkVASSrcVASDstHazards(const MachineInstr &MI) const {
     }
   }
 
-  if (IsVMEM || IsEXP || IsDS || IsCBranchVCCZ || IsCBranchEXECZ)
+  if (IsVMEM || IsEXP || IsDS)
     return StallsNeeded;
 
   assert(IsSALU || IsSMEM || IsSALUCopy);
 
   // VALU reads SGPR, M0, EXEC and SALU/SMEM reads/writes any SGPR.
-  const int VALUReadsSGPRHazardCycles = ST.isWave64() ? 7 : 6;
+  const int VALUReadsSGPRHazardCycles = 6;
   auto IsVALUReadsSGPRHazardFn = [&MRI, this](const MachineInstr &MI) {
     return isVALUReadsSGPR(MI, MRI, TRI);
   };
