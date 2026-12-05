@@ -12,10 +12,12 @@
 
 #include "mlir/Dialect/X86/X86Dialect.h"
 #include "mlir/Conversion/LLVMCommon/Pattern.h"
+#include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/LLVMIR/LLVMArithOps.h"
 #include "mlir/Dialect/LLVMIR/LLVMConstantOps.h"
 #include "mlir/Dialect/LLVMIR/LLVMTypes.h"
 #include "mlir/IR/Builders.h"
+#include "mlir/IR/Matchers.h"
 #include "mlir/IR/OpImplementation.h"
 #include "mlir/IR/TypeUtilities.h"
 
@@ -282,6 +284,43 @@ SmallVector<Value> x86::amx::TileStoreOp::getIntrinsicOperands(
         inferStride(loc, getMemRefType(), adaptor.getBase(), rewriter));
   intrinsicOperands.push_back(adaptor.getVal());
 
+  return intrinsicOperands;
+}
+
+LogicalResult x86::amx::TileMovRowOp::verify() {
+  AMXTileType tileType = getTileType();
+
+  if (failed(verifyTileSize(*this, tileType)))
+    return failure();
+
+  // Verify the row index if it is a constant.
+  APInt row;
+  if (matchPattern(getRowIndex(), m_ConstantInt(&row)) &&
+      (row.isNegative() || row.getSExtValue() >= tileType.getDimSize(0)))
+    return emitOpError("row index ")
+           << row.getSExtValue() << " is out of bounds for tile with "
+           << tileType.getDimSize(0) << " rows";
+
+  return success();
+}
+
+SmallVector<Value> x86::amx::TileMovRowOp::getIntrinsicOperands(
+    ArrayRef<Value> operands, const LLVMTypeConverter &typeConverter,
+    RewriterBase &rewriter) {
+  Location loc = getLoc();
+  Adaptor adaptor(operands, *this);
+  SmallVector<Value> intrinsicOperands =
+      getTileSizes(loc, getTileType(), rewriter);
+
+  // The intrinsic takes an i32 row index.
+  Value row = adaptor.getRowIndex();
+  Type i32Type = rewriter.getI32Type();
+  if (row.getType().getIntOrFloatBitWidth() > 32)
+    row = LLVM::TruncOp::create(rewriter, loc, i32Type, row);
+  else if (row.getType().getIntOrFloatBitWidth() < 32)
+    row = LLVM::ZExtOp::create(rewriter, loc, i32Type, row);
+
+  intrinsicOperands.append({adaptor.getTile(), row});
   return intrinsicOperands;
 }
 
