@@ -59,7 +59,7 @@ public:
 
   _LIBCPP_HIDE_FROM_ABI void lock() noexcept { __rcu_domain_export::__lock(*this); }
 
-  _LIBCPP_HIDE_FROM_ABI bool try_lock() noexcept {
+  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI bool try_lock() noexcept {
     lock();
     return true;
   }
@@ -67,7 +67,7 @@ public:
   _LIBCPP_HIDE_FROM_ABI void unlock() noexcept { __rcu_domain_export::__unlock(*this); }
 };
 
-inline _LIBCPP_HIDE_FROM_ABI _LIBCPP_AVAILABILITY_RCU rcu_domain& rcu_default_domain() noexcept {
+[[nodiscard]] inline _LIBCPP_HIDE_FROM_ABI _LIBCPP_AVAILABILITY_RCU rcu_domain& rcu_default_domain() noexcept {
   return __rcu_domain_export::__rcu_default_domain();
 }
 
