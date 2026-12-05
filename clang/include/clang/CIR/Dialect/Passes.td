@@ -118,9 +118,10 @@ def GotoElimination : CIRPass<"cir-goto-elimination", "mlir::ModuleOp"> {
 
     Any other goto stores the label's id in a per-function slot. It leaves
     each region between it and the closest region that also holds the label
-    through its normal exit: `cir.break` out of loops and switches, `cir.yield`
-    out of cleanup scopes, and a branch to the final `cir.yield` of if, scope,
-    try and catch regions. It then enters each region on the way to the label:
+    through its normal exit: `cir.break` out of loop bodies and switches,
+    `cir.yield` out of cleanup scopes, a false condition out of a loop's
+    condition or step, and a branch to the final `cir.yield` of if, scope,
+    ternary, try and catch regions, which yields poison for any values. It then enters each region on the way to the label:
     the op that holds the region is steered by a block right before it that
     takes the op's condition or switch value as an argument, and a while or for
     loop yields true from its condition without computing it. After each op the

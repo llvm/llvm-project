@@ -73,9 +73,13 @@ enum class RegionExit {
   /// yields from any block.
   Yield,
   /// `cir.br` to a block that holds only the region's final `cir.yield`:
-  /// if, scope, try and catch handler regions, which must exit from their
-  /// last block.
+  /// if, scope, ternary, try and catch handler regions and loop steps, which
+  /// must exit from their last block. A region that yields values gets
+  /// `#cir.poison` for them on the goto path.
   ExitBlock,
+  /// `cir.br` to the block holding the loop's `cir.condition`, passing false:
+  /// loop conditions.
+  Condition,
 };
 
 } // namespace
@@ -92,19 +96,28 @@ static std::optional<RegionExit> getRegionExit(Region &region) {
     return isa<cir::SwitchOp>(caseOp->getParentOp())
                ? std::optional(RegionExit::Break)
                : std::nullopt;
-  if (auto loop = dyn_cast<cir::LoopOpInterface>(op))
-    return &region == &loop.getBody() ? std::optional(RegionExit::Break)
-                                      : std::nullopt;
+  if (auto loop = dyn_cast<cir::LoopOpInterface>(op)) {
+    if (&region == &loop.getBody())
+      return RegionExit::Break;
+    if (&region == &loop.getCond())
+      return RegionExit::Condition;
+    if (&region == loop.maybeGetStep())
+      return RegionExit::ExitBlock;
+    return std::nullopt;
+  }
   if (auto cleanup = dyn_cast<cir::CleanupScopeOp>(op))
     return &region == &cleanup.getBodyRegion()
                ? std::optional(RegionExit::Yield)
                : std::nullopt;
-  if (auto scope = dyn_cast<cir::ScopeOp>(op))
-    return scope->getNumResults() == 0 ? std::optional(RegionExit::ExitBlock)
-                                       : std::nullopt;
-  if (isa<cir::IfOp, cir::TryOp>(op))
+  if (isa<cir::IfOp, cir::ScopeOp, cir::TernaryOp, cir::TryOp>(op))
     return RegionExit::ExitBlock;
   return std::nullopt;
+}
+
+/// The loop whose step region is `region`, if any.
+static cir::LoopOpInterface getSteppedLoop(Region &region) {
+  auto loop = dyn_cast<cir::LoopOpInterface>(region.getParentOp());
+  return loop && loop.maybeGetStep() == &region ? loop : nullptr;
 }
 
 /// The op that holds `region` one level up: the switch for a case region,
@@ -238,8 +251,9 @@ static bool canBranchTo(Operation *op) {
 }
 
 /// Makes `region` leave only from a final block that does nothing but yield,
-/// as if, scope and try regions must, and returns that block. The region's
-/// yields, which a case region may have in any block, branch to it.
+/// as if, scope, ternary and try regions must, and returns that block. The
+/// region's yields, which a case region may have in any block, branch to it
+/// and pass the values they yield as the block's arguments.
 static Block *sinkYieldsToLastBlock(Region &region, RewriterBase &rewriter) {
   // Blocks of a dispatch under construction have no terminator yet.
   SmallVector<cir::YieldOp> yields;
@@ -247,17 +261,19 @@ static Block *sinkYieldsToLastBlock(Region &region, RewriterBase &rewriter) {
     if (auto yield = dyn_cast_if_present<cir::YieldOp>(
             block.empty() ? nullptr : &block.back()))
       yields.push_back(yield);
+  TypeRange types = region.getParentOp()->getResultTypes();
   Block *last = &region.back();
-  if (yields.size() == 1 && llvm::hasSingleElement(*last) &&
+  if (types.empty() && yields.size() == 1 && llvm::hasSingleElement(*last) &&
       yields.front()->getBlock() == last)
     return last;
   OpBuilder::InsertionGuard guard(rewriter);
   Location loc = region.getParentOp()->getLoc();
-  Block *exit = rewriter.createBlock(&region, region.end());
-  cir::YieldOp::create(rewriter, loc);
+  SmallVector<Location> locs(types.size(), loc);
+  Block *exit = rewriter.createBlock(&region, region.end(), types, locs);
+  cir::YieldOp::create(rewriter, loc, exit->getArguments());
   for (cir::YieldOp yield : yields) {
     rewriter.setInsertionPoint(yield);
-    rewriter.replaceOpWithNewOp<cir::BrOp>(yield, exit);
+    rewriter.replaceOpWithNewOp<cir::BrOp>(yield, exit, yield.getArgs());
   }
   return exit;
 }
@@ -346,9 +362,21 @@ void GotoRewriter::createExit(Region &region, Location loc) {
   case RegionExit::Yield:
     cir::YieldOp::create(rewriter, loc);
     return;
-  case RegionExit::ExitBlock:
-    cir::BrOp::create(rewriter, loc, getOrCreateExitBlock(region));
+  case RegionExit::ExitBlock: {
+    Block *exit = getOrCreateExitBlock(region);
+    SmallVector<Value> poison;
+    for (Type type : exit->getArgumentTypes())
+      poison.push_back(
+          cir::ConstantOp::create(rewriter, loc, cir::PoisonAttr::get(type)));
+    cir::BrOp::create(rewriter, loc, exit, poison);
     return;
+  }
+  case RegionExit::Condition: {
+    Value exit = cir::ConstantOp::create(
+        rewriter, loc, cir::BoolAttr::get(func.getContext(), false));
+    cir::BrOp::create(rewriter, loc, getOrCreateConditionBlock(region), exit);
+    return;
+  }
   }
 }
 
@@ -453,18 +481,25 @@ Block *GotoRewriter::getOrCreateConditionBlock(Region &cond) {
   if (conditionBlock)
     return conditionBlock;
 
-  // FlattenCFG expects one cir.condition per loop. Move it into a last block
-  // that takes the condition as an argument, so a goto into the body can pass
-  // true without evaluating the condition.
-  auto condition = cast<cir::ConditionOp>(cond.back().getTerminator());
+  // FlattenCFG expects one cir.condition per loop, in the last block. Move it
+  // into a new last block that takes the condition as an argument, so a goto
+  // can pass true or false without evaluating the condition. A condition that
+  // only ends in gotos has no cir.condition yet.
+  SmallVector<cir::ConditionOp, 1> conditions;
+  for (Block &block : cond)
+    if (auto condition = dyn_cast_if_present<cir::ConditionOp>(
+            block.empty() ? nullptr : &block.back()))
+      conditions.push_back(condition);
   OpBuilder::InsertionGuard guard(rewriter);
-  Location loc = condition.getLoc();
-  Value value = condition.getCondition();
-  conditionBlock =
-      rewriter.createBlock(&cond, cond.end(), value.getType(), loc);
+  Location loc = cond.getParentOp()->getLoc();
+  conditionBlock = rewriter.createBlock(
+      &cond, cond.end(), cir::BoolType::get(func.getContext()), loc);
   cir::ConditionOp::create(rewriter, loc, conditionBlock->getArgument(0));
-  rewriter.setInsertionPoint(condition);
-  rewriter.replaceOpWithNewOp<cir::BrOp>(condition, conditionBlock, value);
+  for (cir::ConditionOp condition : conditions) {
+    rewriter.setInsertionPoint(condition);
+    rewriter.replaceOpWithNewOp<cir::BrOp>(condition, conditionBlock,
+                                           condition.getCondition());
+  }
   return conditionBlock;
 }
 
@@ -530,9 +565,13 @@ void GotoRewriter::rewrite(MutableArrayRef<Jump> jumps) {
   // Build the structure first: the clearing store before an op a goto leaves
   // must end up before the block a goto enters through, never inside it.
   llvm::SetVector<Operation *> exitedOwners;
-  for (Jump &jump : jumps)
-    for (Region *region : jump.exitedRegions)
+  for (Jump &jump : jumps) {
+    for (Region *region : jump.exitedRegions) {
       exitedOwners.insert(getRegionOwner(*region));
+      if (cir::LoopOpInterface loop = getSteppedLoop(*region))
+        getOrCreateDispatchAtEntry(loop.getCond());
+    }
+  }
   createDispatchesAfter(exitedOwners.getArrayRef());
   for (Jump &jump : jumps) {
     for (Region *region : jump.enteredRegions) {
@@ -571,6 +610,19 @@ void GotoRewriter::rewrite(MutableArrayRef<Jump> jumps) {
         else
           createExit(*exited[level + 1], loc);
       });
+    }
+
+    // A goto that leaves a loop's step runs its condition next, which then
+    // yields false so that the loop ends.
+    for (Region *region : exited) {
+      if (cir::LoopOpInterface loop = getSteppedLoop(*region)) {
+        addCase(getOrCreateDispatchAtEntry(loop.getCond()), id, [&] {
+          Value exit = cir::ConstantOp::create(
+              rewriter, loc, cir::BoolAttr::get(func.getContext(), false));
+          cir::BrOp::create(rewriter, loc,
+                            getOrCreateConditionBlock(loop.getCond()), exit);
+        });
+      }
     }
 
     // At the start of each region the goto enters, either enter the next one
@@ -737,6 +789,14 @@ planJump(cir::GotoOp gotoOp, Block *dest,
   }
   if (!jump.enteredRegions.empty() && !canBranchToCached(&dest->front()))
     return std::nullopt;
+  // The condition of a loop whose step the goto leaves yields false for the
+  // goto's id, so the goto cannot enter that loop again.
+  for (Region *exited : jump.exitedRegions)
+    if (cir::LoopOpInterface loop = getSteppedLoop(*exited))
+      if (llvm::any_of(jump.enteredRegions, [&](Region *entered) {
+            return entered->getParentOp() == loop;
+          }))
+        return std::nullopt;
   return jump;
 }
 
