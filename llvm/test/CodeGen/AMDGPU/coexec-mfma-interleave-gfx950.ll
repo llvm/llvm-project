@@ -11,20 +11,20 @@ define amdgpu_kernel void @mfma_16x16_interleave(
 ; CHECK-LABEL: mfma_16x16_interleave:
 ; CHECK:       ; %bb.0:
 ; CHECK-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x0
-; CHECK-NEXT:    v_mov_b32_e32 v29, 0
 ; CHECK-NEXT:    v_and_b32_e32 v12, 0x3ff, v0
-; CHECK-NEXT:    s_load_dwordx8 s[8:15], s[4:5], 0x8
+; CHECK-NEXT:    v_mov_b32_e32 v29, 0
 ; CHECK-NEXT:    v_lshlrev_b32_e32 v28, 4, v12
+; CHECK-NEXT:    v_mul_hi_i32_i24_e32 v13, -12, v12
+; CHECK-NEXT:    v_mul_i32_i24_e32 v12, -12, v12
 ; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
+; CHECK-NEXT:    v_lshl_add_u64 v[14:15], s[0:1], 0, v[28:29]
 ; CHECK-NEXT:    global_load_dwordx4 v[0:3], v28, s[0:1]
 ; CHECK-NEXT:    global_load_dwordx4 v[4:7], v28, s[0:1] offset:16
 ; CHECK-NEXT:    global_load_dwordx4 v[8:11], v28, s[0:1] offset:32
-; CHECK-NEXT:    v_mul_hi_i32_i24_e32 v13, -12, v12
-; CHECK-NEXT:    v_mul_i32_i24_e32 v12, -12, v12
-; CHECK-NEXT:    v_lshl_add_u64 v[14:15], s[0:1], 0, v[28:29]
 ; CHECK-NEXT:    v_lshl_add_u64 v[16:17], v[14:15], 0, v[12:13]
 ; CHECK-NEXT:    global_load_dwordx2 v[30:31], v[16:17], off offset:16
 ; CHECK-NEXT:    global_load_dwordx4 v[12:15], v[16:17], off
+; CHECK-NEXT:    s_load_dwordx8 s[8:15], s[4:5], 0x8
 ; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; CHECK-NEXT:    ; sched_barrier mask(0x00000000)
 ; CHECK-NEXT:    v_mfma_f32_16x16x32_f16 v[16:19], v[0:3], v[4:7], v[0:3]
@@ -47,8 +47,8 @@ define amdgpu_kernel void @mfma_16x16_interleave(
 ; CHECK-NEXT:    global_store_dwordx4 v29, v[20:23], s[14:15] offset:48
 ; CHECK-NEXT:    v_mov_b32_e32 v6, s0
 ; CHECK-NEXT:    v_mov_b32_e32 v7, s1
-; CHECK-NEXT:    global_store_dwordx4 v29, v[4:7], s[14:15] offset:64
 ; CHECK-NEXT:    v_mov_b32_e32 v0, s2
+; CHECK-NEXT:    global_store_dwordx4 v29, v[4:7], s[14:15] offset:64
 ; CHECK-NEXT:    global_store_dword v29, v0, s[14:15] offset:80
 ; CHECK-NEXT:    s_endpgm
     ptr addrspace(1) %ptr,
