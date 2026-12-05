@@ -982,6 +982,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   unevaluated operand, such as glibc's `assert` in `decltype` at namespace
   scope.
 
+- Added `-Wkcfi-unprototyped-call`, which warns on indirect calls through a
+  function type without a prototype (e.g. pre-C23 `int (*)()`) under
+  `-fsanitize=kcfi`, since such calls aren't checked.
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
