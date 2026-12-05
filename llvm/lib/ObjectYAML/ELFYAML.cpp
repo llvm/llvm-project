@@ -422,11 +422,13 @@ void ScalarBitSetTraits<ELFYAML::ELF_EF>::bitset(IO &IO,
     BCase(EF_SPARC_SUN_US1);
     BCase(EF_SPARC_SUN_US3);
     BCase(EF_SPARC_HAL_R1);
+    BCase(EF_SPARC_LEDATA);
     break;
   case ELF::EM_SPARCV9:
     BCase(EF_SPARC_SUN_US1);
     BCase(EF_SPARC_SUN_US3);
     BCase(EF_SPARC_HAL_R1);
+    BCase(EF_SPARC_LEDATA);
     BCaseMask(EF_SPARCV9_RMO, EF_SPARCV9_MM);
     BCaseMask(EF_SPARCV9_PSO, EF_SPARCV9_MM);
     BCaseMask(EF_SPARCV9_TSO, EF_SPARCV9_MM);

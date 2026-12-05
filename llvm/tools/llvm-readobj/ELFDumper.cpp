@@ -1625,12 +1625,32 @@ constexpr EnumStringDef<unsigned, 2> ElfHeaderSPARCFlagsDefs[] = {
     ENUM_ENT(EF_SPARC_SUN_US1, "Sun UltraSPARC I extensions"),
     ENUM_ENT(EF_SPARC_HAL_R1, "HAL/Fujitsu R1 extensions"),
     ENUM_ENT(EF_SPARC_SUN_US3, "Sun UltraSPARC III extensions"),
+    ENUM_ENT(EF_SPARC_LEDATA, "Little-endian data"),
     ENUM_ENT(EF_SPARCV9_TSO, "Total Store Ordering"),
     ENUM_ENT(EF_SPARCV9_PSO, "Partial Store Ordering"),
     ENUM_ENT(EF_SPARCV9_RMO, "Relaxed Memory Ordering"),
 };
 constexpr auto ElfHeaderSPARCFlags =
     BUILD_ENUM_STRINGS(ElfHeaderSPARCFlagsDefs);
+
+static std::string getSparcElfFlags(unsigned Flags, unsigned Machine) {
+  if (Flags == 0)
+    return "";
+
+  std::string Str;
+  for (const auto &Flag : EnumStrings(ElfHeaderSPARCFlags)) {
+    unsigned Value = Flag.value();
+    bool IsMemoryModel = (Value & ~unsigned(EF_SPARCV9_MM)) == 0;
+    if (IsMemoryModel
+            ? Machine == EM_SPARCV9 && (Flags & EF_SPARCV9_MM) == Value
+            : (Flags & Value) != 0) {
+      if (!Str.empty())
+        Str += ", ";
+      Str += Flag.name(1);
+    }
+  }
+  return Str;
+}
 
 constexpr EnumStringDef<unsigned, 2> ElfHeaderAVRFlagsDefs[] = {
     ENUM_ENT_1(EF_AVR_ARCH_AVR1),
@@ -3650,8 +3670,7 @@ template <class ELFT> void GNUELFDumper<ELFT>::printFileHeaders() {
     ElfFlags = printFlags(e.e_flags, EnumStrings(ElfHeaderRISCVFlags),
                           unsigned(ELF::EF_RISCV_FLOAT_ABI));
   else if (e.e_machine == EM_SPARC32PLUS || e.e_machine == EM_SPARCV9)
-    ElfFlags = printFlags(e.e_flags, EnumStrings(ElfHeaderSPARCFlags),
-                          unsigned(ELF::EF_SPARCV9_MM));
+    ElfFlags = getSparcElfFlags(e.e_flags, e.e_machine);
   else if (e.e_machine == EM_AVR)
     ElfFlags = printFlags(e.e_flags, EnumStrings(ElfHeaderAVRFlags),
                           unsigned(ELF::EF_AVR_ARCH_MASK));
