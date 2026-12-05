@@ -355,6 +355,7 @@ readability/*
 | {doc}`objc-nsdate-formatter <objc/nsdate-formatter>` |  |
 | {doc}`objc-nsinvocation-argument-lifetime <objc/nsinvocation-argument-lifetime>` | Yes |
 | {doc}`objc-property-declaration <objc/property-declaration>` | Yes |
+| {doc}`objc-protocol-order <objc/protocol-order>` | Yes |
 | {doc}`objc-super-self <objc/super-self>` | Yes |
 | {doc}`openmp-exception-escape <openmp/exception-escape>` |  |
 | {doc}`openmp-use-default-none <openmp/use-default-none>` |  |

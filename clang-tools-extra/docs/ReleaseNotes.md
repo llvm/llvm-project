@@ -178,6 +178,13 @@ infrastructure are described first, followed by tool-specific sections.
   Finds casts from a scoped enumeration (`enum class`) to an integer type and
   replaces them with a call to `std::to_underlying` (introduced in C++23).
 
+- New {doc}`objc-protocol-order
+  <clang-tidy/checks/objc/protocol-order>` check.
+
+  Finds Objective-C `@interface`, category/extension, and `@protocol`
+  declarations whose referenced protocol lists are not sorted alphabetically,
+  and reorders them.
+
 - New {doc}`performance-expensive-value-or
   <clang-tidy/checks/performance/expensive-value-or>` check.
 
