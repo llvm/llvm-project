@@ -1,0 +1,55 @@
+# RUN: split-file %s %t
+# RUN: yaml2obj %t/binary.yaml -o %t/noncode-branch-target.exe
+# RUN: llvm-profgen --binary=%t/noncode-branch-target.exe \
+# RUN:   --perfscript=%t/perfscript --skip-symbolization --format=text \
+# RUN:   --output=%t/profile 2>&1 | FileCheck %s
+# RUN: llvm-profgen --binary=%t/noncode-branch-target.exe \
+# RUN:   --perfscript=%t/perfscript-external --skip-symbolization --format=text \
+# RUN:   --output=%t/profile-external --filter-build-id=aabb 2>&1 \
+# RUN:   | FileCheck %s --implicit-check-not="indirect branch targets"
+
+## The jmp lands in the middle of the mov. Its destination is recorded as a
+## branch target, but it is not an instruction, so it does not match.
+## A source with another build ID is not this binary's indirect branch even if
+## its address is one.
+# CHECK: warning: 100.00%(1/1) of branch targets do not match the binary.
+
+#--- binary.yaml
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  Type:    ET_EXEC
+  Machine: EM_X86_64
+  Entry:   0x0000000000401000
+Sections:
+  - Name:         .text
+    Type:         SHT_PROGBITS
+    Flags:        [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:      0x0000000000401000
+    AddressAlign: 0x1
+    ## 401000: jmp 0x401003
+    ## 401002: movl $0xc390, %eax
+    ## 401007: ret
+    ## 401008: jmp *%rax
+    Content:      EB01B890C30000C3FFE0
+ProgramHeaders:
+  - Type:     PT_LOAD
+    Flags:    [ PF_X, PF_R ]
+    VAddr:    0x0000000000401000
+    Align:    0x1000
+    FirstSec: .text
+    LastSec:  .text
+Symbols:
+  - Name:    foo
+    Type:    STT_FUNC
+    Section: .text
+    Binding: STB_GLOBAL
+    Value:   0x0000000000401000
+    Size:    0xa
+
+#--- perfscript
+401003 0x401000/0x401003/P/-/-/0
+
+#--- perfscript-external
+401003 ccdd:0x401008/aabb:0x401003/P/-/-/0

@@ -630,6 +630,9 @@ protected:
   void warnTruncatedStack();
   // Warn if range is invalid.
   void warnInvalidRange();
+  // Count LBR entry addresses that don't match the binary.
+  void checkLBREntry(uint64_t Source, StringRef SourceBuildID, uint64_t Target,
+                     StringRef TargetBuildID);
   // Warn if sampled branch/target addresses don't match the binary.
   void warnIfBranchTargetMismatch();
   // Extract call stack from the perf trace lines
@@ -656,6 +659,11 @@ protected:
   AggregatedCounter AggregatedSamples;
   // Keep track of all invalid return addresses
   std::set<uint64_t> InvalidReturnAddresses;
+  // LBR entries with an address in the binary, and the mismatches among them.
+  uint64_t MismatchedBranches = 0;
+  uint64_t MismatchedIndirectTargets = 0;
+  uint64_t MismatchedTargets = 0;
+  uint64_t TotalSamples = 0;
   // PID for the process of interest
   std::optional<int32_t> PIDFilter;
 };

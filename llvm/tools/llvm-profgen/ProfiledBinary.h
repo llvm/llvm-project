@@ -498,6 +498,15 @@ public:
     return AddressToInstSizeMap.find(Address) != AddressToInstSizeMap.end();
   }
 
+  bool addressInTextSection(uint64_t Address) const {
+    uint64_t RVA = Address - getPreferredBaseAddress();
+    auto I = TextSections.upper_bound({RVA, UINT64_MAX});
+    if (I == TextSections.begin())
+      return false;
+    --I;
+    return RVA - I->first < I->second;
+  }
+
   bool addressIsCall(uint64_t Address) const {
     return CallAddressSet.count(Address);
   }
