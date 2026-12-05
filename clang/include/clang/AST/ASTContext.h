@@ -225,6 +225,54 @@ struct PFPField {
   FieldDecl *Field;
 };
 
+/// A transparent union member that mergeTypes() matched with another type.
+struct TransparentUnionMemberMatch {
+  const FieldDecl *Member = nullptr;
+  QualType Other;
+  bool OfBlockPointer = false;
+  bool Unqualified = false;
+
+  friend bool operator==(const TransparentUnionMemberMatch &LHS,
+                         const TransparentUnionMemberMatch &RHS) {
+    return LHS.Member == RHS.Member && LHS.Other == RHS.Other &&
+           LHS.OfBlockPointer == RHS.OfBlockPointer &&
+           LHS.Unqualified == RHS.Unqualified;
+  }
+};
+
+/// A conversion between Objective-C object pointers that an ASTContext type
+/// compatibility check assumed is valid, and left to the caller to check.
+///
+/// Whether \p RHS can be used where \p LHS is expected can depend on the
+/// protocols adopted in categories, and which categories count depends on
+/// visibility, which only Sema knows. Sema checks these with
+/// canAssignObjCInterfaces(), or canAssignObjCInterfacesInBlockPointer() if
+/// \p OfBlockPointer is set.
+struct DeferredObjCPointerCheck {
+  const ObjCObjectPointerType *LHS;
+  const ObjCObjectPointerType *RHS;
+  bool OfBlockPointer;
+  bool BlockReturnType;
+  /// The innermost transparent union member match that this was deferred
+  /// under, if any.
+  TransparentUnionMemberMatch UnionMember;
+};
+
+/// The Objective-C object pointer conversions that an ASTContext type
+/// compatibility check deferred.
+///
+/// mergeTypes() matches a transparent union with the first member that it can.
+/// If a check deferred under one of those member matches fails, the caller
+/// adds the match to \p RejectedUnionMembers and checks the types again, so
+/// that mergeTypes() moves on to the next member.
+struct DeferredObjCPointerChecks {
+  SmallVector<DeferredObjCPointerCheck, 4> Checks;
+  SmallVector<TransparentUnionMemberMatch, 1> RejectedUnionMembers;
+  /// The transparent union member match that mergeTypes() is in the middle
+  /// of, if any.
+  TransparentUnionMemberMatch CurrentUnionMember;
+};
+
 /// UniquingSet info for pools keyed on a QualType and a bool. DenseMapInfo has
 /// no bool specialization, so we cannot use the default UniquingSetInfo.
 struct QualTypeBoolInfo {
@@ -3477,21 +3525,34 @@ public:
   // Check the safety of assignment from LHS to RHS
   bool canAssignObjCInterfaces(const ObjCObjectPointerType *LHSOPT,
                                const ObjCObjectPointerType *RHSOPT);
-  bool canAssignObjCInterfaces(const ObjCObjectType *LHS,
-                               const ObjCObjectType *RHS);
+  /// If \p DeferredObjC is given, Objective-C object pointer type arguments
+  /// are assumed to be compatible and added to it, see mergeTypes().
+  bool
+  canAssignObjCInterfaces(const ObjCObjectType *LHS, const ObjCObjectType *RHS,
+                          DeferredObjCPointerChecks *DeferredObjC = nullptr);
   bool canAssignObjCInterfacesInBlockPointer(
                                           const ObjCObjectPointerType *LHSOPT,
                                           const ObjCObjectPointerType *RHSOPT,
                                           bool BlockReturnType);
   bool areComparableObjCPointerTypes(QualType LHS, QualType RHS);
-  QualType areCommonBaseCompatible(const ObjCObjectPointerType *LHSOPT,
-                                   const ObjCObjectPointerType *RHSOPT);
+  /// If \p DeferredObjC is given, Objective-C object pointer type arguments
+  /// are assumed to be compatible and added to it, see mergeTypes().
+  QualType
+  areCommonBaseCompatible(const ObjCObjectPointerType *LHSOPT,
+                          const ObjCObjectPointerType *RHSOPT,
+                          DeferredObjCPointerChecks *DeferredObjC = nullptr);
   bool canBindObjCObjectType(QualType To, QualType From);
 
   // Functions for calculating composite types
+
+  /// If \p DeferredObjC is given, the Objective-C object pointers nested in
+  /// the types are assumed to be compatible and added to it for the caller to
+  /// check, and the types are only compatible if they all are, see
+  /// DeferredObjCPointerChecks.
   QualType mergeTypes(QualType, QualType, bool OfBlockPointer = false,
                       bool Unqualified = false, bool BlockReturnType = false,
-                      bool IsConditionalOperator = false);
+                      bool IsConditionalOperator = false,
+                      DeferredObjCPointerChecks *DeferredObjC = nullptr);
   QualType mergeFunctionTypes(QualType, QualType, bool OfBlockPointer = false,
                               bool Unqualified = false, bool AllowCXX = false,
                               bool IsConditionalOperator = false);
@@ -3505,6 +3566,26 @@ public:
 
   QualType mergeObjCGCQualifiers(QualType, QualType);
 
+private:
+  // The merge functions above, passing along the Objective-C object pointer
+  // checks that mergeTypes() defers.
+  QualType mergeFunctionTypes(QualType, QualType, bool OfBlockPointer,
+                              bool Unqualified, bool AllowCXX,
+                              bool IsConditionalOperator,
+                              DeferredObjCPointerChecks *);
+  QualType mergeFunctionParameterTypes(QualType, QualType, bool OfBlockPointer,
+                                       bool Unqualified,
+                                       DeferredObjCPointerChecks *);
+  QualType mergeTransparentUnionType(QualType, QualType, bool OfBlockPointer,
+                                     bool Unqualified,
+                                     DeferredObjCPointerChecks *);
+  std::optional<QualType>
+  tryMergeOverflowBehaviorTypes(QualType LHS, QualType RHS, bool OfBlockPointer,
+                                bool Unqualified, bool BlockReturnType,
+                                bool IsConditionalOperator,
+                                DeferredObjCPointerChecks *);
+
+public:
   /// This function merges the ExtParameterInfo lists of two functions. It
   /// returns true if the lists are compatible. The merged list is returned in
   /// NewParamInfos.
