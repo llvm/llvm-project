@@ -1020,9 +1020,11 @@ ComplexDeinterleavingGraph::identifyDotProduct(Value *V) {
   Value *BImag = nullptr;
   Value *Phi = nullptr;
 
+  // CDot is a signed operation, so only look through sign extensions. Any
+  // other operand keeps its wide type and fails the type checks below.
   auto UnwrapCast = [](Value *V) -> Value * {
-    if (auto *CI = dyn_cast<CastInst>(V))
-      return CI->getOperand(0);
+    if (auto *SExt = dyn_cast<SExtInst>(V))
+      return SExt->getOperand(0);
     return V;
   };
 
