@@ -86,8 +86,16 @@ bool isBlockVarRef(const Expr *E) {
 
 bool isCheapEnoughToEvaluateUnconditionally(const Expr *E,
                                             const ASTContext &Ctx) {
-  // Anything that is an integer or floating point constant is fine.
-  return E->IgnoreParens()->isEvaluatable(Ctx);
+  // Anything that is an integer or floating point constant is fine.  Fold
+  // outside of a constant context, so floating-point arithmetic is only
+  // treated as constant if it folds in the floating-point environment in
+  // effect.  Otherwise, e.g. with dynamic rounding or strict exception
+  // semantics, it is emitted as a constrained operation and evaluating it
+  // unconditionally can raise spurious floating-point exceptions.
+  Expr::EvalResult Result;
+  return E->IgnoreParens()->EvaluateAsRValue(Result, Ctx,
+                                             /*InConstantContext=*/false) &&
+         !Result.HasSideEffects && !Result.HasUndefinedBehavior;
 
   // Even non-volatile automatic variables can't be evaluated unconditionally.
   // Referencing a thread_local may cause non-trivial initialization work to
