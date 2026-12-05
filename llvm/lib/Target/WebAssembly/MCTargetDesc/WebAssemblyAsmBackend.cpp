@@ -64,6 +64,11 @@ WebAssemblyAsmBackend::getFixupKind(StringRef Name) const {
 
 MCFixupKindInfo
 WebAssemblyAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
+  // Generic FK_Data_leb128 defaults to a TargetSize of 0 in base MCAsmBackend.
+  // WebAssembly non-absolute LEB fixups/relocations occupy a fixed 5 bytes.
+  if (Kind == FK_Data_leb128)
+    return {"FK_Data_leb128", 0, 5 * 8, 0};
+
   const static MCFixupKindInfo Infos[WebAssembly::NumTargetFixupKinds] = {
       // This table *must* be in the order that the fixup_* kinds are defined in
       // WebAssemblyFixupKinds.h.

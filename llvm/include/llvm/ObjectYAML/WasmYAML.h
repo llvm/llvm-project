@@ -289,6 +289,17 @@ struct TargetFeaturesSection : CustomSection {
   std::vector<FeatureEntry> Features;
 };
 
+struct BranchHintSection : CustomSection {
+  BranchHintSection() : CustomSection("metadata.code.branch_hint") {}
+
+  static bool classof(const Section *S) {
+    auto C = dyn_cast<CustomSection>(S);
+    return C && C->Name == "metadata.code.branch_hint";
+  }
+
+  std::vector<wasm::WasmFunctionBranchHints> Entries;
+};
+
 struct TypeSection : Section {
   TypeSection() : Section(wasm::WASM_SEC_TYPE) {}
 
@@ -450,6 +461,8 @@ LLVM_YAML_IS_SEQUENCE_VECTOR(llvm::WasmYAML::ComdatEntry)
 LLVM_YAML_IS_SEQUENCE_VECTOR(llvm::WasmYAML::Comdat)
 LLVM_YAML_IS_SEQUENCE_VECTOR(llvm::WasmYAML::DylinkImportInfo)
 LLVM_YAML_IS_SEQUENCE_VECTOR(llvm::WasmYAML::DylinkExportInfo)
+LLVM_YAML_IS_SEQUENCE_VECTOR(llvm::wasm::WasmBranchHint)
+LLVM_YAML_IS_SEQUENCE_VECTOR(llvm::wasm::WasmFunctionBranchHints)
 
 namespace llvm {
 namespace yaml {
@@ -532,8 +545,22 @@ template <> struct ScalarEnumerationTraits<WasmYAML::FeaturePolicyPrefix> {
                                    WasmYAML::FeaturePolicyPrefix &Prefix);
 };
 
+template <> struct ScalarEnumerationTraits<wasm::WasmCodeMetadataBranchHint> {
+  LLVM_ABI static void enumeration(IO &IO,
+                                   wasm::WasmCodeMetadataBranchHint &Hint);
+};
+
 template <> struct MappingTraits<WasmYAML::FeatureEntry> {
   LLVM_ABI static void mapping(IO &IO, WasmYAML::FeatureEntry &FeatureEntry);
+};
+
+template <> struct MappingTraits<wasm::WasmFunctionBranchHints> {
+  LLVM_ABI static void mapping(IO &IO,
+                               wasm::WasmFunctionBranchHints &FuncEntry);
+};
+
+template <> struct MappingTraits<wasm::WasmBranchHint> {
+  LLVM_ABI static void mapping(IO &IO, wasm::WasmBranchHint &ItemEntry);
 };
 
 template <> struct MappingTraits<WasmYAML::SegmentInfo> {
