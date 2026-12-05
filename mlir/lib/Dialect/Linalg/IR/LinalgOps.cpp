@@ -365,10 +365,10 @@ static ParseResult parseNamedStructuredOpRegion(
 
   OpBuilder opBuilder(parser.getContext());
   ParseResult result = success();
-  // The op's location is not known yet; it is parsed after this returns.
+  // The body takes the op's location once it is parsed.
   fillStructuredOpRegion(
-      opBuilder, opBuilder.getUnknownLoc(), region, inputTypes, outputTypes,
-      attrs,
+      opBuilder, parser.getImplicitRegionLocation(), region, inputTypes,
+      outputTypes, attrs,
       [&]() {
         result = failure();
         return parser.emitError(loc);
@@ -1566,13 +1566,14 @@ static void addBodyWithPayloadOp(OpAsmParser &parser, OperationState &result,
                                  ArrayRef<Value> operands,
                                  bool initFirst = false, bool mapInit = true) {
   OpBuilder b(parser.getContext());
+  // The body takes the op's location.
+  Location loc = parser.getImplicitRegionLocation();
   Region *body = result.addRegion();
   Block &block = body->emplaceBlock();
   b.setInsertionPointToStart(&block);
   for (auto &operand : operands) {
     block.addArgument(
-        llvm::cast<ShapedType>(operand.getType()).getElementType(),
-        b.getUnknownLoc());
+        llvm::cast<ShapedType>(operand.getType()).getElementType(), loc);
   }
   SmallVector<Value> payloadOpOperands;
   // If initFirst flag is enabled, we consider init as the first position of
@@ -1588,12 +1589,11 @@ static void addBodyWithPayloadOp(OpAsmParser &parser, OperationState &result,
   }
 
   Operation *payloadOp = b.create(
-      result.location, b.getStringAttr(payloadOpName.getStringRef()),
-      payloadOpOperands,
+      loc, b.getStringAttr(payloadOpName.getStringRef()), payloadOpOperands,
       TypeRange{llvm::cast<ShapedType>(result.operands.back().getType())
                     .getElementType()},
       payloadOpAttrs);
-  YieldOp::create(b, result.location, payloadOp->getResults());
+  YieldOp::create(b, loc, payloadOp->getResults());
 }
 
 ParseResult MapOp::parse(OpAsmParser &parser, OperationState &result) {
@@ -2259,7 +2259,8 @@ ParseResult TransposeOp::parse(OpAsmParser &parser, OperationState &result) {
     return failure();
 
   OpBuilder builder(parser.getContext());
-  buildIdentityRegion(builder, result.location, *result.addRegion(),
+  buildIdentityRegion(builder, parser.getImplicitRegionLocation(),
+                      *result.addRegion(),
                       /*inputs=*/result.operands,
                       /*outputs=*/{});
   return success();
@@ -2508,7 +2509,8 @@ ParseResult BroadcastOp::parse(OpAsmParser &parser, OperationState &result) {
     return failure();
 
   OpBuilder builder(parser.getContext());
-  buildIdentityRegion(builder, result.location, *result.addRegion(),
+  buildIdentityRegion(builder, parser.getImplicitRegionLocation(),
+                      *result.addRegion(),
                       /*inputs=*/result.operands,
                       /*outputs=*/{});
   return success();
