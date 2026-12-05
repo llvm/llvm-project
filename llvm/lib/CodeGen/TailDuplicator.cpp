@@ -587,6 +587,14 @@ bool TailDuplicator::shouldTailDuplicate(bool IsSimple,
   if (HasComputedGoto && !PreRegAlloc)
     MaxDuplicateCount = std::max(MaxDuplicateCount, 10u);
 
+  // A block without successors that does not return ends in a noreturn call
+  // and is cold. Cap duplication below tail-merge-noreturn-size so neither
+  // TailDuplication nor MachineBlockPlacement undoes BranchFolding's merges.
+  if (!PreRegAlloc && Opts->tail_merge_noreturn_size && TailBB.succ_empty() &&
+      !TailBB.empty() && !TailBB.back().isReturn() && !HasIndirectbr)
+    MaxDuplicateCount =
+        std::min(MaxDuplicateCount, Opts->tail_merge_noreturn_size - 1);
+
   // Check the instructions in the block to determine whether tail-duplication
   // is invalid or unlikely to be profitable.
   unsigned InstrCount = 0;

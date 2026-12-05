@@ -57,6 +57,8 @@ class TargetRegisterInfo;
   private:
     class MergePotentialsElt {
       unsigned Hash;
+      // Lazily cached result of whether Block adjusts SP (-1 = unknown).
+      mutable int8_t AdjustsSP = -1;
       MachineBasicBlock *Block;
       DebugLoc BranchDebugLoc;
 
@@ -69,7 +71,11 @@ class TargetRegisterInfo;
 
       void setBlock(MachineBasicBlock *MBB) {
         Block = MBB;
+        AdjustsSP = -1;
       }
+
+      bool mayAdjustStackPointer(Register SP,
+                                 const TargetRegisterInfo *TRI) const;
 
       const DebugLoc &getBranchDebugLoc() { return BranchDebugLoc; }
 
@@ -131,6 +137,8 @@ class TargetRegisterInfo;
     bool EnableBasicBlockReordering = false;
     bool UpdateLiveIns = false;
     unsigned MinCommonTailLength;
+    unsigned NoReturnTailMergeSize = 0;
+    Register StackPtr;
     const TargetInstrInfo *TII = nullptr;
     const MachineRegisterInfo *MRI = nullptr;
     const TargetRegisterInfo *TRI = nullptr;
@@ -169,6 +177,11 @@ class TargetRegisterInfo;
     /// where the matching code sequence begins.  Order of elements in SameTails
     /// is the reverse of the order in which those blocks appear in
     /// MergePotentials (where they are not necessarily consecutive).
+    bool ProfitableToMerge(
+        const MergePotentialsElt &MPI1, const MergePotentialsElt &MPI2,
+        unsigned MinCommonTailLength, unsigned &CommonTailLen,
+        MachineBasicBlock::iterator &I1, MachineBasicBlock::iterator &I2,
+        MachineBasicBlock *SuccBB, MachineBasicBlock *PredBB);
     unsigned ComputeSameTails(unsigned CurHash, unsigned minCommonTailLength,
                               MachineBasicBlock *SuccBB,
                               MachineBasicBlock *PredBB);
