@@ -261,7 +261,8 @@ define float @test_fmax_pos_subnorm_nan_ftz_f() {
 
 define float @test_fmax_pos_subnorm_nan_ftz_nan_f() {
 ; CHECK-LABEL: define float @test_fmax_pos_subnorm_nan_ftz_nan_f() {
-; CHECK-NEXT:    ret float +nan(0x3FFFFF)
+; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmax.ftz.nan.f(float f0x007FFFFF, float +nan(0x3A2220))
+; CHECK-NEXT:    ret float [[RES]]
 ;
   %res = call float @llvm.nvvm.fmax.ftz.nan.f(float f0x007FFFFF, float 0x7fff444400000000)
   ret float %res
@@ -269,7 +270,8 @@ define float @test_fmax_pos_subnorm_nan_ftz_nan_f() {
 
 define float @test_fmax_pos_subnorm_nan_ftz_nan_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmax_pos_subnorm_nan_ftz_nan_xorsign_abs_f() {
-; CHECK-NEXT:    ret float +nan(0x3FFFFF)
+; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmax.ftz.nan.xorsign.abs.f(float f0x007FFFFF, float +nan(0x3A2220))
+; CHECK-NEXT:    ret float [[RES]]
 ;
   %res = call float @llvm.nvvm.fmax.ftz.nan.xorsign.abs.f(float f0x007FFFFF, float 0x7fff444400000000)
   ret float %res
@@ -285,7 +287,8 @@ define float @test_fmax_pos_subnorm_nan_ftz_xorsign_abs_f() {
 
 define float @test_fmax_pos_subnorm_nan_nan_f() {
 ; CHECK-LABEL: define float @test_fmax_pos_subnorm_nan_nan_f() {
-; CHECK-NEXT:    ret float +nan(0x3FFFFF)
+; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmax.nan.f(float f0x007FFFFF, float +nan(0x3A2220))
+; CHECK-NEXT:    ret float [[RES]]
 ;
   %res = call float @llvm.nvvm.fmax.nan.f(float f0x007FFFFF, float 0x7fff444400000000)
   ret float %res
@@ -293,7 +296,8 @@ define float @test_fmax_pos_subnorm_nan_nan_f() {
 
 define float @test_fmax_pos_subnorm_nan_nan_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmax_pos_subnorm_nan_nan_xorsign_abs_f() {
-; CHECK-NEXT:    ret float +nan(0x3FFFFF)
+; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmax.nan.xorsign.abs.f(float f0x007FFFFF, float +nan(0x3A2220))
+; CHECK-NEXT:    ret float [[RES]]
 ;
   %res = call float @llvm.nvvm.fmax.nan.xorsign.abs.f(float f0x007FFFFF, float 0x7fff444400000000)
   ret float %res
@@ -718,7 +722,8 @@ define float @test_fmin_pos_subnorm_nan_ftz_f() {
 
 define float @test_fmin_pos_subnorm_nan_ftz_nan_f() {
 ; CHECK-LABEL: define float @test_fmin_pos_subnorm_nan_ftz_nan_f() {
-; CHECK-NEXT:    ret float +nan(0x3FFFFF)
+; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmin.ftz.nan.f(float f0x007FFFFF, float +nan(0x3A2220))
+; CHECK-NEXT:    ret float [[RES]]
 ;
   %res = call float @llvm.nvvm.fmin.ftz.nan.f(float f0x007FFFFF, float 0x7fff444400000000)
   ret float %res
@@ -726,7 +731,8 @@ define float @test_fmin_pos_subnorm_nan_ftz_nan_f() {
 
 define float @test_fmin_pos_subnorm_nan_ftz_nan_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmin_pos_subnorm_nan_ftz_nan_xorsign_abs_f() {
-; CHECK-NEXT:    ret float +nan(0x3FFFFF)
+; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmin.ftz.nan.xorsign.abs.f(float f0x007FFFFF, float +nan(0x3A2220))
+; CHECK-NEXT:    ret float [[RES]]
 ;
   %res = call float @llvm.nvvm.fmin.ftz.nan.xorsign.abs.f(float f0x007FFFFF, float 0x7fff444400000000)
   ret float %res
@@ -742,7 +748,8 @@ define float @test_fmin_pos_subnorm_nan_ftz_xorsign_abs_f() {
 
 define float @test_fmin_pos_subnorm_nan_nan_f() {
 ; CHECK-LABEL: define float @test_fmin_pos_subnorm_nan_nan_f() {
-; CHECK-NEXT:    ret float +nan(0x3FFFFF)
+; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmin.nan.f(float f0x007FFFFF, float +nan(0x3A2220))
+; CHECK-NEXT:    ret float [[RES]]
 ;
   %res = call float @llvm.nvvm.fmin.nan.f(float f0x007FFFFF, float 0x7fff444400000000)
   ret float %res
@@ -750,7 +757,8 @@ define float @test_fmin_pos_subnorm_nan_nan_f() {
 
 define float @test_fmin_pos_subnorm_nan_nan_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmin_pos_subnorm_nan_nan_xorsign_abs_f() {
-; CHECK-NEXT:    ret float +nan(0x3FFFFF)
+; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmin.nan.xorsign.abs.f(float f0x007FFFFF, float +nan(0x3A2220))
+; CHECK-NEXT:    ret float [[RES]]
 ;
   %res = call float @llvm.nvvm.fmin.nan.xorsign.abs.f(float f0x007FFFFF, float 0x7fff444400000000)
   ret float %res
