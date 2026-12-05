@@ -465,6 +465,18 @@ public:
   void
   enableStatistics(PassDisplayMode displayMode = PassDisplayMode::Pipeline);
 
+  //===--------------------------------------------------------------------===//
+  // Location Checking
+
+  /// Report, after each pass, the operations and block arguments it created
+  /// without a location, and once the unknown locations in the input. Findings
+  /// are emitted as remarks if `emitRemarks` is set and as JSON lines to
+  /// `jsonOutput` if non-null. Constant-like ops, whose location the folder
+  /// erases, are skipped unless `includeConstants` is set.
+  void
+  enableLocationChecking(bool emitRemarks = true, bool includeConstants = false,
+                         std::unique_ptr<raw_ostream> jsonOutput = nullptr);
+
 private:
   /// Dump the statistics of the passes within this pass manager.
   void dumpStatistics();
