@@ -14,6 +14,7 @@
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/SelectionDAGISel.h"
 #include "llvm/IR/Analysis.h"
+#include "llvm/IR/GlobalVariable.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/PassManager.h"
 #include "llvm/Pass.h"
@@ -156,6 +157,13 @@ public:
 
   static std::pair<GetElementPtrInst *, StoreInst *>
   reconstructStore(CallInst *Call);
+
+  /// Operand bundle naming the relocation global of a CO-RE access folded
+  /// into llvm.bpf.getelementptr.and.load/store.
+  static constexpr StringRef CoreBundleTag = "bpf.core";
+
+  /// The relocation global of a CO-RE access folded into Call, if any.
+  static GlobalVariable *getCoreReloc(CallInst *Call);
 };
 
 } // namespace llvm
