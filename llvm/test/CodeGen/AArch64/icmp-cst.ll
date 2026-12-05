@@ -413,11 +413,10 @@ define i1 @ult_20014852997121(i64 noundef %in) {
 define i64 @src16(i64 noundef %size) {
 ; CHECK-SD-LABEL: src16:
 ; CHECK-SD:       // %bb.0: // %start
-; CHECK-SD-NEXT:    mov x8, #-15 // =0xfffffffffffffff1
-; CHECK-SD-NEXT:    movk x8, #32767, lsl #48
+; CHECK-SD-NEXT:    mov x8, #9223372036854775792 // =0x7ffffffffffffff0
 ; CHECK-SD-NEXT:    cmp x0, x8
 ; CHECK-SD-NEXT:    mov w8, #16 // =0x10
-; CHECK-SD-NEXT:    csel x0, x8, xzr, lo
+; CHECK-SD-NEXT:    csel x0, x8, xzr, ls
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: src16:
@@ -437,11 +436,10 @@ start:
 define i64 @src32(i64 noundef %size) {
 ; CHECK-SD-LABEL: src32:
 ; CHECK-SD:       // %bb.0: // %start
-; CHECK-SD-NEXT:    mov x8, #-31 // =0xffffffffffffffe1
-; CHECK-SD-NEXT:    movk x8, #32767, lsl #48
+; CHECK-SD-NEXT:    mov x8, #9223372036854775776 // =0x7fffffffffffffe0
 ; CHECK-SD-NEXT:    cmp x0, x8
 ; CHECK-SD-NEXT:    mov w8, #32 // =0x20
-; CHECK-SD-NEXT:    csel x0, x8, xzr, lo
+; CHECK-SD-NEXT:    csel x0, x8, xzr, ls
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: src32:
@@ -461,11 +459,10 @@ start:
 define i64 @src4(i64 noundef %size) {
 ; CHECK-SD-LABEL: src4:
 ; CHECK-SD:       // %bb.0: // %start
-; CHECK-SD-NEXT:    mov x8, #-3 // =0xfffffffffffffffd
-; CHECK-SD-NEXT:    movk x8, #32767, lsl #48
+; CHECK-SD-NEXT:    mov x8, #9223372036854775804 // =0x7ffffffffffffffc
 ; CHECK-SD-NEXT:    cmp x0, x8
 ; CHECK-SD-NEXT:    mov w8, #4 // =0x4
-; CHECK-SD-NEXT:    csel x0, x8, xzr, lo
+; CHECK-SD-NEXT:    csel x0, x8, xzr, ls
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: src4:
@@ -485,11 +482,10 @@ start:
 define i64 @src8(i64 noundef %size) {
 ; CHECK-SD-LABEL: src8:
 ; CHECK-SD:       // %bb.0: // %start
-; CHECK-SD-NEXT:    mov x8, #-7 // =0xfffffffffffffff9
-; CHECK-SD-NEXT:    movk x8, #32767, lsl #48
+; CHECK-SD-NEXT:    mov x8, #9223372036854775800 // =0x7ffffffffffffff8
 ; CHECK-SD-NEXT:    cmp x0, x8
 ; CHECK-SD-NEXT:    mov w8, #8 // =0x8
-; CHECK-SD-NEXT:    csel x0, x8, xzr, lo
+; CHECK-SD-NEXT:    csel x0, x8, xzr, ls
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: src8:
