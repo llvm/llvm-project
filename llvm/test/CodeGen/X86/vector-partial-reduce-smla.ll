@@ -9,14 +9,14 @@
 ; RUN: llc < %s -mtriple=x86_64-unknown-linux-gnu -mattr=+avx512vnni | FileCheck %s --check-prefixes=AVX512,AVX512VNNI,AVX512VNNI-NOVLX
 ; RUN: llc < %s -mtriple=x86_64-unknown-linux-gnu -mattr=+avx512vl,+avx512vnni | FileCheck %s --check-prefixes=AVX512,AVX512VNNI,AVX512VNNI-VLX
 ; RUN: llc < %s -mtriple=x86_64-unknown-linux-gnu -mattr=+avx512vl,+avx512bw,+avxvnni,+avxvnniint8 | FileCheck %s --check-prefixes=AVX512-VEXVNNI
-; RUN: llc < %s -mtriple=x86_64-unknown-linux-gnu -mattr=+avx10.2 | FileCheck %s --check-prefixes=AVX10,AVX10-512
-; RUN: llc < %s -mtriple=x86_64-unknown-linux-gnu -mattr=+avx10.2,+prefer-256-bit | FileCheck %s --check-prefixes=AVX10,AVX10-256
+; RUN: llc < %s -mtriple=x86_64-unknown-linux-gnu -mattr=+avx10v1aux | FileCheck %s --check-prefixes=AVX10,AVX10-512
+; RUN: llc < %s -mtriple=x86_64-unknown-linux-gnu -mattr=+avx10v1aux,+prefer-256-bit | FileCheck %s --check-prefixes=AVX10,AVX10-256
 
 ; All functions carry "min-legal-vector-width"="256" so that on prefer-256-bit
 ; targets (x86-64-v4, and the +prefer-256-bit RUN line) the 512-bit types are
 ; legalized as two 256-bit halves instead of being kept in zmm registers.
 
-; i8 x i8 -> i32, sext x sext: vpdpbssd (AVX-VNNI-INT8, AVX10.2)
+; i8 x i8 -> i32, sext x sext: vpdpbssd (AVX-VNNI-INT8, AVX10_V1_AUX)
 
 define <4 x i32> @partial_reduce_smla_i8_v4i32(<4 x i32> %acc, <16 x i8> %a, <16 x i8> %b) #0 {
 ; SSE2-LABEL: partial_reduce_smla_i8_v4i32:
