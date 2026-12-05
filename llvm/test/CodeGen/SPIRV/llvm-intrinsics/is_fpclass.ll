@@ -40,6 +40,18 @@
 ; CHECK-DAG: %[[#InfFP16:]] = OpConstant %[[#I16Ty]] 31744
 ; CHECK-DAG: %[[#NegInfFP16:]] = OpConstant %[[#I16Ty]] 64512
 
+; CHECK-DAG: %[[#V2I64Ty:]] = OpTypeVector %[[#I64Ty]] 2
+; CHECK-DAG: %[[#V2FP64Ty:]] = OpTypeVector %[[#FP64Ty]] 2
+; CHECK-DAG: %[[#V2BoolTy:]] = OpTypeVector %[[#BoolTy]] 2
+; CHECK-DAG: %[[#V4I16Ty:]] = OpTypeVector %[[#I16Ty]] 4
+; CHECK-DAG: %[[#V4FP16Ty:]] = OpTypeVector %[[#FP16Ty]] 4
+; CHECK-DAG: %[[#ValueMaskV2FP64:]] = OpConstantComposite %[[#V2I64Ty]] %[[#ValueMaskFP64]] %[[#ValueMaskFP64]]
+; CHECK-DAG: %[[#InfV2FP64:]] = OpConstantComposite %[[#V2I64Ty]] %[[#InfFP64]] %[[#InfFP64]]
+; CHECK-DAG: %[[#NegInfV2FP64:]] = OpConstantComposite %[[#V2I64Ty]] %[[#NegInfFP64]] %[[#NegInfFP64]]
+; CHECK-DAG: %[[#ValueMaskV4FP16:]] = OpConstantComposite %[[#V4I16Ty]] %[[#ValueMaskFP16]] %[[#ValueMaskFP16]] %[[#ValueMaskFP16]] %[[#ValueMaskFP16]]
+; CHECK-DAG: %[[#InfV4FP16:]] = OpConstantComposite %[[#V4I16Ty]] %[[#InfFP16]] %[[#InfFP16]] %[[#InfFP16]] %[[#InfFP16]]
+; CHECK-DAG: %[[#NegInfV4FP16:]] = OpConstantComposite %[[#V4I16Ty]] %[[#NegInfFP16]] %[[#NegInfFP16]] %[[#NegInfFP16]] %[[#NegInfFP16]]
+
 ; CHECK: OpFunction %[[#BoolTy]]
 ; CHECK: %[[#A:]] = OpFunctionParameter %[[#FP32Ty]]
 ; CHECK: OpReturnValue %[[#False]]
@@ -377,7 +389,41 @@ define i1 @isfpclass_f16_isnegative(half %a) {
   ret i1 %v
 }
 
+; CHECK: OpFunction %[[#V2BoolTy]]
+; CHECK: %[[#A:]] = OpFunctionParameter %[[#V2FP64Ty]]
+; CHECK: %[[#T0:]] = OpBitcast %[[#V2I64Ty]] %[[#A]]
+; CHECK: %[[#T1:]] = OpBitwiseAnd %[[#V2I64Ty]] %[[#T0]] %[[#ValueMaskV2FP64]]
+; CHECK: %[[#T2:]] = OpINotEqual %[[#V2BoolTy]] %[[#T0]] %[[#T1]]
+; CHECK: %[[#T3:]] = OpULessThan %[[#V2BoolTy]] %[[#T1]] %[[#InfV2FP64]]
+; CHECK: %[[#T4:]] = OpLogicalAnd %[[#V2BoolTy]] %[[#T3]] %[[#T2]]
+; CHECK: %[[#T5:]] = OpIEqual %[[#V2BoolTy]] %[[#T0]] %[[#NegInfV2FP64]]
+; CHECK: %[[#T6:]] = OpLogicalOr %[[#V2BoolTy]] %[[#T4]] %[[#T5]]
+; CHECK: OpReturnValue %[[#T6]]
+; CHECK: OpFunctionEnd
+define <2 x i1> @isfpclass_v2f64_isnegative(<2 x double> %a) {
+  %v = call <2 x i1> @llvm.is.fpclass.v2f64(<2 x double> %a, i32 60)
+  ret <2 x i1> %v
+}
+
+; CHECK: OpFunction %[[#V4BoolTy]]
+; CHECK: %[[#A:]] = OpFunctionParameter %[[#V4FP16Ty]]
+; CHECK: %[[#T0:]] = OpBitcast %[[#V4I16Ty]] %[[#A]]
+; CHECK: %[[#T1:]] = OpBitwiseAnd %[[#V4I16Ty]] %[[#T0]] %[[#ValueMaskV4FP16]]
+; CHECK: %[[#T2:]] = OpINotEqual %[[#V4BoolTy]] %[[#T0]] %[[#T1]]
+; CHECK: %[[#T3:]] = OpULessThan %[[#V4BoolTy]] %[[#T1]] %[[#InfV4FP16]]
+; CHECK: %[[#T4:]] = OpLogicalAnd %[[#V4BoolTy]] %[[#T3]] %[[#T2]]
+; CHECK: %[[#T5:]] = OpIEqual %[[#V4BoolTy]] %[[#T0]] %[[#NegInfV4FP16]]
+; CHECK: %[[#T6:]] = OpLogicalOr %[[#V4BoolTy]] %[[#T4]] %[[#T5]]
+; CHECK: OpReturnValue %[[#T6]]
+; CHECK: OpFunctionEnd
+define <4 x i1> @isfpclass_v4f16_isnegative(<4 x half> %a) {
+  %v = call <4 x i1> @llvm.is.fpclass.v4f16(<4 x half> %a, i32 60)
+  ret <4 x i1> %v
+}
+
 declare i1 @llvm.is.fpclass.f32(float, i32)
 declare <4 x i1> @llvm.is.fpclass.v4f32(<4 x float>, i32)
 declare i1 @llvm.is.fpclass.f64(double, i32)
 declare i1 @llvm.is.fpclass.f16(half, i32)
+declare <2 x i1> @llvm.is.fpclass.v2f64(<2 x double>, i32)
+declare <4 x i1> @llvm.is.fpclass.v4f16(<4 x half>, i32)
