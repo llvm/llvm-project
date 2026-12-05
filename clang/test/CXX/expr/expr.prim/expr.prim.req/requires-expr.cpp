@@ -80,3 +80,9 @@ static_assert(requires(const void) { // expected-error {{'void' as parameter mus
   42;
 });
 } // namespace GH109538
+
+namespace GH210018 {
+void stmt_expr_local() {
+  static_assert(requires { ({ int i = 0; static_assert(((void)i, true)); 7; }); });
+}
+} // namespace GH210018
