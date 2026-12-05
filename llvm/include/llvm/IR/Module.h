@@ -44,6 +44,7 @@
 
 namespace llvm {
 
+class DebugLocationStorage;
 class Error;
 class FunctionType;
 class GVMaterializer;
@@ -250,6 +251,9 @@ private:
   /// llvm.module.flags metadata
   NamedMDNode *ModuleFlags = nullptr;
 
+  /// Used if converting between DebugLoc format is required.
+  IntrusiveRefCntPtr<DebugLocationStorage> DLConversionStorage;
+
   friend class Constant;
 
 /// @}
@@ -280,6 +284,8 @@ public:
     }
     return Modified;
   }
+
+  IntrusiveRefCntPtr<DebugLocationStorage> getDLConversionStorage();
 
   /// The Module constructor. Note that there is no default constructor. You
   /// must provide a name for the module upon construction.

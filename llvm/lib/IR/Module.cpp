@@ -22,6 +22,7 @@
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/DataLayout.h"
 #include "llvm/IR/DebugInfoMetadata.h"
+#include "llvm/IR/DebugLocConversion.h"
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/GVMaterializer.h"
@@ -149,6 +150,14 @@ void Module::removeDebugIntrinsicDeclarations() {
            "Debug label intrinsic should have had uses removed.");
     LabelntrinsicFn->eraseFromParent();
   }
+}
+
+IntrusiveRefCntPtr<DebugLocationStorage> Module::getDLConversionStorage() {
+  if (!DLConversionStorage)
+    DLConversionStorage = new DebugLocationStorage();
+  assert(DLConversionStorage.useCount() == 1 &&
+         "DebugLoc Conversion storage borrowed multiple times");
+  return DLConversionStorage;
 }
 
 std::unique_ptr<RandomNumberGenerator>
