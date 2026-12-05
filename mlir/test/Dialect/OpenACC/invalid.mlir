@@ -127,6 +127,14 @@ acc.loop vector(%i64value: i64, %i64value: i64) {
 
 // -----
 
+func.func @acc_routine_bind() {
+  return
+}
+// expected-error@+1 {{expected symbol reference or string attribute}}
+acc.routine @acc_routine_bind_rout func(@acc_routine_bind) bind(42 : i64)
+
+// -----
+
 func.func @acc_routine_parallelism() -> () {
   return
 }
@@ -862,13 +870,13 @@ func.func @acc_loop_container() {
 
 %value = memref.alloc() : memref<f32>
 // expected-error @below {{no data clause modifiers are allowed}}
-%0 = acc.private varPtr(%value : memref<f32>) <{modifiers = #acc<data_clause_modifier zero>}> -> memref<f32>
+%0 = acc.private varPtr(%value : memref<f32>) <{modifiers = #acc.data_clause_modifier<zero>}> -> memref<f32>
 
 // -----
 
 %value = memref.alloc() : memref<f32>
 // expected-error @below {{invalid data clause modifiers: readonly}}
-%0 = acc.create varPtr(%value : memref<f32>) <{modifiers = #acc<data_clause_modifier readonly,zero,capture,always>}> -> memref<f32>
+%0 = acc.create varPtr(%value : memref<f32>) <{modifiers = #acc.data_clause_modifier<readonly,zero,capture,always>}> -> memref<f32>
 
 // -----
 
@@ -982,5 +990,72 @@ func.func @verify_parallel_async_missing_device_type(%arg0: i64) {
   }> ({
     acc.yield
   }) : (i64) -> ()
+  return
+}
+
+// -----
+
+func.func @host_data_block_arg(%arg0: memref<?xf32>) {
+  // expected-error@+1 {{expect data entry operation as defining op}}
+  acc.host_data dataOperands(%arg0 : memref<?xf32>) {
+    acc.terminator
+  }
+  return
+}
+
+// -----
+
+func.func @num_gangs_signed(%n: si32) {
+  // expected-error@+1 {{'acc.parallel' op operand #0 must be variadic of signless integer or index, but got 'si32'}}
+  acc.parallel num_gangs({%n : si32}) {
+  }
+  return
+}
+
+// -----
+
+func.func @num_workers_unsigned(%n: ui32) {
+  // expected-error@+1 {{'acc.kernels' op operand #0 must be variadic of signless integer or index, but got 'ui32'}}
+  acc.kernels num_workers(%n : ui32) {
+  }
+  return
+}
+
+// -----
+
+func.func @vector_length_signed(%n: si32) {
+  // expected-error@+1 {{'acc.parallel' op operand #0 must be variadic of signless integer or index, but got 'si32'}}
+  acc.parallel vector_length(%n : si32) {
+  }
+  return
+}
+
+// -----
+
+func.func @loop_gang_signed(%n: si32) {
+  // expected-error@+1 {{'acc.loop' op operand #0 must be variadic of signless integer or index, but got 'si32'}}
+  acc.loop gang({num=%n : si32}) {
+    acc.yield
+  }
+  return
+}
+
+// -----
+
+func.func @loop_worker_signed(%n: si32) {
+  // expected-error@+1 {{'acc.loop' op operand #0 must be variadic of signless integer or index, but got 'si32'}}
+  acc.loop worker(%n : si32) {
+    acc.yield
+  }
+  return
+}
+
+// -----
+
+func.func @loop_vector_signed(%n: si32) {
+  // expected-error@+1 {{'acc.loop' op operand #0 must be variadic of signless integer or index, but got 'si32'}}
+  acc.loop vector(%n : si32) {
+    acc.yield
+  }
   return
 }

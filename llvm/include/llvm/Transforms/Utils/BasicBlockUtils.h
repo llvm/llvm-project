@@ -577,18 +577,6 @@ LLVM_ABI std::pair<Instruction *, Value *>
 SplitBlockAndInsertSimpleForLoop(Value *End, BasicBlock::iterator SplitBefore);
 
 /// Utility function for performing a given action on each lane of a vector
-/// with \p EC elements.  To simplify porting legacy code, this defaults to
-/// unrolling the implied loop for non-scalable element counts, but this is
-/// not considered to be part of the contract of this routine, and is
-/// expected to change in the future. The callback takes as arguments an
-/// IRBuilder whose insert point is correctly set for instantiating the
-/// given index, and a value which is (at runtime) the index to access.
-/// This index *may* be a constant.
-LLVM_ABI void SplitBlockAndInsertForEachLane(
-    ElementCount EC, Type *IndexTy, BasicBlock::iterator InsertBefore,
-    std::function<void(IRBuilderBase &, Value *)> Func);
-
-/// Utility function for performing a given action on each lane of a vector
 /// with \p EVL effective length. EVL is assumed > 0. To simplify porting legacy
 /// code, this defaults to unrolling the implied loop for non-scalable element
 /// counts, but this is not considered to be part of the contract of this
@@ -641,10 +629,6 @@ LLVM_ABI bool SplitIndirectBrCriticalEdges(Function &F,
 // Utility function for inverting branch condition and for swapping its
 // successors
 LLVM_ABI void InvertBranch(CondBrInst *PBI, IRBuilderBase &Builder);
-
-// Check whether the function only has simple terminator:
-// br/brcond/unreachable/ret
-LLVM_ABI bool hasOnlySimpleTerminator(const Function &F);
 
 /// Print BasicBlock \p BB as an operand or print "<nullptr>" if \p BB is a
 /// nullptr.

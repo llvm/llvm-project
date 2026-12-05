@@ -26,7 +26,6 @@
 namespace llvm {
 class CallInst;
 class DataLayout;
-class LLVMContext;
 class MDTuple;
 class Value;
 
@@ -376,6 +375,12 @@ public:
     uint32_t Space;
     uint32_t LowerBound;
     uint32_t Size;
+
+    ResourceBinding() : BindingID(0), Space(0), LowerBound(0), Size(0) {}
+    ResourceBinding(uint32_t BindingID, uint32_t Space, uint32_t LowerBound,
+                    uint32_t Size)
+        : BindingID(BindingID), Space(Space), LowerBound(LowerBound),
+          Size(Size) {}
 
     bool operator==(const ResourceBinding &RHS) const {
       return std::tie(BindingID, Space, LowerBound, Size) ==
