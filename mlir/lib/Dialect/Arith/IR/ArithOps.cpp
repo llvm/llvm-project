@@ -2333,6 +2333,19 @@ static bool checkIntFloatCast(TypeRange inputs, TypeRange outputs) {
   return srcType && dstType;
 }
 
+/// Folds exact integer-float-integer round trips.
+template <typename IntToFPOp, bool IsSigned>
+static Value foldIntToFPToInt(Value input, Type resultType) {
+  auto conversion = input.getDefiningOp<IntToFPOp>();
+  if (!conversion || conversion.getIn().getType() != resultType)
+    return {};
+
+  if (!isExactIntToFPCast(conversion.getIn(), input, IsSigned))
+    return {};
+
+  return conversion.getIn();
+}
+
 //===----------------------------------------------------------------------===//
 // UIToFPOp
 //===----------------------------------------------------------------------===//
@@ -2401,6 +2414,11 @@ bool arith::FPToUIOp::areCastCompatible(TypeRange inputs, TypeRange outputs) {
 }
 
 OpFoldResult arith::FPToUIOp::fold(FoldAdaptor adaptor) {
+  if (auto original =
+          foldIntToFPToInt<arith::UIToFPOp, false>(getIn(), getType())) {
+    return original;
+  }
+
   Type resType = getElementTypeOrSelf(getType());
   unsigned bitWidth = llvm::cast<IntegerType>(resType).getWidth();
   return constFoldCastOp<FloatAttr, IntegerAttr>(
@@ -2423,6 +2441,11 @@ bool arith::FPToSIOp::areCastCompatible(TypeRange inputs, TypeRange outputs) {
 }
 
 OpFoldResult arith::FPToSIOp::fold(FoldAdaptor adaptor) {
+  if (auto original =
+          foldIntToFPToInt<arith::SIToFPOp, true>(getIn(), getType())) {
+    return original;
+  }
+
   Type resType = getElementTypeOrSelf(getType());
   unsigned bitWidth = llvm::cast<IntegerType>(resType).getWidth();
   return constFoldCastOp<FloatAttr, IntegerAttr>(
