@@ -141,6 +141,27 @@ bool CombinerHelper::matchExtractVectorElementWithDifferentIndices(
   return false;
 }
 
+bool CombinerHelper::matchExtractVectorElementWithSameConstIndices(
+    Register ExtractIdx, Register InsertIdx) const {
+  //
+  //  %idx1:_(s64) = G_CONSTANT i64 1
+  //  %idx2:_(s64) = G_CONSTANT i64 1
+  //  %insert:_(<2 x s32>) = G_INSERT_VECTOR_ELT %vec(<2 x s32>),
+  //  %value(s32), %idx2(s64)
+  //  %extract:_(s32) = G_EXTRACT_VECTOR_ELT %insert(<2 x s32>), %idx1(s64)
+  //
+  //  -->
+  //
+  //  %extract is replaced by %value
+  //
+  std::optional<ValueAndVReg> MaybeExtractIdx =
+      getIConstantVRegValWithLookThrough(ExtractIdx, MRI);
+  std::optional<ValueAndVReg> MaybeInsertIdx =
+      getIConstantVRegValWithLookThrough(InsertIdx, MRI);
+  return MaybeExtractIdx && MaybeInsertIdx &&
+         APInt::isSameValue(MaybeExtractIdx->Value, MaybeInsertIdx->Value);
+}
+
 bool CombinerHelper::matchExtractVectorElementWithBuildVector(
     const MachineInstr &MI, const MachineInstr &MI2,
     BuildFnTy &MatchInfo) const {
