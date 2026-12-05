@@ -975,7 +975,7 @@ let hasSideEffects = 0, mayLoad = 1 in {
     //   ld    Rd+1, P+
     //   subiw P,    q+2
     let Constraints = "@earlyclobber $dst" in
-    def LDDWRdPtrQ : Pseudo<(outs DREGS:$dst), (ins memri:$memri),
+    def LDDWRdPtrQ : Pseudo<(outs DREGSNOZ:$dst), (ins memri:$memri),
                             "lddw\t$dst, $memri",
                             [(set i16:$dst, (load addr:$memri))]>,
                      Requires<[HasSRAM]>;
