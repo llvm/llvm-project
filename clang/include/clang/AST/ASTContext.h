@@ -3465,7 +3465,10 @@ public:
 
   bool isObjCClassType(QualType T) const { return T == getObjCClassType(); }
 
-  bool isObjCSelType(QualType T) const { return T == getObjCSelType(); }
+  /// Returns true if \p T is SEL, ignoring typedef sugar and qualifiers.
+  bool isObjCSelType(QualType T) const {
+    return hasSameUnqualifiedType(T, getObjCSelType());
+  }
 
   bool ObjCQualifiedIdTypesAreCompatible(const ObjCObjectPointerType *LHS,
                                          const ObjCObjectPointerType *RHS,
