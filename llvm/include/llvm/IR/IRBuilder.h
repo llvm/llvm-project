@@ -295,7 +295,7 @@ public:
   void setIsFPConstrained(bool IsCon) { IsFPConstrained = IsCon; }
 
   /// Query for the use of constrained floating point math
-  bool getIsFPConstrained() { return IsFPConstrained; }
+  bool getIsFPConstrained() const { return IsFPConstrained; }
 
   /// Set the exception handling to be used with constrained floating point
   void setDefaultConstrainedExcept(fp::ExceptionBehavior NewExcept) {

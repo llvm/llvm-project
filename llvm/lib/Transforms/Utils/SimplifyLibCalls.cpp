@@ -32,6 +32,7 @@
 #include "llvm/IR/Module.h"
 #include "llvm/IR/PatternMatch.h"
 #include "llvm/IR/ProfDataUtils.h"
+#include "llvm/IR/VFABIDemangler.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/KnownBits.h"
@@ -2057,6 +2058,10 @@ static void copyFPMath(const CallInst &Old, Value *New) {
 // Replace a libcall \p CI with a call to intrinsic \p IID
 static Value *replaceUnaryCall(CallInst *CI, IRBuilderBase &B,
                                Intrinsic::ID IID) {
+  // A VFABI mapping is a call site attribute; replacing the call with an
+  // intrinsic would drop it and the vectorizer could not use the variant.
+  if (CI->hasFnAttr(VFABI::MappingsAttrName))
+    return nullptr;
   Value *NewCall = B.CreateUnaryIntrinsic(IID, CI->getArgOperand(0), CI);
   NewCall->takeName(CI);
   copyFPMath(*CI, NewCall);
@@ -2065,6 +2070,8 @@ static Value *replaceUnaryCall(CallInst *CI, IRBuilderBase &B,
 
 static Value *replaceBinaryCall(CallInst *CI, IRBuilderBase &B,
                                 Intrinsic::ID IID) {
+  if (CI->hasFnAttr(VFABI::MappingsAttrName))
+    return nullptr;
   Value *NewCall = B.CreateBinaryIntrinsic(IID, CI->getArgOperand(0),
                                            CI->getArgOperand(1), CI);
   NewCall->takeName(CI);
@@ -2099,7 +2106,8 @@ static Value *optimizeDoubleFP(CallInst *CI, IRBuilderBase &B,
                                bool isBinary, const TargetLibraryInfo *TLI,
                                bool isPrecise = false) {
   Function *CalleeFn = CI->getCalledFunction();
-  if (!CI->getType()->isDoubleTy() || !CalleeFn)
+  if (!CI->getType()->isDoubleTy() || !CalleeFn ||
+      CI->hasFnAttr(VFABI::MappingsAttrName))
     return nullptr;
 
   // If not all the uses of the function are converted to float, then bail out.
@@ -2558,8 +2566,9 @@ Value *LibCallSimplifier::optimizePow(CallInst *Pow, IRBuilderBase &B) {
   if (match(Base, m_FPOne()))
     return Base;
 
-  if (Value *Exp = replacePowWithExp(Pow, B))
-    return Exp;
+  if (!Pow->hasFnAttr(VFABI::MappingsAttrName))
+    if (Value *Exp = replacePowWithExp(Pow, B))
+      return Exp;
 
   // Evaluate special cases related to the exponent.
 
@@ -2677,7 +2686,8 @@ Value *LibCallSimplifier::optimizeExp2(CallInst *CI, IRBuilderBase &B) {
   // exp2(sitofp(x)) -> ldexp(1.0, sext(x))  if sizeof(x) <= IntSize
   // exp2(uitofp(x)) -> ldexp(1.0, zext(x))  if sizeof(x) < IntSize
   Value *Op = CI->getArgOperand(0);
-  if ((isa<SIToFPInst>(Op) || isa<UIToFPInst>(Op)) &&
+  if (!CI->hasFnAttr(VFABI::MappingsAttrName) &&
+      (isa<SIToFPInst>(Op) || isa<UIToFPInst>(Op)) &&
       (UseIntrinsic ||
        hasFloatFn(M, TLI, Ty, LibFunc_ldexp, LibFunc_ldexpf, LibFunc_ldexpl))) {
     if (Value *Exp = getIntToFPVal(Op, B, TLI->getIntSize())) {
@@ -2702,6 +2712,8 @@ Value *LibCallSimplifier::optimizeExp2(CallInst *CI, IRBuilderBase &B) {
 
 Value *LibCallSimplifier::optimizeFMinFMax(CallInst *CI, IRBuilderBase &B,
                                            Intrinsic::ID IID) {
+  if (CI->hasFnAttr(VFABI::MappingsAttrName))
+    return nullptr;
   // The LLVM intrinsics minnum/maxnum correspond to fmin/fmax. Canonicalize to
   // the intrinsics for improved optimization (for example, vectorization).
   // No-signed-zeros is implied by the definitions of fmax/fmin themselves.
@@ -2812,7 +2824,7 @@ Value *LibCallSimplifier::optimizeLog(CallInst *Log, IRBuilderBase &B) {
           Known.cannotBeOrderedLessThanZero() &&
           Known.isKnownNeverLogicalZero(F->getDenormalMode(FltSem));
     }
-    if (IsKnownNoErrno) {
+    if (IsKnownNoErrno && !Log->hasFnAttr(VFABI::MappingsAttrName)) {
       Value *NewLog = B.CreateUnaryIntrinsic(LogID, Log->getArgOperand(0), Log);
       if (auto *I = dyn_cast<Instruction>(NewLog)) {
         I->copyMetadata(*Log);
@@ -2850,7 +2862,8 @@ Value *LibCallSimplifier::optimizeLog(CallInst *Log, IRBuilderBase &B) {
 
   // log(pow(x,y)) -> y*log(x)
   AttributeList NoAttrs;
-  if (ArgLb == PowLb || ArgID == Intrinsic::pow || ArgID == Intrinsic::powi) {
+  if (!Log->hasFnAttr(VFABI::MappingsAttrName) &&
+      (ArgLb == PowLb || ArgID == Intrinsic::pow || ArgID == Intrinsic::powi)) {
     Value *LogX =
         Log->doesNotAccessMemory()
             ? B.CreateUnaryIntrinsic(LogID, Arg->getOperand(0), nullptr, "log")
@@ -3183,6 +3196,9 @@ static Value *optimizeSymmetricCall(CallInst *CI, bool IsEven,
   if (match(Src, m_OneUse(m_FNegOrFSubNegZero(m_Value(X)))) &&
       (IsEven || !mayFlushDenormalsToPositiveZero(CI))) {
     auto *Call = B.CreateCall(CI->getCalledFunction(), {X}, /*FMFSource=*/CI);
+    if (Attribute A = CI->getAttributes().getFnAttr(VFABI::MappingsAttrName);
+        A.isValid())
+      Call->addFnAttr(A);
     auto *CallInst = copyFlags(*CI, Call);
     if (IsEven) {
       // Even function: f(-x) = f(x)
@@ -3196,6 +3212,9 @@ static Value *optimizeSymmetricCall(CallInst *CI, bool IsEven,
   if (IsEven && (match(Src, m_FAbs(m_Value(X))) ||
                  match(Src, m_CopySign(m_Value(X), m_Value())))) {
     auto *Call = B.CreateCall(CI->getCalledFunction(), {X}, /*FMFSource=*/CI);
+    if (Attribute A = CI->getAttributes().getFnAttr(VFABI::MappingsAttrName);
+        A.isValid())
+      Call->addFnAttr(A);
     return copyFlags(*CI, Call);
   }
 
@@ -3260,6 +3279,8 @@ Value *LibCallSimplifier::optimizeSinCosPi(CallInst *CI, bool IsSin, IRBuilderBa
   // Make sure the prototype is as expected, otherwise the rest of the
   // function is probably invalid and likely to abort.
   if (!isTrigLibCall(CI))
+    return nullptr;
+  if (CI->hasFnAttr(VFABI::MappingsAttrName))
     return nullptr;
 
   Value *Arg = CI->getArgOperand(0);
@@ -4269,7 +4290,7 @@ Value *LibCallSimplifier::optimizeFloatingPointLibCall(CallInst *CI,
   case LibFunc_scalbnl:
     // LLVM floating-point types have radix 2, so scalbn is equivalent to
     // ldexp. Do not replace a libcall that may set errno.
-    if (CI->doesNotAccessMemory()) {
+    if (CI->doesNotAccessMemory() && !CI->hasFnAttr(VFABI::MappingsAttrName)) {
       Value *NewCall =
           Builder.CreateLdexp(CI->getArgOperand(0), CI->getArgOperand(1), CI);
       NewCall->takeName(CI);
