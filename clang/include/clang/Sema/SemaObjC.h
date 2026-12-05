@@ -331,6 +331,64 @@ public:
 
   ///@}
 
+  /// \name Objective-C pointer compatibility
+  ///
+  /// Whether one Objective-C object pointer type is compatible with another
+  /// depends on the protocols that a class adopts in its categories. These
+  /// check protocol conformance with just the visible categories, and defer to
+  /// the ASTContext checks of the same names for everything else, checking the
+  /// Objective-C object pointers nested in the types that those leave to Sema.
+  ///
+  /// Implementations are in SemaObjC.cpp
+  ///@{
+
+  /// Check whether an object of type \p RHSOPT can be assigned to one of type
+  /// \p LHSOPT, see ASTContext::canAssignObjCInterfaces().
+  bool canAssignObjCInterfaces(const ObjCObjectPointerType *LHSOPT,
+                               const ObjCObjectPointerType *RHSOPT) const;
+  bool canAssignObjCInterfaces(const ObjCObjectType *LHS,
+                               const ObjCObjectType *RHS) const;
+
+  /// Check whether an object of type \p RHSOPT can be used where one of type
+  /// \p LHSOPT is expected in a block's parameter or return type, see
+  /// ASTContext::canAssignObjCInterfacesInBlockPointer().
+  bool
+  canAssignObjCInterfacesInBlockPointer(const ObjCObjectPointerType *LHSOPT,
+                                        const ObjCObjectPointerType *RHSOPT,
+                                        bool BlockReturnType) const;
+
+  /// Check two Objective-C object pointer types for comparison, see
+  /// ASTContext::areComparableObjCPointerTypes().
+  bool areComparableObjCPointerTypes(QualType LHS, QualType RHS) const;
+
+  /// Check the compatibility of qualified 'id' types, see
+  /// ASTContext::ObjCQualifiedIdTypesAreCompatible().
+  bool ObjCQualifiedIdTypesAreCompatible(const ObjCObjectPointerType *LHS,
+                                         const ObjCObjectPointerType *RHS,
+                                         bool ForCompare) const;
+
+  /// Check that the protocols in \p QT's qualified-id protocol list adopt all
+  /// the protocols of \p IDecl, see
+  /// ASTContext::QIdProtocolsAdoptObjCObjectProtocols().
+  bool QIdProtocolsAdoptObjCObjectProtocols(QualType QT,
+                                            ObjCInterfaceDecl *IDecl) const;
+
+  /// Get the composite type of two Objective-C object pointers with a common
+  /// base class, see ASTContext::areCommonBaseCompatible().
+  QualType areCommonBaseCompatible(const ObjCObjectPointerType *LHSOPT,
+                                   const ObjCObjectPointerType *RHSOPT) const;
+
+  /// Check type compatibility or get the composite type, see the ASTContext
+  /// functions of the same names.
+  bool typesAreCompatible(QualType T1, QualType T2,
+                          bool CompareUnqualified = false) const;
+  bool typesAreBlockPointerCompatible(QualType T1, QualType T2) const;
+  QualType mergeTypes(QualType T1, QualType T2, bool OfBlockPointer = false,
+                      bool Unqualified = false, bool BlockReturnType = false,
+                      bool IsConditionalOperator = false) const;
+
+  ///@}
+
   bool isObjCWritebackConversion(QualType FromType, QualType ToType,
                                  QualType &ConvertedType);
 

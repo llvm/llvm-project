@@ -400,6 +400,408 @@ void SemaObjC::CollectInheritedProtocols(
   }
 }
 
+/// Run an ASTContext type compatibility check, then check the Objective-C
+/// object pointer conversions that it left to Sema, counting only the visible
+/// categories. If one of those was deferred under a transparent union member
+/// match, reject the match and run the check again to try the next member.
+static bool withDeferredObjCPointerChecks(
+    const SemaObjC &S,
+    llvm::function_ref<bool(DeferredObjCPointerChecks &)> CheckTypes) {
+  DeferredObjCPointerChecks DeferredObjC;
+  while (CheckTypes(DeferredObjC)) {
+    const auto *Failed = llvm::find_if_not(
+        DeferredObjC.Checks, [&](const DeferredObjCPointerCheck &Check) {
+          if (Check.OfBlockPointer)
+            return S.canAssignObjCInterfacesInBlockPointer(
+                Check.LHS, Check.RHS, Check.BlockReturnType);
+          return S.canAssignObjCInterfaces(Check.LHS, Check.RHS);
+        });
+    if (Failed == DeferredObjC.Checks.end())
+      return true;
+    if (!Failed->UnionMember.Member)
+      return false;
+    DeferredObjC.RejectedUnionMembers.push_back(Failed->UnionMember);
+    DeferredObjC.Checks.clear();
+  }
+  return false;
+}
+
+bool SemaObjC::canAssignObjCInterfaces(
+    const ObjCObjectPointerType *LHSOPT,
+    const ObjCObjectPointerType *RHSOPT) const {
+  ASTContext &Context = getASTContext();
+  const ObjCObjectType *LHS = LHSOPT->getObjectType();
+  const ObjCObjectType *RHS = RHSOPT->getObjectType();
+
+  // If either type represents the built-in 'id' type, return true.
+  if (LHS->isObjCUnqualifiedId() || RHS->isObjCUnqualifiedId())
+    return true;
+
+  // Function object that propagates a successful result or handles
+  // __kindof types.
+  auto finish = [&](bool succeeded) -> bool {
+    if (succeeded)
+      return true;
+
+    if (!RHS->isKindOfType())
+      return false;
+
+    // Strip off __kindof and protocol qualifiers, then check whether
+    // we can assign the other way.
+    return canAssignObjCInterfaces(
+        RHSOPT->stripObjCKindOfTypeAndQuals(Context),
+        LHSOPT->stripObjCKindOfTypeAndQuals(Context));
+  };
+
+  // Casts from or to id<P> are allowed when the other side has compatible
+  // protocols.
+  if (LHS->isObjCQualifiedId() || RHS->isObjCQualifiedId())
+    return finish(ObjCQualifiedIdTypesAreCompatible(LHSOPT, RHSOPT, false));
+
+  // Verify protocol compatibility for casts from Class<P1> to Class<P2>.
+  if (LHS->isObjCQualifiedClass() && RHS->isObjCQualifiedClass())
+    return finish(Context.ObjCQualifiedClassTypesAreCompatible(LHSOPT, RHSOPT));
+
+  // Casts from Class to Class<Foo>, or vice-versa, are allowed.
+  if (LHS->isObjCClass() && RHS->isObjCClass())
+    return true;
+
+  // If we have 2 user-defined types, fall into that path.
+  if (LHS->getInterface() && RHS->getInterface())
+    return finish(canAssignObjCInterfaces(LHS, RHS));
+
+  return false;
+}
+
+bool SemaObjC::canAssignObjCInterfaces(const ObjCObjectType *LHS,
+                                       const ObjCObjectType *RHS) const {
+  // If the LHS has protocol qualifiers, determine whether all of them are
+  // satisfied by the RHS (i.e., the RHS has a superset of the protocols in the
+  // LHS), counting only the visible categories of the RHS.
+  if (LHS->getNumProtocols() > 0 &&
+      LHS->getInterface()->isSuperClassOf(RHS->getInterface())) {
+    llvm::SmallPtrSet<ObjCProtocolDecl *, 8> SuperClassInheritedProtocols;
+    CollectInheritedProtocols(RHS->getInterface(),
+                              SuperClassInheritedProtocols);
+    for (ObjCProtocolDecl *RHSPI : RHS->quals())
+      CollectInheritedProtocols(RHSPI, SuperClassInheritedProtocols);
+    for (const ObjCProtocolDecl *LHSProto : LHS->quals())
+      if (llvm::none_of(SuperClassInheritedProtocols,
+                        [&](ObjCProtocolDecl *SuperClassProto) {
+                          return SuperClassProto->lookupProtocolNamed(
+                              LHSProto->getIdentifier());
+                        }))
+        return false;
+  }
+
+  // ASTContext checks the rest, leaving the Objective-C object pointer type
+  // arguments to us.
+  return withDeferredObjCPointerChecks(
+      *this, [&](DeferredObjCPointerChecks &DeferredObjC) {
+        return getASTContext().canAssignObjCInterfaces(LHS, RHS, &DeferredObjC);
+      });
+}
+
+bool SemaObjC::canAssignObjCInterfacesInBlockPointer(
+    const ObjCObjectPointerType *LHSOPT, const ObjCObjectPointerType *RHSOPT,
+    bool BlockReturnType) const {
+  ASTContext &Context = getASTContext();
+
+  // Function object that propagates a successful result or handles
+  // __kindof types.
+  auto finish = [&](bool succeeded) -> bool {
+    if (succeeded)
+      return true;
+
+    const ObjCObjectPointerType *Expected = BlockReturnType ? RHSOPT : LHSOPT;
+    if (!Expected->isKindOfType())
+      return false;
+
+    // Strip off __kindof and protocol qualifiers, then check whether
+    // we can assign the other way.
+    return canAssignObjCInterfacesInBlockPointer(
+        RHSOPT->stripObjCKindOfTypeAndQuals(Context),
+        LHSOPT->stripObjCKindOfTypeAndQuals(Context), BlockReturnType);
+  };
+
+  // Casts from or to id<P> are allowed when the other side has compatible
+  // protocols, counting only the visible categories.
+  if (!RHSOPT->isObjCBuiltinType() && !LHSOPT->isObjCIdType() &&
+      !LHSOPT->isObjCBuiltinType() &&
+      (LHSOPT->isObjCQualifiedIdType() || RHSOPT->isObjCQualifiedIdType())) {
+    if (getLangOpts().CompatibilityQualifiedIdBlockParamTypeChecking)
+      return finish(ObjCQualifiedIdTypesAreCompatible(LHSOPT, RHSOPT, false) ||
+                    (!BlockReturnType &&
+                     ObjCQualifiedIdTypesAreCompatible(RHSOPT, LHSOPT, false)));
+    return finish(ObjCQualifiedIdTypesAreCompatible(
+        (BlockReturnType ? LHSOPT : RHSOPT),
+        (BlockReturnType ? RHSOPT : LHSOPT), false));
+  }
+
+  // ASTContext checks the rest.
+  return Context.canAssignObjCInterfacesInBlockPointer(LHSOPT, RHSOPT,
+                                                       BlockReturnType);
+}
+
+bool SemaObjC::areComparableObjCPointerTypes(QualType LHS, QualType RHS) const {
+  const auto *LHSOPT = LHS->getAs<ObjCObjectPointerType>();
+  const auto *RHSOPT = RHS->getAs<ObjCObjectPointerType>();
+
+  if (!LHSOPT || !RHSOPT)
+    return false;
+
+  return canAssignObjCInterfaces(LHSOPT, RHSOPT) ||
+         canAssignObjCInterfaces(RHSOPT, LHSOPT);
+}
+
+bool SemaObjC::ObjCQualifiedIdTypesAreCompatible(
+    const ObjCObjectPointerType *lhs, const ObjCObjectPointerType *rhs,
+    bool compare) const {
+  ASTContext &Context = getASTContext();
+
+  // Allow id<P..> and an 'id' in all cases.
+  if (lhs->isObjCIdType() || rhs->isObjCIdType())
+    return true;
+
+  // Don't allow id<P..> to convert to Class or Class<P..> in either direction.
+  if (lhs->isObjCClassType() || lhs->isObjCQualifiedClassType() ||
+      rhs->isObjCClassType() || rhs->isObjCQualifiedClassType())
+    return false;
+
+  if (lhs->isObjCQualifiedIdType()) {
+    if (rhs->qual_empty()) {
+      // If the RHS is a unqualified interface pointer "NSString*",
+      // make sure we check the class hierarchy.
+      if (ObjCInterfaceDecl *rhsID = rhs->getInterfaceDecl()) {
+        for (ObjCProtocolDecl *I : lhs->quals()) {
+          // when comparing an id<P> on lhs with a static type on rhs,
+          // see if static class implements all of id's protocols, directly or
+          // through its super class and categories.
+          if (!ClassImplementsProtocol(rhsID, I, true))
+            return false;
+        }
+      }
+      // If there are no qualifiers and no interface, we have an 'id'.
+      return true;
+    }
+    // Both the right and left sides have qualifiers.
+    for (ObjCProtocolDecl *lhsProto : lhs->quals()) {
+      bool match = false;
+
+      // when comparing an id<P> on lhs with a static type on rhs,
+      // see if static class implements all of id's protocols, directly or
+      // through its super class and categories.
+      for (ObjCProtocolDecl *rhsProto : rhs->quals()) {
+        if (Context.ProtocolCompatibleWithProtocol(lhsProto, rhsProto) ||
+            (compare &&
+             Context.ProtocolCompatibleWithProtocol(rhsProto, lhsProto))) {
+          match = true;
+          break;
+        }
+      }
+      // If the RHS is a qualified interface pointer "NSString<P>*",
+      // make sure we check the class hierarchy.
+      if (ObjCInterfaceDecl *rhsID = rhs->getInterfaceDecl()) {
+        for (ObjCProtocolDecl *I : lhs->quals()) {
+          // when comparing an id<P> on lhs with a static type on rhs,
+          // see if static class implements all of id's protocols, directly or
+          // through its super class and categories.
+          if (ClassImplementsProtocol(rhsID, I, true)) {
+            match = true;
+            break;
+          }
+        }
+      }
+      if (!match)
+        return false;
+    }
+
+    return true;
+  }
+
+  assert(rhs->isObjCQualifiedIdType() && "One of the LHS/RHS should be id<x>");
+
+  if (lhs->getInterfaceType()) {
+    // If both the right and left sides have qualifiers.
+    for (ObjCProtocolDecl *lhsProto : lhs->quals()) {
+      bool match = false;
+
+      // when comparing an id<P> on rhs with a static type on lhs,
+      // see if static class implements all of id's protocols, directly or
+      // through its super class and categories.
+      // First, lhs protocols in the qualifier list must be found, direct
+      // or indirect in rhs's qualifier list or it is a mismatch.
+      for (ObjCProtocolDecl *rhsProto : rhs->quals()) {
+        if (Context.ProtocolCompatibleWithProtocol(lhsProto, rhsProto) ||
+            (compare &&
+             Context.ProtocolCompatibleWithProtocol(rhsProto, lhsProto))) {
+          match = true;
+          break;
+        }
+      }
+      if (!match)
+        return false;
+    }
+
+    // Static class's protocols, or its super class or category protocols
+    // must be found, direct or indirect in rhs's qualifier list or it is a
+    // mismatch.
+    if (ObjCInterfaceDecl *lhsID = lhs->getInterfaceDecl()) {
+      llvm::SmallPtrSet<ObjCProtocolDecl *, 8> LHSInheritedProtocols;
+      CollectInheritedProtocols(lhsID, LHSInheritedProtocols);
+      // This is rather dubious but matches gcc's behavior. If lhs has
+      // no type qualifier and its class has no static protocol(s)
+      // assume that it is mismatch.
+      if (LHSInheritedProtocols.empty() && lhs->qual_empty())
+        return false;
+      for (ObjCProtocolDecl *lhsProto : LHSInheritedProtocols) {
+        bool match = false;
+        for (ObjCProtocolDecl *rhsProto : rhs->quals()) {
+          if (Context.ProtocolCompatibleWithProtocol(lhsProto, rhsProto) ||
+              (compare &&
+               Context.ProtocolCompatibleWithProtocol(rhsProto, lhsProto))) {
+            match = true;
+            break;
+          }
+        }
+        if (!match)
+          return false;
+      }
+    }
+    return true;
+  }
+  return false;
+}
+
+bool SemaObjC::QIdProtocolsAdoptObjCObjectProtocols(
+    QualType QT, ObjCInterfaceDecl *IDecl) const {
+  if (!QT->isObjCQualifiedIdType())
+    return false;
+  const auto *OPT = QT->getAs<ObjCObjectPointerType>();
+  if (!OPT)
+    return false;
+  if (!IDecl->hasDefinition())
+    return false;
+  llvm::SmallPtrSet<ObjCProtocolDecl *, 8> InheritedProtocols;
+  CollectInheritedProtocols(IDecl, InheritedProtocols);
+  if (InheritedProtocols.empty())
+    return false;
+  // Check that if every protocol in list of id<plist> conforms to a protocol
+  // of IDecl's, then bridge casting is ok.
+  ASTContext &Context = getASTContext();
+  bool Conforms = false;
+  for (ObjCProtocolDecl *Proto : OPT->quals()) {
+    Conforms = false;
+    for (ObjCProtocolDecl *PI : InheritedProtocols) {
+      if (Context.ProtocolCompatibleWithProtocol(Proto, PI)) {
+        Conforms = true;
+        break;
+      }
+    }
+    if (!Conforms)
+      break;
+  }
+  if (Conforms)
+    return true;
+
+  for (ObjCProtocolDecl *PI : InheritedProtocols) {
+    // If both the right and left sides have qualifiers.
+    bool Adopts = false;
+    for (ObjCProtocolDecl *Proto : OPT->quals()) {
+      // return 'true' if 'PI' is in the inheritance hierarchy of Proto
+      if ((Adopts = Context.ProtocolCompatibleWithProtocol(PI, Proto)))
+        break;
+    }
+    if (!Adopts)
+      return false;
+  }
+  return true;
+}
+
+QualType
+SemaObjC::areCommonBaseCompatible(const ObjCObjectPointerType *LHSOPT,
+                                  const ObjCObjectPointerType *RHSOPT) const {
+  ASTContext &Context = getASTContext();
+  QualType Composite;
+  if (!withDeferredObjCPointerChecks(
+          *this, [&](DeferredObjCPointerChecks &DeferredObjC) {
+            Composite =
+                Context.areCommonBaseCompatible(LHSOPT, RHSOPT, &DeferredObjC);
+            return !Composite.isNull();
+          }))
+    return {};
+
+  // The composite type is qualified by the protocols that both sides conform
+  // to, and that the common base doesn't already imply. ASTContext counts the
+  // protocols from every category, so if that makes a difference, recompute
+  // them with just the visible categories.
+  const ObjCObjectType *CompositeObj =
+      Composite->castAs<ObjCObjectPointerType>()->getObjectType();
+  const ObjCInterfaceDecl *CommonBase = CompositeObj->getInterface();
+
+  auto Intersect = [&](auto Collect) {
+    llvm::SmallPtrSet<ObjCProtocolDecl *, 8> LHSProtocolSet, RHSProtocolSet,
+        ImpliedProtocols;
+    for (auto [OPT, Set] : {std::pair(LHSOPT, &LHSProtocolSet),
+                            std::pair(RHSOPT, &RHSProtocolSet)}) {
+      const ObjCObjectType *Obj = OPT->getObjectType();
+      for (ObjCProtocolDecl *Proto : Obj->quals())
+        Collect(Proto, *Set);
+      Collect(Obj->getInterface(), *Set);
+    }
+    Collect(CommonBase, ImpliedProtocols);
+
+    SmallVector<ObjCProtocolDecl *, 8> Protocols;
+    for (ObjCProtocolDecl *Proto : LHSProtocolSet)
+      if (RHSProtocolSet.count(Proto) && !ImpliedProtocols.contains(Proto))
+        Protocols.push_back(Proto);
+    llvm::sort(Protocols, [](ObjCProtocolDecl *LHS, ObjCProtocolDecl *RHS) {
+      return LHS->getName() < RHS->getName();
+    });
+    return Protocols;
+  };
+  SmallVector<ObjCProtocolDecl *, 8> Protocols = Intersect(
+      [&](const Decl *D, auto &Set) { CollectInheritedProtocols(D, Set); });
+  if (Protocols == Intersect([&](const Decl *D, auto &Set) {
+        Context.CollectInheritedProtocols(D, Set);
+      }))
+    return Composite;
+
+  QualType Result =
+      Context.getObjCObjectType(Context.getObjCInterfaceType(CommonBase),
+                                CompositeObj->getTypeArgsAsWritten(), Protocols,
+                                CompositeObj->isKindOfTypeAsWritten());
+  return Context.getObjCObjectPointerType(Result);
+}
+
+bool SemaObjC::typesAreCompatible(QualType T1, QualType T2,
+                                  bool CompareUnqualified) const {
+  if (getLangOpts().CPlusPlus)
+    return getASTContext().hasSameType(T1, T2);
+
+  return !mergeTypes(T1, T2, /*OfBlockPointer=*/false, CompareUnqualified)
+              .isNull();
+}
+
+bool SemaObjC::typesAreBlockPointerCompatible(QualType T1, QualType T2) const {
+  return !mergeTypes(T1, T2, /*OfBlockPointer=*/true).isNull();
+}
+
+QualType SemaObjC::mergeTypes(QualType T1, QualType T2, bool OfBlockPointer,
+                              bool Unqualified, bool BlockReturnType,
+                              bool IsConditionalOperator) const {
+  QualType Merged;
+  if (!withDeferredObjCPointerChecks(
+          *this, [&](DeferredObjCPointerChecks &DeferredObjC) {
+            Merged = getASTContext().mergeTypes(
+                T1, T2, OfBlockPointer, Unqualified, BlockReturnType,
+                IsConditionalOperator, &DeferredObjC);
+            return !Merged.isNull();
+          }))
+    return {};
+  return Merged;
+}
+
 StmtResult SemaObjC::ActOnObjCForCollectionStmt(SourceLocation ForLoc,
                                                 Stmt *First, Expr *collection,
                                                 SourceLocation RParenLoc) {
