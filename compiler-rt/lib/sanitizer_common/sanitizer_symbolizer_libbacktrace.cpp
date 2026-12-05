@@ -151,7 +151,7 @@ LibbacktraceSymbolizer *LibbacktraceSymbolizer::get(LowLevelAllocator *alloc) {
   // State created in backtrace_create_state is leaked.
   // Don't pass an initial filename as libbacktrace handles many different
   // cases.
-  void *state = (void *)(backtrace_create_state(NULL, 0, ErrorCallback, NULL));
+  void* state = (void*)(backtrace_create_state(NULL, 0, ErrorCallback, NULL));
   if (!state)
     return 0;
   return new(*alloc) LibbacktraceSymbolizer(state);
