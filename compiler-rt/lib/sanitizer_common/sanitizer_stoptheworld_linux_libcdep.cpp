@@ -299,7 +299,14 @@ static int TracerThread(void* argument) {
 
   // Probe ptrace while non-dumpable so that a seccomp kill on Linux <= 5.15
   // skips do_coredump() instead of zapping the shared-mm parent process.
+  // Then make this process dumpable so SuspendAllThreads() can attach.
+  // Do not touch SUID_DUMP_ROOT (2), as PR_SET_DUMPABLE only accepts 0 or 1.
+  int dumpable = internal_prctl(PR_GET_DUMPABLE, 0, 0, 0, 0);
+  if (dumpable == 1)
+    internal_prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
   internal_ptrace(PTRACE_ATTACH, 0, nullptr, nullptr);
+  if (dumpable == 0 || dumpable == 1)
+    internal_prctl(PR_SET_DUMPABLE, 1, 0, 0, 0);
 
   RAW_CHECK(AddDieCallback(TracerThreadDieCallback));
 
@@ -324,11 +331,6 @@ static int TracerThread(void* argument) {
     act.sa_flags = SA_ONSTACK | SA_SIGINFO;
     internal_sigaction_norestorer(kSyncSignals[i], &act, 0);
   }
-
-  // Make this process dumpable. Processes that are not dumpable cannot be
-  // attached to.
-  if (internal_prctl(PR_GET_DUMPABLE, 0, 0, 0, 0) == 0)
-    internal_prctl(PR_SET_DUMPABLE, 1, 0, 0, 0);
 
   int exit_code = 0;
   if (!thread_suspender.SuspendAllThreads()) {
@@ -377,13 +379,7 @@ static __sanitizer_sigset_t old_sigset;
 class StopTheWorldScope {
  public:
   StopTheWorldScope() {
-    // Clear the dumpable flag until the tracer probes ptrace, so that a
-    // seccomp kill on Linux <= 5.15 does not trigger a coredump that zaps the
-    // shared-mm parent process. Do not touch SUID_DUMP_ROOT (2), as
-    // PR_SET_DUMPABLE only accepts 0 or 1.
     process_was_dumpable_ = internal_prctl(PR_GET_DUMPABLE, 0, 0, 0, 0);
-    if (process_was_dumpable_ == 1)
-      internal_prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
   }
 
   ~StopTheWorldScope() {
