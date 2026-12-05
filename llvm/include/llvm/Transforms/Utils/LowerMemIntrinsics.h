@@ -72,6 +72,14 @@ LLVM_ABI void expandMemSetAsLoop(MemSetInst *MemSet,
 LLVM_ABI void expandBoundedMemSet(MemSetInst *MemSet, uint64_t MinLen,
                                   uint64_t MaxLen, const KnownBits &LenKnown);
 
+/// Expand \p MemSetPattern, whose count is known to be in
+/// [\p MinCount, \p MaxCount] and to have the known bits \p CountKnown, into a
+/// tree of branches on the count leading to at most two overlapping stores
+/// each. \p MemSetPattern is not deleted.
+LLVM_ABI void expandBoundedMemSetPattern(MemSetPatternInst *MemSetPattern,
+                                         uint64_t MinCount, uint64_t MaxCount,
+                                         const KnownBits &CountKnown);
+
 /// Expand \p MemSetPattern as a loop according to the target's preferences.
 /// \p MemSetPattern is not deleted.
 LLVM_ABI void expandMemSetPatternAsLoop(MemSetPatternInst *MemSetPattern,
