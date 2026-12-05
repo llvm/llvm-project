@@ -10923,6 +10923,9 @@ static bool MatchBinarySub(const SCEV *S, SCEVUse &LHS, SCEVUse &RHS) {
   return false;
 }
 
+/// The largest min/max whose compare with one of its operands is simplified.
+static constexpr unsigned MaxMinMaxCmpOperands = 8;
+
 bool ScalarEvolution::SimplifyICmpOperands(CmpPredicate &Pred, SCEVUse &LHS,
                                            SCEVUse &RHS, unsigned Depth) {
   bool Changed = false;
@@ -10968,6 +10971,52 @@ bool ScalarEvolution::SimplifyICmpOperands(CmpPredicate &Pred, SCEVUse &LHS,
     std::swap(LHS, RHS);
     Pred = ICmpInst::getSwappedCmpPredicate(Pred);
     Changed = true;
+  }
+
+  // Compare a min/max M with one of its operands E, with X the min/max of the
+  // other operands. For a min, M <= E, so M < E <=> X < E, M != E <=> X < E,
+  // M >= E <=> X >= E and M == E <=> X >= E, while M <= E is true and M > E is
+  // false. For a max, the same holds with the order reversed. The comparisons
+  // are in the signedness of M.
+  for (bool Swapped : {false, true}) {
+    auto *MinMax = dyn_cast<SCEVMinMaxExpr>(Swapped ? RHS : LHS);
+    const SCEV *E = Swapped ? LHS : RHS;
+    // Compare the operands without use flags, also on their operands.
+    const SCEV *CanonicalE = E->getCanonical();
+    auto IsE = [CanonicalE](SCEVUse Op) {
+      return Op.getCanonical() == CanonicalE;
+    };
+    if (!MinMax || MinMax->getNumOperands() > MaxMinMaxCmpOperands ||
+        none_of(MinMax->operands(), IsE))
+      continue;
+    CmpPredicate P = Swapped ? ICmpInst::getSwappedCmpPredicate(Pred) : Pred;
+    SCEVTypes Kind = MinMax->getSCEVType();
+    bool IsSigned = Kind == scSMinExpr || Kind == scSMaxExpr;
+    bool IsMin = Kind == scUMinExpr || Kind == scSMinExpr;
+    // The strict order towards the min/max (< for a min, > for a max) and its
+    // inverse.
+    ICmpInst::Predicate To =
+        IsMin ? (IsSigned ? ICmpInst::ICMP_SLT : ICmpInst::ICMP_ULT)
+              : (IsSigned ? ICmpInst::ICMP_SGT : ICmpInst::ICMP_UGT);
+    ICmpInst::Predicate Away = ICmpInst::getInversePredicate(To);
+    if (P == ICmpInst::getNonStrictPredicate(To))
+      return TrivialCase(true);
+    if (P == ICmpInst::getStrictPredicate(Away))
+      return TrivialCase(false);
+    if (P == To || P == ICmpInst::ICMP_NE)
+      P = To;
+    else if (P == Away || P == ICmpInst::ICMP_EQ)
+      P = Away;
+    else
+      continue;
+    SmallVector<SCEVUse, 4> Others;
+    copy_if(MinMax->operands(), std::back_inserter(Others),
+            [&](SCEVUse Op) { return !IsE(Op); });
+    LHS = getMinMaxExpr(Kind, Others);
+    RHS = E;
+    Pred = P;
+    Changed = true;
+    break;
   }
 
   // (K + A) pred (K + B) --> A pred B
