@@ -427,10 +427,12 @@ void Preprocessor::HandlePragmaOnce(Token &OnceTok) {
 }
 
 void Preprocessor::HandlePragmaMark(Token &MarkTok) {
-  // __pragma uses a captured token stream, so there is no lexer from which to
-  // read the uninterpreted text. Ignore the mark and consume its arguments.
   if (!CurLexer) {
-    DiscardUntilEndOfDirective();
+    assert(CurTokenLexer && CurTokenLexer->isParsingPreprocessorDirective() &&
+           "Expected a pragma token stream");
+    // __pragma uses a captured token stream, so there is no character lexer
+    // from which to read the uninterpreted text. HandlePragmaDirective will
+    // discard the remaining tokens.
     return;
   }
 
