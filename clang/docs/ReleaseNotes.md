@@ -982,6 +982,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   unevaluated operand, such as glibc's `assert` in `decltype` at namespace
   scope.
 
+- Clang now diagnoses a class defined in the type of a variable template or in
+  the result type of a function, as in `template <int> constexpr struct {}
+  test;` and `template <int> struct {} f();`. (#GH82499)
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
