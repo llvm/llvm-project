@@ -2931,12 +2931,20 @@ fn -> other_fn -> other_fn ; fn is norecurse
     mode, the input may need to be converted to 0 as if by
     `@llvm.canonicalize` during lowering for correctness.
 
-    This may optionally specify a second pair, prefixed with
-    `float:`. This provides an override for the behavior of 32-bit
-    float type (or vectors of 32-bit floats). Not all
-    targets support separately setting the denormal mode per type, and
-    no attempt is made to diagnose unsupported uses. Currently the separate
-    `float:` attribute is respected by the AMDGPU and NVPTX backends.
+    An unprefixed mode specifies the default for all floating-point types.
+    Type-specific modes, prefixed with `half:` or `float:`, independently
+    override the default for 16-bit half and 32-bit float types respectively,
+    including vectors of those types. Each type may appear at most once,
+    and the type-specific modes may appear in either order.
+
+    The unprefixed default mode may be omitted, in which case it is
+    `ieee|ieee`. If present, it must be the first entry. At least one entry
+    is required. Types without an explicit override will use the default mode.
+
+    Not all targets support separately setting the denormal mode per type,
+    and no attempt is made to diagnose unsupported uses. The AMDGPU backend
+    supports the `float:` override. The NVPTX backend supports independent
+    `half:` and `float:` modes.
 
     **Examples:**
 
@@ -2945,6 +2953,8 @@ fn -> other_fn -> other_fn ; fn is norecurse
     - `denormal_fpenv(dynamic, float: preservesign|ieee)`
     - `denormal_fpenv(ieee|ieee, float: preservesign|preservesign)`
     - `denormal_fpenv(ieee|dynamic, float: preservesign|ieee)`
+    - `denormal_fpenv(half: preservesign)`
+    - `denormal_fpenv(dynamic, float: ieee, half: preservesign|ieee)`
 
 `"thunk"`
 :   This attribute indicates that the function will delegate to some other
