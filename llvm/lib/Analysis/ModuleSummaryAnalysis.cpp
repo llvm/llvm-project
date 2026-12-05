@@ -679,6 +679,8 @@ static void computeFunctionSummary(
   }
   // Explicit add hot edges to enforce importing for designated GUIDs for
   // sample PGO, to enable the same inlines as the profiled optimized binary.
+  // Other producers may list GUIDs to request the import of a function body,
+  // so the importer accepts noinline callees on these edges.
   for (auto &I : F.getImportGUIDs())
     CallGraphEdges[Index.getOrInsertValueInfo(I)].updateHotness(
         Opts.force_summary_edges_cold == ForceSummaryHotness::All
