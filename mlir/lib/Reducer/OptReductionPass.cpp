@@ -48,6 +48,9 @@ void OptReductionPass::runOnOperation() {
   Tester test(testerName, testerArgs);
   Operation *topOp = this->getOperation();
 
+  if (failed(test.checkTestScript(topOp->getLoc())))
+    return signalPassFailure();
+
   std::string pipelineStr = optPass;
   if (pipelineStr.empty()) {
     if (!optPassFile.empty()) {
