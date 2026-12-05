@@ -1148,6 +1148,8 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
     getActionDefinitionsBuilder(G_FFREXP)
         .customFor({{F32, I32}, {F64, I32}, {F16, I16}, {F16, I32}})
         .scalarize(0)
+        .minScalarIf(typeIs(0, F16), 1, I16)
+        .clampScalar(1, I32, I32)
         .lower();
 
     getActionDefinitionsBuilder(G_FMODF)
