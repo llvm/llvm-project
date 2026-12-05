@@ -1064,6 +1064,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed `#embed` of a missing file not being diagnosed if `-MD` is used. (#GH247359)
 - Fixed `__has_embed` return value with `limit` greater than the file size. (#GH247344)
 - Fixed a C2y rejects-valid where only a single `label:` per loop can be used with `break label;`. (#GH246505)
+- Clang no longer accepts a label, `case` or `default` label with no following statement as the substatement of an `if`, `switch` or loop, such as `if (a) L: }`. A label may only be followed directly by `}` when it appears in a compound statement. (#GH237246)
 
 #### Bug Fixes to Compiler Builtins
 
