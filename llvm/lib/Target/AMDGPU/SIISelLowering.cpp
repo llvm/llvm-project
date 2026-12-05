@@ -16528,6 +16528,15 @@ bool SITargetLowering::isCanonicalized(SelectionDAG &DAG, SDValue Op,
       return OldVal == SrcVal ||
              isCanonicalized(DAG, OldVal, QueryVT, UserFlags, MaxDepth - 1);
     }
+    case Intrinsic::amdgcn_ds_permute:
+    case Intrinsic::amdgcn_ds_bpermute: {
+      return isCanonicalized(DAG, Op.getOperand(2), QueryVT, UserFlags,
+                             MaxDepth - 1);
+    }
+    case Intrinsic::amdgcn_ds_swizzle: {
+      return isCanonicalized(DAG, Op.getOperand(1), QueryVT, UserFlags,
+                             MaxDepth - 1);
+    }
     case Intrinsic::amdgcn_cvt_pkrtz:
     case Intrinsic::amdgcn_cubeid:
     case Intrinsic::amdgcn_frexp_mant:
@@ -16655,6 +16664,13 @@ bool SITargetLowering::isCanonicalized(Register Reg, const MachineFunction &MF,
 
       Register OldReg = MI->getOperand(Old).getReg();
       return OldReg == SrcReg || isCanonicalized(OldReg, MF, MaxDepth - 1);
+    }
+    case Intrinsic::amdgcn_ds_permute:
+    case Intrinsic::amdgcn_ds_bpermute: {
+      return isCanonicalized(MI->getOperand(3).getReg(), MF, MaxDepth - 1);
+    }
+    case Intrinsic::amdgcn_ds_swizzle: {
+      return isCanonicalized(MI->getOperand(2).getReg(), MF, MaxDepth - 1);
     }
     case Intrinsic::amdgcn_fmul_legacy:
     case Intrinsic::amdgcn_fmad_ftz:

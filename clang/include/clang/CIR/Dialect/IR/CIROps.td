@@ -520,6 +520,10 @@ def CIR_DynamicCastOp : CIR_Op<"dyn_cast"> {
     cast operation. It is an optional `#cir.dyn_cast_info` attribute that is
     only present when the operation models a down-cast or a side-cast.
 
+    The optional `tbaa` attribute holds the type-based alias analysis access
+    tag of the vtable pointer load that a cast to void pointer is lowered to.
+    It is only allowed on a cast to void pointer.
+
     Examples:
 
     ```
@@ -538,7 +542,8 @@ def CIR_DynamicCastOp : CIR_Op<"dyn_cast"> {
   let arguments = (ins
     CIR_DynamicCastKindAttr:$kind,
     CIR_PtrToRecordType:$src,
-    OptionalAttr<CIR_DynamicCastInfoAttr>:$info
+    OptionalAttr<CIR_DynamicCastInfoAttr>:$info,
+    OptionalAttr<CIR_TBAATagAttr>:$tbaa
   );
 
   let results = (outs
@@ -548,7 +553,7 @@ def CIR_DynamicCastOp : CIR_Op<"dyn_cast"> {
   let assemblyFormat = [{
     enum($kind) $src
     `:` qualified(type($src)) `->` qualified(type($result))
-    (qualified($info)^)? attr-dict
+    (qualified($info)^)? (`tbaa` `(` $tbaa^ `)`)? attr-dict
   }];
 
   let extraClassDeclaration = [{
@@ -564,6 +569,7 @@ def CIR_DynamicCastOp : CIR_Op<"dyn_cast"> {
     }
   }];
 
+  let hasVerifier = 1;
   let hasLLVMLowering = false;
   let hasCXXABILowering = true;
 }
@@ -5918,6 +5924,10 @@ def CIR_CopyOp : CIR_Op<"copy",[
     by other objects (e.g. fields marked with `[[no_unique_address]]`). This
     is only valid when the pointee type is a record type.
 
+    The optional `tbaa_struct` attribute describes the fields the copy touches
+    and their TBAA access tags, in case the copy is expanded into scalar memory
+    operations.
+
     Examples:
 
     ```
@@ -5935,7 +5945,8 @@ def CIR_CopyOp : CIR_Op<"copy",[
       OptionalAttr<I64Attr>:$dst_alignment,
       OptionalAttr<I64Attr>:$src_alignment,
       UnitAttr:$is_volatile,
-      UnitAttr:$skip_tail_padding
+      UnitAttr:$skip_tail_padding,
+      OptionalAttr<CIR_TBAAStructFieldArrayAttr>:$tbaa_struct
   );
 
   let assemblyFormat = [{
@@ -5944,8 +5955,22 @@ def CIR_CopyOp : CIR_Op<"copy",[
     $dst (`align` `(` $dst_alignment^ `)`)?
     (`volatile` $is_volatile^)?
     (`skip_tail_padding` $skip_tail_padding^)?
+    (`tbaa_struct` `(` $tbaa_struct^ `)`)?
     attr-dict `:` custom<CopyTypes>(type($src), type($dst))
   }];
+
+  let builders = [
+    OpBuilder<(ins "mlir::Value":$dst, "mlir::Value":$src,
+                   "mlir::IntegerAttr":$dst_alignment,
+                   "mlir::IntegerAttr":$src_alignment,
+                   CArg<"bool", "false">:$is_volatile,
+                   CArg<"bool", "false">:$skip_tail_padding), [{
+      build($_builder, $_state, dst, src, dst_alignment, src_alignment,
+            is_volatile, skip_tail_padding, /*tbaa_struct=*/mlir::ArrayAttr());
+    }]>
+  ];
+  let customLLVMLoweringConstructorDecl =
+    LoweringBuilders<(ins "LLVMTBAALowering &":$tbaaLowering)>;
   let hasVerifier = 1;
 
   let extraClassDeclaration = [{
@@ -6773,16 +6798,20 @@ def CIR_GetMethodOp : CIR_Op<"get_method"> {
     - The first parameter of the callee must have type `!cir.ptr<!cir.void>`.
     - Types of other parameters of the callee must match the method's
       parameters after the implicit `this` pointer.
+
+    The optional `tbaa` attribute holds the type-based alias analysis access
+    tag of the vtable pointer load that resolving a virtual method needs.
   }];
 
-  let arguments = (ins CIR_MethodType:$method, CIR_PtrToRecordType:$object);
+  let arguments = (ins CIR_MethodType:$method, CIR_PtrToRecordType:$object,
+                       OptionalAttr<CIR_TBAATagAttr>:$tbaa);
   let results = (outs CIR_PtrToFunc:$callee, CIR_VoidPtrType:$adjusted_this);
 
   let assemblyFormat = [{
     $method `,` $object
     `:` `(` qualified(type($method)) `,` qualified(type($object)) `)`
     `->` `(` qualified(type($callee)) `,` qualified(type($adjusted_this)) `)`
-    attr-dict
+    (`tbaa` `(` $tbaa^ `)`)? attr-dict
   }];
 
   let hasVerifier = 1;
@@ -8158,15 +8187,15 @@ def CIR_BitClrsbOp : CIR_BitOpBase<"clrsb", CIR_SIntOfWidths<[32, 64]>> {
 }
 
 def CIR_BitClzOp : CIR_BitZeroCountOpBase<"clz",
-  CIR_UIntOfWidths<[8, 16, 32, 64, 128]>
+  CIR_ScalarOrVectorOf<CIR_AnyUIntType>
 > {
   let summary = "Get the number of leading 0-bits in the input";
   let description = [{
     Compute the number of leading 0-bits in the input.
 
-    The input integer must be an unsigned integer. The `cir.clz` operation
-    returns the number of consecutive 0-bits at the most significant bit
-    position in the input.
+    The input must be an unsigned integer or a vector of unsigned integers. The
+    `cir.clz` operation returns the number of consecutive 0-bits at the most
+    significant bit position in the input.
 
     If the `poison_zero` attribute is present, this operation will have
     undefined behavior if the input value is 0.
@@ -8185,15 +8214,15 @@ def CIR_BitClzOp : CIR_BitZeroCountOpBase<"clz",
 }
 
 def CIR_BitCtzOp : CIR_BitZeroCountOpBase<"ctz",
-  CIR_UIntOfWidths<[8, 16, 32, 64, 128]>
+  CIR_ScalarOrVectorOf<CIR_AnyUIntType>
 > {
   let summary = "Get the number of trailing 0-bits in the input";
   let description = [{
     Compute the number of trailing 0-bits in the input.
 
-    The input integer must be an unsigned integer. The `cir.ctz` operation
-    counts the number of consecutive 0-bits starting from the least significant
-    bit.
+    The input must be an unsigned integer or a vector of unsigned integers. The
+    `cir.ctz` operation counts the number of consecutive 0-bits starting from
+    the least significant bit.
 
     If the `poison_zero` attribute is present, this operation will have
     undefined behavior if the input value is 0.

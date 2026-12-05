@@ -197,6 +197,10 @@ uint64_t CIRGenBuilderTy::computeOffsetFromGlobalViewIndices(
     } else if (mlir::isa<cir::IntType>(ty)) {
       // Integer element type: the index is a flat element count.
       offset += (int64_t)layout.getTypeAllocSize(ty).getFixedValue() * idx;
+    } else if (mlir::isa<cir::PointerType>(ty)) {
+      // A global declared as a pointer, such as the vtable of a runtime class,
+      // is viewed as an array of pointers.
+      offset += (int64_t)layout.getTypeAllocSize(ty).getFixedValue() * idx;
     } else {
       llvm_unreachable("unexpected type");
     }
