@@ -16,6 +16,7 @@ typedef float v4f32 __attribute__((vector_size(16)));
 typedef double v2f64 __attribute__((vector_size(16)));
 typedef double v4f64 __attribute__((vector_size(32)));
 typedef int v4i32 __attribute((vector_size(16)));
+typedef unsigned __int128 v4u128 __attribute__((vector_size(64)));
 
 // Verify that we can use the [[]] spelling of the attribute.
 // We intentionally use the same type alias name to check that both versions
@@ -55,6 +56,7 @@ void uintTestTypeUnsigned(unsigned char a, unsigned short b, unsigned int c,
                           unsigned long long d);
 void uintTestConstant(v2u64 v2u64_a, v2u32 v2u32_a, v2u16 v2u16_a, v2u8 v2u8_a);
 void intTestConstant(v2i64 v2i64_a, v2i32 v2i32_a, v2i16 v2i16_a, v2i8 v2i8_a);
+void complexTest(_Complex double cd, _Complex float cf);
 
 void arithmeticTest(void) {
   v2i64 v2i64_a = (v2i64){0, 1};
@@ -350,4 +352,33 @@ void intTestConstant(v2i64 v2i64_a, v2i32 v2i32_a, v2i16 v2i16_a, v2i8 v2i8_a) {
   v2i32_a = v2i32_a + (-2147483649); // expected-warning {{implicit conversion from 'long' to 'v2i32' (vector of 2 'int' values) changes value from -2147483649 to 2147483647}}
   v2i16_a = v2i16_a + (-32769);      // expected-warning {{implicit conversion from 'int' to 'v2i16' (vector of 2 'short' values) changes value from -32769 to 32767}}
   v2i8_a = v2i8_a + (-129);          // expected-error {{cannot convert between scalar type 'int' and vector type 'v2i8' (vector of 2 'char' values) as implicit conversion would cause truncation}}
+}
+
+// GH111301
+void complexTest(_Complex double cd, _Complex float cf) {
+  v4u128 v4u128_a = {1, 2, 3, 4};
+  v2i64 v2i64_a = {1, 2};
+  v2f64 v2f64_a = {0.4, 0.4};
+  v4u128 v4u128_r;
+  v2i64 v2i64_r;
+  v2f64 v2f64_r;
+
+  v4u128_r = v4u128_a - -cd; // expected-error {{cannot convert between vector and non-scalar values ('v4u128' (vector of 4 'unsigned __int128' values) and '_Complex double')}}
+  v4u128_r = v4u128_a + cd;  // expected-error {{cannot convert between vector and non-scalar values ('v4u128' (vector of 4 'unsigned __int128' values) and '_Complex double')}}
+  v2i64_r = v2i64_a - cd;    // expected-error {{cannot convert between vector and non-scalar values ('v2i64' (vector of 2 'long long' values) and '_Complex double')}}
+  v2i64_r = cd - v2i64_a;    // expected-error {{cannot convert between vector and non-scalar values ('_Complex double' and 'v2i64' (vector of 2 'long long' values))}}
+  v2i64_r = v2i64_a * cf;    // expected-error {{cannot convert between vector and non-scalar values ('v2i64' (vector of 2 'long long' values) and '_Complex float')}}
+  v2i64_r = v2i64_a / cd;    // expected-error {{cannot convert between vector and non-scalar values ('v2i64' (vector of 2 'long long' values) and '_Complex double')}}
+  v2i64_r = v2i64_a == cd;   // expected-error {{cannot convert between vector and non-scalar values ('v2i64' (vector of 2 'long long' values) and '_Complex double')}}
+  v2i64_r = v2i64_a < cf;    // expected-error {{cannot convert between vector and non-scalar values ('v2i64' (vector of 2 'long long' values) and '_Complex float')}}
+  v2i64_a += cd;             // expected-error {{cannot convert between vector and non-scalar values ('v2i64' (vector of 2 'long long' values) and '_Complex double')}}
+  v2i64_r = 1 ? v2i64_a : cd; // expected-error {{cannot convert between vector and non-scalar values ('v2i64' (vector of 2 'long long' values) and '_Complex double')}}
+  v2i64_r = v2i64_a - 1.0i;  // expected-warning {{imaginary constants are a C2y extension}} expected-error {{cannot convert between vector and non-scalar values ('v2i64' (vector of 2 'long long' values) and '_Complex double')}}
+  v2i64_r = v2i64_a - ~cd;   // expected-warning {{ISO C does not support '~' for complex conjugation of '_Complex double'}} expected-error {{cannot convert between vector and non-scalar values ('v2i64' (vector of 2 'long long' values) and '_Complex double')}}
+  v2i64_r = v2i64_a - cd++;  // expected-warning {{'++' on an object of complex type is a C2y extension}} expected-error {{cannot convert between vector and non-scalar values ('v2i64' (vector of 2 'long long' values) and '_Complex double')}}
+  v2f64_r = v2f64_a + cd;    // expected-error {{cannot convert between vector and non-scalar values ('v2f64' (vector of 2 'double' values) and '_Complex double')}}
+
+  v2f64_r = v2f64_a + __real__ cd;
+  v2f64_r = v2f64_a - __imag__ cd;
+  v2i64_r = v2i64_a + (long long)__real__ cf;
 }

@@ -709,3 +709,10 @@ svint8_t svi8(svint8_t a) {
 svint8_t svi8_128(svint8_t a) {
   return a + 128; // expected-warning{{implicit conversion from 'int' to 'svint8_t' (aka '__SVInt8_t') changes value from 128 to -128}}
 }
+
+void complex_scalar(svint32_t i32, svfloat32_t f32, _Complex double c) {
+  (void)(i32 + c); // expected-error{{cannot convert between vector and non-scalar values}}
+  (void)(c - i32); // expected-error{{cannot convert between vector and non-scalar values}}
+  (void)(i32 == c); // expected-error{{cannot convert between vector and non-scalar values}}
+  (void)(f32 * c); // expected-error{{cannot convert between vector and non-scalar values}}
+}
