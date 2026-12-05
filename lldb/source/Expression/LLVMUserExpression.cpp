@@ -34,6 +34,9 @@
 #include "lldb/Utility/Policy.h"
 #include "lldb/Utility/StreamString.h"
 #include "lldb/ValueObject/ValueObjectConstResult.h"
+#include "llvm/IR/DataLayout.h"
+#include "llvm/IR/Module.h"
+#include "llvm/Support/MathExtras.h"
 
 using namespace lldb;
 using namespace lldb_private;
@@ -370,11 +373,24 @@ bool LLVMUserExpression::AllocateInterpreterStackFrame(
       stack_frame_size = 512 * 1024;
   }
 
+  // The interpreter puts the expression's stack variables in this frame. If
+  // the target's stack pointers are narrower than its default pointers (e.g.
+  // 32-bit private pointers on AMDGPU), they must be able to address the frame.
+  lldb::addr_t max_address = LLDB_INVALID_ADDRESS;
+  if (llvm::Module *module = m_execution_unit_sp->GetModule()) {
+    const llvm::DataLayout &data_layout = module->getDataLayout();
+    const unsigned alloca_bits =
+        data_layout.getPointerSizeInBits(data_layout.getAllocaAddrSpace());
+    if (alloca_bits < data_layout.getPointerSizeInBits())
+      max_address = llvm::maxUIntN(alloca_bits);
+  }
+
   const bool zero_memory = false;
   if (auto address_or_error = m_execution_unit_sp->Malloc(
           stack_frame_size, 8,
           lldb::ePermissionsReadable | lldb::ePermissionsWritable,
-          IRMemoryMap::eAllocationPolicyHostOnly, zero_memory)) {
+          IRMemoryMap::eAllocationPolicyHostOnly, zero_memory,
+          /*used_policy=*/nullptr, max_address)) {
     m_stack_frame_bottom = *address_or_error;
     m_stack_frame_top = m_stack_frame_bottom + stack_frame_size;
     return true;

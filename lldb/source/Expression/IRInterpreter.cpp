@@ -301,6 +301,14 @@ public:
         case Instruction::PtrToInt:
         case Instruction::BitCast:
           return ResolveConstantValue(value, constant_expr->getOperand(0));
+        case Instruction::AddrSpaceCast:
+          // Addresses are flat in the interpreter, but pointers in different
+          // address spaces can have different sizes.
+          if (!ResolveConstantValue(value, constant_expr->getOperand(0)))
+            return false;
+          value = value.zextOrTrunc(
+              m_target_data.getTypeSizeInBits(constant_expr->getType()));
+          return true;
         case Instruction::GetElementPtr: {
           ConstantExpr::const_op_iterator op_cursor = constant_expr->op_begin();
           ConstantExpr::const_op_iterator op_end = constant_expr->op_end();
@@ -345,6 +353,34 @@ public:
     return false;
   }
 
+  /// Write \p pointer to \p addr using the size of \p ptr_type, which can
+  /// differ between address spaces.
+  bool WritePointer(lldb::addr_t addr, lldb::addr_t pointer, Type *ptr_type,
+                    lldb_private::Status &error) {
+    const unsigned bits = m_target_data.getTypeSizeInBits(ptr_type);
+    if (bits < 64 && (pointer >> bits) != 0) {
+      error = lldb_private::Status::FromErrorStringWithFormat(
+          "address 0x%" PRIx64 " doesn't fit in a %u-bit pointer", pointer,
+          bits);
+      return false;
+    }
+    lldb_private::Scalar scalar(llvm::APInt(bits, pointer));
+    m_execution_unit.WriteScalarToMemory(addr, scalar, bits / 8, error);
+    return error.Success();
+  }
+
+  /// Read a pointer of type \p ptr_type from \p addr.
+  bool ReadPointer(lldb::addr_t addr, Type *ptr_type, lldb::addr_t &pointer,
+                   lldb_private::Status &error) {
+    lldb_private::Scalar scalar;
+    m_execution_unit.ReadScalarFromMemory(
+        scalar, addr, m_target_data.getTypeStoreSize(ptr_type), error);
+    if (!error.Success())
+      return false;
+    pointer = scalar.ULongLong(LLDB_INVALID_ADDRESS);
+    return true;
+  }
+
   bool MakeArgument(const Argument *value, uint64_t address) {
     lldb::addr_t data_address = Malloc(value->getType());
 
@@ -353,9 +389,7 @@ public:
 
     lldb_private::Status write_error;
 
-    m_execution_unit.WritePointerToMemory(data_address, address, write_error);
-
-    if (!write_error.Success()) {
+    if (!WritePointer(data_address, address, value->getType(), write_error)) {
       lldb_private::Status free_error;
       m_execution_unit.Free(data_address, free_error);
       return false;
@@ -500,6 +534,7 @@ static bool CanResolveConstant(llvm::Constant *constant) {
       case Instruction::IntToPtr:
       case Instruction::PtrToInt:
       case Instruction::BitCast:
+      case Instruction::AddrSpaceCast:
         return CanResolveConstant(constant_expr->getOperand(0));
       case Instruction::GetElementPtr: {
         // Check that the base can be constant-resolved.
@@ -553,6 +588,7 @@ bool IRInterpreter::CanInterpret(llvm::Module &module, llvm::Function &function,
         return false;
       }
       case Instruction::Add:
+      case Instruction::AddrSpaceCast:
       case Instruction::Alloca:
       case Instruction::BitCast:
       case Instruction::UncondBr:
@@ -940,10 +976,10 @@ bool IRInterpreter::Interpret(llvm::Module &module, llvm::Function &function,
 
       lldb_private::Status write_error;
 
-      execution_unit.WritePointerToMemory(P, R, write_error);
-
-      if (!write_error.Success()) {
-        LLDB_LOGF(log, "Couldn't write the result pointer for an AllocaInst");
+      if (!frame.WritePointer(P, R, Tptr, write_error)) {
+        LLDB_LOGF(log,
+                  "Couldn't write the result pointer for an AllocaInst: %s",
+                  write_error.AsCString());
         error = lldb_private::Status::FromErrorString(memory_write_error);
         lldb_private::Status free_error;
         execution_unit.Free(P, free_error);
@@ -957,6 +993,7 @@ bool IRInterpreter::Interpret(llvm::Module &module, llvm::Function &function,
       LLDB_LOGF(log, "  R : 0x%" PRIx64, R);
       LLDB_LOGF(log, "  P : 0x%" PRIx64, P);
     } break;
+    case Instruction::AddrSpaceCast:
     case Instruction::BitCast:
     case Instruction::ZExt: {
       const CastInst *cast_inst = cast<CastInst>(inst);
@@ -1351,9 +1388,7 @@ bool IRInterpreter::Interpret(llvm::Module &module, llvm::Function &function,
 
       lldb::addr_t R;
       lldb_private::Status read_error;
-      execution_unit.ReadPointerFromMemory(&R, P, read_error);
-
-      if (!read_error.Success()) {
+      if (!frame.ReadPointer(P, pointer_operand->getType(), R, read_error)) {
         LLDB_LOGF(log, "Couldn't read the address to be loaded for a LoadInst");
         error = lldb_private::Status::FromErrorString(memory_read_error);
         return false;
@@ -1418,9 +1453,7 @@ bool IRInterpreter::Interpret(llvm::Module &module, llvm::Function &function,
 
       lldb::addr_t R;
       lldb_private::Status read_error;
-      execution_unit.ReadPointerFromMemory(&R, P, read_error);
-
-      if (!read_error.Success()) {
+      if (!frame.ReadPointer(P, pointer_operand->getType(), R, read_error)) {
         LLDB_LOGF(log, "Couldn't read the address to be loaded for a LoadInst");
         error = lldb_private::Status::FromErrorString(memory_read_error);
         return false;
