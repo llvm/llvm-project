@@ -296,7 +296,9 @@ void MtUnsafeCheck::storeOptions(ClangTidyOptions::OptionMap &Opts) {
 
 void MtUnsafeCheck::registerMatchers(MatchFinder *Finder) {
   Finder->addMatcher(
-      callExpr(callee(functionDecl(hasAnyMtUnsafeNames(FuncSet))))
+      callExpr(callee(functionDecl(hasAnyMtUnsafeNames(FuncSet),
+                                   unless(anyOf(isInAnonymousNamespace(),
+                                                isStaticStorageClass())))))
           .bind("mt-unsafe"),
       this);
 }
