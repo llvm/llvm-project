@@ -90,25 +90,31 @@ IncrementalParser::ParseOrWrapTopLevelDecl() {
   }
 
   DiagnosticsEngine &Diags = S.getDiagnostics();
+  if (!Diags.hasErrorOccurred()) {
+    // Process synthesized translation unit declarations.
+    for (Decl *D : S.getSynthesizedTopLevelDecls()) {
+      DeclGroupRef DGR(D);
+      Consumer->HandleTopLevelDecl(DGR);
+    }
+
+    LocalInstantiations.perform();
+    GlobalInstantiations.perform();
+  }
+
+  // End the unit as a whole-file compile does. After an error, CodeGen drops
+  // the input's IR and the next input starts a new module. CodeGen can also
+  // report the input's first error here.
+  Consumer->HandleTranslationUnit(C);
+
   if (Diags.hasErrorOccurred()) {
     CleanUpPTU(C.getTranslationUnitDecl());
+    Act->GenModule();
 
     Diags.Reset(/*soft=*/true);
     Diags.getClient()->clear();
     return llvm::make_error<llvm::StringError>("Parsing failed.",
                                                std::error_code());
   }
-
-  // Process synthesized translation unit declarations.
-  for (Decl *D : S.getSynthesizedTopLevelDecls()) {
-    DeclGroupRef DGR(D);
-    Consumer->HandleTopLevelDecl(DGR);
-  }
-
-  LocalInstantiations.perform();
-  GlobalInstantiations.perform();
-
-  Consumer->HandleTranslationUnit(C);
 
   return C.getTranslationUnitDecl();
 }
