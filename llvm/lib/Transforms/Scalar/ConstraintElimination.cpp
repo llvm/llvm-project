@@ -826,8 +826,8 @@ static Decomposition decomposeImpl(Value *V, ConstraintInfo &Info,
   // An add/sub.with.overflow is only decomposed for the fact queued on its
   // no-overflow edge, where it does not overflow.
   if (auto *WO = dyn_cast<WithOverflowInst>(V)) {
-    // Skip undef and poison operands, e.g. set by replaceOverflowUses. This
-    // also guards against ssub(undef, undef) decomposing as 0.
+    // Skip undef and poison operands, e.g. ssub(undef, undef) would decompose
+    // as 0.
     if (any_of(WO->args(), IsaPred<UndefValue>))
       return V;
     Instruction::BinaryOps Opc = WO->getBinaryOp();
@@ -2574,6 +2574,7 @@ static bool replaceOverflowUses(WithOverflowInst *II,
   bool Changed = false;
   IRBuilder<> Builder(II->getIterator());
   Value *Res = nullptr;
+  unsigned NumDead = 0;
   for (Instruction *I : make_early_inc_range(II->users())) {
     if (match(I, m_ExtractValue<0>(m_Value()))) {
       if (!Res)
@@ -2591,15 +2592,14 @@ static bool replaceOverflowUses(WithOverflowInst *II,
 
     if (I->use_empty()) {
       ToRemove.push_back(I);
-      I->setOperand(0, PoisonValue::get(II->getType()));
+      ++NumDead;
       Changed = true;
     }
   }
 
-  if (II->use_empty()) {
-    // Do not erase II here: the worklist may still hold Uses of II's operands.
-    for (Use &Arg : II->args())
-      Arg.set(PoisonValue::get(Arg->getType()));
+  // Do not erase II and its extracts here: the worklist may still hold Uses of
+  // II's operands. If only dead extracts use II, it is removed after them.
+  if (NumDead == II->getNumUses()) {
     ToRemove.push_back(II);
     Changed = true;
   }
@@ -2665,6 +2665,10 @@ static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
         return false;
       auto *InstA = A.getContextInst();
       auto *InstB = B.getContextInst();
+      // Check the uses of an instruction's operands before the instruction.
+      if (InstA == InstB)
+        return A.Ty == FactOrCheck::EntryTy::UseCheck &&
+               B.Ty != FactOrCheck::EntryTy::UseCheck;
       return InstA->comesBefore(InstB);
     }
     return A.NumIn < B.NumIn;
@@ -2927,18 +2931,6 @@ static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
       Pred = CB.Cond.Pred;
       A = CB.Cond.Op0;
       B = CB.Cond.Op1;
-      // The EQ fact for an add/sub.with.overflow result holds only while the
-      // result still extracts from the intrinsic. replaceOverflowUses may have
-      // replaced the intrinsic after the fact was queued.
-      if (isa<WithOverflowInst>(B) &&
-          cast<ExtractValueInst>(A)->getAggregateOperand() != B) {
-        LLVM_DEBUG({
-          dbgs() << "Not adding fact ";
-          dumpUnpackedICmp(dbgs(), Pred, A, B);
-          dbgs() << " because the intrinsic was replaced.\n";
-        });
-        continue;
-      }
       if (CB.DoesHold.Pred != CmpInst::BAD_ICMP_PREDICATE &&
           !Info.doesHold(CB.DoesHold.Pred, CB.DoesHold.Op0, CB.DoesHold.Op1)) {
         LLVM_DEBUG({
