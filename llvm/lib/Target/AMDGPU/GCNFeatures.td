@@ -1336,6 +1336,14 @@ defm TransResultHazard : AMDGPUSubtargetFeature<"trans-result-hazard",
   /*GenPredicate=*/0
 >;
 
+defm TransResultEarlyClobber : AMDGPUSubtargetFeature<"trans-result-early-clobber",
+  "Make the VGPR destination of TRANS instructions early-clobber so that the "
+  "trans-result-hazard fix can duplicate the producer",
+  /*GenPredicate=*/0,
+  /*GenAssemblerPredicate=*/1,
+  [FeatureTransResultHazard]
+>;
+
 defm VPermPk16Hazard : AMDGPUSubtargetFeature<"vperm-pk16-hazard",
   "V_PERM_PK16 must be immediately followed by a safe VALU (or an inserted V_NOP)",
   /*GenPredicate=*/0
