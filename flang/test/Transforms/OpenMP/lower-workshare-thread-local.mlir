@@ -651,3 +651,134 @@ func.func @opaque_call_forces_broadcast(%shared: !fir.ref<i32>) {
 // CHECK:       %[[TL:.*]] = fir.alloca i32
 // CHECK:         omp.single copyprivate(%[[TL]] -> @_workshare_copy_i32 : !fir.ref<i32>) {
 // CHECK:           fir.store %{{.*}} to %[[TL]] : !fir.ref<i32>
+
+// -----
+
+// Privatising %mold which is written to inside the omp.workshare must cause it
+// to be broadcast.
+
+omp.private {type = private} @private_i32 : i32
+
+// CHECK-LABEL: func.func @broadcast_private_clause_operand
+func.func @broadcast_private_clause_operand(%shared: !fir.ref<i32>) {
+  omp.parallel {
+    %mold = fir.alloca i32
+    %unused = fir.alloca i32
+    omp.workshare {
+      %v = fir.load %shared : !fir.ref<i32>
+      fir.store %v to %mold : !fir.ref<i32>
+      fir.store %v to %unused : !fir.ref<i32>
+      omp.terminator
+    }
+    omp.single nowait private(@private_i32 %mold -> %priv : !fir.ref<i32>) {
+      omp.terminator
+    } <{private_assume_bounded_recipe_effects}>
+    omp.terminator
+  }
+  return
+}
+
+// CHECK:       %[[MOLD:.*]] = fir.alloca i32
+// CHECK-NEXT:  %[[UNUSED:.*]] = fir.alloca i32
+// CHECK:       omp.single copyprivate(%[[MOLD]] -> @_workshare_copy_i32 : !fir.ref<i32>) {
+// CHECK:         fir.store %[[V:.*]] to %[[MOLD]] : !fir.ref<i32>
+// CHECK-NEXT:    fir.store %[[V]] to %[[UNUSED]] : !fir.ref<i32>
+// CHECK:       omp.single nowait private(@private_i32 %[[MOLD]] ->
+
+// -----
+
+// omp.threadprivate reads its source address, so only the store to that
+// allocation needs to be broadcast.
+
+func.func @broadcast_threadprivate_operand(%shared: !fir.ref<i32>) {
+  omp.parallel {
+    %source = fir.alloca i32
+    %unused = fir.alloca i32
+    omp.workshare {
+      %v = fir.load %shared : !fir.ref<i32>
+      fir.store %v to %source : !fir.ref<i32>
+      fir.store %v to %unused : !fir.ref<i32>
+      omp.terminator
+    }
+    %tls = omp.threadprivate %source : !fir.ref<i32> -> !fir.ref<i32>
+    omp.terminator
+  }
+  return
+}
+
+// CHECK-LABEL: func.func @broadcast_threadprivate_operand
+// CHECK:       %[[SOURCE:.*]] = fir.alloca i32
+// CHECK-NEXT:  %[[UNUSED:.*]] = fir.alloca i32
+// CHECK:       omp.single copyprivate(%[[SOURCE]] -> @_workshare_copy_i32 : !fir.ref<i32>) {
+// CHECK:         fir.store %[[V:.*]] to %[[SOURCE]] : !fir.ref<i32>
+// CHECK-NEXT:    fir.store %[[V]] to %[[UNUSED]] : !fir.ref<i32>
+// CHECK:       omp.threadprivate %[[SOURCE]] : !fir.ref<i32> -> !fir.ref<i32>
+
+// -----
+
+omp.declare_reduction @add_reduction_i32 : i32 init {
+^bb0(%arg0: i32):
+  %c0 = arith.constant 0 : i32
+  omp.yield(%c0 : i32)
+} combiner {
+^bb0(%arg0: i32, %arg1: i32):
+  %0 = arith.addi %arg0, %arg1 : i32
+  omp.yield(%0 : i32)
+}
+
+// A sections reduction reads its original operand. Use nowait so an
+// implicit barrier cannot independently force both allocations to be broadcast.
+
+// CHECK-LABEL: func.func @broadcast_sections_reduction_operand
+func.func @broadcast_sections_reduction_operand(%shared: !fir.ref<i32>) {
+  omp.parallel {
+    %sum = fir.alloca i32
+    %unused = fir.alloca i32
+    omp.workshare {
+      %v = fir.load %shared : !fir.ref<i32>
+      fir.store %v to %sum : !fir.ref<i32>
+      fir.store %v to %unused : !fir.ref<i32>
+      omp.terminator
+    }
+    omp.sections nowait reduction(@add_reduction_i32 %sum -> %priv : !fir.ref<i32>) {
+      omp.terminator
+    } <{reduction_assume_bounded_recipe_effects}>
+    omp.terminator
+  }
+  return
+}
+
+// CHECK:       %[[SUM:.*]] = fir.alloca i32
+// CHECK-NEXT:  %[[UNUSED:.*]] = fir.alloca i32
+// CHECK:       omp.single copyprivate(%[[SUM]] -> @_workshare_copy_i32 : !fir.ref<i32>) {
+// CHECK:         fir.store %[[V:.*]] to %[[SUM]] : !fir.ref<i32>
+// CHECK-NEXT:    fir.store %[[V]] to %[[UNUSED]] : !fir.ref<i32>
+// CHECK:       omp.sections nowait reduction(@add_reduction_i32 %[[SUM]] ->
+
+// -----
+
+// The scheduling point at the end of omp.taskgroup indicates the executing
+// thread my switch to a different task, so even an empty taskgroup forces the
+// thread-local write to be broadcast.
+
+// CHECK-LABEL: func.func @taskgroup_forces_broadcast
+func.func @taskgroup_forces_broadcast(%shared: !fir.ref<i32>) {
+  omp.parallel {
+    %local = fir.alloca i32
+    omp.workshare {
+      %v = fir.load %shared : !fir.ref<i32>
+      fir.store %v to %local : !fir.ref<i32>
+      omp.terminator
+    }
+    omp.taskgroup {
+      omp.terminator
+    }
+    omp.terminator
+  }
+  return
+}
+
+// CHECK:       %[[LOCAL:.*]] = fir.alloca i32
+// CHECK:       omp.single copyprivate(%[[LOCAL]] -> @_workshare_copy_i32 : !fir.ref<i32>) {
+// CHECK:         fir.store %{{.*}} to %[[LOCAL]] : !fir.ref<i32>
+// CHECK:       omp.taskgroup {
