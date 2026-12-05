@@ -37,10 +37,12 @@ lldb::ValueObjectSP LookupIdentifier(llvm::StringRef name_ref,
 /// Given the name of an identifier, check to see if it matches the name of a
 /// global variable. If so, find the ValueObject for that global variable, and
 /// create and return an IdentifierInfo object containing all the relevant
-/// information about it.
+/// information about it. If the provided symbol context list is not empty,
+/// search only through variables in the symbol contexts.
 lldb::ValueObjectSP LookupGlobalIdentifier(llvm::StringRef name_ref,
                                            ExecutionContext &exe_ctx,
-                                           lldb::DynamicValueType use_dynamic);
+                                           lldb::DynamicValueType use_dynamic,
+                                           SymbolContextList &sc_list);
 
 /// Given the name of an identifier, attempt to find an enumeration value.
 /// If found, return a ValueObject with a const scalar value of the enum.
@@ -50,7 +52,8 @@ lldb::ValueObjectSP LookupEnumValue(llvm::StringRef name_ref,
 class Interpreter : Visitor {
 public:
   Interpreter(ExecutionContext &exe_ctx, llvm::StringRef expr,
-              lldb::DynamicValueType use_dynamic, uint32_t options);
+              lldb::DynamicValueType use_dynamic, uint32_t options,
+              SymbolContextList symbol_context_list = SymbolContextList());
 
   /// Evaluate an ASTNode tree.
   /// \returns A non-null lldb::ValueObjectSP or an Error.
@@ -186,6 +189,8 @@ private:
 
   // Used by the interpreter to create objects, perform casts, etc.
   ExecutionContext m_exe_ctx;
+  // Context for searching global variables.
+  SymbolContextList m_symbol_context_list;
   llvm::StringRef m_expr;
   lldb::ValueObjectSP m_scope;
   lldb::DynamicValueType m_use_dynamic;
