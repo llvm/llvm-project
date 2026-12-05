@@ -429,6 +429,12 @@ static bool isLTOPreLink(ThinOrFullLTOPhase Phase) {
          Phase == ThinOrFullLTOPhase::ThinLTOPreLink;
 }
 
+// Enable the hot block rematerialization pass.
+static cl::opt<bool, true> EnableHotBlockRemat(
+    "amdgpu-enable-hot-block-remat",
+    cl::desc("Enable hot block rematerialize optimization"), cl::init(false),
+    cl::Hidden);
+
 static cl::opt<bool, true> EnableObjectLinking(
     "amdgpu-enable-object-linking",
     cl::desc("Enable object linking for cross-TU LDS and ABI support"),
@@ -568,6 +574,7 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeAMDGPUTarget() {
   initializeAMDGPUPreloadKernelArgumentsLegacyPass(*PR);
   initializeAMDGPUUniformIntrinsicCombineLegacyPass(*PR);
   initializeSIPostRA16BitMovFoldingLegacyPass(*PR);
+  initializeAMDGPUHotBlockRematerializePass(*PR);
 }
 
 static std::unique_ptr<TargetLoweringObjectFile> createTLOF(const Triple &TT) {
@@ -745,6 +752,7 @@ AMDGPUTargetMachine::AMDGPUTargetMachine(const Target &T, const Triple &TT,
 bool AMDGPUTargetMachine::EnableFunctionCalls = false;
 bool AMDGPUTargetMachine::EnableObjectLinking = false;
 bool AMDGPUTargetMachine::EnableLowerModuleLDS = true;
+bool AMDGPUTargetMachine::EnableHotBlockRemat = false;
 
 AMDGPUTargetMachine::~AMDGPUTargetMachine() = default;
 
@@ -1691,6 +1699,11 @@ void GCNPassConfig::addOptimizedRegAlloc() {
   // compilation time, so we only enable it from O2.
   if (TM->getOptLevel() > CodeGenOptLevel::Less)
     insertPass(EndOfPreRA, &SIFormMemoryClausesID);
+
+  // Rematerialize must run before PHI elimination so it can move virtual
+  // register defs freely on SSA MachineIR.
+  if (AMDGPUTargetMachine::EnableHotBlockRemat)
+    addPass(&AMDGPUHotBlockRematerializeID);
 
   TargetPassConfig::addOptimizedRegAlloc();
 }
