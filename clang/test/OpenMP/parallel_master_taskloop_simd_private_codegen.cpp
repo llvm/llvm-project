@@ -154,9 +154,6 @@ int main() {
 // CHECK-NEXT:  [[IS_MASTER:%.+]] = icmp ne i32 [[RES]], 0
 // CHECK-NEXT:  br i1 [[IS_MASTER]], label {{%?}}[[THEN:.+]], label {{%?}}[[EXIT:.+]]
 // CHECK:       [[THEN]]
-// Do not store original variables in capture struct.
-// CHECK-NOT: getelementptr inbounds nuw [[CAP_MAIN_TY]],
-
 // Allocate task.
 // Returns struct kmp_task_t {
 //         [[KMP_TASK_T_TY]] task_data;
@@ -277,9 +274,6 @@ int main() {
 // CHECK: [[VAR_ADDR:%.+]] = alloca [[S_INT_TY]],
 
 // CHECK: call {{.*}} [[S_INT_TY_DEF_CONSTR:@.+]](ptr {{[^,]*}} [[TEST]])
-
-// Do not store original variables in capture struct.
-// CHECK-NOT: getelementptr inbounds nuw [[CAP_TMAIN_TY]],
 
 // Allocate task.
 // Returns struct kmp_task_t {

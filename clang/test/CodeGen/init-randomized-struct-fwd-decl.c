@@ -16,7 +16,7 @@ struct foo {
 };
 
 // CHECK-LABEL: define {{.*}}@t1(
-// CHECK-NOT: getelementptr inbounds %struct.foo, ptr %3, i32 0, i32 0
+// CHECK-NOT: getelementptr {{.*}}, i64 0
 struct bar *t1(struct foo *z) {
   return z->f();
 }
@@ -31,7 +31,7 @@ struct baz {
 };
 
 // CHECK-LABEL: define {{.*}}@t2(
-// CHECK-NOT: getelementptr inbounds %struct.baz, ptr %3, i32 0, i32 0
+// CHECK-NOT: getelementptr {{.*}}, i64 0
 enum qux *t2(struct baz *z) {
   return z->f();
 }

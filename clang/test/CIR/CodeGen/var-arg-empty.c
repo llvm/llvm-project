@@ -32,9 +32,9 @@ struct Empty only_empty(int count, ...) {
 
 // LLVM-LABEL: define dso_local void @only_empty(i32 noundef %{{.*}}, ...)
 // LLVM-NOT:     va_arg
-// LLVM-NOT:     getelementptr inbounds nuw %struct.__va_list_tag
+// LLVM-NOT:     load
 // LLVMCIR:      store %struct.Empty poison, ptr %{{.+}}, align 1
-// LLVMCIR-NOT:  getelementptr inbounds nuw %struct.__va_list_tag
+// LLVMCIR-NOT:  load
 // The variable is initialized from that value with a copy of no bytes.  OGCG
 // emits nothing at all.
 // LLVMCIR:      call void @llvm.memcpy.p0.p0.i64(ptr align 1 %{{.+}}, ptr align 1 %{{.+}}, i64 0, i1 false)

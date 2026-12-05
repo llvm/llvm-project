@@ -1,4 +1,5 @@
 // RUN: %clang_cc1 -triple x86_64-apple-darwin10 -emit-llvm %s -o - | FileCheck %s
+// RUN: %clang_cc1 -triple x86_64-apple-darwin10 -fdump-record-layouts -emit-llvm-only %s | FileCheck %s --check-prefix=LAYOUT
 // RUN: %if cir-enabled %{ %clang_cc1 -fclangir -triple x86_64-apple-darwin10 -emit-llvm %s -o - | FileCheck %s %}
 
 #pragma GCC diagnostic ignored "-Wincompatible-ms-struct"
@@ -18,6 +19,10 @@ struct ATTR Derived : Base {
   void bar();
   int value;
 };
+
+// LAYOUT: LLVMType:%struct.VBase = type { ptr }
+// LAYOUT: LLVMType:%struct.Base = type { %struct.VBase }
+// LAYOUT: LLVMType:%struct.Derived = type <{ %struct.Base, i32, [4 x i8] }>
 
 // CHECK: define{{.*}} void @_ZN7DerivedC2Ev
 // CHECK:   [[SELF:%.*]] = load ptr
