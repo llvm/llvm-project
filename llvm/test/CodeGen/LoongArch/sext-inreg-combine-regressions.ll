@@ -453,3 +453,23 @@ define i64 @setcc_fold_slt_one(i64 %x) {
   %m = ashr i64 %s, 63
   ret i64 %m
 }
+
+; The select and the second use of the compare should share the compare.
+; With the folded sub, no second compare is needed.
+define i32 @select_eq_const(i8 %x) {
+; CHECK-LABEL: select_eq_const:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    andi $a0, $a0, 255
+; CHECK-NEXT:    addi.d $a0, $a0, -67
+; CHECK-NEXT:    sltui $a1, $a0, 1
+; CHECK-NEXT:    sltu $a0, $zero, $a0
+; CHECK-NEXT:    sub.d $a0, $zero, $a0
+; CHECK-NEXT:    ori $a0, $a0, 8
+; CHECK-NEXT:    add.d $a0, $a0, $a1
+; CHECK-NEXT:    ret
+  %c = icmp eq i8 %x, 67
+  %r = select i1 %c, i32 8, i32 -1
+  %z = zext i1 %c to i32
+  %a = add i32 %r, %z
+  ret i32 %a
+}
