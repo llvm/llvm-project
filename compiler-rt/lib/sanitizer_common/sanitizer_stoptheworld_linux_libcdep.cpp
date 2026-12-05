@@ -297,10 +297,11 @@ static int TracerThread(void* argument) {
   tracer_thread_argument->mutex.Lock();
   tracer_thread_argument->mutex.Unlock();
 
-  // Probe ptrace while non-dumpable so that a seccomp kill on Linux <= 5.15
-  // skips do_coredump() instead of zapping the shared-mm parent process.
-  // Then make this process dumpable so SuspendAllThreads() can attach.
-  // Do not touch SUID_DUMP_ROOT (2), as PR_SET_DUMPABLE only accepts 0 or 1.
+  // On Linux <= 5.15, a seccomp kill of a dumpable CLONE_VM task triggers a
+  // coredump that also kills the parent process. Probe ptrace while
+  // non-dumpable, then make the process dumpable so SuspendAllThreads() can
+  // attach. Leave values other than 0 or 1 (e.g. SUID_DUMP_ROOT) unchanged, as
+  // PR_SET_DUMPABLE cannot restore them.
   int dumpable = internal_prctl(PR_GET_DUMPABLE, 0, 0, 0, 0);
   if (dumpable == 1)
     internal_prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
@@ -383,7 +384,7 @@ class StopTheWorldScope {
   }
 
   ~StopTheWorldScope() {
-    // Restore the dumpable flag.
+    // Restore dumpable (PR_SET_DUMPABLE only accepts 0 or 1).
     if (process_was_dumpable_ == 0 || process_was_dumpable_ == 1)
       internal_prctl(PR_SET_DUMPABLE, process_was_dumpable_, 0, 0, 0);
   }
