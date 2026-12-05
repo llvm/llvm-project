@@ -23,57 +23,82 @@ namespace mca {
 #define DEBUG_TYPE "llvm-mca"
 ResourceStrategy::~ResourceStrategy() = default;
 
-static uint64_t selectImpl(uint64_t CandidateMask,
-                           uint64_t &NextInSequenceMask) {
-  // The upper bit set in CandidateMask identifies our next candidate resource.
-  CandidateMask = 1ULL << getResourceStateIndex(CandidateMask);
-  NextInSequenceMask &= (CandidateMask | (CandidateMask - 1));
-  return CandidateMask;
+// The helpers below are equivalent to APInt::ugt() and APInt::flipBit(), which
+// are not inlined. They are used in the hot path of the simulation, where
+// most masks fit in a single word.
+static bool isGreaterMask(const APInt &LHS, const APInt &RHS) {
+  if (LLVM_LIKELY(LHS.getBitWidth() <= 64))
+    return LHS.getZExtValue() > RHS.getZExtValue();
+  return LHS.ugt(RHS);
 }
 
-uint64_t DefaultResourceStrategy::select(uint64_t ReadyMask) {
-  // This method assumes that ReadyMask cannot be zero.
-  uint64_t CandidateMask = ReadyMask & NextInSequenceMask;
-  if (CandidateMask)
-    return selectImpl(CandidateMask, NextInSequenceMask);
+static void toggleBit(APInt &Mask, unsigned Index) {
+  Mask.setBitVal(Index, !Mask[Index]);
+}
 
-  NextInSequenceMask = ResourceUnitMask ^ RemovedFromNextInSequence;
-  RemovedFromNextInSequence = 0;
-  CandidateMask = ReadyMask & NextInSequenceMask;
-  if (CandidateMask)
-    return selectImpl(CandidateMask, NextInSequenceMask);
+// Note: the methods below update masks in place (rather than using operators
+// that return new APInt objects) because they are in the hot path of the
+// simulation.
 
+void DefaultResourceStrategy::resetNextInSequence() {
   NextInSequenceMask = ResourceUnitMask;
-  CandidateMask = ReadyMask & NextInSequenceMask;
-  return selectImpl(CandidateMask, NextInSequenceMask);
+  NextInSequenceMask ^= RemovedFromNextInSequence;
+  RemovedFromNextInSequence.clearAllBits();
 }
 
-void DefaultResourceStrategy::used(uint64_t Mask) {
-  if (Mask > NextInSequenceMask) {
+APInt DefaultResourceStrategy::select(const APInt &ReadyMask) {
+  // This method assumes that ReadyMask cannot be zero.
+  if (!ReadyMask.intersects(NextInSequenceMask)) {
+    resetNextInSequence();
+    if (!ReadyMask.intersects(NextInSequenceMask))
+      NextInSequenceMask = ResourceUnitMask;
+  }
+
+  // The upper bit set in the set of candidates identifies our next candidate
+  // resource.
+  ScratchMask = ReadyMask;
+  ScratchMask &= NextInSequenceMask;
+  unsigned CandidateIndex = getResourceStateIndex(ScratchMask);
+  NextInSequenceMask.clearBits(CandidateIndex + 1,
+                               NextInSequenceMask.getBitWidth());
+  return APInt::getOneBitSet(ReadyMask.getBitWidth(), CandidateIndex);
+}
+
+void DefaultResourceStrategy::used(const APInt &Mask) {
+  if (isGreaterMask(Mask, NextInSequenceMask)) {
     RemovedFromNextInSequence |= Mask;
     return;
   }
 
-  NextInSequenceMask &= (~Mask);
-  if (NextInSequenceMask)
+  // Clear the bits of Mask from NextInSequenceMask.
+  ScratchMask = NextInSequenceMask;
+  ScratchMask &= Mask;
+  NextInSequenceMask ^= ScratchMask;
+  if (!NextInSequenceMask.isZero())
     return;
 
-  NextInSequenceMask = ResourceUnitMask ^ RemovedFromNextInSequence;
-  RemovedFromNextInSequence = 0;
+  resetNextInSequence();
 }
 
-static uint64_t computeResourceSizeMask(uint64_t Mask, bool IsAGroup,
-                                        unsigned NumUnits) {
-  if (IsAGroup)
-    return Mask ^ (1ULL << getResourceStateIndex(Mask));
-  return (1ULL << NumUnits) - 1;
+static APInt computeResourceSizeMask(const APInt &Mask, bool IsAGroup,
+                                     unsigned NumUnits) {
+  if (IsAGroup) {
+    APInt SizeMask = Mask;
+    SizeMask.clearBit(getResourceStateIndex(Mask));
+    return SizeMask;
+  }
+
+  // Resource units are identified by ResourceRef::second, which is 64 bits.
+  assert(NumUnits <= 64 &&
+         "Processor resources with more than 64 units are not supported!");
+  return APInt::getLowBitsSet(Mask.getBitWidth(), NumUnits);
 }
 
 ResourceState::ResourceState(const MCProcResourceDesc &Desc, unsigned Index,
-                             uint64_t Mask, const MCSchedModel &SM,
+                             const APInt &Mask, const MCSchedModel &SM,
                              float ReservationStationScaleFactor)
     : ProcResourceDescIndex(Index), ResourceMask(Mask),
-      IsAGroup(llvm::popcount(ResourceMask) > 1),
+      IsAGroup(ResourceMask.popcount() > 1),
       ResourceSizeMask(computeResourceSizeMask(Mask, IsAGroup, Desc.NumUnits)),
       BufferSize(
           SM.getResourceBufferSize(Index, ReservationStationScaleFactor)) {
@@ -84,7 +109,7 @@ ResourceState::ResourceState(const MCProcResourceDesc &Desc, unsigned Index,
 
 bool ResourceState::isReady(unsigned NumUnits) const {
   return (!isReserved() || isADispatchHazard()) &&
-         (unsigned)llvm::popcount(ReadyMask) >= NumUnits;
+         ReadyMask.popcount() >= NumUnits;
 }
 
 ResourceStateEvent ResourceState::isBufferAvailable() const {
@@ -97,9 +122,9 @@ ResourceStateEvent ResourceState::isBufferAvailable() const {
 
 #ifndef NDEBUG
 void ResourceState::dump() const {
-  dbgs() << "MASK=" << format_hex(ResourceMask, 16)
-         << ", SZMASK=" << format_hex(ResourceSizeMask, 16)
-         << ", RDYMASK=" << format_hex(ReadyMask, 16)
+  dbgs() << "MASK=" << formatResourceMask(ResourceMask)
+         << ", SZMASK=" << formatResourceMask(ResourceSizeMask)
+         << ", RDYMASK=" << formatResourceMask(ReadyMask)
          << ", BufferSize=" << BufferSize
          << ", AvailableSlots=" << AvailableSlots
          << ", Reserved=" << Unavailable << '\n';
@@ -117,11 +142,13 @@ ResourceManager::ResourceManager(const MCSchedModel &SM,
                                  float ReservationStationScaleFactor)
     : Resources(SM.getNumProcResourceKinds() - 1),
       Strategies(SM.getNumProcResourceKinds() - 1),
-      Resource2Groups(SM.getNumProcResourceKinds() - 1, 0),
-      ProcResID2Mask(SM.getNumProcResourceKinds(), 0),
+      Resource2Groups(SM.getNumProcResourceKinds() - 1),
+      ProcResID2Mask(SM.getNumProcResourceKinds()),
       ResIndex2ProcResID(SM.getNumProcResourceKinds() - 1, 0),
-      ProcResUnitMask(0), ReservedResourceGroups(0), AvailableBuffers(~0ULL),
-      ReservedBuffers(0) {
+      ProcResUnitMask(APInt::getZero(getProcResourceMaskBitWidth(SM))),
+      ReservedResourceGroups(APInt::getZero(getProcResourceMaskBitWidth(SM))),
+      AvailableBuffers(APInt::getAllOnes(getProcResourceMaskBitWidth(SM))),
+      ReservedBuffers(APInt::getZero(getProcResourceMaskBitWidth(SM))) {
   computeProcResourceMasks(SM, ProcResID2Mask);
 
   // initialize vector ResIndex2ProcResID.
@@ -131,7 +158,7 @@ ResourceManager::ResourceManager(const MCSchedModel &SM,
   }
 
   for (unsigned I = 1, E = SM.getNumProcResourceKinds(); I < E; ++I) {
-    uint64_t Mask = ProcResID2Mask[I];
+    const APInt &Mask = ProcResID2Mask[I];
     unsigned Index = getResourceStateIndex(Mask);
     Resources[Index] = std::make_unique<ResourceState>(
         *SM.getProcResource(I), I, Mask, SM, ReservationStationScaleFactor);
@@ -144,20 +171,20 @@ ResourceManager::ResourceManager(const MCSchedModel &SM,
     // Print InvalidUnit first to be consistent with scheduling model indexing
     // schema
     const MCProcResourceDesc &InvalidUnit = *SM.getProcResource(0);
-    dbgs() << "[ 0]  - " << format_hex(ProcResID2Mask[0], 16) << " - "
+    dbgs() << "[ 0]  - " << formatResourceMask(ProcResID2Mask[0]) << " - "
            << InvalidUnit.Name << "\n";
     for (unsigned I = 0, E = Resources.size(); I < E; ++I) {
       const ResourceState &RS = *Resources[I];
       const unsigned ProcResID = RS.getProcResourceID();
       const MCProcResourceDesc &Desc = *SM.getProcResource(ProcResID);
       dbgs() << '[' << format_decimal(ProcResID, 2) << "] "
-             << " - " << format_hex(RS.getResourceMask(), 16) << " - "
+             << " - " << formatResourceMask(RS.getResourceMask()) << " - "
              << Desc.Name << " (BufferSize=" << RS.getBufferSize() << ")\n";
     }
   });
 
   for (unsigned I = 1, E = SM.getNumProcResourceKinds(); I < E; ++I) {
-    uint64_t Mask = ProcResID2Mask[I];
+    const APInt &Mask = ProcResID2Mask[I];
     unsigned Index = getResourceStateIndex(Mask);
     const ResourceState &RS = *Resources[Index];
     if (!RS.isAResourceGroup()) {
@@ -165,41 +192,45 @@ ResourceManager::ResourceManager(const MCSchedModel &SM,
       continue;
     }
 
-    uint64_t GroupMaskIdx = 1ULL << Index;
-    Mask -= GroupMaskIdx;
-    while (Mask) {
+    APInt Units = Mask;
+    Units.clearBit(Index);
+    while (!Units.isZero()) {
       // Extract lowest set isolated bit.
-      uint64_t Unit = Mask & (-Mask);
-      unsigned IndexUnit = getResourceStateIndex(Unit);
-      Resource2Groups[IndexUnit] |= GroupMaskIdx;
-      Mask ^= Unit;
+      unsigned IndexUnit = Units.countr_zero();
+      Resource2Groups[IndexUnit].push_back(Index);
+      Units.clearBit(IndexUnit);
     }
   }
+
+  // Groups are notified in order of index.
+  for (SmallVector<unsigned, 4> &Groups : Resource2Groups)
+    llvm::sort(Groups);
 
   AvailableProcResUnits = ProcResUnitMask;
 }
 
 void ResourceManager::setCustomStrategyImpl(std::unique_ptr<ResourceStrategy> S,
-                                            uint64_t ResourceMask) {
+                                            const APInt &ResourceMask) {
   unsigned Index = getResourceStateIndex(ResourceMask);
   assert(Index < Resources.size() && "Invalid processor resource index!");
   assert(S && "Unexpected null strategy in input!");
   Strategies[Index] = std::move(S);
 }
 
-unsigned ResourceManager::resolveResourceMask(uint64_t Mask) const {
+unsigned ResourceManager::resolveResourceMask(const APInt &Mask) const {
   return ResIndex2ProcResID[getResourceStateIndex(Mask)];
 }
 
-unsigned ResourceManager::getNumUnits(uint64_t ResourceID) const {
-  return Resources[getResourceStateIndex(ResourceID)]->getNumUnits();
+unsigned ResourceManager::getNumUnits(const APInt &ResourceMask) const {
+  return Resources[getResourceStateIndex(ResourceMask)]->getNumUnits();
 }
 
 // Returns the actual resource consumed by this Use.
-// First, is the primary resource ID.
+// First, is the index of the resource in vector `Resources`.
 // Second, is the specific sub-resource ID.
-ResourceRef ResourceManager::selectPipe(uint64_t ResourceID) {
-  unsigned Index = getResourceStateIndex(ResourceID);
+ResourceManager::ResourceUnit
+ResourceManager::selectPipe(const APInt &ResourceMask) {
+  unsigned Index = getResourceStateIndex(ResourceMask);
   assert(Index < Resources.size() && "Invalid resource use!");
   ResourceState &RS = *Resources[Index];
   assert(RS.isReady() && "No available units to select!");
@@ -207,164 +238,196 @@ ResourceRef ResourceManager::selectPipe(uint64_t ResourceID) {
   // Special case where RS is not a group, and it only declares a single
   // resource unit.
   if (!RS.isAResourceGroup() && RS.getNumUnits() == 1)
-    return std::make_pair(ResourceID, RS.getReadyMask());
+    return ResourceUnit(Index, RS.getReadyMask());
 
-  uint64_t SubResourceID = Strategies[Index]->select(RS.getReadyMask());
+  APInt SubResourceID = Strategies[Index]->select(RS.getReadyMask());
   if (RS.isAResourceGroup())
     return selectPipe(SubResourceID);
-  return std::make_pair(ResourceID, SubResourceID);
+  return ResourceUnit(Index, std::move(SubResourceID));
 }
 
-void ResourceManager::use(const ResourceRef &RR) {
-  // Mark the sub-resource referenced by RR as used.
-  unsigned RSID = getResourceStateIndex(RR.first);
+void ResourceManager::use(const ResourceUnit &RU) {
+  // Mark the sub-resource referenced by RU as used.
+  unsigned RSID = RU.first;
   ResourceState &RS = *Resources[RSID];
-  RS.markSubResourceAsUsed(RR.second);
+  RS.markSubResourceAsUsed(RU.second);
   // Remember to update the resource strategy for non-group resources with
   // multiple units.
   if (RS.getNumUnits() > 1)
-    Strategies[RSID]->used(RR.second);
+    Strategies[RSID]->used(RU.second);
 
-  // If there are still available units in RR.first,
-  // then we are done.
+  // If there are still available units in RS, then we are done.
   if (RS.isReady())
     return;
 
-  AvailableProcResUnits ^= RR.first;
+  const APInt &ResourceMask = RS.getResourceMask();
+  AvailableProcResUnits ^= ResourceMask;
 
-  // Notify groups that RR.first is no longer available.
-  uint64_t Users = Resource2Groups[RSID];
-  while (Users) {
-    // Extract lowest set isolated bit.
-    unsigned GroupIndex = getResourceStateIndex(Users & (-Users));
+  // Notify groups that RS is no longer available.
+  for (unsigned GroupIndex : Resource2Groups[RSID]) {
     ResourceState &CurrentUser = *Resources[GroupIndex];
-    CurrentUser.markSubResourceAsUsed(RR.first);
-    Strategies[GroupIndex]->used(RR.first);
-    // Reset lowest set bit.
-    Users &= Users - 1;
+    CurrentUser.markSubResourceAsUsed(ResourceMask);
+    Strategies[GroupIndex]->used(ResourceMask);
   }
 }
 
-void ResourceManager::release(const ResourceRef &RR) {
-  unsigned RSID = getResourceStateIndex(RR.first);
+void ResourceManager::release(const ResourceUnit &RU) {
+  unsigned RSID = RU.first;
   ResourceState &RS = *Resources[RSID];
   bool WasFullyUsed = !RS.isReady();
-  RS.releaseSubResource(RR.second);
+  RS.releaseSubResource(RU.second);
   if (!WasFullyUsed)
     return;
 
-  AvailableProcResUnits ^= RR.first;
+  const APInt &ResourceMask = RS.getResourceMask();
+  AvailableProcResUnits ^= ResourceMask;
 
-  // Notify groups that RR.first is now available again.
-  uint64_t Users = Resource2Groups[RSID];
-  while (Users) {
-    unsigned GroupIndex = getResourceStateIndex(Users & (-Users));
-    ResourceState &CurrentUser = *Resources[GroupIndex];
-    CurrentUser.releaseSubResource(RR.first);
-    Users &= Users - 1;
-  }
+  // Notify groups that RS is now available again.
+  for (unsigned GroupIndex : Resource2Groups[RSID])
+    Resources[GroupIndex]->releaseSubResource(ResourceMask);
 }
 
 ResourceStateEvent
-ResourceManager::canBeDispatched(uint64_t ConsumedBuffers) const {
-  if (ConsumedBuffers & ReservedBuffers)
+ResourceManager::canBeDispatched(const APInt &ConsumedBuffers) const {
+  if (ConsumedBuffers.intersects(ReservedBuffers))
     return ResourceStateEvent::RS_RESERVED;
-  if (ConsumedBuffers & (~AvailableBuffers))
+  if (!ConsumedBuffers.isSubsetOf(AvailableBuffers))
     return ResourceStateEvent::RS_BUFFER_UNAVAILABLE;
   return ResourceStateEvent::RS_BUFFER_AVAILABLE;
 }
 
-void ResourceManager::reserveBuffers(uint64_t ConsumedBuffers) {
-  while (ConsumedBuffers) {
-    uint64_t CurrentBuffer = ConsumedBuffers & (-ConsumedBuffers);
-    ResourceState &RS = *Resources[getResourceStateIndex(CurrentBuffer)];
-    ConsumedBuffers ^= CurrentBuffer;
+void ResourceManager::reserveBuffers(const APInt &ConsumedBuffers) {
+  APInt Buffers = ConsumedBuffers;
+  while (!Buffers.isZero()) {
+    unsigned Index = Buffers.countr_zero();
+    ResourceState &RS = *Resources[Index];
+    Buffers.clearBit(Index);
     assert(RS.isBufferAvailable() == ResourceStateEvent::RS_BUFFER_AVAILABLE);
     if (!RS.reserveBuffer())
-      AvailableBuffers ^= CurrentBuffer;
+      toggleBit(AvailableBuffers, Index);
     if (RS.isADispatchHazard()) {
       // Reserve this buffer now, and release it once pipeline resources
       // consumed by the instruction become available again.
       // We do this to simulate an in-order dispatch/issue of instructions.
-      ReservedBuffers ^= CurrentBuffer;
+      toggleBit(ReservedBuffers, Index);
     }
   }
 }
 
-void ResourceManager::releaseBuffers(uint64_t ConsumedBuffers) {
+void ResourceManager::releaseBuffers(const APInt &ConsumedBuffers) {
   AvailableBuffers |= ConsumedBuffers;
-  while (ConsumedBuffers) {
-    uint64_t CurrentBuffer = ConsumedBuffers & (-ConsumedBuffers);
-    ResourceState &RS = *Resources[getResourceStateIndex(CurrentBuffer)];
-    ConsumedBuffers ^= CurrentBuffer;
+  APInt Buffers = ConsumedBuffers;
+  while (!Buffers.isZero()) {
+    unsigned Index = Buffers.countr_zero();
+    ResourceState &RS = *Resources[Index];
+    Buffers.clearBit(Index);
     RS.releaseBuffer();
     // Do not unreserve dispatch hazard resource buffers. Wait until all
     // pipeline resources have been freed too.
   }
 }
 
-uint64_t ResourceManager::checkAvailability(const InstrDesc &Desc) const {
-  uint64_t BusyResourceMask = 0;
-  uint64_t ConsumedResourceMask = 0;
-  DenseMap<uint64_t, unsigned> AvailableUnits;
+APInt ResourceManager::checkAvailability(const InstrDesc &Desc) const {
+  if (Desc.HasPartiallyOverlappingGroups)
+    return checkAvailabilityOfOverlappingGroups(Desc);
 
-  for (const std::pair<uint64_t, ResourceUsage> &E : Desc.Resources) {
+  APInt BusyResourceMask = APInt::getZero(getResourceMaskBitWidth());
+  for (const std::pair<APInt, ResourceUsage> &E : Desc.Resources) {
     unsigned NumUnits = E.second.isReserved() ? 0U : E.second.NumUnits;
     const ResourceState &RS = *Resources[getResourceStateIndex(E.first)];
+    if (!RS.isReady(NumUnits))
+      BusyResourceMask |= E.first;
+  }
+
+  BusyResourceMask &= ProcResUnitMask;
+  if (BusyResourceMask.isZero()) {
+    BusyResourceMask = Desc.UsedProcResGroups;
+    BusyResourceMask &= ReservedResourceGroups;
+  }
+  return BusyResourceMask;
+}
+
+APInt ResourceManager::checkAvailabilityOfOverlappingGroups(
+    const InstrDesc &Desc) const {
+  assert(Desc.HasPartiallyOverlappingGroups && "Unexpected instruction!");
+  APInt BusyResourceMask = APInt::getZero(getResourceMaskBitWidth());
+  APInt ConsumedResourceMask = APInt::getZero(getResourceMaskBitWidth());
+  // Maps the index of a processor resource unit in vector `Resources` to its
+  // number of available units.
+  DenseMap<unsigned, unsigned> AvailableUnits;
+
+  for (const std::pair<APInt, ResourceUsage> &E : Desc.Resources) {
+    unsigned NumUnits = E.second.isReserved() ? 0U : E.second.NumUnits;
+    unsigned Index = getResourceStateIndex(E.first);
+    const ResourceState &RS = *Resources[Index];
     if (!RS.isReady(NumUnits)) {
       BusyResourceMask |= E.first;
       continue;
     }
 
-    if (Desc.HasPartiallyOverlappingGroups && !RS.isAResourceGroup()) {
-      unsigned NumAvailableUnits = llvm::popcount(RS.getReadyMask());
+    if (!RS.isAResourceGroup()) {
+      unsigned NumAvailableUnits = RS.getNumReadyUnits();
       NumAvailableUnits -= NumUnits;
-      AvailableUnits[E.first] = NumAvailableUnits;
+      AvailableUnits[Index] = NumAvailableUnits;
       if (!NumAvailableUnits)
         ConsumedResourceMask |= E.first;
     }
   }
 
   BusyResourceMask &= ProcResUnitMask;
-  if (BusyResourceMask)
+  if (!BusyResourceMask.isZero())
     return BusyResourceMask;
 
   BusyResourceMask = Desc.UsedProcResGroups & ReservedResourceGroups;
-  if (!Desc.HasPartiallyOverlappingGroups || BusyResourceMask)
+  if (!BusyResourceMask.isZero())
     return BusyResourceMask;
 
   // If this instruction has overlapping groups, make sure that we can
   // select at least one unit per group.
-  for (const std::pair<uint64_t, ResourceUsage> &E : Desc.Resources) {
+  for (const std::pair<APInt, ResourceUsage> &E : Desc.Resources) {
     const ResourceState &RS = *Resources[getResourceStateIndex(E.first)];
     if (!E.second.isReserved() && RS.isAResourceGroup()) {
-      uint64_t ReadyMask = RS.getReadyMask() & ~ConsumedResourceMask;
-      if (!ReadyMask) {
+      APInt ReadyMask = RS.getReadyMask() & ~ConsumedResourceMask;
+      if (ReadyMask.isZero()) {
         BusyResourceMask |= RS.getReadyMask();
         continue;
       }
 
-      uint64_t ResourceMask = llvm::bit_floor(ReadyMask);
+      unsigned ResourceIndex = getResourceStateIndex(ReadyMask);
 
-      auto [it, Inserted] = AvailableUnits.try_emplace(ResourceMask);
-      if (Inserted) {
-        unsigned Index = getResourceStateIndex(ResourceMask);
-        unsigned NumUnits = llvm::popcount(Resources[Index]->getReadyMask());
-        it->second = NumUnits;
-      }
+      auto [it, Inserted] = AvailableUnits.try_emplace(ResourceIndex);
+      if (Inserted)
+        it->second = Resources[ResourceIndex]->getNumReadyUnits();
 
       if (!it->second) {
-        BusyResourceMask |= it->first;
+        BusyResourceMask.setBit(ResourceIndex);
         continue;
       }
 
       it->second--;
       if (!it->second)
-        ConsumedResourceMask |= it->first;
+        ConsumedResourceMask.setBit(ResourceIndex);
     }
   }
 
   return BusyResourceMask;
+}
+
+void ResourceManager::issueResource(
+    const APInt &ResourceMask, unsigned Cycles,
+    SmallVectorImpl<ResourceWithCycles> &Pipes) {
+  ResourceUnit RU = selectPipe(ResourceMask);
+  use(RU);
+  ResourceRef Pipe(ResIndex2ProcResID[RU.first], RU.second.getZExtValue());
+  BusyResources[Pipe] += Cycles;
+  Pipes.emplace_back(Pipe, ReleaseAtCycles(Cycles));
+}
+
+void ResourceManager::reserveGroup(const APInt &ResourceMask, unsigned Cycles) {
+  assert(ResourceMask.popcount() > 1 && "Expected a group!");
+  // Mark this group as reserved.
+  reserveResource(ResourceMask);
+  BusyResources[ResourceRef(resolveResourceMask(ResourceMask), 0)] += Cycles;
 }
 
 void ResourceManager::issueInstructionImpl(
@@ -375,9 +438,9 @@ void ResourceManager::issueInstructionImpl(
   // - Issue writes to groups with only a single resource unit available.
   // - Update reserved groups (if any)
   // - Add any remaining resource usage requests to a Worklist.
-  SmallVector<std::pair<uint64_t, ResourceUsage>, 4> Worklist;
+  SmallVector<std::pair<APInt, ResourceUsage>, 4> Worklist;
 
-  using ResourceWithUsage = std::pair<uint64_t, ResourceUsage>;
+  using ResourceWithUsage = std::pair<APInt, ResourceUsage>;
 
   for (const ResourceWithUsage &R : Desc.Resources) {
     const CycleSegment &CS = R.second.CS;
@@ -388,11 +451,7 @@ void ResourceManager::issueInstructionImpl(
 
     assert(CS.begin() == 0 && "Invalid {Start, End} cycles!");
     if (R.second.isReserved()) {
-      assert((llvm::popcount(R.first) > 1) && "Expected a group!");
-      // Mark this group as reserved.
-      assert(R.second.isReserved());
-      reserveResource(R.first);
-      BusyResources[ResourceRef(R.first, R.first)] += CS.size();
+      reserveGroup(R.first, CS.size());
       continue;
     }
 
@@ -402,10 +461,7 @@ void ResourceManager::issueInstructionImpl(
       continue;
     }
 
-    ResourceRef Pipe = selectPipe(R.first);
-    use(Pipe);
-    BusyResources[Pipe] += CS.size();
-    Pipes.emplace_back(std::make_pair(Pipe, ReleaseAtCycles(CS.size())));
+    issueResource(R.first, CS.size(), Pipes);
   }
 
   // Step 2.
@@ -420,10 +476,10 @@ void ResourceManager::issueInstructionImpl(
                        const ResourceWithUsage &Rhs) {
       const ResourceState &LhsRS = *Resources[getResourceStateIndex(Lhs.first)];
       const ResourceState &RhsRS = *Resources[getResourceStateIndex(Rhs.first)];
-      uint64_t LhsReadyUnits = LhsRS.getNumReadyUnits();
-      uint64_t RhsReadyUnits = RhsRS.getNumReadyUnits();
+      unsigned LhsReadyUnits = LhsRS.getNumReadyUnits();
+      unsigned RhsReadyUnits = RhsRS.getNumReadyUnits();
       if (LhsReadyUnits == RhsReadyUnits)
-        return Lhs.first < Rhs.first;
+        return Lhs.first.ult(Rhs.first);
       return LhsReadyUnits < RhsReadyUnits;
     });
 
@@ -434,11 +490,7 @@ void ResourceManager::issueInstructionImpl(
       const ResourceState &RS = *Resources[getResourceStateIndex(Elt.first)];
 
       if (I == 0 || RS.getNumReadyUnits() == 1) {
-        ResourceRef Pipe = selectPipe(Elt.first);
-        use(Pipe);
-        const CycleSegment &CS = Elt.second.CS;
-        BusyResources[Pipe] += CS.size();
-        Pipes.emplace_back(std::make_pair(Pipe, ReleaseAtCycles(CS.size())));
+        issueResource(Elt.first, Elt.second.CS.size(), Pipes);
         continue;
       }
 
@@ -451,7 +503,7 @@ void ResourceManager::issueInstructionImpl(
 
 void ResourceManager::fastIssueInstruction(
     const InstrDesc &Desc, SmallVectorImpl<ResourceWithCycles> &Pipes) {
-  for (const std::pair<uint64_t, ResourceUsage> &R : Desc.Resources) {
+  for (const std::pair<APInt, ResourceUsage> &R : Desc.Resources) {
     const CycleSegment &CS = R.second.CS;
     if (!CS.size()) {
       releaseResource(R.first);
@@ -459,19 +511,10 @@ void ResourceManager::fastIssueInstruction(
     }
 
     assert(CS.begin() == 0 && "Invalid {Start, End} cycles!");
-    if (!R.second.isReserved()) {
-      ResourceRef Pipe = selectPipe(R.first);
-      use(Pipe);
-      BusyResources[Pipe] += CS.size();
-      Pipes.emplace_back(std::pair<ResourceRef, ReleaseAtCycles>(
-          Pipe, ReleaseAtCycles(CS.size())));
-    } else {
-      assert((llvm::popcount(R.first) > 1) && "Expected a group!");
-      // Mark this group as reserved.
-      assert(R.second.isReserved());
-      reserveResource(R.first);
-      BusyResources[ResourceRef(R.first, R.first)] += CS.size();
-    }
+    if (!R.second.isReserved())
+      issueResource(R.first, CS.size(), Pipes);
+    else
+      reserveGroup(R.first, CS.size());
   }
 }
 
@@ -482,10 +525,13 @@ void ResourceManager::cycleEvent(SmallVectorImpl<ResourceRef> &ResourcesFreed) {
     if (!BR.second) {
       // Release this resource.
       const ResourceRef &RR = BR.first;
+      const APInt &ResourceMask = ProcResID2Mask[RR.first];
+      unsigned Index = getResourceStateIndex(ResourceMask);
 
-      if (llvm::popcount(RR.first) == 1)
-        release(RR);
-      releaseResource(RR.first);
+      if (!Resources[Index]->isAResourceGroup())
+        release(
+            ResourceUnit(Index, APInt(ResourceMask.getBitWidth(), RR.second)));
+      releaseResource(ResourceMask);
       ResourcesFreed.push_back(RR);
     }
   }
@@ -494,24 +540,24 @@ void ResourceManager::cycleEvent(SmallVectorImpl<ResourceRef> &ResourcesFreed) {
     BusyResources.erase(RF);
 }
 
-void ResourceManager::reserveResource(uint64_t ResourceID) {
-  const unsigned Index = getResourceStateIndex(ResourceID);
+void ResourceManager::reserveResource(const APInt &ResourceMask) {
+  const unsigned Index = getResourceStateIndex(ResourceMask);
   ResourceState &Resource = *Resources[Index];
   assert(Resource.isAResourceGroup() && !Resource.isReserved() &&
          "Unexpected resource state found!");
   Resource.setReserved();
-  ReservedResourceGroups ^= 1ULL << Index;
+  toggleBit(ReservedResourceGroups, Index);
 }
 
-void ResourceManager::releaseResource(uint64_t ResourceID) {
-  const unsigned Index = getResourceStateIndex(ResourceID);
+void ResourceManager::releaseResource(const APInt &ResourceMask) {
+  const unsigned Index = getResourceStateIndex(ResourceMask);
   ResourceState &Resource = *Resources[Index];
   Resource.clearReserved();
   if (Resource.isAResourceGroup())
-    ReservedResourceGroups ^= 1ULL << Index;
+    toggleBit(ReservedResourceGroups, Index);
   // Now it is safe to release dispatch/issue resources.
   if (Resource.isADispatchHazard())
-    ReservedBuffers ^= 1ULL << Index;
+    toggleBit(ReservedBuffers, Index);
 }
 
 } // namespace mca

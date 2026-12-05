@@ -13,8 +13,12 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/MCA/Support.h"
+#include "llvm/ADT/SmallString.h"
 #include "llvm/MC/MCSchedule.h"
 #include "llvm/Support/Debug.h"
+#include "llvm/Support/Format.h"
+#include "llvm/Support/raw_ostream.h"
+#include <algorithm>
 #include <numeric>
 
 namespace llvm {
@@ -38,21 +42,28 @@ ReleaseAtCycles &ReleaseAtCycles::operator+=(const ReleaseAtCycles &RHS) {
   return *this;
 }
 
+unsigned getProcResourceMaskBitWidth(const MCSchedModel &SM) {
+  // There is one bit for every processor resource (excluding the InvalidUnit
+  // at index zero).
+  return std::max(64U, SM.getNumProcResourceKinds());
+}
+
 void computeProcResourceMasks(const MCSchedModel &SM,
-                              MutableArrayRef<uint64_t> Masks) {
+                              MutableArrayRef<APInt> Masks) {
   unsigned ProcResourceID = 0;
+  const unsigned BitWidth = getProcResourceMaskBitWidth(SM);
 
   assert(Masks.size() == SM.getNumProcResourceKinds() &&
          "Invalid number of elements");
   // Resource at index 0 is the 'InvalidUnit'. Set an invalid mask for it.
-  Masks[0] = 0;
+  Masks[0] = APInt::getZero(BitWidth);
 
   // Create a unique bitmask for every processor resource unit.
   for (unsigned I = 1, E = SM.getNumProcResourceKinds(); I < E; ++I) {
     const MCProcResourceDesc &Desc = *SM.getProcResource(I);
     if (Desc.SubUnitsIdxBegin)
       continue;
-    Masks[I] = 1ULL << ProcResourceID;
+    Masks[I] = APInt::getOneBitSet(BitWidth, ProcResourceID);
     ProcResourceID++;
   }
 
@@ -61,22 +72,35 @@ void computeProcResourceMasks(const MCSchedModel &SM,
     const MCProcResourceDesc &Desc = *SM.getProcResource(I);
     if (!Desc.SubUnitsIdxBegin)
       continue;
-    Masks[I] = 1ULL << ProcResourceID;
-    for (unsigned U = 0; U < Desc.NumUnits; ++U) {
-      uint64_t OtherMask = Masks[Desc.SubUnitsIdxBegin[U]];
-      Masks[I] |= OtherMask;
-    }
+    Masks[I] = APInt::getOneBitSet(BitWidth, ProcResourceID);
+    for (unsigned U = 0; U < Desc.NumUnits; ++U)
+      Masks[I] |= Masks[Desc.SubUnitsIdxBegin[U]];
     ProcResourceID++;
   }
 }
 
+std::string formatResourceMask(const APInt &Mask) {
+  std::string Str;
+  raw_string_ostream OS(Str);
+  if (Mask.getActiveBits() <= 64) {
+    OS << format_hex(Mask.getZExtValue(), 16);
+    return Str;
+  }
+
+  SmallString<40> Hex;
+  Mask.toString(Hex, /*Radix=*/16, /*Signed=*/false,
+                /*formatAsCLiteral=*/true, /*UpperCase=*/false);
+  OS << Hex;
+  return Str;
+}
+
 #ifndef NDEBUG
-void dumpProcResourceMasks(const MCSchedModel &SM, ArrayRef<uint64_t> Masks) {
+void dumpProcResourceMasks(const MCSchedModel &SM, ArrayRef<APInt> Masks) {
   dbgs() << "\nProcessor resource masks:\n";
   for (unsigned I = 0, E = SM.getNumProcResourceKinds(); I < E; ++I) {
     const MCProcResourceDesc &Desc = *SM.getProcResource(I);
     dbgs() << '[' << format_decimal(I, 2) << "] " << " - "
-           << format_hex(Masks[I], 16) << " - " << Desc.Name << '\n';
+           << formatResourceMask(Masks[I]) << " - " << Desc.Name << '\n';
   }
 }
 #endif

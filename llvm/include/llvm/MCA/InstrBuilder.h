@@ -66,7 +66,7 @@ class InstrBuilder {
   const MCRegisterInfo &MRI;
   const MCInstrAnalysis *MCIA;
   const InstrumentManager &IM;
-  SmallVector<uint64_t, 8> ProcResourceMasks;
+  SmallVector<APInt, 8> ProcResourceMasks;
 
   // Key is the MCI.Opcode and SchedClassID the describe the value InstrDesc
   DenseMap<std::pair<unsigned short, unsigned>,

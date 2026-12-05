@@ -56,24 +56,26 @@ getNonRedundantWriteProcRes(const MCSchedClassDesc &SCDesc,
   const unsigned NumProcRes = SM.getNumProcResourceKinds();
 
   // Collect resource masks.
-  SmallVector<uint64_t> ProcResourceMasks(NumProcRes);
+  SmallVector<APInt> ProcResourceMasks(NumProcRes);
   mca::computeProcResourceMasks(SM, ProcResourceMasks);
   LLVM_DEBUG(mca::dumpProcResourceMasks(SM, ProcResourceMasks));
 
   // Sort entries by smaller resources for (basic) topological ordering.
-  using ResourceMaskAndEntry = std::pair<uint64_t, const MCWriteProcResEntry *>;
+  using ResourceMaskAndEntry = std::pair<APInt, const MCWriteProcResEntry *>;
   SmallVector<ResourceMaskAndEntry, 8> ResourceMaskAndEntries;
   for (const auto *WPR = STI.getWriteProcResBegin(&SCDesc),
                   *const WPREnd = STI.getWriteProcResEnd(&SCDesc);
        WPR != WPREnd; ++WPR) {
-    uint64_t Mask = ProcResourceMasks[WPR->ProcResourceIdx];
+    const APInt &Mask = ProcResourceMasks[WPR->ProcResourceIdx];
     ResourceMaskAndEntries.push_back({Mask, WPR});
   }
   sort(ResourceMaskAndEntries,
        [](const ResourceMaskAndEntry &A, const ResourceMaskAndEntry &B) {
-         unsigned popcntA = popcount(A.first);
-         unsigned popcntB = popcount(B.first);
-         return std::tie(popcntA, A.first) < std::tie(popcntB, B.first);
+         unsigned popcntA = A.first.popcount();
+         unsigned popcntB = B.first.popcount();
+         if (popcntA != popcntB)
+           return popcntA < popcntB;
+         return A.first.ult(B.first);
        });
 
   SmallVector<float, 32> ProcResUnitUsage(NumProcRes);
