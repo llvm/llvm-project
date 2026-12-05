@@ -676,15 +676,24 @@ DistributeLayoutAttr LayoutAttr::collapseDims(SmallVector<int64_t> dimGroup) {
 
     // At each level, the new layout must walk its distributed dims like the
     // old one. This fails when a distributed dim outside the group sits
-    // between distributed dims of the group.
+    // between distributed dims of the group. The collapsed dim is row-major,
+    // so the distributed dims of the group must also be walked from the
+    // innermost: with sg_layout = [2, 2] and order = [0, 1], subgroup 1 holds
+    // row 1 of dim 0, which is element 2 of the collapsed dim, not element 1.
     auto walksLikeOld = [&](ArrayRef<int64_t> oldLayout,
                             ArrayRef<int64_t> newLayout) {
       if (oldLayout.empty())
         return true;
       SmallVector<int64_t> expected, actual;
+      int64_t prevGroupDim = -1;
       for (int64_t dim : origOrder) {
         if (oldLayout[dim] == 1)
           continue;
+        if (inGroup(dim)) {
+          if (prevGroupDim >= 0 && dim > prevGroupDim)
+            return false;
+          prevGroupDim = dim;
+        }
         int64_t newDim = toNewDim(dim);
         if (expected.empty() || expected.back() != newDim)
           expected.push_back(newDim);
