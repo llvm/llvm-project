@@ -99,6 +99,20 @@ cir::StructType getUnionFlattenType(cir::UnionType unionTy,
                               cir::RecordType::getAllDataKinds(fields));
 }
 
+/// The struct \p structTy is flattened as: itself, or if it has bit-fields,
+/// the storage of each member that owns bytes.  This matches its LLVM type.
+cir::StructType getStructFlattenType(cir::StructType structTy) {
+  if (!llvm::any_of(structTy.getMembers(), llvm::IsaPred<cir::BitFieldType>))
+    return structTy;
+  SmallVector<mlir::Type> fields;
+  for (mlir::Type member : structTy.getMembers())
+    if (cir::memberOwnsBytes(member))
+      fields.push_back(cir::memberStorageType(member));
+  return cir::StructType::get(structTy.getContext(), fields,
+                              structTy.getPacked(), structTy.isClass(),
+                              cir::RecordType::getAllDataKinds(fields));
+}
+
 /// Return the coerced RecordType for a Direct classification that should be
 /// flattened into individual scalar arguments, or a null type if the
 /// classification does not call for flattening.
@@ -106,8 +120,8 @@ cir::StructType getUnionFlattenType(cir::UnionType unionTy,
 /// Flattening applies when all four conditions hold:
 ///   1. The classification is Direct with a non-null coercedType.
 ///   2. canFlatten is set.
-///   3. The coercedType is a struct, or a union, which is flattened as the
-///      struct getUnionFlattenType returns.
+///   3. The coercedType is a struct or a union, which is flattened as the
+///      struct getStructFlattenType or getUnionFlattenType returns.
 ///   4. The struct has at least one field.  A struct of one field is passed as
 ///      that field.
 cir::RecordType getFlattenedCoercedType(const ArgClassification &ac,
@@ -117,6 +131,8 @@ cir::RecordType getFlattenedCoercedType(const ArgClassification &ac,
   auto recTy = dyn_cast<cir::RecordType>(ac.coercedType);
   if (auto unionTy = dyn_cast_if_present<cir::UnionType>(recTy))
     recTy = getUnionFlattenType(unionTy, dl);
+  else if (auto structTy = dyn_cast_if_present<cir::StructType>(recTy))
+    recTy = getStructFlattenType(structTy);
   if (!recTy || !recTy.isStruct() || recTy.getMembers().empty())
     return {};
   return recTy;
@@ -467,7 +483,8 @@ emitViewAtOffset(mlir::OpBuilder &builder, mlir::Location loc,
     auto strideVal = cir::ConstantOp::create(
         builder, loc, cir::IntAttr::get(strideTy, offset));
     createdOps.insert(strideVal);
-    view = cir::PtrStrideOp::create(builder, loc, u8PtrTy, u8Base, strideVal);
+    view = cir::PtrStrideOp::create(builder, loc, u8PtrTy, u8Base, strideVal,
+                                    /*in_bounds=*/true);
     createdOps.insert(view.getDefiningOp());
   }
   auto typedView = cir::CastOp::create(builder, loc,
@@ -1673,11 +1690,8 @@ static void prependIndirectCallee(cir::CallOp call,
   cir::FuncType calleeFnTy = getIndirectCalleeType(call);
   assert((calleeFnTy.isVarArg() || numEllipsisArgs == 0) &&
          "only a variadic callee takes arguments through an ellipsis");
-  auto newPtrTy = cir::PointerType::get(
-      cir::FuncType::get(paramTypes, retTy, calleeFnTy.isVarArg()));
-  if (calleePtr.getType() != newPtrTy)
-    calleePtr = cir::CastOp::create(builder, call.getLoc(), newPtrTy,
-                                    cir::CastKind::bitcast, calleePtr);
+  calleePtr = CIRBaseBuilderTy(builder).createPtrBitcast(
+      calleePtr, cir::FuncType::get(paramTypes, retTy, calleeFnTy.isVarArg()));
   args.insert(args.begin(), calleePtr);
 }
 
@@ -1784,14 +1798,8 @@ rewriteIndirectReturnCall(cir::CallOp call, const FunctionClassification &fc,
       return mlir::failure();
   } else {
     builder.setInsertionPointAfter(newCall);
-    auto load = cir::LoadOp::create(builder, call.getLoc(), origRetTy, sretSlot,
-                                    /*isDeref=*/mlir::UnitAttr(),
-                                    /*isVolatile=*/mlir::UnitAttr(),
-                                    /*is_nontemporal=*/mlir::UnitAttr(),
-                                    /*alignment=*/mlir::IntegerAttr(),
-                                    /*sync_scope=*/cir::SyncScopeKindAttr(),
-                                    /*mem_order=*/cir::MemOrderAttr(),
-                                    /*invariant=*/mlir::UnitAttr());
+    auto load =
+        cir::LoadOp::create(builder, call.getLoc(), origRetTy, sretSlot);
     call.getResult().replaceAllUsesWith(load);
   }
   call->erase();
@@ -2533,7 +2541,8 @@ void CIRABIRewriteContext::rewriteFunctionAddress(cir::GetGlobalOp addrOp,
     return;
 
   // The verifier requires the retype even when nothing reads the address.
-  addrOp.getAddr().setType(cir::PointerType::get(newFuncTy));
+  addrOp.getAddr().setType(
+      cir::PointerType::get(newFuncTy, oldPtrTy.getAddrSpace()));
   if (addrOp.getAddr().use_empty())
     return;
 
@@ -2806,7 +2815,8 @@ mlir::Value buildSlotAddrAndAdvance(CIRBaseBuilderTy &b, mlir::Location loc,
   uint64_t stride =
       llvm::alignTo(dl.getTypeAllocSize(resultTy).getFixedValue(), slotSize);
   mlir::Value next =
-      b.createPtrStride(loc, bytePtr, b.getSignedInt(loc, stride, 32));
+      b.createPtrStride(loc, bytePtr, b.getSignedInt(loc, stride, 32),
+                        cir::PtrOffsetFlags::InBounds);
   b.createStore(loc, b.createBitcast(next, cur.getType()), valist);
   return bytePtr;
 }
@@ -3026,7 +3036,8 @@ mlir::Value CIRABIRewriteContext::roundPointerUpToAlignment(
   assert(llvm::isPowerOf2_64(align) &&
          "mask rounding needs a power-of-two alignment");
   mlir::Value bumped =
-      b.createPtrStride(loc, bytePtr, b.getSignedInt(loc, align - 1, 32));
+      b.createPtrStride(loc, bytePtr, b.getSignedInt(loc, align - 1, 32),
+                        cir::PtrOffsetFlags::InBounds);
   std::optional<uint64_t> indexWidth =
       dl.getTypeIndexBitwidth(bytePtr.getType());
   assert(indexWidth && "a pointer in the argument area has an index width");
