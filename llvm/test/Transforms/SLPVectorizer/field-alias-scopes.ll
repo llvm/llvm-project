@@ -7,16 +7,16 @@
 define void @two_halves(ptr %dst, ptr %src) {
 ; CHECK-LABEL: define void @two_halves(
 ; CHECK-SAME: ptr [[DST:%.*]], ptr [[SRC:%.*]]) {
-; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[SRC]], align 4, !tbaa [[INT_TBAA0:![0-9]+]]
-; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr [[DST]], align 4, !tbaa [[INT_TBAA0]]
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[SRC]], align 4, !tbaa [[INT_TBAA0:![0-9]+]], !alias.scope [[META4:![0-9]+]]
+; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr [[DST]], align 4, !tbaa [[INT_TBAA0]], !alias.scope [[META4]]
 ; CHECK-NEXT:    [[TMP3:%.*]] = add <4 x i32> [[TMP2]], [[TMP1]]
-; CHECK-NEXT:    store <4 x i32> [[TMP3]], ptr [[DST]], align 4, !tbaa [[INT_TBAA0]]
+; CHECK-NEXT:    store <4 x i32> [[TMP3]], ptr [[DST]], align 4, !tbaa [[INT_TBAA0]], !alias.scope [[META4]]
 ; CHECK-NEXT:    [[S4:%.*]] = getelementptr inbounds nuw i8, ptr [[SRC]], i64 16
 ; CHECK-NEXT:    [[D4:%.*]] = getelementptr inbounds nuw i8, ptr [[DST]], i64 16
-; CHECK-NEXT:    [[TMP4:%.*]] = load <4 x i32>, ptr [[S4]], align 4, !tbaa [[INT_TBAA0]]
-; CHECK-NEXT:    [[TMP5:%.*]] = load <4 x i32>, ptr [[D4]], align 4, !tbaa [[INT_TBAA0]]
+; CHECK-NEXT:    [[TMP4:%.*]] = load <4 x i32>, ptr [[S4]], align 4, !tbaa [[INT_TBAA0]], !alias.scope [[META10:![0-9]+]]
+; CHECK-NEXT:    [[TMP5:%.*]] = load <4 x i32>, ptr [[D4]], align 4, !tbaa [[INT_TBAA0]], !alias.scope [[META10]]
 ; CHECK-NEXT:    [[TMP6:%.*]] = add <4 x i32> [[TMP5]], [[TMP4]]
-; CHECK-NEXT:    store <4 x i32> [[TMP6]], ptr [[D4]], align 4, !tbaa [[INT_TBAA0]]
+; CHECK-NEXT:    store <4 x i32> [[TMP6]], ptr [[D4]], align 4, !tbaa [[INT_TBAA0]], !alias.scope [[META10]]
 ; CHECK-NEXT:    ret void
 ;
   %x0 = load i32, ptr %src, align 4, !tbaa !10
@@ -72,16 +72,16 @@ define void @two_halves(ptr %dst, ptr %src) {
 define void @scalar_left(ptr %dst, ptr %src) {
 ; CHECK-LABEL: define void @scalar_left(
 ; CHECK-SAME: ptr [[DST:%.*]], ptr [[SRC:%.*]]) {
-; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[SRC]], align 4, !tbaa [[INT_TBAA0]]
-; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr [[DST]], align 4, !tbaa [[INT_TBAA0]]
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[SRC]], align 4, !tbaa [[INT_TBAA0]], !alias.scope [[META15:![0-9]+]]
+; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr [[DST]], align 4, !tbaa [[INT_TBAA0]], !alias.scope [[META15]]
 ; CHECK-NEXT:    [[TMP3:%.*]] = add <4 x i32> [[TMP2]], [[TMP1]]
-; CHECK-NEXT:    store <4 x i32> [[TMP3]], ptr [[DST]], align 4, !tbaa [[INT_TBAA0]]
+; CHECK-NEXT:    store <4 x i32> [[TMP3]], ptr [[DST]], align 4, !tbaa [[INT_TBAA0]], !alias.scope [[META15]]
 ; CHECK-NEXT:    [[S4:%.*]] = getelementptr inbounds nuw i8, ptr [[SRC]], i64 16
 ; CHECK-NEXT:    [[D4:%.*]] = getelementptr inbounds nuw i8, ptr [[DST]], i64 16
-; CHECK-NEXT:    [[X4:%.*]] = load i32, ptr [[S4]], align 4, !tbaa [[INT_TBAA4:![0-9]+]]
-; CHECK-NEXT:    [[Y4:%.*]] = load i32, ptr [[D4]], align 4, !tbaa [[INT_TBAA4]]
+; CHECK-NEXT:    [[X4:%.*]] = load i32, ptr [[S4]], align 4, !tbaa [[INT_TBAA21:![0-9]+]]
+; CHECK-NEXT:    [[Y4:%.*]] = load i32, ptr [[D4]], align 4, !tbaa [[INT_TBAA21]]
 ; CHECK-NEXT:    [[Z4:%.*]] = add i32 [[Y4]], [[X4]]
-; CHECK-NEXT:    store i32 [[Z4]], ptr [[D4]], align 4, !tbaa [[INT_TBAA4]]
+; CHECK-NEXT:    store i32 [[Z4]], ptr [[D4]], align 4, !tbaa [[INT_TBAA21]]
 ; CHECK-NEXT:    ret void
 ;
   %x0 = load i32, ptr %src, align 4, !tbaa !10
@@ -119,8 +119,8 @@ define void @scalar_left(ptr %dst, ptr %src) {
 define void @existing_scopes(ptr %dst, ptr %src) {
 ; CHECK-LABEL: define void @existing_scopes(
 ; CHECK-SAME: ptr [[DST:%.*]], ptr [[SRC:%.*]]) {
-; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[SRC]], align 4, !tbaa [[INT_TBAA0]], !alias.scope [[META6:![0-9]+]]
-; CHECK-NEXT:    store <4 x i32> [[TMP1]], ptr [[DST]], align 4, !tbaa [[INT_TBAA0]], !noalias [[META6]]
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[SRC]], align 4, !tbaa [[INT_TBAA0]], !alias.scope [[META23:![0-9]+]]
+; CHECK-NEXT:    store <4 x i32> [[TMP1]], ptr [[DST]], align 4, !tbaa [[INT_TBAA0]], !alias.scope [[META31:![0-9]+]], !noalias [[META32:![0-9]+]]
 ; CHECK-NEXT:    ret void
 ;
   %s1 = getelementptr inbounds nuw i8, ptr %src, i64 4
@@ -179,7 +179,7 @@ define void @two_struct_types(ptr %dst, ptr %src) {
 define void @char_access(ptr %dst) {
 ; CHECK-LABEL: define void @char_access(
 ; CHECK-SAME: ptr [[DST:%.*]]) {
-; CHECK-NEXT:    store <4 x i32> <i32 1, i32 2, i32 3, i32 4>, ptr [[DST]], align 4, !tbaa [[CHAR_TBAA9:![0-9]+]]
+; CHECK-NEXT:    store <4 x i32> <i32 1, i32 2, i32 3, i32 4>, ptr [[DST]], align 4, !tbaa [[CHAR_TBAA33:![0-9]+]]
 ; CHECK-NEXT:    ret void
 ;
   store i32 1, ptr %dst, align 4, !tbaa !10
@@ -248,7 +248,7 @@ define void @type_sanitizer(ptr noalias %dst, ptr noalias %src) sanitize_type {
 define void @wide_field_offset(ptr %dst) {
 ; CHECK-LABEL: define void @wide_field_offset(
 ; CHECK-SAME: ptr [[DST:%.*]]) {
-; CHECK-NEXT:    store <4 x i32> <i32 1, i32 2, i32 3, i32 4>, ptr [[DST]], align 4, !tbaa [[INT_TBAA10:![0-9]+]]
+; CHECK-NEXT:    store <4 x i32> <i32 1, i32 2, i32 3, i32 4>, ptr [[DST]], align 4, !tbaa [[INT_TBAA34:![0-9]+]]
 ; CHECK-NEXT:    ret void
 ;
   store i32 1, ptr %dst, align 4, !tbaa !23
@@ -295,13 +295,37 @@ define void @wide_field_offset(ptr %dst) {
 ; CHECK: [[META1]] = !{!"int", [[META2:![0-9]+]], i64 0}
 ; CHECK: [[META2]] = !{!"omnipotent char", [[META3:![0-9]+]], i64 0}
 ; CHECK: [[META3]] = !{!"Simple C++ TBAA"}
-; CHECK: [[INT_TBAA4]] = !{[[META5:![0-9]+]], [[META1]], i64 16}
-; CHECK: [[META5]] = !{!"S", [[META1]], i64 0, [[META1]], i64 4, [[META1]], i64 8, [[META1]], i64 12, [[META1]], i64 16, [[META1]], i64 20, [[META1]], i64 24, [[META1]], i64 28}
-; CHECK: [[META6]] = !{[[META7:![0-9]+]]}
-; CHECK: [[META7]] = distinct !{[[META7]], [[META8:![0-9]+]]}
-; CHECK: [[META8]] = distinct !{[[META8]], i1 false}
-; CHECK: [[CHAR_TBAA9]] = !{[[META2]], [[META2]], i64 0}
-; CHECK: [[INT_TBAA10]] = !{[[META11:![0-9]+]], [[META12:![0-9]+]], i128 18446744073709551616}
-; CHECK: [[META11]] = !{!"Wide", [[META12]], i128 0, [[META12]], i128 18446744073709551616}
-; CHECK: [[META12]] = !{!"int", [[META3]]}
+; CHECK: [[META4]] = !{[[META5:![0-9]+]], [[META7:![0-9]+]], [[META8:![0-9]+]], [[META9:![0-9]+]]}
+; CHECK: [[META5]] = distinct !{[[META5]], [[META6:![0-9]+]], !"0"}
+; CHECK: [[META6]] = distinct !{[[META6]], i1 true, !"S"}
+; CHECK: [[META7]] = distinct !{[[META7]], [[META6]], !"4"}
+; CHECK: [[META8]] = distinct !{[[META8]], [[META6]], !"8"}
+; CHECK: [[META9]] = distinct !{[[META9]], [[META6]], !"12"}
+; CHECK: [[META10]] = !{[[META11:![0-9]+]], [[META12:![0-9]+]], [[META13:![0-9]+]], [[META14:![0-9]+]]}
+; CHECK: [[META11]] = distinct !{[[META11]], [[META6]], !"16"}
+; CHECK: [[META12]] = distinct !{[[META12]], [[META6]], !"20"}
+; CHECK: [[META13]] = distinct !{[[META13]], [[META6]], !"24"}
+; CHECK: [[META14]] = distinct !{[[META14]], [[META6]], !"28"}
+; CHECK: [[META15]] = !{[[META16:![0-9]+]], [[META18:![0-9]+]], [[META19:![0-9]+]], [[META20:![0-9]+]]}
+; CHECK: [[META16]] = distinct !{[[META16]], [[META17:![0-9]+]], !"0"}
+; CHECK: [[META17]] = distinct !{[[META17]], i1 true, !"S"}
+; CHECK: [[META18]] = distinct !{[[META18]], [[META17]], !"4"}
+; CHECK: [[META19]] = distinct !{[[META19]], [[META17]], !"8"}
+; CHECK: [[META20]] = distinct !{[[META20]], [[META17]], !"12"}
+; CHECK: [[INT_TBAA21]] = !{[[META22:![0-9]+]], [[META1]], i64 16}
+; CHECK: [[META22]] = !{!"S", [[META1]], i64 0, [[META1]], i64 4, [[META1]], i64 8, [[META1]], i64 12, [[META1]], i64 16, [[META1]], i64 20, [[META1]], i64 24, [[META1]], i64 28}
+; CHECK: [[META23]] = !{[[META24:![0-9]+]], [[META26:![0-9]+]], [[META28:![0-9]+]], [[META29:![0-9]+]], [[META30:![0-9]+]]}
+; CHECK: [[META24]] = distinct !{[[META24]], [[META25:![0-9]+]]}
+; CHECK: [[META25]] = distinct !{[[META25]], i1 false}
+; CHECK: [[META26]] = distinct !{[[META26]], [[META27:![0-9]+]], !"0"}
+; CHECK: [[META27]] = distinct !{[[META27]], i1 true, !"S"}
+; CHECK: [[META28]] = distinct !{[[META28]], [[META27]], !"4"}
+; CHECK: [[META29]] = distinct !{[[META29]], [[META27]], !"8"}
+; CHECK: [[META30]] = distinct !{[[META30]], [[META27]], !"12"}
+; CHECK: [[META31]] = !{[[META26]], [[META28]], [[META29]], [[META30]]}
+; CHECK: [[META32]] = !{[[META24]]}
+; CHECK: [[CHAR_TBAA33]] = !{[[META2]], [[META2]], i64 0}
+; CHECK: [[INT_TBAA34]] = !{[[META35:![0-9]+]], [[META36:![0-9]+]], i128 18446744073709551616}
+; CHECK: [[META35]] = !{!"Wide", [[META36]], i128 0, [[META36]], i128 18446744073709551616}
+; CHECK: [[META36]] = !{!"int", [[META3]]}
 ;.

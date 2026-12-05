@@ -224,6 +224,8 @@ defm : BoolField<"slp-enable-masked-stores", "true",
   "Enable vectorization of non-consecutive stores as a single masked store, when the target supports masked stores">;
 defm : BoolField<"slp-enable-strided-stores", "false",
   "Enable SLP trees to be built from strided store chains">;
+defm : BoolField<"slp-field-alias-scopes", "true",
+  "Keep the struct field disjointness of the scalar accesses on the vector loads and stores as alias scopes">;
 defm : BoolField<"slp-force-strided-loads", "false",
   "Generate strided loads even if they are not profitable. Used for testing only">;
 defm : BoolField<"slp-inst-count-check", "true",

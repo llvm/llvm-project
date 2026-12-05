@@ -10,10 +10,10 @@ define ptr @foo(ptr %this, ptr %rhs) {
 ; CHECK-LABEL: define ptr @foo(
 ; CHECK-SAME: ptr [[THIS:%.*]], ptr [[RHS:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i8>, ptr [[RHS]], align 1, !tbaa [[BOOL_TBAA0:![0-9]+]]
-; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i8>, ptr [[THIS]], align 1, !tbaa [[BOOL_TBAA0]]
+; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i8>, ptr [[RHS]], align 1, !tbaa [[BOOL_TBAA0:![0-9]+]], !alias.scope [[META4:![0-9]+]]
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i8>, ptr [[THIS]], align 1, !tbaa [[BOOL_TBAA0]], !alias.scope [[META4]]
 ; CHECK-NEXT:    [[TMP2:%.*]] = or <4 x i8> [[TMP0]], [[TMP1]]
-; CHECK-NEXT:    store <4 x i8> [[TMP2]], ptr [[THIS]], align 1, !tbaa [[BOOL_TBAA0]]
+; CHECK-NEXT:    store <4 x i8> [[TMP2]], ptr [[THIS]], align 1, !tbaa [[BOOL_TBAA0]], !alias.scope [[META4]]
 ; CHECK-NEXT:    ret ptr [[THIS]]
 ;
 entry:
@@ -59,4 +59,10 @@ entry:
 ; CHECK: [[META1]] = !{!"bool", [[META2:![0-9]+]], i64 0}
 ; CHECK: [[META2]] = !{!"omnipotent char", [[META3:![0-9]+]], i64 0}
 ; CHECK: [[META3]] = !{!"Simple C++ TBAA"}
+; CHECK: [[META4]] = !{[[META5:![0-9]+]], [[META7:![0-9]+]], [[META8:![0-9]+]], [[META9:![0-9]+]]}
+; CHECK: [[META5]] = distinct !{[[META5]], [[META6:![0-9]+]], !"0"}
+; CHECK: [[META6]] = distinct !{[[META6]], i1 true, !"S"}
+; CHECK: [[META7]] = distinct !{[[META7]], [[META6]], !"1"}
+; CHECK: [[META8]] = distinct !{[[META8]], [[META6]], !"2"}
+; CHECK: [[META9]] = distinct !{[[META9]], [[META6]], !"3"}
 ;.

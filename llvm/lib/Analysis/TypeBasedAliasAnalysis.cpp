@@ -108,6 +108,7 @@
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/DataLayout.h"
 #include "llvm/IR/DerivedTypes.h"
+#include "llvm/IR/Function.h"
 #include "llvm/IR/InstrTypes.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Metadata.h"
@@ -684,6 +685,34 @@ TypeBasedAAResult::TypeBasedAAResult(const LLVMContext &C,
 
 bool TypeBasedAAResult::shouldUseTBAA() const {
   return Opts.enable_tbaa && !UsingTypeSanitizer;
+}
+
+std::optional<TBAAStructField> llvm::getTBAAStructField(const Instruction &I) {
+  const MDNode *Tag = I.getMetadata(LLVMContext::MD_tbaa);
+  if (!Tag || Tag->getNumOperands() < 3 ||
+      !mdconst::hasa<ConstantInt>(Tag->getOperand(2)))
+    return std::nullopt;
+  const Function &F = *I.getFunction();
+  if (!getAnalysisOptions(F).enable_tbaa ||
+      F.hasFnAttribute(Attribute::SanitizeType))
+    return std::nullopt;
+  TBAAStructTagNode TagNode(Tag);
+  const MDNode *BaseType = TagNode.getBaseType();
+  const MDNode *AccessType = TagNode.getAccessType();
+  if (!BaseType || !AccessType || BaseType == AccessType ||
+      isNewFormatTypeNode(BaseType) || isNewFormatTypeNode(AccessType))
+    return std::nullopt;
+  std::optional<uint64_t> Offset =
+      mdconst::extract<ConstantInt>(Tag->getOperand(2))
+          ->getValue()
+          .tryZExtValue();
+  if (!Offset)
+    return std::nullopt;
+  const MDNode *Root = AccessType;
+  for (TBAANode Parent = TBAANode(Root).getParent(); Parent.getNode();
+       Parent = Parent.getParent())
+    Root = Parent.getNode();
+  return TBAAStructField{BaseType, Root, *Offset};
 }
 
 AnalysisKey TypeBasedAA::Key;
