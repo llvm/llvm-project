@@ -462,27 +462,27 @@ define <vscale x 16 x i64> @lrint_v16f64(<vscale x 16 x double> %x) {
 define <vscale x 32 x i64> @lrint_v32f64(<vscale x 32 x double> %x) {
 ; CHECK-LABEL: lrint_v32f64:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    ldr z0, [x0, #15, mul vl]
-; CHECK-NEXT:    ldr z1, [x0, #14, mul vl]
+; CHECK-NEXT:    ldr z5, [x0, #15, mul vl]
+; CHECK-NEXT:    ldr z4, [x0, #14, mul vl]
 ; CHECK-NEXT:    ptrue p0.d
-; CHECK-NEXT:    ldr z2, [x0, #13, mul vl]
-; CHECK-NEXT:    ldr z3, [x0, #12, mul vl]
-; CHECK-NEXT:    ldr z4, [x0, #11, mul vl]
-; CHECK-NEXT:    ldr z5, [x0, #10, mul vl]
+; CHECK-NEXT:    ldr z3, [x0, #13, mul vl]
+; CHECK-NEXT:    ldr z2, [x0, #12, mul vl]
+; CHECK-NEXT:    ldr z1, [x0, #11, mul vl]
+; CHECK-NEXT:    ldr z0, [x0, #10, mul vl]
 ; CHECK-NEXT:    ldr z6, [x0, #9, mul vl]
 ; CHECK-NEXT:    ldr z7, [x0, #8, mul vl]
-; CHECK-NEXT:    frintx z0.d, p0/m, z0.d
-; CHECK-NEXT:    frintx z1.d, p0/m, z1.d
+; CHECK-NEXT:    frintx z5.d, p0/m, z5.d
+; CHECK-NEXT:    frintx z4.d, p0/m, z4.d
 ; CHECK-NEXT:    ldr z24, [x0, #7, mul vl]
 ; CHECK-NEXT:    ldr z25, [x0, #6, mul vl]
-; CHECK-NEXT:    frintx z2.d, p0/m, z2.d
 ; CHECK-NEXT:    frintx z3.d, p0/m, z3.d
+; CHECK-NEXT:    frintx z2.d, p0/m, z2.d
 ; CHECK-NEXT:    ldr z26, [x0, #5, mul vl]
 ; CHECK-NEXT:    ldr z27, [x0, #4, mul vl]
-; CHECK-NEXT:    frintx z4.d, p0/m, z4.d
+; CHECK-NEXT:    frintx z1.d, p0/m, z1.d
 ; CHECK-NEXT:    ldr z28, [x0, #3, mul vl]
 ; CHECK-NEXT:    ldr z29, [x0, #2, mul vl]
-; CHECK-NEXT:    frintx z5.d, p0/m, z5.d
+; CHECK-NEXT:    frintx z0.d, p0/m, z0.d
 ; CHECK-NEXT:    ldr z30, [x0, #1, mul vl]
 ; CHECK-NEXT:    ldr z31, [x0]
 ; CHECK-NEXT:    frintx z6.d, p0/m, z6.d
@@ -495,12 +495,12 @@ define <vscale x 32 x i64> @lrint_v32f64(<vscale x 32 x double> %x) {
 ; CHECK-NEXT:    frintx z29.d, p0/m, z29.d
 ; CHECK-NEXT:    frintx z30.d, p0/m, z30.d
 ; CHECK-NEXT:    frintx z31.d, p0/m, z31.d
-; CHECK-NEXT:    fcvtzs z0.d, p0/m, z0.d
-; CHECK-NEXT:    fcvtzs z1.d, p0/m, z1.d
-; CHECK-NEXT:    fcvtzs z2.d, p0/m, z2.d
-; CHECK-NEXT:    fcvtzs z3.d, p0/m, z3.d
-; CHECK-NEXT:    fcvtzs z4.d, p0/m, z4.d
 ; CHECK-NEXT:    fcvtzs z5.d, p0/m, z5.d
+; CHECK-NEXT:    fcvtzs z4.d, p0/m, z4.d
+; CHECK-NEXT:    fcvtzs z3.d, p0/m, z3.d
+; CHECK-NEXT:    fcvtzs z2.d, p0/m, z2.d
+; CHECK-NEXT:    fcvtzs z1.d, p0/m, z1.d
+; CHECK-NEXT:    fcvtzs z0.d, p0/m, z0.d
 ; CHECK-NEXT:    fcvtzs z6.d, p0/m, z6.d
 ; CHECK-NEXT:    fcvtzs z7.d, p0/m, z7.d
 ; CHECK-NEXT:    fcvtzs z24.d, p0/m, z24.d
@@ -511,12 +511,12 @@ define <vscale x 32 x i64> @lrint_v32f64(<vscale x 32 x double> %x) {
 ; CHECK-NEXT:    fcvtzs z29.d, p0/m, z29.d
 ; CHECK-NEXT:    fcvtzs z30.d, p0/m, z30.d
 ; CHECK-NEXT:    fcvtzs z31.d, p0/m, z31.d
-; CHECK-NEXT:    str z0, [x8, #15, mul vl]
-; CHECK-NEXT:    str z1, [x8, #14, mul vl]
-; CHECK-NEXT:    str z2, [x8, #13, mul vl]
-; CHECK-NEXT:    str z3, [x8, #12, mul vl]
-; CHECK-NEXT:    str z4, [x8, #11, mul vl]
-; CHECK-NEXT:    str z5, [x8, #10, mul vl]
+; CHECK-NEXT:    str z5, [x8, #15, mul vl]
+; CHECK-NEXT:    str z4, [x8, #14, mul vl]
+; CHECK-NEXT:    str z3, [x8, #13, mul vl]
+; CHECK-NEXT:    str z2, [x8, #12, mul vl]
+; CHECK-NEXT:    str z1, [x8, #11, mul vl]
+; CHECK-NEXT:    str z0, [x8, #10, mul vl]
 ; CHECK-NEXT:    str z6, [x8, #9, mul vl]
 ; CHECK-NEXT:    str z7, [x8, #8, mul vl]
 ; CHECK-NEXT:    str z24, [x8, #7, mul vl]
