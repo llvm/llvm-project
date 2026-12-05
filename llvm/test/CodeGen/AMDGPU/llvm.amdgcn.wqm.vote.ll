@@ -27,6 +27,7 @@ define amdgpu_ps float @ret(i32 %v0, i32 %v1) #1 {
 ; GFX11-NEXT:    s_wqm_b32 s0, vcc_lo
 ; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX11-NEXT:    v_cndmask_b32_e64 v0, 0, 1.0, s0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 main_body:
   %c = icmp eq i32 %v0, %v1
@@ -53,6 +54,7 @@ define amdgpu_ps float @true() #1 {
 ; GFX11-NEXT:    s_wqm_b32 s0, -1
 ; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX11-NEXT:    v_cndmask_b32_e64 v0, 0, 1.0, s0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 main_body:
   %w = call i1 @llvm.amdgcn.wqm.vote(i1 true)
@@ -78,6 +80,7 @@ define amdgpu_ps float @false() #1 {
 ; GFX11-NEXT:    s_wqm_b32 s0, 0
 ; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX11-NEXT:    v_cndmask_b32_e64 v0, 0, 1.0, s0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 main_body:
   %w = call i1 @llvm.amdgcn.wqm.vote(i1 false)

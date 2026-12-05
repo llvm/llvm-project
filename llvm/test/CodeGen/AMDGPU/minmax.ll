@@ -698,11 +698,13 @@ define amdgpu_ps float @test_minmax_commuted_f32_ieee_false(float %a, float %b, 
 ; GFX11-LABEL: test_minmax_commuted_f32_ieee_false:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_maxmin_f32 v0, v0, v1, v2
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 ;
 ; GFX1170-LABEL: test_minmax_commuted_f32_ieee_false:
 ; GFX1170:       ; %bb.0:
 ; GFX1170-NEXT:    v_maxmin_num_f32 v0, v0, v1, v2
+; GFX1170-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: test_minmax_commuted_f32_ieee_false:
@@ -771,11 +773,13 @@ define amdgpu_ps float @test_maxmin_commuted_f32_ieee_false(float %a, float %b, 
 ; GFX11-LABEL: test_maxmin_commuted_f32_ieee_false:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_minmax_f32 v0, v0, v1, v2
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 ;
 ; GFX1170-LABEL: test_maxmin_commuted_f32_ieee_false:
 ; GFX1170:       ; %bb.0:
 ; GFX1170-NEXT:    v_minmax_num_f32 v0, v0, v1, v2
+; GFX1170-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: test_maxmin_commuted_f32_ieee_false:
@@ -882,41 +886,49 @@ define amdgpu_ps half @test_minmax_f16_ieee_false(half %a, half %b, half %c) {
 ; SDAG-GFX11-TRUE16-LABEL: test_minmax_f16_ieee_false:
 ; SDAG-GFX11-TRUE16:       ; %bb.0:
 ; SDAG-GFX11-TRUE16-NEXT:    v_maxmin_f16 v0.l, v0.l, v1.l, v2.l
+; SDAG-GFX11-TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; SDAG-GFX11-TRUE16-NEXT:    ; return to shader part epilog
 ;
 ; SDAG-GFX11-FAKE16-LABEL: test_minmax_f16_ieee_false:
 ; SDAG-GFX11-FAKE16:       ; %bb.0:
 ; SDAG-GFX11-FAKE16-NEXT:    v_maxmin_f16 v0, v0, v1, v2
+; SDAG-GFX11-FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; SDAG-GFX11-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-GFX11-TRUE16-LABEL: test_minmax_f16_ieee_false:
 ; GISEL-GFX11-TRUE16:       ; %bb.0:
 ; GISEL-GFX11-TRUE16-NEXT:    v_maxmin_f16 v0.l, v0.l, v1.l, v2.l
+; GISEL-GFX11-TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GISEL-GFX11-TRUE16-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-GFX11-FAKE16-LABEL: test_minmax_f16_ieee_false:
 ; GISEL-GFX11-FAKE16:       ; %bb.0:
 ; GISEL-GFX11-FAKE16-NEXT:    v_maxmin_f16 v0, v0, v1, v2
+; GISEL-GFX11-FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GISEL-GFX11-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; SDAG-GFX1170-TRUE16-LABEL: test_minmax_f16_ieee_false:
 ; SDAG-GFX1170-TRUE16:       ; %bb.0:
 ; SDAG-GFX1170-TRUE16-NEXT:    v_maxmin_num_f16 v0.l, v0.l, v1.l, v2.l
+; SDAG-GFX1170-TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; SDAG-GFX1170-TRUE16-NEXT:    ; return to shader part epilog
 ;
 ; SDAG-GFX1170-FAKE16-LABEL: test_minmax_f16_ieee_false:
 ; SDAG-GFX1170-FAKE16:       ; %bb.0:
 ; SDAG-GFX1170-FAKE16-NEXT:    v_maxmin_num_f16 v0, v0, v1, v2
+; SDAG-GFX1170-FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; SDAG-GFX1170-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-GFX1170-TRUE16-LABEL: test_minmax_f16_ieee_false:
 ; GISEL-GFX1170-TRUE16:       ; %bb.0:
 ; GISEL-GFX1170-TRUE16-NEXT:    v_maxmin_num_f16 v0.l, v0.l, v1.l, v2.l
+; GISEL-GFX1170-TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GISEL-GFX1170-TRUE16-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-GFX1170-FAKE16-LABEL: test_minmax_f16_ieee_false:
 ; GISEL-GFX1170-FAKE16:       ; %bb.0:
 ; GISEL-GFX1170-FAKE16-NEXT:    v_maxmin_num_f16 v0, v0, v1, v2
+; GISEL-GFX1170-FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GISEL-GFX1170-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; SDAG-GFX12-TRUE16-LABEL: test_minmax_f16_ieee_false:
@@ -1299,41 +1311,49 @@ define amdgpu_ps half @test_maxmin_f16_ieee_false(half %a, half %b, half %c) {
 ; SDAG-GFX11-TRUE16-LABEL: test_maxmin_f16_ieee_false:
 ; SDAG-GFX11-TRUE16:       ; %bb.0:
 ; SDAG-GFX11-TRUE16-NEXT:    v_minmax_f16 v0.l, v0.l, v1.l, v2.l
+; SDAG-GFX11-TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; SDAG-GFX11-TRUE16-NEXT:    ; return to shader part epilog
 ;
 ; SDAG-GFX11-FAKE16-LABEL: test_maxmin_f16_ieee_false:
 ; SDAG-GFX11-FAKE16:       ; %bb.0:
 ; SDAG-GFX11-FAKE16-NEXT:    v_minmax_f16 v0, v0, v1, v2
+; SDAG-GFX11-FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; SDAG-GFX11-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-GFX11-TRUE16-LABEL: test_maxmin_f16_ieee_false:
 ; GISEL-GFX11-TRUE16:       ; %bb.0:
 ; GISEL-GFX11-TRUE16-NEXT:    v_minmax_f16 v0.l, v0.l, v1.l, v2.l
+; GISEL-GFX11-TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GISEL-GFX11-TRUE16-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-GFX11-FAKE16-LABEL: test_maxmin_f16_ieee_false:
 ; GISEL-GFX11-FAKE16:       ; %bb.0:
 ; GISEL-GFX11-FAKE16-NEXT:    v_minmax_f16 v0, v0, v1, v2
+; GISEL-GFX11-FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GISEL-GFX11-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; SDAG-GFX1170-TRUE16-LABEL: test_maxmin_f16_ieee_false:
 ; SDAG-GFX1170-TRUE16:       ; %bb.0:
 ; SDAG-GFX1170-TRUE16-NEXT:    v_minmax_num_f16 v0.l, v0.l, v1.l, v2.l
+; SDAG-GFX1170-TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; SDAG-GFX1170-TRUE16-NEXT:    ; return to shader part epilog
 ;
 ; SDAG-GFX1170-FAKE16-LABEL: test_maxmin_f16_ieee_false:
 ; SDAG-GFX1170-FAKE16:       ; %bb.0:
 ; SDAG-GFX1170-FAKE16-NEXT:    v_minmax_num_f16 v0, v0, v1, v2
+; SDAG-GFX1170-FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; SDAG-GFX1170-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-GFX1170-TRUE16-LABEL: test_maxmin_f16_ieee_false:
 ; GISEL-GFX1170-TRUE16:       ; %bb.0:
 ; GISEL-GFX1170-TRUE16-NEXT:    v_minmax_num_f16 v0.l, v0.l, v1.l, v2.l
+; GISEL-GFX1170-TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GISEL-GFX1170-TRUE16-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-GFX1170-FAKE16-LABEL: test_maxmin_f16_ieee_false:
 ; GISEL-GFX1170-FAKE16:       ; %bb.0:
 ; GISEL-GFX1170-FAKE16-NEXT:    v_minmax_num_f16 v0, v0, v1, v2
+; GISEL-GFX1170-FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GISEL-GFX1170-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; SDAG-GFX12-TRUE16-LABEL: test_maxmin_f16_ieee_false:

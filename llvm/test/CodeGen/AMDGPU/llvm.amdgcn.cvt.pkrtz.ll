@@ -36,6 +36,7 @@ define amdgpu_ps i32 @s_cvt_pkrtz_v2f16_f32(float inreg %x, float inreg %y) #0 {
 ; GFX11-NEXT:    v_cvt_pk_rtz_f16_f32_e64 v0, s0, s1
 ; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-NEXT:    v_readfirstlane_b32 s0, v0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %result = call <2 x half> @llvm.amdgcn.cvt.pkrtz(float %x, float %y)
   %r = bitcast <2 x half> %result to i32
@@ -66,6 +67,7 @@ define amdgpu_ps i32 @s_cvt_pkrtz_samereg_v2f16_f32(float inreg %x) #0 {
 ; GFX11-NEXT:    v_cvt_pk_rtz_f16_f32_e64 v0, s0, s0
 ; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-NEXT:    v_readfirstlane_b32 s0, v0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %result = call <2 x half> @llvm.amdgcn.cvt.pkrtz(float %x, float %x)
   %r = bitcast <2 x half> %result to i32
@@ -118,6 +120,7 @@ define amdgpu_ps i32 @s_cvt_pkrtz_undef_undef() #0 {
 ; GFX11-GISEL-NEXT:    v_cvt_pk_rtz_f16_f32_e64 v0, s0, s0
 ; GFX11-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-GISEL-NEXT:    v_readfirstlane_b32 s0, v0
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-NEXT:    ; return to shader part epilog
   %result = call <2 x half> @llvm.amdgcn.cvt.pkrtz(float poison, float poison)
   %r = bitcast <2 x half> %result to i32
@@ -143,6 +146,7 @@ define amdgpu_ps <2 x half> @v_cvt_pkrtz_v2f16_f32(float %a, float %b) #0 {
 ; GFX11-LABEL: v_cvt_pkrtz_v2f16_f32:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_cvt_pk_rtz_f16_f32_e32 v0, v0, v1
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %cvt = call <2 x half> @llvm.amdgcn.cvt.pkrtz(float %a, float %b)
   ret <2 x half> %cvt
@@ -167,6 +171,7 @@ define amdgpu_ps <2 x half> @v_cvt_pkrtz_v2f16_f32_reg_imm(float %a) #0 {
 ; GFX11-LABEL: v_cvt_pkrtz_v2f16_f32_reg_imm:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_cvt_pk_rtz_f16_f32_e64 v0, v0, 1.0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %cvt = call <2 x half> @llvm.amdgcn.cvt.pkrtz(float %a, float 1.0)
   ret <2 x half> %cvt
@@ -191,6 +196,7 @@ define amdgpu_ps <2 x half> @v_cvt_pkrtz_v2f16_f32_imm_reg(float %a) #0 {
 ; GFX11-LABEL: v_cvt_pkrtz_v2f16_f32_imm_reg:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_cvt_pk_rtz_f16_f32_e32 v0, 1.0, v0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %cvt = call <2 x half> @llvm.amdgcn.cvt.pkrtz(float 1.0, float %a)
   ret <2 x half> %cvt
@@ -239,6 +245,7 @@ define amdgpu_ps <2 x half> @v_cvt_pkrtz_v2f16_f32_fneg_lo(float %a, float %b) #
 ; GFX11-SDAG-LABEL: v_cvt_pkrtz_v2f16_f32_fneg_lo:
 ; GFX11-SDAG:       ; %bb.0:
 ; GFX11-SDAG-NEXT:    v_cvt_pk_rtz_f16_f32_e64 v0, -v0, v1
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-LABEL: v_cvt_pkrtz_v2f16_f32_fneg_lo:
@@ -246,6 +253,7 @@ define amdgpu_ps <2 x half> @v_cvt_pkrtz_v2f16_f32_fneg_lo(float %a, float %b) #
 ; GFX11-GISEL-NEXT:    v_max_f32_e64 v0, -v0, -v0
 ; GFX11-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-GISEL-NEXT:    v_cvt_pk_rtz_f16_f32_e32 v0, v0, v1
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-NEXT:    ; return to shader part epilog
   %neg.a = fsub float -0.0, %a
   %cvt = call <2 x half> @llvm.amdgcn.cvt.pkrtz(float %neg.a, float %b)
@@ -295,6 +303,7 @@ define amdgpu_ps <2 x half> @v_cvt_pkrtz_v2f16_f32_fneg_hi(float %a, float %b) #
 ; GFX11-SDAG-LABEL: v_cvt_pkrtz_v2f16_f32_fneg_hi:
 ; GFX11-SDAG:       ; %bb.0:
 ; GFX11-SDAG-NEXT:    v_cvt_pk_rtz_f16_f32_e64 v0, v0, -v1
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-LABEL: v_cvt_pkrtz_v2f16_f32_fneg_hi:
@@ -302,6 +311,7 @@ define amdgpu_ps <2 x half> @v_cvt_pkrtz_v2f16_f32_fneg_hi(float %a, float %b) #
 ; GFX11-GISEL-NEXT:    v_max_f32_e64 v1, -v1, -v1
 ; GFX11-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-GISEL-NEXT:    v_cvt_pk_rtz_f16_f32_e32 v0, v0, v1
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-NEXT:    ; return to shader part epilog
   %neg.b = fsub float -0.0, %b
   %cvt = call <2 x half> @llvm.amdgcn.cvt.pkrtz(float %a, float %neg.b)
@@ -355,6 +365,7 @@ define amdgpu_ps <2 x half> @v_cvt_pkrtz_v2f16_f32_fneg_lo_hi(float %a, float %b
 ; GFX11-SDAG-LABEL: v_cvt_pkrtz_v2f16_f32_fneg_lo_hi:
 ; GFX11-SDAG:       ; %bb.0:
 ; GFX11-SDAG-NEXT:    v_cvt_pk_rtz_f16_f32_e64 v0, -v0, -v1
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-LABEL: v_cvt_pkrtz_v2f16_f32_fneg_lo_hi:
@@ -363,6 +374,7 @@ define amdgpu_ps <2 x half> @v_cvt_pkrtz_v2f16_f32_fneg_lo_hi(float %a, float %b
 ; GFX11-GISEL-NEXT:    v_max_f32_e64 v1, -v1, -v1
 ; GFX11-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-GISEL-NEXT:    v_cvt_pk_rtz_f16_f32_e32 v0, v0, v1
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-NEXT:    ; return to shader part epilog
   %neg.a = fsub float -0.0, %a
   %neg.b = fsub float -0.0, %b
@@ -417,6 +429,7 @@ define amdgpu_ps <2 x half> @v_cvt_pkrtz_v2f16_f32_fneg_fabs_lo_fneg_hi(float %a
 ; GFX11-SDAG-LABEL: v_cvt_pkrtz_v2f16_f32_fneg_fabs_lo_fneg_hi:
 ; GFX11-SDAG:       ; %bb.0:
 ; GFX11-SDAG-NEXT:    v_cvt_pk_rtz_f16_f32_e64 v0, -|v0|, -v1
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-LABEL: v_cvt_pkrtz_v2f16_f32_fneg_fabs_lo_fneg_hi:
@@ -425,6 +438,7 @@ define amdgpu_ps <2 x half> @v_cvt_pkrtz_v2f16_f32_fneg_fabs_lo_fneg_hi(float %a
 ; GFX11-GISEL-NEXT:    v_max_f32_e64 v1, -v1, -v1
 ; GFX11-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-GISEL-NEXT:    v_cvt_pk_rtz_f16_f32_e32 v0, v0, v1
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-NEXT:    ; return to shader part epilog
   %fabs.a = call float @llvm.fabs.f32(float %a)
   %neg.fabs.a = fsub float -0.0, %fabs.a

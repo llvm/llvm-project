@@ -567,15 +567,26 @@ define amdgpu_ps <2 x i16> @s_mul_v2i16(<2 x i16> inreg %num, <2 x i16> inreg %d
 ; GFX9-NEXT:    s_pack_ll_b32_b16 s0, s0, s1
 ; GFX9-NEXT:    ; return to shader part epilog
 ;
-; GFX10PLUS-LABEL: s_mul_v2i16:
-; GFX10PLUS:       ; %bb.0:
-; GFX10PLUS-NEXT:    v_pk_mul_lo_u16 v0, s0, s1
-; GFX10PLUS-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX10PLUS-NEXT:    s_lshr_b32 s1, s0, 16
-; GFX10PLUS-NEXT:    s_add_i32 s0, s0, s0
-; GFX10PLUS-NEXT:    s_add_i32 s1, s1, s1
-; GFX10PLUS-NEXT:    s_pack_ll_b32_b16 s0, s0, s1
-; GFX10PLUS-NEXT:    ; return to shader part epilog
+; GFX10-LABEL: s_mul_v2i16:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    v_pk_mul_lo_u16 v0, s0, s1
+; GFX10-NEXT:    v_readfirstlane_b32 s0, v0
+; GFX10-NEXT:    s_lshr_b32 s1, s0, 16
+; GFX10-NEXT:    s_add_i32 s0, s0, s0
+; GFX10-NEXT:    s_add_i32 s1, s1, s1
+; GFX10-NEXT:    s_pack_ll_b32_b16 s0, s0, s1
+; GFX10-NEXT:    ; return to shader part epilog
+;
+; GFX11-LABEL: s_mul_v2i16:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    v_pk_mul_lo_u16 v0, s0, s1
+; GFX11-NEXT:    v_readfirstlane_b32 s0, v0
+; GFX11-NEXT:    s_lshr_b32 s1, s0, 16
+; GFX11-NEXT:    s_add_i32 s0, s0, s0
+; GFX11-NEXT:    s_add_i32 s1, s1, s1
+; GFX11-NEXT:    s_pack_ll_b32_b16 s0, s0, s1
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: s_mul_v2i16:
 ; GFX12:       ; %bb.0:
