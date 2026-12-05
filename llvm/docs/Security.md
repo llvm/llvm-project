@@ -35,7 +35,7 @@ username for an individual isn't available, the brackets will be empty.
 - Boovaragavan Dasarathan (Nvidia) [@mrragava]
 - Dimitry Andric (individual; FreeBSD) [@DimitryAndric]
 - Ed Maste (individual; FreeBSD) [@emaste]
-- Gabor Spaits (HighTec EDV Systeme) [@spaits]
+- Gabor Palfi (HighTec EDV Systeme; observer) [@gpalfi]
 - George Burgess IV (Google) [@gburgessiv]
 - Kristof Beyls (ARM) [@kbeyls]
 - Mario Cupelli (HighTec EDV Systeme) [@mariocup]
