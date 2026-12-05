@@ -149,7 +149,7 @@ void *Reallocate(const StackTrace &stack, void *p, uptr new_size,
     return nullptr;
   internal_memcpy(new_p, p, Min(new_size, old_size));
   if (kAlwaysClearMemory && new_size > old_size && allocator.FromPrimary(new_p))
-    memset(reinterpret_cast<char *>(new_p) + old_size, 0, new_size - old_size);
+    memset(reinterpret_cast<char*>(new_p) + old_size, 0, new_size - old_size);
   Deallocate(p);
   return new_p;
 }
