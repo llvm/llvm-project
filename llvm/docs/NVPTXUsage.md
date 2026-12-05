@@ -1188,6 +1188,7 @@ more information, see [PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-exe
 declare i1 @llvm.nvvm.isspacep.const(ptr %p)
 declare i1 @llvm.nvvm.isspacep.global(ptr %p)
 declare i1 @llvm.nvvm.isspacep.local(ptr %p)
+declare i1 @llvm.nvvm.isspacep.param(ptr %p)
 declare i1 @llvm.nvvm.isspacep.shared(ptr %p)
 declare i1 @llvm.nvvm.isspacep.shared.cluster(ptr %p)
 ```
