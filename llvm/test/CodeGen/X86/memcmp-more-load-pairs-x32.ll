@@ -50,8 +50,8 @@ define i32 @length2(ptr %X, ptr %Y) nounwind {
 ; X86-NEXT:    movzwl (%eax), %edx
 ; X86-NEXT:    rolw $8, %cx
 ; X86-NEXT:    rolw $8, %dx
-; X86-NEXT:    movzwl %cx, %eax
-; X86-NEXT:    movzwl %dx, %ecx
+; X86-NEXT:    movl %ecx, %eax
+; X86-NEXT:    movl %edx, %ecx
 ; X86-NEXT:    subl %ecx, %eax
 ; X86-NEXT:    retl
   %m = tail call i32 @memcmp(ptr %X, ptr %Y, i32 2) nounwind
@@ -81,8 +81,8 @@ define i1 @length2_lt(ptr %X, ptr %Y) nounwind {
 ; X86-NEXT:    movzwl (%eax), %edx
 ; X86-NEXT:    rolw $8, %cx
 ; X86-NEXT:    rolw $8, %dx
-; X86-NEXT:    movzwl %cx, %eax
-; X86-NEXT:    movzwl %dx, %ecx
+; X86-NEXT:    movl %ecx, %eax
+; X86-NEXT:    movl %edx, %ecx
 ; X86-NEXT:    subl %ecx, %eax
 ; X86-NEXT:    shrl $31, %eax
 ; X86-NEXT:    # kill: def $al killed $al killed $eax
@@ -101,8 +101,6 @@ define i1 @length2_gt(ptr %X, ptr %Y) nounwind {
 ; X86-NEXT:    movzwl (%eax), %eax
 ; X86-NEXT:    rolw $8, %cx
 ; X86-NEXT:    rolw $8, %ax
-; X86-NEXT:    movzwl %cx, %ecx
-; X86-NEXT:    movzwl %ax, %eax
 ; X86-NEXT:    subl %eax, %ecx
 ; X86-NEXT:    testl %ecx, %ecx
 ; X86-NEXT:    setg %al
@@ -150,8 +148,6 @@ define i32 @length3(ptr %X, ptr %Y) nounwind {
 ; X86-NEXT:    movzwl (%eax), %esi
 ; X86-NEXT:    rolw $8, %dx
 ; X86-NEXT:    rolw $8, %si
-; X86-NEXT:    movzwl %dx, %edx
-; X86-NEXT:    movzwl %si, %esi
 ; X86-NEXT:    shll $8, %edx
 ; X86-NEXT:    shll $8, %esi
 ; X86-NEXT:    movzbl 2(%ecx), %ecx
@@ -526,7 +522,7 @@ define i1 @length10_eq(ptr %X, ptr %Y) nounwind {
 ; X86-NEXT:    orl %edx, %esi
 ; X86-NEXT:    movzwl 8(%ecx), %ecx
 ; X86-NEXT:    xorw 8(%eax), %cx
-; X86-NEXT:    movzwl %cx, %eax
+; X86-NEXT:    movl %ecx, %eax
 ; X86-NEXT:    orl %esi, %eax
 ; X86-NEXT:    sete %al
 ; X86-NEXT:    popl %esi
@@ -660,7 +656,7 @@ define i1 @length14_eq(ptr %X, ptr %Y) nounwind {
 ; X86-NEXT:    xorl 8(%eax), %edx
 ; X86-NEXT:    movzwl 12(%ecx), %ecx
 ; X86-NEXT:    xorw 12(%eax), %cx
-; X86-NEXT:    movzwl %cx, %eax
+; X86-NEXT:    movl %ecx, %eax
 ; X86-NEXT:    orl %edx, %eax
 ; X86-NEXT:    orl %esi, %eax
 ; X86-NEXT:    sete %al
