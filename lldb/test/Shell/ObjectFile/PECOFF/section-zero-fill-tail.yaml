@@ -1,0 +1,68 @@
+## A PE section can have a VirtualSize that is larger than its SizeOfRawData.
+## The loader fills the bytes after the raw data with zeros. Check that lldb
+## reads them as zeros from the object file.
+
+# RUN: yaml2obj %s -o %t
+# RUN: llvm-readobj -S %t | FileCheck --check-prefix=SECTION %s
+# RUN: %lldb -b %t \
+# RUN:   -o 'memory read --size 1 --count 8 --format x 0x40002004' \
+# RUN:   -o 'memory read --size 1 --count 4 --format x 0x40002010' \
+# RUN:   -o 'memory read --size 1 --count 8 --format x 0x40002014' \
+# RUN:   2>&1 | FileCheck %s
+
+# SECTION:      Name: .data
+# SECTION-NEXT: VirtualSize: 0x18
+# SECTION-NEXT: VirtualAddress: 0x2000
+# SECTION-NEXT: RawDataSize: 0x8
+
+## The read starts in the raw data and ends in the zero-filled tail.
+# CHECK-LABEL: memory read --size 1 --count 8 --format x 0x40002004
+# CHECK-NEXT:  0x40002004: 0x55 0x66 0x77 0x88 0x00 0x00 0x00 0x00
+# CHECK-NOT:   not all bytes
+
+## The read is fully in the zero-filled tail.
+# CHECK-LABEL: memory read --size 1 --count 4 --format x 0x40002010
+# CHECK-NEXT:  0x40002010: 0x00 0x00 0x00 0x00
+# CHECK-NOT:   not all bytes
+
+## The read goes past the end of the section. Only the bytes up to VirtualSize
+## are available.
+# CHECK-LABEL: memory read --size 1 --count 8 --format x 0x40002014
+# CHECK-NEXT:  0x40002014: 0x00 0x00 0x00 0x00
+# CHECK-NEXT:  warning: not all bytes (4 / 8) were able to be read from 0x40002014
+
+--- !COFF
+OptionalHeader:
+  AddressOfEntryPoint: 4096
+  ImageBase:       1073741824
+  SectionAlignment: 4096
+## A small FileAlignment keeps SizeOfRawData equal to the size of SectionData.
+  FileAlignment:   8
+  MajorOperatingSystemVersion: 6
+  MinorOperatingSystemVersion: 0
+  MajorImageVersion: 0
+  MinorImageVersion: 0
+  MajorSubsystemVersion: 6
+  MinorSubsystemVersion: 0
+  Subsystem:       IMAGE_SUBSYSTEM_WINDOWS_CUI
+  DLLCharacteristics: [ IMAGE_DLL_CHARACTERISTICS_HIGH_ENTROPY_VA, IMAGE_DLL_CHARACTERISTICS_DYNAMIC_BASE, IMAGE_DLL_CHARACTERISTICS_NX_COMPAT, IMAGE_DLL_CHARACTERISTICS_TERMINAL_SERVER_AWARE ]
+  SizeOfStackReserve: 1048576
+  SizeOfStackCommit: 4096
+  SizeOfHeapReserve: 1048576
+  SizeOfHeapCommit: 4096
+header:
+  Machine:         IMAGE_FILE_MACHINE_AMD64
+  Characteristics: [ IMAGE_FILE_EXECUTABLE_IMAGE, IMAGE_FILE_LARGE_ADDRESS_AWARE ]
+sections:
+  - Name:            .text
+    Characteristics: [ IMAGE_SCN_CNT_CODE, IMAGE_SCN_MEM_EXECUTE, IMAGE_SCN_MEM_READ ]
+    VirtualAddress:  4096
+    VirtualSize:     8
+    SectionData:     DEADBEEFBAADF00D
+  - Name:            .data
+    Characteristics: [ IMAGE_SCN_CNT_INITIALIZED_DATA, IMAGE_SCN_MEM_READ, IMAGE_SCN_MEM_WRITE ]
+    VirtualAddress:  8192
+    VirtualSize:     24
+    SectionData:     1122334455667788
+symbols:         []
+...

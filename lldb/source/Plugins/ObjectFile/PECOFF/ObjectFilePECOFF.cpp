@@ -38,6 +38,8 @@
 #include "llvm/Support/FormatAdapters.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/TargetParser/Host.h"
+#include <algorithm>
+#include <cstring>
 #include <optional>
 
 #define IMAGE_DOS_SIGNATURE 0x5A4D    // MZ
@@ -1046,6 +1048,28 @@ size_t ObjectFilePECOFF::GetSectionDataSize(Section *section) {
       (m_binary->getPE32Header() || m_binary->getPE32PlusHeader()))
     return std::min(section->GetByteSize(), section->GetFileSize());
   return section->GetFileSize();
+}
+
+size_t ObjectFilePECOFF::ReadSectionData(Section *section,
+                                         lldb::offset_t section_offset,
+                                         void *dst, size_t dst_len) {
+  const size_t bytes_read =
+      ObjectFile::ReadSectionData(section, section_offset, dst, dst_len);
+  if (section->GetObjectFile() != this || IsInMemory() || bytes_read == dst_len)
+    return bytes_read;
+
+  // When VirtualSize is larger than SizeOfRawData, the loader fills the rest
+  // of the section with zeros. Those bytes are not in the file.
+  const uint64_t file_size = section->GetFileSize();
+  const uint64_t vm_size = section->GetByteSize();
+  const uint64_t end = section_offset + bytes_read;
+  if (end < file_size || end >= vm_size)
+    return bytes_read;
+
+  const size_t bytes_to_zero =
+      std::min<uint64_t>(dst_len - bytes_read, vm_size - end);
+  std::memset(static_cast<uint8_t *>(dst) + bytes_read, 0, bytes_to_zero);
+  return bytes_read + bytes_to_zero;
 }
 
 void ObjectFilePECOFF::CreateSections(SectionList &unified_section_list) {
