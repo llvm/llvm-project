@@ -862,6 +862,30 @@ func.func @out_of_bounds_insert_slice(%src: tensor<5xf32>, %dst: tensor<10xf32>,
 
 // -----
 
+// CHECK-LABEL: func @out_of_bounds_insert_slice
+//       CHECK:   tensor.insert_slice %{{.*}} into %{{.*}}[0] [%{{.*}}] [1] : tensor<?xf32> into tensor<5xf32>
+func.func @out_of_bounds_insert_slice(%src: tensor<?xf32>, %dst: tensor<5xf32>) -> tensor<5xf32> {
+  %c10 = arith.constant 10 : index
+  %r = tensor.insert_slice %src into %dst[0] [%c10] [1] : tensor<?xf32> into tensor<5xf32>
+  return %r : tensor<5xf32>
+}
+
+// -----
+
+// CHECK-LABEL: func @out_of_bounds_parallel_insert_slice
+//       CHECK:   tensor.parallel_insert_slice %{{.*}} into %{{.*}}[0] [%{{.*}}] [1] : tensor<?xf32> into tensor<5xf32>
+func.func @out_of_bounds_parallel_insert_slice(%src: tensor<?xf32>, %dst: tensor<5xf32>, %n: index) -> tensor<5xf32> {
+  %c10 = arith.constant 10 : index
+  %r = scf.forall (%i) in (%n) shared_outs(%o = %dst) -> (tensor<5xf32>) {
+    scf.forall.in_parallel {
+      tensor.parallel_insert_slice %src into %o[0] [%c10] [1] : tensor<?xf32> into tensor<5xf32>
+    }
+  }
+  return %r : tensor<5xf32>
+}
+
+// -----
+
 // CHECK-LABEL: func @rank_reducing_insert_slice_of_cast
 //  CHECK-SAME:   %[[A:.[a-z0-9A-Z_]+]]: tensor<16x32xi8>
 //  CHECK-SAME:   %[[B:.[a-z0-9A-Z_]+]]: tensor<4x6x16x32xi8>
