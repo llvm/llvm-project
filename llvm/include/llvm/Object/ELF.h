@@ -388,6 +388,10 @@ public:
   Expected<const Elf_Sym *> getRelocationSymbol(const Elf_Rel &Rel,
                                                 const Elf_Shdr *SymTab) const;
 
+  /// Returns the second addend of a 64-bit SPARC R_SPARC_OLO10 relocation,
+  /// which is in the upper 24 bits of its type.
+  std::optional<int64_t> getSparcOLO10SecondAddend(uint32_t Type) const;
+
   Expected<SmallVector<std::optional<VersionEntry>, 0>>
   loadVersionMap(const Elf_Shdr *VerNeedSec, const Elf_Shdr *VerDefSec) const;
 
@@ -832,6 +836,15 @@ ELFFile<ELFT>::getRelocationSymbol(const Elf_Rel &Rel,
   if (Index == 0)
     return nullptr;
   return getEntry<Elf_Sym>(*SymTab, Index);
+}
+
+template <class ELFT>
+std::optional<int64_t>
+ELFFile<ELFT>::getSparcOLO10SecondAddend(uint32_t Type) const {
+  if (ELFT::Is64Bits && getHeader().e_machine == ELF::EM_SPARCV9 &&
+      (Type & 0xff) == ELF::R_SPARC_OLO10)
+    return SignExtend64<24>(Type >> 8);
+  return std::nullopt;
 }
 
 template <class ELFT>
