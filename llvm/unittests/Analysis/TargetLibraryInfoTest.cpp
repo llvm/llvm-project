@@ -84,6 +84,41 @@ TEST_F(TargetLibraryInfoTest, InvalidProto) {
   }
 }
 
+TEST_F(TargetLibraryInfoTest, PointerAddressSpaceInvalidProto) {
+  parseAssembly("target datalayout = \"P1\"\n"
+                ";; Data pointer outside address space 0\n"
+                "declare i64 @strlen(ptr addrspace(1))\n"
+                ";; Function pointer outside the program address space\n"
+                "declare i32 @atexit(ptr)\n");
+
+  for (const LibFunc LF : {LibFunc_strlen, LibFunc_atexit}) {
+    Function *F = M->getFunction(TLI.getName(LF));
+    ASSERT_NE(F, nullptr);
+    EXPECT_FALSE(isLibFunc(F, LF));
+  }
+}
+
+// Libcalls in the RISC-V CHERI purecap ABIs use address space 200 pointers.
+TEST_F(TargetLibraryInfoTest, PurecapPointerAddressSpace) {
+  auto ParseWithABI = [&](StringRef TT, StringRef ABI) {
+    std::string Assembly =
+        ("target triple = \"" + TT +
+         "\"\n"
+         "declare ptr addrspace(200) @strchr(ptr addrspace(200), i32)\n"
+         "!llvm.module.flags = !{!0}\n"
+         "!0 = !{i32 1, !\"target-abi\", !\"" +
+         ABI + "\"}\n")
+            .str();
+    parseAssembly(Assembly.c_str());
+    return M->getFunction("strchr");
+  };
+
+  EXPECT_TRUE(isLibFunc(ParseWithABI("riscv32", "cheriot"), LibFunc_strchr));
+  EXPECT_TRUE(isLibFunc(ParseWithABI("riscv32", "il32pc64"), LibFunc_strchr));
+  EXPECT_TRUE(isLibFunc(ParseWithABI("riscv64", "l64pc128"), LibFunc_strchr));
+  EXPECT_FALSE(isLibFunc(ParseWithABI("riscv32", "ilp32"), LibFunc_strchr));
+}
+
 TEST_F(TargetLibraryInfoTest, SizeReturningNewInvalidProto) {
   parseAssembly(
       "target datalayout = \"p:64:64:64\"\n"
