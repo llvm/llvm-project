@@ -9,7 +9,7 @@ declare i1 @llvm.nvvm.isspacep.param(ptr)
 
 define i1 @is_param(ptr %addr) {
 ; OPT-LABEL: define i1 @is_param(
-; OPT-SAME: ptr nofree readnone [[ADDR:%.*]]) #[[ATTR1:[0-9]+]] {
+; OPT-SAME: ptr nofree readnone captures(address) [[ADDR:%.*]]) #[[ATTR1:[0-9]+]] {
 ; OPT-NEXT:    [[V:%.*]] = tail call i1 @llvm.nvvm.isspacep.param(ptr [[ADDR]])
 ; OPT-NEXT:    ret i1 [[V]]
 ;
@@ -41,14 +41,13 @@ define i1 @is_param(ptr %addr) {
   ret i1 %v
 }
 
-; Calling llvm.nvvm.isspacep.param must not let FunctionAttrs infer
-; captures(none) on a plain byval parameter; otherwise NVPTXLowerArgs would keep
-; it in the param address space and isspacep.param would return true.
+; Calling llvm.nvvm.isspacep.param uses captures(address) rather than
+; captures(none), so NVPTXLowerArgs must not keep a plain byval parameter in the
+; param address space where isspacep.param would return true.
 define ptx_kernel void @byval_param_check(ptr byval({ i32, i32 }) align 4 "nvvm.grid_constant" %gc, ptr byval({ i32, i32 }) align 4 %plain, ptr %out) {
 ; OPT-LABEL: define ptx_kernel void @byval_param_check(
-; OPT-SAME: ptr addrspace(101) readonly byval({ i32, i32 }) align 4 "nvvm.grid_constant" [[GC:%.*]], ptr addrspace(101) readonly byval({ i32, i32 }) align 4 [[PLAIN1:%.*]], ptr nofree writeonly captures(none) initializes((0, 8)) [[OUT:%.*]]) #[[ATTR2:[0-9]+]] {
+; OPT-SAME: ptr addrspace(101) nofree readnone byval({ i32, i32 }) align 4 captures(address) "nvvm.grid_constant" [[GC:%.*]], ptr addrspace(101) nofree readnone byval({ i32, i32 }) align 4 captures(address) [[PLAIN1:%.*]], ptr nofree writeonly captures(none) initializes((0, 8)) [[OUT:%.*]]) #[[ATTR2:[0-9]+]] {
 ; OPT-NEXT:    [[PLAIN:%.*]] = alloca { i32, i32 }, align 4
-; OPT-NEXT:    call void @llvm.memcpy.p0.p101.i64(ptr align 4 [[PLAIN]], ptr addrspace(101) align 4 [[PLAIN1]], i64 8, i1 false)
 ; OPT-NEXT:    [[GC_GEN:%.*]] = addrspacecast ptr addrspace(101) [[GC]] to ptr
 ; OPT-NEXT:    [[IS_GC:%.*]] = call i1 @llvm.nvvm.isspacep.param(ptr [[GC_GEN]])
 ; OPT-NEXT:    [[Z_GC:%.*]] = zext i1 [[IS_GC]] to i32

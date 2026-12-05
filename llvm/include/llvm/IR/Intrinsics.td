@@ -115,6 +115,11 @@ class IntrinsicArgAttr<AttrIndex idx, Attr attr, int value = 0>
 // NoCapture - The specified argument pointer is not captured by the intrinsic.
 class NoCapture<ArgIndex idx> : IntrinsicArgAttr<idx, Captures, 0>;
 
+// CapturesAddress - Only the address of the specified argument pointer may be
+// captured by the intrinsic, not its provenance. Encodes
+// CaptureInfo(CaptureComponents::Address).toIntValue().
+class CapturesAddress<ArgIndex idx> : IntrinsicArgAttr<idx, Captures, 0x33>;
+
 // NoAlias - The return value or the specified argument pointer is not aliasing
 // other "noalias" pointer arguments of the intrinsic wrt. the intrinsic scope.
 class NoAlias<AttrIndex idx> : IntrinsicArgAttr<idx, NoAlias>;
