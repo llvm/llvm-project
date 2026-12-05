@@ -2384,15 +2384,16 @@ multiclass sve_fp_2op_p_zds<bits<4> opc, string asm, SDPatternOperator op,
 
 multiclass sve_fp_2op_p_zds_bfloat<bits<4> opc, string asm,
                                    SDPatternOperator op,
-                                   DestructiveInstTypeEnum flags,
-                                   string revname="", bit isReverseInstr=0> {
+                                   DestructiveInstTypeEnum flags> {
   let DestructiveInstType = flags in {
   def NAME : sve_fp_2op_p_zds<0b00, opc, asm, ZPR16>,
-             SVEPseudo2Instr<NAME, 1>, SVEInstr2Rev<NAME , revname , isReverseInstr>;
+             SVEPseudo2Instr<NAME, 1>;
   }
 
   // BFSCALE (opc == 0b1001) requires different operand types.
   def : SVE_3_Op_Pat<nxv8bf16, op, nxv8i1, nxv8bf16, !if(!eq(opc, 0b1001), nxv8i16, nxv8bf16), !cast<Instruction>(NAME)>;
+  def : SVE_3_Op_Pat<nxv4bf16, op, nxv4i1, nxv4bf16, !if(!eq(opc, 0b1001), nxv8i16, nxv4bf16), !cast<Instruction>(NAME)>;
+  def : SVE_3_Op_Pat<nxv2bf16, op, nxv2i1, nxv2bf16, !if(!eq(opc, 0b1001), nxv8i16, nxv2bf16), !cast<Instruction>(NAME)>;
 }
 
 multiclass sve_fp_2op_p_zds_zeroing_hsd<string RealInstName,
@@ -2563,19 +2564,21 @@ class sve_fp_3op_p_zds_a<bits<2> sz, bits<2> opc, string asm, ZPRRegOp zprty>
 
   let Constraints = "$Zda = $_Zda";
   let ElementSize = zprty.ElementSize;
-  let DestructiveInstType = DestructiveTernaryCommWithRev;
+  let DestructiveInstType = DestructiveOther;
   let hasSideEffects = 0;
   let mayRaiseFPException = 1;
 }
 
 multiclass sve_fp_3op_p_zds_a<bits<2> opc, string asm, SDPatternOperator op,
                               string revname, bit isReverseInstr=0> {
+  let DestructiveInstType = DestructiveTernaryCommWithRev in {
   def _H : sve_fp_3op_p_zds_a<0b01, opc, asm, ZPR16>,
            SVEPseudo2Instr<NAME # _H, 1>, SVEInstr2Rev<NAME # _H, revname # _H, isReverseInstr>;
   def _S : sve_fp_3op_p_zds_a<0b10, opc, asm, ZPR32>,
            SVEPseudo2Instr<NAME # _S, 1>, SVEInstr2Rev<NAME # _S, revname # _S, isReverseInstr>;
   def _D : sve_fp_3op_p_zds_a<0b11, opc, asm, ZPR64>,
            SVEPseudo2Instr<NAME # _D, 1>, SVEInstr2Rev<NAME # _D, revname # _D, isReverseInstr>;
+  }
 
   def : SVE_4_Op_Pat<nxv8f16, op, nxv8i1, nxv8f16, nxv8f16, nxv8f16, !cast<Instruction>(NAME # _H)>;
   def : SVE_4_Op_Pat<nxv4f16, op, nxv4i1, nxv4f16, nxv4f16, nxv4f16, !cast<Instruction>(NAME # _H)>;
@@ -2587,8 +2590,7 @@ multiclass sve_fp_3op_p_zds_a<bits<2> opc, string asm, SDPatternOperator op,
 
 multiclass sve_fp_3op_p_zds_a_bfloat<bits<2> opc, string asm,
                                      SDPatternOperator op> {
-  def NAME : sve_fp_3op_p_zds_a<0b00, opc, asm, ZPR16>,
-           SVEPseudo2Instr<NAME, 1>, SVEInstr2Rev<NAME, "", 0>;
+  def NAME : sve_fp_3op_p_zds_a<0b00, opc, asm, ZPR16>;
 
   def : SVE_4_Op_Pat<nxv8bf16, op, nxv8i1, nxv8bf16, nxv8bf16, nxv8bf16, !cast<Instruction>(NAME)>;
   def : SVE_4_Op_Pat<nxv4bf16, op, nxv4i1, nxv4bf16, nxv4bf16, nxv4bf16, !cast<Instruction>(NAME)>;
