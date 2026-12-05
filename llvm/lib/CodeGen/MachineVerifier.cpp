@@ -567,6 +567,15 @@ bool MachineVerifier::verify(const MachineFunction &MF) {
   }
   visitMachineFunctionAfter();
 
+  if (TII && !ReportedErrs.hasError()) {
+    if (auto Error = TII->verifyFunction(MF)) {
+      if (Error->MI)
+        report(Error->Message.c_str(), Error->MI);
+      else
+        report(Error->Message.c_str(), &MF);
+    }
+  }
+
   // Clean up.
   regsLive.clear();
   regsDefined.clear();
