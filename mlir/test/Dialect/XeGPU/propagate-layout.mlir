@@ -1363,3 +1363,88 @@ func.func @loop_result_takes_yield_operand_layout(%a: !xegpu.tensor_desc<8x16xf1
   return
 }
 }
+
+// -----
+// scaling_truncf runs in the layout of its f4 result. The bf16 and f8 operands
+// are requested with the same bits per lane, lane_data [1, 1] and [1, 2], so
+// any layout conversion moves 8-bit or wider data instead of f4.
+gpu.module @test {
+// CHECK-LABEL: func.func @scaling_truncf_wide_operands(
+// CHECK-DAG: %[[IN:.*]] = arith.constant {layout_result_0 = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 1]>} dense<1.000000e+00> : vector<8x64xbf16>
+// CHECK-DAG: %[[SCALE:.*]] = arith.constant {layout_result_0 = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 2]>} dense<1.000000e+00> : vector<8x64xf8E8M0FNU>
+// CHECK: arith.scaling_truncf %[[IN]], %[[SCALE]] {layout_result_0 = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 4]>}
+func.func @scaling_truncf_wide_operands(%dst: !xegpu.mem_desc<8x64xf4E2M1FN>) {
+  %in = arith.constant dense<1.0> : vector<8x64xbf16>
+  %scale = arith.constant dense<1.0> : vector<8x64xf8E8M0FNU>
+  %r = arith.scaling_truncf %in, %scale : vector<8x64xbf16>, vector<8x64xf8E8M0FNU> to vector<8x64xf4E2M1FN>
+  xegpu.store_matrix %r, %dst[0, 0] <{layout = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 4]>}> : vector<8x64xf4E2M1FN>, !xegpu.mem_desc<8x64xf4E2M1FN>
+  return
+}
+}
+
+// -----
+// scaling_extf runs in the layout of its f4 source: the result takes lane_data
+// [1, 4] instead of the consumer's [1, 1], so the layout conversion moves the
+// bf16 result instead of f4. The f8 scale gets the same bits per lane.
+gpu.module @test {
+// CHECK-LABEL: func.func @scaling_extf_narrow_result_layout(
+// CHECK-DAG: %[[IN:.*]] = arith.constant {layout_result_0 = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 4]>} dense<5.000000e-01> : vector<8x64xf4E2M1FN>
+// CHECK-DAG: %[[SCALE:.*]] = arith.constant {layout_result_0 = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 2]>} dense<1.000000e+00> : vector<8x64xf8E8M0FNU>
+// CHECK: arith.scaling_extf %[[IN]], %[[SCALE]] {layout_result_0 = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 4]>}
+func.func @scaling_extf_narrow_result_layout(%dst: !xegpu.mem_desc<8x64xbf16>) {
+  %in = arith.constant dense<0.5> : vector<8x64xf4E2M1FN>
+  %scale = arith.constant dense<1.0> : vector<8x64xf8E8M0FNU>
+  %r = arith.scaling_extf %in, %scale : vector<8x64xf4E2M1FN>, vector<8x64xf8E8M0FNU> to vector<8x64xbf16>
+  xegpu.store_matrix %r, %dst[0, 0] <{layout = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 1]>}> : vector<8x64xbf16>, !xegpu.mem_desc<8x64xbf16>
+  return
+}
+}
+
+// -----
+// The rule is not limited to sub-byte types: scaling_truncf runs in the layout
+// of its f8 result, and the bf16 operand is requested with the same bits per
+// lane, lane_data [1, 1]. The f8 scale has the result's bitwidth.
+gpu.module @test {
+// CHECK-LABEL: func.func @scaling_truncf_bf16_to_f8(
+// CHECK-DAG: %[[IN:.*]] = arith.constant {layout_result_0 = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 1]>} dense<1.000000e+00> : vector<8x64xbf16>
+// CHECK-DAG: %[[SCALE:.*]] = arith.constant {layout_result_0 = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 2]>} dense<1.000000e+00> : vector<8x64xf8E8M0FNU>
+// CHECK: arith.scaling_truncf %[[IN]], %[[SCALE]] {layout_result_0 = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 2]>}
+func.func @scaling_truncf_bf16_to_f8(%dst: !xegpu.mem_desc<8x64xf8E4M3FN>) {
+  %in = arith.constant dense<1.0> : vector<8x64xbf16>
+  %scale = arith.constant dense<1.0> : vector<8x64xf8E8M0FNU>
+  %r = arith.scaling_truncf %in, %scale : vector<8x64xbf16>, vector<8x64xf8E8M0FNU> to vector<8x64xf8E4M3FN>
+  xegpu.store_matrix %r, %dst[0, 0] <{layout = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 2]>}> : vector<8x64xf8E4M3FN>, !xegpu.mem_desc<8x64xf8E4M3FN>
+  return
+}
+}
+
+// -----
+// extf runs in the layout of its f8 source: the result takes lane_data [1, 2]
+// instead of the consumer's [1, 1], so the layout conversion moves bf16.
+gpu.module @test {
+// CHECK-LABEL: func.func @extf_f8_to_bf16(
+// CHECK: %[[IN:.*]] = arith.constant {layout_result_0 = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 2]>} dense<1.000000e+00> : vector<8x64xf8E4M3FN>
+// CHECK: arith.extf %[[IN]] {layout_result_0 = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 2]>}
+func.func @extf_f8_to_bf16(%dst: !xegpu.mem_desc<8x64xbf16>) {
+  %in = arith.constant dense<1.0> : vector<8x64xf8E4M3FN>
+  %r = arith.extf %in : vector<8x64xf8E4M3FN> to vector<8x64xbf16>
+  xegpu.store_matrix %r, %dst[0, 0] <{layout = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 1]>}> : vector<8x64xbf16>, !xegpu.mem_desc<8x64xbf16>
+  return
+}
+}
+
+// -----
+// The consumer of extf is a slice layout. The lane_data of the slice's fastest
+// dim, dim 1 of the parent, is scaled for the f8 source: [1, 1] -> [1, 2].
+gpu.module @test {
+// CHECK-LABEL: func.func @extf_f8_to_bf16_slice(
+// CHECK: %[[IN:.*]] = arith.constant {layout_result_0 = #xegpu.slice<#xegpu.layout<lane_layout = [1, 16], lane_data = [1, 2]>, dims = [0]>} dense<1.000000e+00> : vector<64xf8E4M3FN>
+// CHECK: arith.extf %[[IN]] {layout_result_0 = #xegpu.slice<#xegpu.layout<lane_layout = [1, 16], lane_data = [1, 2]>, dims = [0]>}
+func.func @extf_f8_to_bf16_slice(%dst: !xegpu.mem_desc<8x64xbf16>) {
+  %in = arith.constant dense<1.0> : vector<64xf8E4M3FN>
+  %r = arith.extf %in : vector<64xf8E4M3FN> to vector<64xbf16>
+  %b = vector.broadcast %r : vector<64xbf16> to vector<8x64xbf16>
+  xegpu.store_matrix %b, %dst[0, 0] <{layout = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 1]>}> : vector<8x64xbf16>, !xegpu.mem_desc<8x64xbf16>
+  return
+}
+}

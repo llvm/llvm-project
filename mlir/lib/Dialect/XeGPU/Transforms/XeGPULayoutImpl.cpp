@@ -689,6 +689,29 @@ xegpu::inferBitCastSourceLayout(xegpu::DistributeLayoutAttr resLayout,
   return finalSrcLayout;
 }
 
+xegpu::DistributeLayoutAttr
+xegpu::scaleLaneDataByBitWidth(xegpu::DistributeLayoutAttr layout,
+                               ArrayRef<int64_t> shape, int fromBitWidth,
+                               int toBitWidth) {
+  SmallVector<int64_t> laneData = layout.getEffectiveLaneDataAsInt();
+  if (laneData.empty() || fromBitWidth == toBitWidth)
+    return layout;
+  // Each lane's elements are contiguous along the fastest dim.
+  int64_t dim = layout.getEffectiveOrderAsInt().front();
+  int64_t bitsPerLane = laneData[dim] * fromBitWidth;
+  if (bitsPerLane % toBitWidth != 0)
+    return nullptr;
+  int64_t newLaneData = bitsPerLane / toBitWidth;
+  int64_t laneTile = layout.getEffectiveLaneLayoutAsInt()[dim] * newLaneData;
+  if (shape[dim] % laneTile != 0)
+    return nullptr;
+  for (const SmallVector<int64_t> &data :
+       {layout.getEffectiveInstDataAsInt(), layout.getEffectiveSgDataAsInt()})
+    if (!data.empty() && data[dim] % laneTile != 0)
+      return nullptr;
+  return layout.setDimData(dim, /*sgData=*/-1, /*instData=*/-1, newLaneData);
+}
+
 /// Infers the source layout attribute for an interleave operation given the
 /// result layout attribute. Interleave doubles the size of the innermost
 /// dimension, so the layout inference is similar to bitcast where the source
