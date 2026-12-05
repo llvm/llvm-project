@@ -33,10 +33,9 @@ class Operator;
 class AddOperator;
 class AssumptionCache;
 class DominatorTree;
-class GEPOperator;
 class WithOverflowInst;
 struct KnownBits;
-struct KnownFPClass;
+class KnownFPClass;
 class Loop;
 class LoopInfo;
 class MDNode;
@@ -115,6 +114,19 @@ LLVM_ABI void adjustKnownFPClassForSelectArm(KnownFPClass &Known, Value *Cond,
                                              const SimplifyQuery &Q,
                                              unsigned Depth = 0);
 
+/// Choose the value to analyze for the incoming use \p U of \p PHI, avoiding
+/// recursion back into \p PHI. \p ValOut is normally the incoming value, but if
+/// that is a select or two-operand phi with \p PHI as one of its values, the
+/// other value is used instead. \p CtxIOut is set to the context instruction to
+/// use when analyzing \p ValOut. If \p PhiOut is non-null, it is set to the phi
+/// whose incoming block is terminated by \p CtxIOut.
+///
+/// If the incoming value is \p PHI itself, \p ValOut is set to \p PHI and the
+/// other outputs are left unchanged.
+LLVM_ABI void breakSelfRecursivePHI(const Use *U, const PHINode *PHI,
+                                    Value *&ValOut, Instruction *&CtxIOut,
+                                    const PHINode **PhiOut = nullptr);
+
 enum class NoCommonBitsSetResult {
   /// Not known to have no common set bits.
   Unknown,
@@ -141,14 +153,6 @@ LLVM_ABI bool haveNoCommonBitsSet(const WithCache<const Value *> &LHSCache,
 /// of two when defined. Supports values with integer or pointer type and
 /// vectors of integers. If 'OrZero' is set, then return true if the given
 /// value is either a power of two or zero.
-LLVM_ABI bool isKnownToBeAPowerOfTwo(const Value *V, const DataLayout &DL,
-                                     bool OrZero = false,
-                                     AssumptionCache *AC = nullptr,
-                                     const Instruction *CtxI = nullptr,
-                                     const DominatorTree *DT = nullptr,
-                                     bool UseInstrInfo = true,
-                                     unsigned Depth = 0);
-
 LLVM_ABI bool isKnownToBeAPowerOfTwo(const Value *V, bool OrZero,
                                      const SimplifyQuery &Q,
                                      unsigned Depth = 0);
@@ -186,13 +190,13 @@ LLVM_ABI bool isKnownNonNegative(const Value *V, const SimplifyQuery &SQ,
 
 /// Returns true if the given value is known be positive (i.e. non-negative
 /// and non-zero).
-LLVM_ABI bool isKnownPositive(const Value *V, const SimplifyQuery &SQ,
-                              unsigned Depth = 0);
+LLVM_ABI bool isKnownPositive(const WithCache<const Value *> &V,
+                              const SimplifyQuery &SQ, unsigned Depth = 0);
 
 /// Returns true if the given value is known be negative (i.e. non-positive
 /// and non-zero).
-LLVM_ABI bool isKnownNegative(const Value *V, const SimplifyQuery &SQ,
-                              unsigned Depth = 0);
+LLVM_ABI bool isKnownNegative(const WithCache<const Value *> &V,
+                              const SimplifyQuery &SQ, unsigned Depth = 0);
 
 /// Return true if the given values are known to be non-equal when defined.
 /// Supports scalar integer types only.
@@ -218,7 +222,10 @@ LLVM_ABI bool MaskedValueIsZero(const Value *V, const APInt &Mask,
 /// equal to each other, so we return 3. For vectors, return the number of
 /// sign bits for the vector element with the mininum number of known sign
 /// bits.
-LLVM_ABI unsigned ComputeNumSignBits(const Value *Op, const DataLayout &DL,
+LLVM_ABI unsigned computeNumSignBits(const Value *Op, const SimplifyQuery &Q,
+                                     unsigned Depth = 0);
+
+LLVM_ABI unsigned computeNumSignBits(const Value *Op, const DataLayout &DL,
                                      AssumptionCache *AC = nullptr,
                                      const Instruction *CtxI = nullptr,
                                      const DominatorTree *DT = nullptr,
@@ -229,10 +236,7 @@ LLVM_ABI unsigned ComputeNumSignBits(const Value *Op, const DataLayout &DL,
 /// i.e.  x == sext(trunc(x to MaxSignificantBits) to bitwidth(x)).
 /// Similar to the APInt::getSignificantBits function.
 LLVM_ABI unsigned ComputeMaxSignificantBits(const Value *Op,
-                                            const DataLayout &DL,
-                                            AssumptionCache *AC = nullptr,
-                                            const Instruction *CtxI = nullptr,
-                                            const DominatorTree *DT = nullptr,
+                                            const SimplifyQuery &SQ,
                                             unsigned Depth = 0);
 
 /// Map a call instruction to an intrinsic ID.  Libcalls which have equivalent
@@ -266,13 +270,6 @@ LLVM_ABI KnownFPClass computeKnownFPClass(const Value *V,
                                           FPClassTest InterestedClasses,
                                           const SimplifyQuery &SQ,
                                           unsigned Depth = 0);
-
-LLVM_ABI KnownFPClass computeKnownFPClass(
-    const Value *V, const DataLayout &DL,
-    FPClassTest InterestedClasses = fcAllFlags,
-    const TargetLibraryInfo *TLI = nullptr, AssumptionCache *AC = nullptr,
-    const Instruction *CtxI = nullptr, const DominatorTree *DT = nullptr,
-    bool UseInstrInfo = true, unsigned Depth = 0);
 
 /// Wrapper to account for known fast math flags at the use instruction.
 LLVM_ABI KnownFPClass computeKnownFPClass(
@@ -536,13 +533,6 @@ inline const AllocaInst *findAllocaForValue(const Value *V,
                                             bool OffsetZero = false) {
   return findAllocaForValue(const_cast<Value *>(V), OffsetZero);
 }
-
-/// Return true if the only users of this pointer are lifetime markers.
-LLVM_ABI bool onlyUsedByLifetimeMarkers(const Value *V);
-
-/// Return true if the only users of this pointer are lifetime markers or
-/// droppable instructions.
-LLVM_ABI bool onlyUsedByLifetimeMarkersOrDroppableInsts(const Value *V);
 
 /// Return true if the instruction doesn't potentially cross vector lanes. This
 /// condition is weaker than checking that the instruction is lanewise: lanewise
@@ -936,9 +926,8 @@ struct SelectPatternResult {
 ///
 /// -> LHS = %a, RHS = i32 4, *CastOp = Instruction::SExt
 ///
-LLVM_ABI SelectPatternResult
-matchSelectPattern(Value *V, Value *&LHS, Value *&RHS,
-                   Instruction::CastOps *CastOp = nullptr, unsigned Depth = 0);
+LLVM_ABI SelectPatternResult matchSelectPattern(
+    Value *V, Value *&LHS, Value *&RHS, Instruction::CastOps *CastOp = nullptr);
 
 inline SelectPatternResult matchSelectPattern(const Value *V, const Value *&LHS,
                                               const Value *&RHS) {
@@ -954,8 +943,8 @@ inline SelectPatternResult matchSelectPattern(const Value *V, const Value *&LHS,
 /// predicate and given values as its true/false operands would match.
 LLVM_ABI SelectPatternResult matchDecomposedSelectPattern(
     CmpInst *CmpI, Value *TrueVal, Value *FalseVal, Value *&LHS, Value *&RHS,
-    FastMathFlags FMF = FastMathFlags(), Instruction::CastOps *CastOp = nullptr,
-    unsigned Depth = 0);
+    FastMathFlags FMF = FastMathFlags(),
+    Instruction::CastOps *CastOp = nullptr);
 
 /// Determine the pattern for predicate `X Pred Y ? X : Y`.
 LLVM_ABI SelectPatternResult getSelectPattern(

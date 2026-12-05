@@ -740,7 +740,7 @@ bool NoStoreFuncVisitor::prettyPrintRegionName(const RegionVector &FieldChain,
     R = cast<SubRegion>(R)->getSuperRegion();
   }
   std::reverse(RegionSequence.begin(), RegionSequence.end());
-  RegionSequence.append(FieldChain.begin(), FieldChain.end());
+  llvm::append_range(RegionSequence, FieldChain);
 
   StringRef Sep;
   for (const MemRegion *R : RegionSequence) {
@@ -1708,10 +1708,6 @@ PathDiagnosticPieceRef StoreSiteFinder::VisitNode(const ExplodedNode *Succ,
   if (Options.Kind == TrackingKind::Condition && OriginSF &&
       !OriginSF->isParentOf(StoreSite->getStackFrame()))
     return nullptr;
-
-  // Okay, we've found the binding. Emit an appropriate message.
-  SmallString<256> sbuf;
-  llvm::raw_svector_ostream os(sbuf);
 
   StoreInfo SI = {StoreInfo::Assignment, // default kind
                   StoreSite,

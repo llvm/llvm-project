@@ -7,39 +7,40 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Transforms/Vectorize/SandboxVectorizer/Passes/LoadStoreVec.h"
-#include "llvm/ADT/DenseSet.h"
+#include "../../VectorizeOptions.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/SandboxIR/Constant.h"
 #include "llvm/SandboxIR/Instruction.h"
 #include "llvm/SandboxIR/Module.h"
 #include "llvm/SandboxIR/Region.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/InstructionCost.h"
 #include "llvm/Transforms/Vectorize/SandboxVectorizer/Debug.h"
 #include "llvm/Transforms/Vectorize/SandboxVectorizer/Legality.h"
 #include "llvm/Transforms/Vectorize/SandboxVectorizer/RegionWithScore.h"
-#include "llvm/Transforms/Vectorize/SandboxVectorizer/Scheduler.h"
 #include "llvm/Transforms/Vectorize/SandboxVectorizer/VecUtils.h"
 
 namespace llvm {
-
-extern cl::opt<int> CostThreshold; // Defined in TransactionAcceptOrRevert.cpp
 
 namespace sandboxir {
 
 #define DEBUG_PREFIX_LOCAL DEBUG_PREFIX "LoadStoreVec: "
 
+/// \returns true if \p Ty is a pointer, or a vector of pointers, in a
+/// non-integral address space, which has no stable integer representation.
+static bool isNonIntegralPtr(Type *Ty, const DataLayout &DL) {
+  Type *ScalarTy = Ty->getScalarType();
+  return ScalarTy->isPointerTy() &&
+         DL.isNonIntegralAddressSpace(ScalarTy->getPointerAddressSpace());
+}
+
 std::optional<Type *> LoadStoreVec::canVectorize(BndlRef<Instruction *> Bndl) {
-  // Check if in the same BB.
-  if (LegalityAnalysis::differentBlock(Bndl))
-    return std::nullopt;
+  LLVM_DEBUG(dbgs() << DEBUG_PREFIX << "canVectorize() Bundle:\n";
+             VecUtils::dump(Bndl));
+  const auto &LegalityRes = Legality->canVectorizeLSV(Bndl);
+  LLVM_DEBUG(dbgs() << DEBUG_PREFIX << "Legality: " << LegalityRes << "\n");
 
-  // Check if instructions repeat.
-  if (!LegalityAnalysis::areUnique(Bndl))
+  if (LegalityRes.getSubclassID() != LegalityResultID::Widen)
     return std::nullopt;
-
-  // Check scheduling.
-  if (!Sched->trySchedule(Bndl))
-    return std::nullopt;
-
   return VecUtils::getCombinedVectorTypeFor(Bndl, *DL);
 }
 
@@ -57,7 +58,8 @@ bool LoadStoreVec::acceptOrRevert() {
   LLVM_DEBUG(dbgs() << DEBUG_PREFIX_LOCAL << "CostGain=" << CostGain
                     << " (After=" << CostAfter << " Before=" << CostBefore
                     << ")\n");
-  if (CostGain > CostThreshold) {
+  const VectorizeOptions &Opts = getVectorizeOptions(*Ctx);
+  if (CostGain > Opts.sbvec_cost_threshold) {
     LLVM_DEBUG(dbgs() << DEBUG_PREFIX_LOCAL << "Not profitable, reverting.\n");
     Ctx->revert();
     return false;
@@ -67,62 +69,272 @@ bool LoadStoreVec::acceptOrRevert() {
   return true;
 }
 
-LoadInst *LoadStoreVec::createVectorLoad(BndlRef<Instruction *> Loads) {
-  if (!VecUtils::areConsecutive<LoadInst, Instruction>(
-          Loads, A->getScalarEvolution(), *DL))
-    return nullptr;
-  if (!canVectorize(Loads))
-    return nullptr;
-
-  Type *Ty = VecUtils::getCombinedVectorTypeFor(Loads, *DL);
-  Value *LdPtr = cast<LoadInst>(Loads[0])->getPointerOperand();
-  // TODO: Compute alignment.
-  Align LdAlign(1);
-  auto LdWhereIt = std::next(VecUtils::getLowest(Loads)->getIterator());
-  return LoadInst::create(Ty, LdPtr, LdAlign, LdWhereIt, *Ctx, "VecIinitL");
+/// \returns \p ElemTy if \p N is 1, otherwise < \p N x \p ElemTy >.
+static Type *getWidenedType(Type *ElemTy, unsigned N) {
+  assert(!ElemTy->isVectorTy() && "Expected a scalar element type!");
+  return N == 1 ? ElemTy : FixedVectorType::get(ElemTy, N);
 }
 
-Constant *LoadStoreVec::createConstantVector(BndlRef<Constant *> Operands) {
-  SmallVector<Constant *, 8> Constants;
-  Constants.reserve(Operands.size());
-  for (Constant *COp : Operands) {
+template <typename TypeRangeT>
+bool LoadStoreVec::canUnpack(FixedVectorType *FromTy, TypeRangeT ToTypes) {
+  Type *VecElemTy = FromTy->getElementType();
+  return all_of(ToTypes, [this, VecElemTy](Type *ToTy) {
+    unsigned NumElems =
+        Utils::getNumBits(ToTy, *DL) / Utils::getNumBits(VecElemTy, *DL);
+    return SameSizeReinterpret::canReinterpret(
+        getWidenedType(VecElemTy, NumElems), ToTy, *DL);
+  });
+}
+
+/// Replaces the uses of \p V for which \p ShouldReplace returns true with the
+/// value returned by \p NewValBuilder.
+static void lazyRAUWIf(Value *V, function_ref<bool(const Use &)> ShouldReplace,
+                       function_ref<Value *()> NewValBuilder) {
+  Value *NewVal = nullptr;
+  for (auto It = V->use_begin(), E = V->use_end(); It != E;) {
+    Use U = *It;
+    ++It; // Advance first: U.set() unlinks U from V's use list.
+    if (!ShouldReplace(U))
+      continue;
+    if (NewVal == nullptr)
+      NewVal = NewValBuilder();
+    U.set(NewVal);
+  }
+}
+
+void LoadStoreVec::unpackIfNeeded(LoadInst *VecLoad,
+                                  BndlRef<Instruction *> OrigLoads,
+                                  BndlRef<Instruction *> SkipUsers) {
+  Type *VecElemTy = cast<FixedVectorType>(VecLoad->getType())->getElementType();
+  BasicBlock::iterator WhereIt = std::next(VecLoad->getIterator());
+  unsigned Lane = 0;
+  for (Instruction *I : OrigLoads) {
+    auto *Orig = cast<LoadInst>(I);
+    unsigned NumElems = Utils::getNumBits(Orig->getType(), *DL) /
+                        Utils::getNumBits(VecElemTy, *DL);
+    Type *LanesTy = getWidenedType(VecElemTy, NumElems);
+    auto CreateUnpack = [&, Lane]() -> Value * {
+      Value *Unpacked = VecUtils::unpack(VecLoad, LanesTy, Lane, WhereIt);
+      return SameSizeReinterpret::reinterpretValue(Unpacked, Orig->getType(),
+                                                   WhereIt, *Ctx, *DL);
+    };
+
+    // This is used instead of the usual `Value::replaceUsesWithIf()` because
+    // that API takes the replacement value up front. Here the replacement (an
+    // unpack plus possible reinterpret casts) is materialized as new
+    // instructions, so building it eagerly would leave dead instructions behind
+    // whenever no use ends up being replaced (e.g. all users are in the skip
+    // list). Instead,
+    // \p NewValBuilder is invoked lazily, at most once, only when the first use
+    // that needs replacing is found.
+    lazyRAUWIf(
+        Orig,
+        [&SkipUsers](const Use &U) {
+          return !is_contained(SkipUsers, U.getUser());
+        },
+        CreateUnpack);
+    Lane += VecUtils::getNumLanes(LanesTy);
+  }
+}
+
+LoadInst *LoadStoreVec::createVectorLoad(BndlRef<Instruction *> Loads) {
+  Type *Ty = VecUtils::getCombinedVectorTypeFor(Loads, *DL);
+  Value *LdPtr = cast<LoadInst>(Loads[0])->getPointerOperand();
+  Align LdAlign = VecUtils::getVecAlignment(Loads);
+  auto LdWhereIt = std::next(VecUtils::getLowest(Loads)->getIterator());
+  auto *VecL =
+      LoadInst::create(Ty, LdPtr, LdAlign, LdWhereIt, *Ctx, "VecIinitL");
+  Utils::propagateMetadataForVectorization(VecL, Loads);
+  return VecL;
+}
+
+bool SameSizeReinterpret::canReinterpret(Type *SrcTy, Type *DestTy,
+                                         const DataLayout &DL) {
+  return !isNonIntegralPtr(SrcTy, DL) && !isNonIntegralPtr(DestTy, DL);
+}
+
+Type *SameSizeReinterpret::getIntTypeFor(Type *Ty, const DataLayout &DL) {
+  Context &Ctx = Ty->getContext();
+  if (auto *VecTy = dyn_cast<FixedVectorType>(Ty)) {
+    auto *ElmIntTy =
+        IntegerType::get(Ctx, Utils::getNumBits(VecTy->getElementType(), DL));
+    return FixedVectorType::get(ElmIntTy, VecTy->getNumElements());
+  }
+  return IntegerType::get(Ctx, Utils::getNumBits(Ty, DL));
+}
+
+SmallVector<SameSizeReinterpret::CastStep, 3>
+SameSizeReinterpret::getCastChain(Type *SrcTy, Type *DestTy,
+                                  const DataLayout &DL) {
+  assert(canReinterpret(SrcTy, DestTy, DL) &&
+         "Cannot reinterpret a non-integral pointer!");
+  assert(Utils::getNumBits(SrcTy, DL) == Utils::getNumBits(DestTy, DL) &&
+         "Expected types of the same size!");
+  SmallVector<CastStep, 3> Chain;
+  if (SrcTy == DestTy)
+    return Chain;
+  Type *Ty = SrcTy;
+  if (Ty->getScalarType()->isPointerTy()) {
+    Ty = getIntTypeFor(Ty, DL);
+    Chain.emplace_back(Instruction::Opcode::PtrToInt, Ty);
+  }
+  bool DestIsPtr = DestTy->getScalarType()->isPointerTy();
+  Type *BitCastTy = DestIsPtr ? getIntTypeFor(DestTy, DL) : DestTy;
+  if (Ty != BitCastTy)
+    Chain.emplace_back(Instruction::Opcode::BitCast, BitCastTy);
+  if (DestIsPtr)
+    Chain.emplace_back(Instruction::Opcode::IntToPtr, DestTy);
+  // ptrtoint, bitcast, and inttoptr, with any step omitted. A vector of
+  // pointers and a scalar pointer of the same width need all three.
+  assert(Chain.size() <= 3 && "Unexpected reinterpret cast chain!");
+  return Chain;
+}
+
+Value *SameSizeReinterpret::reinterpretValue(Value *V, Type *DestTy,
+                                             BasicBlock::iterator WhereIt,
+                                             Context &Ctx,
+                                             const DataLayout &DL) {
+  if (!canReinterpret(V->getType(), DestTy, DL))
+    return nullptr;
+  Value *NewV = V;
+  for (auto [Opc, Ty] : getCastChain(V->getType(), DestTy, DL))
+    NewV = CastInst::create(Ty, Opc, NewV, WhereIt, Ctx, "VCast");
+  return NewV;
+}
+
+Constant *SameSizeReinterpret::reinterpretConstant(Constant *C, Type *DestTy,
+                                                   const DataLayout &DL) {
+  if (!canReinterpret(C->getType(), DestTy, DL))
+    return nullptr;
+  Constant *NewC = C;
+  for (auto [Opc, Ty] : getCastChain(C->getType(), DestTy, DL)) {
+    switch (Opc) {
+    case Instruction::Opcode::PtrToInt:
+      NewC = ConstantExpr::getPtrToInt(NewC, Ty);
+      break;
+    case Instruction::Opcode::BitCast:
+      NewC = ConstantExpr::getBitCast(NewC, Ty);
+      break;
+    case Instruction::Opcode::IntToPtr:
+      NewC = ConstantExpr::getIntToPtr(NewC, Ty);
+      break;
+    default:
+      llvm_unreachable("Unexpected cast in reinterpret chain!");
+    }
+  }
+  return NewC;
+}
+
+Constant *LoadStoreVec::createConstantVector(BndlRef<Constant *> Constants) {
+  auto *VecTy =
+      cast<FixedVectorType>(VecUtils::getCombinedVectorTypeFor(Constants, *DL));
+  auto *LaneTy = VecTy->getScalarType();
+  unsigned LaneBits = Utils::getNumBits(LaneTy, *DL);
+  assert(all_of(Constants,
+                [&](Value *V) {
+                  return Utils::getNumBits(V, *DL) % LaneBits == 0;
+                }) &&
+         "Chain contains a constant which cannot be converted or split");
+
+  // Some of the contents of Constants may be vectors, like <i8 1, i8 2>.
+  // Collect each scalar element in ConstantElements.
+  SmallVector<Constant *, 4> ConstantElements;
+  for (Constant *COp : Constants) {
     if (auto *AggrCOp = dyn_cast<ConstantAggregate>(COp)) {
       // If the operand is a constant aggregate, then append all its elements.
+      // TODO: Flatten nested aggregates such as {i32, {i32, <2 x i32>}} in a
+      // follow-up.
       for (Value *Elm : AggrCOp->operands())
-        Constants.push_back(cast<Constant>(Elm));
+        ConstantElements.push_back(cast<Constant>(Elm));
     } else if (auto *SeqCOp = dyn_cast<ConstantDataSequential>(COp)) {
       for (auto ElmIdx : seq<unsigned>(SeqCOp->getNumElements()))
-        Constants.push_back(SeqCOp->getElementAsConstant(ElmIdx));
+        ConstantElements.push_back(SeqCOp->getElementAsConstant(ElmIdx));
     } else if (auto *Zero = dyn_cast<ConstantAggregateZero>(COp)) {
       auto *ZeroElm = Zero->getSequentialElement();
       for ([[maybe_unused]] auto Cnt :
            seq<unsigned>(Zero->getElementCount().getFixedValue()))
-        Constants.push_back(ZeroElm);
+        ConstantElements.push_back(ZeroElm);
     } else if (isa<ConstantInt>(COp) && isa<VectorType>(COp->getType())) {
       auto *Elm = ConstantInt::get(*Ctx, cast<ConstantInt>(COp)->getValue());
       for ([[maybe_unused]] auto Cnt :
            seq<unsigned>(cast<VectorType>(COp->getType())
                              ->getElementCount()
                              .getFixedValue()))
-        Constants.push_back(Elm);
+        ConstantElements.push_back(Elm);
     } else if (isa<ConstantFP>(COp) && isa<VectorType>(COp->getType())) {
       auto *Elm = ConstantFP::get(cast<ConstantFP>(COp)->getValue(), *Ctx);
       for ([[maybe_unused]] auto Cnt :
            seq<unsigned>(cast<VectorType>(COp->getType())
                              ->getElementCount()
                              .getFixedValue()))
-        Constants.push_back(Elm);
+        ConstantElements.push_back(Elm);
+    } else if (isa<PoisonValue>(COp) && isa<VectorType>(COp->getType())) {
+      auto *Elm =
+          PoisonValue::get(cast<VectorType>(COp->getType())->getElementType());
+      for ([[maybe_unused]] auto Cnt :
+           seq<unsigned>(cast<VectorType>(COp->getType())
+                             ->getElementCount()
+                             .getFixedValue()))
+        ConstantElements.push_back(Elm);
+    } else if (isa<VectorType>(COp->getType())) {
+      // TODO: Flatten the remaining vector constants.
+      return nullptr;
     } else {
-      Constants.push_back(COp);
+      ConstantElements.push_back(COp);
     }
   }
-  return ConstantVector::get(Constants);
+
+  // The elements in ConstantElements may not be of the same type, so we need to
+  // convert them to LaneTy such that we end up getting a vector
+  // <ConstantElements.size() x LaneTy>. This may involve converting integers to
+  // floats (e.g., float 1.0 to i32 0x3f800000), widening or slicing values if
+  // not at LaneTy bit-width (e.g., i16 0x0101 to i8 0x01, i8 0x01 on
+  // little-endian), or a combination of the two.
+  SmallVector<Constant *, 8> LaneTyConstants;
+  LaneTyConstants.reserve(ConstantElements.size());
+  for (Constant *C : ConstantElements) {
+    unsigned Bits = Utils::getNumBits(C, *DL);
+    if (Bits == LaneBits) {
+      Constant *Lane = SameSizeReinterpret::reinterpretConstant(C, LaneTy, *DL);
+      if (Lane == nullptr)
+        return nullptr;
+      LaneTyConstants.push_back(Lane);
+    } else if (Bits > LaneBits) {
+      // C is wider than LaneTy, so slice it into LaneTy-sized pieces. That
+      // needs a known bit pattern. A ConstantExpr (for example, ptrtoint of a
+      // global) or a global's address is only known at link time and cannot
+      // be sliced.
+      if (!isa<ConstantInt, ConstantFP, ConstantPointerNull>(C))
+        return nullptr;
+      APInt Val;
+      if (auto *CI = dyn_cast<ConstantInt>(C))
+        Val = CI->getValue();
+      else if (auto *CFP = dyn_cast<ConstantFP>(C))
+        Val = CFP->getValue().bitcastToAPInt();
+      else
+        Val = APInt::getZero(Bits);
+      unsigned NumSlices = Bits / LaneBits;
+      for (unsigned SliceIdx : seq<unsigned>(NumSlices)) {
+        unsigned EndianAwareSlice =
+            DL->isLittleEndian() ? SliceIdx : NumSlices - 1 - SliceIdx;
+        // extractBits returns an integer. Convert that slice back to LaneTy
+        // without changing its bits, so a float lane stays a float.
+        Constant *SliceCInt = ConstantInt::get(
+            *Ctx, Val.extractBits(LaneBits, EndianAwareSlice * LaneBits));
+        Constant *SliceC =
+            SameSizeReinterpret::reinterpretConstant(SliceCInt, LaneTy, *DL);
+        if (SliceC == nullptr)
+          return nullptr;
+        LaneTyConstants.push_back(SliceC);
+      }
+    } else {
+      llvm_unreachable("Vector element type size was calculated incorrectly");
+    }
+  }
+  return ConstantVector::get(LaneTyConstants);
 }
 
 bool LoadStoreVec::vectorizeStores(BndlRef<Instruction *> Stores, Region &Rgn) {
-  if (!VecUtils::areConsecutive<StoreInst, Instruction>(
-          Stores, A->getScalarEvolution(), *DL))
-    return false;
   if (!canVectorize(Stores))
     return false;
   SmallVector<Value *, 4> Operands;
@@ -134,21 +346,13 @@ bool LoadStoreVec::vectorizeStores(BndlRef<Instruction *> Stores, Region &Rgn) {
   BasicBlock *BB = Stores[0]->getParent();
   // TODO: For now we only support load operands.
   // TODO: For now we don't cross BBs.
-  // TODO: For now don't vectorize if the loads have external uses.
-  bool AllLoads = all_of(Operands, [BB](Value *V) {
+  bool AllLoadsInSameBB = all_of(Operands, [BB](Value *V) {
     auto *LI = dyn_cast<LoadInst>(V);
-    if (LI == nullptr)
-      return false;
-    // TODO: For now we don't cross BBs.
-    if (LI->getParent() != BB)
-      return false;
-    if (LI->hasNUsesOrMore(2))
-      return false;
-    return true;
+    return LI && LI->getParent() == BB;
   });
   bool AllConstants =
       all_of(Operands, [](Value *V) { return isa<Constant>(V); });
-  if (!AllLoads && !AllConstants)
+  if (!AllLoadsInSameBB && !AllConstants)
     return false;
 
   // Vectorizing mixed floats and integers with external uses may not be
@@ -156,33 +360,56 @@ bool LoadStoreVec::vectorizeStores(BndlRef<Instruction *> Stores, Region &Rgn) {
   saveIR(Rgn);
   Value *VecOp = nullptr;
   SmallVector<Instruction *, 8> Loads;
-  if (AllLoads) {
+  SmallVector<Type *, 8> TypeVec;
+  if (AllLoadsInSameBB) {
     Loads.reserve(Operands.size());
-    for (Value *Op : Operands)
+    TypeVec.reserve(Operands.size());
+    for (Value *Op : Operands) {
       Loads.push_back(cast<Instruction>(Op));
-    VecOp = createVectorLoad(Loads);
-    if (VecOp == nullptr) {
+      TypeVec.push_back(Op->getType());
+    }
+
+    std::optional<Type *> LoadsVecTy = canVectorize(Loads);
+
+    if (!LoadsVecTy) {
+      // TODO: Add an optimization remark
       Ctx->accept();
       return false;
     }
+    if (!canUnpack(cast<FixedVectorType>(*LoadsVecTy), TypeVec)) {
+      // TODO: Add an optimization remark
+      Ctx->accept();
+      return false;
+    }
+
+    VecOp = createVectorLoad(Loads);
+    assert(VecOp != nullptr && "Expected vector value!");
   } else if (AllConstants) {
     SmallVector<Constant *, 8> Constants;
     Constants.reserve(Operands.size());
     for (Value *Op : Operands)
       Constants.push_back(cast<Constant>(Op));
     VecOp = createConstantVector(Constants);
+    if (VecOp == nullptr) {
+      Ctx->accept();
+      return false;
+    }
   }
 
   // Generate vector store.
   Value *StPtr = cast<StoreInst>(Stores[0])->getPointerOperand();
-  // TODO: Compute alignment.
-  Align StAlign(1);
+  Align StAlign = VecUtils::getVecAlignment(Stores);
   auto StWhereIt = std::next(VecUtils::getLowest(Stores)->getIterator());
-  StoreInst::create(VecOp, StPtr, StAlign, StWhereIt, *Ctx);
+  auto *VecS = StoreInst::create(VecOp, StPtr, StAlign, StWhereIt, *Ctx);
+  Utils::propagateMetadataForVectorization(VecS, Stores);
 
-  DeadInstrMorgue.collectPotentiallyDeadInstrs(Stores);
-  if (AllLoads)
+  if (AllLoadsInSameBB) {
+    // The scalar stores are about to be erased, so only unpack the loads for
+    // their other users.
+    unpackIfNeeded(cast<LoadInst>(VecOp), Loads, Stores);
     DeadInstrMorgue.collectPotentiallyDeadInstrs<Instruction>(Loads);
+  }
+  DeadInstrMorgue.collectPotentiallyDeadInstrs(Stores);
   DeadInstrMorgue.tryEraseDeadInstrs();
 
   return acceptOrRevert();
@@ -190,37 +417,21 @@ bool LoadStoreVec::vectorizeStores(BndlRef<Instruction *> Stores, Region &Rgn) {
 
 LoadInst *LoadStoreVec::vectorizeLoads(BndlRef<Instruction *> Loads,
                                        Region &Rgn) {
-  if (!VecUtils::areConsecutive<LoadInst, Instruction>(
-          Loads, A->getScalarEvolution(), *DL))
-    return nullptr;
   auto VecTy = canVectorize(Loads);
   if (!VecTy)
     return nullptr;
 
-  // TODO: Support mixed-type top-level load chains.
-  Type *VecElemTy = cast<FixedVectorType>(*VecTy)->getElementType();
-  if (!all_of(Loads, [VecElemTy](Instruction *I) {
-        return VecUtils::getElementType(I->getType()) == VecElemTy;
-      }))
+  // Each load is unpacked from the lanes it occupies in the vector and, for a
+  // chain of mixed types, reinterpreted back as the type of the load.
+  if (!canUnpack(cast<FixedVectorType>(*VecTy),
+                 map_range(Loads, [](Instruction *I) { return I->getType(); })))
     return nullptr;
 
   saveIR(Rgn);
 
   auto *VecLoad = createVectorLoad(Loads);
-  if (VecLoad == nullptr) {
-    Ctx->accept();
-    return nullptr;
-  }
-
-  BasicBlock::iterator WhereIt = std::next(VecLoad->getIterator());
-  for (auto [Lane, OrigV] : VecUtils::enumerateLanes(Loads)) {
-    auto *OrigLoad = cast<LoadInst>(OrigV);
-    if (OrigLoad->hasNUses(0))
-      continue;
-    Value *Unpacked =
-        VecUtils::unpack(VecLoad, OrigLoad->getType(), Lane, WhereIt);
-    OrigLoad->replaceAllUsesWith(Unpacked);
-  }
+  assert(VecLoad != nullptr && "Expected vector load");
+  unpackIfNeeded(VecLoad, Loads);
 
   DeadInstrMorgue.collectPotentiallyDeadInstrs(Loads);
   DeadInstrMorgue.tryEraseDeadInstrs();
@@ -238,13 +449,31 @@ bool LoadStoreVec::runOnRegion(Region &Rgn, const Analyses &RegionAnalyses) {
   DL = &F.getParent()->getDataLayout();
   Ctx = &F.getContext();
   A = &RegionAnalyses;
-  Sched =
-      std::make_unique<Scheduler>(A->getAA(), *Ctx, SchedDirection::BottomUp);
-
+  InstrMaps IMaps;
   auto Opc = Bndl[0]->getOpcode();
   assert(
       all_of(Bndl, [Opc](Instruction *I) { return I->getOpcode() == Opc; }) &&
       "Expected a homogeneous seed slice!");
+
+  SchedDirection Dir;
+  switch (Opc) {
+  case Instruction::Opcode::Load:
+    Dir = SchedDirection::TopDown;
+    break;
+  case Instruction::Opcode::Store:
+    Dir = SchedDirection::BottomUp;
+    break;
+  default:
+    llvm_unreachable("Expected Load or Store");
+  }
+
+  LegalityAnalysis L(A->getAA(), A->getScalarEvolution(),
+                     F.getParent()->getDataLayout(), A->getTTI(),
+                     F.getContext(), IMaps, Dir);
+  Legality = &L;
+
+  // Save state for the top-level roll-back if not Changed (below).
+  Ctx->save();
 
   bool Changed = false;
   switch (Opc) {
@@ -257,7 +486,13 @@ bool LoadStoreVec::runOnRegion(Region &Rgn, const Analyses &RegionAnalyses) {
   default:
     llvm_unreachable("Expected Load or Store");
   }
-  Sched.reset();
+
+  // The IR may have changed even if Changed == false, because of scheduling.
+  // So to be save revert the state.
+  if (!Changed)
+    Ctx->revert();
+  else
+    Ctx->accept();
   return Changed;
 }
 

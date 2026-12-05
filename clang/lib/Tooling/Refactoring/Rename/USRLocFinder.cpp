@@ -500,16 +500,6 @@ private:
     return getClosestAncestorDecl(Parents[0]);
   }
 
-  // Get the parent typeLoc of a given typeLoc. If there is no such parent,
-  // return nullptr.
-  const TypeLoc *getParentTypeLoc(TypeLoc Loc) const {
-    auto Parents = Context.getParents(Loc);
-    // FIXME: figure out how to handle it when there are multiple parents.
-    if (Parents.size() != 1)
-      return nullptr;
-    return Parents[0].get<TypeLoc>();
-  }
-
   // Check whether the USR of a given Decl is in the USRSet.
   bool isInUSRSet(const Decl *Decl) const {
     auto USR = getUSRForDecl(Decl);

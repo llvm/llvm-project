@@ -27,6 +27,7 @@
 ; CHECK:   scalarize-masked-mem-intrin
 ; CHECK:   expand-reductions
 ; CHECK:   codegenprepare
+; CHECK:   sjlj-eh-prepare
 ; CHECK:   dwarf-eh-prepare
 ; CHECK:   inline-asm-prepare
 ; CHECK:   safe-stack
@@ -51,7 +52,6 @@
 ; CHECK:     init-undef
 ; CHECK:     process-implicit-defs
 ; CHECK:     unreachable-mbb-elimination
-; CHECK:     require<live-vars>
 ; CHECK:     require<machine-loops>
 ; CHECK:     phi-node-elimination
 ; CHECK:     two-address-instruction
@@ -82,7 +82,7 @@
 ; CHECK:     lanai-delay-slot-fillter
 ; CHECK:     funclet-layout
 ; CHECK:     remove-loads-into-fake-uses
-; CHECK:     StackMapLivenessPass
+; CHECK:     stackmap-liveness
 ; CHECK:     live-debug-values
 ; CHECK:     machine-sanmd
 ; CHECK:     stack-frame-layout

@@ -2346,7 +2346,7 @@ public:
 
   LogicalResult matchAndRewrite(ReinterpretCastOp op,
                                 PatternRewriter &rewriter) const override {
-    unsigned srcStaticCount = llvm::count_if(
+    auto srcStaticCount = llvm::count_if(
         llvm::concat<OpFoldResult>(op.getMixedOffsets(), op.getMixedSizes(),
                                    op.getMixedStrides()),
         [](OpFoldResult ofr) { return isa<Attribute>(ofr); });
@@ -3050,12 +3050,15 @@ LogicalResult ReshapeOp::verify() {
   if (resultMemRefType) {
     if (!resultMemRefType.getLayout().isIdentity())
       return emitOpError("result memref type should have identity affine map");
-    if (shapeSize == ShapedType::kDynamic)
+    if (ShapedType::isDynamic(shapeSize))
       return emitOpError("cannot use shape operand with dynamic length to "
                          "reshape to statically-ranked memref type");
     if (shapeSize != resultMemRefType.getRank())
       return emitOpError(
           "length of shape operand differs from the result's memref rank");
+  } else if (ShapedType::isStatic(shapeSize)) {
+    return emitOpError("cannot use shape operand with static length to "
+                       "reshape to unranked memref type");
   }
   return success();
 }
@@ -3618,13 +3621,22 @@ public:
     if (!CastOp::canFoldIntoConsumerOp(castOp))
       return failure();
 
+    // The cast source may have more static dimensions than the current
+    // subview source. Do not fold if the subview would statically run
+    // out-of-bounds on the cast source: the new op would not verify.
+    auto castSrcType = llvm::cast<MemRefType>(castOp.getSource().getType());
+    SliceBoundsVerificationResult sliceResult = verifyInBoundsSlice(
+        castSrcType.getShape(), subViewOp.getMixedOffsets(),
+        subViewOp.getMixedSizes(), subViewOp.getMixedStrides());
+    if (!sliceResult.isValid)
+      return failure();
+
     // Compute the SubViewOp result type after folding the MemRefCastOp. Use
     // the MemRefCastOp source operand type to infer the result type and the
     // current SubViewOp source operand type to compute the dropped dimensions
     // if the operation is rank-reducing.
     auto resultType = getCanonicalSubViewResultType(
-        subViewOp.getType(), subViewOp.getSourceType(),
-        llvm::cast<MemRefType>(castOp.getSource().getType()),
+        subViewOp.getType(), subViewOp.getSourceType(), castSrcType,
         subViewOp.getMixedOffsets(), subViewOp.getMixedSizes(),
         subViewOp.getMixedStrides());
     if (!resultType)

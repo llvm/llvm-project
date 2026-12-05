@@ -11,21 +11,69 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMConstantOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
 #include "mlir/IR/DialectRegistry.h"
 #include "mlir/Target/LLVMIR/LLVMTranslationInterface.h"
 #include "mlir/Target/LLVMIR/ModuleTranslation.h"
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/Frontend/Offloading/Utility.h"
 #include "llvm/IR/Constant.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/GlobalVariable.h"
+#include "llvm/IR/MDBuilder.h"
 #include "llvm/IR/Metadata.h"
+#include "llvm/Support/AMDGPUAddrSpace.h"
 
 using namespace llvm;
 
 namespace cir {
 namespace direct {
+
+namespace {
+/// Emits the -fgpu-rdc offloading entries once the globals they refer to have
+/// been translated.
+class CUDAOffloadEntries : public mlir::LLVM::ModuleTranslation::Extension {
+public:
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(CUDAOffloadEntries)
+
+  CUDAOffloadEntries(mlir::ModuleOp mod, mlir::ArrayAttr entries,
+                     llvm::Module &llvmModule)
+      : mod(mod), entries(entries), llvmModule(llvmModule) {}
+
+  mlir::LogicalResult finalize() override {
+    for (auto entry : entries.getAsRange<cir::CUDAOffloadEntryAttr>()) {
+      mlir::FlatSymbolRefAttr aux = entry.getAuxAddr();
+      llvm::GlobalValue *addr =
+          llvmModule.getNamedValue(entry.getAddr().getValue());
+      llvm::GlobalValue *auxAddr =
+          aux ? llvmModule.getNamedValue(aux.getValue()) : nullptr;
+      if (!addr || (aux && !auxAddr))
+        return mod.emitError("offloading entry refers to undefined symbol ")
+               << (addr ? aux : entry.getAddr());
+      llvm::offloading::emitOffloadingEntry(
+          llvmModule, static_cast<llvm::object::OffloadKind>(entry.getKind()),
+          addr, entry.getName(), entry.getSize(), entry.getFlags(),
+          entry.getData(), auxAddr);
+    }
+    return mlir::success();
+  }
+
+private:
+  mlir::ModuleOp mod;
+  mlir::ArrayAttr entries;
+  llvm::Module &llvmModule;
+};
+
+/// Distinct type id nodes for internal types, one per id in the module.
+class InternalTypeIds : public mlir::LLVM::ModuleTranslation::Extension {
+public:
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(InternalTypeIds)
+
+  llvm::DenseMap<mlir::StringAttr, llvm::MDNode *> ids;
+};
+} // namespace
 
 /// Implementation of the dialect interface that converts CIR attributes to LLVM
 /// IR metadata.
@@ -61,6 +109,10 @@ public:
     } else if (auto mod = dyn_cast<mlir::ModuleOp>(op)) {
       if (mlir::failed(amendModule(mod, attribute, moduleTranslation)))
         return mlir::failure();
+    } else if (attribute.getName() ==
+               cir::CIRDialect::getTypeMetadataAttrName()) {
+      if (mlir::failed(amendTypeMetadata(op, attribute, moduleTranslation)))
+        return mlir::failure();
     } else if (attribute.getName() == "cir.riscv_nontemporal_domain") {
       if (mlir::failed(amendRISCVNontemporalDomain(op, instructions, attribute,
                                                    moduleTranslation)))
@@ -68,11 +120,48 @@ public:
     } else if (attribute.getName() == cir::CIRDialect::getSrcLocAttrName()) {
       if (mlir::failed(amendSrcLoc(instructions, attribute, moduleTranslation)))
         return mlir::failure();
+    } else if (attribute.getName() ==
+                   cir::CIRDialect::getAMDGPUNoFineGrainedMemoryAttrName() ||
+               attribute.getName() ==
+                   cir::CIRDialect::getAMDGPUNoRemoteMemoryAttrName() ||
+               attribute.getName() ==
+                   cir::CIRDialect::getAMDGPUIgnoreDenormalModeAttrName() ||
+               attribute.getName() ==
+                   cir::CIRDialect::getAMDGPUNoPrivateAddrSpaceAttrName()) {
+      amendAMDGPUAtomicMetadata(instructions, attribute, moduleTranslation);
     }
     return mlir::success();
   }
 
 private:
+  // Attach !type metadata to a global.
+  mlir::LogicalResult
+  amendTypeMetadata(mlir::Operation *op, mlir::NamedAttribute attribute,
+                    mlir::LLVM::ModuleTranslation &moduleTranslation) const {
+    auto entries = mlir::dyn_cast<mlir::ArrayAttr>(attribute.getValue());
+    auto *gv = llvm::dyn_cast_if_present<llvm::GlobalVariable>(
+        moduleTranslation.lookupGlobal(op));
+    if (!entries || !gv)
+      return op->emitError() << "unexpected " << attribute.getName();
+
+    llvm::LLVMContext &ctx = moduleTranslation.getLLVMContext();
+    auto &internalIds =
+        moduleTranslation.getOrCreateExtension<InternalTypeIds>();
+    for (auto entry : entries.getAsRange<cir::TypeMetadataAttr>()) {
+      llvm::Metadata *id;
+      if (entry.getInternal()) {
+        llvm::MDNode *&node = internalIds.ids[entry.getTypeId()];
+        if (!node)
+          node = llvm::MDNode::getDistinct(ctx, {});
+        id = node;
+      } else {
+        id = llvm::MDString::get(ctx, entry.getTypeId().getValue());
+      }
+      gv->addTypeMetadata(entry.getOffset(), id);
+    }
+    return mlir::success();
+  }
+
   // Convert the raw-encoded clang::SourceLocation into !srcloc, so that
   // dontcall-error/warn works.
   mlir::LogicalResult
@@ -91,6 +180,44 @@ private:
     for (llvm::Instruction *inst : instructions)
       inst->setMetadata("srcloc", node);
     return mlir::success();
+  }
+
+  /// Attach the AMDGPU atomic metadata that lets the backend select a native
+  /// atomic instruction instead of expanding to a cmpxchg loop.
+  void amendAMDGPUAtomicMetadata(
+      llvm::ArrayRef<llvm::Instruction *> instructions,
+      mlir::NamedAttribute attribute,
+      mlir::LLVM::ModuleTranslation &moduleTranslation) const {
+    if (attribute.getName() ==
+        cir::CIRDialect::getAMDGPUNoPrivateAddrSpaceAttrName()) {
+      llvm::MDBuilder mdHelper(moduleTranslation.getLLVMContext());
+      llvm::MDNode *asRange = mdHelper.createRange(
+          llvm::APInt(32, llvm::AMDGPUAS::PRIVATE_ADDRESS),
+          llvm::APInt(32, llvm::AMDGPUAS::PRIVATE_ADDRESS + 1));
+      for (llvm::Instruction *inst : instructions)
+        inst->setMetadata(llvm::LLVMContext::MD_noalias_addrspace, asRange);
+      return;
+    }
+    llvm::MDNode *empty =
+        llvm::MDNode::get(moduleTranslation.getLLVMContext(), {});
+    // !atomic.ignore.denormal.mode is a fixed metadata kind so it has to be
+    // attached via its enum rather than by name.
+    if (attribute.getName() ==
+        cir::CIRDialect::getAMDGPUIgnoreDenormalModeAttrName()) {
+      for (llvm::Instruction *inst : instructions)
+        inst->setMetadata(llvm::LLVMContext::MD_atomic_ignore_denormal_mode,
+                          empty);
+      return;
+    }
+    llvm::StringRef mdName;
+    if (attribute.getName() ==
+        cir::CIRDialect::getAMDGPUNoFineGrainedMemoryAttrName())
+      mdName = "amdgpu.no.fine.grained.memory";
+    else if (attribute.getName() ==
+             cir::CIRDialect::getAMDGPUNoRemoteMemoryAttrName())
+      mdName = "amdgpu.no.remote.memory";
+    for (llvm::Instruction *inst : instructions)
+      inst->setMetadata(mdName, empty);
   }
 
   mlir::LogicalResult amendRISCVNontemporalDomain(
@@ -128,6 +255,36 @@ private:
     return mlir::success();
   }
 
+  // Mirrors ModuleTranslation::createTBAAMetadata and must stay in sync with
+  // it: amendModule runs first, and MDNode uniquing makes both produce the
+  // same nodes.
+  static llvm::MDNode *buildTBAANode(llvm::LLVMContext &ctx,
+                                     mlir::Attribute node) {
+    llvm::IntegerType *offsetTy = llvm::IntegerType::get(ctx, 64);
+    auto offset = [&](int64_t value) {
+      return llvm::ConstantAsMetadata::get(
+          llvm::ConstantInt::get(offsetTy, value));
+    };
+    if (auto root = mlir::dyn_cast<mlir::LLVM::TBAARootAttr>(node))
+      return llvm::MDNode::get(ctx, llvm::MDString::get(ctx, root.getId()));
+    if (auto tag = mlir::dyn_cast<mlir::LLVM::TBAATagAttr>(node)) {
+      llvm::SmallVector<llvm::Metadata *, 4> operands{
+          buildTBAANode(ctx, tag.getBaseType()),
+          buildTBAANode(ctx, tag.getAccessType()), offset(tag.getOffset())};
+      if (tag.getConstant())
+        operands.push_back(offset(1));
+      return llvm::MDNode::get(ctx, operands);
+    }
+    auto descriptor = mlir::cast<mlir::LLVM::TBAATypeDescriptorAttr>(node);
+    llvm::SmallVector<llvm::Metadata *> operands{
+        llvm::MDString::get(ctx, descriptor.getId())};
+    for (mlir::LLVM::TBAAMemberAttr member : descriptor.getMembers()) {
+      operands.push_back(buildTBAANode(ctx, member.getTypeDesc()));
+      operands.push_back(offset(member.getOffset()));
+    }
+    return llvm::MDNode::get(ctx, operands);
+  }
+
   // Translate CIR's module attributes to LLVM's module metadata
   mlir::LogicalResult
   amendModule(mlir::ModuleOp mod, mlir::NamedAttribute attribute,
@@ -135,7 +292,15 @@ private:
     llvm::Module *llvmModule = moduleTranslation.getLLVMModule();
     llvm::LLVMContext &llvmContext = llvmModule->getContext();
 
-    if (attribute.getName() == "cir.amdhsa_code_object_version") {
+    if (attribute.getName() == cir::CIRDialect::getErrnoTBAAAttrName()) {
+      if (auto tag =
+              mlir::dyn_cast<mlir::LLVM::TBAATagAttr>(attribute.getValue()))
+        llvmModule->getOrInsertNamedMetadata("llvm.errno.tbaa")
+            ->addOperand(buildTBAANode(llvmContext, tag));
+    }
+
+    if (attribute.getName() ==
+        cir::CIRDialect::getAMDGPUCodeObjectVersionAttrName()) {
       if (auto intAttr =
               mlir::dyn_cast<mlir::IntegerAttr>(attribute.getValue())) {
         llvmModule->addModuleFlag(llvm::Module::Error,
@@ -144,7 +309,7 @@ private:
       }
     }
 
-    if (attribute.getName() == "cir.amdgpu_printf_kind") {
+    if (attribute.getName() == cir::CIRDialect::getAMDGPUPrintfKindAttrName()) {
       if (auto strAttr =
               mlir::dyn_cast<mlir::StringAttr>(attribute.getValue())) {
         llvm::MDString *mdStr =
@@ -154,7 +319,7 @@ private:
       }
     }
 
-    if (attribute.getName() == "cir.amdgpu_xnack") {
+    if (attribute.getName() == cir::CIRDialect::getAMDGPUXnackAttrName()) {
       if (auto intAttr =
               mlir::dyn_cast<mlir::IntegerAttr>(attribute.getValue())) {
         llvmModule->addModuleFlag(llvm::Module::Error, "amdgpu.xnack",
@@ -162,7 +327,14 @@ private:
       }
     }
 
-    if (attribute.getName() == "cir.amdgpu_sramecc") {
+    if (attribute.getName() ==
+        cir::CIRDialect::getCUDAOffloadEntriesAttrName()) {
+      if (auto entries = mlir::dyn_cast<mlir::ArrayAttr>(attribute.getValue()))
+        moduleTranslation.getOrCreateExtension<CUDAOffloadEntries>(mod, entries,
+                                                                   *llvmModule);
+    }
+
+    if (attribute.getName() == cir::CIRDialect::getAMDGPUSramEccAttrName()) {
       if (auto intAttr =
               mlir::dyn_cast<mlir::IntegerAttr>(attribute.getValue())) {
         llvmModule->addModuleFlag(llvm::Module::Error, "amdgpu.sramecc",

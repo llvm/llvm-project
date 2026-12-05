@@ -16,6 +16,7 @@ add_llvm_component_library(LLVMOrcJIT
   CompileOnDemandLayer.cpp
   CompileUtils.cpp
   Core.cpp
+  DarwinPlatform.cpp
   DebugUtils.cpp
   EHFrameRegistrationPlugin.cpp
   EPCDynamicLibrarySearchGenerator.cpp
@@ -29,9 +30,12 @@ add_llvm_component_library(LLVMOrcJIT
   ExecutionUtils.cpp
   ExecutorResolutionGenerator.cpp
   ObjectFileInterface.cpp
+  HandleLookupInJITDylib.cpp
   IndirectionUtils.cpp
   InProcessEPC.cpp
   InProcessMemoryAccess.cpp
+  InstanceSymbolGenerator.cpp
+  InstanceSymbolGeneratorSPS.cpp
   IRCompileLayer.cpp
   IRTransformLayer.cpp
   IRPartitionLayer.cpp
