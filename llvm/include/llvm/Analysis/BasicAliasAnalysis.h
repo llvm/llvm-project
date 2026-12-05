@@ -13,6 +13,7 @@
 #ifndef LLVM_ANALYSIS_BASICALIASANALYSIS_H
 #define LLVM_ANALYSIS_BASICALIASANALYSIS_H
 
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/IR/PassManager.h"
@@ -128,11 +129,11 @@ private:
   /// Try to determine the range of values for VarIndex such that
   /// VarIndex <= -MinAbsVarIndex || MinAbsVarIndex <= VarIndex, thus
   /// establishing a minimum absolute value of the variable offset.
-  std::optional<APInt> computeMinAbsVarOffset(const DecomposedGEP &GEP,
-                                              ArrayRef<KnownBits> VIKnownBits,
-                                              bool OffsetIsExact,
-                                              DominatorTree *DT,
-                                              const AAQueryInfo &AAQI);
+  std::optional<APInt>
+  computeMinAbsVarOffset(const DecomposedGEP &GEP,
+                         ArrayRef<KnownBits> VIKnownBits,
+                         function_ref<bool()> OffsetIsExact, DominatorTree *DT,
+                         const AAQueryInfo &AAQI);
 
   /// Whether the distance between two pointers equals the decomposed offset
   /// evaluated without wrapping, if accesses of the given sizes overlap.
@@ -150,8 +151,8 @@ private:
   /// the addition overflows.
   bool computeConstantOffsetHeuristic(const DecomposedGEP &GEP,
                                       LocationSize V1Size, LocationSize V2Size,
-                                      bool OffsetIsExact, AssumptionCache *AC,
-                                      DominatorTree *DT,
+                                      function_ref<bool()> OffsetIsExact,
+                                      AssumptionCache *AC, DominatorTree *DT,
                                       const AAQueryInfo &AAQI);
 
   bool isValueEqualInPotentialCycles(const Value *V1, const Value *V2,

@@ -641,12 +641,26 @@ struct BasicAAResult::DecomposedGEP {
   SmallVector<VariableGEPIndex, 4> VarIndices;
   // Nowrap flags common to all GEP operations involved in expression.
   GEPNoWrapFlags NWFlags = GEPNoWrapFlags::all();
-  // True if every GEP involved is nusw, the constant offset was computed
-  // without signed overflow, and the terms of every index removed because its
-  // scales cancelled were nsw and cancel exactly. The pointer then equals
-  // Base + Offset + sum(Scale * V) without wrapping, rather than only modulo
-  // the index width, provided that every Scale * V is nsw.
+  // True if every GEP involved is nusw, no struct field offset is negative in
+  // the index width, and the terms of every index removed because its scales
+  // cancelled were nsw and cancel exactly. If also constantsAreExact(), the
+  // pointer equals Base + Offset + sum(Scale * V) without wrapping, rather than
+  // only modulo the index width, provided that every Scale * V is nsw.
   bool IsExact = true;
+  // The sum of the absolute values of the constants added into Offset,
+  // saturating at UINT64_MAX.
+  uint64_t ConstantMagnitude = 0;
+
+  // Whether Offset was computed without signed overflow. It was if the
+  // absolute values of the constants sum to less than 2^(BW-1), since no
+  // partial sum can then overflow. This is cheaper than checking each
+  // addition.
+  bool constantsAreExact() const {
+    unsigned BW = Offset.getBitWidth();
+    if (BW > 64)
+      return ConstantMagnitude != std::numeric_limits<uint64_t>::max();
+    return ConstantMagnitude < (uint64_t(1) << (BW - 1));
+  }
 
   void dump() const {
     print(dbgs());
@@ -675,6 +689,16 @@ struct BasicAAResult::VariableGEPOffsetInfo {
   SmallVector<ConstantRange, 4> VarIndexRanges;
 };
 
+/// The absolute value of C as a signed number, saturating at UINT64_MAX.
+static uint64_t absoluteValue(const APInt &C) {
+  // abs() of the minimum signed value is itself, which read as unsigned is its
+  // absolute value.
+  if (C.getBitWidth() > 64)
+    return C.abs().getLimitedValue();
+  int64_t V = C.getSExtValue();
+  return V < 0 ? -uint64_t(V) : uint64_t(V);
+}
+
 /// If V is a symbolic pointer expression, decompose it into a base pointer
 /// with a constant offset and a number of scaled symbolic offsets.
 ///
@@ -694,9 +718,9 @@ BasicAAResult::DecomposeGEPExpression(const Value *V, const DataLayout &DL,
   DecomposedGEP Decomposed;
   Decomposed.Offset = APInt(IndexSize, 0);
   auto AddToOffset = [&Decomposed](const APInt &Off) {
-    bool Overflow;
-    Decomposed.Offset = Decomposed.Offset.sadd_ov(Off, Overflow);
-    Decomposed.IsExact &= !Overflow;
+    Decomposed.Offset += Off;
+    Decomposed.ConstantMagnitude =
+        SaturatingAdd(Decomposed.ConstantMagnitude, absoluteValue(Off));
   };
   do {
     // See if this is a bitcast or GEP.
@@ -809,13 +833,14 @@ BasicAAResult::DecomposeGEPExpression(const Value *V, const DataLayout &DL,
           return Decomposed;
         }
 
-        bool Overflow;
-        APInt ScaledIdx = CIdx->getValue().sextOrTrunc(IndexSize).smul_ov(
-            APInt(IndexSize, AllocTypeSize.getFixedValue(),
-                  /*isSigned=*/false, /*implicitTrunc=*/true),
-            Overflow);
-        Decomposed.IsExact &= !Overflow;
-        AddToOffset(ScaledIdx);
+        // The magnitude of the product is computed without wrapping, so that
+        // ConstantMagnitude also bounds an overflow of the multiplication.
+        APInt Idx = CIdx->getValue().sextOrTrunc(IndexSize);
+        Decomposed.Offset += AllocTypeSize.getFixedValue() * Idx;
+        Decomposed.ConstantMagnitude =
+            SaturatingAdd(Decomposed.ConstantMagnitude,
+                          SaturatingMultiply(absoluteValue(Idx),
+                                             AllocTypeSize.getFixedValue()));
         continue;
       }
 
@@ -1421,27 +1446,34 @@ AliasResult BasicAAResult::aliasGEP(
   // about the variable offset as an integer and need to know that the sum does
   // not wrap around for overlapping accesses: the modular rule when GCD does
   // not divide 2^BW, and the rules for the difference of two scaled indices.
-  bool OffsetIsExact =
-      (!GCD.isPowerOf2() || DecompGEP1.VarIndices.size() == 2) &&
-      offsetIsExactIfOverlapping(DecompGEP1, VIRanges, V1Size.getValue(),
-                                 V2Size.getValue());
-
-  // The variable offset is a multiple of GCD. If the sum may wrap, the
-  // distance is only known modulo the largest power of two dividing GCD.
-  if (!GCD.isPowerOf2() && !OffsetIsExact)
-    GCD = APInt::getOneBitSet(BW, GCD.countr_zero());
+  // The check is made only when a rule needs it, and at most once.
+  std::optional<bool> OffsetIsExactResult;
+  auto OffsetIsExact = [&, &Ranges = VIRanges]() {
+    if (!OffsetIsExactResult)
+      OffsetIsExactResult = offsetIsExactIfOverlapping(
+          DecompGEP1, Ranges, V1Size.getValue(), V2Size.getValue());
+    return *OffsetIsExactResult;
+  };
 
   // We now have accesses at two offsets from the same base:
-  //  1. (...)*GCD + DecompGEP1.Offset with size V1Size
+  //  1. (...)*Modulus + DecompGEP1.Offset with size V1Size
   //  2. 0 with size V2Size
-  // Using arithmetic modulo GCD, the accesses are at
+  // Using arithmetic modulo Modulus, the accesses are at
   // [ModOffset..ModOffset+V1Size) and [0..V2Size). If the first access fits
-  // into the range [V2Size..GCD), then we know they cannot overlap.
-  APInt ModOffset = DecompGEP1.Offset.srem(GCD);
-  if (ModOffset.isNegative())
-    ModOffset += GCD; // We want mod, not rem.
-  if (ModOffset.uge(V2Size.getValue()) &&
-      (GCD - ModOffset).uge(V1Size.getValue()))
+  // into the range [V2Size..Modulus), then we know they cannot overlap.
+  auto DisjointModulo = [&](const APInt &Modulus) {
+    APInt ModOffset = DecompGEP1.Offset.srem(Modulus);
+    if (ModOffset.isNegative())
+      ModOffset += Modulus; // We want mod, not rem.
+    return ModOffset.uge(V2Size.getValue()) &&
+           (Modulus - ModOffset).uge(V1Size.getValue());
+  };
+  // The variable offset is a multiple of GCD. If the sum may wrap, the
+  // distance is only known modulo the largest power of two dividing GCD. The
+  // rule can hold for that divisor only if it holds for GCD.
+  if (DisjointModulo(GCD) &&
+      (GCD.isPowerOf2() || OffsetIsExact() ||
+       DisjointModulo(APInt::getOneBitSet(BW, GCD.countr_zero()))))
     return AliasResult::NoAlias;
 
   // If the ranges of potentially accessed bytes are disjoint, there cannot be
@@ -1996,9 +2028,10 @@ void BasicAAResult::subtractDecomposedGEPs(DecomposedGEP &DestGEP,
   if (DestGEP.Offset.ult(SrcGEP.Offset))
     DestGEP.NWFlags = DestGEP.NWFlags.withoutNoUnsignedWrap();
 
-  bool Overflow;
-  DestGEP.Offset = DestGEP.Offset.ssub_ov(SrcGEP.Offset, Overflow);
-  DestGEP.IsExact &= SrcGEP.IsExact && !Overflow;
+  DestGEP.Offset -= SrcGEP.Offset;
+  DestGEP.ConstantMagnitude =
+      SaturatingAdd(DestGEP.ConstantMagnitude, SrcGEP.ConstantMagnitude);
+  DestGEP.IsExact &= SrcGEP.IsExact;
   for (const VariableGEPIndex &Src : SrcGEP.VarIndices) {
     // Find V in Dest.  This is N^2, but pointer indices almost never have more
     // than a few variable indexes.
@@ -2125,9 +2158,9 @@ bool BasicAAResult::offsetIsExactIfOverlapping(const DecomposedGEP &GEP,
   // If both pointers are computed by nusw GEPs from the same address and no
   // constant or scaled index overflows, no step wraps and the sum is the
   // distance.
-  if (GEP.IsExact && all_of(GEP.VarIndices, [](const VariableGEPIndex &Index) {
-        return Index.IsNSW;
-      }))
+  if (GEP.IsExact && GEP.constantsAreExact() &&
+      all_of(GEP.VarIndices,
+             [](const VariableGEPIndex &Index) { return Index.IsNSW; }))
     return true;
 
   // Otherwise, bound the sum S. If the accesses overlap, the distance D
@@ -2198,7 +2231,8 @@ static bool differenceOfScaledNoWrap(const VariableGEPIndex &Var0,
 
 std::optional<APInt> BasicAAResult::computeMinAbsVarOffset(
     const DecomposedGEP &GEP, ArrayRef<KnownBits> VIKnownBits,
-    bool OffsetIsExact, DominatorTree *DT, const AAQueryInfo &AAQI) {
+    function_ref<bool()> OffsetIsExact, DominatorTree *DT,
+    const AAQueryInfo &AAQI) {
   const auto &VarIndices = GEP.VarIndices;
   if (VarIndices.size() == 1) {
     // VarIndex = Scale*V.
@@ -2226,8 +2260,8 @@ std::optional<APInt> BasicAAResult::computeMinAbsVarOffset(
                          Var0.Val.hasSameCastsAs(Var1.Val) &&
                          !AAQI.MayBeCrossIteration &&
                          (differenceOfScaledNoWrap(Var0, Var1) ||
-                          (OffsetIsExact && multiplyByScaleNoWrap(Var0) &&
-                           multiplyByScaleNoWrap(Var1)));
+                          (multiplyByScaleNoWrap(Var0) &&
+                           multiplyByScaleNoWrap(Var1) && OffsetIsExact()));
 
     if (!Preconditions)
       return std::nullopt;
@@ -2278,8 +2312,8 @@ std::optional<APInt> BasicAAResult::computeMinAbsVarOffset(
 
 bool BasicAAResult::computeConstantOffsetHeuristic(
     const DecomposedGEP &GEP, LocationSize MaybeV1Size,
-    LocationSize MaybeV2Size, bool OffsetIsExact, AssumptionCache *AC,
-    DominatorTree *DT, const AAQueryInfo &AAQI) {
+    LocationSize MaybeV2Size, function_ref<bool()> OffsetIsExact,
+    AssumptionCache *AC, DominatorTree *DT, const AAQueryInfo &AAQI) {
   if (GEP.VarIndices.size() != 2 || !MaybeV1Size.hasValue() ||
       !MaybeV2Size.hasValue())
     return false;
@@ -2300,8 +2334,8 @@ bool BasicAAResult::computeConstantOffsetHeuristic(
   // is correct so long as Scale*ext(V0) - Scale*ext(V1) does not wrap around
   // the index space. That neither product wraps is not enough for that.
   if (!differenceOfScaledNoWrap(Var0, Var1) &&
-      !(OffsetIsExact && multiplyByScaleNoWrap(Var0) &&
-        multiplyByScaleNoWrap(Var1)))
+      !(multiplyByScaleNoWrap(Var0) && multiplyByScaleNoWrap(Var1) &&
+        OffsetIsExact()))
     return false;
 
   // We'll strip off the Extensions of Var0 and Var1 and do another round
