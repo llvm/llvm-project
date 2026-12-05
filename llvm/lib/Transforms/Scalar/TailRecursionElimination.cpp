@@ -136,6 +136,27 @@ static bool shouldDisableTailCallsForCold(const ScalarOptions &Opts,
   return false;
 }
 
+/// True if \p RI is the return that a musttail call is required to precede.
+static bool isMustTailReturn(const ReturnInst *RI) {
+  // The verifier requires the musttail call to immediately precede the ret
+  // (debug records are not instructions).
+  if (const auto *CI = dyn_cast_or_null<CallInst>(RI->getPrevNode()))
+    return CI->isMustTailCall();
+  return false;
+}
+
+/// True if \p F has a musttail return other than \p Except (the return being
+/// eliminated, if any). Rewriting those returns would insert an instruction
+/// between the musttail call and the ret.
+static bool hasSurvivingMustTailReturn(const Function &F,
+                                       const ReturnInst *Except = nullptr) {
+  for (const BasicBlock &BB : F)
+    if (const auto *RI = dyn_cast<ReturnInst>(BB.getTerminator()))
+      if (RI != Except && isMustTailReturn(RI))
+        return true;
+  return false;
+}
+
 /// Scan the specified function for alloca instructions.
 /// If it contains any dynamic allocas, returns false.
 static bool canTRE(Function &F) {
@@ -883,6 +904,17 @@ bool TailRecursionEliminator::eliminateCall(CallInst *CI) {
     // return value if any.
     AccumulatorInitialValue = AccInitVal;
   }
+
+  // Accumulator recursion and return-value tracking rewrite every remaining
+  // return. That would insert an instruction after a musttail call.
+  // RetPN is only created after the first successful elimination, so a
+  // non-call return value must be detected from the return instruction
+  // itself.
+  bool NeedsReturnRewrite =
+      AccRecInstr || AccPN || !RetSelects.empty() ||
+      (!F.getReturnType()->isVoidTy() && Ret->getReturnValue() != CI);
+  if (NeedsReturnRewrite && hasSurvivingMustTailReturn(F, Ret))
+    return false;
 
   BasicBlock *BB = Ret->getParent();
 
