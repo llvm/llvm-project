@@ -22,6 +22,7 @@
 #include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/Dialect/Vector/IR/VectorOps.h"
 #include "mlir/IR/Operation.h"
+#include "mlir/Interfaces/ControlFlowInterfaces.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 #include "llvm/ADT/SetOperations.h"
 #include "llvm/ADT/TypeSwitch.h"
@@ -439,7 +440,6 @@ static Value propagatesCapture(Operation *op) {
       .Case(
           [](ViewLikeOpInterface viewLike) { return viewLike.getViewSource(); })
       .Case([](CastOpInterface castLike) { return castLike->getOperand(0); })
-      .Case([](memref::TransposeOp transpose) { return transpose.getIn(); })
       .Default(nullptr);
 }
 
@@ -454,6 +454,11 @@ static std::optional<bool> getKnownCapturingStatus(Operation *op, Value v) {
           [&](auto op) { return op.getValue() == v; })
       .Case<vector::StoreOp, vector::MaskedStoreOp>(
           [&](auto op) { return op.getValueToStore() == v; })
+      // Select-like operations can forward the value to their result, so
+      // they are treated as capturing.
+      .Case([&](SelectLikeOpInterface op) {
+        return op.getTrueValue() == v || op.getFalseValue() == v;
+      })
       // These operations are known not to capture.
       .Case<memref::CopyOp, memref::DeallocOp>([](auto) { return false; })
       // By default, we don't know anything.
@@ -469,6 +474,19 @@ static bool maybeCaptured(Value v) {
   while (!todo.empty()) {
     Value v = todo.pop_back_val();
     for (Operation *user : v.getUsers()) {
+      // When an operation is known to create an alias of the value, consider
+      // if the alias is captured as well.
+      if (propagatesCapture(user) == v)
+        todo.push_back(user->getResult(0));
+
+      // Use what is known about the specific operation, if anything.
+      std::optional<bool> knownCaptureStatus = getKnownCapturingStatus(user, v);
+      if (knownCaptureStatus) {
+        if (*knownCaptureStatus)
+          return true;
+        continue;
+      }
+
       // A user that is known to only read cannot capture.
       auto iface = dyn_cast<MemoryEffectOpInterface>(user);
       if (iface) {
@@ -482,16 +500,8 @@ static bool maybeCaptured(Value v) {
         }
       }
 
-      // When an operation is known to create an alias, consider if the
-      // source is captured as well.
-      if (Value v = propagatesCapture(user)) {
-        todo.push_back(v);
-        continue;
-      }
-
-      std::optional<bool> knownCaptureStatus = getKnownCapturingStatus(user, v);
-      if (!knownCaptureStatus || *knownCaptureStatus)
-        return true;
+      // Conservatively assume that anything else captures.
+      return true;
     }
   }
 
