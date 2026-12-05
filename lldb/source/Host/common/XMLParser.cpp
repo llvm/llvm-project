@@ -25,7 +25,10 @@ public:
 
 private:
   llvm::Error Decode(llvm::StringRef input);
+  llvm::Error ParseXMLDecl();
   llvm::Error ParseMisc();
+  llvm::Error ParseDoctype();
+  llvm::Error ParseExternalID();
   llvm::Error ParseElement();
   llvm::Error ParseStartTag();
   llvm::Error ParseAttValue(std::string &value);
@@ -39,6 +42,9 @@ private:
   void AppendText(llvm::StringRef text);
   std::string &TextBuffer();
   void FlushText();
+  llvm::Error ParseQuoted(llvm::StringRef &value);
+  llvm::Expected<bool> ParseDeclAttribute(llvm::StringRef name,
+                                          llvm::StringRef &value);
 
   llvm::Error MakeError(const llvm::Twine &message) const;
   llvm::Error Expect(llvm::StringRef str);
@@ -49,8 +55,8 @@ private:
   uint32_t PeekCodePoint(unsigned &length) const;
 
   Handler &m_handler;
-  /// The document, either the input itself or m_storage if line endings had
-  /// to be normalized.
+  /// The document: the input itself, m_utf8 if it was converted from UTF-16,
+  /// or m_storage if line endings had to be normalized.
   llvm::StringRef m_text;
   std::string m_storage;
   size_t m_pos = 0;
@@ -58,6 +64,11 @@ private:
 
   llvm::StringRef m_pending_text;
   std::string m_text_buffer;
+  /// The input converted to UTF-8, if it was encoded in UTF-16.
+  std::string m_utf8;
+  bool m_utf16 = false;
+  bool m_standalone = false;
+  bool m_has_unread_decls = false;
 };
 
 } // namespace
@@ -115,6 +126,11 @@ static bool IsNameChar(uint32_t c) {
          (c >= 0x203F && c <= 0x2040); // Undertie and character tie
 }
 
+static bool IsPubidChar(char c) {
+  return c == ' ' || c == '\r' || c == '\n' || llvm::isAlnum(c) ||
+         llvm::StringRef("-'()+,./:=?;!*#@$_%").contains(c);
+}
+
 static void AppendUTF8(uint32_t c, std::string &out) {
   char buffer[UNI_MAX_UTF8_BYTES_PER_CODE_POINT];
   char *end = buffer;
@@ -166,8 +182,26 @@ uint32_t Parser::PeekCodePoint(unsigned &length) const {
 }
 
 llvm::Error Parser::Decode(llvm::StringRef input) {
-  // Skip the UTF-8 byte order mark.
-  input.consume_front("\xEF\xBB\xBF");
+  if (input.starts_with("\xFE\xFF") || input.starts_with("\xFF\xFE")) {
+    if (input.size() % 2)
+      return MakeError("invalid UTF-16 input");
+    bool big_endian = input[0] == '\xFE';
+    std::vector<llvm::UTF16> units;
+    for (size_t i = 2; i < input.size(); i += 2) {
+      uint8_t first = input[i], second = input[i + 1];
+      units.push_back(big_endian ? (first << 8 | second)
+                                 : (second << 8 | first));
+    }
+    if ((!units.empty() &&
+         (units.front() == 0xFEFF || units.front() == 0xFFFE)) ||
+        !llvm::convertUTF16ToUTF8String(units, m_utf8))
+      return MakeError("invalid UTF-16 input");
+    input = m_utf8;
+    m_utf16 = true;
+  } else {
+    // Skip the UTF-8 byte order mark.
+    input.consume_front("\xEF\xBB\xBF");
+  }
   m_text = input;
 
   // Validate the input in place and only copy it if line endings need to be
@@ -220,6 +254,71 @@ llvm::Error Parser::ParseName(llvm::StringRef &name) {
   return llvm::Error::success();
 }
 
+llvm::Error Parser::ParseQuoted(llvm::StringRef &value) {
+  if (AtEnd() || (m_text[m_pos] != '"' && m_text[m_pos] != '\''))
+    return MakeError("expected a quoted string");
+  char quote = m_text[m_pos++];
+  size_t end = m_text.find(quote, m_pos);
+  if (end == llvm::StringRef::npos)
+    return MakeError("unterminated quoted string");
+  value = m_text.slice(m_pos, end);
+  m_pos = end + 1;
+  return llvm::Error::success();
+}
+
+llvm::Expected<bool> Parser::ParseDeclAttribute(llvm::StringRef name,
+                                                llvm::StringRef &value) {
+  size_t start = m_pos;
+  if (!SkipSpace() || !Consume(name)) {
+    m_pos = start;
+    return false;
+  }
+  SkipSpace();
+  if (llvm::Error error = Expect("="))
+    return std::move(error);
+  SkipSpace();
+  if (llvm::Error error = ParseQuoted(value))
+    return std::move(error);
+  return true;
+}
+
+llvm::Error Parser::ParseXMLDecl() {
+  llvm::StringRef version, encoding, standalone;
+  llvm::Expected<bool> found = ParseDeclAttribute("version", version);
+  if (!found)
+    return found.takeError();
+  if (!*found)
+    return MakeError("expected a version in the XML declaration");
+  if (!version.consume_front("1.") || version.empty() ||
+      !llvm::all_of(version, llvm::isDigit))
+    return MakeError("unsupported XML version");
+
+  found = ParseDeclAttribute("encoding", encoding);
+  if (!found)
+    return found.takeError();
+  if (*found) {
+    if (encoding.empty() || !llvm::isAlpha(encoding[0]) ||
+        !llvm::all_of(encoding, [](char c) {
+          return llvm::isAlnum(c) || c == '.' || c == '_' || c == '-';
+        }))
+      return MakeError("invalid encoding name");
+    bool matches = m_utf16 ? encoding.equals_insensitive("UTF-16")
+                           : encoding.equals_insensitive("UTF-8");
+    if (!matches)
+      return MakeError("unsupported encoding '" + encoding + "'");
+  }
+
+  found = ParseDeclAttribute("standalone", standalone);
+  if (!found)
+    return found.takeError();
+  if (*found && standalone != "yes" && standalone != "no")
+    return MakeError("invalid standalone declaration");
+  m_standalone = standalone == "yes";
+
+  SkipSpace();
+  return Expect("?>");
+}
+
 llvm::Error Parser::ParseComment() {
   size_t end = m_text.find("--", m_pos);
   if (end == llvm::StringRef::npos)
@@ -262,6 +361,41 @@ llvm::Error Parser::ParseMisc() {
   }
 }
 
+llvm::Error Parser::ParseExternalID() {
+  llvm::StringRef literal;
+  if (Consume("PUBLIC")) {
+    if (!SkipSpace())
+      return MakeError("expected whitespace");
+    if (llvm::Error error = ParseQuoted(literal))
+      return error;
+    if (!llvm::all_of(literal, IsPubidChar))
+      return MakeError("invalid character in public identifier");
+  } else if (!Consume("SYSTEM")) {
+    return MakeError("expected 'SYSTEM' or 'PUBLIC'");
+  }
+  if (!SkipSpace())
+    return MakeError("expected whitespace");
+  return ParseQuoted(literal);
+}
+
+llvm::Error Parser::ParseDoctype() {
+  llvm::StringRef name;
+  if (!SkipSpace())
+    return MakeError("expected whitespace");
+  if (llvm::Error error = ParseName(name))
+    return error;
+  bool space = SkipSpace();
+  if (space && !Rest().starts_with("[") && !Rest().starts_with(">")) {
+    if (llvm::Error error = ParseExternalID())
+      return error;
+    m_has_unread_decls = !m_standalone;
+    SkipSpace();
+  }
+  if (Rest().starts_with("["))
+    return MakeError("internal DTD subsets are not supported");
+  return Expect(">");
+}
+
 llvm::Error Parser::ParseReference(std::string &out) {
   if (Consume("#")) {
     unsigned radix = Consume("x") ? 16 : 10;
@@ -288,9 +422,10 @@ llvm::Error Parser::ParseReference(std::string &out) {
                                 .Case("apos", "'")
                                 .Case("quot", "\"")
                                 .Default(nullptr);
-  if (!replacement)
+  if (replacement)
+    out += replacement;
+  else if (!m_has_unread_decls)
     return MakeError("undeclared entity '" + name + "'");
-  out += replacement;
   return llvm::Error::success();
 }
 
@@ -447,8 +582,22 @@ llvm::Error Parser::Parse(llvm::StringRef input) {
   if (llvm::Error error = Decode(input))
     return error;
 
+  if (Rest().starts_with("<?xml") && Rest().size() > 5 && IsSpace(Rest()[5])) {
+    m_pos += 5;
+    if (llvm::Error error = ParseXMLDecl())
+      return error;
+  }
+
   if (llvm::Error error = ParseMisc())
     return error;
+
+  if (Consume("<!DOCTYPE")) {
+    if (llvm::Error error = ParseDoctype())
+      return error;
+    if (llvm::Error error = ParseMisc())
+      return error;
+  }
+
   if (llvm::Error error = ParseElement())
     return error;
   if (llvm::Error error = ParseMisc())
