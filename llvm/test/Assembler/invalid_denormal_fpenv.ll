@@ -25,6 +25,14 @@
 ; RUN: not llvm-as %t/both_sections_invalid_float_entry1.ll -disable-output 2>&1 | FileCheck -check-prefix=BOTH_SECTIONS_INVALID_FLOAT_ENTRY1 %s
 ; RUN: not llvm-as %t/missing_comma_float.ll -disable-output 2>&1 | FileCheck -check-prefix=MISSING_COMMA_FLOAT %s
 
+; RUN: not llvm-as %t/duplicate-half.ll -disable-output 2>&1 | FileCheck %s --check-prefix=DUPLICATE-HALF
+; RUN: not llvm-as %t/duplicate-float.ll -disable-output 2>&1 | FileCheck %s --check-prefix=DUPLICATE-FLOAT
+; RUN: not llvm-as %t/missing-comma.ll -disable-output 2>&1 | FileCheck %s --check-prefix=MISSING-COMMA
+; RUN: not llvm-as %t/trailing-comma.ll -disable-output 2>&1 | FileCheck %s --check-prefix=TRAILING-COMMA
+; RUN: not llvm-as %t/unsupported-type.ll -disable-output 2>&1 | FileCheck %s --check-prefix=UNSUPPORTED-TYPE
+; RUN: not llvm-as %t/missing-comma-default.ll -disable-output 2>&1 | FileCheck %s --check-prefix=MISSING-COMMA
+; RUN: not llvm-as %t/missing-half-colon.ll -disable-output 2>&1 | FileCheck %s --check-prefix=MISSING-COLON
+; RUN: not llvm-as %t/default-after-half.ll -disable-output 2>&1 | FileCheck %s --check-prefix=DEFAULT-AFTER-HALF
 
 ;--- denormal_fpenv_no_parens.ll
 
@@ -199,3 +207,34 @@ define void @func() denormal_fpenv(preservesign|ieee, float:dynamic|invalid) {
 define void @func() denormal_fpenv(preservesign|ieee float:dynamic|invalid) {
   ret void
 }
+
+;--- duplicate-half.ll
+; DUPLICATE-HALF: error: duplicate denormal mode for type
+define void @test() denormal_fpenv(half: ieee, half: preservesign) { ret void }
+
+;--- duplicate-float.ll
+; DUPLICATE-FLOAT: error: duplicate denormal mode for type
+define void @test() denormal_fpenv(float: ieee, float: ieee) { ret void }
+
+;--- missing-comma.ll
+; MISSING-COMMA: error: expected ',' before float:
+define void @test() denormal_fpenv(half: ieee float: ieee) { ret void }
+
+;--- trailing-comma.ll
+; TRAILING-COMMA: error: expected float: or half:
+define void @test() denormal_fpenv(half: ieee,) { ret void }
+
+;--- unsupported-type.ll
+; UNSUPPORTED-TYPE: error: expected float: or half:
+define void @test() denormal_fpenv(half: ieee, bfloat: ieee) { ret void }
+
+;--- missing-comma-default.ll
+define void @test() denormal_fpenv(ieee half: preservesign) { ret void }
+
+;--- missing-half-colon.ll
+; MISSING-COLON: error: expected ':' before half denormal_fpenv
+define void @test() denormal_fpenv(half preservesign) { ret void }
+
+;--- default-after-half.ll
+; DEFAULT-AFTER-HALF: error: expected float: or half:
+define void @test() denormal_fpenv(half: preservesign, ieee) { ret void }

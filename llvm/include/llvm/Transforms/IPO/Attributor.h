@@ -5095,16 +5095,21 @@ struct DenormalFPMathState : public AbstractState {
   struct DenormalState {
     DenormalMode Mode = DenormalMode::getInvalid();
     DenormalMode ModeF32 = DenormalMode::getInvalid();
+    DenormalMode ModeF16 = DenormalMode::getInvalid();
 
     bool operator==(const DenormalState Other) const {
-      return Mode == Other.Mode && ModeF32 == Other.ModeF32;
+      return Mode == Other.Mode && ModeF32 == Other.ModeF32 &&
+             ModeF16 == Other.ModeF16;
     }
 
     bool operator!=(const DenormalState Other) const {
-      return Mode != Other.Mode || ModeF32 != Other.ModeF32;
+      return Mode != Other.Mode || ModeF32 != Other.ModeF32 ||
+             ModeF16 != Other.ModeF16;
     }
 
-    bool isValid() const { return Mode.isValid() && ModeF32.isValid(); }
+    bool isValid() const {
+      return Mode.isValid() && ModeF32.isValid() && ModeF16.isValid();
+    }
 
     static DenormalMode::DenormalModeKind
     unionDenormalKind(DenormalMode::DenormalModeKind Callee,
@@ -5127,6 +5132,7 @@ struct DenormalFPMathState : public AbstractState {
       DenormalState Callee(*this);
       Callee.Mode = unionAssumed(Callee.Mode, Caller.Mode);
       Callee.ModeF32 = unionAssumed(Callee.ModeF32, Caller.ModeF32);
+      Callee.ModeF16 = unionAssumed(Callee.ModeF16, Caller.ModeF16);
       return Callee;
     }
   };
@@ -5152,7 +5158,9 @@ struct DenormalFPMathState : public AbstractState {
     return Known.Mode.Input != DenormalMode::Dynamic &&
            Known.Mode.Output != DenormalMode::Dynamic &&
            Known.ModeF32.Input != DenormalMode::Dynamic &&
-           Known.ModeF32.Output != DenormalMode::Dynamic;
+           Known.ModeF32.Output != DenormalMode::Dynamic &&
+           Known.ModeF16.Input != DenormalMode::Dynamic &&
+           Known.ModeF16.Output != DenormalMode::Dynamic;
   }
 
   bool isAtFixpoint() const override { return IsAtFixedpoint; }

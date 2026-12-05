@@ -3469,12 +3469,14 @@ void Attributor::identifyDefaultAbstractAttributes(Function &F) {
     // Every function can track active assumptions.
     getOrCreateAAFor<AAAssumptionInfo>(FPos);
 
-    // If we're not using a dynamic mode for float, there's nothing worthwhile
-    // to infer. This misses the edge case denormal-fp-math="dynamic" and
-    // denormal-fp-math-f32=something, but that likely has no real world use.
-    DenormalMode Mode = F.getDenormalMode(APFloat::IEEEsingle());
-    if (Mode.Input == DenormalMode::Dynamic ||
-        Mode.Output == DenormalMode::Dynamic)
+    // Specialize dynamic denormal modes from the callers' environments.
+    DenormalFPEnv Env = F.getDenormalFPEnv();
+    auto IsDynamic = [](DenormalMode Mode) {
+      return Mode.Input == DenormalMode::Dynamic ||
+             Mode.Output == DenormalMode::Dynamic;
+    };
+    if (IsDynamic(Env.DefaultMode) || IsDynamic(Env.F32Mode) ||
+        IsDynamic(Env.F16Mode))
       getOrCreateAAFor<AADenormalFPMath>(FPos);
 
     // Return attributes are only appropriate if the return type is non void.
