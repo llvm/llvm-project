@@ -240,15 +240,6 @@ hasRequiredFastMathFlags(FPMathOperator *FPOp, RecurKind &RK) {
   if (HasRequiredFMF)
     return collectMinMaxFMF(FPOp);
 
-  // Select-based min/max without nnan/nsz require equal non-NaN values to only
-  // differ in the sign of zero, i.e. an IEEE type without flushed denormals.
-  auto *Sel = dyn_cast<SelectInst>(FPOp);
-  Type *Ty = FPOp->getType();
-  if (Sel && (!Ty->isIEEELikeFPTy() ||
-              Sel->getFunction()->getDenormalMode(Ty->getFltSemantics()) !=
-                  DenormalMode::getIEEE()))
-    return std::nullopt;
-
   switch (RK) {
   case RecurKind::FMinimum:
   case RecurKind::FMaximum:
@@ -257,17 +248,19 @@ hasRequiredFastMathFlags(FPMathOperator *FPOp, RecurKind &RK) {
     break;
 
   case RecurKind::FMax:
-    RK = Sel ? RecurKind::FMaxSelectNoFMF : RecurKind::FMaxNum;
+    if (!match(FPOp, m_Intrinsic<Intrinsic::maxnum>(m_Value(), m_Value())))
+      return std::nullopt;
+    RK = RecurKind::FMaxNum;
     break;
   case RecurKind::FMin:
-    RK = Sel ? RecurKind::FMinSelectNoFMF : RecurKind::FMinNum;
+    if (!match(FPOp, m_Intrinsic<Intrinsic::minnum>(m_Value(), m_Value())))
+      return std::nullopt;
+    RK = RecurKind::FMinNum;
     break;
   default:
     return std::nullopt;
   }
-  // Only use FPOp's flags, as e.g. nsz on the fcmp of a select-based min/max
-  // does not apply to its result.
-  return FPOp->getFastMathFlags();
+  return collectMinMaxFMF(FPOp);
 }
 
 static RecurrenceDescriptor getMinMaxRecurrence(PHINode *Phi, Loop *TheLoop,
