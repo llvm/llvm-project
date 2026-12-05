@@ -1,10 +1,10 @@
-// RUN:   mlir-opt %s -pass-pipeline="builtin.module(func.func(math-expand-ops),convert-vector-to-scf,convert-scf-to-cf,convert-vector-to-llvm,convert-to-llvm,reconcile-unrealized-casts)" \
-// RUN: | mlir-runner                                                      \
-// RUN:     -e main -entry-point-result=void -O0                               \
-// RUN:     -shared-libs=%mlir_c_runner_utils  \
-// RUN:     -shared-libs=%mlir_runner_utils    \
-// RUN:     -shared-libs=%mlir_float16_utils   \
-// RUN: | FileCheck %s
+// RUN: mlir-opt %s -pass-pipeline="builtin.module(func.func(math-expand-ops),convert-vector-to-scf,convert-scf-to-cf,convert-vector-to-llvm,convert-to-llvm,reconcile-unrealized-casts)" > %t
+// RUN: mlir-runner %t -e main -entry-point-result=void -O0 \
+// RUN:     -shared-libs=%mlir_c_runner_utils,%mlir_runner_utils,%mlir_float16_utils \
+// RUN:     | FileCheck %s --check-prefixes=CHECK,ROUND
+// RUN: mlir-runner %t -e roundf -entry-point-result=void -O2 \
+// RUN:     -shared-libs=%mlir_c_runner_utils,%mlir_runner_utils,%mlir_float16_utils \
+// RUN:     | FileCheck %s --check-prefix=ROUND
 // XFAIL: system-aix
 
 // -------------------------------------------------------------------------- //
@@ -73,9 +73,10 @@ func.func @func_roundf$bitcast_result_to_int(%a : f32) {
   return
 }
 
-func.func @func_roundf$vector(%a : vector<1xf32>) {
-  %b = math.round %a : vector<1xf32>
-  vector.print %b : vector<1xf32>
+func.func @func_roundf$vector(%a : vector<8xf32>) {
+  %b = math.round %a : vector<8xf32>
+  %bits = arith.bitcast %b : vector<8xf32> to vector<8xi32>
+  vector.print %bits : vector<8xi32>
   return
 }
 
@@ -174,10 +175,13 @@ func.func @roundf() {
   // hex: 0x4B000001
   call @func_roundf$bitcast_result_to_int(%c8388609) : (f32) -> ()
 
-  // Check that vector type works
-  %cVec = arith.constant dense<[0.5]> : vector<1xf32>
-  // CHECK-NEXT: ( 1 )
-  call @func_roundf$vector(%cVec) : (vector<1xf32>) -> ()
+  // Half predecessors, exact halves, signed zeros and signed subnormals.
+  %cVec = arith.constant dense<[
+    0x3EFFFFFF, 0xBEFFFFFF, 0x3F000000, 0xBF000000,
+    0x00000000, 0x80000000, 0x00000001, 0x80000001
+  ]> : vector<8xf32>
+  // ROUND: ( 0, -2147483648, 1065353216, -1082130432, 0, -2147483648, 0, -2147483648 )
+  call @func_roundf$vector(%cVec) : (vector<8xf32>) -> ()
 
   return
 }
