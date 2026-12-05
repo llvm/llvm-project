@@ -3318,7 +3318,7 @@ hasOnlySpeculatableSideEffects(const VPRecipeBase &R) {
 }
 
 /// Try to skip accesses that appear at or after \p AfterExitCond in \p Header,
-/// and in \p Latch if any lane exits and the target cannot mask all accesses.
+/// and in \p Latch, if any lane exits and the target cannot mask all accesses.
 /// Return true on success, otherwise false without changing the plan.
 static bool skipAccessesIfAnyLaneExits(VPBasicBlock *Header,
                                        VPBasicBlock *Latch,
@@ -3359,11 +3359,11 @@ static bool skipAccessesIfAnyLaneExits(VPBasicBlock *Header,
     return false;
   }
 
-  // Collect the recipes after the exit condition in the header and before the
-  // latch terminator, to be moved to a block that is bypassed if any lane
-  // exits. Recipes with users outside ToSkip (e.g. the IV increment, or
-  // live-outs) stay and always execute, so bail out if one of them accesses
-  // memory.
+  // Collect in ToSkip the recipes after the exit condition in the header and
+  // before the latch terminator, to be moved to a block that is bypassed if any
+  // lane exits. Recipes with users outside ToSkip (e.g. the IV increment, or
+  // live-outs) stay themselves outside ToSkip and always execute, so bail out
+  // if one of them accesses memory.
   SetVector<VPRecipeBase *> ToSkip;
   for (VPRecipeBase &R : concat<VPRecipeBase>(
            drop_begin(reverse(*Latch)),
@@ -3608,8 +3608,8 @@ static bool handleUncountableExitsWithSideEffects(
         Intrinsic::mask_beforefirst, Cond, Cond->getScalarType());
 
     // Convert all other memory operations to use the mask.
-    for (VPBasicBlock *VPBB : vp_rpo_plain_cfg_loop_body(HeaderVPBB))
-      for (VPRecipeBase &R : *VPBB)
+    for (VPBasicBlock *VPBB : vp_rpo_plain_cfg_loop_body(HeaderVPBB)) {
+      for (VPRecipeBase &R : *VPBB) {
         if (R.mayReadOrWriteMemory() && &R != Load) {
           // TODO: Handle conditional memory operations in the loop.
           if (!VPDT.dominates(R.getParent(), LatchVPBB)) {
@@ -3622,6 +3622,9 @@ static bool handleUncountableExitsWithSideEffects(
           }
           cast<VPInstruction>(&R)->addMask(Mask);
         }
+      }
+    }
+
     VPValue *ExitingLane = EarlyExitBuilder.createScalarZExtOrTrunc(
         EarlyExitBuilder.createFirstActiveLane(Cond), IVScalarTy, DebugLoc());
     ResumeIteration = EarlyExitBuilder.createAdd(ResumeIteration, ExitingLane);

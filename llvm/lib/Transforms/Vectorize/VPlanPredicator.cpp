@@ -437,7 +437,8 @@ void VPPredicator::run() {
   for (VPBasicBlock *VPBB : drop_begin(RegionRPO))
     createBlockInMask(VPBB);
 
-  // Blocks outside the region are unmasked.
+  // Lower every MaskedCond (inside or outside the region) to
+  // logical-and(block-in-mask, x). Blocks outside the region remain unmasked.
   for (VPBasicBlock *VPBB :
        VPBlockUtils::blocksAs<VPBasicBlock>(vp_depth_first_shallow(Header))) {
     VPValue *BlockMask = getBlockInMask(VPBB);
@@ -455,7 +456,7 @@ void VPPredicator::run() {
         continue;
       }
 
-      // Mask all VPInstructions in the block.
+      // Mask all VPInstructions in a block that has a mask.
       if (BlockMask)
         VPI.addMask(BlockMask);
 
@@ -471,12 +472,15 @@ void VPPredicator::run() {
     convertPhisToBlends(VPBB);
 
   // Linearize the blocks of the region into one serial chain: disconnect each
-  // block before Exit from its successors and connect it to the next block.
+  // block excluding Exit from its successors and connect it to the next block.
   VPBasicBlock *VPBB = Entry;
   for (VPBasicBlock *NextVPBB : drop_begin(RegionRPO)) {
-    if (VPBB->getNumSuccessors() > 1)
+    auto Successors = to_vector(VPBB->getSuccessors());
+    if (Successors.size() > 1)
       VPBB->getTerminator()->eraseFromParent();
-    for (VPBlockBase *Succ : to_vector(VPBB->getSuccessors()))
+    // Flatten the CFG in the loop. To do so, first disconnect VPBB from its
+    // successors. Then connect VPBB to the next VPBB.
+    for (VPBlockBase *Succ : Successors)
       VPBlockUtils::disconnectBlocks(VPBB, Succ);
     VPBlockUtils::connectBlocks(VPBB, NextVPBB);
     VPBB = NextVPBB;
