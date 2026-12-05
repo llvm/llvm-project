@@ -102,6 +102,9 @@ function(mlgo_lower_models models mlir_opt mlir_translate target_type
         "wrap-emitc-func-in-class{class-name-format=Model}"
         "mlgo-add-reflection-map{included-field-attrs=tf_saved_model.index_path}"
       )
+      if (LLVM_MLGO_REMOVE_EMITC_INCLUDES)
+        list(APPEND mlir_passes "remove-emitc-includes")
+      endif()
       string(JOIN "," pass_pipeline ${mlir_passes})
       set(pass_pipeline "builtin.module(${pass_pipeline})")
 
