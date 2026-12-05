@@ -6,33 +6,30 @@
 define i32 @test_two_loads_shared_addi(ptr %p, iGRLen %x, iGRLen %y) {
 ; LA64-LABEL: test_two_loads_shared_addi:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    addi.d $a0, $a0, 400
 ; LA64-NEXT:    alsl.d $a1, $a1, $a0, 2
-; LA64-NEXT:    ld.w $a1, $a1, 56
+; LA64-NEXT:    ld.w $a1, $a1, 456
 ; LA64-NEXT:    alsl.d $a0, $a2, $a0, 2
-; LA64-NEXT:    ld.w $a0, $a0, 16
+; LA64-NEXT:    ld.w $a0, $a0, 416
 ; LA64-NEXT:    add.w $a0, $a1, $a0
 ; LA64-NEXT:    ret
 ;
 ; LA32S-LABEL: test_two_loads_shared_addi:
 ; LA32S:       # %bb.0:
-; LA32S-NEXT:    addi.w $a0, $a0, 400
 ; LA32S-NEXT:    alsl.w $a1, $a1, $a0, 2
-; LA32S-NEXT:    ld.w $a1, $a1, 56
+; LA32S-NEXT:    ld.w $a1, $a1, 456
 ; LA32S-NEXT:    alsl.w $a0, $a2, $a0, 2
-; LA32S-NEXT:    ld.w $a0, $a0, 16
+; LA32S-NEXT:    ld.w $a0, $a0, 416
 ; LA32S-NEXT:    add.w $a0, $a1, $a0
 ; LA32S-NEXT:    ret
 ;
 ; LA32R-LABEL: test_two_loads_shared_addi:
 ; LA32R:       # %bb.0:
-; LA32R-NEXT:    addi.w $a0, $a0, 400
 ; LA32R-NEXT:    slli.w $a1, $a1, 2
 ; LA32R-NEXT:    add.w $a1, $a1, $a0
-; LA32R-NEXT:    ld.w $a1, $a1, 56
+; LA32R-NEXT:    ld.w $a1, $a1, 456
 ; LA32R-NEXT:    slli.w $a2, $a2, 2
 ; LA32R-NEXT:    add.w $a0, $a0, $a2
-; LA32R-NEXT:    ld.w $a0, $a0, 16
+; LA32R-NEXT:    ld.w $a0, $a0, 416
 ; LA32R-NEXT:    add.w $a0, $a1, $a0
 ; LA32R-NEXT:    ret
   %b = getelementptr i8, ptr %p, i64 400
@@ -50,31 +47,28 @@ define i32 @test_two_loads_shared_addi(ptr %p, iGRLen %x, iGRLen %y) {
 define void @test_two_stores_shared_addi(ptr %p, iGRLen %x, iGRLen %y, i32 %v) {
 ; LA64-LABEL: test_two_stores_shared_addi:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    addi.d $a0, $a0, 400
 ; LA64-NEXT:    alsl.d $a1, $a1, $a0, 2
-; LA64-NEXT:    st.w $a3, $a1, 56
+; LA64-NEXT:    st.w $a3, $a1, 456
 ; LA64-NEXT:    alsl.d $a0, $a2, $a0, 2
-; LA64-NEXT:    st.w $a3, $a0, 16
+; LA64-NEXT:    st.w $a3, $a0, 416
 ; LA64-NEXT:    ret
 ;
 ; LA32S-LABEL: test_two_stores_shared_addi:
 ; LA32S:       # %bb.0:
-; LA32S-NEXT:    addi.w $a0, $a0, 400
 ; LA32S-NEXT:    alsl.w $a1, $a1, $a0, 2
-; LA32S-NEXT:    st.w $a3, $a1, 56
+; LA32S-NEXT:    st.w $a3, $a1, 456
 ; LA32S-NEXT:    alsl.w $a0, $a2, $a0, 2
-; LA32S-NEXT:    st.w $a3, $a0, 16
+; LA32S-NEXT:    st.w $a3, $a0, 416
 ; LA32S-NEXT:    ret
 ;
 ; LA32R-LABEL: test_two_stores_shared_addi:
 ; LA32R:       # %bb.0:
-; LA32R-NEXT:    addi.w $a0, $a0, 400
 ; LA32R-NEXT:    slli.w $a1, $a1, 2
 ; LA32R-NEXT:    add.w $a1, $a1, $a0
-; LA32R-NEXT:    st.w $a3, $a1, 56
+; LA32R-NEXT:    st.w $a3, $a1, 456
 ; LA32R-NEXT:    slli.w $a1, $a2, 2
 ; LA32R-NEXT:    add.w $a0, $a0, $a1
-; LA32R-NEXT:    st.w $a3, $a0, 16
+; LA32R-NEXT:    st.w $a3, $a0, 416
 ; LA32R-NEXT:    ret
   %b = getelementptr i8, ptr %p, i64 400
   %c = add iGRLen %x, 10
@@ -90,31 +84,28 @@ define void @test_two_stores_shared_addi(ptr %p, iGRLen %x, iGRLen %y, i32 %v) {
 define i8 @test_byte_loads_shared_addi(ptr %p, iGRLen %x, iGRLen %y) {
 ; LA64-LABEL: test_byte_loads_shared_addi:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    addi.d $a0, $a0, 1800
 ; LA64-NEXT:    add.d $a1, $a0, $a1
-; LA64-NEXT:    ld.b $a1, $a1, 16
+; LA64-NEXT:    ld.b $a1, $a1, 1816
 ; LA64-NEXT:    add.d $a0, $a2, $a0
-; LA64-NEXT:    ld.b $a0, $a0, 26
+; LA64-NEXT:    ld.b $a0, $a0, 1826
 ; LA64-NEXT:    add.d $a0, $a1, $a0
 ; LA64-NEXT:    ret
 ;
 ; LA32S-LABEL: test_byte_loads_shared_addi:
 ; LA32S:       # %bb.0:
-; LA32S-NEXT:    addi.w $a0, $a0, 1800
 ; LA32S-NEXT:    add.w $a1, $a0, $a1
-; LA32S-NEXT:    ld.b $a1, $a1, 16
+; LA32S-NEXT:    ld.b $a1, $a1, 1816
 ; LA32S-NEXT:    add.w $a0, $a2, $a0
-; LA32S-NEXT:    ld.b $a0, $a0, 26
+; LA32S-NEXT:    ld.b $a0, $a0, 1826
 ; LA32S-NEXT:    add.w $a0, $a1, $a0
 ; LA32S-NEXT:    ret
 ;
 ; LA32R-LABEL: test_byte_loads_shared_addi:
 ; LA32R:       # %bb.0:
-; LA32R-NEXT:    addi.w $a0, $a0, 1800
 ; LA32R-NEXT:    add.w $a1, $a0, $a1
-; LA32R-NEXT:    ld.b $a1, $a1, 16
+; LA32R-NEXT:    ld.b $a1, $a1, 1816
 ; LA32R-NEXT:    add.w $a0, $a2, $a0
-; LA32R-NEXT:    ld.b $a0, $a0, 26
+; LA32R-NEXT:    ld.b $a0, $a0, 1826
 ; LA32R-NEXT:    add.w $a0, $a1, $a0
 ; LA32R-NEXT:    ret
   %e = getelementptr i8, ptr %p, i64 1800
@@ -132,32 +123,29 @@ define i8 @test_byte_loads_shared_addi(ptr %p, iGRLen %x, iGRLen %y) {
 define i32 @test_slli_add_chain(ptr %p, iGRLen %x, iGRLen %y) {
 ; LA64-LABEL: test_slli_add_chain:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    addi.d $a3, $a0, 400
 ; LA64-NEXT:    alsl.d $a1, $a1, $a2, 2
-; LA64-NEXT:    alsl.d $a1, $a1, $a3, 2
-; LA64-NEXT:    ld.w $a1, $a1, 16
+; LA64-NEXT:    alsl.d $a1, $a1, $a0, 2
+; LA64-NEXT:    ld.w $a1, $a1, 416
 ; LA64-NEXT:    ld.w $a0, $a0, 400
 ; LA64-NEXT:    add.w $a0, $a1, $a0
 ; LA64-NEXT:    ret
 ;
 ; LA32S-LABEL: test_slli_add_chain:
 ; LA32S:       # %bb.0:
-; LA32S-NEXT:    addi.w $a3, $a0, 400
 ; LA32S-NEXT:    alsl.w $a1, $a1, $a2, 2
-; LA32S-NEXT:    alsl.w $a1, $a1, $a3, 2
-; LA32S-NEXT:    ld.w $a1, $a1, 16
+; LA32S-NEXT:    alsl.w $a1, $a1, $a0, 2
+; LA32S-NEXT:    ld.w $a1, $a1, 416
 ; LA32S-NEXT:    ld.w $a0, $a0, 400
 ; LA32S-NEXT:    add.w $a0, $a1, $a0
 ; LA32S-NEXT:    ret
 ;
 ; LA32R-LABEL: test_slli_add_chain:
 ; LA32R:       # %bb.0:
-; LA32R-NEXT:    addi.w $a3, $a0, 400
 ; LA32R-NEXT:    slli.w $a1, $a1, 2
 ; LA32R-NEXT:    add.w $a1, $a1, $a2
 ; LA32R-NEXT:    slli.w $a1, $a1, 2
-; LA32R-NEXT:    add.w $a1, $a3, $a1
-; LA32R-NEXT:    ld.w $a1, $a1, 16
+; LA32R-NEXT:    add.w $a1, $a0, $a1
+; LA32R-NEXT:    ld.w $a1, $a1, 416
 ; LA32R-NEXT:    ld.w $a0, $a0, 400
 ; LA32R-NEXT:    add.w $a0, $a1, $a0
 ; LA32R-NEXT:    ret
@@ -175,32 +163,29 @@ define i32 @test_slli_add_chain(ptr %p, iGRLen %x, iGRLen %y) {
 define i32 @test_alsl_chain_addend(ptr %p, iGRLen %x, iGRLen %y) {
 ; LA64-LABEL: test_alsl_chain_addend:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    addi.d $a3, $a0, 400
 ; LA64-NEXT:    alsl.d $a1, $a1, $a2, 4
-; LA64-NEXT:    alsl.d $a1, $a1, $a3, 2
-; LA64-NEXT:    ld.w $a1, $a1, 16
+; LA64-NEXT:    alsl.d $a1, $a1, $a0, 2
+; LA64-NEXT:    ld.w $a1, $a1, 416
 ; LA64-NEXT:    ld.w $a0, $a0, 400
 ; LA64-NEXT:    add.w $a0, $a1, $a0
 ; LA64-NEXT:    ret
 ;
 ; LA32S-LABEL: test_alsl_chain_addend:
 ; LA32S:       # %bb.0:
-; LA32S-NEXT:    addi.w $a3, $a0, 400
 ; LA32S-NEXT:    alsl.w $a1, $a1, $a2, 4
-; LA32S-NEXT:    alsl.w $a1, $a1, $a3, 2
-; LA32S-NEXT:    ld.w $a1, $a1, 16
+; LA32S-NEXT:    alsl.w $a1, $a1, $a0, 2
+; LA32S-NEXT:    ld.w $a1, $a1, 416
 ; LA32S-NEXT:    ld.w $a0, $a0, 400
 ; LA32S-NEXT:    add.w $a0, $a1, $a0
 ; LA32S-NEXT:    ret
 ;
 ; LA32R-LABEL: test_alsl_chain_addend:
 ; LA32R:       # %bb.0:
-; LA32R-NEXT:    addi.w $a3, $a0, 400
 ; LA32R-NEXT:    slli.w $a1, $a1, 4
 ; LA32R-NEXT:    add.w $a1, $a1, $a2
 ; LA32R-NEXT:    slli.w $a1, $a1, 2
-; LA32R-NEXT:    add.w $a1, $a3, $a1
-; LA32R-NEXT:    ld.w $a1, $a1, 16
+; LA32R-NEXT:    add.w $a1, $a0, $a1
+; LA32R-NEXT:    ld.w $a1, $a1, 416
 ; LA32R-NEXT:    ld.w $a0, $a0, 400
 ; LA32R-NEXT:    add.w $a0, $a1, $a0
 ; LA32R-NEXT:    ret
@@ -219,35 +204,32 @@ define signext i32 @test_addi_chain_medium_offset(ptr %p, iGRLen %x, iGRLen %y) 
 ; LA64-LABEL: test_addi_chain_medium_offset:
 ; LA64:       # %bb.0:
 ; LA64-NEXT:    addi.d $a0, $a0, 2047
-; LA64-NEXT:    addi.d $a0, $a0, 753
 ; LA64-NEXT:    alsl.d $a1, $a1, $a0, 2
-; LA64-NEXT:    ld.w $a1, $a1, 16
+; LA64-NEXT:    ld.w $a1, $a1, 769
 ; LA64-NEXT:    alsl.d $a0, $a2, $a0, 2
-; LA64-NEXT:    ld.w $a0, $a0, 56
+; LA64-NEXT:    ld.w $a0, $a0, 809
 ; LA64-NEXT:    add.w $a0, $a1, $a0
 ; LA64-NEXT:    ret
 ;
 ; LA32S-LABEL: test_addi_chain_medium_offset:
 ; LA32S:       # %bb.0:
 ; LA32S-NEXT:    addi.w $a0, $a0, 2047
-; LA32S-NEXT:    addi.w $a0, $a0, 753
 ; LA32S-NEXT:    alsl.w $a1, $a1, $a0, 2
-; LA32S-NEXT:    ld.w $a1, $a1, 16
+; LA32S-NEXT:    ld.w $a1, $a1, 769
 ; LA32S-NEXT:    alsl.w $a0, $a2, $a0, 2
-; LA32S-NEXT:    ld.w $a0, $a0, 56
+; LA32S-NEXT:    ld.w $a0, $a0, 809
 ; LA32S-NEXT:    add.w $a0, $a1, $a0
 ; LA32S-NEXT:    ret
 ;
 ; LA32R-LABEL: test_addi_chain_medium_offset:
 ; LA32R:       # %bb.0:
 ; LA32R-NEXT:    addi.w $a0, $a0, 2047
-; LA32R-NEXT:    addi.w $a0, $a0, 753
 ; LA32R-NEXT:    slli.w $a1, $a1, 2
 ; LA32R-NEXT:    add.w $a1, $a0, $a1
-; LA32R-NEXT:    ld.w $a1, $a1, 16
+; LA32R-NEXT:    ld.w $a1, $a1, 769
 ; LA32R-NEXT:    slli.w $a2, $a2, 2
 ; LA32R-NEXT:    add.w $a0, $a2, $a0
-; LA32R-NEXT:    ld.w $a0, $a0, 56
+; LA32R-NEXT:    ld.w $a0, $a0, 809
 ; LA32R-NEXT:    add.w $a0, $a1, $a0
 ; LA32R-NEXT:    ret
   %f = getelementptr i8, ptr %p, i64 2800
@@ -275,23 +257,21 @@ define i32 @test_scaled_index_ldx(ptr %p, iGRLen %x, iGRLen %y) {
 ;
 ; LA32S-LABEL: test_scaled_index_ldx:
 ; LA32S:       # %bb.0:
-; LA32S-NEXT:    addi.w $a0, $a0, 400
 ; LA32S-NEXT:    alsl.w $a1, $a1, $a0, 2
-; LA32S-NEXT:    ld.w $a1, $a1, 40
+; LA32S-NEXT:    ld.w $a1, $a1, 440
 ; LA32S-NEXT:    alsl.w $a0, $a2, $a0, 2
-; LA32S-NEXT:    ld.w $a0, $a0, 0
+; LA32S-NEXT:    ld.w $a0, $a0, 400
 ; LA32S-NEXT:    add.w $a0, $a1, $a0
 ; LA32S-NEXT:    ret
 ;
 ; LA32R-LABEL: test_scaled_index_ldx:
 ; LA32R:       # %bb.0:
-; LA32R-NEXT:    addi.w $a0, $a0, 400
 ; LA32R-NEXT:    slli.w $a1, $a1, 2
 ; LA32R-NEXT:    add.w $a1, $a1, $a0
-; LA32R-NEXT:    ld.w $a1, $a1, 40
+; LA32R-NEXT:    ld.w $a1, $a1, 440
 ; LA32R-NEXT:    slli.w $a2, $a2, 2
 ; LA32R-NEXT:    add.w $a0, $a0, $a2
-; LA32R-NEXT:    ld.w $a0, $a0, 0
+; LA32R-NEXT:    ld.w $a0, $a0, 400
 ; LA32R-NEXT:    add.w $a0, $a1, $a0
 ; LA32R-NEXT:    ret
   %b = getelementptr i8, ptr %p, i64 400
