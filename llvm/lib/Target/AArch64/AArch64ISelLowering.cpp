@@ -1587,6 +1587,8 @@ AArch64TargetLowering::AArch64TargetLowering(const TargetMachine &TM,
   }
 
   if (Subtarget->isSVEorStreamingSVEAvailable()) {
+    setOperationAction(ISD::PTRADD, MVT::nxv2i64, Custom);
+
     for (auto VT : {MVT::nxv16i8, MVT::nxv8i16, MVT::nxv4i32, MVT::nxv2i64}) {
       setOperationAction(ISD::BITREVERSE, VT, Custom);
       setOperationAction(ISD::BSWAP, VT, Custom);
@@ -9041,6 +9043,8 @@ SDValue AArch64TargetLowering::LowerOperation(SDValue Op,
   case ISD::AND:
   case ISD::SUB:
     return LowerToScalableOp(Op, DAG);
+  case ISD::PTRADD:
+    return LowerPTRADD(Op, DAG);
   case ISD::FMAXIMUM:
     return LowerToPredicatedOp(Op, DAG, AArch64ISD::FMAX_PRED);
   case ISD::STRICT_FMAXIMUM:
@@ -12688,6 +12692,22 @@ SDValue AArch64TargetLowering::LowerCTTZ(SDValue Op, SelectionDAG &DAG) const {
   SDLoc DL(Op);
   SDValue RBIT = DAG.getNode(ISD::BITREVERSE, DL, VT, Op.getOperand(0));
   return DAG.getNode(ISD::CTLZ, DL, VT, RBIT);
+}
+
+SDValue AArch64TargetLowering::LowerPTRADD(SDValue Op,
+                                           SelectionDAG &DAG) const {
+  SDLoc DL(Op);
+  EVT VT = Op.getValueType();
+  assert(VT == MVT::nxv2i64 && "Unexpected PTRADD type");
+
+  if (Subtarget->isSVEAvailable() && Subtarget->hasCPA())
+    return DAG.getNode(AArch64ISD::ADDPT, DL, VT, Op.getOperand(0),
+                       Op.getOperand(1));
+
+  SDNodeFlags Flags = Op->getFlags();
+  Flags.setInBounds(false);
+  return DAG.getNode(ISD::ADD, DL, VT, {Op.getOperand(0), Op.getOperand(1)},
+                     Flags);
 }
 
 SDValue AArch64TargetLowering::LowerMinMax(SDValue Op,
