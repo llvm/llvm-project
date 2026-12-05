@@ -50,7 +50,7 @@
 ; RUN: llvm-lto -thinlto-action=run -lto-discard-value-names=false -devirtualize-speculatively %t6.o --thinlto-save-temps=%t8. --pass-remarks=. --exported-symbol=test --exported-symbol=_ZN1A1fEv --exported-symbol=_ZTV1A 2>&1 | FileCheck %s --check-prefix=REMARK
 ; RUN: llvm-dis %t8.0.4.opt.bc -o - | FileCheck %s
 
-; INDEX: wpdRes: (kind: speculative, singleImplName: "_ZN1A1fEv")
+; INDEX: wpdRes: (kind: speculative, speculatedFnNames: ("_ZN1A1fEv"))
 
 ; DIST-LABEL: define i32 @test(
 ; DIST:         [[ICMP:%.*]] = icmp eq ptr [[FPTR:%.*]], @_ZN1A1fEv
@@ -63,7 +63,7 @@
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-grtev4-linux-gnu"
 
-; REMARK: <unknown>:0:0: single-impl: devirtualized a call to _ZN1A1fEv
+; REMARK: <unknown>:0:0: speculative: devirtualized a call to _ZN1A1fEv
 
 %struct.A = type { ptr }
 

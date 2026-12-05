@@ -247,6 +247,12 @@ struct VTableSlotSummary {
   StringRef TypeID;
   uint64_t ByteOffset;
 };
+struct LocalWPDTargetSummary {
+  VTableSlotSummary SlotSummary;
+  // The index of the exported local in the SpeculatedFnNames entry of the WPD
+  // resolution.
+  std::optional<uint64_t> TargetIdx;
+};
 LLVM_ABI bool
 hasWholeProgramVisibility(const cl::LibraryOptionsContext &LibraryOptions,
                           bool WholeProgramVisibilityEnabledInLTO);
@@ -287,7 +293,7 @@ LLVM_ABI void getVisibleToRegularObjVtableGUIDs(
 LLVM_ABI void runWholeProgramDevirtOnIndex(
     const cl::LibraryOptionsContext &LibraryOptions,
     ModuleSummaryIndex &Summary, std::set<GlobalValue::GUID> &ExportedGUIDs,
-    std::map<ValueInfo, std::vector<VTableSlotSummary>> &LocalWPDTargetsMap,
+    std::map<ValueInfo, std::vector<LocalWPDTargetSummary>> &LocalWPDTargetsMap,
     DenseSet<StringRef> *ExternallyVisibleSymbolNamesPtr);
 
 /// Call after cross-module importing to update the recorded single impl
@@ -295,7 +301,7 @@ LLVM_ABI void runWholeProgramDevirtOnIndex(
 LLVM_ABI void updateIndexWPDForExports(
     ModuleSummaryIndex &Summary,
     function_ref<bool(StringRef, ValueInfo)> isExported,
-    std::map<ValueInfo, std::vector<VTableSlotSummary>> &LocalWPDTargetsMap,
+    std::map<ValueInfo, std::vector<LocalWPDTargetSummary>> &LocalWPDTargetsMap,
     DenseSet<StringRef> *ExternallyVisibleSymbolNamesPtr = nullptr);
 
 } // end namespace llvm

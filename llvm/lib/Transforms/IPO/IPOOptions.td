@@ -651,6 +651,8 @@ defm : BoolField<"strip-global-constants", "false",
 // WholeProgramDevirt.cpp
 defm : BoolField<"devirtualize-speculatively", "false",
   "Enable speculative devirtualization optimization">;
+defm : ValueField<"wholeprogramdevirt-max-speculative-targets", "unsigned", "2",
+  "Maximum number of targets allowed for a call to be speculatively devirtualized">;
 // Provide a way to force disable whole program for debugging or workarounds,
 // when enabled via the linker.
 defm : BoolField<"disable-whole-program-visibility", "false",
