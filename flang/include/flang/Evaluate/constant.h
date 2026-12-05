@@ -217,6 +217,13 @@ public:
   explicit Constant(int kind, Scalar<Result> &&);
   Constant(int kind, ConstantSubscript length, std::vector<Element> &&,
       ConstantSubscripts &&);
+  /// Takes the elements already concatenated into one string, so that no
+  /// separate string has to be built for each element.  \p values must have
+  /// kind \p kind and hold exactly \p length characters for each element of
+  /// \p shape.  \p length is passed explicitly because it cannot be recovered
+  /// from \p values when \p shape has no elements.
+  Constant(int kind, ConstantSubscript length, Scalar<Result> &&values,
+      ConstantSubscripts &&shape);
   ~Constant();
 
   bool operator==(const Constant &that) const {
