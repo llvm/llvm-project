@@ -591,6 +591,9 @@ public:
   // used for 64bit and 128bit vectors as well.
   bool useSVEForFixedLengthVectorVT(EVT VT, bool OverrideNEON = false) const;
 
+  // Whether LowerLOAD uses SVE for a load of MemVT with result type ValVT.
+  bool useSVEForFixedLengthVectorLoad(EVT ValVT, EVT MemVT) const;
+
   // Follow NEON ABI rules even when using SVE for fixed length vectors.
   MVT getRegisterTypeForCallingConv(LLVMContext &Context, CallingConv::ID CC,
                                     EVT VT) const override;
@@ -907,6 +910,9 @@ private:
   bool shouldExtendGSIndex(EVT VT, EVT &EltTy) const override;
   bool shouldRemoveExtendFromGSIndex(SDValue Extend, EVT DataVT) const override;
   bool isVectorLoadExtDesirable(SDValue ExtVal) const override;
+  LegalizeAction getCustomLoadAction(EVT ValVT, EVT MemVT, Align Alignment,
+                                     unsigned AddrSpace, unsigned ExtType,
+                                     bool Atomic) const override;
   bool isUsedByReturnOnly(SDNode *N, SDValue &Chain) const override;
   bool mayBeEmittedAsTailCall(const CallInst *CI) const override;
   bool getIndexedAddressParts(SDNode *N, SDNode *Op, SDValue &Base,
