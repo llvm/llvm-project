@@ -5965,6 +5965,8 @@ QualType ASTContext::getOverflowBehaviorType(
 
   OverflowBehaviorType *Ty = new (*this, alignof(OverflowBehaviorType))
       OverflowBehaviorType(*this, Canonical, Underlying, Kind);
+  if (Kind == OverflowBehaviorType::OverflowBehaviorKind::Trap)
+    HasTrapOverflowBehaviorType = true;
 
   addType(Ty);
   OverflowBehaviorTypes.insert(Ty, Token);
