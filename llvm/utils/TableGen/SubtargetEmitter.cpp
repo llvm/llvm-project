@@ -1371,7 +1371,8 @@ void SubtargetEmitter::genSchedClassTables(const CodeGenProcModel &ProcModel,
       PrintFatalError(ProcModel.ModelDef->getLoc(),
                       Twine("Processor does not define resources for ") +
                           RW->TheDef->getName());
-    if (RWDef && ProcModel.ModelDef->getValueAsBit("WarnRedundantInstRW")) {
+    if (RWDef && (ProcModel.ModelDef->getValueAsBit("WarnRedundantInstRW") ||
+              ProcModel.ModelDef->getValueAsBit("ErrorOnRedundantInstRW"))) {
       bool Redundant = false;
       if (!SC.Writes.empty() &&
           SCDesc.NumMicroOps != MCSchedClassDesc::InvalidNumMicroOps) {
@@ -1442,11 +1443,16 @@ void SubtargetEmitter::genSchedClassTables(const CodeGenProcModel &ProcModel,
       llvm::append_range(SchedTables.ReadAdvanceEntries, ReadAdvanceEntries);
     }
   }
-  for (const auto &[RWDef, Redundant] : RedundantInstRWs)
-    if (Redundant)
-      PrintWarning(RWDef->getLoc(), "InstRW on " + ProcModel.ModelName +
-                                        " matches the base SchedRW of all "
-                                        "its instructions");
+  for (const auto &[RWDef, Redundant] : RedundantInstRWs) {
+  if (!Redundant)
+    continue;
+  std::string Msg = "InstRW on " + ProcModel.ModelName +
+                    " matches the base SchedRW of all its instructions";
+  if (ProcModel.ModelDef->getValueAsBit("ErrorOnRedundantInstRW"))
+    PrintFatalError(RWDef->getLoc(), Msg);
+  else
+    PrintWarning(RWDef->getLoc(), Msg);
+}
 }
 
 // Emit SchedClass tables for all processors and associated global tables.
