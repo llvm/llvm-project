@@ -5415,6 +5415,25 @@ CFGBlock *CFGBuilder::VisitOMPExecutableDirective(OMPExecutableDirective *D,
     if (CFGBlock *R = addStmt(S))
       B = R;
   }
+  // The variants are alternatives; visiting them in sequence may miss a
+  // warning on one path but keeps their statements visible.
+  if (auto *MD = dyn_cast<OMPMetaDirective>(D)) {
+    if (Stmt *Shared = MD->getSharedStmt()) {
+      if (!isa<CompoundStmt>(Shared))
+        addLocalScopeAndDtors(Shared);
+      if (CFGBlock *R = addStmt(Shared))
+        B = R;
+    }
+    for (Stmt *V : llvm::reverse(MD->variants()))
+      if (CFGBlock *R = addStmt(V))
+        B = R;
+    for (Expr *Cond : llvm::reverse(MD->conditions())) {
+      if (!Cond)
+        continue;
+      if (CFGBlock *R = addStmt(Cond))
+        B = R;
+    }
+  }
 
   return B;
 }
