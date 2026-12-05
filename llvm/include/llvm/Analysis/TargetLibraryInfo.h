@@ -407,6 +407,15 @@ public:
                                       bool Masked) const {
     return Impl->getVectorMappingInfo(F, VF, Masked);
   }
+  /// Return a pointer to a VecDesc object holding all info for the vector to
+  /// scalar mapping of the unmasked fixed width vector function, called by
+  /// \p CB with the vector of the vectorization factor elements as the first
+  /// argument. The call must match the prototype and the calling convention of
+  /// the vector function and, scalarized, the prototypes of the library
+  /// functions, mapped to this vector function. None of these library
+  /// functions may be disabled for the caller and at least one must be
+  /// available. If no such mapping exists, return nullpointer.
+  LLVM_ABI const VecDesc *getScalarizedMappingInfo(const CallBase &CB) const;
 
   /// Tests if the function is both available and a candidate for optimized code
   /// generation.

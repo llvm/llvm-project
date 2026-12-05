@@ -25,6 +25,7 @@
 #include "llvm/Analysis/MemoryLocation.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/IR/Intrinsics.h"
+#include "llvm/IR/VFABIDemangler.h"
 
 #include <cstdint>
 #include <limits>
@@ -35,6 +36,8 @@
 namespace llvm {
 class AssumptionCache;
 class BasicBlock;
+class BatchAAResults;
+class CallInst;
 class Constant;
 class DataLayout;
 class DebugLoc;
@@ -135,6 +138,51 @@ bool isSplat(ArrayRef<Value *> VL);
 /// otherwise Intrinsic::fma), or Intrinsic::not_intrinsic if they are not
 /// equivalent.
 Intrinsic::ID isEquivalentIntrinsicID(Intrinsic::ID LHS, Intrinsic::ID RHS);
+
+/// Returns true if \p CI accesses only the memory of its arguments and has the
+/// vector variants or, for \p ReVec, calls the vector function.
+bool isVectorizableArgMemCall(const CallInst *CI, const TargetLibraryInfo &TLI,
+                              bool ReVec);
+
+/// Returns the unmasked vector variant of \p CI for \p VF elements, none for
+/// the nobuiltin or vararg call. For the known lane calls \p VL, the variant,
+/// taking the trailing arguments as linear scalars of the first lane, is
+/// preferred if \p AllowLinear is set and these arguments advance by the linear
+/// steps across the lanes. Otherwise, the variant with all the arguments
+/// vectorized is returned, which may be wider than \p VF for the non-power-of-2
+/// \p VF of the calls without memory accesses. The calls of the vector function
+/// use the vector function of the same scalar function, which processes all the
+/// elements.
+std::optional<VFInfo> getCallVectorVariant(const CallInst *CI, unsigned VF,
+                                           ArrayRef<Value *> VL,
+                                           ScalarEvolution &SE,
+                                           const TargetLibraryInfo &TLI,
+                                           bool AllowLinear = true);
+
+/// Returns the number of the leading calls of \p VL, which form the widest
+/// power-of-2 part with a vector variant, if the remaining calls are covered
+/// by such parts of at least 2 calls too. Returns 0 otherwise.
+unsigned getCallVariantPartVF(ArrayRef<Value *> VL, ScalarEvolution &SE,
+                              const TargetLibraryInfo &TLI);
+
+/// Returns the number of the leading arguments of the calls \p VL with the main
+/// call \p CI, vectorized for the vector variant. The remaining linear
+/// arguments are passed as the scalars of the first lane.
+unsigned getNumVectorCallArgs(const CallInst *CI, ArrayRef<Value *> VL,
+                              ScalarEvolution &SE,
+                              const TargetLibraryInfo &TLI);
+
+/// Returns true if the pointer arguments of the calls \p VL with the main call
+/// \p CI may overlap in some of the writing calls. The vector function may
+/// write the results in the order, different from the scalar function.
+bool mayOverlapCallPointers(const CallInst *CI, ArrayRef<Value *> VL,
+                            BatchAAResults &BatchAA,
+                            const TargetLibraryInfo &TLI);
+
+/// Returns the mask, widening \p VF lanes to \p PaddedVF lanes. The padded
+/// lanes repeat the first lane, since the vector function may require
+/// well-defined arguments.
+SmallVector<int> createPaddingMask(unsigned VF, unsigned PaddedVF);
 
 /// \returns True if \p I is commutative, handles CmpInst and BinaryOperator.
 /// For BinaryOperator, it also checks if \p ValWithUses is used in specific
@@ -351,9 +399,10 @@ SmallBitVector isUndefVector(const Value *V,
                              const SmallBitVector &UseMask = {});
 
 /// \returns True if in-tree use also needs extract. This refers to
-/// possible scalar operand in vectorized instruction.
+/// possible scalar operand in vectorized instruction, including the arguments
+/// of the vector function call after the first \p NumVecArgs vectorized ones.
 bool doesInTreeUserNeedToExtract(Value *Scalar, Instruction *UserInst,
-                                 TargetLibraryInfo *TLI,
+                                 unsigned NumVecArgs, TargetLibraryInfo *TLI,
                                  const TargetTransformInfo *TTI);
 
 /// \returns the AA location that is being access by the instruction.
