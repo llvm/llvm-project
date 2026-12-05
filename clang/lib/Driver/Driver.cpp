@@ -4194,12 +4194,12 @@ Driver::getOffloadArchs(Compilation &C, const llvm::opt::DerivedArgList &Args,
       OffloadArch XArch = StringToOffloadArch(XArchName);
       if (A->isClaimed() || !XArch.isIntelGPU())
         continue;
-      StringRef Target = OffloadArchToVirtualArchString(XArch);
-      if (!Archs.contains(Target))
+      StringRef IGCATarget = OffloadArchToVirtualArchString(XArch);
+      if (!Archs.contains(IGCATarget))
         continue;
       A->claim();
       if (!C.getArgs().hasArg(options::OPT_Qunused_arguments))
-        Diag(diag::warn_drv_xarch_intel_gpu) << XArchName << Target;
+        Diag(diag::warn_drv_xarch_intel_gpu) << XArchName << IGCATarget;
     }
   }
 
