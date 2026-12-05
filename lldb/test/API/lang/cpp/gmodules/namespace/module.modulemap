@@ -1,0 +1,4 @@
+module Namespaces {
+  header "namespaces.h"
+  export *
+}
