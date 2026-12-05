@@ -1890,12 +1890,9 @@ void cir::CallOp::print(mlir::OpAsmPrinter &p) {
                   getArgAttrsAttr(), getResAttrsAttr());
 }
 
-static LogicalResult verifyResultExtensionAttrs(Operation *op, Type resultType,
-                                                ArrayAttr resAttrs) {
-  if (!resAttrs || resAttrs.empty())
-    return success();
-
-  auto attrs = cast<DictionaryAttr>(resAttrs[0]);
+static LogicalResult verifyExtensionAttrs(Operation *op, Type type,
+                                          DictionaryAttr attrs,
+                                          StringRef valueKind) {
   bool hasSignExt = static_cast<bool>(attrs.get("llvm.signext"));
   bool hasZeroExt = static_cast<bool>(attrs.get("llvm.zeroext"));
 
@@ -1903,20 +1900,57 @@ static LogicalResult verifyResultExtensionAttrs(Operation *op, Type resultType,
     return success();
 
   if (hasSignExt && hasZeroExt)
-    return op->emitOpError(
-        "result cannot have both llvm.signext and llvm.zeroext");
+    return op->emitOpError()
+           << valueKind << " cannot have both llvm.signext and llvm.zeroext";
 
-  auto intType = dyn_cast<cir::IntType>(resultType);
-  if (!intType)
+  if (isa<cir::BoolType>(type)) {
+    if (hasSignExt)
+      return op->emitOpError() << "llvm.signext is incompatible with a boolean "
+                               << valueKind << " type";
     return success();
+  }
+
+  auto intType = dyn_cast<cir::IntType>(type);
+  if (!intType)
+    return op->emitOpError()
+           << "extension attributes are incompatible with a non-integer "
+           << valueKind << " type";
 
   if (hasSignExt && intType.isUnsigned())
-    return op->emitOpError(
-        "llvm.signext is incompatible with an unsigned result type");
+    return op->emitOpError() << "llvm.signext is incompatible with an unsigned "
+                             << valueKind << " type";
 
   if (hasZeroExt && intType.isSigned())
+    return op->emitOpError() << "llvm.zeroext is incompatible with a signed "
+                             << valueKind << " type";
+
+  return success();
+}
+
+static LogicalResult verifyResultExtensionAttrs(Operation *op, Type resultType,
+                                                ArrayAttr resAttrs) {
+  if (!resAttrs || resAttrs.empty())
+    return success();
+
+  return verifyExtensionAttrs(op, resultType, cast<DictionaryAttr>(resAttrs[0]),
+                              "result");
+}
+
+static LogicalResult verifyArgumentExtensionAttrs(Operation *op,
+                                                  TypeRange argTypes,
+                                                  ArrayAttr argAttrs) {
+  if (!argAttrs)
+    return success();
+
+  if (argAttrs.size() != argTypes.size())
     return op->emitOpError(
-        "llvm.zeroext is incompatible with a signed result type");
+        "argument attribute count does not match argument count");
+
+  for (unsigned i = 0, e = argTypes.size(); i != e; ++i) {
+    if (failed(verifyExtensionAttrs(
+            op, argTypes[i], cast<DictionaryAttr>(argAttrs[i]), "argument")))
+      return failure();
+  }
 
   return success();
 }
@@ -1987,6 +2021,11 @@ verifyCallCommInSymbolUses(mlir::Operation *op,
            << fnType.getReturnType() << ", but provided "
            << op->getResult(0).getType();
   }
+
+  if (failed(verifyArgumentExtensionAttrs(
+          op, callIf.getArgOperands().getTypes(),
+          op->getAttrOfType<ArrayAttr>(CIRDialect::getArgAttrsAttrName()))))
+    return failure();
 
   if (op->getNumResults() == 1)
     return verifyResultExtensionAttrs(
@@ -3717,6 +3756,10 @@ mlir::LogicalResult cir::FuncOp::verify() {
   if (failed(verifyResultExtensionAttrs(getOperation(),
                                         getFunctionType().getReturnType(),
                                         getResAttrsAttr())))
+    return failure();
+
+  if (failed(verifyArgumentExtensionAttrs(getOperation(), getArgumentTypes(),
+                                          getArgAttrsAttr())))
     return failure();
 
   if (!isDeclaration() && getCoroutineKind() == cir::CoroutineKind::Coroutine) {
