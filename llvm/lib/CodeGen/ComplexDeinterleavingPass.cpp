@@ -1373,10 +1373,19 @@ ComplexDeinterleavingGraph::identifyReassocNodes(Instruction *Real,
   }
   assert(FinalNode && "FinalNode can not be nullptr here");
   assert(FinalNode->Vals.size() == 1);
-  // Set the Real and Imag fields of the final node and submit it
-  FinalNode->Vals[0].Real = Real;
-  FinalNode->Vals[0].Imag = Imag;
-  submitCompositeNode(FinalNode);
+  if (!FinalNode->Vals[0].Real) {
+    // A new node created above. Set its Real and Imag fields and submit it so
+    // that it can be found again.
+    FinalNode->Vals[0].Real = Real;
+    FinalNode->Vals[0].Imag = Imag;
+    submitCompositeNode(FinalNode);
+  } else {
+    // An existing node (e.g. a single positive addend) that may be shared with
+    // other users. Do not change its values, only cache it for this pair.
+    ComplexValues Vals;
+    Vals.push_back({Real, Imag});
+    CachedResult[Vals] = FinalNode;
+  }
   return FinalNode;
 }
 
@@ -1442,8 +1451,10 @@ ComplexDeinterleavingGraph::identifyMultiplications(
   if (!collectPartialMuls(RealMuls, ImagMuls, Info))
     return nullptr;
 
-  // Map to store common instruction to node pointers
-  DenseMap<Value *, CompositeNode *> CommonToNode;
+  // Map to store common instruction to node pointers and whether the common
+  // instruction is the real part of the node. The values of the node may not
+  // be the common instructions, e.g. if the node was found by reassociation.
+  DenseMap<Value *, std::pair<CompositeNode *, bool>> CommonToNode;
   SmallVector<bool> Processed(Info.size(), false);
   for (unsigned I = 0; I < Info.size(); ++I) {
     if (Processed[I])
@@ -1466,8 +1477,8 @@ ComplexDeinterleavingGraph::identifyMultiplications(
       if (!NodeFromCommon)
         continue;
 
-      CommonToNode[InfoReal->Common] = NodeFromCommon;
-      CommonToNode[InfoImag->Common] = NodeFromCommon;
+      CommonToNode[InfoImag->Common] = {NodeFromCommon, false};
+      CommonToNode[InfoReal->Common] = {NodeFromCommon, true};
       Processed[I] = true;
       Processed[J] = true;
     }
@@ -1496,9 +1507,8 @@ ComplexDeinterleavingGraph::identifyMultiplications(
     auto &RealMul = RealMuls[PMI.RealIdx];
     auto &ImagMul = ImagMuls[PMI.ImagIdx];
 
-    auto NodeA = It->second;
+    auto [NodeA, IsMultiplicandReal] = It->second;
     auto NodeB = PMI.Node;
-    auto IsMultiplicandReal = PMI.Common == NodeA->Vals[0].Real;
     // The following table illustrates the relationship between multiplications
     // and rotations. If we consider the multiplication (X + iY) * (U + iV), we
     // can see:
