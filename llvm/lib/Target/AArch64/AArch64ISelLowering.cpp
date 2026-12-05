@@ -9282,9 +9282,61 @@ static unsigned getIntrinsicID(const SDNode *N) {
   }
 }
 
+// Refuse only the constant-arm reassociation which would hide an otherwise
+// foldable global offset from performGlobalAddressCombine.  This is not a
+// memory transform: the existing global combine and address selector retain
+// responsibility for constructing the address and selecting its load.
+static bool shouldPreserveIndexedGlobalBase(SelectionDAG &DAG, SDValue N0,
+                                            SDValue N1,
+                                            const AArch64Subtarget &ST,
+                                            const AArch64TargetLowering &TLI) {
+  const TargetMachine &TM = DAG.getTarget();
+  const DataLayout &DL = DAG.getDataLayout();
+  if (TM.getCodeModel() != CodeModel::Small ||
+      DL.getPointerSizeInBits(0) != 64 || N0.getValueType() != MVT::i64 ||
+      N0.getOpcode() != ISD::ADD || !N0.hasOneUse())
+    return false;
+
+  SDValue Global = N0.getOperand(0);
+  auto *C = dyn_cast<ConstantSDNode>(N0.getOperand(1));
+  if (!C) {
+    Global = N0.getOperand(1);
+    C = dyn_cast<ConstantSDNode>(N0.getOperand(0));
+  }
+  if (!C || Global.getOpcode() != ISD::GlobalAddress || !Global.hasOneUse())
+    return false;
+  auto *GN = cast<GlobalAddressSDNode>(Global);
+  const GlobalValue *GV = GN->getGlobal();
+  if (GN->getTargetFlags() != 0 ||
+      ST.ClassifyGlobalReference(GV, TM) != AArch64II::MO_NO_FLAG ||
+      *GN->user_begin() != N0.getNode())
+    return false;
+
+  // Match the existing relocation-fold bounds, but exclude the one-past base.
+  // Checking both terms against the limit before adding also proves no wrap.
+  constexpr uint64_t OffsetLimit = 1ULL << 20;
+  if (GN->getOffset() < 0 || uint64_t(GN->getOffset()) >= OffsetLimit ||
+      C->getAPIntValue().isNegative() || C->isZero())
+    return false;
+  uint64_t OldOffset = uint64_t(GN->getOffset());
+  uint64_t ConstantOffset = C->getZExtValue();
+  if (ConstantOffset >= OffsetLimit - OldOffset)
+    return false;
+  // Preserve the global + constant base whenever the other arm is a scaled
+  // index. The address selector decides whether the eventual load can use it.
+  SDNode *Address = *N0->user_begin();
+  if (Address->getOpcode() != ISD::ADD || Address->getNumOperands() != 2 ||
+      (Address->getOperand(0) != N0 && Address->getOperand(1) != N0))
+    return false;
+  return Address->getOperand(0) == N1 || Address->getOperand(1) == N1;
+}
+
 bool AArch64TargetLowering::isReassocProfitable(SelectionDAG &DAG, SDValue N0,
                                                 SDValue N1) const {
   if (!N0.hasOneUse())
+    return false;
+
+  if (shouldPreserveIndexedGlobalBase(DAG, N0, N1, *Subtarget, *this))
     return false;
 
   unsigned IID = getIntrinsicID(N1.getNode());
