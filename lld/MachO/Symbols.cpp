@@ -123,4 +123,3 @@ uint64_t DylibSymbol::getVA() const {
   return isInStubs() ? getStubVA() : Symbol::getVA();
 }
 
-void LazyArchive::fetchArchiveMember() { getFile()->fetch(sym); }

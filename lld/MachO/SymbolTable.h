@@ -73,13 +73,6 @@ public:
   Symbol *addDylib(StringRef name, DylibFile *file, bool isWeakDef, bool isTlv);
   Symbol *addDynamicLookup(StringRef name);
 
-  Symbol *addLazyArchive(StringRef name, ArchiveFile *file,
-                         const llvm::object::Archive::Symbol &sym);
-  Symbol *addLazyObject(llvm::CachedHashStringRef name, InputFile &file);
-  Symbol *addLazyObject(StringRef name, InputFile &file) {
-    return addLazyObject(llvm::CachedHashStringRef(name), file);
-  }
-
   Defined *addSynthetic(StringRef name, InputSection *, uint64_t value,
                         bool isPrivateExtern, bool includeInSymtab,
                         bool referencedDynamically);
