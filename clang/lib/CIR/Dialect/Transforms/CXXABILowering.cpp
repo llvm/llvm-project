@@ -23,7 +23,6 @@
 #include "clang/CIR/Dialect/IR/CIROpsEnums.h"
 #include "clang/CIR/Dialect/Passes.h"
 #include "clang/CIR/Dialect/Transforms/CIRTransformUtils.h"
-#include "clang/CIR/MissingFeatures.h"
 
 #include "llvm/ADT/TypeSwitch.h"
 
@@ -226,7 +225,8 @@ mlir::Attribute rewriteAttribute(const mlir::TypeConverter &tc,
         return cir::VTableAttr::get(
             tc.convertType(vta.getType()),
             mlir::cast<mlir::ArrayAttr>(
-                rewriteAttribute(tc, ctx, vta.getData())));
+                rewriteAttribute(tc, ctx, vta.getData())),
+            vta.getAddressPoints());
       })
       .Case<cir::TypeInfoAttr>([&tc, ctx](cir::TypeInfoAttr tia) {
         return cir::TypeInfoAttr::get(
@@ -362,7 +362,7 @@ mlir::LogicalResult CIRAllocaOpABILowering::matchAndRewrite(
       op.getAlignmentAttr(), /*dynAllocSize=*/adaptor.getDynAllocSize());
   loweredOp.setInit(op.getInit());
   loweredOp.setConstant(op.getConstant());
-  loweredOp.setAnnotationsAttr(op.getAnnotationsAttr());
+  loweredOp.setReturnSlot(op.getReturnSlot());
 
   rewriter.replaceOp(op, loweredOp);
   return mlir::success();

@@ -980,6 +980,21 @@ def LLVM_DICommonBlockAttr : LLVM_Attr<"DICommonBlock", "di_common_block",
 }
 
 //===----------------------------------------------------------------------===//
+// DIEnumeratorAttr
+//===----------------------------------------------------------------------===//
+
+def LLVM_DIEnumeratorAttr : LLVM_Attr<"DIEnumerator", "di_enumerator",
+                                      /*traits=*/[], "DINodeAttr"> {
+  let parameters = (ins
+    OptionalParameter<"StringAttr">:$name,
+    "IntegerAttr":$value,
+    DefaultValuedParameter<"bool", "false">:$isUnsigned
+  );
+  let assemblyFormat = "`<` struct(params) `>`";
+  let genVerifyDecl = 1;
+}
+
+//===----------------------------------------------------------------------===//
 // DIGenericSubrangeAttr
 //===----------------------------------------------------------------------===//
 
@@ -1104,12 +1119,15 @@ def LLVM_AliasScopeDomainAttr : LLVM_Attr<"AliasScopeDomain",
                                           "alias_scope_domain"> {
   let parameters = (ins
     "Attribute":$id,
+    DefaultValuedParameter<"bool", "false">:$disjointScopes,
     OptionalParameter<"StringAttr">:$description
   );
 
   let builders = [
-    AttrBuilder<(ins CArg<"StringAttr", "{}">:$description), [{
-      return $_get($_ctxt, DistinctAttr::create(UnitAttr::get($_ctxt)), description);
+    AttrBuilder<(ins CArg<"StringAttr", "{}">:$description,
+                     CArg<"bool", "false">:$disjointScopes), [{
+      return $_get($_ctxt, DistinctAttr::create(UnitAttr::get($_ctxt)),
+                   disjointScopes, description);
     }]>
   ];
 
@@ -1117,6 +1135,18 @@ def LLVM_AliasScopeDomainAttr : LLVM_Attr<"AliasScopeDomain",
 
   let description = [{
     Defines a domain that may be associated with an alias scope.
+
+    If `disjointScopes` is set, the scopes of this domain are disjoint: an
+    operation listing some of them in its `alias_scopes` is implicitly in the
+    `noalias_scopes` of every other scope of this domain, so those complements
+    need not be spelled out.
+
+    Example:
+    ```mlir
+    #domain = #llvm.alias_scope_domain<id = distinct[0]<>, disjointScopes = true>
+    #scope1 = #llvm.alias_scope<id = distinct[1]<>, domain = #domain>
+    #scope2 = #llvm.alias_scope<id = distinct[2]<>, domain = #domain>
+    ```
 
     See the following link for more details:
     https://llvm.org/docs/LangRef.html#noalias-and-alias-scope-metadata
@@ -1383,6 +1413,43 @@ def LLVM_TBAATagAttr : LLVM_Attr<"TBAATag", "tbaa_tag"> {
 def LLVM_TBAATagArrayAttr
     : TypedArrayAttrBase<LLVM_TBAATagAttr,
                          LLVM_TBAATagAttr.summary # " array"> {
+  let constBuilderCall = ?;
+}
+
+//===----------------------------------------------------------------------===//
+// TBAAStructFieldAttr
+//===----------------------------------------------------------------------===//
+
+def LLVM_TBAAStructFieldAttr
+    : LLVM_Attr<"TBAAStructField", "tbaa_struct_field"> {
+  let parameters = (ins
+    "uint64_t":$offset,
+    "uint64_t":$size,
+    "TBAATagAttr":$tag
+  );
+
+  let summary = "One field of an LLVM dialect tbaa.struct description";
+
+  let description = [{
+    One entry of a `!tbaa.struct` node, which describes the fields an aggregate
+    copy touches so that the copy is not treated as one opaque access. The
+    fields need not be contiguous: a gap is padding, which carries no data.
+
+    Example:
+    ```mlir
+    #field = #llvm.tbaa_struct_field<offset = 0, size = 4, tag = #tbaa_tag>
+    ```
+  }];
+
+  let assemblyFormat = "`<` struct(params) `>`";
+
+  // Generate mnemonic alias for the attribute.
+  let genMnemonicAlias = 1;
+}
+
+def LLVM_TBAAStructFieldArrayAttr
+    : TypedArrayAttrBase<LLVM_TBAAStructFieldAttr,
+                         LLVM_TBAAStructFieldAttr.summary # " array"> {
   let constBuilderCall = ?;
 }
 

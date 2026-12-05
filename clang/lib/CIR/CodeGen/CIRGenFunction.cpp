@@ -14,6 +14,7 @@
 
 #include "CIRGenCXXABI.h"
 #include "CIRGenCall.h"
+#include "CIRGenConstantEmitter.h"
 #include "CIRGenValue.h"
 #include "mlir/IR/Location.h"
 #include "clang/AST/Attr.h"
@@ -102,6 +103,7 @@ cir::TypeEvaluationKind CIRGenFunction::getEvaluationKind(QualType type) {
     case Type::Vector:
     case Type::ExtVector:
     case Type::ConstantMatrix:
+    case Type::CooperativeMatrix:
     case Type::FunctionProto:
     case Type::FunctionNoProto:
     case Type::Enum:
@@ -263,7 +265,8 @@ void CIRGenFunction::emitAndUpdateRetAlloca(QualType type, mlir::Location loc,
                                             CharUnits alignment) {
   if (!type->isVoidType()) {
     Address allocaAddr = Address::invalid();
-    returnValue = createMemTemp(type, alignment, loc, "__retval", &allocaAddr);
+    returnValue = createMemTemp(type, alignment, loc, "", &allocaAddr);
+    mlir::cast<cir::AllocaOp>(allocaAddr.getDefiningOp()).setReturnSlot(true);
     fnRetAlloca = allocaAddr.getPointer();
   }
 }
@@ -284,6 +287,23 @@ void CIRGenFunction::declare(mlir::Value addrVal, const Decl *var, QualType ty,
     allocaOp.setConstantAttr(mlir::UnitAttr::get(&getMLIRContext()));
 
   symbolTable.insert(var, addrVal);
+}
+
+void CIRGenFunction::emitVarAnnotations(const VarDecl *d, mlir::Value addr) {
+  assert(d->hasAttr<AnnotateAttr>() && "no annotate attribute");
+  for (const auto *attr : d->specific_attrs<AnnotateAttr>())
+    cir::VarAnnotationOp::create(builder, getLoc(d->getLocation()), addr,
+                                 cgm.emitAnnotateAttr(attr));
+}
+
+Address CIRGenFunction::emitFieldAnnotations(const FieldDecl *field,
+                                             Address addr) {
+  assert(field->hasAttr<AnnotateAttr>() && "no annotate attribute");
+  mlir::Value ptr = addr.getPointer();
+  for (const auto *attr : field->specific_attrs<AnnotateAttr>())
+    ptr = cir::PtrAnnotationOp::create(builder, getLoc(field->getLocation()),
+                                       ptr, cgm.emitAnnotateAttr(attr));
+  return addr.withPointer(ptr);
 }
 
 void CIRGenFunction::LexicalScope::cleanup() {
@@ -363,7 +383,9 @@ cir::ReturnOp CIRGenFunction::LexicalScope::emitReturn(mlir::Location loc) {
   assert(fn && "emitReturn from non-function");
 
   if (!fn.getFunctionType().hasVoidReturn()) {
-    // Load the value from `__retval` and return it via the `cir.return` op.
+    // Load the value from the return slot and return it. Like classic
+    // codegen's EmitFunctionEpilog, the cir-forward-return-slot pass later
+    // returns the stored value directly and drops the slot.
     auto value = cir::LoadOp::create(
         builder, loc, fn.getFunctionType().getReturnType(), *cgf.fnRetAlloca);
     return cir::ReturnOp::create(builder, loc,
@@ -525,8 +547,14 @@ void CIRGenFunction::emitFunctionProlog(const FunctionArgList &args,
     // Location of the store to the param storage tracked as beginning of
     // the function body.
     mlir::Location fnBodyBegin = getLoc(bodyBeginLoc);
-    builder.CIRBaseBuilderTy::createStore(fnBodyBegin, paramVal,
-                                          addr.getPointer());
+    cir::StoreOp store = builder.CIRBaseBuilderTy::createStore(
+        fnBodyBegin, paramVal, addr.getPointer());
+    if (hasScalarEvaluationKind(paramVar->getType()))
+      decorateOperationWithTBAA(store,
+                                cgm.getTBAAAccessInfo(paramVar->getType()));
+
+    if (paramVar->hasAttr<AnnotateAttr>())
+      emitVarAnnotations(paramVar, addr.getPointer());
   }
   assert(builder.getInsertionBlock() && "Should be valid");
 }
@@ -648,8 +676,13 @@ void CIRGenFunction::startFunction(GlobalDecl gd, QualType returnType,
         }
       }
       for (auto *fd : md->getParent()->fields()) {
-        if (fd->hasCapturedVLAType())
-          cgm.errorNYI(loc, "lambda captured VLA type");
+        if (fd->hasCapturedVLAType()) {
+          mlir::Value exprArg =
+              emitLoadOfLValue(emitLValueForLambdaField(fd), SourceLocation())
+                  .getValue();
+          const VariableArrayType *vat = fd->getCapturedVLAType();
+          vlaSizeMap[vat->getSizeExpr()] = exprArg;
+        }
       }
     } else if (md->isImplicitObjectMemberFunction()) {
       // Not in a lambda; just use 'this' from the method.
@@ -1058,7 +1091,6 @@ LValue CIRGenFunction::makeNaturalAlignPointeeAddrLValue(mlir::Value val,
   // FIXME(cir): is it safe to assume Op->getResult(0) is valid? Perhaps
   // assert on the result type first.
   LValueBaseInfo baseInfo;
-  assert(!cir::MissingFeatures::opTBAA());
   CharUnits align = cgm.getNaturalTypeAlignment(ty, &baseInfo);
   return makeAddrLValue(Address(val, align), ty, baseInfo);
 }
@@ -1068,7 +1100,6 @@ LValue CIRGenFunction::makeNaturalAlignAddrLValue(mlir::Value val,
   LValueBaseInfo baseInfo;
   CharUnits alignment = cgm.getNaturalTypeAlignment(ty, &baseInfo);
   Address addr(val, convertTypeForMem(ty), alignment);
-  assert(!cir::MissingFeatures::opTBAA());
   return makeAddrLValue(addr, ty, baseInfo);
 }
 
@@ -1083,7 +1114,7 @@ clang::QualType CIRGenFunction::buildFunctionArgList(clang::GlobalDecl gd,
   const auto *md = dyn_cast<CXXMethodDecl>(fd);
   if (md && md->isImplicitObjectMemberFunction()) {
     if (cgm.getCXXABI().hasThisReturn(gd))
-      cgm.errorNYI(fd->getSourceRange(), "this return");
+      retTy = md->getThisType();
     else if (cgm.getCXXABI().hasMostDerivedReturn(gd))
       cgm.errorNYI(fd->getSourceRange(), "most derived return");
     cgm.getCXXABI().buildThisParam(*this, args);
@@ -1211,8 +1242,9 @@ LValue CIRGenFunction::emitLValue(const Expr *e) {
   assert(!cir::MissingFeatures::generateDebugInfo());
   switch (e->getStmtClass()) {
   default:
-    getCIRGenModule().errorNYI(e->getSourceRange(),
-                               "emitLValue: unsupported l-value class");
+    cgm.errorNYI(e->getSourceRange(),
+                 std::string("emitLValue: unsupported l-value class: ") +
+                     e->getStmtClassName());
     return LValue();
 
   case Expr::ObjCPropertyRefExprClass:
@@ -1249,9 +1281,16 @@ LValue CIRGenFunction::emitLValue(const Expr *e) {
     return LValue();
   case Expr::DeclRefExprClass:
     return emitDeclRefLValue(cast<DeclRefExpr>(e));
-  case Expr::ConstantExprClass:
-    getCIRGenModule().errorNYI(e->getSourceRange(), "emitLValue: ConstantExpr");
-    return LValue();
+  case Expr::ConstantExprClass: {
+    const ConstantExpr *ce = cast<ConstantExpr>(e);
+    if (mlir::Attribute result =
+            ConstantEmitter(*this).tryEmitConstantExpr(ce)) {
+      mlir::Value val = builder.getConstant(
+          getLoc(e->getSourceRange()), mlir::cast<mlir::TypedAttr>(result));
+      return makeNaturalAlignPointeeAddrLValue(val, ce->getType());
+    }
+    return emitLValue(ce->getSubExpr());
+  }
   case Expr::ParenExprClass:
     return emitLValue(cast<ParenExpr>(e)->getSubExpr());
   case Expr::GenericSelectionExprClass:
@@ -1291,7 +1330,7 @@ LValue CIRGenFunction::emitLValue(const Expr *e) {
       mlir::Value v = addr.getPointer();
       scope.exit({&v});
       return LValue::makeAddr(addr.withPointer(v), lv.getType(),
-                              lv.getBaseInfo());
+                              lv.getBaseInfo(), lv.getTBAAInfo());
     }
     // FIXME: Is it possible to create an ExprWithCleanups that produces a
     // bitfield lvalue or some other non-simple lvalue?
@@ -1730,6 +1769,7 @@ void CIRGenFunction::emitVariablyModifiedType(QualType type) {
     case Type::Vector:
     case Type::ExtVector:
     case Type::ConstantMatrix:
+    case Type::CooperativeMatrix:
     case Type::Record:
     case Type::Enum:
     case Type::Using:

@@ -440,10 +440,6 @@ public:
                  const StringRef ExeBinPath, const StringRef DebugBinPath);
   ~ProfiledBinary();
 
-  const cl::LibraryOptionsContext &getLibraryOptions() const {
-    return LibraryOptions;
-  }
-
   /// Decode the interesting parts of the binary and build internal data
   /// structures. On high level, the parts of interest are:
   ///   1. Text sections, including the main code section and the PLT
@@ -459,6 +455,9 @@ public:
 
   void decodePseudoProbe();
 
+  const cl::LibraryOptionsContext &getLibraryOptions() const {
+    return LibraryOptions;
+  }
   StringRef getPath() const { return Path; }
   StringRef getName() const { return llvm::sys::path::filename(Path); }
   const Triple &getTriple() const { return TheTriple; }

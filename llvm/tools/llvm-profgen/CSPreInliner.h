@@ -16,6 +16,7 @@
 #include "llvm/ProfileData/SampleProf.h"
 #include "llvm/Transforms/IPO/ProfiledCallGraph.h"
 #include "llvm/Transforms/IPO/SampleContextTracker.h"
+#include "llvm/Transforms/IPO/SampleProfile.h"
 
 namespace llvm {
 namespace sampleprof {
@@ -86,13 +87,11 @@ private:
   getICPRejectedCallees(ContextTrieNode *CallerNode,
                         const FunctionSamples *CallerSamples);
   bool UseContextCost;
-  unsigned ProfileICPRelativeHotness;
-  unsigned ProfileICPRelativeHotnessSkip;
-  unsigned ProfileICPMaxProm;
   uint64_t HotCountThreshold;
   SampleContextTracker &ContextTracker;
   ProfiledBinary &Binary;
   ProfileSummary *Summary;
+  SampleProfileInlineOptions InlineOpts;
 };
 
 } // end namespace sampleprof

@@ -380,7 +380,7 @@ def shifts_too_big : GICombineRule<
          [{ return Helper.matchShiftsTooBig(*${mi}, ${matchinfo}); }]),
   (apply [{ Helper.applyBuildFn(*${mi}, ${matchinfo}); }])>;
 
-// Shared frag for the shift-chain rules below: all shift opcodes that have a
+// Shared frag for the shift-immed-chain rule below: all shift opcodes that have a
 // (dst, base, amount) shape.
 def shift_chain_frags : GICombinePatFrag<
   (outs root:$dst), (ins),
@@ -395,20 +395,29 @@ def shift_immed_chain : GICombineRule<
          [{ return Helper.matchShiftImmedChain(*${mi}, ${matchinfo}); }]),
   (apply [{ Helper.applyShiftImmedChain(*${mi}, ${matchinfo}); }])>;
 
+// Plain shifts that can distribute over bitwise operations (saturating shifts
+// such as G_SSHLSAT and G_USHLSAT do not distribute over bitwise logic).
+def plain_shift_chain_frags : GICombinePatFrag<
+  (outs root:$dst), (ins),
+  !foreach(op, [G_SHL, G_ASHR, G_LSHR],
+           (pattern (op $dst, $base, $amt)))>;
+
 // Transform shift (logic (shift X, C0), Y), C1
 //        -> logic (shift X, (C0+C1)), (shift Y, C1), if shifts are same
 def shift_of_shifted_logic_matchdata : GIDefMatchData<"ShiftOfShiftedLogic">;
 def shift_of_shifted_logic_chain : GICombineRule<
   (defs root:$d, shift_of_shifted_logic_matchdata:$matchinfo),
-  (match (shift_chain_frags $d):$mi,
+  (match (plain_shift_chain_frags $d):$mi,
          [{ return Helper.matchShiftOfShiftedLogic(*${mi}, ${matchinfo}); }]),
   (apply [{ Helper.applyShiftOfShiftedLogic(*${mi}, ${matchinfo}); }])>;
 
-def mul_to_shl : GICombineRule<
-  (defs root:$d, unsigned_matchinfo:$matchinfo),
-  (match (G_MUL $d, $op1, $op2):$mi,
+foreach mulop = [G_MUL, G_SMULL, G_UMULL] in
+def mulop#_to_shl : GICombineRule<
+  (defs root:$dst, unsigned_matchinfo:$matchinfo),
+  (match (mulop $dst, $src1, $src2):$mi,
          [{ return Helper.matchCombineMulToShl(*${mi}, ${matchinfo}); }]),
   (apply [{ Helper.applyCombineMulToShl(*${mi}, ${matchinfo}); }])>;
+def mul_to_shl : GICombineGroup<[G_MUL_to_shl, G_SMULL_to_shl, G_UMULL_to_shl]>;
 
 // (sub x, C) -> (add x, -C)
 def sub_to_add : GICombineRule<
@@ -731,7 +740,7 @@ class commute_int_overflow_rule<Instruction op> : GICombineRule<
   (apply (op $dst, $carry, $rhs, $lhs, (MIFlags $root)))>;
 
 foreach op = [G_ADD, G_MUL, G_AND, G_OR, G_XOR, G_SMIN, G_SMAX, G_UMIN,
-              G_UMAX, G_UMULH, G_SMULH, G_UADDSAT, G_SADDSAT] in
+              G_UMAX, G_UMULH, G_SMULH, G_UMULL, G_SMULL, G_UADDSAT, G_SADDSAT] in
   def op#"_commute_constant_to_rhs" : commute_int_binop_rule<op>;
 foreach op = [G_SMULFIX, G_UMULFIX, G_SMULFIXSAT, G_UMULFIXSAT] in
   def op#"_commute_constant_to_rhs" : commute_int_mulfix_rule<op>;
@@ -1379,6 +1388,16 @@ def combine_build_unmerge : GICombineRule<
   (apply [{ Helper.applyCombineBuildUnmerge(*${root}, MRI, B, ${unmergeSrc}); }])
 >;
 
+// Transform build_vector(unmerge(src, 0), ... unmerge(src, n), undef, ..., undef)
+// => shuffle_vector(src, <mask>)
+def shuffle_regs_mask_matchinfo : GIDefMatchData<"ShuffleRegsAndMask">;
+def combine_build_unmerge_to_shuffle : GICombineRule<
+  (defs root:$root, shuffle_regs_mask_matchinfo:$unmergeSrc),
+  (match (G_BUILD_VECTOR $dst, GIVariadic<>:$unused):$root,
+         [{ return Helper.matchCombineBuildUnmergeToShuffle(*${root}, MRI, ${unmergeSrc}); }]),
+  (apply [{ Helper.applyCombineBuildUnmergeToShuffle(*${root}, MRI, B, ${unmergeSrc}); }])
+>;
+
 def merge_combines: GICombineGroup<[
   unmerge_anyext_build_vector,
   unmerge_merge,
@@ -1960,6 +1979,14 @@ def mulh_to_lshr : GICombineRule<
 
 def mulh_combines : GICombineGroup<[mulh_to_lshr]>;
 
+def mull_matchdata : GIDefMatchData<"std::tuple<bool, Register, Register>">;
+def extmultomull : GICombineRule<
+  (defs root:$root, mull_matchdata:$matchinfo),
+  (match (G_MUL $dst, $src1, $src2):$root,
+         [{ return Helper.matchExtMulToMULL(*${root}, MRI, VT, ${matchinfo}); }]),
+  (apply [{ Helper.applyExtMulToMULL(*${root}, MRI, B, Observer, ${matchinfo}); }])
+>;
+
 def trunc_ssats : GICombineRule<
   (defs root:$root, register_matchinfo:$matchinfo),
   (match (G_TRUNC $dst, $src):$root,
@@ -2532,6 +2559,13 @@ def combine_shuffle_of_buildvectors_to_buildvector : GICombineRule<
          (G_SHUFFLE_VECTOR $dst, $src1, $src2, $mask):$root),
   (apply [{ Helper.applyCombineShuffleOfBuildVector(*${root}); }])>;
 
+// Combines trunc of shuffles
+def combine_trunc_of_shuffle : GICombineRule<
+  (defs root:$root),
+  (match (G_SHUFFLE_VECTOR $tmp, $src1, $src2, $mask),
+         (G_TRUNC $dst, $tmp):$root),
+  (apply [{ Helper.applyCombineTruncOfShuffle(*${root}); }])>;
+
 // Combines buildvector operations
 def combine_build_vector_of_bitcast : GICombineRule<
   (defs root:$root, register_vector_matchinfo:$matchinfo),
@@ -2624,6 +2658,15 @@ def combine_shuffle_disjoint_mask : GICombineRule<
   (apply [{ Helper.applyBuildFn(*${root}, ${matchinfo}); }])
 >;
 
+// Fold (mul x, <0/1...>) -> (and x, (sub 0, <0/1...>)). Negating a vector of
+// zeros and ones gives a mask of zeros and all-ones, which constant folds.
+def mul_by_zero_one_vector : GICombineRule<
+  (defs root:$dst),
+  (match (G_MUL $dst, $x, $mask),
+         [{ return Helper.isZeroOrOneVector(${mask}.getReg()); }]),
+  (apply (G_SUB $neg, 0, $mask),
+         (G_AND $dst, $x, $neg))>;
+
 // match_extract_of_element and insert_vector_elt_oob must be the first!
 def vector_ops_combines: GICombineGroup<[
 extract_vector_element_undef,
@@ -2647,6 +2690,7 @@ add_of_vscale,
 mul_of_vscale,
 shl_of_vscale,
 sub_of_vscale,
+mul_by_zero_one_vector
 ]>;
 
 // fold ((A+(B-C))-B) -> A-C
@@ -3255,7 +3299,7 @@ def all_combines : GICombineGroup<[integer_reassoc_combines, trivial_combines,
     mulh_combines, redundant_neg_operands,
     and_or_disjoint_mask, fma_combines, fold_binop_into_select,
     intrem_combines, intdiv_combines, fdiv_repeated_divison,
-    sub_add_reg, select_to_minmax,
+    sub_add_reg, select_to_minmax, combine_trunc_of_shuffle,
     fsub_to_fneg, commute_constant_to_rhs, match_ands, match_ors,
     or_and_xor_combines, simplify_neg_minmax, combine_concat_vector,
     sext_trunc, zext_trunc, prefer_sign_combines, shuffle_combines,
@@ -3263,7 +3307,7 @@ def all_combines : GICombineGroup<[integer_reassoc_combines, trivial_combines,
     truncsat_combines, fptoui_ffloor_combines, lshr_of_trunc_of_lshr,
     ctls_combines, count_zero_poison_combines, add_shift, sub_one_from_sub,
     binop_with_neg, sub_minus_one, sub_of_mul_const, max_min_combines,
-    avgfloor_u_match, avgfloor_s_match,
+    extmultomull, avgfloor_u_match, avgfloor_s_match,
     avgceil_u_match, avgceil_s_match, combine_or_of_and]>;
 
 // A combine group used to for prelegalizer combiners at -O0. The combines in

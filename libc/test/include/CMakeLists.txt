@@ -49,9 +49,6 @@ add_libc_test(
     libc.include.llvm-libc-macros.sys_queue_macros
     libc.src.__support.char_vector
     libc.src.__support.CPP.string
-  COMPILE_OPTIONS
-    # This is needed because the __containerof macro uses statement expression.
-    -Wno-gnu-statement-expression-from-macro-expansion
 )
 
 if(LIBC_TARGET_OS_IS_LINUX)
@@ -118,6 +115,33 @@ add_libc_test(
   DEPENDS
     libc.include.llvm-libc-macros.stdckdint_macros
 )
+
+if("libc.include.setjmp" IN_LIST TARGET_PUBLIC_HEADERS AND NOT MSVC)
+  if(LIBC_TARGET_ARCHITECTURE_IS_AARCH64)
+    set_source_files_properties(
+      jmp_buf_nofp.cpp
+      PROPERTIES COMPILE_OPTIONS -mgeneral-regs-only
+    )
+  endif()
+
+  add_libc_test(
+    jmp_buf_test
+    SUITE
+      libc-include-tests
+    HDRS
+      jmp_buf_test.h
+    SRCS
+      jmp_buf_test.cpp
+      jmp_buf_nofp.cpp
+    DEPENDS
+      libc.include.llvm-libc-macros.offsetof_macro
+      libc.include.llvm-libc-types.__jmp_buf
+      libc.include.llvm-libc-types.jmp_buf
+      libc.include.llvm-libc-types.sigjmp_buf
+      libc.include.llvm-libc-types.size_t
+      libc.src.__support.macros.config
+  )
+endif()
 
 add_libc_test(
   sched_test
@@ -417,6 +441,31 @@ add_libc_test(
     libc-include-tests
   SRCS
     isnormal_test.c
+  COMPILE_OPTIONS
+    -Wall
+    -Werror
+  DEPENDS
+    libc.include.llvm-libc-macros.math_function_macros
+)
+
+add_fp_unittest(
+  math_comparison_macros_test
+  SUITE
+    libc-include-tests
+  SRCS
+    math_comparison_macros_test.cpp
+  DEPENDS
+    libc.include.llvm-libc-macros.math_function_macros
+    libc.src.__support.macros.properties.types
+)
+
+add_libc_test(
+  math_comparison_macros_c_test
+  C_TEST
+  SUITE
+    libc-include-tests
+  SRCS
+    math_comparison_macros_test.c
   COMPILE_OPTIONS
     -Wall
     -Werror
