@@ -30,6 +30,7 @@
 #include "llvm/ADT/BitmaskEnum.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/Threading.h"
 #include "llvm/Support/TimeProfiler.h"
@@ -175,12 +176,9 @@ private:
   bool isCaughtByCatchAll(ThrowOp op) const;
   bool setsNoReturnFlag(mlir::Operation &op) const;
 
-  /// Keeps the first operation the analysis does not support.
+  /// Records an operation the analysis does not support, once.
   void markUnsupported(mlir::Operation *op, llvm::StringRef reason) {
-    if (!unsupportedOp) {
-      unsupportedOp = op;
-      unsupportedReason = reason;
-    }
+    unsupported.try_emplace(op, reason);
   }
 
   FuncOp func;
@@ -188,8 +186,8 @@ private:
   mlir::Region *body = nullptr;
   GotoTargets gotoTargets;
   ConstantFolder folder;
-  mlir::Operation *unsupportedOp = nullptr;
-  llvm::StringRef unsupportedReason;
+  /// The unsupported operations reached, in the order they were reached.
+  llvm::SmallMapVector<mlir::Operation *, llvm::StringRef, 1> unsupported;
   /// Flags of the enclosing cleanup scopes that guard a noreturn call in their
   /// cleanup.
   llvm::SmallVector<mlir::Value> noReturnFlags;
@@ -357,8 +355,7 @@ void FunctionExitAnalyzer::run(FunctionExitResult &result) {
       return mlir::WalkResult::interrupt();
     });
     if (!coro) {
-      result.unsupportedOp = func;
-      result.unsupportedReason = "coroutine without a cir.coroutine";
+      result.unsupported.push_back({func, "coroutine without a cir.coroutine"});
       return;
     }
     body = &getCoroutineUserBody(coro);
@@ -369,11 +366,11 @@ void FunctionExitAnalyzer::run(FunctionExitResult &result) {
   do {
     gotoTargets.startWalk();
     exits = visitRegion(*body, /*entered=*/true);
-  } while (!unsupportedOp && gotoTargets.finishWalk());
+  } while (gotoTargets.finishWalk());
 
-  if (unsupportedOp) {
-    result.unsupportedOp = unsupportedOp;
-    result.unsupportedReason = unsupportedReason;
+  if (!unsupported.empty()) {
+    for (auto [op, reason] : unsupported)
+      result.unsupported.push_back({op, reason});
     return;
   }
   bool explicitReturn = mayExitVia(exits, Exits::ExplicitReturn);
@@ -778,9 +775,9 @@ void FunctionExitResult::emitRemark(llvm::StringRef subCategory) const {
   mlir::remark::analysis(func->getLoc(), opts)
       << mlir::remark::metric("Kind", stringifyFunctionExitKind(kind))
       << mlir::remark::add("{0}", describeFunctionExitKind(kind));
-  if (unsupportedOp)
-    mlir::remark::missed(unsupportedOp->getLoc(), opts)
-        << mlir::remark::reason("{0}", unsupportedReason);
+  for (const Unsupported &entry : unsupported)
+    mlir::remark::missed(entry.op->getLoc(), opts)
+        << mlir::remark::reason("{0}", entry.reason);
 }
 
 llvm::SmallVector<FunctionExitResult>

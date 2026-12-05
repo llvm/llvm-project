@@ -1,14 +1,13 @@
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -emit-cir -clangir-disable-passes %s -o %t.cir
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -emit-cir -clangir-disable-passes -Wno-return-type %s -o %t.cir
 // RUN: cir-opt %t.cir -test-cir-function-exit-analysis --remarks-filter=function-exit -o /dev/null 2>&1 | FileCheck %s
-// RUN: %clang_cc1 -x c++ -triple x86_64-unknown-linux-gnu -fclangir -emit-cir -clangir-disable-passes %s -o %t-cpp.cir
+// RUN: %clang_cc1 -x c++ -triple x86_64-unknown-linux-gnu -fclangir -emit-cir -clangir-disable-passes -Wno-return-type %s -o %t-cpp.cir
 // RUN: cir-opt %t-cpp.cir -test-cir-function-exit-analysis --remarks-filter=function-exit -o /dev/null 2>&1 | FileCheck %s
 
 // Constructs the analysis does not classify like Sema's CFG-based check yet
-// make the function Unknown, with a missed remark saying why. Sema does not
-// warn on any of them. Supporting one breaks its checks here.
+// make the function Unknown, with a missed remark saying why. Supporting one
+// breaks its checks here.
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsyntax-only -Wreturn-type -verify %s
 // RUN: %clang_cc1 -x c++ -triple x86_64-unknown-linux-gnu -fsyntax-only -Wreturn-type -verify %s
-// expected-no-diagnostics
 
 __attribute__((noreturn)) void die(void);
 
@@ -36,3 +35,18 @@ int call_through_noreturn_function_pointer(int x) {
     return 1;
   p();
 }
+
+// Every unsupported operation is reported.
+// FIXME: Kind=may_reach_end, like Sema.
+// CHECK: function-exit-unsupported.c:[[@LINE+3]]:1: remark: {{.*}}Kind=unknown
+// CHECK-DAG: function-exit-unsupported.c:[[@LINE+4]]:3: remark: [Missed] {{.*}}Reason="switch on a constant condition"
+// CHECK-DAG: function-exit-unsupported.c:[[@LINE+8]]:3: remark: [Missed] {{.*}}Reason="call through a pointer to a noreturn function"
+int two_unsupported(int x) {
+  void (*p)(void) = die;
+  switch (1) {
+  case 1:
+    if (x)
+      return 0;
+  }
+  p();
+} // expected-warning {{non-void function does not return a value in all control paths}}
