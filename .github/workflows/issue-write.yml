@@ -5,6 +5,7 @@ on:
     workflows:
       - "Check code formatting"
       - "Check for private emails used in PRs"
+      - "Check commit message trailers"
       - "PR Request Release Note"
       - "Code lint"
       - "CI Checks"

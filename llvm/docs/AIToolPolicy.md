@@ -36,13 +36,7 @@ small steps, getting feedback, and iterating. Passing maintainer feedback to an
 AI doesn't help anyone grow, and does not sustain our community.
 
 Contributors are expected to **be transparent and label contributions that
-contain substantial amounts of tool-generated content**. Our policy on
-labelling is intended to facilitate reviews, and not to track which parts of
-LLVM are generated. Contributors should note tool usage in their pull request
-description, commit message, or wherever authorship is normally indicated for
-the work. For instance, use a commit message trailer like Assisted-by: <name of
-code assistant>. This transparency helps the community develop best practices
-and understand the role of these new tools.
+contain substantial amounts of tool-generated content**.
 
 ## Policy for textual communication
 
@@ -106,6 +100,22 @@ review tool that **keeps a human in the loop** is acceptable under this policy.
 As another example, using an AI to generate documentation, which a contributor
 manually reviews for correctness, edits, and then posts as a PR, is an approved
 use of tools under this policy.
+
+To label a PR that contains generated code, use the `Assisted-by: LLM` commit
+trailer.
+
+Do not mention which product, model, or tool you used to generate the code,
+unless the tool or script is freely available and runs on commodity compute
+hardware. Our squash-merge workflow uses the PR description for the commit
+message, so product names in PR descriptions live forever in our version
+control history. We want to discourage product placement advertising in our
+repository. Expensive premium models and tools are also a way of signaling
+access and status, which is not compatible with our goal of running an
+accessible, community-driven open source project. If this information is
+important, please post it as a follow-up comment in the PR.
+
+The `Co-authored-by:` trailer must only be used to share credit with other
+humans, and must not refer to an agent, bot, or service account.
 
 AI tools must not be used to fix GitHub issues labelled [`good first
 issue`][good-first-issue]. These issues are generally not urgent, and are
