@@ -10110,6 +10110,13 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
     }
   }
 
+  // Pass the host linker flavor to the wrapper. Only MSVC is supported for
+  // now; add other flavors here when they need special handling.
+  if (LinkerFlavor Flavor = Linker->getLinkerFlavor();
+      Flavor == LinkerFlavor::MSVC)
+    CmdArgs.push_back(
+        Args.MakeArgString("--linker-flavor=" + getLinkerFlavorName(Flavor)));
+
   if (const llvm::Triple *AuxTriple = getToolChain().getAuxTriple())
     CmdArgs.push_back(
         Args.MakeArgString("--host-triple=" + AuxTriple->getTriple()));
