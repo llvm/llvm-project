@@ -123,7 +123,6 @@ define i64 @cse_two_guards(ptr %base, i64 %n, ptr %cmp) {
 ; CHECK-LABEL: define i64 @cse_two_guards(
 ; CHECK-SAME: ptr [[BASE:%.*]], i64 [[N:%.*]], ptr nofree readonly captures(none) [[CMP:%.*]]) local_unnamed_addr #[[ATTR1]] {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[N_FR:%.*]] = freeze i64 [[N]]
 ; CHECK-NEXT:    store ptr [[BASE]], ptr [[BASE]], align 8
 ; CHECK-NEXT:    [[NE_I_NOT6:%.*]] = icmp eq ptr [[BASE]], @end
 ; CHECK-NEXT:    [[TMP0:%.*]] = ptrtoint ptr [[BASE]] to i64
@@ -138,7 +137,10 @@ define i64 @cse_two_guards(ptr %base, i64 %n, ptr %cmp) {
 ; CHECK-NEXT:    [[N_VEC:%.*]] = and i64 [[TMP4]], 1152921504606846972
 ; CHECK-NEXT:    [[TMP5:%.*]] = mul i64 [[N_VEC]], 48
 ; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[BASE]], i64 [[TMP5]]
-; CHECK-NEXT:    [[TMP7:%.*]] = icmp ult i64 [[N_FR]], 2
+; CHECK-NEXT:    [[TMP29:%.*]] = icmp ugt i64 [[N]], 1
+; CHECK-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <2 x i1> poison, i1 [[TMP29]], i64 0
+; CHECK-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <2 x i1> [[BROADCAST_SPLATINSERT]], <2 x i1> poison, <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP30:%.*]] = freeze <2 x i1> [[BROADCAST_SPLAT]]
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
@@ -146,6 +148,8 @@ define i64 @cse_two_guards(ptr %base, i64 %n, ptr %cmp) {
 ; CHECK-NEXT:    [[TMP8:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
 ; CHECK-NEXT:    br i1 [[TMP8]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
 ; CHECK:       [[MIDDLE_BLOCK]]:
+; CHECK-NEXT:    [[TMP31:%.*]] = bitcast <2 x i1> [[TMP30]] to i2
+; CHECK-NEXT:    [[TMP7:%.*]] = icmp eq i2 [[TMP31]], 0
 ; CHECK-NEXT:    [[RDX_SELECT:%.*]] = zext i1 [[TMP7]] to i64
 ; CHECK-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[TMP4]], [[N_VEC]]
 ; CHECK-NEXT:    br i1 [[CMP_N]], label %[[LOOP2_BODY_LR_PH:.*]], label %[[LOOP1_INC_PREHEADER41]]
@@ -179,25 +183,22 @@ define i64 @cse_two_guards(ptr %base, i64 %n, ptr %cmp) {
 ; CHECK-NEXT:    [[TMP14:%.*]] = fmul nnan <2 x double> [[BROADCAST_SPLATINSERT22]], [[TMP13]]
 ; CHECK-NEXT:    [[TMP15:%.*]] = fcmp ugt <2 x double> [[TMP14]], zeroinitializer
 ; CHECK-NEXT:    [[TMP16:%.*]] = shufflevector <2 x i1> [[TMP15]], <2 x i1> poison, <2 x i32> zeroinitializer
-; CHECK-NEXT:    [[TMP17:%.*]] = freeze <2 x i1> [[TMP16]]
-; CHECK-NEXT:    [[TMP18:%.*]] = bitcast <2 x i1> [[TMP17]] to i2
-; CHECK-NEXT:    [[DOTNOT:%.*]] = icmp eq i2 [[TMP18]], 0
+; CHECK-NEXT:    [[TMP32:%.*]] = extractelement <2 x i1> [[TMP15]], i64 0
 ; CHECK-NEXT:    [[BROADCAST_SPLATINSERT26:%.*]] = insertelement <2 x i64> poison, i64 [[TMP0]], i64 0
 ; CHECK-NEXT:    [[BROADCAST_SPLAT27:%.*]] = shufflevector <2 x i64> [[BROADCAST_SPLATINSERT26]], <2 x i64> poison, <2 x i32> zeroinitializer
-; CHECK-NEXT:    [[TMP19:%.*]] = bitcast <2 x i1> [[TMP17]] to i2
-; CHECK-NEXT:    [[DOTNOT39:%.*]] = icmp eq i2 [[TMP19]], 0
+; CHECK-NEXT:    [[DOTNOT39:%.*]] = extractelement <2 x i1> [[TMP15]], i64 0
 ; CHECK-NEXT:    br label %[[VECTOR_BODY28:.*]]
 ; CHECK:       [[VECTOR_BODY28]]:
-; CHECK-NEXT:    [[INDEX29:%.*]] = phi i64 [ 0, %[[VECTOR_PH19]] ], [ [[INDEX_NEXT33:%.*]], %[[TMP22:.*]] ]
-; CHECK-NEXT:    [[VEC_PHI30:%.*]] = phi <2 x i64> [ [[BROADCAST_SPLAT27]], %[[VECTOR_PH19]] ], [ [[TMP24:%.*]], %[[TMP22]] ]
-; CHECK-NEXT:    [[TMP20:%.*]] = phi <2 x i1> [ zeroinitializer, %[[VECTOR_PH19]] ], [ [[TMP23:%.*]], %[[TMP22]] ]
-; CHECK-NEXT:    br i1 [[DOTNOT39]], label %[[TMP22]], label %[[BB21:.*]]
-; CHECK:       [[BB21]]:
-; CHECK-NEXT:    store i64 0, ptr [[BASE]], align 8, !alias.scope [[META6:![0-9]+]], !noalias [[META3]]
-; CHECK-NEXT:    br label %[[TMP22]]
+; CHECK-NEXT:    [[INDEX29:%.*]] = phi i64 [ 0, %[[VECTOR_PH19]] ], [ [[INDEX_NEXT33:%.*]], %[[BB21:.*]] ]
+; CHECK-NEXT:    [[VEC_PHI29:%.*]] = phi <2 x i64> [ [[BROADCAST_SPLAT27]], %[[VECTOR_PH19]] ], [ [[TMP24:%.*]], %[[BB21]] ]
+; CHECK-NEXT:    [[TMP33:%.*]] = phi <2 x i1> [ zeroinitializer, %[[VECTOR_PH19]] ], [ [[TMP23:%.*]], %[[BB21]] ]
+; CHECK-NEXT:    br i1 [[DOTNOT39]], label %[[TMP22:.*]], label %[[BB21]]
 ; CHECK:       [[TMP22]]:
-; CHECK-NEXT:    [[TMP23]] = select i1 [[DOTNOT]], <2 x i1> [[TMP20]], <2 x i1> [[TMP17]]
-; CHECK-NEXT:    [[TMP24]] = select i1 [[DOTNOT]], <2 x i64> [[VEC_PHI30]], <2 x i64> zeroinitializer
+; CHECK-NEXT:    store i64 0, ptr [[BASE]], align 8, !alias.scope [[META6:![0-9]+]], !noalias [[META3]]
+; CHECK-NEXT:    br label %[[BB21]]
+; CHECK:       [[BB21]]:
+; CHECK-NEXT:    [[TMP23]] = select i1 [[TMP32]], <2 x i1> [[TMP16]], <2 x i1> [[TMP33]]
+; CHECK-NEXT:    [[TMP24]] = select i1 [[TMP32]], <2 x i64> zeroinitializer, <2 x i64> [[VEC_PHI29]]
 ; CHECK-NEXT:    [[INDEX_NEXT33]] = add nuw i64 [[INDEX29]], 2
 ; CHECK-NEXT:    [[TMP25:%.*]] = icmp eq i64 [[INDEX_NEXT33]], [[N_VEC21]]
 ; CHECK-NEXT:    br i1 [[TMP25]], label %[[MIDDLE_BLOCK34:.*]], label %[[VECTOR_BODY28]], !llvm.loop [[LOOP8:![0-9]+]]
@@ -212,7 +213,7 @@ define i64 @cse_two_guards(ptr %base, i64 %n, ptr %cmp) {
 ; CHECK:       [[LOOP1_INC]]:
 ; CHECK-NEXT:    [[R8:%.*]] = phi i64 [ [[SEL]], %[[LOOP1_INC]] ], [ [[R8_PH]], %[[LOOP1_INC_PREHEADER41]] ]
 ; CHECK-NEXT:    [[IT1_07:%.*]] = phi ptr [ [[NEXT_I:%.*]], %[[LOOP1_INC]] ], [ [[IT1_07_PH]], %[[LOOP1_INC_PREHEADER41]] ]
-; CHECK-NEXT:    [[GT:%.*]] = icmp ugt i64 [[N_FR]], [[R8]]
+; CHECK-NEXT:    [[GT:%.*]] = icmp ugt i64 [[N]], [[R8]]
 ; CHECK-NEXT:    [[SEL]] = select i1 [[GT]], i64 0, i64 [[R8]]
 ; CHECK-NEXT:    [[NEXT_I]] = getelementptr nusw nuw i8, ptr [[IT1_07]], i64 48
 ; CHECK-NEXT:    [[NE_I_NOT:%.*]] = icmp eq ptr [[NEXT_I]], @end
