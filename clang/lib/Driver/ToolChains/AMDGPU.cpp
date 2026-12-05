@@ -559,8 +559,8 @@ void RocmInstallationDetector::AddHIPIncludeArgs(const ArgList &DriverArgs,
     CC1Args.push_back(DriverArgs.MakeArgString(P));
   }
 
-  const auto AddAfter = [&](const Twine &Path) {
-    CC1Args.append({"-idirafter", DriverArgs.MakeArgString(Path)});
+  const auto AddAfter = [&](StringRef Path) {
+    CC1Args.append({"-idirafter", DriverArgs.MakeArgStringRef(Path)});
   };
   SmallString<128> HipcclInc;
   if (HasHipStdPar) {
@@ -610,9 +610,9 @@ void RocmInstallationDetector::AddHIPIncludeArgs(const ArgList &DriverArgs,
       return;
     }
     if (!HasRocThrustLibrary)
-      AddAfter(Inc + "/thrust");
+      AddAfter(SmallString<128>({Inc, "/thrust"}));
     if (!HasRocPrimLibrary)
-      AddAfter(Inc + "/rocprim");
+      AddAfter(SmallString<128>({Inc, "/rocprim"}));
     for (const char *Path : ForwarderPaths)
       CC1Args.append({"-idirafter", Path});
     CC1Args.append({"-include", "hipstdpar_lib.hpp"});
