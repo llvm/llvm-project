@@ -19108,6 +19108,7 @@ static SDValue LowerEXTRACT_VECTOR_ELT_SSE4(SDValue Op, SelectionDAG &DAG) {
   SDValue Vec = Op.getOperand(0);
   SDValue Idx = Op.getOperand(1);
   assert(isa<ConstantSDNode>(Idx) && "Constant index expected");
+  unsigned IdxVal = Idx->getAsZExtVal();
   SDLoc dl(Op);
 
   if (!Vec.getSimpleValueType().is128BitVector())
@@ -19116,16 +19117,15 @@ static SDValue LowerEXTRACT_VECTOR_ELT_SSE4(SDValue Op, SelectionDAG &DAG) {
   if (VT.getSizeInBits() == 8) {
     // If IdxVal is 0, it's cheaper to do a move instead of a pextrb, unless
     // we're going to zero extend the register or fold the store.
-    if (llvm::isNullConstant(Idx) && !X86::mayFoldIntoZeroExtend(Op) &&
-        !X86::mayFoldIntoStore(Op))
-      return DAG.getNode(ISD::TRUNCATE, dl, MVT::i8,
-                         DAG.getNode(ISD::EXTRACT_VECTOR_ELT, dl, MVT::i32,
-                                     DAG.getBitcast(MVT::v4i32, Vec), Idx));
-
-    unsigned IdxVal = Idx->getAsZExtVal();
-    SDValue Extract = DAG.getNode(X86ISD::PEXTRB, dl, MVT::i32, Vec,
-                                  DAG.getTargetConstant(IdxVal, dl, MVT::i8));
-    return DAG.getNode(ISD::TRUNCATE, dl, VT, Extract);
+    if (IdxVal == 0 && !X86::mayFoldIntoZeroExtend(Op) &&
+        !X86::mayFoldIntoStore(Op)) {
+      SDValue Res = DAG.getBitcast(MVT::v4i32, Vec);
+      Res = DAG.getExtractVectorElt(dl, MVT::i32, Res, 0);
+      return DAG.getNode(ISD::TRUNCATE, dl, MVT::i8, Res);
+    }
+    SDValue Res = DAG.getNode(X86ISD::PEXTRB, dl, MVT::i32, Vec,
+                              DAG.getTargetConstant(IdxVal, dl, MVT::i8));
+    return DAG.getNode(ISD::TRUNCATE, dl, VT, Res);
   }
 
   if (VT == MVT::f32) {
@@ -19137,17 +19137,17 @@ static SDValue LowerEXTRACT_VECTOR_ELT_SSE4(SDValue Op, SelectionDAG &DAG) {
     if (!Op.hasOneUse())
       return SDValue();
     SDNode *User = *Op.getNode()->user_begin();
-    if ((User->getOpcode() != ISD::STORE || isNullConstant(Idx)) &&
+    if ((IdxVal == 0 || User->getOpcode() != ISD::STORE) &&
         (User->getOpcode() != ISD::BITCAST ||
          User->getValueType(0) != MVT::i32))
       return SDValue();
-    SDValue Extract = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, dl, MVT::i32,
-                                  DAG.getBitcast(MVT::v4i32, Vec), Idx);
-    return DAG.getBitcast(MVT::f32, Extract);
+    SDValue Res = DAG.getBitcast(MVT::v4i32, Vec);
+    Res = DAG.getExtractVectorElt(dl, MVT::i32, Res, IdxVal);
+    return DAG.getBitcast(MVT::f32, Res);
   }
 
   if (VT == MVT::i32 || VT == MVT::i64)
-      return Op;
+    return Op;
 
   return SDValue();
 }
@@ -19294,8 +19294,7 @@ X86TargetLowering::LowerEXTRACT_VECTOR_ELT(SDValue Op,
     // Find IdxVal modulo ElemsPerChunk. Since ElemsPerChunk is a power of 2
     // this can be done with a mask.
     IdxVal &= ElemsPerChunk - 1;
-    return DAG.getNode(ISD::EXTRACT_VECTOR_ELT, dl, Op.getValueType(), Vec,
-                       DAG.getVectorIdxConstant(IdxVal, dl));
+    return DAG.getExtractVectorElt(dl, Op.getValueType(), Vec, IdxVal);
   }
 
   assert(VecVT.is128BitVector() && "Unexpected vector length");
@@ -19309,10 +19308,9 @@ X86TargetLowering::LowerEXTRACT_VECTOR_ELT(SDValue Op,
         !(Subtarget.hasSSE41() && X86::mayFoldIntoStore(Op))) {
       if (Subtarget.hasFP16())
         return Op;
-
-      return DAG.getNode(ISD::TRUNCATE, dl, MVT::i16,
-                         DAG.getNode(ISD::EXTRACT_VECTOR_ELT, dl, MVT::i32,
-                                     DAG.getBitcast(MVT::v4i32, Vec), Idx));
+      SDValue Res = DAG.getBitcast(MVT::v4i32, Vec);
+      Res = DAG.getExtractVectorElt(dl, MVT::i32, Res, 0);
+      return DAG.getNode(ISD::TRUNCATE, dl, MVT::i16, Res);
     }
 
     SDValue Extract = DAG.getNode(X86ISD::PEXTRW, dl, MVT::i32, Vec,
@@ -19334,9 +19332,8 @@ X86TargetLowering::LowerEXTRACT_VECTOR_ELT(SDValue Op,
     // Extract either the lowest i32 or any i16, and extract the sub-byte.
     int DWordIdx = IdxVal / 4;
     if (DWordIdx == 0 && DemandedElts == (DemandedElts & 15)) {
-      SDValue Res = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, dl, MVT::i32,
-                                DAG.getBitcast(MVT::v4i32, Vec),
-                                DAG.getVectorIdxConstant(DWordIdx, dl));
+      SDValue Res = DAG.getBitcast(MVT::v4i32, Vec);
+      Res = DAG.getExtractVectorElt(dl, MVT::i32, Res, DWordIdx);
       int ShiftVal = (IdxVal % 4) * 8;
       if (ShiftVal != 0)
         Res = DAG.getNode(ISD::SRL, dl, MVT::i32, Res,
@@ -19346,9 +19343,8 @@ X86TargetLowering::LowerEXTRACT_VECTOR_ELT(SDValue Op,
 
     int WordIdx = IdxVal / 2;
     if (DemandedElts == (DemandedElts & (3 << (WordIdx * 2)))) {
-      SDValue Res = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, dl, MVT::i16,
-                                DAG.getBitcast(MVT::v8i16, Vec),
-                                DAG.getVectorIdxConstant(WordIdx, dl));
+      SDValue Res = DAG.getBitcast(MVT::v8i16, Vec);
+      Res = DAG.getExtractVectorElt(dl, MVT::i16, Res, WordIdx);
       int ShiftVal = (IdxVal % 2) * 8;
       if (ShiftVal != 0)
         Res = DAG.getNode(ISD::SRL, dl, MVT::i16, Res,
@@ -19365,8 +19361,7 @@ X86TargetLowering::LowerEXTRACT_VECTOR_ELT(SDValue Op,
     SmallVector<int, 8> Mask(VecVT.getVectorNumElements(), -1);
     Mask[0] = static_cast<int>(IdxVal);
     Vec = DAG.getVectorShuffle(VecVT, dl, Vec, DAG.getUNDEF(VecVT), Mask);
-    return DAG.getNode(ISD::EXTRACT_VECTOR_ELT, dl, VT, Vec,
-                       DAG.getVectorIdxConstant(0, dl));
+    return DAG.getExtractVectorElt(dl, VT, Vec, 0);
   }
 
   if (VT.getSizeInBits() == 64) {
@@ -19381,8 +19376,7 @@ X86TargetLowering::LowerEXTRACT_VECTOR_ELT(SDValue Op,
     // to a f64mem, the whole operation is folded into a single MOVHPDmr.
     int Mask[2] = { 1, -1 };
     Vec = DAG.getVectorShuffle(VecVT, dl, Vec, DAG.getUNDEF(VecVT), Mask);
-    return DAG.getNode(ISD::EXTRACT_VECTOR_ELT, dl, VT, Vec,
-                       DAG.getVectorIdxConstant(0, dl));
+    return DAG.getExtractVectorElt(dl, VT, Vec, 0);
   }
 
   return SDValue();
