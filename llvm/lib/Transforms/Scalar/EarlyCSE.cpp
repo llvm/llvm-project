@@ -1206,12 +1206,7 @@ static void combineIRFlags(Instruction &From, Value *To) {
     // care as they can create *new* UB if preserved/combined and violated.
     // Attributes that imply immediate UB on the other hand would have been
     // violated either way.
-    bool Success =
-        cast<CallBase>(To)->tryIntersectAttributes(cast<CallBase>(&From));
-    assert(Success && "Failed to intersect attributes in callsites that "
-                      "passed identical check");
-    // For NDEBUG Compile.
-    (void)Success;
+    patchReplacementInstruction(&From, To);
   }
 }
 
