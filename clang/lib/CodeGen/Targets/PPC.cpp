@@ -592,8 +592,11 @@ RValue PPC32_SVR4_ABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAList,
     Address OverflowArea =
         Address(Builder.CreateLoad(OverflowAreaAddr, "argp.cur"), CGF.Int8Ty,
                 OverflowAreaAlign);
-    // Round up address of argument to alignment
+    // Round up address of argument to alignment. An indirect argument's slot
+    // holds only a pointer to it.
     CharUnits Align = CGF.getContext().getTypeAlignInChars(Ty);
+    if (isIndirect)
+      Align = OverflowAreaAlign;
     if (Align > OverflowAreaAlign) {
       llvm::Value *Ptr = OverflowArea.emitRawPointer(CGF);
       OverflowArea = Address(emitRoundPointerUpToAlignment(CGF, Ptr, Align),
