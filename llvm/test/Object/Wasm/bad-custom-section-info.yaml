@@ -1,0 +1,50 @@
+# RUN: yaml2obj %s --docnum=1 | not llvm-objdump -h - 2>&1 | FileCheck %s --check-prefix=OOB
+# RUN: yaml2obj %s --docnum=2 | not llvm-objdump -h - 2>&1 | FileCheck %s --check-prefix=NON-CUSTOM
+# RUN: yaml2obj %s --docnum=3 | not llvm-objdump -h - 2>&1 | FileCheck %s --check-prefix=DUP
+
+# OOB: custom section info index out of range
+--- !WASM
+FileHeader:
+  Version:         0x00000001
+Sections:
+  - Type:            CUSTOM
+    Name:            linking
+    Version:         2
+    CustomSectionInfo:
+      - Index:           42
+        Flags:           [ EXCLUDE ]
+
+# NON-CUSTOM: custom section info refers to a non-custom section
+--- !WASM
+FileHeader:
+  Version:         0x00000001
+Sections:
+  - Type:            TYPE
+    Signatures:
+      - Index:           0
+        ParamTypes:      []
+        ReturnTypes:     []
+  - Type:            CUSTOM
+    Name:            linking
+    Version:         2
+    CustomSectionInfo:
+      - Index:           0
+        Flags:           [ EXCLUDE ]
+
+# DUP: duplicate custom section info for section 0
+--- !WASM
+FileHeader:
+  Version:         0x00000001
+Sections:
+  - Type:            CUSTOM
+    Name:            foo
+    Payload:         '00'
+  - Type:            CUSTOM
+    Name:            linking
+    Version:         2
+    CustomSectionInfo:
+      - Index:           0
+        Flags:           [ EXCLUDE ]
+      - Index:           0
+        Flags:           [ EXCLUDE ]
+...

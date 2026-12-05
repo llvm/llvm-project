@@ -220,8 +220,14 @@ uint64_t ObjFile::calcNewValue(const WasmRelocation &reloc, uint64_t tombstone,
     return f->function->getOffset(f->function->getFunctionCodeOffset() +
                                   reloc.Addend);
   }
-  case R_WASM_SECTION_OFFSET_I32:
-    return getSectionSymbol(reloc.Index)->section->getOffset(reloc.Addend);
+  case R_WASM_SECTION_OFFSET_I32: {
+    const InputChunk *section = getSectionSymbol(reloc.Index)->section;
+    // Excluded sections are not part of a linked module. Only debug sections
+    // may refer to them (see Writer::checkExcludedSectionReferences).
+    if (section->isExcluded() && !ctx.arg.relocatable)
+      return tombstone ? tombstone : reloc.Addend;
+    return section->getOffset(reloc.Addend);
+  }
   case R_WASM_TABLE_NUMBER_LEB:
     return getTableSymbol(reloc.Index)->getTableNumber();
   default:
@@ -552,6 +558,9 @@ void ObjFile::parse(bool ignoreComdats) {
       else
         customSec = make<InputSection>(section, this, alignment);
       customSec->discarded = isExcludedByComdat(customSec);
+      customSec->customSectionFlags = section.Flags;
+      if (customSec->isExcluded())
+        hasExcludedCustomSections = true;
       customSections.emplace_back(customSec);
       customSections.back()->setRelocations(section.Relocations);
       customSectionsByIndex[sectionIndex] = customSections.back();
