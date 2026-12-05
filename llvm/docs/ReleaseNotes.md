@@ -429,6 +429,7 @@ Makes programs 10x faster by doing Special New Thing.
   Load) extension.
 * Bump Svukte extension to 1.0.
 * Remove experimental from Zicfiss.
+* Remove experimental from Zibi and bump it to 1.0.
 * Added support for `Sspmp`, `Sspmpen` and `Smpmpdeleg` extensions.
 * Removed veyron-v1 processor definition and tuning model.
 * Removed support for the `Ventana Conditional Operations` extension.
