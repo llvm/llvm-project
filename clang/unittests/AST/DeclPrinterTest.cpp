@@ -721,6 +721,15 @@ TEST(DeclPrinter, TestCXXConversionDecl3) {
     "operator Z()"));
 }
 
+TEST(DeclPrinter, TestCXXConversionDeclQualifiedTemplateTarget) {
+  ASSERT_TRUE(PrintedDeclCXX98Matches(
+      "namespace ns { template<class T> struct A {}; }"
+      "template<class T> struct B {"
+      "  operator ns::A<T>();"
+      "};",
+      cxxMethodDecl(ofClass(hasName("B"))).bind("id"), "operator ns::A<T>()"));
+}
+
 TEST(DeclPrinter, TestCXXMethodDecl_AllocationFunction1) {
   ASSERT_TRUE(PrintedDeclCXX11Matches(
     "namespace std { typedef decltype(sizeof(int)) size_t; }"
