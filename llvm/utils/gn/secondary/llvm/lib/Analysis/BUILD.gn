@@ -150,6 +150,7 @@ static_library("Analysis") {
     "UniformityAnalysis.cpp",
     "ValueLattice.cpp",
     "ValueLatticeUtils.cpp",
+    "ValueLifetime.cpp",
     "ValueTracking.cpp",
     "ValueTrackingFP.cpp",
     "VectorUtils.cpp",

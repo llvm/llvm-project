@@ -18,18 +18,37 @@ using namespace llvm;
 using Field = OptimizedStructLayoutField;
 
 #ifndef NDEBUG
-static void checkValidLayout(ArrayRef<Field> Fields, uint64_t Size,
-                             Align MaxAlign) {
+static void checkValidLayout(
+    ArrayRef<Field> Fields, uint64_t Size, Align MaxAlign,
+    function_ref<bool(const Field *A, const Field *B)> lifetimeOverlaps) {
+  uint64_t LastOffset = 0;
   uint64_t LastEnd = 0;
   Align ComputedMaxAlign;
+  // Currently live fields, only used when lifetimeOverlaps is set
+  SmallVector<const Field *> LiveFields;
   for (auto &Field : Fields) {
     assert(Field.hasFixedOffset() &&
            "didn't assign a fixed offset to field");
     assert(isAligned(Field.Alignment, Field.Offset) &&
            "didn't assign a correctly-aligned offset to field");
-    assert(Field.Offset >= LastEnd &&
-           "didn't assign offsets in ascending order");
-    LastEnd = Field.getEndOffset();
+    if (!lifetimeOverlaps) {
+      assert(Field.Offset >= LastEnd &&
+             "didn't assign offsets in ascending order");
+    } else {
+      assert(Field.Offset >= LastOffset &&
+             "didn't assign offsets in ascending order");
+      // Check for overlapping lifetimes
+      llvm::erase_if(LiveFields, [&](const ::Field *F) {
+        return F->getEndOffset() <= Field.Offset;
+      });
+      for (auto *Live : LiveFields) {
+        assert(!lifetimeOverlaps(&Field, Live) &&
+               "fields that are live at the same time overlap");
+      }
+      LiveFields.push_back(&Field);
+    }
+    LastEnd = std::max(LastEnd, Field.getEndOffset());
+    LastOffset = Field.Offset;
     assert(Field.Alignment <= MaxAlign &&
            "didn't compute MaxAlign correctly");
     ComputedMaxAlign = std::max(Field.Alignment, MaxAlign);
@@ -39,8 +58,9 @@ static void checkValidLayout(ArrayRef<Field> Fields, uint64_t Size,
 }
 #endif
 
-std::pair<uint64_t, Align>
-llvm::performOptimizedStructLayout(MutableArrayRef<Field> Fields) {
+std::pair<uint64_t, Align> llvm::performOptimizedStructLayout(
+    MutableArrayRef<Field> Fields,
+    function_ref<bool(const Field *A, const Field *B)> lifetimeOverlaps) {
 #ifndef NDEBUG
   // Do some simple precondition checks.
   {
@@ -80,7 +100,7 @@ llvm::performOptimizedStructLayout(MutableArrayRef<Field> Fields) {
       Size = Fields.back().getEndOffset();
 
 #ifndef NDEBUG
-    checkValidLayout(Fields, Size, MaxAlign);
+    checkValidLayout(Fields, Size, MaxAlign, lifetimeOverlaps);
 #endif
     return {Size, MaxAlign};
   }
@@ -128,7 +148,8 @@ llvm::performOptimizedStructLayout(MutableArrayRef<Field> Fields) {
   // sufficiently-aligned offset for all the flexible-layout fields,
   // and the flexible-layout fields all have sizes that are multiples
   // of their alignment, then this will reliably trigger.
-  {
+  // Lifetime optimizations happen below. Skip if we need to do them.
+  if (!lifetimeOverlaps) {
     bool HasPadding = false;
     uint64_t LastEnd = 0;
 
@@ -162,7 +183,7 @@ llvm::performOptimizedStructLayout(MutableArrayRef<Field> Fields) {
     // If we already have a perfect layout, we're done.
     if (!HasPadding) {
 #ifndef NDEBUG
-      checkValidLayout(Fields, LastEnd, MaxAlign);
+      checkValidLayout(Fields, LastEnd, MaxAlign, lifetimeOverlaps);
 #endif
       return {LastEnd, MaxAlign};
     }
@@ -325,122 +346,301 @@ llvm::performOptimizedStructLayout(MutableArrayRef<Field> Fields) {
   // The offset that we're currently looking to insert at (or after).
   uint64_t LastEnd = 0;
 
-  // Helper function to splice Cur out of the given queue and add it
-  // to the layout at the given offset.
-  auto addToLayout = [&](AlignmentQueue *Queue, Field *Last, Field *Cur,
-                         uint64_t Offset) -> bool {
-    assert(Offset == alignTo(LastEnd, Cur->Alignment));
+  if (!lifetimeOverlaps) {
+    // Helper function to splice Cur out of the given queue and add it
+    // to the layout at the given offset.
+    auto addToLayout = [&](AlignmentQueue *Queue, Field *Last, Field *Cur,
+                           uint64_t Offset) -> bool {
+      assert(Offset == alignTo(LastEnd, Cur->Alignment));
 
-    // Splice out.  This potentially invalidates Queue.
-    spliceFromQueue(Queue, Last, Cur);
+      // Splice out.  This potentially invalidates Queue.
+      spliceFromQueue(Queue, Last, Cur);
 
-    // Add Cur to the layout.
-    Layout.push_back(*Cur);
-    Layout.back().Offset = Offset;
-    LastEnd = Layout.back().getEndOffset();
+      // Add Cur to the layout.
+      Layout.push_back(*Cur);
+      Layout.back().Offset = Offset;
+      LastEnd = Layout.back().getEndOffset();
 
-    // Always return true so that we can be tail-called.
-    return true;
-  };
+      // Always return true so that we can be tail-called.
+      return true;
+    };
 
-  // Helper function to try to find a field in the given queue that'll
-  // fit starting at StartOffset but before EndOffset (if present).
-  // Note that this never fails if EndOffset is not provided.
-  auto tryAddFillerFromQueue = [&](AlignmentQueue *Queue, uint64_t StartOffset,
-                                   std::optional<uint64_t> EndOffset) -> bool {
-    assert(Queue->Head);
-    assert(StartOffset == alignTo(LastEnd, Queue->Alignment));
-    assert(!EndOffset || StartOffset < *EndOffset);
+    // Helper function to try to find a field in the given queue that'll
+    // fit starting at StartOffset but before EndOffset (if present).
+    // Note that this never fails if EndOffset is not provided.
+    auto tryAddFillerFromQueue =
+        [&](AlignmentQueue *Queue, uint64_t StartOffset,
+            std::optional<uint64_t> EndOffset) -> bool {
+      assert(Queue->Head);
+      assert(StartOffset == alignTo(LastEnd, Queue->Alignment));
+      assert(!EndOffset || StartOffset < *EndOffset);
 
-    // Figure out the maximum size that a field can be, and ignore this
-    // queue if there's nothing in it that small.
-    auto MaxViableSize =
-      (EndOffset ? *EndOffset - StartOffset : ~(uint64_t)0);
-    if (Queue->MinSize > MaxViableSize)
-      return false;
+      // Figure out the maximum size that a field can be, and ignore this
+      // queue if there's nothing in it that small.
+      auto MaxViableSize =
+          (EndOffset ? *EndOffset - StartOffset : ~(uint64_t)0);
+      if (Queue->MinSize > MaxViableSize)
+        return false;
 
-    // Find the matching field.  Note that this should always find
-    // something because of the MinSize check above.
-    for (Field *Cur = Queue->Head, *Last = nullptr; true;
+      // Find the matching field.  Note that this should always find
+      // something because of the MinSize check above.
+      for (Field *Cur = Queue->Head, *Last = nullptr; true;
            Last = Cur, Cur = Queue->getNext(Cur)) {
-      assert(Cur && "didn't find a match in queue despite its MinSize");
-      if (Cur->Size <= MaxViableSize)
-        return addToLayout(Queue, Last, Cur, StartOffset);
-    }
-
-    llvm_unreachable("didn't find a match in queue despite its MinSize");
-  };
-
-  // Helper function to find the "best" flexible-offset field according
-  // to the criteria described above.
-  auto tryAddBestField = [&](std::optional<uint64_t> BeforeOffset) -> bool {
-    assert(!BeforeOffset || LastEnd < *BeforeOffset);
-    auto QueueB = FlexibleFieldsByAlignment.begin();
-    auto QueueE = FlexibleFieldsByAlignment.end();
-
-    // Start by looking for the most-aligned queue that doesn't need any
-    // leading padding after LastEnd.
-    auto FirstQueueToSearch = QueueB;
-    for (; FirstQueueToSearch != QueueE; ++FirstQueueToSearch) {
-      if (isAligned(FirstQueueToSearch->Alignment, LastEnd))
-        break;
-    }
-
-    uint64_t Offset = LastEnd;
-    while (true) {
-      // Invariant: all of the queues in [FirstQueueToSearch, QueueE)
-      // require the same initial padding offset.
-
-      // Search those queues in descending order of alignment for a
-      // satisfactory field.
-      for (auto Queue = FirstQueueToSearch; Queue != QueueE; ++Queue) {
-        if (tryAddFillerFromQueue(Queue, Offset, BeforeOffset))
-          return true;
+        assert(Cur && "didn't find a match in queue despite its MinSize");
+        if (Cur->Size <= MaxViableSize)
+          return addToLayout(Queue, Last, Cur, StartOffset);
       }
 
-      // Okay, we don't need to scan those again.
-      QueueE = FirstQueueToSearch;
+      llvm_unreachable("didn't find a match in queue despite its MinSize");
+    };
 
-      // If we started from the first queue, we're done.
-      if (FirstQueueToSearch == QueueB)
-        return false;
+    // Helper function to find the "best" flexible-offset field according
+    // to the criteria described above.
+    auto tryAddBestField = [&](std::optional<uint64_t> BeforeOffset) -> bool {
+      assert(!BeforeOffset || LastEnd < *BeforeOffset);
+      auto QueueB = FlexibleFieldsByAlignment.begin();
+      auto QueueE = FlexibleFieldsByAlignment.end();
 
-      // Otherwise, scan backwards to find the most-aligned queue that
-      // still has minimal leading padding after LastEnd.  If that
-      // minimal padding is already at or past the end point, we're done.
-      --FirstQueueToSearch;
-      Offset = alignTo(LastEnd, FirstQueueToSearch->Alignment);
-      if (BeforeOffset && Offset >= *BeforeOffset)
-        return false;
-      while (FirstQueueToSearch != QueueB &&
-             Offset == alignTo(LastEnd, FirstQueueToSearch[-1].Alignment))
+      // Start by looking for the most-aligned queue that doesn't need any
+      // leading padding after LastEnd.
+      auto FirstQueueToSearch = QueueB;
+      for (; FirstQueueToSearch != QueueE; ++FirstQueueToSearch) {
+        if (isAligned(FirstQueueToSearch->Alignment, LastEnd))
+          break;
+      }
+
+      uint64_t Offset = LastEnd;
+      while (true) {
+        // Invariant: all of the queues in [FirstQueueToSearch, QueueE)
+        // require the same initial padding offset.
+
+        // Search those queues in descending order of alignment for a
+        // satisfactory field.
+        for (auto Queue = FirstQueueToSearch; Queue != QueueE; ++Queue) {
+          if (tryAddFillerFromQueue(Queue, Offset, BeforeOffset))
+            return true;
+        }
+
+        // Okay, we don't need to scan those again.
+        QueueE = FirstQueueToSearch;
+
+        // If we started from the first queue, we're done.
+        if (FirstQueueToSearch == QueueB)
+          return false;
+
+        // Otherwise, scan backwards to find the most-aligned queue that
+        // still has minimal leading padding after LastEnd.  If that
+        // minimal padding is already at or past the end point, we're done.
         --FirstQueueToSearch;
-    }
-  };
+        Offset = alignTo(LastEnd, FirstQueueToSearch->Alignment);
+        if (BeforeOffset && Offset >= *BeforeOffset)
+          return false;
+        while (FirstQueueToSearch != QueueB &&
+               Offset == alignTo(LastEnd, FirstQueueToSearch[-1].Alignment))
+          --FirstQueueToSearch;
+      }
+    };
 
-  // Phase 1: fill the gaps between fixed-offset fields with the best
-  // flexible-offset field that fits.
-  for (auto I = Fields.begin(); I != FirstFlexible; ++I) {
-    assert(LastEnd <= I->Offset);
-    while (LastEnd != I->Offset) {
-      if (!tryAddBestField(I->Offset))
-        break;
+    // Phase 1: fill the gaps between fixed-offset fields with the best
+    // flexible-offset field that fits.
+    for (auto I = Fields.begin(); I != FirstFlexible; ++I) {
+      assert(LastEnd <= I->Offset);
+      while (LastEnd != I->Offset) {
+        if (!tryAddBestField(I->Offset))
+          break;
+      }
+      Layout.push_back(*I);
+      LastEnd = I->getEndOffset();
     }
-    Layout.push_back(*I);
-    LastEnd = I->getEndOffset();
+
+    // Phase 2: repeatedly add the best flexible-offset field until
+    // they're all gone.
+    while (!FlexibleFieldsByAlignment.empty()) {
+      bool Success = tryAddBestField(std::nullopt);
+      assert(Success && "didn't find a field with no fixed limit?");
+      (void)Success;
+    }
+  } else {
+    // We have lifetime information for fields available, so we want fields to
+    // share memory if possible. In the worst case, if no sharing is possible,
+    // we want to end up with the same layout as computed above.
+    // We fill the space from start to end, starting at offset 0.
+    // For every offset, we try to find a field that fits in, using the same
+    // priorities as above, but taking lifetime information into account, so
+    // checking if the field conflicts with any other field already allocated to
+    // an overlapping range (fixed or flexible).
+
+    // Iterator over fields alignment queues, handling the switching to the next
+    // queue. Also allows removing an element and continuing to iterate.
+    struct AlignmentQueueIterator {
+      AlignmentQueue *CurQueue = nullptr;
+      AlignmentQueue *EndQueue = nullptr;
+      Field *Cur = nullptr;
+      Field *Last = nullptr;
+
+      AlignmentQueueIterator(AlignmentQueue *Queue, AlignmentQueue *End)
+          : CurQueue(Queue), EndQueue(End) {
+        Cur = Queue->Head;
+      }
+
+      void next() {
+        assert(Cur != nullptr);
+        assert(CurQueue != EndQueue);
+
+        Last = Cur;
+        Cur = CurQueue->getNext(Cur);
+        if (!Cur) {
+          // Switch to next queue
+          ++CurQueue;
+          if (CurQueue != EndQueue) {
+            Last = nullptr;
+            Cur = CurQueue->Head;
+          }
+        }
+      }
+
+      // If the iterator is valid or at the end.
+      explicit operator bool() const { return CurQueue != EndQueue; }
+    };
+
+    // Erase an element and return the iterator pointing to the next field.
+    auto eraseIterator = [&](AlignmentQueueIterator It) {
+      bool FirstInQueue = It.CurQueue->Head == It.Cur;
+      Field *Next = It.CurQueue->getNext(It.Cur);
+      spliceFromQueue(It.CurQueue, It.Last, It.Cur);
+      if (Next == nullptr) {
+        // Move to next queue
+        if (FirstInQueue) {
+          // Queue got deleted. The CurQueue pointer stays the same because
+          // the next queue was moved in-place.
+          // The end pointer changed, so update it.
+          It.EndQueue = FlexibleFieldsByAlignment.end();
+        } else {
+          // Move to next queue
+          ++It.CurQueue;
+        }
+        // Initialize for next queue if it exists
+        if (It.CurQueue != It.EndQueue) {
+          It.Last = nullptr;
+          It.Cur = It.CurQueue->Head;
+        }
+      } else {
+        // Update Cur, Last stays the same
+        It.Cur = Next;
+      }
+      return It;
+    };
+
+    // Points to the first fix allocated field after Offset
+    auto *FixedI = Fields.begin();
+
+    // Iterate over the queues with ToTry and return the first field that does
+    // not overlap with anything already allocated.
+    // Updates NewOffset if there are opportunities to lower it.
+    auto findFirstDisjoint = [&](AlignmentQueueIterator ToTry,
+                                 ArrayRef<Field *> LiveFields, uint64_t Offset,
+                                 uint64_t *NewOffset) {
+      while (ToTry) {
+        // Check that field does not overlay with already fixed fields at Offset
+        bool Fits = true;
+        for (auto *F : LiveFields) {
+          if (lifetimeOverlaps(ToTry.Cur, F)) {
+            Fits = false;
+            *NewOffset = std::min(
+                *NewOffset, alignTo(F->getEndOffset(), ToTry.Cur->Alignment));
+            break;
+          }
+        }
+        if (Fits && ToTry.Cur->Size > 1) {
+          // Check that field does not overlap with further fields until
+          // Offset+Size
+          uint64_t OffsetEnd = Offset + ToTry.Cur->Size;
+          for (auto *F = FixedI; F != FirstFlexible && F->Offset < OffsetEnd;
+               ++F) {
+            if (lifetimeOverlaps(ToTry.Cur, F)) {
+              Fits = false;
+              *NewOffset = std::min(
+                  *NewOffset, alignTo(F->getEndOffset(), ToTry.Cur->Alignment));
+              break;
+            }
+          }
+        }
+
+        if (Fits)
+          return ToTry;
+        ToTry.next();
+      }
+      return ToTry;
+    };
+
+    // Current offset where we try to place a field
+    uint64_t Offset = 0;
+
+    // Iterator over all fields that need to be allocated
+    AlignmentQueueIterator ToTry(FlexibleFieldsByAlignment.begin(),
+                                 FlexibleFieldsByAlignment.end());
+    // Fields alive at Offset
+    SmallVector<Field *> LiveFields;
+    while (!FlexibleFieldsByAlignment.empty()) {
+      // Add static objects that got in range to LiveFields.
+      for (; FixedI != FirstFlexible && FixedI->Offset <= Offset; ++FixedI) {
+        Layout.push_back(*FixedI);
+        LastEnd = std::max(LastEnd, FixedI->getEndOffset());
+        if (FixedI->getEndOffset() > Offset)
+          LiveFields.push_back(FixedI);
+      }
+
+      // Find the next potentially viable offset while iterating over fields.
+      // We start with the maximum and lower it whenever we find an earlier
+      // opportunity.
+      uint64_t NewOffset = UINT64_MAX;
+      // Fields that require a larger alignment than the current offset can be
+      // an option.
+      if (FlexibleFieldsByAlignment.begin() != ToTry.CurQueue)
+        NewOffset = alignTo(Offset + 1, (ToTry.CurQueue - 1)->Alignment);
+
+      // Allocate all possible fields at this offset
+      while (
+          (ToTry = findFirstDisjoint(ToTry, LiveFields, Offset, &NewOffset))) {
+        // Field fits, add to layout, LiveFields and erase from Queue
+        ToTry.Cur->Offset = Offset;
+        Layout.push_back(*ToTry.Cur);
+        LiveFields.push_back(ToTry.Cur);
+        LastEnd = std::max(LastEnd, ToTry.Cur->getEndOffset());
+        ToTry = eraseIterator(ToTry);
+      }
+      if (FlexibleFieldsByAlignment.empty())
+        break;
+      assert(NewOffset != UINT64_MAX);
+      Offset = NewOffset;
+
+      // Find first queue where the alignment allows this offset
+      auto *ToTryQueue = FlexibleFieldsByAlignment.begin();
+      for (; ToTryQueue != FlexibleFieldsByAlignment.end(); ++ToTryQueue) {
+        if (isAligned(ToTryQueue->Alignment, Offset))
+          break;
+      }
+      assert(ToTryQueue != FlexibleFieldsByAlignment.end());
+      ToTry =
+          AlignmentQueueIterator(ToTryQueue, FlexibleFieldsByAlignment.end());
+
+      // Update LiveFields
+      // Remove objects out of range for NextOffset.
+      llvm::erase_if(LiveFields, [&](const Field *F) {
+        return F->getEndOffset() <= Offset;
+      });
+    }
+
+    // Add leftover static objects if there are any
+    for (; FixedI != FirstFlexible; ++FixedI) {
+      Layout.push_back(*FixedI);
+      LastEnd = std::max(LastEnd, FixedI->getEndOffset());
+    }
   }
 
 #ifndef NDEBUG
   checkQueues();
 #endif
-
-  // Phase 2: repeatedly add the best flexible-offset field until
-  // they're all gone.
-  while (!FlexibleFieldsByAlignment.empty()) {
-    bool Success = tryAddBestField(std::nullopt);
-    assert(Success && "didn't find a field with no fixed limit?");
-    (void) Success;
-  }
 
   // Copy the layout back into place.
   assert(Layout.size() == Fields.size());
@@ -449,7 +649,7 @@ llvm::performOptimizedStructLayout(MutableArrayRef<Field> Fields) {
 
 #ifndef NDEBUG
   // Make a final check that the layout is valid.
-  checkValidLayout(Fields, LastEnd, MaxAlign);
+  checkValidLayout(Fields, LastEnd, MaxAlign, lifetimeOverlaps);
 #endif
 
   return {LastEnd, MaxAlign};
