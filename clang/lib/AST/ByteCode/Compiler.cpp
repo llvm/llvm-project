@@ -3218,51 +3218,32 @@ bool Compiler<Emitter>::VisitStringLiteral(const StringLiteral *E) {
   if (DiscardResult)
     return true;
 
-  if (!Initializing)
-    return this->emitGetStringPtr(E, E);
+  if (!this->emitGetStringPtr(E, E))
+    return false;
 
-  // We are initializing an array on the stack.
+  // If we're not initializing, the new string pointer above is all we need.
+  if (!Initializing)
+    return true;
+
   const ConstantArrayType *CAT =
       Ctx.getASTContext().getAsConstantArrayType(E->getType());
   assert(CAT && "a string literal that's not a constant array?");
+  PrimType T = classifyPrim(CAT->getElementType());
 
   // If the initializer string is too long, a diagnostic has already been
   // emitted. Read only the array length from the string literal.
   unsigned ArraySize = CAT->getZExtSize();
   unsigned N = std::min(ArraySize, E->getLength());
-  unsigned CharWidth = E->getCharByteWidth();
 
-  for (unsigned I = 0; I != N; ++I) {
-    uint32_t CodeUnit = E->getCodeUnit(I);
-
-    if (CharWidth == 1) {
-      this->emitConstSint8(CodeUnit, E);
-      this->emitInitElemSint8(I, E);
-    } else if (CharWidth == 2) {
-      this->emitConstUint16(CodeUnit, E);
-      this->emitInitElemUint16(I, E);
-    } else if (CharWidth == 4) {
-      this->emitConstUint32(CodeUnit, E);
-      this->emitInitElemUint32(I, E);
-    } else {
-      llvm_unreachable("unsupported character width");
-    }
-  }
+  if (!this->emitCopyString(T, E))
+    return false;
 
   // Fill up the rest of the char array with NUL bytes.
   for (unsigned I = N; I != ArraySize; ++I) {
-    if (CharWidth == 1) {
-      this->emitConstSint8(0, E);
-      this->emitInitElemSint8(I, E);
-    } else if (CharWidth == 2) {
-      this->emitConstUint16(0, E);
-      this->emitInitElemUint16(I, E);
-    } else if (CharWidth == 4) {
-      this->emitConstUint32(0, E);
-      this->emitInitElemUint32(I, E);
-    } else {
-      llvm_unreachable("unsupported character width");
-    }
+    if (!this->emitConst(0, T, E))
+      return false;
+    if (!this->emitInitElem(T, I, E))
+      return false;
   }
 
   return true;
