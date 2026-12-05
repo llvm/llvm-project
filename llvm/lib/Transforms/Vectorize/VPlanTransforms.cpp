@@ -184,8 +184,9 @@ bool VPlanTransforms::tryToConvertVPInstructionsToVPRecipes(
               CI->getOpcode(), Ingredient.getOperand(0), CI->getType(), CI,
               VPIRFlags(*CI), VPIRMetadata(*CI));
         } else {
-          NewRecipe = new VPWidenRecipe(*Inst, Ingredient.operands(), *VPI,
-                                        *VPI, Ingredient.getDebugLoc());
+          NewRecipe =
+              new VPWidenRecipe(*Inst, Ingredient.operands(), *VPI, *VPI,
+                                Ingredient.getDebugLoc(), VPI->getScalarType());
         }
       } else {
         assert(isa<VPWidenInductionRecipe>(&Ingredient) &&
