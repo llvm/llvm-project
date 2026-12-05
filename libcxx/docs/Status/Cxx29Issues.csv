@@ -52,7 +52,7 @@
 "[LWG4159](https://wg21.link/LWG4159)","Uses-allocator construction mechanisms should be opted out for node handles","2026-11 (Búzios)","","","[#247524](https://github.com/llvm/llvm-project/issues/247524)",""
 "[LWG4357](https://wg21.link/LWG4357)","_`connect-awaitable`_ should use `is_void_v` to check for result-type of `co_await` expression instead of `same_as<void>`","2026-11 (Búzios)","","","[#247525](https://github.com/llvm/llvm-project/issues/247525)",""
 "[LWG4367](https://wg21.link/LWG4367)","Improve `optional<T&>::or_else`","2026-11 (Búzios)","","","[#247526](https://github.com/llvm/llvm-project/issues/247526)",""
-"[LWG4397](https://wg21.link/LWG4397)","Improve `span(R&& r)`","2026-11 (Búzios)","","","[#247527](https://github.com/llvm/llvm-project/issues/247527)",""
+"[LWG4397](https://wg21.link/LWG4397)","Improve `span(R&& r)`","2026-11 (Búzios)","{{Complete}}","24","[#247527](https://github.com/llvm/llvm-project/issues/247527)",""
 "[LWG4406](https://wg21.link/LWG4406)","`optional::value_or` return statement is inconsistent with _Mandates_","2026-11 (Búzios)","","","[#247528](https://github.com/llvm/llvm-project/issues/247528)",""
 "[LWG4421](https://wg21.link/LWG4421)","Clarify the output encoding of `to_chars` for integers","2026-11 (Búzios)","","","[#247529](https://github.com/llvm/llvm-project/issues/247529)",""
 "[LWG4546](https://wg21.link/LWG4546)","Integer-class type should be structural type","2026-11 (Búzios)","","","[#247530](https://github.com/llvm/llvm-project/issues/247530)",""

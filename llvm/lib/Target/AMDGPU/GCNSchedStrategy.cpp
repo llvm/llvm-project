@@ -1387,8 +1387,11 @@ bool RewriteMFMAFormStage::initGCNSchedStage() {
   // Additionally, we don't use AGPRs at occupancy levels above 1 so there
   // is no need for this pass in that case, either.
   const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
-  if (!ST.hasGFX90AInsts() || MFI.getMinWavesPerEU() > 1)
+  if (!ST.hasGFX90AInsts() || MFI.getMinWavesPerEU() > 1) {
+    LLVM_DEBUG(dbgs() << "Rewrite MFMA form: skipped, needs gfx90a insts and "
+                         "min waves per EU of 1\n");
     return false;
+  }
 
   RegionsWithExcessArchVGPR.resize(static_cast<unsigned>(DAG.Regions.size()));
   RegionsWithExcessArchVGPR.reset();
@@ -1398,8 +1401,11 @@ bool RewriteMFMAFormStage::initGCNSchedStage() {
       RegionsWithExcessArchVGPR[Region] = true;
   }
 
-  if (RegionsWithExcessArchVGPR.none())
+  if (RegionsWithExcessArchVGPR.none()) {
+    LLVM_DEBUG(dbgs() << "Rewrite MFMA form: skipped, no region exceeds "
+                      << ST.getAddressableNumArchVGPRs() << " ArchVGPRs\n");
     return false;
+  }
 
   TII = ST.getInstrInfo();
   SRI = ST.getRegisterInfo();
@@ -1408,10 +1414,14 @@ bool RewriteMFMAFormStage::initGCNSchedStage() {
   DenseMap<MachineBasicBlock *, std::set<Register>> CopyForUse;
   SmallPtrSet<MachineInstr *, 8> CopyForDef;
 
-  if (!initHeuristics(RewriteCands, CopyForUse, CopyForDef))
+  if (!initHeuristics(RewriteCands, CopyForUse, CopyForDef)) {
+    LLVM_DEBUG(dbgs() << "Rewrite MFMA form: skipped, no candidates\n");
     return false;
+  }
 
   int64_t Cost = getRewriteCost(RewriteCands, CopyForUse, CopyForDef);
+  LLVM_DEBUG(dbgs() << "Rewrite MFMA form: " << RewriteCands.size()
+                    << " candidates, cost " << Cost << '\n');
 
   // If we haven't found the beneficial conditions, prefer the VGPR form which
   // may result in less cross RC copies.
@@ -2486,6 +2496,12 @@ int64_t RewriteMFMAFormStage::getRewriteCost(
     else
       SpillCost *= (int64_t)RelativeFreq;
 
+    LLVM_DEBUG(dbgs() << "Rewrite MFMA form: region " << Region
+                      << " spill cost before " << SpillCostBefore << ", after "
+                      << SpillCostAfter << ", weighted " << SpillCost
+                      << "\n  before: " << print(PressureBefore, &ST)
+                      << "  after: " << print(PressureAfter, &ST));
+
     // If we have increased spilling in any block, just bail.
     if (SpillCost > 0) {
       resetRewriteCandsToVGPR(RewriteCands);
@@ -2526,6 +2542,11 @@ int64_t RewriteMFMAFormStage::getRewriteCost(
       CopyCost += static_cast<unsigned>(RC->getCopyCost() * UseFreq);
     }
   }
+
+  LLVM_DEBUG(dbgs() << "Rewrite MFMA form: spill cost " << Cost
+                    << ", copy cost " << CopyCost << " (" << CopyForDef.size()
+                    << " def copies, " << CopyForUse.size()
+                    << " blocks with use copies)\n");
 
   // Reset the classes that were changed to AGPR for better register bank
   // analysis. We must do rewriting after copy-insertion, as some defs of the

@@ -21,6 +21,7 @@
 #include "llvm/ExecutionEngine/Orc/BacktraceTools.h"
 #include "llvm/ExecutionEngine/Orc/COFFAutoImportGenerator.h"
 #include "llvm/ExecutionEngine/Orc/COFFPlatform.h"
+#include "llvm/ExecutionEngine/Orc/DarwinPlatform.h"
 #include "llvm/ExecutionEngine/Orc/Debugging/DebugInfoSupport.h"
 #include "llvm/ExecutionEngine/Orc/Debugging/DebuggerSupportPlugin.h"
 #include "llvm/ExecutionEngine/Orc/Debugging/ELFDebugObjectPlugin.h"
@@ -328,7 +329,7 @@ static cl::opt<std::string> OutOfProcessConnect(
     "oop-connect", cl::desc("How to connect to the out-of-process executor"),
     cl::cat(JITLinkCategory));
 
-enum class PlatformKind { None, Native, MachO, ELFNix, COFF };
+enum class PlatformKind { None, Native, Darwin, MachO, ELFNix, COFF };
 
 static cl::opt<PlatformKind> UsePlatform(
     "platform", cl::desc("Which ORC platform to use"),
@@ -336,9 +337,11 @@ static cl::opt<PlatformKind> UsePlatform(
     cl::values(clEnumValN(PlatformKind::None, "none", "no platform"),
                clEnumValN(PlatformKind::Native, "native",
                           "Native platform for the executor"),
-               clEnumValN(PlatformKind::MachO, "macho", "MachO platform"),
+               clEnumValN(PlatformKind::MachO, "macho",
+                          "MachO platform (legacy)"),
                clEnumValN(PlatformKind::ELFNix, "elfnix", "ELFNix platform"),
-               clEnumValN(PlatformKind::COFF, "coff", "COFF platform")),
+               clEnumValN(PlatformKind::COFF, "coff", "COFF platform"),
+               clEnumValN(PlatformKind::Darwin, "darwin", "Darwin platform")),
     cl::cat(JITLinkCategory));
 
 static cl::opt<std::string>
@@ -1443,6 +1446,21 @@ Session::Session(std::unique_ptr<ExecutorProcessControl> EPC, Error &Err)
 }
 
 Error Session::setupPlatform(const Triple &TT) {
+
+  // Check for new platform classes first. These don't (necessarily) require an
+  // ORC runtime archive to operate.
+  switch (UsePlatform) {
+  case PlatformKind::Darwin:
+    if (auto P = DarwinPlatform::Create(*ObjLayer, *PlatformJD))
+      ES.setPlatform(std::move(*P));
+    else
+      return P.takeError();
+    return Error::success();
+  default:
+    // Other values are handled below.
+    break;
+  }
+
   // Set up the platform.
   if (!OrcRuntime.empty() && UsePlatform != PlatformKind::None) {
 
