@@ -5588,7 +5588,7 @@ Execute `clang-cl /?` to see a list of supported options:
 >   -fexperimental-sanitize-metadata=<value>
 >                           Specify the type of metadata to emit for binary analysis sanitizers
 >   -ffile-compilation-dir=<value>
->                           The compilation directory to embed in the debug info and coverage mapping.
+>                           The compilation directory to embed in the debug info or the binary.
 >   -ffile-reproducible     Use the target's platform-specific path separator character when expanding the __FILE__ macro
 >   -ffixed-x10             Reserve the x10 register (AArch64/RISC-V only)
 >   -ffixed-x11             Reserve the x11 register (AArch64/RISC-V only)
@@ -5862,6 +5862,8 @@ Execute `clang-cl /?` to see a list of supported options:
 >                           Normalize integers in CFI indirect call type signature checks
 >   -fsanitize-cfi-icall-generalize-pointers
 >                           Generalize pointers in CFI indirect call type signature checks
+>   -fsanitize-compilation-dir=<value>
+>                           The compilation directory to embed in sanitizer metadata.
 >   -fsanitize-coverage-allowlist=<value>
 >                           Restrict sanitizer coverage instrumentation exclusively to modules and functions that match the provided special case list, except the blocked ones
 >   -fsanitize-coverage-ignorelist=<value>
