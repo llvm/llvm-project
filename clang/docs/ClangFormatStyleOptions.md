@@ -8096,6 +8096,41 @@ the configuration (without a prefix: `Auto`).
   A `<` after a template name is annotated as a template opener instead of
   a binary operator.
 
+(ternaryoperandindent)=
+
+**TernaryOperandIndent** (`TernaryOperandIndentStyle`) {versionbadge}`clang-format 24` {ref}`¶ <TernaryOperandIndent>`
+
+: The indentation of the operands of a wrapped conditional expression.
+
+  Possible values:
+
+  - `TOIS_Align` (in configuration: `Align`)
+    Indent the operands as `AlignOperands` says, and align a wrapped `:`
+    under its `?`.
+
+    ```c++
+    int x = condition ? firstValueVeryVeryVeryVeryLong
+                      : secondValueVeryVeryVeryVeryLong;
+    call(argument, condition ? firstValueVeryVeryVeryLong
+                             : secondValueVeryVeryVeryLong);
+    ```
+
+  - `TOIS_ContinuationIndent` (in configuration: `ContinuationIndent`)
+    If the expression does not fit on one line, break at both ternary
+    operators and indent both operands `ContinuationIndentWidth` from the
+    start of the line where the condition starts.
+
+    ```c++
+    int x = condition
+        ? firstValueVeryVeryVeryVeryLong
+        : secondValueVeryVeryVeryVeryLong;
+    call(argument, condition
+        ? firstValueVeryVeryVeryLong
+        : secondValueVeryVeryVeryLong);
+    ```
+
+
+
 (typenames)=
 
 **TypeNames** (`List of Strings`) {versionbadge}`clang-format 17` {ref}`¶ <TypeNames>`
