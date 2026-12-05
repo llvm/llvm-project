@@ -35,10 +35,10 @@ static bool isDefinedAsZero(Value val) {
       .Default([&](auto) { return false; });
 }
 
-/// Replace a linalg.elementwise kind=add with one operand the single user of a
-/// contraction, which has a zero-filled, "identity-mapped" destination and is
-/// dominated by the `other` operand, by the contraction with `other` as its
-/// dest.
+/// Replace a linalg.elementwise kind=add (with identity indexing maps) with
+/// one operand the single user of a contraction, which has a zero-filled,
+/// "identity-mapped" destination and is dominated by the `other` operand, by
+/// the contraction with `other` as its dest.
 ///
 /// As an example, the following pseudo-code will be rewritten
 ///   %cst = arith.constant 0.000000e+00
@@ -68,6 +68,13 @@ struct FoldAddIntoDest final : public OpRewritePattern<linalg::ElementwiseOp> {
     // For now, pattern only applies on tensor types (memref support is TODO).
     if (!addOp.hasPureTensorSemantics())
       return failure();
+
+    // Transposed operands/results cannot be folded directly into the
+    // contraction's destination.
+    if (!llvm::all_of(addOp.getIndexingMapsArray(),
+                      [](AffineMap map) { return map.isIdentity(); }))
+      return rewriter.notifyMatchFailure(
+          addOp, "expected elementwise add to have identity indexing maps");
 
     Value dominatingOperand = nullptr;
     linalg::LinalgOp dominatedOp = nullptr;
