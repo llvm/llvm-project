@@ -4609,6 +4609,32 @@ static void CheckNonNullArguments(Sema &S,
         NonNullArgs.set(IdxAST);
       }
     }
+
+    for (const auto *A : FDecl->specific_attrs<NonNullIfNonZeroAttr>()) {
+      unsigned PointerIdx = A->getPointerParam().getASTIndex();
+      if (PointerIdx >= Args.size() ||
+          !S.isValidPointerAttrType(Args[PointerIdx]->getType()))
+        continue;
+
+      auto IsNonZeroConstant = [&](ParamIdx Idx) {
+        if (Idx.getASTIndex() >= Args.size())
+          return false;
+        const Expr *Arg = Args[Idx.getASTIndex()];
+        Expr::EvalResult Result;
+        return !Arg->getType()->isBooleanType() && !Arg->isValueDependent() &&
+               Arg->EvaluateAsInt(Result, S.Context) &&
+               !Result.Val.getInt().isZero();
+      };
+
+      ParamIdx SecondIntegerIdx = A->getSecondIntegerParam();
+      if (!IsNonZeroConstant(A->getIntegerParam()) ||
+          (SecondIntegerIdx.isValid() && !IsNonZeroConstant(SecondIntegerIdx)))
+        continue;
+
+      if (NonNullArgs.empty())
+        NonNullArgs.resize(Args.size());
+      NonNullArgs.set(PointerIdx);
+    }
   }
 
   if (FDecl && (isa<FunctionDecl>(FDecl) || isa<ObjCMethodDecl>(FDecl))) {

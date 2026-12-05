@@ -604,6 +604,24 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `s->dst.len`, and is reported as `dst->Scratch::lock` when no enclosing
   object is reachable.
 
+- Added support for GCC's `nonnull_if_nonzero` attribute, which marks a
+  pointer parameter as nonnull only when an integer parameter is nonzero, or
+  in its three-argument form, only when two integer parameters are both
+  nonzero. `-Wnonnull` diagnoses a call which passes a null pointer constant
+  together with nonzero constants:
+
+  ```c
+  void copy(void *dst, const void *src, size_t n)
+      __attribute__((nonnull_if_nonzero(1, 3), nonnull_if_nonzero(2, 3)));
+  void read_items(void *buf, size_t size, size_t count)
+      __attribute__((nonnull_if_nonzero(1, 2, 3)));
+
+  copy(NULL, NULL, 0); // OK
+  copy(NULL, NULL, 4); // warning: null passed to a callee that requires a non-null argument
+  read_items(NULL, 4, 0); // OK
+  read_items(NULL, 4, 4); // warning: null passed to a callee that requires a non-null argument
+  ```
+
 ### Improvements to Clang's diagnostics
 
 - Errors for invalid element types during instantiation of an `ext_vector_type`
