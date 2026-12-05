@@ -783,8 +783,7 @@ define i32 @zext_fma_f16(half %x, half %y, half %z) {
 ; GFX9ALL-LABEL: zext_fma_f16:
 ; GFX9ALL:       ; %bb.0:
 ; GFX9ALL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX9ALL-NEXT:    v_fma_f16 v0, v0, v1, v2
-; GFX9ALL-NEXT:    v_and_b32_e32 v0, 0xffff, v0
+; GFX9ALL-NEXT:    v_fma_legacy_f16 v0, v0, v1, v2
 ; GFX9ALL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX10-LABEL: zext_fma_f16:
@@ -823,8 +822,7 @@ define i32 @zext_div_fixup_f16(half %x, half %y, half %z) {
 ; GFX9ALL-LABEL: zext_div_fixup_f16:
 ; GFX9ALL:       ; %bb.0:
 ; GFX9ALL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX9ALL-NEXT:    v_div_fixup_f16 v0, v0, v1, v2
-; GFX9ALL-NEXT:    v_and_b32_e32 v0, 0xffff, v0
+; GFX9ALL-NEXT:    v_div_fixup_legacy_f16 v0, v0, v1, v2
 ; GFX9ALL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX10-LABEL: zext_div_fixup_f16:
