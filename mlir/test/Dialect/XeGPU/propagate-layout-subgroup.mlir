@@ -52,10 +52,10 @@ gpu.module @test {
 
 // -----
 
-// The split shape_cast of the scales gets its layout through a chain of
-// transposes and shape_casts of slice layouts from the dpas B operand. Its
-// slice layout keeps the sliced dim 3 in place, and collapsing the split dims
-// 4 and 5 gives the load a slice layout that tiles 2x1x32x16.
+// The split shape_cast of the scales gets a slice layout from the dpas B
+// operand through transposes and shape_casts. The sliced parent dim 3 stays in
+// place, and collapsing the split parent dims 4 and 5 gives the load a slice
+// layout that tiles 2x1x32x16.
 gpu.module @test {
   // CHECK-LABEL: gpu.func @shape_cast_split_slice_after_transposes
   gpu.func @shape_cast_split_slice_after_transposes(%a: memref<256x128xf16>, %b: memref<128x256xf16>, %s: memref<2x1x32x16xf16>, %c: memref<256x256xf32>) kernel attributes {known_block_size = array<i32: 512, 1, 1>} {
@@ -984,8 +984,8 @@ gpu.module @test {
 // -----
 
 // Dims 1 and 2, with sg_layout 1, sit between the split dims 3 and 4 in the
-// order. Only dim 3 is distributed, so the group collapses, and the order is
-// rebuilt from the order list: [4, 1, 2, 3, 0] -> [1, 2, 3, 0].
+// order. Only dim 3 is distributed, so the group collapses, and the order
+// [4, 1, 2, 3, 0] becomes [1, 2, 3, 0].
 gpu.module @test {
   // CHECK-LABEL: shape_cast_split_unit_dims_between_in_order
   gpu.func @shape_cast_split_unit_dims_between_in_order(%src: memref<2x1x32x16xf16>, %dst: memref<2x1x32x4x4xf16>) kernel {

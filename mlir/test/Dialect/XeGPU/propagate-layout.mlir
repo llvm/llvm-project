@@ -1365,10 +1365,9 @@ func.func @loop_result_takes_yield_operand_layout(%a: !xegpu.tensor_desc<8x16xf1
 }
 
 // -----
-// The split dims 1 and 2 must be walked from the innermost to collapse into the
-// row-major source dim. order = [1, 2, 0] walks dim 1 first, so the consumer
-// layout does not collapse; the shape_cast takes it with the default order
-// instead, which does, and a layout conversion gives the consumer its order.
+// order = [1, 2, 0] walks split dim 1 before dim 2, the wrong way for the
+// row-major source dim, so the consumer layout does not collapse. The
+// shape_cast takes it with the default order instead.
 gpu.module @test {
 // CHECK-LABEL: func.func @shape_cast_split_wrong_walk_direction(
 // CHECK: %[[SRC:.*]] = arith.constant {layout_result_0 = #xegpu.layout<lane_layout = [4, 4], lane_data = [1, 1]>} dense<1.000000e+00> : vector<16x4xf32>

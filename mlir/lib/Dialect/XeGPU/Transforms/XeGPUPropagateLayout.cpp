@@ -573,10 +573,10 @@ void LayoutPropagation::visitShapeCastOp(vector::ShapeCastOp shapeCast,
   };
   auto [requiredResLayoutAttr, srcLayoutAttr] = deriveLayouts(resultLayoutAttr);
   bool consumerLayoutRejected = !requiredResLayoutAttr;
-  // The consumer's walk order can keep a split group from collapsing onto the
-  // source. Without an explicit order, dims are walked from the innermost, so
-  // the dims of a split group are adjacent in the walk. Conflict resolution
-  // then converts the result to the consumer's layout.
+  // The consumer's order can keep a split group from collapsing onto the
+  // source. Retry with the default order, which walks the group from the
+  // innermost like the row-major source dim; conflict resolution then
+  // converts the result to the consumer's layout.
   if (!srcLayoutAttr) {
     xegpu::DistributeLayoutAttr defaultOrderLayout =
         withDefaultOrder(resultLayoutAttr);
@@ -588,8 +588,8 @@ void LayoutPropagation::visitShapeCastOp(vector::ShapeCastOp shapeCast,
   // still supply a valid layout, so warn and leave the value un-laid-out
   // instead of stopping the propagation.
   if (!srcLayoutAttr) {
-    // The consumer layout cannot be expressed on the source: no lane_data
-    // makes each lane's data a contiguous run of the collapsed source dim.
+    // The consumer layout's data or lanes do not tile the collapsed source dim
+    // contiguously.
     if (consumerLayoutRejected)
       markWarning(shapeCast, "Failed to infer source layout for shape_cast; "
                              "the result layout required by its consumers "

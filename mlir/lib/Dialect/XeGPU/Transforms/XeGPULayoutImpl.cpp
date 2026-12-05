@@ -2702,8 +2702,9 @@ xegpu::SliceAttr xegpu::setupMultiReductionResultLayout(
       }
       // `order` lists dims from the fastest. The source order keeps the
       // consumer's order on the retained dims and places each reduction dim
-      // next to its neighbors, row-major: right inside its outer neighbor, or,
-      // before the first retained dim, right outside its inner neighbor.
+      // row-major next to a neighbor: walked just before its outer neighbor,
+      // or, if it comes before the first retained dim, just after its inner
+      // neighbor.
       DenseI32ArrayAttr resOrderAttr = nullptr;
       int numRetainedDims = srcRank - static_cast<int>(reductionDims.size());
       if (orderAttr && !orderAttr.empty() &&

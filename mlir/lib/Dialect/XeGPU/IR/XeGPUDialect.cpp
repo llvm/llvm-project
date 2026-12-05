@@ -579,8 +579,9 @@ DistributeLayoutAttr LayoutAttr::dropDims(SmallVector<int64_t> dimGroup) {
 // Derive a new layout by collapsing dimensions.
 // `dimGroup` specifies a group of adjacent dimensions
 // that are collapsed into a single dimension in the derived layout.
-// Returns null if the group's distributed dims are not adjacent in the walk
-// order.
+// Returns null if the dims of the group are not consecutive, or if its
+// distributed dims are not adjacent in the walk order or are not walked from
+// the innermost.
 DistributeLayoutAttr LayoutAttr::collapseDims(SmallVector<int64_t> dimGroup) {
 
   SmallVector<int64_t> sgLayout = getEffectiveSgLayoutAsInt();
@@ -593,13 +594,13 @@ DistributeLayoutAttr LayoutAttr::collapseDims(SmallVector<int64_t> dimGroup) {
   SmallVector<int64_t> sortedDimGroup = dimGroup;
   llvm::sort(sortedDimGroup);
   int64_t firstDim = sortedDimGroup.front();
+  // Only consecutive dims, such as the dims a shape_cast splits one dim into,
+  // form a single dim. Under the default order, which walks dims from the
+  // innermost, such a group always collapses.
+  for (size_t i = 1; i < sortedDimGroup.size(); ++i)
+    if (sortedDimGroup[i] - sortedDimGroup[i - 1] != 1)
+      return nullptr;
   bool hasExplicitWalkOrder = getOrder() && !getOrder().empty();
-  // The default order walks dims from the innermost, so the group must be
-  // contiguous.
-  if (!hasExplicitWalkOrder)
-    for (size_t i = 1; i < sortedDimGroup.size(); ++i)
-      if (sortedDimGroup[i] - sortedDimGroup[i - 1] != 1)
-        return nullptr;
 
   // collapse the dimensions in dimGroup into one dimension by multiplying their
   // sizes together
@@ -642,9 +643,9 @@ DistributeLayoutAttr LayoutAttr::collapseDims(SmallVector<int64_t> dimGroup) {
     laneData.insert(laneData.begin() + firstDim, collapsedLaneData);
   }
 
-  // `order` lists dims from the fastest. Only dims with sg_layout or
-  // lane_layout > 1 are walked, so a dim with layout 1 at a level may sit
-  // anywhere in the order for that level.
+  // `order` lists dims from the fastest. A dim with layout 1 at a level does
+  // not affect how ids map to coordinates at that level, so it may sit
+  // anywhere in the order.
   SmallVector<int64_t> newOrder;
   if (hasExplicitWalkOrder) {
     SmallVector<int64_t> origOrder = getEffectiveOrderAsInt();
@@ -654,9 +655,8 @@ DistributeLayoutAttr LayoutAttr::collapseDims(SmallVector<int64_t> dimGroup) {
     auto toNewDim = [&](int64_t dim) -> int64_t {
       if (inGroup(dim))
         return firstDim;
-      int64_t numBefore =
-          llvm::count_if(sortedDimGroup, [&](int64_t g) { return g < dim; });
-      return dim - numBefore + (dim > firstDim ? 1 : 0);
+      int64_t numRemoved = static_cast<int64_t>(sortedDimGroup.size()) - 1;
+      return dim < firstDim ? dim : dim - numRemoved;
     };
     auto isDistributed = [&](int64_t dim) {
       return (!origSgLayout.empty() && origSgLayout[dim] > 1) ||
@@ -674,12 +674,11 @@ DistributeLayoutAttr LayoutAttr::collapseDims(SmallVector<int64_t> dimGroup) {
       if (!inGroup(dim) || dim == *anchor)
         newOrder.push_back(toNewDim(dim));
 
-    // At each level, the new layout must walk its distributed dims like the
-    // old one. This fails when a distributed dim outside the group sits
-    // between distributed dims of the group. The collapsed dim is row-major,
-    // so the distributed dims of the group must also be walked from the
+    // At each level, the new order must walk the distributed dims like the
+    // old one, so the group's distributed dims must be adjacent in the walk.
+    // The collapsed dim is row-major, so they must also be walked from the
     // innermost: with sg_layout = [2, 2] and order = [0, 1], subgroup 1 holds
-    // row 1 of dim 0, which is element 2 of the collapsed dim, not element 1.
+    // element 2 of the collapsed dim, not element 1.
     auto walksLikeOld = [&](ArrayRef<int64_t> oldLayout,
                             ArrayRef<int64_t> newLayout) {
       if (oldLayout.empty())
@@ -1424,8 +1423,8 @@ DistributeLayoutAttr SliceAttr::dropDims(SmallVector<int64_t> dimGroup) {
 // Derive a new layout by collapsing dimensions.
 // `dimGroup` specifies a group of adjacent dimensions
 // that are collapsed into a single dimension in the derived layout.
-// Returns null if a sliced dim lies inside the group, or if the parent cannot
-// collapse it.
+// Returns null if a sliced dim of the parent lies between the group's dims, or
+// if the parent cannot collapse the group.
 DistributeLayoutAttr SliceAttr::collapseDims(SmallVector<int64_t> dimGroup) {
   // `dimGroup` is in the slice's dim space; collapse the parent on the
   // matching parent dims.
