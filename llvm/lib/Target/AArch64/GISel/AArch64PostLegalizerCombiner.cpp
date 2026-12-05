@@ -20,6 +20,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "AArch64.h"
+#include "AArch64GlobalISelUtils.h"
 #include "AArch64TargetMachine.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/CodeGen/GlobalISel/CSEInfo.h"
@@ -40,6 +41,7 @@
 #include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/TargetOpcodes.h"
+#include "llvm/IR/IntrinsicsAArch64.h"
 #include "llvm/Support/Debug.h"
 
 #define GET_GICOMBINER_DEPS
@@ -343,7 +345,7 @@ void applyOrToBSP(MachineInstr &MI, MachineRegisterInfo &MRI,
 bool matchTruncOrToADDHN(MachineInstr &MI, MachineRegisterInfo &MRI,
                          GISelValueTracking *VT, Register Dst, Register Or,
                          Register Src0, Register Src1) {
-  if (!MRI.hasOneUse(Or))
+  if (!MRI.hasOneNonDBGUse(Or))
     return false;
 
   LLT DstTy = MRI.getType(Dst);
@@ -371,58 +373,6 @@ bool matchTruncOrToADDHN(MachineInstr &MI, MachineRegisterInfo &MRI,
     return false;
 
   return true;
-}
-
-// Combines Mul(And(Srl(X, 15), 0x10001), 0xffff) into CMLTz
-bool matchCombineMulCMLT(MachineInstr &MI, MachineRegisterInfo &MRI,
-                         Register &SrcReg) {
-  LLT DstTy = MRI.getType(MI.getOperand(0).getReg());
-
-  if (DstTy != LLT::fixed_vector(2, 64) && DstTy != LLT::fixed_vector(2, 32) &&
-      DstTy != LLT::fixed_vector(4, 32) && DstTy != LLT::fixed_vector(4, 16) &&
-      DstTy != LLT::fixed_vector(8, 16))
-    return false;
-
-  auto AndMI = getDefIgnoringCopies(MI.getOperand(1).getReg(), MRI);
-  if (AndMI->getOpcode() != TargetOpcode::G_AND)
-    return false;
-  auto LShrMI = getDefIgnoringCopies(AndMI->getOperand(1).getReg(), MRI);
-  if (LShrMI->getOpcode() != TargetOpcode::G_LSHR)
-    return false;
-
-  // Check the constant splat values
-  auto V1 = isConstantOrConstantSplatVector(MI.getOperand(2).getReg(), MRI);
-  auto V2 = isConstantOrConstantSplatVector(AndMI->getOperand(2).getReg(), MRI);
-  auto V3 =
-      isConstantOrConstantSplatVector(LShrMI->getOperand(2).getReg(), MRI);
-  if (!V1.has_value() || !V2.has_value() || !V3.has_value())
-    return false;
-  unsigned HalfSize = DstTy.getScalarSizeInBits() / 2;
-  if (!V1.value().isMask(HalfSize) || V2.value() != (1ULL | 1ULL << HalfSize) ||
-      V3 != (HalfSize - 1))
-    return false;
-
-  SrcReg = LShrMI->getOperand(1).getReg();
-
-  return true;
-}
-
-void applyCombineMulCMLT(MachineInstr &MI, MachineRegisterInfo &MRI,
-                         MachineIRBuilder &B, Register &SrcReg) {
-  Register DstReg = MI.getOperand(0).getReg();
-  LLT DstTy = MRI.getType(DstReg);
-  LLT HalfTy = DstTy.changeElementCount(DstTy.getElementCount() * 2)
-                   .changeElementSize(DstTy.getScalarSizeInBits() / 2);
-
-  Register ZeroVec = B.buildConstant(HalfTy, 0).getReg(0);
-  Register CastReg =
-      B.buildInstr(TargetOpcode::G_BITCAST, {HalfTy}, {SrcReg}).getReg(0);
-  Register CMLTReg =
-      B.buildICmp(CmpInst::Predicate::ICMP_SLT, HalfTy, CastReg, ZeroVec)
-          .getReg(0);
-
-  B.buildInstr(TargetOpcode::G_BITCAST, {DstReg}, {CMLTReg}).getReg(0);
-  MI.eraseFromParent();
 }
 
 // Match mul({z/s}ext , {z/s}ext) => {u/s}mull
@@ -543,7 +493,7 @@ void applyExtMulToMULL(MachineInstr &MI, MachineRegisterInfo &MRI,
 
 static bool matchSubAddMulReassoc(Register Mul1, Register Mul2, Register Sub,
                                   Register Src, MachineRegisterInfo &MRI) {
-  if (!MRI.hasOneUse(Sub))
+  if (!MRI.hasOneNonDBGUse(Sub))
     return false;
   if (getIConstantVRegValWithLookThrough(Src, MRI))
     return false;
@@ -558,6 +508,75 @@ static bool matchSubAddMulReassoc(Register Mul1, Register Mul2, Register Sub,
       M2->getOpcode() != AArch64::G_UMULL)
     return false;
   return true;
+}
+
+/// Match a vector G_ASHR/G_LSHR whose amount is not a valid immediate. These
+/// are lowered to SSHL/USHL of the negated amount by vashr_to_sshl and
+/// vlshr_to_ushl, so the negation can be folded into a constant amount.
+/// Splat-immediate shifts are left for vashr_vlshr_imm.
+bool matchVAshrLshrToSShl(MachineInstr &MI, MachineRegisterInfo &MRI) {
+  assert(MI.getOpcode() == TargetOpcode::G_ASHR ||
+         MI.getOpcode() == TargetOpcode::G_LSHR);
+  LLT Ty = MRI.getType(MI.getOperand(0).getReg());
+  if (!Ty.isVector())
+    return false;
+  // Leave shifts by zero to the identity combines, which remove them.
+  if (isBuildVectorAllZeros(*MRI.getVRegDef(MI.getOperand(2).getReg()), MRI,
+                            /*AllowUndef=*/true))
+    return false;
+  // Leave shifts by a valid immediate to vashr_vlshr_imm.
+  int64_t Cnt;
+  return !AArch64GISelUtils::isVShiftRImm(MI.getOperand(2).getReg(), MRI, Ty,
+                                          Cnt);
+}
+
+/// Match a vector G_AND whose constant mask keeps every lane except one, which
+/// it clears. That is an insert of zero into that lane.
+bool matchAndClearOneLane(MachineInstr &MI, MachineRegisterInfo &MRI,
+                          std::pair<Register, unsigned> &MatchInfo) {
+  assert(MI.getOpcode() == TargetOpcode::G_AND);
+  Register Dst = MI.getOperand(0).getReg();
+  LLT Ty = MRI.getType(Dst);
+  if (!Ty.isFixedVector())
+    return false;
+  // An AND feeding an OR is better matched as a bitwise select.
+  for (MachineInstr &UseMI : MRI.use_nodbg_instructions(Dst))
+    if (UseMI.getOpcode() == TargetOpcode::G_OR)
+      return false;
+
+  unsigned EltBits = Ty.getScalarSizeInBits();
+  // Constants are canonicalized to the RHS.
+  auto *Mask = getOpcodeDef<GBuildVector>(MI.getOperand(2).getReg(), MRI);
+  if (!Mask || Mask->getNumSources() != Ty.getNumElements())
+    return false;
+  std::optional<unsigned> ZeroLane;
+  for (unsigned I = 0, E = Mask->getNumSources(); I != E; ++I) {
+    auto C = getIConstantVRegValWithLookThrough(Mask->getSourceReg(I), MRI);
+    if (!C)
+      return false;
+    // Only the low EltBits of each element matter.
+    APInt V = C->Value.trunc(EltBits);
+    if (V.isAllOnes())
+      continue;
+    if (!V.isZero() || ZeroLane)
+      return false;
+    ZeroLane = I;
+  }
+  if (!ZeroLane)
+    return false;
+  MatchInfo = {MI.getOperand(1).getReg(), *ZeroLane};
+  return true;
+}
+
+void applyAndClearOneLane(MachineInstr &MI, MachineRegisterInfo &MRI,
+                          MachineIRBuilder &B,
+                          std::pair<Register, unsigned> &MatchInfo) {
+  Register Dst = MI.getOperand(0).getReg();
+  LLT EltTy = MRI.getType(Dst).getElementType();
+  auto Zero = B.buildConstant(EltTy, 0);
+  auto Lane = B.buildConstant(LLT::integer(64), MatchInfo.second);
+  B.buildInsertVectorElement(Dst, MatchInfo.first, Zero, Lane);
+  MI.eraseFromParent();
 }
 
 class AArch64PostLegalizerCombinerImpl : public Combiner {
@@ -759,9 +778,8 @@ static bool optimizeConsecutiveMemOpAddressing(MachineFunction &MF,
           continue;
 
         Register PtrReg = St->getPointerReg();
-        if (mi_match(
-                PtrReg, MRI,
-                m_OneNonDBGUse(m_GPtrAdd(m_Reg(PtrBaseReg), m_ICst(Offset))))) {
+        if (mi_match(PtrReg, MRI,
+                     m_OneUse(m_GPtrAdd(m_Reg(PtrBaseReg), m_ICst(Offset))))) {
           GPtrAdd *PtrAdd = cast<GPtrAdd>(MRI.getVRegDef(PtrReg));
           StoreInfo New = {St, PtrAdd, Offset.getSExtValue(), StoredValTy};
 

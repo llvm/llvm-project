@@ -18,16 +18,13 @@
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
-#include "llvm/IR/Type.h"
-#include "llvm/Support/ErrorHandling.h"
 
 using namespace llvm;
 
 #define GET_REGINFO_TARGET_DESC
 #include "SparcGenRegisterInfo.inc"
 
-SparcRegisterInfo::SparcRegisterInfo(const SparcSubtarget &STI)
-    : SparcGenRegisterInfo(SP::O7), Is64Bit(STI.is64Bit()) {}
+SparcRegisterInfo::SparcRegisterInfo() : SparcGenRegisterInfo(SP::O7) {}
 
 const MCPhysReg*
 SparcRegisterInfo::getCalleeSavedRegs(const MachineFunction *MF) const {
@@ -91,6 +88,8 @@ BitVector SparcRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
   // Reserve ASR1-ASR31
   for (unsigned n = 0; n < 31; n++)
     Reserved.set(SP::ASR1 + n);
+
+  Reserved.set(SP::FSR);
 
   for (TargetRegisterClass::iterator i = SP::IntRegsRegClass.begin();
        i != SP::IntRegsRegClass.end(); ++i) {
