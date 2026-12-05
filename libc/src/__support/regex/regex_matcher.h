@@ -14,6 +14,7 @@
 #ifndef LLVM_LIBC_SRC___SUPPORT_REGEX_REGEX_MATCHER_H
 #define LLVM_LIBC_SRC___SUPPORT_REGEX_REGEX_MATCHER_H
 
+#include "hdr/types/size_t.h"
 #include "src/__support/CPP/string_view.h"
 #include "src/__support/error_or.h"
 #include "src/__support/macros/attributes.h"
@@ -30,6 +31,12 @@ enum class MatchResult {
   Match,
   NoMatch,
   OutOfMemory,
+};
+
+/// Byte offset range [start, end) of a whole match within input.
+struct MatchSpan {
+  size_t start = 0;
+  size_t end = 0;
 };
 
 /// Evaluates whether id can match the empty string at a fencepost with the
@@ -60,6 +67,24 @@ MatchResult match(ExprPool &pool, const ExprId pattern, cpp::string_view input,
 LIBC_INLINE MatchResult match(RegexInternal &internal, cpp::string_view input,
                               int eflags = 0) {
   return match(internal.pool, internal.root, input, internal.cflags, eflags);
+}
+
+/// Finds the POSIX leftmost-longest whole-match byte span [start, end) of
+/// pattern in input.  reversed_pattern must be reverse_expr(pattern, pool).
+/// Makes up to four linear scans of input and interns the states they reach in
+/// pool, so it can return OutOfMemory where match() returns Match.
+/// Leaves span untouched unless MatchResult::Match is returned.
+MatchResult match_span(ExprPool &pool, const ExprId pattern,
+                       const ExprId reversed_pattern, cpp::string_view input,
+                       MatchSpan &span, int cflags = 0, int eflags = 0);
+
+/// Finds the POSIX leftmost-longest whole-match byte span for a compiled
+/// RegexInternal (must have been compiled without REG_NOSUB).
+LIBC_INLINE MatchResult match_span(RegexInternal &internal,
+                                   cpp::string_view input, MatchSpan &span,
+                                   int eflags = 0) {
+  return match_span(internal.pool, internal.root, internal.reversed_root, input,
+                    span, internal.cflags, eflags);
 }
 
 } // namespace regex

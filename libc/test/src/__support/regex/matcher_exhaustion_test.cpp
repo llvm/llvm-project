@@ -9,10 +9,9 @@
 /// \file
 /// Pool- and heap-exhaustion tests for the regex matcher.
 ///
-/// The first test fills an ExprPool up to MAX_NODE_LIMIT and runs six
-/// reversals on it, taking half of the fixed 1 MiB hermetic test heap (which
-/// is never freed).  That does not fit alongside matcher_limits_test, so it
-/// lives in its own binary.
+/// The first two tests fill an ExprPool up to MAX_NODE_LIMIT.  They live in
+/// their own binary because the hermetic test heap is a fixed 1 MiB that is
+/// never freed, and two full pools take most of it.
 ///
 //===----------------------------------------------------------------------===//
 
@@ -22,6 +21,7 @@
 #include "src/__support/regex/regex_ast.h"
 #include "src/__support/regex/regex_expr_pool.h"
 #include "src/__support/regex/regex_matcher.h"
+#include "src/__support/regex/regex_parser.h"
 #include "test/UnitTest/Test.h"
 #include "test/src/__support/regex/expr_builder.h"
 
@@ -32,6 +32,12 @@ using LIBC_NAMESPACE::regex::EMPTY_SET_ID;
 using LIBC_NAMESPACE::regex::EMPTY_STR_ID;
 using LIBC_NAMESPACE::regex::ExprId;
 using LIBC_NAMESPACE::regex::ExprPool;
+using LIBC_NAMESPACE::regex::INVALID_EXPR_ID;
+using LIBC_NAMESPACE::regex::match;
+using LIBC_NAMESPACE::regex::match_span;
+using LIBC_NAMESPACE::regex::MatchResult;
+using LIBC_NAMESPACE::regex::MatchSpan;
+using LIBC_NAMESPACE::regex::parse_ere;
 using LIBC_NAMESPACE::regex::reverse_expr;
 using LIBC_NAMESPACE::testing::ExprBuilder;
 
@@ -84,6 +90,54 @@ TEST(LlvmLibcRegexMatcherExhaustionTest, ReverseExprReturnsEspaceOnFullPool) {
 
   // The full pool still works for a reversal that needs no new node.
   EXPECT_EQ(ExprBuilder::unwrap(reverse_expr(ab, b.raw())), ba);
+}
+
+TEST(LlvmLibcRegexMatcherExhaustionTest,
+     MatchSpanLeavesSpanUntouchedOnFailure) {
+  ExprBuilder b;
+  MatchSpan span{99, 100};
+
+  // A valid pattern that does not match leaves span alone.
+  const ExprId no_match =
+      ExprBuilder::unwrap(parse_ere("b+d", REG_EXTENDED, b.raw()));
+  const ExprId rev_no_match =
+      ExprBuilder::unwrap(reverse_expr(no_match, b.raw()));
+  EXPECT_EQ(match_span(b.raw(), no_match, rev_no_match, "abbbc", span),
+            MatchResult::NoMatch);
+  EXPECT_EQ(span.start, size_t(99));
+  EXPECT_EQ(span.end, size_t(100));
+
+  // Each case needs its first new node at a different point of match_span():
+  // in the unanchored forward scan, in the scan that extends earlier matches,
+  // in the backward scan's derivative, where the backward scan starts another
+  // backward match, and in the final anchored scan.
+  struct Case {
+    const char *pattern;
+    const char *input;
+    ExprId fwd = INVALID_EXPR_ID;
+    ExprId rev = INVALID_EXPR_ID;
+  };
+  Case cases[] = {{"xy", "xy"},
+                  {"a+a?", "aa"},
+                  {"b+", "b"},
+                  {"e|efg", "efg"},
+                  {"(ab)*", "ab"}};
+  for (Case &c : cases) {
+    c.fwd = ExprBuilder::unwrap(parse_ere(c.pattern, REG_EXTENDED, b.raw()));
+    c.rev = ExprBuilder::unwrap(reverse_expr(c.fwd, b.raw()));
+  }
+  // "e|efg" only gets as far as starting another backward match if its forward
+  // scans need nothing new, so let match() intern their one state now.
+  EXPECT_EQ(match(b.raw(), cases[3].fwd, cases[3].input), MatchResult::Match);
+  fill_pool(b);
+
+  for (const Case &c : cases) {
+    EXPECT_EQ(match_span(b.raw(), c.fwd, c.rev, c.input, span),
+              MatchResult::OutOfMemory)
+        << "pattern " << c.pattern << "\n";
+    EXPECT_EQ(span.start, size_t(99)) << "pattern " << c.pattern << "\n";
+    EXPECT_EQ(span.end, size_t(100)) << "pattern " << c.pattern << "\n";
+  }
 }
 
 // Full-build unit tests, the only kind there is for regex, link
