@@ -848,9 +848,11 @@ static isl::schedule_node optimizePackedB(isl::schedule_node Node,
   assert(Dim >= 2);
   // Insert into the schedule tree.
   isl::map ExtMap = MapOldIndVar.project_out(isl::dim::out, 2, Dim - 2);
-  ExtMap = ExtMap.reverse();
-  ExtMap = ExtMap.fix_si(isl::dim::out, MMI.i, 0);
-  ExtMap = ExtMap.intersect_range(Domain);
+  ExtMap = ExtMap.range_product(AccRelB)
+               .intersect_domain(Domain)
+               .reverse()
+               .lexmin()
+               .domain_factor_domain();
   ExtMap = ExtMap.set_tuple_id(isl::dim::out, CopyStmt->getDomainId());
   return createExtensionNode(Node, ExtMap);
 }
