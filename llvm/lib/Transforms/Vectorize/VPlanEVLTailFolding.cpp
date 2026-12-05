@@ -509,7 +509,7 @@ void VPlanTransforms::addExplicitVectorLength(
 
   // Create the CurrentIteration recipe in the vector loop.
   auto *CurrentIteration =
-      new VPCurrentIterationPHIRecipe(StartV, DebugLoc::getUnknown());
+      new VPCurrentIterationPHIRecipe(StartV, CanonicalIV->getDebugLoc());
   CurrentIteration->insertBefore(Header->begin());
   VPBuilder Builder(Header->getFirstNonPhi());
   // Create the AVL (application vector length), starting from TC -> 0 in steps
@@ -573,7 +573,6 @@ void VPlanTransforms::convertToVariableLengthStep(VPlan &Plan) {
   if (!CurrentIteration)
     return;
 
-  VPBasicBlock *HeaderVPBB = CurrentIteration->getParent();
   VPValue *CurrentIterationIncr = CurrentIteration->getBackedgeValue();
 
   // Convert CurrentIteration to concrete recipe.
@@ -581,17 +580,9 @@ void VPlanTransforms::convertToVariableLengthStep(VPlan &Plan) {
       VPBuilder(CurrentIteration)
           .createScalarPhi(
               {CurrentIteration->getStartValue(), CurrentIterationIncr},
-              CurrentIteration->getDebugLoc(), "current.iteration.iv");
+              CurrentIteration->getDebugLoc(), "index");
   CurrentIteration->replaceAllUsesWith(ScalarR);
   CurrentIteration->eraseFromParent();
-
-  // Replace CanonicalIVInc with CurrentIteration increment if it exists.
-  auto *CanonicalIV = cast<VPPhi>(&*HeaderVPBB->begin());
-  if (auto *CanIVInc = findSingleUser<VPInstruction>(
-          CanonicalIV, m_c_Add(m_VPValue(), m_Specific(&Plan.getVFxUF())))) {
-    CanIVInc->replaceAllUsesWith(CurrentIterationIncr);
-    CanIVInc->eraseFromParent();
-  }
 }
 
 void VPlanTransforms::convertEVLExitCond(VPlan &Plan) {
