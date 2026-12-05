@@ -52,13 +52,6 @@ bool hasVolatileName(const BinaryFunction &BF) {
   return false;
 }
 
-/// Return standard escaped name of the function possibly renamed by BOLT.
-std::string normalizeName(StringRef NameRef) {
-  // Strip "PG." prefix used for globalized locals.
-  NameRef = NameRef.starts_with("PG.") ? NameRef.substr(2) : NameRef;
-  return getEscapedName(NameRef);
-}
-
 } // anonymous namespace
 
 raw_ostream &operator<<(raw_ostream &OS, const Location &Loc) {
@@ -1283,12 +1276,21 @@ void DataReader::buildLTONameMaps() {
 }
 
 template <typename MapTy>
+static auto fetchMapEntryForName(MapTy &Map, StringRef Name) {
+  const std::string EscapedName = getEscapedName(Name);
+  auto I = Map.find(EscapedName);
+  if (I == Map.end() && Name.starts_with("PG."))
+    return Map.find(StringRef(EscapedName).drop_front(2));
+  return I;
+}
+
+template <typename MapTy>
 static typename MapTy::mapped_type *
 fetchMapEntry(MapTy &Map, const std::vector<MCSymbol *> &Symbols) {
   // Do a reverse order iteration since the name in profile has a higher chance
   // of matching a name at the end of the list.
   for (const MCSymbol *Symbol : llvm::reverse(Symbols)) {
-    auto I = Map.find(normalizeName(Symbol->getName()));
+    auto I = fetchMapEntryForName(Map, Symbol->getName());
     if (I != Map.end())
       return &I->second;
   }
@@ -1301,7 +1303,7 @@ fetchMapEntry(MapTy &Map, const std::vector<StringRef> &FuncNames) {
   // Do a reverse order iteration since the name in profile has a higher chance
   // of matching a name at the end of the list.
   for (StringRef Name : llvm::reverse(FuncNames)) {
-    auto I = Map.find(normalizeName(Name));
+    auto I = fetchMapEntryForName(Map, Name);
     if (I != Map.end())
       return &I->second;
   }
@@ -1318,17 +1320,16 @@ fetchMapEntriesRegex(MapTy &Map,
   // Do a reverse order iteration since the name in profile has a higher chance
   // of matching a name at the end of the list.
   for (StringRef FuncName : llvm::reverse(FuncNames)) {
-    std::string Name = normalizeName(FuncName);
-    const std::optional<StringRef> LTOCommonName = getLTOCommonName(Name);
+    const std::optional<StringRef> LTOCommonName = getLTOCommonName(FuncName);
     if (LTOCommonName) {
-      auto I = LTOCommonNameMap.find(*LTOCommonName);
+      auto I = fetchMapEntryForName(LTOCommonNameMap, *LTOCommonName);
       if (I != LTOCommonNameMap.end()) {
         const std::vector<typename MapTy::mapped_type *> &CommonData =
             I->second;
         AllData.insert(AllData.end(), CommonData.begin(), CommonData.end());
       }
     } else {
-      auto I = Map.find(Name);
+      auto I = fetchMapEntryForName(Map, FuncName);
       if (I != Map.end())
         return {&I->second};
     }
