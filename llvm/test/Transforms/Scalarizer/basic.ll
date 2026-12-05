@@ -23,11 +23,11 @@ define void @f1(<4 x float> %init, ptr %base, i32 %count) {
 ; CHECK-NEXT:    [[NEXTI]] = sub i32 [[I]], 1
 ; CHECK-NEXT:    [[PTR:%.*]] = getelementptr <4 x float>, ptr [[BASE]], i32 [[I]]
 ; CHECK-NEXT:    [[VAL_I0:%.*]] = load float, ptr [[PTR]], align 16
-; CHECK-NEXT:    [[PTR_I1:%.*]] = getelementptr float, ptr [[PTR]], i32 1
+; CHECK-NEXT:    [[PTR_I1:%.*]] = getelementptr i8, ptr [[PTR]], i64 4
 ; CHECK-NEXT:    [[VAL_I1:%.*]] = load float, ptr [[PTR_I1]], align 4
-; CHECK-NEXT:    [[PTR_I2:%.*]] = getelementptr float, ptr [[PTR]], i32 2
+; CHECK-NEXT:    [[PTR_I2:%.*]] = getelementptr i8, ptr [[PTR]], i64 8
 ; CHECK-NEXT:    [[VAL_I2:%.*]] = load float, ptr [[PTR_I2]], align 8
-; CHECK-NEXT:    [[PTR_I3:%.*]] = getelementptr float, ptr [[PTR]], i32 3
+; CHECK-NEXT:    [[PTR_I3:%.*]] = getelementptr i8, ptr [[PTR]], i64 12
 ; CHECK-NEXT:    [[VAL_I3:%.*]] = load float, ptr [[PTR_I3]], align 4
 ; CHECK-NEXT:    [[ADD_I0:%.*]] = fadd float [[VAL_I0]], [[VAL_I2]]
 ; CHECK-NEXT:    [[ADD_I1:%.*]] = fadd float [[VAL_I1]], [[VAL_I3]]
@@ -110,11 +110,11 @@ define void @f2(<4 x i32> %init, ptr %base, i32 %count) {
 ; CHECK-NEXT:    [[NEXTI]] = sub i32 [[I]], 1
 ; CHECK-NEXT:    [[PTR:%.*]] = getelementptr <4 x i8>, ptr [[BASE]], i32 [[I]]
 ; CHECK-NEXT:    [[VAL_I0:%.*]] = load i8, ptr [[PTR]], align 4
-; CHECK-NEXT:    [[PTR_I1:%.*]] = getelementptr i8, ptr [[PTR]], i32 1
+; CHECK-NEXT:    [[PTR_I1:%.*]] = getelementptr i8, ptr [[PTR]], i64 1
 ; CHECK-NEXT:    [[VAL_I1:%.*]] = load i8, ptr [[PTR_I1]], align 1
-; CHECK-NEXT:    [[PTR_I2:%.*]] = getelementptr i8, ptr [[PTR]], i32 2
+; CHECK-NEXT:    [[PTR_I2:%.*]] = getelementptr i8, ptr [[PTR]], i64 2
 ; CHECK-NEXT:    [[VAL_I2:%.*]] = load i8, ptr [[PTR_I2]], align 2
-; CHECK-NEXT:    [[PTR_I3:%.*]] = getelementptr i8, ptr [[PTR]], i32 3
+; CHECK-NEXT:    [[PTR_I3:%.*]] = getelementptr i8, ptr [[PTR]], i64 3
 ; CHECK-NEXT:    [[VAL_I3:%.*]] = load i8, ptr [[PTR_I3]], align 1
 ; CHECK-NEXT:    [[EXT_I0:%.*]] = sext i8 [[VAL_I0]] to i32
 ; CHECK-NEXT:    [[EXT_I1:%.*]] = sext i8 [[VAL_I1]] to i32
@@ -176,15 +176,15 @@ exit:
 define void @f3(ptr %src, ptr %dst) {
 ; CHECK-LABEL: define void @f3(
 ; CHECK-SAME: ptr [[SRC:%.*]], ptr [[DST:%.*]]) {
-; CHECK-NEXT:    [[DST_I1:%.*]] = getelementptr i32, ptr [[DST]], i32 1
-; CHECK-NEXT:    [[DST_I2:%.*]] = getelementptr i32, ptr [[DST]], i32 2
-; CHECK-NEXT:    [[DST_I3:%.*]] = getelementptr i32, ptr [[DST]], i32 3
+; CHECK-NEXT:    [[DST_I1:%.*]] = getelementptr i8, ptr [[DST]], i64 4
+; CHECK-NEXT:    [[DST_I2:%.*]] = getelementptr i8, ptr [[DST]], i64 8
+; CHECK-NEXT:    [[DST_I3:%.*]] = getelementptr i8, ptr [[DST]], i64 12
 ; CHECK-NEXT:    [[VAL_I0:%.*]] = load i32, ptr [[SRC]], align 16, !tbaa [[SET1_TBAA0:![0-9]+]]
-; CHECK-NEXT:    [[SRC_I1:%.*]] = getelementptr i32, ptr [[SRC]], i32 1
+; CHECK-NEXT:    [[SRC_I1:%.*]] = getelementptr i8, ptr [[SRC]], i64 4
 ; CHECK-NEXT:    [[VAL_I1:%.*]] = load i32, ptr [[SRC_I1]], align 4, !tbaa [[SET1_TBAA0]]
-; CHECK-NEXT:    [[SRC_I2:%.*]] = getelementptr i32, ptr [[SRC]], i32 2
+; CHECK-NEXT:    [[SRC_I2:%.*]] = getelementptr i8, ptr [[SRC]], i64 8
 ; CHECK-NEXT:    [[VAL_I2:%.*]] = load i32, ptr [[SRC_I2]], align 8, !tbaa [[SET1_TBAA0]]
-; CHECK-NEXT:    [[SRC_I3:%.*]] = getelementptr i32, ptr [[SRC]], i32 3
+; CHECK-NEXT:    [[SRC_I3:%.*]] = getelementptr i8, ptr [[SRC]], i64 12
 ; CHECK-NEXT:    [[VAL_I3:%.*]] = load i32, ptr [[SRC_I3]], align 4, !tbaa [[SET1_TBAA0]]
 ; CHECK-NEXT:    [[ADD_I0:%.*]] = add i32 [[VAL_I0]], [[VAL_I0]]
 ; CHECK-NEXT:    [[ADD_I1:%.*]] = add i32 [[VAL_I1]], [[VAL_I1]]
@@ -206,15 +206,15 @@ define void @f3(ptr %src, ptr %dst) {
 define void @f4(ptr %src, ptr %dst) {
 ; CHECK-LABEL: define void @f4(
 ; CHECK-SAME: ptr [[SRC:%.*]], ptr [[DST:%.*]]) {
-; CHECK-NEXT:    [[DST_I1:%.*]] = getelementptr i32, ptr [[DST]], i32 1
-; CHECK-NEXT:    [[DST_I2:%.*]] = getelementptr i32, ptr [[DST]], i32 2
-; CHECK-NEXT:    [[DST_I3:%.*]] = getelementptr i32, ptr [[DST]], i32 3
+; CHECK-NEXT:    [[DST_I1:%.*]] = getelementptr i8, ptr [[DST]], i64 4
+; CHECK-NEXT:    [[DST_I2:%.*]] = getelementptr i8, ptr [[DST]], i64 8
+; CHECK-NEXT:    [[DST_I3:%.*]] = getelementptr i8, ptr [[DST]], i64 12
 ; CHECK-NEXT:    [[VAL_I0:%.*]] = load i32, ptr [[SRC]], align 16, !tbaa.struct [[TBAA_STRUCT5:![0-9]+]]
-; CHECK-NEXT:    [[SRC_I1:%.*]] = getelementptr i32, ptr [[SRC]], i32 1
+; CHECK-NEXT:    [[SRC_I1:%.*]] = getelementptr i8, ptr [[SRC]], i64 4
 ; CHECK-NEXT:    [[VAL_I1:%.*]] = load i32, ptr [[SRC_I1]], align 4, !tbaa.struct [[TBAA_STRUCT5]]
-; CHECK-NEXT:    [[SRC_I2:%.*]] = getelementptr i32, ptr [[SRC]], i32 2
+; CHECK-NEXT:    [[SRC_I2:%.*]] = getelementptr i8, ptr [[SRC]], i64 8
 ; CHECK-NEXT:    [[VAL_I2:%.*]] = load i32, ptr [[SRC_I2]], align 8, !tbaa.struct [[TBAA_STRUCT5]]
-; CHECK-NEXT:    [[SRC_I3:%.*]] = getelementptr i32, ptr [[SRC]], i32 3
+; CHECK-NEXT:    [[SRC_I3:%.*]] = getelementptr i8, ptr [[SRC]], i64 12
 ; CHECK-NEXT:    [[VAL_I3:%.*]] = load i32, ptr [[SRC_I3]], align 4, !tbaa.struct [[TBAA_STRUCT5]]
 ; CHECK-NEXT:    [[ADD_I0:%.*]] = add i32 [[VAL_I0]], [[VAL_I0]]
 ; CHECK-NEXT:    [[ADD_I1:%.*]] = add i32 [[VAL_I1]], [[VAL_I1]]
@@ -241,13 +241,13 @@ define void @f5(i32 %count, ptr %src, ptr %dst) {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[NEXT_INDEX:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[THIS_SRC:%.*]] = getelementptr <4 x i32>, ptr [[SRC]], i32 [[INDEX]]
-; CHECK-NEXT:    [[THIS_SRC_I1:%.*]] = getelementptr i32, ptr [[THIS_SRC]], i32 1
-; CHECK-NEXT:    [[THIS_SRC_I2:%.*]] = getelementptr i32, ptr [[THIS_SRC]], i32 2
-; CHECK-NEXT:    [[THIS_SRC_I3:%.*]] = getelementptr i32, ptr [[THIS_SRC]], i32 3
+; CHECK-NEXT:    [[THIS_SRC_I1:%.*]] = getelementptr i8, ptr [[THIS_SRC]], i64 4
+; CHECK-NEXT:    [[THIS_SRC_I2:%.*]] = getelementptr i8, ptr [[THIS_SRC]], i64 8
+; CHECK-NEXT:    [[THIS_SRC_I3:%.*]] = getelementptr i8, ptr [[THIS_SRC]], i64 12
 ; CHECK-NEXT:    [[THIS_DST:%.*]] = getelementptr <4 x i32>, ptr [[DST]], i32 [[INDEX]]
-; CHECK-NEXT:    [[THIS_DST_I1:%.*]] = getelementptr i32, ptr [[THIS_DST]], i32 1
-; CHECK-NEXT:    [[THIS_DST_I2:%.*]] = getelementptr i32, ptr [[THIS_DST]], i32 2
-; CHECK-NEXT:    [[THIS_DST_I3:%.*]] = getelementptr i32, ptr [[THIS_DST]], i32 3
+; CHECK-NEXT:    [[THIS_DST_I1:%.*]] = getelementptr i8, ptr [[THIS_DST]], i64 4
+; CHECK-NEXT:    [[THIS_DST_I2:%.*]] = getelementptr i8, ptr [[THIS_DST]], i64 8
+; CHECK-NEXT:    [[THIS_DST_I3:%.*]] = getelementptr i8, ptr [[THIS_DST]], i64 12
 ; CHECK-NEXT:    [[VAL_I0:%.*]] = load i32, ptr [[THIS_SRC]], align 16, !llvm.access.group [[ACC_GRP6:![0-9]+]]
 ; CHECK-NEXT:    [[VAL_I1:%.*]] = load i32, ptr [[THIS_SRC_I1]], align 4, !llvm.access.group [[ACC_GRP6]]
 ; CHECK-NEXT:    [[VAL_I2:%.*]] = load i32, ptr [[THIS_SRC_I2]], align 8, !llvm.access.group [[ACC_GRP6]]
@@ -311,15 +311,15 @@ define <4 x float> @f6(<4 x float> %x) {
 define void @f7(ptr %src, ptr %dst) {
 ; CHECK-LABEL: define void @f7(
 ; CHECK-SAME: ptr [[SRC:%.*]], ptr [[DST:%.*]]) {
-; CHECK-NEXT:    [[DST_I1:%.*]] = getelementptr i32, ptr [[DST]], i32 1
-; CHECK-NEXT:    [[DST_I2:%.*]] = getelementptr i32, ptr [[DST]], i32 2
-; CHECK-NEXT:    [[DST_I3:%.*]] = getelementptr i32, ptr [[DST]], i32 3
+; CHECK-NEXT:    [[DST_I1:%.*]] = getelementptr i8, ptr [[DST]], i64 4
+; CHECK-NEXT:    [[DST_I2:%.*]] = getelementptr i8, ptr [[DST]], i64 8
+; CHECK-NEXT:    [[DST_I3:%.*]] = getelementptr i8, ptr [[DST]], i64 12
 ; CHECK-NEXT:    [[VAL_I0:%.*]] = load i32, ptr [[SRC]], align 16
-; CHECK-NEXT:    [[SRC_I1:%.*]] = getelementptr i32, ptr [[SRC]], i32 1
+; CHECK-NEXT:    [[SRC_I1:%.*]] = getelementptr i8, ptr [[SRC]], i64 4
 ; CHECK-NEXT:    [[VAL_I1:%.*]] = load i32, ptr [[SRC_I1]], align 4
-; CHECK-NEXT:    [[SRC_I2:%.*]] = getelementptr i32, ptr [[SRC]], i32 2
+; CHECK-NEXT:    [[SRC_I2:%.*]] = getelementptr i8, ptr [[SRC]], i64 8
 ; CHECK-NEXT:    [[VAL_I2:%.*]] = load i32, ptr [[SRC_I2]], align 8
-; CHECK-NEXT:    [[SRC_I3:%.*]] = getelementptr i32, ptr [[SRC]], i32 3
+; CHECK-NEXT:    [[SRC_I3:%.*]] = getelementptr i8, ptr [[SRC]], i64 12
 ; CHECK-NEXT:    [[VAL_I3:%.*]] = load i32, ptr [[SRC_I3]], align 4
 ; CHECK-NEXT:    [[ADD_I0:%.*]] = add i32 [[VAL_I0]], [[VAL_I0]]
 ; CHECK-NEXT:    [[ADD_I1:%.*]] = add i32 [[VAL_I1]], [[VAL_I1]]
@@ -341,18 +341,20 @@ define void @f7(ptr %src, ptr %dst) {
 define void @f8(ptr %dest, <4 x ptr> %ptr0, <4 x i32> %i0,
 ; CHECK-LABEL: define void @f8(
 ; CHECK-SAME: ptr [[DEST:%.*]], <4 x ptr> [[PTR0:%.*]], <4 x i32> [[I0:%.*]], ptr [[OTHER:%.*]]) {
-; CHECK-NEXT:    [[DEST_I1:%.*]] = getelementptr ptr, ptr [[DEST]], i32 1
-; CHECK-NEXT:    [[DEST_I2:%.*]] = getelementptr ptr, ptr [[DEST]], i32 2
-; CHECK-NEXT:    [[DEST_I3:%.*]] = getelementptr ptr, ptr [[DEST]], i32 3
+; CHECK-NEXT:    [[DEST_I1:%.*]] = getelementptr i8, ptr [[DEST]], i64 8
+; CHECK-NEXT:    [[DEST_I2:%.*]] = getelementptr i8, ptr [[DEST]], i64 16
+; CHECK-NEXT:    [[DEST_I3:%.*]] = getelementptr i8, ptr [[DEST]], i64 24
 ; CHECK-NEXT:    [[PTR0_I0:%.*]] = extractelement <4 x ptr> [[PTR0]], i64 0
 ; CHECK-NEXT:    [[PTR0_I2:%.*]] = extractelement <4 x ptr> [[PTR0]], i64 2
 ; CHECK-NEXT:    [[PTR0_I3:%.*]] = extractelement <4 x ptr> [[PTR0]], i64 3
 ; CHECK-NEXT:    [[I0_I1:%.*]] = extractelement <4 x i32> [[I0]], i64 1
 ; CHECK-NEXT:    [[I0_I3:%.*]] = extractelement <4 x i32> [[I0]], i64 3
-; CHECK-NEXT:    [[VAL_I0:%.*]] = getelementptr float, ptr [[PTR0_I0]], i32 100
-; CHECK-NEXT:    [[VAL_I1:%.*]] = getelementptr float, ptr [[OTHER]], i32 [[I0_I1]]
-; CHECK-NEXT:    [[VAL_I2:%.*]] = getelementptr float, ptr [[PTR0_I2]], i32 100
-; CHECK-NEXT:    [[VAL_I3:%.*]] = getelementptr float, ptr [[PTR0_I3]], i32 [[I0_I3]]
+; CHECK-NEXT:    [[VAL_I0:%.*]] = getelementptr i8, ptr [[PTR0_I0]], i64 400
+; CHECK-NEXT:    [[TMP1:%.*]] = sext i32 [[I0_I1]] to i64
+; CHECK-NEXT:    [[VAL_I1:%.*]] = getelementptr [4 x i8], ptr [[OTHER]], i64 [[TMP1]]
+; CHECK-NEXT:    [[VAL_I2:%.*]] = getelementptr i8, ptr [[PTR0_I2]], i64 400
+; CHECK-NEXT:    [[TMP2:%.*]] = sext i32 [[I0_I3]] to i64
+; CHECK-NEXT:    [[VAL_I3:%.*]] = getelementptr [4 x i8], ptr [[PTR0_I3]], i64 [[TMP2]]
 ; CHECK-NEXT:    store ptr [[VAL_I0]], ptr [[DEST]], align 32
 ; CHECK-NEXT:    store ptr [[VAL_I1]], ptr [[DEST_I1]], align 8
 ; CHECK-NEXT:    store ptr [[VAL_I2]], ptr [[DEST_I2]], align 16
@@ -372,15 +374,15 @@ define void @f8(ptr %dest, <4 x ptr> %ptr0, <4 x i32> %i0,
 define void @f9(ptr %dest, ptr %src) {
 ; CHECK-LABEL: define void @f9(
 ; CHECK-SAME: ptr [[DEST:%.*]], ptr [[SRC:%.*]]) {
-; CHECK-NEXT:    [[DEST_I1:%.*]] = getelementptr float, ptr [[DEST]], i32 1
-; CHECK-NEXT:    [[DEST_I2:%.*]] = getelementptr float, ptr [[DEST]], i32 2
-; CHECK-NEXT:    [[DEST_I3:%.*]] = getelementptr float, ptr [[DEST]], i32 3
+; CHECK-NEXT:    [[DEST_I1:%.*]] = getelementptr i8, ptr [[DEST]], i64 4
+; CHECK-NEXT:    [[DEST_I2:%.*]] = getelementptr i8, ptr [[DEST]], i64 8
+; CHECK-NEXT:    [[DEST_I3:%.*]] = getelementptr i8, ptr [[DEST]], i64 12
 ; CHECK-NEXT:    [[VAL_I0:%.*]] = load float, ptr [[SRC]], align 4
-; CHECK-NEXT:    [[SRC_I1:%.*]] = getelementptr float, ptr [[SRC]], i32 1
+; CHECK-NEXT:    [[SRC_I1:%.*]] = getelementptr i8, ptr [[SRC]], i64 4
 ; CHECK-NEXT:    [[VAL_I1:%.*]] = load float, ptr [[SRC_I1]], align 4
-; CHECK-NEXT:    [[SRC_I2:%.*]] = getelementptr float, ptr [[SRC]], i32 2
+; CHECK-NEXT:    [[SRC_I2:%.*]] = getelementptr i8, ptr [[SRC]], i64 8
 ; CHECK-NEXT:    [[VAL_I2:%.*]] = load float, ptr [[SRC_I2]], align 4
-; CHECK-NEXT:    [[SRC_I3:%.*]] = getelementptr float, ptr [[SRC]], i32 3
+; CHECK-NEXT:    [[SRC_I3:%.*]] = getelementptr i8, ptr [[SRC]], i64 12
 ; CHECK-NEXT:    [[VAL_I3:%.*]] = load float, ptr [[SRC_I3]], align 4
 ; CHECK-NEXT:    store float [[VAL_I0]], ptr [[DEST]], align 8
 ; CHECK-NEXT:    store float [[VAL_I1]], ptr [[DEST_I1]], align 4
@@ -397,15 +399,15 @@ define void @f9(ptr %dest, ptr %src) {
 define void @f10(ptr %dest, ptr %src) {
 ; CHECK-LABEL: define void @f10(
 ; CHECK-SAME: ptr [[DEST:%.*]], ptr [[SRC:%.*]]) {
-; CHECK-NEXT:    [[DEST_I1:%.*]] = getelementptr float, ptr [[DEST]], i32 1
-; CHECK-NEXT:    [[DEST_I2:%.*]] = getelementptr float, ptr [[DEST]], i32 2
-; CHECK-NEXT:    [[DEST_I3:%.*]] = getelementptr float, ptr [[DEST]], i32 3
+; CHECK-NEXT:    [[DEST_I1:%.*]] = getelementptr i8, ptr [[DEST]], i64 4
+; CHECK-NEXT:    [[DEST_I2:%.*]] = getelementptr i8, ptr [[DEST]], i64 8
+; CHECK-NEXT:    [[DEST_I3:%.*]] = getelementptr i8, ptr [[DEST]], i64 12
 ; CHECK-NEXT:    [[VAL_I0:%.*]] = load float, ptr [[SRC]], align 1
-; CHECK-NEXT:    [[SRC_I1:%.*]] = getelementptr float, ptr [[SRC]], i32 1
+; CHECK-NEXT:    [[SRC_I1:%.*]] = getelementptr i8, ptr [[SRC]], i64 4
 ; CHECK-NEXT:    [[VAL_I1:%.*]] = load float, ptr [[SRC_I1]], align 1
-; CHECK-NEXT:    [[SRC_I2:%.*]] = getelementptr float, ptr [[SRC]], i32 2
+; CHECK-NEXT:    [[SRC_I2:%.*]] = getelementptr i8, ptr [[SRC]], i64 8
 ; CHECK-NEXT:    [[VAL_I2:%.*]] = load float, ptr [[SRC_I2]], align 1
-; CHECK-NEXT:    [[SRC_I3:%.*]] = getelementptr float, ptr [[SRC]], i32 3
+; CHECK-NEXT:    [[SRC_I3:%.*]] = getelementptr i8, ptr [[SRC]], i64 12
 ; CHECK-NEXT:    [[VAL_I3:%.*]] = load float, ptr [[SRC_I3]], align 1
 ; CHECK-NEXT:    store float [[VAL_I0]], ptr [[DEST]], align 2
 ; CHECK-NEXT:    store float [[VAL_I1]], ptr [[DEST_I1]], align 2
@@ -568,21 +570,28 @@ define void @f11(ptr %dest, ptr %src0) {
 define void @f13(ptr %dest, <4 x ptr> %ptr, <4 x i32> %i,
 ; CHECK-LABEL: define void @f13(
 ; CHECK-SAME: ptr [[DEST:%.*]], <4 x ptr> [[PTR:%.*]], <4 x i32> [[I:%.*]], ptr [[OTHER:%.*]]) {
-; CHECK-NEXT:    [[DEST_I1:%.*]] = getelementptr ptr, ptr [[DEST]], i32 1
-; CHECK-NEXT:    [[DEST_I2:%.*]] = getelementptr ptr, ptr [[DEST]], i32 2
-; CHECK-NEXT:    [[DEST_I3:%.*]] = getelementptr ptr, ptr [[DEST]], i32 3
+; CHECK-NEXT:    [[DEST_I1:%.*]] = getelementptr i8, ptr [[DEST]], i64 8
+; CHECK-NEXT:    [[DEST_I2:%.*]] = getelementptr i8, ptr [[DEST]], i64 16
+; CHECK-NEXT:    [[DEST_I3:%.*]] = getelementptr i8, ptr [[DEST]], i64 24
 ; CHECK-NEXT:    [[PTR_I0:%.*]] = extractelement <4 x ptr> [[PTR]], i64 0
 ; CHECK-NEXT:    [[I_I0:%.*]] = extractelement <4 x i32> [[I]], i64 0
-; CHECK-NEXT:    [[VAL_I0:%.*]] = getelementptr inbounds [4 x float], ptr [[PTR_I0]], i32 0, i32 [[I_I0]]
+; CHECK-NEXT:    [[TMP1:%.*]] = sext i32 [[I_I0]] to i64
+; CHECK-NEXT:    [[VAL_I0:%.*]] = getelementptr inbounds [4 x i8], ptr [[PTR_I0]], i64 [[TMP1]]
 ; CHECK-NEXT:    [[PTR_I1:%.*]] = extractelement <4 x ptr> [[PTR]], i64 1
 ; CHECK-NEXT:    [[I_I1:%.*]] = extractelement <4 x i32> [[I]], i64 1
-; CHECK-NEXT:    [[VAL_I1:%.*]] = getelementptr inbounds [4 x float], ptr [[PTR_I1]], i32 1, i32 [[I_I1]]
+; CHECK-NEXT:    [[VAL_I4:%.*]] = getelementptr inbounds i8, ptr [[PTR_I1]], i64 16
+; CHECK-NEXT:    [[TMP2:%.*]] = sext i32 [[I_I1]] to i64
+; CHECK-NEXT:    [[VAL_I1:%.*]] = getelementptr inbounds [4 x i8], ptr [[VAL_I4]], i64 [[TMP2]]
 ; CHECK-NEXT:    [[PTR_I2:%.*]] = extractelement <4 x ptr> [[PTR]], i64 2
 ; CHECK-NEXT:    [[I_I2:%.*]] = extractelement <4 x i32> [[I]], i64 2
-; CHECK-NEXT:    [[VAL_I2:%.*]] = getelementptr inbounds [4 x float], ptr [[PTR_I2]], i32 2, i32 [[I_I2]]
+; CHECK-NEXT:    [[VAL_I5:%.*]] = getelementptr inbounds i8, ptr [[PTR_I2]], i64 32
+; CHECK-NEXT:    [[TMP3:%.*]] = sext i32 [[I_I2]] to i64
+; CHECK-NEXT:    [[VAL_I2:%.*]] = getelementptr inbounds [4 x i8], ptr [[VAL_I5]], i64 [[TMP3]]
 ; CHECK-NEXT:    [[PTR_I3:%.*]] = extractelement <4 x ptr> [[PTR]], i64 3
 ; CHECK-NEXT:    [[I_I3:%.*]] = extractelement <4 x i32> [[I]], i64 3
-; CHECK-NEXT:    [[VAL_I3:%.*]] = getelementptr inbounds [4 x float], ptr [[PTR_I3]], i32 3, i32 [[I_I3]]
+; CHECK-NEXT:    [[VAL_I6:%.*]] = getelementptr inbounds i8, ptr [[PTR_I3]], i64 48
+; CHECK-NEXT:    [[TMP4:%.*]] = sext i32 [[I_I3]] to i64
+; CHECK-NEXT:    [[VAL_I3:%.*]] = getelementptr inbounds [4 x i8], ptr [[VAL_I6]], i64 [[TMP4]]
 ; CHECK-NEXT:    store ptr [[VAL_I0]], ptr [[DEST]], align 32
 ; CHECK-NEXT:    store ptr [[VAL_I1]], ptr [[DEST_I1]], align 8
 ; CHECK-NEXT:    store ptr [[VAL_I2]], ptr [[DEST_I2]], align 16
@@ -663,11 +672,11 @@ define void @f15(<4 x float> %init, ptr %base, i32 %count) {
 ; CHECK-NEXT:    [[NEXTI]] = sub i32 [[I]], 1
 ; CHECK-NEXT:    [[PTR:%.*]] = getelementptr <4 x float>, ptr [[BASE]], i32 [[I]]
 ; CHECK-NEXT:    [[VAL_I0:%.*]] = load float, ptr [[PTR]], align 16
-; CHECK-NEXT:    [[PTR_I1:%.*]] = getelementptr float, ptr [[PTR]], i32 1
+; CHECK-NEXT:    [[PTR_I1:%.*]] = getelementptr i8, ptr [[PTR]], i64 4
 ; CHECK-NEXT:    [[VAL_I1:%.*]] = load float, ptr [[PTR_I1]], align 4
-; CHECK-NEXT:    [[PTR_I2:%.*]] = getelementptr float, ptr [[PTR]], i32 2
+; CHECK-NEXT:    [[PTR_I2:%.*]] = getelementptr i8, ptr [[PTR]], i64 8
 ; CHECK-NEXT:    [[VAL_I2:%.*]] = load float, ptr [[PTR_I2]], align 8
-; CHECK-NEXT:    [[PTR_I3:%.*]] = getelementptr float, ptr [[PTR]], i32 3
+; CHECK-NEXT:    [[PTR_I3:%.*]] = getelementptr i8, ptr [[PTR]], i64 12
 ; CHECK-NEXT:    [[VAL_I3:%.*]] = load float, ptr [[PTR_I3]], align 4
 ; CHECK-NEXT:    [[NEG_I0:%.*]] = fneg float [[VAL_I0]]
 ; CHECK-NEXT:    [[NEG_I1:%.*]] = fneg float [[VAL_I1]]
