@@ -109,14 +109,34 @@ getImplicitObjectParamLifetimeBoundAttr(const FunctionDecl *FD) {
   return getImplicitObjectParamAttr<LifetimeBoundAttr>(FD);
 }
 
+static bool canBeGetReturnObject(const FunctionDecl *FD) {
+  return isa<CXXMethodDecl>(FD) && FD->param_empty() &&
+         FD->getDeclName().isIdentifier() &&
+         FD->getName() == "get_return_object";
+}
+
+// The implicit object parameter of a coro_lifetimebound call is lifetimebound,
+// except for the promise object in get_return_object() and the closure object
+// of a captureless lambda.
+static bool isCoroLifetimeBoundImplicitObjectParam(const FunctionDecl *FD) {
+  const auto *MD = dyn_cast<CXXMethodDecl>(FD);
+  return MD && MD->isImplicitObjectMemberFunction() &&
+         isCoroLifetimeBoundCall(MD) && !canBeGetReturnObject(MD) &&
+         !(MD->getParent()->isLambda() && MD->getParent()->capture_size() == 0);
+}
+
 bool implicitObjectParamIsLifetimeBound(const FunctionDecl *FD) {
   if (getImplicitObjectParamLifetimeBoundAttr(FD))
     return true;
-  return isNormalAssignmentOperator(FD);
+  return isNormalAssignmentOperator(FD) ||
+         isCoroLifetimeBoundImplicitObjectParam(FD);
 }
 
 bool paramIsLifetimeBound(const ParmVarDecl &PVD) {
   if (PVD.hasAttr<LifetimeBoundAttr>())
+    return true;
+  if (const auto *FD = dyn_cast<FunctionDecl>(PVD.getDeclContext());
+      FD && isCoroLifetimeBoundCall(FD))
     return true;
   return isa<CXXConstructorDecl>(PVD.getDeclContext()) &&
          llvm::any_of(PVD.specific_attrs<LifetimeCaptureByAttr>(),
@@ -421,6 +441,17 @@ bool isGslPointerType(QualType QT) { return isRecordWithAttr<PointerAttr>(QT); }
 bool isGslOwnerType(QualType QT) { return isRecordWithAttr<OwnerAttr>(QT); }
 bool isGslOwnerType(const CXXRecordDecl *RD) {
   return isRecordWithAttr<OwnerAttr>(RD);
+}
+
+bool isCoroLifetimeBoundType(QualType QT) {
+  return isRecordWithAttr<CoroLifetimeBoundAttr>(QT) &&
+         isRecordWithAttr<CoroReturnTypeAttr>(QT);
+}
+
+bool isCoroLifetimeBoundCall(const FunctionDecl *FD) {
+  FD = getDeclWithMergedLifetimeBoundAttrs(FD);
+  return FD && !FD->hasAttr<CoroDisableLifetimeBoundAttr>() &&
+         isCoroLifetimeBoundType(FD->getReturnType());
 }
 
 bool isOwnerPtrCtor(const CXXConstructorDecl *Ctor, const ParmVarDecl *PVD) {

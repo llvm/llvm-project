@@ -221,12 +221,13 @@ void FactsGenerator::VisitCXXConstructExpr(const CXXConstructExpr *CCE) {
     handleGSLPointerConstruction(CCE);
     return;
   }
-  // For defaulted (implicit or `= default`) copy/move constructors, propagate
-  // origins directly. User-defined copy/move constructors are not handled here
-  // as they have opaque semantics.
+  // For defaulted (implicit or `= default`) copy/move constructors, or
+  // copy/move constructors of coro_lifetimebound handles, propagate origins
+  // directly. Other user-defined copy/move constructors have opaque semantics.
   if (CCE->getConstructor()->isCopyOrMoveConstructor() &&
-      CCE->getConstructor()->isDefaulted() && CCE->getNumArgs() == 1 &&
-      hasOrigins(CCE->getType())) {
+      (CCE->getConstructor()->isDefaulted() ||
+       isCoroLifetimeBoundType(CCE->getType())) &&
+      CCE->getNumArgs() == 1 && hasOrigins(CCE->getType())) {
     const Expr *Arg = CCE->getArg(0);
     if (OriginList *ArgList = readValue(Arg)) {
       flow(getOriginsList(*CCE), ArgList, /*Kill=*/true);
@@ -618,9 +619,10 @@ bool FactsGenerator::handleAssignmentOperatorCall(const CallExpr *CE,
   QualType LHSTy = LHSExpr->getType();
   if (!hasOrigins(LHSTy))
     return false;
-  // Pointer-like types: assignment inherently propagates origins.
+  // Pointer-like and coro_lifetimebound types: assignment inherently
+  // propagates origins.
   if (LHSTy->isPointerOrReferenceType() || isGslPointerType(LHSTy) ||
-      isGslOwnerType(LHSTy)) {
+      isGslOwnerType(LHSTy) || isCoroLifetimeBoundType(LHSTy)) {
     handleAssignment(CE, LHSExpr, RHSExpr);
     return true;
   }
@@ -1033,9 +1035,10 @@ void FactsGenerator::handleMovedArgsInCall(const FunctionDecl *FD,
       continue;
     // Skip lifetime annotated r-value reference parameters. Lifetime annotation
     // indicates that the parameter is borrowed (not consumed), so it should not
-    // be marked as moved even though it's an r-value reference.
-    if (PVD->hasAttr<LifetimeBoundAttr>() ||
-        PVD->hasAttr<LifetimeCaptureByAttr>())
+    // be marked as moved even though it's an r-value reference. This includes
+    // coro_lifetimebound calls, which capture an r-value reference into the
+    // coroutine frame rather than consuming the object at the call site.
+    if (paramIsLifetimeBound(*PVD) || PVD->hasAttr<LifetimeCaptureByAttr>())
       continue;
     const Expr *Arg = Args[I];
     OriginList *MovedOrigins = getOriginsList(*Arg);
@@ -1143,11 +1146,13 @@ void FactsGenerator::handleLifetimeCaptureBy(const FunctionDecl *FD,
     OriginList *CapturedOriginList = getOriginsList(*Args[I]);
     if (!CapturedOriginList)
       continue;
-    // For references to pointer-like types, peel the outer origin (the pointer
-    // object itself) so that we capture the underlying data (the inner origin).
+    // For references to pointer-like or coro_lifetimebound types, peel the
+    // outer origin (the pointer/handle object itself) so that we capture the
+    // underlying data (the inner origin).
     if (!ParamType.isNull() &&
         (ParamType->isReferenceType() &&
-         isPointerLikeType(ParamType->getPointeeType())) &&
+         (isPointerLikeType(ParamType->getPointeeType()) ||
+          isCoroLifetimeBoundType(ParamType->getPointeeType()))) &&
         CapturedOriginList->getLength() > 1)
       CapturedOriginList = CapturedOriginList->peelOuterOrigin();
     for (int CapturingArgIdx : Attr->params()) {

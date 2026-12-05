@@ -782,6 +782,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Lifetime safety analysis is now enabled for C by default. The `-fexperimental-lifetime-safety-c`
   flag is renamed to `-flifetime-safety-c`. Use `-fno-lifetime-safety-c` to disable it.
 
+- Lifetime safety analysis (`-Wlifetime-safety`) now tracks coroutine return
+  types annotated with `[[clang::coro_return_type, clang::coro_lifetimebound]]`,
+  diagnosing dangling references, views, and object arguments that outlive
+  their scope across stored coroutine handles and containers.
+
 - Improved `-Wassign-enum` performance by caching enum enumerator values. (#GH176454)
 
 - Fixed a false negative in `-Warray-bounds` where the warning was suppressed
