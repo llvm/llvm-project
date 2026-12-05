@@ -2062,12 +2062,6 @@ Instruction *InstCombinerImpl::foldOpIntoPhi(Instruction &I, PHINode *PN,
       continue;
     }
 
-    // If the Instruction is not simplifiable, it must be safe to speculatively
-    // execute in the context of the predecessor.
-    if (!isSafeToSpeculativelyExecute(&I, InBB->getTerminator(), &AC, &DT,
-                                      &TLI))
-      return nullptr;
-
     // Handle some cases that can't be fully simplified, but where we know that
     // the two instructions will fold into one.
     auto WillFold = [&]() {
@@ -2121,6 +2115,11 @@ Instruction *InstCombinerImpl::foldOpIntoPhi(Instruction &I, PHINode *PN,
     if (isBackEdge(InBB, PN->getParent()))
       return nullptr;
   }
+
+  // If we need to clone the instruction into a predecessor, it must be safe
+  // to speculate.
+  if (!OpsToMoveUseToIncomingBB.empty() && !isSafeToSpeculativelyExecute(&I))
+    return nullptr;
 
   // Clone the instruction that uses the phi node and move it into the incoming
   // BB because we know that the next iteration of InstCombine will simplify it.
