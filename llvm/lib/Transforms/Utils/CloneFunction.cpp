@@ -706,8 +706,8 @@ void PruningFunctionCloner::CloneBlock(
       if (CB->hasOperandBundles())
         CodeInfo.OperandBundleCallSites.push_back(NewInst);
 
-    if (const AllocaInst *AI = dyn_cast<AllocaInst>(II)) {
-      if (isa<ConstantInt>(AI->getArraySize()))
+    if (const AllocaInst *AI = dyn_cast<AllocaInst>(NewInst)) {
+      if (isa<ConstantInt>(AI->getArraySize()) && !AI->isUsedWithInAlloca())
         hasStaticAllocas = true;
       else
         hasDynamicAllocas = true;
