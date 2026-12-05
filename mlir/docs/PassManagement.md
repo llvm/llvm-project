@@ -930,6 +930,41 @@ uppercase version of the name of the pass definition in tablegen.
 The default constructors are also defined and expect the name of the actual pass
 class to be equal to the name defined in tablegen.
 
+By default, the generated code is placed in the scope the generated file is
+included in, which is why the examples above include it inside of `namespace
+foo`. A pass may instead specify its namespace with the `cppNamespace` field,
+in which case the generated code places itself in that namespace and must be
+included at global scope:
+
+```tablegen
+def MyPass : Pass<"my-pass", "ModuleOp"> {
+  let cppNamespace = "::foo";
+  ...
+}
+```
+
+```c++
+// Passes.h
+
+#define GEN_PASS_DECL
+#define GEN_PASS_REGISTRATION
+#include "Passes.h.inc"
+
+// MyPass.cpp
+
+#define GEN_PASS_DEF_MYPASS
+#include "Passes.h.inc"
+
+struct MyPass : foo::impl::MyPassBase<MyPass> {
+  using MyPassBase::MyPassBase;
+};
+```
+
+The registration of the whole group of passes, `registerGroupPasses`, is placed
+in the innermost namespace enclosing the namespaces of all passes of the group,
+e.g. `foo` for passes in `foo::a` and `foo::b`. If there is no such namespace,
+it is placed in the scope the generated file is included in.
+
 Using the `gen-pass-doc` generator, markdown documentation for each of the
 passes can be generated. See [Passes.md](Passes.md) for example output of real
 MLIR passes.
@@ -958,6 +993,10 @@ contains the following fields:
     -   A code block used to create a default instance of the pass.
         Specifying it will disable the constructors auto-generation for the
         pass. This is a legacy option, it is not advised to use it.
+*   `cppNamespace`
+    -   The C++ namespace the generated code for the pass is placed in, e.g.
+        `::mlir::foo`. If empty, the generated code is placed in the scope the
+        generated file is included in.
 
 #### Options
 

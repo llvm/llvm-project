@@ -24,6 +24,7 @@
 #include "llvm/IR/PatternMatch.h"
 #include "llvm/Transforms/InstCombine/InstCombiner.h"
 #include "llvm/Transforms/Utils/Local.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 using namespace llvm;
 using namespace PatternMatch;
 
@@ -269,10 +270,9 @@ bool PointerReplacer::collectUsers() {
   SmallSetVector<Instruction *, 32> ValuesToRevisit;
 
   auto PushUsersToWorklist = [&](Instruction *Inst) {
-    for (auto *U : Inst->users())
-      if (auto *I = dyn_cast<Instruction>(U))
-        if (!isAvailable(I) && !ValuesToRevisit.contains(I))
-          Worklist.emplace_back(I);
+    for (Instruction *I : Inst->users())
+      if (!isAvailable(I) && !ValuesToRevisit.contains(I))
+        Worklist.emplace_back(I);
   };
 
   auto TryPushInstOperand = [&](Instruction *InstOp) {
@@ -384,8 +384,7 @@ void PointerReplacer::replacePointer(Value *V) {
     // If I has not been processed before, push each of its
     // replacable users into the worklist.
     if (Visited.insert(I).second) {
-      for (auto *U : I->users()) {
-        auto *UserInst = cast<Instruction>(U);
+      for (Instruction *UserInst : I->users()) {
         if (UsersToReplace.contains(UserInst) && !Visited.contains(UserInst))
           Worklist.push_back(UserInst);
       }
@@ -709,7 +708,8 @@ static Instruction *combineLoadToOperationType(InstCombinerImpl &IC,
 
   // Fold away bit casts of the loaded value by loading the desired type.
   // Note that we should not do this for pointer<->integer casts,
-  // because that would result in type punning.
+  // because that would result in type punning. However, casts between bytes
+  // and pointers are fine, as bytes preserve provenance.
   if (Load.hasOneUse()) {
     // Don't transform when the type is x86_amx, it makes the pass that lower
     // x86_amx type happy.
@@ -723,7 +723,8 @@ static Instruction *combineLoadToOperationType(InstCombinerImpl &IC,
     if (auto *CastUser = dyn_cast<CastInst>(Load.user_back())) {
       Type *DestTy = CastUser->getDestTy();
       if (CastUser->isNoopCast(IC.getDataLayout()) &&
-          LoadTy->isPtrOrPtrVectorTy() == DestTy->isPtrOrPtrVectorTy() &&
+          (LoadTy->isPtrOrPtrVectorTy() == DestTy->isPtrOrPtrVectorTy() ||
+           LoadTy->isByteOrByteVectorTy() || DestTy->isByteOrByteVectorTy()) &&
           (!Load.isAtomic() || isSupportedAtomicType(DestTy))) {
         LoadInst *NewLoad = IC.combineLoadToNewType(Load, DestTy);
         CastUser->replaceAllUsesWith(NewLoad);
