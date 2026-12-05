@@ -1154,19 +1154,6 @@ static Value *createBoundedMemSetSplat(IRBuilderBase &B, Value *SetValue,
   return B.CreateVectorSplat(Size, SetValue, "setvalue.splat");
 }
 
-static Value *createBoundedMemSetPatternSplat(IRBuilderBase &B, Value *Pattern,
-                                              uint64_t Size) {
-  if (Size == 1)
-    return Pattern;
-  // A vector pattern can't be a vector element, so splat it as an integer.
-  Type *PatternTy = Pattern->getType();
-  if (!VectorType::isValidElementType(PatternTy))
-    Pattern = B.CreateBitCast(Pattern,
-                              B.getIntNTy(PatternTy->getPrimitiveSizeInBits()),
-                              "pattern.int");
-  return B.CreateVectorSplat(Size, Pattern, "pattern.splat");
-}
-
 static void
 createMemSetLoopKnownSize(Instruction *InsertBefore, Value *DstAddr,
                           ConstantInt *Len, Value *SetValue, Align DstAlign,
@@ -1731,6 +1718,10 @@ void llvm::expandBoundedMemSetPattern(MemSetPatternInst *MemSet,
   Align DstAlign = MemSet->getDestAlign().valueOrOne();
   Align TailAlign = commonAlignment(DstAlign, MinStoreCount * PatternSize);
 
+  assert((PatternTy->isIntOrPtrTy() || PatternTy->isFloatingPointTy()) &&
+         DL.typeSizeEqualsStoreSize(PatternTy) &&
+         "Pattern must be splattable into a vector with the same layout");
+
   // The same branches as for a memset (see above), but counting copies of the
   // pattern instead of bytes. A store of Size copies stores the pattern
   // splatted into a vector. E.g. for an i32 pattern and a count in [0, 4]:
@@ -1785,7 +1776,9 @@ void llvm::expandBoundedMemSetPattern(MemSetPatternInst *MemSet,
 
     // Do the store of Size copies
     IRBuilder<> B(StoreBefore);
-    Value *Val = createBoundedMemSetPatternSplat(B, Pattern, Size);
+    Value *Val = Size == 1
+                     ? Pattern
+                     : B.CreateVectorSplat(Size, Pattern, "pattern.splat");
     B.CreateAlignedStore(Val, Dst, DstAlign);
 
     // The possibly-overlapping "remainder" store

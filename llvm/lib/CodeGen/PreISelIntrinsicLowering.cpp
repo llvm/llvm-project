@@ -354,6 +354,13 @@ bool PreISelIntrinsicLowering::tryExpandBoundedMemSet(
 
 bool PreISelIntrinsicLowering::tryExpandBoundedMemSetPattern(
     MemSetPatternInst *MemSet, const TargetTransformInfo &TTI) const {
+  // expandBoundedMemSetPattern requires the type to be int, ptr or fp, and type
+  // size == store size (does not support non-whole byte sizes like i1 or i12).
+  Type *PatternTy = MemSet->getValue()->getType();
+  if (!(PatternTy->isIntOrPtrTy() || PatternTy->isFloatingPointTy()) ||
+      !MemSet->getDataLayout().typeSizeEqualsStoreSize(PatternTy))
+    return false;
+
   ConstantRange CountRange(/*BitWidth=*/1, /*isFullSet=*/true);
   KnownBits CountKnown;
   if (!shouldExpandBoundedMemSet(MemSet, TTI, CountRange, CountKnown))

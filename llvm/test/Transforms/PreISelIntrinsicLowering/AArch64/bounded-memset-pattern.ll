@@ -247,38 +247,21 @@ define void @i128_count_0_4(ptr %p, i32 %n) {
   ret void
 }
 
+; Vector patterns aren't expanded.
 define void @v2i16_count_0_2(ptr %p, i64 %n) {
-; EXPAND-LABEL: define void @v2i16_count_0_2(
-; EXPAND-SAME: ptr [[P:%.*]], i64 [[N:%.*]]) {
-; EXPAND-NEXT:    [[COUNT_GE2:%.*]] = icmp uge i64 [[N]], 2
-; EXPAND-NEXT:    br i1 [[COUNT_GE2]], label %[[MEMSET_PATTERN_STORE2:.*]], label %[[MEMSET_PATTERN_LT2:.*]]
-; EXPAND:       [[MEMSET_PATTERN_STORE2]]:
-; EXPAND-NEXT:    store <2 x i32> <i32 bitcast (<2 x i16> <i16 1, i16 2> to i32), i32 bitcast (<2 x i16> <i16 1, i16 2> to i32)>, ptr [[P]], align 4
-; EXPAND-NEXT:    br label %[[MEMSET_PATTERN_DONE:.*]]
-; EXPAND:       [[MEMSET_PATTERN_LT2]]:
-; EXPAND-NEXT:    [[COUNT_GE1:%.*]] = icmp uge i64 [[N]], 1
-; EXPAND-NEXT:    br i1 [[COUNT_GE1]], label %[[MEMSET_PATTERN_STORE1:.*]], label %[[BB1:.*]]
-; EXPAND:       [[MEMSET_PATTERN_STORE1]]:
-; EXPAND-NEXT:    store <2 x i16> <i16 1, i16 2>, ptr [[P]], align 4
-; EXPAND-NEXT:    br label %[[BB1]]
-; EXPAND:       [[BB1]]:
-; EXPAND-NEXT:    br label %[[MEMSET_PATTERN_DONE]]
-; EXPAND:       [[MEMSET_PATTERN_DONE]]:
-; EXPAND-NEXT:    ret void
-;
-; CALL-LABEL: define void @v2i16_count_0_2(
-; CALL-SAME: ptr [[P:%.*]], i64 [[N:%.*]]) {
-; CALL-NEXT:    [[TMP1:%.*]] = icmp ne i64 [[N]], 0
-; CALL-NEXT:    br i1 [[TMP1]], label %[[MEMSET_PATTERN_EXPANSION_MAIN_BODY:.*]], label %[[MEMSET_PATTERN_POST_EXPANSION:.*]]
-; CALL:       [[MEMSET_PATTERN_EXPANSION_MAIN_BODY]]:
-; CALL-NEXT:    [[LOOP_INDEX:%.*]] = phi i64 [ 0, [[TMP0:%.*]] ], [ [[TMP3:%.*]], %[[MEMSET_PATTERN_EXPANSION_MAIN_BODY]] ]
-; CALL-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[LOOP_INDEX]]
-; CALL-NEXT:    store <2 x i16> <i16 1, i16 2>, ptr [[TMP2]], align 4
-; CALL-NEXT:    [[TMP3]] = add i64 [[LOOP_INDEX]], 1
-; CALL-NEXT:    [[TMP4:%.*]] = icmp ult i64 [[TMP3]], [[N]]
-; CALL-NEXT:    br i1 [[TMP4]], label %[[MEMSET_PATTERN_EXPANSION_MAIN_BODY]], label %[[MEMSET_PATTERN_POST_EXPANSION]]
-; CALL:       [[MEMSET_PATTERN_POST_EXPANSION]]:
-; CALL-NEXT:    ret void
+; COMMON-LABEL: define void @v2i16_count_0_2(
+; COMMON-SAME: ptr [[P:%.*]], i64 [[N:%.*]]) {
+; COMMON-NEXT:    [[TMP1:%.*]] = icmp ne i64 [[N]], 0
+; COMMON-NEXT:    br i1 [[TMP1]], label %[[MEMSET_PATTERN_EXPANSION_MAIN_BODY:.*]], label %[[MEMSET_PATTERN_POST_EXPANSION:.*]]
+; COMMON:       [[MEMSET_PATTERN_EXPANSION_MAIN_BODY]]:
+; COMMON-NEXT:    [[LOOP_INDEX:%.*]] = phi i64 [ 0, [[TMP0:%.*]] ], [ [[TMP3:%.*]], %[[MEMSET_PATTERN_EXPANSION_MAIN_BODY]] ]
+; COMMON-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[LOOP_INDEX]]
+; COMMON-NEXT:    store <2 x i16> <i16 1, i16 2>, ptr [[TMP2]], align 4
+; COMMON-NEXT:    [[TMP3]] = add i64 [[LOOP_INDEX]], 1
+; COMMON-NEXT:    [[TMP4:%.*]] = icmp ult i64 [[TMP3]], [[N]]
+; COMMON-NEXT:    br i1 [[TMP4]], label %[[MEMSET_PATTERN_EXPANSION_MAIN_BODY]], label %[[MEMSET_PATTERN_POST_EXPANSION]]
+; COMMON:       [[MEMSET_PATTERN_POST_EXPANSION]]:
+; COMMON-NEXT:    ret void
 ;
   call void @llvm.experimental.memset.pattern.p0.v2i16.i64(ptr align 4 %p, <2 x i16> <i16 1, i16 2>, i64 range(i64 0, 3) %n, i1 false)
   ret void
@@ -395,6 +378,123 @@ define void @i32_over_threshold(ptr %p, i64 %n) {
 ; COMMON-NEXT:    ret void
 ;
   call void @llvm.experimental.memset.pattern.p0.i32.i64(ptr align 4 %p, i32 7, i64 range(i64 0, 18) %n, i1 false)
+  ret void
+}
+
+; Copies of an i1 pattern are 1 byte apart, but a vector of i1 is bit-packed.
+define void @i1_sub_byte(ptr %p, i64 %n) {
+; COMMON-LABEL: define void @i1_sub_byte(
+; COMMON-SAME: ptr [[P:%.*]], i64 [[N:%.*]]) {
+; COMMON-NEXT:    [[TMP1:%.*]] = icmp ne i64 [[N]], 0
+; COMMON-NEXT:    br i1 [[TMP1]], label %[[MEMSET_PATTERN_EXPANSION_MAIN_BODY:.*]], label %[[MEMSET_PATTERN_POST_EXPANSION:.*]]
+; COMMON:       [[MEMSET_PATTERN_EXPANSION_MAIN_BODY]]:
+; COMMON-NEXT:    [[LOOP_INDEX:%.*]] = phi i64 [ 0, [[TMP0:%.*]] ], [ [[TMP3:%.*]], %[[MEMSET_PATTERN_EXPANSION_MAIN_BODY]] ]
+; COMMON-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 [[LOOP_INDEX]]
+; COMMON-NEXT:    store i1 true, ptr [[TMP2]], align 1
+; COMMON-NEXT:    [[TMP3]] = add i64 [[LOOP_INDEX]], 1
+; COMMON-NEXT:    [[TMP4:%.*]] = icmp ult i64 [[TMP3]], [[N]]
+; COMMON-NEXT:    br i1 [[TMP4]], label %[[MEMSET_PATTERN_EXPANSION_MAIN_BODY]], label %[[MEMSET_PATTERN_POST_EXPANSION]]
+; COMMON:       [[MEMSET_PATTERN_POST_EXPANSION]]:
+; COMMON-NEXT:    ret void
+;
+  call void @llvm.experimental.memset.pattern.p0.i1.i64(ptr %p, i1 true, i64 range(i64 0, 5) %n, i1 false)
+  ret void
+}
+
+; Only scalar (int, FP, pointer) patterns are expanded.
+define void @struct_pattern(ptr %p, i64 %n) {
+; COMMON-LABEL: define void @struct_pattern(
+; COMMON-SAME: ptr [[P:%.*]], i64 [[N:%.*]]) {
+; COMMON-NEXT:    [[TMP1:%.*]] = icmp ne i64 [[N]], 0
+; COMMON-NEXT:    br i1 [[TMP1]], label %[[MEMSET_PATTERN_EXPANSION_MAIN_BODY:.*]], label %[[MEMSET_PATTERN_POST_EXPANSION:.*]]
+; COMMON:       [[MEMSET_PATTERN_EXPANSION_MAIN_BODY]]:
+; COMMON-NEXT:    [[LOOP_INDEX:%.*]] = phi i64 [ 0, [[TMP0:%.*]] ], [ [[TMP3:%.*]], %[[MEMSET_PATTERN_EXPANSION_MAIN_BODY]] ]
+; COMMON-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [8 x i8], ptr [[P]], i64 [[LOOP_INDEX]]
+; COMMON-NEXT:    store { i32, i32 } { i32 1, i32 2 }, ptr [[TMP2]], align 4
+; COMMON-NEXT:    [[TMP3]] = add i64 [[LOOP_INDEX]], 1
+; COMMON-NEXT:    [[TMP4:%.*]] = icmp ult i64 [[TMP3]], [[N]]
+; COMMON-NEXT:    br i1 [[TMP4]], label %[[MEMSET_PATTERN_EXPANSION_MAIN_BODY]], label %[[MEMSET_PATTERN_POST_EXPANSION]]
+; COMMON:       [[MEMSET_PATTERN_POST_EXPANSION]]:
+; COMMON-NEXT:    ret void
+;
+  call void @llvm.experimental.memset.pattern.p0.sl_i32i32s.i64(ptr align 4 %p, { i32, i32 } { i32 1, i32 2 }, i64 range(i64 0, 5) %n, i1 false)
+  ret void
+}
+
+define void @array_pattern(ptr %p, i64 %n) {
+; COMMON-LABEL: define void @array_pattern(
+; COMMON-SAME: ptr [[P:%.*]], i64 [[N:%.*]]) {
+; COMMON-NEXT:    [[TMP1:%.*]] = icmp ne i64 [[N]], 0
+; COMMON-NEXT:    br i1 [[TMP1]], label %[[MEMSET_PATTERN_EXPANSION_MAIN_BODY:.*]], label %[[MEMSET_PATTERN_POST_EXPANSION:.*]]
+; COMMON:       [[MEMSET_PATTERN_EXPANSION_MAIN_BODY]]:
+; COMMON-NEXT:    [[LOOP_INDEX:%.*]] = phi i64 [ 0, [[TMP0:%.*]] ], [ [[TMP3:%.*]], %[[MEMSET_PATTERN_EXPANSION_MAIN_BODY]] ]
+; COMMON-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [8 x i8], ptr [[P]], i64 [[LOOP_INDEX]]
+; COMMON-NEXT:    store [2 x i32] [i32 1, i32 2], ptr [[TMP2]], align 4
+; COMMON-NEXT:    [[TMP3]] = add i64 [[LOOP_INDEX]], 1
+; COMMON-NEXT:    [[TMP4:%.*]] = icmp ult i64 [[TMP3]], [[N]]
+; COMMON-NEXT:    br i1 [[TMP4]], label %[[MEMSET_PATTERN_EXPANSION_MAIN_BODY]], label %[[MEMSET_PATTERN_POST_EXPANSION]]
+; COMMON:       [[MEMSET_PATTERN_POST_EXPANSION]]:
+; COMMON-NEXT:    ret void
+;
+  call void @llvm.experimental.memset.pattern.p0.a2i32.i64(ptr align 4 %p, [2 x i32] [i32 1, i32 2], i64 range(i64 0, 5) %n, i1 false)
+  ret void
+}
+
+define void @v2ptr_pattern(ptr %p, <2 x ptr> %v, i64 %n) {
+; COMMON-LABEL: define void @v2ptr_pattern(
+; COMMON-SAME: ptr [[P:%.*]], <2 x ptr> [[V:%.*]], i64 [[N:%.*]]) {
+; COMMON-NEXT:    [[TMP1:%.*]] = icmp ne i64 [[N]], 0
+; COMMON-NEXT:    br i1 [[TMP1]], label %[[MEMSET_PATTERN_EXPANSION_MAIN_BODY:.*]], label %[[MEMSET_PATTERN_POST_EXPANSION:.*]]
+; COMMON:       [[MEMSET_PATTERN_EXPANSION_MAIN_BODY]]:
+; COMMON-NEXT:    [[LOOP_INDEX:%.*]] = phi i64 [ 0, [[TMP0:%.*]] ], [ [[TMP3:%.*]], %[[MEMSET_PATTERN_EXPANSION_MAIN_BODY]] ]
+; COMMON-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [16 x i8], ptr [[P]], i64 [[LOOP_INDEX]]
+; COMMON-NEXT:    store <2 x ptr> [[V]], ptr [[TMP2]], align 16
+; COMMON-NEXT:    [[TMP3]] = add i64 [[LOOP_INDEX]], 1
+; COMMON-NEXT:    [[TMP4:%.*]] = icmp ult i64 [[TMP3]], [[N]]
+; COMMON-NEXT:    br i1 [[TMP4]], label %[[MEMSET_PATTERN_EXPANSION_MAIN_BODY]], label %[[MEMSET_PATTERN_POST_EXPANSION]]
+; COMMON:       [[MEMSET_PATTERN_POST_EXPANSION]]:
+; COMMON-NEXT:    ret void
+;
+  call void @llvm.experimental.memset.pattern.p0.v2p0.i64(ptr align 16 %p, <2 x ptr> %v, i64 range(i64 0, 3) %n, i1 false)
+  ret void
+}
+
+; Byte and target extension types aren't int, FP or pointer types.
+define void @byte_pattern(ptr %p, i64 %n) {
+; COMMON-LABEL: define void @byte_pattern(
+; COMMON-SAME: ptr [[P:%.*]], i64 [[N:%.*]]) {
+; COMMON-NEXT:    [[TMP1:%.*]] = icmp ne i64 [[N]], 0
+; COMMON-NEXT:    br i1 [[TMP1]], label %[[MEMSET_PATTERN_EXPANSION_MAIN_BODY:.*]], label %[[MEMSET_PATTERN_POST_EXPANSION:.*]]
+; COMMON:       [[MEMSET_PATTERN_EXPANSION_MAIN_BODY]]:
+; COMMON-NEXT:    [[LOOP_INDEX:%.*]] = phi i64 [ 0, [[TMP0:%.*]] ], [ [[TMP3:%.*]], %[[MEMSET_PATTERN_EXPANSION_MAIN_BODY]] ]
+; COMMON-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[LOOP_INDEX]]
+; COMMON-NEXT:    store b32 7, ptr [[TMP2]], align 4
+; COMMON-NEXT:    [[TMP3]] = add i64 [[LOOP_INDEX]], 1
+; COMMON-NEXT:    [[TMP4:%.*]] = icmp ult i64 [[TMP3]], [[N]]
+; COMMON-NEXT:    br i1 [[TMP4]], label %[[MEMSET_PATTERN_EXPANSION_MAIN_BODY]], label %[[MEMSET_PATTERN_POST_EXPANSION]]
+; COMMON:       [[MEMSET_PATTERN_POST_EXPANSION]]:
+; COMMON-NEXT:    ret void
+;
+  call void @llvm.experimental.memset.pattern.p0.b32.i64(ptr align 4 %p, b32 7, i64 range(i64 0, 5) %n, i1 false)
+  ret void
+}
+
+define void @target_ext_pattern(ptr %p, target("llvm.test.vectorelement") %v, i64 %n) {
+; COMMON-LABEL: define void @target_ext_pattern(
+; COMMON-SAME: ptr [[P:%.*]], target("llvm.test.vectorelement") [[V:%.*]], i64 [[N:%.*]]) {
+; COMMON-NEXT:    [[TMP1:%.*]] = icmp ne i64 [[N]], 0
+; COMMON-NEXT:    br i1 [[TMP1]], label %[[MEMSET_PATTERN_EXPANSION_MAIN_BODY:.*]], label %[[MEMSET_PATTERN_POST_EXPANSION:.*]]
+; COMMON:       [[MEMSET_PATTERN_EXPANSION_MAIN_BODY]]:
+; COMMON-NEXT:    [[LOOP_INDEX:%.*]] = phi i64 [ 0, [[TMP0:%.*]] ], [ [[TMP3:%.*]], %[[MEMSET_PATTERN_EXPANSION_MAIN_BODY]] ]
+; COMMON-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[LOOP_INDEX]]
+; COMMON-NEXT:    store target("llvm.test.vectorelement") [[V]], ptr [[TMP2]], align 4
+; COMMON-NEXT:    [[TMP3]] = add i64 [[LOOP_INDEX]], 1
+; COMMON-NEXT:    [[TMP4:%.*]] = icmp ult i64 [[TMP3]], [[N]]
+; COMMON-NEXT:    br i1 [[TMP4]], label %[[MEMSET_PATTERN_EXPANSION_MAIN_BODY]], label %[[MEMSET_PATTERN_POST_EXPANSION]]
+; COMMON:       [[MEMSET_PATTERN_POST_EXPANSION]]:
+; COMMON-NEXT:    ret void
+;
+  call void @llvm.experimental.memset.pattern.p0.tllvm.test.vectorelementt.i64(ptr align 4 %p, target("llvm.test.vectorelement") %v, i64 range(i64 0, 5) %n, i1 false)
   ret void
 }
 
