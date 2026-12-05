@@ -3,6 +3,7 @@
 
 ; RUN: llc -mtriple=riscv32-unknown-linux < %s | FileCheck %s
 ; RUN: llc -mtriple=riscv32-apple-none-macho < %s | FileCheck %s --check-prefix=MACHO
+; RUN: llc -mtriple=riscv32-apple-macho < %s | FileCheck %s --check-prefix=MACHO-SHORT
 
 define hidden i32 @"_Z54bar$ompvariant$bar"() {
 ; CHECK-LABEL: _Z54bar$ompvariant$bar:
@@ -14,6 +15,11 @@ define hidden i32 @"_Z54bar$ompvariant$bar"() {
 ; MACHO:       ; %bb.0: ; %entry
 ; MACHO-NEXT:    li a0, 2
 ; MACHO-NEXT:    ret
+;
+; MACHO-SHORT-LABEL: _Z54bar$ompvariant$bar:
+; MACHO-SHORT:       ; %bb.0: ; %entry
+; MACHO-SHORT-NEXT:    li a0, 2
+; MACHO-SHORT-NEXT:    ret
 entry:
   ret i32 2
 }
