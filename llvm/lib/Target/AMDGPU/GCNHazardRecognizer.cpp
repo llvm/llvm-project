@@ -529,6 +529,139 @@ static unsigned getHWReg(const SIInstrInfo *TII, const MachineInstr &RegInstr) {
   return std::get<0>(AMDGPU::Hwreg::HwregEncoding::decode(RegOp->getImm()));
 }
 
+/// Check if \p MI is a SALU/SMEM/Tex/LDS/Export instruction that reads an SGPR
+/// operand. For the isMem condition, we want to precisely capture
+/// SMEM/Tex/LDS/Export
+static bool isMemOrSALUReadsSGPR(const MachineInstr &MI,
+                                 const MachineRegisterInfo &MRI,
+                                 const SIRegisterInfo &TRI) {
+  if (!(SIInstrInfo::isSALU(MI) || SIInstrInfo::isSMRD(MI) ||
+        SIInstrInfo::isDS(MI) || SIInstrInfo::isEXP(MI) ||
+        SIInstrInfo::isVMEM(MI)))
+    return false;
+
+  for (const MachineOperand &Op : MI.explicit_uses()) {
+    if (!Op.isReg())
+      continue;
+
+    if (TRI.isSGPRReg(MRI, Op.getReg()))
+      return true;
+  }
+
+  return false;
+}
+
+/// Check if \p MI is a VALU that defines an SGPR
+static bool isVALUDefsSGPR(const MachineInstr &MI,
+                           const MachineRegisterInfo &MRI,
+                           const SIRegisterInfo &TRI) {
+  if (!SIInstrInfo::isVALU(MI, false))
+    return false;
+
+  for (const MachineOperand &Op : MI.all_defs()) {
+    if (TRI.isSGPRReg(MRI, Op.getReg()))
+      return true;
+  }
+  return false;
+}
+
+/// Check if \p MI is a VALU that reads an SGPR, M0, or EXEC.
+static bool isVALUReadsSGPR(const MachineInstr &MI,
+                            const MachineRegisterInfo &MRI,
+                            const SIRegisterInfo &TRI) {
+  if (!SIInstrInfo::isVALU(MI, false))
+    return false;
+
+  for (const MachineOperand &Op : MI.all_uses()) {
+    if (!Op.isReg())
+      continue;
+
+    Register Reg = Op.getReg();
+    if (Reg == AMDGPU::EXEC || Reg == AMDGPU::EXEC_LO)
+      continue;
+
+    if (Reg == AMDGPU::M0)
+      return true;
+
+    if (TRI.isSGPRReg(MRI, Reg))
+      return true;
+  }
+  return false;
+}
+
+unsigned
+GCNHazardRecognizer::checkVASSrcVASDstHazards(const MachineInstr &MI) const {
+  // Model the scheduling va_ssrc and va_sdst hazard on gfx1250 chips.
+  if (!ST.hasGFX1250Insts())
+    return 0;
+
+  bool IsSALU = SIInstrInfo::isSALU(MI);
+  bool IsSMEM = SIInstrInfo::isSMRD(MI);
+  bool IsDS = SIInstrInfo::isDS(MI);
+  bool IsEXP = SIInstrInfo::isEXP(MI);
+  bool IsVMEM = SIInstrInfo::isVMEM(MI);
+
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  bool IsSALUCopy = false;
+  if (MI.isCopy()) {
+    Register Dest = MI.getOperand(0).getReg();
+    if (Dest.isVirtual()) {
+      auto RC = MRI.getRegClass(Dest);
+      if (TRI.isSGPRClass(RC))
+        IsSALUCopy = true;
+    }
+  }
+
+  unsigned StallsNeeded = 0;
+
+  // Check for va_sdst hazards.
+  if (!IsSALU && !IsSMEM && !IsSALUCopy && !IsVMEM && !IsDS && !IsEXP)
+    return StallsNeeded;
+
+  // 1. VALU writes SGPR, and SALU/SMEM/Tex/LDS/Export reads any SGPR
+  // 2. VALU writes VCC and SALU reads non-VCC. Note, we must use
+  // (getWaveMaskRegClass || getBoolRC) to guarantee that we capture any
+  // register which may be assigned to VCC. Thus, to define this hazard in terms
+  // of RegisterClass, we can only capture an extremely narrow subset. For now,
+  // it is just folded in here.
+  const int VASdstWaitStates = ST.isWave64() ? 17 : 16;
+  if (isMemOrSALUReadsSGPR(MI, MRI, TRI) || IsSALUCopy) {
+    auto IsVALUDefsSGPRHazardFn = [&MRI, this](const MachineInstr &MI) {
+      return isVALUDefsSGPR(MI, MRI, TRI);
+    };
+    int WaitStatesSinceDefsSGPR =
+        getWaitStatesSince(IsVALUDefsSGPRHazardFn, VASdstWaitStates);
+    if (WaitStatesSinceDefsSGPR < VASdstWaitStates) {
+      unsigned Stall = VASdstWaitStates - WaitStatesSinceDefsSGPR;
+      LLVM_DEBUG(dbgs() << "checkVASSrcVASDstHazards: VALU defs SGPR, stall "
+                        << Stall << " cycles for: " << MI);
+      StallsNeeded = std::max(Stall, StallsNeeded);
+    }
+  }
+
+  if (IsVMEM || IsEXP || IsDS)
+    return StallsNeeded;
+
+  assert(IsSALU || IsSMEM || IsSALUCopy);
+
+  // VALU reads SGPR, M0, EXEC and SALU/SMEM reads/writes any SGPR.
+  const int VALUReadsSGPRHazardCycles = 6;
+  auto IsVALUReadsSGPRHazardFn = [&MRI, this](const MachineInstr &MI) {
+    return isVALUReadsSGPR(MI, MRI, TRI);
+  };
+  int WaitStatesSinceReadsSGPR =
+      getWaitStatesSince(IsVALUReadsSGPRHazardFn, VALUReadsSGPRHazardCycles);
+  if (WaitStatesSinceReadsSGPR < VALUReadsSGPRHazardCycles) {
+    unsigned Stall = VALUReadsSGPRHazardCycles - WaitStatesSinceReadsSGPR;
+    LLVM_DEBUG(
+        dbgs() << "checkVASSrcVASDstHazards: VALU reads SGPR/M0/EXEC, stall "
+               << Stall << " cycles for: " << MI);
+    StallsNeeded = std::max(Stall, StallsNeeded);
+  }
+
+  return StallsNeeded;
+}
+
 ScheduleHazardRecognizer::HazardType
 GCNHazardRecognizer::getHazardType(SUnit *SU, int Stalls) {
   MachineInstr *MI = SU->getInstr();
@@ -548,6 +681,8 @@ GCNHazardRecognizer::getHazardType(SUnit *SU, int Stalls) {
     if (checkTRANSHazard(*MI) > 0)
       return Hazard;
     if (checkMultiCycleVALUHazard(*MI) > 0)
+      return Hazard;
+    if (checkVASSrcVASDstHazards(*MI) > 0)
       return Hazard;
     // The remaining checks are all defined by register dependences.
     if (!hasPhysRegs())
@@ -709,6 +844,7 @@ unsigned GCNHazardRecognizer::getHazardWaitStates(MachineInstr *MI) const {
     W = std::max(W, checkTRANSHazard(*MI));
     W = std::max(W, checkMultiCycleVALUHazard(*MI));
     W = std::max(W, checkMultiShadowHazard(*MI));
+    W = std::max(W, checkVASSrcVASDstHazards(*MI));
     // The remaining checks are all defined by register dependences.
     if (!hasPhysRegs())
       return W;

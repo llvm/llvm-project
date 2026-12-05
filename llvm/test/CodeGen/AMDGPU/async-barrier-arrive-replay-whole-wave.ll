@@ -224,9 +224,9 @@ define amdgpu_gfx_whole_wave i32 @whole_wave_active(i1 %active) {
 ; SDAG-NEXT:    s_mov_b32 exec_lo, 0
 ; SDAG-NEXT:    global_load_async_to_lds_b8 v0, v[0:1], off
 ; SDAG-NEXT:    s_mov_b32 exec_lo, s2
-; SDAG-NEXT:    scratch_load_b32 v40, off, s32 offset:8 nv ; 4-byte Folded Reload
-; SDAG-NEXT:    s_wait_xcnt 0x1
+; SDAG-NEXT:    s_wait_xcnt 0x0
 ; SDAG-NEXT:    v_mov_b32_e32 v0, s1
+; SDAG-NEXT:    scratch_load_b32 v40, off, s32 offset:8 nv ; 4-byte Folded Reload
 ; SDAG-NEXT:    s_wait_xcnt 0x0
 ; SDAG-NEXT:    s_xor_b32 exec_lo, s0, -1
 ; SDAG-NEXT:    s_clause 0x1 ; 8-byte Folded Reload
@@ -259,8 +259,8 @@ define amdgpu_gfx_whole_wave i32 @whole_wave_active(i1 %active) {
 ; SDAGOFF-NEXT:    s_wait_alu depctr_vm_vsrc(0)
 ; SDAGOFF-NEXT:    ds_atomic_async_barrier_arrive_b64 v0
 ; SDAGOFF-NEXT:    s_wait_alu depctr_vm_vsrc(0)
-; SDAGOFF-NEXT:    scratch_load_b32 v40, off, s32 offset:8 nv ; 4-byte Folded Reload
 ; SDAGOFF-NEXT:    v_mov_b32_e32 v0, s1
+; SDAGOFF-NEXT:    scratch_load_b32 v40, off, s32 offset:8 nv ; 4-byte Folded Reload
 ; SDAGOFF-NEXT:    s_xor_b32 exec_lo, s0, -1
 ; SDAGOFF-NEXT:    s_clause 0x1 ; 8-byte Folded Reload
 ; SDAGOFF-NEXT:    scratch_load_b32 v1, off, s32 nv
@@ -296,9 +296,9 @@ define amdgpu_gfx_whole_wave i32 @whole_wave_active(i1 %active) {
 ; GISEL-NEXT:    s_mov_b32 exec_lo, 0
 ; GISEL-NEXT:    global_load_async_to_lds_b8 v0, v[0:1], off
 ; GISEL-NEXT:    s_mov_b32 exec_lo, s1
-; GISEL-NEXT:    scratch_load_b32 v40, off, s32 offset:8 nv ; 4-byte Folded Reload
-; GISEL-NEXT:    s_wait_xcnt 0x1
+; GISEL-NEXT:    s_wait_xcnt 0x0
 ; GISEL-NEXT:    v_cndmask_b32_e64 v0, 7, 42, s0
+; GISEL-NEXT:    scratch_load_b32 v40, off, s32 offset:8 nv ; 4-byte Folded Reload
 ; GISEL-NEXT:    s_wait_xcnt 0x0
 ; GISEL-NEXT:    s_xor_b32 exec_lo, s0, -1
 ; GISEL-NEXT:    s_clause 0x1 ; 8-byte Folded Reload
@@ -330,8 +330,8 @@ define amdgpu_gfx_whole_wave i32 @whole_wave_active(i1 %active) {
 ; GISELOFF-NEXT:    s_wait_alu depctr_vm_vsrc(0)
 ; GISELOFF-NEXT:    ds_atomic_async_barrier_arrive_b64 v0
 ; GISELOFF-NEXT:    s_wait_alu depctr_vm_vsrc(0)
-; GISELOFF-NEXT:    scratch_load_b32 v40, off, s32 offset:8 nv ; 4-byte Folded Reload
 ; GISELOFF-NEXT:    v_cndmask_b32_e64 v0, 7, 42, s0
+; GISELOFF-NEXT:    scratch_load_b32 v40, off, s32 offset:8 nv ; 4-byte Folded Reload
 ; GISELOFF-NEXT:    s_xor_b32 exec_lo, s0, -1
 ; GISELOFF-NEXT:    s_clause 0x1 ; 8-byte Folded Reload
 ; GISELOFF-NEXT:    scratch_load_b32 v1, off, s32 nv

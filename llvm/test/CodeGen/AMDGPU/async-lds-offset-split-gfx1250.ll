@@ -178,13 +178,14 @@ define amdgpu_ps void @cluster_load_b32_offset_0x10000(ptr addrspace(1) %gaddr, 
 ; GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GISEL-NEXT:    s_getreg_b32 s1, hwreg(HW_REG_IB_STS2, 21, 4)
 ; GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, 0x10000
+; GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
+; GISEL-NEXT:    v_add_nc_u32_e32 v2, 0x10000, v2
 ; GISEL-NEXT:    s_cmp_eq_u32 s1, 15
 ; GISEL-NEXT:    s_mov_b32 s1, 0xffff0000
-; GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
+; GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GISEL-NEXT:    s_cselect_b32 s1, s1, 0xffff7fff
 ; GISEL-NEXT:    s_and_b32 s2, s0, 0xffff
 ; GISEL-NEXT:    s_and_b32 s1, s1, s0
-; GISEL-NEXT:    v_add_nc_u32_e32 v2, 0x10000, v2
 ; GISEL-NEXT:    s_cmp_eq_u32 s2, 0xffff
 ; GISEL-NEXT:    s_cselect_b32 m0, s1, s0
 ; GISEL-NEXT:    cluster_load_async_to_lds_b32 v2, v[0:1], off

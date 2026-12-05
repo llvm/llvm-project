@@ -116,12 +116,13 @@ define amdgpu_kernel void @wait_async_ignores_tensor(<4 x i32> %sd, <8 x i32> %t
 ; SDAG-NEXT:    s_cselect_b32 s4, s5, 0xffff7fff
 ; SDAG-NEXT:    s_wait_kmcnt 0x0
 ; SDAG-NEXT:    v_mov_b32_e32 v1, s18
+; SDAG-NEXT:    global_load_async_to_lds_b32 v1, v0, s[16:17] offset:4
 ; SDAG-NEXT:    s_and_b32 s5, s8, 0xffff
 ; SDAG-NEXT:    s_and_b32 s4, s4, s8
 ; SDAG-NEXT:    s_cmp_eq_u32 s5, 0xffff
-; SDAG-NEXT:    s_cselect_b32 s8, s4, s8
-; SDAG-NEXT:    global_load_async_to_lds_b32 v1, v0, s[16:17] offset:4
 ; SDAG-NEXT:    ; asyncmark(stages=GLOBAL_LOAD_ASYNC_TO_LDS)
+; SDAG-NEXT:    s_cselect_b32 s8, s4, s8
+; SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; SDAG-NEXT:    tensor_load_to_lds s[0:3], s[8:15]
 ; SDAG-NEXT:    ; asyncmark(stages=TENSOR)
 ; SDAG-NEXT:    ; wait_asyncmark(0, stages=GLOBAL_LOAD_ASYNC_TO_LDS)
@@ -149,12 +150,13 @@ define amdgpu_kernel void @wait_async_ignores_tensor(<4 x i32> %sd, <8 x i32> %t
 ; GISEL-NEXT:    s_cselect_b32 s4, s5, 0xffff7fff
 ; GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GISEL-NEXT:    v_mov_b32_e32 v1, s18
+; GISEL-NEXT:    global_load_async_to_lds_b32 v1, v0, s[16:17] offset:4
 ; GISEL-NEXT:    s_and_b32 s5, s8, 0xffff
 ; GISEL-NEXT:    s_and_b32 s4, s4, s8
 ; GISEL-NEXT:    s_cmp_eq_u32 s5, 0xffff
-; GISEL-NEXT:    s_cselect_b32 s8, s4, s8
-; GISEL-NEXT:    global_load_async_to_lds_b32 v1, v0, s[16:17] offset:4
 ; GISEL-NEXT:    ; asyncmark(stages=GLOBAL_LOAD_ASYNC_TO_LDS)
+; GISEL-NEXT:    s_cselect_b32 s8, s4, s8
+; GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GISEL-NEXT:    tensor_load_to_lds s[0:3], s[8:15]
 ; GISEL-NEXT:    ; asyncmark(stages=TENSOR)
 ; GISEL-NEXT:    ; wait_asyncmark(0, stages=GLOBAL_LOAD_ASYNC_TO_LDS)
@@ -408,14 +410,14 @@ define amdgpu_kernel void @mcast_is_a_distinct_stage(ptr addrspace(1) %glb, ptr 
 ; SDAG-NEXT:    s_cselect_b32 s4, s5, 0xffff7fff
 ; SDAG-NEXT:    s_wait_kmcnt 0x0
 ; SDAG-NEXT:    s_add_co_i32 s5, s2, 4
-; SDAG-NEXT:    v_mov_b32_e32 v1, s2
+; SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; SDAG-NEXT:    v_dual_mov_b32 v1, s2 :: v_dual_mov_b32 v2, s5
+; SDAG-NEXT:    global_load_async_to_lds_b32 v1, v0, s[0:1] offset:4
 ; SDAG-NEXT:    s_and_b32 s2, s3, 0xffff
 ; SDAG-NEXT:    s_and_b32 s4, s4, s3
-; SDAG-NEXT:    v_mov_b32_e32 v2, s5
 ; SDAG-NEXT:    s_cmp_eq_u32 s2, 0xffff
-; SDAG-NEXT:    global_load_async_to_lds_b32 v1, v0, s[0:1] offset:4
-; SDAG-NEXT:    s_cselect_b32 m0, s4, s3
 ; SDAG-NEXT:    ; asyncmark(stages=GLOBAL_LOAD_ASYNC_TO_LDS)
+; SDAG-NEXT:    s_cselect_b32 m0, s4, s3
 ; SDAG-NEXT:    cluster_load_async_to_lds_b32 v2, v0, s[0:1] offset:4
 ; SDAG-NEXT:    ; asyncmark(stages=GLOBAL_LOAD_ASYNC_TO_LDS_MCAST)
 ; SDAG-NEXT:    ; wait_asyncmark(0, stages=GLOBAL_LOAD_ASYNC_TO_LDS_MCAST)
@@ -440,14 +442,14 @@ define amdgpu_kernel void @mcast_is_a_distinct_stage(ptr addrspace(1) %glb, ptr 
 ; GISEL-NEXT:    s_cselect_b32 s4, s5, 0xffff7fff
 ; GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GISEL-NEXT:    s_add_co_u32 s5, s2, 4
-; GISEL-NEXT:    v_mov_b32_e32 v1, s2
+; GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GISEL-NEXT:    v_dual_mov_b32 v1, s2 :: v_dual_mov_b32 v2, s5
+; GISEL-NEXT:    global_load_async_to_lds_b32 v1, v0, s[0:1] offset:4
 ; GISEL-NEXT:    s_and_b32 s2, s3, 0xffff
 ; GISEL-NEXT:    s_and_b32 s4, s4, s3
-; GISEL-NEXT:    v_mov_b32_e32 v2, s5
 ; GISEL-NEXT:    s_cmp_eq_u32 s2, 0xffff
-; GISEL-NEXT:    global_load_async_to_lds_b32 v1, v0, s[0:1] offset:4
-; GISEL-NEXT:    s_cselect_b32 m0, s4, s3
 ; GISEL-NEXT:    ; asyncmark(stages=GLOBAL_LOAD_ASYNC_TO_LDS)
+; GISEL-NEXT:    s_cselect_b32 m0, s4, s3
 ; GISEL-NEXT:    cluster_load_async_to_lds_b32 v2, v0, s[0:1] offset:4
 ; GISEL-NEXT:    ; asyncmark(stages=GLOBAL_LOAD_ASYNC_TO_LDS_MCAST)
 ; GISEL-NEXT:    ; wait_asyncmark(0, stages=GLOBAL_LOAD_ASYNC_TO_LDS_MCAST)
@@ -713,10 +715,10 @@ define amdgpu_kernel void @loop_wait_then_mark_same_stage(<4 x i32> %sd, <8 x i3
 ; SDAG-NEXT:    v_dual_mov_b32 v2, s5 :: v_dual_mov_b32 v3, s6
 ; SDAG-NEXT:    ; wait_asyncmark(1, stages=GLOBAL_LOAD_ASYNC_TO_LDS)
 ; SDAG-NEXT:    s_wait_asynccnt 0x1
-; SDAG-NEXT:    s_add_co_i32 s4, s4, 1
-; SDAG-NEXT:    s_add_co_i32 s5, s5, 4
 ; SDAG-NEXT:    ds_load_b32 v2, v2
 ; SDAG-NEXT:    global_load_async_to_lds_b32 v3, v0, s[0:1] offset:12
+; SDAG-NEXT:    s_add_co_i32 s4, s4, 1
+; SDAG-NEXT:    s_add_co_i32 s5, s5, 4
 ; SDAG-NEXT:    s_cmp_lt_u32 s4, s3
 ; SDAG-NEXT:    ; asyncmark(stages=GLOBAL_LOAD_ASYNC_TO_LDS)
 ; SDAG-NEXT:    s_wait_dscnt 0x0
@@ -774,10 +776,10 @@ define amdgpu_kernel void @loop_wait_then_mark_same_stage(<4 x i32> %sd, <8 x i3
 ; GISEL-NEXT:    v_dual_mov_b32 v1, s6 :: v_dual_mov_b32 v2, s7
 ; GISEL-NEXT:    ; wait_asyncmark(1, stages=GLOBAL_LOAD_ASYNC_TO_LDS)
 ; GISEL-NEXT:    s_wait_asynccnt 0x1
-; GISEL-NEXT:    s_add_co_i32 s5, s5, 1
-; GISEL-NEXT:    s_add_co_u32 s6, s6, 4
 ; GISEL-NEXT:    ds_load_b32 v1, v1
 ; GISEL-NEXT:    global_load_async_to_lds_b32 v2, v0, s[0:1] offset:12
+; GISEL-NEXT:    s_add_co_i32 s5, s5, 1
+; GISEL-NEXT:    s_add_co_u32 s6, s6, 4
 ; GISEL-NEXT:    ; asyncmark(stages=GLOBAL_LOAD_ASYNC_TO_LDS)
 ; GISEL-NEXT:    s_wait_dscnt 0x0
 ; GISEL-NEXT:    v_readfirstlane_b32 s7, v1
@@ -853,8 +855,8 @@ define amdgpu_kernel void @loop_wait_then_mark_other_stage(ptr addrspace(1) %glb
 ; SDAG-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24 nv
 ; SDAG-NEXT:    s_wait_kmcnt 0x0
 ; SDAG-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_mov_b32 v1, s2
-; SDAG-NEXT:    s_mov_b32 s2, 0
 ; SDAG-NEXT:    global_load_async_to_lds_b32 v1, v0, s[0:1] offset:4
+; SDAG-NEXT:    s_mov_b32 s2, 0
 ; SDAG-NEXT:    ; asyncmark(stages=GLOBAL_LOAD_ASYNC_TO_LDS)
 ; SDAG-NEXT:  .LBB9_1: ; %loop
 ; SDAG-NEXT:    ; =>This Inner Loop Header: Depth=1
@@ -880,8 +882,8 @@ define amdgpu_kernel void @loop_wait_then_mark_other_stage(ptr addrspace(1) %glb
 ; GISEL-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24 nv
 ; GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GISEL-NEXT:    v_dual_mov_b32 v1, 0 :: v_dual_mov_b32 v0, s2
-; GISEL-NEXT:    s_mov_b32 s2, 0
 ; GISEL-NEXT:    global_load_async_to_lds_b32 v0, v1, s[0:1] offset:4
+; GISEL-NEXT:    s_mov_b32 s2, 0
 ; GISEL-NEXT:    ; asyncmark(stages=GLOBAL_LOAD_ASYNC_TO_LDS)
 ; GISEL-NEXT:  .LBB9_1: ; %loop
 ; GISEL-NEXT:    ; =>This Inner Loop Header: Depth=1
