@@ -6624,6 +6624,49 @@ TEST_F(OpenMPIRBuilderTest, WriteTeamsForKernel) {
   }
 }
 
+TEST_F(OpenMPIRBuilderTest, KernelEnvironmentMultidimensionalBounds) {
+  for (const Triple &T : {Triple("amdgcn-amd-amdhsa"), Triple("spirv64-intel"),
+                          Triple("nvptx64-nvidia-cuda")}) {
+    SCOPED_TRACE(T.str());
+    Module TargetM("MyModule", Ctx);
+    TargetM.setTargetTriple(T);
+    OpenMPIRBuilder OMPBuilder(TargetM);
+    OMPBuilder.initialize();
+    Function *Kernel = Function::Create(
+        F->getFunctionType(), Function::ExternalLinkage, "kernel", &TargetM);
+    BasicBlock *KernelBB = BasicBlock::Create(Ctx, "entry", Kernel);
+    IRBuilder<> Builder(KernelBB);
+    OpenMPIRBuilder::LocationDescription Loc(Builder);
+
+    OpenMPIRBuilder::TargetKernelDefaultAttrs Attrs;
+    Attrs.MinTeams = {2, 3};
+    Attrs.MaxTeams = {2, 3};
+    Attrs.MinThreads = {8, 4};
+    Attrs.MaxThreads = {16, 8};
+    ASSERT_NE(OMPBuilder.emitKernelEnvironment(Loc, Attrs), nullptr);
+
+    auto *Environment = TargetM.getNamedGlobal("kernel_kernel_environment");
+    ASSERT_NE(Environment, nullptr);
+    auto *Configuration =
+        cast<ConstantStruct>(Environment->getInitializer()->getOperand(0));
+    EXPECT_EQ(cast<ConstantInt>(Configuration->getOperand(3))->getSExtValue(),
+              1);
+    EXPECT_EQ(cast<ConstantInt>(Configuration->getOperand(4))->getSExtValue(),
+              0);
+    EXPECT_EQ(cast<ConstantInt>(Configuration->getOperand(5))->getSExtValue(),
+              1);
+    EXPECT_EQ(cast<ConstantInt>(Configuration->getOperand(6))->getSExtValue(),
+              0);
+
+    EXPECT_FALSE(Kernel->hasFnAttribute("omp_target_num_teams"));
+    EXPECT_FALSE(Kernel->hasFnAttribute("omp_target_thread_limit"));
+    EXPECT_FALSE(Kernel->hasFnAttribute("amdgpu-max-num-workgroups"));
+    EXPECT_FALSE(Kernel->hasFnAttribute("amdgpu-flat-work-group-size"));
+    EXPECT_FALSE(Kernel->hasFnAttribute("nvvm.maxclusterrank"));
+    EXPECT_FALSE(Kernel->hasFnAttribute("nvvm.maxntid"));
+  }
+}
+
 TEST_F(OpenMPIRBuilderTest, TargetRegion) {
   using InsertPointTy = OpenMPIRBuilder::InsertPointTy;
   OpenMPIRBuilder OMPBuilder(*M);
