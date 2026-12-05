@@ -516,6 +516,8 @@ Error COFFObjectFile::getRvaAndSizeAsBytes(uint32_t RVA, uint32_t Size,
         Size <= Section->VirtualSize - OffsetIntoSection) {
       uintptr_t Begin = reinterpret_cast<uintptr_t>(base()) +
                         Section->PointerToRawData + OffsetIntoSection;
+      if (Error E = checkOffset(Data, Begin, Size))
+        return E;
       Contents =
           ArrayRef<uint8_t>(reinterpret_cast<const uint8_t *>(Begin), Size);
       return Error::success();
@@ -591,7 +593,11 @@ Error COFFObjectFile::initImportTablePtr() {
   uintptr_t IntPtr = 0;
   if (Error E = getRvaPtr(ImportTableRva, IntPtr, "import table"))
     return E;
-  if (Error E = checkOffset(Data, IntPtr, DataEntry->Size))
+  // The table holds at least the null descriptor that terminates it.
+  if (Error E = checkOffset(
+          Data, IntPtr,
+          std::max<uint64_t>(DataEntry->Size,
+                             sizeof(coff_import_directory_table_entry))))
     return E;
   ImportDirectory = reinterpret_cast<
       const coff_import_directory_table_entry *>(IntPtr);
@@ -608,8 +614,10 @@ Error COFFObjectFile::initDelayImportTablePtr() {
     return Error::success();
 
   uint32_t RVA = DataEntry->RelativeVirtualAddress;
-  NumberOfDelayImportDirectory = DataEntry->Size /
-      sizeof(delay_import_directory_table_entry) - 1;
+  // The last entry is the null descriptor that terminates the table.
+  uint32_t NumEntries =
+      DataEntry->Size / sizeof(delay_import_directory_table_entry);
+  NumberOfDelayImportDirectory = NumEntries ? NumEntries - 1 : 0;
 
   uintptr_t IntPtr = 0;
   if (Error E = getRvaPtr(RVA, IntPtr, "delay import table"))
@@ -638,7 +646,10 @@ Error COFFObjectFile::initExportTablePtr() {
   uintptr_t IntPtr = 0;
   if (Error E = getRvaPtr(ExportTableRva, IntPtr, "export table"))
     return E;
-  if (Error E = checkOffset(Data, IntPtr, DataEntry->Size))
+  if (Error E =
+          checkOffset(Data, IntPtr,
+                      std::max<uint64_t>(DataEntry->Size,
+                                         sizeof(export_directory_table_entry))))
     return E;
 
   ExportDirectory =
@@ -749,6 +760,17 @@ Error COFFObjectFile::initLoadConfigPtr() {
                           "load config table"))
     return E;
   if (Error E = checkOffset(Data, IntPtr, DataEntry->Size))
+    return E;
+  // The structure starts with its own size, which is what determines the
+  // fields that are read below. Make sure that they are within the file.
+  const ulittle32_t *ConfigSize;
+  if (Error E =
+          getObject(ConfigSize, Data, reinterpret_cast<const void *>(IntPtr)))
+    return E;
+  uint64_t MaxConfigSize = is64() ? sizeof(coff_load_configuration64)
+                                  : sizeof(coff_load_configuration32);
+  if (Error E = checkOffset(Data, IntPtr,
+                            std::min<uint64_t>(*ConfigSize, MaxConfigSize)))
     return E;
 
   LoadConfig = (const void *)IntPtr;
@@ -960,7 +982,8 @@ Error COFFObjectFile::initialize() {
       DataDirAddr = base() + CurPtr + sizeof(pe32_header);
       DataDirSize = sizeof(data_directory) * PE32Header->NumberOfRvaAndSize;
     } else if (Header->Magic == COFF::PE32Header::PE32_PLUS) {
-      PE32PlusHeader = reinterpret_cast<const pe32plus_header *>(Header);
+      if (Error E = getObject(PE32PlusHeader, Data, base() + CurPtr))
+        return E;
       DataDirAddr = base() + CurPtr + sizeof(pe32plus_header);
       DataDirSize = sizeof(data_directory) * PE32PlusHeader->NumberOfRvaAndSize;
     } else {
@@ -1661,7 +1684,13 @@ operator==(const ImportDirectoryEntryRef &Other) const {
 
 void ImportDirectoryEntryRef::moveNext() {
   ++Index;
-  if (ImportTable[Index].isNull()) {
+  // Stop at the null descriptor, or at the end of the file if there is none.
+  const coff_import_directory_table_entry *Entry;
+  if (Error E = getObject(Entry, OwningObject->Data, ImportTable + Index)) {
+    consumeError(std::move(E));
+    Entry = nullptr;
+  }
+  if (!Entry || Entry->isNull()) {
     Index = -1;
     ImportTable = nullptr;
   }
@@ -1686,26 +1715,34 @@ makeImportedSymbolIterator(const COFFObjectFile *Object,
 static imported_symbol_iterator
 importedSymbolBegin(uint32_t RVA, const COFFObjectFile *Object) {
   uintptr_t IntPtr = 0;
-  // FIXME: Handle errors.
-  cantFail(Object->getRvaPtr(RVA, IntPtr));
+  // FIXME: Handle errors. An invalid table is treated as an empty one.
+  if (Error E = Object->getRvaPtr(RVA, IntPtr)) {
+    consumeError(std::move(E));
+    return makeImportedSymbolIterator(Object, 0, 0);
+  }
   return makeImportedSymbolIterator(Object, IntPtr, 0);
 }
 
 static imported_symbol_iterator
 importedSymbolEnd(uint32_t RVA, const COFFObjectFile *Object) {
   uintptr_t IntPtr = 0;
-  // FIXME: Handle errors.
-  cantFail(Object->getRvaPtr(RVA, IntPtr));
-  // Forward the pointer to the last entry which is null.
+  // FIXME: Handle errors. An invalid table is treated as an empty one.
+  if (Error E = Object->getRvaPtr(RVA, IntPtr)) {
+    consumeError(std::move(E));
+    return makeImportedSymbolIterator(Object, 0, 0);
+  }
+  // Forward the pointer to the last entry which is null, or to the end of the
+  // file if there is none.
+  uintptr_t End =
+      reinterpret_cast<uintptr_t>(Object->getMemoryBufferRef().getBufferEnd());
+  uintptr_t EntrySize = Object->getBytesInAddress();
   int Index = 0;
-  if (Object->getBytesInAddress() == 4) {
-    auto *Entry = reinterpret_cast<ulittle32_t *>(IntPtr);
-    while (*Entry++)
-      ++Index;
-  } else {
-    auto *Entry = reinterpret_cast<ulittle64_t *>(IntPtr);
-    while (*Entry++)
-      ++Index;
+  for (uintptr_t P = IntPtr; P <= End - EntrySize; P += EntrySize, ++Index) {
+    uint64_t Entry = EntrySize == 4
+                         ? uint64_t(*reinterpret_cast<const ulittle32_t *>(P))
+                         : uint64_t(*reinterpret_cast<const ulittle64_t *>(P));
+    if (!Entry)
+      break;
   }
   return makeImportedSymbolIterator(Object, IntPtr, Index);
 }
@@ -1856,6 +1893,10 @@ Error ExportDirectoryEntryRef::getExportRVA(uint32_t &Result) const {
   if (Error EC = OwningObject->getRvaPtr(ExportTable->ExportAddressTableRVA,
                                          IntPtr, "export address"))
     return EC;
+  if (Error EC = Binary::checkOffset(OwningObject->Data, IntPtr,
+                                     (uint64_t(Index) + 1) *
+                                         sizeof(export_address_table_entry)))
+    return EC;
   const export_address_table_entry *entry =
       reinterpret_cast<const export_address_table_entry *>(IntPtr);
   Result = entry[Index].ExportRVA;
@@ -1873,6 +1914,9 @@ ExportDirectoryEntryRef::getSymbolName(StringRef &Result) const {
   const ulittle16_t *Start = reinterpret_cast<const ulittle16_t *>(IntPtr);
 
   uint32_t NumEntries = ExportTable->NumberOfNamePointers;
+  if (Error EC = Binary::checkOffset(OwningObject->Data, IntPtr,
+                                     uint64_t(NumEntries) * sizeof(*Start)))
+    return EC;
   int Offset = 0;
   for (const ulittle16_t *I = Start, *E = Start + NumEntries;
        I < E; ++I, ++Offset) {
@@ -1880,6 +1924,10 @@ ExportDirectoryEntryRef::getSymbolName(StringRef &Result) const {
       continue;
     if (Error EC = OwningObject->getRvaPtr(ExportTable->NamePointerRVA, IntPtr,
                                            "export table entry"))
+      return EC;
+    if (Error EC =
+            Binary::checkOffset(OwningObject->Data, IntPtr,
+                                (uint64_t(Offset) + 1) * sizeof(ulittle32_t)))
       return EC;
     const ulittle32_t *NamePtr = reinterpret_cast<const ulittle32_t *>(IntPtr);
     if (Error EC = OwningObject->getRvaPtr(NamePtr[Offset], IntPtr,
