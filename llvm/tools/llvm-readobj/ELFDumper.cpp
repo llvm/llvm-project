@@ -1229,6 +1229,10 @@ constexpr EnumStringDef<unsigned, 1> AMDGPUSymbolTypesDefs[] = {
     {{"AMDGPU_HSA_KERNEL"}, ELF::STT_AMDGPU_HSA_KERNEL}};
 constexpr auto AMDGPUSymbolTypes = BUILD_ENUM_STRINGS(AMDGPUSymbolTypesDefs);
 
+constexpr EnumStringDef<unsigned, 2> SPARCSymbolTypesDefs[] = {
+    {{"Register", "REGISTER"}, ELF::STT_SPARC_REGISTER}};
+constexpr auto SPARCSymbolTypes = BUILD_ENUM_STRINGS(SPARCSymbolTypesDefs);
+
 static const char *getGroupType(uint32_t Flag) {
   if (Flag & ELF::GRP_COMDAT)
     return "COMDAT";
@@ -4305,6 +4309,9 @@ void GNUELFDumper<ELFT>::printSymbol(const Elf_Sym &Symbol, unsigned SymIndex,
   if (this->Obj.getHeader().e_machine == ELF::EM_AMDGPU &&
       SymbolType >= ELF::STT_LOOS && SymbolType < ELF::STT_HIOS)
     Fields[3].Str = EnumStrings(AMDGPUSymbolTypes).toStringOrHex(SymbolType, 1);
+  else if (this->Obj.getHeader().e_machine == ELF::EM_SPARCV9 &&
+           SymbolType == ELF::STT_SPARC_REGISTER)
+    Fields[3].Str = EnumStrings(SPARCSymbolTypes).toStringOrHex(SymbolType, 1);
   else
     Fields[3].Str = getElfSymbolTypes().toStringOrHex(SymbolType, 1);
 
@@ -7907,6 +7914,9 @@ void LLVMELFDumper<ELFT>::printSymbol(const Elf_Sym &Symbol, unsigned SymIndex,
   if (this->Obj.getHeader().e_machine == ELF::EM_AMDGPU &&
       SymbolType >= ELF::STT_LOOS && SymbolType < ELF::STT_HIOS)
     W.printEnum("Type", SymbolType, EnumStrings(AMDGPUSymbolTypes));
+  else if (this->Obj.getHeader().e_machine == ELF::EM_SPARCV9 &&
+           SymbolType == ELF::STT_SPARC_REGISTER)
+    W.printEnum("Type", SymbolType, EnumStrings(SPARCSymbolTypes));
   else
     W.printEnum("Type", SymbolType, getElfSymbolTypes());
   if (Symbol.st_other == 0)

@@ -3007,6 +3007,18 @@ TEST_F(FormatTest, ShortEnums) {
                Style);
 }
 
+TEST_F(FormatTest, ShortEnumsWithoutColumnLimit) {
+  FormatStyle Style = getLLVMStyle();
+  Style.ColumnLimit = 0;
+  verifyNoChange("enum { A, B, C };", Style);
+  verifyNoChange("enum {\n"
+                 "  A,\n"
+                 "  B,\n"
+                 "  C\n"
+                 "};",
+                 Style);
+}
+
 TEST_F(FormatTest, ShortCompoundRequirement) {
   constexpr StringRef Code("template <typename T>\n"
                            "concept c = requires(T x) {\n"
@@ -4491,6 +4503,28 @@ TEST_F(FormatTest, FormatsNamespaces) {
                "int i;\n"
                "} // namespace in\n"
                "} // namespace out",
+               Style);
+
+  Style.NamespaceIndentation = FormatStyle::NI_NonAnonymous;
+  verifyFormat("namespace A {\n"
+               "  int A;\n"
+               "}\n"
+               "namespace {\n"
+               "int A;\n"
+               "}",
+               Style);
+
+  Style.FixNamespaceComments = false;
+  verifyFormat("namespace A {\n"
+               "  namespace {\n"
+               "  int A;\n"
+               "  }\n"
+               "}\n"
+               "namespace {\n"
+               "namespace B {\n"
+               "  int B;\n"
+               "}\n"
+               "}",
                Style);
 
   FormatStyle ShortInlineFunctions = getLLVMStyle();
@@ -21532,6 +21566,17 @@ TEST_F(FormatTest, FormatsLambdas) {
                "            return 17;\n"
                "          }};\n"
                "}",
+               LLVMWithBeforeLambdaBody);
+  verifyFormat("if ([]()\n"
+               "    {\n"
+               "      return true;\n"
+               "    }()) {\n"
+               "}",
+               LLVMWithBeforeLambdaBody);
+  verifyFormat("fun([]()\n"
+               "    {\n"
+               "      return 17;\n"
+               "    });",
                LLVMWithBeforeLambdaBody);
 
   LLVMWithBeforeLambdaBody.AllowShortLambdasOnASingleLine =

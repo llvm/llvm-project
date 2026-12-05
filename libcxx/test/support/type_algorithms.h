@@ -123,6 +123,19 @@ using unsigned_integer_types =
 #endif
               >;
 
+#if TEST_HAS_BITINT
+// TODO: Remove and fold into integer_types once possible.
+using bit_ints_8_16_32_64 =
+    type_list<_BitInt(8),
+              unsigned _BitInt(8),
+              _BitInt(16),
+              unsigned _BitInt(16),
+              _BitInt(32),
+              unsigned _BitInt(32),
+              _BitInt(64),
+              unsigned _BitInt(64)>;
+#endif
+
 using integer_types = concatenate_t<character_types, signed_integer_types, unsigned_integer_types>;
 
 using integral_types = concatenate_t<integer_types, type_list<bool> >;
