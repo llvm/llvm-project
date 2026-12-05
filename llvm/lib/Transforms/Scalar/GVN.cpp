@@ -2978,6 +2978,21 @@ bool GVNPassImpl::findReachingValuesForLoad(
     ClobberMA = cast<MemoryUseOrDef>(ClobberMA)->getDefiningAccess();
   }
 
+  // Phase 1 stops at a MemoryPhi or a non-local clobber, but the walker may
+  // find the actual clobber further up, whose users in this block can still
+  // provide the value.
+  if (MemoryAccess *WalkerClobberMA =
+          MSSA.getWalker()->getClobberingMemoryAccess(L, AA);
+      WalkerClobberMA != ClobberMA) {
+    if (auto RMV = scanMemoryAccessesUsers(
+            Loc, IsInvariantLoad, StartBlock,
+            SmallVector<MemoryAccess *, 1>{WalkerClobberMA}, MSSA, AA, L);
+        RMV && RMV->Kind != DepKind::Other) {
+      Values.emplace_back(*RMV);
+      return true;
+    }
+  }
+
   // Non-local speculations are not allowed under ASan.
   if (L->getFunction()->hasFnAttribute(Attribute::SanitizeAddress) ||
       L->getFunction()->hasFnAttribute(Attribute::SanitizeHWAddress))
