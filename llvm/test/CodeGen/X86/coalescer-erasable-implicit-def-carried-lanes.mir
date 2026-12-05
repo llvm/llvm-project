@@ -1,0 +1,41 @@
+# RUN: llc -mtriple=x86_64-unknown-linux-gnu -passes=register-coalescer -verify-coalescing -o - %s | FileCheck %s
+
+---
+# The partial COPY of the erased IMPLICIT_DEF still carries the 7 in
+# sub_8bit_hi, so both reads of %1 must stay live.
+name:            partial_copy_of_impdef_keeps_lane
+body:             |
+  bb.0:
+    ; CHECK-LABEL: name: partial_copy_of_impdef_keeps_lane
+    ; CHECK: undef [[MOV8ri:%[0-9]+]].sub_8bit_hi:gr16_abcd = MOV8ri 7
+    ; CHECK-NEXT: TEST8rr [[MOV8ri]].sub_8bit, [[MOV8ri]].sub_8bit, implicit-def $eflags
+    ; CHECK-NEXT: $ch = MOV8ri 7, implicit-def $cx
+    ; CHECK-NEXT: $dh = MOV8ri 7, implicit-def $dx
+    ; CHECK-NEXT: RET 0, implicit $cx, implicit $dx
+    %0:gr8 = IMPLICIT_DEF
+    undef %1.sub_8bit_hi:gr16_abcd = MOV8ri 7
+    %1.sub_8bit:gr16_abcd = COPY %0
+    TEST8rr %0, %0, implicit-def $eflags
+    $cx = COPY %1
+    $dx = COPY %1
+    RET 0, implicit $cx, implicit $dx
+...
+---
+# The partial IMPLICIT_DEF of %1 still carries the 7 in sub_8bit_hi from the
+# value it redefines, so the $al read of that lane must stay live.
+name:            partial_impdef_carries_lane
+body:             |
+  bb.0:
+    ; CHECK-LABEL: name: partial_impdef_carries_lane
+    ; CHECK: undef [[MOV8ri:%[0-9]+]].sub_8bit_hi:gr16_abcd = MOV8ri 7
+    ; CHECK-NEXT: TEST8rr [[MOV8ri]].sub_8bit, [[MOV8ri]].sub_8bit, implicit-def $eflags
+    ; CHECK-NEXT: $al = COPY [[MOV8ri]].sub_8bit_hi
+    ; CHECK-NEXT: RET 0, implicit $al
+    %0:gr8 = IMPLICIT_DEF
+    undef %1.sub_8bit_hi:gr16_abcd = MOV8ri 7
+    %1.sub_8bit:gr16_abcd = COPY %0
+    %1.sub_8bit:gr16_abcd = IMPLICIT_DEF
+    TEST8rr %0, %0, implicit-def $eflags
+    $al = COPY %1.sub_8bit_hi
+    RET 0, implicit $al
+...

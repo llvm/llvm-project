@@ -3282,13 +3282,17 @@ void JoinVals::pruneValues(JoinVals &Other,
         Val &OtherV = Other.Vals[Vals[i].OtherVNI->id];
         // If the source is an erasable IMPLICIT_DEF without any defined lanes,
         // the pruned endpoints only read undefined values, so discard them. A
-        // partial IMPLICIT_DEF without <read-undef> still carries the lanes of
-        // the value it redefines (its ValidLanes). Without lane information we
-        // cannot tell which endpoints read those lanes, so keep all of them and
-        // restore the live range.
+        // partial IMPLICIT_DEF without <read-undef>, or a partial copy of the
+        // IMPLICIT_DEF, still carries the lanes of the value it redefines (its
+        // ValidLanes, minus the lanes an IMPLICIT_DEF writes itself). Without
+        // lane information we cannot tell which endpoints read those lanes, so
+        // keep all of them and restore the live range.
+        LaneBitmask CarriedLanes = Vals[i].ValidLanes;
+        if (Vals[i].ErasableImplicitDef)
+          CarriedLanes &= ~Vals[i].WriteLanes;
         bool EraseImpDef = OtherV.ErasableImplicitDef &&
                            OtherV.Resolution == CR_Keep &&
-                           OtherV.ValidLanes.none();
+                           OtherV.ValidLanes.none() && CarriedLanes.none();
         LIS->pruneValue(LR, Def, EraseImpDef ? nullptr : &EndPoints);
         LLVM_DEBUG(dbgs() << "\t\tpruned all of " << printReg(Reg) << " at "
                           << Def << ": " << LR << '\n');
