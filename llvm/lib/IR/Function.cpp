@@ -810,7 +810,9 @@ DenormalMode Function::getDenormalMode(const fltSemantics &FPType) const {
     return DenormalMode::getDefault();
 
   DenormalFPEnv FPEnv = Attr.getDenormalFPEnv();
-  return &FPType == &APFloat::IEEEsingle() ? FPEnv.F32Mode : FPEnv.DefaultMode;
+  return &FPType == &APFloat::IEEEhalf()     ? FPEnv.F16Mode
+         : &FPType == &APFloat::IEEEsingle() ? FPEnv.F32Mode
+                                             : FPEnv.DefaultMode;
 }
 
 DenormalFPEnv Function::getDenormalFPEnv() const {
