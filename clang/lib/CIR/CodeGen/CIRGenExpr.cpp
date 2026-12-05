@@ -46,7 +46,8 @@ using namespace cir;
 /// record layout, so we compute their address using the ASTContext field
 /// offset and byte-level pointer arithmetic instead of cir.get_member.
 static Address emitAddrOfZeroSizeField(CIRGenFunction &cgf, Address base,
-                                       const FieldDecl *field) {
+                                       const FieldDecl *field,
+                                       bool isInBounds) {
   CIRGenBuilderTy &builder = cgf.getBuilder();
   CharUnits offset = cgf.getContext().toCharUnitsFromBits(
       cgf.getContext().getFieldOffset(field));
@@ -63,8 +64,9 @@ static Address emitAddrOfZeroSizeField(CIRGenFunction &cgf, Address base,
   mlir::Location loc = cgf.getLoc(field->getLocation());
   mlir::Value addr =
       builder.createPtrBitcast(base.getPointer(), builder.getUInt8Ty());
-  addr = builder.createPtrStride(loc, addr,
-                                 builder.getUInt64(offset.getQuantity(), loc));
+  addr = builder.createPtrStride(
+      loc, addr, builder.getUInt64(offset.getQuantity(), loc),
+      isInBounds ? cir::PtrOffsetFlags::InBounds : cir::PtrOffsetFlags::None);
   addr = builder.createPtrBitcast(addr, fieldType);
   return Address(addr, base.getAlignment().alignmentAtOffset(offset));
 }
@@ -72,7 +74,8 @@ static Address emitAddrOfZeroSizeField(CIRGenFunction &cgf, Address base,
 Address CIRGenFunction::emitAddrOfFieldStorage(Address base,
                                                const FieldDecl *field,
                                                llvm::StringRef fieldName,
-                                               unsigned fieldIndex) {
+                                               unsigned fieldIndex,
+                                               bool isInBounds) {
   // Retrieve layout information for both type resolution and alignment.
   const RecordDecl *rec = field->getParent();
   const CIRGenRecordLayout &layout = cgm.getTypes().getCIRGenRecordLayout(rec);
@@ -82,7 +85,7 @@ Address CIRGenFunction::emitAddrOfFieldStorage(Address base,
           ? layout.hasCIRField(field)
           : !CodeGenUtils::isEmptyFieldForLayout(getContext(), field);
   if (!addressedByFieldIndex)
-    return emitAddrOfZeroSizeField(*this, base, field);
+    return emitAddrOfZeroSizeField(*this, base, field, isInBounds);
 
   mlir::Location loc = getLoc(field->getLocation());
   unsigned idx = layout.getCIRFieldNo(field);
@@ -683,7 +686,8 @@ LValue CIRGenFunction::emitLValueForBitField(LValue base,
   return LValue::makeBitfield(addr, info, fieldType, fieldBaseInfo);
 }
 
-LValue CIRGenFunction::emitLValueForField(LValue base, const FieldDecl *field) {
+LValue CIRGenFunction::emitLValueForField(LValue base, const FieldDecl *field,
+                                          bool isInBounds) {
   LValueBaseInfo baseInfo = base.getBaseInfo();
 
   if (field->isBitField())
@@ -747,7 +751,7 @@ LValue CIRGenFunction::emitLValueForField(LValue base, const FieldDecl *field) {
   const CIRGenRecordLayout &layout =
       cgm.getTypes().getCIRGenRecordLayout(field->getParent());
   if (!rec->isUnion() && !layout.hasCIRField(field)) {
-    addr = emitAddrOfZeroSizeField(*this, addr, field);
+    addr = emitAddrOfZeroSizeField(*this, addr, field, isInBounds);
     LValue lv = makeAddrLValue(addr, fieldType, fieldBaseInfo, fieldTBAAInfo);
     lv.getQuals().addCVRQualifiers(recordCVR);
     return lv;
@@ -758,7 +762,7 @@ LValue CIRGenFunction::emitLValueForField(LValue base, const FieldDecl *field) {
   else
     fieldIndex = layout.getCIRFieldNo(field);
 
-  addr = emitAddrOfFieldStorage(addr, field, fieldName, fieldIndex);
+  addr = emitAddrOfFieldStorage(addr, field, fieldName, fieldIndex, isInBounds);
   assert(!cir::MissingFeatures::preservedAccessIndexRegion());
 
   // If this is a reference field, load the reference right now.
@@ -802,10 +806,14 @@ LValue CIRGenFunction::emitLValueForFieldInitialization(
   const CIRGenRecordLayout &layout =
       cgm.getTypes().getCIRGenRecordLayout(field->getParent());
   if (!layout.hasCIRField(field)) {
-    v = emitAddrOfZeroSizeField(*this, v, field);
+    v = emitAddrOfZeroSizeField(
+        *this, v, field,
+        /*isInBounds=*/!getLangOpts().PointerOverflowDefined);
   } else {
     unsigned fieldIndex = layout.getCIRFieldNo(field);
-    v = emitAddrOfFieldStorage(v, field, fieldName, fieldIndex);
+    v = emitAddrOfFieldStorage(
+        v, field, fieldName, fieldIndex,
+        /*isInBounds=*/!getLangOpts().PointerOverflowDefined);
   }
 
   // Make sure that the address is pointing to the right type.
@@ -1051,7 +1059,7 @@ Address CIRGenFunction::emitExtVectorElementLValue(LValue lv,
 
   mlir::Value elementValue = builder.getArrayElement(
       loc, loc, castToPointerElement.getPointer(), vectorElementTy, idxValue,
-      /*shouldDecay=*/false);
+      /*shouldDecay=*/false, cir::PtrOffsetFlags::InBounds);
 
   const CharUnits eltSize = getContext().getTypeSizeInChars(elementTy);
   const CharUnits alignment =
@@ -1544,13 +1552,10 @@ static bool isBasedOnAlloca(mlir::Value ptr) {
   return false;
 }
 
-/// Return the no-wrap flags for an array subscript of \p ptr: none when
-/// pointer overflow is defined, otherwise inbounds unless \p ptr may come from
-/// an OpenMP section map, plus nuw unless \p signedIndices.
-static cir::PtrOffsetFlags getArraySubscriptFlags(CIRGenFunction &cgf,
-                                                  mlir::Value ptr,
-                                                  bool signedIndices) {
-  if (cgf.getLangOpts().PointerOverflowDefined)
+cir::PtrOffsetFlags CIRGenFunction::getPtrOffsetFlags(mlir::Value ptr,
+                                                      bool signedIndices,
+                                                      bool isSubtraction) {
+  if (getLangOpts().PointerOverflowDefined)
     return cir::PtrOffsetFlags::None;
 
   // An OpenMP section map passes `section - host_offset`, which can point
@@ -1560,14 +1565,14 @@ static cir::PtrOffsetFlags getArraySubscriptFlags(CIRGenFunction &cgf,
   auto arrayTy = mlir::dyn_cast<cir::ArrayType>(
       mlir::cast<cir::PointerType>(ptr.getType()).getPointee());
   bool isSectionSubscript =
-      cgf.getLangOpts().OpenMPIsTargetDevice && arrayTy &&
+      getLangOpts().OpenMPIsTargetDevice && arrayTy &&
       mlir::isa<cir::ArrayType>(arrayTy.getElementType()) &&
       !isBasedOnAlloca(ptr);
 
   cir::PtrOffsetFlags flags = cir::PtrOffsetFlags::None;
   if (!isSectionSubscript)
     flags |= cir::PtrOffsetFlags::InBounds;
-  if (!signedIndices)
+  if (!signedIndices && !isSubtraction)
     flags |= cir::PtrOffsetFlags::NoUnsignedWrap;
   return flags;
 }
@@ -1581,7 +1586,7 @@ static mlir::Value emitArraySubscriptPtr(CIRGenFunction &cgf,
   assert(!cir::MissingFeatures::emitCheckedInBoundsGEP());
   return cgm.getBuilder().getArrayElement(
       beginLoc, endLoc, ptr, eltTy, idx, shouldDecay,
-      getArraySubscriptFlags(cgf, ptr, signedIndices));
+      cgf.getPtrOffsetFlags(ptr, signedIndices));
 }
 
 static Address emitArraySubscriptPtr(CIRGenFunction &cgf,
@@ -2132,6 +2137,13 @@ static DeclRefExpr *tryToConvertMemberExprToDeclRefExpr(CIRGenFunction &cgf,
   return nullptr;
 }
 
+bool CIRGenFunction::isUnderlyingBasePointerConstantNull(const Expr *e) {
+  const Expr *underlyingBaseExpr = e->IgnoreParens();
+  while (auto *baseMemberExpr = dyn_cast<MemberExpr>(underlyingBaseExpr))
+    underlyingBaseExpr = baseMemberExpr->getBase()->IgnoreParens();
+  return getContext().isSentinelNullExpr(underlyingBaseExpr);
+}
+
 LValue CIRGenFunction::emitMemberExpr(const MemberExpr *e) {
   if (DeclRefExpr *dre = tryToConvertMemberExprToDeclRefExpr(*this, e)) {
     emitIgnoredExpr(e->getBase());
@@ -2139,6 +2151,9 @@ LValue CIRGenFunction::emitMemberExpr(const MemberExpr *e) {
   }
 
   Expr *baseExpr = e->getBase();
+  // No inbounds on a constant null base, to keep old-style offsetof idioms.
+  bool isInBounds = !getLangOpts().PointerOverflowDefined &&
+                    !isUnderlyingBasePointerConstantNull(baseExpr);
   // If this is s.x, emit s as an lvalue.  If it is s->x, emit s as a scalar.
   LValue baseLV;
   if (e->isArrow()) {
@@ -2155,7 +2170,7 @@ LValue CIRGenFunction::emitMemberExpr(const MemberExpr *e) {
 
   const NamedDecl *nd = e->getMemberDecl();
   if (auto *field = dyn_cast<FieldDecl>(nd)) {
-    LValue lv = emitLValueForField(baseLV, field);
+    LValue lv = emitLValueForField(baseLV, field, isInBounds);
     assert(!cir::MissingFeatures::setObjCGCLValueClass());
     if (getLangOpts().OpenMP) {
       // If the member was explicitly marked as nontemporal, mark it as

@@ -1956,8 +1956,8 @@ static mlir::Value emitExactDynamicCast(CIRGenItaniumCXXABI &abi,
     mlir::Value strideToApply =
         builder.getConstInt(loc, builder.getUInt64Ty(), -offset->getQuantity());
     mlir::Value srcU8Ptr = builder.createBitcast(src.getPointer(), u8PtrTy);
-    mlir::Value resultU8Ptr = cir::PtrStrideOp::create(builder, loc, u8PtrTy,
-                                                       srcU8Ptr, strideToApply);
+    mlir::Value resultU8Ptr = cir::PtrStrideOp::create(
+        builder, loc, u8PtrTy, srcU8Ptr, strideToApply, /*in_bounds=*/true);
     return builder.createBitcast(resultU8Ptr, destCIRTy);
   };
 
@@ -2117,8 +2117,8 @@ Address CIRGenItaniumCXXABI::initializeArrayCookie(CIRGenFunction &cgf,
   if (!cookieOffset.isZero()) {
     mlir::Value offsetOp = cgf.getBuilder().getSignedInt(
         loc, cookieOffset.getQuantity(), /*width=*/32);
-    cookiePtrValue =
-        cgf.getBuilder().createPtrStride(loc, cookiePtrValue, offsetOp);
+    cookiePtrValue = cgf.getBuilder().createPtrStride(
+        loc, cookiePtrValue, offsetOp, cir::PtrOffsetFlags::InBounds);
   }
 
   CharUnits baseAlignment = newPtr.getAlignment();
@@ -2135,8 +2135,8 @@ Address CIRGenItaniumCXXABI::initializeArrayCookie(CIRGenFunction &cgf,
   mlir::Value dataOffset =
       cgf.getBuilder().getSignedInt(loc, cookieSize.getQuantity(),
                                     /*width=*/32);
-  mlir::Value dataPtr =
-      cgf.getBuilder().createPtrStride(loc, baseBytePtr, dataOffset);
+  mlir::Value dataPtr = cgf.getBuilder().createPtrStride(
+      loc, baseBytePtr, dataOffset, cir::PtrOffsetFlags::InBounds);
   mlir::Value finalPtr =
       cgf.getBuilder().createPtrBitcast(dataPtr, newPtr.getElementType());
   CharUnits finalAlignment = baseAlignment.alignmentAtOffset(cookieSize);
@@ -2281,7 +2281,8 @@ static mlir::Value performTypeAdjustment(CIRGenFunction &cgf,
   // In a base-to-derived cast, the non-virtual adjustment is applied first.
   if (nonVirtualAdjustment && !isReturnAdjustment) {
     cir::ConstantOp offsetConst = builder.getSInt64(nonVirtualAdjustment, loc);
-    v = cir::PtrStrideOp::create(builder, loc, i8PtrTy, v, offsetConst);
+    v = cir::PtrStrideOp::create(builder, loc, i8PtrTy, v, offsetConst,
+                                 /*in_bounds=*/true);
   }
 
   // Perform the virtual adjustment if we have one.
@@ -2294,7 +2295,8 @@ static mlir::Value performTypeAdjustment(CIRGenFunction &cgf,
         builder, loc, cgf.ptrDiffTy, vtablePtr,
         getVTableEntryIndex(cgf.cgm, virtualAdjustment));
 
-    resultPtr = cir::PtrStrideOp::create(builder, loc, i8PtrTy, v, offset);
+    resultPtr = cir::PtrStrideOp::create(builder, loc, i8PtrTy, v, offset,
+                                         /*in_bounds=*/true);
   } else {
     resultPtr = v;
   }
@@ -2303,8 +2305,8 @@ static mlir::Value performTypeAdjustment(CIRGenFunction &cgf,
   // applied second.
   if (nonVirtualAdjustment && isReturnAdjustment) {
     cir::ConstantOp offsetConst = builder.getSInt64(nonVirtualAdjustment, loc);
-    resultPtr =
-        cir::PtrStrideOp::create(builder, loc, i8PtrTy, resultPtr, offsetConst);
+    resultPtr = cir::PtrStrideOp::create(builder, loc, i8PtrTy, resultPtr,
+                                         offsetConst, /*in_bounds=*/true);
   }
 
   // Cast back to original pointer type.

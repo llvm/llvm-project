@@ -2242,8 +2242,13 @@ mlir::LogicalResult CIRToLLVMPtrStrideOpLowering::matchAndRewrite(
       adaptor.getBase().getType(),
       dyn_cast<cir::IntType>(ptrStrideOp.getOperand(1).getType()));
 
+  mlir::LLVM::GEPNoWrapFlags flags = mlir::LLVM::GEPNoWrapFlags::none;
+  if (ptrStrideOp.getInBounds())
+    flags |= mlir::LLVM::GEPNoWrapFlags::inbounds;
+  if (ptrStrideOp.getNoUnsignedWrap())
+    flags |= mlir::LLVM::GEPNoWrapFlags::nuw;
   rewriter.replaceOpWithNewOp<mlir::LLVM::GEPOp>(
-      ptrStrideOp, resultTy, elementTy, adaptor.getBase(), index);
+      ptrStrideOp, resultTy, elementTy, adaptor.getBase(), index, flags);
   return mlir::success();
 }
 
