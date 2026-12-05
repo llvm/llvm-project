@@ -176,9 +176,8 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
         .unsupportedIf([=](const LegalityQuery &Q) {
           const LLT BigTy = Q.Types[BigTyIdx];
           const LLT LitTy = Q.Types[LitTyIdx];
-          return Op == G_UNMERGE_VALUES &&
-                 (BigTy == v4s8 || BigTy == v8s8 ||
-                  LitTy == v4s8 || LitTy == v8s8);
+          return Op == G_UNMERGE_VALUES && (BigTy == v4s8 || BigTy == v8s8 ||
+                                            LitTy == v4s8 || LitTy == v8s8);
         })
         .legalIf([=](const LegalityQuery &Q) {
           switch (Q.Types[BigTyIdx].getSizeInBits()) {
@@ -1054,7 +1053,7 @@ bool X86LegalizerInfo::legalizeUITOFP(MachineInstr &MI,
 }
 
 bool X86LegalizerInfo::legalizeStore(MachineInstr &MI, MachineRegisterInfo &MRI,
-                                    LegalizerHelper &Helper) const {
+                                     LegalizerHelper &Helper) const {
   auto &Store = cast<GStore>(MI);
   MachineIRBuilder &MIRBuilder = Helper.MIRBuilder;
   MachineMemOperand &MMO = **Store.memoperands_begin();
