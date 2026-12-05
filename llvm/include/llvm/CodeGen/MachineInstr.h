@@ -2031,6 +2031,17 @@ public:
   /// not modify the MIFlags of this MachineInstr.
   LLVM_ABI uint32_t mergeFlagsWith(const MachineInstr &Other) const;
 
+  /// Return the MIFlags of this MachineInstr, keeping a flag that describes its
+  /// value only if \p Other also has it. This should be used when this
+  /// MachineInstr replaces an identical \p Other. This routine does not modify
+  /// the MIFlags of this MachineInstr.
+  uint32_t intersectFlagsWith(const MachineInstr &Other) const {
+    constexpr uint32_t ValueFlags = getPoisonGeneratingFlags() | FmNsz |
+                                    FmArcp | FmContract | FmAfn | FmReassoc |
+                                    NoFPExcept | NonNull;
+    return getFlags() & (Other.getFlags() | ~ValueFlags);
+  }
+
   LLVM_ABI static uint32_t copyFlagsFromInstruction(const Instruction &I);
 
   /// Copy all flags to MachineInst MIFlags
