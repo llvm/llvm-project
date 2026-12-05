@@ -1472,6 +1472,35 @@ $ tree /tmp/pipeline_output
       These names will also be preserved through passes to newly created operations if using the appropriate location.
       
 
+#### Location Checking
+
+Every operation and block argument has a location, but a pass can still create
+them with an unknown location, and nothing fails when it does: the source
+location of the program is lost for later diagnostics and debug information.
+The location checking instrumentation finds the pass responsible. Before each
+pass it records the operations and block arguments that have no location, and
+after the pass it reports the new ones: the pass, the counts, and the first new
+object with the nearest location above it. Unknown locations already present
+in the input are reported once, separately. Constant-like operations are
+skipped by default, because the folder erases the location of constants that it
+deduplicates or hoists.
+
+This instrumentation can be added directly to the PassManager via the
+`enableLocationChecking` method. `mlir-opt` provides the following flags:
+
+*   `mlir-check-locations`
+    *   Report the findings as remarks.
+*   `mlir-check-locations-include-constants`
+    *   Also report constant-like operations.
+*   `mlir-check-locations-json=<file>`
+    *   Append the findings to a file, one JSON object per line. This enables
+        the check without remarks, which is useful to run it over a test suite.
+
+The check walks the operation of each pass before and after it runs, so it
+slows a pipeline down; it is meant for debugging and testing. Operations are
+identified by address: an operation created at the address of an erased one
+that had no location is not reported.
+
 ## Crash and Failure Reproduction
 
 The [pass manager](#pass-manager) in MLIR contains a builtin mechanism to

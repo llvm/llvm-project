@@ -11,6 +11,7 @@
 #include "mlir/Pass/PassRegistry.h"
 #include "mlir/Support/Timing.h"
 #include "llvm/Support/CommandLine.h"
+#include "llvm/Support/FileSystem.h"
 #include "llvm/Support/ManagedStatic.h"
 
 using namespace mlir;
@@ -83,6 +84,28 @@ struct PassManagerOptions {
               "display the results in a merged list sorted by pass name"),
           clEnumValN(PassDisplayMode::Pipeline, "pipeline",
                      "display the results with a nested pipeline view"))};
+
+  //===--------------------------------------------------------------------===//
+  // Location Checking
+  //===--------------------------------------------------------------------===//
+  llvm::cl::opt<bool> checkLocations{
+      "mlir-check-locations",
+      llvm::cl::desc("Report, as remarks, every pass that creates operations "
+                     "or block arguments with an unknown location"),
+      llvm::cl::init(false)};
+  llvm::cl::opt<bool> checkLocationsIncludeConstants{
+      "mlir-check-locations-include-constants",
+      llvm::cl::desc("Also report constant-like operations, whose location "
+                     "the folder erases on purpose"),
+      llvm::cl::init(false)};
+  llvm::cl::opt<std::string> checkLocationsJson{
+      "mlir-check-locations-json",
+      llvm::cl::desc("Append location check findings to this file, one JSON "
+                     "object per line; enables the check"),
+      llvm::cl::value_desc("filename")};
+
+  /// Add the location checking instrumentation if enabled.
+  LogicalResult addLocationCheckInstrumentation(PassManager &pm);
 };
 } // namespace
 
@@ -137,6 +160,25 @@ void PassManagerOptions::addPrinterInstrumentation(PassManager &pm) {
                       llvm::errs());
 }
 
+LogicalResult
+PassManagerOptions::addLocationCheckInstrumentation(PassManager &pm) {
+  if (!checkLocations && checkLocationsJson.empty())
+    return success();
+  std::unique_ptr<llvm::raw_fd_ostream> json;
+  if (!checkLocationsJson.empty()) {
+    std::error_code ec;
+    json = std::make_unique<llvm::raw_fd_ostream>(checkLocationsJson, ec,
+                                                  llvm::sys::fs::OF_Append |
+                                                      llvm::sys::fs::OF_Text);
+    if (ec)
+      return emitError(UnknownLoc::get(pm.getContext()))
+             << "cannot open '" << checkLocationsJson << "': " << ec.message();
+  }
+  pm.enableLocationChecking(checkLocations, checkLocationsIncludeConstants,
+                            std::move(json));
+  return success();
+}
+
 void mlir::registerPassManagerCLOptions() {
   // Make sure that the options struct has been constructed.
   *options;
@@ -172,7 +214,9 @@ LogicalResult mlir::applyPassManagerCLOptions(PassManager &pm) {
 
   // Add the IR printing instrumentation.
   options->addPrinterInstrumentation(pm);
-  return success();
+
+  // Add the location checking instrumentation.
+  return options->addLocationCheckInstrumentation(pm);
 }
 
 void mlir::applyDefaultTimingPassManagerCLOptions(PassManager &pm) {

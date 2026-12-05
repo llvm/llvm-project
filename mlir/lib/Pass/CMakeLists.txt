@@ -1,5 +1,6 @@
 add_mlir_library(MLIRPass
   IRPrinting.cpp
+  LocationChecking.cpp
   Pass.cpp
   PassCrashRecovery.cpp
   PassManagerOptions.cpp
