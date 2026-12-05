@@ -11106,10 +11106,10 @@ LegalizerHelper::LegalizeResult LegalizerHelper::lowerVAArg(MachineInstr &MI) {
   auto VAList = MIRBuilder.buildLoad(PtrTy, ListPtr, *PtrLoadMMO).getReg(0);
 
   const Align A(MI.getOperand(2).getImm());
-  LLT PtrTyAsScalarTy = LLT::scalar(PtrTy.getSizeInBits());
+  LLT PtrTyAsIntegerTy = LLT::integer(PtrTy.getSizeInBits());
   if (A > TLI.getMinStackArgumentAlignment()) {
     Register AlignAmt =
-        MIRBuilder.buildConstant(PtrTyAsScalarTy, A.value() - 1).getReg(0);
+        MIRBuilder.buildConstant(PtrTyAsIntegerTy, A.value() - 1).getReg(0);
     auto AddDst = MIRBuilder.buildPtrAdd(PtrTy, VAList, AlignAmt);
     auto AndDst = MIRBuilder.buildMaskLowPtrBits(PtrTy, AddDst, Log2(A));
     VAList = AndDst.getReg(0);
@@ -11122,7 +11122,7 @@ LegalizerHelper::LegalizeResult LegalizerHelper::lowerVAArg(MachineInstr &MI) {
   LLT LLTTy = MRI.getType(Dst);
   Type *Ty = getTypeForLLT(LLTTy, Ctx);
   auto IncAmt =
-      MIRBuilder.buildConstant(PtrTyAsScalarTy, DL.getTypeAllocSize(Ty));
+      MIRBuilder.buildConstant(PtrTyAsIntegerTy, DL.getTypeAllocSize(Ty));
   auto Succ = MIRBuilder.buildPtrAdd(PtrTy, VAList, IncAmt);
 
   // Store the increment VAList to the legalized pointer

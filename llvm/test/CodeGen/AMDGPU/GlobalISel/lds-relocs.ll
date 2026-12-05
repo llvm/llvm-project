@@ -3,6 +3,17 @@
 
 @lds.external = external unnamed_addr addrspace(3) global [0 x i32]
 @lds.defined = unnamed_addr addrspace(3) global [8 x i32] poison, align 8
+@gds.external = external unnamed_addr addrspace(2) global i32
+
+; Only LDS globals get a relocation.
+; FIXME: GlobalISel does not initialize M0 for GDS accesses.
+; GCN-LABEL: {{^}}test_gds_external:
+; GCN: v_mov_b32_e32 [[ADDR:v[0-9]+]], 0 ;
+; GCN: ds_write_b32 [[ADDR]], v{{[0-9]+}} gds ;
+define amdgpu_gs void @test_gds_external(i32 %val) {
+  store i32 %val, ptr addrspace(2) @gds.external
+  ret void
+}
 
 ; GCN-LABEL: {{^}}test_basic:
 ; GCN: s_add_u32 s0, lds.defined@abs32@lo, s0 ; encoding: [0xff,0x00,0x00,0x80,A,A,A,A]
