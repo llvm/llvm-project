@@ -7,6 +7,8 @@
 //===----------------------------------------------------------------------===//
 
 // UNSUPPORTED: no-threads
+// XFAIL: libcpp-has-no-experimental-rcu
+// XFAIL: availability-rcu-missing
 
 // Check that functions are marked [[nodiscard]]
 
