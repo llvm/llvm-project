@@ -30,6 +30,7 @@ body:             |
     ; CHECK-NEXT: BL [[FN:@OUTLINED_FUNCTION_[0-9]+]]
     ; CHECK-NEXT: $sp, $lr = LDRXpost $sp, 16
     $x20, $x19 = LDPXi $sp, 10
+    DBG_VALUE $sp, 0
     $x20, $x19 = LDPXi $sp, 10
     $x20, $x19 = LDPXi $sp, 10
     $x20, $x19 = LDPXi $sp, 10
@@ -52,6 +53,7 @@ body:             |
     ; CHECK-NEXT: BL [[FN]]
     ; CHECK-NEXT: $sp, $lr = LDRXpost $sp, 16
     $x20, $x19 = LDPXi $sp, 10
+    DBG_VALUE $sp, 0
     $x20, $x19 = LDPXi $sp, 10
     $x20, $x19 = LDPXi $sp, 10
     $x20, $x19 = LDPXi $sp, 10
@@ -75,6 +77,7 @@ body:             |
     ; CHECK-NEXT: BL [[FN]]
     ; CHECK-NEXT: $sp, $lr = LDRXpost $sp, 16
     $x20, $x19 = LDPXi $sp, 10
+    DBG_VALUE $sp, 0
     $x20, $x19 = LDPXi $sp, 10
     $x20, $x19 = LDPXi $sp, 10
     $x20, $x19 = LDPXi $sp, 10
@@ -98,6 +101,7 @@ body:             |
     ; CHECK-NEXT: BL [[FN]]
     ; CHECK-NEXT: $sp, $lr = LDRXpost $sp, 16
     $x20, $x19 = LDPXi $sp, 10
+    DBG_VALUE $sp, 0
     $x20, $x19 = LDPXi $sp, 10
     $x20, $x19 = LDPXi $sp, 10
     $x20, $x19 = LDPXi $sp, 10
