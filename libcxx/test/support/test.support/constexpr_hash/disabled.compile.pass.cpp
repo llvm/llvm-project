@@ -34,4 +34,7 @@ void test() {
 void test() {
   test<X>();
   test<U>();
+  test<X*>();
+  test<U X::*>();
+  test<U (X::*)()>();
 }
