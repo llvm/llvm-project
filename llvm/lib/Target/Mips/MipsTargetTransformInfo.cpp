@@ -30,7 +30,7 @@ bool MipsTTIImpl::isLSRCostLess(const TargetTransformInfo::LSRCost &C1,
 }
 
 bool MipsTTIImpl::supportsTailCalls() const {
-  // The backend makes tail calls only with -mips-tail-calls, and never in
-  // MIPS16 code, so a call marked musttail would be a fatal error otherwise.
-  return ST->getCLOpts().tail_calls && !ST->inMips16Mode();
+  // MIPS16 code has no tail calls, so a call marked musttail would be a fatal
+  // error there.
+  return !ST->inMips16Mode();
 }
