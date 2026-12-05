@@ -1394,8 +1394,11 @@ llvm::MDNode *CodeGenFunction::buildAllocToken(QualType AllocType) {
 void CodeGenFunction::EmitAllocToken(llvm::CallBase *CB, QualType AllocType) {
   assert(SanOpts.has(SanitizerKind::AllocToken) &&
          "Only needed with -fsanitize=alloc-token");
-  CB->setMetadata(llvm::LLVMContext::MD_alloc_token,
-                  buildAllocToken(AllocType));
+  if (CGM.getCodeGenOpts().SanitizeAllocTokenExtended)
+    CB->addFnAttr(
+        llvm::Attribute::get(getLLVMContext(), "alloc-token-extended"));
+  if (llvm::MDNode *MDN = buildAllocToken(AllocType))
+    CB->setMetadata(llvm::LLVMContext::MD_alloc_token, MDN);
 }
 
 llvm::MDNode *CodeGenFunction::buildAllocToken(const CallExpr *E) {
@@ -1404,10 +1407,7 @@ llvm::MDNode *CodeGenFunction::buildAllocToken(const CallExpr *E) {
 }
 
 void CodeGenFunction::EmitAllocToken(llvm::CallBase *CB, const CallExpr *E) {
-  assert(SanOpts.has(SanitizerKind::AllocToken) &&
-         "Only needed with -fsanitize=alloc-token");
-  if (llvm::MDNode *MDN = buildAllocToken(E))
-    CB->setMetadata(llvm::LLVMContext::MD_alloc_token, MDN);
+  EmitAllocToken(CB, infer_alloc::inferPossibleType(E, getContext(), CurCast));
 }
 
 CodeGenFunction::ComplexPairTy CodeGenFunction::
