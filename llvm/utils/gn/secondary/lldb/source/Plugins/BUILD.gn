@@ -45,6 +45,14 @@ lldb_plugins += [
     "DynamicLoaderWindowsDYLD",
   ],
   [
+    "//lldb/source/Plugins/Highlighter/Clang",
+    "HighlighterClang",
+  ],
+  [
+    "//lldb/source/Plugins/Highlighter/Default",
+    "HighlighterDefault",
+  ],
+  [
     "//lldb/source/Plugins/Instruction/ARM",
     "InstructionARM",
   ],
