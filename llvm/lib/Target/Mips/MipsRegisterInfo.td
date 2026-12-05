@@ -232,9 +232,12 @@ let Namespace = "Mips" in {
   foreach I = 0-31 in
   def FCR#I : MipsReg<I, ""#I>;
 
-  // FP condition code registers.
+  // FP condition code registers. They are bits of the FCSR ($31), $fcc0 bit 23
+  // and $fcc1-$fcc7 bits 25-31, and from MIPS IV on, also of the FCCR ($25).
   foreach I = 0-7 in
-  def FCC#I : MipsReg<I, "fcc"#I>;
+  def FCC#I : MipsReg<I, "fcc"#I> {
+    let Aliases = [FCR25, FCR31];
+  }
 
   // Each COP0 register is identified by its register number and selector.
   defm COP00  : CP0Registers<0, ["index", "mvpcontrol", "mvpconf0", "mvpconf1",
