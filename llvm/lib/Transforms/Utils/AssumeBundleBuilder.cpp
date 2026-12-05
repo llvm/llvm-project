@@ -41,6 +41,10 @@ DEBUG_COUNTER(BuildAssumeCounter, "assume-builder-counter",
 
 namespace {
 
+bool bundleHasOffset(const CallBase::BundleOpInfo &BOI) {
+  return BOI.End - BOI.Begin > ABA_Argument + 1;
+}
+
 bool isUsefullToPreserve(Attribute::AttrKind Kind) {
   switch (Kind) {
     case Attribute::NonNull:
@@ -118,6 +122,8 @@ struct AssumeBuilderState {
             HasBeenPreserved = true;
             return true;
           } else if (isValidAssumeForContext(InstBeingModified, Assume, DT)) {
+            if (bundleHasOffset(*Bundle))
+              return false;
             HasBeenPreserved = true;
             IntrinsicInst *Intr = cast<IntrinsicInst>(Assume);
             ToUpdate = &Intr->op_begin()[Bundle->Begin + ABA_Argument];

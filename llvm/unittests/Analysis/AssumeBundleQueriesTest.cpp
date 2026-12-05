@@ -308,3 +308,35 @@ TEST(AssumeQueryAPI, Alignment) {
   ASSERT_EQ(RK.WasOn, F->getArg(2));
   ASSERT_EQ(RK.ArgValue, 8u);
 }
+
+TEST(AssumeQueryAPI, FillMapAlignmentOffset) {
+  LLVMContext C;
+  SMDiagnostic Err;
+  std::unique_ptr<Module> Mod = parseAssemblyString(
+      "declare void @llvm.assume(i1)\n"
+      "define void @test(ptr %P, ptr %P1, ptr %P2, i32 %I3) {\n"
+      "call void @llvm.assume(i1 true) [\"align\"(ptr %P, i64 8, i64 1)]\n"
+      "call void @llvm.assume(i1 true) [\"align\"(ptr %P1, i64 16, i64 8)]\n"
+      "call void @llvm.assume(i1 true) [\"align\"(ptr %P2, i64 8, i32 %I3)]\n"
+      "ret void\n}\n",
+      Err, C);
+  ASSERT_TRUE(Mod);
+
+  Function *F = Mod->getFunction("test");
+  BasicBlock::iterator It = F->begin()->begin();
+  auto *A0 = cast<AssumeInst>(&*It++);
+  auto *A1 = cast<AssumeInst>(&*It++);
+  auto *A2 = cast<AssumeInst>(&*It++);
+
+  RetainedKnowledgeMap Map;
+  fillMapFromAssume(*A0, Map);
+  fillMapFromAssume(*A1, Map);
+  fillMapFromAssume(*A2, Map);
+
+  ASSERT_TRUE(
+      MapHasRightValue(Map, A0, {F->getArg(0), Attribute::Alignment}, {1, 1}));
+  ASSERT_TRUE(
+      MapHasRightValue(Map, A1, {F->getArg(1), Attribute::Alignment}, {8, 8}));
+  ASSERT_TRUE(
+      MapHasRightValue(Map, A2, {F->getArg(2), Attribute::Alignment}, {1, 1}));
+}
