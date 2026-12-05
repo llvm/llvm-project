@@ -1744,10 +1744,17 @@ void DwarfDebug::collectVariableInfoFromMFTable(
 static bool validThroughout(LexicalScopes &LScopes,
                             const MachineInstr *DbgValue,
                             const MachineInstr *RangeEnd,
-                            const InstructionOrdering &Ordering) {
+                            const InstructionOrdering &Ordering,
+                            bool StartsAtFunctionEntry) {
   assert(DbgValue->getDebugLoc() && "DBG_VALUE without a debug location");
   auto MBB = DbgValue->getParent();
   auto DL = DbgValue->getDebugLoc();
+  // An out-of-line function parameter is in scope at function entry. A
+  // location established later in the prologue needs an explicit range.
+  if (DbgValue->getDebugVariable()->isParameter() && !DL->getInlinedAt() &&
+      !StartsAtFunctionEntry)
+    return false;
+
   auto *LScope = LScopes.findLexicalScope(DL);
   // Scope doesn't exist; this is a dead DBG_VALUE.
   if (!LScope)
@@ -1956,7 +1963,9 @@ bool DwarfDebug::buildLocationList(SmallVectorImpl<DebugLocEntry> &DebugLoc,
   }
 
   if (!isSafeForSingleLocation ||
-      !validThroughout(LScopes, StartDebugMI, EndMI, getInstOrdering()))
+      !validThroughout(LScopes, StartDebugMI, EndMI, getInstOrdering(),
+                       getLabelBeforeInsn(StartDebugMI) ==
+                           Asm->getFunctionBegin()))
     return false;
 
   if (DebugLoc.size() == 1)
@@ -2070,7 +2079,8 @@ void DwarfDebug::collectEntityInfo(DwarfCompileUnit &TheCU,
     if (HistSize == 1 || SingleValueWithClobber) {
       const auto *End =
           SingleValueWithClobber ? HistoryMapEntries[1].getInstr() : nullptr;
-      if (validThroughout(LScopes, MInsn, End, getInstOrdering())) {
+      if (validThroughout(LScopes, MInsn, End, getInstOrdering(),
+                          getLabelBeforeInsn(MInsn) == Asm->getFunctionBegin())) {
         RegVar->emplace<Loc::Single>(MInsn);
         continue;
       }
