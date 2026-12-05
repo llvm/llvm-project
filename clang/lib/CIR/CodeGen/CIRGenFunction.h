@@ -1258,6 +1258,12 @@ public:
   /// Close the `cir.try` opened by emitStartEHSpec.
   void emitEndEHSpec(const clang::Decl *d);
 
+  /// Emit \p emitBody in a `cir.try` whose handler calls std::terminate() for
+  /// any exception escaping the body.
+  mlir::LogicalResult
+  emitTerminateScope(mlir::Location loc,
+                     llvm::function_ref<mlir::LogicalResult()> emitBody);
+
   /// returns true if aggregate type has a volatile member.
   bool hasVolatileMember(QualType t) {
     if (const auto *rd = t->getAsRecordDecl())
