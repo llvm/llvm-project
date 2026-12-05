@@ -744,6 +744,8 @@ namespace GH176710 {
   };
   
   void test() {
+  }; 
+  int main() {
     C<1>::f(); // expected-note {{in instantiation of member function 'GH176710::C<1>::f' requested here}}
                // expected-note@-1 {{in instantiation of member function 'GH176710::C<1>::f' requested here}}
   }
