@@ -111,12 +111,19 @@ add_libc_test(
     setvbuf_test.cpp
   DEPENDS
     libc.include.stdio
+    libc.hdr.errno_macros
+    libc.hdr.stdint_proxy
+    libc.hdr.stdio_macros
+    libc.hdr.types.size_t
+    libc.src.__support.CPP.limits
+    libc.src.__support.CPP.scope
     libc.src.stdio.clearerr
     libc.src.stdio.fclose
     libc.src.stdio.fflush
     libc.src.stdio.fopen
     libc.src.stdio.fread
     libc.src.stdio.fwrite
+    libc.src.stdio.remove
     libc.src.stdio.setvbuf
     libc.test.UnitTest.ErrnoCheckingTest
 )
