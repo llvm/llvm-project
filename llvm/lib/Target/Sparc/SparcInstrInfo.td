@@ -2155,6 +2155,14 @@ def : Pat<(i32 (zextloadi1 ADDRri:$src)), (LDUBri ADDRri:$src)>;
 def : Pat<(store (i32 0), ADDRrr:$dst), (STrr ADDRrr:$dst, (i32 G0))>;
 def : Pat<(store (i32 0), ADDRri:$dst), (STri ADDRri:$dst, (i32 G0))>;
 
+// A fence for a single thread, such as atomic_signal_fence, only orders
+// against a signal handler on the same thread. As in GCC, it is only a
+// compiler barrier.
+let AddedComplexity = 1 in {
+  def : Pat<(atomic_fence timm, (i32 0)), (MEMBARRIER)>;
+  def : Pat<(atomic_fence timm, (i64 0)), (MEMBARRIER)>;
+}
+
 // All load-type operations in V8 comes with implicit acquire semantics.
 let Predicates = [HasNoV9] in {
   // Acquire -> nop
