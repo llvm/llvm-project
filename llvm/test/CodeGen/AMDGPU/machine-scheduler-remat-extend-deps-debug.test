@@ -1,0 +1,71 @@
+# NOTE: Assertions are hand-written; they check -debug-only output, which
+# NOTE: utils/update_mir_test_checks.py does not generate.
+# REQUIRES: asserts
+# RUN: llc -mtriple=amdgpu9.08-amd-amdhsa -run-pass=machine-scheduler -amdgpu-disable-unclustered-high-rp-reschedule -verify-machineinstrs %S/machine-scheduler-remat-extend-deps.mir -o /dev/null -debug-only=machine-scheduler,gcn-rematerialization-strategy 2>&1 | FileCheck %s
+
+# Shows how the pre-RA rematerialization stage reaches its pressure target in
+# machine-scheduler-remat-extend-deps.mir. The final MIR only shows the
+# rematerialized registers; the intermediate steps are only visible in the
+# stage's debug output.
+#
+# In all functions, rematerializations without extension leave region 1 at
+# 15/12 VGPRs, so candidates extending the live range of %base are created.
+#
+# In extend_shared_base, each rematerialized address saves one VGPR. The first
+# rematerializations extend the live range of %base through regions 0 to 2,
+# which costs one VGPR in each of them; this is charged to the RP targets right
+# away. One address alone would save exactly the cost of %base in region 1, so
+# %addr0 and %addr1 are rematerialized together to guarantee a net save there.
+# %addr2 and %addr3 then reuse the extended %base at no additional cost. The
+# four addresses therefore reach the 12/12 target in a single round, without the
+# estimate being too optimistic.
+#
+# In wide_dep_narrow_users, each 32-bit address would only save one VGPR while
+# extending the 64-bit %base costs two, so the addresses are not candidates.
+
+# CHECK-LABEL: In function @extend_shared_base: rematerializing to reduce spilling
+# CHECK:       [1] Actual/Target: {{.*}}, 15/12 ArchVGPRs
+# CHECK-NOT:   ** REMAT
+# CHECK:       Stop on exhausted rematerialization candidates
+# CHECK-NEXT:  4 rematerialization candidates with extended dependencies were identified
+# CHECK:       NEW REMAT ROUND
+# CHECK:       Extending dependencies of group 0 with leaders {{.*}}%addr0{{.*}}%addr1{{.*}}
+# CHECK-NEXT:  ** REMAT {{.*}}%addr0:vgpr_32 = V_ADD_U32_e32 0, %base
+# CHECK-NEXT:  ** REMAT {{.*}}%addr1:vgpr_32 = V_ADD_U32_e32 16, %base
+# CHECK-NEXT:    [0] Extending %base
+# CHECK-NEXT:    [1] Extending %base
+# CHECK-NEXT:    [2] Extending %base
+# CHECK-NEXT:  RP targets extended
+# CHECK-NEXT:    [1] Actual/Target: {{.*}}, 16/12 ArchVGPRs
+# CHECK-NEXT:  RP targets updated
+# CHECK-NEXT:    [1] Actual/Target: {{.*}}, 14/12 ArchVGPRs
+# CHECK-NEXT:  ** REMAT {{.*}}%addr2:vgpr_32 = V_ADD_U32_e32 32, %base
+# CHECK-NOT:   Extending %base
+# CHECK:       ** REMAT {{.*}}%addr3:vgpr_32 = V_ADD_U32_e32 48, %base
+# CHECK-NOT:   Extending %base
+# CHECK:         [1] Target reached!
+# CHECK-NOT:   Incorrect RP estimation
+# CHECK-NOT:   NEW REMAT ROUND
+# CHECK:       Objectives achieved!
+# CHECK:       REMAT RESULTS
+# CHECK:       [1] Achieved occupancy {{[0-9]+}}
+
+# CHECK-LABEL: In function @no_extend_across_blocks: rematerializing to reduce spilling
+# CHECK:       [0] Actual/Target: {{.*}}, 15/12 ArchVGPRs
+# CHECK-NOT:   ** REMAT
+# CHECK:       Stop on exhausted rematerialization candidates
+# CHECK-NEXT:  0 rematerialization candidates with extended dependencies were identified
+# CHECK-NOT:   ** REMAT
+# CHECK:       No useful rematerialization candidate
+
+# CHECK-LABEL: In function @wide_dep_narrow_users: rematerializing to reduce spilling
+# CHECK:       [1] Actual/Target: {{.*}}, 15/12 ArchVGPRs
+# CHECK-NOT:   ** REMAT
+# CHECK:       Stop on exhausted rematerialization candidates
+# CHECK-NEXT:  Not extending dependencies of {{.*}}%addr0{{.*}}: their pressure exceeds the save
+# CHECK-NEXT:  Not extending dependencies of {{.*}}%addr1{{.*}}: their pressure exceeds the save
+# CHECK-NEXT:  Not extending dependencies of {{.*}}%addr2{{.*}}: their pressure exceeds the save
+# CHECK-NEXT:  Not extending dependencies of {{.*}}%addr3{{.*}}: their pressure exceeds the save
+# CHECK-NEXT:  0 rematerialization candidates with extended dependencies were identified
+# CHECK-NOT:   ** REMAT
+# CHECK:       No useful rematerialization candidate

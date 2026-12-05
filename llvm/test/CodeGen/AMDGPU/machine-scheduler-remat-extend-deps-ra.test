@@ -1,0 +1,36 @@
+# NOTE: Assertions are hand-written; do not regenerate them with
+# NOTE: utils/update_llc_test_checks.py.
+# RUN: llc -mtriple=amdgpu9.08-amd-amdhsa -start-before=machine-scheduler -amdgpu-disable-unclustered-high-rp-reschedule -verify-machineinstrs %S/machine-scheduler-remat-extend-deps.mir -o - | FileCheck %s
+
+# Runs the full pipeline from machine-scheduler-remat-extend-deps.mir to show
+# the effect of extending the live range of rematerializable dependencies on
+# register allocation.
+#
+# Both functions have a register budget of 12 VGPRs ("amdgpu-num-vgpr"="12"),
+# while their high pressure region needs 15. On gfx908, values that do not fit
+# in VGPRs are parked in AGPRs (v_accvgpr_write_b32) rather than spilled to
+# scratch, and one of the 12 VGPRs is reserved for AGPR copies, so
+# num_vgpr + num_agpr is the number of registers the function needs.
+#
+# In extend_shared_base, the rematerialization stage meets the budget:
+# extending the live range of the shared base lets all four addresses be
+# rematerialized past the high pressure region, which brings pressure to 12.
+# The shared base is also used along with the addresses in their defining
+# region, so extending it does not increase pressure there. The function then
+# needs 11 VGPRs and 1 AGPR, i.e. 12 registers, within the budget.
+# In no_extend_across_blocks the later address users are in a different block
+# than the shared base's definition, so the extension is not allowed and the
+# function needs 11 VGPRs and 4 AGPRs (15 registers).
+
+# CHECK-LABEL: {{^}}extend_shared_base:
+# CHECK-COUNT-1: v_accvgpr_write_b32
+# CHECK-NOT:     v_accvgpr_write_b32
+# CHECK:         .set .Lextend_shared_base.num_vgpr, 11
+# CHECK-NEXT:    .set .Lextend_shared_base.num_agpr, 1
+# CHECK:         ; ScratchSize: 0
+# CHECK-LABEL: {{^}}no_extend_across_blocks:
+# CHECK-COUNT-4: v_accvgpr_write_b32
+# CHECK-NOT:     v_accvgpr_write_b32
+# CHECK:         .set .Lno_extend_across_blocks.num_vgpr, 11
+# CHECK-NEXT:    .set .Lno_extend_across_blocks.num_agpr, 4
+# CHECK:         ; ScratchSize: 0

@@ -297,6 +297,12 @@ public:
   /// beneficial towards achieving the RP target.
   bool isSaveBeneficial(const GCNRegPressure &SaveRP) const;
 
+  /// Returns whether saving \p SaveRP while adding \p CostRP will be beneficial
+  /// towards achieving the RP target, only counting register classes in which
+  /// the save strictly exceeds the cost.
+  bool isNetSaveBeneficial(const GCNRegPressure &SaveRP,
+                           const GCNRegPressure &CostRP) const;
+
   /// Returns the benefit towards achieving the RP target that saving \p SaveRP
   /// represents, in total number of registers saved across all classes.
   unsigned getNumRegsBenefit(const GCNRegPressure &SaveRP) const;
@@ -306,6 +312,9 @@ public:
     assert(!RP.less(MF, SaveRP) && "saving beyond current RP");
     RP -= SaveRP;
   }
+
+  /// Adds a total pressure of \p AddedRP.
+  void addRP(const GCNRegPressure &AddedRP) { RP += AddedRP; }
 
   /// Whether \p TestRP is at or below the defined pressure target.
   bool satisfied(const GCNRegPressure &TestRP) const;
