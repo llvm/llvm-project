@@ -1,0 +1,62 @@
+## Check that --report-json writes the stats BOLT prints as JSON.
+
+RUN: yaml2obj %p/Inputs/blarge_new.yaml &> %t.exe
+RUN: llvm-bolt %t.exe -o %t.out --pa -p %p/Inputs/blarge_new.preagg.txt \
+RUN:   --dyno-stats --hot-text --icf --report-json=%t.json > %t.log
+RUN: %python -m json.tool %t.json >> %t.log
+RUN: FileCheck %s --input-file %t.log
+
+## Sections that don't apply are omitted.
+RUN: llvm-bolt %t.exe -o %t.out --pa -p %p/Inputs/blarge_new.preagg.txt \
+RUN:   --report-json=%t.min.json
+RUN: %python -m json.tool %t.min.json | FileCheck %s --check-prefix=CHECK-MIN
+
+CHECK: BOLT-INFO: [[#PROFILED:]] out of [[#TOTAL:]] functions in the binary
+CHECK: BOLT-INFO: profile for [[#UNUSED:]] objects was ignored
+CHECK: BOLT-INFO: profile quality metrics for the hottest [[#TOP:]] functions
+CHECK-SAME: function CFG discontinuity 100.00%; call graph flow conservation gap 60.00%; CFG flow conservation gap 45.53% (weighted) 96.87% (worst)
+CHECK: BOLT-INFO: setting __hot_start to 0x[[#%x,HOT_START:]]
+CHECK: BOLT-INFO: setting __hot_end to 0x[[#%x,HOT_END:]]
+
+CHECK:      "architecture": "x86_64",
+CHECK-NEXT: "bolt_revision": "{{.+}}",
+CHECK-NEXT: "dyno_stats": {
+CHECK-NEXT:   "after": {
+CHECK:          "instructions": 22811,
+CHECK:        "before": {
+CHECK:          "instructions": 22817,
+CHECK:      "hot_text": {
+CHECK-NEXT:   "end": [[#%u,HOT_END]],
+CHECK-NEXT:   "start": [[#%u,HOT_START]]
+CHECK:      "mode": {
+CHECK-NEXT:   "bat": false,
+CHECK-NEXT:   "lite": true,
+CHECK-NEXT:   "relocation": true,
+CHECK-NEXT:   "split_dwarf": false
+CHECK:      "profile_quality": {
+CHECK-NEXT:   "cfg_discontinuity": 1,
+CHECK-NEXT:   "cfg_flow_gap": 0.4552{{[0-9]*}},
+CHECK-NEXT:   "cfg_flow_gap_worst": 0.9686{{[0-9]*}},
+CHECK-NEXT:   "cg_flow_gap": 0.6,
+CHECK-NEXT:   "eh_usage_bbec": 0,
+CHECK-NEXT:   "eh_usage_invoke_ec": 0,
+CHECK-NEXT:   "percentile": 95,
+CHECK-NEXT:   "top_functions": [[#TOP]]
+CHECK:      "resources": {
+CHECK-NEXT:   "peak_rss_kb": [[#]],
+CHECK-NEXT:   "sys_time_s": {{[0-9.e+-]+}},
+CHECK-NEXT:   "user_time_s": {{[0-9.e+-]+}},
+CHECK-NEXT:   "wall_time_s": {{[0-9.e+-]+}}
+CHECK-NEXT: },
+## Counters that stayed zero (e.g. ICF here) may be absent.
+CHECK-NEXT: "stats": {
+CHECK-NEXT:   "bolt-opts.NumAllProfiledFunctions": [[#PROFILED]],
+CHECK-NEXT:   "bolt-opts.NumRegularFunctions": [[#TOTAL]],
+CHECK-NEXT:   "bolt-opts.NumUnusedObjects": [[#UNUSED]],
+CHECK-NEXT:   "bolt-opts.TotalSampleCount": 3482
+CHECK-NEXT: },
+CHECK-NEXT: "version": 1
+
+CHECK-MIN-NOT: "dyno_stats"
+CHECK-MIN-NOT: "hot_text"
+CHECK-MIN:     "version": 1

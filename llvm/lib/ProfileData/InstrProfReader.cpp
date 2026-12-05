@@ -157,7 +157,7 @@ Expected<std::unique_ptr<InstrProfReader>> InstrProfReader::create(
     const Twine &Path, vfs::FileSystem &FS,
     const InstrProfCorrelator *Correlator,
     const object::BuildIDFetcher *BIDFetcher,
-    const InstrProfCorrelator::ProfCorrelatorKind BIDFetcherCorrelatorKind,
+    std::optional<ProfCorrelatorKind> BIDFetcherCorrelatorKind,
     std::function<void(Error)> Warn) {
   // Set up the buffer to read.
   auto BufferOrError = setupMemoryBuffer(Path, FS);
@@ -170,7 +170,7 @@ Expected<std::unique_ptr<InstrProfReader>> InstrProfReader::create(
 Expected<std::unique_ptr<InstrProfReader>> InstrProfReader::create(
     std::unique_ptr<MemoryBuffer> Buffer, const InstrProfCorrelator *Correlator,
     const object::BuildIDFetcher *BIDFetcher,
-    const InstrProfCorrelator::ProfCorrelatorKind BIDFetcherCorrelatorKind,
+    std::optional<ProfCorrelatorKind> BIDFetcherCorrelatorKind,
     std::function<void(Error)> Warn) {
   if (Buffer->getBufferSize() == 0)
     return make_error<InstrProfError>(instrprof_error::empty_raw_profile);
@@ -634,7 +634,6 @@ Error RawInstrProfReader<IntPtrT>::readHeader(
   auto NamesSize = swap(Header.NamesSize);
   auto VTableNameSize = swap(Header.VNamesSize);
   auto NumVTables = swap(Header.NumVTables);
-  ValueKindLast = swap(Header.ValueKindLast);
 
   auto DataSize = NumData * sizeof(RawInstrProf::ProfileData<IntPtrT>);
   auto PaddingBytesAfterNames = getNumPaddingBytes(NamesSize);
@@ -690,7 +689,7 @@ Error RawInstrProfReader<IntPtrT>::readHeader(
     std::vector<object::BuildID> BinaryIDs;
     if (Error E = readBinaryIds(BinaryIDs))
       return E;
-    if (auto E = InstrProfCorrelator::get("", BIDFetcherCorrelatorKind,
+    if (auto E = InstrProfCorrelator::get("", *BIDFetcherCorrelatorKind,
                                           BIDFetcher, BinaryIDs)
                      .moveInto(BIDFetcherCorrelator)) {
       return E;
@@ -738,6 +737,14 @@ Error RawInstrProfReader<IntPtrT>::readHeader(
   UniformCountersStart = Start + UniformCountersOffset;
   UniformCountersEnd = UniformCountersStart + UniformCountersSectionSize;
   ValueDataStart = reinterpret_cast<const uint8_t *>(Start + ValueDataOffset);
+
+  // Continuous mode currently does not write value profile data. We keep track
+  // of this so we don't try to decode a non-existent value profile section.
+  HasValueProfData =
+      ValueDataStart + sizeof(ValueProfData) <= BufferEnd &&
+      support::endian::read64(ValueDataStart, getDataEndianness()) !=
+          RawInstrProf::getMagic<IntPtrT>() &&
+      support::endian::read32(ValueDataStart, getDataEndianness()) != 0;
 
   std::unique_ptr<InstrProfSymtab> NewSymtab = std::make_unique<InstrProfSymtab>();
   if (Error E = createSymtab(*NewSymtab))
@@ -928,6 +935,19 @@ Error RawInstrProfReader<IntPtrT>::readValueProfilingData(
 
   if (!NumValueKinds)
     return success();
+
+  // Continuous mode currently does not write value profile data, so there is
+  // nothing to decode. Add the value sites with no values so the record still
+  // matches the site counts of the IR and of other profiles.
+  if (!HasValueProfData) {
+    for (uint32_t Kind = IPVK_First; Kind <= IPVK_Last; ++Kind) {
+      uint16_t NumSites = swap(Data->NumValueSites[Kind]);
+      Record.reserveSites(Kind, NumSites);
+      for (uint32_t Site = 0; Site < NumSites; ++Site)
+        Record.addValueData(Kind, Site, {}, nullptr);
+    }
+    return success();
+  }
 
   Expected<std::unique_ptr<ValueProfData>> VDataPtrOrErr =
       ValueProfData::getValueProfData(
@@ -1559,36 +1579,6 @@ Expected<NamedInstrProfRecord> IndexedInstrProfReader::getInstrProfRecord(
   return error(instrprof_error::unknown_function);
 }
 
-static Expected<memprof::MemProfRecord>
-getMemProfRecordV2(const memprof::IndexedMemProfRecord &IndexedRecord,
-                   MemProfFrameHashTable &MemProfFrameTable,
-                   MemProfCallStackHashTable &MemProfCallStackTable) {
-  memprof::FrameIdConverter<MemProfFrameHashTable> FrameIdConv(
-      MemProfFrameTable);
-
-  memprof::CallStackIdConverter<MemProfCallStackHashTable> CSIdConv(
-      MemProfCallStackTable, FrameIdConv);
-
-  memprof::MemProfRecord Record = IndexedRecord.toMemProfRecord(CSIdConv);
-
-  // Check that all call stack ids were successfully converted to call stacks.
-  if (CSIdConv.LastUnmappedId) {
-    return make_error<InstrProfError>(
-        instrprof_error::hash_mismatch,
-        "memprof call stack not found for call stack id " +
-            Twine(*CSIdConv.LastUnmappedId));
-  }
-
-  // Check that all frame ids were successfully converted to frames.
-  if (FrameIdConv.LastUnmappedId) {
-    return make_error<InstrProfError>(instrprof_error::hash_mismatch,
-                                      "memprof frame not found for frame id " +
-                                          Twine(*FrameIdConv.LastUnmappedId));
-  }
-
-  return Record;
-}
-
 Expected<memprof::MemProfRecord>
 IndexedMemProfReader::getMemProfRecord(const uint64_t FuncNameHash) const {
   // TODO: Add memprof specific errors.
@@ -1603,17 +1593,9 @@ IndexedMemProfReader::getMemProfRecord(const uint64_t FuncNameHash) const {
 
   const memprof::IndexedMemProfRecord &IndexedRecord = *Iter;
   switch (Version) {
-  case memprof::Version2:
-    assert(MemProfFrameTable && "MemProfFrameTable must be available");
-    assert(MemProfCallStackTable && "MemProfCallStackTable must be available");
-    return getMemProfRecordV2(IndexedRecord, *MemProfFrameTable,
-                              *MemProfCallStackTable);
   // Combine V3 and V4 cases as the record conversion logic is the same.
   case memprof::Version3:
   case memprof::Version4:
-    assert(!MemProfFrameTable && "MemProfFrameTable must not be available");
-    assert(!MemProfCallStackTable &&
-           "MemProfCallStackTable must not be available");
     assert(FrameBase && "FrameBase must be available");
     assert(CallStackBase && "CallStackBase must be available");
     {

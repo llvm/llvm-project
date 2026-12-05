@@ -26,11 +26,9 @@ constexpr EnumStringDef<MCAsmInfo::AtSpecifierKind> AtSpecifierDefs[] = {
 };
 constexpr auto atSpecifiers = BUILD_ENUM_STRINGS(AtSpecifierDefs);
 
-void M68kELFMCAsmInfo::anchor() {}
-
 M68kELFMCAsmInfo::M68kELFMCAsmInfo(const Triple &T,
                                    const MCTargetOptions &Options)
-    : MCAsmInfoELF(Options) {
+    : MCAsmInfoELF(T, Options) {
   CodePointerSize = 4;
   CalleeSaveStackSlotSize = 4;
 
@@ -38,9 +36,6 @@ M68kELFMCAsmInfo::M68kELFMCAsmInfo(const Triple &T,
 
   // Debug Information
   SupportsDebugInformation = true;
-
-  // Exceptions handling
-  ExceptionsType = ExceptionHandling::DwarfCFI;
 
   UseMotorolaIntegers = true;
   CommentString = ";";

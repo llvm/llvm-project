@@ -28,11 +28,8 @@
 #define GET_INSTRINFO_OPERAND_ENUM
 #include "AMDGPUGenInstrInfo.inc"
 
-struct amd_kernel_code_t;
-
 namespace llvm {
 
-struct Align;
 class Argument;
 class Function;
 class GlobalValue;
@@ -106,10 +103,31 @@ struct GcnBufferFormatInfo {
   unsigned DataFormat;
 };
 
+/// Normalized MFMA or SMFMAC family, selects co-execution rules.
+enum class MFMAVariant {
+  Unknown = 0,
+  DGEMM_4Pass,
+  DGEMM_16x16x4, // 8 passes on gfx942, 16 on gfx950.
+  SGEMM_2Pass,
+  SGEMM_8Pass,
+  SGEMM_16Pass,
+  SMFMAC2x_4Pass,
+  SMFMAC2x_8Pass,
+  SMFMAC_4Pass,
+  SMFMAC_8Pass,
+  XDL2x_4Pass,
+  XDL2x_8Pass,
+  XDL2x_F8_8Pass,
+  XDL2x_F8_16Pass,
+  XDL_2Pass,
+  XDL_4Pass,
+  XDL_8Pass,
+  XDL_16Pass,
+};
+
 struct MAIInstInfo {
   uint32_t Opcode;
-  bool is_dgemm;
-  bool is_gfx940_xdl;
+  MFMAVariant Variant;
 };
 
 struct MFMA_F8F6F4_Info {
@@ -117,10 +135,6 @@ struct MFMA_F8F6F4_Info {
   unsigned F8F8Opcode;
   uint8_t NumRegsSrcA;
   uint8_t NumRegsSrcB;
-};
-
-struct CvtScaleF32_F32F16ToF8F4_Info {
-  unsigned Opcode;
 };
 
 /// Normalized WMMA or SWMMAC family used to select co-execution rules.
@@ -148,6 +162,14 @@ struct WMMAInstInfo {
   WMMAVariant CoExecVariant;
 };
 
+struct VOPCoexecClassInfo {
+  uint32_t Opcode;
+  uint8_t CoexecYounger;
+  uint8_t CoexecOlder;
+  uint8_t CoexecYounger64BitAndMul32;
+  uint8_t CoexecOlder64BitAndMul32;
+};
+
 #define GET_MIMGBaseOpcode_DECL
 #define GET_MIMGDim_DECL
 #define GET_MIMGEncoding_DECL
@@ -159,6 +181,7 @@ struct WMMAInstInfo {
 #define GET_isCvtScaleF32_F32F16ToF8F4Table_DECL
 #define GET_True16D16Table_DECL
 #define GET_WMMAInstInfoTable_DECL
+#define GET_VOPCoexecClassTable_DECL
 #include "AMDGPUGenSearchableTables.inc"
 
 using TargetIDSetting = AMDGPU::TargetIDSetting;
@@ -304,16 +327,6 @@ unsigned getOccupancyWithNumSGPRs(unsigned SGPRs, unsigned MaxWaves,
                                   unsigned TotalNumSGPRs, unsigned Granule,
                                   unsigned TrapReserve);
 
-/// \returns Number of VGPR blocks needed for given subtarget \p STI when
-/// \p NumVGPRs are used. We actually return the number of blocks -1, since
-/// that's what we encode.
-///
-/// For subtargets which support it, \p EnableWavefrontSize32 should match the
-/// ENABLE_WAVEFRONT_SIZE32 kernel descriptor field.
-unsigned getEncodedNumVGPRBlocks(
-    const MCSubtargetInfo &STI, unsigned NumVGPRs,
-    std::optional<bool> EnableWavefrontSize32 = std::nullopt);
-
 /// \returns Number of VGPR blocks that need to be allocated for the given
 /// subtarget \p STI when \p NumVGPRs are used.
 unsigned getAllocatedNumVGPRBlocks(
@@ -331,13 +344,16 @@ struct EncodingField {
   static constexpr unsigned Width = HighBit - LowBit + 1;
 
   using ValueType = unsigned;
+  static_assert(Width <= sizeof(ValueType) * 8);
   static constexpr ValueType Default = D;
 
   ValueType Value;
   constexpr EncodingField(ValueType Value) : Value(Value) {}
 
   constexpr uint64_t encode() const { return Value; }
-  static ValueType decode(uint64_t Encoded) { return Encoded; }
+  static ValueType decode(uint64_t Encoded) {
+    return static_cast<ValueType>(Encoded);
+  }
 };
 
 // Represents a single bit in an encoded value.
@@ -357,7 +373,7 @@ template <typename... Fields> struct EncodingFields {
 };
 
 LLVM_READONLY
-inline bool hasNamedOperand(uint64_t Opcode, OpName NamedIdx) {
+inline bool hasNamedOperand(uint32_t Opcode, OpName NamedIdx) {
   return getNamedOperandIdx(Opcode, NamedIdx) != -1;
 }
 
@@ -485,6 +501,20 @@ struct MIMGInfo {
 LLVM_READONLY
 const MIMGInfo *getMIMGInfo(unsigned Opc);
 
+struct VLdStIdxOpcodeInfo {
+  unsigned Opcode;
+  uint16_t BitWidth;
+  bool IsStore;
+  bool IsGPRIdx;
+};
+
+LLVM_READONLY
+const VLdStIdxOpcodeInfo *getVLdStIdxOpcodeInfoByOpcode(unsigned Opc);
+
+LLVM_READONLY
+const VLdStIdxOpcodeInfo *
+getVLdStIdxOpcodeInfoByKey(unsigned BitWidth, bool IsStore, bool IsGPRIdx);
+
 LLVM_READONLY
 int getMTBUFBaseOpcode(unsigned Opc);
 
@@ -545,6 +575,11 @@ bool isVOPC64DPP(unsigned Opc);
 LLVM_READONLY
 bool isVOPCAsmOnly(unsigned Opc);
 
+/// Returns true if this VOP3P opcode has no op_sel_hi field, in which case
+/// those bits are encoded as zero instead of defaulting to one.
+LLVM_READONLY
+bool hasNoOpSelHi(unsigned Opc);
+
 /// Returns true if MAI operation is a double precision GEMM.
 LLVM_READONLY
 bool getMAIIsDGEMM(unsigned Opc);
@@ -595,6 +630,30 @@ const MFMA_F8F6F4_Info *getWMMA_F8F6F4_WithFormatArgs(unsigned FmtA,
 LLVM_READONLY
 bool isValidWMMAScaleFmtCombination(unsigned AFmt, unsigned AScale,
                                     unsigned BFmt, unsigned BScale);
+
+/// \returns the matrix_a_fmt and matrix_b_fmt operands of an f8f6f4 WMMA.
+/// Works on both MCInst and MachineInstr.
+template <typename InstT>
+std::pair<unsigned, unsigned> getWMMAMatrixFmts(const InstT &MI) {
+  unsigned Opc = MI.getOpcode();
+  int AIdx = getNamedOperandIdx(Opc, OpName::matrix_a_fmt);
+  int BIdx = getNamedOperandIdx(Opc, OpName::matrix_b_fmt);
+  assert(AIdx != -1 && BIdx != -1 && "expected an f8f6f4 WMMA");
+  return {static_cast<unsigned>(MI.getOperand(AIdx).getImm()),
+          static_cast<unsigned>(MI.getOperand(BIdx).getImm())};
+}
+
+/// \returns true if either matrix input of an f8f6f4 WMMA is f8.
+template <typename InstT> bool isWMMAAnyF8(const InstT &MI) {
+  auto [AFmt, BFmt] = getWMMAMatrixFmts(MI);
+  return AFmt <= WMMA::MATRIX_FMT_BF8 || BFmt <= WMMA::MATRIX_FMT_BF8;
+}
+
+/// \returns true if both matrix inputs of an f8f6f4 WMMA are f4.
+template <typename InstT> bool isWMMABothF4(const InstT &MI) {
+  auto [AFmt, BFmt] = getWMMAMatrixFmts(MI);
+  return AFmt == WMMA::MATRIX_FMT_FP4 && BFmt == WMMA::MATRIX_FMT_FP4;
+}
 
 LLVM_READONLY
 const GcnBufferFormatInfo *getGcnBufferFormatInfo(uint8_t BitsPerComp,
@@ -964,14 +1023,9 @@ bool isDPMACCInstruction(unsigned Opc);
 LLVM_READONLY
 unsigned mapWMMA2AddrTo3AddrOpcode(unsigned Opc);
 
-LLVM_READONLY
-unsigned mapWMMA3AddrTo2AddrOpcode(unsigned Opc);
-
 void initDefaultAMDKernelCodeT(AMDGPUMCKernelCodeT &Header,
                                const MCSubtargetInfo &STI);
 
-bool isGroupSegment(const GlobalValue *GV);
-bool isGlobalSegment(const GlobalValue *GV);
 bool isReadOnlySegment(const GlobalValue *GV);
 
 /// \returns True if constants should be emitted to .text section for given
@@ -1170,6 +1224,9 @@ unsigned getXcntBitMask(const IsaVersion &Version);
 /// depends on the ISA version.
 unsigned getStorecntBitMask(const IsaVersion &Version);
 
+/// \returns barrier member count bit mask in M0 for given isa \p Version.
+unsigned getBarrierMemberCountBitMask(const IsaVersion &Version);
+
 namespace Hwreg {
 
 using HwregId = EncodingField<5, 0>;
@@ -1178,7 +1235,9 @@ using HwregOffset = EncodingField<10, 6>;
 struct HwregSize : EncodingField<15, 11, 32> {
   using EncodingField::EncodingField;
   constexpr uint64_t encode() const { return Value - 1; }
-  static ValueType decode(uint64_t Encoded) { return Encoded + 1; }
+  static ValueType decode(uint64_t Encoded) {
+    return static_cast<ValueType>(Encoded + 1);
+  }
 };
 
 using HwregEncoding = EncodingFields<HwregId, HwregOffset, HwregSize>;
@@ -1478,7 +1537,6 @@ constexpr bool mayTailCallThisCC(CallingConv::ID CC) {
   }
 }
 
-bool hasXNACK(const MCSubtargetInfo &STI);
 bool hasMIMG_R128(const MCSubtargetInfo &STI);
 bool hasA16(const MCSubtargetInfo &STI);
 bool hasG16(const MCSubtargetInfo &STI);
@@ -1536,7 +1594,8 @@ bool hasPrivateApertureRegs(const MCSubtargetInfo &STI);
 bool hasVOPD(const MCSubtargetInfo &STI);
 bool hasDPPSrc1SGPR(const MCSubtargetInfo &STI);
 
-int getTotalNumVGPRs(bool has90AInsts, int32_t ArgNumAGPR, int32_t ArgNumVGPR);
+uint32_t getTotalNumVGPRs(bool has90AInsts, uint32_t ArgNumAGPR,
+                          uint32_t ArgNumVGPR);
 unsigned hasKernargPreload(const MCSubtargetInfo &STI);
 bool hasSMRDSignedImmOffset(const MCSubtargetInfo &ST);
 
@@ -1583,9 +1642,6 @@ bool isKImmOperand(const MCInstrDesc &Desc, unsigned OpNo);
 
 /// Is this floating-point operand?
 bool isSISrcFPOperand(const MCInstrDesc &Desc, unsigned OpNo);
-
-/// Does this operand support only inlinable literals?
-bool isSISrcInlinableOperand(const MCInstrDesc &Desc, unsigned OpNo);
 
 /// Get the size in bits of a register from the register class \p RC.
 unsigned getRegBitWidth(unsigned RCID);
@@ -1660,8 +1716,8 @@ bool isInlinableLiteral64(int64_t Literal, bool HasInv2Pi);
 LLVM_READNONE
 bool isInlinableLiteral32(int32_t Literal, bool HasInv2Pi);
 
-LLVM_READNONE
-bool isInlinableLiteralBF16(int16_t Literal, bool HasInv2Pi);
+bool isInlinableLiteralBF16(int16_t Literal, bool HasInv2Pi,
+                            bool *IsBF16 = nullptr);
 
 LLVM_READNONE
 bool isInlinableLiteralFP16(int16_t Literal, bool HasInv2Pi);
@@ -1768,11 +1824,36 @@ bool isDPALU_DPP32BitOpc(unsigned Opc);
 bool isDPALU_DPP(const MCInstrDesc &OpDesc, const MCInstrInfo &MII,
                  const MCSubtargetInfo &ST);
 
+/// \returns true if an instruction is a VOP3 DPP REV-type where DPP applies to
+/// src1, so it must be a VGPR even on targets with FeatureDPPSrc1SGPR.
+bool isVOP3DPPSrc1RevOpc(const MCSubtargetInfo &STI, unsigned Opc);
+
 /// \returns true if the intrinsic is divergent
 bool isIntrinsicSourceOfDivergence(unsigned IntrID);
 
 /// \returns true if the intrinsic is uniform
 bool isIntrinsicAlwaysUniform(unsigned IntrID);
+
+/// Return true if we can easily prove that \p V is uniform at \p CtxI.
+bool isTriviallyUniform(const Value *V, const Instruction *CtxI);
+
+/// Return true if we can easily prove that use \p U is uniform.
+bool isTriviallyUniform(const Use &U);
+
+/// \returns true if the intrinsic executes an LDSDMA operation
+bool isLDSDMAIntrinsic(unsigned IntrID);
+
+/// \returns the index of the f32 scale argument of a V_CVT_SCALEF32_*
+/// conversion to a narrow format, or std::nullopt for any other intrinsic.
+/// These instructions only read the bits of the scale given by
+/// getExponentOnlyScaleDemandedBits().
+std::optional<unsigned> getExponentOnlyScaleArgIdx(unsigned IntrID);
+
+/// \returns the bits of an exponent-only scale argument that are read: the
+/// exponent field of the f32 value.
+inline APInt getExponentOnlyScaleDemandedBits() {
+  return APInt::getBitsSet(32, 23, 31);
+}
 
 /// \returns a register class for the physical register \p Reg if it is a VGPR
 /// or nullptr otherwise.
@@ -1825,8 +1906,6 @@ public:
   bool isVariableDims() const { return getKind() == Kind::VariableDims; }
 
   void setUnknown() { *this = ClusterDimsAttr(Kind::Unknown); }
-
-  void setNoCluster() { *this = ClusterDimsAttr(Kind::NoCluster); }
 
   void setVariableDims() { *this = ClusterDimsAttr(Kind::VariableDims); }
 

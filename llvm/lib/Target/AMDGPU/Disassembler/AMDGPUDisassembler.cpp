@@ -45,7 +45,9 @@ using namespace llvm::MCD;
 
 #define SGPR_MAX                                                               \
   (isGFX10Plus() ? AMDGPU::EncValues::SGPR_MAX_GFX10                           \
-                 : AMDGPU::EncValues::SGPR_MAX_SI)
+   : STI.hasFeature(AMDGPU::FeatureGCN3Encoding)                               \
+       ? AMDGPU::EncValues::SGPR_MAX_VI                                        \
+       : AMDGPU::EncValues::SGPR_MAX_SI)
 
 using DecodeStatus = llvm::MCDisassembler::DecodeStatus;
 
@@ -59,13 +61,9 @@ AMDGPUDisassembler::AMDGPUDisassembler(const MCSubtargetInfo &STI,
     : MCDisassembler(STI, Ctx), MCII(MCII), MRI(*Ctx.getRegisterInfo()),
       MAI(Ctx.getAsmInfo()),
       HwModeRegClass(STI.getHwMode(MCSubtargetInfo::HwMode_RegInfo)),
-      TargetMaxInstBytes(MAI.getMaxInstLength(&STI)),
+      TargetMaxInstBytes(AMDGPU::getMaxInstLength(STI)),
       TargetID(AMDGPU::createAMDGPUTargetID(STI, "")),
       CodeObjectVersion(AMDGPU::getDefaultAMDHSACodeObjectVersion()) {
-  // ToDo: AMDGPUDisassembler supports only VI ISA.
-  if (!STI.hasFeature(AMDGPU::FeatureGCN3Encoding) && !isGFX10Plus())
-    reportFatalUsageError("disassembly not yet supported for subtarget");
-
   for (auto [Symbol, Code] : AMDGPU::UCVersion::getGFXVersions())
     createConstantSymbolExpr(Symbol, Code);
 
@@ -101,6 +99,9 @@ void AMDGPUDisassembler::emitTargetIDIfSupported(raw_ostream &OS,
 
   // Add xnack and sramecc from ELF flags (v4 format)
   if (CodeObjectVersion >= AMDGPU::AMDHSA_COV4) {
+    // Hardwired-on features are not selectable target-ID modifiers.
+    bool SramEccHardwiredOn = TargetID.isSramEccSupported() &&
+                              !STI.hasFeature(AMDGPU::FeatureSRAMECCOnOffModes);
     unsigned SrameccSetting = EFlags & ELF::EF_AMDGPU_FEATURE_SRAMECC_V4;
     switch (SrameccSetting) {
     case ELF::EF_AMDGPU_FEATURE_SRAMECC_UNSUPPORTED_V4:
@@ -110,11 +111,13 @@ void AMDGPUDisassembler::emitTargetIDIfSupported(raw_ostream &OS,
       break;
     case ELF::EF_AMDGPU_FEATURE_SRAMECC_OFF_V4:
       TargetID.setSramEccSetting(AMDGPU::TargetIDSetting::Off);
-      OS << ":sramecc-";
+      if (!SramEccHardwiredOn)
+        OS << ":sramecc-";
       break;
     case ELF::EF_AMDGPU_FEATURE_SRAMECC_ON_V4:
       TargetID.setSramEccSetting(AMDGPU::TargetIDSetting::On);
-      OS << ":sramecc+";
+      if (!SramEccHardwiredOn)
+        OS << ":sramecc+";
       break;
     }
 
@@ -164,7 +167,18 @@ static int insertNamedMCOperand(MCInst &MI, const MCOperand &Op,
   return OpIdx;
 }
 
-static DecodeStatus decodeSOPPBrTarget(MCInst &Inst, unsigned Imm,
+static DecodeStatus decodeClamp(MCInst &Inst, unsigned Imm, uint64_t Addr,
+                                const MCDisassembler *Decoder) {
+  Inst.addOperand(MCOperand::createImm(Imm));
+  return MCDisassembler::Success;
+}
+
+static DecodeStatus decodeClamp(MCInst &Inst, const MCDisassembler *Decoder) {
+  Inst.addOperand(MCOperand::createImm(0));
+  return MCDisassembler::Success;
+}
+
+static DecodeStatus decodeSOPPBrTarget(MCInst &Inst, uint64_t Imm,
                                        uint64_t Addr,
                                        const MCDisassembler *Decoder) {
   const auto *DAsm = static_cast<const AMDGPUDisassembler *>(Decoder);
@@ -177,7 +191,7 @@ static DecodeStatus decodeSOPPBrTarget(MCInst &Inst, unsigned Imm,
   return addOperand(Inst, MCOperand::createImm(Imm));
 }
 
-static DecodeStatus decodeSMEMOffset(MCInst &Inst, unsigned Imm, uint64_t Addr,
+static DecodeStatus decodeSMEMOffset(MCInst &Inst, uint64_t Imm, uint64_t Addr,
                                      const MCDisassembler *Decoder) {
   const auto *DAsm = static_cast<const AMDGPUDisassembler *>(Decoder);
   int64_t Offset;
@@ -191,60 +205,80 @@ static DecodeStatus decodeSMEMOffset(MCInst &Inst, unsigned Imm, uint64_t Addr,
   return addOperand(Inst, MCOperand::createImm(Offset));
 }
 
-static DecodeStatus decodeBoolReg(MCInst &Inst, unsigned Val, uint64_t Addr,
-                                  const MCDisassembler *Decoder) {
+static DecodeStatus decodeSMEMOffsetPCRel(MCInst &Inst, uint64_t Imm,
+                                          uint64_t Addr,
+                                          const MCDisassembler *Decoder) {
   const auto *DAsm = static_cast<const AMDGPUDisassembler *>(Decoder);
-  return addOperand(Inst, DAsm->decodeBoolReg(Inst, Val));
+
+  // Signed 24-bit byte offset from the next instruction. The encoding is 8
+  // bytes, so the target address is PC + 8 + offset.
+  int64_t Target = SignExtend64<24>(Imm) + 8 + Addr;
+  if (DAsm->tryAddingSymbolicOperand(Inst, Target, Addr, /*IsBranch=*/true,
+                                     /*Offset=*/4, /*OpSize=*/3,
+                                     /*InstSize=*/8))
+    return MCDisassembler::Success;
+  return addOperand(Inst, MCOperand::createImm(SignExtend64<24>(Imm)));
 }
 
-static DecodeStatus decodeSplitBarrier(MCInst &Inst, unsigned Val,
+static DecodeStatus decodeBoolReg(MCInst &Inst, uint64_t Val, uint64_t Addr,
+                                  const MCDisassembler *Decoder) {
+  const auto *DAsm = static_cast<const AMDGPUDisassembler *>(Decoder);
+  return addOperand(Inst,
+                    DAsm->decodeBoolReg(Inst, static_cast<unsigned>(Val)));
+}
+
+static DecodeStatus decodeSplitBarrier(MCInst &Inst, uint64_t Val,
                                        uint64_t Addr,
                                        const MCDisassembler *Decoder) {
   const auto *DAsm = static_cast<const AMDGPUDisassembler *>(Decoder);
-  return addOperand(Inst, DAsm->decodeSplitBarrier(Inst, Val));
+  return addOperand(Inst,
+                    DAsm->decodeSplitBarrier(Inst, static_cast<unsigned>(Val)));
 }
 
-static DecodeStatus decodeDpp8FI(MCInst &Inst, unsigned Val, uint64_t Addr,
+static DecodeStatus decodeDpp8FI(MCInst &Inst, uint64_t Val, uint64_t Addr,
                                  const MCDisassembler *Decoder) {
   const auto *DAsm = static_cast<const AMDGPUDisassembler *>(Decoder);
-  return addOperand(Inst, DAsm->decodeDpp8FI(Val));
+  return addOperand(Inst, DAsm->decodeDpp8FI(static_cast<unsigned>(Val)));
 }
 
 #define DECODE_OPERAND(StaticDecoderName, DecoderName)                         \
-  static DecodeStatus StaticDecoderName(MCInst &Inst, unsigned Imm,            \
+  static DecodeStatus StaticDecoderName(MCInst &Inst, uint64_t Imm,            \
                                         uint64_t /*Addr*/,                     \
                                         const MCDisassembler *Decoder) {       \
     auto DAsm = static_cast<const AMDGPUDisassembler *>(Decoder);              \
-    return addOperand(Inst, DAsm->DecoderName(Imm));                           \
+    return addOperand(Inst, DAsm->DecoderName(static_cast<unsigned>(Imm)));    \
   }
 
 // Decoder for registers, decode directly using RegClassID. Imm(8-bit) is
 // number of register. Used by VGPR only and AGPR only operands.
 #define DECODE_OPERAND_REG_8(RegClass)                                         \
   static DecodeStatus Decode##RegClass##RegisterClass(                         \
-      MCInst &Inst, unsigned Imm, uint64_t /*Addr*/,                           \
+      MCInst &Inst, uint64_t Imm, uint64_t /*Addr*/,                           \
       const MCDisassembler *Decoder) {                                         \
     assert(Imm < (1 << 8) && "8-bit encoding");                                \
     auto DAsm = static_cast<const AMDGPUDisassembler *>(Decoder);              \
-    return addOperand(                                                         \
-        Inst, DAsm->createRegOperand(AMDGPU::RegClass##RegClassID, Imm));      \
+    return addOperand(Inst,                                                    \
+                      DAsm->createRegOperand(AMDGPU::RegClass##RegClassID,     \
+                                             static_cast<unsigned>(Imm)));     \
   }
 
 #define DECODE_SrcOp(Name, EncSize, OpWidth, EncImm)                           \
-  static DecodeStatus Name(MCInst &Inst, unsigned Imm, uint64_t /*Addr*/,      \
+  static DecodeStatus Name(MCInst &Inst, uint64_t Imm, uint64_t /*Addr*/,      \
                            const MCDisassembler *Decoder) {                    \
     if (!isUInt<EncSize>(Imm))                                                 \
       return MCDisassembler::Fail;                                             \
     auto DAsm = static_cast<const AMDGPUDisassembler *>(Decoder);              \
-    return addOperand(Inst, DAsm->decodeSrcOp(Inst, OpWidth, EncImm));         \
+    return addOperand(Inst, DAsm->decodeSrcOp(Inst, OpWidth,                   \
+                                              static_cast<unsigned>(EncImm))); \
   }
 
 static DecodeStatus decodeSrcOp(MCInst &Inst, unsigned EncSize,
-                                unsigned OpWidth, unsigned Imm, unsigned EncImm,
+                                unsigned OpWidth, uint64_t Imm, uint64_t EncImm,
                                 const MCDisassembler *Decoder) {
-  assert(Imm < (1U << EncSize) && "Operand doesn't fit encoding!");
+  assert(Imm < (1ULL << EncSize) && "Operand doesn't fit encoding!");
   const auto *DAsm = static_cast<const AMDGPUDisassembler *>(Decoder);
-  return addOperand(Inst, DAsm->decodeSrcOp(Inst, OpWidth, EncImm));
+  return addOperand(
+      Inst, DAsm->decodeSrcOp(Inst, OpWidth, static_cast<unsigned>(EncImm)));
 }
 
 // Decode an indexed-resource (rsrcidx) 9-bit srsrc field into a 32-bit index
@@ -295,7 +329,7 @@ static DecodeStatus decodeRsrcReg256(MCInst &Inst, unsigned Imm,
 // Set Imm{8} to 1 (IS_VGPR) to decode using 'enum10' from decodeSrcOp.
 // Used by AV_ register classes (AGPR or VGPR only register operands).
 template <unsigned OpWidth>
-static DecodeStatus decodeAV10(MCInst &Inst, unsigned Imm, uint64_t /* Addr */,
+static DecodeStatus decodeAV10(MCInst &Inst, uint64_t Imm, uint64_t /* Addr */,
                                const MCDisassembler *Decoder) {
   return decodeSrcOp(Inst, 10, OpWidth, Imm, Imm | AMDGPU::EncValues::IS_VGPR,
                      Decoder);
@@ -303,7 +337,7 @@ static DecodeStatus decodeAV10(MCInst &Inst, unsigned Imm, uint64_t /* Addr */,
 
 // Decoder for Src(9-bit encoding) registers only.
 template <unsigned OpWidth>
-static DecodeStatus decodeSrcReg9(MCInst &Inst, unsigned Imm,
+static DecodeStatus decodeSrcReg9(MCInst &Inst, uint64_t Imm,
                                   uint64_t /* Addr */,
                                   const MCDisassembler *Decoder) {
   return decodeSrcOp(Inst, 9, OpWidth, Imm, Imm, Decoder);
@@ -313,7 +347,7 @@ static DecodeStatus decodeSrcReg9(MCInst &Inst, unsigned Imm,
 // Imm{9} to 1 (set acc) and decode using 'enum10' from decodeSrcOp, registers
 // only.
 template <unsigned OpWidth>
-static DecodeStatus decodeSrcA9(MCInst &Inst, unsigned Imm, uint64_t /* Addr */,
+static DecodeStatus decodeSrcA9(MCInst &Inst, uint64_t Imm, uint64_t /* Addr */,
                                 const MCDisassembler *Decoder) {
   // A clear Imm{8} names an SGPR or an inline constant, which this
   // register-only operand cannot hold.
@@ -325,7 +359,7 @@ static DecodeStatus decodeSrcA9(MCInst &Inst, unsigned Imm, uint64_t /* Addr */,
 // Decoder for 'enum10' from decodeSrcOp, Imm{0-8} is 9-bit Src encoding
 // Imm{9} is acc, registers only.
 template <unsigned OpWidth>
-static DecodeStatus decodeSrcAV10(MCInst &Inst, unsigned Imm,
+static DecodeStatus decodeSrcAV10(MCInst &Inst, uint64_t Imm,
                                   uint64_t /* Addr */,
                                   const MCDisassembler *Decoder) {
   // A clear Imm{8} names an SGPR or an inline constant, which this
@@ -341,7 +375,7 @@ static DecodeStatus decodeSrcAV10(MCInst &Inst, unsigned Imm,
 // decoded into constant matching the OperandType (important for floating point
 // types).
 template <unsigned OpWidth>
-static DecodeStatus decodeSrcRegOrImm9(MCInst &Inst, unsigned Imm,
+static DecodeStatus decodeSrcRegOrImm9(MCInst &Inst, uint64_t Imm,
                                        uint64_t /* Addr */,
                                        const MCDisassembler *Decoder) {
   return decodeSrcOp(Inst, 9, OpWidth, Imm, Imm, Decoder);
@@ -350,7 +384,7 @@ static DecodeStatus decodeSrcRegOrImm9(MCInst &Inst, unsigned Imm,
 // Decoder for Src(9-bit encoding) AGPR or immediate. Set Imm{9} to 1 (set acc)
 // and decode using 'enum10' from decodeSrcOp.
 template <unsigned OpWidth>
-static DecodeStatus decodeSrcRegOrImmA9(MCInst &Inst, unsigned Imm,
+static DecodeStatus decodeSrcRegOrImmA9(MCInst &Inst, uint64_t Imm,
                                         uint64_t /* Addr */,
                                         const MCDisassembler *Decoder) {
   return decodeSrcOp(Inst, 9, OpWidth, Imm, Imm | 512, Decoder);
@@ -400,31 +434,31 @@ DECODE_OPERAND_REG_8(AReg_256)
 DECODE_OPERAND_REG_8(AReg_512)
 DECODE_OPERAND_REG_8(AReg_1024)
 
-static DecodeStatus DecodeVGPR_16RegisterClass(MCInst &Inst, unsigned Imm,
+static DecodeStatus DecodeVGPR_16RegisterClass(MCInst &Inst, uint64_t Imm,
                                                uint64_t /*Addr*/,
                                                const MCDisassembler *Decoder) {
   assert(isUInt<10>(Imm) && "10-bit encoding expected");
   assert((Imm & (1 << 8)) == 0 && "Imm{8} should not be used");
 
   bool IsHi = Imm & (1 << 9);
-  unsigned RegIdx = Imm & 0xff;
+  unsigned RegIdx = static_cast<unsigned>(Imm & 0xff);
   const auto *DAsm = static_cast<const AMDGPUDisassembler *>(Decoder);
   return addOperand(Inst, DAsm->createVGPR16Operand(RegIdx, IsHi));
 }
 
 static DecodeStatus
-DecodeVGPR_16_Lo128RegisterClass(MCInst &Inst, unsigned Imm, uint64_t /*Addr*/,
+DecodeVGPR_16_Lo128RegisterClass(MCInst &Inst, uint64_t Imm, uint64_t /*Addr*/,
                                  const MCDisassembler *Decoder) {
   assert(isUInt<8>(Imm) && "8-bit encoding expected");
 
   bool IsHi = Imm & (1 << 7);
-  unsigned RegIdx = Imm & 0x7f;
+  unsigned RegIdx = static_cast<unsigned>(Imm & 0x7f);
   const auto *DAsm = static_cast<const AMDGPUDisassembler *>(Decoder);
   return addOperand(Inst, DAsm->createVGPR16Operand(RegIdx, IsHi));
 }
 
 template <unsigned OpWidth>
-static DecodeStatus decodeOperand_VSrcT16_Lo128(MCInst &Inst, unsigned Imm,
+static DecodeStatus decodeOperand_VSrcT16_Lo128(MCInst &Inst, uint64_t Imm,
                                                 uint64_t /*Addr*/,
                                                 const MCDisassembler *Decoder) {
   assert(isUInt<9>(Imm) && "9-bit encoding expected");
@@ -432,14 +466,16 @@ static DecodeStatus decodeOperand_VSrcT16_Lo128(MCInst &Inst, unsigned Imm,
   const auto *DAsm = static_cast<const AMDGPUDisassembler *>(Decoder);
   if (Imm & AMDGPU::EncValues::IS_VGPR) {
     bool IsHi = Imm & (1 << 7);
-    unsigned RegIdx = Imm & 0x7f;
+    unsigned RegIdx = static_cast<unsigned>(Imm & 0x7f);
     return addOperand(Inst, DAsm->createVGPR16Operand(RegIdx, IsHi));
   }
-  return addOperand(Inst, DAsm->decodeNonVGPRSrcOp(Inst, OpWidth, Imm & 0xFF));
+  return addOperand(
+      Inst, DAsm->decodeNonVGPRSrcOp(Inst, OpWidth,
+                                     static_cast<unsigned>(Imm & 0xFF)));
 }
 
 template <unsigned OpWidth>
-static DecodeStatus decodeOperand_VSrcT16(MCInst &Inst, unsigned Imm,
+static DecodeStatus decodeOperand_VSrcT16(MCInst &Inst, uint64_t Imm,
                                           uint64_t /*Addr*/,
                                           const MCDisassembler *Decoder) {
   assert(isUInt<10>(Imm) && "10-bit encoding expected");
@@ -447,13 +483,15 @@ static DecodeStatus decodeOperand_VSrcT16(MCInst &Inst, unsigned Imm,
   const auto *DAsm = static_cast<const AMDGPUDisassembler *>(Decoder);
   if (Imm & AMDGPU::EncValues::IS_VGPR) {
     bool IsHi = Imm & (1 << 9);
-    unsigned RegIdx = Imm & 0xff;
+    unsigned RegIdx = static_cast<unsigned>(Imm & 0xff);
     return addOperand(Inst, DAsm->createVGPR16Operand(RegIdx, IsHi));
   }
-  return addOperand(Inst, DAsm->decodeNonVGPRSrcOp(Inst, OpWidth, Imm & 0xFF));
+  return addOperand(
+      Inst, DAsm->decodeNonVGPRSrcOp(Inst, OpWidth,
+                                     static_cast<unsigned>(Imm & 0xFF)));
 }
 
-static DecodeStatus decodeOperand_VGPR_16(MCInst &Inst, unsigned Imm,
+static DecodeStatus decodeOperand_VGPR_16(MCInst &Inst, uint64_t Imm,
                                           uint64_t /*Addr*/,
                                           const MCDisassembler *Decoder) {
   assert(isUInt<10>(Imm) && "10-bit encoding expected");
@@ -463,15 +501,16 @@ static DecodeStatus decodeOperand_VGPR_16(MCInst &Inst, unsigned Imm,
   const auto *DAsm = static_cast<const AMDGPUDisassembler *>(Decoder);
 
   bool IsHi = Imm & (1 << 9);
-  unsigned RegIdx = Imm & 0xff;
+  unsigned RegIdx = static_cast<unsigned>(Imm & 0xff);
   return addOperand(Inst, DAsm->createVGPR16Operand(RegIdx, IsHi));
 }
 
-static DecodeStatus decodeOperand_KImmFP(MCInst &Inst, unsigned Imm,
+static DecodeStatus decodeOperand_KImmFP(MCInst &Inst, uint64_t Imm,
                                          uint64_t Addr,
                                          const MCDisassembler *Decoder) {
   const auto *DAsm = static_cast<const AMDGPUDisassembler *>(Decoder);
-  return addOperand(Inst, DAsm->decodeMandatoryLiteralConstant(Imm));
+  return addOperand(
+      Inst, DAsm->decodeMandatoryLiteralConstant(static_cast<unsigned>(Imm)));
 }
 
 static DecodeStatus decodeOperand_KImmFP64(MCInst &Inst, uint64_t Imm,
@@ -481,31 +520,34 @@ static DecodeStatus decodeOperand_KImmFP64(MCInst &Inst, uint64_t Imm,
   return addOperand(Inst, DAsm->decodeMandatoryLiteral64Constant(Imm));
 }
 
-static DecodeStatus decodeOperandVOPDDstY(MCInst &Inst, unsigned Val,
+static DecodeStatus decodeOperandVOPDDstY(MCInst &Inst, uint64_t Val,
                                           uint64_t Addr, const void *Decoder) {
   const auto *DAsm = static_cast<const AMDGPUDisassembler *>(Decoder);
-  return addOperand(Inst, DAsm->decodeVOPDDstYOp(Inst, Val));
+  return addOperand(Inst,
+                    DAsm->decodeVOPDDstYOp(Inst, static_cast<unsigned>(Val)));
 }
 
-static DecodeStatus decodeAVLdSt(MCInst &Inst, unsigned Imm, unsigned Opw,
+static DecodeStatus decodeAVLdSt(MCInst &Inst, uint64_t Imm, unsigned Opw,
                                  const MCDisassembler *Decoder) {
   const auto *DAsm = static_cast<const AMDGPUDisassembler *>(Decoder);
-  return addOperand(Inst, DAsm->decodeSrcOp(Inst, Opw, Imm | 256));
+  return addOperand(
+      Inst, DAsm->decodeSrcOp(Inst, Opw, static_cast<unsigned>(Imm | 256)));
 }
 
 template <unsigned Opw>
-static DecodeStatus decodeAVLdSt(MCInst &Inst, unsigned Imm,
+static DecodeStatus decodeAVLdSt(MCInst &Inst, uint64_t Imm,
                                  uint64_t /* Addr */,
                                  const MCDisassembler *Decoder) {
   return decodeAVLdSt(Inst, Imm, Opw, Decoder);
 }
 
-static DecodeStatus decodeOperand_VSrc_f64(MCInst &Inst, unsigned Imm,
+static DecodeStatus decodeOperand_VSrc_f64(MCInst &Inst, uint64_t Imm,
                                            uint64_t Addr,
                                            const MCDisassembler *Decoder) {
   assert(Imm < (1 << 9) && "9-bit encoding");
   const auto *DAsm = static_cast<const AMDGPUDisassembler *>(Decoder);
-  return addOperand(Inst, DAsm->decodeSrcOp(Inst, 64, Imm));
+  return addOperand(Inst,
+                    DAsm->decodeSrcOp(Inst, 64, static_cast<unsigned>(Imm)));
 }
 
 #define DECODE_SDWA(DecName) \
@@ -516,7 +558,7 @@ DECODE_SDWA(Src16)
 DECODE_SDWA(VopcDst)
 
 #define DECODE_SDWA_IMM_FIELD(Name, MaxImm)                                    \
-  static DecodeStatus Name(MCInst &Inst, unsigned Imm, uint64_t /* Addr */,    \
+  static DecodeStatus Name(MCInst &Inst, uint64_t Imm, uint64_t /* Addr */,    \
                            const MCDisassembler * /* Decoder */) {             \
     if (Imm > (MaxImm))                                                        \
       return MCDisassembler::Fail;                                             \
@@ -531,11 +573,11 @@ DECODE_SDWA_IMM_FIELD(decodeSDWADstUnused,
                       AMDGPU::SDWA::DstUnused::UNUSED_PRESERVE)
 #undef DECODE_SDWA_IMM_FIELD
 
-static DecodeStatus decodeVersionImm(MCInst &Inst, unsigned Imm,
+static DecodeStatus decodeVersionImm(MCInst &Inst, uint64_t Imm,
                                      uint64_t /* Addr */,
                                      const MCDisassembler *Decoder) {
   const auto *DAsm = static_cast<const AMDGPUDisassembler *>(Decoder);
-  return addOperand(Inst, DAsm->decodeVersionImm(Imm));
+  return addOperand(Inst, DAsm->decodeVersionImm(static_cast<unsigned>(Imm)));
 }
 
 #include "AMDGPUGenDisassemblerTables.inc"
@@ -813,8 +855,16 @@ DecodeStatus AMDGPUDisassembler::getInstruction(MCInst &MI, uint64_t &Size,
           tryDecodeInst(DecoderTableGFX90A64, MI, QW, Address, CS))
         break;
 
-      if ((isVI() || isGFX9()) &&
-          tryDecodeInst(DecoderTableGFX864, MI, QW, Address, CS))
+      if (tryDecodeInst(DecoderTableGFX764, MI, QW, Address, CS))
+        break;
+
+      if (tryDecodeInst(DecoderTableGFX664, MI, QW, Address, CS))
+        break;
+
+      if (tryDecodeInst(DecoderTableGFX6GFX764, MI, QW, Address, CS))
+        break;
+
+      if (tryDecodeInst(DecoderTableGFX864, MI, QW, Address, CS))
         break;
 
       if (isGFX9() && tryDecodeInst(DecoderTableGFX964, MI, QW, Address, CS))
@@ -867,6 +917,12 @@ DecodeStatus AMDGPUDisassembler::getInstruction(MCInst &MI, uint64_t &Size,
     // Try decode 32-bit instruction
     if (Bytes.size() >= 4) {
       const uint32_t DW = eatBytes<uint32_t>(Bytes);
+
+      if (tryDecodeInst(DecoderTableGFX732, MI, DW, Address, CS))
+        break;
+
+      if (tryDecodeInst(DecoderTableGFX6GFX732, MI, DW, Address, CS))
+        break;
 
       if ((isVI() || isGFX9()) &&
           tryDecodeInst(DecoderTableGFX832, MI, DW, Address, CS))
@@ -956,10 +1012,6 @@ DecodeStatus AMDGPUDisassembler::getInstruction(MCInst &MI, uint64_t &Size,
                          AMDGPU::OpName::src2_modifiers);
   }
 
-  if (SIInstrFlags::isDS(*MCII, MI) && !AMDGPU::hasGDS(STI)) {
-    insertNamedMCOperand(MI, MCOperand::createImm(0), AMDGPU::OpName::gds);
-  }
-
   if (SIInstrFlags::isMUBUF(*MCII, MI) || SIInstrFlags::isFLAT(*MCII, MI) ||
       SIInstrFlags::isSMRD(*MCII, MI)) {
     int CPolPos = AMDGPU::getNamedOperandIdx(MI.getOpcode(),
@@ -1009,6 +1061,9 @@ DecodeStatus AMDGPUDisassembler::getInstruction(MCInst &MI, uint64_t &Size,
       MI.insert(SWZIter, MCOperand::createImm(0));
     }
   }
+
+  // The IsAsync operand of LDS DMA loads is not encoded.
+  insertNamedMCOperand(MI, MCOperand::createImm(0), AMDGPU::OpName::IsAsync);
 
   const MCInstrDesc &Desc = MCII->get(MI.getOpcode());
   if (SIInstrFlags::isMIMG(Desc)) {
@@ -1453,11 +1508,8 @@ void AMDGPUDisassembler::convertMIMGInst(MCInst &MI) const {
       AMDGPU::getMIMGBaseOpcodeInfo(Info->BaseOpcode);
 
   assert(VDataIdx != -1);
-  if (BaseOpcode->BVH) {
-    // Add A16 operand for intersect_ray instructions
-    addOperand(MI, MCOperand::createImm(BaseOpcode->A16));
+  if (BaseOpcode->BVH)
     return;
-  }
 
   bool IsAtomic = (VDstIdx != -1);
   bool IsGather4 = SIInstrFlags::isGather4(*MCII, MI);
@@ -1681,8 +1733,6 @@ MCOperand AMDGPUDisassembler::createRegOperand(unsigned RegClassID,
 inline
 MCOperand AMDGPUDisassembler::createSRegOperand(unsigned SRegClassID,
                                                 unsigned Val) const {
-  // ToDo: SI/CI have 104 SGPRs, VI - 102
-  // Valery: here we accepting as much as we can, let assembler sort it out
   int shift = 0;
   switch (SRegClassID) {
   case AMDGPU::SGPR_32RegClassID:
@@ -1779,8 +1829,7 @@ AMDGPUDisassembler::decodeLiteralConstant(const MCInstrDesc &Desc,
     Literal = eatBytes<uint32_t>(Bytes);
   }
 
-  // For disassembling always assume all inline constants are available.
-  bool HasInv2Pi = true;
+  bool HasInv2Pi = STI.hasFeature(AMDGPU::FeatureInv2PiInlineImm);
 
   // Invalid instruction codes may contain literals for inline-only
   // operands, so we support them here as well.
@@ -2173,8 +2222,11 @@ MCOperand AMDGPUDisassembler::decodeNonVGPRSrcOp(const MCInst &Inst,
     return createSRegOperand(*ClassId, TTmpIdx);
   }
 
+  unsigned InlineFPMax = STI.hasFeature(AMDGPU::FeatureInv2PiInlineImm)
+                             ? INLINE_FLOATING_C_MAX
+                             : INLINE_FLOATING_C_MAX_GFX6_GFX7;
   if ((INLINE_INTEGER_C_MIN <= Val && Val <= INLINE_INTEGER_C_MAX) ||
-      (INLINE_FLOATING_C_MIN <= Val && Val <= INLINE_FLOATING_C_MAX) ||
+      (INLINE_FLOATING_C_MIN <= Val && Val <= InlineFPMax) ||
       Val == LITERAL_CONST)
     return MCOperand::createImm(Val);
 
@@ -2225,8 +2277,18 @@ MCOperand AMDGPUDisassembler::decodeSpecialReg32(unsigned Val) const {
   // clang-format off
   case 102: return createRegOperand(FLAT_SCR_LO);
   case 103: return createRegOperand(FLAT_SCR_HI);
-  case 104: return createRegOperand(XNACK_MASK_LO);
-  case 105: return createRegOperand(XNACK_MASK_HI);
+  case 104:
+    if (STI.hasFeature(FeatureGCN3Encoding))
+      return createRegOperand(XNACK_MASK_LO);
+    if (STI.hasFeature(FeatureFlatAddressSpace))
+      return createRegOperand(FLAT_SCR_LO);
+    break;
+  case 105:
+    if (STI.hasFeature(FeatureGCN3Encoding))
+      return createRegOperand(XNACK_MASK_HI);
+    if (STI.hasFeature(FeatureFlatAddressSpace))
+      return createRegOperand(FLAT_SCR_HI);
+    break;
   case 106: return createRegOperand(VCC_LO);
   case 107: return createRegOperand(VCC_HI);
   case 108: return createRegOperand(TBA_LO);
@@ -2276,7 +2338,12 @@ MCOperand AMDGPUDisassembler::decodeSpecialReg64(unsigned Val) const {
 
   switch (Val) {
   case 102: return createRegOperand(FLAT_SCR);
-  case 104: return createRegOperand(XNACK_MASK);
+  case 104:
+    if (STI.hasFeature(FeatureGCN3Encoding))
+      return createRegOperand(XNACK_MASK);
+    if (STI.hasFeature(FeatureFlatAddressSpace))
+      return createRegOperand(FLAT_SCR);
+    break;
   case 106: return createRegOperand(VCC);
   case 108: return createRegOperand(TBA);
   case 110: return createRegOperand(TMA);

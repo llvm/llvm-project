@@ -8,12 +8,58 @@
 
 #include "mlir/Dialect/Utils/StaticValueUtils.h"
 #include "mlir/Dialect/Vector/IR/ScalableValueBoundsConstraintSet.h"
+#include "mlir/Dialect/Vector/Transforms/Passes.h"
 #include "mlir/Dialect/Vector/Transforms/VectorTransforms.h"
 #include "mlir/Interfaces/FunctionInterfaces.h"
+
+namespace mlir {
+namespace vector {
+
+#define GEN_PASS_DEF_ELIMINATEVECTORMASKS
+#include "mlir/Dialect/Vector/Transforms/Passes.h.inc"
+
+} // namespace vector
+} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::vector;
 namespace {
+/// Attempts to resolve a CreateMaskOp to an all-false constant mask. A single
+/// nonpositive dimension makes the whole mask all-false.
+LogicalResult resolveAllFalseCreateMaskOp(IRRewriter &rewriter,
+                                          vector::CreateMaskOp createMaskOp) {
+  SmallVector<Value> unknownDims;
+  bool allFalse = false;
+  for (Value dimSize : createMaskOp.getOperands()) {
+    std::optional<int64_t> size = getConstantIntValue(dimSize);
+    if (!size)
+      size = getConstantVscaleMultiplier(dimSize);
+    if (size) {
+      if (*size <= 0) {
+        allFalse = true;
+        break;
+      }
+    } else {
+      unknownDims.push_back(dimSize);
+    }
+  }
+
+  if (!allFalse) {
+    ValueBoundsConstraintSet::Variable zero(rewriter.getIndexAttr(0));
+    allFalse = llvm::any_of(unknownDims, [&](Value dimSize) {
+      return ValueBoundsConstraintSet::compare(
+          dimSize, ValueBoundsConstraintSet::LE, zero);
+    });
+  }
+  if (!allFalse)
+    return failure();
+
+  auto allFalseMask = vector::ConstantMaskOp::create(
+      rewriter, createMaskOp.getLoc(), createMaskOp.getVectorType(),
+      ConstantMaskKind::AllFalse);
+  rewriter.replaceAllUsesWith(createMaskOp, allFalseMask);
+  return success();
+}
 
 /// Attempts to resolve a CreateMaskOp to an all-true constant mask. All-true
 /// masks can then be eliminated by simple folds. `vscaleRange` is required to
@@ -26,6 +72,14 @@ resolveAllTrueCreateMaskOp(IRRewriter &rewriter,
   auto maskType = createMaskOp.getVectorType();
   auto maskTypeDimScalableFlags = maskType.getScalableDims();
   auto maskTypeDimSizes = maskType.getShape();
+
+  // Special case: Rank zero shape.
+  constexpr std::array<int64_t, 1> rankZeroShape{1};
+  constexpr std::array<bool, 1> rankZeroScalableDims{false};
+  if (maskType.getRank() == 0) {
+    maskTypeDimSizes = rankZeroShape;
+    maskTypeDimScalableFlags = rankZeroScalableDims;
+  }
 
   struct UnknownMaskDim {
     size_t position;
@@ -124,16 +178,49 @@ void eliminateVectorMasks(IRRewriter &rewriter, FunctionOpInterface function,
 
   OpBuilder::InsertionGuard g(rewriter);
 
-  // Build worklist so we can safely insert new ops in
-  // `resolveAllTrueCreateMaskOp()`.
+  // Build worklist so we can safely insert new ops in the `resolve*` helpers.
   SmallVector<vector::CreateMaskOp> worklist;
   function.walk([&](vector::CreateMaskOp createMaskOp) {
     worklist.push_back(createMaskOp);
   });
 
   rewriter.setInsertionPointToStart(&function.front());
-  for (auto mask : worklist)
-    (void)resolveAllTrueCreateMaskOp(rewriter, mask, vscaleRange);
+  for (auto mask : worklist) {
+    if (succeeded(resolveAllTrueCreateMaskOp(rewriter, mask, vscaleRange)))
+      continue;
+    (void)resolveAllFalseCreateMaskOp(rewriter, mask);
+  }
 }
+
+namespace {
+struct EliminateVectorMasksPass
+    : public impl::EliminateVectorMasksBase<EliminateVectorMasksPass> {
+  using Base::Base;
+
+  // Checked here rather than in runOnOperation so that a bad range is reported
+  // once, not once per function.
+  LogicalResult initialize(MLIRContext *context) override {
+    bool unset = !vscaleMin && !vscaleMax;
+    bool valid = vscaleMin && vscaleMax && vscaleMin <= vscaleMax;
+    if (unset || valid)
+      return success();
+    return emitError(UnknownLoc::get(context))
+           << "invalid vscale range 'vscale-min="
+           << static_cast<unsigned>(vscaleMin)
+           << " vscale-max=" << static_cast<unsigned>(vscaleMax)
+           << "': expected both to be 0 (unknown), or both non-zero with "
+              "'vscale-min' <= 'vscale-max'";
+  }
+
+  void runOnOperation() override {
+    std::optional<VscaleRange> vscaleRange;
+    if (vscaleMin && vscaleMax)
+      vscaleRange = VscaleRange{vscaleMin, vscaleMax};
+
+    IRRewriter rewriter(&getContext());
+    eliminateVectorMasks(rewriter, getOperation(), vscaleRange);
+  }
+};
+} // namespace
 
 } // namespace mlir::vector

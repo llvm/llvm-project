@@ -318,7 +318,7 @@ def HasTinyEncoding : Predicate<"Subtarget->hasTinyEncoding()">,
                       AssemblerPredicate<(all_of FeatureTinyEncoding)>;
 
 def HasNonTinyEncoding : Predicate<"!Subtarget->hasTinyEncoding()">,
-                         AssemblerPredicate<(any_of (not FeatureTinyEncoding))>;
+                         AssemblerPredicate<(none_of FeatureTinyEncoding)>;
 
 // AVR specific condition code. These correspond to AVR_*_COND in
 // AVRInstrInfo.td. They must be kept in synch.
@@ -342,17 +342,15 @@ def AVR_COND_PL : PatLeaf<(i8 7)>;
 // pointer before prolog-epilog rewriting occurs.
 // Pessimistically assume ADJCALLSTACKDOWN / ADJCALLSTACKUP will become
 // sub / add which can clobber SREG.
-let Defs = [SP, SREG], Uses = [SP] in {
+// R31R30 is used to update SP during expansion, while it's unused if no
+// expansion happens (see AVRFrameLowering::eliminateCallFramePseudoInst). It
+// is usually free because it is a call-clobbered register, but we set it as a
+// def via a post ISel hook, since the register allocator might use it in rare
+// cases.
+let Defs = [SP, SREG], Uses = [SP], hasSideEffects = 1, hasPostISelHook = 1 in {
   def ADJCALLSTACKDOWN : Pseudo<(outs), (ins i16imm:$amt, i16imm:$amt2),
                                 "#ADJCALLSTACKDOWN",
                                 [(AVRcallseq_start timm:$amt, timm:$amt2)]>;
-
-  // R31R30 is used to update SP. It is normally free because it is a
-  // call-clobbered register but it is necessary to set it as a def as the
-  // register allocator might use it in rare cases (for rematerialization, it
-  // seems). hasSideEffects needs to be set to true so this instruction isn't
-  // considered dead.
-  let Defs = [R31R30], hasSideEffects = 1 in
   def ADJCALLSTACKUP : Pseudo<(outs), (ins i16imm:$amt1, i16imm:$amt2),
                               "#ADJCALLSTACKUP",
                               [(AVRcallseq_end timm:$amt1, timm:$amt2)]>;
@@ -1559,14 +1557,14 @@ def FRMIDX : Pseudo<(outs DLDREGS:$dst),
 // SP.
 let Defs = [SP], Uses = [SP], hasSideEffects = 0, mayStore = 1 in
 def STDSPQRr : StorePseudo<(outs), (ins memspi:$dst, GPR8NOZ:$src),
-                           "stdstk\t$dst, $src", [(store i8:$src, addr:$dst)]>;
+                           "stdstk\t$dst, $src", []>;
 
 // See the comment on STDSPQRr.
 // This pseudo is either converted to a regular store or a push which clobbers
 // SP.
 let Defs = [SP], Uses = [SP], hasSideEffects = 0, mayStore = 1 in
 def STDWSPQRr : StorePseudo<(outs), (ins memspi:$dt, DREGSNOZ:$src),
-                            "stdwstk\t$dt, $src", [(store i16:$src, addr:$dt)]>;
+                            "stdwstk\t$dt, $src", []>;
 
 // SP read/write pseudos.
 let hasSideEffects = 0 in {

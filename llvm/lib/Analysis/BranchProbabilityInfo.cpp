@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Analysis/BranchProbabilityInfo.h"
+#include "AnalysisOptions.h"
 #include "llvm/ADT/PostOrderIterator.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
@@ -38,7 +39,6 @@
 #include "llvm/Pass.h"
 #include "llvm/Support/BranchProbability.h"
 #include "llvm/Support/Casting.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
 #include <cassert>
@@ -48,15 +48,6 @@
 using namespace llvm;
 
 #define DEBUG_TYPE "branch-prob"
-
-static cl::opt<bool> PrintBranchProb(
-    "print-bpi", cl::init(false), cl::Hidden,
-    cl::desc("Print the branch probability info."));
-
-static cl::opt<std::string> PrintBranchProbFuncName(
-    "print-bpi-func-name", cl::Hidden,
-    cl::desc("The option to specify the name of the function "
-             "whose branch probability info is printed."));
 
 INITIALIZE_PASS_BEGIN(BranchProbabilityInfoWrapperPass, "branch-prob",
                       "Branch Probability Analysis", false, true)
@@ -506,18 +497,19 @@ computeUnlikelySuccessors(const BasicBlock *BB, const CycleInfo &CI, CycleRef C,
       if (!CmpLHSConst || !llvm::is_contained(successors(BB), B))
         continue;
       // First collapse InstChain
+      // Pass the Instruction when folding to access the denormal_fpenv.
       const DataLayout &DL = BB->getDataLayout();
       for (Instruction *I : llvm::reverse(InstChain)) {
-        CmpLHSConst = ConstantFoldBinaryOpOperands(
-            I->getOpcode(), CmpLHSConst, cast<Constant>(I->getOperand(1)), DL);
+        CmpLHSConst = ConstantFoldInstOperands(
+            I, {CmpLHSConst, cast<Constant>(I->getOperand(1))}, DL);
         if (!CmpLHSConst)
           break;
       }
       if (!CmpLHSConst)
         continue;
       // Now constant-evaluate the compare
-      Constant *Result = ConstantFoldCompareInstOperands(
-          Cmp->getPredicate(), CmpLHSConst, CmpConst, DL);
+      Constant *Result =
+          ConstantFoldInstOperands(Cmp, {CmpLHSConst, CmpConst}, DL);
       // If the result means we don't branch to the block then that block is
       // unlikely.
       if (Result && ((Result->isNullValue() && B == BI->getSuccessor(0)) ||
@@ -1206,8 +1198,9 @@ void BranchProbabilityInfo::calculate(const Function &F,
   EdgeStarts.clear();
   BPIConstruction(*this).calculate(F, CycleI, TLI, DT, PDT);
 
-  if (PrintBranchProb && (PrintBranchProbFuncName.empty() ||
-                          F.getName() == PrintBranchProbFuncName)) {
+  const AnalysisOptions &Opts = getAnalysisOptions(F);
+  if (Opts.print_bpi && (Opts.print_bpi_func_name.empty() ||
+                         F.getName() == Opts.print_bpi_func_name)) {
     print(dbgs());
   }
 }

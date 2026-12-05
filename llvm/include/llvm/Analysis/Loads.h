@@ -19,6 +19,7 @@
 #include "llvm/IR/GEPNoWrapFlags.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Compiler.h"
+#include <optional>
 
 namespace llvm {
 
@@ -27,6 +28,7 @@ class AssumptionCache;
 class DataLayout;
 class DominatorTree;
 class Instruction;
+class IRBuilderBase;
 class LoadInst;
 struct LoadStoreInstProperties;
 class Loop;
@@ -36,7 +38,6 @@ class ScalarEvolution;
 class SCEVPredicate;
 class StoreInst;
 template <typename T> class SmallVectorImpl;
-class TargetLibraryInfo;
 
 /// Returns true if V is always a dereferenceable pointer with alignment
 /// greater or equal than requested. If the context instruction is specified
@@ -79,7 +80,8 @@ LLVM_ABI bool isDereferenceablePointer(const Value *V, const APInt &Size,
 /// the address is already accessed.
 LLVM_ABI bool isSafeToLoadUnconditionally(Value *V, Align Alignment,
                                           const APInt &Size,
-                                          const SimplifyQuery &SQ);
+                                          const SimplifyQuery &SQ,
+                                          bool IgnoreFree = false);
 
 /// Return true if we can prove that the given load (which is assumed to be
 /// within the specified loop) would access only dereferenceable memory, and
@@ -117,7 +119,8 @@ isReadOnlyLoop(Loop *L, ScalarEvolution *SE, DominatorTree *DT,
 /// quick local scan of the basic block containing SQ.CtxI, to determine if
 /// the address is already accessed.
 LLVM_ABI bool isSafeToLoadUnconditionally(Value *V, Type *Ty, Align Alignment,
-                                          const SimplifyQuery &SQ);
+                                          const SimplifyQuery &SQ,
+                                          bool IgnoreFree = false);
 
 /// Return true if speculation of the given load must be suppressed to avoid
 /// ordering or interfering with an active sanitizer.  If not suppressed,
@@ -236,6 +239,67 @@ struct LinearExpression {
 /// multiple GEPs.
 LLVM_ABI LinearExpression decomposeLinearExpression(const DataLayout &DL,
                                                     Value *Ptr);
+
+/// A helper to analyze a load from a constant global.
+///
+/// Provides an API that allows canonicalizing the indices in generated code to
+/// allow comparing indexes with known indices, and to access the global
+/// elements with canonical index values at compile time.
+///
+/// Currently the analysis requires constant offsets to the global to be less
+/// than the stride, so the global is always accessed with 0 as the first valid
+/// index.
+///
+/// Canonicalization masks the index values to handle wrapping. `getElementAt`
+/// takes canonical indices, instead of index values that may wrap around to
+/// access the global.
+class ConstGlobalLoad {
+  LinearExpression Expr;
+  uint64_t ElementCount;
+  Type *EltTy;
+
+  ConstGlobalLoad(const DataLayout &DL, LinearExpression Expr,
+                  uint64_t ArrayElementCount, GlobalVariable *GV, Type *EltTy)
+      : Expr(std::move(Expr)), ElementCount(ArrayElementCount), EltTy(EltTy) {}
+
+public:
+  /// Analyze a load instruction to a linear expression that loads from a
+  /// constant global.
+  LLVM_ABI static std::optional<ConstGlobalLoad> fromLoadInst(LoadInst *LI);
+
+  /// Get the element of the global that the load instruction reads for the
+  /// given canonical index.
+  ///
+  /// This uses `ConstantFoldLoadFromConst` and returns null under the same
+  /// circumstances that `ConstantFoldLoadFromConst` returns null. (e.g. when
+  /// the value being loaded cannot be reinterpreted as the load type)
+  LLVM_ABI Constant *getElementAt(uint64_t Idx) const;
+
+  /// Number of elements that can be read from the global.
+  uint64_t getElementCount() const { return ElementCount; }
+
+  /// Build the canonicalized index that will index the global without
+  /// wrapping.
+  ///
+  /// When the offset calculations do not wrap, this returns the original index
+  /// value as-is.
+  ///
+  /// Otherwise this masks the index value as necessary to convert it into the
+  /// canonical index.
+  ///
+  /// After canonicalization, the index values can be compared against known
+  /// index values of global elements.
+  ///
+  /// When you don't need to compare canonical indices and just want to index
+  /// the table, `getIndex` can be used to get original index value.
+  LLVM_ABI Value *buildCanonicalIndex(IRBuilderBase &Builder) const;
+
+  /// Returns the index value of the linear expression that indexes the global.
+  ///
+  /// This can't be used to compare known canonical index values with runtime
+  /// values of the index, use `buildCanonicalIndex` for that.
+  Value *getIndex() const { return Expr.Index; }
+};
 }
 
 #endif
