@@ -22,8 +22,22 @@ using namespace lldb;
 using namespace lldb_private;
 using namespace lldb_private::postfix;
 
-static uint32_t ResolveLLDBRegisterNum(llvm::StringRef reg_name, llvm::Triple::ArchType arch_type) {
-  // lookup register name to get lldb register number
+// Resolves a register name from a frame-data (FPO) program to a DWARF
+// register number, for the same reason DWARFLocationExpression.cpp's
+// GetRegisterNumber() prefers GetDWARFRegisterNumber() over
+// GetLLDBRegisterNumber(): a DWARF number is architecture-standard and gets
+// translated correctly at evaluation time no matter how the live
+// RegisterContext was built, whereas an "LLDB-kind" index is only valid if
+// that RegisterContext happens to number its registers the same way
+// lldb-x86-register-enums.h does (not guaranteed -- e.g. a gdb-remote
+// connection to a stub with no target description, such as QEMU's `-s`,
+// numbers them differently; see CodeViewRegisterMapping.h). Frame-data
+// programs only ever reference general-purpose registers, which
+// GetDWARFRegisterNumber() fully covers for x86/x86_64, so there is no
+// fallback: an unresolvable register fails the whole program, same as
+// before this used GetLLDBRegisterNumber().
+static uint32_t ResolveDWARFRegisterNum(llvm::StringRef reg_name, llvm::Triple::ArchType arch_type) {
+  // lookup register name to get its codeview register id
   llvm::codeview::CPUType cpu_type;
   switch (arch_type) {
     case llvm::Triple::ArchType::aarch64:
@@ -46,7 +60,7 @@ static uint32_t ResolveLLDBRegisterNum(llvm::StringRef reg_name, llvm::Triple::A
     return LLDB_INVALID_REGNUM;
 
   auto reg_id = static_cast<llvm::codeview::RegisterId>(it->value());
-  return npdb::GetLLDBRegisterNumber(arch_type, reg_id);
+  return npdb::GetDWARFRegisterNumber(arch_type, reg_id);
 }
 
 static Node *ResolveFPOProgram(llvm::StringRef program,
@@ -67,7 +81,7 @@ static Node *ResolveFPOProgram(llvm::StringRef program,
           }
 
           uint32_t reg_num =
-              ResolveLLDBRegisterNum(symbol.GetName().drop_front(1), arch_type);
+              ResolveDWARFRegisterNum(symbol.GetName().drop_front(1), arch_type);
 
           if (reg_num == LLDB_INVALID_REGNUM)
             return nullptr;
