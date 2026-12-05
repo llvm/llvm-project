@@ -3368,6 +3368,7 @@ void JoinVals::pruneSubRegValues(
     SmallVectorImpl<std::pair<LaneBitmask, SlotIndex>> &PHIKills) {
   // Look for values being erased.
   bool DidPrune = false;
+  SmallPtrSet<LiveInterval::SubRange *, 4> PrunedSubRanges;
   for (unsigned i = 0, e = LR.getNumValNums(); i != e; ++i) {
     Val &V = Vals[i];
     // We should trigger in all cases in which eraseInstrs() does something.
@@ -3401,9 +3402,17 @@ void JoinVals::pruneSubRegValues(
         SmallVector<SlotIndex, 8> EndPoints;
         LIS->pruneValue(S, Def, &EndPoints);
         DidPrune = true;
-        // Mark value number as unused.
-        if (ValueOut->def == Def)
-          ValueOut->markUnused();
+
+        // We may need to eliminate the subrange if the copy introduced a live
+        // out undef value, or clean up dead defs if the value is removed.
+        if (ValueOut->isPHIDef() || ValueOut->def == Def)
+          ShrinkMask |= S.LaneMask;
+
+        // Remove the value number.
+        if (ValueOut->def == Def) {
+          S.removeValNo(ValueOut);
+          PrunedSubRanges.insert(&S);
+        }
 
         if (V.Identical && S.Query(OtherDef).valueOutOrDead()) {
           // If V is identical to V.OtherVNI (and S was live at OtherDef),
@@ -3414,11 +3423,6 @@ void JoinVals::pruneSubRegValues(
           for (SlotIndex Kill : ValuePHIKills)
             PHIKills.emplace_back(S.LaneMask, Kill);
         }
-
-        // We may need to eliminate the subrange if the copy introduced a live
-        // out undef value.
-        if (ValueOut->isPHIDef())
-          ShrinkMask |= S.LaneMask;
         continue;
       }
 
@@ -3436,6 +3440,10 @@ void JoinVals::pruneSubRegValues(
       }
     }
   }
+
+  for (LiveInterval::SubRange *S : PrunedSubRanges)
+    S->RenumberValues();
+
   if (DidPrune)
     LI.removeEmptySubRanges();
 }

@@ -309,8 +309,8 @@ public:
   /// Whether loads and stores in this function get TBAA access tags.
   bool emitTBAATags = true;
 
-  /// Attaches the TBAA access tag of \p tbaaInfo to the load or store \p op,
-  /// unless this function does not emit TBAA access tags.
+  /// Attaches the TBAA access tag of \p tbaaInfo to \p op, unless this
+  /// function does not emit TBAA access tags.
   template <typename OpTy>
   void decorateOperationWithTBAA(OpTy op, TBAAAccessInfo tbaaInfo) {
     if (emitTBAATags)
@@ -1950,6 +1950,7 @@ public:
 
   LValue emitExtVectorElementExpr(const ExtVectorElementExpr *e);
 
+  mlir::Value emitMatrixIndexExpr(const Expr *e);
   LValue emitMatrixSubscriptExpr(const MatrixSubscriptExpr *e);
 
   Address emitArrayToPointerDecay(const Expr *e,
@@ -3235,8 +3236,16 @@ public:
   // construct variable reference.
   OpenACCDataOperandInfo getOpenACCDataOperandInfo(const Expr *e);
   // Helper function to emit the integer expressions as required by an OpenACC
-  // clause/construct.
+  // clause/construct. Produces a signed/unsigned MLIR integer to match the
+  // expression's type.
   mlir::Value emitOpenACCIntExpr(const Expr *intExpr);
+  // Helper function to emit the integer expressions as required by an OpenACC
+  // clause/construct. Produces a signless MLIR integer.
+  mlir::Value emitOpenACCSignlessIntExpr(const Expr *intExpr);
+  // Shared implementation of the two above: emits the integer expression and
+  // casts it to an MLIR integer of the same width with the given signedness.
+  mlir::Value emitOpenACCIntExprWithSemantics(
+      const Expr *intExpr, mlir::IntegerType::SignednessSemantics semantics);
   // Helper function to emit an integer constant as an mlir int type, used for
   // constants in OpenACC constructs/clauses.
   mlir::Value createOpenACCConstantInt(mlir::Location loc, unsigned width,

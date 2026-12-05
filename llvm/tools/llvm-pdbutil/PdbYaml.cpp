@@ -19,6 +19,7 @@ LLVM_YAML_IS_SEQUENCE_VECTOR(llvm::pdb::yaml::CoffSectionHeader)
 LLVM_YAML_IS_SEQUENCE_VECTOR(llvm::pdb::yaml::NamedStreamMapping)
 LLVM_YAML_IS_SEQUENCE_VECTOR(llvm::pdb::yaml::PdbDbiModuleInfo)
 LLVM_YAML_IS_SEQUENCE_VECTOR(llvm::pdb::yaml::PdbDbiSectionContrib)
+LLVM_YAML_IS_SEQUENCE_VECTOR(llvm::pdb::yaml::PdbDbiFixup)
 LLVM_YAML_IS_SEQUENCE_VECTOR(llvm::pdb::yaml::StreamBlockList)
 LLVM_YAML_IS_FLOW_SEQUENCE_VECTOR(llvm::pdb::PdbRaw_FeatureSig)
 
@@ -46,6 +47,8 @@ template <> struct ScalarEnumerationTraits<llvm::pdb::PDB_Machine> {
     io.enumCase(Value, "Thumb", PDB_Machine::Thumb);
     io.enumCase(Value, "WceMipsV2", PDB_Machine::WceMipsV2);
     io.enumCase(Value, "Arm64", PDB_Machine::Arm64);
+    io.enumCase(Value, "Arm64EC", PDB_Machine::Arm64EC);
+    io.enumCase(Value, "Arm64X", PDB_Machine::Arm64X);
   }
 };
 
@@ -212,6 +215,13 @@ void MappingTraits<PdbDbiSectionContrib>::mapping(IO &IO,
   IO.mapOptional("ISectCoff", Obj.ISectCoff);
 }
 
+void MappingTraits<PdbDbiFixup>::mapping(IO &IO, PdbDbiFixup &Obj) {
+  IO.mapRequired("Type", Obj.Type);
+  IO.mapRequired("Flags", Obj.Flags);
+  IO.mapRequired("Rva", Obj.Rva);
+  IO.mapRequired("RvaTarget", Obj.RvaTarget);
+}
+
 void MappingTraits<PdbDbiStream>::mapping(IO &IO, PdbDbiStream &Obj) {
   IO.mapOptional("VerHeader", Obj.VerHeader, PdbDbiV70);
   IO.mapOptional("Age", Obj.Age, 1U);
@@ -230,6 +240,10 @@ void MappingTraits<PdbDbiStream>::mapping(IO &IO, PdbDbiStream &Obj) {
   IO.mapOptional("Modules", Obj.ModInfos);
   IO.mapOptional("SectionHeaders", Obj.SectionHeaders);
   IO.mapOptional("SectionContribs", Obj.SectionContribs);
+  IO.mapOptional("Fixups", Obj.Fixups);
+  IO.mapOptional("FixupData", Obj.FixupData);
+  if (Obj.Fixups && Obj.FixupData)
+    IO.setError("Fixups and FixupData cannot be used together");
 }
 
 void MappingTraits<PdbTpiStream>::mapping(IO &IO,

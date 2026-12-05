@@ -7294,6 +7294,40 @@ void ASTWriter::getLazyUpdates(const Decl *D) {
   }
 }
 
+void ASTWriter::preserveSubobjectDestructors(const CXXDestructorDecl *DD) {
+  if (!GeneratingReducedBMI)
+    return;
+
+  const CXXRecordDecl *RD = DD->getParent();
+  if (RD->isDependentContext() || RD->isUnion() || !RD->hasDefinition())
+    return;
+
+  // A destructor body contains no AST nodes for implicit base and member
+  // destruction. Preserve newly added implicit destructors or lazy updates on
+  // imported subobjects.
+  auto Touch = [&](QualType T) {
+    if (T.isDestructedType() != QualType::DK_cxx_destructor)
+      return;
+    const auto *SubRD =
+        T->getBaseElementTypeUnsafe()->castAsCXXRecordDecl()->getDefinition();
+    if (!SubRD->isFromASTFile())
+      return;
+    if (const auto *Dtor = SubRD->getDestructor(); Dtor && Dtor->isUsed()) {
+      if (!Dtor->isFromASTFile())
+        GetDeclRef(Dtor);
+      else
+        getLazyUpdates(Dtor);
+    }
+  };
+
+  for (const CXXBaseSpecifier &Base : RD->bases())
+    Touch(Base.getType());
+  for (const CXXBaseSpecifier &VBase : RD->vbases())
+    Touch(VBase.getType());
+  for (const FieldDecl *Field : RD->fields())
+    Touch(Field->getType());
+}
+
 void ASTWriter::associateDeclWithFile(const Decl *D, LocalDeclID ID) {
   assert(ID.isValid());
   assert(D);

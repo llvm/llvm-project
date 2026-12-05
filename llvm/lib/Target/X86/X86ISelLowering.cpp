@@ -7546,13 +7546,15 @@ static SDValue LowerBuildVectorv16i8(SDValue Op, const SDLoc &DL,
   SDValue V;
 
   // Pre-SSE4.1 - merge byte pairs and insert with PINSRW.
+  // Freeze byte sources in case either are UNDEF/POISON.
   // If both the lowest 16-bits are non-zero, then convert to MOVD.
   if (!NonZeroMask.extractBits(2, 0).isZero() &&
       !NonZeroMask.extractBits(2, 2).isZero()) {
     for (unsigned I = 0; I != 4; ++I) {
       if (!NonZeroMask[I])
         continue;
-      SDValue Elt = DAG.getZExtOrTrunc(Op.getOperand(I), DL, MVT::i32);
+      SDValue Elt = DAG.getFreeze(Op.getOperand(I));
+      Elt = DAG.getZExtOrTrunc(Elt, DL, MVT::i32);
       if (I != 0)
         Elt = DAG.getNode(ISD::SHL, DL, MVT::i32, Elt,
                           DAG.getConstant(I * 8, DL, MVT::i8));
@@ -7571,14 +7573,17 @@ static SDValue LowerBuildVectorv16i8(SDValue Op, const SDLoc &DL,
 
     SDValue Elt;
     if (ThisIsNonZero) {
+      Elt = Op.getOperand(i);
       if (NumZero || NextIsNonZero)
-        Elt = DAG.getZExtOrTrunc(Op.getOperand(i), DL, MVT::i32);
+        Elt = DAG.getZExtOrTrunc(DAG.getFreeze(Elt), DL, MVT::i32);
       else
-        Elt = DAG.getAnyExtOrTrunc(Op.getOperand(i), DL, MVT::i32);
+        Elt = DAG.getAnyExtOrTrunc(Elt, DL, MVT::i32);
     }
 
     if (NextIsNonZero) {
       SDValue NextElt = Op.getOperand(i + 1);
+      if (ThisIsNonZero || NumZero)
+        NextElt = DAG.getFreeze(NextElt);
       if (i == 0 && NumZero)
         NextElt = DAG.getZExtOrTrunc(NextElt, DL, MVT::i32);
       else
@@ -40565,6 +40570,8 @@ void X86TargetLowering::computeKnownBitsForTargetNode(const SDValue Op,
   case X86ISD::VMTRUNC:
   case X86ISD::VMTRUNCS:
   case X86ISD::VMTRUNCUS:
+  case X86ISD::VTRUNCSS:
+  case X86ISD::VMTRUNCSS:
   case X86ISD::CVTSI2P:
   case X86ISD::CVTUI2P:
   case X86ISD::CVTP2SI:
@@ -40581,25 +40588,19 @@ void X86TargetLowering::computeKnownBitsForTargetNode(const SDValue Op,
   case X86ISD::VMFPROUND:
   case X86ISD::CVTPS2PH:
   case X86ISD::MCVTPS2PH:
+  case X86ISD::CVTTP2SIS:
+  case X86ISD::CVTTP2UIS:
   case X86ISD::MCVTTP2SIS:
-  case X86ISD::MCVTTP2UIS: {
-    // Truncations/Conversions - upper elements are known zero.
-    EVT SrcVT = Op.getOperand(0).getValueType();
-    if (SrcVT.isVector()) {
-      unsigned NumSrcElts = SrcVT.getVectorNumElements();
-      if (NumElts > NumSrcElts && DemandedElts.countr_zero() >= NumSrcElts)
-        Known.setAllZero();
-    }
-    break;
-  }
+  case X86ISD::MCVTTP2UIS:
   case X86ISD::STRICT_CVTTP2SI:
   case X86ISD::STRICT_CVTTP2UI:
   case X86ISD::STRICT_CVTSI2P:
   case X86ISD::STRICT_CVTUI2P:
   case X86ISD::STRICT_VFPROUND:
   case X86ISD::STRICT_CVTPS2PH: {
-    // Strict Conversions - upper elements are known zero.
-    EVT SrcVT = Op.getOperand(1).getValueType();
+    // Truncations/Conversions - upper elements are known zero.
+    const bool IsStrict = DAG.getSelectionDAGInfo().isTargetStrictFPOpcode(Opc);
+    EVT SrcVT = Op.getOperand(IsStrict ? 1 : 0).getValueType();
     if (SrcVT.isVector()) {
       unsigned NumSrcElts = SrcVT.getVectorNumElements();
       if (NumElts > NumSrcElts && DemandedElts.countr_zero() >= NumSrcElts)
@@ -47027,6 +47028,8 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
     return true;
   case X86ISD::PCMPEQ:
   case X86ISD::PCMPGT:
+  case X86ISD::VPMADD52L:
+  case X86ISD::VPMADD52H:
   case X86ISD::VSHLI:
   case X86ISD::VSRAI:
   case X86ISD::VSRLI: {
@@ -47142,6 +47145,8 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
   case X86ISD::VMTRUNC:
   case X86ISD::VMTRUNCS:
   case X86ISD::VMTRUNCUS:
+  case X86ISD::VTRUNCSS:
+  case X86ISD::VMTRUNCSS:
   case X86ISD::CVTSI2P:
   case X86ISD::CVTUI2P:
   case X86ISD::CVTP2SI:
@@ -47158,25 +47163,20 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
   case X86ISD::VMFPROUND:
   case X86ISD::CVTPS2PH:
   case X86ISD::MCVTPS2PH:
+  case X86ISD::CVTTP2SIS:
+  case X86ISD::CVTTP2UIS:
   case X86ISD::MCVTTP2SIS:
-  case X86ISD::MCVTTP2UIS: {
-    // Truncations/Conversions - upper elements are known zero.
-    EVT SrcVT = Op.getOperand(0).getValueType();
-    if (SrcVT.isVector()) {
-      unsigned NumSrcElts = SrcVT.getVectorNumElements();
-      if (NumElts > NumSrcElts && DemandedElts.countr_zero() >= NumSrcElts)
-        return true;
-    }
-    break;
-  }
+  case X86ISD::MCVTTP2UIS:
   case X86ISD::STRICT_CVTTP2SI:
   case X86ISD::STRICT_CVTTP2UI:
   case X86ISD::STRICT_CVTSI2P:
   case X86ISD::STRICT_CVTUI2P:
   case X86ISD::STRICT_VFPROUND:
   case X86ISD::STRICT_CVTPS2PH: {
-    // Strict Conversions - upper elements are known zero.
-    EVT SrcVT = Op.getOperand(1).getValueType();
+    // Truncations/Conversions - upper elements are known zero.
+    const bool IsStrict =
+        DAG.getSelectionDAGInfo().isTargetStrictFPOpcode(Op.getOpcode());
+    EVT SrcVT = Op.getOperand(IsStrict ? 1 : 0).getValueType();
     if (SrcVT.isVector()) {
       unsigned NumSrcElts = SrcVT.getVectorNumElements();
       if (NumElts > NumSrcElts && DemandedElts.countr_zero() >= NumSrcElts)
@@ -55575,30 +55575,6 @@ static SDValue combineLoad(SDNode *N, SelectionDAG &DAG,
                                     Ld->getMemOperand()->getFlags());
       SDValue BoolVec = DAG.getBitcast(RegVT, IntLoad);
       return DCI.CombineTo(N, BoolVec, IntLoad.getValue(1), true);
-    }
-  }
-
-  // If we also broadcast this vector to a wider type, then just extract the
-  // lowest subvector.
-  if (Ext == ISD::NON_EXTLOAD && Subtarget.hasAVX() && Ld->isSimple() &&
-      (RegVT.is128BitVector() || RegVT.is256BitVector())) {
-    SDValue Ptr = Ld->getBasePtr();
-    SDValue Chain = Ld->getChain();
-    for (SDNode *User : Chain->users()) {
-      auto *UserLd = dyn_cast<MemSDNode>(User);
-      if (User != N && UserLd &&
-          User->getOpcode() == X86ISD::SUBV_BROADCAST_LOAD &&
-          UserLd->getChain() == Chain && UserLd->getBasePtr() == Ptr &&
-          UserLd->getMemoryVT().getSizeInBits() == MemVT.getSizeInBits() &&
-          User->hasAnyUseOfValue(0) &&
-          User->getValueSizeInBits(0).getFixedValue() >
-              RegVT.getFixedSizeInBits()) {
-        DAG.makeEquivalentMemoryOrdering(SDValue(N, 1), SDValue(User, 1));
-        SDValue Extract = extractSubVector(SDValue(User, 0), 0, DAG, dl,
-                                           RegVT.getSizeInBits());
-        Extract = DAG.getBitcast(RegVT, Extract);
-        return DCI.CombineTo(N, Extract, SDValue(User, 1));
-      }
     }
   }
 
@@ -64608,7 +64584,7 @@ static SDValue combineFP_EXTEND(SDNode *N, SelectionDAG &DAG,
   return DAG.getNode(ISD::FP_EXTEND, dl, VT, Cvt);
 }
 
-// Try to find a larger VBROADCAST_LOAD/SUBV_BROADCAST_LOAD that we can extract.
+// Fold smaller broadcasts and ordinary loads to extracts from a broadcast.
 static SDValue combineBROADCAST_LOAD(SDNode *N, SelectionDAG &DAG,
                                      TargetLowering::DAGCombinerInfo &DCI) {
   assert((N->getOpcode() == X86ISD::VBROADCAST_LOAD ||
@@ -64621,9 +64597,12 @@ static SDValue combineBROADCAST_LOAD(SDNode *N, SelectionDAG &DAG,
   EVT VT = N->getSimpleValueType(0);
   EVT MemVT = MemIntrin->getMemoryVT();
 
-  // Look at other users of our base pointer and try to find a wider broadcast.
+  bool CanReuseLoads = N->getOpcode() == X86ISD::SUBV_BROADCAST_LOAD &&
+                       MemIntrin->isSimple() && N->hasAnyUseOfValue(0);
+
+  // Look for a wider broadcast or loads that can reuse this broadcast.
   // The input chain and the size of the memory VT must match.
-  for (SDNode *User : Ptr->users())
+  for (SDNode *User : Ptr->users()) {
     if (User != N && User->getOpcode() == N->getOpcode() &&
         cast<MemIntrinsicSDNode>(User)->getBasePtr() == Ptr &&
         cast<MemIntrinsicSDNode>(User)->getChain() == Chain &&
@@ -64639,6 +64618,27 @@ static SDValue combineBROADCAST_LOAD(SDNode *N, SelectionDAG &DAG,
       Extract = DCI.CombineTo(N, Extract, SDValue(User, 1));
       return Extract;
     }
+
+    // Reuse the low subvector of this broadcast for a matching ordinary load.
+    if (!CanReuseLoads || !ISD::isNormalLoad(User))
+      continue;
+    auto *Ld = cast<LoadSDNode>(User);
+    EVT LoadVT = Ld->getValueType(0);
+    if (!(LoadVT.is128BitVector() || LoadVT.is256BitVector()) ||
+        !Ld->isSimple() || Ld->getBasePtr() != Ptr || Ld->getChain() != Chain ||
+        Ld->getMemoryVT().getSizeInBits() != MemVT.getSizeInBits() ||
+        LoadVT.getSizeInBits() >= VT.getSizeInBits())
+      continue;
+
+    DAG.makeEquivalentMemoryOrdering(SDValue(User, 1), SDValue(N, 1));
+    SDValue Extract = extractSubVector(SDValue(N, 0), 0, DAG, SDLoc(User),
+                                       LoadVT.getSizeInBits());
+    Extract = DAG.getBitcast(LoadVT, Extract);
+    DCI.CombineTo(User, Extract, SDValue(N, 1));
+    // CombineTo revisits N to find any remaining loads. Stop here because
+    // replacing User invalidates the base pointer's use-list iterator.
+    return SDValue();
+  }
 
   return SDValue();
 }

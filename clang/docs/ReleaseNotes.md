@@ -190,6 +190,11 @@ features cannot lower the translation-unit ABI level;
   accesses to these fields. `__attribute__((packed))` on the field or the
   enclosing record still reduces the alignment. (#GH208256)
 
+- Fixed RTTI name for internal-linkage types lacking '*', fixed breaking
+  type_info::operator== and dynamic_cast with libstdc++. Fixed libc++ NonUnique
+  implementation incorrectly comparing internal-linkage types equal via strcmp.
+  (#GH34255)
+
 - On 32-bit Arm Windows, the C++ throw information (`ThrowInfo`,
   `CatchableTypeArray` and `CatchableType`) is now image-relative, as the MSVC
   runtime expects.
@@ -227,6 +232,16 @@ features cannot lower the translation-unit ABI level;
   zero inside the virtual base that contains it. The overrider was called with
   a wrong `this` pointer. The mangled names of the affected thunks change.
   (#GH205392)
+
+- In CUDA and HIP, the device now mangles a language address space, such as
+  `__attribute__((opencl_global))`, by its name, like the host does. Before,
+  the device mangled it by its number, so the host registered such a kernel
+  with a name that the device didn't have. This changes the device names of
+  functions and variables that have such an address space in their types, e.g.
+  `_Z6kernelPU3AS1i` becomes `_Z6kernelPU8CLglobali`. A numeric address space,
+  `__attribute__((address_space(N)))`, is still mangled by its number, and
+  `-Xclang -faddress-space-map-mangling=yes` in the device compilation keeps
+  the old names.
 
 ### AST Dumping Potentially Breaking Changes
 
@@ -290,6 +305,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - ``auto()`` casts are accepted as an extension pre-C++23.
 
+- Fixed a regression where Clang incorrectly considered a concept satisfied
+  when a private member access appeared in a nested concept-id argument.
+  (#GH246008)
+
 #### C++2d Feature Support
 
 - Clang now supports [P3658R1](https://wg21.link/p3658r1) (Adjust identifier
@@ -305,7 +324,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Clang now supports [P3668R4](https://wg21.link/p3668r4) (Defaulting postfix
   increment and decrement operations), which allows the postfix `operator++(int)`
-  and `operator--(int)` to be explicitly defaulted. 
+  and `operator--(int)` to be explicitly defaulted.
   This is available in all C++ language modes as an extension, controlled
   by `-Wc++2d-extensions` and `-Wpre-c++2d-compat`.
 
@@ -430,6 +449,14 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   times.
 
 ### New Compiler Flags
+
+- Added `--[no-]offload-embed-virtual-arch` for device offloading, which
+  controls whether the virtual architecture code is embedded alongside native
+  code compiled for a real architecture. It is on by default for SYCL. For
+  CUDA, it is off by default and works like `--[no-]cuda-include-ptx=all`, and
+  `-Xarch_<arch>` can be used to set it for one GPU, like
+  `--[no-]cuda-include-ptx=<arch>`. As with `--cuda-include-ptx=`, PTX is only
+  included without `-fgpu-rdc`.
 
 - Added `-fpch-base-dir-is-cwd` to serialize precompiled header input paths
   relative to the current working directory. Paths resolve against the
@@ -588,7 +615,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed a false-positive `-Wimplicit-fallthrough` warning when
   consecutive switch labels share a body and are annotated with
   attributes like `[[unlikely]]`. (#GH230802)
- 
+
 - Fixed missing `-Wuninitialized-explicit-init` warnings for C file-scope
   tentative definitions of structure types which contain a field marked with
   the `require_explicit_initialization` attribute. (#GH232483)
@@ -1018,6 +1045,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   (e.g. `({ s.b; })`) was not subject to integer promotion, unlike an ordinary
   bit-field access. (#GH221542)
 - Fixed a crash when a C++ bit-field is declared 32768 or more bits wide. (#GH119207)
+- Fixed an assertion failure and bogus warnings when a `scanf` format string
+  ends with a field width such as `%*2`; it is now diagnosed as an incomplete
+  format specifier instead of reading past the end of the literal. (#GH227616)
 - No longer crashing due to follow-on diagnostics when there is an invalid operand in a logical operator involving a vector operand. (#GH227588)
 - Fixed assertion failures caused by stale linkage information when an extern variable or function declaration is merged with a preceding static declaration. (#GH204759, #GH204754)
 - Fixed a crash due to typo correction mishandling custom keywords `_virtual_inheritance` and `_multiple_inheritance` in `-fms-compatibility` mode. (#GH228003)
@@ -1428,7 +1458,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed incorrect comparisons between `ObjCProtocolLoc` nodes stored in a
   `DynTypedNode`. This subsequently fixes incorrect nodes found by
   `ASTContext::getParents()` for an `ObjCProtocolLoc`.
-  
+
 #### Miscellaneous Bug Fixes
 
 - Fixed `clang-cl` optimization options such as `/O1`, `/O2`, and
@@ -1443,6 +1473,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `__type_pack_element` or `__make_integer_seq` were used as template
   template arguments of emitted entities. (#GH232739)
 
+- Fixed crashes when `_Pragma` is used inside another pragma. (#GH225035)
 - Fixed a crash in preprocessor conditionals containing `_Pragma`.
 - Fixed a crash when recovering from a trailing comma in a vectorization width
   hint, such as `#pragma clang loop vectorize_width(4, )`.
@@ -1488,8 +1519,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   parameter substituted through an alias template is used as the base of an
   unresolved name, such as `TT<T>::value` in a non-type template parameter's
   type. (#GH88592)
-- Fixed an assertion failure that caused clangd to crash on preprocessor 
-  directives that contain an undefined identifier and end inside an unfinished 
+- Fixed an assertion failure that caused clangd to crash on preprocessor
+  directives that contain an undefined identifier and end inside an unfinished
   subexpression, e.g. due to unclosed parenthesis. (#GH226555)
 - Fixed an assertion when emitting base destructor as alias on targets (such
   as AVR) which have different address spaces for code and data. (#GH236285)
@@ -1650,6 +1681,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 #### CUDA Support
 
+- `--[no-]offload-embed-virtual-arch` now also controls PTX, behaving like
+  `--[no-]cuda-include-ptx=all`.
+
 - Fixed argument-dependent lookup for CUDA and HIP kernel launches, including
   calls to kernels declared as hidden friends. (#GH45327)
 
@@ -1774,7 +1808,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed crashes when a macro whose value the analyzer reads, such as `EOF` or
   `O_NONBLOCK`, is defined as empty or as an integer that does not fit into
   `int64_t`. (#GH246164)
-  
+
 - Fixed a regression in the `alpha.unix.PthreadLock` checker, introduced in
   Clang 11, where a zero return value of the XNU try-lock functions
   (`lck_mtx_try_lock`, `lck_rw_try_lock_exclusive` and
@@ -1814,9 +1848,14 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - The lock-order-reversal check in ``alpha.unix.PthreadLock`` is now disabled by default.
   It can be re-enabled with the ``WarnOnLockOrderReversal`` option.
 
+- The CFG lifetime-end elements are now enabled by default. The analyzer models the end of
+  an object's lifetime without explicitly needing the `cfg-lifetime=true` flag. (#GH228228)
+
 #### Moved checkers
 
 The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.UseAfterLifetimeEnd`.
+
+- The `alpha.core.DanglingPtrDeref` checker is now a core checker and carries a new name `core.StackUseAfterScope` (#GH233889).
 
 #### Diagnostic changes
 
@@ -1856,6 +1895,9 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
 - Fixed a device compilation assertion failure when compiling OpenMP `target`
   regions for an offload target with `-fopenmp-enable-irbuilder`, caused by
   duplicate host offload metadata. (#GH242591)
+- `atomic` constructs in target device code now use device scope instead of
+  system scope, matching the OpenMP 6.0 default when no `memscope` clause is
+  given.
 - Added the `ompx_fast_fp_atomics` (alias `ompx_unsafe_fp_atomics`) and
   `ompx_safe_fp_atomics` hints for the `atomic` construct. They override
   `-f[no-]atomic-ignore-denormal-mode` (`-m[no-]unsafe-fp-atomics`) for a
@@ -1976,6 +2018,14 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
   `--offload-arch` and `--no-offload-arch` must now name an Intel GPU or CPU, an
   IGCA target or `generic`. Any other value, e.g. a misspelled `xe-pcv`, is an
   error rather than a device job for a device that does not exist.
+- Added `--[no-]offload-embed-virtual-arch`. With
+  `--no-offload-embed-virtual-arch`, a SYCL device image compiled ahead of time
+  for Intel GPUs does not keep the virtual architecture code (SPIR-V) for
+  just-in-time compilation. To apply it to one IGCA target only, use
+  `-Xarch_<IGCA target>`, e.g.
+  `-Xarch_igca_40r --no-offload-embed-virtual-arch`; it then applies to all
+  Intel GPUs of that IGCA target. Don't use `--no-offload-embed-virtual-arch`
+  if the program sets specialization constants to non-default values.
 
 #### Improvements
 

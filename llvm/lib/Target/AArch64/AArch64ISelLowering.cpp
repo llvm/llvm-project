@@ -3272,11 +3272,28 @@ AArch64TargetLowering::EmitF128CSEL(MachineInstr &MI,
   return EndBB;
 }
 
-MachineBasicBlock *AArch64TargetLowering::EmitLoweredCatchRet(
-       MachineInstr &MI, MachineBasicBlock *BB) const {
+MachineBasicBlock *
+AArch64TargetLowering::EmitLoweredCatchRet(MachineInstr &MI,
+                                           MachineBasicBlock *BB) const {
   assert(!isAsynchronousEHPersonality(classifyEHPersonality(
              BB->getParent()->getFunction().getPersonalityFn())) &&
          "SEH does not use catchret!");
+
+  MachineBasicBlock *TargetMBB = MI.getOperand(0).getMBB();
+  const TargetInstrInfo *TII = Subtarget->getInstrInfo();
+  // The runtime expects the continuation address in X0. Materialize it before
+  // PEI inserts the epilogue and keep it live through CATCHRET.
+  BuildMI(*BB, MI, MI.getDebugLoc(), TII->get(AArch64::ADRP))
+      .addReg(AArch64::X0, RegState::Define)
+      .addMBB(TargetMBB, AArch64II::MO_PAGE);
+  BuildMI(*BB, MI, MI.getDebugLoc(), TII->get(AArch64::ADDXri))
+      .addReg(AArch64::X0, RegState::Define)
+      .addReg(AArch64::X0)
+      .addMBB(TargetMBB, AArch64II::MO_PAGEOFF | AArch64II::MO_NC)
+      .addImm(0);
+  TargetMBB->setMachineBlockAddressTaken();
+  MI.addOperand(MachineOperand::CreateReg(AArch64::X0, /*IsDef=*/false,
+                                          /*IsImplicit=*/true));
   return BB;
 }
 
@@ -10206,6 +10223,15 @@ bool AArch64TargetLowering::isEligibleForTailCallOptimization(
 
   if (canGuaranteeTCO(CalleeCC, getTargetMachine().Options.GuaranteedTailCallOpt))
     return CCMatch;
+
+  // A sibling call bypasses the caller's epilogue. Do not allow one from a
+  // calling convention that restores its incoming stack arguments if there
+  // are any to restore.
+  if (DoesCalleeRestoreStack(
+          CallerF.getCallingConv(),
+          getTargetMachine().Options.GuaranteedTailCallOpt) &&
+      MF.getInfo<AArch64FunctionInfo>()->getBytesInStackArgArea() != 0)
+    return false;
 
   // Externally-defined functions with weak linkage should not be
   // tail-called on AArch64 when the OS does not support dynamic
@@ -20651,6 +20677,85 @@ bool AArch64TargetLowering::isDesirableToCommuteXorWithShift(
   return false;
 }
 
+// Return true if all users of N are ADDs used by loads/stores of suitable type
+// that can fold a left shift of ShAmt into the addressing mode.
+static bool canFoldLeftShiftIntoUsers(const SDNode *N, unsigned ShAmt,
+                                      const AArch64Subtarget &Subtarget) {
+  if (!ShAmt || ShAmt > 4 || N->getValueType(0) != MVT::i64)
+    return false;
+
+  // isWorthFoldingAddr only folds multiuse shifts for these amounts.
+  // TODO: Also allow sharing when optimising for size?
+  bool CanShare = ShAmt <= 3 && !(ShAmt == 1 && Subtarget.hasAddrLSLSlow14());
+
+  for (const SDNode *Add : N->users()) {
+    if (Add->getOpcode() != ISD::ADD)
+      return false;
+
+    // If the node is only used by a one-use ADD, it almost always folds.
+    // TODO: The exceptions are if the ADD has an immediate operand or another
+    // suitable shifted/extended operand, but currently this isn't considered.
+    bool CanFold = CanShare || (N->hasOneUse() && Add->hasOneUse());
+
+    for (SDUse &Use : Add->uses()) {
+      SDNode *User = Use.getUser();
+      unsigned Opc = User->getOpcode(), BaseNo;
+      switch (Opc) {
+      default:
+        return false;
+      case ISD::PREFETCH:
+      case AArch64ISD::PREFETCH:
+        BaseNo = Opc == ISD::PREFETCH ? 1 : 2;
+        if (Use.getOperandNo() != BaseNo || ShAmt != 3)
+          return false;
+        continue;
+      case ISD::ATOMIC_LOAD:
+      case ISD::ATOMIC_STORE:
+        BaseNo = Opc == ISD::ATOMIC_LOAD ? 1 : 2;
+        if (Use.getOperandNo() != BaseNo ||
+            isStrongerThanMonotonic(
+                cast<MemSDNode>(User)->getSuccessOrdering()))
+          return false;
+        break;
+      case ISD::LOAD:
+      case ISD::STORE:
+        BaseNo = Opc == ISD::LOAD ? 1 : 2;
+        if (Use.getOperandNo() != BaseNo ||
+            cast<LSBaseSDNode>(User)->isIndexed())
+          return false;
+        break;
+      case ISD::MLOAD:
+      case ISD::MSTORE:
+        BaseNo = Opc == ISD::MLOAD ? 1 : 2;
+        if (Use.getOperandNo() != BaseNo ||
+            cast<MaskedLoadStoreSDNode>(User)->isIndexed())
+          return false;
+        break;
+      }
+
+      EVT MemVT = cast<MemSDNode>(User)->getMemoryVT();
+
+      // Suitable scalable loads/stores always fold.
+      if (MemVT.isScalableVector()) {
+        if (MemVT.getScalarSizeInBits() == 8ULL << ShAmt)
+          continue;
+
+        return false;
+      }
+
+      // Folding multi-use shifts depends on isWorthFolding* profitability.
+      if (CanFold && MemVT.getFixedSizeInBits() == 8ULL << ShAmt)
+        continue;
+
+      // TODO: Even if ADD+LSL doesn't fold into the addressing mode, the left
+      // shift can often fold into the ADD. We don't allow this for now.
+      return false;
+    }
+  }
+
+  return true;
+}
+
 bool AArch64TargetLowering::shouldFoldConstantShiftPairToMask(
     const SDNode *N) const {
   assert(((N->getOpcode() == ISD::SHL &&
@@ -20670,25 +20775,10 @@ bool AArch64TargetLowering::shouldFoldConstantShiftPairToMask(
     return (!C1 || !C2 || C1->getZExtValue() >= C2->getZExtValue());
   }
 
-  // We do not need to fold when this shifting used in specific load case:
-  // (ldr x, (add x, (shl (srl x, c1) 2)))
-  if (N->getOpcode() == ISD::SHL && N->hasOneUse()) {
-    if (auto C2 = dyn_cast<ConstantSDNode>(N->getOperand(1))) {
-      unsigned ShlAmt = C2->getZExtValue();
-      if (auto ShouldADD = *N->user_begin();
-          ShouldADD->getOpcode() == ISD::ADD && ShouldADD->hasOneUse()) {
-        if (auto Load = dyn_cast<LoadSDNode>(*ShouldADD->user_begin())) {
-          EVT MemVT = Load->getMemoryVT();
-
-          if (Load->getValueType(0).isScalableVector())
-            return (8ULL << ShlAmt) != MemVT.getScalarSizeInBits();
-
-          if (isIndexedLoadLegal(ISD::PRE_INC, MemVT))
-            return (8ULL << ShlAmt) != MemVT.getFixedSizeInBits();
-        }
-      }
-    }
-  }
+  // Keep shl(srl) when the left shift folds into users.
+  if (N->getOpcode() == ISD::SHL && VT == MVT::i64)
+    if (auto *C = dyn_cast<ConstantSDNode>(N->getOperand(1)))
+      return !canFoldLeftShiftIntoUsers(N, C->getZExtValue(), *Subtarget);
 
   return true;
 }

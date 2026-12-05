@@ -53,6 +53,11 @@ def code_EQ : Joined<["--", "-"], "code=">,
                        "for ahead of time. Can be repeated. Without it, a "
                        "virtual --arch is kept as virtual architecture code "
                        "(SPIR-V) and compiled just in time.">;
+def no_embed_virtual_arch : Flag<["--", "-"], "no-embed-virtual-arch">,
+                            Flags<[LinkerOnlyOption]>,
+                            HelpText<"Drop the virtual architecture code "
+                                     "from a device image compiled ahead of "
+                                     "time for an Intel GPU">;
 def triple_EQ : Joined<["--", "-"], "triple=">,
                 Flags<[LinkerOnlyOption]>,
                 MetaVarName<"<triple>">,
