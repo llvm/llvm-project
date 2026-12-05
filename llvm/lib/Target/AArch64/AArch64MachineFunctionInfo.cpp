@@ -174,7 +174,9 @@ AArch64FunctionInfo::AArch64FunctionInfo(const Function &F,
                  F.getParent()->getModuleFlag("probe-stack")))
       ProbeKind = PS->getString();
     if (ProbeKind.size()) {
-      if (ProbeKind != "inline-asm")
+      // "__chkstk_darwin" selects calling the Darwin stack probe runtime
+      // function, the symbol actually called comes from RuntimeLibcalls.
+      if (ProbeKind != "inline-asm" && ProbeKind != "__chkstk_darwin")
         report_fatal_error("Unsupported stack probing method");
       StackProbeSize = ProbeSize;
     }

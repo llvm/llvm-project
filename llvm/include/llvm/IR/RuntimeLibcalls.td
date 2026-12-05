@@ -3327,6 +3327,7 @@ def _alloca : RuntimeLibcallImpl<STACK_PROBE>;
 def __chkstk : RuntimeLibcallImpl<STACK_PROBE>;
 def ___chkstk_ms : RuntimeLibcallImpl<STACK_PROBE>;
 def __chkstk_arm64ec : RuntimeLibcallImpl<STACK_PROBE, "#__chkstk_arm64ec">;
+def __chkstk_darwin : RuntimeLibcallImpl<STACK_PROBE>;
 
 def __security_check_cookie : RuntimeLibcallImpl<SECURITY_CHECK_COOKIE>;
 def __security_check_cookie_arm64ec : RuntimeLibcallImpl<SECURITY_CHECK_COOKIE,
@@ -3828,6 +3829,13 @@ def AArch64Libm : LibcallLibrary<"libm",
 def AArch64OutlineAtomics : LibcallLibrary<"compiler-rt",
   (add AArch64LibcallImpls),
   isAArch64_ExceptArm64EC>;
+
+// Darwin stack probe. Takes the allocation size in x9 and uses a custom
+// convention that preserves most registers. Provided by compiler-rt's
+// builtins, which forward to the OS implementation when it's present.
+def isDarwinAArch64 : RuntimeLibcallAvailability<(all_of IsOSDarwin, IsAArch64)>;
+def DarwinAArch64StackProbe : LibcallLibrary<"compiler-rt",
+  (add __chkstk_darwin), isDarwinAArch64>;
 
 def AArch64SystemLibrary : SystemRuntimeLibrary<isAArch64_ExceptArm64EC,
   ["compiler-rt", "libatomic", "llvm-client-runtime", "libm", "libc", "unwind",
