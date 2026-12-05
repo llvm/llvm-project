@@ -8,8 +8,7 @@ define <vscale x 4 x i32> @add_splat_scalar(<vscale x 4 x i32> %x, i32 %b) {
 ; CHECK-LABEL: add_splat_scalar:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a1, zero, e32, m2, ta, ma
-; CHECK-NEXT:    vmv.v.x v10, a0
-; CHECK-NEXT:    vadd.vv v8, v8, v10
+; CHECK-NEXT:    vadd.vx v8, v8, a0
 ; CHECK-NEXT:    ret
   %h = insertelement <vscale x 4 x i32> poison, i32 %b, i64 0
   %s = shufflevector <vscale x 4 x i32> %h, <vscale x 4 x i32> poison, <vscale x 4 x i32> zeroinitializer
@@ -21,8 +20,7 @@ define <vscale x 4 x i32> @and_splat_scalar(<vscale x 4 x i32> %x, i32 %b) {
 ; CHECK-LABEL: and_splat_scalar:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a1, zero, e32, m2, ta, ma
-; CHECK-NEXT:    vmv.v.x v10, a0
-; CHECK-NEXT:    vand.vv v8, v8, v10
+; CHECK-NEXT:    vand.vx v8, v8, a0
 ; CHECK-NEXT:    ret
   %h = insertelement <vscale x 4 x i32> poison, i32 %b, i64 0
   %s = shufflevector <vscale x 4 x i32> %h, <vscale x 4 x i32> poison, <vscale x 4 x i32> zeroinitializer
@@ -34,8 +32,7 @@ define <vscale x 4 x i32> @shl_splat_scalar(<vscale x 4 x i32> %x, i32 %b) {
 ; CHECK-LABEL: shl_splat_scalar:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a1, zero, e32, m2, ta, ma
-; CHECK-NEXT:    vmv.v.x v10, a0
-; CHECK-NEXT:    vsll.vv v8, v8, v10
+; CHECK-NEXT:    vsll.vx v8, v8, a0
 ; CHECK-NEXT:    ret
   %h = insertelement <vscale x 4 x i32> poison, i32 %b, i64 0
   %s = shufflevector <vscale x 4 x i32> %h, <vscale x 4 x i32> poison, <vscale x 4 x i32> zeroinitializer
@@ -47,8 +44,7 @@ define <vscale x 8 x i8> @add_splat_scalar_nxv8i8(<vscale x 8 x i8> %x, i8 %b) {
 ; CHECK-LABEL: add_splat_scalar_nxv8i8:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a1, zero, e8, m1, ta, ma
-; CHECK-NEXT:    vmv.v.x v9, a0
-; CHECK-NEXT:    vadd.vv v8, v8, v9
+; CHECK-NEXT:    vadd.vx v8, v8, a0
 ; CHECK-NEXT:    ret
   %h = insertelement <vscale x 8 x i8> poison, i8 %b, i64 0
   %s = shufflevector <vscale x 8 x i8> %h, <vscale x 8 x i8> poison, <vscale x 8 x i32> zeroinitializer
