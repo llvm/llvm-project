@@ -30,6 +30,9 @@ set(TARGET_LIBC_ENTRYPOINTS
     # errno.h entrypoints
     libc.src.errno.errno
 
+    # fcntl.h entrypoints
+    libc.src.fcntl.tee
+
     # grp.h entrypoints
     libc.src.grp.endgrent
     libc.src.grp.getgrent
