@@ -4173,40 +4173,20 @@ void LoopVectorizationCostModel::setCostBasedWideningDecision(ElementCount VF) {
       LLVM_DEBUG(dbgs() << "LV: Memory widening: calculating best strategy for "
                         << I << '\n');
       if (isUniformMemOp(I, VF)) {
-        auto IsLegalToScalarize = [&]() {
-          if (!VF.isScalable())
-            // Scalarization of fixed length vectors "just works".
-            return true;
-
-          // We have dedicated lowering for unpredicated uniform loads and
-          // stores.  Note that even with tail folding we know that at least
-          // one lane is active (i.e. generalized predication is not possible
-          // here), and the logic below depends on this fact.
-          if (!foldTailByMasking())
-            return true;
-
-          // For scalable vectors, a uniform memop load is always
-          // uniform-by-parts  and we know how to scalarize that.
-          if (isa<LoadInst>(I))
-            return true;
-
-          // A uniform store isn't neccessarily uniform-by-part
-          // and we can't assume scalarization.
-          auto &SI = cast<StoreInst>(I);
-          return TheLoop->isLoopInvariant(SI.getValueOperand());
-        };
-
         const InstructionCost GatherScatterCost =
             isLegalGatherOrScatter(&I, VF) ? getGatherScatterCost(&I, VF)
                                            : InstructionCost::getInvalid();
 
-        // Load: Scalar load + broadcast
-        // Store: Scalar store + isLoopInvariantStoreValue ? 0 : extract
-        // FIXME: This cost is a significant under-estimate for tail folded
-        // memory ops.
+        // Scalarization of stores with uniform addresses but non-invariant
+        // stored value that are tail-folded are unsupported for scalable VFs.
+        auto *SI = dyn_cast<StoreInst>(&I);
+        bool IsIllegalToScalarize = SI && foldTailByMasking() &&
+                                    VF.isScalable() &&
+                                    !Legal->isInvariant(SI->getValueOperand());
+
         const InstructionCost ScalarizationCost =
-            IsLegalToScalarize() ? getUniformMemOpCost(&I, VF)
-                                 : InstructionCost::getInvalid();
+            IsIllegalToScalarize ? InstructionCost::getInvalid()
+                                 : getUniformMemOpCost(&I, VF);
 
         // Choose better solution for the current VF,  Note that Invalid
         // costs compare as maximumal large.  If both are invalid, we get
