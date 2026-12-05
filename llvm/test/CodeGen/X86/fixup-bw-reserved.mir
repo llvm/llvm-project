@@ -4,8 +4,6 @@
 # A byte or word write to the stack pointer must not be widened. Nothing
 # models the uses of the upper bits of $rsp (RET64 has no $rsp operand), so
 # they can look dead to the liveness check.
-#
-# FIXME: All of these are widened, which clobbers the upper bits of $rsp.
 
 ---
 name:            copy16
@@ -15,7 +13,7 @@ body:             |
     ; CHECK-LABEL: name: copy16
     ; CHECK: liveins: $edi
     ; CHECK-NEXT: {{  $}}
-    ; CHECK-NEXT: $esp = MOV32rr undef $edi, implicit $di
+    ; CHECK-NEXT: $sp = MOV16rr $di, implicit killed $edi
     ; CHECK-NEXT: INLINEASM &"", sideeffect attdialect, reguse, $sp
     ; CHECK-NEXT: RET64
     $sp = MOV16rr $di, implicit killed $edi
@@ -30,7 +28,7 @@ body:             |
     ; CHECK-LABEL: name: copy8
     ; CHECK: liveins: $edi
     ; CHECK-NEXT: {{  $}}
-    ; CHECK-NEXT: $esp = MOV32rr undef $edi, implicit $dil
+    ; CHECK-NEXT: $spl = MOV8rr $dil, implicit killed $edi
     ; CHECK-NEXT: INLINEASM &"", sideeffect attdialect, reguse, $spl
     ; CHECK-NEXT: RET64
     $spl = MOV8rr $dil, implicit killed $edi
@@ -45,7 +43,7 @@ body:             |
     ; CHECK-LABEL: name: load16
     ; CHECK: liveins: $rdi
     ; CHECK-NEXT: {{  $}}
-    ; CHECK-NEXT: $esp = MOVZX32rm16 killed $rdi, 1, $noreg, 0, $noreg
+    ; CHECK-NEXT: $sp = MOV16rm killed $rdi, 1, $noreg, 0, $noreg
     ; CHECK-NEXT: INLINEASM &"", sideeffect attdialect, reguse, $sp
     ; CHECK-NEXT: RET64
     $sp = MOV16rm killed $rdi, 1, $noreg, 0, $noreg
@@ -60,7 +58,7 @@ body:             |
     ; CHECK-LABEL: name: load8
     ; CHECK: liveins: $rdi
     ; CHECK-NEXT: {{  $}}
-    ; CHECK-NEXT: $esp = MOVZX32rm8 killed $rdi, 1, $noreg, 0, $noreg
+    ; CHECK-NEXT: $spl = MOV8rm killed $rdi, 1, $noreg, 0, $noreg
     ; CHECK-NEXT: INLINEASM &"", sideeffect attdialect, reguse, $spl
     ; CHECK-NEXT: RET64
     $spl = MOV8rm killed $rdi, 1, $noreg, 0, $noreg
@@ -75,7 +73,7 @@ body:             |
     ; CHECK-LABEL: name: zext8to16
     ; CHECK: liveins: $edi
     ; CHECK-NEXT: {{  $}}
-    ; CHECK-NEXT: $esp = MOVZX32rr8 $dil, implicit killed $edi
+    ; CHECK-NEXT: $sp = MOVZX16rr8 $dil, implicit killed $edi
     ; CHECK-NEXT: INLINEASM &"", sideeffect attdialect, reguse, $sp
     ; CHECK-NEXT: RET64
     $sp = MOVZX16rr8 $dil, implicit killed $edi
