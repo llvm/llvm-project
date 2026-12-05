@@ -7546,13 +7546,15 @@ static SDValue LowerBuildVectorv16i8(SDValue Op, const SDLoc &DL,
   SDValue V;
 
   // Pre-SSE4.1 - merge byte pairs and insert with PINSRW.
+  // Freeze byte sources in case either are UNDEF/POISON.
   // If both the lowest 16-bits are non-zero, then convert to MOVD.
   if (!NonZeroMask.extractBits(2, 0).isZero() &&
       !NonZeroMask.extractBits(2, 2).isZero()) {
     for (unsigned I = 0; I != 4; ++I) {
       if (!NonZeroMask[I])
         continue;
-      SDValue Elt = DAG.getZExtOrTrunc(Op.getOperand(I), DL, MVT::i32);
+      SDValue Elt = DAG.getFreeze(Op.getOperand(I));
+      Elt = DAG.getZExtOrTrunc(Elt, DL, MVT::i32);
       if (I != 0)
         Elt = DAG.getNode(ISD::SHL, DL, MVT::i32, Elt,
                           DAG.getConstant(I * 8, DL, MVT::i8));
@@ -7571,14 +7573,17 @@ static SDValue LowerBuildVectorv16i8(SDValue Op, const SDLoc &DL,
 
     SDValue Elt;
     if (ThisIsNonZero) {
+      Elt = Op.getOperand(i);
       if (NumZero || NextIsNonZero)
-        Elt = DAG.getZExtOrTrunc(Op.getOperand(i), DL, MVT::i32);
+        Elt = DAG.getZExtOrTrunc(DAG.getFreeze(Elt), DL, MVT::i32);
       else
-        Elt = DAG.getAnyExtOrTrunc(Op.getOperand(i), DL, MVT::i32);
+        Elt = DAG.getAnyExtOrTrunc(Elt, DL, MVT::i32);
     }
 
     if (NextIsNonZero) {
       SDValue NextElt = Op.getOperand(i + 1);
+      if (ThisIsNonZero || NumZero)
+        NextElt = DAG.getFreeze(NextElt);
       if (i == 0 && NumZero)
         NextElt = DAG.getZExtOrTrunc(NextElt, DL, MVT::i32);
       else
@@ -19542,8 +19547,10 @@ SDValue X86TargetLowering::LowerINSERT_VECTOR_ELT(SDValue Op,
     }
 
     // We can't directly insert an i8 or i16 into a vector, so zero extend
-    // it to i32 first.
+    // it to i32 first, FREEZE before zext in case N1 is UNDEF/POISON as
+    // we must retain the zero upper bits.
     if (EltVT == MVT::i16 || EltVT == MVT::i8) {
+      N1 = DAG.getFreeze(N1);
       N1 = DAG.getNode(ISD::ZERO_EXTEND, dl, MVT::i32, N1);
       MVT ShufVT = MVT::getVectorVT(MVT::i32, VT.getSizeInBits() / 32);
       N1 = DAG.getNode(ISD::SCALAR_TO_VECTOR, dl, ShufVT, N1);
@@ -40559,6 +40566,8 @@ void X86TargetLowering::computeKnownBitsForTargetNode(const SDValue Op,
   case X86ISD::VMTRUNC:
   case X86ISD::VMTRUNCS:
   case X86ISD::VMTRUNCUS:
+  case X86ISD::VTRUNCSS:
+  case X86ISD::VMTRUNCSS:
   case X86ISD::CVTSI2P:
   case X86ISD::CVTUI2P:
   case X86ISD::CVTP2SI:
@@ -40575,25 +40584,19 @@ void X86TargetLowering::computeKnownBitsForTargetNode(const SDValue Op,
   case X86ISD::VMFPROUND:
   case X86ISD::CVTPS2PH:
   case X86ISD::MCVTPS2PH:
+  case X86ISD::CVTTP2SIS:
+  case X86ISD::CVTTP2UIS:
   case X86ISD::MCVTTP2SIS:
-  case X86ISD::MCVTTP2UIS: {
-    // Truncations/Conversions - upper elements are known zero.
-    EVT SrcVT = Op.getOperand(0).getValueType();
-    if (SrcVT.isVector()) {
-      unsigned NumSrcElts = SrcVT.getVectorNumElements();
-      if (NumElts > NumSrcElts && DemandedElts.countr_zero() >= NumSrcElts)
-        Known.setAllZero();
-    }
-    break;
-  }
+  case X86ISD::MCVTTP2UIS:
   case X86ISD::STRICT_CVTTP2SI:
   case X86ISD::STRICT_CVTTP2UI:
   case X86ISD::STRICT_CVTSI2P:
   case X86ISD::STRICT_CVTUI2P:
   case X86ISD::STRICT_VFPROUND:
   case X86ISD::STRICT_CVTPS2PH: {
-    // Strict Conversions - upper elements are known zero.
-    EVT SrcVT = Op.getOperand(1).getValueType();
+    // Truncations/Conversions - upper elements are known zero.
+    const bool IsStrict = DAG.getSelectionDAGInfo().isTargetStrictFPOpcode(Opc);
+    EVT SrcVT = Op.getOperand(IsStrict ? 1 : 0).getValueType();
     if (SrcVT.isVector()) {
       unsigned NumSrcElts = SrcVT.getVectorNumElements();
       if (NumElts > NumSrcElts && DemandedElts.countr_zero() >= NumSrcElts)
@@ -47021,6 +47024,8 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
     return true;
   case X86ISD::PCMPEQ:
   case X86ISD::PCMPGT:
+  case X86ISD::VPMADD52L:
+  case X86ISD::VPMADD52H:
   case X86ISD::VSHLI:
   case X86ISD::VSRAI:
   case X86ISD::VSRLI: {
@@ -47136,6 +47141,8 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
   case X86ISD::VMTRUNC:
   case X86ISD::VMTRUNCS:
   case X86ISD::VMTRUNCUS:
+  case X86ISD::VTRUNCSS:
+  case X86ISD::VMTRUNCSS:
   case X86ISD::CVTSI2P:
   case X86ISD::CVTUI2P:
   case X86ISD::CVTP2SI:
@@ -47152,25 +47159,20 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
   case X86ISD::VMFPROUND:
   case X86ISD::CVTPS2PH:
   case X86ISD::MCVTPS2PH:
+  case X86ISD::CVTTP2SIS:
+  case X86ISD::CVTTP2UIS:
   case X86ISD::MCVTTP2SIS:
-  case X86ISD::MCVTTP2UIS: {
-    // Truncations/Conversions - upper elements are known zero.
-    EVT SrcVT = Op.getOperand(0).getValueType();
-    if (SrcVT.isVector()) {
-      unsigned NumSrcElts = SrcVT.getVectorNumElements();
-      if (NumElts > NumSrcElts && DemandedElts.countr_zero() >= NumSrcElts)
-        return true;
-    }
-    break;
-  }
+  case X86ISD::MCVTTP2UIS:
   case X86ISD::STRICT_CVTTP2SI:
   case X86ISD::STRICT_CVTTP2UI:
   case X86ISD::STRICT_CVTSI2P:
   case X86ISD::STRICT_CVTUI2P:
   case X86ISD::STRICT_VFPROUND:
   case X86ISD::STRICT_CVTPS2PH: {
-    // Strict Conversions - upper elements are known zero.
-    EVT SrcVT = Op.getOperand(1).getValueType();
+    // Truncations/Conversions - upper elements are known zero.
+    const bool IsStrict =
+        DAG.getSelectionDAGInfo().isTargetStrictFPOpcode(Op.getOpcode());
+    EVT SrcVT = Op.getOperand(IsStrict ? 1 : 0).getValueType();
     if (SrcVT.isVector()) {
       unsigned NumSrcElts = SrcVT.getVectorNumElements();
       if (NumElts > NumSrcElts && DemandedElts.countr_zero() >= NumSrcElts)

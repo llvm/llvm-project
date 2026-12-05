@@ -3199,12 +3199,12 @@ void SPIRVEmitIntrinsicsImpl::processGlobalValue(GlobalVariable &GV,
   // by llvm IR general logic.
   deduceElementTypeHelper(&GV, false);
 
+  const SPIRVSubtarget *STI = TM.getSubtargetImpl();
   Constant *Init = nullptr;
-  if (hasInitializer(&GV)) {
+  if (hasInitializer(&GV, *STI)) {
     Init = GV.getInitializer();
     Value *InitOp = Init;
     if (isa<UndefValue>(Init) && Init->getType()->isAggregateType()) {
-      const SPIRVSubtarget *STI = TM.getSubtargetImpl();
       bool UsePoison =
           isa<PoisonValue>(Init) &&
           STI->canUseExtension(SPIRV::Extension::SPV_KHR_poison_freeze);

@@ -5129,7 +5129,7 @@ cc_library(
         ":Target",
         ":TargetParser",
         ":config",
-    ]  + ([":HexagonUtilsAndDesc"] if "Hexagon" in llvm_targets else []),
+    ] + ([":HexagonUtilsAndDesc"] if "Hexagon" in llvm_targets else []),
 )
 
 cc_library(

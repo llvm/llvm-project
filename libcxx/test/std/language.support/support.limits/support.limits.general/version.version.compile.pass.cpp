@@ -7077,17 +7077,11 @@
 #    error "__cpp_lib_ranges_cache_latest should not be defined before c++26"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
-#    ifndef __cpp_lib_ranges_cartesian_product
-#      error "__cpp_lib_ranges_cartesian_product should be defined in c++23"
-#    endif
-#    if __cpp_lib_ranges_cartesian_product != 202207L
-#      error "__cpp_lib_ranges_cartesian_product should have the value 202207L in c++23"
-#    endif
-#  else
-#    ifdef __cpp_lib_ranges_cartesian_product
-#      error "__cpp_lib_ranges_cartesian_product should not be defined because it is unimplemented in libc++!"
-#    endif
+#  ifndef __cpp_lib_ranges_cartesian_product
+#    error "__cpp_lib_ranges_cartesian_product should be defined in c++23"
+#  endif
+#  if __cpp_lib_ranges_cartesian_product != 202207L
+#    error "__cpp_lib_ranges_cartesian_product should have the value 202207L in c++23"
 #  endif
 
 #  if !defined(_LIBCPP_VERSION)
@@ -9710,17 +9704,11 @@
 #    endif
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
-#    ifndef __cpp_lib_ranges_cartesian_product
-#      error "__cpp_lib_ranges_cartesian_product should be defined in c++26"
-#    endif
-#    if __cpp_lib_ranges_cartesian_product != 202207L
-#      error "__cpp_lib_ranges_cartesian_product should have the value 202207L in c++26"
-#    endif
-#  else
-#    ifdef __cpp_lib_ranges_cartesian_product
-#      error "__cpp_lib_ranges_cartesian_product should not be defined because it is unimplemented in libc++!"
-#    endif
+#  ifndef __cpp_lib_ranges_cartesian_product
+#    error "__cpp_lib_ranges_cartesian_product should be defined in c++26"
+#  endif
+#  if __cpp_lib_ranges_cartesian_product != 202207L
+#    error "__cpp_lib_ranges_cartesian_product should have the value 202207L in c++26"
 #  endif
 
 #  if !defined(_LIBCPP_VERSION)
@@ -9891,7 +9879,7 @@
 #    error "__cpp_lib_raw_memory_algorithms should have the value 202411L in c++26"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_THREADS && _LIBCPP_HAS_EXPERIMENTAL_RCU)
 #    ifndef __cpp_lib_rcu
 #      error "__cpp_lib_rcu should be defined in c++26"
 #    endif
@@ -9900,7 +9888,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_rcu
-#      error "__cpp_lib_rcu should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_rcu should not be defined when the requirement '!defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_THREADS && _LIBCPP_HAS_EXPERIMENTAL_RCU)' is not met!"
 #    endif
 #  endif
 
@@ -12526,17 +12514,11 @@
 #    endif
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
-#    ifndef __cpp_lib_ranges_cartesian_product
-#      error "__cpp_lib_ranges_cartesian_product should be defined in c++29"
-#    endif
-#    if __cpp_lib_ranges_cartesian_product != 202207L
-#      error "__cpp_lib_ranges_cartesian_product should have the value 202207L in c++29"
-#    endif
-#  else
-#    ifdef __cpp_lib_ranges_cartesian_product
-#      error "__cpp_lib_ranges_cartesian_product should not be defined because it is unimplemented in libc++!"
-#    endif
+#  ifndef __cpp_lib_ranges_cartesian_product
+#    error "__cpp_lib_ranges_cartesian_product should be defined in c++29"
+#  endif
+#  if __cpp_lib_ranges_cartesian_product != 202207L
+#    error "__cpp_lib_ranges_cartesian_product should have the value 202207L in c++29"
 #  endif
 
 #  if !defined(_LIBCPP_VERSION)
@@ -12716,7 +12698,7 @@
 #    error "__cpp_lib_raw_memory_algorithms should have the value 202411L in c++29"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_THREADS && _LIBCPP_HAS_EXPERIMENTAL_RCU)
 #    ifndef __cpp_lib_rcu
 #      error "__cpp_lib_rcu should be defined in c++29"
 #    endif
@@ -12725,7 +12707,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_rcu
-#      error "__cpp_lib_rcu should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_rcu should not be defined when the requirement '!defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_THREADS && _LIBCPP_HAS_EXPERIMENTAL_RCU)' is not met!"
 #    endif
 #  endif
 

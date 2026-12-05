@@ -2387,9 +2387,12 @@ static bool addNoFPClassAttrsTopDown(Function &F) {
   FPClassTest RetNoFPClass = fcAllFlags;
 
   bool Changed = false;
-  for (User *U : F.users()) {
-    auto *CB = dyn_cast<CallBase>(U);
-    if (!CB || CB->getCalledFunction() != &F)
+  for (Use &U : F.uses()) {
+    // Every use must be the callee of a direct call with F's type. Any other
+    // use, including passing F as an argument of a direct call to F, lets F
+    // escape and be called with arguments these call sites do not show.
+    auto *CB = dyn_cast<CallBase>(U.getUser());
+    if (!CB || !CB->isCallee(&U) || CB->getCalledFunction() != &F)
       return false;
 
     RetNoFPClass &= CB->getRetNoFPClass();
