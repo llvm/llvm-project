@@ -996,6 +996,14 @@ spirv::Deserializer::getUndefComposite(uint32_t id) {
   return std::nullopt;
 }
 
+std::optional<std::pair<Type, SmallVector<uint32_t>>>
+spirv::Deserializer::getDeferredSpecConstantComposite(uint32_t id) {
+  if (auto it = deferredSpecConstCompositeMap.find(id);
+      it != deferredSpecConstCompositeMap.end())
+    return it->second;
+  return std::nullopt;
+}
+
 std::string spirv::Deserializer::getFunctionSymbol(uint32_t id) {
   auto funcName = nameMap.lookup(id).str();
   if (funcName.empty()) {
@@ -1988,6 +1996,12 @@ LogicalResult spirv::Deserializer::processConstantBool(
   return success();
 }
 
+/// Whether a composite of this type can be built per block as
+/// spirv.CompositeConstruct.
+static bool canBuildPerBlock(Type type) {
+  return isa<VectorType, spirv::ArrayType, spirv::StructType>(type);
+}
+
 LogicalResult
 spirv::Deserializer::processConstantComposite(ArrayRef<uint32_t> operands) {
   if (operands.size() < 2) {
@@ -2010,8 +2024,7 @@ spirv::Deserializer::processConstantComposite(ArrayRef<uint32_t> operands) {
   }
 
   ArrayRef<uint32_t> constituents = operands.drop_front(2);
-  bool canHoldUndef =
-      isa<VectorType, spirv::ArrayType, spirv::StructType>(resultType);
+  bool canHoldUndef = canBuildPerBlock(resultType);
   SmallVector<Attribute, 4> elements;
   elements.reserve(constituents.size());
   for (auto [index, id] : llvm::enumerate(constituents)) {
@@ -2139,22 +2152,54 @@ spirv::Deserializer::processSpecConstantComposite(ArrayRef<uint32_t> operands) {
   }
 
   auto resultID = operands[1];
-  auto symName = opBuilder.getStringAttr(getSpecConstantSymbol(resultID));
 
+  auto isDeferrable = [&](uint32_t id) {
+    return getConstant(id) || getConstantCompositeReplicate(id) ||
+           getSpecConstantCompositeReplicate(id) ||
+           getSpecConstantOperation(id) || getUndefType(id) ||
+           undefCompositeMap.contains(id) ||
+           deferredSpecConstCompositeMap.contains(id);
+  };
+
+  ArrayRef<uint32_t> constituents = operands.drop_front(2);
+  bool canDefer = canBuildPerBlock(resultType);
   SmallVector<Attribute, 4> elements;
-  elements.reserve(operands.size() - 2);
-  for (auto [index, id] : llvm::enumerate(operands.drop_front(2))) {
+  elements.reserve(constituents.size());
+  for (auto [index, id] : llvm::enumerate(constituents)) {
     Operation *elementOp = getSpecConstant(id);
     if (!elementOp)
       elementOp = getSpecConstantComposite(id);
-    if (!elementOp) {
+    if (elementOp) {
+      elements.push_back(SymbolRefAttr::get(elementOp));
+      continue;
+    }
+    if (!isDeferrable(id)) {
+      return emitError(unknownLoc, "OpSpecConstantComposite component #")
+             << index << " <id> " << id
+             << " must come from a constant or OpUndef";
+    }
+    if (!canDefer) {
       return emitError(unknownLoc, "OpSpecConstantComposite component #")
              << index << " <id> " << id
              << " cannot be represented in spirv.SpecConstantComposite";
     }
-    elements.push_back(SymbolRefAttr::get(elementOp));
   }
 
+  // spirv.SpecConstantComposite can only reference spec constant symbols, so
+  // composites with other constituents are built at each use.
+  if (elements.size() != constituents.size()) {
+    // Decorations such as BuiltIn WorkgroupSize would be silently dropped.
+    if (decorations.count(resultID)) {
+      return emitError(unknownLoc, "decorated OpSpecConstantComposite <id> ")
+             << resultID
+             << " cannot be represented in spirv.SpecConstantComposite";
+    }
+    deferredSpecConstCompositeMap.try_emplace(
+        resultID, resultType, SmallVector<uint32_t>(constituents));
+    return success();
+  }
+
+  auto symName = opBuilder.getStringAttr(getSpecConstantSymbol(resultID));
   auto op = spirv::SpecConstantCompositeOp::create(
       opBuilder, unknownLoc, TypeAttr::get(resultType), symName,
       opBuilder.getArrayAttr(elements), /*sym_visibility=*/nullptr);
