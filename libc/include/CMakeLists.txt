@@ -848,6 +848,20 @@ add_header_macro(
 )
 
 add_header_macro(
+  sys_msg
+  ../libc/include/sys/msg.yaml
+  sys/msg.h
+  DEPENDS
+    .llvm_libc_common_h
+    .llvm-libc-types.key_t
+    .llvm-libc-types.pid_t
+    .llvm-libc-types.size_t
+    .llvm-libc-types.ssize_t
+    .llvm-libc-types.time_t
+    .sys_ipc
+)
+
+add_header_macro(
   sys_param
   ../libc/include/sys/param.yaml
   sys/param.h
