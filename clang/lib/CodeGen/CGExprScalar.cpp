@@ -176,9 +176,7 @@ static bool MustVisitNullValue(const Expr *E) {
 /// \p T is bool or an enumeration with a fixed underlying type of bool
 /// (C23 6.7.3.3p16).
 static bool hasBoolConversionSemantics(QualType T) {
-  if (const auto *ED = T->getAsEnumDecl())
-    return ED->isFixed() && ED->getIntegerType()->isBooleanType();
-  return T->isBooleanType();
+  return T->isScalarType() && T->getScalarTypeKind() == Type::STK_Bool;
 }
 
 /// If \p E is a widened promoted integer, get its base (unpromoted) type.
