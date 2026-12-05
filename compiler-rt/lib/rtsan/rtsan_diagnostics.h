@@ -20,6 +20,7 @@ namespace __rtsan {
 enum class DiagnosticsInfoType {
   InterceptedCall,
   BlockingCall,
+  PriorityInversion,
 };
 
 struct DiagnosticsInfo {
@@ -27,8 +28,20 @@ struct DiagnosticsInfo {
   const char *func_name;
   __sanitizer::uptr pc;
   __sanitizer::uptr bp;
+
+  // TODO: I don't love stuffing all this info here
+  //       is a union better? Some template magic for specific
+  //       dignostics??
+  int owner_priority = 0;
+  int requester_priority = 0;
+  __sanitizer::ThreadID owner_thread = 0;
+  __sanitizer::ThreadID requester_thread = 0;
 };
 
+void ReportPriorityInversion(__sanitizer::ThreadID owner_thread,
+                             int owner_priority,
+                             __sanitizer::ThreadID requester_thread,
+                             int requester_priority);
 void PrintDiagnostics(const DiagnosticsInfo &info);
 void PrintErrorSummary(const DiagnosticsInfo &info,
                        const __sanitizer::BufferedStackTrace &stack);
