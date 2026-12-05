@@ -234,3 +234,34 @@ subroutine f16(x, y)
     v = b
   end associate
 end
+
+subroutine f17(i)
+  integer, intent(in) :: i
+  integer :: a(97:98)
+contains
+  subroutine inner(j)
+    integer, intent(in) :: j
+    ! i and j are different dummy arguments, so these are different elements.
+    ! Expect no diagnostics.
+    !$omp atomic read
+    a(iachar('ab'(i:i))) = a(iachar('ab'(j:j)))
+  end
+end
+
+subroutine f18(i)
+  integer, intent(in) :: i
+  integer :: a(1:2)
+  interface
+    pure integer function width(c)
+      character(*), intent(in) :: c(:)
+    end
+  end interface
+contains
+  subroutine inner(j)
+    integer, intent(in) :: j
+    ! The array constructor lengths i and j differ, so these are different
+    ! elements. Expect no diagnostics.
+    !$omp atomic read
+    a(index('ab'(width([character(i) :: ]):), 'b')) = a(index('ab'(width([character(j) :: ]):), 'b'))
+  end
+end

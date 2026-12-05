@@ -87,3 +87,16 @@ program acc_atomic_update_test
 !CHECK:  return
 !CHECK: }
 end program acc_atomic_update_test
+
+! 'ab' and 'ba' are different literals, so only the first operand is the
+! atomic variable.
+!CHECK-LABEL: func.func @_QPliteral_substring_operands(
+!CHECK:  acc.atomic.update %{{.*}} : !fir.ref<i32> {
+!CHECK:  ^bb0(%[[X:.*]]: i32):
+!CHECK:    %[[ADD:.*]] = arith.addi %[[X]], %{{.*}} : i32
+!CHECK:    acc.yield %[[ADD]] : i32
+subroutine literal_substring_operands(a, i)
+  integer :: a(97:98), i
+  !$acc atomic update
+  a(iachar('ab'(i:i))) = a(iachar('ab'(i:i))) + a(iachar('ba'(i:i)))
+end subroutine
