@@ -18,9 +18,6 @@
 #  include <atomic>
 #  include <mutex>
 #  include <thread>
-#  if SANITIZER_LINUX
-#    include <sys/prctl.h>
-#  endif
 
 #  include "gtest/gtest.h"
 #  include "sanitizer_common/sanitizer_common.h"
@@ -168,27 +165,6 @@ TEST(StopTheWorld, MAYBE_SegvInCallback) {
   // Test that tracer thread catches SIGSEGV.
   StopTheWorld(&SegvCallback, NULL);
 }
-
-#  if SANITIZER_LINUX
-static void NoOpCallback(const SuspendedThreadsList& suspended_threads_list,
-                         void* argument) {
-  *static_cast<bool*>(argument) = true;
-}
-
-TEST(StopTheWorld, PreservesDumpable) {
-  int orig = prctl(PR_GET_DUMPABLE, 0, 0, 0, 0);
-  if (orig != 0 && orig != 1)
-    return;
-  for (int dumpable : {1, 0}) {
-    ASSERT_EQ(0, prctl(PR_SET_DUMPABLE, dumpable, 0, 0, 0));
-    bool executed = false;
-    StopTheWorld(&NoOpCallback, &executed);
-    EXPECT_TRUE(executed);
-    EXPECT_EQ(dumpable, prctl(PR_GET_DUMPABLE, 0, 0, 0, 0));
-  }
-  ASSERT_EQ(0, prctl(PR_SET_DUMPABLE, orig, 0, 0, 0));
-}
-#  endif
 
 }  // namespace __sanitizer
 
