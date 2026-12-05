@@ -75,6 +75,7 @@ LLVMInitializeWebAssemblyTarget() {
   initializeWebAssemblyCFGSortLegacyPass(PR);
   initializeWebAssemblyCFGStackifyLegacyPass(PR);
   initializeWebAssemblyExplicitLocalsLegacyPass(PR);
+  initializeWebAssemblyRemoveZeroLocalSetsLegacyPass(PR);
   initializeWebAssemblyLowerBrUnlessLegacyPass(PR);
   initializeWebAssemblyRegNumberingLegacyPass(PR);
   initializeWebAssemblyDebugFixupLegacyPass(PR);
@@ -373,8 +374,13 @@ void WebAssemblyPassConfig::addPreEmitPass() {
   addPass(createWebAssemblyCFGStackifyLegacyPass());
 
   // Insert explicit local.get and local.set operators.
-  if (getWebAssemblyTargetMachine().getCLOpts().emit_explicit_locals)
+  if (getWebAssemblyTargetMachine().getCLOpts().emit_explicit_locals) {
     addPass(createWebAssemblyExplicitLocalsLegacyPass());
+
+    // Remove local writes that store the local's initial value.
+    if (getOptLevel() != CodeGenOptLevel::None)
+      addPass(createWebAssemblyRemoveZeroLocalSetsLegacyPass());
+  }
 
   // Lower br_unless into br_if.
   addPass(createWebAssemblyLowerBrUnlessLegacyPass());

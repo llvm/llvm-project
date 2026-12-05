@@ -135,6 +135,7 @@ static_library("LLVMWebAssemblyCodeGen") {
     "WebAssemblyRegColoring.cpp",
     "WebAssemblyRegNumbering.cpp",
     "WebAssemblyRegStackify.cpp",
+    "WebAssemblyRemoveZeroLocalSets.cpp",
     "WebAssemblyRegisterInfo.cpp",
     "WebAssemblyReplacePhysRegs.cpp",
     "WebAssemblyRuntimeLibcallSignatures.cpp",
