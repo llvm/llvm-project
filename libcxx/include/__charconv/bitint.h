@@ -21,9 +21,9 @@
 _LIBCPP_PUSH_MACROS
 #include <__undef_macros>
 
-_LIBCPP_BEGIN_NAMESPACE_STD
-
 #if _LIBCPP_STD_VER >= 17
+
+_LIBCPP_BEGIN_NAMESPACE_STD
 
 namespace __itoa {
 
@@ -32,6 +32,8 @@ struct _LIBCPP_HIDDEN __base_chunk {
   int __digits_per_chunk;
 };
 
+// A chunk groups k digits, using the largest base^k that fits in uint32_t (10^9 for decimal).
+// Limb multiplication and division then need only uint64_t intermediates.
 inline _LIBCPP_CONSTEXPR_SINCE_CXX23 __base_chunk __make_base_chunk(uint32_t __base) {
   __base_chunk __result{__base, 1};
   while (__result.__base_power <= numeric_limits<uint32_t>::max() / __base) {
@@ -41,7 +43,7 @@ inline _LIBCPP_CONSTEXPR_SINCE_CXX23 __base_chunk __make_base_chunk(uint32_t __b
   return __result;
 }
 
-// Arithmetic adapters avoid depending on _BitInt padding or byte order.
+// Each limb holds 32 value bits. Arithmetic adapters avoid depending on _BitInt padding or byte order.
 template <class _Tp, size_t _Np>
 _LIBCPP_CONSTEXPR_SINCE_CXX23 void __bitint_to_limbs(_Tp __value, uint32_t (&__limbs)[_Np]) {
   for (auto& __limb : __limbs) {
@@ -62,9 +64,9 @@ _LIBCPP_CONSTEXPR_SINCE_CXX23 _Tp __bitint_from_limbs(const uint32_t (&__limbs)[
 
 } // namespace __itoa
 
-#endif // _LIBCPP_STD_VER >= 17
-
 _LIBCPP_END_NAMESPACE_STD
+
+#endif // _LIBCPP_STD_VER >= 17
 
 _LIBCPP_POP_MACROS
 

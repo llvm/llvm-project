@@ -312,6 +312,7 @@ __to_chars_limbs(char* __first, char* __last, uint32_t* __limbs, size_t __count,
   while (__count > 1 && __limbs[__count - 1] == 0)
     --__count;
 
+  // Power-of-two bases extract fixed-width bit groups, which may span two limbs.
   if ((__base & (__base - 1)) == 0) {
     int __bits_per_digit = std::__countr_zero(__base);
     size_t __bits        = (__count - 1) * 32 + std::__bit_log2(__limbs[__count - 1] | uint32_t(1)) + 1;
@@ -331,6 +332,7 @@ __to_chars_limbs(char* __first, char* __last, uint32_t* __limbs, size_t __count,
 
   auto __chunk_base = __itoa::__make_base_chunk(__base);
   char* __p         = __first;
+  // Long division by base^chunk_digits yields the next least-significant output chunk.
   do {
     uint64_t __remainder = 0;
     for (size_t __i = __count; __i != 0; --__i) {
@@ -340,6 +342,7 @@ __to_chars_limbs(char* __first, char* __last, uint32_t* __limbs, size_t __count,
     }
     while (__count != 0 && __limbs[__count - 1] == 0)
       --__count;
+    // All but the most-significant chunk need their full width, including leading zeros.
     int __digits = 0;
     do {
       if (__p == __last)
@@ -349,6 +352,7 @@ __to_chars_limbs(char* __first, char* __last, uint32_t* __limbs, size_t __count,
       ++__digits;
     } while (__remainder != 0 || (__count != 0 && __digits < __chunk_base.__digits_per_chunk));
   } while (__count != 0);
+  // Both chunks and their digits were emitted least-significant first.
   std::reverse(__first, __p);
   return {__p, {}};
 }
@@ -356,6 +360,7 @@ __to_chars_limbs(char* __first, char* __last, uint32_t* __limbs, size_t __count,
 template <class _Tp>
 inline _LIBCPP_CONSTEXPR_SINCE_CXX23 to_chars_result
 __to_chars_bitint(char* __first, char* __last, _Tp __value, uint32_t __base) {
+  // Unsigned arithmetic can represent the magnitude of the most-negative signed value.
   auto __magnitude = std::__to_unsigned_like(__value);
   if (__value < 0 && __first != __last) {
     *__first++  = '-';

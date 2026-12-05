@@ -178,16 +178,19 @@ inline constexpr float __from_chars_log2f_lut[35] = {
 // with room for __bits bits.
 inline _LIBCPP_CONSTEXPR_SINCE_CXX23 from_chars_result
 __from_chars_limbs(const char* __first, const char* __last, uint32_t* __limbs, size_t __bits, uint32_t __base) {
+  // Overflow must still report the end of the full digit sequence.
   const char* __end = __first;
   while (__end != __last && std::__in_pattern(*__end, __base))
     ++__end;
 
   size_t __limb_capacity = (__bits + 31) / 32;
+  // Power-of-two digits map directly to fixed-width bit groups.
   if ((__base & (__base - 1)) == 0) {
     int __bits_per_digit = std::__countr_zero(__base);
     size_t __digits      = static_cast<size_t>(__end - __first);
     size_t __max_digits  = (__bits + __bits_per_digit - 1) / __bits_per_digit;
     int __leading_bits   = (__bits - 1) % __bits_per_digit + 1;
+    // At the maximum digit count, the first digit may have fewer bits available.
     if (__digits > __max_digits ||
         (__digits == __max_digits && std::__in_pattern(*__first, __base).__val >> __leading_bits != 0))
       return {__end, errc::result_out_of_range};
@@ -206,12 +209,14 @@ __from_chars_limbs(const char* __first, const char* __last, uint32_t* __limbs, s
   auto __chunk_base = __itoa::__make_base_chunk(__base);
   size_t __count    = 1;
   for (const char* __p = __first; __p != __end;) {
+    // The last chunk may be shorter, so its multiplier depends on the number of digits actually read.
     uint32_t __chunk       = 0;
     uint32_t __chunk_power = 1;
     for (int __i = 0; __i != __chunk_base.__digits_per_chunk && __p != __end; ++__i, ++__p) {
       __chunk = __chunk * __base + std::__in_pattern(*__p, __base).__val;
       __chunk_power *= __base;
     }
+    // Each chunk extends the accumulated value: value = value * base^chunk_digits + chunk.
     uint64_t __carry = __chunk;
     for (size_t __i = 0; __i != __count; ++__i) {
       uint64_t __value = uint64_t(__limbs[__i]) * __chunk_power + __carry;
@@ -224,6 +229,7 @@ __from_chars_limbs(const char* __first, const char* __last, uint32_t* __limbs, s
       __limbs[__count++] = static_cast<uint32_t>(__carry);
     }
   }
+  // The value may fit in the limb array yet exceed the destination's declared bit width.
   if (__bits % 32 != 0 && __limbs[__limb_capacity - 1] >> (__bits % 32) != 0)
     return {__end, errc::result_out_of_range};
   return {__end, {}};
@@ -238,6 +244,7 @@ __from_chars_integral(const char* __first, const char* __last, _Tp& __value, int
         __last,
         __value,
         [](const char* __p, const char* __end, _Tp& __val, int __b) {
+          // Scratch limbs keep the destination unchanged if parsing overflows.
           constexpr size_t __bits              = numeric_limits<_Tp>::digits;
           uint32_t __limbs[(__bits + 31) / 32] = {};
           auto __result                        = std::__from_chars_limbs(__p, __end, __limbs, __bits, __b);
