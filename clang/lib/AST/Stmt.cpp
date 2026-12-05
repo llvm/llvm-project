@@ -713,13 +713,9 @@ unsigned GCCAsmStmt::AnalyzeAsmString(SmallVectorImpl<AsmStringPiece>&Pieces,
     char CurChar = *CurPtr++;
     switch (CurChar) {
     case '$': CurStringPiece += "$$"; continue;
-    case '{':
-      CurStringPiece += (HasVariants ? "$(" : "{");
-      continue;
+    case '{': CurStringPiece += (HasVariants ? "$(" : "{"); continue;
     case '|': CurStringPiece += (HasVariants ? "$|" : "|"); continue;
-    case '}':
-      CurStringPiece += (HasVariants ? "$)" : "}");
-      continue;
+    case '}': CurStringPiece += (HasVariants ? "$)" : "}"); continue;
     case '%':
       break;
     default:

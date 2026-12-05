@@ -28,6 +28,6 @@ entry:
 
 ; CHECK: error: nested variants found in inline asm string: '$(a$(b$)$)'
 define void @nested_variants() {
-  call void asm sideeffect "$(a$(b$)$)", "~{dirflag},~{fpsr},~{flags}"()
+  call void asm "$(a$(b$)$)", ""()
   ret void
 }
