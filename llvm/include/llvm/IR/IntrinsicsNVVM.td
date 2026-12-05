@@ -1962,6 +1962,14 @@ let TargetPrefix = "nvvm" in {
       PureIntrinsic<[llvm_i32_ty], [llvm_i32_ty, llvm_i32_ty]>;
 
   //
+  // Compare and set intrinsics.
+  //
+  def int_nvvm_compare_and_set :
+      PureIntrinsic<[llvm_any_vector_int_ty], [LLVMMatchType<0>, LLVMMatchType<0>, llvm_i32_ty],
+                    [ImmArg<ArgIndex<2>>, Range<ArgIndex<2>, 0, 12>,
+                     ArgInfo<ArgIndex<2>, [ArgName<"cmpOp">, ImmArgPrinter<"printCompareAndSetOp">]>]>;
+
+  //
   // FNS - Find the n-th set bit
   //
   def int_nvvm_fns : NVVMBuiltin,
@@ -2577,6 +2585,34 @@ foreach op = ["test_wait", "try_wait"] in {
              IntrArgMemOnly, IntrReadMem]>;
       } // tl
     } // parity
+  } // scope
+} // op
+
+foreach op = ["test_wait", "try_wait"] in {
+  foreach scope = ["scope_cta", "scope_cluster"] in {
+    foreach phase = ["primary", "conditional"] in {
+      foreach parity = !if(!eq(phase, "conditional"), [true], [true, false]) in {
+        foreach time_limit = !if(!eq(op, "try_wait"), [true, false], [false]) in {
+          defvar base_args = [llvm_shared_ptr_ty];
+          defvar state_args = !if(parity, [llvm_i32_ty], [llvm_i64_ty]);
+          defvar tl_args = !if(time_limit, [llvm_i32_ty], []<LLVMType>);
+          defvar args = !listconcat(base_args, state_args, tl_args);
+          defvar ret = !if(!eq(phase, "primary"),
+                          [llvm_i1_ty, llvm_i1_ty, llvm_i32_ty], [llvm_i1_ty]);
+          defvar name = StrJoin<"_", [op,
+                            !if(parity, "parity", ""),
+                            !if(time_limit, "tl", ""), phase]>.ret;
+          defvar suffix = scope # "_space_cta";
+          def int_nvvm_mbarrier_ # name # "_" # suffix :
+              Intrinsic<ret, args,
+              [IntrConvergent, IntrNoCallback, NoCapture<ArgIndex<0>>]>;
+          def int_nvvm_mbarrier_ # name # "_relaxed_" # suffix :
+              Intrinsic<ret, args,
+              [IntrConvergent, IntrNoCallback, NoCapture<ArgIndex<0>>,
+               IntrArgMemOnly, IntrReadMem]>;
+        } // time_limit
+      } // parity
+    } // phase
   } // scope
 } // op
 

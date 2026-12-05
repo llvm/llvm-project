@@ -70,6 +70,7 @@ clang_tablegen("hlsl_alias_intrinsics_gen") {
   td_file = "//clang/include/clang/Basic/HLSLIntrinsics.td"
   output_name = "hlsl/hlsl_alias_intrinsics_gen.inc"
 }
+
 clang_tablegen("hlsl_inline_intrinsics_gen") {
   args = [ "-gen-hlsl-inline-intrinsics" ]
   td_file = "//clang/include/clang/Basic/HLSLIntrinsics.td"
@@ -162,6 +163,7 @@ copy("Headers") {
     "__stddef_wint_t.h",
     "__wmmintrin_aes.h",
     "__wmmintrin_pclmul.h",
+    "acev1intrin.h",
     "adcintrin.h",
     "adxintrin.h",
     "altivec.h",
