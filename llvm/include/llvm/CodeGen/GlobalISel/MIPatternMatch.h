@@ -1096,6 +1096,12 @@ m_GFFloor(const SrcTy &Src) {
   return UnaryOp_match<SrcTy, TargetOpcode::G_FFLOOR>(Src);
 }
 
+template <typename SrcTy>
+inline UnaryOp_match<SrcTy, TargetOpcode::G_SPLAT_VECTOR>
+m_GSplatVector(const SrcTy &Src) {
+  return UnaryOp_match<SrcTy, TargetOpcode::G_SPLAT_VECTOR>(Src);
+}
+
 // General helper for generic MI compares, i.e. G_ICMP and G_FCMP
 // TODO: Allow checking a specific predicate.
 template <typename Pred_P, typename LHS_P, typename RHS_P, unsigned Opcode,
