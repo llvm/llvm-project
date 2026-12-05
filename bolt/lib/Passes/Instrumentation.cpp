@@ -649,7 +649,8 @@ Error Instrumentation::runOnFunctions(BinaryContext &BC) {
   Summary->IndTailCallCounterFuncPtr =
       BC.Ctx->getOrCreateSymbol("__bolt_ind_tailcall_counter_func_pointer");
 
-  createAuxiliaryFunctions(BC);
+  if (Error E = createAuxiliaryFunctions(BC))
+    return E;
 
   ParallelUtilities::PredicateTy SkipPredicate = [&](const BinaryFunction &BF) {
     return (!BF.isSimple() || BF.isIgnored() ||
@@ -710,7 +711,7 @@ Error Instrumentation::runOnFunctions(BinaryContext &BC) {
   return Error::success();
 }
 
-void Instrumentation::createAuxiliaryFunctions(BinaryContext &BC) {
+Error Instrumentation::createAuxiliaryFunctions(BinaryContext &BC) {
   auto createSimpleFunction =
       [&](StringRef Title, InstructionListType Instrs) -> BinaryFunction * {
     BinaryFunction *Func = BC.createInjectedBinaryFunction(std::string(Title));
@@ -766,7 +767,17 @@ void Instrumentation::createAuxiliaryFunctions(BinaryContext &BC) {
     if (BC.StartFunctionAddress) {
       BinaryFunction *Start =
           BC.getBinaryFunctionAtAddress(*BC.StartFunctionAddress);
-      assert(Start && "Entry point function not found");
+      if (!Start) {
+        if (BC.StartFunctionAddress == BC.InitAddress)
+          return createFatalBOLTError(
+              Twine("no function found at start address 0x") +
+              Twine::utohexstr(*BC.StartFunctionAddress) +
+              " (matches DT_INIT)");
+        return createFatalBOLTError(
+            Twine("no function found at start address 0x") +
+            Twine::utohexstr(*BC.StartFunctionAddress) +
+            " (the ELF entry point or the first DT_INIT_ARRAY entry)");
+      }
       const MCSymbol *StartSym = Start->getSymbol();
       createSimpleFunction(
           "__bolt_start_trampoline",
@@ -775,7 +786,13 @@ void Instrumentation::createAuxiliaryFunctions(BinaryContext &BC) {
     if (BC.FiniFunctionAddress) {
       BinaryFunction *Fini =
           BC.getBinaryFunctionAtAddress(*BC.FiniFunctionAddress);
-      assert(Fini && "Finalization function not found");
+      if (!Fini) {
+        if (BC.FiniFunctionAddress == BC.FiniAddress)
+          return createFatalBOLTError("no function found for DT_FINI");
+        return createFatalBOLTError(
+            "no function found for the first DT_FINI_ARRAY "
+            "entry; provide DT_FINI");
+      }
       const MCSymbol *FiniSym = Fini->getSymbol();
       createSimpleFunction(
           "__bolt_fini_trampoline",
@@ -790,6 +807,7 @@ void Instrumentation::createAuxiliaryFunctions(BinaryContext &BC) {
     if (BC.isAArch64())
       BC.MIB->createInstrCounterIncrFunc(BC);
   }
+  return Error::success();
 }
 
 void Instrumentation::setupRuntimeLibrary(BinaryContext &BC) {
