@@ -50,7 +50,7 @@
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-arch=xe-pvc -Xarch_igca_20ca -DFOO -Xarch_xe-pvc -DBAR \
 // RUN:   -c %s 2>&1 | FileCheck -check-prefixes=CHK-XARCH %s
-// CHK-XARCH: warning: '-Xarch_xe-pvc' names an Intel GPU, which is compiled for its IGCA target 'igca_20ca'; use '-Xarch_igca_20ca' instead
+// CHK-XARCH: warning: '-Xarch_xe-pvc' names an Intel GPU, but its device code is compiled for IGCA target 'igca_20ca'; use '-Xarch_igca_20ca' instead
 // CHK-XARCH-NOT: argument unused during compilation
 // CHK-XARCH-NOT: "-D" "BAR"
 // CHK-XARCH: "-cc1" "-triple" "spirv64-unknown-unknown"{{.*}} "-D" "FOO"

@@ -507,8 +507,8 @@ def warn_drv_unused_argument : Warning<
   "argument unused during compilation: '%0'">,
   InGroup<UnusedCommandLineArgument>;
 def warn_drv_xarch_intel_gpu : Warning<
-  "'-Xarch_%0' names an Intel GPU, which is compiled for its IGCA target "
-  "'%1'; use '-Xarch_%1' instead">,
+  "'-Xarch_%0' names an Intel GPU, but its device code is compiled for IGCA "
+  "target '%1'; use '-Xarch_%1' instead">,
   InGroup<UnusedCommandLineArgument>;
 def warn_drv_unused_x : Warning<
   "'-x %0' after last input file has no effect">,

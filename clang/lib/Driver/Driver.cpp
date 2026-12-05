@@ -4190,14 +4190,15 @@ Driver::getOffloadArchs(Compilation &C, const llvm::opt::DerivedArgList &Args,
     // argument makes the warning appear once, as this runs for each device
     // toolchain.
     for (Arg *A : Args.filtered(options::OPT_Xarch__)) {
-      OffloadArch XArch = StringToOffloadArch(A->getValue(0));
+      StringRef XArchName = A->getValue(0);
+      OffloadArch XArch = StringToOffloadArch(XArchName);
       if (A->isClaimed() || !XArch.isIntelGPU())
         continue;
       StringRef Target = OffloadArchToVirtualArchString(XArch);
       if (!Archs.contains(Target))
         continue;
       A->claim();
-      Diag(diag::warn_drv_xarch_intel_gpu) << A->getValue(0) << Target;
+      Diag(diag::warn_drv_xarch_intel_gpu) << XArchName << Target;
     }
   }
 
