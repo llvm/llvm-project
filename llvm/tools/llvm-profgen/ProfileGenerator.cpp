@@ -278,10 +278,10 @@ void ProfileGeneratorBase::findDisjointRanges(RangeSample &DisjointRanges,
     uint64_t BeginCount = UINT64_MAX;
     // Sum of sample counts ending at this point
     uint64_t EndCount = UINT64_MAX;
-    // Is the begin point of a zero range.
-    bool IsZeroRangeBegin = false;
-    // Is the end point of a zero range.
-    bool IsZeroRangeEnd = false;
+    // Number of zero ranges beginning at this point.
+    uint64_t ZeroRangeBeginCount = 0;
+    // Number of zero ranges ending at this point.
+    uint64_t ZeroRangeEndCount = 0;
 
     void addBeginCount(uint64_t Count) {
       if (BeginCount == UINT64_MAX)
@@ -348,15 +348,15 @@ void ProfileGeneratorBase::findDisjointRanges(RangeSample &DisjointRanges,
     BeginPoint.addBeginCount(Count);
     EndPoint.addEndCount(Count);
     if (Count == 0) {
-      BeginPoint.IsZeroRangeBegin = true;
-      EndPoint.IsZeroRangeEnd = true;
+      ++BeginPoint.ZeroRangeBeginCount;
+      ++EndPoint.ZeroRangeEndCount;
     }
   }
 
   // Use UINT64_MAX to indicate there is no existing range between BeginAddress
   // and the next valid address
   uint64_t BeginAddress = UINT64_MAX;
-  int ZeroRangeDepth = 0;
+  uint64_t ZeroRangeDepth = 0;
   uint64_t Count = 0;
   for (const auto &Item : Boundaries) {
     uint64_t Address = Item.first;
@@ -366,7 +366,7 @@ void ProfileGeneratorBase::findDisjointRanges(RangeSample &DisjointRanges,
         DisjointRanges[{BeginAddress, Address - 1}] = Count;
       Count += Point.BeginCount;
       BeginAddress = Address;
-      ZeroRangeDepth += Point.IsZeroRangeBegin;
+      ZeroRangeDepth += Point.ZeroRangeBeginCount;
     }
     if (Point.EndCount != UINT64_MAX) {
       assert((BeginAddress != UINT64_MAX) &&
@@ -375,7 +375,9 @@ void ProfileGeneratorBase::findDisjointRanges(RangeSample &DisjointRanges,
       assert(Count >= Point.EndCount && "Mismatched live ranges");
       Count -= Point.EndCount;
       BeginAddress = Address + 1;
-      ZeroRangeDepth -= Point.IsZeroRangeEnd;
+      assert(ZeroRangeDepth >= Point.ZeroRangeEndCount &&
+             "Mismatched zero ranges");
+      ZeroRangeDepth -= Point.ZeroRangeEndCount;
       // If the remaining count is zero and it's no longer in a zero range, this
       // means we consume all the ranges before, thus mark BeginAddress as
       // UINT64_MAX. e.g. supposing we have two non-overlapping ranges:
