@@ -3465,6 +3465,24 @@ libc_support_library(
 )
 
 libc_support_library(
+    name = "erfbf16",
+    hdrs = ["erfbf16.h"],
+    deps = [
+        "//libc/hdr:fenv_macros",
+        "//libc/hdr:stdint_proxy",
+        "//libc/src/__support/FPUtil:bfloat16",
+        "//libc/src/__support/FPUtil:cast",
+        "//libc/src/__support/FPUtil:fenv_impl",
+        "//libc/src/__support/FPUtil:fp_bits",
+        "//libc/src/__support/FPUtil:multiply_add",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros:optimization",
+        "//libc/src/__support/macros/properties:types",
+    ],
+)
+
+libc_support_library(
     name = "erff",
     hdrs = ["erff.h"],
     deps = [
