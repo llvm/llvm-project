@@ -24,6 +24,7 @@
 #include "lsan/lsan_common.h"
 #include "sanitizer_common/sanitizer_common.h"
 #include "sanitizer_common/sanitizer_flags.h"
+#include "sanitizer_common/sanitizer_hash.h"
 #include "sanitizer_common/sanitizer_interface_internal.h"
 #include "sanitizer_common/sanitizer_placement_new.h"
 #include "sanitizer_common/sanitizer_report_decorator.h"
@@ -510,13 +511,25 @@ static bool SuppressErrorReport(uptr pc) {
   Die();
 }
 
+// The pool uses 0 for an empty slot, so the key is never 0.
+static uptr DedupKey(uptr pc, uptr caller_pc) {
+  if (!caller_pc)
+    return pc;
+  MurMur2Hash64Builder hash;
+  hash.add(pc);
+  hash.add(caller_pc);
+  uptr key = static_cast<uptr>(hash.get());
+  return key ? key : 1;
+}
+
 void ReportGenericError(uptr pc, uptr bp, uptr sp, uptr addr, bool is_write,
-                        uptr access_size, u32 exp, bool fatal) {
+                        uptr access_size, u32 exp, bool fatal, uptr caller_pc) {
   if (__asan_test_only_reported_buggy_pointer) {
     *__asan_test_only_reported_buggy_pointer = addr;
     return;
   }
-  if (!fatal && SuppressErrorReport(pc)) return;
+  if (!fatal && SuppressErrorReport(DedupKey(pc, caller_pc)))
+    return;
   ENABLE_FRAME_POINTER;
 
   // Optimization experiments.
