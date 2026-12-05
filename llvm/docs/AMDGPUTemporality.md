@@ -4,7 +4,7 @@
 
 ## Overview
 
-The Temporality metadata describes the expected reuse pattern of the accessed
+Temporality metadata describes the expected reuse pattern of the accessed
 memory. It generalizes the existing `!nontemporal` metadata, a single boolean
 applied uniformly across all scopes, into a separate hint for each scope.
 
@@ -17,9 +17,9 @@ Out of scope for Temporality:
 : Volatile semantics are orthogonal and governed by the `volatile` keyword.
 
 Cache names
-: Temporality never names a physical cache ("L1", "L2", "MALL"); only the
-  architecture-neutral scopes in {ref}`amdgpu-temporality-grammar` are
-  accepted.
+: Temporality does not name architecture-specific physical cache ("L1", "L2", "MALL");
+  instead it is expressed in terms of {ref}`scopes<amdgpu-scopes>` defined by the
+  AMDGPU memory model.
 
 ### Applicability
 
@@ -78,7 +78,7 @@ brevity.
 ### Grammar
 
 ```
-temporality-string ::= level (':' entry)*
+profile ::= level (':' entry)*
                       | entry (':' entry)*
 
 entry              ::= scope ':' level
@@ -103,17 +103,17 @@ A single level with no scope. It applies that level at every scope:
 ### General form
 
 One or more entries, each pairing a scope with a level. The level becomes
-effective at that scope and remains in effect at larger scopes until a larger
-entry overrides it:
+effective at that scope and remains in effect at larger scopes until an entry
+specifying a larger scope overrides it:
 
 ```llvm
 !1 = !{ !"amdgpu.temporality", !"singlethread:regular:workgroup:low" }
 ```
 
-Entries may be listed in any order, and a scope may appear in at most one
+Entries may be listed in any order, and each scope may appear in at most one
 entry.
 
-A string's **profile** is the entries it lists. The unscoped form can be
+The unscoped form can be
 rewritten in the general form by prefixing the single entry with
 `singlethread:`.
 
@@ -165,7 +165,7 @@ in two directions within a single node.
 ### Unsupported Scopes
 
 The enumerated form has one entry per scope, and a target reads only the
-entries for the scopes it implements. On AMDGPU only `cluster` can be missing.
+entries for the scopes it implements. [Informational note --- On current AMDGPU architectures, only `cluster` can be missing.]
 
 (amdgpu-temporality-lowering)=
 
@@ -206,7 +206,7 @@ far  (MALL, device-shared)= max(level at agent, level at system)
 ```
 
 GFX12 has no cache private to a wavefront or a thread. The innermost is the
-CU's, shared by every wave on it, so the formulas name no smaller scope.
+CU's, shared by every wave on it, so the formulas ignore smaller scopes.
 
 The maximum is used because one value is applied to all the caches in
 `near`/`far`. Choosing the highest value guarantees that no requested retention
@@ -256,7 +256,7 @@ level = max(level at workgroup, cluster, agent, system)
 
 ### Interaction with `!nontemporal`
 
-`!nontemporal` remains valid and unchanged. It is equivalent to the unscoped
+`!nontemporal` is equivalent to the unscoped
 temporality string `"low"`:
 
 ```llvm
@@ -279,10 +279,10 @@ Temporality takes precedence.
 ### Interaction with `aux`
 
 Some intrinsics accept a separate explicit `i32 cachepolicy` ("aux") argument
-encoding cache-policy bits directly. Temporality is defined for this set of
-intrinsics. When an instruction carries both a non-default `aux` value and a
-temporality hint, Temporality takes precedence and `aux` is ignored. Only the
-temporal bits of `aux` are ignored, its other bits such as scope are kept.
+encoding cache-policy bits directly. 
+When an instruction carries both a non-default `aux` value and a
+temporality hint, temporality takes precedence and the
+temporal bits of `aux` are ignored.
 
 ```llvm
 %v = call float @llvm.amdgcn.raw.ptr.buffer.load(
