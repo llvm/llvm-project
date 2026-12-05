@@ -458,6 +458,16 @@ bool SIRegisterInfo::isChainScratchRegister(Register VGPR) {
 const TargetRegisterClass *
 SIRegisterInfo::getLargestLegalSuperClass(const TargetRegisterClass *RC,
                                           const MachineFunction &MF) const {
+  // Widen restricted VGPR classes (e.g. low-256 VGPRs) to the full VGPR class
+  // of the same size, without losing the declared alignment.
+  if (isVGPRClass(RC)) {
+    const TargetRegisterClass *Full =
+        getVGPRClassForBitWidth(getRegSizeInBits(*RC));
+    if (Full && Full->hasSubClassEq(RC) &&
+        getRegClassAlignmentNumBits(Full) >= getRegClassAlignmentNumBits(RC))
+      RC = Full;
+  }
+
   // FIXME: Should have a helper function like getEquivalentVGPRClass to get the
   // equivalent AV class. If used one, the verifier will crash after
   // RegBankSelect in the GISel flow. The aligned regclasses are not fully given
