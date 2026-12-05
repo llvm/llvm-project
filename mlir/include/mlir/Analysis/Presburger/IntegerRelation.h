@@ -671,6 +671,53 @@ public:
   /// removing redundant constraints.
   void simplify();
 
+  /// Simplify `this` in the context of `context`: replace `this` by a relation
+  /// that has the same intersection with `context` as `this`, but that is as
+  /// simple as possible. Outside of `context`, the result may differ from
+  /// `this`, so the result is only meaningful together with `context`.
+  ///
+  /// Constraints of `this` that are implied by `context` together with the
+  /// remaining constraints of `this` are removed, and the remaining constraints
+  /// may be rewritten using the equalities of `context`. The result has at
+  /// most as many constraints as `this`, except that the constraints defining
+  /// a division (local variable) that is still used in the result are restored
+  /// if they were removed, so that the local keeps its meaning. The result
+  /// never has more local variables than `this`, and it does not involve any
+  /// variable that `this` does not involve; in particular, local variables of
+  /// `context` are never introduced into `this`.
+  ///
+  /// If `context` is obviously empty (see `isObviouslyEmpty`), `this` becomes
+  /// the universe. Otherwise, if `context` has no constraints (the universe),
+  /// `removeRedundantConstraints` is applied (rational redundancy with GCD
+  /// tightening) and unused local variables are removed. For a non-trivial
+  /// context, if the intersection of `this` and `context` is found to be empty
+  /// rationally (including when `context` itself turns out to be rationally
+  /// empty), `this` becomes empty. Redundancy of inequalities is
+  /// integer-exact: an inequality is removed if no integer point of the
+  /// context and the remaining constraints violates it (note that if `context`
+  /// is rationally non-empty but integer-empty and only inequalities remain,
+  /// all inequalities are dropped and `this` becomes the universe, which still
+  /// has the same empty intersection with `context`). Equalities are removed
+  /// using rational reasoning (Simplex), GCD tightening and Gaussian
+  /// elimination, so some equalities that are only redundant over the integers
+  /// may be kept.
+  ///
+  /// The spaces of `this` and `context` must be compatible; their local
+  /// variables are aligned internally and may differ.
+  ///
+  /// This is a port of ISL's `isl_basic_map_gist`, with the following
+  /// deviations, due to the current lack of support in Presburger for ISL
+  /// functionality:
+  ///
+  /// - no stride simplification (missing `isl_set_get_stride_info`);
+  /// - implicit equalities of the context are not detected (missing affine hull
+  ///   computation);
+  /// - no variable compression (missing `isl_mat_variable_compression`); the
+  ///   equalities are handled by Simplex and `reduceUsingEqualities` instead;
+  /// - the constraints are only partitioned into those involving locals and
+  ///   those that do not, rather than fully sorted.
+  void gist(const IntegerRelation &context);
+
   /// Converts variables of kind srcKind in the range [varStart, varLimit) to
   /// variables of kind dstKind. If `pos` is given, the variables are placed at
   /// position `pos` of dstKind, otherwise they are placed after all the other
@@ -939,12 +986,41 @@ protected:
   void removeRedundantConstraintsFromSimplex(const Simplex &simplex,
                                              unsigned offset);
 
-  /// Eliminates the variable at column `col` from every other equality and
-  /// every inequality of `this` using the equality at index `eqIdx` (see
-  /// IntMatrix::eliminateColumnUsingRow), leaving that equality itself
-  /// unchanged. Constraints are not normalized afterwards. The equality at
-  /// `eqIdx` must have a non-zero coefficient at `col`.
+  /// Eliminates the variable at column `col` from every equality and
+  /// inequality of `this` using the equality `eq` (see
+  /// IntMatrix::eliminateColumnUsingRow). This does not change the
+  /// intersection of `this` with the set defined by `eq`. Constraints are not
+  /// normalized afterwards. `eq` must have a non-zero coefficient at `col` and
+  /// must not be a view of a constraint of `this`.
+  void eliminateVarUsingEquality(unsigned col, ArrayRef<DynamicAPInt> eq);
+
+  /// Same as above, but uses the equality at index `eqIdx` of `this` as `eq`
+  /// and leaves that equality itself unchanged.
   void eliminateVarUsingEquality(unsigned col, unsigned eqIdx);
+
+  /// Rewrites every constraint of `this` using the equalities of `eqs`, which
+  /// must have the same space as `this` (including local variables). This does
+  /// not change the intersection of `this` with `eqs`, but may change `this`
+  /// outside of `eqs`. Inequalities of `eqs` are ignored.
+  ///
+  /// Only those equalities of `eqs` are used that can be expressed in terms of
+  /// the variables that already occur in some constraint of `this`; i.e., the
+  /// equalities of `eqs` are first projected onto the variables involved in
+  /// `this`, so that no new variables are introduced into `this`. Each
+  /// remaining equality is used to eliminate its last variable with a non-zero
+  /// coefficient from every constraint of `this`, so later variables (in
+  /// particular, locals) are eliminated in favor of earlier ones.
+  ///
+  /// Constraints that become trivially true are removed; if `eqs` is found to
+  /// be inconsistent, `this` becomes empty.
+  void reduceUsingEqualities(const IntegerRelation &eqs);
+
+  /// Implementation detail of `gist`. Precondition: `ctx` has the same space
+  /// as `this` with the local variables aligned (see `mergeLocalVars`), both
+  /// have GCD-tightened and normalized constraints, and the trivial cases have
+  /// already been handled. The result may contain unused local variables,
+  /// which `gist` removes.
+  void gistAligned(const IntegerRelation &ctx);
 
   /// Returns false if the fields corresponding to various variable counts, or
   /// equality/inequality buffer sizes aren't consistent; true otherwise. This
