@@ -36,7 +36,7 @@ define <16 x i8> @psign_b_zero(<16 x i8> %x) {
 ; CHECK-NEXT:    [[RESULT:%.*]] = call <16 x i8> @llvm.x86.ssse3.psign.b.128(<16 x i8> [[X:%.*]], <16 x i8> zeroinitializer)
 ; CHECK-NEXT:    ret <16 x i8> [[RESULT]]
 ;
-  %zero = shufflevector <16 x i8> zeroinitializer, <16 x i8> undef, <16 x i32> zeroinitializer
+  %zero = shufflevector <16 x i8> zeroinitializer, <16 x i8> poison, <16 x i32> zeroinitializer
   %result = call <16 x i8> @llvm.x86.ssse3.psign.b.128(<16 x i8> %x, <16 x i8> %zero)
   ret <16 x i8> %result
 }
