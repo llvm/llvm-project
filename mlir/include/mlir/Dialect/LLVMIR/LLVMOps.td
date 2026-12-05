@@ -168,11 +168,12 @@ def LLVM_URemOp : LLVM_IntArithmeticOp<
 def LLVM_SRemOp : LLVM_IntArithmeticOp<
     "srem", "SRem",
     [DeclareOpInterfaceMethods<ConditionallySpeculatable>]>;
-def LLVM_AndOp : LLVM_IntArithmeticOp<"and", "And", [Pure]>;
-def LLVM_OrOp : LLVM_IntArithmeticOpWithDisjointFlag<"or", "Or", [Pure]> {
+def LLVM_AndOp : LLVM_IntArithmeticOp<"and", "And", [Commutative, Pure]>;
+def LLVM_OrOp : LLVM_IntArithmeticOpWithDisjointFlag<"or", "Or",
+    [Commutative, Pure]> {
   let hasFolder = 1;
 }
-def LLVM_XOrOp : LLVM_IntArithmeticOp<"xor", "Xor", [Pure]>;
+def LLVM_XOrOp : LLVM_IntArithmeticOp<"xor", "Xor", [Commutative, Pure]>;
 def LLVM_ShlOp : LLVM_IntArithmeticOpWithOverflowFlag<"shl", "Shl", [Pure]> {
   let hasFolder = 1;
 }
@@ -242,9 +243,9 @@ def LLVM_FCmpOp : LLVM_ArithmeticCmpOp<"fcmp", [
 }
 
 // Floating point binary operations.
-def LLVM_FAddOp : LLVM_FloatArithmeticOp<"fadd", "FAdd">;
+def LLVM_FAddOp : LLVM_FloatArithmeticOp<"fadd", "FAdd", [Commutative]>;
 def LLVM_FSubOp : LLVM_FloatArithmeticOp<"fsub", "FSub">;
-def LLVM_FMulOp : LLVM_FloatArithmeticOp<"fmul", "FMul">;
+def LLVM_FMulOp : LLVM_FloatArithmeticOp<"fmul", "FMul", [Commutative]>;
 def LLVM_FDivOp : LLVM_FloatArithmeticOp<"fdiv", "FDiv">;
 def LLVM_FRemOp : LLVM_FloatArithmeticOp<"frem", "FRem">;
 def LLVM_FNegOp : LLVM_UnaryFloatArithmeticOp<
