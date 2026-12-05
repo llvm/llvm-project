@@ -1294,6 +1294,14 @@ public:
   /// conflicts across all regions
   OpPrintingFlags &printUniqueSSAIDs(bool enable = true);
 
+  /// Use a hash of the local operation signature for otherwise unnamed results.
+  /// Names are independent of operation order and locations. Operand identities
+  /// and region bodies are excluded; equal signatures and hash collisions are
+  /// disambiguated with per-name suffixes in traversal order. Custom names and
+  /// block argument names are preserved. This is intended for diff-friendly
+  /// debugging output, not as a persistent operation identifier.
+  OpPrintingFlags &printStableSSAIDs(bool enable = true);
+
   /// Print SSA IDs using their NameLoc, if provided, as prefix.
   OpPrintingFlags &printNameLocAsPrefix(bool enable = true);
 
@@ -1346,6 +1354,9 @@ public:
   /// Return if printer should use unique SSA IDs.
   bool shouldPrintUniqueSSAIDs() const;
 
+  /// Return if the printer should use hashes for otherwise unnamed results.
+  bool shouldPrintStableSSAIDs() const;
+
   /// Return if the printer should use NameLocs as prefixes when printing SSA
   /// IDs
   bool shouldUseNameLocAsPrefix() const;
@@ -1386,6 +1397,9 @@ private:
 
   /// Print unique SSA IDs for values, block arguments and naming conflicts
   bool printUniqueSSAIDsFlag : 1;
+
+  /// Use local operation signature hashes for otherwise unnamed results.
+  bool printStableSSAIDsFlag : 1;
 
   /// Print SSA IDs using NameLocs as prefixes
   bool useNameLocAsPrefix : 1;

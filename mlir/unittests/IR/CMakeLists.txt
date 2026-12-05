@@ -2,6 +2,7 @@ add_mlir_unittest(MLIRIRTests
   AdaptorTest.cpp
   AffineExprTest.cpp
   AffineMapTest.cpp
+  AsmPrinterTest.cpp
   AttributeTest.cpp
   AttrTypeReplacerTest.cpp
   BuiltinDialectVersionTest.cpp
@@ -32,7 +33,7 @@ add_mlir_unittest(MLIRIRTests
   DEPENDS
   MLIRTestInterfaceIncGen
 )
-mlir_target_link_libraries(MLIRIRTests PRIVATE MLIRIR)
+mlir_target_link_libraries(MLIRIRTests PRIVATE MLIRIR MLIRParser)
 target_link_libraries(MLIRIRTests PRIVATE MLIRBytecodeWriter)
 target_link_libraries(MLIRIRTests PRIVATE MLIRTestDialect)
 target_link_libraries(MLIRIRTests PRIVATE MLIRRemarkStreamer)
