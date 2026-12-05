@@ -9,7 +9,7 @@ set(LLVM_LINK_COMPONENTS
   )
 
 set(LLVM_TARGET_DEFINITIONS Opts.td)
-tablegen(LLVM Opts.inc -gen-opt-parser-defs)
+llvm_tablegen(Opts.inc -gen-opt-parser-defs)
 add_public_tablegen_target(IFSOptsTableGen)
 
 add_llvm_tool(llvm-ifs
@@ -21,3 +21,5 @@ DEPENDS
 
   GENERATE_DRIVER
   )
+
+setup_host_tool(llvm-ifs LLVM_IFS llvm_ifs_exe llvm_ifs_target)

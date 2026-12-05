@@ -76,7 +76,7 @@ BPFTargetLowering::BPFTargetLowering(const TargetMachine &TM,
   setStackPointerRegisterToSaveRestore(BPF::R11);
 
   setOperationAction(ISD::BR_CC, MVT::i64, Custom);
-  setOperationAction(ISD::BR_JT, MVT::Other, Expand);
+  setOperationAction(ISD::BR_JT, MVT::Other, STI.hasGotox() ? Custom : Expand);
   setOperationAction(ISD::BRCOND, MVT::Other, Expand);
 
   if (!STI.hasGotox())
@@ -113,6 +113,8 @@ BPFTargetLowering::BPFTargetLowering(const TargetMachine &TM,
   for (auto VT : {MVT::i32, MVT::i64}) {
     setOperationAction(ISD::ATOMIC_LOAD, VT, Custom);
     setOperationAction(ISD::ATOMIC_STORE, VT, Custom);
+    // No atomic sub insn. Expand it into atomic add of the negated value.
+    setOperationAction(ISD::ATOMIC_LOAD_SUB, VT, Expand);
   }
 
   setOperationAction(ISD::ATOMIC_FENCE, MVT::Other, Custom);
@@ -124,11 +126,14 @@ BPFTargetLowering::BPFTargetLowering(const TargetMachine &TM,
     setOperationAction(ISD::SDIVREM, VT, Expand);
     setOperationAction(ISD::UDIVREM, VT, Expand);
     if (!STI.hasSdivSmod()) {
-      setOperationAction(ISD::SDIV, VT, Custom);
-      setOperationAction(ISD::SREM, VT, Custom);
+      LegalizeAction Action = BPFAllowsLibcalls ? Expand : Custom;
+      setOperationAction(ISD::SDIV, VT, Action);
+      setOperationAction(ISD::SREM, VT, Action);
     }
-    setOperationAction(ISD::MULHU, VT, Expand);
-    setOperationAction(ISD::MULHS, VT, Expand);
+    if (VT == MVT::i32 || !STI.hasHmul()) {
+      setOperationAction(ISD::MULHU, VT, Expand);
+      setOperationAction(ISD::MULHS, VT, Expand);
+    }
     setOperationAction(ISD::UMUL_LOHI, VT, Expand);
     setOperationAction(ISD::SMUL_LOHI, VT, Expand);
     setOperationAction(ISD::ROTR, VT, Expand);
@@ -175,6 +180,10 @@ BPFTargetLowering::BPFTargetLowering(const TargetMachine &TM,
 
   setBooleanContents(ZeroOrOneBooleanContent);
   setMaxAtomicSizeInBitsSupported(64);
+  // AtomicExpand turns operations on 8 and 16 bits into cmpxchg of the word
+  // that they are in. Its loops start with a relaxed atomic load.
+  if (STI.hasLoadAcqStoreRel())
+    setMinCmpXchgSizeInBits(32);
   setMinimumJumpTableEntries(BPFMinimumJumpTableEntries);
 
   // Function alignments
@@ -213,6 +222,7 @@ BPFTargetLowering::BPFTargetLowering(const TargetMachine &TM,
   HasJmp32 = STI.getHasJmp32();
   HasJmpExt = STI.getHasJmpExt();
   HasMovsx = STI.hasMovsx();
+  HasLoadAcqStoreRel = STI.hasLoadAcqStoreRel();
 
   AllowsMisalignedMemAccess = STI.getAllowsMisalignedMemAccess();
 }
@@ -346,9 +356,9 @@ void BPFTargetLowering::ReplaceNodeResults(
   }
 
   SDLoc DL(N);
-  // We'll still produce a fatal error downstream, but this diagnostic is more
-  // user-friendly.
   fail(DL, DAG, Msg);
+  for (EVT VT : N->values())
+    Results.push_back(VT == MVT::Other ? N->getOperand(0) : DAG.getUNDEF(VT));
 }
 
 SDValue BPFTargetLowering::LowerOperation(SDValue Op, SelectionDAG &DAG) const {
@@ -359,6 +369,8 @@ SDValue BPFTargetLowering::LowerOperation(SDValue Op, SelectionDAG &DAG) const {
     return LowerBR_CC(Op, DAG);
   case ISD::JumpTable:
     return LowerJumpTable(Op, DAG);
+  case ISD::BR_JT:
+    return LowerBR_JT(Op, DAG);
   case ISD::GlobalAddress:
     return LowerGlobalAddress(Op, DAG);
   case ISD::ConstantPool:
@@ -574,10 +586,7 @@ SDValue BPFTargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
         break;
       }
 
-      // STORE_STACK_ARG requires i64 operands. With ALU32 mode, the CC
-      // promotion may only extend to i32, so extend to i64 if needed.
-      if (Arg.getValueType() != MVT::i64)
-        Arg = DAG.getNode(ISD::ANY_EXTEND, CLI.DL, MVT::i64, Arg);
+      assert(Arg.getValueType() == MVT::i64 && "stack args are i64");
 
       SDValue OffVal = DAG.getConstant(Off, CLI.DL, MVT::i64);
       Chain = DAG.getNode(BPFISD::STORE_STACK_ARG, CLI.DL, MVT::Other, Chain,
@@ -766,7 +775,7 @@ SDValue BPFTargetLowering::LowerDYNAMIC_STACKALLOC(SDValue Op,
 
 SDValue BPFTargetLowering::LowerBR_CC(SDValue Op, SelectionDAG &DAG) const {
   SDValue Chain = Op.getOperand(0);
-  ISD::CondCode CC = cast<CondCodeSDNode>(Op.getOperand(1))->get();
+  ISD::CondCode CC = Op.getOperandCondCode(1);
   SDValue LHS = Op.getOperand(2);
   SDValue RHS = Op.getOperand(3);
   SDValue Dest = Op.getOperand(4);
@@ -784,7 +793,7 @@ SDValue BPFTargetLowering::LowerSELECT_CC(SDValue Op, SelectionDAG &DAG) const {
   SDValue RHS = Op.getOperand(1);
   SDValue TrueV = Op.getOperand(2);
   SDValue FalseV = Op.getOperand(3);
-  ISD::CondCode CC = cast<CondCodeSDNode>(Op.getOperand(4))->get();
+  ISD::CondCode CC = Op.getOperandCondCode(4);
   SDLoc DL(Op);
 
   if (!getHasJmpExt())
@@ -801,13 +810,46 @@ SDValue BPFTargetLowering::LowerATOMIC_LOAD_STORE(SDValue Op,
   SDNode *N = Op.getNode();
   SDLoc DL(N);
 
+  // A seq_cst store is xchg by now, see shouldExpandAtomicStoreInIR(), which
+  // makes load acquire enough for a seq_cst load.
   if (cast<AtomicSDNode>(N)->getMergedOrdering() ==
-      AtomicOrdering::SequentiallyConsistent)
+          AtomicOrdering::SequentiallyConsistent &&
+      (N->getOpcode() == ISD::ATOMIC_STORE || !HasLoadAcqStoreRel))
     fail(DL, DAG,
          "sequentially consistent (seq_cst) "
          "atomic load/store is not supported");
 
   return Op;
+}
+
+TargetLowering::AtomicExpansionKind
+BPFTargetLowering::shouldExpandAtomicRMWInIR(const AtomicRMWInst *AI) const {
+  if (!HasLoadAcqStoreRel)
+    return TargetLowering::shouldExpandAtomicRMWInIR(AI);
+
+  switch (AI->getOperation()) {
+  case AtomicRMWInst::Add:
+  case AtomicRMWInst::Sub:
+  case AtomicRMWInst::And:
+  case AtomicRMWInst::Or:
+  case AtomicRMWInst::Xor:
+  case AtomicRMWInst::Xchg:
+    // There are insns for 32 and 64 bits.
+    if (AI->getDataLayout().getTypeSizeInBits(AI->getType()) >= 32)
+      return AtomicExpansionKind::None;
+    [[fallthrough]];
+  default:
+    return AtomicExpansionKind::CmpXChg;
+  }
+}
+
+TargetLowering::AtomicExpansionKind
+BPFTargetLowering::shouldExpandAtomicStoreInIR(const StoreInst *SI) const {
+  // Store release is not ordered with a later load. xchg is fully ordered.
+  if (HasLoadAcqStoreRel &&
+      SI->getOrdering() == AtomicOrdering::SequentiallyConsistent)
+    return AtomicExpansionKind::Expand;
+  return AtomicExpansionKind::None;
 }
 
 SDValue BPFTargetLowering::LowerATOMIC_FENCE(SDValue Op,
@@ -820,7 +862,25 @@ SDValue BPFTargetLowering::LowerATOMIC_FENCE(SDValue Op,
     // MEMBARRIER is a compiler barrier; it codegens to a no-op.
     return DAG.getNode(ISD::MEMBARRIER, DL, MVT::Other, Op.getOperand(0));
 
-  report_fatal_error("Runtime fence is not supported at the moment");
+  // There is no insn for that. An atomic insn that returns the old value is
+  // fully ordered: add zero to a slot in the stack. Without alu32 that is
+  // 'lock *(u64 *)(r10 - 8) += r1', which is not ordered.
+  if (!HasAlu32)
+    report_fatal_error("Runtime fence is not supported at the moment");
+
+  MachineFunction &MF = DAG.getMachineFunction();
+  SDValue Slot = DAG.CreateStackTemporary(MVT::i64);
+  MachinePointerInfo PtrInfo = MachinePointerInfo::getFixedStack(
+      MF, cast<FrameIndexSDNode>(Slot)->getIndex());
+  SDValue Zero = DAG.getConstant(0, DL, MVT::i64);
+  SDValue Chain = DAG.getStore(Op.getOperand(0), DL, Zero, Slot, PtrInfo);
+  MachineMemOperand *MMO = MF.getMachineMemOperand(
+      PtrInfo, MachineMemOperand::MOLoad | MachineMemOperand::MOStore,
+      LLT::scalar(64), Align(8), MMOMetadata(), SyncScope::System,
+      AtomicOrdering::SequentiallyConsistent);
+  return DAG
+      .getAtomic(ISD::ATOMIC_LOAD_ADD, DL, MVT::i64, Chain, Slot, Zero, MMO)
+      .getValue(1);
 }
 
 static Function *createBPFUnreachable(Module *M) {
@@ -869,6 +929,39 @@ SDValue BPFTargetLowering::LowerTRAP(SDValue Op, SelectionDAG &DAG) const {
   return LowerCall(CLI, InVals);
 }
 
+/// The verifier wants to see that the load from the table is within it. The
+/// range check in front of it doesn't always show that: it can be done on
+/// another copy of the value, e.g. 'w1 = w7; w1 &= 255; if w1 > 24 goto' and
+/// then 'r1 = r7; r1 &= 255' for the index. Make the size of the table a power
+/// of two and mask the index.
+SDValue BPFTargetLowering::LowerBR_JT(SDValue Op, SelectionDAG &DAG) const {
+  SDLoc DL(Op);
+  SDValue Chain = Op.getOperand(0);
+  unsigned JTI = cast<JumpTableSDNode>(Op.getOperand(1))->getIndex();
+  SDValue Index = Op.getOperand(2);
+  MachineFunction &MF = DAG.getMachineFunction();
+  MachineJumpTableInfo *MJTI = MF.getJumpTableInfo();
+  std::vector<MachineBasicBlock *> MBBs = MJTI->getJumpTables()[JTI].MBBs;
+  uint64_t Size = PowerOf2Ceil(MBBs.size());
+
+  if (Size != MBBs.size()) {
+    // An index that gets there is out of range: any block of the table will do.
+    MBBs.resize(Size, MBBs.back());
+    MJTI->RemoveJumpTable(JTI);
+    JTI = MJTI->createJumpTableIndex(MBBs);
+  }
+
+  Index = DAG.getNode(ISD::AND, DL, MVT::i64, Index,
+                      DAG.getConstant(Size - 1, DL, MVT::i64));
+  Index = DAG.getNode(ISD::SHL, DL, MVT::i64, Index,
+                      DAG.getConstant(3, DL, MVT::i64));
+  SDValue Addr = DAG.getNode(ISD::ADD, DL, MVT::i64,
+                             DAG.getJumpTable(JTI, MVT::i64), Index);
+  SDValue Load = DAG.getLoad(MVT::i64, DL, Chain, Addr,
+                             MachinePointerInfo::getJumpTable(MF));
+  return DAG.getNode(ISD::BRIND, DL, MVT::Other, Load.getValue(1), Load);
+}
+
 SDValue BPFTargetLowering::LowerJumpTable(SDValue Op, SelectionDAG &DAG) const {
   JumpTableSDNode *N = cast<JumpTableSDNode>(Op);
   return getAddr(N, DAG);
@@ -895,6 +988,21 @@ SDValue BPFTargetLowering::getAddr(NodeTy *N, SelectionDAG &DAG,
   return DAG.getNode(BPFISD::Wrapper, DL, MVT::i64, GA);
 }
 
+// A private table of block addresses becomes a jump table of the function
+// using it.
+static const ConstantArray *getJumpTableInit(const GlobalValue *GV) {
+  const auto *Var = dyn_cast<GlobalVariable>(GV);
+  if (!Var || !Var->hasPrivateLinkage() || !Var->isConstant() ||
+      !Var->hasInitializer())
+    return nullptr;
+
+  const auto *CA = dyn_cast<ConstantArray>(Var->getInitializer());
+  if (!CA || !all_of(CA->operands(),
+                     [](const Use &Op) { return isa<BlockAddress>(Op); }))
+    return nullptr;
+  return CA;
+}
+
 SDValue BPFTargetLowering::LowerGlobalAddress(SDValue Op,
                                               SelectionDAG &DAG) const {
   GlobalAddressSDNode *N = cast<GlobalAddressSDNode>(Op);
@@ -904,6 +1012,15 @@ SDValue BPFTargetLowering::LowerGlobalAddress(SDValue Op,
 
   const GlobalValue *GVal = N->getGlobal();
   SDLoc DL(Op);
+
+  const Function &F = DAG.getMachineFunction().getFunction();
+  const ConstantArray *CA = getJumpTableInit(GVal);
+  if (CA && any_of(CA->operands(), [&F](const Use &Op) {
+        return cast<BlockAddress>(Op)->getFunction() != &F;
+      })) {
+    fail(DL, DAG, "address of a block of another function is not supported");
+    return DAG.getConstant(0, DL, MVT::i64);
+  }
 
   // Wrap it in a TargetGlobalAddress
   SDValue Addr = DAG.getTargetGlobalAddress(GVal, DL, MVT::i64);
@@ -923,6 +1040,12 @@ SDValue BPFTargetLowering::LowerBlockAddress(SDValue Op,
                                              SelectionDAG &DAG) const {
   const BlockAddress *BA = cast<BlockAddressSDNode>(Op)->getBlockAddress();
   SDLoc DL(Op);
+
+  // gotox only jumps to an entry in a jump table of its own function.
+  if (BA->getFunction() != &DAG.getMachineFunction().getFunction()) {
+    fail(DL, DAG, "address of a block of another function is not supported");
+    return DAG.getConstant(0, DL, MVT::i64);
+  }
 
   // Wrap it in a TargetBlockAddress
   SDValue Addr = DAG.getTargetBlockAddress(BA, MVT::i64);
@@ -1050,19 +1173,11 @@ MachineBasicBlock *BPFTargetLowering::EmitInstrWithCustomInserterLDimm64(
 
   // Must be a global at this point
   const GlobalValue *GVal = MO.getGlobal();
-  const auto *GV = dyn_cast<GlobalVariable>(GVal);
-
-  if (!GV || GV->getLinkage() != GlobalValue::PrivateLinkage ||
-      !GV->isConstant() || !GV->hasInitializer())
-    return emitLDImm64(GVal);
-
-  const auto *CA = dyn_cast<ConstantArray>(GV->getInitializer());
+  const ConstantArray *CA = getJumpTableInit(GVal);
   if (!CA)
     return emitLDImm64(GVal);
 
   for (const Use &Op : CA->operands()) {
-    if (!isa<BlockAddress>(Op))
-      return emitLDImm64(GVal);
     auto *BA = cast<BlockAddress>(Op);
     MachineBasicBlock *TgtMBB = AddressTakenBBs[BA->getBasicBlock()];
     assert(TgtMBB);
@@ -1128,6 +1243,12 @@ BPFTargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
 
   F->insert(I, Copy0MBB);
   F->insert(I, Copy1MBB);
+
+  // Set the call frame size on entry to the new basic blocks.
+  unsigned CallFrameSize = TII.getCallFrameSizeAt(MI);
+  Copy0MBB->setCallFrameSize(CallFrameSize);
+  Copy1MBB->setCallFrameSize(CallFrameSize);
+
   // Update machine-CFG edges by transferring all successors of the current
   // block to the new block which will contain the Phi node for the select.
   Copy1MBB->splice(Copy1MBB->begin(), BB,

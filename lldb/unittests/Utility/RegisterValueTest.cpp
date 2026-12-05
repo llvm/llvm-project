@@ -91,8 +91,8 @@ TEST(RegisterValueTest, GetDataInTargetByteOrder) {
       llvm::ArrayRef(little_endian_bytes));
 
   uint8_t padded_big_endian_bytes[] = {0x00, 0x01, 0x02, 0x03};
-  RegisterValue padded_value(llvm::ArrayRef(padded_big_endian_bytes),
-                             lldb::eByteOrderBig);
+  RegisterValue padded_value = RegisterValue(
+      llvm::ArrayRef(padded_big_endian_bytes), lldb::eByteOrderBig);
   ASSERT_TRUE(padded_value.GetData(target_data, reg_info.byte_size,
                                    lldb::eByteOrderBig));
   EXPECT_EQ(
@@ -102,16 +102,19 @@ TEST(RegisterValueTest, GetDataInTargetByteOrder) {
 
 TEST(RegisterValueTest, GetDataRejectsUnsupportedByteOrder) {
   uint8_t bytes[] = {0x01, 0x02, 0x03};
+  llvm::ArrayRef bytes_ref(bytes);
   DataExtractor data;
 
-  RegisterValue invalid_source(llvm::ArrayRef(bytes), lldb::eByteOrderInvalid);
+  RegisterValue invalid_source =
+      RegisterValue(bytes_ref, lldb::eByteOrderInvalid);
   EXPECT_FALSE(
       invalid_source.GetData(data, sizeof(bytes), lldb::eByteOrderLittle));
 
-  RegisterValue pdp_source(llvm::ArrayRef(bytes), lldb::eByteOrderPDP);
+  RegisterValue pdp_source = RegisterValue(bytes_ref, lldb::eByteOrderPDP);
   EXPECT_FALSE(pdp_source.GetData(data, sizeof(bytes), lldb::eByteOrderLittle));
 
-  RegisterValue little_source(llvm::ArrayRef(bytes), lldb::eByteOrderLittle);
+  RegisterValue little_source =
+      RegisterValue(bytes_ref, lldb::eByteOrderLittle);
   EXPECT_FALSE(
       little_source.GetData(data, sizeof(bytes), lldb::eByteOrderInvalid));
   EXPECT_FALSE(little_source.GetData(data, sizeof(bytes), lldb::eByteOrderPDP));
@@ -435,4 +438,26 @@ TEST(RegisterValueTest, SetValueFromData_257_be) {
                    0x05, 0x04, 0x03, 0x02, 0x01, 0x00};
   TestSetValueFromData(etalon257, src, 33, lldb::ByteOrder::eByteOrderBig,
                        RegisterValue::eTypeUIntN);
+}
+
+TEST(RegisterValueTest, SetValueFromDataRejectsOversizedRegister) {
+  uint8_t src[16] = {};
+  DataExtractor data(src, sizeof(src), lldb::eByteOrderLittle, 8);
+  for (lldb::Encoding encoding : {lldb::eEncodingUint, lldb::eEncodingVector}) {
+    RegisterInfo reg_info{"test",
+                          nullptr,
+                          RegisterValue::kMaxRegisterByteSize + 1,
+                          0,
+                          encoding,
+                          lldb::eFormatHex,
+                          {0, 0, 0, LLDB_INVALID_REGNUM, 0},
+                          nullptr,
+                          nullptr,
+                          nullptr};
+    RegisterValue value;
+    EXPECT_TRUE(
+        value.SetValueFromData(reg_info, data, 0, /*partial_data_ok=*/true)
+            .Fail());
+    EXPECT_EQ(value.GetType(), RegisterValue::eTypeInvalid);
+  }
 }

@@ -701,9 +701,12 @@ void MCAssembler::layout() {
   for (MCSection &Sec : *this)
     layoutSection(Sec);
   unsigned FirstStable = Sections.size();
-  while ((FirstStable = relaxOnce(FirstStable)) > 0)
-    if (getContext().hadError())
+  while ((FirstStable = relaxOnce(FirstStable)) > 0) {
+    if (getContext().hadError()) {
+      flushPendingErrors();
       return;
+    }
+  }
 
   // Some targets might want to adjust fragment offsets. If so, perform another
   // layout iteration.
@@ -892,16 +895,13 @@ void MCAssembler::relaxInstruction(MCFragment &F) {
 
   ++stats::RelaxedInstructions;
 
-  // TODO Refactor relaxInstruction to accept MCFragment and remove
-  // `setInst`.
-  MCInst Relaxed = F.getInst();
-  getBackend().relaxInstruction(Relaxed, *F.getSubtargetInfo());
+  getBackend().relaxInstruction(F);
 
   // Encode the new instruction.
-  F.setInst(Relaxed);
   SmallVector<char, 16> Data;
   SmallVector<MCFixup, 1> Fixups;
-  getEmitter().encodeInstruction(Relaxed, Data, Fixups, *F.getSubtargetInfo());
+  getEmitter().encodeInstruction(F.getInst(), Data, Fixups,
+                                 *F.getSubtargetInfo());
   F.setVarContents(Data);
   F.setVarFixups(Fixups);
 }

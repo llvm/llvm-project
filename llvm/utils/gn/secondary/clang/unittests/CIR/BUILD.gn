@@ -9,8 +9,10 @@ group("CIRUnitTests") {
     "GetFloatingPointTypeTest.cpp",
     "IntTypeABIAlignTest.cpp",
     "PointerLikeTest.cpp",
+    "RecordBytecodeTest.cpp",
     "RecordMemberKindTest.cpp",
     "RecordTypeMetadataTest.cpp",
+    "RecordTypeVerifyTest.cpp",
     "UnionTypeSizeTest.cpp",
     "VectorTypeABIAlignTest.cpp",
   ]

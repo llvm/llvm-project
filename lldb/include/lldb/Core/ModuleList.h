@@ -32,7 +32,6 @@
 #include <cstdint>
 
 namespace lldb_private {
-class ConstString;
 class FileSpecList;
 class Function;
 class Log;
@@ -94,8 +93,18 @@ static constexpr OptionEnumValueElement g_shared_cache_use_enum_values[] = {
 class ModuleListProperties : public Properties {
   mutable llvm::sys::RWMutex m_symlink_paths_mutex;
   PathMappingList m_symlink_paths;
+  /// The "symbols.lldb-index-cache" settings.
+  lldb::OptionValuePropertiesSP m_index_cache_sp;
+  /// The "symbols.lldb-index-cache.type" settings.
+  lldb::OptionValuePropertiesSP m_index_cache_type_sp;
+
+  lldb::OptionValuePropertiesSP m_experimental_properties_sp;
 
   void UpdateSymlinkMappings();
+
+  /// Make the deprecated "symbols.*lldb-index-cache*" settings set their
+  /// replacements in "symbols.lldb-index-cache".
+  void ForwardDeprecatedIndexCacheSettings();
 
 public:
   ModuleListProperties();
@@ -104,15 +113,20 @@ public:
   bool SetClangModulesCachePath(const FileSpec &path);
   bool GetEnableExternalLookup() const;
   bool SetEnableExternalLookup(bool new_value);
+  bool GetEnableTypeSystemClike() const;
+  bool SetEnableTypeSystemClike(bool new_value);
   lldb::SymbolSharedCacheUse GetSharedCacheBinaryLoading() const;
-  bool GetEnableLLDBIndexCache() const;
-  bool SetEnableLLDBIndexCache(bool new_value);
+  bool GetLLDBIndexCacheForceDisable() const;
+  bool GetLLDBIndexCacheTypeSymtab() const;
+  bool GetLLDBIndexCacheTypeDwarfIndex() const;
+  bool GetLLDBIndexCacheTypeMemoryModuleSymtab() const;
+  bool GetLLDBIndexCacheTypeMemoryModuleHeaderBytes() const;
   uint64_t GetLLDBIndexCacheMaxByteSize();
   uint64_t GetLLDBIndexCacheMaxPercent();
   uint64_t GetLLDBIndexCacheExpirationDays();
   FileSpec GetLLDBIndexCachePath() const;
-  bool SetLLDBIndexCachePath(const FileSpec &path);
   bool GetLoadSymbolOnDemand() const;
+  uint64_t GetDemangledNameInfoCacheSize() const;
   lldb::SymbolDownload GetSymbolAutoDownload() const;
   PathMappingList GetSymlinkMappings() const;
 };
@@ -305,12 +319,13 @@ public:
   void FindCompileUnits(const FileSpec &path, SymbolContextList &sc_list) const;
 
   /// \see Module::FindFunctions ()
-  void FindFunctions(ConstString name, lldb::FunctionNameType name_type_mask,
+  void FindFunctions(llvm::StringRef name,
+                     lldb::FunctionNameType name_type_mask,
                      const ModuleFunctionSearchOptions &options,
                      SymbolContextList &sc_list) const;
 
   /// \see Module::FindFunctionSymbols ()
-  void FindFunctionSymbols(ConstString name,
+  void FindFunctionSymbols(llvm::StringRef name,
                            lldb::FunctionNameType name_type_mask,
                            SymbolContextList &sc_list);
 
@@ -331,7 +346,7 @@ public:
   ///
   /// \param[in] variable_list
   ///     A list of variables that gets the matches appended to.
-  void FindGlobalVariables(ConstString name, size_t max_matches,
+  void FindGlobalVariables(llvm::StringRef name, size_t max_matches,
                            VariableList &variable_list) const;
 
   /// Find global and static variables by regular expression.
@@ -384,7 +399,7 @@ public:
   /// Finds the first module whose file specification matches \a module_spec.
   lldb::ModuleSP FindFirstModule(const ModuleSpec &module_spec) const;
 
-  void FindSymbolsWithNameAndType(ConstString name,
+  void FindSymbolsWithNameAndType(llvm::StringRef name,
                                   lldb::SymbolType symbol_type,
                                   SymbolContextList &sc_list) const;
 

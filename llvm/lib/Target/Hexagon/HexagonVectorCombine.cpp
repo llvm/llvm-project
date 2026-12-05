@@ -45,6 +45,7 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Target/TargetMachine.h"
 #include "llvm/Transforms/Utils/Local.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 
 #include "Hexagon.h"
 #include "HexagonSubtarget.h"
@@ -755,7 +756,7 @@ auto AlignVectors::createAdjustedPointer(IRBuilderBase &Builder, Value *Ptr,
   if (auto *I = dyn_cast<Instruction>(Ptr))
     if (Instruction *New = CloneMap.lookup(I))
       Ptr = New;
-  return Builder.CreatePtrAdd(Ptr, HVC.getConstInt(Adjust), "gep");
+  return Builder.CreatePtrAddWithSignedOffset(Ptr, Adjust, "gep");
 }
 
 auto AlignVectors::createAlignedPointer(IRBuilderBase &Builder, Value *Ptr,
@@ -805,7 +806,7 @@ auto AlignVectors::createLoad(IRBuilderBase &Builder, Type *ValTy, Value *Ptr,
   Instruction *Load =
       Builder.CreateMaskedLoad(ValTy, Ptr, EffA, Mask, PassThru, "mld");
   LLVM_DEBUG(dbgs() << "\t[Creating masked Load:] "; Load->dump());
-  propagateMetadata(Load, MDSources);
+  propagateMetadataForVectorization(Load, MDSources);
   return Load;
 }
 
@@ -815,7 +816,7 @@ auto AlignVectors::createSimpleLoad(IRBuilderBase &Builder, Type *ValTy,
     -> Value * {
   Align EffA = effectiveAlignForValueTy(HVC.DL, ValTy, Alignment);
   Instruction *Load = Builder.CreateAlignedLoad(ValTy, Ptr, EffA, "ald");
-  propagateMetadata(Load, MDSources);
+  propagateMetadataForVectorization(Load, MDSources);
   LLVM_DEBUG(dbgs() << "\t[Creating Load:] "; Load->dump());
   return Load;
 }
@@ -872,7 +873,7 @@ auto AlignVectors::createStore(IRBuilderBase &Builder, Value *Val, Value *Ptr,
   if (!Predicate) {
     Instruction *Store =
         Builder.CreateMaskedStore(Val, Ptr, Align(Alignment), Mask);
-    propagateMetadata(Store, MDSources);
+    propagateMetadataForVectorization(Store, MDSources);
     return Store;
   }
 
@@ -892,7 +893,7 @@ auto AlignVectors::createSimpleStore(IRBuilderBase &Builder, Value *Val,
   Align EffA = effectiveAlignForValueTy(HVC.DL, Val->getType(), Alignment);
   Instruction *Store = Builder.CreateAlignedStore(Val, Ptr, EffA);
   LLVM_DEBUG(dbgs() << "\t[Creating store:] "; Store->dump());
-  propagateMetadata(Store, MDSources);
+  propagateMetadataForVectorization(Store, MDSources);
   return Store;
 }
 
@@ -1591,8 +1592,7 @@ auto AlignVectors::realignGroup(const MoveGroup &Move) -> bool {
     InsertAt = &*std::next(InsertAt->getIterator());
   }
 
-  IRBuilder Builder(InsertAt->getParent(), InsertAt->getIterator(),
-                    InstSimplifyFolder(HVC.DL));
+  IRBuilder Builder(InsertAt->getIterator(), InstSimplifyFolder(HVC.DL));
   Value *AlignAddr = nullptr; // Actual aligned address.
   Value *AlignVal = nullptr;  // Right-shift amount (for valign).
 
@@ -1879,8 +1879,7 @@ auto HvxIdioms::processFxpMul(Instruction &In, const FxpOp &Op) const
   // TODO: Add multiplication of vectors by scalar registers (up to 4 bytes).
 
   Value *X = Op.X.Val, *Y = Op.Y.Val;
-  IRBuilder Builder(In.getParent(), In.getIterator(),
-                    InstSimplifyFolder(HVC.DL));
+  IRBuilder Builder(In.getIterator(), InstSimplifyFolder(HVC.DL));
 
   auto roundUpWidth = [](unsigned Width) -> unsigned {
     if (Width <= 32 && !isPowerOf2_32(Width)) {
@@ -2063,12 +2062,10 @@ Instruction *locateDestination(Instruction *In, HvxIdioms::DstQualifier &Qual) {
   // Get all possible destinations
   SmallVector<Instruction *> Users;
   // Iterate over the uses of the instruction
-  for (auto &U : In->uses()) {
-    if (auto *UI = dyn_cast<Instruction>(U.getUser())) {
-      Destination = selectDestination(UI, Qual);
-      if (Destination)
-        Users.push_back(Destination);
-    }
+  for (Instruction *UI : In->users()) {
+    Destination = selectDestination(UI, Qual);
+    if (Destination)
+      Users.push_back(Destination);
   }
   // Now see which of the users (if any) is a memory destination.
   for (auto *I : Users)
@@ -2262,8 +2259,7 @@ Value *HvxIdioms::processVScatter(Instruction &In) const {
            << ElemWidth << ")\n";
   });
 
-  IRBuilder Builder(In.getParent(), In.getIterator(),
-                    InstSimplifyFolder(HVC.DL));
+  IRBuilder Builder(In.getIterator(), InstSimplifyFolder(HVC.DL));
 
   auto *ValueToScatter = In.getOperand(0);
   LLVM_DEBUG(dbgs() << "  ValueToScatter   : " << *ValueToScatter << "\n");
@@ -2404,8 +2400,7 @@ Value *HvxIdioms::processVGather(Instruction &In) const {
   // TODO: Handle masking of elements.
   assert(dyn_cast<VectorType>(In.getOperand(2)->getType()) &&
          "llvm.gather needs vector for mask");
-  IRBuilder Builder(In.getParent(), In.getIterator(),
-                    InstSimplifyFolder(HVC.DL));
+  IRBuilder Builder(In.getIterator(), InstSimplifyFolder(HVC.DL));
 
   // See who is using the result. The difference between LLVM and HVX vgather
   // Intrinsic makes it impossible to handle all cases with temp storage. Alloca
@@ -2558,14 +2553,10 @@ Value *HvxIdioms::processVGather(Instruction &In) const {
               {Ptr, CastedPtr, HVC.getConstInt(DEFAULT_HVX_VTCM_PAGE_SIZE),
                AdjustedIndex},
               nullptr);
-          for (auto &U : Dst->uses()) {
-            if (auto *UI = dyn_cast<Instruction>(U.getUser()))
-              dbgs() << "    dst used by: " << *UI << "\n";
-          }
-          for (auto &U : In.uses()) {
-            if (auto *UI = dyn_cast<Instruction>(U.getUser()))
-              dbgs() << "    In used by : " << *UI << "\n";
-          }
+          for (Instruction *UI : Dst->users())
+            dbgs() << "    dst used by: " << *UI << "\n";
+          for (Instruction *UI : In.users())
+            dbgs() << "    In used by : " << *UI << "\n";
           // Create temp load from result in case the result is used by any
           // other instruction.
           Value *LoadedResult = Builder.CreateLoad(
@@ -3793,7 +3784,7 @@ auto HexagonVectorCombine::createHvxIntrinsic(IRBuilderBase &Builder,
 
   MemoryEffects ME = Call->getAttributes().getMemoryEffects();
   if (!ME.doesNotAccessMemory() && !ME.onlyAccessesInaccessibleMem())
-    propagateMetadata(Call, MDSources);
+    propagateMetadataForVectorization(Call, MDSources);
 
   Type *CallTy = Call->getType();
   if (RetTy == nullptr || CallTy == RetTy)
@@ -3965,6 +3956,13 @@ auto HexagonVectorCombine::calculatePointerDifference(Value *Ptr0,
   if (Gep0->getNumOperands() != 2 || Gep1->getNumOperands() != 2)
     return std::nullopt;
 
+  // Only indices already in the pointer's index type are subtracted. Other
+  // widths can assert (mixed types) or wrap (narrow types), so give up.
+  Type *IdxTy = DL.getIndexType(Gep0->getType());
+  if (Gep0->getOperand(1)->getType() != IdxTy ||
+      Gep1->getOperand(1)->getType() != IdxTy)
+    return std::nullopt;
+
   Value *Idx0 = Gep0->getOperand(1);
   Value *Idx1 = Gep1->getOperand(1);
 
@@ -4009,7 +4007,7 @@ auto HexagonVectorCombine::calculatePointerDifference(Value *Ptr0,
 auto HexagonVectorCombine::getNumSignificantBits(const Value *V,
                                                  const Instruction *CtxI) const
     -> unsigned {
-  return ComputeMaxSignificantBits(V, DL, &AC, CtxI, &DT);
+  return ComputeMaxSignificantBits(V, SimplifyQuery(DL, &DT, &AC, CtxI));
 }
 
 auto HexagonVectorCombine::getKnownBits(const Value *V,
