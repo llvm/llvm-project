@@ -256,3 +256,30 @@ TEST(LlvmLibcCharacterConverterUTF32To8Test, InvalidState) {
   LIBC_NAMESPACE::internal::CharacterConverter c11(&s11);
   ASSERT_FALSE(c11.isValidState());
 }
+
+TYPED_TEST(LlvmLibcTypedCharacterConverterUTF32To8Test, RejectSurrogates) {
+  using CharType32 = TypeParam;
+
+  LIBC_NAMESPACE::internal::mbstate state;
+  LIBC_NAMESPACE::internal::CharacterConverter cr(&state);
+
+  CharType32 utf32 = 0xd7ff;
+  int err = cr.push(utf32);
+  ASSERT_EQ(err, 0);
+  cr.clear();
+
+  utf32 = 0xd800;
+  err = cr.push(utf32);
+  ASSERT_EQ(err, EILSEQ);
+  ASSERT_TRUE(cr.isEmpty());
+
+  utf32 = 0xdfff;
+  err = cr.push(utf32);
+  ASSERT_EQ(err, EILSEQ);
+  ASSERT_TRUE(cr.isEmpty());
+
+  utf32 = 0xe000;
+  err = cr.push(utf32);
+  ASSERT_EQ(err, 0);
+  cr.clear();
+}
