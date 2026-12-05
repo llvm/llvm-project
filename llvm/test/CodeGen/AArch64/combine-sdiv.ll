@@ -1248,8 +1248,7 @@ define i8 @combine_i8_sdiv_pow2(i8 %x) {
 ; CHECK-SD-LABEL: combine_i8_sdiv_pow2:
 ; CHECK-SD:       // %bb.0:
 ; CHECK-SD-NEXT:    sxtb w8, w0
-; CHECK-SD-NEXT:    ubfx w8, w8, #11, #4
-; CHECK-SD-NEXT:    add w8, w0, w8
+; CHECK-SD-NEXT:    add w8, w0, w8, lsr #28
 ; CHECK-SD-NEXT:    sbfx w0, w8, #4, #4
 ; CHECK-SD-NEXT:    ret
 ;
@@ -1268,8 +1267,7 @@ define i8 @combine_i8_sdiv_negpow2(i8 %x) {
 ; CHECK-SD-LABEL: combine_i8_sdiv_negpow2:
 ; CHECK-SD:       // %bb.0:
 ; CHECK-SD-NEXT:    sxtb w8, w0
-; CHECK-SD-NEXT:    ubfx w8, w8, #9, #6
-; CHECK-SD-NEXT:    add w8, w0, w8
+; CHECK-SD-NEXT:    add w8, w0, w8, lsr #26
 ; CHECK-SD-NEXT:    sxtb w8, w8
 ; CHECK-SD-NEXT:    neg w0, w8, asr #6
 ; CHECK-SD-NEXT:    ret
@@ -1290,8 +1288,7 @@ define i16 @combine_i16_sdiv_pow2(i16 %x) {
 ; CHECK-SD-LABEL: combine_i16_sdiv_pow2:
 ; CHECK-SD:       // %bb.0:
 ; CHECK-SD-NEXT:    sxth w8, w0
-; CHECK-SD-NEXT:    ubfx w8, w8, #27, #4
-; CHECK-SD-NEXT:    add w8, w0, w8
+; CHECK-SD-NEXT:    add w8, w0, w8, lsr #28
 ; CHECK-SD-NEXT:    sbfx w0, w8, #4, #12
 ; CHECK-SD-NEXT:    ret
 ;
@@ -1310,8 +1307,7 @@ define i16 @combine_i16_sdiv_negpow2(i16 %x) {
 ; CHECK-SD-LABEL: combine_i16_sdiv_negpow2:
 ; CHECK-SD:       // %bb.0:
 ; CHECK-SD-NEXT:    sxth w8, w0
-; CHECK-SD-NEXT:    lsr w8, w8, #23
-; CHECK-SD-NEXT:    add w8, w0, w8, uxtb
+; CHECK-SD-NEXT:    add w8, w0, w8, lsr #24
 ; CHECK-SD-NEXT:    sxth w8, w8
 ; CHECK-SD-NEXT:    neg w0, w8, asr #8
 ; CHECK-SD-NEXT:    ret
@@ -1436,9 +1432,8 @@ define i5 @combine_i5_sdiv_const7(i5 %x) {
 define i5 @combine_i5_sdiv_const100(i5 %x) {
 ; CHECK-SD-LABEL: combine_i5_sdiv_const100:
 ; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    sbfx w8, w0, #4, #1
-; CHECK-SD-NEXT:    and w8, w8, #0x3
-; CHECK-SD-NEXT:    add w8, w0, w8
+; CHECK-SD-NEXT:    sbfx w8, w0, #0, #5
+; CHECK-SD-NEXT:    add w8, w0, w8, lsr #30
 ; CHECK-SD-NEXT:    sbfx w0, w8, #2, #3
 ; CHECK-SD-NEXT:    ret
 ;
