@@ -34,11 +34,12 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/Enum.h"
 #include "llvm/ADT/STLExtras.h"
-#include "llvm/ADT/ScopeExit.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/Frontend/HLSL/HLSLResource.h"
+#include "llvm/Frontend/HLSL/HLSLUtils.h"
 #include "llvm/Frontend/HLSL/RootSignatureMetadata.h"
 #include "llvm/Frontend/HLSL/SemanticSignaturePacking.h"
 #include "llvm/IR/Constants.h"
@@ -67,6 +68,11 @@ using namespace llvm;
 using llvm::hlsl::CBufferRowSizeInBytes;
 
 namespace {
+
+enum class SPIRVExecutionMode : uint32_t {
+  DerivativeGroupQuadsKHR = 5289,
+  DerivativeGroupLinearKHR = 5290
+};
 
 void addDxilValVersion(StringRef ValVersionStr, llvm::Module &M) {
   // The validation of ValVersionStr is done at HLSLToolChain::TranslateArgs.
@@ -1001,6 +1007,61 @@ void CGHLSLRuntime::addHLSLBufferLayoutType(const RecordType *StructType,
   LayoutTypes[StructType] = LayoutTy;
 }
 
+static void addSPIRVQuadAllExecutionModes(CodeGenModule &CGM) {
+  llvm::Module &M = CGM.getModule();
+  Function *QuadAll =
+      Intrinsic::getDeclarationIfExists(&M, Intrinsic::spv_quad_all);
+  if (!QuadAll)
+    return;
+
+  SmallVector<Function *, 8> Worklist{QuadAll};
+  SmallPtrSet<Function *, 16> Visited;
+  IRBuilder<> B(M);
+  while (!Worklist.empty()) {
+    Function *F = Worklist.pop_back_val();
+    if (!Visited.insert(F).second)
+      continue;
+
+    Attribute NumThreadsAttr = F->getFnAttribute("hlsl.numthreads");
+    if (NumThreadsAttr.isValid()) {
+      std::array<uint32_t, 3> Threads;
+      llvm::hlsl::parseThreadCounts(NumThreadsAttr.getValueAsString(),
+                                    Threads[0], Threads[1], Threads[2]);
+      bool IsLinear = Threads[1] == 1 && Threads[2] == 1;
+      // QuadAll needs derivative groups for SPIR-V compute entry points.
+      // Linear groups need complete sets of four threads. Quad groups need
+      // complete 2-by-2 quads in the X and Y dimensions.
+      bool InvalidThreads;
+      SPIRVExecutionMode Mode;
+      if (IsLinear) {
+        InvalidThreads =
+            (uint64_t(Threads[0]) * Threads[1] * Threads[2]) % 4 != 0;
+        Mode = SPIRVExecutionMode::DerivativeGroupLinearKHR;
+      } else {
+        InvalidThreads = Threads[0] % 2 != 0 || Threads[1] % 2 != 0;
+        Mode = SPIRVExecutionMode::DerivativeGroupQuadsKHR;
+      }
+      if (InvalidThreads) {
+        CGM.getDiags().Report(diag::err_hlsl_spirv_derivative_group_numthreads)
+            << F->getName() << IsLinear;
+        CGM.getDiags().Report(
+            diag::note_hlsl_spirv_derivative_group_requirement)
+            << "QuadAll" << F->getName();
+        continue;
+      }
+      MDNode *MD = MDNode::get(
+          M.getContext(),
+          {ValueAsMetadata::get(F),
+           ConstantAsMetadata::get(B.getInt32(llvm::to_underlying(Mode)))});
+      M.getOrInsertNamedMetadata("spirv.ExecutionMode")->addOperand(MD);
+    }
+
+    for (User *U : F->users())
+      if (auto *Call = dyn_cast<CallBase>(U))
+        Worklist.push_back(Call->getFunction());
+  }
+}
+
 void CGHLSLRuntime::finishCodeGen() {
   auto &TargetOpts = CGM.getTarget().getTargetOpts();
   auto &CodeGenOpts = CGM.getCodeGenOpts();
@@ -1045,6 +1106,8 @@ void CGHLSLRuntime::finishCodeGen() {
   }
 
   generateGlobalCtorDtorCalls();
+  if (T.isSPIRV())
+    addSPIRVQuadAllExecutionModes(CGM);
 }
 
 void clang::CodeGen::CGHLSLRuntime::setHLSLEntryAttributes(
@@ -1219,6 +1282,50 @@ createSPIRVBuiltinDelta(IRBuilder<> &B, llvm::Module &M, llvm::Type *Ty,
   return B.CreateSub(Value, Base);
 }
 
+// The SampleMask built-in is an array of 32-bit integers, with one element for
+// every 32 samples (see VUID-SampleMask-SampleMask-04359). SV_Coverage is a
+// single 32-bit mask, which maps to its first element.
+static llvm::GlobalVariable *
+createSPIRVSampleMaskVariable(CodeGenModule &CGM, llvm::Type *Ty,
+                              const Twine &Name, bool IsInput,
+                              llvm::hlsl::InterpolationMode InterpMode) {
+  unsigned AddrSpace = CGM.getContext().getTargetAddressSpace(
+      IsInput ? LangAS::hlsl_input : LangAS::hlsl_output);
+  auto *GV = new llvm::GlobalVariable(
+      CGM.getModule(), llvm::ArrayType::get(Ty, 1), /* isConstant= */ IsInput,
+      llvm::GlobalValue::ExternalLinkage, /* Initializer= */ nullptr, Name,
+      /* insertBefore= */ nullptr, llvm::GlobalVariable::GeneralDynamicTLSModel,
+      /* AddressSpace */ AddrSpace,
+      /* isExternallyInitialized= */ IsInput);
+  GV->setVisibility(llvm::GlobalValue::HiddenVisibility);
+  addSPIRVInterfaceDecorations(
+      GV, llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
+      static_cast<unsigned>(llvm::hlsl::SPIRVBuiltIn::SampleMask), InterpMode);
+  return GV;
+}
+
+static llvm::Value *
+createSPIRVSampleMaskLoad(IRBuilder<> &B, CodeGenModule &CGM, llvm::Type *Ty,
+                          const Twine &Name,
+                          llvm::hlsl::InterpolationMode InterpMode) {
+  llvm::GlobalVariable *GV = createSPIRVSampleMaskVariable(
+      CGM, Ty, Name, /* IsInput= */ true, InterpMode);
+  llvm::Value *Ptr =
+      B.CreateStructuredGEP(GV->getValueType(), GV, {B.getInt32(0)});
+  return B.CreateLoad(Ty, Ptr);
+}
+
+static void
+createSPIRVSampleMaskStore(IRBuilder<> &B, CodeGenModule &CGM,
+                           llvm::Value *Source, const Twine &Name,
+                           llvm::hlsl::InterpolationMode InterpMode) {
+  llvm::GlobalVariable *GV = createSPIRVSampleMaskVariable(
+      CGM, Source->getType(), Name, /* IsInput= */ false, InterpMode);
+  llvm::Value *Ptr =
+      B.CreateStructuredGEP(GV->getValueType(), GV, {B.getInt32(0)});
+  B.CreateStore(Source, Ptr);
+}
+
 llvm::Value *CGHLSLRuntime::emitSPIRVUserSemanticLoad(
     llvm::IRBuilder<> &B, llvm::Type *Type, const clang::DeclaratorDecl *Decl,
     HLSLAppliedSemanticAttr *Semantic, std::optional<unsigned> Index,
@@ -1244,7 +1351,14 @@ llvm::Value *CGHLSLRuntime::emitSPIRVUserSemanticLoad(
 static void createSPIRVOutputStore(
     IRBuilder<> &B, llvm::Module &M, llvm::Value *Source, const Twine &Name,
     llvm::hlsl::SPIRVInterfaceDecoration Decoration, unsigned Operand,
-    llvm::hlsl::InterpolationMode InterpMode) {
+    llvm::hlsl::InterpolationMode InterpMode, bool IsSigned = false) {
+  // Integer built-ins are 32-bit scalars in Vulkan. Narrower HLSL
+  // declarations are extended before they are written to the built-in.
+  llvm::Type *Ty = Source->getType();
+  if (Decoration == llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn &&
+      Ty->isIntegerTy() && Ty->getIntegerBitWidth() < 32)
+    Source = IsSigned ? B.CreateSExt(Source, B.getInt32Ty())
+                      : B.CreateZExt(Source, B.getInt32Ty());
   auto *GV = new llvm::GlobalVariable(
       M, Source->getType(), /* isConstant= */ false,
       llvm::GlobalValue::ExternalLinkage,
@@ -1259,19 +1373,24 @@ static void createSPIRVOutputStore(
 void CGHLSLRuntime::emitSPIRVUserSemanticStore(
     llvm::IRBuilder<> &B, llvm::Value *Source,
     const clang::DeclaratorDecl *Decl, HLSLAppliedSemanticAttr *Semantic,
-    std::optional<unsigned> Index, llvm::hlsl::InterpolationMode InterpMode) {
+    std::optional<unsigned> Index, llvm::hlsl::InterpolationMode InterpMode,
+    bool UseLocationFromIndex) {
   Twine BaseName = Twine(Semantic->getAttrName()->getName());
   Twine VariableName = BaseName.concat(Twine(Index.value_or(0)));
 
-  unsigned Location = SPIRVLastAssignedOutputSemanticLocation;
+  unsigned Location;
+  if (UseLocationFromIndex) {
+    Location = Index.value_or(0);
+  } else {
+    Location = SPIRVLastAssignedOutputSemanticLocation;
+    llvm::ArrayType *AT = dyn_cast<llvm::ArrayType>(Source->getType());
+    // In the case of an array, locations are assigned from the first semantic
+    // to the last.
+    SPIRVLastAssignedOutputSemanticLocation += AT ? AT->getNumElements() : 1;
+  }
   if (auto *L = Decl->getAttr<HLSLVkLocationAttr>())
     Location = L->getLocation();
 
-  // DXC completely ignores the semantic/index pair. Location are assigned from
-  // the first semantic to the last.
-  llvm::ArrayType *AT = dyn_cast<llvm::ArrayType>(Source->getType());
-  unsigned ElementCount = AT ? AT->getNumElements() : 1;
-  SPIRVLastAssignedOutputSemanticLocation += ElementCount;
   createSPIRVOutputStore(B, CGM.getModule(), Source, VariableName.str(),
                          llvm::hlsl::SPIRVInterfaceDecoration::Location,
                          Location, InterpMode);
@@ -1295,6 +1414,8 @@ struct SemanticShape {
     return IsRowMajor ? Col * Dimensions.back() + MatrixRow
                       : MatrixRow * Cols + Col;
   }
+
+  unsigned getNumCols() const { return Cols; }
 
   unsigned getNumRows() const {
     unsigned Rows = 1;
@@ -1350,6 +1471,179 @@ static SemanticShape getSemanticShape(ASTContext &Ctx, QualType Ty) {
   return Shape;
 }
 
+// Calls Fn on each semantic leaf of Decl, with the semantic attribute applied
+// to it. The leaves are visited in the order the semantic load and store
+// traversals consume the applied semantic attributes.
+static void
+forEachSemanticLeaf(const clang::DeclaratorDecl *Decl,
+                    specific_attr_iterator<HLSLAppliedSemanticAttr> &It,
+                    specific_attr_iterator<HLSLAppliedSemanticAttr> End,
+                    llvm::function_ref<void(const clang::DeclaratorDecl *,
+                                            HLSLAppliedSemanticAttr *)>
+                        Fn) {
+  if (const RecordDecl *RD = getSemanticLeafType(Decl)->getAsRecordDecl()) {
+    for (const FieldDecl *Field : RD->fields())
+      forEachSemanticLeaf(Field, It, End, Fn);
+    return;
+  }
+  assert(It != End && "semantic leaf has no applied semantic");
+  Fn(Decl, *It);
+  ++It;
+}
+
+CGHLSLRuntime::SPIRVClipCullLayout &
+CGHLSLRuntime::getSPIRVClipCullLayout(llvm::dxbc::PSV::SemanticKind Kind,
+                                      bool IsInput) {
+  bool IsCull = Kind == llvm::dxbc::PSV::SemanticKind::CullDistance;
+  assert(IsCull && "FIXME: SV_ClipDistance is not yet implemented");
+  return SPIRVClipCullLayouts[IsInput][IsCull];
+}
+
+void CGHLSLRuntime::computeSPIRVClipCullLayouts(const FunctionDecl *FD) {
+  ASTContext &Ctx = CGM.getContext();
+  llvm::Triple::EnvironmentType Stage =
+      FD->getAttr<HLSLShaderAttr>()->getType();
+  // Each semantic index is assigned the number of floats of its declaration,
+  // indexed like SPIRVClipCullLayouts. Sorted by semantic index before
+  // computing offsets so offsets follow semantic index order.
+  llvm::SmallVector<std::pair<unsigned, unsigned>> Counts[2][2];
+  auto Collect = [&](const clang::DeclaratorDecl *D, llvm::hlsl::IOType IO) {
+    auto It = D->specific_attr_begin<HLSLAppliedSemanticAttr>();
+    auto End = D->specific_attr_end<HLSLAppliedSemanticAttr>();
+    if (It == End)
+      return;
+    forEachSemanticLeaf(
+        D, It, End,
+        [&](const clang::DeclaratorDecl *Leaf,
+            HLSLAppliedSemanticAttr *Semantic) {
+          if (Leaf->hasAttr<HLSLVkBuiltInAttr>())
+            return;
+          auto Kind =
+              llvm::hlsl::getSemanticKind(Semantic->getAttrName()->getName());
+          if (Kind != llvm::dxbc::PSV::SemanticKind::CullDistance ||
+              llvm::hlsl::getInterpretationKind(Kind, Stage, IO) !=
+                  llvm::hlsl::SemanticInterpretation::ClipCull)
+            return;
+          SemanticShape Shape =
+              getSemanticShape(Ctx, getSemanticLeafType(Leaf));
+          bool IsInput = IO == llvm::hlsl::IOType::In;
+          bool IsCull = Kind == llvm::dxbc::PSV::SemanticKind::CullDistance;
+          Counts[IsInput][IsCull].emplace_back(Semantic->getSemanticIndex(),
+                                               Shape.getNumRows() *
+                                                   Shape.getNumCols());
+        });
+  };
+
+  for (const ParmVarDecl *PD : FD->parameters())
+    Collect(PD, llvm::hlsl::IOType::In);
+  Collect(FD, llvm::hlsl::IOType::Out);
+
+  for (bool IsInput : {false, true}) {
+    for (bool IsCull : {false, true}) {
+      auto &EntryCounts = Counts[IsInput][IsCull];
+      llvm::sort(EntryCounts);
+      SPIRVClipCullLayout &Layout = SPIRVClipCullLayouts[IsInput][IsCull];
+      Layout = SPIRVClipCullLayout();
+      for (auto [Index, Count] : EntryCounts) {
+        [[maybe_unused]] bool Inserted =
+            Layout.Offsets.try_emplace(Index, Layout.Size).second;
+        assert(Inserted && "overlapping semantic indices should have been "
+                           "diagnosed by Sema");
+        Layout.Size += Count;
+      }
+    }
+  }
+}
+
+llvm::GlobalVariable *
+CGHLSLRuntime::getSPIRVClipCullVariable(llvm::dxbc::PSV::SemanticKind Kind,
+                                        bool IsInput) {
+  SPIRVClipCullLayout &Layout = getSPIRVClipCullLayout(Kind, IsInput);
+  assert(Layout.Size && "semantic is missing from the clip/cull layouts");
+  if (Layout.Variable)
+    return Layout.Variable;
+
+  // The built-in is an array of 32-bit floats (see
+  // VUID-CullDistance-CullDistance-04200).
+  llvm::Type *Ty = llvm::ArrayType::get(
+      llvm::Type::getFloatTy(CGM.getLLVMContext()), Layout.Size);
+  unsigned AddrSpace = CGM.getContext().getTargetAddressSpace(
+      IsInput ? LangAS::hlsl_input : LangAS::hlsl_output);
+  auto *GV = new llvm::GlobalVariable(
+      CGM.getModule(), Ty, /* isConstant= */ IsInput,
+      llvm::GlobalValue::ExternalLinkage, /* Initializer= */ nullptr,
+      "SV_CullDistance", /* insertBefore= */ nullptr,
+      llvm::GlobalVariable::GeneralDynamicTLSModel, AddrSpace,
+      /* isExternallyInitialized= */ IsInput);
+  GV->setVisibility(llvm::GlobalValue::HiddenVisibility);
+  addSPIRVInterfaceDecorations(
+      GV, llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
+      static_cast<unsigned>(llvm::hlsl::SPIRVBuiltIn::CullDistance));
+  Layout.Variable = GV;
+  return GV;
+}
+
+// The semantic is read from consecutive floats of the built-in array, one row
+// of its shape after another, starting at the offset of its semantic index.
+llvm::Value *
+CGHLSLRuntime::emitSPIRVClipCullLoad(IRBuilder<> &B, llvm::Type *Type,
+                                     const clang::DeclaratorDecl *Decl,
+                                     HLSLAppliedSemanticAttr *Semantic) {
+  SemanticShape Shape =
+      getSemanticShape(CGM.getContext(), getSemanticLeafType(Decl));
+  assert(!Shape.IsMatrix && "clip and cull distances cannot be matrices");
+  auto Kind = llvm::hlsl::getSemanticKind(Semantic->getAttrName()->getName());
+  llvm::GlobalVariable *GV =
+      getSPIRVClipCullVariable(Kind, /* IsInput= */ true);
+  unsigned Offset = getSPIRVClipCullLayout(Kind, /* IsInput= */ true)
+                        .Offsets.at(Semantic->getSemanticIndex());
+  llvm::Type *RowTy = CGM.getTypes().ConvertType(Shape.RowType);
+  llvm::Value *Result = llvm::PoisonValue::get(Type);
+  for (unsigned Row = 0, E = Shape.getNumRows(); Row < E; ++Row) {
+    llvm::Value *RowValue = llvm::PoisonValue::get(RowTy);
+    for (unsigned Col = 0; Col < Shape.Cols; ++Col) {
+      llvm::Value *Ptr =
+          B.CreateStructuredGEP(GV->getValueType(), GV, {B.getInt32(Offset++)});
+      llvm::Value *Element = B.CreateLoad(B.getFloatTy(), Ptr);
+      RowValue = RowTy->isVectorTy()
+                     ? B.CreateInsertElement(RowValue, Element, Col)
+                     : Element;
+    }
+    SmallVector<unsigned> Indices = Shape.getArrayIndicesForRow(Row);
+    Result = Indices.empty() ? RowValue
+                             : B.CreateInsertValue(Result, RowValue, Indices);
+  }
+  return Result;
+}
+
+// The semantic is written to consecutive floats of the built-in array, as in
+// emitSPIRVClipCullLoad.
+void CGHLSLRuntime::emitSPIRVClipCullStore(IRBuilder<> &B, llvm::Value *Source,
+                                           const clang::DeclaratorDecl *Decl,
+                                           HLSLAppliedSemanticAttr *Semantic) {
+  SemanticShape Shape =
+      getSemanticShape(CGM.getContext(), getSemanticLeafType(Decl));
+  assert(!Shape.IsMatrix && "clip and cull distances cannot be matrices");
+  auto Kind = llvm::hlsl::getSemanticKind(Semantic->getAttrName()->getName());
+  llvm::GlobalVariable *GV =
+      getSPIRVClipCullVariable(Kind, /* IsInput= */ false);
+  unsigned Offset = getSPIRVClipCullLayout(Kind, /* IsInput= */ false)
+                        .Offsets.at(Semantic->getSemanticIndex());
+  for (unsigned Row = 0, E = Shape.getNumRows(); Row < E; ++Row) {
+    SmallVector<unsigned> Indices = Shape.getArrayIndicesForRow(Row);
+    llvm::Value *RowValue =
+        Indices.empty() ? Source : B.CreateExtractValue(Source, Indices);
+    for (unsigned Col = 0; Col < Shape.Cols; ++Col) {
+      llvm::Value *Element = RowValue->getType()->isVectorTy()
+                                 ? B.CreateExtractElement(RowValue, Col)
+                                 : RowValue;
+      llvm::Value *Ptr =
+          B.CreateStructuredGEP(GV->getValueType(), GV, {B.getInt32(Offset++)});
+      B.CreateStore(Element, Ptr);
+    }
+  }
+}
+
 static llvm::dxil::ElementType getSignatureComponentType(CodeGenModule &CGM,
                                                          QualType Ty) {
   if (const auto *VT = Ty->getAs<clang::VectorType>())
@@ -1374,17 +1668,6 @@ static llvm::hlsl::SemanticSignatureElement createSemanticSignatureElement(
   llvm::dxbc::PSV::SemanticKind Kind = llvm::hlsl::getSemanticKind(Name);
   llvm::dxil::ElementType CompType =
       getSignatureComponentType(CGM, Shape.RowType);
-  // SV_SampleIndex and SV_PrimitiveID may be declared as int or uint, as in
-  // DXC. Both are indices generated by the system, so they are never negative
-  // and a signed declaration reads the same value. DXIL signatures require an
-  // unsigned component type.
-  if (Kind == llvm::dxbc::PSV::SemanticKind::SampleIndex ||
-      Kind == llvm::dxbc::PSV::SemanticKind::PrimitiveID) {
-    if (CompType == llvm::dxil::ElementType::I16)
-      CompType = llvm::dxil::ElementType::U16;
-    else if (CompType == llvm::dxil::ElementType::I32)
-      CompType = llvm::dxil::ElementType::U32;
-  }
 
   // The remaining members keep their default value and will be filled at a
   // later stage, either during packing or analysis of usage. Interpolation
@@ -1461,13 +1744,21 @@ void CGHLSLRuntime::emitDXILUserSemanticStore(llvm::IRBuilder<> &B,
                                               const clang::DeclaratorDecl *Decl,
                                               HLSLAppliedSemanticAttr *Semantic,
                                               std::optional<unsigned> Index,
-                                              SemanticSignatures &Signature) {
+                                              SemanticSignatures &Signature,
+                                              bool EnforceOneElementPerRow) {
   SemanticShape Shape =
       getSemanticShape(CGM.getContext(), getSemanticLeafType(Decl));
+  assert(!(EnforceOneElementPerRow && Shape.IsMatrix) &&
+         "matrices cannot be split into one element per row");
 
-  uint32_t SigId = Signature.size();
-  Signature.push_back(
-      createSemanticSignatureElement(CGM, SigId, Semantic, Index, Shape));
+  // DXIL pixel shader outputs are not indexable, and each render target must
+  // be in the signature row of its semantic index. An SV_Target array is
+  // therefore split into one single-row element per render target.
+  SemanticShape RowShape{{}, Shape.Cols, Shape.RowType};
+  uint32_t FirstSigId = Signature.size();
+  if (!EnforceOneElementPerRow)
+    Signature.push_back(createSemanticSignatureElement(CGM, FirstSigId,
+                                                       Semantic, Index, Shape));
 
   llvm::Type *RowTy = CGM.getTypes().ConvertTypeForMem(Shape.RowType);
 
@@ -1502,8 +1793,17 @@ void CGHLSLRuntime::emitDXILUserSemanticStore(llvm::IRBuilder<> &B,
       Val = B.CreateZExt(Val, RowTy, "storedv");
     }
 
+    uint32_t SigId = FirstSigId;
+    uint32_t SigRow = Row;
+    if (EnforceOneElementPerRow) {
+      SigId = Signature.size();
+      SigRow = 0;
+      Signature.push_back(createSemanticSignatureElement(
+          CGM, SigId, Semantic, Index.value_or(0) + Row, RowShape));
+    }
+
     std::array<Value *, 4> Args{/*SigElementId=*/B.getInt32(SigId),
-                                /*RowIndex=*/B.getInt32(Row),
+                                /*RowIndex=*/B.getInt32(SigRow),
                                 /*ColIndex=*/B.getInt8(0), /*Value=*/Val};
     B.CreateCall(IntrFn, Args, OB);
   }
@@ -1754,6 +2054,48 @@ llvm::Value *CGHLSLRuntime::emitSystemSemanticLoad(
       return B.CreateCall(
           CGM.getIntrinsic(llvm::Intrinsic::dx_start_vertex_location));
     break;
+  case llvm::dxbc::PSV::SemanticKind::ViewPortArrayIndex:
+    assert(Stage == llvm::Triple::Pixel &&
+           "SV_ViewportArrayIndex is not available in this stage and should "
+           "have been diagnosed by Sema");
+    if (CGM.getTarget().getTriple().isSPIRV())
+      return createSPIRVInputLoad(
+          B, CGM.getModule(), Type, Semantic->getAttrName()->getName(),
+          llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
+          static_cast<unsigned>(llvm::hlsl::SPIRVBuiltIn::ViewportIndex),
+          InterpMode);
+    if (CGM.getTarget().getTriple().isDXIL())
+      return emitDXILUserSemanticLoad(B, Type, Decl, Semantic, Index,
+                                      Signature);
+    break;
+  case llvm::dxbc::PSV::SemanticKind::RenderTargetArrayIndex:
+    assert(Stage == llvm::Triple::Pixel &&
+           "SV_RenderTargetArrayIndex is not available in this stage and "
+           "should have been diagnosed by Sema");
+    if (CGM.getTarget().getTriple().isSPIRV())
+      return createSPIRVInputLoad(
+          B, CGM.getModule(), Type, Semantic->getAttrName()->getName(),
+          llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
+          static_cast<unsigned>(llvm::hlsl::SPIRVBuiltIn::Layer), InterpMode);
+    if (CGM.getTarget().getTriple().isDXIL())
+      return emitDXILUserSemanticLoad(B, Type, Decl, Semantic, Index,
+                                      Signature);
+    break;
+  case llvm::dxbc::PSV::SemanticKind::CullDistance:
+    assert(llvm::is_contained({llvm::Triple::Hull, llvm::Triple::Domain,
+                               llvm::Triple::Geometry, llvm::Triple::Pixel},
+                              Stage) &&
+           "SV_CullDistance is not available in this stage and should have "
+           "been diagnosed by Sema");
+    assert(Stage == llvm::Triple::Pixel &&
+           "FIXME: loading SV_CullDistance is not yet implemented for this "
+           "shader stage");
+    if (CGM.getTarget().getTriple().isSPIRV())
+      return emitSPIRVClipCullLoad(B, Type, Decl, Semantic);
+    if (CGM.getTarget().getTriple().isDXIL())
+      return emitDXILUserSemanticLoad(B, Type, Decl, Semantic, Index,
+                                      Signature);
+    break;
   case llvm::dxbc::PSV::SemanticKind::PrimitiveID:
     assert(Stage == llvm::Triple::Pixel &&
            "SV_PrimitiveID is in an unavailable stage and should have been "
@@ -1768,6 +2110,37 @@ llvm::Value *CGHLSLRuntime::emitSystemSemanticLoad(
     if (CGM.getTarget().getTriple().isDXIL())
       return emitDXILUserSemanticLoad(B, Type, Decl, Semantic, Index,
                                       Signature);
+    break;
+  case llvm::dxbc::PSV::SemanticKind::Coverage:
+    assert(Stage == llvm::Triple::Pixel &&
+           "SV_Coverage is not available in this stage and should have been "
+           "diagnosed by Sema");
+    if (CGM.getTarget().getTriple().isSPIRV())
+      return createSPIRVSampleMaskLoad(
+          B, CGM, Type, Semantic->getAttrName()->getName(), InterpMode);
+    // The input coverage is not part of the signature and is read with a
+    // dedicated operation.
+    if (CGM.getTarget().getTriple().isDXIL())
+      return B.CreateCall(CGM.getIntrinsic(llvm::Intrinsic::dx_coverage));
+    break;
+  case llvm::dxbc::PSV::SemanticKind::InnerCoverage:
+    assert(Stage == llvm::Triple::Pixel &&
+           "SV_InnerCoverage is not available in this stage and should have "
+           "been diagnosed by Sema");
+    if (CGM.getTarget().getTriple().isSPIRV()) {
+      // FullyCoveredEXT is a boolean, but SV_InnerCoverage is an integer where
+      // only bit 0 is set when the pixel is fully covered.
+      llvm::Value *FullyCovered = createSPIRVInputLoad(
+          B, CGM.getModule(), B.getInt1Ty(), Semantic->getAttrName()->getName(),
+          llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
+          static_cast<unsigned>(llvm::hlsl::SPIRVBuiltIn::FullyCoveredEXT),
+          InterpMode);
+      return B.CreateZExt(FullyCovered, Type);
+    }
+    // The inner coverage is not part of the signature and is read with a
+    // dedicated operation.
+    if (CGM.getTarget().getTriple().isDXIL())
+      return B.CreateCall(CGM.getIntrinsic(llvm::Intrinsic::dx_inner_coverage));
     break;
   case llvm::dxbc::PSV::SemanticKind::SampleIndex:
     assert(Stage == llvm::Triple::Pixel &&
@@ -1851,6 +2224,8 @@ void CGHLSLRuntime::emitSystemSemanticStore(
     llvm::dxbc::PSV::SemanticKind SemanticKind,
     llvm::Triple::EnvironmentType Stage, std::optional<unsigned> Index,
     SemanticSignatures &Signature, llvm::hlsl::InterpolationMode InterpMode) {
+  const bool IsSignedInt =
+      getSemanticLeafType(Decl)->isSignedIntegerOrEnumerationType();
   switch (SemanticKind) {
   case llvm::dxbc::PSV::SemanticKind::Position:
     assert(llvm::is_contained({llvm::Triple::Vertex, llvm::Triple::Hull,
@@ -1875,13 +2250,108 @@ void CGHLSLRuntime::emitSystemSemanticStore(
       return;
     }
     break;
+  case llvm::dxbc::PSV::SemanticKind::ViewPortArrayIndex:
+    assert(Stage == llvm::Triple::Vertex &&
+           "SV_ViewportArrayIndex is not available in this stage and should "
+           "have been diagnosed by Sema");
+    if (CGM.getTarget().getTriple().isDXIL()) {
+      emitDXILUserSemanticStore(B, Source, Decl, Semantic, Index, Signature);
+      return;
+    }
+    if (CGM.getTarget().getTriple().isSPIRV()) {
+      createSPIRVOutputStore(
+          B, CGM.getModule(), Source, Semantic->getAttrName()->getName(),
+          llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
+          static_cast<unsigned>(llvm::hlsl::SPIRVBuiltIn::ViewportIndex),
+          InterpMode, IsSignedInt);
+      return;
+    }
+    break;
+  case llvm::dxbc::PSV::SemanticKind::Coverage:
+    assert(Stage == llvm::Triple::Pixel &&
+           "SV_Coverage is not available in this stage and should have been "
+           "diagnosed by Sema");
+    // The output coverage is an output element that is not packed into the
+    // render-target rows.
+    if (CGM.getTarget().getTriple().isDXIL()) {
+      emitDXILUserSemanticStore(B, Source, Decl, Semantic, Index, Signature);
+      return;
+    }
+    if (CGM.getTarget().getTriple().isSPIRV()) {
+      createSPIRVSampleMaskStore(
+          B, CGM, Source, Semantic->getAttrName()->getName(), InterpMode);
+      return;
+    }
+    break;
+  case llvm::dxbc::PSV::SemanticKind::RenderTargetArrayIndex:
+    assert(Stage == llvm::Triple::Vertex &&
+           "SV_RenderTargetArrayIndex is not available in this stage and "
+           "should have been diagnosed by Sema");
+    if (CGM.getTarget().getTriple().isDXIL()) {
+      emitDXILUserSemanticStore(B, Source, Decl, Semantic, Index, Signature);
+      return;
+    }
+    if (CGM.getTarget().getTriple().isSPIRV()) {
+      createSPIRVOutputStore(
+          B, CGM.getModule(), Source, Semantic->getAttrName()->getName(),
+          llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
+          static_cast<unsigned>(llvm::hlsl::SPIRVBuiltIn::Layer), InterpMode,
+          IsSignedInt);
+      return;
+    }
+    break;
+  case llvm::dxbc::PSV::SemanticKind::CullDistance:
+    assert(llvm::is_contained({llvm::Triple::Vertex, llvm::Triple::Hull,
+                               llvm::Triple::Domain, llvm::Triple::Geometry,
+                               llvm::Triple::Mesh},
+                              Stage) &&
+           "SV_CullDistance is not available in this stage and should have "
+           "been diagnosed by Sema");
+    assert(Stage == llvm::Triple::Vertex &&
+           "FIXME: storing SV_CullDistance is not yet implemented for this "
+           "shader stage");
+    if (CGM.getTarget().getTriple().isDXIL()) {
+      emitDXILUserSemanticStore(B, Source, Decl, Semantic, Index, Signature);
+      return;
+    }
+    if (CGM.getTarget().getTriple().isSPIRV()) {
+      emitSPIRVClipCullStore(B, Source, Decl, Semantic);
+      return;
+    }
+    break;
+  case llvm::dxbc::PSV::SemanticKind::StencilRef:
+    assert(Stage == llvm::Triple::Pixel &&
+           "SV_StencilRef is in an unavailable stage and should have been "
+           "diagnosed by Sema");
+    // The stencil reference is stored to an output element that is not
+    // packed into the render-target rows.
+    if (CGM.getTarget().getTriple().isDXIL()) {
+      emitDXILUserSemanticStore(B, Source, Decl, Semantic, Index, Signature);
+      return;
+    }
+    if (CGM.getTarget().getTriple().isSPIRV()) {
+      createSPIRVOutputStore(
+          B, CGM.getModule(), Source, Semantic->getAttrName()->getName(),
+          llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
+          /* FragStencilRefEXT */ 5014, InterpMode, IsSignedInt);
+      return;
+    }
+    break;
   case llvm::dxbc::PSV::SemanticKind::Target:
     assert(Stage == llvm::Triple::Pixel &&
            "SV_Target is in an unavailable stage and should have been "
            "diagnosed by Sema");
-    emitUserSemanticStore(B, Source, Decl, Semantic, Index, Signature,
-                          InterpMode);
-    return;
+    if (CGM.getTarget().getTriple().isDXIL()) {
+      emitDXILUserSemanticStore(B, Source, Decl, Semantic, Index, Signature,
+                                /*EnforceOneElementPerRow=*/true);
+      return;
+    }
+    if (CGM.getTarget().getTriple().isSPIRV()) {
+      emitSPIRVUserSemanticStore(B, Source, Decl, Semantic, Index, InterpMode,
+                                 /*UseLocationFromIndex=*/true);
+      return;
+    }
+    break;
   case llvm::dxbc::PSV::SemanticKind::ShadingRate:
     assert(llvm::is_contained({llvm::Triple::Vertex, llvm::Triple::Hull,
                                llvm::Triple::Domain, llvm::Triple::Geometry,
@@ -1916,6 +2386,41 @@ void CGHLSLRuntime::emitSystemSemanticStore(
       "Store hasn't been implemented yet for this system semantic. FIXME");
 }
 
+// A system-value name can have an arbitrary interpretation, for example
+// SV_Position on a vertex input. Its signature elements are then arbitrary,
+// although they keep the system-value name.
+static void markArbitrarySignatureElements(
+    SmallVectorImpl<llvm::hlsl::SemanticSignatureElement> &Signature,
+    size_t FirstElement) {
+  for (auto &Element : llvm::drop_begin(Signature, FirstElement))
+    Element.SemanticKind = llvm::dxbc::PSV::SemanticKind::Arbitrary;
+}
+
+// These system values are never negative, so a signed declaration reads the
+// same value and the signature uses an unsigned component type. An arbitrary
+// interpretation of the same name keeps its declared component type.
+static void makeSystemValueSignatureElementsUnsigned(
+    SmallVectorImpl<llvm::hlsl::SemanticSignatureElement> &Signature,
+    size_t FirstElement) {
+  for (auto &Element : llvm::drop_begin(Signature, FirstElement)) {
+    switch (Element.SemanticKind) {
+    case llvm::dxbc::PSV::SemanticKind::SampleIndex:
+    case llvm::dxbc::PSV::SemanticKind::PrimitiveID:
+    case llvm::dxbc::PSV::SemanticKind::StencilRef:
+    case llvm::dxbc::PSV::SemanticKind::ViewPortArrayIndex:
+    case llvm::dxbc::PSV::SemanticKind::Coverage:
+    case llvm::dxbc::PSV::SemanticKind::RenderTargetArrayIndex:
+      if (Element.CompType == llvm::dxil::ElementType::I16)
+        Element.CompType = llvm::dxil::ElementType::U16;
+      else if (Element.CompType == llvm::dxil::ElementType::I32)
+        Element.CompType = llvm::dxil::ElementType::U32;
+      break;
+    default:
+      break;
+    }
+  }
+}
+
 llvm::Value *CGHLSLRuntime::handleScalarSemanticLoad(
     IRBuilder<> &B, const FunctionDecl *FD, llvm::Type *Type,
     const clang::DeclaratorDecl *Decl, HLSLAppliedSemanticAttr *Semantic,
@@ -1943,12 +2448,19 @@ llvm::Value *CGHLSLRuntime::handleScalarSemanticLoad(
   if (CGM.getTarget().getTriple().isSPIRV())
     InterpMode = getSPIRVInterpolationMode(
         InterpMode, Type, ShaderAttr->getType(), llvm::hlsl::IOType::In);
-  if (Interpretation == llvm::hlsl::SemanticInterpretation::Arbitrary)
-    return emitUserSemanticLoad(B, Type, Decl, Semantic, Index, Signature,
-                                InterpMode);
-  return emitSystemSemanticLoad(B, Type, Decl, Semantic, SemanticKind,
-                                ShaderAttr->getType(), Index, Signature,
-                                InterpMode);
+  if (Interpretation == llvm::hlsl::SemanticInterpretation::Arbitrary) {
+    size_t FirstElement = Signature.size();
+    llvm::Value *Value = emitUserSemanticLoad(B, Type, Decl, Semantic, Index,
+                                              Signature, InterpMode);
+    markArbitrarySignatureElements(Signature, FirstElement);
+    return Value;
+  }
+  size_t FirstElement = Signature.size();
+  llvm::Value *Value = emitSystemSemanticLoad(
+      B, Type, Decl, Semantic, SemanticKind, ShaderAttr->getType(), Index,
+      Signature, InterpMode);
+  makeSystemValueSignatureElementsUnsigned(Signature, FirstElement);
+  return Value;
 }
 
 void CGHLSLRuntime::handleScalarSemanticStore(
@@ -1980,11 +2492,17 @@ void CGHLSLRuntime::handleScalarSemanticStore(
                                            ShaderAttr->getType(),
                                            llvm::hlsl::IOType::Out);
 
-  if (Interpretation == llvm::hlsl::SemanticInterpretation::Arbitrary)
-    return emitUserSemanticStore(B, Source, Decl, Semantic, Index, Signature,
-                                 InterpMode);
+  if (Interpretation == llvm::hlsl::SemanticInterpretation::Arbitrary) {
+    size_t FirstElement = Signature.size();
+    emitUserSemanticStore(B, Source, Decl, Semantic, Index, Signature,
+                          InterpMode);
+    markArbitrarySignatureElements(Signature, FirstElement);
+    return;
+  }
+  size_t FirstElement = Signature.size();
   emitSystemSemanticStore(B, Source, Decl, Semantic, SemanticKind,
                           ShaderAttr->getType(), Index, Signature, InterpMode);
+  makeSystemValueSignatureElementsUnsigned(Signature, FirstElement);
 }
 
 std::pair<llvm::Value *, specific_attr_iterator<HLSLAppliedSemanticAttr>>
@@ -2102,12 +2620,11 @@ CGHLSLRuntime::handleSemanticStore(
   size_t PreviousSize = Signature.size();
   auto InterpMode = llvm::hlsl::getInterpolationMode(Modifiers);
   handleScalarSemanticStore(B, FD, Source, Decl, Attr, Signature, InterpMode);
-  if (Signature.size() != PreviousSize) {
-    auto &Element = Signature.back();
+  // A leaf can add several elements, such as an SV_Target array.
+  for (auto &Element : llvm::drop_begin(Signature, PreviousSize))
     Element.InterpMode = llvm::hlsl::normalizeInterpolationMode(
         InterpMode, Element.CompType, Element.SemanticKind,
         FD->getAttr<HLSLShaderAttr>()->getType(), llvm::hlsl::IOType::Out);
-  }
   return AttrBegin;
 }
 
@@ -2146,6 +2663,9 @@ void CGHLSLRuntime::emitEntryFunction(const FunctionDecl *FD,
   }
 
   SmallVector<std::pair<llvm::Value *, llvm::Type *>> OutputSemantic;
+
+  if (CGM.getTarget().getTriple().isSPIRV())
+    computeSPIRVClipCullLayouts(FD);
 
   unsigned SRetOffset = 0;
   for (const auto &Param : Fn->args()) {

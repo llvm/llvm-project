@@ -671,24 +671,28 @@ func.func @lowered_affine_ceildiv() -> (index, index) {
 // CHECK-DAG:  %c-1 = arith.constant -1 : index
   %c-43 = arith.constant -43 : index
   %c42 = arith.constant 42 : index
+  %c0 = arith.constant 0 : index
   %c1 = arith.constant 1 : index
-  %0 = arith.divsi %c-43, %c42 : index
-  %1 = arith.muli %0, %c42 : index
-  %2 = arith.cmpi sgt, %c-43, %1 : index
-  %3 = arith.addi %0, %c1 : index
-  %4 = arith.select %2, %3, %0 : index
+  %0 = arith.cmpi sle, %c-43, %c0 : index
+  %1 = arith.subi %c-43, %c1 : index
+  %2 = arith.select %0, %c-43, %1 : index
+  %3 = arith.divsi %2, %c42 : index
+  %4 = arith.addi %3, %c1 : index
+  %5 = arith.select %0, %3, %4 : index
 // CHECK-DAG:  %c2 = arith.constant 2 : index
   %c43 = arith.constant 43 : index
   %c42_0 = arith.constant 42 : index
-  %c1_0 = arith.constant 1 : index
-  %5 = arith.divsi %c43, %c42_0 : index
-  %6 = arith.muli %5, %c42_0 : index
-  %7 = arith.cmpi sgt, %c43, %6 : index
-  %8 = arith.addi %5, %c1_0 : index
-  %9 = arith.select %7, %8, %5 : index
+  %c0_1 = arith.constant 0 : index
+  %c1_2 = arith.constant 1 : index
+  %6 = arith.cmpi sle, %c43, %c0_1 : index
+  %7 = arith.subi %c43, %c1_2 : index
+  %8 = arith.select %6, %c43, %7 : index
+  %9 = arith.divsi %8, %c42_0 : index
+  %10 = arith.addi %9, %c1_2 : index
+  %11 = arith.select %6, %9, %10 : index
 
   // CHECK-NEXT: return %c-1, %c2
-  return %4, %9 : index, index
+  return %5, %11 : index, index
 }
 
 // Checks that NOP casts are removed.

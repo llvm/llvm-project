@@ -152,15 +152,15 @@ public:
   /// single division operation as
   ///
   ///     a ceildiv b =
-  ///         let quotient = a / b in
-  ///             a > quotient * b ? quotient + 1 : quotient
+  ///         let nonPositive = a <= 0 in
+  ///         let dividend = nonPositive ? a : a - 1 in
+  ///         let quotient = dividend / b in
+  ///             nonPositive ? quotient : quotient + 1
   ///
-  /// Signed division rounds towards zero, so it already rounds up whenever the
-  /// exact quotient is negative. `quotient * b` is `a` minus the remainder, so
-  /// a positive divisor, which affine ceildiv requires, makes the comparison
-  /// hold exactly when the division is inexact and the exact quotient is
-  /// positive. Unlike the arith.ceildivsi expansion, no sign comparison is
-  /// needed.
+  /// For a positive `a`, this uses `ceil(a / b) == floor((a - 1) / b) + 1`; as
+  /// `a - 1` is non-negative, truncating division rounds down. For a
+  /// non-positive `a`, truncating division rounds towards zero, i.e. up for a
+  /// negative quotient, so the truncated `a / b` is already the ceiling.
   ///
   /// Note: not using arith.ceildivsi for the same reason as explained in the
   /// visitFloorDivExpr comment.
@@ -175,15 +175,18 @@ public:
     auto rhs = visit(expr.getRHS());
     assert(lhs && rhs && "unexpected affine expr lowering failure");
 
+    Value zeroCst = arith::ConstantIndexOp::create(builder, loc, 0);
     Value oneCst = arith::ConstantIndexOp::create(builder, loc, 1);
-    Value quotient = arith::DivSIOp::create(builder, loc, lhs, rhs);
-    Value product = arith::MulIOp::create(builder, loc, quotient, rhs);
-    Value roundUp = arith::CmpIOp::create(
-        builder, loc, arith::CmpIPredicate::sgt, lhs, product);
+    Value nonPositive = arith::CmpIOp::create(
+        builder, loc, arith::CmpIPredicate::sle, lhs, zeroCst);
+    Value decremented = arith::SubIOp::create(builder, loc, lhs, oneCst);
+    Value dividend =
+        arith::SelectOp::create(builder, loc, nonPositive, lhs, decremented);
+    Value quotient = arith::DivSIOp::create(builder, loc, dividend, rhs);
     Value incrementedQuotient =
         arith::AddIOp::create(builder, loc, quotient, oneCst);
-    Value result = arith::SelectOp::create(builder, loc, roundUp,
-                                           incrementedQuotient, quotient);
+    Value result = arith::SelectOp::create(builder, loc, nonPositive, quotient,
+                                           incrementedQuotient);
     return result;
   }
 
@@ -547,7 +550,7 @@ void mlir::affine::normalizeAffineParallel(AffineParallelOp op) {
   }
 
   SmallVector<int64_t, 8> newSteps(op.getNumDims(), 1);
-  op.setSteps(newSteps);
+  op.setSteps(std::move(newSteps));
   auto newLowerMap = AffineMap::get(
       /*dimCount=*/0, /*symbolCount=*/0, lbExprs, op.getContext());
   op.setLowerBounds({}, newLowerMap);
