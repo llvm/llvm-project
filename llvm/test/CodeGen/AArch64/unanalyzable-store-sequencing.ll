@@ -88,7 +88,7 @@ define i32 @test_intervening_load_from_escaping_object_triggers_promotion(ptr %p
 ; CHECK-NOT:   {{^}}SU(
 ; CHECK:       Successors:
 ; CHECK-NEXT:    SU({{[0-9]+}}): Data Latency=2 Reg=%{{[0-9]+}}
-; CHECK-NEXT:    SU([[B]]): Ord Latency=0 Barrier
+; CHECK-NEXT:    SU([[B]]): Ord Latency=0 Memory
 ; CHECK:       SU([[B]]): STRWui $wzr, %{{[0-9]+}}:gpr64common, 0 :: (store (s32) into %ir.p)
   store i32 0, ptr %p
   %q.load = load i32, ptr %q
@@ -110,7 +110,7 @@ define i32 @test_non_escaping_load_does_not_trigger_promotion(ptr %p, i64 %i) {
 ; CHECK-NOT:   {{^}}SU(
 ; CHECK:       Successors:
 ; CHECK-NEXT:    SU({{[0-9]+}}): Data Latency=2 Reg=%{{[0-9]+}}
-; CHECK-NEXT:    SU([[S]]): Ord Latency=0 Barrier
+; CHECK-NOT:     Ord
 ; CHECK:       SU([[S]]): STRWui $wzr, %{{[0-9]+}}:gpr64common, 0 :: (store (s32) into %ir.p)
   %p.gep.i = getelementptr i32, ptr %p, i64 %i
   %p.gep.1 = getelementptr i32, ptr %p, i64 1
@@ -137,12 +137,12 @@ define i32 @test_non_aliasing_loads_retained_across_promotion(ptr %p, ptr %q, i6
 ; CHECK-NOT:   {{^}}SU(
 ; CHECK:       Successors:
 ; CHECK-NEXT:    SU({{[0-9]+}}): Data Latency=2 Reg=%{{[0-9]+}}
-; CHECK-NEXT:    SU([[Q]]): Ord Latency=0 Barrier
+; CHECK-NEXT:    SU([[Q]]): Ord Latency=0 Memory
 ; CHECK:       SU([[L]]): %{{[0-9]+}}:gpr32 = LDRWroX %{{[0-9]+}}:gpr64common, %{{[0-9]+}}:gpr64, 0, 1 :: (load (s32) from %ir.p.gep.i)
 ; CHECK-NOT:   {{^}}SU(
 ; CHECK:       Successors:
 ; CHECK-NEXT:    SU({{[0-9]+}}): Data Latency=2 Reg=%{{[0-9]+}}
-; CHECK-NEXT:    SU([[Q]]): Ord Latency=0 Barrier
+; CHECK-NEXT:    SU([[Q]]): Ord Latency=0 Memory
 ; CHECK:       SU([[Q]]): STRWui $wzr, %{{[0-9]+}}:gpr64common, 0 :: (store (s32) into %ir.q)
   %p.gep.1 = getelementptr i32, ptr %p, i64 1
   %p.gep.i = getelementptr i32, ptr %p, i64 %i
@@ -175,7 +175,7 @@ define i32 @test_retained_load_sequenced_against_preceding_store(ptr %p, ptr %q,
 ; CHECK-NOT:   {{^}}SU(
 ; CHECK:       Successors:
 ; CHECK-NEXT:    SU({{[0-9]+}}): Data Latency=2 Reg=%{{[0-9]+}}
-; CHECK-NEXT:    SU([[Q]]): Ord Latency=0 Barrier
+; CHECK-NEXT:    SU([[Q]]): Ord Latency=0 Memory
 ; CHECK:       SU([[Q]]): STRWui $wzr, %{{[0-9]+}}:gpr64common, 0 :: (store (s32) into %ir.q)
   %p.gep.i = getelementptr i32, ptr %p, i64 %i
   %p.gep.2 = getelementptr i32, ptr %p, i64 2
@@ -198,7 +198,7 @@ define i32 @test_cleared_stores_reachable_through_sequencing_store(ptr %p, ptr %
 ; CHECK-NOT:   {{^}}SU(
 ; CHECK:       Successors:
 ; CHECK-NEXT:    SU({{[0-9]+}}): Data Latency=2 Reg=%{{[0-9]+}}
-; CHECK-NEXT:    SU([[N]]): Ord Latency=0 Barrier
+; CHECK-NEXT:    SU([[N]]): Ord Latency=0 Memory
 ; CHECK-NOT:     Ord
 ; CHECK:       SU([[N]]): STRWui $wzr, %{{[0-9]+}}:gpr64common, 0 :: (store (s32) into %ir.q)
 ; CHECK-NOT:   {{^}}SU(
@@ -220,6 +220,80 @@ define i32 @test_cleared_stores_reachable_through_sequencing_store(ptr %p, ptr %
   ret i32 %p.load
 }
 
+define i32 @test_load_no_alias_with_sequencing_store_ordered_before_previous_sequencing_store(ptr %p, ptr %q) {
+; CHECK-LABEL: test_load_no_alias_with_sequencing_store_ordered_before_previous_sequencing_store:%bb.0
+; CHECK:       Promoting SU([[A:[0-9]+]]) to sequencing store
+; CHECK:       Promoting SU([[B:[0-9]+]]) to sequencing store
+; CHECK-NOT:   Promoting
+
+; CHECK:       SU({{[0-9]+}}): %{{[0-9]+}}:gpr32 = LDRWui %{{[0-9]+}}:gpr64common, 0 :: (load (s32) from %ir.p, !tbaa !{{[0-9]+}})
+; CHECK-NOT:   {{^}}SU(
+; CHECK:       Successors:
+; CHECK-NEXT:    SU({{[0-9]+}}): Data Latency=2 Reg=%{{[0-9]+}}
+; CHECK-NEXT:    SU([[A]]): Ord Latency=0 Memory
+; CHECK-NOT:     Ord
+; CHECK:       SU([[B]]): STRWui $wzr, %{{[0-9]+}}:gpr64common, 0 :: (store (s32) into %ir.q, !tbaa !{{[0-9]+}})
+; CHECK-NOT:   {{^}}SU(
+; CHECK:       Successors:
+; CHECK-NEXT:    SU([[A]]): Ord Latency=0 Barrier
+; CHECK:       SU([[A]]): STRWui $wzr, %{{[0-9]+}}:gpr64common, 0 :: (store (s32) into %ir.p, !tbaa !{{[0-9]+}})
+  %p.load = load i32, ptr %p, !tbaa !0
+  store float 0.0, ptr %q, !tbaa !1
+  store i32 0, ptr %p, !tbaa !0
+
+  ret i32 %p.load
+}
+
+define i32 @test_load_no_alias_with_sequencing_store_ordered_before_previous_frontier_store(ptr %p, ptr %q) {
+; CHECK-LABEL: test_load_no_alias_with_sequencing_store_ordered_before_previous_frontier_store:%bb.0
+; CHECK:       Promoting SU([[A:[0-9]+]]) to sequencing store
+; CHECK:       Promoting SU([[B:[0-9]+]]) to sequencing store
+; CHECK-NOT:   Promoting
+
+; CHECK:       SU({{[0-9]+}}): %{{[0-9]+}}:gpr32 = LDRWui %{{[0-9]+}}:gpr64common, 2 :: (load (s32) from %ir.p.gep.2, !tbaa !{{[0-9]+}})
+; CHECK-NOT:   {{^}}SU(
+; CHECK:       Successors:
+; CHECK-NEXT:    SU({{[0-9]+}}): Data Latency=2 Reg=%{{[0-9]+}}
+; CHECK-NEXT:    SU([[F:[0-9]+]]): Ord Latency=0 Memory
+; CHECK-NOT:     Ord
+; CHECK:       SU([[B]]): STRWui $wzr, %{{[0-9]+}}:gpr64common, 0 :: (store (s32) into %ir.q, !tbaa !{{[0-9]+}})
+; CHECK-NOT:   {{^}}SU(
+; CHECK:       Successors:
+; CHECK-NEXT:    SU([[A]]): Ord Latency=0 Barrier
+; CHECK-NEXT:    SU([[F]]): Ord Latency=0 Barrier
+; CHECK:       SU([[F]]): STRWui $wzr, %{{[0-9]+}}:gpr64common, 2 :: (store (s32) into %ir.p.gep.2, !tbaa !{{[0-9]+}})
+; CHECK:       SU([[A]]): STRWui $wzr, %{{[0-9]+}}:gpr64common, 0 :: (store (s32) into %ir.p, !tbaa !{{[0-9]+}})
+  %p.gep.2 = getelementptr i32, ptr %p, i64 2
+
+  %p.load = load i32, ptr %p.gep.2, !tbaa !0
+  store float 0.0, ptr %q, !tbaa !1
+  store i32 0, ptr %p.gep.2, !tbaa !0
+  store i32 0, ptr %p, !tbaa !0
+
+  ret i32 %p.load
+}
+
+define i32 @test_load_no_alias_with_sequencing_and_load_ordering_stores_unordered(ptr %p, ptr %q) {
+; CHECK-LABEL: test_load_no_alias_with_sequencing_and_load_ordering_stores_unordered:%bb.0
+; CHECK:       Promoting SU({{[0-9]+}}) to sequencing store
+; CHECK:       Promoting SU([[B:[0-9]+]]) to sequencing store
+; CHECK-NOT:   Promoting
+
+; CHECK:       SU({{[0-9]+}}): %{{[0-9]+}}:gpr32 = LDRWui %{{[0-9]+}}:gpr64common, 1 :: (load (s32) from %ir.p.gep.1, !tbaa !{{[0-9]+}})
+; CHECK-NOT:   {{^}}SU(
+; CHECK:       Successors:
+; CHECK-NEXT:    SU({{[0-9]+}}): Data Latency=2 Reg=%{{[0-9]+}}
+; CHECK-NOT:     Ord
+; CHECK:       SU([[B]]): STRWui $wzr, %{{[0-9]+}}:gpr64common, 0 :: (store (s32) into %ir.q, !tbaa !{{[0-9]+}})
+  %p.gep.1 = getelementptr i32, ptr %p, i64 1
+
+  %p.load = load i32, ptr %p.gep.1, !tbaa !0
+  store float 0.0, ptr %q, !tbaa !1
+  store i32 0, ptr %p, !tbaa !0
+
+  ret i32 %p.load
+}
+
 define void @test_known_no_alias_store_precedes_sequencing_store(ptr noalias %p, ptr %q) {
 ; CHECK-LABEL: test_known_no_alias_store_precedes_sequencing_store:%bb.0
 ; CHECK:       Promoting SU([[C:[0-9]+]]) to sequencing store
@@ -237,8 +311,8 @@ define void @test_known_no_alias_store_precedes_sequencing_store(ptr noalias %p,
   ret void
 }
 
-define i32 @test_known_no_alias_load_precedes_sequencing_store(ptr noalias %p, ptr %q) {
-; CHECK-LABEL: test_known_no_alias_load_precedes_sequencing_store:%bb.0
+define i32 @test_known_no_alias_load_unordered_with_sequencing_store(ptr noalias %p, ptr %q) {
+; CHECK-LABEL: test_known_no_alias_load_unordered_with_sequencing_store:%bb.0
 ; CHECK:       Promoting SU([[C:[0-9]+]]) to sequencing store
 ; CHECK-NOT:   Promoting
 
@@ -246,7 +320,7 @@ define i32 @test_known_no_alias_load_precedes_sequencing_store(ptr noalias %p, p
 ; CHECK-NOT:   {{^}}SU(
 ; CHECK:       Successors:
 ; CHECK-NEXT:    SU({{[0-9]+}}): Data Latency=2 Reg=%{{[0-9]+}}
-; CHECK-NEXT:    SU([[C]]): Ord Latency=0 Barrier
+; CHECK-NOT:     Ord
 ; CHECK:       SU([[C]]): STRWui $wzr, %{{[0-9]+}}:gpr64common, 0 :: (store (s32) into %ir.q)
   %p.load = load i32, ptr %p
   store i32 0, ptr %q
@@ -267,7 +341,7 @@ define i32 @test_known_store_sequenced_against_frontier_load(ptr noalias %p, ptr
 ; CHECK-NOT:   {{^}}SU(
 ; CHECK:       Successors:
 ; CHECK-NEXT:    SU({{[0-9]+}}): Data Latency=2 Reg=%{{[0-9]+}}
-; CHECK-NEXT:    SU([[C]]): Ord Latency=0 Barrier
+; CHECK-NEXT:    SU([[C]]): Ord Latency=0 Memory
 ; CHECK:       SU([[C]]): STRWui $wzr, %{{[0-9]+}}:gpr64common, 0 :: (store (s32) into %ir.q)
   %p.or.q = select i1 %c, ptr %p, ptr %q
 
@@ -372,3 +446,10 @@ define void @test_sequenced_memops_with_unsafe_path_unclustered(ptr %p, i64 %i) 
   store i64 2, ptr %p.gep.1
   ret void
 }
+
+!0 = !{!2, !2, i64 0}
+!1 = !{!3, !3, i64 0}
+!2 = !{!"int", !4}
+!3 = !{!"float", !4}
+!4 = !{!"omnipotent char", !5}
+!5 = !{!"Simple C/C++ TBAA"}

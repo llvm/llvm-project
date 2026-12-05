@@ -42,7 +42,7 @@ declare void @callee2(ptr, ptr, ptr, ptr, ptr,
 ; COMMON: {{^SU(.*)}}:   [[VRB]]:gpr64 = LDRXui %fixed-stack.2
 ; COMMON-NOT: {{^SU(.*)}}:
 ; COMMON:  Successors:
-; COMMON:     SU([[DEPSTOREA:.*]]): Ord  Latency=0 Barrier
+; COMMON:     SU([[DEPSTOREA:.*]]): Ord  Latency=0 Memory
 ; COMMON: SU([[DEPSTOREA]]):   STRXui %{{.*}}, %fixed-stack.{{.}}
 ; COMMON:    Successors:
 ; COMMON:     SU([[DEPSTOREB:.*]]): Ord  Latency=0 Barrier
