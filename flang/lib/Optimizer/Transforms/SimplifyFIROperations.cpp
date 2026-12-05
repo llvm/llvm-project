@@ -81,11 +81,8 @@ mlir::LogicalResult IsContiguousBoxCoversion::matchAndRewrite(
     auto boxType = mlir::cast<fir::BaseBoxType>(box.getType());
     unsigned rank = fir::getBoxRank(boxType);
 
-    // If rank is one, or 'innermost' attribute is set and
-    // it is not a scalar, then generate a simple comparison
-    // for the leading dimension: (stride == elem_size || extent == 0).
-    //
-    // The scalar cases are supposed to be optimized by the canonicalization.
+    // Match Descriptor::IsContiguous for a single dimension. The stride
+    // matters only when there are at least two elements of nonzero size.
     if (rank == 1 || (op.getInnermost() && rank > 0)) {
       mlir::Type idxTy = builder.getIndexType();
       auto eleSize = fir::BoxEleSizeOp::create(builder, loc, idxTy, box);
@@ -93,15 +90,18 @@ mlir::LogicalResult IsContiguousBoxCoversion::matchAndRewrite(
       auto dimInfo =
           fir::BoxDimsOp::create(builder, loc, idxTy, idxTy, idxTy, box, zero);
       mlir::Value stride = dimInfo.getByteStride();
-      mlir::Value pred1 = mlir::arith::CmpIOp::create(
+      mlir::Value unitStride = mlir::arith::CmpIOp::create(
           builder, loc, mlir::arith::CmpIPredicate::eq, eleSize, stride);
       mlir::Value extent = dimInfo.getExtent();
-      mlir::Value pred2 = mlir::arith::CmpIOp::create(
-          builder, loc, mlir::arith::CmpIPredicate::eq, extent, zero);
-      mlir::Value result =
-          mlir::arith::OrIOp::create(builder, loc, pred1, pred2);
-      result = builder.createConvert(loc, op.getType(), result);
-      rewriter.replaceOp(op, result);
+      mlir::Value one = builder.createIntegerConstant(loc, idxTy, 1);
+      mlir::Value atMostOneElement = mlir::arith::CmpIOp::create(
+          builder, loc, mlir::arith::CmpIPredicate::ule, extent, one);
+      mlir::Value zeroElementSize = mlir::arith::CmpIOp::create(
+          builder, loc, mlir::arith::CmpIPredicate::eq, eleSize, zero);
+      mlir::Value contiguous = mlir::arith::OrIOp::create(
+          builder, loc, unitStride, atMostOneElement);
+      rewriter.replaceOpWithNewOp<mlir::arith::OrIOp>(op, contiguous,
+                                                      zeroElementSize);
       return mlir::success();
     }
     // TODO: support arrays with multiple dimensions.

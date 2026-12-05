@@ -35,13 +35,16 @@ func.func @test_array_innermost(%arg0: !fir.box<!fir.array<?xf32>>) -> i1 {
 // NOOPT:           %[[VAL_2:.*]] = fir.convert %[[VAL_0]] : (!fir.box<!fir.array<?xf32>>) -> !fir.box<none>
 // NOOPT:           %[[VAL_3:.*]] = fir.call @_FortranAIsContiguousUpTo(%[[VAL_2]], %[[VAL_1]]) : (!fir.box<none>, i32) -> i1
 // NOOPT:           return %[[VAL_3]] : i1
-// OPT:           %[[VAL_1:.*]] = arith.constant 0 : index
+// OPT-DAG:       %[[VAL_1:.*]] = arith.constant 0 : index
+// OPT-DAG:       %[[ONE:.*]] = arith.constant 1 : index
 // OPT:           %[[VAL_2:.*]] = fir.box_elesize %[[VAL_0]] : (!fir.box<!fir.array<?xf32>>) -> index
 // OPT:           %[[VAL_3:.*]]:3 = fir.box_dims %[[VAL_0]], %[[VAL_1]] : (!fir.box<!fir.array<?xf32>>, index) -> (index, index, index)
 // OPT:           %[[VAL_4:.*]] = arith.cmpi eq, %[[VAL_2]], %[[VAL_3]]#2 : index
-// OPT:           %[[VAL_5:.*]] = arith.cmpi eq, %[[VAL_3]]#1, %[[VAL_1]] : index
+// OPT:           %[[VAL_5:.*]] = arith.cmpi ule, %[[VAL_3]]#1, %[[ONE]] : index
+// OPT:           %[[ZERO_SIZE:.*]] = arith.cmpi eq, %[[VAL_2]], %[[VAL_1]] : index
 // OPT:           %[[VAL_6:.*]] = arith.ori %[[VAL_4]], %[[VAL_5]] : i1
-// OPT:           return %[[VAL_6]] : i1
+// OPT:           %[[CONTIGUOUS:.*]] = arith.ori %[[VAL_6]], %[[ZERO_SIZE]] : i1
+// OPT:           return %[[CONTIGUOUS]] : i1
 
 // -----
 
@@ -54,13 +57,16 @@ func.func @test_array_whole(%arg0: !fir.box<!fir.array<?xf32>>) -> i1 {
 // NOOPT:           %[[VAL_1:.*]] = fir.convert %[[VAL_0]] : (!fir.box<!fir.array<?xf32>>) -> !fir.box<none>
 // NOOPT:           %[[VAL_2:.*]] = fir.call @_FortranAIsContiguous(%[[VAL_1]]) : (!fir.box<none>) -> i1
 // NOOPT:           return %[[VAL_2]] : i1
-// OPT:           %[[VAL_1:.*]] = arith.constant 0 : index
+// OPT-DAG:       %[[VAL_1:.*]] = arith.constant 0 : index
+// OPT-DAG:       %[[ONE:.*]] = arith.constant 1 : index
 // OPT:           %[[VAL_2:.*]] = fir.box_elesize %[[VAL_0]] : (!fir.box<!fir.array<?xf32>>) -> index
 // OPT:           %[[VAL_3:.*]]:3 = fir.box_dims %[[VAL_0]], %[[VAL_1]] : (!fir.box<!fir.array<?xf32>>, index) -> (index, index, index)
 // OPT:           %[[VAL_4:.*]] = arith.cmpi eq, %[[VAL_2]], %[[VAL_3]]#2 : index
-// OPT:           %[[VAL_5:.*]] = arith.cmpi eq, %[[VAL_3]]#1, %[[VAL_1]] : index
+// OPT:           %[[VAL_5:.*]] = arith.cmpi ule, %[[VAL_3]]#1, %[[ONE]] : index
+// OPT:           %[[ZERO_SIZE:.*]] = arith.cmpi eq, %[[VAL_2]], %[[VAL_1]] : index
 // OPT:           %[[VAL_6:.*]] = arith.ori %[[VAL_4]], %[[VAL_5]] : i1
-// OPT:           return %[[VAL_6]] : i1
+// OPT:           %[[CONTIGUOUS:.*]] = arith.ori %[[VAL_6]], %[[ZERO_SIZE]] : i1
+// OPT:           return %[[CONTIGUOUS]] : i1
 
 // -----
 
