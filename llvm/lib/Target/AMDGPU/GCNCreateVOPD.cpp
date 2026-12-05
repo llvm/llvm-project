@@ -29,6 +29,7 @@
 #include "GCNVOPDUtils.h"
 #include "SIInstrInfo.h"
 #include "Utils/AMDGPUBaseInfo.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallBitVector.h"
 #include "llvm/ADT/Statistic.h"
@@ -48,6 +49,9 @@ STATISTIC(NumLiteralsMaterialized,
 STATISTIC(NumCandidateEdgesWithoutFreeSGPR,
           "Number of VOPD3 candidate edges skipped because no scalar register "
           "was free for their immediate.");
+STATISTIC(NumSGPRFwdHazardSkipped,
+          "Number of VOPD candidate edges skipped because a scalar write "
+          "would be forwarded to a 64-bit SGPR source.");
 
 using namespace llvm;
 
@@ -102,6 +106,85 @@ static Register takeFreeSGPR(const GCNSubtarget &ST,
     return Reg;
   }
   return Register();
+}
+
+/// When a scalar instruction writes the high half of a 64-bit SGPR source of a
+/// VOPD shortly before it, the forwarded value can be missed and the old one
+/// read instead. Such a pair is left as two instructions if at most this many
+/// wait states sit between the write and the pair (S_NOP N counts N + 1).
+static constexpr unsigned SGPRFwdHazardWindow = 7;
+
+/// Return true if one of \p Regs is written by \p I or by an instruction
+/// before it, looking through predecessors as well, and \p WaitStates plus the
+/// wait states in between is within the window.
+static bool
+isSGPRWrittenWithin(const SIRegisterInfo &TRI, ArrayRef<MCRegister> Regs,
+                    const MachineBasicBlock &MBB,
+                    MachineBasicBlock::const_reverse_instr_iterator I,
+                    unsigned WaitStates,
+                    DenseMap<const MachineBasicBlock *, unsigned> &Seen) {
+  bool PrevVALU = false;
+  for (; I != MBB.instr_rend(); ++I) {
+    if (I->isBundle() || I->isMetaInstruction() ||
+        I->getOpcode() == AMDGPU::S_DELAY_ALU)
+      continue;
+    if (any_of(Regs,
+               [&](MCRegister Reg) { return I->modifiesRegister(Reg, &TRI); }))
+      return true;
+    // Pairs formed after this check, or in a block not visited yet, turn two
+    // VALU instructions in a row into one, so such a run counts half.
+    bool IsVALU = SIInstrInfo::isVALU(*I, /*AllowLDSDMA=*/false);
+    if (IsVALU && PrevVALU) {
+      PrevVALU = false;
+      continue;
+    }
+    PrevVALU = IsVALU;
+    WaitStates += SIInstrInfo::getNumWaitStates(*I);
+    if (WaitStates > SGPRFwdHazardWindow)
+      return false;
+  }
+
+  for (const MachineBasicBlock *Pred : MBB.predecessors()) {
+    auto [It, Inserted] = Seen.try_emplace(Pred, WaitStates);
+    if (!Inserted) {
+      if (It->second <= WaitStates)
+        continue;
+      It->second = WaitStates;
+    }
+    if (isSGPRWrittenWithin(TRI, Regs, *Pred, Pred->instr_rbegin(), WaitStates,
+                            Seen))
+      return true;
+  }
+  return false;
+}
+
+static bool hasSGPRFwdHazard(const GCNSubtarget &ST,
+                             const VOPDMatchInfo &Match) {
+  if (!ST.hasVOPDSGPRFwdHazard())
+    return false;
+
+  const SIInstrInfo &TII = *ST.getInstrInfo();
+  const SIRegisterInfo &TRI = *ST.getRegisterInfo();
+  const MachineInstr &First = *Match.InOrder[0];
+  const MachineRegisterInfo &MRI = First.getMF()->getRegInfo();
+  SmallVector<MCRegister, 2> HighHalves;
+  for (const MachineInstr *MI : Match.InOrder) {
+    for (AMDGPU::OpName Name :
+         {AMDGPU::OpName::src0, AMDGPU::OpName::src1, AMDGPU::OpName::src2}) {
+      const MachineOperand *Src = TII.getNamedOperand(*MI, Name);
+      if (!Src || !Src->isReg() || !TRI.isSGPRPhysReg(Src->getReg()) ||
+          TRI.getRegSizeInBits(Src->getReg(), MRI) != 64)
+        continue;
+      if (MCRegister Hi = TRI.getSubReg(Src->getReg(), AMDGPU::sub1))
+        HighHalves.push_back(Hi);
+    }
+  }
+  if (HighHalves.empty())
+    return false;
+
+  DenseMap<const MachineBasicBlock *, unsigned> Seen;
+  return isSGPRWrittenWithin(TRI, HighHalves, *First.getParent(),
+                             std::next(First.getReverseIterator()), 0, Seen);
 }
 
 namespace {
@@ -326,9 +409,15 @@ public:
           continue;
         MachineInstr *SecondMI = &*MII;
 
-        if (std::optional<VOPDMatchInfo> Match =
-                tryMatchVOPDPair(*SII, *FirstMI, *SecondMI))
-          Candidates.push_back({std::move(*Match), Register()});
+        std::optional<VOPDMatchInfo> Match =
+            tryMatchVOPDPair(*SII, *FirstMI, *SecondMI);
+        if (!Match)
+          continue;
+        if (hasSGPRFwdHazard(*ST, *Match)) {
+          ++NumSGPRFwdHazardSkipped;
+          continue;
+        }
+        Candidates.push_back({std::move(*Match), Register()});
       }
 
       assignMaterializationRegisters(MBB, Candidates);
