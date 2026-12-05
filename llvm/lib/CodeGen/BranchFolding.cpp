@@ -41,7 +41,9 @@
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/MachineSizeOpts.h"
 #include "llvm/CodeGen/RegisterClassInfo.h"
+#include "llvm/CodeGen/TargetFrameLowering.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
+#include "llvm/CodeGen/TargetLowering.h"
 #include "llvm/CodeGen/TargetOpcodes.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/CodeGen/TargetRegisterInfo.h"
@@ -210,6 +212,7 @@ bool BranchFolder::OptimizeFunction(MachineFunction &MF,
   this->MRI = &MRI;
 
   Opts = &getCodeGenOptions(MF);
+  HasStackAdjustments.reset();
   if (MinCommonTailLength == 0) {
     MinCommonTailLength =
         Opts->tail_merge_size.value_or(TII->getTailMergeSize(MF));
@@ -601,6 +604,70 @@ static bool blockEndsInUnreachable(const MachineBasicBlock *MBB) {
   return !(MBB->back().isReturn() || MBB->back().isIndirectBranch());
 }
 
+/// Returns the stack pointer adjustment made by the instructions in
+/// [\p Begin, \p End), other than calls and prologue and epilogue
+/// instructions, or std::nullopt if it isn't known.
+static std::optional<int> getStackAdjustment(MachineBasicBlock::iterator Begin,
+                                             MachineBasicBlock::iterator End,
+                                             Register SP,
+                                             const TargetInstrInfo &TII,
+                                             const TargetRegisterInfo &TRI) {
+  int Adjustment = 0;
+  for (const MachineInstr &MI : make_range(Begin, End)) {
+    if (MI.isCall() || MI.getFlag(MachineInstr::FrameSetup) ||
+        MI.getFlag(MachineInstr::FrameDestroy) ||
+        !MI.modifiesRegister(SP, &TRI))
+      continue;
+    int SPAdj = TII.getSPAdjust(MI);
+    if (!SPAdj)
+      return std::nullopt;
+    Adjustment += SPAdj;
+  }
+  return Adjustment;
+}
+
+bool BranchFolder::haveSameStackDepth(MachineBasicBlock &MBB1,
+                                      MachineBasicBlock::iterator I1,
+                                      MachineBasicBlock &MBB2,
+                                      MachineBasicBlock::iterator I2) {
+  // Other blocks restore the stack pointer before they end, so the common tail
+  // starts at the same depth in both. Blocks that end in unreachable, e.g. in a
+  // call to a noreturn function, don't, e.g. arguments pushed for the call are
+  // never popped. If the depth at the start of the common tail differs, the
+  // merged tail has unwind information that is wrong for one of the blocks.
+  if (!blockEndsInUnreachable(&MBB1) || !blockEndsInUnreachable(&MBB2))
+    return true;
+  MachineFunction &MF = *MBB1.getParent();
+  const TargetSubtargetInfo &STI = MF.getSubtarget();
+  // With a frame pointer, the unwind information doesn't depend on the stack
+  // pointer.
+  if (STI.getFrameLowering()->hasFP(MF))
+    return true;
+  Register SP = STI.getTargetLowering()->getStackPointerRegisterToSaveRestore();
+  if (!SP)
+    return true;
+  // If every block restores the stack pointer, the identical tails start at the
+  // same depth.
+  if (!HasStackAdjustments)
+    HasStackAdjustments = any_of(MF, [&](MachineBasicBlock &MBB) {
+      return getStackAdjustment(MBB.begin(), MBB.end(), SP, *TII, *TRI) != 0;
+    });
+  if (!*HasStackAdjustments)
+    return true;
+  // An earlier merge may have split a block after a stack adjustment. The tail
+  // is then entered with the stack pointer adjusted, from blocks that have it
+  // as their only successor.
+  for (MachineBasicBlock *MBB : {&MBB1, &MBB2})
+    for (MachineBasicBlock *Pred : MBB->predecessors())
+      if (Pred->succ_size() == 1 &&
+          getStackAdjustment(Pred->begin(), Pred->end(), SP, *TII, *TRI) != 0)
+        return false;
+  std::optional<int> Adjustment1 =
+      getStackAdjustment(MBB1.begin(), I1, SP, *TII, *TRI);
+  return Adjustment1 &&
+         Adjustment1 == getStackAdjustment(MBB2.begin(), I2, SP, *TII, *TRI);
+}
+
 /// ProfitableToMerge - Check if two machine basic blocks have a common tail
 /// and decide if it would be profitable to merge those tails.  Return the
 /// length of the common tail and iterators to the first common instruction
@@ -742,11 +809,11 @@ unsigned BranchFolder::ComputeSameTails(unsigned CurHash,
     for (MPIterator I = std::prev(CurMPIter); I->getHash() == CurHash; --I) {
       unsigned CommonTailLen;
       if (ProfitableToMerge(CurMPIter->getBlock(), I->getBlock(),
-                            MinCommonTailLength,
-                            CommonTailLen, TrialBBI1, TrialBBI2,
-                            SuccBB, PredBB,
-                            EHScopeMembership,
-                            AfterBlockPlacement, MBBFreqInfo, PSI)) {
+                            MinCommonTailLength, CommonTailLen, TrialBBI1,
+                            TrialBBI2, SuccBB, PredBB, EHScopeMembership,
+                            AfterBlockPlacement, MBBFreqInfo, PSI) &&
+          haveSameStackDepth(*CurMPIter->getBlock(), TrialBBI1, *I->getBlock(),
+                             TrialBBI2)) {
         if (CommonTailLen > maxCommonTailLength) {
           SameTails.clear();
           maxCommonTailLength = CommonTailLen;
