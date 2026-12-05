@@ -177,14 +177,10 @@ static bool lowerTileCopy(MachineFunction &MF) {
         assert(FuncInfo->getACEProgModel() == ACEProgModelEnum::ACE_ManagedRA &&
                "ACE tile spill pseudo outside an ACE function");
         bool IsSpill = Opcode == X86::ACE_TILESPILL;
-        // Spill is (mem, tile); reloads (tile, [row, col,] mem).
+        // Spill is (mem, tile); reloads (tile, mem).
         MachineOperand &TileMO =
             MI.getOperand(IsSpill ? X86::AddrNumOperands : 0);
-        unsigned MemIdx = 0;
-        if (Opcode == X86::ACE_TILERELOAD)
-          MemIdx = 1;
-        else if (Opcode == X86::ACE_TILERELOADV)
-          MemIdx = 3;
+        unsigned MemIdx = IsSpill ? 0 : 1;
         const DebugLoc &DL = MI.getDebugLoc();
 
         Register ScratchZMM = findScratchZMM(MF, TRI, UsedRegs);
