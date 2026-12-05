@@ -54,11 +54,10 @@ struct ThrowValue final {
   /// a rethrow, or the call it escaped from. See recordExceptionEntry().
   SourceInfo EntrySource;
 
-  unsigned Handlers = 0;
-
   /// Base class the active handler catches the exception object (or the
   /// thrown pointer's pointee) as. See getBasePointer().
   const RecordDecl *CastTo = nullptr;
+  unsigned Handlers = 0;
   bool Caught = false;
   bool Rethrown = false;
   bool Thrown = false;

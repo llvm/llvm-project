@@ -261,7 +261,7 @@ def AllocException : SuccessOpcode {
 def DestroyException : Opcode;
 def MatchException : SuccessOpcode { let Args = [ArgQualType]; }
 
-def InvalidThrow : Opcode;
+def InvalidThrow : Opcode { let NeedsOpPC = 0 ;}
 def PushThrowTrap : SuccessOpcode;
 def PopThrowTrap : Opcode;
 def MarkRethrown : Opcode;

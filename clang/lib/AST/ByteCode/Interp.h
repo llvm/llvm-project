@@ -81,7 +81,6 @@ bool diagnoseArrayIndex(InterpState &S, CodePtr OpPC, const APSInt &Index,
                         bool IsArray = true);
 
 bool diagnoseUncaughtException(InterpState &S, CodePtr OpPC);
-bool diagnoseNoexceptEscape(InterpState &S);
 
 /// Checks a direct load of a primitive value from a global or local variable.
 bool CheckGlobalLoad(InterpState &S, CodePtr OpPC, const Block *B);
@@ -326,8 +325,11 @@ PRESERVE_NONE inline bool Resume(InterpState &S) {
     return diagnoseUncaughtException(S, {});
   }
 
-  if (!F->canThrow())
-    return diagnoseNoexceptEscape(S);
+  if (!F->canThrow()) {
+    S.FFDiag(S.getInFlightException()->EntrySource,
+             diag::note_constexpr_exception_in_noexcept_func);
+    return false;
+  }
 
   // Clear everything this function left on the stack.
   while (S.Stk.size() != S.Current->getFrameOffset())
@@ -339,7 +341,7 @@ PRESERVE_NONE inline bool Resume(InterpState &S) {
 bool SaveException(InterpState &S, CodePtr OpPC, QualType Ty);
 bool AllocException(InterpState &S, const Descriptor *Desc);
 bool MatchException(InterpState &S, QualType CatchType);
-bool InvalidThrow(InterpState &S, CodePtr OpPC);
+bool InvalidThrow(InterpState &S);
 bool PushThrowTrap(InterpState &S);
 bool PopThrowTrap(InterpState &S, CodePtr OpPC);
 bool MarkRethrown(InterpState &S, CodePtr OpPC);

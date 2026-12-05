@@ -274,22 +274,10 @@ static bool CheckGlobal(InterpState &S, CodePtr OpPC, const Block *B) {
   return true;
 }
 
-/// An exception escapes a noexcept function. Diagnosed where it entered the
-/// function, not where it leaves it:
-///   constexpr void f() noexcept {
-///     try {
-///       g();  // Diagnosed here.
-///     } catch (int) {
-///     }       // Not here.
-///   }
-bool diagnoseNoexceptEscape(InterpState &S) {
-  S.FFDiag(S.getInFlightException()->EntrySource,
-           diag::note_constexpr_exception_in_noexcept_func);
-  return false;
-}
-
-/// \p Exception enters the current function at \p OpPC; see
-/// diagnoseNoexceptEscape().
+/// \p Exception enters the current function at \p OpPC;
+/// This is used when diagnosing where an exception was thrown but not caught.
+/// Initially, EntrySource and Loc are the same, but EntrySource changes
+/// whenever an exception is uncaught and propagated to the calling function.
 static void recordExceptionEntry(InterpState &S, ThrowValue &Exception,
                                  CodePtr OpPC) {
   if (S.Current->getFunction())
@@ -1540,7 +1528,7 @@ static bool RunDestructors(InterpState &S, CodePtr OpPC, const Block *B) {
       if (!runRecordDestructor(S, OpPC, RP.atIndex(I).narrow(), ElemDesc))
         return false;
       if (HadEscape && S.ThrownValues.size() > ExceptionsBefore + 1)
-        return InvalidThrow(S, OpPC);
+        return InvalidThrow(S);
     }
     return true;
   }
@@ -2274,7 +2262,7 @@ bool AllocException(InterpState &S, const Descriptor *Desc) {
 
 /// Emitted if an exception is invalid to be thrown, i.e.
 /// during automatic exception handling/unwinding.
-bool InvalidThrow(InterpState &S, CodePtr OpPC) {
+bool InvalidThrow(InterpState &S) {
   const ThrowValue *New = S.getInFlightException();
   assert(New);
   S.FFDiag(New->Loc, diag::note_constexpr_throw_with_active_exception, 1);
