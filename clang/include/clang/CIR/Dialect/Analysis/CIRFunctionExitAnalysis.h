@@ -44,13 +44,17 @@ enum class FunctionExitKind {
 struct FunctionExitResult {
   cir::FuncOp func;
   FunctionExitKind kind = FunctionExitKind::Unknown;
-  /// For Unknown, the first operation the analysis does not support, and why.
-  mlir::Operation *unsupportedOp = nullptr;
-  llvm::StringRef unsupportedReason;
+  /// An operation the analysis does not support, and why.
+  struct Unsupported {
+    mlir::Operation *op;
+    llvm::StringRef reason;
+  };
+  /// For Unknown, the reachable operations the analysis does not support.
+  llvm::SmallVector<Unsupported, 1> unsupported;
 
   /// Emits an analysis remark with `kind` at `func`'s location, under the
-  /// "function-exit" category, and a missed remark at `unsupportedOp`, if any.
-  /// `subCategory` names the client, if any.
+  /// "function-exit" category, and a missed remark for each unsupported
+  /// operation. `subCategory` names the client, if any.
   void emitRemark(llvm::StringRef subCategory = {}) const;
 };
 
