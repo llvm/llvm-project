@@ -4275,7 +4275,7 @@ define double @v_fminimum3_f64_const0(double %b, double %c) {
 ; GFX12-NEXT:    s_wait_samplecnt 0x0
 ; GFX12-NEXT:    s_wait_bvhcnt 0x0
 ; GFX12-NEXT:    s_wait_kmcnt 0x0
-; GFX12-NEXT:    v_minimum_f64 v[0:1], 0x40200000, v[0:1]
+; GFX12-NEXT:    v_minimum_f64 v[0:1], v[0:1], 0x40200000
 ; GFX12-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX12-NEXT:    v_minimum_f64 v[0:1], v[0:1], v[2:3]
 ; GFX12-NEXT:    s_setpc_b64 s[30:31]
@@ -4283,7 +4283,7 @@ define double @v_fminimum3_f64_const0(double %b, double %c) {
 ; GFX1170-LABEL: v_fminimum3_f64_const0:
 ; GFX1170:       ; %bb.0:
 ; GFX1170-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX1170-NEXT:    v_minimum_f64 v[0:1], 0x40200000, v[0:1]
+; GFX1170-NEXT:    v_minimum_f64 v[0:1], v[0:1], 0x40200000
 ; GFX1170-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1170-NEXT:    v_minimum_f64 v[0:1], v[0:1], v[2:3]
 ; GFX1170-NEXT:    s_setpc_b64 s[30:31]
@@ -4320,7 +4320,7 @@ define double @v_fminimum3_f64__const2(double %a, double %b) {
 ; GFX12-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-NEXT:    v_minimum_f64 v[0:1], v[0:1], v[2:3]
 ; GFX12-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX12-NEXT:    v_minimum_f64 v[0:1], 0x40200000, v[0:1]
+; GFX12-NEXT:    v_minimum_f64 v[0:1], v[0:1], 0x40200000
 ; GFX12-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX1170-LABEL: v_fminimum3_f64__const2:
@@ -4328,7 +4328,7 @@ define double @v_fminimum3_f64__const2(double %a, double %b) {
 ; GFX1170-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX1170-NEXT:    v_minimum_f64 v[0:1], v[0:1], v[2:3]
 ; GFX1170-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1170-NEXT:    v_minimum_f64 v[0:1], 0x40200000, v[0:1]
+; GFX1170-NEXT:    v_minimum_f64 v[0:1], v[0:1], 0x40200000
 ; GFX1170-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX9-LABEL: v_fminimum3_f64__const2:
@@ -4442,17 +4442,17 @@ define double @v_fminimum3_f64_const1_const2(double %a) {
 ; GFX12-NEXT:    s_wait_samplecnt 0x0
 ; GFX12-NEXT:    s_wait_bvhcnt 0x0
 ; GFX12-NEXT:    s_wait_kmcnt 0x0
-; GFX12-NEXT:    v_minimum_f64 v[0:1], 0x40200000, v[0:1]
+; GFX12-NEXT:    v_minimum_f64 v[0:1], v[0:1], 0x40200000
 ; GFX12-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX12-NEXT:    v_minimum_f64 v[0:1], 0x40300000, v[0:1]
+; GFX12-NEXT:    v_minimum_f64 v[0:1], v[0:1], 0x40300000
 ; GFX12-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX1170-LABEL: v_fminimum3_f64_const1_const2:
 ; GFX1170:       ; %bb.0:
 ; GFX1170-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX1170-NEXT:    v_minimum_f64 v[0:1], 0x40200000, v[0:1]
+; GFX1170-NEXT:    v_minimum_f64 v[0:1], v[0:1], 0x40200000
 ; GFX1170-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1170-NEXT:    v_minimum_f64 v[0:1], 0x40300000, v[0:1]
+; GFX1170-NEXT:    v_minimum_f64 v[0:1], v[0:1], 0x40300000
 ; GFX1170-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX9-LABEL: v_fminimum3_f64_const1_const2:
@@ -4826,4 +4826,90 @@ define <2 x double> @v_no_fminimum3_f64__multi_use(double %a, double %b, double 
   %insert.0 = insertelement <2 x double> poison, double %max0, i32 0
   %insert.1 = insertelement <2 x double> %insert.0, double %max1, i32 1
   ret <2 x double> %insert.1
+}
+
+; The nnan flag should be preserved on the min3, so that the following
+; non-nnan maximum/minimum do not need a NaN check.
+define float @v_fminimum3_f32_nnan__med3(float %a, float %b, float %c) {
+; GFX12-LABEL: v_fminimum3_f32_nnan__med3:
+; GFX12:       ; %bb.0:
+; GFX12-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX12-NEXT:    s_wait_expcnt 0x0
+; GFX12-NEXT:    s_wait_samplecnt 0x0
+; GFX12-NEXT:    s_wait_bvhcnt 0x0
+; GFX12-NEXT:    s_wait_kmcnt 0x0
+; GFX12-NEXT:    v_minimum3_f32 v0, v0, v1, v2
+; GFX12-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX12-NEXT:    v_maximumminimum_f32 v0, v0, 2.0, 4.0
+; GFX12-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1170-LABEL: v_fminimum3_f32_nnan__med3:
+; GFX1170:       ; %bb.0:
+; GFX1170-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX1170-NEXT:    v_minimum3_f32 v0, v0, v1, v2
+; GFX1170-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1170-NEXT:    v_maximumminimum_f32 v0, v0, 2.0, 4.0
+; GFX1170-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX942-LABEL: v_fminimum3_f32_nnan__med3:
+; GFX942:       ; %bb.0:
+; GFX942-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX942-NEXT:    v_min3_f32 v0, v0, v1, v2
+; GFX942-NEXT:    v_med3_f32 v0, v0, 2.0, 4.0
+; GFX942-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-LABEL: v_fminimum3_f32_nnan__med3:
+; GFX950:       ; %bb.0:
+; GFX950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-NEXT:    v_minimum3_f32 v0, v0, v1, v2
+; GFX950-NEXT:    v_maximum3_f32 v0, v0, 2.0, 2.0
+; GFX950-NEXT:    v_minimum3_f32 v0, v0, 4.0, 4.0
+; GFX950-NEXT:    s_setpc_b64 s[30:31]
+  %min0 = call nnan float @llvm.minimum.f32(float %a, float %b)
+  %min1 = call nnan float @llvm.minimum.f32(float %min0, float %c)
+  %lo = call float @llvm.maximum.f32(float %min1, float 2.0)
+  %hi = call float @llvm.minimum.f32(float %lo, float 4.0)
+  ret float %hi
+}
+
+define float @v_fminimum3_f32_nnan_commute__med3(float %a, float %b, float %c) {
+; GFX12-LABEL: v_fminimum3_f32_nnan_commute__med3:
+; GFX12:       ; %bb.0:
+; GFX12-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX12-NEXT:    s_wait_expcnt 0x0
+; GFX12-NEXT:    s_wait_samplecnt 0x0
+; GFX12-NEXT:    s_wait_bvhcnt 0x0
+; GFX12-NEXT:    s_wait_kmcnt 0x0
+; GFX12-NEXT:    v_minimum3_f32 v0, v2, v0, v1
+; GFX12-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX12-NEXT:    v_maximumminimum_f32 v0, v0, 2.0, 4.0
+; GFX12-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1170-LABEL: v_fminimum3_f32_nnan_commute__med3:
+; GFX1170:       ; %bb.0:
+; GFX1170-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX1170-NEXT:    v_minimum3_f32 v0, v2, v0, v1
+; GFX1170-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1170-NEXT:    v_maximumminimum_f32 v0, v0, 2.0, 4.0
+; GFX1170-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX942-LABEL: v_fminimum3_f32_nnan_commute__med3:
+; GFX942:       ; %bb.0:
+; GFX942-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX942-NEXT:    v_min3_f32 v0, v2, v0, v1
+; GFX942-NEXT:    v_med3_f32 v0, v0, 2.0, 4.0
+; GFX942-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-LABEL: v_fminimum3_f32_nnan_commute__med3:
+; GFX950:       ; %bb.0:
+; GFX950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-NEXT:    v_minimum3_f32 v0, v2, v0, v1
+; GFX950-NEXT:    v_maximum3_f32 v0, v0, 2.0, 2.0
+; GFX950-NEXT:    v_minimum3_f32 v0, v0, 4.0, 4.0
+; GFX950-NEXT:    s_setpc_b64 s[30:31]
+  %min0 = call nnan float @llvm.minimum.f32(float %a, float %b)
+  %min1 = call nnan float @llvm.minimum.f32(float %c, float %min0)
+  %lo = call float @llvm.maximum.f32(float %min1, float 2.0)
+  %hi = call float @llvm.minimum.f32(float %lo, float 4.0)
+  ret float %hi
 }

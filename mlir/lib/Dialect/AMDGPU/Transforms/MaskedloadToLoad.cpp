@@ -53,7 +53,8 @@ static Value createVectorLoadForMaskedLoad(OpBuilder &builder, Location loc,
                                            bool passthru) {
   VectorType vectorType = maskedOp.getVectorType();
   Value load = vector::LoadOp::create(
-      builder, loc, vectorType, maskedOp.getBase(), maskedOp.getIndices());
+      builder, loc, vectorType, maskedOp.getBase(), maskedOp.getIndices(),
+      /*nontemporal=*/false, maskedOp.getMaybeAlign());
   if (passthru)
     load = arith::SelectOp::create(builder, loc, vectorType, maskedOp.getMask(),
                                    load, maskedOp.getPassThru());
@@ -76,7 +77,7 @@ static constexpr char kMaskedloadNeedsMask[] =
 namespace {
 
 struct MaskedLoadLowering final : OpRewritePattern<vector::MaskedLoadOp> {
-  using OpRewritePattern::OpRewritePattern;
+  using Base::Base;
 
   LogicalResult matchAndRewrite(vector::MaskedLoadOp maskedOp,
                                 PatternRewriter &rewriter) const override {
@@ -171,7 +172,7 @@ struct MaskedLoadLowering final : OpRewritePattern<vector::MaskedLoadOp> {
 
 struct FullMaskedLoadToConditionalLoad
     : OpRewritePattern<vector::MaskedLoadOp> {
-  using OpRewritePattern::OpRewritePattern;
+  using Base::Base;
 
   LogicalResult matchAndRewrite(vector::MaskedLoadOp loadOp,
                                 PatternRewriter &rewriter) const override {
@@ -203,7 +204,7 @@ struct FullMaskedLoadToConditionalLoad
 
 struct FullMaskedStoreToConditionalStore
     : OpRewritePattern<vector::MaskedStoreOp> {
-  using OpRewritePattern::OpRewritePattern;
+  using Base::Base;
 
   LogicalResult matchAndRewrite(vector::MaskedStoreOp storeOp,
                                 PatternRewriter &rewriter) const override {
@@ -224,7 +225,8 @@ struct FullMaskedStoreToConditionalStore
 
     auto trueBuilder = [&](OpBuilder &builder, Location loc) {
       vector::StoreOp::create(rewriter, loc, storeOp.getValueToStore(),
-                              storeOp.getBase(), storeOp.getIndices());
+                              storeOp.getBase(), storeOp.getIndices(),
+                              /*nontemporal=*/false, storeOp.getMaybeAlign());
       scf::YieldOp::create(rewriter, loc);
     };
     auto ifOp =
