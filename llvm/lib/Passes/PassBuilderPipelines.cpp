@@ -20,6 +20,7 @@
 #include "llvm/Analysis/BasicAliasAnalysis.h"
 #include "llvm/Analysis/CGSCCPassManager.h"
 #include "llvm/Analysis/CallGraphSCCPass.h"
+#include "llvm/Analysis/CtxProfAnalysis.h"
 #include "llvm/Analysis/FunctionPropertiesAnalysis.h"
 #include "llvm/Analysis/GlobalsModRef.h"
 #include "llvm/Analysis/InlineAdvisor.h"
@@ -162,9 +163,10 @@
 
 using namespace llvm;
 
-namespace llvm {
-extern cl::opt<std::string> UseCtxProfile;
-} // namespace llvm
+static bool isCtxProfUse(const LLVMContext &Context) {
+  return !CtxProfAnalysis::getUseCtxProfile(Context.getLibraryOptions())
+              .empty();
+}
 
 PipelineTuningOptions PipelineTuningOptions::resolve(
     const cl::LibraryOptionsContext &LibraryOptions) const {
@@ -973,7 +975,7 @@ PassBuilder::buildModuleInlinerPipeline(OptimizationLevel Level,
   IP.EnableDeferral = false;
 
   MPM.addPass(ModuleInlinerPass(IP, Opts.enable_ml_inliner, Phase));
-  if (!UseCtxProfile.empty() && Phase == ThinOrFullLTOPhase::ThinLTOPostLink) {
+  if (isCtxProfUse(Context) && Phase == ThinOrFullLTOPhase::ThinLTOPostLink) {
     MPM.addPass(GlobalOptPass());
     MPM.addPass(GlobalDCEPass());
     MPM.addPass(AssignGUIDPass());
@@ -1148,7 +1150,7 @@ ModulePassManager PassBuilder::buildModuleSimplificationPipeline(
                                 Context.getLibraryOptions())) &&
          "Enabling both instrumented PGO and contextual instrumentation is not "
          "supported.");
-  const bool IsCtxProfUse = !UseCtxProfile.empty() && isThinLTOPreLink(Phase);
+  const bool IsCtxProfUse = isCtxProfUse(Context) && isThinLTOPreLink(Phase);
 
   assert((Opts.instrument_cold_function_only_path.empty() ||
           isPGOInstrumentColdFunctionOnly(Context.getLibraryOptions())) &&
@@ -1796,7 +1798,7 @@ PassBuilder::buildThinLTOPreLinkDefaultPipeline(OptimizationLevel Level) {
   // In pre-link, for ctx prof use, we stop here with an instrumented IR. We let
   // thinlto use the contextual info to perform imports; then use the contextual
   // profile in the post-thinlink phase.
-  if (!UseCtxProfile.empty()) {
+  if (isCtxProfUse(Context)) {
     addRequiredLTOPreLinkPasses(MPM);
     return MPM;
   }
@@ -1899,7 +1901,7 @@ ModulePassManager PassBuilder::buildThinLTODefaultPipeline(
 
     return MPM;
   }
-  if (!UseCtxProfile.empty()) {
+  if (isCtxProfUse(Context)) {
     // FIXME: Move LowerTypeTestsPass (and DropTypeTestsPass) into
     // buildModuleInlinerPipeline after ModuleInlinerPass, which performs ICP.
     if (ImportSummary)
@@ -2488,5 +2490,5 @@ AAManager PassBuilder::buildDefaultAAPipeline() {
 
 bool PassBuilder::isInstrumentedPGOUse() const {
   return (PGOOpt && PGOOpt->Action == PGOOptions::IRUse) ||
-         !UseCtxProfile.empty();
+         isCtxProfUse(Context);
 }
