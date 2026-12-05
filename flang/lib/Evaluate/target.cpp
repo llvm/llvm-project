@@ -243,9 +243,13 @@ int TargetCharacteristics::SelectedRealKind(
   if (radix != 2) {
     return -5;
   }
-  if (auto kind{
-          SearchTypes(SelectedRealKindVisitor{*this, precision, range})}) {
-    return *kind;
+  // Kinds in order of increasing decimal precision; bfloat16 (kind 3) has
+  // less precision than IEEE half precision (kind 2).
+  for (int kind : {3, 2, 4, 8, 10, 16}) {
+    if (SelectedRealKindVisitor{*this, precision, range}
+            .Test<Type<TypeCategory::Real>>(kind)) {
+      return kind;
+    }
   }
   // No kind has both sufficient precision and sufficient range.
   // The negative return value encodes whether any kinds exist that

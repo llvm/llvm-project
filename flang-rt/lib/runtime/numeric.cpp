@@ -153,7 +153,9 @@ inline RT_API_ATTRS CppTypeFor<TypeCategory::Integer, 4> SelectedRealKind(
 
   int error{0};
   int kind{0};
-  if (p <= 3 && (mask & (1 << 2))) {
+  if (p <= 2 && (mask & (1 << 3))) {
+    kind = 3;
+  } else if (p <= 3 && (mask & (1 << 2))) {
     kind = 2;
   } else if (p <= 6 && (mask & (1 << 4))) {
     kind = 4;
