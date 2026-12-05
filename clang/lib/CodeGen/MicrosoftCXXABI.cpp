@@ -346,7 +346,8 @@ public:
 
   CGCallee getVirtualFunctionPointer(CodeGenFunction &CGF, GlobalDecl GD,
                                      Address This, llvm::Type *Ty,
-                                     SourceLocation Loc) override;
+                                     SourceLocation Loc,
+                                     const CallExpr *CE) override;
 
   llvm::Value *
   EmitVirtualDestructorCall(CodeGenFunction &CGF, const CXXDestructorDecl *Dtor,
@@ -2015,10 +2016,10 @@ llvm::GlobalVariable *MicrosoftCXXABI::getAddrOfVTable(const CXXRecordDecl *RD,
 }
 
 CGCallee MicrosoftCXXABI::getVirtualFunctionPointer(CodeGenFunction &CGF,
-                                                    GlobalDecl GD,
-                                                    Address This,
+                                                    GlobalDecl GD, Address This,
                                                     llvm::Type *Ty,
-                                                    SourceLocation Loc) {
+                                                    SourceLocation Loc,
+                                                    const CallExpr *) {
   CGBuilderTy &Builder = CGF.Builder;
 
   Ty = CGF.DefaultPtrTy;

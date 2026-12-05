@@ -6989,7 +6989,7 @@ CGCallee CGCallee::prepareConcreteCallee(CodeGenFunction &CGF) const {
     const CallExpr *CE = getVirtualCallExpr();
     return CGF.CGM.getCXXABI().getVirtualFunctionPointer(
         CGF, getVirtualMethodDecl(), getThisAddress(), getVirtualFunctionType(),
-        CE ? CE->getBeginLoc() : SourceLocation());
+        CE ? CE->getBeginLoc() : SourceLocation(), CE);
   }
 
   return *this;
