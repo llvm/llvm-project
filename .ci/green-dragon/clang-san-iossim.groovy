@@ -25,9 +25,6 @@ clangPipeline(
     ],
     testConfig: [
         timeout: 90,
-        env_vars: [
-            "SANITIZER_IOSSIM_TEST_DEVICE_IDENTIFIER": "iPhone 15"
-        ],
         custom_script: '''
             EXIT_CODE=0
             export COMPILER_RT_TEST_DIR="$WORKSPACE/clang-build/runtimes/runtimes-bins/compiler-rt/test"
