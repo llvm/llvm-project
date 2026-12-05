@@ -51,6 +51,78 @@ function (check_fortran_builtins_available)
 endfunction ()
 
 
+# Set options to compile Fortran module files. Assumes the remainder of this
+# file has run. Emits an error if Fortran support is disabled.
+#
+# Usage:
+#
+# flang_module_target(name
+#   PUBLIC
+#     Modules files are to be used by other Fortran sources. If a library is
+#     compiled multiple times (e.g. static/shared, or msvcrt variants), only
+#     one of those can be public module files; non-public modules are still
+#     generated but to be forgotten inside the build directory to not
+#     conflict with each other.
+#     Also, installs the module with the toolchain.
+# )
+function (flang_module_target tgtname)
+  if (NOT RUNTIMES_ENABLE_FORTRAN)
+    message(FATAL_ERROR
+      "Building ${tgtname} requires Fortran support, but is disabled\n"
+      " Possible reasons for this error:\n"
+      " * A Fortran compiler has not been made available using e.g. CMAKE_Fortran_COMPILER=<path>/flang\n"
+      " * An option that requires Fortran support is explicitly enabled such as LIBOMP_FORTRAN_MODULES=ON or FLANG_RT_FORTRAN_MODULES=ON\n"
+      "See previous 'Fortran support disabled: ...' message"
+    )
+  endif ()
+
+  set(options PUBLIC)
+  cmake_parse_arguments(ARG
+    "${options}"
+    ""
+    ""
+    ${ARGN}
+  )
+
+  if (tgtname STREQUAL "flang-rt-mod")
+    # Avoid circular dependency on flang-rt itself
+    target_link_libraries(${tgtname} PRIVATE fortran-compile-options)
+  else ()
+    target_link_libraries(${tgtname} PRIVATE fortran-compile-depends)
+  endif ()
+
+  # Make CMake not ignore "use, intrinsic ::"-dependencies. Unfortunately,
+  # it is not universally handled by CMake s.t. we currently must not use
+  # "use, intrinsic ::" in our sources.
+  #  * CMake 3.22: Added Fortran_BUILDING_INSTRINSIC_MODULES handling "Unix Makefiles" generator
+  #  * CMake 4.0: Renamed INSTRINSIC to INTRINSIC (typo fix); INSTRINSIC spelling kept but deprecated
+  #  * CMake 4.5: Added handling by Ninja generators as well
+  set_target_properties(${tgtname}
+    PROPERTIES
+      Fortran_BUILDING_INTRINSIC_MODULES ON
+      Fortran_BUILDING_INSTRINSIC_MODULES ON
+  )
+
+  if (ARG_PUBLIC)
+    set_target_properties(${tgtname}
+      PROPERTIES
+        Fortran_MODULE_DIRECTORY "${RUNTIMES_OUTPUT_RESOURCE_MOD_DIR}"
+    )
+  else ()
+    # Modules of different targets must not overwrite each other.
+    # Ideally, we would use $<TARGET_PROPERTY:${tgtname},BINARY_DIR> but
+    # Fortran_MODULE_DIRECTORY does not support generator expressions.
+    # Not defining Fortran_MODULE_DIRECTORY at all would but it into
+    # ${CMAKE_CURRENT_BINARY_DIR} where modules with the same name but compiled
+    # by different targets would clash.
+    set_target_properties(${tgtname}
+      PROPERTIES
+        Fortran_MODULE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/${tgtname}.dir/${CMAKE_CFG_INTDIR}"
+    )
+  endif ()
+endfunction ()
+
+
 set(RUNTIMES_ENABLE_FORTRAN OFF)
 
 # Targets compiling Fortran sources can depend on this target to ensure toolchain
@@ -121,19 +193,6 @@ if (NOT RUNTIMES_ENABLE_FORTRAN)
   extend_path(RUNTIMES_OUTPUT_RESOURCE_MOD_DIR "${CMAKE_CURRENT_BINARY_DIR}" "finclude-disabled")
   set(RUNTIMES_INSTALL_RESOURCE_MOD_PATH "")
 
-  # Substitute for the function is being redefined further below.
-  # If it is still called it means that the caller did not check
-  # RUNTIMES_ENABLE_FORTRAN beforehand. Just emit an error in this case.
-  function (flang_module_target tgtname)
-    message(FATAL_ERROR
-      "Building ${tgtname} requires Fortran support, but is disabled\n"
-      " Possible reasons for this error:\n"
-      " * A Fortran compiler has not been made available using e.g. CMAKE_Fortran_COMPILER=<path>/flang\n"
-      " * An option that requires Fortran support is explicitly enabled such as LIBOMP_FORTRAN_MODULES=ON or FLANG_RT_FORTRAN_MODULES=ON\n"
-      "See previous 'Fortran support disabled: ...' message"
-    )
-  endfunction ()
-
   return ()
 endif ()
 
@@ -179,64 +238,3 @@ else ()
   set(RUNTIMES_INSTALL_RESOURCE_MOD_PATH "")
 endif ()
 cmake_path(NORMAL_PATH RUNTIMES_OUTPUT_RESOURCE_MOD_DIR)
-
-
-# Set options to compile Fortran module files. Assumes the code above has run.
-#
-# Usage:
-#
-# flang_module_target(name
-#   PUBLIC
-#     Modules files are to be used by other Fortran sources. If a library is
-#     compiled multiple times (e.g. static/shared, or msvcrt variants), only
-#     one of those can be public module files; non-public modules are still
-#     generated but to be forgotten inside the build directory to not
-#     conflict with each other.
-#     Also, installs the module with the toolchain.
-# )
-function (flang_module_target tgtname)
-  set(options PUBLIC)
-  cmake_parse_arguments(ARG
-    "${options}"
-    ""
-    ""
-    ${ARGN}
-  )
-
-  if (tgtname STREQUAL "flang-rt-mod")
-    # Avoid circular dependency on flang-rt itself
-    target_link_libraries(${tgtname} PRIVATE fortran-compile-options)
-  else ()
-    target_link_libraries(${tgtname} PRIVATE fortran-compile-depends)
-  endif ()
-
-  # Make CMake not ignore "use, intrinsic ::"-dependencies. Unfortunately,
-  # it is not universally handled by CMake s.t. we currently must not use
-  # "use, intrinsic ::" in our sources.
-  #  * CMake 3.22: Added Fortran_BUILDING_INSTRINSIC_MODULES handling "Unix Makefiles" generator
-  #  * CMake 4.0: Renamed INSTRINSIC to INTRINSIC (typo fix); INSTRINSIC spelling kept but deprecated
-  #  * CMake 4.5: Added handling by Ninja generators as well
-  set_target_properties(${tgtname}
-    PROPERTIES
-      Fortran_BUILDING_INTRINSIC_MODULES ON
-      Fortran_BUILDING_INSTRINSIC_MODULES ON
-  )
-
-  if (ARG_PUBLIC)
-    set_target_properties(${tgtname}
-      PROPERTIES
-        Fortran_MODULE_DIRECTORY "${RUNTIMES_OUTPUT_RESOURCE_MOD_DIR}"
-    )
-  else ()
-    # Modules of different targets must not overwrite each other.
-    # Ideally, we would use $<TARGET_PROPERTY:${tgtname},BINARY_DIR> but
-    # Fortran_MODULE_DIRECTORY does not support generator expressions.
-    # Not defining Fortran_MODULE_DIRECTORY at all would but it into
-    # ${CMAKE_CURRENT_BINARY_DIR} where modules with the same name but compiled
-    # by different targets would clash.
-    set_target_properties(${tgtname}
-      PROPERTIES
-        Fortran_MODULE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/${tgtname}.dir/${CMAKE_CFG_INTDIR}"
-    )
-  endif ()
-endfunction ()
