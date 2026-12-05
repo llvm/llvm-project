@@ -106,7 +106,7 @@ public:
       return ValueObjectConstResult::Create(
           exe_ctx.GetBestExecutionContextScope(),
           Status::FromError(child_or_err.takeError()));
-    const ChildTypeInfo &child = *child_or_err;
+    ChildTypeInfo &child = *child_or_err;
 
     ValueObjectSP struct_pointer_sp =
         m_backend.Cast(m_block_struct_type.GetPointerType());
@@ -123,7 +123,7 @@ public:
     }
 
     ValueObjectSP child_sp(struct_sp->GetSyntheticChildAtOffset(
-        child.byte_offset, child.type, true, child.name));
+        child.byte_offset, child.type, true, std::move(child.name)));
 
     return child_sp;
   }
