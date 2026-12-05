@@ -273,6 +273,9 @@ class Vocabulary {
   // Use section-based storage for better organization and efficiency
   VocabStorage Storage;
 
+  // Weight already applied to the operand embeddings in Storage.
+  float ArgWeight = 1.0f;
+
   static constexpr unsigned NumICmpPredicates =
       static_cast<unsigned>(CmpInst::LAST_ICMP_PREDICATE) -
       static_cast<unsigned>(CmpInst::FIRST_ICMP_PREDICATE) + 1;
@@ -325,7 +328,8 @@ public:
       NumICmpPredicates + NumFCmpPredicates;
 
   Vocabulary() = default;
-  Vocabulary(VocabStorage &&Storage) : Storage(std::move(Storage)) {}
+  Vocabulary(VocabStorage &&Storage, float ArgWeight = 1.0f)
+      : Storage(std::move(Storage)), ArgWeight(ArgWeight) {}
 
   Vocabulary(const Vocabulary &) = delete;
   Vocabulary &operator=(const Vocabulary &) = delete;
@@ -337,7 +341,8 @@ public:
   /// This is the primary entry point for programmatic vocabulary creation,
   /// suitable for use in Python bindings or other contexts where command-line
   /// options are not available. Weights are applied to scale the embeddings
-  /// for opcodes, types, and arguments respectively.
+  /// for opcodes, types, and arguments respectively. ArgWeight also scales
+  /// flow-aware def embeddings.
   LLVM_ABI static Expected<Vocabulary> fromFile(StringRef VocabFilePath,
                                                 float OpcWeight = 1.0,
                                                 float TypeWeight = 0.5,
@@ -349,6 +354,8 @@ public:
     assert(isValid() && "IR2Vec Vocabulary is invalid");
     return Storage.getDimension();
   }
+
+  float getArgWeight() const { return ArgWeight; }
 
   /// Total number of entries (opcodes + canonicalized types + operand kinds +
   /// predicates)

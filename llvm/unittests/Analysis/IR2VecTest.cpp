@@ -380,6 +380,19 @@ TEST_F(IR2VecTestFixture, GetInstVec_FlowAware) {
   EXPECT_TRUE(RetEmb.approximatelyEquals(Embedding(2, 34.1)));
 }
 
+TEST_F(IR2VecTestFixture, GetInstVec_FlowAware_ArgWeight) {
+  Vocabulary WV(Vocabulary::createDummyVocabForTest(2), /*ArgWeight=*/0.5f);
+  auto Emb = Embedder::create(IR2VecKind::FlowAware, *F, WV);
+  ASSERT_TRUE(static_cast<bool>(Emb));
+
+  const auto &AddEmb = Emb->getInstVector(*AddInst);
+  const auto &RetEmb = Emb->getInstVector(*RetInst);
+
+  // Ret: {7.4, 7.4} + 0.5 * AddEmb
+  EXPECT_TRUE(AddEmb.approximatelyEquals(Embedding(2, 26.7)));
+  EXPECT_TRUE(RetEmb.approximatelyEquals(Embedding(2, 20.75)));
+}
+
 TEST_F(IR2VecTestFixture, GetBBVector_Symbolic) {
   auto Emb = Embedder::create(IR2VecKind::Symbolic, *F, *V);
   ASSERT_TRUE(static_cast<bool>(Emb));
