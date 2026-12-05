@@ -195,6 +195,7 @@ on support follow.
 | `Zfinx` | Supported |
 | `Zhinx` | Supported |
 | `Zhinxmin` | Supported |
+| `Zibi` | Supported ([See note](#riscv-zibi-note)) |
 | `Zic64b` | Supported ([See note](#riscv-profiles-extensions-note)) |
 | `Zicbom` | Assembly Support |
 | `Zicbop` | Supported |
@@ -330,6 +331,12 @@ Supported
 
 : The compiler will not generate amocas.d on RV32 or amocas.q on RV64 due to ABI compatibility. These can only be used in the assembler.
 
+(riscv-zibi-note)=
+
+`Zibi`
+
+: LLVM implements the [1.0 release specification](https://github.com/riscv/zibi/releases/tag/v1.0).
+
 ## Atomics ABIs
 
 At the time of writing there are three atomics mappings (ABIs) [defined for RISC-V](https://github.com/riscv-non-isa/riscv-elf-psabi-doc/blob/master/riscv-elf.adoc#tag_riscv_atomic_abi-14-uleb128version). As of LLVM 19, LLVM defaults to "A6S", which is compatible with both the original "A6" and the future "A7" ABI. See [the psABI atomics document](https://github.com/riscv-non-isa/riscv-elf-psabi-doc/blob/master/riscv-atomic.adoc) for more information on these mappings.
@@ -345,10 +352,6 @@ The primary goal of experimental support is to assist in the process of ratifica
 `experimental-p`
 
 : LLVM implements the [0.21 draft specification](https://github.com/riscv/riscv-p-spec/blob/master/P-ext-proposal.adoc).
-
-`experimental-zibi`
-
-: LLVM implements the [0.1 release specification](https://github.com/riscv/zibi/releases/tag/v0.1.0).
 
 `experimental-zicfilp`, `experimental-zicfiss`
 
