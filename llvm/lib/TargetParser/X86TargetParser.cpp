@@ -787,10 +787,10 @@ bool llvm::X86::validateCPUSpecificCPUDispatch(StringRef Name) {
   return I != std::end(Processors);
 }
 
-std::array<uint32_t, 4>
+llvm::X86::CpuSupportsMask
 llvm::X86::getCpuSupportsMask(ArrayRef<StringRef> FeatureStrs) {
   // Processor features and mapping to processor feature value.
-  std::array<uint32_t, 4> FeatureMask{};
+  CpuSupportsMask FeatureMask{};
   for (StringRef FeatureStr : FeatureStrs) {
     // ABI_VALUE is used to match values in compiler-rt/libgcc
     unsigned Feature = StringSwitch<unsigned>(FeatureStr)
