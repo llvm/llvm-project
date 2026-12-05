@@ -28,3 +28,17 @@ Members:
       Value:          "nvptx64-nvidia-cuda"
     - Key:            "arch"
       Value:          "sm_70"
+  - ImageKind:      IMG_SPIRV
+    OffloadKind:    OFK_SYCL
+    String:
+    - Key:            "triple"
+      Value:          "spirv64-unknown-unknown"
+    - Key:            "arch"
+      Value:          "generic"
+  - ImageKind:      IMG_PISA
+    OffloadKind:    OFK_SYCL
+    String:
+    - Key:            "triple"
+      Value:          "pisa-unknown-unknown"
+    - Key:            "arch"
+      Value:          "generic"

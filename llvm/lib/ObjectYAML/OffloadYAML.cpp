@@ -26,6 +26,8 @@ void ScalarEnumerationTraits<object::ImageKind>::enumeration(
   ECase(IMG_Cubin);
   ECase(IMG_Fatbinary);
   ECase(IMG_PTX);
+  ECase(IMG_SPIRV);
+  ECase(IMG_PISA);
   ECase(IMG_LAST);
 #undef ECase
   IO.enumFallback<Hex16>(Value);
