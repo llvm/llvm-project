@@ -687,13 +687,35 @@ struct SgToLaneMultiDimReduction
     }
     int64_t reductionDim = reductionDims[0];
     int64_t reductionDimSize = sourceType.getShape()[reductionDim];
+    // The shuffles run across the lanes holding the reduction dim, which is
+    // fewer than its extent when lane_data > 1 there. The XOR offsets
+    // 1, 2, ... reach only those lanes if they vary fastest in the lane id.
+    auto srcLayout = xegpu::getTemporaryLayout(op->getOpOperand(0));
+    if (!srcLayout)
+      return rewriter.notifyMatchFailure(op, "expected a source layout");
+    SmallVector<int64_t> laneLayout = srcLayout.getEffectiveLaneLayoutAsInt();
+    int64_t numReductionLanes = laneLayout[reductionDim];
+    auto reductionLanesVaryFastest = [&] {
+      for (int64_t dim : srcLayout.getEffectiveOrderAsInt()) {
+        if (dim == reductionDim)
+          return true;
+        if (laneLayout[dim] != 1)
+          return false;
+      }
+      return true;
+    };
+    bool shuffles = op.getType().isIntOrFloat() ||
+                    (reductionDimSize != 1 && !isReductionLaneLocal(op));
+    if (shuffles && !reductionLanesVaryFastest())
+      return rewriter.notifyMatchFailure(
+          op, "lanes of the reduction dim must vary fastest in the lane id");
     // Handle scalar result: full reduction of a distributed vector to a
     // scalar. First do a local vector reduction, then cross-lane shuffles.
     if (op.getType().isIntOrFloat()) {
       // Local reduction to scalar, then cross-lane butterfly shuffles.
-      result = xegpu::subgroupReduction(op.getLoc(), rewriter,
-                                        adaptor.getSource(), op.getKind(),
-                                        reductionDimSize, op.getFastmathAttr());
+      result = xegpu::subgroupReduction(
+          op.getLoc(), rewriter, adaptor.getSource(), op.getKind(),
+          numReductionLanes, op.getFastmathAttr());
       // Combine with accumulator if present.
       if (adaptor.getAcc())
         result = vector::makeArithReduction(rewriter, op.getLoc(), op.getKind(),
@@ -718,7 +740,7 @@ struct SgToLaneMultiDimReduction
       result = xegpu::lowerCrossLaneReductionToShuffles(
           cast<TypedValue<VectorType>>(adaptor.getSource()),
           cast<TypedValue<VectorType>>(adaptor.getAcc()), op.getKind(),
-          reductionDim, reductionDimSize, op.getLoc(), rewriter,
+          reductionDim, numReductionLanes, op.getLoc(), rewriter,
           op.getFastmathAttr());
     }
     rewriter.replaceOp(op, result);
