@@ -129,6 +129,10 @@ LLVM_ABI void maybeEnableStatistics(const cl::LibraryOptionsContext &C);
 LLVM_ABI int maybeSaveStatistics(const cl::LibraryOptionsContext &C,
                                  StringRef OutputFilename, StringRef ToolName);
 
+/// Return the explicitly selected vector library, if any.
+LLVM_ABI std::optional<VectorLibrary>
+getExplicitVectorLibrary(const cl::LibraryOptionsContext &C);
+
 } // namespace codegen
 } // namespace llvm
 
