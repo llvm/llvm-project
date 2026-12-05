@@ -31,6 +31,21 @@ define preserve_mostcc i64 @ret_i64(i64 %a, i64 %b) nounwind {
   ret i64 %s
 }
 
+; A double is also returned in X10 and X11 on RV32.
+define preserve_mostcc double @ret_double(double %a, double %b) nounwind {
+; RV32-LABEL: ret_double:
+; RV32:       # %bb.0:
+; RV32-NEXT:    mv a1, a3
+; RV32-NEXT:    mv a0, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: ret_double:
+; RV64:       # %bb.0:
+; RV64-NEXT:    mv a0, a1
+; RV64-NEXT:    ret
+  ret double %b
+}
+
 ; The inline asm clobbers X11, which is only a return register on RV32, so
 ; it is only saved and restored on RV64.
 define preserve_mostcc i64 @ret_i64_clobber_x11(i32 %a) nounwind {

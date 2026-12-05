@@ -29849,8 +29849,7 @@ SDValue RISCVTargetLowering::LowerCall(CallLoweringInfo &CLI,
     RetCCInfo.AnalyzeFormalArguments(Ins, RetCC_RISCV);
 
     if (!RVLocs.empty())
-      Mask = Subtarget.getRegisterInfo()->getPreserveMostCallPreservedMask(
-          MF, RVLocs);
+      Mask = getPreserveMostCallPreservedMask(MF, RVLocs);
 
     // LowerReturn is not called when returning through a tail call, so
     // exclude the return registers from the callee saved registers here.
@@ -29999,12 +29998,6 @@ RISCVTargetLowering::LowerReturn(SDValue Chain, CallingConv::ID CallConv,
 
   CCInfo.AnalyzeCallOperands(Outs, RetCC_RISCV);
 
-  // A preserve_mostcc function does not preserve its return registers, as
-  // restoring them in the epilogue would clobber the return value.
-  if (CallConv == CallingConv::PreserveMost)
-    for (CCValAssign &VA : RVLocs)
-      MF.getRegInfo().disableCalleeSavedRegister(VA.getLocReg());
-
   if (CallConv == CallingConv::GHC && !RVLocs.empty())
     reportFatalUsageError("GHC functions return void only");
 
@@ -30016,6 +30009,11 @@ RISCVTargetLowering::LowerReturn(SDValue Chain, CallingConv::ID CallConv,
     SDValue Val = OutVals[OutIdx];
     CCValAssign &VA = RVLocs[i];
     assert(VA.isRegLoc() && "Can only return in registers!");
+
+    // A preserve_mostcc function does not preserve its return registers, as
+    // restoring them in the epilogue would clobber the return value.
+    if (CallConv == CallingConv::PreserveMost)
+      MF.getRegInfo().disableCalleeSavedRegister(VA.getLocReg());
 
     if (VA.getLocVT() == MVT::i32 && VA.getValVT() == MVT::f64) {
       // Handle returning f64 on RV32D with a soft float ABI.
@@ -30032,6 +30030,9 @@ RISCVTargetLowering::LowerReturn(SDValue Chain, CallingConv::ID CallConv,
 
       Register RegLo = VA.getLocReg();
       Register RegHi = RVLocs[++i].getLocReg();
+
+      if (CallConv == CallingConv::PreserveMost)
+        MF.getRegInfo().disableCalleeSavedRegister(RegHi);
 
       if (Subtarget.isRegisterReservedByUser(RegLo) ||
           Subtarget.isRegisterReservedByUser(RegHi))
@@ -30057,6 +30058,9 @@ RISCVTargetLowering::LowerReturn(SDValue Chain, CallingConv::ID CallConv,
 
       Register RegLo = VA.getLocReg();
       Register RegHi = RVLocs[++i].getLocReg();
+
+      if (CallConv == CallingConv::PreserveMost)
+        MF.getRegInfo().disableCalleeSavedRegister(RegHi);
 
       if (Subtarget.isRegisterReservedByUser(RegLo) ||
           Subtarget.isRegisterReservedByUser(RegHi))

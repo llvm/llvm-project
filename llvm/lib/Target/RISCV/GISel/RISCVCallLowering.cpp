@@ -661,8 +661,7 @@ bool RISCVCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
       return false;
 
     if (!RetLocs.empty())
-      Mask = Subtarget.getRegisterInfo()->getPreserveMostCallPreservedMask(
-          MF, RetLocs);
+      Mask = getPreserveMostCallPreservedMask(MF, RetLocs);
   }
   Call.addRegMask(Mask).setOperandDead(2); // $x1 (ra)
 
