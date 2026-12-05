@@ -196,6 +196,143 @@ func.func @mma_sp_sync_f16_16816(%arg0: vector<2x2xf16>,
 
 // -----
 
+func.func @mma_block_scale_shape(%a: vector<4x8xf4E2M1FN>, %b: vector<2x8xf4E2M1FN>, %c: vector<2x2xf32>, %s: i32) -> vector<2x2xf32> {
+  // expected-error @+1 {{'nvgpu.mma.block_scale' op expected mmaShape [16, 8, 32] for kind mxf8f6f4}}
+  %d = nvgpu.mma.block_scale (%a, %b, %c) scales (%s, %s) mmaShape = [16, 8, 64] kind = <mxf8f6f4> scaleVecSize = <x1> blockScaleFormat = <ue8m0>
+       : (vector<4x8xf4E2M1FN>, vector<2x8xf4E2M1FN>, vector<2x2xf32>) -> vector<2x2xf32>
+  return %d : vector<2x2xf32>
+}
+
+// -----
+
+// f8 is only allowed with mxf8f6f4.
+func.func @mma_block_scale_element_type(%a: vector<4x8xf8E4M3FN>, %b: vector<2x8xf8E4M3FN>, %c: vector<2x2xf32>, %s: i32) -> vector<2x2xf32> {
+  // expected-error @+1 {{'nvgpu.mma.block_scale' op unsupported matrix A or B element type for kind mxf4}}
+  %d = nvgpu.mma.block_scale (%a, %b, %c) scales (%s, %s) mmaShape = [16, 8, 64] kind = <mxf4> scaleVecSize = <x2> blockScaleFormat = <ue8m0>
+       : (vector<4x8xf8E4M3FN>, vector<2x8xf8E4M3FN>, vector<2x2xf32>) -> vector<2x2xf32>
+  return %d : vector<2x2xf32>
+}
+
+// -----
+
+func.func @mma_block_scale_shape_a(%a: vector<4x8xf8E4M3FN>, %b: vector<2x4xf8E4M3FN>, %c: vector<2x2xf32>, %s: i32) -> vector<2x2xf32> {
+  // expected-error @+1 {{'nvgpu.mma.block_scale' op expected matrix A to be shaped (4 x 4)}}
+  %d = nvgpu.mma.block_scale (%a, %b, %c) scales (%s, %s) mmaShape = [16, 8, 32] kind = <mxf8f6f4> scaleVecSize = <x1> blockScaleFormat = <ue8m0>
+       : (vector<4x8xf8E4M3FN>, vector<2x4xf8E4M3FN>, vector<2x2xf32>) -> vector<2x2xf32>
+  return %d : vector<2x2xf32>
+}
+
+// -----
+
+func.func @mma_block_scale_shape_b(%a: vector<4x4xf8E4M3FN>, %b: vector<4x4xf8E4M3FN>, %c: vector<2x2xf32>, %s: i32) -> vector<2x2xf32> {
+  // expected-error @+1 {{'nvgpu.mma.block_scale' op expected matrix B to be shaped (2 x 4)}}
+  %d = nvgpu.mma.block_scale (%a, %b, %c) scales (%s, %s) mmaShape = [16, 8, 32] kind = <mxf8f6f4> scaleVecSize = <x1> blockScaleFormat = <ue8m0>
+       : (vector<4x4xf8E4M3FN>, vector<4x4xf8E4M3FN>, vector<2x2xf32>) -> vector<2x2xf32>
+  return %d : vector<2x2xf32>
+}
+
+// -----
+
+func.func @mma_block_scale_shape_c(%a: vector<4x4xf8E4M3FN>, %b: vector<2x4xf8E4M3FN>, %c: vector<1x4xf32>, %s: i32) -> vector<1x4xf32> {
+  // expected-error @+1 {{'nvgpu.mma.block_scale' op expected matrix C to be shaped (2 x 2)}}
+  %d = nvgpu.mma.block_scale (%a, %b, %c) scales (%s, %s) mmaShape = [16, 8, 32] kind = <mxf8f6f4> scaleVecSize = <x1> blockScaleFormat = <ue8m0>
+       : (vector<4x4xf8E4M3FN>, vector<2x4xf8E4M3FN>, vector<1x4xf32>) -> vector<1x4xf32>
+  return %d : vector<1x4xf32>
+}
+
+// -----
+
+func.func @mma_block_scale_scalable_a(%a: vector<4x[4]xf8E4M3FN>, %b: vector<2x4xf8E4M3FN>, %c: vector<2x2xf32>, %s: i32) -> vector<2x2xf32> {
+  // expected-error @+1 {{'nvgpu.mma.block_scale' op operand #0 must be fixed-length vector}}
+  %d = nvgpu.mma.block_scale (%a, %b, %c) scales (%s, %s) mmaShape = [16, 8, 32] kind = <mxf8f6f4> scaleVecSize = <x1> blockScaleFormat = <ue8m0>
+       : (vector<4x[4]xf8E4M3FN>, vector<2x4xf8E4M3FN>, vector<2x2xf32>) -> vector<2x2xf32>
+  return %d : vector<2x2xf32>
+}
+
+// -----
+
+func.func @mma_block_scale_scalable_b(%a: vector<4x4xf8E4M3FN>, %b: vector<2x[4]xf8E4M3FN>, %c: vector<2x2xf32>, %s: i32) -> vector<2x2xf32> {
+  // expected-error @+1 {{'nvgpu.mma.block_scale' op operand #1 must be fixed-length vector}}
+  %d = nvgpu.mma.block_scale (%a, %b, %c) scales (%s, %s) mmaShape = [16, 8, 32] kind = <mxf8f6f4> scaleVecSize = <x1> blockScaleFormat = <ue8m0>
+       : (vector<4x4xf8E4M3FN>, vector<2x[4]xf8E4M3FN>, vector<2x2xf32>) -> vector<2x2xf32>
+  return %d : vector<2x2xf32>
+}
+
+// -----
+
+func.func @mma_block_scale_scalable_c(%a: vector<4x4xf8E4M3FN>, %b: vector<2x4xf8E4M3FN>, %c: vector<2x[2]xf32>, %s: i32) -> vector<2x[2]xf32> {
+  // expected-error @+1 {{'nvgpu.mma.block_scale' op operand #2 must be fixed-length vector}}
+  %d = nvgpu.mma.block_scale (%a, %b, %c) scales (%s, %s) mmaShape = [16, 8, 32] kind = <mxf8f6f4> scaleVecSize = <x1> blockScaleFormat = <ue8m0>
+       : (vector<4x4xf8E4M3FN>, vector<2x4xf8E4M3FN>, vector<2x[2]xf32>) -> vector<2x[2]xf32>
+  return %d : vector<2x[2]xf32>
+}
+
+// -----
+
+func.func @mma_block_scale_scale_mxf8f6f4(%a: vector<4x4xf8E4M3FN>, %b: vector<2x4xf8E4M3FN>, %c: vector<2x2xf32>, %s: i32) -> vector<2x2xf32> {
+  // expected-error @+1 {{'nvgpu.mma.block_scale' op unsupported scaleVecSize x2 and blockScaleFormat ue8m0 for kind mxf8f6f4}}
+  %d = nvgpu.mma.block_scale (%a, %b, %c) scales (%s, %s) mmaShape = [16, 8, 32] kind = <mxf8f6f4> scaleVecSize = <x2> blockScaleFormat = <ue8m0>
+       : (vector<4x4xf8E4M3FN>, vector<2x4xf8E4M3FN>, vector<2x2xf32>) -> vector<2x2xf32>
+  return %d : vector<2x2xf32>
+}
+
+// -----
+
+func.func @mma_block_scale_scale_mxf4(%a: vector<4x8xf4E2M1FN>, %b: vector<2x8xf4E2M1FN>, %c: vector<2x2xf32>, %s: i32) -> vector<2x2xf32> {
+  // expected-error @+1 {{'nvgpu.mma.block_scale' op unsupported scaleVecSize x4 and blockScaleFormat ue8m0 for kind mxf4}}
+  %d = nvgpu.mma.block_scale (%a, %b, %c) scales (%s, %s) mmaShape = [16, 8, 64] kind = <mxf4> scaleVecSize = <x4> blockScaleFormat = <ue8m0>
+       : (vector<4x8xf4E2M1FN>, vector<2x8xf4E2M1FN>, vector<2x2xf32>) -> vector<2x2xf32>
+  return %d : vector<2x2xf32>
+}
+
+// -----
+
+// ue4m3 scales need scaleVecSize x4 and kind mxf4nvf4.
+func.func @mma_block_scale_scale_mxf4nvf4(%a: vector<4x8xf4E2M1FN>, %b: vector<2x8xf4E2M1FN>, %c: vector<2x2xf32>, %s: i32) -> vector<2x2xf32> {
+  // expected-error @+1 {{'nvgpu.mma.block_scale' op unsupported scaleVecSize x2 and blockScaleFormat ue4m3 for kind mxf4nvf4}}
+  %d = nvgpu.mma.block_scale (%a, %b, %c) scales (%s, %s) mmaShape = [16, 8, 64] kind = <mxf4nvf4> scaleVecSize = <x2> blockScaleFormat = <ue4m3>
+       : (vector<4x8xf4E2M1FN>, vector<2x8xf4E2M1FN>, vector<2x2xf32>) -> vector<2x2xf32>
+  return %d : vector<2x2xf32>
+}
+
+// -----
+
+func.func @mma_block_scale_byte_id_a(%a: vector<4x8xf4E2M1FN>, %b: vector<2x8xf4E2M1FN>, %c: vector<2x2xf32>, %s: i32) -> vector<2x2xf32> {
+  // expected-error @+1 {{'nvgpu.mma.block_scale' op expected byteIdA and byteIdB to be 0 or 2 for scaleVecSize x2}}
+  %d = nvgpu.mma.block_scale (%a, %b, %c) scales (%s, %s) mmaShape = [16, 8, 64] kind = <mxf4> scaleVecSize = <x2> blockScaleFormat = <ue8m0> byteIdA = 1
+       : (vector<4x8xf4E2M1FN>, vector<2x8xf4E2M1FN>, vector<2x2xf32>) -> vector<2x2xf32>
+  return %d : vector<2x2xf32>
+}
+
+// -----
+
+func.func @mma_block_scale_byte_id_b(%a: vector<4x8xf4E2M1FN>, %b: vector<2x8xf4E2M1FN>, %c: vector<2x2xf32>, %s: i32) -> vector<2x2xf32> {
+  // expected-error @+1 {{'nvgpu.mma.block_scale' op expected byteIdA and byteIdB to be 0 for scaleVecSize x4}}
+  %d = nvgpu.mma.block_scale (%a, %b, %c) scales (%s, %s) mmaShape = [16, 8, 64] kind = <mxf4nvf4> scaleVecSize = <x4> blockScaleFormat = <ue8m0> byteIdB = 2
+       : (vector<4x8xf4E2M1FN>, vector<2x8xf4E2M1FN>, vector<2x2xf32>) -> vector<2x2xf32>
+  return %d : vector<2x2xf32>
+}
+
+// -----
+
+func.func @mma_block_scale_thread_id_a(%a: vector<4x4xf8E4M3FN>, %b: vector<2x4xf8E4M3FN>, %c: vector<2x2xf32>, %s: i32) -> vector<2x2xf32> {
+  // expected-error @+1 {{'nvgpu.mma.block_scale' op expected threadIdA to be 0 or 1}}
+  %d = nvgpu.mma.block_scale (%a, %b, %c) scales (%s, %s) mmaShape = [16, 8, 32] kind = <mxf8f6f4> scaleVecSize = <x1> blockScaleFormat = <ue8m0> threadIdA = 2
+       : (vector<4x4xf8E4M3FN>, vector<2x4xf8E4M3FN>, vector<2x2xf32>) -> vector<2x2xf32>
+  return %d : vector<2x2xf32>
+}
+
+// -----
+
+func.func @mma_block_scale_thread_id_b(%a: vector<4x4xf8E4M3FN>, %b: vector<2x4xf8E4M3FN>, %c: vector<2x2xf32>, %s: i32) -> vector<2x2xf32> {
+  // expected-error @+1 {{'nvgpu.mma.block_scale' op expected threadIdB to be 0, 1, 2 or 3}}
+  %d = nvgpu.mma.block_scale (%a, %b, %c) scales (%s, %s) mmaShape = [16, 8, 32] kind = <mxf8f6f4> scaleVecSize = <x1> blockScaleFormat = <ue8m0> threadIdB = 4
+       : (vector<4x4xf8E4M3FN>, vector<2x4xf8E4M3FN>, vector<2x2xf32>) -> vector<2x2xf32>
+  return %d : vector<2x2xf32>
+}
+
+// -----
+
 func.func @async_cp_zfill_f32_align1(
   %src: memref<128x128xf32>, %dst: memref<3x16x128xf32, 3>, %i : index, %srcElements : index) {
     // expected-error @+1 {{'nvgpu.device_async_copy' op bypassL1 does not satify alignment for 'memref<3x16x128xf32, 3>' with destination element 1. Unset bypassL1, or set destination element to 4}}
