@@ -25,6 +25,7 @@
 #include <__algorithm/partial_sort_copy.h>
 #include <__algorithm/partition.h>
 #include <__algorithm/partition_copy.h>
+#include <__algorithm/remove_if.h>
 #include <__algorithm/reverse.h>
 #include <__algorithm/rotate.h>
 #include <__algorithm/search.h>
@@ -37,6 +38,7 @@
 #include <__algorithm/stable_sort.h>
 #include <__algorithm/swap_ranges.h>
 #include <__algorithm/transform.h>
+#include <__algorithm/unique.h>
 #include <__algorithm/unique_copy.h>
 #include <__config>
 #include <__memory/uninitialized_algorithms.h>
@@ -185,6 +187,15 @@ struct __minmax_element<__serial_backend_tag, _ExecutionPolicy> {
   optional<pair<_ForwardIterator, _ForwardIterator>>
   operator()(_Policy&&, _ForwardIterator __first, _ForwardIterator __last, _Compare __comp) const noexcept {
     return std::minmax_element(std::move(__first), std::move(__last), std::move(__comp));
+  }
+};
+
+template <class _ExecutionPolicy>
+struct __remove_if<__serial_backend_tag, _ExecutionPolicy> {
+  template <class _Policy, class _ForwardIterator, class _Predicate>
+  optional<_ForwardIterator>
+  operator()(_Policy&&, _ForwardIterator __first, _ForwardIterator __last, _Predicate __pred) const noexcept {
+    return std::remove_if(std::move(__first), std::move(__last), std::move(__pred));
   }
 };
 
@@ -576,6 +587,15 @@ struct __partial_sort_copy<__serial_backend_tag, _ExecutionPolicy> {
              _Comp __comp) const noexcept {
     return std::partial_sort_copy(
         std::move(__first), std::move(__last), std::move(__result_first), std::move(__result_last), std::move(__comp));
+  }
+};
+
+template <class _ExecutionPolicy>
+struct __unique<__serial_backend_tag, _ExecutionPolicy> {
+  template <class _Policy, class _ForwardIterator, class _BinaryPredicate>
+  optional<_ForwardIterator> operator()(
+      _Policy&&, _ForwardIterator __first, _ForwardIterator __last, _BinaryPredicate __predicate) const noexcept {
+    return std::unique(std::move(__first), std::move(__last), std::move(__predicate));
   }
 };
 

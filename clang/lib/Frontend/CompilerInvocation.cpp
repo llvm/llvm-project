@@ -4484,6 +4484,9 @@ bool CompilerInvocation::ParseLangArgs(LangOptions &Opts, ArgList &Args,
   if (Args.hasArg(options::OPT_fopenacc))
     Opts.OpenACC = true;
 
+  if (Opts.HLSL && !Opts.FastMath)
+    Opts.setDefaultFPContractMode(LangOptions::FPM_On);
+
   if (Arg *A = Args.getLastArg(OPT_ffp_contract)) {
     StringRef Val = A->getValue();
     if (Val == "fast")
@@ -4626,8 +4629,8 @@ bool CompilerInvocation::ParseLangArgs(LangOptions &Opts, ArgList &Args,
 
   for (const auto &A : Args.getAllArgValues(OPT_fmacro_prefix_map_EQ)) {
     auto Split = StringRef(A).split('=');
-    Opts.MacroPrefixMap.insert(
-        {std::string(Split.first), std::string(Split.second)});
+    Opts.MacroPrefixMap.insert_or_assign(std::string(Split.first),
+                                         std::string(Split.second));
   }
 
   Opts.UseTargetPathSeparator =

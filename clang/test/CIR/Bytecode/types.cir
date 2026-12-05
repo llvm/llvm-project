@@ -5,10 +5,7 @@
 
 // Round-trip the non-recursive CIR types.
 //
-// Check no type is string-encoded in the blob. Struct and union types still
-// use the fallback, so the only one is the class of the member pointers.
-// NATIVE-NOT: !cir.
-// NATIVE: !cir.struct<"S" incomplete>
+// Check no type is string-encoded in the blob.
 // NATIVE-NOT: !cir.
 
 !s8i = !cir.int<s, 8>
