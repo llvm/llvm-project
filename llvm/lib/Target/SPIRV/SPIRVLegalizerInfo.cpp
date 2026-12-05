@@ -387,7 +387,7 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
 
   getActionDefinitionsBuilder({G_SMIN, G_SMAX, G_UMIN, G_UMAX, G_ABS,
                                G_BITREVERSE, G_SADDSAT, G_UADDSAT, G_SSUBSAT,
-                               G_USUBSAT, G_SCMP, G_UCMP})
+                               G_USUBSAT})
       .legalFor(allIntScalars)
       .legalFor(allowedIntVectorTypes)
       .legalIf(ExtendedIntScalarsAndVectors)
@@ -398,6 +398,11 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
                        LegalizeMutations::changeElementCountTo(
                            0, ElementCount::getFixed(MaxVectorSize)))
       .moreElementsToNextPow2(0);
+
+  // Lowering emits relational compares, which SPIR-V lacks for bool operands.
+  getActionDefinitionsBuilder({G_SCMP, G_UCMP})
+      .customIf(scalarOrEltNarrowerThan(1, 2))
+      .lower();
 
   getActionDefinitionsBuilder({G_SSHLSAT, G_USHLSAT}).lower();
 
@@ -705,6 +710,18 @@ static bool legalizeInsertVectorElt(LegalizerHelper &Helper, MachineInstr &MI) {
   return true;
 }
 
+static bool legalizeBoolThreewayCompare(LegalizerHelper &Helper,
+                                        MachineInstr &MI) {
+  LLT DstTy = Helper.MIRBuilder.getMRI()->getType(MI.getOperand(0).getReg());
+  unsigned ExtOpc =
+      cast<GSUCmp>(MI).isSigned() ? TargetOpcode::G_SEXT : TargetOpcode::G_ZEXT;
+  Helper.Observer.changingInstr(MI);
+  Helper.widenScalarSrc(MI, DstTy, 1, ExtOpc);
+  Helper.widenScalarSrc(MI, DstTy, 2, ExtOpc);
+  Helper.Observer.changedInstr(MI);
+  return true;
+}
+
 static Register convertPtrToInt(Register Reg, LLT ConvTy, SPIRVTypeInst SpvType,
                                 LegalizerHelper &Helper,
                                 MachineRegisterInfo &MRI,
@@ -836,6 +853,9 @@ bool SPIRVLegalizerInfo::legalizeCustom(
     return legalizeIntrinsic(Helper, MI);
   case TargetOpcode::G_IS_FPCLASS:
     return legalizeIsFPClass(Helper, MI, LocObserver);
+  case TargetOpcode::G_SCMP:
+  case TargetOpcode::G_UCMP:
+    return legalizeBoolThreewayCompare(Helper, MI);
   case TargetOpcode::G_ICMP: {
     auto &Op0 = MI.getOperand(2);
     auto &Op1 = MI.getOperand(3);
