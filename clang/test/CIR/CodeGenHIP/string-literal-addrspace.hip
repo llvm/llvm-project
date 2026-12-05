@@ -168,13 +168,13 @@ __device__ void func_name() { take(__func__); }
 // LLVM-SPV: getelementptr inbounds [4 x i8], ptr addrspace(4) addrspacecast (ptr addrspace(1) @.str.2 to ptr addrspace(4))
 
 // OGCG-SPV-LABEL: define{{.*}} i8 @_Z9subscripti
-// OGCG-SPV: getelementptr inbounds [4 x i8], ptr addrspace(4) addrspacecast (ptr addrspace(1) @.str.2 to ptr addrspace(4))
+// OGCG-SPV: getelementptr inbounds i8, ptr addrspace(4) addrspacecast (ptr addrspace(1) @.str.2 to ptr addrspace(4))
 
 // LLVM-GCN-LABEL: define{{.*}} i8 @_Z9subscripti
 // LLVM-GCN: getelementptr inbounds [4 x i8], ptr addrspacecast (ptr addrspace(4) @.str.2 to ptr)
 
 // OGCG-GCN-LABEL: define{{.*}} i8 @_Z9subscripti
-// OGCG-GCN: getelementptr inbounds [4 x i8], ptr addrspacecast (ptr addrspace(4) @.str.2 to ptr)
+// OGCG-GCN: getelementptr inbounds i8, ptr addrspacecast (ptr addrspace(4) @.str.2 to ptr)
 __device__ char subscript(int i) { return "abc"[i]; }
 
 // Binding a reference to a literal goes through constant emission and reuses

@@ -155,7 +155,7 @@ void shouldGenerateUnionAccess(union U2 u) {
 // OGCG:      define{{.*}} void @shouldGenerateUnionAccess(i64 %[[ARG:.*]])
 // OGCG-NEXT: entry:
 // OGCG-NEXT:   %[[U:.*]] = alloca %union.U2, align 8
-// OGCG-NEXT:   %[[COERCE_DIVE:.*]] = getelementptr inbounds nuw %union.U2, ptr %[[U]], i32 0, i32 0
+// OGCG-NEXT:   %[[COERCE_DIVE:.*]] = getelementptr inbounds nuw i8, ptr %[[U]], i64 0
 // OGCG-NEXT:   store i64 %[[ARG]], ptr %[[COERCE_DIVE]], align 8
 // OGCG-NEXT:   store i8 0, ptr %[[U]], align 8
 // OGCG-NEXT:   %[[B_VAL:.*]] = load i8, ptr %[[U]], align 8
@@ -197,7 +197,7 @@ void f3(union U3 u) {
 // OGCG-NEXT: entry:
 // OGCG-NEXT:   %[[U:.*]] = alloca %union.U3, align 1
 // OGCG-NEXT:   store i40 %[[ARG]], ptr %[[U]], align 1
-// OGCG-NEXT:   %[[ARRAYIDX:.*]] = getelementptr inbounds [5 x i8], ptr %[[U]], i64 0, i64 2
+// OGCG-NEXT:   %[[ARRAYIDX:.*]] = getelementptr inbounds i8, ptr %[[U]], i64 2
 // OGCG-NEXT:   store i8 0, ptr %[[ARRAYIDX]], align 1
 // OGCG-NEXT:   ret void
 
@@ -231,6 +231,6 @@ void f5(union U4 u) {
 // OGCG-NEXT: entry:
 // OGCG-NEXT:   %[[U:.*]] = alloca %union.U4, align 4
 // OGCG-NEXT:   store i64 %[[ARG]], ptr %[[U]], align 4
-// OGCG-NEXT:   %[[ARRAYIDX:.*]] = getelementptr inbounds [5 x i8], ptr %[[U]], i64 0, i64 4
+// OGCG-NEXT:   %[[ARRAYIDX:.*]] = getelementptr inbounds i8, ptr %[[U]], i64 4
 // OGCG-NEXT:   store i8 65, ptr %[[ARRAYIDX]], align 4
 // OGCG-NEXT:   ret void

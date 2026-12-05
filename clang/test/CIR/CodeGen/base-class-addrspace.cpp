@@ -19,7 +19,8 @@ int base_member(AS1 D *d) { return d->a; }
 // CIR: cir.base_class_addr nonnull %{{.*}} [0] : !cir.ptr<!rec_D, target_address_space(1)> -> !cir.ptr<!rec_A, target_address_space(1)>
 
 // LLVM-LABEL: define {{.*}}@_Z11base_memberPU3AS11D
-// LLVM: %[[A:.*]] = getelementptr inbounds nuw %struct.A, ptr addrspace(1) %{{.*}}, i32 0, i32 0
+// LLVMCIR: %[[A:.*]] = getelementptr inbounds nuw %struct.A, ptr addrspace(1) %{{.*}}, i32 0, i32 0
+// OGCG:    %[[A:.*]] = getelementptr inbounds nuw i8, ptr addrspace(1) %{{.*}}, i64 0
 // LLVM: load i32, ptr addrspace(1) %[[A]]
 
 int nonzero_base_member(AS1 D *d) { return d->b; }
@@ -34,7 +35,7 @@ int nonzero_base_member(AS1 D *d) { return d->b; }
 
 // OGCG-LABEL: define {{.*}}@_Z19nonzero_base_memberPU3AS11D
 // OGCG: %[[BASE:.*]] = getelementptr inbounds i8, ptr addrspace(1) %{{.*}}, i64 4
-// OGCG: %[[B:.*]] = getelementptr inbounds nuw %struct.B, ptr addrspace(1) %[[BASE]], i32 0, i32 0
+// OGCG: %[[B:.*]] = getelementptr inbounds nuw i8, ptr addrspace(1) %[[BASE]], i64 0
 // OGCG: load i32, ptr addrspace(1) %[[B]]
 
 AS1 B *to_base(AS1 D *d) { return d; }

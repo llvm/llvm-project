@@ -1,8 +1,8 @@
-// RUN: %clang_cc1 -triple amdgpu-amd-amdhsa -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,GCN
-// RUN: %clang_cc1 -triple amdgpu-amd-amdhsa -fexperimental-abi-lowering -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,GCN
+// RUN: %clang_cc1 -triple amdgpu-amd-amdhsa -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,GCN,OGCG
+// RUN: %clang_cc1 -triple amdgpu-amd-amdhsa -fexperimental-abi-lowering -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,GCN,OGCG
 // RUN: %clang_cc1 -triple spirv64-amd-amdhsa -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,SPIRV
 // RUN: %clang_cc1 -triple spirv64-amd-amdhsa -fexperimental-abi-lowering -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,SPIRV
-// RUN: %if cir-enabled %{ %clang_cc1 -triple amdgpu-amd-amdhsa -fclangir -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,GCN %}
+// RUN: %if cir-enabled %{ %clang_cc1 -triple amdgpu-amd-amdhsa -fclangir -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,GCN,LLVMCIR %}
 
 // Checks how AMDGPU functions pass and return C++ records, where triviality
 // and layout change the result.
@@ -33,7 +33,8 @@ NonTrivialDtor ret_non_trivial_dtor() { return {1}; }
 
 // GCN: define {{.*}}void @_Z20ret_non_trivial_dtorv(ptr dead_on_unwind noalias writable sret(%struct.NonTrivialDtor) align 4 %[[RET:.*]])
 // SPIRV: define {{.*}}void @_Z20ret_non_trivial_dtorv(ptr addrspace(4) dead_on_unwind noalias writable sret(%struct.NonTrivialDtor) align 4 %{{.*}})
-// GCN:   %[[I:.*]] = getelementptr inbounds nuw %struct.NonTrivialDtor, ptr %[[RET]], i32 0, i32 0
+// OGCG:    %[[I:.*]] = getelementptr inbounds nuw i8, ptr %[[RET]], i64 0
+// LLVMCIR: %[[I:.*]] = getelementptr inbounds nuw %struct.NonTrivialDtor, ptr %[[RET]], i32 0, i32 0
 // GCN:   store i32 1, ptr %[[I]], align 4
 
 // The caller's local is built in place by the callee.

@@ -63,10 +63,12 @@ int varargs(int count, ...) {
 // LLVM:   %[[VAAREA:.+]] = alloca [1 x %struct.__va_list_tag]{{.*}}, align 16
 // LLVM:   %[[RES_ADDR:.+]] = alloca i32{{.*}}, align 4
 // LLVM:   store i32 %{{.+}}, ptr %[[COUNT_ADDR]], align 4
-// LLVM:   %[[VA_PTR0:.+]] = getelementptr {{.*}}%struct.__va_list_tag{{.?}}, ptr %[[VAAREA]]
+// LLVMCIR: %[[VA_PTR0:.+]] = getelementptr {{.*}}%struct.__va_list_tag{{.?}}, ptr %[[VAAREA]]
+// OGCG:    %[[VA_PTR0:.+]] = getelementptr inbounds i8, ptr %[[VAAREA]], i64 0
 // LLVM:   call void @llvm.va_start.p0(ptr %[[VA_PTR0]])
 // LLVM:   store i32 %{{.+}}, ptr %[[RES_ADDR]], align 4
-// LLVM:   %[[VA_PTR1:.+]] = getelementptr {{.*}}%struct.__va_list_tag{{.?}}, ptr %[[VAAREA]]
+// LLVMCIR: %[[VA_PTR1:.+]] = getelementptr {{.*}}%struct.__va_list_tag{{.?}}, ptr %[[VAAREA]]
+// OGCG:    %[[VA_PTR1:.+]] = getelementptr inbounds i8, ptr %[[VAAREA]], i64 0
 // LLVM:   call void @llvm.va_end.p0(ptr %[[VA_PTR1]])
 // LLVM:   %[[VAL:.+]] = load i32, ptr %[[RES_ADDR]], align 4
 // LLVM:   ret i32 %{{.+}}
@@ -112,10 +114,12 @@ int stdarg_start(int count, ...) {
 // LLVM:   %[[VAAREA:.+]] = alloca [1 x %struct.__va_list_tag]{{.*}}, align 16
 // LLVM:   %[[RES_ADDR:.+]] = alloca i32{{.*}}, align 4
 // LLVM:   store i32 %{{.+}}, ptr %[[COUNT_ADDR]], align 4
-// LLVM:   %[[VA_PTR0:.+]] = getelementptr {{.*}}%struct.__va_list_tag{{.?}}, ptr %[[VAAREA]]
+// LLVMCIR: %[[VA_PTR0:.+]] = getelementptr {{.*}}%struct.__va_list_tag{{.?}}, ptr %[[VAAREA]]
+// OGCG:    %[[VA_PTR0:.+]] = getelementptr inbounds i8, ptr %[[VAAREA]], i64 0
 // LLVM:   call void @llvm.va_start.p0(ptr %[[VA_PTR0]])
 // LLVM:   store i32 %{{.+}}, ptr %[[RES_ADDR]], align 4
-// LLVM:   %[[VA_PTR1:.+]] = getelementptr {{.*}}%struct.__va_list_tag{{.?}}, ptr %[[VAAREA]]
+// LLVMCIR: %[[VA_PTR1:.+]] = getelementptr {{.*}}%struct.__va_list_tag{{.?}}, ptr %[[VAAREA]]
+// OGCG:    %[[VA_PTR1:.+]] = getelementptr inbounds i8, ptr %[[VAAREA]], i64 0
 // LLVM:   call void @llvm.va_end.p0(ptr %[[VA_PTR1]])
 // LLVM:   %[[VAL:.+]] = load i32, ptr %[[RES_ADDR]], align 4
 // LLVM:   ret i32 %{{.+}}
@@ -133,8 +137,10 @@ void stdarg_copy() {
 // LLVM-LABEL: define dso_local void @stdarg_copy()
 // LLVM:   %[[SRC:.+]] = alloca [1 x %struct.__va_list_tag]{{.*}}, align 16
 // LLVM:   %[[DEST:.+]] = alloca [1 x %struct.__va_list_tag]{{.*}}, align 16
-// LLVM:   %[[SRC_PTR:.+]] = getelementptr {{.*}}%struct.__va_list_tag{{.?}}, ptr %[[SRC]]
-// LLVM:   %[[DEST_PTR:.+]] = getelementptr {{.*}}%struct.__va_list_tag{{.?}}, ptr %[[DEST]]
+// LLVMCIR: %[[SRC_PTR:.+]] = getelementptr {{.*}}%struct.__va_list_tag{{.?}}, ptr %[[SRC]]
+// OGCG:    %[[SRC_PTR:.+]] = getelementptr inbounds i8, ptr %[[SRC]], i64 0
+// LLVMCIR: %[[DEST_PTR:.+]] = getelementptr {{.*}}%struct.__va_list_tag{{.?}}, ptr %[[DEST]]
+// OGCG:    %[[DEST_PTR:.+]] = getelementptr inbounds i8, ptr %[[DEST]], i64 0
 // LLVM:   call void @llvm.va_copy.p0(ptr %[[SRC_PTR]], ptr %[[DEST_PTR]])
 // LLVM:   ret void
 
@@ -180,10 +186,12 @@ int varargs_new(char *fmt, ...) {
 // LLVM:   %[[VAAREA:.+]] = alloca [1 x %struct.__va_list_tag]{{.*}}, align 16
 // LLVM:   %[[RES_ADDR:.+]] = alloca i32{{.*}}, align 4
 // LLVM:   store ptr %{{.+}}, ptr %[[FMT_ADDR]], align 8
-// LLVM:   %[[VA_PTR0:.+]] = getelementptr {{.*}}%struct.__va_list_tag{{.?}}, ptr %[[VAAREA]]
+// LLVMCIR: %[[VA_PTR0:.+]] = getelementptr {{.*}}%struct.__va_list_tag{{.?}}, ptr %[[VAAREA]]
+// OGCG:    %[[VA_PTR0:.+]] = getelementptr inbounds i8, ptr %[[VAAREA]], i64 0
 // LLVM:   call void @llvm.va_start.p0(ptr %[[VA_PTR0]])
 // LLVM:   store i32 %{{.+}}, ptr %[[RES_ADDR]], align 4
-// LLVM:   %[[VA_PTR1:.+]] = getelementptr {{.*}}%struct.__va_list_tag{{.?}}, ptr %[[VAAREA]]
+// LLVMCIR: %[[VA_PTR1:.+]] = getelementptr {{.*}}%struct.__va_list_tag{{.?}}, ptr %[[VAAREA]]
+// OGCG:    %[[VA_PTR1:.+]] = getelementptr inbounds i8, ptr %[[VAAREA]], i64 0
 // LLVM:   call void @llvm.va_end.p0(ptr %[[VA_PTR1]])
 // LLVM:   %[[VAL:.+]] = load i32, ptr %[[RES_ADDR]], align 4
 // LLVM:   ret i32 %{{.+}}
@@ -208,11 +216,14 @@ void noargs(...) {
 
 // LLVM-LABEL: define dso_local void @noargs(...)
 // LLVM:   %[[VAAREA:.+]] = alloca [1 x %struct.__va_list_tag]{{.*}}, align 16
-// LLVM:   %[[VA_PTR0:.+]] = getelementptr {{.*}}%struct.__va_list_tag{{.?}}, ptr %[[VAAREA]]
+// LLVMCIR: %[[VA_PTR0:.+]] = getelementptr {{.*}}%struct.__va_list_tag{{.?}}, ptr %[[VAAREA]]
+// OGCG:    %[[VA_PTR0:.+]] = getelementptr inbounds i8, ptr %[[VAAREA]], i64 0
 // LLVM:   call void @llvm.va_start.p0(ptr %[[VA_PTR0]])
-// LLVM:   %[[VA_PTR1:.+]] = getelementptr {{.*}}%struct.__va_list_tag{{.?}}, ptr %[[VAAREA]]
+// LLVMCIR: %[[VA_PTR1:.+]] = getelementptr {{.*}}%struct.__va_list_tag{{.?}}, ptr %[[VAAREA]]
+// OGCG:    %[[VA_PTR1:.+]] = getelementptr inbounds i8, ptr %[[VAAREA]], i64 0
 // LLVM:   call void @llvm.va_start.p0(ptr %[[VA_PTR1]])
-// LLVM:   %[[VA_PTR2:.+]] = getelementptr {{.*}}%struct.__va_list_tag{{.?}}, ptr %[[VAAREA]]
+// LLVMCIR: %[[VA_PTR2:.+]] = getelementptr {{.*}}%struct.__va_list_tag{{.?}}, ptr %[[VAAREA]]
+// OGCG:    %[[VA_PTR2:.+]] = getelementptr inbounds i8, ptr %[[VAAREA]], i64 0
 // LLVM:   call void @llvm.va_end.p0(ptr %[[VA_PTR2]])
 // LLVM:   ret void
 
@@ -230,9 +241,11 @@ void with_param(int count, ...) {
 // LLVM:   %[[COUNT_ADDR:.+]] = alloca i32{{.*}}, align 4
 // LLVM:   %[[VAAREA:.+]] = alloca [1 x %struct.__va_list_tag]{{.*}}, align 16
 // LLVM:   store i32 %{{.+}}, ptr %[[COUNT_ADDR]], align 4
-// LLVM:   %[[VA_PTR0:.+]] = getelementptr {{.*}}%struct.__va_list_tag{{.?}}, ptr %[[VAAREA]]
+// LLVMCIR: %[[VA_PTR0:.+]] = getelementptr {{.*}}%struct.__va_list_tag{{.?}}, ptr %[[VAAREA]]
+// OGCG:    %[[VA_PTR0:.+]] = getelementptr inbounds i8, ptr %[[VAAREA]], i64 0
 // LLVM:   call void @llvm.va_start.p0(ptr %[[VA_PTR0]])
-// LLVM:   %[[VA_PTR1:.+]] = getelementptr {{.*}}%struct.__va_list_tag{{.?}}, ptr %[[VAAREA]]
+// LLVMCIR: %[[VA_PTR1:.+]] = getelementptr {{.*}}%struct.__va_list_tag{{.?}}, ptr %[[VAAREA]]
+// OGCG:    %[[VA_PTR1:.+]] = getelementptr inbounds i8, ptr %[[VAAREA]], i64 0
 // LLVM:   call void @llvm.va_end.p0(ptr %[[VA_PTR1]])
 // LLVM:   ret void
 
@@ -273,17 +286,19 @@ double varargs_double(int count, ...) {
 // CIR:   cir.load align(8) %[[RESULT_P]] : !cir.ptr<!cir.double>, !cir.double
 
 // LLVM-LABEL: define dso_local double @varargs_double(
-// LLVM:   %[[FP_OFFSET_P:.+]] = getelementptr inbounds nuw %struct.__va_list_tag, ptr %{{.+}}, i32 0, i32 1
+// LLVMCIR: %[[FP_OFFSET_P:.+]] = getelementptr inbounds nuw %struct.__va_list_tag, ptr %{{.+}}, i32 0, i32 1
+// OGCG:    %[[FP_OFFSET_P:.+]] = getelementptr inbounds nuw i8, ptr %{{.+}}, i64 4
 // LLVM:   %[[FP_OFFSET:.+]] = load i32, ptr %[[FP_OFFSET_P]], align 4
 // LLVM:   icmp ule i32 %[[FP_OFFSET]], 160
 // LLVMCIR: %[[RSA:.+]] = load ptr, ptr %{{.+}}, align 8
 // OGCG:    %[[RSA:.+]] = load ptr, ptr %{{.+}}, align 16
 // LLVMCIR: %[[FP64:.+]] = zext i32 %[[FP_OFFSET]] to i64
-// LLVMCIR: %[[REG_ADDR:.+]] = getelementptr i8, ptr %[[RSA]], i64 %[[FP64]]
-// OGCG:    %[[REG_ADDR:.+]] = getelementptr i8, ptr %[[RSA]], i32 %[[FP_OFFSET]]
+// OGCG:    %[[FP64:.+]] = sext i32 %[[FP_OFFSET]] to i64
+// LLVM:    %[[REG_ADDR:.+]] = getelementptr i8, ptr %[[RSA]], i64 %[[FP64]]
 // LLVM:   %[[FP_NEXT:.+]] = add i32 %[[FP_OFFSET]], 16
 // LLVM:   store i32 %[[FP_NEXT]], ptr %[[FP_OFFSET_P]], align 4
-// LLVM:   %[[OVERFLOW_P:.+]] = getelementptr inbounds nuw %struct.__va_list_tag, ptr %{{.+}}, i32 0, i32 2
+// LLVMCIR: %[[OVERFLOW_P:.+]] = getelementptr inbounds nuw %struct.__va_list_tag, ptr %{{.+}}, i32 0, i32 2
+// OGCG:    %[[OVERFLOW_P:.+]] = getelementptr inbounds nuw i8, ptr %{{.+}}, i64 8
 // LLVM:   %[[OVERFLOW:.+]] = load ptr, ptr %[[OVERFLOW_P]], align 8
 // LLVM:   %[[MEM_NEXT:.+]] = getelementptr i8, ptr %[[OVERFLOW]], i{{32|64}} 8
 // LLVM:   store ptr %[[MEM_NEXT]], ptr %[[OVERFLOW_P]], align 8
@@ -319,15 +334,16 @@ short varargs_short(int count, ...) {
 // CIR:   cir.load align(2) %[[RESULT_P]] : !cir.ptr<!s16i>, !s16i
 
 // LLVM-LABEL: define dso_local i16 @varargs_short(i32 noundef %{{.*}}, ...)
-// LLVM:   %[[GP_OFFSET_P:.+]] = getelementptr inbounds nuw %struct.__va_list_tag, ptr %{{.+}}, i32 0, i32 0
+// LLVMCIR: %[[GP_OFFSET_P:.+]] = getelementptr inbounds nuw %struct.__va_list_tag, ptr %{{.+}}, i32 0, i32 0
+// OGCG:    %[[GP_OFFSET_P:.+]] = getelementptr inbounds nuw i8, ptr %{{.+}}, i64 0
 // LLVMCIR: %[[GP_OFFSET:.+]] = load i32, ptr %[[GP_OFFSET_P]], align 4
 // OGCG:    %[[GP_OFFSET:.+]] = load i32, ptr %[[GP_OFFSET_P]], align 16
 // LLVM:   icmp ule i32 %[[GP_OFFSET]], 40
 // LLVMCIR: %[[RSA:.+]] = load ptr, ptr %{{.+}}, align 8
 // OGCG:    %[[RSA:.+]] = load ptr, ptr %{{.+}}, align 16
 // LLVMCIR: %[[GP64:.+]] = zext i32 %[[GP_OFFSET]] to i64
-// LLVMCIR: %[[REG_ADDR:.+]] = getelementptr i8, ptr %[[RSA]], i64 %[[GP64]]
-// OGCG:    %[[REG_ADDR:.+]] = getelementptr i8, ptr %[[RSA]], i32 %[[GP_OFFSET]]
+// OGCG:    %[[GP64:.+]] = sext i32 %[[GP_OFFSET]] to i64
+// LLVM:    %[[REG_ADDR:.+]] = getelementptr i8, ptr %[[RSA]], i64 %[[GP64]]
 // LLVM:   %[[GP_NEXT:.+]] = add i32 %[[GP_OFFSET]], 8
 // LLVMCIR: store i32 %[[GP_NEXT]], ptr %[[GP_OFFSET_P]], align 4
 // OGCG:    store i32 %[[GP_NEXT]], ptr %[[GP_OFFSET_P]], align 16

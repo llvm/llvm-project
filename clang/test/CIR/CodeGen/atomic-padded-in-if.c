@@ -1,9 +1,9 @@
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -emit-cir %s -o %t.cir
 // RUN: FileCheck --check-prefix=CIR --input-file=%t.cir %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -emit-llvm %s -o %t-cir.ll
-// RUN: FileCheck --check-prefix=LLVM --input-file=%t-cir.ll %s
+// RUN: FileCheck --check-prefixes=LLVM,LLVMCIR --input-file=%t-cir.ll %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-llvm %s -o %t.ll
-// RUN: FileCheck --check-prefix=LLVM --input-file=%t.ll %s
+// RUN: FileCheck --check-prefixes=LLVM,OGCG --input-file=%t.ll %s
 
 struct T {
   char a, b, c;
@@ -26,7 +26,8 @@ void to_atomic(int c, struct T v) {
 // LLVM-LABEL: define dso_local void @to_atomic(
 // LLVM:   br i1 %{{.*}}, label %{{.*}}, label %{{.*}}
 // LLVM:   call void @llvm.memset.p0.i64(ptr align 4 %[[A:.*]], i8 0, i64 4, i1 false)
-// LLVM:   %[[VALUE:.*]] = getelementptr inbounds nuw { %struct.T, [1 x i8] }, ptr %[[A]], i32 0, i32 0
+// LLVMCIR: %[[VALUE:.*]] = getelementptr inbounds nuw { %struct.T, [1 x i8] }, ptr %[[A]], i32 0, i32 0
+// OGCG:    %[[VALUE:.*]] = getelementptr inbounds nuw i8, ptr %[[A]], i64 0
 // LLVM:   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[VALUE]], ptr align 1 %{{.*}}, i64 3, i1 false)
 
 void from_atomic(int c, _Atomic(struct T) *p, struct T *r) {
@@ -49,7 +50,8 @@ void from_atomic(int c, _Atomic(struct T) *p, struct T *r) {
 // LLVM:   br i1 %{{.*}}, label %{{.*}}, label %{{.*}}
 // LLVM:   %[[ATOMIC:.*]] = load atomic i32, ptr %{{.*}} seq_cst, align 4
 // LLVM:   store i32 %[[ATOMIC]], ptr %[[TMP:.*]], align 4
-// LLVM:   %[[VALUE:.*]] = getelementptr inbounds nuw { %struct.T, [1 x i8] }, ptr %[[TMP]], i32 0, i32 0
+// LLVMCIR: %[[VALUE:.*]] = getelementptr inbounds nuw { %struct.T, [1 x i8] }, ptr %[[TMP]], i32 0, i32 0
+// OGCG:    %[[VALUE:.*]] = getelementptr inbounds nuw i8, ptr %[[TMP]], i64 0
 // LLVM:   call void @llvm.memcpy.p0.p0.i64(ptr align 1 %{{.*}}, ptr align 4 %[[VALUE]], i64 3, i1 false)
 
 void atomic_init(int c, _Atomic(struct T) *p, struct T v) {
@@ -69,5 +71,6 @@ void atomic_init(int c, _Atomic(struct T) *p, struct T v) {
 // LLVM-LABEL: define dso_local void @atomic_init(
 // LLVM:   br i1 %{{.*}}, label %{{.*}}, label %{{.*}}
 // LLVM:   call void @llvm.memset.p0.i64(ptr align 4 %[[P:.*]], i8 0, i64 4, i1 false)
-// LLVM:   %[[VALUE:.*]] = getelementptr inbounds nuw { %struct.T, [1 x i8] }, ptr %[[P]], i32 0, i32 0
+// LLVMCIR: %[[VALUE:.*]] = getelementptr inbounds nuw { %struct.T, [1 x i8] }, ptr %[[P]], i32 0, i32 0
+// OGCG:    %[[VALUE:.*]] = getelementptr inbounds nuw i8, ptr %[[P]], i64 0
 // LLVM:   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[VALUE]], ptr align 1 %{{.*}}, i64 3, i1 false)

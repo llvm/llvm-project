@@ -131,7 +131,7 @@ void l0() {
 // OGCG: define {{.*}} void @_Z2l0v()
 // OGCG:   %[[I:.*]] = alloca i32
 // OGCG:   %[[A:.*]] = alloca %[[REC_LAM_L0_A:.*]],
-// OGCG:   %[[I_ADDR:.*]] = getelementptr inbounds nuw %[[REC_LAM_L0_A]], ptr %[[A]], i32 0, i32 0
+// OGCG:   %[[I_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %[[A]], i64 0
 // OGCG:   store ptr %[[I]], ptr %[[I_ADDR]]
 // OGCG:   call void @"_ZZ2l0vENK3$_0clEv"(ptr {{.*}} %[[A]])
 // OGCG:   ret void
@@ -140,11 +140,11 @@ void l0() {
 // OGCG:   %[[THIS_ADDR:.*]] = alloca ptr
 // OGCG:   store ptr %[[THIS_ARG]], ptr %[[THIS_ADDR]]
 // OGCG:   %[[THIS:.*]] = load ptr, ptr %[[THIS_ADDR]]
-// OGCG:   %[[I_ADDR_ADDR:.*]] = getelementptr inbounds nuw %[[REC_LAM_L0_A]], ptr %[[THIS]], i32 0, i32 0
+// OGCG:   %[[I_ADDR_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 0
 // OGCG:   %[[I_ADDR:.*]] = load ptr, ptr %[[I_ADDR_ADDR]]
 // OGCG:   %[[I:.*]] = load i32, ptr %[[I_ADDR]]
 // OGCG:   %[[ADD:.*]] = add nsw i32 %[[I]], 1
-// OGCG:   %[[I_ADDR_ADDR:.*]] = getelementptr inbounds nuw %[[REC_LAM_L0_A]], ptr %[[THIS]], i32 0, i32 0
+// OGCG:   %[[I_ADDR_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 0
 // OGCG:   %[[I_ADDR:.*]] = load ptr, ptr %[[I_ADDR_ADDR]]
 // OGCG:   store i32 %[[ADD]], ptr %[[I_ADDR]]
 // OGCG:   ret void
@@ -181,9 +181,9 @@ auto g() {
 // OGCG:   %[[RETVAL:.*]] = alloca %[[REC_LAM_G:.*]],
 // OGCG:   %[[I:.*]] = alloca i32
 // OGCG:   store i32 12, ptr %[[I]]
-// OGCG:   %[[I_ADDR:.*]] = getelementptr inbounds nuw %[[REC_LAM_G]], ptr %[[RETVAL]], i32 0, i32 0
+// OGCG:   %[[I_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %[[RETVAL]], i64 0
 // OGCG:   store ptr %[[I]], ptr %[[I_ADDR]]
-// OGCG:   %[[COERCE_DIVE:.*]] = getelementptr inbounds nuw %[[REC_LAM_G]], ptr %[[RETVAL]], i32 0, i32 0
+// OGCG:   %[[COERCE_DIVE:.*]] = getelementptr inbounds nuw i8, ptr %[[RETVAL]], i64 0
 // OGCG:   %[[RET:.*]] = load ptr, ptr %[[COERCE_DIVE]]
 // OGCG:   ret ptr %[[RET]]
 
@@ -221,9 +221,9 @@ auto g2() {
 // OGCG:   %[[RETVAL:.*]] = alloca %[[REC_LAM_G2:.*]],
 // OGCG:   %[[I:.*]] = alloca i32
 // OGCG:   store i32 12, ptr %[[I]]
-// OGCG:   %[[I_ADDR:.*]] = getelementptr inbounds nuw %[[REC_LAM_G2]], ptr %[[RETVAL]], i32 0, i32 0
+// OGCG:   %[[I_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %[[RETVAL]], i64 0
 // OGCG:   store ptr %[[I]], ptr %[[I_ADDR]]
-// OGCG:   %[[COERCE_DIVE:.*]] = getelementptr inbounds nuw %[[REC_LAM_G2]], ptr %[[RETVAL]], i32 0, i32 0
+// OGCG:   %[[COERCE_DIVE:.*]] = getelementptr inbounds nuw i8, ptr %[[RETVAL]], i64 0
 // OGCG:   %[[RET:.*]] = load ptr, ptr %[[COERCE_DIVE]]
 // OGCG:   ret ptr %[[RET]]
 
@@ -288,7 +288,7 @@ int f() {
 // OGCG: define {{.*}} i32 @_Z1fv()
 // OGCG:   %[[TMP:.*]] = alloca %[[REC_LAM_G2]]
 // OGCG:   %[[RESULT:.*]] = call ptr @_Z2g2v()
-// OGCG:   %[[COERCE_DIVE:.*]] = getelementptr inbounds nuw %[[REC_LAM_G2]], ptr %[[TMP]], i32 0, i32 0
+// OGCG:   %[[COERCE_DIVE:.*]] = getelementptr inbounds nuw i8, ptr %[[TMP]], i64 0
 // OGCG:   store ptr %[[RESULT]], ptr %[[COERCE_DIVE]]
 // OGCG:   %[[RET:.*]] = call {{.*}} i32 @"_ZZ2g2vENK3$_0clEv"(ptr {{.*}} %[[TMP]])
 // OGCG:   ret i32 %[[RET]]
@@ -297,12 +297,12 @@ int f() {
 // OGCG:   %[[THIS_ALLOCA:.*]] = alloca ptr
 // OGCG:   store ptr %[[THIS_ARG]], ptr %[[THIS_ALLOCA]]
 // OGCG:   %[[THIS:.*]] = load ptr, ptr %[[THIS_ALLOCA]]
-// OGCG:   %[[I_ADDR_ADDR:.*]] = getelementptr inbounds nuw %[[REC_LAM_G2]], ptr %[[THIS]], i32 0, i32 0
+// OGCG:   %[[I_ADDR_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 0
 // OGCG:   %[[I_ADDR:.*]] = load ptr, ptr %[[I_ADDR_ADDR]]
 // OGCG:   %[[I:.*]] = load i32, ptr %[[I_ADDR]]
 // OGCG:   %[[ADD:.*]] = add nsw i32 %[[I]], 100
 // OGCG:   store i32 %[[ADD]], ptr %[[I_ADDR]]
-// OGCG:   %[[I_ADDR_ADDR:.*]] = getelementptr inbounds nuw %[[REC_LAM_G2]], ptr %[[THIS]], i32 0, i32 0
+// OGCG:   %[[I_ADDR_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 0
 // OGCG:   %[[I_ADDR:.*]] = load ptr, ptr %[[I_ADDR_ADDR]]
 // OGCG:   %[[I:.*]] = load i32, ptr %[[I_ADDR]]
 // OGCG:   ret i32 %[[I]]
@@ -359,7 +359,7 @@ struct A {
 // OGCG:   %[[LAM_ALLOCA:.*]] =  alloca %[[REC_LAM_A:.*]],
 // OGCG:   store ptr %[[THIS_ARG]], ptr %[[THIS_ALLOCA]]
 // OGCG:   %[[THIS:.*]] = load ptr, ptr %[[THIS_ALLOCA]]
-// OGCG:   %[[STRUCT_A:.*]] = getelementptr inbounds nuw %[[REC_LAM_A]], ptr %[[LAM_ALLOCA]], i32 0, i32 0
+// OGCG:   %[[STRUCT_A:.*]] = getelementptr inbounds nuw i8, ptr %[[LAM_ALLOCA]], i64 0
 // OGCG:   call void @llvm.memcpy.p0.p0.i64(ptr {{.*}} %[[STRUCT_A]], ptr {{.*}} %[[THIS]], i64 4, i1 false)
 // OGCG:   %[[LAM_RET:.*]] = call noundef i32 @_ZZN1A3fooEvENKUlvE_clEv(ptr {{.*}} %[[LAM_ALLOCA]])
 // OGCG:   ret i32 %[[LAM_RET]]
@@ -393,7 +393,7 @@ struct A {
 // OGCG:   %[[LAM_ALLOCA:.*]] =  alloca %[[REC_LAM_PTR_A:.*]],
 // OGCG:   store ptr %[[THIS_ARG]], ptr %[[THIS_ALLOCA]]
 // OGCG:   %[[THIS:.*]] = load ptr, ptr %[[THIS_ALLOCA]]
-// OGCG:   %[[STRUCT_A:.*]] = getelementptr inbounds nuw %[[REC_LAM_PTR_A]], ptr %[[LAM_ALLOCA]], i32 0, i32 0
+// OGCG:   %[[STRUCT_A:.*]] = getelementptr inbounds nuw i8, ptr %[[LAM_ALLOCA]], i64 0
 // OGCG:   store ptr %[[THIS]], ptr %[[STRUCT_A]]
 // OGCG:   %[[LAM_RET:.*]] = call noundef i32 @_ZZN1A3barEvENKUlvE_clEv(ptr {{.*}} %[[LAM_ALLOCA]])
 // OGCG:   ret i32 %[[LAM_RET]]
@@ -424,8 +424,8 @@ struct A {
 // OGCG:   %[[THIS_ALLOCA:.*]]  = alloca ptr
 // OGCG:   store ptr %[[THIS_ARG]], ptr %[[THIS_ALLOCA]]
 // OGCG:   %[[THIS:.*]] = load ptr, ptr %[[THIS_ALLOCA]]
-// OGCG:   %[[PTR_A:.*]] = getelementptr inbounds nuw %[[REC_LAM_A]], ptr %[[THIS]], i32 0, i32 0
-// OGCG:   %[[A_A_ADDR:.*]] = getelementptr inbounds nuw %struct.A, ptr %[[PTR_A]], i32 0, i32 0
+// OGCG:   %[[PTR_A:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 0
+// OGCG:   %[[A_A_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %[[PTR_A]], i64 0
 // OGCG:   %[[A_A:.*]] = load i32, ptr %[[A_A_ADDR]]
 // OGCG:   ret i32 %[[A_A]]
 
@@ -457,9 +457,9 @@ struct A {
 // OGCG:   %[[THIS_ALLOCA:.*]]  = alloca ptr
 // OGCG:   store ptr %[[THIS_ARG]], ptr %[[THIS_ALLOCA]]
 // OGCG:   %[[THIS:.*]] = load ptr, ptr %[[THIS_ALLOCA]]
-// OGCG:   %[[A_ADDR_ADDR:.*]] = getelementptr inbounds nuw %[[REC_LAM_PTR_A]], ptr %[[THIS]], i32 0, i32 0
+// OGCG:   %[[A_ADDR_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 0
 // OGCG:   %[[A_ADDR:.*]] = load ptr, ptr %[[A_ADDR_ADDR]]
-// OGCG:   %[[A_A_ADDR:.*]] = getelementptr inbounds nuw %struct.A, ptr %[[A_ADDR]], i32 0, i32 0
+// OGCG:   %[[A_A_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %[[A_ADDR]], i64 0
 // OGCG:   %[[A_A:.*]] = load i32, ptr %[[A_A_ADDR]]
 // OGCG:   ret i32 %[[A_A]]
 

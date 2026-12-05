@@ -30,10 +30,6 @@ ST<int> gb;
 double gc[100];
 
 // CK1: [[IDENT_T:%.+]] = type { i32, i32, i32, i32, ptr }
-// CK1: [[KMP_TASK_T_WITH_PRIVATES:%.+]] = type { [[KMP_TASK_T:%[^,]+]], [[KMP_PRIVATES_T:%.+]] }
-// CK1: [[KMP_TASK_T]] = type { ptr, ptr, i32, %{{[^,]+}}, %{{[^,]+}} }
-// CK1-32: [[KMP_PRIVATES_T]] = type { [1 x i64], [1 x ptr], [1 x ptr] }
-// CK1-64: [[KMP_PRIVATES_T]] = type { [1 x ptr], [1 x ptr], [1 x i64] }
 
 // CK1: [[SIZE00:@.+]] = {{.+}}constant [1 x i64] [i64 800]
 // CK1: [[MTYPE00:@.+]] = {{.+}}constant [1 x i64] [i64 2]
@@ -60,21 +56,22 @@ void foo(int arg) {
   // CK1-DAG: call i32 @__kmpc_omp_task(ptr @{{[^,]+}}, i32 %{{[^,]+}}, ptr [[TASK:%.+]])
   // CK1-DAG: [[TASK]] = call ptr @__kmpc_omp_target_task_alloc(ptr @{{[^,]+}}, i32 %{{[^,]+}}, i32 1, i[[sz:32|64]] {{36|64}}, i{{32|64}} 4, ptr [[OMP_TASK_ENTRY:@[^,]+]], i64 [[DEV:%.+]])
   // CK1-DAG: [[DEV]] = sext i32 [[DEV32:%.+]] to i64
-  // CK1-DAG: [[PRIVATES:%.+]] = getelementptr inbounds nuw [[KMP_TASK_T_WITH_PRIVATES]], ptr [[TASK]], i32 0, i32 1
-  // CK1-32-DAG: [[FPBPGEP:%.+]] = getelementptr inbounds nuw [[KMP_PRIVATES_T]], ptr [[PRIVATES]], i32 0, i32 1
-  // CK1-64-DAG: [[FPBPGEP:%.+]] = getelementptr inbounds nuw [[KMP_PRIVATES_T]], ptr [[PRIVATES]], i32 0, i32 0
+  // CK1-64-DAG: [[PRIVATES:%.+]] = getelementptr inbounds nuw i8, ptr [[TASK]], i64 40
+  // CK1-32-DAG: [[PRIVATES:%.+]] = getelementptr inbounds nuw i8, ptr [[TASK]], i32 20
+  // CK1-32-DAG: [[FPBPGEP:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i32 8
+  // CK1-64-DAG: [[FPBPGEP:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i64 0
   // CK1-DAG: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{4|8}} [[FPBPGEP]], ptr align {{4|8}} [[BPGEP:%.+]], i[[sz]] {{4|8}}, i1 false)
   // CK1-DAG: [[BPGEP]] = getelementptr inbounds [1 x ptr], ptr [[BP:%.+]], i32 0, i32 0
   // CK1-DAG: [[BPGEP:%.+]] = getelementptr inbounds [1 x ptr], ptr [[BP]], i32 0, i32 0
   // CK1-DAG: store ptr [[GC:@[^,]+]], ptr [[BPGEP]], align
-  // CK1-32-DAG: [[FPPGEP:%.+]] = getelementptr inbounds nuw [[KMP_PRIVATES_T]], ptr [[PRIVATES]], i32 0, i32 2
-  // CK1-64-DAG: [[FPPGEP:%.+]] = getelementptr inbounds nuw [[KMP_PRIVATES_T]], ptr [[PRIVATES]], i32 0, i32 1
+  // CK1-32-DAG: [[FPPGEP:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i32 12
+  // CK1-64-DAG: [[FPPGEP:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i64 8
   // CK1-DAG: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{4|8}} [[FPPGEP]], ptr align {{4|8}} [[PGEP:%.+]], i[[sz]] {{4|8}}, i1 false)
   // CK1-DAG: [[PGEP]] = getelementptr inbounds [1 x ptr], ptr [[P:%.+]], i32 0, i32 0
   // CK1-DAG: [[PGEP:%.+]] = getelementptr inbounds [1 x ptr], ptr [[P]], i32 0, i32 0
   // CK1-DAG: store ptr [[GC]], ptr [[PGEP]], align
-  // CK1-32-DAG: [[FPSZGEP:%.+]] = getelementptr inbounds nuw [[KMP_PRIVATES_T]], ptr [[PRIVATES]], i32 0, i32 0
-  // CK1-64-DAG: [[FPSZGEP:%.+]] = getelementptr inbounds nuw [[KMP_PRIVATES_T]], ptr [[PRIVATES]], i32 0, i32 2
+  // CK1-32-DAG: [[FPSZGEP:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i32 0
+  // CK1-64-DAG: [[FPSZGEP:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i64 16
   // CK1-DAG: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{4|8}} [[FPSZGEP]], ptr align {{4|8}} [[SIZE00]], i[[sz]] {{4|8}}, i1 false)
   #pragma omp target exit data if(1+3-5) device(arg) map(from: gc) nowait
   {++arg;}
@@ -145,7 +142,7 @@ void foo(int arg) {
   // CK1-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
   // CK1-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
   // CK1-DAG: [[VAR0]] = load ptr, ptr getelementptr inbounds nuw (i8, ptr @gb, i{{64|32}} {{8|4}})
-  // CK1-DAG: [[SEC0]] = getelementptr inbounds nuw double, ptr [[SEC00:%.+]], i{{.*}} 0
+  // CK1-DAG: [[SEC0]] = getelementptr inbounds nuw i8, ptr [[SEC00:%.+]], i{{.*}} 0
   // CK1-DAG: [[SEC00]] = load ptr, ptr getelementptr inbounds nuw (i8, ptr @gb, i{{64|32}} {{8|4}})
 
   // CK1: %{{.+}} = add nsw i32 %{{[^,]+}}, 1
@@ -267,10 +264,12 @@ int bar(int arg){
 // CK2-DAG: store ptr [[VAR0:%[^,]+]], ptr [[BP0]]
 // CK2-DAG: store ptr [[SEC0:%[^,]+]], ptr [[P0]]
 // CK2-DAG: [[VAR0]] = load ptr, ptr [[VAR00:%[^,]+]]
-// CK2-DAG: [[VAR00]] = getelementptr inbounds nuw [[ST]], ptr %{{.*}}, i32 0, i32 1
-// CK2-DAG: [[SEC0]] = getelementptr inbounds nuw double, ptr [[SEC00:%.+]], i{{.+}} 1
+// CK2-64-DAG: [[VAR00]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 8
+// CK2-32-DAG: [[VAR00]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i32 4
+// CK2-DAG: [[SEC0]] = getelementptr inbounds nuw i8, ptr [[SEC00:%.+]], i{{.+}} 8
 // CK2-DAG: [[SEC00]] = load ptr, ptr [[SEC000:%[^,]+]]
-// CK2-DAG: [[SEC000]] = getelementptr inbounds nuw [[ST]], ptr %{{.*}}, i32 0, i32 1
+// CK2-64-DAG: [[SEC000]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 8
+// CK2-32-DAG: [[SEC000]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i32 4
 
 // CK2: br label %[[IFEND:[^,]+]]
 
@@ -364,10 +363,12 @@ int bar(int arg){
 // CK4-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK4-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
 // CK4-DAG: [[VAR0]] = load ptr, ptr [[VAR00:%[^,]+]]
-// CK4-DAG: [[VAR00]] = getelementptr inbounds nuw [[STT]], ptr %{{.*}}, i32 0, i32 1
-// CK4-DAG: [[SEC0]] = getelementptr inbounds nuw double, ptr [[SEC00:%.+]], i{{.+}} 1
+// CK4-64-DAG: [[VAR00]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 8
+// CK4-32-DAG: [[VAR00]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i32 4
+// CK4-DAG: [[SEC0]] = getelementptr inbounds nuw i8, ptr [[SEC00:%.+]], i{{.+}} 8
 // CK4-DAG: [[SEC00]] = load ptr, ptr [[SEC000:%[^,]+]]
-// CK4-DAG: [[SEC000]] = getelementptr inbounds nuw [[STT]], ptr %{{.*}}, i32 0, i32 1
+// CK4-64-DAG: [[SEC000]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 8
+// CK4-32-DAG: [[SEC000]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i32 4
 
 // CK4: br label %[[IFEND:[^,]+]]
 

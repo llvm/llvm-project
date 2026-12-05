@@ -265,11 +265,11 @@ void l4() {
 // OGCG:   %[[N_ADDR:.*]] = alloca i32
 // OGCG:   store ptr %[[A_ADDR]], ptr %[[RANGE_ADDR]]
 // OGCG:   %[[BEGIN:.*]] = load ptr, ptr %[[RANGE_ADDR]]
-// OGCG:   %[[BEGIN_CAST:.*]] = getelementptr inbounds [10 x i32], ptr %[[BEGIN]], i64 0, i64 0
+// OGCG:   %[[BEGIN_CAST:.*]] = getelementptr inbounds i8, ptr %[[BEGIN]], i64 0
 // OGCG:   store ptr %[[BEGIN_CAST]], ptr %[[BEGIN_ADDR]]
 // OGCG:   %[[RANGE:.*]] = load ptr, ptr %[[RANGE_ADDR]]
-// OGCG:   %[[RANGE_CAST:.*]] = getelementptr inbounds [10 x i32], ptr %[[RANGE]], i64 0, i64 0
-// OGCG:   %[[END_PTR:.*]] = getelementptr inbounds i32, ptr %[[RANGE_CAST]], i64 10
+// OGCG:   %[[RANGE_CAST:.*]] = getelementptr inbounds i8, ptr %[[RANGE]], i64 0
+// OGCG:   %[[END_PTR:.*]] = getelementptr inbounds i8, ptr %[[RANGE_CAST]], i64 40
 // OGCG:   store ptr %[[END_PTR]], ptr %[[END_ADDR]]
 // OGCG:   br label %[[COND:.*]]
 // OGCG: [[COND]]:
@@ -284,7 +284,7 @@ void l4() {
 // OGCG:   br label %[[STEP:.*]]
 // OGCG: [[STEP]]:
 // OGCG:   %[[BEGIN:.*]] = load ptr, ptr %[[BEGIN_ADDR]]
-// OGCG:   %[[NEXT:.*]] = getelementptr inbounds nuw i32, ptr %[[BEGIN]], i32 1
+// OGCG:   %[[NEXT:.*]] = getelementptr inbounds nuw i8, ptr %[[BEGIN]], i64 4
 // OGCG:   store ptr %[[NEXT]], ptr %[[BEGIN_ADDR]]
 // OGCG:   br label %[[COND]]
 // OGCG: [[END]]:
@@ -376,11 +376,11 @@ void l5() {
 // OGCG:   call void @llvm.memcpy.p0.p0.i64
 // OGCG:   store ptr %[[ARR_ADDR]], ptr %[[RANGE_ADDR]]
 // OGCG:   %[[BEGIN:.*]] = load ptr, ptr %[[RANGE_ADDR]]
-// OGCG:   %[[BEGIN_CAST:.*]] = getelementptr inbounds [4 x i32], ptr %[[BEGIN]], i64 0, i64 0
+// OGCG:   %[[BEGIN_CAST:.*]] = getelementptr inbounds i8, ptr %[[BEGIN]], i64 0
 // OGCG:   store ptr %[[BEGIN_CAST]], ptr %[[BEGIN_ADDR]]
 // OGCG:   %[[RANGE:.*]] = load ptr, ptr %[[RANGE_ADDR]]
-// OGCG:   %[[RANGE_CAST:.*]] = getelementptr inbounds [4 x i32], ptr %[[RANGE]], i64 0, i64 0
-// OGCG:   %[[END_PTR:.*]] = getelementptr inbounds i32, ptr %[[RANGE_CAST]], i64 4
+// OGCG:   %[[RANGE_CAST:.*]] = getelementptr inbounds i8, ptr %[[RANGE]], i64 0
+// OGCG:   %[[END_PTR:.*]] = getelementptr inbounds i8, ptr %[[RANGE_CAST]], i64 16
 // OGCG:   store ptr %[[END_PTR]], ptr %[[END_ADDR]]
 // OGCG:   br label %[[COND:.*]]
 // OGCG: [[COND]]:
@@ -395,7 +395,7 @@ void l5() {
 // OGCG:   br label %[[STEP:.*]]
 // OGCG: [[STEP]]:
 // OGCG:   %[[BEGIN:.*]] = load ptr, ptr %[[BEGIN_ADDR]]
-// OGCG:   %[[NEXT:.*]] = getelementptr inbounds nuw i32, ptr %[[BEGIN]], i32 1
+// OGCG:   %[[NEXT:.*]] = getelementptr inbounds nuw i8, ptr %[[BEGIN]], i64 4
 // OGCG:   store ptr %[[NEXT]], ptr %[[BEGIN_ADDR]]
 // OGCG:   br label %[[COND]]
 // OGCG: [[END]]:

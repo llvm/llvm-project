@@ -259,7 +259,7 @@ int test3() { return ({ struct S s = {1}; s; }).x; }
 // OGCG:   %[[S:.+]] = alloca %struct.S
 // OGCG:   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[S]], ptr align 4 @__const.test3.s, i64 4, i1 false)
 // OGCG:   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[REF_TMP]], ptr align 4 %[[S]], i64 4, i1 false)
-// OGCG:   %[[GEP:.+]] = getelementptr inbounds nuw %struct.S, ptr %[[REF_TMP]], i32 0, i32 0
+// OGCG:   %[[GEP:.+]] = getelementptr inbounds nuw i8, ptr %[[REF_TMP]], i64 0
 // OGCG:   %[[XVAL:.+]] = load i32, ptr %[[GEP]]
 // OGCG:   ret i32 %[[XVAL]]
 

@@ -55,9 +55,11 @@ void copy_local(void) {
 // LLVM-LABEL: define dso_local void @copy_local()
 // LLVM:   %[[A:.*]] = alloca [10 x <1 x i8>], align 1
 // LLVM:   %[[G_VAL:.*]] = load <1 x i8>, ptr @g, align 1
-// LLVM:   %[[ELT:.*]] = getelementptr inbounds [10 x <1 x i8>], ptr %[[A]], i64 0, i64 2
+// LLVMCIR: %[[ELT:.*]] = getelementptr inbounds [10 x <1 x i8>], ptr %[[A]], i64 0, i64 2
+// OGCG:    %[[ELT:.*]] = getelementptr inbounds i8, ptr %[[A]], i64 2
 // LLVM:   store <1 x i8> %[[G_VAL]], ptr %[[ELT]], align 1
-// LLVM:   %[[ELT2:.*]] = getelementptr inbounds [10 x <1 x i8>], ptr %[[A]], i64 0, i64 2
+// LLVMCIR: %[[ELT2:.*]] = getelementptr inbounds [10 x <1 x i8>], ptr %[[A]], i64 0, i64 2
+// OGCG:    %[[ELT2:.*]] = getelementptr inbounds i8, ptr %[[A]], i64 2
 // LLVM:   %[[ELT_VAL:.*]] = load <1 x i8>, ptr %[[ELT2]], align 1
 // LLVM:   store <1 x i8> %[[ELT_VAL]], ptr @g, align 1
 
@@ -141,7 +143,8 @@ void struct_init(void) {
 
 // LLVM-LABEL: define dso_local void @struct_init()
 // LLVM:      %[[CL:.*]] = alloca %struct.S, align 1
-// LLVM:      %[[X:.*]] = getelementptr inbounds nuw %struct.S, ptr %[[CL]], i32 0, i32 0
+// LLVMCIR:   %[[X:.*]] = getelementptr inbounds nuw %struct.S, ptr %[[CL]], i32 0, i32 0
+// OGCG:      %[[X:.*]] = getelementptr inbounds nuw i8, ptr %[[CL]], i64 0
 // LLVM:      %[[G_VAL:.*]] = load <1 x i8>, ptr @g, align 1
 // LLVM:      store <1 x i8> %[[G_VAL]], ptr %[[X]], align 1
 // LLVM:      call void @llvm.memcpy.p0.p0.i64(ptr align 1 @s, ptr align 1 %[[CL]], i64 1, i1 false)
@@ -238,11 +241,14 @@ __mfp8 va_mfp8(int n, ...) {
 // CIR:   cir.load align(8) %{{.*}} : !cir.ptr<!cir.mfp8>, !cir.mfp8
 
 // LLVM-LABEL: define dso_local <1 x i8> @va_mfp8(
-// LLVM:   %[[VR_OFFS_P:.*]] = getelementptr inbounds nuw %struct.__va_list, ptr %{{.*}}, i32 0, i32 4
+// LLVMCIR: %[[VR_OFFS_P:.*]] = getelementptr inbounds nuw %struct.__va_list, ptr %{{.*}}, i32 0, i32 4
+// OGCG:    %[[VR_OFFS_P:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 28
 // LLVM:   %[[VR_OFFS:.*]] = load i32, ptr %[[VR_OFFS_P]], align 4
 // LLVM:   %{{.*}} = add i32 %[[VR_OFFS]], 16
-// LLVM:   getelementptr inbounds nuw %struct.__va_list, ptr %{{.*}}, i32 0, i32 2
-// LLVM:   getelementptr inbounds nuw %struct.__va_list, ptr %{{.*}}, i32 0, i32 0
+// LLVMCIR: getelementptr inbounds nuw %struct.__va_list, ptr %{{.*}}, i32 0, i32 2
+// OGCG:    getelementptr inbounds nuw i8, ptr %{{.*}}, i64 16
+// LLVMCIR: getelementptr inbounds nuw %struct.__va_list, ptr %{{.*}}, i32 0, i32 0
+// OGCG:    getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
 // LLVM:   getelementptr {{.*}}i8, ptr %{{.*}}, i64 8
 // LLVM:   load <1 x i8>, ptr %{{.*}}, align 8
 

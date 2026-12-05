@@ -319,21 +319,21 @@ D::D() {}
 // OGCG-COMMON:   store ptr %[[VTT_ARG]], ptr %[[VTT_ADDR]]
 // OGCG-COMMON:   %[[THIS:.*]] = load ptr, ptr %[[THIS_ADDR]]
 // OGCG-COMMON:   %[[VTT:.*]] = load ptr, ptr %[[VTT_ADDR]]
-// OGCG-COMMON:   %[[B_VTT:.*]] = getelementptr inbounds ptr, ptr %[[VTT]], i64 1
+// OGCG-COMMON:   %[[B_VTT:.*]] = getelementptr inbounds i8, ptr %[[VTT]], i64 8
 // OGCG-COMMON:   call void @_ZN1BC2Ev(ptr {{.*}} %[[THIS]], ptr {{.*}} %[[B_VTT]])
 // OGCG-COMMON:   %[[C_ADDR:.*]] = getelementptr inbounds i8, ptr %[[THIS]], i64 16
-// OGCG-COMMON:   %[[C_VTT:.*]] = getelementptr inbounds ptr, ptr %[[VTT]], i64 3
+// OGCG-COMMON:   %[[C_VTT:.*]] = getelementptr inbounds i8, ptr %[[VTT]], i64 24
 // OGCG-COMMON:   call void @_ZN1CC2Ev(ptr {{.*}} %[[C_ADDR]], ptr {{.*}} %[[C_VTT]])
 // OGCG-COMMON:   %[[VPTR:.*]] = load ptr, ptr %[[VTT]]
 // OGCG-COMMON:   store ptr %[[VPTR]], ptr %[[THIS]]
-// OGCG-COMMON:   %[[D_VPTR_ADDR:.*]] = getelementptr inbounds ptr, ptr %[[VTT]], i64 5
+// OGCG-COMMON:   %[[D_VPTR_ADDR:.*]] = getelementptr inbounds i8, ptr %[[VTT]], i64 40
 // OGCG-COMMON:   %[[D_VPTR:.*]] = load ptr, ptr %[[D_VPTR_ADDR]]
 // OGCG-COMMON:   %[[D_VPTR_ADDR2:.*]] = load ptr, ptr %[[THIS]]
 // OGCG-COMMON:   %[[BASE_OFFSET_ADDR:.*]] = getelementptr i8, ptr %[[D_VPTR_ADDR2]], i64 -24
 // OGCG-COMMON:   %[[BASE_OFFSET:.*]] = load i64, ptr %[[BASE_OFFSET_ADDR]]
 // OGCG-COMMON:   %[[BASE_PTR:.*]] = getelementptr inbounds i8, ptr %[[THIS]], i64 %[[BASE_OFFSET]]
 // OGCG-COMMON:   store ptr %[[D_VPTR]], ptr %[[BASE_PTR]]
-// OGCG-COMMON:   %[[C_VPTR_ADDR:.*]] = getelementptr inbounds ptr, ptr %[[VTT]], i64 6
+// OGCG-COMMON:   %[[C_VPTR_ADDR:.*]] = getelementptr inbounds i8, ptr %[[VTT]], i64 48
 // OGCG-COMMON:   %[[C_VPTR:.*]] = load ptr, ptr %[[C_VPTR_ADDR]]
 // OGCG-COMMON:   %[[C_ADDR:.*]] = getelementptr inbounds i8, ptr %[[THIS]], i64 16
 // OGCG-COMMON:   store ptr %[[C_VPTR]], ptr %[[C_ADDR]]
@@ -392,7 +392,7 @@ D::D() {}
 // OGCG-COMMON:   %[[VTT:.*]] = load ptr, ptr %[[VTT_ADDR]]
 // OGCG-COMMON:   %[[VPTR:.*]] = load ptr, ptr %[[VTT]]
 // OGCG-COMMON:   store ptr %[[VPTR]], ptr %[[THIS]]
-// OGCG-COMMON:   %[[B_VPTR_ADDR:.*]] = getelementptr inbounds ptr, ptr %[[VTT]], i64 1
+// OGCG-COMMON:   %[[B_VPTR_ADDR:.*]] = getelementptr inbounds i8, ptr %[[VTT]], i64 8
 // OGCG-COMMON:   %[[B_VPTR:.*]] = load ptr, ptr %[[B_VPTR_ADDR]]
 // OGCG-COMMON:   %[[VPTR:.*]] = load ptr, ptr %[[THIS]]
 // OGCG-COMMON:   %[[BASE_OFFSET_ADDR:.*]] = getelementptr i8, ptr %[[VPTR]], i64 -24
@@ -454,7 +454,7 @@ D::D() {}
 // OGCG-COMMON:   %[[VTT:.*]] = load ptr, ptr %[[VTT_ADDR]]
 // OGCG-COMMON:   %[[VPTR:.*]] = load ptr, ptr %[[VTT]]
 // OGCG-COMMON:   store ptr %[[VPTR]], ptr %[[THIS]]
-// OGCG-COMMON:   %[[B_VPTR_ADDR:.*]] = getelementptr inbounds ptr, ptr %[[VTT]], i64 1
+// OGCG-COMMON:   %[[B_VPTR_ADDR:.*]] = getelementptr inbounds i8, ptr %[[VTT]], i64 8
 // OGCG-COMMON:   %[[B_VPTR:.*]] = load ptr, ptr %[[B_VPTR_ADDR]]
 // OGCG-COMMON:   %[[VPTR:.*]] = load ptr, ptr %[[THIS]]
 // OGCG-COMMON:   %[[BASE_OFFSET_ADDR:.*]] = getelementptr i8, ptr %[[VPTR]], i64 -24

@@ -3,7 +3,7 @@
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -O1 -disable-llvm-passes -fclangir -emit-llvm %s -o %t-cir.ll
 // RUN: FileCheck --input-file=%t-cir.ll %s -check-prefixes=LLVM,CIR-LLVM
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -O1 -disable-llvm-passes -emit-llvm %s -o %t.ll
-// RUN: FileCheck --input-file=%t.ll %s -check-prefix=LLVM
+// RUN: FileCheck --input-file=%t.ll %s -check-prefixes=LLVM,OGCG
 
 // Without struct-path TBAA, member accesses use scalar access tags.
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -O1 -disable-llvm-passes -no-struct-path-tbaa -fclangir -emit-cir %s -o %t-no-path.cir
@@ -124,7 +124,8 @@ void references(WithRef &w) { w.r = 1; }
 // CIR: cir.store {{.*}} : !s32i, !cir.ptr<!s32i> tbaa(#[[INT_TAG]])
 
 // LLVM-LABEL: define {{.*}}void @_Z10referencesR7WithRef(
-// LLVM: getelementptr inbounds nuw %struct.WithRef
+// CIR-LLVM: getelementptr inbounds nuw %struct.WithRef
+// OGCG:     getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
 // LLVM-NEXT: load ptr, ptr %{{.*}}, align 8, !tbaa [[WITHREF_R_TAG:![0-9]+]]
 // LLVM: store i32 1, ptr %{{.*}}, align 4, !tbaa [[INT_TAG]]
 

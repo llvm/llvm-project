@@ -52,18 +52,21 @@ int va_int(int count, ...) {
 // CIR:   %{{.*}} = cir.load align(8) %[[ADDR_I]] : !cir.ptr<!s32i>, !s32i
 
 // LLVM-LABEL: define {{.*}} i32 @va_int(
-// LLVM:   %[[GR_OFFS_P:.*]] = getelementptr inbounds nuw %struct.__va_list, ptr %[[ARGS:.*]], i32 0, i32 3
+// LLVMCIR: %[[GR_OFFS_P:.*]] = getelementptr inbounds nuw %struct.__va_list, ptr %[[ARGS:.*]], i32 0, i32 3
+// OGCG:    %[[GR_OFFS_P:.*]] = getelementptr inbounds nuw i8, ptr %[[ARGS:.*]], i64 24
 // LLVM:   %[[GR_OFFS:.*]] = load i32, ptr %[[GR_OFFS_P]], align 8
 // LLVM:   %{{.*}} = icmp sge i32 %[[GR_OFFS]], 0
 // LLVM:   %[[NEW_OFFS:.*]] = add i32 %[[GR_OFFS]], 8
 // LLVM:   store i32 %[[NEW_OFFS]], ptr %[[GR_OFFS_P]], align 8
 // LLVM:   %{{.*}} = icmp sle i32 %[[NEW_OFFS]], 0
-// LLVM:   %[[GR_TOP_P:.*]] = getelementptr inbounds nuw %struct.__va_list, ptr %[[ARGS]], i32 0, i32 1
+// LLVMCIR: %[[GR_TOP_P:.*]] = getelementptr inbounds nuw %struct.__va_list, ptr %[[ARGS]], i32 0, i32 1
+// OGCG:    %[[GR_TOP_P:.*]] = getelementptr inbounds nuw i8, ptr %[[ARGS]], i64 8
 // LLVM:   %[[GR_TOP:.*]] = load ptr, ptr %[[GR_TOP_P]], align 8
 // LLVMCIR: %[[GR_OFFS_EXT:.*]] = sext i32 %[[GR_OFFS]] to i64
 // LLVMCIR: %[[REG_ADDR:.*]] = getelementptr inbounds i8, ptr %[[GR_TOP]], i64 %[[GR_OFFS_EXT]]
-// OGCG:  %[[REG_ADDR:.*]] = getelementptr inbounds i8, ptr %[[GR_TOP]], i32 %[[GR_OFFS]]
-// LLVM:   %[[STACK_P:.*]] = getelementptr inbounds nuw %struct.__va_list, ptr %[[ARGS]], i32 0, i32 0
+// OGCG:  %[[REG_ADDR:.*]] = getelementptr inbounds i8, ptr %[[GR_TOP]], i64 %{{[0-9]+}}
+// LLVMCIR: %[[STACK_P:.*]] = getelementptr inbounds nuw %struct.__va_list, ptr %[[ARGS]], i32 0, i32 0
+// OGCG:    %[[STACK_P:.*]] = getelementptr inbounds nuw i8, ptr %[[ARGS]], i64 0
 // LLVM:   %[[STACK:.*]] = load ptr, ptr %[[STACK_P]], align 8
 // LLVM:  %[[NEW_STACK:.*]] = getelementptr inbounds i8, ptr %[[STACK]], i64 8
 // LLVM:   store ptr %[[NEW_STACK]], ptr %[[STACK_P]], align 8
@@ -92,12 +95,15 @@ double va_double(int count, ...) {
 // CIR:   cir.load align(8) %{{.*}} : !cir.ptr<!cir.double>, !cir.double
 
 // LLVM-LABEL: define {{.*}} double @va_double(
-// LLVM:   %[[VR_OFFS_P:.*]] = getelementptr inbounds nuw %struct.__va_list, ptr %[[ARGS:.*]], i32 0, i32 4
+// LLVMCIR: %[[VR_OFFS_P:.*]] = getelementptr inbounds nuw %struct.__va_list, ptr %[[ARGS:.*]], i32 0, i32 4
+// OGCG:    %[[VR_OFFS_P:.*]] = getelementptr inbounds nuw i8, ptr %[[ARGS:.*]], i64 28
 // LLVM:   %[[VR_OFFS:.*]] = load i32, ptr %[[VR_OFFS_P]], align 4
 // LLVM:   %[[NEW_OFFS:.*]] = add i32 %[[VR_OFFS]], 16
 // LLVM:   store i32 %[[NEW_OFFS]], ptr %[[VR_OFFS_P]], align 4
-// LLVM:   getelementptr inbounds nuw %struct.__va_list, ptr %[[ARGS]], i32 0, i32 2
-// LLVM:   %[[STACK_P:.*]] = getelementptr inbounds nuw %struct.__va_list, ptr %[[ARGS]], i32 0, i32 0
+// LLVMCIR: getelementptr inbounds nuw %struct.__va_list, ptr %[[ARGS]], i32 0, i32 2
+// OGCG:    getelementptr inbounds nuw i8, ptr %[[ARGS]], i64 16
+// LLVMCIR: %[[STACK_P:.*]] = getelementptr inbounds nuw %struct.__va_list, ptr %[[ARGS]], i32 0, i32 0
+// OGCG:    %[[STACK_P:.*]] = getelementptr inbounds nuw i8, ptr %[[ARGS]], i64 0
 // LLVM:   %[[STACK:.*]] = load ptr, ptr %[[STACK_P]], align 8
 // LLVM:   getelementptr inbounds i8, ptr %[[STACK]], i64 8
 // LLVM:   %[[ADDR:.*]] = phi ptr
@@ -161,11 +167,13 @@ struct HFA va_hfa(int count, ...) {
 
 // LLVM-LABEL: define {{.*}} %struct.HFA @va_hfa(
 // LLVM:  %[[HFA_TMP:.*]] = alloca [3 x float], align 4
-// LLVM:   %[[VR_OFFS_P:.*]] = getelementptr inbounds nuw %struct.__va_list, ptr %[[ARGS:.*]], i32 0, i32 4
+// LLVMCIR: %[[VR_OFFS_P:.*]] = getelementptr inbounds nuw %struct.__va_list, ptr %[[ARGS:.*]], i32 0, i32 4
+// OGCG:    %[[VR_OFFS_P:.*]] = getelementptr inbounds nuw i8, ptr %[[ARGS:.*]], i64 28
 // LLVM:   %[[VR_OFFS:.*]] = load i32, ptr %[[VR_OFFS_P]], align 4
 // LLVM:   %[[NEW_OFFS:.*]] = add i32 %[[VR_OFFS]], 48
 // LLVM:   store i32 %[[NEW_OFFS]], ptr %[[VR_OFFS_P]], align 4
-// LLVM:   getelementptr inbounds nuw %struct.__va_list, ptr %[[ARGS]], i32 0, i32 2
+// LLVMCIR: getelementptr inbounds nuw %struct.__va_list, ptr %[[ARGS]], i32 0, i32 2
+// OGCG:    getelementptr inbounds nuw i8, ptr %[[ARGS]], i64 16
 // LLVM:  getelementptr inbounds i8, ptr %[[REG_ADDR:[0-9]+]], i64 0
 // LLVM:   %[[ELEM0:.*]] = load float, ptr %{{.*}}, align 16
 // LLVM:   store float %[[ELEM0]], ptr %{{.*}}, align 4
@@ -222,7 +230,7 @@ struct Align16 va_align16(int count, ...) {
 // LLVM:   store i32 %[[NEW_OFFS]], ptr %{{.*}}, align 8
 // LLVMCIR: %[[ALIGNED_EXT:.*]] = sext i32 %[[ALIGNED]] to i64
 // LLVMCIR: %[[REG_ADDR:.*]] = getelementptr inbounds i8, ptr %{{.*}}, i64 %[[ALIGNED_EXT]]
-// OGCG:  %[[REG_ADDR:.*]] = getelementptr inbounds i8, ptr %{{.*}}, i32 %[[ALIGNED]]
+// OGCG:  %[[REG_ADDR:.*]] = getelementptr inbounds i8, ptr %{{.*}}, i64 %{{[0-9]+}}
 // LLVM:   %[[STACK_ALIGNED:.*]] = call ptr @llvm.ptrmask.p0.i64(ptr %{{.*}}, i64 -16)
 // LLVM:   getelementptr inbounds i8, ptr %[[STACK_ALIGNED]], i64 16
 // LLVMCIR: %[[ADDR:.*]] = phi ptr [ %[[STACK_ALIGNED]], %{{.*}} ], [ %[[REG_ADDR]], %{{.*}} ]
@@ -256,7 +264,8 @@ struct Big va_big(int count, ...) {
 // LLVM-LABEL: define {{.*}} void @va_big(
 // LLVM:   %[[GR_OFFS:.*]] = load i32, ptr %{{.*}}, align 8
 // LLVM:   add i32 %[[GR_OFFS]], 8
-// LLVM:   %[[STACK_P:.*]] = getelementptr inbounds nuw %struct.__va_list, ptr %{{.*}}, i32 0, i32 0
+// LLVMCIR: %[[STACK_P:.*]] = getelementptr inbounds nuw %struct.__va_list, ptr %{{.*}}, i32 0, i32 0
+// OGCG:    %[[STACK_P:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
 // LLVM:   %[[STACK:.*]] = load ptr, ptr %[[STACK_P]], align 8
 // LLVM:   getelementptr inbounds i8, ptr %[[STACK]], i64 8
 // LLVM:   %[[ADDR:.*]] = phi ptr

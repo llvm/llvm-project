@@ -92,6 +92,6 @@ void implicit_maps_variable_length_array (int a){
 // CK13: {{.+}} = load i[[sz]],  ptr [[ADDR0]],
 // CK13: {{.+}} = load i[[sz]],  ptr [[ADDR1]],
 // CK13: [[REF:%.+]] = load ptr, ptr [[ADDR2]],
-// CK13: {{.+}} = getelementptr inbounds double, ptr [[REF]], i[[sz]] %{{.+}}
+// CK13: {{.+}} = getelementptr inbounds [8 x i8], ptr [[REF]], i[[sz]] %{{.+}}
 #endif // CK13
 #endif

@@ -91,16 +91,16 @@ void test__cpuid_with_cpu_info_as_pointer(int cpuInfo[4], int functionId) {
     // OGCG: [[ASM_RESULTS:%.*]] = call { i32, i32, i32, i32 } asm "{{.*}}cpuid{{.*}}", "={ax},=r,={cx},={dx},0,2"(i32 [[FUNCTION_ID_ARG]], i32 0)
     // OGCG: [[CPU_INFO_PTR:%.*]] = load ptr
     // OGCG: [[RESULT_0:%.*]] = extractvalue { i32, i32, i32, i32 } [[ASM_RESULTS]], 0
-    // OGCG: [[ADDR_PTR_0:%.*]] = getelementptr inbounds i32, ptr [[CPU_INFO_PTR]], i32 0
+    // OGCG: [[ADDR_PTR_0:%.*]] = getelementptr inbounds i8, ptr [[CPU_INFO_PTR]], i64 0
     // OGCG: store i32 [[RESULT_0]], ptr [[ADDR_PTR_0]], align 4
     // OGCG: [[RESULT_1:%.*]] = extractvalue { i32, i32, i32, i32 } [[ASM_RESULTS]], 1
-    // OGCG: [[ADDR_PTR_1:%.*]] = getelementptr inbounds i32, ptr [[CPU_INFO_PTR]], i32 1
+    // OGCG: [[ADDR_PTR_1:%.*]] = getelementptr inbounds i8, ptr [[CPU_INFO_PTR]], i64 4
     // OGCG: store i32 [[RESULT_1]], ptr [[ADDR_PTR_1]], align 4
     // OGCG: [[RESULT_2:%.*]] = extractvalue { i32, i32, i32, i32 } [[ASM_RESULTS]], 2
-    // OGCG: [[ADDR_PTR_2:%.*]] = getelementptr inbounds i32, ptr [[CPU_INFO_PTR]], i32 2
+    // OGCG: [[ADDR_PTR_2:%.*]] = getelementptr inbounds i8, ptr [[CPU_INFO_PTR]], i64 8
     // OGCG: store i32 [[RESULT_2]], ptr [[ADDR_PTR_2]], align 4
     // OGCG: [[RESULT_3:%.*]] = extractvalue { i32, i32, i32, i32 } [[ASM_RESULTS]], 3
-    // OGCG: [[ADDR_PTR_3:%.*]] = getelementptr inbounds i32, ptr [[CPU_INFO_PTR]], i32 3
+    // OGCG: [[ADDR_PTR_3:%.*]] = getelementptr inbounds i8, ptr [[CPU_INFO_PTR]], i64 12
     // OGCG: store i32 [[RESULT_3]], ptr [[ADDR_PTR_3]], align 4
 }
 
@@ -135,18 +135,18 @@ void test__cpuid_with_cpu_info_as_array(int functionId) {
     // OGCG: [[FUNCTION_ID:%.*]] = load i32
     // OGCG: [[FUNCTION_ID_ARG:%.*]] = load i32
     // OGCG: [[ASM_RESULTS:%.*]] = call { i32, i32, i32, i32 } asm "{{.*}}cpuid{{.*}}", "={ax},=r,={cx},={dx},0,2"(i32 [[FUNCTION_ID_ARG]], i32 0)
-    // OGCG: [[CPU_INFO_PTR:%.*]] = getelementptr inbounds [4 x i32], ptr
+    // OGCG: [[CPU_INFO_PTR:%.*]] = getelementptr inbounds i8, ptr
     // OGCG: [[RESULT_0:%.*]] = extractvalue { i32, i32, i32, i32 } [[ASM_RESULTS]], 0
-    // OGCG: [[ADDR_PTR_0:%.*]] = getelementptr inbounds i32, ptr [[CPU_INFO_PTR]], i32 0
+    // OGCG: [[ADDR_PTR_0:%.*]] = getelementptr inbounds i8, ptr [[CPU_INFO_PTR]], i64 0
     // OGCG: store i32 [[RESULT_0]], ptr [[ADDR_PTR_0]], align 4
     // OGCG: [[RESULT_1:%.*]] = extractvalue { i32, i32, i32, i32 } [[ASM_RESULTS]], 1
-    // OGCG: [[ADDR_PTR_1:%.*]] = getelementptr inbounds i32, ptr [[CPU_INFO_PTR]], i32 1
+    // OGCG: [[ADDR_PTR_1:%.*]] = getelementptr inbounds i8, ptr [[CPU_INFO_PTR]], i64 4
     // OGCG: store i32 [[RESULT_1]], ptr [[ADDR_PTR_1]], align 4
     // OGCG: [[RESULT_2:%.*]] = extractvalue { i32, i32, i32, i32 } [[ASM_RESULTS]], 2
-    // OGCG: [[ADDR_PTR_2:%.*]] = getelementptr inbounds i32, ptr [[CPU_INFO_PTR]], i32 2
+    // OGCG: [[ADDR_PTR_2:%.*]] = getelementptr inbounds i8, ptr [[CPU_INFO_PTR]], i64 8
     // OGCG: store i32 [[RESULT_2]], ptr [[ADDR_PTR_2]], align 4
     // OGCG: [[RESULT_3:%.*]] = extractvalue { i32, i32, i32, i32 } [[ASM_RESULTS]], 3
-    // OGCG: [[ADDR_PTR_3:%.*]] = getelementptr inbounds i32, ptr [[CPU_INFO_PTR]], i32 3
+    // OGCG: [[ADDR_PTR_3:%.*]] = getelementptr inbounds i8, ptr [[CPU_INFO_PTR]], i64 12
     // OGCG: store i32 [[RESULT_3]], ptr [[ADDR_PTR_3]], align 4
 }
 void test__cpuidex(int cpuInfo[4], int functionId, int subFunctionId) {
@@ -184,15 +184,15 @@ void test__cpuidex(int cpuInfo[4], int functionId, int subFunctionId) {
     // OGCG: [[ASM_RESULTS:%.*]] = call { i32, i32, i32, i32 } asm "{{.*}}cpuid{{.*}}", "={ax},=r,={cx},={dx},0,2"(i32 [[FUNCTION_ID_ARG]], i32 [[SUB_FUNCTION_ID_ARG]])
     // OGCG: [[CPU_INFO_PTR:%.*]] = load ptr
     // OGCG: [[RESULT_0:%.*]] = extractvalue { i32, i32, i32, i32 } [[ASM_RESULTS]], 0
-    // OGCG: [[ADDR_PTR_0:%.*]] = getelementptr inbounds i32, ptr [[CPU_INFO_PTR]], i32 0
+    // OGCG: [[ADDR_PTR_0:%.*]] = getelementptr inbounds i8, ptr [[CPU_INFO_PTR]], i64 0
     // OGCG: store i32 [[RESULT_0]], ptr [[ADDR_PTR_0]], align 4
     // OGCG: [[RESULT_1:%.*]] = extractvalue { i32, i32, i32, i32 } [[ASM_RESULTS]], 1
-    // OGCG: [[ADDR_PTR_1:%.*]] = getelementptr inbounds i32, ptr [[CPU_INFO_PTR]], i32 1
+    // OGCG: [[ADDR_PTR_1:%.*]] = getelementptr inbounds i8, ptr [[CPU_INFO_PTR]], i64 4
     // OGCG: store i32 [[RESULT_1]], ptr [[ADDR_PTR_1]], align 4
     // OGCG: [[RESULT_2:%.*]] = extractvalue { i32, i32, i32, i32 } [[ASM_RESULTS]], 2
-    // OGCG: [[ADDR_PTR_2:%.*]] = getelementptr inbounds i32, ptr [[CPU_INFO_PTR]], i32 2
+    // OGCG: [[ADDR_PTR_2:%.*]] = getelementptr inbounds i8, ptr [[CPU_INFO_PTR]], i64 8
     // OGCG: store i32 [[RESULT_2]], ptr [[ADDR_PTR_2]], align 4
     // OGCG: [[RESULT_3:%.*]] = extractvalue { i32, i32, i32, i32 } [[ASM_RESULTS]], 3
-    // OGCG: [[ADDR_PTR_3:%.*]] = getelementptr inbounds i32, ptr [[CPU_INFO_PTR]], i32 3
+    // OGCG: [[ADDR_PTR_3:%.*]] = getelementptr inbounds i8, ptr [[CPU_INFO_PTR]], i64 12
     // OGCG: store i32 [[RESULT_3]], ptr [[ADDR_PTR_3]], align 4
 }

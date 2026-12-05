@@ -26,5 +26,5 @@ void incomplete_array_temporary(long x) {
 // OGCG-LABEL: define {{.*}} void @_Z26incomplete_array_temporaryl
 // OGCG:         %[[TMP:.*]] = alloca [1 x i32], align 4
 // OGCG:         store i32 {{.*}}, ptr %[[TMP]], align 4
-// OGCG-NEXT:    %[[DECAY:.*]] = getelementptr inbounds [0 x i32], ptr %[[TMP]], i64 0, i64 0
+// OGCG-NEXT:    %[[DECAY:.*]] = getelementptr inbounds i8, ptr %[[TMP]], i64 0
 // OGCG-NEXT:    call void @{{.*}}(ptr noundef %[[DECAY]])

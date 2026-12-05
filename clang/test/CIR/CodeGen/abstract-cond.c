@@ -49,7 +49,7 @@ int test_agg_cond(int a0, struct s6 a1, struct s6 a2) {
 // OGCG:    call void @llvm.memcpy.p0.p0.i64(ptr {{.*}} %[[TMP]], ptr {{.*}}, i64 4, i1 false)
 // OGCG:    br label %[[EXIT]]
 // OGCG:  [[EXIT]]:
-// OGCG:    getelementptr {{.*}}, ptr %[[TMP]], i32 0, i32 0
+// OGCG:    getelementptr {{.*}}, ptr %[[TMP]], i64 0
 
 void foo(void);
 int test_stmt_expr(int flag, struct s6 a1, struct s6 a2) {
@@ -109,4 +109,4 @@ int test_stmt_expr(int flag, struct s6 a1, struct s6 a2) {
 // OGCG:    call void @llvm.memcpy.p0.p0.i64(ptr {{.*}} %[[TMP]], ptr {{.*}}, i64 4, i1 false)
 // OGCG:    br label %[[EXIT]]
 // OGCG:  [[EXIT]]:
-// OGCG:    getelementptr {{.*}}, ptr %[[TMP]], i32 0, i32 0
+// OGCG:    getelementptr {{.*}}, ptr %[[TMP]], i64 0

@@ -152,7 +152,7 @@ void test_pointer_tile(void) {
   // CHECK: [[ADD:%.*]] = add nsw i64 [[SUB]], 1
   // CHECK: [[DIV:%.*]] = sdiv i64 [[ADD]], 1
   // CHECK: [[OFFSET:%.*]] = mul nsw i64 [[DIV]], 1
-  // CHECK: [[FINALPTR:%.*]] = getelementptr inbounds i32, ptr [[START]], i64 [[OFFSET]]
+  // CHECK: [[FINALPTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[START]], i64 [[OFFSET]]
   // CHECK: store ptr [[FINALPTR]], ptr %p
   // CHECK: br label %[[IFEND]]
   // CHECK: [[IFEND]]:
@@ -175,7 +175,7 @@ void test_pointer_reverse(void) {
   // CHECK: sub i64
   // CHECK: sdiv exact i64
   // CHECK: mul nsw i64 {{.*}}, 1
-  // CHECK: [[FINALPTR:%.*]] = getelementptr inbounds i32, ptr {{.*}}, i64
+  // CHECK: [[FINALPTR:%.*]] = getelementptr inbounds [4 x i8], ptr {{.*}}, i64
   // CHECK: store ptr [[FINALPTR]], ptr %q
   // After loop: q should point to arr + 15 (loop-exit value)
 }
@@ -223,11 +223,11 @@ void test_pointer_fuse(void) {
   // CHECK: sub i64
   // CHECK: sdiv exact i64
   // CHECK: mul nsw i64 {{.*}}, 1
-  // CHECK: [[P_FINAL:%.*]] = getelementptr inbounds i32, ptr {{.*}}, i64
+  // CHECK: [[P_FINAL:%.*]] = getelementptr inbounds [4 x i8], ptr {{.*}}, i64
   // CHECK: store ptr [[P_FINAL]], ptr %p
   // Finalization for q (second fused loop)
   // CHECK: mul nsw i64 {{.*}}, 1
-  // CHECK: [[Q_FINAL:%.*]] = getelementptr inbounds i32, ptr {{.*}}, i64
+  // CHECK: [[Q_FINAL:%.*]] = getelementptr inbounds [4 x i8], ptr {{.*}}, i64
   // CHECK: store ptr [[Q_FINAL]], ptr %q
   // After fuse: p should point to arr1 + 10, q should point to arr2 + 15
 }

@@ -160,7 +160,7 @@ namespace test5 {
   // CHECK-NEXT: br i1 [[T1]],
 
   // CHECK-NOT:  br
-  // CHECK:      [[CAPTURE:%.*]] = getelementptr inbounds nuw [[BLOCK_T]], ptr [[BLOCK]], i32 0, i32 5
+  // CHECK:      [[CAPTURE:%.*]] = getelementptr inbounds nuw i8, ptr [[BLOCK]], i64 32
   // CHECK-NEXT: call void @_ZN5test51AC1ERKS0_(ptr {{[^,]*}} [[CAPTURE]], ptr noundef nonnull align {{[0-9]+}} dereferenceable({{[0-9]+}}) [[X]])
   // CHECK-NEXT: store ptr [[CAPTURE]], ptr [[COND_CLEANUP_SAVE]], align 8
   // CHECK-NEXT: store i1 true, ptr [[CLEANUP_ACTIVE]]
@@ -303,7 +303,7 @@ namespace test11 {
   // CHECK:       [[T:%.*]] = alloca %"struct.test11::A",
   // CHECK:       [[BLOCK:%.*]] = alloca [[BLOCK_T:<{.*}>]],
   // CHECK:       store ptr @___ZN6test112f1Ev_block_invoke, ptr
-  // CHECK:       [[THIS_ADDR:%.*]] = getelementptr inbounds nuw [[BLOCK_T]], ptr [[BLOCK]], i32 0, i32 5
+  // CHECK:       [[THIS_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[BLOCK]], i64 32
   // CHECK-NEXT:  store ptr [[T]], ptr [[THIS_ADDR]],
   // CHECK:       store ptr @___ZN6test112f1Ev_block_invoke_2, ptr
   // CHECK:       store ptr [[T]], ptr
@@ -315,14 +315,14 @@ namespace test11 {
 
   // CHECK-LABEL: define internal noundef i32 @___ZN6test112f1Ev_block_invoke_2(
   // CHECK:       [[THIS:%.*]] = load ptr, ptr
-  // CHECK-NEXT:  [[X:%.*]] = getelementptr inbounds nuw %"struct.test11::A", ptr [[THIS]], i32 0, i32 0
+  // CHECK-NEXT:  [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS]], i64 0
   // CHECK-NEXT:  load i32, ptr [[X]],
 
   // Not the 'this' of the member function emitting the initializer.
   // CHECK-LABEL: define{{.*}} void @_ZN6test115Other1mEv(ptr {{[^,]*}} %this)
   // CHECK:       [[T:%.*]] = alloca %"struct.test11::A",
   // CHECK:       [[BLOCK:%.*]] = alloca [[BLOCK_T]],
-  // CHECK:       [[THIS_ADDR:%.*]] = getelementptr inbounds nuw [[BLOCK_T]], ptr [[BLOCK]], i32 0, i32 5
+  // CHECK:       [[THIS_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[BLOCK]], i64 32
   // CHECK-NEXT:  store ptr [[T]], ptr [[THIS_ADDR]],
   void Other::m() { A t{}; }
 

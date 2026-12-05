@@ -61,7 +61,8 @@ int empty_then_int(int count, ...) {
 // CIR:         cir.va_end
 
 // LLVM-LABEL: define dso_local i32 @empty_then_int(i32 noundef %{{.*}}, ...)
-// LLVM:         %[[GP_OFFSET_P:.+]] = getelementptr inbounds nuw %struct.__va_list_tag, ptr %{{.*}}, i32 0, i32 0
+// LLVMCIR:      %[[GP_OFFSET_P:.+]] = getelementptr inbounds nuw %struct.__va_list_tag, ptr %{{.*}}, i32 0, i32 0
+// OGCG:         %[[GP_OFFSET_P:.+]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
 // LLVM:         %[[GP_OFFSET:.+]] = load i32, ptr %[[GP_OFFSET_P]]
 // LLVM:         icmp ule i32 %[[GP_OFFSET]], 40
 // LLVM-NOT:     %struct.__va_list_tag, ptr %{{.*}}, i32 0, i32 0

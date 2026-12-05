@@ -72,7 +72,7 @@ char f2(CompleteS &s) {
 // OGCG:   %[[S_ADDR:.*]] = alloca ptr
 // OGCG:   store ptr %[[ARG_S]], ptr %[[S_ADDR]]
 // OGCG:   %[[S_REF:.*]] = load ptr, ptr %[[S_ADDR]]
-// OGCG:   %[[S_ADDR2:.*]] = getelementptr inbounds nuw %struct.CompleteS, ptr %[[S_REF]], i32 0, i32 1
+// OGCG:   %[[S_ADDR2:.*]] = getelementptr inbounds nuw i8, ptr %[[S_REF]], i64 4
 // OGCG:   %[[S_B:.*]] = load i8, ptr %[[S_ADDR2]]
 
 struct Inner {
@@ -100,8 +100,8 @@ void f3() {
 
 // OGCG: define{{.*}} void @_Z2f3v()
 // OGCG:   %[[O:.*]] = alloca %struct.Outer, align 4
-// OGCG:   %[[O_I:.*]] = getelementptr inbounds nuw %struct.Outer, ptr %[[O]], i32 0, i32 0
-// OGCG:   %[[O_I_N:.*]] = getelementptr inbounds nuw %struct.Inner, ptr %[[O_I]], i32 0, i32 0
+// OGCG:   %[[O_I:.*]] = getelementptr inbounds nuw i8, ptr %[[O]], i64 0
+// OGCG:   %[[O_I_N:.*]] = getelementptr inbounds nuw i8, ptr %[[O_I]], i64 0
 
 void paren_expr() {
   struct Point {
@@ -211,11 +211,11 @@ void designated_init_update_expr() {
 
 // OGCG: %[[A_ADDR:.*]] = alloca %struct.CompleteS, align 4
 // OGCG: %[[B_ADDR:.*]] = alloca %struct.Container, align 4
-// OGCG: %[[C_ADDR:.*]] = getelementptr inbounds nuw %struct.Container, ptr %[[B_ADDR]], i32 0, i32 0
+// OGCG: %[[C_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %[[B_ADDR]], i64 0
 // OGCG: call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[C_ADDR]], ptr align 4 %[[A_ADDR]], i64 8, i1 false)
-// OGCG: %[[ELEM_0_PTR:.*]] = getelementptr inbounds nuw %struct.CompleteS, ptr %[[C_ADDR]], i32 0, i32 0
+// OGCG: %[[ELEM_0_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[C_ADDR]], i64 0
 // OGCG: store i32 1, ptr %[[ELEM_0_PTR]], align 4
-// OGCG: %[[ELEM_1_PTR:.*]] = getelementptr inbounds nuw %struct.CompleteS, ptr %[[C_ADDR]], i32 0, i32 1
+// OGCG: %[[ELEM_1_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[C_ADDR]], i64 4
 
 void atomic_init() {
   _Atomic CompleteS a;
@@ -240,9 +240,9 @@ void atomic_init() {
 
 // OGCG: define{{.*}} void @_Z11atomic_initv()
 // OGCG:   %[[A_ADDR:.*]] = alloca %struct.CompleteS, align 8
-// OGCG:   %[[ELEM_0_PTR:.*]] = getelementptr inbounds nuw %struct.CompleteS, ptr %[[A_ADDR]], i32 0, i32 0
+// OGCG:   %[[ELEM_0_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[A_ADDR]], i64 0
 // OGCG:   store i32 0, ptr %[[ELEM_0_PTR]], align 8
-// OGCG:   %[[ELEM_1_PTR:.*]] = getelementptr inbounds nuw %struct.CompleteS, ptr %[[A_ADDR]], i32 0, i32 1
+// OGCG:   %[[ELEM_1_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[A_ADDR]], i64 4
 // OGCG:   store i8 0, ptr %[[ELEM_1_PTR]], align 4
 
 void unary_extension() {
@@ -365,9 +365,9 @@ void calling_function_with_default_values() {
 // LLVM: call void @_Z31function_arg_with_default_value9CompleteS(i64 %[[ARG]])
 
 // OGCG: %[[AGG_ADDR:.*]] = alloca %struct.CompleteS, align 4
-// OGCG: %[[ELEM_0_PTR:.*]] = getelementptr inbounds nuw %struct.CompleteS, ptr %[[AGG_ADDR]], i32 0, i32 0
+// OGCG: %[[ELEM_0_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[AGG_ADDR]], i64 0
 // OGCG: store i32 1, ptr %[[ELEM_0_PTR]], align 4
-// OGCG: %[[ELEM_1_PTR:.*]] = getelementptr inbounds nuw %struct.CompleteS, ptr %[[AGG_ADDR]], i32 0, i32 1
+// OGCG: %[[ELEM_1_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[AGG_ADDR]], i64 4
 // OGCG: store i8 2, ptr %[[ELEM_1_PTR]], align 4
 // OGCG: %[[TMP_AGG:.*]] = load i64, ptr %[[AGG_ADDR]], align 4
 // OGCG: call void @_Z31function_arg_with_default_value9CompleteS(i64 %[[TMP_AGG]])

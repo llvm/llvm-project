@@ -25,7 +25,7 @@ int field(AS1 S *s) { return s->a; }
 // LLVM: load i32, ptr addrspace(1) %[[A]]
 
 // OGCG-LABEL: define {{.*}}@_Z5fieldPU3AS11S
-// OGCG: %[[A:.*]] = getelementptr inbounds nuw %struct.S, ptr addrspace(1) %{{.*}}, i32 0, i32 0
+// OGCG: %[[A:.*]] = getelementptr inbounds nuw i8, ptr addrspace(1) %{{.*}}, i64 0
 // OGCG: load i32, ptr addrspace(1) %[[A]]
 
 void bitfield(AS1 S *s) { s->b = 2; }
@@ -38,7 +38,7 @@ void bitfield(AS1 S *s) { s->b = 2; }
 // LLVM: store i8 %{{.*}}, ptr addrspace(1) %[[B]]
 
 // OGCG-LABEL: define {{.*}}@_Z8bitfieldPU3AS11S
-// OGCG: %[[B:.*]] = getelementptr inbounds nuw %struct.S, ptr addrspace(1) %{{.*}}, i32 0, i32 1
+// OGCG: %[[B:.*]] = getelementptr inbounds nuw i8, ptr addrspace(1) %{{.*}}, i64 4
 // OGCG: store i8 %{{.*}}, ptr addrspace(1) %[[B]]
 
 float union_member(AS1 U *u) { return u->f; }
@@ -66,6 +66,6 @@ int overlapping(AS1 O *o) { return o->b.i; }
 // LLVM: load i32, ptr addrspace(1) %[[I]]
 
 // OGCG-LABEL: define {{.*}}@_Z11overlappingPU3AS11O
-// OGCG: %[[OB:.*]] = getelementptr inbounds nuw %struct.O, ptr addrspace(1) %{{.*}}, i32 0, i32 0
-// OGCG: %[[I:.*]] = getelementptr inbounds nuw %struct.B, ptr addrspace(1) %[[OB]], i32 0, i32 0
+// OGCG: %[[OB:.*]] = getelementptr inbounds nuw i8, ptr addrspace(1) %{{.*}}, i64 0
+// OGCG: %[[I:.*]] = getelementptr inbounds nuw i8, ptr addrspace(1) %[[OB]], i64 0
 // OGCG: load i32, ptr addrspace(1) %[[I]]

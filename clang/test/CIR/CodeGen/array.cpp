@@ -191,10 +191,10 @@ void func() {
 // OGCG: %[[ARR:.*]] = alloca [10 x i32], align 16
 // OGCG: %[[INIT:.*]] = alloca i32, align 4
 // OGCG: %[[INIT_2:.*]] = alloca i32, align 4
-// OGCG: %[[ELE_PTR:.*]] = getelementptr inbounds [10 x i32], ptr %[[ARR]], i64 0, i64 0
+// OGCG: %[[ELE_PTR:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 0
 // OGCG: %[[TMP_1:.*]] = load i32, ptr %[[ELE_PTR]], align 16
 // OGCG: store i32 %[[TMP_1]], ptr %[[INIT]], align 4
-// OGCG: %[[ELE_PTR:.*]] = getelementptr inbounds [10 x i32], ptr %[[ARR]], i64 0, i64 1
+// OGCG: %[[ELE_PTR:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 4
 // OGCG: %[[TMP_2:.*]] = load i32, ptr %[[ELE_PTR]], align 4
 // OGCG: store i32 %[[TMP_2]], ptr %[[INIT_2]], align 4
 
@@ -252,7 +252,7 @@ void func3() {
 // OGCG:  store i32 1, ptr %[[IDX]], align 4
 // OGCG:  %[[TMP:.*]] = load i32, ptr %[[IDX]], align 4
 // OGCG:  %[[IDX_I64:.*]] = sext i32 %[[TMP]] to i64
-// OGCG:  %[[ELE:.*]] = getelementptr inbounds [2 x i32], ptr %[[ARR]], i64 0, i64 %[[IDX_I64]]
+// OGCG:  %[[ELE:.*]] = getelementptr inbounds [4 x i8], ptr %[[ARR]], i64 %[[IDX_I64]]
 // OGCG:  %[[TMP_2:.*]] = load i32, ptr %[[ELE]], align 4
 // OGCG:  store i32 %[[TMP_2:.*]], ptr %[[INIT]], align 4
 
@@ -284,8 +284,8 @@ void func4() {
 // OGCG: %[[ARR:.*]] = alloca [2 x [1 x i32]], align 4
 // OGCG: %[[INIT:.*]] = alloca i32, align 4
 // OGCG: call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[ARR]], ptr align 4 @[[FUN4_ARR]], i64 8, i1 false)
-// OGCG: %[[ARR_1:.*]] = getelementptr inbounds [2 x [1 x i32]], ptr %[[ARR]], i64 0, i64 1
-// OGCG: %[[ARR_1_0:.*]] = getelementptr inbounds [1 x i32], ptr %[[ARR_1]], i64 0, i64 0
+// OGCG: %[[ARR_1:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 4
+// OGCG: %[[ARR_1_0:.*]] = getelementptr inbounds i8, ptr %[[ARR_1]], i64 0
 // OGCG: %[[TMP:.*]] = load i32, ptr %[[ARR_1_0]], align 4
 // OGCG: store i32 %[[TMP]], ptr %[[INIT]], align 4
 
@@ -336,7 +336,7 @@ void func6() {
 // OGCG:  store i32 4, ptr %[[VAR]], align 4
 // OGCG:  %[[ELE_0:.*]] = load i32, ptr %[[VAR]], align 4
 // OGCG:  store i32 %[[ELE_0]], ptr %[[ARR]], align 4
-// OGCG:  %[[ELE_1:.*]] = getelementptr inbounds i32, ptr %[[ARR]], i64 1
+// OGCG:  %[[ELE_1:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 4
 // OGCG:  store i32 5, ptr %[[ELE_1:.*]], align 4
 
 void func7() {
@@ -394,11 +394,11 @@ void func8(int arr[10]) {
 // OGCG: %[[INIT_2:.*]] = alloca i32, align 4
 // OGCG: store ptr {{%.*}}, ptr %[[ARR]], align 8
 // OGCG: %[[TMP_1:.*]] = load ptr, ptr %[[ARR]], align 8
-// OGCG: %[[ELE_0:.*]] = getelementptr inbounds i32, ptr %[[TMP_1]], i64 0
+// OGCG: %[[ELE_0:.*]] = getelementptr inbounds i8, ptr %[[TMP_1]], i64 0
 // OGCG: %[[TMP_2:.*]] = load i32, ptr %[[ELE_0]], align 4
 // OGCG: store i32 %[[TMP_2]], ptr %[[INIT]], align 4
 // OGCG: %[[TMP_3:.*]] = load ptr, ptr %[[ARR]], align 8
-// OGCG: %[[ELE_1:.*]] = getelementptr inbounds i32, ptr %[[TMP_3]], i64 1
+// OGCG: %[[ELE_1:.*]] = getelementptr inbounds i8, ptr %[[TMP_3]], i64 4
 // OGCG: %[[TMP_2:.*]] = load i32, ptr %[[ELE_1]], align 4
 // OGCG: store i32 %[[TMP_2]], ptr %[[INIT_2]], align 4
 
@@ -432,8 +432,8 @@ void func9(int arr[10][5]) {
 // OGCG: %[[INIT:.*]] = alloca i32, align 4
 // OGCG: store ptr {{%.*}}, ptr %[[ARR]], align 8
 // OGCG: %[[TMP_1:.*]] = load ptr, ptr %[[ARR]], align 8
-// OGCG: %[[ARR_1:.*]] = getelementptr inbounds [5 x i32], ptr %[[TMP_1]], i64 1
-// OGCG: %[[ARR_1_2:.*]] = getelementptr inbounds [5 x i32], ptr %[[ARR_1]], i64 0, i64 2
+// OGCG: %[[ARR_1:.*]] = getelementptr inbounds i8, ptr %[[TMP_1]], i64 20
+// OGCG: %[[ARR_1_2:.*]] = getelementptr inbounds i8, ptr %[[ARR_1]], i64 8
 // OGCG: %[[TMP_2:.*]] = load i32, ptr %[[ARR_1_2]], align 4
 // OGCG: store i32 %[[TMP_2]], ptr %[[INIT]], align 4
 
@@ -464,7 +464,7 @@ void func10(int *a) {
 // OGCG:  %[[INIT:.*]] = alloca i32, align 4
 // OGCG:  store ptr {{%.*}}, ptr %[[ARR]], align 8
 // OGCG:  %[[TMP_1:.*]] = load ptr, ptr %[[ARR]], align 8
-// OGCG:  %[[ELE:.*]] = getelementptr inbounds i32, ptr %[[TMP_1]], i64 5
+// OGCG:  %[[ELE:.*]] = getelementptr inbounds i8, ptr %[[TMP_1]], i64 20
 // OGCG:  %[[TMP_2:.*]] = load i32, ptr %[[ELE]], align 4
 // OGCG:  store i32 %[[TMP_2]], ptr %[[INIT]], align 4
 
@@ -537,7 +537,7 @@ void boolean_index_access(int x) {
 // OGCG: %[[X:.*]] = load i32, ptr %[[X_ADDR]]
 // OGCG: %[[CMP:.*]] = icmp sgt i32 %[[X]], 4
 // OGCG: %[[IDX:.*]] = zext i1 %[[CMP]] to i64
-// OGCG: %[[ELE:.*]] = getelementptr inbounds nuw [2 x i32], ptr %[[ARR_ADDR]], i64 0, i64 %[[IDX]]
+// OGCG: %[[ELE:.*]] = getelementptr inbounds nuw [4 x i8], ptr %[[ARR_ADDR]], i64 %[[IDX]]
 // OGCG: %[[VAL:.*]] = load i32, ptr %[[ELE]]
 // OGCG: store i32 %[[VAL]], ptr %[[N_ADDR]]
 
@@ -577,7 +577,7 @@ void bitint_index_access(_BitInt(7) i) {
 // OGCG:   %[[I:.*]] = load i8, ptr %[[I_ADDR]]
 // OGCG:   %[[I_CAST:.*]] = trunc i8 %[[I]] to i7
 // OGCG:   %[[IDX:.*]] = sext i7 %[[I_CAST]] to i64
-// OGCG:   %[[ELE:.*]] = getelementptr inbounds [10 x i32], ptr %[[ARR_ADDR]], i64 0, i64 %[[IDX]]
+// OGCG:   %[[ELE:.*]] = getelementptr inbounds [4 x i8], ptr %[[ARR_ADDR]], i64 %[[IDX]]
 // OGCG:   %[[VAL:.*]] = load i32, ptr %[[ELE]]
 // OGCG:   store i32 %[[VAL]], ptr %[[N_ADDR]]
 

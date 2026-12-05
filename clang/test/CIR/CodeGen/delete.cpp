@@ -101,7 +101,7 @@ Container::~Container() { delete contents; }
 
 // OGCG: define dso_local void @_ZN9ContainerD2Ev
 // OGCG:   %[[THIS:.*]] = load ptr, ptr %{{.*}}
-// OGCG:   %[[CONTENTS:.*]] = getelementptr inbounds nuw %struct.Container, ptr %[[THIS]], i32 0, i32 0
+// OGCG:   %[[CONTENTS:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 0
 // OGCG:   %[[CONTENTS_PTR:.*]] = load ptr, ptr %[[CONTENTS]]
 // OGCG:   %[[ISNULL:.*]] = icmp eq ptr %[[CONTENTS_PTR]], null
 // OGCG:   br i1 %[[ISNULL]], label %{{.*}}, label %[[DELETE_NOTNULL:.*]]
@@ -162,6 +162,6 @@ void destroy(StructWithVirtualDestructor *x) {
 // OGCG:   br i1 %[[ISNULL]], label %{{.*}}, label %[[DELETE_NOTNULL:.*]]
 // OGCG: [[DELETE_NOTNULL]]:
 // OGCG:   %[[VTABLE:.*]] = load ptr, ptr %[[X]]
-// OGCG:   %[[DTOR_FN_ADDR_PTR:.*]] = getelementptr inbounds ptr, ptr %[[VTABLE]], i64 1
+// OGCG:   %[[DTOR_FN_ADDR_PTR:.*]] = getelementptr inbounds i8, ptr %[[VTABLE]], i64 8
 // OGCG:   %[[DTOR_FN_ADDR:.*]] = load ptr, ptr %[[DTOR_FN_ADDR_PTR]]
 // OGCG:   call void %[[DTOR_FN_ADDR]](ptr {{.*}} %[[X]])

@@ -44,7 +44,7 @@ bool h();
 // CHECK:   br label %for.inc
 // CHECK: for.inc:
 // CHECK:   %6 = load ptr, ptr %__begin1, align 8
-// CHECK:   %incdec.ptr = getelementptr inbounds nuw i32, ptr %6, i32 1
+// CHECK:   %incdec.ptr = getelementptr inbounds nuw i8, ptr %6, i64 4
 // CHECK:   store ptr %incdec.ptr, ptr %__begin1, align 8
 // CHECK:   br label %for.cond
 // CHECK: for.end:
@@ -132,7 +132,7 @@ void f1() {
 // CHECK:   br label %for.inc
 // CHECK: for.inc:
 // CHECK:   %8 = load ptr, ptr %__begin2, align 8
-// CHECK:   %incdec.ptr = getelementptr inbounds nuw i32, ptr %8, i32 1
+// CHECK:   %incdec.ptr = getelementptr inbounds nuw i8, ptr %8, i64 4
 // CHECK:   store ptr %incdec.ptr, ptr %__begin2, align 8
 // CHECK:   br label %for.cond
 // CHECK: for.end:

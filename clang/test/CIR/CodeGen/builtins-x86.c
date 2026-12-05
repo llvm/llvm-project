@@ -241,12 +241,12 @@ void test_conditional_bzero(void) {
 //
 // OGCG-LABEL: @test_conditional_bzero
 // OGCG: %[[ARR:.*]] = alloca [20 x i8]
-// OGCG: %[[ARR_DECAY:.*]] = getelementptr inbounds [20 x i8], ptr %[[ARR]], i64 0
+// OGCG: %[[ARR_DECAY:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 0
 // OGCG: %[[SIZE_LOAD:.*]] = load i32, ptr %{{.*}}
 // OGCG: %[[SIZE_CAST:.*]] = sext i32 %[[SIZE_LOAD]] to i64
 // OGCG: call void @llvm.memset.p0.i64(ptr align 16 %[[ARR_DECAY]], i8 0, i64 %[[SIZE_CAST]], i1 false)
 //
-// OGCG: %[[ARR_DECAY:.*]] = getelementptr inbounds [20 x i8], ptr %[[ARR]], i64 0
+// OGCG: %[[ARR_DECAY:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 0
 // OGCG: %[[SIZE_LOAD:.*]] = load i32, ptr %{{.*}}
 // OGCG: %[[SIZE_CAST:.*]] = sext i32 %[[SIZE_LOAD]] to i64
 // OGCG: call void @llvm.memset.p0.i64(ptr align 16 %[[ARR_DECAY]], i8 0, i64 %[[SIZE_CAST]], i1 false)

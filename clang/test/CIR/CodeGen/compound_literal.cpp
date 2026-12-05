@@ -60,16 +60,16 @@ void foo2() {
 
 // OGCG: %[[A_ADDR:.*]] = alloca { i32, i32 }, align 4
 // OGCG: %[[CL_ADDR:.*]] = alloca { i32, i32 }, align 4
-// OGCG: %[[CL_REAL_PTR:.*]] = getelementptr inbounds nuw { i32, i32 }, ptr %[[CL_ADDR]], i32 0, i32 0
-// OGCG: %[[CL_IMAG_PTR:.*]] = getelementptr inbounds nuw { i32, i32 }, ptr %[[CL_ADDR]], i32 0, i32 1
+// OGCG: %[[CL_REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[CL_ADDR]], i64 0
+// OGCG: %[[CL_IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[CL_ADDR]], i64 4
 // OGCG: store i32 1, ptr %[[CL_REAL_PTR]], align 4
 // OGCG: store i32 2, ptr %[[CL_IMAG_PTR]], align 4
-// OGCG: %[[CL_REAL_PTR:.*]] = getelementptr inbounds nuw { i32, i32 }, ptr %[[CL_ADDR]], i32 0, i32 0
+// OGCG: %[[CL_REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[CL_ADDR]], i64 0
 // OGCG: %[[CL_REAL:.*]] = load i32, ptr %[[CL_REAL_PTR]], align 4
-// OGCG: %[[CL_IMAG_PTR:.*]] = getelementptr inbounds nuw { i32, i32 }, ptr %[[CL_ADDR]], i32 0, i32 1
+// OGCG: %[[CL_IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[CL_ADDR]], i64 4
 // OGCG: %[[CL_IMAG:.*]] = load i32, ptr %[[CL_IMAG_PTR]], align 4
-// OGCG: %[[A_REAL_PTR:.*]] = getelementptr inbounds nuw { i32, i32 }, ptr %[[A_ADDR]], i32 0, i32 0
-// OGCG: %[[A_IMAG_PTR:.*]] = getelementptr inbounds nuw { i32, i32 }, ptr %[[A_ADDR]], i32 0, i32 1
+// OGCG: %[[A_REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[A_ADDR]], i64 0
+// OGCG: %[[A_IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[A_ADDR]], i64 4
 // OGCG: store i32 %[[CL_REAL]], ptr %[[A_REAL_PTR]], align 4
 // OGCG: store i32 %[[CL_IMAG]], ptr %[[A_IMAG_PTR]], align 4
 

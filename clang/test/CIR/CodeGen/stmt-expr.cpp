@@ -119,15 +119,15 @@ void gnu_statement_extension() {
 // OGCG: %[[B_ADDR:.*]] = alloca float, align 4
 // OGCG: %[[A_ADDR:.*]] = alloca { float, float }, align 4
 // OGCG: %[[TMP_ADDR:.*]] = alloca { float, float }, align 4
-// OGCG: %[[A_REAL_PTR:.*]] = getelementptr inbounds nuw { float, float }, ptr %[[A_ADDR]], i32 0, i32 0
+// OGCG: %[[A_REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[A_ADDR]], i64 0
 // OGCG: %[[A_REAL:.*]] = load float, ptr %[[A_REAL_PTR]], align 4
-// OGCG: %[[A_IMAG_PTR:.*]] = getelementptr inbounds nuw { float, float }, ptr %[[A_ADDR]], i32 0, i32 1
+// OGCG: %[[A_IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[A_ADDR]], i64 4
 // OGCG: %[[A_IMAG:.*]] = load float, ptr %[[A_IMAG_PTR]], align 4
-// OGCG: %[[TMP_REAL_PTR:.*]] = getelementptr inbounds nuw { float, float }, ptr %[[TMP_ADDR]], i32 0, i32 0
-// OGCG: %[[TMP_IMAG_PTR:.*]] = getelementptr inbounds nuw { float, float }, ptr %[[TMP_ADDR]], i32 0, i32 1
+// OGCG: %[[TMP_REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[TMP_ADDR]], i64 0
+// OGCG: %[[TMP_IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[TMP_ADDR]], i64 4
 // OGCG: store float %[[A_REAL]], ptr %[[TMP_REAL_PTR]], align 4
 // OGCG: store float %[[A_IMAG]], ptr %[[TMP_IMAG_PTR]], align 4
-// OGCG: %[[TMP_REAL_PTR:.*]] = getelementptr inbounds nuw { float, float }, ptr %[[TMP_ADDR]], i32 0, i32 0
+// OGCG: %[[TMP_REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[TMP_ADDR]], i64 0
 // OGCG: %[[TMP_REAL:.*]] = load float, ptr %[[TMP_REAL_PTR]], align 4
 // OGCG: store float %[[TMP_REAL]], ptr %[[B_ADDR]], align 4
 

@@ -9,8 +9,8 @@
 //RUN: %clang_cc1 %s -emit-llvm -o - -triple=i386-pc-win32 -fno-rtti | FileCheck --check-prefix=CHECKMS %s
 //RUN: %clang_cc1 %s -emit-llvm -o - -triple=i686-unknown-linux-gnu -fctor-dtor-return-this | FileCheck --check-prefix=CHECKI686RET %s
 //RUN: %if cir-enabled %{ %clang_cc1 %s -fclangir -emit-llvm -o - -triple=i686-unknown-linux-gnu -fctor-dtor-return-this -Wno-inaccessible-base | FileCheck --check-prefix=CHECKI686RET %s %}
-//RUN: %clang_cc1 %s -emit-llvm -o - -triple=aarch64-unknown-linux-gnu -fctor-dtor-return-this | FileCheck --check-prefix=CHECKAARCH64RET %s
-//RUN: %if cir-enabled %{ %clang_cc1 %s -fclangir -emit-llvm -o - -triple=aarch64-unknown-linux-gnu -fctor-dtor-return-this -Wno-inaccessible-base | FileCheck --check-prefix=CHECKAARCH64RET %s %}
+//RUN: %clang_cc1 %s -emit-llvm -o - -triple=aarch64-unknown-linux-gnu -fctor-dtor-return-this | FileCheck --check-prefixes=CHECKAARCH64RET,OGCG %s
+//RUN: %if cir-enabled %{ %clang_cc1 %s -fclangir -emit-llvm -o - -triple=aarch64-unknown-linux-gnu -fctor-dtor-return-this -Wno-inaccessible-base | FileCheck --check-prefixes=CHECKAARCH64RET,LLVMCIR %s %}
 // FIXME: these tests crash on the bots when run with -triple=x86_64-pc-win32
 
 // Make sure we attach the 'returned' attribute to the 'this' parameter of
@@ -176,7 +176,8 @@ void test_destructor() {
 
 // Verify that virtual calls to destructors are not marked with a 'returned'
 // this parameter at the call site...
-// CHECKARM,CHECKAARCH64RET: [[VFN:%.*]] = getelementptr inbounds ptr, ptr
+// CHECKARM,OGCG: [[VFN:%.*]] = getelementptr inbounds i8, ptr
+// CHECKARM,LLVMCIR: [[VFN:%.*]] = getelementptr inbounds ptr, ptr
 // CHECKARM,CHECKAARCH64RET: [[THUNK:%.*]] = load ptr, ptr [[VFN]]
 // CHECKFUCHSIA: [[THUNK:%.*]] = call ptr @llvm.load.relative.i32(ptr {{.*}}, i32 0)
 // CHECKARM,CHECKFUCHSIA,CHECKAARCH64RET: call noundef ptr [[THUNK]](ptr {{[^,]*}} %

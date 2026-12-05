@@ -181,9 +181,9 @@ void take_ref(const S &s);
 // OGCG-LABEL: define {{.*}}spir_func void @_Z8agg_tempv(
 // OGCG: %[[REF_TMP:.*]] = alloca %[[STRUCT_S:.*]], align 4
 // OGCG-NEXT: %[[REF_TMP_ASCAST:.*]] = addrspacecast ptr %[[REF_TMP]] to ptr addrspace(4)
-// OGCG-NEXT: %[[A:.*]] = getelementptr inbounds nuw %[[STRUCT_S]], ptr addrspace(4) %[[REF_TMP_ASCAST]], i32 0, i32 0
+// OGCG-NEXT: %[[A:.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) %[[REF_TMP_ASCAST]], i64 0
 // OGCG-NEXT: store i32 1, ptr addrspace(4) %[[A]], align 4
-// OGCG-NEXT: %[[B:.*]] = getelementptr inbounds nuw %[[STRUCT_S]], ptr addrspace(4) %[[REF_TMP_ASCAST]], i32 0, i32 1
+// OGCG-NEXT: %[[B:.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) %[[REF_TMP_ASCAST]], i64 4
 // OGCG-NEXT: store i32 2, ptr addrspace(4) %[[B]], align 4
 // OGCG-NEXT: call spir_func void @_Z8take_refRK1S(ptr addrspace(4) noundef align 4 dereferenceable(8) %[[REF_TMP_ASCAST]])
 // OGCG-NEXT: ret void
@@ -192,9 +192,9 @@ void take_ref(const S &s);
 // OGCG: %[[REF_TMP:.*]] = alloca [2 x i32], align 4
 // OGCG-NEXT: %[[REF_TMP_ASCAST:.*]] = addrspacecast ptr %[[REF_TMP]] to ptr addrspace(4)
 // OGCG-NEXT: store i32 3, ptr addrspace(4) %[[REF_TMP_ASCAST]], align 4
-// OGCG-NEXT: %[[ARRAYINIT_ELEMENT:.*]] = getelementptr inbounds i32, ptr addrspace(4) %[[REF_TMP_ASCAST]], i64 1
+// OGCG-NEXT: %[[ARRAYINIT_ELEMENT:.*]] = getelementptr inbounds i8, ptr addrspace(4) %[[REF_TMP_ASCAST]], i64 4
 // OGCG-NEXT: store i32 4, ptr addrspace(4) %[[ARRAYINIT_ELEMENT]], align 4
-// OGCG-NEXT: %[[ARRAYDECAY:.*]] = getelementptr inbounds [2 x i32], ptr addrspace(4) %[[REF_TMP_ASCAST]], i64 0, i64 0
+// OGCG-NEXT: %[[ARRAYDECAY:.*]] = getelementptr inbounds i8, ptr addrspace(4) %[[REF_TMP_ASCAST]], i64 0
 // OGCG-NEXT: call spir_func void @_Z3usePi(ptr addrspace(4) noundef %[[ARRAYDECAY]])
 // OGCG-NEXT: ret void
 
@@ -204,7 +204,7 @@ void take_ref(const S &s);
 // OGCG-NEXT: %[[X_ASCAST:.*]] = addrspacecast ptr %[[X]] to ptr addrspace(4)
 // OGCG-NEXT: %[[L_ASCAST:.*]] = addrspacecast ptr %[[L]] to ptr addrspace(4)
 // OGCG-NEXT: store i32 0, ptr addrspace(4) %[[X_ASCAST]], align 4
-// OGCG-NEXT: %[[TMP0:.*]] = getelementptr inbounds nuw %[[CLASS_ANON]], ptr addrspace(4) %[[L_ASCAST]], i32 0, i32 0
+// OGCG-NEXT: %[[TMP0:.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) %[[L_ASCAST]], i64 0
 // OGCG-NEXT: store ptr addrspace(4) %[[X_ASCAST]], ptr addrspace(4) %[[TMP0]], align 8
 // OGCG-NEXT: call spir_func void @_ZZ10lambda_refvENKUlvE_clEv(ptr addrspace(4) noundef align 8 dereferenceable_or_null(8) %[[L_ASCAST]])
 // OGCG-NEXT: ret void
@@ -215,7 +215,7 @@ void take_ref(const S &s);
 // OGCG-NEXT: %[[THIS_ADDR_ASCAST:.*]] = addrspacecast ptr %[[THIS_ADDR]] to ptr addrspace(4)
 // OGCG-NEXT: store ptr addrspace(4) %[[THIS]], ptr addrspace(4) %[[THIS_ADDR_ASCAST]], align 8
 // OGCG-NEXT: %[[THIS1:.*]] = load ptr addrspace(4), ptr addrspace(4) %[[THIS_ADDR_ASCAST]], align 8
-// OGCG-NEXT: %[[TMP0:.*]] = getelementptr inbounds nuw %[[CLASS_ANON:.*]], ptr addrspace(4) %[[THIS1]], i32 0, i32 0
+// OGCG-NEXT: %[[TMP0:.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) %[[THIS1]], i64 0
 // OGCG-NEXT: %[[TMP1:.*]] = load ptr addrspace(4), ptr addrspace(4) %[[TMP0]], align 8, !align !1
 // OGCG-NEXT: call spir_func void @_Z3usePi(ptr addrspace(4) noundef %[[TMP1]])
 // OGCG-NEXT: ret void
@@ -224,6 +224,6 @@ void take_ref(const S &s);
 // OGCG-SAME: ptr dead_on_unwind noalias writable sret(%[[STRUCT_S:.*]]) align 4 %[[AGG_RESULT:.*]])
 // OGCG: %[[AGG_RESULT_ASCAST:.*]] = addrspacecast ptr %[[AGG_RESULT]] to ptr addrspace(4)
 // OGCG-NEXT: call void @llvm.memset.p4.i64(ptr addrspace(4) align 4 %[[AGG_RESULT_ASCAST]], i8 0, i64 8, i1 false)
-// OGCG-NEXT: %[[A:.*]] = getelementptr inbounds nuw %[[STRUCT_S]], ptr addrspace(4) %[[AGG_RESULT_ASCAST]], i32 0, i32 0
+// OGCG-NEXT: %[[A:.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) %[[AGG_RESULT_ASCAST]], i64 0
 // OGCG-NEXT: call spir_func void @_Z3usePi(ptr addrspace(4) noundef %[[A]])
 // OGCG-NEXT: ret void

@@ -3,9 +3,9 @@
 // RUN: FileCheck --check-prefix=CIR --input-file=%t.cir %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -std=c++17 -fclangir \
 // RUN:   -fclangir-call-conv-lowering -emit-llvm %s -o %t-cir.ll
-// RUN: FileCheck --check-prefix=LLVM --input-file=%t-cir.ll %s
+// RUN: FileCheck --check-prefixes=LLVM,LLVMCIR --input-file=%t-cir.ll %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -std=c++17 -emit-llvm %s -o %t.ll
-// RUN: FileCheck --check-prefix=LLVM --input-file=%t.ll %s
+// RUN: FileCheck --check-prefixes=LLVM,OGCG --input-file=%t.ll %s
 
 struct Empty {};
 struct EmptyMem { Empty e; };
@@ -215,7 +215,8 @@ HiWord giveHiWord(long hi) {
 
 // CIR: cir.func {{.*}}@_Z10giveHiWordl(%arg0: !s64i {llvm.noundef} {{.*}}) -> !s64i
 // LLVM: define dso_local i64 @_Z10giveHiWordl(i64 noundef %{{[^,]+}})
-// LLVM:   %[[HIP:.+]] = getelementptr inbounds nuw %struct.HiWord, ptr %[[W:.+]], i32 0, i32 1
+// LLVMCIR: %[[HIP:.+]] = getelementptr inbounds nuw %struct.HiWord, ptr %[[W:.+]], i32 0, i32 1
+// OGCG:    %[[HIP:.+]] = getelementptr inbounds nuw i8, ptr %[[W:.+]], i64 8
 // LLVM-NEXT:   store i64 %{{.+}}, ptr %[[HIP]], align 8
 // LLVM-NEXT:   %[[RGEP:.+]] = getelementptr inbounds i8, ptr %[[W]], i64 8
 // LLVM-NEXT:   %[[RVAL:.+]] = load i64, ptr %[[RGEP]], align 8

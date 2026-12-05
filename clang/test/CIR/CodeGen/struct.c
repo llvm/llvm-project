@@ -277,10 +277,10 @@ char f4(int a, struct CompleteS *p) {
 // OGCG-NEXT:   store ptr %[[ARG_P]], ptr %[[P_ADDR]], align 8
 // OGCG-NEXT:   %[[A_VAL:.*]] = load i32, ptr %[[A_ADDR]], align 4
 // OGCG-NEXT:   %[[P:.*]] = load ptr, ptr %[[P_ADDR]], align 8
-// OGCG-NEXT:   %[[P_A:.*]] = getelementptr inbounds nuw %struct.CompleteS, ptr %[[P]], i32 0, i32 0
+// OGCG-NEXT:   %[[P_A:.*]] = getelementptr inbounds nuw i8, ptr %[[P]], i64 0
 // OGCG-NEXT:   store i32 %[[A_VAL]], ptr %[[P_A]], align 4
 // OGCG-NEXT:   %[[P2:.*]] = load ptr, ptr %[[P_ADDR]], align 8
-// OGCG-NEXT:   %[[P_B:.*]] = getelementptr inbounds nuw %struct.CompleteS, ptr %[[P2]], i32 0, i32 1
+// OGCG-NEXT:   %[[P_B:.*]] = getelementptr inbounds nuw i8, ptr %[[P2]], i64 4
 // OGCG-NEXT:   %[[P_B_VAL:.*]] = load i8, ptr %[[P_B]], align 4
 // OGCG-NEXT:   ret i8 %[[P_B_VAL]]
 
@@ -297,7 +297,7 @@ void f5(struct NodeS* a) {
 // LLVM:   store ptr null, ptr %[[NEXT]]
 
 // OGCG: define{{.*}} void @f5
-// OGCG:   %[[NEXT:.*]] = getelementptr inbounds nuw %struct.NodeS, ptr %{{.*}}, i32 0, i32 0
+// OGCG:   %[[NEXT:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
 // OGCG:   store ptr null, ptr %[[NEXT]]
 
 void f6(struct CycleStart *start) {
@@ -317,7 +317,7 @@ void f6(struct CycleStart *start) {
 // LLVM:   %[[START2:.*]] = getelementptr inbounds nuw %struct.CycleEnd, ptr %{{.*}}, i32 0, i32 0
 
 // OGCG: define{{.*}} void @f6
-// OGCG:   %[[MIDDLE:.*]] = getelementptr inbounds nuw %struct.CycleStart, ptr %{{.*}}, i32 0, i32 0
-// OGCG:   %[[END:.*]] = getelementptr inbounds nuw %struct.CycleMiddle, ptr %{{.*}}, i32 0, i32 0
-// OGCG:   %[[START2:.*]] = getelementptr inbounds nuw %struct.CycleEnd, ptr %{{.*}}, i32 0, i32 0
+// OGCG:   %[[MIDDLE:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
+// OGCG:   %[[END:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
+// OGCG:   %[[START2:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
 

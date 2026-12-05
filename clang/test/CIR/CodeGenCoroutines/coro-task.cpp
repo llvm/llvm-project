@@ -2509,10 +2509,10 @@ folly::coro::Task<int __complex__> complex_co_await() noexcept {
 // OGCG: await.ready:
 // OGCG:   %[[RESUME_VAL:.*]] = call noundef i64 @_ZN5folly4coro4TaskICiE12await_resumeEv(ptr noundef nonnull align 1 dereferenceable(1) %{{.*}})
 // OGCG:   store i64 %[[RESUME_VAL]], ptr %[[RESUME_VAL_ADDR]], align 4
-// OGCG:   %[[RESUME_REAL_PTR:.*]] = getelementptr inbounds nuw { i32, i32 }, ptr %[[RESUME_VAL_ADDR]], i32 0, i32 0
+// OGCG:   %[[RESUME_REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[RESUME_VAL_ADDR]], i64 0
 // OGCG:   %[[RESUME_REAL:.*]] = load i32, ptr %[[RESUME_REAL_PTR]], align 4
 // OGCG:   store i32 %[[RESUME_REAL]], ptr %[[RESUME_REAL_ADDR]], align 4
-// OGCG:   %[[RESUME_IMAG_PTR:.*]] = getelementptr inbounds nuw { i32, i32 }, ptr %[[RESUME_VAL_ADDR]], i32 0, i32 1
+// OGCG:   %[[RESUME_IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[RESUME_VAL_ADDR]], i64 4
 // OGCG:   %[[RESUME_IMAG:.*]] = load i32, ptr %[[RESUME_IMAG_PTR]], align 4
 // OGCG:   store i32 %[[RESUME_IMAG]], ptr %[[RESUME_IMAG_ADDR]], align 4
 // OGCG:   br label %[[CLEANUP_FROM_AWAIT_READY:.*]]

@@ -139,7 +139,7 @@ unsigned int load_field_unsigned(A* s) {
 //OGCG: define dso_local i32 @load_field_unsigned
 //OGCG:   [[TMP0:%.*]] = alloca ptr, align 8
 //OGCG:   [[TMP1:%.*]] = load ptr, ptr [[TMP0]], align 8
-//OGCG:   [[TMP2:%.*]] = getelementptr inbounds nuw %struct.A, ptr [[TMP1]], i32 0, i32 3
+//OGCG:   [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 3
 //OGCG:   [[TMP3:%.*]] = load i16, ptr [[TMP2]], align 1
 //OGCG:   [[TMP4:%.*]] = lshr i16 [[TMP3]], 3
 //OGCG:   [[TMP5:%.*]] = and i16 [[TMP4]], 15
@@ -165,7 +165,7 @@ void store_field() {
 
 // OGCG: define dso_local void @store_field()
 // OGCG:   [[TMP0:%.*]] = alloca %struct.S, align 4
-// OGCG:   [[TMP1:%.*]] = getelementptr inbounds nuw %struct.S, ptr [[TMP0]], i32 0, i32 1
+// OGCG:   [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 8
 // OGCG:   [[TMP2:%.*]] = load i16, ptr [[TMP1]], align 4
 // OGCG:   [[TMP3:%.*]] = and i16 [[TMP2]], -32768
 // OGCG:   [[TMP4:%.*]] = or i16 [[TMP3]], 3

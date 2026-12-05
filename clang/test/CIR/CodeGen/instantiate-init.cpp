@@ -86,17 +86,17 @@ void init_vec_using_initalizer_list() {
 // OGCG: %[[AGG_ADDR:.*]] = alloca %"class.std::initializer_list", align 8
 // OGCG: %[[INIT_LIST_ADDR:.*]] = alloca [3 x i32], align 4
 // OGCG: store i32 0, ptr %[[INIT_LIST_ADDR]], align 4
-// OGCG: %[[ELEM_1_PTR:.*]] = getelementptr inbounds i32, ptr %[[INIT_LIST_ADDR]], i64 1
+// OGCG: %[[ELEM_1_PTR:.*]] = getelementptr inbounds i8, ptr %[[INIT_LIST_ADDR]], i64 4
 // OGCG: store i32 1, ptr %[[ELEM_1_PTR]], align 4
-// OGCG: %[[ELEM_2_PTR:.*]] = getelementptr inbounds i32, ptr %[[INIT_LIST_ADDR]], i64 2
+// OGCG: %[[ELEM_2_PTR:.*]] = getelementptr inbounds i8, ptr %[[INIT_LIST_ADDR]], i64 8
 // OGCG: store i32 2, ptr %[[ELEM_2_PTR]], align 4
-// OGCG: %[[DATA_PTR:.*]] = getelementptr inbounds nuw %"class.std::initializer_list", ptr %[[AGG_ADDR]], i32 0, i32 0
+// OGCG: %[[DATA_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[AGG_ADDR]], i64 0
 // OGCG: store ptr %ref.tmp, ptr %[[DATA_PTR]], align 8
-// OGCG: %[[SIZE_PTR:.*]] = getelementptr inbounds nuw %"class.std::initializer_list", ptr %[[AGG_ADDR]], i32 0, i32 1
+// OGCG: %[[SIZE_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[AGG_ADDR]], i64 8
 // OGCG: store i64 3, ptr %[[SIZE_PTR]], align 8
-// OGCG: %[[DATA_PTR:.*]] = getelementptr inbounds nuw { ptr, i64 }, ptr %[[AGG_ADDR]], i32 0, i32 0
+// OGCG: %[[DATA_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[AGG_ADDR]], i64 0
 // OGCG: %[[TMP_DATA:.*]] = load ptr, ptr %[[DATA_PTR]], align 8
-// OGCG: %[[SIZE_PTR:.*]] = getelementptr inbounds nuw { ptr, i64 }, ptr %[[AGG_ADDR]], i32 0, i32 1
+// OGCG: %[[SIZE_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[AGG_ADDR]], i64 8
 // OGCG: %[[TMP_SIZE:.*]] = load i64, ptr %[[SIZE_PTR]], align 8
 // OGCG: call void @_ZN6VectorC1ESt16initializer_listIiE(ptr noundef nonnull align 1 dereferenceable(1) %[[VEC_ADDR]], ptr %[[TMP_DATA]], i64 %[[TMP_SIZE]])
 // OGCG: call void @_ZN6VectorD1Ev(ptr noundef nonnull align 1 dereferenceable(1) %[[VEC_ADDR]])

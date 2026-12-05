@@ -214,8 +214,8 @@ struct NamedClippedTail { NamedClippedTail(const NamedClippedTail &); int i; int
 
 struct DerivedClipped : Clipped { char c; };
 // CIR-DAG: !rec_DerivedClipped = !cir.struct<"DerivedClipped" {data !rec_Clipped2Ebase, data !s8i}>
-// LLVM-DAG: %struct.Clipped.base = type <{ i32, [3 x i8] }>
-// LLVM-DAG: %struct.DerivedClipped = type { %struct.Clipped.base, i8 }
+// LLVMCIR-DAG: %struct.Clipped.base = type <{ i32, [3 x i8] }>
+// LLVMCIR-DAG: %struct.DerivedClipped = type { %struct.Clipped.base, i8 }
 
 // Name every record so that its CIR type reaches the output.
 void useTypes(HoldsEmpty *, NuaEmpty *, NuaEmptyUnion *, NuaPolyUnion *,
@@ -262,7 +262,8 @@ int getDerivedC(DerivedClipped &d) { return d.c; }
 // CIR: cir.func{{.*}} @_Z11getDerivedCR14DerivedClipped(
 // CIR:   %{{.*}} = cir.get_member %{{.+}}[1] {name = "c"} : !cir.ptr<!rec_DerivedClipped> -> !cir.ptr<!s8i>
 // LLVM: define dso_local noundef i32 @_Z11getDerivedCR14DerivedClipped(ptr noundef nonnull align 4 dereferenceable(8) %{{.+}})
-// LLVM:   getelementptr inbounds nuw %struct.DerivedClipped, ptr %{{.+}}, i32 0, i32 1
+// LLVMCIR: getelementptr inbounds nuw %struct.DerivedClipped, ptr %{{.+}}, i32 0, i32 1
+// OGCG:    getelementptr inbounds nuw i8, ptr %{{.+}}, i64 7
 
 // A [[no_unique_address]] field that holds ABI data is addressed the same
 // way as any other field with a CIR index: get_member, lowering to a

@@ -90,7 +90,7 @@ void base_ref(Base &b) { typeid(b); }
 // CIR:        cir.vtable.get_vptr
 // CIR:        cir.return
 // LLVM-LABEL: define {{.*}}void @_Z8base_refR4Base
-// LLVM:       getelementptr inbounds ptr, ptr
+// LLVM:       getelementptr inbounds i8, ptr
 // LLVM:       ret void
 // CIR-TO-LLVM-LABEL: define {{.*}}void @_Z8base_refR4Base
 // CIR-TO-LLVM:       getelementptr inbounds ptr, ptr
@@ -102,7 +102,7 @@ void base_deref(Base *b) { ForceLoadingVTable(typeid(*b)); }
 // CIR:        cir.vtable.get_vptr
 // CIR:        cir.return
 // LLVM-LABEL: define {{.*}}void @_Z10base_derefP4Base
-// LLVM:       getelementptr inbounds ptr, ptr
+// LLVM:       getelementptr inbounds i8, ptr
 // LLVM:       ret void
 // CIR-TO-LLVM-LABEL: define {{.*}}void @_Z10base_derefP4Base
 // CIR-TO-LLVM:       getelementptr inbounds ptr, ptr
@@ -114,7 +114,7 @@ void nonfinal_ref(NonFinal &d) { typeid(d); }
 // CIR:        cir.vtable.get_vptr
 // CIR:        cir.return
 // LLVM-LABEL: define {{.*}}void @_Z12nonfinal_refR8NonFinal
-// LLVM:       getelementptr inbounds ptr, ptr
+// LLVM:       getelementptr inbounds i8, ptr
 // LLVM:       ret void
 // CIR-TO-LLVM-LABEL: define {{.*}}void @_Z12nonfinal_refR8NonFinal
 // CIR-TO-LLVM:       getelementptr inbounds ptr, ptr
@@ -126,7 +126,7 @@ void nonfinal_deref(NonFinal *d) { ForceLoadingVTable(typeid(*d)); }
 // CIR:        cir.vtable.get_vptr
 // CIR:        cir.return
 // LLVM-LABEL: define {{.*}}void @_Z14nonfinal_derefP8NonFinal
-// LLVM:       getelementptr inbounds ptr, ptr
+// LLVM:       getelementptr inbounds i8, ptr
 // LLVM:       ret void
 // CIR-TO-LLVM-LABEL: define {{.*}}void @_Z14nonfinal_derefP8NonFinal
 // CIR-TO-LLVM:       getelementptr inbounds ptr, ptr

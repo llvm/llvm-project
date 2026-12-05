@@ -15,8 +15,8 @@ void copyScalar(volatile struct HasScalarField *dst,
 }
 
 // CHECK: define{{.*}} void @[[COPY_ASSIGNMENT_SCALAR]](
-// CHECK: %[[DST:.*]] = getelementptr inbounds nuw %struct.HasScalarField, ptr %{{.*}}, i32 0, i32 1
-// CHECK: %[[SRC:.*]] = getelementptr inbounds nuw %struct.HasScalarField, ptr %{{.*}}, i32 0, i32 1
+// CHECK: %[[DST:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 8
+// CHECK: %[[SRC:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 8
 // CHECK: load volatile i32, ptr %[[SRC]], align 8, !tbaa ![[TBAA_SCALAR:[0-9]+]]{{$}}
 // CHECK: store volatile i32 %{{.*}}, ptr %[[DST]], align 8, !tbaa ![[TBAA_SCALAR]]{{$}}
 // CHECK: ret void
@@ -39,8 +39,8 @@ void copyAggregate(volatile struct HasAggregateField *dst,
 }
 
 // CHECK: define{{.*}} void @[[COPY_ASSIGNMENT_AGGREGATE]](
-// CHECK: %[[DST:.*]] = getelementptr inbounds nuw %struct.HasAggregateField, ptr %{{.*}}, i32 0, i32 1
-// CHECK: %[[SRC:.*]] = getelementptr inbounds nuw %struct.HasAggregateField, ptr %{{.*}}, i32 0, i32 1
+// CHECK: %[[DST:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 8
+// CHECK: %[[SRC:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 8
 // CHECK: call void @llvm.memcpy.p0.p0.i64(ptr align 8 %[[DST]], ptr align 8 %[[SRC]], i64 8, i1 true), !tbaa.struct ![[TBAA_STRUCT:[0-9]+]]{{$}}
 // CHECK: ret void
 

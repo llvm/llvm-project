@@ -86,7 +86,7 @@ void explicit_maps_pointer_references (int *p){
 // CK28-DAG: store ptr [[RRA2:%.+]], ptr [[P0]]
 // CK28-DAG: [[RRA]] = load ptr, ptr [[RA:%.+]],
 // CK28-DAG: [[RA]] = load ptr, ptr [[A:%.+]],
-// CK28-DAG: [[RRA2]] = getelementptr inbounds nuw i32, ptr [[RRA_1:%.+]], i{{64|32}} 2
+// CK28-DAG: [[RRA2]] = getelementptr inbounds nuw i8, ptr [[RRA_1:%.+]], i{{64|32}} 8
 // CK28-DAG: [[RRA_1]] = load ptr, ptr [[RA_1:%.+]],
 // CK28-DAG: [[RA_1]] = load ptr, ptr [[A]]
 
@@ -95,7 +95,7 @@ void explicit_maps_pointer_references (int *p){
 // CK28-DAG: store ptr [[RA_2:%.+]], ptr [[BP1]]
 // CK28-DAG: store ptr [[RRA2_2:%.+]], ptr [[P1]]
 // CK28-DAG: [[RA_2]] = load ptr, ptr [[A]]
-// CK28-DAG: [[RRA2_2]] = getelementptr inbounds nuw i32, ptr [[RRA_2:%.+]], i{{64|32}} 2
+// CK28-DAG: [[RRA2_2]] = getelementptr inbounds nuw i8, ptr [[RRA_2:%.+]], i{{64|32}} 8
 // CK28-DAG: [[RRA_2]] = load ptr, ptr [[RA_3:%.+]],
 // CK28-DAG: [[RA_3]] = load ptr, ptr [[A]]
 

@@ -141,20 +141,20 @@ void test_array_destructor() {
 // OGCG: define{{.*}} void @_Z21test_array_destructorv()
 // OGCG: entry:
 // OGCG:   %[[ARR:.*]] = alloca [5 x %struct.array_element]
-// OGCG:   %[[ARRAYINIT_END:.*]] = getelementptr inbounds %struct.array_element, ptr %[[ARR]], i64 5
+// OGCG:   %[[ARRAYINIT_END:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 5
 // OGCG:   br label %[[INIT_LOOP_BODY:.*]]
 // OGCG: [[INIT_LOOP_BODY]]:
 // OGCG:   %[[CUR:.*]] = phi ptr [ %[[ARR]], %entry ], [ %[[NEXT:.*]], %[[INIT_LOOP_BODY]] ]
-// OGCG:   %[[NEXT]] = getelementptr inbounds %struct.array_element, ptr %[[CUR]], i64 1
+// OGCG:   %[[NEXT]] = getelementptr inbounds i8, ptr %[[CUR]], i64 1
 // OGCG:   %[[CMP:.*]] = icmp eq ptr %[[NEXT]], %[[ARRAYINIT_END]]
 // OGCG:   br i1 %[[CMP]], label %[[INIT_LOOP_END:.*]], label %[[INIT_LOOP_BODY]]
 // OGCG: [[INIT_LOOP_END:.*]]:
-// OGCG:   %[[BEGIN:.*]] = getelementptr inbounds [5 x %struct.array_element], ptr %[[ARR]], i32 0, i32 0
-// OGCG:   %[[END:.*]] = getelementptr inbounds %struct.array_element, ptr %[[BEGIN]], i64 5
+// OGCG:   %[[BEGIN:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 0
+// OGCG:   %[[END:.*]] = getelementptr inbounds i8, ptr %[[BEGIN]], i64 5
 // OGCG:   br label %[[DESTROY_LOOP_BODY:.*]]
 // OGCG: [[DESTROY_LOOP_BODY:.*]]:
 // OGCG:   %[[CUR:.*]] = phi ptr [ %[[END]], %[[INIT_LOOP_END]] ], [ %[[PREV:.*]], %[[DESTROY_LOOP_BODY]] ]
-// OGCG:   %[[PREV]] = getelementptr inbounds %struct.array_element, ptr %[[CUR]], i64 -1
+// OGCG:   %[[PREV]] = getelementptr inbounds i8, ptr %[[CUR]], i64 -1
 // OGCG:   call void @_ZN13array_elementD1Ev(ptr {{.*}} %[[PREV]])
 // OGCG:   %[[CMP:.*]] = icmp eq ptr %[[PREV]], %[[BEGIN]]
 // OGCG:   br i1 %[[CMP]], label %[[DESTROY_LOOP_END:.*]], label %[[DESTROY_LOOP_BODY]]

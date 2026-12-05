@@ -69,10 +69,10 @@ void test_init_list_with_dtor() {
 
 // OGCG: define {{.*}} void @_Z24test_init_list_with_dtorv
 // OGCG:   %[[O:.*]] = alloca %struct.Outer
-// OGCG:   %[[O_ADDR:.*]] = getelementptr inbounds nuw %struct.Outer, ptr %[[O]], i32 0, i32 0
-// OGCG:   %[[H_ADDR:.*]] = getelementptr inbounds nuw %struct.HasDtor, ptr %[[O_ADDR]], i32 0, i32 0
+// OGCG:   %[[O_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %[[O]], i64 0
+// OGCG:   %[[H_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %[[O_ADDR]], i64 0
 // OGCG:   store i32 1, ptr %[[H_ADDR]]
-// OGCG:   %[[X_ADDR:.*]] = getelementptr inbounds nuw %struct.Outer, ptr %[[O]], i32 0, i32 1
+// OGCG:   %[[X_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %[[O]], i64 4
 // OGCG:   store i32 2, ptr %[[X_ADDR]]
 // OGCG:   call void @_ZN5OuterD1Ev(ptr{{.*}} %[[O]])
 // OGCG:   ret void

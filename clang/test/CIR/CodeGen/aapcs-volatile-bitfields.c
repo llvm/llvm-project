@@ -134,7 +134,7 @@ int check_load_exception(st3 *s3) {
 
 // OGCG: define dso_local i32 @check_load_exception
 // OGCG:   [[LOAD:%.*]] = load ptr, ptr {{.*}}, align 8
-// OGCG:   [[MEMBER:%.*]] = getelementptr inbounds nuw %struct.st3, ptr [[LOAD]], i32 0, i32 2
+// OGCG:   [[MEMBER:%.*]] = getelementptr inbounds nuw i8, ptr [[LOAD]], i64 4
 // OGCG:   [[LOADVOL:%.*]] = load volatile i8, ptr [[MEMBER]], align 4
 // OGCG:   [[CLEAR:%.*]] = and i8 [[LOADVOL]], 31
 // OGCG:   [[CAST:%.*]] = zext i8 [[CLEAR]] to i32
@@ -223,7 +223,7 @@ void check_store_exception(st3 *s3) {
 
 // OGCG: define dso_local void @check_store_exception
 // OGCG:   [[LOAD:%.*]] = load ptr, ptr {{.*}}, align 8
-// OGCG:   [[MEMBER:%.*]] = getelementptr inbounds nuw %struct.st3, ptr [[LOAD]], i32 0, i32 2
+// OGCG:   [[MEMBER:%.*]] = getelementptr inbounds nuw i8, ptr [[LOAD]], i64 4
 // OGCG:   [[LOADVOL:%.*]] = load volatile i8, ptr [[MEMBER]], align 4
 // OGCG:   [[CLEAR:%.*]] = and i8 [[LOADVOL]], -32
 // OGCG:   [[SET:%.*]] = or i8 [[CLEAR]], 2
@@ -272,7 +272,7 @@ void check_store_second_member (st4 *s4) {
 
 // OGCG: define dso_local void @check_store_second_member
 // OGCG:   [[LOAD:%.*]] = load ptr, ptr {{.*}}, align 8
-// OGCG:   [[MEMBER:%.*]] = getelementptr inbounds i64, ptr [[LOAD]], i64 1
+// OGCG:   [[MEMBER:%.*]] = getelementptr inbounds i8, ptr [[LOAD]], i64 8
 // OGCG:   [[LOADBF:%.*]] = load volatile i64, ptr [[MEMBER]], align 8
 // OGCG:   [[CLR:%.*]] = and i64 [[LOADBF]], -65536
 // OGCG:   [[SET:%.*]] = or i64 [[CLR]], 1

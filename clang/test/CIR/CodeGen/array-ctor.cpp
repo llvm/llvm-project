@@ -69,13 +69,13 @@ void foo() {
 
 // OGCG: define dso_local void @_Z3foov()
 // OGCG: %[[ARRAY:.*]] = alloca [42 x %struct.S]
-// OGCG: %[[START:.*]] = getelementptr inbounds [42 x %struct.S], ptr %[[ARRAY]], i32 0, i32 0
-// OGCG: %[[END:.*]] = getelementptr inbounds %struct.S{{.*}} i64 42
+// OGCG: %[[START:.*]] = getelementptr inbounds i8, ptr %[[ARRAY]], i64 0
+// OGCG: %[[END:.*]] = getelementptr inbounds i8{{.*}} i64 42
 // OGCG: br label %[[LOOP:.*]]
 // OGCG: [[LOOP]]:
 // OGCG: %[[CURRENT:.*]] = phi ptr [ %[[START]], %{{.*}} ], [ %[[NEXT:.*]], %[[LOOP]] ]
 // OGCG: call void @_ZN1SC1Ev(ptr{{.*}})
-// OGCG: %[[NEXT]] = getelementptr inbounds %struct.S{{.*}} i64 1
+// OGCG: %[[NEXT]] = getelementptr inbounds i8{{.*}} i64 1
 // OGCG: %[[DONE:.*]] = icmp eq ptr %[[NEXT]], %[[END]]
 // OGCG: br i1 %[[DONE]], label %[[EXIT:.*]], label %[[LOOP]]
 // OGCG: [[EXIT]]:
@@ -158,13 +158,13 @@ void multi_dimensional() {
 
 // OGCG:     define{{.*}} @_Z17multi_dimensionalv()
 // OGCG:       %[[S:.*]] = alloca [3 x [5 x %struct.S]]
-// OGCG:       %[[START:.*]] = getelementptr inbounds [3 x [5 x %struct.S]], ptr %[[S]], i32 0, i32 0, i32 0
-// OGCG:       %[[END:.*]] = getelementptr inbounds %struct.S{{.*}} i64 15
+// OGCG:       %[[START:.*]] = getelementptr inbounds i8, ptr %[[S]], i64 0
+// OGCG:       %[[END:.*]] = getelementptr inbounds i8{{.*}} i64 15
 // OGCG:       br label %[[LOOP:.*]]
 // OGCG:     [[LOOP]]:
 // OGCG:       %[[CURRENT:.*]] = phi ptr [ %[[START]], %{{.*}} ], [ %[[NEXT:.*]], %[[LOOP]] ]
 // OGCG:       call void @_ZN1SC1Ev(ptr{{.*}})
-// OGCG:       %[[NEXT]] = getelementptr inbounds %struct.S{{.*}} i64 1
+// OGCG:       %[[NEXT]] = getelementptr inbounds i8{{.*}} i64 1
 // OGCG:       %[[DONE:.*]] = icmp eq ptr %[[NEXT]], %[[END]]
 // OGCG:       br i1 %[[DONE]], label %[[EXIT:.*]], label %[[LOOP]]
 // OGCG:     [[EXIT]]:
@@ -341,7 +341,7 @@ void Temp2InArray() {
 // OGCG:       call void @_ZN5Temp2C1Ev(ptr {{.*}}%[[TMP]])
 // OGCG-NEXT:  call void @_ZN11CausesTemp2C1E5Temp2(ptr {{.*}}%[[CURRENT]], ptr nofreeobj noundef align 1 dereferenceable(1) %[[TMP]])
 // OGCG-NEXT:  call void @_ZN5Temp2D1Ev({{.*}}[[TMP]])
-// OGCG:       %[[DTOR_ELT:.*]] = getelementptr inbounds %struct.CausesTemp2, ptr %{{.*}}, i64 -1
+// OGCG:       %[[DTOR_ELT:.*]] = getelementptr inbounds i8, ptr %{{.*}}, i64 -1
 // OGCG-NEXT:  call void @_ZN11CausesTemp2D1Ev(ptr {{.*}}%[[DTOR_ELT]])
 
 // Constructor default arguments are destroyed before the next array element.

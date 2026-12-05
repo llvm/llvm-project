@@ -63,8 +63,8 @@ void embed_expr_on_scalar_with_non_constants() {
 // OGCG: %[[B_ADDR:.*]] = alloca [3 x i32], align 4
 // OGCG: %[[TMP_A:.*]] = load i32, ptr %[[A_ADDR]], align 4
 // OGCG: store i32 %[[TMP_A]], ptr %[[B_ADDR]], align 4
-// OGCG: %[[B_ELEM_1_PTR:.*]] = getelementptr inbounds i32, ptr %[[B_ADDR]], i64 1
+// OGCG: %[[B_ELEM_1_PTR:.*]] = getelementptr inbounds i8, ptr %[[B_ADDR]], i64 4
 // OGCG: %[[TMP_A:.*]] = load i32, ptr %[[A_ADDR]], align 4
 // OGCG: store i32 %[[TMP_A]], ptr %[[B_ELEM_1_PTR]], align 4
-// OGCG: %[[B_ELEM_2_PTR:.*]] = getelementptr inbounds i32, ptr %[[B_ADDR]], i64 2
+// OGCG: %[[B_ELEM_2_PTR:.*]] = getelementptr inbounds i8, ptr %[[B_ADDR]], i64 8
 // OGCG: store i32 47, ptr %[[B_ELEM_2_PTR]], align 4

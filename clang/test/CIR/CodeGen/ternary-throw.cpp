@@ -268,7 +268,7 @@ int test_agg_cond_throw_false(bool flag, struct s6 a1, struct s6 a2) {
 // OGCG:   call void @__cxa_throw(ptr %[[EXC]], ptr @_ZTIi
 // OGCG:   unreachable
 // OGCG: [[END]]:
-// OGCG:   %[[F0_PTR:.*]] = getelementptr inbounds nuw %struct.s6, ptr %[[A1]], i32 0, i32 0
+// OGCG:   %[[F0_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[A1]], i64 0
 // OGCG:   %[[F0_VAL:.*]] = load i32, ptr %[[F0_PTR]]
 // OGCG:   ret i32 %{{.*}}
 
@@ -331,7 +331,7 @@ int test_agg_cond_throw_true(bool flag, struct s6 a1, struct s6 a2) {
 // OGCG: [[FALSE_BB]]:
 // OGCG:   br label %[[END:.*]]
 // OGCG: [[END]]:
-// OGCG:   %[[F0_PTR:.*]] = getelementptr inbounds nuw %struct.s6, ptr %[[A1]], i32 0, i32 0
+// OGCG:   %[[F0_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[A1]], i64 0
 // OGCG:   %[[F0_VAL:.*]] = load i32, ptr %[[F0_PTR]]
 // OGCG:   ret i32 %{{.*}}
 
@@ -367,7 +367,7 @@ const int test_agg_cond_const_true_throw_false(struct s6 a1, struct s6 a2) {
 // OGCG: store
 // OGCG-NOT: br i1
 // OGCG-NOT: __cxa_throw
-// OGCG: %[[F0_PTR:.*]] = getelementptr inbounds nuw %struct.s6, ptr %[[A1]], i32 0, i32 0
+// OGCG: %[[F0_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[A1]], i64 0
 // OGCG: %[[F0_VAL:.*]] = load i32, ptr %[[F0_PTR]]
 // OGCG: ret i32 %{{.*}}
 
@@ -483,7 +483,7 @@ const int test_agg_cond_const_false_throw_true(struct s6 a1, struct s6 a2) {
 // OGCG: store
 // OGCG-NOT: br i1
 // OGCG-NOT: __cxa_throw
-// OGCG: %[[F0_PTR:.*]] = getelementptr inbounds nuw %struct.s6, ptr %[[A1]], i32 0, i32 0
+// OGCG: %[[F0_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[A1]], i64 0
 // OGCG: %[[F0_VAL:.*]] = load i32, ptr %[[F0_PTR]]
 // OGCG: ret i32 %{{.*}}
 
@@ -546,9 +546,9 @@ void test_agg_throw_true(bool flag) {
 // OGCG:   call void @__cxa_throw(ptr %[[EXC]], ptr @_ZTIi
 // OGCG:   unreachable
 // OGCG: [[FALSE_BB]]:
-// OGCG:   %[[X:.*]] = getelementptr inbounds nuw %struct.Agg, ptr %[[A]], i32 0, i32 0
+// OGCG:   %[[X:.*]] = getelementptr inbounds nuw i8, ptr %[[A]], i64 0
 // OGCG:   store i32 1, ptr %[[X]]
-// OGCG:   %[[Y:.*]] = getelementptr inbounds nuw %struct.Agg, ptr %[[A]], i32 0, i32 1
+// OGCG:   %[[Y:.*]] = getelementptr inbounds nuw i8, ptr %[[A]], i64 4
 // OGCG:   store i32 2, ptr %[[Y]]
 // OGCG:   br label %[[END:.*]]
 // OGCG: [[END]]:
@@ -603,9 +603,9 @@ void test_agg_throw_false(bool flag) {
 // OGCG:   %[[BOOL:.*]] = icmp ne i8 %[[FLAG]], 0
 // OGCG:   br i1 %[[BOOL]], label %[[TRUE_BB:.*]], label %[[FALSE_BB:.*]]
 // OGCG: [[TRUE_BB]]:
-// OGCG:   %[[X:.*]] = getelementptr inbounds nuw %struct.Agg, ptr %[[A]], i32 0, i32 0
+// OGCG:   %[[X:.*]] = getelementptr inbounds nuw i8, ptr %[[A]], i64 0
 // OGCG:   store i32 1, ptr %[[X]]
-// OGCG:   %[[Y:.*]] = getelementptr inbounds nuw %struct.Agg, ptr %[[A]], i32 0, i32 1
+// OGCG:   %[[Y:.*]] = getelementptr inbounds nuw i8, ptr %[[A]], i64 4
 // OGCG:   store i32 2, ptr %[[Y]]
 // OGCG:   br label %[[END:.*]]
 // OGCG: [[FALSE_BB]]:
@@ -815,7 +815,7 @@ int &test_member_cond_throw(bool c, struct s6 *p) {
 // OGCG-LABEL: define{{.*}} ptr @_Z22test_member_cond_throwbP2s6(
 // OGCG:   br i1 %{{.*}}, label %[[TRUE_BB:.*]], label %[[FALSE_BB:.*]]
 // OGCG: [[TRUE_BB]]:
-// OGCG:   %[[F0_PTR:.*]] = getelementptr{{.*}}%struct.s6, ptr %{{.*}}
+// OGCG:   %[[F0_PTR:.*]] = getelementptr{{.*}}i8, ptr %{{.*}}
 // OGCG:   br label %[[END:.*]]
 // OGCG: [[FALSE_BB]]:
 // OGCG:   call void @__cxa_throw(ptr %{{.*}}, ptr @_ZTIi

@@ -75,7 +75,7 @@ void f1(A *a) {
 // OGCG:   store ptr %[[ARG0]], ptr %[[A_ADDR]]
 // OGCG:   %[[A:.*]] = load ptr, ptr %[[A_ADDR]]
 // OGCG:   %[[VPTR:.*]] = load ptr, ptr %[[A]]
-// OGCG:   %[[FN_PTR_PTR:.*]] = getelementptr inbounds ptr, ptr %[[VPTR]], i64 0
+// OGCG:   %[[FN_PTR_PTR:.*]] = getelementptr inbounds i8, ptr %[[VPTR]], i64 0
 // OGCG:   %[[FN_PTR:.*]] = load ptr, ptr %[[FN_PTR_PTR]]
 // OGCG:   call void %[[FN_PTR]](ptr {{.*}} %[[A]], i8 {{.*}} 99)
 

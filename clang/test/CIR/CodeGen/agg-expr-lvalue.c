@@ -45,7 +45,7 @@ void test_member_in_array(void) {
 // OGCG:   %[[LINE:.*]] = alloca %struct.Line
 // OGCG:   %[[ARR:.*]] = alloca [1 x %struct.Point]
 // OGCG:   call void @llvm.memcpy{{.*}}(ptr{{.*}} %[[LINE]], ptr{{.*}} @__const.test_member_in_array.line
-// OGCG:   %[[MEMBER:.*]] = getelementptr{{.*}}%struct.Line{{.*}}%[[LINE]]{{.*}}i32 0, i32 0
+// OGCG:   %[[MEMBER:.*]] = getelementptr{{.*}}i8{{.*}}%[[LINE]]{{.*}}i64 0
 // OGCG:   call void @llvm.memcpy
 
 // AggExprEmitter::VisitMemberExpr
@@ -72,7 +72,7 @@ void test_member_arrow_in_array(void) {
 // OGCG:   %[[PTR:.*]] = alloca ptr
 // OGCG:   %[[ARR:.*]] = alloca [1 x %struct.Point]
 // OGCG:   %[[LOADED:.*]] = load ptr{{.*}}%[[PTR]]
-// OGCG:   %[[MEMBER:.*]] = getelementptr{{.*}}%struct.Line{{.*}}%[[LOADED]]{{.*}}i32 0, i32 0
+// OGCG:   %[[MEMBER:.*]] = getelementptr{{.*}}i8{{.*}}%[[LOADED]]{{.*}}i64 0
 // OGCG:   call void @llvm.memcpy
 
 // AggExprEmitter::VisitUnaryDeref

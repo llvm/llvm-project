@@ -80,13 +80,13 @@ void call_take(void) { take("hi"); }
 // LLVM-SPV: getelementptr inbounds [4 x i8], ptr addrspace(2) @.str.1
 
 // OGCG-SPV-LABEL: define{{.*}} i8 @subscript
-// OGCG-SPV: getelementptr inbounds [4 x i8], ptr addrspace(2) @.str.1
+// OGCG-SPV: getelementptr inbounds i8, ptr addrspace(2) @.str.1
 
 // LLVM-GCN-LABEL: define{{.*}} i8 @subscript
 // LLVM-GCN: getelementptr inbounds [4 x i8], ptr addrspace(4) @.str.1
 
 // OGCG-GCN-LABEL: define{{.*}} i8 @subscript
-// OGCG-GCN: getelementptr inbounds [4 x i8], ptr addrspace(4) @.str.1
+// OGCG-GCN: getelementptr inbounds i8, ptr addrspace(4) @.str.1
 char subscript(int i) { return "abc"[i]; }
 
 // CIR-SPV-LABEL: cir.func{{.*}} @func_name

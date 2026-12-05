@@ -84,11 +84,14 @@ vec3 ret_vec3() {
 
   // LLVM-LABEL: define dso_local void @ret_vec3
   // LLVM-SAME: (ptr dead_on_unwind noalias writable sret(%union.vec3) align 8 %[[RET_ALLOCA:.*]])
-  // LLVM: %[[GET_X:.*]] = getelementptr {{.*}}, ptr %[[RET_ALLOCA]], i32 0, i32 0
+  // LLVMCIR: %[[GET_X:.*]] = getelementptr {{.*}}, ptr %[[RET_ALLOCA]], i32 0, i32 0
+  // OGCG:    %[[GET_X:.*]] = getelementptr {{.*}}, ptr %[[RET_ALLOCA]], i64 0
   // LLVM: store double 5{{.*}}, ptr %[[GET_X]]
-  // LLVM: %[[GET_Y:.*]] = getelementptr {{.*}}, ptr %[[RET_ALLOCA]], i32 0, i32 1
+  // LLVMCIR: %[[GET_Y:.*]] = getelementptr {{.*}}, ptr %[[RET_ALLOCA]], i32 0, i32 1
+  // OGCG:    %[[GET_Y:.*]] = getelementptr {{.*}}, ptr %[[RET_ALLOCA]], i64 8
   // LLVM: store double 0{{.*}}, ptr %[[GET_Y]]
-  // LLVM: %[[GET_Z:.*]] = getelementptr {{.*}}, ptr %[[RET_ALLOCA]], i32 0, i32 2
+  // LLVMCIR: %[[GET_Z:.*]] = getelementptr {{.*}}, ptr %[[RET_ALLOCA]], i32 0, i32 2
+  // OGCG:    %[[GET_Z:.*]] = getelementptr {{.*}}, ptr %[[RET_ALLOCA]], i64 16
   // LLVM: store double 0{{.*}}, ptr %[[GET_Z]]
   return (vec3) {{ .x = 5.0 }};
 }

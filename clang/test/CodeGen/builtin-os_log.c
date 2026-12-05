@@ -353,7 +353,7 @@ void test_builtin_os_log_merge_helper1(void *buf, unsigned u, long long ll) {
 void test_builtin_os_log_errno(void) {
   // CHECK-NOT: @stacksave
   // CHECK: %[[BUF:.*]] = alloca [4 x i8], align 1
-  // CHECK: %[[DECAY:.*]] = getelementptr inbounds [4 x i8], ptr %[[BUF]], i64 0, i64 0
+  // CHECK: %[[DECAY:.*]] = getelementptr inbounds i8, ptr %[[BUF]], i64 0
   // CHECK: call void @__os_log_helper_1_2_1_0_96(ptr noundef %[[DECAY]])
   // CHECK-NOT: @stackrestore
 

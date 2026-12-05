@@ -366,7 +366,7 @@ void foo4(){
 // CK2-64-NEXT:    store ptr [[PVTARR]], ptr [[PVTARR_ADDR]], align 8
 // CK2-64-NEXT:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR]], align 8
 // CK2-64-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PVTARR_ADDR]], align 8, !nonnull [[META4:![0-9]+]], !align [[META5:![0-9]+]]
-// CK2-64-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [10 x i32], ptr [[PVTARR1]], i64 0, i64 5
+// CK2-64-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[PVTARR1]], i64 20
 // CK2-64-NEXT:    [[TMP1:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
 // CK2-64-NEXT:    [[INC:%.*]] = add nsw i32 [[TMP1]], 1
 // CK2-64-NEXT:    store i32 [[INC]], ptr [[ARRAYIDX]], align 4
@@ -440,7 +440,7 @@ void foo4(){
 // CK2-32-NEXT:    store ptr [[PVTARR]], ptr [[PVTARR_ADDR]], align 4
 // CK2-32-NEXT:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR]], align 4
 // CK2-32-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PVTARR_ADDR]], align 4, !nonnull [[META5:![0-9]+]], !align [[META6:![0-9]+]]
-// CK2-32-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [10 x i32], ptr [[PVTARR1]], i32 0, i32 5
+// CK2-32-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[PVTARR1]], i32 20
 // CK2-32-NEXT:    [[TMP1:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
 // CK2-32-NEXT:    [[INC:%.*]] = add nsw i32 [[TMP1]], 1
 // CK2-32-NEXT:    store i32 [[INC]], ptr [[ARRAYIDX]], align 4
@@ -452,7 +452,7 @@ void foo4(){
 // SIMD-ONLY2-64-NEXT:  [[ENTRY:.*:]]
 // SIMD-ONLY2-64-NEXT:    [[PVTARR:%.*]] = alloca [10 x i32], align 4
 // SIMD-ONLY2-64-NEXT:    [[PVTARR1:%.*]] = alloca [10 x i32], align 4
-// SIMD-ONLY2-64-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [10 x i32], ptr [[PVTARR1]], i64 0, i64 5
+// SIMD-ONLY2-64-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[PVTARR1]], i64 20
 // SIMD-ONLY2-64-NEXT:    [[TMP0:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
 // SIMD-ONLY2-64-NEXT:    [[INC:%.*]] = add nsw i32 [[TMP0]], 1
 // SIMD-ONLY2-64-NEXT:    store i32 [[INC]], ptr [[ARRAYIDX]], align 4
@@ -464,7 +464,7 @@ void foo4(){
 // SIMD-ONLY2-32-NEXT:  [[ENTRY:.*:]]
 // SIMD-ONLY2-32-NEXT:    [[PVTARR:%.*]] = alloca [10 x i32], align 4
 // SIMD-ONLY2-32-NEXT:    [[PVTARR1:%.*]] = alloca [10 x i32], align 4
-// SIMD-ONLY2-32-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [10 x i32], ptr [[PVTARR1]], i32 0, i32 5
+// SIMD-ONLY2-32-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[PVTARR1]], i32 20
 // SIMD-ONLY2-32-NEXT:    [[TMP0:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
 // SIMD-ONLY2-32-NEXT:    [[INC:%.*]] = add nsw i32 [[TMP0]], 1
 // SIMD-ONLY2-32-NEXT:    store i32 [[INC]], ptr [[ARRAYIDX]], align 4
@@ -539,7 +539,7 @@ void foo4(){
 // CK3-64-NEXT:    store ptr [[PA]], ptr [[PA_ADDR]], align 8
 // CK3-64-NEXT:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR]], align 8
 // CK3-64-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PA1]], align 8
-// CK3-64-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP0]], i64 50
+// CK3-64-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 200
 // CK3-64-NEXT:    [[TMP1:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
 // CK3-64-NEXT:    [[INC:%.*]] = add nsw i32 [[TMP1]], 1
 // CK3-64-NEXT:    store i32 [[INC]], ptr [[ARRAYIDX]], align 4
@@ -614,7 +614,7 @@ void foo4(){
 // CK3-32-NEXT:    store ptr [[PA]], ptr [[PA_ADDR]], align 4
 // CK3-32-NEXT:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR]], align 4
 // CK3-32-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PA1]], align 4
-// CK3-32-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP0]], i32 50
+// CK3-32-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i32 200
 // CK3-32-NEXT:    [[TMP1:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
 // CK3-32-NEXT:    [[INC:%.*]] = add nsw i32 [[TMP1]], 1
 // CK3-32-NEXT:    store i32 [[INC]], ptr [[ARRAYIDX]], align 4
@@ -627,7 +627,7 @@ void foo4(){
 // SIMD-ONLY3-64-NEXT:    [[PA:%.*]] = alloca ptr, align 8
 // SIMD-ONLY3-64-NEXT:    [[PA1:%.*]] = alloca ptr, align 8
 // SIMD-ONLY3-64-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PA1]], align 8
-// SIMD-ONLY3-64-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP0]], i64 50
+// SIMD-ONLY3-64-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 200
 // SIMD-ONLY3-64-NEXT:    [[TMP1:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
 // SIMD-ONLY3-64-NEXT:    [[INC:%.*]] = add nsw i32 [[TMP1]], 1
 // SIMD-ONLY3-64-NEXT:    store i32 [[INC]], ptr [[ARRAYIDX]], align 4
@@ -640,7 +640,7 @@ void foo4(){
 // SIMD-ONLY3-32-NEXT:    [[PA:%.*]] = alloca ptr, align 4
 // SIMD-ONLY3-32-NEXT:    [[PA1:%.*]] = alloca ptr, align 4
 // SIMD-ONLY3-32-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PA1]], align 4
-// SIMD-ONLY3-32-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP0]], i32 50
+// SIMD-ONLY3-32-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i32 200
 // SIMD-ONLY3-32-NEXT:    [[TMP1:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
 // SIMD-ONLY3-32-NEXT:    [[INC:%.*]] = add nsw i32 [[TMP1]], 1
 // SIMD-ONLY3-32-NEXT:    store i32 [[INC]], ptr [[ARRAYIDX]], align 4

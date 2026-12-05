@@ -119,7 +119,7 @@ struct CC {
 // CK21-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
 // CK21-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK21-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
-// CK21-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR0:%.+]], i{{.+}} 0, i{{.+}} 0
+// CK21-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR0:%.+]], i{{.+}} 0
 
 // CK21-USE: call void [[CALL00:@.+]](ptr {{[^,]+}}, ptr null)
 // CK21-NOUSE: call void [[CALL00:@.+]](ptr null)
@@ -185,7 +185,7 @@ struct CC {
 // CK21-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
 // CK21-USE-DAG: store ptr [[THIS:%.+]], ptr [[BP0]]
 // CK21-USE-DAG: store ptr [[B:%.+]], ptr [[P0]]
-// CK21-USE-DAG: [[B:%B]] = getelementptr inbounds {{.*}}[[THIS]], i{{.*}} 0, i{{.*}} 2
+// CK21-USE-DAG: [[B:%B]] = getelementptr inbounds {{.*}}[[THIS]], i{{.*}} 8
 
 // CK21-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
 // CK21-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 1
@@ -195,10 +195,10 @@ struct CC {
 // CK21-NOUSE-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
 
 // CK21-DAG: [[VAR0]] = load ptr, ptr [[VAR00:%[^,]+]]
-// CK21-DAG: [[VAR00]] = getelementptr inbounds nuw %struct.CC, ptr [[THIS:%.+]], i{{.*}} 0, i{{.*}} 2
-// CK21-DAG: [[SEC0]] = getelementptr inbounds nuw float, ptr [[SEC00:%.+]], i{{.*}} 123
+// CK21-DAG: [[VAR00]] = getelementptr inbounds nuw i8, ptr [[THIS:%.+]], i{{.*}} 8
+// CK21-DAG: [[SEC0]] = getelementptr inbounds nuw i8, ptr [[SEC00:%.+]], i{{.*}} 492
 // CK21-DAG: [[SEC00]] = load ptr, ptr [[SEC000:%[^,]+]]
-// CK21-DAG: [[SEC000]] = getelementptr inbounds nuw %struct.CC, ptr [[THIS]], i{{.*}} 0, i{{.*}} 2
+// CK21-DAG: [[SEC000]] = getelementptr inbounds nuw i8, ptr [[THIS]], i{{.*}} 8
 
 // CK21-USE-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 2
 // CK21-USE-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 2
@@ -284,7 +284,7 @@ struct CC {
 // CK21-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK21-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
 // CK21-DAG: store i64 {{%.+}}, ptr [[S0]]
-// CK21-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR0]], i{{.+}} 0, i{{.+}} 0
+// CK21-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR0]], i{{.+}} 0
 
 // CK21-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
 // CK21-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 1
@@ -295,7 +295,7 @@ struct CC {
 // CK21-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 2
 // CK21-DAG: store ptr [[VAR2:%.+]], ptr [[BP2]]
 // CK21-DAG: store ptr [[SEC2:%.+]], ptr [[P2]]
-// CK21-DAG: [[SEC2]] = getelementptr {{.*}}ptr [[VAR2]], i{{.+}} 0, i{{.+}} 1
+// CK21-DAG: [[SEC2]] = getelementptr {{.*}}ptr [[VAR2]], i{{.+}} 4
 
 // CK21-USE: call void [[CALL05:@.+]](ptr {{[^,]+}}, ptr null)
 // CK21-NOUSE: call void [[CALL05:@.+]](ptr null)

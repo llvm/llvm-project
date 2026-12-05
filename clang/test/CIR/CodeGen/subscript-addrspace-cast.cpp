@@ -1,9 +1,9 @@
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -emit-cir %s -o %t.cir
 // RUN: FileCheck --input-file=%t.cir %s --check-prefix=CIR
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -emit-llvm %s -o %t-cir.ll
-// RUN: FileCheck --input-file=%t-cir.ll %s --check-prefix=LLVM
+// RUN: FileCheck --input-file=%t-cir.ll %s --check-prefixes=LLVM,LLVMCIR
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-llvm %s -o %t.ll
-// RUN: FileCheck --input-file=%t.ll %s --check-prefix=LLVM
+// RUN: FileCheck --input-file=%t.ll %s --check-prefixes=LLVM,OGCG
 
 #define AS3 __attribute__((address_space(3)))
 
@@ -21,7 +21,8 @@ float &at(AS3 float *p, long i) {
 
 // LLVM-LABEL: define {{.*}}@_Z2atPU3AS3fl(
 // LLVM:   %[[G:.*]] = addrspacecast ptr addrspace(3) %{{.*}} to ptr
-// LLVM:   getelementptr inbounds float, ptr %[[G]]
+// LLVMCIR: getelementptr inbounds float, ptr %[[G]]
+// OGCG:    getelementptr inbounds [4 x i8], ptr %[[G]]
 
 int &at_int(AS3 float *p, long i) {
   return ((int *)p)[i];
@@ -35,7 +36,8 @@ int &at_int(AS3 float *p, long i) {
 
 // LLVM-LABEL: define {{.*}}@_Z6at_intPU3AS3fl(
 // LLVM:   %[[G:.*]] = addrspacecast ptr addrspace(3) %{{.*}} to ptr
-// LLVM:   getelementptr inbounds i32, ptr %[[G]]
+// LLVMCIR: getelementptr inbounds i32, ptr %[[G]]
+// OGCG:    getelementptr inbounds [4 x i8], ptr %[[G]]
 
 float *g;
 void store_addr(AS3 float *p, long i) {
@@ -52,5 +54,6 @@ void store_addr(AS3 float *p, long i) {
 
 // LLVM-LABEL: define {{.*}}@_Z10store_addrPU3AS3fl(
 // LLVM:   %[[G:.*]] = addrspacecast ptr addrspace(3) %{{.*}} to ptr
-// LLVM:   %[[ELT:.*]] = getelementptr inbounds float, ptr %[[G]]
+// LLVMCIR: %[[ELT:.*]] = getelementptr inbounds float, ptr %[[G]]
+// OGCG:    %[[ELT:.*]] = getelementptr inbounds [4 x i8], ptr %[[G]]
 // LLVM:   store ptr %[[ELT]], ptr @g

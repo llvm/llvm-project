@@ -1,9 +1,9 @@
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -emit-cir %s -o %t.cir
 // RUN: FileCheck --check-prefix=CIR --input-file=%t.cir %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -emit-llvm %s -o %t-cir.ll
-// RUN: FileCheck --check-prefix=LLVM --input-file=%t-cir.ll %s
+// RUN: FileCheck --check-prefixes=LLVM,LLVMCIR --input-file=%t-cir.ll %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-llvm %s -o %t.ll
-// RUN: FileCheck --check-prefix=LLVM --input-file=%t.ll %s
+// RUN: FileCheck --check-prefixes=LLVM,OGCG --input-file=%t.ll %s
 
 // CIR: cir.global "private" internal dso_local @g.ar = #cir.block_addr_diff<@g, "l2", "l1"> : !s64i
 // CIR: cir.global "private" internal dso_local @f.s = #cir.const_record<{#cir.block_addr_diff<@f, "A", "B"> : !s32i, #cir.block_addr_diff<@f, "B", "A"> : !s32i}> : !rec_S2
@@ -78,7 +78,8 @@ B:
 // LLVM: define dso_local void @c(i32 noundef %{{.*}})
 // LLVM:   br label %[[C_A]]
 // LLVM: [[C_A]]:
-// LLVM:   %[[TARGET:.*]] = getelementptr inbounds [3 x ptr], ptr @c.tbl,
+// LLVMCIR: %[[TARGET:.*]] = getelementptr inbounds [3 x ptr], ptr @c.tbl,
+// OGCG:    %[[TARGET:.*]] = getelementptr inbounds [8 x i8], ptr @c.tbl,
 // LLVM:   %[[P:.*]] = load ptr, ptr %[[TARGET]], align 8
 // LLVM:   br label %[[C_B]]
 // LLVM: [[C_B]]:

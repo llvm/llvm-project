@@ -38,7 +38,7 @@ void capture_one(S s) {
 
 // OGCG-LABEL: define dso_local void @_Z11capture_one1S(ptr nofreeobj noundef align 4 dereferenceable(4) %{{[^,)]+}})
 // OGCG:   %[[LAM1:.*]] = alloca %[[LAM_TY_1:.*]], align 4
-// OGCG:   %[[FIELD1:.*]] = getelementptr inbounds nuw %[[LAM_TY_1]], ptr %[[LAM1]], i32 0, i32 0
+// OGCG:   %[[FIELD1:.*]] = getelementptr inbounds nuw i8, ptr %[[LAM1]], i64 0
 // OGCG:   call void @_ZN1SC1ERKS_(ptr {{.*}} %[[FIELD1]], ptr {{.*}} %s)
 // OGCG:   call void @"_ZZ11capture_one1SEN3$_0D1Ev"(ptr {{.*}} %[[LAM1]])
 // OGCG:   ret void
@@ -79,9 +79,9 @@ void capture_two(S a, S b) {
 
 // OGCG-LABEL: define dso_local void @_Z11capture_two1SS_(ptr {{.*}} noundef {{.*}}%a, ptr {{.*}} noundef {{.*}}%b){{.*}}personality ptr @__gxx_personality_v0
 // OGCG:   %[[LAM2:.*]] = alloca %[[LAM_TY_2:.*]], align 4
-// OGCG:   %[[FA:.*]] = getelementptr inbounds nuw %[[LAM_TY_2]], ptr %[[LAM2]], i32 0, i32 0
+// OGCG:   %[[FA:.*]] = getelementptr inbounds nuw i8, ptr %[[LAM2]], i64 0
 // OGCG:   call void @_ZN1SC1ERKS_(ptr {{.*}} %[[FA]], ptr {{.*}} %a)
-// OGCG:   %[[FB:.*]] = getelementptr inbounds nuw %[[LAM_TY_2]], ptr %[[LAM2]], i32 0, i32 1
+// OGCG:   %[[FB:.*]] = getelementptr inbounds nuw i8, ptr %[[LAM2]], i64 4
 // OGCG:   invoke void @_ZN1SC1ERKS_(ptr {{.*}} %[[FB]], ptr {{.*}} %b)
 // OGCG:           to label %{{.*}} unwind label %{{.*}}
 // OGCG:   call void @"_ZZ11capture_two1SS_EN3$_0D1Ev"(ptr {{.*}} %[[LAM2]])
@@ -119,10 +119,10 @@ void capture_mixed(int n, S s) {
 
 // OGCG-LABEL: define dso_local void @_Z13capture_mixedi1S(i32{{.*}} %{{[^,)]+}}, ptr{{.*}} align 4 {{.*}}%{{[^,)]+}})
 // OGCG:   %[[LAM3:.*]] = alloca %[[LAM_TY_3:.*]], align 4
-// OGCG:   %[[FN:.*]] = getelementptr inbounds nuw %[[LAM_TY_3]], ptr %[[LAM3]], i32 0, i32 0
+// OGCG:   %[[FN:.*]] = getelementptr inbounds nuw i8, ptr %[[LAM3]], i64 0
 // OGCG:   %[[NVAL:.*]] = load i32, ptr %n.addr
 // OGCG:   store i32 %[[NVAL]], ptr %[[FN]]
-// OGCG:   %[[FS:.*]] = getelementptr inbounds nuw %[[LAM_TY_3]], ptr %[[LAM3]], i32 0, i32 1
+// OGCG:   %[[FS:.*]] = getelementptr inbounds nuw i8, ptr %[[LAM3]], i64 4
 // OGCG:   call void @_ZN1SC1ERKS_(ptr {{.*}} %[[FS]], ptr {{.*}} %s)
 // OGCG:   call void @"_ZZ13capture_mixedi1SEN3$_0D1Ev"(ptr {{.*}} %[[LAM3]])
 // OGCG:   ret void
@@ -166,7 +166,7 @@ void capture_local() {
 // OGCG:   %[[S_LOCAL:.*]] = alloca %struct.S
 // OGCG:   %[[LAM4:.*]] = alloca %[[LAM_TY_4:.*]], align 4
 // OGCG:   call void @_ZN1SC1Ev(ptr {{.*}} %[[S_LOCAL]])
-// OGCG:   %[[FL:.*]] = getelementptr inbounds nuw %[[LAM_TY_4]], ptr %[[LAM4]], i32 0, i32 0
+// OGCG:   %[[FL:.*]] = getelementptr inbounds nuw i8, ptr %[[LAM4]], i64 0
 // OGCG:   invoke void @_ZN1SC1ERKS_(ptr {{.*}} %[[FL]], ptr {{.*}} %[[S_LOCAL]])
 // OGCG:           to label %{{.*}} unwind label %{{.*}}
 // OGCG:   call void @"_ZZ13capture_localvEN3$_0D1Ev"(ptr {{.*}} %[[LAM4]])
@@ -270,9 +270,9 @@ void stmt_expr_return(bool cond) {
 
 // OGCG-LABEL: define dso_local void @_Z16stmt_expr_returnb(i1 noundef %cond){{.*}} personality ptr @__gxx_personality_v0
 // OGCG:   %[[LAM5:.*]] = alloca %[[LAM_TY_5:.*]], align 4
-// OGCG:   %[[FA5:.*]] = getelementptr inbounds nuw %[[LAM_TY_5]], ptr %[[LAM5]], i32 0, i32 0
+// OGCG:   %[[FA5:.*]] = getelementptr inbounds nuw i8, ptr %[[LAM5]], i64 0
 // OGCG:   call void @_ZN1SC1Ei(ptr {{.*}} %[[FA5]], i32 {{.*}} 0)
-// OGCG:   %[[FB5:.*]] = getelementptr inbounds nuw %[[LAM_TY_5]], ptr %[[LAM5]], i32 0, i32 1
+// OGCG:   %[[FB5:.*]] = getelementptr inbounds nuw i8, ptr %[[LAM5]], i64 4
 // OGCG:   br i1 %{{.*}},
 // The early return path correctly destroys capture 'a' in classic codegen.
 // OGCG:   call void @_ZN1SD1Ev(ptr {{.*}} %[[FA5]])
@@ -285,34 +285,34 @@ void stmt_expr_return(bool cond) {
 
 // OGCG-LABEL: define internal void @"_ZZ11capture_one1SEN3$_0D2Ev"(
 // OGCG:   %[[THIS1:.*]] = load ptr, ptr %this.addr
-// OGCG:   %[[FIELD1_D:.*]] = getelementptr inbounds nuw %[[LAM_TY_1]], ptr %[[THIS1]], i32 0, i32 0
+// OGCG:   %[[FIELD1_D:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS1]], i64 0
 // OGCG:   call void @_ZN1SD1Ev(ptr {{.*}} %[[FIELD1_D]])
 // OGCG:   ret void
 
 // OGCG-LABEL: define internal void @"_ZZ11capture_two1SS_EN3$_0D2Ev"(
 // OGCG:   %[[THIS2:.*]] = load ptr, ptr %this.addr
-// OGCG:   %[[FB_D:.*]] = getelementptr inbounds nuw %[[LAM_TY_2]], ptr %[[THIS2]], i32 0, i32 1
+// OGCG:   %[[FB_D:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS2]], i64 4
 // OGCG:   call void @_ZN1SD1Ev(ptr {{.*}} %[[FB_D]])
-// OGCG:   %[[FA_D:.*]] = getelementptr inbounds nuw %[[LAM_TY_2]], ptr %[[THIS2]], i32 0, i32 0
+// OGCG:   %[[FA_D:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS2]], i64 0
 // OGCG:   call void @_ZN1SD1Ev(ptr {{.*}} %[[FA_D]])
 // OGCG:   ret void
 
 // OGCG-LABEL: define internal void @"_ZZ13capture_mixedi1SEN3$_0D2Ev"(
 // OGCG:   %[[THIS3:.*]] = load ptr, ptr %this.addr
-// OGCG:   %[[FS_D:.*]] = getelementptr inbounds nuw %[[LAM_TY_3]], ptr %[[THIS3]], i32 0, i32 1
+// OGCG:   %[[FS_D:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS3]], i64 4
 // OGCG:   call void @_ZN1SD1Ev(ptr {{.*}} %[[FS_D]])
 // OGCG:   ret void
 
 // OGCG-LABEL: define internal void @"_ZZ13capture_localvEN3$_0D2Ev"(
 // OGCG:   %[[THIS4:.*]] = load ptr, ptr %this.addr
-// OGCG:   %[[FL_D:.*]] = getelementptr inbounds nuw %[[LAM_TY_4]], ptr %[[THIS4]], i32 0, i32 0
+// OGCG:   %[[FL_D:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS4]], i64 0
 // OGCG:   call void @_ZN1SD1Ev(ptr {{.*}} %[[FL_D]])
 // OGCG:   ret void
 
 // OGCG-LABEL: define internal void @"_ZZ16stmt_expr_returnbEN3$_0D2Ev"(
 // OGCG:   %[[THIS5:.*]] = load ptr, ptr %this.addr
-// OGCG:   %[[FB5_D:.*]] = getelementptr inbounds nuw %[[LAM_TY_5]], ptr %[[THIS5]], i32 0, i32 1
+// OGCG:   %[[FB5_D:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS5]], i64 4
 // OGCG:   call void @_ZN1SD1Ev(ptr {{.*}} %[[FB5_D]])
-// OGCG:   %[[FA5_D:.*]] = getelementptr inbounds nuw %[[LAM_TY_5]], ptr %[[THIS5]], i32 0, i32 0
+// OGCG:   %[[FA5_D:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS5]], i64 0
 // OGCG:   call void @_ZN1SD1Ev(ptr {{.*}} %[[FA5_D]])
 // OGCG:   ret void

@@ -65,12 +65,12 @@ void test_cleanup_array() {
 
 // OGCG: define{{.*}} void @_Z18test_cleanup_arrayv()
 // OGCG:   %[[ARRAY:.*]] = alloca [42 x %struct.S]
-// OGCG:   %[[START:.*]] = getelementptr inbounds [42 x %struct.S], ptr %[[ARRAY]], i32 0, i32 0
-// OGCG:   %[[END:.*]] = getelementptr inbounds %struct.S{{.*}} i64 42
+// OGCG:   %[[START:.*]] = getelementptr inbounds i8, ptr %[[ARRAY]], i64 0
+// OGCG:   %[[END:.*]] = getelementptr inbounds i8{{.*}} i64 42
 // OGCG:   br label %[[LOOP:.*]]
 // OGCG: [[LOOP]]:
 // OGCG:   %[[NEXT:.*]] = phi ptr [ %[[END]], %{{.*}} ], [ %[[LAST:.*]], %[[LOOP]] ]
-// OGCG:   %[[LAST]] = getelementptr inbounds %struct.S{{.*}}, ptr %[[NEXT]], i64 -1
+// OGCG:   %[[LAST]] = getelementptr inbounds i8, ptr %[[NEXT]], i64 -1
 // OGCG:   call void @_ZN1SD1Ev(ptr{{.*}} %[[LAST]])
 // OGCG:   %[[DONE:.*]] = icmp eq ptr %[[LAST]], %[[START]]
 // OGCG:   br i1 %[[DONE]], label %[[EXIT:.*]], label %[[LOOP]]
@@ -159,12 +159,12 @@ void multi_dimensional() {
 
 // OGCG:     define{{.*}} void @_Z17multi_dimensionalv()
 // OGCG:       %[[ARRAY:.*]] = alloca [3 x [5 x %struct.S]]
-// OGCG:       %[[START:.*]] = getelementptr inbounds [3 x [5 x %struct.S]], ptr %[[ARRAY]], i32 0, i32 0, i32 0
-// OGCG:       %[[END:.*]] = getelementptr inbounds %struct.S{{.*}} i64 15
+// OGCG:       %[[START:.*]] = getelementptr inbounds i8, ptr %[[ARRAY]], i64 0
+// OGCG:       %[[END:.*]] = getelementptr inbounds i8{{.*}} i64 15
 // OGCG:       br label %[[LOOP:.*]]
 // OGCG: [[LOOP]]:
 // OGCG:       %[[NEXT:.*]] = phi ptr [ %[[END]], %{{.*}} ], [ %[[LAST:.*]], %[[LOOP]] ]
-// OGCG:       %[[LAST]] = getelementptr inbounds %struct.S{{.*}}, ptr %[[NEXT]], i64 -1
+// OGCG:       %[[LAST]] = getelementptr inbounds i8, ptr %[[NEXT]], i64 -1
 // OGCG:       call void @_ZN1SD1Ev(ptr{{.*}} %[[LAST]])
 // OGCG:       %[[DONE:.*]] = icmp eq ptr %[[LAST]], %[[START]]
 // OGCG:       br i1 %[[DONE]], label %[[EXIT:.*]], label %[[LOOP]]

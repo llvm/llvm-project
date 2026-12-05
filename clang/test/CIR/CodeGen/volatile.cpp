@@ -50,7 +50,7 @@ int test_load_field1(volatile Foo *ptr) {
 // LLVM:   %{{.*}} = load volatile i32, ptr %[[MEMBER_ADDR]]
 
 // OGCG: define {{.*}} i32 @_Z16test_load_field1PV3Foo
-// OGCG:   %[[MEMBER_ADDR:.*]] = getelementptr inbounds nuw %struct.Foo, ptr %{{.*}}, i32 0, i32 0
+// OGCG:   %[[MEMBER_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
 // OGCG:   %{{.*}} = load volatile i32, ptr %[[MEMBER_ADDR]]
 
 int test_load_field2(Foo *ptr) {
@@ -66,7 +66,7 @@ int test_load_field2(Foo *ptr) {
 // LLVM:   %{{.*}} = load volatile i32, ptr %[[MEMBER_ADDR]]
 
 // OGCG: define {{.*}} i32 @_Z16test_load_field2P3Foo
-// OGCG:   %[[MEMBER_ADDR:.*]] = getelementptr inbounds nuw %struct.Foo, ptr %{{.*}}, i32 0, i32 1
+// OGCG:   %[[MEMBER_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 4
 // OGCG:   %{{.*}} = load volatile i32, ptr %[[MEMBER_ADDR]]
 
 int test_load_field3(Foo *ptr) {
@@ -85,7 +85,7 @@ int test_load_field3(Foo *ptr) {
 // LLVM:   %{{.*}} = sext i8 %[[TMP3]] to i32
 
 // OGCG: define {{.*}} i32 @_Z16test_load_field3P3Foo
-// OGCG:   %[[MEMBER_ADDR:.*]] = getelementptr inbounds nuw %struct.Foo, ptr %{{.*}}, i32 0, i32 2
+// OGCG:   %[[MEMBER_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 8
 // OGCG:   %[[TMP1:.*]] = load volatile i8, ptr %[[MEMBER_ADDR]]
 // OGCG:   %[[TMP2:.*]] = shl i8 %[[TMP1]], 4
 // OGCG:   %[[TMP3:.*]] = ashr i8 %[[TMP2]], 4
@@ -104,7 +104,7 @@ void test_store_field1(volatile Foo *ptr) {
 // LLVM:   store volatile i32 42, ptr %[[MEMBER_ADDR]]
 
 // OGCG: define {{.*}} void @_Z17test_store_field1PV3Foo
-// OGCG:   %[[MEMBER_ADDR:.*]] = getelementptr inbounds nuw %struct.Foo, ptr %{{.*}}, i32 0, i32 0
+// OGCG:   %[[MEMBER_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
 // OGCG:   store volatile i32 42, ptr %[[MEMBER_ADDR]]
 
 void test_store_field2(Foo *ptr) {
@@ -120,7 +120,7 @@ void test_store_field2(Foo *ptr) {
 // LLVM:   store volatile i32 42, ptr %[[MEMBER_ADDR]]
 
 // OGCG: define {{.*}} void @_Z17test_store_field2P3Foo
-// OGCG:   %[[MEMBER_ADDR:.*]] = getelementptr inbounds nuw %struct.Foo, ptr %{{.*}}, i32 0, i32 1
+// OGCG:   %[[MEMBER_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 4
 // OGCG:   store volatile i32 42, ptr %[[MEMBER_ADDR]]
 
 void test_store_field3(Foo *ptr) {
@@ -139,7 +139,7 @@ void test_store_field3(Foo *ptr) {
 // LLVM:   store volatile i8 %[[TMP3]], ptr %[[MEMBER_ADDR]]
 
 // OGCG: define {{.*}} void @_Z17test_store_field3P3Foo
-// OGCG:   %[[MEMBER_ADDR:.*]] = getelementptr inbounds nuw %struct.Foo, ptr %{{.*}}, i32 0, i32 2
+// OGCG:   %[[MEMBER_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 8
 // OGCG:   %[[TMP1:.*]] = load volatile i8, ptr %[[MEMBER_ADDR]]
 // OGCG:   %[[TMP2:.*]] = and i8 %[[TMP1]], -16
 // OGCG:   %[[TMP3:.*]] = or i8 %[[TMP2]], 4
@@ -164,7 +164,7 @@ void A::set_x(int val) volatile {
 // LLVM:   store volatile i32 %{{.*}}, ptr %[[MEMBER_ADDR]]
 
 // OGCG: define {{.*}} void @_ZNV1A5set_xEi
-// OGCG:   %[[MEMBER_ADDR:.*]] = getelementptr inbounds nuw %struct.A, ptr %{{.*}}, i32 0, i32 0
+// OGCG:   %[[MEMBER_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
 // OGCG:   store volatile i32 %{{.*}}, ptr %[[MEMBER_ADDR]]
 
 int A::get_x() volatile {
@@ -180,5 +180,5 @@ int A::get_x() volatile {
 // LLVM:   %{{.*}} = load volatile i32, ptr %[[MEMBER_ADDR]]
 
 // OGCG: define {{.*}} i32 @_ZNV1A5get_xEv
-// OGCG:   %[[MEMBER_ADDR:.*]] = getelementptr inbounds nuw %struct.A, ptr %{{.*}}, i32 0, i32 0
+// OGCG:   %[[MEMBER_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
 // OGCG:   %{{.*}} = load volatile i32, ptr %[[MEMBER_ADDR]]

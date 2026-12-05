@@ -273,16 +273,16 @@ struct HasMultiDimArray {
 // OGCG: %[[THIS_ALLOCA:.*]] = alloca ptr
 // OGCG: %[[RHS_ALLOCA:.*]] = alloca ptr
 // OGCG: %[[THIS_LOAD:.*]] = load ptr, ptr %[[THIS_ALLOCA]]
-// OGCG: %[[THIS_ARR:.*]] = getelementptr inbounds nuw %struct.HasNonTrivialArray, ptr %[[THIS_LOAD]], i32 0, i32 0
+// OGCG: %[[THIS_ARR:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS_LOAD]], i64 0
 // OGCG: %[[RHS_LOAD:.*]] = load ptr, ptr %[[RHS_ALLOCA]]
-// OGCG: %[[RHS_ARR:.*]] = getelementptr inbounds nuw %struct.HasNonTrivialArray, ptr %[[RHS_LOAD]], i32 0, i32 0
-// OGCG: %[[ITR_BEGIN:.*]] = getelementptr inbounds [3 x %struct.NonTrivial], ptr %[[THIS_ARR]], i64 0, i64 0
+// OGCG: %[[RHS_ARR:.*]] = getelementptr inbounds nuw i8, ptr %[[RHS_LOAD]], i64 0
+// OGCG: %[[ITR_BEGIN:.*]] = getelementptr inbounds i8, ptr %[[THIS_ARR]], i64 0
 // OGCG: br label %[[ARR_BODY:.*]]
 
 // OGCG: [[ARR_BODY]]:
 // OGCG: %[[IDX:.*]] = phi i64 [ 0, %entry ], [ %[[ITR_NEXT:.*]], %[[ARR_BODY]] ]
-// OGCG: %[[ITR:.*]] = getelementptr inbounds %struct.NonTrivial, ptr %[[ITR_BEGIN]], i64 %[[IDX]]
-// OGCG: %[[RHS_ITR:.*]] = getelementptr inbounds nuw [3 x %struct.NonTrivial], ptr %[[RHS_ARR]], i64 0, i64 %[[IDX]]
+// OGCG: %[[ITR:.*]] = getelementptr inbounds [4 x i8], ptr %[[ITR_BEGIN]], i64 %[[IDX]]
+// OGCG: %[[RHS_ITR:.*]] = getelementptr inbounds nuw [4 x i8], ptr %[[RHS_ARR]], i64 %[[IDX]]
 // OGCG: call void @_ZN10NonTrivialC1ERKS_(ptr {{.*}}%[[ITR]], ptr {{.*}}%[[RHS_ITR]])
 // OGCG: %[[ITR_NEXT]] = add nuw i64 %[[IDX]], 1
 // OGCG: %[[COND:.*]] = icmp eq i64 %[[ITR_NEXT]], 3
@@ -295,30 +295,30 @@ struct HasMultiDimArray {
 // OGCG: %[[THIS_ALLOCA:.*]] = alloca ptr
 // OGCG: %[[RHS_ALLOCA:.*]] = alloca ptr
 // OGCG: %[[THIS_LOAD:.*]] = load ptr, ptr %[[THIS_ALLOCA]]
-// OGCG: %[[THIS_ARR:.*]] = getelementptr inbounds nuw %struct.HasMultiDimArray, ptr %[[THIS_LOAD]], i32 0, i32 0
+// OGCG: %[[THIS_ARR:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS_LOAD]], i64 0
 // OGCG: %[[RHS_LOAD:.*]] = load ptr, ptr %[[RHS_ALLOCA]]
-// OGCG: %[[RHS_ARR:.*]] = getelementptr inbounds nuw %struct.HasMultiDimArray, ptr %[[RHS_LOAD]], i32 0, i32 0
-// OGCG: %[[ITR1_BEGIN:.*]] = getelementptr inbounds [2 x [3 x [4 x %struct.NonTrivial]]], ptr %[[THIS_ARR]], i64 0, i64 0
+// OGCG: %[[RHS_ARR:.*]] = getelementptr inbounds nuw i8, ptr %[[RHS_LOAD]], i64 0
+// OGCG: %[[ITR1_BEGIN:.*]] = getelementptr inbounds i8, ptr %[[THIS_ARR]], i64 0
 // OGCG: br label %[[ARR_BODY1:.*]]
 
 // OGCG: [[ARR_BODY1]]:
 // OGCG: %[[IDX1:.*]] = phi i64 [ 0, %entry ], [ %[[ITR1_NEXT:.*]], %[[ARR_BODY1_CTD:.*]] ]
-// OGCG: %[[ITR1:.*]] = getelementptr inbounds [3 x [4 x %struct.NonTrivial]], ptr %[[ITR1_BEGIN]], i64 %[[IDX1]]
-// OGCG: %[[RHS_ITR1:.*]] = getelementptr inbounds nuw [2 x [3 x [4 x %struct.NonTrivial]]], ptr %[[RHS_ARR]], i64 0, i64 %[[IDX1]]
-// OGCG: %[[ITR2_BEGIN:.*]] = getelementptr inbounds [3 x [4 x %struct.NonTrivial]], ptr %[[ITR1]], i64 0, i64 0
+// OGCG: %[[ITR1:.*]] = getelementptr inbounds [48 x i8], ptr %[[ITR1_BEGIN]], i64 %[[IDX1]]
+// OGCG: %[[RHS_ITR1:.*]] = getelementptr inbounds nuw [48 x i8], ptr %[[RHS_ARR]], i64 %[[IDX1]]
+// OGCG: %[[ITR2_BEGIN:.*]] = getelementptr inbounds i8, ptr %[[ITR1]], i64 0
 // OGCG: br label %[[ARR_BODY2:.*]]
 
 // OGCG: [[ARR_BODY2]]:
 // OGCG: %[[IDX2:.*]] = phi i64 [ 0, %[[ARR_BODY1]] ], [ %[[ITR2_NEXT:.*]], %[[ARR_BODY2_CTD:.*]] ]
-// OGCG: %[[ITR2:.*]] = getelementptr inbounds [4 x %struct.NonTrivial], ptr %[[ITR2_BEGIN]], i64 %[[IDX2]]
-// OGCG: %[[RHS_ITR2:.*]] = getelementptr inbounds nuw [3 x [4 x %struct.NonTrivial]], ptr %[[RHS_ITR1]], i64 0, i64 %[[IDX2]]
-// OGCG: %[[ITR3_BEGIN:.*]] = getelementptr inbounds [4 x %struct.NonTrivial], ptr %[[ITR2]], i64 0, i64 0
+// OGCG: %[[ITR2:.*]] = getelementptr inbounds [16 x i8], ptr %[[ITR2_BEGIN]], i64 %[[IDX2]]
+// OGCG: %[[RHS_ITR2:.*]] = getelementptr inbounds nuw [16 x i8], ptr %[[RHS_ITR1]], i64 %[[IDX2]]
+// OGCG: %[[ITR3_BEGIN:.*]] = getelementptr inbounds i8, ptr %[[ITR2]], i64 0
 // OGCG: br label %[[ARR_BODY3:.*]]
 
 // OGCG: [[ARR_BODY3]]:
 // OGCG: %[[IDX3:.*]] = phi i64 [ 0, %[[ARR_BODY2]] ], [ %[[ITR3_NEXT:.*]], %[[ARR_BODY3]] ]
-// OGCG: %[[ITR3:.*]] = getelementptr inbounds %struct.NonTrivial, ptr %[[ITR3_BEGIN]], i64 %[[IDX3]]
-// OGCG: %[[RHS_ITR3:.*]] = getelementptr inbounds nuw [4 x %struct.NonTrivial], ptr %[[RHS_ITR2]], i64 0, i64 %[[IDX3]]
+// OGCG: %[[ITR3:.*]] = getelementptr inbounds [4 x i8], ptr %[[ITR3_BEGIN]], i64 %[[IDX3]]
+// OGCG: %[[RHS_ITR3:.*]] = getelementptr inbounds nuw [4 x i8], ptr %[[RHS_ITR2]], i64 %[[IDX3]]
 // OGCG: call void @_ZN10NonTrivialC1ERKS_(ptr {{.*}}%[[ITR3]], ptr {{.*}}%[[RHS_ITR3]])
 // OGCG: %[[ITR3_NEXT]] = add nuw i64 %[[IDX3]], 1
 // OGCG: %[[COND3:.*]] = icmp eq i64 %[[ITR3_NEXT]], 4

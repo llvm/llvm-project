@@ -17,7 +17,7 @@ int main() {
   // kmp_task_affinity_info_t affs[1];
   // CHECK: [[AFFS_ADDR:%.+]] = alloca [1 x %struct.kmp_task_affinity_info_t],
   // CHECK: [[TD:%.+]] = call ptr @__kmpc_omp_task_alloc(ptr @{{.+}}, i32 [[GTID:%.+]], i32 1, i64 40, i64 1, ptr @{{.+}})
-  // CHECK: [[AFFINE_LST_ADDR:%.+]] = getelementptr inbounds [1 x %struct.kmp_task_affinity_info_t], ptr [[AFFS_ADDR]], i64 0, i64 0
+  // CHECK: [[AFFINE_LST_ADDR:%.+]] = getelementptr inbounds i8, ptr [[AFFS_ADDR]], i64 0
   // CHECK: [[P:%.+]] = load ptr, ptr [[P_ADDR:%.+]],
   // CHECK: [[A_VAL:%.+]] = load i32, ptr [[A_ADDR:%.+]],
   // CHECK: [[A_SZ:%.+]] = sext i32 [[A_VAL]] to i64
@@ -26,15 +26,15 @@ int main() {
   // CHECK: [[A_VAL:%.+]] = load i32, ptr [[A_ADDR]],
   // CHECK: [[A_SZ1:%.+]] = sext i32 [[A_VAL]] to i64
   // CHECK: [[SIZE:%.+]] = mul nuw i64 [[SZ]], [[A_SZ]]
-  // CHECK: [[AFFS_0_ADDR:%.+]] = getelementptr %struct.kmp_task_affinity_info_t, ptr [[AFFINE_LST_ADDR]], i64 0
+  // CHECK: [[AFFS_0_ADDR:%.+]] = getelementptr i8, ptr [[AFFINE_LST_ADDR]], i64 0
 
   // affs[0].base = p;
-  // CHECK: [[AFFS_0_BASE_ADDR:%.+]] = getelementptr inbounds nuw %struct.kmp_task_affinity_info_t, ptr [[AFFS_0_ADDR]], i32 0, i32 0
+  // CHECK: [[AFFS_0_BASE_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[AFFS_0_ADDR]], i64 0
   // CHECK: [[P_INTPTR:%.+]] = ptrtoint ptr [[P]] to i64
   // CHECK: store i64 [[P_INTPTR]], ptr [[AFFS_0_BASE_ADDR]],
 
   // affs[0].size = sizeof(*p) * a * 10 * a;
-  // CHECK: [[AFFS_0_SIZE_ADDR:%.+]] = getelementptr inbounds nuw %struct.kmp_task_affinity_info_t, ptr [[AFFS_0_ADDR]], i32 0, i32 1
+  // CHECK: [[AFFS_0_SIZE_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[AFFS_0_ADDR]], i64 8
   // CHECK: store i64 [[SIZE]], ptr [[AFFS_0_SIZE_ADDR]],
   // CHECK: call i32 @__kmpc_omp_reg_task_with_affinity(ptr @{{.+}}, i32 [[GTID]], ptr [[TD]], i32 1, ptr [[AFFINE_LST_ADDR]])
 #pragma omp task affinity(([a][10][a])p)
@@ -53,15 +53,15 @@ int main() {
   // CHECK: [[AFFS_ADDR:%.+]] = alloca %struct.kmp_task_affinity_info_t, i64 [[NUM_ELEMS]],
   // store i64 %21, ptr %__vla_expr0, align 8
   // CHECK: [[NAFFS:%.+]] = trunc i64 [[NUM_ELEMS]] to i32
-  // CHECK: [[AFFS_0_ADDR:%.+]] = getelementptr %struct.kmp_task_affinity_info_t, ptr [[AFFS_ADDR]], i64 0
+  // CHECK: [[AFFS_0_ADDR:%.+]] = getelementptr i8, ptr [[AFFS_ADDR]], i64 0
 
   // affs[0].base = &a;
-  // CHECK: [[AFFS_0_BASE_ADDR:%.+]] = getelementptr inbounds nuw %struct.kmp_task_affinity_info_t, ptr [[AFFS_0_ADDR]], i32 0, i32 0
+  // CHECK: [[AFFS_0_BASE_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[AFFS_0_ADDR]], i64 0
   // CHECK: [[A_INTPTR:%.+]] = ptrtoint ptr [[A_ADDR]] to i64
   // CHECK: store i64 [[A_INTPTR]], ptr [[AFFS_0_BASE_ADDR]],
 
   // affs[0].size = sizeof(a);
-  // CHECK: [[AFFS_0_SIZE_ADDR:%.+]] = getelementptr inbounds nuw %struct.kmp_task_affinity_info_t, ptr [[AFFS_0_ADDR]], i32 0, i32 1
+  // CHECK: [[AFFS_0_SIZE_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[AFFS_0_ADDR]], i64 8
   // CHECK: store i64 4, ptr [[AFFS_0_SIZE_ADDR]],
 
   // affs_cnt = 1;
@@ -93,19 +93,19 @@ int main() {
   // CHECK: [[P:%.+]] = load ptr, ptr [[P_ADDR]],
   // CHECK: [[I:%.+]] = load i32, ptr [[I_ADDR]],
   // CHECK: [[IDX:%.+]] = sext i32 [[I]] to i64
-  // CHECK: [[P_I_ADDR:%.+]] = getelementptr inbounds float, ptr [[P]], i64 [[IDX]]
+  // CHECK: [[P_I_ADDR:%.+]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[IDX]]
 
   // affs[affs_cnt]
   // CHECK: [[AFFS_CNT:%.+]] = load i64, ptr [[AFFS_CNT_ADDR]],
-  // CHECK: [[AFFS_ELEM_ADDR:%.+]] = getelementptr %struct.kmp_task_affinity_info_t, ptr [[AFFS_ADDR]], i64 [[AFFS_CNT]]
+  // CHECK: [[AFFS_ELEM_ADDR:%.+]] = getelementptr [24 x i8], ptr [[AFFS_ADDR]], i64 [[AFFS_CNT]]
 
   // affs[affs_cnt].base = &p[i];
-  // CHECK: [[AFFS_ELEM_BASE_ADDR:%.+]] = getelementptr inbounds nuw %struct.kmp_task_affinity_info_t, ptr [[AFFS_ELEM_ADDR]], i32 0, i32 0
+  // CHECK: [[AFFS_ELEM_BASE_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[AFFS_ELEM_ADDR]], i64 0
   // CHECK: [[CAST:%.+]] = ptrtoint ptr [[P_I_ADDR]] to i64
   // CHECK: store i64 [[CAST]], ptr [[AFFS_ELEM_BASE_ADDR]],
 
   // affs[affs_cnt].size = sizeof(p[i]);
-  // CHECK: [[AFFS_ELEM_SIZE_ADDR:%.+]] = getelementptr inbounds nuw %struct.kmp_task_affinity_info_t, ptr [[AFFS_ELEM_ADDR]], i32 0, i32 1
+  // CHECK: [[AFFS_ELEM_SIZE_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[AFFS_ELEM_ADDR]], i64 8
   // CHECK: store i64 4, ptr [[AFFS_ELEM_SIZE_ADDR]],
 
   // ++affs_cnt;

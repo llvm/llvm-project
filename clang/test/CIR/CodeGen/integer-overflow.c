@@ -76,11 +76,11 @@ void test1(void) {
   // DEFAULT-CIR:  %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
   // DEFAULT-CIR:  cir.ptr_stride {{.*}}, %[[ONE]]
   // DEFAULT-LLVM: getelementptr inbounds nuw i32, ptr %{{.*}}, i64 1
-  // DEFAULT-OGCG: getelementptr inbounds nuw i32, ptr
+  // DEFAULT-OGCG: getelementptr inbounds nuw i8, ptr
   // WRAPV-CIR:  %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
   // WRAPV-CIR:  cir.ptr_stride {{.*}}, %[[ONE]]
   // WRAPV-LLVM: getelementptr inbounds nuw i32, ptr %{{.*}}, i64 1
-  // WRAPV-OGCG: getelementptr inbounds nuw i32, ptr
+  // WRAPV-OGCG: getelementptr inbounds nuw i8, ptr
 
   // PR9350: char pre-increment never overflows.
   extern volatile signed char PR9350_char_inc;

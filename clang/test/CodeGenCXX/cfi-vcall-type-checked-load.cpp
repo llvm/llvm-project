@@ -165,7 +165,7 @@ struct DerivedSameLayoutFromPublic : Public {};
 // SPEC-NEXT:    call void @__ubsan_handle_cfi_check_fail_abort(ptr @anon.d9643cf6d96f91e01d1bcbfe408e7c5c.1, i64 [[TMP3]], i64 [[TMP4]]) #[[ATTR4:[0-9]+]], !nosanitize [[META10]]
 // SPEC-NEXT:    unreachable, !nosanitize [[META10]]
 // SPEC:       [[CONT]]:
-// SPEC-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 1
+// SPEC-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 8
 // SPEC-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[VFN]], align 8
 // SPEC-NEXT:    call void [[TMP5]](ptr noundef nonnull align 8 dereferenceable(8) [[TMP0]])
 // SPEC-NEXT:    ret void
@@ -220,7 +220,7 @@ extern "C" void call_hidden(Hidden *p) {
 // XDSO-NEXT:    call void @__cfi_slowpath_diag(i64 7659278028533726273, ptr [[VTABLE]], ptr @anon.93ff3a23323713a2f8f8fa200a6533af.3) #[[ATTR8]], !nosanitize [[META16]]
 // XDSO-NEXT:    br label %[[CFI_CONT]], !nosanitize [[META16]]
 // XDSO:       [[CFI_CONT]]:
-// XDSO-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 0
+// XDSO-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 0
 // XDSO-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[VFN]], align 8
 // XDSO-NEXT:    call void [[TMP2]](ptr noundef nonnull align 8 dereferenceable(8) [[TMP0]])
 // XDSO-NEXT:    ret void
@@ -238,7 +238,7 @@ extern "C" void call_hidden(Hidden *p) {
 // XDSOT-NEXT:    call void @__cfi_slowpath(i64 7659278028533726273, ptr [[VTABLE]]) #[[ATTR8:[0-9]+]], !nosanitize [[META7]]
 // XDSOT-NEXT:    br label %[[CFI_CONT]], !nosanitize [[META7]]
 // XDSOT:       [[CFI_CONT]]:
-// XDSOT-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 0
+// XDSOT-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 0
 // XDSOT-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[VFN]], align 8
 // XDSOT-NEXT:    call void [[TMP2]](ptr noundef nonnull align 8 dereferenceable(8) [[TMP0]])
 // XDSOT-NEXT:    ret void
@@ -250,7 +250,7 @@ extern "C" void call_hidden(Hidden *p) {
 // VFEFULL-NEXT:    store ptr [[P]], ptr [[P_ADDR]], align 8
 // VFEFULL-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[P_ADDR]], align 8
 // VFEFULL-NEXT:    [[VTABLE:%.*]] = load ptr, ptr [[TMP0]], align 8
-// VFEFULL-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 0
+// VFEFULL-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 0
 // VFEFULL-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[VFN]], align 8
 // VFEFULL-NEXT:    call void [[TMP1]](ptr noundef nonnull align 8 dereferenceable(8) [[TMP0]])
 // VFEFULL-NEXT:    ret void
@@ -268,7 +268,7 @@ extern "C" void call_hidden(Hidden *p) {
 // VFECROSS_MIN-NEXT:    call void @__cfi_slowpath_diag(i64 7659278028533726273, ptr [[VTABLE]], ptr @anon.93ff3a23323713a2f8f8fa200a6533af.3) #[[ATTR7]], !nosanitize [[META16]]
 // VFECROSS_MIN-NEXT:    br label %[[CFI_CONT]], !nosanitize [[META16]]
 // VFECROSS_MIN:       [[CFI_CONT]]:
-// VFECROSS_MIN-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 0
+// VFECROSS_MIN-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 0
 // VFECROSS_MIN-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[VFN]], align 8
 // VFECROSS_MIN-NEXT:    call void [[TMP2]](ptr noundef nonnull align 8 dereferenceable(8) [[TMP0]])
 // VFECROSS_MIN-NEXT:    ret void
@@ -280,7 +280,7 @@ extern "C" void call_hidden(Hidden *p) {
 // MS-NEXT:    store ptr [[P]], ptr [[P_ADDR]], align 8
 // MS-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[P_ADDR]], align 8
 // MS-NEXT:    [[VTABLE:%.*]] = load ptr, ptr [[TMP0]], align 8
-// MS-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 0
+// MS-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 0
 // MS-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[VFN]], align 8
 // MS-NEXT:    call void [[TMP1]](ptr noundef nonnull align 8 dereferenceable(8) [[TMP0]])
 // MS-NEXT:    ret void
@@ -303,7 +303,7 @@ extern "C" void call_hidden(Hidden *p) {
 // SPEC-NEXT:    store ptr [[P]], ptr [[P_ADDR]], align 8
 // SPEC-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[P_ADDR]], align 8
 // SPEC-NEXT:    [[VTABLE:%.*]] = load ptr, ptr [[TMP0]], align 8
-// SPEC-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 0
+// SPEC-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 0
 // SPEC-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[VFN]], align 8
 // SPEC-NEXT:    call void [[TMP1]](ptr noundef nonnull align 8 dereferenceable(8) [[TMP0]])
 // SPEC-NEXT:    ret void
@@ -315,7 +315,7 @@ extern "C" void call_hidden(Hidden *p) {
 // VFE_NOCFI-NEXT:    store ptr [[P]], ptr [[P_ADDR]], align 8
 // VFE_NOCFI-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[P_ADDR]], align 8
 // VFE_NOCFI-NEXT:    [[VTABLE:%.*]] = load ptr, ptr [[TMP0]], align 8
-// VFE_NOCFI-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 0
+// VFE_NOCFI-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 0
 // VFE_NOCFI-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[VFN]], align 8
 // VFE_NOCFI-NEXT:    call void [[TMP1]](ptr noundef nonnull align 8 dereferenceable(8) [[TMP0]])
 // VFE_NOCFI-NEXT:    ret void
@@ -327,7 +327,7 @@ extern "C" void call_hidden(Hidden *p) {
 // STRICT-NEXT:    store ptr [[P]], ptr [[P_ADDR]], align 8
 // STRICT-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[P_ADDR]], align 8
 // STRICT-NEXT:    [[VTABLE:%.*]] = load ptr, ptr [[TMP0]], align 8
-// STRICT-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 0
+// STRICT-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 0
 // STRICT-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[VFN]], align 8
 // STRICT-NEXT:    call void [[TMP1]](ptr noundef nonnull align 8 dereferenceable(8) [[TMP0]])
 // STRICT-NEXT:    ret void
@@ -345,7 +345,7 @@ extern "C" void call_public(Public *p) {
 // XDSO-NEXT:    [[VTABLE:%.*]] = load ptr, ptr [[TMP0]], align 8
 // XDSO-NEXT:    [[TMP1:%.*]] = call i1 @llvm.type.test(ptr [[VTABLE]], metadata !"_ZTS6Hidden")
 // XDSO-NEXT:    call void @llvm.assume(i1 [[TMP1]])
-// XDSO-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 1
+// XDSO-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 8
 // XDSO-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[VFN]], align 8
 // XDSO-NEXT:    call void [[TMP2]](ptr noundef nonnull align 8 dereferenceable(8) [[TMP0]])
 // XDSO-NEXT:    ret void
@@ -359,7 +359,7 @@ extern "C" void call_public(Public *p) {
 // XDSOT-NEXT:    [[VTABLE:%.*]] = load ptr, ptr [[TMP0]], align 8
 // XDSOT-NEXT:    [[TMP1:%.*]] = call i1 @llvm.type.test(ptr [[VTABLE]], metadata !"_ZTS6Hidden")
 // XDSOT-NEXT:    call void @llvm.assume(i1 [[TMP1]])
-// XDSOT-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 1
+// XDSOT-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 8
 // XDSOT-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[VFN]], align 8
 // XDSOT-NEXT:    call void [[TMP2]](ptr noundef nonnull align 8 dereferenceable(8) [[TMP0]])
 // XDSOT-NEXT:    ret void
@@ -397,7 +397,7 @@ extern "C" void call_public(Public *p) {
 // MS-NEXT:    [[VTABLE:%.*]] = load ptr, ptr [[TMP0]], align 8
 // MS-NEXT:    [[TMP1:%.*]] = call i1 @llvm.type.test(ptr [[VTABLE]], metadata !"?AUHidden@@")
 // MS-NEXT:    call void @llvm.assume(i1 [[TMP1]])
-// MS-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 1
+// MS-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 8
 // MS-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[VFN]], align 8
 // MS-NEXT:    call void [[TMP2]](ptr noundef nonnull align 8 dereferenceable(8) [[TMP0]])
 // MS-NEXT:    ret void
@@ -424,7 +424,7 @@ extern "C" void call_public(Public *p) {
 // SPEC-NEXT:    [[VTABLE:%.*]] = load ptr, ptr [[TMP0]], align 8
 // SPEC-NEXT:    [[TMP1:%.*]] = call i1 @llvm.type.test(ptr [[VTABLE]], metadata !"_ZTS6Hidden")
 // SPEC-NEXT:    call void @llvm.assume(i1 [[TMP1]])
-// SPEC-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 1
+// SPEC-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 8
 // SPEC-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[VFN]], align 8
 // SPEC-NEXT:    call void [[TMP2]](ptr noundef nonnull align 8 dereferenceable(8) [[TMP0]])
 // SPEC-NEXT:    ret void
@@ -450,7 +450,7 @@ extern "C" void call_public(Public *p) {
 // STRICT-NEXT:    [[VTABLE:%.*]] = load ptr, ptr [[TMP0]], align 8
 // STRICT-NEXT:    [[TMP1:%.*]] = call i1 @llvm.type.test(ptr [[VTABLE]], metadata !"_ZTS6Hidden")
 // STRICT-NEXT:    call void @llvm.assume(i1 [[TMP1]])
-// STRICT-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 1
+// STRICT-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 8
 // STRICT-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[VFN]], align 8
 // STRICT-NEXT:    call void [[TMP2]](ptr noundef nonnull align 8 dereferenceable(8) [[TMP0]])
 // STRICT-NEXT:    ret void
@@ -625,7 +625,7 @@ extern "C" __attribute__((no_sanitize("cfi-vcall"))) void call_no_sanitize(Hidde
 // SPEC-NEXT:    call void @__ubsan_handle_cfi_check_fail_abort(ptr @anon.d9643cf6d96f91e01d1bcbfe408e7c5c.2, i64 [[TMP3]], i64 [[TMP4]]) #[[ATTR4]], !nosanitize [[META10]]
 // SPEC-NEXT:    unreachable, !nosanitize [[META10]]
 // SPEC:       [[CONT]]:
-// SPEC-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 3
+// SPEC-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 24
 // SPEC-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[VFN]], align 8
 // SPEC-NEXT:    call void [[TMP5]](ptr noundef nonnull align 8 dereferenceable(8) [[TMP0]]) #[[ATTR5:[0-9]+]]
 // SPEC-NEXT:    br label %[[DELETE_END]]
@@ -763,7 +763,7 @@ extern "C" void call_derived_same_layout(DerivedSameLayout *p) {
 // MS-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 8
 // MS-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 8
 // MS-NEXT:    [[VTABLE:%.*]] = load ptr, ptr [[TMP2]], align 8
-// MS-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 1
+// MS-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 8
 // MS-NEXT:    [[TMP3:%.*]] = load ptr, ptr [[VFN]], align 8
 // MS-NEXT:    call void [[TMP3]](ptr noundef [[TMP1]])
 // MS-NEXT:    ret void
@@ -805,7 +805,7 @@ extern "C" void call_derived_same_layout(DerivedSameLayout *p) {
 // SPEC-NEXT:    call void @__ubsan_handle_cfi_check_fail_abort(ptr @anon.d9643cf6d96f91e01d1bcbfe408e7c5c.4, i64 [[TMP3]], i64 [[TMP4]]) #[[ATTR4]], !nosanitize [[META10]]
 // SPEC-NEXT:    unreachable, !nosanitize [[META10]]
 // SPEC:       [[CONT]]:
-// SPEC-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 4
+// SPEC-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 32
 // SPEC-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[VFN]], align 8
 // SPEC-NEXT:    call void [[TMP5]](ptr noundef nonnull align 8 dereferenceable(16) [[TMP0]])
 // SPEC-NEXT:    ret void
@@ -863,7 +863,7 @@ extern "C" void call_derived_public(DerivedFromPublic *p) {
 // XDSO-NEXT:    call void @__cfi_slowpath_diag(i64 7659278028533726273, ptr [[VTABLE]], ptr @anon.93ff3a23323713a2f8f8fa200a6533af.7) #[[ATTR8]], !nosanitize [[META16]]
 // XDSO-NEXT:    br label %[[CFI_CONT]], !nosanitize [[META16]]
 // XDSO:       [[CFI_CONT]]:
-// XDSO-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 3
+// XDSO-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 24
 // XDSO-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[VFN]], align 8
 // XDSO-NEXT:    call void [[TMP2]](ptr noundef nonnull align 8 dereferenceable(8) [[TMP0]]) #[[ATTR8]]
 // XDSO-NEXT:    br label %[[DELETE_END]]
@@ -886,7 +886,7 @@ extern "C" void call_derived_public(DerivedFromPublic *p) {
 // XDSOT-NEXT:    call void @__cfi_slowpath(i64 7659278028533726273, ptr [[VTABLE]]) #[[ATTR8]], !nosanitize [[META7]]
 // XDSOT-NEXT:    br label %[[CFI_CONT]], !nosanitize [[META7]]
 // XDSOT:       [[CFI_CONT]]:
-// XDSOT-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 3
+// XDSOT-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 24
 // XDSOT-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[VFN]], align 8
 // XDSOT-NEXT:    call void [[TMP2]](ptr noundef nonnull align 8 dereferenceable(8) [[TMP0]]) #[[ATTR8]]
 // XDSOT-NEXT:    br label %[[DELETE_END]]
@@ -903,7 +903,7 @@ extern "C" void call_derived_public(DerivedFromPublic *p) {
 // VFEFULL-NEXT:    br i1 [[ISNULL]], label %[[DELETE_END:.*]], label %[[DELETE_NOTNULL:.*]]
 // VFEFULL:       [[DELETE_NOTNULL]]:
 // VFEFULL-NEXT:    [[VTABLE:%.*]] = load ptr, ptr [[TMP0]], align 8
-// VFEFULL-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 3
+// VFEFULL-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 24
 // VFEFULL-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[VFN]], align 8
 // VFEFULL-NEXT:    call void [[TMP1]](ptr noundef nonnull align 8 dereferenceable(8) [[TMP0]]) #[[ATTR5]]
 // VFEFULL-NEXT:    br label %[[DELETE_END]]
@@ -926,7 +926,7 @@ extern "C" void call_derived_public(DerivedFromPublic *p) {
 // VFECROSS_MIN-NEXT:    call void @__cfi_slowpath_diag(i64 7659278028533726273, ptr [[VTABLE]], ptr @anon.93ff3a23323713a2f8f8fa200a6533af.7) #[[ATTR7]], !nosanitize [[META16]]
 // VFECROSS_MIN-NEXT:    br label %[[CFI_CONT]], !nosanitize [[META16]]
 // VFECROSS_MIN:       [[CFI_CONT]]:
-// VFECROSS_MIN-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 3
+// VFECROSS_MIN-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 24
 // VFECROSS_MIN-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[VFN]], align 8
 // VFECROSS_MIN-NEXT:    call void [[TMP2]](ptr noundef nonnull align 8 dereferenceable(8) [[TMP0]]) #[[ATTR7]]
 // VFECROSS_MIN-NEXT:    br label %[[DELETE_END]]
@@ -943,7 +943,7 @@ extern "C" void call_derived_public(DerivedFromPublic *p) {
 // MS-NEXT:    br i1 [[ISNULL]], label %[[DELETE_END:.*]], label %[[DELETE_NOTNULL:.*]]
 // MS:       [[DELETE_NOTNULL]]:
 // MS-NEXT:    [[VTABLE:%.*]] = load ptr, ptr [[TMP0]], align 8
-// MS-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 2
+// MS-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 16
 // MS-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[VFN]], align 8
 // MS-NEXT:    [[CALL:%.*]] = call noundef ptr [[TMP1]](ptr noundef nonnull align 8 dereferenceable(8) [[TMP0]], i32 noundef 1) #[[ATTR6]]
 // MS-NEXT:    br label %[[DELETE_END]]
@@ -976,7 +976,7 @@ extern "C" void call_derived_public(DerivedFromPublic *p) {
 // SPEC-NEXT:    br i1 [[ISNULL]], label %[[DELETE_END:.*]], label %[[DELETE_NOTNULL:.*]]
 // SPEC:       [[DELETE_NOTNULL]]:
 // SPEC-NEXT:    [[VTABLE:%.*]] = load ptr, ptr [[TMP0]], align 8
-// SPEC-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 3
+// SPEC-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 24
 // SPEC-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[VFN]], align 8
 // SPEC-NEXT:    call void [[TMP1]](ptr noundef nonnull align 8 dereferenceable(8) [[TMP0]]) #[[ATTR5]]
 // SPEC-NEXT:    br label %[[DELETE_END]]

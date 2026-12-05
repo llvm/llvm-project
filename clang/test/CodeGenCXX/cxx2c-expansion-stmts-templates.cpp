@@ -47,14 +47,14 @@ int unexpanded_pack() {
 // CHECK-NEXT:   store i64 %es.coerce, ptr %es, align 4
 // CHECK-NEXT:   store i64 %es.coerce2, ptr %es3, align 4
 // CHECK-NEXT:   store i32 0, ptr %sum, align 4
-// CHECK-NEXT:   %0 = getelementptr inbounds nuw %class.anon, ptr %ref.tmp, i32 0, i32 0
+// CHECK-NEXT:   %0 = getelementptr inbounds nuw i8, ptr %ref.tmp, i64 0
 // CHECK-NEXT:   store ptr %es, ptr %0, align 8
-// CHECK-NEXT:   %1 = getelementptr inbounds nuw %class.anon, ptr %ref.tmp, i32 0, i32 1
+// CHECK-NEXT:   %1 = getelementptr inbounds nuw i8, ptr %ref.tmp, i64 8
 // CHECK-NEXT:   store ptr %sum, ptr %1, align 8
 // CHECK-NEXT:   call void @_ZZ20unexpanded_pack_goodIJ1ES0_EEiDpT_ENKUlvE0_clEv(ptr {{.*}} %ref.tmp)
-// CHECK-NEXT:   %2 = getelementptr inbounds nuw %class.anon.0, ptr %ref.tmp4, i32 0, i32 0
+// CHECK-NEXT:   %2 = getelementptr inbounds nuw i8, ptr %ref.tmp4, i64 0
 // CHECK-NEXT:   store ptr %es3, ptr %2, align 8
-// CHECK-NEXT:   %3 = getelementptr inbounds nuw %class.anon.0, ptr %ref.tmp4, i32 0, i32 1
+// CHECK-NEXT:   %3 = getelementptr inbounds nuw i8, ptr %ref.tmp4, i64 8
 // CHECK-NEXT:   store ptr %sum, ptr %3, align 8
 // CHECK-NEXT:   call void @_ZZ20unexpanded_pack_goodIJ1ES0_EEiDpT_ENKUlvE_clEv(ptr {{.*}} %ref.tmp4)
 // CHECK-NEXT:   %4 = load i32, ptr %sum, align 4
@@ -86,15 +86,15 @@ int unexpanded_pack() {
 // CHECK-NEXT:   %e10 = alloca %struct.E, align 4
 // CHECK-NEXT:   store ptr %this, ptr %this.addr, align 8
 // CHECK-NEXT:   %this1 = load ptr, ptr %this.addr, align 8
-// CHECK-NEXT:   %1 = getelementptr inbounds nuw %class.anon, ptr %this1, i32 0, i32 0
+// CHECK-NEXT:   %1 = getelementptr inbounds nuw i8, ptr %this1, i64 0
 // CHECK-NEXT:   %2 = load ptr, ptr %1, align 8
 // CHECK-NEXT:   store ptr %2, ptr %0, align 8
 // CHECK-NEXT:   %3 = load ptr, ptr %0, align 8
-// CHECK-NEXT:   %x2 = getelementptr inbounds nuw %struct.E, ptr %3, i32 0, i32 0
+// CHECK-NEXT:   %x2 = getelementptr inbounds nuw i8, ptr %3, i64 0
 // CHECK-NEXT:   %4 = load i32, ptr %x2, align 4
 // CHECK-NEXT:   store i32 %4, ptr %x, align 4
 // CHECK-NEXT:   %5 = load i32, ptr %x, align 4
-// CHECK-NEXT:   %6 = getelementptr inbounds nuw %class.anon, ptr %this1, i32 0, i32 1
+// CHECK-NEXT:   %6 = getelementptr inbounds nuw i8, ptr %this1, i64 8
 // CHECK-NEXT:   %7 = load ptr, ptr %6, align 8
 // CHECK-NEXT:   %8 = load i32, ptr %7, align 4
 // CHECK-NEXT:   %add = add nsw i32 %8, %5
@@ -102,11 +102,11 @@ int unexpanded_pack() {
 // CHECK-NEXT:   br label %expand.next
 // CHECK: expand.next:
 // CHECK-NEXT:   %9 = load ptr, ptr %0, align 8
-// CHECK-NEXT:   %y = getelementptr inbounds nuw %struct.E, ptr %9, i32 0, i32 1
+// CHECK-NEXT:   %y = getelementptr inbounds nuw i8, ptr %9, i64 4
 // CHECK-NEXT:   %10 = load i32, ptr %y, align 4
 // CHECK-NEXT:   store i32 %10, ptr %x3, align 4
 // CHECK-NEXT:   %11 = load i32, ptr %x3, align 4
-// CHECK-NEXT:   %12 = getelementptr inbounds nuw %class.anon, ptr %this1, i32 0, i32 1
+// CHECK-NEXT:   %12 = getelementptr inbounds nuw i8, ptr %this1, i64 8
 // CHECK-NEXT:   %13 = load ptr, ptr %12, align 8
 // CHECK-NEXT:   %14 = load i32, ptr %13, align 4
 // CHECK-NEXT:   %add4 = add nsw i32 %14, %11
@@ -114,12 +114,12 @@ int unexpanded_pack() {
 // CHECK-NEXT:   br label %expand.end
 // CHECK: expand.end:
 // CHECK-NEXT:   call void @_ZN1EC1Eii(ptr {{.*}} %e, i32 {{.*}} 5, i32 {{.*}} 6)
-// CHECK-NEXT:   %x5 = getelementptr inbounds nuw %struct.E, ptr %e, i32 0, i32 0
+// CHECK-NEXT:   %x5 = getelementptr inbounds nuw i8, ptr %e, i64 0
 // CHECK-NEXT:   %15 = load i32, ptr %x5, align 4
-// CHECK-NEXT:   %y6 = getelementptr inbounds nuw %struct.E, ptr %e, i32 0, i32 1
+// CHECK-NEXT:   %y6 = getelementptr inbounds nuw i8, ptr %e, i64 4
 // CHECK-NEXT:   %16 = load i32, ptr %y6, align 4
 // CHECK-NEXT:   %add7 = add nsw i32 %15, %16
-// CHECK-NEXT:   %17 = getelementptr inbounds nuw %class.anon, ptr %this1, i32 0, i32 1
+// CHECK-NEXT:   %17 = getelementptr inbounds nuw i8, ptr %this1, i64 8
 // CHECK-NEXT:   %18 = load ptr, ptr %17, align 8
 // CHECK-NEXT:   %19 = load i32, ptr %18, align 4
 // CHECK-NEXT:   %add8 = add nsw i32 %19, %add7
@@ -127,12 +127,12 @@ int unexpanded_pack() {
 // CHECK-NEXT:   br label %expand.next9
 // CHECK: expand.next9:
 // CHECK-NEXT:   call void @_ZN1EC1Eii(ptr {{.*}} %e10, i32 {{.*}} 7, i32 {{.*}} 8)
-// CHECK-NEXT:   %x11 = getelementptr inbounds nuw %struct.E, ptr %e10, i32 0, i32 0
+// CHECK-NEXT:   %x11 = getelementptr inbounds nuw i8, ptr %e10, i64 0
 // CHECK-NEXT:   %20 = load i32, ptr %x11, align 4
-// CHECK-NEXT:   %y12 = getelementptr inbounds nuw %struct.E, ptr %e10, i32 0, i32 1
+// CHECK-NEXT:   %y12 = getelementptr inbounds nuw i8, ptr %e10, i64 4
 // CHECK-NEXT:   %21 = load i32, ptr %y12, align 4
 // CHECK-NEXT:   %add13 = add nsw i32 %20, %21
-// CHECK-NEXT:   %22 = getelementptr inbounds nuw %class.anon, ptr %this1, i32 0, i32 1
+// CHECK-NEXT:   %22 = getelementptr inbounds nuw i8, ptr %this1, i64 8
 // CHECK-NEXT:   %23 = load ptr, ptr %22, align 8
 // CHECK-NEXT:   %24 = load i32, ptr %23, align 4
 // CHECK-NEXT:   %add14 = add nsw i32 %24, %add13
@@ -152,15 +152,15 @@ int unexpanded_pack() {
 // CHECK-NEXT:   %e10 = alloca %struct.E, align 4
 // CHECK-NEXT:   store ptr %this, ptr %this.addr, align 8
 // CHECK-NEXT:   %this1 = load ptr, ptr %this.addr, align 8
-// CHECK-NEXT:   %1 = getelementptr inbounds nuw %class.anon.0, ptr %this1, i32 0, i32 0
+// CHECK-NEXT:   %1 = getelementptr inbounds nuw i8, ptr %this1, i64 0
 // CHECK-NEXT:   %2 = load ptr, ptr %1, align 8
 // CHECK-NEXT:   store ptr %2, ptr %0, align 8
 // CHECK-NEXT:   %3 = load ptr, ptr %0, align 8
-// CHECK-NEXT:   %x2 = getelementptr inbounds nuw %struct.E, ptr %3, i32 0, i32 0
+// CHECK-NEXT:   %x2 = getelementptr inbounds nuw i8, ptr %3, i64 0
 // CHECK-NEXT:   %4 = load i32, ptr %x2, align 4
 // CHECK-NEXT:   store i32 %4, ptr %x, align 4
 // CHECK-NEXT:   %5 = load i32, ptr %x, align 4
-// CHECK-NEXT:   %6 = getelementptr inbounds nuw %class.anon.0, ptr %this1, i32 0, i32 1
+// CHECK-NEXT:   %6 = getelementptr inbounds nuw i8, ptr %this1, i64 8
 // CHECK-NEXT:   %7 = load ptr, ptr %6, align 8
 // CHECK-NEXT:   %8 = load i32, ptr %7, align 4
 // CHECK-NEXT:   %add = add nsw i32 %8, %5
@@ -168,11 +168,11 @@ int unexpanded_pack() {
 // CHECK-NEXT:   br label %expand.next
 // CHECK: expand.next:
 // CHECK-NEXT:   %9 = load ptr, ptr %0, align 8
-// CHECK-NEXT:   %y = getelementptr inbounds nuw %struct.E, ptr %9, i32 0, i32 1
+// CHECK-NEXT:   %y = getelementptr inbounds nuw i8, ptr %9, i64 4
 // CHECK-NEXT:   %10 = load i32, ptr %y, align 4
 // CHECK-NEXT:   store i32 %10, ptr %x3, align 4
 // CHECK-NEXT:   %11 = load i32, ptr %x3, align 4
-// CHECK-NEXT:   %12 = getelementptr inbounds nuw %class.anon.0, ptr %this1, i32 0, i32 1
+// CHECK-NEXT:   %12 = getelementptr inbounds nuw i8, ptr %this1, i64 8
 // CHECK-NEXT:   %13 = load ptr, ptr %12, align 8
 // CHECK-NEXT:   %14 = load i32, ptr %13, align 4
 // CHECK-NEXT:   %add4 = add nsw i32 %14, %11
@@ -180,12 +180,12 @@ int unexpanded_pack() {
 // CHECK-NEXT:   br label %expand.end
 // CHECK: expand.end:
 // CHECK-NEXT:   call void @_ZN1EC1Eii(ptr {{.*}} %e, i32 {{.*}} 5, i32 {{.*}} 6)
-// CHECK-NEXT:   %x5 = getelementptr inbounds nuw %struct.E, ptr %e, i32 0, i32 0
+// CHECK-NEXT:   %x5 = getelementptr inbounds nuw i8, ptr %e, i64 0
 // CHECK-NEXT:   %15 = load i32, ptr %x5, align 4
-// CHECK-NEXT:   %y6 = getelementptr inbounds nuw %struct.E, ptr %e, i32 0, i32 1
+// CHECK-NEXT:   %y6 = getelementptr inbounds nuw i8, ptr %e, i64 4
 // CHECK-NEXT:   %16 = load i32, ptr %y6, align 4
 // CHECK-NEXT:   %add7 = add nsw i32 %15, %16
-// CHECK-NEXT:   %17 = getelementptr inbounds nuw %class.anon.0, ptr %this1, i32 0, i32 1
+// CHECK-NEXT:   %17 = getelementptr inbounds nuw i8, ptr %this1, i64 8
 // CHECK-NEXT:   %18 = load ptr, ptr %17, align 8
 // CHECK-NEXT:   %19 = load i32, ptr %18, align 4
 // CHECK-NEXT:   %add8 = add nsw i32 %19, %add7
@@ -193,12 +193,12 @@ int unexpanded_pack() {
 // CHECK-NEXT:   br label %expand.next9
 // CHECK: expand.next9:
 // CHECK-NEXT:   call void @_ZN1EC1Eii(ptr {{.*}} %e10, i32 {{.*}} 7, i32 {{.*}} 8)
-// CHECK-NEXT:   %x11 = getelementptr inbounds nuw %struct.E, ptr %e10, i32 0, i32 0
+// CHECK-NEXT:   %x11 = getelementptr inbounds nuw i8, ptr %e10, i64 0
 // CHECK-NEXT:   %20 = load i32, ptr %x11, align 4
-// CHECK-NEXT:   %y12 = getelementptr inbounds nuw %struct.E, ptr %e10, i32 0, i32 1
+// CHECK-NEXT:   %y12 = getelementptr inbounds nuw i8, ptr %e10, i64 4
 // CHECK-NEXT:   %21 = load i32, ptr %y12, align 4
 // CHECK-NEXT:   %add13 = add nsw i32 %20, %21
-// CHECK-NEXT:   %22 = getelementptr inbounds nuw %class.anon.0, ptr %this1, i32 0, i32 1
+// CHECK-NEXT:   %22 = getelementptr inbounds nuw i8, ptr %this1, i64 8
 // CHECK-NEXT:   %23 = load ptr, ptr %22, align 8
 // CHECK-NEXT:   %24 = load i32, ptr %23, align 4
 // CHECK-NEXT:   %add14 = add nsw i32 %24, %add13

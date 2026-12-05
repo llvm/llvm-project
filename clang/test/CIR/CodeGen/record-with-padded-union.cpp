@@ -1,9 +1,9 @@
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -emit-cir %s -o %t.cir
 // RUN: FileCheck --check-prefix=CIR --input-file=%t.cir %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -emit-llvm %s -o %t-cir.ll
-// RUN: FileCheck --check-prefix=LLVM --input-file=%t-cir.ll %s
+// RUN: FileCheck --check-prefixes=LLVM,LLVMCIR --input-file=%t-cir.ll %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-llvm %s -o %t.ll
-// RUN: FileCheck --check-prefix=LLVM --input-file=%t.ll %s
+// RUN: FileCheck --check-prefixes=LLVM,OGCG --input-file=%t.ll %s
 
 struct SSO {
   char *p;
@@ -18,8 +18,8 @@ struct SSO {
 // CIR: !rec_anon{{.*}} = !cir.union<"anon{{.*}}" {data !cir.array<!s8i x 16>, data !u64i}, padding = {!cir.array<!u8i x 8>}>
 // CIR: !rec_SSO = !cir.struct<"SSO" {data !cir.ptr<!s8i>, data !u64i, data !rec_anon{{.*}}}>
 
-// LLVM: %struct.SSO = type { ptr, i64, %union.anon{{.*}} }
-// LLVM: %union.anon{{.*}} = type { i64, [8 x i8] }
+// LLVMCIR: %struct.SSO = type { ptr, i64, %union.anon{{.*}} }
+// LLVMCIR: %union.anon{{.*}} = type { i64, [8 x i8] }
 
 SSO s1 {nullptr, 1, {.local{}}};
 // CIR: cir.global external @s1 = #cir.const_record<{#cir.ptr<null> : !cir.ptr<!s8i>, #cir.int<1> : !u64i, #cir.const_record<{#cir.zero : !cir.array<!s8i x 16>}> : !rec_anon2E0}> : !rec_SSO
@@ -47,6 +47,7 @@ extern "C" SSO *last_of_three() {
 // Allocation is 3*sizeof(SSO)=96; per-element stride comes from struct size.
 // LLVM-LABEL: define {{.*}}@last_of_three
 // LLVM: call {{.*}}@_Znam(i64 noundef 96)
-// LLVM: getelementptr{{.*}}%struct.SSO, ptr %{{.+}}, i64 2
+// LLVMCIR: getelementptr{{.*}}%struct.SSO, ptr %{{.+}}, i64 2
+// OGCG:    getelementptr{{.*}}i8, ptr %{{.+}}, i64 64
 
 
