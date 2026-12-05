@@ -2900,8 +2900,9 @@ void ASTContext::CollectInheritedProtocols(const Decl *CDecl,
     }
 
     // Categories of this Interface.
-    for (const auto *Cat : OI->visible_categories())
-      CollectInheritedProtocols(Cat, Protocols);
+    for (const auto *Cat : OI->known_categories())
+      if (!Cat->isInvalidDecl())
+        CollectInheritedProtocols(Cat, Protocols);
 
     if (ObjCInterfaceDecl *SD = OI->getSuperClass())
       while (SD) {

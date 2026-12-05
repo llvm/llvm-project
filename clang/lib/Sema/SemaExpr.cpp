@@ -1842,8 +1842,7 @@ ExprResult Sema::ActOnGenericSelectionExpr(
 // Helper function to determine type compatibility for C _Generic expressions.
 // Multiple compatible types within the same _Generic expression is ambiguous
 // and not valid.
-static bool areTypesCompatibleForGeneric(ASTContext &Ctx, QualType T,
-                                         QualType U) {
+static bool areTypesCompatibleForGeneric(Sema &S, QualType T, QualType U) {
   // Try to handle special types like OverflowBehaviorTypes
   const auto *TOBT = T->getAs<OverflowBehaviorType>();
   const auto *UOBT = U.getCanonicalType()->getAs<OverflowBehaviorType>();
@@ -1851,15 +1850,15 @@ static bool areTypesCompatibleForGeneric(ASTContext &Ctx, QualType T,
   if (TOBT || UOBT) {
     if (TOBT && UOBT) {
       if (TOBT->getBehaviorKind() == UOBT->getBehaviorKind())
-        return Ctx.typesAreCompatible(TOBT->getUnderlyingType(),
-                                      UOBT->getUnderlyingType());
+        return S.ObjC().typesAreCompatible(TOBT->getUnderlyingType(),
+                                           UOBT->getUnderlyingType());
       return false;
     }
     return false;
   }
 
   // We're dealing with types that don't require special handling.
-  return Ctx.typesAreCompatible(T, U);
+  return S.ObjC().typesAreCompatible(T, U);
 }
 
 ExprResult Sema::CreateGenericSelectionExpr(
@@ -1986,7 +1985,7 @@ ExprResult Sema::CreateGenericSelectionExpr(
         // selection shall specify compatible types."
         for (unsigned j = i+1; j < NumAssocs; ++j)
           if (Types[j] && !Types[j]->getType()->isDependentType() &&
-              areTypesCompatibleForGeneric(Context, Types[i]->getType(),
+              areTypesCompatibleForGeneric(*this, Types[i]->getType(),
                                            Types[j]->getType())) {
             Diag(Types[j]->getTypeLoc().getBeginLoc(),
                  diag::err_assoc_compatible_types)
@@ -2032,8 +2031,7 @@ ExprResult Sema::CreateGenericSelectionExpr(
                           : ControllingType->getType().getCanonicalType();
       QualType AssocQT = Types[i]->getType();
 
-      Compatible =
-          areTypesCompatibleForGeneric(Context, ControllingQT, AssocQT);
+      Compatible = areTypesCompatibleForGeneric(*this, ControllingQT, AssocQT);
 
       if (Compatible)
         CompatIndices.push_back(i);
@@ -8883,7 +8881,7 @@ static QualType checkConditionalPointerCompatibility(Sema &S, ExprResult &LHS,
   lhptee = S.Context.getQualifiedType(lhptee.getUnqualifiedType(), lhQual);
   rhptee = S.Context.getQualifiedType(rhptee.getUnqualifiedType(), rhQual);
 
-  QualType CompositeTy = S.Context.mergeTypes(
+  QualType CompositeTy = S.ObjC().mergeTypes(
       lhptee, rhptee, /*OfBlockPointer=*/false, /*Unqualified=*/false,
       /*BlockReturnType=*/false, /*IsConditionalOperator=*/true);
 
@@ -9804,7 +9802,7 @@ static AssignConvertType checkPointerTypesForAssignment(Sema &S,
     }
   }
 
-  if (!S.Context.typesAreCompatible(ltrans, rtrans)) {
+  if (!S.ObjC().typesAreCompatible(ltrans, rtrans)) {
     // Check if the pointee types are compatible ignoring the sign.
     // We explicitly check for char so that we catch "char" vs
     // "unsigned char" on systems where "char" is unsigned.
@@ -9945,11 +9943,11 @@ static AssignConvertType checkBlockPointerTypesForAssignment(Sema &S,
   //  space of RHS.
   //  * unqualified types should be compatible.
   if (S.getLangOpts().OpenCL) {
-    if (!S.Context.typesAreBlockPointerCompatible(
+    if (!S.ObjC().typesAreBlockPointerCompatible(
             S.Context.getQualifiedType(LHSType.getUnqualifiedType(), LQuals),
             S.Context.getQualifiedType(RHSType.getUnqualifiedType(), RQuals)))
       return AssignConvertType::IncompatibleBlockPointer;
-  } else if (!S.Context.typesAreBlockPointerCompatible(LHSType, RHSType))
+  } else if (!S.ObjC().typesAreBlockPointerCompatible(LHSType, RHSType))
     return AssignConvertType::IncompatibleBlockPointer;
 
   return ConvTy;
@@ -9984,7 +9982,13 @@ static AssignConvertType checkObjCPointerTypesForAssignment(Sema &S,
       !LHSType->isObjCQualifiedIdType())
     return AssignConvertType::CompatiblePointerDiscardsQualifiers;
 
-  if (S.Context.typesAreCompatible(LHSType, RHSType))
+  // In C, two (unqualified) Objective-C object pointer types are compatible
+  // when one can be assigned to the other, which depends on the protocols of
+  // the visible categories.
+  if (S.getLangOpts().CPlusPlus ? S.ObjC().typesAreCompatible(LHSType, RHSType)
+                                : S.ObjC().canAssignObjCInterfaces(
+                                      LHSType->castAs<ObjCObjectPointerType>(),
+                                      RHSType->castAs<ObjCObjectPointerType>()))
     return AssignConvertType::Compatible;
   if (LHSType->isObjCQualifiedIdType() || RHSType->isObjCQualifiedIdType())
     return AssignConvertType::IncompatibleObjCQualifiedId;
@@ -10103,7 +10107,7 @@ AssignConvertType Sema::CheckAssignmentConstraints(QualType LHSType,
   // LHSType so that the resulting expression does not have reference
   // type.
   if (const ReferenceType *LHSTypeRef = LHSType->getAs<ReferenceType>()) {
-    if (Context.typesAreCompatible(LHSTypeRef->getPointeeType(), RHSType)) {
+    if (ObjC().typesAreCompatible(LHSTypeRef->getPointeeType(), RHSType)) {
       Kind = CK_LValueBitCast;
       return AssignConvertType::Compatible;
     }
@@ -10421,7 +10425,7 @@ AssignConvertType Sema::CheckAssignmentConstraints(QualType LHSType,
 
   // struct A -> struct B
   if (isa<TagType>(LHSType) && isa<TagType>(RHSType)) {
-    if (Context.typesAreCompatible(LHSType, RHSType)) {
+    if (ObjC().typesAreCompatible(LHSType, RHSType)) {
       Kind = CK_NoOp;
       return AssignConvertType::Compatible;
     }
@@ -12259,7 +12263,7 @@ QualType Sema::CheckSubtractionOperands(ExprResult &LHS, ExprResult &RHS,
         }
       } else {
         // Pointee types must be compatible C99 6.5.6p3
-        if (!Context.typesAreCompatible(
+        if (!ObjC().typesAreCompatible(
                 Context.getCanonicalType(lpointee).getUnqualifiedType(),
                 Context.getCanonicalType(rpointee).getUnqualifiedType())) {
           diagnosePointerIncompatibility(*this, Loc, LHS.get(), RHS.get());
@@ -13508,8 +13512,8 @@ QualType Sema::CheckCompareOperands(ExprResult &LHS, ExprResult &RHS,
       RHSType->castAs<PointerType>()->getPointeeType().getCanonicalType();
 
     // C99 6.5.9p2 and C99 6.5.8p2
-    if (Context.typesAreCompatible(LCanPointeeTy.getUnqualifiedType(),
-                                   RCanPointeeTy.getUnqualifiedType())) {
+    if (ObjC().typesAreCompatible(LCanPointeeTy.getUnqualifiedType(),
+                                  RCanPointeeTy.getUnqualifiedType())) {
       if (IsRelational) {
         // Pointers both need to point to complete or incomplete types
         if ((LCanPointeeTy->isIncompleteType() !=
@@ -13656,7 +13660,7 @@ QualType Sema::CheckCompareOperands(ExprResult &LHS, ExprResult &RHS,
     QualType rpointee = RHSType->castAs<BlockPointerType>()->getPointeeType();
 
     if (!LHSIsNull && !RHSIsNull &&
-        !Context.typesAreCompatible(lpointee, rpointee)) {
+        !ObjC().typesAreCompatible(lpointee, rpointee)) {
       Diag(Loc, diag::err_typecheck_comparison_of_distinct_blocks)
         << LHSType << RHSType << LHS.get()->getSourceRange()
         << RHS.get()->getSourceRange();
@@ -13698,7 +13702,7 @@ QualType Sema::CheckCompareOperands(ExprResult &LHS, ExprResult &RHS,
       bool RPtrToVoid = RPT ? RPT->getPointeeType()->isVoidType() : false;
 
       if (!LPtrToVoid && !RPtrToVoid &&
-          !Context.typesAreCompatible(LHSType, RHSType)) {
+          !ObjC().typesAreCompatible(LHSType, RHSType)) {
         diagnoseDistinctPointerComparison(*this, Loc, LHS, RHS,
                                           /*isError*/false);
       }
@@ -13727,7 +13731,7 @@ QualType Sema::CheckCompareOperands(ExprResult &LHS, ExprResult &RHS,
     }
     if (LHSType->isObjCObjectPointerType() &&
         RHSType->isObjCObjectPointerType()) {
-      if (!Context.areComparableObjCPointerTypes(LHSType, RHSType))
+      if (!ObjC().areComparableObjCPointerTypes(LHSType, RHSType))
         diagnoseDistinctPointerComparison(*this, Loc, LHS, RHS,
                                           /*isError*/false);
       if (isObjCObjectLiteral(LHS) || isObjCObjectLiteral(RHS))

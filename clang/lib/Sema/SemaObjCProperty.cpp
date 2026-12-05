@@ -891,7 +891,7 @@ SelectPropertyForSynthesisFromProtocols(Sema &S, SourceLocation AtLoc,
       continue;
     }
     QualType LHSType = S.Context.getCanonicalType(Prop->getType());
-    if (!S.Context.propertyTypesAreCompatible(LHSType, RHSType)) {
+    if (!S.ObjC().typesAreCompatible(LHSType, RHSType)) {
       bool IncompatibleObjC = false;
       QualType ConvertedType;
       if (!S.isObjCPointerConversion(RHSType, LHSType, ConvertedType, IncompatibleObjC)
@@ -1317,7 +1317,7 @@ Decl *SemaObjC::ActOnPropertyImplDecl(
     if (!Context.hasSameType(PropertyIvarType, IvarType)) {
       if (isa<ObjCObjectPointerType>(PropertyIvarType)
           && isa<ObjCObjectPointerType>(IvarType))
-        compat = Context.canAssignObjCInterfaces(
+        compat = canAssignObjCInterfaces(
             PropertyIvarType->castAs<ObjCObjectPointerType>(),
             IvarType->castAs<ObjCObjectPointerType>());
       else {
@@ -1642,7 +1642,7 @@ void SemaObjC::DiagnosePropertyMismatch(ObjCPropertyDecl *Property,
   QualType RHSType =
     Context.getCanonicalType(Property->getType());
 
-  if (!Context.propertyTypesAreCompatible(LHSType, RHSType)) {
+  if (!typesAreCompatible(LHSType, RHSType)) {
     // Do cases not handled in above.
     // FIXME. For future support of covariant property types, revisit this.
     bool IncompatibleObjC = false;
@@ -1673,7 +1673,7 @@ bool SemaObjC::DiagnosePropertyAccessorMismatch(ObjCPropertyDecl *property,
     if ((propertyObjCPtr =
              PropertyRValueType->getAs<ObjCObjectPointerType>()) &&
         (getterObjCPtr = GetterType->getAs<ObjCObjectPointerType>()))
-      compat = Context.canAssignObjCInterfaces(getterObjCPtr, propertyObjCPtr);
+      compat = canAssignObjCInterfaces(getterObjCPtr, propertyObjCPtr);
     else if (!SemaRef.IsAssignConvertCompatible(
                  SemaRef.CheckAssignmentConstraints(Loc, GetterType,
                                                     PropertyRValueType))) {

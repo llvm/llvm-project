@@ -2317,7 +2317,7 @@ static void WarnUndefinedMethod(Sema &S, ObjCImplDecl *Impl,
 /// for explicit down-casting by callers.
 ///
 /// Note: This is a stricter requirement than for assignment.
-static bool isObjCTypeSubstitutable(ASTContext &Context,
+static bool isObjCTypeSubstitutable(SemaObjC &ObjC,
                                     const ObjCObjectPointerType *A,
                                     const ObjCObjectPointerType *B,
                                     bool rejectId) {
@@ -2330,7 +2330,7 @@ static bool isObjCTypeSubstitutable(ASTContext &Context,
   // stricter definition so it is not substitutable for id<A>.
   if (B->isObjCQualifiedIdType()) {
     return A->isObjCQualifiedIdType() &&
-           Context.ObjCQualifiedIdTypesAreCompatible(A, B, false);
+           ObjC.ObjCQualifiedIdTypesAreCompatible(A, B, false);
   }
 
   /*
@@ -2346,7 +2346,7 @@ static bool isObjCTypeSubstitutable(ASTContext &Context,
 
   // Now we know that A and B are (potentially-qualified) class types.  The
   // normal rules for assignment apply.
-  return Context.canAssignObjCInterfaces(A, B);
+  return ObjC.canAssignObjCInterfaces(A, B);
 }
 
 static SourceRange getTypeRange(TypeSourceInfo *TSI) {
@@ -2420,7 +2420,7 @@ static bool CheckMethodOverrideReturn(Sema &S,
       // the principle of substitutability.  Specifically, we permit
       // return types that are subclasses of the declared return type,
       // or that are more-qualified versions of the declared type.
-      if (isObjCTypeSubstitutable(S.Context, IfacePtrTy, ImplPtrTy, false))
+      if (isObjCTypeSubstitutable(S.ObjC(), IfacePtrTy, ImplPtrTy, false))
         return false;
 
       DiagID =
@@ -2502,7 +2502,7 @@ static bool CheckMethodOverrideParam(Sema &S,
       // violate the principle of substitutability.  Specifically, the
       // implementation must accept any objects that the superclass
       // accepts, however it may also accept others.
-      if (isObjCTypeSubstitutable(S.Context, ImplPtrTy, IfacePtrTy, true))
+      if (isObjCTypeSubstitutable(S.ObjC(), ImplPtrTy, IfacePtrTy, true))
         return false;
 
       DiagID =
@@ -4531,7 +4531,7 @@ void SemaObjC::CheckObjCMethodOverrides(ObjCMethodDecl *ObjCMethod,
         QualType T2 = Context.getCanonicalType((*PrevI)->getType());
         // If type of argument of method in this class does not match its
         // respective argument type in the super class method, issue warning;
-        if (!Context.typesAreCompatible(T1, T2)) {
+        if (!typesAreCompatible(T1, T2)) {
           Diag((*ParamI)->getLocation(), diag::ext_typecheck_base_super)
             << T1 << T2;
           Diag(overridden->getLocation(), diag::note_previous_declaration);
