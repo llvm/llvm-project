@@ -499,6 +499,13 @@ RValue PPC32_SVR4_ABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAList,
   bool isI64 = Ty->isIntegerType() && getContext().getTypeSize(Ty) == 64;
   bool isInt = !Ty->isFloatingType();
   bool isF64 = Ty->isFloatingType() && getContext().getTypeSize(Ty) == 64;
+  bool isIBMLongDouble =
+      Ty->isRealFloatingType() && &getContext().getFloatTypeSemantics(Ty) ==
+                                      &llvm::APFloat::PPCDoubleDouble();
+  // With hard float, an IBM double-double long double takes two consecutive
+  // FPRs, which need not start at an even register, or a doubleword-aligned
+  // overflow slot.
+  bool isPPCF128 = !IsSoftFloatABI && isIBMLongDouble;
 
   // All aggregates are passed indirectly?  That doesn't seem consistent
   // with the argument-lowering code.
@@ -522,8 +529,9 @@ RValue PPC32_SVR4_ABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAList,
     NumRegs = Builder.CreateAnd(NumRegs, Builder.getInt8((uint8_t) ~1U));
   }
 
+  unsigned RegLimit = OverflowLimit - (isPPCF128 ? 1 : 0);
   llvm::Value *CC =
-      Builder.CreateICmpULT(NumRegs, Builder.getInt8(OverflowLimit), "cond");
+      Builder.CreateICmpULT(NumRegs, Builder.getInt8(RegLimit), "cond");
 
   llvm::BasicBlock *UsingRegs = CGF.createBasicBlock("using_regs");
   llvm::BasicBlock *UsingOverflow = CGF.createBasicBlock("using_overflow");
@@ -562,9 +570,8 @@ RValue PPC32_SVR4_ABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAList,
                       RegAddr.getAlignment().alignmentOfArrayElement(RegSize));
 
     // Increase the used-register count.
-    NumRegs =
-      Builder.CreateAdd(NumRegs,
-                        Builder.getInt8((isI64 || (isF64 && IsSoftFloatABI)) ? 2 : 1));
+    bool TwoRegs = isI64 || (isF64 && IsSoftFloatABI) || isPPCF128;
+    NumRegs = Builder.CreateAdd(NumRegs, Builder.getInt8(TwoRegs ? 2 : 1));
     Builder.CreateStore(NumRegs, NumRegsAddr);
 
     CGF.EmitBranch(Cont);
@@ -594,6 +601,8 @@ RValue PPC32_SVR4_ABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAList,
                 OverflowAreaAlign);
     // Round up address of argument to alignment
     CharUnits Align = CGF.getContext().getTypeAlignInChars(Ty);
+    if (isPPCF128)
+      Align = CharUnits::fromQuantity(8);
     if (Align > OverflowAreaAlign) {
       llvm::Value *Ptr = OverflowArea.emitRawPointer(CGF);
       OverflowArea = Address(emitRoundPointerUpToAlignment(CGF, Ptr, Align),
