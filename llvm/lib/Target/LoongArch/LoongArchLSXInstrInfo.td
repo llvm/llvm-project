@@ -2448,6 +2448,7 @@ defm : PatShiftVrUimm<loongarch_vsrli, "VSRLI">;
 
 // VSRLR[I]_{B/H/W/D}
 defm : PatVrVr<loongarch_vsrlr, "VSRLR">;
+defm : PatShiftVrVr<loongarch_vsrlr, "VSRLR">;
 defm : PatShiftVrSplatUimm<loongarch_vsrlr, "VSRLRI">;
 
 // VSRA[I]_{B/H/W/D}
@@ -2457,6 +2458,7 @@ defm : PatShiftVrSplatUimm<sra, "VSRAI">;
 
 // VSRAR[I]_{B/H/W/D}
 defm : PatVrVr<loongarch_vsrar, "VSRAR">;
+defm : PatShiftVrVr<loongarch_vsrar, "VSRAR">;
 defm : PatShiftVrSplatUimm<loongarch_vsrar, "VSRARI">;
 
 // VROTR[I]_{B/H/W/D}
