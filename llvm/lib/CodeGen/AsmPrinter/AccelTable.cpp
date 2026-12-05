@@ -13,7 +13,7 @@
 #include "llvm/CodeGen/AccelTable.h"
 #include "DwarfCompileUnit.h"
 #include "DwarfUnit.h"
-#include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/BinaryFormat/Dwarf.h"
@@ -21,6 +21,7 @@
 #include "llvm/CodeGen/DIE.h"
 #include "llvm/MC/MCStreamer.h"
 #include "llvm/MC/MCSymbol.h"
+#include "llvm/Support/EndianStream.h"
 #include "llvm/Support/LEB128.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Target/TargetLoweringObjectFile.h"
@@ -41,21 +42,26 @@ void AccelTableBase::computeBucketCount() {
   BucketCount = dwarf::getDebugNamesBucketCount(UniqueHashCount);
 }
 
-void AccelTableBase::finalize(AsmPrinter *Asm, StringRef Prefix) {
+void AccelTableBase::finalize() {
   // Create the individual hash data outputs.
+  SmallVector<std::pair<uint64_t, AccelTableData *>, 0> SortedValues;
   for (auto &E : Entries) {
+    std::vector<AccelTableData *> &Values = E.second.Values;
+    if (Values.size() < 2)
+      continue;
+    // Sort the values by order(), which is computed once per value.
+    SortedValues.clear();
+    for (AccelTableData *Value : Values)
+      SortedValues.emplace_back(Value->order(), Value);
+    llvm::stable_sort(SortedValues, llvm::less_first());
+    llvm::copy(make_second_range(SortedValues), Values.begin());
     // Unique the entries.
-    llvm::stable_sort(E.second.Values,
-                      [](const AccelTableData *A, const AccelTableData *B) {
-                        return *A < *B;
-                      });
-    E.second.Values.erase(llvm::unique(E.second.Values), E.second.Values.end());
+    Values.erase(llvm::unique(Values), Values.end());
   }
 
   // Figure out how many buckets we need, then compute the bucket contents and
   // the final ordering. The hashes and offsets can be emitted by walking these
-  // data structures. We add temporary symbols to the data so they can be
-  // referenced when emitting the offsets.
+  // data structures.
   computeBucketCount();
 
   // Compute bucket contents and final ordering.
@@ -72,20 +78,148 @@ void AccelTableBase::finalize(AsmPrinter *Asm, StringRef Prefix) {
         return LHS->HashValue < RHS->HashValue;
       return LHS->Name.getString() < RHS->Name.getString();
     });
-
-  // Create the labels in bucket order so that their numbering matches the
-  // order they are emitted in.
-  for (HashList &Bucket : Buckets)
-    for (HashData *Hash : Bucket)
-      Hash->Sym = Asm->createTempSymbol(Prefix);
 }
 
 namespace {
+/// The accelerator table writers below are templates over their output, which
+/// is one of two classes providing the same functions. AsmPrinterOutput emits
+/// through an AsmPrinter: string and unit offsets are relocated where the
+/// target needs it.
+class AsmPrinterOutput {
+public:
+  using Label = MCSymbol *;
+
+  AsmPrinterOutput(AsmPrinter *Asm) : Asm(Asm) {}
+
+  dwarf::FormParams getFormParams() const { return Asm->getDwarfFormParams(); }
+
+  void addComment(const Twine &Comment) {
+    Asm->OutStreamer->AddComment(Comment);
+  }
+  void emitInt8(uint8_t Value) { Asm->emitInt8(Value); }
+  void emitInt16(uint16_t Value) { Asm->emitInt16(Value); }
+  void emitInt32(uint32_t Value) { Asm->emitInt32(Value); }
+  void emitIntValue(uint64_t Value, unsigned Size) {
+    Asm->OutStreamer->emitIntValue(Value, Size);
+  }
+  void emitULEB128(uint64_t Value, const char *Desc = nullptr) {
+    Asm->emitULEB128(Value, Desc);
+  }
+  void emitBytes(StringRef Data) { Asm->OutStreamer->emitBytes(Data); }
+  void emitDwarfStringOffset(DwarfStringPoolEntryRef String) {
+    Asm->emitDwarfStringOffset(String);
+  }
+  void emitDwarfSymbolReference(const MCSymbol *Sym) {
+    Asm->emitDwarfSymbolReference(Sym);
+  }
+  void emitDwarfLengthOrOffset(uint64_t Value) {
+    Asm->emitDwarfLengthOrOffset(Value);
+  }
+  Label emitDwarfUnitLength(const Twine &Prefix, const Twine &Comment) {
+    return Asm->emitDwarfUnitLength(Prefix, Comment);
+  }
+  void emitValueToAlignment(Align Alignment) {
+    Asm->OutStreamer->emitValueToAlignment(Alignment, 0);
+  }
+
+  Label createLabel(const Twine &Name) { return Asm->createTempSymbol(Name); }
+  void emitLabel(Label L) { Asm->OutStreamer->emitLabel(L); }
+  void emitLabelDifference(Label Hi, Label Lo, unsigned Size) {
+    Asm->emitLabelDifference(Hi, Lo, Size);
+  }
+
+private:
+  AsmPrinter *const Asm;
+};
+
+/// BufferOutput writes the tables into a buffer, when the offsets of all the
+/// strings and units are known, without going through the MC layer. It writes
+/// 32-bit DWARF, and patches the two forward label differences of .debug_names
+/// (the unit length and the abbreviation table size) in finish().
+class BufferOutput {
+public:
+  /// A label is an index in LabelOffsets.
+  using Label = unsigned;
+
+  BufferOutput(SmallVectorImpl<char> &Buffer, llvm::endianness Endianness)
+      : Buffer(Buffer), Start(Buffer.size()), Endianness(Endianness) {}
+
+  void finish() {
+    for (auto [Offset, Hi, Lo] : Fixups)
+      support::endian::write32(Buffer.data() + Offset,
+                               LabelOffsets[Hi] - LabelOffsets[Lo], Endianness);
+  }
+
+  dwarf::FormParams getFormParams() const { return {5, 4, dwarf::DWARF32}; }
+
+  void addComment(const Twine &) {}
+  void emitInt8(uint8_t Value) { Buffer.push_back(Value); }
+  void emitInt16(uint16_t Value) { write(Value); }
+  void emitInt32(uint32_t Value) { write(Value); }
+  void emitIntValue(uint64_t Value, unsigned Size) {
+    assert(isUIntN(8 * Size, Value) && "Value does not fit");
+    switch (Size) {
+    case 1:
+      return emitInt8(Value);
+    case 2:
+      return emitInt16(Value);
+    case 4:
+      return emitInt32(Value);
+    }
+    assert(Size == 8 && "Unsupported integer size");
+    write(Value);
+  }
+  void emitULEB128(uint64_t Value, const char * = nullptr) {
+    appendLEB128<LEB128Sign::Unsigned>(Buffer, Value);
+  }
+  void emitBytes(StringRef Data) { Buffer.append(Data.begin(), Data.end()); }
+  void emitDwarfStringOffset(DwarfStringPoolEntryRef String) {
+    emitIntValue(String.getOffset(), sizeof(uint32_t));
+  }
+  void emitDwarfSymbolReference(const MCSymbol *) {
+    llvm_unreachable("Symbols cannot be written into a buffer");
+  }
+  void emitDwarfLengthOrOffset(uint64_t Value) {
+    emitIntValue(Value, sizeof(uint32_t));
+  }
+  Label emitDwarfUnitLength(const Twine &, const Twine &) {
+    Label End = createLabel(""), Begin = createLabel("");
+    emitLabelDifference(End, Begin, sizeof(uint32_t));
+    emitLabel(Begin);
+    return End;
+  }
+  void emitValueToAlignment(Align Alignment) {
+    Buffer.resize(Start + alignTo(Buffer.size() - Start, Alignment));
+  }
+
+  Label createLabel(const Twine &) {
+    LabelOffsets.push_back(0);
+    return LabelOffsets.size() - 1;
+  }
+  void emitLabel(Label L) { LabelOffsets[L] = Buffer.size(); }
+  void emitLabelDifference(Label Hi, Label Lo, unsigned Size) {
+    assert(Size == sizeof(uint32_t) && "Unsupported label difference size");
+    Fixups.push_back({Buffer.size(), Hi, Lo});
+    emitInt32(0);
+  }
+
+private:
+  template <typename T> void write(T Value) {
+    support::endian::write(Buffer, Value, Endianness);
+  }
+
+  SmallVectorImpl<char> &Buffer;
+  const size_t Start;
+  const llvm::endianness Endianness;
+  SmallVector<uint64_t, 4> LabelOffsets;
+  /// The label differences to write: their offset in Buffer and their labels.
+  SmallVector<std::tuple<size_t, Label, Label>, 2> Fixups;
+};
+
 /// Base class for writing out Accelerator tables. It holds the common
 /// functionality for the two Accelerator table types.
 class AccelTableWriter {
 protected:
-  AsmPrinter *const Asm;          ///< Destination.
   const AccelTableBase &Contents; ///< Data to emit.
 
   /// Controls whether to emit duplicate hash and offset table entries for names
@@ -93,20 +227,14 @@ protected:
   /// tables do.
   const bool SkipIdenticalHashes;
 
-  void emitHashes() const;
-
-  /// Emit offsets to lists of entries with identical names. The offsets are
-  /// relative to the Base argument.
-  void emitOffsets(const MCSymbol *Base) const;
+  template <typename OutT> void emitHashes(OutT &Out) const;
 
 public:
-  AccelTableWriter(AsmPrinter *Asm, const AccelTableBase &Contents,
-                   bool SkipIdenticalHashes)
-      : Asm(Asm), Contents(Contents), SkipIdenticalHashes(SkipIdenticalHashes) {
-  }
+  AccelTableWriter(const AccelTableBase &Contents, bool SkipIdenticalHashes)
+      : Contents(Contents), SkipIdenticalHashes(SkipIdenticalHashes) {}
 };
 
-class AppleAccelTableWriter : public AccelTableWriter {
+template <typename OutT> class AppleAccelTableWriter : public AccelTableWriter {
   using Atom = AppleAccelTableData::Atom;
 
   /// The fixed header of an Apple Accelerator Table.
@@ -125,7 +253,7 @@ class AppleAccelTableWriter : public AccelTableWriter {
         : BucketCount(BucketCount), HashCount(UniqueHashCount),
           HeaderDataLength(DataLength) {}
 
-    void emit(AsmPrinter *Asm) const;
+    void emit(OutT &Out) const;
 #ifndef NDEBUG
     void print(raw_ostream &OS) const;
     void dump() const { print(dbgs()); }
@@ -144,27 +272,37 @@ class AppleAccelTableWriter : public AccelTableWriter {
     HeaderData(ArrayRef<Atom> AtomList, uint32_t Offset = 0)
         : DieOffsetBase(Offset), Atoms(AtomList) {}
 
-    void emit(AsmPrinter *Asm) const;
+    void emit(OutT &Out) const;
 #ifndef NDEBUG
     void print(raw_ostream &OS) const;
     void dump() const { print(dbgs()); }
 #endif
   };
 
+  OutT &Out; ///< Destination.
   Header Header;
   HeaderData HeaderData;
-  const MCSymbol *SecBegin;
+  /// The size of the value of each atom.
+  SmallVector<unsigned, 4> AtomSizes;
 
   void emitBuckets() const;
+  void emitOffsets() const;
   void emitData() const;
 
 public:
-  AppleAccelTableWriter(AsmPrinter *Asm, const AccelTableBase &Contents,
-                        ArrayRef<Atom> Atoms, const MCSymbol *SecBegin)
-      : AccelTableWriter(Asm, Contents, true),
+  AppleAccelTableWriter(OutT &Out, const AccelTableBase &Contents,
+                        ArrayRef<Atom> Atoms)
+      : AccelTableWriter(Contents, true), Out(Out),
         Header(Contents.getBucketCount(), Contents.getUniqueHashCount(),
                8 + (Atoms.size() * 4)),
-        HeaderData(Atoms), SecBegin(SecBegin) {}
+        HeaderData(Atoms) {
+    for (const Atom &A : Atoms) {
+      std::optional<uint8_t> Size = dwarf::getFixedFormByteSize(
+          static_cast<dwarf::Form>(A.Form), Out.getFormParams());
+      assert(Size && "Atom values must have a fixed size");
+      AtomSizes.push_back(*Size);
+    }
+  }
 
   void emit() const;
 
@@ -178,7 +316,10 @@ public:
 /// public function is emit(), which performs the actual emission.
 ///
 /// A callback abstracts the logic to provide a CU index for a given entry.
+template <typename OutT>
 class Dwarf5AccelTableWriter : public AccelTableWriter {
+  using Label = typename OutT::Label;
+
   struct Header {
     uint16_t Version = 5;
     uint16_t Padding = 0;
@@ -200,11 +341,14 @@ class Dwarf5AccelTableWriter : public AccelTableWriter {
     void emit(Dwarf5AccelTableWriter &Ctx);
   };
 
+  OutT &Out; ///< Destination.
   Header Header;
-  /// FoldingSet that uniques the abbreviations.
-  FoldingSet<DebugNamesAbbrev> AbbreviationsSet;
+  /// The number of each abbreviation, by getAbbrevKey().
+  DenseMap<uint64_t, uint32_t> AbbrevNumbers;
   /// Vector containing DebugNames abbreviations for iteration in order.
   SmallVector<DebugNamesAbbrev *, 5> AbbreviationsVector;
+  /// The size of the entries using each abbreviation of AbbreviationsVector.
+  SmallVector<uint32_t, 5> AbbrevEntrySizes;
   /// The bump allocator to use when creating DIEAbbrev objects in the uniqued
   /// storage container.
   BumpPtrAllocator Alloc;
@@ -213,31 +357,38 @@ class Dwarf5AccelTableWriter : public AccelTableWriter {
   llvm::function_ref<std::optional<DWARF5AccelTable::UnitIndexAndEncoding>(
       const DWARF5AccelTableData &)>
       getIndexForEntry;
-  MCSymbol *ContributionEnd = nullptr;
-  MCSymbol *AbbrevStart = Asm->createTempSymbol("names_abbrev_start");
-  MCSymbol *AbbrevEnd = Asm->createTempSymbol("names_abbrev_end");
-  MCSymbol *EntryPool = Asm->createTempSymbol("names_entries");
+  Label ContributionEnd = {};
+  Label AbbrevStart = Out.createLabel("names_abbrev_start");
+  Label AbbrevEnd = Out.createLabel("names_abbrev_end");
+  Label EntryPool = Out.createLabel("names_entries");
   // Indicates if this module is built with Split Dwarf enabled.
   bool IsSplitDwarf = false;
-  /// Stores the DIE offsets which are indexed by this table.
-  DenseSet<OffsetAndUnitID> IndexedOffsets;
+  /// The DIEs indexed by this table, and the offset in the entry pool of the
+  /// first entry of each of them, once it is known.
+  DenseMap<OffsetAndUnitID, uint64_t> EntryOffsets;
+  /// The offset in the entry pool of the list of entries of each name, in
+  /// bucket order.
+  SmallVector<uint64_t, 0> EntryListOffsets;
+  static constexpr uint64_t NoOffset = std::numeric_limits<uint64_t>::max();
 
+  /// Number the abbreviations of the entries, and compute the entry pool
+  /// offsets of the list of entries of each name and of the first entry of
+  /// each DIE.
   void populateAbbrevsMap();
+  uint32_t getAbbrevEntrySize(const DebugNamesAbbrev &Abbrev) const;
 
   void emitCUList() const;
   void emitTUList() const;
   void emitBuckets() const;
   void emitStringOffsets() const;
+  void emitOffsets() const;
   void emitAbbrevs() const;
-  void emitEntry(
-      const DWARF5AccelTableData &Entry,
-      const DenseMap<OffsetAndUnitID, uint64_t> &DIEOffsetToAccelEntryOffset);
-  uint64_t getEntrySize(const DWARF5AccelTableData &Entry) const;
+  void emitEntry(const DWARF5AccelTableData &Entry);
   void emitData();
 
 public:
   Dwarf5AccelTableWriter(
-      AsmPrinter *Asm, const AccelTableBase &Contents,
+      OutT &Out, const AccelTableBase &Contents,
       ArrayRef<std::variant<MCSymbol *, uint64_t>> CompUnits,
       ArrayRef<std::variant<MCSymbol *, uint64_t>> TypeUnits,
       llvm::function_ref<std::optional<DWARF5AccelTable::UnitIndexAndEncoding>(
@@ -252,7 +403,15 @@ public:
 };
 } // namespace
 
-void AccelTableWriter::emitHashes() const {
+/// \returns the size of the values of \p Form, which must have a fixed size.
+static unsigned getFixedFormSize(dwarf::Form Form,
+                                 dwarf::FormParams FormParams) {
+  std::optional<uint8_t> Size = dwarf::getFixedFormByteSize(Form, FormParams);
+  assert(Size && "Form must have a fixed size");
+  return *Size;
+}
+
+template <typename OutT> void AccelTableWriter::emitHashes(OutT &Out) const {
   uint64_t PrevHash = std::numeric_limits<uint64_t>::max();
   unsigned BucketIdx = 0;
   for (const auto &Bucket : Contents.getBuckets()) {
@@ -260,67 +419,54 @@ void AccelTableWriter::emitHashes() const {
       uint32_t HashValue = Hash->HashValue;
       if (SkipIdenticalHashes && PrevHash == HashValue)
         continue;
-      Asm->OutStreamer->AddComment("Hash in Bucket " + Twine(BucketIdx));
-      Asm->emitInt32(HashValue);
+      Out.addComment("Hash in Bucket " + Twine(BucketIdx));
+      Out.emitInt32(HashValue);
       PrevHash = HashValue;
     }
     BucketIdx++;
   }
 }
 
-void AccelTableWriter::emitOffsets(const MCSymbol *Base) const {
-  const auto &Buckets = Contents.getBuckets();
-  uint64_t PrevHash = std::numeric_limits<uint64_t>::max();
-  for (size_t i = 0, e = Buckets.size(); i < e; ++i) {
-    for (auto *Hash : Buckets[i]) {
-      uint32_t HashValue = Hash->HashValue;
-      if (SkipIdenticalHashes && PrevHash == HashValue)
-        continue;
-      PrevHash = HashValue;
-      Asm->OutStreamer->AddComment("Offset in Bucket " + Twine(i));
-      Asm->emitLabelDifference(Hash->Sym, Base, Asm->getDwarfOffsetByteSize());
-    }
-  }
+template <typename OutT>
+void AppleAccelTableWriter<OutT>::Header::emit(OutT &Out) const {
+  Out.addComment("Header Magic");
+  Out.emitInt32(Magic);
+  Out.addComment("Header Version");
+  Out.emitInt16(Version);
+  Out.addComment("Header Hash Function");
+  Out.emitInt16(HashFunction);
+  Out.addComment("Header Bucket Count");
+  Out.emitInt32(BucketCount);
+  Out.addComment("Header Hash Count");
+  Out.emitInt32(HashCount);
+  Out.addComment("Header Data Length");
+  Out.emitInt32(HeaderDataLength);
 }
 
-void AppleAccelTableWriter::Header::emit(AsmPrinter *Asm) const {
-  Asm->OutStreamer->AddComment("Header Magic");
-  Asm->emitInt32(Magic);
-  Asm->OutStreamer->AddComment("Header Version");
-  Asm->emitInt16(Version);
-  Asm->OutStreamer->AddComment("Header Hash Function");
-  Asm->emitInt16(HashFunction);
-  Asm->OutStreamer->AddComment("Header Bucket Count");
-  Asm->emitInt32(BucketCount);
-  Asm->OutStreamer->AddComment("Header Hash Count");
-  Asm->emitInt32(HashCount);
-  Asm->OutStreamer->AddComment("Header Data Length");
-  Asm->emitInt32(HeaderDataLength);
-}
-
-void AppleAccelTableWriter::HeaderData::emit(AsmPrinter *Asm) const {
-  Asm->OutStreamer->AddComment("HeaderData Die Offset Base");
-  Asm->emitInt32(DieOffsetBase);
-  Asm->OutStreamer->AddComment("HeaderData Atom Count");
-  Asm->emitInt32(Atoms.size());
+template <typename OutT>
+void AppleAccelTableWriter<OutT>::HeaderData::emit(OutT &Out) const {
+  Out.addComment("HeaderData Die Offset Base");
+  Out.emitInt32(DieOffsetBase);
+  Out.addComment("HeaderData Atom Count");
+  Out.emitInt32(Atoms.size());
 
   for (const Atom &A : Atoms) {
-    Asm->OutStreamer->AddComment(dwarf::AtomTypeString(A.Type));
-    Asm->emitInt16(A.Type);
-    Asm->OutStreamer->AddComment(dwarf::FormEncodingString(A.Form));
-    Asm->emitInt16(A.Form);
+    Out.addComment(dwarf::AtomTypeString(A.Type));
+    Out.emitInt16(A.Type);
+    Out.addComment(dwarf::FormEncodingString(A.Form));
+    Out.emitInt16(A.Form);
   }
 }
 
-void AppleAccelTableWriter::emitBuckets() const {
+template <typename OutT> void AppleAccelTableWriter<OutT>::emitBuckets() const {
   const auto &Buckets = Contents.getBuckets();
   unsigned index = 0;
   for (size_t i = 0, e = Buckets.size(); i < e; ++i) {
-    Asm->OutStreamer->AddComment("Bucket " + Twine(i));
+    Out.addComment("Bucket " + Twine(i));
     if (!Buckets[i].empty())
-      Asm->emitInt32(index);
+      Out.emitInt32(index);
     else
-      Asm->emitInt32(std::numeric_limits<uint32_t>::max());
+      Out.emitInt32(std::numeric_limits<uint32_t>::max());
     // Buckets point in the list of hashes, not to the data. Do not increment
     // the index multiple times in case of hash collisions.
     uint64_t PrevHash = std::numeric_limits<uint64_t>::max();
@@ -333,8 +479,41 @@ void AppleAccelTableWriter::emitBuckets() const {
   }
 }
 
-void AppleAccelTableWriter::emitData() const {
+template <typename OutT> void AppleAccelTableWriter<OutT>::emitOffsets() const {
+  // The offsets are relative to the start of the table and point to the data
+  // of each unique hash, which follows the offsets. Compute them from the
+  // sizes of the data written by emitData().
   const auto &Buckets = Contents.getBuckets();
+  const unsigned OffsetSize = Out.getFormParams().getDwarfOffsetByteSize();
+  unsigned ValueSize = 0;
+  for (unsigned Size : AtomSizes)
+    ValueSize += Size;
+  uint64_t Offset = 5 * sizeof(uint32_t) + Header.HeaderDataLength +
+                    Header.BucketCount * sizeof(uint32_t) +
+                    Header.HashCount * (sizeof(uint32_t) + OffsetSize);
+  for (size_t i = 0, e = Buckets.size(); i < e; ++i) {
+    uint64_t PrevHash = std::numeric_limits<uint64_t>::max();
+    for (auto *Hash : Buckets[i]) {
+      if (PrevHash != Hash->HashValue) {
+        // Account for the terminator of the previous hash in this bucket.
+        if (PrevHash != std::numeric_limits<uint64_t>::max())
+          Offset += sizeof(uint32_t);
+        Out.addComment("Offset in Bucket " + Twine(i));
+        Out.emitDwarfLengthOrOffset(Offset);
+      }
+      // String offset, number of DIEs and the DIEs.
+      Offset += OffsetSize + sizeof(uint32_t) + Hash->Values.size() * ValueSize;
+      PrevHash = Hash->HashValue;
+    }
+    // Account for the terminator of the last hash in the bucket.
+    if (!Buckets[i].empty())
+      Offset += sizeof(uint32_t);
+  }
+}
+
+template <typename OutT> void AppleAccelTableWriter<OutT>::emitData() const {
+  const auto &Buckets = Contents.getBuckets();
+  SmallVector<uint64_t, 4> AtomValues(AtomSizes.size());
   for (const AccelTableBase::HashList &Bucket : Buckets) {
     uint64_t PrevHash = std::numeric_limits<uint64_t>::max();
     for (const auto &Hash : Bucket) {
@@ -342,29 +521,30 @@ void AppleAccelTableWriter::emitData() const {
       // current one.
       if (PrevHash != std::numeric_limits<uint64_t>::max() &&
           PrevHash != Hash->HashValue)
-        Asm->emitInt32(0);
-      // Remember to emit the label for our offset.
-      Asm->OutStreamer->emitLabel(Hash->Sym);
-      Asm->OutStreamer->AddComment(Hash->Name.getString());
-      Asm->emitDwarfStringOffset(Hash->Name);
-      Asm->OutStreamer->AddComment("Num DIEs");
-      Asm->emitInt32(Hash->Values.size());
-      for (const auto *V : Hash->getValues<const AppleAccelTableData *>())
-        V->emit(Asm);
+        Out.emitInt32(0);
+      Out.addComment(Hash->Name.getString());
+      Out.emitDwarfStringOffset(Hash->Name);
+      Out.addComment("Num DIEs");
+      Out.emitInt32(Hash->Values.size());
+      for (const auto *V : Hash->getValues<const AppleAccelTableData *>()) {
+        V->getAtomValues(AtomValues);
+        for (auto [Value, Size] : zip_equal(AtomValues, AtomSizes))
+          Out.emitIntValue(Value, Size);
+      }
       PrevHash = Hash->HashValue;
     }
     // Emit the final end marker for the bucket.
     if (!Bucket.empty())
-      Asm->emitInt32(0);
+      Out.emitInt32(0);
   }
 }
 
-void AppleAccelTableWriter::emit() const {
-  Header.emit(Asm);
-  HeaderData.emit(Asm);
+template <typename OutT> void AppleAccelTableWriter<OutT>::emit() const {
+  Header.emit(Out);
+  HeaderData.emit(Out);
   emitBuckets();
-  emitHashes();
-  emitOffsets(SecBegin);
+  emitHashes(Out);
+  emitOffsets();
   emitData();
 }
 
@@ -374,33 +554,33 @@ DWARF5AccelTableData::DWARF5AccelTableData(const DIE &Die,
     : OffsetVal(&Die), DieTag(Die.getTag()), AbbrevNumber(0), IsTU(IsTU),
       UnitID(UnitID) {}
 
-void Dwarf5AccelTableWriter::Header::emit(Dwarf5AccelTableWriter &Ctx) {
+template <typename OutT>
+void Dwarf5AccelTableWriter<OutT>::Header::emit(Dwarf5AccelTableWriter &Ctx) {
   assert(CompUnitCount > 0 && "Index must have at least one CU.");
 
-  AsmPrinter *Asm = Ctx.Asm;
-  Ctx.ContributionEnd =
-      Asm->emitDwarfUnitLength("names", "Header: unit length");
-  Asm->OutStreamer->AddComment("Header: version");
-  Asm->emitInt16(Version);
-  Asm->OutStreamer->AddComment("Header: padding");
-  Asm->emitInt16(Padding);
-  Asm->OutStreamer->AddComment("Header: compilation unit count");
-  Asm->emitInt32(CompUnitCount);
-  Asm->OutStreamer->AddComment("Header: local type unit count");
-  Asm->emitInt32(LocalTypeUnitCount);
-  Asm->OutStreamer->AddComment("Header: foreign type unit count");
-  Asm->emitInt32(ForeignTypeUnitCount);
-  Asm->OutStreamer->AddComment("Header: bucket count");
-  Asm->emitInt32(BucketCount);
-  Asm->OutStreamer->AddComment("Header: name count");
-  Asm->emitInt32(NameCount);
-  Asm->OutStreamer->AddComment("Header: abbreviation table size");
-  Asm->emitLabelDifference(Ctx.AbbrevEnd, Ctx.AbbrevStart, sizeof(uint32_t));
-  Asm->OutStreamer->AddComment("Header: augmentation string size");
+  OutT &Out = Ctx.Out;
+  Ctx.ContributionEnd = Out.emitDwarfUnitLength("names", "Header: unit length");
+  Out.addComment("Header: version");
+  Out.emitInt16(Version);
+  Out.addComment("Header: padding");
+  Out.emitInt16(Padding);
+  Out.addComment("Header: compilation unit count");
+  Out.emitInt32(CompUnitCount);
+  Out.addComment("Header: local type unit count");
+  Out.emitInt32(LocalTypeUnitCount);
+  Out.addComment("Header: foreign type unit count");
+  Out.emitInt32(ForeignTypeUnitCount);
+  Out.addComment("Header: bucket count");
+  Out.emitInt32(BucketCount);
+  Out.addComment("Header: name count");
+  Out.emitInt32(NameCount);
+  Out.addComment("Header: abbreviation table size");
+  Out.emitLabelDifference(Ctx.AbbrevEnd, Ctx.AbbrevStart, sizeof(uint32_t));
+  Out.addComment("Header: augmentation string size");
   assert(AugmentationStringSize % 4 == 0);
-  Asm->emitInt32(AugmentationStringSize);
-  Asm->OutStreamer->AddComment("Header: augmentation string");
-  Asm->OutStreamer->emitBytes({AugmentationString, AugmentationStringSize});
+  Out.emitInt32(AugmentationStringSize);
+  Out.addComment("Header: augmentation string");
+  Out.emitBytes({AugmentationString, AugmentationStringSize});
 }
 
 std::optional<uint64_t>
@@ -412,7 +592,7 @@ DWARF5AccelTableData::getDefiningParentDieOffset(const DIE &Die) {
 }
 
 static std::optional<dwarf::Form>
-getFormForIdxParent(const DenseSet<OffsetAndUnitID> &IndexedOffsets,
+getFormForIdxParent(const DenseMap<OffsetAndUnitID, uint64_t> &IndexedOffsets,
                     std::optional<OffsetAndUnitID> ParentOffset) {
   // No parent information
   if (!ParentOffset)
@@ -432,103 +612,153 @@ void DebugNamesAbbrev::Profile(FoldingSetNodeID &ID) const {
   }
 }
 
-void Dwarf5AccelTableWriter::populateAbbrevsMap() {
-  for (auto &Bucket : Contents.getBuckets()) {
+/// \returns a key identifying the abbreviation of the entries of tag \p Tag,
+/// with the unit attribute \p UnitEncoding and the form \p ParentForm of
+/// DW_IDX_parent, if any: the abbreviations differ only by these.
+static uint64_t
+getAbbrevKey(unsigned Tag,
+             std::optional<DebugNamesAbbrev::AttributeEncoding> UnitEncoding,
+             std::optional<dwarf::Form> ParentForm) {
+  assert(Tag <= UINT16_MAX && "Tag does not fit in the key");
+  uint64_t Key = uint64_t(Tag) << 48;
+  if (UnitEncoding) {
+    // Index and Form are 16-bit values, and the index of a unit is never 0.
+    assert(UnitEncoding->Index != 0 && "Unexpected unit index attribute");
+    Key |= uint64_t(UnitEncoding->Index) << 32;
+    Key |= uint64_t(UnitEncoding->Form) << 16;
+  }
+  if (ParentForm)
+    Key |= *ParentForm;
+  return Key;
+}
+
+template <typename OutT>
+void Dwarf5AccelTableWriter<OutT>::populateAbbrevsMap() {
+  EntryListOffsets.reserve(Contents.getUniqueNameCount());
+  uint64_t Offset = 0;
+  for (const AccelTableBase::HashList &Bucket : Contents.getBuckets()) {
     for (auto *Hash : Bucket) {
+      EntryListOffsets.push_back(Offset);
       for (auto *Value : Hash->getValues<DWARF5AccelTableData *>()) {
         std::optional<DWARF5AccelTable::UnitIndexAndEncoding> EntryRet =
             getIndexForEntry(*Value);
         std::optional<dwarf::Form> MaybeParentForm = getFormForIdxParent(
-            IndexedOffsets, Value->getParentDieOffsetAndUnitID());
-        DebugNamesAbbrev Abbrev(Value->getDieTag());
+            EntryOffsets, Value->getParentDieOffsetAndUnitID());
+        std::optional<DebugNamesAbbrev::AttributeEncoding> UnitEncoding;
         if (EntryRet)
-          Abbrev.addAttribute(EntryRet->Encoding);
-        Abbrev.addAttribute({dwarf::DW_IDX_die_offset, dwarf::DW_FORM_ref4});
-        if (MaybeParentForm)
-          Abbrev.addAttribute({dwarf::DW_IDX_parent, *MaybeParentForm});
-        FoldingSetNodeID ID;
-        Abbrev.Profile(ID);
-        FoldingSetInsertToken Token;
-        if (DebugNamesAbbrev *Existing = AbbreviationsSet.lookup(ID, Token)) {
-          Value->setAbbrevNumber(Existing->getNumber());
-          continue;
+          UnitEncoding = EntryRet->Encoding;
+        auto [It, Inserted] = AbbrevNumbers.try_emplace(
+            getAbbrevKey(Value->getDieTag(), UnitEncoding, MaybeParentForm));
+        if (Inserted) {
+          DebugNamesAbbrev *NewAbbrev =
+              new (Alloc) DebugNamesAbbrev(Value->getDieTag());
+          if (UnitEncoding)
+            NewAbbrev->addAttribute(*UnitEncoding);
+          NewAbbrev->addAttribute(
+              {dwarf::DW_IDX_die_offset, dwarf::DW_FORM_ref4});
+          if (MaybeParentForm)
+            NewAbbrev->addAttribute({dwarf::DW_IDX_parent, *MaybeParentForm});
+          AbbreviationsVector.push_back(NewAbbrev);
+          NewAbbrev->setNumber(AbbreviationsVector.size());
+          AbbrevEntrySizes.push_back(getAbbrevEntrySize(*NewAbbrev));
+          It->second = NewAbbrev->getNumber();
         }
-        DebugNamesAbbrev *NewAbbrev =
-            new (Alloc) DebugNamesAbbrev(std::move(Abbrev));
-        AbbreviationsVector.push_back(NewAbbrev);
-        NewAbbrev->setNumber(AbbreviationsVector.size());
-        AbbreviationsSet.insert(NewAbbrev, Token);
-        Value->setAbbrevNumber(NewAbbrev->getNumber());
+        Value->setAbbrevNumber(It->second);
+
+        // Entries are emitted in this order: remember the offset of the first
+        // entry of each DIE, for DW_IDX_parent references.
+        uint64_t &EntryOffset =
+            EntryOffsets.find(Value->getDieOffsetAndUnitID())->second;
+        if (EntryOffset == NoOffset)
+          EntryOffset = Offset;
+        Offset += AbbrevEntrySizes[It->second - 1];
       }
+      Offset += 1; // End of list
     }
   }
 }
 
-void Dwarf5AccelTableWriter::emitCUList() const {
+template <typename OutT> void Dwarf5AccelTableWriter<OutT>::emitCUList() const {
   for (const auto &CU : enumerate(CompUnits)) {
-    Asm->OutStreamer->AddComment("Compilation unit " + Twine(CU.index()));
+    Out.addComment("Compilation unit " + Twine(CU.index()));
     if (std::holds_alternative<MCSymbol *>(CU.value()))
-      Asm->emitDwarfSymbolReference(std::get<MCSymbol *>(CU.value()));
+      Out.emitDwarfSymbolReference(std::get<MCSymbol *>(CU.value()));
     else
-      Asm->emitDwarfLengthOrOffset(std::get<uint64_t>(CU.value()));
+      Out.emitDwarfLengthOrOffset(std::get<uint64_t>(CU.value()));
   }
 }
 
-void Dwarf5AccelTableWriter::emitTUList() const {
+template <typename OutT> void Dwarf5AccelTableWriter<OutT>::emitTUList() const {
   for (const auto &TU : enumerate(TypeUnits)) {
-    Asm->OutStreamer->AddComment("Type unit " + Twine(TU.index()));
+    Out.addComment("Type unit " + Twine(TU.index()));
     if (std::holds_alternative<MCSymbol *>(TU.value()))
-      Asm->emitDwarfSymbolReference(std::get<MCSymbol *>(TU.value()));
+      Out.emitDwarfSymbolReference(std::get<MCSymbol *>(TU.value()));
     else if (IsSplitDwarf)
-      Asm->emitInt64(std::get<uint64_t>(TU.value()));
+      Out.emitIntValue(std::get<uint64_t>(TU.value()), sizeof(uint64_t));
     else
-      Asm->emitDwarfLengthOrOffset(std::get<uint64_t>(TU.value()));
+      Out.emitDwarfLengthOrOffset(std::get<uint64_t>(TU.value()));
   }
 }
 
-void Dwarf5AccelTableWriter::emitBuckets() const {
+template <typename OutT>
+void Dwarf5AccelTableWriter<OutT>::emitBuckets() const {
   uint32_t Index = 1;
   for (const auto &Bucket : enumerate(Contents.getBuckets())) {
-    Asm->OutStreamer->AddComment("Bucket " + Twine(Bucket.index()));
-    Asm->emitInt32(Bucket.value().empty() ? 0 : Index);
+    Out.addComment("Bucket " + Twine(Bucket.index()));
+    Out.emitInt32(Bucket.value().empty() ? 0 : Index);
     Index += Bucket.value().size();
   }
 }
 
-void Dwarf5AccelTableWriter::emitStringOffsets() const {
+template <typename OutT>
+void Dwarf5AccelTableWriter<OutT>::emitStringOffsets() const {
   for (const auto &Bucket : enumerate(Contents.getBuckets())) {
     for (auto *Hash : Bucket.value()) {
       DwarfStringPoolEntryRef String = Hash->Name;
-      Asm->OutStreamer->AddComment("String in Bucket " + Twine(Bucket.index()) +
-                                   ": " + String.getString());
-      Asm->emitDwarfStringOffset(String);
+      Out.addComment("String in Bucket " + Twine(Bucket.index()) + ": " +
+                     String.getString());
+      Out.emitDwarfStringOffset(String);
     }
   }
 }
 
-void Dwarf5AccelTableWriter::emitAbbrevs() const {
-  Asm->OutStreamer->emitLabel(AbbrevStart);
+template <typename OutT>
+void Dwarf5AccelTableWriter<OutT>::emitOffsets() const {
+  // The offsets are relative to the start of the entry pool.
+  const uint64_t *Offset = EntryListOffsets.begin();
+  for (const auto &Bucket : enumerate(Contents.getBuckets())) {
+    for (size_t I = 0, E = Bucket.value().size(); I != E; ++I) {
+      Out.addComment("Offset in Bucket " + Twine(Bucket.index()));
+      Out.emitDwarfLengthOrOffset(*Offset++);
+    }
+  }
+  assert(Offset == EntryListOffsets.end());
+}
+
+template <typename OutT>
+void Dwarf5AccelTableWriter<OutT>::emitAbbrevs() const {
+  Out.emitLabel(AbbrevStart);
   for (const DebugNamesAbbrev *Abbrev : AbbreviationsVector) {
-    Asm->OutStreamer->AddComment("Abbrev code");
-    Asm->emitULEB128(Abbrev->getNumber());
-    Asm->OutStreamer->AddComment(dwarf::TagString(Abbrev->getDieTag()));
-    Asm->emitULEB128(Abbrev->getDieTag());
+    Out.addComment("Abbrev code");
+    Out.emitULEB128(Abbrev->getNumber());
+    Out.addComment(dwarf::TagString(Abbrev->getDieTag()));
+    Out.emitULEB128(Abbrev->getDieTag());
     for (const DebugNamesAbbrev::AttributeEncoding &AttrEnc :
          Abbrev->getAttributes()) {
-      Asm->emitULEB128(AttrEnc.Index, dwarf::IndexString(AttrEnc.Index).data());
-      Asm->emitULEB128(AttrEnc.Form,
-                       dwarf::FormEncodingString(AttrEnc.Form).data());
+      Out.emitULEB128(AttrEnc.Index, dwarf::IndexString(AttrEnc.Index).data());
+      Out.emitULEB128(AttrEnc.Form,
+                      dwarf::FormEncodingString(AttrEnc.Form).data());
     }
-    Asm->emitULEB128(0, "End of abbrev");
-    Asm->emitULEB128(0, "End of abbrev");
+    Out.emitULEB128(0, "End of abbrev");
+    Out.emitULEB128(0, "End of abbrev");
   }
-  Asm->emitULEB128(0, "End of abbrev list");
-  Asm->OutStreamer->emitLabel(AbbrevEnd);
+  Out.emitULEB128(0, "End of abbrev list");
+  Out.emitLabel(AbbrevEnd);
 }
 
-void Dwarf5AccelTableWriter::emitEntry(
-    const DWARF5AccelTableData &Entry,
-    const DenseMap<OffsetAndUnitID, uint64_t> &DIEOffsetToAccelEntryOffset) {
+template <typename OutT>
+void Dwarf5AccelTableWriter<OutT>::emitEntry(
+    const DWARF5AccelTableData &Entry) {
   unsigned AbbrevIndex = Entry.getAbbrevNumber() - 1;
   assert(AbbrevIndex < AbbreviationsVector.size() &&
          "Entry abbrev index is outside of abbreviations vector range.");
@@ -538,28 +768,27 @@ void Dwarf5AccelTableWriter::emitEntry(
   std::optional<OffsetAndUnitID> MaybeParentOffset =
       Entry.getParentDieOffsetAndUnitID();
 
-  Asm->emitULEB128(Entry.getAbbrevNumber(), "Abbreviation code");
+  Out.emitULEB128(Entry.getAbbrevNumber(), "Abbreviation code");
 
   for (const DebugNamesAbbrev::AttributeEncoding &AttrEnc :
        Abbrev->getAttributes()) {
-    Asm->OutStreamer->AddComment(dwarf::IndexString(AttrEnc.Index));
+    Out.addComment(dwarf::IndexString(AttrEnc.Index));
     switch (AttrEnc.Index) {
     case dwarf::DW_IDX_compile_unit:
-    case dwarf::DW_IDX_type_unit: {
-      DIEInteger ID(EntryRet->Index);
-      ID.emitValue(Asm, AttrEnc.Form);
+    case dwarf::DW_IDX_type_unit:
+      Out.emitIntValue(EntryRet->Index,
+                       getFixedFormSize(AttrEnc.Form, Out.getFormParams()));
       break;
-    }
     case dwarf::DW_IDX_die_offset:
       assert(AttrEnc.Form == dwarf::DW_FORM_ref4);
-      Asm->emitInt32(Entry.getDieOffset());
+      Out.emitInt32(Entry.getDieOffset());
       break;
     case dwarf::DW_IDX_parent: {
       if (AttrEnc.Form == dwarf::Form::DW_FORM_flag_present)
         break;
-      auto It = DIEOffsetToAccelEntryOffset.find(*MaybeParentOffset);
-      assert(It != DIEOffsetToAccelEntryOffset.end());
-      Asm->emitInt32(It->second);
+      auto It = EntryOffsets.find(*MaybeParentOffset);
+      assert(It != EntryOffsets.end() && It->second != NoOffset);
+      Out.emitInt32(It->second);
       break;
     }
     default:
@@ -568,20 +797,15 @@ void Dwarf5AccelTableWriter::emitEntry(
   }
 }
 
-uint64_t
-Dwarf5AccelTableWriter::getEntrySize(const DWARF5AccelTableData &Entry) const {
-  unsigned AbbrevIndex = Entry.getAbbrevNumber() - 1;
-  assert(AbbrevIndex < AbbreviationsVector.size());
-  DebugNamesAbbrev *Abbrev = AbbreviationsVector[AbbrevIndex];
-  uint64_t Size = getULEB128Size(Entry.getAbbrevNumber());
-  std::optional<DWARF5AccelTable::UnitIndexAndEncoding> EntryRet =
-      getIndexForEntry(Entry);
-  for (const auto &AttrEnc : Abbrev->getAttributes()) {
+template <typename OutT>
+uint32_t Dwarf5AccelTableWriter<OutT>::getAbbrevEntrySize(
+    const DebugNamesAbbrev &Abbrev) const {
+  uint32_t Size = getULEB128Size(Abbrev.getNumber());
+  for (const auto &AttrEnc : Abbrev.getAttributes()) {
     switch (AttrEnc.Index) {
     case dwarf::DW_IDX_compile_unit:
     case dwarf::DW_IDX_type_unit:
-      Size += DIEInteger(EntryRet->Index)
-                  .sizeOf(Asm->getDwarfFormParams(), AttrEnc.Form);
+      Size += getFixedFormSize(AttrEnc.Form, Out.getFormParams());
       break;
     case dwarf::DW_IDX_die_offset:
       Size += 4;
@@ -597,43 +821,28 @@ Dwarf5AccelTableWriter::getEntrySize(const DWARF5AccelTableData &Entry) const {
   return Size;
 }
 
-void Dwarf5AccelTableWriter::emitData() {
-  // Pre-compute entry pool offsets for DW_IDX_parent references.
-  DenseMap<OffsetAndUnitID, uint64_t> DIEOffsetToAccelEntryOffset;
-  uint64_t Offset = 0;
-  for (auto &Bucket : Contents.getBuckets()) {
+template <typename OutT> void Dwarf5AccelTableWriter<OutT>::emitData() {
+  Out.emitLabel(EntryPool);
+  for (const AccelTableBase::HashList &Bucket : Contents.getBuckets()) {
     for (auto *Hash : Bucket) {
-      for (const auto *Value : Hash->getValues<DWARF5AccelTableData *>()) {
-        DIEOffsetToAccelEntryOffset.try_emplace(Value->getDieOffsetAndUnitID(),
-                                                Offset);
-        Offset += getEntrySize(*Value);
-      }
-      Offset += 1; // End of list
-    }
-  }
-
-  Asm->OutStreamer->emitLabel(EntryPool);
-  for (auto &Bucket : Contents.getBuckets()) {
-    for (auto *Hash : Bucket) {
-      // Remember to emit the label for our offset.
-      Asm->OutStreamer->emitLabel(Hash->Sym);
       for (const auto *Value : Hash->getValues<DWARF5AccelTableData *>())
-        emitEntry(*Value, DIEOffsetToAccelEntryOffset);
-      Asm->OutStreamer->AddComment("End of list: " + Hash->Name.getString());
-      Asm->emitInt8(0);
+        emitEntry(*Value);
+      Out.addComment("End of list: " + Hash->Name.getString());
+      Out.emitInt8(0);
     }
   }
 }
 
-Dwarf5AccelTableWriter::Dwarf5AccelTableWriter(
-    AsmPrinter *Asm, const AccelTableBase &Contents,
+template <typename OutT>
+Dwarf5AccelTableWriter<OutT>::Dwarf5AccelTableWriter(
+    OutT &Out, const AccelTableBase &Contents,
     ArrayRef<std::variant<MCSymbol *, uint64_t>> CompUnits,
     ArrayRef<std::variant<MCSymbol *, uint64_t>> TypeUnits,
     llvm::function_ref<std::optional<DWARF5AccelTable::UnitIndexAndEncoding>(
         const DWARF5AccelTableData &)>
         getIndexForEntry,
     bool IsSplitDwarf)
-    : AccelTableWriter(Asm, Contents, false),
+    : AccelTableWriter(Contents, false), Out(Out),
       Header(CompUnits.size(), IsSplitDwarf ? 0 : TypeUnits.size(),
              IsSplitDwarf ? TypeUnits.size() : 0, Contents.getBucketCount(),
              Contents.getUniqueNameCount()),
@@ -641,33 +850,50 @@ Dwarf5AccelTableWriter::Dwarf5AccelTableWriter(
       getIndexForEntry(std::move(getIndexForEntry)),
       IsSplitDwarf(IsSplitDwarf) {
 
+  size_t NumEntries = 0;
+  for (auto &Bucket : Contents.getBuckets())
+    for (auto *Hash : Bucket)
+      NumEntries += Hash->Values.size();
+  EntryOffsets.reserve(NumEntries);
   for (auto &Bucket : Contents.getBuckets())
     for (auto *Hash : Bucket)
       for (auto *Value : Hash->getValues<DWARF5AccelTableData *>())
-        IndexedOffsets.insert(Value->getDieOffsetAndUnitID());
+        EntryOffsets.try_emplace(Value->getDieOffsetAndUnitID(), NoOffset);
 
   populateAbbrevsMap();
 }
 
-void Dwarf5AccelTableWriter::emit() {
+template <typename OutT> void Dwarf5AccelTableWriter<OutT>::emit() {
   Header.emit(*this);
   emitCUList();
   emitTUList();
   emitBuckets();
-  emitHashes();
+  emitHashes(Out);
   emitStringOffsets();
-  emitOffsets(EntryPool);
+  emitOffsets();
   emitAbbrevs();
   emitData();
-  Asm->OutStreamer->emitValueToAlignment(Align(4), 0);
-  Asm->OutStreamer->emitLabel(ContributionEnd);
+  Out.emitValueToAlignment(Align(4));
+  Out.emitLabel(ContributionEnd);
 }
 
 void llvm::emitAppleAccelTableImpl(AsmPrinter *Asm, AccelTableBase &Contents,
                                    StringRef Prefix, const MCSymbol *SecBegin,
                                    ArrayRef<AppleAccelTableData::Atom> Atoms) {
-  Contents.finalize(Asm, Prefix);
-  AppleAccelTableWriter(Asm, Contents, Atoms, SecBegin).emit();
+  Contents.finalize();
+  // The offsets of the hash data are computed relative to the start of the
+  // table, which SecBegin labels.
+  AsmPrinterOutput Out(Asm);
+  AppleAccelTableWriter<AsmPrinterOutput>(Out, Contents, Atoms).emit();
+}
+
+void llvm::emitAppleAccelTableImpl(SmallVectorImpl<char> &Buffer,
+                                   llvm::endianness Endianness,
+                                   AccelTableBase &Contents,
+                                   ArrayRef<AppleAccelTableData::Atom> Atoms) {
+  Contents.finalize();
+  BufferOutput Out(Buffer, Endianness);
+  AppleAccelTableWriter<BufferOutput>(Out, Contents, Atoms).emit();
 }
 
 void llvm::emitDWARF5AccelTable(
@@ -709,13 +935,14 @@ void llvm::emitDWARF5AccelTable(
   Asm->OutStreamer->switchSection(
       Asm->getObjFileLowering().getDwarfDebugNamesSection());
 
-  Contents.finalize(Asm, "names");
+  Contents.finalize();
   dwarf::Form CUIndexForm =
       DIEInteger::BestForm(/*IsSigned*/ false, CompUnits.size() - 1);
   dwarf::Form TUIndexForm =
       DIEInteger::BestForm(/*IsSigned*/ false, TypeUnits.size() - 1);
-  Dwarf5AccelTableWriter(
-      Asm, Contents, CompUnits, TypeUnits,
+  AsmPrinterOutput Out(Asm);
+  Dwarf5AccelTableWriter<AsmPrinterOutput>(
+      Out, Contents, CompUnits, TypeUnits,
       [&](const DWARF5AccelTableData &Entry)
           -> std::optional<DWARF5AccelTable::UnitIndexAndEncoding> {
         if (Entry.isTU())
@@ -745,39 +972,63 @@ void llvm::emitDWARF5AccelTable(
         const DWARF5AccelTableData &)>
         getIndexForEntry) {
   std::vector<std::variant<MCSymbol *, uint64_t>> TypeUnits;
-  Contents.finalize(Asm, "names");
-  Dwarf5AccelTableWriter(Asm, Contents, CUs, TypeUnits, getIndexForEntry, false)
+  Contents.finalize();
+  AsmPrinterOutput Out(Asm);
+  Dwarf5AccelTableWriter<AsmPrinterOutput>(Out, Contents, CUs, TypeUnits,
+                                           getIndexForEntry, false)
       .emit();
 }
 
-void AppleAccelTableOffsetData::emit(AsmPrinter *Asm) const {
+void llvm::emitDWARF5AccelTable(
+    SmallVectorImpl<char> &Buffer, llvm::endianness Endianness,
+    DWARF5AccelTable &Contents, ArrayRef<uint64_t> CUs,
+    llvm::function_ref<std::optional<DWARF5AccelTable::UnitIndexAndEncoding>(
+        const DWARF5AccelTableData &)>
+        getIndexForEntry) {
+  std::vector<std::variant<MCSymbol *, uint64_t>> CompUnits(CUs.begin(),
+                                                            CUs.end());
+  Contents.finalize();
+  BufferOutput Out(Buffer, Endianness);
+  Dwarf5AccelTableWriter<BufferOutput>(Out, Contents, CompUnits,
+                                       /*TypeUnits=*/{}, getIndexForEntry,
+                                       false)
+      .emit();
+  Out.finish();
+}
+
+void AppleAccelTableOffsetData::getAtomValues(
+    MutableArrayRef<uint64_t> Values) const {
   assert(Die.getDebugSectionOffset() <= UINT32_MAX &&
          "The section offset exceeds the limit.");
-  Asm->emitInt32(Die.getDebugSectionOffset());
+  Values[0] = Die.getDebugSectionOffset();
 }
 
-void AppleAccelTableTypeData::emit(AsmPrinter *Asm) const {
+void AppleAccelTableTypeData::getAtomValues(
+    MutableArrayRef<uint64_t> Values) const {
   assert(Die.getDebugSectionOffset() <= UINT32_MAX &&
          "The section offset exceeds the limit.");
-  Asm->emitInt32(Die.getDebugSectionOffset());
-  Asm->emitInt16(Die.getTag());
-  Asm->emitInt8(0);
+  Values[0] = Die.getDebugSectionOffset();
+  Values[1] = Die.getTag();
+  Values[2] = 0;
 }
 
-void AppleAccelTableStaticOffsetData::emit(AsmPrinter *Asm) const {
-  Asm->emitInt32(Offset);
+void AppleAccelTableStaticOffsetData::getAtomValues(
+    MutableArrayRef<uint64_t> Values) const {
+  Values[0] = Offset;
 }
 
-void AppleAccelTableStaticTypeData::emit(AsmPrinter *Asm) const {
-  Asm->emitInt32(Offset);
-  Asm->emitInt16(Tag);
-  Asm->emitInt8(ObjCClassIsImplementation ? dwarf::DW_FLAG_type_implementation
-                                          : 0);
-  Asm->emitInt32(QualifiedNameHash);
+void AppleAccelTableStaticTypeData::getAtomValues(
+    MutableArrayRef<uint64_t> Values) const {
+  Values[0] = Offset;
+  Values[1] = Tag;
+  Values[2] =
+      ObjCClassIsImplementation ? dwarf::DW_FLAG_type_implementation : 0;
+  Values[3] = QualifiedNameHash;
 }
 
 #ifndef NDEBUG
-void AppleAccelTableWriter::Header::print(raw_ostream &OS) const {
+template <typename OutT>
+void AppleAccelTableWriter<OutT>::Header::print(raw_ostream &OS) const {
   OS << "Magic: " << format("0x%x", Magic) << "\n"
      << "Version: " << Version << "\n"
      << "Hash Function: " << HashFunction << "\n"
@@ -790,28 +1041,23 @@ void AppleAccelTableData::Atom::print(raw_ostream &OS) const {
      << "Form: " << dwarf::FormEncodingString(Form) << "\n";
 }
 
-void AppleAccelTableWriter::HeaderData::print(raw_ostream &OS) const {
+template <typename OutT>
+void AppleAccelTableWriter<OutT>::HeaderData::print(raw_ostream &OS) const {
   OS << "DIE Offset Base: " << DieOffsetBase << "\n";
   for (auto Atom : Atoms)
     Atom.print(OS);
 }
 
-void AppleAccelTableWriter::print(raw_ostream &OS) const {
+template <typename OutT>
+void AppleAccelTableWriter<OutT>::print(raw_ostream &OS) const {
   Header.print(OS);
   HeaderData.print(OS);
   Contents.print(OS);
-  SecBegin->print(OS, nullptr);
 }
 
 void AccelTableBase::HashData::print(raw_ostream &OS) const {
   OS << "Name: " << Name.getString() << "\n";
   OS << "  Hash Value: " << format("0x%x", HashValue) << "\n";
-  OS << "  Symbol: ";
-  if (Sym)
-    OS << *Sym;
-  else
-    OS << "<none>";
-  OS << "\n";
   for (auto *Value : Values)
     Value->print(OS);
 }

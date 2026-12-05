@@ -1294,17 +1294,13 @@ void DWARFLinkerImpl::emitCommonSectionsAndWriteCompileUnitsToTheOutput() {
   if (llvm::is_contained(GlobalData.Options.AccelTables,
                          AccelTableKind::Apple)) {
     // Emit apple accelerator sections.
-    TG.spawn([&]() {
-      emitAppleAcceleratorSections((*GlobalData.getTargetTriple()).get());
-    });
+    TG.spawn([&]() { emitAppleAcceleratorSections(); });
   }
 
   if (llvm::is_contained(GlobalData.Options.AccelTables,
                          AccelTableKind::DebugNames)) {
     // Emit .debug_names section.
-    TG.spawn([&]() {
-      emitDWARFv5DebugNamesSection((*GlobalData.getTargetTriple()).get());
-    });
+    TG.spawn([&]() { emitDWARFv5DebugNamesSection(); });
   }
 
   // Write compile units to the output file.
@@ -1360,7 +1356,7 @@ void DWARFLinkerImpl::emitStringSections() {
       });
 }
 
-void DWARFLinkerImpl::emitAppleAcceleratorSections(const Triple &TargetTriple) {
+void DWARFLinkerImpl::emitAppleAcceleratorSections() {
   AccelTable<AppleAccelTableStaticOffsetData> AppleNamespaces;
   AccelTable<AppleAccelTableStaticOffsetData> AppleNames;
   AccelTable<AppleAccelTableStaticOffsetData> AppleObjC;
@@ -1405,96 +1401,25 @@ void DWARFLinkerImpl::emitAppleAcceleratorSections(const Triple &TargetTriple) {
     });
   });
 
-  {
-    // FIXME: we use AsmPrinter to emit accelerator sections.
-    // It might be beneficial to directly emit accelerator data
-    // to the raw_svector_ostream.
+  // The offsets of the strings and of the units are known: write the tables
+  // directly, without going through the MC layer.
+  auto EmitTable = [&](DebugSectionKind SectionKind, auto &Table) {
     SectionDescriptor &OutSection =
-        CommonSections.getSectionDescriptor(DebugSectionKind::AppleNamespaces);
-    DwarfEmitterImpl Emitter(DWARFLinker::OutputFileType::Object,
-                             OutSection.OS);
-    if (Error Err = Emitter.init(TargetTriple, "__DWARF")) {
-      consumeError(std::move(Err));
-      return;
-    }
-
-    // Emit table.
-    Emitter.emitAppleNamespaces(AppleNamespaces);
-    Emitter.finish();
-
-    // Set start offset and size for output section.
-    OutSection.setSizesForSectionCreatedByAsmPrinter();
-  }
-
-  {
-    // FIXME: we use AsmPrinter to emit accelerator sections.
-    // It might be beneficial to directly emit accelerator data
-    // to the raw_svector_ostream.
-    SectionDescriptor &OutSection =
-        CommonSections.getSectionDescriptor(DebugSectionKind::AppleNames);
-    DwarfEmitterImpl Emitter(DWARFLinker::OutputFileType::Object,
-                             OutSection.OS);
-    if (Error Err = Emitter.init(TargetTriple, "__DWARF")) {
-      consumeError(std::move(Err));
-      return;
-    }
-
-    // Emit table.
-    Emitter.emitAppleNames(AppleNames);
-    Emitter.finish();
-
-    // Set start offset ans size for output section.
-    OutSection.setSizesForSectionCreatedByAsmPrinter();
-  }
-
-  {
-    // FIXME: we use AsmPrinter to emit accelerator sections.
-    // It might be beneficial to directly emit accelerator data
-    // to the raw_svector_ostream.
-    SectionDescriptor &OutSection =
-        CommonSections.getSectionDescriptor(DebugSectionKind::AppleObjC);
-    DwarfEmitterImpl Emitter(DWARFLinker::OutputFileType::Object,
-                             OutSection.OS);
-    if (Error Err = Emitter.init(TargetTriple, "__DWARF")) {
-      consumeError(std::move(Err));
-      return;
-    }
-
-    // Emit table.
-    Emitter.emitAppleObjc(AppleObjC);
-    Emitter.finish();
-
-    // Set start offset ans size for output section.
-    OutSection.setSizesForSectionCreatedByAsmPrinter();
-  }
-
-  {
-    // FIXME: we use AsmPrinter to emit accelerator sections.
-    // It might be beneficial to directly emit accelerator data
-    // to the raw_svector_ostream.
-    SectionDescriptor &OutSection =
-        CommonSections.getSectionDescriptor(DebugSectionKind::AppleTypes);
-    DwarfEmitterImpl Emitter(DWARFLinker::OutputFileType::Object,
-                             OutSection.OS);
-    if (Error Err = Emitter.init(TargetTriple, "__DWARF")) {
-      consumeError(std::move(Err));
-      return;
-    }
-
-    // Emit table.
-    Emitter.emitAppleTypes(AppleTypes);
-    Emitter.finish();
-
-    // Set start offset ans size for output section.
-    OutSection.setSizesForSectionCreatedByAsmPrinter();
-  }
+        CommonSections.getSectionDescriptor(SectionKind);
+    emitAppleAccelTable(OutSection.OS.buffer(), OutSection.getEndianess(),
+                        Table);
+  };
+  EmitTable(DebugSectionKind::AppleNamespaces, AppleNamespaces);
+  EmitTable(DebugSectionKind::AppleNames, AppleNames);
+  EmitTable(DebugSectionKind::AppleObjC, AppleObjC);
+  EmitTable(DebugSectionKind::AppleTypes, AppleTypes);
 }
 
-void DWARFLinkerImpl::emitDWARFv5DebugNamesSection(const Triple &TargetTriple) {
+void DWARFLinkerImpl::emitDWARFv5DebugNamesSection() {
   std::unique_ptr<DWARF5AccelTable> DebugNames;
 
-  DebugNamesUnitsOffsets CompUnits;
-  CompUnitIDToIdx CUidToIdx;
+  SmallVector<uint64_t> CompUnits;
+  DenseMap<unsigned, unsigned> CUidToIdx;
 
   unsigned Id = 0;
 
@@ -1529,24 +1454,24 @@ void DWARFLinkerImpl::emitDWARFv5DebugNamesSection(const Triple &TargetTriple) {
   });
 
   if (DebugNames != nullptr) {
-    // FIXME: we use AsmPrinter to emit accelerator sections.
-    // It might be beneficial to directly emit accelerator data
-    // to the raw_svector_ostream.
+    // The offsets of the strings and of the units are known: write the table
+    // directly, without going through the MC layer.
     SectionDescriptor &OutSection =
         CommonSections.getSectionDescriptor(DebugSectionKind::DebugNames);
-    DwarfEmitterImpl Emitter(DWARFLinker::OutputFileType::Object,
-                             OutSection.OS);
-    if (Error Err = Emitter.init(TargetTriple, "__DWARF")) {
-      consumeError(std::move(Err));
-      return;
-    }
-
-    // Emit table.
-    Emitter.emitDebugNames(*DebugNames, CompUnits, CUidToIdx);
-    Emitter.finish();
-
-    // Set start offset ans size for output section.
-    OutSection.setSizesForSectionCreatedByAsmPrinter();
+    dwarf::Form Form = DIEInteger::BestForm(/*IsSigned*/ false,
+                                            (uint64_t)CUidToIdx.size() - 1);
+    // FIXME: add support for type units + .debug_names. For now the behavior is
+    // unsuported.
+    emitDWARF5AccelTable(
+        OutSection.OS.buffer(), OutSection.getEndianess(), *DebugNames,
+        CompUnits,
+        [&](const DWARF5AccelTableData &Entry)
+            -> std::optional<DWARF5AccelTable::UnitIndexAndEncoding> {
+          if (CUidToIdx.size() > 1)
+            return {{CUidToIdx[Entry.getUnitID()],
+                     {dwarf::DW_IDX_compile_unit, Form}}};
+          return std::nullopt;
+        });
   }
 }
 

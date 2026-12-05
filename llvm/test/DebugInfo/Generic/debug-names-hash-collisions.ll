@@ -60,17 +60,17 @@
 ; CHECK:  Bucket 4
 ; CHECK-NEXT: EMPTY
 
-; Check that the labels are created in emission order.
-; ASM: names0:
-; ASM: names1:
-; ASM: names2:
-; ASM: names3:
-; ASM: names4:
-; ASM: names5:
-; ASM: names6:
-; ASM: names7:
-; ASM: names8:
-; ASM: names9:
+; Check that the offsets of the entry lists follow the emission order.
+; ASM:      .long 0 {{.*}} Offset in Bucket 0
+; ASM-NEXT: .long 6 {{.*}} Offset in Bucket 0
+; ASM-NEXT: .long 12 {{.*}} Offset in Bucket 0
+; ASM-NEXT: .long 18 {{.*}} Offset in Bucket 0
+; ASM-NEXT: .long 24 {{.*}} Offset in Bucket 2
+; ASM-NEXT: .long 30 {{.*}} Offset in Bucket 2
+; ASM-NEXT: .long 36 {{.*}} Offset in Bucket 2
+; ASM-NEXT: .long 42 {{.*}} Offset in Bucket 2
+; ASM-NEXT: .long 48 {{.*}} Offset in Bucket 3
+; ASM-NEXT: .long 54 {{.*}} Offset in Bucket 3
 
 ; VERIFY: No errors.
 

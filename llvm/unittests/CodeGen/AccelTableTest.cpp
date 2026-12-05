@@ -7,9 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/CodeGen/AccelTable.h"
-#include "TestAsmPrinter.h"
 #include "llvm/CodeGen/DwarfStringPoolEntry.h"
-#include "llvm/Testing/Support/Error.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 
@@ -19,15 +17,6 @@ namespace {
 
 class AccelTableTest : public testing::Test {
 protected:
-  void SetUp() override {
-    auto ExpectedTestPrinter = TestAsmPrinter::create(
-        "x86_64-pc-linux", /*DwarfVersion=*/5, dwarf::DWARF32);
-    ASSERT_THAT_EXPECTED(ExpectedTestPrinter, Succeeded());
-    TestPrinter = std::move(*ExpectedTestPrinter);
-    if (!TestPrinter)
-      GTEST_SKIP();
-  }
-
   /// Builds a table holding \p Names and returns each bucket's contents in the
   /// order they would be emitted in.
   std::vector<std::vector<StringRef>>
@@ -38,7 +27,7 @@ protected:
                     /*DefiningParentOffset=*/std::nullopt,
                     /*DieTag=*/dwarf::DW_TAG_variable, /*UnitID=*/0,
                     /*IsTU=*/false);
-    Table.finalize(TestPrinter->getAP(), "names");
+    Table.finalize();
 
     std::vector<std::vector<StringRef>> Order;
     for (const AccelTableBase::HashList &Bucket : Table.getBuckets()) {
@@ -48,8 +37,6 @@ protected:
     }
     return Order;
   }
-
-  std::unique_ptr<TestAsmPrinter> TestPrinter;
 };
 
 TEST_F(AccelTableTest, CollidingNamesOrderedIndependentlyOfInsertion) {

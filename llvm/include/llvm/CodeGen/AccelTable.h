@@ -17,6 +17,7 @@
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/bit.h"
 #include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/CodeGen/DIE.h"
 #include "llvm/CodeGen/DwarfStringPoolEntry.h"
@@ -100,6 +101,10 @@
 ///
 /// An Apple Accelerator Table can be serialized by calling emitAppleAccelTable
 /// function.
+///
+/// The tables are emitted either through an AsmPrinter, or into a buffer when
+/// the offsets of all strings and units are known, without going through the
+/// MC layer. Both use the same encoder and produce the same bytes.
 
 namespace llvm {
 
@@ -116,10 +121,6 @@ class AccelTableData {
 public:
   virtual ~AccelTableData() = default;
 
-  bool operator<(const AccelTableData &Other) const {
-    return order() < Other.order();
-  }
-
     // Subclasses should implement:
     // static uint32_t hash(StringRef Name);
 
@@ -128,6 +129,8 @@ public:
 #endif
 protected:
   virtual uint64_t order() const = 0;
+
+  friend class AccelTableBase;
 };
 
 /// A base class holding non-template-dependant functionality of the AccelTable
@@ -142,7 +145,6 @@ public:
     DwarfStringPoolEntryRef Name;
     uint32_t HashValue;
     std::vector<AccelTableData *> Values;
-    MCSymbol *Sym;
 
     /// Get all AccelTableData cast as a `T`.
     template <typename T = AccelTableData *> auto getValues() const {
@@ -180,7 +182,7 @@ protected:
   AccelTableBase(HashFn *Hash) : Hash(Hash) {}
 
 public:
-  LLVM_ABI void finalize(AsmPrinter *Asm, StringRef Prefix);
+  LLVM_ABI void finalize();
   ArrayRef<HashList> getBuckets() const { return Buckets; }
   uint32_t getBucketCount() const { return BucketCount; }
   uint32_t getUniqueHashCount() const { return UniqueHashCount; }
@@ -250,7 +252,10 @@ public:
   // Subclasses should define:
   // static constexpr Atom Atoms[];
 
-  virtual void emit(AsmPrinter *Asm) const = 0;
+  /// Store the value of each atom of this entry in \p Values, in the order
+  /// of the Atoms of the subclass. Each value is emitted with the size of the
+  /// form of its atom.
+  virtual void getAtomValues(MutableArrayRef<uint64_t> Values) const = 0;
 
   static uint32_t hash(StringRef Buffer) { return djbHash(Buffer); }
 };
@@ -271,7 +276,10 @@ struct OffsetAndUnitID {
 
 template <> struct DenseMapInfo<OffsetAndUnitID> {
   static unsigned getHashValue(const OffsetAndUnitID &Val) {
-    return (unsigned)llvm::hash_combine(Val.offset(), Val.unitID(), Val.IsTU);
+    return detail::combineHashValue(
+        DenseMapInfo<uint64_t>::getHashValue(Val.offset()),
+        DenseMapInfo<uint64_t>::getHashValue(uint64_t(Val.unitID()) << 1 |
+                                             Val.isTU()));
   }
   static bool isEqual(const OffsetAndUnitID &LHS, const OffsetAndUnitID &RHS) {
     return LHS.offset() == RHS.offset() && LHS.unitID() == RHS.unitID() &&
@@ -438,12 +446,30 @@ emitAppleAccelTableImpl(AsmPrinter *Asm, AccelTableBase &Contents,
 
 /// Emit an Apple Accelerator Table consisting of entries in the specified
 /// AccelTable. The DataT template parameter should be derived from
-/// AppleAccelTableData.
+/// AppleAccelTableData. \p SecBegin must label the start of the table: the
+/// offsets of the hash data are relative to it.
 template <typename DataT>
 void emitAppleAccelTable(AsmPrinter *Asm, AccelTable<DataT> &Contents,
                          StringRef Prefix, const MCSymbol *SecBegin) {
   static_assert(std::is_convertible<DataT *, AppleAccelTableData *>::value);
   emitAppleAccelTableImpl(Asm, Contents, Prefix, SecBegin, DataT::Atoms);
+}
+
+LLVM_ABI void
+emitAppleAccelTableImpl(SmallVectorImpl<char> &Buffer,
+                        llvm::endianness Endianness, AccelTableBase &Contents,
+                        ArrayRef<AppleAccelTableData::Atom> Atoms);
+
+/// Append an Apple Accelerator Table consisting of entries in the specified
+/// AccelTable to \p Buffer, without going through the MC layer. The string
+/// offsets of the entries must be known. The DataT template parameter should
+/// be derived from AppleAccelTableData.
+template <typename DataT>
+void emitAppleAccelTable(SmallVectorImpl<char> &Buffer,
+                         llvm::endianness Endianness,
+                         AccelTable<DataT> &Contents) {
+  static_assert(std::is_convertible<DataT *, AppleAccelTableData *>::value);
+  emitAppleAccelTableImpl(Buffer, Endianness, Contents, DataT::Atoms);
 }
 
 LLVM_ABI void
@@ -462,13 +488,24 @@ LLVM_ABI void emitDWARF5AccelTable(
         const DWARF5AccelTableData &)>
         getIndexForEntry);
 
+/// Append a 32-bit DWARF v5 Accelerator Table consisting of entries in the
+/// specified AccelTable to \p Buffer, without going through the MC layer.
+/// \p CUs contains the offsets of the compilation units, and the string
+/// offsets of the entries must be known.
+LLVM_ABI void emitDWARF5AccelTable(
+    SmallVectorImpl<char> &Buffer, llvm::endianness Endianness,
+    DWARF5AccelTable &Contents, ArrayRef<uint64_t> CUs,
+    llvm::function_ref<std::optional<DWARF5AccelTable::UnitIndexAndEncoding>(
+        const DWARF5AccelTableData &)>
+        getIndexForEntry);
+
 /// Accelerator table data implementation for simple Apple accelerator tables
 /// with just a DIE reference.
 class LLVM_ABI AppleAccelTableOffsetData : public AppleAccelTableData {
 public:
   AppleAccelTableOffsetData(const DIE &D) : Die(D) {}
 
-  void emit(AsmPrinter *Asm) const override;
+  void getAtomValues(MutableArrayRef<uint64_t> Values) const override;
 
   static constexpr Atom Atoms[] = {
       Atom(dwarf::DW_ATOM_die_offset, dwarf::DW_FORM_data4)};
@@ -487,7 +524,7 @@ class LLVM_ABI AppleAccelTableTypeData : public AppleAccelTableOffsetData {
 public:
   AppleAccelTableTypeData(const DIE &D) : AppleAccelTableOffsetData(D) {}
 
-  void emit(AsmPrinter *Asm) const override;
+  void getAtomValues(MutableArrayRef<uint64_t> Values) const override;
 
   static constexpr Atom Atoms[] = {
       Atom(dwarf::DW_ATOM_die_offset, dwarf::DW_FORM_data4),
@@ -505,7 +542,7 @@ class LLVM_ABI AppleAccelTableStaticOffsetData : public AppleAccelTableData {
 public:
   AppleAccelTableStaticOffsetData(uint32_t Offset) : Offset(Offset) {}
 
-  void emit(AsmPrinter *Asm) const override;
+  void getAtomValues(MutableArrayRef<uint64_t> Values) const override;
 
   static constexpr Atom Atoms[] = {
       Atom(dwarf::DW_ATOM_die_offset, dwarf::DW_FORM_data4)};
@@ -531,7 +568,7 @@ public:
         QualifiedNameHash(QualifiedNameHash), Tag(Tag),
         ObjCClassIsImplementation(ObjCClassIsImplementation) {}
 
-  void emit(AsmPrinter *Asm) const override;
+  void getAtomValues(MutableArrayRef<uint64_t> Values) const override;
 
   static constexpr Atom Atoms[] = {
       Atom(dwarf::DW_ATOM_die_offset, dwarf::DW_FORM_data4),
