@@ -65201,6 +65201,13 @@ bool X86TargetLowering::isTypeDesirableForOp(SDNode *N, EVT VT) const {
       VT.isVectorOf(MVT::i64) && !Subtarget.hasDQI() &&
       !(Subtarget.hasFP16() && N->getValueType(0).isVectorOf(MVT::f16)))
     return false;
+  // Vector int to fp sources narrower than i32 are sign/zero extended to i32
+  // by combineSIntToFP and combineUIntToFP. Do not narrow them back.
+  if ((Opc == ISD::SINT_TO_FP || Opc == ISD::UINT_TO_FP) && VT.isVector() &&
+      VT.getScalarSizeInBits() < 32 &&
+      VT.getScalarSizeInBits() < N->getOperand(0).getScalarValueSizeInBits() &&
+      N->getValueType(0).getScalarType() != MVT::f16)
+    return false;
   return isTypeDesirableForOp(Opc, VT);
 }
 
