@@ -750,18 +750,22 @@ exit:
 define void @low_trip_count_fold_tail_scalarized_store(ptr %dst) {
 ; VPLAN_NOPRED-LABEL: define void @low_trip_count_fold_tail_scalarized_store(
 ; VPLAN_NOPRED-SAME: ptr [[DST:%.*]]) {
-; VPLAN_NOPRED-NEXT:  [[ENTRY:.*]]:
-; VPLAN_NOPRED-NEXT:    br label %[[LOOP:.*]]
-; VPLAN_NOPRED:       [[LOOP]]:
-; VPLAN_NOPRED-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; VPLAN_NOPRED-NEXT:    [[IV_TRUNC:%.*]] = trunc i64 [[IV]] to i8
-; VPLAN_NOPRED-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr [[DST]], i64 [[IV]]
-; VPLAN_NOPRED-NEXT:    store i8 [[IV_TRUNC]], ptr [[GEP]], align 1
-; VPLAN_NOPRED-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
-; VPLAN_NOPRED-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], 7
-; VPLAN_NOPRED-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP]]
-; VPLAN_NOPRED:       [[EXIT]]:
-; VPLAN_NOPRED-NEXT:    ret void
+; VPLAN_NOPRED-NEXT:  [[ENTRY:.*:]]
+; VPLAN_NOPRED-NEXT:    br label %[[VECTOR_PH:.*]]
+; VPLAN_NOPRED:       [[VECTOR_PH]]:
+; VPLAN_NOPRED-NEXT:    br label %[[VECTOR_BODY:.*]]
+; VPLAN_NOPRED:       [[VECTOR_BODY]]:
+; VPLAN_NOPRED-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; VPLAN_NOPRED-NEXT:    [[VEC_IND:%.*]] = phi <8 x i8> [ <i8 0, i8 1, i8 2, i8 3, i8 4, i8 5, i8 6, i8 7>, %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; VPLAN_NOPRED-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[DST]], i64 [[INDEX]]
+; VPLAN_NOPRED-NEXT:    store <8 x i8> [[VEC_IND]], ptr [[TMP0]], align 1
+; VPLAN_NOPRED-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 8
+; VPLAN_NOPRED-NEXT:    [[VEC_IND_NEXT]] = add <8 x i8> [[VEC_IND]], splat (i8 8)
+; VPLAN_NOPRED-NEXT:    [[TMP1:%.*]] = icmp eq i64 [[INDEX_NEXT]], 24
+; VPLAN_NOPRED-NEXT:    br i1 [[TMP1]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP23:![0-9]+]]
+; VPLAN_NOPRED:       [[MIDDLE_BLOCK]]:
+; VPLAN_NOPRED-NEXT:    br label %[[SCALAR_PH:.*]]
+; VPLAN_NOPRED:       [[SCALAR_PH]]:
 ;
 ; DEFAULT_NOPRED-LABEL: define void @low_trip_count_fold_tail_scalarized_store(
 ; DEFAULT_NOPRED-SAME: ptr [[DST:%.*]]) {
@@ -770,133 +774,32 @@ define void @low_trip_count_fold_tail_scalarized_store(ptr %dst) {
 ; DEFAULT_NOPRED:       [[VECTOR_PH]]:
 ; DEFAULT_NOPRED-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; DEFAULT_NOPRED:       [[VECTOR_BODY]]:
-; DEFAULT_NOPRED-NEXT:    br i1 true, label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]]
-; DEFAULT_NOPRED:       [[PRED_STORE_IF]]:
-; DEFAULT_NOPRED-NEXT:    store i8 0, ptr [[DST]], align 1
-; DEFAULT_NOPRED-NEXT:    br label %[[PRED_STORE_CONTINUE]]
-; DEFAULT_NOPRED:       [[PRED_STORE_CONTINUE]]:
-; DEFAULT_NOPRED-NEXT:    br i1 true, label %[[PRED_STORE_IF1:.*]], label %[[PRED_STORE_CONTINUE2:.*]]
-; DEFAULT_NOPRED:       [[PRED_STORE_IF1]]:
-; DEFAULT_NOPRED-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[DST]], i64 1
-; DEFAULT_NOPRED-NEXT:    store i8 1, ptr [[TMP0]], align 1
-; DEFAULT_NOPRED-NEXT:    br label %[[PRED_STORE_CONTINUE2]]
-; DEFAULT_NOPRED:       [[PRED_STORE_CONTINUE2]]:
-; DEFAULT_NOPRED-NEXT:    br i1 true, label %[[PRED_STORE_IF3:.*]], label %[[PRED_STORE_CONTINUE4:.*]]
-; DEFAULT_NOPRED:       [[PRED_STORE_IF3]]:
-; DEFAULT_NOPRED-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[DST]], i64 2
-; DEFAULT_NOPRED-NEXT:    store i8 2, ptr [[TMP1]], align 1
-; DEFAULT_NOPRED-NEXT:    br label %[[PRED_STORE_CONTINUE4]]
-; DEFAULT_NOPRED:       [[PRED_STORE_CONTINUE4]]:
-; DEFAULT_NOPRED-NEXT:    br i1 true, label %[[PRED_STORE_IF5:.*]], label %[[PRED_STORE_CONTINUE6:.*]]
-; DEFAULT_NOPRED:       [[PRED_STORE_IF5]]:
-; DEFAULT_NOPRED-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[DST]], i64 3
-; DEFAULT_NOPRED-NEXT:    store i8 3, ptr [[TMP2]], align 1
-; DEFAULT_NOPRED-NEXT:    br label %[[PRED_STORE_CONTINUE6]]
-; DEFAULT_NOPRED:       [[PRED_STORE_CONTINUE6]]:
-; DEFAULT_NOPRED-NEXT:    br i1 true, label %[[PRED_STORE_IF7:.*]], label %[[PRED_STORE_CONTINUE8:.*]]
-; DEFAULT_NOPRED:       [[PRED_STORE_IF7]]:
-; DEFAULT_NOPRED-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[DST]], i64 4
-; DEFAULT_NOPRED-NEXT:    store i8 4, ptr [[TMP3]], align 1
-; DEFAULT_NOPRED-NEXT:    br label %[[PRED_STORE_CONTINUE8]]
-; DEFAULT_NOPRED:       [[PRED_STORE_CONTINUE8]]:
-; DEFAULT_NOPRED-NEXT:    br i1 true, label %[[PRED_STORE_IF9:.*]], label %[[PRED_STORE_CONTINUE10:.*]]
-; DEFAULT_NOPRED:       [[PRED_STORE_IF9]]:
-; DEFAULT_NOPRED-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[DST]], i64 5
-; DEFAULT_NOPRED-NEXT:    store i8 5, ptr [[TMP4]], align 1
-; DEFAULT_NOPRED-NEXT:    br label %[[PRED_STORE_CONTINUE10]]
-; DEFAULT_NOPRED:       [[PRED_STORE_CONTINUE10]]:
-; DEFAULT_NOPRED-NEXT:    br i1 true, label %[[PRED_STORE_IF11:.*]], label %[[PRED_STORE_CONTINUE12:.*]]
-; DEFAULT_NOPRED:       [[PRED_STORE_IF11]]:
-; DEFAULT_NOPRED-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[DST]], i64 6
-; DEFAULT_NOPRED-NEXT:    store i8 6, ptr [[TMP5]], align 1
-; DEFAULT_NOPRED-NEXT:    br label %[[PRED_STORE_CONTINUE12]]
-; DEFAULT_NOPRED:       [[PRED_STORE_CONTINUE12]]:
-; DEFAULT_NOPRED-NEXT:    br i1 false, label %[[PRED_STORE_IF13:.*]], label %[[PRED_STORE_CONTINUE14:.*]]
-; DEFAULT_NOPRED:       [[PRED_STORE_IF13]]:
-; DEFAULT_NOPRED-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[DST]], i64 7
-; DEFAULT_NOPRED-NEXT:    store i8 7, ptr [[TMP6]], align 1
-; DEFAULT_NOPRED-NEXT:    br label %[[PRED_STORE_CONTINUE14]]
-; DEFAULT_NOPRED:       [[PRED_STORE_CONTINUE14]]:
-; DEFAULT_NOPRED-NEXT:    br label %[[MIDDLE_BLOCK:.*]]
+; DEFAULT_NOPRED-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; DEFAULT_NOPRED-NEXT:    [[VEC_IND:%.*]] = phi <8 x i8> [ <i8 0, i8 1, i8 2, i8 3, i8 4, i8 5, i8 6, i8 7>, %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; DEFAULT_NOPRED-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[DST]], i64 [[INDEX]]
+; DEFAULT_NOPRED-NEXT:    store <8 x i8> [[VEC_IND]], ptr [[TMP0]], align 1
+; DEFAULT_NOPRED-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 8
+; DEFAULT_NOPRED-NEXT:    [[VEC_IND_NEXT]] = add <8 x i8> [[VEC_IND]], splat (i8 8)
+; DEFAULT_NOPRED-NEXT:    [[TMP1:%.*]] = icmp eq i64 [[INDEX_NEXT]], 24
+; DEFAULT_NOPRED-NEXT:    br i1 [[TMP1]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP25:![0-9]+]]
 ; DEFAULT_NOPRED:       [[MIDDLE_BLOCK]]:
-; DEFAULT_NOPRED-NEXT:    br label %[[EXIT:.*]]
-; DEFAULT_NOPRED:       [[EXIT]]:
-; DEFAULT_NOPRED-NEXT:    ret void
+; DEFAULT_NOPRED-NEXT:    br label %[[SCALAR_PH:.*]]
+; DEFAULT_NOPRED:       [[SCALAR_PH]]:
 ;
-; VPLAN_PRED-LABEL: define void @low_trip_count_fold_tail_scalarized_store(
-; VPLAN_PRED-SAME: ptr [[DST:%.*]]) {
-; VPLAN_PRED-NEXT:  [[ENTRY:.*]]:
-; VPLAN_PRED-NEXT:    br label %[[LOOP:.*]]
-; VPLAN_PRED:       [[LOOP]]:
-; VPLAN_PRED-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; VPLAN_PRED-NEXT:    [[IV_TRUNC:%.*]] = trunc i64 [[IV]] to i8
-; VPLAN_PRED-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr [[DST]], i64 [[IV]]
-; VPLAN_PRED-NEXT:    store i8 [[IV_TRUNC]], ptr [[GEP]], align 1
-; VPLAN_PRED-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
-; VPLAN_PRED-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], 7
-; VPLAN_PRED-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP]]
-; VPLAN_PRED:       [[EXIT]]:
-; VPLAN_PRED-NEXT:    ret void
-;
-; DEFAULT_PRED-LABEL: define void @low_trip_count_fold_tail_scalarized_store(
-; DEFAULT_PRED-SAME: ptr [[DST:%.*]]) {
-; DEFAULT_PRED-NEXT:  [[ENTRY:.*:]]
-; DEFAULT_PRED-NEXT:    br label %[[VECTOR_PH:.*]]
-; DEFAULT_PRED:       [[VECTOR_PH]]:
-; DEFAULT_PRED-NEXT:    br label %[[VECTOR_BODY:.*]]
-; DEFAULT_PRED:       [[VECTOR_BODY]]:
-; DEFAULT_PRED-NEXT:    br i1 true, label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]]
-; DEFAULT_PRED:       [[PRED_STORE_IF]]:
-; DEFAULT_PRED-NEXT:    store i8 0, ptr [[DST]], align 1
-; DEFAULT_PRED-NEXT:    br label %[[PRED_STORE_CONTINUE]]
-; DEFAULT_PRED:       [[PRED_STORE_CONTINUE]]:
-; DEFAULT_PRED-NEXT:    br i1 true, label %[[PRED_STORE_IF1:.*]], label %[[PRED_STORE_CONTINUE2:.*]]
-; DEFAULT_PRED:       [[PRED_STORE_IF1]]:
-; DEFAULT_PRED-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[DST]], i64 1
-; DEFAULT_PRED-NEXT:    store i8 1, ptr [[TMP0]], align 1
-; DEFAULT_PRED-NEXT:    br label %[[PRED_STORE_CONTINUE2]]
-; DEFAULT_PRED:       [[PRED_STORE_CONTINUE2]]:
-; DEFAULT_PRED-NEXT:    br i1 true, label %[[PRED_STORE_IF3:.*]], label %[[PRED_STORE_CONTINUE4:.*]]
-; DEFAULT_PRED:       [[PRED_STORE_IF3]]:
-; DEFAULT_PRED-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[DST]], i64 2
-; DEFAULT_PRED-NEXT:    store i8 2, ptr [[TMP1]], align 1
-; DEFAULT_PRED-NEXT:    br label %[[PRED_STORE_CONTINUE4]]
-; DEFAULT_PRED:       [[PRED_STORE_CONTINUE4]]:
-; DEFAULT_PRED-NEXT:    br i1 true, label %[[PRED_STORE_IF5:.*]], label %[[PRED_STORE_CONTINUE6:.*]]
-; DEFAULT_PRED:       [[PRED_STORE_IF5]]:
-; DEFAULT_PRED-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[DST]], i64 3
-; DEFAULT_PRED-NEXT:    store i8 3, ptr [[TMP2]], align 1
-; DEFAULT_PRED-NEXT:    br label %[[PRED_STORE_CONTINUE6]]
-; DEFAULT_PRED:       [[PRED_STORE_CONTINUE6]]:
-; DEFAULT_PRED-NEXT:    br i1 true, label %[[PRED_STORE_IF7:.*]], label %[[PRED_STORE_CONTINUE8:.*]]
-; DEFAULT_PRED:       [[PRED_STORE_IF7]]:
-; DEFAULT_PRED-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[DST]], i64 4
-; DEFAULT_PRED-NEXT:    store i8 4, ptr [[TMP3]], align 1
-; DEFAULT_PRED-NEXT:    br label %[[PRED_STORE_CONTINUE8]]
-; DEFAULT_PRED:       [[PRED_STORE_CONTINUE8]]:
-; DEFAULT_PRED-NEXT:    br i1 true, label %[[PRED_STORE_IF9:.*]], label %[[PRED_STORE_CONTINUE10:.*]]
-; DEFAULT_PRED:       [[PRED_STORE_IF9]]:
-; DEFAULT_PRED-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[DST]], i64 5
-; DEFAULT_PRED-NEXT:    store i8 5, ptr [[TMP4]], align 1
-; DEFAULT_PRED-NEXT:    br label %[[PRED_STORE_CONTINUE10]]
-; DEFAULT_PRED:       [[PRED_STORE_CONTINUE10]]:
-; DEFAULT_PRED-NEXT:    br i1 true, label %[[PRED_STORE_IF11:.*]], label %[[PRED_STORE_CONTINUE12:.*]]
-; DEFAULT_PRED:       [[PRED_STORE_IF11]]:
-; DEFAULT_PRED-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[DST]], i64 6
-; DEFAULT_PRED-NEXT:    store i8 6, ptr [[TMP5]], align 1
-; DEFAULT_PRED-NEXT:    br label %[[PRED_STORE_CONTINUE12]]
-; DEFAULT_PRED:       [[PRED_STORE_CONTINUE12]]:
-; DEFAULT_PRED-NEXT:    br i1 false, label %[[PRED_STORE_IF13:.*]], label %[[PRED_STORE_CONTINUE14:.*]]
-; DEFAULT_PRED:       [[PRED_STORE_IF13]]:
-; DEFAULT_PRED-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[DST]], i64 7
-; DEFAULT_PRED-NEXT:    store i8 7, ptr [[TMP6]], align 1
-; DEFAULT_PRED-NEXT:    br label %[[PRED_STORE_CONTINUE14]]
-; DEFAULT_PRED:       [[PRED_STORE_CONTINUE14]]:
-; DEFAULT_PRED-NEXT:    br label %[[MIDDLE_BLOCK:.*]]
-; DEFAULT_PRED:       [[MIDDLE_BLOCK]]:
-; DEFAULT_PRED-NEXT:    br label %[[EXIT:.*]]
-; DEFAULT_PRED:       [[EXIT]]:
-; DEFAULT_PRED-NEXT:    ret void
+; COMMON_PRED-LABEL: define void @low_trip_count_fold_tail_scalarized_store(
+; COMMON_PRED-SAME: ptr [[DST:%.*]]) {
+; COMMON_PRED-NEXT:  [[ENTRY:.*]]:
+; COMMON_PRED-NEXT:    br label %[[LOOP:.*]]
+; COMMON_PRED:       [[LOOP]]:
+; COMMON_PRED-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; COMMON_PRED-NEXT:    [[IV_TRUNC:%.*]] = trunc i64 [[IV]] to i8
+; COMMON_PRED-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr [[DST]], i64 [[IV]]
+; COMMON_PRED-NEXT:    store i8 [[IV_TRUNC]], ptr [[GEP]], align 1
+; COMMON_PRED-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
+; COMMON_PRED-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], 31
+; COMMON_PRED-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP]]
+; COMMON_PRED:       [[EXIT]]:
+; COMMON_PRED-NEXT:    ret void
 ;
 entry:
   br label %loop
@@ -907,7 +810,7 @@ loop:
   %gep = getelementptr i8, ptr %dst, i64 %iv
   store i8 %iv.trunc, ptr %gep, align 1
   %iv.next = add i64 %iv, 1
-  %ec = icmp eq i64 %iv.next, 7
+  %ec = icmp eq i64 %iv.next, 31
   br i1 %ec, label %exit, label %loop
 
 exit:
@@ -1059,7 +962,7 @@ define void @test_conditional_interleave_group (ptr noalias %src.1, ptr noalias 
 ; VPLAN_NOPRED-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 8
 ; VPLAN_NOPRED-NEXT:    [[VEC_IND_NEXT]] = add <8 x i64> [[VEC_IND]], splat (i64 8)
 ; VPLAN_NOPRED-NEXT:    [[TMP52:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; VPLAN_NOPRED-NEXT:    br i1 [[TMP52]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP23:![0-9]+]]
+; VPLAN_NOPRED-NEXT:    br i1 [[TMP52]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP25:![0-9]+]]
 ; VPLAN_NOPRED:       [[MIDDLE_BLOCK]]:
 ; VPLAN_NOPRED-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[TMP0]], [[N_VEC]]
 ; VPLAN_NOPRED-NEXT:    br i1 [[CMP_N]], [[EXIT:label %.*]], label %[[SCALAR_PH]]
@@ -1209,7 +1112,7 @@ define void @test_conditional_interleave_group (ptr noalias %src.1, ptr noalias 
 ; DEFAULT_NOPRED-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 8
 ; DEFAULT_NOPRED-NEXT:    [[VEC_IND_NEXT]] = add <8 x i64> [[VEC_IND]], splat (i64 8)
 ; DEFAULT_NOPRED-NEXT:    [[TMP52:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; DEFAULT_NOPRED-NEXT:    br i1 [[TMP52]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP25:![0-9]+]]
+; DEFAULT_NOPRED-NEXT:    br i1 [[TMP52]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP27:![0-9]+]]
 ; DEFAULT_NOPRED:       [[MIDDLE_BLOCK]]:
 ; DEFAULT_NOPRED-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[TMP0]], [[N_VEC]]
 ; DEFAULT_NOPRED-NEXT:    br i1 [[CMP_N]], [[EXIT:label %.*]], label %[[SCALAR_PH]]
@@ -1543,13 +1446,13 @@ define void @pred_udiv_select_cost(ptr %A, ptr %B, ptr %C, i64 %n, i8 %y) #1 {
 ; VPLAN_NOPRED-NEXT:    store <vscale x 16 x i8> [[TMP21]], ptr [[TMP22]], align 1
 ; VPLAN_NOPRED-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], [[TMP3]]
 ; VPLAN_NOPRED-NEXT:    [[TMP23:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; VPLAN_NOPRED-NEXT:    br i1 [[TMP23]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP25:![0-9]+]]
+; VPLAN_NOPRED-NEXT:    br i1 [[TMP23]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP27:![0-9]+]]
 ; VPLAN_NOPRED:       [[MIDDLE_BLOCK]]:
 ; VPLAN_NOPRED-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[TMP0]], [[N_VEC]]
 ; VPLAN_NOPRED-NEXT:    br i1 [[CMP_N]], [[EXIT:label %.*]], label %[[VEC_EPILOG_ITER_CHECK:.*]]
 ; VPLAN_NOPRED:       [[VEC_EPILOG_ITER_CHECK]]:
 ; VPLAN_NOPRED-NEXT:    [[MIN_EPILOG_ITERS_CHECK:%.*]] = icmp ult i64 [[N_MOD_VF]], [[TMP2]]
-; VPLAN_NOPRED-NEXT:    br i1 [[MIN_EPILOG_ITERS_CHECK]], label %[[VEC_EPILOG_SCALAR_PH]], label %[[VEC_EPILOG_PH]], !prof [[PROF26:![0-9]+]]
+; VPLAN_NOPRED-NEXT:    br i1 [[MIN_EPILOG_ITERS_CHECK]], label %[[VEC_EPILOG_SCALAR_PH]], label %[[VEC_EPILOG_PH]], !prof [[PROF28:![0-9]+]]
 ; VPLAN_NOPRED:       [[VEC_EPILOG_PH]]:
 ; VPLAN_NOPRED-NEXT:    [[VEC_EPILOG_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
 ; VPLAN_NOPRED-NEXT:    [[TMP24:%.*]] = call i64 @llvm.vscale.i64()
@@ -1581,7 +1484,7 @@ define void @pred_udiv_select_cost(ptr %A, ptr %B, ptr %C, i64 %n, i8 %y) #1 {
 ; VPLAN_NOPRED-NEXT:    store <vscale x 8 x i8> [[TMP38]], ptr [[TMP39]], align 1
 ; VPLAN_NOPRED-NEXT:    [[INDEX_NEXT19]] = add nuw i64 [[INDEX15]], [[TMP25]]
 ; VPLAN_NOPRED-NEXT:    [[TMP40:%.*]] = icmp eq i64 [[INDEX_NEXT19]], [[N_VEC12]]
-; VPLAN_NOPRED-NEXT:    br i1 [[TMP40]], label %[[VEC_EPILOG_MIDDLE_BLOCK:.*]], label %[[VEC_EPILOG_VECTOR_BODY]], !llvm.loop [[LOOP27:![0-9]+]]
+; VPLAN_NOPRED-NEXT:    br i1 [[TMP40]], label %[[VEC_EPILOG_MIDDLE_BLOCK:.*]], label %[[VEC_EPILOG_VECTOR_BODY]], !llvm.loop [[LOOP29:![0-9]+]]
 ; VPLAN_NOPRED:       [[VEC_EPILOG_MIDDLE_BLOCK]]:
 ; VPLAN_NOPRED-NEXT:    [[CMP_N20:%.*]] = icmp eq i64 [[TMP0]], [[N_VEC12]]
 ; VPLAN_NOPRED-NEXT:    br i1 [[CMP_N20]], [[EXIT]], label %[[VEC_EPILOG_SCALAR_PH]]
@@ -1640,13 +1543,13 @@ define void @pred_udiv_select_cost(ptr %A, ptr %B, ptr %C, i64 %n, i8 %y) #1 {
 ; DEFAULT_NOPRED-NEXT:    store <vscale x 16 x i8> [[TMP21]], ptr [[TMP22]], align 1
 ; DEFAULT_NOPRED-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], [[TMP3]]
 ; DEFAULT_NOPRED-NEXT:    [[TMP23:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; DEFAULT_NOPRED-NEXT:    br i1 [[TMP23]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP27:![0-9]+]]
+; DEFAULT_NOPRED-NEXT:    br i1 [[TMP23]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP29:![0-9]+]]
 ; DEFAULT_NOPRED:       [[MIDDLE_BLOCK]]:
 ; DEFAULT_NOPRED-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[TMP0]], [[N_VEC]]
 ; DEFAULT_NOPRED-NEXT:    br i1 [[CMP_N]], [[EXIT:label %.*]], label %[[VEC_EPILOG_ITER_CHECK:.*]]
 ; DEFAULT_NOPRED:       [[VEC_EPILOG_ITER_CHECK]]:
 ; DEFAULT_NOPRED-NEXT:    [[MIN_EPILOG_ITERS_CHECK:%.*]] = icmp ult i64 [[N_MOD_VF]], [[TMP2]]
-; DEFAULT_NOPRED-NEXT:    br i1 [[MIN_EPILOG_ITERS_CHECK]], label %[[VEC_EPILOG_SCALAR_PH]], label %[[VEC_EPILOG_PH]], !prof [[PROF28:![0-9]+]]
+; DEFAULT_NOPRED-NEXT:    br i1 [[MIN_EPILOG_ITERS_CHECK]], label %[[VEC_EPILOG_SCALAR_PH]], label %[[VEC_EPILOG_PH]], !prof [[PROF30:![0-9]+]]
 ; DEFAULT_NOPRED:       [[VEC_EPILOG_PH]]:
 ; DEFAULT_NOPRED-NEXT:    [[VEC_EPILOG_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
 ; DEFAULT_NOPRED-NEXT:    [[TMP24:%.*]] = call i64 @llvm.vscale.i64()
@@ -1678,7 +1581,7 @@ define void @pred_udiv_select_cost(ptr %A, ptr %B, ptr %C, i64 %n, i8 %y) #1 {
 ; DEFAULT_NOPRED-NEXT:    store <vscale x 8 x i8> [[TMP38]], ptr [[TMP39]], align 1
 ; DEFAULT_NOPRED-NEXT:    [[INDEX_NEXT19]] = add nuw i64 [[INDEX15]], [[TMP25]]
 ; DEFAULT_NOPRED-NEXT:    [[TMP40:%.*]] = icmp eq i64 [[INDEX_NEXT19]], [[N_VEC12]]
-; DEFAULT_NOPRED-NEXT:    br i1 [[TMP40]], label %[[VEC_EPILOG_MIDDLE_BLOCK:.*]], label %[[VEC_EPILOG_VECTOR_BODY]], !llvm.loop [[LOOP29:![0-9]+]]
+; DEFAULT_NOPRED-NEXT:    br i1 [[TMP40]], label %[[VEC_EPILOG_MIDDLE_BLOCK:.*]], label %[[VEC_EPILOG_VECTOR_BODY]], !llvm.loop [[LOOP31:![0-9]+]]
 ; DEFAULT_NOPRED:       [[VEC_EPILOG_MIDDLE_BLOCK]]:
 ; DEFAULT_NOPRED-NEXT:    [[CMP_N20:%.*]] = icmp eq i64 [[TMP0]], [[N_VEC12]]
 ; DEFAULT_NOPRED-NEXT:    br i1 [[CMP_N20]], [[EXIT]], label %[[VEC_EPILOG_SCALAR_PH]]
@@ -1814,7 +1717,7 @@ define void @predicated_store(ptr %A, ptr noalias %B, ptr noalias %C, ptr %D, pt
 ; VPLAN_NOPRED-NEXT:    [[TMP7:%.*]] = load double, ptr [[B]], align 8
 ; VPLAN_NOPRED-NEXT:    [[BROADCAST_SPLATINSERT17:%.*]] = insertelement <2 x double> poison, double [[TMP7]], i64 0
 ; VPLAN_NOPRED-NEXT:    [[BROADCAST_SPLAT18:%.*]] = shufflevector <2 x double> [[BROADCAST_SPLATINSERT17]], <2 x double> poison, <2 x i32> zeroinitializer
-; VPLAN_NOPRED-NEXT:    store double 0.000000e+00, ptr [[D]], align 8, !alias.scope [[META29:![0-9]+]], !noalias [[META32:![0-9]+]]
+; VPLAN_NOPRED-NEXT:    store double 0.000000e+00, ptr [[D]], align 8, !alias.scope [[META31:![0-9]+]], !noalias [[META34:![0-9]+]]
 ; VPLAN_NOPRED-NEXT:    [[TMP8:%.*]] = load double, ptr [[C]], align 8
 ; VPLAN_NOPRED-NEXT:    [[BROADCAST_SPLATINSERT19:%.*]] = insertelement <2 x double> poison, double [[TMP8]], i64 0
 ; VPLAN_NOPRED-NEXT:    [[BROADCAST_SPLAT20:%.*]] = shufflevector <2 x double> [[BROADCAST_SPLATINSERT19]], <2 x double> poison, <2 x i32> zeroinitializer
@@ -1829,24 +1732,24 @@ define void @predicated_store(ptr %A, ptr noalias %B, ptr noalias %C, ptr %D, pt
 ; VPLAN_NOPRED-NEXT:    [[TMP16:%.*]] = extractelement <2 x i1> [[TMP15]], i64 0
 ; VPLAN_NOPRED-NEXT:    br i1 [[TMP16]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]]
 ; VPLAN_NOPRED:       [[PRED_STORE_IF]]:
-; VPLAN_NOPRED-NEXT:    store double 0.000000e+00, ptr [[A]], align 8, !alias.scope [[META35:![0-9]+]], !noalias [[META36:![0-9]+]]
+; VPLAN_NOPRED-NEXT:    store double 0.000000e+00, ptr [[A]], align 8, !alias.scope [[META37:![0-9]+]], !noalias [[META38:![0-9]+]]
 ; VPLAN_NOPRED-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[E]], i64 [[INDEX]]
-; VPLAN_NOPRED-NEXT:    store double 0.000000e+00, ptr [[TMP17]], align 8, !alias.scope [[META36]]
+; VPLAN_NOPRED-NEXT:    store double 0.000000e+00, ptr [[TMP17]], align 8, !alias.scope [[META38]]
 ; VPLAN_NOPRED-NEXT:    br label %[[PRED_STORE_CONTINUE]]
 ; VPLAN_NOPRED:       [[PRED_STORE_CONTINUE]]:
 ; VPLAN_NOPRED-NEXT:    [[TMP18:%.*]] = extractelement <2 x i1> [[TMP15]], i64 1
 ; VPLAN_NOPRED-NEXT:    br i1 [[TMP18]], label %[[PRED_STORE_IF21:.*]], label %[[PRED_STORE_CONTINUE22]]
 ; VPLAN_NOPRED:       [[PRED_STORE_IF21]]:
-; VPLAN_NOPRED-NEXT:    store double 0.000000e+00, ptr [[A]], align 8, !alias.scope [[META35]], !noalias [[META36]]
+; VPLAN_NOPRED-NEXT:    store double 0.000000e+00, ptr [[A]], align 8, !alias.scope [[META37]], !noalias [[META38]]
 ; VPLAN_NOPRED-NEXT:    [[TMP19:%.*]] = add i64 [[INDEX]], 1
 ; VPLAN_NOPRED-NEXT:    [[TMP20:%.*]] = getelementptr i8, ptr [[E]], i64 [[TMP19]]
-; VPLAN_NOPRED-NEXT:    store double 0.000000e+00, ptr [[TMP20]], align 8, !alias.scope [[META36]]
+; VPLAN_NOPRED-NEXT:    store double 0.000000e+00, ptr [[TMP20]], align 8, !alias.scope [[META38]]
 ; VPLAN_NOPRED-NEXT:    br label %[[PRED_STORE_CONTINUE22]]
 ; VPLAN_NOPRED:       [[PRED_STORE_CONTINUE22]]:
 ; VPLAN_NOPRED-NEXT:    store double 0.000000e+00, ptr null, align 8
 ; VPLAN_NOPRED-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 2
 ; VPLAN_NOPRED-NEXT:    [[TMP21:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; VPLAN_NOPRED-NEXT:    br i1 [[TMP21]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP37:![0-9]+]]
+; VPLAN_NOPRED-NEXT:    br i1 [[TMP21]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP39:![0-9]+]]
 ; VPLAN_NOPRED:       [[MIDDLE_BLOCK]]:
 ; VPLAN_NOPRED-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[TMP0]], [[N_VEC]]
 ; VPLAN_NOPRED-NEXT:    br i1 [[CMP_N]], [[EXIT:label %.*]], label %[[SCALAR_PH]]
@@ -1887,7 +1790,7 @@ define void @predicated_store(ptr %A, ptr noalias %B, ptr noalias %C, ptr %D, pt
 ; DEFAULT_NOPRED-NEXT:    [[TMP7:%.*]] = load double, ptr [[B]], align 8
 ; DEFAULT_NOPRED-NEXT:    [[BROADCAST_SPLATINSERT17:%.*]] = insertelement <2 x double> poison, double [[TMP7]], i64 0
 ; DEFAULT_NOPRED-NEXT:    [[BROADCAST_SPLAT18:%.*]] = shufflevector <2 x double> [[BROADCAST_SPLATINSERT17]], <2 x double> poison, <2 x i32> zeroinitializer
-; DEFAULT_NOPRED-NEXT:    store double 0.000000e+00, ptr [[D]], align 8, !alias.scope [[META31:![0-9]+]], !noalias [[META34:![0-9]+]]
+; DEFAULT_NOPRED-NEXT:    store double 0.000000e+00, ptr [[D]], align 8, !alias.scope [[META33:![0-9]+]], !noalias [[META36:![0-9]+]]
 ; DEFAULT_NOPRED-NEXT:    [[TMP8:%.*]] = load double, ptr [[C]], align 8
 ; DEFAULT_NOPRED-NEXT:    [[BROADCAST_SPLATINSERT19:%.*]] = insertelement <2 x double> poison, double [[TMP8]], i64 0
 ; DEFAULT_NOPRED-NEXT:    [[BROADCAST_SPLAT20:%.*]] = shufflevector <2 x double> [[BROADCAST_SPLATINSERT19]], <2 x double> poison, <2 x i32> zeroinitializer
@@ -1902,24 +1805,24 @@ define void @predicated_store(ptr %A, ptr noalias %B, ptr noalias %C, ptr %D, pt
 ; DEFAULT_NOPRED-NEXT:    [[TMP16:%.*]] = extractelement <2 x i1> [[TMP15]], i64 0
 ; DEFAULT_NOPRED-NEXT:    br i1 [[TMP16]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]]
 ; DEFAULT_NOPRED:       [[PRED_STORE_IF]]:
-; DEFAULT_NOPRED-NEXT:    store double 0.000000e+00, ptr [[A]], align 8, !alias.scope [[META37:![0-9]+]], !noalias [[META38:![0-9]+]]
+; DEFAULT_NOPRED-NEXT:    store double 0.000000e+00, ptr [[A]], align 8, !alias.scope [[META39:![0-9]+]], !noalias [[META40:![0-9]+]]
 ; DEFAULT_NOPRED-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[E]], i64 [[INDEX]]
-; DEFAULT_NOPRED-NEXT:    store double 0.000000e+00, ptr [[TMP17]], align 8, !alias.scope [[META38]]
+; DEFAULT_NOPRED-NEXT:    store double 0.000000e+00, ptr [[TMP17]], align 8, !alias.scope [[META40]]
 ; DEFAULT_NOPRED-NEXT:    br label %[[PRED_STORE_CONTINUE]]
 ; DEFAULT_NOPRED:       [[PRED_STORE_CONTINUE]]:
 ; DEFAULT_NOPRED-NEXT:    [[TMP18:%.*]] = extractelement <2 x i1> [[TMP15]], i64 1
 ; DEFAULT_NOPRED-NEXT:    br i1 [[TMP18]], label %[[PRED_STORE_IF21:.*]], label %[[PRED_STORE_CONTINUE22]]
 ; DEFAULT_NOPRED:       [[PRED_STORE_IF21]]:
-; DEFAULT_NOPRED-NEXT:    store double 0.000000e+00, ptr [[A]], align 8, !alias.scope [[META37]], !noalias [[META38]]
+; DEFAULT_NOPRED-NEXT:    store double 0.000000e+00, ptr [[A]], align 8, !alias.scope [[META39]], !noalias [[META40]]
 ; DEFAULT_NOPRED-NEXT:    [[TMP19:%.*]] = add i64 [[INDEX]], 1
 ; DEFAULT_NOPRED-NEXT:    [[TMP20:%.*]] = getelementptr i8, ptr [[E]], i64 [[TMP19]]
-; DEFAULT_NOPRED-NEXT:    store double 0.000000e+00, ptr [[TMP20]], align 8, !alias.scope [[META38]]
+; DEFAULT_NOPRED-NEXT:    store double 0.000000e+00, ptr [[TMP20]], align 8, !alias.scope [[META40]]
 ; DEFAULT_NOPRED-NEXT:    br label %[[PRED_STORE_CONTINUE22]]
 ; DEFAULT_NOPRED:       [[PRED_STORE_CONTINUE22]]:
 ; DEFAULT_NOPRED-NEXT:    store double 0.000000e+00, ptr null, align 8
 ; DEFAULT_NOPRED-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 2
 ; DEFAULT_NOPRED-NEXT:    [[TMP21:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; DEFAULT_NOPRED-NEXT:    br i1 [[TMP21]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP39:![0-9]+]]
+; DEFAULT_NOPRED-NEXT:    br i1 [[TMP21]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP41:![0-9]+]]
 ; DEFAULT_NOPRED:       [[MIDDLE_BLOCK]]:
 ; DEFAULT_NOPRED-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[TMP0]], [[N_VEC]]
 ; DEFAULT_NOPRED-NEXT:    br i1 [[CMP_N]], [[EXIT:label %.*]], label %[[SCALAR_PH]]
@@ -2001,3 +1904,6 @@ attributes #3 = { vscale_range(1,16) "target-cpu"="neoverse-v2" }
 !1 = !{!"llvm.loop.vectorize.width", i32 8}
 !2 = !{!"llvm.loop.vectorize.scalable.disable"}
 !3 = !{!"llvm.loop.vectorize.enable"}
+;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
+; DEFAULT_PRED: {{.*}}
+; VPLAN_PRED: {{.*}}
