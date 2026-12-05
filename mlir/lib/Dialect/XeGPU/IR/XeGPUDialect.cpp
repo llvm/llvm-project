@@ -1481,7 +1481,9 @@ DistributeLayoutAttr SliceAttr::expandDim(int64_t dim,
 
 // Lift the slice layout's visible-dimension permutation to the parent layout.
 // Sliced dimensions stay fixed; visible dimensions move only among themselves.
-// For example, sliceDims = [0] and permutation = [1, 0] give [0, 2, 1].
+// For example, sliceDims = [0] and permutation = [1, 0] give [0, 2, 1], and
+// sliceDims = [1] and permutation = [1, 0] give [2, 1, 0]: sliced dim 1 stays,
+// visible dims 0 and 2 swap.
 static SmallVector<int64_t>
 getPermForParentLayout(ArrayRef<int64_t> sliceDims,
                        ArrayRef<int64_t> permutation) {

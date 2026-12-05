@@ -21,6 +21,37 @@ gpu.module @test {
 
 // -----
 
+// The transpose source layout is the consumer's slice layout with its parent
+// transposed. The sliced dim 2 stays in place; parent dims 0 and 1 swap.
+gpu.module @test {
+  // CHECK-LABEL: gpu.func @transpose_slice_trailing_dim
+  // CHECK: arith.constant {layout_result_0 = #xegpu.slice<#xegpu.layout<sg_layout = [4, 2, 2], sg_data = [8, 16, 32], order = [2, 0, 1]>, dims = [2]>}
+  gpu.func @transpose_slice_trailing_dim() kernel attributes {known_block_size = array<i32: 256, 1, 1>} {
+    %src = arith.constant dense<1.0> : vector<32x32xf32>
+    %t = vector.transpose %src, [1, 0] : vector<32x32xf32> to vector<32x32xf32>
+    %c = xegpu.convert_layout %t <{target_layout = #xegpu.slice<#xegpu.layout<sg_layout = [2, 4, 2], sg_data = [16, 8, 32]>, dims = [2]>}> : vector<32x32xf32>
+    "test.use"(%c) : (vector<32x32xf32>) -> ()
+    gpu.return
+  }
+}
+
+// -----
+
+// Non-consecutive sliced dims 0 and 2 stay in place; parent dims 1 and 3 swap.
+gpu.module @test {
+  // CHECK-LABEL: gpu.func @transpose_slice_non_consecutive_dims
+  // CHECK: arith.constant {layout_result_0 = #xegpu.slice<#xegpu.layout<sg_layout = [2, 4, 1, 2], sg_data = [8, 8, 4, 16], order = [1, 2, 3, 0]>, dims = [0, 2]>}
+  gpu.func @transpose_slice_non_consecutive_dims() kernel attributes {known_block_size = array<i32: 256, 1, 1>} {
+    %src = arith.constant dense<1.0> : vector<32x32xf32>
+    %t = vector.transpose %src, [1, 0] : vector<32x32xf32> to vector<32x32xf32>
+    %c = xegpu.convert_layout %t <{target_layout = #xegpu.slice<#xegpu.layout<sg_layout = [2, 2, 1, 4], sg_data = [8, 16, 4, 8]>, dims = [0, 2]>}> : vector<32x32xf32>
+    "test.use"(%c) : (vector<32x32xf32>) -> ()
+    gpu.return
+  }
+}
+
+// -----
+
 gpu.module @test {
   // CHECK-LABEL: func.func @store_nd
   // CHECK-SAME: %[[ARG_0:.*]]: memref<256x128xf32>
