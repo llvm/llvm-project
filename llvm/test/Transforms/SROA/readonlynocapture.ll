@@ -584,3 +584,288 @@ exit:
 }
 
 declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)
+
+declare i32 @produce.i32()
+declare i1 @produce.i1()
+
+; The alloca is only initialized on one path through the loop body. Without the
+; lifetime markers, SROA propagates the value of the previous iteration into
+; the load, through a phi in the loop header. The memory is dead after the
+; lifetime.end, so the loop header must not need a phi for it.
+define void @lifetime_end_kills_loop_carried_value(i32 %n) {
+; CHECK-LABEL: @lifetime_end_kills_loop_carried_value(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[P:%.*]] = alloca i32, align 4
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[I:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[I_NEXT:%.*]], [[USE:%.*]] ]
+; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[P]])
+; CHECK-NEXT:    [[C:%.*]] = call i1 @produce.i1()
+; CHECK-NEXT:    br i1 [[C]], label [[INIT:%.*]], label [[USE]]
+; CHECK:       init:
+; CHECK-NEXT:    [[V:%.*]] = call i32 @produce.i32()
+; CHECK-NEXT:    store i32 [[V]], ptr [[P]], align 4
+; CHECK-NEXT:    br label [[USE]]
+; CHECK:       use:
+; CHECK-NEXT:    [[V1:%.*]] = phi i32 [ [[V]], [[INIT]] ], [ undef, [[LOOP]] ]
+; CHECK-NEXT:    call void @callee(ptr [[P]])
+; CHECK-NEXT:    call void @use.i32(i32 [[V1]])
+; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr [[P]])
+; CHECK-NEXT:    [[I_NEXT]] = add i32 [[I]], 1
+; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i32 [[I_NEXT]], [[N:%.*]]
+; CHECK-NEXT:    br i1 [[DONE]], label [[EXIT:%.*]], label [[LOOP]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %p = alloca i32, align 4
+  br label %loop
+
+loop:
+  %i = phi i32 [ 0, %entry ], [ %i.next, %use ]
+  call void @llvm.lifetime.start.p0(ptr %p)
+  %c = call i1 @produce.i1()
+  br i1 %c, label %init, label %use
+
+init:
+  %v = call i32 @produce.i32()
+  store i32 %v, ptr %p, align 4
+  br label %use
+
+use:
+  %x = load i32, ptr %p, align 4
+  call void @callee(ptr %p)
+  call void @use.i32(i32 %x)
+  call void @llvm.lifetime.end.p0(ptr %p)
+  %i.next = add i32 %i, 1
+  %done = icmp eq i32 %i.next, %n
+  br i1 %done, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; Inside the lifetime, the stored value is still propagated to the load. The
+; undef definitions that model the lifetime markers must not remain.
+define i32 @forwards_value_inside_lifetime() {
+; CHECK-LABEL: @forwards_value_inside_lifetime(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[P:%.*]] = alloca i32, align 4
+; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[P]])
+; CHECK-NEXT:    [[V:%.*]] = call i32 @produce.i32()
+; CHECK-NEXT:    store i32 [[V]], ptr [[P]], align 4
+; CHECK-NEXT:    call void @callee(ptr [[P]])
+; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr [[P]])
+; CHECK-NEXT:    ret i32 [[V]]
+;
+entry:
+  %p = alloca i32, align 4
+  call void @llvm.lifetime.start.p0(ptr %p)
+  %v = call i32 @produce.i32()
+  store i32 %v, ptr %p, align 4
+  call void @callee(ptr %p)
+  %x = load i32, ptr %p, align 4
+  call void @llvm.lifetime.end.p0(ptr %p)
+  ret i32 %x
+}
+
+; After lifetime.end the memory is undefined, so the load gets undef and not
+; the stored value.
+define i32 @load_after_lifetime_end_is_undef() {
+; CHECK-LABEL: @load_after_lifetime_end_is_undef(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[P:%.*]] = alloca i32, align 4
+; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[P]])
+; CHECK-NEXT:    [[V:%.*]] = call i32 @produce.i32()
+; CHECK-NEXT:    store i32 [[V]], ptr [[P]], align 4
+; CHECK-NEXT:    call void @callee(ptr [[P]])
+; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr [[P]])
+; CHECK-NEXT:    ret i32 undef
+;
+entry:
+  %p = alloca i32, align 4
+  call void @llvm.lifetime.start.p0(ptr %p)
+  %v = call i32 @produce.i32()
+  store i32 %v, ptr %p, align 4
+  call void @callee(ptr %p)
+  call void @llvm.lifetime.end.p0(ptr %p)
+  %x = load i32, ptr %p, align 4
+  ret i32 %x
+}
+
+; Without lifetime markers the value of the previous iteration is legitimately
+; carried around the loop, so the propagation must keep doing that.
+define void @no_markers_keeps_loop_carried_value(i32 %n) {
+; CHECK-LABEL: @no_markers_keeps_loop_carried_value(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[P:%.*]] = alloca i32, align 4
+; CHECK-NEXT:    store i32 0, ptr [[P]], align 4
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[TMP0:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[TMP1:%.*]], [[USE:%.*]] ]
+; CHECK-NEXT:    [[I:%.*]] = phi i32 [ 0, [[ENTRY]] ], [ [[I_NEXT:%.*]], [[USE]] ]
+; CHECK-NEXT:    [[C:%.*]] = call i1 @produce.i1()
+; CHECK-NEXT:    br i1 [[C]], label [[INIT:%.*]], label [[USE]]
+; CHECK:       init:
+; CHECK-NEXT:    [[V:%.*]] = call i32 @produce.i32()
+; CHECK-NEXT:    store i32 [[V]], ptr [[P]], align 4
+; CHECK-NEXT:    br label [[USE]]
+; CHECK:       use:
+; CHECK-NEXT:    [[TMP1]] = phi i32 [ [[V]], [[INIT]] ], [ [[TMP0]], [[LOOP]] ]
+; CHECK-NEXT:    call void @callee(ptr [[P]])
+; CHECK-NEXT:    call void @use.i32(i32 [[TMP1]])
+; CHECK-NEXT:    [[I_NEXT]] = add i32 [[I]], 1
+; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i32 [[I_NEXT]], [[N:%.*]]
+; CHECK-NEXT:    br i1 [[DONE]], label [[EXIT:%.*]], label [[LOOP]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %p = alloca i32, align 4
+  store i32 0, ptr %p, align 4
+  br label %loop
+
+loop:
+  %i = phi i32 [ 0, %entry ], [ %i.next, %use ]
+  %c = call i1 @produce.i1()
+  br i1 %c, label %init, label %use
+
+init:
+  %v = call i32 @produce.i32()
+  store i32 %v, ptr %p, align 4
+  br label %use
+
+use:
+  %x = load i32, ptr %p, align 4
+  call void @callee(ptr %p)
+  call void @use.i32(i32 %x)
+  %i.next = add i32 %i, 1
+  %done = icmp eq i32 %i.next, %n
+  br i1 %done, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; A load from a given live range should not be affected by a value stored in a disjoint live range.
+define i32 @load_in_disjoint_live_range_is_undef() {
+; CHECK-LABEL: @load_in_disjoint_live_range_is_undef(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[P:%.*]] = alloca i32, align 4
+; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[P]])
+; CHECK-NEXT:    store i32 42, ptr [[P]], align 4
+; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr [[P]])
+; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[P]])
+; CHECK-NEXT:    [[V:%.*]] = call i32 @produce.i32()
+; CHECK-NEXT:    store i32 [[V]], ptr [[P]], align 4
+; CHECK-NEXT:    call void @callee(ptr [[P]])
+; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr [[P]])
+; CHECK-NEXT:    ret i32 undef
+;
+entry:
+  %p = alloca i32, align 4
+  call void @llvm.lifetime.start.p0(ptr %p)
+  store i32 42, ptr %p, align 4
+  call void @llvm.lifetime.end.p0(ptr %p)
+  call void @llvm.lifetime.start.p0(ptr %p)
+  %x = load i32, ptr %p, align 4
+  %v = call i32 @produce.i32()
+  store i32 %v, ptr %p, align 4
+  call void @callee(ptr %p)
+  call void @llvm.lifetime.end.p0(ptr %p)
+  ret i32 %x
+}
+
+; Every partition of the alloca is killed by the markers: the load inside the
+; lifetime sees the stored value, the one after lifetime.end sees undef.
+define i32 @markers_apply_to_every_partition() {
+; CHECK-LABEL: @markers_apply_to_every_partition(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[P:%.*]] = alloca { i32, i32 }, align 4
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
+; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[P]])
+; CHECK-NEXT:    [[V:%.*]] = call i32 @produce.i32()
+; CHECK-NEXT:    store i32 [[V]], ptr [[P]], align 4
+; CHECK-NEXT:    store i32 [[V]], ptr [[P1]], align 4
+; CHECK-NEXT:    call void @callee(ptr [[P]])
+; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr [[P]])
+; CHECK-NEXT:    [[S:%.*]] = add i32 [[V]], undef
+; CHECK-NEXT:    ret i32 [[S]]
+;
+entry:
+  %p = alloca { i32, i32 }, align 4
+  %p1 = getelementptr inbounds i8, ptr %p, i64 4
+  call void @llvm.lifetime.start.p0(ptr %p)
+  %v = call i32 @produce.i32()
+  store i32 %v, ptr %p, align 4
+  store i32 %v, ptr %p1, align 4
+  call void @callee(ptr %p)
+  %a = load i32, ptr %p, align 4
+  call void @llvm.lifetime.end.p0(ptr %p)
+  %b = load i32, ptr %p1, align 4
+  %s = add i32 %a, %b
+  ret i32 %s
+}
+
+; The lifetime ends on one path only: the stored value survives on the other.
+define i32 @lifetime_end_on_one_path(i1 %c) {
+; CHECK-LABEL: @lifetime_end_on_one_path(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[P:%.*]] = alloca i32, align 4
+; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[P]])
+; CHECK-NEXT:    [[V:%.*]] = call i32 @produce.i32()
+; CHECK-NEXT:    store i32 [[V]], ptr [[P]], align 4
+; CHECK-NEXT:    call void @callee(ptr [[P]])
+; CHECK-NEXT:    br i1 [[C:%.*]], label [[DEAD:%.*]], label [[LIVE:%.*]]
+; CHECK:       dead:
+; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr [[P]])
+; CHECK-NEXT:    br label [[JOIN:%.*]]
+; CHECK:       live:
+; CHECK-NEXT:    br label [[JOIN]]
+; CHECK:       join:
+; CHECK-NEXT:    [[X:%.*]] = phi i32 [ [[V]], [[LIVE]] ], [ undef, [[DEAD]] ]
+; CHECK-NEXT:    ret i32 [[X]]
+;
+entry:
+  %p = alloca i32, align 4
+  call void @llvm.lifetime.start.p0(ptr %p)
+  %v = call i32 @produce.i32()
+  store i32 %v, ptr %p, align 4
+  call void @callee(ptr %p)
+  br i1 %c, label %dead, label %live
+
+dead:
+  call void @llvm.lifetime.end.p0(ptr %p)
+  br label %join
+
+live:
+  br label %join
+
+join:
+  %x = load i32, ptr %p, align 4
+  ret i32 %x
+}
+
+; Accesses of different types are not propagated, with or without markers.
+define float @mismatched_types_are_left_alone() {
+; CHECK-LABEL: @mismatched_types_are_left_alone(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[P:%.*]] = alloca i32, align 4
+; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[P]])
+; CHECK-NEXT:    [[V:%.*]] = call i32 @produce.i32()
+; CHECK-NEXT:    store i32 [[V]], ptr [[P]], align 4
+; CHECK-NEXT:    call void @callee(ptr [[P]])
+; CHECK-NEXT:    [[X:%.*]] = load float, ptr [[P]], align 4
+; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr [[P]])
+; CHECK-NEXT:    ret float [[X]]
+;
+entry:
+  %p = alloca i32, align 4
+  call void @llvm.lifetime.start.p0(ptr %p)
+  %v = call i32 @produce.i32()
+  store i32 %v, ptr %p, align 4
+  call void @callee(ptr %p)
+  %x = load float, ptr %p, align 4
+  call void @llvm.lifetime.end.p0(ptr %p)
+  ret float %x
+}
