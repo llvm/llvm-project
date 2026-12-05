@@ -23,6 +23,7 @@
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
+#include "llvm/BinaryFormat/ELF.h"
 #include "llvm/CodeGen/CSEConfigBase.h"
 #include "llvm/CodeGen/GlobalISel/CSEInfo.h"
 #include "llvm/CodeGen/GlobalISel/IRTranslator.h"
@@ -131,6 +132,51 @@ bool AArch64TargetMachine::isGlobalISelOptNone() const {
 void AArch64TargetMachine::reset() {
   SubtargetMap.clear();
   LastSubtarget.clear();
+}
+
+// If the PAuthABI platform uses the profile encoding the keys are encoded in
+// the bottom byte. With 2-bits per key, in order of global code, global data
+// local code, local data. Otherwise use default signing-schema with A keys
+// for global and B keys for local pointers.
+static std::optional<AArch64PACKey::ID>
+GetKeyFromPAuthABIVersion(const Module &M, uint64_t Shift) {
+  if (auto *PlatMD = mdconst::extract_or_null<ConstantInt>(
+          M.getModuleFlag("aarch64-elf-pauthabi-platform")))
+    if (auto *VerMD = mdconst::extract_or_null<ConstantInt>(
+            M.getModuleFlag("aarch64-elf-pauthabi-version"))) {
+      uint64_t Plat = PlatMD->getZExtValue();
+      uint64_t Ver = VerMD->getZExtValue();
+      if (Plat == ELF::AARCH64_PAUTH_PLATFORM_BAREMETAL ||
+          Plat & ELF::AARCH64_PAUTH_PLATFORM_PRIVATE_VERSION_MASK)
+        return static_cast<AArch64PACKey::ID>((Ver >> Shift) & 0b11);
+    }
+  return std::nullopt;
+}
+
+AArch64PACKey::ID
+AArch64TargetMachine::getGlobalCodeKey(const Module &M) const {
+  if (auto Val = GetKeyFromPAuthABIVersion(M, /* Shift */ 6))
+    return *Val;
+  return AArch64PACKey::IA;
+}
+
+AArch64PACKey::ID
+AArch64TargetMachine::getGlobalDataKey(const Module &M) const {
+  if (auto Val = GetKeyFromPAuthABIVersion(M, /* Shift */ 4))
+    return *Val;
+  return AArch64PACKey::DA;
+}
+
+AArch64PACKey::ID AArch64TargetMachine::getLocalCodeKey(const Module &M) const {
+  if (auto Val = GetKeyFromPAuthABIVersion(M, /* Shift */ 2))
+    return *Val;
+  return AArch64PACKey::IB;
+}
+
+AArch64PACKey::ID AArch64TargetMachine::getLocalDataKey(const Module &M) const {
+  if (auto Val = GetKeyFromPAuthABIVersion(M, /* Shift */ 0))
+    return *Val;
+  return AArch64PACKey::DB;
 }
 
 //===----------------------------------------------------------------------===//
