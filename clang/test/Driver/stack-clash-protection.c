@@ -35,6 +35,11 @@
 // RUN: %clang --target=aarch64-unknown-fuchsia -fstack-clash-protection -### %s 2>&1 | FileCheck %s --check-prefix=ENABLED
 // RUN: %clang --target=riscv64-unknown-fuchsia -fstack-clash-protection -### %s 2>&1 | FileCheck %s --check-prefix=ENABLED
 
+// RUN: %clang --target=hexagon-unknown-linux-musl -fstack-clash-protection -### %s 2>&1 | FileCheck %s --check-prefix=ENABLED
+// RUN: %clang --target=hexagon-unknown-linux-musl -### %s 2>&1 | FileCheck %s --check-prefix=DISABLED --implicit-check-not='"-fstack-clash-protection"'
+// RUN: %clang --target=hexagon-unknown-elf -fstack-clash-protection -### %s 2>&1 | FileCheck %s --check-prefix=SCP-hexagon-elf --implicit-check-not='"-fstack-clash-protection"'
+// SCP-hexagon-elf: argument unused during compilation: '-fstack-clash-protection'
+
 int foo(int c) {
   int r;
   __asm__("sub %0, %%rsp"
