@@ -85,14 +85,6 @@ add_header_library(
 )
 
 add_header_library(
-  platform_file_hdr
-  HDRS
-    platform_file.h
-  DEPENDS
-    libc.src.__support.macros.properties.os
-)
-
-add_header_library(
   dir_scan_result
   HDRS
     dir_scan_result.h
@@ -148,6 +140,17 @@ endif()
 add_subdirectory(${LIBC_TARGET_OS})
 
 set(target_file libc.src.__support.File.${LIBC_TARGET_OS}.file)
+
+if(TARGET ${target_file})
+  add_header_library(
+    platform_file_hdr
+    HDRS
+      platform_file.h
+    DEPENDS
+      .${LIBC_TARGET_OS}.file
+      libc.src.__support.macros.properties.os
+  )
+endif()
 
 add_object_library(
   platform_file

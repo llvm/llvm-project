@@ -104,6 +104,7 @@ add_entrypoint_object(
     libc.src.__support.CPP.new
     libc.src.__support.File.file
     libc.src.__support.File.platform_file
+    libc.src.__support.File.platform_file_hdr
     libc.src.__support.alloc_checker
     libc.src.__support.libc_errno
     libc.src.__support.macros.null_check
@@ -129,6 +130,7 @@ add_entrypoint_object(
     libc.src.__support.CPP.new
     libc.src.__support.File.file
     libc.src.__support.File.platform_file
+    libc.src.__support.File.platform_file_hdr
     libc.src.__support.alloc_checker
     libc.src.__support.libc_errno
     libc.src.__support.macros.null_check

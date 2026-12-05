@@ -1134,6 +1134,7 @@ struct FailingWriteFile : public TestCustomFile {
   int close_ret;
   size_t *close_calls;
   bool *unlinked_before_close;
+  size_t *destroy_calls;
 
   static FileIOResult fail_write(TestFile *f, const void *, size_t) {
     auto *ff = static_cast<FailingWriteFile *>(f);
@@ -1149,20 +1150,24 @@ struct FailingWriteFile : public TestCustomFile {
     return ff->close_ret;
   }
   static void destroy_file(TestFile *f) {
-    delete static_cast<FailingWriteFile *>(f);
+    auto *ff = static_cast<FailingWriteFile *>(f);
+    if (ff->destroy_calls != nullptr)
+      ++(*ff->destroy_calls);
+    delete ff;
   }
 
-  static constexpr TestFile::Ops HEAP_OPS{&fail_write, &noop_read, &noop_seek,
-                                          &track_close, &destroy_file};
-  static constexpr TestFile::Ops STACK_OPS{&fail_write, &noop_read, &noop_seek,
-                                           &track_close, nullptr};
+  static constexpr TestFile::Ops OPS{&fail_write, &noop_read, &noop_seek,
+                                     &track_close, &destroy_file};
 
-  FailingWriteFile(const TestFile::Ops *ops, uint8_t *buf, size_t size,
-                   bool owned, int err_code, size_t partial, int close_err,
-                   size_t *closes, bool *unlinked = nullptr)
-      : TestCustomFile(ops, buf, size, _IOFBF, owned, FileMode("w")),
+  FailingWriteFile(uint8_t *buf, size_t size, bool owned, int err_code,
+                   size_t partial, int close_err, size_t *closes,
+                   bool *unlinked = nullptr, bool owned_file = true,
+                   size_t *destroys = nullptr)
+      : TestCustomFile(&OPS, buf, size, _IOFBF, owned, FileMode("w"),
+                       owned_file),
         write_err(err_code), partial_written(partial), close_ret(close_err),
-        close_calls(closes), unlinked_before_close(unlinked) {}
+        close_calls(closes), unlinked_before_close(unlinked),
+        destroy_calls(destroys) {}
 };
 
 } // namespace
@@ -1177,9 +1182,8 @@ TEST(LlvmLibcFileTest, CloseUnlinksAndCleansUpOnFlushFailure) {
     size_t closes = 0;
     bool unlinked = false;
     LIBC_NAMESPACE::AllocChecker ac;
-    auto *f = new (ac)
-        FailingWriteFile(&FailingWriteFile::HEAP_OPS, buf, size, owned,
-                         write_err, partial, close_err, &closes, &unlinked);
+    auto *f = new (ac) FailingWriteFile(buf, size, owned, write_err, partial,
+                                        close_err, &closes, &unlinked);
     ASSERT_NE(f, nullptr);
     LIBC_NAMESPACE::cpp::scope_exit cleanup_file([&] {
       TestFile::remove_file(f);
@@ -1255,19 +1259,22 @@ TEST(LlvmLibcFileTest, CloseNonOwnedFileDoesNotDelete) {
   EXPECT_EQ(closes, size_t(2));
 
   // Even when flushing buffered writes fails on close(), a non-owned custom
-  // File must still reset buffer state, free its owned buffer, and invoke
-  // platform_close.
+  // File with a non-null destroy hook must reset buffer state, free its owned
+  // buffer, invoke ops->close, and NOT invoke ops->destroy on stack storage.
   uint8_t *fail_buf = new (ac) uint8_t[16];
   ASSERT_TRUE(static_cast<bool>(ac));
   closes = 0;
-  FailingWriteFile stack_custom(&FailingWriteFile::STACK_OPS, fail_buf, 16,
-                                /*owned=*/true, ENOSPC, 0, 0, &closes);
+  size_t destroys = 0;
+  FailingWriteFile stack_custom(fail_buf, 16, /*owned=*/true, ENOSPC, 0, 0,
+                                &closes, /*unlinked=*/nullptr,
+                                /*owned_file=*/false, &destroys);
   LIBC_NAMESPACE::cpp::scope_exit close_fail(
       [&] { (void)stack_custom.close(); });
   ASSERT_EQ(stack_custom.write("xy", 2).value, size_t(2));
   close_fail.release();
   EXPECT_EQ(stack_custom.close(), ENOSPC);
   EXPECT_EQ(closes, size_t(1));
+  EXPECT_EQ(destroys, size_t(0));
   EXPECT_EQ(stack_custom.flush(), 0);
 }
 
@@ -1514,11 +1521,16 @@ public:
         custom_writes(cw), custom_closes(cc), custom_destroys(cd) {}
 };
 
+} // namespace
+
 // Minimal platform opting out of custom streams via SUPPORTS_CUSTOM_STREAMS.
+// Intentionally omits StreamBase, marks StaticOnlyStream final, and explicitly
+// instantiates FileImpl<StaticOnlyPlatform> to verify CustomFileImpl is never
+// instantiated when SUPPORTS_CUSTOM_STREAMS == false.
 struct StaticOnlyPlatform;
 using StaticOnlyFile = LIBC_NAMESPACE::FileImpl<StaticOnlyPlatform>;
 
-class StaticOnlyStream : public StaticOnlyFile {
+class StaticOnlyStream final : public StaticOnlyFile {
   char data[32] = {0};
   size_t pos = 0;
   size_t len = 0;
@@ -1535,7 +1547,6 @@ public:
 };
 
 struct StaticOnlyPlatform {
-  using StreamBase = StaticOnlyStream;
   static constexpr bool SUPPORTS_CUSTOM_STREAMS = false;
 
   static FileIOResult write(StaticOnlyFile *f, const void *src, size_t n) {
@@ -1569,7 +1580,9 @@ struct StaticOnlyPlatform {
   }
 };
 
-} // namespace
+namespace LIBC_NAMESPACE_DECL {
+template class FileImpl<StaticOnlyPlatform>;
+} // namespace LIBC_NAMESPACE_DECL
 
 TEST(LlvmLibcFileTest, DetachForReopenSwitchesToStaticPathAndPreservesDestroy) {
   uint8_t buf[16];

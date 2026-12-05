@@ -90,32 +90,34 @@ template <typename Platform> void FileImpl<Platform>::unlock_list() {
 }
 
 template <typename Platform>
-FileIOResult FileImpl<Platform>::platform_write_dynamic(FileImpl *f,
-                                                        const void *data,
-                                                        size_t len) {
+FileIOResult CustomFileImpl<Platform>::write_dynamic(FileImpl<Platform> *f,
+                                                     const void *data,
+                                                     size_t len) {
   return static_cast<CustomFileImpl<Platform> *>(f)->ops->write(f, data, len);
 }
 
 template <typename Platform>
-FileIOResult FileImpl<Platform>::platform_read_dynamic(FileImpl *f, void *data,
-                                                       size_t len) {
+FileIOResult CustomFileImpl<Platform>::read_dynamic(FileImpl<Platform> *f,
+                                                    void *data, size_t len) {
   return static_cast<CustomFileImpl<Platform> *>(f)->ops->read(f, data, len);
 }
 
 template <typename Platform>
-ErrorOr<off_t> FileImpl<Platform>::platform_seek_dynamic(FileImpl *f,
-                                                         off_t offset,
-                                                         int whence) {
+ErrorOr<off_t> CustomFileImpl<Platform>::seek_dynamic(FileImpl<Platform> *f,
+                                                      off_t offset,
+                                                      int whence) {
   return static_cast<CustomFileImpl<Platform> *>(f)->ops->seek(f, offset,
                                                                whence);
 }
 
 template <typename Platform>
-int FileImpl<Platform>::platform_close_dynamic(FileImpl *f) {
+int CustomFileImpl<Platform>::close_dynamic(FileImpl<Platform> *f) {
   auto *cf = static_cast<CustomFileImpl<Platform> *>(f);
-  int retval = cf->kind == DispatchKind::CUSTOM ? cf->ops->close(f)
-                                                : Platform::close_handle(f);
-  if (cf->ops->destroy != nullptr)
+  int retval =
+      cf->get_dispatch_kind() == FileImpl<Platform>::DispatchKind::CUSTOM
+          ? cf->ops->close(f)
+          : Platform::close_handle(f);
+  if (cf->owns_file() && cf->ops->destroy != nullptr)
     cf->ops->destroy(f);
   return retval;
 }

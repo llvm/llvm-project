@@ -768,6 +768,7 @@ add_libc_test(
     libc.src.__support.File.file
     libc.src.__support.File.file_io_result
     libc.src.__support.File.platform_file
+    libc.src.__support.File.platform_file_hdr
     libc.src.__support.error_or
     libc.src.stdio.generic.getdelim_impl
     libc.src.string.memory_utils.inline_memcpy

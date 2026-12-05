@@ -402,19 +402,11 @@ public:
   }
 
 private:
-  LIBC_NOINLINE LIBC_COLD static FileIOResult
-  platform_write_dynamic(FileImpl *f, const void *data, size_t len);
-  LIBC_NOINLINE LIBC_COLD static FileIOResult
-  platform_read_dynamic(FileImpl *f, void *data, size_t len);
-  LIBC_NOINLINE LIBC_COLD static ErrorOr<off_t>
-  platform_seek_dynamic(FileImpl *f, off_t offset, int whence);
-  LIBC_NOINLINE LIBC_COLD static int platform_close_dynamic(FileImpl *f);
-
   LIBC_INLINE static FileIOResult platform_write(FileImpl *f, const void *data,
                                                  size_t len) {
     if constexpr (Platform::SUPPORTS_CUSTOM_STREAMS) {
       if (LIBC_UNLIKELY(f->kind == DispatchKind::CUSTOM))
-        return platform_write_dynamic(f, data, len);
+        return CustomFileImpl<Platform>::write_dynamic(f, data, len);
     }
     return Platform::write(f, data, len);
   }
@@ -423,7 +415,7 @@ private:
                                                 size_t len) {
     if constexpr (Platform::SUPPORTS_CUSTOM_STREAMS) {
       if (LIBC_UNLIKELY(f->kind == DispatchKind::CUSTOM))
-        return platform_read_dynamic(f, data, len);
+        return CustomFileImpl<Platform>::read_dynamic(f, data, len);
     }
     return Platform::read(f, data, len);
   }
@@ -432,7 +424,7 @@ private:
                                                   int whence) {
     if constexpr (Platform::SUPPORTS_CUSTOM_STREAMS) {
       if (LIBC_UNLIKELY(f->kind == DispatchKind::CUSTOM))
-        return platform_seek_dynamic(f, offset, whence);
+        return CustomFileImpl<Platform>::seek_dynamic(f, offset, whence);
     }
     return Platform::seek(f, offset, whence);
   }
@@ -440,7 +432,7 @@ private:
   LIBC_INLINE static int platform_close(FileImpl *f) {
     if constexpr (Platform::SUPPORTS_CUSTOM_STREAMS) {
       if (LIBC_UNLIKELY(f->kind != DispatchKind::STATIC))
-        return platform_close_dynamic(f);
+        return CustomFileImpl<Platform>::close_dynamic(f);
     }
     int retval = Platform::close_handle(f);
     if (f->own_file)
@@ -496,6 +488,14 @@ public:
 private:
   const Ops *ops;
   friend class FileImpl<Platform>;
+
+  LIBC_NOINLINE LIBC_COLD static FileIOResult
+  write_dynamic(FileImpl<Platform> *f, const void *data, size_t len);
+  LIBC_NOINLINE LIBC_COLD static FileIOResult
+  read_dynamic(FileImpl<Platform> *f, void *data, size_t len);
+  LIBC_NOINLINE LIBC_COLD static ErrorOr<off_t>
+  seek_dynamic(FileImpl<Platform> *f, off_t offset, int whence);
+  LIBC_NOINLINE LIBC_COLD static int close_dynamic(FileImpl<Platform> *f);
 
 public:
   template <

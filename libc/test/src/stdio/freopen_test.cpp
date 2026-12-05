@@ -352,8 +352,6 @@ TEST_F(LlvmLibcFreopenTest, ReopenFmemopenStream) {
   const auto FILENAME = libc_make_test_file_path("freopen_fmemopen.test");
   const auto NON_EXISTENT =
       libc_make_test_file_path("freopen_fmemopen_missing.test");
-  LIBC_NAMESPACE::cpp::scope_exit remove_file(
-      [&] { (void)LIBC_NAMESPACE::remove(FILENAME); });
   char storage[16] = {0};
   ::FILE *mem_file = LIBC_NAMESPACE::fmemopen(storage, sizeof(storage), "w+");
   ASSERT_NE(mem_file, nullptr);
@@ -372,6 +370,8 @@ TEST_F(LlvmLibcFreopenTest, ReopenFmemopenStream) {
   constexpr char FILE_CONTENT[] = "Reopened from fmemopen";
   ASSERT_THAT(LIBC_NAMESPACE::freopen(FILENAME, "w", mem_file),
               Succeeds(static_cast<void *>(mem_file)));
+  LIBC_NAMESPACE::cpp::scope_exit remove_file(
+      [&] { (void)LIBC_NAMESPACE::remove(FILENAME); });
   EXPECT_STREQ(storage, "abc");
   EXPECT_GE(LIBC_NAMESPACE::fileno(mem_file), 0);
   ASSERT_THAT(LIBC_NAMESPACE::fwrite(FILE_CONTENT, 1, sizeof(FILE_CONTENT) - 1,
@@ -423,8 +423,6 @@ TEST_F(LlvmLibcFreopenTest, ReopenCookieStream) {
   const auto FILENAME = libc_make_test_file_path("freopen_cookie_stream.test");
   const auto NON_EXISTENT =
       libc_make_test_file_path("freopen_cookie_missing.test");
-  LIBC_NAMESPACE::cpp::scope_exit remove_file(
-      [&] { (void)LIBC_NAMESPACE::remove(FILENAME); });
 
   CookieReopenState state;
   constexpr cookie_io_functions_t COOKIE_FUNCS = {
@@ -450,6 +448,8 @@ TEST_F(LlvmLibcFreopenTest, ReopenCookieStream) {
   constexpr char FILE_CONTENT[] = "Reopened from fopencookie";
   ASSERT_THAT(LIBC_NAMESPACE::freopen(FILENAME, "w", cookie_file),
               Succeeds(static_cast<void *>(cookie_file)));
+  LIBC_NAMESPACE::cpp::scope_exit remove_file(
+      [&] { (void)LIBC_NAMESPACE::remove(FILENAME); });
   EXPECT_EQ(state.writes, static_cast<size_t>(1));
   EXPECT_EQ(state.closes, static_cast<size_t>(1));
   EXPECT_GE(LIBC_NAMESPACE::fileno(cookie_file), 0);

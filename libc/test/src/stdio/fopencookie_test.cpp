@@ -299,23 +299,19 @@ static int failing_close(void *cookie) {
   return -1;
 }
 
-struct ChunkedWriter {
+struct ShortWriter {
   char out[64] = {0};
   size_t len = 0;
   size_t max_chunk = 3;
-  size_t max_total = sizeof(out);
   size_t calls = 0;
 };
 
-static ssize_t chunked_write(void *cookie, const char *buf, size_t size) {
-  auto *w = static_cast<ChunkedWriter *>(cookie);
+static ssize_t short_write(void *cookie, const char *buf, size_t size) {
+  auto *w = static_cast<ShortWriter *>(cookie);
   ++w->calls;
-  if (w->len >= w->max_total)
-    return 0;
-  size_t avail = w->max_total - w->len;
   size_t count = size < w->max_chunk ? size : w->max_chunk;
-  if (count > avail)
-    count = avail;
+  if (w->len + count >= sizeof(w->out))
+    count = sizeof(w->out) - 1 - w->len;
   for (size_t i = 0; i < count; ++i)
     w->out[w->len + i] = buf[i];
   w->len += count;
@@ -392,37 +388,26 @@ TEST_F(LlvmLibcFOpenCookieTest, FailingCallbacksAreErrors) {
   ASSERT_THAT(LIBC_NAMESPACE::fclose(f), Fails(EIO, EOF));
 }
 
-TEST_F(LlvmLibcFOpenCookieTest, ChunkedAndZeroCookieWrite) {
-  // Per fopencookie(3), partial positive writes must loop until all bytes are
-  // consumed or the callback returns 0 (error).
-  ChunkedWriter writer;
-  constexpr cookie_io_functions_t CHUNKED_FUNCS = {nullptr, &chunked_write,
-                                                   nullptr, nullptr};
-  ::FILE *f = LIBC_NAMESPACE::fopencookie(&writer, "w", CHUNKED_FUNCS);
+TEST_F(LlvmLibcFOpenCookieTest, ShortAndZeroCookieWrite) {
+  // Returning fewer bytes than requested signals a write error immediately
+  // without retrying the callback (matching glibc fopencookie behavior).
+  ShortWriter writer;
+  constexpr cookie_io_functions_t SHORT_FUNCS = {nullptr, &short_write, nullptr,
+                                                 nullptr};
+  ::FILE *f = LIBC_NAMESPACE::fopencookie(&writer, "w", SHORT_FUNCS);
   ASSERT_NE(f, nullptr);
-  LIBC_NAMESPACE::cpp::scope_exit close_chunked(
+  LIBC_NAMESPACE::cpp::scope_exit close_short(
       [&] { (void)LIBC_NAMESPACE::fclose(f); });
 
   constexpr char PAYLOAD[] = "0123456789";
   ASSERT_THAT(LIBC_NAMESPACE::fwrite(PAYLOAD, 1, sizeof(PAYLOAD) - 1, f),
               Succeeds(sizeof(PAYLOAD) - 1));
-  ASSERT_THAT(LIBC_NAMESPACE::fflush(f), Succeeds(0));
-  EXPECT_EQ(writer.len, sizeof(PAYLOAD) - 1);
-  EXPECT_GT(writer.calls, size_t(1));
-  EXPECT_STREQ(writer.out, PAYLOAD);
-  close_chunked.release();
-  ASSERT_THAT(LIBC_NAMESPACE::fclose(f), Succeeds(0));
-
-  // A chunked writer that hits capacity and returns 0 reports EIO.
-  ChunkedWriter capped;
-  capped.max_total = 5;
-  f = LIBC_NAMESPACE::fopencookie(&capped, "w", CHUNKED_FUNCS);
-  ASSERT_NE(f, nullptr);
-  ASSERT_THAT(LIBC_NAMESPACE::fwrite(PAYLOAD, 1, sizeof(PAYLOAD) - 1, f),
-              Succeeds(sizeof(PAYLOAD) - 1));
   ASSERT_THAT(LIBC_NAMESPACE::fflush(f), Fails(EIO, EOF));
   EXPECT_NE(LIBC_NAMESPACE::ferror(f), 0);
-  EXPECT_EQ(capped.len, size_t(5));
+  EXPECT_EQ(writer.calls, size_t(1));
+  EXPECT_EQ(writer.len, size_t(3));
+  EXPECT_STREQ(writer.out, "012");
+  close_short.release();
   ASSERT_THAT(LIBC_NAMESPACE::fclose(f), Fails(EIO, EOF));
 
   // A write hook returning 0 immediately reports EIO on flush and close.
