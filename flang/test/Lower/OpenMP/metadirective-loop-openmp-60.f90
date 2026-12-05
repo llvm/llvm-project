@@ -9,7 +9,7 @@
 ! CHECK: %[[I:.*]]:2 = hlfir.declare {{.*}}metadirective_simd_v60Ei
 ! CHECK: omp.simd private(@[[PRIVATE]] %[[I]]#0 ->
 ! CHECK-SAME: %[[I_PRIV:[^ ]+]] : !fir.ref<i32>) {
-! CHECK: omp.loop_nest (%[[IV:.*]]) : i32
+! CHECK: omp.loop_nest (%[[IV:.*]]) : i32 = (%{{.*}}) to (%[[BOUND:.*]]) inclusive step (%[[STEP:.*]]) {
 ! CHECK: %[[I_DECL:.*]]:2 = hlfir.declare %[[I_PRIV]]
 ! CHECK: hlfir.assign %[[IV]] to %[[I_DECL]]#0
 ! CHECK: %[[VALUE:.*]] = fir.load %[[I_DECL]]#0
@@ -18,8 +18,6 @@
 ! CHECK: %[[ELEMENT:.*]] = hlfir.designate
 ! CHECK-SAME: (%[[INDEX_I64]])
 ! CHECK: hlfir.assign %[[VALUE]] to %[[ELEMENT]]
-! CHECK: %[[BOUND:.*]] = fir.load %[[N]]#0
-! CHECK: %[[STEP:.*]] = arith.constant 1 : i32
 ! CHECK: %[[NEXT:.*]] = arith.addi %[[IV]], %[[STEP]] : i32
 ! CHECK: %[[ZERO:.*]] = arith.constant 0 : i32
 ! CHECK: %[[NEG:.*]] = arith.cmpi slt, %[[STEP]], %[[ZERO]] : i32

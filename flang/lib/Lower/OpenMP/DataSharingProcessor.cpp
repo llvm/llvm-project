@@ -389,10 +389,30 @@ void DataSharingProcessor::insertLastPrivateCompare(mlir::Operation *op) {
 
   if (mlir::isa<mlir::omp::WsloopOp>(op) || mlir::isa<mlir::omp::SimdOp>(op) ||
       mlir::isa<mlir::omp::TaskloopWrapperOp>(op)) {
-    mlir::omp::LoopRelatedClauseOps result;
-    llvm::SmallVector<const semantics::Symbol *> iv;
-    collectLoopRelatedInfo(converter, converter.getCurrentLocation(), eval,
-                           getNestedDoConstruct(eval), clauses, result, iv);
+    // Use the loop-entry bounds and steps. Recomputing them here could use
+    // modified private variables and cause race problem.
+    llvm::SmallVector<mlir::Value> upperBounds(loopOp.getLoopUpperBounds());
+    llvm::SmallVector<mlir::Value> steps(loopOp.getLoopSteps());
+    auto isHostEvalArg = [](mlir::Value value) {
+      auto arg = mlir::dyn_cast<mlir::BlockArgument>(value);
+      if (!arg)
+        return false;
+      auto iface = mlir::dyn_cast<mlir::omp::BlockArgOpenMPOpInterface>(
+          arg.getOwner()->getParentOp());
+      return iface && llvm::is_contained(iface.getHostEvalBlockArgs(), arg);
+    };
+    // The omp.target verifier forbids direct use of host_eval arguments in
+    // arithmetic operations. If an upper bound or step is such an argument,
+    // re-evaluate the bounds and steps instead.
+    if (llvm::any_of(upperBounds, isHostEvalArg) ||
+        llvm::any_of(steps, isHostEvalArg)) {
+      mlir::omp::LoopRelatedClauseOps result;
+      llvm::SmallVector<const semantics::Symbol *> iv;
+      collectLoopRelatedInfo(converter, converter.getCurrentLocation(), eval,
+                             getNestedDoConstruct(eval), clauses, result, iv);
+      upperBounds = std::move(result.loopUpperBounds);
+      steps = std::move(result.loopSteps);
+    }
 
     // Update the original variable just before exiting the worksharing
     // loop. Conversion as follows:
@@ -417,8 +437,8 @@ void DataSharingProcessor::insertLastPrivateCompare(mlir::Operation *op) {
     mlir::Value cmpOp;
     llvm::SmallVector<mlir::Value> vs;
     vs.reserve(loopOp.getIVs().size());
-    for (auto [iv, ub, step] : llvm::zip_equal(
-             loopOp.getIVs(), result.loopUpperBounds, result.loopSteps)) {
+    for (auto [iv, ub, step] :
+         llvm::zip_equal(loopOp.getIVs(), upperBounds, steps)) {
       // v = iv + step
       // cmp = step < 0 ? v < ub : v > ub
       mlir::Value v = mlir::arith::AddIOp::create(firOpBuilder, loc, iv, step);
