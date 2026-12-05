@@ -1,0 +1,97 @@
+# REQUIRES: sparc
+## R_SPARC_OLO10 holds a secondary addend in the upper 24 bits of the type
+## field. The result is the low 10 bits of S + A plus that secondary addend,
+## which must fit in a signed 13-bit field. llvm-mc cannot write the secondary
+## addend, so the input is made with yaml2obj.
+
+# RUN: yaml2obj --docnum=1 %s -o %t1.o
+# RUN: ld.lld %t1.o --defsym=x=0x12345678 -o %t1
+# RUN: llvm-objdump -d --no-show-raw-insn --no-print-imm-hex %t1 | FileCheck %s
+
+# CHECK:      or %g1, 656, %g1
+# CHECK-NEXT: ld [%g1+624], %g2
+# CHECK-NEXT: or %g1, 632, %g1
+# CHECK-NEXT: or %g1, 4095, %g1
+# CHECK-NEXT: or %g1, -4096, %g1
+
+# RUN: yaml2obj --docnum=2 %s -o %t2.o
+# RUN: not ld.lld --threads=1 %t2.o --defsym=x=0x12345678 -o /dev/null 2>&1 | \
+# RUN:   FileCheck %s --check-prefix=ERR --implicit-check-not=error:
+
+# ERR: error: {{.*}}:(.text+0x0): relocation R_SPARC_OLO10 out of range: 4096 is not in [-4096, 4095]; references 'x'
+# ERR: error: {{.*}}:(.text+0x4): relocation R_SPARC_OLO10 out of range: -4097 is not in [-4096, 4095]; references 'x'
+
+## The low 10 bits of x + 0x10 are 648, plus 8.
+## The low 10 bits of x are 632, minus 8.
+## No secondary addend.
+## x + 0x187 and x + 0x188 have the low 10 bits 1023 and 0, at the two ends of
+## the field with secondary addends of 3072 and -4096.
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2MSB
+  Type:    ET_REL
+  Machine: EM_SPARCV9
+Sections:
+  - Name:         .text
+    Type:         SHT_PROGBITS
+    Flags:        [ SHF_ALLOC, SHF_EXECINSTR ]
+    AddressAlign: 4
+    Content:      82106000C4006000821060008210600082106000
+  - Name:         .rela.text
+    Type:         SHT_RELA
+    Info:         .text
+    Relocations:
+      - Offset: 0x0
+        Symbol: x
+        Type:   0x821
+        Addend: 0x10
+      - Offset: 0x4
+        Symbol: x
+        Type:   0xfffff821
+        Addend: 0
+      - Offset: 0x8
+        Symbol: x
+        Type:   R_SPARC_OLO10
+        Addend: 0
+      - Offset: 0xc
+        Symbol: x
+        Type:   0xc0021
+        Addend: 0x187
+      - Offset: 0x10
+        Symbol: x
+        Type:   0xfff00021
+        Addend: 0x188
+Symbols:
+  - Name:    x
+    Binding: STB_GLOBAL
+
+## Secondary addends of 3073 and -4097 at the two ends of the field are out of
+## range.
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2MSB
+  Type:    ET_REL
+  Machine: EM_SPARCV9
+Sections:
+  - Name:         .text
+    Type:         SHT_PROGBITS
+    Flags:        [ SHF_ALLOC, SHF_EXECINSTR ]
+    AddressAlign: 4
+    Content:      8210600082106000
+  - Name:         .rela.text
+    Type:         SHT_RELA
+    Info:         .text
+    Relocations:
+      - Offset: 0x0
+        Symbol: x
+        Type:   0xc0121
+        Addend: 0x187
+      - Offset: 0x4
+        Symbol: x
+        Type:   0xffefff21
+        Addend: 0x188
+Symbols:
+  - Name:    x
+    Binding: STB_GLOBAL
