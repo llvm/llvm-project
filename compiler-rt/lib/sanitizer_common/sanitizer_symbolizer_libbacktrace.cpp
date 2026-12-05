@@ -142,8 +142,8 @@ static void SymbolizeDataCallback(void *vdata, uintptr_t, const char *symname,
   }
 }
 
-static void ErrorCallback(void *, const char *msg, int) {
-  VReport(2, "Libbacktrace error callback: %s\n", msg);
+static void ErrorCallback(void*, const char* msg, int errnum) {
+  VReport(2, "Libbacktrace error callback: %s (errnum: %d)\n", msg, errnum);
 }
 }  // extern "C"
 
