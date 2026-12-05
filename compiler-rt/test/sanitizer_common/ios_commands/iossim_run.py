@@ -27,20 +27,6 @@ for e in [
     if e in os.environ and simctl_version not in os.environ:
         os.environ[simctl_version] = os.environ[e]
 
-find_atos_cmd = "xcrun -sdk iphonesimulator -f atos"
-atos_path = (
-    subprocess.run(
-        find_atos_cmd.split(),
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        check=True,
-    )
-    .stdout.decode()
-    .strip()
-)
-for san in ["ASAN", "TSAN", "UBSAN", "LSAN"]:
-    os.environ[f"SIMCTL_CHILD_{san}_SYMBOLIZER_PATH"] = atos_path
-
 prog = sys.argv[1]
 exit_code = None
 if prog == "rm":
