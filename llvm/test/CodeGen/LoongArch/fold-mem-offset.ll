@@ -247,11 +247,10 @@ define signext i32 @test_addi_chain_medium_offset(ptr %p, iGRLen %x, iGRLen %y) 
 define i32 @test_scaled_index_ldx(ptr %p, iGRLen %x, iGRLen %y) {
 ; LA64-LABEL: test_scaled_index_ldx:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    addi.d $a0, $a0, 400
 ; LA64-NEXT:    alsl.d $a1, $a1, $a0, 2
-; LA64-NEXT:    ld.w $a1, $a1, 40
-; LA64-NEXT:    slli.d $a2, $a2, 2
-; LA64-NEXT:    ldx.w $a0, $a0, $a2
+; LA64-NEXT:    ld.w $a1, $a1, 440
+; LA64-NEXT:    alsl.d $a0, $a2, $a0, 2
+; LA64-NEXT:    ld.w $a0, $a0, 400
 ; LA64-NEXT:    add.w $a0, $a1, $a0
 ; LA64-NEXT:    ret
 ;

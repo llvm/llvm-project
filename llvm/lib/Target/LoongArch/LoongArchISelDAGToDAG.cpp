@@ -378,6 +378,17 @@ bool LoongArchDAGToDAGISel::isRegRegAddrProfitable(SDNode *Add) const {
     // The address is materialized for this user.
     return false;
   }
+
+  // The shift may be folded into ALSL instead of being materialized for LDX.
+  // When the base carries a constant that fits a load/store immediate, the ALSL
+  // form lets the offset fold absorb it.
+  // See also LoongArchFoldMemOffsetPass.
+  SDValue Base =
+      IsAlslShift(Add->getOperand(0)) ? Add->getOperand(1) : Add->getOperand(0);
+  if (CurDAG->isBaseWithConstantOffset(Base) &&
+      isInt<12>(cast<ConstantSDNode>(Base.getOperand(1))->getSExtValue()))
+    return false;
+
   return true;
 }
 
