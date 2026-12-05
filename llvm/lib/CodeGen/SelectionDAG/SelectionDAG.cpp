@@ -172,12 +172,10 @@ bool ISD::isConstantSplatVector(SDValue V, APInt &SplatVal) {
 // FIXME: AllOnes and AllZeros duplicate a lot of code. Could these be
 // specializations of the more general isConstantSplatVector()?
 
-bool ISD::isConstantSplatVectorAllOnes(SDValue V, bool BuildVectorOnly) {
-  // Look through a bit convert.
-  while (V.getOpcode() == ISD::BITCAST)
-    V = V.getOperand(0);
+bool ISD::isConstantSplatVectorAllOnes(SDValue V) {
+  V = peekThroughBitcasts(V);
 
-  if (!BuildVectorOnly && V.getOpcode() == ISD::SPLAT_VECTOR) {
+  if (V.getOpcode() == ISD::SPLAT_VECTOR) {
     APInt SplatVal;
     return isConstantSplatVector(V, SplatVal) && SplatVal.isAllOnes();
   }
@@ -219,12 +217,10 @@ bool ISD::isConstantSplatVectorAllOnes(SDValue V, bool BuildVectorOnly) {
   return true;
 }
 
-bool ISD::isConstantSplatVectorAllZeros(SDValue V, bool BuildVectorOnly) {
-  // Look through a bit convert.
-  while (V.getOpcode() == ISD::BITCAST)
-    V = V.getOperand(0);
+bool ISD::isConstantSplatVectorAllZeros(SDValue V) {
+  V = peekThroughBitcasts(V);
 
-  if (!BuildVectorOnly && V.getOpcode() == ISD::SPLAT_VECTOR) {
+  if (V.getOpcode() == ISD::SPLAT_VECTOR) {
     APInt SplatVal;
     return isConstantSplatVector(V, SplatVal) && SplatVal.isZero();
   }
@@ -257,14 +253,6 @@ bool ISD::isConstantSplatVectorAllZeros(SDValue V, bool BuildVectorOnly) {
   if (IsAllUndef)
     return false;
   return true;
-}
-
-bool ISD::isBuildVectorAllOnes(SDValue V) {
-  return isConstantSplatVectorAllOnes(V, /*BuildVectorOnly*/ true);
-}
-
-bool ISD::isBuildVectorAllZeros(SDValue V) {
-  return isConstantSplatVectorAllZeros(V, /*BuildVectorOnly*/ true);
 }
 
 bool ISD::isBuildVectorOfConstantSDNodes(SDValue V) {

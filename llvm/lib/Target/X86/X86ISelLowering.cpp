@@ -4916,7 +4916,7 @@ static SDValue insert1BitVector(SDValue Op, SelectionDAG &DAG,
 
   // Inserting into the lsbs of a zero vector is legal. ISel will insert shifts
   // if necessary.
-  if (IdxVal == 0 && ISD::isBuildVectorAllZeros(Vec)) {
+  if (IdxVal == 0 && ISD::isConstantSplatVectorAllZeros(Vec)) {
     // May need to promote to a legal type.
     Op = DAG.getNode(ISD::INSERT_SUBVECTOR, dl, WideOpVT,
                      DAG.getConstant(0, dl, WideOpVT),
@@ -4957,10 +4957,11 @@ static SDValue insert1BitVector(SDValue Op, SelectionDAG &DAG,
     return DAG.getNode(ISD::EXTRACT_SUBVECTOR, dl, OpVT, SubVec, ZeroIdx);
   }
 
-  if (ISD::isBuildVectorAllZeros(Vec)) {
+  if (ISD::isConstantSplatVectorAllZeros(Vec)) {
     assert(IdxVal != 0 && "Unexpected index");
     // If upper elements of Vec are known undef, then just shift into place.
-    if (llvm::all_of(Vec->ops().slice(IdxVal + SubVecNumElems),
+    if (Vec.getOpcode() == ISD::BUILD_VECTOR &&
+        llvm::all_of(Vec->ops().slice(IdxVal + SubVecNumElems),
                      [](SDValue V) { return V.isUndef(); })) {
       SubVec = DAG.getNode(X86ISD::KSHIFTL, dl, WideOpVT, SubVec,
                            DAG.getTargetConstant(IdxVal, dl, MVT::i8));
@@ -5490,7 +5491,7 @@ bool X86TargetLowering::isTargetCanonicalSelect(SDNode *N) const {
   EVT CondVT = Cond.getValueType();
   return N->getOpcode() == ISD::VSELECT && Subtarget.hasAVX512() &&
          CondVT.getVectorElementType() == MVT::i1 &&
-         ISD::isBuildVectorAllZeros(RHS);
+         ISD::isConstantSplatVectorAllZeros(RHS);
 }
 
 // Extract raw constant bits from constant pools.
@@ -5913,7 +5914,7 @@ static SDValue IsNOT(SDValue V, SelectionDAG &DAG) {
 
   // Match not(xor X, -1) -> X.
   if (V.getOpcode() == ISD::XOR &&
-      (ISD::isBuildVectorAllOnes(V.getOperand(1)) ||
+      (ISD::isConstantSplatVectorAllOnes(V.getOperand(1)) ||
        isAllOnesConstant(V.getOperand(1))))
     return V.getOperand(0);
 
@@ -5929,8 +5930,8 @@ static SDValue IsNOT(SDValue V, SelectionDAG &DAG) {
 
   // Match not(pcmpgt(C, X)) -> pcmpgt(X, C - 1).
   if (V.getOpcode() == X86ISD::PCMPGT &&
-      !ISD::isBuildVectorAllZeros(V.getOperand(0)) &&
-      !ISD::isBuildVectorAllOnes(V.getOperand(0)) &&
+      !ISD::isConstantSplatVectorAllZeros(V.getOperand(0)) &&
+      !ISD::isConstantSplatVectorAllOnes(V.getOperand(0)) &&
       V.getOperand(0).hasOneUse()) {
     APInt UndefElts;
     SmallVector<APInt> EltBits;
@@ -6430,8 +6431,8 @@ static void computeZeroableShuffleElements(ArrayRef<int> Mask,
   V1 = peekThroughBitcasts(V1);
   V2 = peekThroughBitcasts(V2);
 
-  bool V1IsZero = ISD::isBuildVectorAllZeros(V1);
-  bool V2IsZero = ISD::isBuildVectorAllZeros(V2);
+  bool V1IsZero = ISD::isConstantSplatVectorAllZeros(V1);
+  bool V2IsZero = ISD::isConstantSplatVectorAllZeros(V2);
 
   int VectorSizeInBits = V1.getValueSizeInBits();
   int ScalarSizeInBits = VectorSizeInBits / Size;
@@ -6892,7 +6893,7 @@ static bool getFauxShuffleMask(SDValue N, const APInt &DemandedElts,
     }
     Ops.push_back(Src);
     Ops.append(SubInputs.begin(), SubInputs.end());
-    if (ISD::isBuildVectorAllZeros(Src))
+    if (ISD::isConstantSplatVectorAllZeros(Src))
       Mask.append(NumElts, SM_SentinelZero);
     else
       for (int i = 0; i != (int)NumElts; ++i)
@@ -7938,7 +7939,7 @@ static SDValue EltsFromConsecutiveLoads(EVT VT, ArrayRef<SDValue> Elts,
       UndefMask.setBit(i);
       continue;
     }
-    if (X86::isZeroNode(Elt) || ISD::isBuildVectorAllZeros(Elt)) {
+    if (X86::isZeroNode(Elt) || ISD::isConstantSplatVectorAllZeros(Elt)) {
       ZeroMask.setBit(i);
       continue;
     }
@@ -8789,7 +8790,8 @@ static SDValue LowerBUILD_VECTORvXi1(SDValue Op, const SDLoc &dl,
   MVT VT = Op.getSimpleValueType();
   assert((VT.getVectorElementType() == MVT::i1) &&
          "Unexpected type in LowerBUILD_VECTORvXi1!");
-  if (ISD::isBuildVectorAllZeros(Op) || ISD::isBuildVectorAllOnes(Op))
+  if (ISD::isConstantSplatVectorAllZeros(Op) ||
+      ISD::isConstantSplatVectorAllOnes(Op))
     return Op;
 
   uint64_t Undefs = 0;
@@ -9184,13 +9186,13 @@ static SDValue materializeVectorConstant(SDValue Op, const SDLoc &DL,
   MVT VT = Op.getSimpleValueType();
 
   // Vectors containing all zeros can be matched by pxor and xorps.
-  if (ISD::isBuildVectorAllZeros(Op))
+  if (ISD::isConstantSplatVectorAllZeros(Op))
     return Op;
 
   // Vectors containing all ones can be matched by pcmpeqd on 128-bit width
   // vectors or broken into v4i32 operations on 256-bit vectors. AVX2 can use
   // vpcmpeqd on 256-bit vectors.
-  if (Subtarget.hasSSE2() && ISD::isBuildVectorAllOnes(Op)) {
+  if (Subtarget.hasSSE2() && ISD::isConstantSplatVectorAllOnes(Op)) {
     if (VT == MVT::v4i32 || VT == MVT::v8i32 || VT == MVT::v16i32)
       return Op;
 
@@ -10033,7 +10035,7 @@ static SDValue LowerAVXCONCAT_VECTORS(SDValue Op, const SDLoc &dl,
         ++NumZero;
         Undefs.insert(SubVec);
       }
-    } else if (ISD::isBuildVectorAllZeros(SubVec)) {
+    } else if (ISD::isConstantSplatVectorAllZeros(SubVec)) {
       ++NumZero;
     } else {
       assert(I < sizeof(NonZeros) * CHAR_BIT); // Ensure the shift is in range.
@@ -10092,7 +10094,7 @@ static SDValue LowerCONCAT_VECTORSvXi1(SDValue Op, const SDLoc &dl,
     if (SubVec.isUndef())
       continue;
     assert(i < sizeof(NonZeros) * CHAR_BIT); // Ensure the shift is in range.
-    if (ISD::isBuildVectorAllZeros(SubVec))
+    if (ISD::isConstantSplatVectorAllZeros(SubVec))
       Zeros |= (uint64_t)1 << i;
     else
       NonZeros |= (uint64_t)1 << i;
@@ -11459,8 +11461,8 @@ static bool matchShuffleAsBlend(MVT VT, SDValue V1, SDValue V2,
                                 MutableArrayRef<int> Mask,
                                 const APInt &Zeroable, bool &ForceV1Zero,
                                 bool &ForceV2Zero, uint64_t &BlendMask) {
-  bool V1IsZeroOrUndef = V1.isUndef() || ISD::isBuildVectorAllZeros(V1);
-  bool V2IsZeroOrUndef = V2.isUndef() || ISD::isBuildVectorAllZeros(V2);
+  bool V1IsZeroOrUndef = V1.isUndef() || ISD::isConstantSplatVectorAllZeros(V1);
+  bool V2IsZeroOrUndef = V2.isUndef() || ISD::isConstantSplatVectorAllZeros(V2);
 
   BlendMask = 0;
   ForceV1Zero = false, ForceV2Zero = false;
@@ -11549,7 +11551,8 @@ static SDValue lowerShuffleAsBlend(const SDLoc &DL, MVT VT, SDValue V1,
                            BlendMask))
     return SDValue();
 
-  // Create a REAL zero vector - ISD::isBuildVectorAllZeros allows UNDEFs.
+  // Create a REAL zero vector - ISD::isConstantSplatVectorAllZeros allows
+  // UNDEFs.
   if (ForceV1Zero)
     V1 = getZeroVector(VT, Subtarget, DAG, DL);
   if (ForceV2Zero)
@@ -11893,7 +11896,8 @@ static SDValue lowerShuffleAsPermuteAndUnpack(const SDLoc &DL, MVT VT,
 
   // If we're shuffling with a zero vector then we're better off not doing
   // VECTOR_SHUFFLE(UNPCK()) as we lose track of those zero elements.
-  if (ISD::isBuildVectorAllZeros(V1) || ISD::isBuildVectorAllZeros(V2))
+  if (ISD::isConstantSplatVectorAllZeros(V1) ||
+      ISD::isConstantSplatVectorAllZeros(V2))
     return SDValue();
 
   // If none of the unpack-rooted lowerings worked (or were profitable) try an
@@ -16035,7 +16039,7 @@ static SDValue lowerV2X128Shuffle(const SDLoc &DL, MVT VT, SDValue V1,
       return SDValue();
   }
 
-  bool V2IsZero = !V2.isUndef() && ISD::isBuildVectorAllZeros(V2);
+  bool V2IsZero = !V2.isUndef() && ISD::isConstantSplatVectorAllZeros(V2);
 
   SmallVector<int, 4> WidenedMask;
   if (!canWidenShuffleElements(Mask, Zeroable, V2IsZero, WidenedMask))
@@ -16768,7 +16772,8 @@ static SDValue lowerShuffleWithSHUFPD(const SDLoc &DL, MVT VT, SDValue V1,
                               Mask, Zeroable))
     return SDValue();
 
-  // Create a REAL zero vector - ISD::isBuildVectorAllZeros allows UNDEFs.
+  // Create a REAL zero vector - ISD::isConstantSplatVectorAllZeros allows
+  // UNDEFs.
   if (ForceV1Zero)
     V1 = getZeroVector(VT, Subtarget, DAG, DL);
   if (ForceV2Zero)
@@ -18796,7 +18801,7 @@ static SDValue lowerVECTOR_SHUFFLE(SDValue Op, const X86Subtarget &Subtarget,
   if (Zeroable.isAllOnes())
     return getZeroVector(VT, Subtarget, DAG, DL);
 
-  bool V2IsZero = !V2IsUndef && ISD::isBuildVectorAllZeros(V2);
+  bool V2IsZero = !V2IsUndef && ISD::isConstantSplatVectorAllZeros(V2);
 
   // Try to collapse shuffles into using a vector type with fewer elements but
   // wider element types. We cap this to not form integers or floating point
@@ -18834,8 +18839,8 @@ static SDValue lowerVECTOR_SHUFFLE(SDValue Op, const X86Subtarget &Subtarget,
             WidenedMask[i] = i + NewNumElts;
             UsedZeroVector = true;
           }
-        // Ensure all elements of V2 are zero - isBuildVectorAllZeros permits
-        // some elements to be undef.
+        // Ensure all elements of V2 are zero -
+        // ISD::isConstantSplatVectorAllZeros permits some elements to be undef.
         if (UsedZeroVector)
           V2 = getZeroVector(NewVT, Subtarget, DAG, DL);
       }
@@ -19539,7 +19544,7 @@ SDValue X86TargetLowering::LowerINSERT_VECTOR_ELT(SDValue Op,
   assert(VT.is128BitVector() && "Only 128-bit vector types should be left!");
 
   // This will be just movw/movd/movq/movsh/movss/movsd.
-  if (IdxVal == 0 && ISD::isBuildVectorAllZeros(N0)) {
+  if (IdxVal == 0 && ISD::isConstantSplatVectorAllZeros(N0)) {
     if (EltVT == MVT::i32 || EltVT == MVT::f32 || EltVT == MVT::f64 ||
         EltVT == MVT::f16 || EltVT == MVT::i64) {
       N1 = DAG.getNode(ISD::SCALAR_TO_VECTOR, dl, VT, N1);
@@ -25035,7 +25040,7 @@ static SDValue LowerVSETCC(SDValue Op, const X86Subtarget &Subtarget,
 
   // (X & Y) != 0 --> (X & Y) == Y iff Y is power-of-2.
   // Revert part of the simplifySetCCWithAnd combine, to avoid an invert.
-  if (Cond == ISD::SETNE && ISD::isBuildVectorAllZeros(Op1)) {
+  if (Cond == ISD::SETNE && ISD::isConstantSplatVectorAllZeros(Op1)) {
     SDValue BC0 = peekThroughBitcasts(Op0);
     if (BC0.getOpcode() == ISD::AND &&
         isConstantPowerOf2(BC0.getOperand(1), VT.getScalarSizeInBits(),
@@ -25165,7 +25170,7 @@ static SDValue LowerVSETCC(SDValue Op, const X86Subtarget &Subtarget,
 
       // Special case for sign bit test. We can use a v4i32 PCMPGT and shuffle
       // the odd elements over the even elements.
-      if (!FlipSigns && !Invert && ISD::isBuildVectorAllZeros(Op0)) {
+      if (!FlipSigns && !Invert && ISD::isConstantSplatVectorAllZeros(Op0)) {
         Op0 = DAG.getConstant(0, dl, MVT::v4i32);
         Op1 = DAG.getBitcast(MVT::v4i32, Op1);
 
@@ -25176,7 +25181,7 @@ static SDValue LowerVSETCC(SDValue Op, const X86Subtarget &Subtarget,
         return DAG.getBitcast(VT, Result);
       }
 
-      if (!FlipSigns && !Invert && ISD::isBuildVectorAllOnes(Op1)) {
+      if (!FlipSigns && !Invert && ISD::isConstantSplatVectorAllOnes(Op1)) {
         Op0 = DAG.getBitcast(MVT::v4i32, Op0);
         Op1 = DAG.getAllOnesConstant(dl, MVT::v4i32);
 
@@ -27755,7 +27760,7 @@ SDValue X86TargetLowering::LowerINTRINSIC_WO_CHAIN(SDValue Op,
       SDValue Mask = Op.getOperand(3);
       SDValue DataToCompress = Op.getOperand(1);
       SDValue PassThru = Op.getOperand(2);
-      if (ISD::isBuildVectorAllOnes(Mask)) // return data as is
+      if (ISD::isConstantSplatVectorAllOnes(Mask)) // return data as is
         return Op.getOperand(1);
 
       // Avoid false dependency.
@@ -27905,7 +27910,7 @@ SDValue X86TargetLowering::LowerINTRINSIC_WO_CHAIN(SDValue Op,
       SDValue PassThru = Op.getOperand(2);
       SDValue Mask = Op.getOperand(3);
 
-      if (ISD::isBuildVectorAllOnes(Mask))
+      if (ISD::isConstantSplatVectorAllOnes(Mask))
         return DAG.getNode(IntrData->Opc0, dl, Op.getValueType(), Src);
 
       // Break false dependency.
@@ -28264,7 +28269,7 @@ static SDValue getAVX2GatherNode(unsigned Opc, SDValue Op, SelectionDAG &DAG,
   // If source is undef or we know it won't be used, use a zero vector
   // to break register dependency.
   // TODO: use undef instead and let BreakFalseDeps deal with it?
-  if (Src.isUndef() || ISD::isBuildVectorAllOnes(Mask))
+  if (Src.isUndef() || ISD::isConstantSplatVectorAllOnes(Mask))
     Src = getZeroVector(Op.getSimpleValueType(), Subtarget, DAG, dl);
 
   // Cast mask to an integer type.
@@ -28305,7 +28310,7 @@ static SDValue getGatherNode(SDValue Op, SelectionDAG &DAG,
   // If source is undef or we know it won't be used, use a zero vector
   // to break register dependency.
   // TODO: use undef instead and let BreakFalseDeps deal with it?
-  if (Src.isUndef() || ISD::isBuildVectorAllOnes(Mask))
+  if (Src.isUndef() || ISD::isConstantSplatVectorAllOnes(Mask))
     Src = getZeroVector(Op.getSimpleValueType(), Subtarget, DAG, dl);
 
   MemIntrinsicSDNode *MemIntr = cast<MemIntrinsicSDNode>(Op);
@@ -34563,7 +34568,8 @@ static SDValue ExtendToType(SDValue InOp, MVT NVT, SelectionDAG &DAG,
   SDLoc dl(InOp);
   if (InOp.getOpcode() == ISD::CONCAT_VECTORS && InOp.getNumOperands() == 2) {
     SDValue N1 = InOp.getOperand(1);
-    if ((ISD::isBuildVectorAllZeros(N1) && FillWithZeroes) || N1.isUndef()) {
+    if ((ISD::isConstantSplatVectorAllZeros(N1) && FillWithZeroes) ||
+        N1.isUndef()) {
       InOp = InOp.getOperand(0);
       InVT = InOp.getSimpleValueType();
       InNumElts = InVT.getVectorNumElements();
@@ -34661,7 +34667,7 @@ static SDValue LowerMLOAD(SDValue Op, const X86Subtarget &Subtarget,
   // Handle AVX masked loads which don't support passthru other than 0.
   if (MaskVT.getVectorElementType() != MVT::i1) {
     // We also allow undef in the isel pattern.
-    if (PassThru.isUndef() || ISD::isBuildVectorAllZeros(PassThru))
+    if (PassThru.isUndef() || ISD::isConstantSplatVectorAllZeros(PassThru))
       return Op;
 
     SDValue NewLoad = DAG.getMaskedLoad(
@@ -43139,7 +43145,7 @@ static SDValue combineX86ShufflesRecursively(
     return DAG.getUNDEF(RootVT);
   if (all_of(Mask, [](int Idx) { return Idx < 0; }))
     return getZeroVector(RootVT, Subtarget, DAG, DL);
-  if (Ops.size() == 1 && ISD::isBuildVectorAllOnes(Ops[0]) &&
+  if (Ops.size() == 1 && ISD::isConstantSplatVectorAllOnes(Ops[0]) &&
       !llvm::is_contained(Mask, SM_SentinelZero))
     return getOnesVector(RootVT, DAG, DL);
 
@@ -43251,7 +43257,7 @@ static SDValue combineX86ShufflesRecursively(
     return DAG.getUNDEF(RootVT);
   if (all_of(Mask, [](int Idx) { return Idx < 0; }))
     return getZeroVector(RootVT, Subtarget, DAG, DL);
-  if (Ops.size() == 1 && ISD::isBuildVectorAllOnes(Ops[0]) &&
+  if (Ops.size() == 1 && ISD::isConstantSplatVectorAllOnes(Ops[0]) &&
       !llvm::is_contained(Mask, SM_SentinelZero))
     return getOnesVector(RootVT, DAG, DL);
 
@@ -43680,7 +43686,8 @@ static SDValue canonicalizeShuffleWithOp(SDValue N, SelectionDAG &DAG,
     // bitcasts. Other constant build vectors do not peek through bitcasts. Only
     // merge with target shuffles if it has one use so shuffle combining is
     // likely to kick in. Shuffles of splats are expected to be removed.
-    return ISD::isBuildVectorAllOnes(Op) || ISD::isBuildVectorAllZeros(Op) ||
+    return ISD::isConstantSplatVectorAllOnes(Op) ||
+           ISD::isConstantSplatVectorAllZeros(Op) ||
            ISD::isBuildVectorOfConstantSDNodes(Op) ||
            ISD::isBuildVectorOfConstantFPSDNodes(Op) ||
            getTargetConstantFromNode(dyn_cast<LoadSDNode>(Op)) ||
@@ -46656,7 +46663,7 @@ bool X86TargetLowering::SimplifyDemandedBitsForTargetNode(
   }
   case X86ISD::PCMPGT:
     // icmp sgt(0, R) == ashr(R, BitWidth-1).
-    if (ISD::isBuildVectorAllZeros(Op.getOperand(0))) {
+    if (ISD::isConstantSplatVectorAllZeros(Op.getOperand(0))) {
       // iff we only need the signbit then we can use R directly.
       if (OriginalDemandedBits.isSignMask())
         return TLO.CombineTo(Op, Op.getOperand(1));
@@ -46929,7 +46936,7 @@ SDValue X86TargetLowering::SimplifyMultipleUseDemandedBitsForTargetNode(
     // icmp sgt(0, R) == ashr(R, BitWidth-1).
     // iff we only need the sign bit then we can use R directly.
     if (DemandedBits.isSignMask() &&
-        ISD::isBuildVectorAllZeros(Op.getOperand(0)))
+        ISD::isConstantSplatVectorAllZeros(Op.getOperand(0)))
       return Op.getOperand(1);
     break;
   case X86ISD::BLENDV: {
@@ -47381,7 +47388,8 @@ static bool checkBitcastSrcVectorSize(SDValue Src, unsigned Size,
            checkBitcastSrcVectorSize(Src.getOperand(2), Size, AllowTruncate,
                                      Depth + 1);
   case ISD::BUILD_VECTOR:
-    return ISD::isBuildVectorAllZeros(Src) || ISD::isBuildVectorAllOnes(Src);
+    return ISD::isConstantSplatVectorAllZeros(Src) ||
+           ISD::isConstantSplatVectorAllOnes(Src);
   }
   return false;
 }
@@ -47409,7 +47417,7 @@ static SDValue adjustBitcastSrcVectorSSE1(SelectionDAG &DAG, SDValue Src,
   switch (Src.getOpcode()) {
   case ISD::SETCC:
     if (Src.getOperand(0).getValueType() == MVT::v4i32 &&
-        ISD::isBuildVectorAllZeros(Src.getOperand(1)) &&
+        ISD::isConstantSplatVectorAllZeros(Src.getOperand(1)) &&
         Src.getOperandCondCode(2) == ISD::SETLT) {
       SDValue Op0 = Src.getOperand(0);
       if (ISD::isNormalLoad(Op0.getNode()))
@@ -47496,7 +47504,7 @@ static SDValue combineBitcastvxi1(SelectionDAG &DAG, EVT VT, SDValue Src,
   // directly with vpmovmskb/vmovmskps/vmovmskpd.
   if (Src.getOpcode() == ISD::SETCC && Src.hasOneUse() &&
       Src.getOperandCondCode(2) == ISD::SETLT &&
-      ISD::isBuildVectorAllZeros(Src.getOperand(1))) {
+      ISD::isConstantSplatVectorAllZeros(Src.getOperand(1))) {
     EVT CmpVT = Src.getOperand(0).getValueType();
     EVT EltVT = CmpVT.getVectorElementType();
     if (CmpVT.getSizeInBits() <= 256 &&
@@ -47928,7 +47936,7 @@ static SDValue combineBitcast(SDNode *N, SelectionDAG &DAG,
       // such a concat or we'll get into a loop with SimplifyDemandedBits.
       if (N0.getOpcode() == ISD::CONCAT_VECTORS) {
         SDValue LastOp = N0.getOperand(N0.getNumOperands() - 1);
-        if (ISD::isBuildVectorAllZeros(LastOp)) {
+        if (ISD::isConstantSplatVectorAllZeros(LastOp)) {
           SrcVT = LastOp.getValueType();
           unsigned NumConcats = 8 / SrcVT.getVectorNumElements();
           SmallVector<SDValue, 4> Ops(N0->ops());
@@ -49951,7 +49959,7 @@ static SDValue combineSelect(SDNode *N, SelectionDAG &DAG,
   // Fold vselect(mask, vtrunc(x), 0) to vmtrunc for masked vpmovqb.
   if (Subtarget.hasAVX512() && CondVT.isVector() &&
       CondVT.getVectorElementType() == MVT::i1 &&
-      ISD::isBuildVectorAllZeros(RHS) && LHS.hasOneUse()) {
+      ISD::isConstantSplatVectorAllZeros(RHS) && LHS.hasOneUse()) {
     if (LHS.getOpcode() == X86ISD::VTRUNC) {
       SDValue TruncSrc = LHS.getOperand(0);
       EVT TruncSrcVT = TruncSrc.getValueType();
@@ -49977,7 +49985,7 @@ static SDValue combineSelect(SDNode *N, SelectionDAG &DAG,
              TLI.isTypeLegal(Op.getOperand(0).getValueType()) &&
              Op.hasOneUse() && Op.getOperand(0).hasOneUse() &&
              (Op.getOperand(0).getOpcode() != X86ISD::VPERMV3 ||
-              ISD::isBuildVectorAllZeros(Alt));
+              ISD::isConstantSplatVectorAllZeros(Alt));
     };
 
     bool SelectableLHS = SelectableOp(LHS, RHS);
@@ -50078,7 +50086,8 @@ static SDValue combineSelect(SDNode *N, SelectionDAG &DAG,
   // swapping the operands and inverting the condition.
   if (N->getOpcode() == ISD::VSELECT && Cond.hasOneUse() &&
       Subtarget.hasAVX512() && CondVT.getVectorElementType() == MVT::i1 &&
-      ISD::isBuildVectorAllZeros(LHS) && !ISD::isBuildVectorAllZeros(RHS)) {
+      ISD::isConstantSplatVectorAllZeros(LHS) &&
+      !ISD::isConstantSplatVectorAllZeros(RHS)) {
     // Invert the cond to not(cond) : xor(op,allones)=not(op)
     SDValue CondNew = DAG.getNOT(DL, Cond, CondVT);
     // Vselect cond, op1, op2 = Vselect not(cond), op2, op1
@@ -50155,7 +50164,7 @@ static SDValue combineSelect(SDNode *N, SelectionDAG &DAG,
     // select(pcmpeq(and(X,Pow2),0),A,B) -> select(pcmpeq(and(X,Pow2),Pow2),B,A)
     if (Cond.getOpcode() == X86ISD::PCMPEQ &&
         Cond.getOperand(0).getOpcode() == ISD::AND &&
-        ISD::isBuildVectorAllZeros(Cond.getOperand(1)) &&
+        ISD::isConstantSplatVectorAllZeros(Cond.getOperand(1)) &&
         isConstantPowerOf2(Cond.getOperand(0).getOperand(1),
                            Cond.getScalarValueSizeInBits(),
                            /*AllowUndefs=*/true) &&
@@ -50168,7 +50177,8 @@ static SDValue combineSelect(SDNode *N, SelectionDAG &DAG,
     // pcmpgt(X, -1) -> pcmpgt(0, X) to help select/blendv just use the
     // signbit.
     if (Cond.getOpcode() == X86ISD::PCMPGT &&
-        ISD::isBuildVectorAllOnes(Cond.getOperand(1)) && Cond.hasOneUse()) {
+        ISD::isConstantSplatVectorAllOnes(Cond.getOperand(1)) &&
+        Cond.hasOneUse()) {
       Cond = DAG.getNode(X86ISD::PCMPGT, DL, CondVT,
                          DAG.getConstant(0, DL, CondVT), Cond.getOperand(0));
       return DAG.getNode(N->getOpcode(), DL, VT, Cond, RHS, LHS);
@@ -50743,10 +50753,11 @@ static SDValue combinePTESTCC(SDValue EFLAGS, X86::CondCode &CC,
       }
     }
     // PTESTC(PCMPEQ(X,0),-1) == PTESTZ(X,X)
-    if (EFLAGS.getOpcode() == X86ISD::PTEST && ISD::isBuildVectorAllOnes(Op1)) {
+    if (EFLAGS.getOpcode() == X86ISD::PTEST &&
+        ISD::isConstantSplatVectorAllOnes(Op1)) {
       SDValue BC0 = peekThroughBitcasts(Op0);
       if (BC0.getOpcode() == X86ISD::PCMPEQ &&
-          ISD::isBuildVectorAllZeros(BC0.getOperand(1))) {
+          ISD::isConstantSplatVectorAllZeros(BC0.getOperand(1))) {
         CC = (CC == X86::COND_B ? X86::COND_E : X86::COND_NE);
         SDValue X = DAG.getBitcast(OpVT, DAG.getFreeze(BC0.getOperand(0)));
         return DAG.getNode(EFLAGS.getOpcode(), SDLoc(EFLAGS), VT, X, X);
@@ -50826,7 +50837,7 @@ static SDValue combinePTESTCC(SDValue EFLAGS, X86::CondCode &CC,
     }
 
     // TESTZ(X,-1) == TESTZ(X,X)
-    if (ISD::isBuildVectorAllOnes(Op1)) {
+    if (ISD::isConstantSplatVectorAllOnes(Op1)) {
       Op0 = DAG.getFreeze(Op0);
       return DAG.getNode(EFLAGS.getOpcode(), SDLoc(EFLAGS), VT, Op0, Op0);
     }
@@ -52901,7 +52912,7 @@ combineVectorShiftUniformVar(SDNode *N, SelectionDAG &DAG,
   SDValue N1 = N->getOperand(1);
 
   // Shift zero -> zero.
-  if (ISD::isBuildVectorAllZeros(N0))
+  if (ISD::isConstantSplatVectorAllZeros(N0))
     return DAG.getConstant(0, SDLoc(N), VT);
 
   // Detect constant shift amounts.
@@ -52957,13 +52968,13 @@ static SDValue combineVectorShiftImm(SDNode *N, SelectionDAG &DAG,
     return N0;
 
   // (shift 0, C) -> 0
-  if (ISD::isBuildVectorAllZeros(N0))
+  if (ISD::isConstantSplatVectorAllZeros(N0))
     // N0 is all zeros or undef. We guarantee that the bits shifted into the
     // result are all zeros, not undef.
     return DAG.getConstant(0, SDLoc(N), VT);
 
   // (VSRAI -1, C) -> -1
-  if (!LogicalShift && ISD::isBuildVectorAllOnes(N0))
+  if (!LogicalShift && ISD::isConstantSplatVectorAllOnes(N0))
     // N0 is all ones or undef. We guarantee that the bits shifted into the
     // result are all ones, not undef.
     return DAG.getAllOnesConstant(SDLoc(N), VT);
@@ -53058,7 +53069,7 @@ static SDValue combineVectorShiftImm(SDNode *N, SelectionDAG &DAG,
     SDValue BC = peekThroughOneUseBitcasts(N0);
     if (ISD::isBitwiseLogicOp(BC.getOpcode()) &&
         BC->isOnlyUserOf(BC.getOperand(1).getNode()) &&
-        !ISD::isBuildVectorAllOnes(BC.getOperand(1))) {
+        !ISD::isConstantSplatVectorAllOnes(BC.getOperand(1))) {
       if (SDValue RHS = TryConstantFold(BC.getOperand(1))) {
         SDLoc DL(N);
         SDValue LHS = DAG.getNode(Opcode, DL, VT,
@@ -54965,8 +54976,8 @@ static SDValue combineOrXorWithSETCC(unsigned Opc, const SDLoc &DL, EVT VT,
   // not(pcmpeq(and(X,CstPow2),0)) -> pcmpeq(and(X,CstPow2),CstPow2)
   if (Opc == ISD::XOR && N0.getOpcode() == X86ISD::PCMPEQ &&
       N0.getOperand(0).getOpcode() == ISD::AND &&
-      ISD::isBuildVectorAllZeros(N0.getOperand(1)) &&
-      ISD::isBuildVectorAllOnes(N1) &&
+      ISD::isConstantSplatVectorAllZeros(N0.getOperand(1)) &&
+      ISD::isConstantSplatVectorAllOnes(N1) &&
       isConstantPowerOf2(N0.getOperand(0).getOperand(1),
                          VT.getScalarSizeInBits(), /*AllowUndefs=*/true)) {
     return DAG.getNode(X86ISD::PCMPEQ, DL, VT, N0.getOperand(0),
@@ -55221,7 +55232,7 @@ static SDValue foldVectorXorShiftIntoCmp(SDNode *N, SelectionDAG &DAG,
   SDValue Shift = N->getOperand(0);
   SDValue Ones = N->getOperand(1);
   if (Shift.getOpcode() != ISD::SRA || !Shift.hasOneUse() ||
-      !ISD::isBuildVectorAllOnes(Ones))
+      !ISD::isConstantSplatVectorAllOnes(Ones))
     return SDValue();
 
   // The shift should be smearing the sign bit across each vector element.
@@ -55759,7 +55770,7 @@ combineMaskedLoadConstantMask(MaskedLoadSDNode *ML, SelectionDAG &DAG,
   if (ML->getPassThru().isUndef())
     return SDValue();
 
-  if (ISD::isBuildVectorAllZeros(ML->getPassThru()))
+  if (ISD::isConstantSplatVectorAllZeros(ML->getPassThru()))
     return SDValue();
 
   // The new masked load has an undef pass-through operand. The select uses the
@@ -56991,7 +57002,7 @@ static SDValue combineFaddCFmul(SDNode *N, SelectionDAG &DAG,
         return true;
       }
       if ((Opcode == X86ISD::VFMADDC || Opcode == X86ISD::VFCMADDC) &&
-          ((ISD::isBuildVectorAllZeros(Op0->getOperand(2)) &&
+          ((ISD::isConstantSplatVectorAllZeros(Op0->getOperand(2)) &&
             Op0->getFlags().hasNoSignedZeros()) ||
            IsVectorAllNegativeZero(Op0->getOperand(2)))) {
         MulOp0 = Op0.getOperand(0);
@@ -58165,7 +58176,7 @@ static SDValue combineXor(SDNode *N, SelectionDAG &DAG,
 
   // Handle AVX512 mask widening.
   // Fold not(insert_subvector(undef,sub)) -> insert_subvector(undef,not(sub))
-  if (ISD::isBuildVectorAllOnes(N1) && VT.isVector() &&
+  if (ISD::isConstantSplatVectorAllOnes(N1) && VT.isVector() &&
       VT.getVectorElementType() == MVT::i1 &&
       N0.getOpcode() == ISD::INSERT_SUBVECTOR && N0.getOperand(0).isUndef() &&
       TLI.isTypeLegal(N0.getOperand(1).getValueType())) {
@@ -58250,7 +58261,7 @@ static SDValue combineAVG(SDNode *N, SelectionDAG &DAG,
 }
 
 static bool isNullFPScalarOrVectorConst(SDValue V) {
-  return isNullFPConstant(V) || ISD::isBuildVectorAllZeros(V);
+  return isNullFPConstant(V) || ISD::isConstantSplatVectorAllZeros(V);
 }
 
 /// If a value is a scalar FP zero or a vector FP zero (potentially including
@@ -58285,7 +58296,7 @@ static SDValue combineFAndFNotToFAndn(SDNode *N, SelectionDAG &DAG,
 
   auto isAllOnesConstantFP = [](SDValue V) {
     if (V.getSimpleValueType().isVector())
-      return ISD::isBuildVectorAllOnes(V);
+      return ISD::isConstantSplatVectorAllOnes(V);
     auto *C = dyn_cast<ConstantFPSDNode>(V);
     return C && C->getConstantFPValue()->isAllOnesValue();
   };
@@ -58540,15 +58551,15 @@ static SDValue combineAndnp(SDNode *N, SelectionDAG &DAG,
     return DAG.getConstant(0, DL, VT);
 
   // ANDNP(0, x) -> x
-  if (ISD::isBuildVectorAllZeros(N0))
+  if (ISD::isConstantSplatVectorAllZeros(N0))
     return N1;
 
   // ANDNP(x, 0) -> 0
-  if (ISD::isBuildVectorAllZeros(N1))
+  if (ISD::isConstantSplatVectorAllZeros(N1))
     return DAG.getConstant(0, DL, VT);
 
   // ANDNP(x, -1) -> NOT(x) -> XOR(x, -1)
-  if (ISD::isBuildVectorAllOnes(N1))
+  if (ISD::isConstantSplatVectorAllOnes(N1))
     return DAG.getNOT(DL, N0, VT);
 
   // Turn ANDNP back to AND if input is inverted.
@@ -59700,7 +59711,7 @@ static SDValue combineSetCC(SDNode *N, SelectionDAG &DAG,
     bool IsSEXT0 =
         (Op0.getOpcode() == ISD::SIGN_EXTEND) &&
         (Op0.getOperand(0).getValueType().getVectorElementType() == MVT::i1);
-    bool IsVZero1 = ISD::isBuildVectorAllZeros(Op1);
+    bool IsVZero1 = ISD::isConstantSplatVectorAllZeros(Op1);
 
     if (IsSEXT0 && IsVZero1) {
       assert(VT == Op0.getOperand(0).getValueType() &&
@@ -59929,7 +59940,7 @@ static SDValue combineMOVMSK(SDNode *N, SelectionDAG &DAG,
   // Fold movmsk(icmp_sgt(x,-1)) -> not(movmsk(x)) to improve folding of movmsk
   // results with scalar comparisons.
   if (Src.getOpcode() == X86ISD::PCMPGT &&
-      ISD::isBuildVectorAllOnes(Src.getOperand(1))) {
+      ISD::isConstantSplatVectorAllOnes(Src.getOperand(1))) {
     APInt NotMask = APInt::getLowBitsSet(NumBits, NumElts);
     return DAG.getNode(ISD::XOR, DL, VT,
                        DAG.getNode(X86ISD::MOVMSK, DL, VT, Src.getOperand(0)),
@@ -61986,7 +61997,7 @@ static SDValue combineConcatVectorOps(const SDLoc &DL, MVT VT,
     return DAG.getUNDEF(VT);
 
   if (llvm::all_of(Ops, [](SDValue Op) {
-        return Op.isUndef() || ISD::isBuildVectorAllZeros(Op);
+        return Op.isUndef() || ISD::isConstantSplatVectorAllZeros(Op);
       }))
     return getZeroVector(VT, Subtarget, DAG, DL);
 
@@ -62683,7 +62694,7 @@ static SDValue combineConcatVectorOps(const SDLoc &DL, MVT VT,
         // TODO: Allow NOT folding if Concat0 succeeds.
         if (Opcode == ISD::XOR && Depth == 0 && !Subtarget.hasInt256() &&
             llvm::all_of(Ops, [](SDValue X) {
-              return ISD::isBuildVectorAllOnes(X.getOperand(1));
+              return ISD::isConstantSplatVectorAllOnes(X.getOperand(1));
             }))
           break;
         SDValue Concat0 = CombineSubOperand(VT, Ops, 0);
@@ -63327,15 +63338,15 @@ static SDValue combineINSERT_SUBVECTOR(SDNode *N, SelectionDAG &DAG,
     return DAG.getUNDEF(OpVT);
 
   // Inserting undefs/zeros into zeros/undefs is a zero vector.
-  if ((Vec.isUndef() || ISD::isBuildVectorAllZeros(Vec)) &&
-      (SubVec.isUndef() || ISD::isBuildVectorAllZeros(SubVec)))
+  if ((Vec.isUndef() || ISD::isConstantSplatVectorAllZeros(Vec)) &&
+      (SubVec.isUndef() || ISD::isConstantSplatVectorAllZeros(SubVec)))
     return getZeroVector(OpVT, Subtarget, DAG, dl);
 
-  if (ISD::isBuildVectorAllZeros(Vec)) {
+  if (ISD::isConstantSplatVectorAllZeros(Vec)) {
     // If we're inserting into a zero vector and then into a larger zero vector,
     // just insert into the larger zero vector directly.
     if (SubVec.getOpcode() == ISD::INSERT_SUBVECTOR &&
-        ISD::isBuildVectorAllZeros(SubVec.getOperand(0))) {
+        ISD::isConstantSplatVectorAllZeros(SubVec.getOperand(0))) {
       uint64_t Idx2Val = SubVec.getConstantOperandVal(2);
       return DAG.getNode(ISD::INSERT_SUBVECTOR, dl, OpVT,
                          getZeroVector(OpVT, Subtarget, DAG, dl),
@@ -63352,7 +63363,7 @@ static SDValue combineINSERT_SUBVECTOR(SDNode *N, SelectionDAG &DAG,
         SubVec.getOperand(0).getOpcode() == ISD::INSERT_SUBVECTOR) {
       SDValue Ins = SubVec.getOperand(0);
       if (isNullConstant(Ins.getOperand(2)) &&
-          ISD::isBuildVectorAllZeros(Ins.getOperand(0)) &&
+          ISD::isConstantSplatVectorAllZeros(Ins.getOperand(0)) &&
           Ins.getOperand(1).getValueSizeInBits().getFixedValue() <=
               SubVecVT.getFixedSizeInBits())
         return DAG.getNode(ISD::INSERT_SUBVECTOR, dl, OpVT,
@@ -63392,7 +63403,8 @@ static SDValue combineINSERT_SUBVECTOR(SDNode *N, SelectionDAG &DAG,
   // if the insert or extract can be represented with a subregister operation.
   if (SubVec.getOpcode() == ISD::EXTRACT_SUBVECTOR &&
       SubVec.getOperand(0).getSimpleValueType() == OpVT &&
-      (IdxVal != 0 || !(Vec.isUndef() || ISD::isBuildVectorAllZeros(Vec)))) {
+      (IdxVal != 0 ||
+       !(Vec.isUndef() || ISD::isConstantSplatVectorAllZeros(Vec)))) {
     SDValue ExtSrc = SubVec.getOperand(0);
     int ExtIdxVal = SubVec.getConstantOperandVal(1);
     // Create a shuffle mask matching the extraction and insertion.
@@ -63440,7 +63452,8 @@ static SDValue combineINSERT_SUBVECTOR(SDNode *N, SelectionDAG &DAG,
     // with implicit upper bit zeroing during isel.
     // We do this here because we don't want combineConcatVectorOps to
     // create INSERT_SUBVECTOR from CONCAT_VECTORS.
-    if (SubVectorOps.size() == 2 && ISD::isBuildVectorAllZeros(SubVectorOps[1]))
+    if (SubVectorOps.size() == 2 &&
+        ISD::isConstantSplatVectorAllZeros(SubVectorOps[1]))
       return DAG.getNode(ISD::INSERT_SUBVECTOR, dl, OpVT,
                          getZeroVector(OpVT, Subtarget, DAG, dl),
                          SubVectorOps[0], DAG.getVectorIdxConstant(0, dl));
@@ -63485,7 +63498,7 @@ static SDValue combineINSERT_SUBVECTOR(SDNode *N, SelectionDAG &DAG,
   }
 
   // Attempt to constant fold (if we're not widening).
-  if (!Vec.isUndef() && !ISD::isBuildVectorAllZeros(Vec)) {
+  if (!Vec.isUndef() && !ISD::isConstantSplatVectorAllZeros(Vec)) {
     unsigned EltSizeInBits = OpVT.getScalarSizeInBits();
     APInt VecUndefElts, SubUndefElts;
     SmallVector<APInt, 16> VecEltBits, SubEltBits;
@@ -63622,10 +63635,10 @@ static SDValue combineEXTRACT_SUBVECTOR(SDNode *N, SelectionDAG &DAG,
   if (SDValue V = narrowExtractedVectorSelect(N, DL, DAG))
     return V;
 
-  if (ISD::isBuildVectorAllZeros(InVec))
+  if (ISD::isConstantSplatVectorAllZeros(InVec))
     return getZeroVector(VT, Subtarget, DAG, DL);
 
-  if (ISD::isBuildVectorAllOnes(InVec)) {
+  if (ISD::isConstantSplatVectorAllOnes(InVec)) {
     if (VT.getScalarType() == MVT::i1)
       return DAG.getConstant(1, DL, VT);
     return getOnesVector(VT, DAG, DL);
@@ -64034,7 +64047,7 @@ static SDValue combinePMULDQ(SDNode *N, SelectionDAG &DAG,
 
   // Multiply by zero.
   // Don't return RHS as it may contain UNDEFs.
-  if (ISD::isBuildVectorAllZeros(RHS))
+  if (ISD::isConstantSplatVectorAllZeros(RHS))
     return DAG.getConstant(0, SDLoc(N), N->getValueType(0));
 
   // PMULDQ/PMULUDQ only uses lower 32 bits from each vector element.
@@ -64086,7 +64099,8 @@ static SDValue combineVPMADD(SDNode *N, SelectionDAG &DAG,
 
   // Multiply by zero.
   // Don't return LHS/RHS as it may contain UNDEFs.
-  if (ISD::isBuildVectorAllZeros(LHS) || ISD::isBuildVectorAllZeros(RHS))
+  if (ISD::isConstantSplatVectorAllZeros(LHS) ||
+      ISD::isConstantSplatVectorAllZeros(RHS))
     return DAG.getConstant(0, SDLoc(N), VT);
 
   // Constant folding.
@@ -64231,7 +64245,7 @@ static SDValue combineKSHIFT(SDNode *N, SelectionDAG &DAG,
   const TargetLowering &TLI = DAG.getTargetLoweringInfo();
   SDLoc DL(N);
 
-  if (ISD::isBuildVectorAllZeros(Src))
+  if (ISD::isConstantSplatVectorAllZeros(Src))
     return DAG.getConstant(0, DL, VT);
 
   // Constant Fold.

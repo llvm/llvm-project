@@ -1030,7 +1030,7 @@ SDValue TargetLowering::SimplifyMultipleUseDemandedBits(
       // if we don't care about FP signed-zero. The use of SETLT with FP means
       // that we don't care about NaNs.
       if (CC == ISD::SETLT && Op1.getValueType().isInteger() &&
-          (isNullConstant(Op1) || ISD::isBuildVectorAllZeros(Op1)))
+          (isNullConstant(Op1) || ISD::isConstantSplatVectorAllZeros(Op1)))
         return Op0;
     }
     break;
