@@ -4184,11 +4184,11 @@ Driver::getOffloadArchs(Compilation &C, const llvm::opt::DerivedArgList &Args,
     }
     Archs = std::move(Targets);
 
-    // -Xarch_ matches the device compile, which is named after the IGCA
-    // target, so -Xarch_<Intel GPU> never applies. If that IGCA target is
-    // compiled, suggest it instead of the plain "unused" warning, unless
-    // -Qunused-arguments asks for no such warnings. Claiming the argument makes
-    // the warning appear once, as this runs for each device toolchain.
+    // For SYCL, the device compile for an Intel GPU is named after its IGCA
+    // target, so e.g. -Xarch_xe-bmg-g21 never matches it, but -Xarch_igca_40r
+    // does. If that IGCA target is compiled, suggest it instead of the plain
+    // "unused" warning, unless -Qunused-arguments is given. Claim the argument
+    // so this warns only once, as it runs for each device toolchain.
     for (Arg *A : Args.filtered(options::OPT_Xarch__)) {
       StringRef XArchName = A->getValue(0);
       OffloadArch XArch = StringToOffloadArch(XArchName);
