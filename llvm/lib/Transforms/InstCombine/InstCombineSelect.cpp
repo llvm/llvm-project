@@ -4688,8 +4688,35 @@ static Instruction *foldSelectAndOrPowerOfTwo(SelectInst &SI,
   return nullptr;
 }
 
+// Return true if \p U is an argument of a floating-point min/max intrinsic.
+// Flipping the sign of a zero argument of these can only flip the sign of a
+// zero result, unless the other sign makes the argument or the result poison.
+static bool isFPMinMaxArgPropagatingZeroSign(const Use &U) {
+  auto *II = dyn_cast<IntrinsicInst>(U.getUser());
+  if (!II || !II->isArgOperand(&U))
+    return false;
+  switch (II->getIntrinsicID()) {
+  case Intrinsic::minnum:
+  case Intrinsic::maxnum:
+  case Intrinsic::minimum:
+  case Intrinsic::maximum:
+  case Intrinsic::minimumnum:
+  case Intrinsic::maximumnum:
+    break;
+  default:
+    return false;
+  }
+  auto ExcludesOneZero = [](FPClassTest NoFPClass) {
+    FPClassTest NoZero = NoFPClass & fcZero;
+    return NoZero != fcNone && NoZero != fcZero;
+  };
+  return !ExcludesOneZero(II->getParamNoFPClass(II->getArgOperandNo(&U))) &&
+         !ExcludesOneZero(II->getRetNoFPClass());
+}
+
 // Return true if no use can observe the sign of zero of the select result,
-// looking through phis, selects and the loop back edge to the select itself.
+// looking through phis, selects, arguments of FP min/max intrinsics and the
+// loop back edge to the select itself.
 static bool isSelectZeroSignInsignificant(SelectInst &SI) {
   // Bound the number of uses to look through to keep the compile time in
   // check.
@@ -4706,7 +4733,8 @@ static bool isSelectZeroSignInsignificant(SelectInst &SI) {
         continue;
       if (canIgnoreSignBitOfZero(U))
         continue;
-      if (isa<PHINode, SelectInst>(User)) {
+      if (isa<PHINode, SelectInst>(User) ||
+          isFPMinMaxArgPropagatingZeroSign(U)) {
         if (Visited.insert(User).second)
           Worklist.push_back(User);
         continue;
