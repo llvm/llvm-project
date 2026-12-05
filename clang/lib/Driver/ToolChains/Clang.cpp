@@ -845,7 +845,7 @@ void Clang::AddPreprocessingOptions(Compilation &C, const JobAction &JA,
       } else if (!ArgMD) {
         DepFile = "-";
       } else {
-        DepFile = getDependencyFileName(Args, Inputs);
+        DepFile = getDependencyFileName(Args, Output, Inputs);
         C.addFailureResultFile(DepFile, &JA);
       }
       CmdArgs.push_back("-dependency-file");
@@ -879,9 +879,16 @@ void Clang::AddPreprocessingOptions(Compilation &C, const JobAction &JA,
 
       // If user provided -o, that is the dependency target, except
       // when we are only generating a dependency file.
-      Arg *OutputOpt = Args.getLastArg(options::OPT_o, options::OPT__SLASH_Fo);
-      if (OutputOpt && Output.getType() != types::TY_Dependencies) {
-        DepTarget = OutputOpt->getValue();
+      Arg *OutputOpt = Args.getLastArg(options::OPT_o, options::OPT__SLASH_o,
+                                       options::OPT__SLASH_Fo);
+      StringRef OutputName = OutputOpt ? OutputOpt->getValue() : "";
+      bool IsDirectory =
+          OutputOpt && OutputOpt->getOption().matches(options::OPT__SLASH_o) &&
+          !OutputName.empty() &&
+          llvm::sys::path::is_separator(OutputName.back());
+      if (OutputOpt && Output.getType() != types::TY_Dependencies &&
+          (!IsDirectory || Args.hasArg(options::OPT_c))) {
+        DepTarget = IsDirectory ? Output.getFilename() : OutputOpt->getValue();
       } else {
         // Otherwise derive from the base input.
         //
@@ -9301,11 +9308,22 @@ const char *Clang::getBaseInputStem(const ArgList &Args,
 }
 
 const char *Clang::getDependencyFileName(const ArgList &Args,
+                                         const InputInfo &Output,
                                          const InputInfoList &Inputs) {
   // FIXME: Think about this more.
 
-  if (Arg *OutputOpt = Args.getLastArg(options::OPT_o)) {
-    SmallString<128> OutputFilename(OutputOpt->getValue());
+  if (Arg *OutputOpt = Args.getLastArg(options::OPT_o, options::OPT__SLASH_o)) {
+    StringRef OutputName = OutputOpt->getValue();
+
+    if (OutputOpt->getOption().matches(options::OPT__SLASH_o) &&
+        !OutputName.empty() &&
+        llvm::sys::path::is_separator(OutputName.back())) {
+      if (!Args.hasArg(options::OPT_c))
+        return Args.MakeArgString(Twine(getBaseInputStem(Args, Inputs)) + ".d");
+
+      OutputName = Output.getFilename();
+    }
+    SmallString<128> OutputFilename(OutputName);
     llvm::sys::path::replace_extension(OutputFilename, llvm::Twine('d'));
     return Args.MakeArgString(OutputFilename);
   }
