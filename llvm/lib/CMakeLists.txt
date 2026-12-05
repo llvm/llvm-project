@@ -91,7 +91,6 @@ if (LLVM_LIB_WERROR_GLOBAL_CTORS)
       LLVMDirectXCodeGen
       LLVMDirectXDesc
       LLVMFrontendOpenMP
-      LLVMFuzzMutate
       LLVMGlobalISel
       LLVMHexagonAsmParser
       LLVMHexagonCodeGen

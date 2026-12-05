@@ -1654,10 +1654,10 @@ Instruction *InstCombinerImpl::foldFBinOpOfIntCastsFromSign(
     if (MaxRepresentableBits < IntSz) {
       // Otherwise if its signed cast check that fp precisions >= bitwidth(op) -
       // numSignBits(op).
-      // TODO: If we add support for `WithCache` in `ComputeNumSignBits`, change
+      // TODO: If we add support for `WithCache` in `computeNumSignBits`, change
       // `IntOps[OpNo]` arguments to `KnownOps[OpNo]`.
       if (OpsFromSigned)
-        NumUsedLeadingBits[OpNo] = IntSz - ComputeNumSignBits(IntOps[OpNo]);
+        NumUsedLeadingBits[OpNo] = IntSz - computeNumSignBits(IntOps[OpNo]);
       // Finally for unsigned check that fp precision >= bitwidth(op) -
       // numLeadingZeros(op).
       else {
@@ -2017,8 +2017,7 @@ Instruction *InstCombinerImpl::foldOpIntoPhi(Instruction &I, PHINode *PN,
   bool IdenticalUsers = false;
   if (!AllowMultipleUses && !OneUse) {
     // Walk the use list for the instruction, comparing them to I.
-    for (User *U : PN->users()) {
-      Instruction *UI = cast<Instruction>(U);
+    for (Instruction *UI : PN->users()) {
       if (UI != &I && !I.isIdenticalTo(UI))
         return nullptr;
     }
@@ -2154,8 +2153,7 @@ Instruction *InstCombinerImpl::foldOpIntoPhi(Instruction &I, PHINode *PN,
   if (IdenticalUsers) {
     // Collect and deduplicate users up-front to avoid iterator invalidation.
     SmallSetVector<Instruction *, 4> ToReplace;
-    for (User *U : PN->users()) {
-      Instruction *User = cast<Instruction>(U);
+    for (Instruction *User : PN->users()) {
       if (User == &I)
         continue;
       ToReplace.insert(User);
@@ -3765,8 +3763,7 @@ isAllocSiteRemovable(Instruction *AI, SmallVectorImpl<Instruction *> &Users,
 
   do {
     Instruction *PI = Worklist.pop_back_val();
-    for (User *U : PI->users()) {
-      Instruction *I = cast<Instruction>(U);
+    for (Instruction *I : PI->users()) {
       if (Users.size() >= MaxUsers)
         return std::nullopt;
       switch (I->getOpcode()) {
@@ -4582,7 +4579,7 @@ Instruction *InstCombinerImpl::visitSwitchInst(SwitchInst &SI) {
   unsigned LeadingKnownOnes = Known.countMinLeadingOnes();
 
   // Compute the number of leading bits we can ignore.
-  // TODO: A better way to determine this would use ComputeNumSignBits().
+  // TODO: A better way to determine this would use computeNumSignBits().
   for (const auto &C : SI.cases()) {
     LeadingKnownZeros =
         std::min(LeadingKnownZeros, C.getCaseValue()->getValue().countl_zero());
