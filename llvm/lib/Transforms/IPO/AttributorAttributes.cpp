@@ -8878,6 +8878,8 @@ struct AADenormalFPMathImpl : public AADenormalFPMath {
 
     if (Known.ModeF32.isValid())
       OS << " denormal-fp-math-f32=" << Known.ModeF32;
+    if (Known.ModeF16.isValid())
+      OS << " denormal-fp-math-f16=" << Known.ModeF16;
     OS << ']';
     return Str;
   }
@@ -8891,7 +8893,8 @@ struct AADenormalFPMathFunction final : AADenormalFPMathImpl {
     const Function *F = getAnchorScope();
     DenormalFPEnv DenormEnv = F->getDenormalFPEnv();
 
-    Known = DenormalState{DenormEnv.DefaultMode, DenormEnv.F32Mode};
+    Known = DenormalState{DenormEnv.DefaultMode, DenormEnv.F32Mode,
+                          DenormEnv.F16Mode};
     if (isModeFixed())
       indicateFixpoint();
   }
@@ -8930,14 +8933,13 @@ struct AADenormalFPMathFunction final : AADenormalFPMathImpl {
     SmallVector<Attribute::AttrKind, 2> AttrToRemove;
 
     // TODO: Change to use DenormalFPEnv everywhere.
-    DenormalFPEnv KnownEnv(Known.Mode, Known.ModeF32);
+    DenormalFPEnv KnownEnv(Known.Mode, Known.ModeF32, Known.ModeF16);
 
     if (KnownEnv == DenormalFPEnv::getDefault()) {
       AttrToRemove.push_back(Attribute::DenormalFPEnv);
     } else {
-      AttrToAdd.push_back(Attribute::get(
-          Ctx, Attribute::DenormalFPEnv,
-          DenormalFPEnv(Known.Mode, Known.ModeF32).toIntValue()));
+      AttrToAdd.push_back(
+          Attribute::get(Ctx, Attribute::DenormalFPEnv, KnownEnv.toIntValue()));
     }
 
     auto &IRP = getIRPosition();
