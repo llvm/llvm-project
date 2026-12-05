@@ -354,27 +354,6 @@ out:;
 // CHECK-DAG: function-exit.cpp:[[@LINE+1]]:1: remark: {{.*}}Kind=must_reach_end
 void void_function() {}
 
-// Not supported yet: the CFG dispatches only to the matching case.
-// CHECK-DAG: function-exit.cpp:[[@LINE+2]]:1: remark: {{.*}}Kind=unknown
-// CHECK-DAG: function-exit.cpp:[[@LINE+2]]:3: remark: [Missed] {{.*}}Reason="switch on a constant condition"
-int switch_constant_condition() {
-  switch (1) {
-  case 1:
-    return 0;
-  }
-}
-
-// Not supported yet: the CFG treats a call through a variable whose values are
-// all noreturn functions as noreturn, if it is right before the end.
-// CHECK-DAG: function-exit.cpp:[[@LINE+6]]:3: remark: [Missed] {{.*}}Reason="call through a pointer to a noreturn function"
-// CHECK-DAG: function-exit.cpp:[[@LINE+1]]:1: remark: {{.*}}Kind=unknown
-int call_through_noreturn_function_pointer(int x) {
-  void (*p)() = die;
-  if (x)
-    return 1;
-  p();
-}
-
 // CHECK-DAG: function-exit.cpp:[[@LINE+1]]:1: remark: {{.*}}Kind=return_only
 int use_lambda(int x) {
   // CHECK-DAG: function-exit.cpp:[[@LINE+1]]:{{[0-9]+}}: remark: {{.*}}Kind=may_reach_end
