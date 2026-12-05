@@ -170,7 +170,7 @@ MultiBase::~MultiBase() { some_function(); }
 // LLVM:        %[[THIS:.*]] = load ptr, ptr %[[THIS_ADDR]]
 // LLVMCIR:     store ptr getelementptr inbounds nuw (i8, ptr @_ZTV9MultiBase, i64 16), ptr %[[THIS]]
 // OGCG:        store ptr getelementptr inbounds inrange(-16, 16) (i8, ptr @_ZTV9MultiBase, i64 16), ptr %[[THIS]]
-// LLVM:        %[[FATHER_ADDR:.*]] = getelementptr {{.*}}i8, ptr %[[THIS]], i{{32|64}} 8
+// LLVM:        %[[FATHER_ADDR:.*]] = getelementptr inbounds i8, ptr %[[THIS]], i64 8
 // LLVMCIR:     store ptr getelementptr inbounds nuw (i8, ptr @_ZTV9MultiBase, i64 48), ptr %[[FATHER_ADDR]]
 // OGCG:        store ptr getelementptr inbounds inrange(-16, 16) (i8, ptr @_ZTV9MultiBase, i64 48), ptr %[[FATHER_ADDR]]
 // LLVM:        call void @_Z13some_functionv()
