@@ -545,6 +545,17 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 ### Attribute Changes in Clang
 
+- Added `[[clang::coro_deferred_capabilities]]` (for coroutine return types)
+  and `[[clang::coro_preserve_capabilities]]` (for same-context combinator
+  parameters) for `-Wthread-safety`. Prvalue calls returning a
+  `[[clang::coro_deferred_capabilities]]` type are checked against an empty
+  capability set unless directly awaited via `co_await` (optionally through
+  `[[clang::coro_preserve_capabilities]]` combinator parameters) or directly
+  returned from a `[[clang::coro_wrapper]]` function, catching capability
+  escapes across lock releases, stored coroutine handles, and cross-executor
+  dispatch APIs while keeping eager by-value argument copies checked under the
+  caller's capabilities.
+
 - Clang now properly propagates attributes on class and variable templates to their redeclarations, which will result in redeclarations not interfering with diagnostics. (#GH209812)
 
 - Clang now recognizes the `[[gnu::flag_enum]]` attribute and treats it equivalent to `[[clang::flag_enum]]`
