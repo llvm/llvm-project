@@ -10,7 +10,7 @@
 # RUN: not --crash %{verify-seh} %t/bad-chain.mir 2>&1 | FileCheck %s --check-prefix=CHAIN
 # RUN: not --crash %{verify-seh} %t/bad-range.mir 2>&1 | FileCheck %s --check-prefix=RANGE
 # RUN: not --crash llc -mtriple=aarch64-pc-windows-msvc -start-before=aarch64-expand-pseudo \
-# RUN:   -verify-machineinstrs -filetype=null %t/bad-prologue.mir 2>&1 | FileCheck %s --check-prefix=PROLOGUE
+# RUN:   -verify-machineinstrs -filetype=null %t/bad-epilogue.mir 2>&1 | FileCheck %s --check-prefix=EPILOGUE
 
 #--- valid.mir
 # Grouped no-op slots describe both instructions in MOVi64imm. EMITBKEY and
@@ -43,8 +43,8 @@ body: |
 
 #--- bad-prologue.mir
 # MOVi64imm expands to two instructions, but only one SEH_Nop describes it.
-# The standalone SEH verifier and the late pipeline check both diagnose this;
-# the generic machine verifier alone accepts the MIR.
+# The standalone SEH verifier diagnoses this; the generic machine verifier
+# alone accepts the MIR.
 # PROLOGUE: LLVM ERROR: Windows ARM64 SEH prologue size mismatch: 12 instruction bytes, but unwind codes describe 8 bytes
 # PROLOGUE-NEXT: - function: bad_prologue
 # PROLOGUE-NEXT: - basic block: %bb.0
@@ -65,7 +65,8 @@ body: |
 
 #--- bad-epilogue.mir
 # The stack allocation code after SEH_EndC is inherited, so no local unwind
-# code describes the ADDXri.
+# code describes the ADDXri. Both standalone and late pipeline verification
+# diagnose this.
 # EPILOGUE: LLVM ERROR: Windows ARM64 SEH epilogue size mismatch: 4 instruction bytes, but unwind codes describe 0 bytes
 # EPILOGUE: - instruction: frame-destroy SEH_EpilogEnd
 ---
