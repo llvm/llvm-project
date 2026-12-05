@@ -717,3 +717,94 @@ define i1 @fcmp_trunc_mn_ppc_fp128(ppc_fp128 %0) {
   ret i1 %result
 }
 
+
+; float and bfloat have the same maximum exponent, so the midpoint must be
+; computed without adding the two bfloat values.
+define i1 @fcmp_trunc_bf16_ogt_large(float %0) {
+; CHECK-LABEL: define i1 @fcmp_trunc_bf16_ogt_large(
+; CHECK-SAME: float [[TMP0:%.*]]) {
+; CHECK-NEXT:    [[RESULT:%.*]] = fcmp ogt float [[TMP0]], f0x7F008000
+; CHECK-NEXT:    ret i1 [[RESULT]]
+;
+  %trunc = fptrunc float %0 to bfloat
+  %result = fcmp ogt bfloat %trunc, 0xR7F00
+  ret i1 %result
+}
+
+define i1 @fcmp_trunc_bf16_oge_mx(float %0) {
+; CHECK-LABEL: define i1 @fcmp_trunc_bf16_oge_mx(
+; CHECK-SAME: float [[TMP0:%.*]]) {
+; CHECK-NEXT:    [[RESULT:%.*]] = fcmp oge float [[TMP0]], f0x7F7E8001
+; CHECK-NEXT:    ret i1 [[RESULT]]
+;
+  %trunc = fptrunc float %0 to bfloat
+  %result = fcmp oge bfloat %trunc, 0xR7F7F
+  ret i1 %result
+}
+
+define i1 @fcmp_trunc_bf16_ogt_mx(float %0) {
+; CHECK-LABEL: define i1 @fcmp_trunc_bf16_ogt_mx(
+; CHECK-SAME: float [[TMP0:%.*]]) {
+; CHECK-NEXT:    [[RESULT:%.*]] = fcmp ogt float [[TMP0]], f0x7F7F7FFF
+; CHECK-NEXT:    ret i1 [[RESULT]]
+;
+  %trunc = fptrunc float %0 to bfloat
+  %result = fcmp ogt bfloat %trunc, 0xR7F7F
+  ret i1 %result
+}
+
+define i1 @fcmp_trunc_bf16_olt_neg_large(float %0) {
+; CHECK-LABEL: define i1 @fcmp_trunc_bf16_olt_neg_large(
+; CHECK-SAME: float [[TMP0:%.*]]) {
+; CHECK-NEXT:    [[RESULT:%.*]] = fcmp olt float [[TMP0]], f0xFF008000
+; CHECK-NEXT:    ret i1 [[RESULT]]
+;
+  %trunc = fptrunc float %0 to bfloat
+  %result = fcmp olt bfloat %trunc, 0xRFF00
+  ret i1 %result
+}
+
+define i1 @fcmp_trunc_bf16_ule_mn(float %0) {
+; CHECK-LABEL: define i1 @fcmp_trunc_bf16_ule_mn(
+; CHECK-SAME: float [[TMP0:%.*]]) {
+; CHECK-NEXT:    [[RESULT:%.*]] = fcmp ule float [[TMP0]], f0xFF7E8001
+; CHECK-NEXT:    ret i1 [[RESULT]]
+;
+  %trunc = fptrunc float %0 to bfloat
+  %result = fcmp ule bfloat %trunc, 0xRFF7F
+  ret i1 %result
+}
+
+define i1 @fcmp_trunc_bf16_olt_mn(float %0) {
+; CHECK-LABEL: define i1 @fcmp_trunc_bf16_olt_mn(
+; CHECK-SAME: float [[TMP0:%.*]]) {
+; CHECK-NEXT:    [[RESULT:%.*]] = fcmp olt float [[TMP0]], f0xFF7F7FFF
+; CHECK-NEXT:    ret i1 [[RESULT]]
+;
+  %trunc = fptrunc float %0 to bfloat
+  %result = fcmp olt bfloat %trunc, 0xRFF7F
+  ret i1 %result
+}
+
+; fp128 and x86_fp80 have the same maximum exponent.
+define i1 @fcmp_trunc_x86_fp80_ogt_large(fp128 %0) {
+; CHECK-LABEL: define i1 @fcmp_trunc_x86_fp80_ogt_large(
+; CHECK-SAME: fp128 [[TMP0:%.*]]) {
+; CHECK-NEXT:    [[RESULT:%.*]] = fcmp ogt fp128 [[TMP0]], f0x7FFE0000000000000001000000000000
+; CHECK-NEXT:    ret i1 [[RESULT]]
+;
+  %trunc = fptrunc fp128 %0 to x86_fp80
+  %result = fcmp ogt x86_fp80 %trunc, 0xK7FFE8000000000000000
+  ret i1 %result
+}
+
+define i1 @fcmp_trunc_x86_fp80_oge_mx(fp128 %0) {
+; CHECK-LABEL: define i1 @fcmp_trunc_x86_fp80_oge_mx(
+; CHECK-SAME: fp128 [[TMP0:%.*]]) {
+; CHECK-NEXT:    [[RESULT:%.*]] = fcmp oge fp128 [[TMP0]], f0x7FFEFFFFFFFFFFFFFFFD000000000001
+; CHECK-NEXT:    ret i1 [[RESULT]]
+;
+  %trunc = fptrunc fp128 %0 to x86_fp80
+  %result = fcmp oge x86_fp80 %trunc, 0xK7FFEFFFFFFFFFFFFFFFF
+  ret i1 %result
+}
