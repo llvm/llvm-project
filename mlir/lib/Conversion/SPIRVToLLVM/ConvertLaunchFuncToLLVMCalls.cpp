@@ -21,6 +21,7 @@
 #include "mlir/Conversion/SPIRVToLLVM/SPIRVToLLVM.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/GPU/IR/GPUDialect.h"
+#include "mlir/Dialect/LLVMIR/FunctionCallUtils.h"
 #include "mlir/Dialect/LLVMIR/LLVMCallOps.h"
 #include "mlir/Dialect/LLVMIR/LLVMConstantOps.h"
 #include "mlir/Dialect/LLVMIR/LLVMMemoryIntrinsicOps.h"
@@ -174,17 +175,11 @@ class GPULaunchLowering : public ConvertOpToLLVMPattern<gpu::LaunchFuncOp> {
     // to avoid symbolic name conflicts.
     StringRef kernelFuncName = launchOp.getKernelName().getValue();
     std::string newKernelFuncName = spvModuleName + "_" + kernelFuncName.str();
-    auto kernelFunc = moduleOp.lookupSymbol<LLVM::LLVMFuncOp>(
-        StringAttr::get(context, newKernelFuncName));
-    if (!kernelFunc) {
-      OpBuilder::InsertionGuard guard(rewriter);
-      rewriter.setInsertionPointToStart(moduleOp.getBody());
-      kernelFunc = LLVM::LLVMFuncOp::create(
-          rewriter, rewriter.getUnknownLoc(), newKernelFuncName,
-          LLVM::LLVMFunctionType::get(LLVM::LLVMVoidType::get(context),
-                                      ArrayRef<Type>()));
-      rewriter.setInsertionPoint(launchOp);
-    }
+    FailureOr<LLVM::LLVMFuncOp> kernelFunc = LLVM::lookupOrCreateFn(
+        rewriter, moduleOp, newKernelFuncName, /*paramTypes=*/{},
+        LLVM::LLVMVoidType::get(context));
+    if (failed(kernelFunc))
+      return failure();
 
     // Get all global variables associated with the kernel operands.
     DenseMap<uint32_t, spirv::GlobalVariableOp> globalVariableMap;
@@ -253,7 +248,7 @@ class GPULaunchLowering : public ConvertOpToLLVMPattern<gpu::LaunchFuncOp> {
       copyInfo.push_back(info);
     }
     // Create a call to the kernel and copy the data back.
-    rewriter.replaceOpWithNewOp<LLVM::CallOp>(op, kernelFunc,
+    rewriter.replaceOpWithNewOp<LLVM::CallOp>(op, *kernelFunc,
                                               ArrayRef<Value>());
     for (CopyInfo info : copyInfo)
       copy(loc, info.src, info.dst, info.size, rewriter);
