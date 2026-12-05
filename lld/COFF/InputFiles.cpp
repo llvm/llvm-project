@@ -222,6 +222,7 @@ void ArchiveFile::parse() {
   }
 
   // Read the symbol table to construct Lazy objects.
+  bool splitECSymbols = archiveSymtab != &ctx.symtab;
   for (const Archive::Symbol &sym : file->symbols()) {
     // If an import library provides the DllMain symbol, skip importing it, as
     // we should be using our own DllMain, not another DLL's DllMain.
@@ -230,7 +231,14 @@ void ArchiveFile::parse() {
       if (skipDllMain || fixupDllMain(ctx, file.get(), sym, skipDllMain))
         continue;
     }
-    archiveSymtab->addLazyArchive(this, sym);
+    // Rust rlibs don't have an ECSYMBOLS section and can start with a native
+    // ARM64 import descriptor, even though they also contain ARM64EC import
+    // entries. Put the EC entries in the EC symbol table instead of relying on
+    // the machine type of the first member for the whole archive.
+    if (splitECSymbols && sym.getName().starts_with("#"))
+      ctx.symtab.addLazyArchive(this, sym);
+    else
+      archiveSymtab->addLazyArchive(this, sym);
   }
 }
 
