@@ -1163,8 +1163,8 @@ public:
                  srcType.getTypePtr() &&
              "Splatted expr doesn't match with vector element type?");
 
-      cgf.getCIRGenModule().errorNYI(loc, "vector splatting");
-      return {};
+      return cir::VecSplatOp::create(builder, cgf.getLoc(loc), mlirDstType,
+                                     src);
     }
 
     if (srcType->isMatrixType() && dstType->isMatrixType()) {
