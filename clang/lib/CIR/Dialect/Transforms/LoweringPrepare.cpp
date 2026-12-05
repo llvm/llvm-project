@@ -27,6 +27,7 @@
 #include "clang/CIR/MissingFeatures.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/TypeSwitch.h"
+#include "llvm/Frontend/Offloading/Utility.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/Path.h"
@@ -204,6 +205,7 @@ struct LoweringPreparePass
                              FuncOp regGlobalFunc);
   void buildCUDARegisterGlobalFunctions(cir::CIRBaseBuilderTy &builder,
                                         FuncOp regGlobalFunc);
+  void buildCUDAOffloadEntries();
 
   /// Handle static local variable initialization with guard variables.
   void handleStaticLocal(cir::GlobalOp globalOp, cir::LocalInitOp localInitOp);
@@ -3532,6 +3534,71 @@ void LoweringPreparePass::buildCUDARegisterVars(cir::CIRBaseBuilderTy &builder,
   }
 }
 
+// Under -fgpu-rdc the linker wrapper registers globals from these entries.
+void LoweringPreparePass::buildCUDAOffloadEntries() {
+  if (cudaKernelMap.empty() && cudaDeviceVars.empty())
+    return;
+
+  mlir::MLIRContext *ctx = &getContext();
+  bool isHIP = getLangOpts().HIP;
+  uint16_t kind = isHIP ? llvm::object::OffloadKind::OFK_HIP
+                        : llvm::object::OffloadKind::OFK_Cuda;
+  cir::CIRDataLayout dataLayout(mlirModule);
+  llvm::SmallVector<mlir::Attribute> entries;
+
+  for (auto kernelName : cudaKernelMap.keys()) {
+    // Under HIP the kernel handle is a global named after the kernel.
+    llvm::StringRef handle =
+        isHIP ? kernelName : cudaKernelMap[kernelName].getSymName();
+    entries.push_back(cir::CUDAOffloadEntryAttr::get(
+        ctx, kind, mlir::FlatSymbolRefAttr::get(ctx, handle),
+        mlir::StringAttr::get(ctx, kernelName), /*size=*/0, /*flags=*/0,
+        /*data=*/0, /*aux_addr=*/{}));
+  }
+
+  for (auto &[global, regAttr] : cudaDeviceVars) {
+    uint64_t size =
+        dataLayout.getTypeAllocSize(global.getSymType()).getFixedValue();
+    uint32_t flags = 0;
+    if (regAttr.getIsExtern())
+      flags |= llvm::offloading::OffloadGlobalExtern;
+    if (regAttr.getIsConstant())
+      flags |= llvm::offloading::OffloadGlobalConstant;
+    if (regAttr.getNormalized())
+      flags |= llvm::offloading::OffloadGlobalNormalized;
+    uint64_t data = 0;
+    mlir::FlatSymbolRefAttr auxAddr;
+    switch (regAttr.getKind()) {
+    case cir::CUDADeviceVarKind::Variable:
+      if (regAttr.getIsManaged()) {
+        llvm::StringRef name = global.getSymName();
+        assert(name.ends_with(".managed") &&
+               "HIP managed variables not transformed");
+        flags |= llvm::offloading::OffloadGlobalManagedEntry;
+        data = global.getAlignment().value_or(1);
+        auxAddr = mlir::FlatSymbolRefAttr::get(
+            ctx, name.drop_back(llvm::StringRef(".managed").size()));
+      }
+      break;
+    case cir::CUDADeviceVarKind::Surface:
+      flags |= llvm::offloading::OffloadGlobalSurfaceEntry;
+      data = regAttr.getSurfTexType();
+      break;
+    case cir::CUDADeviceVarKind::Texture:
+      flags |= llvm::offloading::OffloadGlobalTextureEntry;
+      data = regAttr.getSurfTexType();
+      break;
+    }
+    entries.push_back(cir::CUDAOffloadEntryAttr::get(
+        ctx, kind, mlir::FlatSymbolRefAttr::get(global.getSymNameAttr()),
+        mlir::StringAttr::get(ctx, regAttr.getDeviceSideName()), size, flags,
+        data, auxAddr));
+  }
+
+  mlirModule->setAttr(CIRDialect::getCUDAOffloadEntriesAttrName(),
+                      mlir::ArrayAttr::get(ctx, entries));
+}
+
 void LoweringPreparePass::runOnOperation() {
   mlirModule = getOperation();
 
@@ -3573,7 +3640,10 @@ void LoweringPreparePass::runOnOperation() {
   mlirModule->removeAttr(CIRDialect::getCXXModuleImportedInitsAttrName());
   buildCXXGlobalTlsFunc();
   if (getLangOpts().CUDA && !getLangOpts().CUDAIsDevice) {
-    buildCUDAModuleCtor();
+    if (getLangOpts().GPURelocatableDeviceCode)
+      buildCUDAOffloadEntries();
+    else
+      buildCUDAModuleCtor();
     // The fatbin global now references the same attribute; drop the module's
     // reference so an emitted .cir doesn't print the bytes twice. This has to
     // happen out here because the ctor and the CUDA dtor builder test the

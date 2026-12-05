@@ -1,0 +1,39 @@
+// RUN: cir-opt %s --cir-lowering-prepare -o %t.hip.once.cir
+// RUN: cir-opt %t.hip.once.cir --cir-lowering-prepare -o %t.hip.twice.cir
+// RUN: diff %t.hip.once.cir %t.hip.twice.cir
+// RUN: FileCheck %s --input-file=%t.hip.once.cir --check-prefixes=CHECK,HIP \
+// RUN:   --implicit-check-not=cu.kernel_name --implicit-check-not=cu.var_registration \
+// RUN:   --implicit-check-not=module_ctor
+
+// RUN: sed -e 's/hip = true/hip = false/' %s \
+// RUN:   | cir-opt --cir-lowering-prepare -o %t.cuda.once.cir
+// RUN: FileCheck %s --input-file=%t.cuda.once.cir --check-prefixes=CHECK,CUDA \
+// RUN:   --implicit-check-not=cu.kernel_name --implicit-check-not=cu.var_registration \
+// RUN:   --implicit-check-not=module_ctor
+
+!s32i = !cir.int<s, 32>
+!u8i = !cir.int<u, 8>
+module attributes {cir.lowering_options = #cir.lowering_options<exceptions = false, threadsafe_statics = true, cuda = true, cuda_is_device = false, hip = true, hlsl = false, sycl_is_device = false, gpu_rdc = true, openmp = false, openmp_is_target_device = false, clang_abi_compat = 16, long_double_size = 0, enable_noundef_attrs = true, no_trapping_math = true, ssp_buffer_size = 8>, cir.triple = "x86_64-unknown-linux-gnu"} {
+  cir.global external @dv = #cir.int<1> : !s32i align(4) {cu.var_registration = #cir.cu.var_registration<dv, Variable>}
+  cir.global constant external @cv = #cir.int<1> : !s32i align(4) {cu.var_registration = #cir.cu.var_registration<cv, Variable, constant>}
+  cir.global external @mv.managed = #cir.int<1> : !s32i align(8) {cu.var_registration = #cir.cu.var_registration<mv, Variable, managed>}
+  cir.global external @mv = #cir.ptr<null> : !cir.ptr<!s32i>
+  cir.global "private" external @emv.managed : !s32i align(4) {cu.var_registration = #cir.cu.var_registration<emv, Variable, extern, managed>}
+  cir.global "private" external @emv : !cir.ptr<!s32i>
+  cir.global external @surf = #cir.int<0> : !s32i align(4) {cu.var_registration = #cir.cu.var_registration<surf, Surface, surface_type = 2>}
+  cir.global external @tex = #cir.int<0> : !u8i align(1) {cu.var_registration = #cir.cu.var_registration<tex, Texture, texture_type = 2, normalized>}
+  cir.global constant external @_Z1kv = #cir.global_view<@_Z16__device_stub__kv> : !cir.ptr<!cir.func<()>> align(8)
+  cir.func @_Z16__device_stub__kv() attributes {cu.kernel_name = #cir.cu.kernel_name<"_Z1kv">} {
+    cir.return
+  }
+}
+
+// CHECK:      module attributes {cir.cu.offload_entries = [
+// HIP-SAME:     #cir.cu.offload_entry<kind = [[KIND:4]], addr = @_Z1kv, name = "_Z1kv", size = 0, flags = 0, data = 0>,
+// CUDA-SAME:    #cir.cu.offload_entry<kind = [[KIND:2]], addr = @_Z16__device_stub__kv, name = "_Z1kv", size = 0, flags = 0, data = 0>,
+// CHECK-SAME:   #cir.cu.offload_entry<kind = [[KIND]], addr = @dv, name = "dv", size = 4, flags = 0, data = 0>,
+// CHECK-SAME:   #cir.cu.offload_entry<kind = [[KIND]], addr = @cv, name = "cv", size = 4, flags = 16, data = 0>,
+// CHECK-SAME:   #cir.cu.offload_entry<kind = [[KIND]], addr = @mv.managed, name = "mv", size = 4, flags = 1, data = 8, aux_addr = @mv>,
+// CHECK-SAME:   #cir.cu.offload_entry<kind = [[KIND]], addr = @emv.managed, name = "emv", size = 4, flags = 9, data = 4, aux_addr = @emv>,
+// CHECK-SAME:   #cir.cu.offload_entry<kind = [[KIND]], addr = @surf, name = "surf", size = 4, flags = 2, data = 2>,
+// CHECK-SAME:   #cir.cu.offload_entry<kind = [[KIND]], addr = @tex, name = "tex", size = 1, flags = 35, data = 2>]
