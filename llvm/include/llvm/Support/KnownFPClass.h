@@ -63,6 +63,18 @@ enum class FPClassMask : unsigned {
   LLVM_MARK_AS_BITMASK_ENUM(/* LargestValue = */ kfcPosQNan)
 };
 
+/// KnownFPClass can be used to model the following types:
+/// - Binary IEEE: fp16, bf16, tf32, fp32, fp64, fp128, fp256
+/// - Other types: x86_fp80, Motorola_fp80
+///
+/// KnownFPClass cannot model the following types:
+/// - Decimal IEEE: DPD32, BID32, DPD64, BID64, DPD128, BID128
+/// - Types that are smaller than 16 bits (like GPU floats)
+/// - PPCDoubleDouble (ppc_fp128)
+/// - IBM HexFloat
+/// - Posits/Unums
+/// - ARM 16-bit finite only type
+/// - 80287 projective infinity
 class KnownFPClass {
   FPClassMask KnownFPMask = FPClassMask::kfcAllFlags;
 
