@@ -354,15 +354,17 @@ void BareMetal::AddClangSystemIncludeArgs(const ArgList &DriverArgs,
 
   const SmallString<128> SysRootDir(computeSysRoot());
   if (!SysRootDir.empty()) {
-    if (getTriple().isCSKY()) {
-      // CSKY GCC toolchains share their headers between multilibs and keep
-      // fixed headers in sys-include.
-      SmallString<128> Dir(SysRootDir);
-      llvm::sys::path::append(Dir, "include");
-      addSystemInclude(DriverArgs, CC1Args, Dir.str());
+    if (getTriple().isCSKY() &&
+        (IsGCCInstallationValid || detectGCCToolchainAdjacent(D))) {
+      // GCC multilib toolchains share one set of headers between all
+      // multilibs. Like GCC, search <tooldir>/sys-include before
+      // <tooldir>/include.
       SmallString<128> SysDir(SysRootDir);
       llvm::sys::path::append(SysDir, "sys-include");
       addSystemInclude(DriverArgs, CC1Args, SysDir.str());
+      SmallString<128> Dir(SysRootDir);
+      llvm::sys::path::append(Dir, "include");
+      addSystemInclude(DriverArgs, CC1Args, Dir.str());
     } else {
       for (const Multilib &M : getOrderedMultilibs()) {
         SmallString<128> Dir(SysRootDir);
@@ -658,10 +660,13 @@ void baremetal::Linker::ConstructJob(Compilation &C, const JobAction &JA,
     AddRunTimeLibs(TC, D, CmdArgs, Args);
     if (!Args.hasArg(options::OPT_nolibc))
       CmdArgs.push_back("-lc");
-    if (Triple.isCSKY())
-      CmdArgs.push_back(Args.hasArg(options::OPT_msim) ? "-lsemi" : "-lnosys");
-    else if (TC.hasValidGCCInstallation() || detectGCCToolchainAdjacent(D))
-      CmdArgs.push_back("-lgloss");
+    if (TC.hasValidGCCInstallation() || detectGCCToolchainAdjacent(D)) {
+      if (Triple.isCSKY())
+        CmdArgs.push_back(Args.hasArg(options::OPT_msim) ? "-lsemi"
+                                                         : "-lnosys");
+      else
+        CmdArgs.push_back("-lgloss");
+    }
     CmdArgs.push_back("--end-group");
   }
 
