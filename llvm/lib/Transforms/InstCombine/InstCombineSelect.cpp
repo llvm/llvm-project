@@ -2351,7 +2351,12 @@ Value *InstCombinerImpl::foldSelectWithConstOpToBinOp(ICmpInst *Cmp,
     Predicate = ICmpInst::getInversePredicate(Predicate);
   }
 
-  if (!match(FalseVal, m_Constant(C3)) || !TrueVal->hasOneUse())
+  if (!match(FalseVal, m_Constant(C3)))
+    return nullptr;
+
+  bool HasMultipleUses = !TrueVal->hasOneUse();
+  if (HasMultipleUses &&
+      !match(TrueVal, m_Xor(m_Specific(X), m_AllOnesForbidPoison())))
     return nullptr;
 
   bool IsIntrinsic;
@@ -2400,6 +2405,12 @@ Value *InstCombinerImpl::foldSelectWithConstOpToBinOp(ICmpInst *Cmp,
   }
 
   Intrinsic::ID MinMaxID = getMinMaxIntrinsic(SPF);
+  // ~min/max(X, C) == max/min(~X, ~C). Reuse the complemented select arms
+  // even when ~X has other uses.
+  if (HasMultipleUses)
+    return Builder.CreateBinaryIntrinsic(getInverseMinMaxIntrinsic(MinMaxID),
+                                         TrueVal, FalseVal);
+
   Value *MinMax = Builder.CreateBinaryIntrinsic(MinMaxID, X, RHS);
   if (IsIntrinsic)
     return Builder.CreateBinaryIntrinsic(Opcode, MinMax, C2);
