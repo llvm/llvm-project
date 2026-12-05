@@ -38,3 +38,22 @@ define float @nan_with_ninf(i1 %cond, float %normal) {
   %result = select ninf i1 %cond, float +qnan, float %normal
   ret float %result
 }
+
+define <2 x float> @inf_vector(<2 x i1> %cond, <2 x float> %x) {
+; CHECK-LABEL: define <2 x float> @inf_vector(
+; CHECK-SAME: <2 x i1> [[COND:%.*]], <2 x float> [[X:%.*]]) {
+; CHECK-NEXT:    ret <2 x float> [[X]]
+;
+  %result = select ninf <2 x i1> %cond, <2 x float> <float +inf, float -inf>, <2 x float> %x
+  ret <2 x float> %result
+}
+
+define <2 x float> @inf_vector_finite_lane(<2 x i1> %cond, <2 x float> %x) {
+; CHECK-LABEL: define <2 x float> @inf_vector_finite_lane(
+; CHECK-SAME: <2 x i1> [[COND:%.*]], <2 x float> [[X:%.*]]) {
+; CHECK-NEXT:    [[RESULT:%.*]] = select ninf <2 x i1> [[COND]], <2 x float> <float +inf, float 1.000000e+00>, <2 x float> [[X]]
+; CHECK-NEXT:    ret <2 x float> [[RESULT]]
+;
+  %result = select ninf <2 x i1> %cond, <2 x float> <float +inf, float 1.0>, <2 x float> %x
+  ret <2 x float> %result
+}

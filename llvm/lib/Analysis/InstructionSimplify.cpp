@@ -5149,7 +5149,7 @@ static Value *simplifySelectInst(Value *Cond, Value *TrueVal, Value *FalseVal,
          "Select must have same types for true/false ops");
 
   // Selecting infinity would make the result poison.
-  if (FMF.noInfs() && TrueVal->getType()->isFloatingPointTy()) {
+  if (FMF.noInfs()) {
     if (match(TrueVal, m_Inf()))
       return FalseVal;
     if (match(FalseVal, m_Inf()))
