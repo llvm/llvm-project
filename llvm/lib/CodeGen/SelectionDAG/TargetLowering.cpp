@@ -9629,33 +9629,26 @@ SDValue TargetLowering::expandPDEP(SDNode *Node, SelectionDAG &DAG,
                             isOperationLegalOrCustom(ISD::VSELECT, VT);
   bool CanUseSingleBitExpansion =
       isPowerOf2_32(BW) && (VT.isScalarInteger() || CanUseVectorSearch);
-  if (const auto *C = isConstOrConstSplat(Val, /*AllowUndefs=*/false,
-                                          /*AllowTruncation=*/true);
-      CanUseSingleBitExpansion && C) {
-    APInt Bits = C->getAPIntValue().zextOrTrunc(BW);
-    unsigned Rank = Bits.countr_zero();
-    // Clear the lower set bits for small ranks. Bound the dependency chain
-    // introduced by unrolling the clears.
-    constexpr unsigned MaxClearSteps = 8;
-    if (Bits.isPowerOf2() && Rank <= MaxClearSteps) {
-      SDValue One = DAG.getConstant(1, DL, VT);
-      SDValue M = Msk;
-      for (unsigned I = 0; I < Rank; ++I)
-        M = DAG.getNode(ISD::AND, DL, VT, M,
-                        DAG.getNode(ISD::SUB, DL, VT, M, One));
-      return DAG.getNode(ISD::AND, DL, VT, M, DAG.getNegative(M, DL, VT));
+  SDValue Rank;
+  if (CanUseSingleBitExpansion) {
+    if (Val.getOpcode() == ISD::SHL && isOneOrOneSplat(Val.getOperand(0))) {
+      Rank = DAG.getZExtOrTrunc(Val.getOperand(1), DL, VT);
+    } else if (const auto *C =
+                   isConstOrConstSplat(Val, /*AllowUndefs=*/false,
+                                      /*AllowTruncation=*/true)) {
+      APInt Bits = C->getAPIntValue().zextOrTrunc(BW);
+      if (Bits.isPowerOf2())
+        Rank = DAG.getConstant(Bits.countr_zero(), DL, VT);
     }
   }
 
   // Depositing a single bit per lane selects the Nth set bit of each mask.
   // Find it by counting the bits in the lower half and selecting a half.
-  if (CanUseSingleBitExpansion && Val.getOpcode() == ISD::SHL &&
-      isOneOrOneSplat(Val.getOperand(0))) {
+  if (Rank) {
     bool UsePopcount = isOperationLegalOrPromote(ISD::CTPOP, VT);
     EVT CCVT = getSetCCResultType(DAG.getDataLayout(), *DAG.getContext(), VT);
     EVT ShiftVT = getShiftAmountTy(VT, DAG.getDataLayout());
     SDValue Zero = DAG.getConstant(0, DL, VT);
-    SDValue Rank = DAG.getZExtOrTrunc(Val.getOperand(1), DL, VT);
     SDValue Pos = Zero;
     SDValue M = Msk;
     SmallVector<SDValue, 8> Counts;
