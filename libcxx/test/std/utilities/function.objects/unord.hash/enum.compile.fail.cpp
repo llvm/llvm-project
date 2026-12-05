@@ -11,7 +11,8 @@
 //  Hashing a struct w/o a defined hash should fail.
 
 #include <functional>
-#include <cstddef>
+#include <cassert>
+#include <type_traits>
 
 struct X {};
 
