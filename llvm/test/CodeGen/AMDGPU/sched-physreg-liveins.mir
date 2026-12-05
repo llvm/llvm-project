@@ -1,21 +1,15 @@
 # REQUIRES: asserts
 # RUN: llc -mtriple=amdgpu9.00-amd-amdhsa -run-pass=machine-scheduler \
-# RUN:   -amdgpu-use-amdgpu-trackers=1 -amdgpu-track-physregs-in-gcn-trackers=1 \
-# RUN:   -debug-only=machine-scheduler -filetype=null %s 2>&1 \
-# RUN:   | FileCheck --check-prefix=GCN %s
-# RUN: llc -mtriple=amdgpu9.00-amd-amdhsa -run-pass=machine-scheduler \
-# RUN:   -amdgpu-use-amdgpu-trackers=1 \
-# RUN:   -debug-only=machine-scheduler -filetype=null %s 2>&1 \
-# RUN:   | FileCheck --check-prefix=GCN-NOPHYS %s
+# RUN:   -amdgpu-use-amdgpu-trackers=1 -debug-only=machine-scheduler \
+# RUN:   -filetype=null %s 2>&1 | FileCheck --check-prefix=GCN %s
 
 # Test that physical register live-ins from MBB liveins are correctly
 # included in per-region pressure when using GCN trackers in the scheduler.
 #
 # The function has two scheduling regions separated by SCHED_BARRIER.
 # $sgpr10 is live-in to the MBB but only used in the second region.
-# With physical register tracking, $sgpr10 should contribute 1 SGPR
-# of pressure in the first region (live-through). Without physical
-# tracking, it should not appear.
+# $sgpr10 should contribute 1 SGPR of pressure in the first region
+# (live-through).
 
 --- |
   define amdgpu_kernel void @physreg_livein_across_regions() #0 { ret void }
@@ -25,8 +19,7 @@
 # GCN-LABEL: physreg_livein_across_regions
 #
 # Region 0 (bottom of block, processed first by scheduler):
-# $sgpr10 is used here via COPY. With phys tracking, $sgpr10 contributes
-# 1 extra SGPR compared to NOPHYS.
+# $sgpr10 is used here via COPY and contributes 1 SGPR.
 # GCN: Region register pressure: VGPRs: 2 AGPRs: 0, SGPRs: 3
 # GCN: Pressure after scheduling: VGPRs: 2 AGPRs: 0, SGPRs: 3
 #
@@ -35,16 +28,6 @@
 # Physical live-in tracking captures it in per-region pressure.
 # GCN: Region register pressure: VGPRs: 0 AGPRs: 0, SGPRs: 3
 # GCN: Pressure after scheduling: VGPRs: 0 AGPRs: 0, SGPRs: 3
-
-# GCN-NOPHYS-LABEL: physreg_livein_across_regions
-#
-# Region 0: $sgpr10 not tracked, only virtual regs contribute.
-# GCN-NOPHYS: Region register pressure: VGPRs: 2 AGPRs: 0, SGPRs: 2
-# GCN-NOPHYS: Pressure after scheduling: VGPRs: 2 AGPRs: 0, SGPRs: 2
-#
-# Region 1: No physical register pressure.
-# GCN-NOPHYS: Region register pressure: VGPRs: 0 AGPRs: 0, SGPRs: 2
-# GCN-NOPHYS: Pressure after scheduling: VGPRs: 0 AGPRs: 0, SGPRs: 2
 
 ---
 name:  physreg_livein_across_regions
