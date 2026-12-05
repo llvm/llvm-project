@@ -14,6 +14,7 @@
 #include "CIRGenFunction.h"
 #include "mlir/Dialect/OpenMP/OpenMPDialect.h"
 #include "clang/Basic/OpenMPKinds.h"
+#include "clang/Basic/OperatorKinds.h"
 
 using namespace clang;
 using namespace clang::CIRGen;
@@ -72,6 +73,217 @@ static mlir::Value emitMapInfoForVar(CIRGenFunction &cgf,
       /*mapper_id=*/mlir::FlatSymbolRefAttr{},
       /*name=*/builder.getStringAttr(vd->getName()),
       /*partial_map=*/builder.getBoolAttr(false));
+}
+
+/// Return the omp.declare_reduction name fragment for the built-in reduction
+/// identifier of \p rc, or an empty string if the identifier is not one of
+/// the OpenMP built-in reduction identifiers.
+static llvm::StringRef getBuiltinReductionName(const OMPReductionClause *rc) {
+  DeclarationName dn = rc->getNameInfo().getName();
+  switch (dn.getCXXOverloadedOperator()) {
+  case OO_Plus:
+  case OO_Minus:
+    // Sema implements OpenMP's `-` reduction identifier with `+`.
+    return "add";
+  case OO_Star:
+    return "mul";
+  case OO_Amp:
+    return "and";
+  case OO_Pipe:
+    return "or";
+  case OO_Caret:
+    return "xor";
+  case OO_AmpAmp:
+    return "land";
+  case OO_PipePipe:
+    return "lor";
+  default:
+    break;
+  }
+  if (const IdentifierInfo *ii = dn.getAsIdentifierInfo())
+    if (ii->isStr("min") || ii->isStr("max"))
+      return ii->getName();
+  return {};
+}
+
+/// Return true if \p reductionOp is Sema's call to an
+/// `omp declare reduction` combiner.
+static bool isUserDefinedReductionOp(const Expr *reductionOp) {
+  const auto *ce = dyn_cast<CallExpr>(reductionOp->IgnoreImpCasts());
+  return ce && isa<OpaqueValueExpr>(ce->getCallee()->IgnoreImpCasts());
+}
+
+/// Build a stable omp.declare_reduction symbol name for the built-in
+/// reduction \p opName on the scalar CIR type \p elemTy (e.g.
+/// "add_reduction_byref_i32" / "min_reduction_byref_f32").
+static std::string reductionName(llvm::StringRef opName, mlir::Type elemTy) {
+  std::string name = opName.str() + "_reduction_byref_";
+  if (auto intTy = mlir::dyn_cast<cir::IntType>(elemTy)) {
+    name += intTy.isSigned() ? "i" : "u";
+    name += std::to_string(intTy.getWidth());
+  } else {
+    auto fpTy = mlir::cast<cir::FPTypeInterface>(elemTy);
+    name += "f";
+    name += std::to_string(fpTy.getWidth());
+  }
+  return name;
+}
+
+/// Return the by-reference omp.declare_reduction op named \p name for a
+/// reduction item of scalar CIR type \p elemTy, creating it at module scope on
+/// first use. The regions replay the expressions Sema built for the item:
+/// the init region emits the initializer of the private copy \p privateVD
+/// into the allocated storage, and the combiner region emits \p reductionOp
+/// (`lhs = lhs op rhs`) with \p lhsVD and \p rhsVD bound to its two pointer
+/// arguments.
+static mlir::omp::DeclareReductionOp getOrCreateReduction(
+    CIRGenFunction &cgf, CIRGenBuilderTy &builder, mlir::Location loc,
+    llvm::StringRef name, mlir::Type elemTy, const VarDecl *privateVD,
+    const VarDecl *lhsVD, const VarDecl *rhsVD, const Expr *reductionOp) {
+  mlir::ModuleOp module = cgf.cgm.getModule();
+  if (auto existing = module.lookupSymbol<mlir::omp::DeclareReductionOp>(name))
+    return existing;
+
+  mlir::OpBuilder::InsertionGuard guard(builder);
+  builder.setInsertionPointToEnd(&module.getBodyRegion().back());
+
+  cir::PointerType ptrTy = builder.getPointerTo(elemTy);
+  auto decl = mlir::omp::DeclareReductionOp::create(
+      builder, loc, name, /*sym_visibility=*/mlir::StringAttr{}, ptrTy,
+      mlir::TypeAttr::get(elemTy));
+  CharUnits align = cgf.getContext().getDeclAlign(privateVD);
+
+  // alloc { %priv = cir.alloca elemTy; omp.yield(%priv) }
+  builder.createBlock(&decl.getAllocRegion(), decl.getAllocRegion().end());
+  mlir::Value priv = cgf.emitAlloca(privateVD->getName(), elemTy, loc, align,
+                                    builder.saveInsertionPoint());
+  if (priv.getType() != ptrTy)
+    priv = cgf.performAddrSpaceCast(priv, ptrTy);
+  mlir::omp::YieldOp::create(builder, loc, priv);
+
+  // init { ^bb0(%mold: ptr, %priv: ptr): <init of %priv>; omp.yield(%priv) }
+  mlir::Block *initBlock = builder.createBlock(
+      &decl.getInitializerRegion(), decl.getInitializerRegion().end(),
+      {ptrTy, ptrTy}, {loc, loc});
+  {
+    CIRGenFunction::LexicalScope ls(cgf, loc, initBlock);
+    mlir::Value privArg = initBlock->getArgument(1);
+    CIRGenFunction::AutoVarEmission emission(*privateVD);
+    emission.emittedAsOffload = true;
+    emission.setAllocatedAddress(Address{privArg, elemTy, align});
+    cgf.emitAutoVarInit(emission);
+    ls.forceCleanup();
+    mlir::omp::YieldOp::create(builder, loc, privArg);
+  }
+
+  // combiner { ^bb0(%lhs: ptr, %rhs: ptr): <reductionOp>; omp.yield(%lhs) }
+  mlir::Block *combBlock = builder.createBlock(&decl.getReductionRegion(),
+                                               decl.getReductionRegion().end(),
+                                               {ptrTy, ptrTy}, {loc, loc});
+  {
+    CIRGenFunction::LexicalScope ls(cgf, loc, combBlock);
+    mlir::Value lhsArg = combBlock->getArgument(0);
+    mlir::Value rhsArg = combBlock->getArgument(1);
+    CIRGenFunction::DeclMapRevertingRAII lhsRAII{cgf, lhsVD};
+    cgf.setAddrOfLocalVar(lhsVD, Address{lhsArg, elemTy, align});
+    CIRGenFunction::DeclMapRevertingRAII rhsRAII{cgf, rhsVD};
+    cgf.setAddrOfLocalVar(rhsVD, Address{rhsArg, elemTy, align});
+    cgf.emitIgnoredExpr(reductionOp);
+    ls.forceCleanup();
+    mlir::omp::YieldOp::create(builder, loc, lhsArg);
+  }
+
+  return decl;
+}
+
+mlir::LogicalResult
+OpenMPClauseEmitter::emitReduction(OMPReductionInfo &out) const {
+  mlir::LogicalResult result = mlir::success();
+  for (const OMPClause *clause : clauses) {
+    const auto *rc = dyn_cast<OMPReductionClause>(clause);
+    if (!rc)
+      continue;
+
+    // Only built-in reduction identifiers are supported for now.
+    llvm::StringRef opName = getBuiltinReductionName(rc);
+    if (opName.empty()) {
+      cgm.errorNYI(rc->getBeginLoc(),
+                   "OpenMP user-defined reduction identifier");
+      result = mlir::failure();
+      continue;
+    }
+    if (rc->getModifier() != OMPC_REDUCTION_unknown) {
+      cgm.errorNYI(rc->getBeginLoc(), "OpenMP reduction modifier");
+      result = mlir::failure();
+      continue;
+    }
+
+    for (auto [varExpr, privateExpr, lhsExpr, rhsExpr, reductionOp] :
+         llvm::zip_equal(rc->varlist(), rc->privates(), rc->lhs_exprs(),
+                         rc->rhs_exprs(), rc->reduction_ops())) {
+      const auto *refExpr =
+          dyn_cast<DeclRefExpr>(varExpr->IgnoreParenImpCasts());
+      const auto *vd =
+          refExpr ? dyn_cast<VarDecl>(refExpr->getDecl()) : nullptr;
+      if (!vd) {
+        cgm.errorNYI(varExpr->getExprLoc(), "OpenMP reduction on non-variable");
+        result = mlir::failure();
+        continue;
+      }
+
+      QualType varType = vd->getType().getCanonicalType();
+      if (!varType->isScalarType() || varType->isPointerType() ||
+          varType->isAnyComplexType()) {
+        cgm.errorNYI(varExpr->getExprLoc(),
+                     "OpenMP reduction on non-scalar variable");
+        result = mlir::failure();
+        continue;
+      }
+
+      // Globals and statics aren't captured locals, so there's no local
+      // address to remap.
+      if (!vd->hasLocalStorage()) {
+        cgm.errorNYI(varExpr->getExprLoc(),
+                     "OpenMP reduction on global or static variable");
+        result = mlir::failure();
+        continue;
+      }
+
+      Address addr = cgf.getAddrOfLocalVar(vd);
+      mlir::Type elemTy = addr.getElementType();
+      if (!mlir::isa<cir::IntType>(elemTy) &&
+          !mlir::isa<cir::FPTypeInterface>(elemTy)) {
+        cgm.errorNYI(varExpr->getExprLoc(),
+                     "OpenMP reduction on unsupported scalar type");
+        result = mlir::failure();
+        continue;
+      }
+
+      // An operator identifier can also name an `omp declare reduction` for
+      // the item's type.
+      if (isUserDefinedReductionOp(reductionOp)) {
+        cgm.errorNYI(varExpr->getExprLoc(),
+                     "OpenMP user-defined reduction identifier");
+        result = mlir::failure();
+        continue;
+      }
+
+      auto getVarDecl = [](const Expr *e) {
+        return cast<VarDecl>(cast<DeclRefExpr>(e)->getDecl());
+      };
+      mlir::omp::DeclareReductionOp decl = getOrCreateReduction(
+          cgf, builder, loc, reductionName(opName, elemTy), elemTy,
+          getVarDecl(privateExpr), getVarDecl(lhsExpr), getVarDecl(rhsExpr),
+          reductionOp);
+
+      out.vars.push_back(addr.getPointer());
+      out.syms.push_back(
+          mlir::SymbolRefAttr::get(builder.getContext(), decl.getSymName()));
+      out.byref.push_back(true);
+      out.decls.push_back(vd);
+    }
+  }
+  return result;
 }
 
 bool OpenMPClauseEmitter::emitProcBind(

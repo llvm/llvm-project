@@ -22,6 +22,24 @@ namespace clang::CIRGen {
 
 class CIRGenFunction;
 
+/// The result of lowering the reduction clauses of an OpenMP directive. The
+/// vectors are parallel and ordered to match the reduction clause operands
+/// expected by the OpenMP dialect directive ops.
+struct OMPReductionInfo {
+  /// The reduction accumulator operands (addresses of the reduction variables,
+  /// i.e. CIR pointers).
+  llvm::SmallVector<mlir::Value> vars;
+  /// The omp.declare_reduction symbol referenced by each operand.
+  llvm::SmallVector<mlir::Attribute> syms;
+  /// Whether each reduction variable is passed by reference.
+  llvm::SmallVector<bool> byref;
+  /// The reduction variables, used to rebind their addresses to the
+  /// directive's reduction block arguments inside the region.
+  llvm::SmallVector<const VarDecl *> decls;
+
+  bool empty() const { return vars.empty(); }
+};
+
 /// A type-only list of OpenMP clause AST node types.
 template <typename... Clauses> struct OpenMPNYIClauseList {};
 
@@ -53,6 +71,13 @@ public:
   bool emitProcBind(mlir::omp::ProcBindClauseOps &result) const;
 
   bool emitNowait(mlir::omp::NowaitClauseOps &result) const;
+
+  /// Emit reduction clauses, collecting the accumulator operands, the
+  /// omp.declare_reduction symbols, the by-reference flags and the reduction
+  /// variable decls into \p out. Only built-in reduction identifiers on local
+  /// scalar integer and floating variables are supported; anything else is
+  /// reported as not-yet-implemented and makes this return failure.
+  mlir::LogicalResult emitReduction(OMPReductionInfo &out) const;
 
   /// Verify the clauses of a directive to make sure all legal cases are either
   /// implemented or give a NYI error. The \p SupportedClauses and \p
