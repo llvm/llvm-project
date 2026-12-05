@@ -144,6 +144,15 @@ typedef struct Q1 { int a; } S1;
 typedef struct { int b; } S2;
 // CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'
 // CHECK-FIXES: using S2 = struct { int b; };
+typedef struct {
+  /// comment
+  int n;
+} S2LeadingComment;
+// CHECK-MESSAGES: :[[@LINE-4]]:1: warning: use 'using' instead of 'typedef'
+// CHECK-FIXES: using S2LeadingComment = struct {
+// CHECK-FIXES-NEXT:   /// comment
+// CHECK-FIXES-NEXT:   int n;
+// CHECK-FIXES-NEXT: };
 struct Q2 { int c; } typedef S3;
 // CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'
 // CHECK-FIXES: using S3 = struct Q2 { int c; };

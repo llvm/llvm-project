@@ -439,18 +439,6 @@ void UseUsingCheck::check(const MatchFinder::MatchResult &Result) {
   if (!IsFirstTypedefInGroup)
     stripLeadingComma(SuffixTextInfo);
 
-  const bool SuffixHasComment = SuffixTextInfo.Tokens.HasComment;
-  std::string SuffixText;
-  if (SuffixHasComment) {
-    SuffixText = SuffixTextInfo.Text;
-  } else if (QualifierStr.empty() &&
-             findFirstNonWhitespace(SuffixTextInfo.Text) != StringRef::npos &&
-             SuffixTextInfo.Tokens.HasPointerOrRef &&
-             !SuffixTextInfo.Tokens.HasIdentifier) {
-    SuffixText = SuffixTextInfo.Text;
-  }
-  const std::string QualifierText = SuffixHasComment ? "" : QualifierStr;
-
   if (!ReplaceRange.getEnd().isMacroID()) {
     const SourceLocation::IntTy Offset = FunctionPointerCase ? 0 : Name.size();
     LastReplacementEnd = ReplaceRange.getEnd().getLocWithOffset(Offset);
@@ -467,9 +455,28 @@ void UseUsingCheck::check(const MatchFinder::MatchResult &Result) {
         CharSourceRange::getTokenRange(LastTagDeclRange->second), SM, LO);
     if (!TagType)
       return;
+
     Type = *TagType;
+
+    const SourceLocation AfterTag = Lexer::getLocForEndOfToken(
+        LastTagDeclRange->second.getEnd(), 0, SM, LO);
+
+    SuffixTextInfo = getRangeTextInfo(AfterTag, NameLoc, SM, LO);
   }
 
+  const bool SuffixHasComment = SuffixTextInfo.Tokens.HasComment;
+  std::string SuffixText;
+
+  if (SuffixHasComment) {
+    SuffixText = SuffixTextInfo.Text;
+  } else if (QualifierStr.empty() &&
+             findFirstNonWhitespace(SuffixTextInfo.Text) != StringRef::npos &&
+             SuffixTextInfo.Tokens.HasPointerOrRef &&
+             !SuffixTextInfo.Tokens.HasIdentifier) {
+    SuffixText = SuffixTextInfo.Text;
+  }
+
+  const std::string QualifierText = SuffixHasComment ? "" : QualifierStr;
   std::string TypeExpr =
       LeadingTextInfo.Text + Type + QualifierText + SuffixText;
   TypeExpr = StringRef(TypeExpr).rtrim(" \t").str();
