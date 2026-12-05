@@ -292,6 +292,11 @@ bool ARMBaseRegisterInfo::isInlineAsmReadOnlyReg(const MachineFunction &MF,
 const TargetRegisterClass *
 ARMBaseRegisterInfo::getLargestLegalSuperClass(const TargetRegisterClass *RC,
                                                const MachineFunction &MF) const {
+  // A rGPR does not benefit from growing into PC+SP, and can run into machine
+  // verifier errors if it tries.
+  if (RC->getID() == ARM::rGPRRegClassID)
+    return RC;
+
   unsigned SuperID = RC->getID();
   auto I = RC->superclasses().begin();
   auto E = RC->superclasses().end();
