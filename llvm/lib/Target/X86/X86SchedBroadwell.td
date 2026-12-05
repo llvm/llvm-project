@@ -463,8 +463,6 @@ defm : BWWriteResPair<WritePackY,  [BWPort5], 1, [1], 1, 6>;
 defm : X86WriteResPairUnsupported<WritePackZ>;
 defm : BWWriteResPair<WritePBLENDDX,   [BWPort015], 1, [1], 1, 5>; // Vector blends (XMM).
 defm : BWWriteResPair<WritePBLENDDY,   [BWPort015], 1, [1], 1, 6>; // Vector blends (YMM).
-defm : BWWriteResPair<WritePBLENDWX,   [BWPort5], 1, [1], 1, 5>; // Vector blends (XMM).
-defm : BWWriteResPair<WritePBLENDWY,   [BWPort5], 1, [1], 1, 6>; // Vector blends (YMM).
 defm : BWWriteResPair<WriteShuffle256, [BWPort5], 3, [1], 1, 6>;  // 256-bit width vector shuffles.
 defm : BWWriteResPair<WriteVPMOV256, [BWPort5], 3, [1], 1, 6>;  // 256-bit width packed vector width-changing move.
 defm : BWWriteResPair<WriteVarShuffle256, [BWPort5], 3, [1], 1, 6>;  // 256-bit width vector variable shuffles.
