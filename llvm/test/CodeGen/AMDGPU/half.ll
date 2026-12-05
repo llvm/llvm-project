@@ -3399,13 +3399,14 @@ define amdgpu_kernel void @global_truncstore_v5f32_to_v5f16(ptr addrspace(1) %ou
 ; GFX11-TRUE16-LABEL: global_truncstore_v5f32_to_v5f16:
 ; GFX11-TRUE16:       ; %bb.0:
 ; GFX11-TRUE16-NEXT:    s_load_b128 s[0:3], s[4:5], 0x0
-; GFX11-TRUE16-NEXT:    v_dual_mov_b32 v5, 0 :: v_dual_and_b32 v0, 0x3ff, v0
+; GFX11-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-TRUE16-NEXT:    v_lshlrev_b32_e32 v4, 5, v0
+; GFX11-TRUE16-NEXT:    v_lshlrev_b32_e32 v5, 5, v0
 ; GFX11-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX11-TRUE16-NEXT:    s_clause 0x1
-; GFX11-TRUE16-NEXT:    global_load_b128 v[0:3], v4, s[2:3]
-; GFX11-TRUE16-NEXT:    global_load_b32 v4, v4, s[2:3] offset:16
+; GFX11-TRUE16-NEXT:    global_load_b128 v[0:3], v5, s[2:3]
+; GFX11-TRUE16-NEXT:    global_load_b32 v4, v5, s[2:3] offset:16
+; GFX11-TRUE16-NEXT:    v_mov_b32_e32 v5, 0
 ; GFX11-TRUE16-NEXT:    s_waitcnt vmcnt(1)
 ; GFX11-TRUE16-NEXT:    v_cvt_f16_f32_e32 v3.h, v3
 ; GFX11-TRUE16-NEXT:    v_cvt_f16_f32_e32 v3.l, v2
@@ -3422,13 +3423,12 @@ define amdgpu_kernel void @global_truncstore_v5f32_to_v5f16(ptr addrspace(1) %ou
 ; GFX11-FAKE16:       ; %bb.0:
 ; GFX11-FAKE16-NEXT:    s_load_b128 s[0:3], s[4:5], 0x0
 ; GFX11-FAKE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
-; GFX11-FAKE16-NEXT:    v_mov_b32_e32 v6, 0
-; GFX11-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2)
-; GFX11-FAKE16-NEXT:    v_lshlrev_b32_e32 v4, 5, v0
+; GFX11-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX11-FAKE16-NEXT:    v_dual_mov_b32 v6, 0 :: v_dual_lshlrev_b32 v5, 5, v0
 ; GFX11-FAKE16-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX11-FAKE16-NEXT:    s_clause 0x1
-; GFX11-FAKE16-NEXT:    global_load_b128 v[0:3], v4, s[2:3]
-; GFX11-FAKE16-NEXT:    global_load_b32 v4, v4, s[2:3] offset:16
+; GFX11-FAKE16-NEXT:    global_load_b128 v[0:3], v5, s[2:3]
+; GFX11-FAKE16-NEXT:    global_load_b32 v4, v5, s[2:3] offset:16
 ; GFX11-FAKE16-NEXT:    s_waitcnt vmcnt(1)
 ; GFX11-FAKE16-NEXT:    v_cvt_f16_f32_e32 v3, v3
 ; GFX11-FAKE16-NEXT:    v_cvt_f16_f32_e32 v2, v2
