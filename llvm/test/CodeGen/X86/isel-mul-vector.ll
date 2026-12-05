@@ -7,7 +7,7 @@
 ; Byte-vector multiply has no direct packed instruction. Use native vector
 ; widths for SSE2, AVX2 and AVX-512BW and compare the selection paths.
 
-define <16 x i8> @vecmul16(<16 x i8> %a, <16 x i8> %b) {
+define <16 x i8> @vecmul16(<16 x i8> %a, <16 x i8> %b) nounwind {
 ; SDAG-LABEL: vecmul16:
 ; SDAG:       # %bb.0:
 ; SDAG-NEXT:    movdqa %xmm1, %xmm2
@@ -55,7 +55,7 @@ define <16 x i8> @vecmul16(<16 x i8> %a, <16 x i8> %b) {
   ret <16 x i8> %r
 }
 
-define <16 x i8> @vecmul16_no_realign(<16 x i8> %a, <16 x i8> %b) alignstack(4) "no-realign-stack" {
+define <16 x i8> @vecmul16_no_realign(<16 x i8> %a, <16 x i8> %b) alignstack(4) "no-realign-stack" nounwind {
 ; SDAG-LABEL: vecmul16_no_realign:
 ; SDAG:       # %bb.0:
 ; SDAG-NEXT:    movdqa %xmm1, %xmm2
@@ -103,7 +103,7 @@ define <16 x i8> @vecmul16_no_realign(<16 x i8> %a, <16 x i8> %b) alignstack(4) 
   ret <16 x i8> %r
 }
 
-define <32 x i8> @vecmul32(<32 x i8> %a, <32 x i8> %b) #0 {
+define <32 x i8> @vecmul32(<32 x i8> %a, <32 x i8> %b) nounwind #0 {
 ; SDAG-LABEL: vecmul32:
 ; SDAG:       # %bb.0:
 ; SDAG-NEXT:    vpmullw %ymm1, %ymm0, %ymm2
@@ -143,7 +143,7 @@ define <32 x i8> @vecmul32(<32 x i8> %a, <32 x i8> %b) #0 {
   ret <32 x i8> %r
 }
 
-define <32 x i8> @vecmul32_no_realign(<32 x i8> %a, <32 x i8> %b) alignstack(4) "no-realign-stack" #0 {
+define <32 x i8> @vecmul32_no_realign(<32 x i8> %a, <32 x i8> %b) alignstack(4) "no-realign-stack" nounwind #0 {
 ; SDAG-LABEL: vecmul32_no_realign:
 ; SDAG:       # %bb.0:
 ; SDAG-NEXT:    vpmullw %ymm1, %ymm0, %ymm2
@@ -183,7 +183,7 @@ define <32 x i8> @vecmul32_no_realign(<32 x i8> %a, <32 x i8> %b) alignstack(4) 
   ret <32 x i8> %r
 }
 
-define <64 x i8> @vecmul64(<64 x i8> %a, <64 x i8> %b) #1 {
+define <64 x i8> @vecmul64(<64 x i8> %a, <64 x i8> %b) nounwind #1 {
 ; SDAG-LABEL: vecmul64:
 ; SDAG:       # %bb.0:
 ; SDAG-NEXT:    vpmullw %zmm1, %zmm0, %zmm2
@@ -222,7 +222,7 @@ define <64 x i8> @vecmul64(<64 x i8> %a, <64 x i8> %b) #1 {
   ret <64 x i8> %r
 }
 
-define <64 x i8> @vecmul64_no_realign(<64 x i8> %a, <64 x i8> %b) alignstack(4) "no-realign-stack" #1 {
+define <64 x i8> @vecmul64_no_realign(<64 x i8> %a, <64 x i8> %b) alignstack(4) "no-realign-stack" nounwind #1 {
 ; SDAG-LABEL: vecmul64_no_realign:
 ; SDAG:       # %bb.0:
 ; SDAG-NEXT:    vpmullw %zmm1, %zmm0, %zmm2
