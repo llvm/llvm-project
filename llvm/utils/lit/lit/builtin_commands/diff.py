@@ -92,6 +92,15 @@ def compareTwoFiles(flags, filepaths, stdin, stdout):
             return compareTwoBinaryFiles(flags, filepaths, filelines, stdout)
 
 
+def writeOutput(stdout, text, encoding):
+    # On z/OS, the pipe sink between stages is a text-mode stream, which
+    # only accepts str.
+    if "b" not in getattr(stdout, "mode", "b"):
+        stdout.write(text)
+    else:
+        stdout.write(text.encode(encoding))
+
+
 def compareTwoBinaryFiles(flags, filepaths, filelines, stdout):
     exitCode = 0
     diffs = difflib.diff_bytes(
@@ -104,7 +113,7 @@ def compareTwoBinaryFiles(flags, filepaths, filelines, stdout):
     )
 
     for diff in diffs:
-        stdout.write(diff.decode(errors="backslashreplace").encode("utf-8"))
+        writeOutput(stdout, diff.decode(errors="backslashreplace"), "utf-8")
         exitCode = 1
     return exitCode
 
@@ -151,7 +160,7 @@ def compareTwoTextFiles(flags, filepaths, filelines_bin, encoding, stdout):
         filepaths[1],
         n=flags.num_context_lines,
     ):
-        stdout.write(diff.encode(encoding))
+        writeOutput(stdout, diff, encoding)
         exitCode = 1
     return exitCode
 

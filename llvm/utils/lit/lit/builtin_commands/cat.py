@@ -97,7 +97,11 @@ def run(argv, stdin, stdout, stderr, cwd):
 
         if is_text_output:
             if isinstance(contents, bytes):
-                contents = contents.decode()
+                # The file couldn't be read as text (e.g. not valid in the
+                # locale encoding), so don't fail on undecodable bytes.
+                contents = contents.decode(
+                    getattr(stdout, "encoding", None) or "utf-8", errors="replace"
+                )
         else:
             if isinstance(contents, str):
                 contents = contents.encode()
