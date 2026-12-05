@@ -9,6 +9,7 @@
 #include "llvm/ADT/SlowDynamicAPInt.h"
 #include "llvm/ADT/Hashing.h"
 #include "llvm/Support/Debug.h"
+#include "llvm/Support/MathExtras.h"
 #include "llvm/Support/raw_ostream.h"
 
 using namespace llvm;
@@ -17,14 +18,31 @@ using namespace llvm::detail;
 SlowDynamicAPInt::SlowDynamicAPInt(int64_t Val)
     : Val(64, Val, /*isSigned=*/true) {}
 SlowDynamicAPInt::SlowDynamicAPInt() : SlowDynamicAPInt(0) {}
-SlowDynamicAPInt::SlowDynamicAPInt(const APInt &Val) : Val(Val) {}
+SlowDynamicAPInt::SlowDynamicAPInt(const APInt &Val)
+    : Val(Val.getBitWidth() < 64 ? APInt(64, Val.getSExtValue(),
+                                         /*isSigned=*/true)
+                                 : Val) {}
 SlowDynamicAPInt &SlowDynamicAPInt::operator=(int64_t Val) {
   return *this = SlowDynamicAPInt(Val);
 }
 SlowDynamicAPInt::operator int64_t() const { return Val.getSExtValue(); }
 
+/// Hash a SlowDynamicAPInt by its canonical signed value rather than its
+/// underlying APInt bit width so equal values with different internal widths
+/// produce identical hashes.
 hash_code llvm::detail::hash_value(const SlowDynamicAPInt &X) {
-  return hash_value(X.Val);
+  if (X.Val.isSingleWord())
+    return llvm::hash_value(X.Val.getSExtValue());
+  unsigned SigBits = X.Val.getSignificantBits();
+  if (SigBits <= 64)
+    return llvm::hash_value(X.Val.getSExtValue());
+  unsigned NumWords = APInt::getNumWords(SigBits);
+  unsigned TopWordBits = ((SigBits - 1) % APInt::APINT_BITS_PER_WORD) + 1;
+  const uint64_t *Raw = X.Val.getRawData();
+  uint64_t TopWord =
+      Raw[NumWords - 1] & maskTrailingOnes<uint64_t>(TopWordBits);
+  return hash_combine(SigBits, hash_combine_range(Raw, Raw + NumWords - 1),
+                      TopWord);
 }
 
 /// ---------------------------------------------------------------------------
@@ -227,7 +245,10 @@ SlowDynamicAPInt llvm::detail::lcm(const SlowDynamicAPInt &A,
                                    const SlowDynamicAPInt &B) {
   SlowDynamicAPInt X = abs(A);
   SlowDynamicAPInt Y = abs(B);
-  return (X * Y) / gcd(X, Y);
+  if (X == 0 || Y == 0)
+    return SlowDynamicAPInt(0);
+  // Dividing first keeps the intermediate value no larger than the result.
+  return (X / gcd(X, Y)) * Y;
 }
 
 /// This operation cannot overflow.
