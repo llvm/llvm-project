@@ -2872,7 +2872,7 @@ def FeatureISAVersion13_Generic: FeatureSet<
 // the backend.
 def AMDGPUFrontendVisibleFeatures {
   list<SubtargetFeature> Features = [
-  Feature16BitInsts, FeatureAddMinMaxInsts, FeatureAshrPkInsts,
+  Feature16BitInsts, FeatureAddMinMaxInsts, FeatureArchitectedSGPRs, FeatureAshrPkInsts,
   FeatureAsyncLoadToLDSInsts, FeatureAsyncStoreFromLDSInsts, FeatureAsynccnt,
   FeatureAtomicBufferGlobalPkAddF16Insts, FeatureAtomicBufferPkAddBF16Inst, FeatureAtomicDsPkAdd16Insts,
   FeatureAtomicFMinFMaxF32GlobalInsts, FeatureAtomicFMinFMaxF64GlobalInsts, FeatureAtomicFaddNoRtnInsts,

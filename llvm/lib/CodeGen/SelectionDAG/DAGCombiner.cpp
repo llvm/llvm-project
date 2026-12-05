@@ -8333,15 +8333,22 @@ SDValue DAGCombiner::visitAND(SDNode *N) {
     if (SDValue Folded = foldBitwiseOpWithNeg(N, DL, VT))
       return Folded;
 
-  // Fold (and (srl X, C), 1) -> (srl X, BW-1) for signbit extraction
-  // If we are shifting down an extended sign bit, see if we can simplify
-  // this to shifting the MSB directly to expose further simplifications.
-  // This pattern often appears after sext_inreg legalization.
+  // Fold (X >>u Amt) & Mask to X >>u (BitWidth - Mask.countr_one()) for a
+  // low-bit mask. If the mask extracts copies of the sign bit, we can extract
+  // the same number of bits from the top of X to expose further
+  // simplifications. This pattern often appears after sext_inreg legalization.
   APInt Amt;
-  if (sd_match(N, m_And(m_Srl(m_Value(X), m_ConstInt(Amt)), m_One())) &&
-      Amt.ult(BitWidth - 1) && Amt.uge(BitWidth - DAG.ComputeNumSignBits(X)))
-    return DAG.getNode(ISD::SRL, DL, VT, X,
-                       DAG.getShiftAmountConstant(BitWidth - 1, VT, DL));
+  if (sd_match(N0, m_Srl(m_Value(X), m_ConstInt(Amt)))) {
+    auto *Mask = isConstOrConstSplat(N1, /*AllowUndefs=*/false,
+                                     /*AllowTruncation=*/true);
+    if (Mask && (Mask->isOne() || (VT.isScalarInteger() && N0.hasOneUse() &&
+                                   Mask->getAPIntValue().isMask()))) {
+      unsigned NewShift = BitWidth - Mask->getAPIntValue().countr_one();
+      if (Amt.ult(NewShift) && Amt.uge(BitWidth - DAG.ComputeNumSignBits(X)))
+        return DAG.getNode(ISD::SRL, DL, VT, X,
+                           DAG.getShiftAmountConstant(NewShift, VT, DL));
+    }
+  }
 
   // Masking the negated extension of a boolean is just the zero-extended
   // boolean:
@@ -16654,13 +16661,17 @@ SDValue DAGCombiner::visitZERO_EXTEND(SDNode *N) {
   // Also handles (zext (and (bitcast (extract_subvector vNi1, 0)) cst))
   // by treating the bitcast+extract as equivalent to a truncate of the
   // wider bitcast, e.g. on AVX512DQ where v8i1 extract replaces truncate.
+  // That equivalence only holds on little-endian targets: on big-endian
+  // lane 0 is the most significant bit of the bitcast, so the low K bits
+  // of the wider bitcast hold the last K lanes instead of the first K.
   if (N0.getOpcode() == ISD::AND &&
       N0.getOperand(1).getOpcode() == ISD::Constant) {
     SDValue AndSrc = N0.getOperand(0);
     SDValue X;
     if (AndSrc.getOpcode() == ISD::TRUNCATE) {
       X = AndSrc.getOperand(0);
-    } else if (AndSrc.getOpcode() == ISD::BITCAST &&
+    } else if (DAG.getDataLayout().isLittleEndian() &&
+               AndSrc.getOpcode() == ISD::BITCAST &&
                AndSrc.getOperand(0).getOpcode() == ISD::EXTRACT_SUBVECTOR &&
                AndSrc.getOperand(0).getConstantOperandVal(1) == 0) {
       // (bitcast (extract_subvector vNi1, 0) -> iK) is equivalent to
@@ -16937,14 +16948,18 @@ SDValue DAGCombiner::visitANY_EXTEND(SDNode *N) {
   // not cheaper than zero-extending it (which would indicate the target prefers
   // to keep operations at the narrower width).
   // Also handles (aext (and (bitcast (extract_subvector vNi1, 0)) cst))
-  // which arises on AVX512DQ where v8i1 extract replaces truncate.
+  // which arises on AVX512DQ where v8i1 extract replaces truncate. That
+  // equivalence only holds on little-endian targets: on big-endian lane 0 is
+  // the most significant bit of the bitcast, so the low K bits of the wider
+  // bitcast hold the last K lanes instead of the first K.
   if (N0.getOpcode() == ISD::AND &&
       N0.getOperand(1).getOpcode() == ISD::Constant) {
     SDValue AndSrc = N0.getOperand(0);
     SDValue X;
     if (AndSrc.getOpcode() == ISD::TRUNCATE) {
       X = AndSrc.getOperand(0);
-    } else if (AndSrc.getOpcode() == ISD::BITCAST &&
+    } else if (DAG.getDataLayout().isLittleEndian() &&
+               AndSrc.getOpcode() == ISD::BITCAST &&
                AndSrc.getOperand(0).getOpcode() == ISD::EXTRACT_SUBVECTOR &&
                AndSrc.getOperand(0).getConstantOperandVal(1) == 0) {
       SDValue Src = AndSrc.getOperand(0).getOperand(0);
