@@ -665,6 +665,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `__builtin_infer_alloc_token` or `__builtin_os_log_format_buffer_size`,
   none of which depends on its arguments' values.
 
+- Fixed a Clang 23 regression where `#pragma clang diagnostic ignored
+  "-Wdeprecated-declarations"` at the point of instantiation no longer
+  silenced deprecation warnings emitted from a template defined in a system
+  header. (#GH219685)
+
 - Fixed bug in `-Wdocumentation` so that it correctly handles explicit
   function template instantiations (#64087).
 
