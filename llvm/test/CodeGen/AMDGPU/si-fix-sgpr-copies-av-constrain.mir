@@ -505,7 +505,6 @@ body:             |
   ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:sreg_64 = COPY $sgpr2_sgpr3
   ; CHECK-NEXT:   [[COPY3:%[0-9]+]]:vgpr_32 = COPY $vgpr0
   ; CHECK-NEXT:   $vcc = COPY [[COPY2]]
-  ; CHECK-NEXT:   [[COPY4:%[0-9]+]]:agpr_32 = COPY [[COPY]], implicit $exec
   ; CHECK-NEXT:   S_CBRANCH_VCCNZ %bb.2, implicit $vcc
   ; CHECK-NEXT:   S_BRANCH %bb.1
   ; CHECK-NEXT: {{  $}}
@@ -513,14 +512,13 @@ body:             |
   ; CHECK-NEXT:   successors: %bb.2(0x80000000)
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[S_ADD_U32_:%[0-9]+]]:sreg_32 = S_ADD_U32 [[COPY]], [[COPY1]], implicit-def dead $scc
-  ; CHECK-NEXT:   [[COPY5:%[0-9]+]]:agpr_32 = COPY [[S_ADD_U32_]], implicit $exec
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.2:
   ; CHECK-NEXT:   successors: %bb.3(0x40000000), %bb.4(0x40000000)
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:agpr_32 = PHI [[COPY4]], %bb.0, [[COPY5]], %bb.1
+  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:sreg_32 = PHI [[COPY]], %bb.0, [[S_ADD_U32_]], %bb.1
   ; CHECK-NEXT:   $vcc = COPY [[COPY2]]
-  ; CHECK-NEXT:   [[COPY6:%[0-9]+]]:agpr_32 = COPY [[PHI]], implicit $exec
+  ; CHECK-NEXT:   [[COPY4:%[0-9]+]]:vgpr_32 = COPY [[PHI]], implicit $exec
   ; CHECK-NEXT:   S_CBRANCH_VCCNZ %bb.4, implicit $vcc
   ; CHECK-NEXT:   S_BRANCH %bb.3
   ; CHECK-NEXT: {{  $}}
@@ -530,9 +528,9 @@ body:             |
   ; CHECK-NEXT:   [[V_ADD_U32_e32_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e32 [[COPY3]], [[COPY3]], implicit $exec
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.4:
-  ; CHECK-NEXT:   [[PHI1:%[0-9]+]]:agpr_32 = PHI [[COPY6]], %bb.2, [[V_ADD_U32_e32_]], %bb.3
-  ; CHECK-NEXT:   [[COPY7:%[0-9]+]]:agpr_32 = COPY [[PHI1]]
-  ; CHECK-NEXT:   $agpr0 = COPY [[COPY7]]
+  ; CHECK-NEXT:   [[PHI1:%[0-9]+]]:vgpr_32 = PHI [[COPY4]], %bb.2, [[V_ADD_U32_e32_]], %bb.3
+  ; CHECK-NEXT:   [[COPY5:%[0-9]+]]:agpr_32 = COPY [[PHI1]]
+  ; CHECK-NEXT:   $agpr0 = COPY [[COPY5]]
   ; CHECK-NEXT:   SI_RETURN implicit $agpr0
   bb.0:
     successors: %bb.1, %bb.2
@@ -602,7 +600,7 @@ body:             |
   ; CHECK-NEXT:   [[V_ADD_U32_e32_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e32 [[COPY1]], [[COPY1]], implicit $exec
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.4:
-  ; CHECK-NEXT:   [[PHI1:%[0-9]+]]:agpr_32 = PHI [[PHI]], %bb.2, [[V_ADD_U32_e32_1]], %bb.3
+  ; CHECK-NEXT:   [[PHI1:%[0-9]+]]:vgpr_32 = PHI [[PHI]], %bb.2, [[V_ADD_U32_e32_1]], %bb.3
   ; CHECK-NEXT:   [[COPY3:%[0-9]+]]:agpr_32 = COPY [[PHI1]]
   ; CHECK-NEXT:   $agpr0 = COPY [[COPY3]]
   ; CHECK-NEXT:   SI_RETURN implicit $agpr0

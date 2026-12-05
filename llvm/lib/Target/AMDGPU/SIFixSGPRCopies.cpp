@@ -830,44 +830,7 @@ bool SIFixSGPRCopies::run(MachineFunction &MF) {
 }
 
 void SIFixSGPRCopies::processPHINode(MachineInstr &MI) {
-  bool AllAGPRUses = true;
-  SetVector<const MachineInstr *> worklist;
-  SmallPtrSet<const MachineInstr *, 4> Visited;
-  SetVector<MachineInstr *> PHIOperands;
-  worklist.insert(&MI);
-  Visited.insert(&MI);
-  // HACK to make MIR tests with no uses happy
-  bool HasUses = false;
-  while (!worklist.empty()) {
-    const MachineInstr *Instr = worklist.pop_back_val();
-    Register Reg = Instr->getOperand(0).getReg();
-    for (const auto &Use : MRI->use_operands(Reg)) {
-      HasUses = true;
-      const MachineInstr *UseMI = Use.getParent();
-      AllAGPRUses &= (UseMI->isCopy() &&
-                      TRI->isAGPR(*MRI, UseMI->getOperand(0).getReg())) ||
-                     TRI->isAGPR(*MRI, Use.getReg());
-      if (UseMI->isCopy() || UseMI->isRegSequence()) {
-        if (Visited.insert(UseMI).second)
-          worklist.insert(UseMI);
-
-        continue;
-      }
-    }
-  }
-
   Register PHIRes = MI.getOperand(0).getReg();
-  const TargetRegisterClass *RC0 = MRI->getRegClass(PHIRes);
-  if (HasUses && AllAGPRUses && !TRI->isAGPRClass(RC0)) {
-    LLVM_DEBUG(dbgs() << "Moving PHI to AGPR: " << MI);
-    MRI->setRegClass(PHIRes, TRI->getEquivalentAGPRClass(RC0));
-    for (unsigned I = 1, N = MI.getNumOperands(); I != N; I += 2) {
-      MachineInstr *DefMI = MRI->getVRegDef(MI.getOperand(I).getReg());
-      if (DefMI && DefMI->isPHI() &&
-          TRI->isSGPRReg(*MRI, DefMI->getOperand(0).getReg()))
-        PHIOperands.insert(DefMI);
-    }
-  }
 
   // An SGPR input of a vector PHI may be temporally divergent, e.g. used after
   // a divergent loop. Copy it at the end of its incoming block, so each lane
@@ -887,12 +850,6 @@ void SIFixSGPRCopies::processPHINode(MachineInstr &MI) {
       TII->legalizeGenericOperand(*InsertBB, InsertBB->getFirstTerminator(), RC,
                                   Op, *MRI, MI.getDebugLoc());
     }
-  }
-
-  // Propagate the AGPR class back to PHI operands that are SGPR PHIs, which
-  // are the only inputs copied above.
-  while (!PHIOperands.empty()) {
-    processPHINode(*PHIOperands.pop_back_val());
   }
 }
 
