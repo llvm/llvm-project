@@ -97,13 +97,13 @@ TEST_F(LlvmLibcFanotifyMarkTest, AddRemoveAndFlushMark) {
   });
   ASSERT_ERRNO_SUCCESS();
 
-  EXPECT_THAT(LIBC_NAMESPACE::fanotify_mark(
-                  fan_fd, FAN_MARK_ADD, FAN_OPEN | FAN_CLOSE_WRITE, AT_FDCWD,
-                  test_file),
+  EXPECT_THAT(LIBC_NAMESPACE::fanotify_mark(fan_fd, FAN_MARK_ADD,
+                                            FAN_OPEN | FAN_CLOSE_WRITE,
+                                            AT_FDCWD, test_file),
               Succeeds(0));
-  EXPECT_THAT(LIBC_NAMESPACE::fanotify_mark(
-                  fan_fd, FAN_MARK_REMOVE, FAN_OPEN | FAN_CLOSE_WRITE, AT_FDCWD,
-                  test_file),
+  EXPECT_THAT(LIBC_NAMESPACE::fanotify_mark(fan_fd, FAN_MARK_REMOVE,
+                                            FAN_OPEN | FAN_CLOSE_WRITE,
+                                            AT_FDCWD, test_file),
               Succeeds(0));
   EXPECT_THAT(LIBC_NAMESPACE::fanotify_mark(fan_fd, FAN_MARK_ADD, FAN_OPEN,
                                             file_fd, nullptr),
@@ -111,8 +111,7 @@ TEST_F(LlvmLibcFanotifyMarkTest, AddRemoveAndFlushMark) {
   EXPECT_THAT(LIBC_NAMESPACE::fanotify_mark(fan_fd, FAN_MARK_FLUSH, 0, AT_FDCWD,
                                             nullptr),
               Succeeds(0));
-  EXPECT_THAT(LIBC_NAMESPACE::fanotify_mark(fan_fd, FAN_MARK_ADD,
-                                            uint64_t{1} << 32, AT_FDCWD,
-                                            test_file),
+  EXPECT_THAT(LIBC_NAMESPACE::fanotify_mark(
+                  fan_fd, FAN_MARK_ADD, uint64_t{1} << 32, AT_FDCWD, test_file),
               Fails(EINVAL));
 }
