@@ -345,8 +345,7 @@ using namespace vector;
 /// ========================================================================
 ///   1. lowering to concrete vector types for various HW;
 ///   2. reduction support for n-D vectorization and non-unit steps;
-///   3. non-effecting padding during vector.transfer_read and filter during
-///      vector.transfer_write;
+///   3. non-effecting padding during vector.transfer_read;
 ///   4. misalignment support vector.transfer_read / vector.transfer_write
 ///      (hopefully without read-modify-writes);
 ///   5. control-flow support;
@@ -766,6 +765,10 @@ struct VectorizationState {
   // required.
   DenseMap<Operation *, Value> vecLoopToMask;
 
+  // Maps the new vectorized loops to the number of original iterations left
+  // (see `getItersLeft`). Loops whose iterations are all full map to null.
+  DenseMap<Operation *, Value> vecLoopToItersLeft;
+
   // The strategy drives which loop to vectorize by which amount.
   const VectorizationStrategy *strategy = nullptr;
 
@@ -1039,6 +1042,8 @@ static arith::ConstantOp createInitialVector(arith::AtomicRMWKind reductionKind,
   return newConstOp;
 }
 
+static Value getItersLeft(AffineForOp vecForOp, VectorizationState &state);
+
 /// Creates a mask used to filter out garbage elements in the last iteration
 /// of unaligned loops. If a mask is not required then `nullptr` is returned.
 /// The mask will be a vector of booleans representing meaningful vector
@@ -1057,27 +1062,43 @@ static Value createMask(AffineForOp vecForOp, VectorizationState &state) {
   if (Value mask = state.vecLoopToMask.lookup(vecForOp))
     return mask;
 
-  // If the loop has constant bounds and the original number of iterations is
-  // divisable by the vector size then we don't need a mask.
-  if (vecForOp.hasConstantBounds()) {
-    int64_t originalTripCount =
-        vecForOp.getConstantUpperBound() - vecForOp.getConstantLowerBound();
-    if (originalTripCount % vecForOp.getStepAsInt() == 0)
-      return nullptr;
-  }
+  Value itersLeft = getItersLeft(vecForOp, state);
+  if (!itersLeft)
+    return nullptr;
+
+  // We generate the mask using the `vector.create_mask` operation which accepts
+  // the number of meaningful elements (i.e. the length of the prefix of 1s).
+  OpBuilder::InsertionGuard guard(state.builder);
+  state.builder.setInsertionPointAfterValue(itersLeft);
+  Type maskTy = VectorType::get(state.strategy->vectorSizes,
+                                state.builder.getIntegerType(1));
+  Value mask = vector::CreateMaskOp::create(state.builder, vecForOp.getLoc(),
+                                            maskTy, itersLeft);
+
+  LLVM_DEBUG(dbgs() << "\n[early-vect]+++++ creating a mask:\n"
+                    << itersLeft << "\n"
+                    << mask << "\n");
+
+  state.vecLoopToMask[vecForOp] = mask;
+  return mask;
+}
+
+/// Returns the number of original iterations left in the current iteration of
+/// `vecForOp`, or null if the vector size divides the trip count.
+static Value getItersLeft(AffineForOp vecForOp, VectorizationState &state) {
+  auto [it, inserted] = state.vecLoopToItersLeft.try_emplace(vecForOp);
+  if (!inserted)
+    return it->second;
 
   OpBuilder::InsertionGuard guard(state.builder);
   state.builder.setInsertionPointToStart(vecForOp.getBody());
 
-  // We generate the mask using the `vector.create_mask` operation which accepts
-  // the number of meaningful elements (i.e. the length of the prefix of 1s).
   // To compute the number of meaningful elements we subtract the current value
   // of the iteration variable from the upper bound of the loop. Example:
   //
   //     // 500 is the upper bound of the loop
   //     #map = affine_map<(d0) -> (500 - d0)>
   //     %elems_left = affine.apply #map(%iv)
-  //     %mask = vector.create_mask %elems_left : vector<128xi1>
 
   Location loc = vecForOp.getLoc();
 
@@ -1100,18 +1121,48 @@ static Value createMask(AffineForOp vecForOp, VectorizationState &state) {
   // If the affine maps were successfully composed then `ub` is unneeded.
   if (ub.use_empty())
     ub.getDefiningOp()->erase();
-  // Finally we create the mask.
-  Type maskTy = VectorType::get(state.strategy->vectorSizes,
-                                state.builder.getIntegerType(1));
-  Value mask =
-      vector::CreateMaskOp::create(state.builder, loc, maskTy, itersLeft);
 
-  LLVM_DEBUG(dbgs() << "\n[early-vect]+++++ creating a mask:\n"
-                    << itersLeft << "\n"
-                    << mask << "\n");
+  it->second = itersLeft;
+  return itersLeft;
+}
 
-  state.vecLoopToMask[vecForOp] = mask;
-  return mask;
+/// Creates a write mask that disables the lanes past the trip count of their
+/// vectorized loop, or returns null if no loop around the write is partial.
+static Value createTripCountMask(AffineMap permutationMap,
+                                 VectorType vectorType, Location loc,
+                                 VectorizationState &state) {
+  // Collect the number of meaningful lanes along each vector dim.
+  SmallVector<OpFoldResult> lanes = llvm::map_to_vector(
+      vectorType.getShape(), [&](int64_t size) -> OpFoldResult {
+        return state.builder.getIndexAttr(size);
+      });
+  bool isPartial = false;
+  for (Operation *op = state.builder.getInsertionBlock()->getParentOp(); op;
+       op = op->getParentOp()) {
+    auto vecDimIt = state.vecLoopToVecDim.find(op);
+    if (vecDimIt == state.vecLoopToVecDim.end())
+      continue;
+    if (Value itersLeft = getItersLeft(cast<AffineForOp>(op), state)) {
+      lanes[vecDimIt->second] = itersLeft;
+      isPartial = true;
+    }
+  }
+  if (!isPartial)
+    return Value();
+
+  // Result `i` of the map is the memref dim of vector dim `i`. The mask has a
+  // dim per memref dim that the map selects, in increasing order.
+  SmallVector<std::pair<unsigned, OpFoldResult>> memrefDimAndLanes;
+  for (auto [vecDim, expr] : llvm::enumerate(permutationMap.getResults()))
+    memrefDimAndLanes.emplace_back(cast<AffineDimExpr>(expr).getPosition(),
+                                   lanes[vecDim]);
+  llvm::sort(memrefDimAndLanes, llvm::less_first());
+  SmallVector<OpFoldResult> maskSizes =
+      llvm::to_vector(llvm::make_second_range(memrefDimAndLanes));
+
+  VectorType maskType =
+      vector::inferTransferOpMaskType(vectorType, permutationMap);
+  return vector::CreateMaskOp::create(state.builder, loc, maskType, maskSizes);
 }
 
 /// Returns true if the provided value is vector uniform given the vectorization
@@ -1335,10 +1386,26 @@ static Operation *vectorizeAffineStore(AffineStoreOp storeOp,
     return nullptr;
   }
 
+  Value tripCountMask = createTripCountMask(
+      permutationMap, cast<VectorType>(vectorValue.getType()), storeOp.getLoc(),
+      state);
+
   Operation *transfer = createWriteOrMaskedWrite(
       state.builder, storeOp.getLoc(), vectorValue, storeOp.getMemRef(),
       SmallVector<Value>(indices.begin(), indices.end()),
       /*useInBoundsInsteadOfMasking=*/false, permutationMap);
+
+  // Combine the trip count mask with the memref mask, if the write has one.
+  if (tripCountMask) {
+    if (auto maskOp = dyn_cast<vector::MaskOp>(transfer)) {
+      OpBuilder::InsertionGuard guard(state.builder);
+      state.builder.setInsertionPoint(maskOp);
+      maskOp.getMaskMutable().assign(arith::AndIOp::create(
+          state.builder, storeOp.getLoc(), maskOp.getMask(), tripCountMask));
+    } else {
+      transfer = vector::maskOperation(state.builder, transfer, tripCountMask);
+    }
+  }
   LLVM_DEBUG(dbgs() << "\n[early-vect]+++++ vectorized store: " << *transfer);
 
   // Register replacement for future uses in the scope.
@@ -1477,8 +1544,13 @@ static Operation *vectorizeAffineForOp(AffineForOp forOp,
     }
   }
 
-  if (isLoopVecDim)
+  if (isLoopVecDim) {
     state.vecLoopToVecDim[vecForOp] = loopToVecDimIt->second;
+    // If the vector size divides the trip count, every iteration is full.
+    int64_t vectorSize = strategy.vectorSizes[loopToVecDimIt->second];
+    if (getLargestDivisorOfTripCount(forOp) % vectorSize == 0)
+      state.vecLoopToItersLeft[vecForOp] = nullptr;
+  }
 
   // Change insertion point so that upcoming vectorized instructions are
   // inserted into the vectorized loop's body.
