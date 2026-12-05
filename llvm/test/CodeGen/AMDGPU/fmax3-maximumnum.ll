@@ -3802,51 +3802,51 @@ define <2 x bfloat> @v_max3_v2bf16_maximumnum_maximumnum__v_v_v_0(<2 x bfloat> %
 ; GFX6-SDAG-LABEL: v_max3_v2bf16_maximumnum_maximumnum__v_v_v_0:
 ; GFX6-SDAG:       ; %bb.0:
 ; GFX6-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX6-SDAG-NEXT:    v_lshlrev_b32_e32 v3, 16, v1
-; GFX6-SDAG-NEXT:    v_lshlrev_b32_e32 v4, 16, v0
-; GFX6-SDAG-NEXT:    v_and_b32_e32 v1, 0xffff0000, v1
-; GFX6-SDAG-NEXT:    v_and_b32_e32 v0, 0xffff0000, v0
+; GFX6-SDAG-NEXT:    v_and_b32_e32 v3, 0xffff0000, v1
+; GFX6-SDAG-NEXT:    v_and_b32_e32 v4, 0xffff0000, v0
+; GFX6-SDAG-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
+; GFX6-SDAG-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
 ; GFX6-SDAG-NEXT:    v_mul_f32_e32 v1, 1.0, v1
 ; GFX6-SDAG-NEXT:    v_mul_f32_e32 v0, 1.0, v0
 ; GFX6-SDAG-NEXT:    v_mul_f32_e32 v3, 1.0, v3
 ; GFX6-SDAG-NEXT:    v_mul_f32_e32 v4, 1.0, v4
 ; GFX6-SDAG-NEXT:    v_max_f32_e32 v0, v0, v1
-; GFX6-SDAG-NEXT:    v_and_b32_e32 v1, 0xffff0000, v2
+; GFX6-SDAG-NEXT:    v_lshlrev_b32_e32 v1, 16, v2
 ; GFX6-SDAG-NEXT:    v_max_f32_e32 v3, v4, v3
 ; GFX6-SDAG-NEXT:    v_and_b32_e32 v0, 0xffff0000, v0
 ; GFX6-SDAG-NEXT:    v_mul_f32_e32 v1, 1.0, v1
-; GFX6-SDAG-NEXT:    v_lshlrev_b32_e32 v2, 16, v2
+; GFX6-SDAG-NEXT:    v_and_b32_e32 v2, 0xffff0000, v2
 ; GFX6-SDAG-NEXT:    v_max_f32_e32 v0, v0, v1
 ; GFX6-SDAG-NEXT:    v_and_b32_e32 v1, 0xffff0000, v3
 ; GFX6-SDAG-NEXT:    v_mul_f32_e32 v2, 1.0, v2
-; GFX6-SDAG-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX6-SDAG-NEXT:    v_max_f32_e32 v1, v1, v2
-; GFX6-SDAG-NEXT:    v_alignbit_b32 v0, v0, v1, 16
+; GFX6-SDAG-NEXT:    v_lshrrev_b32_e32 v1, 16, v1
+; GFX6-SDAG-NEXT:    v_alignbit_b32 v0, v1, v0, 16
 ; GFX6-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX7-SDAG-LABEL: v_max3_v2bf16_maximumnum_maximumnum__v_v_v_0:
 ; GFX7-SDAG:       ; %bb.0:
 ; GFX7-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX7-SDAG-NEXT:    v_lshlrev_b32_e32 v3, 16, v1
-; GFX7-SDAG-NEXT:    v_lshlrev_b32_e32 v4, 16, v0
-; GFX7-SDAG-NEXT:    v_and_b32_e32 v1, 0xffff0000, v1
-; GFX7-SDAG-NEXT:    v_and_b32_e32 v0, 0xffff0000, v0
+; GFX7-SDAG-NEXT:    v_and_b32_e32 v3, 0xffff0000, v1
+; GFX7-SDAG-NEXT:    v_and_b32_e32 v4, 0xffff0000, v0
+; GFX7-SDAG-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
+; GFX7-SDAG-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
 ; GFX7-SDAG-NEXT:    v_mul_f32_e32 v1, 1.0, v1
 ; GFX7-SDAG-NEXT:    v_mul_f32_e32 v0, 1.0, v0
 ; GFX7-SDAG-NEXT:    v_mul_f32_e32 v3, 1.0, v3
 ; GFX7-SDAG-NEXT:    v_mul_f32_e32 v4, 1.0, v4
 ; GFX7-SDAG-NEXT:    v_max_f32_e32 v0, v0, v1
-; GFX7-SDAG-NEXT:    v_and_b32_e32 v1, 0xffff0000, v2
+; GFX7-SDAG-NEXT:    v_lshlrev_b32_e32 v1, 16, v2
 ; GFX7-SDAG-NEXT:    v_max_f32_e32 v3, v4, v3
 ; GFX7-SDAG-NEXT:    v_and_b32_e32 v0, 0xffff0000, v0
 ; GFX7-SDAG-NEXT:    v_mul_f32_e32 v1, 1.0, v1
-; GFX7-SDAG-NEXT:    v_lshlrev_b32_e32 v2, 16, v2
+; GFX7-SDAG-NEXT:    v_and_b32_e32 v2, 0xffff0000, v2
 ; GFX7-SDAG-NEXT:    v_max_f32_e32 v0, v0, v1
 ; GFX7-SDAG-NEXT:    v_and_b32_e32 v1, 0xffff0000, v3
 ; GFX7-SDAG-NEXT:    v_mul_f32_e32 v2, 1.0, v2
-; GFX7-SDAG-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX7-SDAG-NEXT:    v_max_f32_e32 v1, v1, v2
-; GFX7-SDAG-NEXT:    v_alignbit_b32 v0, v0, v1, 16
+; GFX7-SDAG-NEXT:    v_lshrrev_b32_e32 v1, 16, v1
+; GFX7-SDAG-NEXT:    v_alignbit_b32 v0, v1, v0, 16
 ; GFX7-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX8-SDAG-LABEL: v_max3_v2bf16_maximumnum_maximumnum__v_v_v_0:
@@ -5576,9 +5576,8 @@ define float @v_min3_f32_maximumnum_fabs_maximumnum__v_v_v_0(float %a, float %b,
 ; GFX6-SDAG-NEXT:    v_mul_f32_e32 v1, 1.0, v1
 ; GFX6-SDAG-NEXT:    v_mul_f32_e32 v0, -1.0, v0
 ; GFX6-SDAG-NEXT:    v_max_f32_e32 v0, v0, v1
-; GFX6-SDAG-NEXT:    v_and_b32_e32 v0, 0x7fffffff, v0
 ; GFX6-SDAG-NEXT:    v_mul_f32_e32 v1, 1.0, v2
-; GFX6-SDAG-NEXT:    v_max_f32_e32 v0, v0, v1
+; GFX6-SDAG-NEXT:    v_max_f32_e64 v0, |v0|, v1
 ; GFX6-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX7-SDAG-LABEL: v_min3_f32_maximumnum_fabs_maximumnum__v_v_v_0:
@@ -5587,9 +5586,8 @@ define float @v_min3_f32_maximumnum_fabs_maximumnum__v_v_v_0(float %a, float %b,
 ; GFX7-SDAG-NEXT:    v_mul_f32_e32 v1, 1.0, v1
 ; GFX7-SDAG-NEXT:    v_mul_f32_e32 v0, -1.0, v0
 ; GFX7-SDAG-NEXT:    v_max_f32_e32 v0, v0, v1
-; GFX7-SDAG-NEXT:    v_and_b32_e32 v0, 0x7fffffff, v0
 ; GFX7-SDAG-NEXT:    v_mul_f32_e32 v1, 1.0, v2
-; GFX7-SDAG-NEXT:    v_max_f32_e32 v0, v0, v1
+; GFX7-SDAG-NEXT:    v_max_f32_e64 v0, |v0|, v1
 ; GFX7-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX8-SDAG-LABEL: v_min3_f32_maximumnum_fabs_maximumnum__v_v_v_0:
@@ -5598,9 +5596,8 @@ define float @v_min3_f32_maximumnum_fabs_maximumnum__v_v_v_0(float %a, float %b,
 ; GFX8-SDAG-NEXT:    v_mul_f32_e32 v1, 1.0, v1
 ; GFX8-SDAG-NEXT:    v_mul_f32_e32 v0, -1.0, v0
 ; GFX8-SDAG-NEXT:    v_max_f32_e32 v0, v0, v1
-; GFX8-SDAG-NEXT:    v_and_b32_e32 v0, 0x7fffffff, v0
 ; GFX8-SDAG-NEXT:    v_mul_f32_e32 v1, 1.0, v2
-; GFX8-SDAG-NEXT:    v_max_f32_e32 v0, v0, v1
+; GFX8-SDAG-NEXT:    v_max_f32_e64 v0, |v0|, v1
 ; GFX8-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX9-SDAG-LABEL: v_min3_f32_maximumnum_fabs_maximumnum__v_v_v_0:
@@ -5609,9 +5606,8 @@ define float @v_min3_f32_maximumnum_fabs_maximumnum__v_v_v_0(float %a, float %b,
 ; GFX9-SDAG-NEXT:    v_max_f32_e32 v1, v1, v1
 ; GFX9-SDAG-NEXT:    v_max_f32_e64 v0, -v0, -v0
 ; GFX9-SDAG-NEXT:    v_max_f32_e32 v0, v0, v1
-; GFX9-SDAG-NEXT:    v_and_b32_e32 v0, 0x7fffffff, v0
 ; GFX9-SDAG-NEXT:    v_max_f32_e32 v1, v2, v2
-; GFX9-SDAG-NEXT:    v_max_f32_e32 v0, v0, v1
+; GFX9-SDAG-NEXT:    v_max_f32_e64 v0, |v0|, v1
 ; GFX9-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX10-SDAG-LABEL: v_min3_f32_maximumnum_fabs_maximumnum__v_v_v_0:
@@ -5621,8 +5617,7 @@ define float @v_min3_f32_maximumnum_fabs_maximumnum__v_v_v_0(float %a, float %b,
 ; GFX10-SDAG-NEXT:    v_max_f32_e64 v0, -v0, -v0
 ; GFX10-SDAG-NEXT:    v_max_f32_e32 v0, v0, v1
 ; GFX10-SDAG-NEXT:    v_max_f32_e32 v1, v2, v2
-; GFX10-SDAG-NEXT:    v_and_b32_e32 v0, 0x7fffffff, v0
-; GFX10-SDAG-NEXT:    v_max_f32_e32 v0, v0, v1
+; GFX10-SDAG-NEXT:    v_max_f32_e64 v0, |v0|, v1
 ; GFX10-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11-SDAG-LABEL: v_min3_f32_maximumnum_fabs_maximumnum__v_v_v_0:
@@ -5630,12 +5625,10 @@ define float @v_min3_f32_maximumnum_fabs_maximumnum__v_v_v_0(float %a, float %b,
 ; GFX11-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX11-SDAG-NEXT:    v_max_f32_e32 v1, v1, v1
 ; GFX11-SDAG-NEXT:    v_max_f32_e64 v0, -v0, -v0
-; GFX11-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX11-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
 ; GFX11-SDAG-NEXT:    v_max_f32_e32 v0, v0, v1
 ; GFX11-SDAG-NEXT:    v_max_f32_e32 v1, v2, v2
-; GFX11-SDAG-NEXT:    v_and_b32_e32 v0, 0x7fffffff, v0
-; GFX11-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-SDAG-NEXT:    v_max_f32_e32 v0, v0, v1
+; GFX11-SDAG-NEXT:    v_max_f32_e64 v0, |v0|, v1
 ; GFX11-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX12-LABEL: v_min3_f32_maximumnum_fabs_maximumnum__v_v_v_0:
@@ -5724,9 +5717,8 @@ define float @v_min3_f32_maximumnum_fneg_fabs_maximumnum__v_v_v_0(float %a, floa
 ; GFX6-SDAG-NEXT:    v_mul_f32_e32 v1, 1.0, v1
 ; GFX6-SDAG-NEXT:    v_mul_f32_e32 v0, -1.0, v0
 ; GFX6-SDAG-NEXT:    v_max_f32_e32 v0, v0, v1
-; GFX6-SDAG-NEXT:    v_or_b32_e32 v0, 0x80000000, v0
 ; GFX6-SDAG-NEXT:    v_mul_f32_e32 v1, 1.0, v2
-; GFX6-SDAG-NEXT:    v_max_f32_e32 v0, v0, v1
+; GFX6-SDAG-NEXT:    v_max_f32_e64 v0, -|v0|, v1
 ; GFX6-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX7-SDAG-LABEL: v_min3_f32_maximumnum_fneg_fabs_maximumnum__v_v_v_0:
@@ -5735,9 +5727,8 @@ define float @v_min3_f32_maximumnum_fneg_fabs_maximumnum__v_v_v_0(float %a, floa
 ; GFX7-SDAG-NEXT:    v_mul_f32_e32 v1, 1.0, v1
 ; GFX7-SDAG-NEXT:    v_mul_f32_e32 v0, -1.0, v0
 ; GFX7-SDAG-NEXT:    v_max_f32_e32 v0, v0, v1
-; GFX7-SDAG-NEXT:    v_or_b32_e32 v0, 0x80000000, v0
 ; GFX7-SDAG-NEXT:    v_mul_f32_e32 v1, 1.0, v2
-; GFX7-SDAG-NEXT:    v_max_f32_e32 v0, v0, v1
+; GFX7-SDAG-NEXT:    v_max_f32_e64 v0, -|v0|, v1
 ; GFX7-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX8-SDAG-LABEL: v_min3_f32_maximumnum_fneg_fabs_maximumnum__v_v_v_0:
@@ -5746,9 +5737,8 @@ define float @v_min3_f32_maximumnum_fneg_fabs_maximumnum__v_v_v_0(float %a, floa
 ; GFX8-SDAG-NEXT:    v_mul_f32_e32 v1, 1.0, v1
 ; GFX8-SDAG-NEXT:    v_mul_f32_e32 v0, -1.0, v0
 ; GFX8-SDAG-NEXT:    v_max_f32_e32 v0, v0, v1
-; GFX8-SDAG-NEXT:    v_or_b32_e32 v0, 0x80000000, v0
 ; GFX8-SDAG-NEXT:    v_mul_f32_e32 v1, 1.0, v2
-; GFX8-SDAG-NEXT:    v_max_f32_e32 v0, v0, v1
+; GFX8-SDAG-NEXT:    v_max_f32_e64 v0, -|v0|, v1
 ; GFX8-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX9-SDAG-LABEL: v_min3_f32_maximumnum_fneg_fabs_maximumnum__v_v_v_0:
@@ -5757,9 +5747,8 @@ define float @v_min3_f32_maximumnum_fneg_fabs_maximumnum__v_v_v_0(float %a, floa
 ; GFX9-SDAG-NEXT:    v_max_f32_e32 v1, v1, v1
 ; GFX9-SDAG-NEXT:    v_max_f32_e64 v0, -v0, -v0
 ; GFX9-SDAG-NEXT:    v_max_f32_e32 v0, v0, v1
-; GFX9-SDAG-NEXT:    v_or_b32_e32 v0, 0x80000000, v0
 ; GFX9-SDAG-NEXT:    v_max_f32_e32 v1, v2, v2
-; GFX9-SDAG-NEXT:    v_max_f32_e32 v0, v0, v1
+; GFX9-SDAG-NEXT:    v_max_f32_e64 v0, -|v0|, v1
 ; GFX9-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX10-SDAG-LABEL: v_min3_f32_maximumnum_fneg_fabs_maximumnum__v_v_v_0:
@@ -5769,8 +5758,7 @@ define float @v_min3_f32_maximumnum_fneg_fabs_maximumnum__v_v_v_0(float %a, floa
 ; GFX10-SDAG-NEXT:    v_max_f32_e64 v0, -v0, -v0
 ; GFX10-SDAG-NEXT:    v_max_f32_e32 v0, v0, v1
 ; GFX10-SDAG-NEXT:    v_max_f32_e32 v1, v2, v2
-; GFX10-SDAG-NEXT:    v_or_b32_e32 v0, 0x80000000, v0
-; GFX10-SDAG-NEXT:    v_max_f32_e32 v0, v0, v1
+; GFX10-SDAG-NEXT:    v_max_f32_e64 v0, -|v0|, v1
 ; GFX10-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11-SDAG-LABEL: v_min3_f32_maximumnum_fneg_fabs_maximumnum__v_v_v_0:
@@ -5778,12 +5766,10 @@ define float @v_min3_f32_maximumnum_fneg_fabs_maximumnum__v_v_v_0(float %a, floa
 ; GFX11-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX11-SDAG-NEXT:    v_max_f32_e32 v1, v1, v1
 ; GFX11-SDAG-NEXT:    v_max_f32_e64 v0, -v0, -v0
-; GFX11-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX11-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
 ; GFX11-SDAG-NEXT:    v_max_f32_e32 v0, v0, v1
 ; GFX11-SDAG-NEXT:    v_max_f32_e32 v1, v2, v2
-; GFX11-SDAG-NEXT:    v_or_b32_e32 v0, 0x80000000, v0
-; GFX11-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-SDAG-NEXT:    v_max_f32_e32 v0, v0, v1
+; GFX11-SDAG-NEXT:    v_max_f32_e64 v0, -|v0|, v1
 ; GFX11-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX12-LABEL: v_min3_f32_maximumnum_fneg_fabs_maximumnum__v_v_v_0:

@@ -322,3 +322,29 @@ entry:
   %sel = select i1 %cmp, float -5.000000e-01, float 5.000000e-01
   ret float %sel
 }
+
+define float @minimumnum_chain(float %a, float %b, float %c, float %d) {
+; CHECK-LABEL: minimumnum_chain:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    fmin.s fa5, fa0, fa1
+; CHECK-NEXT:    fmin.s fa4, fa2, fa3
+; CHECK-NEXT:    fmin.s fa0, fa5, fa4
+; CHECK-NEXT:    ret
+  %ab = call float @llvm.minimumnum.f32(float %a, float %b)
+  %cd = call float @llvm.minimumnum.f32(float %c, float %d)
+  %result = call float @llvm.minimumnum.f32(float %ab, float %cd)
+  ret float %result
+}
+
+define float @minimum_chain(float %a, float %b, float %c, float %d) {
+; CHECK-LABEL: minimum_chain:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    fminm.s fa5, fa0, fa1
+; CHECK-NEXT:    fminm.s fa4, fa2, fa3
+; CHECK-NEXT:    fminm.s fa0, fa5, fa4
+; CHECK-NEXT:    ret
+  %ab = call float @llvm.minimum.f32(float %a, float %b)
+  %cd = call float @llvm.minimum.f32(float %c, float %d)
+  %result = call float @llvm.minimum.f32(float %ab, float %cd)
+  ret float %result
+}

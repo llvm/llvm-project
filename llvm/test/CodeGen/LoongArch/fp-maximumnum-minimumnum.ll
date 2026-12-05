@@ -9,6 +9,56 @@ declare double @llvm.maximumnum.f64(double, double)
 declare float @llvm.minimumnum.f32(float, float)
 declare double @llvm.minimumnum.f64(double, double)
 
+define float @minimumnum_chain(float %a, float %b, float %c, float %d) {
+; LA32F-LABEL: minimumnum_chain:
+; LA32F: fmax.s
+; LA32F-NEXT: fmax.s
+; LA32F-NEXT: fmin.s
+; LA32F-NEXT: fmax.s
+; LA32F-NEXT: fmax.s
+; LA32F-NEXT: fmin.s
+; LA32F-NEXT: fmin.s
+; LA32F-NEXT: ret
+; LA64F-LABEL: minimumnum_chain:
+; LA64F: fmax.s
+; LA64F-NEXT: fmax.s
+; LA64F-NEXT: fmin.s
+; LA64F-NEXT: fmax.s
+; LA64F-NEXT: fmax.s
+; LA64F-NEXT: fmin.s
+; LA64F-NEXT: fmin.s
+; LA64F-NEXT: ret
+  %ab = call float @llvm.minimumnum.f32(float %a, float %b)
+  %cd = call float @llvm.minimumnum.f32(float %c, float %d)
+  %result = call float @llvm.minimumnum.f32(float %ab, float %cd)
+  ret float %result
+}
+
+define float @maximumnum_chain(float %a, float %b, float %c, float %d) {
+; LA32F-LABEL: maximumnum_chain:
+; LA32F: fmax.s
+; LA32F-NEXT: fmax.s
+; LA32F-NEXT: fmax.s
+; LA32F-NEXT: fmax.s
+; LA32F-NEXT: fmax.s
+; LA32F-NEXT: fmax.s
+; LA32F-NEXT: fmax.s
+; LA32F-NEXT: ret
+; LA64F-LABEL: maximumnum_chain:
+; LA64F: fmax.s
+; LA64F-NEXT: fmax.s
+; LA64F-NEXT: fmax.s
+; LA64F-NEXT: fmax.s
+; LA64F-NEXT: fmax.s
+; LA64F-NEXT: fmax.s
+; LA64F-NEXT: fmax.s
+; LA64F-NEXT: ret
+  %ab = call float @llvm.maximumnum.f32(float %a, float %b)
+  %cd = call float @llvm.maximumnum.f32(float %c, float %d)
+  %result = call float @llvm.maximumnum.f32(float %ab, float %cd)
+  ret float %result
+}
+
 define float @maximumnum_float(float %x, float %y) {
 ;
 ; LA32F-LABEL: maximumnum_float:
