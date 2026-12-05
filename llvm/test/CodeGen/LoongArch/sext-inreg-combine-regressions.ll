@@ -340,3 +340,135 @@ define i64 @fuzz_b369_f17(i64 %a, i64 %b, i64 %c, double %fa, double %fb) nounwi
   %v21 = xor i64 %v20, %v6
   ret i64 %v21
 }
+
+define i64 @sext_not_slt_lhs(i64 %x) {
+; CHECK-LABEL: sext_not_slt_lhs:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    slti $a0, $a0, 2
+; CHECK-NEXT:    sub.d $a0, $zero, $a0
+; CHECK-NEXT:    ret
+  %c = icmp slt i64 1, %x
+  %z = zext i1 %c to i64
+  %n = xor i64 %z, 1
+  %s = shl i64 %n, 63
+  %m = ashr i64 %s, 63
+  ret i64 %m
+}
+
+define i64 @sext_not_sge_lhs(i64 %x) {
+; CHECK-LABEL: sext_not_sge_lhs:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    slti $a0, $a0, 6
+; CHECK-NEXT:    addi.d $a0, $a0, -1
+; CHECK-NEXT:    ret
+  %c = icmp sge i64 5, %x
+  %z = zext i1 %c to i64
+  %n = xor i64 %z, 1
+  %s = shl i64 %n, 63
+  %m = ashr i64 %s, 63
+  ret i64 %m
+}
+
+
+; The xor result is i64 while the compare operands are i32; the folded
+; constant must keep the compare operand type.
+define i64 @setcc_fold_i32_ugt_const(i32 %x) {
+; CHECK-LABEL: setcc_fold_i32_ugt_const:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    addi.w $a0, $a0, 0
+; CHECK-NEXT:    sltui $a0, $a0, 6
+; CHECK-NEXT:    sub.d $a0, $zero, $a0
+; CHECK-NEXT:    ret
+  %c = icmp ugt i32 %x, 5
+  %z = zext i1 %c to i64
+  %n = xor i64 %z, 1
+  %s = shl i64 %n, 63
+  %r = ashr i64 %s, 63
+  ret i64 %r
+}
+
+; C + 1 wraps for C == signed max; this must not fold to a compare against
+; the wrapped constant.
+define i64 @setcc_fold_i8_slt_max(i8 %x) {
+; CHECK-LABEL: setcc_fold_i8_slt_max:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    addi.w $a0, $zero, -1
+; CHECK-NEXT:    ret
+  %c = icmp slt i8 127, %x
+  %z = sext i1 %c to i8
+  %x1 = xor i8 %z, 1
+  %x2 = shl i8 %x1, 7
+  %r = ashr i8 %x2, 7
+  %e = sext i8 %r to i64
+  ret i64 %e
+}
+
+; The xor -1 fold is only valid when the sign extension consumes one bit.
+; Here the SIGN_EXTEND_INREG is from i2, so the other bit of the xor matters.
+define i64 @setcc_fold_sext_i2(i64 %x) {
+; CHECK-LABEL: setcc_fold_sext_i2:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    ori $a1, $zero, 5
+; CHECK-NEXT:    slt $a0, $a1, $a0
+; CHECK-NEXT:    nor $a0, $a0, $zero
+; CHECK-NEXT:    ret
+  %c = icmp sgt i64 %x, 5
+  %z = zext i1 %c to i64
+  %n = xor i64 %z, 3
+  %s = shl i64 %n, 62
+  %r = ashr i64 %s, 62
+  ret i64 %r
+}
+
+; The inverse compare should not leave an extra xori when the constant does
+; not fit in simm12.
+define i64 @setcc_fold_slt_no_simm12(i64 %x) {
+; CHECK-LABEL: setcc_fold_slt_no_simm12:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    lu12i.w $a1, -1
+; CHECK-NEXT:    ori $a1, $a1, 2046
+; CHECK-NEXT:    slt $a0, $a1, $a0
+; CHECK-NEXT:    sub.d $a0, $zero, $a0
+; CHECK-NEXT:    ret
+  %c = icmp slt i64 %x, -2049
+  %z = zext i1 %c to i64
+  %n = add i64 %z, 1
+  %s = shl i64 %n, 63
+  %m = ashr i64 %s, 63
+  ret i64 %m
+}
+
+; C == 1 makes C - 1 zero, so the inverse compare uses the zero register
+; directly.
+define i64 @setcc_fold_slt_one(i64 %x) {
+; CHECK-LABEL: setcc_fold_slt_one:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    slt $a0, $zero, $a0
+; CHECK-NEXT:    sub.d $a0, $zero, $a0
+; CHECK-NEXT:    ret
+  %c = icmp slt i64 %x, 1
+  %z = zext i1 %c to i64
+  %n = add i64 %z, 1
+  %s = shl i64 %n, 63
+  %m = ashr i64 %s, 63
+  ret i64 %m
+}
+
+; The select and the second use of the compare should share the compare.
+; With the folded sub, no second compare is needed.
+define i32 @select_eq_const(i8 %x) {
+; CHECK-LABEL: select_eq_const:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    andi $a0, $a0, 255
+; CHECK-NEXT:    addi.d $a0, $a0, -67
+; CHECK-NEXT:    sltui $a0, $a0, 1
+; CHECK-NEXT:    addi.d $a1, $a0, -1
+; CHECK-NEXT:    ori $a1, $a1, 8
+; CHECK-NEXT:    add.d $a0, $a1, $a0
+; CHECK-NEXT:    ret
+  %c = icmp eq i8 %x, 67
+  %r = select i1 %c, i32 8, i32 -1
+  %z = zext i1 %c to i32
+  %a = add i32 %r, %z
+  ret i32 %a
+}
