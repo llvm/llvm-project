@@ -196,7 +196,12 @@ static Register isLogicalOpOnExec(const MachineInstr &MI) {
   return AMDGPU::NoRegister;
 }
 
-static unsigned getSaveExecOp(unsigned Opc) {
+/// Return the SAVEEXEC form of the logical operation \p Opc, where the exec
+/// value is the first source operand if \p ExecIsFirstSrc, otherwise the
+/// second. The SAVEEXEC instructions compute "src OP exec", so for the
+/// non-commutable operations the choice of opcode depends on the position of
+/// exec. The result may not be available on all subtargets.
+static unsigned getSaveExecOp(unsigned Opc, bool ExecIsFirstSrc) {
   switch (Opc) {
   case AMDGPU::S_AND_B64:
     return AMDGPU::S_AND_SAVEEXEC_B64;
@@ -205,9 +210,11 @@ static unsigned getSaveExecOp(unsigned Opc) {
   case AMDGPU::S_XOR_B64:
     return AMDGPU::S_XOR_SAVEEXEC_B64;
   case AMDGPU::S_ANDN2_B64:
-    return AMDGPU::S_ANDN2_SAVEEXEC_B64;
+    return ExecIsFirstSrc ? AMDGPU::S_ANDN1_SAVEEXEC_B64
+                          : AMDGPU::S_ANDN2_SAVEEXEC_B64;
   case AMDGPU::S_ORN2_B64:
-    return AMDGPU::S_ORN2_SAVEEXEC_B64;
+    return ExecIsFirstSrc ? AMDGPU::S_ORN1_SAVEEXEC_B64
+                          : AMDGPU::S_ORN2_SAVEEXEC_B64;
   case AMDGPU::S_NAND_B64:
     return AMDGPU::S_NAND_SAVEEXEC_B64;
   case AMDGPU::S_NOR_B64:
@@ -221,9 +228,11 @@ static unsigned getSaveExecOp(unsigned Opc) {
   case AMDGPU::S_XOR_B32:
     return AMDGPU::S_XOR_SAVEEXEC_B32;
   case AMDGPU::S_ANDN2_B32:
-    return AMDGPU::S_ANDN2_SAVEEXEC_B32;
+    return ExecIsFirstSrc ? AMDGPU::S_ANDN1_SAVEEXEC_B32
+                          : AMDGPU::S_ANDN2_SAVEEXEC_B32;
   case AMDGPU::S_ORN2_B32:
-    return AMDGPU::S_ORN2_SAVEEXEC_B32;
+    return ExecIsFirstSrc ? AMDGPU::S_ORN1_SAVEEXEC_B32
+                          : AMDGPU::S_ORN2_SAVEEXEC_B32;
   case AMDGPU::S_NAND_B32:
     return AMDGPU::S_NAND_SAVEEXEC_B32;
   case AMDGPU::S_NOR_B32:
@@ -522,8 +531,10 @@ bool SIOptimizeExecMasking::optimizeExecSequence() {
           break;
         }
 
-        unsigned SaveExecOp = getSaveExecOp(J->getOpcode());
-        if (SaveExecOp == AMDGPU::INSTRUCTION_LIST_END)
+        // Only check that this is a supported logical operation. The actual
+        // opcode is chosen later, once the position of exec is known.
+        if (getSaveExecOp(J->getOpcode(), /*ExecIsFirstSrc=*/false) ==
+            AMDGPU::INSTRUCTION_LIST_END)
           break;
 
         if (ReadsCopyFromExec) {
@@ -564,24 +575,29 @@ bool SIOptimizeExecMasking::optimizeExecSequence() {
     MachineOperand &Src1 = SaveExecInst->getOperand(2);
 
     MachineOperand *OtherOp = nullptr;
+    bool ExecIsFirstSrc;
 
     if (Src0.isReg() && Src0.getReg() == CopyFromExec) {
       OtherOp = &Src1;
+      ExecIsFirstSrc = true;
     } else if (Src1.isReg() && Src1.getReg() == CopyFromExec) {
-      if (!SaveExecInst->isCommutable())
-        break;
-
       OtherOp = &Src0;
+      ExecIsFirstSrc = false;
     } else
       llvm_unreachable("unexpected");
+
+    // For example s_andn1_saveexec is not available before GFX9.
+    unsigned SaveExecOpc =
+        getSaveExecOp(SaveExecInst->getOpcode(), ExecIsFirstSrc);
+    if (TII->pseudoToMCOpcode(SaveExecOpc) == -1)
+      continue;
 
     CopyFromExecInst->eraseFromParent();
 
     auto InsPt = SaveExecInst->getIterator();
     const DebugLoc &DL = SaveExecInst->getDebugLoc();
 
-    BuildMI(MBB, InsPt, DL, TII->get(getSaveExecOp(SaveExecInst->getOpcode())),
-            CopyFromExec)
+    BuildMI(MBB, InsPt, DL, TII->get(SaveExecOpc), CopyFromExec)
         .addReg(OtherOp->getReg());
     SaveExecInst->eraseFromParent();
 
