@@ -6,11 +6,11 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "mlir/Dialect/OpenMP/OpenMPDialect.h"
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/Transforms/DialectConversion.h"
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
 #include "clang/CIR/Dialect/Passes.h"
+#include "clang/CIR/Dialect/Transforms/CIRTransformUtils.h"
 #include "clang/CIR/MissingFeatures.h"
 #include "llvm/Support/TimeProfiler.h"
 
@@ -28,25 +28,6 @@ struct HoistAllocasPass : public impl::HoistAllocasBase<HoistAllocasPass> {
   void runOnOperation() override;
 };
 
-// Find the block that an alloca should be hoisted into. Allocas are normally
-// hoisted to the entry block of the enclosing function. However, an alloca may
-// be nested inside an OpenMP region such as omp.parallel, omp.teams
-// etc. Hoisting it out of these ops breaks the isolated from above requirement
-// for omp.teams and it changes privatization semantics.
-static mlir::Block *getHoistDestBlock(cir::AllocaOp alloca) {
-  mlir::Region *region = alloca->getParentRegion();
-  while (true) {
-    mlir::Operation *parentOp = region->getParentOp();
-
-    // Note: We may want some kind of interface in the future for blocking
-    // alloca hoisting since other dialects may have similar restrictions.
-    if (parentOp->hasTrait<mlir::OpTrait::IsIsolatedFromAbove>() ||
-        mlir::isa<mlir::omp::OutlineableOpenMPOpInterface>(parentOp))
-      return &region->front();
-    region = parentOp->getParentRegion();
-  }
-}
-
 static void process(mlir::ModuleOp mod, cir::FuncOp func) {
   if (func.getRegion().empty())
     return;
@@ -57,7 +38,7 @@ static void process(mlir::ModuleOp mod, cir::FuncOp func) {
   // Post-order is the default, but the code below requires it, so
   // let's not depend on the default staying that way.
   func.getBody().walk<mlir::WalkOrder::PostOrder>([&](cir::AllocaOp alloca) {
-    mlir::Block *destBlock = getHoistDestBlock(alloca);
+    mlir::Block *destBlock = cir::getAllocaScopeBlock(alloca);
     // Don't hoist allocas with dynamic alloca size.
     if (alloca.getDynAllocSize())
       return;

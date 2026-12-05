@@ -8,6 +8,7 @@
 
 #include "clang/CIR/Dialect/Transforms/CIRTransformUtils.h"
 
+#include "mlir/Dialect/OpenMP/OpenMPDialect.h"
 #include "clang/CIR/Dialect/IR/CIRDataLayout.h"
 #include "clang/CIR/Dialect/IR/CIRTypes.h"
 
@@ -139,13 +140,27 @@ mlir::Block *cir::replaceThrowWithTryThrow(cir::ThrowOp throwOp,
   return normalDest;
 }
 
-cir::AllocaOp cir::createDestSlot(cir::FuncOp func, mlir::OpBuilder &builder,
+mlir::Block *cir::getAllocaScopeBlock(mlir::Operation *op) {
+  mlir::Region *region = op->getParentRegion();
+  while (true) {
+    mlir::Operation *parentOp = region->getParentOp();
+    // Hoisting out of these ops breaks the isolated-from-above requirement of
+    // omp.teams and changes privatization semantics.
+    if (parentOp->hasTrait<mlir::OpTrait::IsIsolatedFromAbove>() ||
+        mlir::isa<mlir::omp::OutlineableOpenMPOpInterface>(parentOp))
+      return &region->front();
+    region = parentOp->getParentRegion();
+  }
+}
+
+cir::AllocaOp cir::createDestSlot(mlir::Block &entry, mlir::OpBuilder &builder,
                                   mlir::Location loc, llvm::StringRef name) {
   mlir::OpBuilder::InsertionGuard guard(builder);
-  builder.setInsertionPointToStart(&func.getBody().front());
+  builder.setInsertionPointToStart(&entry);
   mlir::MLIRContext *context = builder.getContext();
   auto s32Type = cir::IntType::get(context, 32, /*isSigned=*/true);
-  cir::CIRDataLayout dataLayout(func->getParentOfType<mlir::ModuleOp>());
+  cir::CIRDataLayout dataLayout(
+      entry.getParentOp()->getParentOfType<mlir::ModuleOp>());
   auto ptrType =
       cir::PointerType::get(s32Type, dataLayout.getAllocaAddrSpace(context));
   uint64_t alignment = dataLayout.getAlignment(s32Type, true).value();

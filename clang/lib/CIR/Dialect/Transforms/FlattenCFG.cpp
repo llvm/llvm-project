@@ -854,8 +854,8 @@ static cir::AllocaOp getOrCreateCleanupDestSlot(cir::FuncOp funcOp,
   if (it != entryBlock.end())
     return mlir::cast<cir::AllocaOp>(*it);
 
-  auto allocaOp =
-      cir::createDestSlot(funcOp, rewriter, loc, "__cleanup_dest_slot");
+  auto allocaOp = cir::createDestSlot(funcOp.getBody().front(), rewriter, loc,
+                                      "__cleanup_dest_slot");
   allocaOp.setCleanupDestSlot(true);
   return allocaOp;
 }

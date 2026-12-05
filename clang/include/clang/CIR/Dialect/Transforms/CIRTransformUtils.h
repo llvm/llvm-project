@@ -63,9 +63,15 @@ mlir::Block *replaceThrowWithTryThrow(cir::ThrowOp throwOp,
 void collectUnreachable(mlir::Operation *parent,
                         llvm::SmallVectorImpl<mlir::Operation *> &ops);
 
-/// Creates a signed 32-bit alloca named `name` at the start of `func`'s entry
-/// block, for the destination ids of branches that share a dispatch.
-cir::AllocaOp createDestSlot(cir::FuncOp func, mlir::OpBuilder &builder,
+/// Returns the block that holds the allocas of code at \p op: the entry block
+/// of the closest enclosing region whose op is isolated from above or an
+/// outlineable OpenMP op, such as omp.parallel. Normally that is the entry
+/// block of the function.
+mlir::Block *getAllocaScopeBlock(mlir::Operation *op);
+
+/// Creates a signed 32-bit alloca named `name` at the start of \p entry, for
+/// the destination ids of branches that share a dispatch.
+cir::AllocaOp createDestSlot(mlir::Block &entry, mlir::OpBuilder &builder,
                              mlir::Location loc, llvm::StringRef name);
 
 } // namespace cir

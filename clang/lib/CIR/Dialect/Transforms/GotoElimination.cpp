@@ -295,9 +295,12 @@ struct Jump {
 /// same op.
 class GotoRewriter {
 public:
-  GotoRewriter(cir::FuncOp func, IRRewriter &rewriter)
-      : func(func), rewriter(rewriter),
-        s32Type(cir::IntType::get(func.getContext(), 32, /*isSigned=*/true)) {}
+  /// Routes gotos whose code keeps its allocas in `scope`, the entry block of
+  /// the function or of an OpenMP region.
+  GotoRewriter(Block &scope, IRRewriter &rewriter)
+      : scope(scope), rewriter(rewriter),
+        s32Type(cir::IntType::get(rewriter.getContext(), 32,
+                                  /*isSigned=*/true)) {}
 
   void rewrite(MutableArrayRef<Jump> jumps);
 
@@ -325,7 +328,7 @@ private:
   void buildDispatch(Dispatch &dispatch, Location loc);
   void resetInCatchHandlers();
 
-  cir::FuncOp func;
+  Block &scope;
   IRRewriter &rewriter;
   cir::IntType s32Type;
   cir::AllocaOp slot;
@@ -373,7 +376,7 @@ void GotoRewriter::createExit(Region &region, Location loc) {
   }
   case RegionExit::Condition: {
     Value exit = cir::ConstantOp::create(
-        rewriter, loc, cir::BoolAttr::get(func.getContext(), false));
+        rewriter, loc, cir::BoolAttr::get(rewriter.getContext(), false));
     cir::BrOp::create(rewriter, loc, getOrCreateConditionBlock(region), exit);
     return;
   }
@@ -388,7 +391,7 @@ void GotoRewriter::createEntry(Region &region, Location loc) {
   if (auto ifOp = dyn_cast<cir::IfOp>(owner)) {
     bool toThen = &region == &ifOp.getThenRegion();
     steering.push_back(cir::ConstantOp::create(
-        rewriter, loc, cir::BoolAttr::get(func.getContext(), toThen)));
+        rewriter, loc, cir::BoolAttr::get(rewriter.getContext(), toThen)));
   } else if (auto switchOp = dyn_cast<cir::SwitchOp>(owner)) {
     auto caseOp = cast<cir::CaseOp>(region.getParentOp());
     APInt value = *getSteeringValue(switchOp, caseOp);
@@ -493,7 +496,7 @@ Block *GotoRewriter::getOrCreateConditionBlock(Region &cond) {
   OpBuilder::InsertionGuard guard(rewriter);
   Location loc = cond.getParentOp()->getLoc();
   conditionBlock = rewriter.createBlock(
-      &cond, cond.end(), cir::BoolType::get(func.getContext()), loc);
+      &cond, cond.end(), cir::BoolType::get(rewriter.getContext()), loc);
   cir::ConditionOp::create(rewriter, loc, conditionBlock->getArgument(0));
   for (cir::ConditionOp condition : conditions) {
     rewriter.setInsertionPoint(condition);
@@ -534,7 +537,9 @@ void GotoRewriter::resetInCatchHandlers() {
   // cleanup runs) can be caught in this function. The handler's normal
   // completion then continues past ops whose dispatch would otherwise see the
   // interrupted goto's id.
-  func.walk([&](cir::BeginCatchOp beginCatch) {
+  scope.getParent()->walk([&](cir::BeginCatchOp beginCatch) {
+    if (cir::getAllocaScopeBlock(beginCatch) != &scope)
+      return;
     OpBuilder::InsertionGuard guard(rewriter);
     rewriter.setInsertionPointAfter(beginCatch);
     storeId(beginCatch.getLoc(), 0);
@@ -545,16 +550,15 @@ void GotoRewriter::rewrite(MutableArrayRef<Jump> jumps) {
   if (jumps.empty())
     return;
 
-  // One i32 slot for the function, cleared after the entry block's allocas.
-  // Ids are 1-based in label order; 0 means no goto is in flight.
+  // One i32 slot for the scope, cleared after its allocas. Ids are 1-based in
+  // label order; 0 means no goto is in flight.
   {
     OpBuilder::InsertionGuard guard(rewriter);
-    Location loc = func.getLoc();
-    slot = cir::createDestSlot(func, rewriter, loc, "__goto_dest_slot");
+    Location loc = scope.getParentOp()->getLoc();
+    slot = cir::createDestSlot(scope, rewriter, loc, "__goto_dest_slot");
     slot.setGotoDestSlot(true);
     rewriter.restoreInsertionPoint(
-        cir::CIRBaseBuilderTy::getBestAllocaInsertPoint(
-            &func.getBody().front()));
+        cir::CIRBaseBuilderTy::getBestAllocaInsertPoint(&scope));
     storeId(loc, 0);
   }
 
@@ -618,7 +622,7 @@ void GotoRewriter::rewrite(MutableArrayRef<Jump> jumps) {
       if (cir::LoopOpInterface loop = getSteppedLoop(*region)) {
         addCase(getOrCreateDispatchAtEntry(loop.getCond()), id, [&] {
           Value exit = cir::ConstantOp::create(
-              rewriter, loc, cir::BoolAttr::get(func.getContext(), false));
+              rewriter, loc, cir::BoolAttr::get(rewriter.getContext(), false));
           cir::BrOp::create(rewriter, loc,
                             getOrCreateConditionBlock(loop.getCond()), exit);
         });
@@ -634,7 +638,7 @@ void GotoRewriter::rewrite(MutableArrayRef<Jump> jumps) {
           loop && !isa<cir::DoWhileOp>(loop)) {
         addCase(getOrCreateDispatchAtEntry(loop.getCond()), id, [&] {
           Value enter = cir::ConstantOp::create(
-              rewriter, loc, cir::BoolAttr::get(func.getContext(), true));
+              rewriter, loc, cir::BoolAttr::get(rewriter.getContext(), true));
           cir::BrOp::create(rewriter, loc,
                             getOrCreateConditionBlock(loop.getCond()), enter);
         });
@@ -734,11 +738,13 @@ static AttrBlockAddressLabels collectAttrBlockAddressLabels(ModuleOp module) {
   return labels;
 }
 
-/// Whether `op` is nested in an op of another dialect, such as an OpenMP or
-/// OpenACC construct. The function's slot can't be shared with such regions:
-/// some are isolated from above, others run on several threads.
+/// Whether `op` is nested in an op of another dialect below the op that holds
+/// its allocas, such as an OpenACC construct or an OpenMP worksharing loop.
+/// The slot in the alloca scope can't be shared with such regions: some run on
+/// several threads, others on another device.
 static bool isInForeignOp(Operation *op) {
-  for (Operation *parent = op->getParentOp(); !isa<cir::FuncOp>(parent);
+  Operation *scopeOp = cir::getAllocaScopeBlock(op)->getParentOp();
+  for (Operation *parent = op->getParentOp(); parent != scopeOp;
        parent = parent->getParentOp())
     if (!isa<cir::CIRDialect>(parent->getDialect()))
       return true;
@@ -758,7 +764,10 @@ planJump(cir::GotoOp gotoOp, Block *dest,
       it->second = canBranchTo(op);
     return it->second;
   };
-  if (isInForeignOp(gotoOp) || isInForeignOp(&dest->front()))
+  // Sema keeps a goto and its label in one OpenMP region.
+  if (isInForeignOp(gotoOp) || isInForeignOp(&dest->front()) ||
+      cir::getAllocaScopeBlock(gotoOp) !=
+          cir::getAllocaScopeBlock(&dest->front()))
     return std::nullopt;
 
   // The label's regions, innermost first, up to the function body.
@@ -1042,7 +1051,8 @@ void GotoEliminationPass::runOnFunction(cir::FuncOp func,
   func.walk([&](cir::GotoOp gotoOp) { gotos.push_back(gotoOp); });
 
   llvm::DenseSet<StringAttr> routed;
-  SmallVector<Jump> jumps;
+  // Each OpenMP region that holds its own allocas gets its own slot.
+  llvm::MapVector<Block *, SmallVector<Jump>> jumpsByScope;
   llvm::DenseMap<Operation *, bool> branchable;
   for (cir::GotoOp gotoOp : gotos) {
     Block *dest = labels.lookup(gotoOp.getLabelAttr())->getBlock();
@@ -1060,11 +1070,13 @@ void GotoEliminationPass::runOnFunction(cir::FuncOp func,
         ++numOutwardGotos;
       else
         ++numInwardGotos;
-      jumps.push_back(std::move(*jump));
+      jumpsByScope[cir::getAllocaScopeBlock(gotoOp)].push_back(
+          std::move(*jump));
     }
   }
 
-  GotoRewriter(func, rewriter).rewrite(jumps);
+  for (auto &[scope, jumps] : jumpsByScope)
+    GotoRewriter(*scope, rewriter).rewrite(jumps);
 
   if (!routed.empty())
     numErasedLabels += eraseRoutedLabels(func, rewriter, routed, attrLabels);

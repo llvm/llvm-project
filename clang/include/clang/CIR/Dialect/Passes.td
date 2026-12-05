@@ -174,7 +174,8 @@ def CIRFoldGotoDispatch : CIRPass<"cir-fold-goto-dispatch", "cir::FuncOp"> {
     it would take; once only normal execution reaches that block, it merges
     into its predecessor. This repeats until nothing changes. Dispatches that
     nothing reaches any more are erased, and so is the slot once nothing loads
-    it.
+    it. Each slot is folded in the region whose entry block holds it: the
+    function body, or an OpenMP region with allocas of its own.
 
     It runs after FlattenCFG, when the dispatches are plain blocks.
   }];
