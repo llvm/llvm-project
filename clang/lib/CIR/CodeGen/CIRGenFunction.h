@@ -1889,8 +1889,8 @@ private:
 
 public:
   Address emitAddrOfFieldStorage(Address base, const FieldDecl *field,
-                                 llvm::StringRef fieldName,
-                                 unsigned fieldIndex);
+                                 llvm::StringRef fieldName, unsigned fieldIndex,
+                                 bool isInBounds = true);
 
   mlir::Value emitAlloca(llvm::StringRef name, mlir::Type ty,
                          mlir::Location loc, clang::CharUnits alignment,
@@ -2526,7 +2526,11 @@ public:
   /// FIXME: document this function better.
   LValue emitLValue(const clang::Expr *e);
   LValue emitLValueForBitField(LValue base, const FieldDecl *field);
-  LValue emitLValueForField(LValue base, const clang::FieldDecl *field);
+  LValue emitLValueForField(LValue base, const clang::FieldDecl *field,
+                            bool isInBounds = true);
+
+  /// Check whether the underlying base pointer of \p e is a constant null.
+  bool isUnderlyingBasePointerConstantNull(const clang::Expr *e);
 
   /// Annotate the address of `field`; accesses must use the result.
   Address emitFieldAnnotations(const clang::FieldDecl *field, Address addr);
@@ -2577,6 +2581,13 @@ public:
   LValue emitOpaqueValueLValue(const OpaqueValueExpr *e);
 
   LValue emitConditionalOperatorLValue(const AbstractConditionalOperator *expr);
+
+  /// Return the no-wrap flags for offsetting \p ptr by an index, as classic
+  /// codegen sets on its inbounds GEPs: none when pointer overflow is defined,
+  /// otherwise inbounds unless \p ptr may come from an OpenMP section map, plus
+  /// nuw unless \p signedIndices or \p isSubtraction.
+  cir::PtrOffsetFlags getPtrOffsetFlags(mlir::Value ptr, bool signedIndices,
+                                        bool isSubtraction = false);
 
   /// Emits `pointer +/- index` for the pointer arithmetic expression \p expr.
   mlir::Value emitPointerArithmetic(const BinaryOperator *expr,
