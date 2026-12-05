@@ -661,6 +661,9 @@ private:
   /// verifyInstruction - Perform target specific instruction verification.
   bool verifyInstruction(const MachineInstr &MI,
                          StringRef &ErrInfo) const override;
+
+  std::optional<FunctionVerificationError>
+  verifyFunction(const MachineFunction &MF) const override;
 };
 
 struct UsedNZCV {

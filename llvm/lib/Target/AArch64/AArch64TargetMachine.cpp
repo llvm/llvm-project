@@ -76,7 +76,6 @@ LLVMInitializeAArch64Target() {
   initializeAArch64AdvSIMDScalarLegacyPass(PR);
   initializeAArch64AsmPrinterPass(PR);
   initializeAArch64BranchTargetsLegacyPass(PR);
-  initializeAArch64WinSEHVerifyPass(PR);
   initializeAArch64CollectLOHLegacyPass(PR);
   initializeAArch64CompressJumpTablesLegacyPass(PR);
   initializeAArch64WinCFILegacyPass(PR);
@@ -816,12 +815,6 @@ void AArch64PassConfig::addPreEmitPass2() {
   addPass(createUnpackMachineBundlesLegacy(nullptr));
   if (TM->getTargetTriple().isOSWindows())
     addPass(createAArch64WinCFIPass());
-
-  // Verify SEH once the instructions and unwind directives are final.
-  if (TM->getTargetTriple().isOSBinFormatCOFF() &&
-      getMachineVerifierMode() == MachineVerifierMode::Each &&
-      willCompleteCodeGenPipeline())
-    addPass(createAArch64WinSEHVerifyPass());
 }
 
 void AArch64PassConfig::addRegAssignAndRewriteOptimized() {

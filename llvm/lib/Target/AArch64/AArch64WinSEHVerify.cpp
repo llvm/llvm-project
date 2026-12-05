@@ -6,52 +6,24 @@
 //
 //===----------------------------------------------------------------------===//
 //
-// This pass verifies Windows AArch64 unwind information in final machine code
-// before assembly emission. It checks that SEH pseudos form well-formed
-// prologue and epilogue scopes and that the unwind codes describe the same
-// number of bytes as the machine instructions in each scope.
+// This file implements the AArch64 MachineVerifier hook for Windows unwind
+// information. It checks that SEH pseudos form well-formed prologue and
+// epilogue scopes and that local unwind codes account for their instructions.
 //
 // This is a structural and size check: it does not verify that individual
 // unwind codes describe the correct registers or stack adjustments.
 //
 //===----------------------------------------------------------------------===//
 
-#include "AArch64.h"
 #include "AArch64InstrInfo.h"
 #include "AArch64MachineFunctionInfo.h"
 #include "AArch64Subtarget.h"
-#include "llvm/CodeGen/MachineFunctionPass.h"
-#include "llvm/Support/ErrorHandling.h"
-#include "llvm/Support/raw_ostream.h"
+#include "llvm/ADT/Twine.h"
 
 using namespace llvm;
 
-#define DEBUG_TYPE "aarch64-win-seh-verify"
-
 namespace {
-class AArch64WinSEHVerify : public MachineFunctionPass {
-public:
-  static char ID;
-
-  AArch64WinSEHVerify() : MachineFunctionPass(ID) {}
-
-  void getAnalysisUsage(AnalysisUsage &AU) const override {
-    AU.setPreservesAll();
-    MachineFunctionPass::getAnalysisUsage(AU);
-  }
-
-  bool runOnMachineFunction(MachineFunction &MF) override;
-};
-
-[[noreturn]] static void reportSEHError(const Twine &Message,
-                                        const MachineInstr &MI) {
-  std::string Buffer;
-  raw_string_ostream OS(Buffer);
-  const MachineBasicBlock &MBB = *MI.getParent();
-  OS << Message << "\n- function: " << MBB.getParent()->getName()
-     << "\n- basic block: %bb." << MBB.getNumber() << "\n- instruction: " << MI;
-  reportFatalInternalError(StringRef(Buffer));
-}
+using VerificationError = TargetInstrInfo::FunctionVerificationError;
 
 enum class Scope { Prologue, Body, Epilogue };
 
@@ -69,68 +41,87 @@ struct ScopeState {
     SawEndC = false;
   }
 
-  void checkScopeSize(const MachineInstr &End) const {
+  std::optional<VerificationError>
+  checkScopeSize(const MachineInstr &End) const {
     // Compare lengths rather than pairing pseudos with instructions: several
     // slots may describe a single expanded pseudo.
-    if (InstructionBytes != 4 * LocalSlots)
-      reportSEHError(
-          Twine("Windows ARM64 SEH ") +
-              (Current == Scope::Prologue ? "prologue" : "epilogue") +
-              " size mismatch: " + Twine(InstructionBytes) +
-              " instruction bytes, but unwind codes describe " +
-              Twine(4 * LocalSlots) + " bytes",
-          End);
+    if (InstructionBytes == 4 * LocalSlots)
+      return std::nullopt;
+    return VerificationError{
+        (Twine("Windows ARM64 SEH ") +
+         (Current == Scope::Prologue ? "prologue" : "epilogue") +
+         " size mismatch: " + Twine(InstructionBytes) +
+         " instruction bytes, but unwind codes describe " +
+         Twine(4 * LocalSlots) + " bytes")
+            .str(),
+        &End};
   }
 
-  void checkScopeClosed() const {
-    if (ScopeStart)
-      reportSEHError(Current == Scope::Epilogue
-                         ? "Missing SEH_EpilogEnd before end of unwind record"
-                         : "Missing SEH_PrologEnd before end of unwind record",
-                     *ScopeStart);
+  std::optional<VerificationError> checkScopeClosed() const {
+    if (!ScopeStart)
+      return std::nullopt;
+    return VerificationError{
+        Current == Scope::Epilogue
+            ? "Missing SEH_EpilogEnd before end of unwind record"
+            : "Missing SEH_PrologEnd before end of unwind record",
+        ScopeStart};
   }
 
-  void noteUnwindInstruction(const MachineInstr &MI) {
+  std::optional<VerificationError>
+  noteUnwindInstruction(const MachineInstr &MI) {
     if (Current == Scope::Body)
-      reportSEHError("SEH unwind instruction outside a prologue or epilogue",
-                     MI);
+      return VerificationError{
+          "SEH unwind instruction outside a prologue or epilogue", &MI};
     if (!ScopeStart)
       ScopeStart = &MI;
+    return std::nullopt;
   }
 };
 } // namespace
 
-char AArch64WinSEHVerify::ID = 0;
-INITIALIZE_PASS(AArch64WinSEHVerify, DEBUG_TYPE,
-                "AArch64 Windows SEH verification", false, false)
-
-FunctionPass *llvm::createAArch64WinSEHVerifyPass() {
-  return new AArch64WinSEHVerify();
+static const MachineInstr *findPendingPrologueStart(const MachineFunction &MF) {
+  // Before WinCFI range insertion, infer a shrink-wrapped prologue's start the
+  // same way that pass does: find the first frame-setup instruction in the
+  // block containing SEH_PrologEnd. Handler functions and funclets always use
+  // their implicit entry boundaries.
+  if (!MF.getSubtarget<AArch64Subtarget>().isTargetWindows() ||
+      MF.getFunction().hasPersonalityFn() || MF.hasEHFunclets())
+    return nullptr;
+  for (const MachineBasicBlock &MBB : MF) {
+    const MachineInstr *FrameSetup = nullptr;
+    for (const MachineInstr &MI : MBB.instrs()) {
+      if (MI.getOpcode() == AArch64::SEH_PrologEnd)
+        return FrameSetup;
+      if (!FrameSetup && !MI.isBundle() && MI.getFlag(MachineInstr::FrameSetup))
+        FrameSetup = &MI;
+    }
+  }
+  return nullptr;
 }
 
-bool AArch64WinSEHVerify::runOnMachineFunction(MachineFunction &MF) {
+std::optional<VerificationError>
+AArch64InstrInfo::verifyFunction(const MachineFunction &MF) const {
   // Match the assembly printer: verify only unwind directives it will emit.
   if (!MF.hasWinCFI() || !MF.needsWinCFI())
-    return false;
+    return std::nullopt;
 
-  // Skip known verification failures and failed ISel.
-  if (MF.getProperties().hasFailsVerification() ||
-      MF.getProperties().hasFailedISel())
-    return false;
+  if (MF.getProperties().hasFailsVerification())
+    return std::nullopt;
 
-  const auto &TII = *MF.getSubtarget<AArch64Subtarget>().getInstrInfo();
   const bool HasExplicitRanges =
       MF.getInfo<AArch64FunctionInfo>()->hasExplicitWinCFIRanges();
+  const MachineInstr *PendingPrologueStart =
+      HasExplicitRanges ? nullptr : findPendingPrologueStart(MF);
   const MachineInstr *RangeStart = nullptr;
   ScopeState State;
-  // Explicit ranges may leave a frameless prefix before the first prologue.
-  if (HasExplicitRanges)
+  if (HasExplicitRanges || PendingPrologueStart)
     State.startScope(Scope::Body);
 
   for (const MachineBasicBlock &MBB : MF) {
     // The function entry and each funclet start separate implicit records.
     if (!HasExplicitRanges && MBB.isEHFuncletEntry()) {
-      State.checkScopeClosed();
+      if (auto Error = State.checkScopeClosed())
+        return Error;
       State.startScope(Scope::Prologue);
     }
 
@@ -139,50 +130,63 @@ bool AArch64WinSEHVerify::runOnMachineFunction(MachineFunction &MF) {
       if (MI.isBundle())
         continue;
 
+      if (&MI == PendingPrologueStart) {
+        if (auto Error = State.checkScopeClosed())
+          return Error;
+        State.startScope(Scope::Prologue);
+      }
+
       switch (MI.getOpcode()) {
       case AArch64::SEH_StartProc:
         if (!HasExplicitRanges || RangeStart)
-          reportSEHError("Unexpected SEH_StartProc", MI);
+          return VerificationError{"Unexpected SEH_StartProc", &MI};
         RangeStart = &MI;
         State.startScope(Scope::Prologue);
         break;
 
       case AArch64::SEH_EndProc:
         if (!RangeStart)
-          reportSEHError("SEH_EndProc without SEH_StartProc", MI);
-        State.checkScopeClosed();
+          return VerificationError{"SEH_EndProc without SEH_StartProc", &MI};
+        if (auto Error = State.checkScopeClosed())
+          return Error;
         State.startScope(Scope::Body);
         RangeStart = nullptr;
         break;
 
       case AArch64::SEH_PrologEnd:
         if (State.Current != Scope::Prologue)
-          reportSEHError("Unexpected SEH_PrologEnd", MI);
-        State.checkScopeSize(MI);
+          return VerificationError{"Unexpected SEH_PrologEnd", &MI};
+        if (auto Error = State.checkScopeSize(MI))
+          return Error;
         State.startScope(Scope::Body);
         break;
 
       case AArch64::SEH_EpilogStart:
         if (HasExplicitRanges && !RangeStart)
-          reportSEHError("SEH_EpilogStart outside an unwind record", MI);
+          return VerificationError{"SEH_EpilogStart outside an unwind record",
+                                   &MI};
         if (State.ScopeStart)
-          reportSEHError("SEH_EpilogStart inside another SEH scope", MI);
+          return VerificationError{"SEH_EpilogStart inside another SEH scope",
+                                   &MI};
         State.startScope(Scope::Epilogue, &MI);
         break;
 
       case AArch64::SEH_EpilogEnd:
         if (State.Current != Scope::Epilogue)
-          reportSEHError("SEH_EpilogEnd without SEH_EpilogStart", MI);
+          return VerificationError{"SEH_EpilogEnd without SEH_EpilogStart",
+                                   &MI};
         // The unwinder expects one more instruction after SEH_EpilogEnd,
         // usually the terminator. Do not count it toward the epilogue size.
-        State.checkScopeSize(MI);
+        if (auto Error = State.checkScopeSize(MI))
+          return Error;
         State.startScope(Scope::Body);
         break;
 
       case AArch64::SEH_EndC:
-        State.noteUnwindInstruction(MI);
+        if (auto Error = State.noteUnwindInstruction(MI))
+          return Error;
         if (State.SawEndC)
-          reportSEHError("Duplicate SEH_EndC in an SEH scope", MI);
+          return VerificationError{"Duplicate SEH_EndC in an SEH scope", &MI};
         State.SawEndC = true;
         // Like MC, count only the local recipe: after end_c in a prologue
         // (before reversal), or before end_c in an epilogue.
@@ -190,20 +194,30 @@ bool AArch64WinSEHVerify::runOnMachineFunction(MachineFunction &MF) {
           State.LocalSlots = 0;
         break;
 
+      case AArch64::PAUTH_PROLOGUE:
+      case AArch64::PAUTH_EPILOGUE:
+      case AArch64::PAUTH_EPILOGUE_ENTRY_SP:
+        // The pointer-auth pass expands these and inserts any corresponding
+        // SEH directives together. Count neither until then.
+        break;
+
       default:
-        if (AArch64InstrInfo::isSEHInstruction(MI)) {
-          State.noteUnwindInstruction(MI);
+        if (isSEHInstruction(MI)) {
+          if (auto Error = State.noteUnwindInstruction(MI))
+            return Error;
           if (State.Current == Scope::Prologue || !State.SawEndC)
             ++State.LocalSlots;
         } else if (State.Current != Scope::Body) {
-          State.InstructionBytes += TII.getInstSizeInBytes(MI);
+          State.InstructionBytes += getInstSizeInBytes(MI);
         }
         break;
       }
     }
   }
-  State.checkScopeClosed();
+  if (auto Error = State.checkScopeClosed())
+    return Error;
   if (RangeStart)
-    reportSEHError("Missing SEH_EndProc before end of function", *RangeStart);
-  return false;
+    return VerificationError{"Missing SEH_EndProc before end of function",
+                             RangeStart};
+  return std::nullopt;
 }
