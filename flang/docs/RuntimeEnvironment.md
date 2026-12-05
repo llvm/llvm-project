@@ -100,6 +100,32 @@ treated as big-endian for both input and output, while units 26 and 27 will be
 treated as little-endian for both input and output.
 
 
+## `FLANG_ERROR_BACKTRACE`
+
+Controls the stack trace printed for a fatal runtime error, an `ERROR STOP`
+statement, the `ABORT` extension, or a fatal signal. The signals are `SIGILL`,
+`SIGABRT`, `SIGFPE`, and `SIGSEGV`, and, where the system provides them,
+`SIGQUIT`, `SIGBUS`, `SIGSYS`, `SIGTRAP`, `SIGXCPU`, and `SIGXFSZ`. No trace
+is printed for `SIGINT`, `SIGTERM`, or a normal `STOP` statement.
+
+`FLANG_ERROR_BACKTRACE` is ignored by the `BACKTRACE` intrinsic.
+`CALL BACKTRACE()` prints a stack trace when the runtime was built with
+backtrace support. Otherwise it reports that a backtrace is not supported.
+
+The value must be `0` or `1`. `1` enables the trace and `0` disables it.
+Any other value is ignored. When the variable is unset, the trace is enabled.
+
+`-fbacktrace` is the compiler default and does not set the variable.
+`-fno-backtrace` sets `FLANG_ERROR_BACKTRACE=0` only when the variable is not
+already set, so a value in the environment takes precedence. The option
+has an effect only when the file that contains the main program is compiled
+with it. That setting then applies to the whole program, including a fatal
+error in another file. Programs started with `EXECUTE_COMMAND_LINE` inherit
+the variable. If the program is not started from a Fortran main program, the
+option has no effect and no signal handlers are installed, so `ERROR STOP`
+still prints a trace. The variable is not read when the runtime is built for
+a GPU, and signal handlers are not installed there.
+
 ## `FLANG_RT_COPYOUT_MODIFIED_ONLY`
 
 The system environment variable `FLANG_RT_COPYOUT_MODIFIED_ONLY` selects how

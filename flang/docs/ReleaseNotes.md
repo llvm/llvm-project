@@ -157,6 +157,13 @@ page](https://llvm.org/releases/).
   instead of 2 and 4 bytes.
 
 ## New Compiler Flags
+- Added `-fbacktrace` and `-fno-backtrace`. A fatal runtime error, `ERROR STOP`,
+  `ABORT`, or a fatal signal prints a stack trace. This is the default.
+  `-fno-backtrace` disables those traces. `CALL BACKTRACE()` is not affected
+  by the option. `FLANG_ERROR_BACKTRACE` overrides the option when it is
+  already set. See
+  [RuntimeEnvironment.md](RuntimeEnvironment.md).
+
 - Added `-fno-out-of-bounds-subscripts`, which restores the previous behavior of
   rejecting an out-of-range constant subscript with an error. See the entry above
   for the change in default behavior.
