@@ -25,7 +25,7 @@ _LIBCPP_BEGIN_EXPLICIT_ABI_ANNOTATIONS
 
 namespace chrono {
 
-class _LIBCPP_EXPORTED_FROM_ABI steady_clock {
+class steady_clock {
 public:
   typedef nanoseconds duration;
   typedef duration::rep rep;
@@ -33,7 +33,7 @@ public:
   typedef chrono::time_point<steady_clock, duration> time_point;
   static _LIBCPP_CONSTEXPR_SINCE_CXX14 const bool is_steady = true;
 
-  [[__nodiscard__]] static time_point now() _NOEXCEPT;
+  [[__nodiscard__]] _LIBCPP_EXPORTED_FROM_ABI static time_point now() _NOEXCEPT;
 };
 
 } // namespace chrono

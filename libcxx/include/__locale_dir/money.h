@@ -37,7 +37,7 @@ _LIBCPP_BEGIN_EXPLICIT_ABI_ANNOTATIONS
 
 // money_base
 
-class _LIBCPP_EXPORTED_FROM_ABI money_base {
+class money_base {
 public:
   enum part { none, space, symbol, sign, value };
   struct pattern {
