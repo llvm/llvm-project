@@ -64,6 +64,7 @@ Improvements and New Features
 -----------------------------
 
 - ``basic_filebuf`` now supports files larger than 2GB on 32-bit AIX and 32-bit glibc targets.
+- Various types now use a ``__simple_tuple`` instead of ``std::tuple`` for improved compile times.
 
 - Reduction algorithms (``std::reduce`` and ``std::transform_reduce``) are now up to ~4X faster when reducing
   floating-point numbers.
