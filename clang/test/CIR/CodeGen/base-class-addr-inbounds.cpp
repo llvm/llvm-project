@@ -35,11 +35,15 @@ B *toBasePtr(C *c) { return c; }
 // LLVMCIR:      %[[SRC:.*]] = load ptr, ptr %{{.*}}
 // LLVMCIR:      %[[ISNULL:.*]] = icmp eq ptr %[[SRC]], null
 // LLVMCIR:      %[[ADJ:.*]] = getelementptr inbounds i8, ptr %[[SRC]], i64 4
-// LLVMCIR:      select i1 %[[ISNULL]], ptr %[[SRC]], ptr %[[ADJ]]
+// LLVMCIR:      %[[RES:.*]] = select i1 %[[ISNULL]], ptr %[[SRC]], ptr %[[ADJ]]
+// LLVMCIR:      ret ptr %[[RES]]
 // OGCG:         %[[SRC:.*]] = load ptr, ptr %{{.*}}
-// OGCG:         icmp eq ptr %[[SRC]], null
+// OGCG:         %[[ISNULL:.*]] = icmp eq ptr %[[SRC]], null
+// OGCG:         br i1 %[[ISNULL]], label %cast.end, label %cast.notnull
 // OGCG:       cast.notnull:
-// OGCG:         getelementptr inbounds i8, ptr %[[SRC]], i64 4
+// OGCG:         %[[ADJ:.*]] = getelementptr inbounds i8, ptr %[[SRC]], i64 4
+// OGCG:       cast.end:
+// OGCG:         phi ptr [ %[[ADJ]], %cast.notnull ], [ null, %entry ]
 
 C &toDerivedRef(B &b) { return static_cast<C &>(b); }
 
@@ -48,3 +52,23 @@ C &toDerivedRef(B &b) { return static_cast<C &>(b); }
 
 // LLVM-LABEL: define {{.*}} ptr @_Z12toDerivedRefR1B(
 // LLVM:         getelementptr inbounds i8, ptr %{{.*}}, i64 -4
+
+C *toDerivedPtr(B *b) { return static_cast<C *>(b); }
+
+// CIR-LABEL: cir.func {{.*}} @_Z12toDerivedPtrP1B(
+// CIR:         cir.derived_class_addr %{{.*}} [4] : !cir.ptr<!rec_B> -> !cir.ptr<!rec_C>
+
+// LLVM-LABEL: define {{.*}} ptr @_Z12toDerivedPtrP1B(
+// LLVMCIR:      %[[SRC:.*]] = load ptr, ptr %{{.*}}
+// LLVMCIR:      %[[ISNULL:.*]] = icmp eq ptr %[[SRC]], null
+// LLVMCIR:      %[[ADJ:.*]] = getelementptr inbounds i8, ptr %[[SRC]], i64 -4
+// LLVMCIR:      %[[RES:.*]] = select i1 %[[ISNULL]], ptr %[[SRC]], ptr %[[ADJ]]
+// LLVMCIR:      ret ptr %[[RES]]
+// OGCG:         %[[SRC:.*]] = load ptr, ptr %{{.*}}
+// OGCG:         %[[ISNULL:.*]] = icmp eq ptr %[[SRC]], null
+// OGCG:         br i1 %[[ISNULL]], label %cast.null, label %cast.notnull
+// OGCG:       cast.notnull:
+// OGCG:         %[[ADJ:.*]] = getelementptr inbounds i8, ptr %[[SRC]], i64 -4
+// OGCG:       cast.null:
+// OGCG:       cast.end:
+// OGCG:         phi ptr [ %[[ADJ]], %cast.notnull ], [ null, %cast.null ]
