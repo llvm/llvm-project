@@ -90,7 +90,13 @@ public:
 
   // All timers used in the COFF linker.
   Timer rootTimer;
+  Timer inputQueueTimer;
   Timer inputFileTimer;
+  Timer openBuffersTimer;
+  Timer parseArchivesTimer;
+  Timer parseObjSectionsTimer;
+  Timer resolveSymbolsTimer;
+  Timer parseDirectivesTimer;
   Timer ltoTimer;
   Timer gcTimer;
   Timer icfTimer;
