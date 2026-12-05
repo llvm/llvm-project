@@ -48,21 +48,69 @@ func.func @transfer_to_load(%mem : memref<8x8xf32>, %idx : index) -> vector<4xf3
   return %res : vector<4xf32>
 }
 
-// Masked transfer_read/write inside are NOT lowered to vector.load/store
-// CHECK-LABEL:   func @masked_transfer_to_load(
+// CHECK-LABEL:   func @masked_transfer_read_to_maskedload(
 //  CHECK-SAME:      %[[MEM:.*]]: memref<8x8xf32>,
 //  CHECK-SAME:      %[[IDX:.*]]: index,
-//  CHECK-SAME:      %[[MASK:.*]]: vector<4xi1>) -> memref<8x8xf32>
-//   CHECK-NOT:      vector.load 
-//   CHECK-NOT:      vector.store
-//       CHECK:      %[[READ:.*]] = vector.mask %[[MASK]] { vector.transfer_read %arg0[%[[IDX]], %[[IDX]]]{{.*}} : memref<8x8xf32>, vector<4xf32> } : vector<4xi1> -> vector<4xf32>
-//       CHECK:      vector.mask %[[MASK]] { vector.transfer_write %[[READ]], %[[MEM]][%[[IDX]], %[[IDX]]]{{.*}} : vector<4xf32>, memref<8x8xf32> } : vector<4xi1>
+//  CHECK-SAME:      %[[MASK:.*]]: vector<4xi1>) -> vector<4xf32> {
+//       CHECK:      %[[PAD:.*]] = arith.constant dense<0.000000e+00> : vector<4xf32>
+//       CHECK:      %[[RES:.*]] = vector.maskedload %[[MEM]][%[[IDX]], %[[IDX]]], %[[MASK]], %[[PAD]] : memref<8x8xf32>, vector<4xi1>, vector<4xf32> into vector<4xf32>
+//   CHECK-NEXT:      return %[[RES]] : vector<4xf32>
+func.func @masked_transfer_read_to_maskedload(%mem : memref<8x8xf32>, %idx : index, %mask : vector<4xi1>) -> vector<4xf32> {
+  %pad = arith.constant 0.0 : f32
+  %res = vector.mask %mask { vector.transfer_read %mem[%idx, %idx], %pad {in_bounds = [true]} : memref<8x8xf32>, vector<4xf32> } : vector<4xi1> -> vector<4xf32>
+  return %res : vector<4xf32>
+}
 
-func.func @masked_transfer_to_load(%mem : memref<8x8xf32>, %idx : index, %mask : vector<4xi1>) -> memref<8x8xf32> {
-  %cf0 = arith.constant 0.0 : f32
-  %read = vector.mask %mask {vector.transfer_read %mem[%idx, %idx], %cf0 {in_bounds = [true]} : memref<8x8xf32>, vector<4xf32>} : vector<4xi1> -> vector<4xf32>
-  vector.mask %mask {vector.transfer_write %read, %mem[%idx, %idx] {in_bounds = [true]} : vector<4xf32>, memref<8x8xf32> } : vector<4xi1> 
-  return %mem : memref<8x8xf32>
+// The masked-off lanes take the passthru.
+// CHECK-LABEL:   func @masked_transfer_read_w_passthru_to_maskedload(
+//  CHECK-SAME:      %[[MEM:.*]]: memref<8x8xf32>,
+//  CHECK-SAME:      %[[IDX:.*]]: index,
+//  CHECK-SAME:      %[[MASK:.*]]: vector<4xi1>,
+//  CHECK-SAME:      %[[PT:.*]]: vector<4xf32>) -> vector<4xf32> {
+//   CHECK-NEXT:      %[[RES:.*]] = vector.maskedload %[[MEM]][%[[IDX]], %[[IDX]]], %[[MASK]], %[[PT]] : memref<8x8xf32>, vector<4xi1>, vector<4xf32> into vector<4xf32>
+//   CHECK-NEXT:      return %[[RES]] : vector<4xf32>
+func.func @masked_transfer_read_w_passthru_to_maskedload(%mem : memref<8x8xf32>, %idx : index, %mask : vector<4xi1>, %pt : vector<4xf32>) -> vector<4xf32> {
+  %pad = arith.constant 0.0 : f32
+  %res = vector.mask %mask, %pt { vector.transfer_read %mem[%idx, %idx], %pad {in_bounds = [true]} : memref<8x8xf32>, vector<4xf32> } : vector<4xi1> -> vector<4xf32>
+  return %res : vector<4xf32>
+}
+
+// The mask covers the unbroadcasted vector only.
+// CHECK-LABEL:   func @masked_transfer_read_w_broadcast_to_maskedload(
+//  CHECK-SAME:      %[[MEM:.*]]: memref<8x8xf32>,
+//  CHECK-SAME:      %[[IDX:.*]]: index,
+//  CHECK-SAME:      %[[MASK:.*]]: vector<1xi1>) -> vector<4xf32> {
+//       CHECK:      %[[PAD:.*]] = arith.constant dense<0.000000e+00> : vector<1xf32>
+//       CHECK:      %[[LOAD:.*]] = vector.maskedload %[[MEM]][%[[IDX]], %[[IDX]]], %[[MASK]], %[[PAD]] : memref<8x8xf32>, vector<1xi1>, vector<1xf32> into vector<1xf32>
+//   CHECK-NEXT:      %[[RES:.*]] = vector.broadcast %[[LOAD]] : vector<1xf32> to vector<4xf32>
+//   CHECK-NEXT:      return %[[RES]] : vector<4xf32>
+func.func @masked_transfer_read_w_broadcast_to_maskedload(%mem : memref<8x8xf32>, %idx : index, %mask : vector<1xi1>) -> vector<4xf32> {
+  %pad = arith.constant 0.0 : f32
+  %res = vector.mask %mask { vector.transfer_read %mem[%idx, %idx], %pad {permutation_map = affine_map<(d0, d1) -> (0)>} : memref<8x8xf32>, vector<4xf32> } : vector<1xi1> -> vector<4xf32>
+  return %res : vector<4xf32>
+}
+
+// TODO: The passthru has the broadcasted type, vector.maskedload the
+// unbroadcasted one.
+// CHECK-LABEL:   func @negative_masked_transfer_read_broadcast_passthru(
+//   CHECK-NOT:      vector.maskedload
+//       CHECK:      vector.mask %{{.*}}, %{{.*}} { vector.transfer_read
+func.func @negative_masked_transfer_read_broadcast_passthru(%mem : memref<8x8xf32>, %idx : index, %mask : vector<1xi1>, %pt : vector<4xf32>) -> vector<4xf32> {
+  %pad = arith.constant 0.0 : f32
+  %res = vector.mask %mask, %pt { vector.transfer_read %mem[%idx, %idx], %pad {permutation_map = affine_map<(d0, d1) -> (0)>} : memref<8x8xf32>, vector<4xf32> } : vector<1xi1> -> vector<4xf32>
+  return %res : vector<4xf32>
+}
+
+// CHECK-LABEL:   func @masked_transfer_write_to_maskedstore(
+//  CHECK-SAME:      %[[MEM:.*]]: memref<8x8xf32>,
+//  CHECK-SAME:      %[[IDX:.*]]: index,
+//  CHECK-SAME:      %[[MASK:.*]]: vector<4xi1>,
+//  CHECK-SAME:      %[[VEC:.*]]: vector<4xf32>) {
+//   CHECK-NEXT:      vector.maskedstore %[[MEM]][%[[IDX]], %[[IDX]]], %[[MASK]], %[[VEC]] : memref<8x8xf32>, vector<4xi1>, vector<4xf32>
+//   CHECK-NEXT:      return
+func.func @masked_transfer_write_to_maskedstore(%mem : memref<8x8xf32>, %idx : index, %mask : vector<4xi1>, %vec : vector<4xf32>) {
+  vector.mask %mask { vector.transfer_write %vec, %mem[%idx, %idx] {in_bounds = [true]} : vector<4xf32>, memref<8x8xf32> } : vector<4xi1>
+  return
 }
 
 // n-D results are also supported.
@@ -416,6 +464,19 @@ func.func @transfer_2D_masked(%mem : memref<?x?xf32>, %mask : vector<2x4xi1>) ->
   %pad = arith.constant 0.0 : f32
   %res = vector.transfer_read %mem[%c0, %c0], %pad, %mask {in_bounds = [true, true]} : memref<?x?xf32>, vector<2x4xf32>
   vector.transfer_write %res, %mem[%c0, %c0], %mask {in_bounds = [true, true]} : vector<2x4xf32>, memref<?x?xf32>
+  return %res : vector<2x4xf32>
+}
+
+// CHECK-LABEL: @negative_transfer_2D_with_mask
+// CHECK-NOT:     vector.maskedload
+// CHECK-NOT:     vector.maskedstore
+// CHECK:         vector.mask %{{.*}} { vector.transfer_read
+// CHECK:         vector.mask %{{.*}} { vector.transfer_write
+func.func @negative_transfer_2D_with_mask(%mem : memref<?x?xf32>, %mask : vector<2x4xi1>) -> vector<2x4xf32> {
+  %c0 = arith.constant 0 : index
+  %pad = arith.constant 0.0 : f32
+  %res = vector.mask %mask { vector.transfer_read %mem[%c0, %c0], %pad {in_bounds = [true, true]} : memref<?x?xf32>, vector<2x4xf32> } : vector<2x4xi1> -> vector<2x4xf32>
+  vector.mask %mask { vector.transfer_write %res, %mem[%c0, %c0] {in_bounds = [true, true]} : vector<2x4xf32>, memref<?x?xf32> } : vector<2x4xi1>
   return %res : vector<2x4xf32>
 }
 
