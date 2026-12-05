@@ -31,3 +31,11 @@ func.func @test_transpose_i16(%input: tensor<29x12x13x7xi16>) -> tensor<13x29x7x
   %transpose = tosa.transpose %input perms([2, 0, 3, 1]) : (tensor<29x12x13x7xi16>) -> tensor<13x29x7x12xi16>
   return %transpose : tensor<13x29x7x12xi16>
 }
+
+// -----
+
+// CHECK-LABEL: test_concat_i16
+func.func @test_concat(%arg0: tensor<13x21x3xi16>, %arg1: tensor<13x21x3xi16>) -> tensor<26x21x3xi16> {
+  %0 = tosa.concat %arg0, %arg1 axis(0) : (tensor<13x21x3xi16>, tensor<13x21x3xi16>) -> tensor<26x21x3xi16>
+  return %0 : tensor<26x21x3xi16>
+}
