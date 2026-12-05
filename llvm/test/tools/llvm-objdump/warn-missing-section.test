@@ -4,6 +4,7 @@
 ## Test relocatable file.
 # RUN: yaml2obj --docnum=1 %s -o %t.1.o
 # RUN: yaml2obj --docnum=2 %s -o %t.2.o
+# RUN: llvm-objdump -t -j .text2 %t.2.o 2>&1 | FileCheck %s --check-prefix=SYMS --implicit-check-not=warning:
 
 ## - Warn for one section is found case.
 # RUN: llvm-objdump --reloc --section=single %t.2.o 2>&1 \
@@ -48,6 +49,7 @@
 # RUN:   | FileCheck --check-prefix=MULTI-WARN %s
 
 
+# SYMS: SYMBOL TABLE:
 # SINGLE-WARN: warning: section 'single' mentioned in a -j/--section option, but not found in any input file
 # MULTI-WARN:      warning: section 'multi1' mentioned in a -j/--section option, but not found in any input file
 # MULTI-WARN-NEXT: warning: section 'multi2' mentioned in a -j/--section option, but not found in any input file
