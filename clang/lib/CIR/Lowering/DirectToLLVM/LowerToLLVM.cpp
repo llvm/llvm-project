@@ -2211,25 +2211,42 @@ mlir::LogicalResult CIRToLLVMCastOpLowering::matchAndRewrite(
       auto llvmSrcTy = mlir::cast<mlir::VectorType>(llvmSrcVal.getType());
       auto llvmDstVecTy = mlir::cast<mlir::VectorType>(llvmDstTy);
       auto zero = rewriter.getI64IntegerAttr(0);
+      assert((llvmSrcTy.getElementType() == llvmDstVecTy.getElementType() ||
+              (llvmSrcTy.getElementType().isInteger(8) &&
+               llvmDstVecTy.getElementType().isInteger(1)) ||
+              (llvmSrcTy.getElementType().isInteger(1) &&
+               llvmDstVecTy.getElementType().isInteger(8))) &&
+             "fixed/scalable bitcast requires matching element types or an "
+             "i8/i1 predicate conversion");
 
       if (!srcVecTy.isScalable()) {
-        mlir::Type insertTy = llvmDstVecTy;
-        // Fixed predicates use i8 elements, while their scalable ABI type
-        // uses i1 elements. Insert into a scalable i8 vector and bitcast it.
-        if (llvmDstVecTy.getElementType().isInteger(1) &&
-            llvmSrcTy.getElementType().isInteger(8)) {
-          int64_t size = llvm::divideCeil(llvmDstVecTy.getDimSize(0), 8);
-          insertTy =
-              mlir::VectorType::get(size, llvmSrcTy.getElementType(), {true});
+        // Fixed predicates use i8 elements, while their scalable type uses i1
+        // elements. Insert into a scalable i8 vector, bitcast it to i1
+        // elements, and extract the destination type if the element count
+        // was rounded up to a multiple of 8.
+        bool isPredicate = llvmDstVecTy.getElementType().isInteger(1) &&
+                           llvmSrcTy.getElementType().isInteger(8);
+        mlir::VectorType insertTy = llvmDstVecTy;
+        if (isPredicate) {
+          int64_t numBytes = llvm::divideCeil(llvmDstVecTy.getDimSize(0), 8);
+          insertTy = mlir::VectorType::get(numBytes, llvmSrcTy.getElementType(),
+                                           {true});
         }
 
         mlir::Value poison =
             mlir::LLVM::PoisonOp::create(rewriter, castOp.getLoc(), insertTy);
         mlir::Value result = mlir::LLVM::vector_insert::create(
             rewriter, castOp.getLoc(), poison, llvmSrcVal, zero);
-        if (result.getType() != llvmDstTy)
+        if (isPredicate) {
+          auto paddedTy =
+              mlir::VectorType::get(insertTy.getDimSize(0) * 8,
+                                    llvmDstVecTy.getElementType(), {true});
           result = mlir::LLVM::BitcastOp::create(rewriter, castOp.getLoc(),
-                                                 llvmDstTy, result);
+                                                 paddedTy, result);
+          if (paddedTy != llvmDstVecTy)
+            result = mlir::LLVM::vector_extract::create(
+                rewriter, castOp.getLoc(), llvmDstTy, result, zero);
+        }
         rewriter.replaceOp(castOp, result);
         return mlir::success();
       }

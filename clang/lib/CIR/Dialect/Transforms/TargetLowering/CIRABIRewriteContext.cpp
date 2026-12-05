@@ -622,8 +622,9 @@ emitAddrSpaceCoercion(mlir::OpBuilder &builder, mlir::Location loc,
 }
 
 /// Cast between the fixed-length source-language representation of an SVE
-/// vector and its scalable ABI representation. Returns null for other
-/// coercions.
+/// vector and its scalable ABI representation, in either direction. A data
+/// vector keeps its element type. A predicate changes between its fixed i8
+/// and scalable i1 representations. Returns null for other coercions.
 static mlir::Value
 emitFixedScalableVectorCoercion(mlir::OpBuilder &builder, mlir::Location loc,
                                 mlir::Type dstTy, mlir::Value src,
@@ -634,6 +635,13 @@ emitFixedScalableVectorCoercion(mlir::OpBuilder &builder, mlir::Location loc,
   if (offset || !srcVecTy || !dstVecTy ||
       srcVecTy.isScalable() == dstVecTy.isScalable())
     return {};
+  assert(srcVecTy.isSVE() && srcVecTy.getKind() == dstVecTy.getKind() &&
+         "fixed/scalable coercion must be between SVE vectors of the same "
+         "kind");
+  // The type verifier enforces element type restrictions for predicate vectors.
+  assert((srcVecTy.getKind() == cir::VectorAbiKind::SVEPredicate ||
+          srcVecTy.getElementType() == dstVecTy.getElementType()) &&
+         "fixed/scalable SVE data coercion must keep the element type");
 
   auto cast =
       cir::CastOp::create(builder, loc, dstTy, cir::CastKind::bitcast, src);
@@ -965,8 +973,8 @@ replaceUsesFromSlot(mlir::OpBuilder &builder, mlir::Location loc,
 /// the uses of \p val outside \p createdOps at the result with
 /// replaceUsesFromSlot.  A direct \p offset lands on the coerced side, so the
 /// view of \p origTy starts at the slot.  A pointer that only changes address
-/// space is cast instead.  The coercion's operations are added to
-/// \p createdOps.
+/// space is cast instead.  We also insert a cast for fixed/scalable SVE
+/// vectors conversions.  The coercion's operations are added to \p createdOps.
 static mlir::LogicalResult
 emitCoercionAndReplaceUses(mlir::OpBuilder &builder, mlir::Location loc,
                            mlir::Type origTy, mlir::Value src, mlir::Value val,

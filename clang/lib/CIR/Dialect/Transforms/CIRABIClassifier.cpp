@@ -707,6 +707,19 @@ convertDirectArgInfo(const llvm::abi::ArgInfo &info, MLIRContext *ctx,
   mlir::Type coerced = abiTypeToCIR(coercedAbiTy, ctx);
   if (!coerced)
     return mlir::failure();
+  // A fixed-length vector coerced to a scalable vector of the ABI form of its
+  // element, such as u8 for mfp8, is coerced to a scalable vector of its own
+  // element type.
+  auto origVecTy = dyn_cast<cir::VectorType>(origTy);
+  auto coercedVecTy = dyn_cast<cir::VectorType>(coerced);
+  if (origVecTy && coercedVecTy && !origVecTy.isScalable() &&
+      coercedVecTy.isScalable() &&
+      coercedVecTy.getElementType() ==
+          cast<cir::VectorType>(getABIVectorElementForm(origTy))
+              .getElementType())
+    coerced =
+        cir::VectorType::get(origVecTy.getElementType(), coercedVecTy.getSize(),
+                             coercedVecTy.getKind());
   if (coerced == getABIVectorElementForm(origTy)) {
     // ArgClassification has no way to represent a coercion to the value's own
     // type at an offset, since a coerced type equal to the value's own type
