@@ -49,8 +49,17 @@ def G_WRAPPER_RIP : X86GenericInstruction {
   let hasSideEffects = false;
 }
 
+// Insert the low bits of a scalar into a constant lane of a 128-bit vector.
+def G_PINSR : X86GenericInstruction {
+  let OutOperandList = (outs type0:$dst);
+  let InOperandList = (ins type0:$vec, type1:$src, untyped_imm_0:$lane);
+  let hasSideEffects = false;
+}
+
 def : GINodeEquiv<G_FILD, X86fild>;
 def : GINodeEquiv<G_FIST, X86fp_to_mem>;
 def : GINodeEquiv<G_FNSTCW16, X86fp_cwd_get16>;
 def : GINodeEquiv<G_FLDCW16, X86fp_cwd_set16>;
 def : GINodeEquiv<G_WRAPPER_RIP, X86WrapperRIP>;
+def : GINodeEquiv<G_PINSR, X86pinsrb>;
+def : GINodeEquiv<G_PINSR, X86pinsrw>;
