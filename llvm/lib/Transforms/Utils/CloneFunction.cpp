@@ -155,7 +155,6 @@ public:
     if (auto *DV = dyn_cast<DILocalVariable>(MD))
       return shouldKeepLocalScope(DV->getScope());
 
-    // If a subprogram isn't going to be cloned skip its lexical blocks as well.
     if (auto *LScope = dyn_cast<DILocalScope>(MD))
       return shouldKeepLocalScope(LScope);
 
