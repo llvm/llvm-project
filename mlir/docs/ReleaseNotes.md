@@ -10,6 +10,17 @@ specifically, it is a snapshot of the MLIR development at the time of the releas
 
 ## LLVM 24
 
+### CMake generated-header dependencies
+
+`mlir_target_link_libraries` no longer links `obj.<target>`, so compile
+definitions and options of its listed targets no longer reach the object
+library.
+
+Add compile-only links through `LINK_LIBS`. If you add one with raw
+`target_link_libraries` instead, call
+`llvm_add_generated_header_bridge(<library>)` afterwards; it does nothing
+when the library already has a bridge.
+
 ### Context Locking Without Parallel Execution
 
 Clients that access an `MLIRContext` from their own threads can enable

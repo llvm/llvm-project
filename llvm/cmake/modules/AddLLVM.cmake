@@ -634,6 +634,68 @@ function(set_windows_version_resource_properties name resource_file)
                "RC_PRODUCT_VERSION=\"${ARG_VERSION_STRING}\"")
 endfunction(set_windows_version_resource_properties)
 
+# Create <name>.headers, the bridge: a target that depends on the generated
+# headers in <name>'s link closure and that <name>'s compilation (obj.<name>
+# when it exists) waits for. Call it after adding
+# "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:lib>>" with target_link_libraries.
+# It does nothing when <name> already has a bridge.
+function(llvm_add_generated_header_bridge name)
+  if(TARGET ${name}.headers)
+    return()
+  endif()
+  get_subproject_title(subproject_title)
+  # add_dependencies takes no generator expressions; DEPENDS does.
+  # With multi-config generators the bridge waits for the generators of every
+  # configuration, as ordinary link dependencies do.
+  # TODO: Make this command-less: attach a custom command with no COMMAND, a
+  # SYMBOLIC output, these DEPENDS and DEPENDS_EXPLICIT_ONLY to the compiled
+  # target, in place of a utility target. On an MLIR-only static configure
+  # (CMake 3.31, Ninja) that cuts generation from 4.1 s to 3.9 s and
+  # build.ninja from 105.7 MB to 91.0 MB. Untested with Visual Studio, Xcode
+  # and PCH variants.
+  add_custom_target(${name}.headers
+    DEPENDS "$<TARGET_PROPERTY:${name},LLVM_GENERATED_HEADERS>")
+  set_target_properties(${name}.headers PROPERTIES
+    FOLDER "${subproject_title}/Tablegenning")
+  if(TARGET obj.${name})
+    add_dependencies(obj.${name} ${name}.headers)
+  else()
+    add_dependencies(${name} ${name}.headers)
+  endif()
+endfunction()
+
+# Republish generated headers that <target>'s consumers need but its link
+# interface hides: <target>'s whole closure plus the listed embedded libraries.
+function(llvm_republish_generated_headers target)
+  string(CONCAT headers
+    "$<BUILD_LOCAL_INTERFACE:$<TARGET_PROPERTY:${target},"
+    "LLVM_GENERATED_HEADERS>>")
+  foreach(lib IN LISTS ARGN)
+    string(CONCAT interface "$<BUILD_LOCAL_INTERFACE:"
+      "$<TARGET_PROPERTY:${lib},INTERFACE_LLVM_GENERATED_HEADERS>>")
+    list(APPEND headers "${interface}")
+  endforeach()
+  set_property(TARGET ${target} APPEND PROPERTY
+    INTERFACE_LLVM_GENERATED_HEADERS ${headers})
+endfunction()
+
+# Shared mode links these items PRIVATE. Keep their header interfaces visible
+# to <target>'s consumers through a helper interface library; CMake resolves
+# names, paths, flags and generator expressions there.
+function(llvm_republish_demoted_links target)
+  if("${ARGN}" STREQUAL "")
+    return()
+  endif()
+  if(NOT TARGET ${target}.demoted)
+    add_library(${target}.demoted INTERFACE)
+    string(CONCAT headers "$<BUILD_LOCAL_INTERFACE:"
+      "$<TARGET_PROPERTY:${target}.demoted,INTERFACE_LLVM_GENERATED_HEADERS>>")
+    set_property(TARGET ${target} APPEND PROPERTY
+      INTERFACE_LLVM_GENERATED_HEADERS "${headers}")
+  endif()
+  target_link_libraries(${target}.demoted INTERFACE ${ARGN})
+endfunction()
+
 # llvm_add_library(name sources...
 #   SHARED;STATIC
 #     STATIC by default w/o BUILD_SHARED_LIBS.
@@ -682,6 +744,30 @@ function(llvm_add_library name)
     "OUTPUT_NAME;PLUGIN_TOOL;ENTITLEMENTS;BUNDLE_PATH;FILE_DESCRIPTION"
     "ADDITIONAL_HEADERS;PRECOMPILE_HEADERS;DEPENDS;LINK_COMPONENTS;LINK_LIBS;OBJLIBS"
     ${ARGN})
+
+  # Collect the unkeyed items before COMPILE_ONLY items are wrapped, and the
+  # last keyword, which the LLVM components take.
+  set(unkeyed_link_libs)
+  set(last_link_scope)
+  foreach(lib IN LISTS ARG_LINK_LIBS)
+    if(lib MATCHES "^\\$<COMPILE_ONLY:[^>]*$")
+      message(FATAL_ERROR "${name}: the LINK_LIBS item starting with '${lib}' "
+        "is a list; write one $<COMPILE_ONLY:library> item per library")
+    endif()
+    if(lib MATCHES "^(PRIVATE|PUBLIC|INTERFACE)$")
+      set(last_link_scope "${lib}")
+    elseif(last_link_scope STREQUAL "INTERFACE" AND
+           lib MATCHES "^\\$<(BUILD_LOCAL_INTERFACE:\\$<)?COMPILE_ONLY:")
+      message(FATAL_ERROR
+        "${name}: LINK_LIBS item '${lib}' cannot be INTERFACE: "
+        "it would not order directly compiled dependents; use PUBLIC")
+    elseif(NOT last_link_scope)
+      list(APPEND unkeyed_link_libs "${lib}")
+    endif()
+  endforeach()
+  # Keep COMPILE_ONLY items, PUBLIC ones included, out of exports.
+  list(TRANSFORM ARG_LINK_LIBS REPLACE
+    "^(\\$<COMPILE_ONLY:.*)$" "$<BUILD_LOCAL_INTERFACE:\\1>")
   list(APPEND LLVM_COMMON_DEPENDS ${ARG_DEPENDS})
   list(APPEND LLVM_LINK_COMPONENTS ${ARG_LINK_COMPONENTS})
   if(ARG_ADDITIONAL_HEADERS)
@@ -757,26 +843,6 @@ function(llvm_add_library name)
     if(ARG_DEPENDS)
       add_dependencies(${obj_name} ${ARG_DEPENDS})
     endif()
-    # Treat link libraries like PUBLIC dependencies.  LINK_LIBS might
-    # result in generating header files.  Add a dependendency so that
-    # the generated header is created before this object library.
-    if(ARG_LINK_LIBS)
-      cmake_parse_arguments(LINK_LIBS_ARG
-        ""
-        ""
-        "PUBLIC;PRIVATE"
-        ${ARG_LINK_LIBS})
-      foreach(link_lib ${LINK_LIBS_ARG_PUBLIC})
-        if(LLVM_PTHREAD_LIB)
-          # Can't specify a dependence on -lpthread
-          if(NOT ${link_lib} STREQUAL ${LLVM_PTHREAD_LIB})
-            add_dependencies(${obj_name} ${link_lib})
-          endif()
-        else()
-          add_dependencies(${obj_name} ${link_lib})
-        endif()
-      endforeach()
-    endif()
   endif()
 
   if(ARG_SHARED AND ARG_STATIC)
@@ -812,6 +878,41 @@ function(llvm_add_library name)
     add_library(${name} STATIC ${ALL_FILES})
   endif()
   set_target_properties(${name} PROPERTIES FOLDER "${subproject_title}/Libraries")
+
+  # Publish only marked generators. A target that does not exist yet, or a
+  # custom target whose marker is not set yet, is tested at generate time.
+  set(header_generators)
+  foreach(dep IN LISTS ARG_DEPENDS)
+    if(TARGET "${dep}")
+      get_property(marker_set TARGET "${dep}"
+        PROPERTY LLVM_GENERATED_HEADER_TARGET SET)
+      if(marker_set)
+        get_target_property(is_header_generator "${dep}"
+          LLVM_GENERATED_HEADER_TARGET)
+        if(is_header_generator)
+          list(APPEND header_generators "${dep}")
+        endif()
+        continue()
+      endif()
+      get_target_property(dep_type "${dep}" TYPE)
+      if(NOT dep_type STREQUAL "UTILITY")
+        continue()
+      endif()
+    endif()
+    string(CONCAT header_generator
+      "$<$<TARGET_EXISTS:${dep}>:"
+      "$<$<BOOL:$<TARGET_PROPERTY:${dep},LLVM_GENERATED_HEADER_TARGET>>:"
+      "${dep}>>")
+    list(APPEND header_generators "${header_generator}")
+  endforeach()
+  set(lib_targets ${name})
+  if(name_static)
+    list(APPEND lib_targets ${name_static})
+  endif()
+  set_target_properties(${lib_targets} PROPERTIES
+    TRANSITIVE_COMPILE_PROPERTIES LLVM_GENERATED_HEADERS
+    INTERFACE_LLVM_GENERATED_HEADERS
+      "$<BUILD_LOCAL_INTERFACE:${header_generators}>")
 
   # Set the ABI definitions and mode for the library.
   llvm_update_abi_definitions(${name} ${ARGN})
@@ -997,6 +1098,29 @@ function(llvm_add_library name)
       ${lib_deps}
       ${llvm_libs}
       )
+
+  if(ARG_SHARED)
+    # Shared mode hides unkeyed links and LLVM components. Preserve their
+    # public header interfaces without exposing explicit PRIVATE requirements.
+    set(shared_header_libs ${unkeyed_link_libs})
+    if(NOT last_link_scope STREQUAL "PRIVATE")
+      list(APPEND shared_header_libs ${llvm_libs})
+    endif()
+    llvm_republish_demoted_links(${name} ${shared_header_libs})
+  endif()
+
+  # Ordinary links already order direct compilation after the provider;
+  # COMPILE_ONLY adds no build-order edge. The nested ${name}_static call
+  # (ARG_OBJLIBS) inherits obj_name but compiles nothing.
+  if(NOT ARG_OBJLIBS AND
+     (obj_name OR "${ARG_LINK_LIBS}" MATCHES "\\$<COMPILE_ONLY:"))
+    llvm_add_generated_header_bridge(${name})
+    foreach(mode export import static)
+      if(TARGET ${name}_pch_${mode})
+        add_dependencies(${name}_pch_${mode} ${name}.headers)
+      endif()
+    endforeach()
+  endif()
 
   if(LLVM_COMMON_DEPENDS)
     add_dependencies(${name} ${LLVM_COMMON_DEPENDS})
@@ -1281,6 +1405,10 @@ macro(add_llvm_executable name)
   else()
     add_executable(${name} ${ALL_FILES})
   endif()
+  if(TARGET obj.${name})
+    # The object library has no link dependencies of its own.
+    llvm_add_generated_header_bridge(${name})
+  endif()
   get_subproject_title(subproject_title)
   set_target_properties(${name} PROPERTIES FOLDER "${subproject_title}/Executables")
 
@@ -1531,6 +1659,7 @@ function(process_llvm_pass_plugins)
       set(llvm_plugin_max_deps_length 0)
       foreach(llvm_extension ${LLVM_STATIC_EXTENSIONS})
         get_property(llvm_plugin_deps TARGET ${llvm_extension} PROPERTY LINK_LIBRARIES)
+        list(FILTER llvm_plugin_deps EXCLUDE REGEX "^\\$<")
         list(LENGTH llvm_plugin_deps llvm_plugin_deps_length)
         if(llvm_plugin_deps_length GREATER llvm_plugin_max_deps_length)
             set(llvm_plugin_max_deps_length ${llvm_plugin_deps_length})
@@ -1549,6 +1678,7 @@ function(process_llvm_pass_plugins)
 
       foreach(llvm_extension ${LLVM_STATIC_EXTENSIONS})
         get_property(llvm_plugin_deps TARGET ${llvm_extension} PROPERTY LINK_LIBRARIES)
+        list(FILTER llvm_plugin_deps EXCLUDE REGEX "^\\$<")
 
         file(APPEND "${ExtensionDeps}.tmp" "ExtensionDescriptor{\"${llvm_extension}\", {")
         foreach(llvm_plugin_dep ${llvm_plugin_deps})
@@ -1876,6 +2006,15 @@ endfunction(canonicalize_tool_name)
 # targets. This handles the link expressions used by LLVM's CMake helpers,
 # including LINK_ONLY and BUILD_INTERFACE.
 function(_llvm_link_item_targets output item)
+  # A static library's PRIVATE links appear as $<LINK_ONLY:...>.
+  if(item MATCHES "^\\$<LINK_ONLY:(.*)>$")
+    set(item "${CMAKE_MATCH_1}")
+  endif()
+  # Build-local usage requirements do not belong to the install closure.
+  if(item MATCHES "^\\$<(COMPILE_ONLY|BUILD_LOCAL_INTERFACE):")
+    set(${output} "" PARENT_SCOPE)
+    return()
+  endif()
   if(item MATCHES "\\$<")
     string(REGEX MATCHALL "[A-Za-z_][A-Za-z0-9_.+-]*(::[A-Za-z0-9_.+-]+)*"
       candidates "${item}")
