@@ -426,6 +426,13 @@ private:
   std::string Type;
 };
 
+SmallVector<StringRef> getPrototypeParams(const Record *Builtin) {
+  StringRef Prototype = Builtin->getValueAsString("Prototype").trim();
+  if (size_t Open = Prototype.find('('); Open != StringRef::npos)
+    return splitParams(Prototype.drop_front(Open + 1).drop_back());
+  return {};
+}
+
 std::string renderAttributes(const Record *Builtin, BuiltinType BT) {
   std::string Attributes;
   raw_string_ostream OS(Attributes);
@@ -446,9 +453,15 @@ std::string renderAttributes(const Record *Builtin, BuiltinType BT) {
   }
 
   SmallVector<const Record *> ArgRanges;
+  SmallVector<const Record *> NonNullIfNonZeros;
   for (const auto *Attr : Builtin->getValueAsListOfDefs("Attributes")) {
     if (Attr->isSubClassOf("ArgRange")) {
       ArgRanges.push_back(Attr);
+      continue;
+    }
+
+    if (Attr->isSubClassOf("NonNullIfNonZero")) {
+      NonNullIfNonZeros.push_back(Attr);
       continue;
     }
 
@@ -466,10 +479,7 @@ std::string renderAttributes(const Record *Builtin, BuiltinType BT) {
 
   // All argument ranges are encoded together as R<Index:Lower:Upper,...>.
   if (!ArgRanges.empty()) {
-    StringRef Prototype = Builtin->getValueAsString("Prototype").trim();
-    SmallVector<StringRef> Params;
-    if (size_t Open = Prototype.find('('); Open != StringRef::npos)
-      Params = splitParams(Prototype.drop_front(Open + 1).drop_back());
+    SmallVector<StringRef> Params = getPrototypeParams(Builtin);
 
     OS << "R<";
     llvm::ListSeparator Sep(",");
@@ -498,6 +508,54 @@ std::string renderAttributes(const Record *Builtin, BuiltinType BT) {
         PrintFatalError(Builtin->getLoc(), "ArgRange range is empty");
 
       OS << Sep << Index << ':' << Lower << ':' << Upper;
+    }
+
+    OS << '>';
+  }
+
+  // All conditionally non-null parameters are encoded together as
+  // Z<PointerIndex:IntegerIndex,...>.
+  if (!NonNullIfNonZeros.empty()) {
+    SmallVector<StringRef> Params = getPrototypeParams(Builtin);
+    // The attribute cannot name a variadic argument.
+    if (!Params.empty() && Params.back() == "...")
+      Params.pop_back();
+
+    OS << "Z<";
+    llvm::ListSeparator Sep(",");
+    SmallDenseSet<int64_t> SeenPointers;
+    for (const Record *Attr : NonNullIfNonZeros) {
+      int64_t PointerIndex = Attr->getValueAsInt("PointerIndex");
+      int64_t IntegerIndex = Attr->getValueAsInt("IntegerIndex");
+
+      // NonOptimizing is 0. There is nothing to implement Optimizing with
+      // until the nonnull_if_nonzero attribute affects code generation.
+      if (Attr->getValueAsInt("optMode") != 0)
+        PrintFatalError(Builtin->getLoc(),
+                        "NonNullIfNonZero only supports NonOptimizing");
+
+      for (int64_t Index : {PointerIndex, IntegerIndex})
+        if (Index < 0 || Index >= static_cast<int64_t>(Params.size()))
+          PrintFatalError(Builtin->getLoc(), "NonNullIfNonZero index " +
+                                                 Twine(Index) +
+                                                 " out of bounds");
+
+      if (!Params[PointerIndex].contains('*'))
+        PrintFatalError(Builtin->getLoc(), "NonNullIfNonZero argument " +
+                                               Twine(PointerIndex) +
+                                               " must be a pointer");
+
+      if (Params[IntegerIndex].contains('*'))
+        PrintFatalError(Builtin->getLoc(), "NonNullIfNonZero argument " +
+                                               Twine(IntegerIndex) +
+                                               " must be an integer");
+
+      if (!SeenPointers.insert(PointerIndex).second)
+        PrintFatalError(Builtin->getLoc(),
+                        "duplicate NonNullIfNonZero for argument " +
+                            Twine(PointerIndex));
+
+      OS << Sep << PointerIndex << ':' << IntegerIndex;
     }
 
     OS << '>';

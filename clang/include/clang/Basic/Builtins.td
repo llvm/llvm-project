@@ -3599,7 +3599,8 @@ def FPrintf : LibBuiltin<"stdio.h"> {
 
 def SnPrintf : LibBuiltin<"stdio.h"> {
   let Spellings = ["snprintf"];
-  let Attributes = [NoThrow, PrintfFormat<2>, NonNull<NonOptimizing, [2]>];
+  let Attributes = [NoThrow, PrintfFormat<2>, NonNull<NonOptimizing, [2]>,
+                    NonNullIfNonZero<NonOptimizing, 0, 1>];
   let Prototype = "int(char* restrict, size_t, const char* restrict, ...)";
   let AddBuiltinPrefixedAlias = 1;
 }
@@ -3627,7 +3628,8 @@ def VfPrintf : LibBuiltin<"stdio.h"> {
 
 def VsnPrintf : LibBuiltin<"stdio.h"> {
   let Spellings = ["vsnprintf"];
-  let Attributes = [NoThrow, VPrintfFormat<2>, NonNull<NonOptimizing, [2]>];
+  let Attributes = [NoThrow, VPrintfFormat<2>, NonNull<NonOptimizing, [2]>,
+                    NonNullIfNonZero<NonOptimizing, 0, 1>];
   let Prototype = "int(char* restrict, size_t, const char* restrict, __builtin_va_list)";
   let AddBuiltinPrefixedAlias = 1;
 }

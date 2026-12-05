@@ -78,3 +78,55 @@ void check_format_string(FILE *fp, va_list ap) {
     vsscanf(buf, NULL, ap);
     // expected-warning@-1{{null passed to a callee that requires a non-null argument}}
 }
+
+enum { NonZeroSize = 8 };
+
+void check_snprintf_buffer(char *buf, size_t n, va_list ap) {
+    // The buffer may be null when the size is zero.
+    snprintf(NULL, 0, "x");
+    snprintf(0, 0, "x");
+    snprintf(nullptr, 0, "x");
+    vsnprintf(NULL, 0, "x", ap);
+    __builtin_snprintf(NULL, 0, "x");
+    __builtin_vsnprintf(NULL, 0, "x", ap);
+
+    snprintf(NULL, 4, "x");
+    // expected-warning@-1{{null passed to a callee that requires a non-null argument}}
+
+    snprintf(0, sizeof(int), "x");
+    // expected-warning@-1{{null passed to a callee that requires a non-null argument}}
+
+    snprintf(nullptr, NonZeroSize, "x");
+    // expected-warning@-1{{null passed to a callee that requires a non-null argument}}
+
+    vsnprintf(NULL, 4, "x", ap);
+    // expected-warning@-1{{null passed to a callee that requires a non-null argument}}
+
+    __builtin_snprintf(NULL, 4, "x");
+    // expected-warning@-1{{null passed to a callee that requires a non-null argument}}
+
+    __builtin_vsnprintf(nullptr, 4, "x", ap);
+    // expected-warning@-1{{null passed to a callee that requires a non-null argument}}
+
+    // Both the buffer and the format string are diagnosed.
+    snprintf(NULL, 4, NULL);
+    // expected-warning@-1 2{{null passed to a callee that requires a non-null argument}}
+
+    // Only a null pointer constant with a nonzero constant size is diagnosed.
+    snprintf(NULL, n, "x");
+    vsnprintf(NULL, n, "x", ap);
+    snprintf(buf, 4, "x");
+    snprintf(buf, 0, "x");
+}
+
+// A declaration which has the attribute for the buffer itself still gets one
+// diagnostic for each call.
+int snprintf(char* restrict, size_t, char const* restrict, ...)
+    __attribute__((nonnull_if_nonzero(1, 2)));
+
+void check_snprintf_redeclared(void) {
+    snprintf(NULL, 0, "x");
+
+    snprintf(NULL, 4, "x");
+    // expected-warning@-1{{null passed to a callee that requires a non-null argument}}
+}

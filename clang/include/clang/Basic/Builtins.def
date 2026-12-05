@@ -106,6 +106,8 @@
 //                          argument M_0, ..., M_k as payload
 //  R<{num}:{lo}:{hi},...> -> constant argument {num} must be in [{lo}, {hi})
 //                           (half-open, matching the IR range attribute)
+//  Z<{ptr}:{int},...> -> pointer argument {ptr} must not be null when integer
+//                        argument {int} is nonzero (only used for diagnostics)
 //  z -> this is a function in (possibly-versioned) namespace std
 //  E -> this function can be constant evaluated by Clang frontend
 //  G -> this is a C++20 consteval function

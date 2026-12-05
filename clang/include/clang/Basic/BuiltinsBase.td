@@ -44,6 +44,15 @@ class NonNull<NonNullOptMode Mode, list<int> Is> : MultiIndexAttribute<"N:" # Mo
   int optMode = Mode.value;
 }
 
+// The pointer parameter at index PtrIdx must not be null when the integer
+// parameter at index IntIdx is nonzero.
+class NonNullIfNonZero<NonNullOptMode Mode, int PtrIdx, int IntIdx>
+    : Attribute<"Z"> {
+  int optMode = Mode.value;
+  int PointerIndex = PtrIdx;
+  int IntegerIndex = IntIdx;
+}
+
 // builtin-specific attributes
 // ---------------------------
 

@@ -537,6 +537,28 @@ void Builtin::Context::getArgRanges(
   assert(Str.starts_with('>') && "Range list must end with '>'");
 }
 
+void Builtin::Context::getNonNullIfNonZero(
+    unsigned ID, llvm::SmallVectorImpl<NonNullIfNonZero> &Params) const {
+  StringRef Attrs = getAttributesString(ID);
+  size_t Pos = Attrs.find('Z');
+  if (Pos == StringRef::npos)
+    return;
+
+  StringRef Str = Attrs.drop_front(Pos + 1);
+  if (!Str.consume_front("<"))
+    llvm_unreachable("Expected '<' to start NonNullIfNonZero list");
+
+  do {
+    NonNullIfNonZero Param;
+    if (Str.consumeInteger(10, Param.PointerIndex) || !Str.consume_front(":") ||
+        Str.consumeInteger(10, Param.IntegerIndex))
+      llvm_unreachable("Malformed NonNullIfNonZero list");
+    Params.push_back(Param);
+  } while (Str.consume_front(","));
+
+  assert(Str.starts_with('>') && "NonNullIfNonZero list must end with '>'");
+}
+
 bool Builtin::Context::performsCallback(unsigned ID,
                                         SmallVectorImpl<int> &Encoding) const {
   const char *CalleePos = ::strchr(getAttributesString(ID), 'C');

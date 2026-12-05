@@ -982,6 +982,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   unevaluated operand, such as glibc's `assert` in `decltype` at namespace
   scope.
 
+- `-Wnonnull` now diagnoses a null buffer passed to `snprintf` or `vsnprintf`
+  together with a nonzero constant size, such as `snprintf(NULL, 4, "x")`. The
+  buffer may still be null when the size is zero, so `snprintf(NULL, 0, "x")`
+  is not diagnosed.
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
