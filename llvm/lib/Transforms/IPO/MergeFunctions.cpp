@@ -1132,8 +1132,13 @@ void MergeFunctions::mergeTwoFunctions(Function *F, Function *G) {
     copyMetadataIfPresent(F, NewF, "type");
     copyMetadataIfPresent(F, NewF, "kcfi_type");
     copyMetadataIfPresent(F, NewF, "callgraph");
-    removeUsers(F);
     F->replaceAllUsesWith(NewF);
+    // The users are removed from the function tree after the replacement and
+    // not before it, because F is one of them if it calls itself. Its handle
+    // in the worklist has to stay on F, which keeps the body and is looked at
+    // again. A handle added before the replacement follows it to NewF, which
+    // becomes a thunk or an alias, and an alias is not a function.
+    removeUsers(NewF);
 
     // If G or NewF are (weak|linkonce)_odr, update all callers to call the
     // thunk.
