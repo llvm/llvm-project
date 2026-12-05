@@ -58,6 +58,9 @@ module M {
 + (void)extensionProtocolClassMethod;
 @end
 
+@protocol CategoryAdoptedProtocol
+@end
+
 @interface MyObject <SubProtocol> {
 @public
   int interfaceIvar;
@@ -76,6 +79,15 @@ module M {
 + (void)categoryClassMethod;
 @end
 
+@protocol OtherCategoryProtocol
+@end
+
+@protocol UnadoptedProtocol
+@end
+
+@interface OtherObject : MyObject
+@end
+
 //--- MyObject+Extras.h
 #import <MyObject.h>
 
@@ -85,7 +97,7 @@ module M {
 + (void)extraProtocolClassMethod;
 @end
 
-@interface MyObject (Category) <ExtraProtocol>
+@interface MyObject (Category) <ExtraProtocol, CategoryAdoptedProtocol>
 @property int extraCategoryProperty;
 @property (class) int extraCategoryClassProperty;
 - (void)extraCategoryMethod;
@@ -102,6 +114,9 @@ module M {
 - (instancetype)initWithInt:(int)value __attribute__((objc_designated_initializer));
 - (void)extensionMethod;
 + (void)extensionClassMethod;
+@end
+
+@interface OtherObject (Category) <OtherCategoryProtocol>
 @end
 
 //--- A.h
@@ -200,6 +215,17 @@ static inline void test_conformance_A(LocalObject_A *object) {
   [object subProtocolMethod];
 }
 
+static inline void test_conversion_A(MyObject *object, id<SubProtocol> subObject) {
+  id<CategoryAdoptedProtocol> adopted = object;
+  MyObject<CategoryAdoptedProtocol> *typedAdopted = object;
+  int compared = adopted == object;
+  MyObject *fromSubObject = subObject; // expected-warning {{initializing 'MyObject *' with an expression of incompatible type 'id<SubProtocol>'}}
+}
+
+static inline void test_conditional_A(int flag, MyObject<OtherCategoryProtocol> *object, OtherObject *other) {
+  id<UnadoptedProtocol> unadopted = flag ? object : other; // expected-warning {{initializing 'id<UnadoptedProtocol>' with an expression of incompatible type 'MyObject<OtherCategoryProtocol> *'}}
+}
+
 //--- B.h
 #import <MyObject.h>
 
@@ -290,6 +316,16 @@ static inline void test_qualified_class_B(Class<SubProtocol> cls) {
 static inline void test_conformance_B(LocalObject_B *object) {
   [object baseProtocolMethod];
   [object subProtocolMethod];
+}
+
+static inline void test_conversion_B(MyObject *object, id<SubProtocol> subObject) {
+  id<CategoryAdoptedProtocol> adopted = object; // expected-warning {{initializing 'id<CategoryAdoptedProtocol>' with an expression of incompatible type 'MyObject *'}}
+  int compared = adopted == object; // expected-warning {{comparison of distinct pointer types ('id<CategoryAdoptedProtocol>' and 'MyObject *')}}
+  MyObject *fromSubObject = subObject;
+}
+
+static inline void test_conditional_B(int flag, MyObject<OtherCategoryProtocol> *object, OtherObject *other) {
+  id<UnadoptedProtocol> unadopted = flag ? object : other; // expected-warning {{initializing 'id<UnadoptedProtocol>' with an expression of incompatible type 'MyObject *'}}
 }
 
 //--- base.m
@@ -405,6 +441,17 @@ void test_conformance(LocalObject *object) {
   [object subProtocolMethod];
 }
 
+void test_conversion(MyObject *object, id<SubProtocol> subObject) {
+  id<CategoryAdoptedProtocol> adopted = object; // expected-warning {{initializing 'id<CategoryAdoptedProtocol>' with an expression of incompatible type 'MyObject *'}}
+  MyObject<CategoryAdoptedProtocol> *typedAdopted = object; // expected-error {{incompatible pointer types initializing 'MyObject<CategoryAdoptedProtocol> *' with an expression of type 'MyObject *'}}
+  int compared = adopted == object; // expected-warning {{comparison of distinct pointer types ('id<CategoryAdoptedProtocol>' and 'MyObject *')}}
+  MyObject *fromSubObject = subObject;
+}
+
+void test_conditional(int flag, MyObject<OtherCategoryProtocol> *object, OtherObject *other) {
+  id<UnadoptedProtocol> unadopted = flag ? object : other; // expected-warning {{initializing 'id<UnadoptedProtocol>' with an expression of incompatible type 'MyObject *'}}
+}
+
 //--- extras.m
 #import <MyObject+Extras.h>
 
@@ -510,6 +557,17 @@ void test_qualified_class(Class<SubProtocol> cls) {
 void test_conformance(LocalObject *object) {
   [object baseProtocolMethod];
   [object subProtocolMethod];
+}
+
+void test_conversion(MyObject *object, id<SubProtocol> subObject) {
+  id<CategoryAdoptedProtocol> adopted = object;
+  MyObject<CategoryAdoptedProtocol> *typedAdopted = object;
+  int compared = adopted == object;
+  MyObject *fromSubObject = subObject; // expected-warning {{initializing 'MyObject *' with an expression of incompatible type 'id<SubProtocol>'}}
+}
+
+void test_conditional(int flag, MyObject<OtherCategoryProtocol> *object, OtherObject *other) {
+  id<UnadoptedProtocol> unadopted = flag ? object : other; // expected-warning {{initializing 'id<UnadoptedProtocol>' with an expression of incompatible type 'MyObject<OtherCategoryProtocol> *'}}
 }
 
 //--- module.m
@@ -619,6 +677,17 @@ void test_conformance(LocalObject *object) {
   [object subProtocolMethod];
 }
 
+void test_conversion(MyObject *object, id<SubProtocol> subObject) {
+  id<CategoryAdoptedProtocol> adopted = object;
+  MyObject<CategoryAdoptedProtocol> *typedAdopted = object;
+  int compared = adopted == object;
+  MyObject *fromSubObject = subObject; // expected-warning {{initializing 'MyObject *' with an expression of incompatible type 'id<SubProtocol>'}}
+}
+
+void test_conditional(int flag, MyObject<OtherCategoryProtocol> *object, OtherObject *other) {
+  id<UnadoptedProtocol> unadopted = flag ? object : other; // expected-warning {{initializing 'id<UnadoptedProtocol>' with an expression of incompatible type 'MyObject<OtherCategoryProtocol> *'}}
+}
+
 //--- M.m
 @import M;
 
@@ -726,6 +795,17 @@ void test_conformance(LocalObject *object) {
   [object subProtocolMethod];
 }
 
+void test_conversion(MyObject *object, id<SubProtocol> subObject) {
+  id<CategoryAdoptedProtocol> adopted = object;
+  MyObject<CategoryAdoptedProtocol> *typedAdopted = object;
+  int compared = adopted == object;
+  MyObject *fromSubObject = subObject; // expected-warning {{initializing 'MyObject *' with an expression of incompatible type 'id<SubProtocol>'}}
+}
+
+void test_conditional(int flag, MyObject<OtherCategoryProtocol> *object, OtherObject *other) {
+  id<UnadoptedProtocol> unadopted = flag ? object : other; // expected-warning {{initializing 'id<UnadoptedProtocol>' with an expression of incompatible type 'MyObject<OtherCategoryProtocol> *'}}
+}
+
 //--- A.m
 #import <A.h>
 
@@ -831,6 +911,17 @@ void test_qualified_class(Class<SubProtocol> cls) {
 void test_conformance(LocalObject *object) {
   [object baseProtocolMethod];
   [object subProtocolMethod];
+}
+
+void test_conversion(MyObject *object, id<SubProtocol> subObject) {
+  id<CategoryAdoptedProtocol> adopted = object;
+  MyObject<CategoryAdoptedProtocol> *typedAdopted = object;
+  int compared = adopted == object;
+  MyObject *fromSubObject = subObject; // expected-warning {{initializing 'MyObject *' with an expression of incompatible type 'id<SubProtocol>'}}
+}
+
+void test_conditional(int flag, MyObject<OtherCategoryProtocol> *object, OtherObject *other) {
+  id<UnadoptedProtocol> unadopted = flag ? object : other; // expected-warning {{initializing 'id<UnadoptedProtocol>' with an expression of incompatible type 'MyObject<OtherCategoryProtocol> *'}}
 }
 
 //--- B.m
@@ -944,4 +1035,15 @@ void test_qualified_class(Class<SubProtocol> cls) {
 void test_conformance(LocalObject *object) {
   [object baseProtocolMethod];
   [object subProtocolMethod];
+}
+
+void test_conversion(MyObject *object, id<SubProtocol> subObject) {
+  id<CategoryAdoptedProtocol> adopted = object; // expected-warning {{initializing 'id<CategoryAdoptedProtocol>' with an expression of incompatible type 'MyObject *'}}
+  MyObject<CategoryAdoptedProtocol> *typedAdopted = object; // expected-error {{incompatible pointer types initializing 'MyObject<CategoryAdoptedProtocol> *' with an expression of type 'MyObject *'}}
+  int compared = adopted == object; // expected-warning {{comparison of distinct pointer types ('id<CategoryAdoptedProtocol>' and 'MyObject *')}}
+  MyObject *fromSubObject = subObject;
+}
+
+void test_conditional(int flag, MyObject<OtherCategoryProtocol> *object, OtherObject *other) {
+  id<UnadoptedProtocol> unadopted = flag ? object : other; // expected-warning {{initializing 'id<UnadoptedProtocol>' with an expression of incompatible type 'MyObject *'}}
 }
