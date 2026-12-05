@@ -8,18 +8,15 @@ declare ptr @llvm.structured.gep.p0(ptr, ...)
 
 %S = type { i32, { i32, i32 } }
 
-; TODO: It is fine to split the nested struct and discard the second element.
-; simply not implemented yet.
 define i32 @test_nested_struct() {
 ; CHECK-LABEL: define i32 @test_nested_struct() {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = call elementtype(i32) ptr @llvm.structured.alloca.p0()
-; CHECK-NEXT:    [[TMP1:%.*]] = call elementtype({ i32, i32 }) ptr @llvm.structured.alloca.p0()
-; CHECK-NEXT:    [[TMP2:%.*]] = call ptr (ptr, ...) @llvm.structured.gep.p0(ptr elementtype({ i32, i32 }) [[TMP1]], i32 0)
+; CHECK-NEXT:    [[TMP1:%.*]] = call elementtype(i32) ptr @llvm.structured.alloca.p0()
 ; CHECK-NEXT:    store i32 0, ptr [[TMP0]], align 4
-; CHECK-NEXT:    store i32 1, ptr [[TMP2]], align 4
+; CHECK-NEXT:    store i32 1, ptr [[TMP1]], align 4
 ; CHECK-NEXT:    [[A:%.*]] = load i32, ptr [[TMP0]], align 4
-; CHECK-NEXT:    [[B:%.*]] = load i32, ptr [[TMP2]], align 4
+; CHECK-NEXT:    [[B:%.*]] = load i32, ptr [[TMP1]], align 4
 ; CHECK-NEXT:    [[C:%.*]] = add i32 [[A]], [[B]]
 ; CHECK-NEXT:    ret i32 [[C]]
 ;
@@ -28,7 +25,6 @@ entry:
   %0 = call ptr (ptr, ...) @llvm.structured.gep.p0(ptr elementtype(%S) %tmp, i32 0)
   %1 = call ptr (ptr, ...) @llvm.structured.gep.p0(ptr elementtype(%S) %tmp, i32 1, i32 0)
 
-
   store i32 0, ptr %0
   store i32 1, ptr %1
   %a = load i32, ptr %0
@@ -36,4 +32,80 @@ entry:
 
   %c = add i32 %a, %b
   ret i32 %c
+}
+
+%S2 = type { i32, [5 x %S] }
+
+define i32 @test_array_and_struct_nested() {
+; CHECK-LABEL: define i32 @test_array_and_struct_nested() {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[TMP0:%.*]] = call elementtype(i32) ptr @llvm.structured.alloca.p0()
+; CHECK-NEXT:    [[TMP1:%.*]] = call elementtype(i32) ptr @llvm.structured.alloca.p0()
+; CHECK-NEXT:    store i32 0, ptr [[TMP1]], align 4
+; CHECK-NEXT:    store i32 1, ptr [[TMP0]], align 4
+; CHECK-NEXT:    [[A:%.*]] = load i32, ptr [[TMP1]], align 4
+; CHECK-NEXT:    [[B:%.*]] = load i32, ptr [[TMP0]], align 4
+; CHECK-NEXT:    [[C:%.*]] = add i32 [[A]], [[B]]
+; CHECK-NEXT:    ret i32 [[C]]
+;
+entry:
+  %tmp = call elementtype(%S2) ptr @llvm.structured.alloca.p0()
+  %p0 = call ptr (ptr, ...) @llvm.structured.gep.p0(ptr elementtype(%S2) %tmp, i32 1, i32 1, i32 1, i32 1)
+  %p1 = call ptr (ptr, ...) @llvm.structured.gep.p0(ptr elementtype(%S2) %tmp, i32 1, i32 1, i32 1)
+  %p2 = call ptr (ptr, ...) @llvm.structured.gep.p0(ptr elementtype({ i32, i32 }) %p1, i32 0)
+
+  store i32 0, ptr %p0
+  store i32 1, ptr %p2
+  %a = load i32, ptr %p0
+  %b = load i32, ptr %p2
+
+  %c = add i32 %a, %b
+  ret i32 %c
+}
+
+%Mixed = type { i16, [5 x { double, <4 x float> }], i64 }
+
+; The dynamic access must keep the vector intact and alias its constant-index
+; access, while the double and i64 fields can be split independently.
+define double @test_mixed_aggregates_dynamic_index(i32 %i, float %value) {
+; CHECK-LABEL: define double @test_mixed_aggregates_dynamic_index(
+; CHECK-SAME: i32 [[I:%.*]], float [[VALUE:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[TMP0:%.*]] = call elementtype(double) ptr @llvm.structured.alloca.p0()
+; CHECK-NEXT:    [[TMP1:%.*]] = call elementtype(<4 x float>) ptr @llvm.structured.alloca.p0()
+; CHECK-NEXT:    [[TMP2:%.*]] = call elementtype(i64) ptr @llvm.structured.alloca.p0()
+; CHECK-NEXT:    [[CONSTANT1:%.*]] = call ptr (ptr, ...) @llvm.structured.gep.p0(ptr elementtype(<4 x float>) [[TMP1]], i32 2)
+; CHECK-NEXT:    [[DYNAMIC2:%.*]] = call ptr (ptr, ...) @llvm.structured.gep.p0(ptr elementtype(<4 x float>) [[TMP1]], i32 [[I]])
+; CHECK-NEXT:    store float 1.000000e+00, ptr [[CONSTANT1]], align 4
+; CHECK-NEXT:    store double 2.000000e+00, ptr [[TMP0]], align 8
+; CHECK-NEXT:    store i64 7, ptr [[TMP2]], align 4
+; CHECK-NEXT:    store float [[VALUE]], ptr [[DYNAMIC2]], align 4
+; CHECK-NEXT:    [[F:%.*]] = load float, ptr [[CONSTANT1]], align 4
+; CHECK-NEXT:    [[D:%.*]] = load double, ptr [[TMP0]], align 8
+; CHECK-NEXT:    [[N:%.*]] = load i64, ptr [[TMP2]], align 4
+; CHECK-NEXT:    [[F_EXT:%.*]] = fpext float [[F]] to double
+; CHECK-NEXT:    [[N_FP:%.*]] = sitofp i64 [[N]] to double
+; CHECK-NEXT:    [[SUM:%.*]] = fadd double [[F_EXT]], [[D]]
+; CHECK-NEXT:    [[RES:%.*]] = fadd double [[SUM]], [[N_FP]]
+; CHECK-NEXT:    ret double [[RES]]
+;
+entry:
+  %tmp = call elementtype(%Mixed) ptr @llvm.structured.alloca.p0()
+  %constant = call ptr (ptr, ...) @llvm.structured.gep.p0(ptr elementtype(%Mixed) %tmp, i32 1, i32 3, i32 1, i32 2)
+  %dynamic = call ptr (ptr, ...) @llvm.structured.gep.p0(ptr elementtype(%Mixed) %tmp, i32 1, i32 3, i32 1, i32 %i)
+  %double = call ptr (ptr, ...) @llvm.structured.gep.p0(ptr elementtype(%Mixed) %tmp, i32 1, i32 3, i32 0)
+  %integer = call ptr (ptr, ...) @llvm.structured.gep.p0(ptr elementtype(%Mixed) %tmp, i32 2)
+
+  store float 1.0, ptr %constant
+  store double 2.0, ptr %double
+  store i64 7, ptr %integer
+  store float %value, ptr %dynamic
+  %f = load float, ptr %constant
+  %d = load double, ptr %double
+  %n = load i64, ptr %integer
+  %f.ext = fpext float %f to double
+  %n.fp = sitofp i64 %n to double
+  %sum = fadd double %f.ext, %d
+  %res = fadd double %sum, %n.fp
+  ret double %res
 }
