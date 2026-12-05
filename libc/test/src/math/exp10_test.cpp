@@ -17,6 +17,7 @@
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/optimization.h"
 #include "src/__support/math/exp10_double_eval.h"
+#include "src/__support/math/exp10_integer_eval.h"
 #include "src/math/exp10.h"
 #include "test/UnitTest/FPMatcher.h"
 #include "test/UnitTest/RoundingModeUtils.h"
@@ -47,6 +48,15 @@ LIBC_NOINLINE double exp10_double_eval(double x) {
   return LIBC_NAMESPACE::math::double_eval::exp10(x);
 }
 
+LIBC_NOINLINE double exp10_integer_eval(double x) {
+  return LIBC_NAMESPACE::math::integer_eval::exp10(x);
+}
+
+LIBC_NOINLINE double exp10_static_rounding(double x) {
+  return LIBC_NAMESPACE::math::static_rounding::exp10(
+      x, LIBC_NAMESPACE::fputil::quick_get_round());
+}
+
 class Exp10Test : public LIBC_NAMESPACE::testing::FPTest<double> {
 public:
   void test_special_numbers(double (*func)(double)) {
@@ -57,7 +67,8 @@ public:
     EXPECT_FP_EQ_ALL_ROUNDING(1.0, func(-0.0));
   }
 
-  void test_overflow(double (*func)(double)) {
+  void test_overflow(double (*func)(double),
+                     bool check_exception_and_errno = true) {
     using LIBC_NAMESPACE::fputil::testing::ForceRoundingMode;
     using LIBC_NAMESPACE::fputil::testing::RoundingMode;
 
@@ -73,13 +84,18 @@ public:
                            ROUNDING_MODES[i] == RoundingMode::TowardZero)
                               ? max_normal
                               : inf;
-        EXPECT_FP_EQ_WITH_EXCEPTION(expected, func(x),
-                                    FE_OVERFLOW | FE_INEXACT);
+        if (check_exception_and_errno) {
+          EXPECT_FP_EQ_WITH_EXCEPTION(expected, func(x),
+                                      FE_OVERFLOW | FE_INEXACT);
+        } else {
+          EXPECT_FP_EQ(expected, func(x));
+        }
       }
     }
   }
 
-  void test_underflow(double (*func)(double)) {
+  void test_underflow(double (*func)(double),
+                      bool check_exception_and_errno = true) {
     using LIBC_NAMESPACE::fputil::testing::ForceRoundingMode;
     using LIBC_NAMESPACE::fputil::testing::RoundingMode;
 
@@ -93,8 +109,12 @@ public:
 
         double expected =
             (ROUNDING_MODES[i] == RoundingMode::Upward) ? min_denormal : zero;
-        EXPECT_FP_EQ_WITH_EXCEPTION(expected, func(x),
-                                    FE_UNDERFLOW | FE_INEXACT);
+        if (check_exception_and_errno) {
+          EXPECT_FP_EQ_WITH_EXCEPTION(expected, func(x),
+                                      FE_UNDERFLOW | FE_INEXACT);
+        } else {
+          EXPECT_FP_EQ(expected, func(x));
+        }
       }
     }
   }
@@ -226,13 +246,18 @@ public:
   }
 };
 
-#define LIST_EXP10_TESTS(suffix, func, ulp_tolerance, all_rounding)            \
+#define LIST_EXP10_TESTS(suffix, func, ulp_tolerance, all_rounding,            \
+                         check_exception_and_errno)                            \
   using LlvmLibcExp10Test##suffix = Exp10Test;                                 \
   TEST_F(LlvmLibcExp10Test##suffix, SpecialNumbers) {                          \
     test_special_numbers(&func);                                               \
   }                                                                            \
-  TEST_F(LlvmLibcExp10Test##suffix, Overflow) { test_overflow(&func); }        \
-  TEST_F(LlvmLibcExp10Test##suffix, Underflow) { test_underflow(&func); }      \
+  TEST_F(LlvmLibcExp10Test##suffix, Overflow) {                                \
+    test_overflow(&func, check_exception_and_errno);                           \
+  }                                                                            \
+  TEST_F(LlvmLibcExp10Test##suffix, Underflow) {                               \
+    test_underflow(&func, check_exception_and_errno);                          \
+  }                                                                            \
   TEST_F(LlvmLibcExp10Test##suffix, TrickyInputs) {                            \
     test_tricky_inputs(&func, ulp_tolerance, all_rounding);                    \
   }                                                                            \
@@ -243,7 +268,17 @@ public:
 
 LIST_EXP10_TESTS(Default, LIBC_NAMESPACE::exp10,
                  /*ulp_tolerance=*/TOLERANCE + 0.5,
-                 /*all_rounding=*/ALL_ROUNDING);
+                 /*all_rounding=*/ALL_ROUNDING,
+                 /*check_exception_and_errno=*/true);
 LIST_EXP10_TESTS(DoubleEval, exp10_double_eval,
                  /*ulp_tolerance=*/TOLERANCE + 0.5,
-                 /*all_rounding=*/ALL_ROUNDING);
+                 /*all_rounding=*/ALL_ROUNDING,
+                 /*check_exception_and_errno=*/true);
+LIST_EXP10_TESTS(IntegerEval, exp10_integer_eval,
+                 /*ulp_tolerance=*/0.5,
+                 /*all_rounding=*/ALL_ROUNDING,
+                 /*check_exception_and_errno=*/false);
+LIST_EXP10_TESTS(StaticRounding, exp10_static_rounding,
+                 /*ulp_tolerance=*/0.5,
+                 /*all_rounding=*/ALL_ROUNDING,
+                 /*check_exception_and_errno=*/false);

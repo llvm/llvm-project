@@ -18,6 +18,7 @@
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/optimization.h"
 #include "src/__support/math/exp2_double_eval.h"
+#include "src/__support/math/exp2_integer_eval.h"
 #include "src/math/exp2.h"
 #include "test/UnitTest/FPMatcher.h"
 #include "test/UnitTest/Test.h"
@@ -47,6 +48,15 @@ LIBC_NOINLINE double exp2_double_eval(double x) {
   return LIBC_NAMESPACE::math::double_eval::exp2(x);
 }
 
+LIBC_NOINLINE double exp2_integer_eval(double x) {
+  return LIBC_NAMESPACE::math::integer_eval::exp2(x);
+}
+
+LIBC_NOINLINE double exp2_static_rounding(double x) {
+  return LIBC_NAMESPACE::math::static_rounding::exp2(
+      x, LIBC_NAMESPACE::fputil::quick_get_round());
+}
+
 class Exp2Test : public LIBC_NAMESPACE::testing::FPTest<double> {
 public:
   void test_special_numbers(double (*func)(double)) {
@@ -57,12 +67,23 @@ public:
     EXPECT_FP_EQ_ALL_ROUNDING(1.0, func(-0.0));
   }
 
-  void test_overflow(double (*func)(double)) {
-    EXPECT_FP_EQ_WITH_EXCEPTION(inf, func(0x1.0p20), FE_OVERFLOW);
+  void test_overflow(double (*func)(double),
+                     bool check_exception_and_errno = true) {
+    if (check_exception_and_errno) {
+      EXPECT_FP_EQ_WITH_EXCEPTION(inf, func(0x1.0p20), FE_OVERFLOW);
+    } else {
+      EXPECT_FP_EQ(inf, func(0x1.0p20));
+    }
   }
 
-  void test_underflow(double (*func)(double)) {
-    EXPECT_FP_EQ_WITH_EXCEPTION(zero, func(-0x1.0p20), FE_UNDERFLOW);
+  void test_underflow(double (*func)(double),
+                      bool check_exception_and_errno = true) {
+    if (check_exception_and_errno) {
+      EXPECT_FP_EQ_WITH_EXCEPTION(zero, func(-0x1.0p20), FE_UNDERFLOW);
+      EXPECT_MATH_ERRNO(ERANGE);
+    } else {
+      EXPECT_FP_EQ(zero, func(-0x1.0p20));
+    }
   }
 
   void test_tricky_inputs(double (*func)(double), double ulp_tolerance = 0.5,
@@ -165,13 +186,18 @@ public:
   }
 };
 
-#define LIST_EXP2_TESTS(suffix, func, ulp_tolerance, all_rounding)             \
+#define LIST_EXP2_TESTS(suffix, func, ulp_tolerance, all_rounding,             \
+                        check_exception_and_errno)                             \
   using LlvmLibcExp2Test##suffix = Exp2Test;                                   \
   TEST_F(LlvmLibcExp2Test##suffix, SpecialNumbers) {                           \
     test_special_numbers(&func);                                               \
   }                                                                            \
-  TEST_F(LlvmLibcExp2Test##suffix, Overflow) { test_overflow(&func); }         \
-  TEST_F(LlvmLibcExp2Test##suffix, Underflow) { test_underflow(&func); }       \
+  TEST_F(LlvmLibcExp2Test##suffix, Overflow) {                                 \
+    test_overflow(&func, check_exception_and_errno);                           \
+  }                                                                            \
+  TEST_F(LlvmLibcExp2Test##suffix, Underflow) {                                \
+    test_underflow(&func, check_exception_and_errno);                          \
+  }                                                                            \
   TEST_F(LlvmLibcExp2Test##suffix, TrickyInputs) {                             \
     test_tricky_inputs(&func, ulp_tolerance, all_rounding);                    \
   }                                                                            \
@@ -182,7 +208,17 @@ public:
 
 LIST_EXP2_TESTS(Default, LIBC_NAMESPACE::exp2,
                 /*ulp_tolerance=*/TOLERANCE + 0.5,
-                /*all_rounding=*/ALL_ROUNDING);
+                /*all_rounding=*/ALL_ROUNDING,
+                /*check_exception_and_errno=*/true);
 LIST_EXP2_TESTS(DoubleEval, exp2_double_eval,
                 /*ulp_tolerance=*/TOLERANCE + 0.5,
-                /*all_rounding=*/ALL_ROUNDING);
+                /*all_rounding=*/ALL_ROUNDING,
+                /*check_exception_and_errno=*/false);
+LIST_EXP2_TESTS(IntegerEval, exp2_integer_eval,
+                /*ulp_tolerance=*/0.5,
+                /*all_rounding=*/ALL_ROUNDING,
+                /*check_exception_and_errno=*/false);
+LIST_EXP2_TESTS(StaticRounding, exp2_static_rounding,
+                /*ulp_tolerance=*/0.5,
+                /*all_rounding=*/ALL_ROUNDING,
+                /*check_exception_and_errno=*/false);
