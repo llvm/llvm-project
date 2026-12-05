@@ -35,6 +35,86 @@ definitions:
 steps:
 - group: ARM
   steps:
+  - label: Arm hosted buildkite-agent test for AArch64
+    command: libcxx/utils/ci/run-buildbot aarch64
+    env:
+      CC: cc
+      CXX: c++
+    agents:
+      queue: libcxx-builders-arm
+      arch: aarch64test
+    <<: *common
+
+  - label: Arm hosted buildkite-agent test for Armv8
+    command: libcxx/utils/ci/run-buildbot armv8
+    env:
+      CC: cc
+      CXX: c++
+    agents:
+      queue: libcxx-builders-arm
+      arch: armv8ltest
+    <<: *common
+
+  - label: Arm hosted buildkite-agent test for AArch64 -fno-exceptions
+    command: libcxx/utils/ci/run-buildbot aarch64-no-exceptions
+    env:
+      CC: cc
+      CXX: c++
+    agents:
+      queue: libcxx-builders-arm
+      arch: aarch64test
+    <<: *common
+
+  - label: Arm hosted buildkite-agent test for Armv8 -fno-exceptions
+    command: libcxx/utils/ci/run-buildbot armv8-no-exceptions
+    env:
+      CC: cc
+      CXX: c++
+    agents:
+      queue: libcxx-builders-arm
+      arch: armv8ltest
+    <<: *common
+
+  - label: Arm hosted buildkite-agent test for Armv7
+    command: libcxx/utils/ci/run-buildbot armv7
+    env:
+      CC: cc
+      CXX: c++
+    agents:
+      queue: libcxx-builders-arm
+      arch: armv8ltest
+    <<: *common
+
+  - label: Arm hosted buildkite-agent test for Armv7 -fno-exceptions
+    command: libcxx/utils/ci/run-buildbot armv7-no-exceptions
+    env:
+      CC: cc
+      CXX: c++
+    agents:
+      queue: libcxx-builders-arm
+      arch: armv8ltest
+    <<: *common
+
+  - label: Arm hosted buildkite-agent test for Armv7-M picolibc
+    command: libcxx/utils/ci/run-buildbot armv7m-picolibc
+    env:
+      CC: cc
+      CXX: c++
+    agents:
+      queue: libcxx-builders-arm
+      arch: aarch64test
+    <<: *common
+
+  - label: Arm hosted buildkite-agent test for Armv7-M picolibc -fno-exceptions
+    command: libcxx/utils/ci/run-buildbot armv7m-picolibc-no-exceptions
+    env:
+      CC: cc
+      CXX: c++
+    agents:
+      queue: libcxx-builders-arm
+      arch: aarch64test
+    <<: *common
+
   - label: AArch64
     command: libcxx/utils/ci/run-buildbot aarch64
     env:
