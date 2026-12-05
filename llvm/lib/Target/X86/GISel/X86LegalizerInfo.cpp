@@ -583,10 +583,9 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
       .moreElementsToNextPow2(0);
 
   getActionDefinitionsBuilder(G_INSERT_VECTOR_ELT)
-      .customIf([=](const LegalityQuery &Query) {
-        return (HasSSE41 && typeIs(0, v16s8)(Query)) ||
-               (HasSSE2 && typeIs(0, v8s16)(Query));
-      });
+      .customFor(HasSSE41, {v16s8})
+      .customFor(HasSSE2, {v8s16})
+      .unsupported();
 
   getActionDefinitionsBuilder({G_EXTRACT, G_INSERT})
       .legalIf([=](const LegalityQuery &Query) {
@@ -778,16 +777,21 @@ bool X86LegalizerInfo::legalizeBuildVector(MachineInstr &MI,
       continue;
     }
 
-    if (!(Subtarget.hasSSE41() && DstTy == LLT::fixed_vector(16, 8)) &&
-        !(Subtarget.hasSSE2() && DstTy == LLT::fixed_vector(8, 16)))
-      return false;
-
     VariableLanes.push_back(i);
     CstIdxs.emplace_back(PoisonValue::get(EltTy));
   }
 
+  const LLT IdxTy = Subtarget.getTargetLowering()->getVectorIdxLLT(
+      MIRBuilder.getDataLayout());
+  // Constant builds can always use the constant-pool path. For a variable
+  // lane, only emit insertions that this target knows how to legalize.
+  if (!VariableLanes.empty() &&
+      !isLegalOrCustom(
+          {G_INSERT_VECTOR_ELT, {DstTy, DstTy.getElementType(), IdxTy}}))
+    return false;
+
   auto InsertLane = [&](const DstOp &Result, Register Vec, unsigned Lane) {
-    auto Idx = MIRBuilder.buildConstant(LLT::scalar(32), Lane);
+    auto Idx = MIRBuilder.buildConstant(IdxTy, Lane);
     return MIRBuilder.buildInsertVectorElement(
         Result, Vec, BuildVector.getSourceReg(Lane), Idx);
   };
@@ -796,9 +800,9 @@ bool X86LegalizerInfo::legalizeBuildVector(MachineInstr &MI,
   if (VariableLanes.size() > 1 ||
       (VariableLanes.size() == 1 && DefinedLanes.size() == 1)) {
     Register Vec = MIRBuilder.buildUndef(DstTy).getReg(0);
-    for (unsigned Lane : DefinedLanes)
+    for (unsigned Lane : ArrayRef<unsigned>(DefinedLanes).drop_back())
       Vec = InsertLane(DstTy, Vec, Lane).getReg(0);
-    MIRBuilder.buildCopy(Dst, Vec);
+    InsertLane(Dst, Vec, DefinedLanes.back());
     MI.eraseFromParent();
     return true;
   }
