@@ -2211,6 +2211,11 @@ libc_math_function(
 )
 
 libc_math_function(
+    name = "lgammabf16",
+    additional_deps = ["//libc/src/__support/math:lgammabf16"],
+)
+
+libc_math_function(
     name = "lgammaf",
     additional_deps = ["//libc/src/__support/math:lgammaf"],
 )
