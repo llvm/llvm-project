@@ -26242,6 +26242,103 @@ static SDValue scalarizeExtractedBinOp(SDNode *ExtElt, SelectionDAG &DAG,
   return DAG.getNode(Opc, DL, ResVT, Op0, Op1);
 }
 
+/// The type legalizer lowers a variable index extract from an illegal vector
+/// with sub byte elements by storing the whole vector to the stack, one byte
+/// per element. On little endian targets, if the vector is a bitcast, extract
+/// the element with a shift of the integer word that holds it instead. For
+/// example, with legal i64 and v2i64:
+///   (extract_vector_elt (v128i1 (bitcast X)), Idx)
+///     -> (trunc (srl (extract_vector_elt (v2i64 (bitcast X)), Idx >> 6),
+///                    Idx & 63))
+static SDValue scalarizeSubByteExtract(SDNode *ExtElt, SelectionDAG &DAG,
+                                       const SDLoc &DL, bool LegalTypes) {
+  SDValue Vec = ExtElt->getOperand(0);
+  SDValue Idx = ExtElt->getOperand(1);
+  EVT VecVT = Vec.getValueType();
+  EVT EltVT = VecVT.getVectorElementType();
+  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
+  if (LegalTypes || isa<ConstantSDNode>(Idx) || !VecVT.isFixedLengthVector() ||
+      TLI.isTypeLegal(VecVT) || !DAG.getDataLayout().isLittleEndian())
+    return SDValue();
+
+  // A single element vector is scalarized, which drops the index.
+  if (TLI.getTypeAction(*DAG.getContext(), VecVT) ==
+      TargetLowering::TypeScalarizeVector)
+    return SDValue();
+
+  // Bitcasting a non bitcast source (e.g. a setcc) to integer words would
+  // need to pack every element, which costs more than the default lowering.
+  if (Vec.getOpcode() != ISD::BITCAST)
+    return SDValue();
+
+  unsigned EltBits = VecVT.getScalarSizeInBits();
+  unsigned VecBits = VecVT.getFixedSizeInBits();
+  // Byte sized elements are not widened by the stack lowering, so leave them
+  // alone. Power of 2 sizes keep each element within one word and let the index
+  // math use shifts.
+  if (EltVT.isByteSized() || !isPowerOf2_32(EltBits) || !isPowerOf2_32(VecBits))
+    return SDValue();
+
+  // Pick the integer word width. Use one word for the whole vector if it fits
+  // in a legal integer. Otherwise use the widest legal integer, preferring one
+  // whose word vector type is legal so the word extract stays in registers.
+  LLVMContext &Ctx = *DAG.getContext();
+  unsigned WordBits = 0;
+  for (MVT IntVT : {MVT::i64, MVT::i32}) {
+    if (!TLI.isTypeLegal(IntVT))
+      continue;
+    unsigned IntBits = IntVT.getSizeInBits();
+    if (VecBits <= IntBits) {
+      WordBits = VecBits;
+      break;
+    }
+    // Remember the widest legal integer in case no word vector is legal.
+    if (!WordBits)
+      WordBits = IntBits;
+    if (TLI.isTypeLegal(EVT::getVectorVT(Ctx, IntVT, VecBits / IntBits))) {
+      WordBits = IntBits;
+      break;
+    }
+  }
+  if (!WordBits)
+    return SDValue();
+
+  // A word is poison if any source element in it is poison, but the extract
+  // only depends on the element it reads. Freeze the source if a word can
+  // hold more than one source element.
+  SDValue Src = Vec.getOperand(0);
+  if (Src.getScalarValueSizeInBits() < WordBits)
+    Src = DAG.getFreeze(Src, UndefPoisonKind::PoisonOnly);
+
+  EVT IdxVT = Idx.getValueType();
+  EVT WordVT = EVT::getIntegerVT(Ctx, WordBits);
+  unsigned EltsPerWord = WordBits / EltBits;
+
+  SDValue Word, IdxInWord;
+  if (WordBits == VecBits) {
+    // An out of range index is poison for both the extract and the shift, so
+    // the index needs no masking here.
+    Word = DAG.getBitcast(WordVT, Src);
+    IdxInWord = Idx;
+  } else {
+    EVT WordsVT = EVT::getVectorVT(Ctx, WordVT, VecBits / WordBits);
+    SDValue WordIdx = DAG.getNode(
+        ISD::SRL, DL, IdxVT, Idx,
+        DAG.getShiftAmountConstant(Log2_32(EltsPerWord), IdxVT, DL));
+    Word = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL, WordVT,
+                       DAG.getBitcast(WordsVT, Src), WordIdx);
+    IdxInWord = DAG.getNode(ISD::AND, DL, IdxVT, Idx,
+                            DAG.getConstant(EltsPerWord - 1, DL, IdxVT));
+  }
+
+  SDValue BitIdx =
+      DAG.getNode(ISD::SHL, DL, IdxVT, IdxInWord,
+                  DAG.getShiftAmountConstant(Log2_32(EltBits), IdxVT, DL));
+  SDValue Shifted = DAG.getNode(ISD::SRL, DL, WordVT, Word,
+                                DAG.getShiftAmountOperand(WordVT, BitIdx));
+  return DAG.getAnyExtOrTrunc(Shifted, DL, ExtElt->getValueType(0));
+}
+
 // Given a ISD::EXTRACT_VECTOR_ELT, which is a glorified bit sequence extract,
 // recursively analyse all of it's users. and try to model themselves as
 // bit sequence extractions. If all of them agree on the new, narrower element
@@ -26477,6 +26574,9 @@ SDValue DAGCombiner::visitEXTRACT_VECTOR_ELT(SDNode *N) {
 
   if (SDValue BO = scalarizeExtractedBinOp(N, DAG, DL, LegalTypes))
     return BO;
+
+  if (SDValue V = scalarizeSubByteExtract(N, DAG, DL, LegalTypes))
+    return V;
 
   if (VecVT.isScalableVector())
     return SDValue();
