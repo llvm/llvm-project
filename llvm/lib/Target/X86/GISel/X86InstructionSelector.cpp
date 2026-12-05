@@ -679,6 +679,16 @@ bool X86InstructionSelector::selectLoadStoreOp(MachineInstr &I,
   }
 
   unsigned NewOpc = getPtrLoadStoreOp(Ty, RB, Opc);
+  if (Ty == LLT::fixed_vector(16, 8) && STI.hasSSE2()) {
+    LLT MemTy = MemOp.getMemoryType();
+    const bool IsLoad = Opc == TargetOpcode::G_LOAD;
+    if (MemTy == LLT::fixed_vector(4, 8))
+      NewOpc = STI.hasAVX() ? (IsLoad ? X86::VMOVDI2PDIrm : X86::VMOVPDI2DImr)
+                            : (IsLoad ? X86::MOVDI2PDIrm : X86::MOVPDI2DImr);
+    else if (MemTy == LLT::fixed_vector(8, 8))
+      NewOpc = STI.hasAVX() ? (IsLoad ? X86::VMOVQI2PQIrm : X86::VMOVPQI2QImr)
+                            : (IsLoad ? X86::MOVQI2PQIrm : X86::MOVPQI2QImr);
+  }
   if (NewOpc == Opc)
     return false;
 

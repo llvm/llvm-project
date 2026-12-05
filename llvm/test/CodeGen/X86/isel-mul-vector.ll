@@ -261,7 +261,288 @@ define <64 x i8> @vecmul64_no_realign(<64 x i8> %a, <64 x i8> %b) alignstack(4) 
   ret <64 x i8> %r
 }
 
+define void @mul_bytes_4(ptr %out, ptr %a, ptr %b) nounwind {
+; SDAG-LABEL: mul_bytes_4:
+; SDAG:       # %bb.0:
+; SDAG-NEXT:    movd {{.*#+}} xmm0 = mem[0],zero,zero,zero
+; SDAG-NEXT:    movd {{.*#+}} xmm1 = mem[0],zero,zero,zero
+; SDAG-NEXT:    punpcklbw {{.*#+}} xmm1 = xmm1[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]
+; SDAG-NEXT:    punpcklbw {{.*#+}} xmm0 = xmm0[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]
+; SDAG-NEXT:    pmullw %xmm1, %xmm0
+; SDAG-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; SDAG-NEXT:    packuswb %xmm0, %xmm0
+; SDAG-NEXT:    movd %xmm0, (%rdi)
+; SDAG-NEXT:    retq
+;
+; GISEL-LABEL: mul_bytes_4:
+; GISEL:       # %bb.0:
+; GISEL-NEXT:    movd {{.*#+}} xmm0 = mem[0],zero,zero,zero
+; GISEL-NEXT:    movd {{.*#+}} xmm1 = mem[0],zero,zero,zero
+; GISEL-NEXT:    movdqa %xmm0, %xmm2
+; GISEL-NEXT:    psrlw $8, %xmm2
+; GISEL-NEXT:    pmullw %xmm1, %xmm0
+; GISEL-NEXT:    psrlw $8, %xmm1
+; GISEL-NEXT:    pmullw %xmm2, %xmm1
+; GISEL-NEXT:    psllw $8, %xmm1
+; GISEL-NEXT:    psllw $8, %xmm0
+; GISEL-NEXT:    psrlw $8, %xmm0
+; GISEL-NEXT:    por %xmm1, %xmm0
+; GISEL-NEXT:    movd %xmm0, (%rdi)
+; GISEL-NEXT:    retq
+;
+; GISEL-O0-LABEL: mul_bytes_4:
+; GISEL-O0:       # %bb.1:
+; GISEL-O0-NEXT:    movd {{.*#+}} xmm0 = mem[0],zero,zero,zero
+; GISEL-O0-NEXT:    movd {{.*#+}} xmm2 = mem[0],zero,zero,zero
+; GISEL-O0-NEXT:    movaps %xmm0, %xmm1
+; GISEL-O0-NEXT:    psrlw $8, %xmm1
+; GISEL-O0-NEXT:    movaps %xmm2, %xmm3
+; GISEL-O0-NEXT:    psrlw $8, %xmm3
+; GISEL-O0-NEXT:    pmullw %xmm3, %xmm1
+; GISEL-O0-NEXT:    psllw $8, %xmm1
+; GISEL-O0-NEXT:    pmullw %xmm2, %xmm0
+; GISEL-O0-NEXT:    psllw $8, %xmm0
+; GISEL-O0-NEXT:    psrlw $8, %xmm0
+; GISEL-O0-NEXT:    por %xmm1, %xmm0
+; GISEL-O0-NEXT:    movd %xmm0, (%rdi)
+; GISEL-O0-NEXT:    retq
+  %x = load <4 x i8>, ptr %a, align 1, !range !0
+  %y = load <4 x i8>, ptr %b, align 1
+  %z = mul <4 x i8> %x, %y
+  store <4 x i8> %z, ptr %out, align 1
+  ret void
+}
+
+define <4 x i8> @mul_abi_4(<4 x i8> %a, <4 x i8> %b) nounwind {
+; SDAG-LABEL: mul_abi_4:
+; SDAG:       # %bb.0:
+; SDAG-NEXT:    punpcklbw {{.*#+}} xmm1 = xmm1[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]
+; SDAG-NEXT:    punpcklbw {{.*#+}} xmm0 = xmm0[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]
+; SDAG-NEXT:    pmullw %xmm1, %xmm0
+; SDAG-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; SDAG-NEXT:    packuswb %xmm0, %xmm0
+; SDAG-NEXT:    retq
+;
+; GISEL-LABEL: mul_abi_4:
+; GISEL:       # %bb.0:
+; GISEL-NEXT:    movdqa %xmm0, %xmm2
+; GISEL-NEXT:    psrlw $8, %xmm2
+; GISEL-NEXT:    pmullw %xmm1, %xmm0
+; GISEL-NEXT:    psrlw $8, %xmm1
+; GISEL-NEXT:    pmullw %xmm1, %xmm2
+; GISEL-NEXT:    psllw $8, %xmm2
+; GISEL-NEXT:    psllw $8, %xmm0
+; GISEL-NEXT:    psrlw $8, %xmm0
+; GISEL-NEXT:    por %xmm2, %xmm0
+; GISEL-NEXT:    retq
+;
+; GISEL-O0-LABEL: mul_abi_4:
+; GISEL-O0:       # %bb.1:
+; GISEL-O0-NEXT:    movaps %xmm1, %xmm2
+; GISEL-O0-NEXT:    movaps %xmm0, %xmm1
+; GISEL-O0-NEXT:    psrlw $8, %xmm1
+; GISEL-O0-NEXT:    movaps %xmm2, %xmm3
+; GISEL-O0-NEXT:    psrlw $8, %xmm3
+; GISEL-O0-NEXT:    pmullw %xmm3, %xmm1
+; GISEL-O0-NEXT:    psllw $8, %xmm1
+; GISEL-O0-NEXT:    pmullw %xmm2, %xmm0
+; GISEL-O0-NEXT:    psllw $8, %xmm0
+; GISEL-O0-NEXT:    psrlw $8, %xmm0
+; GISEL-O0-NEXT:    por %xmm1, %xmm0
+; GISEL-O0-NEXT:    retq
+  %z = mul <4 x i8> %a, %b
+  ret <4 x i8> %z
+}
+
+define void @mul_bytes_8(ptr %out, ptr %a, ptr %b) nounwind {
+; SDAG-LABEL: mul_bytes_8:
+; SDAG:       # %bb.0:
+; SDAG-NEXT:    movq {{.*#+}} xmm0 = mem[0],zero
+; SDAG-NEXT:    movq {{.*#+}} xmm1 = mem[0],zero
+; SDAG-NEXT:    punpcklbw {{.*#+}} xmm1 = xmm1[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]
+; SDAG-NEXT:    punpcklbw {{.*#+}} xmm0 = xmm0[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]
+; SDAG-NEXT:    pmullw %xmm1, %xmm0
+; SDAG-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; SDAG-NEXT:    packuswb %xmm0, %xmm0
+; SDAG-NEXT:    movq %xmm0, (%rdi)
+; SDAG-NEXT:    retq
+;
+; GISEL-LABEL: mul_bytes_8:
+; GISEL:       # %bb.0:
+; GISEL-NEXT:    movq {{.*#+}} xmm0 = mem[0],zero
+; GISEL-NEXT:    movq {{.*#+}} xmm1 = mem[0],zero
+; GISEL-NEXT:    movdqa %xmm0, %xmm2
+; GISEL-NEXT:    psrlw $8, %xmm2
+; GISEL-NEXT:    pmullw %xmm1, %xmm0
+; GISEL-NEXT:    psrlw $8, %xmm1
+; GISEL-NEXT:    pmullw %xmm2, %xmm1
+; GISEL-NEXT:    psllw $8, %xmm1
+; GISEL-NEXT:    psllw $8, %xmm0
+; GISEL-NEXT:    psrlw $8, %xmm0
+; GISEL-NEXT:    por %xmm1, %xmm0
+; GISEL-NEXT:    movq %xmm0, (%rdi)
+; GISEL-NEXT:    retq
+;
+; GISEL-O0-LABEL: mul_bytes_8:
+; GISEL-O0:       # %bb.1:
+; GISEL-O0-NEXT:    movq {{.*#+}} xmm0 = mem[0],zero
+; GISEL-O0-NEXT:    movq {{.*#+}} xmm2 = mem[0],zero
+; GISEL-O0-NEXT:    movaps %xmm0, %xmm1
+; GISEL-O0-NEXT:    psrlw $8, %xmm1
+; GISEL-O0-NEXT:    movaps %xmm2, %xmm3
+; GISEL-O0-NEXT:    psrlw $8, %xmm3
+; GISEL-O0-NEXT:    pmullw %xmm3, %xmm1
+; GISEL-O0-NEXT:    psllw $8, %xmm1
+; GISEL-O0-NEXT:    pmullw %xmm2, %xmm0
+; GISEL-O0-NEXT:    psllw $8, %xmm0
+; GISEL-O0-NEXT:    psrlw $8, %xmm0
+; GISEL-O0-NEXT:    por %xmm1, %xmm0
+; GISEL-O0-NEXT:    movq %xmm0, (%rdi)
+; GISEL-O0-NEXT:    retq
+  %x = load <8 x i8>, ptr %a, align 1
+  %y = load <8 x i8>, ptr %b, align 1
+  %z = mul <8 x i8> %x, %y
+  store <8 x i8> %z, ptr %out, align 1
+  ret void
+}
+
+define <8 x i8> @mul_abi_8(<8 x i8> %a, <8 x i8> %b) nounwind {
+; SDAG-LABEL: mul_abi_8:
+; SDAG:       # %bb.0:
+; SDAG-NEXT:    punpcklbw {{.*#+}} xmm1 = xmm1[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]
+; SDAG-NEXT:    punpcklbw {{.*#+}} xmm0 = xmm0[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]
+; SDAG-NEXT:    pmullw %xmm1, %xmm0
+; SDAG-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; SDAG-NEXT:    packuswb %xmm0, %xmm0
+; SDAG-NEXT:    retq
+;
+; GISEL-LABEL: mul_abi_8:
+; GISEL:       # %bb.0:
+; GISEL-NEXT:    movdqa %xmm0, %xmm2
+; GISEL-NEXT:    psrlw $8, %xmm2
+; GISEL-NEXT:    pmullw %xmm1, %xmm0
+; GISEL-NEXT:    psrlw $8, %xmm1
+; GISEL-NEXT:    pmullw %xmm1, %xmm2
+; GISEL-NEXT:    psllw $8, %xmm2
+; GISEL-NEXT:    psllw $8, %xmm0
+; GISEL-NEXT:    psrlw $8, %xmm0
+; GISEL-NEXT:    por %xmm2, %xmm0
+; GISEL-NEXT:    retq
+;
+; GISEL-O0-LABEL: mul_abi_8:
+; GISEL-O0:       # %bb.1:
+; GISEL-O0-NEXT:    movaps %xmm1, %xmm2
+; GISEL-O0-NEXT:    movaps %xmm0, %xmm1
+; GISEL-O0-NEXT:    psrlw $8, %xmm1
+; GISEL-O0-NEXT:    movaps %xmm2, %xmm3
+; GISEL-O0-NEXT:    psrlw $8, %xmm3
+; GISEL-O0-NEXT:    pmullw %xmm3, %xmm1
+; GISEL-O0-NEXT:    psllw $8, %xmm1
+; GISEL-O0-NEXT:    pmullw %xmm2, %xmm0
+; GISEL-O0-NEXT:    psllw $8, %xmm0
+; GISEL-O0-NEXT:    psrlw $8, %xmm0
+; GISEL-O0-NEXT:    por %xmm1, %xmm0
+; GISEL-O0-NEXT:    retq
+  %z = mul <8 x i8> %a, %b
+  ret <8 x i8> %z
+}
+
+define void @mul_bytes_20(ptr %out, ptr %a, ptr %b) nounwind {
+; SDAG-LABEL: mul_bytes_20:
+; SDAG:       # %bb.0:
+; SDAG-NEXT:    movd {{.*#+}} xmm1 = mem[0],zero,zero,zero
+; SDAG-NEXT:    movdqu (%rsi), %xmm0
+; SDAG-NEXT:    movd {{.*#+}} xmm2 = mem[0],zero,zero,zero
+; SDAG-NEXT:    movdqu (%rdx), %xmm3
+; SDAG-NEXT:    movdqa %xmm3, %xmm4
+; SDAG-NEXT:    punpckhbw {{.*#+}} xmm4 = xmm4[8,8,9,9,10,10,11,11,12,12,13,13,14,14,15,15]
+; SDAG-NEXT:    movdqa %xmm0, %xmm5
+; SDAG-NEXT:    punpckhbw {{.*#+}} xmm5 = xmm5[8,8,9,9,10,10,11,11,12,12,13,13,14,14,15,15]
+; SDAG-NEXT:    pmullw %xmm4, %xmm5
+; SDAG-NEXT:    movdqa {{.*#+}} xmm4 = [255,255,255,255,255,255,255,255]
+; SDAG-NEXT:    pand %xmm4, %xmm5
+; SDAG-NEXT:    punpcklbw {{.*#+}} xmm3 = xmm3[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]
+; SDAG-NEXT:    punpcklbw {{.*#+}} xmm0 = xmm0[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]
+; SDAG-NEXT:    pmullw %xmm3, %xmm0
+; SDAG-NEXT:    pand %xmm4, %xmm0
+; SDAG-NEXT:    packuswb %xmm5, %xmm0
+; SDAG-NEXT:    punpcklbw {{.*#+}} xmm2 = xmm2[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]
+; SDAG-NEXT:    punpcklbw {{.*#+}} xmm1 = xmm1[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]
+; SDAG-NEXT:    pmullw %xmm2, %xmm1
+; SDAG-NEXT:    pand %xmm4, %xmm1
+; SDAG-NEXT:    packuswb %xmm1, %xmm1
+; SDAG-NEXT:    movd %xmm1, 16(%rdi)
+; SDAG-NEXT:    movdqu %xmm0, (%rdi)
+; SDAG-NEXT:    retq
+;
+; GISEL-LABEL: mul_bytes_20:
+; GISEL:       # %bb.0:
+; GISEL-NEXT:    movdqu (%rsi), %xmm1
+; GISEL-NEXT:    movd {{.*#+}} xmm0 = mem[0],zero,zero,zero
+; GISEL-NEXT:    movdqu (%rdx), %xmm3
+; GISEL-NEXT:    movd {{.*#+}} xmm2 = mem[0],zero,zero,zero
+; GISEL-NEXT:    movdqa %xmm1, %xmm4
+; GISEL-NEXT:    psrlw $8, %xmm4
+; GISEL-NEXT:    pmullw %xmm3, %xmm1
+; GISEL-NEXT:    psrlw $8, %xmm3
+; GISEL-NEXT:    pmullw %xmm4, %xmm3
+; GISEL-NEXT:    psllw $8, %xmm3
+; GISEL-NEXT:    psllw $8, %xmm1
+; GISEL-NEXT:    psrlw $8, %xmm1
+; GISEL-NEXT:    por %xmm3, %xmm1
+; GISEL-NEXT:    movdqa %xmm0, %xmm3
+; GISEL-NEXT:    psrlw $8, %xmm3
+; GISEL-NEXT:    pmullw %xmm2, %xmm0
+; GISEL-NEXT:    psrlw $8, %xmm2
+; GISEL-NEXT:    pmullw %xmm3, %xmm2
+; GISEL-NEXT:    psllw $8, %xmm2
+; GISEL-NEXT:    psllw $8, %xmm0
+; GISEL-NEXT:    psrlw $8, %xmm0
+; GISEL-NEXT:    por %xmm2, %xmm0
+; GISEL-NEXT:    movdqu %xmm1, (%rdi)
+; GISEL-NEXT:    movd %xmm0, 16(%rdi)
+; GISEL-NEXT:    retq
+;
+; GISEL-O0-LABEL: mul_bytes_20:
+; GISEL-O0:       # %bb.1:
+; GISEL-O0-NEXT:    movups (%rsi), %xmm1
+; GISEL-O0-NEXT:    movd {{.*#+}} xmm0 = mem[0],zero,zero,zero
+; GISEL-O0-NEXT:    movups (%rdx), %xmm4
+; GISEL-O0-NEXT:    movd {{.*#+}} xmm3 = mem[0],zero,zero,zero
+; GISEL-O0-NEXT:    movaps %xmm1, %xmm2
+; GISEL-O0-NEXT:    psrlw $8, %xmm2
+; GISEL-O0-NEXT:    movaps %xmm4, %xmm5
+; GISEL-O0-NEXT:    psrlw $8, %xmm5
+; GISEL-O0-NEXT:    pmullw %xmm5, %xmm2
+; GISEL-O0-NEXT:    psllw $8, %xmm2
+; GISEL-O0-NEXT:    pmullw %xmm4, %xmm1
+; GISEL-O0-NEXT:    psllw $8, %xmm1
+; GISEL-O0-NEXT:    psrlw $8, %xmm1
+; GISEL-O0-NEXT:    por %xmm2, %xmm1
+; GISEL-O0-NEXT:    movaps %xmm0, %xmm2
+; GISEL-O0-NEXT:    psrlw $8, %xmm2
+; GISEL-O0-NEXT:    movaps %xmm3, %xmm4
+; GISEL-O0-NEXT:    psrlw $8, %xmm4
+; GISEL-O0-NEXT:    pmullw %xmm4, %xmm2
+; GISEL-O0-NEXT:    psllw $8, %xmm2
+; GISEL-O0-NEXT:    pmullw %xmm3, %xmm0
+; GISEL-O0-NEXT:    psllw $8, %xmm0
+; GISEL-O0-NEXT:    psrlw $8, %xmm0
+; GISEL-O0-NEXT:    por %xmm2, %xmm0
+; GISEL-O0-NEXT:    movups %xmm1, (%rdi)
+; GISEL-O0-NEXT:    movd %xmm0, 16(%rdi)
+; GISEL-O0-NEXT:    retq
+  %x = load <20 x i8>, ptr %a, align 1
+  %y = load <20 x i8>, ptr %b, align 1
+  %z = mul <20 x i8> %x, %y
+  store <20 x i8> %z, ptr %out, align 1
+  ret void
+}
+
 attributes #0 = { "target-features"="+avx2" }
 attributes #1 = { "target-features"="+avx512bw" }
+
+!0 = !{i8 0, i8 16}
+
 ;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
 ; COMMON: {{.*}}

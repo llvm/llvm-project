@@ -17,6 +17,7 @@
 #include "llvm/CodeGen/GlobalISel/LegalizerHelper.h"
 #include "llvm/CodeGen/GlobalISel/MIPatternMatch.h"
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
+#include "llvm/CodeGen/GlobalISel/Utils.h"
 #include "llvm/CodeGen/MachineConstantPool.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/TargetOpcodes.h"
@@ -64,6 +65,7 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
   const LLT sMaxScalar = Subtarget.is64Bit() ? s64 : s32;
   const LLT v2s32 = LLT::fixed_vector(2, 32);
   const LLT v4s8 = LLT::fixed_vector(4, 8);
+  const LLT v8s8 = LLT::fixed_vector(8, 8);
 
   const LLT v16s8 = LLT::fixed_vector(16, 8);
   const LLT v8s16 = LLT::fixed_vector(8, 16);
@@ -86,6 +88,15 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
   const LLT s16MaxVector = HasAVX512 ? v32s16 : HasAVX ? v16s16 : v8s16;
   const LLT s32MaxVector = HasAVX512 ? v16s32 : HasAVX ? v8s32 : v4s32;
   const LLT s64MaxVector = HasAVX512 ? v8s64 : HasAVX ? v4s64 : v2s64;
+
+  auto HasPartialByteChunk = [=](const LegalityQuery &Q) {
+    LLT Ty = Q.Types[0];
+    if (!Ty.isFixedVector() || Ty.getElementType() != s8 ||
+        Ty.getNumElements() <= 16)
+      return false;
+    unsigned Tail = Ty.getNumElements() % 16;
+    return Tail == 4 || Tail == 8;
+  };
 
   // todo: AVX512 bool vector predicate types
 
@@ -158,6 +169,16 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
         .customIf([=](const LegalityQuery &Q) {
           return Op == G_UNMERGE_VALUES && Q.Types[LitTyIdx] == s8 &&
                  typeInSet(BigTyIdx, {v16s8, v32s8, v64s8})(Q);
+        })
+        // Illegal sub-register vector parts must combine away before
+        // register bank selection. In particular, this allows nested unmerges
+        // to fold into the custom byte extraction above.
+        .unsupportedIf([=](const LegalityQuery &Q) {
+          const LLT BigTy = Q.Types[BigTyIdx];
+          const LLT LitTy = Q.Types[LitTyIdx];
+          return Op == G_UNMERGE_VALUES &&
+                 (BigTy == v4s8 || BigTy == v8s8 ||
+                  LitTy == v4s8 || LitTy == v8s8);
         })
         .legalIf([=](const LegalityQuery &Q) {
           switch (Q.Types[BigTyIdx].getSizeInBits()) {
@@ -233,6 +254,9 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
       .customFor(HasBWI, {v64s8})
       .clampMinNumElements(0, s8, 16)
       .clampMaxNumElements(0, s8, HasBWI ? 64 : (HasAVX2 ? 32 : 16))
+      // Match the split used by byte-vector loads and stores.
+      .fewerElementsIf(HasPartialByteChunk,
+                       LegalizeMutations::changeTo(0, v16s8))
       .clampMinNumElements(0, s16, 8)
       .clampMinNumElements(0, s32, 4)
       .clampMinNumElements(0, s64, HasVLX ? 2 : 8)
@@ -378,8 +402,7 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
                                      {s16, p0, s16, 1},
                                      {s32, p0, s32, 1},
                                      {s80, p0, s80, 1},
-                                     {p0, p0, p0, 1},
-                                     {v4s8, p0, v4s8, 1}});
+                                     {p0, p0, p0, 1}});
     if (Is64Bit)
       Action.legalForTypesWithMemDesc(
           {{s64, p0, s64, 1}, {v2s32, p0, v2s32, 1}});
@@ -402,6 +425,32 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
                                        {v32s16, p0, v32s16, 1},
                                        {v16s32, p0, v16s32, 1},
                                        {v8s64, p0, v8s64, 1}});
+
+    if (HasSSE2) {
+      // MOVD/MOVQ use a full XMM register and access only the low lanes.
+      Action.legalForTypesWithMemDesc(
+          {{v16s8, p0, v4s8, 1}, {v16s8, p0, v8s8, 1}});
+      auto WidenByteAccess = [=](const LegalityQuery &Q) {
+        return (Q.Types[0] == v4s8 || Q.Types[0] == v8s8) &&
+               Q.Types[0] == Q.MMODescrs[0].MemoryTy;
+      };
+      if (Op == G_LOAD)
+        Action.customIf(WidenByteAccess);
+      else
+        Action.moreElementsIf(WidenByteAccess,
+                              LegalizeMutations::changeTo(0, v16s8));
+
+      auto SplitByteAccess = [=](const LegalityQuery &Q) {
+        return HasPartialByteChunk(Q) &&
+               Q.Types[0] == Q.MMODescrs[0].MemoryTy &&
+               Q.MMODescrs[0].Ordering == AtomicOrdering::NotAtomic;
+      };
+      if (Op == G_LOAD)
+        Action.fewerElementsIf(SplitByteAccess,
+                               LegalizeMutations::changeTo(0, v16s8));
+      else
+        Action.customIf(SplitByteAccess);
+    }
 
     // X86 supports extending loads but not stores for GPRs
     if (Op == G_LOAD) {
@@ -736,8 +785,23 @@ bool X86LegalizerInfo::legalizeCustom(LegalizerHelper &Helper, MachineInstr &MI,
     return legalizeFPTOUI(MI, MRI, Helper);
   case TargetOpcode::G_UITOFP:
     return legalizeUITOFP(MI, MRI, Helper);
+  case TargetOpcode::G_LOAD: {
+    auto &Load = cast<GLoad>(MI);
+    const auto &MMO = Load.getMMO();
+    if (MMO.getRanges()) {
+      // The range describes the original lanes, not the widened result.
+      MachineFunction &MF = MIRBuilder.getMF();
+      auto *NewMMO =
+          MF.getMachineMemOperand(&MMO, /*Offset=*/0, MMO.getMemoryType());
+      Helper.Observer.changingInstr(MI);
+      MI.setMemRefs(MF, {NewMMO});
+      Helper.Observer.changedInstr(MI);
+    }
+    return Helper.moreElementsVector(MI, 0, LLT::fixed_vector(16, 8)) ==
+           LegalizerHelper::Legalized;
+  }
   case TargetOpcode::G_STORE:
-    return legalizeNarrowingStore(MI, MRI, Helper);
+    return legalizeStore(MI, MRI, Helper);
   case TargetOpcode::G_SITOFP:
     return legalizeSITOFP(MI, MRI, Helper);
   case TargetOpcode::G_FPTOSI:
@@ -989,14 +1053,33 @@ bool X86LegalizerInfo::legalizeUITOFP(MachineInstr &MI,
   return false;
 }
 
-bool X86LegalizerInfo::legalizeNarrowingStore(MachineInstr &MI,
-                                              MachineRegisterInfo &MRI,
-                                              LegalizerHelper &Helper) const {
+bool X86LegalizerInfo::legalizeStore(MachineInstr &MI, MachineRegisterInfo &MRI,
+                                    LegalizerHelper &Helper) const {
   auto &Store = cast<GStore>(MI);
   MachineIRBuilder &MIRBuilder = Helper.MIRBuilder;
   MachineMemOperand &MMO = **Store.memoperands_begin();
   MachineFunction &MF = MIRBuilder.getMF();
   LLT ValTy = MRI.getType(Store.getValueReg());
+  if (ValTy == MMO.getMemoryType()) {
+    assert(ValTy.isFixedVector() && ValTy.getElementType() == LLT::scalar(8) &&
+           "Expected a byte vector with a partial XMM chunk");
+    // Split through byte lanes so the artifact combiner can recover whole
+    // XMM values instead of concatenating sub-register vectors.
+    SmallVector<Register, 4> Parts;
+    extractVectorParts(Store.getValueReg(), 16, Parts, MIRBuilder, MRI);
+    Register Ptr = Store.getPointerReg();
+    LLT OffsetTy = LLT::scalar(MRI.getType(Ptr).getSizeInBits());
+    for (auto [Index, Part] : enumerate(Parts)) {
+      unsigned Offset = Index * 16;
+      Register Addr;
+      MIRBuilder.materializeObjectPtrOffset(Addr, Ptr, OffsetTy, Offset);
+      auto *PartMMO = MF.getMachineMemOperand(&MMO, Offset, MRI.getType(Part));
+      MIRBuilder.buildStore(Part, Addr, *PartMMO);
+    }
+    MI.eraseFromParent();
+    return true;
+  }
+
   auto *NewMMO = MF.getMachineMemOperand(&MMO, MMO.getPointerInfo(), ValTy);
 
   Helper.Observer.changingInstr(Store);
