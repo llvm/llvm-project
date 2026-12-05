@@ -2245,6 +2245,11 @@ static void writeMDFunctionLocalContext(raw_ostream &Out,
   Out << ")";
 }
 
+static void writeDIDbgLoc(raw_ostream &Out, const DIDbgLoc *DL,
+                          AsmWriterContext &WriterCtx) {
+  reportFatalInternalError("not implemented");
+}
+
 static void writeDILocation(raw_ostream &Out, const DILocation *DL,
                             AsmWriterContext &WriterCtx) {
   Out << "!DILocation(";
