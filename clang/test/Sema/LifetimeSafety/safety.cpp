@@ -1,6 +1,7 @@
 // RUN: %clang_cc1 -fsyntax-only -Wlifetime-safety -Wlifetime-safety-experimental-destructor-use -Wlifetime-safety-annotation-placement -Wno-dangling -verify=expected,function %s
 // RUN: %clang_cc1 -fsyntax-only -flifetime-safety-inference -fexperimental-lifetime-safety-tu-analysis -Wlifetime-safety -Wlifetime-safety-experimental-destructor-use -Wno-dangling -verify=expected,tu %s
 // RUN: %clang_cc1 -fsyntax-only -Wlifetime-safety -Wlifetime-safety-experimental-destructor-use -Wno-dangling -fcxx-exceptions -verify=expected,function %s
+// RUN: %clang_cc1 -fsyntax-only -fexperimental-lifetime-safety-indirect-stores -Wlifetime-safety -Wlifetime-safety-experimental-destructor-use -Wlifetime-safety-annotation-placement -Wno-dangling -verify=expected,function,indirect %s
 
 #include "Inputs/lifetime-analysis.h"
 
@@ -832,7 +833,9 @@ void test_lifetimebound_multi_level() {
   use(**result);      // expected-note {{used here}}
 }
 
-// FIXME: Assignment does not track the dereference of a pointer.
+// FIXME: With -fexperimental-lifetime-safety-indirect-stores, the store through
+// `*pp` reaches `p`, but not the copy of `p`'s value that `pp` holds, which is
+// what `**pp` reads.
 void test_assign_through_double_ptr() {
   int a = 1, b = 2;
   int* p = &a;
@@ -842,6 +845,248 @@ void test_assign_through_double_ptr() {
     *pp = &c;
   }
   use(**pp);
+}
+
+void test_assign_through_double_ptr_use_target() {
+  int a = 1;
+  int* p = &a;
+  int** pp = &p;
+  {
+    int c = 3;
+    *pp = &c;   // indirect-warning {{local variable 'c' does not live long enough}}
+  }             // indirect-note {{local variable 'c' is destroyed here}}
+  use(*p);      // indirect-note {{later used here}}
+}
+
+void test_assign_through_conditional_double_ptr(bool cond) {
+  int a = 1, b = 2;
+  int* p = &a;
+  int* q = &b;
+  int** pp = &p;
+  int** qq = &q;
+  {
+    int c = 3;
+    *(cond ? pp : qq) = &c; // indirect-warning {{local variable 'c' does not live long enough}}
+  }                         // indirect-note {{local variable 'c' is destroyed here}}
+  use(*q);                  // indirect-note {{later used here}}
+}
+
+void test_assign_to_conditional_lvalue(bool cond) {
+  int a = 1, b = 2;
+  int* p = &a;
+  int* q = &b;
+  {
+    int c = 3;
+    (cond ? p : q) = &c; // indirect-warning {{local variable 'c' does not live long enough}}
+  }                      // indirect-note {{local variable 'c' is destroyed here}}
+  use(*p);               // indirect-note {{later used here}}
+}
+
+void test_assign_to_binary_conditional_lvalue() {
+  int a = 1, b = 2;
+  int* p = &a;
+  int* q = &b;
+  {
+    int c = 3;
+    (p ?: q) = &c; // indirect-warning {{local variable 'c' does not live long enough}}
+  }                // indirect-note {{local variable 'c' is destroyed here}}
+  use(*p);         // indirect-note {{later used here}}
+}
+
+void test_assign_to_comma_lvalue(bool cond) {
+  int a = 1;
+  int* p = &a;
+  {
+    int c = 3;
+    ((void)cond, p) = &c; // indirect-warning {{local variable 'c' does not live long enough}}
+  }                       // indirect-note {{local variable 'c' is destroyed here}}
+  use(*p);                // indirect-note {{later used here}}
+}
+
+void test_assign_through_ptr_after_expiry() {
+  int a = 1;
+  int* p = &a;
+  int** pp = &p;
+  int* tmp;
+  {
+    int c = 3;
+    tmp = &c;   // indirect-warning {{local variable 'c' does not live long enough}}
+  }             // indirect-note {{local variable 'c' is destroyed here}}
+  *pp = tmp;    // indirect-note {{local variable 'tmp' aliases the storage of local variable 'c'}}
+  use(*p);      // indirect-note {{later used here}}
+}
+
+void test_assign_through_ptr_result() {
+  int a = 1;
+  int* p = &a;
+  int* r;
+  int** pp = &p;
+  {
+    int c = 3;
+    r = (*pp = &c); // indirect-warning {{local variable 'c' does not live long enough}}
+  }                 // indirect-note {{local variable 'c' is destroyed here}}
+  use(*r);          // indirect-note {{later used here}}
+}
+
+void test_assign_through_ptr_in_other_block(bool cond) {
+  int a = 1;
+  int* p;
+  int** pp;
+  while (cond) {
+    pp = &p;
+    use(*p);    // indirect-note {{later used here}}
+    p = &a;
+    if (cond) {
+      int c = 3;
+      *pp = &c; // indirect-warning {{local variable 'c' does not live long enough}}
+    }           // indirect-note {{local variable 'c' is destroyed here}}
+  }
+}
+
+// FIXME: The second store surely overwrites `p`, so `c` should not remain.
+void test_assign_through_ptr_overwritten() {
+  int a = 1;
+  int* p = &a;
+  int** pp = &p;
+  {
+    int c = 3;
+    *pp = &c;   // indirect-warning {{local variable 'c' does not live long enough}}
+    *pp = &a;
+  }             // indirect-note {{local variable 'c' is destroyed here}}
+  use(*p);      // indirect-note {{later used here}}
+}
+
+int** unknown_slot();
+
+// The store must not hide the warning, as it may write the storage
+// `unknown_slot()` returns instead of `p`. Guards a future strong update.
+void test_assign_through_maybe_untracked_ptr(bool cond) {
+  int a = 1;
+  int* p;
+  {
+    int c = 3;
+    p = &c;     // expected-warning {{local variable 'c' does not live long enough}}
+  }             // expected-note {{local variable 'c' is destroyed here}}
+  int** pp = cond ? &p : unknown_slot();
+  *pp = &a;
+  use(*p);      // expected-note {{later used here}}
+}
+
+void test_assign_through_maybe_param_ptr(bool cond, int** out) {
+  int a = 1;
+  int* p;
+  {
+    int c = 3;
+    p = &c;               // expected-warning {{local variable 'c' does not live long enough}}
+  }                       // expected-note {{local variable 'c' is destroyed here}}
+  *(cond ? &p : out) = &a;
+  use(*p);                // expected-note {{later used here}}
+}
+
+// `q` is only set by a store, and `p` only by a store through `q`.
+void test_assign_through_stored_ptr(int n) {
+  int* p;
+  int** q;
+  int*** r = &q;
+  while (n--) {
+    use(*p);    // indirect-note {{later used here}}
+    *r = &p;
+    if (n) {
+      int c = 3;
+      *q = &c;  // indirect-warning {{local variable 'c' does not live long enough}}
+    }           // indirect-note {{local variable 'c' is destroyed here}}
+  }
+}
+
+struct [[gsl::Pointer(MyObj)]] ByValueAssignView {
+  ByValueAssignView();
+  ByValueAssignView(const MyObj &o [[clang::lifetimebound]]);
+  ByValueAssignView operator=(ByValueAssignView);
+};
+
+// The by-value result of the store holds the stored value.
+ByValueAssignView test_assign_through_ptr_by_value_result() {
+  ByValueAssignView v;
+  ByValueAssignView *pv = &v;
+  MyObj local;
+  return (*pv = local); // indirect-warning {{stack memory associated with local variable 'local' is returned}} \
+                        // indirect-note {{returned here}}
+}
+
+struct [[gsl::Pointer(MyObj)]] PtrMemberView {
+  PtrMemberView(const MyObj &);
+  int *p;
+  void use() const;
+};
+
+// `&v.p` holds a loan of all of `v`, but the store only writes its member.
+void test_assign_through_ptr_to_member() {
+  MyObj obj;
+  PtrMemberView v(obj);
+  int **pp = &v.p;
+  {
+    int c = 3;
+    *pp = &c;
+  }
+  v.use();
+}
+
+void test_assign_view_through_ptr() {
+  std::string_view v;
+  std::string_view *pv = &v;
+  {
+    std::string s = "a";
+    *pv = s;    // indirect-warning {{local variable 's' does not live long enough}}
+  }             // indirect-note {{local variable 's' is destroyed here}}
+  (void)v.data(); // indirect-note {{later used here}}
+}
+
+void test_assign_view_through_ptr_arrow() {
+  std::string_view v;
+  std::string_view *pv = &v;
+  {
+    std::string s = "a";
+    pv->operator=(s); // indirect-warning {{local variable 's' does not live long enough}}
+  }                   // indirect-note {{local variable 's' is destroyed here}}
+  (void)v.data();     // indirect-note {{later used here}}
+}
+
+void test_assign_through_triple_ptr() {
+  int a = 1;
+  int* p = &a;
+  int** pp = &p;
+  int*** ppp = &pp;
+  {
+    int c = 3;
+    **ppp = &c; // indirect-warning {{local variable 'c' does not live long enough}}
+  }             // indirect-note {{local variable 'c' is destroyed here}}
+  use(*p);      // indirect-note {{later used here}}
+}
+
+void set_view(std::string_view *res,
+              const std::string &s [[clang::lifetime_capture_by(res)]]);
+
+void test_capture_into_view_through_ptr() {
+  std::string_view v;
+  {
+    std::string s = "a";
+    set_view(&v, s); // indirect-warning {{local variable 's' does not live long enough}}
+  }                  // indirect-note {{local variable 's' is destroyed here}}
+  (void)v.data();    // indirect-note {{later used here}}
+}
+
+void set_ptr(int ***res, int **in [[clang::lifetime_capture_by(res)]]);
+
+// The capture stores every level of the captured value.
+void test_capture_double_ptr_through_ptr() {
+  int **pp = nullptr;
+  int *p = nullptr;
+  {
+    int c = 3;
+    p = &c;          // indirect-warning {{local variable 'c' does not live long enough}}
+    set_ptr(&pp, &p);
+  }                  // indirect-note {{local variable 'c' is destroyed here}}
+  use(**pp);         // indirect-note {{later used here}}
 }
 
 int** test_ternary_double_ptr(bool cond) {
@@ -4740,24 +4985,34 @@ void test_reference_to_view() {
   use(v);             // expected-note {{later used here}}
 }
 
-// FIXME: Add special handling for multi-level pointers and lvalue expressions which are not DeclRefExpr.
 void set2(MyObj** res, const MyObj& in [[clang::lifetime_capture_by(res)]]);
 
 void test_pointer_to_pointer() {
   MyObj *ptr = nullptr;
   {
     MyObj local;
-    set2(&ptr, local);
-  }
-  use(ptr);
+    set2(&ptr, local); // indirect-warning {{local variable 'local' does not live long enough}}
+  }                    // indirect-note {{local variable 'local' is destroyed here}}
+  use(ptr);            // indirect-note {{later used here}}
 }
 
+// FIXME: A store into the storage a parameter points to is not tracked.
 void test_pointer_to_pointer_2(MyObj **ptr) {
   {
     MyObj local;
     set2(ptr, local);
   }
   use(ptr);
+}
+
+void test_pointer_to_pointer_3() {
+  MyObj *ptr = nullptr;
+  MyObj **pp = &ptr;
+  {
+    MyObj local;
+    set2(pp, local); // indirect-warning {{local variable 'local' does not live long enough}}
+  }                  // indirect-note {{local variable 'local' is destroyed here}}
+  use(ptr);          // indirect-note {{later used here}}
 }
 
 void set3(MyObj*& res, const MyObj& in [[clang::lifetime_capture_by(res)]]);

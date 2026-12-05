@@ -30,7 +30,7 @@ using ::testing::UnorderedElementsAreArray;
 // and provide an interface for querying the results.
 class LifetimeTestRunner {
 public:
-  LifetimeTestRunner(llvm::StringRef Code) {
+  LifetimeTestRunner(llvm::StringRef Code, bool ModelIndirectStores) {
     std::string FullCode = R"(
       #define POINT(name) void("__lifetime_test_point_" #name)
 
@@ -48,6 +48,9 @@ public:
 
     Inputs = TestInputs(FullCode);
     Inputs.Language = TestLanguage::Lang_CXX20;
+    if (ModelIndirectStores)
+      Inputs.ExtraArgs.push_back(
+          "-fexperimental-lifetime-safety-indirect-stores");
     AST = std::make_unique<clang::TestAST>(Inputs);
     ASTCtx = &AST->context();
 
@@ -483,8 +486,8 @@ MATCHER_P(HasLoanToATemporary, Annotation, "") {
 // Base test fixture to manage the runner and helper.
 class LifetimeAnalysisTest : public ::testing::Test {
 protected:
-  void SetupTest(llvm::StringRef Code) {
-    Runner = std::make_unique<LifetimeTestRunner>(Code);
+  void SetupTest(llvm::StringRef Code, bool ModelIndirectStores = false) {
+    Runner = std::make_unique<LifetimeTestRunner>(Code, ModelIndirectStores);
     Helper = std::make_unique<LifetimeTestHelper>(*Runner);
   }
 
@@ -625,6 +628,36 @@ TEST_F(LifetimeAnalysisTest, ReassignInIf) {
   EXPECT_THAT(Origin("p"), HasLoansTo({"s1"}, "before_if"));
   EXPECT_THAT(Origin("p"), HasLoansTo({"s2"}, "after_reassign"));
   EXPECT_THAT(Origin("p"), HasLoansTo({"s1", "s2"}, "after_if"));
+}
+
+TEST_F(LifetimeAnalysisTest, AssignThroughPointer) {
+  SetupTest(R"(
+    void target() {
+      MyObj s1, s2;
+      MyObj* p = &s1;
+      MyObj** pp = &p;
+      *pp = &s2;
+      POINT(after_store);
+    }
+  )",
+            /*ModelIndirectStores=*/true);
+  // FIXME: The store surely overwrites `p`, so `s1` should not remain.
+  EXPECT_THAT(Origin("p"), HasLoansTo({"s1", "s2"}, "after_store"));
+}
+
+TEST_F(LifetimeAnalysisTest, AssignThroughConditionalPointer) {
+  SetupTest(R"(
+    void target(bool cond) {
+      MyObj s1, s2, s3;
+      MyObj* p = &s1;
+      MyObj* q = &s2;
+      *(cond ? &p : &q) = &s3;
+      POINT(after_store);
+    }
+  )",
+            /*ModelIndirectStores=*/true);
+  EXPECT_THAT(Origin("p"), HasLoansTo({"s1", "s3"}, "after_store"));
+  EXPECT_THAT(Origin("q"), HasLoansTo({"s2", "s3"}, "after_store"));
 }
 
 TEST_F(LifetimeAnalysisTest, AssignInSwitch) {

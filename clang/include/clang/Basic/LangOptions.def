@@ -538,6 +538,8 @@ LANGOPT(EnableLifetimeSafetyInference, 1, 0, Benign, "Lifetime safety inference 
 // TODO: Remove flag and default to end-of-TU analysis for lifetime safety after performance validation.
 LANGOPT(EnableLifetimeSafetyTUAnalysis, 1, 0, Benign, "Lifetime safety at translation-unit end, analyzing functions in call graph post-order for C++")
 
+LANGOPT(EnableLifetimeSafetyIndirectStores, 1, 0, Benign, "Lifetime safety modeling of stores through lvalues that are not variables or members")
+
 LANGOPT(PreserveVec3Type, 1, 0, NotCompatible, "Preserve 3-component vector type")
 LANGOPT(Reflection      , 1, 0, NotCompatible, "C++26 Reflection")
 

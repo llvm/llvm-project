@@ -1,5 +1,6 @@
 // RUN: %clang_cc1 -fsyntax-only -Wlifetime-safety -Wno-dangling -Wno-varargs -Wno-non-pod-varargs -verify %s
 // RUN: %clang_cc1 -fsyntax-only -Werror=lifetime-safety -Wno-dangling -Wno-varargs -Wno-non-pod-varargs -fno-lifetime-safety-c %s
+// RUN: %clang_cc1 -fsyntax-only -fexperimental-lifetime-safety-indirect-stores -Wlifetime-safety -Wno-dangling -Wno-varargs -Wno-non-pod-varargs -verify=expected,indirect %s
 
 int *identity(int *p __attribute__((lifetimebound))) { return p; }
 
@@ -27,6 +28,28 @@ void chained_assignment(void) {
     p = q = r = &i; // expected-warning {{local variable 'i' does not live long enough}}
   }                 // expected-note {{local variable 'i' is destroyed here}}
   (void)*p;         // expected-note {{later used here}}
+}
+
+void assign_through_pointer(int cond) {
+  int a, b;
+  int *p = &a, *q = &b;
+  int **pp = &p, **qq = &q;
+  {
+    int i;
+    *(cond ? pp : qq) = &i; // indirect-warning {{local variable 'i' does not live long enough}}
+  }                         // indirect-note {{local variable 'i' is destroyed here}}
+  (void)*q;                 // indirect-note {{later used here}}
+}
+
+void assign_through_pointer_result(void) {
+  int a;
+  int *p = &a, *r;
+  int **pp = &p;
+  {
+    int i;
+    r = (*pp = &i); // indirect-warning {{local variable 'i' does not live long enough}}
+  }                 // indirect-note {{local variable 'i' is destroyed here}}
+  (void)*r;         // indirect-note {{later used here}}
 }
 
 void conditional_branch(int cond) {

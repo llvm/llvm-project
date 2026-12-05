@@ -34,7 +34,10 @@ public:
                  const LifetimeSafetyOpts &LSOpts)
       : FactMgr(FactMgr), AC(AC), LSOpts(LSOpts),
         IsCMode(!AC.getASTContext().getLangOpts().CPlusPlus &&
-                !AC.getASTContext().getLangOpts().ObjC) {}
+                !AC.getASTContext().getLangOpts().ObjC),
+        ModelIndirectStores(AC.getASTContext()
+                                .getLangOpts()
+                                .EnableLifetimeSafetyIndirectStores) {}
 
   void run();
 
@@ -84,6 +87,16 @@ private:
   /// through the result of `b = c`.
   void handleAssignment(const Expr *TargetExpr, const Expr *LHSExpr,
                         const Expr *RHSExpr);
+
+  /// Models a store of \p RHSList into the storage named by the loans of
+  /// \p LHSStorage, an lvalue of type \p DestType that is not a single known
+  /// variable, e.g., `*p` or `c ? x : y`.
+  void handleDynamicStore(const Expr *TargetExpr, OriginList *LHSStorage,
+                          OriginList *RHSList, QualType DestType);
+
+  /// Returns true if the `operator=` called by \p CE on an object of type
+  /// \p ObjTy propagates origins like an assignment.
+  bool assignmentPropagatesOrigins(const CallExpr *CE, QualType ObjTy);
 
   /// Models a call to an overloaded `operator=`, spelled `a = b` or
   /// `a.operator=(b)`, as an assignment. Returns true if the call was modeled
@@ -203,6 +216,7 @@ private:
       ImplicitObjectFieldLists;
   const CFGBlock *CurrentBlock;
   bool IsCMode = false;
+  bool ModelIndirectStores = false;
 };
 
 } // namespace clang::lifetimes::internal

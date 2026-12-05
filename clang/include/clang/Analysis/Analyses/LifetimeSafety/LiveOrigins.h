@@ -31,6 +31,8 @@
 
 namespace clang::lifetimes::internal {
 
+class LoanPropagationAnalysis;
+
 using CausingFactType =
     ::llvm::PointerUnion<const UseFact *, const OriginEscapesFact *>;
 
@@ -90,8 +92,10 @@ struct LiveOriginSet {
 
 class LiveOriginsAnalysis {
 public:
+  /// \p LPA resolves the variables written by each DynamicStoreFact.
   LiveOriginsAnalysis(const CFG &C, AnalysisDeclContext &AC, FactManager &F,
-                      LivenessMap::Factory &SF);
+                      LivenessMap::Factory &SF,
+                      const LoanPropagationAnalysis &LPA);
   ~LiveOriginsAnalysis();
 
   /// Returns the set of origins that are live at a specific program point,

@@ -123,6 +123,9 @@ public:
     InvalidateOrigin,
     /// All loans of an origin are cleared.
     KillOrigin,
+    /// A store through an lvalue whose storage is only known from its loans
+    /// (e.g., `*p = q` or `(c ? p : q) = r`).
+    DynamicStore,
   };
 
 private:
@@ -452,6 +455,45 @@ public:
             const LoanPropagationAnalysis *LPA = nullptr) const override;
 };
 
+/// A store through an lvalue that is not a single known variable, e.g.,
+/// `*p = q` or `(c ? p : q) = r`. Loan propagation adds the stored loans to
+/// each variable named by the loans of the lvalue's outer origin.
+///
+/// FIXME: Replace the loans of a variable the store surely writes.
+class DynamicStoreFact : public Fact {
+  /// The outer origin of the lvalue written.
+  OriginID DestStorage;
+  const OriginList *Src;
+  /// The canonical unqualified type written. Only a variable of this type is
+  /// written as a whole.
+  ///
+  /// FIXME: Loans do not name subobjects, so a loan of a variable may also
+  /// designate a member, an array element or a base of it.
+  QualType DestType;
+
+public:
+  static bool classof(const Fact *F) {
+    return F->getKind() == Kind::DynamicStore;
+  }
+
+  DynamicStoreFact(OriginID DestStorage, const OriginList *Src,
+                   QualType DestType)
+      : Fact(Kind::DynamicStore), DestStorage(DestStorage), Src(Src),
+        DestType(DestType.getCanonicalType().getUnqualifiedType()) {
+    assert(Src && "A store must store some origins");
+  }
+
+  OriginID getDestStorageOrigin() const { return DestStorage; }
+  const OriginList *getSrcOrigins() const { return Src; }
+
+  /// Returns the variable the store writes when its lvalue is the storage
+  /// named by \p AP, or nullptr if it does not write a whole variable.
+  const ValueDecl *getWrittenVariable(const AccessPath &AP) const;
+
+  void dump(llvm::raw_ostream &OS, const LoanManager &, const OriginManager &OM,
+            const LoanPropagationAnalysis *LPA = nullptr) const override;
+};
+
 class FactManager {
 public:
   FactManager(const AnalysisDeclContext &AC, const CFG &Cfg,
@@ -505,9 +547,10 @@ public:
 
   unsigned getNumFacts() const { return NextFactID.Value; }
 
-  /// Returns the origins that are referenced from more than one basic block.
-  /// Only those need to survive block boundaries in the dataflow analyses; the
-  /// rest are block-local.
+  /// Returns the origins that are referenced from more than one basic block,
+  /// and, in a function with a DynamicStoreFact, the origins of every borrowed
+  /// variable. Only those need to survive block boundaries in the dataflow
+  /// analyses; the rest are block-local.
   const llvm::BitVector &getPersistentOrigins() const {
     assert(PersistentOrigins.size() == OriginMgr.getNumOrigins() &&
            "persistent origins have not been computed");

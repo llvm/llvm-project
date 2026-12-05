@@ -1,7 +1,8 @@
 // RUN: %clang_cc1 -fsyntax-only -Wlifetime-safety -Wno-dangling -verify %s
+// RUN: %clang_cc1 -fsyntax-only -fexperimental-lifetime-safety-indirect-stores -Wlifetime-safety -Wno-dangling -verify=expected,indirect %s
 #include "Inputs/lifetime-analysis.h"
 
-int *global; // expected-note 12 {{this global dangles}}
+int *global; // expected-note 12 {{this global dangles}} indirect-note {{this global dangles}}
 int *global_backup; // expected-note {{this global dangles}}
 
 std::string_view global_view; // expected-note 2 {{this global dangles}}
@@ -46,6 +47,12 @@ void store_then_clear() {
   int local;
   global = &local;
   global = nullptr;
+}
+
+void store_local_in_global_through_pointer() {
+  int local;
+  int **pp = &global;
+  *pp = &local; // indirect-warning {{stack memory associated with local variable 'local' escapes to the global variable 'global' which will dangle}}
 }
 
 void dangling_static_field() {
