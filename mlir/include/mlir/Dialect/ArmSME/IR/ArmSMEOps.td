@@ -1390,8 +1390,8 @@ def FP8FmopaZa16Op
   let summary = "FP8 sum of 2 outer products and accumulate into a FP16 tile";
 
   let description = [{
-    The `i8` elements are FP8 values whose format (E4M3 or E5M2) is selected
-    through the FPMR register at run time.
+    The `i8` elements are FP8 values; their format and the result scaling are
+    selected through the FPMR register at run time.
 
     Example:
     ```mlir
@@ -1400,7 +1400,7 @@ def FP8FmopaZa16Op
 
     | Spec | Features |
     | ---- | -------- |
-    | FMOPA (widening, 2-way, FP8 to FP16) | +sme2, +sme-f8f16 |
+    | [FMOPA (widening, 2-way, FP8 to FP16)](https://support.arm.com/documentation/111108/2026-09/SME-Instructions/FMOPA--widening--2-way--FP8-to-FP16---8-bit-floating-point-sum-of-outer-products-to-half-precision--accumulating-) | +sme2, +sme-f8f16 |
   }];
 }
 
@@ -1411,8 +1411,8 @@ def FP8FmopaZa32Op
   let summary = "FP8 sum of 4 outer products and accumulate into a FP32 tile";
 
   let description = [{
-    The `i8` elements are FP8 values whose format (E4M3 or E5M2) is selected
-    through the FPMR register at run time.
+    The `i8` elements are FP8 values; their format and the result scaling are
+    selected through the FPMR register at run time.
 
     Example:
     ```mlir
@@ -1421,7 +1421,7 @@ def FP8FmopaZa32Op
 
     | Spec | Features |
     | ---- | -------- |
-    | FMOPA (widening, 4-way, FP8 to FP32) | +sme2, +sme-f8f32 |
+    | [FMOPA (widening, 4-way)](https://support.arm.com/documentation/111108/2026-09/SME-Instructions/FMOPA--widening--4-way---8-bit-floating-point-sum-of-outer-products-to-single-precision--accumulating-) | +sme2, +sme-f8f32 |
   }];
 }
 
