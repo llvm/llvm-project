@@ -119,6 +119,8 @@ public:
   virtual bool shouldPrintDebugLocationInline(const DILocation *) const {
     return false;
   }
+
+  bool needsDLConversion() const;
   virtual bool shouldPrintFLDebugLocationInline(const Function *,
                                                 FLDebugLoc) const;
 };
