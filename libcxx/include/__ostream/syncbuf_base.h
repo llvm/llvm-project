@@ -49,7 +49,7 @@ private:
   bool __emit_on_sync_;
 
 #  ifdef _LIBCPP_ABI_SYNCBUF_MANIP_VIRTUAL
-  _LIBCPP_HIDE_FROM_ABI_VIRTUAL __syncbuf_base* __get_syncbuf_base() override final { return this; }
+  _LIBCPP_HIDE_FROM_ABI_VIRTUAL __syncbuf_base* __get_syncbuf_base() final { return this; }
 #  endif
 
   template <class, class, class>
