@@ -30,6 +30,8 @@
 //   void __store(_Tp __val, memory_order __order) noexcept;
 //   _Tp __load(memory_order __order) const volatile noexcept;
 //   _Tp __load(memory_order __order) const noexcept;
+//   void __load_inplace(_Tp* __dst, memory_order __order) const volatile noexcept;
+//   void __load_inplace(_Tp* __dst, memory_order __order) const noexcept;
 //   _Tp __exchange(_Tp __value, memory_order __order) volatile noexcept;
 //   _Tp __exchange(_Tp __value, memory_order __order) noexcept;
 //   bool __compare_exchange_strong(_Tp* __expected, _Tp __value, memory_order __success, memory_order __failure) volatile noexcept;

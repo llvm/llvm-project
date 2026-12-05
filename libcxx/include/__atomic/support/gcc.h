@@ -87,6 +87,14 @@ struct __cxx_atomic_base_impl {
     return __ret;
   }
 
+  void __load_inplace(_Tp* __dst, memory_order __order) const volatile {
+    ::__atomic_load(std::addressof(__value_), __dst, std::__to_gcc_order(__order));
+  }
+
+  void __load_inplace(_Tp* __dst, memory_order __order) const {
+    ::__atomic_load(std::addressof(__value_), __dst, std::__to_gcc_order(__order));
+  }
+
   _Tp __exchange(_Tp __value, memory_order __order) volatile {
     _Tp __ret;
     std::__clear_padding_if_needed(__value);

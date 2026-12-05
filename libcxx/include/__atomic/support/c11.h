@@ -72,6 +72,18 @@ struct __cxx_atomic_base_impl {
         const_cast<__ptr_type>(std::addressof(__atomic_value_)), static_cast<__memory_order_underlying_t>(__order));
   }
 
+  void __load_inplace(_Tp* __dst, memory_order __order) const volatile _NOEXCEPT {
+    using __ptr_type = __remove_const_t<decltype(__atomic_value_)>*;
+    *__dst           = __c11_atomic_load(
+        const_cast<__ptr_type>(std::addressof(__atomic_value_)), static_cast<__memory_order_underlying_t>(__order));
+  }
+
+  void __load_inplace(_Tp* __dst, memory_order __order) const _NOEXCEPT {
+    using __ptr_type = __remove_const_t<decltype(__atomic_value_)>*;
+    *__dst           = __c11_atomic_load(
+        const_cast<__ptr_type>(std::addressof(__atomic_value_)), static_cast<__memory_order_underlying_t>(__order));
+  }
+
   _Tp __exchange(_Tp __value, memory_order __order) volatile _NOEXCEPT {
     std::__clear_padding_if_needed(__value);
     return __c11_atomic_exchange(
