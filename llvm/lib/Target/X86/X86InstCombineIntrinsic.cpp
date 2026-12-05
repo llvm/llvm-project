@@ -206,8 +206,7 @@ static Value *simplifyX86immShift(const IntrinsicInst &II,
   // to zero and arithmetic shifts are clamped to (BitWidth - 1).
   if (IsImm) {
     assert(AmtVT->isIntegerTy(32) && "Unexpected shift-by-immediate type");
-    KnownBits KnownAmtBits =
-        llvm::computeKnownBits(Amt, II.getDataLayout());
+    KnownBits KnownAmtBits = llvm::computeKnownBits(Amt, II.getDataLayout());
     if (KnownAmtBits.getMaxValue().ult(BitWidth)) {
       Amt = Builder.CreateZExtOrTrunc(Amt, SVT);
       Amt = Builder.CreateVectorSplat(VWidth, Amt);
@@ -230,10 +229,10 @@ static Value *simplifyX86immShift(const IntrinsicInst &II,
     unsigned NumAmtElts = cast<FixedVectorType>(AmtVT)->getNumElements();
     APInt DemandedLower = APInt::getOneBitSet(NumAmtElts, 0);
     APInt DemandedUpper = APInt::getBitsSet(NumAmtElts, 1, NumAmtElts / 2);
-    KnownBits KnownLowerBits = llvm::computeKnownBits(
-        Amt, DemandedLower, II.getDataLayout());
-    KnownBits KnownUpperBits = llvm::computeKnownBits(
-        Amt, DemandedUpper, II.getDataLayout());
+    KnownBits KnownLowerBits =
+        llvm::computeKnownBits(Amt, DemandedLower, II.getDataLayout());
+    KnownBits KnownUpperBits =
+        llvm::computeKnownBits(Amt, DemandedUpper, II.getDataLayout());
     if (KnownLowerBits.getMaxValue().ult(BitWidth) &&
         (DemandedUpper.isZero() || KnownUpperBits.isZero())) {
       SmallVector<int, 16> ZeroSplat(VWidth, 0);
@@ -350,8 +349,7 @@ static Value *simplifyX86varShift(const IntrinsicInst &II,
 
   // If the shift amount is guaranteed to be in-range we can replace it with a
   // generic shift.
-  KnownBits KnownAmt =
-      llvm::computeKnownBits(Amt, II.getDataLayout());
+  KnownBits KnownAmt = llvm::computeKnownBits(Amt, II.getDataLayout());
   if (KnownAmt.getMaxValue().ult(BitWidth)) {
     return (LogicalShift ? (ShiftLeft ? Builder.CreateShl(Vec, Amt)
                                       : Builder.CreateLShr(Vec, Amt))
@@ -2177,6 +2175,40 @@ static bool simplifyX86VPERMMask(Instruction *II, bool IsBinary,
   KnownBits KnownMask(EltSizeInBits);
   return IC.SimplifyDemandedBits(II, /*OpNo=*/1, DemandedMask, KnownMask);
 }
+static Value *simplifyX86psign(const IntrinsicInst &II,
+                               InstCombiner::BuilderTy &Builder,
+                               const APInt &DemandedElts) {
+  Value *Vec = II.getArgOperand(0);
+  Value *Sign = II.getArgOperand(1);
+
+  // PSIGN(X, X) is equivalent to abs(X).
+  if (Vec == Sign)
+    return Builder.CreateBinaryIntrinsic(Intrinsic::abs, Vec,
+                                         Builder.getFalse());
+
+  // PSIGN(X, 0) produces zero.
+  if (match(Sign, m_Zero()))
+    return Constant::getNullValue(II.getType());
+
+  // Determine what is known about the sign operand.
+  KnownBits Known =
+      llvm::computeKnownBits(Sign, DemandedElts, II.getDataLayout());
+
+  // All demanded sign elements are zero.
+  if (Known.isZero())
+    return Constant::getNullValue(II.getType());
+
+  // All demanded sign elements are negative.
+  if (Known.isNegative())
+    return Builder.CreateNeg(Vec);
+
+  // All demanded sign elements are positive.
+  // A known set bit guarantees that none of them is zero.
+  if (Known.isNonNegative() && !Known.getMinValue().isZero())
+    return Vec;
+
+  return nullptr;
+}
 
 std::optional<Instruction *>
 X86TTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
@@ -2640,7 +2672,21 @@ X86TTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
       return IC.replaceInstUsesWith(II, V);
     }
     break;
+  case Intrinsic::x86_ssse3_psign_b_128:
+  case Intrinsic::x86_ssse3_psign_d_128:
+  case Intrinsic::x86_ssse3_psign_w_128:
+  case Intrinsic::x86_avx2_psign_b:
+  case Intrinsic::x86_avx2_psign_d:
+  case Intrinsic::x86_avx2_psign_w: {
+    unsigned VWidth = cast<FixedVectorType>(II.getType())->getNumElements();
 
+    APInt DemandedElts = APInt::getAllOnes(VWidth);
+
+    if (Value *V = simplifyX86psign(II, IC.Builder, DemandedElts))
+      return IC.replaceInstUsesWith(II, V);
+
+    break;
+  }
   case Intrinsic::x86_pclmulqdq:
   case Intrinsic::x86_pclmulqdq_256:
   case Intrinsic::x86_pclmulqdq_512: {
@@ -2902,8 +2948,8 @@ X86TTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
       // Bail if the shuffle was irregular or contains undefs.
       int NumElts = cast<FixedVectorType>(MaskSrc->getType())->getNumElements();
       if (NumElts < (int)ShuffleMask.size() || !isPowerOf2_32(NumElts) ||
-          any_of(ShuffleMask,
-                 [NumElts](int M) { return M < 0 || M >= NumElts; }))
+          any_of(
+              ShuffleMask, [NumElts](int M) { return M < 0 || M >= NumElts; }))
         break;
       Mask = InstCombiner::peekThroughBitcast(MaskSrc);
     }
@@ -3161,6 +3207,29 @@ std::optional<Value *> X86TTIImpl::simplifyDemandedVectorEltsIntrinsic(
         simplifyAndSetOp) const {
   unsigned VWidth = cast<FixedVectorType>(II.getType())->getNumElements();
   switch (II.getIntrinsicID()) {
+  case Intrinsic::x86_ssse3_psign_b_128:
+  case Intrinsic::x86_ssse3_psign_d_128:
+  case Intrinsic::x86_ssse3_psign_w_128:
+  case Intrinsic::x86_avx2_psign_b:
+  case Intrinsic::x86_avx2_psign_d:
+  case Intrinsic::x86_avx2_psign_w: {
+    if (DemandedElts.isZero())
+      break;
+
+    // Simplify the data operand for demanded elements.
+    simplifyAndSetOp(&II, 0, DemandedElts, UndefElts);
+
+    // Simplify the sign operand for demanded elements.
+    simplifyAndSetOp(&II, 1, DemandedElts, UndefElts2);
+
+    // Do not use sign-based folds if a demanded sign element is undef.
+    if (!(DemandedElts & UndefElts2).isZero())
+      break;
+
+    if (Value *V = simplifyX86psign(II, IC.Builder, DemandedElts))
+      return V;
+    break;
+  }
   default:
     break;
   case Intrinsic::x86_xop_vfrcz_ss:
