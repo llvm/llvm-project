@@ -125,6 +125,9 @@ static std::string CudaBinaryPath;
 /// Mutex lock to protect writes to shared TempFiles in parallel.
 static std::mutex TempFilesMutex;
 
+/// Serializes warnings emitted by device links that run in parallel.
+static std::mutex WarningMutex;
+
 /// Temporary files created by the linker wrapper.
 static std::list<SmallString<128>> TempFiles;
 
@@ -597,6 +600,8 @@ Expected<StringRef> clang(ArrayRef<StringRef> InputFiles, const ArgList &Args,
     CmdArgs.push_back("--sycl-link");
     for (const std::string &Device : Devices)
       CmdArgs.append({"-Xlinker", Args.MakeArgString("--code=" + Device)});
+    if (Args.hasArg(OPT_no_embed_virtual_arch))
+      CmdArgs.append({"-Xlinker", "--no-embed-virtual-arch"});
   }
 
   for (StringRef Arg : Args.getAllArgValues(OPT_linker_arg_EQ))
@@ -1096,6 +1101,38 @@ DerivedArgList getLinkerArgs(ArrayRef<OffloadFile> Input,
   for (StringRef Device : getCodeDevices(Binary))
     DAL.AddJoinedArg(nullptr, Tbl.getOption(OPT_code_EQ),
                      Args.MakeArgString(Device));
+
+  // Pass --no-embed-virtual-arch only if there is at least one non-generic
+  // image (generic ones, arch=generic, come from objects compiled without
+  // --offload-arch), and all of them ask to drop the virtual architecture
+  // code. A missing "embed-virtual-arch" entry means the default for the
+  // image's offload kind.
+  size_t NumNonGenericImages = 0;
+  size_t NumNonGenericAskingToDrop = 0;
+  for (const OffloadFile &File : Input) {
+    const OffloadBinary &Image = *File.getBinary();
+    if (Image.getArch() == "generic")
+      continue;
+    ++NumNonGenericImages;
+    StringRef Embed = Image.getString("embed-virtual-arch");
+    bool KeepsVirtualArch =
+        Embed.empty() ? embedsVirtualArchByDefault(Image.getOffloadKind())
+                      : Embed != "0";
+    if (!KeepsVirtualArch)
+      ++NumNonGenericAskingToDrop;
+  }
+  if (NumNonGenericImages > 0 &&
+      NumNonGenericAskingToDrop == NumNonGenericImages) {
+    DAL.AddFlagArg(nullptr, Tbl.getOption(OPT_no_embed_virtual_arch));
+  } else if (NumNonGenericAskingToDrop > 0) {
+    std::scoped_lock<std::mutex> Lock(WarningMutex);
+    raw_ostream &Warning = WithColor::warning(errs(), LinkerExecutable);
+    Warning << "not all device images for '" << Binary.getArch() << "'";
+    if (StringRef Code = Binary.getString("code"); !Code.empty())
+      Warning << " with code '" << Code << "'";
+    Warning << " were compiled with --no-offload-embed-virtual-arch; keeping "
+               "the virtual architecture code\n";
+  }
 
   // If every input file is bitcode we have whole program visibility as we
   // do only support static linking with bitcode.
