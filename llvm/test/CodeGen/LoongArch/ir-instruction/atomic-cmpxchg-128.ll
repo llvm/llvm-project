@@ -34,10 +34,13 @@ define void @cmpxchg_i128_acquire_acquire(ptr %ptr, i128 %cmp, i128 %val) nounwi
 ; LA64-SCQ-NEXT:    move $a7, $a3
 ; LA64-SCQ-NEXT:    sc.q $a7, $a4, $a0
 ; LA64-SCQ-NEXT:    beq $a7, $zero, .LBB0_1
-; LA64-SCQ-NEXT:    b .LBB0_4
-; LA64-SCQ-NEXT:  .LBB0_3:
-; LA64-SCQ-NEXT:    dbar 20
-; LA64-SCQ-NEXT:  .LBB0_4:
+; LA64-SCQ-NEXT:    b .LBB0_5
+; LA64-SCQ-NEXT:  .LBB0_3: # in Loop: Header=BB0_1 Depth=1
+; LA64-SCQ-NEXT:    move $a7, $a5
+; LA64-SCQ-NEXT:    sc.q $a7, $a6, $a0
+; LA64-SCQ-NEXT:    beq $a7, $zero, .LBB0_1
+; LA64-SCQ-NEXT:  # %bb.4:
+; LA64-SCQ-NEXT:  .LBB0_5:
 ; LA64-SCQ-NEXT:    ret
   %res = cmpxchg ptr %ptr, i128 %cmp, i128 %val acquire acquire
   ret void
@@ -74,10 +77,13 @@ define void @cmpxchg_i128_acquire_monotonic(ptr %ptr, i128 %cmp, i128 %val) noun
 ; LA64-SCQ-NEXT:    move $a7, $a3
 ; LA64-SCQ-NEXT:    sc.q $a7, $a4, $a0
 ; LA64-SCQ-NEXT:    beq $a7, $zero, .LBB1_1
-; LA64-SCQ-NEXT:    b .LBB1_4
-; LA64-SCQ-NEXT:  .LBB1_3:
-; LA64-SCQ-NEXT:    dbar 20
-; LA64-SCQ-NEXT:  .LBB1_4:
+; LA64-SCQ-NEXT:    b .LBB1_5
+; LA64-SCQ-NEXT:  .LBB1_3: # in Loop: Header=BB1_1 Depth=1
+; LA64-SCQ-NEXT:    move $a7, $a5
+; LA64-SCQ-NEXT:    sc.q $a7, $a6, $a0
+; LA64-SCQ-NEXT:    beq $a7, $zero, .LBB1_1
+; LA64-SCQ-NEXT:  # %bb.4:
+; LA64-SCQ-NEXT:  .LBB1_5:
 ; LA64-SCQ-NEXT:    ret
   %res = cmpxchg ptr %ptr, i128 %cmp, i128 %val acquire monotonic
   ret void
@@ -116,10 +122,13 @@ define i128 @cmpxchg_i128_acquire_acquire_reti128(ptr %ptr, i128 %cmp, i128 %val
 ; LA64-SCQ-NEXT:    move $a7, $a3
 ; LA64-SCQ-NEXT:    sc.q $a7, $a4, $a0
 ; LA64-SCQ-NEXT:    beq $a7, $zero, .LBB2_1
-; LA64-SCQ-NEXT:    b .LBB2_4
-; LA64-SCQ-NEXT:  .LBB2_3:
-; LA64-SCQ-NEXT:    dbar 20
-; LA64-SCQ-NEXT:  .LBB2_4:
+; LA64-SCQ-NEXT:    b .LBB2_5
+; LA64-SCQ-NEXT:  .LBB2_3: # in Loop: Header=BB2_1 Depth=1
+; LA64-SCQ-NEXT:    move $a7, $a5
+; LA64-SCQ-NEXT:    sc.q $a7, $a6, $a0
+; LA64-SCQ-NEXT:    beq $a7, $zero, .LBB2_1
+; LA64-SCQ-NEXT:  # %bb.4:
+; LA64-SCQ-NEXT:  .LBB2_5:
 ; LA64-SCQ-NEXT:    move $a0, $a5
 ; LA64-SCQ-NEXT:    move $a1, $a6
 ; LA64-SCQ-NEXT:    ret
@@ -159,10 +168,13 @@ define i1 @cmpxchg_i128_acquire_acquire_reti1(ptr %ptr, i128 %cmp, i128 %val) no
 ; LA64-SCQ-NEXT:    move $a7, $a3
 ; LA64-SCQ-NEXT:    sc.q $a7, $a4, $a0
 ; LA64-SCQ-NEXT:    beq $a7, $zero, .LBB3_1
-; LA64-SCQ-NEXT:    b .LBB3_4
-; LA64-SCQ-NEXT:  .LBB3_3:
-; LA64-SCQ-NEXT:    dbar 20
-; LA64-SCQ-NEXT:  .LBB3_4:
+; LA64-SCQ-NEXT:    b .LBB3_5
+; LA64-SCQ-NEXT:  .LBB3_3: # in Loop: Header=BB3_1 Depth=1
+; LA64-SCQ-NEXT:    move $a7, $a5
+; LA64-SCQ-NEXT:    sc.q $a7, $a6, $a0
+; LA64-SCQ-NEXT:    beq $a7, $zero, .LBB3_1
+; LA64-SCQ-NEXT:  # %bb.4:
+; LA64-SCQ-NEXT:  .LBB3_5:
 ; LA64-SCQ-NEXT:    xor $a0, $a6, $a2
 ; LA64-SCQ-NEXT:    xor $a1, $a5, $a1
 ; LA64-SCQ-NEXT:    or $a0, $a1, $a0
@@ -204,10 +216,14 @@ define void @cmpxchg_i128_monotonic_monotonic(ptr %ptr, i128 %cmp, i128 %val) no
 ; NO-LD-SEQ-SA-NEXT:    move $a7, $a3
 ; NO-LD-SEQ-SA-NEXT:    sc.q $a7, $a4, $a0
 ; NO-LD-SEQ-SA-NEXT:    beq $a7, $zero, .LBB4_1
-; NO-LD-SEQ-SA-NEXT:    b .LBB4_4
-; NO-LD-SEQ-SA-NEXT:  .LBB4_3:
+; NO-LD-SEQ-SA-NEXT:    b .LBB4_5
+; NO-LD-SEQ-SA-NEXT:  .LBB4_3: # in Loop: Header=BB4_1 Depth=1
+; NO-LD-SEQ-SA-NEXT:    move $a7, $a5
+; NO-LD-SEQ-SA-NEXT:    sc.q $a7, $a6, $a0
+; NO-LD-SEQ-SA-NEXT:    beq $a7, $zero, .LBB4_1
+; NO-LD-SEQ-SA-NEXT:  # %bb.4:
 ; NO-LD-SEQ-SA-NEXT:    dbar 1792
-; NO-LD-SEQ-SA-NEXT:  .LBB4_4:
+; NO-LD-SEQ-SA-NEXT:  .LBB4_5:
 ; NO-LD-SEQ-SA-NEXT:    ret
 ;
 ; LD-SEQ-SA-LABEL: cmpxchg_i128_monotonic_monotonic:
@@ -222,9 +238,13 @@ define void @cmpxchg_i128_monotonic_monotonic(ptr %ptr, i128 %cmp, i128 %val) no
 ; LD-SEQ-SA-NEXT:    move $a7, $a3
 ; LD-SEQ-SA-NEXT:    sc.q $a7, $a4, $a0
 ; LD-SEQ-SA-NEXT:    beq $a7, $zero, .LBB4_1
-; LD-SEQ-SA-NEXT:    b .LBB4_4
-; LD-SEQ-SA-NEXT:  .LBB4_3:
-; LD-SEQ-SA-NEXT:  .LBB4_4:
+; LD-SEQ-SA-NEXT:    b .LBB4_5
+; LD-SEQ-SA-NEXT:  .LBB4_3: # in Loop: Header=BB4_1 Depth=1
+; LD-SEQ-SA-NEXT:    move $a7, $a5
+; LD-SEQ-SA-NEXT:    sc.q $a7, $a6, $a0
+; LD-SEQ-SA-NEXT:    beq $a7, $zero, .LBB4_1
+; LD-SEQ-SA-NEXT:  # %bb.4:
+; LD-SEQ-SA-NEXT:  .LBB4_5:
 ; LD-SEQ-SA-NEXT:    ret
   %res = cmpxchg ptr %ptr, i128 %cmp, i128 %val monotonic monotonic
   ret void
@@ -262,10 +282,14 @@ define i128 @cmpxchg_i128_monotonic_monotonic_reti128(ptr %ptr, i128 %cmp, i128 
 ; NO-LD-SEQ-SA-NEXT:    move $a7, $a3
 ; NO-LD-SEQ-SA-NEXT:    sc.q $a7, $a4, $a0
 ; NO-LD-SEQ-SA-NEXT:    beq $a7, $zero, .LBB5_1
-; NO-LD-SEQ-SA-NEXT:    b .LBB5_4
-; NO-LD-SEQ-SA-NEXT:  .LBB5_3:
+; NO-LD-SEQ-SA-NEXT:    b .LBB5_5
+; NO-LD-SEQ-SA-NEXT:  .LBB5_3: # in Loop: Header=BB5_1 Depth=1
+; NO-LD-SEQ-SA-NEXT:    move $a7, $a5
+; NO-LD-SEQ-SA-NEXT:    sc.q $a7, $a6, $a0
+; NO-LD-SEQ-SA-NEXT:    beq $a7, $zero, .LBB5_1
+; NO-LD-SEQ-SA-NEXT:  # %bb.4:
 ; NO-LD-SEQ-SA-NEXT:    dbar 1792
-; NO-LD-SEQ-SA-NEXT:  .LBB5_4:
+; NO-LD-SEQ-SA-NEXT:  .LBB5_5:
 ; NO-LD-SEQ-SA-NEXT:    move $a0, $a5
 ; NO-LD-SEQ-SA-NEXT:    move $a1, $a6
 ; NO-LD-SEQ-SA-NEXT:    ret
@@ -282,9 +306,13 @@ define i128 @cmpxchg_i128_monotonic_monotonic_reti128(ptr %ptr, i128 %cmp, i128 
 ; LD-SEQ-SA-NEXT:    move $a7, $a3
 ; LD-SEQ-SA-NEXT:    sc.q $a7, $a4, $a0
 ; LD-SEQ-SA-NEXT:    beq $a7, $zero, .LBB5_1
-; LD-SEQ-SA-NEXT:    b .LBB5_4
-; LD-SEQ-SA-NEXT:  .LBB5_3:
-; LD-SEQ-SA-NEXT:  .LBB5_4:
+; LD-SEQ-SA-NEXT:    b .LBB5_5
+; LD-SEQ-SA-NEXT:  .LBB5_3: # in Loop: Header=BB5_1 Depth=1
+; LD-SEQ-SA-NEXT:    move $a7, $a5
+; LD-SEQ-SA-NEXT:    sc.q $a7, $a6, $a0
+; LD-SEQ-SA-NEXT:    beq $a7, $zero, .LBB5_1
+; LD-SEQ-SA-NEXT:  # %bb.4:
+; LD-SEQ-SA-NEXT:  .LBB5_5:
 ; LD-SEQ-SA-NEXT:    move $a0, $a5
 ; LD-SEQ-SA-NEXT:    move $a1, $a6
 ; LD-SEQ-SA-NEXT:    ret
@@ -323,10 +351,14 @@ define i1 @cmpxchg_i128_monotonic_monotonic_reti1(ptr %ptr, i128 %cmp, i128 %val
 ; NO-LD-SEQ-SA-NEXT:    move $a7, $a3
 ; NO-LD-SEQ-SA-NEXT:    sc.q $a7, $a4, $a0
 ; NO-LD-SEQ-SA-NEXT:    beq $a7, $zero, .LBB6_1
-; NO-LD-SEQ-SA-NEXT:    b .LBB6_4
-; NO-LD-SEQ-SA-NEXT:  .LBB6_3:
+; NO-LD-SEQ-SA-NEXT:    b .LBB6_5
+; NO-LD-SEQ-SA-NEXT:  .LBB6_3: # in Loop: Header=BB6_1 Depth=1
+; NO-LD-SEQ-SA-NEXT:    move $a7, $a5
+; NO-LD-SEQ-SA-NEXT:    sc.q $a7, $a6, $a0
+; NO-LD-SEQ-SA-NEXT:    beq $a7, $zero, .LBB6_1
+; NO-LD-SEQ-SA-NEXT:  # %bb.4:
 ; NO-LD-SEQ-SA-NEXT:    dbar 1792
-; NO-LD-SEQ-SA-NEXT:  .LBB6_4:
+; NO-LD-SEQ-SA-NEXT:  .LBB6_5:
 ; NO-LD-SEQ-SA-NEXT:    xor $a0, $a6, $a2
 ; NO-LD-SEQ-SA-NEXT:    xor $a1, $a5, $a1
 ; NO-LD-SEQ-SA-NEXT:    or $a0, $a1, $a0
@@ -345,9 +377,13 @@ define i1 @cmpxchg_i128_monotonic_monotonic_reti1(ptr %ptr, i128 %cmp, i128 %val
 ; LD-SEQ-SA-NEXT:    move $a7, $a3
 ; LD-SEQ-SA-NEXT:    sc.q $a7, $a4, $a0
 ; LD-SEQ-SA-NEXT:    beq $a7, $zero, .LBB6_1
-; LD-SEQ-SA-NEXT:    b .LBB6_4
-; LD-SEQ-SA-NEXT:  .LBB6_3:
-; LD-SEQ-SA-NEXT:  .LBB6_4:
+; LD-SEQ-SA-NEXT:    b .LBB6_5
+; LD-SEQ-SA-NEXT:  .LBB6_3: # in Loop: Header=BB6_1 Depth=1
+; LD-SEQ-SA-NEXT:    move $a7, $a5
+; LD-SEQ-SA-NEXT:    sc.q $a7, $a6, $a0
+; LD-SEQ-SA-NEXT:    beq $a7, $zero, .LBB6_1
+; LD-SEQ-SA-NEXT:  # %bb.4:
+; LD-SEQ-SA-NEXT:  .LBB6_5:
 ; LD-SEQ-SA-NEXT:    xor $a0, $a6, $a2
 ; LD-SEQ-SA-NEXT:    xor $a1, $a5, $a1
 ; LD-SEQ-SA-NEXT:    or $a0, $a1, $a0
