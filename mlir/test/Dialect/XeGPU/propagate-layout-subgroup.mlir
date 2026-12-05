@@ -3,9 +3,9 @@
 gpu.module @test {
   // CHECK-LABEL: gpu.func @transpose_sliced_unit_axes
   // CHECK: xegpu.load_nd
-  // CHECK-SAME: #xegpu.slice<#xegpu.layout<sg_layout = [4, 1, 1, 1], sg_data = [64, 1, 1, 64], order = [3, 1, 0, 2]>, dims = [0]>
+  // CHECK-SAME: layout = #xegpu.slice<#xegpu.layout<sg_layout = [1, 1, 4, 1], sg_data = [64, 1, 1, 64], order = [3, 1, 0, 2]>, dims = [0]>
   // CHECK: vector.transpose
-  // CHECK-SAME: #xegpu.slice<#xegpu.layout<sg_layout = [4, 1, 1, 1], sg_data = [64, 1, 64, 1], order = [2, 1, 0, 3]>, dims = [0]>
+  // CHECK-SAME: layout_result_0 = #xegpu.slice<#xegpu.layout<sg_layout = [1, 1, 1, 4], sg_data = [64, 1, 64, 1], order = [2, 1, 0, 3]>, dims = [0]>
   gpu.func @transpose_sliced_unit_axes(%metadata: memref<1x1x64xf16>, %output: memref<64x64xf16>) kernel attributes {intel_reqd_sub_group_size = 16 : i32, known_block_size = array<i32: 64, 1, 1>} {
     %desc = xegpu.create_nd_tdesc %metadata : memref<1x1x64xf16> -> !xegpu.tensor_desc<1x1x64xf16, #xegpu.block_tdesc_attr<boundary_check = false>>
     %loaded = xegpu.load_nd %desc[0, 0, 0] : !xegpu.tensor_desc<1x1x64xf16, #xegpu.block_tdesc_attr<boundary_check = false>> -> vector<1x1x64xf16>
