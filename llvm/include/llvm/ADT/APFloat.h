@@ -21,6 +21,7 @@
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/float128.h"
+#include <limits>
 #include <optional>
 
 #define APFLOAT_DISPATCH_ON_SEMANTICS(METHOD_CALL)                             \
@@ -1100,6 +1101,41 @@ struct fltSemantics {
   /* Encode the value of the given FloatRepr as a sizeInBits wide bit pattern
      as it would appear in memory. */
   APInt (*bitcastToAPInt)(FloatRepr) = nullptr;
+};
+
+/// The bit layout of the IEEE-style encoding of a format, computed from its
+/// fltSemantics.
+struct fltBitLayout {
+  /// Includes the integer bit if it is explicit (x87DoubleExtended).
+  unsigned TrailingSignificandBits;
+  unsigned ExponentBits;
+  /// A normal value with exponent E has the biased exponent E + ExponentBias.
+  int ExponentBias;
+
+  /// The widest exponent field APFloat supports, so that biased and unbiased
+  /// exponents fit in APFloatBase::ExponentType.
+  static constexpr unsigned MaxExponentBits =
+      std::numeric_limits<APFloatBase::ExponentType>::digits;
+
+  constexpr uint64_t getExponentMask() const {
+    assert(ExponentBits <= MaxExponentBits &&
+           "the exponent field is wider than APFloat supports");
+    return (uint64_t{1} << ExponentBits) - 1;
+  }
+
+  /// Sem must use the IEEE-style encoding: not the PPC double-double
+  /// semantics, nor user-provided bit conversions with a different layout.
+  static constexpr fltBitLayout get(const fltSemantics &Sem) {
+    unsigned TrailingSignificandBits =
+        Sem.precision - 1 + Sem.hasExplicitIntegerBit;
+    unsigned SignBits = Sem.hasSignedRepr ? 1 : 0;
+    unsigned ExponentBits = Sem.sizeInBits - SignBits - TrailingSignificandBits;
+    // Biased exponent 0 is reserved for zero and denormals if the format has
+    // either; otherwise it holds the smallest normal exponent.
+    int MinNormalBiasedExponent = (Sem.hasZero || Sem.hasDenormals) ? 1 : 0;
+    int ExponentBias = MinNormalBiasedExponent - Sem.minExponent;
+    return {TrailingSignificandBits, ExponentBits, ExponentBias};
+  }
 };
 
 // This is a interface class that is currently forwarding functionalities from
