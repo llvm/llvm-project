@@ -10,8 +10,6 @@
 #include "lldb/Host/ScriptInterpreterRuntimeLoader.h"
 
 #include "PythonRuntimeLoaderInternal.h"
-#include "lldb/Utility/LLDBLog.h"
-#include "lldb/Utility/Log.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/Support/DynamicLibrary.h"
 #include "llvm/Support/ErrorExtras.h"
@@ -192,8 +190,6 @@ private:
 #endif
       } else {
         m_error_message = llvm::toString(result.takeError());
-        LLDB_LOG(GetLog(LLDBLog::Host), "Python runtime load failed: {0}",
-                 m_error_message);
       }
     });
   }
