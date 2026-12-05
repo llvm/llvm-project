@@ -186,6 +186,15 @@ def SIbuffer_load_format_d16_tfe : SDNode <"AMDGPUISD::BUFFER_LOAD_FORMAT_D16_TF
                                     SDTBufferLoad,
                                     [SDNPMemOperand, SDNPHasChain, SDNPMayLoad]>;
 
+def SIbuffer_load_ushort_trunc_i16 : PatFrag<
+  (ops node:$rsrc, node:$vindex, node:$voffset, node:$soffset, node:$offset,
+       node:$auxiliary, node:$idxen),
+  (i16 (trunc (i32 (SIbuffer_load_ushort node:$rsrc, node:$vindex,
+                                         node:$voffset, node:$soffset,
+                                         node:$offset, node:$auxiliary,
+                                         node:$idxen)))),
+  [{return N->getOperand(0).hasOneUse();}]>;
+
 def SDTBufferStore : SDTypeProfile<0, 8,
     [                    // vdata
      SDTCisVT<1, v4i32>, // rsrc
