@@ -141,10 +141,11 @@ public:
   ///
   /// If \p AllowSpill is false, fail if a spill is required to make the
   /// register available, and return NoRegister.
-  LLVM_ABI Register scavengeRegisterBackwards(const TargetRegisterClass &RC,
-                                              MachineBasicBlock::iterator To,
-                                              bool RestoreAfter, int SPAdj,
-                                              bool AllowSpill = true);
+  /// If \p ExcludedReg is set, skip registers that overlap it.
+  LLVM_ABI Register scavengeRegisterBackwards(
+      const TargetRegisterClass &RC, MachineBasicBlock::iterator To,
+      bool RestoreAfter, int SPAdj, bool AllowSpill = true,
+      MCRegister ExcludedReg = MCRegister());
 
   /// Tell the scavenger a register is used.
   LLVM_ABI void setRegUsed(Register Reg,
