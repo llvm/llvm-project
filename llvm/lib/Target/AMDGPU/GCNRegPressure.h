@@ -462,6 +462,18 @@ public:
     return LastTrackedMI.isValid() ? &*LastTrackedMI : nullptr;
   }
 
+  /// Initialize PhysLiveRegUnits from a range of RegisterMaskPair entries
+  /// and update CurPressure/MaxPressure accordingly.
+  template <typename RangeT>
+  void initPhysLiveUnitsFromRegMaskPairs(RangeT &&Pairs) {
+    assert(physRegTrackingEnabled() &&
+           "physical register tracking must be enabled");
+    for (const auto &RM : Pairs)
+      if (MRI->isAllocatable(RM.PhysReg))
+        addUnitsAndIncPressure(RM.PhysReg, CurPressure);
+    MaxPressure = maxPerRegFile(MaxPressure, CurPressure);
+  }
+
   /// Restore PhysLiveRegUnits from a previously saved BitVector and update
   /// CurPressure/MaxPressure accordingly.
   void initPhysLiveUnits(const BitVector &PhysLiveUnits);
@@ -499,9 +511,26 @@ public:
 
   using GCNRPTracker::reset;
 
+  /// reset tracker at the specified slot index \p SI. If \p SeedPhysMBB is
+  /// non-null, also seed physical live-out state from that MBB's successors.
+  void reset(const MachineRegisterInfo &MRI, SlotIndex SI,
+             const MachineBasicBlock *SeedPhysMBB = nullptr) {
+    GCNRPTracker::reset(MRI, llvm::getVirtLiveRegs(SI, LIS, MRI));
+    if (SeedPhysMBB && physRegTrackingEnabled() &&
+        SeedPhysMBB->getParent()->getProperties().hasTracksLiveness())
+      initPhysLiveUnitsFromRegMaskPairs(SeedPhysMBB->liveouts());
+  }
+
   /// Resets tracker to the point just after \p MI (in program order), which can
-  /// be a debug instruction.
-  void reset(const MachineInstr &MI) { reset(MI, /*After=*/true); }
+  /// be a debug instruction. If \p SeedPhysMBB is non-null, also seed physical
+  /// live-out state from that MBB's successors.
+  void reset(const MachineInstr &MI,
+             const MachineBasicBlock *SeedPhysMBB = nullptr) {
+    GCNRPTracker::reset(MI, /*After=*/true);
+    if (SeedPhysMBB && physRegTrackingEnabled() &&
+        SeedPhysMBB->getParent()->getProperties().hasTracksLiveness())
+      initPhysLiveUnitsFromRegMaskPairs(SeedPhysMBB->liveouts());
+  }
 
   /// Move to the state of RP just before the \p MI.
   void recede(const MachineInstr &MI);
@@ -584,10 +613,12 @@ public:
   /// Reset tracker to the point before the \p MI (filling \ref VirtLiveRegs
   /// upon this point using \p VirtLiveRegsCopy if provided or LIS otherwise)
   /// point using LIS. \p End must be between the MI and the end of its parent
-  /// block (inclusive). \p returns false if the range [MI, End) is empty except
-  /// debug values.
+  /// block (inclusive). If \p SeedPhysMBB is non-null, also seed physical
+  /// live-in state from that MBB's live-in list. \p returns false if the range
+  /// [MI, End) is empty except debug values.
   bool reset(const MachineInstr &MI, MachineBasicBlock::const_iterator End,
-             const LiveRegSet *VirtLiveRegsCopy = nullptr);
+             const LiveRegSet *VirtLiveRegsCopy = nullptr,
+             const MachineBasicBlock *SeedPhysMBB = nullptr);
 
   /// Reset tracker to the point before \p MI, restoring both virtual and
   /// physical register state from saved snapshots.
