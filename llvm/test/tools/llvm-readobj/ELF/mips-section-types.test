@@ -1,0 +1,179 @@
+## Check that llvm-readobj and llvm-readelf print the names of all the MIPS
+## section types, like GNU readelf.
+
+# RUN: yaml2obj %s -o %t
+# RUN: llvm-readobj --section-headers %t | FileCheck %s --check-prefix=LLVM
+# RUN: llvm-readelf --section-headers %t | FileCheck %s --check-prefix=GNU
+
+# LLVM: Type: SHT_MIPS_LIBLIST (0x
+# LLVM: Type: SHT_MIPS_MSYM (0x
+# LLVM: Type: SHT_MIPS_CONFLICT (0x
+# LLVM: Type: SHT_MIPS_GPTAB (0x
+# LLVM: Type: SHT_MIPS_UCODE (0x
+# LLVM: Type: SHT_MIPS_DEBUG (0x
+# LLVM: Type: SHT_MIPS_REGINFO (0x
+# LLVM: Type: SHT_MIPS_PACKAGE (0x
+# LLVM: Type: SHT_MIPS_PACKSYM (0x
+# LLVM: Type: SHT_MIPS_RELD (0x
+# LLVM: Type: SHT_MIPS_IFACE (0x
+# LLVM: Type: SHT_MIPS_CONTENT (0x
+# LLVM: Type: SHT_MIPS_OPTIONS (0x
+# LLVM: Type: SHT_MIPS_SHDR (0x
+# LLVM: Type: SHT_MIPS_FDESC (0x
+# LLVM: Type: SHT_MIPS_EXTSYM (0x
+# LLVM: Type: SHT_MIPS_DENSE (0x
+# LLVM: Type: SHT_MIPS_PDESC (0x
+# LLVM: Type: SHT_MIPS_LOCSYM (0x
+# LLVM: Type: SHT_MIPS_AUXSYM (0x
+# LLVM: Type: SHT_MIPS_OPTSYM (0x
+# LLVM: Type: SHT_MIPS_LOCSTR (0x
+# LLVM: Type: SHT_MIPS_LINE (0x
+# LLVM: Type: SHT_MIPS_RFDESC (0x
+# LLVM: Type: SHT_MIPS_DELTASYM (0x
+# LLVM: Type: SHT_MIPS_DELTAINST (0x
+# LLVM: Type: SHT_MIPS_DELTACLASS (0x
+# LLVM: Type: SHT_MIPS_DWARF (0x
+# LLVM: Type: SHT_MIPS_DELTADECL (0x
+# LLVM: Type: SHT_MIPS_SYMBOL_LIB (0x
+# LLVM: Type: SHT_MIPS_EVENTS (0x
+# LLVM: Type: SHT_MIPS_TRANSLATE (0x
+# LLVM: Type: SHT_MIPS_PIXIE (0x
+# LLVM: Type: SHT_MIPS_XLATE (0x
+# LLVM: Type: SHT_MIPS_XLATE_DEBUG (0x
+# LLVM: Type: SHT_MIPS_WHIRL (0x
+# LLVM: Type: SHT_MIPS_EH_REGION (0x
+# LLVM: Type: SHT_MIPS_XLATE_OLD (0x
+# LLVM: Type: SHT_MIPS_PDR_EXCEPTION (0x
+# LLVM: Type: SHT_MIPS_XHASH (0x
+
+# GNU: s_liblist{{ +}}MIPS_LIBLIST{{ }}
+# GNU: s_msym{{ +}}MIPS_MSYM{{ }}
+# GNU: s_conflict{{ +}}MIPS_CONFLICT{{ }}
+# GNU: s_gptab{{ +}}MIPS_GPTAB{{ }}
+# GNU: s_ucode{{ +}}MIPS_UCODE{{ }}
+# GNU: s_debug{{ +}}MIPS_DEBUG{{ }}
+# GNU: s_reginfo{{ +}}MIPS_REGINFO{{ }}
+# GNU: s_package{{ +}}MIPS_PACKAGE{{ }}
+# GNU: s_packsym{{ +}}MIPS_PACKSYM{{ }}
+# GNU: s_reld{{ +}}MIPS_RELD{{ }}
+# GNU: s_iface{{ +}}MIPS_IFACE{{ }}
+# GNU: s_content{{ +}}MIPS_CONTENT{{ }}
+# GNU: s_options{{ +}}MIPS_OPTIONS{{ }}
+# GNU: s_shdr{{ +}}MIPS_SHDR{{ }}
+# GNU: s_fdesc{{ +}}MIPS_FDESC{{ }}
+# GNU: s_extsym{{ +}}MIPS_EXTSYM{{ }}
+# GNU: s_dense{{ +}}MIPS_DENSE{{ }}
+# GNU: s_pdesc{{ +}}MIPS_PDESC{{ }}
+# GNU: s_locsym{{ +}}MIPS_LOCSYM{{ }}
+# GNU: s_auxsym{{ +}}MIPS_AUXSYM{{ }}
+# GNU: s_optsym{{ +}}MIPS_OPTSYM{{ }}
+# GNU: s_locstr{{ +}}MIPS_LOCSTR{{ }}
+# GNU: s_line{{ +}}MIPS_LINE{{ }}
+# GNU: s_rfdesc{{ +}}MIPS_RFDESC{{ }}
+# GNU: s_deltasym{{ +}}MIPS_DELTASYM{{ }}
+# GNU: s_deltainst{{ +}}MIPS_DELTAINST{{ }}
+# GNU: s_deltaclass{{ +}}MIPS_DELTACLASS{{ }}
+# GNU: s_dwarf{{ +}}MIPS_DWARF{{ }}
+# GNU: s_deltadecl{{ +}}MIPS_DELTADECL{{ }}
+# GNU: s_symbol_lib{{ +}}MIPS_SYMBOL_LIB{{ }}
+# GNU: s_events{{ +}}MIPS_EVENTS{{ }}
+# GNU: s_translate{{ +}}MIPS_TRANSLATE{{ }}
+# GNU: s_pixie{{ +}}MIPS_PIXIE{{ }}
+# GNU: s_xlate{{ +}}MIPS_XLATE{{ }}
+# GNU: s_xlate_debug{{ +}}MIPS_XLATE_DEBUG{{ }}
+# GNU: s_whirl{{ +}}MIPS_WHIRL{{ }}
+# GNU: s_eh_region{{ +}}MIPS_EH_REGION{{ }}
+# GNU: s_xlate_old{{ +}}MIPS_XLATE_OLD{{ }}
+# GNU: s_pdr_exception{{ +}}MIPS_PDR_EXCEPTION{{ }}
+# GNU: s_xhash{{ +}}MIPS_XHASH{{ }}
+
+## SHT_MIPS_ABIFLAGS is checked in machine-specific-section-types.test.
+## yaml2obj requires its fields, so it is not included here.
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS32
+  Data:    ELFDATA2LSB
+  Type:    ET_REL
+  Machine: EM_MIPS
+Sections:
+  - Name: s_liblist
+    Type: SHT_MIPS_LIBLIST
+  - Name: s_msym
+    Type: SHT_MIPS_MSYM
+  - Name: s_conflict
+    Type: SHT_MIPS_CONFLICT
+  - Name: s_gptab
+    Type: SHT_MIPS_GPTAB
+  - Name: s_ucode
+    Type: SHT_MIPS_UCODE
+  - Name: s_debug
+    Type: SHT_MIPS_DEBUG
+  - Name: s_reginfo
+    Type: SHT_MIPS_REGINFO
+  - Name: s_package
+    Type: SHT_MIPS_PACKAGE
+  - Name: s_packsym
+    Type: SHT_MIPS_PACKSYM
+  - Name: s_reld
+    Type: SHT_MIPS_RELD
+  - Name: s_iface
+    Type: SHT_MIPS_IFACE
+  - Name: s_content
+    Type: SHT_MIPS_CONTENT
+  - Name: s_options
+    Type: SHT_MIPS_OPTIONS
+  - Name: s_shdr
+    Type: SHT_MIPS_SHDR
+  - Name: s_fdesc
+    Type: SHT_MIPS_FDESC
+  - Name: s_extsym
+    Type: SHT_MIPS_EXTSYM
+  - Name: s_dense
+    Type: SHT_MIPS_DENSE
+  - Name: s_pdesc
+    Type: SHT_MIPS_PDESC
+  - Name: s_locsym
+    Type: SHT_MIPS_LOCSYM
+  - Name: s_auxsym
+    Type: SHT_MIPS_AUXSYM
+  - Name: s_optsym
+    Type: SHT_MIPS_OPTSYM
+  - Name: s_locstr
+    Type: SHT_MIPS_LOCSTR
+  - Name: s_line
+    Type: SHT_MIPS_LINE
+  - Name: s_rfdesc
+    Type: SHT_MIPS_RFDESC
+  - Name: s_deltasym
+    Type: SHT_MIPS_DELTASYM
+  - Name: s_deltainst
+    Type: SHT_MIPS_DELTAINST
+  - Name: s_deltaclass
+    Type: SHT_MIPS_DELTACLASS
+  - Name: s_dwarf
+    Type: SHT_MIPS_DWARF
+  - Name: s_deltadecl
+    Type: SHT_MIPS_DELTADECL
+  - Name: s_symbol_lib
+    Type: SHT_MIPS_SYMBOL_LIB
+  - Name: s_events
+    Type: SHT_MIPS_EVENTS
+  - Name: s_translate
+    Type: SHT_MIPS_TRANSLATE
+  - Name: s_pixie
+    Type: SHT_MIPS_PIXIE
+  - Name: s_xlate
+    Type: SHT_MIPS_XLATE
+  - Name: s_xlate_debug
+    Type: SHT_MIPS_XLATE_DEBUG
+  - Name: s_whirl
+    Type: SHT_MIPS_WHIRL
+  - Name: s_eh_region
+    Type: SHT_MIPS_EH_REGION
+  - Name: s_xlate_old
+    Type: SHT_MIPS_XLATE_OLD
+  - Name: s_pdr_exception
+    Type: SHT_MIPS_PDR_EXCEPTION
+  - Name: s_xhash
+    Type: SHT_MIPS_XHASH
