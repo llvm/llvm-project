@@ -621,11 +621,6 @@ end program
 * When the argument to intrinsic `ALLOCATED(p)` is actually a pointer
   rather than an allocatable, it is interpreted as `ASSOCIATED(p)` with a
   stern warning.
-* In formatted I/O, an item of enumeration type may correspond to a `G`
-  edit descriptor, which is processed like an `I` edit descriptor (the
-  value written or read is the ordinal position).  F2023 12.6.3 permits
-  only the `I`, `B`, `O`, and `Z` edit descriptors for enumeration type
-  items.  No diagnostic is issued.
 
 ### `SIMPLE` classification of extensions
 
@@ -775,15 +770,6 @@ The following extensions are not classified as `SIMPLE`: `CHDIR`, `DSECNDS`, `ET
   the value of the last mask element, some treat these
   assignment statements as no-ops, and the rest crash during compilation.)
   The compiler flags this case as an error.
-
-* F2023 12.6.3 restricts enumeration types in I/O only for list-directed
-  transfers (prohibited) and formatted transfers (which must use an `I`, `B`,
-  `O`, or `Z` edit descriptor); it places no restriction on unformatted I/O.
-  Flang is currently stricter than the standard here and rejects an
-  enumeration type -- whether a bare item or reached as a component of a
-  derived type not processed by defined I/O -- in unformatted I/O with an
-  error.  This can be a temporary flang limitation while enumeration-type
-  support is incomplete, not a standard requirement.
 
 * F2023 C712 prohibits only an assumed-type or intrinsic-type data-ref
   in a `CLASSOF` type specifier, so it does not exclude a data-ref of a
