@@ -180,3 +180,27 @@ auto bitcast(int Foo::*x) {
 // OGCG: define {{.*}} i64 @_Z7bitcastM3Fooi
 // OGCG:   %[[X:.*]] = load i64, ptr %{{.*}}
 // OGCG:   ret i64 %[[X]]
+
+bool logical_not(int Foo::*x) {
+  return !x;
+}
+
+// CIR-BEFORE: cir.func {{.*}} @_Z11logical_notM3Fooi
+// CIR-BEFORE:   %[[X:.*]] = cir.load{{.*}} %{{.*}} : !cir.ptr<!cir.data_member<!s32i in !rec_Foo>>, !cir.data_member<!s32i in !rec_Foo>
+// CIR-BEFORE:   %[[B:.*]] = cir.cast member_ptr_to_bool %[[X]] : !cir.data_member<!s32i in !rec_Foo> -> !cir.bool
+// CIR-BEFORE:   %{{.*}} = cir.not %[[B]] : !cir.bool
+
+// CIR-AFTER: cir.func {{.*}} @_Z11logical_notM3Fooi
+// CIR-AFTER:   %[[NULL_VAL:.*]] = cir.const #cir.int<-1> : !s64i
+// CIR-AFTER:   %[[BOOL_VAL:.*]] = cir.cmp ne %{{.*}}, %[[NULL_VAL]] : !s64i
+// CIR-AFTER:   %{{.*}} = cir.not %[[BOOL_VAL]] : !cir.bool
+
+// LLVM: define {{.*}} i1 @_Z11logical_notM3Fooi
+// LLVM:   %[[X:.*]] = load i64, ptr %{{.*}}
+// LLVM:   %[[IS_NONNULL:.*]] = icmp ne i64 %[[X]], -1
+// LLVM:   %{{.*}} = xor i1 %[[IS_NONNULL]], true
+
+// OGCG: define {{.*}} i1 @_Z11logical_notM3Fooi
+// OGCG:   %[[X:.*]] = load i64, ptr %{{.*}}
+// OGCG:   %[[IS_NONNULL:.*]] = icmp ne i64 %[[X]], -1
+// OGCG:   %{{.*}} = xor i1 %[[IS_NONNULL]], true
