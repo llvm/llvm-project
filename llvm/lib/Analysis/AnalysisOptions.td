@@ -434,6 +434,9 @@ defm : ValueField<"scalar-evolution-max-cast-depth", "unsigned", "8",
   "Maximum depth of recursive SExt/ZExt/Trunc">;
 defm : ValueField<"scalar-evolution-max-constant-evolving-depth", "unsigned", "32",
   "Maximum depth of recursive constant evolving">;
+defm : ValueField<"scalar-evolution-max-dominating-conds", "unsigned", "1024",
+  "Maximum number of dominating conditions to use when trying to prove a "
+  "predicate, including in the queries made while proving it">;
 defm : ValueField<"scalar-evolution-max-guard-dom-tree-steps", "unsigned", "8",
   "Maximum number of immediate dominator steps taken when collecting loop guards">;
 defm : ValueField<"scalar-evolution-max-iterations", "unsigned", "100",
