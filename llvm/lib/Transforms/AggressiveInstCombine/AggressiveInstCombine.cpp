@@ -14,6 +14,7 @@
 
 #include "llvm/Transforms/AggressiveInstCombine/AggressiveInstCombine.h"
 #include "AggressiveInstCombineInternal.h"
+#include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/Analysis/AssumptionCache.h"
@@ -21,6 +22,7 @@
 #include "llvm/Analysis/ConstantFolding.h"
 #include "llvm/Analysis/DomTreeUpdater.h"
 #include "llvm/Analysis/GlobalsModRef.h"
+#include "llvm/Analysis/MemorySSA.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
@@ -36,6 +38,7 @@
 #include "llvm/ProfileData/InstrProf.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/CommandLine.h"
+#include "llvm/Support/MathExtras.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
 #include "llvm/Transforms/Utils/BuildLibCalls.h"
 #include "llvm/Transforms/Utils/Local.h"
@@ -58,6 +61,9 @@ STATISTIC(NumSelectCTLZFolded,
 STATISTIC(NumMemSetsGuarded, "Number of memsets guarded for a zero length");
 STATISTIC(NumTableBasedLowBitsMask,
           "Number of low-bits mask table loads folded to (1 << i) - 1");
+STATISTIC(NumStoreChainsMerged, "Number of store chains merged");
+STATISTIC(NumStoresRemovedByChainMerging,
+          "Net number of stores removed by merging store chains");
 
 static cl::opt<unsigned> MaxInstrsToScan(
     "aggressive-instcombine-max-scan-instrs", cl::init(64), cl::Hidden,
@@ -1809,6 +1815,546 @@ static bool foldConsecutiveStores(BasicBlock &BB, const DataLayout &DL,
   return MadeChange;
 }
 
+struct BitRange {
+  int64_t Begin;
+  int64_t End;
+
+  bool overlaps(BitRange Other) const {
+    return Begin < Other.End && Other.Begin < End;
+  }
+
+  bool operator==(BitRange Other) const {
+    return Begin == Other.Begin && End == Other.End;
+  }
+};
+
+struct AccessRange {
+  Value *Base;
+  BitRange Bits;
+
+  bool operator==(const AccessRange &Other) const {
+    return Base == Other.Base && Bits == Other.Bits;
+  }
+};
+
+struct StoreWriteRange {
+  StoreInst *Store;
+  BitRange Access;
+  BitRange Update;
+};
+
+// Store candidates share a base and overlapping accesses. Their update ranges
+// may overlap or have gaps until the chains are split.
+struct StoreChain {
+  Value *Base;
+  BitRange Access;
+  SmallVector<StoreWriteRange, 4> Ranges;
+};
+
+static std::optional<AccessRange> getAccessRange(Instruction &I,
+                                                 const DataLayout &DL) {
+  Value *Ptr = getLoadStorePointerOperand(&I);
+  if (!Ptr)
+    return std::nullopt;
+  auto *Ty = dyn_cast<IntegerType>(getLoadStoreType(&I));
+  if (!Ty || Ty->getBitWidth() % 8)
+    return std::nullopt;
+
+  int64_t Offset;
+  Value *Base = GetPointerBaseWithConstantOffset(
+      Ptr, Offset, DL, /*AllowNonInbounds=*/false);
+  int64_t Begin, End;
+  if (Base->getType() != Ptr->getType() ||
+      MulOverflow(Offset, int64_t(8), Begin) ||
+      AddOverflow(Begin, int64_t(Ty->getBitWidth()), End))
+    return std::nullopt;
+  return AccessRange{Base, {Begin, End}};
+}
+
+struct MaskedStoreUpdate {
+  Value *PreservedValue;
+  Value *Insert;
+  const APInt *KeepMask;
+};
+
+static SmallVector<MaskedStoreUpdate, 4> matchStoreUpdates(Value *Stored) {
+  Value *LHS, *RHS;
+  if (!match(Stored, m_DisjointOr(m_Value(LHS), m_Value(RHS))))
+    return {};
+
+  SmallVector<MaskedStoreUpdate, 4> Updates;
+  for (auto [Keep, Insert] : {std::pair{LHS, RHS}, std::pair{RHS, LHS}}) {
+    Value *A, *B;
+    if (!match(Keep, m_And(m_Value(A), m_Value(B))))
+      continue;
+    if (auto *Mask = dyn_cast<ConstantInt>(B))
+      Updates.push_back({A, Insert, &Mask->getValue()});
+    if (auto *Mask = dyn_cast<ConstantInt>(A))
+      Updates.push_back({B, Insert, &Mask->getValue()});
+  }
+  return Updates;
+}
+
+/// Return the base-relative bit range of a contiguous masked update.
+static std::optional<BitRange>
+getStoreWriteRange(StoreInst &Store, const MaskedStoreUpdate &Update,
+                   BitRange Access, const DataLayout &DL) {
+  const APInt &KeepMask = *Update.KeepMask;
+  unsigned Shift, Width;
+  if (!(~KeepMask).isShiftedMask(Shift, Width) ||
+      !MaskedValueIsZero(Update.Insert, KeepMask, SimplifyQuery(DL, &Store)))
+    return std::nullopt;
+
+  if (DL.isBigEndian())
+    Shift = KeepMask.getBitWidth() - Shift - Width;
+  return BitRange{Access.Begin + Shift, Access.Begin + Shift + Width};
+}
+
+static std::optional<StoreChain>
+createStoreChain(StoreInst &Store, const MaskedStoreUpdate &Match,
+                 const AccessRange &Access, const DataLayout &DL) {
+  if (auto Update = getStoreWriteRange(Store, Match, Access.Bits, DL))
+    return StoreChain{Access.Base, Access.Bits, {{&Store, Access.Bits, *Update}}};
+  return std::nullopt;
+}
+
+static void finalizeStoreChain(StoreChain &Chain,
+                               SmallVectorImpl<StoreChain> &Chains) {
+  if (Chain.Ranges.size() < 2)
+    return;
+
+  Chains.push_back(std::move(Chain));
+}
+
+// Sort candidates in program order and start a new group when updates overlap.
+// Split each group at gaps in address order, then restore program order within
+// each chain before returning.
+static SmallVector<StoreChain, 4>
+splitStoreChainsByContiguity(MutableArrayRef<StoreChain> Candidates) {
+  SmallVector<StoreChain, 4> ContiguousChains;
+  auto ByProgramOrder = [](const StoreWriteRange &A, const StoreWriteRange &B) {
+    return A.Store->comesBefore(B.Store);
+  };
+  auto AppendChain = [&](Value *Base, ArrayRef<StoreWriteRange> Ranges) {
+    if (Ranges.size() < 2)
+      return;
+
+    auto Sorted = llvm::to_vector<4>(Ranges);
+    llvm::sort(Sorted, [](const StoreWriteRange &A, const StoreWriteRange &B) {
+      return A.Update.Begin < B.Update.Begin;
+    });
+
+    StoreChain Chain{Base, Sorted.front().Access, {Sorted.front()}};
+    for (const StoreWriteRange &Range : llvm::drop_begin(Sorted)) {
+      if (Chain.Ranges.back().Update.End == Range.Update.Begin) {
+        Chain.Ranges.push_back(Range);
+        Chain.Access.Begin = std::min(Chain.Access.Begin, Range.Access.Begin);
+        Chain.Access.End = std::max(Chain.Access.End, Range.Access.End);
+        continue;
+      }
+
+      // No update in this group covers the gap, so Range starts a new chain.
+      finalizeStoreChain(Chain, ContiguousChains);
+      Chain = {Base, Range.Access, {Range}};
+    }
+    finalizeStoreChain(Chain, ContiguousChains);
+  };
+
+  for (StoreChain &Candidate : Candidates) {
+    llvm::sort(Candidate.Ranges, ByProgramOrder);
+    ArrayRef<StoreWriteRange> Ranges = Candidate.Ranges;
+    unsigned Begin = 0;
+    for (unsigned Index = 1; Index < Ranges.size(); ++Index) {
+      const StoreWriteRange &Write = Ranges[Index];
+      auto EarlierRanges = Ranges.slice(Begin, Index - Begin);
+      if (llvm::any_of(EarlierRanges, [&](const StoreWriteRange &Earlier) {
+            return Write.Update.overlaps(Earlier.Update);
+          })) {
+        // A -> F -> B -> C  =>  [A] | [F] | [B, C]
+        // Split before F (overlaps A) and before B (overlaps F).
+        // C's update starts where B's ends. Dropping singletons leaves [B, C].
+        AppendChain(Candidate.Base, EarlierRanges);
+        Begin = Index;
+      }
+    }
+    AppendChain(Candidate.Base, Ranges.drop_front(Begin));
+  }
+  for (StoreChain &Chain : ContiguousChains)
+    llvm::sort(Chain.Ranges, ByProgramOrder);
+  return ContiguousChains;
+}
+
+struct PreservationCheckValue {
+  AccessRange Access;
+  MemoryLocation Location;
+  Value *StoredValue;
+};
+
+static bool mayOverwrite(const Instruction &I, const MemoryLocation &Loc,
+                         BatchAAResults &AA) {
+  return isModSet(AA.getModRefInfo(&I, Loc));
+}
+
+template <typename AAType>
+static bool mayReadOrWrite(const Instruction &I, const MemoryLocation &Loc,
+                           AAType &AA) {
+  return isModOrRefSet(AA.getModRefInfo(&I, Loc));
+}
+
+static bool finalizeStoreChainOnModRef(Instruction &I, StoreChain &Chain,
+                                       BatchAAResults &BatchAA,
+                                       SmallVectorImpl<StoreChain> &Chains) {
+  // An access outside the chain can read or modify any part of an
+  // earlier store's memory location.
+  if (!llvm::any_of(Chain.Ranges, [&](const StoreWriteRange &Earlier) {
+        return mayReadOrWrite(
+            I, MemoryLocation::get(Earlier.Store).getWithoutAATags(), BatchAA);
+      }))
+    return false;
+  finalizeStoreChain(Chain, Chains);
+  return true;
+}
+
+static void updateCurrentStoreChains(StoreChain &CurrentChain,
+                                     SmallVectorImpl<StoreChain> &CurrentChains,
+                                     BatchAAResults &BatchAA,
+                                     SmallVectorImpl<StoreChain> &Chains) {
+  llvm::erase_if(CurrentChains, [&](StoreChain &Chain) {
+    // The current store stays first as earlier ranges are appended.
+    const StoreWriteRange &Write = CurrentChain.Ranges.front();
+    if (CurrentChain.Base != Chain.Base)
+      return finalizeStoreChainOnModRef(*Write.Store, Chain, BatchAA, Chains);
+    if (!Write.Access.overlaps(Chain.Access))
+      return false;
+
+    CurrentChain.Access.Begin =
+        std::min(CurrentChain.Access.Begin, Chain.Access.Begin);
+    CurrentChain.Access.End =
+        std::max(CurrentChain.Access.End, Chain.Access.End);
+    CurrentChain.Ranges.append(Chain.Ranges.begin(), Chain.Ranges.end());
+    return true;
+  });
+}
+
+static bool isLoadAvailable(LoadInst &Load, StoreInst &Store, AliasAnalysis &AA,
+                            DominatorTree &DT,
+                            std::unique_ptr<MemorySSA> &MSSA) {
+  if (!MSSA)
+    MSSA = std::make_unique<MemorySSA>(*Store.getFunction(), &AA, &DT);
+  MemoryUseOrDef *LoadAccess = MSSA->getMemoryAccess(&Load);
+  auto *StoreAccess =
+      dyn_cast_or_null<MemoryDef>(MSSA->getMemoryAccess(&Store));
+  if (!LoadAccess || !StoreAccess)
+    return false;
+
+  // Start before the store itself. A clobber that dominates the load proves
+  // that its value is still available at the store.
+  MemoryLocation Loc = MemoryLocation::get(&Load).getWithoutAATags();
+  MemoryAccess *Clobber = MSSA->getWalker()->getClobberingMemoryAccess(
+      StoreAccess->getDefiningAccess(), Loc);
+  return MSSA->dominates(Clobber, LoadAccess);
+}
+
+// Validate the store and join compatible candidates. A store with a known
+// access also supplies a value for later preservation checks, even if it does
+// not form a candidate.
+static void collectStoreChain(
+    StoreInst &Store, const DataLayout &DL,
+    SmallVectorImpl<StoreChain> &CurrentChains,
+    SmallVectorImpl<PreservationCheckValue> &PreservationCheckValues,
+    BatchAAResults &BatchAA, AliasAnalysis &AA, DominatorTree &DT,
+    std::unique_ptr<MemorySSA> &MSSA, SmallVectorImpl<StoreChain> &Chains) {
+  auto CurrentAccess = getAccessRange(Store, DL);
+  if (!CurrentAccess) {
+    llvm::erase_if(CurrentChains, [&](StoreChain &Chain) {
+      return finalizeStoreChainOnModRef(Store, Chain, BatchAA, Chains);
+    });
+    llvm::erase_if(
+        PreservationCheckValues, [&](const PreservationCheckValue &Previous) {
+          return mayOverwrite(Store, Previous.Location, BatchAA);
+        });
+    return;
+  }
+
+  Value *ValueBeforeStore = nullptr;
+  for (const PreservationCheckValue &Known : PreservationCheckValues) {
+    if (Known.Access == *CurrentAccess) {
+      ValueBeforeStore = Known.StoredValue;
+      break;
+    }
+  }
+  const auto Updates = matchStoreUpdates(Store.getValueOperand());
+  std::optional<StoreChain> CurrentChain;
+  if (ValueBeforeStore) {
+    auto Local = llvm::find_if(Updates, [&](const MaskedStoreUpdate &Match) {
+      return Match.PreservedValue == ValueBeforeStore;
+    });
+    if (Local != Updates.end())
+      CurrentChain = createStoreChain(Store, *Local, *CurrentAccess, DL);
+  }
+  if (!CurrentChain) {
+    // Try the first simple load of the store's address as a fallback.
+    for (const MaskedStoreUpdate &Match : Updates) {
+      auto *Load = dyn_cast<LoadInst>(Match.PreservedValue);
+      if (!Load || !Load->isSimple() ||
+          Load->getPointerOperand() != Store.getPointerOperand())
+        continue;
+      if (Load->getParent() != Store.getParent()) {
+        CurrentChain = createStoreChain(Store, Match, *CurrentAccess, DL);
+        if (CurrentChain && !isLoadAvailable(*Load, Store, AA, DT, MSSA))
+          CurrentChain.reset();
+      }
+      break;
+    }
+  }
+  if (CurrentChain) {
+    updateCurrentStoreChains(*CurrentChain, CurrentChains, BatchAA, Chains);
+    const BitRange &Update = CurrentChain->Ranges.front().Update;
+    llvm::erase_if(
+        PreservationCheckValues, [&](const PreservationCheckValue &Previous) {
+          if (CurrentAccess->Base == Previous.Access.Base)
+            return Update.overlaps(Previous.Access.Bits);
+          return mayOverwrite(Store, Previous.Location, BatchAA);
+        });
+    CurrentChains.push_back(std::move(*CurrentChain));
+  } else {
+    llvm::erase_if(CurrentChains, [&](StoreChain &Chain) {
+      return finalizeStoreChainOnModRef(Store, Chain, BatchAA, Chains);
+    });
+    llvm::erase_if(
+        PreservationCheckValues, [&](const PreservationCheckValue &Previous) {
+          if (CurrentAccess->Base == Previous.Access.Base)
+            return CurrentAccess->Bits.overlaps(Previous.Access.Bits);
+          return mayOverwrite(Store, Previous.Location, BatchAA);
+        });
+  }
+
+  PreservationCheckValues.push_back(
+      {*CurrentAccess, MemoryLocation::get(&Store).getWithoutAATags(),
+       Store.getValueOperand()});
+}
+
+// End chains observed or modified by a non-store access and invalidate the
+// affected preservation values. Loads also establish values for later stores.
+static void processNonStoreAccess(
+    Instruction &I, const DataLayout &DL,
+    SmallVectorImpl<StoreChain> &CurrentChains,
+    SmallVectorImpl<PreservationCheckValue> &PreservationCheckValues,
+    BatchAAResults &BatchAA, SmallVectorImpl<StoreChain> &Chains) {
+  auto CurrentAccess = getAccessRange(I, DL);
+  llvm::erase_if(CurrentChains, [&](StoreChain &Chain) {
+    return finalizeStoreChainOnModRef(I, Chain, BatchAA, Chains);
+  });
+  if (!CurrentAccess) {
+    if (I.mayWriteToMemory())
+      llvm::erase_if(
+          PreservationCheckValues, [&](const PreservationCheckValue &Previous) {
+            return mayOverwrite(I, Previous.Location, BatchAA);
+          });
+    return;
+  }
+
+  // The caller excludes atomic and volatile accesses, so a known access here
+  // is a simple load with no Mod effects in AA.
+  llvm::erase_if(PreservationCheckValues,
+                 [&](const PreservationCheckValue &Previous) {
+                   return Previous.Access == *CurrentAccess;
+                 });
+  PreservationCheckValues.push_back(
+      {*CurrentAccess, MemoryLocation::get(&I).getWithoutAATags(), &I});
+}
+
+// Another subchain can be interleaved with these stores in program order.
+static bool hasInterveningAccess(ArrayRef<StoreWriteRange> Writes,
+                                 AliasAnalysis &AA) {
+  MemoryLocation Loc =
+      MemoryLocation::get(Writes.front().Store).getWithoutAATags();
+  for (auto [Prev, Next] :
+       llvm::zip_equal(Writes.drop_back(), Writes.drop_front()))
+    for (Instruction &I : make_range(std::next(Prev.Store->getIterator()),
+                                     Next.Store->getIterator()))
+      if (I.mayReadOrWriteMemory() && mayReadOrWrite(I, Loc, AA))
+        return true;
+  return false;
+}
+
+/// Pack later writes into the value of the last store covering the whole
+/// access. Skip chains that would require a wider store.
+static StoreInst *createMergedStoreFromCoveringWrite(const StoreChain &Chain,
+                                                     AliasAnalysis &AA,
+                                                     const DataLayout &DL) {
+  ArrayRef<StoreWriteRange> Writes;
+  // The caller has already checked whether the last store covers the chain.
+  for (const StoreWriteRange &W :
+       llvm::reverse(ArrayRef(Chain.Ranges).drop_back())) {
+    if (W.Access == Chain.Access) {
+      Writes = ArrayRef(&W, Chain.Ranges.end());
+      break;
+    }
+  }
+  if (Writes.empty())
+    return nullptr;
+
+  if (hasInterveningAccess(Writes, AA))
+    return nullptr;
+
+  StoreInst *First = Writes.front().Store;
+  StoreInst *Last = Writes.back().Store;
+  IRBuilder<> B(Last);
+  auto GetStoreValue = [&](StoreInst *Store) {
+    Value *V = Store->getValueOperand();
+    // Poison from one store must not propagate to bytes supplied by another.
+    if (!isGuaranteedNotToBeUndefOrPoison(V, nullptr, Last))
+      V = B.CreateFreeze(V);
+    return V;
+  };
+
+  Value *Packed = GetStoreValue(First);
+  auto *Ty = cast<IntegerType>(Packed->getType());
+  for (const StoreWriteRange &W : Writes.drop_front()) {
+    Value *V = GetStoreValue(W.Store);
+    // W supplies every byte in its access, including bits its mask preserves.
+    unsigned Shift = DL.isLittleEndian() ? W.Access.Begin - Chain.Access.Begin
+                                         : Chain.Access.End - W.Access.End;
+    unsigned Size = W.Access.End - W.Access.Begin;
+    Packed = B.CreateAnd(
+        Packed, ~APInt::getBitsSet(Ty->getBitWidth(), Shift, Shift + Size));
+    V = B.CreateZExt(V, Ty);
+    if (Shift)
+      V = B.CreateShl(V, Shift);
+    Packed = B.CreateOr(Packed, V, "", /*IsDisjoint=*/true);
+  }
+  return B.CreateAlignedStore(Packed, First->getPointerOperand(),
+                              First->getAlign());
+}
+
+#ifndef NDEBUG
+static void verifyStoreChain(const StoreChain &Chain, const DataLayout &DL) {
+  assert(Chain.Ranges.size() >= 2 && "expected at least two stores");
+  const StoreInst *Previous = nullptr;
+  BitRange Bounds = Chain.Ranges.front().Access;
+  SmallVector<BitRange, 4> Updates;
+  for (const StoreWriteRange &W : Chain.Ranges) {
+    assert(W.Store && W.Store->isSimple() && "expected a simple store");
+    assert((!Previous || Previous->comesBefore(W.Store)) &&
+           "stores must be in program order within one block");
+    Previous = W.Store;
+
+    auto Access = getAccessRange(*W.Store, DL);
+    assert(Access && Access->Base == Chain.Base && Access->Bits == W.Access &&
+           "store access must match the recorded base and bit range");
+    assert(W.Access.Begin <= W.Update.Begin && W.Update.Begin < W.Update.End &&
+           W.Update.End <= W.Access.End &&
+           "expected a nonempty update within the store access");
+    Bounds.Begin = std::min(Bounds.Begin, W.Access.Begin);
+    Bounds.End = std::max(Bounds.End, W.Access.End);
+    Updates.push_back(W.Update);
+  }
+  assert(Bounds == Chain.Access && "incorrect chain access bounds");
+
+  llvm::sort(Updates, [](BitRange A, BitRange B) { return A.Begin < B.Begin; });
+  for (size_t I = 1; I < Updates.size(); ++I)
+    assert(Updates[I - 1].End == Updates[I].Begin &&
+           "store updates must be disjoint and contiguous in address order");
+}
+#endif
+
+/// Merge at the last store, reusing it when it covers the whole chain.
+/// Otherwise, pack the writes into the width of an earlier covering store.
+///
+/// Chain.Ranges contains at least two simple integer stores of whole bytes
+/// with a common base, in program order within one basic block. Chain.Access
+/// spans the minimum begin and maximum end of their base-relative bit ranges.
+/// Each update is a nonempty subrange of its store's access. In address order,
+/// the updates are disjoint and contiguous.
+static bool mergeStoreChain(const StoreChain &Chain, AliasAnalysis &AA,
+                            const DataLayout &DL) {
+#ifndef NDEBUG
+  verifyStoreChain(Chain, DL);
+#endif
+  // The final store already has the right SSA value for every byte it writes,
+  // including updates from any interleaved subchains.
+  const StoreWriteRange &Last = Chain.Ranges.back();
+  StoreInst *Merged = Last.Store;
+  if (!(Last.Access == Chain.Access)) {
+    Merged = createMergedStoreFromCoveringWrite(Chain, AA, DL);
+    if (!Merged)
+      return false;
+  }
+
+  SmallVector<Instruction *> RemovedStores;
+  SmallVector<DebugLoc> Locs;
+  for (const StoreWriteRange &W : Chain.Ranges) {
+    if (W.Store != Merged)
+      RemovedStores.push_back(W.Store);
+    Locs.push_back(W.Store->getDebugLoc());
+  }
+  Merged->mergeDIAssignID(RemovedStores);
+  Merged->setDebugLoc(DebugLoc::getMergedLocations(Locs));
+  for (Instruction *Store : RemovedStores)
+    Store->eraseFromParent();
+  ++NumStoreChainsMerged;
+  NumStoresRemovedByChainMerging += Chain.Ranges.size() - 1;
+  return true;
+}
+
+/// Merge a chain of masked stores when their disjoint updates cover a
+/// contiguous bit range and one store covers the full access.
+///
+/// Within each basic block, collect stores with a common base and overlapping
+/// accesses. Identify the updated bits using local memory values or a load in
+/// a predecessor proved available by MemorySSA. End chains at interfering
+/// accesses. Split candidates at overlapping updates in program order and at
+/// gaps in address order.
+static bool foldStoreChains(Function &F, AliasAnalysis &AA, DominatorTree &DT) {
+  const DataLayout &DL = F.getDataLayout();
+  BatchAAResults BatchAA(AA);
+  SmallVector<StoreChain, 4> Chains;
+  std::unique_ptr<MemorySSA> MSSA;
+
+  for (BasicBlock &BB : F) {
+    if (!DT.isReachableFromEntry(&BB))
+      continue;
+
+    SmallVector<StoreChain, 4> CurrentChains;
+    // Track values by access even for loads and stores outside a chain.
+    // Use them to verify the source of preserved bits in later masked stores.
+    SmallVector<PreservationCheckValue, 4> PreservationCheckValues;
+    auto FinishChains = [&] {
+      for (StoreChain &Chain : CurrentChains)
+        finalizeStoreChain(Chain, Chains);
+      CurrentChains.clear();
+    };
+    for (Instruction &I : BB) {
+      if (I.isAtomic() || I.maySynchronize() ||
+          !isGuaranteedToTransferExecutionToSuccessor(&I)) {
+        FinishChains();
+        PreservationCheckValues.clear();
+        continue;
+      }
+      if (!I.mayReadOrWriteMemory())
+        continue;
+
+      if (auto *Store = dyn_cast<StoreInst>(&I)) {
+        collectStoreChain(*Store, DL, CurrentChains, PreservationCheckValues,
+                          BatchAA, AA, DT, MSSA, Chains);
+      } else {
+        processNonStoreAccess(I, DL, CurrentChains, PreservationCheckValues,
+                              BatchAA, Chains);
+      }
+    }
+    FinishChains();
+  }
+
+  // Finish clobber queries before applying the store folds.
+  MSSA.reset();
+
+  bool Changed = false;
+  for (const StoreChain &Chain : splitStoreChainsByContiguity(Chains))
+    Changed |= mergeStoreChain(Chain, AA, DL);
+  return Changed;
+}
+
 /// Combine away instructions providing they are still equivalent when compared
 /// against 0. i.e do they have any bits set.
 static Value *optimizeShiftInOrChain(Value *V, IRBuilder<> &Builder) {
@@ -2729,6 +3275,8 @@ static bool foldUnusualPatterns(Function &F, DominatorTree &DT,
     // Do this separately to avoid redundantly scanning stores multiple times.
     MadeChange |= foldConsecutiveStores(BB, DL, TTI, AA);
   }
+
+  MadeChange |= foldStoreChains(F, AA, DT);
 
   // We're done with transforms, so remove dead instructions.
   if (MadeChange)
