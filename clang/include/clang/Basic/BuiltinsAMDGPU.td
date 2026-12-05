@@ -144,6 +144,10 @@ def __builtin_amdgcn_wave_id : AMDGPUBuiltin<"unsigned int()", [Const], "archite
   let Documentation = [DocABIWaveId];
 }
 
+def __builtin_amdgcn_dispatch_index : AMDGPUBuiltin<"unsigned int()", [Const], "architected-sgprs"> {
+  let Documentation = [DocABIDispatchIndex];
+}
+
 def __builtin_amdgcn_mbcnt_hi : AMDGPUBuiltin<"unsigned int(unsigned int, unsigned int)", [Const]>;
 def __builtin_amdgcn_mbcnt_lo : AMDGPUBuiltin<"unsigned int(unsigned int, unsigned int)", [Const]>;
 
