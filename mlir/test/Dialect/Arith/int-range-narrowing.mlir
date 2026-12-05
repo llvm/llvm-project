@@ -499,6 +499,102 @@ func.func @muli_mixed_ext_i8(%lhs: i8, %rhs: i8) -> i32 {
 }
 
 //===----------------------------------------------------------------------===//
+// arith.select
+//===----------------------------------------------------------------------===//
+
+// CHECK-LABEL: func.func @select_chain
+// CHECK-SAME:    (%[[COND:.+]]: i1)
+// CHECK-NEXT:    %[[A:.+]] = test.with_bounds
+// CHECK-NEXT:    %[[B:.+]] = test.with_bounds
+// CHECK-NEXT:    %[[A0:.+]] = arith.trunci %[[A]] : i64 to i8
+// CHECK-NEXT:    %[[B0:.+]] = arith.trunci %[[B]] : i64 to i8
+// CHECK-NEXT:    %[[ADD:.+]] = arith.addi %[[A0]], %[[B0]] : i8
+// CHECK-NEXT:    %[[A1:.+]] = arith.trunci %[[A]] : i64 to i8
+// CHECK-NEXT:    %[[B1:.+]] = arith.trunci %[[B]] : i64 to i8
+// CHECK-NEXT:    %[[SUB:.+]] = arith.subi %[[A1]], %[[B1]] : i8
+// CHECK-NEXT:    %[[SEL:.+]] = arith.select %[[COND]], %[[ADD]], %[[SUB]] : i8
+// CHECK-NEXT:    %[[A2:.+]] = arith.trunci %[[A]] : i64 to i8
+// CHECK-NEXT:    %[[SUM:.+]] = arith.addi %[[SEL]], %[[A2]] : i8
+// CHECK-NEXT:    %[[RET:.+]] = arith.extsi %[[SUM]] : i8 to i64
+// CHECK-NEXT:    return %[[RET]] : i64
+func.func @select_chain(%c: i1) -> i64 {
+  %a = test.with_bounds <umin = 0 : i64, umax = 10 : i64, smin = 0 : i64, smax = 10 : i64> : i64
+  %b = test.with_bounds <umin = 0 : i64, umax = 10 : i64, smin = 0 : i64, smax = 10 : i64> : i64
+  %x = arith.addi %a, %b : i64
+  %y = arith.subi %a, %b : i64
+  %s = arith.select %c, %x, %y : i64
+  %r = arith.addi %s, %a : i64
+  return %r : i64
+}
+
+// CHECK-LABEL: func.func @select_index_mixed_sign
+// CHECK-SAME:    (%[[COND:.+]]: i1)
+// CHECK-NEXT:    %[[POS:.+]] = test.with_bounds
+// CHECK-NEXT:    %[[NEG:.+]] = test.with_bounds
+// CHECK-NEXT:    %[[POS_I8:.+]] = arith.index_castui %[[POS]] : index to i8
+// CHECK-NEXT:    %[[NEG_I8:.+]] = arith.index_cast %[[NEG]] : index to i8
+// CHECK-NEXT:    %[[SEL:.+]] = arith.select %[[COND]], %[[POS_I8]], %[[NEG_I8]] : i8
+// CHECK-NEXT:    %[[RET:.+]] = arith.index_cast %[[SEL]] : i8 to index
+// CHECK-NEXT:    return %[[RET]] : index
+func.func @select_index_mixed_sign(%c: i1) -> index {
+  %pos = test.with_bounds <umin = 0 : index, umax = 10 : index, smin = 0 : index, smax = 10 : index> : index
+  %neg = test.with_bounds <umin = 0 : index, umax = -1 : index, smin = -5 : index, smax = 0 : index> : index
+  %s = arith.select %c, %pos, %neg : index
+  return %s : index
+}
+
+// Signed [-5, -1] and unsigned [200, 250] cannot share a single i8 extension,
+// so the select narrows to i16 with sign extension.
+// CHECK-LABEL: func.func @select_signed_unsigned_widen_to_i16
+// CHECK-SAME:    (%[[COND:.+]]: i1)
+// CHECK-NEXT:    %[[NEG:.+]] = test.with_bounds
+// CHECK-NEXT:    %[[POS:.+]] = test.with_bounds
+// CHECK-NEXT:    %[[NEG_I16:.+]] = arith.trunci %[[NEG]] : i64 to i16
+// CHECK-NEXT:    %[[POS_I16:.+]] = arith.trunci %[[POS]] : i64 to i16
+// CHECK-NEXT:    %[[SEL:.+]] = arith.select %[[COND]], %[[NEG_I16]], %[[POS_I16]] : i16
+// CHECK-NEXT:    %[[RET:.+]] = arith.extsi %[[SEL]] : i16 to i64
+// CHECK-NEXT:    return %[[RET]] : i64
+func.func @select_signed_unsigned_widen_to_i16(%c: i1) -> i64 {
+  %neg = test.with_bounds <umin = -5 : i64, umax = -1 : i64, smin = -5 : i64, smax = -1 : i64> : i64
+  %pos = test.with_bounds <umin = 200 : i64, umax = 250 : i64, smin = 200 : i64, smax = 250 : i64> : i64
+  %s = arith.select %c, %neg, %pos : i64
+  return %s : i64
+}
+
+// CHECK-LABEL: func.func @select_vector_cond
+// CHECK-SAME:    (%[[COND:.+]]: vector<4xi1>)
+// CHECK-NEXT:    %[[A:.+]] = test.with_bounds
+// CHECK-NEXT:    %[[B:.+]] = test.with_bounds
+// CHECK-NEXT:    %[[A_I8:.+]] = arith.trunci %[[A]] : vector<4xi32> to vector<4xi8>
+// CHECK-NEXT:    %[[B_I8:.+]] = arith.trunci %[[B]] : vector<4xi32> to vector<4xi8>
+// CHECK-NEXT:    %[[SEL:.+]] = arith.select %[[COND]], %[[A_I8]], %[[B_I8]] : vector<4xi1>, vector<4xi8>
+// CHECK-NEXT:    %[[RET:.+]] = arith.extui %[[SEL]] : vector<4xi8> to vector<4xi32>
+// CHECK-NEXT:    return %[[RET]] : vector<4xi32>
+func.func @select_vector_cond(%c: vector<4xi1>) -> vector<4xi32> {
+  %a = test.with_bounds <umin = 2 : ui32, umax = 5 : ui32, smin = 2 : si32, smax = 5 : si32> : vector<4xi32>
+  %b = test.with_bounds <umin = 6 : ui32, umax = 9 : ui32, smin = 6 : si32, smax = 9 : si32> : vector<4xi32>
+  %s = arith.select %c, %a, %b : vector<4xi1>, vector<4xi32>
+  return %s : vector<4xi32>
+}
+
+// CHECK-LABEL: func.func @select_unsupported_types
+// CHECK-SAME:    (%[[COND:.+]]: i1)
+// CHECK:         %[[SU:.+]] = arith.select %[[COND]], %{{.+}}, %{{.+}} : ui32
+// CHECK:         %[[ST:.+]] = arith.select %[[COND]], %{{.+}}, %{{.+}} : tensor<4xvector<2xi32>>
+// CHECK:         return %[[SU]], %[[ST]] : ui32, tensor<4xvector<2xi32>>
+func.func @select_unsupported_types(%c: i1) -> (ui32, tensor<4xvector<2xi32>>) {
+  %u0 = test.with_bounds <umin = 1 : ui32, umax = 2 : ui32, smin = 1 : si32, smax = 2 : si32> : ui32
+  %u1 = test.with_bounds <umin = 3 : ui32, umax = 4 : ui32, smin = 3 : si32, smax = 4 : si32> : ui32
+  %su = arith.select %c, %u0, %u1 : ui32
+  %v0 = test.with_bounds <umin = 1 : ui32, umax = 2 : ui32, smin = 1 : si32, smax = 2 : si32> : vector<2xi32>
+  %v1 = test.with_bounds <umin = 3 : ui32, umax = 4 : ui32, smin = 3 : si32, smax = 4 : si32> : vector<2xi32>
+  %t0 = tensor.splat %v0 : tensor<4xvector<2xi32>>
+  %t1 = tensor.splat %v1 : tensor<4xvector<2xi32>>
+  %st = arith.select %c, %t0, %t1 : tensor<4xvector<2xi32>>
+  return %su, %st : ui32, tensor<4xvector<2xi32>>
+}
+
+//===----------------------------------------------------------------------===//
 // Overflow flags must be valid at the narrowed width.
 //===----------------------------------------------------------------------===//
 
