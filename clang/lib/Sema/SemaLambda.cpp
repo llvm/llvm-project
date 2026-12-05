@@ -1874,20 +1874,23 @@ static void addFunctionPointerConversion(Sema &S, SourceRange IntroducerRange,
   if (CallOperator->isImplicitObjectMemberFunction()) {
     DeclarationName InvokerName =
         &S.Context.Idents.get(getLambdaStaticInvokerName());
-    // FIXME: Instead of passing in the CallOperator->getTypeSourceInfo()
-    // we should get a prebuilt TrivialTypeSourceInfo from Context
-    // using FunctionTy & Loc and get its TypeLoc as a FunctionProtoTypeLoc
-    // then rewire the parameters accordingly, by hoisting up the InvokeParams
-    // loop below and then use its Params to set Invoke->setParams(...) below.
-    // This would avoid the 'const' qualifier of the calloperator from
-    // contaminating the type of the invoker, which is currently adjusted
-    // in SemaTemplateDeduction.cpp:DeduceTemplateArguments.  Fixing the
-    // trailing return type of the invoker would require a visitor to rebuild
-    // the trailing return type and adjusting all back DeclRefExpr's to refer
-    // to the new static invoker parameters - not the call operator's.
+    // Give the invoker a type source info for its own type, wired to the call
+    // operator's parameters like the conversion function's above. In MSVC
+    // mode a lambda has an invoker for each calling convention, and merging
+    // declarations read from an AST file tells them apart by their types as
+    // written (see ASTContext::isSameEntity).
+    // FIXME: Wiring the invoker's own parameters (InvokerParams) instead
+    // would need a trailing return type that refers to the call operator's
+    // parameters to be rebuilt.
+    TypeSourceInfo *InvokerTSI =
+        S.Context.getTrivialTypeSourceInfo(InvokerFunctionTy, Loc);
+    FunctionProtoTypeLoc InvokerTL =
+        InvokerTSI->getTypeLoc().castAs<FunctionProtoTypeLoc>();
+    for (unsigned I = 0, N = CallOperator->getNumParams(); I != N; ++I)
+      InvokerTL.setParam(I, CallOperator->getParamDecl(I));
     CXXMethodDecl *Invoke = CXXMethodDecl::Create(
         S.Context, Class, Loc, DeclarationNameInfo(InvokerName, Loc),
-        InvokerFunctionTy, CallOperator->getTypeSourceInfo(), SC_Static,
+        InvokerFunctionTy, InvokerTSI, SC_Static,
         S.getCurFPFeatures().isFPConstrained(),
         /*isInline=*/true, CallOperator->getConstexprKind(),
         CallOperator->getBody()->getEndLoc());
