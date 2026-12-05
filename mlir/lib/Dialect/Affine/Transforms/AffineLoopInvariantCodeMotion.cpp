@@ -178,7 +178,7 @@ void LoopInvariantCodeMotion::runOnAffineForOp(AffineForOp forOp) {
   // Only hoist side-effectful ops when the loop is statically known to execute
   // at least once. For unknown (dynamic) or zero trip counts we cannot prove
   // the body executes, so hoisting a side-effectful op would change observable
-  // program semantics. Pure (side-effect-free) ops may always be hoisted.
+  // program semantics.
   auto tripCount = forOp.getStaticTripCount();
   bool guaranteedToExecute =
       tripCount.has_value() && tripCount->getZExtValue() > 0;
@@ -190,9 +190,9 @@ void LoopInvariantCodeMotion::runOnAffineForOp(AffineForOp forOp) {
     if (!op.use_empty())
       opsWithUsers.insert(&op);
     if (!isa<AffineYieldOp>(op)) {
-      // Do not hoist ops with side effects unless the loop is guaranteed to
-      // execute at least once.
-      if (!guaranteedToExecute && !isPure(&op))
+      // Memory-effect-free ops must be speculatable; side-effecting ops also
+      // require the loop to execute at least once.
+      if (!isPure(&op) && (isMemoryEffectFree(&op) || !guaranteedToExecute))
         continue;
       if (isOpLoopInvariant(op, forOp, opsWithUsers, opsToHoist)) {
         opsToMove.push_back(&op);
