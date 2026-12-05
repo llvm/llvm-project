@@ -696,8 +696,6 @@ xegpu::scaleLaneDataByBitWidth(xegpu::DistributeLayoutAttr layout,
   SmallVector<int64_t> laneData = layout.getEffectiveLaneDataAsInt();
   if (laneData.empty() || fromBitWidth == toBitWidth)
     return layout;
-  if (isa<xegpu::SliceAttr>(layout))
-    return nullptr;
   // Each lane's elements are contiguous along the fastest dim.
   int64_t dim = layout.getEffectiveOrderAsInt().front();
   int64_t bitsPerLane = laneData[dim] * fromBitWidth;

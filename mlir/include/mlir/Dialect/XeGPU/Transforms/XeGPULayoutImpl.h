@@ -192,9 +192,10 @@ DistributeLayoutAttr inferBitCastSourceLayout(DistributeLayoutAttr resLayout,
 /// dim in `order` scaled so that each lane holds as many bits of `toBitWidth`
 /// elements as of `fromBitWidth` elements, for elementwise ops that change the
 /// element bitwidth. E.g. lane_data [1, 4] for f4 becomes [1, 1] for bf16 and
-/// [1, 2] for f8. Returns null if the scaled lane_data is not integral, if
+/// [1, 2] for f8. For a slice layout, the dims and `shape` are those of the
+/// slice. Returns null if the scaled lane_data is not integral, or if
 /// lane_layout * lane_data no longer tiles the shape, inst_data or sg_data on
-/// that dim, or for a slice layout.
+/// that dim.
 DistributeLayoutAttr scaleLaneDataByBitWidth(DistributeLayoutAttr layout,
                                              ArrayRef<int64_t> shape,
                                              int fromBitWidth, int toBitWidth);

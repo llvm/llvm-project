@@ -1432,3 +1432,19 @@ func.func @extf_f8_to_bf16(%dst: !xegpu.mem_desc<8x64xbf16>) {
   return
 }
 }
+
+// -----
+// The consumer of extf is a slice layout. The lane_data of the slice's fastest
+// dim, dim 1 of the parent, is scaled for the f8 source: [1, 1] -> [1, 2].
+gpu.module @test {
+// CHECK-LABEL: func.func @extf_f8_to_bf16_slice(
+// CHECK: %[[IN:.*]] = arith.constant {layout_result_0 = #xegpu.slice<#xegpu.layout<lane_layout = [1, 16], lane_data = [1, 2]>, dims = [0]>} dense<1.000000e+00> : vector<64xf8E4M3FN>
+// CHECK: arith.extf %[[IN]] {layout_result_0 = #xegpu.slice<#xegpu.layout<lane_layout = [1, 16], lane_data = [1, 2]>, dims = [0]>}
+func.func @extf_f8_to_bf16_slice(%dst: !xegpu.mem_desc<8x64xbf16>) {
+  %in = arith.constant dense<1.0> : vector<64xf8E4M3FN>
+  %r = arith.extf %in : vector<64xf8E4M3FN> to vector<64xbf16>
+  %b = vector.broadcast %r : vector<64xbf16> to vector<8x64xbf16>
+  xegpu.store_matrix %b, %dst[0, 0] <{layout = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 1]>}> : vector<8x64xbf16>, !xegpu.mem_desc<8x64xbf16>
+  return
+}
+}
