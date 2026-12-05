@@ -17,17 +17,21 @@
 #include "constexpr_hash.h"
 
 struct X {};
+union U {};
 
 template <class T>
 void test() {
-  using H = support::constexpr_hash<X>;
+  using H = support::constexpr_hash<T>;
   static_assert(!std::is_default_constructible_v<H>);
   static_assert(!std::is_copy_constructible_v<H>);
   static_assert(!std::is_move_constructible_v<H>);
   static_assert(!std::is_copy_assignable_v<H>);
   static_assert(!std::is_move_assignable_v<H>);
-  static_assert(!std::is_invocable_v<H, X&>);
-  static_assert(!std::is_invocable_v<H, X const&>);
+  static_assert(!std::is_invocable_v<H, T&>);
+  static_assert(!std::is_invocable_v<H, T const&>);
 }
 
-void test() { test<X>(); }
+void test() {
+  test<X>();
+  test<U>();
+}
