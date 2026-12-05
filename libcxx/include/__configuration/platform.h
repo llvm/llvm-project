@@ -46,6 +46,16 @@
 #  define _LIBCPP_GLIBC_PREREQ(a, b) 0
 #endif
 
+#if __has_include(<picolibc.h>)
+#  include <picolibc.h>
+#  define _LIBCPP_PICOLIBC_PREREQ(a, b, c) \
+       (__PICOLIBC__ > a) || \
+       (__PICOLIBC__ == a && __PICOLIBC_MINOR__ > b) || \
+       (__PICOLIBC__ == a && __PICOLIBC_MINOR__ == b && __PICOLIBC_PATCHLEVEL__ >= c)
+#else
+#  define _LIBCPP_PICOLIBC_PREREQ(a, b, c) 0
+#endif
+
 #ifndef __BYTE_ORDER__
 #  error                                                                                                               \
       "Your compiler doesn't seem to define __BYTE_ORDER__, which is required by libc++ to know the endianness of your target platform"
