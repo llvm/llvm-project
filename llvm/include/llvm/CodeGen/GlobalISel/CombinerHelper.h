@@ -92,6 +92,12 @@ struct LshrOfTruncOfLshr {
   LLT InnerShiftTy;
 };
 
+struct ShuffleRegsAndMask {
+  Register Src1;
+  Register Src2;
+  SmallVector<int> Mask;
+};
+
 using BuildFnTy = std::function<void(MachineIRBuilder &)>;
 
 using OperandBuildSteps =
@@ -679,6 +685,14 @@ public:
                                          MachineIRBuilder &B,
                                          Register &UnmergeSrc) const;
 
+  LLVM_ABI bool
+  matchCombineBuildUnmergeToShuffle(MachineInstr &MI, MachineRegisterInfo &MRI,
+                                    ShuffleRegsAndMask &ShuffleInfo) const;
+  LLVM_ABI void
+  applyCombineBuildUnmergeToShuffle(MachineInstr &MI, MachineRegisterInfo &MRI,
+                                    MachineIRBuilder &B,
+                                    ShuffleRegsAndMask &ShuffleInfo) const;
+
   LLVM_ABI bool matchUseVectorTruncate(MachineInstr &MI,
                                        Register &MatchInfo) const;
   LLVM_ABI void applyUseVectorTruncate(MachineInstr &MI,
@@ -997,6 +1011,10 @@ public:
   /// reference a.
   LLVM_ABI bool matchShuffleDisjointMask(MachineInstr &MI,
                                          BuildFnTy &MatchInfo) const;
+
+  /// \returns true if \p Reg is a fixed vector constant whose elements are all
+  /// 0 or 1.
+  LLVM_ABI bool isZeroOrOneVector(Register Reg) const;
 
   /// Use a function which takes in a MachineIRBuilder to perform a combine.
   /// By default, it erases the instruction def'd on \p MO from the function.

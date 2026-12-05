@@ -50,9 +50,8 @@ bool MIR2VecTool::initializeVocabularyForLayout(const Module &M) {
 
     const TargetInstrInfo &TII = *MF->getSubtarget().getInstrInfo();
     const TargetRegisterInfo &TRI = *MF->getSubtarget().getRegisterInfo();
-    const MachineRegisterInfo &MRI = MF->getRegInfo();
 
-    auto VocabOrErr = MIRVocabulary::createDummyVocabForTest(TII, TRI, MRI, 1);
+    auto VocabOrErr = MIRVocabulary::createDummyVocabForTest(TII, TRI, 1);
     if (!VocabOrErr) {
       WithColor::error(errs(), ToolName)
           << "Failed to create dummy vocabulary - "
@@ -81,8 +80,8 @@ TripletResult MIR2VecTool::generateTriplets(const MachineFunction &MF) const {
   unsigned PrevOpcode = 0;
   bool HasPrevOpcode = false;
   for (const MachineBasicBlock &MBB : MF) {
-    for (const MachineInstr &MI : MBB) {
-      if (MI.isDebugInstr())
+    for (const MachineInstr &MI : MBB.instrs()) {
+      if (MI.isDebugInstr() || MI.isBundle())
         continue;
 
       unsigned OpcodeID = Vocab->getEntityIDForOpcode(MI.getOpcode());
@@ -95,7 +94,15 @@ TripletResult MIR2VecTool::generateTriplets(const MachineFunction &MF) const {
 
       unsigned ArgIndex = 0;
       for (const MachineOperand &MO : MI.operands()) {
-        auto OperandID = Vocab->getEntityIDForMachineOperand(MO);
+        // NoRegister operands (e.g. an absent index register) get a zero
+        // embedding, so they emit no triplet. ArgIndex still advances so that
+        // the remaining operands keep their positions.
+        if (MO.isReg() && !MO.getReg().isValid()) {
+          ++ArgIndex;
+          continue;
+        }
+        auto OperandID =
+            Vocab->getEntityIDForMachineOperand(MO, MF.getRegInfo());
         unsigned RelationID = MIRArgRelation + ArgIndex;
         Result.Triplets.push_back({OpcodeID, OperandID, RelationID});
         LLVM_DEBUG({
@@ -131,10 +138,7 @@ TripletResult MIR2VecTool::generateTriplets(const Module &M) const {
       continue;
     }
 
-    TripletResult FuncResult = generateTriplets(*MF);
-    Result.MaxRelation = std::max(Result.MaxRelation, FuncResult.MaxRelation);
-    Result.Triplets.insert(Result.Triplets.end(), FuncResult.Triplets.begin(),
-                           FuncResult.Triplets.end());
+    Result.append(generateTriplets(*MF));
   }
 
   return Result;
@@ -142,10 +146,7 @@ TripletResult MIR2VecTool::generateTriplets(const Module &M) const {
 
 void MIR2VecTool::writeTripletsToStream(const Module &M,
                                         raw_ostream &OS) const {
-  auto Result = generateTriplets(M);
-  OS << "MAX_RELATION=" << Result.MaxRelation << '\n';
-  for (const auto &T : Result.Triplets)
-    OS << T.Head << '\t' << T.Tail << '\t' << T.Relation << '\n';
+  writeTriplets(generateTriplets(M), OS);
 }
 
 EntityList MIR2VecTool::collectEntityMappings() const {
@@ -164,13 +165,7 @@ EntityList MIR2VecTool::collectEntityMappings() const {
 }
 
 void MIR2VecTool::writeEntitiesToStream(raw_ostream &OS) const {
-  auto Entities = collectEntityMappings();
-  if (Entities.empty())
-    return;
-
-  OS << Entities.size() << "\n";
-  for (unsigned EntityID = 0; EntityID < Entities.size(); ++EntityID)
-    OS << Entities[EntityID] << '\t' << EntityID << '\n';
+  writeEntities(collectEntityMappings(), OS);
 }
 
 void MIR2VecTool::writeEmbeddingsToStream(const Module &M, raw_ostream &OS,
@@ -223,7 +218,9 @@ void MIR2VecTool::writeEmbeddingsToStream(MachineFunction &MF, raw_ostream &OS,
   case InstructionLevel:
     OS << "Instruction vectors:\n";
     for (const MachineBasicBlock &MBB : MF) {
-      for (const MachineInstr &MI : MBB) {
+      for (const MachineInstr &MI : MBB.instrs()) {
+        if (MI.isBundle())
+          continue;
         OS << MI << " -> ";
         Emb->getMInstVector(MI).print(OS);
       }
