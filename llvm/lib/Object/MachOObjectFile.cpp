@@ -998,7 +998,7 @@ static Error checkLinkerOptCommand(const MachOObjectFile &Obj,
   uint32_t left = L.cmdsize - sizeof(struct MachO::linker_option_command);
   uint32_t i = 0;
   while (left > 0) {
-    while (*string == '\0' && left > 0) {
+    while (left > 0 && *string == '\0') {
       string++;
       left--;
     }
@@ -1829,7 +1829,9 @@ Expected<StringRef> MachOObjectFile::getSymbolName(DataRefImpl Symb) const {
     return malformedError("bad string index: " + Twine(Entry.n_strx) +
                           " for symbol at index " + Twine(getSymbolIndex(Symb)));
   }
-  return StringRef(Start);
+  // The name ends at the first null byte or at the end of the file.
+  StringRef Name(Start, getData().end() - Start);
+  return Name.take_front(Name.find('\0'));
 }
 
 unsigned MachOObjectFile::getSectionType(SectionRef Sec) const {
@@ -1858,8 +1860,10 @@ std::error_code MachOObjectFile::getIndirectName(DataRefImpl Symb,
   uint64_t NValue = getNValue(Symb);
   if (NValue >= StringTable.size())
     return object_error::parse_failed;
+  // The name ends at the first null byte or at the end of the file.
   const char *Start = &StringTable.data()[NValue];
-  Res = StringRef(Start);
+  StringRef Name(Start, getData().end() - Start);
+  Res = Name.take_front(Name.find('\0'));
   return std::error_code();
 }
 
@@ -3118,8 +3122,7 @@ void ExportEntry::pushNode(uint64_t offset) {
     return;
   }
   State.IsExportNode = (ExportInfoSize != 0);
-  const uint8_t* Children = State.Current + ExportInfoSize;
-  if (Children > Trie.end()) {
+  if (ExportInfoSize > static_cast<uint64_t>(Trie.end() - State.Current)) {
     *E = malformedError(
         "export info size: 0x" + Twine::utohexstr(ExportInfoSize) +
         " in export trie data at node: 0x" + Twine::utohexstr(offset) +
@@ -3127,6 +3130,7 @@ void ExportEntry::pushNode(uint64_t offset) {
     moveToEnd();
     return;
   }
+  const uint8_t *Children = State.Current + ExportInfoSize;
   if (State.IsExportNode) {
     const uint8_t *ExportStart = State.Current;
     State.Flags = readULEB128(State.Current, &error);
@@ -3172,6 +3176,14 @@ void ExportEntry::pushNode(uint64_t offset) {
         }
       }
       State.ImportName = reinterpret_cast<const char*>(State.Current);
+      if (State.Current >= Trie.end()) {
+        *E = malformedError("import name of re-export in export trie data at "
+                            "node: 0x" +
+                            Twine::utohexstr(offset) +
+                            " starts past end of trie data");
+        moveToEnd();
+        return;
+      }
       if (*State.ImportName == '\0') {
         State.Current++;
       } else {
@@ -3184,9 +3196,9 @@ void ExportEntry::pushNode(uint64_t offset) {
           moveToEnd();
           return;
         }
-        while(*End != '\0' && End < Trie.end())
+        while (End < Trie.end() && *End != '\0')
           End++;
-        if (*End != '\0') {
+        if (End >= Trie.end()) {
           *E = malformedError("import name of re-export in export trie data at "
                               "node: 0x" +
                               Twine::utohexstr(offset) +
@@ -3226,8 +3238,8 @@ void ExportEntry::pushNode(uint64_t offset) {
       return;
     }
   }
-  State.ChildCount = *Children;
-  if (State.ChildCount != 0 && Children + 1 >= Trie.end()) {
+  if (Children >= Trie.end() ||
+      (*Children != 0 && Children + 1 >= Trie.end())) {
     *E = malformedError("byte for count of children in export trie data at "
                         "node: 0x" +
                         Twine::utohexstr(offset) +
@@ -3235,6 +3247,7 @@ void ExportEntry::pushNode(uint64_t offset) {
     moveToEnd();
     return;
   }
+  State.ChildCount = *Children;
   State.Current = Children + 1;
   State.NextChildIndex = 0;
   State.ParentStringLength = CumulativeString.size();
@@ -3247,7 +3260,7 @@ void ExportEntry::pushDownUntilBottom() {
   while (Stack.back().NextChildIndex < Stack.back().ChildCount) {
     NodeState &Top = Stack.back();
     CumulativeString.resize(Top.ParentStringLength);
-    for (;*Top.Current != 0 && Top.Current < Trie.end(); Top.Current++) {
+    for (; Top.Current < Trie.end() && *Top.Current != 0; Top.Current++) {
       char C = *Top.Current;
       CumulativeString.push_back(C);
     }
@@ -3265,6 +3278,15 @@ void ExportEntry::pushDownUntilBottom() {
       *E = malformedError("child node offset " + Twine(error) +
                           " in export trie data at node: 0x" +
                           Twine::utohexstr(Top.Start - Trie.begin()));
+      moveToEnd();
+      return;
+    }
+    if (childNodeIndex >= Trie.size()) {
+      *E = malformedError("child node offset: 0x" +
+                          Twine::utohexstr(childNodeIndex) +
+                          " in export trie data at node: 0x" +
+                          Twine::utohexstr(Top.Start - Trie.begin()) +
+                          " extends past end of trie data");
       moveToEnd();
       return;
     }
@@ -4122,7 +4144,7 @@ void MachOBindEntry::moveNext() {
     case MachO::BIND_OPCODE_SET_SYMBOL_TRAILING_FLAGS_IMM:
       Flags = ImmValue;
       SymStart = Ptr;
-      while (*Ptr && (Ptr < Opcodes.end())) {
+      while (Ptr < Opcodes.end() && *Ptr) {
         ++Ptr;
       }
       if (Ptr == Opcodes.end()) {
@@ -5279,6 +5301,8 @@ MachOObjectFile::getChainedFixupsSegments() const {
     const char *PageEnd = PageStart + Seg.page_count * sizeof(uint16_t);
     if (PageEnd > SegPtr + Seg.size)
       return Fail(" : page_starts extend past seg_info size");
+    if (PageEnd > Contents + DyldChainedFixups.datasize)
+      return Fail(" : page_starts extend past end of chained fixups data");
 
     // FIXME: This does not account for multiple offsets on a single page
     //        (DYLD_CHAINED_PTR_START_MULTI; 32-bit only).
@@ -5349,8 +5373,8 @@ MachOObjectFile::getDyldChainedFixupTargets() const {
 
   const char *Contents = getPtr(*this, DyldChainedFixups.dataoff);
   const char *Imports = Contents + Header.imports_offset;
-  size_t ImportsEndOffset =
-      Header.imports_offset + ImportSize * Header.imports_count;
+  uint64_t ImportsEndOffset =
+      Header.imports_offset + uint64_t(ImportSize) * Header.imports_count;
   const char *ImportsEnd = Contents + ImportsEndOffset;
   const char *Symbols = Contents + Header.symbols_offset;
   const char *SymbolsEnd = Contents + DyldChainedFixups.datasize;
@@ -5358,6 +5382,10 @@ MachOObjectFile::getDyldChainedFixupTargets() const {
   if (ImportsEnd > Symbols)
     return malformedError("bad chained fixups: imports end " +
                           Twine(ImportsEndOffset) + " overlaps with symbols");
+  if (ImportsEndOffset > DyldChainedFixups.datasize)
+    return malformedError("bad chained fixups: imports end " +
+                          Twine(ImportsEndOffset) + " extends past end " +
+                          Twine(DyldChainedFixups.datasize));
 
   // We use bit manipulation to extract data from the bitfields. This is correct
   // for both LE and BE hosts, but we assume that the object is little-endian.
@@ -5404,7 +5432,14 @@ MachOObjectFile::getDyldChainedFixupTargets() const {
       return malformedError("bad chained fixups: symbol offset " +
                             Twine(NameOffset) + " extends past end " +
                             Twine(DyldChainedFixups.datasize));
-    Targets.emplace_back(LibOrdinal, NameOffset, Str, Addend, WeakImport);
+    StringRef Name(Str, SymbolsEnd - Str);
+    size_t NameSize = Name.find('\0');
+    if (NameSize == StringRef::npos)
+      return malformedError("bad chained fixups: symbol name at offset " +
+                            Twine(NameOffset) + " extends past end " +
+                            Twine(DyldChainedFixups.datasize));
+    Targets.emplace_back(LibOrdinal, NameOffset, Name.take_front(NameSize),
+                         Addend, WeakImport);
   }
 
   return std::move(Targets);
