@@ -90,10 +90,10 @@ public:
   bool isAMDGPU() const { return V == TargetArch::AMDGPU; }
   bool isAMDGCNSPIRV() const { return V == TargetArch::AMDGCNSPIRV; }
   bool isIntelCPU() const { return V == TargetArch::IntelCPU; }
-  /// A physical Intel GPU, e.g. xe-mtl-u.
+  /// True for a physical Intel GPU, e.g. xe-mtl-u.
   bool isIntelGPUPhysicalDevice() const { return V == TargetArch::IntelGPU; }
-  /// An Intel GPU virtual architecture (an IGCA target), e.g. igca_30r, which
-  /// several Intel GPUs share.
+  /// True for an Intel GPU virtual architecture (an IGCA target), e.g.
+  /// igca_30r, which several physical Intel GPUs share.
   bool isIntelGPUVirtualArch() const { return V == TargetArch::IntelIGCA; }
   bool isIntel() const {
     return isIntelCPU() || isIntelGPUPhysicalDevice() ||
