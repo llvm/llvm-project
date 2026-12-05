@@ -495,13 +495,16 @@ def filter_by_extension(dictionary, allowed_extensions):
     """Delete every key in `dictionary` that doesn't have an allowed extension.
 
     `allowed_extensions` must be a collection of lowercase file extensions,
-    excluding the period."""
+    excluding the leading period. An extension may itself contain periods
+    (e.g. "pb.txt" or "hpp.in"), in which case it matches any file name
+    ending in that multi-part extension."""
     allowed_extensions = frozenset(allowed_extensions)
     for filename in list(dictionary.keys()):
-        base_ext = filename.rsplit(".", 1)
-        if len(base_ext) == 1 and "" in allowed_extensions:
-            continue
-        if len(base_ext) == 1 or base_ext[1].lower() not in allowed_extensions:
+        # Git paths always use '/', and only the base name has an extension.
+        parts = filename.rsplit("/", 1)[-1].lower().split(".")[1:]
+        # All dot-separated suffixes, e.g. "a.pb.txt" -> {"txt", "pb.txt"}.
+        extensions = {".".join(parts[i:]) for i in range(len(parts))} or {""}
+        if extensions.isdisjoint(allowed_extensions):
             del dictionary[filename]
 
 
