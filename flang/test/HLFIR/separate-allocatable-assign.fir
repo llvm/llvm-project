@@ -67,8 +67,9 @@ func.func @test_nontrivial(%arg0: !fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.
 
   %elemental = hlfir.elemental %shape unordered : (!fir.shape<1>) -> !hlfir.expr<?x!fir.char<1,10>> {
   ^bb0(%i: index):
-    %str = fir.undefined !fir.char<1,10>
-    hlfir.yield_element %str : !fir.char<1,10>
+    %str_var = fir.alloca !fir.char<1,10>
+    %str = hlfir.as_expr %str_var : (!fir.ref<!fir.char<1,10>>) -> !hlfir.expr<!fir.char<1,10>>
+    hlfir.yield_element %str : !hlfir.expr<!fir.char<1,10>>
   }
 
   hlfir.assign %elemental to %a#0 realloc : !hlfir.expr<?x!fir.char<1,10>>, !fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.char<1,10>>>>>

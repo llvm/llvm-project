@@ -24,11 +24,12 @@
 func.func @_QQmain() {
   %c8 = arith.constant 8 : index
   %1 = fir.alloca !fir.char<1, 8>
+  %2 = fir.alloca !fir.char<1, 8>
   %24 = fir.shape %c8 : (index) -> !fir.shape<1>
   %25 = hlfir.elemental %24 typeparams %c8 unordered : (!fir.shape<1>, index) -> !hlfir.expr<?x!fir.char<1, 8>> {
   ^bb0(%arg0: index):
-    %dummy = fir.string_lit "A"(8) : !fir.char<1, 8>
-    hlfir.yield_element %dummy : !fir.char<1, 8>
+    %dummy = hlfir.as_expr %2 : (!fir.ref<!fir.char<1, 8>>) -> !hlfir.expr<!fir.char<1, 8>>
+    hlfir.yield_element %dummy : !hlfir.expr<!fir.char<1, 8>>
   }
   %26 = hlfir.maxval %25 fastmath(contract) : (!hlfir.expr<?x!fir.char<1, 8>>) -> !hlfir.expr<!fir.char<1, 8>>
   hlfir.assign %26 to %1 : !hlfir.expr<!fir.char<1, 8>>, !fir.ref<!fir.char<1, 8>>   // Assign to %1 directly
@@ -40,11 +41,12 @@ func.func @_QQmain() {
 // CHECK-LABEL:  func.func @_QQmain() {
 // CHECK-NEXT:    %c8 = arith.constant 8 : index
 // CHECK-NEXT:    %[[V0:.*]] = fir.alloca !fir.char<1,8>
+// CHECK-NEXT:    %[[VAL:.*]] = fir.alloca !fir.char<1,8>
 // CHECK-NEXT:    %[[V1:.*]] = fir.shape %c8 : (index) -> !fir.shape<1>
-// CHECK-NEXT:    %[[V2:.*]] = hlfir.elemental %1 typeparams %c8 unordered : (!fir.shape<1>, index) -> !hlfir.expr<?x!fir.char<1,8>> {
+// CHECK-NEXT:    %[[V2:.*]] = hlfir.elemental %[[V1]] typeparams %c8 unordered : (!fir.shape<1>, index) -> !hlfir.expr<?x!fir.char<1,8>> {
 // CHECK-NEXT:    ^bb0(%arg0: index):
-// CHECK-NEXT:      %[[V4:.*]] = fir.string_lit "A"(8) : !fir.char<1,8>
-// CHECK-NEXT:      hlfir.yield_element %[[V4]] : !fir.char<1,8>
+// CHECK-NEXT:      %[[V4:.*]] = hlfir.as_expr %[[VAL]] : (!fir.ref<!fir.char<1,8>>) -> !hlfir.expr<!fir.char<1,8>>
+// CHECK-NEXT:      hlfir.yield_element %[[V4]] : !hlfir.expr<!fir.char<1,8>>
 // CHECK-NEXT:    }
 // CHECK-NEXT:    %[[V3:.*]] = hlfir.maxval %[[V2]] fastmath(contract) : (!hlfir.expr<?x!fir.char<1,8>>) -> !hlfir.expr<!fir.char<1,8>>
 // CHECK-NEXT:    hlfir.assign %[[V3]] to %[[V0]] : !hlfir.expr<!fir.char<1,8>>, !fir.ref<!fir.char<1,8>>
