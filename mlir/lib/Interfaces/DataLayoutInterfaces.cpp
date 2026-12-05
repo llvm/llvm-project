@@ -370,7 +370,9 @@ static TargetSystemSpecInterface getTargetSystemSpec(Operation *operation) {
     ModuleOp moduleOp = dyn_cast<ModuleOp>(operation);
     if (!moduleOp)
       moduleOp = operation->getParentOfType<ModuleOp>();
-    return moduleOp.getTargetSystemSpec();
+    // A top-level op may have no enclosing ModuleOp.
+    if (moduleOp)
+      return moduleOp.getTargetSystemSpec();
   }
   return TargetSystemSpecInterface();
 }
