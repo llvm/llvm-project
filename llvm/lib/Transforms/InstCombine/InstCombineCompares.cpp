@@ -8925,22 +8925,16 @@ static Instruction *foldFCmpFpTrunc(FCmpInst &I, const Instruction &FPTrunc,
   const fltSemantics &DestFltSema =
       DestType->getScalarType()->getFltSemantics();
 
+  // Compute the midpoint as 'CValue + Bias / 2', where 'Bias' is the step from
+  // 'CValue' to 'NextCValue'. Adding the two values first can overflow when
+  // both types have the same maximum exponent. When 'NextCValue' is infinity,
+  // use the step from the previous value of 'CValue' instead.
+  APFloat Bias = NextCValue.isInfinity()
+                     ? *CValue - NextValue(*CValue, !RoundDown)
+                     : NextCValue - *CValue;
   APFloat ExtCValue = ConvertFltSema(*CValue, DestFltSema);
-  APFloat ExtNextCValue = ConvertFltSema(NextCValue, DestFltSema);
-
-  // When 'NextCValue' is infinity, use an imaged 'NextCValue' that equals
-  // 'CValue + bias' to avoid the infinity after conversion. The bias is
-  // estimated as 'CValue - PrevCValue', where 'PrevCValue' is the previous
-  // value of 'CValue'.
-  if (NextCValue.isInfinity()) {
-    APFloat PrevCValue = NextValue(*CValue, !RoundDown);
-    APFloat Bias = ConvertFltSema(*CValue - PrevCValue, DestFltSema);
-
-    ExtNextCValue = ExtCValue + Bias;
-  }
-
-  APFloat ExtMidValue =
-      scalbn(ExtCValue + ExtNextCValue, -1, APFloat::rmNearestTiesToEven);
+  APFloat ExtMidValue = ExtCValue + scalbn(ConvertFltSema(Bias, DestFltSema),
+                                           -1, APFloat::rmNearestTiesToEven);
 
   const fltSemantics &SrcFltSema =
       C.getType()->getScalarType()->getFltSemantics();
