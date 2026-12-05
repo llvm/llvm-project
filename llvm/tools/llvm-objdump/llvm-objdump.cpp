@@ -604,6 +604,11 @@ static bool isCSKYElf(const ObjectFile &Obj) {
   return Elf && Elf->getEMachine() == ELF::EM_CSKY;
 }
 
+static bool isMipsElf(const ObjectFile &Obj) {
+  const auto *Elf = dyn_cast<ELFObjectFileBase>(&Obj);
+  return Elf && Elf->getEMachine() == ELF::EM_MIPS;
+}
+
 static bool isRISCVElf(const ObjectFile &Obj) {
   const auto *Elf = dyn_cast<ELFObjectFileBase>(&Obj);
   return Elf && Elf->getEMachine() == ELF::EM_RISCV;
@@ -1829,12 +1834,18 @@ disassembleObject(ObjectFile &Obj, const ObjectFile &DbgObj,
                   SourcePrinter &SP, bool InlineRelocs, raw_ostream &OS) {
   DisassemblerTarget *DT = &PrimaryTarget;
   bool PrimaryIsThumb = false;
+  bool PrimaryIsMicroMips = false;
+  bool MipsPerSymbol = false;
   SmallVector<std::pair<uint64_t, uint64_t>, 0> CHPECodeMap;
 
   if (SecondaryTarget) {
     if (isArmElf(Obj)) {
       PrimaryIsThumb =
           PrimaryTarget.SubtargetInfo->checkFeatures("+thumb-mode");
+    } else if (isMipsElf(Obj)) {
+      PrimaryIsMicroMips =
+          PrimaryTarget.SubtargetInfo->checkFeatures("+micromips");
+      MipsPerSymbol = true;
     } else if (const auto *COFFObj = dyn_cast<COFFObjectFile>(&Obj)) {
       const chpe_metadata *CHPEMetadata = COFFObj->getCHPEMetadata();
       if (CHPEMetadata && CHPEMetadata->CodeMapCount) {
@@ -1864,6 +1875,10 @@ disassembleObject(ObjectFile &Obj, const ObjectFile &DbgObj,
   // pretty print the symbols while disassembling.
   std::map<SectionRef, SectionSymbolsTy> AllSymbols;
   std::map<SectionRef, SmallVector<MappingSymbolPair, 0>> AllMappingSymbols;
+  // For MIPS ELF, the offset of each code symbol and whether it is microMIPS
+  // (STO_MIPS_MICROMIPS), like GNU objdump.
+  std::map<SectionRef, SmallVector<std::pair<uint64_t, bool>, 0>>
+      AllMipsSymbols;
   // ISA-specific DisassemblerTargets and per-section "$x<ISA>" mapping-symbol
   // indexes.  Only allocated for RISC-V ELF objects so non-RISC-V disassembly
   // does not carry the (otherwise unused) containers.  ISATargets is declared
@@ -1944,6 +1959,27 @@ disassembleObject(ObjectFile &Obj, const ObjectFile &DbgObj,
     }
 
     section_iterator SecI = unwrapOrError(Symbol.getSection(), FileName);
+    if (SecI != Obj.section_end() && MipsPerSymbol) {
+      ELFSymbolRef ElfSym(Symbol);
+      uint8_t Type = ElfSym.getELFType();
+      if (Type == ELF::STT_FUNC || Type == ELF::STT_NOTYPE) {
+        // The top two bits of st_other give the instruction set. MIPS16
+        // (0xf0) has STO_MIPS_MICROMIPS (0x80) set too.
+        bool IsMicroMips =
+            (ElfSym.getOther() & 0xc0) == ELF::STO_MIPS_MICROMIPS;
+        // In linked output a microMIPS function can be marked only by its
+        // odd value. Like BFD, take an odd-valued function symbol to be
+        // microMIPS when the e_flags say microMIPS.
+        if (Type == ELF::STT_FUNC && PrimaryIsMicroMips &&
+            (ElfSym.getRawValue() & 1))
+          IsMicroMips = true;
+        uint64_t Address = cantFail(Symbol.getAddress());
+        if (IsMicroMips)
+          Address &= ~uint64_t(1);
+        AllMipsSymbols[*SecI].emplace_back(Address - SecI->getAddress(),
+                                           IsMicroMips);
+      }
+    }
     if (SecI != Obj.section_end())
       AllSymbols[*SecI].push_back(createSymbolInfo(Obj, Symbol));
     else
@@ -2104,6 +2140,8 @@ disassembleObject(ObjectFile &Obj, const ObjectFile &DbgObj,
     SectionSymbolsTy &Symbols = AllSymbols[Section];
     auto &MappingSymbols = AllMappingSymbols[Section];
     llvm::sort(MappingSymbols);
+    auto &MipsSymbols = AllMipsSymbols[Section];
+    llvm::sort(MipsSymbols);
     RISCVISASymSection EmptyRISCVISASyms;
     auto &RISCVISASyms = AllRISCVISAMappingSymbols
                              ? (*AllRISCVISAMappingSymbols)[Section]
@@ -2460,6 +2498,18 @@ disassembleObject(ObjectFile &Obj, const ObjectFile &DbgObj,
             if (Index >= End)
               break;
           }
+        } else if (MipsPerSymbol) {
+          // The last symbol at or before Index says whether the code is
+          // microMIPS. If several symbols share an address, a microMIPS one
+          // wins. Code before the first symbol uses the e_flags.
+          auto It = partition_point(
+              MipsSymbols, [Index](const std::pair<uint64_t, bool> &Sym) {
+                return Sym.first <= Index;
+              });
+          DT = &PrimaryTarget;
+          if (It != MipsSymbols.begin() &&
+              (It - 1)->second != PrimaryIsMicroMips)
+            DT = &*SecondaryTarget;
         }
 
         auto findRel = [&]() {
@@ -2857,6 +2907,22 @@ static void disassembleObject(ObjectFile *Obj, bool InlineRelocs,
         Features.AddFeature("-thumb-mode");
       else
         Features.AddFeature("+thumb-mode");
+      SecondaryTarget.emplace(PrimaryTarget, Features);
+    }
+  } else if (isMipsElf(*Obj)) {
+    // microMIPS and standard MIPS code can be mixed in one object. Pick the
+    // disassembler for each symbol from STO_MIPS_MICROMIPS, unless the user
+    // asked for one with --mattr.
+    bool UserMicroMips = any_of(MAttrs, [](StringRef A) {
+      return A.drop_front(A.starts_with("+") || A.starts_with("-")) ==
+             "micromips";
+    });
+    if (!UserMicroMips &&
+        !PrimaryTarget.SubtargetInfo->checkFeatures("+mips16")) {
+      if (PrimaryTarget.SubtargetInfo->checkFeatures("+micromips"))
+        Features.AddFeature("micromips", false);
+      else
+        Features.AddFeature("micromips");
       SecondaryTarget.emplace(PrimaryTarget, Features);
     }
   } else if (const auto *COFFObj = dyn_cast<COFFObjectFile>(Obj)) {
