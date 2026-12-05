@@ -49393,6 +49393,10 @@ static SDValue combineToExtendBoolVectorInReg(
   unsigned NumElts = VT.getVectorNumElements();
   assert(NumElts == SclVT.getSizeInBits() && "Unexpected bool vector size");
 
+  // Check for illegal scaling.
+  if ((NumElts % EltSizeInBits) != 0 && (EltSizeInBits % NumElts) != 0)
+    return SDValue();
+
   // Broadcast the scalar integer to the vector elements.
   if (NumElts > EltSizeInBits) {
     // If the scalar integer is greater than the vector element size, then we
