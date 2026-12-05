@@ -644,6 +644,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `fwrite_unlocked`, and `fgets_unlocked` when the requested size exceeds the
   corresponding buffer (or is negative for `fgets_unlocked`).
 
+- `-Wfortify-source` now diagnoses when `realpath` is called with a destination
+  buffer smaller than `PATH_MAX` bytes on Linux and Darwin targets.
+
 - The `cannot overload a member function` diagnostic now describes the previous
   declaration first, matching the order in which the declarations appear in the
   source. (#GH219803)
