@@ -4291,6 +4291,27 @@ std::string GNUELFDumper<ELFT>::getSymbolSectionNdx(
   return to_string(format_decimal(SectionIndex, 3)) + Extra;
 }
 
+// The names GNU readelf prints for the MIPS st_other values. Other
+// combinations are printed as a number.
+static StringRef getMipsSymbolOtherName(uint8_t Other) {
+  switch (Other) {
+  case STO_MIPS_OPTIONAL:
+    return "OPTIONAL";
+  case STO_MIPS_PLT:
+    return "MIPS PLT";
+  case STO_MIPS_PIC:
+    return "MIPS PIC";
+  case STO_MIPS_MICROMIPS:
+    return "MICROMIPS";
+  case STO_MIPS_MICROMIPS | STO_MIPS_PIC:
+    return "MICROMIPS, MIPS PIC";
+  case STO_MIPS_MIPS16:
+    return "MIPS16";
+  default:
+    return "";
+  }
+}
+
 template <class ELFT>
 void GNUELFDumper<ELFT>::printSymbol(const Elf_Sym &Symbol, unsigned SymIndex,
                                      DataRegion<Elf_Word> ShndxTable,
@@ -4340,8 +4361,14 @@ void GNUELFDumper<ELFT>::printSymbol(const Elf_Sym &Symbol, unsigned SymIndex,
         Fields[5].Str.append("]");
       }
     } else {
-      Fields[5].Str +=
-          " [<other: " + to_string(format_hex(Symbol.st_other, 2)) + ">]";
+      StringRef Name;
+      if (this->Obj.getHeader().e_machine == ELF::EM_MIPS)
+        Name = getMipsSymbolOtherName(Symbol.st_other & ~0x3);
+      if (!Name.empty())
+        Fields[5].Str += (" [" + Name + "]").str();
+      else
+        Fields[5].Str +=
+            " [<other: " + to_string(format_hex(Symbol.st_other, 2)) + ">]";
     }
   }
 
