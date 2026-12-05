@@ -5338,23 +5338,18 @@ Instruction *InstCombinerImpl::visitCallBase(CallBase &Call) {
     }
   }
 
-  // Try to optimize the call if possible, we require DataLayout for most of
-  // this.  None of these calls are seen as possibly dead so go ahead and
-  // delete the instruction now.
   if (CallInst *CI = dyn_cast<CallInst>(&Call)) {
-    // Try to optimize the call via LibcallSimplifier.
+    // Try to optimize the call via LibcallSimplifier. These calls are not seen
+    // as possibly dead, so erase them.
     if (Instruction *I = tryOptimizeCall(CI))
       return eraseInstFromFunction(*I);
 
-    // Try to fold a call that is side-effect free into a phi operand; in
-    // particular the trivially-dead check has the downside of forbidding math
-    // libcalls entirely, but those cases appear relatively infrequently in the
-    // real-world. There is nothing to replace if the call is unused, and
-    // attempting the fold would create a dead phi on every visit.
-    if (!CI->use_empty() && wouldInstructionBeTriviallyDead(CI))
+    // Try to fold a call that is side-effect free into a phi operand.
+    // Intrinsics with select/phi are already handled in visitCallInst.
+    if (!isa<IntrinsicInst>(CI) && !CI->mayHaveSideEffects())
       for (auto *Phi : make_isa_range<PHINode>(CI->args()))
         if (Instruction *R = foldOpIntoPhi(*CI, Phi))
-          return eraseInstFromFunction(*R);
+          return R;
   }
 
   if (!Call.use_empty() && !Call.isMustTailCall())
