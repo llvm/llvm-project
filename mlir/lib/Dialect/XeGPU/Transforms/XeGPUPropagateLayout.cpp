@@ -6,6 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/GPU/IR/GPUDialect.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
@@ -239,6 +240,8 @@ private:
                         LayoutsMutRef results);
   void visitVectorBitcastOp(vector::BitCastOp bitcast, LayoutsMutRef operands,
                             LayoutsMutRef results);
+  void visitBitWidthChangingOp(Operation *op, LayoutsMutRef operands,
+                               LayoutsMutRef results);
   void visitVectorInterleaveOp(vector::InterleaveOp interleave,
                                LayoutsMutRef operands, LayoutsMutRef results);
   void visitVectorDeinterleaveOp(vector::DeinterleaveOp deinterleave,
@@ -305,6 +308,10 @@ void LayoutPropagation::visitOperation(Operation *op, LayoutsMutRef operands,
       })
       .Case([&](vector::BitCastOp op) {
         visitVectorBitcastOp(op, operands, results);
+      })
+      .Case<arith::TruncFOp, arith::ExtFOp, arith::ScalingTruncFOp,
+            arith::ScalingExtFOp>([&](Operation *op) {
+        visitBitWidthChangingOp(op, operands, results);
       })
       .Case([&](vector::InterleaveOp op) {
         visitVectorInterleaveOp(op, operands, results);
@@ -1002,6 +1009,55 @@ void LayoutPropagation::visitVectorBitcastOp(vector::BitCastOp bitcast,
       requiredResLayoutAttr, outElemTyBitWidth, inElemTyBitWidth);
 
   operands[0] = srcLayoutAttr;
+}
+
+/// For truncf, extf and their scaling forms, the op runs in the layout of its
+/// narrowest element type, so no convert_layout moves the narrowest data. A
+/// value of a wider type is requested with that layout's lane_data scaled to
+/// the same bits per lane, so the convert_layout that conflict resolution
+/// inserts moves the wider data:
+/// - scaling_truncf bf16, f8 -> f4, result lane_data [1, 4]: the operands are
+///   requested with lane_data [1, 1] and [1, 2].
+/// - scaling_extf f4, f8 -> bf16, consumer lane_data [1, 1]: the result takes
+///   lane_data [1, 4] like the f4 source, and the f8 scale [1, 2].
+void LayoutPropagation::visitBitWidthChangingOp(Operation *op,
+                                                LayoutsMutRef operands,
+                                                LayoutsMutRef results) {
+  xegpu::DistributeLayoutAttr consumerLayout = results[0];
+  if (!consumerLayout)
+    return;
+  auto bitWidthOf = [](Value value) -> int {
+    return getElementTypeOrSelf(value.getType()).getIntOrFloatBitWidth();
+  };
+  int resBitWidth = bitWidthOf(op->getResult(0));
+  int narrowBitWidth = resBitWidth;
+  for (Value operand : op->getOperands())
+    narrowBitWidth = std::min(narrowBitWidth, bitWidthOf(operand));
+
+  auto resTy = dyn_cast<VectorType>(op->getResult(0).getType());
+  xegpu::DistributeLayoutAttr opLayout;
+  if (resTy)
+    opLayout = xegpu::scaleLaneDataByBitWidth(consumerLayout, resTy.getShape(),
+                                              resBitWidth, narrowBitWidth);
+  // If the consumer layout cannot be expressed for the narrowest type, every
+  // operand takes the result layout as for other elementwise ops.
+  if (!opLayout) {
+    for (auto [operandLayout, operand] :
+         llvm::zip_equal(operands, op->getOperands()))
+      if (xegpu::isLayoutCarrierType(operand.getType()))
+        operandLayout = consumerLayout;
+    return;
+  }
+  results[0] = opLayout;
+  for (auto [operandLayout, operand] :
+       llvm::zip_equal(operands, op->getOperands())) {
+    if (!xegpu::isLayoutCarrierType(operand.getType()))
+      continue;
+    operandLayout = xegpu::scaleLaneDataByBitWidth(
+        opLayout, resTy.getShape(), narrowBitWidth, bitWidthOf(operand));
+    if (!operandLayout)
+      operandLayout = opLayout;
+  }
 }
 
 /// For vector::InterleaveOp, the result has double the innermost dimension
