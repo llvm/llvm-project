@@ -73,7 +73,7 @@ class SelectOptimizeImpl {
   const TargetSubtargetInfo *TSI = nullptr;
   const TargetLowering *TLI = nullptr;
   const TargetTransformInfo *TTI = nullptr;
-  const LoopInfo *LI = nullptr;
+  LoopInfo *LI = nullptr;
   BlockFrequencyInfo *BFI;
   ProfileSummaryInfo *PSI = nullptr;
   OptimizationRemarkEmitter *ORE = nullptr;
@@ -200,6 +200,7 @@ private:
   struct SelectGroup {
     Value *Condition;
     SmallVector<SelectLike, 2> Selects;
+    Loop *L;
 
     bool isUnpredictable() const {
       return any_of(Selects, [](const SelectLike &SI) {
@@ -225,7 +226,7 @@ private:
   void convertProfitableSIGroups(SelectGroups &ProfSIGroups);
 
   // Splits selects of a given basic block into select groups.
-  void collectSelectGroups(BasicBlock &BB, SelectGroups &SIGroups);
+  void collectSelectGroups(BasicBlock &BB, SelectGroups &SIGroups, Loop *L);
 
   // Determines for which select groups it is profitable converting to branches
   // (base and inner-most-loop heuristics).
@@ -428,7 +429,7 @@ void SelectOptimizeImpl::optimizeSelectsBase(Function &F,
     Loop *L = LI->getLoopFor(&BB);
     if (L && L->isInnermost())
       continue;
-    collectSelectGroups(BB, SIGroups);
+    collectSelectGroups(BB, SIGroups, nullptr);
   }
 
   // Determine for which select groups it is profitable converting to branches.
@@ -448,7 +449,7 @@ void SelectOptimizeImpl::optimizeSelectsInnerLoops(Function &F,
 
     SelectGroups SIGroups;
     for (BasicBlock *BB : L->getBlocks())
-      collectSelectGroups(*BB, SIGroups);
+      collectSelectGroups(*BB, SIGroups, L);
 
     findProfitableSIGroupsInnerLoops(L, SIGroups, ProfSIGroups);
   }
@@ -620,6 +621,8 @@ void SelectOptimizeImpl::convertProfitableSIGroups(SelectGroups &ProfSIGroups) {
     // attached to SplitPt in the splice.
     SplitPt.setHeadBit(true);
     BasicBlock *EndBlock = StartBlock->splitBasicBlock(SplitPt, "select.end");
+    if (ASI.L)
+      ASI.L->addBasicBlockToLoop(EndBlock, *LI);
     BFI->setBlockFreq(EndBlock, BFI->getBlockFreq(StartBlock));
     // Delete the unconditional branch that was just created by the split.
     StartBlock->getTerminator()->eraseFromParent();
@@ -672,6 +675,8 @@ void SelectOptimizeImpl::convertProfitableSIGroups(SelectGroups &ProfSIGroups) {
     if (!TrueSlicesInterleaved.empty() || HasSelectLike(ASI, true)) {
       TrueBlock = BasicBlock::Create(EndBlock->getContext(), "select.true.sink",
                                      EndBlock->getParent(), EndBlock);
+      if (ASI.L)
+        ASI.L->addBasicBlockToLoop(TrueBlock, *LI);
       TrueBranch = UncondBrInst::Create(EndBlock, TrueBlock);
       TrueBranch->setDebugLoc(LastSI.getI()->getDebugLoc());
       for (Instruction *TrueInst : TrueSlicesInterleaved)
@@ -681,6 +686,8 @@ void SelectOptimizeImpl::convertProfitableSIGroups(SelectGroups &ProfSIGroups) {
       FalseBlock =
           BasicBlock::Create(EndBlock->getContext(), "select.false.sink",
                              EndBlock->getParent(), EndBlock);
+      if (ASI.L)
+        ASI.L->addBasicBlockToLoop(FalseBlock, *LI);
       FalseBranch = UncondBrInst::Create(EndBlock, FalseBlock);
       FalseBranch->setDebugLoc(LastSI.getI()->getDebugLoc());
       for (Instruction *FalseInst : FalseSlicesInterleaved)
@@ -694,6 +701,8 @@ void SelectOptimizeImpl::convertProfitableSIGroups(SelectGroups &ProfSIGroups) {
 
       FalseBlock = BasicBlock::Create(StartBlock->getContext(), "select.false",
                                       EndBlock->getParent(), EndBlock);
+      if (ASI.L)
+        ASI.L->addBasicBlockToLoop(FalseBlock, *LI);
       auto *FalseBranch = UncondBrInst::Create(EndBlock, FalseBlock);
       FalseBranch->setDebugLoc(SI.getI()->getDebugLoc());
     }
@@ -764,7 +773,7 @@ void SelectOptimizeImpl::convertProfitableSIGroups(SelectGroups &ProfSIGroups) {
 }
 
 void SelectOptimizeImpl::collectSelectGroups(BasicBlock &BB,
-                                             SelectGroups &SIGroups) {
+                                             SelectGroups &SIGroups, Loop *L) {
   // Represents something that can be considered as select instruction.
   // Auxiliary instruction are instructions that depends on a condition and have
   // zero or some constant value on True/False branch, such as:
@@ -926,7 +935,7 @@ void SelectOptimizeImpl::collectSelectGroups(BasicBlock &BB,
     if (!Cond->getType()->isIntegerTy(1))
       continue;
 
-    SelectGroup SIGroup = {Cond, {}};
+    SelectGroup SIGroup = {Cond, {}, L};
     SIGroup.Selects.emplace_back(I, It->second.IsInverted,
                                  It->second.ConditionIdx);
 
@@ -1208,7 +1217,7 @@ void SelectOptimizeImpl::getExclBackwardsSlice(Instruction *I,
     if (!Visited.insert(II).second)
       continue;
 
-    if (!II->hasOneUse())
+    if (!II->hasOneUse() || (Group && Group->L && !Group->L->contains(II)))
       continue;
 
     // Cannot soundly sink instructions with side-effects.
