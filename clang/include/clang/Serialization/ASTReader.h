@@ -1054,6 +1054,10 @@ private:
   /// OpenMP 'requires' directives read from the AST file.
   SmallVector<GlobalDeclID> OpenMPRequiresDecls;
 
+  /// Deferred OpenMP offload vtables read from the AST file.
+  SmallVector<std::pair<GlobalDeclID, SourceLocation::UIntTy>>
+      OpenMPDeferredOffloadVTables;
+
   /// The RISC-V intrinsic pragma(including RVV, SiFive and Andes).
   SmallVector<bool, 3> RISCVVecIntrinsicPragma;
 
