@@ -17,6 +17,7 @@
 #include "llvm/Analysis/ConstantFolding.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/CodeGen/Passes.h"
+#include "llvm/IR/ConstantRange.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/IRBuilder.h"
@@ -138,6 +139,21 @@ static bool annotateGridDimsLoadWithRangeMD(LoadInst *Load,
   MDNode *Range = MDB.createRange(APInt(Ty->getBitWidth(), LowerBound),
                                   APInt(Ty->getBitWidth(), 4));
   Load->setMetadata(LLVMContext::MD_range, Range);
+  return true;
+}
+
+static bool annotateWorkgroupIDWithRange(CallInst &CI, unsigned Max) {
+  if (Max == 0)
+    return false;
+
+  ConstantRange Range(APInt(32, 0), APInt(32, Max));
+  if (auto OldRange = CI.getRange()) {
+    Range = Range.intersectWith(*OldRange);
+    if (Range.isEmptySet() || Range == *OldRange)
+      return false;
+  }
+
+  CI.addRetAttr(Attribute::get(CI.getContext(), Attribute::Range, Range));
   return true;
 }
 
@@ -501,15 +517,31 @@ AMDGPULowerKernelAttributesPass::run(Function &F, FunctionAnalysisManager &AM) {
   bool IsV5OrAbove =
       AMDGPU::getAMDHSACodeObjectVersion(*F.getParent()) >= AMDGPU::AMDHSA_COV5;
   Function *BasePtr = getBasePtrIntrinsic(*F.getParent(), IsV5OrAbove);
-
-  if (!BasePtr) // ImplicitArgPtr/DispatchPtr not used.
-    return PreservedAnalyses::all();
+  auto MaxNumWorkgroups =
+      AMDGPU::getIntegerVecAttribute(F, "amdgpu-max-num-workgroups",
+                                     /*Size=*/3, /*DefaultVal=*/0);
 
   bool Changed = false;
   for (Instruction &I : instructions(F)) {
-    if (CallInst *CI = dyn_cast<CallInst>(&I)) {
-      if (CI->getCalledFunction() == BasePtr)
-        Changed |= processUse(CI, IsV5OrAbove);
+    auto *CI = dyn_cast<CallInst>(&I);
+    if (!CI)
+      continue;
+
+    if (BasePtr && CI->getCalledFunction() == BasePtr)
+      Changed |= processUse(CI, IsV5OrAbove);
+
+    switch (CI->getIntrinsicID()) {
+    case Intrinsic::amdgcn_workgroup_id_x:
+      Changed |= annotateWorkgroupIDWithRange(*CI, MaxNumWorkgroups[0]);
+      break;
+    case Intrinsic::amdgcn_workgroup_id_y:
+      Changed |= annotateWorkgroupIDWithRange(*CI, MaxNumWorkgroups[1]);
+      break;
+    case Intrinsic::amdgcn_workgroup_id_z:
+      Changed |= annotateWorkgroupIDWithRange(*CI, MaxNumWorkgroups[2]);
+      break;
+    default:
+      break;
     }
   }
 
