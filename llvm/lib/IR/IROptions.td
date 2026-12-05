@@ -53,7 +53,7 @@ defm : BoolField<"i2p-p2i-opt", "true",
 // ProfDataUtils.cpp
 defm : BoolField<"elide-all-zero-branch-weights", "ElideAllZeroBranchWeightsDefault", "">;
 // This option is mainly used when constructing the pass pipeline, but is
-// defined here so that it can also control all zero branch weight elision and
+// defined here so that it can also control all zero branch weight elision in llvm::setBranchWeights and
 // avoid layering issues.
 defm : BoolField<"profcheck-in-pipeline", "false",
   "Adds profile verification to the pipeline, erroring if profile information is dropped">;
