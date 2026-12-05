@@ -113,6 +113,8 @@ StringRef getNormalizedPPCTargetCPU(const Triple &T, StringRef CPUName) {
     return "ppc64le";
   else if (T.getArch() == Triple::ppc64)
     return "ppc64";
+  else if (T.getSubArch() == Triple::PPCSubArch_spe)
+    return "e500";
 
   return "ppc";
 }
