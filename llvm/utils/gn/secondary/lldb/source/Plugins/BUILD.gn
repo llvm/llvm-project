@@ -193,6 +193,10 @@ lldb_plugins += [
     "//lldb/source/Plugins/TypeSystem/Clang",
     "TypeSystemClang",
   ],
+  [
+    "//lldb/source/Plugins/TypeSystem/Fortran",
+    "TypeSystemFortran",
+  ],
 
   [
     "//lldb/source/Plugins/UnwindAssembly/InstEmulation",
