@@ -208,13 +208,15 @@ MemoryLocation MemoryLocation::getForArgument(const CallBase *Call,
     case Intrinsic::experimental_memset_pattern:
       assert((ArgIdx == 0 || ArgIdx == 1) &&
              "Invalid argument index for memory intrinsic");
-      if (ConstantInt *LenCI = dyn_cast<ConstantInt>(II->getArgOperand(2)))
-        return MemoryLocation(
-            Arg,
-            LocationSize::precise(
-                LenCI->getZExtValue() *
-                DL.getTypeAllocSize(II->getArgOperand(1)->getType())),
-            AATags);
+      if (ConstantInt *LenCI = dyn_cast<ConstantInt>(II->getArgOperand(2))) {
+        Type *ValTy = II->getArgOperand(1)->getType();
+        TypeSize Size = LenCI->getZExtValue() * DL.getTypeAllocSize(ValTy);
+        // Each element is a store of the value type, which leaves the bytes
+        // between its store size and its alloc size unchanged.
+        if (DL.getTypeStoreSize(ValTy) != DL.getTypeAllocSize(ValTy))
+          return MemoryLocation(Arg, LocationSize::upperBound(Size), AATags);
+        return MemoryLocation(Arg, LocationSize::precise(Size), AATags);
+      }
       return MemoryLocation::getAfter(Arg, AATags);
 
     case Intrinsic::lifetime_start:
