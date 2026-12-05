@@ -220,6 +220,40 @@ let TargetPrefix = "riscv" in {
                                ImmArg<ArgIndex<0>>, ImmArg<ArgIndex<6>>]>,
         RISCVVIntrinsic;
 
+  // Variant of RISCVSFCustomMatMul<true> where each matrix operand is passed as
+  // two vectors.
+  // Output: ()
+  // Input: (mtd, mat1_0, mat1_1, mat2_0, mat2_1, tm, tn, tk, twiden)
+  class RISCVSFCustomMatMulX2
+      : DefaultAttrsIntrinsic<[], [llvm_anyint_ty, llvm_anyvector_ty,
+                                   LLVMMatchType<1>, LLVMMatchType<1>,
+                                   LLVMMatchType<1>,
+                                   LLVMMatchType<0>, LLVMMatchType<0>,
+                                   LLVMMatchType<0>, LLVMMatchType<0>],
+                              [IntrNoMem, IntrHasSideEffects,
+                               ImmArg<ArgIndex<0>>, ImmArg<ArgIndex<8>>]>,
+        RISCVVIntrinsic;
+
+  // Variant of RISCVSFCustomMatMul<true> where each matrix operand is passed as
+  // four vectors.
+  // Output: ()
+  // Input: (mtd, mat1_0, mat1_1, mat1_2, mat1_3,
+  //         mat2_0, mat2_1, mat2_2, mat2_3, tm, tn, tk, twiden)
+  class RISCVSFCustomMatMulX4<bit is_float = false>
+      : DefaultAttrsIntrinsic<[], [llvm_anyint_ty, llvm_anyvector_ty,
+                                   LLVMMatchType<1>, LLVMMatchType<1>,
+                                   LLVMMatchType<1>,
+                                   !if(is_float, LLVMMatchType<1>,
+                                                 llvm_anyvector_ty),
+                                   LLVMMatchType<!if(is_float, 1, 2)>,
+                                   LLVMMatchType<!if(is_float, 1, 2)>,
+                                   LLVMMatchType<!if(is_float, 1, 2)>,
+                                   LLVMMatchType<0>, LLVMMatchType<0>,
+                                   LLVMMatchType<0>, LLVMMatchType<0>],
+                              [IntrNoMem, IntrHasSideEffects,
+                               ImmArg<ArgIndex<0>>, ImmArg<ArgIndex<12>>]>,
+        RISCVVIntrinsic;
+
   def int_riscv_sf_vsettnt  : RISCVSFVSet;
   def int_riscv_sf_vsettm   : RISCVSFVSet;
   def int_riscv_sf_vsettk   : RISCVSFVSet;
@@ -254,14 +288,20 @@ let TargetPrefix = "riscv" in {
   foreach a = ["u", "s"] in {
     foreach b = ["u", "s"] in {
       def int_riscv_sf_mm_ # a # _ # b   : RISCVSFCustomMatMul;
+      def int_riscv_sf_mm_ # a # _ # b # _x4 : RISCVSFCustomMatMulX4;
     }
   }
 
   def int_riscv_sf_mm_f_f : RISCVSFCustomMatMul<true>;
-  foreach e1 = [5, 4] in
-    foreach e2 = [5, 4] in
+  def int_riscv_sf_mm_f_f_x2 : RISCVSFCustomMatMulX2;
+  foreach e1 = [5, 4] in {
+    foreach e2 = [5, 4] in {
       def int_riscv_sf_mm_e # e1 # m # !sub(7, e1) # _e # e2 # m # !sub(7, e2)
           : RISCVSFCustomMatMul<true>;
+      def int_riscv_sf_mm_e # e1 # m # !sub(7, e1) # _e # e2 # m # !sub(7, e2) # _x4
+          : RISCVSFCustomMatMulX4<true>;
+    }
+  }
 
   // Output: ()
   // Input: (mtd)

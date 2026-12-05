@@ -1296,7 +1296,9 @@ static bool lowerRISCVVMachineInstrToMCInst(const MachineInstr *MI,
                  RISCV::VRN5M1RegClass.contains(Reg) ||
                  RISCV::VRN6M1RegClass.contains(Reg) ||
                  RISCV::VRN7M1RegClass.contains(Reg) ||
-                 RISCV::VRN8M1RegClass.contains(Reg)) {
+                 RISCV::VRN8M1RegClass.contains(Reg) ||
+                 RISCV::VRN2M2Stride2RegClass.contains(Reg) ||
+                 RISCV::VRN4M1Stride2RegClass.contains(Reg)) {
         Reg = TRI->getSubReg(Reg, RISCV::sub_vrm1_0);
         assert(Reg && "Subregister does not exist");
       }

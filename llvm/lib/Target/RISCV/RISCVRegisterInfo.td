@@ -908,6 +908,30 @@ foreach m = [1, 2, 4] in {
   }
 }
 
+// Tuples of 4 LMUL=1 registers with a stride of 2 between them:
+// [v0, v2, v4, v6], [v1, v3, v5, v7], [v8, v10, v12, v14], ...
+defvar VStride2N4M1Starts = [0, 1, 8, 9, 16, 17, 24, 25];
+def VNStride2N4M1 : RegisterTuples<
+    SubRegSet<4, 1>.L,
+    !foreach(j, !range(0, 4),
+      !dag(add,
+           !foreach(s, VStride2N4M1Starts,
+                    !cast<Register>("V" # !add(s, !mul(j, 2)))),
+           !listsplat("", !size(VStride2N4M1Starts)))),
+    !foreach(s, VStride2N4M1Starts, "v" # s)>;
+
+// Tuples of 2 LMUL=2 registers with a stride of 2 (in LMUL=2 units):
+// [v0, v4], [v2, v6], [v8, v12], [v10, v14], ...
+defvar VStride2N2M2Starts = [0, 2, 8, 10, 16, 18, 24, 26];
+def VNStride2N2M2 : RegisterTuples<
+    SubRegSet<2, 2>.L,
+    !foreach(j, !range(0, 2),
+      !dag(add,
+           !foreach(s, VStride2N2M2Starts,
+                    !cast<Register>("V" # !add(s, !mul(j, 4)) # "M2")),
+           !listsplat("", !size(VStride2N2M2Starts)))),
+    !foreach(s, VStride2N2M2Starts, "v" # s)>;
+
 class VReg<list<ValueType> regTypes, dag regList, int Vlmul, int nf = 1>
     : RISCVRegisterClass<regTypes,
                          64, // The maximum supported ELEN is 64.
@@ -1093,6 +1117,12 @@ foreach m = LMULList in {
              m, nf>;
   }
 }
+
+// Register class of 4 LMUL=1 registers with a stride of 2.
+def VRN4M1Stride2 : VReg<[untyped], (add VNStride2N4M1), 1, 4>;
+
+// Register class of 2 LMUL=2 registers with a stride of 2.
+def VRN2M2Stride2 : VReg<[untyped], (add VNStride2N2M2), 2, 2>;
 
 //===----------------------------------------------------------------------===//
 // Special registers

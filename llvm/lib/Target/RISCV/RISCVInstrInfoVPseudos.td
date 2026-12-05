@@ -165,7 +165,9 @@ class PseudoToVInst<string PseudoInst> {
                         ["_M8", ""],
                         ["_SE", ""],
                         ["_RM", ""],
-                        ["_ALT", ""]
+                        ["_ALT", ""],
+                        ["_X2", ""],
+                        ["_X4", ""]
                        ];
   string VInst = !foldl(PseudoInst, AffixSubsts, Acc, AffixSubst,
                         !subst(AffixSubst[0], AffixSubst[1], Acc));
