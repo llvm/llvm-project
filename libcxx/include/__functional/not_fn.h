@@ -30,9 +30,9 @@ _LIBCPP_BEGIN_NAMESPACE_STD
 
 struct __not_fn_op {
   template <class... _Args>
-  _LIBCPP_CONSTEXPR_SINCE_CXX20 auto operator()(_Args&&... __args) const
-      noexcept(noexcept(!std::invoke(std::forward<_Args>(__args)...)))
-          -> decltype(!std::invoke(std::forward<_Args>(__args)...)) {
+  static _LIBCPP_CONSTEXPR_SINCE_CXX20 auto
+  __exec(_Args&&... __args) noexcept(noexcept(!std::invoke(std::forward<_Args>(__args)...)))
+      -> decltype(!std::invoke(std::forward<_Args>(__args)...)) {
     return !std::invoke(std::forward<_Args>(__args)...);
   }
 };
