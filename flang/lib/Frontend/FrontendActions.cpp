@@ -309,7 +309,12 @@ bool CodeGenAction::beginSourceFileAction() {
   }
 
   // Create a parse tree and lower it to FIR
-  parseAndLowerTree(ci, lb);
+  if (!parseAndLowerTree(ci, lb)) {
+    unsigned diagID = ci.getDiagnostics().getCustomDiagID(
+        clang::DiagnosticsEngine::Error, "Lowering to FIR failed");
+    ci.getDiagnostics().Report(diagID);
+    return false;
+  }
 
   // Fetch module from lb, so we can set
   mlirModule = lb.getModuleAndRelease();
