@@ -2671,7 +2671,10 @@ struct UnlockStmt {
 };
 
 // R1202 file-unit-number -> scalar-int-expr
-WRAPPER_CLASS(FileUnitNumber, ScalarIntExpr);
+struct FileUnitNumber {
+  WRAPPER_CLASS_BOILERPLATE(FileUnitNumber, ScalarIntExpr);
+  bool hasUnitKeyword{false};
+};
 
 // R1201 io-unit -> file-unit-number | * | internal-file-variable
 // R1203 internal-file-variable -> char-variable
@@ -2683,6 +2686,7 @@ WRAPPER_CLASS(FileUnitNumber, ScalarIntExpr);
 struct IoUnit {
   UNION_CLASS_BOILERPLATE(IoUnit);
   std::variant<Variable, common::Indirection<Expr>, Star> u;
+  bool hasUnitKeyword{false};
 };
 
 // R1206 file-name-expr -> scalar-default-char-expr

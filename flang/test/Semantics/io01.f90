@@ -61,7 +61,8 @@
   open(80, convert='big_endian', dispose='delete')
   open(81, convert=convert_(2), dispose=dispose_(2))
 
-  open(access='STREAM', 90) ! nonstandard
+  !ERROR: A unit without UNIT= must be the first specifier
+  open(access='STREAM', 90)
   open (unit=91, file='xfile', carriagecontrol='list') ! nonstandard
 
   !ERROR: OPEN statement must have a UNIT or NEWUNIT specifier
@@ -91,7 +92,9 @@
 
   !ERROR: Duplicate UNIT specifier
   !ERROR: If ACCESS='DIRECT' appears, RECL must also appear
-  open(access='dir'//'ect', 9, 9) ! nonstandard
+  !ERROR: A unit without UNIT= must be the first specifier
+  !ERROR: A unit without UNIT= must be the first specifier
+  open(access='dir'//'ect', 9, 9)
 
   !ERROR: Duplicate ROUND specifier
   open(105, round=round_(1), pad='no', round='nearest')
