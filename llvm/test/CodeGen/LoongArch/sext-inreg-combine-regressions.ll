@@ -461,11 +461,10 @@ define i32 @select_eq_const(i8 %x) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    andi $a0, $a0, 255
 ; CHECK-NEXT:    addi.d $a0, $a0, -67
-; CHECK-NEXT:    sltui $a1, $a0, 1
-; CHECK-NEXT:    sltu $a0, $zero, $a0
-; CHECK-NEXT:    sub.d $a0, $zero, $a0
-; CHECK-NEXT:    ori $a0, $a0, 8
-; CHECK-NEXT:    add.d $a0, $a0, $a1
+; CHECK-NEXT:    sltui $a0, $a0, 1
+; CHECK-NEXT:    addi.d $a1, $a0, -1
+; CHECK-NEXT:    ori $a1, $a1, 8
+; CHECK-NEXT:    add.d $a0, $a1, $a0
 ; CHECK-NEXT:    ret
   %c = icmp eq i8 %x, 67
   %r = select i1 %c, i32 8, i32 -1

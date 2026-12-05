@@ -7234,23 +7234,11 @@ static SDValue combineSubOfBoolean(SDNode *N, SelectionDAG &DAG) {
   if (!N0C)
     return SDValue();
 
-  // (sub 0, X) is a negation, not a constant materialization.  Rewriting it
-  // as (add (setcc inv), -1) changes the condition code; keep it only when
-  // the compare has no non-zero constant (so the inverted form still uses an
-  // immediate or $zero) and the result has a single user.
-  if (N0C->isZero()) {
-    if (!N->hasOneUse())
-      return SDValue();
-    SDValue Cmp = N1;
-    if (Cmp.getOpcode() == ISD::XOR && isOneConstant(Cmp.getOperand(1)))
-      Cmp = Cmp.getOperand(0);
-    if (Cmp.getOpcode() == ISD::SETCC) {
-      auto *C0 = dyn_cast<ConstantSDNode>(Cmp.getOperand(0));
-      auto *C1 = dyn_cast<ConstantSDNode>(Cmp.getOperand(1));
-      if ((C0 && !C0->isZero()) || (C1 && !C1->isZero()))
-        return SDValue();
-    }
-  }
+  // (sub 0, X) is a negation, not a constant materialization; rewriting it
+  // as (add (setcc inv), -1) changes the condition code and can duplicate a
+  // compare, without saving any instruction.
+  if (N0C->isZero() && !N->hasOneUse())
+    return SDValue();
 
   // The result of this fold is only folded into an ADDI when it is used
   // directly.  When it feeds an extend, the original (sub C, X) form usually
