@@ -372,6 +372,10 @@ bool InferAddressSpacesImpl::isAddressExpression(
     assert(Op->getType()->isPtrOrPtrVectorTy());
     return true;
   case Instruction::BitCast:
+    // A bitcast from or to a non-pointer, e.g. b64 to ptr, is not an address
+    // expression.
+    return Op->getType()->isPtrOrPtrVectorTy() &&
+           Op->getOperand(0)->getType()->isPtrOrPtrVectorTy();
   case Instruction::AddrSpaceCast:
   case Instruction::GetElementPtr:
     return true;
