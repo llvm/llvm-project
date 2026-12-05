@@ -496,6 +496,16 @@ func.func @return_sharding_offs(%arg0: tensor<?x?xf32>) -> (tensor<?x?xf32>, !sh
 }
 
 // -----
+shard.grid @grid0(shape = 4)
+// CHECK-LABEL: func.func @return_sharding_offsets_with_replicated_dimension(
+func.func @return_sharding_offsets_with_replicated_dimension() -> !shard.sharding {
+  %sharding = shard.sharding @grid0 split_axes = [[], [0]] sharded_dims_offsets = [0, 2, 5, 9, 14] : !shard.sharding
+  // CHECK: tensor.empty() : tensor<1x5xi64>
+  // CHECK: tensor.insert_slice {{.*}} into {{.*}}[0, 0] [1, 5] [1, 1] : tensor<5xi64> into tensor<1x5xi64>
+  return %sharding : !shard.sharding
+}
+
+// -----
 shard.grid @grid_1d_4(shape = 4)
 // CHECK-LABEL: func.func @mlp_1dgrid(
 // CHECK-SAME: [[varg0:%.*]]: tensor<512x512xf32>, [[varg1:%.*]]: tensor<2048x256xf32>, [[varg2:%.*]]: tensor<256x2048xf32>) -> tensor<512x2048xf32>
