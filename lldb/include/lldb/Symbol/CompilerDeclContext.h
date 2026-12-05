@@ -63,8 +63,11 @@ public:
   /// the subsequent entry, so the topmost entry is the global namespace.
   std::vector<lldb_private::CompilerContext> GetCompilerContext() const;
 
-  std::vector<CompilerDecl> FindDeclByName(ConstString name,
-                                           const bool ignore_using_decls);
+  /// Find declarations with the given name that are visible from this
+  /// declaration context.
+  std::vector<CompilerDecl>
+  FindDeclByName(ConstString name, const bool ignore_using_decls,
+                 CompilerContextKind kinds = CompilerContextKind::Invalid);
 
   /// Checks if this decl context represents a method of a class.
   ///
