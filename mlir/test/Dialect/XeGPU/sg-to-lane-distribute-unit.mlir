@@ -1921,3 +1921,28 @@ gpu.func @vector_multi_reduction_lane_data_on_reduction_dim(%laneid: index) {
   gpu.return
 }
 }
+
+// -----
+// The reduced dim 0 holds 2 lanes, and dim 1 with 8 lanes varies faster in the
+// lane id, so the lanes of dim 0 are 8 apart: a single shuffle with XOR 8 over
+// all 16 lanes.
+gpu.module @xevm_module {
+// CHECK-LABEL: gpu.func @vector_multi_reduction_strided_reduction_lanes
+// CHECK: %[[RED:.*]] = vector.reduction <add>, %{{.*}} : vector<16xf32> into f32
+// CHECK-DAG: %[[C8:.*]] = arith.constant 8 : i32
+// CHECK-DAG: %[[C16:.*]] = arith.constant 16 : i32
+// CHECK: %[[S:.*]], %{{.*}} = gpu.shuffle xor %[[RED]], %[[C8]], %[[C16]] : f32
+// CHECK: %[[SUM:.*]] = arith.addf %[[RED]], %[[S]] : f32
+// CHECK-NOT: gpu.shuffle
+// CHECK: arith.addf %[[SUM]], %{{.*}} : f32
+gpu.func @vector_multi_reduction_strided_reduction_lanes(%laneid: index) {
+  %src = arith.constant dense<0.0> : vector<32x8xf32>
+  %acc = arith.constant dense<0.0> : vector<8xf32>
+  %1 = vector.multi_reduction <add>, %src, %acc [0] : vector<32x8xf32> to vector<8xf32>
+  %cl1 = xegpu.convert_layout %1
+    <{
+      target_layout = #xegpu.slice<#xegpu.layout<lane_layout = [2, 8], lane_data = [1, 1]>, dims = [0]>
+    }> : vector<8xf32>
+  gpu.return
+}
+}
