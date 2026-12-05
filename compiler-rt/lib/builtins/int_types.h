@@ -228,6 +228,13 @@ typedef union {
 #define CRT_HAS_TF_MODE
 #endif
 
+// MIPS without the IEEE 754-2008 NaN encoding (-mnan=legacy) gives the leading
+// bit of the significand the opposite meaning: it is set for a signaling NaN
+// and clear for a quiet NaN.
+#if defined(__mips__) && !defined(__mips_nan2008)
+#define CRT_HAS_LEGACY_NAN
+#endif
+
 #if __STDC_VERSION__ >= 199901L && !defined(_MSC_VER)
 typedef float _Complex Fcomplex;
 typedef double _Complex Dcomplex;

@@ -31,10 +31,10 @@ static __inline fp_t __mulXf3__(fp_t a, fp_t b) {
 
     // NaN * anything = qNaN
     if (aAbs > infRep)
-      return fromRep(toRep(a) | quietBit);
+      return fromRep(quietNaN(toRep(a)));
     // anything * NaN = qNaN
     if (bAbs > infRep)
-      return fromRep(toRep(b) | quietBit);
+      return fromRep(quietNaN(toRep(b)));
 
     if (aAbs == infRep) {
       // infinity * non-zero = +/- infinity

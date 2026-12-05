@@ -25,10 +25,10 @@ static __inline fp_t __addXf3__(fp_t a, fp_t b) {
       bAbs - REP_C(1) >= infRep - REP_C(1)) {
     // NaN + anything = qNaN
     if (aAbs > infRep)
-      return fromRep(toRep(a) | quietBit);
+      return fromRep(quietNaN(toRep(a)));
     // anything + NaN = qNaN
     if (bAbs > infRep)
-      return fromRep(toRep(b) | quietBit);
+      return fromRep(quietNaN(toRep(b)));
 
     if (aAbs == infRep) {
       // +/-infinity + -/+infinity = qNaN

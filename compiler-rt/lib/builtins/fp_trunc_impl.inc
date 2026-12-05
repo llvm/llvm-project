@@ -108,8 +108,18 @@ static __inline dst_t __truncXfYf2__(src_t a) {
     // Conjure the result by beginning with infinity, setting the qNaN
     // bit and inserting the (truncated) trailing NaN field.
     dstExp = dstInfExp;
+#if defined(CRT_HAS_LEGACY_NAN)
+    // The qNaN bit is clear for a quiet NaN. If no payload is left, use the
+    // default NaN, as libgcc does.
+    dstSigFrac = ((srcSigFrac & srcNaNCode) >> sigFracTailBits) & dstNaNCode;
+    if (!dstSigFrac) {
+      dstSign = 0;
+      dstSigFrac = dstNaNCode;
+    }
+#else
     dstSigFrac = dstQNaN;
     dstSigFrac |= ((srcSigFrac & srcNaNCode) >> sigFracTailBits) & dstNaNCode;
+#endif
   } else if ((int)srcExp >= overflowExponent) {
     dstExp = dstInfExp;
     dstSigFrac = 0;
