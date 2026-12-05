@@ -1171,6 +1171,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed a crash on partial variable template specializations when part of which are
   imported from modules. (#GH244974)
 
+- Clang no longer instantiates the class type of a function parameter before
+  checking the constraints of a function template that is called with explicit
+  template arguments. (#GH233534)
+
 - Fixed the destruction timing of temporaries created by default member
   initializers during aggregate initialization. Such an initializer is part of
   the full-expression containing the aggregate initialization. (#GH85601)

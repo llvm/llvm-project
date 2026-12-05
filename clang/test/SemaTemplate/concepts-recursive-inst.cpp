@@ -372,3 +372,57 @@ int main() {
   (void) f<int>(A{});
 }
 }
+
+namespace GH233534 {
+template <class T> constexpr bool is_function = false;
+template <class R, class... A> constexpr bool is_function<R(A...)> = true;
+
+template <class T> struct Fn { static_assert(is_function<T>); };
+template <class T> struct Vec {};
+struct C {};
+
+// The parameter type is only non-dependent once the explicit template
+// argument is substituted. Its conversion check must wait for the constraints,
+// because it instantiates Fn<C>.
+template <class T> void f(const Vec<T> &);
+template <class T> requires is_function<T> void f(const Fn<T> &);
+
+void test_param(Vec<C> v) { f<C>(v); }
+
+// The same for a member class of a class template specialization.
+template <class T> struct Outer {
+  struct Inner { static_assert(is_function<T>); };
+};
+
+template <class T> void g(const Vec<T> &);
+template <class T> requires is_function<T> void g(const typename Outer<T>::Inner &);
+
+void test_member(Vec<C> v) { g<C>(v); }
+
+// The same when the argument type is the one that is not instantiated yet.
+// The call is qualified because argument-dependent lookup would instantiate
+// Fn<C> as well.
+struct D {};
+
+template <class T> void h(const Fn<T> &);
+template <class T> requires is_function<T> void h(const D &);
+
+void test_arg(Fn<C> &r) { GH233534::h<C>(r); }
+
+// The same for a pointer conversion.
+template <class T> void k(const Fn<T> *);
+template <class T> requires is_function<T> void k(const D *);
+
+void test_pointer(Fn<C> *p) { GH233534::k<C>(p); }
+
+// Once the constraints are satisfied, the conversion is still checked.
+template <class T> requires is_function<T> void i(const Fn<T> &); // #GH233534-i
+template <class T> requires is_function<T> void j(const Fn<T> &);
+
+void test_satisfied(Vec<void()> v, Fn<void()> fn) {
+  i<void()>(v);
+  // expected-error@-1 {{no matching function for call to 'i'}}
+  //   expected-note@#GH233534-i {{candidate function template not viable: no known conversion from 'Vec<void ()>' to 'const Fn<void ()>' for 1st argument}}
+  j<void()>(fn);
+}
+} // namespace GH233534

@@ -8509,6 +8509,25 @@ bool Sema::CheckNonDependentConversions(
       ArgType = ArgType->getPointeeType();
     }
 
+    // Forming a conversion sequence to or from a class template specialization
+    // that has not been instantiated yet instantiates it, to look for base
+    // classes, converting constructors and conversion functions. An error in
+    // that instantiation is not in the immediate context, so wait until the
+    // constraints have been checked.
+    auto IsUninstantiatedSpecialization = [](QualType T) {
+      auto *RD = T->getAsCXXRecordDecl();
+      if (!RD || RD->hasDefinition())
+        return false;
+      if (auto *CTSD = dyn_cast<ClassTemplateSpecializationDecl>(RD))
+        return !CTSD->isExplicitSpecialization();
+      if (MemberSpecializationInfo *MSI = RD->getMemberSpecializationInfo())
+        return !MSI->isExplicitSpecialization();
+      return false;
+    };
+    if (IsUninstantiatedSpecialization(ParamType) ||
+        IsUninstantiatedSpecialization(ArgType))
+      return true;
+
     if (auto *RD = ParamType->getAsCXXRecordDecl();
         RD && RD->hasDefinition() &&
         llvm::any_of(LookupConstructors(RD), [](NamedDecl *ND) {
