@@ -209,6 +209,22 @@ func.func @test_shard_offs() -> !shard.sharding {
   return %sharding : !shard.sharding
 }
 
+// CHECK-LABEL: func @test_shard_offs_invalid_fold
+func.func @test_shard_offs_invalid_fold() -> !shard.sharding {
+  %c9_i64 = arith.constant 9 : i64
+  // CHECK shard.sharding @grid0 split_axes = [[0]] sharded_dims_offsets = [0, %c9_i64, 2] : !shard.sharding
+  %sharding = shard.sharding @grid0 split_axes = [[0]] sharded_dims_offsets = [0, %c9_i64, 2] : !shard.sharding
+  return %sharding : !shard.sharding
+}
+
+// CHECK-LABEL: func @test_shard_offs_valid_fold
+func.func @test_shard_offs_valid_fold() -> !shard.sharding {
+  %c1_i64 = arith.constant 1 : i64
+  // CHECK shard.sharding @grid0 split_axes = [[0]] sharded_dims_offsets = [0, 1, 3] : !shard.sharding
+  %sharding = shard.sharding @grid0 split_axes = [[0]] sharded_dims_offsets = [0, %c1_i64, 3] : !shard.sharding
+  return %sharding : !shard.sharding
+}
+
 // CHECK-LABEL: func @test_duplicate_shardops
 func.func @test_duplicate_shardops() -> (tensor<1024x1024xf32>, tensor<1024x1024xf32>) attributes {llvm.emit_c_interface} {
   // CHECK-NEXT: [[vcst:%.*]] = arith.constant dense<0.000000e+00> : tensor<1024x1024xf32>
