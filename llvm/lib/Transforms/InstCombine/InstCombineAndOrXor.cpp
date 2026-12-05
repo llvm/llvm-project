@@ -3338,7 +3338,7 @@ Value *InstCombinerImpl::getSelectCondition(Value *A, Value *B,
     // original code.
     A = peekThroughBitcast(A);
     if (A->getType()->isIntOrIntVectorTy()) {
-      unsigned NumSignBits = ComputeNumSignBits(A);
+      unsigned NumSignBits = computeNumSignBits(A);
       if (NumSignBits == A->getType()->getScalarSizeInBits() &&
           NumSignBits <= Ty->getScalarSizeInBits())
         return Builder.CreateTrunc(A, CmpInst::makeCmpResultType(A->getType()));
@@ -3354,7 +3354,7 @@ Value *InstCombinerImpl::getSelectCondition(Value *A, Value *B,
   Constant *AConst, *BConst;
   if (match(A, m_Constant(AConst)) && match(B, m_Constant(BConst)))
     if (AConst == ConstantExpr::getNot(BConst) &&
-        ComputeNumSignBits(A) == Ty->getScalarSizeInBits())
+        computeNumSignBits(A) == Ty->getScalarSizeInBits())
       return Builder.CreateZExtOrTrunc(A, CmpInst::makeCmpResultType(Ty));
 
   // Look for more complex patterns. The 'not' op may be hidden behind various

@@ -1004,3 +1004,44 @@ define i1 @or_disjoint_with_constants_fail_missing_const2(i8 %x, i8 %y) {
   ret i1 %cmp
 }
 
+define i1 @or_disjoint_ugt_with_constants(i8 %x) {
+; CHECK-LABEL: @or_disjoint_ugt_with_constants(
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ugt i8 [[X:%.*]], 84
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %or = or disjoint i8 %x, 16
+  %cmp = icmp ugt i8 %or, 100
+  ret i1 %cmp
+}
+
+define i1 @or_disjoint_ult_with_constants(i8 %x) {
+; CHECK-LABEL: @or_disjoint_ult_with_constants(
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i8 [[X:%.*]], 66
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %or = or disjoint i8 %x, 5
+  %cmp = icmp ult i8 %or, 71
+  ret i1 %cmp
+}
+
+define i1 @or_disjoint_sgt_with_constants(i8 %x) {
+; CHECK-LABEL: @or_disjoint_sgt_with_constants(
+; CHECK-NEXT:    [[CMP:%.*]] = icmp sgt i8 [[X:%.*]], 84
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %or = or disjoint i8 %x, 16
+  %cmp = icmp sgt i8 %or, 100
+  ret i1 %cmp
+}
+
+define i1 @or_disjoint_ugt_with_constants_not_disjoint(i8 %x) {
+; CHECK-LABEL: @or_disjoint_ugt_with_constants_not_disjoint(
+; CHECK-NEXT:    [[OR:%.*]] = or i8 [[X:%.*]], 16
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ugt i8 [[OR]], 100
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %or = or i8 %x, 16
+  %cmp = icmp ugt i8 %or, 100
+  ret i1 %cmp
+}
+
