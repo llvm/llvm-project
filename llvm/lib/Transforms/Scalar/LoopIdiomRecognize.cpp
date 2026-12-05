@@ -222,31 +222,31 @@ private:
   void collectStores(BasicBlock *BB);
   LegalStoreKind isLegalStore(StoreInst *SI);
   enum class ForMemset { No, Yes };
-  bool processLoopStores(SmallVectorImpl<StoreInst *> &SL, const SCEV *BECount,
-                         ForMemset For);
+  bool processLoopStores(SmallVectorImpl<StoreInst *> &SL,
+                         const SCEV *ExecCount, ForMemset For);
 
   template <typename MemInst>
   bool processLoopMemIntrinsic(
       BasicBlock *BB,
       bool (LoopIdiomRecognize::*Processor)(MemInst *, const SCEV *),
-      const SCEV *BECount);
-  bool processLoopMemCpy(MemCpyInst *MCI, const SCEV *BECount);
-  bool processLoopMemSet(MemSetInst *MSI, const SCEV *BECount);
+      const SCEV *ExecCount);
+  bool processLoopMemCpy(MemCpyInst *MCI, const SCEV *ExecCount);
+  bool processLoopMemSet(MemSetInst *MSI, const SCEV *ExecCount);
 
   bool processLoopStridedStore(Value *DestPtr, const SCEV *StoreSizeSCEV,
                                MaybeAlign StoreAlignment, Value *StoredVal,
                                Instruction *TheStore,
                                SmallPtrSetImpl<Instruction *> &Stores,
-                               const SCEVAddRecExpr *Ev, const SCEV *BECount,
+                               const SCEVAddRecExpr *Ev, const SCEV *ExecCount,
                                bool IsNegStride, bool IsLoopMemset = false);
-  bool processLoopStoreOfLoopLoad(StoreInst *SI, const SCEV *BECount);
+  bool processLoopStoreOfLoopLoad(StoreInst *SI, const SCEV *ExecCount);
   bool processLoopStoreOfLoopLoad(Value *DestPtr, Value *SourcePtr,
                                   const SCEV *StoreSize, MaybeAlign StoreAlign,
                                   MaybeAlign LoadAlign, Instruction *TheStore,
                                   Instruction *TheLoad,
                                   const SCEVAddRecExpr *StoreEv,
                                   const SCEVAddRecExpr *LoadEv,
-                                  const SCEV *BECount);
+                                  const SCEV *ExecCount);
   bool avoidLIRForMultiBlockLoop(bool IsMemset = false,
                                  bool IsLoopMemset = false);
   bool optimizeCRCLoop(const PolynomialInfo &Info);
@@ -603,11 +603,48 @@ bool LoopIdiomRecognize::runOnLoopBlock(
     BasicBlock *BB, const SCEV *BECount,
     SmallVectorImpl<BasicBlock *> &ExitBlocks) {
   // We can only promote stores in this block if they are unconditionally
-  // executed in the loop.  For a block to be unconditionally executed, it has
-  // to dominate all the exit blocks of the loop.  Verify this now.
-  for (BasicBlock *ExitBlock : ExitBlocks)
-    if (!DT->dominates(BB, ExitBlock))
-      return false;
+  // executed in the loop. It has to dominate all the exit blocks of the loop.
+  // Or, if the header is the only exiting block, we can also promote stores
+  // in blocks that dominate all loop latches
+  bool DomAllExitBlocks = true;
+  BasicBlock *Header = CurLoop->getHeader();
+
+  for (BasicBlock *ExitBlock : ExitBlocks) {
+    if (!DT->dominates(BB, ExitBlock)) {
+      DomAllExitBlocks = false;
+      break;
+    }
+  }
+
+  if (!DomAllExitBlocks) {
+    for (BasicBlock *ExitBlock : ExitBlocks) {
+      for (BasicBlock *Pred : predecessors(ExitBlock)) {
+        if (CurLoop->contains(Pred) && Pred != Header)
+          return false;
+      }
+    }
+
+    for (BasicBlock *Pred : predecessors(Header)) {
+      if (CurLoop->contains(Pred) && !DT->dominates(BB, Pred))
+        return false;
+    }
+  }
+
+  // The number of executions is the backedge taken count if the block
+  // is skipped on the final iteration, and the trip count otherwise.
+  const SCEV *ExecCount = BECount;
+  if (DomAllExitBlocks) {
+    Type *EvalTy = BECount->getType();
+
+    if (SE->getUnsignedRangeMax(BECount).isAllOnes() &&
+        !SE->isLoopEntryGuardedByCond(CurLoop, ICmpInst::ICMP_NE, BECount,
+                                      SE->getMinusOne(EvalTy))) {
+      EvalTy = Type::getIntNTy(EvalTy->getContext(),
+                               EvalTy->getIntegerBitWidth() + 1);
+    }
+
+    ExecCount = SE->getTripCountFromExitCount(BECount, EvalTy, CurLoop);
+  }
 
   bool MadeChange = false;
   // Look for store instructions, which may be optimized to memset/memcpy.
@@ -617,26 +654,27 @@ bool LoopIdiomRecognize::runOnLoopBlock(
   // optimized into a memset (memset_pattern).  The latter most commonly happens
   // with structs and handunrolled loops.
   for (auto &SL : StoreRefsForMemset)
-    MadeChange |= processLoopStores(SL.second, BECount, ForMemset::Yes);
+    MadeChange |= processLoopStores(SL.second, ExecCount, ForMemset::Yes);
 
   for (auto &SL : StoreRefsForMemsetPattern)
-    MadeChange |= processLoopStores(SL.second, BECount, ForMemset::No);
+    MadeChange |= processLoopStores(SL.second, ExecCount, ForMemset::No);
 
   // Optimize the store into a memcpy, if it feeds an similarly strided load.
   for (auto &SI : StoreRefsForMemcpy)
-    MadeChange |= processLoopStoreOfLoopLoad(SI, BECount);
+    MadeChange |= processLoopStoreOfLoopLoad(SI, ExecCount);
 
   MadeChange |= processLoopMemIntrinsic<MemCpyInst>(
-      BB, &LoopIdiomRecognize::processLoopMemCpy, BECount);
+      BB, &LoopIdiomRecognize::processLoopMemCpy, ExecCount);
   MadeChange |= processLoopMemIntrinsic<MemSetInst>(
-      BB, &LoopIdiomRecognize::processLoopMemSet, BECount);
+      BB, &LoopIdiomRecognize::processLoopMemSet, ExecCount);
 
   return MadeChange;
 }
 
 /// See if this store(s) can be promoted to a memset.
 bool LoopIdiomRecognize::processLoopStores(SmallVectorImpl<StoreInst *> &SL,
-                                           const SCEV *BECount, ForMemset For) {
+                                           const SCEV *ExecCount,
+                                           ForMemset For) {
   // Try to find consecutive stores that can be transformed into memsets.
   SetVector<StoreInst *> Heads, Tails;
   SmallDenseMap<StoreInst *, StoreInst *> ConsecutiveChain;
@@ -768,7 +806,7 @@ bool LoopIdiomRecognize::processLoopStores(SmallVectorImpl<StoreInst *> &SL,
     const SCEV *StoreSizeSCEV = SE->getConstant(IntIdxTy, StoreSize);
     if (processLoopStridedStore(StorePtr, StoreSizeSCEV,
                                 MaybeAlign(HeadStore->getAlign()), StoredVal,
-                                HeadStore, AdjacentStores, StoreEv, BECount,
+                                HeadStore, AdjacentStores, StoreEv, ExecCount,
                                 IsNegStride)) {
       TransformedStores.insert_range(AdjacentStores);
       Changed = true;
@@ -784,14 +822,14 @@ template <typename MemInst>
 bool LoopIdiomRecognize::processLoopMemIntrinsic(
     BasicBlock *BB,
     bool (LoopIdiomRecognize::*Processor)(MemInst *, const SCEV *),
-    const SCEV *BECount) {
+    const SCEV *ExecCount) {
   bool MadeChange = false;
   for (BasicBlock::iterator I = BB->begin(), E = BB->end(); I != E;) {
     Instruction *Inst = &*I++;
     // Look for memory instructions, which may be optimized to a larger one.
     if (MemInst *MI = dyn_cast<MemInst>(Inst)) {
       WeakTrackingVH InstPtr(&*I);
-      if (!(this->*Processor)(MI, BECount))
+      if (!(this->*Processor)(MI, ExecCount))
         continue;
       MadeChange = true;
 
@@ -806,7 +844,7 @@ bool LoopIdiomRecognize::processLoopMemIntrinsic(
 
 /// processLoopMemCpy - See if this memcpy can be promoted to a large memcpy
 bool LoopIdiomRecognize::processLoopMemCpy(MemCpyInst *MCI,
-                                           const SCEV *BECount) {
+                                           const SCEV *ExecCount) {
   // We can only handle non-volatile memcpys with a constant size.
   if (MCI->isVolatile() || !isa<ConstantInt>(MCI->getLength()))
     return false;
@@ -866,12 +904,12 @@ bool LoopIdiomRecognize::processLoopMemCpy(MemCpyInst *MCI,
   return processLoopStoreOfLoopLoad(
       Dest, Source, SE->getConstant(Dest->getType(), SizeInBytes),
       MCI->getDestAlign(), MCI->getSourceAlign(), MCI, MCI,
-      cast<SCEVAddRecExpr>(StoreEv), cast<SCEVAddRecExpr>(LoadEv), BECount);
+      cast<SCEVAddRecExpr>(StoreEv), cast<SCEVAddRecExpr>(LoadEv), ExecCount);
 }
 
 /// processLoopMemSet - See if this memset can be promoted to a large memset.
 bool LoopIdiomRecognize::processLoopMemSet(MemSetInst *MSI,
-                                           const SCEV *BECount) {
+                                           const SCEV *ExecCount) {
   // We can only handle non-volatile memsets.
   if (MSI->isVolatile())
     return false;
@@ -968,10 +1006,10 @@ bool LoopIdiomRecognize::processLoopMemSet(MemSetInst *MSI,
 
   SmallPtrSet<Instruction *, 1> MSIs;
   MSIs.insert(MSI);
-  return processLoopStridedStore(Pointer, SE->getSCEV(MSI->getLength()),
-                                 MSI->getDestAlign(), SplatValue, MSI, MSIs,
-                                 cast<SCEVAddRecExpr>(Ev), BECount, IsNegStride,
-                                 /*IsLoopMemset=*/true);
+  return processLoopStridedStore(
+      Pointer, SE->getSCEV(MSI->getLength()), MSI->getDestAlign(), SplatValue,
+      MSI, MSIs, cast<SCEVAddRecExpr>(Ev), ExecCount, IsNegStride,
+      /*IsLoopMemset=*/true);
 }
 
 /// Return true if \p I is a (simple, loop-invariant-valued) store of the same
@@ -992,7 +1030,7 @@ static bool isSameByteValueStore(Instruction &I, Value *SplatByte, Loop *L,
 /// When the access size cannot be bounded, fall back to allow stores writing
 /// the same byte value \p SplatByte.
 static bool mayLoopAccessLocation(Value *Ptr, ModRefInfo Access, Loop *L,
-                                  const SCEV *BECount,
+                                  const SCEV *ExecCount,
                                   const SCEV *StoreSizeSCEV, AliasAnalysis &AA,
                                   SmallPtrSetImpl<Instruction *> &IgnoredInsts,
                                   Value *SplatByte = nullptr,
@@ -1003,15 +1041,17 @@ static bool mayLoopAccessLocation(Value *Ptr, ModRefInfo Access, Loop *L,
   LocationSize AccessSize = LocationSize::afterPointer();
 
   // If the loop iterates a fixed number of times, we can refine the access size
-  // to be exactly the size of the memset, which is (BECount+1)*StoreSize
-  const APInt *BECst, *ConstSize;
-  if (match(BECount, m_scev_APInt(BECst)) &&
+  // to be exactly the size of the memset, which is ExecCount*StoreSize
+  const APInt *ExecCst, *ConstSize;
+  if (match(ExecCount, m_scev_APInt(ExecCst)) &&
       match(StoreSizeSCEV, m_scev_APInt(ConstSize))) {
-    std::optional<uint64_t> BEInt = BECst->tryZExtValue();
+    std::optional<uint64_t> ExecInt = ExecCst->tryZExtValue();
     std::optional<uint64_t> SizeInt = ConstSize->tryZExtValue();
+
     // FIXME: Should this check for overflow?
-    if (BEInt && SizeInt)
-      AccessSize = LocationSize::precise((*BEInt + 1) * *SizeInt);
+    if (ExecInt && SizeInt) {
+      AccessSize = LocationSize::precise(*ExecInt * *SizeInt);
+    }
   }
 
   // TODO: For this to be really effective, we have to dive into the pointer
@@ -1037,31 +1077,28 @@ static bool mayLoopAccessLocation(Value *Ptr, ModRefInfo Access, Loop *L,
 
 // If we have a negative stride, Start refers to the end of the memory location
 // we're trying to memset.  Therefore, we need to recompute the base pointer,
-// which is just Start - BECount*Size.
-static const SCEV *getStartForNegStride(const SCEV *Start, const SCEV *BECount,
-                                        Type *IntPtr, const SCEV *StoreSizeSCEV,
+// which is just Start - (ExecCount-1)*Size.
+static const SCEV *getStartForNegStride(const SCEV *Start,
+                                        const SCEV *ExecCount, Type *IntPtr,
+                                        const SCEV *StoreSizeSCEV,
                                         ScalarEvolution *SE) {
-  const SCEV *Index = SE->getTruncateOrZeroExtend(BECount, IntPtr);
-  if (!StoreSizeSCEV->isOne()) {
-    // index = back edge count * store size
+  const SCEV *Index = SE->getTruncateOrZeroExtend(
+      SE->getMinusSCEV(ExecCount, SE->getOne(ExecCount->getType())), IntPtr);
+
+  if (!StoreSizeSCEV->isOne())
     Index = SE->getMulExpr(Index,
-                           SE->getTruncateOrZeroExtend(StoreSizeSCEV, IntPtr),
-                           SCEV::FlagNUW);
-  }
-  // base pointer = start - index * store size
+                           SE->getTruncateOrZeroExtend(StoreSizeSCEV, IntPtr));
+
   return SE->getMinusSCEV(Start, Index);
 }
 
-/// Compute the number of bytes as a SCEV from the backedge taken count.
+/// Compute the number of bytes as a SCEV from the execution count.
 ///
 /// This also maps the SCEV into the provided type and tries to handle the
 /// computation in a way that will fold cleanly.
-static const SCEV *getNumBytes(const SCEV *BECount, Type *IntPtr,
-                               const SCEV *StoreSizeSCEV, Loop *CurLoop,
-                               const DataLayout *DL, ScalarEvolution *SE) {
-  const SCEV *TripCountSCEV =
-      SE->getTripCountFromExitCount(BECount, IntPtr, CurLoop);
-  return SE->getMulExpr(TripCountSCEV,
+static const SCEV *getNumBytes(const SCEV *ExecCount, Type *IntPtr,
+                               const SCEV *StoreSizeSCEV, ScalarEvolution *SE) {
+  return SE->getMulExpr(SE->getTruncateOrZeroExtend(ExecCount, IntPtr),
                         SE->getTruncateOrZeroExtend(StoreSizeSCEV, IntPtr),
                         SCEV::FlagNUW);
 }
@@ -1121,7 +1158,7 @@ bool LoopIdiomRecognize::processLoopStridedStore(
     Value *DestPtr, const SCEV *StoreSizeSCEV, MaybeAlign StoreAlignment,
     Value *StoredVal, Instruction *TheStore,
     SmallPtrSetImpl<Instruction *> &Stores, const SCEVAddRecExpr *Ev,
-    const SCEV *BECount, bool IsNegStride, bool IsLoopMemset) {
+    const SCEV *ExecCount, bool IsNegStride, bool IsLoopMemset) {
   // We currently don't convert inline intrinsics into larger ones, to avoid
   // code size increase. `processLoopMemSet` checks that the intrinsic is not
   // inline before calling this function.
@@ -1147,7 +1184,7 @@ bool LoopIdiomRecognize::processLoopStridedStore(
   const SCEV *Start = Ev->getStart();
   // Handle negative strided loops.
   if (IsNegStride)
-    Start = getStartForNegStride(Start, BECount, IntIdxTy, StoreSizeSCEV, SE);
+    Start = getStartForNegStride(Start, ExecCount, IntIdxTy, StoreSizeSCEV, SE);
 
   // TODO: ideally we should still be able to generate memset if SCEV expander
   // is taught to generate the dependencies at the latest point.
@@ -1172,7 +1209,7 @@ bool LoopIdiomRecognize::processLoopStridedStore(
   Changed = true;
 
   Value *SplatValue = isBytewiseValue(StoredVal, *DL);
-  if (mayLoopAccessLocation(BasePtr, ModRefInfo::ModRef, CurLoop, BECount,
+  if (mayLoopAccessLocation(BasePtr, ModRefInfo::ModRef, CurLoop, ExecCount,
                             StoreSizeSCEV, *AA, Stores, SplatValue, DL))
     return Changed;
 
@@ -1192,33 +1229,33 @@ bool LoopIdiomRecognize::processLoopStridedStore(
 
   if (PatternValue &&
       (HasMemsetPattern || Opts.loop_idiom_force_memset_pattern_intrinsic)) {
-    const SCEV *TripCountS =
-        SE->getTripCountFromExitCount(BECount, IntIdxTy, CurLoop);
-    if (!Expander.isSafeToExpand(TripCountS))
+    const SCEV *ExecutionCountS =
+        SE->getTruncateOrZeroExtend(ExecCount, IntIdxTy);
+    if (!Expander.isSafeToExpand(ExecutionCountS))
       return Changed;
     const SCEVConstant *ConstStoreSize = dyn_cast<SCEVConstant>(StoreSizeSCEV);
     if (!ConstStoreSize)
       return Changed;
-    Value *TripCount = Expander.expandCodeFor(TripCountS, IntIdxTy,
-                                              Preheader->getTerminator());
+    Value *ExecutionCount = Expander.expandCodeFor(ExecutionCountS, IntIdxTy,
+                                                   Preheader->getTerminator());
     PatternRepsPerTrip = (ConstStoreSize->getValue()->getZExtValue() * 8) /
                          DL->getTypeSizeInBits(PatternValue->getType());
     // If ConstStoreSize is not equal to the width of PatternValue, then
-    // MemsetArg is TripCount * (ConstStoreSize/PatternValueWidth). Else
-    // MemSetArg is just TripCount.
+    // MemsetArg is ExecutionCount * (ConstStoreSize/PatternValueWidth). Else
+    // MemSetArg is just ExecutionCount.
     MemsetArg =
         PatternRepsPerTrip == 1
-            ? TripCount
-            : Builder.CreateMul(TripCount,
+            ? ExecutionCount
+            : Builder.CreateMul(ExecutionCount,
                                 Builder.getIntN(IntIdxTy->getIntegerBitWidth(),
                                                 PatternRepsPerTrip));
-    if (auto *CI = dyn_cast<ConstantInt>(TripCount))
+
+    if (auto *CI = dyn_cast<ConstantInt>(ExecutionCount))
       BytesWritten =
           CI->getZExtValue() * ConstStoreSize->getValue()->getZExtValue();
 
   } else {
-    const SCEV *NumBytesS =
-        getNumBytes(BECount, IntIdxTy, StoreSizeSCEV, CurLoop, DL, SE);
+    const SCEV *NumBytesS = getNumBytes(ExecCount, IntIdxTy, StoreSizeSCEV, SE);
 
     // TODO: ideally we should still be able to generate memset if SCEV expander
     // is taught to generate the dependencies at the latest point.
@@ -1311,7 +1348,7 @@ bool LoopIdiomRecognize::processLoopStridedStore(
 /// this may be transformable into a memcpy.  This kicks in for stuff like
 /// for (i) A[i] = B[i];
 bool LoopIdiomRecognize::processLoopStoreOfLoopLoad(StoreInst *SI,
-                                                    const SCEV *BECount) {
+                                                    const SCEV *ExecCount) {
   assert(SI->isUnordered() && "Expected only non-volatile non-ordered stores.");
 
   Value *StorePtr = SI->getPointerOperand();
@@ -1331,7 +1368,7 @@ bool LoopIdiomRecognize::processLoopStoreOfLoopLoad(StoreInst *SI,
   const SCEV *StoreSizeSCEV = SE->getConstant(StorePtr->getType(), StoreSize);
   return processLoopStoreOfLoopLoad(StorePtr, LoadPtr, StoreSizeSCEV,
                                     SI->getAlign(), LI->getAlign(), SI, LI,
-                                    StoreEv, LoadEv, BECount);
+                                    StoreEv, LoadEv, ExecCount);
 }
 
 namespace {
@@ -1388,7 +1425,7 @@ bool LoopIdiomRecognize::processLoopStoreOfLoopLoad(
     Value *DestPtr, Value *SourcePtr, const SCEV *StoreSizeSCEV,
     MaybeAlign StoreAlign, MaybeAlign LoadAlign, Instruction *TheStore,
     Instruction *TheLoad, const SCEVAddRecExpr *StoreEv,
-    const SCEVAddRecExpr *LoadEv, const SCEV *BECount) {
+    const SCEVAddRecExpr *LoadEv, const SCEV *ExecCount) {
   // We currently don't convert inline intrinsics into larger ones, to avoid
   // code size increase. `processLoopMemCpy` checks that the intrinsic is not
   // inline before calling this function.
@@ -1422,7 +1459,7 @@ bool LoopIdiomRecognize::processLoopStoreOfLoopLoad(
   // Handle negative strided loops.
   if (IsNegStride)
     StrStart =
-        getStartForNegStride(StrStart, BECount, IntIdxTy, StoreSizeSCEV, SE);
+        getStartForNegStride(StrStart, ExecCount, IntIdxTy, StoreSizeSCEV, SE);
 
   // Okay, we have a strided store "p[i]" of a loaded value.  We can turn
   // this into a memcpy in the loop preheader now if we want.  However, this
@@ -1449,8 +1486,8 @@ bool LoopIdiomRecognize::processLoopStoreOfLoopLoad(
   const StringRef InstRemark = IsMemCpy ? "memcpy" : "load and store";
 
   bool LoopAccessStore =
-      mayLoopAccessLocation(StoreBasePtr, ModRefInfo::ModRef, CurLoop, BECount,
-                            StoreSizeSCEV, *AA, IgnoredInsts);
+      mayLoopAccessLocation(StoreBasePtr, ModRefInfo::ModRef, CurLoop,
+                            ExecCount, StoreSizeSCEV, *AA, IgnoredInsts);
   if (LoopAccessStore) {
     // For memmove case it's not enough to guarantee that loop doesn't access
     // TheStore and TheLoad. Additionally we need to make sure that TheStore is
@@ -1459,7 +1496,7 @@ bool LoopIdiomRecognize::processLoopStoreOfLoopLoad(
       return Changed;
     IgnoredInsts.insert(TheLoad);
     if (mayLoopAccessLocation(StoreBasePtr, ModRefInfo::ModRef, CurLoop,
-                              BECount, StoreSizeSCEV, *AA, IgnoredInsts)) {
+                              ExecCount, StoreSizeSCEV, *AA, IgnoredInsts)) {
       ORE.emit([&]() {
         return OptimizationRemarkMissed(DEBUG_TYPE, "LoopMayAccessStore",
                                         TheStore)
@@ -1479,7 +1516,7 @@ bool LoopIdiomRecognize::processLoopStoreOfLoopLoad(
   // Handle negative strided loops.
   if (IsNegStride)
     LdStart =
-        getStartForNegStride(LdStart, BECount, IntIdxTy, StoreSizeSCEV, SE);
+        getStartForNegStride(LdStart, ExecCount, IntIdxTy, StoreSizeSCEV, SE);
 
   // For a memcpy, we have to make sure that the input array is not being
   // mutated by the loop.
@@ -1491,7 +1528,7 @@ bool LoopIdiomRecognize::processLoopStoreOfLoopLoad(
   MemmoveVerifier Verifier(*LdStart, *StrStart, *SE);
   if (IsMemCpy && !Verifier.IsSameObject)
     IgnoredInsts.erase(TheStore);
-  if (mayLoopAccessLocation(LoadBasePtr, ModRefInfo::Mod, CurLoop, BECount,
+  if (mayLoopAccessLocation(LoadBasePtr, ModRefInfo::Mod, CurLoop, ExecCount,
                             StoreSizeSCEV, *AA, IgnoredInsts)) {
     ORE.emit([&]() {
       return OptimizationRemarkMissed(DEBUG_TYPE, "LoopMayAccessLoad", TheLoad)
@@ -1507,7 +1544,13 @@ bool LoopIdiomRecognize::processLoopStoreOfLoopLoad(
   bool UseMemMove = IsMemCpy ? Verifier.IsSameObject : LoopAccessStore;
 
   if (IsAtomic) {
+    // if (!SE->isKnownNonZero(ExecCount))
+    //   return Changed;
     // For now don't support unordered atomic memmove.
+    if (CurLoop->isLoopExiting(CurLoop->getHeader()) &&
+        TheStore->getParent() != CurLoop->getHeader() &&
+        !SE->isKnownNonZero(ExecCount))
+      return Changed;
     if (UseMemMove)
       return Changed;
 
@@ -1536,8 +1579,7 @@ bool LoopIdiomRecognize::processLoopStoreOfLoopLoad(
 
   // Okay, everything is safe, we can transform this!
 
-  const SCEV *NumBytesS =
-      getNumBytes(BECount, IntIdxTy, StoreSizeSCEV, CurLoop, DL, SE);
+  const SCEV *NumBytesS = getNumBytes(ExecCount, IntIdxTy, StoreSizeSCEV, SE);
 
   Value *NumBytes =
       Expander.expandCodeFor(NumBytesS, IntIdxTy, Preheader->getTerminator());
