@@ -59,6 +59,7 @@ Implemented Papers
 - P0040R3: Extending memory management tools (`Github <https://github.com/llvm/llvm-project/issues/103640>`__)
 - P2545R4: Read-Copy Update (RCU) (guarded by ``-fexperimental-library``, `Github <https://github.com/llvm/llvm-project/issues/105361>`__)
 - P2374R4: ``views::cartesian_product`` (`Github <https://llvm.org/PR105209>`__)
+- P0753R2: Manipulators for C++ Synchronized Buffered Ostream (`Github <https://llvm.org/PR97955>`__)
 
 Improvements and New Features
 -----------------------------
