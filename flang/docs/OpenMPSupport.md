@@ -50,7 +50,7 @@ unimplemented features, rely on the compiler’s TODO or “Not Yet Implemented�
 messages, which are considered authoritative. Flang provides complete
 implementation of the OpenMP 3.1 specification and partial implementation of
 OpenMP 4.0.  The sections below summarize support status for OpenMP 4.0, 5.0,
-5.1, 5.2, 6.0, and future 6.1.  The table entries are derived from the
+5.1, 5.2, 6.0, and 6.1.  The table entries are derived from the
 information provided in the Version Differences subsection of the Features
 History section in the OpenMP standard.
 
@@ -266,18 +266,39 @@ Parser/Semantics, MLIR, Lowering, or the OpenMPIRBuilder.
 | extensions to atomic construct | <span class="part">partial</span> | | Atomic compare lowering is now available (`flang/test/Lower/OpenMP/atomic-compare.f90`), but fail/capture-related extension paths remain incomplete (`flang/test/Lower/OpenMP/Todo/atomic-compare-fail.f90`). | [llvm/llvm-project#184761](https://github.com/llvm/llvm-project/pull/184761) |
 | clarifications to Fortran map semantics | <span class="none">unclaimed</span> | | Document each 6.0 clarification point against existing map finalization behavior, then add focused semantics/lowering regression tests for unresolved points. | |
 | Fortran 2023 base language | <span class="none">unclaimed</span> | | Support OpenMP 6.0 with Fortran 2023 as the base language. | |
+| need_device_ptr modifier for adjust_args clause | <span class="none">unclaimed</span> | | Add parser+semantics support for modifier placement/rules, then lower adjust_args with device-pointer selection semantics and add end-to-end tests. | |
+| fallback modifier for use_device_ptr clause | <span class="none">unclaimed</span> | | Add parser+semantics diagnostics and lowering behavior for fallback selection; add tests for fallback and non-fallback resolution paths. | |
 
-## OpenMP 6.1 (Future / Experimental)
+## OpenMP 6.1
 
 | Feature | Status | Claimed By | Notes | Reviews |
 |:--------|:-------|:-----------|:------|:--------|
-| dyn_groupprivate clause | <span class="progress">in progress</span> | mjklemm | Experimental and in progress (`flang/test/Semantics/OpenMP/dyn-groupprivate.f90`). | [llvm/llvm-project#166199](https://github.com/llvm/llvm-project/pull/166199), [llvm/llvm-project#166214](https://github.com/llvm/llvm-project/pull/166214) |
 | dims strict behavior (multidimensional teams/leagues) | <span class="progress">in progress</span> | skc7, kparzysz, mjklemm | Experimental and in progress (`flang/test/Lower/OpenMP/thread-limit-dims.f90`). | [llvm/llvm-project#171454](https://github.com/llvm/llvm-project/pull/171454), [llvm/llvm-project#171767](https://github.com/llvm/llvm-project/pull/171767), [llvm/llvm-project#171825](https://github.com/llvm/llvm-project/pull/171825) |
+| optional variable-category modifier for default and defaultmap clauses | <span class="none">unclaimed</span> | | Add OPTIONAL to the variable-category modifier in parsing/semantics (currently aggregate, all, allocatable, pointer, scalar) and apply it when determining implicit data-sharing and data-mapping attributes. | |
+| type conversions in atomic structured blocks | <span class="good">done</span> | | Implicit conversions are lowered (`flang/test/Lower/OpenMP/atomic-implicit-cast.f90`); explicit conversions were already accepted as a Flang extension (see [ATOMIC construct](#atomic-construct)). | |
+| depth clause on loop fuse | <span class="part">partial</span> | | Parser and semantics support exist (`flang/test/Parser/OpenMP/depth-clause.f90`, `flang/test/Semantics/OpenMP/depth-clause.f90`); lowering is a TODO (`flang/test/Lower/OpenMP/Todo/depth-clause.f90`). | [llvm/llvm-project#182288](https://github.com/llvm/llvm-project/pull/182288) |
+| implicit default-behavior for default and defaultmap clauses | <span class="none">unclaimed</span> | | Add the IMPLICIT keyword to default and defaultmap parsing/semantics and lower it using the implicit data-sharing and data-mapping rules. | |
+| reduction_kind clause and noncommutative modifier | <span class="none">unclaimed</span> | | The clause is defined in OMP.td and marked incomplete in lowering; add parser, semantics, and lowering support for noncommutative reductions. | [llvm/llvm-project#222745](https://github.com/llvm/llvm-project/pull/222745) |
+| per-thread modifier for reduction clause | <span class="none">unclaimed</span> | | Add parsing/semantics for the per-thread-modifier and lower per-thread (non-combined) reductions. | |
+| map clause support for polymorphic variables | <span class="none">unclaimed</span> | | Add semantics and lowering for mapping polymorphic variables, with tests for the dynamic type of mapped list items. | |
+| present modifier runtime error for assumed-size arrays | <span class="none">unclaimed</span> | | Lower map clauses with the present-modifier so that runtime error termination is performed when an assumed-size array has no matched candidate; add tests. | |
 | attach map-type modifier | <span class="part">partial</span> | | Parser/semantics/lowering coverage exists (`flang/test/Parser/OpenMP/map-modifiers-v61.f90`, `flang/test/Semantics/OpenMP/map-modifiers-v61.f90`, `flang/test/Lower/OpenMP/attach-and-ref-modifier.f90`); broader integration coverage across additional mapping contexts is still in progress. | [llvm/llvm-project#177715](https://github.com/llvm/llvm-project/pull/177715), [llvm/llvm-project#177301](https://github.com/llvm/llvm-project/pull/177301), [llvm/llvm-project#177302](https://github.com/llvm/llvm-project/pull/177302) |
-| need_device_ptr modifier for adjust_args clause | <span class="none">unclaimed</span> | | Add parser+semantics support for modifier placement/rules, then lower adjust_args with device-pointer selection semantics and add end-to-end tests. | |
-| fallback modifier for use_device_ptr clause | <span class="none">unclaimed</span> | | Add parser+semantics diagnostics and lowering behavior for fallback selection; add tests for fallback and non-fallback resolution paths. | |
+| dyn_groupprivate clause | <span class="progress">in progress</span> | mjklemm | Experimental and in progress (`flang/test/Semantics/OpenMP/dyn-groupprivate.f90`). | [llvm/llvm-project#166199](https://github.com/llvm/llvm-project/pull/166199), [llvm/llvm-project#166214](https://github.com/llvm/llvm-project/pull/166214) |
+| vendor trait for device and target_device selector sets | <span class="none">unclaimed</span> | | Semantics currently allow the vendor trait only in the implementation selector set (`flang/lib/Semantics/check-omp-variant.cpp`); allow it in device and target_device sets and add matching/tests. | |
+| begin declare_variant directive | <span class="none">unclaimed</span> | | Add parser, semantics, and lowering support for the begin/end declare_variant delimited form in Fortran. | |
+| shift clause for tile construct | <span class="none">unclaimed</span> | | The clause is defined in OMP.td; add parser, semantics, and lowering support. | [llvm/llvm-project#222745](https://github.com/llvm/llvm-project/pull/222745) |
+| sizes-selector modifier for sizes clause | <span class="none">unclaimed</span> | | Extend clause parsing/semantics for the grid/tile sizes-selector modifier and add lowering tests showing generated loop partitioning metadata/ops. | |
 | loop flatten transformation | <span class="none">unclaimed</span> | | Implement parser/semantics acceptance and lowering transform plumbing, then add transform/lowering tests demonstrating flattened loop mapping. | |
-| loop grid and tile modifiers for sizes clause | <span class="none">unclaimed</span> | | Extend clause parsing/semantics for grid/tile size modifiers and add lowering tests showing generated loop partitioning metadata/ops. | |
+| depth clause on loop flatten | <span class="none">unclaimed</span> | | Semantics compute the affected nest depth for flatten from the depth clause; the flatten directive itself is not yet supported. | |
+| relaxed prescriptiveness for num_threads, grainsize, num_tasks | <span class="none">unclaimed</span> | | The prescriptiveness parser accepts only STRICT; add RELAXED and its semantics. | |
+| prescriptiveness modifier for thread_limit clause | <span class="none">unclaimed</span> | | thread_limit currently accepts only the dims modifier; add the prescriptiveness modifier and lowering. | |
+| message clause on target and teams constructs | <span class="none">unclaimed</span> | | Allow the message clause on target and teams and pass it to the runtime for strict thread_limit failures. | |
+| scaled modifier for simdlen clause | <span class="none">unclaimed</span> | | Add parsing/semantics for the scaled-modifier (numeric intrinsic types) and lower it for scalable SIMD lengths. | |
+| removed first-chunk restriction for schedule simd modifier | <span class="none">unclaimed</span> | | Review chunk-size handling for schedule(simd:...) against the relaxed rule and add tests. | |
+| type-bound procedure calls in target regions (clarification) | <span class="none">unclaimed</span> | | Review semantics/lowering against the clarified rules and add tests. | |
+| taskwait as explicit-task-generating construct | <span class="none">unclaimed</span> | | Update taskwait semantics/lowering so it generates an explicit task with an empty structured block. | |
+| depobj and loc modifiers for depend clause | <span class="none">unclaimed</span> | | Add parsing/semantics for the depobj-modifier and loc-modifier and lower depend clauses that use them. | |
+| conditional-update-capture without capture statement (deprecation) | <span class="none">unclaimed</span> | | Add a semantics deprecation diagnostic for the conditional-update-capture form without a capture statement. | |
 
 ## Extensions
 ### ATOMIC construct
