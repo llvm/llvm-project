@@ -1702,42 +1702,6 @@ public:
   };
 
 private:
-  /// Test whether the given category is visible.
-  ///
-  /// Used in the \c visible_categories_iterator.
-  static bool isVisibleCategory(ObjCCategoryDecl *Cat);
-
-public:
-  /// Iterator that walks over the list of categories and extensions
-  /// that are visible, i.e., not hidden in a non-imported submodule.
-  using visible_categories_iterator =
-      filtered_category_iterator<isVisibleCategory>;
-
-  using visible_categories_range =
-      llvm::iterator_range<visible_categories_iterator>;
-
-  visible_categories_range visible_categories() const {
-    return visible_categories_range(visible_categories_begin(),
-                                    visible_categories_end());
-  }
-
-  /// Retrieve an iterator to the beginning of the visible-categories
-  /// list.
-  visible_categories_iterator visible_categories_begin() const {
-    return visible_categories_iterator(getCategoryListRaw());
-  }
-
-  /// Retrieve an iterator to the end of the visible-categories list.
-  visible_categories_iterator visible_categories_end() const {
-    return visible_categories_iterator();
-  }
-
-  /// Determine whether the visible-categories list is empty.
-  bool visible_categories_empty() const {
-    return visible_categories_begin() == visible_categories_end();
-  }
-
-private:
   /// Test whether the given category... is a category.
   ///
   /// Used in the \c known_categories_iterator.
@@ -1769,42 +1733,6 @@ public:
   /// Determine whether the known-categories list is empty.
   bool known_categories_empty() const {
     return known_categories_begin() == known_categories_end();
-  }
-
-private:
-  /// Test whether the given category is a visible extension.
-  ///
-  /// Used in the \c visible_extensions_iterator.
-  static bool isVisibleExtension(ObjCCategoryDecl *Cat);
-
-public:
-  /// Iterator that walks over all of the visible extensions, skipping
-  /// any that are known but hidden.
-  using visible_extensions_iterator =
-      filtered_category_iterator<isVisibleExtension>;
-
-  using visible_extensions_range =
-      llvm::iterator_range<visible_extensions_iterator>;
-
-  visible_extensions_range visible_extensions() const {
-    return visible_extensions_range(visible_extensions_begin(),
-                                    visible_extensions_end());
-  }
-
-  /// Retrieve an iterator to the beginning of the visible-extensions
-  /// list.
-  visible_extensions_iterator visible_extensions_begin() const {
-    return visible_extensions_iterator(getCategoryListRaw());
-  }
-
-  /// Retrieve an iterator to the end of the visible-extensions list.
-  visible_extensions_iterator visible_extensions_end() const {
-    return visible_extensions_iterator();
-  }
-
-  /// Determine whether the visible-extensions list is empty.
-  bool visible_extensions_empty() const {
-    return visible_extensions_begin() == visible_extensions_end();
   }
 
 private:

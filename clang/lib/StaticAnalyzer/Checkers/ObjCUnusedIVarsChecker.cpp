@@ -84,7 +84,9 @@ static void Scan(IvarUsageMap& M, const ObjCContainerDecl *D) {
       Scan(M, I);
 
     // Scan the associated categories as well.
-    for (const auto *Cat : ID->getClassInterface()->visible_categories()) {
+    for (const auto *Cat : ID->getClassInterface()->known_categories()) {
+      if (Cat->isInvalidDecl())
+        continue;
       if (const ObjCCategoryImplDecl *CID = Cat->getImplementation())
         Scan(M, CID);
     }
