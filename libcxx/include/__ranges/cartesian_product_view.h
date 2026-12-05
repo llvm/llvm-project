@@ -178,10 +178,21 @@ private:
 template <class... _Vs>
 cartesian_product_view(_Vs&&...) -> cartesian_product_view<views::all_t<_Vs>...>;
 
+template <class _First, bool _Const>
+class __cartesian_product_view_iterator_base {};
+
+template <view _First, bool _Const>
+  requires forward_range<__maybe_const<_Const, _First>>
+class __cartesian_product_view_iterator_base<_First, _Const> {
+public:
+  using iterator_category = input_iterator_tag;
+};
+
 template <input_range _First, forward_range... _Vs>
   requires(view<_First> && ... && view<_Vs>)
 template <bool _IsConst>
-class cartesian_product_view<_First, _Vs...>::__iterator {
+class cartesian_product_view<_First, _Vs...>::__iterator
+    : public __cartesian_product_view_iterator_base<_First, _IsConst> {
   static constexpr auto __get_iterator_tag() {
     if constexpr (__cartesian_product_is_random_access<_IsConst, _First, _Vs...>)
       return random_access_iterator_tag{};
@@ -199,7 +210,6 @@ class cartesian_product_view<_First, _Vs...>::__iterator {
   friend class cartesian_product_view<_First, _Vs...>::__iterator;
 
 public:
-  using iterator_category = input_iterator_tag;
   using iterator_concept  = decltype(__get_iterator_tag());
   using value_type =
       tuple<range_value_t<__maybe_const<_IsConst, _First>>, range_value_t<__maybe_const<_IsConst, _Vs>>...>;

@@ -9,7 +9,8 @@
 // REQUIRES: std-at-least-c++23
 
 // Iterator member typedefs in cartesian_product_view::<iterator>:
-//   using iterator_category = input_iterator_tag;          // always
+//    using iterator_category = input_iterator_tag;      // present only if maybe-const<Const, First>
+//                                                       // models forward_range
 //   using iterator_concept  = ...;                         // RA / bidi / forward / input
 //   using value_type        = tuple<range_value_t<...>>;
 //   using reference         = tuple<range_reference_t<...>>;
@@ -102,7 +103,7 @@ void test() {
     using Iter = std::ranges::iterator_t<View>;
 
     static_assert(std::is_same_v<Iter::iterator_concept, std::input_iterator_tag>);
-    static_assert(std::is_same_v<Iter::iterator_category, std::input_iterator_tag>);
+    static_assert(!HasIterCategory<Iter>);
   }
 
   { // mixed: random-access first, bidi-common second -> bidirectional (not RA: second is not sized)

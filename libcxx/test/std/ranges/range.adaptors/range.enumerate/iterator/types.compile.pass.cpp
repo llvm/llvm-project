@@ -16,7 +16,8 @@
 
 // std::enumerate_view::<iterator>::difference_type;
 // std::enumerate_view::<iterator>::value_type;
-// std::enumerate_view::<iterator>::iterator_category;
+// std::enumerate_view::<iterator>::iterator_category;   // present only if Base
+//                                                       // models forward_range
 // std::enumerate_view::<iterator>::iterator_concept;
 
 #include <ranges>
