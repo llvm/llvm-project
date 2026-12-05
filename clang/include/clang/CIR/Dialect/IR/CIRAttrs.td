@@ -2597,9 +2597,10 @@ def CIR_SanitizerMetadataAttr : CIR_Attr<"SanitizerMetadata",
                                          "sanitizer_metadata"> {
   let summary = "Sanitizer instrumentation settings for a global variable";
   let description = [{
-    Mirrors `llvm::GlobalValue::SanitizerMetadata`. `no_address` and
-    `no_hw_address` exclude the global from AddressSanitizer and
-    HWAddressSanitizer instrumentation respectively.
+    Models a subset of `llvm::GlobalValue::SanitizerMetadata`. `no_address`
+    and `no_hw_address` exclude the global from AddressSanitizer and
+    HWAddressSanitizer instrumentation respectively. The `Memtag` and
+    `IsDynInit` fields are not modeled yet.
 
     Example:
     ```

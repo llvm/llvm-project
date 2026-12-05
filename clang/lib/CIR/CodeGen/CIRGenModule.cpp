@@ -4307,7 +4307,7 @@ void CIRGenModule::release() {
     // External linkage requires public visibility
     mlir::SymbolTable::setSymbolVisibility(
         gv, mlir::SymbolTable::Visibility::Public);
-    builder.disableSanitizerForGlobal(gv, langOpts.Sanitize);
+    disableSanitizerForGlobal(gv);
 
     addCompilerUsedGlobal(gv);
   }
