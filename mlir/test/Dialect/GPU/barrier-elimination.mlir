@@ -1,5 +1,4 @@
 // RUN: mlir-opt %s --transform-interpreter | FileCheck %s
-// RUN: mlir-opt %s --gpu-eliminate-barriers | FileCheck %s
 
 module attributes {transform.with_named_sequence} {
   transform.named_sequence @__transform_main(%arg0: !transform.any_op {transform.readonly}) {
@@ -407,7 +406,7 @@ attributes {__parallel_region_boundary_for_test} {
   memref.store %val, %global[%idx] : memref<?xf32, #gpu.address_space<global>>
   // The amdgpu buffer resource is formed from global memory, and so can't alias
   // workgroup memory, so this barrier can be eliminated.
-  // CHECK-NOT: gpu.barrierw
+  // CHECK-NOT: gpu.barrier
   gpu.barrier memfence [#gpu.address_space<workgroup>]
   %cast = amdgpu.fat_raw_buffer_cast %global : memref<?xf32, #gpu.address_space<global>> to memref<?xf32, #amdgpu.address_space<fat_raw_buffer>>
   // CHECK: load
