@@ -1816,6 +1816,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `lck_rw_try_lock_shared`) was treated as a successful acquisition instead of
   a non-zero one. (#GH246175)
 
+- Fixed a false positive `unix.Malloc` leak report for identity operations on
+  integers converted from pointers. (GH#220972)
+
 % comment:
 % This is for the Static Analyzer.
 % Use `####` headings for subsections:
