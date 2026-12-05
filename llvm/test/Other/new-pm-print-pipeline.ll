@@ -4,7 +4,7 @@
 ; CHECK-0: function(adce),function(adce)
 
 ; RUN: opt -disable-output -disable-verify -print-pipeline-passes -passes='module(rpo-function-attrs,require<globals-aa>,function(float2int,lower-constant-intrinsics,loop(loop-rotate)),invalidate<globals-aa>)' < %s | FileCheck %s --match-full-lines --check-prefixes=CHECK-1
-; CHECK-1: rpo-function-attrs,require<globals-aa>,function(float2int,lower-constant-intrinsics,loop(loop-rotate<header-duplication;no-prepare-for-lto;no-check-exit-count>)),invalidate<globals-aa>
+; CHECK-1: rpo-function-attrs,require<globals-aa>,function(float2int<max-integer-bw=64>,lower-constant-intrinsics,loop(loop-rotate<header-duplication;no-prepare-for-lto;no-check-exit-count>)),invalidate<globals-aa>
 
 ;; Test that we get ClassName printed when there is no ClassName to pass-name mapping (as is the case for the BitcodeWriterPass).
 ; RUN: opt -o /dev/null -disable-verify -print-pipeline-passes -passes='function(mem2reg)' < %s -disable-pipeline-verification | FileCheck %s --match-full-lines --check-prefixes=CHECK-3
@@ -156,3 +156,6 @@
 
 ; RUN: opt -disable-output -disable-verify -print-pipeline-passes -passes='function(vector-combine,vector-combine<early-folds-only>)' < %s | FileCheck %s --match-full-lines --check-prefixes=CHECK-49
 ; CHECK-49: function(vector-combine,vector-combine<early-folds-only>)
+
+; RUN: opt -disable-output -disable-verify -print-pipeline-passes -passes='function(float2int,float2int<max-integer-bw=32>)' < %s | FileCheck %s --match-full-lines --check-prefixes=CHECK-50
+; CHECK-50: function(float2int<max-integer-bw=64>,float2int<max-integer-bw=32>)
