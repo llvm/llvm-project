@@ -379,6 +379,7 @@ public:
   StringRef getRelocationTypeName(uint32_t Type) const;
   void getRelocationTypeName(uint32_t Type,
                              SmallVectorImpl<char> &Result) const;
+  std::optional<int64_t> getSparcOLO10SecondAddend(uint32_t Type) const;
   uint32_t getRelativeRelocationType() const;
 
   std::string getDynamicTagAsString(unsigned Arch, uint64_t Type) const;
@@ -748,7 +749,22 @@ ELFFile<ELFT>::getSectionContents(const Elf_Shdr &Sec) const {
 
 template <class ELFT>
 StringRef ELFFile<ELFT>::getRelocationTypeName(uint32_t Type) const {
+  // The type of a 64-bit SPARC relocation is in its low 8 bits. The other
+  // bits hold the second addend of an R_SPARC_OLO10 relocation.
+  if (ELFT::Is64Bits && getHeader().e_machine == ELF::EM_SPARCV9)
+    Type &= 0xff;
   return getELFRelocationTypeName(getHeader().e_machine, Type);
+}
+
+// Returns the second addend of a 64-bit SPARC R_SPARC_OLO10 relocation, which
+// is in the upper 24 bits of its type.
+template <class ELFT>
+std::optional<int64_t>
+ELFFile<ELFT>::getSparcOLO10SecondAddend(uint32_t Type) const {
+  if (ELFT::Is64Bits && getHeader().e_machine == ELF::EM_SPARCV9 &&
+      (Type & 0xff) == ELF::R_SPARC_OLO10)
+    return SignExtend64<24>(Type >> 8);
+  return std::nullopt;
 }
 
 template <class ELFT>

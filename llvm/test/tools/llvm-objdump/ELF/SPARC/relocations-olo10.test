@@ -1,0 +1,45 @@
+## The type of a 64-bit SPARC relocation is in the low 8 bits of its r_info
+## type field. The upper 24 bits hold the signed second addend of an
+## R_SPARC_OLO10 relocation. Check that llvm-objdump prints the type name, and
+## a nonzero second addend after the addend.
+
+# RUN: yaml2obj %s -o %t
+# RUN: llvm-objdump -r %t | FileCheck %s
+
+# CHECK:      0000000000000000 R_SPARC_HI22  sym
+# CHECK-NEXT: 0000000000000004 R_SPARC_OLO10 sym+0x123
+# CHECK-NEXT: 0000000000000008 R_SPARC_OLO10 sym+0x4+0xfffffffffffffff8
+# CHECK-NEXT: 000000000000000c R_SPARC_OLO10 sym
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2MSB
+  Type:    ET_REL
+  Machine: EM_SPARCV9
+Sections:
+  - Name: .text
+    Type: SHT_PROGBITS
+    Size: 16
+  - Name: .rela.text
+    Type: SHT_RELA
+    Info: .text
+    Relocations:
+      - Offset: 0
+        Type:   R_SPARC_HI22
+        Symbol: sym
+## R_SPARC_OLO10 with a second addend of 0x123.
+      - Offset: 4
+        Type:   0x00012321
+        Symbol: sym
+## R_SPARC_OLO10 with a second addend of -8.
+      - Offset: 8
+        Type:   0xfffff821
+        Symbol: sym
+        Addend: 4
+      - Offset: 12
+        Type:   R_SPARC_OLO10
+        Symbol: sym
+Symbols:
+  - Name:    sym
+    Binding: STB_GLOBAL
