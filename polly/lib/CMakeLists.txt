@@ -97,7 +97,6 @@ add_llvm_pass_plugin(Polly
 
   DEPENDS
   analysis_gen
-  vt_gen
 
   LINK_COMPONENTS
   ${POLLY_COMPONENTS}

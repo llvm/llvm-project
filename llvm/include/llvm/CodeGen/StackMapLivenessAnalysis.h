@@ -9,6 +9,7 @@
 #ifndef LLVM_CODEGEN_STACKMAPLIVENESSANALYSIS_H
 #define LLVM_CODEGEN_STACKMAPLIVENESSANALYSIS_H
 
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/IR/PassManager.h"
 
