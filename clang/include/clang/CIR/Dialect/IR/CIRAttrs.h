@@ -43,6 +43,16 @@ class RecordType;
 class VectorType;
 } // namespace cir
 
+namespace cir {
+/// Base class of the TBAA type descriptor attributes.
+class TBAATypeDescriptorAttr : public mlir::Attribute {
+public:
+  using Attribute::Attribute;
+
+  static bool classof(mlir::Attribute attr);
+};
+} // namespace cir
+
 #define GET_ATTRDEF_CLASSES
 #include "clang/CIR/Dialect/IR/CIROpsAttributes.h.inc"
 
