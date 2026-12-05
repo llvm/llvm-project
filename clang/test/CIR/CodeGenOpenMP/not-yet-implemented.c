@@ -61,6 +61,14 @@ void loop_continue(int *a) {
     if (i == 3) continue;
   }
 
+#pragma omp for collapse(2)
+  for (int i = 0; i < 10; ++i)
+    for (int j = 0; j < 10; ++j) {
+      // expected-error@+1{{ClangIR code gen Not Yet Implemented: continue in an OpenMP loop body}}
+      if (j == 3) continue;
+      a[j] = i;
+    }
+
   // A continue that targets a loop nested in the body is supported.
 #pragma omp for
   for (int i = 0; i < 10; ++i) {
@@ -69,4 +77,26 @@ void loop_continue(int *a) {
       a[j] = i;
     }
   }
+}
+
+void collapse_nyi(int n, int *a) {
+  // expected-error@+1{{ClangIR code gen Not Yet Implemented: non-rectangular OpenMP loop nest}}
+#pragma omp parallel for collapse(2)
+  for (int i = 0; i < n; ++i)
+    for (int j = i; j < n; ++j)
+      a[j] = i;
+
+#pragma omp parallel for collapse(2)
+  // expected-error@+1{{ClangIR code gen Not Yet Implemented: OpenMP loop nest with intervening code or a loop transformation}}
+  for (int i = 0; i < n; ++i) {
+    a[i] = 0;
+    for (int j = 0; j < n; ++j)
+      a[j] = i;
+  }
+
+#pragma omp for
+  // expected-error@+1{{ClangIR code gen Not Yet Implemented: OpenMP loop nest with intervening code or a loop transformation}}
+#pragma omp tile sizes(2)
+  for (int i = 0; i < n; ++i)
+    a[i] = i;
 }
