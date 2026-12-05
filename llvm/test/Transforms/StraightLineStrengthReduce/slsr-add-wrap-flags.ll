@@ -6,13 +6,13 @@ target datalayout = "e-i64:64-v16:16-v32:32-n16:32:64"
 define void @chain_nuw_nsw(i32 %x) {
 ; CHECK-LABEL: define void @chain_nuw_nsw(
 ; CHECK-SAME: i32 [[X:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = shl i32 [[X]], 2
+; CHECK-NEXT:    [[V:%.*]] = shl nuw nsw i32 [[X]], 2
 ; CHECK-NEXT:    call void @foo(i32 [[V]])
-; CHECK-NEXT:    [[A:%.*]] = add i32 [[V]], 128
+; CHECK-NEXT:    [[A:%.*]] = add nuw nsw i32 [[V]], 128
 ; CHECK-NEXT:    call void @foo(i32 [[A]])
-; CHECK-NEXT:    [[B:%.*]] = add i32 [[A]], 128
+; CHECK-NEXT:    [[B:%.*]] = add nuw nsw i32 [[A]], 128
 ; CHECK-NEXT:    call void @foo(i32 [[B]])
-; CHECK-NEXT:    [[C:%.*]] = add i32 [[A]], 256
+; CHECK-NEXT:    [[C:%.*]] = add nuw nsw i32 [[A]], 256
 ; CHECK-NEXT:    call void @foo(i32 [[C]])
 ; CHECK-NEXT:    ret void
 ;
@@ -30,10 +30,10 @@ define void @chain_nuw_nsw(i32 %x) {
 define void @nuw_only(i32 %x) {
 ; CHECK-LABEL: define void @nuw_only(
 ; CHECK-SAME: i32 [[X:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = shl i32 [[X]], 2
-; CHECK-NEXT:    [[A:%.*]] = add i32 [[V]], 128
+; CHECK-NEXT:    [[V:%.*]] = shl nuw i32 [[X]], 2
+; CHECK-NEXT:    [[A:%.*]] = add nuw i32 [[V]], 128
 ; CHECK-NEXT:    call void @foo(i32 [[A]])
-; CHECK-NEXT:    [[B:%.*]] = add i32 [[A]], 128
+; CHECK-NEXT:    [[B:%.*]] = add nuw i32 [[A]], 128
 ; CHECK-NEXT:    call void @foo(i32 [[B]])
 ; CHECK-NEXT:    ret void
 ;
@@ -48,10 +48,10 @@ define void @nuw_only(i32 %x) {
 define void @nsw_only(i32 %x) {
 ; CHECK-LABEL: define void @nsw_only(
 ; CHECK-SAME: i32 [[X:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = shl i32 [[X]], 2
-; CHECK-NEXT:    [[A:%.*]] = add i32 [[V]], 128
+; CHECK-NEXT:    [[V:%.*]] = shl nsw i32 [[X]], 2
+; CHECK-NEXT:    [[A:%.*]] = add nsw i32 [[V]], 128
 ; CHECK-NEXT:    call void @foo(i32 [[A]])
-; CHECK-NEXT:    [[B:%.*]] = add i32 [[A]], 128
+; CHECK-NEXT:    [[B:%.*]] = add nsw i32 [[A]], 128
 ; CHECK-NEXT:    call void @foo(i32 [[B]])
 ; CHECK-NEXT:    ret void
 ;
@@ -66,10 +66,10 @@ define void @nsw_only(i32 %x) {
 define void @nuw_kept_without_nsw(i32 %x) {
 ; CHECK-LABEL: define void @nuw_kept_without_nsw(
 ; CHECK-SAME: i32 [[X:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = shl i32 [[X]], 2
-; CHECK-NEXT:    [[A:%.*]] = add i32 [[V]], 128
+; CHECK-NEXT:    [[V:%.*]] = shl nuw nsw i32 [[X]], 2
+; CHECK-NEXT:    [[A:%.*]] = add nuw i32 [[V]], 128
 ; CHECK-NEXT:    call void @foo(i32 [[A]])
-; CHECK-NEXT:    [[B:%.*]] = add i32 [[A]], 128
+; CHECK-NEXT:    [[B:%.*]] = add nuw i32 [[A]], 128
 ; CHECK-NEXT:    call void @foo(i32 [[B]])
 ; CHECK-NEXT:    ret void
 ;
@@ -84,7 +84,7 @@ define void @nuw_kept_without_nsw(i32 %x) {
 define void @c_without_flags(i32 %x) {
 ; CHECK-LABEL: define void @c_without_flags(
 ; CHECK-SAME: i32 [[X:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = shl i32 [[X]], 2
+; CHECK-NEXT:    [[V:%.*]] = shl nuw nsw i32 [[X]], 2
 ; CHECK-NEXT:    [[A:%.*]] = add i32 [[V]], 128
 ; CHECK-NEXT:    call void @foo(i32 [[A]])
 ; CHECK-NEXT:    [[B:%.*]] = add i32 [[A]], 128
@@ -102,7 +102,7 @@ define void @c_without_flags(i32 %x) {
 define void @kc_less_than_kb(i32 %x) {
 ; CHECK-LABEL: define void @kc_less_than_kb(
 ; CHECK-SAME: i32 [[X:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = shl i32 [[X]], 2
+; CHECK-NEXT:    [[V:%.*]] = shl nuw nsw i32 [[X]], 2
 ; CHECK-NEXT:    [[A:%.*]] = add i32 [[V]], 256
 ; CHECK-NEXT:    call void @foo(i32 [[A]])
 ; CHECK-NEXT:    [[B:%.*]] = add i32 [[A]], -128
@@ -120,7 +120,7 @@ define void @kc_less_than_kb(i32 %x) {
 define void @negative_consts_nsw(i32 %x) {
 ; CHECK-LABEL: define void @negative_consts_nsw(
 ; CHECK-SAME: i32 [[X:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = shl i32 [[X]], 2
+; CHECK-NEXT:    [[V:%.*]] = shl nsw i32 [[X]], 2
 ; CHECK-NEXT:    [[A:%.*]] = add i32 [[V]], -256
 ; CHECK-NEXT:    call void @foo(i32 [[A]])
 ; CHECK-NEXT:    [[B:%.*]] = add i32 [[A]], 128
@@ -138,8 +138,8 @@ define void @negative_consts_nsw(i32 %x) {
 define void @same_negative_nsw(i32 %x) {
 ; CHECK-LABEL: define void @same_negative_nsw(
 ; CHECK-SAME: i32 [[X:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = shl i32 [[X]], 2
-; CHECK-NEXT:    [[A:%.*]] = add i32 [[V]], -20
+; CHECK-NEXT:    [[V:%.*]] = shl nsw i32 [[X]], 2
+; CHECK-NEXT:    [[A:%.*]] = add nsw i32 [[V]], -20
 ; CHECK-NEXT:    call void @foo(i32 [[A]])
 ; CHECK-NEXT:    call void @foo(i32 [[A]])
 ; CHECK-NEXT:    ret void
@@ -192,12 +192,12 @@ define void @mul_candidate(i32 %b0, i32 %s) {
 define void @negative_stride_nsw(i32 %x) {
 ; CHECK-LABEL: define void @negative_stride_nsw(
 ; CHECK-SAME: i32 [[X:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = shl i32 [[X]], 2
-; CHECK-NEXT:    [[A:%.*]] = add i32 [[V]], -4
+; CHECK-NEXT:    [[V:%.*]] = shl nsw i32 [[X]], 2
+; CHECK-NEXT:    [[A:%.*]] = add nsw i32 [[V]], -4
 ; CHECK-NEXT:    call void @foo(i32 [[A]])
-; CHECK-NEXT:    [[B:%.*]] = add i32 [[A]], -4
+; CHECK-NEXT:    [[B:%.*]] = add nsw i32 [[A]], -4
 ; CHECK-NEXT:    call void @foo(i32 [[B]])
-; CHECK-NEXT:    [[C:%.*]] = add i32 [[A]], -8
+; CHECK-NEXT:    [[C:%.*]] = add nsw i32 [[A]], -8
 ; CHECK-NEXT:    call void @foo(i32 [[C]])
 ; CHECK-NEXT:    ret void
 ;
