@@ -76,6 +76,14 @@ static std::pair<Value *, Value *> getAllocSizePair(const CallBase *CB) {
     return {nullptr, nullptr};
 
   std::pair<unsigned, std::optional<unsigned>> Args = Attr.getAllocSizeArgs();
+  // The size argument must refer to an argument that is actually present at
+  // this call site. A call may be made with fewer arguments than the callee
+  // declares (e.g. through a mismatched function-pointer type), in which case
+  // an otherwise-valid allocsize attribute is out of bounds here.
+  if (Args.first >= CB->arg_size() ||
+      (Args.second && *Args.second >= CB->arg_size()))
+    return {nullptr, nullptr};
+
   Value *FirstArg = CB->getArgOperand(Args.first);
   Value *SecondArg = Args.second ? CB->getArgOperand(*Args.second) : nullptr;
   return {FirstArg, SecondArg};
