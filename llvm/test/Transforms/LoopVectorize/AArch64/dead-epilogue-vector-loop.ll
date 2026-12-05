@@ -562,3 +562,111 @@ loop:
 exit:
   ret void
 }
+
+; Versioning %stride == 1 makes the trip count 1. The tail-folded epilogue loop
+; executes a single iteration. Its latch check uses the canonical IV plus the
+; resume value from the main vector loop.
+define void @versioned_stride_is_tc(ptr noalias %dst, ptr %src, i64 %stride) {
+; CHECK-LABEL: define void @versioned_stride_is_tc(
+; CHECK-SAME: ptr noalias [[DST:%.*]], ptr [[SRC:%.*]], i64 [[STRIDE:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:  [[ITER_CHECK:.*]]:
+; CHECK-NEXT:    br i1 true, label %[[VEC_EPILOG_SCALAR_PH:.*]], label %[[VECTOR_SCEVCHECK:.*]]
+; CHECK:       [[VECTOR_SCEVCHECK]]:
+; CHECK-NEXT:    [[IDENT_CHECK:%.*]] = icmp ne i64 [[STRIDE]], 1
+; CHECK-NEXT:    br i1 [[IDENT_CHECK]], label %[[VEC_EPILOG_SCALAR_PH]], label %[[VECTOR_MAIN_LOOP_ITER_CHECK:.*]]
+; CHECK:       [[VECTOR_MAIN_LOOP_ITER_CHECK]]:
+; CHECK-NEXT:    br i1 true, label %[[VEC_EPILOG_PH:.*]], label %[[VECTOR_PH:.*]]
+; CHECK:       [[VECTOR_PH]]:
+; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
+; CHECK:       [[VECTOR_BODY]]:
+; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <16 x i8>, ptr [[SRC]], align 1
+; CHECK-NEXT:    store <16 x i8> [[WIDE_LOAD]], ptr [[DST]], align 1
+; CHECK-NEXT:    br label %[[MIDDLE_BLOCK:.*]]
+; CHECK:       [[MIDDLE_BLOCK]]:
+; CHECK-NEXT:    br i1 false, label %[[EXIT:.*]], label %[[VEC_EPILOG_ITER_CHECK:.*]]
+; CHECK:       [[VEC_EPILOG_ITER_CHECK]]:
+; CHECK-NEXT:    br i1 true, label %[[VEC_EPILOG_SCALAR_PH]], label %[[VEC_EPILOG_PH]], !prof [[PROF0]]
+; CHECK:       [[VEC_EPILOG_PH]]:
+; CHECK-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
+; CHECK:       [[VEC_EPILOG_VECTOR_BODY]]:
+; CHECK-NEXT:    [[WIDE_LOAD1:%.*]] = load <8 x i8>, ptr [[SRC]], align 1
+; CHECK-NEXT:    store <8 x i8> [[WIDE_LOAD1]], ptr [[DST]], align 1
+; CHECK-NEXT:    br label %[[VEC_EPILOG_MIDDLE_BLOCK:.*]]
+; CHECK:       [[VEC_EPILOG_MIDDLE_BLOCK]]:
+; CHECK-NEXT:    br i1 false, label %[[EXIT]], label %[[VEC_EPILOG_SCALAR_PH]]
+; CHECK:       [[VEC_EPILOG_SCALAR_PH]]:
+; CHECK-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ 0, %[[VEC_EPILOG_MIDDLE_BLOCK]] ], [ 0, %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_SCEVCHECK]] ], [ 0, %[[ITER_CHECK]] ]
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[VEC_EPILOG_SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[IDX:%.*]] = mul i64 [[IV]], [[STRIDE]]
+; CHECK-NEXT:    [[GEP_SRC:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[IDX]]
+; CHECK-NEXT:    [[L:%.*]] = load i8, ptr [[GEP_SRC]], align 1
+; CHECK-NEXT:    [[GEP_DST:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 [[IV]]
+; CHECK-NEXT:    store i8 [[L]], ptr [[GEP_DST]], align 1
+; CHECK-NEXT:    [[IV_NEXT]] = add nsw i64 [[IV]], 1
+; CHECK-NEXT:    [[EC:%.*]] = icmp slt i64 [[IV_NEXT]], [[STRIDE]]
+; CHECK-NEXT:    br i1 [[EC]], label %[[LOOP]], label %[[EXIT]], !llvm.loop [[LOOP14:![0-9]+]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+; TF-LABEL: define void @versioned_stride_is_tc(
+; TF-SAME: ptr noalias [[DST:%.*]], ptr [[SRC:%.*]], i64 [[STRIDE:%.*]]) #[[ATTR0]] {
+; TF-NEXT:  [[ITER_CHECK:.*:]]
+; TF-NEXT:    br i1 false, label %[[VEC_EPILOG_SCALAR_PH:.*]], label %[[VECTOR_SCEVCHECK:.*]]
+; TF:       [[VECTOR_SCEVCHECK]]:
+; TF-NEXT:    [[IDENT_CHECK:%.*]] = icmp ne i64 [[STRIDE]], 1
+; TF-NEXT:    br i1 [[IDENT_CHECK]], label %[[VEC_EPILOG_SCALAR_PH]], label %[[VECTOR_MAIN_LOOP_ITER_CHECK:.*]]
+; TF:       [[VECTOR_MAIN_LOOP_ITER_CHECK]]:
+; TF-NEXT:    br i1 true, label %[[VEC_EPILOG_PH:.*]], label %[[VECTOR_PH:.*]]
+; TF:       [[VECTOR_PH]]:
+; TF-NEXT:    br label %[[VECTOR_BODY:.*]]
+; TF:       [[VECTOR_BODY]]:
+; TF-NEXT:    [[WIDE_LOAD:%.*]] = load <16 x i8>, ptr [[SRC]], align 1
+; TF-NEXT:    store <16 x i8> [[WIDE_LOAD]], ptr [[DST]], align 1
+; TF-NEXT:    br label %[[MIDDLE_BLOCK:.*]]
+; TF:       [[MIDDLE_BLOCK]]:
+; TF-NEXT:    br i1 false, label %[[EXIT:.*]], label %[[VEC_EPILOG_ITER_CHECK:.*]]
+; TF:       [[VEC_EPILOG_ITER_CHECK]]:
+; TF-NEXT:    br i1 false, label %[[VEC_EPILOG_SCALAR_PH]], label %[[VEC_EPILOG_PH]]
+; TF:       [[VEC_EPILOG_PH]]:
+; TF-NEXT:    [[ACTIVE_LANE_MASK_ENTRY:%.*]] = call <8 x i1> @llvm.get.active.lane.mask.v8i1.i64(i64 0, i64 1)
+; TF-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
+; TF:       [[VEC_EPILOG_VECTOR_BODY]]:
+; TF-NEXT:    [[WIDE_MASKED_LOAD:%.*]] = call <8 x i8> @llvm.masked.load.v8i8.p0(ptr align 1 [[SRC]], <8 x i1> [[ACTIVE_LANE_MASK_ENTRY]], <8 x i8> poison)
+; TF-NEXT:    call void @llvm.masked.store.v8i8.p0(<8 x i8> [[WIDE_MASKED_LOAD]], ptr align 1 [[DST]], <8 x i1> [[ACTIVE_LANE_MASK_ENTRY]])
+; TF-NEXT:    br label %[[VEC_EPILOG_MIDDLE_BLOCK:.*]]
+; TF:       [[VEC_EPILOG_MIDDLE_BLOCK]]:
+; TF-NEXT:    br label %[[EXIT]]
+; TF:       [[VEC_EPILOG_SCALAR_PH]]:
+; TF-NEXT:    br label %[[LOOP:.*]]
+; TF:       [[LOOP]]:
+; TF-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[VEC_EPILOG_SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; TF-NEXT:    [[IDX:%.*]] = mul i64 [[IV]], [[STRIDE]]
+; TF-NEXT:    [[GEP_SRC:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[IDX]]
+; TF-NEXT:    [[L:%.*]] = load i8, ptr [[GEP_SRC]], align 1
+; TF-NEXT:    [[GEP_DST:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 [[IV]]
+; TF-NEXT:    store i8 [[L]], ptr [[GEP_DST]], align 1
+; TF-NEXT:    [[IV_NEXT]] = add nsw i64 [[IV]], 1
+; TF-NEXT:    [[EC:%.*]] = icmp slt i64 [[IV_NEXT]], [[STRIDE]]
+; TF-NEXT:    br i1 [[EC]], label %[[LOOP]], label %[[EXIT]], !llvm.loop [[LOOP14:![0-9]+]]
+; TF:       [[EXIT]]:
+; TF-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %idx = mul i64 %iv, %stride
+  %gep.src = getelementptr i8, ptr %src, i64 %idx
+  %l = load i8, ptr %gep.src, align 1
+  %gep.dst = getelementptr inbounds i8, ptr %dst, i64 %iv
+  store i8 %l, ptr %gep.dst, align 1
+  %iv.next = add nsw i64 %iv, 1
+  %ec = icmp slt i64 %iv.next, %stride
+  br i1 %ec, label %loop, label %exit
+
+exit:
+  ret void
+}
