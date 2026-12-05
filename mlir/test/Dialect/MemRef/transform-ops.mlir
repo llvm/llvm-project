@@ -708,3 +708,25 @@ module attributes {transform.with_named_sequence} {
     transform.yield
   }
 }
+
+// -----
+
+// CHECK-LABEL: func.func @block_size(
+// CHECK: %[[SIZE:.*]] = arith.constant 4 : index
+// CHECK-NEXT: return %[[SIZE]] : index
+func.func @block_size(%m: memref<4xi32>) -> index {
+  %base, %offset, %size, %stride = memref.extract_strided_metadata %m
+      : memref<4xi32> -> memref<i32>, index, index, index
+  return %size : index
+}
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%root: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %root
+        : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.memref.expand_strided_metadata
+    } : !transform.any_op
+    transform.yield
+  }
+}
