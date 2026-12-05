@@ -47,9 +47,9 @@ extern "C" __device__ int printf(const char *, ...);
 // BUFFERED: [[OK:%.*]] = icmp ne ptr addrspace(1) [[BUF]], null
 // BUFFERED: br i1 [[OK]],
 // BUFFERED: store i32 82, ptr addrspace(1) [[BUF]], align 4
-// BUFFERED: [[P0:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[BUF]], i32 4
+// BUFFERED: [[P0:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[BUF]], {{i32|i64}} 4
 // BUFFERED: store i64 -3402830678189845200, ptr addrspace(1) [[P0]], align 8
-// BUFFERED: [[P1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[P0]], i32 8
+// BUFFERED: [[P1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[P0]], {{i32|i64}} 8
 // BUFFERED: [[A:%.*]] = zext i32 {{%.*}} to i64
 // BUFFERED: store i64 [[A]], ptr addrspace(1) [[P1]], align 8
 __device__ void p(int v) { printf("%d\n", v); }
@@ -129,14 +129,14 @@ __device__ void eh(int v) { D d; printf("%d\n", v); }
 // BUFFERED: [[SHL:%.*]] = shl i32 [[SIZE]], 2
 // BUFFERED: [[CTRL:%.*]] = or i32 [[SHL]], 2
 // BUFFERED: store i32 [[CTRL]], ptr addrspace(1) [[BUF]], align 4
-// BUFFERED: [[P0:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[BUF]], i32 4
+// BUFFERED: [[P0:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[BUF]], {{i32|i64}} 4
 // BUFFERED: store i64 5333508983605851890, ptr addrspace(1) [[P0]], align 8
-// BUFFERED: [[P1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[P0]], i32 8
+// BUFFERED: [[P1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[P0]], {{i32|i64}} 8
 // "cons" and "t\0" as little-endian i32 chunks.
 // BUFFERED: store i32 1936617315, ptr addrspace(1) [[P1]], align 4
-// BUFFERED: [[P2:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[P1]], i32 4
+// BUFFERED: [[P2:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[P1]], {{i32|i64}} 4
 // BUFFERED: store i32 116, ptr addrspace(1) [[P2]], align 4
-// BUFFERED: [[P3:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[P2]], i32 4
+// BUFFERED: [[P3:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[P2]], {{i32|i64}} 4
 // BUFFERED: call{{.*}} void @llvm.memcpy.p1.{{p0|p4}}.i64(ptr addrspace(1){{.*}} [[P3]], ptr{{.*}}, i64 [[LEN]], i1 false)
 __device__ void s(const char *str) { printf("%s|%s\n", "const", str); }
 
@@ -160,7 +160,7 @@ __device__ void s(const char *str) { printf("%s|%s\n", "const", str); }
 // BUFFERED: [[BUF:%.*]] = call{{.*}} ptr addrspace(1) @__printf_alloc(i32 [[SIZE]])
 // BUFFERED: [[CTRL:%.*]] = shl i32 [[SIZE]], 2
 // BUFFERED-NEXT: store i32 [[CTRL]], ptr addrspace(1) [[BUF]], align 4
-// BUFFERED-NEXT: [[P0:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[BUF]], i32 4
+// BUFFERED-NEXT: [[P0:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[BUF]], {{i32|i64}} 4
 // BUFFERED-NEXT: call{{.*}} void @llvm.memcpy.p1.{{p0|p4}}.i64(ptr addrspace(1){{.*}} [[P0]], ptr{{.*}}, i64 [[LEN]], i1 false)
 // BUFFERED-NEXT: [[P1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[P0]], i64 [[ALIGNED]]
 // BUFFERED-NEXT: [[A:%.*]] = zext i32 {{%.*}} to i64
@@ -178,7 +178,7 @@ __device__ void nf(const char *fmt, int v) { printf(fmt, v); }
 // BUFFERED-LABEL: @_Z1zv(
 // BUFFERED: [[BUF:%.*]] = call{{.*}} ptr addrspace(1) @__printf_alloc(i32 12)
 // BUFFERED: store i32 50, ptr addrspace(1) [[BUF]], align 4
-// BUFFERED: [[P0:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[BUF]], i32 4
+// BUFFERED: [[P0:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[BUF]], {{i32|i64}} 4
 // BUFFERED: store i64 3806265321777173681, ptr addrspace(1) [[P0]], align 8
 __device__ void z() { printf("hello\n"); }
 
@@ -235,12 +235,12 @@ __device__ void many(int a, long b, double c, void *d, float e, char f,
 // BUFFERED-LABEL: @_Z3offv(
 // BUFFERED: [[BUF:%.*]] = call{{.*}} ptr addrspace(1) @__printf_alloc(i32 20)
 // BUFFERED: store i32 82, ptr addrspace(1) [[BUF]], align 4
-// BUFFERED: [[P0:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[BUF]], i32 4
+// BUFFERED: [[P0:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[BUF]], {{i32|i64}} 4
 // BUFFERED: store i64 748964781523690102, ptr addrspace(1) [[P0]], align 8
-// BUFFERED: [[P1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[P0]], i32 8
+// BUFFERED: [[P1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[P0]], {{i32|i64}} 8
 // "me\0" as a little-endian i32 chunk, then padding.
 // BUFFERED: store i32 25965, ptr addrspace(1) [[P1]], align 4
-// BUFFERED: [[P2:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[P1]], i32 4
+// BUFFERED: [[P2:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[P1]], {{i32|i64}} 4
 // BUFFERED: store i32 0, ptr addrspace(1) [[P2]], align 4
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wstring-plus-int"
@@ -265,11 +265,11 @@ __device__ void off() { printf(&"xx%s|\n"[2], "skip-me" + 5); }
 // BUFFERED-LABEL: @_Z2bfv(
 // BUFFERED-CIR: [[BUF:%.*]] = call{{.*}} ptr addrspace(1) @__printf_alloc(i32 20)
 // BUFFERED-CIR: store i32 82, ptr addrspace(1) [[BUF]], align 4
-// BUFFERED-CIR: [[P0:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[BUF]], i32 4
+// BUFFERED-CIR: [[P0:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[BUF]], i64 4
 // BUFFERED-CIR: store i64 -88937716022153584, ptr addrspace(1) [[P0]], align 8
-// BUFFERED-CIR: [[P1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[P0]], i32 8
+// BUFFERED-CIR: [[P1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[P0]], i64 8
 // BUFFERED-CIR: store i32 120, ptr addrspace(1) [[P1]], align 4
-// BUFFERED-CIR: [[P2:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[P1]], i32 4
+// BUFFERED-CIR: [[P2:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[P1]], i64 4
 // BUFFERED-CIR: store i32 0, ptr addrspace(1) [[P2]], align 4
 // BUFFERED-OGCG: [[LEN:%.*]] = phi i64
 // BUFFERED-OGCG: [[ADD:%.*]] = add i64 [[LEN]], 7

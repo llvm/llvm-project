@@ -262,10 +262,10 @@ char f4(int a, struct CompleteS *p) {
 // LLVM-NEXT:   store ptr %[[ARG_P]], ptr %[[P_ADDR]], align 8
 // LLVM-NEXT:   %[[A_VAL:.*]] = load i32, ptr %[[A_ADDR]], align 4
 // LLVM-NEXT:   %[[P_VAL:.*]] = load ptr, ptr %[[P_ADDR]], align 8
-// LLVM-NEXT:   %[[P_A:.*]] = getelementptr inbounds nuw %struct.CompleteS, ptr %[[P_VAL]], i32 0, i32 0
+// LLVM-NEXT:   %[[P_A:.*]] = getelementptr inbounds nuw i8, ptr %[[P_VAL]], i64 0
 // LLVM-NEXT:   store i32 %[[A_VAL]], ptr %[[P_A]], align 4
 // LLVM-NEXT:   %[[P_VAL2:.*]] = load ptr, ptr %[[P_ADDR]], align 8
-// LLVM-NEXT:   %[[P_B:.*]] = getelementptr inbounds nuw %struct.CompleteS, ptr %[[P_VAL2]], i32 0, i32 1
+// LLVM-NEXT:   %[[P_B:.*]] = getelementptr inbounds nuw i8, ptr %[[P_VAL2]], i64 4
 // LLVM-NEXT:   %[[P_B_VAL:.*]] = load i8, ptr %[[P_B]], align 4
 // LLVM-NEXT:   ret i8 %[[P_B_VAL]]
 
@@ -293,7 +293,7 @@ void f5(struct NodeS* a) {
 // CIR:   cir.store {{.*}}, %[[NEXT]]
 
 // LLVM: define{{.*}} void @f5
-// LLVM:   %[[NEXT:.*]] = getelementptr inbounds nuw %struct.NodeS, ptr %{{.*}}, i32 0, i32 0
+// LLVM:   %[[NEXT:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
 // LLVM:   store ptr null, ptr %[[NEXT]]
 
 // OGCG: define{{.*}} void @f5
@@ -312,9 +312,9 @@ void f6(struct CycleStart *start) {
 // CIR:   %[[START2:.*]] = cir.get_member %{{.*}}[0] {name = "start"} : !cir.ptr<!rec_CycleEnd> -> !cir.ptr<!cir.ptr<!rec_CycleStart>>
 
 // LLVM: define{{.*}} void @f6
-// LLVM:   %[[MIDDLE:.*]] = getelementptr inbounds nuw %struct.CycleStart, ptr %{{.*}}, i32 0, i32 0
-// LLVM:   %[[END:.*]] = getelementptr inbounds nuw %struct.CycleMiddle, ptr %{{.*}}, i32 0, i32 0
-// LLVM:   %[[START2:.*]] = getelementptr inbounds nuw %struct.CycleEnd, ptr %{{.*}}, i32 0, i32 0
+// LLVM:   %[[MIDDLE:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
+// LLVM:   %[[END:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
+// LLVM:   %[[START2:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
 
 // OGCG: define{{.*}} void @f6
 // OGCG:   %[[MIDDLE:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0

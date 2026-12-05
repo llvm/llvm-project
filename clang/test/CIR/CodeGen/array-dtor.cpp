@@ -46,8 +46,8 @@ void test_cleanup_array() {
 // LLVM: define{{.*}} void @_Z18test_cleanup_arrayv()
 // LLVM:   %[[ARRAY:.*]] = alloca [42 x %struct.S]
 // LLVM:   %[[ITER:.*]] = alloca ptr
-// LLVM:   %[[START:.*]] = getelementptr %struct.S, ptr %[[ARRAY]], i32 0
-// LLVM:   %[[END:.*]] = getelementptr inbounds %struct.S, ptr %[[START]], i64 42
+// LLVM:   %[[START:.*]] = getelementptr i8, ptr %[[ARRAY]], i64 0
+// LLVM:   %[[END:.*]] = getelementptr inbounds i8, ptr %[[START]], i64 42
 // LLVM:   store ptr %[[END]], ptr %[[ITER]]
 // LLVM:   br label %[[LOOP:.*]]
 // LLVM: [[COND:.*]]:
@@ -56,7 +56,7 @@ void test_cleanup_array() {
 // LLVM:   br i1 %[[DONE]], label %[[LOOP]], label %[[EXIT:.*]]
 // LLVM: [[LOOP]]:
 // LLVM:   %[[CURRENT:.*]] = load ptr, ptr %[[ITER]]
-// LLVM:   %[[PREV:.*]] = getelementptr inbounds %struct.S, ptr %[[CURRENT]], i64 -1
+// LLVM:   %[[PREV:.*]] = getelementptr inbounds i8, ptr %[[CURRENT]], i64 -1
 // LLVM:   store ptr %[[PREV]], ptr %[[ITER]]
 // LLVM:   call void @_ZN1SD1Ev(ptr{{.*}} %[[PREV]])
 // LLVM:   br label %[[COND]]
@@ -140,8 +140,8 @@ void multi_dimensional() {
 // LLVM:     define{{.*}} void @_Z17multi_dimensionalv()
 // LLVM:       %[[S:.*]] = alloca [3 x [5 x %struct.S]]
 // LLVM:       %[[ITER:.*]] = alloca ptr
-// LLVM:       %[[START:.*]] = getelementptr %struct.S, ptr %[[S]], i32 0
-// LLVM:       %[[END:.*]] = getelementptr inbounds %struct.S, ptr %[[START]], i64 15
+// LLVM:       %[[START:.*]] = getelementptr i8, ptr %[[S]], i64 0
+// LLVM:       %[[END:.*]] = getelementptr inbounds i8, ptr %[[START]], i64 15
 // LLVM:       store ptr %[[END]], ptr %[[ITER]]
 // LLVM:       br label %[[LOOP:.*]]
 // LLVM: [[COND:.*]]:
@@ -150,7 +150,7 @@ void multi_dimensional() {
 // LLVM:       br i1 %[[DONE]], label %[[LOOP]], label %[[EXIT:.*]]
 // LLVM: [[LOOP]]:
 // LLVM:       %[[CUR:.*]] = load ptr, ptr %[[ITER]]
-// LLVM:       %[[PREV:.*]] = getelementptr inbounds %struct.S, ptr %[[CUR]], i64 -1
+// LLVM:       %[[PREV:.*]] = getelementptr inbounds i8, ptr %[[CUR]], i64 -1
 // LLVM:       store ptr %[[PREV]], ptr %[[ITER]]
 // LLVM:       call void @_ZN1SD1Ev(ptr{{.*}} %[[PREV]])
 // LLVM:       br label %[[COND]]

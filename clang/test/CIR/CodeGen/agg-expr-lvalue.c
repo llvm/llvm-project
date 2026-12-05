@@ -38,7 +38,7 @@ void test_member_in_array(void) {
 // LLVM:   %[[LINE:.*]] = alloca %struct.Line
 // LLVM:   %[[ARR:.*]] = alloca [1 x %struct.Point]
 // LLVM:   call void @llvm.memcpy{{.*}}(ptr align 4 %[[LINE]], ptr align 4 @[[LINE_CONST]]
-// LLVM:   %[[MEMBER:.*]] = getelementptr{{.*}}%struct.Line{{.*}}%[[LINE]]{{.*}}i32 0, i32 0
+// LLVM:   %[[MEMBER:.*]] = getelementptr{{.*}}i8{{.*}}%[[LINE]]{{.*}}i64 0
 // LLVM:   call void @llvm.memcpy
 
 // OGCG-LABEL: define{{.*}} @test_member_in_array
@@ -65,7 +65,7 @@ void test_member_arrow_in_array(void) {
 // LLVM:   %[[PTR:.*]] = alloca ptr
 // LLVM:   %[[ARR:.*]] = alloca [1 x %struct.Point]
 // LLVM:   %[[LOADED:.*]] = load ptr{{.*}}%[[PTR]]
-// LLVM:   %[[MEMBER:.*]] = getelementptr{{.*}}%struct.Line{{.*}}%[[LOADED]]{{.*}}i32 0, i32 0
+// LLVM:   %[[MEMBER:.*]] = getelementptr{{.*}}i8{{.*}}%[[LOADED]]{{.*}}i64 0
 // LLVM:   call void @llvm.memcpy
 
 // OGCG-LABEL: define{{.*}} @test_member_arrow_in_array

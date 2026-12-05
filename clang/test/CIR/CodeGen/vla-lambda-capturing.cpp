@@ -1,6 +1,6 @@
 // RUN: %clang_cc1 -std=c++11 -triple x86_64-unknown-linux-gnu -fclangir -emit-cir %s -o - | FileCheck %s -check-prefix=CIR
-// RUN: %clang_cc1 -std=c++11 -triple x86_64-unknown-linux-gnu -fclangir -emit-llvm %s -o - | FileCheck %s --check-prefixes=LLVM,LLVMCIR
-// RUN: %clang_cc1 -std=c++11 -triple x86_64-unknown-linux-gnu -emit-llvm %s -o - | FileCheck %s --check-prefixes=LLVM,OGCG
+// RUN: %clang_cc1 -std=c++11 -triple x86_64-unknown-linux-gnu -fclangir -emit-llvm %s -o - | FileCheck %s -check-prefix=LLVM
+// RUN: %clang_cc1 -std=c++11 -triple x86_64-unknown-linux-gnu -emit-llvm %s -o - | FileCheck %s -check-prefix=LLVM
 
 // Adapted from CodeGenCXX/vla-lambda-capturing.cpp.
 
@@ -54,14 +54,11 @@ void g(intptr_t n) {
 // LLVM: %[[N_LOAD:.+]] = load i64, ptr %[[N_TEMP]], align 8
 // LLVM: call ptr @llvm.stacksave.p0()
 // LLVM: %[[BUF_TEMP:.+]] = alloca i64, i64 %[[N_LOAD]], align 16
-// LLVMCIR: %[[VLA_SIZE:.+]] = getelementptr inbounds nuw %[[CAP_TYPE1]], ptr %[[LAMBDA_TEMP]], i32 0, i32 0
-// OGCG:    %[[VLA_SIZE:.+]] = getelementptr inbounds nuw i8, ptr %[[LAMBDA_TEMP]], i64 0
+// LLVM: %[[VLA_SIZE:.+]] = getelementptr inbounds nuw i8, ptr %[[LAMBDA_TEMP]], i64 0
 // LLVM: store i64 %[[N_LOAD]], ptr %[[VLA_SIZE]], align 8
-// LLVMCIR: %[[BUF_CAP:.+]] = getelementptr inbounds nuw %[[CAP_TYPE1]], ptr %[[LAMBDA_TEMP]], i32 0, i32 1
-// OGCG:    %[[BUF_CAP:.+]] = getelementptr inbounds nuw i8, ptr %[[LAMBDA_TEMP]], i64 8
+// LLVM: %[[BUF_CAP:.+]] = getelementptr inbounds nuw i8, ptr %[[LAMBDA_TEMP]], i64 8
 // LLVM: store ptr %[[BUF_TEMP]], ptr %[[BUF_CAP]], align 8
-// LLVMCIR: %[[N_CAP:.+]] = getelementptr inbounds nuw %[[CAP_TYPE1]], ptr %[[LAMBDA_TEMP]], i32 0, i32 2
-// OGCG:    %[[N_CAP:.+]] = getelementptr inbounds nuw i8, ptr %[[LAMBDA_TEMP]], i64 16
+// LLVM: %[[N_CAP:.+]] = getelementptr inbounds nuw i8, ptr %[[LAMBDA_TEMP]], i64 16
 // LLVM: store ptr %[[N_TEMP]], ptr %[[N_CAP]], align 8
 // LLVM: call void @[[G_LAMBDA:.+]](ptr {{.*}}%[[LAMBDA_TEMP]])
 // LLVM: call void @llvm.stackrestore.p0(
@@ -69,8 +66,7 @@ void g(intptr_t n) {
 // LLVM: define {{.*}} void @[[G_LAMBDA]](
 // LLVM: %[[THIS:.+]] = alloca ptr, align 8
 // LLVM: %[[THIS_LOAD:.+]] = load ptr, ptr %[[THIS]], align 8
-// LLVMCIR: %[[L_VLA_SIZE:.+]] = getelementptr inbounds nuw %[[CAP_TYPE1]], ptr %[[THIS_LOAD]], i32 0, i32 0
-// OGCG:    %[[L_VLA_SIZE:.+]] = getelementptr inbounds nuw i8, ptr %[[THIS_LOAD]], i64 0
+// LLVM: %[[L_VLA_SIZE:.+]] = getelementptr inbounds nuw i8, ptr %[[THIS_LOAD]], i64 0
 // LLVM: %[[L_N:.+]] = load i64, ptr %[[L_VLA_SIZE]], align 8
 // LLVM: call ptr @llvm.stacksave.p0()
 // LLVM: alloca i64, i64 %[[L_N]], align 16
@@ -211,11 +207,9 @@ int main() {
 // LLVM: %[[F_SUM:.+]] = add nsw i64 %[[F_N_LOAD]], %[[F_M_LOAD]]
 // LLVM: call ptr @llvm.stacksave.p0()
 // LLVM: %[[F_BUF_TEMP:.+]] = alloca i64, i64 %[[F_SUM]], align 16
-// LLVMCIR: %[[F_VLA_SIZE:.+]] = getelementptr inbounds nuw %[[CAP_TYPE2]], ptr %[[F_LAMBDA_TEMP]], i32 0, i32 0
-// OGCG:    %[[F_VLA_SIZE:.+]] = getelementptr inbounds nuw i8, ptr %[[F_LAMBDA_TEMP]], i64 0
+// LLVM: %[[F_VLA_SIZE:.+]] = getelementptr inbounds nuw i8, ptr %[[F_LAMBDA_TEMP]], i64 0
 // LLVM: store i64 %[[F_SUM]], ptr %[[F_VLA_SIZE]], align 8
-// LLVMCIR: %[[F_BUF_CAP:.+]] = getelementptr inbounds nuw %[[CAP_TYPE2]], ptr %[[F_LAMBDA_TEMP]], i32 0, i32 1
-// OGCG:    %[[F_BUF_CAP:.+]] = getelementptr inbounds nuw i8, ptr %[[F_LAMBDA_TEMP]], i64 8
+// LLVM: %[[F_BUF_CAP:.+]] = getelementptr inbounds nuw i8, ptr %[[F_LAMBDA_TEMP]], i64 8
 // LLVM: store ptr %[[F_BUF_TEMP]], ptr %[[F_BUF_CAP]], align 8
 // LLVM: call void @[[F_LAMBDA:.+]](ptr {{.*}}%[[F_LAMBDA_TEMP]])
 // LLVM: call void @llvm.stackrestore.p0(
@@ -233,20 +227,15 @@ int main() {
 // LLVM: %[[B_SIZE2:.+]] = add nsw i64 %[[B_N_LOAD]], %[[B_ARG_LOAD2]]
 // LLVM: %[[B_TOTAL:.+]] = mul nuw i64 %[[B_SIZE2]], %[[B_SIZE1]]
 // LLVM: %[[B_BUF1_TEMP:.+]] = alloca i64, i64 %[[B_TOTAL]], align 16
-// LLVMCIR: %[[B_N_CAP:.+]] = getelementptr inbounds nuw %[[CAP_TYPE3]], ptr %[[B_LAMBDA_TEMP]], i32 0, i32 0
-// OGCG:    %[[B_N_CAP:.+]] = getelementptr inbounds nuw i8, ptr %[[B_LAMBDA_TEMP]], i64 0
+// LLVM: %[[B_N_CAP:.+]] = getelementptr inbounds nuw i8, ptr %[[B_LAMBDA_TEMP]], i64 0
 // LLVM: store ptr %[[B_N_TEMP]], ptr %[[B_N_CAP]], align 8
-// LLVMCIR: %[[B_VLA_SIZE2:.+]] = getelementptr inbounds nuw %[[CAP_TYPE3]], ptr %[[B_LAMBDA_TEMP]], i32 0, i32 1
-// OGCG:    %[[B_VLA_SIZE2:.+]] = getelementptr inbounds nuw i8, ptr %[[B_LAMBDA_TEMP]], i64 8
+// LLVM: %[[B_VLA_SIZE2:.+]] = getelementptr inbounds nuw i8, ptr %[[B_LAMBDA_TEMP]], i64 8
 // LLVM: store i64 %[[B_SIZE2]], ptr %[[B_VLA_SIZE2]], align 8
-// LLVMCIR: %[[B_VLA_SIZE1:.+]] = getelementptr inbounds nuw %[[CAP_TYPE3]], ptr %[[B_LAMBDA_TEMP]], i32 0, i32 2
-// OGCG:    %[[B_VLA_SIZE1:.+]] = getelementptr inbounds nuw i8, ptr %[[B_LAMBDA_TEMP]], i64 16
+// LLVM: %[[B_VLA_SIZE1:.+]] = getelementptr inbounds nuw i8, ptr %[[B_LAMBDA_TEMP]], i64 16
 // LLVM: store i64 %[[B_SIZE1]], ptr %[[B_VLA_SIZE1]], align 8
-// LLVMCIR: %[[B_BUF1_CAP:.+]] = getelementptr inbounds nuw %[[CAP_TYPE3]], ptr %[[B_LAMBDA_TEMP]], i32 0, i32 3
-// OGCG:    %[[B_BUF1_CAP:.+]] = getelementptr inbounds nuw i8, ptr %[[B_LAMBDA_TEMP]], i64 24
+// LLVM: %[[B_BUF1_CAP:.+]] = getelementptr inbounds nuw i8, ptr %[[B_LAMBDA_TEMP]], i64 24
 // LLVM: store ptr %[[B_BUF1_TEMP]], ptr %[[B_BUF1_CAP]], align 8
-// LLVMCIR: %[[B_BUF2_CAP:.+]] = getelementptr inbounds nuw %[[CAP_TYPE3]], ptr %[[B_LAMBDA_TEMP]], i32 0, i32 4
-// OGCG:    %[[B_BUF2_CAP:.+]] = getelementptr inbounds nuw i8, ptr %[[B_LAMBDA_TEMP]], i64 32
+// LLVM: %[[B_BUF2_CAP:.+]] = getelementptr inbounds nuw i8, ptr %[[B_LAMBDA_TEMP]], i64 32
 // LLVM: store ptr %[[B_BUF2_TEMP]], ptr %[[B_BUF2_CAP]], align 8
 // LLVM: call void @[[B_LAMBDA:.+]](ptr {{.*}}%[[B_LAMBDA_TEMP]])
 // LLVM: call void @llvm.stackrestore.p0(
@@ -254,8 +243,7 @@ int main() {
 // LLVM: define {{.*}} void @[[F_LAMBDA]](
 // LLVM: %[[F_THIS:.+]] = alloca ptr, align 8
 // LLVM: %[[F_THIS_LOAD:.+]] = load ptr, ptr %[[F_THIS]], align 8
-// LLVMCIR: %[[F_L_VLA_SIZE:.+]] = getelementptr inbounds nuw %[[CAP_TYPE2]], ptr %[[F_THIS_LOAD]], i32 0, i32 0
-// OGCG:    %[[F_L_VLA_SIZE:.+]] = getelementptr inbounds nuw i8, ptr %[[F_THIS_LOAD]], i64 0
+// LLVM: %[[F_L_VLA_SIZE:.+]] = getelementptr inbounds nuw i8, ptr %[[F_THIS_LOAD]], i64 0
 // LLVM: %[[F_L_N:.+]] = load i64, ptr %[[F_L_VLA_SIZE]], align 8
 // LLVM: call ptr @llvm.stacksave.p0()
 // LLVM: alloca i64, i64 %[[F_L_N]], align 16
@@ -265,35 +253,27 @@ int main() {
 // LLVM: %[[BL_THIS:.+]] = alloca ptr, align 8
 // LLVM: %[[BL_INNER_TEMP:.+]] = alloca %[[CAP_TYPE4]], align 8
 // LLVM: %[[BL_THIS_LOAD:.+]] = load ptr, ptr %[[BL_THIS]], align 8
-// LLVMCIR: %[[BL_VLA_SIZE2:.+]] = getelementptr inbounds nuw %[[CAP_TYPE3]], ptr %[[BL_THIS_LOAD]], i32 0, i32 1
-// OGCG:    %[[BL_VLA_SIZE2:.+]] = getelementptr inbounds nuw i8, ptr %[[BL_THIS_LOAD]], i64 8
+// LLVM: %[[BL_VLA_SIZE2:.+]] = getelementptr inbounds nuw i8, ptr %[[BL_THIS_LOAD]], i64 8
 // LLVM: %[[BL_SIZE2:.+]] = load i64, ptr %[[BL_VLA_SIZE2]], align 8
-// LLVMCIR: %[[BL_VLA_SIZE1:.+]] = getelementptr inbounds nuw %[[CAP_TYPE3]], ptr %[[BL_THIS_LOAD]], i32 0, i32 2
-// OGCG:    %[[BL_VLA_SIZE1:.+]] = getelementptr inbounds nuw i8, ptr %[[BL_THIS_LOAD]], i64 16
+// LLVM: %[[BL_VLA_SIZE1:.+]] = getelementptr inbounds nuw i8, ptr %[[BL_THIS_LOAD]], i64 16
 // LLVM: %[[BL_SIZE1:.+]] = load i64, ptr %[[BL_VLA_SIZE1]], align 8
-// LLVMCIR: %[[BL_BUF1_CAP:.+]] = getelementptr inbounds nuw %[[CAP_TYPE3]], ptr %[[BL_THIS_LOAD]], i32 0, i32 3
-// OGCG:    %[[BL_BUF1_CAP:.+]] = getelementptr inbounds nuw i8, ptr %[[BL_THIS_LOAD]], i64 24
+// LLVM: %[[BL_BUF1_CAP:.+]] = getelementptr inbounds nuw i8, ptr %[[BL_THIS_LOAD]], i64 24
 // LLVM: %[[BL_BUF1:.+]] = load ptr, ptr %[[BL_BUF1_CAP]], align 8
 // LLVM: %[[BL_OFFSET:.+]] = mul nsw i64 %{{.+}}, %[[BL_SIZE1]]
-// LLVMCIR: getelementptr {{(inbounds )?}}i64, ptr %[[BL_BUF1]], i64 %[[BL_OFFSET]]
-// OGCG:    getelementptr inbounds [8 x i8], ptr %[[BL_BUF1]], i64 %[[BL_OFFSET]]
+// LLVM: getelementptr inbounds [8 x i8], ptr %[[BL_BUF1]], i64 %[[BL_OFFSET]]
 // LLVM: mul nuw i64 8, %[[BL_SIZE1]]
-// LLVMCIR: %[[BL_INNER_VLA_SIZE1:.+]] = getelementptr inbounds nuw %[[CAP_TYPE4]], ptr %[[BL_INNER_TEMP]], i32 0, i32 1
-// OGCG:    %[[BL_INNER_VLA_SIZE1:.+]] = getelementptr inbounds nuw i8, ptr %[[BL_INNER_TEMP]], i64 8
+// LLVM: %[[BL_INNER_VLA_SIZE1:.+]] = getelementptr inbounds nuw i8, ptr %[[BL_INNER_TEMP]], i64 8
 // LLVM: store i64 %[[BL_SIZE1]], ptr %[[BL_INNER_VLA_SIZE1]], align 8
-// LLVMCIR: %[[BL_INNER_VLA_SIZE2:.+]] = getelementptr inbounds nuw %[[CAP_TYPE4]], ptr %[[BL_INNER_TEMP]], i32 0, i32 3
-// OGCG:    %[[BL_INNER_VLA_SIZE2:.+]] = getelementptr inbounds nuw i8, ptr %[[BL_INNER_TEMP]], i64 24
+// LLVM: %[[BL_INNER_VLA_SIZE2:.+]] = getelementptr inbounds nuw i8, ptr %[[BL_INNER_TEMP]], i64 24
 // LLVM: store i64 %[[BL_SIZE2]], ptr %[[BL_INNER_VLA_SIZE2]], align 8
 // LLVM: call void @[[B_LAMBDA_LAMBDA:.+]](ptr {{.*}}%[[BL_INNER_TEMP]])
 
 // LLVM: define {{.*}} void @[[B_LAMBDA_LAMBDA]](
 // LLVM: %[[BLL_THIS:.+]] = alloca ptr, align 8
 // LLVM: %[[BLL_THIS_LOAD:.+]] = load ptr, ptr %[[BLL_THIS]], align 8
-// LLVMCIR: %[[BLL_VLA_SIZE1:.+]] = getelementptr inbounds nuw %[[CAP_TYPE4]], ptr %[[BLL_THIS_LOAD]], i32 0, i32 1
-// OGCG:    %[[BLL_VLA_SIZE1:.+]] = getelementptr inbounds nuw i8, ptr %[[BLL_THIS_LOAD]], i64 8
+// LLVM: %[[BLL_VLA_SIZE1:.+]] = getelementptr inbounds nuw i8, ptr %[[BLL_THIS_LOAD]], i64 8
 // LLVM: %[[BLL_SIZE1:.+]] = load i64, ptr %[[BLL_VLA_SIZE1]], align 8
-// LLVMCIR: %[[BLL_VLA_SIZE2:.+]] = getelementptr inbounds nuw %[[CAP_TYPE4]], ptr %[[BLL_THIS_LOAD]], i32 0, i32 3
-// OGCG:    %[[BLL_VLA_SIZE2:.+]] = getelementptr inbounds nuw i8, ptr %[[BLL_THIS_LOAD]], i64 24
+// LLVM: %[[BLL_VLA_SIZE2:.+]] = getelementptr inbounds nuw i8, ptr %[[BLL_THIS_LOAD]], i64 24
 // LLVM: %[[BLL_SIZE2:.+]] = load i64, ptr %[[BLL_VLA_SIZE2]], align 8
 // LLVM: mul nuw i64 8, %[[BLL_SIZE1]]
 // LLVM: %[[BLL_TOTAL:.+]] = mul nuw i64 %[[BLL_SIZE2]], %[[BLL_SIZE1]]

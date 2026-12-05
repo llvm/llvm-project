@@ -225,7 +225,7 @@ void foo10() {
 // CIR: %[[REAL_PTR:.*]] = cir.complex.real_ptr %[[COMPLEX]] : !cir.ptr<!cir.complex<!cir.double>> -> !cir.ptr<!cir.double>
 
 // LLVM: %[[COMPLEX:.*]] = alloca { double, double }, align 8
-// LLVM: %[[REAL_PTR:.*]] = getelementptr inbounds nuw { double, double }, ptr %[[COMPLEX]], i32 0, i32 0
+// LLVM: %[[REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[COMPLEX]], i64 0
 
 // OGCG: %[[COMPLEX:.*]] = alloca { double, double }, align 8
 // OGCG: %[[REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[COMPLEX]], i64 0
@@ -239,7 +239,7 @@ void foo11() {
 // CIR: %[[IMAG_PTR:.*]] = cir.complex.imag_ptr %[[COMPLEX]] : !cir.ptr<!cir.complex<!cir.double>> -> !cir.ptr<!cir.double>
 
 // LLVM: %[[COMPLEX:.*]] = alloca { double, double }, align 8
-// LLVM: %[[IMAG_PTR:.*]] = getelementptr inbounds nuw { double, double }, ptr %[[COMPLEX]], i32 0, i32 1
+// LLVM: %[[IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[COMPLEX]], i64 8
 
 // OGCG: %[[COMPLEX:.*]] = alloca { double, double }, align 8
 // OGCG: %[[IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[COMPLEX]], i64 8
@@ -454,15 +454,15 @@ bool foo19(double _Complex a, double _Complex b) {
 
 // LLVM-LABEL: define dso_local noundef zeroext i1 @_Z5foo19CdS_(double noundef %0, double noundef %1, double noundef %2, double noundef %3)
 // LLVM: %[[B_SLOT:.*]] = alloca { double, double }, align 8
-// LLVM-NEXT: %[[B_SLOT_REALP:.*]] = getelementptr inbounds nuw { double, double }, ptr %[[B_SLOT]], i32 0, i32 0
+// LLVM-NEXT: %[[B_SLOT_REALP:.*]] = getelementptr inbounds nuw i8, ptr %[[B_SLOT]], i64 0
 // LLVM-NEXT: store double %2, ptr %[[B_SLOT_REALP]], align 8
-// LLVM-NEXT: %[[B_SLOT_IMAGP:.*]] = getelementptr inbounds nuw { double, double }, ptr %[[B_SLOT]], i32 0, i32 1
+// LLVM-NEXT: %[[B_SLOT_IMAGP:.*]] = getelementptr inbounds nuw i8, ptr %[[B_SLOT]], i64 8
 // LLVM-NEXT: store double %3, ptr %[[B_SLOT_IMAGP]], align 8
 // LLVM-NEXT: %[[B_RELOAD:.*]] = load { double, double }, ptr %[[B_SLOT]], align 8
 // LLVM-NEXT: %[[A_SLOT:.*]] = alloca { double, double }, align 8
-// LLVM-NEXT: %[[A_SLOT_REALP:.*]] = getelementptr inbounds nuw { double, double }, ptr %[[A_SLOT]], i32 0, i32 0
+// LLVM-NEXT: %[[A_SLOT_REALP:.*]] = getelementptr inbounds nuw i8, ptr %[[A_SLOT]], i64 0
 // LLVM-NEXT: store double %0, ptr %[[A_SLOT_REALP]], align 8
-// LLVM-NEXT: %[[A_SLOT_IMAGP:.*]] = getelementptr inbounds nuw { double, double }, ptr %[[A_SLOT]], i32 0, i32 1
+// LLVM-NEXT: %[[A_SLOT_IMAGP:.*]] = getelementptr inbounds nuw i8, ptr %[[A_SLOT]], i64 8
 // LLVM-NEXT: store double %1, ptr %[[A_SLOT_IMAGP]], align 8
 // LLVM-NEXT: %[[A_RELOAD:.*]] = load { double, double }, ptr %[[A_SLOT]], align 8
 // LLVM-NEXT: %[[REAL_A_ADDR:.*]] = alloca { double, double }, align 8
@@ -559,15 +559,15 @@ bool foo21(double _Complex a, double _Complex b) {
 
 // LLVM-LABEL: define dso_local noundef zeroext i1 @_Z5foo21CdS_(double noundef %0, double noundef %1, double noundef %2, double noundef %3)
 // LLVM: %[[B_SLOT:.*]] = alloca { double, double }, align 8
-// LLVM-NEXT: %[[B_SLOT_REALP:.*]] = getelementptr inbounds nuw { double, double }, ptr %[[B_SLOT]], i32 0, i32 0
+// LLVM-NEXT: %[[B_SLOT_REALP:.*]] = getelementptr inbounds nuw i8, ptr %[[B_SLOT]], i64 0
 // LLVM-NEXT: store double %2, ptr %[[B_SLOT_REALP]], align 8
-// LLVM-NEXT: %[[B_SLOT_IMAGP:.*]] = getelementptr inbounds nuw { double, double }, ptr %[[B_SLOT]], i32 0, i32 1
+// LLVM-NEXT: %[[B_SLOT_IMAGP:.*]] = getelementptr inbounds nuw i8, ptr %[[B_SLOT]], i64 8
 // LLVM-NEXT: store double %3, ptr %[[B_SLOT_IMAGP]], align 8
 // LLVM-NEXT: %[[B_RELOAD:.*]] = load { double, double }, ptr %[[B_SLOT]], align 8
 // LLVM-NEXT: %[[A_SLOT:.*]] = alloca { double, double }, align 8
-// LLVM-NEXT: %[[A_SLOT_REALP:.*]] = getelementptr inbounds nuw { double, double }, ptr %[[A_SLOT]], i32 0, i32 0
+// LLVM-NEXT: %[[A_SLOT_REALP:.*]] = getelementptr inbounds nuw i8, ptr %[[A_SLOT]], i64 0
 // LLVM-NEXT: store double %0, ptr %[[A_SLOT_REALP]], align 8
-// LLVM-NEXT: %[[A_SLOT_IMAGP:.*]] = getelementptr inbounds nuw { double, double }, ptr %[[A_SLOT]], i32 0, i32 1
+// LLVM-NEXT: %[[A_SLOT_IMAGP:.*]] = getelementptr inbounds nuw i8, ptr %[[A_SLOT]], i64 8
 // LLVM-NEXT: store double %1, ptr %[[A_SLOT_IMAGP]], align 8
 // LLVM-NEXT: %[[A_RELOAD:.*]] = load { double, double }, ptr %[[A_SLOT]], align 8
 // LLVM-NEXT: %[[REAL_A_ADDR:.*]] = alloca { double, double }, align 8
@@ -680,7 +680,7 @@ void foo24() {
 
 // LLVM: %[[ARR:.*]] = alloca [2 x { i32, i32 }], align 16
 // LLVM: %[[RESULT:.*]] = alloca { i32, i32 }, align 4
-// LLVM: %[[RESULT_VAL:.*]] = getelementptr inbounds [2 x { i32, i32 }], ptr %[[ARR]], i64 0, i64 1
+// LLVM: %[[RESULT_VAL:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 8
 // LLVM: %[[TMP:.*]] = load { i32, i32 }, ptr %[[RESULT_VAL]], align 8
 // LLVM: store { i32, i32 } %[[TMP]], ptr %[[RESULT]], align 4
 
@@ -878,7 +878,7 @@ void foo31() {
 
 // LLVM: %[[W_ADDR:.*]] = alloca %struct.Wrapper, align 4
 // LLVM: %[[REAL_ADDR:.*]] = alloca i32, align 4
-// LLVM: %[[ELEM_PTR:.*]] = getelementptr inbounds nuw %struct.Wrapper, ptr %[[W_ADDR]], i32 0, i32 0
+// LLVM: %[[ELEM_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[W_ADDR]], i64 0
 // LLVM: %[[TMP_ELEM_PTR:.*]] = load { i32, i32 }, ptr %[[ELEM_PTR]], align 4
 // LLVM: %[[REAL:.*]] = extractvalue { i32, i32 } %[[TMP_ELEM_PTR]], 0
 // LLVM: store i32 %[[REAL]], ptr %[[REAL_ADDR]], align 4
@@ -944,7 +944,7 @@ void foo33(__builtin_va_list a) {
 // LLVM: %[[B_ADDR:.*]] = alloca { float, float }, align 4
 // LLVM: store ptr %[[ARG_0:.*]], ptr %[[A_ADDR]], align 8
 // LLVM: %[[TMP_A:.*]] = load ptr, ptr %[[A_ADDR]], align 8
-// LLVM: %[[FP_OFFSET_P:.*]] = getelementptr inbounds nuw %struct.__va_list_tag, ptr %[[TMP_A]], i32 0, i32 1
+// LLVM: %[[FP_OFFSET_P:.*]] = getelementptr inbounds nuw i8, ptr %[[TMP_A]], i64 4
 // LLVM: %[[FP_OFFSET:.*]] = load i32, ptr %[[FP_OFFSET_P]], align 4
 // LLVM: %[[FITS_FP:.*]] = icmp ule i32 %[[FP_OFFSET]], 160
 // LLVM: br i1 %[[FITS_FP]], label %[[REG_BB:.*]], label %[[MEM_BB:.*]]

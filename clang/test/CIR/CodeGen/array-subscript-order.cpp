@@ -6,9 +6,9 @@
 // RUN: FileCheck --input-file=%t.cir %s -check-prefix=CIR
 //
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -emit-llvm %s -o %t-cir.ll
-// RUN: FileCheck --input-file=%t-cir.ll %s --check-prefixes=LLVM,LLVMCIR
+// RUN: FileCheck --input-file=%t-cir.ll %s -check-prefix=LLVM
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-llvm %s -o %t.ll
-// RUN: FileCheck --input-file=%t.ll %s --check-prefixes=LLVM,OGCG
+// RUN: FileCheck --input-file=%t.ll %s -check-prefix=LLVM
 
 int *baseFn();
 int idxFn();
@@ -34,8 +34,7 @@ int test1(void) {
 // LLVM-LABEL: define{{.*}} i32 @_Z5test1v()
 // LLVM:         %[[BASE:.*]] = call {{.*}} ptr @_Z6baseFnv()
 // LLVM-NEXT:    %[[IDX:.*]] = call {{.*}} i32 @_Z5idxFnv()
-// LLVMCIR:      getelementptr inbounds i32, ptr %[[BASE]],
-// OGCG:         getelementptr inbounds [4 x i8], ptr %[[BASE]],
+// LLVM:         getelementptr inbounds [4 x i8], ptr %[[BASE]],
 
 int test2(void) {
   return idxFn()[baseFn()];
@@ -49,8 +48,7 @@ int test2(void) {
 // LLVM-LABEL: define{{.*}} i32 @_Z5test2v()
 // LLVM:         %[[IDX:.*]] = call {{.*}} i32 @_Z5idxFnv()
 // LLVM-NEXT:    %[[BASE:.*]] = call {{.*}} ptr @_Z6baseFnv()
-// LLVMCIR:      getelementptr inbounds i32, ptr %[[BASE]],
-// OGCG:         getelementptr inbounds [4 x i8], ptr %[[BASE]],
+// LLVM:         getelementptr inbounds [4 x i8], ptr %[[BASE]],
 
 int test3(void) {
   return getArr()[idxFn()];
@@ -64,8 +62,7 @@ int test3(void) {
 // LLVM-LABEL: define{{.*}} i32 @_Z5test3v()
 // LLVM:         %[[BASE:.*]] = call {{.*}} ptr @_Z6getArrv()
 // LLVM-NEXT:    %[[IDX:.*]] = call {{.*}} i32 @_Z5idxFnv()
-// LLVMCIR:      getelementptr inbounds [4 x i32], ptr %[[BASE]],
-// OGCG:         getelementptr inbounds [4 x i8], ptr %[[BASE]],
+// LLVM:         getelementptr inbounds [4 x i8], ptr %[[BASE]],
 
 int test_vec(void) {
   return getVec()[idxFn()];
@@ -113,5 +110,4 @@ int test_vla(int n, int m, int arr[n][m]) {
 // LLVM-NEXT:    %[[ARR:.*]] = load ptr, ptr
 // LLVM-NEXT:    %[[IDX:.*]] = call {{.*}} i32 @_Z5idxFnv()
 // LLVM:         mul nsw i64
-// LLVMCIR:      getelementptr inbounds i32, ptr %[[ARR]], i64 %{{.*}}
-// OGCG:         getelementptr inbounds [4 x i8], ptr %[[ARR]], i64 %{{.*}}
+// LLVM:         getelementptr inbounds [4 x i8], ptr %[[ARR]], i64 %{{.*}}

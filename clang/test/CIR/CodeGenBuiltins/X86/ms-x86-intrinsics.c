@@ -73,16 +73,16 @@ void test__cpuid_with_cpu_info_as_pointer(int cpuInfo[4], int functionId) {
     // LLVM: [[FUNCTION_ID:%.*]] = load i32
     // LLVM: [[ASM_RESULTS:%.*]] = call { i32, i32, i32, i32 } asm "{{.*}}cpuid{{.*}}", "={ax},=r,={cx},={dx},0,2"(i32 [[FUNCTION_ID]], i32 0)
     // LLVM: [[RESULT_0:%.*]] = extractvalue { i32, i32, i32, i32 } [[ASM_RESULTS]], 0
-    // LLVM: [[ADDR_PTR_0:%.*]] = getelementptr i32, ptr [[CPU_INFO_PTR]], i64 0
+    // LLVM: [[ADDR_PTR_0:%.*]] = getelementptr i8, ptr [[CPU_INFO_PTR]], i64 0
     // LLVM: store i32 [[RESULT_0]], ptr [[ADDR_PTR_0]], align 4
     // LLVM: [[RESULT_1:%.*]] = extractvalue { i32, i32, i32, i32 } [[ASM_RESULTS]], 1
-    // LLVM: [[ADDR_PTR_1:%.*]] = getelementptr i32, ptr [[CPU_INFO_PTR]], i64 1
+    // LLVM: [[ADDR_PTR_1:%.*]] = getelementptr i8, ptr [[CPU_INFO_PTR]], i64 4
     // LLVM: store i32 [[RESULT_1]], ptr [[ADDR_PTR_1]], align 4
     // LLVM: [[RESULT_2:%.*]] = extractvalue { i32, i32, i32, i32 } [[ASM_RESULTS]], 2
-    // LLVM: [[ADDR_PTR_2:%.*]] = getelementptr i32, ptr [[CPU_INFO_PTR]], i64 2
+    // LLVM: [[ADDR_PTR_2:%.*]] = getelementptr i8, ptr [[CPU_INFO_PTR]], i64 8
     // LLVM: store i32 [[RESULT_2]], ptr [[ADDR_PTR_2]], align 4
     // LLVM: [[RESULT_3:%.*]] = extractvalue { i32, i32, i32, i32 } [[ASM_RESULTS]], 3
-    // LLVM: [[ADDR_PTR_3:%.*]] = getelementptr i32, ptr [[CPU_INFO_PTR]], i64 3
+    // LLVM: [[ADDR_PTR_3:%.*]] = getelementptr i8, ptr [[CPU_INFO_PTR]], i64 12
     // LLVM: store i32 [[RESULT_3]], ptr [[ADDR_PTR_3]], align 4
 
     // OGCG-LABEL: __cpuid_with_cpu_info_as_pointer
@@ -115,20 +115,20 @@ void test__cpuid_with_cpu_info_as_array(int functionId) {
     // CIR: cir.cpuid [[CPU_INFO_PTR]], [[FUNCTION_ID]], [[SUB_FUNCTION_ID]] : !cir.ptr<!s32i>, !s32i, !s32i
 
     // LLVM-LABEL: _cpuid_with_cpu_info_as_array
-    // LLVM: [[CPU_INFO_PTR:%.*]] = getelementptr i32, ptr
+    // LLVM: [[CPU_INFO_PTR:%.*]] = getelementptr i8, ptr
     // LLVM: [[FUNCTION_ID:%.*]] = load i32
     // LLVM: [[ASM_RESULTS:%.*]] = call { i32, i32, i32, i32 } asm "{{.*}}cpuid{{.*}}", "={ax},=r,={cx},={dx},0,2"(i32 [[FUNCTION_ID]], i32 0)
     // LLVM: [[RESULT_0:%.*]] = extractvalue { i32, i32, i32, i32 } [[ASM_RESULTS]], 0
-    // LLVM: [[ADDR_PTR_0:%.*]] = getelementptr i32, ptr [[CPU_INFO_PTR]], i64 0
+    // LLVM: [[ADDR_PTR_0:%.*]] = getelementptr i8, ptr [[CPU_INFO_PTR]], i64 0
     // LLVM: store i32 [[RESULT_0]], ptr [[ADDR_PTR_0]], align 4
     // LLVM: [[RESULT_1:%.*]] = extractvalue { i32, i32, i32, i32 } [[ASM_RESULTS]], 1
-    // LLVM: [[ADDR_PTR_1:%.*]] = getelementptr i32, ptr [[CPU_INFO_PTR]], i64 1
+    // LLVM: [[ADDR_PTR_1:%.*]] = getelementptr i8, ptr [[CPU_INFO_PTR]], i64 4
     // LLVM: store i32 [[RESULT_1]], ptr [[ADDR_PTR_1]], align 4
     // LLVM: [[RESULT_2:%.*]] = extractvalue { i32, i32, i32, i32 } [[ASM_RESULTS]], 2
-    // LLVM: [[ADDR_PTR_2:%.*]] = getelementptr i32, ptr [[CPU_INFO_PTR]], i64 2
+    // LLVM: [[ADDR_PTR_2:%.*]] = getelementptr i8, ptr [[CPU_INFO_PTR]], i64 8
     // LLVM: store i32 [[RESULT_2]], ptr [[ADDR_PTR_2]], align 4
     // LLVM: [[RESULT_3:%.*]] = extractvalue { i32, i32, i32, i32 } [[ASM_RESULTS]], 3
-    // LLVM: [[ADDR_PTR_3:%.*]] = getelementptr i32, ptr [[CPU_INFO_PTR]], i64 3
+    // LLVM: [[ADDR_PTR_3:%.*]] = getelementptr i8, ptr [[CPU_INFO_PTR]], i64 12
     // LLVM: store i32 [[RESULT_3]], ptr [[ADDR_PTR_3]], align 4
 
     // OGCG-LABEL: _cpuid_with_cpu_info_as_array
@@ -164,16 +164,16 @@ void test__cpuidex(int cpuInfo[4], int functionId, int subFunctionId) {
     // LLVM: [[SUB_FUNCTION_ID:%.*]] = load i32
     // LLVM: [[ASM_RESULTS:%.*]] = call { i32, i32, i32, i32 } asm "{{.*}}cpuid{{.*}}", "={ax},=r,={cx},={dx},0,2"(i32 [[FUNCTION_ID]], i32 [[SUB_FUNCTION_ID]])
     // LLVM: [[RESULT_0:%.*]] = extractvalue { i32, i32, i32, i32 } [[ASM_RESULTS]], 0
-    // LLVM: [[ADDR_PTR_0:%.*]] = getelementptr i32, ptr [[CPU_INFO_PTR]], i64 0
+    // LLVM: [[ADDR_PTR_0:%.*]] = getelementptr i8, ptr [[CPU_INFO_PTR]], i64 0
     // LLVM: store i32 [[RESULT_0]], ptr [[ADDR_PTR_0]], align 4
     // LLVM: [[RESULT_1:%.*]] = extractvalue { i32, i32, i32, i32 } [[ASM_RESULTS]], 1
-    // LLVM: [[ADDR_PTR_1:%.*]] = getelementptr i32, ptr [[CPU_INFO_PTR]], i64 1
+    // LLVM: [[ADDR_PTR_1:%.*]] = getelementptr i8, ptr [[CPU_INFO_PTR]], i64 4
     // LLVM: store i32 [[RESULT_1]], ptr [[ADDR_PTR_1]], align 4
     // LLVM: [[RESULT_2:%.*]] = extractvalue { i32, i32, i32, i32 } [[ASM_RESULTS]], 2
-    // LLVM: [[ADDR_PTR_2:%.*]] = getelementptr i32, ptr [[CPU_INFO_PTR]], i64 2
+    // LLVM: [[ADDR_PTR_2:%.*]] = getelementptr i8, ptr [[CPU_INFO_PTR]], i64 8
     // LLVM: store i32 [[RESULT_2]], ptr [[ADDR_PTR_2]], align 4
     // LLVM: [[RESULT_3:%.*]] = extractvalue { i32, i32, i32, i32 } [[ASM_RESULTS]], 3
-    // LLVM: [[ADDR_PTR_3:%.*]] = getelementptr i32, ptr [[CPU_INFO_PTR]], i64 3
+    // LLVM: [[ADDR_PTR_3:%.*]] = getelementptr i8, ptr [[CPU_INFO_PTR]], i64 12
     // LLVM: store i32 [[RESULT_3]], ptr [[ADDR_PTR_3]], align 4
 
     // OGCG-LABEL: __cpuidex

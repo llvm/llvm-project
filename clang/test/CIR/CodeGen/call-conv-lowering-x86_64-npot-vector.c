@@ -42,13 +42,11 @@ struct T { f3 v[4]; int x; };
 int member_after_vec3_array(struct T *t) { return t->x; }
 
 // CIR-DAG: !rec_T = !cir.struct<"T" {data !cir.array<!cir.vector<3 x !cir.float> x 4>, data !s32i}>
-// LLVMCIR-DAG: %struct.T = type { [4 x <3 x float>], i32 }
 
 struct N { struct S s; float y; };
 float member_after_nested(struct N *n) { return n->y; }
 
 // CIR-DAG: !rec_N = !cir.struct<"N" {data !rec_S, data !cir.float}>
-// LLVMCIR-DAG: %struct.N = type { %struct.S, float }
 
 // A union holding one is 16 bytes, and between two variants of the same
 // alignment and alloc size the first is the storage.
@@ -68,16 +66,13 @@ union UF uf;
 // CIR-LABEL: cir.func{{.*}} @member_after_nested(
 // CIR: cir.get_member %{{.+}}[1] {name = "y"} : !cir.ptr<!rec_N> -> !cir.ptr<!cir.float>
 // LLVM-LABEL: define dso_local float @member_after_vec3(
-// LLVMCIR: getelementptr inbounds nuw %struct.S, ptr %{{.+}}, i32 0, i32 1
-// OGCG:    getelementptr inbounds nuw i8, ptr %{{.+}}, i64 16
+// LLVM: getelementptr inbounds nuw i8, ptr %{{.+}}, i64 16
 // LLVM-NEXT: load float, ptr %{{.+}}, align 16
 // LLVM-LABEL: define dso_local i32 @member_after_vec3_array(
-// LLVMCIR: getelementptr inbounds nuw %struct.T, ptr %{{.+}}, i32 0, i32 1
-// OGCG:    getelementptr inbounds nuw i8, ptr %{{.+}}, i64 64
+// LLVM: getelementptr inbounds nuw i8, ptr %{{.+}}, i64 64
 // LLVM-NEXT: load i32, ptr %{{.+}}, align 16
 // LLVM-LABEL: define dso_local float @member_after_nested(
-// LLVMCIR: getelementptr inbounds nuw %struct.N, ptr %{{.+}}, i32 0, i32 1
-// OGCG:    getelementptr inbounds nuw i8, ptr %{{.+}}, i64 32
+// LLVM: getelementptr inbounds nuw i8, ptr %{{.+}}, i64 32
 // LLVM-NEXT: load float, ptr %{{.+}}, align 16
 
 void copy_S(struct S *a, struct S *b) { *a = *b; }

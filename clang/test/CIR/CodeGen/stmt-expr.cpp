@@ -159,5 +159,5 @@ int test_stmt_expr_lvalue() {
 // LLVM:         %[[S:.*]] = alloca %struct.S
 // LLVM:         call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[S]], ptr align 4 @__const._Z21test_stmt_expr_lvaluev.s, i64 4, i1 false)
 // LLVM:         call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[REF_TMP]], ptr align 4 %[[S]], i64 4, i1 false)
-// LLVM:         %[[MEM:.*]] = getelementptr inbounds nuw %struct.S, ptr %[[REF_TMP]], i32 0, i32 0
+// LLVM:         %[[MEM:.*]] = getelementptr inbounds nuw i8, ptr %[[REF_TMP]], i64 0
 // LLVM:         %{{.+}} = load i32, ptr %[[MEM]], align 4

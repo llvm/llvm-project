@@ -1,9 +1,9 @@
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -Wno-unused-value -fclangir -emit-cir %s -o %t.cir
 // RUN: FileCheck --input-file=%t.cir %s -check-prefix=CIR
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -Wno-unused-value -fclangir -emit-llvm %s -o %t-cir.ll
-// RUN: FileCheck --input-file=%t-cir.ll %s --check-prefixes=LLVM,LLVMCIR
+// RUN: FileCheck --input-file=%t-cir.ll %s -check-prefix=LLVM
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -Wno-unused-value -emit-llvm %s -o %t.ll
-// RUN: FileCheck --input-file=%t.ll %s --check-prefixes=LLVM,OGCG
+// RUN: FileCheck --input-file=%t.ll %s -check-prefix=LLVM
 
 typedef int vi2 __attribute__((ext_vector_type(2)));
 typedef int vi4 __attribute__((ext_vector_type(4)));
@@ -245,10 +245,8 @@ void array_subscript_expr_with_element_expr_base() {
 // CIR: cir.store {{.*}} %[[CONST_2]], %[[VEC_ELEM_PTR]] : !s32i, !cir.ptr<!s32i>
 
 // LLVM: %[[A_ADDR:.*]] = alloca <4 x i32>, align 16
-// LLVMCIR: %[[VEC_MEMBER_EXPR:.*]] = getelementptr inbounds i32, ptr %[[A_ADDR]], i64 0
-// OGCG:    %[[VEC_MEMBER_EXPR:.*]] = getelementptr inbounds i8, ptr %[[A_ADDR]], i64 0
-// LLVMCIR: %[[VEC_ELEM_PTR:.*]] = getelementptr inbounds i32, ptr %[[VEC_MEMBER_EXPR]], i64 1
-// OGCG:    %[[VEC_ELEM_PTR:.*]] = getelementptr inbounds i8, ptr %[[VEC_MEMBER_EXPR]], i64 4
+// LLVM: %[[VEC_MEMBER_EXPR:.*]] = getelementptr inbounds i8, ptr %[[A_ADDR]], i64 0
+// LLVM: %[[VEC_ELEM_PTR:.*]] = getelementptr inbounds i8, ptr %[[VEC_MEMBER_EXPR]], i64 4
 // LLVM: store i32 2, ptr %[[VEC_ELEM_PTR]], align 4
 
 void store_src_dest_same_size() {

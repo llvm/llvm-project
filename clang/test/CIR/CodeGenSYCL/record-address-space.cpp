@@ -5,10 +5,10 @@
 // RUN: FileCheck %s --check-prefix=POST --input-file=%t.cir
 // RUN: %clang_cc1 -std=c++20 -fsycl-is-device -triple spirv64-unknown-unknown \
 // RUN:   -fclangir -emit-llvm %s -o %t-cir.ll
-// RUN: FileCheck %s --check-prefixes=LLVM,LLVMCIR --input-file=%t-cir.ll
+// RUN: FileCheck %s --check-prefix=LLVM --input-file=%t-cir.ll
 // RUN: %clang_cc1 -std=c++20 -fsycl-is-device -triple spirv64-unknown-unknown \
 // RUN:   -emit-llvm %s -o %t.ll
-// RUN: FileCheck %s --check-prefixes=LLVM,OGCG --input-file=%t.ll
+// RUN: FileCheck %s --check-prefix=LLVM --input-file=%t.ll
 
 // Language address spaces in record members are lowered.
 
@@ -30,6 +30,5 @@ struct S {
 // POST: cir.get_member %{{.*}}[0] {name = "p"} : !cir.ptr<!rec_S, target_address_space(4)> -> !cir.ptr<!cir.ptr<!s32i, target_address_space(1)>, target_address_space(4)>
 
 // LLVM-LABEL: define {{.*}}@_Z12store_memberPU3AS1i
-// LLVMCIR: %[[P:.*]] = getelementptr inbounds nuw %struct.S, ptr {{.*}}, i32 0, i32 0
-// OGCG:    %[[P:.*]] = getelementptr inbounds nuw i8, ptr {{.*}}, i64 0
+// LLVM: %[[P:.*]] = getelementptr inbounds nuw i8, ptr {{.*}}, i64 0
 // LLVM: store ptr addrspace(1) %{{.*}}, ptr {{.*}}%[[P]], align 8

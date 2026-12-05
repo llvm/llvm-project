@@ -232,11 +232,11 @@ void l4() {
 // LLVM: [[SETUP]]:
 // LLVM:   store ptr %[[A_ADDR]], ptr %[[RANGE_ADDR]]
 // LLVM:   %[[BEGIN:.*]] = load ptr, ptr %[[RANGE_ADDR]]
-// LLVM:   %[[BEGIN_CAST:.*]] = getelementptr i32, ptr %[[BEGIN]], i32 0
+// LLVM:   %[[BEGIN_CAST:.*]] = getelementptr i8, ptr %[[BEGIN]], i64 0
 // LLVM:   store ptr %[[BEGIN_CAST]], ptr %[[BEGIN_ADDR]]
 // LLVM:   %[[RANGE:.*]] = load ptr, ptr %[[RANGE_ADDR]]
-// LLVM:   %[[RANGE_CAST:.*]] = getelementptr i32, ptr %[[RANGE]], i32 0
-// LLVM:   %[[END_PTR:.*]] = getelementptr inbounds i32, ptr %[[RANGE_CAST]], i64 10
+// LLVM:   %[[RANGE_CAST:.*]] = getelementptr i8, ptr %[[RANGE]], i64 0
+// LLVM:   %[[END_PTR:.*]] = getelementptr inbounds i8, ptr %[[RANGE_CAST]], i64 40
 // LLVM:   store ptr %[[END_PTR]], ptr %[[END_ADDR]]
 // LLVM:   br label %[[COND:.*]]
 // LLVM: [[COND]]:
@@ -251,7 +251,7 @@ void l4() {
 // LLVM:   br label %[[STEP:.*]]
 // LLVM: [[STEP]]:
 // LLVM:   %[[BEGIN:.*]] = load ptr, ptr %[[BEGIN_ADDR]]
-// LLVM:   %[[NEXT:.*]] = getelementptr inbounds nuw i32, ptr %[[BEGIN]], i64 1
+// LLVM:   %[[NEXT:.*]] = getelementptr inbounds nuw i8, ptr %[[BEGIN]], i64 4
 // LLVM:   store ptr %[[NEXT]], ptr %[[BEGIN_ADDR]]
 // LLVM:   br label %[[COND]]
 // LLVM: [[END]]:
@@ -342,11 +342,11 @@ void l5() {
 // LLVM:   call void @llvm.memcpy{{.*}}(ptr align 16 %[[ARR_ADDR]], ptr align 16 @[[L5_ARR]], i64 16, i1 false)
 // LLVM:   store ptr %[[ARR_ADDR]], ptr %[[RANGE_ADDR]]
 // LLVM:   %[[BEGIN:.*]] = load ptr, ptr %[[RANGE_ADDR]]
-// LLVM:   %[[BEGIN_CAST:.*]] = getelementptr i32, ptr %[[BEGIN]], i32 0
+// LLVM:   %[[BEGIN_CAST:.*]] = getelementptr i8, ptr %[[BEGIN]], i64 0
 // LLVM:   store ptr %[[BEGIN_CAST]], ptr %[[BEGIN_ADDR]]
 // LLVM:   %[[RANGE:.*]] = load ptr, ptr %[[RANGE_ADDR]]
-// LLVM:   %[[RANGE_CAST:.*]] = getelementptr i32, ptr %[[RANGE]], i32 0
-// LLVM:   %[[END_PTR:.*]] = getelementptr inbounds i32, ptr %[[RANGE_CAST]], i64 4
+// LLVM:   %[[RANGE_CAST:.*]] = getelementptr i8, ptr %[[RANGE]], i64 0
+// LLVM:   %[[END_PTR:.*]] = getelementptr inbounds i8, ptr %[[RANGE_CAST]], i64 16
 // LLVM:   store ptr %[[END_PTR]], ptr %[[END_ADDR]]
 // LLVM:   br label %[[COND:.*]]
 // LLVM: [[COND]]:
@@ -361,7 +361,7 @@ void l5() {
 // LLVM:   br label %[[STEP:.*]]
 // LLVM: [[STEP]]:
 // LLVM:   %[[BEGIN:.*]] = load ptr, ptr %[[BEGIN_ADDR]]
-// LLVM:   %[[NEXT:.*]] = getelementptr inbounds nuw i32, ptr %[[BEGIN]], i64 1
+// LLVM:   %[[NEXT:.*]] = getelementptr inbounds nuw i8, ptr %[[BEGIN]], i64 4
 // LLVM:   store ptr %[[NEXT]], ptr %[[BEGIN_ADDR]]
 // LLVM:   br label %[[COND]]
 // LLVM: [[END]]:

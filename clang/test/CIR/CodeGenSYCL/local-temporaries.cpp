@@ -118,9 +118,9 @@ void take_ref(const S &s);
 // LLVM-LABEL: define {{.*}}spir_func void @_Z8agg_tempv(
 // LLVM: %[[REF_TMP:.*]] = alloca %[[TMP0:.*]], align 4
 // LLVM-NEXT: %[[REF_TMP_ASCAST:.*]] = addrspacecast ptr %[[REF_TMP]] to ptr addrspace(4)
-// LLVM-NEXT: %[[TMP1:.*]] = getelementptr inbounds nuw %[[TMP0]], ptr addrspace(4) %[[REF_TMP_ASCAST]], i32 0, i32 0
+// LLVM-NEXT: %[[TMP1:.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) %[[REF_TMP_ASCAST]], i64 0
 // LLVM-NEXT: store i32 1, ptr addrspace(4) %[[TMP1]], align 4
-// LLVM-NEXT: %[[TMP2:.*]] = getelementptr inbounds nuw %[[TMP0]], ptr addrspace(4) %[[REF_TMP_ASCAST]], i32 0, i32 1
+// LLVM-NEXT: %[[TMP2:.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) %[[REF_TMP_ASCAST]], i64 4
 // LLVM-NEXT: store i32 2, ptr addrspace(4) %[[TMP2]], align 4
 // LLVM-NEXT: call spir_func void @_Z8take_refRK1S(ptr addrspace(4) noundef align 4 dereferenceable(8) %[[REF_TMP_ASCAST]])
 // LLVM-NEXT: ret void
@@ -128,11 +128,11 @@ void take_ref(const S &s);
 // LLVM-LABEL: define {{.*}}spir_func void @_Z10array_tempv(
 // LLVM: %[[REF_TMP:.*]] = alloca [2 x i32], align 4
 // LLVM-NEXT: %[[REF_TMP_ASCAST:.*]] = addrspacecast ptr %[[REF_TMP]] to ptr addrspace(4)
-// LLVM-NEXT: %[[TMP0:.*]] = getelementptr i32, ptr addrspace(4) %[[REF_TMP_ASCAST]], i32 0
+// LLVM-NEXT: %[[TMP0:.*]] = getelementptr i8, ptr addrspace(4) %[[REF_TMP_ASCAST]], i64 0
 // LLVM-NEXT: store i32 3, ptr addrspace(4) %[[TMP0]], align 4
-// LLVM-NEXT: %[[TMP1:.*]] = getelementptr inbounds i32, ptr addrspace(4) %[[TMP0]], i64 1
+// LLVM-NEXT: %[[TMP1:.*]] = getelementptr inbounds i8, ptr addrspace(4) %[[TMP0]], i64 4
 // LLVM-NEXT: store i32 4, ptr addrspace(4) %[[TMP1]], align 4
-// LLVM-NEXT: %[[TMP2:.*]] = getelementptr i32, ptr addrspace(4) %[[REF_TMP_ASCAST]], i32 0
+// LLVM-NEXT: %[[TMP2:.*]] = getelementptr i8, ptr addrspace(4) %[[REF_TMP_ASCAST]], i64 0
 // LLVM-NEXT: call spir_func void @_Z3usePi(ptr addrspace(4) noundef %[[TMP2]])
 // LLVM-NEXT: ret void
 
@@ -142,7 +142,7 @@ void take_ref(const S &s);
 // LLVM-NEXT: %[[L_ASCAST:.*]] = addrspacecast ptr %[[L]] to ptr addrspace(4)
 // LLVM-NEXT: %[[X_ASCAST:.*]] = addrspacecast ptr %[[X]] to ptr addrspace(4)
 // LLVM-NEXT: store i32 0, ptr addrspace(4) %[[X_ASCAST]], align 4
-// LLVM-NEXT: %[[TMP1:.*]] = getelementptr inbounds nuw %[[TMP0]], ptr addrspace(4) %[[L_ASCAST]], i32 0, i32 0
+// LLVM-NEXT: %[[TMP1:.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) %[[L_ASCAST]], i64 0
 // LLVM-NEXT: store ptr addrspace(4) %[[X_ASCAST]], ptr addrspace(4) %[[TMP1]], align 8
 // LLVM-NEXT: call spir_func void @_ZZ10lambda_refvENKUlvE_clEv(ptr addrspace(4) noundef align 8 dereferenceable_or_null(8) %[[L_ASCAST]])
 // LLVM-NEXT: ret void
@@ -153,7 +153,7 @@ void take_ref(const S &s);
 // LLVM-NEXT: %[[THIS_ADDR_ASCAST:.*]] = addrspacecast ptr %[[THIS_ADDR]] to ptr addrspace(4)
 // LLVM-NEXT: store ptr addrspace(4) %[[THIS]], ptr addrspace(4) %[[THIS_ADDR_ASCAST]], align 8
 // LLVM-NEXT: %[[TMP0:.*]] = load ptr addrspace(4), ptr addrspace(4) %[[THIS_ADDR_ASCAST]], align 8
-// LLVM-NEXT: %[[TMP1:.*]] = getelementptr inbounds nuw %[[TMP2:.*]], ptr addrspace(4) %[[TMP0]], i32 0, i32 0
+// LLVM-NEXT: %[[TMP1:.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) %[[TMP0]], i64 0
 // LLVM-NEXT: %[[TMP3:.*]] = load ptr addrspace(4), ptr addrspace(4) %[[TMP1]], align 8
 // LLVM-NEXT: call spir_func void @_Z3usePi(ptr addrspace(4) noundef %[[TMP3]])
 // LLVM-NEXT: ret void
@@ -162,7 +162,7 @@ void take_ref(const S &s);
 // LLVM: %[[TMP0:.*]] = alloca %[[TMP1:.*]], align 4
 // LLVM-NEXT: %[[TMP2:.*]] = addrspacecast ptr %[[TMP0]] to ptr addrspace(4)
 // LLVM-NEXT: store %[[TMP1]] zeroinitializer, ptr addrspace(4) %[[TMP2]], align 4
-// LLVM-NEXT: %[[TMP3:.*]] = getelementptr inbounds nuw %[[TMP1]], ptr addrspace(4) %[[TMP2]], i32 0, i32 0
+// LLVM-NEXT: %[[TMP3:.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) %[[TMP2]], i64 0
 // LLVM-NEXT: call spir_func void @_Z3usePi(ptr addrspace(4) noundef %[[TMP3]])
 // LLVM-NEXT: %[[TMP4:.*]] = load %[[TMP1]], ptr %[[TMP0]], align 4
 // LLVM-NEXT: ret %[[TMP1]] %[[TMP4]]

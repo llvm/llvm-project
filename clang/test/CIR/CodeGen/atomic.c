@@ -113,12 +113,12 @@ void init_with_padding(_Atomic struct S1 *p) {
 
   // LLVM:      %[[PTR:.+]] = load ptr, ptr %{{.+}}, align 8
   // LLVM-NEXT: call void @llvm.memset.p0.i64(ptr align 8 %[[PTR]], i8 0, i64 8, i1 false)
-  // LLVM-NEXT: %[[VALUE_PTR:.+]] = getelementptr inbounds nuw { %struct.S1, [2 x i8] }, ptr %[[PTR]], i32 0, i32 0
-  // LLVM-NEXT: %[[X_PTR:.+]] = getelementptr inbounds nuw %struct.S1, ptr %[[VALUE_PTR]], i32 0, i32 0
+  // LLVM-NEXT: %[[VALUE_PTR:.+]] = getelementptr inbounds nuw i8, ptr %[[PTR]], i64 0
+  // LLVM-NEXT: %[[X_PTR:.+]] = getelementptr inbounds nuw i8, ptr %[[VALUE_PTR]], i64 0
   // LLVM-NEXT: store i16 1, ptr %[[X_PTR]], align 8
-  // LLVM-NEXT: %[[Y_PTR:.+]] = getelementptr inbounds nuw %struct.S1, ptr %[[VALUE_PTR]], i32 0, i32 1
+  // LLVM-NEXT: %[[Y_PTR:.+]] = getelementptr inbounds nuw i8, ptr %[[VALUE_PTR]], i64 2
   // LLVM-NEXT: store i16 2, ptr %[[Y_PTR]], align 2
-  // LLVM-NEXT: %[[Z_PTR:.+]] = getelementptr inbounds nuw %struct.S1, ptr %[[VALUE_PTR]], i32 0, i32 2
+  // LLVM-NEXT: %[[Z_PTR:.+]] = getelementptr inbounds nuw i8, ptr %[[VALUE_PTR]], i64 4
   // LLVM-NEXT: store i16 3, ptr %[[Z_PTR]], align 4
 
   // OGCG:      %[[PTR:.+]] = load ptr, ptr %{{.+}}, align 8

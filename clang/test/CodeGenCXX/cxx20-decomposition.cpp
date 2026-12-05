@@ -1,5 +1,5 @@
-// RUN: %clang_cc1 -std=c++20 -triple x86_64-linux-gnu -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,OGCG
-// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -std=c++20 -triple x86_64-linux-gnu -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,LLVMCIR %}
+// RUN: %clang_cc1 -std=c++20 -triple x86_64-linux-gnu -emit-llvm %s -o - | FileCheck %s
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -std=c++20 -triple x86_64-linux-gnu -emit-llvm %s -o - | FileCheck %s %}
 
 struct S {
   int i;
@@ -24,17 +24,13 @@ int f() {
 // CHECK: %[[LAMBDA:.+]] = alloca %[[LAMBDA_TY]]
 
 // Copy a pointer to the binding, for reference capture.
-// LLVMCIR: %[[LAMBDA_CAP_PTR:.+]] = getelementptr inbounds nuw %[[LAMBDA_TY]], ptr %[[LAMBDA]], i32 0, i32 0
-// LLVMCIR: %[[BINDING_PTR:.+]] = getelementptr inbounds nuw %struct.S, ptr %[[BINDING]], i32 0, i32 0
-// OGCG:    %[[LAMBDA_CAP_PTR:.+]] = getelementptr inbounds nuw i8, ptr %[[LAMBDA]], i64 0
-// OGCG:    %[[BINDING_PTR:.+]] = getelementptr inbounds nuw i8, ptr %[[BINDING]], i64 0
+// CHECK: %[[LAMBDA_CAP_PTR:.+]] = getelementptr inbounds nuw i8, ptr %[[LAMBDA]], i64 0
+// CHECK: %[[BINDING_PTR:.+]] = getelementptr inbounds nuw i8, ptr %[[BINDING]], i64 0
 // CHECK: store ptr %[[BINDING_PTR]], ptr %[[LAMBDA_CAP_PTR]]
 
 // Copy the integer from the binding, for copy capture.
-// LLVMCIR: %[[LAMBDA_CAP_INT:.+]] = getelementptr inbounds nuw %[[LAMBDA_TY]], ptr %[[LAMBDA]], i32 0, i32 1
-// LLVMCIR: %[[PTR_TO_J:.+]] = getelementptr inbounds nuw %struct.S, ptr %[[BINDING]], i32 0, i32 1
-// OGCG:    %[[LAMBDA_CAP_INT:.+]] = getelementptr inbounds nuw i8, ptr %[[LAMBDA]], i64 8
-// OGCG:    %[[PTR_TO_J:.+]] = getelementptr inbounds nuw i8, ptr %[[BINDING]], i64 4
+// CHECK: %[[LAMBDA_CAP_INT:.+]] = getelementptr inbounds nuw i8, ptr %[[LAMBDA]], i64 8
+// CHECK: %[[PTR_TO_J:.+]] = getelementptr inbounds nuw i8, ptr %[[BINDING]], i64 4
 // CHECK: %[[J_COPY:.+]] = load i32, ptr %[[PTR_TO_J]]
 // CHECK: store i32 %[[J_COPY]], ptr %[[LAMBDA_CAP_INT]]
 
@@ -44,12 +40,10 @@ int f() {
 // CHECK: %[[THIS_PTR:.+]] = load ptr, ptr %[[THIS_ADDR]]
 
 // Load 'i', passed by reference.
-// LLVMCIR: %[[LAMBDA_GEP_TO_PTR:.+]] = getelementptr inbounds nuw %[[LAMBDA_TY]], ptr %[[THIS_PTR]], i32 0, i32 0
-// OGCG:    %[[LAMBDA_GEP_TO_PTR:.+]] = getelementptr inbounds nuw i8, ptr %[[THIS_PTR]], i64 0
+// CHECK: %[[LAMBDA_GEP_TO_PTR:.+]] = getelementptr inbounds nuw i8, ptr %[[THIS_PTR]], i64 0
 // CHECK: %[[I_PTR:.+]] = load ptr, ptr %[[LAMBDA_GEP_TO_PTR]]
 // CHECK: %[[I_VALUE:.+]] = load i32, ptr %[[I_PTR]]
 
 // Load the 'j', passed by value.
-// LLVMCIR: %[[LAMBDA_GEP_TO_INT:.+]] = getelementptr inbounds nuw %[[LAMBDA_TY]], ptr %[[THIS_PTR]], i32 0, i32 1
-// OGCG:    %[[LAMBDA_GEP_TO_INT:.+]] = getelementptr inbounds nuw i8, ptr %[[THIS_PTR]], i64 8
+// CHECK: %[[LAMBDA_GEP_TO_INT:.+]] = getelementptr inbounds nuw i8, ptr %[[THIS_PTR]], i64 8
 // CHECK: %[[J_VALUE:.+]] = load i32, ptr %[[LAMBDA_GEP_TO_INT]]

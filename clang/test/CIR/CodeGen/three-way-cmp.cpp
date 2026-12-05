@@ -56,7 +56,7 @@ auto three_way_strong(int x, int y) {
 // LLVM-NEXT:   %[[SEL_LT_GT:.*]] = select i1 %[[CMP_LT]], i8 -1, i8 1
 // LLVM-NEXT:   %[[CMP_EQ:.*]] = icmp eq i32 %[[LHS]], %[[RHS]]
 // LLVM-NEXT:   %[[RES:.*]] = select i1 %[[CMP_EQ]], i8 0, i8 %[[SEL_LT_GT]]
-// LLVM-NEXT:   %[[VALUE_GEP:.*]] = getelementptr inbounds nuw %"class.std::__1::strong_ordering", ptr %[[RETVAL]], i32 0, i32 0
+// LLVM-NEXT:   %[[VALUE_GEP:.*]] = getelementptr inbounds nuw i8, ptr %[[RETVAL]], i64 0
 // LLVM-NEXT:   store i8 %[[RES]], ptr %[[VALUE_GEP]], align 1
 // LLVM-NEXT:   %[[COERCED:.*]] = load i8, ptr %[[RETVAL]], align 1
 // LLVM-NEXT:   ret i8 %[[COERCED]]
@@ -112,7 +112,7 @@ auto three_way_partial(float x, float y) {
 // LLVM-NEXT:   %[[SEL_GT_EQUN:.*]] = select i1 %[[CMP_GT]], i8 1, i8 %[[SEL_EQ_UN]]
 // LLVM-NEXT:   %[[CMP_LT:.*]] = fcmp olt float %[[LHS]], %[[RHS]]
 // LLVM-NEXT:   %[[RES:.*]] = select i1 %[[CMP_LT]], i8 -1, i8 %[[SEL_GT_EQUN]]
-// LLVM-NEXT:   %[[VALUE_GEP:.*]] = getelementptr inbounds nuw %"class.std::__1::partial_ordering", ptr %[[RETVAL]], i32 0, i32 0
+// LLVM-NEXT:   %[[VALUE_GEP:.*]] = getelementptr inbounds nuw i8, ptr %[[RETVAL]], i64 0
 // LLVM-NEXT:   store i8 %[[RES]], ptr %[[VALUE_GEP]], align 1
 // LLVM-NEXT:   %[[COERCED:.*]] = load i8, ptr %[[RETVAL]], align 1
 // LLVM-NEXT:   ret i8 %[[COERCED]]

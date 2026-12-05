@@ -6,11 +6,11 @@
 
 // RUN: %clang_cc1 -triple nvptx64-nvidia-cuda -target-cpu sm_80 -x cuda \
 // RUN:            -fcuda-is-device -fclangir -emit-llvm %s -o %t.ll
-// RUN: FileCheck --check-prefixes=LLVM,LLVMCIR --input-file=%t.ll %s
+// RUN: FileCheck --check-prefix=LLVM --input-file=%t.ll %s
 
 // RUN: %clang_cc1 -triple nvptx64-nvidia-cuda -target-cpu sm_80 -x cuda \
 // RUN:            -fcuda-is-device -emit-llvm %s -o %t-og.ll
-// RUN: FileCheck --check-prefixes=LLVM,OGCG --input-file=%t-og.ll %s
+// RUN: FileCheck --check-prefix=LLVM --input-file=%t-og.ll %s
 
 // RUN: %clang_cc1 -triple nvptx64-nvidia-cuda -target-cpu sm_80 -x cuda \
 // RUN:            -fcuda-is-device -fcxx-exceptions -fexceptions -fclangir \
@@ -60,14 +60,11 @@ __device__ void print_mixed(char c, double d, const char *s) {
 
 // LLVM: define dso_local void @_Z11print_mixedcdPKc(
 // LLVM:   %[[PACKED:.*]] = alloca {{%printf_args.*|. i32, double, ptr .}}, align 8
-// LLVMCIR: %[[GEP0:.*]] = getelementptr inbounds nuw {{.*}}, ptr %[[PACKED]], i32 0, i32 0
-// OGCG:    %[[GEP0:.*]] = getelementptr inbounds nuw {{.*}}, ptr %[[PACKED]], i64 0
+// LLVM:   %[[GEP0:.*]] = getelementptr inbounds nuw {{.*}}, ptr %[[PACKED]], i64 0
 // LLVM:   store i32 %{{.*}}, ptr %[[GEP0]], align 4
-// LLVMCIR: %[[GEP1:.*]] = getelementptr inbounds nuw {{.*}}, ptr %[[PACKED]], i32 0, i32 1
-// OGCG:    %[[GEP1:.*]] = getelementptr inbounds nuw {{.*}}, ptr %[[PACKED]], i64 8
+// LLVM:   %[[GEP1:.*]] = getelementptr inbounds nuw {{.*}}, ptr %[[PACKED]], i64 8
 // LLVM:   store double %{{.*}}, ptr %[[GEP1]], align 8
-// LLVMCIR: %[[GEP2:.*]] = getelementptr inbounds nuw {{.*}}, ptr %[[PACKED]], i32 0, i32 2
-// OGCG:    %[[GEP2:.*]] = getelementptr inbounds nuw {{.*}}, ptr %[[PACKED]], i64 16
+// LLVM:   %[[GEP2:.*]] = getelementptr inbounds nuw {{.*}}, ptr %[[PACKED]], i64 16
 // LLVM:   store ptr %{{.*}}, ptr %[[GEP2]], align 8
 // LLVM:   call i32 @vprintf(ptr @{{.*}}, ptr %[[PACKED]])
 
@@ -87,8 +84,7 @@ __device__ void print_member_pointer() {
 
 // LLVM: define dso_local void @_Z20print_member_pointerv()
 // LLVM:   %[[PACKED:.*]] = alloca {{%printf_args.*|. i64 .}}, align 8
-// LLVMCIR: %[[GEP:.*]] = getelementptr inbounds nuw {{.*}}, ptr %[[PACKED]], i32 0, i32 0
-// OGCG:    %[[GEP:.*]] = getelementptr inbounds nuw {{.*}}, ptr %[[PACKED]], i64 0
+// LLVM:   %[[GEP:.*]] = getelementptr inbounds nuw {{.*}}, ptr %[[PACKED]], i64 0
 // LLVM:   store i64 4, ptr %[[GEP]], align 8
 // LLVM:   call i32 @vprintf(ptr @{{.*}}, ptr %[[PACKED]])
 
@@ -103,8 +99,7 @@ __device__ void print_vector(int4v v) {
 
 // LLVM: define dso_local void @_Z12print_vectorDv4_i(
 // LLVM:   %[[PACKED:.*]] = alloca {{%printf_args.*|. <4 x i32> .}}, align 16
-// LLVMCIR: %[[GEP:.*]] = getelementptr inbounds nuw {{.*}}, ptr %[[PACKED]], i32 0, i32 0
-// OGCG:    %[[GEP:.*]] = getelementptr inbounds nuw {{.*}}, ptr %[[PACKED]], i64 0
+// LLVM:   %[[GEP:.*]] = getelementptr inbounds nuw {{.*}}, ptr %[[PACKED]], i64 0
 // LLVM:   store <4 x i32> %{{.*}}, ptr %[[GEP]], align 16
 // LLVM:   call i32 @vprintf(ptr @{{.*}}, ptr %[[PACKED]])
 

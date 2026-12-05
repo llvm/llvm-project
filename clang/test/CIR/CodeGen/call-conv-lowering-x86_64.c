@@ -63,8 +63,7 @@ Pair2 ret_pair2(int a) { Pair2 p = {a, a}; return p; }
 // CIR: cir.func {{.*}}@ret_pair2(%arg0: !s32i {{.*}}) -> !u64i
 // LLVM: define dso_local i64 @ret_pair2(i32 noundef %{{.+}})
 // LLVM:        %[[P:.*]] = alloca %struct.Pair2, align 4
-// LLVM-CIR:    %[[Y:.*]] = getelementptr inbounds nuw %struct.Pair2, ptr %[[P]], i32 0, i32 1
-// LLVM-OGCG:   %[[Y:.*]] = getelementptr inbounds nuw i8, ptr %[[P]], i64 4
+// LLVM:        %[[Y:.*]] = getelementptr inbounds nuw i8, ptr %[[P]], i64 4
 // LLVM:        store i32 %{{.*}}, ptr %[[Y]], align 4
 // LLVM-NEXT:   %[[RES:.*]] = load i64, ptr %[[P]], align 4
 // LLVM-NEXT:   ret i64 %[[RES]]
@@ -158,11 +157,9 @@ UPadded ret_union_padded(int b) {
 // CIR-NEXT:   cir.return %[[RET]] : ![[I64PTR]]
 
 // LLVM: define dso_local { i64, ptr } @ret_union_padded(i32 noundef %{{.+}})
-// LLVM-CIR:  %[[B:.+]] = getelementptr inbounds nuw %struct.IntIntPtr, ptr %[[U:.+]], i32 0, i32 1
-// LLVM-OGCG: %[[B:.+]] = getelementptr inbounds nuw i8, ptr %[[U:.+]], i64 4
+// LLVM:   %[[B:.+]] = getelementptr inbounds nuw i8, ptr %[[U:.+]], i64 4
 // LLVM-NEXT:   store i32 %{{.+}}, ptr %[[B]], align 4
-// LLVM-CIR:  %[[P:.+]] = getelementptr inbounds nuw %struct.IntIntPtr, ptr %[[U]], i32 0, i32 2
-// LLVM-OGCG: %[[P:.+]] = getelementptr inbounds nuw i8, ptr %[[U]], i64 8
+// LLVM:   %[[P:.+]] = getelementptr inbounds nuw i8, ptr %[[U]], i64 8
 // LLVM-NEXT:   store ptr null, ptr %[[P]], align 8
 // LLVM-CIR-NEXT:   %[[RET:.+]] = load { i64, ptr }, ptr %[[U]], align 8
 // LLVM-OGCG-NEXT:  %[[DIVE:.+]] = getelementptr inbounds nuw i8, ptr %[[U]], i64 0
@@ -191,10 +188,8 @@ UBytes12 ret_union_bytes(char c) {
 // CIR-NEXT:   cir.return %[[RET]] : ![[I64I32]]
 
 // LLVM: define dso_local { i64, i32 } @ret_union_bytes(i8 noundef %{{.+}})
-// LLVM-CIR:  getelementptr inbounds nuw %struct.CharIntInt, ptr %[[U:.+]], i32 0, i32 0
-// LLVM-OGCG: getelementptr inbounds nuw i8, ptr %[[U:.+]], i64 0
-// LLVM-CIR:  %[[B1:.+]] = getelementptr inbounds nuw %struct.TwoChars, ptr %[[U]], i32 0, i32 1
-// LLVM-OGCG: %[[B1:.+]] = getelementptr inbounds nuw i8, ptr %[[U]], i64 1
+// LLVM:   getelementptr inbounds nuw i8, ptr %[[U:.+]], i64 0
+// LLVM:   %[[B1:.+]] = getelementptr inbounds nuw i8, ptr %[[U]], i64 1
 // LLVM-NEXT:   store i8 %{{.+}}, ptr %[[B1]], align 1
 // LLVM-CIR-NEXT:   call void @llvm.memcpy.p0.p0.i64(ptr align 8 %[[C:.+]], ptr align 4 %[[U]], i64 12, i1 false)
 // LLVM-OGCG-NEXT:  %[[DIVE:.+]] = getelementptr inbounds nuw i8, ptr %[[U]], i64 0

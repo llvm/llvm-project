@@ -49,8 +49,8 @@ void foo() {
 
 // LLVM: define dso_local void @_Z3foov()
 // LLVM: %[[ARRAY:.*]] = alloca [42 x %struct.S]
-// LLVM: %[[START:.*]] = getelementptr %struct.S, ptr %[[ARRAY]], i32 0
-// LLVM: %[[END:.*]] = getelementptr inbounds %struct.S, ptr %[[START]], i64 42
+// LLVM: %[[START:.*]] = getelementptr i8, ptr %[[ARRAY]], i64 0
+// LLVM: %[[END:.*]] = getelementptr inbounds i8, ptr %[[START]], i64 42
 // LLVM: %[[ITER:.*]] = alloca ptr
 // LLVM: store ptr %[[START]], ptr %[[ITER]]
 // LLVM: br label %[[LOOP:.*]]
@@ -61,7 +61,7 @@ void foo() {
 // LLVM: [[LOOP]]:
 // LLVM: %[[CURRENT:.*]] = load ptr, ptr %[[ITER]]
 // LLVM: call void @_ZN1SC1Ev(ptr{{.*}} %[[CURRENT]])
-// LLVM: %[[NEXT:.*]] = getelementptr inbounds %struct.S, ptr %[[CURRENT]], i64 1
+// LLVM: %[[NEXT:.*]] = getelementptr inbounds i8, ptr %[[CURRENT]], i64 1
 // LLVM: store ptr %[[NEXT]], ptr %[[ITER]]
 // LLVM: br label %[[COND]]
 // LLVM: [[EXIT]]:
@@ -138,8 +138,8 @@ void multi_dimensional() {
 
 // LLVM:     define{{.*}} @_Z17multi_dimensionalv()
 // LLVM:       %[[S:.*]] = alloca [3 x [5 x %struct.S]]
-// LLVM:       %[[START:.*]] = getelementptr %struct.S, ptr %[[S]], i32 0
-// LLVM:       %[[END:.*]] = getelementptr inbounds %struct.S, ptr %[[START]], i64 15
+// LLVM:       %[[START:.*]] = getelementptr i8, ptr %[[S]], i64 0
+// LLVM:       %[[END:.*]] = getelementptr inbounds i8, ptr %[[START]], i64 15
 // LLVM:       %[[ITER:.*]] = alloca ptr
 // LLVM:       store ptr %[[START]], ptr %[[ITER]]
 // LLVM:       br label %[[LOOP:.*]]
@@ -150,7 +150,7 @@ void multi_dimensional() {
 // LLVM:     [[LOOP]]:
 // LLVM:       %[[CURRENT:.*]] = load ptr, ptr %[[ITER]]
 // LLVM:       call void @_ZN1SC1Ev(ptr{{.*}} %[[CURRENT]])
-// LLVM:       %[[NEXT:.*]] = getelementptr inbounds %struct.S, ptr %[[CURRENT]], i64 1
+// LLVM:       %[[NEXT:.*]] = getelementptr inbounds i8, ptr %[[CURRENT]], i64 1
 // LLVM:       store ptr %[[NEXT]], ptr %[[ITER]]
 // LLVM:       br label %[[COND]]
 // LLVM:     [[EXIT]]:
@@ -330,7 +330,7 @@ void Temp2InArray() {
 // LLVM:       br label %[[CLEANUP_BR:.*]]
 // LLVM:       [[CLEANUP_BR]]:
 // LLVM:       call void @_ZN5Temp2D1Ev({{.*}}[[TMP]])
-// LLVM:       %[[DTOR_ELT:.*]] = getelementptr inbounds %struct.CausesTemp2, ptr %{{.*}}, i64 -1
+// LLVM:       %[[DTOR_ELT:.*]] = getelementptr inbounds i8, ptr %{{.*}}, i64 -1
 // LLVM:       call void @_ZN11CausesTemp2D1Ev(ptr {{.*}}%[[DTOR_ELT]])
 
 // OGCG-LABEL: define {{.*}}void @_Z12Temp2InArrayv()

@@ -1,9 +1,9 @@
 // RUN: %clang_cc1 -std=c++17 -triple x86_64-unknown-linux-gnu -fclangir -emit-cir %s -o %t.cir
 // RUN: FileCheck --input-file=%t.cir %s -check-prefix=CIR
 // RUN: %clang_cc1 -std=c++17 -triple x86_64-unknown-linux-gnu -fclangir -emit-llvm %s -o %t-cir.ll
-// RUN: FileCheck --input-file=%t-cir.ll %s --check-prefixes=LLVM,LLVMCIR
+// RUN: FileCheck --input-file=%t-cir.ll %s -check-prefix=LLVM
 // RUN: %clang_cc1 -std=c++17 -triple x86_64-unknown-linux-gnu -emit-llvm %s -o %t.ll
-// RUN: FileCheck --input-file=%t.ll %s --check-prefixes=LLVM,OGCG
+// RUN: FileCheck --input-file=%t.ll %s -check-prefix=LLVM
 
 using pi1_t = int __attribute__((address_space(1))) *;
 using pi2_t = int __attribute__((address_space(2))) *;
@@ -67,7 +67,6 @@ void test_side_effect(pi1_t b) {
   // CIR:      %[[#NULL:]] = cir.const #cir.ptr<null> : !cir.ptr<!s32i, target_address_space(2)>
   // CIR-NEXT: cir.store{{.*}} %[[#NULL]], %{{[0-9]+}} : !cir.ptr<!s32i, target_address_space(2)>, !cir.ptr<!cir.ptr<!s32i, target_address_space(2)>>
 
-  // LLVMCIR:   %{{.*}} = getelementptr inbounds nuw i32, ptr addrspace(1) %{{.*}}, i{{32|64}} 1
-  // OGCG:      %{{.*}} = getelementptr inbounds nuw i8, ptr addrspace(1) %{{.*}}, i{{32|64}} 4
+  // LLVM:      %{{.*}} = getelementptr inbounds nuw i8, ptr addrspace(1) %{{.*}}, i{{32|64}} 4
   // LLVM:      store ptr addrspace(2) null, ptr %{{.*}}
 }

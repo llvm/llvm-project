@@ -1,9 +1,9 @@
 // RUN: %clang_cc1 -std=c++98 -triple x86_64-unknown-linux-gnu -fclangir -emit-cir %s -o %t.cir
 // RUN: FileCheck --input-file=%t.cir %s --check-prefix=CIR
 // RUN: %clang_cc1 -std=c++98 -triple x86_64-unknown-linux-gnu -fclangir -emit-llvm %s -o %t-cir.ll
-// RUN: FileCheck --input-file=%t-cir.ll %s --check-prefixes=LLVM,LLVMCIR
+// RUN: FileCheck --input-file=%t-cir.ll %s --check-prefix=LLVM
 // RUN: %clang_cc1 -std=c++98 -triple x86_64-unknown-linux-gnu -emit-llvm %s -o %t.ll
-// RUN: FileCheck --input-file=%t.ll %s --check-prefixes=LLVM,OGCG
+// RUN: FileCheck --input-file=%t.ll %s --check-prefix=LLVM
 
 struct Base { int x; };
 
@@ -19,8 +19,7 @@ void Field() {
 // LLVM-LABEL: define {{.*}}@_Z5Fieldv()
 // LLVM-DAG: %[[TEMP_ALLOCA:.*]] = alloca %struct.Base
 // LLVM-DAG: %[[R_ALLOCA:.*]] = alloca ptr
-// LLVMCIR: %[[GET_MEM:.*]] = getelementptr inbounds nuw %struct.Base, ptr %[[TEMP_ALLOCA]], i32 0, i32 0
-// OGCG:    %[[GET_MEM:.*]] = getelementptr inbounds nuw i8, ptr %[[TEMP_ALLOCA]], i64 0
+// LLVM: %[[GET_MEM:.*]] = getelementptr inbounds nuw i8, ptr %[[TEMP_ALLOCA]], i64 0
 // LLVM: store ptr %[[GET_MEM]], ptr %[[R_ALLOCA]], align 8
 
 void MemPtr(int Base::*mp) {
@@ -58,6 +57,5 @@ void DerivedToBase() {
 // LLVM-LABEL: define {{.*}}@_Z13DerivedToBasev
 // LLVM-DAG: %[[TEMP_ALLOCA:.*]] = alloca %struct.Derived
 // LLVM-DAG: %[[R_ALLOCA:.*]] = alloca ptr
-// LLVMCIR: %[[GET_MEM:.*]] = getelementptr inbounds nuw %struct.Base, ptr %[[TEMP_ALLOCA]], i32 0, i32 0
-// OGCG:    %[[GET_MEM:.*]] = getelementptr inbounds nuw i8, ptr %[[TEMP_ALLOCA]], i64 0
+// LLVM: %[[GET_MEM:.*]] = getelementptr inbounds nuw i8, ptr %[[TEMP_ALLOCA]], i64 0
 // LLVM: store ptr %[[GET_MEM]], ptr %[[R_ALLOCA]], align 8

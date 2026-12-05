@@ -1,9 +1,9 @@
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -emit-cir %s -o %t.cir
 // RUN: FileCheck --input-file=%t.cir %s -check-prefix=CIR
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -emit-llvm %s -o %t-cir.ll
-// RUN: FileCheck --input-file=%t-cir.ll %s --check-prefixes=LLVM,LLVMCIR
+// RUN: FileCheck --input-file=%t-cir.ll %s -check-prefix=LLVM
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-llvm %s -o %t.ll
-// RUN: FileCheck --input-file=%t.ll %s --check-prefixes=LLVM,OGCG
+// RUN: FileCheck --input-file=%t.ll %s -check-prefix=LLVM
 
 // Test pointer arithmetic on VLA types.
 
@@ -25,8 +25,7 @@ void test_vla_ptr_add(int n, int i) {
 
 // LLVM-LABEL: @test_vla_ptr_add
 // LLVM:         %[[SCALED:.*]] = mul nsw i64 %{{.*}}, %{{.*}}
-// LLVMCIR:      getelementptr inbounds i32, ptr %{{.*}}, i64 %[[SCALED]]
-// OGCG:         getelementptr inbounds [4 x i8], ptr %{{.*}}, i64 %[[SCALED]]
+// LLVM:         getelementptr inbounds [4 x i8], ptr %{{.*}}, i64 %[[SCALED]]
 
 void test_vla_ptr_inc(int n) {
   int arr[n];
@@ -42,8 +41,7 @@ void test_vla_ptr_inc(int n) {
 // CIR:         cir.ptr_stride inbounds nuw %[[P]], %[[VLA_SIZE]] : (!cir.ptr<!s32i>, !u64i) -> !cir.ptr<!s32i>
 
 // LLVM-LABEL: @test_vla_ptr_inc
-// LLVMCIR:      getelementptr inbounds nuw i32, ptr %{{.*}}, i64 %{{.*}}
-// OGCG:         getelementptr inbounds nuw [4 x i8], ptr %{{.*}}, i64 %{{.*}}
+// LLVM:         getelementptr inbounds nuw [4 x i8], ptr %{{.*}}, i64 %{{.*}}
 
 void test_vla_ptr_dec(int n) {
   int arr[n];
@@ -62,5 +60,4 @@ void test_vla_ptr_dec(int n) {
 
 // LLVM-LABEL: @test_vla_ptr_dec
 // LLVM:         %[[NEG:.*]] = sub nsw i64 0, %{{.*}}
-// LLVMCIR:      getelementptr inbounds i32, ptr %{{.*}}, i64 %[[NEG]]
-// OGCG:         getelementptr inbounds [4 x i8], ptr %{{.*}}, i64 %[[NEG]]
+// LLVM:         getelementptr inbounds [4 x i8], ptr %{{.*}}, i64 %[[NEG]]

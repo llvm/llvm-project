@@ -98,11 +98,11 @@ void test_aggregate() {
 
 // LLVM: define {{.*}} void @_ZN3FooC2Ev(
 // LLVM:   %[[THIS:.*]] = load ptr, ptr
-// LLVM:   %[[BAR:.*]] = getelementptr inbounds nuw %struct.Foo, ptr %[[THIS]], i32 0, i32 0
+// LLVM:   %[[BAR:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 0
 // LLVM:   call void @llvm.memset.p0.i64(ptr {{.*}}%[[BAR]], i8 0, i64 20, i1 false)
-// LLVM:   %[[DBAR:.*]] = getelementptr inbounds nuw %struct.Foo, ptr %[[THIS]], i32 0, i32 1
+// LLVM:   %[[DBAR:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 24
 // LLVM:   call void @llvm.memset.p0.i64(ptr {{.*}}%[[DBAR]], i8 0, i64 40, i1 false)
-// LLVM:   %[[SBAR:.*]] = getelementptr inbounds nuw %struct.Foo, ptr %[[THIS]], i32 0, i32 2
+// LLVM:   %[[SBAR:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 64
 // LLVM:   call void @llvm.memset.p0.i64(ptr {{.*}}%[[SBAR]], i8 0, i64 40, i1 false)
 // LLVM:   ret void
 

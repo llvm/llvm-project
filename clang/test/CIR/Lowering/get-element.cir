@@ -34,17 +34,19 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu"} {
 }
 
 // LLVM-LABEL: define ptr @plain(
-// LLVM:         getelementptr [4 x i32], ptr %{{.*}}, i64 0, i64 %{{.*}}
+// LLVM:         getelementptr [4 x i8], ptr %{{.*}}, i64 %{{.*}}
 
 // LLVM-LABEL: define ptr @inbounds(
-// LLVM:         getelementptr inbounds [4 x i32], ptr %{{.*}}, i64 0, i64 %{{.*}}
+// LLVM:         getelementptr inbounds [4 x i8], ptr %{{.*}}, i64 %{{.*}}
 
 // LLVM-LABEL: define ptr @nuw(
-// LLVM:         getelementptr nuw [4 x i32], ptr %{{.*}}, i64 0, i64 %{{.*}}
+// LLVM:         getelementptr nuw [4 x i8], ptr %{{.*}}, i64 %{{.*}}
 
-// A block-argument index is not widened, so the zero takes its i16 type.
+// A block-argument index is not widened by the lowering, so it is
+// sign-extended to the index width when the GEP is created.
 // LLVM-LABEL: define ptr @s16_index(
-// LLVM:         getelementptr inbounds [4 x i32], ptr %{{.*}}, i16 0, i16 %{{.*}}
+// LLVM:         %[[IDX:.*]] = sext i16 %{{.*}} to i64
+// LLVM:         getelementptr inbounds [4 x i8], ptr %{{.*}}, i64 %[[IDX]]
 
 // LLVM-LABEL: define ptr @inbounds_nuw(
-// LLVM:         getelementptr inbounds nuw [4 x i32], ptr %{{.*}}, i64 0, i64 %{{.*}}
+// LLVM:         getelementptr inbounds nuw [4 x i8], ptr %{{.*}}, i64 %{{.*}}

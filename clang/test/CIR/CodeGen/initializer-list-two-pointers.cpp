@@ -39,16 +39,16 @@ void initalizer_list_with_two_pointers_layout() {
 
 // LLVM: %[[ARR_ADDR:.*]] = alloca [3 x i32], align 4
 // LLVM: %[[A_ADDR:.*]] = alloca %"class.std::initializer_list<int>", align 8
-// LLVM: %[[ARR_ELEM_0_PTR:.*]] = getelementptr i32, ptr %[[ARR_ADDR]], i32 0
+// LLVM: %[[ARR_ELEM_0_PTR:.*]] = getelementptr i8, ptr %[[ARR_ADDR]], i64 0
 // LLVM: store i32 10, ptr %[[ARR_ELEM_0_PTR]], align 4
-// LLVM: %[[ARR_ELEM_1_PTR:.*]] = getelementptr inbounds i32, ptr %[[ARR_ELEM_0_PTR]], i64 1
+// LLVM: %[[ARR_ELEM_1_PTR:.*]] = getelementptr inbounds i8, ptr %[[ARR_ELEM_0_PTR]], i64 4
 // LLVM: store i32 20, ptr %[[ARR_ELEM_1_PTR]], align 4
-// LLVM: %[[ARR_ELEM_2_PTR:.*]] = getelementptr inbounds i32, ptr %[[ARR_ELEM_0_PTR]], i64 2
+// LLVM: %[[ARR_ELEM_2_PTR:.*]] = getelementptr inbounds i8, ptr %[[ARR_ELEM_0_PTR]], i64 8
 // LLVM: store i32 30, ptr %[[ARR_ELEM_2_PTR]], align 4
-// LLVM: %[[BEGIN_PTR:.*]] = getelementptr inbounds nuw %"class.std::initializer_list<int>", ptr %[[A_ADDR]], i32 0, i32 0
+// LLVM: %[[BEGIN_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[A_ADDR]], i64 0
 // LLVM: store ptr %[[ARR_ADDR]], ptr %[[BEGIN_PTR]], align 8
-// LLVM: %[[END_PTR:.*]] = getelementptr inbounds nuw %"class.std::initializer_list<int>", ptr %[[A_ADDR]], i32 0, i32 1
-// LLVM: %[[ARR_END:.*]] = getelementptr inbounds [3 x i32], ptr %[[ARR_ADDR]], i64 0, i64 3
+// LLVM: %[[END_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[A_ADDR]], i64 8
+// LLVM: %[[ARR_END:.*]] = getelementptr inbounds i8, ptr %[[ARR_ADDR]], i64 12
 // LLVM: store ptr %[[ARR_END]], ptr %[[END_PTR]], align 8
 // LLVM: ret void
 

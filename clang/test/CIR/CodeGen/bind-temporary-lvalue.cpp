@@ -1,9 +1,9 @@
 // RUN: %clang_cc1 -std=c++03 -triple x86_64-unknown-linux-gnu -fclangir -emit-cir %s -o %t.cir
 // RUN: FileCheck --input-file=%t.cir %s --check-prefix=CIR
 // RUN: %clang_cc1 -std=c++03 -triple x86_64-unknown-linux-gnu -fclangir -emit-llvm %s -o %t-cir.ll
-// RUN: FileCheck --input-file=%t-cir.ll %s --check-prefixes=LLVM,LLVMCIR
+// RUN: FileCheck --input-file=%t-cir.ll %s --check-prefix=LLVM
 // RUN: %clang_cc1 -std=c++03 -triple x86_64-unknown-linux-gnu -emit-llvm %s -o %t.ll
-// RUN: FileCheck --input-file=%t.ll %s --check-prefixes=LLVM,OGCG
+// RUN: FileCheck --input-file=%t.ll %s --check-prefix=LLVM
 
 struct S {
   ~S();
@@ -31,8 +31,7 @@ int f() { return getS().x; }
 // LLVM:      define {{.*}}@_Z1fv()
 // LLVM:        %[[TMP:.*]] = alloca %struct.S
 // LLVM:        call void @_Z4getSv(ptr dead_on_unwind writable sret(%struct.S) align 4 %[[TMP]])
-// LLVMCIR:     %[[X:.*]] = getelementptr inbounds {{.*}} %struct.S, ptr %[[TMP]], i32 0, i32 0
-// OGCG:        %[[X:.*]] = getelementptr inbounds {{.*}} i8, ptr %[[TMP]], i64 0
+// LLVM:        %[[X:.*]] = getelementptr inbounds {{.*}} i8, ptr %[[TMP]], i64 0
 // LLVM:        %[[VAL:.*]] = load i32, ptr %[[X]]
 // LLVM:        call void @_ZN1SD1Ev(ptr {{.*}} %[[TMP]])
 // LLVM:        ret i32
