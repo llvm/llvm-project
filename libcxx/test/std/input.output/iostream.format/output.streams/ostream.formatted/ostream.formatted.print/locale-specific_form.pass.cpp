@@ -15,8 +15,8 @@
 
 // XFAIL: availability-fp_to_chars-missing
 
-// Bionic has minimal locale support, investigate this later.
-// XFAIL: LIBCXX-ANDROID-FIXME
+// Bionic aliases "en_US.UTF-8" to "C.UTF-8" without localized tables.
+// XFAIL: android
 
 // REQUIRES: locale.en_US.UTF-8
 
@@ -33,6 +33,7 @@
 // void vprint_nonunicode(ostream& os, string_view fmt, format_args args);
 
 #include <cassert>
+#include <locale>
 #include <ostream>
 
 #include "test_macros.h"

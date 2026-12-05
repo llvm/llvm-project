@@ -37,8 +37,6 @@ using namespace llvm;
 
 #define DEBUG_TYPE "lcg"
 
-template struct LLVM_EXPORT_TEMPLATE Any::TypeId<const LazyCallGraph::SCC *>;
-
 void LazyCallGraph::EdgeSequence::insertEdgeInternal(Node &TargetN,
                                                      Edge::Kind EK) {
   EdgeIndexMap.try_emplace(&TargetN, Edges.size());
@@ -144,12 +142,10 @@ LLVM_DUMP_METHOD void LazyCallGraph::Node::dump() const {
 #endif
 
 static bool isKnownLibFunction(Function &F, TargetLibraryInfo &TLI) {
-  LibFunc LF;
-
   // Either this is a normal library function or a "vectorizable"
   // function.  Not using the VFDatabase here because this query
   // is related only to libraries handled via the TLI.
-  return TLI.getLibFunc(F, LF) ||
+  return TLI.getLibFunc(F) != NotLibFunc ||
          TLI.isKnownVectorFunctionInLibrary(F.getName());
 }
 
@@ -1732,6 +1728,17 @@ void LazyCallGraph::addSplitRefRecursiveFunctions(
     }
   }
 
+  // The new functions need not reference each other directly (for example,
+  // the splitter may have already pruned unreachable code from them), but
+  // they are treated as mutually ref-recursive. Link them with a cycle of
+  // (possibly spurious) ref edges so that they form a valid RefSCC.
+  for (auto [I, NewFunction] : enumerate(NewFunctions)) {
+    Node &NewN = get(*NewFunction);
+    Node &NextN = get(*NewFunctions[(I + 1) % NewFunctions.size()]);
+    if (&NextN != &NewN && !NewN->lookup(NextN))
+      NewN->insertEdgeInternal(NextN, Edge::Kind::Ref);
+  }
+
   RefSCC *NewRC;
   if (ExistsRefToOriginalRefSCC) {
     // If there is any edge from any new function to any function in the
@@ -1775,8 +1782,8 @@ void LazyCallGraph::addSplitRefRecursiveFunctions(
       if (F1 == F2)
         continue;
       Node &N2 = get(*F2);
-      assert(!N1->lookup(N2)->isCall() &&
-             "Edges between new functions must be ref edges");
+      if (Edge *E = N1->lookup(N2))
+        assert(!E->isCall() && "Edges between new functions must be ref edges");
     }
   }
 #endif

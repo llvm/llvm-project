@@ -18,21 +18,13 @@
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
-#include "llvm/IR/Type.h"
-#include "llvm/Support/CommandLine.h"
-#include "llvm/Support/ErrorHandling.h"
 
 using namespace llvm;
 
 #define GET_REGINFO_TARGET_DESC
 #include "SparcGenRegisterInfo.inc"
 
-static cl::opt<bool>
-ReserveAppRegisters("sparc-reserve-app-registers", cl::Hidden, cl::init(false),
-                    cl::desc("Reserve application registers (%g2-%g4)"));
-
-SparcRegisterInfo::SparcRegisterInfo(const SparcSubtarget &STI)
-    : SparcGenRegisterInfo(SP::O7), Is64Bit(STI.is64Bit()) {}
+SparcRegisterInfo::SparcRegisterInfo() : SparcGenRegisterInfo(SP::O7) {}
 
 const MCPhysReg*
 SparcRegisterInfo::getCalleeSavedRegs(const MachineFunction *MF) const {
@@ -57,7 +49,7 @@ BitVector SparcRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
   Reserved.set(SP::G1);
 
   // G1-G4 can be used in applications.
-  if (ReserveAppRegisters) {
+  if (Subtarget.getCLOpts().reserve_app_registers) {
     Reserved.set(SP::G2);
     Reserved.set(SP::G3);
     Reserved.set(SP::G4);
@@ -76,9 +68,9 @@ BitVector SparcRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
   // Also reserve the register pair aliases covering the above
   // registers, with the same conditions.
   Reserved.set(SP::G0_G1);
-  if (ReserveAppRegisters)
+  if (Subtarget.getCLOpts().reserve_app_registers)
     Reserved.set(SP::G2_G3);
-  if (ReserveAppRegisters || !Subtarget.is64Bit())
+  if (Subtarget.getCLOpts().reserve_app_registers || !Subtarget.is64Bit())
     Reserved.set(SP::G4_G5);
 
   Reserved.set(SP::O6_O7);
@@ -97,6 +89,8 @@ BitVector SparcRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
   for (unsigned n = 0; n < 31; n++)
     Reserved.set(SP::ASR1 + n);
 
+  Reserved.set(SP::FSR);
+
   for (TargetRegisterClass::iterator i = SP::IntRegsRegClass.begin();
        i != SP::IntRegsRegClass.end(); ++i) {
     if (MF.getSubtarget<SparcSubtarget>().isRegisterReserved(*i))
@@ -110,12 +104,6 @@ BitVector SparcRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
 bool SparcRegisterInfo::isReservedReg(const MachineFunction &MF,
                                       MCRegister Reg) const {
   return getReservedRegs(MF)[Reg];
-}
-
-const TargetRegisterClass *
-SparcRegisterInfo::getPointerRegClass(unsigned Kind) const {
-  assert(Kind == 0 && "this should only be used for default cases");
-  return Is64Bit ? &SP::I64RegsRegClass : &SP::IntRegsRegClass;
 }
 
 static void replaceFI(MachineFunction &MF, MachineBasicBlock::iterator II,
@@ -189,7 +177,27 @@ SparcRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
 
   Offset += MI.getOperand(FIOperandNum + 1).getImm();
 
-  if (!Subtarget.isV9() || !Subtarget.hasHardQuad()) {
+  // Without hardware quad support, a quad access is split into two double
+  // accesses, with the second one eight bytes further up.
+  bool SplitQuad =
+      (!Subtarget.isV9() || !Subtarget.hasHardQuad()) &&
+      (MI.getOpcode() == SP::STQFri || MI.getOpcode() == SP::LDQFri);
+  int LastOffset = Offset + (SplitQuad ? 8 : 0);
+
+  // An offset out of immediate range from %fp may still be in range from
+  // %sp. With a reserved call frame and no inline asm that moves %sp, %sp
+  // does not move during the function, so it can be used instead.
+  if (FrameReg == SP::I6 && !(isInt<13>(Offset) && isInt<13>(LastOffset)) &&
+      TFI->hasReservedCallFrame(MF) &&
+      !MF.getFrameInfo().hasOpaqueSPAdjustment()) {
+    int64_t StackSize = MF.getFrameInfo().getStackSize();
+    if (isInt<13>(Offset + StackSize) && isInt<13>(LastOffset + StackSize)) {
+      FrameReg = SP::O6;
+      Offset += StackSize;
+    }
+  }
+
+  if (SplitQuad) {
     if (MI.getOpcode() == SP::STQFri) {
       const TargetInstrInfo &TII = *Subtarget.getInstrInfo();
       Register SrcReg = MI.getOperand(2).getReg();

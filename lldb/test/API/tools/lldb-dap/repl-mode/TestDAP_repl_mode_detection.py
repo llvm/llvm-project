@@ -4,7 +4,7 @@ Test lldb-dap repl mode detection
 
 from typing import Optional
 
-from lldbsuite.test.lldbtest import line_number
+from lldbsuite.test.lldbtest import *
 from lldbsuite.test.tools.lldb_dap.types import LaunchArgs
 from lldbsuite.test.tools.lldb_dap import DAPTestCaseBase
 
@@ -13,10 +13,8 @@ class TestDAP_repl_mode_detection(DAPTestCaseBase):
     def assertEvaluate(
         self, expression: str, regex: str, frame_id: Optional[int] = None
     ):
-        result = self._session.evaluate(
-            expression, context="repl", frameId=frame_id
-        ).result
-        self.assertRegex(result, regex)
+        response = self._session.evaluate(expression, context="repl", frameId=frame_id)
+        self.assertRegex(response.body.result, regex)
 
     def test_completions(self):
         program = self.getBuildArtifact("a.out")
