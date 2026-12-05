@@ -10641,6 +10641,13 @@ static bool prepareDAGLevelOperands(ConstraintDecisionInfo &Info,
              !OpInfo.isMatchingInputConstraint())) &&
            "Only address as input operand is allowed.");
 
+    // The address space of the IR pointer of an indirect (memory) operand.
+    unsigned AddrSpace = 0;
+    if (OpInfo.CallOperandVal)
+      if (const auto *PTy =
+              dyn_cast<PointerType>(OpInfo.CallOperandVal->getType()))
+        AddrSpace = PTy->getAddressSpace();
+
     switch (OpInfo.Type) {
     case InlineAsm::isOutput:
       if (OpInfo.ConstraintType == TargetLowering::C_Memory) {
@@ -10654,7 +10661,8 @@ static bool prepareDAGLevelOperands(ConstraintDecisionInfo &Info,
         OpFlags.setMemConstraint(ConstraintID);
         Info.AsmNodeOperands.push_back(
             DAG.getTargetConstant(OpFlags, DL, MVT::i32));
-        Info.AsmNodeOperands.push_back(OpInfo.CallOperand);
+        Info.AsmNodeOperands.push_back(TLI.LowerAsmMemoryOperandAddress(
+            OpInfo.CallOperand, AddrSpace, DL, DAG));
       } else {
         // Otherwise, this outputs to a register (directly for C_Register /
         // C_RegisterClass, and a target-defined fashion for
@@ -10782,12 +10790,7 @@ static bool prepareDAGLevelOperands(ConstraintDecisionInfo &Info,
                "Operand must be indirect to be a mem!");
 
         assert(InOperandVal.getValueType() ==
-                   TLI.getPointerTy(
-                       DAG.getDataLayout(),
-                       OpInfo.CallOperandVal
-                           ? cast<PointerType>(OpInfo.CallOperandVal->getType())
-                                 ->getAddressSpace()
-                           : 0) &&
+                   TLI.getPointerTy(DAG.getDataLayout(), AddrSpace) &&
                "Memory operands expect pointer values");
 
         const InlineAsm::ConstraintCode ConstraintID =
@@ -10800,7 +10803,8 @@ static bool prepareDAGLevelOperands(ConstraintDecisionInfo &Info,
         ResOpType.setMemConstraint(ConstraintID);
         Info.AsmNodeOperands.push_back(
             DAG.getTargetConstant(ResOpType, DL, MVT::i32));
-        Info.AsmNodeOperands.push_back(InOperandVal);
+        Info.AsmNodeOperands.push_back(
+            TLI.LowerAsmMemoryOperandAddress(InOperandVal, AddrSpace, DL, DAG));
         break;
       }
 
