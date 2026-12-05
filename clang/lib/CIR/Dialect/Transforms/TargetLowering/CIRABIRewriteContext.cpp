@@ -864,7 +864,8 @@ rewireRecordUses(mlir::OpBuilder &builder, mlir::Location loc, mlir::Value val,
                  const mlir::DataLayout &dl,
                  const SmallPtrSetImpl<mlir::Operation *> &exceptions) {
   mlir::Type recTy = mlir::cast<cir::PointerType>(addr.getType()).getPointee();
-  assert(mlir::isa<cir::RecordType>(recTy) && "only a record is rewired");
+  assert((mlir::isa<cir::RecordType, cir::ArrayType>(recTy)) &&
+         "only a record or array is rewired");
   SmallVector<cir::StoreOp> stores;
   SmallVector<mlir::OpOperand *> otherUses;
   for (mlir::OpOperand &use : val.getUses()) {
@@ -2829,7 +2830,7 @@ mlir::LogicalResult replaceVAArgResult(CIRBaseBuilderTy &b, cir::VAArgOp op,
   mlir::Location loc = op.getLoc();
   mlir::Type resultTy = op.getType();
   mlir::Value resultAddr = b.createPtrBitcast(addr, resultTy);
-  if (mlir::isa<cir::RecordType>(resultTy)) {
+  if (mlir::isa<cir::RecordType, cir::ArrayType>(resultTy)) {
     SmallPtrSet<mlir::Operation *, 1> noExceptions;
     if (failed(rewireRecordUses(b, loc, op.getResult(), resultAddr, align, dl,
                                 noExceptions)))
