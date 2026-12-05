@@ -16,6 +16,7 @@
 #include "src/stdio/scanf_core/parser.h"
 #include "src/stdio/scanf_core/reader.h"
 
+#include "hdr/stdio_macros.h" // For EOF
 #include <stddef.h>
 
 namespace LIBC_NAMESPACE_DECL {
@@ -40,6 +41,14 @@ int scanf_main(Reader<T> *reader, const char *__restrict str,
       ret_val = raw_match(reader, cur_section.raw_string);
     }
   }
+
+  // An input failure before any conversion was performed is reported as EOF.
+  // A matching failure, or an input failure after at least one conversion, is
+  // reported as the number of conversions performed.
+  if (ret_val != READ_OK && conversions == 0 &&
+      static_cast<T *>(reader)->reached_eof() &&
+      reader->nonws_chars_read() == 0)
+    return EOF;
 
   return conversions;
 }

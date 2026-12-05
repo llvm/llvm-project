@@ -113,8 +113,6 @@ LIBC_INLINE int vfscanf_internal(::FILE *__restrict stream,
   internal::flockfile(stream);
   scanf_core::StreamReader reader(stream);
   int retval = scanf_core::scanf_main(&reader, format, args);
-  if (retval == 0 && reader.reached_eof())
-    retval = EOF;
   internal::funlockfile(stream);
 
   return retval;

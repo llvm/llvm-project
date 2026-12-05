@@ -8,7 +8,6 @@
 
 #include "src/stdio/vsscanf.h"
 
-#include "hdr/stdio_macros.h"
 #include "src/__support/CPP/limits.h"
 #include "src/__support/arg_list.h"
 #include "src/stdio/scanf_core/scanf_main.h"
@@ -22,10 +21,7 @@ LLVM_LIBC_FUNCTION(int, vsscanf,
                    (const char *buffer, const char *format, va_list vlist)) {
   internal::ArgList args(vlist);
   scanf_core::StringReader reader(buffer, cpp::numeric_limits<size_t>::max());
-  int ret_val = scanf_core::scanf_main(&reader, format, args);
-  // This is done to avoid including stdio.h in the internals. On most systems
-  // EOF is -1, so this will be transformed into just "return ret_val".
-  return (ret_val == -1) ? EOF : ret_val;
+  return scanf_core::scanf_main(&reader, format, args);
 }
 
 } // namespace LIBC_NAMESPACE_DECL
