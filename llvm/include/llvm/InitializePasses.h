@@ -182,7 +182,7 @@ LLVM_ABI void initializeLowerGlobalDtorsLegacyPassPass(PassRegistry &);
 LLVM_ABI void initializeLowerIntrinsicsPass(PassRegistry &);
 LLVM_ABI void initializeLowerInvokeLegacyPassPass(PassRegistry &);
 LLVM_ABI void initializeLowerSwitchLegacyPassPass(PassRegistry &);
-LLVM_ABI void initializeMIRAddFSDiscriminatorsPass(PassRegistry &);
+LLVM_ABI void initializeMIRAddFSDiscriminatorsLegacyPass(PassRegistry &);
 LLVM_ABI void initializeMIRCanonicalizerPass(PassRegistry &);
 LLVM_ABI void initializeMIRNamerPass(PassRegistry &);
 LLVM_ABI void
@@ -308,7 +308,7 @@ LLVM_ABI void initializeSpillPlacementWrapperLegacyPass(PassRegistry &);
 LLVM_ABI void initializeStackColoringLegacyPass(PassRegistry &);
 LLVM_ABI void initializeStackFrameLayoutAnalysisLegacyPass(PassRegistry &);
 LLVM_ABI void initializeStaticDataSplitterLegacyPass(PassRegistry &);
-LLVM_ABI void initializeStackMapLivenessPass(PassRegistry &);
+LLVM_ABI void initializeStackMapLivenessLegacyPass(PassRegistry &);
 LLVM_ABI void initializeStackProtectorPass(PassRegistry &);
 LLVM_ABI void initializeStackSafetyGlobalInfoWrapperPassPass(PassRegistry &);
 LLVM_ABI void initializeStackSafetyInfoWrapperPassPass(PassRegistry &);

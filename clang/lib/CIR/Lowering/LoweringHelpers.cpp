@@ -46,6 +46,17 @@ bool isBigEndian(const mlir::DataLayout &dataLayout) {
 }
 } // namespace
 
+mlir::TypedAttr lowerScalarConstAttr(mlir::Attribute attr,
+                                     mlir::Type llvmType) {
+  if (auto intAttr = mlir::dyn_cast<cir::IntAttr>(attr))
+    return mlir::IntegerAttr::get(llvmType, intAttr.getValue());
+  if (auto boolAttr = mlir::dyn_cast<cir::BoolAttr>(attr))
+    return mlir::IntegerAttr::get(llvmType, boolAttr.getValue());
+  if (auto fpAttr = mlir::dyn_cast<cir::FPAttr>(attr))
+    return mlir::FloatAttr::get(llvmType, fpAttr.getValue());
+  return {};
+}
+
 mlir::Attribute getBitIntStorageAttr(mlir::ConversionPatternRewriter &rewriter,
                                      cir::IntAttr attr,
                                      const mlir::DataLayout &dataLayout) {
@@ -616,24 +627,18 @@ lowerConstRecordMemberAttr(mlir::Attribute attr,
   if (mlir::isa<cir::UndefAttr>(attr))
     return mlir::LLVM::UndefAttr::get(ctx);
 
-  if (auto intAttr = mlir::dyn_cast<cir::IntAttr>(attr)) {
-    // A _BitInt member is stored in a padded integer in memory; defer to the
-    // insertvalue region (CIRAttrToValue), which performs the extension.
-    if (mlir::cast<cir::IntType>(intAttr.getType()).isBitInt())
-      return std::nullopt;
-    return mlir::IntegerAttr::get(converter->convertType(intAttr.getType()),
-                                  intAttr.getValue());
-  }
+  // A _BitInt member is stored in a padded integer in memory; defer to the
+  // insertvalue region (CIRAttrToValue), which performs the extension.
+  if (auto intAttr = mlir::dyn_cast<cir::IntAttr>(attr);
+      intAttr && cir::isBitIntType(intAttr.getType()))
+    return std::nullopt;
 
-  if (auto boolAttr = mlir::dyn_cast<cir::BoolAttr>(attr)) {
-    mlir::Type storageType = convertTypeForMemory(
-        *converter, mlir::DataLayout(moduleOp), boolAttr.getType());
-    return mlir::IntegerAttr::get(storageType, boolAttr.getValue() ? 1 : 0);
-  }
-
-  if (auto fpAttr = mlir::dyn_cast<cir::FPAttr>(attr))
-    return mlir::FloatAttr::get(converter->convertType(fpAttr.getType()),
-                                fpAttr.getValue());
+  // Members use their memory type, so a bool member is an i8.
+  if (mlir::isa<cir::IntAttr, cir::BoolAttr, cir::FPAttr>(attr))
+    return lowerScalarConstAttr(
+        attr,
+        convertTypeForMemory(*converter, mlir::DataLayout(moduleOp),
+                             mlir::cast<mlir::TypedAttr>(attr).getType()));
 
   // Null pointers and simple address-of-global references can be represented
   // as constant attributes; anything more complex uses the region fallback.
