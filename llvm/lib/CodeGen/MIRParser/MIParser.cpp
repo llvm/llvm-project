@@ -3764,9 +3764,12 @@ bool MIParser::parseMachineMemoryOperand(MachineMemOperand *&Dest) {
     if (parseMachinePointerInfo(Ptr))
       return true;
   }
+  // The default alignment comes from the size. A zero-size access, e.g. of a
+  // WebAssembly reference type, gets alignment 1.
   uint64_t BaseAlignment =
       MemoryType.isValid()
-          ? PowerOf2Ceil(MemoryType.getSizeInBytes().getKnownMinValue())
+          ? std::max<uint64_t>(
+                PowerOf2Ceil(MemoryType.getSizeInBytes().getKnownMinValue()), 1)
           : 1;
   AAMDNodes AAInfo;
   MDNode *Range = nullptr;
