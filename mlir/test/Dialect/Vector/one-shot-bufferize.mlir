@@ -27,6 +27,19 @@ func.func @mask_scalable(%t0: tensor<?xf32>, %val: vector<[16]xf32>, %idx: index
 
 // -----
 
+// An empty vector.mask only forwards the yielded value.
+
+// CHECK-LABEL: func @empty_mask(
+//  CHECK-SAME:     %[[t0:.*]]: memref<?xf32, strided<[?], offset: ?>>
+func.func @empty_mask(%t0: tensor<?xf32>, %m0: vector<16xi1>) -> tensor<?xf32> {
+  // CHECK-NOT: vector.mask
+  %0 = vector.mask %m0 { vector.yield %t0 : tensor<?xf32> } : vector<16xi1> -> tensor<?xf32>
+  //     CHECK: return %[[t0]]
+  return %0 : tensor<?xf32>
+}
+
+// -----
+
 // CHECK-ANALYSIS-LABEL: func @non_reading_xfer_write(
 //  CHECK-ANALYSIS-SAME: tensor<5x10xf32> {bufferization.access = "write"}
 func.func @non_reading_xfer_write(%t: tensor<5x10xf32>, %v: vector<6x11xf32>) -> tensor<5x10xf32> {

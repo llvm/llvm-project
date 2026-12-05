@@ -262,16 +262,28 @@ struct MaskOpInterface
                           const BufferizationOptions &options,
                           BufferizationState &state) const {
     auto maskOp = cast<vector::MaskOp>(op);
+    auto yieldOp =
+        cast<vector::YieldOp>(maskOp.getMaskRegion().front().getTerminator());
+
+    // An empty vector.mask has no masked op and only forwards the yielded
+    // values, which were already bufferized together with the terminator.
+    Operation *maskedOp = maskOp.getMaskableOp();
+    if (!maskedOp) {
+      // A passthru provides the masked-off lanes of the result, so the yielded
+      // value cannot be forwarded as is.
+      if (maskOp.hasPassthru())
+        return op->emitOpError(
+            "cannot bufferize an empty mask with a passthru");
+      replaceOpWithBufferizedValues(rewriter, maskOp, yieldOp.getOperands());
+      return success();
+    }
 
     // Do not bufferize if the masked op is not bufferizable.
-    Operation *maskedOp = maskOp.getMaskableOp();
     if (!options.dynCastBufferizableOp(maskedOp))
       return success();
 
     // Update the terminator: Drop all operands that are not results of the
     // masked op.
-    auto yieldOp =
-        cast<vector::YieldOp>(maskOp.getMaskRegion().front().getTerminator());
     SmallVector<Value> newReturnValues(maskOp->getNumResults(), Value());
     SmallVector<Value> newYieldedValues;
     for (const auto &it : llvm::enumerate(yieldOp.getOperands())) {
