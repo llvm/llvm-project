@@ -15,8 +15,17 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/BinaryFormat/ELF.h"
 #include "llvm/Support/Errc.h"
+#include "llvm/TargetParser/TargetParser.h"
+
+#define GET_SUBTARGETFEATURES_ENUM
+#define GET_SUBTARGETFEATURES_KV
+#include "llvm/TargetParser/AVRGenTargetFeatures.inc"
 
 using namespace llvm;
+
+std::optional<StringMap<bool>> AVR::getCPUFeatures(StringRef CPU) {
+  return getCPUDefaultTargetFeatures(CPU, BasicAVRSubTypeKV, BasicAVRFeatureKV);
+}
 
 Expected<std::string> AVR::getFeatureSetFromEFlag(const unsigned EFlag) {
   static const DenseMap<unsigned, StringRef> EFlagToFeatureSet = {
