@@ -11651,14 +11651,22 @@ void AArch64InstrInfo::buildOutlinedFrame(
                                 .addImm(0);
       MBB.insertAfter(It, SetFP);
 
+      CFIInstBuilder SetupCFIBuilder(MBB, std::next(STPXpre->getIterator()),
+                                     MachineInstr::FrameSetup);
+      // The STP moves SP, but the CFA is still SP+0 until the def_cfa FP
+      // emitted below. An async unwinder needs the CFA to be adjusted in the
+      // interim in case it were to stop at the MOV. Sync unwinding only
+      // observes the state at call sites, and therefore doesn't need this.
+      if (FI->needsAsyncDwarfUnwindInfo(MF))
+        SetupCFIBuilder.buildDefCFAOffset(16);
+
       // Describe the frame record with FP as the CFA. The encoder needs all
       // three to pick FRAME. No need to check for unwind info here: we only
       // get here if the function has it.
-      CFIInstBuilder CFIBuilder(MBB, std::next(SetFP->getIterator()),
-                                MachineInstr::FrameSetup);
-      CFIBuilder.buildDefCFA(AArch64::FP, 16);
-      CFIBuilder.buildOffset(AArch64::LR, -8);
-      CFIBuilder.buildOffset(AArch64::FP, -16);
+      SetupCFIBuilder.setInsertPoint(std::next(SetFP->getIterator()));
+      SetupCFIBuilder.buildDefCFA(AArch64::FP, 16);
+      SetupCFIBuilder.buildOffset(AArch64::LR, -8);
+      SetupCFIBuilder.buildOffset(AArch64::FP, -16);
 
       // ldp x29, x30, [sp], #16
       MachineInstr *LDPXpost = BuildMI(MF, DebugLoc(), get(AArch64::LDPXpost))
@@ -11668,6 +11676,17 @@ void AArch64InstrInfo::buildOutlinedFrame(
                                    .addReg(AArch64::SP)
                                    .addImm(2);
       Et = MBB.insert(Et, LDPXpost);
+
+      // For async unwind, restore CFI state in the epilogue. We need to
+      // re-express CFA in terms of SP, and restore FP and LR.
+      if (FI->needsAsyncDwarfUnwindInfo(MF)) {
+        CFIInstBuilder DestroyCFIBuilder(MBB, Et, MachineInstr::FrameDestroy);
+        DestroyCFIBuilder.buildDefCFA(AArch64::SP, 16);
+        DestroyCFIBuilder.setInsertPoint(std::next(Et));
+        DestroyCFIBuilder.buildDefCFAOffset(0);
+        DestroyCFIBuilder.buildRestore(AArch64::LR);
+        DestroyCFIBuilder.buildRestore(AArch64::FP);
+      }
     } else {
       // Insert a save before the outlined region
       MachineInstr *STRXpre = BuildMI(MF, DebugLoc(), get(AArch64::STRXpre))
@@ -11677,15 +11696,16 @@ void AArch64InstrInfo::buildOutlinedFrame(
                                   .addImm(-16);
       It = MBB.insert(It, STRXpre);
 
-      if (MF.getInfo<AArch64FunctionInfo>()->needsDwarfUnwindInfo(MF)) {
-        CFIInstBuilder CFIBuilder(MBB, It, MachineInstr::FrameSetup);
+      if (FI->needsDwarfUnwindInfo(MF)) {
+        CFIInstBuilder SetupCFIBuilder(MBB, std::next(It),
+                                       MachineInstr::FrameSetup);
 
         // Add a CFI saying the stack was moved 16 B down.
-        CFIBuilder.buildDefCFAOffset(16);
+        SetupCFIBuilder.buildDefCFAOffset(16);
 
         // Add a CFI saying that the LR that we want to find is now 16 B higher
         // than before.
-        CFIBuilder.buildOffset(AArch64::LR, -16);
+        SetupCFIBuilder.buildOffset(AArch64::LR, -16);
       }
 
       // Insert a restore before the terminator for the function.
@@ -11695,6 +11715,15 @@ void AArch64InstrInfo::buildOutlinedFrame(
                                    .addReg(AArch64::SP)
                                    .addImm(16);
       Et = MBB.insert(Et, LDRXpost);
+
+      // For async unwind, restore CFI state in the epilogue. We need to
+      // adjust the CFA offset and restore LR.
+      if (FI->needsAsyncDwarfUnwindInfo(MF)) {
+        CFIInstBuilder DestroyCFIBuilder(MBB, std::next(Et),
+                                         MachineInstr::FrameDestroy);
+        DestroyCFIBuilder.buildDefCFAOffset(0);
+        DestroyCFIBuilder.buildRestore(AArch64::LR);
+      }
     }
   }
 
