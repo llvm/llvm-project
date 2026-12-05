@@ -6,6 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "hdr/func/free.h"
 #include "hdr/stdio_macros.h"
 #include "src/__support/CPP/string_view.h"
 #include "src/stdio/fscanf.h"
@@ -225,6 +226,47 @@ TEST(LlvmLibcFScanfTest, MatchingErrors) {
   ret = LIBC_NAMESPACE::fscanf(file, "two is %d zzz is %d", &vals[0], &vals[1]);
   EXPECT_EQ(ret, 1);
   EXPECT_EQ(vals[0], 2);
+  EXPECT_NE(scanf_test::feof(file), 0);
+  EXPECT_EQ(scanf_test::ferror(file), 0);
+
+  ASSERT_EQ(scanf_test::fclose(file), 0);
+}
+
+TEST(LlvmLibcFScanfTest, AllocateConv) {
+  const char *FILENAME = "fscanf_allocate.test";
+  auto FILE_PATH = libc_make_test_file_path(FILENAME);
+  ::FILE *file = scanf_test::fopen(FILE_PATH, "w");
+  ASSERT_FALSE(file == nullptr);
+
+  constexpr char contents[] = "key=value xy\n";
+  ASSERT_EQ(sizeof(contents) - 1,
+            scanf_test::fwrite(contents, 1, sizeof(contents) - 1, file));
+  ASSERT_EQ(scanf_test::fclose(file), 0);
+
+  file = scanf_test::fopen(FILE_PATH, "r");
+  ASSERT_FALSE(file == nullptr);
+
+  char *key = nullptr;
+  char *val = nullptr;
+  char *pair = nullptr;
+  int ret = LIBC_NAMESPACE::fscanf(file, "%m[^=]=%ms %2mc", &key, &val, &pair);
+  ASSERT_EQ(ret, 3);
+  ASSERT_NE(key, static_cast<char *>(nullptr));
+  ASSERT_NE(val, static_cast<char *>(nullptr));
+  ASSERT_NE(pair, static_cast<char *>(nullptr));
+  EXPECT_STREQ(key, "key");
+  EXPECT_STREQ(val, "value");
+  EXPECT_EQ(LIBC_NAMESPACE::cpp::string_view(pair, 2),
+            LIBC_NAMESPACE::cpp::string_view("xy", 2));
+  ::free(key);
+  ::free(val);
+  ::free(pair);
+
+  char sentinel = 'z';
+  char *eof_str = &sentinel;
+  ret = LIBC_NAMESPACE::fscanf(file, "%ms", &eof_str);
+  EXPECT_EQ(ret, EOF);
+  EXPECT_EQ(eof_str, &sentinel);
   EXPECT_NE(scanf_test::feof(file), 0);
   EXPECT_EQ(scanf_test::ferror(file), 0);
 
