@@ -1401,7 +1401,7 @@ def : ProcessorModel<"cortex-a720ae", NeoverseN2Model, ProcessorFeatures.A720AE,
                      [TuneA720AE]>;
 def : ProcessorModel<"cortex-a725", NeoverseN3Model, ProcessorFeatures.A725,
                      [TuneA725]>;
-def : ProcessorModel<"c1-pro", NeoverseN3Model,
+def : ProcessorModel<"c1-pro", C1ProModel,
                      ProcessorFeatures.C1Pro, [TuneC1Pro]>;
 def : ProcessorAlias<"c2-pro", "c1-pro">;
 def : ProcessorModel<"cortex-r82", CortexA55Model, ProcessorFeatures.R82,
