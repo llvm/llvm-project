@@ -6743,7 +6743,7 @@ struct SCEVDbgValueBuilder {
   /// returns true if an expression was created.
   bool createIterCountExpr(const SCEV *S,
                            const SCEVDbgValueBuilder &IterationCount,
-                           ScalarEvolution &SE) {
+                           ScalarEvolution &SE, const Loop *IVLoop) {
     // SCEVs for SSA values are most frquently of the form
     // {start,+,stride}, but sometimes they are ({start,+,stride} + %a + ..).
     // This is because %a is a PHI node that is not the IV. However, these
@@ -6756,7 +6756,8 @@ struct SCEVDbgValueBuilder {
                       << '\n');
 
     const auto *Rec = cast<SCEVAddRecExpr>(S);
-    if (!Rec->isAffine())
+    // The iteration count only applies to recurrences in the IV's loop.
+    if (!Rec->isAffine() || Rec->getLoop() != IVLoop)
       return false;
 
     if (S->getExpressionSize() > MaxSCEVSalvageExpressionSize)
@@ -6980,7 +6981,7 @@ static void restorePreTransformState(DVIRecoveryRec &DVIRec) {
 
 static bool SalvageDVI(llvm::Loop *L, ScalarEvolution &SE,
                        llvm::PHINode *LSRInductionVar, DVIRecoveryRec &DVIRec,
-                       const SCEV *SCEVInductionVar,
+                       const SCEVAddRecExpr *SCEVInductionVar,
                        SCEVDbgValueBuilder IterCountExpr) {
 
   if (!DVIRec.DbgRef->isKillLocation())
@@ -7037,7 +7038,8 @@ static bool SalvageDVI(llvm::Loop *L, ScalarEvolution &SE,
       else
         return false;
     } else if (!SalvageExpr->createIterCountExpr(DVIRec.SCEVs[i], IterCountExpr,
-                                                 SE))
+                                                 SE,
+                                                 SCEVInductionVar->getLoop()))
       return false;
   }
 
@@ -7114,8 +7116,7 @@ static void DbgRewriteSalvageableDVIs(
                       << '\n');
 
     for (auto &DVIRec : DVIToUpdate) {
-      SalvageDVI(L, SE, LSRInductionVar, *DVIRec, SCEVInductionVar,
-                 IterCountExpr);
+      SalvageDVI(L, SE, LSRInductionVar, *DVIRec, IVAddRec, IterCountExpr);
     }
   }
 }
