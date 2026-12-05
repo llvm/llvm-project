@@ -912,6 +912,9 @@ if platform.system() == "Darwin":
         lit_config.warning("Forcing sequential execution for iOS device tests")
         lit_config.parallelism_groups["ios-device"] = 1
         config.parallelism_group = "ios-device"
+    elif getattr(config, "apple_platform", "").endswith("sim"):
+        lit_config.parallelism_groups["darwin-sim"] = 4
+        config.parallelism_group = "darwin-sim"
 
     # Only run up to 3 processes that require shadow memory simultaneously on
     # 64-bit Darwin. Using more scales badly and hogs the system due to
