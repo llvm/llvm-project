@@ -1457,6 +1457,18 @@ add_header_macro(
     .llvm-libc-types.EFI_SYSTEM_TABLE
 )
 
+add_header_macro(
+  sys_quota
+  ../libc/include/sys/quota.yaml
+  sys/quota.h
+  DEPENDS
+    .llvm_libc_common_h
+    .llvm-libc-macros.sys_quota_macros
+    .llvm-libc-types.caddr_t
+    .llvm-libc-types.struct_dqblk
+    .llvm-libc-types.struct_dqinfo
+)
+
 if(NOT LLVM_LIBC_FULL_BUILD)
   # We don't install headers in non-fullbuild mode.
   return()

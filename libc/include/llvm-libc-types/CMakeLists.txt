@@ -798,3 +798,6 @@ add_header(__action_fn_t
     .VISIT
 )
 add_header(__free_fn_t HDR __free_fn_t.h)
+
+add_header(struct_dqblk HDR struct_dqblk.h)
+add_header(struct_dqinfo HDR struct_dqinfo.h)
