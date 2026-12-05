@@ -29,6 +29,8 @@ MACHINE_FUNCTION_PASS("loongarch-dead-register-definitions",
 MACHINE_FUNCTION_PASS("loongarch-expand-atomic-pseudo",
                       LoongArchExpandAtomicPseudoPass())
 MACHINE_FUNCTION_PASS("loongarch-expand-pseudo", LoongArchExpandPseudoPass())
+MACHINE_FUNCTION_PASS("loongarch-fold-mem-offset",
+                      LoongArchFoldMemOffsetPass())
 MACHINE_FUNCTION_PASS("loongarch-isel",
                       LoongArchISelDAGToDAGPass(*this, getOptLevel()))
 MACHINE_FUNCTION_PASS("loongarch-late-branch-opt",
