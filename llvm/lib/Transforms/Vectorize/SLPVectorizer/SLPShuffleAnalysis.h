@@ -56,7 +56,7 @@ protected:
     unsigned ScalarTyNumElements = getNumElements(ScalarTy);
     unsigned VNumElements =
         cast<FixedVectorType>(V->getType())->getNumElements();
-    assert(VNumElements > ScalarTyNumElements &&
+    assert(VNumElements >= ScalarTyNumElements &&
            "the number of elements of V is not large enough");
     assert(VNumElements % ScalarTyNumElements == 0 &&
            "the number of elements of V is not a vectorized value");
