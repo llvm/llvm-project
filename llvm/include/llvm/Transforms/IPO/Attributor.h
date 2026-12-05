@@ -6206,6 +6206,10 @@ struct AAInvariantLoadPointer : public AbstractAttribute {
   virtual bool isAssumedInvariant() const = 0;
   virtual bool isAssumedLocallyInvariant() const = 0;
 
+  /// Return true if the lifetime of the pointer's memory is assumed to be
+  /// constrained within the bounds of the function.
+  virtual bool isAssumedLocallyConstrained() const = 0;
+
   StringRef getName() const override { return "AAInvariantLoadPointer"; }
 
   const char *getIdAddr() const override { return &ID; }
