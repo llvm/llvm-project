@@ -15,6 +15,7 @@
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/DataExtractor.h"
 #include "llvm/TargetParser/SubtargetFeature.h"
+#include <algorithm>
 #include <cstddef>
 #include <cstring>
 
@@ -98,30 +99,49 @@ template struct LLVM_EXPORT_TEMPLATE ExceptionSectionEntry<support::ubig64_t>;
 
 template <typename T>
 Expected<StringRef> getLoaderSecSymNameInStrTbl(const T *LoaderSecHeader,
-                                                uint64_t Offset) {
-  if (LoaderSecHeader->LengthOfStrTbl > Offset)
-    return (reinterpret_cast<const char *>(LoaderSecHeader) +
-            LoaderSecHeader->OffsetToStrTbl + Offset);
+                                                uint64_t Offset,
+                                                MemoryBufferRef Data) {
+  if (LoaderSecHeader->LengthOfStrTbl <= Offset)
+    return createError("entry with offset 0x" + Twine::utohexstr(Offset) +
+                       " in the loader section's string table with size 0x" +
+                       Twine::utohexstr(LoaderSecHeader->LengthOfStrTbl) +
+                       " is invalid");
 
-  return createError("entry with offset 0x" + Twine::utohexstr(Offset) +
-                     " in the loader section's string table with size 0x" +
-                     Twine::utohexstr(LoaderSecHeader->LengthOfStrTbl) +
-                     " is invalid");
+  // OffsetToStrTbl is read from the file, so the name pointer may land outside
+  // the buffer. Check the name's start lies within the file and read it bounded
+  // by the end of the buffer, so an unterminated name cannot run past it.
+  uintptr_t NameStart =
+      getWithOffset(reinterpret_cast<uintptr_t>(LoaderSecHeader),
+                    LoaderSecHeader->OffsetToStrTbl + Offset);
+  if (Error E = Binary::checkOffset(Data, NameStart, /*Size=*/1))
+    return createError(
+        toString(std::move(E)) + ": symbol name with offset 0x" +
+        Twine::utohexstr(Offset) +
+        " in the loader section's string table at file offset 0x" +
+        Twine::utohexstr(LoaderSecHeader->OffsetToStrTbl) +
+        " goes past the end of the file");
+
+  const char *Name = reinterpret_cast<const char *>(NameStart);
+  const char *NameEnd = std::find(Name, Data.getBufferEnd(), '\0');
+  return StringRef(Name, NameEnd - Name);
 }
 
 Expected<StringRef> LoaderSectionSymbolEntry32::getSymbolName(
-    const LoaderSectionHeader32 *LoaderSecHeader32) const {
+    const LoaderSectionHeader32 *LoaderSecHeader32,
+    MemoryBufferRef Data) const {
   const NameOffsetInStrTbl *NameInStrTbl =
       reinterpret_cast<const NameOffsetInStrTbl *>(SymbolName);
   if (NameInStrTbl->IsNameInStrTbl != XCOFFSymbolRef::NAME_IN_STR_TBL_MAGIC)
     return generateXCOFFFixedNameStringRef(SymbolName);
 
-  return getLoaderSecSymNameInStrTbl(LoaderSecHeader32, NameInStrTbl->Offset);
+  return getLoaderSecSymNameInStrTbl(LoaderSecHeader32, NameInStrTbl->Offset,
+                                     Data);
 }
 
 Expected<StringRef> LoaderSectionSymbolEntry64::getSymbolName(
-    const LoaderSectionHeader64 *LoaderSecHeader64) const {
-  return getLoaderSecSymNameInStrTbl(LoaderSecHeader64, Offset);
+    const LoaderSectionHeader64 *LoaderSecHeader64,
+    MemoryBufferRef Data) const {
+  return getLoaderSecSymNameInStrTbl(LoaderSecHeader64, Offset, Data);
 }
 
 uintptr_t
