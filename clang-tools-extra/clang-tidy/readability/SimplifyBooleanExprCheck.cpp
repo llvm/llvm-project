@@ -231,6 +231,10 @@ static std::string replacementExpression(const ASTContext &Context,
   return asBool(getText(Context, *E), NeedsStaticCast);
 }
 
+static bool isFloatingPointRelationalOp(const BinaryOperator *Op) {
+  return Op->isRelationalOp() && Op->getLHS()->getType()->isRealFloatingType();
+}
+
 static bool containsDiscardedTokens(const ASTContext &Context,
                                     CharSourceRange CharRange) {
   std::string ReplacementText =
@@ -548,7 +552,7 @@ public:
     case BO_GE:
     case BO_EQ:
     case BO_NE:
-      return true;
+      return !isFloatingPointRelationalOp(BO);
     case BO_LAnd:
     case BO_LOr:
       return checkEitherSide(
@@ -904,17 +908,15 @@ flipDemorganBinaryOperator(SmallVectorImpl<FixItHint> &Fixes,
   case BO_GE:
   case BO_EQ:
   case BO_NE:
-    // For comparison operators, just negate the comparison.
-    if (BinOp->getOperatorLoc().isMacroID())
-      return true;
-    Fixes.push_back(FixItHint::CreateReplacement(
-        BinOp->getOperatorLoc(),
-        BinaryOperator::getOpcodeStr(
-            BinaryOperator::negateComparisonOp(BinOp->getOpcode()))));
-    return false;
+    if (!isFloatingPointRelationalOp(BinOp)) {
+      if (BinOp->getOperatorLoc().isMacroID())
+        return true;
+      Fixes.push_back(FixItHint::CreateReplacement(BinOp->getOperatorLoc(),
+                                                   negatedOperator(BinOp)));
+      return false;
+    }
+    [[fallthrough]];
   default:
-    // for any other binary operator, just use logical not and wrap in
-    // parens.
     if (Parens) {
       if (Parens->getBeginLoc().isMacroID())
         return true;

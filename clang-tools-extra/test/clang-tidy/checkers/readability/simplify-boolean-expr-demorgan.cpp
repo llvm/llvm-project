@@ -163,3 +163,15 @@ struct Entry {
   // CHECK-FIXES-NEXT:             units < rhs.units || entry_type >= rhs.entry_type;
 };
 } // namespace overloaded_comparisons
+
+bool outside(double d) {
+  return !(d >= 5. && d <= 7.);
+  // CHECK-MESSAGES-RELAXED: :[[@LINE-1]]:10: warning: boolean expression can be simplified
+  // CHECK-FIXES-RELAXED: return !(d >= 5.) || !(d <= 7.);
+}
+
+bool mixed(int i, double d, bool flag) {
+  return !(i < d && !flag);
+  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: boolean expression can be simplified
+  // CHECK-FIXES: return !(i < d) || flag;
+}
