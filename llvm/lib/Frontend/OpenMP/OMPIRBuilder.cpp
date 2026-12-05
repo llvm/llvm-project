@@ -2158,8 +2158,8 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createParallel(
   OI->OuterAllocBB = OuterAllocaBlock;
   OI->EntryBB = PRegEntryBB;
   OI->ExitBB = PRegExitBB;
-  OI->OuterDeallocBBs.reserve(OuterDeallocBlocks.size());
-  copy(OuterDeallocBlocks, OI->OuterDeallocBBs.end());
+  OI->OuterDeallocBBs.assign(OuterDeallocBlocks.begin(),
+                             OuterDeallocBlocks.end());
 
   SmallPtrSet<BasicBlock *, 32> ParallelRegionBlockSet;
   SmallVector<BasicBlock *, 32> Blocks;
@@ -2657,8 +2657,7 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createTaskloop(
   OI->EntryBB = TaskloopAllocaBB;
   OI->OuterAllocBB = AllocaIP.getNodeParent();
   OI->ExitBB = TaskloopExitBB;
-  OI->OuterDeallocBBs.reserve(DeallocBlocks.size());
-  copy(DeallocBlocks, OI->OuterDeallocBBs.end());
+  OI->OuterDeallocBBs.assign(DeallocBlocks.begin(), DeallocBlocks.end());
 
   // Add the thread ID argument.
   SmallVector<Instruction *> ToBeDeleted;
@@ -3013,8 +3012,7 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createTask(
   OI->EntryBB = TaskAllocaBB;
   OI->OuterAllocBB = AllocaIP.getNodeParent();
   OI->ExitBB = TaskExitBB;
-  OI->OuterDeallocBBs.reserve(DeallocBlocks.size());
-  copy(DeallocBlocks, OI->OuterDeallocBBs.end());
+  OI->OuterDeallocBBs.assign(DeallocBlocks.begin(), DeallocBlocks.end());
 
   // Add the thread ID argument.
   SmallVector<Instruction *, 4> ToBeDeleted;
@@ -12473,8 +12471,8 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createDistribute(
     OI->OuterAllocBB = OuterAllocIP.getNodeParent();
     OI->EntryBB = AllocaBB;
     OI->ExitBB = ExitBB;
-    OI->OuterDeallocBBs.reserve(OuterDeallocBlocks.size());
-    copy(OuterDeallocBlocks, OI->OuterDeallocBBs.end());
+    OI->OuterDeallocBBs.assign(OuterDeallocBlocks.begin(),
+                               OuterDeallocBlocks.end());
 
     addOutlineInfo(std::move(OI));
   }
