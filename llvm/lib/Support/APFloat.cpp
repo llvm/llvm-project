@@ -102,6 +102,7 @@ void initFromAPIntForSemantics(FloatRepr R, const APInt &api) {
 } // namespace detail
 
 constexpr fltSemantics APFloatBase::semIEEEhalf = {
+    S_IEEEhalf,
     15,
     -14,
     11,
@@ -116,6 +117,7 @@ constexpr fltSemantics APFloatBase::semIEEEhalf = {
     &detail::initFromAPIntForSemantics<S_IEEEhalf>,
     &detail::bitcastForSemantics<S_IEEEhalf>};
 constexpr fltSemantics APFloatBase::semBFloat = {
+    S_BFloat,
     127,
     -126,
     8,
@@ -130,6 +132,7 @@ constexpr fltSemantics APFloatBase::semBFloat = {
     &detail::initFromAPIntForSemantics<APFloatBase::S_BFloat>,
     &detail::bitcastForSemantics<APFloatBase::S_BFloat>};
 constexpr fltSemantics APFloatBase::semIEEEsingle = {
+    S_IEEEsingle,
     127,
     -126,
     24,
@@ -144,6 +147,7 @@ constexpr fltSemantics APFloatBase::semIEEEsingle = {
     &detail::initFromAPIntForSemantics<APFloatBase::S_IEEEsingle>,
     &detail::bitcastForSemantics<APFloatBase::S_IEEEsingle>};
 constexpr fltSemantics APFloatBase::semIEEEdouble = {
+    S_IEEEdouble,
     1023,
     -1022,
     53,
@@ -158,6 +162,7 @@ constexpr fltSemantics APFloatBase::semIEEEdouble = {
     &detail::initFromAPIntForSemantics<APFloatBase::S_IEEEdouble>,
     &detail::bitcastForSemantics<APFloatBase::S_IEEEdouble>};
 constexpr fltSemantics APFloatBase::semIEEEquad = {
+    S_IEEEquad,
     16383,
     -16382,
     113,
@@ -172,6 +177,7 @@ constexpr fltSemantics APFloatBase::semIEEEquad = {
     &detail::initFromAPIntForSemantics<APFloatBase::S_IEEEquad>,
     &detail::bitcastForSemantics<APFloatBase::S_IEEEquad>};
 constexpr fltSemantics APFloatBase::semX87DoubleExtended = {
+    S_x87DoubleExtended,
     16383,
     -16382,
     64,
@@ -186,6 +192,7 @@ constexpr fltSemantics APFloatBase::semX87DoubleExtended = {
     &detail::initFromAPIntForSemantics<APFloatBase::S_x87DoubleExtended>,
     &detail::bitcastForSemantics<APFloatBase::S_x87DoubleExtended>};
 constexpr fltSemantics APFloatBase::semPPCDoubleDouble = {
+    S_PPCDoubleDouble,
     -1,
     0,
     0,
@@ -200,6 +207,7 @@ constexpr fltSemantics APFloatBase::semPPCDoubleDouble = {
     nullptr,
     nullptr};
 constexpr fltSemantics APFloatBase::semPPCDoubleDoubleLegacy = {
+    S_PPCDoubleDoubleLegacy,
     1023,
     -1022 + 53,
     53 + 53,
@@ -214,6 +222,7 @@ constexpr fltSemantics APFloatBase::semPPCDoubleDoubleLegacy = {
     &detail::initFromAPIntForSemantics<APFloatBase::S_PPCDoubleDoubleLegacy>,
     &detail::bitcastForSemantics<APFloatBase::S_PPCDoubleDoubleLegacy>};
 constexpr fltSemantics APFloatBase::semFloat8E5M2 = {
+    S_Float8E5M2,
     15,
     -14,
     3,
@@ -228,6 +237,7 @@ constexpr fltSemantics APFloatBase::semFloat8E5M2 = {
     &detail::initFromAPIntForSemantics<APFloatBase::S_Float8E5M2>,
     &detail::bitcastForSemantics<APFloatBase::S_Float8E5M2>};
 constexpr fltSemantics APFloatBase::semFloat8E5M2FNUZ = {
+    S_Float8E5M2FNUZ,
     15,
     -15,
     3,
@@ -242,6 +252,7 @@ constexpr fltSemantics APFloatBase::semFloat8E5M2FNUZ = {
     &detail::initFromAPIntForSemantics<APFloatBase::S_Float8E5M2FNUZ>,
     &detail::bitcastForSemantics<APFloatBase::S_Float8E5M2FNUZ>};
 constexpr fltSemantics APFloatBase::semFloat8E4M3 = {
+    S_Float8E4M3,
     7,
     -6,
     4,
@@ -256,6 +267,7 @@ constexpr fltSemantics APFloatBase::semFloat8E4M3 = {
     &detail::initFromAPIntForSemantics<APFloatBase::S_Float8E4M3>,
     &detail::bitcastForSemantics<APFloatBase::S_Float8E4M3>};
 constexpr fltSemantics APFloatBase::semFloat8E4M3FN = {
+    S_Float8E4M3FN,
     8,
     -6,
     4,
@@ -270,6 +282,7 @@ constexpr fltSemantics APFloatBase::semFloat8E4M3FN = {
     &detail::initFromAPIntForSemantics<APFloatBase::S_Float8E4M3FN>,
     &detail::bitcastForSemantics<APFloatBase::S_Float8E4M3FN>};
 constexpr fltSemantics APFloatBase::semFloat8E4M3FNUZ = {
+    S_Float8E4M3FNUZ,
     7,
     -7,
     4,
@@ -284,6 +297,7 @@ constexpr fltSemantics APFloatBase::semFloat8E4M3FNUZ = {
     &detail::initFromAPIntForSemantics<APFloatBase::S_Float8E4M3FNUZ>,
     &detail::bitcastForSemantics<APFloatBase::S_Float8E4M3FNUZ>};
 constexpr fltSemantics APFloatBase::semFloat8E4M3B11FNUZ = {
+    S_Float8E4M3B11FNUZ,
     4,
     -10,
     4,
@@ -298,6 +312,7 @@ constexpr fltSemantics APFloatBase::semFloat8E4M3B11FNUZ = {
     &detail::initFromAPIntForSemantics<APFloatBase::S_Float8E4M3B11FNUZ>,
     &detail::bitcastForSemantics<APFloatBase::S_Float8E4M3B11FNUZ>};
 constexpr fltSemantics APFloatBase::semFloat8E3M4 = {
+    S_Float8E3M4,
     3,
     -2,
     5,
@@ -312,6 +327,7 @@ constexpr fltSemantics APFloatBase::semFloat8E3M4 = {
     &detail::initFromAPIntForSemantics<APFloatBase::S_Float8E3M4>,
     &detail::bitcastForSemantics<APFloatBase::S_Float8E3M4>};
 constexpr fltSemantics APFloatBase::semFloatTF32 = {
+    S_FloatTF32,
     127,
     -126,
     11,
@@ -326,6 +342,7 @@ constexpr fltSemantics APFloatBase::semFloatTF32 = {
     &detail::initFromAPIntForSemantics<APFloatBase::S_FloatTF32>,
     &detail::bitcastForSemantics<APFloatBase::S_FloatTF32>};
 constexpr fltSemantics APFloatBase::semFloat8E8M0FNU = {
+    S_Float8E8M0FNU,
     127,
     -127,
     1,
@@ -341,6 +358,7 @@ constexpr fltSemantics APFloatBase::semFloat8E8M0FNU = {
     &detail::bitcastForSemantics<APFloatBase::S_Float8E8M0FNU>};
 
 constexpr fltSemantics APFloatBase::semFloat8E5M3FNU = {
+    S_Float8E5M3FNU,
     16,
     -14,
     4,
@@ -356,6 +374,7 @@ constexpr fltSemantics APFloatBase::semFloat8E5M3FNU = {
     &detail::bitcastForSemantics<APFloatBase::S_Float8E5M3FNU>};
 
 constexpr fltSemantics APFloatBase::semFloat6E3M2FN = {
+    S_Float6E3M2FN,
     4,
     -2,
     3,
@@ -370,6 +389,7 @@ constexpr fltSemantics APFloatBase::semFloat6E3M2FN = {
     &detail::initFromAPIntForSemantics<APFloatBase::S_Float6E3M2FN>,
     &detail::bitcastForSemantics<APFloatBase::S_Float6E3M2FN>};
 constexpr fltSemantics APFloatBase::semFloat6E2M3FN = {
+    S_Float6E2M3FN,
     2,
     0,
     4,
@@ -384,6 +404,7 @@ constexpr fltSemantics APFloatBase::semFloat6E2M3FN = {
     &detail::initFromAPIntForSemantics<APFloatBase::S_Float6E2M3FN>,
     &detail::bitcastForSemantics<APFloatBase::S_Float6E2M3FN>};
 constexpr fltSemantics APFloatBase::semFloat4E2M1FN = {
+    S_Float4E2M1FN,
     2,
     0,
     2,
@@ -397,7 +418,7 @@ constexpr fltSemantics APFloatBase::semFloat4E2M1FN = {
     false,
     &detail::initFromAPIntForSemantics<APFloatBase::S_Float4E2M1FN>,
     &detail::bitcastForSemantics<APFloatBase::S_Float4E2M1FN>};
-constexpr fltSemantics APFloatBase::semBogus = {0, 0, 0, 0};
+constexpr fltSemantics APFloatBase::semBogus = {S_Unknown, 0, 0, 0, 0};
 
 constexpr const llvm::fltSemantics &
 detail::EnumToSemanticsCE(APFloatBase::Semantics S) {
@@ -444,63 +465,28 @@ detail::EnumToSemanticsCE(APFloatBase::Semantics S) {
     return APFloatBase::Float6E2M3FN();
   case APFloatBase::S_Float4E2M1FN:
     return APFloatBase::Float4E2M1FN();
+  case APFloatBase::S_Unknown:
+    return APFloatBase::Bogus();
   }
   return APFloatBase::Bogus();
 }
+
+// Every predefined semantics must carry its own kind.
+static constexpr bool semanticsKindsMatch() {
+  for (int I = 0; I <= APFloatBase::S_MaxSemantics; ++I) {
+    auto S = static_cast<APFloatBase::Semantics>(I);
+    if (detail::EnumToSemanticsCE(S).kind != S)
+      return false;
+  }
+  return true;
+}
+static_assert(semanticsKindsMatch(), "fltSemantics kind mismatch");
 
 const llvm::fltSemantics &APFloatBase::EnumToSemantics(Semantics S) {
   // Wrapper to avoid moving EnumToSemanticsCE into the header
   const fltSemantics &Sem = detail::EnumToSemanticsCE(S);
   assert(&Sem != &semBogus);
   return Sem;
-}
-
-APFloatBase::Semantics
-APFloatBase::SemanticsToEnum(const llvm::fltSemantics &Sem) {
-  if (&Sem == &llvm::APFloat::IEEEhalf())
-    return S_IEEEhalf;
-  else if (&Sem == &llvm::APFloat::BFloat())
-    return S_BFloat;
-  else if (&Sem == &llvm::APFloat::IEEEsingle())
-    return S_IEEEsingle;
-  else if (&Sem == &llvm::APFloat::IEEEdouble())
-    return S_IEEEdouble;
-  else if (&Sem == &llvm::APFloat::IEEEquad())
-    return S_IEEEquad;
-  else if (&Sem == &llvm::APFloat::x87DoubleExtended())
-    return S_x87DoubleExtended;
-  else if (&Sem == &llvm::APFloat::PPCDoubleDouble())
-    return S_PPCDoubleDouble;
-  else if (&Sem == &llvm::APFloat::PPCDoubleDoubleLegacy())
-    return S_PPCDoubleDoubleLegacy;
-  else if (&Sem == &llvm::APFloat::Float8E5M2())
-    return S_Float8E5M2;
-  else if (&Sem == &llvm::APFloat::Float8E5M2FNUZ())
-    return S_Float8E5M2FNUZ;
-  else if (&Sem == &llvm::APFloat::Float8E4M3())
-    return S_Float8E4M3;
-  else if (&Sem == &llvm::APFloat::Float8E4M3FN())
-    return S_Float8E4M3FN;
-  else if (&Sem == &llvm::APFloat::Float8E4M3FNUZ())
-    return S_Float8E4M3FNUZ;
-  else if (&Sem == &llvm::APFloat::Float8E4M3B11FNUZ())
-    return S_Float8E4M3B11FNUZ;
-  else if (&Sem == &llvm::APFloat::Float8E3M4())
-    return S_Float8E3M4;
-  else if (&Sem == &llvm::APFloat::FloatTF32())
-    return S_FloatTF32;
-  else if (&Sem == &llvm::APFloat::Float8E8M0FNU())
-    return S_Float8E8M0FNU;
-  else if (&Sem == &llvm::APFloat::Float8E5M3FNU())
-    return S_Float8E5M3FNU;
-  else if (&Sem == &llvm::APFloat::Float6E3M2FN())
-    return S_Float6E3M2FN;
-  else if (&Sem == &llvm::APFloat::Float6E2M3FN())
-    return S_Float6E2M3FN;
-  else if (&Sem == &llvm::APFloat::Float4E2M1FN())
-    return S_Float4E2M1FN;
-  else
-    llvm_unreachable("Unknown floating semantics");
 }
 
 bool APFloatBase::isRepresentableBy(const fltSemantics &A,
@@ -518,14 +504,15 @@ bool APFloatBase::isLosslesslyConvertibleTo(const fltSemantics &From,
   // PPC double-double cannot be described by a conventional exponent range
   // and precision. In particular, converting it to another semantics drops
   // its low double, so conservatively reject conversions from it.
-  if (&From == &semPPCDoubleDouble)
+  if (From.kind == APFloatBase::S_PPCDoubleDouble)
     return false;
 
   // Converting to PPC double-double is lossless exactly when the value fits
   // in its high double. In other words, the conversion is lossless if the
   // conversion to IEEEdouble is lossless.
-  const fltSemantics &To =
-      &InitialTo == &semPPCDoubleDouble ? semIEEEdouble : InitialTo;
+  const fltSemantics &To = InitialTo.kind == APFloatBase::S_PPCDoubleDouble
+                               ? semIEEEdouble
+                               : InitialTo;
 
   if (!isRepresentableBy(From, To))
     return false;
@@ -1302,7 +1289,7 @@ void IEEEFloat::makeNaN(bool SNaN, bool Negative, const APInt *fill) {
   // For x87 extended precision, we want to make a NaN, not a
   // pseudo-NaN.  Maybe we should expose the ability to make
   // pseudo-NaNs?
-  if (semantics == &APFloatBase::semX87DoubleExtended)
+  if (semantics->kind == APFloatBase::S_x87DoubleExtended)
     APInt::tcSetBit(significand, QNaNBit + 1);
 }
 
@@ -2838,8 +2825,9 @@ APFloat::opStatus IEEEFloat::convert(const fltSemantics &toSemantics,
   int shift = toSemantics.precision - fromSemantics.precision;
 
   bool X86SpecialNan = false;
-  if (&fromSemantics == &APFloatBase::semX87DoubleExtended &&
-      &toSemantics != &APFloatBase::semX87DoubleExtended && category == fcNaN &&
+  if (fromSemantics.kind == APFloatBase::S_x87DoubleExtended &&
+      toSemantics.kind != APFloatBase::S_x87DoubleExtended &&
+      category == fcNaN &&
       (!(*significandParts() & 0x8000000000000000ULL) ||
        !(*significandParts() & 0x4000000000000000ULL))) {
     // x86 has some unusual NaNs which cannot be represented in any other
@@ -2929,7 +2917,7 @@ APFloat::opStatus IEEEFloat::convert(const fltSemantics &toSemantics,
 
       // For x87 extended precision, we want to make a NaN, not a special NaN
       // if the input wasn't special either.
-      if (!X86SpecialNan && semantics == &APFloatBase::semX87DoubleExtended)
+      if (!X86SpecialNan && semantics->kind == APFloatBase::S_x87DoubleExtended)
         APInt::tcSetBit(significandParts(), semantics->precision - 1);
 
       // Convert of sNaN creates qNaN and raises an exception (invalid op).
@@ -3265,7 +3253,7 @@ APFloat::opStatus
 IEEEFloat::roundSignificandWithExponent(const integerPart *decSigParts,
                                         unsigned sigPartCount, int exp,
                                         roundingMode rounding_mode) {
-  fltSemantics calcSemantics = { 32767, -32767, 0, 0 };
+  fltSemantics calcSemantics = {APFloatBase::S_Unknown, 32767, -32767, 0, 0};
   unsigned int power = exp >= 0 ? exp : -exp;
   unsigned int pow5PartCapacity = powerOfFivePartsForExponent(power);
   SmallVector<integerPart, NumPow5PartsOnStack> pow5Parts;
@@ -4787,21 +4775,21 @@ DoubleAPFloat::DoubleAPFloat(const fltSemantics &S)
     : Semantics(&S),
       Floats(new APFloat[2]{APFloat(APFloatBase::semIEEEdouble),
                             APFloat(APFloatBase::semIEEEdouble)}) {
-  assert(Semantics == &APFloatBase::semPPCDoubleDouble);
+  assert(Semantics->kind == APFloatBase::S_PPCDoubleDouble);
 }
 
 DoubleAPFloat::DoubleAPFloat(const fltSemantics &S, uninitializedTag)
     : Semantics(&S), Floats(new APFloat[2]{
                          APFloat(APFloatBase::semIEEEdouble, uninitialized),
                          APFloat(APFloatBase::semIEEEdouble, uninitialized)}) {
-  assert(Semantics == &APFloatBase::semPPCDoubleDouble);
+  assert(Semantics->kind == APFloatBase::S_PPCDoubleDouble);
 }
 
 DoubleAPFloat::DoubleAPFloat(const fltSemantics &S, integerPart I)
     : Semantics(&S),
       Floats(new APFloat[2]{APFloat(APFloatBase::semIEEEdouble, I),
                             APFloat(APFloatBase::semIEEEdouble)}) {
-  assert(Semantics == &APFloatBase::semPPCDoubleDouble);
+  assert(Semantics->kind == APFloatBase::S_PPCDoubleDouble);
 }
 
 DoubleAPFloat::DoubleAPFloat(const fltSemantics &S, const APInt &I)
@@ -4809,16 +4797,16 @@ DoubleAPFloat::DoubleAPFloat(const fltSemantics &S, const APInt &I)
       Floats(new APFloat[2]{
           APFloat(APFloatBase::semIEEEdouble, APInt(64, I.getRawData()[0])),
           APFloat(APFloatBase::semIEEEdouble, APInt(64, I.getRawData()[1]))}) {
-  assert(Semantics == &APFloatBase::semPPCDoubleDouble);
+  assert(Semantics->kind == APFloatBase::S_PPCDoubleDouble);
 }
 
 DoubleAPFloat::DoubleAPFloat(const fltSemantics &S, APFloat &&First,
                              APFloat &&Second)
     : Semantics(&S),
       Floats(new APFloat[2]{std::move(First), std::move(Second)}) {
-  assert(Semantics == &APFloatBase::semPPCDoubleDouble);
-  assert(&Floats[0].getSemantics() == &APFloatBase::semIEEEdouble);
-  assert(&Floats[1].getSemantics() == &APFloatBase::semIEEEdouble);
+  assert(Semantics->kind == APFloatBase::S_PPCDoubleDouble);
+  assert(Floats[0].getSemantics().kind == APFloatBase::S_IEEEdouble);
+  assert(Floats[1].getSemantics().kind == APFloatBase::S_IEEEdouble);
 }
 
 DoubleAPFloat::DoubleAPFloat(const DoubleAPFloat &RHS)
@@ -4826,14 +4814,14 @@ DoubleAPFloat::DoubleAPFloat(const DoubleAPFloat &RHS)
       Floats(RHS.Floats ? new APFloat[2]{APFloat(RHS.Floats[0]),
                                          APFloat(RHS.Floats[1])}
                         : nullptr) {
-  assert(Semantics == &APFloatBase::semPPCDoubleDouble);
+  assert(Semantics->kind == APFloatBase::S_PPCDoubleDouble);
 }
 
 DoubleAPFloat::DoubleAPFloat(DoubleAPFloat &&RHS)
     : Semantics(RHS.Semantics), Floats(RHS.Floats) {
   RHS.Semantics = &APFloatBase::semBogus;
   RHS.Floats = nullptr;
-  assert(Semantics == &APFloatBase::semPPCDoubleDouble);
+  assert(Semantics->kind == APFloatBase::S_PPCDoubleDouble);
 }
 
 DoubleAPFloat &DoubleAPFloat::operator=(const DoubleAPFloat &RHS) {
@@ -4981,12 +4969,12 @@ APFloat::opStatus DoubleAPFloat::addWithSpecial(const DoubleAPFloat &LHS,
 
   APFloat A(LHS.Floats[0]), AA(LHS.Floats[1]), C(RHS.Floats[0]),
       CC(RHS.Floats[1]);
-  assert(&A.getSemantics() == &APFloatBase::semIEEEdouble);
-  assert(&AA.getSemantics() == &APFloatBase::semIEEEdouble);
-  assert(&C.getSemantics() == &APFloatBase::semIEEEdouble);
-  assert(&CC.getSemantics() == &APFloatBase::semIEEEdouble);
-  assert(&Out.Floats[0].getSemantics() == &APFloatBase::semIEEEdouble);
-  assert(&Out.Floats[1].getSemantics() == &APFloatBase::semIEEEdouble);
+  assert(A.getSemantics().kind == APFloatBase::S_IEEEdouble);
+  assert(AA.getSemantics().kind == APFloatBase::S_IEEEdouble);
+  assert(C.getSemantics().kind == APFloatBase::S_IEEEdouble);
+  assert(CC.getSemantics().kind == APFloatBase::S_IEEEdouble);
+  assert(Out.Floats[0].getSemantics().kind == APFloatBase::S_IEEEdouble);
+  assert(Out.Floats[1].getSemantics().kind == APFloatBase::S_IEEEdouble);
   return Out.addImpl(A, AA, C, CC, RM);
 }
 
@@ -5091,7 +5079,7 @@ APFloat::opStatus DoubleAPFloat::multiply(const DoubleAPFloat &RHS,
 
 APFloat::opStatus DoubleAPFloat::divide(const DoubleAPFloat &RHS,
                                         APFloat::roundingMode RM) {
-  assert(Semantics == &APFloatBase::semPPCDoubleDouble &&
+  assert(Semantics->kind == APFloatBase::S_PPCDoubleDouble &&
          "Unexpected Semantics");
   APFloat Tmp(APFloatBase::semPPCDoubleDoubleLegacy, bitcastToAPInt());
   auto Ret = Tmp.divide(
@@ -5101,7 +5089,7 @@ APFloat::opStatus DoubleAPFloat::divide(const DoubleAPFloat &RHS,
 }
 
 APFloat::opStatus DoubleAPFloat::remainder(const DoubleAPFloat &RHS) {
-  assert(Semantics == &APFloatBase::semPPCDoubleDouble &&
+  assert(Semantics->kind == APFloatBase::S_PPCDoubleDouble &&
          "Unexpected Semantics");
   APFloat Tmp(APFloatBase::semPPCDoubleDoubleLegacy, bitcastToAPInt());
   auto Ret = Tmp.remainder(
@@ -5111,7 +5099,7 @@ APFloat::opStatus DoubleAPFloat::remainder(const DoubleAPFloat &RHS) {
 }
 
 APFloat::opStatus DoubleAPFloat::mod(const DoubleAPFloat &RHS) {
-  assert(Semantics == &APFloatBase::semPPCDoubleDouble &&
+  assert(Semantics->kind == APFloatBase::S_PPCDoubleDouble &&
          "Unexpected Semantics");
   APFloat Tmp(APFloatBase::semPPCDoubleDoubleLegacy, bitcastToAPInt());
   auto Ret = Tmp.mod(
@@ -5124,7 +5112,7 @@ APFloat::opStatus
 DoubleAPFloat::fusedMultiplyAdd(const DoubleAPFloat &Multiplicand,
                                 const DoubleAPFloat &Addend,
                                 APFloat::roundingMode RM) {
-  assert(Semantics == &APFloatBase::semPPCDoubleDouble &&
+  assert(Semantics->kind == APFloatBase::S_PPCDoubleDouble &&
          "Unexpected Semantics");
   APFloat Tmp(APFloatBase::semPPCDoubleDoubleLegacy, bitcastToAPInt());
   auto Ret = Tmp.fusedMultiplyAdd(
@@ -5137,7 +5125,7 @@ DoubleAPFloat::fusedMultiplyAdd(const DoubleAPFloat &Multiplicand,
 }
 
 APFloat::opStatus DoubleAPFloat::roundToIntegral(APFloat::roundingMode RM) {
-  assert(Semantics == &APFloatBase::semPPCDoubleDouble &&
+  assert(Semantics->kind == APFloatBase::S_PPCDoubleDouble &&
          "Unexpected Semantics");
   const APFloat &Hi = getFirst();
   const APFloat &Lo = getSecond();
@@ -5289,7 +5277,7 @@ void DoubleAPFloat::makeZero(bool Neg) {
 }
 
 void DoubleAPFloat::makeLargest(bool Neg) {
-  assert(Semantics == &APFloatBase::semPPCDoubleDouble &&
+  assert(Semantics->kind == APFloatBase::S_PPCDoubleDouble &&
          "Unexpected Semantics");
   Floats[0] =
       APFloat(APFloatBase::semIEEEdouble, APInt(64, 0x7fefffffffffffffull));
@@ -5300,14 +5288,14 @@ void DoubleAPFloat::makeLargest(bool Neg) {
 }
 
 void DoubleAPFloat::makeSmallest(bool Neg) {
-  assert(Semantics == &APFloatBase::semPPCDoubleDouble &&
+  assert(Semantics->kind == APFloatBase::S_PPCDoubleDouble &&
          "Unexpected Semantics");
   Floats[0].makeSmallest(Neg);
   Floats[1].makeZero(/* Neg = */ false);
 }
 
 void DoubleAPFloat::makeSmallestNormalized(bool Neg) {
-  assert(Semantics == &APFloatBase::semPPCDoubleDouble &&
+  assert(Semantics->kind == APFloatBase::S_PPCDoubleDouble &&
          "Unexpected Semantics");
   Floats[0] =
       APFloat(APFloatBase::semIEEEdouble, APInt(64, 0x0360000000000000ull));
@@ -5341,7 +5329,7 @@ hash_code hash_value(const DoubleAPFloat &Arg) {
 }
 
 APInt DoubleAPFloat::bitcastToAPInt() const {
-  assert(Semantics == &APFloatBase::semPPCDoubleDouble &&
+  assert(Semantics->kind == APFloatBase::S_PPCDoubleDouble &&
          "Unexpected Semantics");
   uint64_t Data[] = {
       Floats[0].bitcastToAPInt().getRawData()[0],
@@ -5352,7 +5340,7 @@ APInt DoubleAPFloat::bitcastToAPInt() const {
 
 Expected<APFloat::opStatus> DoubleAPFloat::convertFromString(StringRef S,
                                                              roundingMode RM) {
-  assert(Semantics == &APFloatBase::semPPCDoubleDouble &&
+  assert(Semantics->kind == APFloatBase::S_PPCDoubleDouble &&
          "Unexpected Semantics");
   APFloat Tmp(APFloatBase::semPPCDoubleDoubleLegacy);
   auto Ret = Tmp.convertFromString(S, RM);
@@ -5367,7 +5355,7 @@ Expected<APFloat::opStatus> DoubleAPFloat::convertFromString(StringRef S,
 // nextUp must choose the smallest output > input that follows these rules.
 // nexDown must choose the largest output < input that follows these rules.
 APFloat::opStatus DoubleAPFloat::next(bool nextDown) {
-  assert(Semantics == &APFloatBase::semPPCDoubleDouble &&
+  assert(Semantics->kind == APFloatBase::S_PPCDoubleDouble &&
          "Unexpected Semantics");
   // nextDown(x) = -nextUp(-x)
   if (nextDown) {
@@ -5470,7 +5458,7 @@ APFloat::opStatus DoubleAPFloat::next(bool nextDown) {
 APFloat::opStatus DoubleAPFloat::convertToSignExtendedInteger(
     MutableArrayRef<integerPart> Input, unsigned int Width, bool IsSigned,
     roundingMode RM, bool *IsExact) const {
-  assert(Semantics == &APFloatBase::semPPCDoubleDouble &&
+  assert(Semantics->kind == APFloatBase::S_PPCDoubleDouble &&
          "Unexpected Semantics");
 
   // If Hi is not finite, or Lo is zero, the value is entirely represented
@@ -5750,7 +5738,7 @@ unsigned int DoubleAPFloat::convertToHexString(char *DST,
                                                unsigned int HexDigits,
                                                bool UpperCase,
                                                roundingMode RM) const {
-  assert(Semantics == &APFloatBase::semPPCDoubleDouble &&
+  assert(Semantics->kind == APFloatBase::S_PPCDoubleDouble &&
          "Unexpected Semantics");
   return APFloat(APFloatBase::semPPCDoubleDoubleLegacy, bitcastToAPInt())
       .convertToHexString(DST, HexDigits, UpperCase, RM);
@@ -5789,7 +5777,7 @@ bool DoubleAPFloat::isLargest() const {
 }
 
 bool DoubleAPFloat::isInteger() const {
-  assert(Semantics == &APFloatBase::semPPCDoubleDouble &&
+  assert(Semantics->kind == APFloatBase::S_PPCDoubleDouble &&
          "Unexpected Semantics");
   return Floats[0].isInteger() && Floats[1].isInteger();
 }
@@ -5798,7 +5786,7 @@ void DoubleAPFloat::toString(SmallVectorImpl<char> &Str,
                              unsigned FormatPrecision,
                              unsigned FormatMaxPadding,
                              bool TruncateZero) const {
-  assert(Semantics == &APFloatBase::semPPCDoubleDouble &&
+  assert(Semantics->kind == APFloatBase::S_PPCDoubleDouble &&
          "Unexpected Semantics");
   APFloat(APFloatBase::semPPCDoubleDoubleLegacy, bitcastToAPInt())
       .toString(Str, FormatPrecision, FormatMaxPadding, TruncateZero);
@@ -5832,7 +5820,7 @@ int ilogb(const DoubleAPFloat &Arg) {
 
 DoubleAPFloat scalbn(const DoubleAPFloat &Arg, int Exp,
                      APFloat::roundingMode RM) {
-  assert(Arg.Semantics == &APFloatBase::PPCDoubleDouble() &&
+  assert(Arg.Semantics->kind == APFloatBase::S_PPCDoubleDouble &&
          "Unexpected Semantics");
   DoubleAPFloat Result(APFloatBase::PPCDoubleDouble(),
                        scalbn(Arg.Floats[0], Exp, RM),
@@ -5846,7 +5834,7 @@ DoubleAPFloat scalbn(const DoubleAPFloat &Arg, int Exp,
 
 DoubleAPFloat frexp(const DoubleAPFloat &Arg, int &Exp,
                     APFloat::roundingMode RM) {
-  assert(Arg.Semantics == &APFloatBase::PPCDoubleDouble() &&
+  assert(Arg.Semantics->kind == APFloatBase::S_PPCDoubleDouble &&
          "Unexpected Semantics");
 
   // Get the unbiased exponent e of the number, where |Arg| = m * 2^e for m in
@@ -6111,7 +6099,7 @@ APFloat::opStatus APFloat::convert(const fltSemantics &ToSemantics,
     return U.IEEE.convert(ToSemantics, RM, losesInfo);
   if (usesLayout<IEEEFloat>(getSemantics()) &&
       usesLayout<DoubleAPFloat>(ToSemantics)) {
-    assert(&ToSemantics == &APFloatBase::semPPCDoubleDouble);
+    assert(ToSemantics.kind == APFloatBase::S_PPCDoubleDouble);
     auto Ret =
         U.IEEE.convert(APFloatBase::semPPCDoubleDoubleLegacy, RM, losesInfo);
     *this = APFloat(ToSemantics, U.IEEE.bitcastToAPInt());
@@ -6334,7 +6322,7 @@ APFloat::opStatus APFloat::convertToInteger(APSInt &result,
 }
 
 double APFloat::convertToDouble() const {
-  if (&getSemantics() == &APFloatBase::semIEEEdouble)
+  if (getSemantics().kind == APFloatBase::S_IEEEdouble)
     return getIEEE().convertToDouble();
   assert(isRepresentableBy(getSemantics(), semIEEEdouble) &&
          "Float semantics is not representable by IEEEdouble");
@@ -6348,7 +6336,7 @@ double APFloat::convertToDouble() const {
 
 #ifdef HAS_IEE754_FLOAT128
 float128 APFloat::convertToQuad() const {
-  if (&getSemantics() == &APFloatBase::semIEEEquad)
+  if (getSemantics().kind == APFloatBase::S_IEEEquad)
     return getIEEE().convertToQuad();
   assert(isRepresentableBy(getSemantics(), semIEEEquad) &&
          "Float semantics is not representable by IEEEquad");
@@ -6362,7 +6350,7 @@ float128 APFloat::convertToQuad() const {
 #endif
 
 float APFloat::convertToFloat() const {
-  if (&getSemantics() == &APFloatBase::semIEEEsingle)
+  if (getSemantics().kind == APFloatBase::S_IEEEsingle)
     return getIEEE().convertToFloat();
   assert(isRepresentableBy(getSemantics(), semIEEEsingle) &&
          "Float semantics is not representable by IEEEsingle");
@@ -6497,8 +6485,7 @@ std::optional<APFloat> exp(const APFloat &x, RoundingMode rounding_mode,
                            APFloat::opStatus *status) {
 
   if (rounding_mode == APFloatBase::rmNearestTiesToEven) {
-    if (APFloat::SemanticsToEnum(x.getSemantics()) ==
-        APFloatBase::S_IEEEsingle) {
+    if (x.getSemanticsKind() == APFloatBase::S_IEEEsingle) {
       float x_val = x.convertToFloat();
       int exc =
           LIBC_NAMESPACE::shared::check::exp_exceptions(x_val, FE_TONEAREST);
@@ -6514,8 +6501,7 @@ std::optional<APFloat> exp(const APFloat &x, RoundingMode rounding_mode,
       float result = LIBC_NAMESPACE::shared::expf(x_val);
       return APFloat(result);
     }
-    if (APFloat::SemanticsToEnum(x.getSemantics()) ==
-        APFloatBase::S_IEEEdouble) {
+    if (x.getSemanticsKind() == APFloatBase::S_IEEEdouble) {
       double x_val = x.convertToDouble();
       int exc =
           LIBC_NAMESPACE::shared::check::exp_exceptions(x_val, FE_TONEAREST);

@@ -496,15 +496,18 @@ APSInt APFixedPoint::convertToInt(unsigned DstWidth, bool DstSign,
 }
 
 const fltSemantics *APFixedPoint::promoteFloatSemantics(const fltSemantics *S) {
-  if (S == &APFloat::BFloat())
+  switch (APFloat::SemanticsToEnum(*S)) {
+  case APFloat::S_BFloat:
     return &APFloat::IEEEdouble();
-  else if (S == &APFloat::IEEEhalf())
+  case APFloat::S_IEEEhalf:
     return &APFloat::IEEEsingle();
-  else if (S == &APFloat::IEEEsingle())
+  case APFloat::S_IEEEsingle:
     return &APFloat::IEEEdouble();
-  else if (S == &APFloat::IEEEdouble())
+  case APFloat::S_IEEEdouble:
     return &APFloat::IEEEquad();
-  llvm_unreachable("Could not promote float type!");
+  default:
+    llvm_unreachable("Could not promote float type!");
+  }
 }
 
 APFloat APFixedPoint::convertToFloat(const fltSemantics &FloatSema) const {
