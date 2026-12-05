@@ -1980,6 +1980,9 @@ def fprofile_remapping_file_EQ : Joined<["-"], "fprofile-remapping-file=">,
     MetaVarName<"<file>">,
     HelpText<"Use the remappings described in <file> to match the profile data against names in the program">,
     MarshallingInfoString<CodeGenOpts<"ProfileRemappingFile">>;
+def fzos_le_char_mode_EQ : Joined<["-"], "fzos-le-char-mode=">,
+    Group<f_Group>, Visibility<[ClangOption, CC1Option]>, MetaVarName<"<mode>">,
+    HelpText<"Set the default runtime character encoding mode on z/OS: 'ascii' or 'ebcdic'">;
 defm coverage_mapping : BoolFOption<"coverage-mapping",
   CodeGenOpts<"CoverageMapping">, DefaultFalse,
   PosFlag<SetTrue, [], [ClangOption, CC1Option],
@@ -4582,7 +4585,7 @@ def fpass_plugin_EQ : Joined<["-"], "fpass-plugin=">,
   HelpText<"Load pass plugin from a dynamic shared object file (only with new pass manager).">,
   MarshallingInfoStringVector<CodeGenOpts<"PassPlugins">>;
 def fpass_plugin_arg_EQ : Joined<["-"], "fpass-plugin-arg=">,
-  Group<f_Group>, Visibility<[ClangOption, CC1Option]>,
+  Group<f_Group>, Visibility<[ClangOption, CC1Option, FlangOption, FC1Option]>,
   MetaVarName<"<plugin>,<arg>">, Flags<[NoArgumentUnused]>,
   HelpText<"Pass <arg> to the pass plugin named <plugin>">,
   MarshallingInfoStringVector<CodeGenOpts<"PassPluginArgs">>;
