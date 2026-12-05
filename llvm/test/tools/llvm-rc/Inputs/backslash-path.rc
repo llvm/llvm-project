@@ -1,0 +1,5 @@
+1 BITMAP "nested\nested_bitmap.bmp"
+2 BITMAP "nested\\nested_bitmap.bmp"
+3 BITMAP nested\nested_bitmap.bmp
+4 ICON "vista\icon-png.ico"
+5 RCDATA "vista\\webpage1.html"
