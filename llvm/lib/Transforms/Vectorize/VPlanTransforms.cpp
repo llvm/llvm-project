@@ -2861,7 +2861,7 @@ void VPlanTransforms::replaceSymbolicStrides(
     const SCEV *ScevExpr = ExpSCEV.getSCEV();
     const SCEV *NewSCEV =
         SCEVParameterRewriter::rewrite(ScevExpr, SE, RewriteMap);
-    if (NewSCEV == ScevExpr || !SE.isGuaranteedNotToCauseUB(NewSCEV))
+    if (NewSCEV == ScevExpr)
       continue;
     VPValue *NewExp = vputils::getOrCreateVPValueForSCEVExpr(Plan, NewSCEV);
     ExpSCEV.replaceAllUsesWith(NewExp);

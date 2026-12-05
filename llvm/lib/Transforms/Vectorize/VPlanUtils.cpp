@@ -985,8 +985,7 @@ VPValue *VPSCEVExpander::tryToReuseIRValue(const SCEV *S) {
 }
 
 bool VPSCEVExpander::canExpandInIR(const SCEV *S) {
-  return HoistOutOf && SE.isLoopInvariant(S, HoistOutOf) &&
-         SE.isGuaranteedNotToCauseUB(S);
+  return HoistOutOf && SE.isLoopInvariant(S, HoistOutOf);
 }
 
 /// Returns the sums of the operands of \p S invariant in \p L and of the
@@ -1138,8 +1137,7 @@ VPValue *VPSCEVExpander::expandImpl(const SCEV *S) {
       // Make sure the UDiv's divisor is guaranteed to not be zero/poison, to
       // avoid UB.
       Type *Ty = UDiv->getType();
-      bool GuaranteedNotPoison =
-          ScalarEvolution::isGuaranteedNotToBePoison(RHSExpr);
+      bool GuaranteedNotPoison = SE.isGuaranteedNotToBePoison(RHSExpr);
       if (!GuaranteedNotPoison)
         RHS = Builder.createFreeze(RHS, DL);
       if (!SE.isKnownNonZero(RHSExpr) || !GuaranteedNotPoison)
