@@ -229,7 +229,7 @@ public:
   }
 
   void reportDanglingGlobal(const Expr *IssueExpr,
-                            const VarDecl *DanglingGlobal,
+                            GlobalEscapeTarget DanglingGlobal,
                             const Expr *MovedExpr, SourceLocation ExpiryLoc,
                             llvm::ArrayRef<const Expr *> ExprChain,
                             bool IsMain = false) override {
@@ -242,22 +242,16 @@ public:
                          : diag::warn_lifetime_safety_dangling_global;
     }
 
+    const auto *GlobalVD = dyn_cast<const VarDecl *>(DanglingGlobal);
     S.Diag(IssueExpr->getExprLoc(), DiagID)
-        << getDiagSubjectDescription(IssueExpr)
-        << getDiagSubjectDescription(DanglingGlobal)
+        << getDiagSubjectDescription(IssueExpr) << (GlobalVD != nullptr)
+        << (GlobalVD ? getDiagSubjectDescription(GlobalVD) : std::string())
         << IssueExpr->getSourceRange();
     if (MovedExpr)
       S.Diag(MovedExpr->getExprLoc(), diag::note_lifetime_safety_moved_here)
           << MovedExpr->getSourceRange();
     reportAliasingChain(ExprChain);
-    if (DanglingGlobal->isStaticLocal() || DanglingGlobal->isStaticDataMember())
-      S.Diag(DanglingGlobal->getLocation(),
-             diag::note_lifetime_safety_dangling_static_here)
-          << DanglingGlobal->getEndLoc();
-    else
-      S.Diag(DanglingGlobal->getLocation(),
-             diag::note_lifetime_safety_dangling_global_here)
-          << DanglingGlobal->getEndLoc();
+    reportGlobalEscapeNote(DanglingGlobal, /*IsNoescape=*/false);
   }
 
   void
@@ -310,45 +304,37 @@ public:
   }
 
   void
-  reportInvalidatedGlobal(const Expr *IssueExpr, const VarDecl *DanglingGlobal,
+  reportInvalidatedGlobal(const Expr *IssueExpr,
+                          GlobalEscapeTarget DanglingGlobal,
                           const Expr *InvalidationExpr,
                           llvm::ArrayRef<const Expr *> ExprChain) override {
     std::string InvalidatedSubject = getDiagSubjectDescription(IssueExpr);
+    const auto *GlobalVD = dyn_cast<const VarDecl *>(DanglingGlobal);
     S.Diag(IssueExpr->getExprLoc(),
            diag::warn_lifetime_safety_invalidated_global)
-        << InvalidatedSubject << getDiagSubjectDescription(DanglingGlobal)
+        << InvalidatedSubject << (GlobalVD != nullptr)
+        << (GlobalVD ? getDiagSubjectDescription(GlobalVD) : std::string())
         << IssueExpr->getSourceRange();
     reportInvalidationSite(InvalidationExpr, InvalidatedSubject);
     reportAliasingChain(ExprChain);
-    if (DanglingGlobal->isStaticLocal() || DanglingGlobal->isStaticDataMember())
-      S.Diag(DanglingGlobal->getLocation(),
-             diag::note_lifetime_safety_dangling_static_here)
-          << DanglingGlobal->getEndLoc();
-    else
-      S.Diag(DanglingGlobal->getLocation(),
-             diag::note_lifetime_safety_dangling_global_here)
-          << DanglingGlobal->getEndLoc();
+    reportGlobalEscapeNote(DanglingGlobal, /*IsNoescape=*/false);
   }
 
   void
-  reportInvalidatedGlobal(const ParmVarDecl *PVD, const VarDecl *DanglingGlobal,
+  reportInvalidatedGlobal(const ParmVarDecl *PVD,
+                          GlobalEscapeTarget DanglingGlobal,
                           const Expr *InvalidationExpr,
                           llvm::ArrayRef<const Expr *> ExprChain) override {
     std::string InvalidatedSubject = getDiagSubjectDescription(PVD);
+    const auto *GlobalVD = dyn_cast<const VarDecl *>(DanglingGlobal);
     S.Diag(PVD->getSourceRange().getBegin(),
            diag::warn_lifetime_safety_invalidated_global)
-        << InvalidatedSubject << getDiagSubjectDescription(DanglingGlobal)
+        << InvalidatedSubject << (GlobalVD != nullptr)
+        << (GlobalVD ? getDiagSubjectDescription(GlobalVD) : std::string())
         << PVD->getSourceRange();
     reportInvalidationSite(InvalidationExpr, InvalidatedSubject);
     reportAliasingChain(ExprChain);
-    if (DanglingGlobal->isStaticLocal() || DanglingGlobal->isStaticDataMember())
-      S.Diag(DanglingGlobal->getLocation(),
-             diag::note_lifetime_safety_dangling_static_here)
-          << DanglingGlobal->getEndLoc();
-    else
-      S.Diag(DanglingGlobal->getLocation(),
-             diag::note_lifetime_safety_dangling_global_here)
-          << DanglingGlobal->getEndLoc();
+    reportGlobalEscapeNote(DanglingGlobal, /*IsNoescape=*/false);
   }
 
   void suggestLifetimeboundToParmVar(WarningScope Scope,
@@ -579,18 +565,11 @@ public:
   }
 
   void reportNoescapeViolation(const ParmVarDecl *ParmWithNoescape,
-                               const VarDecl *EscapeGlobal) override {
+                               GlobalEscapeTarget EscapeGlobal) override {
     S.Diag(ParmWithNoescape->getBeginLoc(),
            diag::warn_lifetime_safety_noescape_escapes)
         << ParmWithNoescape->getSourceRange();
-    if (EscapeGlobal->isStaticLocal() || EscapeGlobal->isStaticDataMember())
-      S.Diag(EscapeGlobal->getLocation(),
-             diag::note_lifetime_safety_escapes_to_static_storage_here)
-          << EscapeGlobal->getEndLoc();
-    else
-      S.Diag(EscapeGlobal->getLocation(),
-             diag::note_lifetime_safety_escapes_to_global_here)
-          << EscapeGlobal->getEndLoc();
+    reportGlobalEscapeNote(EscapeGlobal, /*IsNoescape=*/true);
   }
 
   void reportNoescapeViolation(const ParmVarDecl *ParmWithNoescape,
@@ -607,6 +586,25 @@ public:
   }
 
 private:
+  void reportGlobalEscapeNote(GlobalEscapeTarget Target, bool IsNoescape) {
+    if (const auto *VD = dyn_cast<const VarDecl *>(Target)) {
+      bool IsStatic = VD->isStaticLocal() || VD->isStaticDataMember();
+      unsigned NoteID =
+          IsNoescape
+              ? (IsStatic
+                     ? diag::note_lifetime_safety_escapes_to_static_storage_here
+                     : diag::note_lifetime_safety_escapes_to_global_here)
+              : (IsStatic ? diag::note_lifetime_safety_dangling_static_here
+                          : diag::note_lifetime_safety_dangling_global_here);
+      S.Diag(VD->getLocation(), NoteID) << VD->getEndLoc();
+      return;
+    }
+    const auto *CaptureExpr = cast<const Expr *>(Target);
+    S.Diag(CaptureExpr->getExprLoc(),
+           diag::note_lifetime_safety_captured_by_global_here)
+        << CaptureExpr->getSourceRange();
+  }
+
   // Returns true if the expression frees memory: a `delete` expression or a
   // call to a freeing function (e.g. annotated with `ownership_takes`).
   static bool isFreeingExpr(const Expr *InvalidationExpr) {

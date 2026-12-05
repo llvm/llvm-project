@@ -70,10 +70,10 @@ struct Origin {
       : ID(ID), Ptr(E), Ty(QT), NamesDeclStorage(NamesDeclStorage) {}
 
   const clang::ValueDecl *getDecl() const {
-    return dyn_cast<const clang::ValueDecl *>(Ptr);
+    return dyn_cast_if_present<const clang::ValueDecl *>(Ptr);
   }
   const clang::Expr *getExpr() const {
-    return dyn_cast<const clang::Expr *>(Ptr);
+    return dyn_cast_if_present<const clang::Expr *>(Ptr);
   }
 };
 
@@ -158,6 +158,15 @@ public:
   /// Wraps an existing OriginID in a new single-element OriginList, so a fact
   /// can refer to a single level of an existing OriginList.
   OriginList *createSingleOriginList(OriginID OID);
+
+  /// Creates an anonymous origin not tied to a declaration or expression
+  /// (e.g. a sink for `[[clang::lifetime_capture_by_global]]`).
+  OriginID createSyntheticOrigin() {
+    OriginID NewID = getNextOriginID();
+    AllOrigins.emplace_back(NewID, static_cast<const ValueDecl *>(nullptr),
+                            /*QT=*/nullptr, /*NamesDeclStorage=*/false);
+    return NewID;
+  }
 
   /// Returns the OriginList for the implicit 'this' parameter if the current
   /// declaration is an instance method.

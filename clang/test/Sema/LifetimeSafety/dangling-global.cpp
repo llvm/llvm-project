@@ -202,6 +202,8 @@ void store_local_in_global_under_constant_condition() {
   }
 }
 
+void capture_global_view(std::string_view sv [[clang::lifetime_capture_by_global]]);
+
 int main() {
   int local = 0;
   global = &local; // expected-warning {{stack memory associated with local variable 'local' escapes to the global variable 'global' which will dangle after main returns}}
@@ -209,5 +211,9 @@ int main() {
   std::string s;
   global_view = s; // expected-warning-re {{stack memory associated with local variable 's' may escape to the global variable 'global_view' which will dangle{{.*}} may have been moved}}
   takeString(std::move(s)); //expected-note {{potentially moved here}}
+
+  std::string s2;
+  capture_global_view(s2); // expected-warning {{stack memory associated with local variable 's2' escapes to global storage which will dangle after main returns}} \
+                           // expected-note {{captured by global storage here}}
   return 0;
 }

@@ -282,6 +282,14 @@ void free_captured_by_global(const int &x [[clang::lifetime_capture_by_global]])
   global = &x;
 }
 
+void sink_global(const int &x [[clang::lifetime_capture_by_global]]);
+void free_into_global_call(Cap &c, const int &x [[clang::lifetime_capture_by(c)]]) { // expected-warning {{'x' is captured by global storage but is not marked [[clang::lifetime_capture_by_global]]}}
+  sink_global(x);
+}
+void free_into_global_call_ok(const int &x [[clang::lifetime_capture_by_global]]) {
+  sink_global(x);
+}
+
 void deprecated_global(const int &x [[clang::lifetime_capture_by(global)]]) { // expected-warning {{'lifetime_capture_by(global)' is deprecated; use 'lifetime_capture_by_global' instead}}
   global = &x;
 }

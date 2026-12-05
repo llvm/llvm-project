@@ -349,26 +349,91 @@ void test() {
 // ****************************************************************************
 namespace capture_by_global_unknown {
 void captureByGlobal(std::string_view s [[clang::lifetime_capture_by_global]]);
+void captureByGlobalRef(const std::string &s [[clang::lifetime_capture_by_global]]);
+void captureByGlobalViewRef(const std::string_view &s [[clang::lifetime_capture_by_global]]);
+template <typename F>
+void captureCallbackByGlobal(F f [[clang::lifetime_capture_by_global]]) {
+  (void)f;
+}
 void captureByUnknown(std::string_view s [[clang::lifetime_capture_by_unknown]]);
 
 std::string_view getLifetimeBoundView(const std::string& s [[clang::lifetimebound]]);
 
-// FIXME: Add support for capture by global and unknown in -Wlifetime-safety
-void test() {
+std::string g_string;
+
+struct SelfRegistering {
+  void registerSelf() [[clang::lifetime_capture_by_global]];
+};
+
+void test(bool cond, std::string by_val_param) {
   std::string_view local_string_view;
   std::string local_string;
   // capture by global.
-  captureByGlobal(std::string()); // expected-warning {{object whose reference is captured will be destroyed at the end of the full-expression}}
-  captureByGlobal(getLifetimeBoundView(std::string())); // expected-warning {{object whose reference is captured will be destroyed at the end of the full-expression}}
-  captureByGlobal(local_string);
+  captureByGlobal(std::string()); // expected-warning {{object whose reference is captured will be destroyed at the end of the full-expression}} \
+                                  // cfg-warning {{stack memory associated with temporary object escapes to global storage which will dangle}} \
+                                  // cfg-note {{captured by global storage here}}
+  captureByGlobal(getLifetimeBoundView(std::string())); // expected-warning {{object whose reference is captured will be destroyed at the end of the full-expression}} \
+                                                        // cfg-warning {{stack memory associated with temporary object escapes to global storage which will dangle}} \
+                                                        // cfg-note {{result of call to 'getLifetimeBoundView' aliases the storage of temporary object because parameter 's' is marked as lifetimebound}} \
+                                                        // cfg-note {{captured by global storage here}}
+  captureByGlobal(local_string); // cfg-warning {{stack memory associated with local variable 'local_string' escapes to global storage which will dangle}} \
+                                 // cfg-note {{captured by global storage here}}
   captureByGlobal(local_string_view);
+  captureByGlobal("literal");
+  captureByGlobal(g_string);
+  static std::string static_string;
+  captureByGlobal(static_string);
 
-  // capture by unknown.
+  captureByGlobal(by_val_param); // cfg-warning {{stack memory associated with parameter 'by_val_param' escapes to global storage which will dangle}} \
+                                 // cfg-note {{captured by global storage here}}
+
+  std::string local_ref_target;
+  captureByGlobalRef(local_ref_target); // cfg-warning {{stack memory associated with local variable 'local_ref_target' escapes to global storage which will dangle}} \
+                                        // cfg-note {{captured by global storage here}}
+  captureByGlobalRef(std::string()); // expected-warning {{object whose reference is captured will be destroyed at the end of the full-expression}} \
+                                     // cfg-warning {{stack memory associated with temporary object escapes to global storage which will dangle}} \
+                                     // cfg-note {{captured by global storage here}}
+  captureByGlobalRef(g_string);
+
+  std::string view_ref_backing;
+  captureByGlobalViewRef(view_ref_backing); // cfg-warning {{stack memory associated with local variable 'view_ref_backing' escapes to global storage which will dangle}} \
+                                            // cfg-note {{captured by global storage here}}
+  captureByGlobalViewRef("literal");
+  captureByGlobalViewRef(g_string);
+
+  if (cond) {
+    std::string inner;
+    captureByGlobal(inner); // cfg-warning {{stack memory associated with local variable 'inner' escapes to global storage which will dangle}} \
+                            // cfg-note {{captured by global storage here}}
+  }
+
+  SelfRegistering sr;
+  sr.registerSelf(); // cfg-warning {{stack memory associated with local variable 'sr' escapes to global storage which will dangle}} \
+                     // cfg-note {{captured by global storage here}}
+
+  int x = 0;
+  captureCallbackByGlobal([&x]() { (void)x; }); // cfg-warning {{stack memory associated with local variable 'x' escapes to global storage which will dangle}} \
+                                                // cfg-note {{captured by global storage here}}
+  int y = 0;
+  int *p = &y; // cfg-warning {{stack memory associated with local variable 'y' escapes to global storage which will dangle}}
+  captureCallbackByGlobal([p]() { (void)p; }); // cfg-note {{local variable 'p' aliases the storage of local variable 'y'}} \
+                                               // cfg-note {{captured by global storage here}}
+  captureCallbackByGlobal([x]() { (void)x; });
+  captureCallbackByGlobal([]() {});
+
+  // FIXME: Add support for capture by unknown in -Wlifetime-safety
   captureByUnknown(std::string()); // expected-warning {{object whose reference is captured will be destroyed at the end of the full-expression}}
   captureByUnknown(getLifetimeBoundView(std::string())); // expected-warning {{object whose reference is captured will be destroyed at the end of the full-expression}}
   captureByUnknown(local_string);
   captureByUnknown(local_string_view);
 }
+
+struct CaptureThisOk {
+  int m = 0;
+  void run() {
+    captureCallbackByGlobal([this]() { (void)m; });
+  }
+};
 } // namespace capture_by_global_unknown
 
 // ****************************************************************************
