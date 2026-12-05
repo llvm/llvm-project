@@ -2915,6 +2915,7 @@ cc_binary(
     deps = [
         ":basic",
         ":config",
+        ":driver",
         ":frontend",
         ":interpreter",
         ":lex",
