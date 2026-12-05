@@ -104,13 +104,15 @@ def hlfir_DeclareOp
       Builtin_StringAttr:$uniq_name,
       OptionalAttr<fir_FortranVariableFlagsAttr>:$fortran_attrs,
       OptionalAttr<cuf_DataAttributeAttr>:$data_attr,
-      OptionalAttr<UnitAttr>:$skip_rebox, OptionalAttr<UI32Attr>:$dummy_arg_no);
+      OptionalAttr<UnitAttr>:$skip_rebox, OptionalAttr<UI32Attr>:$dummy_arg_no,
+      Optional<fir_DummyScopeType>:$scope);
 
   let results = (outs AnyFortranVariable, AnyRefOrBoxLike);
 
   let assemblyFormat = [{
     $memref (`(` $shape^ `)`)? (`typeparams` $typeparams^)?
     (`dummy_scope` $dummy_scope^ (`arg` $dummy_arg_no^)?)?
+    (`scope` $scope^)?
     (`storage` `(` $storage^ `[` $storage_offset `]` `)`)?
     (`skip_rebox` $skip_rebox^)?
     `uniq_name` `(` $uniq_name `)`
@@ -127,7 +129,8 @@ def hlfir_DeclareOp
       CArg<"std::uint64_t", "0">:$storage_offset,
       CArg<"fir::FortranVariableFlagsAttr", "{}">:$fortran_attrs,
       CArg<"cuf::DataAttributeAttr", "{}">:$data_attr,
-      CArg<"unsigned", "0">:$dummy_arg_no)>];
+      CArg<"unsigned", "0">:$dummy_arg_no,
+      CArg<"mlir::Value", "{}">:$scope)>];
 
   let extraClassDeclaration = [{
     /// Get the variable original base (same as input). It lacks
@@ -140,6 +143,16 @@ def hlfir_DeclareOp
     /// Override FortranVariableInterface default implementation
     mlir::Value getBase() {
       return getResult(0);
+    }
+
+    /// Return the fir.dummy_scope value that identifies the procedure
+    /// instance owning this declaration: the dummy_scope operand for a dummy
+    /// argument, the scope operand otherwise. Return a null value if the
+    /// declaration does not carry an explicit scope.
+    mlir::Value getExplicitScope() {
+      if (mlir::Value dummyScope = getDummyScope())
+        return dummyScope;
+      return getScope();
     }
 
     /// Given a FIR memory type, and information about non default lower

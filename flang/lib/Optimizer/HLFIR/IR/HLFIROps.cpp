@@ -295,12 +295,15 @@ updateDeclaredInputTypeWithVolatility(mlir::Type inputType, mlir::Value memref,
   return std::make_pair(inputType, memref);
 }
 
-void hlfir::DeclareOp::build(
-    mlir::OpBuilder &builder, mlir::OperationState &result, mlir::Value memref,
-    llvm::StringRef uniq_name, mlir::Value shape, mlir::ValueRange typeparams,
-    mlir::Value dummy_scope, mlir::Value storage, std::uint64_t storage_offset,
-    fir::FortranVariableFlagsAttr fortran_attrs,
-    cuf::DataAttributeAttr data_attr, unsigned dummy_arg_no) {
+void hlfir::DeclareOp::build(mlir::OpBuilder &builder,
+                             mlir::OperationState &result, mlir::Value memref,
+                             llvm::StringRef uniq_name, mlir::Value shape,
+                             mlir::ValueRange typeparams,
+                             mlir::Value dummy_scope, mlir::Value storage,
+                             std::uint64_t storage_offset,
+                             fir::FortranVariableFlagsAttr fortran_attrs,
+                             cuf::DataAttributeAttr data_attr,
+                             unsigned dummy_arg_no, mlir::Value scope) {
   auto nameAttr = builder.getStringAttr(uniq_name);
   mlir::Type inputType = memref.getType();
   bool hasExplicitLbs = hasExplicitLowerBounds(shape);
@@ -316,7 +319,8 @@ void hlfir::DeclareOp::build(
     argNoAttr = builder.getUI32IntegerAttr(dummy_arg_no);
   build(builder, result, {hlfirVariableType, firVarType}, memref, shape,
         typeparams, dummy_scope, storage, storage_offset, nameAttr,
-        fortran_attrs, data_attr, /*skip_rebox=*/mlir::UnitAttr{}, argNoAttr);
+        fortran_attrs, data_attr, /*skip_rebox=*/mlir::UnitAttr{}, argNoAttr,
+        scope);
 }
 
 llvm::LogicalResult hlfir::DeclareOp::verify() {
