@@ -197,3 +197,14 @@ Cyclic joining with more than two threads is not detected.
 Concurrent and repeated joinings on the same thread are faulty behaviors, because
 target thread's TLS may already be torn down. `EINVAL` may be returned if
 multiple joinings occur on the same thread but it is not guaranteed to observe.
+
+### `prctl` with Fewer Optional Arguments than It Reads
+
+The Linux `prctl` function is declared variadic, and many options use fewer than
+four optional arguments. Reading a variadic argument that the caller did not pass
+is undefined behavior. LLVM's libc always reads four `unsigned long` arguments and
+passes them to the syscall, matching glibc and musl. This avoids a per-option
+argument table that would need to track the kernel, including options added later.
+Arguments the caller did not pass reach the kernel with arbitrary values. Many
+options reject nonzero unused arguments with `EINVAL` (for example, `PR_GET_NO_NEW_PRIVS`), 
+so callers should pass explicit zeros.
