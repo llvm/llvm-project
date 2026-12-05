@@ -647,8 +647,8 @@ void PISATargetLowering::emitExpandAtomicRMW(AtomicRMWInst *A) const {
   IR.SetInsertPoint(JoinBB->begin());
   PHINode *Res = IR.CreatePHI(A->getType(), 2);
 
-  std::function<void(BasicBlock *, unsigned)> EmitArm =
-      [&](BasicBlock *BB, unsigned AS) {
+  std::function<void(BasicBlock *, unsigned)> EmitArm = [&](BasicBlock *BB,
+                                                            unsigned AS) {
     IR.SetInsertPoint(BB);
     Value *Cast = IR.CreateAddrSpaceCast(A->getPointerOperand(),
                                          PointerType::get(Ctx, AS));

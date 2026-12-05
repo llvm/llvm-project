@@ -35,7 +35,8 @@ PISARegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
 
   const MachineFunction &MF = *MI.getParent()->getParent();
   const MachineRegisterInfo &MRI = MF.getRegInfo();
-  const PISARegisterInfo *TRI = MF.getSubtarget<PISASubtarget>().getRegisterInfo();
+  const PISARegisterInfo *TRI =
+      MF.getSubtarget<PISASubtarget>().getRegisterInfo();
 
   SmallVector<const ValueMapping *, 8> OpdsMapping(MI.getNumOperands());
 
@@ -43,8 +44,7 @@ PISARegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
     const MachineOperand &MO = MI.getOperand(Idx);
 
     if (MO.isReg() && MO.getReg().isValid()) {
-      unsigned Size =
-          TRI->getRegSizeInBits(MO.getReg(), MRI).getFixedValue();
+      unsigned Size = TRI->getRegSizeInBits(MO.getReg(), MRI).getFixedValue();
       OpdsMapping[Idx] = &getValueMapping(0, Size, PISA::RegistersRegBank);
     }
   }

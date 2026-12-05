@@ -237,7 +237,8 @@ void PISAPostLegalizerCombinerImpl::applyBuildVectorWithConstants(
 
   for (unsigned I = MI.getNumOperands() - 1; I > 0; I--) {
     Register Reg = MI.getOperand(I).getReg();
-    std::optional<ValueAndVReg> CValue = getAnyConstantVRegValWithLookThrough(Reg, MRI);
+    std::optional<ValueAndVReg> CValue =
+        getAnyConstantVRegValWithLookThrough(Reg, MRI);
     assert(CValue.has_value() && "expected const vreg val");
     APInt IValue = CValue->Value;
     Value <<= EltSize;
@@ -258,11 +259,13 @@ void PISAPostLegalizerCombinerImpl::applyBuildVectorWithConstants(
 // => S = sel.? RHS, LHS, A
 bool PISAPostLegalizerCombinerImpl::matchCompareSelect(MachineInstr *MI) const {
   MachineInstr *SelectMI = MI;
-  MachineInstr *CmpMI = getDefIgnoringCopies(SelectMI->getOperand(1).getReg(), MRI);
+  MachineInstr *CmpMI =
+      getDefIgnoringCopies(SelectMI->getOperand(1).getReg(), MRI);
   if (CmpMI->getOpcode() == TargetOpcode::G_ICMP) {
     unsigned CC = CmpMI->getOperand(1).getPredicate();
     Register CReg = CmpMI->getOperand(3).getReg();
-    std::optional<ValueAndVReg> CVal = getIConstantVRegValWithLookThrough(CReg, MRI);
+    std::optional<ValueAndVReg> CVal =
+        getIConstantVRegValWithLookThrough(CReg, MRI);
     if (CVal.has_value() && (CVal->Value == 0) &&
         ((CC == CmpInst::ICMP_EQ) || (CC == CmpInst::ICMP_NE))) {
       LLT CmpTy = MRI.getType(CmpMI->getOperand(2).getReg());
@@ -278,12 +281,13 @@ bool PISAPostLegalizerCombinerImpl::matchCompareSelect(MachineInstr *MI) const {
 }
 void PISAPostLegalizerCombinerImpl::applyCompareSelect(MachineInstr *MI) const {
   MachineInstr *SelectMI = MI;
-  MachineInstr *CmpMI = getDefIgnoringCopies(SelectMI->getOperand(1).getReg(), MRI);
+  MachineInstr *CmpMI =
+      getDefIgnoringCopies(SelectMI->getOperand(1).getReg(), MRI);
   unsigned CC = CmpMI->getOperand(1).getPredicate();
   Register DstReg = SelectMI->getOperand(0).getReg();
   MachineInstrBuilder MIB = B.buildInstr(PISA::G_PISA_SELECT)
-                 .addDef(DstReg)
-                 .add(CmpMI->getOperand(2));
+                                .addDef(DstReg)
+                                .add(CmpMI->getOperand(2));
   if (CC == CmpInst::ICMP_NE)
     MIB.add(SelectMI->getOperand(2)).add(SelectMI->getOperand(3));
   else
@@ -447,8 +451,8 @@ bool PISAPostLegalizerCombinerImpl::matchFDivToRcpFMul(
 
   MatchInfo = [=](MachineIRBuilder &B) {
     MachineInstrBuilder Rcp = B.buildIntrinsic(Intrinsic::pisa_frcp, {DstTy})
-                   .addUse(Src1Reg)
-                   .setMIFlags(Flags);
+                                  .addUse(Src1Reg)
+                                  .setMIFlags(Flags);
 
     // A / B -> A * RCP(B)
     B.buildFMul(DstReg, Src0Reg, Rcp, Flags);
@@ -590,7 +594,8 @@ bool PISAPostLegalizerCombinerImpl::matchExtractAllToBuildVector(
     }
 
     Register IndexReg = ExtractMI.getOperand(2).getReg();
-    std::optional<ValueAndVReg> CValue = getIConstantVRegValWithLookThrough(IndexReg, MRI);
+    std::optional<ValueAndVReg> CValue =
+        getIConstantVRegValWithLookThrough(IndexReg, MRI);
     if (!CValue.has_value() || CValue->Value != (I - 1)) {
       AllExtracts = false;
       break;
@@ -711,16 +716,16 @@ bool PISAPostLegalizerCombinerImpl::matchShiftSubToBfe(
     return false;
 
   std::function<std::function<void(MachineIRBuilder &)>(Register, Register,
-                                                         Register)>
-      MakeApplyHandler = [&ShrMI](Register Data, Register Width,
-                                  Register Offset) {
-    return [&ShrMI, Data, Width, Offset](MachineIRBuilder &B) {
-      B.buildIntrinsic(Intrinsic::pisa_ubfe, {ShrMI.getOperand(0)})
-          .addUse(Data)
-          .addUse(Width)
-          .addUse(Offset);
-    };
-  };
+                                                        Register)>
+      MakeApplyHandler =
+          [&ShrMI](Register Data, Register Width, Register Offset) {
+            return [&ShrMI, Data, Width, Offset](MachineIRBuilder &B) {
+              B.buildIntrinsic(Intrinsic::pisa_ubfe, {ShrMI.getOperand(0)})
+                  .addUse(Data)
+                  .addUse(Width)
+                  .addUse(Offset);
+            };
+          };
 
   constexpr int64_t ShiftInstMask = 0x1f;
 
@@ -1006,7 +1011,8 @@ void PISAPostLegalizerCombinerImpl::applyV2i1ZextToBfeBfi(
     B.buildInstr(TargetOpcode::G_TRUNC).addDef(StoreInput).addUse(BfiRes);
 
     MRI->setType(StoreInput, I16);
-    for (MachineMemOperand *MemOp : MRI->use_instr_nodbg_begin(StoreInput)->memoperands())
+    for (MachineMemOperand *MemOp :
+         MRI->use_instr_nodbg_begin(StoreInput)->memoperands())
       MemOp->setType(I16);
   } else {
     // We either have multiple users or the following user is not a G_STORE
@@ -1040,7 +1046,8 @@ bool PISAPostLegalizerCombinerImpl::matchAndSelect(
   if ((Const0->Value != 0) || (Const1->Value != 1))
     return false;
 
-  MachineInstr &AndMI = *getDefIgnoringCopies(SelectMI.getOperand(1).getReg(), MRI);
+  MachineInstr &AndMI =
+      *getDefIgnoringCopies(SelectMI.getOperand(1).getReg(), MRI);
   if (AndMI.getOpcode() != TargetOpcode::G_AND)
     return false;
   std::optional<ValueAndVReg> AndConst =
@@ -1239,8 +1246,9 @@ bool PISAPostLegalizerCombinerImpl::matchBuildVectorConcatSubvectors(
     const MachineInstr *Unmerge = nullptr;
     Register SrcReg;
     for (unsigned J = 0; J < M; ++J) {
-      std::optional<DefinitionAndSourceRegister> Def = getDefSrcRegIgnoringCopies(
-          MI.getOperand(1 + G * M + J).getReg(), MRI);
+      std::optional<DefinitionAndSourceRegister> Def =
+          getDefSrcRegIgnoringCopies(MI.getOperand(1 + G * M + J).getReg(),
+                                     MRI);
       if (!Def)
         return false;
       const MachineInstr *D = Def->MI;
@@ -1497,7 +1505,8 @@ bool PISAPostLegalizerCombinerImpl::matchShiftTrueFalse(
     return false;
 
   std::function<bool(Register)> Match = [&](Register Reg) {
-    std::optional<ValueAndVReg> CValue = getIConstantVRegValWithLookThrough(Reg, MRI);
+    std::optional<ValueAndVReg> CValue =
+        getIConstantVRegValWithLookThrough(Reg, MRI);
     if (CValue.has_value())
       return CValue->Value.isZero() || CValue->Value.isAllOnes();
 
@@ -1561,28 +1570,26 @@ bool PISAPostLegalizerCombinerImpl::matchAddInt8Reduction(
   std::array<Register, 4> Srcs;
   // Match a balanced or left-associated sum of four G_ANYEXT or G_ZEXT
   // inputs.
-  if (!mi_match(MI, MRI,
-                m_any_of(m_GAdd(
-                             m_OneUse(m_GAdd(
-                                 m_any_of(m_GAnyExt(m_Reg(Srcs[0])),
-                                          m_GZExt(m_Reg(Srcs[0]))),
-                                 m_any_of(m_GAnyExt(m_Reg(Srcs[1])),
-                                          m_GZExt(m_Reg(Srcs[1]))))),
-                             m_OneUse(m_GAdd(
-                                 m_any_of(m_GAnyExt(m_Reg(Srcs[2])),
-                                          m_GZExt(m_Reg(Srcs[2]))),
-                                 m_any_of(m_GAnyExt(m_Reg(Srcs[3])),
-                                          m_GZExt(m_Reg(Srcs[3])))))),
-                         m_GAdd(m_OneUse(m_GAdd(
-                                    m_OneUse(m_GAdd(
-                                        m_any_of(m_GAnyExt(m_Reg(Srcs[0])),
-                                                 m_GZExt(m_Reg(Srcs[0]))),
-                                        m_any_of(m_GAnyExt(m_Reg(Srcs[1])),
-                                                 m_GZExt(m_Reg(Srcs[1]))))),
-                                    m_any_of(m_GAnyExt(m_Reg(Srcs[2])),
-                                             m_GZExt(m_Reg(Srcs[2]))))),
-                                m_any_of(m_GAnyExt(m_Reg(Srcs[3])),
-                                         m_GZExt(m_Reg(Srcs[3])))))))
+  if (!mi_match(
+          MI, MRI,
+          m_any_of(
+              m_GAdd(m_OneUse(m_GAdd(m_any_of(m_GAnyExt(m_Reg(Srcs[0])),
+                                              m_GZExt(m_Reg(Srcs[0]))),
+                                     m_any_of(m_GAnyExt(m_Reg(Srcs[1])),
+                                              m_GZExt(m_Reg(Srcs[1]))))),
+                     m_OneUse(m_GAdd(m_any_of(m_GAnyExt(m_Reg(Srcs[2])),
+                                              m_GZExt(m_Reg(Srcs[2]))),
+                                     m_any_of(m_GAnyExt(m_Reg(Srcs[3])),
+                                              m_GZExt(m_Reg(Srcs[3])))))),
+              m_GAdd(m_OneUse(m_GAdd(
+                         m_OneUse(m_GAdd(m_any_of(m_GAnyExt(m_Reg(Srcs[0])),
+                                                  m_GZExt(m_Reg(Srcs[0]))),
+                                         m_any_of(m_GAnyExt(m_Reg(Srcs[1])),
+                                                  m_GZExt(m_Reg(Srcs[1]))))),
+                         m_any_of(m_GAnyExt(m_Reg(Srcs[2])),
+                                  m_GZExt(m_Reg(Srcs[2]))))),
+                     m_any_of(m_GAnyExt(m_Reg(Srcs[3])),
+                              m_GZExt(m_Reg(Srcs[3])))))))
     return false;
 
   // All registers must be unique.
@@ -1682,8 +1689,7 @@ void PISAPostLegalizerCombinerImpl::applyUnmergeBitcastBuildVectorToBitcast(
 // These are execution barriers, not memory ordering fences, and should
 // be preserved.
 static bool isSubgroupFence(const MachineInstr &MI) {
-  SyncScope::ID ScopeID =
-      static_cast<SyncScope::ID>(MI.getOperand(1).getImm());
+  SyncScope::ID ScopeID = static_cast<SyncScope::ID>(MI.getOperand(1).getImm());
   if (ScopeID == SyncScope::SingleThread)
     return true;
   LLVMContext &Ctx = MI.getMF()->getFunction().getContext();
@@ -1696,8 +1702,7 @@ static bool isSubgroupFence(const MachineInstr &MI) {
 // include an address space suffix (e.g. "workgroup-shared", "workgroup-global",
 // "workgroup-generic", or just "workgroup").
 static StringRef getBaseScopeName(const MachineInstr &MI) {
-  SyncScope::ID ScopeID =
-      static_cast<SyncScope::ID>(MI.getOperand(1).getImm());
+  SyncScope::ID ScopeID = static_cast<SyncScope::ID>(MI.getOperand(1).getImm());
   LLVMContext &Ctx = MI.getMF()->getFunction().getContext();
   std::optional<StringRef> ScopeName = Ctx.getSyncScopeName(ScopeID);
   if (!ScopeName)
@@ -1743,8 +1748,10 @@ void PISAPostLegalizerCombinerImpl::applyRedundantFence(
     MachineInstr &MI, MachineInstr *&PrevFence) const {
   assert(PrevFence && "Expected a preceding compatible fence");
 
-  AtomicOrdering CurOrd = static_cast<AtomicOrdering>(MI.getOperand(0).getImm());
-  AtomicOrdering PrevOrd = static_cast<AtomicOrdering>(PrevFence->getOperand(0).getImm());
+  AtomicOrdering CurOrd =
+      static_cast<AtomicOrdering>(MI.getOperand(0).getImm());
+  AtomicOrdering PrevOrd =
+      static_cast<AtomicOrdering>(PrevFence->getOperand(0).getImm());
 
   // Pick the stronger ordering (e.g. choose seq_cst over acquire).
   // Acquire and release cannot be compared; use acq_rel for the
@@ -1806,7 +1813,8 @@ bool PISAPostLegalizerCombinerImpl::matchMergeAdjacentFences(
   while (It != MBB.begin()) {
     --It;
     if (It->getOpcode() == TargetOpcode::G_FENCE) {
-      AtomicOrdering ItOrder = static_cast<AtomicOrdering>(It->getOperand(0).getImm());
+      AtomicOrdering ItOrder =
+          static_cast<AtomicOrdering>(It->getOperand(0).getImm());
       if (ItOrder != Order)
         return false;
 
@@ -1947,12 +1955,14 @@ bool PISAPostLegalizerCombinerImpl::matchMinMaxIdentityFold(
       return false;
     }
   };
-  if (std::optional<ValueAndVReg> C = getIConstantVRegValWithLookThrough(RHS, MRI))
+  if (std::optional<ValueAndVReg> C =
+          getIConstantVRegValWithLookThrough(RHS, MRI))
     if (IsIdentity(C->Value)) {
       MatchInfo = LHS;
       return true;
     }
-  if (std::optional<ValueAndVReg> C = getIConstantVRegValWithLookThrough(LHS, MRI))
+  if (std::optional<ValueAndVReg> C =
+          getIConstantVRegValWithLookThrough(LHS, MRI))
     if (IsIdentity(C->Value)) {
       MatchInfo = RHS;
       return true;

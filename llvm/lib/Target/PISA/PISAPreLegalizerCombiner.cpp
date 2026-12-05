@@ -179,12 +179,13 @@ bool PISAPreLegalizerCombinerImpl::tryCombineAll(MachineInstr &MI) const {
 }
 
 void PISAPreLegalizerCombinerImpl::applyTruncatedLoad(MachineInstr &MI) const {
-  llvm::MachineInstr *LoadMI = getDefIgnoringCopies(MI.getOperand(1).getReg(), MRI);
+  llvm::MachineInstr *LoadMI =
+      getDefIgnoringCopies(MI.getOperand(1).getReg(), MRI);
   llvm::MachineMemOperand *MMO = LoadMI->memoperands()[0];
   llvm::MachineOperand Dst = MI.getOperand(0);
   llvm::MachineOperand Addr = LoadMI->getOperand(1);
-  llvm::MachineMemOperand *NewMMO = MI.getMF()->getMachineMemOperand(MMO, MMO->getOffset(),
-                                                  MRI.getType(Dst.getReg()));
+  llvm::MachineMemOperand *NewMMO = MI.getMF()->getMachineMemOperand(
+      MMO, MMO->getOffset(), MRI.getType(Dst.getReg()));
   B.buildLoad(Dst, Addr, *NewMMO);
   MI.eraseFromParent();
 }
@@ -206,7 +207,8 @@ bool PISAPreLegalizerCombinerImpl::matchExpandNonPowerOf2LoadStore(
   // Check if this is a load and only has zext uses that are handled by the
   // extended load pattern - if yes, we want to handle it via said pattern.
   if (MI.getOpcode() == TargetOpcode::G_LOAD) {
-    for (llvm::MachineOperand &Use : MRI.use_operands(MI.getOperand(0).getReg())) {
+    for (llvm::MachineOperand &Use :
+         MRI.use_operands(MI.getOperand(0).getReg())) {
       llvm::MachineInstr *Inst = Use.getParent();
       if (Inst->getOpcode() != TargetOpcode::G_ZEXT ||
           !matchExtendedLoad(*Inst))
@@ -337,7 +339,8 @@ void PISAPreLegalizerCombinerImpl::applyExpandNonPowerOf2LoadStore(
     // not a multiple of 8), we need to truncate it to the correct size again,
     // in order not to break any following instructions
     if (SizeTy != MRI.getType(ValueReg)) {
-      llvm::Register TruncRes = MRI.createGenericVirtualRegister(MRI.getType(ValueReg));
+      llvm::Register TruncRes =
+          MRI.createGenericVirtualRegister(MRI.getType(ValueReg));
       B.buildTrunc(TruncRes, LoadRes);
       LoadRes = TruncRes;
     }
@@ -607,7 +610,8 @@ void PISAPreLegalizerCombinerImpl::applySimplifyNonPowerOf2LoadStoreChain(
           if (OriginalSize % 8 != 0) {
             unsigned ExtendBy = 8 - (OriginalSize % 8);
 
-            llvm::Register ConstReg = MRI.createGenericVirtualRegister(LLT::integer(32));
+            llvm::Register ConstReg =
+                MRI.createGenericVirtualRegister(LLT::integer(32));
             B.buildConstant(ConstReg, ExtendBy);
 
             if (LoadTy.getSizeInBits() < OriginalSize + ExtendBy) {
@@ -712,7 +716,8 @@ bool PISAPreLegalizerCombinerImpl::matchTruncatedStore(MachineInstr &MI) const {
     return false;
 
   uint64_t NextPow2 = NextPowerOf2(Size);
-  llvm::TypeSize TruncSize = MRI.getType(TruncMI->getOperand(1).getReg()).getSizeInBits();
+  llvm::TypeSize TruncSize =
+      MRI.getType(TruncMI->getOperand(1).getReg()).getSizeInBits();
   if (TruncSize != NextPow2)
     return false;
   uint64_t Remainder = NextPow2 - Size;
@@ -749,7 +754,8 @@ void PISAPreLegalizerCombinerImpl::applyTruncatedStore(MachineInstr &MI) const {
   uint64_t VecSize = NextPow2 / Remainder;
   uint64_t VecSizeSmall = Size / Remainder;
   llvm::LLT VecType = LLT::fixed_vector(VecSize, LLT::integer(Remainder));
-  llvm::LLT VecTypeSmall = LLT::fixed_vector(VecSizeSmall, LLT::integer(Remainder));
+  llvm::LLT VecTypeSmall =
+      LLT::fixed_vector(VecSizeSmall, LLT::integer(Remainder));
   llvm::Register TmpDst = MRI.createGenericVirtualRegister(VecType);
   llvm::Register TmpDstSmall = MRI.createGenericVirtualRegister(VecTypeSmall);
   B.buildBitcast(TmpDst, TruncVal);
@@ -768,7 +774,8 @@ void PISAPreLegalizerCombinerImpl::applyTruncatedStore(MachineInstr &MI) const {
 // This saves us from using second load instruction and few arithmetic
 // instructions (shl, and, or) to zero extend.
 bool PISAPreLegalizerCombinerImpl::matchExtendedLoad(MachineInstr &MI) const {
-  llvm::MachineInstr *DefMI = getDefIgnoringCopies(MI.getOperand(1).getReg(), MRI);
+  llvm::MachineInstr *DefMI =
+      getDefIgnoringCopies(MI.getOperand(1).getReg(), MRI);
   if (!DefMI)
     return false;
   if (DefMI->getOpcode() != TargetOpcode::G_LOAD)
@@ -781,7 +788,8 @@ bool PISAPreLegalizerCombinerImpl::matchExtendedLoad(MachineInstr &MI) const {
   if (isPowerOf2_32(Size))
     return false;
 
-  llvm::TypeSize ZextSize = MRI.getType(MI.getOperand(0).getReg()).getSizeInBits();
+  llvm::TypeSize ZextSize =
+      MRI.getType(MI.getOperand(0).getReg()).getSizeInBits();
   if (!isPowerOf2_32(ZextSize))
     return false;
 
@@ -799,7 +807,8 @@ void PISAPreLegalizerCombinerImpl::applyExtendedLoad(MachineInstr &MI) const {
       cast<GLoad>(getDefIgnoringCopies(MI.getOperand(1).getReg(), MRI));
   assert(LoadMI);
 
-  llvm::TypeSize DestSize = MRI.getType(MI.getOperand(0).getReg()).getSizeInBits();
+  llvm::TypeSize DestSize =
+      MRI.getType(MI.getOperand(0).getReg()).getSizeInBits();
   llvm::TypeSize LoadSize = LoadMI->getMemSizeInBits().getValue();
 
   APInt Mask = APInt::getLowBitsSet(DestSize, LoadSize);
@@ -809,11 +818,12 @@ void PISAPreLegalizerCombinerImpl::applyExtendedLoad(MachineInstr &MI) const {
 
   llvm::MachineOperand Addr = LoadMI->getOperand(1);
   llvm::MachineMemOperand &MMO = LoadMI->getMMO();
-  llvm::MachineMemOperand *NewMMO = MI.getMF()->getMachineMemOperand(&MMO, MMO.getOffset(),
-                                                  MRI.getType(LoadDst));
+  llvm::MachineMemOperand *NewMMO = MI.getMF()->getMachineMemOperand(
+      &MMO, MMO.getOffset(), MRI.getType(LoadDst));
 
   B.buildLoad(LoadDst, Addr, *NewMMO);
-  llvm::Register MaskReg = MRI.createGenericVirtualRegister(LLT::integer(DestSize));
+  llvm::Register MaskReg =
+      MRI.createGenericVirtualRegister(LLT::integer(DestSize));
   B.buildConstant(MaskReg, Mask.getZExtValue());
   B.buildAnd(MI.getOperand(0).getReg(), LoadDst, MaskReg);
   MI.eraseFromParent();
@@ -827,7 +837,8 @@ void PISAPreLegalizerCombinerImpl::applyExtendedLoad(MachineInstr &MI) const {
 // => %hi = G_EXTRACT_VECTOR_ELT <2 x 16> %1, 1
 bool PISAPreLegalizerCombinerImpl::matchTruncatedShift(MachineInstr &MI) const {
   llvm::MachineInstr &TruncMI = MI;
-  llvm::MachineInstr &LshMI = *getDefIgnoringCopies(TruncMI.getOperand(1).getReg(), MRI);
+  llvm::MachineInstr &LshMI =
+      *getDefIgnoringCopies(TruncMI.getOperand(1).getReg(), MRI);
   if (LshMI.getOpcode() == TargetOpcode::G_LSHR) {
     llvm::LLT WideTy = MRI.getType(TruncMI.getOperand(1).getReg());
     llvm::LLT NarrowTy = MRI.getType(TruncMI.getOperand(0).getReg());
@@ -851,7 +862,8 @@ bool PISAPreLegalizerCombinerImpl::matchTruncatedShift(MachineInstr &MI) const {
 }
 void PISAPreLegalizerCombinerImpl::applyTruncatedShift(MachineInstr &MI) const {
   llvm::MachineInstr &TruncMI = MI;
-  llvm::MachineInstr &LshMI = *getDefIgnoringCopies(TruncMI.getOperand(1).getReg(), MRI);
+  llvm::MachineInstr &LshMI =
+      *getDefIgnoringCopies(TruncMI.getOperand(1).getReg(), MRI);
   llvm::LLT WideTy = MRI.getType(TruncMI.getOperand(1).getReg());
   llvm::LLT NarrowTy = MRI.getType(TruncMI.getOperand(0).getReg());
   unsigned WideSize = WideTy.getScalarSizeInBits();
@@ -862,7 +874,8 @@ void PISAPreLegalizerCombinerImpl::applyTruncatedShift(MachineInstr &MI) const {
   llvm::Register VecReg = MRI.createGenericVirtualRegister(VecTy);
 
   // trunc to extract high part
-  llvm::MachineInstrBuilder BitCast = B.buildBitcast(VecReg, LshMI.getOperand(1));
+  llvm::MachineInstrBuilder BitCast =
+      B.buildBitcast(VecReg, LshMI.getOperand(1));
   B.buildExtractVectorElementConstant(TruncMI.getOperand(0), VecReg,
                                       VecLen - 1);
 
@@ -870,15 +883,16 @@ void PISAPreLegalizerCombinerImpl::applyTruncatedShift(MachineInstr &MI) const {
   llvm::Register ShiftSrc = LshMI.getOperand(1).getReg();
   for (llvm::MachineInstr &UseMI : MRI.use_instructions(ShiftSrc)) {
     if (UseMI.getOpcode() == TargetOpcode::G_TRUNC) {
-      llvm::TypeSize DstSize = MRI.getType(UseMI.getOperand(0).getReg()).getSizeInBits();
+      llvm::TypeSize DstSize =
+          MRI.getType(UseMI.getOperand(0).getReg()).getSizeInBits();
       if (DstSize == NarrowSize) {
         assert(MDT && "machine dominator pass must be available");
         if (!MDT->dominates(&UseMI, &TruncMI) &&
             !MDT->dominates(&TruncMI, &UseMI))
           continue; // can not optimize out low part
         MachineIRBuilder MIB(UseMI);
-        llvm::MachineInstrBuilder Lo = MIB.buildExtractVectorElementConstant(UseMI.getOperand(0),
-                                                        VecReg, 0);
+        llvm::MachineInstrBuilder Lo = MIB.buildExtractVectorElementConstant(
+            UseMI.getOperand(0), VecReg, 0);
         if (MDT->dominates(&UseMI, &TruncMI))
           BitCast->moveBefore(Lo);
         UseMI.eraseFromParent();
@@ -919,7 +933,8 @@ bool PISAPreLegalizerCombinerImpl::matchRedundantMovesPre(
       return false;
     }
     llvm::Register IndexReg = ExtractMI.getOperand(2).getReg();
-    std::optional<llvm::ValueAndVReg> Index = getIConstantVRegValWithLookThrough(IndexReg, MRI);
+    std::optional<llvm::ValueAndVReg> Index =
+        getIConstantVRegValWithLookThrough(IndexReg, MRI);
     if (!Index.has_value())
       return false;
     // indices must be in the same order
@@ -1032,9 +1047,10 @@ bool PISAPreLegalizerCombinerImpl::matchRcpSqrtToRsqrt(
       return;
     }
     // 1/|sqrt(x)| == |frsqrt(x)|
-    llvm::MachineInstrBuilder Frsqrt = B.buildIntrinsic(Intrinsic::pisa_frsqrt, {DstTy})
-                      .addUse(Src)
-                      .setMIFlags(MI.getFlags());
+    llvm::MachineInstrBuilder Frsqrt =
+        B.buildIntrinsic(Intrinsic::pisa_frsqrt, {DstTy})
+            .addUse(Src)
+            .setMIFlags(MI.getFlags());
     B.buildIntrinsic(Intrinsic::pisa_fabs, {MI.getOperand(0)})
         .addUse(Frsqrt.getReg(0))
         .setMIFlags(MI.getFlags());
@@ -1057,7 +1073,8 @@ bool PISAPreLegalizerCombinerImpl::matchSubFloorToFrc(
   } else if (llvm::GIntrinsic *GI = dyn_cast<GIntrinsic>(&MI);
              GI && GI->is(Intrinsic::pisa_fsub)) {
     unsigned NumOps = MI.getNumOperands();
-    llvm::RoundingMode Round = static_cast<RoundingMode>(MI.getOperand(NumOps - 2).getImm());
+    llvm::RoundingMode Round =
+        static_cast<RoundingMode>(MI.getOperand(NumOps - 2).getImm());
     int64_t Sat = MI.getOperand(NumOps - 1).getImm();
     if (Round != RoundingMode::TowardZero || Sat)
       return false;
@@ -1067,7 +1084,8 @@ bool PISAPreLegalizerCombinerImpl::matchSubFloorToFrc(
     return false;
   }
 
-  llvm::TypeSize BitWidth = MRI.getType(MI.getOperand(0).getReg()).getSizeInBits();
+  llvm::TypeSize BitWidth =
+      MRI.getType(MI.getOperand(0).getReg()).getSizeInBits();
   if (BitWidth != 32)
     return false;
 
@@ -1144,7 +1162,8 @@ bool PISAPreLegalizerCombinerImpl::matchZExtAndToAndZExt(
   Register ZExtReg = MI.getOperand(1).getReg();
   Register MaskReg = MI.getOperand(2).getReg();
   llvm::MachineInstr *ZExtMI = getDefIgnoringCopies(ZExtReg, MRI);
-  std::optional<llvm::ValueAndVReg> Mask = getIConstantVRegValWithLookThrough(MaskReg, MRI);
+  std::optional<llvm::ValueAndVReg> Mask =
+      getIConstantVRegValWithLookThrough(MaskReg, MRI);
 
   if ((!ZExtMI || ZExtMI->getOpcode() != TargetOpcode::G_ZEXT ||
        !Mask.has_value())) {
@@ -1168,8 +1187,10 @@ bool PISAPreLegalizerCombinerImpl::matchZExtAndToAndZExt(
   APInt NarrowMask = Mask->Value.zextOrTrunc(SrcTy.getSizeInBits());
   unsigned ZExtFlags = ZExtMI->getFlags();
   MatchInfo = [=](MachineIRBuilder &B) {
-    llvm::MachineInstrBuilder NarrowMaskReg = B.buildConstant(SrcTy, NarrowMask);
-    llvm::MachineInstrBuilder NarrowAnd = B.buildAnd(SrcTy, SrcReg, NarrowMaskReg);
+    llvm::MachineInstrBuilder NarrowMaskReg =
+        B.buildConstant(SrcTy, NarrowMask);
+    llvm::MachineInstrBuilder NarrowAnd =
+        B.buildAnd(SrcTy, SrcReg, NarrowMaskReg);
     B.buildZExt(DstReg, NarrowAnd, ZExtFlags);
   };
   return true;
@@ -1198,7 +1219,8 @@ static uint64_t getCoveredBits(Register BaseReg, Register &SrcVecReg,
     if (SrcVecReg && (SrcVecReg != VecReg))
       return 0; // extracting from different source vector ?
     SrcVecReg = VecReg;
-    std::optional<llvm::ValueAndVReg> Index = getIConstantVRegValWithLookThrough(IdxReg, MRI);
+    std::optional<llvm::ValueAndVReg> Index =
+        getIConstantVRegValWithLookThrough(IdxReg, MRI);
     if (!Index.has_value())
       return 0; // not a constant
     *SrcVecIdx |= (1ull << Index->Value.getZExtValue());
@@ -1218,7 +1240,8 @@ static uint64_t getCoveredBits(Register BaseReg, Register &SrcVecReg,
     llvm::MachineInstr &ExtMI = *getDefIgnoringCopies(SrcReg, MRI);
     if (ExtMI.getOpcode() != TargetOpcode::G_ZEXT)
       return 0;
-    std::optional<llvm::ValueAndVReg> Shift = getIConstantVRegValWithLookThrough(ShiftReg, MRI);
+    std::optional<llvm::ValueAndVReg> Shift =
+        getIConstantVRegValWithLookThrough(ShiftReg, MRI);
     if (!Shift.has_value())
       return 0; // not a constant
     uint64_t ShiftValue = Shift->Value.getZExtValue();
@@ -1227,7 +1250,7 @@ static uint64_t getCoveredBits(Register BaseReg, Register &SrcVecReg,
     uint64_t Bits = getCoveredBits(SrcReg, SrcVecReg, SrcVecIdx, MRI);
     int BitSet = llvm::countr_zero(*SrcVecIdx & ~OldSrcVecIdx);
     uint64_t Offset = (BitSet * MRI.getType(SrcVecReg).getScalarSizeInBits()) %
-                  MRI.getType(SrcReg).getSizeInBits();
+                      MRI.getType(SrcReg).getSizeInBits();
     if (ShiftValue != Offset)
       return 0; // will not insert at proper offset
     return Bits << ShiftValue;
@@ -1265,7 +1288,8 @@ bool PISAPreLegalizerCombinerImpl::matchExtractInsertToBitcast(
   uint64_t SrcVecIdx = 0; // index of G_EXTRACT_VECTOR_ELT
   for (unsigned I = 0; I < NumElts; I++) {
     llvm::Register BuildVectorEltReg = BuildVectorMI.getOperand(I + 1).getReg();
-    uint64_t Bits = getCoveredBits(BuildVectorEltReg, SrcVecReg, &SrcVecIdx, MRI);
+    uint64_t Bits =
+        getCoveredBits(BuildVectorEltReg, SrcVecReg, &SrcVecIdx, MRI);
     if (!Bits)
       return false; // did not match
     if (BuildVectorTy.getSizeInBits() != MRI.getType(SrcVecReg).getSizeInBits())
@@ -1316,10 +1340,12 @@ bool PISAPreLegalizerCombinerImpl::matchExtractBuildVectorToBitcast(
     llvm::MachineInstr &ExtMI = *getDefIgnoringCopies(EltReg, MRI);
     if (ExtMI.getOpcode() == TargetOpcode::G_EXTRACT_VECTOR_ELT) {
       llvm::Register NumReg = ExtMI.getOperand(2).getReg();
-      std::optional<llvm::ValueAndVReg> NumValue = getIConstantVRegValWithLookThrough(NumReg, MRI);
+      std::optional<llvm::ValueAndVReg> NumValue =
+          getIConstantVRegValWithLookThrough(NumReg, MRI);
       if (!NumValue.has_value() || (NumValue->Value != (I - 1)))
         return false;
-      llvm::MachineInstr &CastMI = *getDefIgnoringCopies(ExtMI.getOperand(1).getReg(), MRI);
+      llvm::MachineInstr &CastMI =
+          *getDefIgnoringCopies(ExtMI.getOperand(1).getReg(), MRI);
       if (CastMI.getOpcode() != TargetOpcode::G_BITCAST)
         return false;
       llvm::Register CastReg = CastMI.getOperand(1).getReg();
@@ -1329,11 +1355,13 @@ bool PISAPreLegalizerCombinerImpl::matchExtractBuildVectorToBitcast(
         return false;
       CastSrcReg = CastReg;
     } else if (ExtMI.getOpcode() == TargetOpcode::G_TRUNC) {
-      llvm::MachineInstr &ShiftMI = *getDefIgnoringCopies(ExtMI.getOperand(1).getReg(), MRI);
+      llvm::MachineInstr &ShiftMI =
+          *getDefIgnoringCopies(ExtMI.getOperand(1).getReg(), MRI);
       if (ShiftMI.getOpcode() != TargetOpcode::G_LSHR)
         return false;
-      std::optional<llvm::ValueAndVReg> ShiftValue = getIConstantVRegValWithLookThrough(
-          ShiftMI.getOperand(2).getReg(), MRI);
+      std::optional<llvm::ValueAndVReg> ShiftValue =
+          getIConstantVRegValWithLookThrough(ShiftMI.getOperand(2).getReg(),
+                                             MRI);
       if (!ShiftValue.has_value() ||
           (ShiftValue->Value != ((I - 1) * DstTy.getScalarSizeInBits())))
         return false;
@@ -1475,10 +1503,12 @@ bool PISAPreLegalizerCombinerImpl::matchReducePredicates(
     }
 
     // Replace next use if possible.
-    llvm::MachineRegisterInfo::use_instr_iterator UseMI = MRI.use_instr_begin(DstReg);
+    llvm::MachineRegisterInfo::use_instr_iterator UseMI =
+        MRI.use_instr_begin(DstReg);
     switch (UseMI->getOpcode()) {
     case TargetOpcode::G_ICMP: {
-      llvm::CmpInst::Predicate Pred = (CmpInst::Predicate)UseMI->getOperand(1).getPredicate();
+      llvm::CmpInst::Predicate Pred =
+          (CmpInst::Predicate)UseMI->getOperand(1).getPredicate();
       if (mi_match(UseMI->getOperand(3).getReg(), MRI, m_SpecificICst(-1)))
         Pred = CmpInst::getInversePredicate(Pred);
       B.buildICmp(Pred, UseMI->getOperand(0).getReg(), Reduction,

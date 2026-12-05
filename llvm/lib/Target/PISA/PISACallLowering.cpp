@@ -145,21 +145,20 @@ bool PISACallLowering::lowerReturn(MachineIRBuilder &MIRBuilder,
       case 1: // change i1 to i16 (see lowerCall())
       {
         const LLT I16 = LLT::integer(16);
-        Register Dst =
-            MIRBuilder.getMRI()->createGenericVirtualRegister(I16);
+        Register Dst = MIRBuilder.getMRI()->createGenericVirtualRegister(I16);
         MachineFunction &MF = MIRBuilder.getMF();
         Function &F = MF.getFunction();
         const DataLayout &DL = MF.getDataLayout();
         ArgInfo RetInfo(VReg, *Val, 0);
         setArgFlags(RetInfo, AttributeList::ReturnIndex, DL, F);
-        bool Sext = llvm::any_of(RetInfo.Flags,
-                                 [](const ISD::ArgFlagsTy &Flag) {
-                                   return Flag.isSExt();
-                                 });
-        bool Zext = llvm::any_of(RetInfo.Flags,
-                                 [](const ISD::ArgFlagsTy &Flag) {
-                                   return Flag.isZExt();
-                                 });
+        bool Sext =
+            llvm::any_of(RetInfo.Flags, [](const ISD::ArgFlagsTy &Flag) {
+              return Flag.isSExt();
+            });
+        bool Zext =
+            llvm::any_of(RetInfo.Flags, [](const ISD::ArgFlagsTy &Flag) {
+              return Flag.isZExt();
+            });
         if (Sext) {
           MIRBuilder.buildSExt(Dst, VReg);
         } else if (Zext) {
@@ -546,9 +545,8 @@ bool PISACallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
   }
 
   MachineInstrBuilder MIB;
-  const PISARegisterInfo *TRI = MIRBuilder.getMF()
-                                    .getSubtarget<PISASubtarget>()
-                                    .getRegisterInfo();
+  const PISARegisterInfo *TRI =
+      MIRBuilder.getMF().getSubtarget<PISASubtarget>().getRegisterInfo();
 
   if (IsIndirectCall) {
     Register CalleeReg = Info.Callee.getReg();
@@ -575,12 +573,10 @@ bool PISACallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
       const LLT I16 = LLT::integer(16);
       Register Reg = MIRBuilder.getMRI()->createGenericVirtualRegister(I16);
       MIRBuilder.getMRI()->setRegClass(Reg, TRI->getRegClassFromLLT(I16));
-      bool Sext = llvm::any_of(Arg.Flags, [](const ISD::ArgFlagsTy &Flag) {
-        return Flag.isSExt();
-      });
-      bool Zext = llvm::any_of(Arg.Flags, [](const ISD::ArgFlagsTy &Flag) {
-        return Flag.isZExt();
-      });
+      bool Sext = llvm::any_of(
+          Arg.Flags, [](const ISD::ArgFlagsTy &Flag) { return Flag.isSExt(); });
+      bool Zext = llvm::any_of(
+          Arg.Flags, [](const ISD::ArgFlagsTy &Flag) { return Flag.isZExt(); });
       if (Sext) {
         MIRBuilder.buildSExt(Reg, Arg.Regs[0]);
       } else if (Zext) {

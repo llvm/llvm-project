@@ -101,9 +101,8 @@ LegalizeMutation changeElementTypeToInteger(unsigned TypeIdx) {
   return [=](const LegalityQuery &Query) {
     const LLT Ty = Query.Types[TypeIdx];
     LLT NewEltTy = LLT::integer(Ty.getScalarSizeInBits());
-    LLT NewTy = Ty.isVector()
-                     ? LLT::fixed_vector(Ty.getNumElements(), NewEltTy)
-                     : NewEltTy;
+    LLT NewTy = Ty.isVector() ? LLT::fixed_vector(Ty.getNumElements(), NewEltTy)
+                              : NewEltTy;
     return std::pair(TypeIdx, NewTy);
   };
 }
@@ -134,10 +133,10 @@ PISALegalizerInfo::PISALegalizerInfo(const PISASubtarget &ST) {
   const TargetMachine &TM = ST.getTargetLowering()->getTargetMachine();
   std::function<LLT(PISAAS::AddressSpace)> GetPointerLlt =
       [&](PISAAS::AddressSpace Addrspace) {
-    uint32_t NumBits =
-        TM.getPointerSizeInBits(static_cast<unsigned>(Addrspace));
-    return LLT::pointer(static_cast<unsigned>(Addrspace), NumBits);
-  };
+        uint32_t NumBits =
+            TM.getPointerSizeInBits(static_cast<unsigned>(Addrspace));
+        return LLT::pointer(static_cast<unsigned>(Addrspace), NumBits);
+      };
 
   const LLT PrivatePtr = GetPointerLlt(PISAAS::AddressSpace::PRIVATE);
   const LLT GlobalPtr = GetPointerLlt(PISAAS::AddressSpace::GLOBAL);
@@ -151,8 +150,8 @@ PISALegalizerInfo::PISALegalizerInfo(const PISASubtarget &ST) {
 
   std::initializer_list<LLT> AllIntegers = {I8, I16, I32, I64};
   std::initializer_list<LLT> AllFloats = {BF16, F16, F32, F64};
-  std::initializer_list<LLT> AllPtrs = {
-      PrivatePtr, GlobalPtr, ConstantPtr, SharedPtr, GenericPtr};
+  std::initializer_list<LLT> AllPtrs = {PrivatePtr, GlobalPtr, ConstantPtr,
+                                        SharedPtr, GenericPtr};
 
   getActionDefinitionsBuilder(
       {G_FADD, G_FCONSTANT, G_FSUB, G_FMUL, G_FMINNUM, G_FMAXNUM, G_FMINIMUM,
@@ -501,8 +500,8 @@ PISALegalizerInfo::PISALegalizerInfo(const PISASubtarget &ST) {
                    LLT NewEltTy = LLT::integer(AlignInBits);
                    uint64_t NewNumElts = AccSize / AlignInBits;
                    LLT NewTy = NewNumElts == 1
-                                    ? NewEltTy
-                                    : LLT::fixed_vector(NewNumElts, NewEltTy);
+                                   ? NewEltTy
+                                   : LLT::fixed_vector(NewNumElts, NewEltTy);
                    return std::pair(0, NewTy);
                  })
       // bitcast <6 x i32> to <3 x i64> if alignment is sufficient
@@ -849,18 +848,17 @@ PISALegalizerInfo::PISALegalizerInfo(const PISASubtarget &ST) {
        G_VECREDUCE_XOR, G_VECREDUCE_FMUL, G_VECREDUCE_FMIN, G_VECREDUCE_FMAX,
        G_VECREDUCE_FMINIMUM, G_VECREDUCE_FMAXIMUM})
       // fewerElementsVectorReductions does not handle (SrcElts % DstElts != 0)
-      .moreElementsIf(([=](const LegalityQuery &Query) {
-                        uint16_t NumElts = Query.Types[1].getNumElements();
-                        return NumElts > 4 && NumElts % 4 != 0;
-                      }),
-                      [=](const LegalityQuery &Query) {
-                        LLT SrcTy = Query.Types[1];
-                        uint64_t NewNumElts =
-                            PowerOf2Ceil(SrcTy.getNumElements());
-                        LLT NewSrcTy = LLT::fixed_vector(
-                            NewNumElts, SrcTy.getScalarType());
-                        return std::pair(1, NewSrcTy);
-                      })
+      .moreElementsIf(
+          ([=](const LegalityQuery &Query) {
+            uint16_t NumElts = Query.Types[1].getNumElements();
+            return NumElts > 4 && NumElts % 4 != 0;
+          }),
+          [=](const LegalityQuery &Query) {
+            LLT SrcTy = Query.Types[1];
+            uint64_t NewNumElts = PowerOf2Ceil(SrcTy.getNumElements());
+            LLT NewSrcTy = LLT::fixed_vector(NewNumElts, SrcTy.getScalarType());
+            return std::pair(1, NewSrcTy);
+          })
       .fewerElementsIf(vectorElementCountIsGreaterThan(1, 4),
                        changeElementCountTo(1, EC4))
       .scalarize(1)
@@ -912,7 +910,8 @@ PISALegalizerInfo::PISALegalizerInfo(const PISASubtarget &ST) {
           // result in a vector with >4 elements
           LLT BigTy = Query.Types[BigTyIdx];
           LLT LitTy = Query.Types[LitTyIdx];
-          uint64_t NumElts = BigTy.getSizeInBits() / LitTy.getScalarSizeInBits();
+          uint64_t NumElts =
+              BigTy.getSizeInBits() / LitTy.getScalarSizeInBits();
           return BigTy.isScalar() && (NumElts > 4);
         })
         .lowerIf(all(vectorElementCountIsGreaterThan(LitTyIdx, 4),
@@ -1213,7 +1212,8 @@ static bool legalizeGFlog(MachineInstr &MI, MachineIRBuilder &B,
                               &LosesInfo);
 
   MachineInstrBuilder Log2Operand = B.buildFLog2(Ty, Src, Flags);
-  MachineInstrBuilder Log2BaseInvertedOperand = B.buildFConstant(Ty, APFLog2BaseInverted);
+  MachineInstrBuilder Log2BaseInvertedOperand =
+      B.buildFConstant(Ty, APFLog2BaseInverted);
 
   B.buildFMul(Dst, Log2Operand, Log2BaseInvertedOperand, Flags);
   MI.eraseFromParent();
@@ -1245,7 +1245,8 @@ static bool legalizeGFexp(MachineInstr &MI, MachineIRBuilder &B,
 // if and when it is available. For now, we custom legalize it based upon the
 // approach in TargetLowering::LegalizeSetCCCondCode().
 static bool legalizeGFcmp(MachineInstr &MI, MachineIRBuilder &B) {
-  CmpInst::Predicate Pred = static_cast<CmpInst::Predicate>(MI.getOperand(1).getPredicate());
+  CmpInst::Predicate Pred =
+      static_cast<CmpInst::Predicate>(MI.getOperand(1).getPredicate());
   Register Dst = MI.getOperand(0).getReg();
   Register Op0 = MI.getOperand(2).getReg();
   Register Op1 = MI.getOperand(3).getReg();
@@ -1319,9 +1320,9 @@ static bool legalizeGFcmp(MachineInstr &MI, MachineIRBuilder &B) {
   case CmpInst::FCMP_UGE:
   case CmpInst::FCMP_ULT:
   case CmpInst::FCMP_ULE: {
-    MachineInstrBuilder Cmp = B.buildSExt(
-        I32, B.buildFCmp(FCmpInst::getInversePredicate(Pred), I1, Op0, Op1,
-                         Flags));
+    MachineInstrBuilder Cmp =
+        B.buildSExt(I32, B.buildFCmp(FCmpInst::getInversePredicate(Pred), I1,
+                                     Op0, Op1, Flags));
     MachineInstrBuilder Not = B.buildNot(I32, Cmp);
     B.buildICmp(CmpInst::ICMP_EQ, Dst, Not, B.buildConstant(I32, -1));
     MI.eraseFromParent();
@@ -1380,10 +1381,9 @@ static bool legalizeGExt(MachineInstr &MI, MachineIRBuilder &B) {
     unsigned SrcSize = SrcTy.getScalarSizeInBits();
     assert((DstSize % 8 == 0) && "destination size is not byte size");
     assert((SrcSize % 8 == 0) && "source size is not byte size");
-    int EltSize =
-        ((DstSize % 32 == 0) && (SrcSize % 32 == 0))
-            ? 32
-            : (((DstSize % 16 == 0) && (SrcSize % 16 == 0)) ? 16 : 8);
+    int EltSize = ((DstSize % 32 == 0) && (SrcSize % 32 == 0))
+                      ? 32
+                      : (((DstSize % 16 == 0) && (SrcSize % 16 == 0)) ? 16 : 8);
     unsigned NumDstElts = DstSize / EltSize;
     unsigned NumSrcElts = SrcSize / EltSize;
     LLT EltTy = LLT::integer(EltSize);
@@ -1579,7 +1579,8 @@ static bool legalizeGLoadStore(MachineInstr &MI, MachineIRBuilder &B,
       if (ScalarSize == NewSize) {
         B.buildBitcast(Val, NewVal);
       } else {
-        MachineInstrBuilder Trunc = B.buildTrunc(LLT::integer(ScalarSize), NewVal);
+        MachineInstrBuilder Trunc =
+            B.buildTrunc(LLT::integer(ScalarSize), NewVal);
         B.buildBitcast(Val, Trunc);
       }
     } else {
@@ -1626,7 +1627,7 @@ static bool legalizeGLoadStore(MachineInstr &MI, MachineIRBuilder &B,
     // widen to 3 elements of i64. Otherwise, widen to 8 elements of i32.
     bool CanWidenToI64 = (AlignInBytes.value() >= 8) && (NumElts <= 6);
     LLT NewTy = CanWidenToI64 ? LLT::fixed_vector(3, LLT::integer(64))
-                               : LLT::fixed_vector(8, LLT::integer(32));
+                              : LLT::fixed_vector(8, LLT::integer(32));
     LLT VecN32Ty = LLT::fixed_vector(NumElts, LLT::integer(32));
 
     // Create the new widened load/store
@@ -1741,15 +1742,17 @@ static bool legalizeGFrem(MachineInstr &MI, MachineIRBuilder &B) {
     MachineInstrBuilder InfC = B.buildFConstant(Ty, APFloat::getInf(Semantics));
 
     MachineInstrBuilder XAbs = B.buildIntrinsic(Intrinsic::pisa_fabs, {Ty})
-                    .addUse(Src0Reg)
-                    .setMIFlags(Flags);
+                                   .addUse(Src0Reg)
+                                   .setMIFlags(Flags);
     MachineInstrBuilder YAbs = B.buildIntrinsic(Intrinsic::pisa_fabs, {Ty})
-                    .addUse(Src1Reg)
-                    .setMIFlags(Flags);
+                                   .addUse(Src1Reg)
+                                   .setMIFlags(Flags);
     // Using pisa_fabs is safe here: the result is only compared against Inf
     // via OEQ, which is false for any NaN regardless of signaling/quiet.
-    MachineInstrBuilder XFCmp = B.buildFCmp(FCmpInst::FCMP_OEQ, I1, XAbs, InfC, Flags);
-    MachineInstrBuilder YFCmp = B.buildFCmp(FCmpInst::FCMP_OEQ, I1, YAbs, InfC, Flags);
+    MachineInstrBuilder XFCmp =
+        B.buildFCmp(FCmpInst::FCMP_OEQ, I1, XAbs, InfC, Flags);
+    MachineInstrBuilder YFCmp =
+        B.buildFCmp(FCmpInst::FCMP_OEQ, I1, YAbs, InfC, Flags);
     MachineInstrBuilder Sel = B.buildSelect(Ty, YFCmp, Src0Reg, FMA);
     B.buildSelect(DstReg, XFCmp, FMA, Sel);
   } else {
@@ -1865,7 +1868,8 @@ static bool legalizeGInsertVectorElt(LegalizerHelper &Helper, MachineInstr &MI,
     Register ShiftAmountReg = IndexReg;
 
     B.buildBitcast(SScalarReg, SrcReg);
-    std::optional<ValueAndVReg> Value = getIConstantVRegValWithLookThrough(IndexReg, MRI);
+    std::optional<ValueAndVReg> Value =
+        getIConstantVRegValWithLookThrough(IndexReg, MRI);
 
     if (Value.has_value()) { // constant index
       B.buildConstant(MaskReg, 1ull << Value->Value.getZExtValue());
@@ -1920,7 +1924,8 @@ static bool legalizeGInsertVectorElt(LegalizerHelper &Helper, MachineInstr &MI,
     if (NumElts * EltSize % 32 != 0) {
       int NewNumElts = alignTo(NumElts, 32 / EltSize);
       LLT NewVecTy = LLT::fixed_vector(NewNumElts, EltTy);
-      LegalizerHelper::LegalizeResult Res = Helper.moreElementsVector(MI, 0, NewVecTy);
+      LegalizerHelper::LegalizeResult Res =
+          Helper.moreElementsVector(MI, 0, NewVecTy);
       if (Res == LegalizerHelper::UnableToLegalize)
         return false;
       NumElts = NewNumElts;
@@ -1956,7 +1961,8 @@ static bool legalizeGInsertVectorElt(LegalizerHelper &Helper, MachineInstr &MI,
     }
     int NewNumElts = NumElts * EltSize / 32;
     LLT NewVecTy = NewNumElts == 1 ? I32 : LLT::fixed_vector(NewNumElts, I32);
-    LegalizerHelper::LegalizeResult Res = Helper.bitcastInsertVectorElt(MI, 0, NewVecTy);
+    LegalizerHelper::LegalizeResult Res =
+        Helper.bitcastInsertVectorElt(MI, 0, NewVecTy);
     if (NeedFloatBitcast && Res != LegalizerHelper::UnableToLegalize) {
       MachineInstr *DefMI = MRI.getVRegDef(IntDst);
       B.setInsertPt(*DefMI->getParent(), std::next(DefMI->getIterator()));
@@ -1983,11 +1989,11 @@ static bool legalizeGInsertVectorElt(LegalizerHelper &Helper, MachineInstr &MI,
 
   // Insert the low and high parts
   Register InsertLowReg = B.buildInsertVectorElement(NewVecTy, BitcastSrcReg,
-                                                 EltLowReg, LowIndexReg)
-                          .getReg(0);
+                                                     EltLowReg, LowIndexReg)
+                              .getReg(0);
   Register InsertHighReg = B.buildInsertVectorElement(NewVecTy, InsertLowReg,
-                                                  EltHighReg, HighIndexReg)
-                           .getReg(0);
+                                                      EltHighReg, HighIndexReg)
+                               .getReg(0);
 
   // Bitcast back to the original vector type
   B.buildBitcast(MI.getOperand(0), InsertHighReg);
@@ -2045,7 +2051,8 @@ static bool legalizeGExtractVectorElt(LegalizerHelper &Helper, MachineInstr &MI,
   if (NumElts * EltSize % 32 != 0) {
     int NewNumElts = alignTo(NumElts, 32 / EltSize);
     LLT NewVecTy = LLT::fixed_vector(NewNumElts, EltTy);
-    LegalizerHelper::LegalizeResult Res = Helper.moreElementsVector(MI, 1, NewVecTy);
+    LegalizerHelper::LegalizeResult Res =
+        Helper.moreElementsVector(MI, 1, NewVecTy);
     if (Res == LegalizerHelper::UnableToLegalize)
       return false;
     NumElts = NewNumElts;
@@ -2073,7 +2080,8 @@ static bool legalizeGExtractVectorElt(LegalizerHelper &Helper, MachineInstr &MI,
   }
   int NewNumElts = NumElts * EltSize / 32;
   LLT NewVecTy = NewNumElts == 1 ? I32 : LLT::fixed_vector(NewNumElts, I32);
-  LegalizerHelper::LegalizeResult Res = Helper.bitcastExtractVectorElt(MI, 1, NewVecTy);
+  LegalizerHelper::LegalizeResult Res =
+      Helper.bitcastExtractVectorElt(MI, 1, NewVecTy);
   if (NeedFloatBitcast && Res != LegalizerHelper::UnableToLegalize) {
     // MI has been erased by the helper. IntDst now has an integer-typed def
     // from the helper's lowered sequence. Bitcast it back to the original
@@ -2107,7 +2115,7 @@ static bool legalizeGBswap(MachineInstr &MI, MachineIRBuilder &B) {
   // chunk.
   std::function<std::tuple<unsigned, ArrayRef<int>, LLT>(unsigned)>
       GetSwapProps =
-      [&](unsigned BitSize) -> std::tuple<unsigned, ArrayRef<int>, LLT> {
+          [&](unsigned BitSize) -> std::tuple<unsigned, ArrayRef<int>, LLT> {
     return (BitSize % 32 == 0)
                ? std::make_tuple(32u, ArrayRef<int>(SwapMask32), V4I8)
                : std::make_tuple(16u, ArrayRef<int>(SwapMask16), V2I8);
@@ -2128,8 +2136,8 @@ static bool legalizeGBswap(MachineInstr &MI, MachineIRBuilder &B) {
     assert(ChunkSize == BitSize &&
            "Single chunk case: ChunkSize must equal BitSize");
     MachineInstrBuilder VecReg = B.buildBitcast(ChunkShuffleVecTy, Src);
-    MachineInstrBuilder ShufReg = B.buildShuffleVector(ChunkShuffleVecTy, VecReg, VecReg,
-                                        ChunkByteSwapMask);
+    MachineInstrBuilder ShufReg = B.buildShuffleVector(
+        ChunkShuffleVecTy, VecReg, VecReg, ChunkByteSwapMask);
     B.buildBitcast(Dst, ShufReg);
   } else {
     unsigned NumChunks = BitSize / ChunkSize;
@@ -2140,10 +2148,12 @@ static bool legalizeGBswap(MachineInstr &MI, MachineIRBuilder &B) {
     SmallVector<Register, 8> SwappedChunks;
     for (int I = NumChunks - 1; I >= 0; --I) {
       MachineInstrBuilder Index = B.buildConstant(I32, I);
-      MachineInstrBuilder ChunkReg = B.buildExtractVectorElement(ChunkTy, VecReg, Index);
-      MachineInstrBuilder ChunkVec = B.buildBitcast(ChunkShuffleVecTy, ChunkReg);
-      MachineInstrBuilder SwappedVec = B.buildShuffleVector(ChunkShuffleVecTy, ChunkVec,
-                                             ChunkVec, ChunkByteSwapMask);
+      MachineInstrBuilder ChunkReg =
+          B.buildExtractVectorElement(ChunkTy, VecReg, Index);
+      MachineInstrBuilder ChunkVec =
+          B.buildBitcast(ChunkShuffleVecTy, ChunkReg);
+      MachineInstrBuilder SwappedVec = B.buildShuffleVector(
+          ChunkShuffleVecTy, ChunkVec, ChunkVec, ChunkByteSwapMask);
       MachineInstrBuilder SwappedChunk = B.buildBitcast(ChunkTy, SwappedVec);
       SwappedChunks.push_back(SwappedChunk.getReg(0));
     }
@@ -2280,10 +2290,11 @@ static bool legalizeGFldexp(MachineInstr &MI, MachineIRBuilder &B) {
     // overflow (inf). This prevents a potential underflow that can happen with
     // Src0 * SK0 * SK0.
     int SmallThresholdVal = NClampRangeVal / 3;
-    MachineInstrBuilder SmallThresholdConst = B.buildConstant(Src1Ty, SmallThresholdVal);
+    MachineInstrBuilder SmallThresholdConst =
+        B.buildConstant(Src1Ty, SmallThresholdVal);
     MachineInstrBuilder Src1Abs = B.buildAbs(Src1Ty, NClamped);
-    MachineInstrBuilder IsSrc1Small = B.buildICmp(CmpInst::Predicate::ICMP_SLT, I1, Src1Abs,
-                                   SmallThresholdConst);
+    MachineInstrBuilder IsSrc1Small = B.buildICmp(
+        CmpInst::Predicate::ICMP_SLT, I1, Src1Abs, SmallThresholdConst);
 
     SwapperX = B.buildSelect(XTy, IsSrc1Small, SK1, Src0);
     SwapperSK1 = B.buildSelect(XTy, IsSrc1Small, Src0, SK1);
@@ -2427,7 +2438,8 @@ static void joinVectorByGrain(MachineIRBuilder &B, Register Dst,
 
     for (unsigned J = 0; J < std::min(Grain, NumElts - I); ++J) {
       Register Idx = B.buildConstant(I32, I + J).getReg(0);
-      Register Elt = B.buildExtractVectorElementConstant(EltTy, Src, J).getReg(0);
+      Register Elt =
+          B.buildExtractVectorElementConstant(EltTy, Src, J).getReg(0);
 
       TmpDst = B.buildInsertVectorElement(DstTy, TmpDst, Elt, Idx).getReg(0);
     }
@@ -2499,7 +2511,7 @@ static bool legalizeIntrinsicBfn(LegalizerHelper &Helper, MachineInstr &MI) {
     scalarizeIntrinsic(MI);
     return true;
   case 64: {
-    SmallVector<MachineInstr*, 6> MIs = scalarizeIntrinsic(MI);
+    SmallVector<MachineInstr *, 6> MIs = scalarizeIntrinsic(MI);
 
     for (MachineInstr *MI : MIs) {
       MachineIRBuilder MIB(*MI);
@@ -2623,10 +2635,11 @@ static bool legalizeIntrinsicI2F(LegalizerHelper &Helper, MachineInstr &MI) {
       MIB.buildZExt(ExtReg, SrcReg);
     else
       MIB.buildSExt(ExtReg, SrcReg);
-    MachineInstrBuilder NewMI = MIB.buildIntrinsic(IntrinsicID, MI->getOperand(0).getReg())
-                     .addReg(ExtReg)
-                     .add(MI->getOperand(3))
-                     .add(MI->getOperand(4));
+    MachineInstrBuilder NewMI =
+        MIB.buildIntrinsic(IntrinsicID, MI->getOperand(0).getReg())
+            .addReg(ExtReg)
+            .add(MI->getOperand(3))
+            .add(MI->getOperand(4));
     NewMI.setMIFlags(MI->getFlags());
     MI->eraseFromParent();
   }
@@ -2785,7 +2798,8 @@ static bool legalizeGInsertSubvector(MachineInstr &MI, MachineIRBuilder &B) {
     MI.getOperand(1).setReg(CastedVecReg);
 
     // Update subvec
-    Register CastedSubVecReg = MRI->createGenericVirtualRegister(CastedSubVecTy);
+    Register CastedSubVecReg =
+        MRI->createGenericVirtualRegister(CastedSubVecTy);
     B.buildBitcast(CastedSubVecReg, SubVecReg);
     MI.getOperand(2).setReg(CastedSubVecReg);
 
@@ -2934,8 +2948,7 @@ static StringRef getSyncScopeStr(LLVMContext &Ctx, SyncScope::ID ScopeID) {
   std::call_once(InitializeScopeID2NameFlag, InitializeScopeID2Name);
 
   // Use the original SyncScope ID to look up its scope name in the map.
-  DenseMap<SyncScope::ID, StringRef>::iterator It =
-      ScopeID2Name.find(ScopeID);
+  DenseMap<SyncScope::ID, StringRef>::iterator It = ScopeID2Name.find(ScopeID);
   return It != ScopeID2Name.end() ? It->second : StringRef("gpu");
 }
 
@@ -2949,8 +2962,7 @@ static bool legalizeGAtomicrmw(MachineInstr &MI, MachineIRBuilder &B) {
     return true;
 
   LLVMContext &Ctx = B.getMF().getFunction().getContext();
-  SmallString<16> FenceScopeStr =
-      getSyncScopeStr(Ctx, MemOp->getSyncScopeID());
+  SmallString<16> FenceScopeStr = getSyncScopeStr(Ctx, MemOp->getSyncScopeID());
   unsigned AddressSpace = MemOp->getAddrSpace();
   if (AddressSpace == unsigned(PISAAS::AddressSpace::SHARED))
     FenceScopeStr += "-shared";
@@ -2959,9 +2971,8 @@ static bool legalizeGAtomicrmw(MachineInstr &MI, MachineIRBuilder &B) {
   else
     FenceScopeStr += "-global";
 
-  B.buildFence(
-      static_cast<unsigned>(AtomicOrdering::SequentiallyConsistent),
-      Ctx.getOrInsertSyncScopeID(FenceScopeStr));
+  B.buildFence(static_cast<unsigned>(AtomicOrdering::SequentiallyConsistent),
+               Ctx.getOrInsertSyncScopeID(FenceScopeStr));
 
   if (!isAtLeastOrStrongerThan(AtomicOrdering::AcquireRelease, AO))
     AO = AtomicOrdering::Monotonic;
@@ -2984,9 +2995,8 @@ static bool legalizeGAtomicrmw(MachineInstr &MI, MachineIRBuilder &B) {
                      MI.getOperand(2), *NewMemOp)
         .setMIFlags(MI.getFlags());
 
-  B.buildFence(
-      static_cast<unsigned>(AtomicOrdering::SequentiallyConsistent),
-      Ctx.getOrInsertSyncScopeID(FenceScopeStr));
+  B.buildFence(static_cast<unsigned>(AtomicOrdering::SequentiallyConsistent),
+               Ctx.getOrInsertSyncScopeID(FenceScopeStr));
 
   MI.eraseFromParent();
   return true;
@@ -3114,8 +3124,8 @@ static bool legalizeGIsFpclass(LegalizerHelper &Helper, MachineInstr &MI,
   LLT DstTyCopy = DstTy;
   const std::function<void(MachineInstrBuilder)> AppendToRes =
       [&](MachineInstrBuilder ToAppend) {
-    Res = MIRBuilder.buildOr(DstTyCopy, Res, ToAppend);
-  };
+        Res = MIRBuilder.buildOr(DstTyCopy, Res, ToAppend);
+      };
 
   // Tests that involve more than one class should be processed first.
   if ((Mask & fcFinite) == fcFinite) {
@@ -3130,8 +3140,8 @@ static bool legalizeGIsFpclass(LegalizerHelper &Helper, MachineInstr &MI,
     Mask &= ~fcPosFinite;
   } else if ((Mask & fcFinite) == fcNegFinite) {
     // finite(V) && V < 0 ==> abs(V) u< exp_mask && signbit == 1
-    MachineInstrBuilder Cmp = MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_ULT, DstTy, Abs,
-                                    ExpMaskC);
+    MachineInstrBuilder Cmp = MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_ULT,
+                                                   DstTy, Abs, ExpMaskC);
     MachineInstrBuilder And = MIRBuilder.buildAnd(DstTy, Cmp, Sign);
     AppendToRes(And);
     Mask &= ~fcNegFinite;
