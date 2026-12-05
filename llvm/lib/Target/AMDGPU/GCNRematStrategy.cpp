@@ -68,7 +68,7 @@ GCNRegPressure GCNRematStrategy::RematRegions::computeMaxRegPressure(
   assert(RegionIdx < Bounds.size() && "out of bounds");
   const auto &[Begin, End] = Bounds[RegionIdx];
   if (Begin == End)
-    return llvm::getRegPressure(MRI, LiveIns[RegionIdx]);
+    return llvm::getVirtRegPressure(MRI, LiveIns[RegionIdx]);
   GCNDownwardRPTracker RPTracker(LIS);
   RPTracker.advance(Begin, End, &LiveIns[RegionIdx]);
   return RPTracker.moveMaxPressure();
