@@ -18,7 +18,7 @@ define i32 @load(ptr addrspace(256) %p) sanitize_memory {
 ; USER-NEXT:    [[_MSCMP:%.*]] = icmp ne i64 [[TMP1]], 0
 ; USER-NEXT:    br i1 [[_MSCMP]], label [[TMP2:%.*]], label [[TMP3:%.*]], !prof [[PROF1:![0-9]+]]
 ; USER:       2:
-; USER-NEXT:    call void @__msan_warning_noreturn() #[[ATTR6:[0-9]+]]
+; USER-NEXT:    call void @__msan_warning_noreturn() #[[ATTR10:[0-9]+]]
 ; USER-NEXT:    unreachable
 ; USER:       3:
 ; USER-NEXT:    [[V:%.*]] = load i32, ptr addrspace(256) [[P:%.*]], align 4
@@ -32,7 +32,7 @@ define i32 @load(ptr addrspace(256) %p) sanitize_memory {
 ; ORIGINS-NEXT:    [[_MSCMP:%.*]] = icmp ne i64 [[TMP1]], 0
 ; ORIGINS-NEXT:    br i1 [[_MSCMP]], label [[TMP3:%.*]], label [[TMP4:%.*]], !prof [[PROF1:![0-9]+]]
 ; ORIGINS:       3:
-; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP2]]) #[[ATTR6:[0-9]+]]
+; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP2]]) #[[ATTR10:[0-9]+]]
 ; ORIGINS-NEXT:    unreachable
 ; ORIGINS:       4:
 ; ORIGINS-NEXT:    [[V:%.*]] = load i32, ptr addrspace(256) [[P:%.*]], align 4
@@ -57,7 +57,7 @@ define i32 @load(ptr addrspace(256) %p) sanitize_memory {
 ; KERNEL-NEXT:    [[_MSCMP:%.*]] = icmp ne i64 [[TMP2]], 0
 ; KERNEL-NEXT:    br i1 [[_MSCMP]], label [[TMP4:%.*]], label [[TMP5:%.*]], !prof [[PROF1:![0-9]+]]
 ; KERNEL:       4:
-; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP3]]) #[[ATTR5:[0-9]+]]
+; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP3]]) #[[ATTR9:[0-9]+]]
 ; KERNEL-NEXT:    br label [[TMP5]]
 ; KERNEL:       5:
 ; KERNEL-NEXT:    [[V:%.*]] = load i32, ptr addrspace(256) [[P:%.*]], align 4
@@ -79,7 +79,7 @@ define void @store(ptr addrspace(256) %p, i32 %v) sanitize_memory {
 ; USER-NEXT:    [[_MSOR:%.*]] = or i1 [[_MSCMP]], [[_MSCMP1]]
 ; USER-NEXT:    br i1 [[_MSOR]], label [[TMP3:%.*]], label [[TMP4:%.*]], !prof [[PROF1]]
 ; USER:       3:
-; USER-NEXT:    call void @__msan_warning_noreturn() #[[ATTR6]]
+; USER-NEXT:    call void @__msan_warning_noreturn() #[[ATTR10]]
 ; USER-NEXT:    unreachable
 ; USER:       4:
 ; USER-NEXT:    store i32 [[V:%.*]], ptr addrspace(256) [[P:%.*]], align 4
@@ -94,13 +94,13 @@ define void @store(ptr addrspace(256) %p, i32 %v) sanitize_memory {
 ; ORIGINS-NEXT:    [[_MSCMP:%.*]] = icmp ne i64 [[TMP1]], 0
 ; ORIGINS-NEXT:    br i1 [[_MSCMP]], label [[TMP5:%.*]], label [[TMP6:%.*]], !prof [[PROF1]]
 ; ORIGINS:       5:
-; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP2]]) #[[ATTR6]]
+; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP2]]) #[[ATTR10]]
 ; ORIGINS-NEXT:    unreachable
 ; ORIGINS:       6:
 ; ORIGINS-NEXT:    [[_MSCMP1:%.*]] = icmp ne i32 [[TMP3]], 0
 ; ORIGINS-NEXT:    br i1 [[_MSCMP1]], label [[TMP7:%.*]], label [[TMP8:%.*]], !prof [[PROF1]]
 ; ORIGINS:       7:
-; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP4]]) #[[ATTR6]]
+; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP4]]) #[[ATTR10]]
 ; ORIGINS-NEXT:    unreachable
 ; ORIGINS:       8:
 ; ORIGINS-NEXT:    store i32 [[V:%.*]], ptr addrspace(256) [[P:%.*]], align 4
@@ -127,13 +127,13 @@ define void @store(ptr addrspace(256) %p, i32 %v) sanitize_memory {
 ; KERNEL-NEXT:    [[_MSCMP:%.*]] = icmp ne i64 [[TMP2]], 0
 ; KERNEL-NEXT:    br i1 [[_MSCMP]], label [[TMP6:%.*]], label [[TMP7:%.*]], !prof [[PROF1]]
 ; KERNEL:       6:
-; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP3]]) #[[ATTR5]]
+; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP3]]) #[[ATTR9]]
 ; KERNEL-NEXT:    br label [[TMP7]]
 ; KERNEL:       7:
 ; KERNEL-NEXT:    [[_MSCMP3:%.*]] = icmp ne i32 [[TMP4]], 0
 ; KERNEL-NEXT:    br i1 [[_MSCMP3]], label [[TMP8:%.*]], label [[TMP9:%.*]], !prof [[PROF1]]
 ; KERNEL:       8:
-; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP5]]) #[[ATTR5]]
+; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP5]]) #[[ATTR9]]
 ; KERNEL-NEXT:    br label [[TMP9]]
 ; KERNEL:       9:
 ; KERNEL-NEXT:    store i32 [[V:%.*]], ptr addrspace(256) [[P:%.*]], align 4
@@ -150,7 +150,7 @@ define i32 @atomic_rmw(ptr addrspace(256) %p, i32 %v) sanitize_memory {
 ; USER-NEXT:    [[_MSCMP:%.*]] = icmp ne i64 [[TMP1]], 0
 ; USER-NEXT:    br i1 [[_MSCMP]], label [[TMP2:%.*]], label [[TMP3:%.*]], !prof [[PROF1]]
 ; USER:       2:
-; USER-NEXT:    call void @__msan_warning_noreturn() #[[ATTR6]]
+; USER-NEXT:    call void @__msan_warning_noreturn() #[[ATTR10]]
 ; USER-NEXT:    unreachable
 ; USER:       3:
 ; USER-NEXT:    [[R:%.*]] = atomicrmw add ptr addrspace(256) [[P:%.*]], i32 [[V:%.*]] seq_cst, align 4
@@ -164,7 +164,7 @@ define i32 @atomic_rmw(ptr addrspace(256) %p, i32 %v) sanitize_memory {
 ; ORIGINS-NEXT:    [[_MSCMP:%.*]] = icmp ne i64 [[TMP1]], 0
 ; ORIGINS-NEXT:    br i1 [[_MSCMP]], label [[TMP3:%.*]], label [[TMP4:%.*]], !prof [[PROF1]]
 ; ORIGINS:       3:
-; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP2]]) #[[ATTR6]]
+; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP2]]) #[[ATTR10]]
 ; ORIGINS-NEXT:    unreachable
 ; ORIGINS:       4:
 ; ORIGINS-NEXT:    [[R:%.*]] = atomicrmw add ptr addrspace(256) [[P:%.*]], i32 [[V:%.*]] seq_cst, align 4
@@ -189,7 +189,7 @@ define i32 @atomic_rmw(ptr addrspace(256) %p, i32 %v) sanitize_memory {
 ; KERNEL-NEXT:    [[_MSCMP:%.*]] = icmp ne i64 [[TMP2]], 0
 ; KERNEL-NEXT:    br i1 [[_MSCMP]], label [[TMP4:%.*]], label [[TMP5:%.*]], !prof [[PROF1]]
 ; KERNEL:       4:
-; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP3]]) #[[ATTR5]]
+; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP3]]) #[[ATTR9]]
 ; KERNEL-NEXT:    br label [[TMP5]]
 ; KERNEL:       5:
 ; KERNEL-NEXT:    [[R:%.*]] = atomicrmw add ptr addrspace(256) [[P:%.*]], i32 [[V:%.*]] seq_cst, align 4
@@ -211,7 +211,7 @@ define i32 @cmpxchg(ptr addrspace(256) %p, i32 %old, i32 %new) sanitize_memory {
 ; USER-NEXT:    [[_MSOR:%.*]] = or i1 [[_MSCMP]], [[_MSCMP1]]
 ; USER-NEXT:    br i1 [[_MSOR]], label [[TMP3:%.*]], label [[TMP4:%.*]], !prof [[PROF1]]
 ; USER:       3:
-; USER-NEXT:    call void @__msan_warning_noreturn() #[[ATTR6]]
+; USER-NEXT:    call void @__msan_warning_noreturn() #[[ATTR10]]
 ; USER-NEXT:    unreachable
 ; USER:       4:
 ; USER-NEXT:    [[R:%.*]] = cmpxchg ptr addrspace(256) [[P:%.*]], i32 [[OLD:%.*]], i32 [[NEW:%.*]] seq_cst seq_cst, align 4
@@ -228,13 +228,13 @@ define i32 @cmpxchg(ptr addrspace(256) %p, i32 %old, i32 %new) sanitize_memory {
 ; ORIGINS-NEXT:    [[_MSCMP:%.*]] = icmp ne i64 [[TMP1]], 0
 ; ORIGINS-NEXT:    br i1 [[_MSCMP]], label [[TMP5:%.*]], label [[TMP6:%.*]], !prof [[PROF1]]
 ; ORIGINS:       5:
-; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP2]]) #[[ATTR6]]
+; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP2]]) #[[ATTR10]]
 ; ORIGINS-NEXT:    unreachable
 ; ORIGINS:       6:
 ; ORIGINS-NEXT:    [[_MSCMP1:%.*]] = icmp ne i32 [[TMP3]], 0
 ; ORIGINS-NEXT:    br i1 [[_MSCMP1]], label [[TMP7:%.*]], label [[TMP8:%.*]], !prof [[PROF1]]
 ; ORIGINS:       7:
-; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP4]]) #[[ATTR6]]
+; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP4]]) #[[ATTR10]]
 ; ORIGINS-NEXT:    unreachable
 ; ORIGINS:       8:
 ; ORIGINS-NEXT:    [[R:%.*]] = cmpxchg ptr addrspace(256) [[P:%.*]], i32 [[OLD:%.*]], i32 [[NEW:%.*]] seq_cst seq_cst, align 4
@@ -264,13 +264,13 @@ define i32 @cmpxchg(ptr addrspace(256) %p, i32 %old, i32 %new) sanitize_memory {
 ; KERNEL-NEXT:    [[_MSCMP:%.*]] = icmp ne i64 [[TMP2]], 0
 ; KERNEL-NEXT:    br i1 [[_MSCMP]], label [[TMP6:%.*]], label [[TMP7:%.*]], !prof [[PROF1]]
 ; KERNEL:       6:
-; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP3]]) #[[ATTR5]]
+; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP3]]) #[[ATTR9]]
 ; KERNEL-NEXT:    br label [[TMP7]]
 ; KERNEL:       7:
 ; KERNEL-NEXT:    [[_MSCMP3:%.*]] = icmp ne i32 [[TMP4]], 0
 ; KERNEL-NEXT:    br i1 [[_MSCMP3]], label [[TMP8:%.*]], label [[TMP9:%.*]], !prof [[PROF1]]
 ; KERNEL:       8:
-; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP5]]) #[[ATTR5]]
+; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP5]]) #[[ATTR9]]
 ; KERNEL-NEXT:    br label [[TMP9]]
 ; KERNEL:       9:
 ; KERNEL-NEXT:    [[R:%.*]] = cmpxchg ptr addrspace(256) [[P:%.*]], i32 [[OLD:%.*]], i32 [[NEW:%.*]] seq_cst seq_cst, align 4
@@ -378,7 +378,7 @@ define void @memcpy_to_gs(ptr addrspace(256) %dst, ptr %src) sanitize_memory {
 ; USER-NEXT:    [[_MSCMP:%.*]] = icmp ne i128 [[TMP4]], 0
 ; USER-NEXT:    br i1 [[_MSCMP]], label [[TMP5:%.*]], label [[TMP6:%.*]], !prof [[PROF1]]
 ; USER:       5:
-; USER-NEXT:    call void @__msan_warning_noreturn() #[[ATTR6]]
+; USER-NEXT:    call void @__msan_warning_noreturn() #[[ATTR10]]
 ; USER-NEXT:    unreachable
 ; USER:       6:
 ; USER-NEXT:    call void @llvm.memcpy.p256.p0.i64(ptr addrspace(256) [[DST:%.*]], ptr [[SRC]], i64 16, i1 false)
@@ -397,7 +397,7 @@ define void @memcpy_to_gs(ptr addrspace(256) %dst, ptr %src) sanitize_memory {
 ; ORIGINS-NEXT:    [[_MSCMP:%.*]] = icmp ne i128 [[TMP7]], 0
 ; ORIGINS-NEXT:    br i1 [[_MSCMP]], label [[TMP9:%.*]], label [[TMP10:%.*]], !prof [[PROF1]]
 ; ORIGINS:       9:
-; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP8]]) #[[ATTR6]]
+; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP8]]) #[[ATTR10]]
 ; ORIGINS-NEXT:    unreachable
 ; ORIGINS:       10:
 ; ORIGINS-NEXT:    call void @llvm.memcpy.p256.p0.i64(ptr addrspace(256) [[DST:%.*]], ptr [[SRC]], i64 16, i1 false)
@@ -421,7 +421,7 @@ define void @memcpy_to_gs(ptr addrspace(256) %dst, ptr %src) sanitize_memory {
 ; KERNEL-NEXT:    [[_MSCMP:%.*]] = icmp ne i128 [[TMP5]], 0
 ; KERNEL-NEXT:    br i1 [[_MSCMP]], label [[TMP7:%.*]], label [[TMP8:%.*]], !prof [[PROF1]]
 ; KERNEL:       7:
-; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP6]]) #[[ATTR5]]
+; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP6]]) #[[ATTR9]]
 ; KERNEL-NEXT:    br label [[TMP8]]
 ; KERNEL:       8:
 ; KERNEL-NEXT:    call void @llvm.memcpy.p256.p0.i64(ptr addrspace(256) [[DST:%.*]], ptr [[SRC]], i64 16, i1 false)
@@ -469,7 +469,7 @@ define void @memmove_to_gs(ptr addrspace(256) %dst, ptr %src) sanitize_memory {
 ; USER-NEXT:    [[_MSCMP:%.*]] = icmp ne i64 [[TMP4]], 0
 ; USER-NEXT:    br i1 [[_MSCMP]], label [[TMP5:%.*]], label [[TMP6:%.*]], !prof [[PROF1]]
 ; USER:       5:
-; USER-NEXT:    call void @__msan_warning_noreturn() #[[ATTR6]]
+; USER-NEXT:    call void @__msan_warning_noreturn() #[[ATTR10]]
 ; USER-NEXT:    unreachable
 ; USER:       6:
 ; USER-NEXT:    call void @llvm.memmove.p256.p0.i64(ptr addrspace(256) [[DST:%.*]], ptr [[SRC]], i64 8, i1 false)
@@ -488,7 +488,7 @@ define void @memmove_to_gs(ptr addrspace(256) %dst, ptr %src) sanitize_memory {
 ; ORIGINS-NEXT:    [[_MSCMP:%.*]] = icmp ne i64 [[TMP7]], 0
 ; ORIGINS-NEXT:    br i1 [[_MSCMP]], label [[TMP9:%.*]], label [[TMP10:%.*]], !prof [[PROF1]]
 ; ORIGINS:       9:
-; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP8]]) #[[ATTR6]]
+; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP8]]) #[[ATTR10]]
 ; ORIGINS-NEXT:    unreachable
 ; ORIGINS:       10:
 ; ORIGINS-NEXT:    call void @llvm.memmove.p256.p0.i64(ptr addrspace(256) [[DST:%.*]], ptr [[SRC]], i64 8, i1 false)
@@ -512,7 +512,7 @@ define void @memmove_to_gs(ptr addrspace(256) %dst, ptr %src) sanitize_memory {
 ; KERNEL-NEXT:    [[_MSCMP:%.*]] = icmp ne i64 [[TMP5]], 0
 ; KERNEL-NEXT:    br i1 [[_MSCMP]], label [[TMP7:%.*]], label [[TMP8:%.*]], !prof [[PROF1]]
 ; KERNEL:       7:
-; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP6]]) #[[ATTR5]]
+; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP6]]) #[[ATTR9]]
 ; KERNEL-NEXT:    br label [[TMP8]]
 ; KERNEL:       8:
 ; KERNEL-NEXT:    call void @llvm.memmove.p256.p0.i64(ptr addrspace(256) [[DST:%.*]], ptr [[SRC]], i64 8, i1 false)
@@ -563,7 +563,7 @@ define void @asm_output(ptr addrspace(256) %p, i32 %x) sanitize_memory {
 ; USER-NEXT:    [[_MSOR3:%.*]] = or i1 [[_MSOR]], [[_MSCMP2]]
 ; USER-NEXT:    br i1 [[_MSOR3]], label [[TMP3:%.*]], label [[TMP4:%.*]], !prof [[PROF1]]
 ; USER:       3:
-; USER-NEXT:    call void @__msan_warning_noreturn() #[[ATTR6]]
+; USER-NEXT:    call void @__msan_warning_noreturn() #[[ATTR10]]
 ; USER-NEXT:    unreachable
 ; USER:       4:
 ; USER-NEXT:    call void asm "addl $1, $0", "=*m,r,*m,~{dirflag},~{fpsr},~{flags}"(ptr addrspace(256) elementtype(i32) [[P:%.*]], i32 [[X:%.*]], ptr addrspace(256) elementtype(i32) [[P]])
@@ -578,19 +578,19 @@ define void @asm_output(ptr addrspace(256) %p, i32 %x) sanitize_memory {
 ; ORIGINS-NEXT:    [[_MSCMP:%.*]] = icmp ne i32 [[TMP1]], 0
 ; ORIGINS-NEXT:    br i1 [[_MSCMP]], label [[TMP5:%.*]], label [[TMP6:%.*]], !prof [[PROF1]]
 ; ORIGINS:       5:
-; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP2]]) #[[ATTR6]]
+; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP2]]) #[[ATTR10]]
 ; ORIGINS-NEXT:    unreachable
 ; ORIGINS:       6:
 ; ORIGINS-NEXT:    [[_MSCMP1:%.*]] = icmp ne i64 [[TMP3]], 0
 ; ORIGINS-NEXT:    br i1 [[_MSCMP1]], label [[TMP7:%.*]], label [[TMP8:%.*]], !prof [[PROF1]]
 ; ORIGINS:       7:
-; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP4]]) #[[ATTR6]]
+; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP4]]) #[[ATTR10]]
 ; ORIGINS-NEXT:    unreachable
 ; ORIGINS:       8:
 ; ORIGINS-NEXT:    [[_MSCMP2:%.*]] = icmp ne i64 [[TMP3]], 0
 ; ORIGINS-NEXT:    br i1 [[_MSCMP2]], label [[TMP9:%.*]], label [[TMP10:%.*]], !prof [[PROF1]]
 ; ORIGINS:       9:
-; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP4]]) #[[ATTR6]]
+; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP4]]) #[[ATTR10]]
 ; ORIGINS-NEXT:    unreachable
 ; ORIGINS:       10:
 ; ORIGINS-NEXT:    call void asm "addl $1, $0", "=*m,r,*m,~{dirflag},~{fpsr},~{flags}"(ptr addrspace(256) elementtype(i32) [[P:%.*]], i32 [[X:%.*]], ptr addrspace(256) elementtype(i32) [[P]])
@@ -617,19 +617,19 @@ define void @asm_output(ptr addrspace(256) %p, i32 %x) sanitize_memory {
 ; KERNEL-NEXT:    [[_MSCMP:%.*]] = icmp ne i32 [[TMP2]], 0
 ; KERNEL-NEXT:    br i1 [[_MSCMP]], label [[TMP6:%.*]], label [[TMP7:%.*]], !prof [[PROF1]]
 ; KERNEL:       6:
-; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP3]]) #[[ATTR5]]
+; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP3]]) #[[ATTR9]]
 ; KERNEL-NEXT:    br label [[TMP7]]
 ; KERNEL:       7:
 ; KERNEL-NEXT:    [[_MSCMP3:%.*]] = icmp ne i64 [[TMP4]], 0
 ; KERNEL-NEXT:    br i1 [[_MSCMP3]], label [[TMP8:%.*]], label [[TMP9:%.*]], !prof [[PROF1]]
 ; KERNEL:       8:
-; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP5]]) #[[ATTR5]]
+; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP5]]) #[[ATTR9]]
 ; KERNEL-NEXT:    br label [[TMP9]]
 ; KERNEL:       9:
 ; KERNEL-NEXT:    [[_MSCMP4:%.*]] = icmp ne i64 [[TMP4]], 0
 ; KERNEL-NEXT:    br i1 [[_MSCMP4]], label [[TMP10:%.*]], label [[TMP11:%.*]], !prof [[PROF1]]
 ; KERNEL:       10:
-; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP5]]) #[[ATTR5]]
+; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP5]]) #[[ATTR9]]
 ; KERNEL-NEXT:    br label [[TMP11]]
 ; KERNEL:       11:
 ; KERNEL-NEXT:    call void asm "addl $1, $0", "=*m,r,*m,~{dirflag},~{fpsr},~{flags}"(ptr addrspace(256) elementtype(i32) [[P:%.*]], i32 [[X:%.*]], ptr addrspace(256) elementtype(i32) [[P]])
@@ -648,7 +648,7 @@ define <4 x i32> @masked_load(ptr addrspace(256) %p, <4 x i1> %m, <4 x i32> %pas
 ; USER-NEXT:    [[_MSCMP:%.*]] = icmp ne i64 [[TMP1]], 0
 ; USER-NEXT:    br i1 [[_MSCMP]], label [[TMP2:%.*]], label [[TMP3:%.*]], !prof [[PROF1]]
 ; USER:       2:
-; USER-NEXT:    call void @__msan_warning_noreturn() #[[ATTR6]]
+; USER-NEXT:    call void @__msan_warning_noreturn() #[[ATTR10]]
 ; USER-NEXT:    unreachable
 ; USER:       3:
 ; USER-NEXT:    [[V:%.*]] = call <4 x i32> @llvm.masked.load.v4i32.p256(ptr addrspace(256) align 4 [[P:%.*]], <4 x i1> [[M:%.*]], <4 x i32> [[PASSTHRU:%.*]])
@@ -662,7 +662,7 @@ define <4 x i32> @masked_load(ptr addrspace(256) %p, <4 x i1> %m, <4 x i32> %pas
 ; ORIGINS-NEXT:    [[_MSCMP:%.*]] = icmp ne i64 [[TMP1]], 0
 ; ORIGINS-NEXT:    br i1 [[_MSCMP]], label [[TMP3:%.*]], label [[TMP4:%.*]], !prof [[PROF1]]
 ; ORIGINS:       3:
-; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP2]]) #[[ATTR6]]
+; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP2]]) #[[ATTR10]]
 ; ORIGINS-NEXT:    unreachable
 ; ORIGINS:       4:
 ; ORIGINS-NEXT:    [[V:%.*]] = call <4 x i32> @llvm.masked.load.v4i32.p256(ptr addrspace(256) align 4 [[P:%.*]], <4 x i1> [[M:%.*]], <4 x i32> [[PASSTHRU:%.*]])
@@ -687,7 +687,7 @@ define <4 x i32> @masked_load(ptr addrspace(256) %p, <4 x i1> %m, <4 x i32> %pas
 ; KERNEL-NEXT:    [[_MSCMP:%.*]] = icmp ne i64 [[TMP2]], 0
 ; KERNEL-NEXT:    br i1 [[_MSCMP]], label [[TMP4:%.*]], label [[TMP5:%.*]], !prof [[PROF1]]
 ; KERNEL:       4:
-; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP3]]) #[[ATTR5]]
+; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP3]]) #[[ATTR9]]
 ; KERNEL-NEXT:    br label [[TMP5]]
 ; KERNEL:       5:
 ; KERNEL-NEXT:    [[V:%.*]] = call <4 x i32> @llvm.masked.load.v4i32.p256(ptr addrspace(256) align 4 [[P:%.*]], <4 x i1> [[M:%.*]], <4 x i32> [[PASSTHRU:%.*]])
@@ -705,19 +705,20 @@ define void @masked_store(ptr addrspace(256) %p, <4 x i1> %m, <4 x i32> %v) sani
 ; USER-NEXT:    [[TMP2:%.*]] = load i64, ptr @__msan_param_tls, align 8
 ; USER-NEXT:    [[TMP3:%.*]] = load <4 x i1>, ptr getelementptr (i8, ptr @__msan_param_tls, i64 8), align 8
 ; USER-NEXT:    call void @llvm.donothing()
-; USER-NEXT:    [[TMP4:%.*]] = bitcast <4 x i32> [[TMP1]] to i128
-; USER-NEXT:    [[_MSCMP:%.*]] = icmp ne i128 [[TMP4]], 0
+; USER-NEXT:    [[TMP4:%.*]] = select <4 x i1> [[M:%.*]], <4 x i32> [[TMP1]], <4 x i32> zeroinitializer
+; USER-NEXT:    [[TMP5:%.*]] = bitcast <4 x i32> [[TMP4]] to i128
+; USER-NEXT:    [[_MSCMP:%.*]] = icmp ne i128 [[TMP5]], 0
 ; USER-NEXT:    [[_MSCMP1:%.*]] = icmp ne i64 [[TMP2]], 0
 ; USER-NEXT:    [[_MSOR:%.*]] = or i1 [[_MSCMP]], [[_MSCMP1]]
-; USER-NEXT:    [[TMP5:%.*]] = bitcast <4 x i1> [[TMP3]] to i4
-; USER-NEXT:    [[_MSCMP2:%.*]] = icmp ne i4 [[TMP5]], 0
+; USER-NEXT:    [[TMP6:%.*]] = bitcast <4 x i1> [[TMP3]] to i4
+; USER-NEXT:    [[_MSCMP2:%.*]] = icmp ne i4 [[TMP6]], 0
 ; USER-NEXT:    [[_MSOR3:%.*]] = or i1 [[_MSOR]], [[_MSCMP2]]
-; USER-NEXT:    br i1 [[_MSOR3]], label [[TMP6:%.*]], label [[TMP7:%.*]], !prof [[PROF1]]
-; USER:       6:
-; USER-NEXT:    call void @__msan_warning_noreturn() #[[ATTR6]]
-; USER-NEXT:    unreachable
+; USER-NEXT:    br i1 [[_MSOR3]], label [[TMP7:%.*]], label [[TMP8:%.*]], !prof [[PROF1]]
 ; USER:       7:
-; USER-NEXT:    call void @llvm.masked.store.v4i32.p256(<4 x i32> [[V:%.*]], ptr addrspace(256) align 4 [[P:%.*]], <4 x i1> [[M:%.*]])
+; USER-NEXT:    call void @__msan_warning_noreturn() #[[ATTR10]]
+; USER-NEXT:    unreachable
+; USER:       8:
+; USER-NEXT:    call void @llvm.masked.store.v4i32.p256(<4 x i32> [[V:%.*]], ptr addrspace(256) align 4 [[P:%.*]], <4 x i1> [[M]])
 ; USER-NEXT:    ret void
 ;
 ; ORIGINS-LABEL: @masked_store(
@@ -728,27 +729,28 @@ define void @masked_store(ptr addrspace(256) %p, <4 x i1> %m, <4 x i32> %v) sani
 ; ORIGINS-NEXT:    [[TMP5:%.*]] = load <4 x i1>, ptr getelementptr (i8, ptr @__msan_param_tls, i64 8), align 8
 ; ORIGINS-NEXT:    [[TMP6:%.*]] = load i32, ptr getelementptr (i8, ptr @__msan_param_origin_tls, i64 8), align 4
 ; ORIGINS-NEXT:    call void @llvm.donothing()
-; ORIGINS-NEXT:    [[TMP7:%.*]] = bitcast <4 x i32> [[TMP1]] to i128
-; ORIGINS-NEXT:    [[_MSCMP:%.*]] = icmp ne i128 [[TMP7]], 0
-; ORIGINS-NEXT:    br i1 [[_MSCMP]], label [[TMP8:%.*]], label [[TMP9:%.*]], !prof [[PROF1]]
-; ORIGINS:       8:
-; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP2]]) #[[ATTR6]]
-; ORIGINS-NEXT:    unreachable
+; ORIGINS-NEXT:    [[TMP7:%.*]] = select <4 x i1> [[M:%.*]], <4 x i32> [[TMP1]], <4 x i32> zeroinitializer
+; ORIGINS-NEXT:    [[TMP8:%.*]] = bitcast <4 x i32> [[TMP7]] to i128
+; ORIGINS-NEXT:    [[_MSCMP:%.*]] = icmp ne i128 [[TMP8]], 0
+; ORIGINS-NEXT:    br i1 [[_MSCMP]], label [[TMP9:%.*]], label [[TMP10:%.*]], !prof [[PROF1]]
 ; ORIGINS:       9:
-; ORIGINS-NEXT:    [[_MSCMP1:%.*]] = icmp ne i64 [[TMP3]], 0
-; ORIGINS-NEXT:    br i1 [[_MSCMP1]], label [[TMP10:%.*]], label [[TMP11:%.*]], !prof [[PROF1]]
+; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP2]]) #[[ATTR10]]
+; ORIGINS-NEXT:    unreachable
 ; ORIGINS:       10:
-; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP4]]) #[[ATTR6]]
-; ORIGINS-NEXT:    unreachable
+; ORIGINS-NEXT:    [[_MSCMP1:%.*]] = icmp ne i64 [[TMP3]], 0
+; ORIGINS-NEXT:    br i1 [[_MSCMP1]], label [[TMP11:%.*]], label [[TMP12:%.*]], !prof [[PROF1]]
 ; ORIGINS:       11:
-; ORIGINS-NEXT:    [[TMP12:%.*]] = bitcast <4 x i1> [[TMP5]] to i4
-; ORIGINS-NEXT:    [[_MSCMP2:%.*]] = icmp ne i4 [[TMP12]], 0
-; ORIGINS-NEXT:    br i1 [[_MSCMP2]], label [[TMP13:%.*]], label [[TMP14:%.*]], !prof [[PROF1]]
-; ORIGINS:       13:
-; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP6]]) #[[ATTR6]]
+; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP4]]) #[[ATTR10]]
 ; ORIGINS-NEXT:    unreachable
+; ORIGINS:       12:
+; ORIGINS-NEXT:    [[TMP13:%.*]] = bitcast <4 x i1> [[TMP5]] to i4
+; ORIGINS-NEXT:    [[_MSCMP2:%.*]] = icmp ne i4 [[TMP13]], 0
+; ORIGINS-NEXT:    br i1 [[_MSCMP2]], label [[TMP14:%.*]], label [[TMP15:%.*]], !prof [[PROF1]]
 ; ORIGINS:       14:
-; ORIGINS-NEXT:    call void @llvm.masked.store.v4i32.p256(<4 x i32> [[V:%.*]], ptr addrspace(256) align 4 [[P:%.*]], <4 x i1> [[M:%.*]])
+; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP6]]) #[[ATTR10]]
+; ORIGINS-NEXT:    unreachable
+; ORIGINS:       15:
+; ORIGINS-NEXT:    call void @llvm.masked.store.v4i32.p256(<4 x i32> [[V:%.*]], ptr addrspace(256) align 4 [[P:%.*]], <4 x i1> [[M]])
 ; ORIGINS-NEXT:    ret void
 ;
 ; KERNEL-LABEL: @masked_store(
@@ -773,29 +775,495 @@ define void @masked_store(ptr addrspace(256) %p, <4 x i1> %m, <4 x i32> %v) sani
 ; KERNEL-NEXT:    [[_MSARG_O4:%.*]] = getelementptr i8, ptr [[PARAM_ORIGIN]], i64 8
 ; KERNEL-NEXT:    [[TMP7:%.*]] = load i32, ptr [[_MSARG_O4]], align 4
 ; KERNEL-NEXT:    call void @llvm.donothing()
-; KERNEL-NEXT:    [[TMP8:%.*]] = bitcast <4 x i32> [[TMP2]] to i128
-; KERNEL-NEXT:    [[_MSCMP:%.*]] = icmp ne i128 [[TMP8]], 0
-; KERNEL-NEXT:    br i1 [[_MSCMP]], label [[TMP9:%.*]], label [[TMP10:%.*]], !prof [[PROF1]]
-; KERNEL:       9:
-; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP3]]) #[[ATTR5]]
-; KERNEL-NEXT:    br label [[TMP10]]
+; KERNEL-NEXT:    [[TMP8:%.*]] = select <4 x i1> [[M:%.*]], <4 x i32> [[TMP2]], <4 x i32> zeroinitializer
+; KERNEL-NEXT:    [[TMP9:%.*]] = bitcast <4 x i32> [[TMP8]] to i128
+; KERNEL-NEXT:    [[_MSCMP:%.*]] = icmp ne i128 [[TMP9]], 0
+; KERNEL-NEXT:    br i1 [[_MSCMP]], label [[TMP10:%.*]], label [[TMP11:%.*]], !prof [[PROF1]]
 ; KERNEL:       10:
-; KERNEL-NEXT:    [[_MSCMP5:%.*]] = icmp ne i64 [[TMP4]], 0
-; KERNEL-NEXT:    br i1 [[_MSCMP5]], label [[TMP11:%.*]], label [[TMP12:%.*]], !prof [[PROF1]]
+; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP3]]) #[[ATTR9]]
+; KERNEL-NEXT:    br label [[TMP11]]
 ; KERNEL:       11:
-; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP5]]) #[[ATTR5]]
-; KERNEL-NEXT:    br label [[TMP12]]
+; KERNEL-NEXT:    [[_MSCMP5:%.*]] = icmp ne i64 [[TMP4]], 0
+; KERNEL-NEXT:    br i1 [[_MSCMP5]], label [[TMP12:%.*]], label [[TMP13:%.*]], !prof [[PROF1]]
 ; KERNEL:       12:
-; KERNEL-NEXT:    [[TMP13:%.*]] = bitcast <4 x i1> [[TMP6]] to i4
-; KERNEL-NEXT:    [[_MSCMP6:%.*]] = icmp ne i4 [[TMP13]], 0
-; KERNEL-NEXT:    br i1 [[_MSCMP6]], label [[TMP14:%.*]], label [[TMP15:%.*]], !prof [[PROF1]]
-; KERNEL:       14:
-; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP7]]) #[[ATTR5]]
-; KERNEL-NEXT:    br label [[TMP15]]
+; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP5]]) #[[ATTR9]]
+; KERNEL-NEXT:    br label [[TMP13]]
+; KERNEL:       13:
+; KERNEL-NEXT:    [[TMP14:%.*]] = bitcast <4 x i1> [[TMP6]] to i4
+; KERNEL-NEXT:    [[_MSCMP6:%.*]] = icmp ne i4 [[TMP14]], 0
+; KERNEL-NEXT:    br i1 [[_MSCMP6]], label [[TMP15:%.*]], label [[TMP16:%.*]], !prof [[PROF1]]
 ; KERNEL:       15:
-; KERNEL-NEXT:    call void @llvm.masked.store.v4i32.p256(<4 x i32> [[V:%.*]], ptr addrspace(256) align 4 [[P:%.*]], <4 x i1> [[M:%.*]])
+; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP7]]) #[[ATTR9]]
+; KERNEL-NEXT:    br label [[TMP16]]
+; KERNEL:       16:
+; KERNEL-NEXT:    call void @llvm.masked.store.v4i32.p256(<4 x i32> [[V:%.*]], ptr addrspace(256) align 4 [[P:%.*]], <4 x i1> [[M]])
 ; KERNEL-NEXT:    ret void
 ;
   call void @llvm.masked.store.v4i32.p256(<4 x i32> %v, ptr addrspace(256) align 4 %p, <4 x i1> %m)
+  ret void
+}
+
+; Memory intrinsic lengths may have any integer width.
+define void @memcpy_to_gs_i128(ptr addrspace(256) %dst, ptr %src) sanitize_memory {
+; USER-LABEL: @memcpy_to_gs_i128(
+; USER-NEXT:    call void @llvm.donothing()
+; USER-NEXT:    [[TMP1:%.*]] = ptrtoint ptr [[SRC:%.*]] to i64
+; USER-NEXT:    [[TMP2:%.*]] = xor i64 [[TMP1]], 87960930222080
+; USER-NEXT:    [[TMP3:%.*]] = inttoptr i64 [[TMP2]] to ptr
+; USER-NEXT:    [[TMP4:%.*]] = load i128, ptr [[TMP3]], align 1
+; USER-NEXT:    [[_MSCMP:%.*]] = icmp ne i128 [[TMP4]], 0
+; USER-NEXT:    br i1 [[_MSCMP]], label [[TMP5:%.*]], label [[TMP6:%.*]], !prof [[PROF1]]
+; USER:       5:
+; USER-NEXT:    call void @__msan_warning_noreturn() #[[ATTR10]]
+; USER-NEXT:    unreachable
+; USER:       6:
+; USER-NEXT:    call void @llvm.memcpy.p256.p0.i128(ptr addrspace(256) [[DST:%.*]], ptr [[SRC]], i128 16, i1 false)
+; USER-NEXT:    ret void
+;
+; ORIGINS-LABEL: @memcpy_to_gs_i128(
+; ORIGINS-NEXT:    call void @llvm.donothing()
+; ORIGINS-NEXT:    [[TMP1:%.*]] = ptrtoint ptr [[SRC:%.*]] to i64
+; ORIGINS-NEXT:    [[TMP2:%.*]] = xor i64 [[TMP1]], 87960930222080
+; ORIGINS-NEXT:    [[TMP3:%.*]] = inttoptr i64 [[TMP2]] to ptr
+; ORIGINS-NEXT:    [[TMP4:%.*]] = add i64 [[TMP2]], 17592186044416
+; ORIGINS-NEXT:    [[TMP5:%.*]] = and i64 [[TMP4]], -4
+; ORIGINS-NEXT:    [[TMP6:%.*]] = inttoptr i64 [[TMP5]] to ptr
+; ORIGINS-NEXT:    [[TMP7:%.*]] = load i128, ptr [[TMP3]], align 1
+; ORIGINS-NEXT:    [[TMP8:%.*]] = load i32, ptr [[TMP6]], align 4
+; ORIGINS-NEXT:    [[_MSCMP:%.*]] = icmp ne i128 [[TMP7]], 0
+; ORIGINS-NEXT:    br i1 [[_MSCMP]], label [[TMP9:%.*]], label [[TMP10:%.*]], !prof [[PROF1]]
+; ORIGINS:       9:
+; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP8]]) #[[ATTR10]]
+; ORIGINS-NEXT:    unreachable
+; ORIGINS:       10:
+; ORIGINS-NEXT:    call void @llvm.memcpy.p256.p0.i128(ptr addrspace(256) [[DST:%.*]], ptr [[SRC]], i128 16, i1 false)
+; ORIGINS-NEXT:    ret void
+;
+; KERNEL-LABEL: @memcpy_to_gs_i128(
+; KERNEL-NEXT:    [[TMP1:%.*]] = call ptr @__msan_get_context_state()
+; KERNEL-NEXT:    [[PARAM_SHADOW:%.*]] = getelementptr i8, ptr [[TMP1]], i64 0
+; KERNEL-NEXT:    [[RETVAL_SHADOW:%.*]] = getelementptr i8, ptr [[TMP1]], i64 800
+; KERNEL-NEXT:    [[VA_ARG_SHADOW:%.*]] = getelementptr i8, ptr [[TMP1]], i64 1600
+; KERNEL-NEXT:    [[VA_ARG_ORIGIN:%.*]] = getelementptr i8, ptr [[TMP1]], i64 2400
+; KERNEL-NEXT:    [[VA_ARG_OVERFLOW_SIZE:%.*]] = getelementptr i8, ptr [[TMP1]], i64 3200
+; KERNEL-NEXT:    [[PARAM_ORIGIN:%.*]] = getelementptr i8, ptr [[TMP1]], i64 3208
+; KERNEL-NEXT:    [[RETVAL_ORIGIN:%.*]] = getelementptr i8, ptr [[TMP1]], i64 4008
+; KERNEL-NEXT:    call void @llvm.donothing()
+; KERNEL-NEXT:    [[TMP2:%.*]] = call { ptr, ptr } @__msan_metadata_ptr_for_load_n(ptr [[SRC:%.*]], i64 16)
+; KERNEL-NEXT:    [[TMP3:%.*]] = extractvalue { ptr, ptr } [[TMP2]], 0
+; KERNEL-NEXT:    [[TMP4:%.*]] = extractvalue { ptr, ptr } [[TMP2]], 1
+; KERNEL-NEXT:    [[TMP5:%.*]] = load i128, ptr [[TMP3]], align 1
+; KERNEL-NEXT:    [[TMP6:%.*]] = load i32, ptr [[TMP4]], align 4
+; KERNEL-NEXT:    [[_MSCMP:%.*]] = icmp ne i128 [[TMP5]], 0
+; KERNEL-NEXT:    br i1 [[_MSCMP]], label [[TMP7:%.*]], label [[TMP8:%.*]], !prof [[PROF1]]
+; KERNEL:       7:
+; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP6]]) #[[ATTR9]]
+; KERNEL-NEXT:    br label [[TMP8]]
+; KERNEL:       8:
+; KERNEL-NEXT:    call void @llvm.memcpy.p256.p0.i128(ptr addrspace(256) [[DST:%.*]], ptr [[SRC]], i128 16, i1 false)
+; KERNEL-NEXT:    ret void
+;
+  call void @llvm.memcpy.p256.p0.i128(ptr addrspace(256) %dst, ptr %src, i128 16, i1 false)
+  ret void
+}
+
+; No checks are emitted in functions without sanitize_memory.
+define void @memcpy_to_gs_nosanitize(ptr addrspace(256) %dst, ptr %src) {
+; USER-LABEL: @memcpy_to_gs_nosanitize(
+; USER-NEXT:    call void @llvm.donothing()
+; USER-NEXT:    call void @llvm.memcpy.p256.p0.i64(ptr addrspace(256) [[DST:%.*]], ptr [[SRC:%.*]], i64 16, i1 false)
+; USER-NEXT:    ret void
+;
+; ORIGINS-LABEL: @memcpy_to_gs_nosanitize(
+; ORIGINS-NEXT:    call void @llvm.donothing()
+; ORIGINS-NEXT:    call void @llvm.memcpy.p256.p0.i64(ptr addrspace(256) [[DST:%.*]], ptr [[SRC:%.*]], i64 16, i1 false)
+; ORIGINS-NEXT:    ret void
+;
+; KERNEL-LABEL: @memcpy_to_gs_nosanitize(
+; KERNEL-NEXT:    [[TMP1:%.*]] = call ptr @__msan_get_context_state()
+; KERNEL-NEXT:    [[PARAM_SHADOW:%.*]] = getelementptr i8, ptr [[TMP1]], i64 0
+; KERNEL-NEXT:    [[RETVAL_SHADOW:%.*]] = getelementptr i8, ptr [[TMP1]], i64 800
+; KERNEL-NEXT:    [[VA_ARG_SHADOW:%.*]] = getelementptr i8, ptr [[TMP1]], i64 1600
+; KERNEL-NEXT:    [[VA_ARG_ORIGIN:%.*]] = getelementptr i8, ptr [[TMP1]], i64 2400
+; KERNEL-NEXT:    [[VA_ARG_OVERFLOW_SIZE:%.*]] = getelementptr i8, ptr [[TMP1]], i64 3200
+; KERNEL-NEXT:    [[PARAM_ORIGIN:%.*]] = getelementptr i8, ptr [[TMP1]], i64 3208
+; KERNEL-NEXT:    [[RETVAL_ORIGIN:%.*]] = getelementptr i8, ptr [[TMP1]], i64 4008
+; KERNEL-NEXT:    call void @llvm.donothing()
+; KERNEL-NEXT:    call void @llvm.memcpy.p256.p0.i64(ptr addrspace(256) [[DST:%.*]], ptr [[SRC:%.*]], i64 16, i1 false)
+; KERNEL-NEXT:    ret void
+;
+  call void @llvm.memcpy.p256.p0.i64(ptr addrspace(256) %dst, ptr %src, i64 16, i1 false)
+  ret void
+}
+
+; Masked intrinsics only check the active lanes of their vector operands.
+define void @masked_scatter(<4 x ptr addrspace(256)> %p, <4 x i1> %m, <4 x i32> %v) sanitize_memory {
+; USER-LABEL: @masked_scatter(
+; USER-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr getelementptr (i8, ptr @__msan_param_tls, i64 40), align 8
+; USER-NEXT:    [[TMP2:%.*]] = load <4 x i64>, ptr @__msan_param_tls, align 8
+; USER-NEXT:    [[TMP3:%.*]] = load <4 x i1>, ptr getelementptr (i8, ptr @__msan_param_tls, i64 32), align 8
+; USER-NEXT:    call void @llvm.donothing()
+; USER-NEXT:    [[TMP4:%.*]] = select <4 x i1> [[M:%.*]], <4 x i32> [[TMP1]], <4 x i32> zeroinitializer
+; USER-NEXT:    [[TMP5:%.*]] = select <4 x i1> [[M]], <4 x i64> [[TMP2]], <4 x i64> zeroinitializer
+; USER-NEXT:    [[TMP6:%.*]] = bitcast <4 x i32> [[TMP4]] to i128
+; USER-NEXT:    [[_MSCMP:%.*]] = icmp ne i128 [[TMP6]], 0
+; USER-NEXT:    [[TMP7:%.*]] = bitcast <4 x i64> [[TMP5]] to i256
+; USER-NEXT:    [[_MSCMP1:%.*]] = icmp ne i256 [[TMP7]], 0
+; USER-NEXT:    [[_MSOR:%.*]] = or i1 [[_MSCMP]], [[_MSCMP1]]
+; USER-NEXT:    [[TMP8:%.*]] = bitcast <4 x i1> [[TMP3]] to i4
+; USER-NEXT:    [[_MSCMP2:%.*]] = icmp ne i4 [[TMP8]], 0
+; USER-NEXT:    [[_MSOR3:%.*]] = or i1 [[_MSOR]], [[_MSCMP2]]
+; USER-NEXT:    br i1 [[_MSOR3]], label [[TMP9:%.*]], label [[TMP10:%.*]], !prof [[PROF1]]
+; USER:       9:
+; USER-NEXT:    call void @__msan_warning_noreturn() #[[ATTR10]]
+; USER-NEXT:    unreachable
+; USER:       10:
+; USER-NEXT:    call void @llvm.masked.scatter.v4i32.v4p256(<4 x i32> [[V:%.*]], <4 x ptr addrspace(256)> align 4 [[P:%.*]], <4 x i1> [[M]])
+; USER-NEXT:    ret void
+;
+; ORIGINS-LABEL: @masked_scatter(
+; ORIGINS-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr getelementptr (i8, ptr @__msan_param_tls, i64 40), align 8
+; ORIGINS-NEXT:    [[TMP2:%.*]] = load i32, ptr getelementptr (i8, ptr @__msan_param_origin_tls, i64 40), align 4
+; ORIGINS-NEXT:    [[TMP3:%.*]] = load <4 x i64>, ptr @__msan_param_tls, align 8
+; ORIGINS-NEXT:    [[TMP4:%.*]] = load i32, ptr @__msan_param_origin_tls, align 4
+; ORIGINS-NEXT:    [[TMP5:%.*]] = load <4 x i1>, ptr getelementptr (i8, ptr @__msan_param_tls, i64 32), align 8
+; ORIGINS-NEXT:    [[TMP6:%.*]] = load i32, ptr getelementptr (i8, ptr @__msan_param_origin_tls, i64 32), align 4
+; ORIGINS-NEXT:    call void @llvm.donothing()
+; ORIGINS-NEXT:    [[TMP7:%.*]] = select <4 x i1> [[M:%.*]], <4 x i32> [[TMP1]], <4 x i32> zeroinitializer
+; ORIGINS-NEXT:    [[TMP8:%.*]] = select <4 x i1> [[M]], <4 x i64> [[TMP3]], <4 x i64> zeroinitializer
+; ORIGINS-NEXT:    [[TMP9:%.*]] = bitcast <4 x i32> [[TMP7]] to i128
+; ORIGINS-NEXT:    [[_MSCMP:%.*]] = icmp ne i128 [[TMP9]], 0
+; ORIGINS-NEXT:    br i1 [[_MSCMP]], label [[TMP10:%.*]], label [[TMP11:%.*]], !prof [[PROF1]]
+; ORIGINS:       10:
+; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP2]]) #[[ATTR10]]
+; ORIGINS-NEXT:    unreachable
+; ORIGINS:       11:
+; ORIGINS-NEXT:    [[TMP12:%.*]] = bitcast <4 x i64> [[TMP8]] to i256
+; ORIGINS-NEXT:    [[_MSCMP1:%.*]] = icmp ne i256 [[TMP12]], 0
+; ORIGINS-NEXT:    br i1 [[_MSCMP1]], label [[TMP13:%.*]], label [[TMP14:%.*]], !prof [[PROF1]]
+; ORIGINS:       13:
+; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP4]]) #[[ATTR10]]
+; ORIGINS-NEXT:    unreachable
+; ORIGINS:       14:
+; ORIGINS-NEXT:    [[TMP15:%.*]] = bitcast <4 x i1> [[TMP5]] to i4
+; ORIGINS-NEXT:    [[_MSCMP2:%.*]] = icmp ne i4 [[TMP15]], 0
+; ORIGINS-NEXT:    br i1 [[_MSCMP2]], label [[TMP16:%.*]], label [[TMP17:%.*]], !prof [[PROF1]]
+; ORIGINS:       16:
+; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP6]]) #[[ATTR10]]
+; ORIGINS-NEXT:    unreachable
+; ORIGINS:       17:
+; ORIGINS-NEXT:    call void @llvm.masked.scatter.v4i32.v4p256(<4 x i32> [[V:%.*]], <4 x ptr addrspace(256)> align 4 [[P:%.*]], <4 x i1> [[M]])
+; ORIGINS-NEXT:    ret void
+;
+; KERNEL-LABEL: @masked_scatter(
+; KERNEL-NEXT:    [[TMP1:%.*]] = call ptr @__msan_get_context_state()
+; KERNEL-NEXT:    [[PARAM_SHADOW:%.*]] = getelementptr i8, ptr [[TMP1]], i64 0
+; KERNEL-NEXT:    [[RETVAL_SHADOW:%.*]] = getelementptr i8, ptr [[TMP1]], i64 800
+; KERNEL-NEXT:    [[VA_ARG_SHADOW:%.*]] = getelementptr i8, ptr [[TMP1]], i64 1600
+; KERNEL-NEXT:    [[VA_ARG_ORIGIN:%.*]] = getelementptr i8, ptr [[TMP1]], i64 2400
+; KERNEL-NEXT:    [[VA_ARG_OVERFLOW_SIZE:%.*]] = getelementptr i8, ptr [[TMP1]], i64 3200
+; KERNEL-NEXT:    [[PARAM_ORIGIN:%.*]] = getelementptr i8, ptr [[TMP1]], i64 3208
+; KERNEL-NEXT:    [[RETVAL_ORIGIN:%.*]] = getelementptr i8, ptr [[TMP1]], i64 4008
+; KERNEL-NEXT:    [[_MSARG:%.*]] = getelementptr i8, ptr [[PARAM_SHADOW]], i64 40
+; KERNEL-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr [[_MSARG]], align 8
+; KERNEL-NEXT:    [[_MSARG_O:%.*]] = getelementptr i8, ptr [[PARAM_ORIGIN]], i64 40
+; KERNEL-NEXT:    [[TMP3:%.*]] = load i32, ptr [[_MSARG_O]], align 4
+; KERNEL-NEXT:    [[_MSARG1:%.*]] = getelementptr i8, ptr [[PARAM_SHADOW]], i64 0
+; KERNEL-NEXT:    [[TMP4:%.*]] = load <4 x i64>, ptr [[_MSARG1]], align 8
+; KERNEL-NEXT:    [[_MSARG_O2:%.*]] = getelementptr i8, ptr [[PARAM_ORIGIN]], i64 0
+; KERNEL-NEXT:    [[TMP5:%.*]] = load i32, ptr [[_MSARG_O2]], align 4
+; KERNEL-NEXT:    [[_MSARG3:%.*]] = getelementptr i8, ptr [[PARAM_SHADOW]], i64 32
+; KERNEL-NEXT:    [[TMP6:%.*]] = load <4 x i1>, ptr [[_MSARG3]], align 8
+; KERNEL-NEXT:    [[_MSARG_O4:%.*]] = getelementptr i8, ptr [[PARAM_ORIGIN]], i64 32
+; KERNEL-NEXT:    [[TMP7:%.*]] = load i32, ptr [[_MSARG_O4]], align 4
+; KERNEL-NEXT:    call void @llvm.donothing()
+; KERNEL-NEXT:    [[TMP8:%.*]] = select <4 x i1> [[M:%.*]], <4 x i32> [[TMP2]], <4 x i32> zeroinitializer
+; KERNEL-NEXT:    [[TMP9:%.*]] = select <4 x i1> [[M]], <4 x i64> [[TMP4]], <4 x i64> zeroinitializer
+; KERNEL-NEXT:    [[TMP10:%.*]] = bitcast <4 x i32> [[TMP8]] to i128
+; KERNEL-NEXT:    [[_MSCMP:%.*]] = icmp ne i128 [[TMP10]], 0
+; KERNEL-NEXT:    br i1 [[_MSCMP]], label [[TMP11:%.*]], label [[TMP12:%.*]], !prof [[PROF1]]
+; KERNEL:       11:
+; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP3]]) #[[ATTR9]]
+; KERNEL-NEXT:    br label [[TMP12]]
+; KERNEL:       12:
+; KERNEL-NEXT:    [[TMP13:%.*]] = bitcast <4 x i64> [[TMP9]] to i256
+; KERNEL-NEXT:    [[_MSCMP5:%.*]] = icmp ne i256 [[TMP13]], 0
+; KERNEL-NEXT:    br i1 [[_MSCMP5]], label [[TMP14:%.*]], label [[TMP15:%.*]], !prof [[PROF1]]
+; KERNEL:       14:
+; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP5]]) #[[ATTR9]]
+; KERNEL-NEXT:    br label [[TMP15]]
+; KERNEL:       15:
+; KERNEL-NEXT:    [[TMP16:%.*]] = bitcast <4 x i1> [[TMP6]] to i4
+; KERNEL-NEXT:    [[_MSCMP6:%.*]] = icmp ne i4 [[TMP16]], 0
+; KERNEL-NEXT:    br i1 [[_MSCMP6]], label [[TMP17:%.*]], label [[TMP18:%.*]], !prof [[PROF1]]
+; KERNEL:       17:
+; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP7]]) #[[ATTR9]]
+; KERNEL-NEXT:    br label [[TMP18]]
+; KERNEL:       18:
+; KERNEL-NEXT:    call void @llvm.masked.scatter.v4i32.v4p256(<4 x i32> [[V:%.*]], <4 x ptr addrspace(256)> align 4 [[P:%.*]], <4 x i1> [[M]])
+; KERNEL-NEXT:    ret void
+;
+  call void @llvm.masked.scatter.v4i32.v4p256(<4 x i32> %v, <4 x ptr addrspace(256)> align 4 %p, <4 x i1> %m)
+  ret void
+}
+
+define <4 x i32> @masked_gather(<4 x ptr addrspace(256)> %p, <4 x i1> %m, <4 x i32> %passthru) sanitize_memory {
+; USER-LABEL: @masked_gather(
+; USER-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr @__msan_param_tls, align 8
+; USER-NEXT:    [[TMP2:%.*]] = load <4 x i1>, ptr getelementptr (i8, ptr @__msan_param_tls, i64 32), align 8
+; USER-NEXT:    call void @llvm.donothing()
+; USER-NEXT:    [[TMP3:%.*]] = select <4 x i1> [[M:%.*]], <4 x i64> [[TMP1]], <4 x i64> zeroinitializer
+; USER-NEXT:    [[TMP4:%.*]] = bitcast <4 x i64> [[TMP3]] to i256
+; USER-NEXT:    [[_MSCMP:%.*]] = icmp ne i256 [[TMP4]], 0
+; USER-NEXT:    [[TMP5:%.*]] = bitcast <4 x i1> [[TMP2]] to i4
+; USER-NEXT:    [[_MSCMP1:%.*]] = icmp ne i4 [[TMP5]], 0
+; USER-NEXT:    [[_MSOR:%.*]] = or i1 [[_MSCMP]], [[_MSCMP1]]
+; USER-NEXT:    br i1 [[_MSOR]], label [[TMP6:%.*]], label [[TMP7:%.*]], !prof [[PROF1]]
+; USER:       6:
+; USER-NEXT:    call void @__msan_warning_noreturn() #[[ATTR10]]
+; USER-NEXT:    unreachable
+; USER:       7:
+; USER-NEXT:    [[V:%.*]] = call <4 x i32> @llvm.masked.gather.v4i32.v4p256(<4 x ptr addrspace(256)> align 4 [[P:%.*]], <4 x i1> [[M]], <4 x i32> [[PASSTHRU:%.*]])
+; USER-NEXT:    store <4 x i32> zeroinitializer, ptr @__msan_retval_tls, align 8
+; USER-NEXT:    ret <4 x i32> [[V]]
+;
+; ORIGINS-LABEL: @masked_gather(
+; ORIGINS-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr @__msan_param_tls, align 8
+; ORIGINS-NEXT:    [[TMP2:%.*]] = load i32, ptr @__msan_param_origin_tls, align 4
+; ORIGINS-NEXT:    [[TMP3:%.*]] = load <4 x i1>, ptr getelementptr (i8, ptr @__msan_param_tls, i64 32), align 8
+; ORIGINS-NEXT:    [[TMP4:%.*]] = load i32, ptr getelementptr (i8, ptr @__msan_param_origin_tls, i64 32), align 4
+; ORIGINS-NEXT:    call void @llvm.donothing()
+; ORIGINS-NEXT:    [[TMP5:%.*]] = select <4 x i1> [[M:%.*]], <4 x i64> [[TMP1]], <4 x i64> zeroinitializer
+; ORIGINS-NEXT:    [[TMP6:%.*]] = bitcast <4 x i64> [[TMP5]] to i256
+; ORIGINS-NEXT:    [[_MSCMP:%.*]] = icmp ne i256 [[TMP6]], 0
+; ORIGINS-NEXT:    br i1 [[_MSCMP]], label [[TMP7:%.*]], label [[TMP8:%.*]], !prof [[PROF1]]
+; ORIGINS:       7:
+; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP2]]) #[[ATTR10]]
+; ORIGINS-NEXT:    unreachable
+; ORIGINS:       8:
+; ORIGINS-NEXT:    [[TMP9:%.*]] = bitcast <4 x i1> [[TMP3]] to i4
+; ORIGINS-NEXT:    [[_MSCMP1:%.*]] = icmp ne i4 [[TMP9]], 0
+; ORIGINS-NEXT:    br i1 [[_MSCMP1]], label [[TMP10:%.*]], label [[TMP11:%.*]], !prof [[PROF1]]
+; ORIGINS:       10:
+; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP4]]) #[[ATTR10]]
+; ORIGINS-NEXT:    unreachable
+; ORIGINS:       11:
+; ORIGINS-NEXT:    [[V:%.*]] = call <4 x i32> @llvm.masked.gather.v4i32.v4p256(<4 x ptr addrspace(256)> align 4 [[P:%.*]], <4 x i1> [[M]], <4 x i32> [[PASSTHRU:%.*]])
+; ORIGINS-NEXT:    store <4 x i32> zeroinitializer, ptr @__msan_retval_tls, align 8
+; ORIGINS-NEXT:    store i32 0, ptr @__msan_retval_origin_tls, align 4
+; ORIGINS-NEXT:    ret <4 x i32> [[V]]
+;
+; KERNEL-LABEL: @masked_gather(
+; KERNEL-NEXT:    [[TMP1:%.*]] = call ptr @__msan_get_context_state()
+; KERNEL-NEXT:    [[PARAM_SHADOW:%.*]] = getelementptr i8, ptr [[TMP1]], i64 0
+; KERNEL-NEXT:    [[RETVAL_SHADOW:%.*]] = getelementptr i8, ptr [[TMP1]], i64 800
+; KERNEL-NEXT:    [[VA_ARG_SHADOW:%.*]] = getelementptr i8, ptr [[TMP1]], i64 1600
+; KERNEL-NEXT:    [[VA_ARG_ORIGIN:%.*]] = getelementptr i8, ptr [[TMP1]], i64 2400
+; KERNEL-NEXT:    [[VA_ARG_OVERFLOW_SIZE:%.*]] = getelementptr i8, ptr [[TMP1]], i64 3200
+; KERNEL-NEXT:    [[PARAM_ORIGIN:%.*]] = getelementptr i8, ptr [[TMP1]], i64 3208
+; KERNEL-NEXT:    [[RETVAL_ORIGIN:%.*]] = getelementptr i8, ptr [[TMP1]], i64 4008
+; KERNEL-NEXT:    [[_MSARG:%.*]] = getelementptr i8, ptr [[PARAM_SHADOW]], i64 0
+; KERNEL-NEXT:    [[TMP2:%.*]] = load <4 x i64>, ptr [[_MSARG]], align 8
+; KERNEL-NEXT:    [[_MSARG_O:%.*]] = getelementptr i8, ptr [[PARAM_ORIGIN]], i64 0
+; KERNEL-NEXT:    [[TMP3:%.*]] = load i32, ptr [[_MSARG_O]], align 4
+; KERNEL-NEXT:    [[_MSARG1:%.*]] = getelementptr i8, ptr [[PARAM_SHADOW]], i64 32
+; KERNEL-NEXT:    [[TMP4:%.*]] = load <4 x i1>, ptr [[_MSARG1]], align 8
+; KERNEL-NEXT:    [[_MSARG_O2:%.*]] = getelementptr i8, ptr [[PARAM_ORIGIN]], i64 32
+; KERNEL-NEXT:    [[TMP5:%.*]] = load i32, ptr [[_MSARG_O2]], align 4
+; KERNEL-NEXT:    call void @llvm.donothing()
+; KERNEL-NEXT:    [[TMP6:%.*]] = select <4 x i1> [[M:%.*]], <4 x i64> [[TMP2]], <4 x i64> zeroinitializer
+; KERNEL-NEXT:    [[TMP7:%.*]] = bitcast <4 x i64> [[TMP6]] to i256
+; KERNEL-NEXT:    [[_MSCMP:%.*]] = icmp ne i256 [[TMP7]], 0
+; KERNEL-NEXT:    br i1 [[_MSCMP]], label [[TMP8:%.*]], label [[TMP9:%.*]], !prof [[PROF1]]
+; KERNEL:       8:
+; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP3]]) #[[ATTR9]]
+; KERNEL-NEXT:    br label [[TMP9]]
+; KERNEL:       9:
+; KERNEL-NEXT:    [[TMP10:%.*]] = bitcast <4 x i1> [[TMP4]] to i4
+; KERNEL-NEXT:    [[_MSCMP3:%.*]] = icmp ne i4 [[TMP10]], 0
+; KERNEL-NEXT:    br i1 [[_MSCMP3]], label [[TMP11:%.*]], label [[TMP12:%.*]], !prof [[PROF1]]
+; KERNEL:       11:
+; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP5]]) #[[ATTR9]]
+; KERNEL-NEXT:    br label [[TMP12]]
+; KERNEL:       12:
+; KERNEL-NEXT:    [[V:%.*]] = call <4 x i32> @llvm.masked.gather.v4i32.v4p256(<4 x ptr addrspace(256)> align 4 [[P:%.*]], <4 x i1> [[M]], <4 x i32> [[PASSTHRU:%.*]])
+; KERNEL-NEXT:    store <4 x i32> zeroinitializer, ptr [[RETVAL_SHADOW]], align 8
+; KERNEL-NEXT:    store i32 0, ptr [[RETVAL_ORIGIN]], align 4
+; KERNEL-NEXT:    ret <4 x i32> [[V]]
+;
+  %v = call <4 x i32> @llvm.masked.gather.v4i32.v4p256(<4 x ptr addrspace(256)> align 4 %p, <4 x i1> %m, <4 x i32> %passthru)
+  ret <4 x i32> %v
+}
+
+define void @masked_compressstore(ptr addrspace(256) %p, <4 x i1> %m, <4 x i32> %v) sanitize_memory {
+; USER-LABEL: @masked_compressstore(
+; USER-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr getelementptr (i8, ptr @__msan_param_tls, i64 16), align 8
+; USER-NEXT:    [[TMP2:%.*]] = load i64, ptr @__msan_param_tls, align 8
+; USER-NEXT:    [[TMP3:%.*]] = load <4 x i1>, ptr getelementptr (i8, ptr @__msan_param_tls, i64 8), align 8
+; USER-NEXT:    call void @llvm.donothing()
+; USER-NEXT:    [[TMP4:%.*]] = select <4 x i1> [[M:%.*]], <4 x i32> [[TMP1]], <4 x i32> zeroinitializer
+; USER-NEXT:    [[TMP5:%.*]] = bitcast <4 x i32> [[TMP4]] to i128
+; USER-NEXT:    [[_MSCMP:%.*]] = icmp ne i128 [[TMP5]], 0
+; USER-NEXT:    [[_MSCMP1:%.*]] = icmp ne i64 [[TMP2]], 0
+; USER-NEXT:    [[_MSOR:%.*]] = or i1 [[_MSCMP]], [[_MSCMP1]]
+; USER-NEXT:    [[TMP6:%.*]] = bitcast <4 x i1> [[TMP3]] to i4
+; USER-NEXT:    [[_MSCMP2:%.*]] = icmp ne i4 [[TMP6]], 0
+; USER-NEXT:    [[_MSOR3:%.*]] = or i1 [[_MSOR]], [[_MSCMP2]]
+; USER-NEXT:    br i1 [[_MSOR3]], label [[TMP7:%.*]], label [[TMP8:%.*]], !prof [[PROF1]]
+; USER:       7:
+; USER-NEXT:    call void @__msan_warning_noreturn() #[[ATTR10]]
+; USER-NEXT:    unreachable
+; USER:       8:
+; USER-NEXT:    call void @llvm.masked.compressstore.v4i32.p256(<4 x i32> [[V:%.*]], ptr addrspace(256) [[P:%.*]], <4 x i1> [[M]])
+; USER-NEXT:    ret void
+;
+; ORIGINS-LABEL: @masked_compressstore(
+; ORIGINS-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr getelementptr (i8, ptr @__msan_param_tls, i64 16), align 8
+; ORIGINS-NEXT:    [[TMP2:%.*]] = load i32, ptr getelementptr (i8, ptr @__msan_param_origin_tls, i64 16), align 4
+; ORIGINS-NEXT:    [[TMP3:%.*]] = load i64, ptr @__msan_param_tls, align 8
+; ORIGINS-NEXT:    [[TMP4:%.*]] = load i32, ptr @__msan_param_origin_tls, align 4
+; ORIGINS-NEXT:    [[TMP5:%.*]] = load <4 x i1>, ptr getelementptr (i8, ptr @__msan_param_tls, i64 8), align 8
+; ORIGINS-NEXT:    [[TMP6:%.*]] = load i32, ptr getelementptr (i8, ptr @__msan_param_origin_tls, i64 8), align 4
+; ORIGINS-NEXT:    call void @llvm.donothing()
+; ORIGINS-NEXT:    [[TMP7:%.*]] = select <4 x i1> [[M:%.*]], <4 x i32> [[TMP1]], <4 x i32> zeroinitializer
+; ORIGINS-NEXT:    [[TMP8:%.*]] = bitcast <4 x i32> [[TMP7]] to i128
+; ORIGINS-NEXT:    [[_MSCMP:%.*]] = icmp ne i128 [[TMP8]], 0
+; ORIGINS-NEXT:    br i1 [[_MSCMP]], label [[TMP9:%.*]], label [[TMP10:%.*]], !prof [[PROF1]]
+; ORIGINS:       9:
+; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP2]]) #[[ATTR10]]
+; ORIGINS-NEXT:    unreachable
+; ORIGINS:       10:
+; ORIGINS-NEXT:    [[_MSCMP1:%.*]] = icmp ne i64 [[TMP3]], 0
+; ORIGINS-NEXT:    br i1 [[_MSCMP1]], label [[TMP11:%.*]], label [[TMP12:%.*]], !prof [[PROF1]]
+; ORIGINS:       11:
+; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP4]]) #[[ATTR10]]
+; ORIGINS-NEXT:    unreachable
+; ORIGINS:       12:
+; ORIGINS-NEXT:    [[TMP13:%.*]] = bitcast <4 x i1> [[TMP5]] to i4
+; ORIGINS-NEXT:    [[_MSCMP2:%.*]] = icmp ne i4 [[TMP13]], 0
+; ORIGINS-NEXT:    br i1 [[_MSCMP2]], label [[TMP14:%.*]], label [[TMP15:%.*]], !prof [[PROF1]]
+; ORIGINS:       14:
+; ORIGINS-NEXT:    call void @__msan_warning_with_origin_noreturn(i32 [[TMP6]]) #[[ATTR10]]
+; ORIGINS-NEXT:    unreachable
+; ORIGINS:       15:
+; ORIGINS-NEXT:    call void @llvm.masked.compressstore.v4i32.p256(<4 x i32> [[V:%.*]], ptr addrspace(256) [[P:%.*]], <4 x i1> [[M]])
+; ORIGINS-NEXT:    ret void
+;
+; KERNEL-LABEL: @masked_compressstore(
+; KERNEL-NEXT:    [[TMP1:%.*]] = call ptr @__msan_get_context_state()
+; KERNEL-NEXT:    [[PARAM_SHADOW:%.*]] = getelementptr i8, ptr [[TMP1]], i64 0
+; KERNEL-NEXT:    [[RETVAL_SHADOW:%.*]] = getelementptr i8, ptr [[TMP1]], i64 800
+; KERNEL-NEXT:    [[VA_ARG_SHADOW:%.*]] = getelementptr i8, ptr [[TMP1]], i64 1600
+; KERNEL-NEXT:    [[VA_ARG_ORIGIN:%.*]] = getelementptr i8, ptr [[TMP1]], i64 2400
+; KERNEL-NEXT:    [[VA_ARG_OVERFLOW_SIZE:%.*]] = getelementptr i8, ptr [[TMP1]], i64 3200
+; KERNEL-NEXT:    [[PARAM_ORIGIN:%.*]] = getelementptr i8, ptr [[TMP1]], i64 3208
+; KERNEL-NEXT:    [[RETVAL_ORIGIN:%.*]] = getelementptr i8, ptr [[TMP1]], i64 4008
+; KERNEL-NEXT:    [[_MSARG:%.*]] = getelementptr i8, ptr [[PARAM_SHADOW]], i64 16
+; KERNEL-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr [[_MSARG]], align 8
+; KERNEL-NEXT:    [[_MSARG_O:%.*]] = getelementptr i8, ptr [[PARAM_ORIGIN]], i64 16
+; KERNEL-NEXT:    [[TMP3:%.*]] = load i32, ptr [[_MSARG_O]], align 4
+; KERNEL-NEXT:    [[_MSARG1:%.*]] = getelementptr i8, ptr [[PARAM_SHADOW]], i64 0
+; KERNEL-NEXT:    [[TMP4:%.*]] = load i64, ptr [[_MSARG1]], align 8
+; KERNEL-NEXT:    [[_MSARG_O2:%.*]] = getelementptr i8, ptr [[PARAM_ORIGIN]], i64 0
+; KERNEL-NEXT:    [[TMP5:%.*]] = load i32, ptr [[_MSARG_O2]], align 4
+; KERNEL-NEXT:    [[_MSARG3:%.*]] = getelementptr i8, ptr [[PARAM_SHADOW]], i64 8
+; KERNEL-NEXT:    [[TMP6:%.*]] = load <4 x i1>, ptr [[_MSARG3]], align 8
+; KERNEL-NEXT:    [[_MSARG_O4:%.*]] = getelementptr i8, ptr [[PARAM_ORIGIN]], i64 8
+; KERNEL-NEXT:    [[TMP7:%.*]] = load i32, ptr [[_MSARG_O4]], align 4
+; KERNEL-NEXT:    call void @llvm.donothing()
+; KERNEL-NEXT:    [[TMP8:%.*]] = select <4 x i1> [[M:%.*]], <4 x i32> [[TMP2]], <4 x i32> zeroinitializer
+; KERNEL-NEXT:    [[TMP9:%.*]] = bitcast <4 x i32> [[TMP8]] to i128
+; KERNEL-NEXT:    [[_MSCMP:%.*]] = icmp ne i128 [[TMP9]], 0
+; KERNEL-NEXT:    br i1 [[_MSCMP]], label [[TMP10:%.*]], label [[TMP11:%.*]], !prof [[PROF1]]
+; KERNEL:       10:
+; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP3]]) #[[ATTR9]]
+; KERNEL-NEXT:    br label [[TMP11]]
+; KERNEL:       11:
+; KERNEL-NEXT:    [[_MSCMP5:%.*]] = icmp ne i64 [[TMP4]], 0
+; KERNEL-NEXT:    br i1 [[_MSCMP5]], label [[TMP12:%.*]], label [[TMP13:%.*]], !prof [[PROF1]]
+; KERNEL:       12:
+; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP5]]) #[[ATTR9]]
+; KERNEL-NEXT:    br label [[TMP13]]
+; KERNEL:       13:
+; KERNEL-NEXT:    [[TMP14:%.*]] = bitcast <4 x i1> [[TMP6]] to i4
+; KERNEL-NEXT:    [[_MSCMP6:%.*]] = icmp ne i4 [[TMP14]], 0
+; KERNEL-NEXT:    br i1 [[_MSCMP6]], label [[TMP15:%.*]], label [[TMP16:%.*]], !prof [[PROF1]]
+; KERNEL:       15:
+; KERNEL-NEXT:    call void @__msan_warning(i32 [[TMP7]]) #[[ATTR9]]
+; KERNEL-NEXT:    br label [[TMP16]]
+; KERNEL:       16:
+; KERNEL-NEXT:    call void @llvm.masked.compressstore.v4i32.p256(<4 x i32> [[V:%.*]], ptr addrspace(256) [[P:%.*]], <4 x i1> [[M]])
+; KERNEL-NEXT:    ret void
+;
+  call void @llvm.masked.compressstore.v4i32.p256(<4 x i32> %v, ptr addrspace(256) %p, <4 x i1> %m)
+  ret void
+}
+
+; Intrinsics that do not dereference their pointer arguments are not affected.
+define ptr addrspace(256) @launder_invariant_group(ptr addrspace(256) %p) sanitize_memory {
+; USER-LABEL: @launder_invariant_group(
+; USER-NEXT:    [[TMP1:%.*]] = load i64, ptr @__msan_param_tls, align 8
+; USER-NEXT:    call void @llvm.donothing()
+; USER-NEXT:    [[Q:%.*]] = call ptr addrspace(256) @llvm.launder.invariant.group.p256(ptr addrspace(256) [[P:%.*]])
+; USER-NEXT:    store i64 [[TMP1]], ptr @__msan_retval_tls, align 8
+; USER-NEXT:    ret ptr addrspace(256) [[Q]]
+;
+; ORIGINS-LABEL: @launder_invariant_group(
+; ORIGINS-NEXT:    [[TMP1:%.*]] = load i64, ptr @__msan_param_tls, align 8
+; ORIGINS-NEXT:    [[TMP2:%.*]] = load i32, ptr @__msan_param_origin_tls, align 4
+; ORIGINS-NEXT:    call void @llvm.donothing()
+; ORIGINS-NEXT:    [[Q:%.*]] = call ptr addrspace(256) @llvm.launder.invariant.group.p256(ptr addrspace(256) [[P:%.*]])
+; ORIGINS-NEXT:    store i64 [[TMP1]], ptr @__msan_retval_tls, align 8
+; ORIGINS-NEXT:    store i32 [[TMP2]], ptr @__msan_retval_origin_tls, align 4
+; ORIGINS-NEXT:    ret ptr addrspace(256) [[Q]]
+;
+; KERNEL-LABEL: @launder_invariant_group(
+; KERNEL-NEXT:    [[TMP1:%.*]] = call ptr @__msan_get_context_state()
+; KERNEL-NEXT:    [[PARAM_SHADOW:%.*]] = getelementptr i8, ptr [[TMP1]], i64 0
+; KERNEL-NEXT:    [[RETVAL_SHADOW:%.*]] = getelementptr i8, ptr [[TMP1]], i64 800
+; KERNEL-NEXT:    [[VA_ARG_SHADOW:%.*]] = getelementptr i8, ptr [[TMP1]], i64 1600
+; KERNEL-NEXT:    [[VA_ARG_ORIGIN:%.*]] = getelementptr i8, ptr [[TMP1]], i64 2400
+; KERNEL-NEXT:    [[VA_ARG_OVERFLOW_SIZE:%.*]] = getelementptr i8, ptr [[TMP1]], i64 3200
+; KERNEL-NEXT:    [[PARAM_ORIGIN:%.*]] = getelementptr i8, ptr [[TMP1]], i64 3208
+; KERNEL-NEXT:    [[RETVAL_ORIGIN:%.*]] = getelementptr i8, ptr [[TMP1]], i64 4008
+; KERNEL-NEXT:    [[_MSARG:%.*]] = getelementptr i8, ptr [[PARAM_SHADOW]], i64 0
+; KERNEL-NEXT:    [[TMP2:%.*]] = load i64, ptr [[_MSARG]], align 8
+; KERNEL-NEXT:    [[_MSARG_O:%.*]] = getelementptr i8, ptr [[PARAM_ORIGIN]], i64 0
+; KERNEL-NEXT:    [[TMP3:%.*]] = load i32, ptr [[_MSARG_O]], align 4
+; KERNEL-NEXT:    call void @llvm.donothing()
+; KERNEL-NEXT:    [[Q:%.*]] = call ptr addrspace(256) @llvm.launder.invariant.group.p256(ptr addrspace(256) [[P:%.*]])
+; KERNEL-NEXT:    store i64 [[TMP2]], ptr [[RETVAL_SHADOW]], align 8
+; KERNEL-NEXT:    store i32 [[TMP3]], ptr [[RETVAL_ORIGIN]], align 4
+; KERNEL-NEXT:    ret ptr addrspace(256) [[Q]]
+;
+  %q = call ptr addrspace(256) @llvm.launder.invariant.group.p256(ptr addrspace(256) %p)
+  ret ptr addrspace(256) %q
+}
+
+define void @fake_use(ptr addrspace(256) %p) sanitize_memory {
+; USER-LABEL: @fake_use(
+; USER-NEXT:    call void @llvm.donothing()
+; USER-NEXT:    call void (...) @llvm.fake.use(ptr addrspace(256) [[P:%.*]])
+; USER-NEXT:    ret void
+;
+; ORIGINS-LABEL: @fake_use(
+; ORIGINS-NEXT:    call void @llvm.donothing()
+; ORIGINS-NEXT:    call void (...) @llvm.fake.use(ptr addrspace(256) [[P:%.*]])
+; ORIGINS-NEXT:    ret void
+;
+; KERNEL-LABEL: @fake_use(
+; KERNEL-NEXT:    [[TMP1:%.*]] = call ptr @__msan_get_context_state()
+; KERNEL-NEXT:    [[PARAM_SHADOW:%.*]] = getelementptr i8, ptr [[TMP1]], i64 0
+; KERNEL-NEXT:    [[RETVAL_SHADOW:%.*]] = getelementptr i8, ptr [[TMP1]], i64 800
+; KERNEL-NEXT:    [[VA_ARG_SHADOW:%.*]] = getelementptr i8, ptr [[TMP1]], i64 1600
+; KERNEL-NEXT:    [[VA_ARG_ORIGIN:%.*]] = getelementptr i8, ptr [[TMP1]], i64 2400
+; KERNEL-NEXT:    [[VA_ARG_OVERFLOW_SIZE:%.*]] = getelementptr i8, ptr [[TMP1]], i64 3200
+; KERNEL-NEXT:    [[PARAM_ORIGIN:%.*]] = getelementptr i8, ptr [[TMP1]], i64 3208
+; KERNEL-NEXT:    [[RETVAL_ORIGIN:%.*]] = getelementptr i8, ptr [[TMP1]], i64 4008
+; KERNEL-NEXT:    call void @llvm.donothing()
+; KERNEL-NEXT:    call void (...) @llvm.fake.use(ptr addrspace(256) [[P:%.*]])
+; KERNEL-NEXT:    ret void
+;
+  call void (...) @llvm.fake.use(ptr addrspace(256) %p)
   ret void
 }
