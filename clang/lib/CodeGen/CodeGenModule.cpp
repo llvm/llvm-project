@@ -1235,6 +1235,9 @@ void CodeGenModule::Release() {
   Module *Primary = getContext().getCurrentNamedModule();
   if (CXX20ModuleInits && Primary && !Primary->isHeaderLikeModule())
     EmitModuleInitializers(Primary);
+  // Done before EmitDeferred(): anything emitted from here on sees the whole
+  // translation unit, and a labeled declaration may have a deferred body.
+  applyLateLibFunctionAsmLabels();
   EmitDeferred();
   DeferredDecls.insert_range(EmittedDeferredDecls);
   EmittedDeferredDecls.clear();
