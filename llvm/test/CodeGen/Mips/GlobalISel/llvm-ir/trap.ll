@@ -6,7 +6,7 @@
   define void @f() {
 ; MIPS32-LABEL: f:
 ; MIPS32:       # %bb.0:
-; MIPS32-NEXT:    break
+; MIPS32-NEXT:    teq $zero, $zero
 ; MIPS32-NEXT:    jr $ra
 ; MIPS32-NEXT:    nop
     call void @llvm.trap()
