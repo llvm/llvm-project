@@ -2864,8 +2864,8 @@ public:
       cir::StoreOp store = builder.createStore(
           value.getLoc(), value, addr, /*isVolatile=*/false,
           /*isNontemporal=*/false,
-          mlir::IntegerAttr::get(
-              mlir::IntegerType::get(value.getContext(), 64),
+          cir::AlignmentAttr::getOrEmpty(
+              value.getContext(),
               (uint64_t)addr.getAlignment().getAsAlign().value()));
       outermostConditional->advanceInsertPoint(store);
     }

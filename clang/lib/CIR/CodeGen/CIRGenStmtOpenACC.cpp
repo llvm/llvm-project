@@ -354,8 +354,10 @@ emitAtomicUpdate(CIRGenFunction &cgf, CIRGenBuilderTy &builder,
     // alloca/load/store set.
     auto alloca = cir::AllocaOp::create(
         builder, start, x.getType(), "x_var",
-        cgf.cgm.getSize(
-            cgf.getContext().getTypeAlignInChars(inf.X->getType())));
+        cir::AlignmentAttr::getOrEmpty(
+            builder.getContext(), cgf.getContext()
+                                      .getTypeAlignInChars(inf.X->getType())
+                                      .getQuantity()));
 
     alloca.setInitAttr(builder.getUnitAttr());
     builder.CIRBaseBuilderTy::createStore(start, recipeBlock->getArgument(0),

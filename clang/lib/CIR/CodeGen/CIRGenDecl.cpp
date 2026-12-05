@@ -816,7 +816,7 @@ Address CIRGenModule::createUnnamedGlobalFrom(const VarDecl &d,
     gv.setUnnamedAddr(true);
 
     cacheEntry = gv;
-  } else if (cacheEntry.getAlignment() <
+  } else if (cacheEntry.getAlignmentValue() <
              static_cast<uint64_t>(align.getQuantity())) {
     cacheEntry.setAlignment(align.getAsAlign().value());
   }
