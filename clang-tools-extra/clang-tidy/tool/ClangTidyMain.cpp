@@ -23,6 +23,7 @@
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/InitLLVM.h"
+#include "llvm/Support/JSON.h"
 #include "llvm/Support/PluginLoader.h" // IWYU pragma: keep
 #include "llvm/Support/Process.h"
 #include "llvm/Support/Signals.h"
@@ -320,6 +321,17 @@ usual diagnostic output.
                                         cl::value_desc("filename"),
                                         cl::cat(ClangTidyCategory));
 
+static cl::list<std::string> SarifBaseUri("experimental-sarif-base-uri",
+                                          desc(R"(
+Used with --experimental-sarif-export to
+define a SARIF base URI as <id>=<path|uri>.
+Paths are converted to file URIs. Values with
+'://' are used verbatim. Artifact locations
+under a base are written relative to it, all
+others keep their absolute URI. Can be repeated.)"),
+                                          cl::value_desc("id=path|uri"),
+                                          cl::cat(ClangTidyCategory));
+
 static cl::opt<bool> Quiet("quiet", desc(R"(
 Run clang-tidy in quiet mode. This suppresses
 printing statistics about ignored warnings and
@@ -613,6 +625,25 @@ static llvm::IntrusiveRefCntPtr<vfs::OverlayFileSystem> createBaseFS() {
   return BaseFS;
 }
 
+static std::optional<llvm::StringMap<SarifUriBase>>
+parseBaseUris(const cl::list<std::string> &SarifBaseUri) {
+  llvm::StringMap<SarifUriBase> Result;
+  for (StringRef BaseUri : SarifBaseUri) {
+    auto [Name, Value] = BaseUri.split('=');
+    std::optional<SarifUriBase> Base;
+    if (!Name.empty() && !Value.empty() && !Result.contains(Name) &&
+        json::isUTF8(BaseUri))
+      Base = SarifUriBase::create(Value);
+    if (!Base) {
+      llvm::errs() << "Invalid or duplicate SARIF base URI: " << BaseUri
+                   << "\n";
+      return std::nullopt;
+    }
+    Result[Name] = *Base;
+  }
+  return Result;
+}
+
 int clangTidyMain(int argc, const char **argv) {
   const llvm::InitLLVM X(argc, argv);
   SmallVector<const char *> Args{argv, argv + argc};
@@ -761,6 +792,11 @@ int clangTidyMain(int argc, const char **argv) {
     }
   }
 
+  const std::optional<llvm::StringMap<SarifUriBase>> BaseUris =
+      parseBaseUris(SarifBaseUri);
+  if (!BaseUris)
+    return 1;
+
   llvm::InitializeAllTargetInfos();
   llvm::InitializeAllTargetMCs();
   llvm::InitializeAllAsmParsers();
@@ -785,7 +821,7 @@ int clangTidyMain(int argc, const char **argv) {
   unsigned WErrorCount = 0;
 
   handleErrors(Errors, Context, DisableFixes ? FB_NoFix : Behaviour,
-               WErrorCount, BaseFS, SarifExport);
+               WErrorCount, BaseFS, SarifExport, *BaseUris);
 
   if (!ExportFixes.empty() && !Errors.empty()) {
     std::error_code EC;
