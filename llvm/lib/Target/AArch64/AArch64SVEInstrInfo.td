@@ -221,23 +221,29 @@ def SDT_AArch64ReduceWithInit : SDTypeProfile<1, 3,
    [SDTCisVec<1>, SDTCVecEltisVT<1,i1>, SDTCisVec<3>, SDTCisSameNumEltsAs<1,3>]>;
 
 // Floating-point reductions.
-def AArch64fadda_p_node : SDNode<"AArch64ISD::FADDA_PRED", SDT_AArch64ReduceWithInit>;
-def AArch64faddv_p   : SDNode<"AArch64ISD::FADDV_PRED",   SDT_AArch64Reduce>;
-def AArch64fmaxv_p   : SDNode<"AArch64ISD::FMAXV_PRED",   SDT_AArch64Reduce>;
-def AArch64fmaxnmv_p : SDNode<"AArch64ISD::FMAXNMV_PRED", SDT_AArch64Reduce>;
-def AArch64fminv_p   : SDNode<"AArch64ISD::FMINV_PRED",   SDT_AArch64Reduce>;
-def AArch64fminnmv_p : SDNode<"AArch64ISD::FMINNMV_PRED", SDT_AArch64Reduce>;
-def AArch64saddv_p   : SDNode<"AArch64ISD::SADDV_PRED",   SDT_AArch64Reduce>;
-def AArch64uaddv_p   : SDNode<"AArch64ISD::UADDV_PRED",   SDT_AArch64Reduce>;
-def AArch64smaxv_p   : SDNode<"AArch64ISD::SMAXV_PRED",   SDT_AArch64Reduce>;
-def AArch64umaxv_p   : SDNode<"AArch64ISD::UMAXV_PRED",   SDT_AArch64Reduce>;
-def AArch64sminv_p   : SDNode<"AArch64ISD::SMINV_PRED",   SDT_AArch64Reduce>;
-def AArch64uminv_p   : SDNode<"AArch64ISD::UMINV_PRED",   SDT_AArch64Reduce>;
-def AArch64orv_p     : SDNode<"AArch64ISD::ORV_PRED",     SDT_AArch64Reduce>;
-def AArch64eorv_p    : SDNode<"AArch64ISD::EORV_PRED",    SDT_AArch64Reduce>;
-def AArch64andv_p    : SDNode<"AArch64ISD::ANDV_PRED",    SDT_AArch64Reduce>;
-def AArch64lasta     : SDNode<"AArch64ISD::LASTA",        SDT_AArch64Reduce>;
-def AArch64lastb     : SDNode<"AArch64ISD::LASTB",        SDT_AArch64Reduce>;
+def AArch64fadda_p_node : SDNode<"AArch64ISD::FADDA_PRED",      SDT_AArch64ReduceWithInit>;
+def AArch64faddv_p      : SDNode<"AArch64ISD::FADDV_PRED",      SDT_AArch64Reduce>;
+def AArch64fmaxv_p      : SDNode<"AArch64ISD::FMAXV_PRED",      SDT_AArch64Reduce>;
+def AArch64fmaxnmv_p    : SDNode<"AArch64ISD::FMAXNMV_PRED",    SDT_AArch64Reduce>;
+def AArch64fminv_p      : SDNode<"AArch64ISD::FMINV_PRED",      SDT_AArch64Reduce>;
+def AArch64fminnmv_p    : SDNode<"AArch64ISD::FMINNMV_PRED",    SDT_AArch64Reduce>;
+def AArch64saddv_p      : SDNode<"AArch64ISD::SADDV_PRED",      SDT_AArch64Reduce>;
+def AArch64uaddv_p      : SDNode<"AArch64ISD::UADDV_PRED",      SDT_AArch64Reduce>;
+def AArch64smaxv_p      : SDNode<"AArch64ISD::SMAXV_PRED",      SDT_AArch64Reduce>;
+def AArch64umaxv_p      : SDNode<"AArch64ISD::UMAXV_PRED",      SDT_AArch64Reduce>;
+def AArch64sminv_p      : SDNode<"AArch64ISD::SMINV_PRED",      SDT_AArch64Reduce>;
+def AArch64uminv_p      : SDNode<"AArch64ISD::UMINV_PRED",      SDT_AArch64Reduce>;
+def AArch64orv_p        : SDNode<"AArch64ISD::ORV_PRED",        SDT_AArch64Reduce>;
+def AArch64eorv_p       : SDNode<"AArch64ISD::EORV_PRED",       SDT_AArch64Reduce>;
+def AArch64andv_p       : SDNode<"AArch64ISD::ANDV_PRED",       SDT_AArch64Reduce>;
+def AArch64lasta        : SDNode<"AArch64ISD::LASTA",           SDT_AArch64Reduce>;
+def AArch64lastb        : SDNode<"AArch64ISD::LASTB",           SDT_AArch64Reduce>;
+def AArch64fmaxmgv_p    : SDNode<"AArch64ISD::FMAXMGV_PRED",    SDT_AArch64Reduce>;
+def AArch64fminmgv_p    : SDNode<"AArch64ISD::FMINMGV_PRED",    SDT_AArch64Reduce>;
+def AArch64fmaxinmv_p   : SDNode<"AArch64ISD::FMAXINMV_PRED",   SDT_AArch64Reduce>;
+def AArch64fmininmv_p   : SDNode<"AArch64ISD::FMININMV_PRED",   SDT_AArch64Reduce>;
+def AArch64fmaxmginmv_p : SDNode<"AArch64ISD::FMAXMGINMV_PRED", SDT_AArch64Reduce>;
+def AArch64fminmginmv_p : SDNode<"AArch64ISD::FMINMGINMV_PRED", SDT_AArch64Reduce>;
 
 def SDT_AArch64Arith : SDTypeProfile<1, 3, [
   SDTCisVec<0>, SDTCVecEltisVT<1,i1>, SDTCisSameAs<0,2>,
@@ -5521,12 +5527,12 @@ let Predicates = [HasSVE2p3_or_SME2p3, HasFPv2] in {
   defm FMAXMG_ZPmZZ    : sve_fp_2op_p_zds_minmax<0b1, 0b10, "fmaxmg", int_aarch64_sve_fmaxmg>;
   defm FMINMG_ZPmZZ    : sve_fp_2op_p_zds_minmax<0b1, 0b11, "fminmg", int_aarch64_sve_fminmg>;
 
-  defm FMAXINMV_VPZ   : sve_fp_fast_red_minmax<0b00, 0b0, "fmaxinmv">;
-  defm FMININMV_VPZ   : sve_fp_fast_red_minmax<0b01, 0b0, "fmininmv">;
-  defm FMAXMGINMV_VPZ : sve_fp_fast_red_minmax<0b00, 0b1, "fmaxmginmv">;
-  defm FMINMGINMV_VPZ : sve_fp_fast_red_minmax<0b01, 0b1, "fminmginmv">;
-  defm FMAXMGV_VPZ    : sve_fp_fast_red_minmax<0b10, 0b1, "fmaxmgv">;
-  defm FMINMGV_VPZ    : sve_fp_fast_red_minmax<0b11, 0b1, "fminmgv">;
+  defm FMAXINMV_VPZ   : sve_fp_fast_red_minmax<0b00, 0b0, "fmaxinmv", AArch64fmaxinmv_p>;
+  defm FMININMV_VPZ   : sve_fp_fast_red_minmax<0b01, 0b0, "fmininmv", AArch64fmininmv_p>;
+  defm FMAXMGINMV_VPZ : sve_fp_fast_red_minmax<0b00, 0b1, "fmaxmginmv", AArch64fmaxmginmv_p>;
+  defm FMINMGINMV_VPZ : sve_fp_fast_red_minmax<0b01, 0b1, "fminmginmv", AArch64fminmginmv_p>;
+  defm FMAXMGV_VPZ    : sve_fp_fast_red_minmax<0b10, 0b1, "fmaxmgv", AArch64fmaxmgv_p>;
+  defm FMINMGV_VPZ    : sve_fp_fast_red_minmax<0b11, 0b1, "fminmgv", AArch64fminmgv_p>;
 } // End HasSVE2p3_or_SME2p3, HasFPv2
 
 
