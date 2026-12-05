@@ -6570,19 +6570,28 @@ void Sema::BuildVariableInstantiation(
       NewVar->isLocalExternDecl() ? RedeclarationKind::ForExternalRedeclaration
                                   : forRedeclarationInCurContext());
 
-  if (NewVar->isLocalExternDecl() && OldVar->getPreviousDecl() &&
-      (!OldVar->getPreviousDecl()->getDeclContext()->isDependentContext() ||
-       OldVar->getPreviousDecl()->getDeclContext()==OldVar->getDeclContext())) {
-    // We have a previous declaration. Use that one, so we merge with the
-    // right type.
-    if (NamedDecl *NewPrev = FindInstantiatedDecl(
-            NewVar->getLocation(), OldVar->getPreviousDecl(), TemplateArgs))
-      Previous.addDecl(NewPrev);
-  } else if (!isa<VarTemplateSpecializationDecl>(NewVar) &&
-             OldVar->hasLinkage()) {
-    LookupQualifiedName(Previous, NewVar->getDeclContext(), false);
-  } else if (PrevDeclForVarTemplateSpecialization) {
-    Previous.addDecl(PrevDeclForVarTemplateSpecialization);
+  if (NewVar->isLocalExternDecl()) {
+    // Merge with the nearest previous declaration that exists in this
+    // instantiation.
+    for (VarDecl *Prev = OldVar->getPreviousDecl(); Prev;
+         Prev = Prev->getPreviousDecl()) {
+      if (!Prev->getDeclContext()->isDependentContext()) {
+        Previous.addDecl(Prev);
+        break;
+      }
+      if (auto *Found =
+              CurrentInstantiationScope->getInstantiationOfIfExists(Prev)) {
+        Previous.addDecl(cast<NamedDecl>(cast<Decl *>(*Found)));
+        break;
+      }
+    }
+  }
+
+  if (Previous.empty()) {
+    if (!isa<VarTemplateSpecializationDecl>(NewVar) && OldVar->hasLinkage())
+      LookupQualifiedName(Previous, NewVar->getDeclContext(), false);
+    else if (PrevDeclForVarTemplateSpecialization)
+      Previous.addDecl(PrevDeclForVarTemplateSpecialization);
   }
   CheckVariableDeclaration(NewVar, Previous);
 
