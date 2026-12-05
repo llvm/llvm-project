@@ -598,6 +598,11 @@ LoongArchTargetLowering::LoongArchTargetLowering(const TargetMachine &TM,
   if (Subtarget.hasSCQ() && Subtarget.hasExtLSX()) {
     setMaxAtomicSizeInBitsSupported(128);
     setOperationAction(ISD::ATOMIC_CMP_SWAP, MVT::i128, Custom);
+    setOperationAction({ISD::ATOMIC_SWAP, ISD::ATOMIC_LOAD_ADD,
+                        ISD::ATOMIC_LOAD_SUB, ISD::ATOMIC_LOAD_AND,
+                        ISD::ATOMIC_LOAD_OR, ISD::ATOMIC_LOAD_XOR,
+                        ISD::ATOMIC_LOAD_NAND},
+                       MVT::i128, Custom);
     // Aligned 128-bit LSX loads and stores are single-copy atomic, so use
     // them for i128 atomic loads and stores.
     setOperationAction(ISD::ATOMIC_LOAD, MVT::i128, Custom);
@@ -6031,6 +6036,55 @@ static void replaceATOMIC_LOAD_128Results(SDNode *N,
   Results.push_back(Ld.getValue(1));
 }
 
+static void replaceATOMIC_RMW_128Results(SDNode *N,
+                                         SmallVectorImpl<SDValue> &Results,
+                                         SelectionDAG &DAG) {
+  assert(N->getValueType(0) == MVT::i128 && "Unexpected custom legalisation");
+  auto *Node = cast<AtomicSDNode>(N);
+  unsigned Opcode;
+  switch (N->getOpcode()) {
+  default:
+    llvm_unreachable("Unexpected opcode");
+  case ISD::ATOMIC_SWAP:
+    Opcode = LoongArch::PseudoAtomicSwap128;
+    break;
+  case ISD::ATOMIC_LOAD_ADD:
+    Opcode = LoongArch::PseudoAtomicLoadAdd128;
+    break;
+  case ISD::ATOMIC_LOAD_SUB:
+    Opcode = LoongArch::PseudoAtomicLoadSub128;
+    break;
+  case ISD::ATOMIC_LOAD_AND:
+    Opcode = LoongArch::PseudoAtomicLoadAnd128;
+    break;
+  case ISD::ATOMIC_LOAD_OR:
+    Opcode = LoongArch::PseudoAtomicLoadOr128;
+    break;
+  case ISD::ATOMIC_LOAD_XOR:
+    Opcode = LoongArch::PseudoAtomicLoadXor128;
+    break;
+  case ISD::ATOMIC_LOAD_NAND:
+    Opcode = LoongArch::PseudoAtomicLoadNand128;
+    break;
+  }
+
+  SDLoc DL(N);
+  auto [ValLo, ValHi] = DAG.SplitScalar(Node->getVal(), DL, MVT::i64, MVT::i64);
+  // The nand loop computes ~v | ~dest, so invert the operand outside it.
+  if (N->getOpcode() == ISD::ATOMIC_LOAD_NAND) {
+    ValLo = DAG.getNOT(DL, ValLo, MVT::i64);
+    ValHi = DAG.getNOT(DL, ValHi, MVT::i64);
+  }
+  SDValue Ops[] = {Node->getBasePtr(), ValLo, ValHi, Node->getChain()};
+  SDNode *RMW = DAG.getMachineNode(
+      Opcode, DL,
+      DAG.getVTList({MVT::i64, MVT::i64, MVT::i64, MVT::i64, MVT::Other}), Ops);
+  DAG.setNodeMemRefs(cast<MachineSDNode>(RMW), {Node->getMemOperand()});
+  Results.push_back(DAG.getNode(ISD::BUILD_PAIR, DL, MVT::i128, SDValue(RMW, 0),
+                                SDValue(RMW, 1)));
+  Results.push_back(SDValue(RMW, 4));
+}
+
 static void replaceCMP_XCHG_128Results(SDNode *N,
                                        SmallVectorImpl<SDValue> &Results,
                                        SelectionDAG &DAG) {
@@ -6436,6 +6490,15 @@ void LoongArchTargetLowering::ReplaceNodeResults(
     replaceATOMIC_LOAD_128Results(N, Results, DAG);
     break;
   }
+  case ISD::ATOMIC_SWAP:
+  case ISD::ATOMIC_LOAD_ADD:
+  case ISD::ATOMIC_LOAD_SUB:
+  case ISD::ATOMIC_LOAD_AND:
+  case ISD::ATOMIC_LOAD_OR:
+  case ISD::ATOMIC_LOAD_XOR:
+  case ISD::ATOMIC_LOAD_NAND:
+    replaceATOMIC_RMW_128Results(N, Results, DAG);
+    break;
   case ISD::TRUNCATE: {
     MVT VT = N->getSimpleValueType(0);
     if (getTypeAction(*DAG.getContext(), VT) != TypeWidenVector)
@@ -12418,10 +12481,22 @@ LoongArchTargetLowering::shouldExpandAtomicRMWInIR(
     const AtomicRMWInst *AI) const {
   // TODO: Add more AtomicRMWInst that needs to be extended.
 
-  // There is no 128-bit AM* instruction, expand i128 atomicrmw to a
-  // cmpxchg (LL.D/SC.Q) loop.
-  if (AI->getType()->getPrimitiveSizeInBits() == 128)
-    return AtomicExpansionKind::CmpXChg;
+  // There is no 128-bit AM* instruction. Simple i128 operations are lowered
+  // to a single LL.D/SC.Q loop, the others are expanded to a cmpxchg loop.
+  if (AI->getType()->getPrimitiveSizeInBits() == 128) {
+    switch (AI->getOperation()) {
+    case AtomicRMWInst::Xchg:
+    case AtomicRMWInst::Add:
+    case AtomicRMWInst::Sub:
+    case AtomicRMWInst::And:
+    case AtomicRMWInst::Or:
+    case AtomicRMWInst::Xor:
+    case AtomicRMWInst::Nand:
+      return AtomicExpansionKind::None;
+    default:
+      return AtomicExpansionKind::CmpXChg;
+    }
+  }
 
   // Since floating-point operation requires a non-trivial set of data
   // operations, use CmpXChg to expand.
