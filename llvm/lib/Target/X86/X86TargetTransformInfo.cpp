@@ -72,15 +72,6 @@ using namespace llvm;
 using CostKindTblEntry = CostTblEntryT<CostKindCosts>;
 using TypeConversionCostKindTblEntry = TypeConversionCostTblEntryT<CostKindCosts>;
 
-TargetTransformInfo::PopcntSupportKind
-X86TTIImpl::getPopcntSupport(unsigned TyWidth) const {
-  assert(isPowerOf2_32(TyWidth) && "Ty width must be power of 2");
-  // TODO: Currently the __builtin_popcount() implementation using SSE3
-  //   instructions is inefficient. Once the problem is fixed, we should
-  //   call ST->hasSSE3() instead of ST->hasPOPCNT().
-  return ST->hasPOPCNT() ? TTI::PSK_FastHardware : TTI::PSK_Software;
-}
-
 std::optional<unsigned> X86TTIImpl::getCacheSize(
   TargetTransformInfo::CacheLevel Level) const {
   switch (Level) {
@@ -823,7 +814,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     const DataLayout &DL = CtxI->getDataLayout();
     auto Fits = [&](const Value *V) {
       if (IsSignedDiv)
-        return ComputeNumSignBits(V, DL, /*AC=*/nullptr, CtxI) + Mantissa >
+        return computeNumSignBits(V, DL, /*AC=*/nullptr, CtxI) + Mantissa >
                EltBits;
       return computeKnownBits(V, DL, /*AC=*/nullptr, CtxI)
                  .countMaxActiveBits() <= Mantissa;

@@ -39,6 +39,27 @@ bool LanguageSet::operator[](unsigned i) const { return bitvector[i]; }
 TypeSystem::TypeSystem() = default;
 TypeSystem::~TypeSystem() = default;
 
+llvm::RTTIRoot *TypeSystem::FindSymbolFileParser(const void *parser_id) {
+  std::lock_guard<std::mutex> guard(m_symbol_file_parsers_mutex);
+  auto it = m_symbol_file_parsers.find(parser_id);
+  return it == m_symbol_file_parsers.end() ? nullptr : it->second.get();
+}
+
+llvm::RTTIRoot *TypeSystem::FindOrCreateSymbolFileParser(
+    const void *parser_id,
+    llvm::function_ref<std::unique_ptr<llvm::RTTIRoot>()> create) {
+  std::lock_guard<std::mutex> guard(m_symbol_file_parsers_mutex);
+  std::unique_ptr<llvm::RTTIRoot> &parser = m_symbol_file_parsers[parser_id];
+  if (!parser)
+    parser = create();
+  return parser.get();
+}
+
+void TypeSystem::ClearSymbolFileParsers() {
+  std::lock_guard<std::mutex> guard(m_symbol_file_parsers_mutex);
+  m_symbol_file_parsers.clear();
+}
+
 static TypeSystemSP CreateInstanceHelper(lldb::LanguageType language,
                                          Module *module, Target *target) {
   for (auto create_callback : PluginManager::GetTypeSystemCreateCallbacks()) {
@@ -115,46 +136,6 @@ CompilerType TypeSystem::CreateTypedef(lldb::opaque_compiler_type_t type,
                                        const CompilerDeclContext &decl_ctx,
                                        uint32_t opaque_payload) {
   return CompilerType();
-}
-
-llvm::Expected<CompilerType> TypeSystem::GetChildCompilerTypeAtIndex(
-    lldb::opaque_compiler_type_t type, ExecutionContext *exe_ctx, size_t idx,
-    bool transparent_pointers, bool omit_empty_base_classes,
-    bool ignore_array_bounds, std::string &child_name,
-    uint32_t &child_byte_size, int32_t &child_byte_offset,
-    uint32_t &child_bitfield_bit_size, uint32_t &child_bitfield_bit_offset,
-    bool &child_is_base_class, bool &child_is_deref_of_parent,
-    ValueObject *valobj, uint64_t &language_flags) {
-  llvm::Expected<ChildTypeInfo> child =
-      GetChildAtIndex(type, exe_ctx, idx, transparent_pointers,
-                      omit_empty_base_classes, ignore_array_bounds, valobj);
-  if (!child)
-    return child.takeError();
-  child_name = child->name;
-  child_byte_size = child->byte_size;
-  child_byte_offset = child->byte_offset;
-  child_bitfield_bit_size = child->bitfield_bit_size;
-  child_bitfield_bit_offset = child->bitfield_bit_offset;
-  child_is_base_class = child->is_base_class;
-  child_is_deref_of_parent = child->is_deref_of_parent;
-  language_flags = child->language_flags;
-  return child->type;
-}
-
-llvm::Expected<ChildTypeInfo> TypeSystem::GetChildAtIndex(
-    lldb::opaque_compiler_type_t type, ExecutionContext *exe_ctx, size_t idx,
-    bool transparent_pointers, bool omit_empty_base_classes,
-    bool ignore_array_bounds, ValueObject *valobj) {
-  ChildTypeInfo child;
-  llvm::Expected<CompilerType> child_type = GetChildCompilerTypeAtIndex(
-      type, exe_ctx, idx, transparent_pointers, omit_empty_base_classes,
-      ignore_array_bounds, child.name, child.byte_size, child.byte_offset,
-      child.bitfield_bit_size, child.bitfield_bit_offset, child.is_base_class,
-      child.is_deref_of_parent, valobj, child.language_flags);
-  if (!child_type)
-    return child_type.takeError();
-  child.type = *child_type;
-  return child;
 }
 
 CompilerType TypeSystem::GetBuiltinTypeByName(ConstString name) {

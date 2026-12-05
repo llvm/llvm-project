@@ -531,19 +531,24 @@ class CpAsyncBulkStr<bits<2> mc, bit ch, bit mask = 0, bit is_relaxed = 0,
 }
 
 multiclass CP_ASYNC_BULK_S2G_INTR<bit has_ch> {
-  def "" : NVPTXInst<(outs), (ins ADDR:$dst, ADDR:$src, B32:$size, B64:$ch),
-      !if(has_ch,
-          CpAsyncBulkStr<0, 1>.S2G # " [$dst], [$src], $size, $ch;",
-          CpAsyncBulkStr<0, 0>.S2G # " [$dst], [$src], $size;"),
-      [(int_nvvm_cp_async_bulk_shared_cta_to_global addr:$dst, addr:$src, i32:$size, i64:$ch, !if(has_ch, -1, 0))]>,
-      Requires<[PTX80, SM90]>;
+  defvar intr = int_nvvm_cp_async_bulk_shared_cta_to_global;
+  defvar intr_bm = int_nvvm_cp_async_bulk_shared_cta_to_global_bytemask;
 
-  def _BM : NVPTXInst<(outs), (ins ADDR:$dst, ADDR:$src, B32:$size, B64:$ch, B16:$mask),
-      !if(has_ch,
-          CpAsyncBulkStr<0, 1, 1>.S2G # " [$dst], [$src], $size, $ch, $mask;",
-          CpAsyncBulkStr<0, 0, 1>.S2G # " [$dst], [$src], $size, $mask;"),
-      [(int_nvvm_cp_async_bulk_shared_cta_to_global_bytemask addr:$dst, addr:$src, i32:$size, i64:$ch, !if(has_ch, -1, 0), i16:$mask)]>,
-      Requires<[SM100]>;
+  defvar ins_dag = !con((ins ADDR:$dst, ADDR:$src, B32:$size),
+                        !if(has_ch, (ins B64:$ch), (ins)));
+  defvar ins_dag_bm = !con(ins_dag, (ins B16:$mask));
+  
+  defvar common_arg_asm = " [$dst], [$src], $size" # !if(has_ch, ", $ch", "");
+  defvar asm = CpAsyncBulkStr<0, has_ch>.S2G # common_arg_asm # ";";
+  defvar asm_bm = CpAsyncBulkStr<0, has_ch, 1>.S2G # common_arg_asm # ", $mask;";
+  
+  defvar pattern = !con((intr addr:$dst, addr:$src, i32:$size),
+                        !if(has_ch, (intr i64:$ch, -1), (intr (i64 srcvalue), 0)));
+  defvar pattern_bm = !setdagop(!con(pattern, (intr i16:$mask)), intr_bm);
+
+  def "" : NVPTXInst<(outs), ins_dag, asm, [pattern]>, Requires<[PTX80, SM90]>;
+
+  def _BM : NVPTXInst<(outs), ins_dag_bm, asm_bm, [pattern_bm]>, Requires<[SM100]>;
 }
 defm CP_ASYNC_BULK_S2G    : CP_ASYNC_BULK_S2G_INTR<has_ch = 0>;
 defm CP_ASYNC_BULK_S2G_CH : CP_ASYNC_BULK_S2G_INTR<has_ch = 1>;
@@ -567,66 +572,71 @@ def MemScopeFlags : Operand<i32> {
 // Matches flag_scope values 0-3 (cta/cluster/gpu/sys) for relaxed memory ordering semantics.
 def async_bulk_scope_imm : TImmLeaf<i32, [{ return Imm >= 0 && Imm <= 3; }]>;
 
-multiclass CP_ASYNC_BULK_G2S_INTR<bit has_ch, bit is_relaxed,
-                                  list<Predicate> preds = [hasCpAsyncBulkClusterSupport]> {
+multiclass CP_ASYNC_BULK_G2S_INTR<bit has_mc, bit has_ch, bit is_relaxed> {
+  defvar preds = !if(is_relaxed,
+                     [hasCpAsyncBulkRelaxedSupport],
+                     [hasCpAsyncBulkClusterSupport]);
+
   defvar Intr =
     !cast<Intrinsic>("int_nvvm_cp_async_bulk_global_to_shared_cluster" #
                      !if(is_relaxed, "_relaxed", ""));
 
-  defvar asm_nomc = CpAsyncBulkStr<0, has_ch, 0, is_relaxed>.G2S;
-  defvar asm_mc16 = CpAsyncBulkStr<1, has_ch, 0, is_relaxed>.G2S;
-  defvar asm_mc32 = CpAsyncBulkStr<2, has_ch, 0, is_relaxed>.G2S;
+  defvar asm_mc16 = CpAsyncBulkStr<!if(has_mc, 1, 0), has_ch, 0, is_relaxed>.G2S;
+  defvar asm_mc32 = CpAsyncBulkStr<!if(has_mc, 2, 0), has_ch, 0, is_relaxed>.G2S;
 
   // Relaxed form carries the extra flag_scope operand.
   defvar ins_tail = !if(is_relaxed,
       (ins MemScopeFlags:$flag_scope, TMAValidateDataFlags:$flag_valid_pattern),
       (ins TMAValidateDataFlags:$flag_valid_pattern));
-  defvar ins_i16 = !con((ins ADDR:$dst, ADDR:$mbar, ADDR:$src, B32:$size,
-                         B16:$mask, B64:$ch), ins_tail);
-  defvar ins_i32 = !con((ins ADDR:$dst, ADDR:$mbar, ADDR:$src, B32:$size,
-                         B32:$mask, B64:$ch), ins_tail);
+  defvar ins_i16 = !con((ins ADDR:$dst, ADDR:$mbar, ADDR:$src, B32:$size),
+                        !if(has_mc, (ins B16:$mask), (ins)),
+                        !if(has_ch, (ins B64:$ch), (ins)), ins_tail);
+  defvar ins_i32 = !con((ins ADDR:$dst, ADDR:$mbar, ADDR:$src, B32:$size),
+                        !if(has_mc, (ins B32:$mask), (ins)),
+                        !if(has_ch, (ins B64:$ch), (ins)), ins_tail);
 
   // Relaxed form carries the extra flag_scope operand.
   defvar p_tail = !if(is_relaxed,
       (Intr async_bulk_scope_imm:$flag_scope, tma_validate_data_imm:$flag_valid_pattern),
       (Intr tma_validate_data_imm:$flag_valid_pattern));
-  defvar p_no_mc16 = !con((Intr addr:$dst, addr:$mbar, addr:$src, i32:$size,
-      i16:$mask, i64:$ch, 0, !if(has_ch, -1, 0)), p_tail);
-  defvar p_mc16    = !con((Intr addr:$dst, addr:$mbar, addr:$src, i32:$size,
-      i16:$mask, i64:$ch, -1, !if(has_ch, -1, 0)), p_tail);
-  defvar p_no_mc32 = !con((Intr addr:$dst, addr:$mbar, addr:$src, i32:$size,
-      i32:$mask, i64:$ch, 0, !if(has_ch, -1, 0)), p_tail);
-  defvar p_mc32    = !con((Intr addr:$dst, addr:$mbar, addr:$src, i32:$size,
-      i32:$mask, i64:$ch, -1, !if(has_ch, -1, 0)), p_tail);
+  defvar p_mc16 = !con((Intr addr:$dst, addr:$mbar, addr:$src, i32:$size),
+                       !if(has_mc, (Intr i16:$mask), (Intr (i16 srcvalue))),
+                       !if(has_ch, (Intr i64:$ch), (Intr (i64 srcvalue))),
+                       (Intr !if(has_mc, -1, 0), !if(has_ch, -1, 0)), p_tail);
+  defvar p_mc32 = !con((Intr addr:$dst, addr:$mbar, addr:$src, i32:$size),
+                       !if(has_mc, (Intr i32:$mask), (Intr (i32 srcvalue))),
+                       !if(has_ch, (Intr i64:$ch), (Intr (i64 srcvalue))),
+                       (Intr !if(has_mc, -1, 0), !if(has_ch, -1, 0)), p_tail);
 
+  defvar args_mc = !if(has_mc, ", $mask", "");
   defvar args_ch = !if(has_ch, ", $ch", "");
 
   // 16-bit multicast mask variants
-  def "" : NVPTXInst<(outs), ins_i16,
-      asm_nomc # " [$dst], [$src], $size, [$mbar]" # args_ch # ";",
-      [p_no_mc16]>, Requires<preds>;
-  def _MC : NVPTXInst<(outs), ins_i16,
-      asm_mc16 # " [$dst], [$src], $size, [$mbar], $mask" # args_ch # ";",
+  def _MC16 : NVPTXInst<(outs), ins_i16,
+      asm_mc16 # " [$dst], [$src], $size, [$mbar]" # args_mc # args_ch # ";",
       [p_mc16]>, Requires<preds>;
 
   // 32-bit multicast mask variants
   let Predicates = [hasRubinFamilySupport] in {
-    def _NO_MC32 : NVPTXInst<(outs), ins_i32,
-        asm_nomc # " [$dst], [$src], $size, [$mbar]" # args_ch # ";",
-        [p_no_mc32]>;
     def _MC32 : NVPTXInst<(outs), ins_i32,
-        asm_mc32 # " [$dst], [$src], $size, [$mbar], $mask" # args_ch # ";",
+        asm_mc32 # " [$dst], [$src], $size, [$mbar]" # args_mc # args_ch # ";",
         [p_mc32]>;
   }
 }
+defm CP_ASYNC_BULK_G2S_NO            : CP_ASYNC_BULK_G2S_INTR</*has_mc=*/0, /*has_ch=*/0, /*is_relaxed=*/0>;
+defm CP_ASYNC_BULK_G2S_CH_NO         : CP_ASYNC_BULK_G2S_INTR</*has_mc=*/0, /*has_ch=*/1, /*is_relaxed=*/0>;
+defm CP_ASYNC_BULK_G2S_RELAXED_NO    : CP_ASYNC_BULK_G2S_INTR</*has_mc=*/0, /*has_ch=*/0, /*is_relaxed=*/1>;
+defm CP_ASYNC_BULK_G2S_RELAXED_CH_NO : CP_ASYNC_BULK_G2S_INTR</*has_mc=*/0, /*has_ch=*/1, /*is_relaxed=*/1>;
+defm CP_ASYNC_BULK_G2S               : CP_ASYNC_BULK_G2S_INTR</*has_mc=*/1, /*has_ch=*/0, /*is_relaxed=*/0>;
+defm CP_ASYNC_BULK_G2S_CH            : CP_ASYNC_BULK_G2S_INTR</*has_mc=*/1, /*has_ch=*/1, /*is_relaxed=*/0>;
+defm CP_ASYNC_BULK_G2S_RELAXED       : CP_ASYNC_BULK_G2S_INTR</*has_mc=*/1, /*has_ch=*/0, /*is_relaxed=*/1>;
+defm CP_ASYNC_BULK_G2S_RELAXED_CH    : CP_ASYNC_BULK_G2S_INTR</*has_mc=*/1, /*has_ch=*/1, /*is_relaxed=*/1>;
 
-defm CP_ASYNC_BULK_G2S            : CP_ASYNC_BULK_G2S_INTR</*has_ch=*/0, /*is_relaxed=*/0>;
-defm CP_ASYNC_BULK_G2S_CH         : CP_ASYNC_BULK_G2S_INTR</*has_ch=*/1, /*is_relaxed=*/0>;
-defm CP_ASYNC_BULK_G2S_RELAXED    : CP_ASYNC_BULK_G2S_INTR</*has_ch=*/0, /*is_relaxed=*/1, [hasCpAsyncBulkRelaxedSupport]>;
-defm CP_ASYNC_BULK_G2S_RELAXED_CH : CP_ASYNC_BULK_G2S_INTR</*has_ch=*/1, /*is_relaxed=*/1, [hasCpAsyncBulkRelaxedSupport]>;
+multiclass CP_ASYNC_BULK_G2S_CTA_INTR<bit has_ch, bit is_relaxed> {
+  defvar preds = !if(is_relaxed,
+                     [hasCpAsyncBulkRelaxedSupport],
+                     [hasCpAsyncBulkCTASupport]);
 
-multiclass CP_ASYNC_BULK_G2S_CTA_INTR<bit has_ch, bit is_relaxed,
-                                      list<Predicate> preds = [hasCpAsyncBulkCTASupport]> {
   defvar Intr =
     !cast<Intrinsic>("int_nvvm_cp_async_bulk_global_to_shared_cta" #
                      !if(is_relaxed, "_relaxed", ""));
@@ -639,20 +649,22 @@ multiclass CP_ASYNC_BULK_G2S_CTA_INTR<bit has_ch, bit is_relaxed,
       (ins MemScopeFlags:$flag_scope, TMAValidateDataFlags:$flag_valid_pattern),
       (ins TMAValidateDataFlags:$flag_valid_pattern));
 
-  defvar ins_dag = !con((ins ADDR:$dst, ADDR:$mbar, ADDR:$src, B32:$size,
-                          B64:$ch), ins_tail);
-  defvar ins_oob_dag   = !con((ins ADDR:$dst, ADDR:$mbar, ADDR:$src, B32:$size,
-                           B32:$ibl, B32:$ibr, B64:$ch), ins_tail);
+  defvar ins_dag = !con((ins ADDR:$dst, ADDR:$mbar, ADDR:$src, B32:$size),
+                        !if(has_ch, (ins B64:$ch), (ins)), ins_tail);
+  defvar ins_oob_dag = !con((ins ADDR:$dst, ADDR:$mbar, ADDR:$src, B32:$size, B32:$ibl, B32:$ibr),
+                            !if(has_ch, (ins B64:$ch), (ins)), ins_tail);
 
   // flag_ch/flag_oob are matched with bare constants (0 = false, -1 = true);
   // flag_valid_pattern must be forwarded, hence the bindable TImmLeaf.
   defvar p_tail = !if(is_relaxed,
       (Intr async_bulk_scope_imm:$flag_scope, tma_validate_data_imm:$flag_valid_pattern),
       (Intr tma_validate_data_imm:$flag_valid_pattern));
-  defvar p     = !con((Intr addr:$dst, addr:$mbar, addr:$src, i32:$size,
-      (i32 srcvalue), (i32 srcvalue), i64:$ch, !if(has_ch, -1, 0), 0), p_tail);
-  defvar p_oob = !con((Intr addr:$dst, addr:$mbar, addr:$src, i32:$size,
-      i32:$ibl, i32:$ibr, i64:$ch, !if(has_ch, -1, 0), -1), p_tail);
+  defvar p = !con((Intr addr:$dst, addr:$mbar, addr:$src, i32:$size, (i32 srcvalue), (i32 srcvalue)),
+                  !if(has_ch, (Intr i64:$ch, -1), (Intr (i64 srcvalue), 0)),
+                  (Intr 0), p_tail);
+  defvar p_oob = !con((Intr addr:$dst, addr:$mbar, addr:$src, i32:$size, i32:$ibl, i32:$ibr),
+                      !if(has_ch, (Intr i64:$ch, -1), (Intr (i64 srcvalue), 0)),
+                      (Intr -1), p_tail);
 
   defvar args_ch = !if(has_ch, ", $ch", "");
 
@@ -667,8 +679,8 @@ multiclass CP_ASYNC_BULK_G2S_CTA_INTR<bit has_ch, bit is_relaxed,
 
 defm CP_ASYNC_BULK_G2S_CTA            : CP_ASYNC_BULK_G2S_CTA_INTR</*has_ch=*/0, /*is_relaxed=*/0>;
 defm CP_ASYNC_BULK_G2S_CTA_CH         : CP_ASYNC_BULK_G2S_CTA_INTR</*has_ch=*/1, /*is_relaxed=*/0>;
-defm CP_ASYNC_BULK_G2S_CTA_RELAXED    : CP_ASYNC_BULK_G2S_CTA_INTR</*has_ch=*/0, /*is_relaxed=*/1, [hasCpAsyncBulkRelaxedSupport]>;
-defm CP_ASYNC_BULK_G2S_CTA_RELAXED_CH : CP_ASYNC_BULK_G2S_CTA_INTR</*has_ch=*/1, /*is_relaxed=*/1, [hasCpAsyncBulkRelaxedSupport]>;
+defm CP_ASYNC_BULK_G2S_CTA_RELAXED    : CP_ASYNC_BULK_G2S_CTA_INTR</*has_ch=*/0, /*is_relaxed=*/1>;
+defm CP_ASYNC_BULK_G2S_CTA_RELAXED_CH : CP_ASYNC_BULK_G2S_CTA_INTR</*has_ch=*/1, /*is_relaxed=*/1>;
 
 def CP_ASYNC_BULK_CTA_TO_CLUSTER : NVPTXInst<(outs),
   (ins ADDR:$dst, ADDR:$mbar, ADDR:$src, B32:$size),
@@ -677,12 +689,19 @@ def CP_ASYNC_BULK_CTA_TO_CLUSTER : NVPTXInst<(outs),
   Requires<[PTX80, SM90]>;
 
 multiclass CP_ASYNC_BULK_PREFETCH_INTR<bit has_ch> {
-  def "" : NVPTXInst<(outs), (ins ADDR:$src, B32:$size, B64:$ch),
-      !if(has_ch,
-          "cp.async.bulk.prefetch.L2.global.L2::cache_hint" # " [$src], $size, $ch;",
-          "cp.async.bulk.prefetch.L2.global" # " [$src], $size;"),
-      [(int_nvvm_cp_async_bulk_prefetch_L2 addr:$src, i32:$size, i64:$ch, !if(has_ch, -1, 0))]>,
-      Requires<[PTX80, SM90]>;
+  defvar Intr = int_nvvm_cp_async_bulk_prefetch_L2;
+  
+  defvar ins_dag = !con((ins ADDR:$src, B32:$size), !if(has_ch, (ins B64:$ch), (ins)));
+  
+  defvar asm = "cp.async.bulk.prefetch.L2.global" 
+               # !if(has_ch, ".L2::cache_hint", "")
+               # " [$src], $size"
+               # !if(has_ch, ", $ch", "")
+               # ";";
+  
+  defvar pattern = !con((Intr addr:$src, i32:$size), !if(has_ch, (Intr i64:$ch, -1), (Intr (i64 srcvalue), 0)));
+  
+  def "" : NVPTXInst<(outs), ins_dag, asm, [pattern]>, Requires<[PTX80, SM90]>;
 }
 defm CP_ASYNC_BULK_PREFETCH    : CP_ASYNC_BULK_PREFETCH_INTR<has_ch = 0>;
 defm CP_ASYNC_BULK_PREFETCH_CH : CP_ASYNC_BULK_PREFETCH_INTR<has_ch = 1>;
@@ -1353,14 +1372,17 @@ multiclass TMA_TENSOR_PREFETCH_INTR<int dim, string mode,
   defvar intr = !cast<Intrinsic>(
                   "int_nvvm_cp_async_bulk_tensor_prefetch_" # intr_suffix);
 
-  defvar ins_dag  = !con((ins  B64:$tmap),
+  defvar ins_dag  = !con((ins B64:$tmap),
                          dims_dag,
-                         im2col_dag,
-                         (ins B64:$ch));
+                         im2col_dag);
+  defvar ins_dag_ch = !con((ins  B64:$tmap),
+                           dims_dag,
+                           im2col_dag,
+                           (ins B64:$ch));
   defvar intr_dag = !con((intr B64:$tmap),
                          !setdagop(dims_dag, intr),
                          !setdagop(im2col_dag, intr),
-                         (intr B64:$ch, 0));
+                         (intr (i64 srcvalue), 0));
   defvar intr_dag_with_ch = !con((intr B64:$tmap),
                                  !setdagop(dims_dag, intr),
                                  !setdagop(im2col_dag, intr),
@@ -1370,7 +1392,7 @@ multiclass TMA_TENSOR_PREFETCH_INTR<int dim, string mode,
              inst_name # asm_str # ";",
              [intr_dag]>,
              Requires<pred>;
-  def _CH : NVPTXInst<(outs), ins_dag,
+  def _CH : NVPTXInst<(outs), ins_dag_ch,
               inst_name # ".L2::cache_hint" # asm_str # ", $ch;",
               [intr_dag_with_ch]>,
               Requires<pred>;
@@ -1749,7 +1771,7 @@ let Predicates = [hasMBarrierLayoutSupport] in {
 
 class MBAR_UTIL<string op, string scope,
                 string space = "", string sem = "",
-                bit tl = 0, bit parity = 0> {
+                bit tl = 0, bit parity = 0, string phase = ""> {
   // The mbarrier instructions in PTX ISA are of the general form:
   // mbarrier.op.semantics.scope.space.b64 arg1, arg2 ...
   // where:
@@ -1778,7 +1800,8 @@ class MBAR_UTIL<string op, string scope,
                       true : space);
 
   string _parity = !if(parity, "parity", "");
-  string asm_str = StrJoin<".", ["mbarrier", op, _parity,
+  string _phase_asm = !if(!empty(phase), "", "phase_type::" # phase);
+  string asm_str = StrJoin<".", ["mbarrier", op, _parity, _phase_asm,
                                   sem, _scope_asm, _space_asm, "b64"]>.ret;
 
   string _intr_suffix = StrJoin<"_", [!subst(".", "_", op), _parity,
@@ -1920,6 +1943,90 @@ foreach op = ["test_wait", "try_wait"] in {
       defm mbar_ # suffix # "_acquire" : MBAR_WAIT_INTR<op, scope, "", time_limit>;
       defm mbar_ # suffix # "_relaxed" : MBAR_WAIT_INTR<op, scope, "relaxed", time_limit>;
     } // time_limit
+  } // scope
+} // op
+
+// This class and the InstrMapping below record each phase-qualified mbarrier
+// wait instruction that produces the optional PTX report value together
+// with its variant without the report. The mapping is used by
+// NVPTXTargetLowering::EmitInstrWithCustomInserter to drop an unused
+// report value from the selected instruction.
+class MbarrierReportVariant<string name, bit report> {
+  string MbarrierWaitName = name;
+  bit HasReport = report;
+}
+
+def getMbarrierNoReportOpcode : InstrMapping {
+  let FilterClass = "MbarrierReportVariant";
+  let RowFields = ["MbarrierWaitName"];
+  let ColFields = ["HasReport"];
+  let KeyCol = ["1"];
+  let ValueCols = [["0"]];
+}
+
+class MBAR_PHASE_WAIT<string op, string scope, string phase, string sem,
+                      bit time_limit, bit parity, bit report> {
+  defvar intr_name = StrJoin<"_", ["int_nvvm_mbarrier", op,
+                                   !if(parity, "parity", ""),
+                                   !if(time_limit, "tl", ""), phase,
+                                   !if(!eq(sem, "acquire"), "", sem), scope,
+                                   "space_cta"]>.ret;
+  defvar intr = !cast<Intrinsic>(intr_name);
+
+  defvar state_dag = !if(parity, (intr i32:$state), (intr i64:$state));
+  dag intr_dag = !con((intr addr:$addr), state_dag,
+                      !if(time_limit, (intr i32:$tl), (intr)));
+  dag ins_dag  = !con((ins ADDR:$addr),
+                      !if(parity, (ins B32:$state), (ins B64:$state)),
+                      !if(time_limit, (ins B32:$tl), (ins)));
+  dag outs_dag = !if(!eq(phase, "conditional"), (outs B1:$complete),
+                     !con((outs B1:$complete, B1:$reportSeen),
+                          !if(report, (outs B32:$reportValue), (outs))));
+  dag pattern  = !if(!eq(phase, "conditional"), (set i1:$complete, intr_dag),
+                    (set i1:$complete, i1:$reportSeen, i32:$reportValue,
+                     intr_dag));
+
+  defvar asm_inst = MBAR_UTIL<op, scope, "space_cta", sem,
+                              time_limit, parity, phase>.asm_str;
+  defvar asm_results = !if(!eq(phase, "conditional"), "$complete",
+                           "$complete|$reportSeen" # !if(report, ", %rpt_out", ""));
+  string asm_str = !if(report, "\\{\n\t.reg .b8 %rpt_out;\n\t", "") #
+                   asm_inst # " " # asm_results # ", [$addr], $state" #
+                   !if(time_limit, ", $tl", "") # ";" #
+                   !if(report, "\n\tcvt.u32.u8 $reportValue, %rpt_out;\n\t\\}", "");
+}
+
+foreach op = ["test_wait", "try_wait"] in {
+  foreach scope = ["scope_cta", "scope_cluster"] in {
+    foreach phase = ["primary", "conditional"] in {
+      foreach parity = !if(!eq(phase, "conditional"), [true], [true, false]) in {
+        foreach time_limit = !if(!eq(op, "try_wait"), [true, false], [false]) in {
+          foreach sem = ["acquire", "relaxed"] in {
+            defvar suffix = StrJoin<"_", [op,
+                                !if(parity, "parity", ""),
+                                !if(time_limit, "tl", ""), phase, sem, scope]>.ret;
+            defvar wait = MBAR_PHASE_WAIT<op, scope, phase, sem, time_limit,
+                                          parity, !eq(phase, "primary")>;
+            def mbar_ # suffix :
+                NVPTXInst<wait.outs_dag, wait.ins_dag, wait.asm_str, [wait.pattern]>,
+                Requires<[PTX93, SM90]>,
+                MbarrierReportVariant<suffix, !eq(phase, "primary")> {
+              let usesCustomInserter = !eq(phase, "primary");
+            }
+            if !eq(phase, "primary") then {
+              defvar no_report = MBAR_PHASE_WAIT<op, scope, phase, sem,
+                                                 time_limit, parity, false>;
+              // No pattern: only selected by the custom inserter when the
+              // report value result is unused.
+              def mbar_ # suffix # _NO_REPORT :
+                  NVPTXInst<no_report.outs_dag, no_report.ins_dag, no_report.asm_str>,
+                  Requires<[PTX93, SM90]>,
+                  MbarrierReportVariant<suffix, false>;
+            }
+          } // sem
+        } // time_limit
+      } // parity
+    } // phase
   } // scope
 } // op
 
@@ -2906,6 +3013,24 @@ foreach mode = ["wrap", "clamp"] in {
     : I3Inst<"bmsk." # mode # ".b32",
              intrin, I32RT,
              requires = [SM70, PTX76]>;
+}
+
+//
+// COMPARE AND SET
+//
+def CompareAndSetOpnd : Operand<i32> {
+  let PrintMethod = "printCompareAndSetOp";
+}
+
+let Predicates = [hasCompareAndSetSupport] in {
+  foreach ty = ["v4i8", "v2i16"] in {
+    defvar vt = !cast<ValueType>(ty);
+    defvar lanes = !if(!eq(ty, "v4i8"), "8x4", "16x2");
+    def COMPARE_AND_SET_#!toupper(ty)
+        : BasicFlagsNVPTXInst<(outs B32:$dst), (ins B32:$a, B32:$b), (ins CompareAndSetOpnd:$cmpOp),
+                              "set${cmpOp}"#lanes,
+                              [(set vt:$dst, (int_nvvm_compare_and_set vt:$a, vt:$b, timm:$cmpOp))]>;
+  }
 }
 
 //

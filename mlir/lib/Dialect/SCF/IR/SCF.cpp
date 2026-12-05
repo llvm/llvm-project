@@ -79,10 +79,6 @@ struct SCFInlinerInterface : public DialectInlinerInterface {
 //===----------------------------------------------------------------------===//
 
 void SCFDialect::initialize() {
-  addOperations<
-#define GET_OP_LIST
-#include "mlir/Dialect/SCF/IR/SCFOps.cpp.inc"
-      >();
   addInterfaces<SCFInlinerInterface>();
   declarePromisedInterface<ConvertToEmitCPatternInterface, SCFDialect>();
   declarePromisedInterfaces<bufferization::BufferDeallocationOpInterface,
@@ -1868,6 +1864,25 @@ struct FoldTensorCastOfOutputIntoForallOp
       // loop result type "more" static than before, will be folded.
       if (!tensor::preservesStaticInformation(castOp.getDest().getType(),
                                               castOp.getSource().getType())) {
+        continue;
+      }
+
+      // The parallel_insert_slice ops that write to this output will insert
+      // into a tensor of the cast source type. Do not fold the cast if one of
+      // them would be statically out-of-bounds: the op would not verify.
+      auto castSrcType = cast<RankedTensorType>(castOp.getSource().getType());
+      BlockArgument outputArg = forallOp.getRegionIterArgs()[en.index()];
+      if (llvm::any_of(
+              forallOp.getTerminator().getYieldingOps(), [&](Operation &op) {
+                auto insertOp = dyn_cast<tensor::ParallelInsertSliceOp>(&op);
+                if (!insertOp || insertOp.getDest() != outputArg)
+                  return false;
+                return !verifyInBoundsSlice(castSrcType.getShape(),
+                                            insertOp.getMixedOffsets(),
+                                            insertOp.getMixedSizes(),
+                                            insertOp.getMixedStrides())
+                            .isValid;
+              })) {
         continue;
       }
 

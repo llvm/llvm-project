@@ -4437,12 +4437,10 @@ bool CompilerInvocation::ParseLangArgs(LangOptions &Opts, ArgList &Args,
       Opts.OpenMPTargetDebug = 1;
   }
 
-  if (Opts.OpenMPIsTargetDevice) {
-    if (Args.hasArg(OPT_fopenmp_assume_teams_oversubscription))
-      Opts.OpenMPTeamSubscription = true;
-    if (Args.hasArg(OPT_fopenmp_assume_threads_oversubscription))
-      Opts.OpenMPThreadSubscription = true;
-  }
+  if (Args.hasArg(OPT_fopenmp_assume_teams_oversubscription))
+    Opts.OpenMPTeamSubscription = true;
+  if (Args.hasArg(OPT_fopenmp_assume_threads_oversubscription))
+    Opts.OpenMPThreadSubscription = true;
 
   // Get the OpenMP target triples if any.
   if (Arg *A = Args.getLastArg(options::OPT_offload_targets_EQ)) {
@@ -4485,6 +4483,9 @@ bool CompilerInvocation::ParseLangArgs(LangOptions &Opts, ArgList &Args,
   // OpenACC Configuration.
   if (Args.hasArg(options::OPT_fopenacc))
     Opts.OpenACC = true;
+
+  if (Opts.HLSL && !Opts.FastMath)
+    Opts.setDefaultFPContractMode(LangOptions::FPM_On);
 
   if (Arg *A = Args.getLastArg(OPT_ffp_contract)) {
     StringRef Val = A->getValue();

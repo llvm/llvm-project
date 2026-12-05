@@ -12,6 +12,7 @@
 
 #include "mlir/Dialect/LLVMIR/NVVMDataMovementOps.h"
 
+#include "IR/NVVMOps.h"
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/IR/Diagnostics.h"
 #include "mlir/IR/MLIRContext.h"
@@ -235,37 +236,37 @@ mlir::NVVM::IDArgPair AsyncStoreGlobalOp::getIntrinsicIDAndArgs(
   llvm_unreachable("unsupported scope for AsyncStoreGlobalOp");
 }
 
-static llvm::Value *getParamCastedAddr(llvm::Value *addr,
-                                       llvm::IRBuilderBase &builder) {
+llvm::Value *mlir::NVVM::getParamCastedAddr(llvm::Value *addr,
+                                            llvm::IRBuilderBase &builder) {
   return builder.CreateAddrSpaceCast(
       addr, builder.getPtrTy(llvm::NVPTXAS::ADDRESS_SPACE_ENTRY_PARAM));
 }
 
 NVVM::IDArgPair
-PrefetchOp::getIntrinsicIDAndArgs(NVVM::PrefetchOp &op,
-                                  LLVM::ModuleTranslation &mt,
+PrefetchOp::getIntrinsicIDAndArgs(Operation &op, LLVM::ModuleTranslation &mt,
                                   llvm::IRBuilderBase &builder) {
+  auto thisOp = cast<NVVM::PrefetchOp>(op);
   using MemSpace = NVVM::NVVMMemorySpace;
   using CacheLevel = NVVM::PrefetchCacheLevel;
 
-  std::optional<NVVM::PrefetchCacheLevel> cacheLevel = op.getCacheLevel();
+  std::optional<NVVM::PrefetchCacheLevel> cacheLevel = thisOp.getCacheLevel();
   std::optional<NVVM::CacheEvictionPriority> evictPriority =
-      op.getEvictPriority();
+      thisOp.getEvictPriority();
   unsigned addressSpace =
-      llvm::cast<LLVM::LLVMPointerType>(op.getAddr().getType())
+      llvm::cast<LLVM::LLVMPointerType>(thisOp.getAddr().getType())
           .getAddressSpace();
 
   llvm::SmallVector<llvm::Value *> args;
-  llvm::Value *addr = mt.lookupValue(op.getAddr());
-  args.push_back(op.getInParamSpace() ? getParamCastedAddr(addr, builder)
-                                      : addr);
+  llvm::Value *addr = mt.lookupValue(thisOp.getAddr());
+  args.push_back(thisOp.getInParamSpace() ? getParamCastedAddr(addr, builder)
+                                          : addr);
 
-  if (op.getTensormap())
+  if (thisOp.getTensormap())
     return {llvm::Intrinsic::nvvm_prefetch_tensormap, args};
 
   assert(cacheLevel && "expected cache level for non-tensormap prefetch");
 
-  if (op.getUniform() && *cacheLevel == CacheLevel::L1)
+  if (thisOp.getUniform() && *cacheLevel == CacheLevel::L1)
     return {llvm::Intrinsic::nvvm_prefetchu_L1, args};
 
   if (evictPriority && *cacheLevel == CacheLevel::L2) {
