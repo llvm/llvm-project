@@ -5350,10 +5350,11 @@ Instruction *InstCombinerImpl::visitCallBase(CallBase &Call) {
 
     // Try to fold a call that is side-effect free into a phi operand.
     // Intrinsics with select/phi are already handled in visitCallInst.
-    if (!isa<IntrinsicInst>(CI) && !CI->mayHaveSideEffects())
+    if (!isa<IntrinsicInst>(CI))
       for (auto *Phi : make_isa_range<PHINode>(CI->args()))
-        if (Instruction *R = foldOpIntoPhi(*CI, Phi))
-          return R;
+        if (!CI->mayHaveSideEffects())
+          if (Instruction *R = foldOpIntoPhi(*CI, Phi))
+            return R;
   }
 
   if (!Call.use_empty() && !Call.isMustTailCall())
