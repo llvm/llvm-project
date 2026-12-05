@@ -117,6 +117,8 @@ defm : OptionalBoolField<"ctx-profile-force-is-specialized",
   "Treat the given module as-if it were containing the post-thinlink module containing the root">;
 defm : EnumField<"ctx-profile-printer-level", "CtxProfPrintMode", "CtxProfPrintMode::YAML", "everything,yaml", ["CtxProfPrintMode::Everything", "CtxProfPrintMode::YAML"],
   "Verbosity level of the contextual profile printer pass">;
+defm : OptionalValueField<"use-ctx-profile", "StringRef",
+  "Use the specified contextual profile file">;
 
 // DDG.cpp
 defm : BoolField<"ddg-pi-blocks", "true",

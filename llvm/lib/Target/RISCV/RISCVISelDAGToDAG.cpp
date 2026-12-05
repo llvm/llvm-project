@@ -4911,6 +4911,17 @@ bool RISCVDAGToDAGISel::selectVSplat(SDValue N, SDValue &SplatVal) {
   return true;
 }
 
+bool RISCVDAGToDAGISel::selectVFSplat(SDValue N, SDValue &SplatVal) {
+  // The VL operand is ignored, matching the previous SplatFPOp PatFrags.
+  if ((N.getOpcode() != RISCVISD::VFMV_V_F_VL &&
+       N.getOpcode() != RISCVISD::VFMV_S_F_VL) ||
+      !N.getOperand(0).isUndef())
+    return false;
+  assert(N.getNumOperands() == 3 && "Unexpected number of operands");
+  SplatVal = N.getOperand(1);
+  return true;
+}
+
 static bool selectVSplatImmHelper(SDValue N, SDValue &SplatVal,
                                   SelectionDAG &DAG,
                                   const RISCVSubtarget &Subtarget,
