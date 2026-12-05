@@ -246,35 +246,51 @@ PPCTargetMachine::PPCTargetMachine(const Target &T, const Triple &TT,
 
 PPCTargetMachine::~PPCTargetMachine() = default;
 
+void PPCTargetMachine::reset() {
+  SubtargetMap.clear();
+  LastSubtarget.clear();
+}
+
 const PPCSubtarget *
 PPCTargetMachine::getSubtargetImpl(const Function &F) const {
-  Attribute CPUAttr = F.getFnAttribute("target-cpu");
-  Attribute TuneAttr = F.getFnAttribute("tune-cpu");
-  Attribute FSAttr = F.getFnAttribute("target-features");
+  AttributeSet FnAttrs = F.getAttributes().getFnAttrs();
+  const Module *M = F.getParent();
+  if (const PPCSubtarget *ST = LastSubtarget.lookup(FnAttrs, M))
+    return ST;
 
-  std::string CPU =
-      CPUAttr.isValid() ? CPUAttr.getValueAsString().str() : TargetCPU;
+  SubtargetAttrs Attrs;
+  Attrs.TargetCPU = FnAttrs.getAttribute("target-cpu");
+  Attrs.TuneCPU = FnAttrs.getAttribute("tune-cpu");
+  Attrs.TargetFeatures = FnAttrs.getAttribute("target-features");
+  Attrs.UseSoftFloat = FnAttrs.getAttribute("use-soft-float");
+  // Prefer the "target-abi" module flag, falling back to the -target-abi
+  // option.
+  Attrs.TargetABI = getTargetABIName(*M);
+
+  if (const PPCSubtarget *ST = LastSubtarget.lookup(FnAttrs, M, Attrs))
+    return ST;
+
+  std::string CPU = Attrs.TargetCPU.isValid()
+                        ? Attrs.TargetCPU.getValueAsString().str()
+                        : TargetCPU;
   std::string TuneCPU =
-      TuneAttr.isValid() ? TuneAttr.getValueAsString().str() : CPU;
-  std::string FS =
-      FSAttr.isValid() ? FSAttr.getValueAsString().str() : TargetFS;
+      Attrs.TuneCPU.isValid() ? Attrs.TuneCPU.getValueAsString().str() : CPU;
+  std::string FS = Attrs.TargetFeatures.isValid()
+                       ? Attrs.TargetFeatures.getValueAsString().str()
+                       : TargetFS;
 
   // FIXME: This is related to the code below to reset the target options,
   // we need to know whether or not the soft float flag is set on the
   // function before we can generate a subtarget. We also need to use
   // it as a key for the subtarget since that can be the only difference
   // between two functions.
-  bool SoftFloat = F.getFnAttribute("use-soft-float").getValueAsBool();
+  bool SoftFloat = Attrs.UseSoftFloat.getValueAsBool();
   // If the soft float attribute is set on the function turn on the soft float
   // subtarget feature.
   if (SoftFloat)
     FS += FS.empty() ? "-hard-float" : ",-hard-float";
 
-  // Prefer the "target-abi" module flag, falling back to the -target-abi
-  // option.
-  StringRef ABIName = getTargetABIName(*F.getParent());
-
-  auto &I = SubtargetMap[CPU + TuneCPU + FS + ABIName.str()];
+  auto &I = SubtargetMap[CPU + TuneCPU + FS + Attrs.TargetABI.str()];
   if (!I) {
     I = std::make_unique<PPCSubtarget>(
         TargetTriple, CPU, TuneCPU,
@@ -284,9 +300,10 @@ PPCTargetMachine::getSubtargetImpl(const Function &F) const {
         // shouldn't require adding them. Fixing this means pulling Feature64Bit
         // out of most of the target cpus in the .td file and making it set only
         // as part of initialization via the TargetTriple.
-        computeFSAdditions(FS, getOptLevel(), getTargetTriple()), ABIName,
-        *this);
+        computeFSAdditions(FS, getOptLevel(), getTargetTriple()),
+        Attrs.TargetABI, *this);
   }
+  LastSubtarget.set(FnAttrs, M, Attrs, I.get());
   return I.get();
 }
 

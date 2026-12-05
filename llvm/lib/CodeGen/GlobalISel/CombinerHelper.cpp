@@ -3458,6 +3458,73 @@ void CombinerHelper::applyCombineBuildUnmerge(MachineInstr &MI,
   MI.eraseFromParent();
 }
 
+// This pattern aims to match the following shape to avoid extra mov
+// instructions
+// G_BUILD_VECTOR(
+//   G_UNMERGE_VALUES(src1, 0)
+//   G_UNMERGE_VALUES(src1, 1)
+//   G_IMPLICIT_DEF
+//   G_UNMERGE_VALUES(src2, 1)
+// )
+// ->
+// shuffle_vector(src1, src2, mask)
+bool CombinerHelper::matchCombineBuildUnmergeToShuffle(
+    MachineInstr &MI, MachineRegisterInfo &MRI,
+    ShuffleRegsAndMask &ShuffleInfo) const {
+  auto &BV = cast<GBuildVector>(MI);
+  LLT Ty = MRI.getType(MI.getOperand(0).getReg());
+
+  if (!IsPreLegalize && !isLegal({TargetOpcode::G_SHUFFLE_VECTOR, {Ty, Ty}}))
+    return false;
+
+  unsigned RealLanes = 0;
+  for (unsigned I = 0; I < BV.getNumSources(); ++I) {
+    Register OpReg = BV.getSourceReg(I);
+    auto *Op = MRI.getVRegDef(OpReg);
+    if (Op->getOpcode() == TargetOpcode::G_IMPLICIT_DEF) {
+      ShuffleInfo.Mask.push_back(PoisonMaskElem);
+      continue;
+    }
+
+    auto *Unmerge = dyn_cast<GUnmerge>(Op);
+    if (!Unmerge || MRI.getType(Unmerge->getSourceReg()) != Ty)
+      return false;
+
+    unsigned Idx = 0;
+    for (; Idx < Unmerge->getNumDefs(); Idx++)
+      if (Unmerge->getOperand(Idx).getReg() == OpReg)
+        break;
+
+    Register Src = Unmerge->getSourceReg();
+    RealLanes++;
+
+    if (!ShuffleInfo.Src1.isValid() || ShuffleInfo.Src1 == Src) {
+      ShuffleInfo.Src1 = Src;
+      ShuffleInfo.Mask.push_back(Idx);
+    } else if (!ShuffleInfo.Src2.isValid() || ShuffleInfo.Src2 == Src) {
+      ShuffleInfo.Src2 = Src;
+      ShuffleInfo.Mask.push_back(Idx + Ty.getNumElements());
+    } else {
+      return false;
+    }
+  }
+
+  return RealLanes > 1 && ShuffleInfo.Src1.isValid();
+}
+
+void CombinerHelper::applyCombineBuildUnmergeToShuffle(
+    MachineInstr &MI, MachineRegisterInfo &MRI, MachineIRBuilder &B,
+    ShuffleRegsAndMask &ShuffleInfo) const {
+  B.setInstrAndDebugLoc(MI);
+
+  if (!ShuffleInfo.Src2.isValid())
+    ShuffleInfo.Src2 = B.buildUndef(MRI.getType(ShuffleInfo.Src1)).getReg(0);
+  B.buildShuffleVector(MI.getOperand(0), ShuffleInfo.Src1, ShuffleInfo.Src2,
+                       ShuffleInfo.Mask);
+
+  MI.eraseFromParent();
+}
+
 // This combine tries to reduce the number of scalarised G_TRUNC instructions by
 // using vector truncates instead
 //
@@ -8936,6 +9003,30 @@ bool CombinerHelper::simplifyDemandedBitsImpl(MachineInstr &MI, unsigned OpNo,
                                           : LHSKnown | RHSKnown;
     return Changed;
   }
+
+  case TargetOpcode::G_ADD:
+  case TargetOpcode::G_SUB: {
+    // The low bits of a sum or a difference only depend on the low bits of the
+    // operands, as carries and borrows only propagate upwards.
+    APInt OpDemand = APInt::getLowBitsSet(BW, Demanded.getActiveBits());
+    KnownBits LHSKnown(BW), RHSKnown(BW);
+    bool Changed = simplifyDemandedBitsImpl(*DefMI, /*OpNo=*/1, OpDemand,
+                                            LHSKnown, Depth + 1, DoRewrite);
+    Changed |= simplifyDemandedBitsImpl(*DefMI, /*OpNo=*/2, OpDemand, RHSKnown,
+                                        Depth + 1, DoRewrite);
+    if (Changed) {
+      DropPoisonFlags();
+      InvalidateDebugUses(Demanded);
+    }
+    // Changing an operand drops the flags, so only use them if nothing changed.
+    bool NSW = !Changed && DefMI->getFlag(MachineInstr::NoSWrap);
+    bool NUW = !Changed && DefMI->getFlag(MachineInstr::NoUWrap);
+    Known = Opcode == TargetOpcode::G_ADD
+                ? KnownBits::add(LHSKnown, RHSKnown, NSW, NUW)
+                : KnownBits::sub(LHSKnown, RHSKnown, NSW, NUW);
+    return Changed;
+  }
+
   case TargetOpcode::G_SHL:
   case TargetOpcode::G_LSHR:
   case TargetOpcode::G_ASHR: {
