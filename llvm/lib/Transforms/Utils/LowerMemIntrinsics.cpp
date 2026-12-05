@@ -1144,7 +1144,7 @@ static Value *createBoundedMemSetSplat(IRBuilderBase &B, Value *SetValue,
                                        uint64_t Size) {
   if (Size == 1)
     return SetValue;
-  if (Size <= 8) {
+  if (SetValue->getType()->isIntegerTy(8) && Size <= 8) {
     Type *IntTy = B.getIntNTy(Size * 8);
     return B.CreateMul(
         B.CreateZExt(SetValue, IntTy, "setvalue.zext"),
@@ -1590,8 +1590,12 @@ getBoundedMemSetBranchWeights(uint64_t Size,
   return BranchWeights;
 }
 
-void llvm::expandBoundedMemSet(MemSetInst *MemSet, uint64_t MinLen,
-                               uint64_t MaxLen, const KnownBits &LenKnown) {
+// Shared by memset and memset.pattern. The length counts elements of the set
+// value's type, so bytes for a memset (whose value is an i8) and copies of the
+// pattern for a memset.pattern.
+static void expandBoundedMemSetImpl(MemSetBase<MemIntrinsic> *MemSet,
+                                    uint64_t MinLen, uint64_t MaxLen,
+                                    const KnownBits &LenKnown) {
   assert(MinLen <= MaxLen && "Invalid length bounds");
   assert(!MemSet->isVolatile() && "Cannot split a volatile memset");
 
@@ -1605,8 +1609,16 @@ void llvm::expandBoundedMemSet(MemSetInst *MemSet, uint64_t MinLen,
   Value *Len = MemSet->getLength();
   Value *SetValue = MemSet->getValue();
   Type *LenTy = Len->getType();
+  Type *SetTy = SetValue->getType();
+  const DataLayout &DL = MemSet->getDataLayout();
+  assert((SetTy->isIntOrPtrTy() || SetTy->isFloatingPointTy()) &&
+         DL.typeSizeEqualsStoreSize(SetTy) &&
+         "Value must be splattable into a vector with the same layout");
+  uint64_t SetSize = DL.getTypeStoreSize(SetTy).getFixedValue();
   Align DstAlign = MemSet->getDestAlign().valueOrOne();
-  Align TailAlign = commonAlignment(DstAlign, MinStoreSize);
+  Align TailAlign = commonAlignment(DstAlign, MinStoreSize * SetSize);
+  StringRef Prefix =
+      isa<MemSetPatternInst>(MemSet) ? "memset_pattern" : "memset";
 
   // Branch to the largest power-of-two Size not exceeding Len. A length in
   // [Size, 2 * Size] is covered by a store of Size bytes at the start and one
@@ -1650,6 +1662,10 @@ void llvm::expandBoundedMemSet(MemSetInst *MemSet, uint64_t MinLen,
   //   memset_store1:                 ; length 1
   //     store i8 0, ptr %dst
   //     br label %memset_done
+  //
+  // A memset.pattern is expanded the same way, but its length counts copies of
+  // the pattern instead of bytes, and a store of Size copies stores the pattern
+  // splatted into a vector, e.g. store <4 x i32> splat (i32 7).
   uint64_t TopSize = llvm::bit_floor(MaxLen);
   Instruction *InsertBefore = MemSet;
   SmallVector<InstrProfValueData> MemSetPrefixSum =
@@ -1669,10 +1685,10 @@ void llvm::expandBoundedMemSet(MemSetInst *MemSet, uint64_t MinLen,
         Instruction *ElseTerm;
         SplitBlockAndInsertIfThenElse(Cond, InsertBefore, &StoreBefore,
                                       &ElseTerm, BranchWeights);
-        ElseTerm->getParent()->setName("memset_lt" + Twine(Size));
+        ElseTerm->getParent()->setName(Prefix + "_lt" + Twine(Size));
         InsertBefore = ElseTerm;
       }
-      StoreBefore->getParent()->setName("memset_store" + Twine(Size));
+      StoreBefore->getParent()->setName(Prefix + "_store" + Twine(Size));
     }
 
     // Do the Size-sized store
@@ -1685,7 +1701,7 @@ void llvm::expandBoundedMemSet(MemSetInst *MemSet, uint64_t MinLen,
     if (MaxLenForSize > Size) {
       Value *TailOff =
           B.CreateSub(Len, ConstantInt::get(LenTy, Size), "tail.off");
-      Value *TailPtr = B.CreateInBoundsGEP(B.getInt8Ty(), Dst, TailOff, "tail");
+      Value *TailPtr = B.CreateInBoundsGEP(SetTy, Dst, TailOff, "tail");
       B.CreateAlignedStore(Val, TailPtr, TailAlign);
     }
 
@@ -1693,109 +1709,18 @@ void llvm::expandBoundedMemSet(MemSetInst *MemSet, uint64_t MinLen,
       break;
   }
 
-  MemSet->getParent()->setName("memset_done");
+  MemSet->getParent()->setName(Prefix + "_done");
+}
+
+void llvm::expandBoundedMemSet(MemSetInst *MemSet, uint64_t MinLen,
+                               uint64_t MaxLen, const KnownBits &LenKnown) {
+  expandBoundedMemSetImpl(MemSet, MinLen, MaxLen, LenKnown);
 }
 
 void llvm::expandBoundedMemSetPattern(MemSetPatternInst *MemSet,
                                       uint64_t MinCount, uint64_t MaxCount,
                                       const KnownBits &CountKnown) {
-  assert(MinCount <= MaxCount && "Invalid count bounds");
-  assert(!MemSet->isVolatile() && "Cannot split a volatile memset.pattern");
-
-  // Known bits make the count a multiple of MinStoreCount, so no smaller store
-  // is needed.
-  uint64_t MinStoreCount = uint64_t(1)
-                           << std::min(CountKnown.countMinTrailingZeros(), 63u);
-  assert(MaxCount >= MinStoreCount && "Count is known to be zero");
-
-  Value *Dst = MemSet->getRawDest();
-  Value *Count = MemSet->getLength();
-  Value *Pattern = MemSet->getValue();
-  Type *CountTy = Count->getType();
-  Type *PatternTy = Pattern->getType();
-  const DataLayout &DL = MemSet->getDataLayout();
-  uint64_t PatternSize = DL.getTypeStoreSize(PatternTy).getFixedValue();
-  Align DstAlign = MemSet->getDestAlign().valueOrOne();
-  Align TailAlign = commonAlignment(DstAlign, MinStoreCount * PatternSize);
-
-  assert((PatternTy->isIntOrPtrTy() || PatternTy->isFloatingPointTy()) &&
-         DL.typeSizeEqualsStoreSize(PatternTy) &&
-         "Pattern must be splattable into a vector with the same layout");
-
-  // The same branches as for a memset (see above), but counting copies of the
-  // pattern instead of bytes. A store of Size copies stores the pattern
-  // splatted into a vector. E.g. for an i32 pattern and a count in [0, 4]:
-  //
-  //     %count.ge4 = icmp uge i64 %count, 4
-  //     br i1 %count.ge4, label %memset_pattern_store4,
-  //                       label %memset_pattern_lt4
-  //   memset_pattern_store4:         ; count 4, so no tail store
-  //     store <4 x i32> splat (i32 7), ptr %dst
-  //     br label %memset_pattern_done
-  //   memset_pattern_lt4:
-  //     %count.ge2 = icmp uge i64 %count, 2
-  //     br i1 %count.ge2, label %memset_pattern_store2,
-  //                       label %memset_pattern_lt2
-  //   memset_pattern_store2:         ; count 2 or 3
-  //     store <2 x i32> splat (i32 7), ptr %dst
-  //     %tail.off = sub i64 %count, 2
-  //     %tail = getelementptr inbounds i32, ptr %dst, i64 %tail.off
-  //     store <2 x i32> splat (i32 7), ptr %tail  ; <<< may overlap!
-  //     br label %memset_pattern_done
-  //   memset_pattern_lt2:
-  //     %count.ge1 = icmp uge i64 %count, 1
-  //     br i1 %count.ge1, label %memset_pattern_store1,
-  //                       label %memset_pattern_done
-  //   memset_pattern_store1:         ; count 1
-  //     store i32 7, ptr %dst
-  //     br label %memset_pattern_done
-  uint64_t TopSize = llvm::bit_floor(MaxCount);
-  SmallVector<InstrProfValueData> MemSetPrefixSum =
-      getBoundedMemSetPrefixSum(*MemSet, MinCount, MaxCount, MinStoreCount);
-  Instruction *InsertBefore = MemSet;
-  for (uint64_t Size = TopSize; Size >= MinStoreCount; Size /= 2) {
-    Instruction *StoreBefore = InsertBefore;
-    if (MinCount < Size) {
-      IRBuilder<> B(InsertBefore);
-      Value *Cond = B.CreateICmpUGE(Count, ConstantInt::get(CountTy, Size),
-                                    "count.ge" + Twine(Size));
-      MDNode *BranchWeights = getBoundedMemSetBranchWeights(
-          Size, MemSetPrefixSum, B.getContext(), *MemSet->getFunction());
-      if (Size == MinStoreCount) {
-        StoreBefore =
-            SplitBlockAndInsertIfThen(Cond, InsertBefore, false, BranchWeights);
-      } else {
-        Instruction *ElseTerm;
-        SplitBlockAndInsertIfThenElse(Cond, InsertBefore, &StoreBefore,
-                                      &ElseTerm, BranchWeights);
-        ElseTerm->getParent()->setName("memset_pattern_lt" + Twine(Size));
-        InsertBefore = ElseTerm;
-      }
-      StoreBefore->getParent()->setName("memset_pattern_store" + Twine(Size));
-    }
-
-    // Do the store of Size copies
-    IRBuilder<> B(StoreBefore);
-    Value *Val = Size == 1
-                     ? Pattern
-                     : B.CreateVectorSplat(Size, Pattern, "pattern.splat");
-    B.CreateAlignedStore(Val, Dst, DstAlign);
-
-    // The possibly-overlapping "remainder" store
-    uint64_t MaxCountForSize =
-        Size == TopSize ? MaxCount : 2 * Size - MinStoreCount;
-    if (MaxCountForSize > Size) {
-      Value *TailOff =
-          B.CreateSub(Count, ConstantInt::get(CountTy, Size), "tail.off");
-      Value *TailPtr = B.CreateInBoundsGEP(PatternTy, Dst, TailOff, "tail");
-      B.CreateAlignedStore(Val, TailPtr, TailAlign);
-    }
-
-    if (MinCount >= Size)
-      break;
-  }
-
-  MemSet->getParent()->setName("memset_pattern_done");
+  expandBoundedMemSetImpl(MemSet, MinCount, MaxCount, CountKnown);
 }
 
 void llvm::expandMemSetPatternAsLoop(MemSetPatternInst *Memset,
