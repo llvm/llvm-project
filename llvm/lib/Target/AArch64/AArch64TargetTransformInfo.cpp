@@ -6241,8 +6241,18 @@ InstructionCost AArch64TTIImpl::getInterleavedMemoryOpCost(
   // Scalable VFs emit vector.[de]interleave intrinsics, for which the target
   // supports factors up to the maximum supported interleave factor.
   if (VecTy->isScalableTy()) {
-    if (Factor > TLI->getMaxSupportedInterleaveFactor())
-      return InstructionCost::getInvalid();
+    if (Factor > TLI->getMaxSupportedInterleaveFactor()) {
+      if (Factor != 6 && Factor != 8)
+        return InstructionCost::getInvalid();
+
+      InstructionCost MemCost =
+          getMemoryOpCost(Opcode, VecTy, Alignment, AddressSpace, CostKind);
+      // Scalable VF's can use SVE STx/LDx instructions. These are less
+      // profitable than Fixed VF loaded store/load pairs + shuffles so cost is
+      // inflated by the Factor to deter from using Scalable VF's over Fixed if
+      // possible.
+      return (Factor * MemCost) + (Factor * Log2_64(Factor));
+    }
 
     if (Factor == 3 &&
         DL.getTypeSizeInBits(VecTy).getKnownMinValue() != (3 * 128))
