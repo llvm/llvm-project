@@ -61,8 +61,8 @@ VoidTask silly_task() {
 // CIR-NEXT: %[[Align:.*]] = cir.const #cir.int<16> : !u32i
 // CIR-NEXT: %[[PromiseVoidPtr:.*]] = cir.cast bitcast %[[VoidPromisseAddr]] : !cir.ptr<![[VoidPromisse]]> -> !cir.ptr<!void>
 // CIR-NEXT: %[[CoroId:.*]] = cir.coro.intrinsic.id(%[[Align]], %[[PromiseVoidPtr]], %[[NullPtr]], %[[NullPtr]]) : (!u32i, !cir.ptr<!void>, !cir.ptr<!void>, !cir.ptr<!void>) -> token
-// LLVM: %[[CoroId:.*]] = call token @llvm.coro.id(i32 16, ptr %[[VoidPromisseAddr]], ptr null, ptr null)
-// OGCG: %[[CoroId:.*]] = call token @llvm.coro.id(i32 16, ptr %[[VoidPromisseAddr]], ptr null, ptr null)
+// LLVM: %[[CoroId:.*]] = call token @llvm.coro.id.p0(i32 16, ptr %[[VoidPromisseAddr]], ptr null, ptr null)
+// OGCG: %[[CoroId:.*]] = call token @llvm.coro.id.p0(i32 16, ptr %[[VoidPromisseAddr]], ptr null, ptr null)
 
 // Perform allocation calling operator 'new' depending on __builtin_coro_alloc and
 // call __builtin_coro_begin for the final coroutine frame address.
@@ -89,7 +89,7 @@ VoidTask silly_task() {
 
 // LLVM: [[CoroInit]]:
 // LLVM:   %[[FrameMem:.*]] = load ptr, ptr %[[SavedFrameAddr]]
-// LLVM:   %[[CoroFrameAddr:.*]] = call ptr @llvm.coro.begin(token %[[CoroId]], ptr %[[FrameMem]])
+// LLVM:   %[[CoroFrameAddr:.*]] = call ptr @llvm.coro.begin.p0(token %[[CoroId]], ptr %[[FrameMem]])
 
 // OGCG: %[[ShouldAlloc:.*]]  = call i1 @llvm.coro.alloc(token %[[CoroId]])
 // OGCG: br i1 %[[ShouldAlloc]], label %coro.alloc, label %coro.init
@@ -101,7 +101,7 @@ VoidTask silly_task() {
 
 // OGCG: coro.init:
 // OGCG:   %[[PtrToFramr:.*]] = phi ptr [ null, %entry ], [ %[[Alloc_Frame]], %coro.alloc ]
-// OGCG:   %[[CoroFrameAddr:.*]] = call ptr @llvm.coro.begin(token %[[CoroId]], ptr %[[PtrToFramr]])
+// OGCG:   %[[CoroFrameAddr:.*]] = call ptr @llvm.coro.begin.p0(token %[[CoroId]], ptr %[[PtrToFramr]])
 
 // Call promise.get_return_object() to retrieve the task object.
 
@@ -174,7 +174,7 @@ VoidTask silly_task() {
 // CIR-NEXT:     cir.coro.suspend_point
 
 // LLVM: [[InitSuspend]]:
-// LLVM:   %[[Save:.*]] = call token @llvm.coro.save(ptr null)
+// LLVM:   %[[Save:.*]] = call token @llvm.coro.save.p0(ptr null)
 // LLVM:   call void @_ZNSt16coroutine_handleIN5folly4coro4TaskIvE12promise_typeEE12from_addressEPv(ptr noundef %[[CoroFrameAddr]])
 // LLVM:   call void @_ZNSt16coroutine_handleIvEC1IN5folly4coro4TaskIvE12promise_typeEEES_IT_E(
 // LLVM:   call void @_ZNSt14suspend_always13await_suspendESt16coroutine_handleIvE(ptr noundef nonnull align 1 dereferenceable(1) %[[SuspendAlwaysAddr]])
@@ -190,8 +190,8 @@ VoidTask silly_task() {
 // LLVM-NEXT:   br label %[[CoroRet:[0-9]+]]
 
 // OGCG: init.suspend:
-// OGCG:   %[[Save:.*]] = call token @llvm.coro.save(ptr null)
-// OGCG:   call void @llvm.coro.await.suspend.void(ptr %[[SuspendAlwaysAddr]], ptr %[[CoroFrameAddr]], ptr @_Z10silly_taskv.__await_suspend_wrapper__init)
+// OGCG:   %[[Save:.*]] = call token @llvm.coro.save.p0(ptr null)
+// OGCG:   call void @llvm.coro.await.suspend.void.p0.p0(ptr %[[SuspendAlwaysAddr]], ptr %[[CoroFrameAddr]], ptr @_Z10silly_taskv.__await_suspend_wrapper__init)
 // OGCG:   %[[TMP1:.*]] = call i8 @llvm.coro.suspend(token %[[Save]], i1 false)
 // OGCG:   switch i8 %[[TMP1]], label %coro.ret [
 // OGCG:     i8 0, label %init.ready
@@ -228,7 +228,7 @@ VoidTask silly_task() {
 // CIR:     },)
 
 // LLVM: call noundef zeroext i1 @_ZNSt14suspend_always11await_readyEv(
-// LLVM: call token @llvm.coro.save(ptr null)
+// LLVM: call token @llvm.coro.save.p0(ptr null)
 // LLVM: call i8 @llvm.coro.suspend(token %{{.*}}, i1 false)
 // LLVM: call void @_ZNSt14suspend_always12await_resumeEv(
 
@@ -254,7 +254,7 @@ VoidTask silly_task() {
 
 // LLVM: call void @_ZN5folly4coro4TaskIvE12promise_type13final_suspendEv(
 // LLVM: call noundef zeroext i1 @_ZNSt14suspend_always11await_readyEv(
-// LLVM: call token @llvm.coro.save(ptr null)
+// LLVM: call token @llvm.coro.save.p0(ptr null)
 // LLVM: call i8 @llvm.coro.suspend(token %{{.*}}, i1 true)
 // LLVM: call void @_ZNSt14suspend_always12await_resumeEv(
 
@@ -281,7 +281,7 @@ VoidTask silly_task() {
 // CIR-NEXT: }, exit : {
 
 // LLVM: [[CoroCleanup]]:
-// LLVM:   %[[FreeMem:.*]] = call ptr @llvm.coro.free(token %[[CoroId]], ptr %[[CoroFrameAddr]])
+// LLVM:   %[[FreeMem:.*]] = call ptr @llvm.coro.free.p0(token %[[CoroId]], ptr %[[CoroFrameAddr]])
 // LLVM:   %[[Cond:.*]] = icmp ne ptr %[[FreeMem]], null
 // LLVM:   br i1 %[[Cond]], label %[[CoroFree:[0-9]+]], label %[[AfterCoroFree:[0-9]+]]
 
@@ -293,7 +293,7 @@ VoidTask silly_task() {
 // LLVM: [[AfterCoroFree]]:
 // LLVM-NEXT:   br label %[[CoroRet]]
 
-// OGCG: %[[FreeMem:.*]] = call ptr @llvm.coro.free(token %[[CoroId]], ptr %[[CoroFrameAddr]])
+// OGCG: %[[FreeMem:.*]] = call ptr @llvm.coro.free.p0(token %[[CoroId]], ptr %[[CoroFrameAddr]])
 // OGCG: %[[Cond:.*]] = icmp ne ptr %[[FreeMem]], null
 // OGCG: br i1 %[[Cond]], label %coro.free, label %after.coro.free
 
@@ -315,12 +315,12 @@ VoidTask silly_task() {
 // CIR: }
 
 // LLVM: [[CoroRet]]:
-// LLVM-NEXT:   call void @llvm.coro.end(ptr null, i1 false, token none)
+// LLVM-NEXT:   call void @llvm.coro.end.p0(ptr null, i1 false, token none)
 // LLVM-NEXT:   %{{.*}} = load %[[VoidTask]], ptr %[[VoidTaskAddr]]
 // LLVM-NEXT:   ret void
 
 // OGCG: coro.ret:
-// OGCG:   call void @llvm.coro.end(ptr null, i1 false, token none)
+// OGCG:   call void @llvm.coro.end.p0(ptr null, i1 false, token none)
 // OGCG:   ret void
 
 // OGCG: define {{.*}} @_Z10silly_taskv.__await_suspend_wrapper__init(ptr noundef nonnull %[[Awaiter:.*]], ptr noundef %[[Handle:.*]])
@@ -553,8 +553,8 @@ folly::coro::Task<int> byRef(const std::string& s) {
 // LLVM-NEXT:   br label %[[FINAL:[0-9]+]]
 // LLVM: [[FINAL]]:
 // LLVM-NEXT:   call void @_ZN5folly4coro4TaskIiE12promise_type13final_suspendEv(
-// LLVM:   call ptr @llvm.coro.free(
-// LLVM:   call void @llvm.coro.end(ptr null, i1 false, token none)
+// LLVM:   call ptr @llvm.coro.free.p0(
+// LLVM:   call void @llvm.coro.end.p0(ptr null, i1 false, token none)
 // LLVM-NEXT:   load %{{.*}}, ptr %{{.*}}
 // LLVM-NEXT:   ret void
 
@@ -566,9 +566,9 @@ folly::coro::Task<int> byRef(const std::string& s) {
 // OGCG: coro.final:
 // OGCG:   call void @_ZN5folly4coro4TaskIiE12promise_type13final_suspendEv(
 // OGCG: coro.cleanup:
-// OGCG:   call ptr @llvm.coro.free(
+// OGCG:   call ptr @llvm.coro.free.p0(
 // OGCG: coro.ret:
-// OGCG-NEXT:   call void @llvm.coro.end(ptr null, i1 false, token none)
+// OGCG-NEXT:   call void @llvm.coro.end.p0(ptr null, i1 false, token none)
 // OGCG-NEXT:   ret void
 
 folly::coro::Task<void> silly_coro() {
@@ -622,8 +622,8 @@ folly::coro::Task<void> silly_coro() {
 // LLVM-NEXT:   br label %[[FINAL:[0-9]+]]
 // LLVM: [[FINAL]]:
 // LLVM-NEXT:   call void @_ZN5folly4coro4TaskIvE12promise_type13final_suspendEv(
-// LLVM:   call ptr @llvm.coro.free(
-// LLVM:   call void @llvm.coro.end(ptr null, i1 false, token none)
+// LLVM:   call ptr @llvm.coro.free.p0(
+// LLVM:   call void @llvm.coro.end.p0(ptr null, i1 false, token none)
 // LLVM-NEXT:   load %{{.*}}, ptr %{{.*}}
 // LLVM-NEXT:   ret void
 
@@ -637,9 +637,9 @@ folly::coro::Task<void> silly_coro() {
 // OGCG: coro.final:
 // OGCG:   call void @_ZN5folly4coro4TaskIvE12promise_type13final_suspendEv(
 // OGCG: coro.cleanup:
-// OGCG:   call ptr @llvm.coro.free(
+// OGCG:   call ptr @llvm.coro.free.p0(
 // OGCG: coro.ret:
-// OGCG-NEXT:   call void @llvm.coro.end(ptr null, i1 false, token none)
+// OGCG-NEXT:   call void @llvm.coro.end.p0(ptr null, i1 false, token none)
 // OGCG-NEXT:   ret void
 
 folly::coro::Task<void> yield();
@@ -786,7 +786,7 @@ folly::coro::Task<void> yield1() {
 // LLVM:   %[[READY:.*]] = call noundef zeroext i1 @_ZNSt14suspend_always11await_readyEv(
 // LLVM-NEXT:   br i1 %[[READY]], label %[[YIELD_READY:[0-9]+]], label %[[YIELD_SUSPEND:[0-9]+]]
 // LLVM: [[YIELD_SUSPEND]]:
-// LLVM-NEXT:   %[[SAVE:.*]] = call token @llvm.coro.save(ptr null)
+// LLVM-NEXT:   %[[SAVE:.*]] = call token @llvm.coro.save.p0(ptr null)
 // LLVM:   %[[SUSP:.*]] = call i8 @llvm.coro.suspend(token %[[SAVE]], i1 false)
 // LLVM-NEXT:   switch i8 %[[SUSP]], label %{{.*}} [
 // LLVM-NEXT:     i8 0, label %[[YIELD_READY]]
@@ -798,8 +798,8 @@ folly::coro::Task<void> yield1() {
 // LLVM-NEXT:   br label %[[FINAL:[0-9]+]]
 // LLVM: [[FINAL]]:
 // LLVM-NEXT:   call void @_ZN5folly4coro4TaskIvE12promise_type13final_suspendEv(
-// LLVM:   call ptr @llvm.coro.free(
-// LLVM:   call void @llvm.coro.end(ptr null, i1 false, token none)
+// LLVM:   call ptr @llvm.coro.free.p0(
+// LLVM:   call void @llvm.coro.end.p0(ptr null, i1 false, token none)
 // LLVM-NEXT:   load %{{.*}}, ptr %{{.*}}
 // LLVM-NEXT:   ret void
 
@@ -810,8 +810,8 @@ folly::coro::Task<void> yield1() {
 // OGCG:   %[[READY:.*]] = call noundef zeroext i1 @_ZNSt14suspend_always11await_readyEv(
 // OGCG:   br i1 %[[READY]], label %yield.ready, label %yield.suspend
 // OGCG: yield.suspend:
-// OGCG:   %[[SAVE:.*]] = call token @llvm.coro.save(ptr null)
-// OGCG:   call void @llvm.coro.await.suspend.void({{.*}}, ptr @_Z6yield1v.__await_suspend_wrapper__yield)
+// OGCG:   %[[SAVE:.*]] = call token @llvm.coro.save.p0(ptr null)
+// OGCG:   call void @llvm.coro.await.suspend.void.p0.p0({{.*}}, ptr @_Z6yield1v.__await_suspend_wrapper__yield)
 // OGCG:   %[[SUSP:.*]] = call i8 @llvm.coro.suspend(token %[[SAVE]], i1 false)
 // OGCG:   switch i8 %[[SUSP]], label %coro.ret [
 // OGCG-NEXT:     i8 0, label %yield.ready
@@ -825,9 +825,9 @@ folly::coro::Task<void> yield1() {
 // OGCG: coro.final:
 // OGCG:   call void @_ZN5folly4coro4TaskIvE12promise_type13final_suspendEv(
 // OGCG: coro.cleanup:
-// OGCG:   call ptr @llvm.coro.free(
+// OGCG:   call ptr @llvm.coro.free.p0(
 // OGCG: coro.ret:
-// OGCG-NEXT:   call void @llvm.coro.end(ptr null, i1 false, token none)
+// OGCG-NEXT:   call void @llvm.coro.end.p0(ptr null, i1 false, token none)
 // OGCG-NEXT:   ret void
 
 folly::coro::Task<int> go(int const& val);
@@ -905,7 +905,7 @@ folly::coro::Task<int> go1() {
 // LLVM:   call void @_Z2goRKi(ptr {{.*}} %[[REF]])
 // LLVM:   br i1 %{{.*}}, label %[[READY:[0-9]+]], label %[[SUSPEND:[0-9]+]]
 // LLVM: [[SUSPEND]]:
-// LLVM-NEXT:   %[[SAVE:.*]] = call token @llvm.coro.save(ptr null)
+// LLVM-NEXT:   %[[SAVE:.*]] = call token @llvm.coro.save.p0(ptr null)
 // LLVM:   %[[SUSP:.*]] = call i8 @llvm.coro.suspend(token %[[SAVE]], i1 false)
 // LLVM-NEXT:   switch i8 %[[SUSP]], label %{{.*}} [
 // LLVM-NEXT:     i8 0, label %[[READY]]
@@ -919,8 +919,8 @@ folly::coro::Task<int> go1() {
 // LLVM-NEXT:   br label %[[FINAL:[0-9]+]]
 // LLVM: [[FINAL]]:
 // LLVM-NEXT:   call void @_ZN5folly4coro4TaskIiE12promise_type13final_suspendEv(
-// LLVM:   call ptr @llvm.coro.free(
-// LLVM:   call void @llvm.coro.end(ptr null, i1 false, token none)
+// LLVM:   call ptr @llvm.coro.free.p0(
+// LLVM:   call void @llvm.coro.end.p0(ptr null, i1 false, token none)
 // LLVM-NEXT:   load %{{.*}}, ptr %{{.*}}
 // LLVM-NEXT:   ret void
 
@@ -930,7 +930,7 @@ folly::coro::Task<int> go1() {
 // OGCG:   call void @_Z2goRKi(ptr {{.*}} %[[REF]])
 // OGCG:   br i1 %{{.*}}, label %await.ready, label %await.suspend
 // OGCG: await.suspend:
-// OGCG:   %[[SAVE:.*]] = call token @llvm.coro.save(ptr null)
+// OGCG:   %[[SAVE:.*]] = call token @llvm.coro.save.p0(ptr null)
 // OGCG:   %[[SUSP:.*]] = call i8 @llvm.coro.suspend(token %[[SAVE]], i1 false)
 // OGCG:   switch i8 %[[SUSP]], label %coro.ret [
 // OGCG-NEXT:     i8 0, label %await.ready
@@ -947,9 +947,9 @@ folly::coro::Task<int> go1() {
 // OGCG: coro.final:
 // OGCG:   call void @_ZN5folly4coro4TaskIiE12promise_type13final_suspendEv(
 // OGCG: coro.cleanup:
-// OGCG:   call ptr @llvm.coro.free(
+// OGCG:   call ptr @llvm.coro.free.p0(
 // OGCG: coro.ret:
-// OGCG-NEXT:   call void @llvm.coro.end(ptr null, i1 false, token none)
+// OGCG-NEXT:   call void @llvm.coro.end.p0(ptr null, i1 false, token none)
 // OGCG-NEXT:   ret void
 
 folly::coro::Task<int> go1_lambda() {
@@ -1031,7 +1031,7 @@ folly::coro::Task<int> go1_lambda() {
 // LLVM:   call void @"_ZZ10go1_lambdavENK3$_0clEv"(
 // LLVM:   br i1 %{{.*}}, label %[[READY:[0-9]+]], label %[[SUSPEND:[0-9]+]]
 // LLVM: [[SUSPEND]]:
-// LLVM-NEXT:   %[[SAVE:.*]] = call token @llvm.coro.save(ptr null)
+// LLVM-NEXT:   %[[SAVE:.*]] = call token @llvm.coro.save.p0(ptr null)
 // LLVM:   %[[SUSP:.*]] = call i8 @llvm.coro.suspend(token %[[SAVE]], i1 false)
 // LLVM-NEXT:   switch i8 %[[SUSP]], label %{{.*}} [
 // LLVM-NEXT:     i8 0, label %[[READY]]
@@ -1045,8 +1045,8 @@ folly::coro::Task<int> go1_lambda() {
 // LLVM-NEXT:   br label %[[FINAL:[0-9]+]]
 // LLVM: [[FINAL]]:
 // LLVM-NEXT:   call void @_ZN5folly4coro4TaskIiE12promise_type13final_suspendEv(
-// LLVM:   call ptr @llvm.coro.free(
-// LLVM:   call void @llvm.coro.end(ptr null, i1 false, token none)
+// LLVM:   call ptr @llvm.coro.free.p0(
+// LLVM:   call void @llvm.coro.end.p0(ptr null, i1 false, token none)
 // LLVM-NEXT:   load %{{.*}}, ptr %{{.*}}
 // LLVM-NEXT:   ret void
 
@@ -1055,7 +1055,7 @@ folly::coro::Task<int> go1_lambda() {
 // OGCG:   call void @"_ZZ10go1_lambdavENK3$_0clEv"(
 // OGCG:   br i1 %{{.*}}, label %await.ready, label %await.suspend
 // OGCG: await.suspend:
-// OGCG:   %[[SAVE:.*]] = call token @llvm.coro.save(ptr null)
+// OGCG:   %[[SAVE:.*]] = call token @llvm.coro.save.p0(ptr null)
 // OGCG:   %[[SUSP:.*]] = call i8 @llvm.coro.suspend(token %[[SAVE]], i1 false)
 // OGCG:   switch i8 %[[SUSP]], label %coro.ret [
 // OGCG-NEXT:     i8 0, label %await.ready
@@ -1072,9 +1072,9 @@ folly::coro::Task<int> go1_lambda() {
 // OGCG: coro.final:
 // OGCG:   call void @_ZN5folly4coro4TaskIiE12promise_type13final_suspendEv(
 // OGCG: coro.cleanup:
-// OGCG:   call ptr @llvm.coro.free(
+// OGCG:   call ptr @llvm.coro.free.p0(
 // OGCG: coro.ret:
-// OGCG-NEXT:   call void @llvm.coro.end(ptr null, i1 false, token none)
+// OGCG-NEXT:   call void @llvm.coro.end.p0(ptr null, i1 false, token none)
 // OGCG-NEXT:   ret void
 
 // LLVM: define internal void @"_ZZ10go1_lambdavENK3$_0clEv"({{.*}}) #[[CoroAttrs]]
@@ -1082,8 +1082,8 @@ folly::coro::Task<int> go1_lambda() {
 // LLVM-NEXT:   br label %[[FINAL:[0-9]+]]
 // LLVM: [[FINAL]]:
 // LLVM-NEXT:   call void @_ZN5folly4coro4TaskIiE12promise_type13final_suspendEv(
-// LLVM:   call ptr @llvm.coro.free(
-// LLVM:   call void @llvm.coro.end(ptr null, i1 false, token none)
+// LLVM:   call ptr @llvm.coro.free.p0(
+// LLVM:   call void @llvm.coro.end.p0(ptr null, i1 false, token none)
 // LLVM-NEXT:   load %{{.*}}, ptr %{{.*}}
 // LLVM-NEXT:   ret void
 
@@ -1094,9 +1094,9 @@ folly::coro::Task<int> go1_lambda() {
 // OGCG: coro.final:
 // OGCG:   call void @_ZN5folly4coro4TaskIiE12promise_type13final_suspendEv(
 // OGCG: coro.cleanup:
-// OGCG:   call ptr @llvm.coro.free(
+// OGCG:   call ptr @llvm.coro.free.p0(
 // OGCG: coro.ret:
-// OGCG-NEXT:   call void @llvm.coro.end(ptr null, i1 false, token none)
+// OGCG-NEXT:   call void @llvm.coro.end.p0(ptr null, i1 false, token none)
 // OGCG-NEXT:   ret void
 
 folly::coro::Task<int> go4() {
@@ -1169,7 +1169,7 @@ folly::coro::Task<int> go4() {
 // LLVM-NEXT:   call void %[[FN]](ptr {{.*}} %[[REF]])
 // LLVM:   br i1 %{{.*}}, label %[[READY:[0-9]+]], label %[[SUSPEND:[0-9]+]]
 // LLVM: [[SUSPEND]]:
-// LLVM-NEXT:   %[[SAVE:.*]] = call token @llvm.coro.save(ptr null)
+// LLVM-NEXT:   %[[SAVE:.*]] = call token @llvm.coro.save.p0(ptr null)
 // LLVM:   %[[SUSP:.*]] = call i8 @llvm.coro.suspend(token %[[SAVE]], i1 false)
 // LLVM-NEXT:   switch i8 %[[SUSP]], label %{{.*}} [
 // LLVM-NEXT:     i8 0, label %[[READY]]
@@ -1183,8 +1183,8 @@ folly::coro::Task<int> go4() {
 // LLVM-NEXT:   br label %[[FINAL:[0-9]+]]
 // LLVM: [[FINAL]]:
 // LLVM-NEXT:   call void @_ZN5folly4coro4TaskIiE12promise_type13final_suspendEv(
-// LLVM:   call ptr @llvm.coro.free(
-// LLVM:   call void @llvm.coro.end(ptr null, i1 false, token none)
+// LLVM:   call ptr @llvm.coro.free.p0(
+// LLVM:   call void @llvm.coro.end.p0(ptr null, i1 false, token none)
 // LLVM-NEXT:   load %{{.*}}, ptr %{{.*}}
 // LLVM-NEXT:   ret void
 
@@ -1197,7 +1197,7 @@ folly::coro::Task<int> go4() {
 // OGCG:   call void %[[FN]](ptr {{.*}} %[[REF]])
 // OGCG:   br i1 %{{.*}}, label %await.ready, label %await.suspend
 // OGCG: await.suspend:
-// OGCG:   %[[SAVE:.*]] = call token @llvm.coro.save(ptr null)
+// OGCG:   %[[SAVE:.*]] = call token @llvm.coro.save.p0(ptr null)
 // OGCG:   %[[SUSP:.*]] = call i8 @llvm.coro.suspend(token %[[SAVE]], i1 false)
 // OGCG:   switch i8 %[[SUSP]], label %coro.ret [
 // OGCG-NEXT:     i8 0, label %await.ready
@@ -1214,9 +1214,9 @@ folly::coro::Task<int> go4() {
 // OGCG: coro.final:
 // OGCG:   call void @_ZN5folly4coro4TaskIiE12promise_type13final_suspendEv(
 // OGCG: coro.cleanup:
-// OGCG:   call ptr @llvm.coro.free(
+// OGCG:   call ptr @llvm.coro.free.p0(
 // OGCG: coro.ret:
-// OGCG-NEXT:   call void @llvm.coro.end(ptr null, i1 false, token none)
+// OGCG-NEXT:   call void @llvm.coro.end.p0(ptr null, i1 false, token none)
 // OGCG-NEXT:   ret void
 
 folly::coro::Task<int> co_returns(int x) {
@@ -1391,8 +1391,8 @@ folly::coro::Task<int> implicit_yield_terminator(int x) {
 // LLVM-NEXT:   br label %[[FINAL]]
 // LLVM: [[FINAL]]:
 // LLVM-NEXT:   call void @_ZN5folly4coro4TaskIiE12promise_type13final_suspendEv(
-// LLVM:   call ptr @llvm.coro.free(
-// LLVM:   call void @llvm.coro.end(ptr null, i1 false, token none)
+// LLVM:   call ptr @llvm.coro.free.p0(
+// LLVM:   call void @llvm.coro.end.p0(ptr null, i1 false, token none)
 // LLVM-NEXT:   load %{{.*}}, ptr %{{.*}}
 // LLVM-NEXT:   ret void
 
@@ -1409,9 +1409,9 @@ folly::coro::Task<int> implicit_yield_terminator(int x) {
 // OGCG: coro.final:
 // OGCG:   call void @_ZN5folly4coro4TaskIiE12promise_type13final_suspendEv(
 // OGCG: coro.cleanup:
-// OGCG:   call ptr @llvm.coro.free(
+// OGCG:   call ptr @llvm.coro.free.p0(
 // OGCG: coro.ret:
-// OGCG-NEXT:   call void @llvm.coro.end(ptr null, i1 false, token none)
+// OGCG-NEXT:   call void @llvm.coro.end.p0(ptr null, i1 false, token none)
 // OGCG-NEXT:   ret void
 
 struct HasDtor {
@@ -1674,7 +1674,7 @@ VoidTask silly_task_with_dtor() {
 // LLVM: [[FINAL]]:
 // LLVM-NEXT:   call void @_ZN5folly4coro4TaskIvE12promise_type13final_suspendEv(
 // LLVM: [[CORO_CLEANUP]]:
-// LLVM-NEXT:   call ptr @llvm.coro.free(
+// LLVM-NEXT:   call ptr @llvm.coro.free.p0(
 
 // OGCG: define {{.*}} void @_Z20silly_task_with_dtorv
 // OGCG:   %[[LOCAL:.*]] = alloca %struct.HasDtor
@@ -1712,9 +1712,9 @@ VoidTask silly_task_with_dtor() {
 // OGCG: coro.final:
 // OGCG:   call void @_ZN5folly4coro4TaskIvE12promise_type13final_suspendEv(
 // OGCG: coro.cleanup:
-// OGCG:   call ptr @llvm.coro.free(
+// OGCG:   call ptr @llvm.coro.free.p0(
 // OGCG: coro.ret:
-// OGCG-NEXT:   call void @llvm.coro.end(ptr null, i1 false, token none)
+// OGCG-NEXT:   call void @llvm.coro.end.p0(ptr null, i1 false, token none)
 // OGCG-NEXT:   ret void
 
 VoidTask await_in_loop(int n) {
@@ -1798,7 +1798,7 @@ VoidTask await_in_loop(int n) {
 // LLVM: [[FINAL]]:
 // LLVM-NEXT:   call void @_ZN5folly4coro4TaskIvE12promise_type13final_suspendEv(
 // LLVM: [[CORO_CLEANUP]]:
-// LLVM-NEXT:   call ptr @llvm.coro.free(
+// LLVM-NEXT:   call ptr @llvm.coro.free.p0(
 
 // OGCG: define {{.*}} void @_Z13await_in_loopi(
 // OGCG: await.suspend:
@@ -1825,7 +1825,7 @@ VoidTask await_in_loop(int n) {
 // OGCG-NEXT:   call void @_ZN5folly4coro4TaskIvE12promise_type11return_voidEv(
 // OGCG-NEXT:   br label %coro.final
 // OGCG: coro.cleanup:
-// OGCG:   call ptr @llvm.coro.free(
+// OGCG:   call ptr @llvm.coro.free.p0(
 
 VoidTask await_in_if(bool b) {
   if (b)
@@ -1897,7 +1897,7 @@ VoidTask await_in_if(bool b) {
 // LLVM: [[FINAL]]:
 // LLVM-NEXT:   call void @_ZN5folly4coro4TaskIvE12promise_type13final_suspendEv(
 // LLVM: [[CORO_CLEANUP]]:
-// LLVM-NEXT:   call ptr @llvm.coro.free(
+// LLVM-NEXT:   call ptr @llvm.coro.free.p0(
 
 // OGCG: define {{.*}} void @_Z11await_in_ifb(
 // OGCG: cleanup.cont:
@@ -1921,7 +1921,7 @@ VoidTask await_in_if(bool b) {
 // OGCG-NEXT:   call void @_ZN5folly4coro4TaskIvE12promise_type11return_voidEv(
 // OGCG-NEXT:   br label %coro.final
 // OGCG: coro.cleanup:
-// OGCG:   call ptr @llvm.coro.free(
+// OGCG:   call ptr @llvm.coro.free.p0(
 
 VoidTask await_in_loop_with_dtor(int n) {
   for (int i = 0; i < n; ++i) {
@@ -2047,7 +2047,7 @@ VoidTask await_in_loop_with_dtor(int n) {
 // LLVM: [[FINAL]]:
 // LLVM-NEXT:   call void @_ZN5folly4coro4TaskIvE12promise_type13final_suspendEv(
 // LLVM: [[CORO_CLEANUP]]:
-// LLVM-NEXT:   call ptr @llvm.coro.free(
+// LLVM-NEXT:   call ptr @llvm.coro.free.p0(
 
 // OGCG: define {{.*}} void @_Z23await_in_loop_with_dtori(
 // OGCG:   %[[LOCAL:.*]] = alloca %struct.HasDtor
@@ -2074,7 +2074,7 @@ VoidTask await_in_loop_with_dtor(int n) {
 // OGCG-NEXT:   call void @_ZN5folly4coro4TaskIvE12promise_type11return_voidEv(
 // OGCG-NEXT:   br label %coro.final
 // OGCG: coro.cleanup:
-// OGCG:   call ptr @llvm.coro.free(
+// OGCG:   call ptr @llvm.coro.free.p0(
 
 VoidTask await_in_if_with_dtor(bool b) {
   if (b) {
@@ -2187,7 +2187,7 @@ VoidTask await_in_if_with_dtor(bool b) {
 // LLVM: [[FINAL]]:
 // LLVM-NEXT:   call void @_ZN5folly4coro4TaskIvE12promise_type13final_suspendEv(
 // LLVM: [[CORO_CLEANUP]]:
-// LLVM-NEXT:   call ptr @llvm.coro.free(
+// LLVM-NEXT:   call ptr @llvm.coro.free.p0(
 
 // OGCG: define {{.*}} void @_Z21await_in_if_with_dtorb(
 // OGCG:   %[[LOCAL:.*]] = alloca %struct.HasDtor
@@ -2209,7 +2209,7 @@ VoidTask await_in_if_with_dtor(bool b) {
 // OGCG-NEXT:   call void @_ZN5folly4coro4TaskIvE12promise_type11return_voidEv(
 // OGCG-NEXT:   br label %coro.final
 // OGCG: coro.cleanup:
-// OGCG:   call ptr @llvm.coro.free(
+// OGCG:   call ptr @llvm.coro.free.p0(
 
 folly::coro::Task<int> co_return_in_loop(int n) {
   HasDtor outer;
@@ -2395,7 +2395,7 @@ folly::coro::Task<int> co_return_in_loop(int n) {
 // LLVM: [[FINAL]]:
 // LLVM-NEXT:   call void @_ZN5folly4coro4TaskIiE12promise_type13final_suspendEv(
 // LLVM: [[CORO_CLEANUP]]:
-// LLVM-NEXT:   call ptr @llvm.coro.free(
+// LLVM-NEXT:   call ptr @llvm.coro.free.p0(
 
 // OGCG: define {{.*}} void @_Z17co_return_in_loopi(
 // OGCG:   %[[OUTER:.*]] = alloca %struct.HasDtor
@@ -2497,7 +2497,7 @@ folly::coro::Task<int __complex__> complex_co_await() noexcept {
 // LLVM: [[BB1]]:
 // LLVM-NEXT:   br label %[[CORO_CLEANUP:[0-9]+]]
 // LLVM: [[CORO_CLEANUP]]:
-// LLVM-NEXT:   call ptr @llvm.coro.free(
+// LLVM-NEXT:   call ptr @llvm.coro.free.p0(
 
 // OGCG: define dso_local void @_Z16complex_co_awaitv()
 
@@ -2543,12 +2543,12 @@ void void_coroutine() {
 // CIR-FLAT-NEXT:   cir.return
 
 // LLVM: define {{.*}} void @_Z14void_coroutinev() #[[CoroAttrs]]
-// LLVM:   call void @llvm.coro.end(ptr null, i1 false, token none)
+// LLVM:   call void @llvm.coro.end.p0(ptr null, i1 false, token none)
 // LLVM-NEXT:   ret void
 
 // OGCG: define {{.*}} void @_Z14void_coroutinev()
 // OGCG: coro.ret:
-// OGCG-NEXT:   call void @llvm.coro.end
+// OGCG-NEXT:   call void @llvm.coro.end.p0
 // OGCG-NEXT:   ret void
 
 // LLVM: attributes #[[CoroAttrs]] = { {{.*}}presplitcoroutine{{.*}} }
