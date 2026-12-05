@@ -544,6 +544,7 @@ define <32 x i8> @insert_i8_poison_into_zero_hi_subvector(i32 %c, <16 x i8> %lo)
 ; AVX-NEXT:    # kill: def $xmm0 killed $xmm0 def $ymm0
 ; AVX-NEXT:    bsrl %edi, %eax
 ; AVX-NEXT:    xorl $31, %eax
+; AVX-NEXT:    movzbl %al, %eax
 ; AVX-NEXT:    vmovd %eax, %xmm1
 ; AVX-NEXT:    vinsertf128 $1, %xmm1, %ymm0, %ymm0
 ; AVX-NEXT:    retq
@@ -553,6 +554,7 @@ define <32 x i8> @insert_i8_poison_into_zero_hi_subvector(i32 %c, <16 x i8> %lo)
 ; AVX2-NEXT:    # kill: def $xmm0 killed $xmm0 def $ymm0
 ; AVX2-NEXT:    bsrl %edi, %eax
 ; AVX2-NEXT:    xorl $31, %eax
+; AVX2-NEXT:    movzbl %al, %eax
 ; AVX2-NEXT:    vmovd %eax, %xmm1
 ; AVX2-NEXT:    vinserti128 $1, %xmm1, %ymm0, %ymm0
 ; AVX2-NEXT:    retq
@@ -569,6 +571,7 @@ define <16 x i16> @insert_i16_poison_into_zero_hi_subvector(i32 %c, <8 x i16> %l
 ; AVX-NEXT:    # kill: def $xmm0 killed $xmm0 def $ymm0
 ; AVX-NEXT:    bsrl %edi, %eax
 ; AVX-NEXT:    xorl $31, %eax
+; AVX-NEXT:    movzwl %ax, %eax
 ; AVX-NEXT:    vmovd %eax, %xmm1
 ; AVX-NEXT:    vinsertf128 $1, %xmm1, %ymm0, %ymm0
 ; AVX-NEXT:    retq
