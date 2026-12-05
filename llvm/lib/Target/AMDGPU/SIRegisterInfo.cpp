@@ -573,10 +573,119 @@ MCRegister SIRegisterInfo::reservedPrivateSegmentBufferReg(
 }
 
 BitVector SIRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
+  const SIMachineFunctionInfo *MFI = MF.getInfo<SIMachineFunctionInfo>();
+
+  unsigned MaxNumSGPRs = ST.getMaxNumSGPRs(MF);
+  if (auto Limit = ST.getCLOpts().stress_sgpr; Limit && *Limit < MaxNumSGPRs)
+    MaxNumSGPRs = *Limit;
+  auto [MaxNumVGPRs, MaxNumAGPRs] = ST.getMaxNumVectorRegs(MF.getFunction());
+  // Stress test: override VGPR/AGPR limits.
+  if (auto Limit = ST.getCLOpts().stress_vgpr; Limit && *Limit < MaxNumVGPRs)
+    MaxNumVGPRs = *Limit;
+  if (auto Limit = ST.getCLOpts().stress_agpr; Limit && *Limit < MaxNumAGPRs)
+    MaxNumAGPRs = *Limit;
+  // Reserve all the AGPRs if there are no instructions to use it.
+  if (!ST.hasMAIInsts())
+    MaxNumAGPRs = 0;
+
+  BitVector Reserved =
+      getBaseReservedRegs(MaxNumSGPRs, MaxNumVGPRs, MaxNumAGPRs);
+
+  Register ScratchRSrcReg = MFI->getScratchRSrcReg();
+  if (ScratchRSrcReg != AMDGPU::NoRegister) {
+    // Reserve 4 SGPRs for the scratch buffer resource descriptor in case we
+    // need to spill.
+    // TODO: May need to reserve a VGPR if doing LDS spilling.
+    reserveRegisterTuples(Reserved, ScratchRSrcReg);
+  }
+
+  Register LongBranchReservedReg = MFI->getLongBranchReservedReg();
+  if (LongBranchReservedReg)
+    reserveRegisterTuples(Reserved, LongBranchReservedReg);
+
+  // We have to assume the SP is needed in case there are calls in the function,
+  // which is detected after the function is lowered. If we aren't really going
+  // to need SP, don't bother reserving it.
+  MCRegister StackPtrReg = MFI->getStackPtrOffsetReg();
+  if (StackPtrReg) {
+    reserveRegisterTuples(Reserved, StackPtrReg);
+    assert(!isSubRegister(ScratchRSrcReg, StackPtrReg));
+  }
+
+  MCRegister FrameReg = MFI->getFrameOffsetReg();
+  if (FrameReg) {
+    reserveRegisterTuples(Reserved, FrameReg);
+    assert(!isSubRegister(ScratchRSrcReg, FrameReg));
+  }
+
+  if (hasBasePointer(MF)) {
+    MCRegister BasePtrReg = getBaseRegister();
+    reserveRegisterTuples(Reserved, BasePtrReg);
+    assert(!isSubRegister(ScratchRSrcReg, BasePtrReg));
+  }
+
+  // FIXME: Use same reserved register introduced in D149775
+  // SGPR used to preserve EXEC MASK around WWM spill/copy instructions.
+  Register ExecCopyReg = MFI->getSGPRForEXECCopy();
+  if (ExecCopyReg)
+    reserveRegisterTuples(Reserved, ExecCopyReg);
+
+  // On GFX908, in order to guarantee copying between AGPRs, we need a scratch
+  // VGPR available at all times.
+  if (ST.hasMAIInsts() && !ST.hasGFX90AInsts()) {
+    reserveRegisterTuples(Reserved, MFI->getVGPRForAGPRCopy());
+  }
+
+  // During wwm-regalloc, reserve the registers for per-lane VGPR allocation.
+  // The MFI->getPerLaneVGPRMask() field will have a valid bitmask only during
+  // wwm-regalloc and it would be empty otherwise.
+  BitVector PerLaneVGPRMask = MFI->getPerLaneVGPRMask();
+  if (!PerLaneVGPRMask.empty()) {
+    for (unsigned RegI = AMDGPU::VGPR0, RegE = AMDGPU::VGPR0 + MaxNumVGPRs;
+         RegI < RegE; ++RegI) {
+      if (PerLaneVGPRMask.test(RegI))
+        reserveRegisterTuples(Reserved, RegI);
+    }
+  }
+
+  for (Register Reg : MFI->getWWMReservedRegs())
+    reserveRegisterTuples(Reserved, Reg);
+
+  // FIXME: Stop using reserved registers for this.
+  for (MCPhysReg Reg : MFI->getAGPRSpillVGPRs())
+    reserveRegisterTuples(Reserved, Reg);
+
+  for (MCPhysReg Reg : MFI->getVGPRSpillAGPRs())
+    reserveRegisterTuples(Reserved, Reg);
+
+  return Reserved;
+}
+
+// Get the reserved registers that do not depend on per-function state, from
+// the cache shared by all functions using this subtarget. getReservedRegs is
+// called several times per function (by each freezeReservedRegs), and the
+// functions of a module usually share the same register limits.
+const BitVector &
+SIRegisterInfo::getBaseReservedRegs(unsigned MaxNumSGPRs, unsigned MaxNumVGPRs,
+                                    unsigned MaxNumAGPRs) const {
+  for (const BaseReservedRegsEntry &Entry : BaseReservedRegsCache) {
+    if (Entry.MaxNumSGPRs == MaxNumSGPRs && Entry.MaxNumVGPRs == MaxNumVGPRs &&
+        Entry.MaxNumAGPRs == MaxNumAGPRs)
+      return Entry.Regs;
+  }
+  BaseReservedRegsCache.push_back(
+      {MaxNumSGPRs, MaxNumVGPRs, MaxNumAGPRs,
+       computeBaseReservedRegs(MaxNumSGPRs, MaxNumVGPRs, MaxNumAGPRs)});
+  return BaseReservedRegsCache.back().Regs;
+}
+
+// Compute the reserved registers that do not depend on per-function state:
+// special purpose registers, and registers beyond the SGPR/VGPR/AGPR limits.
+BitVector SIRegisterInfo::computeBaseReservedRegs(unsigned MaxNumSGPRs,
+                                                  unsigned MaxNumVGPRs,
+                                                  unsigned MaxNumAGPRs) const {
   BitVector Reserved(getNumRegs());
   Reserved.set(AMDGPU::MODE);
-
-  const SIMachineFunctionInfo *MFI = MF.getInfo<SIMachineFunctionInfo>();
 
   // Reserve special purpose registers.
   //
@@ -631,9 +740,6 @@ BitVector SIRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
 
   // Reserve SGPRs.
   //
-  unsigned MaxNumSGPRs = ST.getMaxNumSGPRs(MF);
-  if (auto Limit = ST.getCLOpts().stress_sgpr; Limit && *Limit < MaxNumSGPRs)
-    MaxNumSGPRs = *Limit;
   unsigned TotalNumSGPRs = AMDGPU::SGPR_32RegClass.getNumRegs();
   for (const TargetRegisterClass &RC : regclasses()) {
     if (RC.isBaseClass() && isSGPRClass(&RC)) {
@@ -648,55 +754,8 @@ BitVector SIRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
     }
   }
 
-  Register ScratchRSrcReg = MFI->getScratchRSrcReg();
-  if (ScratchRSrcReg != AMDGPU::NoRegister) {
-    // Reserve 4 SGPRs for the scratch buffer resource descriptor in case we
-    // need to spill.
-    // TODO: May need to reserve a VGPR if doing LDS spilling.
-    reserveRegisterTuples(Reserved, ScratchRSrcReg);
-  }
-
-  Register LongBranchReservedReg = MFI->getLongBranchReservedReg();
-  if (LongBranchReservedReg)
-    reserveRegisterTuples(Reserved, LongBranchReservedReg);
-
-  // We have to assume the SP is needed in case there are calls in the function,
-  // which is detected after the function is lowered. If we aren't really going
-  // to need SP, don't bother reserving it.
-  MCRegister StackPtrReg = MFI->getStackPtrOffsetReg();
-  if (StackPtrReg) {
-    reserveRegisterTuples(Reserved, StackPtrReg);
-    assert(!isSubRegister(ScratchRSrcReg, StackPtrReg));
-  }
-
-  MCRegister FrameReg = MFI->getFrameOffsetReg();
-  if (FrameReg) {
-    reserveRegisterTuples(Reserved, FrameReg);
-    assert(!isSubRegister(ScratchRSrcReg, FrameReg));
-  }
-
-  if (hasBasePointer(MF)) {
-    MCRegister BasePtrReg = getBaseRegister();
-    reserveRegisterTuples(Reserved, BasePtrReg);
-    assert(!isSubRegister(ScratchRSrcReg, BasePtrReg));
-  }
-
-  // FIXME: Use same reserved register introduced in D149775
-  // SGPR used to preserve EXEC MASK around WWM spill/copy instructions.
-  Register ExecCopyReg = MFI->getSGPRForEXECCopy();
-  if (ExecCopyReg)
-    reserveRegisterTuples(Reserved, ExecCopyReg);
-
   // Reserve VGPRs/AGPRs.
   //
-  auto [MaxNumVGPRs, MaxNumAGPRs] = ST.getMaxNumVectorRegs(MF.getFunction());
-
-  // Stress test: override VGPR/AGPR limits.
-  if (auto Limit = ST.getCLOpts().stress_vgpr; Limit && *Limit < MaxNumVGPRs)
-    MaxNumVGPRs = *Limit;
-  if (auto Limit = ST.getCLOpts().stress_agpr; Limit && *Limit < MaxNumAGPRs)
-    MaxNumAGPRs = *Limit;
-
   for (const TargetRegisterClass &RC : regclasses()) {
     if (RC.isBaseClass() && isVGPRClass(&RC)) {
       unsigned NumRegs = divideCeil(getRegSizeInBits(RC), 32);
@@ -708,9 +767,6 @@ BitVector SIRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
     }
   }
 
-  // Reserve all the AGPRs if there are no instructions to use it.
-  if (!ST.hasMAIInsts())
-    MaxNumAGPRs = 0;
   for (const TargetRegisterClass &RC : regclasses()) {
     if (RC.isBaseClass() && isAGPRClass(&RC)) {
       unsigned NumRegs = divideCeil(getRegSizeInBits(RC), 32);
@@ -721,34 +777,6 @@ BitVector SIRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
       }
     }
   }
-
-  // On GFX908, in order to guarantee copying between AGPRs, we need a scratch
-  // VGPR available at all times.
-  if (ST.hasMAIInsts() && !ST.hasGFX90AInsts()) {
-    reserveRegisterTuples(Reserved, MFI->getVGPRForAGPRCopy());
-  }
-
-  // During wwm-regalloc, reserve the registers for per-lane VGPR allocation.
-  // The MFI->getPerLaneVGPRMask() field will have a valid bitmask only during
-  // wwm-regalloc and it would be empty otherwise.
-  BitVector PerLaneVGPRMask = MFI->getPerLaneVGPRMask();
-  if (!PerLaneVGPRMask.empty()) {
-    for (unsigned RegI = AMDGPU::VGPR0, RegE = AMDGPU::VGPR0 + MaxNumVGPRs;
-         RegI < RegE; ++RegI) {
-      if (PerLaneVGPRMask.test(RegI))
-        reserveRegisterTuples(Reserved, RegI);
-    }
-  }
-
-  for (Register Reg : MFI->getWWMReservedRegs())
-    reserveRegisterTuples(Reserved, Reg);
-
-  // FIXME: Stop using reserved registers for this.
-  for (MCPhysReg Reg : MFI->getAGPRSpillVGPRs())
-    reserveRegisterTuples(Reserved, Reg);
-
-  for (MCPhysReg Reg : MFI->getVGPRSpillAGPRs())
-    reserveRegisterTuples(Reserved, Reg);
 
   return Reserved;
 }
