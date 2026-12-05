@@ -6,12 +6,12 @@
 //
 //===----------------------------------------------------------------------===//
 //
-// This file examines all full size vector constant pool loads and attempts to
-// replace them with smaller constant pool entries, including:
+// This pass optimizes vector constant pool loads, including:
 // * Converting AVX512 memory-fold instructions to their broadcast-fold form.
 // * Using vzload scalar loads.
 // * Broadcasting of full width loads.
 // * Sign/Zero extension of full width loads.
+// * Using GFNI to materialize an outgoing byte splat in its assigned register.
 //
 //===----------------------------------------------------------------------===//
 
@@ -342,6 +342,67 @@ static Constant *rebuildZExtCst(const Constant *C, unsigned NumBits,
   return rebuildExtCst(C, false, NumBits, NumElts, SrcEltBitWidth);
 }
 
+// Once register allocation and folding are complete, a full-width constant
+// load immediately feeding a call or return has a register available. Use
+// that register for both inputs of GF2P8AFFINEQB: with a zero matrix the
+// immediate is replicated into every byte.
+static bool materializeOutgoingByteSplat(MachineInstr &MI, unsigned Width,
+                                         const X86InstrInfo &TII) {
+  MachineBasicBlock &MBB = *MI.getParent();
+  auto Next = next_nodbg(MI.getIterator(), MBB.instr_end());
+  if (Next == MBB.instr_end() || !(Next->isCall() || Next->isReturn()))
+    return false;
+
+  // Only remove a plain constant pool load. Other bases, segment overrides
+  // and relocation flags can change which bytes are read.
+  Register Base = MI.getOperand(1 + X86::AddrBaseReg).getReg();
+  if (MI.getNumOperands() != 1 + X86::AddrNumOperands || MI.isBundled() ||
+      MI.getPreInstrSymbol() || MI.hasOrderedMemoryRef() ||
+      (Base && Base != X86::RIP) ||
+      MI.getOperand(1 + X86::AddrSegmentReg).getReg() ||
+      MI.getOperand(1 + X86::AddrDisp).getTargetFlags())
+    return false;
+
+  MCRegister Dst = MI.getOperand(0).getReg().asMCReg();
+  const X86RegisterInfo &TRI = TII.getRegisterInfo();
+  if (!Next->readsRegister(Dst, &TRI))
+    return false;
+  MCRegister Xmm = Width == 128 ? Dst : TRI.getSubReg(Dst, X86::sub_xmm);
+  // Only use low SIMD registers, where a narrow zero idiom is encodable
+  // even without AVX512VL.
+  if (!X86::VR128RegClass.contains(Xmm))
+    return false;
+
+  const Constant *C = X86::getConstantFromPool(MI, 1);
+  if (!C || C->getType()->getPrimitiveSizeInBits() != Width)
+    return false;
+  auto Byte = getSplatableConstant(C, 8);
+  if (!Byte || Byte->isZero() || Byte->isAllOnes())
+    return false;
+
+  // Retain legacy upper-lane semantics even on targets that support AVX.
+  bool Legacy = (MI.getDesc().TSFlags & X86II::EncodingMask) == X86II::LEGACY;
+  unsigned Affine = Legacy         ? X86::GF2P8AFFINEQBrri
+                    : Width == 128 ? X86::VGF2P8AFFINEQBrri
+                    : Width == 256 ? X86::VGF2P8AFFINEQBYrri
+                                   : X86::VGF2P8AFFINEQBZrri;
+  auto Zero = BuildMI(MBB, MI, MI.getDebugLoc(),
+                      TII.get(Legacy ? X86::PXORrr : X86::VPXORrr), Xmm)
+                  .addReg(Xmm, RegState::Undef)
+                  .addReg(Xmm, RegState::Undef);
+  if (Xmm != Dst)
+    Zero.addReg(Dst, RegState::ImplicitDefine);
+
+  MachineFunction &MF = *MBB.getParent();
+  MI.dropMemRefs(MF);
+  while (MI.getNumOperands() > 1)
+    MI.removeOperand(MI.getNumOperands() - 1);
+  MI.setDesc(TII.get(Affine));
+  MachineInstrBuilder(MF, &MI).addReg(Dst).addReg(Dst).addImm(
+      Byte->getZExtValue());
+  return true;
+}
+
 bool X86FixupVectorConstantsImpl::processInstruction(MachineFunction &MF,
                                                      MachineBasicBlock &MBB,
                                                      MachineInstr &MI) {
@@ -430,6 +491,13 @@ bool X86FixupVectorConstantsImpl::processInstruction(MachineFunction &MF,
     return false;
   };
 
+  auto FixupLoad = [&](ArrayRef<FixupEntry> Fixups, unsigned Width) {
+    if (ST->hasGFNI() && !OptSize &&
+        materializeOutgoingByteSplat(MI, Width, *TII))
+      return true;
+    return FixupConstant(Fixups, Width, 1);
+  };
+
   // Attempt to detect a suitable vzload/broadcast/vextload from increasing
   // constant bitwidths. Prefer vzload/broadcast/vextload for same bitwidth:
   // - vzload shouldn't ever need a shuffle port to zero the upper elements and
@@ -449,7 +517,7 @@ bool X86FixupVectorConstantsImpl::processInstruction(MachineFunction &MF,
     FixupEntry Fixups[] = {
         {X86::MOVSSrm, 1, 32, rebuildZeroUpperCst},
         {HasSSE2 ? X86::MOVSDrm : 0, 1, 64, rebuildZeroUpperCst}};
-    return FixupConstant(Fixups, 128, 1);
+    return FixupLoad(Fixups, 128);
   }
   case X86::VMOVAPDrm:
   case X86::VMOVAPSrm:
@@ -470,7 +538,7 @@ bool X86FixupVectorConstantsImpl::processInstruction(MachineFunction &MF,
         {MultiDomain ? X86::VPMOVZXWDrm : 0, 4, 16, rebuildZExtCst},
         {MultiDomain ? X86::VPMOVSXDQrm : 0, 2, 32, rebuildSExtCst},
         {MultiDomain ? X86::VPMOVZXDQrm : 0, 2, 32, rebuildZExtCst}};
-    return FixupConstant(Fixups, 128, 1);
+    return FixupLoad(Fixups, 128);
   }
   case X86::VMOVAPDYrm:
   case X86::VMOVAPSYrm:
@@ -491,7 +559,7 @@ bool X86FixupVectorConstantsImpl::processInstruction(MachineFunction &MF,
         {HasAVX2 && MultiDomain ? X86::VPMOVSXDQYrm : 0, 4, 32, rebuildSExtCst},
         {HasAVX2 && MultiDomain ? X86::VPMOVZXDQYrm : 0, 4, 32,
          rebuildZExtCst}};
-    return FixupConstant(Fixups, 256, 1);
+    return FixupLoad(Fixups, 256);
   }
   case X86::VMOVAPDZ128rm:
   case X86::VMOVAPSZ128rm:
@@ -512,7 +580,7 @@ bool X86FixupVectorConstantsImpl::processInstruction(MachineFunction &MF,
         {MultiDomain ? X86::VPMOVZXWDZ128rm : 0, 4, 16, rebuildZExtCst},
         {MultiDomain ? X86::VPMOVSXDQZ128rm : 0, 2, 32, rebuildSExtCst},
         {MultiDomain ? X86::VPMOVZXDQZ128rm : 0, 2, 32, rebuildZExtCst}};
-    return FixupConstant(Fixups, 128, 1);
+    return FixupLoad(Fixups, 128);
   }
   case X86::VMOVAPDZ256rm:
   case X86::VMOVAPSZ256rm:
@@ -532,7 +600,7 @@ bool X86FixupVectorConstantsImpl::processInstruction(MachineFunction &MF,
         {MultiDomain ? X86::VPMOVZXWDZ256rm : 0, 8, 16, rebuildZExtCst},
         {MultiDomain ? X86::VPMOVSXDQZ256rm : 0, 4, 32, rebuildSExtCst},
         {MultiDomain ? X86::VPMOVZXDQZ256rm : 0, 4, 32, rebuildZExtCst}};
-    return FixupConstant(Fixups, 256, 1);
+    return FixupLoad(Fixups, 256);
   }
   case X86::VMOVAPDZrm:
   case X86::VMOVAPSZrm:
@@ -553,7 +621,7 @@ bool X86FixupVectorConstantsImpl::processInstruction(MachineFunction &MF,
         {MultiDomain ? X86::VPMOVZXWDZrm : 0, 16, 16, rebuildZExtCst},
         {MultiDomain ? X86::VPMOVSXDQZrm : 0, 8, 32, rebuildSExtCst},
         {MultiDomain ? X86::VPMOVZXDQZrm : 0, 8, 32, rebuildZExtCst}};
-    return FixupConstant(Fixups, 512, 1);
+    return FixupLoad(Fixups, 512);
   }
     /* Integer Loads */
   case X86::MOVDQArm:
@@ -573,7 +641,7 @@ bool X86FixupVectorConstantsImpl::processInstruction(MachineFunction &MF,
         {HasSSE41 ? X86::PMOVZXWDrm : 0, 4, 16, rebuildZExtCst},
         {HasSSE41 ? X86::PMOVSXDQrm : 0, 2, 32, rebuildSExtCst},
         {HasSSE41 ? X86::PMOVZXDQrm : 0, 2, 32, rebuildZExtCst}};
-    return FixupConstant(Fixups, 128, 1);
+    return FixupLoad(Fixups, 128);
   }
   case X86::VMOVDQArm:
   case X86::VMOVDQUrm: {
@@ -598,7 +666,7 @@ bool X86FixupVectorConstantsImpl::processInstruction(MachineFunction &MF,
         {X86::VPMOVZXWDrm, 4, 16, rebuildZExtCst},
         {X86::VPMOVSXDQrm, 2, 32, rebuildSExtCst},
         {X86::VPMOVZXDQrm, 2, 32, rebuildZExtCst}};
-    return FixupConstant(Fixups, 128, 1);
+    return FixupLoad(Fixups, 128);
   }
   case X86::VMOVDQAYrm:
   case X86::VMOVDQUYrm: {
@@ -623,7 +691,7 @@ bool X86FixupVectorConstantsImpl::processInstruction(MachineFunction &MF,
         {HasAVX2 ? X86::VPMOVZXWDYrm : 0, 8, 16, rebuildZExtCst},
         {HasAVX2 ? X86::VPMOVSXDQYrm : 0, 4, 32, rebuildSExtCst},
         {HasAVX2 ? X86::VPMOVZXDQYrm : 0, 4, 32, rebuildZExtCst}};
-    return FixupConstant(Fixups, 256, 1);
+    return FixupLoad(Fixups, 256);
   }
   case X86::VMOVDQA32Z128rm:
   case X86::VMOVDQA64Z128rm:
@@ -648,7 +716,7 @@ bool X86FixupVectorConstantsImpl::processInstruction(MachineFunction &MF,
         {X86::VPMOVZXWDZ128rm, 4, 16, rebuildZExtCst},
         {X86::VPMOVSXDQZ128rm, 2, 32, rebuildSExtCst},
         {X86::VPMOVZXDQZ128rm, 2, 32, rebuildZExtCst}};
-    return FixupConstant(Fixups, 128, 1);
+    return FixupLoad(Fixups, 128);
   }
   case X86::VMOVDQA32Z256rm:
   case X86::VMOVDQA64Z256rm:
@@ -672,7 +740,7 @@ bool X86FixupVectorConstantsImpl::processInstruction(MachineFunction &MF,
         {X86::VPMOVZXWDZ256rm, 8, 16, rebuildZExtCst},
         {X86::VPMOVSXDQZ256rm, 4, 32, rebuildSExtCst},
         {X86::VPMOVZXDQZ256rm, 4, 32, rebuildZExtCst}};
-    return FixupConstant(Fixups, 256, 1);
+    return FixupLoad(Fixups, 256);
   }
   case X86::VMOVDQA32Zrm:
   case X86::VMOVDQA64Zrm:
@@ -697,7 +765,7 @@ bool X86FixupVectorConstantsImpl::processInstruction(MachineFunction &MF,
         {X86::VPMOVZXWDZrm, 16, 16, rebuildZExtCst},
         {X86::VPMOVSXDQZrm, 8, 32, rebuildSExtCst},
         {X86::VPMOVZXDQZrm, 8, 32, rebuildZExtCst}};
-    return FixupConstant(Fixups, 512, 1);
+    return FixupLoad(Fixups, 512);
   }
   }
 
