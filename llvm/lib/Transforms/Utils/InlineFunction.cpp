@@ -1054,36 +1054,73 @@ static void PropagateInlinedFromMetadata(CallBase &CB, StringRef CalledFuncName,
                                          Function::iterator FStart,
                                          Function::iterator FEnd) {
   LLVMContext &Ctx = CB.getContext();
-  uint64_t InlineSiteLoc = 0;
-  if (auto *MD = CB.getMetadata("srcloc"))
-    if (auto *CI = mdconst::dyn_extract<ConstantInt>(MD->getOperand(0)))
-      InlineSiteLoc = CI->getZExtValue();
+  MDNode *CBSrcLoc = nullptr;
+  MDNode *CBInlinedFrom = nullptr;
+  if (CB.hasMetadataOtherThanDebugLoc()) {
+    CBSrcLoc = CB.getMetadata("srcloc");
+    CBInlinedFrom = CB.getMetadata("inlined.from");
+  }
+  bool CBHasChain = CBSrcLoc || CBInlinedFrom;
 
-  auto *I64Ty = Type::getInt64Ty(Ctx);
-  auto MakeMDInt = [&](uint64_t V) {
-    return ConstantAsMetadata::get(ConstantInt::get(I64Ty, V));
-  };
-
+  SmallVector<Metadata *, 8> CBSuffix;
   for (BasicBlock &BB : make_range(FStart, FEnd)) {
     for (Instruction &I : BB) {
-      auto *CI = dyn_cast<CallInst>(&I);
-      if (!CI || !CI->getMetadata("srcloc"))
+      auto *ICB = dyn_cast<CallBase>(&I);
+      if (!ICB)
         continue;
-      auto *Callee = CI->getCalledFunction();
-      if (!Callee || (!Callee->hasFnAttribute("dontcall-error") &&
-                      !Callee->hasFnAttribute("dontcall-warn")))
+      if (!CBHasChain && !ICB->hasMetadataOtherThanDebugLoc())
+        continue;
+      auto *Callee = ICB->getCalledFunction();
+      if (!Callee || Callee->isIntrinsic())
         continue;
 
-      SmallVector<Metadata *, 8> Ops;
-      if (MDNode *Existing = CI->getMetadata("inlined.from"))
-        append_range(Ops, Existing->operands());
-      else {
-        Ops.push_back(MDString::get(Ctx, CalledFuncName));
-        Ops.push_back(MakeMDInt(0));
+      MDNode *Existing = nullptr;
+      bool HasSrcLoc = false;
+      if (ICB->hasMetadataOtherThanDebugLoc()) {
+        Existing = ICB->getMetadata("inlined.from");
+        HasSrcLoc = ICB->getMetadata("srcloc") != nullptr;
       }
-      Ops.push_back(MDString::get(Ctx, CallerFuncName));
-      Ops.push_back(MakeMDInt(InlineSiteLoc));
-      CI->setMetadata("inlined.from", MDNode::get(Ctx, Ops));
+      if (!HasSrcLoc && !Existing && !CBHasChain)
+        continue;
+
+      if (Callee->isDeclaration() || ICB->isNoInline() ||
+          Callee->isInterposable(/*CheckNoIPA=*/false)) {
+        if (!HasSrcLoc || (!Callee->hasFnAttribute("dontcall-error") &&
+                           !Callee->hasFnAttribute("dontcall-warn")))
+          continue;
+      }
+
+      Type *I64Ty = Type::getInt64Ty(Ctx);
+      if (CBSuffix.empty()) {
+        uint64_t InlineSiteLoc = 0;
+        if (CBSrcLoc && CBSrcLoc->getNumOperands() > 0)
+          if (auto *LocCI = mdconst::dyn_extract_or_null<ConstantInt>(
+                  CBSrcLoc->getOperand(0)))
+            InlineSiteLoc = LocCI->getZExtValue();
+
+        auto *LocMD =
+            ConstantAsMetadata::get(ConstantInt::get(I64Ty, InlineSiteLoc));
+        // CB's existing chain starts with (OrigFn, 0); fill in OrigFn's
+        // location with CB's srcloc so chains compose across inline orders.
+        if (CBInlinedFrom && CBInlinedFrom->getNumOperands() >= 2) {
+          CBSuffix.push_back(CBInlinedFrom->getOperand(0));
+          CBSuffix.push_back(LocMD);
+          append_range(CBSuffix, drop_begin(CBInlinedFrom->operands(), 2));
+        } else {
+          CBSuffix.push_back(MDString::get(Ctx, CallerFuncName));
+          CBSuffix.push_back(LocMD);
+        }
+      }
+
+      SmallVector<Metadata *, 8> Ops;
+      if (Existing) {
+        append_range(Ops, Existing->operands());
+      } else {
+        Ops.push_back(MDString::get(Ctx, CalledFuncName));
+        Ops.push_back(ConstantAsMetadata::get(ConstantInt::get(I64Ty, 0)));
+      }
+      append_range(Ops, CBSuffix);
+      ICB->setMetadata("inlined.from", MDNode::get(Ctx, Ops));
     }
   }
 }
