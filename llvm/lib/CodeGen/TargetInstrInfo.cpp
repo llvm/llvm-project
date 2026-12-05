@@ -93,9 +93,30 @@ void TargetInstrInfo::insertNoops(MachineBasicBlock &MBB,
     insertNoop(MBB, MI);
 }
 
-static bool isAsmComment(const char *Str, const MCAsmInfo &MAI) {
-  return strncmp(Str, MAI.getCommentString().data(),
-                 MAI.getCommentString().size()) == 0;
+static bool isAsmComment(StringRef Str, const MCAsmInfo &MAI) {
+  return Str.starts_with(MAI.getCommentString());
+}
+
+/// If \p Str starts with a .space, .skip or .zero directive whose size is a
+/// base 10 integer, return that size in bytes. A fill value may follow.
+static std::optional<unsigned> getFillDirectiveSize(StringRef Str,
+                                                    const MCAsmInfo &MAI) {
+  // Whitespace other than a newline, which ends the statement.
+  constexpr StringLiteral Blanks = " \t\v\f\r";
+  if (!Str.consume_front(".space") && !Str.consume_front(".skip") &&
+      !Str.consume_front(".zero"))
+    return std::nullopt;
+  if (Str.empty() || !isSpace(Str.front()))
+    return std::nullopt;
+  Str = Str.ltrim(Blanks);
+  unsigned Size;
+  if (Str.consumeInteger(10, Size))
+    return std::nullopt;
+  Str = Str.ltrim(Blanks);
+  if (Str.empty() || Str.front() == '\n' || Str.front() == ',' ||
+      Str.starts_with(MAI.getSeparatorString()) || isAsmComment(Str, MAI))
+    return Size;
+  return std::nullopt;
 }
 
 /// Measure the specified inline asm to determine an approximation of its
@@ -106,12 +127,12 @@ static bool isAsmComment(const char *Str, const MCAsmInfo &MAI) {
 /// multiple instructions separated by SeparatorString or newlines.
 /// Variable-length instructions are not handled here; this function
 /// may be overloaded in the target code to do that.
-/// We implement a special case of the .space directive which takes only a
-/// single integer argument in base 10 that is the size in bytes. This is a
-/// restricted form of the GAS directive in that we only interpret
-/// simple--i.e. not a logical or arithmetic expression--size values without
-/// the optional fill value. This is primarily used for creating arbitrary
-/// sized inline asm blocks for testing purposes.
+/// We implement a special case of the .space, .skip and .zero directives
+/// whose size in bytes is an integer in base 10. An optional fill value after
+/// the size is allowed. This is a restricted form of the GAS directives in that
+/// we only interpret simple--i.e. not a logical or arithmetic expression--size
+/// values. This is primarily used for creating arbitrary sized inline asm
+/// blocks for testing purposes.
 unsigned TargetInstrInfo::getInlineAsmLength(const char *Str,
                                              const MCAsmInfo &MAI,
                                              unsigned MaxInstLength) const {
@@ -120,30 +141,18 @@ unsigned TargetInstrInfo::getInlineAsmLength(const char *Str,
   unsigned Length = 0;
   if (MaxInstLength == 0)
     MaxInstLength = MAI.getMaxInstLength();
-  for (; *Str; ++Str) {
-    if (*Str == '\n' || strncmp(Str, MAI.getSeparatorString(),
-                                strlen(MAI.getSeparatorString())) == 0) {
+  StringRef Separator = MAI.getSeparatorString();
+  for (StringRef S(Str); !S.empty(); S = S.drop_front()) {
+    if (S.front() == '\n' || S.starts_with(Separator)) {
       AtInsnStart = true;
-    } else if (isAsmComment(Str, MAI)) {
+    } else if (isAsmComment(S, MAI)) {
       // Stop counting as an instruction after a comment until the next
       // separator.
       AtInsnStart = false;
     }
 
-    if (AtInsnStart && !isSpace(static_cast<unsigned char>(*Str))) {
-      unsigned AddLength = MaxInstLength;
-      if (strncmp(Str, ".space", 6) == 0) {
-        char *EStr;
-        int SpaceSize;
-        SpaceSize = strtol(Str + 6, &EStr, 10);
-        SpaceSize = SpaceSize < 0 ? 0 : SpaceSize;
-        while (*EStr != '\n' && isSpace(static_cast<unsigned char>(*EStr)))
-          ++EStr;
-        if (*EStr == '\0' || *EStr == '\n' ||
-            isAsmComment(EStr, MAI)) // Successfully parsed .space argument
-          AddLength = SpaceSize;
-      }
-      Length += AddLength;
+    if (AtInsnStart && !isSpace(S.front())) {
+      Length += getFillDirectiveSize(S, MAI).value_or(MaxInstLength);
       AtInsnStart = false;
     }
   }
