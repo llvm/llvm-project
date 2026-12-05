@@ -4186,9 +4186,9 @@ Driver::getOffloadArchs(Compilation &C, const llvm::opt::DerivedArgList &Args,
 
     // -Xarch_ matches the device compile, which is named after the IGCA
     // target, so -Xarch_<Intel GPU> never applies. If that IGCA target is
-    // compiled, suggest it instead of the plain "unused" warning. Claiming the
-    // argument makes the warning appear once, as this runs for each device
-    // toolchain.
+    // compiled, suggest it instead of the plain "unused" warning, unless
+    // -Qunused-arguments asks for no such warnings. Claiming the argument makes
+    // the warning appear once, as this runs for each device toolchain.
     for (Arg *A : Args.filtered(options::OPT_Xarch__)) {
       StringRef XArchName = A->getValue(0);
       OffloadArch XArch = StringToOffloadArch(XArchName);
@@ -4198,7 +4198,8 @@ Driver::getOffloadArchs(Compilation &C, const llvm::opt::DerivedArgList &Args,
       if (!Archs.contains(Target))
         continue;
       A->claim();
-      Diag(diag::warn_drv_xarch_intel_gpu) << XArchName << Target;
+      if (!C.getArgs().hasArg(options::OPT_Qunused_arguments))
+        Diag(diag::warn_drv_xarch_intel_gpu) << XArchName << Target;
     }
   }
 

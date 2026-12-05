@@ -63,6 +63,13 @@
 // RUN:   | FileCheck -check-prefixes=CHK-XARCH-OTHER %s
 // CHK-XARCH-OTHER: warning: argument unused during compilation: '-Xarch_xe-pvc -DBAR'
 
+/// Like the "unused" warning, the hint is silenced by -Qunused-arguments.
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-arch=xe-pvc -Xarch_xe-pvc -DBAR -Qunused-arguments -Werror \
+// RUN:   -c %s 2>&1 | FileCheck -check-prefixes=CHK-XARCH-QUIET %s
+// CHK-XARCH-QUIET-NOT: warning:
+// CHK-XARCH-QUIET-NOT: error:
+
 /// Static libraries are searched for the IGCA target of an Intel GPU, once for
 /// Intel GPUs that share it.
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
