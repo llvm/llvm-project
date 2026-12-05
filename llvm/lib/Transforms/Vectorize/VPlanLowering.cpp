@@ -832,17 +832,35 @@ void VPlanTransforms::materializeConstantVectorTripCount(
     Plan.getVectorTripCount().setUnderlyingValue(ConstVecTC->getValue());
 }
 
-void VPlanTransforms::materializeUnpacks(VPlan &Plan) {
+void VPlanTransforms::materializeUnpacksAndPacks(VPlan &Plan) {
   if (Plan.hasScalarVFOnly())
     return;
 
-  auto VPBBsInsideLoopRegion = VPBlockUtils::blocksOnly<VPBasicBlock>(
-      vp_depth_first_shallow(Plan.getVectorLoopRegion()->getEntry()));
-  // Create explicit VPInstructions to convert vectors to scalars. The current
-  // implementation is conservative - it may miss some cases that may or may not
-  // be vector values. TODO: introduce Unpacks speculatively - remove them later
-  // if they are known to operate on scalar values.
-  for (VPBasicBlock *VPBB : VPBBsInsideLoopRegion) {
+  // Create explicit VPInstructions to convert vectors to scalars(Unpack)  and
+  // vice versa (Pack). The current implementation is conservative - it may miss
+  // some cases that may or may not be vector values. TODO: introduce recipes
+  // speculatively - remove them later if they are known to operate on scalar
+  // values.
+  for (VPBlockBase *VPB :
+       vp_depth_first_shallow(Plan.getVectorLoopRegion()->getEntry())) {
+    if (auto *Region = dyn_cast<VPRegionBlock>(VPB)) {
+      if (!Region->isReplicator())
+        continue;
+      VPBlockBase *Succ = Region->getSingleSuccessor();
+      while (isa<VPRegionBlock>(Succ))
+        Succ = Succ->getSingleSuccessor();
+      VPBuilder Builder(cast<VPBasicBlock>(Succ)->getFirstNonPhi());
+      for (VPPredInstPHIRecipe &PredR : make_isa_range<VPPredInstPHIRecipe>(
+               *Region->getExitingBasicBlock())) {
+        if (vputils::onlyScalarValuesUsed(&PredR))
+          continue;
+        auto *Pack = Builder.createNaryOp(VPInstruction::Pack, {&PredR});
+        PredR.replaceUsesWithIf(Pack, [Pack](VPUser *U) { return U != Pack; });
+      }
+      continue;
+    }
+
+    auto *VPBB = cast<VPBasicBlock>(VPB);
     for (VPRecipeBase &R : make_early_inc_range(*VPBB)) {
       if (isa<VPReplicateRecipe, VPInstruction, VPScalarIVStepsRecipe,
               VPDerivedIVRecipe>(&R))

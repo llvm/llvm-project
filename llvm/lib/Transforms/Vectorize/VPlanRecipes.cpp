@@ -713,6 +713,7 @@ unsigned VPInstruction::getNumOperandsForOpcode() const {
   case VPInstruction::Not:
   case VPInstruction::Reverse:
   case VPInstruction::Unpack:
+  case VPInstruction::Pack:
   case VPInstruction::NumActiveLanes:
     return 1;
   case Instruction::ICmp:
@@ -1834,6 +1835,7 @@ bool VPInstruction::opcodeMayReadOrWriteFromMemory() const {
   case VPInstruction::ReductionStartVector:
   case VPInstruction::Reverse:
   case VPInstruction::Unpack:
+  case VPInstruction::Pack:
   case VPInstruction::NumActiveLanes:
     return false;
   case VPInstruction::Intrinsic:
@@ -2009,6 +2011,9 @@ void VPInstruction::printRecipe(raw_ostream &O, const Twine &Indent,
     break;
   case VPInstruction::Unpack:
     O << "unpack";
+    break;
+  case VPInstruction::Pack:
+    O << "pack";
     break;
   case VPInstruction::ExtractLastActive:
     O << "extract-last-active";
