@@ -268,7 +268,8 @@ static void emitSiFiveCLICStackSwap(MachineFunction &MF, MachineBasicBlock &MBB,
 
 static void
 createPreemptibleInterruptFrameEntries(MachineFunction &MF,
-                                       RISCVMachineFunctionInfo &RVFI) {
+                                       RISCVMachineFunctionInfo &RVFI,
+                                       bool KeepCSRInScratchReg) {
   if (!RVFI.isSiFivePreemptibleInterrupt(MF) &&
       !RVFI.isACLICPreemptibleInterrupt(MF))
     return;
@@ -278,8 +279,10 @@ createPreemptibleInterruptFrameEntries(MachineFunction &MF,
       *MF.getSubtarget<RISCVSubtarget>().getRegisterInfo();
   MachineFrameInfo &MFI = MF.getFrameInfo();
 
-  // Each preemptible interrupt kind saves two CSRs in dedicated frame objects.
-  for (int I = 0; I < 2; ++I) {
+  // Each preemptible interrupt kind saves two CSRs. When X5 is unused by the
+  // handler body, the second CSR stays in X5 and only one CSR slot is needed.
+  unsigned NumCSRSlots = KeepCSRInScratchReg ? 1 : 2;
+  for (unsigned I = 0; I < NumCSRSlots; ++I) {
     int FI = MFI.CreateStackObject(TRI.getSpillSize(RC), TRI.getSpillAlign(RC),
                                    true);
     RVFI.pushInterruptCSRFrameIndex(FI);
@@ -294,6 +297,18 @@ static int getPreemptibleInterruptScratchFrameIndex(const MachineFunction &MF) {
       CSI, [](const CalleeSavedInfo &CS) { return CS.getReg() == RISCV::X5; });
   assert(ScratchCS != CSI.end() && "Missing interrupt scratch spill slot");
   return ScratchCS->getFrameIdx();
+}
+
+// When the second saved CSR is kept in X5 across the handler body, mark X5
+// live-in to every non-entry block.
+static void markPreemptibleInterruptScratchLiveIn(MachineFunction &MF,
+                                                  MachineBasicBlock &EntryMBB) {
+  assert(&EntryMBB == &MF.front() &&
+         "Shrink-wrapping should be disabled for preemptible interrupts");
+  for (MachineBasicBlock &MBB : MF) {
+    if (&MBB != &EntryMBB && !MBB.isLiveIn(RISCV::X5))
+      MBB.addLiveIn(RISCV::X5);
+  }
 }
 
 static void emitSiFiveCLICPreemptibleSaves(MachineFunction &MF,
@@ -339,10 +354,14 @@ static void emitSiFiveCLICPreemptibleSaves(MachineFunction &MF,
       .addImm(RISCVSysReg::mstatus)
       .addImm(8)
       .setMIFlag(MachineInstr::FrameSetup);
-  TII->storeRegToStackSlot(MBB, MBBI, RISCV::X5, /* IsKill=*/true,
-                           RVFI->getInterruptCSRFrameIndex(1),
-                           &RISCV::GPRRegClass, Register(),
-                           MachineInstr::FrameSetup);
+  if (RVFI->getInterruptCSRFrameIndexes().size() > 1) {
+    TII->storeRegToStackSlot(MBB, MBBI, RISCV::X5, /* IsKill=*/true,
+                             RVFI->getInterruptCSRFrameIndex(1),
+                             &RISCV::GPRRegClass, Register(),
+                             MachineInstr::FrameSetup);
+  } else {
+    markPreemptibleInterruptScratchLiveIn(MF, MBB);
+  }
 }
 
 static void emitSiFiveCLICPreemptibleRestores(MachineFunction &MF,
@@ -360,12 +379,14 @@ static void emitSiFiveCLICPreemptibleRestores(MachineFunction &MF,
 
   // FIXME: CFI information for `mcause` and `mepc` is missing.
 
-  // Load mepc while preemption is still enabled. A nested handler preserves
-  // X5. Interrupts only need to be disabled before writing the CSRs back.
-  TII->loadRegFromStackSlot(MBB, MBBI, RISCV::X5,
-                            RVFI->getInterruptCSRFrameIndex(1),
-                            &RISCV::GPRRegClass, Register(),
-                            RISCV::NoSubRegister, MachineInstr::FrameDestroy);
+  if (RVFI->getInterruptCSRFrameIndexes().size() > 1) {
+    // Load mepc while preemption is still enabled. A nested handler preserves
+    // X5. Interrupts only need to be disabled before writing the CSRs back.
+    TII->loadRegFromStackSlot(MBB, MBBI, RISCV::X5,
+                              RVFI->getInterruptCSRFrameIndex(1),
+                              &RISCV::GPRRegClass, Register(),
+                              RISCV::NoSubRegister, MachineInstr::FrameDestroy);
+  }
 
   // Disable interrupts.
   BuildMI(MBB, MBBI, DL, TII->get(RISCV::CSRRCI), RISCV::X0)
@@ -438,9 +459,14 @@ static void emitACLICPreemptibleSaves(MachineFunction &MF,
       .addImm(StatusCSR)
       .addImm(1)
       .setMIFlag(MachineInstr::FrameSetup);
-  TII->storeRegToStackSlot(
-      MBB, MBBI, RISCV::X5, /*IsKill=*/true, RVFI->getInterruptCSRFrameIndex(1),
-      &RISCV::GPRRegClass, Register(), MachineInstr::FrameSetup);
+  if (RVFI->getInterruptCSRFrameIndexes().size() > 1) {
+    TII->storeRegToStackSlot(MBB, MBBI, RISCV::X5, /*IsKill=*/true,
+                             RVFI->getInterruptCSRFrameIndex(1),
+                             &RISCV::GPRRegClass, Register(),
+                             MachineInstr::FrameSetup);
+  } else {
+    markPreemptibleInterruptScratchLiveIn(MF, MBB);
+  }
 }
 
 static void emitACLICPreemptibleRestores(MachineFunction &MF,
@@ -459,12 +485,14 @@ static void emitACLICPreemptibleRestores(MachineFunction &MF,
       IsSupervisor ? RISCVSysReg::sistatus : RISCVSysReg::mistatus;
   const unsigned EpcCSR = IsSupervisor ? RISCVSysReg::sepc : RISCVSysReg::mepc;
 
-  // Loading xistatus while preemption is enabled is safe because nested
-  // handlers preserve X5. Restoring the entry value disables preemption.
-  TII->loadRegFromStackSlot(MBB, MBBI, RISCV::X5,
-                            RVFI->getInterruptCSRFrameIndex(1),
-                            &RISCV::GPRRegClass, Register(),
-                            RISCV::NoSubRegister, MachineInstr::FrameDestroy);
+  if (RVFI->getInterruptCSRFrameIndexes().size() > 1) {
+    // Loading xistatus while preemption is enabled is safe because nested
+    // handlers preserve X5. Restoring the entry value disables preemption.
+    TII->loadRegFromStackSlot(MBB, MBBI, RISCV::X5,
+                              RVFI->getInterruptCSRFrameIndex(1),
+                              &RISCV::GPRRegClass, Register(),
+                              RISCV::NoSubRegister, MachineInstr::FrameDestroy);
+  }
   BuildMI(MBB, MBBI, DL, TII->get(RISCV::CSRRW), RISCV::X0)
       .addImm(StatusCSR)
       .addReg(RISCV::X5, RegState::Kill)
@@ -2143,10 +2171,16 @@ void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
     SavedRegs.set(RISCVABI::getBPReg());
 
   auto *RVFI = MF.getInfo<RISCVMachineFunctionInfo>();
-  // X5 is used as a temporary for saving and restoring interrupt CSRs.
+  // X5 is used as a temporary for saving and restoring interrupt CSRs. If the
+  // handler body does not use X5, keep the second saved CSR in X5 across the
+  // body instead of spilling and reloading it.
+  bool KeepInterruptCSRInScratchReg = false;
   if (RVFI->isSiFivePreemptibleInterrupt(MF) ||
-      RVFI->isACLICPreemptibleInterrupt(MF))
+      RVFI->isACLICPreemptibleInterrupt(MF)) {
+    KeepInterruptCSRInScratchReg =
+        !SavedRegs.test(RISCV::X5) && !MRI.isPhysRegUsed(RISCV::X5);
     SavedRegs.set(RISCV::X5);
+  }
 
   // When using cm.push/pop we must save X27 if we save X26.
   if (RVFI->isPushable(MF) && SavedRegs.test(RISCV::X26))
@@ -2223,7 +2257,8 @@ void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
   }
 
   // Preemptible interrupt handlers need additional frame entries.
-  createPreemptibleInterruptFrameEntries(MF, *RVFI);
+  createPreemptibleInterruptFrameEntries(MF, *RVFI,
+                                         KeepInterruptCSRInScratchReg);
 }
 
 std::pair<int64_t, Align>
@@ -2617,13 +2652,10 @@ bool RISCVFrameLowering::assignCalleeSavedSpillSlots(
                                     -static_cast<int64_t>(PushAmount));
   }
 
-  // Preemptible Interrupts have two additional Callee-save Frame Indexes,
+  // Preemptible Interrupts have additional Callee-save Frame Indexes,
   // not tracked by `CSI`.
-  if (RVFI->isSiFivePreemptibleInterrupt(MF) ||
-      RVFI->isACLICPreemptibleInterrupt(MF)) {
-    for (int I = 0; I < 2; ++I)
-      MFI.setIsCalleeSavedObjectIndex(RVFI->getInterruptCSRFrameIndex(I), true);
-  }
+  for (int FI : RVFI->getInterruptCSRFrameIndexes())
+    MFI.setIsCalleeSavedObjectIndex(FI, true);
 
   // Early exit if no callee saved registers are modified!
   if (CSI.empty())

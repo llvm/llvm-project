@@ -270,6 +270,9 @@ public:
   int getInterruptCSRFrameIndex(size_t Idx) const {
     return InterruptCSRFrameIndexes[Idx];
   }
+  ArrayRef<int> getInterruptCSRFrameIndexes() const {
+    return InterruptCSRFrameIndexes;
+  }
   bool isInterruptCSRFrameIndex(int FI) const {
     return llvm::is_contained(InterruptCSRFrameIndexes, FI);
   }
