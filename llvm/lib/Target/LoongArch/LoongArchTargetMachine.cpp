@@ -36,6 +36,7 @@ LLVMInitializeLoongArchTarget() {
   RegisterTargetMachine<LoongArchTargetMachine> X(getTheLoongArch32Target());
   RegisterTargetMachine<LoongArchTargetMachine> Y(getTheLoongArch64Target());
   auto *PR = PassRegistry::getPassRegistry();
+  initializeLoongArchAvoidSFBLegacyPass(*PR);
   initializeLoongArchDeadRegisterDefinitionsLegacyPass(*PR);
   initializeLoongArchMemoryBarrierOptLegacyPass(*PR);
   initializeLoongArchMergeBaseOffsetLegacyPass(*PR);
@@ -234,6 +235,8 @@ void LoongArchPassConfig::addPreRegAlloc() {
   addPass(createLoongArchPreRAExpandPseudoLegacyPass());
   if (TM->getOptLevel() != CodeGenOptLevel::None && EnableMergeBaseOffset)
     addPass(createLoongArchMergeBaseOffsetLegacyPass());
+  if (TM->getOptLevel() != CodeGenOptLevel::None)
+    addPass(createLoongArchAvoidStoreForwardingBlocksLegacyPass());
 }
 
 bool LoongArchPassConfig::addILPOpts() {
