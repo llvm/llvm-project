@@ -1797,24 +1797,17 @@ void PDBLinker::addFixupSubstream() {
       addImportThunk(file->impchkThunk->sym);
   }
 
-  // Both .pdata ranges can be sorted even for a pure ARM64EC output.
-  SmallVector<const SymbolTable::PdataSortMap *, 2> pdataSortMaps;
-  ctx.forEachSymtab([&](SymbolTable &symtab) {
-    if (symtab.pdataSortMap)
-      pdataSortMaps.push_back(&*symtab.pdataSortMap);
-  });
-
   // The writer sorts .pdata in place after chunk layout. Remap each FIXUP
   // site to its entry's final RVA, preserving the offset within the entry.
   auto remapPdataSite = [&](uint32_t rva) {
-    for (const auto *map : pdataSortMaps) {
-      if (rva < map->baseRVA)
+    for (const auto &map : ctx.pdataSortMaps) {
+      if (rva < map.baseRVA)
         continue;
-      uint32_t off = rva - map->baseRVA;
-      uint32_t entry = off / map->entrySize;
-      if (entry < map->oldToNew.size())
-        return map->baseRVA + map->oldToNew[entry] * map->entrySize +
-               off % map->entrySize;
+      uint32_t off = rva - map.baseRVA;
+      uint32_t entry = off / map.entrySize;
+      if (entry < map.oldToNew.size())
+        return map.baseRVA + map.oldToNew[entry] * map.entrySize +
+               off % map.entrySize;
     }
     return rva;
   };

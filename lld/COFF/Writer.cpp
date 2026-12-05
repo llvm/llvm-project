@@ -278,8 +278,7 @@ private:
   void writePEChecksum();
   void sortSections();
   template <typename T>
-  void sortExceptionTable(const ChunkRange &exceptionTable,
-                          SymbolTable &symtab);
+  void sortExceptionTable(const ChunkRange &exceptionTable);
   void sortExceptionTables();
   void sortCRTSectionChunks(std::vector<Chunk *> &chunks);
   void addSyntheticIdata();
@@ -2753,8 +2752,7 @@ void Writer::writeBuildId() {
 
 // Sort .pdata section contents according to PE/COFF spec 5.5.
 template <typename T>
-void Writer::sortExceptionTable(const ChunkRange &exceptionTable,
-                                SymbolTable &symtab) {
+void Writer::sortExceptionTable(const ChunkRange &exceptionTable) {
   if (!exceptionTable.first)
     return;
 
@@ -2803,13 +2801,13 @@ void Writer::sortExceptionTable(const ChunkRange &exceptionTable,
                  return compareByBegin(a.entry, b.entry);
                });
 
-  SymbolTable::PdataSortMap map{exceptionTable.first->getRVA(), sizeof(T),
-                                std::vector<uint32_t>(entries.size())};
+  COFFLinkerContext::PdataSortMap map{exceptionTable.first->getRVA(), sizeof(T),
+                                      std::vector<uint32_t>(entries.size())};
   for (auto [i, entry] : llvm::enumerate(sorted)) {
     entries[i] = entry.entry;
     map.oldToNew[entry.oldIndex] = static_cast<uint32_t>(i);
   }
-  symtab.pdataSortMap = std::move(map);
+  ctx.pdataSortMaps.push_back(std::move(map));
 }
 
 // Sort .pdata section contents according to PE/COFF spec 5.5.
@@ -2825,15 +2823,15 @@ void Writer::sortExceptionTables() {
 
   switch (ctx.config.machine) {
   case AMD64:
-    sortExceptionTable<EntryX64>(pdata, ctx.symtab);
+    sortExceptionTable<EntryX64>(pdata);
     break;
   case ARM64EC:
   case ARM64X:
-    sortExceptionTable<EntryX64>(hybridPdata, ctx.symtab);
+    sortExceptionTable<EntryX64>(hybridPdata);
     [[fallthrough]];
   case ARMNT:
   case ARM64:
-    sortExceptionTable<EntryArm>(pdata, ctx.getSymtab(ARM64));
+    sortExceptionTable<EntryArm>(pdata);
     break;
   default:
     if (pdata.first)
