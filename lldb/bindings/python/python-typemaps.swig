@@ -208,7 +208,7 @@ AND call SWIG_fail at the same time, because it will result in a double free.
 }
 
 // Return the char buffer.  Discarding any previous return result
-%typemap(argout) (char *dst, size_t dst_len) {
+%typemap(argout, overwrite=1) (char *dst, size_t dst_len) {
   Py_XDECREF($result); /* Blow away any previous result */
 
   size_t str_len = result;
@@ -227,6 +227,10 @@ AND call SWIG_fail at the same time, because it will result in a double free.
 // as char data instead of byte data.
 %typemap(argout) (void *char_buf, size_t size) = (char *dst, size_t dst_len);
 
+#if SWIG_VERSION >= 0x040600
+%typemap(pytyping, out="str") (char *dst, size_t dst_len) "int"
+%typemap(pytyping) (void *char_buf, size_t size) = (char *dst, size_t dst_len);
+#else
 // Uses (char *dst, size_t dst_len) argout typemap.
 // Should return `str`, but annotated as `typing.List[typing.Union[int, typing.Optional[str]]]`.
 %feature("python:annotations", "0") lldb::SBProcess::GetSTDOUT;
@@ -236,6 +240,7 @@ AND call SWIG_fail at the same time, because it will result in a double free.
 // Uses (void *char_buf, size_t size) argout typemap.
 // Should return `str`, but annotated as `typing.List[typing.Union[int, typing.Optional[SWIGTYPE_p_void]]]`.
 %feature("python:annotations", "0") lldb::SBProcess::ReadCStringFromMemory;
+#endif
 
 // typemap for handling an snprintf-like API like SBThread::GetStopDescription.
 %typemap(in) (char *dst_or_null, size_t dst_len) {
@@ -268,26 +273,34 @@ AND call SWIG_fail at the same time, because it will result in a double free.
 // the argument name, which is unique to this function.
 %typemap(typecheck, precedence=SWIG_TYPECHECK_POINTER) (char *dst_or_null, size_t dst_len) ""
 
-%typemap(argout) (char *dst_or_null, size_t dst_len) {
+%typemap(argout, overwrite=1) (char *dst_or_null, size_t dst_len) {
   Py_XDECREF($result); /* Blow away any previous result */
   /* Not guaranteed valid UTF-8. */
   $result = PyUnicode_DecodeUTF8($1, ::strlen($1), "replace");
   free($1);
 }
 
+#if SWIG_VERSION >= 0x040600
+%typemap(pytyping, out="str") (char *dst_or_null, size_t dst_len) "int"
+#else
 // Uses (char *dst_or_null, size_t dst_len) argout typemap.
 // Should return `str`, but annotated as `typing.List[typing.Union[int, typing.Optional[str]]]`.
 %feature("python:annotations", "0") lldb::SBThread::GetStopDescription;
+#endif
 
 
 // For lldb::SBFileSpec::GetPath
 %typemap(in) (char *dst_path, size_t dst_len) = (char *dst_or_null, size_t dst_len);
 %typemap(argout) (char *dst_path, size_t dst_len) = (char *dst_or_null, size_t dst_len);
 
+#if SWIG_VERSION >= 0x040600
+%typemap(pytyping) (char *dst_path, size_t dst_len) = (char *dst_or_null, size_t dst_len);
+#else
 // Uses (char *dst_path, size_t dst_len) argout typemap.
 // Should return `str`, but annotated as `typing.List[typing.Union[int, typing.Optional[str]]]`.
 %feature("python:annotations", "0") lldb::SBFileSpec::GetPath;
 %feature("python:annotations", "0") lldb::SBFileSpec::ResolvePath;
+#endif
 
 
 // typemap for an outgoing buffer
@@ -366,7 +379,7 @@ AND call SWIG_fail at the same time, because it will result in a double free.
 
 // Return the buffer.  Discarding any previous return result
 // See also SBProcess::ReadMemory.
-%typemap(argout) (void *buf, size_t size) {
+%typemap(argout, overwrite=1) (void *buf, size_t size) {
   Py_XDECREF($result); /* Blow away any previous result */
   if (result == 0) {
     $result = Py_None;
@@ -378,11 +391,15 @@ AND call SWIG_fail at the same time, because it will result in a double free.
   free($1);
 }
 
+#if SWIG_VERSION >= 0x040600
+%typemap(pytyping, out="typing.Optional[bytes]") (void *buf, size_t size) "int"
+#else
 // Uses (void *buf, size_t size) argout typemap.
 // Should return `typing.Optional[bytes]`, but annotated as `typing.List[typing.Union[int, typing.Optional[SWIGTYPE_p_void]]]`.
 %feature("python:annotations", "0") lldb::SBProcess::ReadMemory;
 %feature("python:annotations", "0") lldb::SBTarget::ReadMemory;
 %feature("python:annotations", "0") lldb::SBData::ReadRawData;
+#endif
 
 %{
 namespace {
@@ -491,7 +508,7 @@ template <> bool SetNumberFromPyObject<double>(double &number, PyObject *obj) {
   $1 = 50;
 }
 
-%typemap(argout) (uint32_t *versions, uint32_t num_versions) {
+%typemap(argout, overwrite=1) (uint32_t *versions, uint32_t num_versions) {
   uint32_t count = result;
   if (count >= $2)
     count = $2;
@@ -511,9 +528,13 @@ template <> bool SetNumberFromPyObject<double>(double &number, PyObject *obj) {
   free($1);
 }
 
+#if SWIG_VERSION >= 0x040600
+%typemap(pytyping) (uint32_t *versions, uint32_t num_versions) "typing.List[int]"
+#else
 // Uses (uint32_t *versions, uint32_t num_versions) argout typemap.
 // Should return `typing.List[int]`, but annotated as `typing.List[typing.Union[int, typing.Optional[SWIGTYPE_p_unsigned_int]]]`.
 %feature("python:annotations", "0") lldb::SBModule::GetVersion;
+#endif
 
 // For Log::LogOutputCallback
 %typemap(in) (lldb::LogOutputCallback log_callback, void *baton) {
