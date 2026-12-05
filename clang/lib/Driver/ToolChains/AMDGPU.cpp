@@ -661,9 +661,12 @@ void amdgpu::Linker::ConstructJob(Compilation &C, const JobAction &JA,
   std::vector<StringRef> Features;
   getAMDGPUTargetFeatures(C.getDriver(), getToolChain().getEffectiveTriple(),
                           Args, Features);
-  if (!Features.empty()) {
-    CmdArgs.push_back(
-        Args.MakeArgString("-plugin-opt=-mattr=" + llvm::join(Features, ",")));
+  // Keep only the last selection for each feature so the linker receives the
+  // same normalized list as Clang's target feature emission.
+  auto UnifiedFeatures = unifyTargetFeatures(Features);
+  if (!UnifiedFeatures.empty()) {
+    CmdArgs.push_back(Args.MakeArgString("-plugin-opt=-mattr=" +
+                                         llvm::join(UnifiedFeatures, ",")));
   }
 
   getToolChain().addProfileRTLibs(Args, CmdArgs);
@@ -757,6 +760,19 @@ Tool *AMDGPUToolChain::buildLinker() const {
   return new tools::amdgpu::Linker(*this);
 }
 
+static void eraseUnsupportedModeArg(const Driver &D, DerivedArgList &DAL,
+                                    StringRef GPUName, OptSpecifier On,
+                                    OptSpecifier Off) {
+  Arg *A = DAL.getLastArg(On, Off);
+  if (!A)
+    return;
+
+  D.Diag(diag::warn_drv_unsupported_option_for_target)
+      << A->getAsString(DAL) << GPUName;
+  DAL.eraseArg(On);
+  DAL.eraseArg(Off);
+}
+
 DerivedArgList *
 AMDGPUToolChain::TranslateArgs(const DerivedArgList &Args, BoundArch BA,
                                Action::OffloadKind DeviceOffloadKind) const {
@@ -805,6 +821,25 @@ AMDGPUToolChain::TranslateArgs(const DerivedArgList &Args, BoundArch BA,
 
   if (!getTriple().isSPIRV()) {
     AMDGPUToolChain::ParsedTargetIDType PTID = checkTargetID(*DAL);
+
+    llvm::Triple EffectiveTriple(ComputeEffectiveClangTriple(*DAL, BA));
+    llvm::AMDGPU::GPUKind Kind =
+        llvm::AMDGPU::getGPUKindFromSubArch(EffectiveTriple.getSubArch());
+    if (Kind != llvm::AMDGPU::GK_NONE) {
+      StringRef GPUName = llvm::AMDGPU::getArchNameAMDGCN(Kind);
+      const llvm::AMDGPU::AMDGPUFeatureBitset &Features =
+          llvm::AMDGPU::getFeatureBitset(Kind);
+      if (!Features.test(llvm::AMDGPU::FEAT_XNACK_ON_OFF_MODES)) {
+        eraseUnsupportedModeArg(getDriver(), *DAL, GPUName, options::OPT_mxnack,
+                                options::OPT_mno_xnack);
+      }
+
+      if (!Features.test(llvm::AMDGPU::FEAT_SRAMECC_ON_OFF_MODES)) {
+        eraseUnsupportedModeArg(getDriver(), *DAL, GPUName,
+                                options::OPT_msramecc,
+                                options::OPT_mno_sramecc);
+      }
+    }
 
     // Synthesize feature flags for target ID modifiers (xnack, sramecc).
     if (PTID.OptionalFeatureMap) {
@@ -1390,11 +1425,13 @@ SanitizerMask AMDGPUToolChain::getSupportedSanitizers(
       ToolChain::getSupportedSanitizers(BA, DeviceOffloadKind);
 
   // Address sanitizer is potentially supported, but depends on the exact target
-  // arch xnack support.
-  if (!BA || isXnackAvailable(getTriple(), BA.ArchName))
+  // arch XNACK support; for SPIR-V, the availability of XNACK is known at
+  // finalisation time.
+  if (!BA ||
+      (isXnackAvailable(getTriple(), BA.ArchName) || getTriple().isSPIRV()))
     SupportedMask |= SanitizerKind::Address;
   // Watchpoint probes do not require xnack, but the runtime requires HSA.
-  if (getTriple().isAMDGCN() && getTriple().getOS() == llvm::Triple::AMDHSA)
+  if (getTriple().getOS() == llvm::Triple::AMDHSA)
     SupportedMask |= SanitizerKind::Concurrency;
 
   return SupportedMask;
@@ -1402,6 +1439,8 @@ SanitizerMask AMDGPUToolChain::getSupportedSanitizers(
 
 StringRef AMDGPUToolChain::getSanitizerRequirement(SanitizerMask Kinds,
                                                    BoundArch BA) const {
+  if (getTriple().isSPIRV())
+    return {};
   // Address sanitizer requires xnack+ feature
   if ((Kinds & SanitizerKind::Address) && BA &&
       !isXnackAvailable(getTriple(), BA.ArchName)) {

@@ -229,8 +229,8 @@ public:
   /// condition evaluates to "true".)
   ///
   /// The stop condition is optional: If none is specified, the backward slice
-  /// is traversed in a breadth-first manner until a constant bound could be
-  /// computed.
+  /// is traversed in a breadth-first manner, periodically checking whether a
+  /// constant bound can be computed.
   ///
   /// By default, lower/equal bounds are closed and upper bounds are open. If
   /// `options.closedUB` is set to "true", upper bounds are also closed.
