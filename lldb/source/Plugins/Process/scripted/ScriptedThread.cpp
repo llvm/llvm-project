@@ -236,7 +236,8 @@ bool ScriptedThread::LoadArtificialStackFrames() {
   };
 
   auto create_frame_from_script_object =
-      [this, arr_sp](size_t idx) -> llvm::Expected<StackFrameSP> {
+      [this, arr_sp](size_t idx,
+                     uint32_t frame_list_idx) -> llvm::Expected<StackFrameSP> {
     Status error;
     StructuredData::ObjectSP object_sp = arr_sp->GetItemAtIndex(idx);
     if (!object_sp || !object_sp->GetAsGeneric()) {
@@ -251,7 +252,8 @@ bool ScriptedThread::LoadArtificialStackFrames() {
     }
 
     auto frame_or_error = ScriptedFrame::Create(
-        shared_from_this(), GetInterface(), nullptr, object_sp->GetAsGeneric());
+        shared_from_this(), frame_list_idx, GetInterface(), nullptr,
+        object_sp->GetAsGeneric());
 
     if (!frame_or_error) {
       ScriptedInterface::ErrorWithMessage<bool>(
@@ -273,7 +275,8 @@ bool ScriptedThread::LoadArtificialStackFrames() {
 
     auto frame_from_dict_or_err = create_frame_from_dict(idx, frame_list_idx);
     if (!frame_from_dict_or_err) {
-      auto frame_from_script_obj_or_err = create_frame_from_script_object(idx);
+      auto frame_from_script_obj_or_err =
+          create_frame_from_script_object(idx, frame_list_idx);
 
       if (!frame_from_script_obj_or_err) {
         llvm::consumeError(frame_from_dict_or_err.takeError());

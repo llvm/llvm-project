@@ -330,6 +330,8 @@ class PythonSourceFrameProvider(ScriptedFrameProvider):
     numbers and module/compile unit information.
     """
 
+    frame_class = PythonSourceFrame
+
     def __init__(self, input_frames, args):
         super().__init__(input_frames, args)
 
@@ -346,21 +348,34 @@ class PythonSourceFrameProvider(ScriptedFrameProvider):
         """Return Python source frames followed by original frames."""
         if index == 0:
             # Frame pointing to compute_fibonacci function (line 7)
-            return PythonSourceFrame(
+            return self.frame_class(
                 self.thread, 0, "compute_fibonacci", self.python_file, 7
             )
         elif index == 1:
             # Frame pointing to process_data function (line 16)
-            return PythonSourceFrame(
+            return self.frame_class(
                 self.thread, 1, "process_data", self.python_file, 16
             )
         elif index == 2:
             # Frame pointing to main function (line 27)
-            return PythonSourceFrame(self.thread, 2, "main", self.python_file, 27)
+            return self.frame_class(self.thread, 2, "main", self.python_file, 27)
         elif index - 3 < len(self.input_frames):
             # Pass through original frames
             return index - 3
         return None
+
+
+class NoCFAPythonSourceFrame(PythonSourceFrame):
+    """PC-less frame that also has no CFA."""
+
+    def get_cfa(self):
+        return lldb.LLDB_INVALID_ADDRESS
+
+
+class NoCFAFrameProvider(PythonSourceFrameProvider):
+    """Provider that prepends frames with neither a PC nor a CFA."""
+
+    frame_class = NoCFAPythonSourceFrame
 
 
 class ValidPCNoModuleFrame(ScriptedFrame):
