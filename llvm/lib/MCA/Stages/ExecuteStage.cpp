@@ -129,11 +129,11 @@ Error ExecuteStage::cycleEnd() {
     return ErrorSuccess();
 
   SmallVector<InstRef, 8> Insts;
-  uint64_t Mask = HWS.analyzeResourcePressure(Insts);
-  if (Mask) {
+  const APInt &Mask = HWS.analyzeResourcePressure(Insts);
+  if (!Mask.isZero()) {
     LLVM_DEBUG(dbgs() << "[E] Backpressure increased because of unavailable "
                          "pipeline resources: "
-                      << format_hex(Mask, 16) << '\n');
+                      << formatResourceMask(Mask) << '\n');
     HWPressureEvent Ev(HWPressureEvent::RESOURCES, Insts, Mask);
     notifyEvent(Ev);
   }
@@ -261,24 +261,22 @@ void ExecuteStage::notifyInstructionIssued(
     }
   });
 
-  // Replace resource masks with valid resource processor IDs.
-  for (ResourceUse &Use : Used)
-    Use.first.first = HWS.getResourceID(Use.first.first);
-
   notifyEvent<HWInstructionEvent>(HWInstructionIssuedEvent(IR, Used));
 }
 
 void ExecuteStage::notifyReservedOrReleasedBuffers(const InstRef &IR,
                                                    bool Reserved) const {
-  uint64_t UsedBuffers = IR.getInstruction()->getDesc().UsedBuffers;
-  if (!UsedBuffers)
+  APInt UsedBuffers = IR.getInstruction()->getDesc().UsedBuffers;
+  if (UsedBuffers.isZero())
     return;
 
-  SmallVector<unsigned, 4> BufferIDs(llvm::popcount(UsedBuffers), 0);
-  for (unsigned &ID : BufferIDs) {
-    uint64_t CurrentBufferMask = UsedBuffers & (-UsedBuffers);
-    ID = HWS.getResourceID(CurrentBufferMask);
-    UsedBuffers ^= CurrentBufferMask;
+  // Buffers are reported in order of resource mask bit. Since getResourceID()
+  // only looks at the most significant bit set in the mask, the vector of
+  // buffer identifiers is populated starting from the last element.
+  SmallVector<unsigned, 4> BufferIDs(UsedBuffers.popcount(), 0);
+  for (unsigned &ID : reverse(BufferIDs)) {
+    ID = HWS.getResourceID(UsedBuffers);
+    UsedBuffers.clearBit(getResourceStateIndex(UsedBuffers));
   }
 
   if (Reserved) {
