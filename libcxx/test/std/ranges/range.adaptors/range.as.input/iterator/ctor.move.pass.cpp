@@ -20,12 +20,12 @@
 
 #include <cassert>
 #include <concepts>
+#include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <ranges>
 #include <type_traits>
 #include <utility>
-
-#include "test_iterators.h"
 
 class MoveOnlyInputIterator;
 
@@ -63,9 +63,9 @@ public:
     return *this;
   }
   constexpr MoveOnlyInputIterator operator++(int) {
-    MoveOnlyInputIterator __tmp = std::move(*this);
+    MoveOnlyInputIterator tmp = std::move(*this);
     ++*this;
-    return __tmp;
+    return tmp;
   }
 
   friend constexpr bool operator==(const MoveOnlyInputIterator& x, const MoveOnlyInputSentinel& y) {

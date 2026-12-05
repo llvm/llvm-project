@@ -20,9 +20,8 @@
 
 #include <cassert>
 #include <concepts>
-#include <cstdint>
+#include <cstddef>
 #include <ranges>
-#include <type_traits>
 #include <utility>
 
 #include "test_iterators.h"

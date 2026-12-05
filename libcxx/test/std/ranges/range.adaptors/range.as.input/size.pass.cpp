@@ -34,15 +34,15 @@ constexpr bool test() {
       sized_sentinel<forward_iterator<int*>> end();
     };
 
-    using ToInputViewT = std::ranges::as_input_view<SubtractableIteratorsView>;
+    using AsInputViewT = std::ranges::as_input_view<SubtractableIteratorsView>;
 
-    static_assert(std::ranges::sized_range<ToInputViewT&>);
-    static_assert(!std::ranges::range<const ToInputViewT&>); // no begin()/end()
+    static_assert(std::ranges::sized_range<AsInputViewT&>);
+    static_assert(!std::ranges::range<const AsInputViewT&>); // no const begin()/end()
 
-    static_assert(HasSize<ToInputViewT&>);
-    static_assert(HasSize<ToInputViewT&&>);
-    static_assert(!HasSize<const ToInputViewT&>);
-    static_assert(!HasSize<const ToInputViewT&&>);
+    static_assert(HasSize<AsInputViewT&>);
+    static_assert(HasSize<AsInputViewT&&>);
+    static_assert(!HasSize<const AsInputViewT&>);
+    static_assert(!HasSize<const AsInputViewT&&>);
   }
   {
     struct NonSizedView : std::ranges::view_base {
@@ -50,12 +50,12 @@ constexpr bool test() {
       bidirectional_iterator<int*> end();
     };
 
-    using ToInputViewT = std::ranges::as_input_view<NonSizedView>;
+    using AsInputViewT = std::ranges::as_input_view<NonSizedView>;
 
-    static_assert(!HasSize<ToInputViewT&>);
-    static_assert(!HasSize<ToInputViewT&&>);
-    static_assert(!HasSize<const ToInputViewT&>);
-    static_assert(!HasSize<const ToInputViewT&&>);
+    static_assert(!HasSize<AsInputViewT&>);
+    static_assert(!HasSize<AsInputViewT&&>);
+    static_assert(!HasSize<const AsInputViewT&>);
+    static_assert(!HasSize<const AsInputViewT&&>);
   }
   {
     struct SizedView : std::ranges::view_base {
@@ -65,15 +65,15 @@ constexpr bool test() {
       int size() const;
     };
 
-    using ToInputViewT = std::ranges::as_input_view<SizedView>;
+    using AsInputViewT = std::ranges::as_input_view<SizedView>;
 
-    static_assert(std::ranges::sized_range<ToInputViewT&>);
-    static_assert(!std::ranges::range<const ToInputViewT&>); // no begin()/end()
+    static_assert(std::ranges::sized_range<AsInputViewT&>);
+    static_assert(!std::ranges::range<const AsInputViewT&>); // no const begin()/end()
 
-    static_assert(HasSize<ToInputViewT&>);
-    static_assert(HasSize<ToInputViewT&&>);
-    static_assert(!HasSize<const ToInputViewT&>); // not a view, therefore no size()
-    static_assert(!HasSize<const ToInputViewT&&>);
+    static_assert(HasSize<AsInputViewT&>);
+    static_assert(HasSize<AsInputViewT&&>);
+    static_assert(!HasSize<const AsInputViewT&>); // const SizedView is not a range, so not a sized_range
+    static_assert(!HasSize<const AsInputViewT&&>);
   }
   {
     // Test an empty view.

@@ -14,13 +14,15 @@
 //    requires view<V>
 //  class as_input_view : public view_interface<as_input_view<V>>
 
-// [range.to.input.overview]
+// [range.as.input.overview]
 
 #include <cassert>
 #include <concepts>
 #include <functional>
+#include <iterator>
+#include <memory>
 #include <ranges>
-#include <vector>
+#include <type_traits>
 
 #include "test_iterators.h"
 #include "test_range.h"
@@ -85,7 +87,7 @@ constexpr bool test() {
     assert(std::addressof(std::views::as_input) == std::addressof(std::ranges::views::as_input));
   }
 
-  { // view | views::as_input
+  { // view | views::as_input | views::as_input
 
     DefaultInitializableView view{{}, 94};
     std::same_as<std::ranges::as_input_view<DefaultInitializableView>> decltype(auto) v =
@@ -201,7 +203,7 @@ constexpr bool test() {
     }
   }
 
-  { // views::as_input | views::all
+  { // views::all | views::as_input
     {
       DefaultInitializableView view{{}, 94};
       std::same_as<std::ranges::as_input_view<DefaultInitializableView>> decltype(auto) v =
@@ -234,7 +236,7 @@ constexpr bool test() {
     }
   }
 
-  { // views::as_input | views::all_t
+  { // views::all_t | views::as_input
     {
       DefaultInitializableView view{{}, 94};
       std::same_as<std::ranges::as_input_view<DefaultInitializableView>> decltype(auto) v =

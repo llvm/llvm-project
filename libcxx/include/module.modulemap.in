@@ -1951,6 +1951,7 @@ module std {
       header "__ranges/all.h"
       export std.ranges.ref_view
     }
+    module as_input_view                  { header "__ranges/as_input_view.h" }
     module as_rvalue_view                 { header "__ranges/as_rvalue_view.h" }
     module chunk_by_view {
       header "__ranges/chunk_by_view.h"
@@ -2039,9 +2040,6 @@ module std {
     module to {
       header "__ranges/to.h"
       export std.functional.bind_back
-    }
-    module as_input_view {
-      header "__ranges/as_input_view.h"
     }
     module transform_view {
       header "__ranges/transform_view.h"

@@ -16,7 +16,6 @@
 
 // Check that functions are marked [[nodiscard]].
 
-#include <concepts>
 #include <ranges>
 #include <utility>
 #include <vector>
@@ -29,7 +28,7 @@ void test() {
   static_assert(std::ranges::common_range<decltype(commonRange)>);
   static_assert(std::ranges::forward_range<decltype(commonRange)>);
 
-  { // [commonRange.to.input.view]
+  { // [range.as.input.view]
 
     std::ranges::as_input_view v{commonRange};
 
@@ -50,14 +49,14 @@ void test() {
   }
 
   struct NonCommonRange {
-    auto begin() { return cpp17_input_iterator<int*>{nullptr}; };
-    auto end() { return sized_sentinel<cpp17_input_iterator<int*>>{begin()}; };
+    auto begin() { return cpp17_input_iterator<int*>{nullptr}; }
+    auto end() { return sized_sentinel<cpp17_input_iterator<int*>>{begin()}; }
   } nonCommonRange;
   static_assert(std::ranges::input_range<NonCommonRange>);
   static_assert(!std::ranges::common_range<NonCommonRange>);
   static_assert(!std::ranges::forward_range<NonCommonRange>);
 
-  { // [commonRange.to.input.iterator]
+  { // [range.as.input.iterator]
 
     std::ranges::as_input_view v{nonCommonRange};
 
@@ -79,7 +78,7 @@ void test() {
     iter_move(it);
   }
 
-  { // [commonRange.to.input.overview]
+  { // [range.as.input.overview]
 
     // expected-warning@+1 {{ignoring return value of function declared with 'nodiscard' attribute}}
     std::views::as_input(nonCommonRange);

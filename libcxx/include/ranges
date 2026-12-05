@@ -429,7 +429,7 @@ namespace std::ranges {
 
   namespace views { inline constexpr unspecified stride = unspecified; }   // C++23
 
-  // [range.to.input], to input view
+  // [range.as.input], as input view
   template<input_range V>
     requires view<V>
   class as_input_view;                                                      // C++26

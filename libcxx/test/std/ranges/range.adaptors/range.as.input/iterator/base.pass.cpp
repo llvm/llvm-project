@@ -20,7 +20,7 @@
 
 #include <cassert>
 #include <concepts>
-#include <cstdint>
+#include <cstddef>
 #include <ranges>
 #include <utility>
 
@@ -105,8 +105,6 @@ constexpr bool test() {
 
         assert(base(base_it) == arr);
         assert(*base_it == 94);
-      }
-      { // && - selects base() &&
       }
       { // const &&
         std::same_as<const IteratorT&> decltype(auto) base_it = std::move(std::as_const(it)).base();

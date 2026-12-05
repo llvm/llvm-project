@@ -374,13 +374,13 @@ export namespace std {
 #endif // _LIBCPP_STD_VER >= 23
 
 #if _LIBCPP_STD_VER >= 26
-    // [range.to.input], to input view
+    // [range.as.input], as input view
     using std::ranges::as_input_view;
 
     namespace views {
       using std::ranges::views::as_input;
     }
-#endif
+#endif // _LIBCPP_STD_VER >= 26
 
   } // namespace ranges
 

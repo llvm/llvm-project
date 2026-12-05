@@ -54,20 +54,20 @@ struct NonDefaultInitializableIteratorView : std::ranges::view_base {
 };
 
 template <class View>
-using ToInputViewIteratorT = std::ranges::iterator_t<std::ranges::as_input_view<View>>;
+using AsInputViewIteratorT = std::ranges::iterator_t<std::ranges::as_input_view<View>>;
 
 // Check that the as_input_view's iterator is default initializable when the underlying iterator is.
-static_assert(std::default_initializable<ToInputViewIteratorT<DefaultInitializableIteratorView>>);
-static_assert(!std::default_initializable<ToInputViewIteratorT<NonDefaultInitializableIteratorView>>);
+static_assert(std::default_initializable<AsInputViewIteratorT<DefaultInitializableIteratorView>>);
+static_assert(!std::default_initializable<AsInputViewIteratorT<NonDefaultInitializableIteratorView>>);
 
 constexpr bool test() {
   {
-    ToInputViewIteratorT<DefaultInitializableIteratorView> it;
+    AsInputViewIteratorT<DefaultInitializableIteratorView> it;
     assert(it.base() == DefaultInitializableIterator{});
     assert(*it == 0); // DefaultInitializableIterator has to be initialized to have value 0.
   }
   {
-    ToInputViewIteratorT<DefaultInitializableIteratorView> it = {};
+    AsInputViewIteratorT<DefaultInitializableIteratorView> it = {};
     assert(it.base() == DefaultInitializableIterator{});
     assert(*it == 0); // DefaultInitializableIterator has to be initialized to have value 0.
   }

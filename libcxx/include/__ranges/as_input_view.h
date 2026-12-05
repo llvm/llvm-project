@@ -57,7 +57,7 @@ public:
   = default;
   constexpr explicit as_input_view(_View __base) : __base_(std::move(__base)) {}
 
-  constexpr _View base() const&
+  [[nodiscard]] constexpr _View base() const&
     requires copy_constructible<_View>
   {
     return __base_;
@@ -85,6 +85,7 @@ public:
   {
     return ranges::end(__base_);
   }
+
   [[nodiscard]] constexpr auto size()
     requires sized_range<_View>
   {
@@ -100,7 +101,7 @@ public:
 template <class _Range>
 as_input_view(_Range&&) -> as_input_view<views::all_t<_Range>>;
 
-// [range.to.input.iterator]
+// [range.as.input.iterator]
 
 template <input_range _View>
   requires view<_View>
@@ -156,7 +157,7 @@ public:
     return __x.__current_ - __y;
   }
 
-  [[nodiscard]] friend constexpr range_rvalue_reference_t<_Base> _LIBCPP_HIDE_FROM_ABI
+  [[nodiscard]] friend constexpr range_rvalue_reference_t<_Base>
   iter_move(const __iterator& __i) noexcept(noexcept(ranges::iter_move(__i.__current_))) {
     return ranges::iter_move(__i.__current_);
   }
