@@ -44,6 +44,7 @@ static_library("Orc") {
     "IRTransformLayer.cpp",
     "InProcessEPC.cpp",
     "InProcessMemoryAccess.cpp",
+    "HandleLookupInJITDylib.cpp",
     "IndirectionUtils.cpp",
     "InstanceSymbolGenerator.cpp",
     "InstanceSymbolGeneratorSPS.cpp",
