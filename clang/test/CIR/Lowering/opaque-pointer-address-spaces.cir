@@ -129,7 +129,8 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu"} {
   // CHECK-LABEL: llvm.func @derived_class_addr_language_address_space
   cir.func @derived_class_addr_language_address_space() {
     %base = cir.alloca "base" align(4) : !cir.ptr<!rec_Base>
-    // CHECK: llvm.getelementptr inbounds {{.*}}[-4] : (!llvm.ptr) -> !llvm.ptr, i8
+    // CHECK: %[[OFF:.*]] = llvm.mlir.constant(-4 : i64) : i64
+    // CHECK: llvm.getelementptr inbounds %{{.*}}[%[[OFF]]] : (!llvm.ptr, i64) -> !llvm.ptr, i8
     %derived = cir.derived_class_addr nonnull %base [4] : !cir.ptr<!rec_Base> -> !cir.ptr<!rec_Derived>
     cir.return
   }

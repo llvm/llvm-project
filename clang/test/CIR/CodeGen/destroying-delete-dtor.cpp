@@ -68,7 +68,7 @@ B::~B() {}
 // LLVM: %[[THIS_ADDR:.*]] = alloca ptr
 // LLVM: store ptr %[[ARG:.*]], ptr %[[THIS_ADDR]]
 // LLVM: %[[THIS:.*]] = load ptr, ptr %[[THIS_ADDR]]
-// LLVM: %[[A:.*]] = getelementptr {{.*}}i8, ptr %[[THIS]], {{i32|i64}} 8
+// LLVM: %[[A:.*]] = getelementptr inbounds i8, ptr %[[THIS]], i64 8
 // LLVM: call void @_ZN1AdlEPS_St19destroying_delete_t(ptr noundef %[[A]])
 // LLVM-NOT: call {{.*}}@_ZN1BD{{[12]}}Ev
 // LLVM-NOT: call {{.*}}@_ZN1AD{{[12]}}Ev
