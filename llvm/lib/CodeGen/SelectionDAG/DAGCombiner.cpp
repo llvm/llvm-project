@@ -8332,9 +8332,10 @@ SDValue DAGCombiner::visitAND(SDNode *N) {
     if (SDValue Folded = foldBitwiseOpWithNeg(N, DL, VT))
       return Folded;
 
-  // Fold (X >>u Amt) & Mask to X >>u NewShift for a low-bit mask.
-  // If bits [BitWidth - 1:Amt] are all sign bits, both expressions
-  // extract the same number of copies of the sign bit.
+  // Fold (X >>u Amt) & Mask to X >>u (BitWidth - Mask.countr_one()) for a
+  // low-bit mask. If the mask extracts copies of the sign bit, we can extract
+  // the same number of bits from the top of X to expose further
+  // simplifications. This pattern often appears after sext_inreg legalization.
   APInt Amt;
   if (sd_match(N0, m_Srl(m_Value(X), m_ConstInt(Amt)))) {
     auto *Mask = isConstOrConstSplat(N1, /*AllowUndefs=*/false,
