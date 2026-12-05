@@ -435,6 +435,11 @@ class LLVM_IntrOpBase<Dialect dialect, string opName, string enumName,
     }
   }];
   string baseLlvmBuilderCoda = !if(!gt(numResults, 0), "$res = inst;", "");
+  // Export and import code that a class listed after this one adds, for
+  // example LLVM_IntrStrictfp. The export code runs on the created call `inst`,
+  // the import code on the created `op`.
+  string extraLlvmBuilder = "";
+  string extraMlirBuilder = "";
   let llvmBuilder = baseLlvmBuilder
       # !if(!gt(requiresAccessGroup, 0),
         setAccessGroupsMetadataCode, "")
@@ -442,6 +447,7 @@ class LLVM_IntrOpBase<Dialect dialect, string opName, string enumName,
         setAliasAnalysisMetadataCode, "")
       # !if(!gt(requiresArgAndResultAttrs, 0),
         baseLlvmBuilderArgAndResultAttrs, "")
+      # extraLlvmBuilder
       # baseLlvmBuilderCoda;
 
   string baseMlirBuilder = [{
@@ -481,6 +487,7 @@ class LLVM_IntrOpBase<Dialect dialect, string opName, string enumName,
       "moduleImport.setFastmathFlagsAttr(inst, op);", "")
     # !if(!gt(requiresArgAndResultAttrs, 0),
       baseMlirBuilderArgAndResultAttrs, "")
+    # extraMlirBuilder
     # baseMlirBuilderCoda;
 
   // Code for handling a `range` attribute that holds the constant range of the
@@ -503,6 +510,24 @@ class LLVM_IntrOpBase<Dialect dialect, string opName, string enumName,
       op.setRangeAttr(::mlir::LLVM::ConstantRangeAttr::get($_builder.getContext(), value.getLower(), value.getUpper()));
     }
   }];
+}
+
+// Gives an intrinsic the `strictfp` attribute of its call site. The
+// floating-point intrinsics list this class after their base class, so that a
+// function with strict floating-point semantics can mark their calls. The op
+// must have a `UnitAttr:$strictfp` argument. The import reads the attribute of
+// the call site only, not the one of the called function.
+class LLVM_IntrStrictfp {
+  string extraLlvmBuilder = [{
+    if ($strictfp)
+      inst->addFnAttr(::llvm::Attribute::StrictFP);
+  }];
+  string extraMlirBuilder = [{
+    op.setStrictfp(
+        inst->getAttributes().hasFnAttr(::llvm::Attribute::StrictFP));
+  }];
+  assert !not(!empty(extraLlvmBuilder)),
+         "LLVM_IntrStrictfp must follow the base class of the intrinsic";
 }
 
 // Base class for LLVM intrinsic operations, should not be used directly. Places
