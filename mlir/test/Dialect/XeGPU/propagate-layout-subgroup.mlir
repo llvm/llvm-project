@@ -935,3 +935,40 @@ gpu.module @test {
     gpu.return
   }
 }
+
+// -----
+
+// `order` lists dims from the fastest. The consumer walks dims 1, 2, 0; the
+// reduction dim 3 goes right inside its outer neighbor dim 2, so slicing it
+// off gives back the consumer's order.
+gpu.module @test {
+  // CHECK-LABEL: reduction_consumer_order_not_self_inverse
+  gpu.func @reduction_consumer_order_not_self_inverse(%src: memref<8x16x32x64xf32>) kernel attributes {known_block_size = array<i32: 128, 1, 1>} {
+    // CHECK: vector.multi_reduction <add>, {{.*}} {layout_result_0 = #xegpu.slice<#xegpu.layout<sg_layout = [2, 2, 2, 1], sg_data = [4, 8, 16, 64], order = [1, 3, 2, 0]>, dims = [3]>} [3]
+    %d = xegpu.create_nd_tdesc %src : memref<8x16x32x64xf32> -> !xegpu.tensor_desc<8x16x32x64xf32>
+    %x = xegpu.load_nd %d[0, 0, 0, 0] : !xegpu.tensor_desc<8x16x32x64xf32> -> vector<8x16x32x64xf32>
+    %acc = arith.constant dense<0.0> : vector<8x16x32xf32>
+    %r = vector.multi_reduction <add>, %x, %acc [3] : vector<8x16x32x64xf32> to vector<8x16x32xf32>
+    %c = xegpu.convert_layout %r <{target_layout = #xegpu.layout<sg_layout = [2, 2, 2], sg_data = [4, 8, 16], order = [1, 2, 0]>}> : vector<8x16x32xf32>
+    "test.use"(%c) : (vector<8x16x32xf32>) -> ()
+    gpu.return
+  }
+}
+
+// -----
+
+// Reduction dims before the first retained dim go right outside their inner
+// neighbor: dims 1 and 0 follow dim 2 in the walk.
+gpu.module @test {
+  // CHECK-LABEL: reduction_leading_dims_consumer_order
+  gpu.func @reduction_leading_dims_consumer_order(%src: memref<8x16x32x64xf32>) kernel attributes {known_block_size = array<i32: 128, 1, 1>} {
+    // CHECK: vector.multi_reduction <add>, {{.*}} {layout_result_0 = #xegpu.slice<#xegpu.layout<sg_layout = [1, 1, 2, 4], sg_data = [8, 16, 16, 16], order = [2, 1, 0, 3]>, dims = [0, 1]>} [0, 1]
+    %d = xegpu.create_nd_tdesc %src : memref<8x16x32x64xf32> -> !xegpu.tensor_desc<8x16x32x64xf32>
+    %x = xegpu.load_nd %d[0, 0, 0, 0] : !xegpu.tensor_desc<8x16x32x64xf32> -> vector<8x16x32x64xf32>
+    %acc = arith.constant dense<0.0> : vector<32x64xf32>
+    %r = vector.multi_reduction <add>, %x, %acc [0, 1] : vector<8x16x32x64xf32> to vector<32x64xf32>
+    %c = xegpu.convert_layout %r <{target_layout = #xegpu.layout<sg_layout = [2, 4], sg_data = [16, 16], order = [0, 1]>}> : vector<32x64xf32>
+    "test.use"(%c) : (vector<32x64xf32>) -> ()
+    gpu.return
+  }
+}
