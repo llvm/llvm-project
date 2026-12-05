@@ -34,6 +34,7 @@ class PredicatedScalarEvolution;
 class RuntimePointerChecking;
 class TargetLibraryInfo;
 class TargetTransformInfo;
+class VFSelectionContext;
 class VPRecipeBuilder;
 struct VFRange;
 
@@ -418,7 +419,8 @@ struct VPlanTransforms {
   LLVM_ABI_FOR_TEST static bool
   handleUncountableExits(VPlan &Plan, OptimizationRemarkEmitter *ORE,
                          Loop *TheLoop, PredicatedScalarEvolution &PSE,
-                         DominatorTree &DT, AssumptionCache *AC);
+                         DominatorTree &DT, AssumptionCache *AC,
+                         const VFSelectionContext &Config);
 
   /// Disconnect countable early exits from the loop.
   LLVM_ABI_FOR_TEST static void handleCountableEarlyExits(VPlan &Plan);

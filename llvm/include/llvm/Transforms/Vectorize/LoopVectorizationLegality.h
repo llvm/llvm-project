@@ -512,7 +512,8 @@ public:
 
   /// Returns the CompressedPtrInfo for \p Ptr if the pointer is defined via
   /// a conditional induction PHI, otherwise std::nullopt.
-  std::optional<CompressedPtrInfo> getCompressedPtrInfo(Value *Ptr) const {
+  std::optional<CompressedPtrInfo>
+  getCompressedPtrInfo(const Value *Ptr) const {
     auto It = CompressedPtrs.find(Ptr);
     if (It != CompressedPtrs.end())
       return It->second;

@@ -2569,6 +2569,14 @@ static void licm(VPlan &Plan, const VPDominatorTree &VPDT) {
           }))
         continue;
 
+      if (!SinkBB)
+        SinkBB = cast_or_null<VPBasicBlock>(LoopRegion->getSingleSuccessor());
+
+      // Only sink recipes that execute on every iteration, i.e. whose block
+      // dominates the sink block.
+      if (!SinkBB || !VPDT.properlyDominates(VPBB, SinkBB))
+        continue;
+
       if (cannotHoistOrSinkRecipe(R, LoopRegion->getEntryBasicBlock(),
                                   LoopRegion->getExitingBasicBlock(),
                                   /*Sinking=*/true))
@@ -2581,13 +2589,6 @@ static void licm(VPlan &Plan, const VPDominatorTree &VPDT) {
              "The only recipes that may write to memory are expected to be "
              "stores with invariant pointer-operand");
 
-      if (!SinkBB)
-        SinkBB = cast<VPBasicBlock>(LoopRegion->getSingleSuccessor());
-
-      // TODO: This will need to be a check instead of a assert after
-      // conditional branches in vectorized loops are supported.
-      assert(VPDT.properlyDominates(VPBB, SinkBB) &&
-             "Defining block must dominate sink block");
       // TODO: Clone the recipe if users are on multiple exit paths, instead of
       // just moving.
       Def->moveBefore(SinkBB->getFirstNonPhi());
@@ -3316,8 +3317,109 @@ struct EarlyExitInfo {
   VPValue *CondToExit;
 };
 
+/// Returns true if \p R has no side effects or is safe to speculate. Legality
+/// only accepts such recipes in early-exit loops, apart from loads, stores and
+/// branches.
+[[maybe_unused]] static bool
+hasOnlySpeculatableSideEffects(const VPRecipeBase &R) {
+  return !R.mayHaveSideEffects() || R.isSafeToSpeculativelyExecute();
+}
+
+/// Try to skip accesses that appear at or after \p AfterExitCond in \p Header,
+/// and in \p Latch, if any lane exits and the target cannot mask all accesses.
+/// Return true on success, otherwise false without changing the plan.
+static bool skipAccessesIfAnyLaneExits(VPBasicBlock *Header,
+                                       VPBasicBlock *Latch,
+                                       VPBasicBlock::iterator AfterExitCond,
+                                       const VFSelectionContext &Config,
+                                       OptimizationRemarkEmitter *ORE) {
+  VPlan &Plan = *Header->getPlan();
+  auto IsMaskableLoadOrStore = [&](VPRecipeBase &R) {
+    auto *MemI = dyn_cast<VPInstruction>(&R);
+    if (!MemI || !is_contained({Instruction::Load, Instruction::Store},
+                               MemI->getOpcode())) {
+      assert((!R.mayReadOrWriteMemory() ||
+              match(&R, m_Intrinsic<Intrinsic::pseudoprobe>())) &&
+             "legality only accepts loads, stores and pseudo probes accessing "
+             "memory");
+      return true;
+    }
+    // Compressed accesses are always conditional, so they cannot be in the
+    // header or latch.
+    return Config.canMaskAccess(*MemI);
+  };
+  // If all loads/stores can be masked, prefer masking.
+  if (all_of(concat<VPRecipeBase>(make_range(AfterExitCond, Header->end()),
+                                  *Latch),
+             IsMaskableLoadOrStore)) {
+    reportVectorizationInfo(
+        "Target supports masking all memory operations in early exit loop; "
+        "masking with the early-exit mask",
+        "EarlyExitSideEffectsMasked", ORE, Config.getLoop());
+    return false;
+  }
+
+  if (Header->getSingleSuccessor() != Latch) {
+    reportVectorizationInfo(
+        "Internal control flow prevents bailing to scalar on early exit; "
+        "masking instead",
+        "EarlyExitSideEffectsControlFlow", ORE, Config.getLoop());
+    return false;
+  }
+
+  // Collect in ToSkip the recipes after the exit condition in the header and
+  // before the latch terminator, to be moved to a block that is bypassed if any
+  // lane exits. Recipes with users outside ToSkip (e.g. the IV increment, or
+  // live-outs) stay themselves outside ToSkip and always execute, so bail out
+  // if one of them accesses memory.
+  SetVector<VPRecipeBase *> ToSkip;
+  for (VPRecipeBase &R : concat<VPRecipeBase>(
+           drop_begin(reverse(*Latch)),
+           reverse(make_range(AfterExitCond, Header->end())))) {
+    // TODO: Also support multi-def recipes, including interleave groups.
+    auto *Def = cast<VPSingleDefRecipe>(&R);
+    if (any_of(Def->users(), [&ToSkip](VPUser *U) {
+          return !ToSkip.contains(cast<VPRecipeBase>(U));
+        })) {
+      if (R.mayReadOrWriteMemory()) {
+        // TODO: Support loads with users outside the skipped code.
+        reportVectorizationInfo(
+            "Loads with users outside the skipped code cannot be skipped if "
+            "any lane exits early; masking memory operations with the "
+            "early-exit mask instead",
+            "EarlyExitSideEffectsCannotSkip", ORE, Config.getLoop(),
+            dyn_cast_if_present<Instruction>(Def->getUnderlyingValue()));
+        return false;
+      }
+      assert(hasOnlySpeculatableSideEffects(R) &&
+             "legality only accepts recipes with side effects that are safe "
+             "to speculate");
+      continue;
+    }
+    ToSkip.insert(&R);
+  }
+
+  VPBasicBlock *SkippedVPBB = Plan.createVPBasicBlock("vector.body.skippable");
+  VPBlockUtils::insertOnEdge(Header, Latch, SkippedVPBB);
+  VPBlockUtils::connectBlocks(Header, Latch);
+  // ToSkip is in reverse program order, so prepending restores it.
+  for (VPRecipeBase *R : ToSkip)
+    R->moveBefore(SkippedVPBB->begin());
+  // Move the remaining latch recipes to the header and branch on AnyOf.
+  // VPPredicator preserves this branch, avoiding masks for the skipped recipes.
+  while (&Latch->front() != Latch->getTerminator())
+    Latch->front().moveBefore(Header->end());
+  VPValue *AnyOfEarlyExit = Latch->getTerminator()->getOperand(0);
+  VPBuilder Builder(Header);
+  Builder.createNaryOp(VPInstruction::BranchOnCond,
+                       Builder.createNot(AnyOfEarlyExit));
+  return true;
+}
+
 /// Update \p Plan to mask memory operations in the loop based on whether the
-/// early exit is taken or not.
+/// early exit is taken or not. If masking is not legal, try to skip these
+/// operations when any lane exits and resume at the first lane in the scalar
+/// loop.
 ///
 /// We're currently expecting to find a loop with properties similar to the
 /// following:
@@ -3343,6 +3445,37 @@ struct EarlyExitInfo {
 ///   EMIT branch-on-two-conds vp<%3>, ir<%exitcond.not>
 /// Successor(s): vector.early.exit, middle.block, for.body
 ///
+/// If the header branches directly to the latch and masking is not legal,
+/// memory operations that are not needed to determine the early exit can be
+/// moved to a separate block. The header then branches to the latch if any lane
+/// exits, skipping these operations:
+///
+/// for.body:
+///   ir<%indvars.iv> = WIDEN-INDUCTION nuw nsw ir<0>, ir<1>, vp<%0>
+///   EMIT ir<%arrayidx> = getelementptr inbounds nuw ir<@c>, ir<%indvars.iv>
+///   EMIT-SCALAR ir<%0> = load ir<%arrayidx>
+///   EMIT ir<%cmp1> = icmp sgt ir<%0>, ir<5>
+///   EMIT vp<%1> = masked-cond ir<%cmp1>
+///   EMIT vp<%freeze> = freeze vp<%1>
+///   EMIT ir<%indvars.iv.next> = add nuw nsw ir<%indvars.iv>, ir<1>
+///   EMIT ir<%exitcond.not> = icmp eq ir<%indvars.iv.next>, ir<10000>
+///   EMIT vp<%3> = any-of vp<%freeze>
+///   EMIT vp<%4> = not vp<%3>
+///   EMIT branch-on-cond vp<%4>
+/// Successor(s): vector.body.skippable, if.end
+///
+/// vector.body.skippable:
+///   EMIT ir<%arrayidx3> = getelementptr inbounds nuw ir<@src>, ir<%indvars.iv>
+///   EMIT-SCALAR ir<%2> = load ir<%arrayidx3>
+///   EMIT ir<%add> = add nsw ir<%2>, ir<42>
+///   EMIT ir<%arrayidx5> = getelementptr inbounds nuw ir<@dst>, ir<%indvars.iv>
+///   EMIT store ir<%add>, ir<%arrayidx5>
+/// Successor(s): if.end
+///
+/// if.end:
+///   EMIT branch-on-two-conds vp<%3>, ir<%exitcond.not>
+/// Successor(s): vector.early.exit, middle.block, for.body
+///
 /// We currently expect LoopVectorizationLegality to ensure that:
 /// * There must also be a counted exit. We will need to support speculative
 ///   or first-faulting loads before we can remove this restriction.
@@ -3359,7 +3492,8 @@ static bool handleUncountableExitsWithSideEffects(
     VPlan &Plan, SmallVectorImpl<EarlyExitInfo> &Exits,
     VPBasicBlock *HeaderVPBB, VPBasicBlock *LatchVPBB, VPBasicBlock *MiddleVPBB,
     OptimizationRemarkEmitter *ORE, Loop *TheLoop,
-    PredicatedScalarEvolution &PSE, DominatorTree &DT, AssumptionCache *AC) {
+    PredicatedScalarEvolution &PSE, DominatorTree &DT, AssumptionCache *AC,
+    const VFSelectionContext &Config) {
   VPBasicBlock *VectorEarlyExitVPBB =
       Plan.createVPBasicBlock("vector.early.exit");
   LatchVPBB->setSuccessors({VectorEarlyExitVPBB, MiddleVPBB, HeaderVPBB});
@@ -3454,8 +3588,8 @@ static bool handleUncountableExitsWithSideEffects(
 
   // We want to guarantee that the uncountable exit condition (and the mask
   // we will generate from it) are available for all operations in the loop
-  // that need to be masked. If the condition recipes are not already the first
-  // recipes in the header after the last phi, move them there.
+  // that need to be masked or skipped. If the condition recipes are not already
+  // the first recipes in the header after the last phi, move them there.
   auto InsertIt = HeaderVPBB->getFirstNonPhi();
   while (InsertIt != HeaderVPBB->end() &&
          is_contained(ConditionRecipes, &*InsertIt)) {
@@ -3465,36 +3599,44 @@ static bool handleUncountableExitsWithSideEffects(
   for (auto *Recipe : reverse(ConditionRecipes))
     Recipe->moveBefore(InsertIt);
 
-  // Create a mask to represent all lanes that fully execute in the vector loop,
-  // stopping short of any early exit.
-  VPBuilder MaskBuilder(InsertIt);
-  VPValue *Mask = MaskBuilder.createWidenIntrinsic(Intrinsic::mask_beforefirst,
-                                                   Cond, Cond->getScalarType());
-
-  // Convert all other memory operations to use the mask.
-  for (VPBasicBlock *VPBB : vp_rpo_plain_cfg_loop_body(HeaderVPBB))
-    for (VPRecipeBase &R : *VPBB)
-      if (R.mayReadOrWriteMemory() && &R != Load) {
-        // TODO: Handle conditional memory operations in the loop.
-        if (!VPDT.dominates(R.getParent(), LatchVPBB)) {
-          reportVectorizationFailure(
-              "Early exit loop with side effects contains unsupported "
-              "conditional memory operations",
-              "EarlyExitSideEffectsUnsupportedConditionalMemOps", ORE, TheLoop);
-          return false;
-        }
-        cast<VPInstruction>(&R)->addMask(Mask);
-      }
-
-  // The early exit resumes the scalar loop at the first exiting lane.
+  // When skipping, early exit resumes the scalar loop at lane 0 of the exiting
+  // vector IV. When masking (!skipping), early exit resumes the scalar loop at
+  // the iteration of the exiting lane.
   VPBuilder EarlyExitBuilder(VectorEarlyExitVPBB);
   Type *IVScalarTy = IV->getScalarType();
   VPValue *Zero = Plan.getZero(IVScalarTy);
-  VPValue *FirstActive = EarlyExitBuilder.createScalarZExtOrTrunc(
-      EarlyExitBuilder.createFirstActiveLane(Cond), IVScalarTy, DebugLoc());
-  VPValue *ScalarIV = EarlyExitBuilder.createNaryOp(VPInstruction::ExtractLane,
-                                                    {Zero, IV}, DebugLoc());
-  VPValue *ExitIV = EarlyExitBuilder.createAdd(ScalarIV, FirstActive);
+  VPValue *ResumeIteration = EarlyExitBuilder.createNaryOp(
+      VPInstruction::ExtractLane, {Zero, IV}, DebugLoc());
+  if (!skipAccessesIfAnyLaneExits(HeaderVPBB, LatchVPBB, InsertIt, Config,
+                                  ORE)) {
+    // Create a mask to represent all lanes that fully execute in the vector
+    // loop, stopping short of any early exit.
+    VPBuilder MaskBuilder(InsertIt);
+    VPValue *Mask = MaskBuilder.createWidenIntrinsic(
+        Intrinsic::mask_beforefirst, Cond, Cond->getScalarType());
+
+    // Convert all other memory operations to use the mask.
+    for (VPBasicBlock *VPBB : vp_rpo_plain_cfg_loop_body(HeaderVPBB)) {
+      for (VPRecipeBase &R : *VPBB) {
+        if (R.mayReadOrWriteMemory() && &R != Load) {
+          // TODO: Handle conditional memory operations in the loop.
+          if (!VPDT.dominates(R.getParent(), LatchVPBB)) {
+            reportVectorizationFailure(
+                "Early exit loop with side effects contains unsupported "
+                "conditional memory operations",
+                "EarlyExitSideEffectsUnsupportedConditionalMemOps", ORE,
+                TheLoop);
+            return false;
+          }
+          cast<VPInstruction>(&R)->addMask(Mask);
+        }
+      }
+    }
+
+    VPValue *ExitingLane = EarlyExitBuilder.createScalarZExtOrTrunc(
+        EarlyExitBuilder.createFirstActiveLane(Cond), IVScalarTy, DebugLoc());
+    ResumeIteration = EarlyExitBuilder.createAdd(ResumeIteration, ExitingLane);
+  }
 
   // Update resume phi in scalar.ph.
   VPBasicBlock *ScalarPH = Plan.getScalarPreheader();
@@ -3516,7 +3658,7 @@ static bool handleUncountableExitsWithSideEffects(
       "Continuing from different IV");
   assert(ContinueIV->getNumIncoming() == 2 && "expected middle and entry");
   ContinueIV->addIncoming(ContinueIV->getOperand(1));
-  ContinueIV->setOperand(1, ExitIV);
+  ContinueIV->setOperand(1, ResumeIteration);
   ScalarPH->getPredecessors().insert(
       std::next(ScalarPH->getPredecessors().begin()), VectorEarlyExitVPBB);
   VectorEarlyExitVPBB->setOneSuccessor(ScalarPH);
@@ -3532,8 +3674,8 @@ static bool loopHasStores(VPBasicBlock *HeaderVPBB) {
       if (match(&R, m_Intrinsic<Intrinsic::pseudoprobe>()))
         return false;
       if (!R.mayWriteToMemory()) {
-        assert((!R.mayHaveSideEffects() || &R == VPBB->getTerminator() ||
-                R.isSafeToSpeculativelyExecute()) &&
+        assert((&R == VPBB->getTerminator() ||
+                hasOnlySpeculatableSideEffects(R)) &&
                "legality only accepts recipes with side effects that are "
                "safe to speculate");
         return false;
@@ -3547,7 +3689,8 @@ static bool loopHasStores(VPBasicBlock *HeaderVPBB) {
 
 bool VPlanTransforms::handleUncountableExits(
     VPlan &Plan, OptimizationRemarkEmitter *ORE, Loop *TheLoop,
-    PredicatedScalarEvolution &PSE, DominatorTree &DT, AssumptionCache *AC) {
+    PredicatedScalarEvolution &PSE, DominatorTree &DT, AssumptionCache *AC,
+    const VFSelectionContext &Config) {
 #ifndef NDEBUG
   VPDominatorTree VPDT(Plan);
 #endif
@@ -3686,7 +3829,7 @@ bool VPlanTransforms::handleUncountableExits(
   if (!ReadOnly)
     return handleUncountableExitsWithSideEffects(Plan, Exits, HeaderVPBB,
                                                  LatchVPBB, MiddleVPBB, ORE,
-                                                 TheLoop, PSE, DT, AC);
+                                                 TheLoop, PSE, DT, AC, Config);
 
   // Create the vector.early.exit blocks.
   SmallVector<VPBasicBlock *> VectorEarlyExitVPBBs(Exits.size());
@@ -6079,10 +6222,11 @@ void VPlanTransforms::makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
           return false;
         bool Reverse = Stride == -1;
 
-        // A predicated access can only be widened (rather than scalarized) if
-        // the target supports a masked load/store for it.
+        // Masked accesses can only be widened with target masked load/store
+        // support.
         // TODO: Determine if a load/store needs predication directly in VPlan.
-        bool IsPredicated = RecipeBuilder.isPredicatedInst(I);
+        bool IsPredicated =
+            VPI->isMasked() && RecipeBuilder.isPredicatedInst(I);
         Align Alignment = getLoadStoreAlignment(I);
         if (IsPredicated &&
             !CostCtx.Config.isLegalMaskedLoadOrStore(
