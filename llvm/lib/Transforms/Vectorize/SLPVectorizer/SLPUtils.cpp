@@ -16,6 +16,7 @@
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/ScalarEvolution.h"
+#include "llvm/Analysis/ScalarEvolutionExpressions.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/Analysis/VectorUtils.h"
 #include "llvm/IR/Constants.h"
@@ -1709,6 +1710,26 @@ unsigned getLoopTripCount(const Loop *L, ScalarEvolution &SE,
     return Scale;
   }
   return LoopAwareTripCount;
+}
+
+bool areConstantOffsetAffinePHIs(ArrayRef<Value *> VL, const Loop &L,
+                                 ScalarEvolution &SE) {
+  const SCEVAddRecExpr *Base = nullptr;
+  return all_of(VL, [&](Value *V) {
+    auto *PN = dyn_cast<PHINode>(V);
+    if (!PN || !PN->getType()->isIntegerTy() ||
+        PN->getParent() != L.getHeader())
+      return false;
+    const auto *AR = dyn_cast<SCEVAddRecExpr>(SE.getSCEV(PN));
+    if (!AR || AR->getLoop() != &L || !AR->isAffine())
+      return false;
+    if (!Base) {
+      Base = AR;
+      return true;
+    }
+    return AR->getType() == Base->getType() &&
+           isa<SCEVConstant>(SE.getMinusSCEV(AR, Base));
+  });
 }
 
 bool areTwoInsertFromSameBuildVector(

@@ -573,6 +573,15 @@ const Loop *findInnermostNonInvariantLoop(const Loop *L, ArrayRef<Value *> VL);
 unsigned getLoopTripCount(const Loop *L, ScalarEvolution &SE,
                           unsigned LoopAwareTripCount);
 
+/// \returns true if all values in \p VL are integer PHIs in the header of \p L
+/// whose SCEVs are affine recurrences of \p L that differ from each other only
+/// by constants, e.g. {0,+,64} and {1,+,64}. Loop strength reduction can
+/// rewrite such recurrences in terms of a single induction variable, but SCEV
+/// does not model vectors, so this is no longer possible once they form a
+/// vector PHI.
+bool areConstantOffsetAffinePHIs(ArrayRef<Value *> VL, const Loop &L,
+                                 ScalarEvolution &SE);
+
 /// Check if two insertelement instructions are from the same buildvector.
 bool areTwoInsertFromSameBuildVector(
     InsertElementInst *VU, InsertElementInst *V,
