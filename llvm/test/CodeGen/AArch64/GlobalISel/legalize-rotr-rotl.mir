@@ -11,8 +11,8 @@ body:             |
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(i32) = COPY $w0
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:_(i32) = COPY $w1
-    ; CHECK-NEXT: [[ZEXT:%[0-9]+]]:_(i64) = G_ZEXT [[COPY1]](i32)
-    ; CHECK-NEXT: %rot:_(i32) = G_ROTR [[COPY]], [[ZEXT]](i64)
+    ; CHECK-NEXT: [[ANYEXT:%[0-9]+]]:_(i64) = G_ANYEXT [[COPY1]](i32)
+    ; CHECK-NEXT: %rot:_(i32) = G_ROTR [[COPY]], [[ANYEXT]](i64)
     ; CHECK-NEXT: $w0 = COPY %rot(i32)
     ; CHECK-NEXT: RET_ReallyLR implicit $w0
     %0:_(i32) = COPY $w0
@@ -56,8 +56,8 @@ body:             |
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:_(i32) = COPY $w1
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
     ; CHECK-NEXT: [[SUB:%[0-9]+]]:_(i32) = G_SUB [[C]], [[COPY1]]
-    ; CHECK-NEXT: [[ZEXT:%[0-9]+]]:_(i64) = G_ZEXT [[SUB]](i32)
-    ; CHECK-NEXT: %rot:_(i32) = G_ROTR [[COPY]], [[ZEXT]](i64)
+    ; CHECK-NEXT: [[ANYEXT:%[0-9]+]]:_(i64) = G_ANYEXT [[SUB]](i32)
+    ; CHECK-NEXT: %rot:_(i32) = G_ROTR [[COPY]], [[ANYEXT]](i64)
     ; CHECK-NEXT: $w0 = COPY %rot(i32)
     ; CHECK-NEXT: RET_ReallyLR implicit $w0
     %0:_(i32) = COPY $w0
@@ -243,5 +243,100 @@ body:             |
     %rot:_(<4 x i32>) = G_ROTL %0(<4 x i32>), %1(<4 x i32>)
     $q0 = COPY %rot(<4 x i32>)
     RET_ReallyLR implicit $q0
+
+...
+---
+name:            rotr_s16
+alignment:       4
+body:             |
+  bb.0:
+    liveins: $w0, $w1
+    ; CHECK-LABEL: name: rotr_s16
+    ; CHECK: liveins: $w0, $w1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(i32) = COPY $w0
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:_(i32) = COPY $w1
+    ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 65535
+    ; CHECK-NEXT: [[AND:%[0-9]+]]:_(i32) = G_AND [[COPY]], [[C]]
+    ; CHECK-NEXT: [[C1:%[0-9]+]]:_(i64) = G_CONSTANT i64 16
+    ; CHECK-NEXT: [[SHL:%[0-9]+]]:_(i32) = G_SHL [[COPY]], [[C1]](i64)
+    ; CHECK-NEXT: [[OR:%[0-9]+]]:_(i32) = G_OR [[AND]], [[SHL]]
+    ; CHECK-NEXT: [[ANYEXT:%[0-9]+]]:_(i64) = G_ANYEXT [[COPY1]](i32)
+    ; CHECK-NEXT: [[ROTR:%[0-9]+]]:_(i32) = G_ROTR [[OR]], [[ANYEXT]](i64)
+    ; CHECK-NEXT: $w0 = COPY [[ROTR]](i32)
+    ; CHECK-NEXT: RET_ReallyLR implicit $w0
+    %0:_(i32) = COPY $w0
+    %1:_(i32) = COPY $w1
+    %x:_(i16) = G_TRUNC %0(i32)
+    %amt:_(i16) = G_TRUNC %1(i32)
+    %rot:_(i16) = G_ROTR %x(i16), %amt(i16)
+    %ext:_(i32) = G_ANYEXT %rot(i16)
+    $w0 = COPY %ext(i32)
+    RET_ReallyLR implicit $w0
+
+...
+---
+name:            rotl_s8
+alignment:       4
+body:             |
+  bb.0:
+    liveins: $w0, $w1
+    ; CHECK-LABEL: name: rotl_s8
+    ; CHECK: liveins: $w0, $w1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(i32) = COPY $w0
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:_(i32) = COPY $w1
+    ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
+    ; CHECK-NEXT: [[SUB:%[0-9]+]]:_(i32) = G_SUB [[C]], [[COPY1]]
+    ; CHECK-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 255
+    ; CHECK-NEXT: [[AND:%[0-9]+]]:_(i32) = G_AND [[COPY]], [[C1]]
+    ; CHECK-NEXT: [[C2:%[0-9]+]]:_(i64) = G_CONSTANT i64 8
+    ; CHECK-NEXT: [[SHL:%[0-9]+]]:_(i32) = G_SHL [[COPY]], [[C2]](i64)
+    ; CHECK-NEXT: [[OR:%[0-9]+]]:_(i32) = G_OR [[AND]], [[SHL]]
+    ; CHECK-NEXT: [[C3:%[0-9]+]]:_(i32) = G_CONSTANT i32 65535
+    ; CHECK-NEXT: [[AND1:%[0-9]+]]:_(i32) = G_AND [[OR]], [[C3]]
+    ; CHECK-NEXT: [[C4:%[0-9]+]]:_(i64) = G_CONSTANT i64 16
+    ; CHECK-NEXT: [[SHL1:%[0-9]+]]:_(i32) = G_SHL [[OR]], [[C4]](i64)
+    ; CHECK-NEXT: [[OR1:%[0-9]+]]:_(i32) = G_OR [[AND1]], [[SHL1]]
+    ; CHECK-NEXT: [[ANYEXT:%[0-9]+]]:_(i64) = G_ANYEXT [[SUB]](i32)
+    ; CHECK-NEXT: [[ROTR:%[0-9]+]]:_(i32) = G_ROTR [[OR1]], [[ANYEXT]](i64)
+    ; CHECK-NEXT: $w0 = COPY [[ROTR]](i32)
+    ; CHECK-NEXT: RET_ReallyLR implicit $w0
+    %0:_(i32) = COPY $w0
+    %1:_(i32) = COPY $w1
+    %x:_(i8) = G_TRUNC %0(i32)
+    %amt:_(i8) = G_TRUNC %1(i32)
+    %rot:_(i8) = G_ROTL %x(i8), %amt(i8)
+    %ext:_(i32) = G_ANYEXT %rot(i8)
+    $w0 = COPY %ext(i32)
+    RET_ReallyLR implicit $w0
+
+...
+---
+name:            rotr_s8_const
+alignment:       4
+body:             |
+  bb.0:
+    liveins: $w0
+    ; CHECK-LABEL: name: rotr_s8_const
+    ; CHECK: liveins: $w0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(i32) = COPY $w0
+    ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 255
+    ; CHECK-NEXT: [[AND:%[0-9]+]]:_(i32) = G_AND [[COPY]], [[C]]
+    ; CHECK-NEXT: [[C1:%[0-9]+]]:_(i64) = G_CONSTANT i64 3
+    ; CHECK-NEXT: [[LSHR:%[0-9]+]]:_(i32) = G_LSHR [[AND]], [[C1]](i64)
+    ; CHECK-NEXT: [[C2:%[0-9]+]]:_(i64) = G_CONSTANT i64 5
+    ; CHECK-NEXT: [[SHL:%[0-9]+]]:_(i32) = G_SHL [[COPY]], [[C2]](i64)
+    ; CHECK-NEXT: [[OR:%[0-9]+]]:_(i32) = G_OR [[LSHR]], [[SHL]]
+    ; CHECK-NEXT: $w0 = COPY [[OR]](i32)
+    ; CHECK-NEXT: RET_ReallyLR implicit $w0
+    %0:_(i32) = COPY $w0
+    %x:_(i8) = G_TRUNC %0(i32)
+    %amt:_(i8) = G_CONSTANT i8 3
+    %rot:_(i8) = G_ROTR %x(i8), %amt(i8)
+    %ext:_(i32) = G_ANYEXT %rot(i8)
+    $w0 = COPY %ext(i32)
+    RET_ReallyLR implicit $w0
 
 ...
