@@ -3686,6 +3686,112 @@ static std::optional<Instruction *> instCombineSVEAnd(InstCombiner &IC,
   return IC.replaceInstUsesWith(II, NewCmphs);
 }
 
+namespace {
+template <Intrinsic::ID IntrID, typename Predicate, typename LHS, typename RHS>
+struct PredicatedSVEBinIntrinsicWithEitherDataOrder_match {
+  Predicate P;
+  LHS L;
+  RHS R;
+  PredicatedSVEBinIntrinsicWithEitherDataOrder_match(const Predicate &P,
+                                                     const LHS &L, const RHS &R)
+      : P(P), L(L), R(R) {}
+  template <typename OpTy> bool match(OpTy *V) const {
+    const auto *II = dyn_cast<IntrinsicInst>(V);
+    if (!II || II->getIntrinsicID() != IntrID || II->arg_size() != 3 ||
+        !P.match(II->getArgOperand(0)))
+      return false;
+    return (L.match(II->getArgOperand(1)) && R.match(II->getArgOperand(2))) ||
+           (L.match(II->getArgOperand(2)) && R.match(II->getArgOperand(1)));
+  }
+};
+} // namespace
+
+/// Match a predicated SVE predicated binary intrinsic with either data-operand
+/// order.
+template <Intrinsic::ID IntrID, typename T0, typename T1, typename T2>
+inline PredicatedSVEBinIntrinsicWithEitherDataOrder_match<IntrID, T0, T1, T2>
+m_SVEPredicatedBinIntrinsicWithEitherDataOrder(const T0 &Op0, const T1 &Op1,
+                                               const T2 &Op2) {
+  return PredicatedSVEBinIntrinsicWithEitherDataOrder_match<IntrID, T0, T1, T2>(
+      Op0, Op1, Op2);
+}
+
+/// Replace the given intrinsic instruction with a SVE BIC intrinsic with the
+/// given arguments and return the new instruction.
+static Instruction *replaceWithSVEBic(InstCombiner &IC, IntrinsicInst &II,
+                                      ArrayRef<Value *> Args,
+                                      Intrinsic::ID BicIID) {
+  Value *BICIntr = IC.Builder.CreateIntrinsic(BicIID, II.getType(), Args);
+  return IC.replaceInstUsesWith(II, BICIntr);
+}
+
+/// Canonicalize the following same-predicate expressions:
+///   sve_and_u(p, a, sve_eor_m(p, a, c))
+///   sve_eor_u(p, a, sve_and_m(p, a, c))
+///   sve_and_u(p, a, sve_not(p, passthru, c))
+/// to:
+///   sve_bic_u(p, a, c)
+/// For the above expressions, the outer intrinsic can have both the data
+/// operands in any order.
+///
+/// The following expressions are also rewritten:
+///   sve_and(p, a, sve_eor_m(p, a, c))
+///   sve_eor(p, a, sve_and_m(p, a, c))
+///   sve_and(p, a, sve_not(p, passthru, c))
+/// to:
+///   sve_bic(p, a, c)
+/// when the inner intrinsic have only one use.
+///
+/// The inner intrinsics having _z forms are not handled here because they are
+/// not used in lowering of data-vectors and instead are lowered as select + _m
+/// form intriniscs so handling _m forms is sufficient.
+static std::optional<Instruction *> instCombineSVEAndEor(InstCombiner &IC,
+                                                         IntrinsicInst &II) {
+  constexpr Intrinsic::ID AndUID = Intrinsic::aarch64_sve_and_u;
+  constexpr Intrinsic::ID EorUID = Intrinsic::aarch64_sve_eor_u;
+  constexpr Intrinsic::ID BicUID = Intrinsic::aarch64_sve_bic_u;
+  constexpr Intrinsic::ID AndMID = Intrinsic::aarch64_sve_and;
+  constexpr Intrinsic::ID EorMID = Intrinsic::aarch64_sve_eor;
+  constexpr Intrinsic::ID BicMID = Intrinsic::aarch64_sve_bic;
+  Value *P, *A, *C;
+  Value *Res = &II;
+  if (match(Res,
+            m_SVEPredicatedBinIntrinsicWithEitherDataOrder<AndUID>(
+                m_Value(P), m_Value(A),
+                m_OneUse(m_SVEPredicatedBinIntrinsicWithEitherDataOrder<EorMID>(
+                    m_Deferred(P), m_Deferred(A), m_Value(C))))))
+    return replaceWithSVEBic(IC, II, {P, A, C}, BicUID);
+  if (match(Res,
+            m_SVEPredicatedBinIntrinsicWithEitherDataOrder<EorUID>(
+                m_Value(P), m_Value(A),
+                m_OneUse(m_SVEPredicatedBinIntrinsicWithEitherDataOrder<AndMID>(
+                    m_Deferred(P), m_Deferred(A), m_Value(C))))))
+    return replaceWithSVEBic(IC, II, {P, A, C}, BicUID);
+  if (match(Res,
+            m_Intrinsic<AndMID>(
+                m_Value(P), m_Value(A),
+                m_OneUse(m_SVEPredicatedBinIntrinsicWithEitherDataOrder<EorMID>(
+                    m_Deferred(P), m_Deferred(A), m_Value(C))))))
+    return replaceWithSVEBic(IC, II, {P, A, C}, BicMID);
+  if (match(Res,
+            m_Intrinsic<EorMID>(
+                m_Value(P), m_Value(A),
+                m_OneUse(m_SVEPredicatedBinIntrinsicWithEitherDataOrder<AndMID>(
+                    m_Deferred(P), m_Deferred(A), m_Value(C))))))
+    return replaceWithSVEBic(IC, II, {P, A, C}, BicMID);
+  if (match(Res, m_SVEPredicatedBinIntrinsicWithEitherDataOrder<AndUID>(
+                     m_Value(P), m_Value(A),
+                     m_OneUse(m_Intrinsic<Intrinsic::aarch64_sve_not>(
+                         m_Value(), m_Deferred(P), m_Value(C))))))
+    return replaceWithSVEBic(IC, II, {P, A, C}, BicUID);
+  if (match(Res, m_Intrinsic<AndMID>(
+                     m_Value(P), m_Value(A),
+                     m_OneUse(m_Intrinsic<Intrinsic::aarch64_sve_not>(
+                         m_Value(), m_Deferred(P), m_Value(C))))))
+    return replaceWithSVEBic(IC, II, {P, A, C}, BicMID);
+  return std::nullopt;
+}
+
 std::optional<Instruction *>
 AArch64TTIImpl::instCombineIntrinsic(InstCombiner &IC,
                                      IntrinsicInst &II) const {
@@ -3697,6 +3803,14 @@ AArch64TTIImpl::instCombineIntrinsic(InstCombiner &IC,
   switch (IID) {
   default:
     break;
+  case Intrinsic::aarch64_sve_and_u:
+    return instCombineSVEAndEor(IC, II);
+  case Intrinsic::aarch64_sve_eor_u:
+    return instCombineSVEAndEor(IC, II);
+  case Intrinsic::aarch64_sve_and:
+    return instCombineSVEAndEor(IC, II);
+  case Intrinsic::aarch64_sve_eor:
+    return instCombineSVEAndEor(IC, II);
   case Intrinsic::aarch64_dmb:
     return instCombineDMB(IC, II, ST->getCLOpts().dmb_lookahead_threshold);
   case Intrinsic::aarch64_neon_fmaxnm:
