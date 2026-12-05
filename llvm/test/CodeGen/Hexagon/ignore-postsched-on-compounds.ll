@@ -1,4 +1,4 @@
-; RUN: llc -march=hexagon -disable-block-placement=0 -prevent-duplex-sep-v2=false\
+; RUN: llc -enable-global-sched=true -march=hexagon -disable-block-placement=0 -prevent-duplex-sep-v2=false\
 ; RUN: -hexagon-bit=0 -hexagon-initial-cfg-cleanup=0 -hexagon-instsimplify=0 \
 ; RUN: -hoist-const-loads=false < %s | FileCheck %s
 ; REQUIRES: asserts

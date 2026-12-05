@@ -1,7 +1,7 @@
 # Check that double register use of HLX load is pulled up into load's packet
 # Check that HLX store is pulled up into double register def's packet
 
-# RUN: llc -mtriple=hexagon -mcpu=hexagonv85 -mattr=+hlx -run-pass global-schedV2 %s -o - | FileCheck %s
+# RUN: llc -enable-global-sched=true -mtriple=hexagon -mcpu=hexagonv85 -mattr=+hlx -run-pass global-schedV2 %s -o - | FileCheck %s
 
 # CHECK: BUNDLE implicit-def $l1
 # CHECK-NEXT: LX_L16b_tmp
