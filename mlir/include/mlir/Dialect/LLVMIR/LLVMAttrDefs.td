@@ -1104,10 +1104,26 @@ def LLVM_MemoryEffectsAttr : LLVM_Attr<"MemoryEffects", "memory_effects"> {
 //===----------------------------------------------------------------------===//
 
 def LLVM_DenormalFPEnvAttr : LLVM_Attr<"DenormalFPEnv", "denormal_fpenv"> {
+  let summary = "LLVM denormal floating-point environment";
+  let description = [{
+    Models the LLVM IR `denormal_fpenv` function attribute. The
+    `default_output_mode` and `default_input_mode` parameters specify the default
+    modes, while `float_output_mode` and `float_input_mode` specify the modes for
+    32-bit floats, including vectors.
+
+    The optional `half_output_mode` and `half_input_mode` parameters independently
+    specify the modes for IEEE 16-bit half values, including vectors. An omitted
+    or `invalid` half component inherits the corresponding default component.
+  }];
   let parameters = (ins "DenormalModeKind":$default_output_mode,
                         "DenormalModeKind":$default_input_mode,
                         "DenormalModeKind":$float_output_mode,
-                        "DenormalModeKind":$float_input_mode);
+                        "DenormalModeKind":$float_input_mode,
+                        // Invalid half components inherit the default mode.
+                        DefaultValuedParameter<"DenormalModeKind",
+                            "DenormalModeKind::Invalid">:$half_output_mode,
+                        DefaultValuedParameter<"DenormalModeKind",
+                            "DenormalModeKind::Invalid">:$half_input_mode);
   let assemblyFormat = "`<` struct(params) `>`";
 }
 
