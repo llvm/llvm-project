@@ -1389,7 +1389,7 @@ static QualType applyObjCTypeArgs(Sema &S, SourceLocation loc, QualType type,
         // parameter bound is 'id'.
         if (boundObjC->isObjCIdType())
           continue;
-      } else if (S.Context.canAssignObjCInterfaces(boundObjC, typeArgObjC)) {
+      } else if (S.ObjC().canAssignObjCInterfaces(boundObjC, typeArgObjC)) {
         // Otherwise, we follow the assignability rules.
         continue;
       }
@@ -2126,7 +2126,7 @@ bool SemaObjC::isObjCWritebackConversion(QualType FromType, QualType ToType,
   // The unqualified form of the pointee types must be compatible.
   ToPointee = ToPointee.getUnqualifiedType();
   bool IncompatibleObjC;
-  if (Context.typesAreCompatible(FromPointee, ToPointee))
+  if (typesAreCompatible(FromPointee, ToPointee))
     FromPointee = ToPointee;
   else if (!SemaRef.isObjCPointerConversion(FromPointee, ToPointee, FromPointee,
                                             IncompatibleObjC))
