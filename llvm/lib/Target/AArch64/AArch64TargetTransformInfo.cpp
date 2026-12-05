@@ -5330,13 +5330,28 @@ InstructionCost AArch64TTIImpl::getArithmeticInstrCost(
     return LT.first;
   }
 
+  auto GetCostWithConstantSetup = [&](TTI::OperandValueInfo Op1,
+                                      TTI::OperandValueInfo Op2 = {}) {
+    // Estimate constant setup as a load per legalized vector plus shared
+    // address computation.
+    // TODO: These costs are based on CodeSize only, consider other CostKinds.
+    if (LT.second.isFixedLengthVector() &&
+        ((Op1.isConstant() && !Op1.isUniform()) ||
+         (Op2.isConstant() && !Op2.isUniform())))
+      return 2 * LT.first + 1;
+    return LT.first;
+  };
+
   switch (ISD) {
   default:
     return BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Op1Info,
                                          Op2Info);
   case ISD::ADD:
   case ISD::SUB:
-    return LT.first; // Also works for i128
+  case ISD::XOR:
+  case ISD::OR:
+  case ISD::AND:
+    return GetCostWithConstantSetup(Op1Info, Op2Info);
   case ISD::MUL: {
     // i128 multiply is umulh + 2*madd + mul and grows ~O(Bitwidth^2). For
     // scalable vectors the cost of LT.first will be invalid, leading to an
@@ -5608,29 +5623,14 @@ InstructionCost AArch64TTIImpl::getArithmeticInstrCost(
     }
     return Cost;
   }
-  case ISD::XOR:
-  case ISD::OR:
-  case ISD::AND:
-    // TODO: revisit these costs as it's not accurate enough for non-uniform
-    // constant.
-    return LT.first;
   case ISD::SRL:
   case ISD::SRA:
-  case ISD::SHL: {
+  case ISD::SHL:
     // Immediate vector shifts require uniform shift amounts. Non-uniform
     // constants therefore use variable shifts and require materializing the
-    // shift vector. Account for a shift and materialization per legalized
-    // vector, together with shared setup.
-    // This cost is for (ldr, shl) + adrp
-    // TODO: These costs are based on CodeSize only, consider other CostKinds.
-    if (Op2Info.isConstant() && !Op2Info.isUniform() &&
-        LT.second.isFixedLengthVector())
-      return 2 * LT.first + 1;
-
-    // Marked 'custom' for combining purposes; a uniform shift amount still
-    // lowers to a single legal instruction.
-    return LT.first;
-  }
+    // shift vector. A uniform shift amount still lowers to a single legal
+    // instruction per legalized vector.
+    return GetCostWithConstantSetup(Op2Info);
 
   case ISD::FNEG:
     // Scalar fmul(fneg) or fneg(fmul) can be converted to fnmul
