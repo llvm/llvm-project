@@ -216,6 +216,36 @@ define i32 @select_and_icmp_alt_bad_4(i32 %x, i32 %y, i32 %z) {
 }
 
 
+define i32 @select_and_icmp_eq_ne(i32 %c, i32 %x, i32 %y) {
+; CHECK-LABEL: @select_and_icmp_eq_ne(
+; CHECK-NEXT:    [[EQ:%.*]] = icmp eq i32 [[C:%.*]], [[Y:%.*]]
+; CHECK-NEXT:    [[NE:%.*]] = icmp ne i32 [[C]], [[X:%.*]]
+; CHECK-NEXT:    [[COND:%.*]] = and i1 [[EQ]], [[NE]]
+; CHECK-NEXT:    [[RES:%.*]] = select i1 [[COND]], i32 [[X]], i32 [[Y]]
+; CHECK-NEXT:    ret i32 [[RES]]
+;
+  %eq = icmp eq i32 %c, %y
+  %ne = icmp ne i32 %c, %x
+  %cond = and i1 %eq, %ne
+  %res = select i1 %cond, i32 %x, i32 %y
+  ret i32 %res
+}
+
+define i32 @select_logical_and_icmp_eq_ne(i32 %c, i32 %x, i32 %y) {
+; CHECK-LABEL: @select_logical_and_icmp_eq_ne(
+; CHECK-NEXT:    [[EQ:%.*]] = icmp eq i32 [[C:%.*]], [[Y:%.*]]
+; CHECK-NEXT:    [[NE:%.*]] = icmp ne i32 [[C]], [[X:%.*]]
+; CHECK-NEXT:    [[COND:%.*]] = select i1 [[EQ]], i1 [[NE]], i1 false
+; CHECK-NEXT:    [[RES:%.*]] = select i1 [[COND]], i32 [[X]], i32 [[Y]]
+; CHECK-NEXT:    ret i32 [[RES]]
+;
+  %eq = icmp eq i32 %c, %y
+  %ne = icmp ne i32 %c, %x
+  %cond = select i1 %eq, i1 %ne, i1 false
+  %res = select i1 %cond, i32 %x, i32 %y
+  ret i32 %res
+}
+
 ; Negative tests
 
 define i32 @select_and_icmp_bad_true_val(i32 %x, i32 %y, i32 %z, i32 %k) {
