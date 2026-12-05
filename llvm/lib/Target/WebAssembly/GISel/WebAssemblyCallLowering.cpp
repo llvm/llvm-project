@@ -19,6 +19,7 @@
 #include "WebAssemblyMachineFunctionInfo.h"
 #include "WebAssemblyRegisterInfo.h"
 #include "WebAssemblySubtarget.h"
+#include "WebAssemblyTargetMachine.h"
 #include "WebAssemblyUtilities.h"
 #include "llvm/CodeGen/Analysis.h"
 #include "llvm/CodeGen/FunctionLoweringInfo.h"
@@ -448,6 +449,12 @@ bool WebAssemblyCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
 
   // TODO: indirect calls
   if (Info.Callee.isReg())
+    return false;
+
+  // In PIC mode, calls to non-DSO-local functions go through the GOT which
+  // isn't supported here yet.
+  if (Info.Callee.isGlobal() && TLI.isPositionIndependent() &&
+      !TLI.getTargetMachine().shouldAssumeDSOLocal(Info.Callee.getGlobal()))
     return false;
 
   CallInst = MIRBuilder.buildInstrNoInsert(WebAssembly::CALL);

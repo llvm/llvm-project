@@ -1514,15 +1514,22 @@ WebAssemblyTargetLowering::LowerCall(CallLoweringInfo &CLI,
   }
 
   if (Callee->getOpcode() == ISD::GlobalAddress) {
-    // If the callee is a GlobalAddress node (quite common, every direct call
-    // is) turn it into a TargetGlobalAddress node so that LowerGlobalAddress
-    // doesn't at MO_GOT which is not needed for direct calls.
     GlobalAddressSDNode *GA = cast<GlobalAddressSDNode>(Callee);
-    Callee = DAG.getTargetGlobalAddress(GA->getGlobal(), DL,
-                                        getPointerTy(DAG.getDataLayout()),
-                                        GA->getOffset());
-    Callee = DAG.getNode(WebAssemblyISD::Wrapper, DL,
-                         getPointerTy(DAG.getDataLayout()), Callee);
+    const GlobalValue *GV = GA->getGlobal();
+    if (isPositionIndependent() &&
+        !getTargetMachine().shouldAssumeDSOLocal(GV)) {
+      // In PIC mode, functions that are not known to be DSO-local are called
+      // via the GOT.
+      Callee = LowerGlobalAddress(Callee, DAG);
+    } else {
+      // Otherwise turn it into a TargetGlobalAddress node so that
+      // LowerGlobalAddress isn't invoked on it, which is not needed for direct
+      // calls.
+      Callee = DAG.getTargetGlobalAddress(
+          GV, DL, getPointerTy(DAG.getDataLayout()), GA->getOffset());
+      Callee = DAG.getNode(WebAssemblyISD::Wrapper, DL,
+                           getPointerTy(DAG.getDataLayout()), Callee);
+    }
   }
 
   // Compute the operands for the CALLn node.
