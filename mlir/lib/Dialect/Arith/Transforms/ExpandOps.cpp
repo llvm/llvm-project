@@ -611,9 +611,11 @@ struct F8E5M2ExtFOpConverter : public OpRewritePattern<arith::ExtFOp> {
 
     Value result = f16;
     if (!resultETy.isF16()) {
-      if (resultETy.getIntOrFloatBitWidth() < 16)
-        result = arith::TruncFOp::create(b, resultTy, f16, nullptr,
-                                         op.getFastmathAttr());
+      // A 16-bit result such as BF16 has the same width as F16. Every F8E5M2
+      // value is exactly representable in BF16, so this does not round.
+      if (resultETy.getIntOrFloatBitWidth() == 16)
+        result = arith::ConvertFOp::create(b, resultTy, f16, nullptr,
+                                           op.getFastmathAttr());
       else
         result = arith::ExtFOp::create(b, resultTy, f16, op.getFastmathAttr());
     }
@@ -651,9 +653,18 @@ struct F8E5M2TruncFOpConverter : public OpRewritePattern<arith::TruncFOp> {
     Type f16Ty = cloneToShapedType(operandTy, b.getF16Type());
 
     Value h16 = operand;
-    if (!operandETy.isF16())
-      h16 = arith::TruncFOp::create(b, f16Ty, operand, nullptr,
-                                    op.getFastmathAttr());
+    if (!operandETy.isF16()) {
+      // A 16-bit operand such as BF16 has the same width as F16. BF16 to F16
+      // only rounds values below half the smallest F8E5M2 subnormal or above
+      // the F8E5M2 overflow threshold, which become 0 or infinity either way,
+      // so this does not introduce double rounding.
+      if (operandETy.getIntOrFloatBitWidth() == 16)
+        h16 = arith::ConvertFOp::create(b, f16Ty, operand, nullptr,
+                                        op.getFastmathAttr());
+      else
+        h16 = arith::TruncFOp::create(b, f16Ty, operand, nullptr,
+                                      op.getFastmathAttr());
+    }
 
     Value isNan = arith::CmpFOp::create(b, arith::CmpFPredicate::UNE, h16, h16);
     Value h16Bits = arith::BitcastOp::create(b, i16Ty, h16);
