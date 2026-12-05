@@ -19,6 +19,7 @@
 #include "llvm/MC/MCContext.h"
 #include "llvm/MC/MCExpr.h"
 #include "llvm/MC/MCStreamer.h"
+#include "llvm/MC/MCSubtargetInfo.h"
 #include "llvm/MC/MCValue.h"
 #include "llvm/Support/Casting.h"
 
@@ -36,6 +37,12 @@ MCAsmInfo::MCAsmInfo(const MCTargetOptions &Options) : TargetOptions(Options) {
 
 MCAsmInfo::~MCAsmInfo() = default;
 
+bool MCAsmInfo::usesCompInstByteOrder(const MCSubtargetInfo &STI) const {
+  if (CompInstByteOrderFeature)
+    return STI.hasFeature(*CompInstByteOrderFeature);
+  return false;
+}
+
 unsigned MCAsmInfo::getAsmMacroMaxNestingDepth() const {
   return getMCCLOptions(TargetOptions).asm_macro_max_nesting_depth;
 }
@@ -48,6 +55,21 @@ const MCExpr *
 MCAsmInfo::getExprForPersonalitySymbol(const MCSymbol *Sym,
                                        unsigned Encoding,
                                        MCStreamer &Streamer) const {
+  if (DwarfPersonalitySymbolSpec) {
+    MCContext &Context = Streamer.getContext();
+    const MCExpr *Res =
+        MCSymbolRefExpr::create(Sym, DwarfPersonalitySymbolSpec, Context);
+    if (DwarfPersonalitySymbolsAbsOff) {
+      const MCExpr *Off =
+          MCConstantExpr::create(DwarfPersonalitySymbolsAbsOff, Context);
+      return MCBinaryExpr::createAdd(Res, Off, Context);
+    }
+
+    MCSymbol *PCSym = Context.createTempSymbol();
+    Streamer.emitLabel(PCSym);
+    const MCExpr *PC = MCSymbolRefExpr::create(PCSym, Context);
+    return MCBinaryExpr::createSub(Res, PC, Context);
+  }
   return getExprForFDESymbol(Sym, Encoding, Streamer);
 }
 
@@ -73,7 +95,11 @@ const MCExpr *MCAsmInfo::getExprForFDESymbol(const MCSymbol *Sym,
 const MCExpr *MCAsmInfo::getDwarfSectionOffsetExpr(const MCSymbol *Sym,
                                                    uint64_t Offset,
                                                    MCContext &Ctx) const {
-  const MCExpr *Expr = MCSymbolRefExpr::create(Sym, Ctx);
+  const MCExpr *Expr;
+  if (DwarfSectionOffSpecifierExpr)
+    Expr = MCSpecifierExpr::create(Sym, DwarfSectionOffSpecifierExpr, Ctx);
+  else
+    Expr = MCSymbolRefExpr::create(Sym, Ctx);
   if (Offset)
     Expr =
         MCBinaryExpr::createAdd(Expr, MCConstantExpr::create(Offset, Ctx), Ctx);
@@ -114,12 +140,6 @@ bool MCAsmInfo::isValidUnquotedName(StringRef Name) const {
   return !getReservedIdentifiers().contains(CachedHashStringRef(Name.lower()));
 }
 
-bool MCAsmInfo::shouldOmitSectionDirective(StringRef SectionName) const {
-  // FIXME: Does .section .bss/.data/.text work everywhere??
-  return SectionName == ".text" || SectionName == ".data" ||
-        (SectionName == ".bss" && !usesELFSectionDirectiveForBSS());
-}
-
 void MCAsmInfo::initializeAtSpecifiers(EnumStrings<AtSpecifierKind, 1> Descs) {
   assert(AtSpecifierToName.empty() && "cannot initialize twice");
   UseAtForSpecifier = true;
@@ -148,15 +168,21 @@ std::optional<uint32_t> MCAsmInfo::getSpecifierForName(StringRef Name) const {
 }
 
 void MCAsmInfo::printExpr(raw_ostream &OS, const MCExpr &Expr) const {
-  if (auto *SE = dyn_cast<MCSpecifierExpr>(&Expr))
-    printSpecifierExpr(OS, *SE);
-  else
+  if (auto *SE = dyn_cast<MCSpecifierExpr>(&Expr)) {
+    assert(SpecifierExprPrintFn &&
+           "need to implement hook if target uses MCSpecifierExpr");
+    SpecifierExprPrintFn(*this, OS, *SE);
+  } else {
     Expr.print(OS, this);
+  }
 }
 
 bool MCAsmInfo::evaluateAsRelocatableImpl(const MCSpecifierExpr &E,
                                           MCValue &Res,
                                           const MCAssembler *Asm) const {
+  if (SpecifierExprEvaluateFn)
+    return SpecifierExprEvaluateFn(E, Res, Asm);
+
   if (!E.getSubExpr()->evaluateAsRelocatable(Res, Asm))
     return false;
 
