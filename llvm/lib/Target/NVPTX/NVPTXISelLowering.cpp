@@ -948,6 +948,15 @@ NVPTXTargetLowering::NVPTXTargetLowering(const NVPTXTargetMachine &TM,
                        STI.hasF32x2Instructions() ? Legal : Expand);
   }
 
+  // FCANONICALIZE expands to a multiplication by 1.0. Promote it to f32 when
+  // there is no native multiplication for the type.
+  setFP16OperationAction(ISD::FCANONICALIZE, MVT::f16, Expand, Promote);
+  setOperationAction(ISD::FCANONICALIZE, MVT::bf16,
+                     STI.hasNativeBF16Support(ISD::FMUL) ? Expand : Promote);
+  AddPromotedToType(ISD::FCANONICALIZE, MVT::bf16, MVT::f32);
+  setOperationAction(ISD::FCANONICALIZE, {MVT::v2f16, MVT::v2bf16, MVT::v2f32},
+                     Expand);
+
   // On SM80, we select add/mul/sub as fma to avoid promotion to float
   for (const auto &Op : {ISD::FADD, ISD::FMUL, ISD::FSUB}) {
     for (const auto &VT : {MVT::bf16, MVT::v2bf16}) {
