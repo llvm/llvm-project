@@ -228,6 +228,9 @@ add_header_library(
   HDRS
     vfprintf_internal.h
   DEPENDS
+    libc.hdr.types.wchar_t
+    libc.src.__support.CPP.string_view
+    libc.src.__support.CPP.type_traits
     libc.src.__support.File.file
     libc.src.__support.error_or
     libc.src.__support.arg_list
