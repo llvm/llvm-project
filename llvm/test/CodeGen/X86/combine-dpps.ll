@@ -58,8 +58,7 @@ define <8 x float> @combine_dpps256_zero_dstmask(<8 x float> %a0, <8 x float> %a
 define float @combine_dpps_demanded_zero_elts(<4 x float> %a0, <4 x float> %a1) {
 ; CHECK-LABEL: combine_dpps_demanded_zero_elts:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vdpps $17, %xmm1, %xmm0, %xmm0
-; CHECK-NEXT:    vshufps {{.*#+}} xmm0 = xmm0[3,3,3,3]
+; CHECK-NEXT:    vxorps %xmm0, %xmm0, %xmm0
 ; CHECK-NEXT:    retq
   %1 = call <4 x float> @llvm.x86.sse41.dpps(<4 x float> %a0, <4 x float> %a1, i8 17)
   %2 = extractelement <4 x float> %1, i32 3
@@ -79,8 +78,7 @@ define float @combine_dpps_demanded_sum_elt(<4 x float> %a0, <4 x float> %a1) {
 define double @combine_dppd_demanded_zero_elts(<2 x double> %a0, <2 x double> %a1) {
 ; CHECK-LABEL: combine_dppd_demanded_zero_elts:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vdppd $17, %xmm1, %xmm0, %xmm0
-; CHECK-NEXT:    vshufpd {{.*#+}} xmm0 = xmm0[1,0]
+; CHECK-NEXT:    vxorps %xmm0, %xmm0, %xmm0
 ; CHECK-NEXT:    retq
   %1 = call <2 x double> @llvm.x86.sse41.dppd(<2 x double> %a0, <2 x double> %a1, i8 17)
   %2 = extractelement <2 x double> %1, i32 1
@@ -100,10 +98,7 @@ define double @combine_dppd_demanded_sum_elt(<2 x double> %a0, <2 x double> %a1)
 define float @combine_dpps256_demanded_zero_elts(<8 x float> %a0, <8 x float> %a1) {
 ; CHECK-LABEL: combine_dpps256_demanded_zero_elts:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vdpps $17, %ymm1, %ymm0, %ymm0
-; CHECK-NEXT:    vextractf128 $1, %ymm0, %xmm0
-; CHECK-NEXT:    vshufpd {{.*#+}} xmm0 = xmm0[1,0]
-; CHECK-NEXT:    vzeroupper
+; CHECK-NEXT:    vxorps %xmm0, %xmm0, %xmm0
 ; CHECK-NEXT:    retq
   %1 = call <8 x float> @llvm.x86.avx.dp.ps.256(<8 x float> %a0, <8 x float> %a1, i8 17)
   %2 = extractelement <8 x float> %1, i32 6
