@@ -7,8 +7,6 @@
 //===----------------------------------------------------------------------===//
 
 // UNSUPPORTED: no-threads
-// XFAIL: libcpp-has-no-experimental-rcu
-// XFAIL: availability-rcu-missing
 
 // Check that functions are marked [[nodiscard]]
 
@@ -139,7 +137,7 @@ void test() {
     }
   }
 
-#if TEST_STD_VER >= 26
+#if TEST_STD_VER >= 26 && defined(__cpp_lib_rcu)
 
   { // [saferecl.rcu]
     // expected-warning@+1 {{ignoring return value of function declared with 'nodiscard' attribute}}
