@@ -828,9 +828,15 @@ struct IRPosition {
 
   /// Return the attributes associated with this function or call site scope.
   AttributeList getAttrList() const {
-    if (auto *CB = dyn_cast<CallBase>(&getAnchorValue()))
+    return getAttrList(*getAttrListAnchor());
+  }
+
+  /// Return the attributes of \p AttrListAnchor, a function or call site as
+  /// returned by getAttrListAnchor().
+  static AttributeList getAttrList(const Value &AttrListAnchor) {
+    if (auto *CB = dyn_cast<CallBase>(&AttrListAnchor))
       return CB->getAttributes();
-    return getAssociatedFunction()->getAttributes();
+    return cast<Function>(AttrListAnchor).getAttributes();
   }
 
   /// Update the attributes associated with this function or call site scope.

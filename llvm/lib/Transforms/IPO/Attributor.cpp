@@ -1129,8 +1129,13 @@ AttributeSet Attributor::getAttrSet(const IRPosition &IRP) const {
     break;
   }
 
-  auto Iter = AttrsMap.find(IRP.getAttrListAnchor());
-  AttributeList AL = Iter != AttrsMap.end() ? Iter->second : IRP.getAttrList();
+  // Only the positions passed to manifestAttrs or removeAttrs are in AttrsMap,
+  // so most lookups miss. Compute the anchor once for both the lookup and the
+  // IR attributes.
+  Value *Anchor = IRP.getAttrListAnchor();
+  auto Iter = AttrsMap.empty() ? AttrsMap.end() : AttrsMap.find(Anchor);
+  AttributeList AL =
+      Iter != AttrsMap.end() ? Iter->second : IRPosition::getAttrList(*Anchor);
   return AL.getAttributes(IRP.getAttrIdx());
 }
 
