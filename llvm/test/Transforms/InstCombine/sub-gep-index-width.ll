@@ -15,3 +15,13 @@ define i64 @non_inbounds_gep_narrow_index(ptr %p) {
   %diff = sub i64 %gep, %base
   ret i64 %diff
 }
+
+define i32 @narrow_result_can_fold(ptr %p) {
+; CHECK-LABEL: @narrow_result_can_fold(
+; CHECK: ret i32 1
+  %g = getelementptr i8, ptr %p, i32 1
+  %base = ptrtoint ptr %p to i32
+  %gep = ptrtoint ptr %g to i32
+  %diff = sub i32 %gep, %base
+  ret i32 %diff
+}
