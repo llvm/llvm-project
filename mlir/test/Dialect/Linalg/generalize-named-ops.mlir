@@ -361,6 +361,38 @@ func.func @batch_reduce_gemm(%lhs: memref<7x8x9xf32>, %rhs: memref<7x9x8xf32>, %
 
 // -----
 
+// CHECK-LABEL: func.func @batch_reduce_matmul_cast_signed(
+func.func @batch_reduce_matmul_cast_signed(%lhs: memref<1x1x1xi7>,
+                                           %rhs: memref<1x1x1xi17>,
+                                           %out: memref<1x1xi32>) {
+  // CHECK:      linalg.generic
+  // CHECK:        ^bb0(%[[LHS:.*]]: i7, %[[RHS:.*]]: i17, %{{.*}}: i32):
+  // CHECK-NEXT:     arith.extsi %[[LHS]] : i7 to i32
+  // CHECK-NEXT:     arith.extsi %[[RHS]] : i17 to i32
+  linalg.batch_reduce_matmul ins(%lhs, %rhs: memref<1x1x1xi7>, memref<1x1x1xi17>)
+                             outs(%out: memref<1x1xi32>)
+                             {cast = #linalg.type_fn<cast_signed>}
+  return
+}
+
+// -----
+
+// CHECK-LABEL: func.func @batch_reduce_matmul_cast_unsigned(
+func.func @batch_reduce_matmul_cast_unsigned(%lhs: memref<1x1x1xi7>,
+                                             %rhs: memref<1x1x1xi17>,
+                                             %out: memref<1x1xi32>) {
+  // CHECK:      linalg.generic
+  // CHECK:        ^bb0(%[[LHS:.*]]: i7, %[[RHS:.*]]: i17, %{{.*}}: i32):
+  // CHECK-NEXT:     arith.extui %[[LHS]] : i7 to i32
+  // CHECK-NEXT:     arith.extui %[[RHS]] : i17 to i32
+  linalg.batch_reduce_matmul ins(%lhs, %rhs: memref<1x1x1xi7>, memref<1x1x1xi17>)
+                             outs(%out: memref<1x1xi32>)
+                             {cast = #linalg.type_fn<cast_unsigned>}
+  return
+}
+
+// -----
+
 func.func @generalize_batch_reduce_gemm_bf16(%lhs: memref<7x8x9xbf16>, %rhs: memref<7x9x8xbf16>, %out: memref<8x8xf32>) {
   linalg.batch_reduce_matmul ins(%lhs, %rhs: memref<7x8x9xbf16>, memref<7x9x8xbf16>)
                              outs(%out: memref<8x8xf32>)
