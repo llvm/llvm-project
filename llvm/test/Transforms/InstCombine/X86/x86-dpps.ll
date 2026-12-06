@@ -8,9 +8,7 @@
 ; imm = 0x11: srcmask = slot 0, dstmask = slot 0
 define <4 x float> @elts_dpps_srcmask(<4 x float> %a0, <4 x float> %a1) {
 ; CHECK-LABEL: @elts_dpps_srcmask(
-; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <4 x float> [[A0:%.*]], <4 x float> poison, <4 x i32> <i32 0, i32 2, i32 3, i32 1>
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <4 x float> [[A1:%.*]], <4 x float> poison, <4 x i32> <i32 0, i32 2, i32 3, i32 1>
-; CHECK-NEXT:    [[TMP3:%.*]] = call <4 x float> @llvm.x86.sse41.dpps(<4 x float> [[TMP1]], <4 x float> [[TMP2]], i8 17)
+; CHECK-NEXT:    [[TMP3:%.*]] = call <4 x float> @llvm.x86.sse41.dpps(<4 x float> [[TMP1:%.*]], <4 x float> [[TMP2:%.*]], i8 17)
 ; CHECK-NEXT:    ret <4 x float> [[TMP3]]
 ;
   %1 = shufflevector <4 x float> %a0, <4 x float> poison, <4 x i32> <i32 0, i32 2, i32 3, i32 1>
@@ -22,9 +20,7 @@ define <4 x float> @elts_dpps_srcmask(<4 x float> %a0, <4 x float> %a1) {
 ; imm = 0xF3: srcmask = all slots, dstmask = slots 0-1 (slot 2 is always zero)
 define float @elts_dpps_dstmask(<4 x float> %a0, <4 x float> %a1) {
 ; CHECK-LABEL: @elts_dpps_dstmask(
-; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <4 x float> [[A0:%.*]], <4 x float> poison, <4 x i32> <i32 0, i32 2, i32 3, i32 1>
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <4 x float> [[A1:%.*]], <4 x float> poison, <4 x i32> <i32 0, i32 2, i32 3, i32 1>
-; CHECK-NEXT:    [[TMP3:%.*]] = call <4 x float> @llvm.x86.sse41.dpps(<4 x float> [[TMP1]], <4 x float> [[TMP2]], i8 -13)
+; CHECK-NEXT:    [[TMP3:%.*]] = call <4 x float> @llvm.x86.sse41.dpps(<4 x float> poison, <4 x float> poison, i8 -13)
 ; CHECK-NEXT:    [[TMP4:%.*]] = extractelement <4 x float> [[TMP3]], i64 2
 ; CHECK-NEXT:    ret float [[TMP4]]
 ;
@@ -42,8 +38,7 @@ define <4 x float> @elts_dpps_insertelt(float %x, float %y, float %z, float %w, 
 ; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x float> poison, float [[X:%.*]], i64 0
 ; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x float> [[TMP1]], float [[Y:%.*]], i64 1
 ; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x float> [[TMP2]], float [[Z:%.*]], i64 2
-; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x float> [[TMP3]], float [[W:%.*]], i64 3
-; CHECK-NEXT:    [[TMP5:%.*]] = call <4 x float> @llvm.x86.sse41.dpps(<4 x float> [[TMP4]], <4 x float> [[A1:%.*]], i8 113)
+; CHECK-NEXT:    [[TMP5:%.*]] = call <4 x float> @llvm.x86.sse41.dpps(<4 x float> [[TMP3]], <4 x float> [[A1:%.*]], i8 113)
 ; CHECK-NEXT:    ret <4 x float> [[TMP5]]
 ;
   %1 = insertelement <4 x float> poison, float %x, i64 0
@@ -57,9 +52,7 @@ define <4 x float> @elts_dpps_insertelt(float %x, float %y, float %z, float %w, 
 ; imm = 0x11: srcmask = slot 0, dstmask = slot 0
 define <2 x double> @elts_dppd_srcmask(<2 x double> %a0, <2 x double> %a1) {
 ; CHECK-LABEL: @elts_dppd_srcmask(
-; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <2 x double> [[A0:%.*]], <2 x double> poison, <2 x i32> zeroinitializer
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <2 x double> [[A1:%.*]], <2 x double> poison, <2 x i32> zeroinitializer
-; CHECK-NEXT:    [[TMP3:%.*]] = call <2 x double> @llvm.x86.sse41.dppd(<2 x double> [[TMP1]], <2 x double> [[TMP2]], i8 17)
+; CHECK-NEXT:    [[TMP3:%.*]] = call <2 x double> @llvm.x86.sse41.dppd(<2 x double> [[TMP1:%.*]], <2 x double> [[TMP2:%.*]], i8 17)
 ; CHECK-NEXT:    ret <2 x double> [[TMP3]]
 ;
   %1 = shufflevector <2 x double> %a0, <2 x double> poison, <2 x i32> <i32 0, i32 0>
@@ -71,9 +64,7 @@ define <2 x double> @elts_dppd_srcmask(<2 x double> %a0, <2 x double> %a1) {
 ; imm = 0x31: srcmask = 11 (slots 0-1), dstmask = 01 (slot 0 only)
 define double @elts_dppd_dstmask(<2 x double> %a0, <2 x double> %a1) {
 ; CHECK-LABEL: @elts_dppd_dstmask(
-; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <2 x double> [[A0:%.*]], <2 x double> poison, <2 x i32> <i32 1, i32 0>
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <2 x double> [[A1:%.*]], <2 x double> poison, <2 x i32> <i32 1, i32 0>
-; CHECK-NEXT:    [[TMP3:%.*]] = call <2 x double> @llvm.x86.sse41.dppd(<2 x double> [[TMP1]], <2 x double> [[TMP2]], i8 49)
+; CHECK-NEXT:    [[TMP3:%.*]] = call <2 x double> @llvm.x86.sse41.dppd(<2 x double> poison, <2 x double> poison, i8 49)
 ; CHECK-NEXT:    [[TMP4:%.*]] = extractelement <2 x double> [[TMP3]], i64 1
 ; CHECK-NEXT:    ret double [[TMP4]]
 ;
@@ -88,9 +79,7 @@ define double @elts_dppd_dstmask(<2 x double> %a0, <2 x double> %a1) {
 ; srcmask = slot 0, dstmask = slot 0
 define <2 x double> @elts_dppd_srcmask_unused_bits(<2 x double> %a0, <2 x double> %a1) {
 ; CHECK-LABEL: @elts_dppd_srcmask_unused_bits(
-; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <2 x double> [[A0:%.*]], <2 x double> poison, <2 x i32> zeroinitializer
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <2 x double> [[A1:%.*]], <2 x double> poison, <2 x i32> zeroinitializer
-; CHECK-NEXT:    [[TMP3:%.*]] = call <2 x double> @llvm.x86.sse41.dppd(<2 x double> [[TMP1]], <2 x double> [[TMP2]], i8 -35)
+; CHECK-NEXT:    [[TMP3:%.*]] = call <2 x double> @llvm.x86.sse41.dppd(<2 x double> [[TMP1:%.*]], <2 x double> [[TMP2:%.*]], i8 -35)
 ; CHECK-NEXT:    ret <2 x double> [[TMP3]]
 ;
   %1 = shufflevector <2 x double> %a0, <2 x double> poison, <2 x i32> <i32 0, i32 0>
@@ -102,9 +91,7 @@ define <2 x double> @elts_dppd_srcmask_unused_bits(<2 x double> %a0, <2 x double
 ; imm = 0x11: srcmask = slot 0 of each half (slots 0,4), dstmask = slot 0 of each half
 define <8 x float> @elts_dpps_256_srcmask(<8 x float> %a0, <8 x float> %a1) {
 ; CHECK-LABEL: @elts_dpps_256_srcmask(
-; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <8 x float> [[A0:%.*]], <8 x float> poison, <8 x i32> <i32 0, i32 2, i32 3, i32 1, i32 4, i32 6, i32 7, i32 5>
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <8 x float> [[A1:%.*]], <8 x float> poison, <8 x i32> <i32 0, i32 2, i32 3, i32 1, i32 4, i32 6, i32 7, i32 5>
-; CHECK-NEXT:    [[TMP3:%.*]] = call <8 x float> @llvm.x86.avx.dp.ps.256(<8 x float> [[TMP1]], <8 x float> [[TMP2]], i8 17)
+; CHECK-NEXT:    [[TMP3:%.*]] = call <8 x float> @llvm.x86.avx.dp.ps.256(<8 x float> [[TMP1:%.*]], <8 x float> [[TMP2:%.*]], i8 17)
 ; CHECK-NEXT:    ret <8 x float> [[TMP3]]
 ;
   %1 = shufflevector <8 x float> %a0, <8 x float> poison, <8 x i32> <i32 0, i32 2, i32 3, i32 1, i32 4, i32 6, i32 7, i32 5>
@@ -116,9 +103,7 @@ define <8 x float> @elts_dpps_256_srcmask(<8 x float> %a0, <8 x float> %a1) {
 ; imm = 0xF3: srcmask = all slots, dstmask = slots 0-1 of each half (slot 2 is always zero)
 define float @elts_dpps_256_dstmask(<8 x float> %a0, <8 x float> %a1) {
 ; CHECK-LABEL: @elts_dpps_256_dstmask(
-; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <8 x float> [[A0:%.*]], <8 x float> poison, <8 x i32> <i32 0, i32 2, i32 3, i32 1, i32 4, i32 6, i32 7, i32 5>
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <8 x float> [[A1:%.*]], <8 x float> poison, <8 x i32> <i32 0, i32 2, i32 3, i32 1, i32 4, i32 6, i32 7, i32 5>
-; CHECK-NEXT:    [[TMP3:%.*]] = call <8 x float> @llvm.x86.avx.dp.ps.256(<8 x float> [[TMP1]], <8 x float> [[TMP2]], i8 -13)
+; CHECK-NEXT:    [[TMP3:%.*]] = call <8 x float> @llvm.x86.avx.dp.ps.256(<8 x float> poison, <8 x float> poison, i8 -13)
 ; CHECK-NEXT:    [[TMP4:%.*]] = extractelement <8 x float> [[TMP3]], i64 2
 ; CHECK-NEXT:    ret float [[TMP4]]
 ;
@@ -133,9 +118,7 @@ define float @elts_dpps_256_dstmask(<8 x float> %a0, <8 x float> %a1) {
 ; only slot 1 (half 0) is used, so half 1 inputs are not needed and both shuffles are removable
 define float @elts_dpps_256_one_lane(<8 x float> %a0, <8 x float> %a1) {
 ; CHECK-LABEL: @elts_dpps_256_one_lane(
-; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <8 x float> [[A0:%.*]], <8 x float> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 7, i32 6, i32 4, i32 5>
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <8 x float> [[A1:%.*]], <8 x float> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 7, i32 6, i32 4, i32 5>
-; CHECK-NEXT:    [[TMP3:%.*]] = call <8 x float> @llvm.x86.avx.dp.ps.256(<8 x float> [[TMP1]], <8 x float> [[TMP2]], i8 -13)
+; CHECK-NEXT:    [[TMP3:%.*]] = call <8 x float> @llvm.x86.avx.dp.ps.256(<8 x float> [[TMP1:%.*]], <8 x float> [[TMP2:%.*]], i8 -13)
 ; CHECK-NEXT:    [[TMP4:%.*]] = extractelement <8 x float> [[TMP3]], i64 1
 ; CHECK-NEXT:    ret float [[TMP4]]
 ;
@@ -150,9 +133,8 @@ define float @elts_dpps_256_one_lane(<8 x float> %a0, <8 x float> %a1) {
 ; %1 only moves unused slots (removable); %2 moves slot 4, which is used, so it must stay
 define <8 x float> @elts_dpps_256_srcmask_used(<8 x float> %a0, <8 x float> %a1) {
 ; CHECK-LABEL: @elts_dpps_256_srcmask_used(
-; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <8 x float> [[A0:%.*]], <8 x float> poison, <8 x i32> <i32 0, i32 2, i32 3, i32 1, i32 4, i32 6, i32 7, i32 5>
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <8 x float> [[A1:%.*]], <8 x float> poison, <8 x i32> <i32 0, i32 2, i32 3, i32 1, i32 7, i32 6, i32 5, i32 4>
-; CHECK-NEXT:    [[TMP3:%.*]] = call <8 x float> @llvm.x86.avx.dp.ps.256(<8 x float> [[TMP1]], <8 x float> [[TMP2]], i8 17)
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <8 x float> [[A1:%.*]], <8 x float> poison, <8 x i32> <i32 0, i32 poison, i32 poison, i32 poison, i32 7, i32 poison, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP3:%.*]] = call <8 x float> @llvm.x86.avx.dp.ps.256(<8 x float> [[TMP1:%.*]], <8 x float> [[TMP2]], i8 17)
 ; CHECK-NEXT:    ret <8 x float> [[TMP3]]
 ;
   %1 = shufflevector <8 x float> %a0, <8 x float> poison, <8 x i32> <i32 0, i32 2, i32 3, i32 1, i32 4, i32 6, i32 7, i32 5>
