@@ -8,8 +8,8 @@ define i7 @mul_i7(<32 x i7> %v) {
 ; CHECK-NEXT:    [[BIN_RDX:%.*]] = mul <32 x i7> [[V]], [[RDX_SHUF]]
 ; CHECK-NEXT:    [[RDX_SHUF1:%.*]] = shufflevector <32 x i7> [[BIN_RDX]], <32 x i7> poison, <32 x i32> <i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[BIN_RDX2:%.*]] = mul <32 x i7> [[BIN_RDX]], [[RDX_SHUF1]]
-; CHECK-NEXT:    [[RDX_SUB:%.*]] = call <9 x i7> @llvm.vector.extract.v9i7.v32i7(<32 x i7> [[BIN_RDX2]], i64 0)
-; CHECK-NEXT:    [[TMP1:%.*]] = call i7 @llvm.vector.reduce.mul.v9i7(<9 x i7> [[RDX_SUB]])
+; CHECK-NEXT:    [[RDX_SUB:%.*]] = call <8 x i7> @llvm.vector.extract.v8i7.v32i7(<32 x i7> [[BIN_RDX2]], i64 0)
+; CHECK-NEXT:    [[TMP1:%.*]] = call i7 @llvm.vector.reduce.mul.v8i7(<8 x i7> [[RDX_SUB]])
 ; CHECK-NEXT:    ret i7 [[TMP1]]
 ;
   %r = call i7 @llvm.vector.reduce.mul.v32i7(<32 x i7> %v)
@@ -23,8 +23,8 @@ define i9 @mul_i9(<16 x i9> %v) {
 ; CHECK-NEXT:    [[BIN_RDX:%.*]] = mul <16 x i9> [[V]], [[RDX_SHUF]]
 ; CHECK-NEXT:    [[RDX_SHUF1:%.*]] = shufflevector <16 x i9> [[BIN_RDX]], <16 x i9> poison, <16 x i32> <i32 4, i32 5, i32 6, i32 7, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[BIN_RDX2:%.*]] = mul <16 x i9> [[BIN_RDX]], [[RDX_SHUF1]]
-; CHECK-NEXT:    [[RDX_SUB:%.*]] = call <7 x i9> @llvm.vector.extract.v7i9.v16i9(<16 x i9> [[BIN_RDX2]], i64 0)
-; CHECK-NEXT:    [[TMP1:%.*]] = call i9 @llvm.vector.reduce.mul.v7i9(<7 x i9> [[RDX_SUB]])
+; CHECK-NEXT:    [[RDX_SUB:%.*]] = call <4 x i9> @llvm.vector.extract.v4i9.v16i9(<16 x i9> [[BIN_RDX2]], i64 0)
+; CHECK-NEXT:    [[TMP1:%.*]] = call i9 @llvm.vector.reduce.mul.v4i9(<4 x i9> [[RDX_SUB]])
 ; CHECK-NEXT:    ret i9 [[TMP1]]
 ;
   %r = call i9 @llvm.vector.reduce.mul.v16i9(<16 x i9> %v)
@@ -40,8 +40,8 @@ define i17 @mul_i17(<16 x i17> %v) {
 ; CHECK-NEXT:    [[BIN_RDX2:%.*]] = mul <16 x i17> [[BIN_RDX]], [[RDX_SHUF1]]
 ; CHECK-NEXT:    [[RDX_SHUF3:%.*]] = shufflevector <16 x i17> [[BIN_RDX2]], <16 x i17> poison, <16 x i32> <i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[BIN_RDX4:%.*]] = mul <16 x i17> [[BIN_RDX2]], [[RDX_SHUF3]]
-; CHECK-NEXT:    [[RDX_SUB:%.*]] = call <3 x i17> @llvm.vector.extract.v3i17.v16i17(<16 x i17> [[BIN_RDX4]], i64 0)
-; CHECK-NEXT:    [[TMP1:%.*]] = call i17 @llvm.vector.reduce.mul.v3i17(<3 x i17> [[RDX_SUB]])
+; CHECK-NEXT:    [[RDX_SUB:%.*]] = call <2 x i17> @llvm.vector.extract.v2i17.v16i17(<16 x i17> [[BIN_RDX4]], i64 0)
+; CHECK-NEXT:    [[TMP1:%.*]] = call i17 @llvm.vector.reduce.mul.v2i17(<2 x i17> [[RDX_SUB]])
 ; CHECK-NEXT:    ret i17 [[TMP1]]
 ;
   %r = call i17 @llvm.vector.reduce.mul.v16i17(<16 x i17> %v)
@@ -51,14 +51,7 @@ define i17 @mul_i17(<16 x i17> %v) {
 define i33 @mul_i33(<8 x i33> %v) {
 ; CHECK-LABEL: define i33 @mul_i33(
 ; CHECK-SAME: <8 x i33> [[V:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[RDX_SHUF:%.*]] = shufflevector <8 x i33> [[V]], <8 x i33> poison, <8 x i32> <i32 4, i32 5, i32 6, i32 7, i32 poison, i32 poison, i32 poison, i32 poison>
-; CHECK-NEXT:    [[BIN_RDX:%.*]] = mul <8 x i33> [[V]], [[RDX_SHUF]]
-; CHECK-NEXT:    [[RDX_SHUF1:%.*]] = shufflevector <8 x i33> [[BIN_RDX]], <8 x i33> poison, <8 x i32> <i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
-; CHECK-NEXT:    [[BIN_RDX2:%.*]] = mul <8 x i33> [[BIN_RDX]], [[RDX_SHUF1]]
-; CHECK-NEXT:    [[RDX_SHUF3:%.*]] = shufflevector <8 x i33> [[BIN_RDX2]], <8 x i33> poison, <8 x i32> <i32 1, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
-; CHECK-NEXT:    [[BIN_RDX4:%.*]] = mul <8 x i33> [[BIN_RDX2]], [[RDX_SHUF3]]
-; CHECK-NEXT:    [[RDX_SUB:%.*]] = call <1 x i33> @llvm.vector.extract.v1i33.v8i33(<8 x i33> [[BIN_RDX4]], i64 0)
-; CHECK-NEXT:    [[R:%.*]] = call i33 @llvm.vector.reduce.mul.v1i33(<1 x i33> [[RDX_SUB]])
+; CHECK-NEXT:    [[R:%.*]] = call i33 @llvm.vector.reduce.mul.v8i33(<8 x i33> [[V]])
 ; CHECK-NEXT:    ret i33 [[R]]
 ;
   %r = call i33 @llvm.vector.reduce.mul.v8i33(<8 x i33> %v)
@@ -68,14 +61,7 @@ define i33 @mul_i33(<8 x i33> %v) {
 define i64 @mul_i64(<8 x i64> %v) {
 ; CHECK-LABEL: define i64 @mul_i64(
 ; CHECK-SAME: <8 x i64> [[V:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[RDX_SHUF:%.*]] = shufflevector <8 x i64> [[V]], <8 x i64> poison, <8 x i32> <i32 4, i32 5, i32 6, i32 7, i32 poison, i32 poison, i32 poison, i32 poison>
-; CHECK-NEXT:    [[BIN_RDX:%.*]] = mul <8 x i64> [[V]], [[RDX_SHUF]]
-; CHECK-NEXT:    [[RDX_SHUF1:%.*]] = shufflevector <8 x i64> [[BIN_RDX]], <8 x i64> poison, <8 x i32> <i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
-; CHECK-NEXT:    [[BIN_RDX2:%.*]] = mul <8 x i64> [[BIN_RDX]], [[RDX_SHUF1]]
-; CHECK-NEXT:    [[RDX_SHUF3:%.*]] = shufflevector <8 x i64> [[BIN_RDX2]], <8 x i64> poison, <8 x i32> <i32 1, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
-; CHECK-NEXT:    [[BIN_RDX4:%.*]] = mul <8 x i64> [[BIN_RDX2]], [[RDX_SHUF3]]
-; CHECK-NEXT:    [[RDX_SUB:%.*]] = call <1 x i64> @llvm.vector.extract.v1i64.v8i64(<8 x i64> [[BIN_RDX4]], i64 0)
-; CHECK-NEXT:    [[R:%.*]] = call i64 @llvm.vector.reduce.mul.v1i64(<1 x i64> [[RDX_SUB]])
+; CHECK-NEXT:    [[R:%.*]] = call i64 @llvm.vector.reduce.mul.v8i64(<8 x i64> [[V]])
 ; CHECK-NEXT:    ret i64 [[R]]
 ;
   %r = call i64 @llvm.vector.reduce.mul.v8i64(<8 x i64> %v)
@@ -95,8 +81,10 @@ define i9 @mul_nxv5i9(<vscale x 5 x i9> %v) {
 define i9 @mul_nxv8i9(<vscale x 8 x i9> %v) {
 ; CHECK-LABEL: define i9 @mul_nxv8i9(
 ; CHECK-SAME: <vscale x 8 x i9> [[V:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[TMP1:%.*]] = call <vscale x 7 x i9> @llvm.vector.extract.nxv7i9.nxv8i9(<vscale x 8 x i9> [[V]], i64 0)
-; CHECK-NEXT:    [[TMP3:%.*]] = call i9 @llvm.vector.reduce.mul.nxv7i9(<vscale x 7 x i9> [[TMP1]])
+; CHECK-NEXT:    [[TMP1:%.*]] = call <vscale x 4 x i9> @llvm.vector.extract.nxv4i9.nxv8i9(<vscale x 8 x i9> [[V]], i64 0)
+; CHECK-NEXT:    [[TMP2:%.*]] = call <vscale x 4 x i9> @llvm.vector.extract.nxv4i9.nxv8i9(<vscale x 8 x i9> [[V]], i64 4)
+; CHECK-NEXT:    [[BIN_RDX:%.*]] = mul <vscale x 4 x i9> [[TMP1]], [[TMP2]]
+; CHECK-NEXT:    [[TMP3:%.*]] = call i9 @llvm.vector.reduce.mul.nxv4i9(<vscale x 4 x i9> [[BIN_RDX]])
 ; CHECK-NEXT:    ret i9 [[TMP3]]
 ;
   %r = call i9 @llvm.vector.reduce.mul.nxv8i9(<vscale x 8 x i9> %v)
@@ -106,10 +94,7 @@ define i9 @mul_nxv8i9(<vscale x 8 x i9> %v) {
 define i32 @mul_nxv5i32(<vscale x 5 x i32> %v) {
 ; CHECK-LABEL: define i32 @mul_nxv5i32(
 ; CHECK-SAME: <vscale x 5 x i32> [[V:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[TMP1:%.*]] = call <vscale x 2 x i32> @llvm.vector.extract.nxv2i32.nxv5i32(<vscale x 5 x i32> [[V]], i64 0)
-; CHECK-NEXT:    [[TMP2:%.*]] = call <vscale x 2 x i32> @llvm.vector.extract.nxv2i32.nxv5i32(<vscale x 5 x i32> [[V]], i64 2)
-; CHECK-NEXT:    [[BIN_RDX:%.*]] = mul <vscale x 2 x i32> [[TMP1]], [[TMP2]]
-; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.vector.reduce.mul.nxv2i32(<vscale x 2 x i32> [[BIN_RDX]])
+; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.vector.reduce.mul.nxv5i32(<vscale x 5 x i32> [[V]])
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
   %r = call i32 @llvm.vector.reduce.mul.nxv5i32(<vscale x 5 x i32> %v)
