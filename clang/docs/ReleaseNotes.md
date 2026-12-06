@@ -183,6 +183,9 @@ features cannot lower the translation-unit ABI level;
   for homogeneous aggregate classification.
   `-fclang-abi-compat=23` restores the previous behavior. (#GH218799)
 
+- On PowerPC (32-bit), the ABI of `_Complex` now matches GCC.
+  `-fclang-abi-compat=23` restores the previous behavior. (#GH208917)
+
 - On Windows targets using the Microsoft record layout, `#pragma pack` no longer
   reduces the alignment of fields of vector type (e.g. `__m128`) or of x87
   80-bit `long double` (with `-mlong-double-80`), including when such fields
