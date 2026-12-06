@@ -1037,6 +1037,12 @@ public:
   /// Return true if we should be enabling ordered reductions for the target.
   LLVM_ABI bool enableOrderedReductions() const;
 
+  /// Return true if the loop vectorizer should cost an ordered reduction
+  /// inside the vector loop by the larger of its reciprocal throughput and
+  /// its latency. Such a reduction is a chain of dependent scalar operations
+  /// on the loop-carried path, which a throughput cost underestimates.
+  LLVM_ABI bool preferLatencyCostForOrderedReductions() const;
+
   /// Return true if the target has a unified operation to calculate division
   /// and remainder. If so, the additional implicit multiplication and
   /// subtraction required to calculate a remainder from division are free. This

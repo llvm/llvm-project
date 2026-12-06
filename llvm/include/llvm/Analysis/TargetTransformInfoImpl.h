@@ -457,6 +457,8 @@ public:
 
   virtual bool enableOrderedReductions() const { return false; }
 
+  virtual bool preferLatencyCostForOrderedReductions() const { return false; }
+
   virtual bool hasDivRemOp(Type *DataType, bool IsSigned) const {
     return false;
   }
