@@ -77,7 +77,7 @@ TripletResult IR2VecTool::generateTriplets(const Function &F) const {
       if (isa<PseudoProbeInst>(I))
         continue;
       unsigned Opcode = Vocabulary::getIndex(I.getOpcode());
-      unsigned TypeID = Vocabulary::getIndex(I.getType()->getTypeID());
+      unsigned TypeID = Vocabulary::getIndex(*I.getType());
 
       // Add "Next" relationship with previous instruction
       if (HasPrevOpcode) {
@@ -111,12 +111,9 @@ TripletResult IR2VecTool::generateTriplets(const Function &F) const {
         unsigned RelationID = ArgRelation + ArgIndex;
         Result.Triplets.push_back({Opcode, OperandID, RelationID});
 
-        LLVM_DEBUG({
-          StringRef OperandStr = Vocabulary::getVocabKeyForOperandKind(
-              Vocabulary::getOperandKind(U.get()));
-          dbgs() << Vocabulary::getVocabKeyForOpcode(Opcode + 1) << '\t'
-                 << OperandStr << '\t' << "Arg" << ArgIndex << '\n';
-        });
+        LLVM_DEBUG(dbgs() << Vocabulary::getVocabKeyForOpcode(Opcode + 1)
+                          << '\t' << Vocabulary::getStringKey(OperandID) << '\t'
+                          << "Arg" << ArgIndex << '\n');
 
         ++ArgIndex;
       }
@@ -157,7 +154,7 @@ void IR2VecTool::writeTripletsToStream(raw_ostream &OS) const {
 }
 
 EntityList IR2VecTool::collectEntityMappings() {
-  auto EntityLen = Vocabulary::getCanonicalSize();
+  auto EntityLen = Vocabulary::getNumEntities();
   EntityList Result;
   for (unsigned EntityID = 0; EntityID < EntityLen; ++EntityID)
     Result.push_back(Vocabulary::getStringKey(EntityID).str());
