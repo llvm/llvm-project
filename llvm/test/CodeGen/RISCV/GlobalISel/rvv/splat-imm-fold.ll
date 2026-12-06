@@ -149,3 +149,43 @@ define <vscale x 4 x i1> @icmp_eq_imm_100(<vscale x 4 x i32> %x) {
   %r = icmp eq <vscale x 4 x i32> %x, splat (i32 100)
   ret <vscale x 4 x i1> %r
 }
+
+define <vscale x 4 x i32> @shl_imm_3(<vscale x 4 x i32> %x) {
+; CHECK-LABEL: shl_imm_3:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vsll.vi v8, v8, 3
+; CHECK-NEXT:    ret
+  %r = shl <vscale x 4 x i32> %x, splat (i32 3)
+  ret <vscale x 4 x i32> %r
+}
+
+define <vscale x 4 x i32> @lshr_imm_31(<vscale x 4 x i32> %x) {
+; CHECK-LABEL: lshr_imm_31:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vsrl.vi v8, v8, 31
+; CHECK-NEXT:    ret
+  %r = lshr <vscale x 4 x i32> %x, splat (i32 31)
+  ret <vscale x 4 x i32> %r
+}
+
+define <vscale x 4 x i32> @ashr_imm_7(<vscale x 4 x i32> %x) {
+; CHECK-LABEL: ashr_imm_7:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vsra.vi v8, v8, 7
+; CHECK-NEXT:    ret
+  %r = ashr <vscale x 4 x i32> %x, splat (i32 7)
+  ret <vscale x 4 x i32> %r
+}
+
+define <vscale x 8 x i8> @shl_imm_nxv8i8_7(<vscale x 8 x i8> %x) {
+; CHECK-LABEL: shl_imm_nxv8i8_7:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e8, m1, ta, ma
+; CHECK-NEXT:    vsll.vi v8, v8, 7
+; CHECK-NEXT:    ret
+  %r = shl <vscale x 8 x i8> %x, splat (i8 7)
+  ret <vscale x 8 x i8> %r
+}
