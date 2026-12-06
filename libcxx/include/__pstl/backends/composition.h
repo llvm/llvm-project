@@ -6,8 +6,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-#ifndef _LIBCPP___PSTL_BACKENDS_DEFAULT_H
-#define _LIBCPP___PSTL_BACKENDS_DEFAULT_H
+#ifndef _LIBCPP___PSTL_BACKENDS_COMPOSITION_H
+#define _LIBCPP___PSTL_BACKENDS_COMPOSITION_H
 
 #include <__algorithm/adjacent_find.h>
 #include <__algorithm/copy_n.h>
@@ -184,7 +184,7 @@ namespace __pstl {
 // find_if family
 //////////////////////////////////////////////////////////////
 template <class _ExecutionPolicy>
-struct __find<__default_backend_tag, _ExecutionPolicy> {
+struct __find<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _Tp>
   [[nodiscard]] optional<_ForwardIterator>
   operator()(_Policy&& __policy, _ForwardIterator __first, _ForwardIterator __last, const _Tp& __value) const noexcept {
@@ -197,7 +197,7 @@ struct __find<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __find_if_not<__default_backend_tag, _ExecutionPolicy> {
+struct __find_if_not<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _Pred>
   [[nodiscard]] optional<_ForwardIterator>
   operator()(_Policy&& __policy, _ForwardIterator __first, _ForwardIterator __last, _Pred&& __pred) const noexcept {
@@ -207,7 +207,7 @@ struct __find_if_not<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __any_of<__default_backend_tag, _ExecutionPolicy> {
+struct __any_of<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _Pred>
   [[nodiscard]] optional<bool>
   operator()(_Policy&& __policy, _ForwardIterator __first, _ForwardIterator __last, _Pred&& __pred) const noexcept {
@@ -220,7 +220,7 @@ struct __any_of<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __all_of<__default_backend_tag, _ExecutionPolicy> {
+struct __all_of<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _Pred>
   [[nodiscard]] optional<bool>
   operator()(_Policy&& __policy, _ForwardIterator __first, _ForwardIterator __last, _Pred&& __pred) const noexcept {
@@ -235,7 +235,7 @@ struct __all_of<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __none_of<__default_backend_tag, _ExecutionPolicy> {
+struct __none_of<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _Pred>
   [[nodiscard]] optional<bool>
   operator()(_Policy&& __policy, _ForwardIterator __first, _ForwardIterator __last, _Pred&& __pred) const noexcept {
@@ -248,7 +248,7 @@ struct __none_of<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __is_partitioned<__default_backend_tag, _ExecutionPolicy> {
+struct __is_partitioned<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _Pred>
   [[nodiscard]] optional<bool>
   operator()(_Policy&& __policy, _ForwardIterator __first, _ForwardIterator __last, _Pred&& __pred) const noexcept {
@@ -267,7 +267,7 @@ struct __is_partitioned<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __find_first_of<__default_backend_tag, _ExecutionPolicy> {
+struct __find_first_of<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator1, class _ForwardIterator2, class _Predicate>
   [[nodiscard]] optional<_ForwardIterator1>
   operator()(_Policy&& __policy,
@@ -295,7 +295,7 @@ struct __find_first_of<__default_backend_tag, _ExecutionPolicy> {
 //////////////////////////////////////////////////////////////
 
 template <class _ExecutionPolicy>
-struct __max_element<__default_backend_tag, _ExecutionPolicy> {
+struct __max_element<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _Compare>
   optional<_ForwardIterator>
   operator()(_Policy&& __policy, _ForwardIterator __first, _ForwardIterator __last, _Compare __comp) const noexcept {
@@ -315,7 +315,7 @@ struct __max_element<__default_backend_tag, _ExecutionPolicy> {
 //////////////////////////////////////////////////////////////
 
 template <class _ExecutionPolicy>
-struct __lexicographical_compare<__default_backend_tag, _ExecutionPolicy> {
+struct __lexicographical_compare<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator1, class _ForwardIterator2, class _Comp>
   [[nodiscard]] optional<bool>
   operator()(_Policy&& __policy,
@@ -342,7 +342,7 @@ struct __lexicographical_compare<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __mismatch_3leg<__default_backend_tag, _ExecutionPolicy> {
+struct __mismatch_3leg<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator1, class _ForwardIterator2, class _Comp>
   optional<pair<_ForwardIterator1, _ForwardIterator2>>
   operator()(_Policy&& __policy,
@@ -370,7 +370,7 @@ struct __mismatch_3leg<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __adjacent_find<__default_backend_tag, _ExecutionPolicy> {
+struct __adjacent_find<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _BinaryPredicate>
   optional<_ForwardIterator>
   operator()(_Policy&& __policy, _ForwardIterator __first, _ForwardIterator __last, _BinaryPredicate __predicate)
@@ -412,7 +412,7 @@ struct __adjacent_find<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __is_heap<__default_backend_tag, _ExecutionPolicy> {
+struct __is_heap<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _RandomAccessIterator, class _Comp>
   [[nodiscard]] optional<bool> operator()(
       _Policy&& __policy, _RandomAccessIterator __first, _RandomAccessIterator __last, _Comp&& __comp) const noexcept {
@@ -426,7 +426,7 @@ struct __is_heap<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __is_sorted_until<__default_backend_tag, _ExecutionPolicy> {
+struct __is_sorted_until<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _Comp>
   optional<_ForwardIterator>
   operator()(_Policy&& __policy, _ForwardIterator __first, _ForwardIterator __last, _Comp&& __comp) const noexcept {
@@ -448,7 +448,7 @@ struct __is_sorted_until<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __is_sorted<__default_backend_tag, _ExecutionPolicy> {
+struct __is_sorted<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _Comp>
   [[nodiscard]] optional<bool>
   operator()(_Policy&& __policy, _ForwardIterator __first, _ForwardIterator __last, _Comp&& __comp) const noexcept {
@@ -466,7 +466,7 @@ struct __is_sorted<__default_backend_tag, _ExecutionPolicy> {
 //////////////////////////////////////////////////////////////
 
 template <class _ExecutionPolicy>
-struct __destroy<__default_backend_tag, _ExecutionPolicy> {
+struct __destroy<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator>
   optional<__empty> operator()(_Policy&& __policy, _ForwardIterator __first, _ForwardIterator __last) const noexcept {
     using _ForEach = __dispatch<__for_each, __current_configuration, _ExecutionPolicy>;
@@ -478,7 +478,7 @@ struct __destroy<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __destroy_n<__default_backend_tag, _ExecutionPolicy> {
+struct __destroy_n<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _Size>
   optional<_ForwardIterator> operator()(_Policy&& __policy, _ForwardIterator __first, _Size __n) const noexcept {
     using _ForEachN = __dispatch<__for_each_n, __current_configuration, _ExecutionPolicy>;
@@ -490,7 +490,7 @@ struct __destroy_n<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __for_each_n<__default_backend_tag, _ExecutionPolicy> {
+struct __for_each_n<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _Size, class _Function>
   [[nodiscard]] optional<_ForwardIterator>
   operator()(_Policy&& __policy, _ForwardIterator __first, _Size __size, _Function __func) const noexcept {
@@ -510,7 +510,7 @@ struct __for_each_n<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __fill<__default_backend_tag, _ExecutionPolicy> {
+struct __fill<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _Tp>
   [[nodiscard]] optional<__empty>
   operator()(_Policy&& __policy, _ForwardIterator __first, _ForwardIterator __last, _Tp const& __value) const noexcept {
@@ -521,7 +521,7 @@ struct __fill<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __fill_n<__default_backend_tag, _ExecutionPolicy> {
+struct __fill_n<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _Size, class _Tp>
   [[nodiscard]] optional<_ForwardIterator>
   operator()(_Policy&& __policy, _ForwardIterator __first, _Size __n, _Tp const& __value) const noexcept {
@@ -537,7 +537,7 @@ struct __fill_n<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __replace<__default_backend_tag, _ExecutionPolicy> {
+struct __replace<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _Tp>
   [[nodiscard]] optional<__empty>
   operator()(_Policy&& __policy, _ForwardIterator __first, _ForwardIterator __last, _Tp const& __old, _Tp const& __new)
@@ -550,7 +550,7 @@ struct __replace<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __replace_if<__default_backend_tag, _ExecutionPolicy> {
+struct __replace_if<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _Pred, class _Tp>
   [[nodiscard]] optional<__empty> operator()(
       _Policy&& __policy, _ForwardIterator __first, _ForwardIterator __last, _Pred&& __pred, _Tp const& __new_value)
@@ -565,7 +565,7 @@ struct __replace_if<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __generate<__default_backend_tag, _ExecutionPolicy> {
+struct __generate<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _Generator>
   [[nodiscard]] optional<__empty>
   operator()(_Policy&& __policy, _ForwardIterator __first, _ForwardIterator __last, _Generator&& __gen) const noexcept {
@@ -576,7 +576,7 @@ struct __generate<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __generate_n<__default_backend_tag, _ExecutionPolicy> {
+struct __generate_n<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _Size, class _Generator>
   [[nodiscard]] optional<_ForwardIterator>
   operator()(_Policy&& __policy, _ForwardIterator __first, _Size __n, _Generator&& __gen) const noexcept {
@@ -587,7 +587,7 @@ struct __generate_n<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __uninitialized_default_construct<__default_backend_tag, _ExecutionPolicy> {
+struct __uninitialized_default_construct<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator>
   [[nodiscard]] optional<__empty>
   operator()(_Policy&& __policy, _ForwardIterator __first, _ForwardIterator __last) const noexcept {
@@ -601,7 +601,7 @@ struct __uninitialized_default_construct<__default_backend_tag, _ExecutionPolicy
 };
 
 template <class _ExecutionPolicy>
-struct __uninitialized_default_construct_n<__default_backend_tag, _ExecutionPolicy> {
+struct __uninitialized_default_construct_n<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _Size>
   [[nodiscard]] optional<_ForwardIterator>
   operator()(_Policy&& __policy, _ForwardIterator __first, _Size __n) const noexcept {
@@ -615,7 +615,7 @@ struct __uninitialized_default_construct_n<__default_backend_tag, _ExecutionPoli
 };
 
 template <class _ExecutionPolicy>
-struct __uninitialized_value_construct<__default_backend_tag, _ExecutionPolicy> {
+struct __uninitialized_value_construct<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator>
   [[nodiscard]] optional<__empty>
   operator()(_Policy&& __policy, _ForwardIterator __first, _ForwardIterator __last) const noexcept {
@@ -629,7 +629,7 @@ struct __uninitialized_value_construct<__default_backend_tag, _ExecutionPolicy> 
 };
 
 template <class _ExecutionPolicy>
-struct __uninitialized_value_construct_n<__default_backend_tag, _ExecutionPolicy> {
+struct __uninitialized_value_construct_n<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _Size>
   [[nodiscard]] optional<_ForwardIterator>
   operator()(_Policy&& __policy, _ForwardIterator __first, _Size __n) const noexcept {
@@ -643,7 +643,7 @@ struct __uninitialized_value_construct_n<__default_backend_tag, _ExecutionPolicy
 };
 
 template <class _ExecutionPolicy>
-struct __uninitialized_fill<__default_backend_tag, _ExecutionPolicy> {
+struct __uninitialized_fill<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _Tp>
   [[nodiscard]] optional<__empty>
   operator()(_Policy&& __policy, _ForwardIterator __first, _ForwardIterator __last, const _Tp& __value) const noexcept {
@@ -657,7 +657,7 @@ struct __uninitialized_fill<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __uninitialized_fill_n<__default_backend_tag, _ExecutionPolicy> {
+struct __uninitialized_fill_n<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _Size, class _Tp>
   [[nodiscard]] optional<_ForwardIterator>
   operator()(_Policy&& __policy, _ForwardIterator __first, _Size __n, const _Tp& __value) const noexcept {
@@ -674,7 +674,7 @@ struct __uninitialized_fill_n<__default_backend_tag, _ExecutionPolicy> {
 // stable_sort family
 //////////////////////////////////////////////////////////////
 template <class _ExecutionPolicy>
-struct __sort<__default_backend_tag, _ExecutionPolicy> {
+struct __sort<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _RandomAccessIterator, class _Comp>
   optional<__empty> operator()(
       _Policy&& __policy, _RandomAccessIterator __first, _RandomAccessIterator __last, _Comp&& __comp) const noexcept {
@@ -687,7 +687,7 @@ struct __sort<__default_backend_tag, _ExecutionPolicy> {
 // transform_reduce family
 //////////////////////////////////////////////////////////////
 template <class _ExecutionPolicy>
-struct __count_if<__default_backend_tag, _ExecutionPolicy> {
+struct __count_if<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _Predicate>
   [[nodiscard]] optional<__iterator_difference_type<_ForwardIterator>> operator()(
       _Policy&& __policy, _ForwardIterator __first, _ForwardIterator __last, _Predicate&& __pred) const noexcept {
@@ -702,7 +702,7 @@ struct __count_if<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __count<__default_backend_tag, _ExecutionPolicy> {
+struct __count<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _Tp>
   [[nodiscard]] optional<__iterator_difference_type<_ForwardIterator>>
   operator()(_Policy&& __policy, _ForwardIterator __first, _ForwardIterator __last, _Tp const& __value) const noexcept {
@@ -715,7 +715,7 @@ struct __count<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __equal_3leg<__default_backend_tag, _ExecutionPolicy> {
+struct __equal_3leg<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator1, class _ForwardIterator2, class _Predicate>
   [[nodiscard]] optional<bool>
   operator()(_Policy&& __policy,
@@ -736,7 +736,7 @@ struct __equal_3leg<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __equal<__default_backend_tag, _ExecutionPolicy> {
+struct __equal<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator1, class _ForwardIterator2, class _Predicate>
   [[nodiscard]] optional<bool>
   operator()(_Policy&& __policy,
@@ -766,7 +766,7 @@ struct __equal<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __reduce<__default_backend_tag, _ExecutionPolicy> {
+struct __reduce<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _Tp, class _BinaryOperation>
   [[nodiscard]] optional<_Tp>
   operator()(_Policy&& __policy, _ForwardIterator __first, _ForwardIterator __last, _Tp __init, _BinaryOperation&& __op)
@@ -786,7 +786,7 @@ struct __reduce<__default_backend_tag, _ExecutionPolicy> {
 // transform family
 //////////////////////////////////////////////////////////////
 template <class _ExecutionPolicy>
-struct __replace_copy_if<__default_backend_tag, _ExecutionPolicy> {
+struct __replace_copy_if<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _ForwardOutIterator, class _Pred, class _Tp>
   [[nodiscard]] optional<__empty>
   operator()(_Policy&& __policy,
@@ -808,7 +808,7 @@ struct __replace_copy_if<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __replace_copy<__default_backend_tag, _ExecutionPolicy> {
+struct __replace_copy<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _ForwardOutIterator, class _Tp>
   [[nodiscard]] optional<__empty>
   operator()(_Policy&& __policy,
@@ -834,7 +834,7 @@ struct __replace_copy<__default_backend_tag, _ExecutionPolicy> {
 //       in that case for the execution::par part, or whether we actually want
 //       to run everything serially in that case.
 template <class _ExecutionPolicy>
-struct __move<__default_backend_tag, _ExecutionPolicy> {
+struct __move<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _ForwardOutIterator>
   [[nodiscard]] optional<_ForwardOutIterator>
   operator()(_Policy&& __policy, _ForwardIterator __first, _ForwardIterator __last, _ForwardOutIterator __out_it)
@@ -848,7 +848,7 @@ struct __move<__default_backend_tag, _ExecutionPolicy> {
 
 // TODO: Use the std::copy/move shenanigans to forward to std::memmove
 template <class _ExecutionPolicy>
-struct __copy<__default_backend_tag, _ExecutionPolicy> {
+struct __copy<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _ForwardOutIterator>
   [[nodiscard]] optional<_ForwardOutIterator>
   operator()(_Policy&& __policy, _ForwardIterator __first, _ForwardIterator __last, _ForwardOutIterator __out_it)
@@ -859,7 +859,7 @@ struct __copy<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __copy_n<__default_backend_tag, _ExecutionPolicy> {
+struct __copy_n<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _Size, class _ForwardOutIterator>
   [[nodiscard]] optional<_ForwardOutIterator>
   operator()(_Policy&& __policy, _ForwardIterator __first, _Size __n, _ForwardOutIterator __out_it) const noexcept {
@@ -875,7 +875,7 @@ struct __copy_n<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __rotate_copy<__default_backend_tag, _ExecutionPolicy> {
+struct __rotate_copy<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _ForwardOutIterator>
   [[nodiscard]] optional<_ForwardOutIterator>
   operator()(_Policy&& __policy,
@@ -892,7 +892,7 @@ struct __rotate_copy<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __reverse_copy<__default_backend_tag, _ExecutionPolicy> {
+struct __reverse_copy<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _BidirectionalIterator, class _ForwardIterator>
   [[nodiscard]] optional<_ForwardIterator>
   operator()(_Policy&& __policy,
@@ -908,7 +908,7 @@ struct __reverse_copy<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __adjacent_difference<__default_backend_tag, _ExecutionPolicy> {
+struct __adjacent_difference<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator1, class _ForwardIterator2, class _BinaryOperation>
   [[nodiscard]] optional<_ForwardIterator2>
   operator()(_Policy&& __policy,
@@ -941,7 +941,7 @@ struct __adjacent_difference<__default_backend_tag, _ExecutionPolicy> {
 //////////////////////////////////////////////////////////////
 
 template <class _ExecutionPolicy>
-struct __uninitialized_copy_n<__default_backend_tag, _ExecutionPolicy> {
+struct __uninitialized_copy_n<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator1, class _Size, class _ForwardIterator2>
   optional<_ForwardIterator2>
   operator()(_Policy&& __policy, _ForwardIterator1 __first, _Size __n, _ForwardIterator2 __result) const noexcept {
@@ -961,7 +961,7 @@ struct __uninitialized_copy_n<__default_backend_tag, _ExecutionPolicy> {
 //////////////////////////////////////////////////////////////
 
 template <class _ExecutionPolicy>
-struct __uninitialized_move_n<__default_backend_tag, _ExecutionPolicy> {
+struct __uninitialized_move_n<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator1, class _Size, class _ForwardIterator2>
   optional<pair<_ForwardIterator1, _ForwardIterator2>>
   operator()(_Policy&& __policy, _ForwardIterator1 __first, _Size __n, _ForwardIterator2 __result) const noexcept {
@@ -984,7 +984,7 @@ struct __uninitialized_move_n<__default_backend_tag, _ExecutionPolicy> {
 //////////////////////////////////////////////////////////////
 
 template <class _ExecutionPolicy>
-struct __inclusive_scan<__default_backend_tag, _ExecutionPolicy> {
+struct __inclusive_scan<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator1, class _ForwardIterator2, class _BinaryOperation>
   [[nodiscard]] optional<_ForwardIterator2>
   operator()(_Policy&& __policy,
@@ -999,7 +999,7 @@ struct __inclusive_scan<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __inclusive_scan_init<__default_backend_tag, _ExecutionPolicy> {
+struct __inclusive_scan_init<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator1, class _ForwardIterator2, class _BinaryOperation, class _Tp>
   [[nodiscard]] optional<_ForwardIterator2>
   operator()(_Policy&& __policy,
@@ -1022,7 +1022,7 @@ struct __inclusive_scan_init<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __transform_inclusive_scan<__default_backend_tag, _ExecutionPolicy> {
+struct __transform_inclusive_scan<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy,
             class _ForwardIterator1,
             class _ForwardIterator2,
@@ -1060,7 +1060,7 @@ struct __transform_inclusive_scan<__default_backend_tag, _ExecutionPolicy> {
 //////////////////////////////////////////////////////////////
 
 template <class _ExecutionPolicy>
-struct __remove_copy<__default_backend_tag, _ExecutionPolicy> {
+struct __remove_copy<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _ForwardOutIterator, class _Tp>
   [[nodiscard]] optional<_ForwardOutIterator>
   operator()(_Policy&& __policy,
@@ -1077,7 +1077,7 @@ struct __remove_copy<__default_backend_tag, _ExecutionPolicy> {
 };
 
 template <class _ExecutionPolicy>
-struct __remove_copy_if<__default_backend_tag, _ExecutionPolicy> {
+struct __remove_copy_if<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _ForwardOutIterator, class _Pred>
   [[nodiscard]] optional<_ForwardOutIterator>
   operator()(_Policy&& __policy,
@@ -1096,7 +1096,7 @@ struct __remove_copy_if<__default_backend_tag, _ExecutionPolicy> {
 //////////////////////////////////////////////////////////////
 
 template <class _ExecutionPolicy>
-struct __remove<__default_backend_tag, _ExecutionPolicy> {
+struct __remove<__composition_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator, class _Tp>
   [[nodiscard]] optional<_ForwardIterator>
   operator()(_Policy&& __policy, _ForwardIterator __first, _ForwardIterator __last, const _Tp& __value) const noexcept {
@@ -1115,4 +1115,4 @@ _LIBCPP_END_NAMESPACE_STD
 
 _LIBCPP_POP_MACROS
 
-#endif // _LIBCPP___PSTL_BACKENDS_DEFAULT_H
+#endif // _LIBCPP___PSTL_BACKENDS_COMPOSITION_H
