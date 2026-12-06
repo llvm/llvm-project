@@ -63,7 +63,7 @@ struct ForEachPairImpl {
 
 template <class... Ts, class... Us, class Functor>
 TEST_CONSTEXPR_CXX14 void for_each_pair(type_list<Ts...>, type_list<Us...> us, Functor f) {
-  ForEachPairImpl<Ts...>{}(us, f);
+  ForEachPairImpl<Ts...>()(us, f);
 }
 
 template <class... Ts, class... Us, class Functor>
