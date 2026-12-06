@@ -226,6 +226,64 @@ KnownFPClass KnownFPClass::canonicalize(const KnownFPClass &KnownSrc,
   return Known;
 }
 
+KnownFPClass KnownFPClass::itofp(bool IsSigned, FPClassTest InterestedClasses,
+                                 function_ref<KnownBits(void)> ComputeKnownBits,
+                                 const fltSemantics &FltSemantics) {
+  KnownFPClass Known;
+
+  // Cannot produce nan
+  Known.knownNot(fcNan);
+
+  // Integers cannot be subnormal
+  Known.knownNot(fcSubnormal);
+
+  // sitofp and uitofp turn into +0.0 for zero.
+  Known.knownNot(fcNegZero);
+
+  // UIToFP is always non-negative regardless of known bits.
+  if (!IsSigned)
+    Known.signBitMustBeZero();
+
+  // Only compute known bits if we can learn something useful from them.
+  if (!(InterestedClasses & (fcPosZero | fcNormal | fcInf)))
+    return Known;
+
+  KnownBits IntKnown = ComputeKnownBits();
+
+  // If the integer is non-zero, the result cannot be +0.0
+  if (IntKnown.isNonZero())
+    Known.knownNot(fcPosZero);
+
+  if (IsSigned) {
+    // If the signed integer is known non-negative, the result is
+    // non-negative. If the signed integer is known negative, the result is
+    // negative.
+    if (IntKnown.isNonNegative())
+      Known.signBitMustBeZero();
+    else if (IntKnown.isNegative())
+      Known.signBitMustBeOne();
+  }
+
+  // Guard kept for ilogb()
+  if (InterestedClasses & fcInf) {
+    // Get width of largest magnitude integer known.
+    // This still works for a signed minimum value because the largest FP
+    // value is scaled by some fraction close to 2.0 (1.0 + 0.xxxx).
+    int IntSize = IntKnown.getBitWidth();
+    if (!IsSigned)
+      IntSize -= IntKnown.countMinLeadingZeros();
+    else
+      IntSize -= IntKnown.countMinSignBits();
+
+    // If the exponent of the largest finite FP value can hold the largest
+    // integer, the result of the cast must be finite.
+    if (ilogb(APFloat::getLargest(FltSemantics)) >= IntSize)
+      Known.knownNot(fcInf);
+  }
+
+  return Known;
+}
+
 KnownFPClass KnownFPClass::bitcast(const fltSemantics &FltSemantics,
                                    const KnownBits &Bits) {
   assert(FltSemantics.sizeInBits == Bits.getBitWidth() &&

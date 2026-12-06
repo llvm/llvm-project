@@ -6370,6 +6370,17 @@ KnownFPClass SelectionDAG::computeKnownFPClass(SDValue Op,
     Known = computeKnownFPClass(Op.getOperand(0), InterestedClasses, Depth + 1);
     break;
   }
+  case ISD::SINT_TO_FP:
+  case ISD::UINT_TO_FP: {
+    Known = KnownFPClass::itofp(
+        Op.getOpcode() == ISD::SINT_TO_FP, InterestedClasses,
+        [&Op, DemandedElts, Depth, this]() {
+          return this->computeKnownBits(Op.getOperand(0), DemandedElts,
+                                        Depth + 1);
+        },
+        Op.getValueType().getScalarType().getFltSemantics());
+    break;
+  }
   case ISD::BITCAST: {
     // FIXME: It should not be necessary to check for an elementwise bitcast.
     // If a bitcast is not elementwise between vector / scalar types,
