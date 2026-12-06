@@ -390,13 +390,13 @@ for.end:
 ; of %tmp2:
 ;
 ; Cost of %tmp2:
-;   (udiv(2) + extractelement(4) + insertelement(4)) / 2 = 5
+;   (udiv(2) + extractelement(4)) / 2 = 3
 ; Cost of %tmp3, including extracting the lanes of %tmp2:
 ;   (udiv(2) + extractelement(4) + insertelement(4)) / 4 = 2.5
 ;
 ; CHECK:   Scalarizing and predicating: %tmp2 = udiv i32 %tmp1, %x
 ; CHECK:   Scalarizing and predicating: %tmp3 = udiv i32 %tmp2, %y
-; CHECK:   Cost of 5 for VF 2: REPLICATE ir<%tmp2> = udiv ir<%tmp1>, ir<%x>{{$}}
+; CHECK:   Cost of 3 for VF 2: REPLICATE ir<%tmp2> = udiv ir<%tmp1>, ir<%x>{{$}}
 ; DEFAULT:    Cost of 2.5 for VF 2: REPLICATE ir<%tmp3> = udiv vp<{{.+}}>, ir<%y> (S->V)
 ; VPLAN: Cost of 1.5 for VF 2: REPLICATE ir<%tmp3> = udiv vp<{{.+}}>, ir<%y> (S->V)
 ;
@@ -522,13 +522,13 @@ for.end:
 ; is not packed. We compute the costs as:
 ;
 ; Cost of %tmp2:
-;   (udiv(2) + extractelement(4) + insertelement(4)) / 2 = 5
+;   (udiv(2) + extractelement(4)) / 2 = 3
 ; Cost of %tmp3:
 ;   call(20) + insertelement(4) = 24
 ;
 ; CHECK: Scalarizing: %tmp3 = call i32 @foo(i32 %tmp2)
 ; CHECK: Scalarizing and predicating: %tmp2 = udiv i32 %tmp1, %x
-; CHECK: Cost of 5 for VF 2: REPLICATE ir<%tmp2> = udiv ir<%tmp1>, ir<%x>{{$}}
+; CHECK: Cost of 3 for VF 2: REPLICATE ir<%tmp2> = udiv ir<%tmp1>, ir<%x>{{$}}
 ; CHECK: Cost of 24 for VF 2: REPLICATE ir<%tmp3> = call @foo(vp<{{.+}}>)
 ;
 define void @predicated_udiv_used_by_call_no_vector_user(ptr %a, i1 %c, i32 %x, i64 %n) {
