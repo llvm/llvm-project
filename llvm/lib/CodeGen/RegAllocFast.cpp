@@ -32,6 +32,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/SparseSet.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
@@ -1281,7 +1282,7 @@ bool RegAllocFastImpl::lowerTiedUse(MachineInstr &MI, MachineOperand &MO,
       return false;
     }
     allocVirtReg(MI, LR, Register(), false);
-    // The def phase marked DefReg used in MI, so allocVirtReg skips it.
+    // The def phase reserved DefReg, so allocVirtReg skips it.
     assert((LR.Error || !TRI->regsOverlap(LR.PhysReg, DefReg)) &&
            "copy source overlaps the tied def");
   }
@@ -1316,8 +1317,10 @@ bool RegAllocFastImpl::lowerTiedUse(MachineInstr &MI, MachineOperand &MO,
     }
   }
 
-  // The free-defs step skips tied defs, so DefReg still holds the def.
+  // The free-defs step skips tied defs, so DefReg still holds the def. Keep the
+  // remaining uses off DefReg, which the copy overwrites.
   freePhysReg(DefReg);
+  markRegUsedInInstr(DefReg);
   return true;
 }
 

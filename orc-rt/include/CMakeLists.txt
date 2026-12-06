@@ -19,6 +19,7 @@ set(ORC_RT_HEADERS
     orc-rt/bedrock/ExecutorProcessInfo.h
     orc-rt/bedrock/InProcessControllerAccess.h
     orc-rt/bedrock/NativeDylibManager.h
+    orc-rt/bedrock/LoaderEngine.h
     orc-rt/bedrock/QueueingRunner.h
     orc-rt/bedrock/Service.h
     orc-rt/bedrock/Session.h
@@ -29,6 +30,7 @@ set(ORC_RT_HEADERS
     orc-rt/bedrock/sps/AllSPSCI.h
     orc-rt/bedrock/sps/CallSPSCI.h
     orc-rt/bedrock/sps/GDBJITRegistrarSPSCI.h
+    orc-rt/bedrock/sps/LoaderEngineSPSCI.h
     orc-rt/bedrock/sps/LookupInJITDylibSPS.h
     orc-rt/bedrock/sps/MemoryAccessSPSCI.h
     orc-rt/bedrock/sps/NativeDylibManagerSPSCI.h
@@ -97,28 +99,27 @@ if (APPLE)
   )
 endif()
 
-# Add generated config header
-set(ORC_RT_GENERATED_HEADERS
+# The generated config header lives in the build tree. The file set below
+# installs it at orc-rt-c/config.h, its path relative to the binary-dir base.
+list(APPEND ORC_RT_HEADERS
     ${CMAKE_CURRENT_BINARY_DIR}/orc-rt-c/config.h
 )
 
-# TODO: Switch to filesets when we move to cmake-3.23.
+# The file set's base dirs supply the include paths, both for the build and
+# for the installed tree, and its headers install at their paths relative to
+# those base dirs, preserving the directory structure.
 add_library(orc-rt-headers INTERFACE)
-target_include_directories(orc-rt-headers INTERFACE
-    $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
-    $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/include>
-    $<INSTALL_INTERFACE:include>
-)
-set_property(TARGET orc-rt-headers
-    PROPERTY PUBLIC_HEADER ${ORC_RT_HEADERS} ${ORC_RT_GENERATED_HEADERS}
+target_sources(orc-rt-headers
+  INTERFACE
+    FILE_SET HEADERS
+    BASE_DIRS
+      ${CMAKE_CURRENT_SOURCE_DIR}
+      ${CMAKE_CURRENT_BINARY_DIR}
+    FILES
+      ${ORC_RT_HEADERS}
 )
 install(TARGETS orc-rt-headers
-    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/
-    COMPONENT OrcRT_Development
-)
-
-# Install generated config header
-install(FILES ${ORC_RT_GENERATED_HEADERS}
-    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/orc-rt-c/
+  FILE_SET HEADERS
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
     COMPONENT OrcRT_Development
 )
