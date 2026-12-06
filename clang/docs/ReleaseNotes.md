@@ -262,6 +262,15 @@ features cannot lower the translation-unit ABI level;
   behavior can be restored with `-fmodulemap-allow-subdirectory-search`,
   which will be removed in a future release.
 
+- Clang now prefers GCC installation directories with a matching libstdc++
+  include directory. If multiple versions of GCC are installed for the same
+  target triple within a library directory, Clang now selects the one with the
+  largest version for which a libstdc++ include directory exists. If there is
+  no such installation, the one with the largest version is selected as before.
+  Use `--gcc-install-dir=` to select a specific installation if necessary.
+  `-Wgcc-install-dir-libstdcxx` is deprecated and will be removed in a future
+  version of Clang.
+
 ### Clang Python Bindings Potentially Breaking Changes
 
 - `CompletionChunkKind` instance's `__str__` representation has been adapted to be consistent with other enums in the library.
