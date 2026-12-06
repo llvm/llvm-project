@@ -426,40 +426,56 @@ void ModuleList::ReplaceEquivalent(
     const ModuleSP &module_sp,
     llvm::SmallVectorImpl<lldb::ModuleSP> *old_modules) {
   if (module_sp) {
-    std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
+    llvm::SmallVector<ModuleSP, 1> removed_modules;
+    {
+      std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
 
-    // First remove any equivalent modules. Equivalent modules are modules
-    // whose path, platform path and architecture match.
-    ModuleSpec equivalent_module_spec(module_sp->GetFileSpec(),
-                                      module_sp->GetArchitecture());
-    equivalent_module_spec.GetPlatformFileSpec() =
-        module_sp->GetPlatformFileSpec();
+      // First remove any equivalent modules. Equivalent modules are modules
+      // whose path, platform path and architecture match.
+      ModuleSpec equivalent_module_spec(module_sp->GetFileSpec(),
+                                        module_sp->GetArchitecture());
+      equivalent_module_spec.GetPlatformFileSpec() =
+          module_sp->GetPlatformFileSpec();
 
-    size_t idx = 0;
-    while (idx < m_modules.size()) {
-      ModuleSP test_module_sp(m_modules[idx]);
-      if (test_module_sp->MatchesModuleSpec(equivalent_module_spec)) {
-        if (old_modules)
-          old_modules->push_back(test_module_sp);
-        RemoveImpl(m_modules.begin() + idx);
-      } else {
-        ++idx;
+      size_t idx = 0;
+      while (idx < m_modules.size()) {
+        ModuleSP test_module_sp(m_modules[idx]);
+        if (test_module_sp->MatchesModuleSpec(equivalent_module_spec)) {
+          if (old_modules)
+            old_modules->push_back(test_module_sp);
+          removed_modules.push_back(test_module_sp);
+          RemoveImpl(m_modules.begin() + idx, /*use_notifier=*/false);
+        } else {
+          ++idx;
+        }
       }
+      // Now add the new module to the list
+      AppendImpl(module_sp, /*use_notifier=*/false);
     }
-    // Now add the new module to the list
-    Append(module_sp);
+    // Release the mutex before calling the notifier to avoid deadlock.
+    if (m_notifier) {
+      for (const ModuleSP &removed_module_sp : removed_modules)
+        m_notifier->NotifyModuleRemoved(*this, removed_module_sp);
+      m_notifier->NotifyModuleAdded(*this, module_sp);
+    }
   }
 }
 
 bool ModuleList::AppendIfNeeded(const ModuleSP &new_module, bool notify) {
   if (new_module) {
-    std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
-    for (const ModuleSP &module_sp : m_modules) {
-      if (module_sp.get() == new_module.get())
-        return false; // Already in the list
+    {
+      std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
+      for (const ModuleSP &module_sp : m_modules) {
+        if (module_sp.get() == new_module.get())
+          return false; // Already in the list
+      }
+      // Only push module_sp on the list if it wasn't already in there.
+      AppendImpl(new_module, /*use_notifier=*/false);
     }
-    // Only push module_sp on the list if it wasn't already in there.
-    Append(new_module, notify);
+    // Release the mutex before calling the notifier to avoid deadlock.
+    // NotifyModuleAdded should be thread-safe.
+    if (notify && m_notifier)
+      m_notifier->NotifyModuleAdded(*this, new_module);
     return true;
   }
   return false;
@@ -481,16 +497,22 @@ bool ModuleList::AppendIfNeeded(const ModuleList &module_list) {
 
 bool ModuleList::RemoveImpl(const ModuleSP &module_sp, bool use_notifier) {
   if (module_sp) {
-    std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
-    collection::iterator pos, end = m_modules.end();
-    for (pos = m_modules.begin(); pos != end; ++pos) {
-      if (pos->get() == module_sp.get()) {
-        m_modules.erase(pos);
-        if (use_notifier && m_notifier)
-          m_notifier->NotifyModuleRemoved(*this, module_sp);
-        return true;
+    bool removed = false;
+    {
+      std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
+      collection::iterator pos, end = m_modules.end();
+      for (pos = m_modules.begin(); pos != end; ++pos) {
+        if (pos->get() == module_sp.get()) {
+          m_modules.erase(pos);
+          removed = true;
+          break;
+        }
       }
     }
+    // Release the mutex before calling the notifier to avoid deadlock.
+    if (removed && use_notifier && m_notifier)
+      m_notifier->NotifyModuleRemoved(*this, module_sp);
+    return removed;
   }
   return false;
 }
@@ -521,34 +543,32 @@ bool ModuleList::ReplaceModule(const lldb::ModuleSP &old_module_sp,
 
 bool ModuleList::RemoveIfOrphaned(const ModuleWP module_wp) {
   if (auto module_sp = module_wp.lock()) {
-    std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
-    collection::iterator pos, end = m_modules.end();
-    for (pos = m_modules.begin(); pos != end; ++pos) {
-      if (pos->get() == module_sp.get()) {
-        // Since module_sp increases the refcount by 1, the use count should be
-        // the regular use count + 1.
-        constexpr long kUseCountOrphaned = kUseCountModuleListOrphaned + 1;
-        if (pos->use_count() == kUseCountOrphaned) {
-          pos = RemoveImpl(pos);
-          return true;
+    bool removed = false;
+    {
+      std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
+      collection::iterator pos, end = m_modules.end();
+      for (pos = m_modules.begin(); pos != end; ++pos) {
+        if (pos->get() == module_sp.get()) {
+          // Since module_sp increases the refcount by 1, the use count should
+          // be the regular use count + 1.
+          constexpr long kUseCountOrphaned = kUseCountModuleListOrphaned + 1;
+          if (pos->use_count() == kUseCountOrphaned) {
+            pos = RemoveImpl(pos, /*use_notifier=*/false);
+            removed = true;
+          }
+          break;
         }
-        return false;
       }
     }
+    // Release the mutex before calling the notifier to avoid deadlock.
+    if (removed && m_notifier)
+      m_notifier->NotifyModuleRemoved(*this, module_sp);
+    return removed;
   }
   return false;
 }
 
 size_t ModuleList::RemoveOrphans(bool mandatory) {
-  std::unique_lock<std::recursive_mutex> lock(m_modules_mutex, std::defer_lock);
-
-  if (mandatory) {
-    lock.lock();
-  } else {
-    // Not mandatory, remove orphans if we can get the mutex
-    if (!lock.try_lock())
-      return 0;
-  }
   size_t remove_count = 0;
   // Modules might hold shared pointers to other modules, so removing one
   // module might make other modules orphans. Keep removing modules until
@@ -557,29 +577,55 @@ size_t ModuleList::RemoveOrphans(bool mandatory) {
   while (made_progress) {
     // Keep track if we make progress this iteration.
     made_progress = false;
-    collection::iterator pos = m_modules.begin();
-    while (pos != m_modules.end()) {
-      if (pos->use_count() == kUseCountModuleListOrphaned) {
-        pos = RemoveImpl(pos);
-        ++remove_count;
-        // We did make progress.
-        made_progress = true;
+    llvm::SmallVector<ModuleSP, 4> removed_modules;
+    {
+      std::unique_lock<std::recursive_mutex> lock(m_modules_mutex,
+                                                  std::defer_lock);
+
+      if (mandatory) {
+        lock.lock();
       } else {
-        ++pos;
+        // Not mandatory, remove orphans if we can get the mutex
+        if (!lock.try_lock())
+          return remove_count;
       }
+
+      collection::iterator pos = m_modules.begin();
+      while (pos != m_modules.end()) {
+        if (pos->use_count() == kUseCountModuleListOrphaned) {
+          if (m_notifier)
+            removed_modules.push_back(*pos);
+          pos = RemoveImpl(pos, /*use_notifier=*/false);
+          ++remove_count;
+          // We did make progress.
+          made_progress = true;
+        } else {
+          ++pos;
+        }
+      }
+    }
+    // Release the mutex before calling the notifier to avoid deadlock, and
+    // destroy removed_modules before the next iteration so any modules they
+    // referenced become orphans and can be collected.
+    if (m_notifier) {
+      for (const ModuleSP &removed_module_sp : removed_modules)
+        m_notifier->NotifyModuleRemoved(*this, removed_module_sp);
     }
   }
   return remove_count;
 }
 
 size_t ModuleList::Remove(ModuleList &module_list) {
-  std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
   size_t num_removed = 0;
-  collection::iterator pos, end = module_list.m_modules.end();
-  for (pos = module_list.m_modules.begin(); pos != end; ++pos) {
-    if (Remove(*pos, false /* notify */))
-      ++num_removed;
+  {
+    std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
+    collection::iterator pos, end = module_list.m_modules.end();
+    for (pos = module_list.m_modules.begin(); pos != end; ++pos) {
+      if (Remove(*pos, false /* notify */))
+        ++num_removed;
+    }
   }
+  // Release the mutex before calling the notifier to avoid deadlock.
   if (m_notifier)
     m_notifier->NotifyModulesRemoved(module_list);
   return num_removed;
