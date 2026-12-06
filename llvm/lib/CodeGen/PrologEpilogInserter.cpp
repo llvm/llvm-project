@@ -1157,7 +1157,26 @@ void PEIImpl::calculateFrameObjectOffsets(MachineFunction &MF) {
         LLVM_DEBUG(llvm::dbgs()
                        << "Adjusting offset of emergency spill slot #" << SFI
                        << " from " << MFI.getObjectOffset(SFI););
-        MFI.setObjectOffset(SFI, MFI.getObjectOffset(SFI) - Delta);
+        // Delta is the padding that aligning the whole frame has just added,
+        // and it is not necessarily a multiple of this slot's own alignment:
+        // MaxCallFrameSize was added to the running offset a few lines above,
+        // and a target may leave the outgoing argument area a size that is not
+        // a multiple of the stack alignment. Subtracting Delta as-is can
+        // therefore leave the slot misaligned, and a misaligned emergency slot
+        // is exactly what this code exists to prevent -- the scaled load/store
+        // forms cannot encode it, so addressing it would itself need the
+        // scratch register the slot was reserved to free.
+        //
+        // Round the new offset back towards the CFA (shrinking the move), not
+        // towards the stack pointer: the space the slot is floating into is
+        // the padding, and immediately below the padding sits the reserved
+        // call frame, which the slot must not be moved on top of. The
+        // pre-float offset is an aligned upper bound for this, so shrinking
+        // the move is always in range.
+        int64_t NewOffset = MFI.getObjectOffset(SFI) - Delta;
+        NewOffset = -(int64_t)alignDown((uint64_t)-NewOffset,
+                                        MFI.getObjectAlign(SFI).value());
+        MFI.setObjectOffset(SFI, NewOffset);
         LLVM_DEBUG(llvm::dbgs() << " to " << MFI.getObjectOffset(SFI) << "\n";);
       }
     }
