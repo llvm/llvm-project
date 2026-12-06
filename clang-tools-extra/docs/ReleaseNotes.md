@@ -205,6 +205,10 @@ infrastructure are described first, followed by tool-specific sections.
 
 #### Changes in existing checks
 
+- Fixed a false positive in `readability-uppercase-literal-suffix` for
+  user-defined literals in default member initializers of classes with
+  user-provided constructors.
+
 - Improved {doc}`bugprone-argument-comment
   <clang-tidy/checks/bugprone/argument-comment>` check by adding the
   {option}`IgnoreMacros`, {option}`IgnoredParameterNames`,
