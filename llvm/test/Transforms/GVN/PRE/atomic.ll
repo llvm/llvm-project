@@ -694,9 +694,9 @@ define i32 @load_through_select_unordered(ptr %a, ptr %b, i1 %c) {
 ; CHECK-NEXT:    [[VA:%.*]] = load i32, ptr [[A]], align 4
 ; CHECK-NEXT:    [[VB:%.*]] = load i32, ptr [[B]], align 4
 ; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[C]], ptr [[A]], ptr [[B]]
-; CHECK-NEXT:    [[TMP1:%.*]] = select i1 [[C]], i32 [[VA]], i32 [[VB]]
+; CHECK-NEXT:    [[L:%.*]] = load atomic i32, ptr [[SEL]] unordered, align 4
 ; CHECK-NEXT:    [[SUM:%.*]] = add i32 [[VA]], [[VB]]
-; CHECK-NEXT:    [[RES:%.*]] = add i32 [[SUM]], [[TMP1]]
+; CHECK-NEXT:    [[RES:%.*]] = add i32 [[SUM]], [[L]]
 ; CHECK-NEXT:    ret i32 [[RES]]
 ;
   %va = load i32, ptr %a, align 4
@@ -715,15 +715,15 @@ define i32 @load_through_select_unordered_nonlocal(ptr %a, ptr %b, i1 %c, i1 %k)
 ; CHECK-NEXT:    [[VA:%.*]] = load i32, ptr [[A]], align 4
 ; CHECK-NEXT:    [[VB:%.*]] = load i32, ptr [[B]], align 4
 ; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[C]], ptr [[A]], ptr [[B]]
-; CHECK-NEXT:    [[TMP0:%.*]] = select i1 [[C]], i32 [[VA]], i32 [[VB]]
 ; CHECK-NEXT:    br i1 [[K]], label [[THEN:%.*]], label [[ELSE:%.*]]
 ; CHECK:       then:
 ; CHECK-NEXT:    br label [[JOIN:%.*]]
 ; CHECK:       else:
 ; CHECK-NEXT:    br label [[JOIN]]
 ; CHECK:       join:
+; CHECK-NEXT:    [[L:%.*]] = load atomic i32, ptr [[SEL]] unordered, align 4
 ; CHECK-NEXT:    [[SUM:%.*]] = add i32 [[VA]], [[VB]]
-; CHECK-NEXT:    [[RES:%.*]] = add i32 [[SUM]], [[TMP0]]
+; CHECK-NEXT:    [[RES:%.*]] = add i32 [[SUM]], [[L]]
 ; CHECK-NEXT:    ret i32 [[RES]]
 ;
 entry:
