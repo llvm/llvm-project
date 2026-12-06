@@ -234,25 +234,13 @@ define void @emergency_spill() nounwind {
 ; V8-NEXT:    xor %i0, -8, %i0
 ; V8-NEXT:    add %i0, %fp, %i0
 ; V8-NEXT:    stb %g0, [%i0]
-; V8-NEXT:    sethi 16, %i0
-; V8-NEXT:    xor %i0, -16, %i0
-; V8-NEXT:    add %i0, %fp, %i0
-; V8-NEXT:    stb %g0, [%i0]
+; V8-NEXT:    stb %g0, [%sp+104]
 ; V8-NEXT:    sethi %hi(g), %i0
-; V8-NEXT:    sethi 16, %i1
-; V8-NEXT:    xor %i1, -28, %i1
-; V8-NEXT:    add %i1, %fp, %i1
-; V8-NEXT:    st %i0, [%i1] ! 4-byte Folded Spill
+; V8-NEXT:    st %i0, [%sp+92] ! 4-byte Folded Spill
 ; V8-NEXT:    ld [%i0+%lo(g)], %i1
-; V8-NEXT:    sethi 16, %i2
-; V8-NEXT:    xor %i2, -20, %i2
-; V8-NEXT:    add %i2, %fp, %i2
-; V8-NEXT:    st %i1, [%i2] ! 4-byte Folded Spill
+; V8-NEXT:    st %i1, [%sp+100] ! 4-byte Folded Spill
 ; V8-NEXT:    ld [%i0+%lo(g)], %i1
-; V8-NEXT:    sethi 16, %i0
-; V8-NEXT:    xor %i0, -24, %i0
-; V8-NEXT:    add %i0, %fp, %i0
-; V8-NEXT:    st %i1, [%i0] ! 4-byte Folded Spill
+; V8-NEXT:    st %i1, [%sp+96] ! 4-byte Folded Spill
 ; V8-NEXT:    !APP
 ; V8-NEXT:    !NO_APP
 ; V8-NEXT:    st %i0, [%fp+-4] ! 4-byte Folded Spill
@@ -263,19 +251,10 @@ define void @emergency_spill() nounwind {
 ; V8-NEXT:    ld [%fp+-4], %i0 ! 4-byte Folded Reload
 ; V8-NEXT:    !APP
 ; V8-NEXT:    !NO_APP
-; V8-NEXT:    sethi 16, %i0
-; V8-NEXT:    xor %i0, -20, %i0
-; V8-NEXT:    add %i0, %fp, %i0
-; V8-NEXT:    ld [%i0], %i0 ! 4-byte Folded Reload
-; V8-NEXT:    sethi 16, %i1
-; V8-NEXT:    xor %i1, -28, %i1
-; V8-NEXT:    add %i1, %fp, %i1
-; V8-NEXT:    ld [%i1], %i1 ! 4-byte Folded Reload
+; V8-NEXT:    ld [%sp+100], %i0 ! 4-byte Folded Reload
+; V8-NEXT:    ld [%sp+92], %i1 ! 4-byte Folded Reload
 ; V8-NEXT:    st %i0, [%i1+%lo(g)]
-; V8-NEXT:    sethi 16, %i0
-; V8-NEXT:    xor %i0, -24, %i0
-; V8-NEXT:    add %i0, %fp, %i0
-; V8-NEXT:    ld [%i0], %i0 ! 4-byte Folded Reload
+; V8-NEXT:    ld [%sp+96], %i0 ! 4-byte Folded Reload
 ; V8-NEXT:    st %i0, [%i1+%lo(g)]
 ; V8-NEXT:    ret
 ; V8-NEXT:    restore
@@ -291,26 +270,17 @@ define void @emergency_spill() nounwind {
 ; V9-NEXT:    xor %i0, -9, %i0
 ; V9-NEXT:    add %i0, %fp, %i0
 ; V9-NEXT:    stb %g0, [%i0]
-; V9-NEXT:    sethi 14, %i0
-; V9-NEXT:    xor %i0, -17, %i0
-; V9-NEXT:    add %i0, %fp, %i0
-; V9-NEXT:    stb %g0, [%i0]
+; V9-NEXT:    stb %g0, [%sp+2191]
 ; V9-NEXT:    sethi %h44(g), %i0
 ; V9-NEXT:    add %i0, %m44(g), %i0
 ; V9-NEXT:    sllx %i0, 12, %g5
 ; V9-NEXT:    ld [%g5+%l44(g)], %i0
-; V9-NEXT:    sethi 14, %i1
-; V9-NEXT:    xor %i1, -21, %i1
-; V9-NEXT:    add %i1, %fp, %i1
-; V9-NEXT:    st %i0, [%i1] ! 4-byte Folded Spill
+; V9-NEXT:    st %i0, [%sp+2187] ! 4-byte Folded Spill
 ; V9-NEXT:    ld [%g5+%l44(g)], %i0
-; V9-NEXT:    stx %g5, [%fp+2039] ! 8-byte Folded Spill
-; V9-NEXT:    sethi 14, %i1
-; V9-NEXT:    xor %i1, -25, %i1
-; V9-NEXT:    add %i1, %fp, %i1
-; V9-NEXT:    st %i0, [%i1] ! 4-byte Folded Spill
+; V9-NEXT:    st %i0, [%sp+2183] ! 4-byte Folded Spill
 ; V9-NEXT:    !APP
 ; V9-NEXT:    !NO_APP
+; V9-NEXT:    stx %g5, [%fp+2039] ! 8-byte Folded Spill
 ; V9-NEXT:    sethi 6, %g5
 ; V9-NEXT:    xor %g5, -13, %g5
 ; V9-NEXT:    add %g5, %fp, %g5
@@ -318,15 +288,9 @@ define void @emergency_spill() nounwind {
 ; V9-NEXT:    ldx [%fp+2039], %g5 ! 8-byte Folded Reload
 ; V9-NEXT:    !APP
 ; V9-NEXT:    !NO_APP
-; V9-NEXT:    sethi 14, %i0
-; V9-NEXT:    xor %i0, -21, %i0
-; V9-NEXT:    add %i0, %fp, %i0
-; V9-NEXT:    ld [%i0], %i0 ! 4-byte Folded Reload
+; V9-NEXT:    ld [%sp+2187], %i0 ! 4-byte Folded Reload
 ; V9-NEXT:    st %i0, [%g5+%l44(g)]
-; V9-NEXT:    sethi 14, %i0
-; V9-NEXT:    xor %i0, -25, %i0
-; V9-NEXT:    add %i0, %fp, %i0
-; V9-NEXT:    ld [%i0], %i0 ! 4-byte Folded Reload
+; V9-NEXT:    ld [%sp+2183], %i0 ! 4-byte Folded Reload
 ; V9-NEXT:    st %i0, [%g5+%l44(g)]
 ; V9-NEXT:    ret
 ; V9-NEXT:    restore
@@ -340,25 +304,13 @@ define void @emergency_spill() nounwind {
 ; G1-NEXT:    xor %i0, -8, %i0
 ; G1-NEXT:    add %i0, %fp, %i0
 ; G1-NEXT:    stb %g0, [%i0]
-; G1-NEXT:    sethi 16, %i0
-; G1-NEXT:    xor %i0, -16, %i0
-; G1-NEXT:    add %i0, %fp, %i0
-; G1-NEXT:    stb %g0, [%i0]
+; G1-NEXT:    stb %g0, [%sp+104]
 ; G1-NEXT:    sethi %hi(g), %i0
-; G1-NEXT:    sethi 16, %i1
-; G1-NEXT:    xor %i1, -28, %i1
-; G1-NEXT:    add %i1, %fp, %i1
-; G1-NEXT:    st %i0, [%i1] ! 4-byte Folded Spill
+; G1-NEXT:    st %i0, [%sp+92] ! 4-byte Folded Spill
 ; G1-NEXT:    ld [%i0+%lo(g)], %i1
-; G1-NEXT:    sethi 16, %i2
-; G1-NEXT:    xor %i2, -20, %i2
-; G1-NEXT:    add %i2, %fp, %i2
-; G1-NEXT:    st %i1, [%i2] ! 4-byte Folded Spill
+; G1-NEXT:    st %i1, [%sp+100] ! 4-byte Folded Spill
 ; G1-NEXT:    ld [%i0+%lo(g)], %i1
-; G1-NEXT:    sethi 16, %i0
-; G1-NEXT:    xor %i0, -24, %i0
-; G1-NEXT:    add %i0, %fp, %i0
-; G1-NEXT:    st %i1, [%i0] ! 4-byte Folded Spill
+; G1-NEXT:    st %i1, [%sp+96] ! 4-byte Folded Spill
 ; G1-NEXT:    !APP
 ; G1-NEXT:    !NO_APP
 ; G1-NEXT:    st %i0, [%fp+-4] ! 4-byte Folded Spill
@@ -369,19 +321,10 @@ define void @emergency_spill() nounwind {
 ; G1-NEXT:    ld [%fp+-4], %i0 ! 4-byte Folded Reload
 ; G1-NEXT:    !APP
 ; G1-NEXT:    !NO_APP
-; G1-NEXT:    sethi 16, %i0
-; G1-NEXT:    xor %i0, -20, %i0
-; G1-NEXT:    add %i0, %fp, %i0
-; G1-NEXT:    ld [%i0], %i0 ! 4-byte Folded Reload
-; G1-NEXT:    sethi 16, %i1
-; G1-NEXT:    xor %i1, -28, %i1
-; G1-NEXT:    add %i1, %fp, %i1
-; G1-NEXT:    ld [%i1], %i1 ! 4-byte Folded Reload
+; G1-NEXT:    ld [%sp+100], %i0 ! 4-byte Folded Reload
+; G1-NEXT:    ld [%sp+92], %i1 ! 4-byte Folded Reload
 ; G1-NEXT:    st %i0, [%i1+%lo(g)]
-; G1-NEXT:    sethi 16, %i0
-; G1-NEXT:    xor %i0, -24, %i0
-; G1-NEXT:    add %i0, %fp, %i0
-; G1-NEXT:    ld [%i0], %i0 ! 4-byte Folded Reload
+; G1-NEXT:    ld [%sp+96], %i0 ! 4-byte Folded Reload
 ; G1-NEXT:    st %i0, [%i1+%lo(g)]
 ; G1-NEXT:    ret
 ; G1-NEXT:    restore
@@ -660,25 +603,13 @@ define void @emergency_spill_fp() nounwind "frame-pointer"="all" {
 ; V8-NEXT:    xor %i0, -8, %i0
 ; V8-NEXT:    add %i0, %fp, %i0
 ; V8-NEXT:    stb %g0, [%i0]
-; V8-NEXT:    sethi 16, %i0
-; V8-NEXT:    xor %i0, -16, %i0
-; V8-NEXT:    add %i0, %fp, %i0
-; V8-NEXT:    stb %g0, [%i0]
+; V8-NEXT:    stb %g0, [%sp+104]
 ; V8-NEXT:    sethi %hi(g), %i0
-; V8-NEXT:    sethi 16, %i1
-; V8-NEXT:    xor %i1, -28, %i1
-; V8-NEXT:    add %i1, %fp, %i1
-; V8-NEXT:    st %i0, [%i1] ! 4-byte Folded Spill
+; V8-NEXT:    st %i0, [%sp+92] ! 4-byte Folded Spill
 ; V8-NEXT:    ld [%i0+%lo(g)], %i1
-; V8-NEXT:    sethi 16, %i2
-; V8-NEXT:    xor %i2, -20, %i2
-; V8-NEXT:    add %i2, %fp, %i2
-; V8-NEXT:    st %i1, [%i2] ! 4-byte Folded Spill
+; V8-NEXT:    st %i1, [%sp+100] ! 4-byte Folded Spill
 ; V8-NEXT:    ld [%i0+%lo(g)], %i1
-; V8-NEXT:    sethi 16, %i0
-; V8-NEXT:    xor %i0, -24, %i0
-; V8-NEXT:    add %i0, %fp, %i0
-; V8-NEXT:    st %i1, [%i0] ! 4-byte Folded Spill
+; V8-NEXT:    st %i1, [%sp+96] ! 4-byte Folded Spill
 ; V8-NEXT:    !APP
 ; V8-NEXT:    !NO_APP
 ; V8-NEXT:    st %i0, [%fp+-4] ! 4-byte Folded Spill
@@ -689,19 +620,10 @@ define void @emergency_spill_fp() nounwind "frame-pointer"="all" {
 ; V8-NEXT:    ld [%fp+-4], %i0 ! 4-byte Folded Reload
 ; V8-NEXT:    !APP
 ; V8-NEXT:    !NO_APP
-; V8-NEXT:    sethi 16, %i0
-; V8-NEXT:    xor %i0, -20, %i0
-; V8-NEXT:    add %i0, %fp, %i0
-; V8-NEXT:    ld [%i0], %i0 ! 4-byte Folded Reload
-; V8-NEXT:    sethi 16, %i1
-; V8-NEXT:    xor %i1, -28, %i1
-; V8-NEXT:    add %i1, %fp, %i1
-; V8-NEXT:    ld [%i1], %i1 ! 4-byte Folded Reload
+; V8-NEXT:    ld [%sp+100], %i0 ! 4-byte Folded Reload
+; V8-NEXT:    ld [%sp+92], %i1 ! 4-byte Folded Reload
 ; V8-NEXT:    st %i0, [%i1+%lo(g)]
-; V8-NEXT:    sethi 16, %i0
-; V8-NEXT:    xor %i0, -24, %i0
-; V8-NEXT:    add %i0, %fp, %i0
-; V8-NEXT:    ld [%i0], %i0 ! 4-byte Folded Reload
+; V8-NEXT:    ld [%sp+96], %i0 ! 4-byte Folded Reload
 ; V8-NEXT:    st %i0, [%i1+%lo(g)]
 ; V8-NEXT:    ret
 ; V8-NEXT:    restore
@@ -717,26 +639,17 @@ define void @emergency_spill_fp() nounwind "frame-pointer"="all" {
 ; V9-NEXT:    xor %i0, -9, %i0
 ; V9-NEXT:    add %i0, %fp, %i0
 ; V9-NEXT:    stb %g0, [%i0]
-; V9-NEXT:    sethi 14, %i0
-; V9-NEXT:    xor %i0, -17, %i0
-; V9-NEXT:    add %i0, %fp, %i0
-; V9-NEXT:    stb %g0, [%i0]
+; V9-NEXT:    stb %g0, [%sp+2191]
 ; V9-NEXT:    sethi %h44(g), %i0
 ; V9-NEXT:    add %i0, %m44(g), %i0
 ; V9-NEXT:    sllx %i0, 12, %g5
 ; V9-NEXT:    ld [%g5+%l44(g)], %i0
-; V9-NEXT:    sethi 14, %i1
-; V9-NEXT:    xor %i1, -21, %i1
-; V9-NEXT:    add %i1, %fp, %i1
-; V9-NEXT:    st %i0, [%i1] ! 4-byte Folded Spill
+; V9-NEXT:    st %i0, [%sp+2187] ! 4-byte Folded Spill
 ; V9-NEXT:    ld [%g5+%l44(g)], %i0
-; V9-NEXT:    stx %g5, [%fp+2039] ! 8-byte Folded Spill
-; V9-NEXT:    sethi 14, %i1
-; V9-NEXT:    xor %i1, -25, %i1
-; V9-NEXT:    add %i1, %fp, %i1
-; V9-NEXT:    st %i0, [%i1] ! 4-byte Folded Spill
+; V9-NEXT:    st %i0, [%sp+2183] ! 4-byte Folded Spill
 ; V9-NEXT:    !APP
 ; V9-NEXT:    !NO_APP
+; V9-NEXT:    stx %g5, [%fp+2039] ! 8-byte Folded Spill
 ; V9-NEXT:    sethi 6, %g5
 ; V9-NEXT:    xor %g5, -13, %g5
 ; V9-NEXT:    add %g5, %fp, %g5
@@ -744,15 +657,9 @@ define void @emergency_spill_fp() nounwind "frame-pointer"="all" {
 ; V9-NEXT:    ldx [%fp+2039], %g5 ! 8-byte Folded Reload
 ; V9-NEXT:    !APP
 ; V9-NEXT:    !NO_APP
-; V9-NEXT:    sethi 14, %i0
-; V9-NEXT:    xor %i0, -21, %i0
-; V9-NEXT:    add %i0, %fp, %i0
-; V9-NEXT:    ld [%i0], %i0 ! 4-byte Folded Reload
+; V9-NEXT:    ld [%sp+2187], %i0 ! 4-byte Folded Reload
 ; V9-NEXT:    st %i0, [%g5+%l44(g)]
-; V9-NEXT:    sethi 14, %i0
-; V9-NEXT:    xor %i0, -25, %i0
-; V9-NEXT:    add %i0, %fp, %i0
-; V9-NEXT:    ld [%i0], %i0 ! 4-byte Folded Reload
+; V9-NEXT:    ld [%sp+2183], %i0 ! 4-byte Folded Reload
 ; V9-NEXT:    st %i0, [%g5+%l44(g)]
 ; V9-NEXT:    ret
 ; V9-NEXT:    restore
@@ -766,25 +673,13 @@ define void @emergency_spill_fp() nounwind "frame-pointer"="all" {
 ; G1-NEXT:    xor %i0, -8, %i0
 ; G1-NEXT:    add %i0, %fp, %i0
 ; G1-NEXT:    stb %g0, [%i0]
-; G1-NEXT:    sethi 16, %i0
-; G1-NEXT:    xor %i0, -16, %i0
-; G1-NEXT:    add %i0, %fp, %i0
-; G1-NEXT:    stb %g0, [%i0]
+; G1-NEXT:    stb %g0, [%sp+104]
 ; G1-NEXT:    sethi %hi(g), %i0
-; G1-NEXT:    sethi 16, %i1
-; G1-NEXT:    xor %i1, -28, %i1
-; G1-NEXT:    add %i1, %fp, %i1
-; G1-NEXT:    st %i0, [%i1] ! 4-byte Folded Spill
+; G1-NEXT:    st %i0, [%sp+92] ! 4-byte Folded Spill
 ; G1-NEXT:    ld [%i0+%lo(g)], %i1
-; G1-NEXT:    sethi 16, %i2
-; G1-NEXT:    xor %i2, -20, %i2
-; G1-NEXT:    add %i2, %fp, %i2
-; G1-NEXT:    st %i1, [%i2] ! 4-byte Folded Spill
+; G1-NEXT:    st %i1, [%sp+100] ! 4-byte Folded Spill
 ; G1-NEXT:    ld [%i0+%lo(g)], %i1
-; G1-NEXT:    sethi 16, %i0
-; G1-NEXT:    xor %i0, -24, %i0
-; G1-NEXT:    add %i0, %fp, %i0
-; G1-NEXT:    st %i1, [%i0] ! 4-byte Folded Spill
+; G1-NEXT:    st %i1, [%sp+96] ! 4-byte Folded Spill
 ; G1-NEXT:    !APP
 ; G1-NEXT:    !NO_APP
 ; G1-NEXT:    st %i0, [%fp+-4] ! 4-byte Folded Spill
@@ -795,19 +690,10 @@ define void @emergency_spill_fp() nounwind "frame-pointer"="all" {
 ; G1-NEXT:    ld [%fp+-4], %i0 ! 4-byte Folded Reload
 ; G1-NEXT:    !APP
 ; G1-NEXT:    !NO_APP
-; G1-NEXT:    sethi 16, %i0
-; G1-NEXT:    xor %i0, -20, %i0
-; G1-NEXT:    add %i0, %fp, %i0
-; G1-NEXT:    ld [%i0], %i0 ! 4-byte Folded Reload
-; G1-NEXT:    sethi 16, %i1
-; G1-NEXT:    xor %i1, -28, %i1
-; G1-NEXT:    add %i1, %fp, %i1
-; G1-NEXT:    ld [%i1], %i1 ! 4-byte Folded Reload
+; G1-NEXT:    ld [%sp+100], %i0 ! 4-byte Folded Reload
+; G1-NEXT:    ld [%sp+92], %i1 ! 4-byte Folded Reload
 ; G1-NEXT:    st %i0, [%i1+%lo(g)]
-; G1-NEXT:    sethi 16, %i0
-; G1-NEXT:    xor %i0, -24, %i0
-; G1-NEXT:    add %i0, %fp, %i0
-; G1-NEXT:    ld [%i0], %i0 ! 4-byte Folded Reload
+; G1-NEXT:    ld [%sp+96], %i0 ! 4-byte Folded Reload
 ; G1-NEXT:    st %i0, [%i1+%lo(g)]
 ; G1-NEXT:    ret
 ; G1-NEXT:    restore

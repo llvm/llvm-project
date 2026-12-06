@@ -542,10 +542,7 @@ define i32 @branch_relax_large_frame_o7_spilled(i32 %in) {
 ; SPARC-NEXT:    .cfi_window_save
 ; SPARC-NEXT:    .cfi_register %o7, %i7
 ; SPARC-NEXT:    mov %i0, %i1
-; SPARC-NEXT:    sethi 8, %i0
-; SPARC-NEXT:    xor %i0, -8, %i0
-; SPARC-NEXT:    add %i0, %fp, %i0
-; SPARC-NEXT:    stb %g0, [%i0]
+; SPARC-NEXT:    stb %g0, [%sp+96]
 ; SPARC-NEXT:    !APP
 ; SPARC-NEXT:  .Ltmp2:
 ; SPARC-NEXT:    call .Ltmp2+8
@@ -586,10 +583,7 @@ define i32 @branch_relax_large_frame_o7_spilled(i32 %in) {
 ; SPARC64-NEXT:    .cfi_window_save
 ; SPARC64-NEXT:    .cfi_register %o7, %i7
 ; SPARC64-NEXT:    mov %i0, %i1
-; SPARC64-NEXT:    sethi 6, %i0
-; SPARC64-NEXT:    xor %i0, -9, %i0
-; SPARC64-NEXT:    add %i0, %fp, %i0
-; SPARC64-NEXT:    stb %g0, [%i0]
+; SPARC64-NEXT:    stb %g0, [%sp+2183]
 ; SPARC64-NEXT:    !APP
 ; SPARC64-NEXT:  .Ltmp2:
 ; SPARC64-NEXT:    call .Ltmp2+8
@@ -630,12 +624,7 @@ define i32 @branch_relax_large_frame_o7_spilled(i32 %in) {
 ; SPARC-SPILL-O7-NEXT:    .cfi_window_save
 ; SPARC-SPILL-O7-NEXT:    .cfi_register %o7, %i7
 ; SPARC-SPILL-O7-NEXT:    mov %i0, %o7
-; SPARC-SPILL-O7-NEXT:    st %o7, [%fp+-4] ! 4-byte Folded Spill
-; SPARC-SPILL-O7-NEXT:    sethi 8, %o7
-; SPARC-SPILL-O7-NEXT:    xor %o7, -8, %o7
-; SPARC-SPILL-O7-NEXT:    add %o7, %fp, %o7
-; SPARC-SPILL-O7-NEXT:    stb %g0, [%o7]
-; SPARC-SPILL-O7-NEXT:    ld [%fp+-4], %o7 ! 4-byte Folded Reload
+; SPARC-SPILL-O7-NEXT:    stb %g0, [%sp+96]
 ; SPARC-SPILL-O7-NEXT:    cmp %o7, 0
 ; SPARC-SPILL-O7-NEXT:    !APP
 ; SPARC-SPILL-O7-NEXT:  .Ltmp2:
@@ -676,12 +665,7 @@ define i32 @branch_relax_large_frame_o7_spilled(i32 %in) {
 ; SPARC64-SPILL-O7-NEXT:    .cfi_window_save
 ; SPARC64-SPILL-O7-NEXT:    .cfi_register %o7, %i7
 ; SPARC64-SPILL-O7-NEXT:    mov %i0, %o7
-; SPARC64-SPILL-O7-NEXT:    stx %o7, [%fp+2039] ! 8-byte Folded Spill
-; SPARC64-SPILL-O7-NEXT:    sethi 6, %o7
-; SPARC64-SPILL-O7-NEXT:    xor %o7, -9, %o7
-; SPARC64-SPILL-O7-NEXT:    add %o7, %fp, %o7
-; SPARC64-SPILL-O7-NEXT:    stb %g0, [%o7]
-; SPARC64-SPILL-O7-NEXT:    ldx [%fp+2039], %o7 ! 8-byte Folded Reload
+; SPARC64-SPILL-O7-NEXT:    stb %g0, [%sp+2183]
 ; SPARC64-SPILL-O7-NEXT:    cmp %o7, 0
 ; SPARC64-SPILL-O7-NEXT:    !APP
 ; SPARC64-SPILL-O7-NEXT:  .Ltmp2:

@@ -706,7 +706,7 @@ TEST_F(ValueTrackingTest, ComputeNumSignBits_PR32045) {
       "  %A = ashr i32 %a, -1\n"
       "  ret i32 %A\n"
       "}\n");
-  EXPECT_EQ(ComputeNumSignBits(A, M->getDataLayout()), 32u);
+  EXPECT_EQ(computeNumSignBits(A, M->getDataLayout()), 32u);
 }
 
 // No guarantees for canonical IR in this analysis, so this just bails out.
@@ -716,7 +716,7 @@ TEST_F(ValueTrackingTest, ComputeNumSignBits_Shuffle) {
       "  %A = shufflevector <2 x i32> undef, <2 x i32> undef, <2 x i32> <i32 0, i32 0>\n"
       "  ret <2 x i32> %A\n"
       "}\n");
-  EXPECT_EQ(ComputeNumSignBits(A, M->getDataLayout()), 1u);
+  EXPECT_EQ(computeNumSignBits(A, M->getDataLayout()), 1u);
 }
 
 // No guarantees for canonical IR in this analysis, so a shuffle element that
@@ -728,7 +728,7 @@ TEST_F(ValueTrackingTest, ComputeNumSignBits_Shuffle2) {
       "  %A = shufflevector <2 x i32> %sext, <2 x i32> undef, <2 x i32> <i32 0, i32 2>\n"
       "  ret <2 x i32> %A\n"
       "}\n");
-  EXPECT_EQ(ComputeNumSignBits(A, M->getDataLayout()), 1u);
+  EXPECT_EQ(computeNumSignBits(A, M->getDataLayout()), 1u);
 }
 
 TEST_F(ValueTrackingTest, impliesPoisonTest_Identity) {
@@ -976,7 +976,7 @@ TEST_F(ValueTrackingTest, ComputeNumSignBits_Shuffle_Pointers) {
       "  %A = shufflevector <2 x ptr> zeroinitializer, <2 x ptr> undef, <2 x i32> zeroinitializer\n"
       "  ret <2 x ptr> %A\n"
       "}\n");
-  EXPECT_EQ(ComputeNumSignBits(A, M->getDataLayout()), 64u);
+  EXPECT_EQ(computeNumSignBits(A, M->getDataLayout()), 64u);
 }
 
 TEST(ValueTracking, propagatesPoison) {

@@ -428,9 +428,7 @@ entry:
 ; CHECK:       xor %g1, -192, %g1
 ; CHECK:       save %sp, %g1, %sp
 
-; CHECK:       sethi 14, %i0
-; CHECK:       xor %i0, -9, %i0
-; CHECK:       add %i0, %fp, %i0
+; CHECK:       add %sp, 2231, %o1
 ; CHECK:       call use_buf
 
 define i32 @test_large_stack() {

@@ -805,7 +805,7 @@ cc_shared_library(
     exports_filter = ["//lldb:__subpackages__"] + llvm_libxml2_exports(),
     user_link_flags = select({
         "@platforms//os:linux": [
-            "-Wl,--export-dynamic-symbol-list=$(location :gen_exports_file_linux)",
+            "-Wl,--version-script=$(location :gen_exports_file_linux)",
         ],
         "@platforms//os:macos": [
             "-Wl,-exported_symbols_list,$(location :gen_exports_file_macos)",
@@ -871,7 +871,7 @@ alias(
         }),
         linkopts = select({
             "@platforms//os:linux": [
-                "-Wl,--export-dynamic-symbol-list=$(location :gen_exports_file_linux)",
+                "-Wl,--version-script=$(location :gen_exports_file_linux)",
             ],
             "@platforms//os:macos": [
                 "-Wl,-exported_symbols_list,$(location :gen_exports_file_macos)",
