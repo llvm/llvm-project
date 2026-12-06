@@ -5583,6 +5583,21 @@ bool SROA::presplitLoadsAndStores(AllocaInst &AI, AllocaSlices &AS) {
   return true;
 }
 
+/// Test whether all slices of the partition, split tails included, are dead
+/// or used by lifetime markers or memory intrinsics.
+static bool isOnlyUsedByMemIntrinsics(Partition &P) {
+  auto IsIgnorableOrMemIntrinsicSlice = [](const Slice &S) {
+    if (S.isDead())
+      return true;
+    auto *U = S.getUse();
+    return !U || isa<LifetimeIntrinsic, MemIntrinsic>(U->getUser());
+  };
+  return all_of(P, IsIgnorableOrMemIntrinsicSlice) &&
+         all_of(P.splitSliceTails(), [&](const Slice *S) {
+           return IsIgnorableOrMemIntrinsicSlice(*S);
+         });
+}
+
 /// Try to canonicalize a homogeneous struct partition to a vector type.
 ///
 /// We can do this if all the elements of the struct are the same and the
@@ -5636,21 +5651,47 @@ static FixedVectorType *tryCanonicalizeStructToVector(StructType *STy,
   if (StructSize != VectorSize)
     return nullptr;
 
-  auto IsIgnorableOrMemIntrinsicSlice = [](const Slice &S) {
-    if (S.isDead())
-      return true;
-    auto *U = S.getUse();
-    return !U || isa<LifetimeIntrinsic, MemIntrinsic>(U->getUser());
+  if (!isOnlyUsedByMemIntrinsics(P))
+    return nullptr;
+
+  return VTy;
+}
+
+/// Try <2 x bN> or <4 x bN>, with N the largest legal integer width, for a
+/// partition used only by memory intrinsics.
+static FixedVectorType *tryCanonicalizeToByteVector(Partition &P,
+                                                    const DataLayout &DL,
+                                                    LLVMContext &C,
+                                                    unsigned VScale) {
+  // 2 or 4 elements fit in registers, and the backends can legalize them.
+  uint64_t EltBits = std::max(DL.getLargestLegalIntTypeSizeInBits(), 8u);
+  if (EltBits % 8 != 0)
+    return nullptr;
+  uint64_t EltBytes = EltBits / 8;
+  if (P.size() != 2 * EltBytes && P.size() != 4 * EltBytes)
+    return nullptr;
+  uint64_t NumElts = P.size() / EltBytes;
+
+  // LangRef forbids byte copies of pointers with external state. A byte copy
+  // of an unstable pointer can go stale.
+  if (any_of(DL.getNonStandardAddressSpaces(),
+             [&](unsigned AS) { return DL.mustNotIntroduceIntToPtr(AS); }))
+    return nullptr;
+
+  if (!isOnlyUsedByMemIntrinsics(P))
+    return nullptr;
+
+  // The byte type keeps the provenance of any pointers in the copied memory.
+  auto *VTy = FixedVectorType::get(ByteType::get(C, EltBits), NumElts);
+  // The caller promotes the partition with this type, so check every slice.
+  auto IsViable = [&](const Slice &S) {
+    return isVectorPromotionViableForSlice(P, S, VTy, EltBits, DL, VScale);
   };
-
-  for (const Slice &S : P)
-    if (!IsIgnorableOrMemIntrinsicSlice(S))
-      return nullptr;
-
+  if (!all_of(P, IsViable))
+    return nullptr;
   for (const Slice *S : P.splitSliceTails())
-    if (!IsIgnorableOrMemIntrinsicSlice(*S))
+    if (!IsViable(*S))
       return nullptr;
-
   return VTy;
 }
 
@@ -5698,8 +5739,8 @@ selectPartitionType(Partition &P, const DataLayout &DL, AllocaInst &AI,
   // Otherwise when there is an integer vector with mixed type loads/stores we
   // prefer integer widening promotion because it's more likely the user is
   // doing bitwise arithmetic and we generate better code.
-  VectorType *VecTy =
-      isVectorPromotionViable(P, DL, AI.getFunction()->getVScaleValue());
+  unsigned VScale = AI.getFunction()->getVScaleValue();
+  VectorType *VecTy = isVectorPromotionViable(P, DL, VScale);
   // If the vector element type is a floating-point type, we prefer vector
   // promotion. If the vector has one element, let the below code select
   // whether we promote with the vector or scalar.
@@ -5758,8 +5799,8 @@ selectPartitionType(Partition &P, const DataLayout &DL, AllocaInst &AI,
       return {LargestIntTy, true, nullptr};
     }
 
-    // Try homogeneous struct to vector canonicalization when requested. Running
-    // this too early can hide memcpy chains from MemCpyOpt.
+    // Try struct or byte vector canonicalization when requested. Running this
+    // too early can hide memcpy chains from MemCpyOpt.
     if (AggregateToVector) {
       if (auto *STy = dyn_cast<StructType>(TypePartitionTy)) {
         if (auto *VTy = tryCanonicalizeStructToVector(STy, P, DL)) {
@@ -5767,6 +5808,16 @@ selectPartitionType(Partition &P, const DataLayout &DL, AllocaInst &AI,
           return {VTy, false, nullptr};
         }
       }
+      // A single value type that spans the partition is promoted as is.
+      bool IsPromotableAsIs =
+          TypePartitionTy->isSingleValueType() &&
+          DL.typeSizeEqualsStoreSize(TypePartitionTy) &&
+          DL.getTypeStoreSize(TypePartitionTy) == TypeSize::getFixed(P.size());
+      if (!IsPromotableAsIs)
+        if (auto *VTy = tryCanonicalizeToByteVector(P, DL, C, VScale)) {
+          LogSelection("byte-vector-fallback", VTy, VTy, false);
+          return {VTy, false, VTy};
+        }
     }
 
     // Fallback to TypePartitionTy and we probably won't promote.
@@ -5786,6 +5837,14 @@ selectPartitionType(Partition &P, const DataLayout &DL, AllocaInst &AI,
     Type *IntTy = Type::getIntNTy(C, P.size() * 8);
     LogSelection("legal-int-fallback", IntTy, nullptr, false);
     return {IntTy, false, nullptr};
+  }
+
+  // No subtype or integer spans the partition. Try a byte vector.
+  if (AggregateToVector) {
+    if (auto *VTy = tryCanonicalizeToByteVector(P, DL, C, VScale)) {
+      LogSelection("byte-vector-fallback", VTy, VTy, false);
+      return {VTy, false, VTy};
+    }
   }
 
   // Fallback to an i8 array.
