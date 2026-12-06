@@ -888,6 +888,30 @@ def SPIRV_CLLog1pOp : SPIRV_CLUnaryArithmeticOp<"log1p", 40, SPIRV_Float> {
 
 // -----
 
+def SPIRV_CLMadOp : SPIRV_CLTernaryArithmeticOp<"mad", 42, SPIRV_Float, [AlwaysSpeculatable]> {
+  let summary = "Compute a * b + c, possibly with reduced accuracy.";
+
+  let description = [{
+    mad may compute a * b + c with reduced accuracy in the embedded profile.
+    On some hardware it may be faster than the expanded computation.
+
+    Result Type, a, b and c must be floating-point or vector(2,3,4,8,16) of
+    floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %0 = spirv.CL.mad %a, %b, %c : f32
+    %1 = spirv.CL.mad %a, %b, %c : vector<3xf16>
+    ```
+  }];
+}
+
+// -----
+
 def SPIRV_CLMixOp : SPIRV_CLTernaryArithmeticOp<"mix", 99, SPIRV_Float, [AlwaysSpeculatable]> {
   let summary = "Returns the linear blend of x & y implemented as: x + (y - x) * a";
 
