@@ -69,6 +69,7 @@
 #include "AppleDWARFIndex.h"
 #include "DWARFASTParser.h"
 #include "DWARFASTParserClang.h"
+#include "DWARFASTParserFortran.h"
 #include "DWARFCompileUnit.h"
 #include "DWARFDebugAranges.h"
 #include "DWARFDebugInfo.h"
@@ -540,6 +541,8 @@ uint32_t StandaloneDWARFLineTableInfo::ResolveSymbolContext(
 
 void SymbolFileDWARF::Initialize() {
   LogChannelDWARF::Initialize();
+  DWARFASTParser::RegisterPlugin(DWARFASTParserClang::CreateInstance);
+  DWARFASTParser::RegisterPlugin(DWARFASTParserFortran::CreateInstance);
   PluginManager::RegisterPlugin(GetPluginNameStatic(),
                                 GetPluginDescriptionStatic(), CreateInstance,
                                 DebuggerInitialize);
@@ -559,6 +562,8 @@ void SymbolFileDWARF::DebuggerInitialize(Debugger &debugger) {
 void SymbolFileDWARF::Terminate() {
   SymbolFileDWARFDebugMap::Terminate();
   PluginManager::UnregisterPlugin(CreateInstance);
+  DWARFASTParser::UnregisterPlugin(DWARFASTParserFortran::CreateInstance);
+  DWARFASTParser::UnregisterPlugin(DWARFASTParserClang::CreateInstance);
   LogChannelDWARF::Terminate();
 }
 
@@ -1185,7 +1190,7 @@ Function *SymbolFileDWARF::ParseFunction(CompileUnit &comp_unit,
   auto ts = *type_system_or_err;
   if (!ts)
     return nullptr;
-  DWARFASTParser *dwarf_ast = ts->GetDWARFParser();
+  DWARFASTParser *dwarf_ast = DWARFASTParser::GetParser(*ts);
   if (!dwarf_ast)
     return nullptr;
 
@@ -1233,7 +1238,7 @@ SymbolFileDWARF::ConstructFunctionDemangledName(const DWARFDIE &die) {
     LLDB_LOG(GetLog(LLDBLog::Symbols), "Type system no longer live");
     return ConstString();
   }
-  DWARFASTParser *dwarf_ast = ts->GetDWARFParser();
+  DWARFASTParser *dwarf_ast = DWARFASTParser::GetParser(*ts);
   if (!dwarf_ast)
     return ConstString();
 
@@ -1674,9 +1679,10 @@ bool SymbolFileDWARF::ClassOrStructIsVirtual(const DWARFDIE &parent_die) {
 
 void SymbolFileDWARF::ParseDeclsForContext(CompilerDeclContext decl_ctx) {
   auto *type_system = decl_ctx.GetTypeSystem();
-  if (type_system != nullptr)
-    type_system->GetDWARFParser()->EnsureAllDIEsInDeclContextHaveBeenParsed(
-        decl_ctx);
+  if (!type_system)
+    return;
+  if (DWARFASTParser *dwarf_ast = DWARFASTParser::GetParser(*type_system))
+    dwarf_ast->EnsureAllDIEsInDeclContextHaveBeenParsed(decl_ctx);
 }
 
 DWARFDIE
@@ -1808,17 +1814,18 @@ bool SymbolFileDWARF::HasForwardDeclForCompilerType(
   auto clang_type_system = compiler_type.GetTypeSystem<TypeSystemClang>();
   if (!clang_type_system)
     return false;
-  auto *ast_parser =
-      llvm::cast<DWARFASTParserClang>(clang_type_system->GetDWARFParser());
-  return ast_parser->GetClangASTImporter().CanImport(compiler_type);
+  auto *ast_parser = llvm::dyn_cast_or_null<DWARFASTParserClang>(
+      DWARFASTParser::GetParser(*clang_type_system));
+  return ast_parser &&
+         ast_parser->GetClangASTImporter().CanImport(compiler_type);
 }
 
 bool SymbolFileDWARF::CompleteType(CompilerType &compiler_type) {
   std::lock_guard<std::recursive_mutex> guard(GetModuleMutex());
   auto clang_type_system = compiler_type.GetTypeSystem<TypeSystemClang>();
   if (clang_type_system) {
-    auto *ast_parser =
-        llvm::cast<DWARFASTParserClang>(clang_type_system->GetDWARFParser());
+    auto *ast_parser = llvm::dyn_cast_or_null<DWARFASTParserClang>(
+        DWARFASTParser::GetParser(*clang_type_system));
     if (ast_parser &&
         ast_parser->GetClangASTImporter().CanImport(compiler_type))
       return ast_parser->GetClangASTImporter().CompleteType(compiler_type);
@@ -3456,7 +3463,7 @@ SymbolFileDWARF::FindDefinitionDIE(const DWARFDIE &die) {
   std::vector<std::string> template_params;
   DWARFDeclContext die_dwarf_decl_ctx;
   DWARFASTParser *dwarf_ast =
-      type_system ? type_system->GetDWARFParser() : nullptr;
+      type_system ? DWARFASTParser::GetParser(*type_system) : nullptr;
   for (DWARFDIE ctx_die = die; ctx_die && !isUnitType(ctx_die.Tag());
        ctx_die = ctx_die.GetParentDeclContextDIE()) {
     die_dwarf_decl_ctx.AppendDeclContext(ctx_die.Tag(), ctx_die.GetName());
@@ -3543,7 +3550,7 @@ TypeSP SymbolFileDWARF::ParseType(const SymbolContext &sc, const DWARFDIE &die,
   if (!ts)
     return {};
 
-  DWARFASTParser *dwarf_ast = ts->GetDWARFParser();
+  DWARFASTParser *dwarf_ast = DWARFASTParser::GetParser(*ts);
   if (!dwarf_ast)
     return {};
 
@@ -4875,7 +4882,7 @@ DWARFASTParser *SymbolFileDWARF::GetDWARFParser(DWARFUnit &unit) {
     return nullptr;
   }
   if (auto ts = *type_system_or_err)
-    return ts->GetDWARFParser();
+    return DWARFASTParser::GetParser(*ts);
   return nullptr;
 }
 

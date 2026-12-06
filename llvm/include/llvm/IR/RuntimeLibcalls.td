@@ -19,6 +19,10 @@ def IsOSDarwin : LibcallPredicate<[{TT.isOSDarwin()}]>;
 def IsOSOpenBSD : LibcallPredicate<[{TT.isOSOpenBSD()}]>;
 def IsOSWindows : LibcallPredicate<[{TT.isOSWindows()}]>;
 def IsOSLinux : LibcallPredicate<[{TT.isOSLinux()}]>;
+def IsOSFreeBSD : LibcallPredicate<[{TT.isOSFreeBSD()}]>;
+def IsOSNetBSD : LibcallPredicate<[{TT.isOSNetBSD()}]>;
+def IsOSSolaris : LibcallPredicate<[{TT.isOSSolaris()}]>;
+def IsOSHaiku : LibcallPredicate<[{TT.isOSHaiku()}]>;
 def IsOSMSVCRT : LibcallPredicate<[{TT.isOSMSVCRT()}]>;
 def IsPS : LibcallPredicate<[{TT.isPS()}]>;
 def IsMacOSX : LibcallPredicate<[{TT.isMacOSX()}]>;
@@ -27,6 +31,8 @@ def IsWindowsMSVCEnv : LibcallPredicate<[{TT.isWindowsMSVCEnvironment()}]>;
 def IsWindowsItaniumEnv
   : LibcallPredicate<[{TT.isWindowsItaniumEnvironment()}]>;
 def IsWindowsArm64EC : LibcallPredicate<[{TT.isWindowsArm64EC()}]>;
+def IsWindowsCygwinEnv
+  : LibcallPredicate<[{TT.isWindowsCygwinEnvironment()}]>;
 
 def IsAndroid : LibcallPredicate<[{TT.isAndroid()}]>;
 def IsGNUEnv : LibcallPredicate<[{TT.isGNUEnvironment()}]>;
@@ -37,6 +43,7 @@ def IsTargetGNUAEABI : LibcallPredicate<[{TT.isTargetGNUAEABI()}]>;
 def IsTargetMuslAEABI : LibcallPredicate<[{TT.isTargetMuslAEABI()}]>;
 
 def IsOSBinFormatMachO : LibcallPredicate<[{TT.isOSBinFormatMachO()}]>;
+def IsOSBinFormatELF : LibcallPredicate<[{TT.isOSBinFormatELF()}]>;
 
 def IsAArch64 : LibcallPredicate<[{TT.isAArch64()}]>;
 def IsIsiOS : LibcallPredicate<[{TT.isiOS()}]>;
@@ -108,6 +115,7 @@ def IsMIPS : LibcallPredicate<[{TT.isMIPS()}]>;
 def IsMIPS32 : LibcallPredicate<[{TT.isMIPS32()}]>;
 def IsMipsR6 : LibcallPredicate<[{TT.getSubArch() == Triple::MipsSubArch_r6}]>;
 def IsLoongArch : LibcallPredicate<[{TT.isLoongArch()}]>;
+def IsLoongArch64 : LibcallPredicate<[{TT.isLoongArch64()}]>;
 def IsVE : LibcallPredicate<[{TT.isVE()}]>;
 def IsBPF : LibcallPredicate<[{TT.isBPF()}]>;
 def IsArchCSKY : LibcallPredicate<[{TT.getArch() == Triple::csky}]>;
@@ -927,6 +935,8 @@ class AtomicLibcall<FuncArgType RetType, list<FuncArgType> ArgTypes,
 
 // Atomic '__sync_*' libcalls.
 defset list<RuntimeLibcall> LibCalls__sync = {
+  def SYNC_SYNCHRONIZE : AtomicLibcall<Void, [], []>;
+
   foreach IntTy = [TypeSuffix<"1", UInt8>, TypeSuffix<"2", UInt16>,
                   TypeSuffix<"4", UInt32>, TypeSuffix<"8", UInt64>,
                   TypeSuffix<"16", UInt128>] in {
@@ -1111,40 +1121,48 @@ multiclass LibmLibcallImpls<string libcall_basename = !toupper(NAME),
 }
 
 // AArch64 calls
+defvar SMCompatible = StringFnAttr<"aarch64_pstate_sm_compatible">;
+defvar SCFnAttrs = !listconcat([]<Attr>, CommonFnAttrs, [SMCompatible]);
+
 def SC_MEMCPY : RuntimeLibcall<Ptr, [Ptr, Ptr, SizeT]> {
-  let FnAttrs = CommonFnAttrs;
+  let FnAttrs = SCFnAttrs;
   let Memory = ArgMemOnly;
   let ParamAttrs = [[NoAlias, Returned, WriteOnly], [NoAlias, ReadOnly]];
 }
 
 def SC_MEMMOVE : RuntimeLibcall<Ptr, [Ptr, Ptr, SizeT]> {
-  let FnAttrs = CommonFnAttrs;
+  let FnAttrs = SCFnAttrs;
   let Memory = ArgMemOnly;
   let ParamAttrs = [[Returned, WriteOnly], [ReadOnly]];
 }
 
 def SC_MEMSET : RuntimeLibcall<Ptr, [Ptr, Int, SizeT]> {
-  let FnAttrs = CommonFnAttrs;
+  let FnAttrs = SCFnAttrs;
   let Memory = ArgMemWriteOnly;
   let ParamAttrs = [[Returned, WriteOnly]];
 }
 
 def SC_MEMCHR : RuntimeLibcall<Ptr, [Ptr, Int, SizeT]> {
-  let FnAttrs = CommonFnAttrs;
+  let FnAttrs = SCFnAttrs;
   let Memory = ArgMemReadOnly;
   let ParamAttrs = [[ReadOnly]];
 }
 
 // AArch64 SME ABI calls
+class SMEABILibcall<FuncArgType RetType, list<FuncArgType> ArgTypes = []>
+    : RuntimeLibcall<RetType, ArgTypes> {
+  let FnAttrs = [NoUnwind, SMCompatible];
+}
+
 def SMEState : StructFuncArgType<[UInt64, UInt64]>;
-def SMEABI_SME_STATE : NoUnwindLibcall<SMEState>;
-def SMEABI_TPIDR2_SAVE : NoUnwindLibcall<Void>;
-def SMEABI_ZA_DISABLE : NoUnwindLibcall<Void>;
-def SMEABI_TPIDR2_RESTORE : NoUnwindLibcall<Void, [Ptr]>;
-def SMEABI_GET_CURRENT_VG : NoUnwindLibcall<UInt64>;
-def SMEABI_SME_STATE_SIZE : NoUnwindLibcall<UInt64>;
-def SMEABI_SME_SAVE : NoUnwindLibcall<Void, [Ptr]>;
-def SMEABI_SME_RESTORE : NoUnwindLibcall<Void, [Ptr]>;
+def SMEABI_SME_STATE : SMEABILibcall<SMEState>;
+def SMEABI_TPIDR2_SAVE : SMEABILibcall<Void>;
+def SMEABI_ZA_DISABLE : SMEABILibcall<Void>;
+def SMEABI_TPIDR2_RESTORE : SMEABILibcall<Void, [Ptr]>;
+def SMEABI_GET_CURRENT_VG : SMEABILibcall<UInt64>;
+def SMEABI_SME_STATE_SIZE : SMEABILibcall<UInt64>;
+def SMEABI_SME_SAVE : SMEABILibcall<Void, [Ptr]>;
+def SMEABI_SME_RESTORE : SMEABILibcall<Void, [Ptr]>;
 
 // ARM EABI calls
 // The AEABI memory functions (RTABI section 5.3.4) return void, and
@@ -1184,32 +1202,37 @@ def HEXAGON_VOLATILE_MEMCPY : RuntimeLibcall<Void, [Ptr, Ptr, UInt]>;
 def MEMCPY_ALIGN_4 : VoidMemCpyLibcall<4>;
 
 // Objective-C calls
-def OBJC_AUTORELEASE : RuntimeLibcall<Ptr, [Ptr]>;
-def OBJC_AUTORELEASEPOOLPOP : RuntimeLibcall<Void, [Ptr]>;
-def OBJC_AUTORELEASEPOOLPUSH : RuntimeLibcall<Ptr, []>;
-def OBJC_AUTORELEASERETURNVALUE : RuntimeLibcall<Ptr, [Ptr]>;
-def OBJC_COPYWEAK : RuntimeLibcall<Void, [Ptr, Ptr]>;
-def OBJC_DESTROYWEAK : RuntimeLibcall<Void, [Ptr]>;
-def OBJC_INITWEAK : RuntimeLibcall<Ptr, [Ptr, Ptr]>;
-def OBJC_LOADWEAK : RuntimeLibcall<Ptr, [Ptr]>;
-def OBJC_LOADWEAKRETAINED : RuntimeLibcall<Ptr, [Ptr]>;
-def OBJC_MOVEWEAK : RuntimeLibcall<Void, [Ptr, Ptr]>;
-def OBJC_RELEASE : RuntimeLibcall<Void, [Ptr]>;
-def OBJC_RETAIN : RuntimeLibcall<Ptr, [Ptr]>;
-def OBJC_RETAINAUTORELEASE : RuntimeLibcall<Ptr, [Ptr]>;
-def OBJC_RETAINAUTORELEASERETURNVALUE : RuntimeLibcall<Ptr, [Ptr]>;
-def OBJC_RETAINAUTORELEASEDRETURNVALUE : RuntimeLibcall<Ptr, [Ptr]>;
-def OBJC_CLAIMAUTORELEASEDRETURNVALUE : RuntimeLibcall<Ptr, [Ptr]>;
-def OBJC_RETAINBLOCK : RuntimeLibcall<Ptr, [Ptr]>;
-def OBJC_STORESTRONG : RuntimeLibcall<Void, [Ptr, Ptr]>;
-def OBJC_STOREWEAK : RuntimeLibcall<Ptr, [Ptr, Ptr]>;
-def OBJC_UNSAFECLAIMAUTORELEASEDRETURNVALUE : RuntimeLibcall<Ptr, [Ptr]>;
-def OBJC_RETAINEDOBJECT : RuntimeLibcall<Ptr, [Ptr]>;
-def OBJC_UNRETAINEDOBJECT : RuntimeLibcall<Ptr, [Ptr]>;
-def OBJC_UNRETAINEDPOINTER : RuntimeLibcall<Ptr, [Ptr]>;
-def OBJC_RETAIN_AUTORELEASE : RuntimeLibcall<Ptr, [Ptr]>;
-def OBJC_SYNC_ENTER : RuntimeLibcall<Int, [Ptr]>;
-def OBJC_SYNC_EXIT : RuntimeLibcall<Int, [Ptr]>;
+class ObjCReturnedLibcall : RuntimeLibcall<Ptr, [Ptr]> {
+  let FnAttrs = [NoUnwind];
+  let ParamAttrs = [[Returned]];
+}
+
+def OBJC_AUTORELEASE : ObjCReturnedLibcall;
+def OBJC_AUTORELEASEPOOLPOP : NoUnwindLibcall<Void, [Ptr]>;
+def OBJC_AUTORELEASEPOOLPUSH : NoUnwindLibcall<Ptr>;
+def OBJC_AUTORELEASERETURNVALUE : ObjCReturnedLibcall;
+def OBJC_COPYWEAK : NoUnwindLibcall<Void, [Ptr, Ptr]>;
+def OBJC_DESTROYWEAK : NoUnwindLibcall<Void, [Ptr]>;
+def OBJC_INITWEAK : NoUnwindLibcall<Ptr, [Ptr, Ptr]>;
+def OBJC_LOADWEAK : NoUnwindLibcall<Ptr, [Ptr]>;
+def OBJC_LOADWEAKRETAINED : NoUnwindLibcall<Ptr, [Ptr]>;
+def OBJC_MOVEWEAK : NoUnwindLibcall<Void, [Ptr, Ptr]>;
+def OBJC_RELEASE : NoUnwindLibcall<Void, [Ptr]>;
+def OBJC_RETAIN : ObjCReturnedLibcall;
+def OBJC_RETAINAUTORELEASE : ObjCReturnedLibcall;
+def OBJC_RETAINAUTORELEASERETURNVALUE : ObjCReturnedLibcall;
+def OBJC_RETAINAUTORELEASEDRETURNVALUE : NoUnwindLibcall<Ptr, [Ptr]>;
+def OBJC_CLAIMAUTORELEASEDRETURNVALUE : NoUnwindLibcall<Ptr, [Ptr]>;
+def OBJC_RETAINBLOCK : NoUnwindLibcall<Ptr, [Ptr]>;
+def OBJC_STORESTRONG : NoUnwindLibcall<Void, [Ptr, Ptr]>;
+def OBJC_STOREWEAK : NoUnwindLibcall<Ptr, [Ptr, Ptr]>;
+def OBJC_UNSAFECLAIMAUTORELEASEDRETURNVALUE : NoUnwindLibcall<Ptr, [Ptr]>;
+def OBJC_RETAINEDOBJECT : NoUnwindLibcall<Ptr, [Ptr]>;
+def OBJC_UNRETAINEDOBJECT : NoUnwindLibcall<Ptr, [Ptr]>;
+def OBJC_UNRETAINEDPOINTER : NoUnwindLibcall<Ptr, [Ptr]>;
+def OBJC_RETAIN_AUTORELEASE : ObjCReturnedLibcall;
+def OBJC_SYNC_ENTER : NoUnwindLibcall<Int, [Ptr]>;
+def OBJC_SYNC_EXIT : NoUnwindLibcall<Int, [Ptr]>;
 
 class PrintfLibcall : RuntimeLibcall<Int, [Ptr, Ellip]> {
   let FnAttrs = [NoFree, NoUnwind];
@@ -1228,6 +1251,25 @@ class FPrintfLibcall : RuntimeLibcall<Int, [Ptr, Ptr, Ellip]> {
   let FnAttrs = [NoFree, NoUnwind];
   let RetAttrs = [NoUndef];
   let ParamAttrs = [[CapturesNone, NoUndef], [CapturesNone, NoUndef, ReadOnly]];
+}
+
+class OperatorNewLibcall<list<FuncArgType> ArgTypes>
+    : RuntimeLibcall<Ptr, ArgTypes> {
+  defvar NoThrow = !not(!empty(!filter(Ty, ArgTypes, !eq(Ty, Ptr))));
+  let FnAttrs = !listconcat(!if(NoThrow, [NoUnwind], []<Attr>),
+                            [AllocSizeAttr<0>]);
+  let RetAttrs = !if(NoThrow, [NoUndef], [NonNull, NoUndef]);
+  let ParamAttrs = !foreach(Ty, ArgTypes,
+                            !if(!eq(Ty, Ptr), [NonNull, NoUndef], [NoUndef]));
+}
+
+class OperatorDeleteLibcall<list<FuncArgType> ArgTypes>
+    : RuntimeLibcall<Void, ArgTypes> {
+  let FnAttrs = [NoUnwind];
+  let ParamAttrs = !listconcat(
+      [[NoUndef]], !foreach(I, !range(1, !size(ArgTypes)),
+                            !if(!eq(ArgTypes[I], Ptr), [NonNull, NoUndef],
+                                [NoUndef])));
 }
 
 def ABORT : RuntimeLibcall<Void, []> {
@@ -1771,26 +1813,26 @@ def MKTIME : RuntimeLibcall<IntPlus, [Ptr]> {
   let ParamAttrs = [[CapturesNone, NoUndef]];
 }
 
-def MSVC_DELETE_ARRAY_PTR32 : RuntimeLibcall<Void, [Ptr]>;
-def MSVC_DELETE_ARRAY_PTR32_INT : RuntimeLibcall<Void, [Ptr, UInt]>;
-def MSVC_DELETE_ARRAY_PTR32_NOTHROW : RuntimeLibcall<Void, [Ptr, Ptr]>;
-def MSVC_DELETE_ARRAY_PTR64 : RuntimeLibcall<Void, [Ptr]>;
-def MSVC_DELETE_ARRAY_PTR64_LONGLONG : RuntimeLibcall<Void, [Ptr, ULLong]>;
-def MSVC_DELETE_ARRAY_PTR64_NOTHROW : RuntimeLibcall<Void, [Ptr, Ptr]>;
-def MSVC_DELETE_PTR32 : RuntimeLibcall<Void, [Ptr]>;
-def MSVC_DELETE_PTR32_INT : RuntimeLibcall<Void, [Ptr, UInt]>;
-def MSVC_DELETE_PTR32_NOTHROW : RuntimeLibcall<Void, [Ptr, Ptr]>;
-def MSVC_DELETE_PTR64 : RuntimeLibcall<Void, [Ptr]>;
-def MSVC_DELETE_PTR64_LONGLONG : RuntimeLibcall<Void, [Ptr, ULLong]>;
-def MSVC_DELETE_PTR64_NOTHROW : RuntimeLibcall<Void, [Ptr, Ptr]>;
-def MSVC_NEW_ARRAY_INT : RuntimeLibcall<Ptr, [UInt]>;
-def MSVC_NEW_ARRAY_INT_NOTHROW : RuntimeLibcall<Ptr, [UInt, Ptr]>;
-def MSVC_NEW_ARRAY_LONGLONG : RuntimeLibcall<Ptr, [ULLong]>;
-def MSVC_NEW_ARRAY_LONGLONG_NOTHROW : RuntimeLibcall<Ptr, [ULLong, Ptr]>;
-def MSVC_NEW_INT : RuntimeLibcall<Ptr, [UInt]>;
-def MSVC_NEW_INT_NOTHROW : RuntimeLibcall<Ptr, [UInt, Ptr]>;
-def MSVC_NEW_LONGLONG : RuntimeLibcall<Ptr, [ULLong]>;
-def MSVC_NEW_LONGLONG_NOTHROW : RuntimeLibcall<Ptr, [ULLong, Ptr]>;
+def MSVC_DELETE_ARRAY_PTR32 : OperatorDeleteLibcall<[Ptr]>;
+def MSVC_DELETE_ARRAY_PTR32_INT : OperatorDeleteLibcall<[Ptr, UInt]>;
+def MSVC_DELETE_ARRAY_PTR32_NOTHROW : OperatorDeleteLibcall<[Ptr, Ptr]>;
+def MSVC_DELETE_ARRAY_PTR64 : OperatorDeleteLibcall<[Ptr]>;
+def MSVC_DELETE_ARRAY_PTR64_LONGLONG : OperatorDeleteLibcall<[Ptr, ULLong]>;
+def MSVC_DELETE_ARRAY_PTR64_NOTHROW : OperatorDeleteLibcall<[Ptr, Ptr]>;
+def MSVC_DELETE_PTR32 : OperatorDeleteLibcall<[Ptr]>;
+def MSVC_DELETE_PTR32_INT : OperatorDeleteLibcall<[Ptr, UInt]>;
+def MSVC_DELETE_PTR32_NOTHROW : OperatorDeleteLibcall<[Ptr, Ptr]>;
+def MSVC_DELETE_PTR64 : OperatorDeleteLibcall<[Ptr]>;
+def MSVC_DELETE_PTR64_LONGLONG : OperatorDeleteLibcall<[Ptr, ULLong]>;
+def MSVC_DELETE_PTR64_NOTHROW : OperatorDeleteLibcall<[Ptr, Ptr]>;
+def MSVC_NEW_ARRAY_INT : OperatorNewLibcall<[UInt]>;
+def MSVC_NEW_ARRAY_INT_NOTHROW : OperatorNewLibcall<[UInt, Ptr]>;
+def MSVC_NEW_ARRAY_LONGLONG : OperatorNewLibcall<[ULLong]>;
+def MSVC_NEW_ARRAY_LONGLONG_NOTHROW : OperatorNewLibcall<[ULLong, Ptr]>;
+def MSVC_NEW_INT : OperatorNewLibcall<[UInt]>;
+def MSVC_NEW_INT_NOTHROW : OperatorNewLibcall<[UInt, Ptr]>;
+def MSVC_NEW_LONGLONG : OperatorNewLibcall<[ULLong]>;
+def MSVC_NEW_LONGLONG_NOTHROW : OperatorNewLibcall<[ULLong, Ptr]>;
 def NTOHL : PureLibcall<UInt32, [UInt32]>;
 def NTOHS : PureLibcall<UInt16, [UInt16]>;
 def OPEN : RuntimeLibcall<Int, [Ptr, Int, Ellip]> {
@@ -1968,11 +2010,18 @@ def SETVBUF : RuntimeLibcall<Int, [Ptr, Ptr, Int, SizeT]> {
 
 def SIPRINTF : SPrintfLibcall;
 def SizedPtr : StructFuncArgType<[Ptr, SizeT]>;
-def SIZE_RETURNING_NEW : RuntimeLibcall<SizedPtr, [SizeT]>;
-def SIZE_RETURNING_NEW_ALIGNED : RuntimeLibcall<SizedPtr, [SizeT, AlignValT]>;
+
+class SizeReturningNewLibcall<list<FuncArgType> ArgTypes>
+    : RuntimeLibcall<SizedPtr, ArgTypes> {
+  let RetAttrs = [NoUndef];
+  let ParamAttrs = !listsplat([NoUndef], !size(ArgTypes));
+}
+
+def SIZE_RETURNING_NEW : SizeReturningNewLibcall<[SizeT]>;
+def SIZE_RETURNING_NEW_ALIGNED : SizeReturningNewLibcall<[SizeT, AlignValT]>;
 def SIZE_RETURNING_NEW_ALIGNED_HOT_COLD
-    : RuntimeLibcall<SizedPtr, [SizeT, AlignValT, UInt8]>;
-def SIZE_RETURNING_NEW_HOT_COLD : RuntimeLibcall<SizedPtr, [SizeT, UInt8]>;
+    : SizeReturningNewLibcall<[SizeT, AlignValT, UInt8]>;
+def SIZE_RETURNING_NEW_HOT_COLD : SizeReturningNewLibcall<[SizeT, UInt8]>;
 def SMALL_FPRINTF : FPrintfLibcall;
 def SMALL_PRINTF : PrintfLibcall;
 def SMALL_SPRINTF : SPrintfLibcall;
@@ -2397,46 +2446,56 @@ def WRITE : RuntimeLibcall<SSizeT, [Int, Ptr, SizeT]> {
   let ParamAttrs = [[NoUndef], [CapturesNone, NoUndef, ReadOnly], [NoUndef]];
 }
 
-def ZDAPV : RuntimeLibcall<Void, [Ptr]>;
-def ZDAPVJ : RuntimeLibcall<Void, [Ptr, UInt]>;
-def ZDAPVJST11ALIGN_VAL_T : RuntimeLibcall<Void, [Ptr, UInt, AlignValT]>;
-def ZDAPVM : RuntimeLibcall<Void, [Ptr, ULong]>;
-def ZDAPVMST11ALIGN_VAL_T : RuntimeLibcall<Void, [Ptr, ULong, AlignValT]>;
-def ZDAPVRKST9NOTHROW_T : RuntimeLibcall<Void, [Ptr, Ptr]>;
-def ZDAPVST11ALIGN_VAL_T : RuntimeLibcall<Void, [Ptr, AlignValT]>;
-def ZDAPVST11ALIGN_VAL_TRKST9NOTHROW_T : RuntimeLibcall<Void, [Ptr, AlignValT, Ptr]>;
-def ZDLPV : RuntimeLibcall<Void, [Ptr]>;
-def ZDLPVJ : RuntimeLibcall<Void, [Ptr, UInt]>;
-def ZDLPVJST11ALIGN_VAL_T : RuntimeLibcall<Void, [Ptr, UInt, AlignValT]>;
-def ZDLPVM : RuntimeLibcall<Void, [Ptr, ULong]>;
-def ZDLPVMST11ALIGN_VAL_T : RuntimeLibcall<Void, [Ptr, ULong, AlignValT]>;
-def ZDLPVRKST9NOTHROW_T : RuntimeLibcall<Void, [Ptr, Ptr]>;
-def ZDLPVST11ALIGN_VAL_T : RuntimeLibcall<Void, [Ptr, AlignValT]>;
-def ZDLPVST11ALIGN_VAL_TRKST9NOTHROW_T : RuntimeLibcall<Void, [Ptr, AlignValT, Ptr]>;
-def ZNAJ : RuntimeLibcall<Ptr, [UInt]>;
-def ZNAJRKST9NOTHROW_T : RuntimeLibcall<Ptr, [UInt, Ptr]>;
-def ZNAJST11ALIGN_VAL_T : RuntimeLibcall<Ptr, [UInt, AlignValT]>;
-def ZNAJST11ALIGN_VAL_TRKST9NOTHROW_T : RuntimeLibcall<Ptr, [UInt, AlignValT, Ptr]>;
-def ZNAM : RuntimeLibcall<Ptr, [ULong]>;
-def ZNAM12__HOT_COLD_T : RuntimeLibcall<Ptr, [ULong, UInt8]>;
-def ZNAMRKST9NOTHROW_T : RuntimeLibcall<Ptr, [ULong, Ptr]>;
-def ZNAMRKST9NOTHROW_T12__HOT_COLD_T : RuntimeLibcall<Ptr, [ULong, Ptr, UInt8]>;
-def ZNAMST11ALIGN_VAL_T : RuntimeLibcall<Ptr, [ULong, AlignValT]>;
-def ZNAMST11ALIGN_VAL_T12__HOT_COLD_T : RuntimeLibcall<Ptr, [ULong, AlignValT, UInt8]>;
-def ZNAMST11ALIGN_VAL_TRKST9NOTHROW_T : RuntimeLibcall<Ptr, [ULong, AlignValT, Ptr]>;
-def ZNAMST11ALIGN_VAL_TRKST9NOTHROW_T12__HOT_COLD_T : RuntimeLibcall<Ptr, [ULong, AlignValT, Ptr, UInt8]>;
-def ZNWJ : RuntimeLibcall<Ptr, [UInt]>;
-def ZNWJRKST9NOTHROW_T : RuntimeLibcall<Ptr, [UInt, Ptr]>;
-def ZNWJST11ALIGN_VAL_T : RuntimeLibcall<Ptr, [UInt, AlignValT]>;
-def ZNWJST11ALIGN_VAL_TRKST9NOTHROW_T : RuntimeLibcall<Ptr, [UInt, AlignValT, Ptr]>;
-def ZNWM : RuntimeLibcall<Ptr, [ULong]>;
-def ZNWM12__HOT_COLD_T : RuntimeLibcall<Ptr, [ULong, UInt8]>;
-def ZNWMRKST9NOTHROW_T : RuntimeLibcall<Ptr, [ULong, Ptr]>;
-def ZNWMRKST9NOTHROW_T12__HOT_COLD_T : RuntimeLibcall<Ptr, [ULong, Ptr, UInt8]>;
-def ZNWMST11ALIGN_VAL_T : RuntimeLibcall<Ptr, [ULong, AlignValT]>;
-def ZNWMST11ALIGN_VAL_T12__HOT_COLD_T : RuntimeLibcall<Ptr, [ULong, AlignValT, UInt8]>;
-def ZNWMST11ALIGN_VAL_TRKST9NOTHROW_T : RuntimeLibcall<Ptr, [ULong, AlignValT, Ptr]>;
-def ZNWMST11ALIGN_VAL_TRKST9NOTHROW_T12__HOT_COLD_T : RuntimeLibcall<Ptr, [ULong, AlignValT, Ptr, UInt8]>;
+def ZDAPV : OperatorDeleteLibcall<[Ptr]>;
+def ZDAPVJ : OperatorDeleteLibcall<[Ptr, UInt]>;
+def ZDAPVJST11ALIGN_VAL_T : OperatorDeleteLibcall<[Ptr, UInt, AlignValT]>;
+def ZDAPVM : OperatorDeleteLibcall<[Ptr, ULong]>;
+def ZDAPVMST11ALIGN_VAL_T : OperatorDeleteLibcall<[Ptr, ULong, AlignValT]>;
+def ZDAPVRKST9NOTHROW_T : OperatorDeleteLibcall<[Ptr, Ptr]>;
+def ZDAPVST11ALIGN_VAL_T : OperatorDeleteLibcall<[Ptr, AlignValT]>;
+def ZDAPVST11ALIGN_VAL_TRKST9NOTHROW_T
+    : OperatorDeleteLibcall<[Ptr, AlignValT, Ptr]>;
+def ZDLPV : OperatorDeleteLibcall<[Ptr]>;
+def ZDLPVJ : OperatorDeleteLibcall<[Ptr, UInt]>;
+def ZDLPVJST11ALIGN_VAL_T : OperatorDeleteLibcall<[Ptr, UInt, AlignValT]>;
+def ZDLPVM : OperatorDeleteLibcall<[Ptr, ULong]>;
+def ZDLPVMST11ALIGN_VAL_T : OperatorDeleteLibcall<[Ptr, ULong, AlignValT]>;
+def ZDLPVRKST9NOTHROW_T : OperatorDeleteLibcall<[Ptr, Ptr]>;
+def ZDLPVST11ALIGN_VAL_T : OperatorDeleteLibcall<[Ptr, AlignValT]>;
+def ZDLPVST11ALIGN_VAL_TRKST9NOTHROW_T
+    : OperatorDeleteLibcall<[Ptr, AlignValT, Ptr]>;
+def ZNAJ : OperatorNewLibcall<[UInt]>;
+def ZNAJRKST9NOTHROW_T : OperatorNewLibcall<[UInt, Ptr]>;
+def ZNAJST11ALIGN_VAL_T : OperatorNewLibcall<[UInt, AlignValT]>;
+def ZNAJST11ALIGN_VAL_TRKST9NOTHROW_T
+    : OperatorNewLibcall<[UInt, AlignValT, Ptr]>;
+def ZNAM : OperatorNewLibcall<[ULong]>;
+def ZNAM12__HOT_COLD_T : OperatorNewLibcall<[ULong, UInt8]>;
+def ZNAMRKST9NOTHROW_T : OperatorNewLibcall<[ULong, Ptr]>;
+def ZNAMRKST9NOTHROW_T12__HOT_COLD_T : OperatorNewLibcall<[ULong, Ptr, UInt8]>;
+def ZNAMST11ALIGN_VAL_T : OperatorNewLibcall<[ULong, AlignValT]>;
+def ZNAMST11ALIGN_VAL_T12__HOT_COLD_T
+    : OperatorNewLibcall<[ULong, AlignValT, UInt8]>;
+def ZNAMST11ALIGN_VAL_TRKST9NOTHROW_T
+    : OperatorNewLibcall<[ULong, AlignValT, Ptr]>;
+def ZNAMST11ALIGN_VAL_TRKST9NOTHROW_T12__HOT_COLD_T
+    : OperatorNewLibcall<[ULong, AlignValT, Ptr, UInt8]>;
+def ZNWJ : OperatorNewLibcall<[UInt]>;
+def ZNWJRKST9NOTHROW_T : OperatorNewLibcall<[UInt, Ptr]>;
+def ZNWJST11ALIGN_VAL_T : OperatorNewLibcall<[UInt, AlignValT]>;
+def ZNWJST11ALIGN_VAL_TRKST9NOTHROW_T
+    : OperatorNewLibcall<[UInt, AlignValT, Ptr]>;
+def ZNWM : OperatorNewLibcall<[ULong]>;
+def ZNWM12__HOT_COLD_T : OperatorNewLibcall<[ULong, UInt8]>;
+def ZNWMRKST9NOTHROW_T : OperatorNewLibcall<[ULong, Ptr]>;
+def ZNWMRKST9NOTHROW_T12__HOT_COLD_T : OperatorNewLibcall<[ULong, Ptr, UInt8]>;
+def ZNWMST11ALIGN_VAL_T : OperatorNewLibcall<[ULong, AlignValT]>;
+def ZNWMST11ALIGN_VAL_T12__HOT_COLD_T
+    : OperatorNewLibcall<[ULong, AlignValT, UInt8]>;
+def ZNWMST11ALIGN_VAL_TRKST9NOTHROW_T
+    : OperatorNewLibcall<[ULong, AlignValT, Ptr]>;
+def ZNWMST11ALIGN_VAL_TRKST9NOTHROW_T12__HOT_COLD_T
+    : OperatorNewLibcall<[ULong, AlignValT, Ptr, UInt8]>;
 def KMPC_ALLOC_SHARED : RuntimeLibcall<Ptr, [SizeT]> {
   let FnAttrs = [NoUnwind, NoSync,
                  AllocKindAttr<"AllocFnKind::Alloc | AllocFnKind::Uninitialized">,
@@ -3353,6 +3412,111 @@ def __security_cookie : RuntimeLibcallImpl<STACK_CHECK_GUARD>;
 def __ssp_canary_word : RuntimeLibcallImpl<STACK_CHECK_GUARD>;
 
 //===----------------------------------------------------------------------===//
+// Address Sanitizer Runtime Libcalls
+//===----------------------------------------------------------------------===//
+
+def ASAN_REGISTER_ELF_GLOBALS : NoUnwindLibcall<Void, [SizeT, SizeT, SizeT]>;
+def ASAN_UNREGISTER_ELF_GLOBALS : NoUnwindLibcall<Void, [SizeT, SizeT, SizeT]>;
+def ASAN_POISON_GLOBALS : NoUnwindLibcall<Void, [SizeT]>;
+def ASAN_UNPOISON_GLOBALS : NoUnwindLibcall<Void>;
+def ASAN_INIT : NoUnwindLibcall<Void>;
+
+def ASAN_VERSION_MISMATCH_CHECK : NoUnwindLibcall<Void>;
+
+def ASAN_PTR_CMP : NoUnwindLibcall<Void, [SizeT, SizeT]>;
+def ASAN_PTR_SUB : NoUnwindLibcall<Void, [SizeT, SizeT]>;
+def ASAN_HANDLE_NO_RETURN : NoUnwindLibcall<Void>;
+
+def ASAN_ALLOCA_POISON : NoUnwindLibcall<Void, [SizeT, SizeT]>;
+def ASAN_ALLOCAS_UNPOISON : NoUnwindLibcall<Void, [SizeT, SizeT]>;
+
+def ASAN_POISON_STACK_MEMORY : NoUnwindLibcall<Void, [SizeT, SizeT]>;
+def ASAN_UNPOISON_STACK_MEMORY : NoUnwindLibcall<Void, [SizeT, SizeT]>;
+
+
+def __asan_register_elf_globals : RuntimeLibcallImpl<ASAN_REGISTER_ELF_GLOBALS>;
+def __asan_unregister_elf_globals
+    : RuntimeLibcallImpl<ASAN_UNREGISTER_ELF_GLOBALS>;
+
+foreach Ver = [ 8, 9 ] in {
+  def __asan_version_mismatch_check_v#Ver :
+    RuntimeLibcallImpl<ASAN_VERSION_MISMATCH_CHECK>;
+}
+
+foreach TypeStr = [ "store", "load" ] in {
+  foreach ExpStr = [ "exp_", "" ] in {
+    foreach EndingStr = [ "_noabort", "" ] in {
+      def ASAN_REPORT_#!toupper(ExpStr#TypeStr#"_n"#EndingStr)
+          : NoUnwindLibcall<Void, !if(!empty(ExpStr), [SizeT, SizeT],
+                                      [SizeT, SizeT, UInt32])>;
+    }
+  }
+}
+
+def __asan_alloca_poison : RuntimeLibcallImpl<ASAN_ALLOCA_POISON>;
+def __asan_allocas_unpoison : RuntimeLibcallImpl<ASAN_ALLOCAS_UNPOISON>;
+
+def __asan_poison_stack_memory : RuntimeLibcallImpl<ASAN_POISON_STACK_MEMORY>;
+def __asan_unpoison_stack_memory
+    : RuntimeLibcallImpl<ASAN_UNPOISON_STACK_MEMORY>;
+
+defset list<RuntimeLibcallImpl> AsanImpls = {
+  def __asan_before_dynamic_init : RuntimeLibcallImpl<ASAN_POISON_GLOBALS>;
+  def __asan_after_dynamic_init : RuntimeLibcallImpl<ASAN_UNPOISON_GLOBALS>;
+  def __asan_init : RuntimeLibcallImpl<ASAN_INIT>;
+  def __sanitizer_ptr_cmp : RuntimeLibcallImpl<ASAN_PTR_CMP>;
+  def __sanitizer_ptr_sub : RuntimeLibcallImpl<ASAN_PTR_SUB>;
+  def __asan_handle_no_return : RuntimeLibcallImpl<ASAN_HANDLE_NO_RETURN>;
+
+  foreach TypeStr = [ "store", "load" ] in {
+    foreach ExpStr = [ "exp_", "" ] in {
+      foreach EndingStr = [ "_noabort", "" ] in {
+        // The runtime does not provide the exp variants of the noabort
+        // reports.
+        if !or(!empty(ExpStr), !empty(EndingStr)) then
+          def __asan_report_#ExpStr#TypeStr#"_n"#EndingStr
+              : RuntimeLibcallImpl<!cast<RuntimeLibcall>(
+                    "ASAN_REPORT_"#!toupper(ExpStr#TypeStr#"_n"#EndingStr))>;
+      }
+    }
+  }
+}
+
+// Targets with an AddressSanitizer runtime in compiler-rt.
+defvar AsanArches = (any_of IsX86, IsAArch64, IsARM, IsThumb, IsRISCV64, IsMIPS,
+                            IsPPC64, IsSystemZ, IsSPARC, IsHexagon,
+                            IsLoongArch64);
+defvar AsanOSes = (any_of IsOSLinux, IsOSDarwin, IsOSFreeBSD, IsOSNetBSD,
+                          IsOSFuchsia, IsOSSolaris, IsOSHaiku, IsOSWindows);
+
+// The Windows runtime is only built for x86. MSVC, AMDGPU, Emscripten and the
+// PlayStation SDK provide their own runtimes.
+def isAsanSupported : RuntimeLibcallAvailability<(any_of
+  (all_of AsanArches, AsanOSes, (any_of IsX86, (not IsOSWindows)),
+          (not IsWindowsCygwinEnv)),
+  (all_of IsWindowsMSVCEnv, IsAArch64), IsAMDGPU, IsOSEmscripten, IsPS)>;
+
+// 32-bit Android uses a different ABI version.
+def isAndroid32 : RuntimeLibcallAvailability<
+    (all_of IsAndroid, (not IsArch64Bit))>;
+def isNotAndroid32 : RuntimeLibcallAvailability<
+    (any_of (not IsAndroid), IsArch64Bit)>;
+def isOSBinFormatELF : RuntimeLibcallAvailability<(all_of IsOSBinFormatELF)>;
+def isNotAMDGPU : RuntimeLibcallAvailability<(not IsAMDGPU)>;
+
+def AsanRuntime : LibcallLibrary<"clang_rt.asan",
+  (add AsanImpls,
+       LibcallImpls<(add __asan_register_elf_globals,
+                         __asan_unregister_elf_globals), isOSBinFormatELF>,
+       // The AMDGPU runtime does not support stack instrumentation.
+       LibcallImpls<(add __asan_alloca_poison, __asan_allocas_unpoison,
+                         __asan_poison_stack_memory,
+                         __asan_unpoison_stack_memory), isNotAMDGPU>,
+       LibcallImpls<(add __asan_version_mismatch_check_v8), isNotAndroid32>,
+       LibcallImpls<(add __asan_version_mismatch_check_v9), isAndroid32>),
+  isAsanSupported>;
+
+//===----------------------------------------------------------------------===//
 // Common Libcall Sets
 //===----------------------------------------------------------------------===//
 
@@ -3667,7 +3831,7 @@ def AArch64OutlineAtomics : LibcallLibrary<"compiler-rt",
 
 def AArch64SystemLibrary : SystemRuntimeLibrary<isAArch64_ExceptArm64EC,
   ["compiler-rt", "libatomic", "llvm-client-runtime", "libm", "libc", "unwind",
-   "sme"]>;
+   "sme", "clang_rt.asan"]>;
 
 // The Windows runtime lacks the f32 and f64 powi helpers, and frexpf/ldexpf.
 defvar Arm64ECCompilerRtImpls =
@@ -3775,7 +3939,7 @@ def AMDGPUProfileRt : LibcallLibrary<"compiler-rt-profile",
   (add __llvm_profile_instrument_gpu, __llvm_profile_sampling_gpu), isAMDGPU>;
 
 def AMDGPUSystemLibrary
-    : SystemRuntimeLibrary<isAMDGPU, ["compiler-rt-profile"]>;
+    : SystemRuntimeLibrary<isAMDGPU, ["compiler-rt-profile", "clang_rt.asan"]>;
 
 //===----------------------------------------------------------------------===//
 // ARM Runtime Libcalls
@@ -4250,7 +4414,7 @@ def ARMLibm : LibcallLibrary<"libm",
 def ARMSystemLibrary
     : SystemRuntimeLibrary<isARMOrThumb,
       ["compiler-rt", "libatomic", "llvm-client-runtime", "libm", "libc",
-       "unwind"]> {
+       "unwind", "clang_rt.asan"]> {
   let DefaultLibcallCallingConv = LibcallCallingConv<[{
      TT.isOSDarwin() ? CallingConv::C :
         (FloatABI == FloatABI::Hard ? CallingConv::ARM_AAPCS_VFP
@@ -4369,7 +4533,7 @@ def HexagonCompilerRt
 def HexagonSystemLibrary
     : SystemRuntimeLibrary<isHexagon,
                            ["compiler-rt", "libatomic", "llvm-client-runtime",
-                            "libm", "libc", "unwind"]>;
+                            "libm", "libc", "unwind", "clang_rt.asan"]>;
 
 //===----------------------------------------------------------------------===//
 // Lanai Runtime Libcalls
@@ -4789,7 +4953,7 @@ defvar PPCReplacedCompilerRtF128 = [
 def PPCSystemLibrary
     : SystemRuntimeLibrary<isPPC,
                            ["compiler-rt", "libatomic", "llvm-client-runtime",
-                            "libc", "libm", "unwind"]>;
+                            "libc", "libm", "unwind", "clang_rt.asan"]>;
 
 def : LibraryExclusion<"compiler-rt", isPPC, PPCReplacedCompilerRtF128>;
 def : LibraryExclusion<"libc", isPPC, [memcpy]>;
@@ -4806,7 +4970,7 @@ def RISCVLibc : LibcallLibrary<"libc", (add __riscv_flush_icache), isRISCV>;
 def RISCVSystemLibrary
     : SystemRuntimeLibrary<isRISCV,
                            ["compiler-rt", "libatomic", "llvm-client-runtime",
-                            "libm", "libc", "unwind"]>;
+                            "libm", "libc", "unwind", "clang_rt.asan"]>;
 
 //===----------------------------------------------------------------------===//
 // SPARC Runtime Libcalls
@@ -4881,7 +5045,7 @@ def SPARCStackProtectorLibc : LibcallLibrary<"libc",
 def SPARCSystemLibrary
     : SystemRuntimeLibrary<isSPARC,
                            ["compiler-rt", "libatomic", "llvm-client-runtime",
-                            "libm", "libc", "unwind"]>;
+                            "libm", "libc", "unwind", "clang_rt.asan"]>;
 
 def : LibraryExclusion<"compiler-rt", isSPARC, SPARC64_MulDivCalls>;
 
@@ -4980,7 +5144,7 @@ def X86Libm : LibcallLibrary<"libm",
 def X86SystemLibrary
     : SystemRuntimeLibrary<isX86,
                            ["compiler-rt", "libatomic", "llvm-client-runtime",
-                            "libm", "libc", "unwind"]>;
+                            "libm", "libc", "unwind", "clang_rt.asan"]>;
 
 def : LibraryExclusion<"compiler-rt", isX86,
   !listconcat(WindowsDivRemMulLibcallOverrides, [__powitf2_f128])>;
@@ -5161,7 +5325,7 @@ def WasmExceptionRuntime : LibcallLibrary<"unwind",
 def WasmSystemLibrary
     : SystemRuntimeLibrary<isWasm,
                            ["compiler-rt", "libatomic", "llvm-client-runtime",
-                            "libm", "libc", "unwind"]>;
+                            "libm", "libc", "unwind", "clang_rt.asan"]>;
 
 def : LibraryExclusion<"libm", isWasm, [sincos, sincosf, sincosl]>;
 
@@ -5178,7 +5342,7 @@ def isDefaultLibcallArch : RuntimeLibcallAvailability<
 def LegacyDefaultSystemLibrary
     : SystemRuntimeLibrary<isDefaultLibcallArch,
                            ["compiler-rt", "libatomic", "llvm-client-runtime",
-                            "libm", "libc", "unwind"]>;
+                            "libm", "libc", "unwind", "clang_rt.asan"]>;
 
 //===----------------------------------------------------------------------===//
 // Vector math libraries
