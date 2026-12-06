@@ -19,13 +19,13 @@ namespace sampleprof {
 inline std::string getCallSite(const SampleContextFrame &Callsite,
                                bool IncludeLineLocation = true) {
   std::string CallsiteStr = Callsite.Func.str();
-  if (IncludeLineLocation) {
-    CallsiteStr += ":";
-    CallsiteStr += Twine(Callsite.Location.LineOffset).str();
-    if (Callsite.Location.Discriminator > 0) {
-      CallsiteStr += ".";
-      CallsiteStr += Twine(Callsite.Location.Discriminator).str();
-    }
+  if (!IncludeLineLocation)
+    return CallsiteStr;
+  CallsiteStr += ":";
+  CallsiteStr += Twine(Callsite.Location.LineOffset).str();
+  if (Callsite.Location.Discriminator > 0) {
+    CallsiteStr += ".";
+    CallsiteStr += Twine(Callsite.Location.Discriminator).str();
   }
   return CallsiteStr;
 }

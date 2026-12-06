@@ -339,7 +339,7 @@ ProfiledBinary::getExpandedContext(const SmallVectorImpl<uint64_t> &Stack,
   if (Stack.empty())
     return ContextVec;
   // Process from frame root to leaf
-  for (size_t I = 0; I < Stack.size(); ++I) {
+  for (size_t I = 0, E = Stack.size(); I != E; ++I) {
     const FrameLocationStack &ExpandedContext =
         getCachedFrameLocationStack(Stack[I]);
     // An instruction without a valid debug line will be ignored by sample
@@ -348,7 +348,7 @@ ProfiledBinary::getExpandedContext(const SmallVectorImpl<uint64_t> &Stack,
       return SampleContextFrameVector();
     // Truncate the caller prefix when a non-leaf stack frame has an invalid
     // callsite line location (e.g., Line == 0 or StartLine == 0).
-    if (I + 1 < Stack.size() && !ExpandedContext.HasValidLeafLoc) {
+    if (I + 1 < E && !ExpandedContext.HasValidLeafLoc) {
       ContextVec.clear();
       continue;
     }

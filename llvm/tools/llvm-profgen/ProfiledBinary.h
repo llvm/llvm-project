@@ -120,14 +120,14 @@ struct FuncRange {
   StringRef getFuncName() { return Func->FuncName; }
 };
 
-// Symbolized inline frame stack for a single instruction address.
+/// Symbolized inline frame stack for a single instruction address.
 struct FrameLocationStack {
   SampleContextFrameVector Frames;
-  // True when Frames is non-empty and the innermost frame has a valid line
-  // location (always true in pseudo-probe mode; false in DWARF line-based mode
-  // when the leaf or an intermediate inline frame has Line == 0 or
-  // StartLine == 0 and inline traversal stops there). All frames before
-  // Frames.back() are guaranteed to have valid locations.
+  /// True when Frames is non-empty and the innermost frame has a valid line
+  /// location (always true in pseudo-probe mode; false in DWARF line-based mode
+  /// when the leaf or an intermediate inline frame has Line == 0 or
+  /// StartLine == 0 and inline traversal stops there). All frames before
+  /// Frames.back() are guaranteed to have valid locations.
   bool HasValidLeafLoc = false;
 };
 
@@ -647,7 +647,7 @@ public:
   const FrameLocationStack &
   getCachedFrameLocationStack(uint64_t Address,
                               bool UseProbeDiscriminator = false) {
-    auto I = AddressToLocStackMap.emplace(Address, FrameLocationStack());
+    auto I = AddressToLocStackMap.try_emplace(Address);
     if (I.second) {
       I.first->second = getFrameLocationStack(Address, UseProbeDiscriminator);
     }
