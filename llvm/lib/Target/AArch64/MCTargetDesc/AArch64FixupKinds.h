@@ -15,7 +15,7 @@ namespace llvm {
 namespace AArch64 {
 
 enum Fixups {
-#define AArch64_FIXUP_KIND(Name, Def, ...) fixup_aarch64_##Name Def,
+#define AARCH64_FIXUP_KIND(Name, Def, ...) fixup_aarch64_##Name Def,
 #include "AArch64FixupKinds.def"
 
   // Marker

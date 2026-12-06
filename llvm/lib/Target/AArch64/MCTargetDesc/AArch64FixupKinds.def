@@ -58,4 +58,4 @@ AARCH64_FIXUP_KIND(pcrel_branch26,, 0, 26)
 // branch26 only on ELF.
 AARCH64_FIXUP_KIND(pcrel_call26,, 0, 26)
 
-#undef ARM_FIXUP_KIND
+#undef AARCH64_FIXUP_KIND

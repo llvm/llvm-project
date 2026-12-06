@@ -44,7 +44,7 @@ public:
 
   MCFixupKindInfo getFixupKindInfo(MCFixupKind Kind) const override {
     const static MCFixupKindInfo Infos[AArch64::NumTargetFixupKinds] = {
-#define AArch64_FIXUP_KIND(Name, Def, Off, BitSize)                            \
+#define AARCH64_FIXUP_KIND(Name, Def, Off, BitSize)                            \
   {"fixup_aarch64_" #Name, Off, BitSize, 0},
 #include "AArch64FixupKinds.def"
     };
