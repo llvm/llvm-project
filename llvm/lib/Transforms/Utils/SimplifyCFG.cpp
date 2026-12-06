@@ -9017,6 +9017,19 @@ static bool removeUndefIntroducingPredecessor(BasicBlock *BB,
           }
 
           return true;
+        } else if (auto *Invoke = dyn_cast<InvokeInst>(T)) {
+          // Redirect normal dest to UB into a newly created unreachable block.
+          // Do not handle unwind dest as landingpad is needed.
+          if (Invoke->getNormalDest() != BB)
+            continue;
+          BB->removePredecessor(Predecessor);
+          BasicBlock *Unreachable = BasicBlock::Create(
+              Predecessor->getContext(), "unreachable", BB->getParent(), BB);
+          Builder.SetInsertPoint(Unreachable);
+          // The new block contains only one instruction: Unreachable
+          Builder.CreateUnreachable();
+          Invoke->setNormalDest(Unreachable);
+          return true;
         }
       }
 
