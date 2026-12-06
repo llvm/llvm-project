@@ -1853,7 +1853,6 @@ void State::addInfoFor(BasicBlock &BB) {
     case Intrinsic::smin:
     case Intrinsic::smax:
     case Intrinsic::usub_sat:
-      // TODO: handle llvm.abs as well
       WorkList.push_back(
           FactOrCheck::getCheck(DT.getNode(&BB), cast<CallInst>(&I)));
       [[fallthrough]];
@@ -1862,8 +1861,14 @@ void State::addInfoFor(BasicBlock &BB) {
       // when simplifying uses of the min/max intrinsics.
       if (!isGuaranteedNotToBePoison(&I))
         break;
-      [[fallthrough]];
+      WorkList.push_back(FactOrCheck::getInstFact(DT.getNode(&BB), &I));
+      break;
     case Intrinsic::abs:
+      // TODO: handle simplification of llvm.abs as well
+      // The facts queued for abs hold for every non-poison operand
+      // (llvm.abs(INT_MIN) is poison when is_int_min_poison is set).
+      if (!isGuaranteedNotToBePoison(I.getOperand(0)))
+        break;
       WorkList.push_back(FactOrCheck::getInstFact(DT.getNode(&BB), &I));
       break;
     }
