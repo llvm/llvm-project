@@ -27,6 +27,13 @@ if(TARGET omp)
   set(OMP_DEPEND omp)
 endif()
 
+get_filename_component(LIBOFFLOAD_API_INCLUDE_DIR
+  ${CMAKE_CURRENT_BINARY_DIR}/../liboffload/API ABSOLUTE)
+set(LIBOFFLOAD_DEPEND)
+if(TARGET LLVMOffload)
+  set(LIBOFFLOAD_DEPEND LLVMOffload)
+endif()
+
 # Tests using -foffload-via-llvm link against libLLVMOffloadKernel.
 set(OFFLOAD_KERNEL_DEPEND)
 if(TARGET LLVMOffloadKernel)
@@ -56,7 +63,8 @@ $<TARGET_LINKER_FILE:omptest>
     add_offload_testsuite(check-libomptarget-${CURRENT_TARGET}
       "Running libomptarget tests"
       ${CMAKE_CURRENT_BINARY_DIR}/${CURRENT_TARGET}
-      DEPENDS omptarget ${OMP_DEPEND} ${OMPTEST_DEPEND} ${OFFLOAD_KERNEL_DEPEND}
+      DEPENDS omptarget ${OMP_DEPEND} ${LIBOFFLOAD_DEPEND}
+              ${OMPTEST_DEPEND} ${OFFLOAD_KERNEL_DEPEND}
               ${LIBOMPTARGET_TESTED_PLUGINS}
       ARGS ${LIBOMPTARGET_LIT_ARG_LIST})
     list(APPEND LIBOMPTARGET_LIT_TESTSUITES ${CMAKE_CURRENT_BINARY_DIR}/${CURRENT_TARGET})
@@ -74,7 +82,8 @@ $<TARGET_LINKER_FILE:omptest>
     ${LIBOMPTARGET_LIT_TESTSUITES}
     EXCLUDE_FROM_CHECK_ALL
     DEPENDS ${OFFLOAD_TOOLS} omptarget ${OMP_DEPEND} ${OMPTEST_DEPEND}
-            ${OFFLOAD_KERNEL_DEPEND} ${LIBOMPTARGET_TESTED_PLUGINS}
+            ${OFFLOAD_KERNEL_DEPEND} ${LIBOFFLOAD_DEPEND}
+            ${LIBOMPTARGET_TESTED_PLUGINS}
     ARGS ${LIBOMPTARGET_LIT_ARG_LIST})
 else()
   message(STATUS "Skipping libomptarget lit suites because libomptarget was not built.")
