@@ -601,6 +601,17 @@ DebugAddrWriterDwarf5::finalize(const size_t BufferSize) {
   return std::nullopt;
 }
 
+/// Writes the location expression of \p Entry to \p OS, and records where it
+/// is if it references base type DIEs.
+static void
+writeLocExpr(raw_svector_ostream &OS, const DebugLocationEntry &Entry,
+             std::vector<DebugLocWriter::ExprRange> &BaseTypeRefExprs) {
+  if (Entry.HasBaseTypeRefs)
+    BaseTypeRefExprs.push_back({OS.tell(), Entry.Expr.size()});
+  OS << StringRef(reinterpret_cast<const char *>(Entry.Expr.data()),
+                  Entry.Expr.size());
+}
+
 void DebugLocWriter::init() {
   LocBuffer = std::make_unique<DebugBufferVector>();
   LocStream = std::make_unique<raw_svector_ostream>(*LocBuffer);
@@ -630,8 +641,7 @@ void DebugLocWriter::addList(DIEBuilder &DIEBldr, DIE &Die, DIEValue &AttrInfo,
                            llvm::endianness::little);
     support::endian::write(*LocStream, static_cast<uint16_t>(Entry.Expr.size()),
                            llvm::endianness::little);
-    *LocStream << StringRef(reinterpret_cast<const char *>(Entry.Expr.data()),
-                            Entry.Expr.size());
+    writeLocExpr(*LocStream, Entry, BaseTypeRefExprs);
   }
   LocStream->write_zeros(16);
   LocListDebugInfoPatches.push_back({0xdeadbeee, EntryOffset});
@@ -667,6 +677,15 @@ void DebugLocWriter::applyBase(DIEBuilder &DIEBldr, uint64_t Base) {
   LocListPatches.clear();
 }
 
+void DebugLocWriter::patchBaseTypeRefs(DIEBuilder &DIEBldr, DWARFUnit &Unit) {
+  for (const ExprRange &Range : BaseTypeRefExprs)
+    DIEBldr.patchLocListExpression(
+        Unit, MutableArrayRef<uint8_t>(
+                  reinterpret_cast<uint8_t *>(LocBuffer->data()) + Range.Offset,
+                  Range.Size));
+  clearList(BaseTypeRefExprs);
+}
+
 static void writeEmptyListDwarf5(raw_svector_ostream &Stream) {
   support::endian::write(Stream, static_cast<uint32_t>(4),
                          llvm::endianness::little);
@@ -681,12 +700,12 @@ static void writeEmptyListDwarf5(raw_svector_ostream &Stream) {
                          llvm::endianness::little);
 }
 
-static void writeLegacyLocList(DIEValue &AttrInfo,
-                               DebugLocationsVector &LocList,
-                               DIEBuilder &DIEBldr, DIE &Die,
-                               DebugAddrWriter &AddrWriter,
-                               DebugBufferVector &LocBuffer, DWARFUnit &CU,
-                               raw_svector_ostream &LocStream) {
+static void
+writeLegacyLocList(DIEValue &AttrInfo, DebugLocationsVector &LocList,
+                   DIEBuilder &DIEBldr, DIE &Die, DebugAddrWriter &AddrWriter,
+                   DebugBufferVector &LocBuffer, DWARFUnit &CU,
+                   raw_svector_ostream &LocStream,
+                   std::vector<DebugLocWriter::ExprRange> &BaseTypeRefExprs) {
   if (LocList.empty()) {
     replaceLocValbyForm(DIEBldr, Die, AttrInfo, AttrInfo.getForm(),
                         DebugLocWriter::EmptyListOffset);
@@ -706,8 +725,7 @@ static void writeLegacyLocList(DIEValue &AttrInfo,
                            llvm::endianness::little);
     support::endian::write(LocStream, static_cast<uint16_t>(Entry.Expr.size()),
                            llvm::endianness::little);
-    LocStream << StringRef(reinterpret_cast<const char *>(Entry.Expr.data()),
-                           Entry.Expr.size());
+    writeLocExpr(LocStream, Entry, BaseTypeRefExprs);
   }
   support::endian::write(LocStream,
                          static_cast<uint8_t>(dwarf::DW_LLE_end_of_list),
@@ -715,13 +733,14 @@ static void writeLegacyLocList(DIEValue &AttrInfo,
   replaceLocValbyForm(DIEBldr, Die, AttrInfo, AttrInfo.getForm(), EntryOffset);
 }
 
-static void writeDWARF5LocList(uint32_t &NumberOfEntries, DIEValue &AttrInfo,
-                               DebugLocationsVector &LocList, DIE &Die,
-                               DIEBuilder &DIEBldr, DebugAddrWriter &AddrWriter,
-                               DebugBufferVector &LocBodyBuffer,
-                               std::vector<uint64_t> &RelativeLocListOffsets,
-                               DWARFUnit &CU,
-                               raw_svector_ostream &LocBodyStream) {
+static void
+writeDWARF5LocList(uint32_t &NumberOfEntries, DIEValue &AttrInfo,
+                   DebugLocationsVector &LocList, DIE &Die, DIEBuilder &DIEBldr,
+                   DebugAddrWriter &AddrWriter,
+                   DebugBufferVector &LocBodyBuffer,
+                   std::vector<uint64_t> &RelativeLocListOffsets, DWARFUnit &CU,
+                   raw_svector_ostream &LocBodyStream,
+                   std::vector<DebugLocWriter::ExprRange> &BaseTypeRefExprs) {
 
   replaceLocValbyForm(DIEBldr, Die, AttrInfo, dwarf::DW_FORM_loclistx,
                       NumberOfEntries);
@@ -736,8 +755,7 @@ static void writeDWARF5LocList(uint32_t &NumberOfEntries, DIEValue &AttrInfo,
   auto writeExpression = [&](uint32_t Index) -> void {
     const DebugLocationEntry &Entry = LocList[Index];
     encodeULEB128(Entry.Expr.size(), LocBodyStream);
-    LocBodyStream << StringRef(
-        reinterpret_cast<const char *>(Entry.Expr.data()), Entry.Expr.size());
+    writeLocExpr(LocBodyStream, Entry, BaseTypeRefExprs);
   };
   for (unsigned I = 0; I < LocList.size();) {
     if (emitWithBase<DebugLocationsVector, dwarf::LoclistEntries,
@@ -768,11 +786,11 @@ void DebugLoclistWriter::addList(DIEBuilder &DIEBldr, DIE &Die,
                                  DebugLocationsVector &LocList) {
   if (DwarfVersion < 5)
     writeLegacyLocList(AttrInfo, LocList, DIEBldr, Die, AddrWriter, *LocBuffer,
-                       CU, *LocStream);
+                       CU, *LocStream, BaseTypeRefExprs);
   else
     writeDWARF5LocList(NumberOfEntries, AttrInfo, LocList, Die, DIEBldr,
                        AddrWriter, *LocBodyBuffer, RelativeLocListOffsets, CU,
-                       *LocBodyStream);
+                       *LocBodyStream, BaseTypeRefExprs);
 }
 
 void DebugLoclistWriter::finalizeDWARF5(DIEBuilder &DIEBldr, DIE &Die) {
@@ -807,6 +825,9 @@ void DebugLoclistWriter::finalizeDWARF5(DIEBuilder &DIEBldr, DIE &Die) {
                        0, NumberOfEntries});
   *LocStream << *Header;
   *LocStream << *LocArrayBuffer;
+  const uint64_t BodyOffset = LocBuffer->size();
+  for (ExprRange &Range : BaseTypeRefExprs)
+    Range.Offset += BodyOffset;
   *LocStream << *LocBodyBuffer;
 
   if (!isSplitDwarf()) {

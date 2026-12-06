@@ -349,6 +349,18 @@ public:
   /// Finish current DIE construction.
   void finish();
 
+  /// Clones \p Expr, a location expression of \p U that is stored outside of
+  /// DIEs, e.g. in a location list, into \p Output. Returns true if it
+  /// references base type DIEs. Such references keep their input offsets,
+  /// encoded with a fixed size, until patchLocListExpression() replaces them
+  /// with the output offsets after finish().
+  bool cloneLocListExpression(DWARFUnit &U, ArrayRef<uint8_t> Expr,
+                              SmallVectorImpl<uint8_t> &Output);
+
+  /// Replaces the input offsets of base type DIEs in \p Expr, cloned by
+  /// cloneLocListExpression(), with the output ones.
+  void patchLocListExpression(DWARFUnit &U, MutableArrayRef<uint8_t> Expr);
+
   /// Update debug names table.
   void updateDebugNamesTable();
 
