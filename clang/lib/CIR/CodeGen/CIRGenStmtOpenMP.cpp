@@ -712,6 +712,35 @@ CIRGenFunction::emitOMPMasterDirective(const OMPMasterDirective &s) {
                       s.getAssociatedStmt());
 }
 
+/// Emit the 'hint' clause of \p s, if any, into \p hintAttr. Returns failure,
+/// after emitting an error, if the hint cannot be represented. \p directive
+/// is the directive's name, for the diagnostic.
+static mlir::LogicalResult emitHintClause(CIRGenFunction &cgf,
+                                          const OMPExecutableDirective &s,
+                                          llvm::StringRef directive,
+                                          mlir::IntegerAttr &hintAttr) {
+  const auto *hint = s.getSingleClause<OMPHintClause>();
+  if (!hint)
+    return mlir::success();
+
+  uint64_t value =
+      hint->getHint()->EvaluateKnownConstInt(cgf.getContext()).getZExtValue();
+  // Sema accepts hints that combine uncontended (1) with contended (2), or
+  // nonspeculative (4) with speculative (8), but the omp dialect rejects
+  // them. OpenMP 5.0 [2.17.12] forbids these combinations, so Sema should
+  // diagnose them; once it does, this check can become an assertion.
+  if ((value & 0x3) == 0x3 || (value & 0xC) == 0xC) {
+    cgf.getCIRGenModule().errorNYI(hint->getBeginLoc(),
+                                   (llvm::Twine("OpenMP ") + directive +
+                                    " 'hint' combining conflicting sync hints")
+                                       .str());
+    return mlir::failure();
+  }
+  hintAttr = mlir::IntegerAttr::get(
+      mlir::IntegerType::get(&cgf.getMLIRContext(), 64), value);
+  return mlir::success();
+}
+
 /// Find or create the module-level declaration of the critical section \p name.
 /// Returns null, after emitting an error, if the name is already used by
 /// another symbol or the hint cannot be represented.
@@ -731,21 +760,8 @@ getOrCreateCriticalDeclare(CIRGenFunction &cgf, const OMPCriticalDirective &s,
 
   mlir::omp::CriticalDeclareOperands clauseOps;
   clauseOps.symName = mlir::StringAttr::get(&cgf.getMLIRContext(), name);
-  if (const auto *hint = s.getSingleClause<OMPHintClause>()) {
-    uint64_t value =
-        hint->getHint()->EvaluateKnownConstInt(cgf.getContext()).getZExtValue();
-    // Sema accepts hints that combine uncontended (1) with contended (2), or
-    // nonspeculative (4) with speculative (8), but the omp dialect rejects
-    // them. OpenMP 5.0 [2.17.12] forbids these combinations, so Sema should
-    // diagnose them; once it does, this check can become an assertion.
-    if ((value & 0x3) == 0x3 || (value & 0xC) == 0xC) {
-      cgm.errorNYI(hint->getBeginLoc(),
-                   "OpenMP critical 'hint' combining conflicting sync hints");
-      return nullptr;
-    }
-    clauseOps.hint = mlir::IntegerAttr::get(
-        mlir::IntegerType::get(&cgf.getMLIRContext(), 64), value);
-  }
+  if (mlir::failed(emitHintClause(cgf, s, "critical", clauseOps.hint)))
+    return nullptr;
 
   mlir::OpBuilder modBuilder(mod.getBodyRegion());
   return mlir::omp::CriticalDeclareOp::create(modBuilder, loc, clauseOps);
@@ -893,10 +909,115 @@ mlir::LogicalResult CIRGenFunction::emitOMPOrderedBlockAssocDirective(
                              "OpenMP OMPOrderedBlockAssocDirective");
   return mlir::failure();
 }
+static mlir::LogicalResult emitAtomicRead(CIRGenFunction &cgf,
+                                          const OMPAtomicDirective &s) {
+  cgf.getCIRGenModule().errorNYI(s.getSourceRange(), "OpenMP atomic read");
+  return mlir::failure();
+}
+
+static mlir::LogicalResult emitAtomicWrite(CIRGenFunction &cgf,
+                                           const OMPAtomicDirective &s) {
+  cgf.getCIRGenModule().errorNYI(s.getSourceRange(), "OpenMP atomic write");
+  return mlir::failure();
+}
+
+/// Emit 'atomic update', which is also the default clause when none are passed.
+static mlir::LogicalResult emitAtomicUpdate(CIRGenFunction &cgf,
+                                            const OMPAtomicDirective &s,
+                                            mlir::Location begin,
+                                            mlir::Location end,
+                                            mlir::IntegerAttr hintAttr) {
+  CIRGenBuilderTy &builder = cgf.getBuilder();
+
+  const Expr *xExpr = s.getX();
+  if (!CIRGenFunction::hasScalarEvaluationKind(xExpr->getType())) {
+    cgf.getCIRGenModule().errorNYI(xExpr->getSourceRange(),
+                                   "OpenMP atomic update of non-scalar type");
+    return mlir::failure();
+  }
+  LValue xLValue = cgf.emitLValue(xExpr);
+  if (!xLValue.isSimple()) {
+    cgf.getCIRGenModule().errorNYI(xExpr->getSourceRange(),
+                                   "OpenMP atomic update of non-simple lvalue");
+    return mlir::failure();
+  }
+  mlir::Value x = xLValue.getPointer();
+
+  // 'expr' in 'x binop= expr' is evaluated once, outside the atomic region.
+  RValue exprRValue = cgf.emitAnyExpr(s.getExpr());
+
+  const LangOptions &langOpts = cgf.getContext().getLangOpts();
+  mlir::omp::AtomicControlAttr atomicControl =
+      mlir::omp::AtomicControlAttr::get(
+          &cgf.getMLIRContext(), langOpts.AtomicIgnoreDenormalMode,
+          langOpts.AtomicFineGrainedMemory, langOpts.AtomicRemoteMemory);
+
+  auto atomicOp = mlir::omp::AtomicUpdateOp::create(
+      builder, begin, x, atomicControl, hintAttr,
+      mlir::omp::ClauseMemoryOrderKindAttr{});
+
+  mlir::Block &block = atomicOp.getRegion().emplaceBlock();
+  mlir::Value oldValue =
+      block.addArgument(cgf.convertType(xExpr->getType()), begin);
+  mlir::OpBuilder::InsertionGuard guard(builder);
+  builder.setInsertionPointToEnd(&block);
+
+  // The update expression is 'OVE(x) binop OVE(expr)' or the reverse.
+  const auto *updateExpr = s.getUpdateExpr();
+  const auto *binOp = cast<BinaryOperator>(updateExpr->IgnoreImpCasts());
+  const auto *lhs = cast<OpaqueValueExpr>(binOp->getLHS()->IgnoreImpCasts());
+  const auto *rhs = cast<OpaqueValueExpr>(binOp->getRHS()->IgnoreImpCasts());
+  const OpaqueValueExpr *xOVE;
+  const OpaqueValueExpr *exprOVE;
+  if (s.isXLHSInRHSPart()) {
+    xOVE = lhs;
+    exprOVE = rhs;
+  } else {
+    xOVE = rhs;
+    exprOVE = lhs;
+  }
+
+  CIRGenFunction::OpaqueValueMapping mapExpr(cgf, exprOVE, exprRValue);
+  CIRGenFunction::OpaqueValueMapping mapX(cgf, xOVE, RValue::get(oldValue));
+  RValue newValue = cgf.emitAnyExpr(updateExpr);
+  mlir::omp::YieldOp::create(builder, end, newValue.getValue());
+  return mlir::success();
+}
+
 mlir::LogicalResult
 CIRGenFunction::emitOMPAtomicDirective(const OMPAtomicDirective &s) {
-  getCIRGenModule().errorNYI(s.getSourceRange(), "OpenMP OMPAtomicDirective");
-  return mlir::failure();
+  mlir::Location begin = getLoc(s.getBeginLoc());
+  mlir::Location end = getLoc(s.getEndLoc());
+
+  omp::ConstructQueue queue =
+      omp::buildConstructQueue(getContext().getLangOpts().OpenMP, s);
+  omp::ConstructQueue::const_iterator item = queue.begin();
+
+  if (mlir::failed(checkSynthesizedClauses(*this, s, item)))
+    return mlir::failure();
+
+  OpenMPClauseEmitter ce(*this, getCIRGenModule(), builder, begin,
+                         item->clauses);
+  // 'read' and 'write' are routed to their own not-yet-implemented emitters
+  // below, so they are listed as supported here.
+  if (mlir::failed(ce.emitNYI</*supported=*/OMPUpdateClause, OMPReadClause,
+                              OMPWriteClause, OMPHintClause>(
+          /*nyi=*/OpenMPNYIClauseList<
+              OMPCaptureClause, OMPCompareClause, OMPSeqCstClause,
+              OMPAcqRelClause, OMPAcquireClause, OMPReleaseClause,
+              OMPRelaxedClause, OMPWeakClause, OMPFailClause>{},
+          llvm::omp::Directive::OMPD_atomic)))
+    return mlir::failure();
+
+  mlir::IntegerAttr hintAttr;
+  if (mlir::failed(emitHintClause(*this, s, "atomic", hintAttr)))
+    return mlir::failure();
+
+  if (s.hasClausesOfKind<OMPReadClause>())
+    return emitAtomicRead(*this, s);
+  if (s.hasClausesOfKind<OMPWriteClause>())
+    return emitAtomicWrite(*this, s);
+  return emitAtomicUpdate(*this, s, begin, end, hintAttr);
 }
 
 /// Check for unsupported implicit captures in a target region.
