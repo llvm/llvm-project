@@ -31,10 +31,30 @@ SPIRV_JSON_SPEC_URL = "https://raw.githubusercontent.com/KhronosGroup/SPIRV-Head
 SPIRV_CL_EXT_HTML_SPEC_URL = "https://www.khronos.org/registry/SPIR-V/specs/unified1/OpenCL.ExtendedInstructionSet.100.html"
 SPIRV_CL_EXT_JSON_SPEC_URL = "https://raw.githubusercontent.com/KhronosGroup/SPIRV-Headers/master/include/spirv/unified1/extinst.opencl.std.100.grammar.json"
 
+SPIRV_SHADER_DEBUG_INFO_JSON_SPEC_URL = "https://raw.githubusercontent.com/KhronosGroup/SPIRV-Headers/master/include/spirv/unified1/extinst.nonsemantic.shader.debuginfo.100.grammar.json"
+
 AUTOGEN_OP_DEF_SEPARATOR = "\n// -----\n\n"
 AUTOGEN_ENUM_SECTION_MARKER = "enum section. Generated from SPIR-V spec; DO NOT MODIFY!"
 AUTOGEN_OPCODE_SECTION_MARKER = (
     "opcode section. Generated from SPIR-V spec; DO NOT MODIFY!"
+)
+AUTOGEN_SHADER_DEBUG_INFO_SECTION_MARKER = (
+    "shader debug info section. Generated from SPIR-V spec; DO NOT MODIFY!"
+)
+
+OPCODE_ENUM_DEF = (
+    "def SPIRV_OpcodeAttr :\n"
+    '    SPIRV_I32EnumAttr<"Opcode", "valid SPIR-V instructions", '
+    '"opcode", [\n'
+    "{lst}\n"
+    "    ]>;"
+)
+SHADER_DEBUG_INFO_ENUM_DEF = (
+    "def SPIRV_ShaderDebugInfoExtInst :\n"
+    '    SPIRV_I32Enum<"ShaderDebugInfoExtInst",\n'
+    '                  "valid NonSemantic.Shader.DebugInfo instructions", [\n'
+    "{lst}\n"
+    "    ]>;"
 )
 
 
@@ -394,7 +414,7 @@ def gen_operand_kind_enum_attr(operand_kind):
     return kind_name, case_defs + "\n\n" + enum_attr
 
 
-def gen_opcode(instructions):
+def gen_opcode(instructions, prefix="SPIRV_OC_", enum_def=OPCODE_ENUM_DEF):
     """Generates the TableGen definition to map opname to opcode
 
     Returns:
@@ -403,7 +423,8 @@ def gen_opcode(instructions):
 
     max_len = max([len(inst["opname"]) for inst in instructions])
     def_fmt_str = (
-        "def SPIRV_OC_{name} {colon:>{offset}} " 'I32EnumAttrCase<"{name}", {value}>;'
+        "def " + prefix + "{name} {colon:>{offset}} "
+        'I32EnumAttrCase<"{name}", {value}>;'
     )
     opcode_defs = [
         def_fmt_str.format(
@@ -416,18 +437,12 @@ def gen_opcode(instructions):
     ]
     opcode_str = "\n".join(opcode_defs)
 
-    decl_fmt_str = "SPIRV_OC_{name}"
+    decl_fmt_str = prefix + "{name}"
     opcode_list = [decl_fmt_str.format(name=inst["opname"]) for inst in instructions]
     opcode_list = split_list_into_sublists(opcode_list)
     opcode_list = ["{:6}".format("") + ", ".join(sublist) for sublist in opcode_list]
     opcode_list = ",\n".join(opcode_list)
-    enum_attr = (
-        "def SPIRV_OpcodeAttr :\n"
-        '    SPIRV_I32EnumAttr<"{name}", "valid SPIR-V instructions", '
-        '"opcode", [\n'
-        "{lst}\n"
-        "    ]>;".format(name="Opcode", lst=opcode_list)
-    )
+    enum_attr = enum_def.format(lst=opcode_list)
     return opcode_str + "\n\n" + enum_attr
 
 
@@ -507,25 +522,35 @@ def gen_instr_coverage_report(path, instructions):
     print(yaml.dump(report))
 
 
-def update_td_opcodes(path, instructions, filter_list):
+def update_td_opcodes(
+    path,
+    instructions,
+    filter_list,
+    prefix="SPIRV_OC_",
+    marker=AUTOGEN_OPCODE_SECTION_MARKER,
+    enum_def=OPCODE_ENUM_DEF,
+):
     """Updates SPIRBase.td with new generated opcode cases.
 
     Arguments:
       - path: the path to SPIRBase.td
       - instructions: a list containing all SPIR-V instructions' grammar
       - filter_list: a list containing new opnames to add
+      - prefix: the TableGen def prefix of each case
+      - marker: the marker of the section to update
+      - enum_def: the TableGen enum definition template
     """
 
     with open(path, "r") as f:
         content = f.read()
 
-    content = content.split(AUTOGEN_OPCODE_SECTION_MARKER)
+    content = content.split(marker)
     assert len(content) == 3
 
     # Extend opcode list with existing list
-    prefix = "def SPIRV_OC_"
+    def_prefix = "def " + prefix
     existing_opcodes = [
-        k[len(prefix) :] for k in re.findall(prefix + r"\w+", content[1])
+        k[len(def_prefix) :] for k in re.findall(def_prefix + r"\w+", content[1])
     ]
     filter_list.extend(existing_opcodes)
     filter_list = list(set(filter_list))
@@ -536,17 +561,11 @@ def update_td_opcodes(path, instructions, filter_list):
     )
     # Sort instruction based on opcode
     filter_instrs.sort(key=lambda inst: inst["opcode"])
-    opcode = gen_opcode(filter_instrs)
+    opcode = gen_opcode(filter_instrs, prefix, enum_def)
 
     # Substitute the opcode
     content = (
-        content[0]
-        + AUTOGEN_OPCODE_SECTION_MARKER
-        + "\n\n"
-        + opcode
-        + "\n\n// End "
-        + AUTOGEN_OPCODE_SECTION_MARKER
-        + content[2]
+        content[0] + marker + "\n\n" + opcode + "\n\n// End " + marker + content[2]
     )
 
     with open(path, "w") as f:
@@ -1054,6 +1073,14 @@ if __name__ == "__main__":
         help="update SPIR-V opcodes in SPIRVBase.td",
     )
     cli_parser.add_argument(
+        "--new-shader-debug-info-insts",
+        dest="new_shader_debug_info_insts",
+        type=str,
+        default=None,
+        nargs="*",
+        help="update NonSemantic.Shader.DebugInfo instructions in SPIRVBase.td",
+    )
+    cli_parser.add_argument(
         "--new-inst",
         dest="new_inst",
         type=str,
@@ -1086,6 +1113,9 @@ if __name__ == "__main__":
     if args.gen_cl_ops:
         ext_html_url = SPIRV_CL_EXT_HTML_SPEC_URL
         ext_json_url = SPIRV_CL_EXT_JSON_SPEC_URL
+    elif args.new_shader_debug_info_insts is not None:
+        ext_html_url = None
+        ext_json_url = SPIRV_SHADER_DEBUG_INFO_JSON_SPEC_URL
     else:
         ext_html_url = None
         ext_json_url = None
@@ -1102,6 +1132,18 @@ if __name__ == "__main__":
     if args.new_opcodes is not None:
         assert args.base_td_path is not None
         update_td_opcodes(args.base_td_path, instructions, args.new_opcodes)
+
+    # Define new NonSemantic.Shader.DebugInfo instruction
+    if args.new_shader_debug_info_insts is not None:
+        assert args.base_td_path is not None
+        update_td_opcodes(
+            args.base_td_path,
+            instructions,
+            args.new_shader_debug_info_insts,
+            "SPIRV_SDI_",
+            AUTOGEN_SHADER_DEBUG_INFO_SECTION_MARKER,
+            SHADER_DEBUG_INFO_ENUM_DEF,
+        )
 
     # Define new op
     if args.new_inst is not None:

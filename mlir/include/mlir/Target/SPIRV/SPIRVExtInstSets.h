@@ -45,6 +45,11 @@ constexpr bool isValidGraphDebugInfoExtInst(uint32_t opcode) {
       opcode);
 }
 
+/// Extension set names for non-semantic shader debug info.
+constexpr llvm::StringLiteral extShaderDebugInfo100{
+    "NonSemantic.Shader.DebugInfo.100"};
+constexpr llvm::StringLiteral extShaderDebugInfo200{
+    "NonSemantic.Shader.DebugInfo.200"};
 } // namespace mlir::spirv
 
 #endif // MLIR_TARGET_SPIRV_SPIRVEXTINSTSETS_H

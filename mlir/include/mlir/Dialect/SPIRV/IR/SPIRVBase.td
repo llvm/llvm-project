@@ -347,6 +347,7 @@ def SPV_KHR_bfloat16                         : I32EnumAttrCase<"SPV_KHR_bfloat16
 def SPV_KHR_untyped_pointers                 : I32EnumAttrCase<"SPV_KHR_untyped_pointers", 33>;
 def SPV_KHR_abort                            : I32EnumAttrCase<"SPV_KHR_abort", 34>;
 def SPV_KHR_float_controls2                  : I32EnumAttrCase<"SPV_KHR_float_controls2", 35>;
+def SPV_KHR_relaxed_extended_instruction     : I32EnumAttrCase<"SPV_KHR_relaxed_extended_instruction", 36>;
 
 def SPV_EXT_demote_to_helper_invocation  : I32EnumAttrCase<"SPV_EXT_demote_to_helper_invocation", 1000>;
 def SPV_EXT_descriptor_indexing          : I32EnumAttrCase<"SPV_EXT_descriptor_indexing", 1001>;
@@ -450,6 +451,7 @@ def SPIRV_ExtensionAttr :
       SPV_KHR_non_semantic_info, SPV_KHR_terminate_invocation,
       SPV_KHR_cooperative_matrix, SPV_KHR_bfloat16, SPV_KHR_untyped_pointers,
       SPV_KHR_abort, SPV_KHR_float_controls2,
+      SPV_KHR_relaxed_extended_instruction,
       SPV_EXT_demote_to_helper_invocation, SPV_EXT_descriptor_indexing,
       SPV_EXT_fragment_fully_covered, SPV_EXT_fragment_invocation_density,
       SPV_EXT_fragment_shader_interlock, SPV_EXT_physical_storage_buffer,
@@ -4822,6 +4824,7 @@ def SPIRV_OC_OpTypeUntypedPointerKHR          : I32EnumAttrCase<"OpTypeUntypedPo
 def SPIRV_OC_OpUntypedVariableKHR             : I32EnumAttrCase<"OpUntypedVariableKHR", 4418>;
 def SPIRV_OC_OpSubgroupBallotKHR              : I32EnumAttrCase<"OpSubgroupBallotKHR", 4421>;
 def SPIRV_OC_OpGroupNonUniformRotateKHR       : I32EnumAttrCase<"OpGroupNonUniformRotateKHR", 4431>;
+def SPIRV_OC_OpExtInstWithForwardRefsKHR      : I32EnumAttrCase<"OpExtInstWithForwardRefsKHR", 4433>;
 def SPIRV_OC_OpSDot                           : I32EnumAttrCase<"OpSDot", 4450>;
 def SPIRV_OC_OpUDot                           : I32EnumAttrCase<"OpUDot", 4451>;
 def SPIRV_OC_OpSUDot                          : I32EnumAttrCase<"OpSUDot", 4452>;
@@ -4969,7 +4972,8 @@ def SPIRV_OpcodeAttr :
       SPIRV_OC_OpTypeGraphARM, SPIRV_OC_OpGraphConstantARM,
       SPIRV_OC_OpTypeUntypedPointerKHR, SPIRV_OC_OpUntypedVariableKHR,
       SPIRV_OC_OpSubgroupBallotKHR,
-      SPIRV_OC_OpGroupNonUniformRotateKHR, SPIRV_OC_OpSDot, SPIRV_OC_OpUDot,
+      SPIRV_OC_OpGroupNonUniformRotateKHR, SPIRV_OC_OpExtInstWithForwardRefsKHR,
+      SPIRV_OC_OpSDot, SPIRV_OC_OpUDot,
       SPIRV_OC_OpSUDot, SPIRV_OC_OpSDotAccSat, SPIRV_OC_OpUDotAccSat,
       SPIRV_OC_OpSUDotAccSat, SPIRV_OC_OpTypeCooperativeMatrixKHR,
       SPIRV_OC_OpCooperativeMatrixLoadKHR, SPIRV_OC_OpCooperativeMatrixStoreKHR,
@@ -4994,6 +4998,24 @@ def SPIRV_OpcodeAttr :
     ]>;
 
 // End opcode section. Generated from SPIR-V spec; DO NOT MODIFY!
+
+//===----------------------------------------------------------------------===//
+// NonSemantic.Shader.DebugInfo instruction definitions
+//===----------------------------------------------------------------------===//
+
+// Begin shader debug info section. Generated from SPIR-V spec; DO NOT MODIFY!
+
+def SPIRV_SDI_DebugSource : I32EnumAttrCase<"DebugSource", 35>;
+def SPIRV_SDI_DebugLine   : I32EnumAttrCase<"DebugLine", 103>;
+def SPIRV_SDI_DebugNoLine : I32EnumAttrCase<"DebugNoLine", 104>;
+
+def SPIRV_ShaderDebugInfoExtInst :
+    SPIRV_I32Enum<"ShaderDebugInfoExtInst",
+                  "valid NonSemantic.Shader.DebugInfo instructions", [
+      SPIRV_SDI_DebugSource, SPIRV_SDI_DebugLine, SPIRV_SDI_DebugNoLine
+    ]>;
+
+// End shader debug info section. Generated from SPIR-V spec; DO NOT MODIFY!
 
 //===----------------------------------------------------------------------===//
 // SPIR-V op definitions
