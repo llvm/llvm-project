@@ -19,6 +19,7 @@
 #include "src/__support/CPP/span.h"          // cpp::span
 #include "src/__support/macros/attributes.h" // LIBC_INLINE
 #include "src/__support/macros/config.h"     // LIBC_NAMESPACE_DECL
+#include "src/string/string_utils.h"         // internal::find_first_character
 
 namespace LIBC_NAMESPACE_DECL {
 namespace internal {
@@ -185,6 +186,56 @@ inline_memmem(const void *haystack, size_t haystack_len, const void *needle,
   return internal::two_way_search(h, internal::BoundedHaystack{haystack_len},
                                   cpp::span<const unsigned char>(n, needle_len),
                                   comp);
+}
+
+// Exact-byte memmem with find_first_character acceleration for 1-byte needles,
+// initial first-byte skipping, and compact 2-4 byte matching before falling
+// back to Two-Way search for needles of length >= 5.
+LIBC_INLINE void *inline_memmem(const void *haystack, size_t haystack_len,
+                                const void *needle, size_t needle_len) {
+  if (needle_len == 0)
+    return const_cast<void *>(haystack);
+
+  if (needle_len > haystack_len)
+    return nullptr;
+
+  const unsigned char *h = static_cast<const unsigned char *>(haystack);
+  const unsigned char *n = static_cast<const unsigned char *>(needle);
+  const unsigned char *end = h + (haystack_len - needle_len + 1);
+  unsigned char c0 = n[0];
+
+  h = static_cast<const unsigned char *>(
+      internal::find_first_character(h, c0, static_cast<size_t>(end - h)));
+  if (!h || needle_len == 1)
+    return const_cast<unsigned char *>(h);
+
+  if (needle_len <= 4) {
+    unsigned char n1 = n[1];
+    unsigned char n_mid = n[needle_len - 2];
+    unsigned char n_last = n[needle_len - 1];
+    for (;;) {
+      if (h[1] == n1 && h[needle_len - 2] == n_mid &&
+          h[needle_len - 1] == n_last)
+        return const_cast<unsigned char *>(h);
+      ++h;
+      if (h >= end)
+        return nullptr;
+      if (*h != c0) {
+        h = static_cast<const unsigned char *>(internal::find_first_character(
+            h, c0, static_cast<size_t>(end - h)));
+        if (!h)
+          return nullptr;
+      }
+    }
+  }
+
+  constexpr auto BYTE_CMP = [](unsigned char lhs, unsigned char rhs) -> int {
+    return lhs - rhs;
+  };
+  size_t remaining = static_cast<size_t>((end + needle_len - 1) - h);
+  return internal::two_way_search(h, internal::BoundedHaystack{remaining},
+                                  cpp::span<const unsigned char>(n, needle_len),
+                                  BYTE_CMP);
 }
 
 } // namespace LIBC_NAMESPACE_DECL

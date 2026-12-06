@@ -317,3 +317,71 @@ TEST(LlvmLibcMemmemTest, RepetitiveLongInputs) {
                                                        needle, NEEDLE_LEN)),
             haystack + (HAYSTACK_LEN - NEEDLE_LEN));
 }
+
+TEST(LlvmLibcMemmemTest, ShortNeedleFastPaths) {
+  // 2-, 3-, and 4-byte needles at start, middle, end, and absent.
+  {
+    constexpr char h[] = "abacadae";
+    EXPECT_EQ(static_cast<const char *>(LIBC_NAMESPACE::memmem(h, 8, "ab", 2)),
+              h);
+    EXPECT_EQ(static_cast<const char *>(LIBC_NAMESPACE::memmem(h, 8, "ae", 2)),
+              h + 6);
+    EXPECT_EQ(LIBC_NAMESPACE::memmem(h, 8, "af", 2), nullptr);
+  }
+  {
+    constexpr char h[] = "aaabaaacaaad";
+    EXPECT_EQ(
+        static_cast<const char *>(LIBC_NAMESPACE::memmem(h, 12, "aad", 3)),
+        h + 9);
+    EXPECT_EQ(
+        static_cast<const char *>(LIBC_NAMESPACE::memmem(h, 12, "aac", 3)),
+        h + 5);
+    EXPECT_EQ(LIBC_NAMESPACE::memmem(h, 12, "aae", 3), nullptr);
+  }
+  {
+    constexpr char h[] = "aaaaaaaab";
+    EXPECT_EQ(
+        static_cast<const char *>(LIBC_NAMESPACE::memmem(h, 9, "aaab", 4)),
+        h + 5);
+    EXPECT_EQ(LIBC_NAMESPACE::memmem(h, 9, "aaac", 4), nullptr);
+  }
+  // Length 4 vs length 5 boundary (short-needle fast path vs Two-Way).
+  {
+    constexpr char h[] = "xxxx12345yyyy";
+    EXPECT_EQ(
+        static_cast<const char *>(LIBC_NAMESPACE::memmem(h, 13, "1234", 4)),
+        h + 4);
+    EXPECT_EQ(
+        static_cast<const char *>(LIBC_NAMESPACE::memmem(h, 13, "12345", 5)),
+        h + 4);
+    EXPECT_EQ(LIBC_NAMESPACE::memmem(h, 13, "12346", 5), nullptr);
+  }
+  // Short needles containing embedded NUL bytes.
+  {
+    constexpr char h[] = {'\0', 'a', '\0', 'b', '\0', 'a', '\0', 'c'};
+    constexpr char n4[] = {'\0', 'a', '\0', 'c'};
+    EXPECT_EQ(static_cast<const char *>(
+                  LIBC_NAMESPACE::memmem(h, sizeof(h), n4, sizeof(n4))),
+              h + 4);
+  }
+  // Exact boundary check (`h >= end`) and 5-byte middle-byte check (`<= 4`).
+  {
+    constexpr char h[] = "aaba";
+    EXPECT_EQ(LIBC_NAMESPACE::memmem(h, 3, "aba", 3), nullptr);
+    EXPECT_EQ(LIBC_NAMESPACE::memmem("aabaa", 5, "aaaaa", 5), nullptr);
+  }
+  // Left-half mismatch step and periodic/non-periodic Two-Way transitions
+  // starting at haystack[0] == needle[0] so the first-byte prefilter enters
+  // two_way_search directly.
+  {
+    constexpr char h1[] = "abbaabaa";
+    EXPECT_EQ(
+        static_cast<const char *>(LIBC_NAMESPACE::memmem(h1, 8, "aabaa", 5)),
+        h1 + 3);
+    EXPECT_EQ(LIBC_NAMESPACE::memmem("aaaaaa", 6, "abaaa", 5), nullptr);
+    constexpr char h2[] = "bbaaaa";
+    EXPECT_EQ(
+        static_cast<const char *>(LIBC_NAMESPACE::memmem(h2, 6, "baaaa", 5)),
+        h2 + 1);
+  }
+}
