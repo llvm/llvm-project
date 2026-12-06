@@ -49,9 +49,8 @@ for.end:
 ; Member %l.2 of the interleave group only feeds an assume, but member %l.0 is
 ; stored, so the group must not be treated as ephemeral.
 ; CHECK-LABEL: LV: Checking a loop in 'interleave_group_member_only_used_by_assume'
-; CHECK:       LV: Not considering vector loop of width 2 because it will not generate any vector instructions
-; CHECK:       LV: Not considering vector loop of width 4 because it will not generate any vector instructions
-; CHECK:       LV: Selecting VF: 1.
+; CHECK-NOT:   LV: Not considering vector loop
+; CHECK:       LV: Selecting VF: 4.
 define void @interleave_group_member_only_used_by_assume(ptr noalias %a, ptr noalias %b) {
 entry:
   br label %loop
