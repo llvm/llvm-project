@@ -71,15 +71,12 @@ struct AssertOpLowering : public ConvertOpToLLVMPattern<cf::AssertOp> {
 
     if (abortOnFailedAssert) {
       // Insert the `abort` declaration if necessary.
-      auto abortFunc = module.lookupSymbol<LLVM::LLVMFuncOp>("abort");
-      if (!abortFunc) {
-        OpBuilder::InsertionGuard guard(rewriter);
-        rewriter.setInsertionPointToStart(module.getBody());
-        auto abortFuncTy = LLVM::LLVMFunctionType::get(getVoidType(), {});
-        abortFunc = LLVM::LLVMFuncOp::create(rewriter, rewriter.getUnknownLoc(),
-                                             "abort", abortFuncTy);
-      }
-      LLVM::CallOp::create(rewriter, loc, abortFunc, ValueRange());
+      FailureOr<LLVM::LLVMFuncOp> abortFunc = LLVM::lookupOrCreateFn(
+          rewriter, module, "abort", /*paramTypes=*/{}, getVoidType(),
+          /*isVarArg=*/false, /*isReserved=*/false, symbolTables);
+      if (failed(abortFunc))
+        return failure();
+      LLVM::CallOp::create(rewriter, loc, *abortFunc, ValueRange());
       LLVM::UnreachableOp::create(rewriter, loc);
     } else {
       LLVM::BrOp::create(rewriter, loc, ValueRange(), continuationBlock);

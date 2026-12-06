@@ -3334,8 +3334,7 @@ Value ACCCGToGPULowering::processPrivatize(acc::PrivatizeOp privatize) {
     createBarrier(
         loc, mlir::acc::GPUParallelDimsAttr::get(rewriter.getContext(), {dim}));
   } else {
-    alloca = gpuFuncOp.addWorkgroupAttribution(sharedMemTy,
-                                               rewriter.getUnknownLoc());
+    alloca = gpuFuncOp.addWorkgroupAttribution(sharedMemTy, loc);
     // Setting the alignment to 16 because of a bug in the gpu toolchain.
     // The default alignment is 8, but optimizations create a packed store of 16
     // bytes which cause a misalignment error at runtime.

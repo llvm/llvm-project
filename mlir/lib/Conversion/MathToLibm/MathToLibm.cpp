@@ -146,8 +146,8 @@ ScalarOpToLibmCall<Op>::matchAndRewrite(Op op,
     rewriter.setInsertionPointToStart(&module->getRegion(0).front());
     auto opFunctionTy = FunctionType::get(
         rewriter.getContext(), op->getOperandTypes(), op->getResultTypes());
-    opFunc = func::FuncOp::create(rewriter, rewriter.getUnknownLoc(), name,
-                                  opFunctionTy);
+    opFunc =
+        func::FuncOp::create(rewriter, module->getLoc(), name, opFunctionTy);
     opFunc.setPrivate();
 
     // By definition Math dialect operations imply LLVM's "readnone"

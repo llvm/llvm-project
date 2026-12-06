@@ -1175,7 +1175,7 @@ public:
 
     // Create `llvm.mlir.global` with initializer region containing one block.
     auto global = LLVM::GlobalOp::create(
-        rewriter, UnknownLoc::get(context), structType, /*isConstant=*/true,
+        rewriter, op.getLoc(), structType, /*isConstant=*/true,
         LLVM::Linkage::External, executionModeInfoName, Attribute(),
         /*alignment=*/0);
     Location loc = global.getLoc();
