@@ -9458,20 +9458,35 @@ call void @foo(), !inline_history !0
 !0 = !{ptr @bar, null, ptr @baz}
 ```
 
-### '`call_target`' Matadata
-The `call_target` metadata may be attached to a call instruction. It
-identifies expected type information of indirect calls by providing
-a sample function. For virtual calls in object oriented languages, this
-is expected to be the member function in the base class.
+(metadata_call_target)=
 
-This is intended to be used by debuggers to detect when the current
-call matches the frame function.
+#### '`call_target`' Metadata
+
+The `call_target` metadata may be attached to a call-like instruction
+(`call`, `invoke`, or `callbr`), including an indirect call or invoke. Its
+single operand must be a {ref}`DISubprogram <DISubprogramDeclaration>` node
+that describes the expected source-level callee. For a virtual call in an
+object-oriented language, this is the declaration of the virtual member
+function in the base class rather than the concrete implementation selected at
+runtime.
+
+The metadata records debug information about the expected target; it does not
+change call semantics and does not by itself justify devirtualization. CodeGen
+uses it when constructing call-site information and emits the corresponding
+`DW_AT_LLVM_virtual_call_origin` attribute on the call-site DIE, allowing a
+debugger to associate an indirect call with its source-level method declaration.
+
+When transforming IR, preserve the attachment when cloning or moving the call
+if the expected callee remains valid. Drop it if the call is deleted, replaced,
+devirtualized, or changed so that the recorded subprogram no longer describes
+the target. Stripping debug information, including line-table-only debug-info
+stripping, removes `call_target` because its operand is a `DISubprogram`.
 
 ```llvm
 %0 = load ptr, ptr %virtualfunction, align 8, !dbg !47
 call void %0(ptr noundef nonnull align 8 dereferenceable(8) %obj), !call_target !0
 
-!0 = !DISubprogram(name: "foo", linkageName: "_ZN5CBase2f00Ev", virtualIndex: 0, 
+!0 = !DISubprogram(name: "foo", linkageName: "_ZN5CBase2f00Ev", virtualIndex: 0,
 flags: DIFlagPrototyped, spFlags: DISPFlagVirtual, ...)
 ```
 
