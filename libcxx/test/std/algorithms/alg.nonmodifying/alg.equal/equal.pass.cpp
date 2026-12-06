@@ -274,8 +274,7 @@ struct TestTypes {
     void operator()() {
       T a[] = {0, 1, 1, 0, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 1};
       U b[] = {0, 1, 1, 0, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 1};
-    };
-    assert(std::equal(a, a + 16, b));
+      assert(std::equal(a, a + 16, b));
     }
   };
 
