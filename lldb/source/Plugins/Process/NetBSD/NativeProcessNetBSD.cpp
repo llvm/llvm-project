@@ -236,12 +236,15 @@ void NativeProcessNetBSD::MonitorSIGTRAP(lldb::pid_t pid) {
     if (thread) {
       thread->SetStoppedByBreakpoint();
       FixupBreakpointPCAsNeeded(*thread);
+      SetCurrentThreadID(thread->GetID());
     }
     SetState(StateType::eStateStopped, true);
     return;
   case TRAP_TRACE:
-    if (thread)
+    if (thread) {
       thread->SetStoppedByTrace();
+      SetCurrentThreadID(thread->GetID());
+    }
     SetState(StateType::eStateStopped, true);
     return;
   case TRAP_EXEC: {
@@ -337,11 +340,13 @@ void NativeProcessNetBSD::MonitorSIGTRAP(lldb::pid_t pid) {
     if (wp_index != LLDB_INVALID_INDEX32) {
       thread->SetStoppedByWatchpoint(wp_index);
       regctx.ClearWatchpointHit(wp_index);
+      SetCurrentThreadID(thread->GetID());
       SetState(StateType::eStateStopped, true);
       return;
     }
 
     thread->SetStoppedByTrace();
+    SetCurrentThreadID(thread->GetID());
     SetState(StateType::eStateStopped, true);
     return;
   }
@@ -368,9 +373,10 @@ void NativeProcessNetBSD::MonitorSignal(lldb::pid_t pid, int signal) {
     NativeThreadNetBSD &thread = static_cast<NativeThreadNetBSD &>(*abs_thread);
     assert(info.psi_lwpid >= 0);
     if (info.psi_lwpid == 0 ||
-        static_cast<lldb::tid_t>(info.psi_lwpid) == thread.GetID())
+        static_cast<lldb::tid_t>(info.psi_lwpid) == thread.GetID()) {
       thread.SetStoppedBySignal(info.psi_siginfo.si_signo, &info.psi_siginfo);
-    else
+      SetCurrentThreadID(thread.GetID());
+    } else
       thread.SetStoppedWithNoReason();
   }
   SetState(StateType::eStateStopped, true);
