@@ -1985,6 +1985,10 @@ const Symbol &OmpAttributeVisitor::GetStorageOwner(const Symbol &symbol) {
   llvm_unreachable("Error while looking for storage owning symbol");
 }
 
+static bool IsOwnerInsideScope(const Symbol &symbol, const Scope &scope) {
+  return symbol.owner() != scope && scope.Contains(symbol.owner());
+}
+
 bool OmpAttributeVisitor::IsLocalInsideScope(
     const Symbol &symbol, const Scope &scope) {
   // A symbol that is marked with a DSA will be cloned in the construct
@@ -1992,7 +1996,7 @@ bool OmpAttributeVisitor::IsLocalInsideScope(
   // as well even though they will have their own storage. They should be
   // considered local regardless of the status of the original symbol.
   const Symbol &actual{GetStorageOwner(symbol)};
-  return actual.owner() != scope && scope.Contains(actual.owner());
+  return IsOwnerInsideScope(actual, scope);
 }
 
 bool OmpAttributeVisitor::Pre(const parser::SpecificationPart &) {
@@ -2817,7 +2821,18 @@ void OmpAttributeVisitor::Post(const parser::Name &name) {
   auto *symbol{name.symbol};
 
   if (symbol && WithinConstruct()) {
+    // IsLocalInsideScope() looks through USE association to the storage-owning
+    // symbol, so it misses a name that is use-associated in a nested BLOCK.
+    // IsOwnerInsideScope() checks the symbol actually named here, and detects
+    // that the name belongs to a scope nested inside this construct, in which
+    // case it must not be rebound to a host-associated symbol.
+    //
+    // This guard must stay at this call site rather than being folded into
+    // IsLocalInsideScope(): the other callers use that function to ask whether
+    // the *storage* is local (e.g. to decide whether a loop index needs to be
+    // privatized), and need it to look through USE association.
     if (omp::IsPrivatizable(*symbol) && !IsObjectWithDSA(*symbol) &&
+        !IsOwnerInsideScope(*symbol, currScope()) &&
         !IsLocalInsideScope(*symbol, currScope())) {
       // TODO: create a separate function to go through the rules for
       //       predetermined, explicitly determined, and implicitly
@@ -2864,11 +2879,6 @@ void OmpAttributeVisitor::Post(const parser::Name &name) {
       }
     }
 
-    if (Symbol * found{currScope().FindSymbol(name.source)}) {
-      if (found->GetUltimate().test(semantics::Symbol::Flag::OmpThreadprivate))
-        return;
-    }
-
     // We should only create any additional symbols, if the one mentioned
     // in the source code was declared outside of the construct. This was
     // always the case before Fortran 2008. F2008 introduced the BLOCK
@@ -2879,7 +2889,9 @@ void OmpAttributeVisitor::Post(const parser::Name &name) {
     // we don't need to do anything here (i.e. no flags are needed or
     // anything else).
     if (!IsLocalInsideScope(*symbol, currScope())) {
-      CreateImplicitSymbols(name, symbol);
+      // Do not create implicit data-sharing symbols for threadprivate objects.
+      if (!IsSymbolThreadprivate(*symbol))
+        CreateImplicitSymbols(name, symbol);
     }
   } // within OpenMP construct
 }

@@ -145,3 +145,31 @@ subroutine defaultmap_structure_constructor_none
     !$omp end target
 end subroutine defaultmap_structure_constructor_none
 end module
+
+module threadprivate_defaultmap
+    implicit none
+    integer :: tp
+    !$omp threadprivate(tp)
+end module threadprivate_defaultmap
+
+! Preserve the existing DEFAULTMAP(NONE) diagnostics when skipping
+! threadprivate symbol rebinding and implicit data-sharing attribute resolution.
+subroutine defaultmap_threadprivate_scalar_none
+    use threadprivate_defaultmap, only: tp
+    implicit none
+
+    !$omp target defaultmap(none: scalar)
+!ERROR: The DEFAULTMAP(NONE) clause requires that 'tp' must be listed in a data-sharing attribute, data-mapping attribute, or is_device_ptr clause
+        tp = 1
+    !$omp end target
+end subroutine defaultmap_threadprivate_scalar_none
+
+subroutine defaultmap_renamed_threadprivate_scalar_none
+    use threadprivate_defaultmap, only: local_tp => tp
+    implicit none
+
+    !$omp target defaultmap(none: scalar)
+!ERROR: The DEFAULTMAP(NONE) clause requires that 'local_tp' must be listed in a data-sharing attribute, data-mapping attribute, or is_device_ptr clause
+        local_tp = 1
+    !$omp end target
+end subroutine defaultmap_renamed_threadprivate_scalar_none
