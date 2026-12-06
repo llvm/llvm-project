@@ -49,6 +49,10 @@ public:
   /// Return whether the file in the given path is interesting.
   Interestingness isInteresting(StringRef testCase) const;
 
+  /// Emit an error at `loc` and return failure if no interestingness test
+  /// script is set or if it can't be executed.
+  LogicalResult checkTestScript(Location loc) const;
+
   void setTestScript(StringRef script) { testScript = script; }
   void setTestScriptArgs(ArrayRef<std::string> args) { testScriptArgs = args; }
 
