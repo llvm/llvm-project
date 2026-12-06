@@ -1596,9 +1596,9 @@ def AMDGPUBufferKindPrefetch : AMDGPUBufferIntrinsicKind<"BufferKindPrefetch", 7
 //   - vindex(VGPR): only for struct intrinsics.
 //   - voffset(VGPR/imm): included in bounds checking and swizzling. Not present
 //     for scalar loads and prefetches, whose offset is uniform.
-//   - soffset(SGPR/imm): may be included in bounds checking and swizzling,
-//     depending on the architecture. This is the only offset (in bytes) of scalar
-//     loads and prefetches.
+//   - soffset(SGPR/imm): uniform byte offset. Its bounds-checking behavior
+//     depends on the architecture. This is the only offset of scalar loads
+//     and prefetches.
 //   - imm offset(imm): only for loads to LDS. It applies to both the resource
 //     address, where it's included in bounds checking and swizzling, and the
 //     LDS address.
@@ -1614,6 +1614,11 @@ def AMDGPUBufferKindPrefetch : AMDGPUBufferIntrinsicKind<"BufferKindPrefetch", 7
 //   - For prefetches, the length (SGPR/imm).
 // Arguments an intrinsic doesn't have are given the position 255, which is
 // (uint8_t)-1.
+//
+// For GFX9 raw vector buffers, the address is out of bounds if:
+//   zext(voffset) + immoffset >= usub_sat(num_records, soffset)
+// The addition is 33-bit and the comparison is unsigned; usub_sat is unsigned
+// subtraction clamped at zero.
 class AMDGPUBufferIntrinsic<AMDGPUBufferIntrinsicKind kind, bit isDeprecatedIntIntrinsic, int numVData = 0>
     : Intrinsic<[], [], [], "", [SDNPMemOperand]>,
       AMDGPURsrcIntrinsic<numVData> {
