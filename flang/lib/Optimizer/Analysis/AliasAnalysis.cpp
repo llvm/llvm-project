@@ -1859,9 +1859,12 @@ AliasAnalysis::getAllocationPublication(mlir::OpResult allocation) {
   // declaration of a VALUE dummy argument, whose own copy of the actual
   // argument is the allocation. The declaration of another dummy argument,
   // e.g. of an inlined procedure, only associates it with the allocation.
+  // A declaration that names the allocation as its storage, e.g. of a member
+  // of an EQUIVALENCE set, declares a view of the allocation. Checking the
+  // storage stops the walk before it visits the views of all the members.
   auto declaresAllocation = [](mlir::Operation *op, mlir::Value value) {
     auto declares = [&](auto declare) {
-      if (declare.getMemref() != value)
+      if (declare.getMemref() != value && declare.getStorage() != value)
         return false;
       if (!declare.getDummyScope())
         return true;
