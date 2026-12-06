@@ -29,12 +29,12 @@ _LIBCPP_BEGIN_NAMESPACE_STD
 namespace __itoa {
 
 #  if _LIBCPP_HAS_INT128
-using __limb_t        = size_t;
-using __double_limb_t = __conditional_t<sizeof(size_t) <= sizeof(uint32_t), uint64_t, __uint128_t>;
+using __limb_t _LIBCPP_NODEBUG        = size_t;
+using __double_limb_t _LIBCPP_NODEBUG = __conditional_t<sizeof(size_t) <= sizeof(uint32_t), uint64_t, __uint128_t>;
 #  else
 // A 64-bit limb needs a 128-bit intermediate, which is not available on every target.
-using __limb_t        = __conditional_t<sizeof(size_t) <= sizeof(uint32_t), size_t, uint32_t>;
-using __double_limb_t = uint64_t;
+using __limb_t _LIBCPP_NODEBUG        = __conditional_t<sizeof(size_t) <= sizeof(uint32_t), size_t, uint32_t>;
+using __double_limb_t _LIBCPP_NODEBUG = uint64_t;
 #  endif
 inline constexpr size_t __limb_bits = numeric_limits<__limb_t>::digits;
 

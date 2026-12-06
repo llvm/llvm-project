@@ -319,7 +319,7 @@ __to_chars_limbs(char* __first, char* __last, __itoa::__limb_t* __limbs, size_t 
   if ((__base & (__base - 1)) == 0) {
     int __bits_per_digit = std::__countr_zero(__base);
     size_t __bits = (__count - 1) * __limb_bits + std::__bit_log2(static_cast<__limb_t>(__limbs[__count - 1] | 1)) + 1;
-    size_t __digits      = (__bits + __bits_per_digit - 1) / __bits_per_digit;
+    size_t __digits = (__bits + __bits_per_digit - 1) / __bits_per_digit;
     if (__digits > static_cast<size_t>(__last - __first))
       return {__last, errc::value_too_large};
     for (size_t __i = __digits; __i != 0; --__i) {
