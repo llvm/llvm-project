@@ -820,12 +820,12 @@ bool PerfScriptReader::extractLBRStack(TraceStream &TraceIt,
     // Canonicalize to use preferred load address as base address.
     Src = Binary->canonicalizeVirtualAddress(Src);
     Dst = Binary->canonicalizeVirtualAddress(Dst);
-    checkLBREntry(Src, SrcBuildID, Dst, DstBuildID);
+    bool SrcIsCode = Binary->addressIsCode(Src);
+    bool DstIsCode = Binary->addressIsCode(Dst);
+    checkLBREntry(Src, SrcBuildID, SrcIsCode, Dst, DstBuildID, DstIsCode);
     // Filter by build ID.
-    bool SrcIsInternal =
-        SrcBuildID == BinaryBuildID && Binary->addressIsCode(Src);
-    bool DstIsInternal =
-        DstBuildID == BinaryBuildID && Binary->addressIsCode(Dst);
+    bool SrcIsInternal = SrcBuildID == BinaryBuildID && SrcIsCode;
+    bool DstIsInternal = DstBuildID == BinaryBuildID && DstIsCode;
     if (!SrcIsInternal)
       Src = ExternalAddr;
     if (!DstIsInternal)
@@ -1501,17 +1501,18 @@ void PerfScriptReader::warnInvalidRange() {
 }
 
 void PerfScriptReader::checkLBREntry(uint64_t Source, StringRef SourceBuildID,
-                                     uint64_t Target, StringRef TargetBuildID) {
+                                     bool SourceIsCode, uint64_t Target,
+                                     StringRef TargetBuildID,
+                                     bool TargetIsCode) {
   StringRef BinaryBuildID = getFilterBuildID(Binary);
   // Without a build ID, an address that is not code is the binary's only if it
   // is in a text section.
-  auto InBinary = [&](uint64_t Addr, StringRef BuildID) {
-    return BuildID == BinaryBuildID &&
-           (!BinaryBuildID.empty() || Binary->addressIsCode(Addr) ||
-            Binary->addressInTextSection(Addr));
+  auto InBinary = [&](uint64_t Addr, StringRef BuildID, bool IsCode) {
+    return BuildID == BinaryBuildID && (!BinaryBuildID.empty() || IsCode ||
+                                        Binary->addressInTextSection(Addr));
   };
-  bool SourceInBinary = InBinary(Source, SourceBuildID);
-  bool TargetInBinary = InBinary(Target, TargetBuildID);
+  bool SourceInBinary = InBinary(Source, SourceBuildID, SourceIsCode);
+  bool TargetInBinary = InBinary(Target, TargetBuildID, TargetIsCode);
   if (!SourceInBinary && !TargetInBinary)
     return;
   TotalSamples++;
@@ -1523,15 +1524,14 @@ void PerfScriptReader::checkLBREntry(uint64_t Source, StringRef SourceBuildID,
   // A target that is not code never matches. Code targets are checked only
   // for branches in the binary: e.g. the target of an interrupt return is
   // any instruction.
-  bool SourceIsCode = SourceInBinary && Binary->addressIsCode(Source);
-  bool TargetIsCode = Binary->addressIsCode(Target);
+  SourceIsCode &= SourceInBinary;
   if (!TargetInBinary || (TargetIsCode && !SourceIsCode))
     return;
 
   // Validate Indirect Branch targets landed in code. This may over estimate
   // the vaid targets only because there's no good way to determine jump
   // table targets
-  if (SourceIsCode && Binary->addressIsIndirectBranch(Source)) {
+  if (SourceInBinary && Binary->addressIsIndirectBranch(Source)) {
     if (!TargetIsCode)
       MismatchedIndirectTargets++;
   } else if (!TargetIsCode || (!Binary->addressIsBranchTarget(Target) &&
