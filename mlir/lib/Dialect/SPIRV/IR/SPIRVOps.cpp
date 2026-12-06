@@ -2423,6 +2423,28 @@ LogicalResult spirv::GLLdexpOp::verify() {
 }
 
 //===----------------------------------------------------------------------===//
+// spirv.CL.fract
+//===----------------------------------------------------------------------===//
+
+static LogicalResult verifyCLPointerStorageClass(Operation *op, Value ptr,
+                                                 StringRef name) {
+  auto storageClass = cast<spirv::PointerType>(ptr.getType()).getStorageClass();
+  if (!llvm::is_contained(
+          {spirv::StorageClass::CrossWorkgroup, spirv::StorageClass::Workgroup,
+           spirv::StorageClass::Function, spirv::StorageClass::Generic},
+          storageClass))
+    return op->emitOpError()
+           << name
+           << " must point to CrossWorkgroup, Workgroup, Function, or Generic "
+              "storage";
+  return success();
+}
+
+LogicalResult spirv::CLFractOp::verify() {
+  return verifyCLPointerStorageClass(getOperation(), getPtr(), "ptr");
+}
+
+//===----------------------------------------------------------------------===//
 // spirv.CL.ldexp
 //===----------------------------------------------------------------------===//
 
@@ -2454,15 +2476,7 @@ LogicalResult spirv::CLRootnOp::verify() {
 //===----------------------------------------------------------------------===//
 
 LogicalResult spirv::CLSincosOp::verify() {
-  auto storageClass =
-      cast<spirv::PointerType>(getCosval().getType()).getStorageClass();
-  if (!llvm::is_contained(
-          {spirv::StorageClass::CrossWorkgroup, spirv::StorageClass::Workgroup,
-           spirv::StorageClass::Function, spirv::StorageClass::Generic},
-          storageClass))
-    return emitOpError("cosval must point to CrossWorkgroup, Workgroup, "
-                       "Function, or Generic storage");
-  return success();
+  return verifyCLPointerStorageClass(getOperation(), getCosval(), "cosval");
 }
 
 //===----------------------------------------------------------------------===//
