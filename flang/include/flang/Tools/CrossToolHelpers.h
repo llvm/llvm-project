@@ -127,6 +127,7 @@ struct MLIRToLLVMPassPipelineConfig : public FlangEPCallBacks {
     DebugInfo = opts.getDebugInfo();
     AliasAnalysis = opts.AliasAnalysis;
     FramePointerKind = opts.getFramePointer();
+    UnwindTables = llvm::UWTableKind(opts.UnwindTables);
     // The logic for setting these attributes is intended to match the logic
     // used in Clang.
     NoInfsFPMath = mathOpts.getNoHonorInfs();
@@ -167,6 +168,8 @@ struct MLIRToLLVMPassPipelineConfig : public FlangEPCallBacks {
       llvm::codegenoptions::NoDebugInfo; ///< Debug info generation.
   llvm::FramePointerKind FramePointerKind =
       llvm::FramePointerKind::None; ///< Add frame pointer to functions.
+  llvm::UWTableKind UnwindTables =
+      llvm::UWTableKind::None; ///< Add unwind tables to functions.
   unsigned VScaleMin = 0; ///< SVE vector range minimum.
   unsigned VScaleMax = 0; ///< SVE vector range maximum.
   bool NoInfsFPMath = false; ///< Set ninf flag for instructions.

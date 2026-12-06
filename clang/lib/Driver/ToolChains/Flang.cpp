@@ -434,6 +434,8 @@ void Flang::addCodegenOptions(const ArgList &Args,
   Args.addOptOutFlag(CmdArgs, options::OPT_foptimize_sibling_calls,
                      options::OPT_fno_optimize_sibling_calls);
 
+  renderUnwindTableArgs(getToolChain(), Args, CmdArgs);
+
   const llvm::Triple &Triple = getToolChain().getEffectiveTriple();
   // Only ELF x86 and AArch64 use -fno-plt. The default is PLT,
   // so only an explicit -fno-plt (last flag wins) is forwarded.

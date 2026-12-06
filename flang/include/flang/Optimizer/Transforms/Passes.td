@@ -666,6 +666,14 @@ def FunctionAttr : Pass<"function-attr", "mlir::func::FuncOp"> {
        Option<"setReadOnly", "set-readonly", "bool", /*default=*/"false",
               "Set LLVM readonly attribute on INTENT(IN) by-reference "
               "function arguments, if possible">,
+       Option<"uwtableKind", "uwtable-kind", "mlir::LLVM::uwtable::UWTableKind",
+              /*default=*/"mlir::LLVM::uwtable::UWTableKind::None",
+              "Set the uwtable attribute on function definitions",
+              [{::llvm::cl::values(
+            clEnumValN(mlir::LLVM::uwtable::UWTableKind::None, "None", ""),
+            clEnumValN(mlir::LLVM::uwtable::UWTableKind::Sync, "Sync", ""),
+            clEnumValN(mlir::LLVM::uwtable::UWTableKind::Async, "Async", "")
+          )}]>,
   ];
   let dependentDialects = ["mlir::LLVM::LLVMDialect"];
 }

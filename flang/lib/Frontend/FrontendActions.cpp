@@ -851,6 +851,9 @@ void CodeGenAction::generateLLVMIR() {
   if (opts.getFramePointer() != llvm::FramePointerKind::None)
     llvmModule->setFramePointer(opts.getFramePointer());
 
+  if (opts.UnwindTables)
+    llvmModule->setUwtable(llvm::UWTableKind(opts.UnwindTables));
+
   const TargetOptions &targetOpts = ci.getInvocation().getTargetOpts();
   const llvm::Triple triple(targetOpts.triple);
 
