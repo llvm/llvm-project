@@ -52,6 +52,7 @@
 #include "llvm/CodeGen/MachineCSE.h"
 #include "llvm/CodeGen/MachineCopyPropagation.h"
 #include "llvm/CodeGen/MachineFunctionAnalysis.h"
+#include "llvm/CodeGen/MachineFunctionPrinterPass.h"
 #include "llvm/CodeGen/MachineLICM.h"
 #include "llvm/CodeGen/MachineLateInstrsCleanup.h"
 #include "llvm/CodeGen/MachineModuleInfo.h"
@@ -637,9 +638,10 @@ Error CodeGenPassBuilder::addCoreISelPasses(PassManagerWrapper &PMW) {
   // FinalizeISel.
   addMachineFunctionPass(FinalizeISelPass(), PMW);
 
-  // // Print the instruction selected machine code...
-  // printAndVerify("After Instruction Selection");
-
+  // Print the instruction selected machine code...
+  if (Opt.PrintAfterISel)
+    addMachineFunctionPass(
+        MachineFunctionPrinterPass(dbgs(), "After Instruction Selection"), PMW);
   return Error::success();
 }
 
