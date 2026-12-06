@@ -1,5 +1,9 @@
 // RUN: cir-opt %s --cir-to-llvm | FileCheck %s --check-prefix=REL
-// RUN: sed 's/relative_cxx_abi_vtables = true/relative_cxx_abi_vtables = false/' %s | cir-opt --cir-to-llvm | FileCheck %s --check-prefix=PTR
+// RUN: sed 's/vtable_kind<relative>/vtable_kind<standard>/' %s | cir-opt --cir-to-llvm | FileCheck %s --check-prefix=PTR
+// --target rebuilds the data layout from the triple, which must keep the
+// layout of the vtables of the module.
+// RUN: cir-translate %s -cir-to-llvmir --target x86_64-unknown-linux-gnu -o %t.ll
+// RUN: FileCheck %s --check-prefix=LLVM --input-file=%t.ll
 
 !s32i = !cir.int<s, 32>
 !s64i = !cir.int<s, 64>
@@ -10,12 +14,14 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options
     cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false,
     gpu_rdc = false, openmp = false, openmp_is_target_device = false,
     clang_abi_compat = 0, long_double_size = 64, enable_noundef_attrs = true,
-    no_trapping_math = false, ssp_buffer_size = 0,
-    relative_cxx_abi_vtables = true>} {
+    no_trapping_math = false, ssp_buffer_size = 0>,
+    dlti.dl_spec = #dlti.dl_spec<!cir.vtable_entry = #cir.vtable_kind<relative>>} {
 
   // REL-LABEL: llvm.func @get_virtual_fn
   // REL:         %[[OFF:.*]] = llvm.mlir.constant(8 : i32) : i32
   // REL:         llvm.call_intrinsic "llvm.load.relative.i32"(%arg0, %[[OFF]]) : (!llvm.ptr, i32) -> !llvm.ptr
+  // LLVM-LABEL: define {{.*}} @get_virtual_fn(
+  // LLVM:         call ptr @llvm.load.relative.i32(
   // PTR-LABEL: llvm.func @get_virtual_fn
   // PTR:         %[[SLOT:.*]] = llvm.getelementptr inbounds %arg0[2] : (!llvm.ptr) -> !llvm.ptr, !llvm.ptr
   // PTR:         llvm.load %[[SLOT]]

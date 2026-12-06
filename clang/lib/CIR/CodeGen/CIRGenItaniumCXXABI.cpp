@@ -572,7 +572,7 @@ void CIRGenItaniumCXXABI::emitVTableDefinitions(CIRGenVTables &cgvt,
                  "emitVTableDefinitions: WholeProgramVTables");
   }
 
-  if (cgm.getLangOpts().RelativeCXXABIVTables &&
+  if (cir::usesRelativeVTables(cgm.getModule()) &&
       cgm.getLangOpts().Sanitize.has(SanitizerKind::HWAddress))
     cgm.errorNYI(rd->getSourceRange(), "relative vtables with hwasan");
 }
@@ -938,7 +938,7 @@ void CIRGenItaniumRTTIBuilder::buildVTablePointer(mlir::Location loc,
   const char *vTableName = vTableClassNameForType(cgm, ty);
 
   // Check if the alias exists. If it doesn't, then get or create the global.
-  if (cgm.getLangOpts().RelativeCXXABIVTables) {
+  if (cir::usesRelativeVTables(cgm.getModule())) {
     cgm.errorNYI("buildVTablePointer: isRelativeLayout");
     return;
   }
@@ -956,7 +956,7 @@ void CIRGenItaniumRTTIBuilder::buildVTablePointer(mlir::Location loc,
 
   // The vtable address point is 2.
   mlir::Attribute field{};
-  if (cgm.getLangOpts().RelativeCXXABIVTables) {
+  if (cir::usesRelativeVTables(cgm.getModule())) {
     cgm.errorNYI("buildVTablePointer: isRelativeLayout");
   } else {
     SmallVector<mlir::Attribute, 4> offsets{
@@ -1617,17 +1617,14 @@ cir::GlobalOp CIRGenItaniumCXXABI::getAddrOfVTable(const CXXRecordDecl *rd,
       cgm.getItaniumVTableContext().getVTableLayout(rd);
   mlir::Type vtableType = cgm.getVTables().getVTableType(vtLayout);
 
-  // Use pointer alignment for the vtable. Otherwise we would align them based
-  // on the size of the initializer which doesn't make sense as only single
-  // values are read.
-  unsigned ptrAlign = cgm.getLangOpts().RelativeCXXABIVTables
-                          ? 32
-                          : cgm.getTarget().getPointerAlign(LangAS::Default);
+  // Use the alignment of an entry for the vtable. Otherwise we would align them
+  // based on the size of the initializer which doesn't make sense as only
+  // single values are read.
+  llvm::Align align = cgm.getDataLayout().getABITypeAlign(vtableType);
 
   vtable = cgm.createOrReplaceCXXRuntimeVariable(
       cgm.getLoc(rd->getSourceRange()), name, vtableType,
-      cir::GlobalLinkageKind::ExternalLinkage,
-      cgm.getASTContext().toCharUnitsFromBits(ptrAlign));
+      cir::GlobalLinkageKind::ExternalLinkage, CharUnits::fromQuantity(align));
   if (!cgm.shouldEmitRTTI())
     vtable.setUnnamedAddr(true);
 
@@ -1768,8 +1765,8 @@ bool CIRGenItaniumCXXABI::isVirtualOffsetNeededForVTableField(
 }
 
 static int64_t getVTableEntryIndex(CIRGenModule &cgm, int64_t byteOffset) {
-  int64_t entrySize =
-      cir::getVTableEntrySize(cgm.getModule(), cgm.getDataLayout().layout);
+  int64_t entrySize = cir::getVTableEntrySize(&cgm.getMLIRContext(),
+                                              cgm.getDataLayout().layout);
   assert(byteOffset % entrySize == 0 && "unaligned vtable entry offset");
   return byteOffset / entrySize;
 }

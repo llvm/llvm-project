@@ -1583,6 +1583,61 @@ uint64_t VPtrType::getABIAlignment(const mlir::DataLayout &dataLayout,
 }
 
 //===----------------------------------------------------------------------===//
+//  VTableEntryType Definitions
+//===----------------------------------------------------------------------===//
+
+bool VTableEntryType::usesRelativeLayout(mlir::DataLayoutEntryListRef entries) {
+  return llvm::any_of(entries, [](mlir::DataLayoutEntryInterface entry) {
+    auto kind = mlir::dyn_cast<cir::VTableKindAttr>(entry.getValue());
+    return kind && kind.getKind() == cir::VTableKind::Relative;
+  });
+}
+
+// An entry is the size of a pointer, unless the data layout says that the
+// vtables have the relative layout, whose entries are 32-bit offsets (see
+// cir::setMLIRDataLayout).
+llvm::TypeSize
+VTableEntryType::getTypeSizeInBits(const mlir::DataLayout &dataLayout,
+                                   mlir::DataLayoutEntryListRef params) const {
+  if (usesRelativeLayout(params))
+    return llvm::TypeSize::getFixed(32);
+  return dataLayout.getTypeSizeInBits(
+      cir::PointerType::get(cir::VoidType::get(getContext())));
+}
+
+uint64_t
+VTableEntryType::getABIAlignment(const mlir::DataLayout &dataLayout,
+                                 mlir::DataLayoutEntryListRef params) const {
+  // A relative entry is a 32-bit integer, and a standard one is a pointer.
+  if (usesRelativeLayout(params))
+    return 4;
+  return dataLayout.getTypeABIAlignment(
+      cir::PointerType::get(cir::VoidType::get(getContext())));
+}
+
+bool VTableEntryType::areCompatible(
+    mlir::DataLayoutEntryListRef oldLayout,
+    mlir::DataLayoutEntryListRef newLayout, mlir::DataLayoutSpecInterface,
+    const mlir::DataLayoutIdentifiedEntryMap &) const {
+  // A nested spec may only repeat the layout of the vtables already in effect,
+  // the layout of the vtables of a module doesn't change within it.
+  return usesRelativeLayout(oldLayout) == usesRelativeLayout(newLayout);
+}
+
+llvm::LogicalResult
+VTableEntryType::verifyEntries(mlir::DataLayoutEntryListRef entries,
+                               mlir::Location loc) const {
+  for (mlir::DataLayoutEntryInterface entry : entries) {
+    if (!entry.isTypeEntry())
+      continue;
+    if (!mlir::isa<cir::VTableKindAttr>(entry.getValue()))
+      return mlir::emitError(loc) << "expected layout attribute for " << *this
+                                  << " to be a #cir.vtable_kind attribute";
+  }
+  return mlir::success();
+}
+
+//===----------------------------------------------------------------------===//
 //  ArrayType Definitions
 //===----------------------------------------------------------------------===//
 
