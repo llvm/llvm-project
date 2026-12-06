@@ -415,6 +415,18 @@ static bool mayHaveLargeFrameOffsets(const MachineFunction &MF,
   return false;
 }
 
+// Inline assembly may need a scratch register for each frame index operand.
+static unsigned getMaxFrameIndexOperands(const MachineFunction &MF) {
+  unsigned Max = 1;
+  for (const MachineBasicBlock &MBB : MF)
+    for (const MachineInstr &MI : MBB)
+      if (!MI.isDebugInstr())
+        Max = std::max<unsigned>(
+            Max, count_if(MI.operands(),
+                          [](const MachineOperand &MO) { return MO.isFI(); }));
+  return Max;
+}
+
 void SparcFrameLowering::processFunctionBeforeFrameFinalized(
     MachineFunction &MF, RegScavenger *RS) const {
   const SparcRegisterInfo *RI = STI.getRegisterInfo();
@@ -427,13 +439,17 @@ void SparcFrameLowering::processFunctionBeforeFrameFinalized(
   // register. So do large frame offsets, which can share the slot.
   if (SMFI->isLargeProc() || mayHaveLargeFrameOffsets(MF, STI)) {
     assert(RS && "SPARC requires a register scavenger");
-    int FI =
-        MFI.CreateSpillStackObject(RI->getSpillSize(RC), RI->getSpillAlign(RC));
-    RS->addScavengingFrameIndex(FI);
-    if (SMFI->isLargeProc() && SMFI->getBranchRelaxationSpillFrameIndex() == -1)
-      SMFI->setBranchRelaxationSpillFrameIndex(FI);
-    LLVM_DEBUG(dbgs() << "Allocated FI(" << FI
-                      << ") as the emergency spill slot.\n");
+    unsigned NumSlots = getMaxFrameIndexOperands(MF);
+    for (unsigned I = 0; I != NumSlots; ++I) {
+      int FI = MFI.CreateSpillStackObject(RI->getSpillSize(RC),
+                                          RI->getSpillAlign(RC));
+      RS->addScavengingFrameIndex(FI);
+      if (SMFI->isLargeProc() &&
+          SMFI->getBranchRelaxationSpillFrameIndex() == -1)
+        SMFI->setBranchRelaxationSpillFrameIndex(FI);
+      LLVM_DEBUG(dbgs() << "Allocated FI(" << FI
+                        << ") as an emergency spill slot.\n");
+    }
   }
 }
 
