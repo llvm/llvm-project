@@ -803,31 +803,35 @@ let DecoderNamespace = "MicroMips" in {
                 POOL32C_LHUE_FM_MM<0x18, 0xa, 0x5>, ISA_MICROMIPS, ASE_EVA;
   def SWE_MM  : MMRel, StoreMemory<"swe", GPR32Opnd, mem_simm9>,
                 POOL32C_LHUE_FM_MM<0x18, 0xa, 0x7>, ISA_MICROMIPS, ASE_EVA;
-  def LWLE_MM : MMRel, LoadLeftRightMM<"lwle", MipsLWL, GPR32Opnd, mem_mm_9>,
-                POOL32C_STEVA_LDEVA_FM_MM<0x6, 0x2>,
-                ISA_MICROMIPS32_NOT_MIPS32R6, ASE_EVA;
-  def LWRE_MM : MMRel, LoadLeftRightMM<"lwre", MipsLWR, GPR32Opnd, mem_mm_9>,
-                POOL32C_STEVA_LDEVA_FM_MM<0x6, 0x3>,
-                ISA_MICROMIPS32_NOT_MIPS32R6, ASE_EVA;
-  def SWLE_MM : MMRel, StoreLeftRightMM<"swle", MipsSWL, GPR32Opnd, mem_mm_9>,
-                POOL32C_STEVA_LDEVA_FM_MM<0xa, 0x0>,
-                ISA_MICROMIPS32_NOT_MIPS32R6, ASE_EVA;
-  def SWRE_MM : MMRel, StoreLeftRightMM<"swre", MipsSWR, GPR32Opnd, mem_mm_9>,
-                POOL32C_STEVA_LDEVA_FM_MM<0xa, 0x1>,
-                ISA_MICROMIPS32_NOT_MIPS32R6, ASE_EVA;
+  let AdditionalPredicates = [NotLexra] in {
+    def LWLE_MM : MMRel, LoadLeftRightMM<"lwle", MipsLWL, GPR32Opnd, mem_mm_9>,
+                  POOL32C_STEVA_LDEVA_FM_MM<0x6, 0x2>,
+                  ISA_MICROMIPS32_NOT_MIPS32R6, ASE_EVA;
+    def LWRE_MM : MMRel, LoadLeftRightMM<"lwre", MipsLWR, GPR32Opnd, mem_mm_9>,
+                  POOL32C_STEVA_LDEVA_FM_MM<0x6, 0x3>,
+                  ISA_MICROMIPS32_NOT_MIPS32R6, ASE_EVA;
+    def SWLE_MM : MMRel, StoreLeftRightMM<"swle", MipsSWL, GPR32Opnd, mem_mm_9>,
+                  POOL32C_STEVA_LDEVA_FM_MM<0xa, 0x0>,
+                  ISA_MICROMIPS32_NOT_MIPS32R6, ASE_EVA;
+    def SWRE_MM : MMRel, StoreLeftRightMM<"swre", MipsSWR, GPR32Opnd, mem_mm_9>,
+                  POOL32C_STEVA_LDEVA_FM_MM<0xa, 0x1>,
+                  ISA_MICROMIPS32_NOT_MIPS32R6, ASE_EVA;
+  }
 
   def LWXS_MM : LoadWordIndexedScaledMM<"lwxs", GPR32Opnd>, LWXS_FM_MM<0x118>,
                 ISA_MICROMIPS;
 
   /// Load and Store Instructions - unaligned
-  def LWL_MM : MMRel, LoadLeftRightMM<"lwl", MipsLWL, GPR32Opnd, mem_mm_12>,
-               LWL_FM_MM<0x0>, ISA_MICROMIPS32_NOT_MIPS32R6;
-  def LWR_MM : MMRel, LoadLeftRightMM<"lwr", MipsLWR, GPR32Opnd, mem_mm_12>,
-               LWL_FM_MM<0x1>, ISA_MICROMIPS32_NOT_MIPS32R6;
-  def SWL_MM : MMRel, StoreLeftRightMM<"swl", MipsSWL, GPR32Opnd, mem_mm_12>,
-               LWL_FM_MM<0x8>, ISA_MICROMIPS32_NOT_MIPS32R6;
-  def SWR_MM : MMRel, StoreLeftRightMM<"swr", MipsSWR, GPR32Opnd, mem_mm_12>,
-               LWL_FM_MM<0x9>, ISA_MICROMIPS32_NOT_MIPS32R6;
+  let AdditionalPredicates = [NotLexra] in {
+    def LWL_MM : MMRel, LoadLeftRightMM<"lwl", MipsLWL, GPR32Opnd, mem_mm_12>,
+                 LWL_FM_MM<0x0>, ISA_MICROMIPS32_NOT_MIPS32R6;
+    def LWR_MM : MMRel, LoadLeftRightMM<"lwr", MipsLWR, GPR32Opnd, mem_mm_12>,
+                 LWL_FM_MM<0x1>, ISA_MICROMIPS32_NOT_MIPS32R6;
+    def SWL_MM : MMRel, StoreLeftRightMM<"swl", MipsSWL, GPR32Opnd, mem_mm_12>,
+                 LWL_FM_MM<0x8>, ISA_MICROMIPS32_NOT_MIPS32R6;
+    def SWR_MM : MMRel, StoreLeftRightMM<"swr", MipsSWR, GPR32Opnd, mem_mm_12>,
+                 LWL_FM_MM<0x9>, ISA_MICROMIPS32_NOT_MIPS32R6;
+  }
 
   /// Load and Store Instructions - multiple
   def SWM32_MM  : StoreMultMM<"swm32">, LWM_FM_MM<0xd>, ISA_MICROMIPS;

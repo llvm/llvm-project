@@ -223,6 +223,7 @@ let AdditionalPredicates = [NotInMicroMips] in {
 
 
 /// load/store left/right
+let AdditionalPredicates = [NotLexra] in {
 let isCodeGenOnly = 1 in {
 def LWL64 : LoadLeftRight<"lwl", MipsLWL, GPR64Opnd>, LW_FM<0x22>,
             GPR_64;
@@ -242,6 +243,7 @@ def SDL   : StoreLeftRight<"sdl", MipsSDL, GPR64Opnd>, LW_FM<0x2c>,
             ISA_MIPS3_NOT_32R6_64R6;
 def SDR   : StoreLeftRight<"sdr", MipsSDR, GPR64Opnd>, LW_FM<0x2d>,
             ISA_MIPS3_NOT_32R6_64R6;
+}
 
 /// Load-linked, Store-conditional
 let AdditionalPredicates = [NotInMicroMips] in {
