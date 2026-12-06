@@ -78,7 +78,8 @@ inline void addFIRExtensions(mlir::DialectRegistry &registry,
   if (addFIRInlinerInterface)
     addFIRInlinerExtension(registry);
   addFIRToLLVMIRExtension(registry);
-  registerMemRefFortranObjectViewExternalModels(registry);
+  registerMemRefFortranObjectExternalModels(registry);
+  registerLLVMFortranObjectStoreExternalModels(registry);
   cuf::registerCUFDialectTranslation(registry);
   fir::acc::registerOpenACCExtensions(registry);
   fir::omp::registerOpenMPExtensions(registry);
