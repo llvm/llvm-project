@@ -367,3 +367,57 @@ local_label:
 # CHECK: nop                            # encoding: [0x00,0x00,0x00,0x00]
   bgtul $0,$0,local_label
 # CHECK: nop                            # encoding: [0x00,0x00,0x00,0x00]
+
+# A numeric target is a byte offset, as with the real branches.
+  blt $7, $8, 8
+# CHECK: slt  $1, $7, $8                # encoding: [0x00,0xe8,0x08,0x2a]
+# CHECK: bnez $1, 8                     # encoding: [0x14,0x20,0x00,0x02]
+# CHECK: nop                            # encoding: [0x00,0x00,0x00,0x00]
+  bgt $7, $8, -8
+# CHECK: slt  $1, $8, $7                # encoding: [0x01,0x07,0x08,0x2a]
+# CHECK: bnez $1, -8                    # encoding: [0x14,0x20,0xff,0xfe]
+# CHECK: nop                            # encoding: [0x00,0x00,0x00,0x00]
+  bge $7, $8, 131068
+# CHECK: slt  $1, $7, $8                # encoding: [0x00,0xe8,0x08,0x2a]
+# CHECK: beqz $1, 131068                # encoding: [0x10,0x20,0x7f,0xff]
+# CHECK: nop                            # encoding: [0x00,0x00,0x00,0x00]
+  ble $7, $8, -131072
+# CHECK: slt  $1, $8, $7                # encoding: [0x01,0x07,0x08,0x2a]
+# CHECK: beqz $1, -131072               # encoding: [0x10,0x20,0x80,0x00]
+# CHECK: nop                            # encoding: [0x00,0x00,0x00,0x00]
+  blt $7, $0, 8
+# CHECK: bltz $7, 8                     # encoding: [0x04,0xe0,0x00,0x02]
+# CHECK: nop                            # encoding: [0x00,0x00,0x00,0x00]
+  blt $0, $0, 8
+# CHECK: bltz $zero, 8                  # encoding: [0x04,0x00,0x00,0x02]
+# CHECK: nop                            # encoding: [0x00,0x00,0x00,0x00]
+  bgeu $7, $0, 8
+# WARNING: :[[@LINE-1]]:3: warning: branch is always taken
+# CHECK: b 8                            # encoding: [0x10,0x00,0x00,0x02]
+# CHECK: nop                            # encoding: [0x00,0x00,0x00,0x00]
+  bltu $0, $8, 8
+# CHECK: bnez $8, 8                     # encoding: [0x15,0x00,0x00,0x02]
+# CHECK: nop                            # encoding: [0x00,0x00,0x00,0x00]
+  bltl $7, $8, 8
+# CHECK: slt   $1, $7, $8               # encoding: [0x00,0xe8,0x08,0x2a]
+# CHECK: bnezl $1, 8                    # encoding: [0x54,0x20,0x00,0x02]
+# CHECK: nop                            # encoding: [0x00,0x00,0x00,0x00]
+  blt $7, 5, 8
+# CHECK: addiu $1, $zero, 5             # encoding: [0x24,0x01,0x00,0x05]
+# CHECK: slt   $1, $7, $1               # encoding: [0x00,0xe1,0x08,0x2a]
+# CHECK: bnez  $1, 8                    # encoding: [0x14,0x20,0x00,0x02]
+# CHECK: nop                            # encoding: [0x00,0x00,0x00,0x00]
+  beq $7, 5, 8
+# CHECK: addiu $1, $zero, 5             # encoding: [0x24,0x01,0x00,0x05]
+# CHECK: beq   $7, $1, 8                # encoding: [0x10,0xe1,0x00,0x02]
+# CHECK: nop                            # encoding: [0x00,0x00,0x00,0x00]
+  beql $7, 5, 8
+# CHECK: addiu $1, $zero, 5             # encoding: [0x24,0x01,0x00,0x05]
+# CHECK: beql  $7, $1, 8                # encoding: [0x50,0xe1,0x00,0x02]
+# CHECK: nop                            # encoding: [0x00,0x00,0x00,0x00]
+  beql $7, 0, 8
+# CHECK: beqzl $7, 8                    # encoding: [0x50,0xe0,0x00,0x02]
+# CHECK: nop                            # encoding: [0x00,0x00,0x00,0x00]
+  bnel $7, 0, -8
+# CHECK: bnezl $7, -8                   # encoding: [0x54,0xe0,0xff,0xfe]
+# CHECK: nop                            # encoding: [0x00,0x00,0x00,0x00]
