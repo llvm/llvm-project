@@ -14,7 +14,7 @@
 
 #include "WebAssemblyCallLowering.h"
 #include "MCTargetDesc/WebAssemblyMCTargetDesc.h"
-#include "Utils/WasmAddressSpaces.h"
+#include "Utils/WebAssemblyTypeUtilities.h"
 #include "WebAssemblyISelLowering.h"
 #include "WebAssemblyMachineFunctionInfo.h"
 #include "WebAssemblyRegisterInfo.h"
@@ -40,8 +40,8 @@
 
 #include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/IR/DiagnosticPrinter.h"
-#include "llvm/MC/MCSymbolWasm.h"
 #include "llvm/IR/Value.h"
+#include "llvm/MC/MCSymbolWasm.h"
 #include "llvm/Support/ErrorHandling.h"
 
 #define DEBUG_TYPE "wasm-call-lowering"
@@ -71,22 +71,18 @@ static unsigned extendOpFromFlags(ISD::ArgFlagsTy Flags) {
   return TargetOpcode::G_ANYEXT;
 }
 
-static LLT getLLTForWasmMVT(MVT Ty, const DataLayout &DL) {
-  if (Ty == MVT::externref) {
-    return LLT::pointer(
-        WebAssembly::WasmAddressSpace::WASM_ADDRESS_SPACE_EXTERNREF,
-        DL.getPointerSizeInBits(
-            WebAssembly::WasmAddressSpace::WASM_ADDRESS_SPACE_EXTERNREF));
-  }
-
-  if (Ty == MVT::funcref) {
-    return LLT::pointer(
-        WebAssembly::WasmAddressSpace::WASM_ADDRESS_SPACE_FUNCREF,
-        DL.getPointerSizeInBits(
-            WebAssembly::WasmAddressSpace::WASM_ADDRESS_SPACE_FUNCREF));
-  }
-
-  return llvm::getLLTForMVT(Ty);
+// GlobalISel doesn't handle reference types. We bail out of GlobalISel for
+// functions passing/returning references and fall back to SDAG.
+static bool typeContainsReference(const Type *Ty) {
+  if (WebAssembly::isWebAssemblyReferenceType(Ty))
+    return true;
+  if (const auto *ArrTy = dyn_cast<ArrayType>(Ty))
+    return typeContainsReference(ArrTy->getElementType());
+  if (const auto *StructTy = dyn_cast<StructType>(Ty))
+    return any_of(StructTy->elements(), [](const Type *ElemTy) {
+      return typeContainsReference(ElemTy);
+    });
+  return false;
 }
 
 WebAssemblyCallLowering::WebAssemblyCallLowering(
@@ -111,6 +107,9 @@ bool WebAssemblyCallLowering::lowerReturn(MachineIRBuilder &MIRBuilder,
   MachineRegisterInfo &MRI = MF.getRegInfo();
   const WebAssemblyTargetLowering &TLI = *getTLI<WebAssemblyTargetLowering>();
   const DataLayout &DL = F.getDataLayout();
+
+  if (Val && typeContainsReference(Val->getType()))
+    return false;
 
   MachineInstrBuilder MIB = MIRBuilder.buildInstrNoInsert(WebAssembly::RETURN);
 
@@ -147,7 +146,7 @@ bool WebAssemblyCallLowering::lowerReturn(MachineIRBuilder &MIRBuilder,
             TLI.getRegisterTypeForCallingConv(Ctx, CallConv, OrigVT);
         const LLT OrigLLT =
             getLLTForType(*OrigVT.getTypeForEVT(F.getContext()), DL);
-        const LLT NewLLT = getLLTForWasmMVT(NewVT, DL);
+        const LLT NewLLT = getLLTForMVT(NewVT);
 
         const TargetRegisterClass &NewRegClass = *TLI.getRegClassFor(NewVT);
 
@@ -289,6 +288,12 @@ bool WebAssemblyCallLowering::lowerFormalArguments(
   if (!callingConvSupported(CallConv))
     return false;
 
+  if (typeContainsReference(F.getReturnType()))
+    return false;
+  for (const Argument &Arg : F.args())
+    if (typeContainsReference(Arg.getType()))
+      return false;
+
   MF.getRegInfo().addLiveIn(WebAssembly::ARGUMENTS);
   MF.front().addLiveIn(WebAssembly::ARGUMENTS);
 
@@ -306,6 +311,10 @@ bool WebAssemblyCallLowering::lowerFormalArguments(
 
     HasSwiftSelfArg |= Arg.hasSwiftSelfAttr();
     HasSwiftErrorArg |= Arg.hasSwiftErrorAttr();
+    // TODO: Support SwiftAsync attributes instead of falling back to
+    // SelectionDAG.
+    if (Arg.hasAttribute(Attribute::SwiftAsync))
+      return false;
     if (Arg.hasInAllocaAttr())
       return false;
     if (Arg.hasNestAttr())
@@ -321,7 +330,7 @@ bool WebAssemblyCallLowering::lowerFormalArguments(
     const MVT NewVT = TLI.getRegisterTypeForCallingConv(Ctx, CallConv, OrigVT);
     const LLT OrigLLT =
         getLLTForType(*OrigVT.getTypeForEVT(F.getContext()), DL);
-    const LLT NewLLT = getLLTForWasmMVT(NewVT, DL);
+    const LLT NewLLT = getLLTForMVT(NewVT);
 
     // If we need to split the type over multiple regs, check it's a scenario
     // we currently support.
@@ -428,13 +437,11 @@ bool WebAssemblyCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
   if (!callingConvSupported(CallConv))
     return false;
 
-  // TODO: investigate "PatchPoint"
-  /*
-  if (Info.IsPatchPoint) {
-    fail(MIRBuilder, "WebAssembly doesn't support patch point yet");
+  if (typeContainsReference(Info.OrigRet.Ty))
     return false;
-    }
-    */
+  for (const ArgInfo &Arg : Info.OrigArgs)
+    if (typeContainsReference(Arg.Ty))
+      return false;
 
   if (Info.IsTailCall) {
     Info.LoweredTailCall = true;
@@ -488,10 +495,19 @@ bool WebAssemblyCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
         }
       }
     }
+  } else if (Info.IsMustTailCall) {
+    return false;
   }
 
   if (Info.LoweredTailCall)
     MF.getFrameInfo().setHasTailCall();
+
+  // TODO: Support SwiftAsync attributes instead of falling back to
+  // SelectionDAG.
+  if (Info.CB)
+    for (unsigned I = 0, E = Info.CB->arg_size(); I != E; ++I)
+      if (Info.CB->paramHasAttr(I, Attribute::SwiftAsync))
+        return false;
 
   MachineInstrBuilder CallInst;
 
@@ -506,111 +522,16 @@ bool WebAssemblyCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
        (Info.Callee.getGlobal()->isInterposable() ||
         !Info.Callee.getGlobal()->getValueType()->isFunctionTy()))) {
     IsIndirect = true;
-    CallInst = MIRBuilder.buildInstrNoInsert(Info.LoweredTailCall
-                                         ? WebAssembly::RET_CALL_INDIRECT
-                                         : WebAssembly::CALL_INDIRECT);
+    CallInst = MIRBuilder.buildInstrNoInsert(
+        Info.LoweredTailCall ? WebAssembly::RET_CALL_INDIRECT
+                             : WebAssembly::CALL_INDIRECT);
   } else {
     CallInst = MIRBuilder.buildInstrNoInsert(
         Info.LoweredTailCall ? WebAssembly::RET_CALL : WebAssembly::CALL);
   }
 
-  if (Info.Callee.isReg()) {
-    LLT CalleeType = MRI.getType(Info.Callee.getReg());
-    assert(CalleeType.isPointer() &&
-           "Trying to lower a call with a Callee other than a pointer???");
-
-    // Placeholder for the type index.
-    // This gets replaced with the correct value in WebAssemblyMCInstLower.cpp
-    CallInst.addImm(0);
-
-    MCSymbolWasm *Table;
-    if (CalleeType.getAddressSpace() ==
-        WebAssembly::WASM_ADDRESS_SPACE_DEFAULT) {
-      Table = WebAssembly::getOrCreateFunctionTableSymbol(MF.getContext(),
-                                                          &Subtarget);
-      IndirectIdx = Info.Callee.getReg();
-
-      auto PtrSize = CalleeType.getSizeInBits();
-      auto PtrIntLLT = LLT::integer(PtrSize);
-
-      IndirectIdx = MIRBuilder.buildPtrToInt(PtrIntLLT, IndirectIdx).getReg(0);
-    } else if (CalleeType.getAddressSpace() ==
-               WebAssembly::WASM_ADDRESS_SPACE_FUNCREF) {
-      Table = WebAssembly::getOrCreateFuncrefCallTableSymbol(MF.getContext(),
-                                                             &Subtarget);
-
-      Type *PtrTy = PointerType::getUnqual(Ctx);
-      LLT PtrLLT = getLLTForType(*PtrTy, DL);
-      auto PtrIntLLT = LLT::integer(PtrLLT.getSizeInBits());
-
-      IndirectIdx = MIRBuilder.buildConstant(PtrIntLLT, 0).getReg(0);
-
-      auto TableSetInstr =
-          MIRBuilder.buildInstr(WebAssembly::TABLE_SET_FUNCREF);
-      TableSetInstr.addSym(Table);
-      TableSetInstr.addUse(IndirectIdx);
-      TableSetInstr.addUse(Info.Callee.getReg());
-
-      constrainOperandRegClass(MF, TRI, MRI, TII, RBI, *TableSetInstr,
-                               TableSetInstr->getDesc(),
-                               TableSetInstr->getOperand(1), 1);
-      constrainOperandRegClass(MF, TRI, MRI, TII, RBI, *TableSetInstr,
-                               TableSetInstr->getDesc(),
-                               TableSetInstr->getOperand(2), 2);
-
-    } else {
-      return false;
-    }
-
-    if (Subtarget.hasCallIndirectOverlong()) {
-      CallInst.addSym(Table);
-    } else {
-      // For the MVP there is at most one table whose number is 0, but we can't
-      // write a table symbol or issue relocations.  Instead we just ensure the
-      // table is live and write a zero.
-      Table->setNoStrip();
-      CallInst.addImm(0);
-    }
-  } else {
-    if (Info.Callee.isGlobal()) {
-      if (IsIndirect) {
-        // Placeholder for the type index.
-        // This gets replaced with the correct value in
-        // WebAssemblyMCInstLower.cpp
-        CallInst.addImm(0);
-
-        Type *PtrTy = PointerType::getUnqual(Ctx);
-        LLT PtrLLT = getLLTForType(*PtrTy, DL);
-        auto PtrSize = PtrLLT.getSizeInBits();
-        auto PtrIntLLT = LLT::integer(PtrSize);
-
-        IndirectIdx =
-            MIRBuilder.buildGlobalValue(PtrLLT, Info.Callee.getGlobal())
-                .getReg(0);
-        IndirectIdx =
-            MIRBuilder.buildPtrToInt(PtrIntLLT, IndirectIdx).getReg(0);
-
-        auto *Table = WebAssembly::getOrCreateFunctionTableSymbol(
-            MF.getContext(), &Subtarget);
-        if (Subtarget.hasCallIndirectOverlong()) {
-          CallInst.addSym(Table);
-        } else {
-          // For the MVP there is at most one table whose number is 0, but we
-          // can't write a table symbol or issue relocations.  Instead we just
-          // ensure the table is live and write a zero.
-          Table->setNoStrip();
-          CallInst.addImm(0);
-        }
-      } else {
-        CallInst.addGlobalAddress(Info.Callee.getGlobal());
-      }
-    } else if (Info.Callee.isSymbol()) {
-      CallInst.addExternalSymbol(Info.Callee.getSymbolName());
-    } else {
-      llvm_unreachable("Trying to lower call with a callee other than reg, "
-                       "global, or a symbol.");
-    }
-  }
+  if (Info.NoMerge)
+    CallInst.setMIFlag(MachineInstr::MIFlag::NoMerge);
 
   SmallVector<ArgInfo, 8> SplitArgs;
 
@@ -684,13 +605,14 @@ bool WebAssemblyCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
   }
 
   unsigned NumFixedArgs = 0;
+  SmallVector<Register> CallUseRegs;
 
   for (ArgInfo &Arg : SplitArgs) {
     const EVT OrigVT = TLI.getValueType(DL, Arg.Ty);
     const MVT NewVT = TLI.getRegisterTypeForCallingConv(Ctx, CallConv, OrigVT);
     const LLT OrigLLT =
         getLLTForType(*OrigVT.getTypeForEVT(F.getContext()), DL);
-    const LLT NewLLT = getLLTForWasmMVT(NewVT, DL);
+    const LLT NewLLT = getLLTForMVT(NewVT);
 
     const TargetRegisterClass &NewRegClass = *TLI.getRegClassFor(NewVT);
 
@@ -730,15 +652,18 @@ bool WebAssemblyCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
         Arg.Regs[Part] = NewReg;
 
         if (!Arg.Flags[0].isVarArg())
-          CallInst.addUse(NewReg);
+          CallUseRegs.push_back(NewReg);
       }
 
       buildCopyToRegs(MIRBuilder, Arg.Regs, Arg.OrigRegs[0], OrigLLT, NewLLT,
                       extendOpFromFlags(Arg.Flags[0]));
     } else {
       if (!Arg.Flags[0].isVarArg())
-        CallInst.addUse(Arg.Regs[0]);
+        CallUseRegs.push_back(Arg.Regs[0]);
     }
+
+    if (!Arg.Flags[0].isVarArg())
+      ++NumFixedArgs;
   }
 
   if (CallConv == CallingConv::Swift) {
@@ -749,12 +674,12 @@ bool WebAssemblyCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
     if (!HasSwiftSelfArg) {
       auto NewUndefReg = MIRBuilder.buildUndef(PtrLLT).getReg(0);
       MRI.setRegClass(NewUndefReg, &PtrRegClass);
-      CallInst.addUse(NewUndefReg);
+      CallUseRegs.push_back(NewUndefReg);
     }
     if (!HasSwiftErrorArg) {
       auto NewUndefReg = MIRBuilder.buildUndef(PtrLLT).getReg(0);
       MRI.setRegClass(NewUndefReg, &PtrRegClass);
-      CallInst.addUse(NewUndefReg);
+      CallUseRegs.push_back(NewUndefReg);
     }
   }
 
@@ -829,11 +754,11 @@ bool WebAssemblyCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
       }
     }
 
-    CallInst.addUse(VarArgStackPtr);
+    CallUseRegs.push_back(VarArgStackPtr);
   } else if (Info.IsVarArg) {
     auto NewArgReg = MIRBuilder.buildConstant(PtrLLT, 0).getReg(0);
     MRI.setRegClass(NewArgReg, PtrRegClass);
-    CallInst.addUse(NewArgReg);
+    CallUseRegs.push_back(NewArgReg);
   }
 
   if (IsIndirect) {
@@ -841,7 +766,7 @@ bool WebAssemblyCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
         constrainRegToClass(MRI, TII, RBI, IndirectIdx, *PtrRegClass);
     if (IndirectIdx != NewArgReg)
       MIRBuilder.buildCopy(NewArgReg, IndirectIdx);
-    CallInst.addUse(IndirectIdx);
+    CallUseRegs.push_back(IndirectIdx);
   }
 
   MIRBuilder.insertInstr(CallInst);
@@ -851,7 +776,7 @@ bool WebAssemblyCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
       SmallVector<EVT, 4> SplitEVTs;
       ComputeValueVTs(TLI, DL, Info.OrigRet.Ty, SplitEVTs);
       assert(Info.OrigRet.Regs.size() == SplitEVTs.size() &&
-            "For each split Type there should be exactly one VReg.");
+             "For each split Type there should be exactly one VReg.");
 
       SmallVector<ArgInfo, 8> SplitRets;
 
@@ -889,7 +814,7 @@ bool WebAssemblyCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
             TLI.getRegisterTypeForCallingConv(Ctx, CallConv, OrigVT);
         const LLT OrigLLT =
             getLLTForType(*OrigVT.getTypeForEVT(F.getContext()), DL);
-        const LLT NewLLT = getLLTForWasmMVT(NewVT, DL);
+        const LLT NewLLT = getLLTForMVT(NewVT);
 
         const TargetRegisterClass &NewRegClass = *TLI.getRegClassFor(NewVT);
 
@@ -934,11 +859,111 @@ bool WebAssemblyCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
           buildCopyFromRegs(MIRBuilder, Ret.OrigRegs, Ret.Regs, OrigLLT, NewLLT,
                             Ret.Flags[0]);
         } else {
+          MRI.setRegClass(Ret.Regs[0], &NewRegClass);
           CallInst.addDef(Ret.Regs[0]);
         }
       }
     }
   }
+
+  if (Info.Callee.isGlobal()) {
+    if (IsIndirect) {
+      // Placeholder for the type index.
+      // This gets replaced with the correct value in
+      // WebAssemblyMCInstLower.cpp
+      CallInst.addImm(0);
+
+      Type *PtrTy = PointerType::getUnqual(Ctx);
+      LLT PtrLLT = getLLTForType(*PtrTy, DL);
+      auto PtrSize = PtrLLT.getSizeInBits();
+      auto PtrIntLLT = LLT::integer(PtrSize);
+
+      IndirectIdx = MIRBuilder.buildGlobalValue(PtrLLT, Info.Callee.getGlobal())
+                        .getReg(0);
+      IndirectIdx = MIRBuilder.buildPtrToInt(PtrIntLLT, IndirectIdx).getReg(0);
+
+      auto *Table = WebAssembly::getOrCreateFunctionTableSymbol(MF.getContext(),
+                                                                &Subtarget);
+      if (Subtarget.hasCallIndirectOverlong()) {
+        CallInst.addSym(Table);
+      } else {
+        // For the MVP there is at most one table whose number is 0, but we
+        // can't write a table symbol or issue relocations.  Instead we just
+        // ensure the table is live and write a zero.
+        Table->setNoStrip();
+        CallInst.addImm(0);
+      }
+    } else {
+      CallInst.addGlobalAddress(Info.Callee.getGlobal());
+    }
+  } else if (Info.Callee.isSymbol()) {
+    CallInst.addExternalSymbol(Info.Callee.getSymbolName());
+  } else if (Info.Callee.isReg()) {
+    LLT CalleeType = MRI.getType(Info.Callee.getReg());
+    assert(CalleeType.isPointer() &&
+           "Trying to lower a call with a Callee other than a pointer???");
+
+    // Placeholder for the type index.
+    // This gets replaced with the correct value in WebAssemblyMCInstLower.cpp
+    CallInst.addImm(0);
+
+    MCSymbolWasm *Table;
+    if (CalleeType.getAddressSpace() ==
+        WebAssembly::WASM_ADDRESS_SPACE_DEFAULT) {
+      Table = WebAssembly::getOrCreateFunctionTableSymbol(MF.getContext(),
+                                                          &Subtarget);
+      IndirectIdx = Info.Callee.getReg();
+
+      auto PtrSize = CalleeType.getSizeInBits();
+      auto PtrIntLLT = LLT::integer(PtrSize);
+
+      IndirectIdx = MIRBuilder.buildPtrToInt(PtrIntLLT, IndirectIdx).getReg(0);
+    } else if (false) {
+      Table = WebAssembly::getOrCreateFuncrefCallTableSymbol(MF.getContext(),
+                                                             &Subtarget);
+
+      Type *PtrTy = PointerType::getUnqual(Ctx);
+      LLT PtrLLT = getLLTForType(*PtrTy, DL);
+      auto PtrIntLLT = LLT::integer(PtrLLT.getSizeInBits());
+
+      IndirectIdx = MIRBuilder.buildConstant(PtrIntLLT, 0).getReg(0);
+
+      auto TableSetInstr =
+          MIRBuilder.buildInstr(WebAssembly::TABLE_SET_FUNCREF);
+      TableSetInstr.addSym(Table);
+      TableSetInstr.addUse(IndirectIdx);
+      TableSetInstr.addUse(Info.Callee.getReg());
+
+      constrainOperandRegClass(MF, TRI, MRI, TII, RBI, *TableSetInstr,
+                               TableSetInstr->getDesc(),
+                               TableSetInstr->getOperand(1), 1);
+      constrainOperandRegClass(MF, TRI, MRI, TII, RBI, *TableSetInstr,
+                               TableSetInstr->getDesc(),
+                               TableSetInstr->getOperand(2), 2);
+    } else {
+      return false;
+    }
+
+    if (Subtarget.hasCallIndirectOverlong()) {
+      CallInst.addSym(Table);
+    } else {
+      // For the MVP there is at most one table whose number is 0, but we can't
+      // write a table symbol or issue relocations.  Instead we just ensure the
+      // table is live and write a zero.
+      Table->setNoStrip();
+      CallInst.addImm(0);
+    }
+  } else {
+    return false;
+  }
+
+  for (Register Reg : CallUseRegs) {
+    CallInst.addUse(Reg);
+  }
+
+  if (!Info.CanLowerReturn)
+    insertSRetLoads(MIRBuilder, Info.OrigRet.Ty, Info.OrigRet.Regs,
+                    Info.DemoteRegister, Info.DemoteStackIndex);
 
   return true;
 }

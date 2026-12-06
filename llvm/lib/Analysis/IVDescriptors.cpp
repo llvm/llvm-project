@@ -92,6 +92,10 @@ static Instruction *lookThroughAnd(PHINode *Phi, Type *&RT,
   return Phi;
 }
 
+bool RecurrenceDescriptor::isSubRecurrenceKind(RecurKind Kind) {
+  return Kind == RecurKind::Sub || Kind == RecurKind::FSub;
+}
+
 /// Compute the minimal bit width needed to represent a reduction whose exit
 /// instruction is given by Exit.
 static std::pair<Type *, bool> computeRecurrenceType(Instruction *Exit,
@@ -116,7 +120,7 @@ static std::pair<Type *, bool> computeRecurrenceType(Instruction *Exit,
     // If demanded bits wasn't able to limit the bit width, we can try to use
     // value tracking instead. This can be the case, for example, if the value
     // may be negative.
-    auto NumSignBits = ComputeNumSignBits(Exit, DL, AC, nullptr, DT);
+    auto NumSignBits = computeNumSignBits(Exit, DL, AC, nullptr, DT);
     auto NumTypeBits = DL.getTypeSizeInBits(Exit->getType());
     MaxBitWidth = NumTypeBits - NumSignBits;
     KnownBits Bits = computeKnownBits(Exit, DL);
@@ -143,12 +147,12 @@ static std::pair<Type *, bool> computeRecurrenceType(Instruction *Exit,
 static void collectCastInstrs(Loop *TheLoop, Instruction *Exit,
                               Type *RecurrenceType,
                               SmallPtrSetImpl<Instruction *> &Casts,
-                              unsigned &MinWidthCastToRecurTy) {
+                              Type *&MinWidthCastToRecurTy) {
 
   SmallVector<Instruction *, 8> Worklist;
   SmallPtrSet<Instruction *, 8> Visited;
   Worklist.push_back(Exit);
-  MinWidthCastToRecurTy = -1U;
+  MinWidthCastToRecurTy = nullptr;
 
   while (!Worklist.empty()) {
     Instruction *Val = Worklist.pop_back_val();
@@ -166,8 +170,11 @@ static void collectCastInstrs(Loop *TheLoop, Instruction *Exit,
         // casts on its operands. The minimum width is used by the vectorizer
         // when finding the widest type for in-loop reductions without any
         // loads/stores.
-        MinWidthCastToRecurTy = std::min<unsigned>(
-            MinWidthCastToRecurTy, Cast->getSrcTy()->getScalarSizeInBits());
+        Type *SrcTy = Cast->getSrcTy()->getScalarType();
+        if (!MinWidthCastToRecurTy ||
+            SrcTy->getScalarSizeInBits() <
+                MinWidthCastToRecurTy->getScalarSizeInBits())
+          MinWidthCastToRecurTy = SrcTy;
         continue;
       }
     }
@@ -258,7 +265,7 @@ hasRequiredFastMathFlags(FPMathOperator *FPOp, RecurKind &RK) {
 
 static RecurrenceDescriptor getMinMaxRecurrence(PHINode *Phi, Loop *TheLoop,
                                                 ScalarEvolution *SE) {
-  Type *Ty = Phi->getType();
+  Type *Ty = Phi->getType()->getScalarType();
   BasicBlock *Latch = TheLoop->getLoopLatch();
   if (Phi->getNumIncomingValues() != 2 ||
       Phi->getParent() != TheLoop->getHeader() ||
@@ -343,16 +350,19 @@ static RecurrenceDescriptor getMinMaxRecurrence(PHINode *Phi, Loop *TheLoop,
 
   // Handle argmin/argmax pattern: PHI has uses outside the reduction chain
   // that are not intermediate min/max operations (which are handled below).
-  // Requires integer min/max, and single-use BackedgeValue (so vectorizer can
-  // handle both PHIs together).
-  bool PhiHasInvalidUses = any_of(Phi->users(), [&](User *U) {
+  // Requires integer min/max, and the PHI must be the only in-loop user of
+  // BackedgeValue (so vectorizer can handle both PHIs together).
+  bool PhiHasInvalidUses = any_of(Phi->users(), [&](Instruction *U) {
     Value *A, *B;
-    return !Chain.contains(U) && TheLoop->contains(cast<Instruction>(U)) &&
+    return !Chain.contains(U) && TheLoop->contains(U) &&
            GetMinMaxRK(U, A, B) == RecurKind::None;
   });
   if (PhiHasInvalidUses) {
-    if (!RecurrenceDescriptor::isIntMinMaxRecurrenceKind(RK) ||
-        !BackedgeValue->hasOneUse())
+    if (!RecurrenceDescriptor::isMinMaxRecurrenceKind(RK) ||
+        any_of(BackedgeValue->users(), [&](User *U) {
+          auto *UI = cast<Instruction>(U);
+          return UI != Phi && TheLoop->contains(UI);
+        }))
       return {};
     return RecurrenceDescriptor(
         Phi->getIncomingValueForBlock(TheLoop->getLoopPreheader()),
@@ -393,6 +403,8 @@ static RecurrenceDescriptor getMinMaxRecurrence(PHINode *Phi, Loop *TheLoop,
   StoreInst *IntermediateStore = nullptr;
   const SCEV *StorePtrSCEV = nullptr;
   for (StoreInst *SI : Stores) {
+    if (!SE)
+      return {};
     const SCEV *Ptr = SE->getSCEV(SI->getPointerOperand());
     if (!SE->isLoopInvariant(Ptr, TheLoop) ||
         (StorePtrSCEV && StorePtrSCEV != Ptr))
@@ -405,6 +417,17 @@ static RecurrenceDescriptor getMinMaxRecurrence(PHINode *Phi, Loop *TheLoop,
     else if (IntermediateStore->comesBefore(SI))
       IntermediateStore = SI;
   }
+
+  // The vectorizer replaces the per-iteration store to the invariant address
+  // with a single store of the final reduced value in the middle block. That is
+  // only correct if the store stores the reduction value itself. If it stores a
+  // value derived from it (e.g. `%other = smax(%phi, 42); store %other`), that
+  // value observes the per-iteration running min/max, so replacing it with the
+  // final reduction value would miscompile. Mirrors the check in
+  // AddReductionVar.
+  if (IntermediateStore &&
+      IntermediateStore->getValueOperand() != BackedgeValue)
+    return {};
 
   return RecurrenceDescriptor(
       Phi->getIncomingValueForBlock(TheLoop->getLoopPreheader()),
@@ -466,9 +489,9 @@ bool RecurrenceDescriptor::AddReductionVar(
   // must include the original PHI.
   bool FoundStartPHI = false;
 
-  // To recognize AnyOf patterns formed by a icmp select sequence, we store
-  // the number of instruction we saw to make sure we only see one.
-  unsigned NumCmpSelectPatternInst = 0;
+  // To recognize AnyOf patterns formed by a select, we store the select to
+  // make sure we only see one.
+  SelectInst *AnyOfSelect = nullptr;
   InstDesc ReduxDesc(false, nullptr);
 
   // To recognize find-lasts of conditional operations (such as loads or
@@ -482,7 +505,7 @@ bool RecurrenceDescriptor::AddReductionVar(
   // Data used for determining if the recurrence has been type-promoted.
   Type *RecurrenceType = Phi->getType();
   SmallPtrSet<Instruction *, 4> CastInsts;
-  unsigned MinWidthCastToRecurrenceType;
+  Type *MinWidthCastToRecurrenceType = nullptr;
   Instruction *Start = Phi;
   bool IsSigned = false;
 
@@ -653,8 +676,11 @@ bool RecurrenceDescriptor::AddReductionVar(
       }
     }
 
-    if (isAnyOfRecurrenceKind(Kind) && IsASelect)
-      ++NumCmpSelectPatternInst;
+    if (isAnyOfRecurrenceKind(Kind) && IsASelect) {
+      if (AnyOfSelect)
+        return false;
+      AnyOfSelect = cast<SelectInst>(Cur);
+    }
 
     // Check  whether we found a reduction operator.
     FoundReduxOp |= (!IsAPhi || FoundFindLastLikePhi) && Cur != Start;
@@ -664,9 +690,7 @@ bool RecurrenceDescriptor::AddReductionVar(
     // nodes once we get to them.
     SmallVector<Instruction *, 8> NonPHIs;
     SmallVector<Instruction *, 8> PHIs;
-    for (User *U : Cur->users()) {
-      Instruction *UI = cast<Instruction>(U);
-
+    for (Instruction *UI : Cur->users()) {
       // If the user is a call to llvm.fmuladd then the instruction can only be
       // the final operand.
       if (isFMulAddIntrinsic(UI))
@@ -734,8 +758,17 @@ bool RecurrenceDescriptor::AddReductionVar(
           (Kind == RecurKind::FindLast && NumNonPHIUsers == 0)) &&
          "Unexpectedly matched a 'find-last-like' phi");
 
-  if (isAnyOfRecurrenceKind(Kind) && NumCmpSelectPatternInst != 1)
-    return false;
+  if (isAnyOfRecurrenceKind(Kind)) {
+    if (!AnyOfSelect)
+      return false;
+    // Reject a select whose condition is part of the chain: the vectorizer
+    // replaces the chain, so the condition would become poison. Compares are
+    // allowed, since the vectorizer rewrites a compare of the reduction phi
+    // to use the start value.
+    auto *Cond = dyn_cast<Instruction>(AnyOfSelect->getCondition());
+    if (Cond && !isa<CmpInst>(Cond) && VisitedInsts.contains(Cond))
+      return false;
+  }
 
   if (IntermediateStore) {
     // Check that stored value goes to the phi node again. This way we make sure
@@ -845,6 +878,9 @@ bool RecurrenceDescriptor::AddReductionVar(
 //     %cmp = icmp sgt i32 %5, 3
 //     %spec.select = select i1 %cmp, i32 3, i32 %r
 //     ...
+// The condition can be any i1 value, including one defined outside the loop.
+// If it is part of the reduction chain, it has to be a compare (see
+// AddReductionVar).
 // In general we can support vectorization of loops where 'r' flips between
 // any two non-constants, provided they are loop invariant. The only thing
 // we actually care about at the end of the loop is whether or not any lane
@@ -862,10 +898,10 @@ RecurrenceDescriptor::isAnyOfPattern(Loop *Loop, PHINode *OrigPhi,
       return InstDesc(Select, Prev.getRecKind());
   }
 
-  if (!match(I, m_Select(m_Cmp(), m_Value(), m_Value())))
+  SelectInst *SI = dyn_cast<SelectInst>(I);
+  if (!SI)
     return InstDesc(false, I);
 
-  SelectInst *SI = cast<SelectInst>(I);
   Value *NonPhi = nullptr;
 
   if (OrigPhi == dyn_cast<PHINode>(SI->getTrueValue()))
@@ -876,8 +912,8 @@ RecurrenceDescriptor::isAnyOfPattern(Loop *Loop, PHINode *OrigPhi,
     return InstDesc(false, I);
 
   // We are looking for selects of the form:
-  //   select(cmp(), phi, loop_invariant) or
-  //   select(cmp(), loop_invariant, phi)
+  //   select(cond, phi, loop_invariant) or
+  //   select(cond, loop_invariant, phi)
   if (!Loop->isLoopInvariant(NonPhi))
     return InstDesc(false, I);
 
@@ -1007,13 +1043,18 @@ RecurrenceDescriptor::isRecurrenceInstr(Loop *L, PHINode *OrigPhi,
     return InstDesc(Kind == RecurKind::FMul, I,
                     I->hasAllowReassoc() ? nullptr : I);
   case Instruction::FSub:
+    return InstDesc(Kind == RecurKind::FSub ||
+                        Kind == RecurKind::FAddChainWithSubs,
+                    I, I->hasAllowReassoc() ? nullptr : I);
   case Instruction::FAdd:
-    return InstDesc(Kind == RecurKind::FAdd, I,
-                    I->hasAllowReassoc() ? nullptr : I);
+    return InstDesc(Kind == RecurKind::FAdd ||
+                        Kind == RecurKind::FAddChainWithSubs,
+                    I, I->hasAllowReassoc() ? nullptr : I);
   case Instruction::Select:
-    if (Kind == RecurKind::FAdd || Kind == RecurKind::FMul ||
-        Kind == RecurKind::Add || Kind == RecurKind::Mul ||
-        Kind == RecurKind::Sub || Kind == RecurKind::AddChainWithSubs)
+    if (isSubRecurrenceKind(Kind) || Kind == RecurKind::FAdd ||
+        Kind == RecurKind::FMul || Kind == RecurKind::Add ||
+        Kind == RecurKind::Mul || Kind == RecurKind::AddChainWithSubs ||
+        Kind == RecurKind::FAddChainWithSubs)
       return isConditionalRdxPattern(I);
     if (isFindRecurrenceKind(Kind) && SE)
       return isFindPattern(L, OrigPhi, I, *SE);
@@ -1102,8 +1143,18 @@ bool RecurrenceDescriptor::isReductionPHI(PHINode *Phi, Loop *TheLoop,
     LLVM_DEBUG(dbgs() << "Found an FMult reduction PHI." << *Phi << "\n");
     return true;
   }
+  if (AddReductionVar(Phi, RecurKind::FSub, TheLoop, RedDes, DB, AC, DT, SE)) {
+    LLVM_DEBUG(dbgs() << "Found an FSub reduction PHI." << *Phi << "\n");
+    return true;
+  }
   if (AddReductionVar(Phi, RecurKind::FAdd, TheLoop, RedDes, DB, AC, DT, SE)) {
     LLVM_DEBUG(dbgs() << "Found an FAdd reduction PHI." << *Phi << "\n");
+    return true;
+  }
+  if (AddReductionVar(Phi, RecurKind::FAddChainWithSubs, TheLoop, RedDes, DB,
+                      AC, DT, SE)) {
+    LLVM_DEBUG(dbgs() << "Found a chained FADD-FSUB chained reduction PHI."
+                      << *Phi << "\n");
     return true;
   }
   if (AddReductionVar(Phi, RecurKind::FMulAdd, TheLoop, RedDes, DB, AC, DT,
@@ -1153,8 +1204,15 @@ bool RecurrenceDescriptor::isFixedOrderRecurrence(PHINode *Phi, Loop *TheLoop,
     Previous = dyn_cast<Instruction>(PrevPhi->getIncomingValueForBlock(Latch));
   }
 
-  if (!Previous || !TheLoop->contains(Previous) || isa<PHINode>(Previous))
+  if (!Previous || isa<PHINode>(Previous))
     return false;
+
+  // Handle recurrences with a loop-invariant latch value.
+  if (!TheLoop->contains(Previous)) {
+    assert(DT->dominates(Previous, Phi) &&
+           "loop-invariant latch value must dominate the header phi");
+    return true;
+  }
 
   // Ensure every user of the phi node (recursively) is dominated by the
   // previous value. The dominance requirement ensures the loop vectorizer will
@@ -1195,8 +1253,8 @@ bool RecurrenceDescriptor::isFixedOrderRecurrence(PHINode *Phi, Loop *TheLoop,
   // Try to recursively sink instructions and their users after Previous.
   while (!WorkList.empty()) {
     Instruction *Current = WorkList.pop_back_val();
-    for (User *User : Current->users()) {
-      if (!TryToPushSinkCandidate(cast<Instruction>(User)))
+    for (Instruction *User : Current->users()) {
+      if (!TryToPushSinkCandidate(User))
         return false;
     }
   }
@@ -1222,8 +1280,11 @@ unsigned RecurrenceDescriptor::getOpcode(RecurKind Kind) {
   case RecurKind::FMul:
     return Instruction::FMul;
   case RecurKind::FMulAdd:
+  case RecurKind::FAddChainWithSubs:
   case RecurKind::FAdd:
     return Instruction::FAdd;
+  case RecurKind::FSub:
+    return Instruction::FSub;
   case RecurKind::SMax:
   case RecurKind::SMin:
   case RecurKind::UMax:
@@ -1271,8 +1332,7 @@ RecurrenceDescriptor::getReductionOpChain(PHINode *Phi, Loop *L) const {
     ExpectedUses = 2;
 
   auto getNextInstruction = [&](Instruction *Cur) -> Instruction * {
-    for (auto *User : Cur->users()) {
-      Instruction *UI = cast<Instruction>(User);
+    for (Instruction *UI : Cur->users()) {
       if (isa<PHINode>(UI))
         continue;
       if (IsMinMax) {
@@ -1298,6 +1358,10 @@ RecurrenceDescriptor::getReductionOpChain(PHINode *Phi, Loop *L) const {
 
     if (Cur->getOpcode() == Instruction::Sub &&
         Kind == RecurKind::AddChainWithSubs)
+      return true;
+
+    if (Cur->getOpcode() == Instruction::FSub &&
+        Kind == RecurKind::FAddChainWithSubs)
       return true;
 
     return Cur->getOpcode() == getOpcode();
@@ -1353,9 +1417,10 @@ RecurrenceDescriptor::getReductionOpChain(PHINode *Phi, Loop *L) const {
   return ReductionOperations;
 }
 
-InductionDescriptor::InductionDescriptor(Value *Start, InductionKind K,
-                                         const SCEV *Step, BinaryOperator *BOp,
-                                         SmallVectorImpl<Instruction *> *Casts)
+InductionDescriptor::InductionDescriptor(
+    Value *Start, InductionKind K, const SCEV *Step, BinaryOperator *BOp,
+    SmallVectorImpl<Instruction *> *Casts,
+    ArrayRef<const SCEVPredicate *> NoWrapPreds)
     : StartValue(Start), IK(K), Step(Step), InductionBinOp(BOp) {
   assert(IK != IK_NoInduction && "Not an induction");
 
@@ -1368,7 +1433,7 @@ InductionDescriptor::InductionDescriptor(Value *Start, InductionKind K,
          "StartValue is not an integer for integer induction");
 
   // Check the Step Value. It should be non-zero integer value.
-  assert((!getConstIntStepValue() || !getConstIntStepValue()->isZero()) &&
+  assert((!getConstStepValue() || !getConstStepValue()->isZero()) &&
          "Step value is zero");
 
   assert((IK == IK_FpInduction || Step->getType()->isIntegerTy()) &&
@@ -1384,12 +1449,19 @@ InductionDescriptor::InductionDescriptor(Value *Start, InductionKind K,
 
   if (Casts)
     llvm::append_range(RedundantCasts, *Casts);
+  llvm::append_range(NoWrapPredicates, NoWrapPreds);
 }
 
-ConstantInt *InductionDescriptor::getConstIntStepValue() const {
+InductionDescriptor
+InductionDescriptor::getCanonicalIntInduction(Type *Ty, ScalarEvolution &SE) {
+  return InductionDescriptor(Constant::getNullValue(Ty), IK_IntInduction,
+                             SE.getOne(Ty));
+}
+
+std::optional<APInt> InductionDescriptor::getConstStepValue() const {
   if (auto *ConstStep = dyn_cast<SCEVConstant>(Step))
-    return ConstStep->getValue();
-  return nullptr;
+    return ConstStep->getValue()->getValue();
+  return {};
 }
 
 bool InductionDescriptor::isFPInductionPHI(PHINode *Phi, const Loop *TheLoop,
@@ -1477,15 +1549,22 @@ bool InductionDescriptor::isFPInductionPHI(PHINode *Phi, const Loop *TheLoop,
 /// If we are able to find such sequence, we return the instructions
 /// we found, namely %casted_phi and the instructions on its use-def chain up
 /// to the phi (not including the phi).
-static bool getCastsForInductionPHI(PredicatedScalarEvolution &PSE,
-                                    const SCEVUnknown *PhiScev,
-                                    const SCEVAddRecExpr *AR,
-                                    SmallVectorImpl<Instruction *> &CastInsts) {
+static bool
+getCastsForInductionPHI(PredicatedScalarEvolution &PSE,
+                        const SCEVUnknown *PhiScev, const SCEVAddRecExpr *AR,
+                        SmallVectorImpl<Instruction *> &CastInsts,
+                        ArrayRef<const SCEVPredicate *> NoWrapPreds) {
 
   assert(CastInsts.empty() && "CastInsts is expected to be empty.");
   auto *PN = cast<PHINode>(PhiScev->getValue());
-  assert(PSE.getSCEV(PN) == AR && "Unexpected phi node SCEV expression");
+
+  // Build a predicate to rewrite SCEVs of values in the cast chain using the
+  // predicates needed for this induction.
+  ScalarEvolution &SE = *PSE.getSE();
+  SCEVUnionPredicate NoWrapUnionPred(NoWrapPreds, SE);
   const Loop *L = AR->getLoop();
+  assert(SE.rewriteUsingPredicate(SE.getSCEV(PN), L, NoWrapUnionPred) == AR &&
+         "Unexpected phi node SCEV expression");
 
   // Find any cast instructions that participate in the def-use chain of
   // PhiScev in the loop.
@@ -1530,8 +1609,10 @@ static bool getCastsForInductionPHI(PredicatedScalarEvolution &PSE,
     if (!Inst || !L->contains(Inst)) {
       return false;
     }
-    auto *AddRec = dyn_cast<SCEVAddRecExpr>(PSE.getSCEV(Val));
-    if (AddRec && PSE.areAddRecsEqualWithPreds(AddRec, AR))
+    // Create AddRec with NoWrapPredicates applied.
+    auto *AddRec = dyn_cast<SCEVAddRecExpr>(
+        SE.rewriteUsingPredicate(SE.getSCEV(Val), L, NoWrapUnionPred));
+    if (AddRec && PSE.areAddRecsEqualWithPreds(AddRec, AR, NoWrapPreds))
       InCastSequence = true;
     if (InCastSequence) {
       // Only the last instruction in the cast sequence is expected to have
@@ -1569,9 +1650,12 @@ bool InductionDescriptor::isInductionPHI(PHINode *Phi, const Loop *TheLoop,
   const SCEV *PhiScev = PSE.getSCEV(Phi);
   const auto *AR = dyn_cast<SCEVAddRecExpr>(PhiScev);
 
+  // Collect predicates needed to force the SCEV into an AddRecExpr.
+  SmallVector<const SCEVPredicate *, 2> Preds;
+
   // We need this expression to be an AddRecExpr.
   if (Assume && !AR)
-    AR = PSE.getAsAddRec(Phi);
+    AR = PSE.getAsAddRec(Phi, &Preds);
 
   if (!AR) {
     LLVM_DEBUG(dbgs() << "LV: PHI is not a poly recurrence.\n");
@@ -1587,17 +1671,17 @@ bool InductionDescriptor::isInductionPHI(PHINode *Phi, const Loop *TheLoop,
   // induction.
   if (PhiScev != AR && SymbolicPhi) {
     SmallVector<Instruction *, 2> Casts;
-    if (getCastsForInductionPHI(PSE, SymbolicPhi, AR, Casts))
-      return isInductionPHI(Phi, TheLoop, PSE.getSE(), D, AR, &Casts);
+    if (getCastsForInductionPHI(PSE, SymbolicPhi, AR, Casts, Preds))
+      return isInductionPHI(Phi, TheLoop, PSE.getSE(), D, Preds, AR, &Casts);
   }
 
-  return isInductionPHI(Phi, TheLoop, PSE.getSE(), D, AR);
+  return isInductionPHI(Phi, TheLoop, PSE.getSE(), D, Preds, AR);
 }
 
 bool InductionDescriptor::isInductionPHI(
     PHINode *Phi, const Loop *TheLoop, ScalarEvolution *SE,
-    InductionDescriptor &D, const SCEV *Expr,
-    SmallVectorImpl<Instruction *> *CastsToIgnore) {
+    InductionDescriptor &D, ArrayRef<const SCEVPredicate *> Preds,
+    const SCEV *Expr, SmallVectorImpl<Instruction *> *CastsToIgnore) {
   Type *PhiTy = Phi->getType();
   // isSCEVable returns true for integer and pointer types.
   if (!SE->isSCEVable(PhiTy))
@@ -1637,13 +1721,111 @@ bool InductionDescriptor::isInductionPHI(
     BinaryOperator *BOp =
         dyn_cast<BinaryOperator>(Phi->getIncomingValueForBlock(Latch));
     D = InductionDescriptor(StartValue, IK_IntInduction, Step, BOp,
-                            CastsToIgnore);
+                            CastsToIgnore, Preds);
     return true;
   }
 
   assert(PhiTy->isPointerTy() && "The PHI must be a pointer");
 
   // This allows induction variables w/non-constant steps.
-  D = InductionDescriptor(StartValue, IK_PtrInduction, Step);
+  D = InductionDescriptor(StartValue, IK_PtrInduction, Step,
+                          /*InductionBinOp=*/nullptr, /*Casts=*/nullptr, Preds);
   return true;
+}
+
+// Recognize a conditional induction PHI by matching the following pattern:
+// loop_header:
+//   %conditional_iv = phi [ %start, %preheader ], [ %latch_phi, %latch ]
+//   br i1 %do_step, label %step_bb, label %latch
+//
+// step_bb:
+//   %step = add/gep %conditional_iv, %step_val
+//   br label %latch
+//
+// latch:
+//   %latch_phi = phi [ %conditional_iv, %loop_header ], [ %step, %step_bb ]
+//   br label %loop_header
+bool ConditionalInductionDescriptor::isConditionalInductionPHI(
+    PHINode *PN, const Loop *L, ConditionalInductionDescriptor &Desc,
+    ScalarEvolution &SE) {
+  BasicBlock *Preheader = L->getLoopPreheader();
+  if (!Preheader)
+    return false;
+
+  BasicBlock *Latch = L->getLoopLatch();
+  if (!Latch || !PN->getType()->isIntOrPtrTy() ||
+      PN->getParent() != L->getHeader())
+    return false;
+
+  auto *BackedgePHI = dyn_cast<PHINode>(PN->getIncomingValueForBlock(Latch));
+  if (!BackedgePHI)
+    return false;
+
+  // Ensure the only users of the backedge PHI are outside the loop or the
+  // header PHI (PN).
+  for (Instruction *UI : BackedgePHI->users()) {
+    if (UI != PN && L->contains(UI))
+      return false;
+  }
+
+  // Find the step operation used to increment the conditional induction PHI.
+  // TODO: Support chains of PHIs.
+  Value *StepOp =
+      find_singleton<Value>(BackedgePHI->incoming_values(),
+                            [&](Use &Incoming, bool /*AllowRepeats*/) {
+                              return Incoming != PN ? Incoming.get() : nullptr;
+                            });
+  if (!StepOp || !StepOp->hasOneUse())
+    return false;
+
+  auto *StepInst = dyn_cast<Instruction>(StepOp);
+  if (!StepInst)
+    return false;
+
+  const DataLayout &DL = SE.getDataLayout();
+  Value *Step = nullptr;
+  bool StepMatch =
+      PN->getType()->isPointerTy()
+          ? match(StepInst, m_PtrAdd(DL, m_Specific(PN), m_Value(Step)))
+          : match(StepInst, m_c_Add(m_Specific(PN), m_Value(Step)));
+  if (!StepMatch || !L->isLoopInvariant(Step))
+    return false;
+
+  const SCEV *StepSCEV = SE.getSCEV(Step);
+  if (StepSCEV->isZero())
+    return false;
+
+  Value *Start = PN->getIncomingValueForBlock(Preheader);
+  const SCEV *StartSCEV = SE.getSCEV(Start);
+
+  SCEVFlags NoWrapFlags = SCEV::FlagNone;
+  if (auto *GEP = dyn_cast<GEPOperator>(StepInst)) {
+    // With NUSW, we can add NUW if the step is non-negative. We can't add NSW
+    // as the base address is unsigned.
+    if (GEP->hasNoUnsignedWrap() ||
+        (GEP->hasNoUnsignedSignedWrap() && SE.isKnownNonNegative(StepSCEV)))
+      NoWrapFlags = ScalarEvolution::setFlags(NoWrapFlags, SCEV::FlagNUW);
+  } else if (auto *OBO = dyn_cast<OverflowingBinaryOperator>(StepInst)) {
+    if (OBO->hasNoUnsignedWrap())
+      NoWrapFlags = ScalarEvolution::setFlags(NoWrapFlags, SCEV::FlagNUW);
+    if (OBO->hasNoSignedWrap())
+      NoWrapFlags = ScalarEvolution::setFlags(NoWrapFlags, SCEV::FlagNSW);
+  }
+
+  LLVM_DEBUG(dbgs() << "LV: Found a conditional induction phi: HeaderPHI: "
+                    << *PN << ", StepInst: " << *StepInst << "\n");
+
+  Desc = ConditionalInductionDescriptor(PN, BackedgePHI, StepInst, StartSCEV,
+                                        StepSCEV, NoWrapFlags);
+  return true;
+}
+
+SCEVUse
+ConditionalInductionDescriptor::getUnconditionalAddRec(ScalarEvolution &SE,
+                                                       const Loop &L) const {
+  assert(L.contains(HeaderPHI) &&
+         "The provided loop does not contain this conditional induction");
+  return SE.getAddRecExpr(
+      getStartSCEV(), getStepSCEV(), &L,
+      SCEVFlagsPair(SCEVFlags::FlagNone, getSCEVNoWrapFlags()));
 }

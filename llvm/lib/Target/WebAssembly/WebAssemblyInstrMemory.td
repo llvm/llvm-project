@@ -153,7 +153,7 @@ multiclass StorePat<ValueType ty, WebAssemblyRegClass rc, SDPatternOperator kind
                                       I32:$addr,
                                       ty:$val)>,
             Requires<[HasAddr32]>;
-  def : Pat<(kind ty:$val, (AddrOps64 offset64_op:$offset, I64:$addr)),
+  def : Pat<(kind (ty rc:$val), (AddrOps64 offset64_op:$offset, I64:$addr)),
             (!cast<NI>(Name # "_A64") 0,
                                       offset64_op:$offset,
                                       I64:$addr,

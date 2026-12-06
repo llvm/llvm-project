@@ -12,8 +12,8 @@
 //===----------------------------------------------------------------------===//
 
 #include "WebAssemblyRegisterBankInfo.h"
-#include "MCTargetDesc/WebAssemblyMCTargetDesc.h"
 #include "WebAssemblyRegisterInfo.h"
+#include "WebAssemblySubtarget.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/TargetRegisterInfo.h"
 
@@ -76,7 +76,7 @@ WebAssemblyRegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
 
     OpSize[Idx] = Ty.getSizeInBits().getKnownMinValue();
 
-    if (Ty.isInteger() || Ty.isPointer()) {
+    if (Ty.isInteger() || (Ty.isPointer() && Ty.getAddressSpace() == 0)) {
       if (OpSize[Idx] == 32) {
         OpRegBankIdx[Idx] = WebAssembly::PMI_I32;
       } else if (OpSize[Idx] == 64) {

@@ -78,6 +78,7 @@ struct Session {
   };
 
   orc::ExecutionSession ES;
+  std::unique_ptr<jitlink::JITLinkMemoryManager> MemoryMgr;
   std::unique_ptr<orc::DylibManager> DylibMgr;
   orc::JITDylib *MainJD = nullptr;
   orc::JITDylib *ProcessSymsJD = nullptr;
@@ -132,6 +133,9 @@ struct Session {
   Expected<orc::JITDylib *> getOrLoadDynamicLibrary(StringRef LibPath);
   Error loadAndLinkDynamicLibrary(orc::JITDylib &JD, StringRef LibPath);
 
+  Expected<orc::JITDylib *> getOrLoadAutoImportDLL(StringRef LibPath);
+  Error loadAndLinkAutoImportDLL(orc::JITDylib &JD, StringRef LibPath);
+
   orc::ObjectLayer &getLinkLayer(bool Lazy) {
     assert((!Lazy || LazyLinking) &&
            "Lazy linking requested but not available");
@@ -154,6 +158,7 @@ struct Session {
                                               Twine ErrorMsgStem);
 
   DynLibJDMap DynLibJDs;
+  DynLibJDMap AutoImportJDs;
 
   std::mutex M;
   std::condition_variable ActiveLinksCV;
@@ -172,6 +177,8 @@ struct Session {
 
 private:
   Session(std::unique_ptr<orc::ExecutorProcessControl> EPC, Error &Err);
+
+  Error setupPlatform(const Triple &TT);
 
   std::unique_ptr<WaitingOnGraphOpRecorder> GOpRecorder;
 };

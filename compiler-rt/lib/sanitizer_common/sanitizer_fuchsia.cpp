@@ -93,8 +93,8 @@ void CheckMPROTECT() {}
 void PlatformPrepareForSandboxing(void *args) {}
 void DisableCoreDumperIfNecessary() {}
 void InstallDeadlySignalHandlers(SignalHandlerType handler) {}
-void SetAlternateSignalStack() {}
-void UnsetAlternateSignalStack() {}
+void* SetAlternateSignalStack() { return nullptr; }
+void UnsetAlternateSignalStack(void* altstack_base) {}
 
 bool SignalContext::IsStackOverflow() const { return false; }
 void SignalContext::DumpAllRegisters(void *context) { UNIMPLEMENTED(); }
@@ -482,6 +482,14 @@ void GetMemoryProfile(fill_profile_f cb, uptr *stats) {}
 bool ReadFileToBuffer(const char *file_name, char **buff, uptr *buff_size,
                       uptr *read_len, uptr max_len, error_t *errno_p) {
   *errno_p = ZX_ERR_NOT_SUPPORTED;
+  return false;
+}
+
+bool ReadFileToVector(const char* file_name,
+                      InternalMmapVectorNoCtor<char>* buff, uptr max_len,
+                      error_t* errno_p) {
+  if (errno_p)
+    *errno_p = ZX_ERR_NOT_SUPPORTED;
   return false;
 }
 

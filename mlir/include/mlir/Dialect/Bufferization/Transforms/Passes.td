@@ -13,12 +13,14 @@ include "mlir/Pass/PassBase.td"
 
 def OwnershipBasedBufferDeallocationPass
     : Pass<"ownership-based-buffer-deallocation"> {
-  let summary = "Adds all required dealloc operations for all allocations in "
-                "the input program";
+  let summary = "Adds all required dealloc operations for all allocations of "
+                "an allocation operation in the input program";
   let description = [{
     This pass implements an algorithm to automatically introduce all required
-    deallocation operations for all buffers in the input program. This ensures
-    that the resulting program does not have any memory leaks.
+    deallocation operations for all buffers allocated by the operation named by
+    the `allocation-op` option (by default `memref.alloc`) and all buffers
+    returned by calls. A buffer allocated by any other operation is not
+    deallocated.
 
     The Buffer Deallocation pass operates on the level of operations
     implementing the FunctionOpInterface. Such operations can take MemRefs as
@@ -42,8 +44,9 @@ def OwnershipBasedBufferDeallocationPass
       considered an alias.
 
     It is recommended to bufferize all operations first such that no tensor
-    values remain in the IR once this pass is applied. That way all allocated
-    MemRefs will be properly deallocated without any additional manual work.
+    values remain in the IR once this pass is applied. That way all MemRefs
+    allocated by the allocation operation will be properly deallocated without
+    any additional manual work.
     Otherwise, the pass that bufferizes the remaining tensors is responsible to
     add the corresponding deallocation operations. Note that this pass does not
     consider any values of tensor type and assumes that MemRef values defined by
@@ -144,12 +147,17 @@ def OwnershipBasedBufferDeallocationPass
            "Allows to add additional arguments to private functions to "
            "dynamically pass ownership of memrefs to callees. This can enable "
            "earlier deallocations.">,
+       Option<"allocationOp", "allocation-op", "std::string",
+              /*default=*/"\"memref.alloc\"",
+              "The allocation operation whose results the pass owns; the "
+              "results of any other operation that allocates are not owned. "
+              "The buffers returned by a call are owned.">,
   ];
 
-  let dependentDialects = [
-    "mlir::bufferization::BufferizationDialect", "mlir::arith::ArithDialect",
-    "mlir::memref::MemRefDialect", "mlir::scf::SCFDialect"
-  ];
+  let dependentDialects = ["mlir::bufferization::BufferizationDialect",
+                           "mlir::arith::ArithDialect",
+                           "mlir::memref::MemRefDialect",
+                           "mlir::scf::SCFDialect"];
 }
 
 def BufferDeallocationSimplificationPass
@@ -163,10 +171,8 @@ def BufferDeallocationSimplificationPass
     some memref isn't deallocated twice (double free).
   }];
 
-  let dependentDialects = [
-    "mlir::bufferization::BufferizationDialect", "mlir::arith::ArithDialect",
-    "mlir::memref::MemRefDialect"
-  ];
+  let dependentDialects = ["mlir::arith::ArithDialect",
+                           "mlir::memref::MemRefDialect"];
 }
 
 def OptimizeAllocationLivenessPass
@@ -184,6 +190,96 @@ def OptimizeAllocationLivenessPass
   let dependentDialects = ["mlir::memref::MemRefDialect"];
 }
 
+def StaticMemoryPlannerAnalysisPass
+    : InterfacePass<"static-memory-planner-analysis", "FunctionOpInterface"> {
+  let summary = "Transforms same-block alloc/dealloc pairs into static arena "
+                "allocation with computed offsets";
+  let description = [{
+    This pass identifies and transforms `memref.alloc` / `memref.dealloc` pairs
+    in the same basic block into a single static arena allocation.
+
+    For each `memref.alloc` the pass checks a conservative eligibility
+    envelope:
+    - Static memref shape.
+    - Integer or floating-point element type.
+    - Identity layout.
+    - The allocation lives directly in the function's entry block
+      (allocations nested in a region are skipped for now).
+    - Every `memref.dealloc` that may free the buffer is anchored in the entry
+      block. Deallocs reached indirectly through `arith.select`, `scf.if`
+      results, `cf` branches, or view ops are handled via the shared
+      `BufferViewFlowAnalysis`; a dealloc nested inside an entry-block op
+      (e.g. an `scf.if` body) is accepted and bounds the lifetime
+      conservatively.
+
+    If a dealloc may also free an ineligible allocation, all candidates that
+    share that dealloc are skipped to preserve the ineligible allocation's
+    release. This exclusion propagates through other shared deallocs until
+    the remaining candidates can be rewritten together safely. Independent
+    eligible allocations can still be planned.
+
+    Eligible allocations are packed into a single arena using a configurable
+    planning algorithm (see the `algorithm` option). The arena is an i8 byte
+    buffer (`memref<Nxi8>`) that can hold allocations of different element
+    types. Each original allocation is replaced with a `memref.view` operation
+    that creates a typed view into the arena at the computed offset.
+
+    Ineligible allocations are skipped and retain their original
+    alloc/dealloc operations. Skip reasons are reported via op remarks.
+    Aggregate counts are reported as pass statistics.
+
+    This pass is expected to run after the deallocation pipeline
+    (`ownership-based-buffer-deallocation` followed by
+    `bufferization-lower-deallocations`).
+
+    Example transformation:
+    ```mlir
+    // Before:
+    func.func @example() {
+      %0 = memref.alloc() : memref<1024xf32>
+      "some.use"(%0) : (memref<1024xf32>) -> ()
+      memref.dealloc %0 : memref<1024xf32>
+      return
+    }
+    
+    // After:
+    func.func @example() {
+      %arena = memref.alloc() {alignment = 1 : i64} : memref<4096xi8>
+      %c0 = arith.constant 0 : index
+      %0 = memref.view %arena[%c0][] : memref<4096xi8> to memref<1024xf32>
+      "some.use"(%0) : (memref<1024xf32>) -> ()
+      return
+    }
+    ```
+  }];
+
+  let options = [
+    Option<"arenaMode", "arena-mode", "std::string",
+      /*default=*/"\"allocate\"",
+      "Arena allocation mode: 'allocate' creates arena via AllocOp, "
+      "'arg' extracts arena from function arguments">,
+    Option<"algorithm", "algorithm",
+      "::mlir::bufferization::MemoryPlannerAlgorithm",
+      /*default=*/"::mlir::bufferization::MemoryPlannerAlgorithm::Trivial",
+      "Memory planning algorithm to use.",
+      [{::llvm::cl::values(
+        clEnumValN(::mlir::bufferization::MemoryPlannerAlgorithm::Trivial,
+                   "trivial",
+                   "Sequential packing without lifetime overlap"),
+        clEnumValN(::mlir::bufferization::MemoryPlannerAlgorithm::BestFit,
+                   "best-fit",
+                   "Best-fit packing with lifetime-aware gap reuse")
+      )}]>,
+  ];
+
+  let statistics =
+      [Statistic<"numEligible", "num-eligible",
+                 "Number of alloc/dealloc pairs eligible for static planning">,
+       Statistic<"numSkipped", "num-skipped",
+                 "Number of allocations skipped">,
+  ];
+}
+
 def LowerDeallocationsPass : Pass<"bufferization-lower-deallocations"> {
   let summary = "Lowers `bufferization.dealloc` operations to `memref.dealloc`"
                 "operations";
@@ -193,15 +289,25 @@ def LowerDeallocationsPass : Pass<"bufferization-lower-deallocations"> {
     `FunctionOpInterface`. For the latter, only simple `dealloc` operations can
     be lowered because the library function necessary for the fully generic
     lowering cannot be inserted. In this case, an error will be emitted.
-    Next to `memref.dealloc` operations, it may also emit operations from the
+    Each buffer is freed by the operation that the `buildDealloc` method of
+    the allocation operation's `AllocationOpInterface` builds; the allocation
+    operation is named by the `allocation-op` option and defaults to
+    `memref.alloc`, which builds `memref.dealloc`. The pass fails if that
+    operation is unknown, does not implement the interface, or builds no
+    deallocation. Next to deallocations, it may also emit operations from the
     `arith`, `scf`, and `func` dialects to build conditional deallocations and
     library functions to avoid code-size blow-up.
   }];
 
-  let dependentDialects = [
-    "arith::ArithDialect", "memref::MemRefDialect", "scf::SCFDialect",
-    "func::FuncDialect"
+  let options = [
+    Option<"allocationOp", "allocation-op", "std::string",
+           /*default=*/"\"memref.alloc\"",
+           "The allocation operation whose `AllocationOpInterface::buildDealloc` "
+           "builds each deallocation.">,
   ];
+
+  let dependentDialects = ["arith::ArithDialect", "memref::MemRefDialect",
+                           "scf::SCFDialect", "func::FuncDialect"];
 }
 
 def BufferHoistingPass : Pass<"buffer-hoisting", "func::FuncOp"> {
@@ -219,6 +325,16 @@ def BufferLoopHoistingPass : Pass<"buffer-loop-hoisting", "func::FuncOp"> {
   let description = [{
     This pass implements an approach to aggressively move allocations upwards
     out of loop nests. It does not move allocations into common dominators.
+
+    Allocations directly in the `before` region of `scf.while` may also be
+    hoisted when their buffers are forwarded through loop results. They must
+    advertise `HoistingKind::Loop` through `AllocationOpInterface`.
+    This extension requires a loop strictly inside the transformation target.
+    Its parent must stop further loop hoisting: it must either be a non-loop
+    operation or have the `HasParallelRegion` trait. No alias may be carried
+    back to `before`, and all alias uses, including uses of loop results, must
+    permit reusing the allocation across iterations. Stack allocations remain
+    within their original automatic allocation scope.
   }];
 }
 
@@ -259,7 +375,8 @@ def BufferResultsToOutParamsPass
        Option<"hoistDynamicAllocs", "hoist-dynamic-allocs", "bool",
               /*default=*/"false", "Hoist dynamic allocations to call sites.">,
        Option<"modifyPublicFunctions", "modify-public-functions", "bool",
-              /*default=*/"false", "Modify function signatures of public "
+              /*default=*/"false",
+              "Modify function signatures of public "
               "functions.">,
   ];
   let dependentDialects = ["memref::MemRefDialect"];
@@ -276,10 +393,11 @@ def DropEquivalentBufferResultsPass
     Note: If a bbArg buffer is not returned directly but casted to beforehand,
     the buffer is still considered equivalent.
   }];
-  let options = [
-    Option<"modifyPublicFunctions", "modify-public-functions", "bool",
-           /*default=*/"false", "Modify function signatures of public "
-           "functions.">,
+  let options = [Option<"modifyPublicFunctions", "modify-public-functions",
+                        "bool",
+                        /*default=*/"false",
+                        "Modify function signatures of public "
+                        "functions.">,
   ];
   let dependentDialects = ["memref::MemRefDialect"];
 }
@@ -428,9 +546,9 @@ def OneShotBufferizePass : Pass<"one-shot-bufferize", "ModuleOp"> {
        Option<"bufferizeFunctionBoundaries", "bufferize-function-boundaries",
               "bool", /*default=*/"0",
               "Bufferize function boundaries (experimental).">,
-       Option<"checkParallelRegions", "check-parallel-regions", "bool",
+       Option<"mayHaveParallelRegions", "may-have-parallel-regions", "bool",
               /*default=*/"true",
-              "Account for parallel regions in RaW analysis.">,
+              "Whether the IR may contain parallel regions.">,
        Option<"copyBeforeWrite", "copy-before-write", "bool",
               /*default=*/"false",
               "Skip the analysis. Make a buffer copy on every write.">,
@@ -464,7 +582,8 @@ def OneShotBufferizePass : Pass<"one-shot-bufferize", "ModuleOp"> {
               /*default=*/"false",
               "Test only: Annotate IR with RaW conflicts. Requires "
               "test-analysis-only.">,
-       Option<"unknownTypeConversion", "unknown-type-conversion", "LayoutMapOption",
+       Option<"unknownTypeConversion", "unknown-type-conversion",
+              "LayoutMapOption",
               /*default=*/"LayoutMapOption::FullyDynamicLayoutMap",
               "Controls layout maps for non-inferrable memref types.",
               layoutMapClValues.values>,
@@ -473,18 +592,16 @@ def OneShotBufferizePass : Pass<"one-shot-bufferize", "ModuleOp"> {
               "Sets the alignment of newly allocated buffers.">,
   ];
 
-  let statistics = [
-    Statistic<"numBufferAlloc", "num-buffer-alloc",
-              "Number of buffer allocations">,
-    Statistic<"numTensorInPlace", "num-tensor-in-place",
-              "Number of in-place tensor OpOperands">,
-    Statistic<"numTensorOutOfPlace", "num-tensor-out-of-place",
-              "Number of out-of-place tensor OpOperands">,
+  let statistics = [Statistic<"numBufferAlloc", "num-buffer-alloc",
+                              "Number of buffer allocations">,
+                    Statistic<"numTensorInPlace", "num-tensor-in-place",
+                              "Number of in-place tensor OpOperands">,
+                    Statistic<"numTensorOutOfPlace", "num-tensor-out-of-place",
+                              "Number of out-of-place tensor OpOperands">,
   ];
 
-  let dependentDialects = [
-    "bufferization::BufferizationDialect", "memref::MemRefDialect"
-  ];
+  let dependentDialects = ["bufferization::BufferizationDialect",
+                           "memref::MemRefDialect"];
 }
 
 def PromoteBuffersToStackPass
@@ -498,13 +615,14 @@ def PromoteBuffersToStackPass
     shaped buffers that are limited by the rank of the tensor can be
     converted. They are only transformed if they are considered to be small.
   }];
-  let options = [
-    Option<"maxAllocSizeInBytes", "max-alloc-size-in-bytes", "unsigned",
-           /*default=*/"1024",
-           "Maximal size in bytes to promote allocations to stack.">,
-    Option<"maxRankOfAllocatedMemRef", "max-rank-of-allocated-memref", "unsigned",
-           /*default=*/"1",
-           "Maximal memref rank to promote dynamic buffers.">,
+  let options =
+      [Option<"maxAllocSizeInBytes", "max-alloc-size-in-bytes", "unsigned",
+              /*default=*/"1024",
+              "Maximal size in bytes to promote allocations to stack.">,
+       Option<"maxRankOfAllocatedMemRef", "max-rank-of-allocated-memref",
+              "unsigned",
+              /*default=*/"1",
+              "Maximal memref rank to promote dynamic buffers.">,
   ];
 }
 

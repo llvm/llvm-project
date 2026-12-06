@@ -91,13 +91,13 @@ static inline bool MulOverflow(
   // Check how the max allowed absolute value (2^n for negative, 2^(n-1) for
   // positive) divided by an argument compares to the other.
   if (isNegative) {
-    return ux >
-        (static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()) +
-            std::uint64_t{1}) /
+    return ux > (static_cast<std::uint64_t>(
+                     common::numeric_limits<std::int64_t>::max()) +
+                    std::uint64_t{1}) /
         uy;
   } else {
-    return ux >
-        (static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) /
+    return ux > (static_cast<std::uint64_t>(
+                    common::numeric_limits<std::int64_t>::max())) /
         uy;
   }
 #endif
@@ -730,11 +730,13 @@ template <typename CHAR> bool FormatValidator<CHAR>::Check() {
       if (token_.kind() == TokenKind::UnsignedInteger) {
         ReportError("'AT' edit descriptor does not accept a width value");
         NextToken();
-        suppressMessageCascade_ =
-            false; // reset to allow the Read check below to also report
+        // reset to allow the Read check below to also report
+        suppressMessageCascade_ = false;
       }
       if (stmt_ == IoStmtKind::Read) {
         ReportError("'AT' edit descriptor must not be used for input");
+        // reset to allow subsequent '.' check to also report
+        suppressMessageCascade_ = false;
       }
       break;
     case TokenKind::B:

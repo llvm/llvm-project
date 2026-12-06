@@ -375,8 +375,7 @@ bool PPCFastISel::PPCComputeAddress(const Value *Obj, Address &Addr) {
     }
     case Instruction::Alloca: {
       const AllocaInst *AI = cast<AllocaInst>(Obj);
-      DenseMap<const AllocaInst*, int>::iterator SI =
-        FuncInfo.StaticAllocaMap.find(AI);
+      auto SI = FuncInfo.StaticAllocaMap.find(AI);
       if (SI != FuncInfo.StaticAllocaMap.end()) {
         Addr.BaseType = Address::FrameIndexBase;
         Addr.Base.FI = SI->second;
@@ -1718,9 +1717,12 @@ bool PPCFastISel::SelectRet(const Instruction *I) {
       // We still need to worry about properly extending the sign. For example,
       // we could have only a single bit or a constant that needs zero
       // extension rather than sign extension. Make sure we pass the return
-      // value extension property to integer materialization.
-      Register SrcReg =
-          PPCMaterializeInt(CI, MVT::i64, VA.getLocInfo() != CCValAssign::ZExt);
+      // value extension property to integer materialization. A return type
+      // that GetReturnInfo already widened to i64 (e.g. a zeroext i33) is
+      // assigned with LocInfo Full, so also check the return value flags.
+      bool IsZExt =
+          VA.getLocInfo() == CCValAssign::ZExt || Outs[0].Flags.isZExt();
+      Register SrcReg = PPCMaterializeInt(CI, MVT::i64, !IsZExt);
 
       BuildMI(*FuncInfo.MBB, FuncInfo.InsertPt, MIMD,
             TII.get(TargetOpcode::COPY), RetReg).addReg(SrcReg);
@@ -2270,8 +2272,7 @@ Register PPCFastISel::fastMaterializeConstant(const Constant *C) {
 // Materialize the address created by an alloca into a register, and
 // return the register number (or zero if we failed to handle it).
 Register PPCFastISel::fastMaterializeAlloca(const AllocaInst *AI) {
-  DenseMap<const AllocaInst *, int>::iterator SI =
-      FuncInfo.StaticAllocaMap.find(AI);
+  auto SI = FuncInfo.StaticAllocaMap.find(AI);
 
   // Don't handle dynamic allocas.
   if (SI == FuncInfo.StaticAllocaMap.end())

@@ -10,6 +10,7 @@ add_libc_test(
     libc.src.sys.mman.munmap
     libc.src.stdlib.exit
     libc.hdr.signal_macros
+    libc.hdr.sys_mman_macros
 )
 
 add_libc_test(
@@ -20,4 +21,19 @@ add_libc_test(
     raw_rwlock_test.cpp
   DEPENDS
     libc.src.__support.threads.raw_rwlock
+)
+
+add_libc_test(
+  stack_size_test
+  SUITE
+    libc-support-threads-tests
+  SRCS
+    stack_size_test.cpp
+  DEPENDS
+    libc.hdr.limits_macros
+    libc.hdr.pthread_macros
+    libc.hdr.sys_resource_macros
+    libc.hdr.types.size_t
+    libc.hdr.types.struct_rlimit
+    libc.src.__support.threads.stack_size
 )

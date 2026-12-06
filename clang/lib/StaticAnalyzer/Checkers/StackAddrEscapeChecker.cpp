@@ -125,12 +125,11 @@ bool StackAddrEscapeChecker::isNotInCurrentFrame(const StackSpaceRegion *MS,
 bool StackAddrEscapeChecker::isSemaphoreCaptured(const BlockDecl &B) const {
   if (!dispatch_semaphore_tII)
     dispatch_semaphore_tII = &B.getASTContext().Idents.get("dispatch_semaphore_t");
-  for (const auto &C : B.captures()) {
+  auto IsSemaphoreCapture = [&](const BlockDecl::Capture &C) {
     const auto *T = C.getVariable()->getType()->getAs<TypedefType>();
-    if (T && T->getDecl()->getIdentifier() == dispatch_semaphore_tII)
-      return true;
-  }
-  return false;
+    return T && T->getDecl()->getIdentifier() == dispatch_semaphore_tII;
+  };
+  return llvm::any_of(B.captures(), IsSemaphoreCapture);
 }
 
 SmallVector<std::pair<const MemRegion *, const StackSpaceRegion *>, 4>
@@ -246,7 +245,7 @@ void StackAddrEscapeChecker::checkPreCall(const CallEvent &Call,
 /// that would leak.
 class FindStackRegionsSymbolVisitor final : public SymbolVisitor {
   CheckerContext &Ctxt;
-  const StackFrameContext *PoppedStackFrame;
+  const StackFrame *PoppedStackFrame;
   SmallVectorImpl<const MemRegion *> &EscapingStackRegions;
   llvm::SmallPtrSet<const MemRegion *, 16> VisitedRegions;
 
@@ -278,9 +277,9 @@ private:
     if (!SSR)
       return;
 
-    const StackFrameContext *CapturedSFC = SSR->getStackFrame();
-    if (CapturedSFC == PoppedStackFrame ||
-        PoppedStackFrame->isParentOf(CapturedSFC))
+    const StackFrame *CapturedSF = SSR->getStackFrame();
+    if (CapturedSF == PoppedStackFrame ||
+        PoppedStackFrame->isParentOf(CapturedSF))
       EscapingStackRegions.push_back(MR);
   }
 
@@ -457,8 +456,7 @@ void StackAddrEscapeChecker::checkEndFunction(const ReturnStmt *RS,
 
   ExplodedNode *Node = Ctx.getPredecessor();
 
-  bool ExitingTopFrame =
-      Ctx.getPredecessor()->getLocationContext()->inTopFrame();
+  bool ExitingTopFrame = Ctx.getPredecessor()->getStackFrame()->inTopFrame();
 
   if (ExitingTopFrame &&
       Node->getLocation().getTag() == ExprEngine::cleanupNodeTag() &&
@@ -476,7 +474,7 @@ void StackAddrEscapeChecker::checkEndFunction(const ReturnStmt *RS,
   private:
     CheckerContext &Ctx;
     ProgramStateRef State;
-    const StackFrameContext *PoppedFrame;
+    const StackFrame *PoppedFrame;
     const bool TopFrame;
 
     /// Look for stack variables referring to popped stack variables.
@@ -586,7 +584,7 @@ void StackAddrEscapeChecker::checkEndFunction(const ReturnStmt *RS,
 
     // Generate a report for this bug.
     const StringRef CommonSuffix =
-        " upon returning to the caller.  This will be a dangling reference";
+        " upon returning to the caller; this will be a dangling reference";
     SmallString<128> Buf;
     llvm::raw_svector_ostream Out(Buf);
     const SourceRange Range = genName(Out, Referred, Ctx.getASTContext());

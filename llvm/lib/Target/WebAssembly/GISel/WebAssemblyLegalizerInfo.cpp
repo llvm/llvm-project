@@ -11,7 +11,6 @@
 //===----------------------------------------------------------------------===//
 
 #include "WebAssemblyLegalizerInfo.h"
-#include "MCTargetDesc/WebAssemblyMCTargetDesc.h"
 #include "WebAssemblySubtarget.h"
 #include "llvm/CodeGen/GlobalISel/GenericMachineInstrs.h"
 #include "llvm/CodeGen/GlobalISel/LegalizerHelper.h"
@@ -25,73 +24,41 @@
 
 using namespace llvm;
 using namespace LegalizeActions;
+using namespace LegalityPredicates;
 
 WebAssemblyLegalizerInfo::WebAssemblyLegalizerInfo(
     const WebAssemblySubtarget &ST) {
   using namespace TargetOpcode;
 
+  const LLT i8 = LLT::integer(8);
+  const LLT i16 = LLT::integer(16);
   const LLT i32 = LLT::integer(32);
   const LLT i64 = LLT::integer(64);
 
   const LLT f32 = LLT::floatIEEE(32);
   const LLT f64 = LLT::floatIEEE(64);
 
-  const LLT p0 = LLT::pointer(0, ST.hasAddr64() ? 64 : 32);
-  const LLT p0i = LLT::integer(ST.hasAddr64() ? 64 : 32);
-
   const LLT s8 = LLT::scalar(8);
   const LLT s16 = LLT::scalar(16);
   const LLT s32 = LLT::scalar(32);
   const LLT s64 = LLT::scalar(64);
 
-  getActionDefinitionsBuilder(G_GLOBAL_VALUE).legalFor({p0});
-
-  getActionDefinitionsBuilder(G_PHI)
-      .legalFor({p0, s32, s64})
-      //.scalarize(0)
-      .widenScalarToNextPow2(0)
-      .clampScalar(0, s32, s64);
-  getActionDefinitionsBuilder(G_BR).alwaysLegal();
-  getActionDefinitionsBuilder(G_BRCOND).legalFor({i32}).clampScalar(0, s32,
-                                                                    s32);
-  getActionDefinitionsBuilder(G_BRJT).legalFor({{p0, p0i}});
-
-  getActionDefinitionsBuilder(G_SELECT)
-      .legalFor({{s32, i32}, {s64, i32}, {p0, i32}})
-      //.scalarize(0)
-      .widenScalarToNextPow2(0)
-      .clampScalar(0, s32, s64)
-      .clampScalar(1, s32, s32);
-
-  getActionDefinitionsBuilder(G_JUMP_TABLE).legalFor({p0});
-
-  getActionDefinitionsBuilder(G_ICMP)
-      .legalFor({{i32, i32}, {i32, i64}, {i32, p0}})
-      //.scalarize(0)
-      .widenScalarToNextPow2(1)
-      .clampScalar(1, s32, s64)
-      .clampScalar(0, s32, s32);
-
-  getActionDefinitionsBuilder(G_FCMP)
-      .customFor({{i32, f32}, {i32, f64}})
-      //.scalarize(0)
-      .clampScalar(0, s32, s32)
-      .libcall();
-
-  getActionDefinitionsBuilder(G_FRAME_INDEX).legalFor({p0});
+  const LLT p0 = LLT::pointer(0, ST.hasAddr64() ? 64 : 32);
+  const LLT p0i = LLT::integer(ST.hasAddr64() ? 64 : 32);
+  const LLT p0s = LLT::scalar(ST.hasAddr64() ? 64 : 32);
 
   getActionDefinitionsBuilder(G_IMPLICIT_DEF)
-      .legalFor({s32, s64, p0})
+      .legalFor({i32, i64, f32, f64, p0})
       .widenScalarToNextPow2(0)
       .clampScalar(0, s32, s64);
 
-  getActionDefinitionsBuilder(G_FCONSTANT)
-      .legalFor({f32, f64})
+  getActionDefinitionsBuilder(G_CONSTANT)
+      .legalFor({i32, i64, p0})
+      .widenScalarToNextPow2(0)
       .clampScalar(0, s32, s64);
 
-  getActionDefinitionsBuilder({G_CONSTANT, G_ADD, G_SUB, G_MUL,
-                               G_UDIV, G_SDIV, G_UREM, G_SREM, G_AND, G_OR,
-                               G_XOR})
+  getActionDefinitionsBuilder(
+      {G_ADD, G_SUB, G_MUL, G_UDIV, G_SDIV, G_UREM, G_SREM, G_AND, G_OR, G_XOR})
       .legalFor({i32, i64})
       .widenScalarToNextPow2(0)
       .clampScalar(0, s32, s64);
@@ -108,7 +75,7 @@ WebAssemblyLegalizerInfo::WebAssemblyLegalizerInfo(
       .clampScalar(1, s32, s64)
       .scalarSameSizeAs(0, 1);
 
-  getActionDefinitionsBuilder({G_CTLZ_ZERO_UNDEF, G_CTTZ_ZERO_UNDEF}).lower();
+  getActionDefinitionsBuilder({G_CTLZ_ZERO_POISON, G_CTTZ_ZERO_POISON}).lower();
 
   getActionDefinitionsBuilder({G_ROTL, G_ROTR})
       .legalFor({{i32, i32}, {i64, i64}})
@@ -117,34 +84,11 @@ WebAssemblyLegalizerInfo::WebAssemblyLegalizerInfo(
 
   getActionDefinitionsBuilder({G_FSHL, G_FSHR}).lower();
 
-  getActionDefinitionsBuilder({G_SCMP, G_UCMP}).lower();
-
-  getActionDefinitionsBuilder({G_UMIN, G_UMAX, G_SMIN, G_SMAX}).lower();
   getActionDefinitionsBuilder({G_USUBSAT, G_USUBO}).lower();
-
-  getActionDefinitionsBuilder({G_FADD, G_FSUB, G_FDIV, G_FMUL, G_FNEG, G_FABS,
-                               G_FCEIL, G_FFLOOR, G_FSQRT, G_INTRINSIC_TRUNC,
-                               G_FNEARBYINT, G_FRINT, G_INTRINSIC_ROUNDEVEN,
-                               G_FMINIMUM, G_FMAXIMUM, G_STRICT_FMUL})
-      .legalFor({f32, f64})
-      .minScalar(0, s32);
 
   getActionDefinitionsBuilder({G_FMINNUM, G_FMAXNUM})
       .customFor({f32, f64})
       .minScalar(0, s32);
-
-  getActionDefinitionsBuilder(G_BITCAST)
-      .legalFor({{i32, f32}, {f32, i32}, {i64, f64}, {f64, i64}})
-      .customIf([=](const LegalityQuery &Query) {
-        // Handle casts from i1 vectors to scalars.
-        LLT DstTy = Query.Types[0];
-        LLT SrcTy = Query.Types[1];
-        return DstTy.isScalar() && SrcTy.isVector() &&
-               SrcTy.getScalarSizeInBits() == 1;
-      })
-      .lowerIf([=](const LegalityQuery &Query) {
-        return Query.Types[0].isVector() != Query.Types[1].isVector();
-      });
 
   getActionDefinitionsBuilder(G_MERGE_VALUES)
       .lowerFor({{s64, s32}, {s64, s16}, {s64, s8}, {s32, s16}, {s32, s8}});
@@ -163,89 +107,9 @@ WebAssemblyLegalizerInfo::WebAssemblyLegalizerInfo(
   getActionDefinitionsBuilder(G_LLROUND).libcallForCartesianProduct({i64},
                                                                     {f32, f64});
 
-  getActionDefinitionsBuilder(G_FCOPYSIGN)
-      .legalFor({f32, f64})
-      .minScalar(0, s32)
-      .minScalarSameAs(1, 0)
-      .maxScalarSameAs(1, 0);
-
-  if (ST.hasNontrappingFPToInt()) {
-    getActionDefinitionsBuilder(
-        {G_FPTOUI, G_FPTOUI_SAT, G_FPTOSI, G_FPTOSI_SAT})
-        .legalForCartesianProduct({i32, i64}, {f32, f64})
-        .minScalar(1, s32)
-        .widenScalarToNextPow2(0)
-        .clampScalar(0, s32, s64);
-  }
-
-  getActionDefinitionsBuilder({G_UITOFP, G_SITOFP})
-      .legalForCartesianProduct({f32, f64}, {i32, i64})
-      .minScalar(1, s32)
-      .widenScalarToNextPow2(1)
-      .clampScalar(1, s32, s64);
-
-  getActionDefinitionsBuilder(G_PTRTOINT)
-      .legalFor({p0i, p0})
-      .customForCartesianProduct({i32, i64}, {p0});
-  getActionDefinitionsBuilder(G_INTTOPTR)
-      .legalFor({p0, p0i})
-      .customForCartesianProduct({p0}, {i32, i64});
-
-  getActionDefinitionsBuilder(G_PTR_ADD).legalFor({{p0, p0i}});
-  getActionDefinitionsBuilder(G_PTRMASK).legalFor({{p0, p0i}});
-
-  getActionDefinitionsBuilder(G_LOAD)
-      .legalForTypesWithMemDesc(
-          {{s32, p0, s32, 1}, {s64, p0, s64, 1}, {p0, p0, p0, 1}})
-      .customIf(
-          LegalityPredicates::typePairAndMemDescInSet(0, 1, /*MMOIdx*/ 0,
-                                                      {{s32, p0, s8, 1},
-                                                       {s32, p0, s16, 1},
-
-                                                       {s64, p0, s8, 1},
-                                                       {s64, p0, s16, 1},
-                                                       {s64, p0, s32, 1}}))
-      .clampScalar(0, s32, s64)
-      .lowerIfMemSizeNotByteSizePow2();
-
-  getActionDefinitionsBuilder(G_STORE)
-      .legalForTypesWithMemDesc(
-          {{s32, p0, s32, 1}, {s64, p0, s64, 1}, {p0, p0, p0, 1}})
-      .legalForTypesWithMemDesc({{s32, p0, s8, 1},
-                                 {s32, p0, s16, 1},
-
-                                 {s64, p0, s8, 1},
-                                 {s64, p0, s16, 1},
-                                 {s64, p0, s32, 1}})
-      .clampScalar(0, s32, s64)
-      .lowerIf([=](const LegalityQuery &Query) {
-        return Query.Types[0].isScalar() &&
-               Query.Types[0] != Query.MMODescrs[0].MemoryTy;
-      })
-      .bitcastIf(
-          [=](const LegalityQuery &Query) {
-            // Handle stores of i1 vectors.
-            LLT Ty = Query.Types[0];
-            return Ty.isVector() && Ty.getScalarSizeInBits() == 1;
-          },
-          [=](const LegalityQuery &Query) {
-            const LLT VecTy = Query.Types[0];
-            return std::pair(0, LLT::integer(VecTy.getSizeInBits()));
-          });
-
   getActionDefinitionsBuilder(
       {G_SHUFFLE_VECTOR, G_EXTRACT_VECTOR_ELT, G_INSERT_VECTOR_ELT})
       .lower();
-
-  getActionDefinitionsBuilder({G_ZEXTLOAD, G_SEXTLOAD})
-      .legalForTypesWithMemDesc({{i32, p0, s8, 1},
-                                 {i32, p0, s16, 1},
-
-                                 {i64, p0, s8, 1},
-                                 {i64, p0, s16, 1},
-                                 {i64, p0, s32, 1}})
-      .clampScalar(0, s32, s64)
-      .lowerIfMemSizeNotByteSizePow2();
 
   if (ST.hasBulkMemoryOpt()) {
     getActionDefinitionsBuilder(G_BZERO).unsupported();
@@ -265,25 +129,20 @@ WebAssemblyLegalizerInfo::WebAssemblyLegalizerInfo(
         .libcall();
   }
 
-  // TODO: figure out how to combine G_ANYEXT of G_ASSERT_{S|Z}EXT (or
-  // appropriate G_AND and G_SEXT_IN_REG?) to a G_{S|Z}EXT + G_ASSERT_{S|Z}EXT
-  // for better optimization (since G_ANYEXT will lower to a ZEXT or SEXT
-  // instruction anyway).
+  getActionDefinitionsBuilder(G_ICMP)
+      .legalForCartesianProduct({i32}, {i32, i64, p0})
+      .widenScalarToNextPow2(1)
+      .clampScalar(0, s32, s32)
+      .clampScalar(1, s32, s64);
+
+  getActionDefinitionsBuilder({G_UMIN, G_UMAX, G_SMIN, G_SMAX}).lower();
+
+  getActionDefinitionsBuilder({G_SCMP, G_UCMP}).lower();
 
   getActionDefinitionsBuilder({G_ANYEXT, G_SEXT, G_ZEXT})
       .legalFor({{i64, i32}})
       .clampScalar(0, s64, s64)
       .clampScalar(1, s32, s32);
-
-  getActionDefinitionsBuilder(G_SEXT_INREG)
-      .customFor(ST.hasSignExt(), {i32, i64})
-      .clampScalar(0, s32, s64)
-      .lower();
-
-  getActionDefinitionsBuilder(G_TRUNC)
-      .legalFor({{i32, i64}})
-      .clampScalar(0, s32, s32)
-      .clampScalar(1, s64, s64);
 
   getActionDefinitionsBuilder(G_FPEXT).legalFor({{f64, f32}}); //.scalarize(0);
 
@@ -306,7 +165,159 @@ WebAssemblyLegalizerInfo::WebAssemblyLegalizerInfo(
 
   getActionDefinitionsBuilder({G_STACKSAVE, G_STACKRESTORE}).lower();
 
-  getLegacyLegalizerInfo().computeTables();
+  getActionDefinitionsBuilder(G_TRUNC)
+      .legalFor({{i32, i64}})
+      .clampScalar(0, s32, s32)
+      .clampScalar(1, s64, s64);
+
+  {
+    LegalizeRuleSet &Builder = getActionDefinitionsBuilder(G_SEXT_INREG);
+
+    if (ST.hasSignExt())
+      Builder.legalIf(
+          all(typeInSet(0, {i32, i64}),
+              LegalityPredicates::any(immInSet(0, {8, 16}),
+                                      all(typeIs(0, i64), immIs(0, 32)))));
+
+    Builder.clampScalar(0, s32, s64).lower();
+  }
+
+  getActionDefinitionsBuilder({G_FCONSTANT, G_FABS, G_FNEG, G_FCEIL, G_FFLOOR,
+                               G_INTRINSIC_TRUNC, G_FNEARBYINT, G_FRINT,
+                               G_INTRINSIC_ROUNDEVEN, G_FSQRT, G_FADD, G_FSUB,
+                               G_FMUL, G_FDIV, G_STRICT_FMUL})
+      .legalFor({f32, f64})
+      .minScalar(0, s32);
+
+  getActionDefinitionsBuilder(G_FCOPYSIGN)
+      .legalFor({f32, f64})
+      .minScalar(0, s32)
+      .scalarSameSizeAs(1, 0);
+
+  getActionDefinitionsBuilder(G_FPEXT)
+      .legalFor({{f64, f32}})
+      .clampScalar(0, s64, s64)
+      .clampScalar(1, s32, s32);
+
+  getActionDefinitionsBuilder(G_FPTRUNC)
+      .legalFor({{f32, f64}})
+      .clampScalar(0, s32, s32)
+      .clampScalar(1, s64, s64);
+
+  getActionDefinitionsBuilder(G_BITCAST)
+      .legalFor({{i32, f32}, {f32, i32}, {i64, f64}, {f64, i64}})
+      .customIf([=](const LegalityQuery &Query) {
+        // Handle casts from i1 vectors to scalars.
+        LLT DstTy = Query.Types[0];
+        LLT SrcTy = Query.Types[1];
+        return DstTy.isScalar() && SrcTy.isVector() &&
+               SrcTy.getScalarSizeInBits() == 1;
+      })
+      .lowerIf([=](const LegalityQuery &Query) {
+        return Query.Types[0].isVector() != Query.Types[1].isVector();
+      });
+
+  getActionDefinitionsBuilder({G_FPTOSI, G_FPTOUI})
+      .legalForCartesianProduct({i32, i64}, {f32, f64})
+      .clampScalar(0, s32, s64)
+      .minScalar(1, s32);
+
+  // TODO: once comparison ops are in place
+  /*if (ST.hasNontrappingFPToInt()) {
+    getActionDefinitionsBuilder({G_FPTOSI_SAT, G_FPTOUI_SAT})
+        .legalForCartesianProduct({i32, i64}, {f32, f64})
+        .clampScalar(0, s32, s64)
+        .minScalar(1, s32);
+  } else {
+    getActionDefinitionsBuilder({G_FPTOSI_SAT, G_FPTOUI_SAT})
+        .lowerForCartesianProduct({i32, i64}, {f32, f64})
+        .clampScalar(0, s32, s64)
+        .minScalar(1, s32);
+  }*/
+
+  getActionDefinitionsBuilder({G_SITOFP, G_UITOFP})
+      .legalForCartesianProduct({f32, f64}, {i32, i64})
+      .minScalar(0, s32)
+      .clampScalar(1, s32, s64);
+
+  getActionDefinitionsBuilder(G_SELECT)
+      .legalForCartesianProduct({i32, i64, f32, f64, p0}, {i32})
+      .widenScalarToNextPow2(0)
+      .clampScalar(0, s32, s64)
+      .clampScalar(1, s32, s32);
+
+  getActionDefinitionsBuilder(G_PTRTOINT)
+      .legalFor({{p0i, p0}})
+      .clampScalar(0, p0s, p0s);
+  getActionDefinitionsBuilder(G_INTTOPTR)
+      .legalFor({{p0, p0i}})
+      .clampScalar(1, p0s, p0s);
+
+  getActionDefinitionsBuilder({G_PTR_ADD, G_PTRMASK})
+      .legalFor({{p0, p0i}})
+      .clampScalar(1, p0s, p0s);
+
+  getActionDefinitionsBuilder({G_FRAME_INDEX, G_GLOBAL_VALUE}).legalFor({p0});
+
+  getActionDefinitionsBuilder(G_LOAD)
+      .legalForTypesWithMemDesc({{i32, p0, i32, 1},
+                                 {i64, p0, i64, 1},
+
+                                 {f32, p0, f32, 1},
+                                 {f64, p0, f64, 1},
+
+                                 {p0, p0, p0, 1}})
+      .customIf(
+          LegalityPredicates::typePairAndMemDescInSet(0, 1, /*MMOIdx*/ 0,
+                                                      {{i32, p0, i8, 1},
+                                                       {i32, p0, i16, 1},
+
+                                                       {i64, p0, i8, 1},
+                                                       {i64, p0, i16, 1},
+                                                       {i64, p0, i32, 1}}))
+      .clampScalar(0, s32, s64)
+      .lowerIfMemSizeNotByteSizePow2();
+
+  getActionDefinitionsBuilder({G_ZEXTLOAD, G_SEXTLOAD})
+      .legalForTypesWithMemDesc({{i32, p0, i8, 1},
+                                 {i32, p0, i16, 1},
+
+                                 {i64, p0, i8, 1},
+                                 {i64, p0, i16, 1},
+                                 {i64, p0, i32, 1}})
+      .clampScalar(0, s32, s64)
+      .lowerIfMemSizeNotByteSizePow2();
+
+  getActionDefinitionsBuilder(G_STORE)
+      .legalForTypesWithMemDesc({{i32, p0, i8, 1},
+                                 {i32, p0, i16, 1},
+                                 {i32, p0, i32, 1},
+
+                                 {i64, p0, i8, 1},
+                                 {i64, p0, i16, 1},
+                                 {i64, p0, i32, 1},
+                                 {i64, p0, i64, 1},
+
+                                 {f32, p0, f32, 1},
+                                 {f64, p0, f64, 1},
+
+                                 {p0, p0, p0, 1}})
+      .clampScalar(0, s32, s64)
+      .lowerIf([=](const LegalityQuery &Query) {
+        return Query.Types[0].isScalar() &&
+               Query.Types[0] != Query.MMODescrs[0].MemoryTy;
+      })
+      .bitcastIf(
+          [=](const LegalityQuery &Query) {
+            // Handle stores of i1 vectors.
+            LLT Ty = Query.Types[0];
+            return Ty.isVector() && Ty.getScalarSizeInBits() == 1;
+          },
+          [=](const LegalityQuery &Query) {
+            const LLT VecTy = Query.Types[0];
+            return std::pair(0, LLT::integer(VecTy.getSizeInBits()));
+          })
+      .lowerIfMemSizeNotByteSizePow2();
 }
 
 static MachineInstrBuilder buildEqz(MachineIRBuilder &MIBuilder,
@@ -386,58 +397,6 @@ bool WebAssemblyLegalizerInfo::legalizeCustom(
       MIRBuilder.buildSelect(MI.getOperand(0), Cond, MI.getOperand(1),
                              MI.getOperand(2));
     }
-    MI.eraseFromParent();
-    return true;
-  }
-  case TargetOpcode::G_PTRTOINT: {
-    auto TmpReg = MRI.createGenericVirtualRegister(
-        LLT::integer(MIRBuilder.getDataLayout().getPointerSizeInBits(0)));
-
-    MIRBuilder.buildPtrToInt(TmpReg, MI.getOperand(1));
-    MIRBuilder.buildAnyExtOrTrunc(MI.getOperand(0), TmpReg);
-    MI.eraseFromParent();
-    return true;
-  }
-  case TargetOpcode::G_INTTOPTR: {
-    auto TmpReg = MRI.createGenericVirtualRegister(
-        LLT::integer(MIRBuilder.getDataLayout().getPointerSizeInBits(0)));
-
-    MIRBuilder.buildAnyExtOrTrunc(TmpReg, MI.getOperand(1));
-    MIRBuilder.buildIntToPtr(MI.getOperand(0), TmpReg);
-    MI.eraseFromParent();
-    return true;
-  }
-  case TargetOpcode::G_BITCAST: {
-    if (MIRBuilder.getMF().getSubtarget<WebAssemblySubtarget>().hasSIMD128()) {
-      return false;
-    }
-
-    auto [DstReg, DstTy, SrcReg, SrcTy] = MI.getFirst2RegLLTs();
-
-    if (!DstTy.isScalar() || !SrcTy.isVector() || SrcTy.getElementType() != i1)
-      return false;
-
-    Register ResultReg = MRI.createGenericVirtualRegister(DstTy);
-    MIRBuilder.buildConstant(ResultReg, 0);
-
-    for (unsigned i = 0; i < SrcTy.getNumElements(); i++) {
-      auto Elm = MRI.createGenericVirtualRegister(i1);
-      auto ExtElm = MRI.createGenericVirtualRegister(DstTy);
-      auto ShiftedElm = MRI.createGenericVirtualRegister(DstTy);
-      auto Idx = MRI.createGenericVirtualRegister(LLT::integer(8));
-      auto NewResultReg = MRI.createGenericVirtualRegister(DstTy);
-
-      MIRBuilder.buildConstant(Idx, i);
-      MIRBuilder.buildExtractVectorElement(Elm, SrcReg, Idx);
-      MIRBuilder.buildZExt(ExtElm, Elm, false);
-      MIRBuilder.buildShl(ShiftedElm, ExtElm, Idx);
-      MIRBuilder.buildOr(NewResultReg, ResultReg, ShiftedElm);
-
-      ResultReg = NewResultReg;
-    }
-
-    MIRBuilder.buildCopy(DstReg, ResultReg);
-
     MI.eraseFromParent();
     return true;
   }
@@ -542,20 +501,6 @@ bool WebAssemblyLegalizerInfo::legalizeCustom(
     MI.eraseFromParent();
 
     return true;
-  }
-  case TargetOpcode::G_SEXT_INREG: {
-    assert(MI.getOperand(2).isImm() && "Expected immediate");
-
-    // Mark only 8/16/32-bit SEXT_INREG as legal
-    auto [DstType, SrcType] = MI.getFirst2LLTs();
-    auto ExtFromWidth = MI.getOperand(2).getImm();
-
-    if (ExtFromWidth == 8 || ExtFromWidth == 16 ||
-        (DstType.getScalarSizeInBits() == 64 && ExtFromWidth == 32)) {
-      return true;
-    }
-
-    return Helper.lower(MI, 0, DstType) != LegalizerHelper::UnableToLegalize;
   }
   case TargetOpcode::G_MEMSET: {
     // Anyext the value being set to 32 bit (only the bottom 8 bits are read by

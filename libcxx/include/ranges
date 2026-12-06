@@ -201,6 +201,16 @@ namespace std::ranges {
     inline constexpr unspecified filter = unspecified;
   }
 
+  // [range.concat], concat view
+  template <input_range... Views>
+      requires (view<Views> && ...) && (sizeof...(Views) > 0) &&
+                concatable<Views...>
+  class concat_view;
+
+  namespace views {
+    inline constexpr unspecified concat = unspecified;
+  }
+
   // [range.drop], drop view
   template<view V>
     class drop_view;
@@ -418,6 +428,13 @@ namespace std::ranges {
       enable_borrowed_range<V>;                                            // C++23
 
   namespace views { inline constexpr unspecified stride = unspecified; }   // C++23
+
+  // [range.cartesian], cartesian product view
+  template<input_range First, forward_range... Vs>
+    requires (view<First> && ... && view<Vs>)
+  class cartesian_product_view;                                                   // C++23
+
+  namespace views { inline constexpr unspecified cartesian_product = unspecified; } // C++23
 }
 
 namespace std {
@@ -503,6 +520,7 @@ namespace std {
 #    include <__ranges/adjacent_transform_view.h>
 #    include <__ranges/adjacent_view.h>
 #    include <__ranges/as_rvalue_view.h>
+#    include <__ranges/cartesian_product_view.h>
 #    include <__ranges/chunk_by_view.h>
 #    include <__ranges/enumerate_view.h>
 #    include <__ranges/from_range.h>
@@ -512,6 +530,10 @@ namespace std {
 #    include <__ranges/to.h>
 #    include <__ranges/zip_transform_view.h>
 #    include <__ranges/zip_view.h>
+#  endif
+
+#  if _LIBCPP_STD_VER >= 26
+#    include <__ranges/concat_view.h>
 #  endif
 
 #  include <version>
@@ -531,10 +553,8 @@ namespace std {
 #    pragma GCC system_header
 #  endif
 
-#  if !defined(_LIBCPP_REMOVE_TRANSITIVE_INCLUDES) && _LIBCPP_STD_VER <= 20
-#    include <cstdlib>
-#    include <iosfwd>
-#    include <type_traits>
+#  if !defined(_LIBCPP_REMOVE_TRANSITIVE_INCLUDES) && _LIBCPP_STD_VER >= 20 && _LIBCPP_STD_VER <= 23
+#    include <optional>
 #  endif
 #endif // __cplusplus < 201103L && defined(_LIBCPP_USE_FROZEN_CXX03_HEADERS)
 

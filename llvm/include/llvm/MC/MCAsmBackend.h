@@ -24,7 +24,6 @@ class MCAssembler;
 class MCContext;
 struct MCDwarfFrameInfo;
 class MCInst;
-class MCObjectStreamer;
 class MCObjectTargetWriter;
 class MCObjectWriter;
 class MCOperand;
@@ -60,6 +59,7 @@ protected: // Can only create subclasses.
 
   bool AllowAutoPadding = false;
   bool AllowEnhancedRelaxation = false;
+  bool AllowBundling = false;
 
 public:
   MCAsmBackend(const MCAsmBackend &) = delete;
@@ -79,6 +79,9 @@ public:
   /// emitted into RelaxableFragment and then we can increase its size in a
   /// tricky way for optimization.
   bool allowEnhancedRelaxation() const { return AllowEnhancedRelaxation; }
+  /// Return true if this target implements `.bundle_align_mode`. Other targets
+  /// reject the directive instead of emitting unbundled code.
+  bool allowBundling() const { return AllowBundling; }
 
   /// lifetime management
   virtual void reset() {}
@@ -152,6 +155,10 @@ public:
                                 const MCSubtargetInfo &STI) const {
     llvm_unreachable("Needed if fixupNeedsRelaxationAdvanced may return true");
   }
+
+  /// Relax the instruction in fragment F. Targets may override this to define
+  /// symbols relative to F.
+  virtual void relaxInstruction(MCFragment &F) const;
 
   // Defined by linker relaxation targets.
 

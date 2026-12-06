@@ -9,6 +9,7 @@ from lldbsuite.test.lldbtest import *
 from lldbsuite.test import lldbutil
 
 
+@skipIfTargetDoesNotSupportSharedLibraries()
 @skipUnlessPlatform(["linux"] + lldbplatformutil.getDarwinOSTriples())
 class ModuleLoadedNotifysTestCase(TestBase):
     NO_DEBUG_INFO_TESTCASE = True
@@ -87,6 +88,7 @@ class ModuleLoadedNotifysTestCase(TestBase):
             False,  # Stop at entry
             error,
         )  # error
+        self.assertSuccess(error)
 
         self.assertEqual(process.GetState(), lldb.eStateStopped, PROCESS_STOPPED)
 

@@ -99,7 +99,7 @@ void Scope::Init(Scope *parent, unsigned flags) {
   UsingDirectives.clear();
   Entity = nullptr;
   ErrorTrap.reset();
-  PrecedingLabel = nullptr;
+  PrecedingLabels.clear();
   NRVO = std::nullopt;
 }
 
@@ -113,18 +113,23 @@ bool Scope::containedInPrototypeScope() const {
   return false;
 }
 
-void Scope::AddFlags(unsigned FlagsToSet) {
-  assert((FlagsToSet & ~(BreakScope | ContinueScope)) == 0 &&
-         "Unsupported scope flags");
-  if (FlagsToSet & BreakScope) {
-    assert((Flags & BreakScope) == 0 && "Already set");
-    BreakParent = this;
-  }
-  if (FlagsToSet & ContinueScope) {
-    assert((Flags & ContinueScope) == 0 && "Already set");
-    ContinueParent = this;
-  }
-  Flags |= FlagsToSet;
+void Scope::EnterLoopBody(llvm::ArrayRef<LabelDecl *> Labels) {
+  Flags |= BreakScope | ContinueScope;
+  BreakParent = ContinueParent = this;
+  PrecedingLabels.assign(Labels.begin(), Labels.end());
+}
+
+void Scope::EnterSwitchBody(llvm::ArrayRef<LabelDecl *> Labels) {
+  Flags |= BreakScope;
+  BreakParent = this;
+  PrecedingLabels.assign(Labels.begin(), Labels.end());
+}
+
+void Scope::LeaveLoopBody() {
+  Flags &= ~(BreakScope | ContinueScope);
+  BreakParent = getParent()->BreakParent;
+  ContinueParent = getParent()->ContinueParent;
+  PrecedingLabels.clear();
 }
 
 // The algorithm for updating NRVO candidate is as follows:
@@ -229,7 +234,7 @@ void Scope::dumpImpl(raw_ostream &OS) const {
       {CompoundStmtScope, "CompoundStmtScope"},
       {ClassInheritanceScope, "ClassInheritanceScope"},
       {CatchScope, "CatchScope"},
-      {ConditionVarScope, "ConditionVarScope"},
+      {ExpansionStmtScope, "ExpansionStmtScope"},
       {OpenMPOrderClauseScope, "OpenMPOrderClauseScope"},
       {LambdaScope, "LambdaScope"},
       {OpenACCComputeConstructScope, "OpenACCComputeConstructScope"},

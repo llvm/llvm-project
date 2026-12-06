@@ -254,7 +254,6 @@ InstructionSelector::ComplexRendererFns
 WebAssemblyInstructionSelector::selectAddrOperands(LLT AddrType,
                                                    unsigned int ConstOpc,
                                                    MachineOperand &Root) const {
-
   if (!Root.isReg())
     return std::nullopt;
 
@@ -314,107 +313,30 @@ bool WebAssemblyInstructionSelector::selectCopy(
   Register DstReg = I.getOperand(0).getReg();
   Register SrcReg = I.getOperand(1).getReg();
 
-  const TargetRegisterClass *DstRC;
-  if (DstReg.isPhysical()) {
-    switch (DstReg.id()) {
-    case WebAssembly::SP32:
-      DstRC = &WebAssembly::I32RegClass;
-      break;
-    case WebAssembly::SP64:
-      DstRC = &WebAssembly::I64RegClass;
-      break;
-    default:
-      llvm_unreachable("Copy to physical register other than SP32 or SP64?");
-    }
-  } else {
-    DstRC = MRI.getRegClassOrNull(DstReg);
-  }
+  const TargetRegisterClass *DstRC =
+      TRI.getConstrainedRegClassForReg(DstReg, MRI);
+  if (!DstRC)
+    return false;
 
-  if (!DstRC) {
-    const RegisterBank *DstBank = MRI.getRegBankOrNull(DstReg);
-    if (!DstBank) {
-      llvm_unreachable("Selecting copy with dst reg with no bank?");
-    }
+  const TargetRegisterClass *SrcRC =
+      TRI.getConstrainedRegClassForReg(SrcReg, MRI);
+  if (!SrcRC)
+    return false;
 
-    switch (DstBank->getID()) {
-    case WebAssembly::I32RegBankID:
-      DstRC = &WebAssembly::I32RegClass;
-      break;
-    case WebAssembly::I64RegBankID:
-      DstRC = &WebAssembly::I64RegClass;
-      break;
-    case WebAssembly::F32RegBankID:
-      DstRC = &WebAssembly::F32RegClass;
-      break;
-    case WebAssembly::F64RegBankID:
-      DstRC = &WebAssembly::F64RegClass;
-      break;
-    default:
-      llvm_unreachable("Unknown reg bank to reg class mapping?");
-    }
-    if (!constrainOperandRegClass(*MF, TRI, MRI, TII, RBI, I, *DstRC,
-                                  I.getOperand(0))) {
-      LLVM_DEBUG(dbgs() << "Failed to constrain " << TII.getName(I.getOpcode())
-                        << " operand\n");
-      return false;
-    }
-  }
-
-  const TargetRegisterClass *SrcRC;
-  if (SrcReg.isPhysical()) {
-    switch (SrcReg.id()) {
-    case WebAssembly::SP32:
-      SrcRC = &WebAssembly::I32RegClass;
-      break;
-    case WebAssembly::SP64:
-      SrcRC = &WebAssembly::I64RegClass;
-      break;
-    default:
-      llvm_unreachable("Copy to physical register other than SP32 or SP64?");
-    }
-  } else {
-    SrcRC = MRI.getRegClassOrNull(SrcReg);
-  }
-  if (!SrcRC) {
-    const RegisterBank *SrcBank = MRI.getRegBankOrNull(SrcReg);
-    if (!SrcBank) {
-      llvm_unreachable("Selecting copy with src reg with no bank?");
-    }
-
-    switch (SrcBank->getID()) {
-    case WebAssembly::I32RegBankID:
-      SrcRC = &WebAssembly::I32RegClass;
-      break;
-    case WebAssembly::I64RegBankID:
-      SrcRC = &WebAssembly::I64RegClass;
-      break;
-    case WebAssembly::F32RegBankID:
-      SrcRC = &WebAssembly::F32RegClass;
-      break;
-    case WebAssembly::F64RegBankID:
-      SrcRC = &WebAssembly::F64RegClass;
-      break;
-    default:
-      llvm_unreachable("Unknown reg bank to reg class mapping?");
-    }
-    if (!constrainOperandRegClass(*MF, TRI, MRI, TII, RBI, I, *SrcRC,
-                                  I.getOperand(1))) {
-      LLVM_DEBUG(dbgs() << "Failed to constrain " << TII.getName(I.getOpcode())
-                        << " operand\n");
-      return false;
-    }
-  }
-
-  assert(TRI.getRegSizeInBits(*DstRC) == TRI.getRegSizeInBits(*SrcRC) &&
-         "Copy between mismatching register sizes?");
+  if (DstReg.isVirtual())
+    RBI.constrainGenericRegister(DstReg, *DstRC, MRI);
+  if (SrcReg.isVirtual())
+    RBI.constrainGenericRegister(SrcReg, *SrcRC, MRI);
 
   if (DstRC != SrcRC) {
+    if (DstReg.isPhysical() || SrcReg.isPhysical())
+      llvm_unreachable("COPY to/from SP[32/64] or FP[32/64] with mismatching "
+                       "classes not currently supported");
     if (DstRC == &WebAssembly::I32RegClass &&
         SrcRC == &WebAssembly::F32RegClass) {
       I.setDesc(TII.get(WebAssembly::I32_REINTERPRET_F32));
       return true;
     }
-
     if (DstRC == &WebAssembly::F32RegClass &&
         SrcRC == &WebAssembly::I32RegClass) {
       I.setDesc(TII.get(WebAssembly::F32_REINTERPRET_I32));
@@ -433,34 +355,10 @@ bool WebAssemblyInstructionSelector::selectCopy(
       return true;
     }
 
-    llvm_unreachable("Found bitcast/copy edge case.");
+    llvm_unreachable("COPY between unsupported reg classes.");
   }
 
   return true;
-}
-
-static const TargetRegisterClass *
-getRegClassForTypeOnBank(const RegisterBank &RB) {
-  switch (RB.getID()) {
-  case WebAssembly::I32RegBankID:
-    return &WebAssembly::I32RegClass;
-  case WebAssembly::I64RegBankID:
-    return &WebAssembly::I64RegClass;
-  case WebAssembly::F32RegBankID:
-    return &WebAssembly::F32RegClass;
-  case WebAssembly::F64RegBankID:
-    return &WebAssembly::F64RegClass;
-  case WebAssembly::EXNREFRegBankID:
-    return &WebAssembly::EXNREFRegClass;
-  case WebAssembly::EXTERNREFRegBankID:
-    return &WebAssembly::EXTERNREFRegClass;
-  case WebAssembly::FUNCREFRegBankID:
-    return &WebAssembly::FUNCREFRegClass;
-    // case WebAssembly::V128RegBankID:
-    //   return &WebAssembly::V128RegClass;
-  }
-
-  return nullptr;
 }
 
 bool WebAssemblyInstructionSelector::select(MachineInstr &I) {
@@ -473,26 +371,9 @@ bool WebAssemblyInstructionSelector::select(MachineInstr &I) {
     if (I.getOpcode() == TargetOpcode::PHI ||
         I.getOpcode() == TargetOpcode::G_PHI) {
       const Register DefReg = I.getOperand(0).getReg();
-      const LLT DefTy = MRI.getType(DefReg);
-
-      const RegClassOrRegBank &RegClassOrBank =
-          MRI.getRegClassOrRegBank(DefReg);
 
       const TargetRegisterClass *DefRC =
-          dyn_cast<const TargetRegisterClass *>(RegClassOrBank);
-
-      if (!DefRC) {
-        if (!DefTy.isValid()) {
-          LLVM_DEBUG(dbgs() << "PHI operand has no type, not a gvreg?\n");
-          return false;
-        }
-        const RegisterBank &RB = *cast<const RegisterBank *>(RegClassOrBank);
-        DefRC = getRegClassForTypeOnBank(RB);
-        if (!DefRC) {
-          LLVM_DEBUG(dbgs() << "PHI operand has unexpected size/bank\n");
-          return false;
-        }
-      }
+          TRI.getConstrainedRegClassForReg(DefReg, MRI);
 
       I.setDesc(TII.get(TargetOpcode::PHI));
 
@@ -500,10 +381,9 @@ bool WebAssemblyInstructionSelector::select(MachineInstr &I) {
     }
   }
 
-  if (!isPreISelGenericOpcode(I.getOpcode())) {
+  if (!I.isPreISelOpcode()) {
     if (I.isCopy())
       return selectCopy(I, MRI);
-
     return true;
   }
 
@@ -512,37 +392,18 @@ bool WebAssemblyInstructionSelector::select(MachineInstr &I) {
 
   using namespace TargetOpcode;
 
-  auto PointerWidth = MF.getDataLayout().getPointerSizeInBits();
-  auto PtrIsI64 = PointerWidth == 64;
-
   switch (I.getOpcode()) {
   case G_IMPLICIT_DEF: {
     const Register DefReg = I.getOperand(0).getReg();
-    const LLT DefTy = MRI.getType(DefReg);
-
-    const RegClassOrRegBank &RegClassOrBank = MRI.getRegClassOrRegBank(DefReg);
 
     const TargetRegisterClass *DefRC =
-        dyn_cast<const TargetRegisterClass *>(RegClassOrBank);
+        TRI.getConstrainedRegClassForReg(DefReg, MRI);
 
-    if (!DefRC) {
-      if (!DefTy.isValid()) {
-        LLVM_DEBUG(
-            dbgs() << "IMPLICIT_DEF operand has no type, not a gvreg?\n");
-        return false;
-      }
-      const RegisterBank &RB = *cast<const RegisterBank *>(RegClassOrBank);
-      DefRC = getRegClassForTypeOnBank(RB);
-      if (!DefRC) {
-        LLVM_DEBUG(dbgs() << "IMPLICIT_DEF operand has unexpected size/bank\n");
-        return false;
-      }
-    }
+    if (!DefRC)
+      return false;
 
     I.setDesc(TII.get(TargetOpcode::IMPLICIT_DEF));
-
     return RBI.constrainGenericRegister(DefReg, *DefRC, MRI) != nullptr;
-    return true;
   }
   case G_BRJT: {
     auto JT = I.getOperand(1);
@@ -554,6 +415,8 @@ bool WebAssemblyInstructionSelector::select(MachineInstr &I) {
 
     MachineJumpTableInfo *MJTI = MF.getJumpTableInfo();
     const auto &MBBs = MJTI->getJumpTables()[JT.getIndex()].MBBs;
+
+    bool PtrIsI64 = MRI.getType(I.getOperand(2).getReg()).getSizeInBits() == 64;
 
     auto MIB = B.buildInstr(PtrIsI64 ? WebAssembly::BR_TABLE_I64
                                      : WebAssembly::BR_TABLE_I32)
@@ -572,67 +435,75 @@ bool WebAssemblyInstructionSelector::select(MachineInstr &I) {
     I.eraseFromParent();
     return true;
   }
-  case G_PTR_ADD: {
-    assert(MRI.getType(I.getOperand(0).getReg()).isPointer() &&
-           "G_PTR_ADD selection fell-through with non-pointer?");
-
-    auto PointerWidth = MF.getDataLayout().getPointerSizeInBits();
-    I.setDesc(TII.get(PointerWidth == 64 ? WebAssembly::ADD_I64
-                                         : WebAssembly::ADD_I32));
-    constrainSelectedInstRegOperands(I, TII, TRI, RBI);
-
-    return true;
-  }
-  case G_PTRTOINT: {
-    assert(MRI.getType(I.getOperand(1).getReg()).isPointer() &&
-           "G_PTRTOINT selection fell-through with non-pointer?");
-
-    I.setDesc(TII.get(PointerWidth == 64 ? WebAssembly::COPY_I64
-                                         : WebAssembly::COPY_I32));
-    constrainSelectedInstRegOperands(I, TII, TRI, RBI);
-
-    return true;
-  }
-  case G_INTTOPTR: {
-    assert(MRI.getType(I.getOperand(0).getReg()).isPointer() &&
-           "G_INTTOPTR selection fell-through with non-pointer?");
-
-    I.setDesc(TII.get(PointerWidth == 64 ? WebAssembly::COPY_I64
-                                         : WebAssembly::COPY_I32));
-    constrainSelectedInstRegOperands(I, TII, TRI, RBI);
-
-    return true;
-  }
-  case G_PTRMASK: {
-    assert(MRI.getType(I.getOperand(0).getReg()).isPointer() &&
-           "G_PTRMASK selection fell-through with non-pointer?");
-
-    I.setDesc(TII.get(PtrIsI64 ? WebAssembly::AND_I64 : WebAssembly::AND_I32));
-    constrainSelectedInstRegOperands(I, TII, TRI, RBI);
-
-    return true;
-  }
   case G_FRAME_INDEX: {
     MachineIRBuilder B(I);
+
+    bool PtrIsI64 = MRI.getType(I.getOperand(0).getReg()).getSizeInBits() == 64;
 
     I.setDesc(
         TII.get(PtrIsI64 ? WebAssembly::COPY_I64 : WebAssembly::COPY_I32));
     constrainSelectedInstRegOperands(I, TII, TRI, RBI);
     return true;
   }
+  case G_VASTART: {
+    MachineIRBuilder B(I);
+
+    auto *OldMMO = I.memoperands()[0];
+
+    auto *NewMMO = MF.getMachineMemOperand(
+        OldMMO->getPointerInfo(), MachineMemOperand::Flags::MOStore,
+        OldMMO->getSize(), MF.getDataLayout().getPointerABIAlignment(0));
+
+    bool PtrIsI64 = MRI.getType(I.getOperand(0).getReg()).getSizeInBits() == 64;
+
+    auto MIB = B.buildInstr(PtrIsI64 ? WebAssembly::STORE_I64_A64
+                                     : WebAssembly::STORE_I32_A32)
+                   .addImm(0) // alignment; rewritten in later pass
+                   .addImm(0) // offset
+                   .addReg(I.getOperand(0).getReg()) // base
+                   .addReg(MF.getInfo<WebAssemblyFunctionInfo>()
+                               ->getVarargBufferVreg()) // value
+                   .addMemOperand(NewMMO);
+
+    constrainSelectedInstRegOperands(*MIB, TII, TRI, RBI);
+
+    I.eraseFromParent();
+
+    return true;
+  }
+  case G_PTRTOINT: {
+    bool PtrIsI64 = MRI.getType(I.getOperand(1).getReg()).getSizeInBits() == 64;
+
+    I.setDesc(
+        TII.get(PtrIsI64 ? WebAssembly::COPY_I64 : WebAssembly::COPY_I32));
+    constrainSelectedInstRegOperands(I, TII, TRI, RBI);
+    return true;
+  }
+  case G_INTTOPTR: {
+    bool PtrIsI64 = MRI.getType(I.getOperand(0).getReg()).getSizeInBits() == 64;
+
+    I.setDesc(
+        TII.get(PtrIsI64 ? WebAssembly::COPY_I64 : WebAssembly::COPY_I32));
+    constrainSelectedInstRegOperands(I, TII, TRI, RBI);
+    return true;
+  }
+  case G_PTRMASK: {
+    bool PtrIsI64 = MRI.getType(I.getOperand(0).getReg()).getSizeInBits() == 64;
+
+    I.setDesc(TII.get(PtrIsI64 ? WebAssembly::AND_I64 : WebAssembly::AND_I32));
+    constrainSelectedInstRegOperands(I, TII, TRI, RBI);
+    return true;
+  }
   case G_GLOBAL_VALUE: {
     assert(I.getOperand(1).getTargetFlags() == 0 &&
            "Unexpected target flags on generic G_GLOBAL_VALUE instruction");
-    assert(WebAssembly::isValidAddressSpace(
-               MRI.getType(I.getOperand(0).getReg()).getAddressSpace()) &&
-           "Invalid address space for WebAssembly target");
 
     unsigned OperandFlags = 0;
     const llvm::GlobalValue *GV = I.getOperand(1).getGlobal();
-    // Since WebAssembly tables cannot yet be shared accross modules, we don't
-    // need special treatment for tables in PIC mode.
-    if (TLI.isPositionIndependent() &&
-        !WebAssembly::isWebAssemblyTableType(GV->getValueType())) {
+    LLT PtrTy = MRI.getType(I.getOperand(0).getReg());
+    bool PtrIsI64 = PtrTy.getSizeInBits() == 64;
+
+    if (TLI.isPositionIndependent()) {
       if (TM.shouldAssumeDSOLocal(GV)) {
         const char *BaseName;
         if (GV->getValueType()->isFunctionTy()) {
@@ -644,14 +515,11 @@ bool WebAssemblyInstructionSelector::select(MachineInstr &I) {
         }
         MachineIRBuilder B(I);
 
-        auto MemBase =
-            MRI.createGenericVirtualRegister(LLT::pointer(0, PointerWidth));
-        MRI.setRegClass(MemBase, PtrIsI64 ? &WebAssembly::I64RegClass
-                                          : &WebAssembly::I32RegClass);
-        auto Offset =
-            MRI.createGenericVirtualRegister(LLT::pointer(0, PointerWidth));
-        MRI.setRegClass(Offset, PtrIsI64 ? &WebAssembly::I64RegClass
-                                         : &WebAssembly::I32RegClass);
+        Register MemBase = MRI.createVirtualRegister(
+            PtrIsI64 ? &WebAssembly::I64RegClass : &WebAssembly::I32RegClass);
+
+        Register Offset = MRI.createVirtualRegister(
+            PtrIsI64 ? &WebAssembly::I64RegClass : &WebAssembly::I32RegClass);
 
         B.buildInstr(PtrIsI64 ? WebAssembly::GLOBAL_GET_I64
                               : WebAssembly::GLOBAL_GET_I32)
@@ -675,7 +543,8 @@ bool WebAssemblyInstructionSelector::select(MachineInstr &I) {
       OperandFlags = WebAssemblyII::MO_GOT;
     }
 
-    auto NewOpc = PtrIsI64 ? WebAssembly::CONST_I64 : WebAssembly::CONST_I32;
+    unsigned NewOpc =
+        PtrIsI64 ? WebAssembly::CONST_I64 : WebAssembly::CONST_I32;
 
     if (OperandFlags & WebAssemblyII::MO_GOT) {
       NewOpc =
@@ -688,30 +557,8 @@ bool WebAssemblyInstructionSelector::select(MachineInstr &I) {
 
     return true;
   }
-  case G_VASTART: {
-    MachineIRBuilder B(I);
-
-    auto *OldMMO = I.memoperands()[0];
-
-    auto *NewMMO = MF.getMachineMemOperand(
-        OldMMO->getPointerInfo(), MachineMemOperand::Flags::MOStore,
-        OldMMO->getSize(), MF.getDataLayout().getPointerABIAlignment(0));
-
-    auto MIB = B.buildInstr(PtrIsI64 ? WebAssembly::STORE_I64_A64
-                                     : WebAssembly::STORE_I32_A32)
-                   .addImm(0) // alignment; rewritten in later pass
-                   .addImm(0) // offset
-                   .addReg(I.getOperand(0).getReg()) // base
-                   .addReg(MF.getInfo<WebAssemblyFunctionInfo>()
-                               ->getVarargBufferVreg()) // value
-                   .addMemOperand(NewMMO);
-
-    constrainSelectedInstRegOperands(*MIB, TII, TRI, RBI);
-
-    I.eraseFromParent();
-
-    return true;
-  }
+  default:
+    break;
   }
 
   return false;

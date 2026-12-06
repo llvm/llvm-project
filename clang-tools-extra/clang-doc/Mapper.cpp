@@ -10,6 +10,7 @@
 #include "Serialize.h"
 #include "clang/AST/Comment.h"
 #include "clang/UnifiedSymbolResolution/USRGeneration.h"
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringSet.h"
 #include "llvm/Support/Mutex.h"
@@ -40,11 +41,17 @@ Location MapASTVisitor::getDeclLocation(const NamedDecl *D) const {
 }
 
 void MapASTVisitor::HandleTranslationUnit(ASTContext &Context) {
-  if (CDCtx.FTimeTrace)
+  bool InitTimeTrace =
+      CDCtx.FTimeTrace && !llvm::getTimeTraceProfilerInstance();
+  if (InitTimeTrace)
     llvm::timeTraceProfilerInitialize(200, "clang-doc");
+  llvm::scope_exit TimeTraceGuard([InitTimeTrace] {
+    if (InitTimeTrace)
+      llvm::timeTraceProfilerFinishThread();
+  });
   TraverseDecl(Context.getTranslationUnitDecl());
-  if (CDCtx.FTimeTrace)
-    llvm::timeTraceProfilerFinishThread();
+
+  getTransientArena().Reset();
 }
 
 template <typename T>
@@ -62,7 +69,7 @@ bool MapASTVisitor::mapDecl(const T *D, bool IsDefinition) {
       return true;
   }
 
-  std::pair<OwnedPtr<Info>, OwnedPtr<Info>> CP;
+  std::pair<Info *, Info *> CP;
 
   {
     llvm::TimeTraceScope TS("emit info from astnode");
@@ -96,10 +103,10 @@ bool MapASTVisitor::mapDecl(const T *D, bool IsDefinition) {
     // this decl for some reason (e.g. we're only reporting public decls).
     if (Child)
       CDCtx.ECtx->reportResult(llvm::toHex(llvm::toStringRef(Child->USR)),
-                               serialize::serialize(Child, CDCtx.Diags));
+                               serialize::serialize(*Child, CDCtx.Diags));
     if (Parent)
       CDCtx.ECtx->reportResult(llvm::toHex(llvm::toStringRef(Parent->USR)),
-                               serialize::serialize(Parent, CDCtx.Diags));
+                               serialize::serialize(*Parent, CDCtx.Diags));
   }
   return true;
 }
@@ -147,7 +154,7 @@ bool MapASTVisitor::VisitVarDecl(const VarDecl *D) {
 
 comments::FullComment *
 MapASTVisitor::getComment(const NamedDecl *D, const ASTContext &Context) const {
-  RawComment *Comment = Context.getRawCommentForDeclNoCache(D);
+  RawComment *Comment = Context.getRawCommentNoCache(D);
   // FIXME: Move setAttached to the initial comment parsing.
   if (Comment) {
     Comment->setAttached();

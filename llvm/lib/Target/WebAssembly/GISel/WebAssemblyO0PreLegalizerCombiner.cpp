@@ -1,4 +1,5 @@
-//=== WebAssemblyVO0PreLegalizerCombiner.cpp ------------------------------===//
+//=== WebAssemblyO0PreLegalizerCombiner.cpp
+//---------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -13,6 +14,7 @@
 
 #include "WebAssembly.h"
 #include "WebAssemblySubtarget.h"
+#include "llvm/CodeGen/GlobalISel/CSEInfo.h"
 #include "llvm/CodeGen/GlobalISel/Combiner.h"
 #include "llvm/CodeGen/GlobalISel/CombinerHelper.h"
 #include "llvm/CodeGen/GlobalISel/CombinerInfo.h"
@@ -21,8 +23,13 @@
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunction.h"
+#include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
+#include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
+#include "llvm/IR/Analysis.h"
+#include "llvm/Support/ErrorHandling.h"
+#include "llvm/Target/TargetMachine.h"
 
 #define GET_GICOMBINER_DEPS
 #include "WebAssemblyGenO0PreLegalizeGICombiner.inc"
@@ -33,6 +40,7 @@
 using namespace llvm;
 
 namespace {
+
 #define GET_GICOMBINER_TYPES
 #include "WebAssemblyGenO0PreLegalizeGICombiner.inc"
 #undef GET_GICOMBINER_TYPES
@@ -45,8 +53,8 @@ protected:
 
 public:
   WebAssemblyO0PreLegalizerCombinerImpl(
-      MachineFunction &MF, CombinerInfo &CInfo,
-      GISelValueTracking &VT, GISelCSEInfo *CSEInfo,
+      MachineFunction &MF, CombinerInfo &CInfo, GISelValueTracking &VT,
+      GISelCSEInfo *CSEInfo,
       const WebAssemblyO0PreLegalizerCombinerImplRuleConfig &RuleConfig,
       const WebAssemblySubtarget &STI);
 
@@ -65,8 +73,8 @@ private:
 #undef GET_GICOMBINER_IMPL
 
 WebAssemblyO0PreLegalizerCombinerImpl::WebAssemblyO0PreLegalizerCombinerImpl(
-    MachineFunction &MF, CombinerInfo &CInfo,
-    GISelValueTracking &VT, GISelCSEInfo *CSEInfo,
+    MachineFunction &MF, CombinerInfo &CInfo, GISelValueTracking &VT,
+    GISelCSEInfo *CSEInfo,
     const WebAssemblyO0PreLegalizerCombinerImplRuleConfig &RuleConfig,
     const WebAssemblySubtarget &STI)
     : Combiner(MF, CInfo, &VT, CSEInfo),
@@ -81,11 +89,11 @@ WebAssemblyO0PreLegalizerCombinerImpl::WebAssemblyO0PreLegalizerCombinerImpl(
 // Pass boilerplate
 // ================
 
-class WebAssemblyO0PreLegalizerCombiner : public MachineFunctionPass {
+class WebAssemblyO0PreLegalizerCombinerLegacy : public MachineFunctionPass {
 public:
   static char ID;
 
-  WebAssemblyO0PreLegalizerCombiner();
+  WebAssemblyO0PreLegalizerCombinerLegacy();
 
   StringRef getPassName() const override {
     return "WebAssemblyO0PreLegalizerCombiner";
@@ -94,13 +102,10 @@ public:
   bool runOnMachineFunction(MachineFunction &MF) override;
 
   void getAnalysisUsage(AnalysisUsage &AU) const override;
-
-private:
-  WebAssemblyO0PreLegalizerCombinerImplRuleConfig RuleConfig;
 };
 } // end anonymous namespace
 
-void WebAssemblyO0PreLegalizerCombiner::getAnalysisUsage(
+void WebAssemblyO0PreLegalizerCombinerLegacy::getAnalysisUsage(
     AnalysisUsage &AU) const {
   AU.addRequired<TargetPassConfig>();
   AU.setPreservesCFG();
@@ -110,28 +115,29 @@ void WebAssemblyO0PreLegalizerCombiner::getAnalysisUsage(
   MachineFunctionPass::getAnalysisUsage(AU);
 }
 
-WebAssemblyO0PreLegalizerCombiner::WebAssemblyO0PreLegalizerCombiner()
-    : MachineFunctionPass(ID) {
-  if (!RuleConfig.parseCommandLineOption())
-    report_fatal_error("Invalid rule identifier");
-}
+WebAssemblyO0PreLegalizerCombinerLegacy::
+    WebAssemblyO0PreLegalizerCombinerLegacy()
+    : MachineFunctionPass(ID) {}
 
-bool WebAssemblyO0PreLegalizerCombiner::runOnMachineFunction(
-    MachineFunction &MF) {
+static bool
+runCombinerOnMachineFunction(MachineFunction &MF,
+                             function_ref<GISelValueTracking *()> GetVT) {
   if (MF.getProperties().hasFailedISel())
     return false;
-    
-  const Function &F = MF.getFunction();
-  GISelValueTracking *VT =
-      &getAnalysis<GISelValueTrackingAnalysisLegacy>().get(MF);
+
+  WebAssemblyO0PreLegalizerCombinerImplRuleConfig RuleConfig;
+  if (!RuleConfig.parseCommandLineOption())
+    reportFatalUsageError("Invalid rule identifier");
 
   const WebAssemblySubtarget &ST = MF.getSubtarget<WebAssemblySubtarget>();
 
+  const Function &F = MF.getFunction();
+  GISelValueTracking *VT = GetVT();
+
   CombinerInfo CInfo(/*AllowIllegalOps*/ true, /*ShouldLegalizeIllegal*/ false,
-                     /*LegalizerInfo*/ nullptr, /*EnableOpt*/ false,
-                     F.hasOptSize(), F.hasMinSize());
-  // Disable fixed-point iteration in the Combiner. This improves compile-time
-  // at the cost of possibly missing optimizations. See PR#94291 for details.
+                     /*LegalizerInfo*/ nullptr, false, F.hasOptSize(),
+                     F.hasMinSize());
+  // Disable fixed-point iteration to reduce compile-time
   CInfo.MaxIterations = 1;
 
   WebAssemblyO0PreLegalizerCombinerImpl Impl(MF, CInfo, *VT,
@@ -140,17 +146,34 @@ bool WebAssemblyO0PreLegalizerCombiner::runOnMachineFunction(
   return Impl.combineMachineInstrs();
 }
 
-char WebAssemblyO0PreLegalizerCombiner::ID = 0;
-INITIALIZE_PASS_BEGIN(WebAssemblyO0PreLegalizerCombiner, DEBUG_TYPE,
+char WebAssemblyO0PreLegalizerCombinerLegacy::ID = 0;
+INITIALIZE_PASS_BEGIN(WebAssemblyO0PreLegalizerCombinerLegacy, DEBUG_TYPE,
                       "Combine WebAssembly machine instrs before legalization",
                       false, false)
 INITIALIZE_PASS_DEPENDENCY(TargetPassConfig)
 INITIALIZE_PASS_DEPENDENCY(GISelValueTrackingAnalysisLegacy)
 INITIALIZE_PASS_DEPENDENCY(GISelCSEAnalysisWrapperPass)
-INITIALIZE_PASS_END(WebAssemblyO0PreLegalizerCombiner, DEBUG_TYPE,
+INITIALIZE_PASS_END(WebAssemblyO0PreLegalizerCombinerLegacy, DEBUG_TYPE,
                     "Combine WebAssembly machine instrs before legalization",
                     false, false)
 
-FunctionPass *llvm::createWebAssemblyO0PreLegalizerCombiner() {
-  return new WebAssemblyO0PreLegalizerCombiner();
+FunctionPass *llvm::createWebAssemblyO0PreLegalizerCombinerLegacyPass() {
+  return new WebAssemblyO0PreLegalizerCombinerLegacy();
+}
+
+bool WebAssemblyO0PreLegalizerCombinerLegacy::runOnMachineFunction(
+    MachineFunction &MF) {
+  return runCombinerOnMachineFunction(MF, [&]() {
+    return &getAnalysis<GISelValueTrackingAnalysisLegacy>().get(MF);
+  });
+}
+
+PreservedAnalyses WebAssemblyO0PreLegalizerCombinerPass::run(
+    MachineFunction &MF, MachineFunctionAnalysisManager &MFAM) {
+  bool Changed = runCombinerOnMachineFunction(
+      MF, [&]() { return &MFAM.getResult<GISelValueTrackingAnalysis>(MF); });
+  return Changed ? getMachineFunctionPassPreservedAnalyses()
+                       .preserveSet<CFGAnalyses>()
+                       .preserve<GISelValueTrackingAnalysis>()
+                 : PreservedAnalyses::all();
 }

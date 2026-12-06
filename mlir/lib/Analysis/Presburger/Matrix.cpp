@@ -160,17 +160,17 @@ void Matrix<T>::insertColumns(unsigned pos, unsigned count) {
   }
   nColumns += count;
 
+  int colStart = nColumns - 1;
+  if (oldNReservedColumns != nReservedColumns)
+    colStart = nReservedColumns - 1;
   for (int ri = nRows - 1; ri >= 0; --ri) {
-    for (int ci = nReservedColumns - 1; ci >= 0; --ci) {
+    for (int ci = colStart; ci >= 0; --ci) {
       unsigned r = ri;
       unsigned c = ci;
       T &dest = data[r * nReservedColumns + c];
       if (c >= nColumns) { // NOLINT
         // Out of bounds columns are zero-initialized. NOLINT because clang-tidy
         // complains about this branch being the same as the c >= pos one.
-        //
-        // TODO: this case can be skipped if the number of reserved columns
-        // didn't change.
         dest = 0;
       } else if (c >= pos + count) {
         // Shift the data occuring after the inserted columns.
@@ -392,13 +392,13 @@ Matrix<T> Matrix<T>::getSubMatrix(unsigned fromRow, unsigned toRow,
                                   unsigned fromColumn,
                                   unsigned toColumn) const {
   assert(fromRow <= toRow && "end of row range must be after beginning!");
-  assert(toRow < nRows && "end of row range out of bounds!");
+  assert(toRow <= nRows && "end of row range out of bounds!");
   assert(fromColumn <= toColumn &&
          "end of column range must be after beginning!");
-  assert(toColumn < nColumns && "end of column range out of bounds!");
-  Matrix<T> subMatrix(toRow - fromRow + 1, toColumn - fromColumn + 1);
-  for (unsigned i = fromRow; i <= toRow; ++i)
-    for (unsigned j = fromColumn; j <= toColumn; ++j)
+  assert(toColumn <= nColumns && "end of column range out of bounds!");
+  Matrix<T> subMatrix(toRow - fromRow, toColumn - fromColumn);
+  for (unsigned i = fromRow; i < toRow; ++i)
+    for (unsigned j = fromColumn; j < toColumn; ++j)
       subMatrix(i - fromRow, j - fromColumn) = at(i, j);
   return subMatrix;
 }
@@ -433,10 +433,12 @@ Matrix<T>::splitByBitset(ArrayRef<int> indicator) {
   return {rowsForOne, rowsForZero};
 }
 
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
 template <typename T>
 void Matrix<T>::dump() const {
   print(llvm::errs());
 }
+#endif
 
 template <typename T>
 bool Matrix<T>::hasConsistentState() const {
@@ -465,6 +467,15 @@ IntMatrix IntMatrix::identity(unsigned dimension) {
   for (unsigned i = 0; i < dimension; ++i)
     matrix(i, i) = 1;
   return matrix;
+}
+
+FracMatrix IntMatrix::asFracMatrix() const {
+  FracMatrix mat(nRows, nColumns);
+  for (unsigned i = 0; i < nRows; i++)
+    for (unsigned j = 0; j < nColumns; j++)
+      mat(i, j) = at(i, j);
+
+  return mat;
 }
 
 std::pair<IntMatrix, IntMatrix> IntMatrix::computeHermiteNormalForm() const {
@@ -704,6 +715,29 @@ DynamicAPInt IntMatrix::normalizeRow(unsigned row) {
   return normalizeRow(row, getNumColumns());
 }
 
+void IntMatrix::eliminateColumnUsingRow(unsigned col,
+                                        ArrayRef<DynamicAPInt> pivot,
+                                        unsigned targetRow) {
+  assert(targetRow < getNumRows() && "row out of bounds");
+  assert(pivot.size() == getNumColumns() && "pivot has wrong size");
+  assert(col < getNumColumns() && "column out of bounds");
+  assert(pivot[col] != 0 && "pivot must have a non-zero entry at col");
+  MutableArrayRef<DynamicAPInt> target = getRow(targetRow);
+  assert(pivot.data() != target.data() && "pivot must not alias the row");
+  if (target[col] == 0)
+    return;
+  DynamicAPInt absTarget = abs(target[col]);
+  DynamicAPInt absPivot = abs(pivot[col]);
+  DynamicAPInt gcd = llvm::gcd(absTarget, absPivot);
+  DynamicAPInt rowMultiplier = absPivot / gcd;
+  DynamicAPInt pivotMultiplier = absTarget / gcd;
+  if ((target[col] > 0) == (pivot[col] > 0))
+    pivotMultiplier = -pivotMultiplier;
+  for (unsigned j = 0, e = getNumColumns(); j < e; ++j)
+    target[j] = rowMultiplier * target[j] + pivotMultiplier * pivot[j];
+  assert(target[col] == 0 && "column should have been eliminated");
+}
+
 DynamicAPInt IntMatrix::determinant(IntMatrix *inverse) const {
   assert(nRows == nColumns &&
          "determinant can only be calculated for square matrices!");
@@ -729,6 +763,15 @@ DynamicAPInt IntMatrix::determinant(IntMatrix *inverse) const {
 
 FracMatrix FracMatrix::identity(unsigned dimension) {
   return Matrix::identity(dimension);
+}
+
+IntMatrix FracMatrix::asIntMatrix() const {
+  IntMatrix mat(nRows, nColumns);
+  for (unsigned i = 0; i < nRows; i++)
+    for (unsigned j = 0; j < nColumns; j++)
+      mat(i, j) = at(i, j).getAsInteger();
+
+  return mat;
 }
 
 FracMatrix::FracMatrix(IntMatrix m)

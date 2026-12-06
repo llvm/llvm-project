@@ -23,7 +23,6 @@
 
 #include "llvm/ADT/FunctionExtras.h"
 #include "llvm/ADT/SmallVector.h"
-#include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/IR/PassManager.h"
 #include "llvm/IR/PassManagerInternal.h"
@@ -33,73 +32,6 @@
 namespace llvm {
 class Module;
 class Function;
-
-/// An RAII based helper class to modify MachineFunctionProperties when running
-/// pass. Define a MFPropsModifier in PassT::run to set
-/// MachineFunctionProperties properly.
-template <typename PassT> class MFPropsModifier {
-public:
-  MFPropsModifier(const PassT &P_, MachineFunction &MF_) : P(P_), MF(MF_) {
-    auto &MFProps = MF.getProperties();
-#ifndef NDEBUG
-    if constexpr (has_get_required_properties_v<PassT>) {
-      auto &MFProps = MF.getProperties();
-      auto RequiredProperties = P.getRequiredProperties();
-      if (!MFProps.verifyRequiredProperties(RequiredProperties)) {
-        errs() << "MachineFunctionProperties required by " << PassT::name()
-               << " pass are not met by function " << MF.getName() << ".\n"
-               << "Required properties: ";
-        RequiredProperties.print(errs());
-        errs() << "\nCurrent properties: ";
-        MFProps.print(errs());
-        errs() << '\n';
-        report_fatal_error("MachineFunctionProperties check failed");
-      }
-    }
-#endif // NDEBUG
-    if constexpr (has_get_cleared_properties_v<PassT>)
-      MFProps.reset(P.getClearedProperties());
-  }
-
-  ~MFPropsModifier() {
-    if constexpr (has_get_set_properties_v<PassT>) {
-      auto &MFProps = MF.getProperties();
-      MFProps.set(P.getSetProperties());
-    }
-  }
-
-private:
-  const PassT &P;
-  MachineFunction &MF;
-
-  template <typename T>
-  using has_get_required_properties_t =
-      decltype(std::declval<T &>().getRequiredProperties());
-
-  template <typename T>
-  using has_get_set_properties_t =
-      decltype(std::declval<T &>().getSetProperties());
-
-  template <typename T>
-  using has_get_cleared_properties_t =
-      decltype(std::declval<T &>().getClearedProperties());
-
-  template <typename T>
-  static constexpr bool has_get_required_properties_v =
-      is_detected<has_get_required_properties_t, T>::value;
-
-  template <typename T>
-  static constexpr bool has_get_set_properties_v =
-      is_detected<has_get_set_properties_t, T>::value;
-
-  template <typename T>
-  static constexpr bool has_get_cleared_properties_v =
-      is_detected<has_get_cleared_properties_t, T>::value;
-};
-
-// Additional deduction guide to suppress warning.
-template <typename PassT>
-MFPropsModifier(PassT &P, MachineFunction &MF) -> MFPropsModifier<PassT>;
 
 using MachineFunctionAnalysisManagerModuleProxy =
     InnerAnalysisManagerProxy<MachineFunctionAnalysisManager, Module>;
@@ -189,13 +121,12 @@ private:
 };
 
 class FunctionToMachineFunctionPassAdaptor
-    : public PassInfoMixin<FunctionToMachineFunctionPassAdaptor> {
+    : public RequiredPassInfoMixin<FunctionToMachineFunctionPassAdaptor> {
 public:
   using PassConceptT =
       detail::PassConcept<MachineFunction, MachineFunctionAnalysisManager>;
 
-  explicit FunctionToMachineFunctionPassAdaptor(
-      std::unique_ptr<PassConceptT> Pass)
+  explicit FunctionToMachineFunctionPassAdaptor(PassConceptT::unique_ptr Pass)
       : Pass(std::move(Pass)) {}
 
   /// Runs the function pass across every function in the function.
@@ -204,10 +135,8 @@ public:
   printPipeline(raw_ostream &OS,
                 function_ref<StringRef(StringRef)> MapClassName2PassName);
 
-  static bool isRequired() { return true; }
-
 private:
-  std::unique_ptr<PassConceptT> Pass;
+  PassConceptT::unique_ptr Pass;
 };
 
 template <typename MachineFunctionPassT>
@@ -215,11 +144,8 @@ FunctionToMachineFunctionPassAdaptor
 createFunctionToMachineFunctionPassAdaptor(MachineFunctionPassT &&Pass) {
   using PassModelT = detail::PassModel<MachineFunction, MachineFunctionPassT,
                                        MachineFunctionAnalysisManager>;
-  // Do not use make_unique, it causes too many template instantiations,
-  // causing terrible compile times.
   return FunctionToMachineFunctionPassAdaptor(
-      std::unique_ptr<FunctionToMachineFunctionPassAdaptor::PassConceptT>(
-          new PassModelT(std::forward<MachineFunctionPassT>(Pass))));
+      PassModelT::create(std::move(Pass)));
 }
 
 template <>

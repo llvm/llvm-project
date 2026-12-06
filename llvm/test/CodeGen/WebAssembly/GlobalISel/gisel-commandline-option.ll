@@ -15,18 +15,21 @@
 ; RUN:   | FileCheck %s --check-prefixes=DISABLED
 
 ; ENABLED:       IRTranslator
-; ENABLED-O0-NEXT:  Analysis containing CSE Info
 ; ENABLED-NEXT:  Analysis for ComputingKnownBits
+; ENABLED-O0-NEXT:  WebAssemblyO0PreLegalizerCombiner
 ; ENABLED-O1-NEXT:  MachineDominator Tree Construction
 ; ENABLED-O1-NEXT:  Analysis containing CSE Info
 ; ENABLED-O1-NEXT:  WebAssemblyPreLegalizerCombiner
+; ENABLED-NEXT:  Localizer
+; ENABLED-NEXT:  Analysis containing CSE Info
+; ENABLED-NEXT:  Analysis for ComputingKnownBits
 ; ENABLED-NEXT:  Legalizer
 ; ENABLED-O1-NEXT:  MachineDominator Tree Construction
 ; ENABLED-O1-NEXT:  WebAssemblyPostLegalizerCombiner
 ; ENABLED-NEXT:  RegBankSelect
 ; ENABLED-NEXT:  Analysis for ComputingKnownBits
 ; ENABLED-O1-NEXT:  Dominator Tree Construction
-; ENABLED-O1-NEXT:  Natural Loop Information
+; ENABLED-O1-NEXT:  Cycle Info Analysis
 ; ENABLED-O1-NEXT:  Lazy Branch Probability Analysis
 ; ENABLED-O1-NEXT:  Lazy Block Frequency Analysis
 ; ENABLED-NEXT:  InstructionSelect
