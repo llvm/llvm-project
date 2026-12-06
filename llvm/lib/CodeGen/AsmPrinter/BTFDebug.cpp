@@ -10,10 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "BTFDebug.h"
-#include "BPF.h"
-#include "BPFCORE.h"
-#include "MCTargetDesc/BPFMCTargetDesc.h"
+#include "llvm/CodeGen/BTFDebug.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/SmallVector.h"
@@ -21,238 +18,37 @@
 #include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/BinaryFormat/ELF.h"
 #include "llvm/CodeGen/AsmPrinter.h"
-#include "llvm/CodeGen/MachineFrameInfo.h"
+#include "llvm/CodeGen/BTFUtils.h"
 #include "llvm/CodeGen/MachineModuleInfo.h"
 #include "llvm/CodeGen/MachineOperand.h"
-#include "llvm/CodeGen/TargetRegisterInfo.h"
-#include "llvm/CodeGen/TargetSubtargetInfo.h"
 #include "llvm/IR/Module.h"
 #include "llvm/MC/MCContext.h"
 #include "llvm/MC/MCObjectFileInfo.h"
 #include "llvm/MC/MCSectionELF.h"
 #include "llvm/MC/MCStreamer.h"
-#include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/LineIterator.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Target/TargetLoweringObjectFile.h"
+#include "llvm/Target/TargetMachine.h"
 #include <optional>
 
 using namespace llvm;
-
-#define DEBUG_TYPE "btf-debug"
-
-#define GET_CC_REGISTER_LISTS
-#include "BPFGenCallingConv.inc"
 
 static const char *BTFKindStr[] = {
 #define HANDLE_BTF_KIND(ID, NAME) "BTF_KIND_" #NAME,
 #include "llvm/DebugInfo/BTF/BTF.def"
 };
 
-static const DIType *tryRemoveAtomicType(const DIType *Ty) {
+const DIType *BTFDebug::tryRemoveAtomicType(const DIType *Ty) {
   if (!Ty)
     return Ty;
   auto DerivedTy = dyn_cast<DIDerivedType>(Ty);
   if (DerivedTy && DerivedTy->getTag() == dwarf::DW_TAG_atomic_type)
     return DerivedTy->getBaseType();
   return Ty;
-}
-
-static const DIType *stripDITypeAttributes(const DIType *Ty) {
-  while (const auto *DTy = dyn_cast_or_null<DIDerivedType>(Ty)) {
-    switch (DTy->getTag()) {
-    case dwarf::DW_TAG_atomic_type:
-    case dwarf::DW_TAG_const_type:
-    case dwarf::DW_TAG_restrict_type:
-    case dwarf::DW_TAG_typedef:
-    case dwarf::DW_TAG_volatile_type:
-      Ty = DTy->getBaseType();
-      break;
-    default:
-      return Ty;
-    }
-  }
-  return Ty;
-}
-
-static bool sourceArgMatchesIRType(const DIType *SourceTy, Type *IRTy) {
-  SourceTy = stripDITypeAttributes(SourceTy);
-
-  // All pointers are opaque in LLVM IR, so any source-level pointer matches any
-  // IR pointer regardless of pointee type.
-  if (const auto *DTy = dyn_cast<DIDerivedType>(SourceTy))
-    return DTy->getTag() == dwarf::DW_TAG_pointer_type && IRTy->isPointerTy();
-
-  if (const auto *BTy = dyn_cast<DIBasicType>(SourceTy)) {
-    uint64_t SizeInBits = BTy->getSizeInBits();
-    if (BTy->getEncoding() == dwarf::DW_ATE_float)
-      return IRTy->isFloatingPointTy() &&
-             IRTy->getPrimitiveSizeInBits() == SizeInBits;
-    // _Bool is 8 bits in DWARF/source but lowered to i1 in LLVM IR.
-    if (BTy->getEncoding() == dwarf::DW_ATE_boolean && IRTy->isIntegerTy(1))
-      return true;
-    return IRTy->isIntegerTy(SizeInBits);
-  }
-
-  const auto *CTy = dyn_cast<DICompositeType>(SourceTy);
-  if (!CTy)
-    return false;
-
-  switch (CTy->getTag()) {
-  case dwarf::DW_TAG_enumeration_type:
-    return IRTy->isIntegerTy(CTy->getSizeInBits());
-  default:
-    return false;
-  }
-}
-
-/// Collect the physical register each source argument lives in by scanning
-/// DBG_VALUE instructions in the entry block.  A DBG_VALUE is only recorded
-/// when its register either (a) has not been redefined by any preceding
-/// non-debug instruction (i.e. it still holds the caller-passed value), or
-/// (b) was most recently loaded from the stack via $r11 (a stack-passed
-/// argument beyond the first five register args). For each argument only the
-/// first eligible DBG_VALUE is recorded, since that is its entry location.
-///
-/// There is another case where DBG_VALUE is not emitted due to
-/// AssignmentTrackingAnalysis which determines that a variable is
-/// always stack-homed, and describes the variable via MachineFunction's
-/// VariableDbgInfo (setVariableDbgInfo with a frame index). To recover the
-/// register for those arguments, we also track stores of un-redefined physical
-/// registers to stack frame objects during the entry-block walk (using
-/// MachineMemOperands to identify the target frame index), then match them
-/// against VariableDbgInfo entries after the scan.
-static SmallVector<std::pair<uint32_t, Register>, 8>
-collectNocallEntryArgRegs(const MachineFunction &MF) {
-  SmallDenseMap<uint32_t, Register> EntryRegMap;
-  const DISubprogram *SP = MF.getFunction().getSubprogram();
-  SmallDenseSet<Register> DefinedRegs, StackLoadRegs;
-
-  // Build a reverse map from IR alloca to frame index so we can
-  // identify which frame object a store targets via its MachineMemOperand.
-  const MachineFrameInfo &MFI = MF.getFrameInfo();
-  SmallDenseMap<const Value *, int> AllocaToFI;
-  for (int I = 0, N = MFI.getObjectIndexEnd(); I < N; ++I)
-    if (const AllocaInst *AI = MFI.getObjectAllocation(I))
-      AllocaToFI[AI] = I;
-
-  // Maps frame index → first physical register stored there before
-  // that register is redefined.
-  SmallDenseMap<int, Register> FrameIndexToReg;
-
-  for (const MachineInstr &MI : MF.front()) {
-    if (MI.isDebugValue()) {
-      // Skip indirect DBG_VALUEs — the register is a base address for a
-      // memory location, not the argument value itself.
-      if (MI.isIndirectDebugValue())
-        continue;
-
-      const DILocalVariable *DV = MI.getDebugVariable();
-      if (!DV || !DV->getArg() || DV->getScope()->getSubprogram() != SP)
-        continue;
-
-      uint32_t Arg = DV->getArg();
-      const MachineOperand &MO = MI.getDebugOperand(0);
-      if (!MO.isReg() || !MO.getReg().isPhysical())
-        continue;
-
-      if (!DefinedRegs.contains(MO.getReg()) ||
-          StackLoadRegs.contains(MO.getReg()))
-        EntryRegMap.try_emplace(Arg, MO.getReg());
-      continue;
-    }
-
-    // Track stores of unredefined physical registers to stack frame
-    // objects.  Use MachineMemOperands to identify the target frame
-    // index rather than assuming a particular addressing mode.
-    if (MI.mayStore() && !MI.isCall() && MI.getOperand(0).isReg()) {
-      Register SrcReg = MI.getOperand(0).getReg();
-      if (SrcReg.isPhysical() && !DefinedRegs.contains(SrcReg)) {
-        for (const MachineMemOperand *MMO : MI.memoperands()) {
-          const Value *V = MMO->getValue();
-          if (!V)
-            continue;
-          auto It = AllocaToFI.find(V);
-          if (It != AllocaToFI.end())
-            FrameIndexToReg.try_emplace(It->second, SrcReg);
-        }
-      }
-    }
-
-    for (const MachineOperand &MO : MI.operands())
-      if (MO.isReg() && MO.isDef() && MO.getReg().isPhysical()) {
-        DefinedRegs.insert(MO.getReg());
-        StackLoadRegs.erase(MO.getReg());
-      }
-
-    // Detect stack argument loads: $rX = LDD $r11, offset.
-    if (MI.getOpcode() == BPF::LDD && MI.getOperand(1).getReg() == BPF::R11)
-      StackLoadRegs.insert(MI.getOperand(0).getReg());
-  }
-
-  // Check VariableDbgInfo for args that AssignmentTrackingAnalysis described
-  // via setVariableDbgInfo (single-loc stack-homed variables) rather than
-  // DBG_VALUE instructions.
-  for (const auto &VI : MF.getVariableDbgInfo()) {
-    if (!VI.Var || !VI.Var->getArg() || !VI.inStackSlot())
-      continue;
-    if (VI.Var->getScope()->getSubprogram() != SP)
-      continue;
-    uint32_t Arg = VI.Var->getArg();
-    if (EntryRegMap.count(Arg))
-      continue;
-    auto It = FrameIndexToReg.find(VI.getStackSlot());
-    if (It != FrameIndexToReg.end())
-      EntryRegMap[Arg] = It->second;
-  }
-
-  SmallVector<std::pair<uint32_t, Register>, 8> AliveArgs(EntryRegMap.begin(),
-                                                          EntryRegMap.end());
-  llvm::sort(AliveArgs, llvm::less_first());
-  return AliveArgs;
-}
-
-/// Check whether the optimized IR signature matches the surviving source
-/// arguments precisely enough to emit a filtered BTF prototype.
-/// Requires exact IR/source arg count match, matching types, and correct
-/// BPF register order (R1..R5) for register args.
-static bool canUseNocallOptimizedSignature(
-    const MachineFunction &MF, DITypeArray Elements,
-    ArrayRef<std::pair<uint32_t, Register>> AliveArgs,
-    const TargetRegisterInfo &TRI) {
-  if (MF.getFunction().arg_size() != AliveArgs.size()) {
-    LLVM_DEBUG(dbgs() << "BTF skip " << MF.getName() << ": IR arg count ("
-                      << MF.getFunction().arg_size() << ") != alive arg count ("
-                      << AliveArgs.size() << ")\n");
-    return false;
-  }
-
-  auto ArgIt = MF.getFunction().arg_begin();
-  for (unsigned I = 0, N = AliveArgs.size(); I < N; ++I, ++ArgIt) {
-    auto [ArgNo, Reg] = AliveArgs[I];
-    if (!sourceArgMatchesIRType(Elements[ArgNo], ArgIt->getType())) {
-      LLVM_DEBUG(dbgs() << "BTF skip " << MF.getName()
-                        << ": type mismatch for source arg " << ArgNo
-                        << " at IR position " << I << "\n");
-      return false;
-    }
-
-    if (I >= std::size(CC_BPF64_ArgRegs))
-      continue;
-
-    int DwarfReg = TRI.getDwarfRegNum(Reg, false);
-    if (DwarfReg != static_cast<int>(I + 1)) {
-      LLVM_DEBUG(dbgs() << "BTF skip " << MF.getName() << ": arg " << ArgNo
-                        << " in DWARF reg " << DwarfReg << ", expected "
-                        << (I + 1) << "\n");
-      return false;
-    }
-  }
-
-  return true;
 }
 
 /// Emit a BTF common type.
@@ -337,7 +133,7 @@ void BTFTypeDerived::completeType(BTFDebug &BDebug) {
     return;
 
   // A pointer, qualifier, or typedef can refer to void.
-  const DIType *Base = tryRemoveAtomicType(DTy->getBaseType());
+  const DIType *Base = BTFDebug::tryRemoveAtomicType(DTy->getBaseType());
   BTFType.Type = Base ? BDebug.getTypeId(Base) : 0;
 }
 
@@ -572,7 +368,7 @@ void BTFTypeStruct::completeType(BTFDebug &BDebug) {
       } else {
         BTFMember.Offset = DDTy->getOffsetInBits();
       }
-      const auto *BaseTy = tryRemoveAtomicType(DDTy->getBaseType());
+      const auto *BaseTy = BTFDebug::tryRemoveAtomicType(DDTy->getBaseType());
       BTFMember.Type = BDebug.getTypeId(BaseTy);
       break;
     }
@@ -629,14 +425,14 @@ void BTFTypeFuncProto::completeType(BTFDebug &BDebug) {
   if (VoidReturn) {
     BTFType.Type = 0;
   } else {
-    auto RetType = tryRemoveAtomicType(Elements[0]);
+    auto RetType = BTFDebug::tryRemoveAtomicType(Elements[0]);
     BTFType.Type = RetType ? BDebug.getTypeId(RetType) : 0;
   }
   BTFType.NameOff = 0;
 
   auto EmitParam = [&](uint32_t I) {
     struct BTF::BTFParam Param;
-    auto Element = tryRemoveAtomicType(Elements[I]);
+    auto Element = BTFDebug::tryRemoveAtomicType(Elements[I]);
     if (Element) {
       auto It = FuncArgNames.find(I);
       Param.NameOff =
@@ -780,7 +576,8 @@ void BTFTypeTypeTag::completeType(BTFDebug &BDebug) {
   IsCompleted = true;
   BTFType.NameOff = BDebug.addString(Tag);
   if (DTy) {
-    const DIType *ResolvedType = tryRemoveAtomicType(DTy->getBaseType());
+    const DIType *ResolvedType =
+        BTFDebug::tryRemoveAtomicType(DTy->getBaseType());
     if (!ResolvedType)
       BTFType.Type = 0;
     else
@@ -804,8 +601,7 @@ uint32_t BTFStringTable::addString(StringRef S) {
 
 BTFDebug::BTFDebug(AsmPrinter *AP)
     : DebugHandlerBase(AP), OS(*Asm->OutStreamer), SkipInstruction(false),
-      LineInfoGenerated(false), SecNameOff(0), ArrayIndexTypeId(0),
-      MapDefNotCollected(true) {
+      LineInfoGenerated(false), SecNameOff(0), ArrayIndexTypeId(0) {
   addString("\0");
 }
 
@@ -1312,55 +1108,6 @@ void BTFDebug::visitTypeEntry(const DIType *Ty) {
   visitTypeEntry(Ty, TypeId, false, false);
 }
 
-void BTFDebug::visitMapDefType(const DIType *Ty, uint32_t &TypeId) {
-  if (!Ty || DIToIdMap.find(Ty) != DIToIdMap.end()) {
-    TypeId = DIToIdMap[Ty];
-    return;
-  }
-
-  uint32_t TmpId;
-  switch (Ty->getTag()) {
-  case dwarf::DW_TAG_typedef:
-  case dwarf::DW_TAG_const_type:
-  case dwarf::DW_TAG_volatile_type:
-  case dwarf::DW_TAG_restrict_type:
-  case dwarf::DW_TAG_pointer_type:
-    visitMapDefType(dyn_cast<DIDerivedType>(Ty)->getBaseType(), TmpId);
-    break;
-  case dwarf::DW_TAG_array_type:
-    // Visit nested map array and jump to the element type
-    visitMapDefType(dyn_cast<DICompositeType>(Ty)->getBaseType(), TmpId);
-    break;
-  case dwarf::DW_TAG_structure_type: {
-    // Visit all struct members to ensure their types are visited.
-    const auto *CTy = cast<DICompositeType>(Ty);
-    const DINodeArray Elements = CTy->getElements();
-    for (const auto *Element : Elements) {
-      const auto *MemberType = cast<DIDerivedType>(Element);
-      const DIType *MemberBaseType = MemberType->getBaseType();
-      // If the member is a composite type, that may indicate the currently
-      // visited composite type is a wrapper, and the member represents the
-      // actual map definition.
-      // In that case, visit the member with `visitMapDefType` instead of
-      // `visitTypeEntry`, treating it specifically as a map definition rather
-      // than as a regular composite type.
-      const auto *MemberCTy = dyn_cast<DICompositeType>(MemberBaseType);
-      if (MemberCTy) {
-        visitMapDefType(MemberBaseType, TmpId);
-      } else {
-        visitTypeEntry(MemberBaseType);
-      }
-    }
-    break;
-  }
-  default:
-    break;
-  }
-
-  // Visit this type, struct or a const/typedef/volatile/restrict type
-  visitTypeEntry(Ty, TypeId, false, false);
-}
-
 /// Read file contents from the actual file or from the source
 std::string BTFDebug::populateFileContent(const DIFile *File) {
   std::string FileName;
@@ -1563,30 +1310,6 @@ void BTFDebug::beginFunctionImpl(const MachineFunction *MF) {
   }
   SkipInstruction = false;
 
-  // Collect MapDef types. Map definition needs to collect
-  // pointee types. Do it first. Otherwise, for the following
-  // case:
-  //    struct m { ...};
-  //    struct t {
-  //      struct m *key;
-  //    };
-  //    foo(struct t *arg);
-  //
-  //    struct mapdef {
-  //      ...
-  //      struct m *key;
-  //      ...
-  //    } __attribute__((section(".maps"))) hash_map;
-  //
-  // If subroutine foo is traversed first, a type chain
-  // "ptr->struct m(fwd)" will be created and later on
-  // when traversing mapdef, since "ptr->struct m" exists,
-  // the traversal of "struct m" will be omitted.
-  if (MapDefNotCollected) {
-    processGlobals(true);
-    MapDefNotCollected = false;
-  }
-
   // Collect all types locally referenced in this function.
   // Use RetainedNodes so we can collect all argument names
   // even if the argument is not used.
@@ -1602,57 +1325,13 @@ void BTFDebug::beginFunctionImpl(const MachineFunction *MF) {
     }
   }
 
-  // Construct subprogram func proto type.
-  uint32_t ProtoTypeId, FuncTypeId;
-  uint8_t Scope = SP->isLocalToUnit() ? BTF::FUNC_STATIC : BTF::FUNC_GLOBAL;
-  bool IsNocall = SP->getType()->getCC() == dwarf::DW_CC_nocall;
-  bool UseFilteredParams = false;
-  bool VoidReturn = MF->getFunction().getReturnType()->isVoidTy();
-
-  if (IsNocall) {
-    // For DW_CC_nocall functions, try to build a FUNC_PROTO reflecting
-    // the true ABI: only parameters that survived optimization and whose
-    // first 5 arguments map to the correct BPF registers (R1-R5).
-    const TargetRegisterInfo *TRI = MF->getSubtarget().getRegisterInfo();
-    DITypeArray Elements = SP->getType()->getTypeArray();
-
-    SmallVector<std::pair<uint32_t, Register>, 8> AliveArgs =
-        collectNocallEntryArgRegs(*MF);
-
-    UseFilteredParams =
-        canUseNocallOptimizedSignature(*MF, Elements, AliveArgs, *TRI);
-
-    if (UseFilteredParams) {
-      SmallVector<uint32_t, 8> AliveParamIndices;
-      SmallDenseMap<uint32_t, uint32_t> ArgIndexMap;
-      for (auto [I, ArgReg] : llvm::enumerate(AliveArgs)) {
-        AliveParamIndices.push_back(ArgReg.first);
-        ArgIndexMap[ArgReg.first] = I;
-      }
-
-      if (!VoidReturn)
-        visitTypeEntry(Elements[0]);
-      for (uint32_t ArgNo : AliveParamIndices)
-        visitTypeEntry(Elements[ArgNo]);
-
-      auto TypeEntry = std::make_unique<BTFTypeFuncProto>(
-          SP->getType(), AliveParamIndices.size(), FuncArgNames, true,
-          AliveParamIndices, VoidReturn);
-      ProtoTypeId = addType(std::move(TypeEntry));
-      FuncTypeId = processDISubprogram(SP, ProtoTypeId, Scope, &ArgIndexMap);
-    }
-  }
-
-  if (!UseFilteredParams) {
-    // Fall back to the full source prototype, still voiding the return
-    // type if compiler removed it.
-    visitSubroutineType(SP->getType(), true, FuncArgNames, ProtoTypeId,
-                        VoidReturn);
-    FuncTypeId = processDISubprogram(SP, ProtoTypeId, Scope);
-  }
+  uint32_t FuncTypeId = processFunctionType(MF, SP, FuncArgNames);
 
   for (const auto &TypeEntry : TypeEntries)
     TypeEntry->completeType(*this);
+
+  if (!shouldEmitBTFExt())
+    return;
 
   // Construct funcinfo and the first lineinfo for the function.
   MCSymbol *FuncLabel = Asm->getFunctionBegin();
@@ -1665,7 +1344,19 @@ void BTFDebug::beginFunctionImpl(const MachineFunction *MF) {
   } else {
     SecNameOff = addString(".text");
   }
-  FuncInfoTable[SecNameOff].push_back(FuncInfo);
+  if (FuncTypeId)
+    FuncInfoTable[SecNameOff].push_back(FuncInfo);
+}
+
+uint32_t BTFDebug::processFunctionType(
+    const MachineFunction *MF, const DISubprogram *SP,
+    const SmallDenseMap<uint32_t, StringRef> &FuncArgNames) {
+  uint32_t ProtoTypeId = 0;
+  visitSubroutineType(SP->getType(), true, FuncArgNames, ProtoTypeId);
+  if (!ProtoTypeId)
+    return 0;
+  uint8_t Scope = SP->isLocalToUnit() ? BTF::FUNC_STATIC : BTF::FUNC_GLOBAL;
+  return processDISubprogram(SP, ProtoTypeId, Scope);
 }
 
 void BTFDebug::endFunctionImpl(const MachineFunction *MF) {
@@ -1682,52 +1373,6 @@ unsigned BTFDebug::populateType(const DIType *Ty) {
   for (const auto &TypeEntry : TypeEntries)
     TypeEntry->completeType(*this);
   return Id;
-}
-
-/// Generate a struct member field relocation.
-void BTFDebug::generatePatchImmReloc(const MCSymbol *ORSym, uint32_t RootId,
-                                     const GlobalVariable *GVar, bool IsAma) {
-  BTFFieldReloc FieldReloc;
-  FieldReloc.Label = ORSym;
-  FieldReloc.TypeID = RootId;
-
-  if (IsAma) {
-    auto Reloc = BPFCoreSharedInfo::AmaRelocation::decode(GVar->getName());
-    FieldReloc.OffsetNameOff = addString(Reloc.AccessString);
-    FieldReloc.RelocKind = Reloc.Kind;
-    PatchImms[GVar] = {Reloc.PatchImm, Reloc.Kind};
-  } else {
-    StringRef RelocStr = GVar->getName().split('$').second;
-    FieldReloc.OffsetNameOff = addString("0");
-    FieldReloc.RelocKind = std::stoull(std::string(RelocStr));
-    PatchImms[GVar] = std::make_pair(RootId, FieldReloc.RelocKind);
-  }
-  FieldRelocTable[SecNameOff].push_back(FieldReloc);
-}
-
-void BTFDebug::processGlobalValue(const MachineOperand &MO) {
-  // check whether this is a candidate or not
-  if (MO.isGlobal()) {
-    const GlobalValue *GVal = MO.getGlobal();
-    auto *GVar = dyn_cast<GlobalVariable>(GVal);
-    if (!GVar) {
-      // Not a global variable. Maybe an extern function reference.
-      processFuncPrototypes(dyn_cast<Function>(GVal));
-      return;
-    }
-
-    if (!GVar->hasAttribute(BPFCoreSharedInfo::AmaAttr) &&
-        !GVar->hasAttribute(BPFCoreSharedInfo::TypeIdAttr))
-      return;
-
-    MCSymbol *ORSym = OS.getContext().createTempSymbol();
-    OS.emitLabel(ORSym);
-
-    MDNode *MDN = GVar->getMetadata(LLVMContext::MD_preserve_access_index);
-    uint32_t RootId = populateType(dyn_cast<DIType>(MDN));
-    generatePatchImmReloc(ORSym, RootId, GVar,
-                          GVar->hasAttribute(BPFCoreSharedInfo::AmaAttr));
-  }
 }
 
 void BTFDebug::beginInstruction(const MachineInstr *MI) {
@@ -1754,35 +1399,12 @@ void BTFDebug::beginInstruction(const MachineInstr *MI) {
     }
   }
 
-  if (MI->getOpcode() == BPF::LD_imm64) {
-    // If the insn is "r2 = LD_imm64 @<an AmaAttr global>",
-    // add this insn into the .BTF.ext FieldReloc subsection.
-    // Relocation looks like:
-    //  . SecName:
-    //    . InstOffset
-    //    . TypeID
-    //    . OffSetNameOff
-    //    . RelocType
-    // Later, the insn is replaced with "r2 = <offset>"
-    // where "<offset>" equals to the offset based on current
-    // type definitions.
-    //
-    // If the insn is "r2 = LD_imm64 @<an TypeIdAttr global>",
-    // The LD_imm64 result will be replaced with a btf type id.
-    processGlobalValue(MI->getOperand(1));
-  } else if (MI->getOpcode() == BPF::CORE_LD64 ||
-             MI->getOpcode() == BPF::CORE_LD32 ||
-             MI->getOpcode() == BPF::CORE_ST ||
-             MI->getOpcode() == BPF::CORE_SHIFT) {
-    // relocation insn is a load, store or shift insn.
-    processGlobalValue(MI->getOperand(3));
-  } else if (MI->getOpcode() == BPF::JAL) {
-    // check extern function references
-    const MachineOperand &MO = MI->getOperand(0);
-    if (MO.isGlobal()) {
-      processFuncPrototypes(dyn_cast<Function>(MO.getGlobal()));
-    }
-  }
+  // Let subclasses process target-specific instructions before line info,
+  // to preserve string table ordering (type names before file paths).
+  processBeginInstruction(MI);
+
+  if (!shouldEmitBTFExt())
+    return;
 
   if (!CurMI) // no debug info
     return;
@@ -1816,7 +1438,7 @@ void BTFDebug::beginInstruction(const MachineInstr *MI) {
   PrevInstLoc = DL;
 }
 
-void BTFDebug::processGlobals(bool ProcessingMapDef) {
+void BTFDebug::processGlobals() {
   // Collect all types referenced by globals.
   const Module *M = MMI->getModule();
   for (const GlobalVariable &Global : M->globals()) {
@@ -1837,7 +1459,7 @@ void BTFDebug::processGlobals(bool ProcessingMapDef) {
       SecName = Sec->getName();
     }
 
-    if (ProcessingMapDef != SecName.starts_with(".maps"))
+    if (shouldSkipGlobalSection(SecName))
       continue;
 
     // Create a .rodata datasec if the global variable is an initialized
@@ -1863,12 +1485,8 @@ void BTFDebug::processGlobals(bool ProcessingMapDef) {
     DIGlobalVariable *DIGlobal = nullptr;
     for (auto *GVE : GVs) {
       DIGlobal = GVE->getVariable();
-      if (SecName.starts_with(".maps"))
-        visitMapDefType(DIGlobal->getType(), GVTypeId);
-      else {
-        const DIType *Ty = tryRemoveAtomicType(DIGlobal->getType());
-        visitTypeEntry(Ty, GVTypeId, false, false);
-      }
+      const DIType *Ty = tryRemoveAtomicType(DIGlobal->getType());
+      visitTypeEntry(Ty, GVTypeId, false, false);
       break;
     }
 
@@ -1942,69 +1560,6 @@ void BTFDebug::processGlobalInitializer(const Constant *C) {
   }
 }
 
-/// Emit proper patchable instructions.
-bool BTFDebug::InstLower(const MachineInstr *MI, MCInst &OutMI) {
-  if (MI->getOpcode() == BPF::LD_imm64) {
-    const MachineOperand &MO = MI->getOperand(1);
-    if (MO.isGlobal()) {
-      const GlobalValue *GVal = MO.getGlobal();
-      auto *GVar = dyn_cast<GlobalVariable>(GVal);
-      if (GVar) {
-        if (!GVar->hasAttribute(BPFCoreSharedInfo::AmaAttr) &&
-            !GVar->hasAttribute(BPFCoreSharedInfo::TypeIdAttr))
-          return false;
-
-        // Emit "mov ri, <imm>"
-        auto [Imm, Reloc] = PatchImms[GVar];
-        Register Reg = MI->getOperand(0).getReg();
-        StringRef Imm32 =
-            GVar->getAttribute(BPFCoreSharedInfo::EnumValueImm32Attr)
-                .getValueAsString();
-        if (Imm32 == "unsigned") {
-          // Emit "w = <imm>", which zero-extends the immediate.
-          OutMI.setOpcode(BPF::MOV_ri_32);
-          Reg = MI->getMF()->getSubtarget().getRegisterInfo()->getSubReg(
-              Reg, BPF::sub_32);
-        } else if (Imm32 == "signed") {
-          // Emit "r = <imm>", which sign-extends the immediate.
-          OutMI.setOpcode(BPF::MOV_ri);
-        } else if (Reloc == BTF::ENUM_VALUE_EXISTENCE ||
-                   Reloc == BTF::ENUM_VALUE ||
-                   Reloc == BTF::BTF_TYPE_ID_LOCAL ||
-                   Reloc == BTF::BTF_TYPE_ID_REMOTE) {
-          OutMI.setOpcode(BPF::LD_imm64);
-        } else {
-          OutMI.setOpcode(BPF::MOV_ri);
-        }
-        OutMI.addOperand(MCOperand::createReg(Reg));
-        OutMI.addOperand(MCOperand::createImm(Imm));
-        return true;
-      }
-    }
-  } else if (MI->getOpcode() == BPF::CORE_LD64 ||
-             MI->getOpcode() == BPF::CORE_LD32 ||
-             MI->getOpcode() == BPF::CORE_ST ||
-             MI->getOpcode() == BPF::CORE_SHIFT) {
-    const MachineOperand &MO = MI->getOperand(3);
-    if (MO.isGlobal()) {
-      const GlobalValue *GVal = MO.getGlobal();
-      auto *GVar = dyn_cast<GlobalVariable>(GVal);
-      if (GVar && GVar->hasAttribute(BPFCoreSharedInfo::AmaAttr)) {
-        uint32_t Imm = PatchImms[GVar].first;
-        OutMI.setOpcode(MI->getOperand(1).getImm());
-        if (MI->getOperand(0).isImm())
-          OutMI.addOperand(MCOperand::createImm(MI->getOperand(0).getImm()));
-        else
-          OutMI.addOperand(MCOperand::createReg(MI->getOperand(0).getReg()));
-        OutMI.addOperand(MCOperand::createReg(MI->getOperand(2).getReg()));
-        OutMI.addOperand(MCOperand::createImm(Imm));
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
 void BTFDebug::processFuncPrototypes(const Function *F) {
   if (!F)
     return;
@@ -2020,6 +1575,8 @@ void BTFDebug::processFuncPrototypes(const Function *F) {
   uint32_t ProtoTypeId;
   const SmallDenseMap<uint32_t, StringRef> FuncArgNames;
   visitSubroutineType(SP->getType(), false, FuncArgNames, ProtoTypeId);
+  if (!ProtoTypeId)
+    return;
   uint32_t FuncId = processDISubprogram(SP, ProtoTypeId, BTF::FUNC_EXTERN);
 
   if (F->hasSection()) {
@@ -2035,21 +1592,8 @@ void BTFDebug::processFuncPrototypes(const Function *F) {
 }
 
 void BTFDebug::endModule() {
-  // Collect MapDef globals if not collected yet.
-  if (MapDefNotCollected) {
-    processGlobals(true);
-    MapDefNotCollected = false;
-  }
-
-  // Collect global types/variables except MapDef globals.
-  processGlobals(false);
-
-  // In case that BPF_TRAP usage is removed during machine-level optimization,
-  // generate btf for BPF_TRAP function here.
-  for (const Function &F : *MMI->getModule()) {
-    if (F.getName() == BPF_TRAP)
-      processFuncPrototypes(&F);
-  }
+  // Collect global types/variables.
+  processGlobals();
 
   for (auto &DataSec : DataSecEntries)
     addType(std::move(DataSec.second));
@@ -2086,11 +1630,12 @@ void BTFDebug::endModule() {
     }
   }
 
-  // Complete BTF type cross refereences.
+  // Complete BTF type cross references.
   for (const auto &TypeEntry : TypeEntries)
     TypeEntry->completeType(*this);
 
   // Emit BTF sections.
   emitBTFSection();
-  emitBTFExtSection();
+  if (shouldEmitBTFExt())
+    emitBTFExtSection();
 }
