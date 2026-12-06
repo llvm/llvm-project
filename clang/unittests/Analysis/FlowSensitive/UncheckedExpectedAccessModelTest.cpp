@@ -2134,4 +2134,55 @@ TEST_P(UncheckedExpectedAccessTest, CallThroughFunctionPointerUnchecked) {
   )");
 }
 
+// The framework creates no storage location for a call returning a reference if
+// the callee has no body.
+TEST_P(UncheckedExpectedAccessTest, CallReturningReference) {
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    int target($ns::expected<int, int> &(*fp)(), bool cond) {
+      auto e = fp();
+      if (cond) {
+        if (!e)
+          return 0;
+      }
+      if (cond)
+        return *e;
+      return 0;
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    $ns::expected<int, int> &get_ref();
+
+    int target(bool cond) {
+      auto e = get_ref();
+      if (cond) {
+        if (!e)
+          return 0;
+      }
+      if (cond)
+        return *e;
+      return 0;
+    }
+  )");
+}
+
+TEST_P(UncheckedExpectedAccessTest, CallReturningReferenceUnchecked) {
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    int target($ns::expected<int, int> &(*fp)(), bool cond) {
+      auto e = fp();
+      if (cond) {
+        if (!e)
+          return 0;
+      }
+      return *e; // [[unsafe]]
+    }
+  )");
+}
+
 } // namespace clang::dataflow::test
