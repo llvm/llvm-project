@@ -1921,7 +1921,10 @@ cc_library(
             "lib/TargetParser/Unix/*.inc",
         ]),
     }),
-    hdrs = glob(["include/llvm/TargetParser/*.h"]),
+    hdrs = glob([
+        "include/llvm/TargetParser/*.h",
+        "lib/TargetParser/*.h",
+    ]),
     copts = llvm_copts,
     includes = ["include"],
     textual_hdrs = [
