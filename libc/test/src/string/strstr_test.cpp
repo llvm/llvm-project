@@ -147,6 +147,21 @@ TEST(LlvmLibcStrStrTest, HighBitCharacters) {
             haystack + 3);
 }
 
+TEST(LlvmLibcStrStrTest, ShortNeedlesAndBoundaries) {
+  EXPECT_STREQ(LIBC_NAMESPACE::strstr("abacadae", "ae"), "ae");
+  EXPECT_EQ(LIBC_NAMESPACE::strstr("abacadae", "af"), nullptr);
+  EXPECT_STREQ(LIBC_NAMESPACE::strstr("aaabaaacaaad", "aad"), "aad");
+  EXPECT_EQ(LIBC_NAMESPACE::strstr("a", "ab"), nullptr);
+  EXPECT_EQ(LIBC_NAMESPACE::strstr("ab", "abc"), nullptr);
+  EXPECT_EQ(LIBC_NAMESPACE::strstr("abc", "abcd"), nullptr);
+  EXPECT_STREQ(LIBC_NAMESPACE::strstr("xxxx12345yyyy", "1234"), "12345yyyy");
+  EXPECT_STREQ(LIBC_NAMESPACE::strstr("xxxx12345yyyy", "12345"), "12345yyyy");
+  EXPECT_EQ(LIBC_NAMESPACE::strstr("xxxx12345yyyy", "12346"), nullptr);
+
+  constexpr char d2[] = {'x', 'a', '\0', 'a', 'b', '\0'};
+  EXPECT_EQ(LIBC_NAMESPACE::strstr(d2, "ab"), nullptr);
+}
+
 TEST(LlvmLibcStrStrTest, LazyChunkBoundariesAndRepetitiveInputs) {
   // Exercise NullTerminatedHaystack across initial (256), growth (1024), and
   // steady-state (2048) chunk boundaries as well as linear-time repetition.

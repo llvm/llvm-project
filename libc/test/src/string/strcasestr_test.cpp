@@ -66,6 +66,11 @@ TEST(LlvmLibcStrCaseStrTest, NonAlphaAndHighBitCharacters) {
 }
 
 TEST(LlvmLibcStrCaseStrTest, LazyChunkBoundariesAndRepetitiveInputs) {
+  EXPECT_STREQ(LIBC_NAMESPACE::strcasestr("aBaCaDaE", "Ae"), "aE");
+  EXPECT_EQ(LIBC_NAMESPACE::strcasestr("a", "Ab"), nullptr);
+  EXPECT_EQ(LIBC_NAMESPACE::strcasestr("aB", "AbC"), nullptr);
+  EXPECT_STREQ(LIBC_NAMESPACE::strcasestr("xXxX1a2B3yYy", "1A2b3"), "1a2B3yYy");
+
   constexpr size_t HAYSTACK_LEN = 3072;
   static char haystack[HAYSTACK_LEN + 1];
   for (size_t i = 0; i < HAYSTACK_LEN; ++i)

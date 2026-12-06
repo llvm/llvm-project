@@ -125,6 +125,7 @@ add_header_library(
     libc.hdr.types.size_t
     libc.src.__support.CPP.algorithm
     libc.src.__support.CPP.span
+    libc.src.__support.CPP.type_traits
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
     libc.src.string.string_utils
