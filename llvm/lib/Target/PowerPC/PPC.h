@@ -41,7 +41,6 @@ class ModulePass;
 #endif
   FunctionPass *createPPCLoopInstrFormPrepPass(PPCTargetMachine &TM);
 
-  /// Add implicit TOC register uses to instructions with @toc@l relocations.
   class PPCTOCRegDepsPass : public RequiredPassInfoMixin<PPCTOCRegDepsPass> {
   public:
     PreservedAnalyses run(MachineFunction &MF,
