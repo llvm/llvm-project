@@ -27,7 +27,6 @@
 #include "llvm/ADT/PostOrderIterator.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/ScopeExit.h"
-#include "llvm/ADT/SetOperations.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
@@ -54,10 +53,12 @@
 #include "llvm/IR/DebugLoc.h"
 #include "llvm/MC/MCSchedule.h"
 #include "llvm/Pass.h"
+#include "llvm/Support/BranchProbability.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
 #include <cassert>
 #include <iterator>
+#include <optional>
 #include <utility>
 
 using namespace llvm;
@@ -161,17 +162,133 @@ static void addInlineAsmBrTargets(const MachineInstr &MI, SetT &Targets) {
 
 /// Add the blocks that \p MBB goes to from \p I on to \p Targets: those that
 /// a branch or an INLINEASM_BR from \p I on goes to, and the block that \p MBB
-/// falls through to.
+/// falls through to. An indirect branch doesn't name the blocks it goes to, so
+/// it can go to any successor.
+template <typename SetT>
 static void addSuccessorsFrom(MachineBasicBlock &MBB,
                               MachineBasicBlock::instr_iterator I,
-                              SmallPtrSetImpl<MachineBasicBlock *> &Targets) {
-  for (const MachineInstr &MI : make_range(I, MBB.instr_end()))
+                              SetT &Targets) {
+  for (const MachineInstr &MI : make_range(I, MBB.instr_end())) {
+    if (MI.isIndirectBranch()) {
+      for (MachineBasicBlock *Succ : MBB.successors())
+        Targets.insert(Succ);
+      return;
+    }
+
     for (const MachineOperand &MO : MI.operands())
       if (MO.isMBB())
         Targets.insert(MO.getMBB());
+  }
 
   if (MachineBasicBlock *FallThrough = MBB.getFallThrough())
     Targets.insert(FallThrough);
+}
+
+/// Find the blocks that a path may enter without the copied EFLAGS, or without
+/// the condition registers made from them at \p TestPos.
+///
+/// The walk over the uses follows the copied EFLAGS forward from the copy and
+/// checks that the test block dominates each block it reaches. That's enough
+/// when a block can only be left from its end. An INLINEASM_BR leaves its
+/// block from the middle, though, so a block that the test block dominates
+/// may still be entered along a path that skipped the test, or that brings
+/// other EFLAGS in around the copy. Merging those would need a PHI.
+///
+/// This is a forward dataflow over \p MF. \p TestPos and \p CopyI put the
+/// copied EFLAGS in place, and any other def of EFLAGS replaces them. A block
+/// is entered with them only if every edge into it carries them, including an
+/// INLINEASM_BR's edge from the middle of its block. The entry block, EH pads,
+/// and the test block itself are entered from places that don't have them.
+static SmallPtrSet<MachineBasicBlock *, 16>
+findBlocksEnteredWithoutCopy(MachineFunction &MF, MachineBasicBlock &TestMBB,
+                             MachineBasicBlock::instr_iterator TestPos,
+                             const MachineInstr &CopyI,
+                             const TargetRegisterInfo &TRI) {
+  SmallPtrSet<MachineBasicBlock *, 16> WithoutCopy;
+  WithoutCopy.insert(&MF.front());
+  WithoutCopy.insert(&TestMBB);
+
+  // Assume every other block is entered with the copied EFLAGS, and scan each
+  // one for edges that don't carry them. A block found to be entered without
+  // them is scanned again, as its edges may not carry them anymore either.
+  SmallSetVector<MachineBasicBlock *, 16> Worklist;
+  for (MachineBasicBlock *MBB : depth_first(&MF)) {
+    if (MBB->isEHPad())
+      WithoutCopy.insert(MBB);
+    Worklist.insert(MBB);
+  }
+
+  auto EnterWithoutCopy = [&](MachineBasicBlock *MBB) {
+    if (WithoutCopy.insert(MBB).second)
+      Worklist.insert(MBB);
+  };
+
+  while (!Worklist.empty()) {
+    MachineBasicBlock &MBB = *Worklist.pop_back_val();
+    bool HasCopy = !WithoutCopy.contains(&MBB);
+    for (MachineInstr &MI : MBB.instrs()) {
+      if (&MBB == &TestMBB && MI.getIterator() == TestPos)
+        HasCopy = true;
+
+      if (&MI == &CopyI)
+        HasCopy = true;
+      else if (MI.modifiesRegister(X86::EFLAGS, &TRI))
+        HasCopy = false;
+
+      if (!HasCopy && MI.getOpcode() == TargetOpcode::INLINEASM_BR)
+        for (const MachineOperand &MO : MI.operands())
+          if (MO.isMBB())
+            EnterWithoutCopy(MO.getMBB());
+    }
+
+    if (&MBB == &TestMBB && TestPos == MBB.instr_end())
+      HasCopy = true;
+
+    if (!HasCopy) {
+      SmallPtrSet<MachineBasicBlock *, 4> EndSuccs;
+      addSuccessorsFrom(MBB, MBB.getFirstInstrTerminator(), EndSuccs);
+      for (MachineBasicBlock *Succ : EndSuccs)
+        EnterWithoutCopy(Succ);
+    }
+  }
+
+  return WithoutCopy;
+}
+
+/// Keep EFLAGS live out of \p MBB when an INLINEASM_BR in it has an indirect
+/// target that reads them as a live-in.
+///
+/// The asm branches to its indirect targets from the middle of the block, but
+/// MIR can't say a register is live out of the middle of a block, so the
+/// target's live-in needs EFLAGS live at the end of the asm's block instead.
+/// Lowering a copy can end that: erasing the copy that put the EFLAGS back
+/// after a clobber leaves the clobber's dead def last, and a rewritten use
+/// kills the EFLAGS it reads. Undo both for the last def and the uses after
+/// it.
+static void keepEFLAGSLiveOutForIndirectTargets(MachineBasicBlock &MBB,
+                                                const TargetRegisterInfo &TRI) {
+  if (!MBB.mayHaveInlineAsmBr())
+    return;
+
+  SmallPtrSet<MachineBasicBlock *, 2> Targets;
+  for (const MachineInstr &MI : MBB.instrs())
+    addInlineAsmBrTargets(MI, Targets);
+
+  if (none_of(Targets, [](const MachineBasicBlock *Target) {
+        return Target->isLiveIn(X86::EFLAGS);
+      }))
+    return;
+
+  for (MachineInstr &MI : llvm::reverse(MBB.instrs())) {
+    MI.clearRegisterKills(X86::EFLAGS, &TRI);
+    if (!MI.modifiesRegister(X86::EFLAGS, &TRI))
+      continue;
+
+    // A call's register mask clobbers EFLAGS without a def to keep live.
+    if (MachineOperand *Def = MI.findRegisterDefOperand(X86::EFLAGS, &TRI))
+      Def->setIsDead(false);
+    return;
+  }
 }
 
 static MachineBasicBlock &splitBlock(MachineBasicBlock &MBB,
@@ -255,9 +372,11 @@ static MachineBasicBlock &splitBlock(MachineBasicBlock &MBB,
 
   // Now replace all of the moved successors in the original block with the new
   // block. This will merge their probabilities. MBB keeps its edge to an
-  // indirect target that the new block also branches to, and gains one to the
-  // new block.
+  // indirect target that the new block also branches to, and the edge to the
+  // new block gets that target's probability added in too, whatever order the
+  // successors are in.
   bool KeptAsmTarget = false;
+  BranchProbability KeptAsmTargetProb = BranchProbability::getZero();
   for (MachineBasicBlock *Succ : NewMBB.successors()) {
     if (Succ == &UnsplitSucc)
       continue;
@@ -268,13 +387,18 @@ static MachineBasicBlock &splitBlock(MachineBasicBlock &MBB,
     }
 
     KeptAsmTarget = true;
-    if (!MBB.isSuccessor(&NewMBB))
-      MBB.addSuccessor(&NewMBB,
-                       MBB.getSuccProbability(find(MBB.successors(), Succ)));
+    KeptAsmTargetProb += MBB.getSuccProbability(find(MBB.successors(), Succ));
   }
 
-  if (KeptAsmTarget)
+  if (KeptAsmTarget) {
+    auto NewSI = find(MBB.successors(), &NewMBB);
+    if (NewSI == MBB.succ_end())
+      MBB.addSuccessor(&NewMBB, KeptAsmTargetProb);
+    else
+      MBB.setSuccProbability(NewSI,
+                             MBB.getSuccProbability(NewSI) + KeptAsmTargetProb);
     MBB.normalizeSuccProbs();
+  }
 
   // We should always end up replacing at least one successor.
   assert(MBB.isSuccessor(&NewMBB) &&
@@ -348,6 +472,13 @@ bool X86FlagsCopyLoweringImpl::runOnMachineFunction(MachineFunction &MF) {
         return MI.getOpcode() == TargetOpcode::COPY;
       }))
     return false;
+
+  // An INLINEASM_BR leaves its block from the middle, which the checks on the
+  // uses of a copy below assume can't happen. Do the extra work to handle that
+  // only in a function that has one.
+  bool HasInlineAsmBr = any_of(MF, [](const MachineBasicBlock &MBB) {
+    return MBB.isInlineAsmBrIndirectTarget();
+  });
 
   // We change the code, so we don't preserve the dominator tree anyway. If we
   // got a valid MDT from the pass manager, use that, otherwise construct one
@@ -570,10 +701,10 @@ bool X86FlagsCopyLoweringImpl::runOnMachineFunction(MachineFunction &MF) {
                             return MDT->findNearestCommonDominator(LHS, RHS);
                           });
 
-      // Don't hoist into a block with an INLINEASM_BR. The asm branches to its
-      // indirect targets from the middle of the block, so a path through one
-      // of them skips a test at the end of the block.
-      if (HoistMBB->mayHaveInlineAsmBr())
+      // Don't hoist into a block that can be left from the middle, such as one
+      // with an INLINEASM_BR. A path that leaves early skips a test at the end
+      // of the block.
+      if (!HoistMBB->isLegalToHoistInto())
         break;
 
       // Now we need to scan all predecessors that may be reached along paths to
@@ -627,41 +758,18 @@ bool X86FlagsCopyLoweringImpl::runOnMachineFunction(MachineFunction &MF) {
     SmallPtrSet<MachineBasicBlock *, 2> VisitedBlocks;
     Blocks.push_back(&MBB);
 
-    // An INLINEASM_BR before the copy branches to its indirect targets before
-    // the copy runs, so the copied EFLAGS don't reach them along that edge.
-    // They read the EFLAGS at the asm instead. A successor that only those
-    // edges go to doesn't get the copied EFLAGS. A block that does get them
-    // mustn't be reachable from one of those indirect targets, as it would
-    // merge two values, which needs a PHI.
-    SmallPtrSet<MachineBasicBlock *, 2> IndirectOnlyBeforeCopy;
-    SmallPtrSet<MachineBasicBlock *, 4> ReachedAroundCopy;
-    if (MBB.mayHaveInlineAsmBr()) {
-      for (const MachineInstr &MI :
-           make_range(MBB.instr_begin(), CopyI->getIterator()))
-        addInlineAsmBrTargets(MI, IndirectOnlyBeforeCopy);
-
-      // Find what the indirect paths reach before they come back to the copy.
-      ReachedAroundCopy.insert_range(IndirectOnlyBeforeCopy);
-      SmallVector<MachineBasicBlock *, 4> Worklist(
-          IndirectOnlyBeforeCopy.begin(), IndirectOnlyBeforeCopy.end());
-      while (!Worklist.empty())
-        for (MachineBasicBlock *SuccMBB : Worklist.pop_back_val()->successors())
-          if (SuccMBB != &MBB && ReachedAroundCopy.insert(SuccMBB).second)
-            Worklist.push_back(SuccMBB);
-
-      // The copied EFLAGS can reach a successor that a branch or an asm after
-      // the copy goes to, or that the block falls through to.
-      SmallPtrSet<MachineBasicBlock *, 4> SuccsAfterCopy;
-      addSuccessorsFrom(MBB, std::next(CopyI->getIterator()), SuccsAfterCopy);
-      set_subtract(IndirectOnlyBeforeCopy, SuccsAfterCopy);
-    }
+    // In a function with an INLINEASM_BR, the blocks that a path may enter
+    // without the copied EFLAGS. It's only worth finding them once the walk
+    // reaches a block with EFLAGS live-in.
+    std::optional<SmallPtrSet<MachineBasicBlock *, 16>> EnteredWithoutCopy;
 
     do {
       MachineBasicBlock &UseMBB = *Blocks.pop_back_val();
 
       // The first scan of the copy's block starts at the copy. A later one,
-      // around a cycle, starts at the top of the block.
+      // around a cycle, starts at the top of the block and stops at the copy.
       bool ScanFromCopy = &UseMBB == &MBB && !VisitedBlocks.contains(&UseMBB);
+      bool ScanToCopy = &UseMBB == &MBB && !ScanFromCopy;
 
       // Track when if/when we find a kill of the flags in this block.
       bool FlagsKilled = false;
@@ -753,12 +861,17 @@ bool X86FlagsCopyLoweringImpl::runOnMachineFunction(MachineFunction &MF) {
       }
 
       // Unless the flags were killed, the copied EFLAGS reach the block's
-      // successors too, except those that only an INLINEASM_BR before the copy
-      // goes to.
-      if (!FlagsKilled)
-        for (MachineBasicBlock *SuccMBB : UseMBB.successors())
-          if (!(ScanFromCopy && IndirectOnlyBeforeCopy.contains(SuccMBB)))
-            LiveOutMBBs.insert(SuccMBB);
+      // successors too. Scanning from the copy, that's only the ones the end of
+      // the block goes to, not those of an INLINEASM_BR before the copy.
+      // Scanning to the copy, it's none of them, as the scan from the copy
+      // already covered the end of the block.
+      if (!FlagsKilled) {
+        if (ScanFromCopy)
+          addSuccessorsFrom(UseMBB, UseMBB.getFirstInstrTerminator(),
+                            LiveOutMBBs);
+        else if (!ScanToCopy)
+          LiveOutMBBs.insert(UseMBB.succ_begin(), UseMBB.succ_end());
+      }
 
       // Queue up the ones where the flags live-in for processing.
       for (MachineBasicBlock *SuccMBB : LiveOutMBBs)
@@ -767,8 +880,7 @@ bool X86FlagsCopyLoweringImpl::runOnMachineFunction(MachineFunction &MF) {
           // We currently don't do any PHI insertion and so we require that the
           // test basic block dominates all of the use basic blocks. Further, we
           // can't have a cycle from the test block back to itself as that would
-          // create a cycle requiring a PHI to break it. Nor can an indirect
-          // path from an INLINEASM_BR before the copy reach the use block.
+          // create a cycle requiring a PHI to break it.
           //
           // We could in theory do PHI insertion here if it becomes useful by
           // just taking undef values in along every edge that we don't trace
@@ -778,8 +890,7 @@ bool X86FlagsCopyLoweringImpl::runOnMachineFunction(MachineFunction &MF) {
           // Because it is theoretically possible that some earlier MI pass or
           // other lowering transformation could induce this to happen, we do
           // a hard check even in non-debug builds here.
-          if (SuccMBB == TestMBB || !MDT->dominates(TestMBB, SuccMBB) ||
-              ReachedAroundCopy.contains(SuccMBB)) {
+          if (SuccMBB == TestMBB || !MDT->dominates(TestMBB, SuccMBB)) {
             LLVM_DEBUG({
               dbgs()
                   << "ERROR: Encountered use that is not dominated by our test "
@@ -793,6 +904,29 @@ bool X86FlagsCopyLoweringImpl::runOnMachineFunction(MachineFunction &MF) {
             report_fatal_error(
                 "Cannot lower EFLAGS copy when original copy def "
                 "does not dominate all uses.");
+          }
+
+          // An INLINEASM_BR can still bring other EFLAGS into a dominated use
+          // block, along an indirect path around the test or the copy. That
+          // would need a PHI too.
+          if (HasInlineAsmBr) {
+            if (!EnteredWithoutCopy)
+              EnteredWithoutCopy = findBlocksEnteredWithoutCopy(
+                  MF, *TestMBB, TestPos, *CopyI, *TRI);
+
+            if (EnteredWithoutCopy->contains(SuccMBB)) {
+              LLVM_DEBUG({
+                dbgs() << "ERROR: Encountered use that a path reaches without "
+                          "the copied EFLAGS! Rewriting this would require "
+                          "inserting PHI nodes to track the flag state across "
+                          "the CFG.\n\nTest block:\n";
+                TestMBB->dump();
+                dbgs() << "Use block:\n";
+                SuccMBB->dump();
+              });
+              report_fatal_error("Cannot lower EFLAGS copy when other EFLAGS "
+                                 "also reach its uses.");
+            }
           }
 
           Blocks.push_back(SuccMBB);
@@ -820,6 +954,12 @@ bool X86FlagsCopyLoweringImpl::runOnMachineFunction(MachineFunction &MF) {
     // FIXME: Mark the last use of EFLAGS before the copy's def as a kill if
     // the copy's def operand is itself a kill.
   }
+
+  // An INLINEASM_BR's indirect target that still reads EFLAGS needs them live
+  // out of the asm's block, which lowering the copies may have ended.
+  if (HasInlineAsmBr)
+    for (MachineBasicBlock &MBB : MF)
+      keepEFLAGSLiveOutForIndirectTargets(MBB, *TRI);
 
 #ifndef NDEBUG
   // Check reachable blocks for unlowered EFLAGS copies.
