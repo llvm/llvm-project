@@ -1,5 +1,9 @@
 add_llvm_library(TestPlugin MODULE BUILDTREE_ONLY
     TestPlugin.cpp
+
+    DEPENDS
+    analysis_gen
+    intrinsics_gen
     )
 
 # Put PLUGIN next to the unit test executable.
@@ -9,7 +13,4 @@ set_output_directory(TestPlugin
     )
 set_target_properties(TestPlugin PROPERTIES FOLDER "Tests")
 
-# The plugin depends on some of the output files of intrinsics_gen, so make sure
-# it is built before the plugin.
-add_dependencies(TestPlugin intrinsics_gen)
 add_dependencies(PluginsTests TestPlugin)
