@@ -16,10 +16,12 @@
 
 // std::enumerate_view::<iterator>::difference_type;
 // std::enumerate_view::<iterator>::value_type;
-// std::enumerate_view::<iterator>::iterator_category;
+// std::enumerate_view::<iterator>::iterator_category;   // present only if Base
+//                                                       // models forward_range
 // std::enumerate_view::<iterator>::iterator_concept;
 
 #include <ranges>
+#include <tuple>
 #include <type_traits>
 
 #include "test_iterators.h"
@@ -30,7 +32,7 @@ template <typename T>
 concept HasIteratorCategory = requires { typename T::iterator_category; };
 
 template <class Iterator>
-using EnumerateViewFor = std::ranges::enumerate_view< MinimalView<Iterator, sentinel_wrapper<Iterator>>>;
+using EnumerateViewFor = std::ranges::enumerate_view<MinimalView<Iterator, sentinel_wrapper<Iterator>>>;
 
 template <class Iterator>
 using EnumerateIteratorFor = std::ranges::iterator_t<EnumerateViewFor<Iterator>>;
@@ -49,7 +51,7 @@ struct ForwardIteratorWithInputCategory {
 static_assert(std::forward_iterator<ForwardIteratorWithInputCategory>);
 
 constexpr void test() {
-  // Check iterator_concept for various categories of ranges
+  // Check `iterator_concept` for various categories of ranges
   {
     static_assert(
         std::is_same_v<EnumerateIteratorFor<cpp17_input_iterator<int*>>::iterator_concept, std::input_iterator_tag>);
@@ -68,10 +70,10 @@ constexpr void test() {
     static_assert(std::is_same_v<EnumerateIteratorFor<int*>::iterator_concept, std::random_access_iterator_tag>);
   }
 
-  // Check iterator_category for various categories of ranges
+  // Check `iterator_category` for various categories of ranges
   {
-    static_assert(HasIteratorCategory<EnumerateIteratorFor<cpp17_input_iterator<int*>>>);
-    static_assert(HasIteratorCategory<EnumerateIteratorFor<cpp20_input_iterator<int*>>>);
+    static_assert(!HasIteratorCategory<EnumerateIteratorFor<cpp17_input_iterator<int*>>>);
+    static_assert(!HasIteratorCategory<EnumerateIteratorFor<cpp20_input_iterator<int*>>>);
     static_assert(std::is_same_v<EnumerateIteratorFor<ForwardIteratorWithInputCategory>::iterator_category,
                                  std::input_iterator_tag>);
     static_assert(
@@ -83,5 +85,24 @@ constexpr void test() {
     static_assert(
         std::is_same_v<EnumerateIteratorFor<contiguous_iterator<int*>>::iterator_category, std::input_iterator_tag>);
     static_assert(std::is_same_v<EnumerateIteratorFor<int*>::iterator_category, std::input_iterator_tag>);
+  }
+
+  { // Check `difference_type` and `value_type` for various categories of ranges
+    using Iter = EnumerateIteratorFor<cpp17_input_iterator<int*>>;
+    static_assert(std::is_same_v<Iter::difference_type, std::ptrdiff_t>);
+    static_assert(std::is_same_v<Iter::difference_type, decltype(std::declval<Iter>().index())>);
+    static_assert(std::is_same_v<Iter::value_type, std::tuple<std::ptrdiff_t, int>>);
+  }
+  {
+    using Iter = EnumerateIteratorFor<forward_iterator<long*>>;
+    static_assert(std::is_same_v<Iter::difference_type, std::ptrdiff_t>);
+    static_assert(std::is_same_v<Iter::difference_type, decltype(std::declval<Iter>().index())>);
+    static_assert(std::is_same_v<Iter::value_type, std::tuple<std::ptrdiff_t, long>>);
+  }
+  {
+    using Iter = EnumerateIteratorFor<random_access_iterator<long long*>>;
+    static_assert(std::is_same_v<Iter::difference_type, std::ptrdiff_t>);
+    static_assert(std::is_same_v<Iter::difference_type, decltype(std::declval<Iter>().index())>);
+    static_assert(std::is_same_v<Iter::value_type, std::tuple<std::ptrdiff_t, long long>>);
   }
 }
