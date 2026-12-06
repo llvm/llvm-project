@@ -28,8 +28,10 @@ defm : ValueField<"bpf-min-jump-table-entries", "unsigned", "13",
   "Set minimum number of entries to use a jump table on BPF">;
 
 // BPFMIPeephole.cpp
-defm : ValueField<"gotol-abs-low-bound", "int", "16383",
+defm : ValueField<"bpf-gotol-abs-low-bound", "int", "16383",
   "Specify gotol lower bound">;
+// TODO: Remove the old spellings after 2027-06.
+def : AliasOf<"gotol-abs-low-bound", "bpf-gotol-abs-low-bound">;
 
 // BPFMISimplifyPatchable.cpp
 defm : BoolField<"bpf-core-optimization", "true",
