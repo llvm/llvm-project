@@ -237,6 +237,11 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
   getActionDefinitionsBuilder({G_SMULH, G_UMULH})
       .legalFor({s8, s16, s32})
       .legalFor(Is64Bit, {s64})
+      .legalFor(HasSSE2, {v8s16})
+      .legalFor(HasAVX2, {v16s16})
+      .legalFor(HasBWI, {v32s16})
+      .clampMinNumElements(0, s16, 8)
+      .clampMaxNumElements(0, s16, HasBWI ? 32 : (HasAVX2 ? 16 : 8))
       .widenScalarToNextPow2(0, /*Min=*/32)
       .clampScalar(0, s8, sMaxScalar)
       .scalarize(0);
