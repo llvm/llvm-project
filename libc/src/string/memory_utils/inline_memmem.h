@@ -24,31 +24,38 @@
 namespace LIBC_NAMESPACE_DECL {
 namespace internal {
 
+struct IdentityCanon {
+  LIBC_INLINE constexpr unsigned char operator()(unsigned char ch) const {
+    return ch;
+  }
+};
+
 struct MaximalSuffix {
   size_t index;
   size_t period;
 };
 
-// Finds the lexicographically largest suffix of `needle` under `comp` (or the
-// reversed order when `reverse` is true) and its smallest period. Taking the
-// later split from both orderings gives a critical factorization of `needle`,
-// where the local period at the split equals the global period of `needle`.
-// `reverse` is a runtime parameter rather than a template argument so callers
-// do not duplicate the loop body across both orderings.
-template <typename Comp>
+// Finds the lexicographically largest suffix of `needle` under byte
+// canonicalizer `canon` (or the reversed order when `reverse` is true) and its
+// smallest period. Taking the later split from both orderings gives a critical
+// factorization of `needle`, where the local period at the split equals the
+// global period of `needle`. `reverse` is a runtime parameter rather than a
+// template argument so callers do not duplicate the loop body across both
+// orderings.
+template <typename Canon>
 LIBC_INLINE constexpr MaximalSuffix
-maximal_suffix(cpp::span<const unsigned char> needle, bool reverse, Comp comp) {
+maximal_suffix(cpp::span<const unsigned char> needle, bool reverse,
+               Canon canon) {
   size_t max_suffix = 0;
   size_t candidate = 1;
   size_t offset = 0;
   size_t period = 1;
 
   while (candidate + offset < needle.size()) {
-    unsigned char cand_ch = needle[candidate + offset];
-    unsigned char max_ch = needle[max_suffix + offset];
-    int cmp = comp(cand_ch, max_ch);
+    unsigned char cand_ch = canon(needle[candidate + offset]);
+    unsigned char max_ch = canon(needle[max_suffix + offset]);
 
-    if (cmp == 0) {
+    if (cand_ch == max_ch) {
       if (offset + 1 != period) {
         ++offset;
       } else {
@@ -56,7 +63,7 @@ maximal_suffix(cpp::span<const unsigned char> needle, bool reverse, Comp comp) {
         candidate += period;
         offset = 0;
       }
-    } else if ((cmp < 0) != reverse) {
+    } else if ((cand_ch < max_ch) != reverse) {
       // Candidate is smaller; skip past it and extend the current period.
       candidate += offset + 1;
       offset = 0;
@@ -73,14 +80,14 @@ maximal_suffix(cpp::span<const unsigned char> needle, bool reverse, Comp comp) {
   return {max_suffix, period};
 }
 
-template <typename Comp>
+template <typename Canon>
 LIBC_INLINE constexpr bool bytes_equal(cpp::span<const unsigned char> lhs,
                                        cpp::span<const unsigned char> rhs,
-                                       Comp comp) {
+                                       Canon canon) {
   if (lhs.size() != rhs.size())
     return false;
   for (size_t i = 0; i < lhs.size(); ++i) {
-    if (comp(lhs[i], rhs[i]) != 0)
+    if (canon(lhs[i]) != canon(rhs[i]))
       return false;
   }
   return true;
@@ -101,7 +108,9 @@ struct BoundedHaystack {
 };
 
 // Unified Two-Way search (Crochemore & Perrin, 1991): worst-case O(n + m) time
-// and O(1) auxiliary space. Requires `needle.size() >= 2`.
+// and O(1) auxiliary space. Requires `needle.size() >= 2`. `canon` maps each
+// `unsigned char` to its canonical comparison key (e.g. IdentityCanon or ASCII
+// lowercase).
 //
 // The needle is split into `needle = u + v` at `split = |u|`. At each
 // alignment, `v` is matched left-to-right and then `u` is matched
@@ -112,12 +121,12 @@ struct BoundedHaystack {
 //     `mem0 = needle.size() - period` avoids re-scanning the already-matched
 //     prefix. Otherwise the global period exceeds `max(|u|, |v|)`, so
 //     `mem0 = 0` and `step = max(|u|, |v|) + 1`.
-template <typename HaystackPolicy, typename Comp>
+template <typename HaystackPolicy, typename Canon>
 LIBC_INLINE constexpr unsigned char *
 two_way_search(const unsigned char *haystack, HaystackPolicy policy,
-               cpp::span<const unsigned char> needle, Comp comp) {
-  MaximalSuffix normal = maximal_suffix(needle, /*reverse=*/false, comp);
-  MaximalSuffix reversed = maximal_suffix(needle, /*reverse=*/true, comp);
+               cpp::span<const unsigned char> needle, Canon canon) {
+  MaximalSuffix normal = maximal_suffix(needle, /*reverse=*/false, canon);
+  MaximalSuffix reversed = maximal_suffix(needle, /*reverse=*/true, canon);
   MaximalSuffix critical = (normal.index >= reversed.index) ? normal : reversed;
 
   size_t split = critical.index;
@@ -125,7 +134,7 @@ two_way_search(const unsigned char *haystack, HaystackPolicy policy,
 
   size_t mem0 = 0;
   size_t step = 0;
-  if (bytes_equal(needle.first(split), needle.subspan(period, split), comp)) {
+  if (bytes_equal(needle.first(split), needle.subspan(period, split), canon)) {
     mem0 = needle.size() - period;
     step = period;
   } else {
@@ -137,7 +146,7 @@ two_way_search(const unsigned char *haystack, HaystackPolicy policy,
   while (policy.ensure(pos, needle.size())) {
     size_t right = cpp::max(split, memory);
     while (right < needle.size() &&
-           comp(haystack[pos + right], needle[right]) == 0)
+           canon(haystack[pos + right]) == canon(needle[right]))
       ++right;
     if (right < needle.size()) {
       pos += right - split + 1;
@@ -147,7 +156,7 @@ two_way_search(const unsigned char *haystack, HaystackPolicy policy,
 
     size_t left = split;
     while (left > memory &&
-           comp(haystack[pos + left - 1], needle[left - 1]) == 0)
+           canon(haystack[pos + left - 1]) == canon(needle[left - 1]))
       --left;
     if (left <= memory)
       return const_cast<unsigned char *>(haystack + pos);
@@ -158,35 +167,6 @@ two_way_search(const unsigned char *haystack, HaystackPolicy policy,
 }
 
 } // namespace internal
-
-// Two-Way string matching (Crochemore & Perrin, 1991): worst-case O(n + m)
-// time and O(1) space. `comp` must define a three-way total preorder (< 0,
-// == 0, > 0).
-template <typename Comp>
-LIBC_INLINE constexpr void *
-inline_memmem(const void *haystack, size_t haystack_len, const void *needle,
-              size_t needle_len, Comp comp) {
-  if (needle_len == 0)
-    return const_cast<void *>(haystack);
-
-  if (needle_len > haystack_len)
-    return nullptr;
-
-  const unsigned char *h = static_cast<const unsigned char *>(haystack);
-  const unsigned char *n = static_cast<const unsigned char *>(needle);
-
-  if (needle_len == 1) {
-    for (size_t i = 0; i < haystack_len; ++i) {
-      if (comp(h[i], n[0]) == 0)
-        return const_cast<unsigned char *>(h + i);
-    }
-    return nullptr;
-  }
-
-  return internal::two_way_search(h, internal::BoundedHaystack{haystack_len},
-                                  cpp::span<const unsigned char>(n, needle_len),
-                                  comp);
-}
 
 // Exact-byte memmem with find_first_character acceleration for 1-byte needles,
 // initial first-byte skipping, and compact 2-4 byte matching before falling
@@ -229,13 +209,10 @@ LIBC_INLINE void *inline_memmem(const void *haystack, size_t haystack_len,
     }
   }
 
-  constexpr auto BYTE_CMP = [](unsigned char lhs, unsigned char rhs) -> int {
-    return lhs - rhs;
-  };
   size_t remaining = static_cast<size_t>((end + needle_len - 1) - h);
   return internal::two_way_search(h, internal::BoundedHaystack{remaining},
                                   cpp::span<const unsigned char>(n, needle_len),
-                                  BYTE_CMP);
+                                  internal::IdentityCanon{});
 }
 
 } // namespace LIBC_NAMESPACE_DECL
