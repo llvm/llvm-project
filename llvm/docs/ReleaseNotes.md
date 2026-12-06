@@ -429,6 +429,7 @@ Makes programs 10x faster by doing Special New Thing.
   Load) extension.
 * Bump Svukte extension to 1.0.
 * Remove experimental from Zicfiss.
+* Remove experimental from Zibi and bump it to 1.0.
 * Added support for `Sspmp`, `Sspmpen` and `Smpmpdeleg` extensions.
 * Removed veyron-v1 processor definition and tuning model.
 * Removed support for the `Ventana Conditional Operations` extension.
@@ -485,6 +486,8 @@ Makes programs 10x faster by doing Special New Thing.
   typical block-copy loops will not be impacted.
 
 ### Changes to the OCaml bindings
+
+* The minimum supported OCaml version is now 4.08.0.
 
 * Removed the `size_of` and `align_of` functions. Create a constant based on
   the result of `DataLayout.abi_size` or `DataLayout.abi_align` instead.

@@ -660,8 +660,9 @@ static Address applyNonVirtualAndVirtualOffset(
   mlir::Type charPtrType =
       cgf.getBuilder().getPointerTo(cgf.uInt8Ty, addr.getAddressSpace());
   mlir::Value charPtr = cgf.getBuilder().createBitcast(ptr, charPtrType);
-  mlir::Value adjusted = cir::PtrStrideOp::create(
-      cgf.getBuilder(), loc, charPtrType, charPtr, baseOffset);
+  mlir::Value adjusted =
+      cir::PtrStrideOp::create(cgf.getBuilder(), loc, charPtrType, charPtr,
+                               baseOffset, /*in_bounds=*/true);
   ptr = cgf.getBuilder().createBitcast(adjusted, ptr.getType());
 
   // If we have a virtual component, the alignment of the result will
