@@ -11,11 +11,13 @@
 ///
 //===----------------------------------------------------------------------===//
 
-#ifndef LLVM_LIB_TARGET_BPF_BTFDEBUG_H
-#define LLVM_LIB_TARGET_BPF_BTFDEBUG_H
+#ifndef LLVM_CODEGEN_BTFDEBUG_H
+#define LLVM_CODEGEN_BTFDEBUG_H
 
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/CodeGen/DebugHandlerBase.h"
 #include "llvm/DebugInfo/BTF/BTF.h"
@@ -254,10 +256,8 @@ public:
 class BTFStringTable {
   /// String table size in bytes.
   uint32_t Size;
-  /// A mapping from string table offset to the index
-  /// of the Table. It is used to avoid putting
-  /// duplicated strings in the table.
-  std::map<uint32_t, uint32_t> OffsetToIdMap;
+  /// Map from string content to its byte offset in the string table.
+  StringMap<uint32_t> StringOffsets;
   /// A vector of strings to represent the string table.
   std::vector<std::string> Table;
 
@@ -294,28 +294,36 @@ struct BTFFieldReloc {
 };
 
 /// Collect and emit BTF information.
+///
+/// Target-independent base class for BTF generation from LLVM IR debug
+/// metadata. Target backends (such as BPF) subclass this to add target-only
+/// features like CO-RE relocations, .maps sections, and .BTF.ext emission.
 class BTFDebug : public DebugHandlerBase {
+protected:
   MCStreamer &OS;
   bool SkipInstruction;
   bool LineInfoGenerated;
   uint32_t SecNameOff;
   uint32_t ArrayIndexTypeId;
-  bool MapDefNotCollected;
   BTFStringTable StringTable;
   std::vector<std::unique_ptr<BTFTypeBase>> TypeEntries;
+  size_t NumCompletedTypes = 0;
   DenseMap<const DIType *, uint32_t> DIToIdMap;
+  DenseSet<const DIType *> UnrepresentableTypes;
   std::map<uint32_t, std::vector<BTFFuncInfo>> FuncInfoTable;
   std::map<uint32_t, std::vector<BTFLineInfo>> LineInfoTable;
   std::map<uint32_t, std::vector<BTFFieldReloc>> FieldRelocTable;
   StringMap<std::vector<std::string>> FileContent;
   std::map<std::string, std::unique_ptr<BTFKindDataSec>, std::less<>>
       DataSecEntries;
-  std::vector<BTFTypeStruct *> StructTypes;
-  std::map<const GlobalVariable *, std::pair<int64_t, uint32_t>> PatchImms;
-  std::map<const DICompositeType *,
-           std::vector<std::pair<const DIDerivedType *, BTFTypeDerived *>>>
-      FixupDerivedTypes;
-  std::set<const Function *>ProtoFunctions;
+  DenseSet<const DICompileUnit *> ProcessedCUs;
+  DenseSet<const DISubprogram *> ProcessedSubprograms;
+  DenseSet<const DICompositeType *> RepresentableRecords;
+  DenseMap<const MDString *, uint32_t> ODRRecordIds;
+  using DerivedTypeFixups =
+      std::vector<std::pair<const DIDerivedType *, BTFTypeDerived *>>;
+  MapVector<const DICompositeType *, DerivedTypeFixups> FixupDerivedTypes;
+  std::set<const Function *> ProtoFunctions;
 
   /// Add types to TypeEntries.
   /// @{
@@ -344,7 +352,7 @@ class BTFDebug : public DebugHandlerBase {
   void visitEnumType(const DICompositeType *ETy, uint32_t &TypeId);
   void visitDerivedType(const DIDerivedType *DTy, uint32_t &TypeId,
                         bool CheckPointer, bool SeenPointer);
-  void visitMapDefType(const DIType *Ty, uint32_t &TypeId);
+  bool isRepresentableValueType(const DIType *Ty);
   /// @}
 
   /// Check whether the type is a forward declaration candidate or not.
@@ -358,8 +366,27 @@ class BTFDebug : public DebugHandlerBase {
   void constructLineInfo(MCSymbol *Label, const DIFile *File, uint32_t Line,
                          uint32_t Column);
 
+  /// Whether a global section is handled separately by a target subclass.
+  virtual bool shouldSkipGlobalSection(StringRef SecName) const {
+    return false;
+  }
+
+  /// Whether to collect and emit .BTF.ext (FuncInfo, LineInfo, FieldReloc).
+  virtual bool shouldEmitBTFExt() const { return false; }
+
+  /// Default BTF pruning policy when the "BTF Prune" module flag is absent.
+  virtual bool defaultPruneBTF() const { return false; }
+
+  /// Whether to prune unreferenced CU/local types and pointer-only struct
+  /// pointees into forward declarations (matching GCC -gprune-btf).
+  bool shouldPruneBTF() const;
+
+  /// Whether unrepresentable array dimensions/elements should emit a backend
+  /// diagnostic rather than omitting the unrepresentable type.
+  virtual bool diagnoseUnsupportedArrays() const { return false; }
+
   /// Generate types and variables for globals.
-  void processGlobals(bool ProcessingMapDef);
+  virtual void processGlobals();
 
   /// Process global variable initializer in pursuit for function
   /// pointers.
@@ -367,6 +394,9 @@ class BTFDebug : public DebugHandlerBase {
 
   /// Generate types for function prototypes.
   void processFuncPrototypes(const Function *);
+
+  void processCompileUnitTypes(const DICompileUnit *Unit);
+  void processRetainedNodes(const DISubprogram *SP);
 
   /// Generate types for decl annotations.
   void processDeclAnnotations(DINodeArray Annotations, uint32_t BaseTypeId,
@@ -384,16 +414,8 @@ class BTFDebug : public DebugHandlerBase {
   /// is returned.
   int genBTFTypeTags(const DIDerivedType *DTy, int BaseTypeId);
 
-  /// Generate one field relocation record.
-  void generatePatchImmReloc(const MCSymbol *ORSym, uint32_t RootId,
-                             const GlobalVariable *, bool IsAma);
-
   /// Populating unprocessed type on demand.
   unsigned populateType(const DIType *Ty);
-
-  /// Process global variables referenced by relocation instructions
-  /// and extern function references.
-  void processGlobalValue(const MachineOperand &MO);
 
   /// Emit common header of .BTF and .BTF.ext sections.
   void emitCommonHeader();
@@ -404,7 +426,11 @@ class BTFDebug : public DebugHandlerBase {
   /// Emit the .BTF.ext section.
   void emitBTFExtSection();
 
-protected:
+  /// Construct a function's BTF type, allowing target-specific ABI handling.
+  virtual uint32_t
+  processFunctionType(const MachineFunction *MF, const DISubprogram *SP,
+                      const SmallDenseMap<uint32_t, StringRef> &FuncArgNames);
+
   /// Gather pre-function debug information.
   void beginFunctionImpl(const MachineFunction *MF) override;
 
@@ -414,8 +440,8 @@ protected:
 public:
   BTFDebug(AsmPrinter *AP);
 
-  ///
-  bool InstLower(const MachineInstr *MI, MCInst &OutMI);
+  /// Strip DW_TAG_atomic_type wrapper if present.
+  static const DIType *tryRemoveAtomicType(const DIType *Ty);
 
   /// Get the special array index type id.
   uint32_t getArrayIndexTypeId() {
@@ -428,11 +454,14 @@ public:
 
   /// Get the type id for a particular DIType.
   uint32_t getTypeId(const DIType *Ty) {
-    assert(Ty && "Invalid null Type");
-    assert(DIToIdMap.find(Ty) != DIToIdMap.end() &&
-           "DIType not added in the BDIToIdMap");
-    return DIToIdMap[Ty];
+    auto It = DIToIdMap.find(Ty);
+    assert((It != DIToIdMap.end() || UnrepresentableTypes.contains(Ty)) &&
+           "DIType not added");
+    return It == DIToIdMap.end() ? 0 : It->second;
   }
+
+  /// Called at the beginning of instruction processing, before line info.
+  virtual void processBeginInstruction(const MachineInstr *MI) {}
 
   /// Process beginning of an instruction.
   void beginInstruction(const MachineInstr *MI) override;

@@ -4877,6 +4877,16 @@ renderDebugOptions(const ToolChain &TC, const Driver &D, const llvm::Triple &T,
       DebugInfoKind == llvm::codegenoptions::DebugDirectivesOnly)
     DebugInfoKind = llvm::codegenoptions::NoDebugInfo;
 
+  // -gbtf on ELF targets enables IR debug metadata without forcing DWARF
+  // emission (matching GCC, where -gbtf alone emits .BTF and -g -gbtf emits
+  // both).
+  bool EmitBTF = false;
+  if (const Arg *A = Args.getLastArg(options::OPT_gbtf))
+    EmitBTF = TC.getTriple().isOSBinFormatELF() &&
+              checkDebugInfoOption(A, Args, D, TC);
+  if (EmitBTF && DebugInfoKind == llvm::codegenoptions::NoDebugInfo)
+    DebugInfoKind = llvm::codegenoptions::LimitedDebugInfo;
+
   // strict DWARF is set to false by default. But for DBX, we need it to be set
   // as true by default.
   if (const Arg *A = Args.getLastArg(options::OPT_gstrict_dwarf))
@@ -5018,6 +5028,17 @@ renderDebugOptions(const ToolChain &TC, const Driver &D, const llvm::Triple &T,
 
     Args.addOptOutFlag(CmdArgs, options::OPT_gcodeview_command_line,
                        options::OPT_gno_codeview_command_line);
+  }
+
+  if (EmitBTF)
+    CmdArgs.push_back("-gbtf");
+
+  if (const Arg *A = Args.getLastArg(options::OPT_gprune_btf,
+                                     options::OPT_gno_prune_btf)) {
+    if ((EmitBTF || T.isBPF()) && checkDebugInfoOption(A, Args, D, TC))
+      CmdArgs.push_back(A->getOption().matches(options::OPT_gprune_btf)
+                            ? "-gprune-btf"
+                            : "-gno-prune-btf");
   }
 
   Args.addOptOutFlag(CmdArgs, options::OPT_ginline_line_tables,
@@ -9439,6 +9460,9 @@ void ClangAs::ConstructJob(Compilation &C, const JobAction &JA,
   // Forward -g and handle debug info related flags, assuming we are dealing
   // with an actual assembly file.
   bool WantDebug = false;
+  Args.ClaimAllArgs(options::OPT_gbtf);
+  Args.ClaimAllArgs(options::OPT_gprune_btf);
+  Args.ClaimAllArgs(options::OPT_gno_prune_btf);
   Args.ClaimAllArgs(options::OPT_g_Group);
   if (Arg *A = Args.getLastArg(options::OPT_g_Group))
     WantDebug = !A->getOption().matches(options::OPT_g0) &&

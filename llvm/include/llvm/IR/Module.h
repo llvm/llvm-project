@@ -1039,6 +1039,12 @@ public:
   /// Returns zero if not present in module.
   unsigned getCodeViewFlag() const;
 
+  /// Returns true if BTF debug info emission is requested via module flags.
+  bool getBTFFlag() const;
+
+  /// Returns the BTF pruning policy module flag if explicitly set.
+  std::optional<bool> getBTFPruneFlag() const;
+
 /// @}
 /// @name Utility functions for querying and setting PIC level
 /// @{

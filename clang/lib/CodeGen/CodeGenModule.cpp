@@ -1432,6 +1432,15 @@ void CodeGenModule::Release() {
     // Indicate that we want CodeView in the metadata.
     getModule().addModuleFlag(llvm::Module::Warning, "CodeView", 1);
   }
+  if (CodeGenOpts.EmitBTF) {
+    // Indicate that we want BTF debug info in the metadata.
+    getModule().addModuleFlag(llvm::Module::Max, "BTF", 1);
+  }
+  if (CodeGenOpts.BTFNoPrune) {
+    getModule().addModuleFlag(llvm::Module::Min, "BTF Prune", 0);
+  } else if (CodeGenOpts.BTFPrune) {
+    getModule().addModuleFlag(llvm::Module::Min, "BTF Prune", 1);
+  }
   if (CodeGenOpts.CodeViewGHash) {
     getModule().addModuleFlag(llvm::Module::Warning, "CodeViewGHash", 1);
   }
