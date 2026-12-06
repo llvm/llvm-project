@@ -78,6 +78,13 @@ public:
   LLVM_ABI void extract(DWARFDataExtractor Data, bool GnuStyle,
                         function_ref<void(Error)> RecoverableErrorHandler);
 
+  /// Parse \p Data without storing the sets. Call \p OnSet with the header of
+  /// each set (with empty Entries), then \p OnEntry for each of its entries.
+  LLVM_ABI static void visit(DWARFDataExtractor Data, bool GnuStyle,
+                             function_ref<void(const Set &)> OnSet,
+                             function_ref<void(const Entry &)> OnEntry,
+                             function_ref<void(Error)> RecoverableErrorHandler);
+
   LLVM_ABI void dump(raw_ostream &OS) const;
 
   ArrayRef<Set> getData() { return Sets; }
