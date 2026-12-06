@@ -68,7 +68,7 @@ static SourceLocation GetFactLoc(CausingFactType F) {
     if (auto *FieldEsc = dyn_cast<FieldEscapeFact>(OEF))
       return FieldEsc->getFieldDecl()->getLocation();
     if (auto *GlobalEsc = dyn_cast<GlobalEscapeFact>(OEF))
-      return GlobalEsc->getGlobal()->getLocation();
+      return GlobalEsc->getLoc();
     if (auto *ThisEsc = dyn_cast<ThisEscapeFact>(OEF))
       return ThisEsc->getLoc();
   }

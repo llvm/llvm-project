@@ -288,21 +288,33 @@ public:
             const LoanPropagationAnalysis *LPA = nullptr) const override;
 };
 
-/// Represents that an origin escapes via assignment to global or static
-/// storage. Example: `global_storage = local_var;`
+/// Represents that an origin escapes to global or static storage, either via
+/// assignment (`global_storage = local_var;`) or a call whose parameter is
+/// annotated with `[[clang::lifetime_capture_by_global]]`.
 class GlobalEscapeFact : public OriginEscapesFact {
-  const VarDecl *Global;
+  llvm::PointerUnion<const VarDecl *, const Expr *> Target;
 
 public:
   GlobalEscapeFact(OriginID OID, const VarDecl *VDecl)
-      : OriginEscapesFact(OID, EscapeKind::Global), Global(VDecl) {}
+      : OriginEscapesFact(OID, EscapeKind::Global), Target(VDecl) {}
+  GlobalEscapeFact(OriginID OID, const Expr *CaptureExpr)
+      : OriginEscapesFact(OID, EscapeKind::Global), Target(CaptureExpr) {}
 
   static bool classof(const Fact *F) {
     return F->getKind() == Kind::OriginEscapes &&
            static_cast<const OriginEscapesFact *>(F)->getEscapeKind() ==
                EscapeKind::Global;
   }
-  const VarDecl *getGlobal() const { return Global; };
+  const VarDecl *getGlobal() const { return dyn_cast<const VarDecl *>(Target); }
+  const Expr *getCaptureExpr() const { return dyn_cast<const Expr *>(Target); }
+  llvm::PointerUnion<const VarDecl *, const Expr *> getTarget() const {
+    return Target;
+  }
+  SourceLocation getLoc() const {
+    if (const auto *VD = getGlobal())
+      return VD->getLocation();
+    return getCaptureExpr()->getExprLoc();
+  }
   void dump(llvm::raw_ostream &OS, const LoanManager &, const OriginManager &OM,
             const LoanPropagationAnalysis *LPA = nullptr) const override;
 };

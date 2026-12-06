@@ -239,4 +239,9 @@ std::function<void()> escape_noescape_via_function(int &x [[clang::noescape]]) {
   return [&]() { (void)x; }; // expected-note {{returned here}}
 }
 
+void capture_globally(const int *p [[clang::lifetime_capture_by_global]]);
+void escape_noescape_via_capture_by_global(const int *p [[clang::noescape]]) { // expected-warning {{parameter is marked [[clang::noescape]] but escapes}}
+  capture_globally(p); // expected-note {{captured by global storage here}}
+}
+
 } // namespace callable_wrappers

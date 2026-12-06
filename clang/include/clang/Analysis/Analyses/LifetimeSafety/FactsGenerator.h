@@ -118,8 +118,8 @@ private:
                              ArrayRef<const Expr *> Args);
 
   // Handles [[clang::lifetime_capture_by(X)]] annotations on a function call to
-  // create flow facts from captured arguments to the capturer
-  void handleLifetimeCaptureBy(const FunctionDecl *FD,
+  // create flow facts from captured arguments to the capturer.
+  void handleLifetimeCaptureBy(const Expr *Call, const FunctionDecl *FD,
                                ArrayRef<const Expr *> Args);
 
   /// Checks if a call-like expression creates a borrow by passing a value to a
@@ -201,6 +201,10 @@ private:
   // handleImplicitObjectFieldUses.
   llvm::DenseMap<const CXXRecordDecl *, llvm::SmallVector<OriginList *>>
       ImplicitObjectFieldLists;
+  // Synthetic sink origins created for calls with
+  // [[clang::lifetime_capture_by_global]], emitted as GlobalEscapeFacts at
+  // function exit.
+  llvm::SmallVector<std::pair<OriginID, const Expr *>> GlobalCaptures;
   const CFGBlock *CurrentBlock;
   bool IsCMode = false;
 };

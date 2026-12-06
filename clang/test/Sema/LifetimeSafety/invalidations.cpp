@@ -722,6 +722,18 @@ void GlobalReassignedBeforeInvalidation() {
   GlobalReassigned = StableString;
   strings.push_back("1");
 }
+
+void CaptureGlobalView(std::string_view sv [[clang::lifetime_capture_by_global]]);
+void InvalidatedCaptureByGlobalLocal() {
+  std::string s;
+  CaptureGlobalView(s); // expected-warning {{local variable 's' escapes to global storage and is later invalidated}} \
+                        // expected-note {{captured by global storage here}}
+  s.clear();            // expected-note {{local variable 's' is invalidated here}}
+}
+void InvalidatedCaptureByGlobalRefParam(std::string &s) { // expected-warning {{parameter 's' escapes to global storage and is later invalidated}}
+  CaptureGlobalView(s); // expected-note {{captured by global storage here}}
+  s.clear();            // expected-note {{parameter 's' is invalidated here}}
+}
 } // namespace InvalidatedGlobal
 
 namespace ownership_functions {
