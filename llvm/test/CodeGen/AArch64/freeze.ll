@@ -7,30 +7,49 @@
 %struct.T = type { i32, i32 }
 
 define i32 @freeze_int() {
-; CHECK-LABEL: freeze_int:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    mul w0, w8, w8
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: freeze_int:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    mul w0, w8, w8
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: freeze_int:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    // freeze: $w8
+; CHECK-GI-NEXT:    mul w0, w8, w8
+; CHECK-GI-NEXT:    ret
   %y1 = freeze i32 undef
   %t1 = mul i32 %y1, %y1
   ret i32 %t1
 }
 
 define i5 @freeze_int2() {
-; CHECK-LABEL: freeze_int2:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    mul w0, w8, w8
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: freeze_int2:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    mul w0, w8, w8
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: freeze_int2:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    // freeze: $w8
+; CHECK-GI-NEXT:    mul w0, w8, w8
+; CHECK-GI-NEXT:    ret
   %y1 = freeze i5 undef
   %t1 = mul i5 %y1, %y1
   ret i5 %t1
 }
 
 define float @freeze_float() {
-; CHECK-LABEL: freeze_float:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    fadd s0, s0, s0
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: freeze_float:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    fadd s0, s0, s0
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: freeze_float:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    // freeze: $w0
+; CHECK-GI-NEXT:    fmov s0, w0
+; CHECK-GI-NEXT:    fadd s0, s0, s0
+; CHECK-GI-NEXT:    ret
   %y1 = freeze float undef
   %t1 = fadd float %y1, %y1
   ret float %t1
@@ -57,11 +76,12 @@ define <3 x i8> @freeze_v3i8() {
 ;
 ; CHECK-GI-LABEL: freeze_v3i8:
 ; CHECK-GI:       // %bb.0:
-; CHECK-GI-NEXT:    mov b0, v0.b[1]
-; CHECK-GI-NEXT:    mov b1, v0.b[2]
-; CHECK-GI-NEXT:    fmov w8, s0
-; CHECK-GI-NEXT:    mov v0.h[1], w8
+; CHECK-GI-NEXT:    // freeze: $s0
+; CHECK-GI-NEXT:    mov b1, v0.b[1]
+; CHECK-GI-NEXT:    mov b2, v0.b[2]
 ; CHECK-GI-NEXT:    fmov w8, s1
+; CHECK-GI-NEXT:    mov v0.h[1], w8
+; CHECK-GI-NEXT:    fmov w8, s2
 ; CHECK-GI-NEXT:    mov v0.h[2], w8
 ; CHECK-GI-NEXT:    add v0.4h, v0.4h, v0.4h
 ; CHECK-GI-NEXT:    umov w0, v0.h[0]
@@ -81,14 +101,15 @@ define <4 x i8> @freeze_v4i8() {
 ;
 ; CHECK-GI-LABEL: freeze_v4i8:
 ; CHECK-GI:       // %bb.0:
-; CHECK-GI-NEXT:    mov b0, v0.b[1]
-; CHECK-GI-NEXT:    fmov w8, s0
-; CHECK-GI-NEXT:    mov b1, v0.b[2]
-; CHECK-GI-NEXT:    mov v0.h[1], w8
+; CHECK-GI-NEXT:    // freeze: $s0
+; CHECK-GI-NEXT:    mov b1, v0.b[1]
+; CHECK-GI-NEXT:    mov b2, v0.b[2]
 ; CHECK-GI-NEXT:    fmov w8, s1
-; CHECK-GI-NEXT:    mov b2, v0.b[3]
-; CHECK-GI-NEXT:    mov v0.h[2], w8
+; CHECK-GI-NEXT:    mov b1, v0.b[3]
+; CHECK-GI-NEXT:    mov v0.h[1], w8
 ; CHECK-GI-NEXT:    fmov w8, s2
+; CHECK-GI-NEXT:    mov v0.h[2], w8
+; CHECK-GI-NEXT:    fmov w8, s1
 ; CHECK-GI-NEXT:    mov v0.h[3], w8
 ; CHECK-GI-NEXT:    add v0.4h, v0.4h, v0.4h
 ; CHECK-GI-NEXT:    ret
@@ -98,31 +119,50 @@ define <4 x i8> @freeze_v4i8() {
 }
 
 define <8 x i8> @freeze_v8i8() {
-; CHECK-LABEL: freeze_v8i8:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    add v0.8b, v0.8b, v0.8b
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: freeze_v8i8:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    add v0.8b, v0.8b, v0.8b
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: freeze_v8i8:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    // freeze: $d0
+; CHECK-GI-NEXT:    add v0.8b, v0.8b, v0.8b
+; CHECK-GI-NEXT:    ret
   %y1 = freeze <8 x i8> undef
   %t1 = add <8 x i8> %y1, %y1
   ret <8 x i8> %t1
 }
 
 define <16 x i8> @freeze_v16i8() {
-; CHECK-LABEL: freeze_v16i8:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    add v0.16b, v0.16b, v0.16b
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: freeze_v16i8:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    add v0.16b, v0.16b, v0.16b
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: freeze_v16i8:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    // freeze: $q0
+; CHECK-GI-NEXT:    add v0.16b, v0.16b, v0.16b
+; CHECK-GI-NEXT:    ret
   %y1 = freeze <16 x i8> undef
   %t1 = add <16 x i8> %y1, %y1
   ret <16 x i8> %t1
 }
 
 define <32 x i8> @freeze_v32i8() {
-; CHECK-LABEL: freeze_v32i8:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    add v0.16b, v0.16b, v0.16b
-; CHECK-NEXT:    mov v1.16b, v0.16b
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: freeze_v32i8:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    add v0.16b, v0.16b, v0.16b
+; CHECK-SD-NEXT:    mov v1.16b, v0.16b
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: freeze_v32i8:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    // freeze: $q0
+; CHECK-GI-NEXT:    add v0.16b, v0.16b, v0.16b
+; CHECK-GI-NEXT:    mov v1.16b, v0.16b
+; CHECK-GI-NEXT:    ret
   %y1 = freeze <32 x i8> undef
   %t1 = add <32 x i8> %y1, %y1
   ret <32 x i8> %t1
@@ -136,8 +176,9 @@ define <2 x i16> @freeze_v2i16() {
 ;
 ; CHECK-GI-LABEL: freeze_v2i16:
 ; CHECK-GI:       // %bb.0:
-; CHECK-GI-NEXT:    mov h0, v0.h[1]
-; CHECK-GI-NEXT:    fmov w8, s0
+; CHECK-GI-NEXT:    // freeze: $s0
+; CHECK-GI-NEXT:    mov h1, v0.h[1]
+; CHECK-GI-NEXT:    fmov w8, s1
 ; CHECK-GI-NEXT:    mov v0.s[1], w8
 ; CHECK-GI-NEXT:    add v0.2s, v0.2s, v0.2s
 ; CHECK-GI-NEXT:    ret
@@ -147,92 +188,148 @@ define <2 x i16> @freeze_v2i16() {
 }
 
 define <3 x i16> @freeze_v3i16() {
-; CHECK-LABEL: freeze_v3i16:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    add v0.4h, v0.4h, v0.4h
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: freeze_v3i16:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    add v0.4h, v0.4h, v0.4h
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: freeze_v3i16:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    // freeze: $d0
+; CHECK-GI-NEXT:    add v0.4h, v0.4h, v0.4h
+; CHECK-GI-NEXT:    ret
   %y1 = freeze <3 x i16> undef
   %t1 = add <3 x i16> %y1, %y1
   ret <3 x i16> %t1
 }
 
 define <4 x i16> @freeze_v4i16() {
-; CHECK-LABEL: freeze_v4i16:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    add v0.4h, v0.4h, v0.4h
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: freeze_v4i16:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    add v0.4h, v0.4h, v0.4h
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: freeze_v4i16:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    // freeze: $d0
+; CHECK-GI-NEXT:    add v0.4h, v0.4h, v0.4h
+; CHECK-GI-NEXT:    ret
   %y1 = freeze <4 x i16> undef
   %t1 = add <4 x i16> %y1, %y1
   ret <4 x i16> %t1
 }
 
 define <8 x i16> @freeze_v8i16() {
-; CHECK-LABEL: freeze_v8i16:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    add v0.8h, v0.8h, v0.8h
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: freeze_v8i16:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    add v0.8h, v0.8h, v0.8h
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: freeze_v8i16:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    // freeze: $q0
+; CHECK-GI-NEXT:    add v0.8h, v0.8h, v0.8h
+; CHECK-GI-NEXT:    ret
   %y1 = freeze <8 x i16> undef
   %t1 = add <8 x i16> %y1, %y1
   ret <8 x i16> %t1
 }
 
 define <16 x i16> @freeze_v16i16() {
-; CHECK-LABEL: freeze_v16i16:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    add v0.8h, v0.8h, v0.8h
-; CHECK-NEXT:    mov v1.16b, v0.16b
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: freeze_v16i16:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    add v0.8h, v0.8h, v0.8h
+; CHECK-SD-NEXT:    mov v1.16b, v0.16b
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: freeze_v16i16:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    // freeze: $q0
+; CHECK-GI-NEXT:    add v0.8h, v0.8h, v0.8h
+; CHECK-GI-NEXT:    mov v1.16b, v0.16b
+; CHECK-GI-NEXT:    ret
   %y1 = freeze <16 x i16> undef
   %t1 = add <16 x i16> %y1, %y1
   ret <16 x i16> %t1
 }
 
 define <2 x i32> @freeze_v2i32() {
-; CHECK-LABEL: freeze_v2i32:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    add v0.2s, v0.2s, v0.2s
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: freeze_v2i32:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    add v0.2s, v0.2s, v0.2s
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: freeze_v2i32:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    // freeze: $d0
+; CHECK-GI-NEXT:    add v0.2s, v0.2s, v0.2s
+; CHECK-GI-NEXT:    ret
   %y1 = freeze <2 x i32> undef
   %t1 = add <2 x i32> %y1, %y1
   ret <2 x i32> %t1
 }
 
 define <3 x i32> @freeze_v3i32() {
-; CHECK-LABEL: freeze_v3i32:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    add v0.4s, v0.4s, v0.4s
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: freeze_v3i32:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    add v0.4s, v0.4s, v0.4s
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: freeze_v3i32:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    // freeze: $q0
+; CHECK-GI-NEXT:    add v0.4s, v0.4s, v0.4s
+; CHECK-GI-NEXT:    ret
   %y1 = freeze <3 x i32> undef
   %t1 = add <3 x i32> %y1, %y1
   ret <3 x i32> %t1
 }
 
 define <4 x i32> @freeze_v4i32() {
-; CHECK-LABEL: freeze_v4i32:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    add v0.4s, v0.4s, v0.4s
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: freeze_v4i32:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    add v0.4s, v0.4s, v0.4s
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: freeze_v4i32:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    // freeze: $q0
+; CHECK-GI-NEXT:    add v0.4s, v0.4s, v0.4s
+; CHECK-GI-NEXT:    ret
   %y1 = freeze <4 x i32> undef
   %t1 = add <4 x i32> %y1, %y1
   ret <4 x i32> %t1
 }
 
 define <8 x i32> @freeze_v8i32() {
-; CHECK-LABEL: freeze_v8i32:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    add v0.4s, v0.4s, v0.4s
-; CHECK-NEXT:    mov v1.16b, v0.16b
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: freeze_v8i32:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    add v0.4s, v0.4s, v0.4s
+; CHECK-SD-NEXT:    mov v1.16b, v0.16b
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: freeze_v8i32:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    // freeze: $q0
+; CHECK-GI-NEXT:    add v0.4s, v0.4s, v0.4s
+; CHECK-GI-NEXT:    mov v1.16b, v0.16b
+; CHECK-GI-NEXT:    ret
   %y1 = freeze <8 x i32> undef
   %t1 = add <8 x i32> %y1, %y1
   ret <8 x i32> %t1
 }
 
 define <2 x i64> @freeze_v2i64() {
-; CHECK-LABEL: freeze_v2i64:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    add v0.2d, v0.2d, v0.2d
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: freeze_v2i64:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    add v0.2d, v0.2d, v0.2d
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: freeze_v2i64:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    // freeze: $q0
+; CHECK-GI-NEXT:    add v0.2d, v0.2d, v0.2d
+; CHECK-GI-NEXT:    ret
   %y1 = freeze <2 x i64> undef
   %t1 = add <2 x i64> %y1, %y1
   ret <2 x i64> %t1
@@ -248,11 +345,14 @@ define <3 x i64> @freeze_v3i64() {
 ;
 ; CHECK-GI-LABEL: freeze_v3i64:
 ; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    // freeze: $q0
 ; CHECK-GI-NEXT:    add v0.2d, v0.2d, v0.2d
-; CHECK-GI-NEXT:    add x8, x8, x8
-; CHECK-GI-NEXT:    fmov d2, x8
+; CHECK-GI-NEXT:    // freeze: $q2
+; CHECK-GI-NEXT:    fmov x8, d2
 ; CHECK-GI-NEXT:    mov d1, v0.d[1]
 ; CHECK-GI-NEXT:    // kill: def $d0 killed $d0 killed $q0
+; CHECK-GI-NEXT:    add x8, x8, x8
+; CHECK-GI-NEXT:    fmov d2, x8
 ; CHECK-GI-NEXT:    ret
   %y1 = freeze <3 x i64> undef
   %t1 = add <3 x i64> %y1, %y1
@@ -260,11 +360,18 @@ define <3 x i64> @freeze_v3i64() {
 }
 
 define <4 x i64> @freeze_v4i64() {
-; CHECK-LABEL: freeze_v4i64:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    add v0.2d, v0.2d, v0.2d
-; CHECK-NEXT:    mov v1.16b, v0.16b
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: freeze_v4i64:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    add v0.2d, v0.2d, v0.2d
+; CHECK-SD-NEXT:    mov v1.16b, v0.16b
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: freeze_v4i64:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    // freeze: $q0
+; CHECK-GI-NEXT:    add v0.2d, v0.2d, v0.2d
+; CHECK-GI-NEXT:    mov v1.16b, v0.16b
+; CHECK-GI-NEXT:    ret
   %y1 = freeze <4 x i64> undef
   %t1 = add <4 x i64> %y1, %y1
   ret <4 x i64> %t1
@@ -282,7 +389,8 @@ define <2 x ptr> @freeze_v2p0() {
 ; CHECK-GI:       // %bb.0:
 ; CHECK-GI-NEXT:    adrp x8, .LCPI21_0
 ; CHECK-GI-NEXT:    ldr q0, [x8, :lo12:.LCPI21_0]
-; CHECK-GI-NEXT:    add v0.2d, v0.2d, v0.2d
+; CHECK-GI-NEXT:    // freeze: $q1
+; CHECK-GI-NEXT:    add v0.2d, v1.2d, v0.2d
 ; CHECK-GI-NEXT:    ret
   %y1 = freeze <2 x ptr> undef
   %t1 = getelementptr i32, <2 x ptr> %y1, i32 1
@@ -304,10 +412,13 @@ define <3 x ptr> @freeze_v3p0() {
 ; CHECK-GI:       // %bb.0:
 ; CHECK-GI-NEXT:    adrp x8, .LCPI22_0
 ; CHECK-GI-NEXT:    ldr q0, [x8, :lo12:.LCPI22_0]
+; CHECK-GI-NEXT:    // freeze: $q1
+; CHECK-GI-NEXT:    add v0.2d, v1.2d, v0.2d
+; CHECK-GI-NEXT:    // freeze: $q2
+; CHECK-GI-NEXT:    fmov x8, d2
+; CHECK-GI-NEXT:    mov d1, v0.d[1]
 ; CHECK-GI-NEXT:    add x8, x8, #4
 ; CHECK-GI-NEXT:    fmov d2, x8
-; CHECK-GI-NEXT:    add v0.2d, v0.2d, v0.2d
-; CHECK-GI-NEXT:    mov d1, v0.d[1]
 ; CHECK-GI-NEXT:    ret
   %y1 = freeze <3 x ptr> undef
   %t1 = getelementptr i32, <3 x ptr> %y1, i32 1
@@ -327,7 +438,8 @@ define <4 x ptr> @freeze_v4p0() {
 ; CHECK-GI:       // %bb.0:
 ; CHECK-GI-NEXT:    adrp x8, .LCPI23_0
 ; CHECK-GI-NEXT:    ldr q0, [x8, :lo12:.LCPI23_0]
-; CHECK-GI-NEXT:    add v0.2d, v0.2d, v0.2d
+; CHECK-GI-NEXT:    // freeze: $q1
+; CHECK-GI-NEXT:    add v0.2d, v1.2d, v0.2d
 ; CHECK-GI-NEXT:    mov v1.16b, v0.16b
 ; CHECK-GI-NEXT:    ret
   %y1 = freeze <4 x ptr> undef
@@ -336,20 +448,32 @@ define <4 x ptr> @freeze_v4p0() {
 }
 
 define ptr @freeze_ptr() {
-; CHECK-LABEL: freeze_ptr:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    add x0, x8, #4
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: freeze_ptr:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    add x0, x8, #4
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: freeze_ptr:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    // freeze: $x8
+; CHECK-GI-NEXT:    add x0, x8, #4
+; CHECK-GI-NEXT:    ret
   %y1 = freeze ptr undef
   %t1 = getelementptr i8, ptr %y1, i64 4
   ret ptr %t1
 }
 
 define i32 @freeze_struct() {
-; CHECK-LABEL: freeze_struct:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    add w0, w8, w8
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: freeze_struct:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    add w0, w8, w8
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: freeze_struct:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    // freeze: $w8
+; CHECK-GI-NEXT:    add w0, w8, w8
+; CHECK-GI-NEXT:    ret
   %y1 = freeze %struct.T undef
   %v1 = extractvalue %struct.T %y1, 0
   %v2 = extractvalue %struct.T %y1, 1
@@ -358,10 +482,16 @@ define i32 @freeze_struct() {
 }
 
 define i32 @freeze_anonstruct() {
-; CHECK-LABEL: freeze_anonstruct:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    add w0, w8, w8
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: freeze_anonstruct:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    add w0, w8, w8
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: freeze_anonstruct:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    // freeze: $w8
+; CHECK-GI-NEXT:    add w0, w8, w8
+; CHECK-GI-NEXT:    ret
   %y1 = freeze {i32, i32} undef
   %v1 = extractvalue {i32, i32} %y1, 0
   %v2 = extractvalue {i32, i32} %y1, 1
@@ -370,10 +500,17 @@ define i32 @freeze_anonstruct() {
 }
 
 define i32 @freeze_anonstruct2() {
-; CHECK-LABEL: freeze_anonstruct2:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    add w0, w8, w8, uxth
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: freeze_anonstruct2:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    add w0, w8, w8, uxth
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: freeze_anonstruct2:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    // freeze: $w8
+; CHECK-GI-NEXT:    // freeze: $w9
+; CHECK-GI-NEXT:    add w0, w8, w9, uxth
+; CHECK-GI-NEXT:    ret
   %y1 = freeze {i32, i16} undef
   %v1 = extractvalue {i32, i16} %y1, 0
   %v2 = extractvalue {i32, i16} %y1, 1
@@ -383,10 +520,16 @@ define i32 @freeze_anonstruct2() {
 }
 
 define i64 @freeze_array() {
-; CHECK-LABEL: freeze_array:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    add x0, x8, x8
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: freeze_array:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    add x0, x8, x8
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: freeze_array:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    // freeze: $x8
+; CHECK-GI-NEXT:    add x0, x8, x8
+; CHECK-GI-NEXT:    ret
   %y1 = freeze [2 x i64] undef
   %v1 = extractvalue [2 x i64] %y1, 0
   %v2 = extractvalue [2 x i64] %y1, 1

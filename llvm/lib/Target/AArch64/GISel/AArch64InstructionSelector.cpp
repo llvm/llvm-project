@@ -874,6 +874,30 @@ static bool copySubReg(MachineInstr &I, MachineRegisterInfo &MRI,
   return true;
 }
 
+/// Return true if \p Reg is a virtual register that only ever holds an
+/// undefined value: an IMPLICIT_DEF or G_IMPLICIT_DEF defines it, or copies,
+/// PHIs or subregister inserts of such registers only (as in SelectionDAG.cpp).
+static bool isUndefVirtReg(Register Reg, const MachineRegisterInfo &MRI) {
+  SmallVector<Register, 4> Worklist{Reg};
+  SmallPtrSet<const MachineInstr *, 8> Visited;
+  while (!Worklist.empty()) {
+    Register R = Worklist.pop_back_val();
+    const MachineInstr *Def = R.isVirtual() ? MRI.getUniqueVRegDef(R) : nullptr;
+    if (!Def)
+      return false;
+    if (!Visited.insert(Def).second || Def->isImplicitDef() ||
+        Def->getOpcode() == TargetOpcode::G_IMPLICIT_DEF)
+      continue;
+    if (!Def->isCopyLike() && !Def->isInsertSubreg() && !Def->isRegSequence() &&
+        !Def->isPHI())
+      return false;
+    for (const MachineOperand &MO : Def->all_uses())
+      if (!MO.isUndef())
+        Worklist.push_back(MO.getReg());
+  }
+  return true;
+}
+
 static bool selectCopy(MachineInstr &I, const TargetInstrInfo &TII,
                        MachineRegisterInfo &MRI, const TargetRegisterInfo &TRI,
                        const RegisterBankInfo &RBI) {
@@ -3391,8 +3415,18 @@ bool AArch64InstructionSelector::select(MachineInstr &I) {
     return true;
   }
 
-  case TargetOpcode::G_FREEZE:
-    return selectCopy(I, TII, MRI, TRI, RBI);
+  case TargetOpcode::G_FREEZE: {
+    // A COPY of an undefined value is itself undefined to the machine passes:
+    // ProcessImplicitDefs turns it into an IMPLICIT_DEF and marks its users
+    // undef, so each user may read a different value. Select FREEZE when the
+    // source only ever holds an undefined value, as SelectionDAG does.
+    bool SrcIsUndef = isUndefVirtReg(I.getOperand(1).getReg(), MRI);
+    if (!selectCopy(I, TII, MRI, TRI, RBI))
+      return false;
+    if (SrcIsUndef && I.isCopy())
+      I.setDesc(TII.get(TargetOpcode::FREEZE));
+    return true;
+  }
 
   case TargetOpcode::G_INTTOPTR:
     // The importer is currently unable to import pointer types since they
