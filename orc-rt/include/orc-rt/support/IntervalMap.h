@@ -51,6 +51,10 @@ public:
 
   bool empty() const { return Impl.empty(); }
 
+  /// Returns the number of ranges in the map. Adjacent ranges that have been
+  /// coalesced count as one.
+  size_type size() const { return Impl.size(); }
+
   void clear() { Impl.clear(); }
 
   iterator begin() { return Impl.begin(); }
