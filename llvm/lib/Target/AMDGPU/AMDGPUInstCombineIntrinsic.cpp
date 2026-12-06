@@ -1161,10 +1161,9 @@ tryOptimizeShufflePattern(InstCombiner &IC, IntrinsicInst &II,
 }
 
 /// Try to fold an addition into the accumulator when saturation is disabled.
-static Instruction *foldAddIntoDotAccumulator(IntrinsicInst &II,
-                                              unsigned AccIdx,
-                                              unsigned ClampIdx,
-                                              InstCombiner &IC) {
+static Instruction *foldAddIntoAccumulator(IntrinsicInst &II, unsigned AccIdx,
+                                           unsigned ClampIdx,
+                                           InstCombiner &IC) {
   // Reassociating across a saturating accumulation is not valid.
   if (!match(II.getArgOperand(ClampIdx), m_Zero()) || !II.hasOneUse())
     return nullptr;
@@ -1175,6 +1174,11 @@ static Instruction *foldAddIntoDotAccumulator(IntrinsicInst &II,
 
   auto *AccumUser = dyn_cast<BinaryOperator>(II.user_back());
   if (!AccumUser)
+    return nullptr;
+
+  // The new call is inserted at the user, which must not change the control
+  // dependence of a convergent call.
+  if (II.isConvergent() && AccumUser->getParent() != II.getParent())
     return nullptr;
 
   Value *AccumDelta = nullptr;
@@ -2101,7 +2105,7 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     if (match(Src1, m_Zero()))
       return IC.replaceInstUsesWith(II, II.getArgOperand(2));
 
-    if (Instruction *I = foldAddIntoDotAccumulator(II, 2, 3, IC))
+    if (Instruction *I = foldAddIntoAccumulator(II, 2, 3, IC))
       return I;
 
     break;
@@ -2126,7 +2130,7 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     if (match(Src1, m_Zero()))
       return IC.replaceInstUsesWith(II, II.getArgOperand(4));
 
-    if (Instruction *I = foldAddIntoDotAccumulator(II, 4, 5, IC))
+    if (Instruction *I = foldAddIntoAccumulator(II, 4, 5, IC))
       return I;
 
     break;
@@ -2144,6 +2148,10 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     if (match(II.getArgOperand(1), m_Zero()) ||
         match(II.getArgOperand(3), m_Zero()))
       return IC.replaceInstUsesWith(II, II.getArgOperand(4));
+
+    if (Instruction *I = foldAddIntoAccumulator(II, 4, II.arg_size() - 1, IC))
+      return I;
+
     break;
   }
   case Intrinsic::amdgcn_fmul_legacy: {

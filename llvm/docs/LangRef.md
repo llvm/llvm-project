@@ -2183,14 +2183,17 @@ define void @f() "no-sse" { ... }
     the same `alloc-family`, and take exactly the same arguments.
 
 `allocsize(<EltSizeParam>[, <NumEltsParam>])`
-:   This attribute indicates that the annotated function will always return at
-    least a given number of bytes (or null). Its arguments are zero-indexed
-    parameter numbers; if one argument is provided, then it's assumed that at
-    least `CallSite.Args[EltSizeParam]` bytes will be available at the
-    returned pointer. If two are provided, then it's assumed that
+:   This attribute indicates that the annotated function will always return an
+    allocation of *exactly* the specified size starting at the returned pointer
+    (or null). Its arguments are zero-indexed parameter numbers; if one argument
+    is provided, then it's assumed that exactly `CallSite.Args[EltSizeParam]`
+    bytes will be available at the returned pointer. If two are provided, then
+    it's assumed that exactly
     `CallSite.Args[EltSizeParam] * CallSite.Args[NumEltsParam]` bytes are
     available. The referenced parameters must be integer types. No assumptions
-    are made about the contents of the returned block of memory.
+    are made about the contents of the returned block of memory. Reads or writes
+    through this pointer that fall outside the returned block of memory (before
+    or after) are undefined behavior.
 
 `alwaysinline`
 :   This attribute indicates that the inliner should attempt to inline

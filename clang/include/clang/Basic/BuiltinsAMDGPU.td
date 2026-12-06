@@ -140,6 +140,10 @@ def __builtin_amdgcn_grid_size_z : AMDGPUBuiltin<"unsigned int()", [Const]> {
   let Documentation = [DocABIGridSizeZ];
 }
 
+def __builtin_amdgcn_wave_id : AMDGPUBuiltin<"unsigned int()", [Const], "architected-sgprs"> {
+  let Documentation = [DocABIWaveId];
+}
+
 def __builtin_amdgcn_mbcnt_hi : AMDGPUBuiltin<"unsigned int(unsigned int, unsigned int)", [Const]>;
 def __builtin_amdgcn_mbcnt_lo : AMDGPUBuiltin<"unsigned int(unsigned int, unsigned int)", [Const]>;
 
