@@ -272,7 +272,7 @@ namespace {
 class ELFPPCAsmBackend : public PPCAsmBackend {
 public:
   ELFPPCAsmBackend(const Target &T, const Triple &TT) : PPCAsmBackend(T, TT) {
-    constexpr EnumStringDef<MCFixupKind> ELFFixupKindDefs64[] = {
+    constexpr EnumStringDef<MCFixupKind> FixupKindDefs64[] = {
 #define ELF_RELOC(X, Y) {{#X}, FirstLiteralRelocationKind + Y},
 #include "llvm/BinaryFormat/ELFRelocs/PowerPC64.def"
 #undef ELF_RELOC
@@ -281,10 +281,9 @@ public:
         {{"BFD_RELOC_32"}, FirstLiteralRelocationKind + ELF::R_PPC64_ADDR32},
         {{"BFD_RELOC_64"}, FirstLiteralRelocationKind + ELF::R_PPC64_ADDR64},
     };
-    static constexpr auto ELFFixupKinds64 =
-        BUILD_ENUM_STRINGS(ELFFixupKindDefs64);
+    static constexpr auto FixupKinds64 = BUILD_ENUM_STRINGS(FixupKindDefs64);
 
-    constexpr EnumStringDef<MCFixupKind> ELFFixupKindDefs[] = {
+    constexpr EnumStringDef<MCFixupKind> FixupKindDefs[] = {
 #define ELF_RELOC(X, Y) {{#X}, FirstLiteralRelocationKind + Y},
 #include "llvm/BinaryFormat/ELFRelocs/PowerPC.def"
 #undef ELF_RELOC
@@ -292,14 +291,12 @@ public:
         {{"BFD_RELOC_16"}, FirstLiteralRelocationKind + ELF::R_PPC_ADDR16},
         {{"BFD_RELOC_32"}, FirstLiteralRelocationKind + ELF::R_PPC_ADDR32},
     };
-    static constexpr auto ELFFixupKinds = BUILD_ENUM_STRINGS(ELFFixupKindDefs);
+    static constexpr auto FixupKinds = BUILD_ENUM_STRINGS(FixupKindDefs);
 
-    if (TT.isOSBinFormatELF()) {
-      if (TT.isPPC64())
-        TargetFixupKinds = ELFFixupKinds64;
-      else
-        TargetFixupKinds = ELFFixupKinds;
-    }
+    if (TT.isPPC64())
+      TargetFixupKinds = FixupKinds64;
+    else
+      TargetFixupKinds = FixupKinds;
   }
 
   std::unique_ptr<MCObjectTargetWriter>
