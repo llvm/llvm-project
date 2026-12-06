@@ -14,7 +14,9 @@
 #ifndef LLVM_LIB_TARGET_POWERPC_PPC_H
 #define LLVM_LIB_TARGET_POWERPC_PPC_H
 
+#include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/SelectionDAGISel.h"
+#include "llvm/IR/PassManager.h"
 #include "llvm/Support/CodeGen.h"
 
 // GCC #defines PPC on Linux but we use it as our namespace name
@@ -38,7 +40,15 @@ class ModulePass;
   FunctionPass *createPPCCTRLoopsVerify();
 #endif
   FunctionPass *createPPCLoopInstrFormPrepPass(PPCTargetMachine &TM);
-  FunctionPass *createPPCTOCRegDepsPass();
+
+  /// Add implicit TOC register uses to instructions with @toc@l relocations.
+  class PPCTOCRegDepsPass : public RequiredPassInfoMixin<PPCTOCRegDepsPass> {
+  public:
+    PreservedAnalyses run(MachineFunction &MF,
+                          MachineFunctionAnalysisManager &MFAM);
+  };
+
+  FunctionPass *createPPCTOCRegDepsLegacyPass();
   FunctionPass *createPPCEarlyReturnPass();
   FunctionPass *createPPCVSXWACCCopyPass();
   FunctionPass *createPPCVSXFMAMutatePass();
@@ -71,7 +81,7 @@ class ModulePass;
   void initializePPCCTRLoopsVerifyPass(PassRegistry&);
 #endif
   void initializePPCLoopInstrFormPrepPass(PassRegistry&);
-  void initializePPCTOCRegDepsPass(PassRegistry&);
+  void initializePPCTOCRegDepsLegacyPass(PassRegistry &);
   void initializePPCEarlyReturnPass(PassRegistry&);
   void initializePPCVSXWACCCopyPass(PassRegistry &);
   void initializePPCVSXFMAMutatePass(PassRegistry&);
