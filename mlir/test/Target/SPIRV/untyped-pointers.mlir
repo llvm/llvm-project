@@ -49,4 +49,19 @@ spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Kernel, Addresses, Lin
     %2 = spirv.Load %1 : !spirv.untyped_ptr<CrossWorkgroup> -> i32
     spirv.Return
   }
+
+  // CHECK-LABEL: spirv.func @untyped_variable
+  spirv.func @untyped_variable() "None" attributes {
+    linkage_attributes = #spirv.linkage_attributes<linkage_name = "untyped_variable", linkage_type = <Export>>
+  } {
+    // CHECK: spirv.KHR.UntypedVariable data_type(i32) : !spirv.untyped_ptr<Function>
+    // CHECK: %[[CST:.*]] = spirv.Constant 2.000000e+00 : f32
+    // CHECK: %[[VAR:.*]] = spirv.KHR.UntypedVariable data_type(f32) init(%[[CST]]) : !spirv.untyped_ptr<Function>
+    %cst = spirv.Constant 2.0 : f32
+    %0 = spirv.KHR.UntypedVariable data_type(i32) : !spirv.untyped_ptr<Function>
+    %1 = spirv.KHR.UntypedVariable data_type(f32) init(%cst) : !spirv.untyped_ptr<Function>
+    // CHECK: spirv.Load %[[VAR]] : !spirv.untyped_ptr<Function> -> f32
+    %2 = spirv.Load %1 : !spirv.untyped_ptr<Function> -> f32
+    spirv.Return
+  }
 }

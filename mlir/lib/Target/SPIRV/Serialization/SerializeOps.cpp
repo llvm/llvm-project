@@ -680,7 +680,8 @@ Serializer::processGraphOutputsARMOp(spirv::GraphOutputsARMOp op) {
   return success();
 }
 
-LogicalResult Serializer::processVariableOp(spirv::VariableOp op) {
+template <typename OpTy>
+LogicalResult Serializer::processFunctionVariable(OpTy op, Type dataType) {
   SmallVector<uint32_t, 4> operands;
   SmallVector<StringRef, 2> elidedAttrs;
   uint32_t resultID = 0;
@@ -694,6 +695,12 @@ LogicalResult Serializer::processVariableOp(spirv::VariableOp op) {
   operands.push_back(resultID);
   operands.push_back(static_cast<uint32_t>(op.getStorageClass()));
   elidedAttrs.push_back(spirv::attributeName<spirv::StorageClass>());
+  if (dataType) {
+    uint32_t dataTypeID = 0;
+    if (failed(processType(op.getLoc(), dataType, dataTypeID)))
+      return failure();
+    operands.push_back(dataTypeID);
+  }
   for (auto arg : op.getODSOperands(0)) {
     auto argID = getValueID(arg);
     if (!argID) {
@@ -703,7 +710,10 @@ LogicalResult Serializer::processVariableOp(spirv::VariableOp op) {
   }
   if (failed(emitDebugLine(functionHeader, op.getLoc())))
     return failure();
-  encodeInstructionInto(functionHeader, spirv::Opcode::OpVariable, operands);
+  spirv::Opcode opcode = isa<spirv::UntypedPointerType>(op.getType())
+                             ? spirv::Opcode::OpUntypedVariableKHR
+                             : spirv::Opcode::OpVariable;
+  encodeInstructionInto(functionHeader, opcode, operands);
   for (auto attr : op->getDiscardableAttrDictionary().getValue()) {
     if (llvm::any_of(elidedAttrs, [&](StringRef elided) {
           return attr.getName() == elided;
@@ -715,6 +725,15 @@ LogicalResult Serializer::processVariableOp(spirv::VariableOp op) {
     }
   }
   return success();
+}
+
+LogicalResult Serializer::processVariableOp(spirv::VariableOp op) {
+  return processFunctionVariable(op, /*dataType=*/nullptr);
+}
+
+LogicalResult
+Serializer::processUntypedVariableOp(spirv::KHRUntypedVariableOp op) {
+  return processFunctionVariable(op, op.getDataType());
 }
 
 LogicalResult
