@@ -110,6 +110,7 @@
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/Host.h"
+#include "llvm/TargetParser/IntelGPUTargetParser.h"
 #include "llvm/TargetParser/RISCVISAInfo.h"
 #include <cstdlib> // ::getenv
 #include <map>
@@ -4001,6 +4002,10 @@ static StringRef getCanonicalArchString(Compilation &C,
     // SPIR-V target checks below.
     C.getDriver().Diag(clang::diag::err_drv_offload_bad_gpu_arch)
         << "IGCA" << ArchStr;
+    SmallVector<StringRef, 32> ValidList;
+    llvm::IntelGPU::fillValidIGCATargetList(ValidList);
+    C.getDriver().Diag(clang::diag::note_drv_valid_igca_targets)
+        << llvm::join(ValidList, ", ");
     return StringRef();
   } else if (Kind == Action::OFK_SYCL && isPlainSPIRV(Triple) &&
              !ArchStr.empty() && !Arch.isIntel() && !Arch.isGeneric()) {
