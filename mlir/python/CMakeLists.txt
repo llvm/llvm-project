@@ -41,6 +41,22 @@ declare_mlir_python_sources(MLIRPythonSources.Core.Python.Extras
     extras/meta.py
 )
 
+declare_mlir_python_sources(MLIRPythonSources.DSL
+  ROOT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/mlir"
+  ADD_TO_PARENT MLIRPythonSources
+  SOURCES
+    dsl/__init__.py
+    dsl/core/__init__.py
+    dsl/core/common.py
+    dsl/core/diagnostics.py
+    dsl/core/dsl.py
+    dsl/core/plugin.py
+    dsl/plugins/__init__.py
+    dsl/plugins/decorators/__init__.py
+    dsl/plugins/decorators/jit/__init__.py
+    dsl/plugins/decorators/jit/func.py
+)
+
 # Keep this source group unconditional because runtime/*.py contains generic
 # memref helpers that do not depend on the ExecutionEngine extension. Only the
 # wrapper and type stub require _mlirExecutionEngine.
