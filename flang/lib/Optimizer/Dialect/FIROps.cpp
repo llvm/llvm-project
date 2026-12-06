@@ -6620,8 +6620,6 @@ void fir::IsContiguousBoxOp::getCanonicalizationPatterns(
 
 mlir::Speculation::Speculatability
 fir::IsContiguousBoxOp::getSpeculatability() {
-  if (!mlir::isa<fir::BaseBoxType>(getBox().getType()))
-    return mlir::Speculation::NotSpeculatable;
   return mayBeAbsentBox(getBox()) ? mlir::Speculation::NotSpeculatable
                                   : mlir::Speculation::Speculatable;
 }
@@ -6665,8 +6663,6 @@ void fir::BoxTotalElementsOp::getCanonicalizationPatterns(
 
 mlir::Speculation::Speculatability
 fir::BoxTotalElementsOp::getSpeculatability() {
-  if (!mlir::isa<fir::BaseBoxType>(getBox().getType()))
-    return mlir::Speculation::NotSpeculatable;
   return mayBeAbsentBox(getBox()) ? mlir::Speculation::NotSpeculatable
                                   : mlir::Speculation::Speculatable;
 }

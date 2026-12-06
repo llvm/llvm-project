@@ -3771,7 +3771,7 @@ def fir_IsContiguousBoxOp : fir_Op<"is_contiguous_box",
 
     The input box cannot be absent.
   }];
-  let arguments = (ins AnyBoxLike:$box, UnitAttr:$innermost);
+  let arguments = (ins BoxOrClassType:$box, UnitAttr:$innermost);
   let results = (outs I1);
 
   let assemblyFormat = [{
@@ -3793,7 +3793,7 @@ def fir_BoxTotalElementsOp
     Returns the boxed entity's total size in elements.
     The input box cannot be absent.
   }];
-  let arguments = (ins AnyBoxLike:$box);
+  let arguments = (ins BoxOrClassType:$box);
   let results = (outs AnyIntegerLike);
   let hasCanonicalizer = 1;
 
