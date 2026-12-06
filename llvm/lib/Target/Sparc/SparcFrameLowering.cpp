@@ -406,10 +406,13 @@ static bool mayHaveLargeFrameOffsets(const MachineFunction &MF,
   if (!TFI.hasReservedCallFrame(MF) && !isInt<13>(MFI.getMaxCallFrameSize()))
     return true;
 
-  // Incoming arguments are above %fp and not part of the estimate.
+  // Incoming arguments are above %fp and not part of the estimate. Leaf
+  // procedures address them from %sp.
+  int64_t FixedBase = STI.getStackPointerBias();
+  if (MF.getInfo<SparcMachineFunctionInfo>()->isLeafProc())
+    FixedBase += EstimatedSize;
   for (int FI = MFI.getObjectIndexBegin(); FI != 0; ++FI)
-    if (!isInt<13>(MFI.getObjectOffset(FI) + MFI.getObjectSize(FI) +
-                   STI.getStackPointerBias()))
+    if (!isInt<13>(MFI.getObjectOffset(FI) + MFI.getObjectSize(FI) + FixedBase))
       return true;
 
   return false;
