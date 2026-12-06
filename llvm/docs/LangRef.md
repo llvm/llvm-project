@@ -832,10 +832,8 @@ accessed through pointers.
 
 Global variables can be marked with `unnamed_addr` which indicates that
 the address is not significant, only the content. Constants marked like
-this can be merged with other constants if they have the same initializer,
-and can also be duplicated. Note that a constant with significant address
-*can* be merged with a `unnamed_addr` constant, the result being a
-constant whose address is significant.
+this can be merged with other constants marked `unnamed_addr` if they 
+have the same initializer, and can also be duplicated.
 
 :::{warning}
 Constant duplication currently makes it unsound to compare pointers
@@ -1071,7 +1069,8 @@ generally be set to a value somewhere between the minimum alignment and
 the preferred alignment.
 
 If the `unnamed_addr` attribute is given, the address is known to not
-be significant and two identical functions can be merged.
+be significant and two identical functions can be merged, assuming
+both are `unnamed_addr`.
 
 If the `local_unnamed_addr` attribute is given, the address is known to
 not be significant within the module.
@@ -2184,14 +2183,17 @@ define void @f() "no-sse" { ... }
     the same `alloc-family`, and take exactly the same arguments.
 
 `allocsize(<EltSizeParam>[, <NumEltsParam>])`
-:   This attribute indicates that the annotated function will always return at
-    least a given number of bytes (or null). Its arguments are zero-indexed
-    parameter numbers; if one argument is provided, then it's assumed that at
-    least `CallSite.Args[EltSizeParam]` bytes will be available at the
-    returned pointer. If two are provided, then it's assumed that
+:   This attribute indicates that the annotated function will always return an
+    allocation of *exactly* the specified size starting at the returned pointer
+    (or null). Its arguments are zero-indexed parameter numbers; if one argument
+    is provided, then it's assumed that exactly `CallSite.Args[EltSizeParam]`
+    bytes will be available at the returned pointer. If two are provided, then
+    it's assumed that exactly
     `CallSite.Args[EltSizeParam] * CallSite.Args[NumEltsParam]` bytes are
     available. The referenced parameters must be integer types. No assumptions
-    are made about the contents of the returned block of memory.
+    are made about the contents of the returned block of memory. Reads or writes
+    through this pointer that fall outside the returned block of memory (before
+    or after) are undefined behavior.
 
 `alwaysinline`
 :   This attribute indicates that the inliner should attempt to inline
@@ -9385,6 +9387,13 @@ call ptr @malloc(i64 64), !alloc_token !1
 !0 = !{!"<type-name>", i1 <contains-pointer>}
 !1 = !{!"<type-name>", i1 <contains-pointer>, !"<function-name>"}
 ```
+
+The metadata may also be attached to a call to an allocation wrapper, i.e. a
+function that returns the result of a call to a memory allocation function,
+either as a pointer or as a whole aggregate such as a `{pointer, size}` pair.
+When such a call is inlined, the metadata is propagated to the calls in the
+inlined body whose result is returned, unless they already carry `alloc_token`
+metadata with a non-empty type name.
 
 #### '`stack-protector`' Metadata
 

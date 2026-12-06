@@ -47,9 +47,10 @@ void llvm::collectEphemeralRecipesForVPlan(
       auto *OpR = Op->getDefiningRecipe();
       if (!OpR || OpR->mayHaveSideEffects() || EphRecipes.contains(OpR))
         continue;
-      if (any_of(Op->users(), [EphRecipes](VPUser *U) {
-            auto *UR = dyn_cast<VPRecipeBase>(U);
-            return !UR || !EphRecipes.contains(UR);
+      if (any_of(OpR->definedValues(), [&EphRecipes](VPValue *Def) {
+            return any_of(Def->users(), [&EphRecipes](VPUser *U) {
+              return !EphRecipes.contains(cast<VPRecipeBase>(U));
+            });
           }))
         continue;
       EphRecipes.insert(OpR);
@@ -381,9 +382,6 @@ static bool writesDisjointLocationsPerIteration(VPValue *Addr, Type *StoredTy,
   auto *Idx = dyn_cast<SCEVAddRecExpr>(
       vputils::getSCEVExprForVPValue(GEP->getOperand(1), PSE, OuterLoop));
   if (!Idx || !Idx->hasNoUnsignedWrap())
-    return false;
-
-  if (hasIrregularType(StoredTy, Latch->getPlan()->getDataLayout()))
     return false;
 
   // Stride != 0 ensures no write-after-write.
