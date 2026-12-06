@@ -1359,9 +1359,9 @@ define i128 @test_signbits_i128(i128 %a, i128 %b) nounwind {
 define i64 @test_i64_trunc_i32_cmp_1(i64 %a) nounwind {
 ; X64-LABEL: test_i64_trunc_i32_cmp_1:
 ; X64:       # %bb.0:
-; X64-NEXT:    movq %rdi, %rax
-; X64-NEXT:    cmpl $1, %eax
-; X64-NEXT:    adcq $0, %rax
+; X64-NEXT:    cmpl $2, %edi
+; X64-NEXT:    movl $1, %eax
+; X64-NEXT:    cmovaeq %rdi, %rax
 ; X64-NEXT:    retq
 ;
 ; X86-LABEL: test_i64_trunc_i32_cmp_1:
@@ -1385,9 +1385,9 @@ define i64 @test_i64_trunc_i32_cmp_1(i64 %a) nounwind {
 define i64 @test_i64_trunc_i16_cmp_1(i64 %a) nounwind {
 ; X64-LABEL: test_i64_trunc_i16_cmp_1:
 ; X64:       # %bb.0:
-; X64-NEXT:    movq %rdi, %rax
-; X64-NEXT:    cmpw $1, %ax
-; X64-NEXT:    adcq $0, %rax
+; X64-NEXT:    cmpw $2, %di
+; X64-NEXT:    movl $1, %eax
+; X64-NEXT:    cmovaeq %rdi, %rax
 ; X64-NEXT:    retq
 ;
 ; X86-LABEL: test_i64_trunc_i16_cmp_1:
@@ -1411,20 +1411,20 @@ define i64 @test_i64_trunc_i16_cmp_1(i64 %a) nounwind {
 define i32 @test_i32_trunc_i16_cmp_1(i32 %a) nounwind {
 ; X64-LABEL: test_i32_trunc_i16_cmp_1:
 ; X64:       # %bb.0:
-; X64-NEXT:    movl %edi, %eax
-; X64-NEXT:    cmpw $1, %ax
-; X64-NEXT:    adcl $0, %eax
+; X64-NEXT:    cmpw $2, %di
+; X64-NEXT:    movl $1, %eax
+; X64-NEXT:    cmovael %edi, %eax
 ; X64-NEXT:    retq
 ;
 ; X86-LABEL: test_i32_trunc_i16_cmp_1:
 ; X86:       # %bb.0:
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    cmpw $1, %ax
-; X86-NEXT:    adcl $0, %eax
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86-NEXT:    cmpw $2, %cx
+; X86-NEXT:    movl $1, %eax
+; X86-NEXT:    cmovael %ecx, %eax
 ; X86-NEXT:    retl
   %t = trunc i32 %a to i16
   %c = icmp ugt i16 %t, 1
   %r = select i1 %c, i32 %a, i32 1
   ret i32 %r
 }
-
