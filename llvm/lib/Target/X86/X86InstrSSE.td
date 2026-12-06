@@ -5450,13 +5450,14 @@ let Constraints = "$src1 = $dst" in
 
 multiclass SS41I_insert32<bits<8> opc, string asm, bit Is2Addr = 1> {
   def rri : SS4AIi8<opc, MRMSrcReg, (outs VR128:$dst),
-      (ins VR128:$src1, GR32:$src2, u8imm:$src3),
+      (ins VR128:$src1, GR32:$src2, vecidximm:$src3),
       !if(Is2Addr,
         !strconcat(asm, "\t{$src3, $src2, $dst|$dst, $src2, $src3}"),
         !strconcat(asm,
                    "\t{$src3, $src2, $src1, $dst|$dst, $src1, $src2, $src3}")),
       [(set VR128:$dst,
-        (v4i32 (insertelt VR128:$src1, GR32:$src2, imm:$src3)))]>,
+        (v4i32 (insertelt VR128:$src1, GR32:$src2,
+                          (X86VecIdxVT imm:$src3))))]>,
       Sched<[WriteVecInsert, ReadDefault, ReadInt2Fpu]>;
   def rmi : SS4AIi8<opc, MRMSrcMem, (outs VR128:$dst),
       (ins VR128:$src1, i32mem:$src2, u8imm:$src3),
@@ -5476,13 +5477,14 @@ let Constraints = "$src1 = $dst" in
 
 multiclass SS41I_insert64<bits<8> opc, string asm, bit Is2Addr = 1> {
   def rri : SS4AIi8<opc, MRMSrcReg, (outs VR128:$dst),
-      (ins VR128:$src1, GR64:$src2, u8imm:$src3),
+      (ins VR128:$src1, GR64:$src2, vecidximm:$src3),
       !if(Is2Addr,
         !strconcat(asm, "\t{$src3, $src2, $dst|$dst, $src2, $src3}"),
         !strconcat(asm,
                    "\t{$src3, $src2, $src1, $dst|$dst, $src1, $src2, $src3}")),
       [(set VR128:$dst,
-        (v2i64 (insertelt VR128:$src1, GR64:$src2, imm:$src3)))]>,
+        (v2i64 (insertelt VR128:$src1, GR64:$src2,
+                          (X86VecIdxVT imm:$src3))))]>,
       Sched<[WriteVecInsert, ReadDefault, ReadInt2Fpu]>;
   def rmi : SS4AIi8<opc, MRMSrcMem, (outs VR128:$dst),
       (ins VR128:$src1, i64mem:$src2, u8imm:$src3),
@@ -5499,15 +5501,6 @@ let Predicates = [HasAVX, NoDQI] in
   defm VPINSRQ : SS41I_insert64<0x22, "vpinsrq", 0>, VEX, VVVV, REX_W;
 let Constraints = "$src1 = $dst" in
   defm PINSRQ : SS41I_insert64<0x22, "pinsrq">, REX_W;
-
-let Predicates = [UseSSE41] in
-  def : X86PinsrImmPat<v4i32, VR128, GR32, PINSRDrri>;
-let Predicates = [UseSSE41, In64BitMode] in
-  def : X86PinsrImmPat<v2i64, VR128, GR64, PINSRQrri>;
-let Predicates = [HasAVX, NoDQI] in
-  def : X86PinsrImmPat<v4i32, VR128, GR32, VPINSRDrri>;
-let Predicates = [HasAVX, NoDQI, In64BitMode] in
-  def : X86PinsrImmPat<v2i64, VR128, GR64, VPINSRQrri>;
 
 // insertps has a few different modes, there's the first two here below which
 // are optimized inserts that won't zero arbitrary elements in the destination

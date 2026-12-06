@@ -11674,10 +11674,11 @@ multiclass avx512_insert_elt_dq<bits<8> opc, string OpcodeStr,
                                          X86VectorVTInfo _, RegisterClass GRC> {
   let Predicates = [HasDQI] in {
     def rri : AVX512Ii8<opc, MRMSrcReg, (outs _.RC:$dst),
-        (ins _.RC:$src1, GRC:$src2, u8imm:$src3),
+        (ins _.RC:$src1, GRC:$src2, vecidximm:$src3),
         OpcodeStr#"\t{$src3, $src2, $src1, $dst|$dst, $src1, $src2, $src3}",
         [(set _.RC:$dst,
-            (_.VT (insertelt _.RC:$src1, GRC:$src2, imm:$src3)))]>,
+            (_.VT (insertelt _.RC:$src1, GRC:$src2,
+                             (X86VecIdxVT imm:$src3))))]>,
         EVEX, VVVV, TA, PD, Sched<[WriteVecInsert]>;
 
     defm NAME : avx512_insert_elt_m<opc, OpcodeStr, insertelt, _,
@@ -11691,11 +11692,6 @@ defm VPINSRWZ : avx512_insert_elt_bw<0xC4, "vpinsrw", X86pinsrw, v8i16x_info,
                                      extloadi16>, TB, PD, WIG;
 defm VPINSRDZ : avx512_insert_elt_dq<0x22, "vpinsrd", v4i32x_info, GR32>;
 defm VPINSRQZ : avx512_insert_elt_dq<0x22, "vpinsrq", v2i64x_info, GR64>, REX_W;
-
-let Predicates = [HasDQI] in
-  def : X86PinsrImmPat<v4i32, VR128X, GR32, VPINSRDZrri>;
-let Predicates = [HasDQI, In64BitMode] in
-  def : X86PinsrImmPat<v2i64, VR128X, GR64, VPINSRQZrri>;
 
 let Predicates = [HasAVX512, NoBWI] in {
   def : Pat<(X86pinsrb VR128:$src1,

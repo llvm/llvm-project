@@ -841,10 +841,12 @@ bool X86LegalizerInfo::legalizeInsertVectorElt(MachineInstr &MI,
   if (!Index || Index->Value.uge(DstTy.getNumElements()))
     return false;
 
+  // Select dword and qword inserts using the shared insertelt patterns.
+  if (DstTy.getScalarSizeInBits() >= 32)
+    return true;
+
   MachineIRBuilder &MIRBuilder = Helper.MIRBuilder;
-  Register Scalar = Insert.getElementReg();
-  if (DstTy.getScalarSizeInBits() < 32)
-    Scalar = MIRBuilder.buildAnyExt(LLT::scalar(32), Scalar).getReg(0);
+  auto Scalar = MIRBuilder.buildAnyExt(LLT::scalar(32), Insert.getElementReg());
   MIRBuilder.buildInstr(X86::G_PINSR, {Dst}, {Insert.getVectorReg(), Scalar})
       .addImm(Index->Value.getZExtValue());
   MI.eraseFromParent();

@@ -63,11 +63,4 @@ def : GINodeEquiv<G_FLDCW16, X86fp_cwd_set16>;
 def : GINodeEquiv<G_WRAPPER_RIP, X86WrapperRIP>;
 def : GINodeEquiv<G_PINSR, X86pinsrb>;
 def : GINodeEquiv<G_PINSR, X86pinsrw>;
-def : GINodeEquiv<G_PINSR, insertelt>;
-
-// G_PINSR carries the lane as an immediate. The existing SelectionDAG
-// insertelt patterns use a Constant node with a pointer-sized index.
-class X86PinsrImmPat<ValueType VT, RegisterClass VRC, RegisterClass GRC,
-                    Instruction Opc>
-    : Pat<(VT (insertelt VRC:$vec, GRC:$src, timm:$lane)),
-          (Opc VRC:$vec, GRC:$src, timm:$lane)>;
+def : GINodeEquiv<G_INSERT_VECTOR_ELT, insertelt>;
