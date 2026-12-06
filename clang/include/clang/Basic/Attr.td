@@ -1411,6 +1411,22 @@ def CoroAwaitElidableArgument : InheritableAttr {
   let SimpleHandler = 1;
 }
 
+def CoroDeferredCapabilities : InheritableAttr {
+  let Spellings = [Clang<"coro_deferred_capabilities">];
+  let Subjects = SubjectList<[CXXRecord]>;
+  let LangOpts = [CPlusPlus];
+  let Documentation = [CoroDeferredCapabilitiesDoc];
+  let SimpleHandler = 1;
+}
+
+def CoroPreserveCapabilities : InheritableParamAttr {
+  let Spellings = [Clang<"coro_preserve_capabilities">];
+  let Subjects = SubjectList<[ParmVar]>;
+  let LangOpts = [CPlusPlus];
+  let Documentation = [CoroPreserveCapabilitiesDoc];
+  let SimpleHandler = 1;
+}
+
 // OSObject-based attributes.
 def OSConsumed : InheritableParamAttr {
   let Spellings = [Clang<"os_consumed">];

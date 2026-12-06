@@ -21,6 +21,7 @@
 #include "clang/AST/DeclGroup.h"
 #include "clang/AST/Expr.h"
 #include "clang/AST/ExprCXX.h"
+#include "clang/AST/IgnoreExpr.h"
 #include "clang/AST/OperationKinds.h"
 #include "clang/AST/Stmt.h"
 #include "clang/AST/StmtVisitor.h"
@@ -30,6 +31,7 @@
 #include "clang/Analysis/Analyses/ThreadSafetyTIL.h"
 #include "clang/Analysis/Analyses/ThreadSafetyUtil.h"
 #include "clang/Analysis/AnalysisDeclContext.h"
+#include "clang/Analysis/AnyCall.h"
 #include "clang/Analysis/CFG.h"
 #include "clang/Basic/Builtins.h"
 #include "clang/Basic/LLVM.h"
@@ -40,6 +42,7 @@
 #include "llvm/ADT/ImmutableMap.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/ScopeExit.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/Allocator.h"
@@ -1242,6 +1245,10 @@ class ThreadSafetyAnalyzer {
   LocalVariableMap LocalVarMap;
   // Maps constructed objects to `this` placeholder prior to initialization.
   llvm::SmallDenseMap<const Expr *, til::LiteralPtr *> ConstructedObjects;
+  // Calls directly awaited via `co_await` (including through
+  // [[clang::coro_preserve_capabilities]] combinator parameters) or directly
+  // returned from a [[clang::coro_wrapper]] function.
+  llvm::SmallPtrSet<const CallExpr *, 4> DirectlyAwaitedCalls;
   FactManager FactMan;
   std::vector<CFGBlockInfo> BlockInfo;
 
@@ -1298,6 +1305,7 @@ public:
   }
 
   void runAnalysis(AnalysisDeclContext &AC);
+  void collectDirectlyAwaitedCalls(const CFG *CFGraph);
 
   void warnIfMutexNotHeld(const FactSet &FSet, const NamedDecl *D,
                           const Expr *Exp, AccessKind AK, Expr *MutexExp,
@@ -2539,7 +2547,23 @@ void BuildLockset::examineArguments(const FunctionDecl *FD,
   }
 }
 
+static bool hasDeferredCapabilities(QualType QT) {
+  const CXXRecordDecl *RD = QT->getAsCXXRecordDecl();
+  return RD && RD->hasAttr<CoroDeferredCapabilitiesAttr>();
+}
+
 void BuildLockset::VisitCallExpr(const CallExpr *Exp) {
+  const bool ClearCaps = Exp->isPRValue() &&
+                         hasDeferredCapabilities(Exp->getType()) &&
+                         !Analyzer->DirectlyAwaitedCalls.contains(Exp);
+  FactSet SavedFSet;
+  if (ClearCaps)
+    std::swap(FSet, SavedFSet);
+  llvm::scope_exit RestoreFSet([&] {
+    if (ClearCaps)
+      FSet = std::move(SavedFSet);
+  });
+
   if (const auto *CE = dyn_cast<CXXMemberCallExpr>(Exp)) {
     const auto *ME = dyn_cast<MemberExpr>(CE->getCallee());
     // ME can be null when calling a method pointer
@@ -2842,6 +2866,61 @@ static bool neverReturns(const CFGBlock *B) {
   return false;
 }
 
+static void
+markDirectlyAwaitedCalls(const Expr *E,
+                         llvm::SmallPtrSetImpl<const CallExpr *> &Calls) {
+  E = IgnoreExprNodes(E, IgnoreParensSingleStep, IgnoreImplicitSingleStep,
+                      IgnoreCastsSingleStep);
+  if (!E)
+    return;
+  if (const auto *Cond = dyn_cast<AbstractConditionalOperator>(E)) {
+    markDirectlyAwaitedCalls(Cond->getTrueExpr(), Calls);
+    markDirectlyAwaitedCalls(Cond->getFalseExpr(), Calls);
+    return;
+  }
+  if (const auto *CE = dyn_cast<CallExpr>(E))
+    Calls.insert(CE);
+
+  std::optional<AnyCall> AC = AnyCall::forExpr(E);
+  if (!AC)
+    return;
+  auto Args = AC->arguments();
+  ArrayRef<const Expr *> ArgRef = Args;
+  if (const auto *MD = dyn_cast_or_null<CXXMethodDecl>(AC->getDecl());
+      AC->getKind() == AnyCall::Function && MD &&
+      MD->isImplicitObjectMemberFunction() && !ArgRef.empty())
+    ArgRef = ArgRef.drop_front();
+
+  for (auto [Param, Arg] : llvm::zip(AC->parameters(), ArgRef)) {
+    if (Param->hasAttr<CoroPreserveCapabilitiesAttr>())
+      markDirectlyAwaitedCalls(Arg, Calls);
+  }
+}
+
+void ThreadSafetyAnalyzer::collectDirectlyAwaitedCalls(const CFG *CFGraph) {
+  const bool IsCoro = CurrentFunction && isa_and_nonnull<CoroutineBodyStmt>(
+                                             CurrentFunction->getBody());
+  const bool IsCoroWrapper =
+      CurrentFunction && CurrentFunction->hasAttr<CoroWrapperAttr>() &&
+      hasDeferredCapabilities(CurrentFunction->getReturnType());
+  if (!IsCoro && !IsCoroWrapper)
+    return;
+
+  for (const CFGBlock *B : *CFGraph) {
+    for (const CFGElement &E : *B) {
+      std::optional<CFGStmt> CS = E.getAs<CFGStmt>();
+      if (!CS)
+        continue;
+      if (const auto *CA = dyn_cast<CoawaitExpr>(CS->getStmt());
+          CA && !CA->isImplicit())
+        markDirectlyAwaitedCalls(CA->getOperand(), DirectlyAwaitedCalls);
+      else if (const auto *RS = dyn_cast<ReturnStmt>(CS->getStmt());
+               IsCoroWrapper && RS)
+        markDirectlyAwaitedCalls(RS->getRetValue(), DirectlyAwaitedCalls);
+    }
+  }
+}
+
 /// Check a function's CFG for thread-safety violations.
 ///
 /// We traverse the blocks in the CFG, compute the set of mutexes that are held
@@ -2895,6 +2974,10 @@ void ThreadSafetyAnalyzer::runAnalysis(AnalysisDeclContext &AC) {
 
   // Fill in source locations for all CFGBlocks.
   findBlockLocations(CFGraph, SortedGraph, BlockInfo);
+
+  // Identify directly-awaited coroutine calls (and direct returns inside
+  // [[clang::coro_wrapper]] functions) that inherit caller capabilities.
+  collectDirectlyAwaitedCalls(CFGraph);
 
   CapExprSet ExclusiveLocksAcquired;
   CapExprSet SharedLocksAcquired;

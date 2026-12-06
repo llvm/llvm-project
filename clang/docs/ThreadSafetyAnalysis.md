@@ -380,6 +380,38 @@ interface of a function, and should thus be placed on the function definition
 (in the `.cc` or `.cpp` file) rather than on the function declaration
 (in the header).
 
+### Coroutines (`coro_deferred_capabilities` and `coro_preserve_capabilities`)
+
+Annotating a coroutine return type with `[[clang::coro_deferred_capabilities]]`
+marks prvalue calls returning that type as deferred coroutine invocations that
+may resume after releasing a capability or on a different executor. Unless the
+call is directly awaited via `co_await` (or directly returned from a
+`[[clang::coro_wrapper]]` function whose return type also has
+`[[clang::coro_deferred_capabilities]]`), thread safety analysis checks the
+call's `REQUIRES(...)`, `RELEASE(...)`, guarded object arguments, and
+`-Wthread-safety-reference` / `-Wthread-safety-pointer` reference and pointer
+arguments against an empty capability set, leaving the caller's capability set
+unchanged. Eagerly evaluated argument sub-expressions (such as copying a
+`GUARDED_BY` field into a by-value parameter) remain checked under the caller's
+capability set.
+
+`[[clang::coro_preserve_capabilities]]` (or
+`__attribute__((coro_preserve_capabilities))`) is a parameter attribute for
+same-context coroutine combinators (such as `whenAll`, `withTimeout`, or
+`retry`). When the combinator call itself is directly awaited, the
+directly-awaited capability context propagates into arguments bound to annotated
+parameters. Cross-executor dispatch functions (such as `scheduleOn`) omit the
+attribute so caller capabilities are stripped automatically.
+
+```c++
+template <typename T>
+class [[clang::coro_return_type, clang::coro_deferred_capabilities]] Task { ... };
+
+template <typename... Ts>
+Awaitable<...> whenAll(
+    [[clang::coro_preserve_capabilities]] Task<Ts>... tasks);
+```
+
 ### RETURN_CAPABILITY(c)
 
 *Previously*: `LOCK_RETURNED`
