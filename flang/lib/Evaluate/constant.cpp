@@ -11,6 +11,7 @@
 #include "flang/Evaluate/shape.h"
 #include "flang/Evaluate/tools.h"
 #include "flang/Evaluate/type.h"
+#include <limits>
 #include <string>
 
 namespace Fortran::evaluate {
@@ -251,6 +252,15 @@ Constant<Type<TypeCategory::Character>>::Constant(int kind,
   CHECK(at == static_cast<ConstantSubscript>(values_.size()));
 }
 
+Constant<Type<TypeCategory::Character>>::Constant(int kind,
+    ConstantSubscript length, Scalar<Result> &&values, ConstantSubscripts &&sh)
+    : ConstantBounds(std::move(sh)), kind_{kind}, values_{std::move(values)},
+      length_{length} {
+  std::optional<uint64_t> n{TotalElementCount(shape())};
+  CHECK(n && length_ >= 0 && values_.kind() == kind &&
+      values_.size() == *n * static_cast<uint64_t>(length_));
+}
+
 Constant<Type<TypeCategory::Character>>::~Constant() {}
 
 bool Constant<Type<TypeCategory::Character>>::empty() const {
@@ -275,23 +285,22 @@ auto Constant<Type<TypeCategory::Character>>::At(
 
 auto Constant<Type<TypeCategory::Character>>::Substring(ConstantSubscript lo,
     ConstantSubscript hi) const -> std::optional<Constant> {
-  std::vector<Element> elements;
   ConstantSubscript n{GetSize(shape())};
   ConstantSubscript newLength{0};
-  if (lo > hi) { // zero-length results
-    while (n-- > 0) {
-      elements.emplace_back(Scalar<Result>::Zero(kind())); // ""
+  Scalar<Result> values{Scalar<Result>::Zero(kind())}; // zero-length results
+  if (lo <= hi) {
+    if (lo < 1 || hi > length_) {
+      return std::nullopt;
     }
-  } else if (lo < 1 || hi > length_) {
-    return std::nullopt;
-  } else {
     newLength = hi - lo + 1;
-    for (ConstantSubscripts at{lbounds()}; n-- > 0; IncrementSubscripts(at)) {
-      elements.emplace_back(At(at).substr(lo - 1, newLength));
+    values.reserve(static_cast<std::size_t>(n * newLength));
+    // The elements are stored in array element order in values_.
+    for (ConstantSubscript j{0}; j < n; ++j) {
+      values += values_.substr(j * length_ + lo - 1, newLength);
     }
   }
   return Constant{
-      kind(), newLength, std::move(elements), ConstantSubscripts{shape()}};
+      kind(), newLength, std::move(values), ConstantSubscripts{shape()}};
 }
 
 auto Constant<Type<TypeCategory::Character>>::Reshape(
@@ -300,17 +309,19 @@ auto Constant<Type<TypeCategory::Character>>::Reshape(
   CHECK(optN);
   uint64_t n{*optN};
   CHECK(!empty() || n == 0);
-  std::vector<Element> elements;
-  ConstantSubscript at{0},
-      limit{static_cast<ConstantSubscript>(values_.size())};
-  while (n-- > 0) {
-    elements.push_back(values_.substr(at, length_));
-    at += length_;
-    if (at == limit) { // subtle: at > limit somehow? substr() will catch it
-      at = 0;
-    }
+  // Repeat the element values in the contiguous string by doubling it, rather
+  // than making a separate string for each element (which costs memory even
+  // when LEN() is zero).
+  CHECK(length_ == 0 ||
+      n <= std::numeric_limits<std::size_t>::max() /
+              static_cast<std::uint64_t>(length_));
+  std::size_t total{static_cast<std::size_t>(n * length_)};
+  Scalar<Result> values{values_.substr(0, std::min(total, values_.size()))};
+  values.reserve(total);
+  while (values.size() < total) {
+    values += values.substr(0, std::min(values.size(), total - values.size()));
   }
-  return {kind(), length_, std::move(elements), std::move(dims)};
+  return {kind(), length_, std::move(values), std::move(dims)};
 }
 
 std::size_t Constant<Type<TypeCategory::Character>>::CopyFrom(
