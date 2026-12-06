@@ -41,6 +41,10 @@ add_libc_test(
 
 add_libc_test(
   matcher_limits_test
+  # Deep derivative walks and alternation normalization exceed the default
+  # 3 KiB NVPTX device stack on some GPUs.
+  ENV
+    LIBOMPTARGET_STACK_SIZE=16384
   SUITE
     libc-support-tests
   HDRS

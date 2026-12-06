@@ -1557,14 +1557,14 @@ def FRMIDX : Pseudo<(outs DLDREGS:$dst),
 // SP.
 let Defs = [SP], Uses = [SP], hasSideEffects = 0, mayStore = 1 in
 def STDSPQRr : StorePseudo<(outs), (ins memspi:$dst, GPR8NOZ:$src),
-                           "stdstk\t$dst, $src", [(store i8:$src, addr:$dst)]>;
+                           "stdstk\t$dst, $src", []>;
 
 // See the comment on STDSPQRr.
 // This pseudo is either converted to a regular store or a push which clobbers
 // SP.
 let Defs = [SP], Uses = [SP], hasSideEffects = 0, mayStore = 1 in
 def STDWSPQRr : StorePseudo<(outs), (ins memspi:$dt, DREGSNOZ:$src),
-                            "stdwstk\t$dt, $src", [(store i16:$src, addr:$dt)]>;
+                            "stdwstk\t$dt, $src", []>;
 
 // SP read/write pseudos.
 let hasSideEffects = 0 in {

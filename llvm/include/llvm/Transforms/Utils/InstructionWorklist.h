@@ -115,7 +115,7 @@ public:
       // Many folds have one-use limitations. If there's only one use left,
       // revisit that use.
       if (I->hasOneUse())
-        add(cast<Instruction>(*I->user_begin()));
+        add(*I->user_begin());
     }
   }
 
