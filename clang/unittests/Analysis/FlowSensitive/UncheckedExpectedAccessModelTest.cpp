@@ -1742,4 +1742,281 @@ TEST_P(UncheckedExpectedAccessTest, AssignUncheckedVoid) {
   )");
 }
 
+TEST_P(UncheckedExpectedAccessTest, Transform) {
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    constexpr auto add_one = [](int v) { return v + 1; };
+
+    int target($ns::expected<int, int> e) {
+      if (!e)
+        return 0;
+      auto r = e.transform(add_one);
+      return *r;
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    constexpr auto add_one = [](int v) { return v + 1; };
+
+    int target($ns::expected<int, int> e) {
+      if (!e)
+        return 0;
+      return e.transform(add_one).value();
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    constexpr auto add_one = [](int v) { return v + 1; };
+
+    int target($ns::expected<int, int> e) {
+      if (!e)
+        return 0;
+      auto r = std::move(e).transform(add_one);
+      return *r;
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    constexpr auto add_one = [](int v) { return v + 1; };
+
+    int target(const $ns::expected<int, int> &e) {
+      if (!e)
+        return 0;
+      return *e.transform(add_one);
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    constexpr auto add_one = [](int v) { return v + 1; };
+
+    int target($ns::expected<int, int> e) {
+      if (e)
+        return 0;
+      return e.transform(add_one).error();
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    constexpr auto add_one = [](int v) { return v + 1; };
+
+    int target($ns::expected<int, int> e) {
+      if (!e)
+        return 0;
+      return *e.transform(add_one).transform(add_one);
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    constexpr auto add_one = [](int v) { return v + 1; };
+
+    int target($ns::expected<int, int> e) {
+      if (!e)
+        return 0;
+      auto r = e.transform(add_one);
+      e = $ns::unexpected(1);
+      return *r;
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    int target($ns::expected<void, int> e) {
+      if (!e)
+        return 0;
+      return *e.transform([] { return 1; });
+    }
+  )");
+}
+
+TEST_P(UncheckedExpectedAccessTest, TransformToVoid) {
+  // `tl::expected<void, E>` has no `value()`.
+  if (GetParam().NamespaceName != "std")
+    GTEST_SKIP();
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    void target($ns::expected<int, int> e) {
+      if (!e)
+        return;
+      e.transform([](int) {}).value();
+    }
+  )");
+}
+
+TEST_P(UncheckedExpectedAccessTest, TransformUnchecked) {
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    constexpr auto add_one = [](int v) { return v + 1; };
+
+    int target($ns::expected<int, int> e) {
+      return *e.transform(add_one); // [[unsafe]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    constexpr auto add_one = [](int v) { return v + 1; };
+
+    int target($ns::expected<int, int> e) {
+      if (e)
+        return 0;
+      return *e.transform(add_one); // [[unsafe]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    int target($ns::expected<void, int> e) {
+      return *e.transform([] { return 1; }); // [[unsafe]]
+    }
+  )");
+}
+
+TEST_P(UncheckedExpectedAccessTest, TransformError) {
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    constexpr auto add_one = [](int v) { return v + 1; };
+
+    int target($ns::expected<int, int> e) {
+      if (e)
+        return 0;
+      auto r = e.transform_error(add_one);
+      return r.error();
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    constexpr auto add_one = [](int v) { return v + 1; };
+
+    int target($ns::expected<int, int> e) {
+      if (!e)
+        return 0;
+      return *e.transform_error(add_one);
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    constexpr auto add_one = [](int v) { return v + 1; };
+
+    int target($ns::expected<void, int> e) {
+      if (e)
+        return 0;
+      return e.transform_error(add_one).error();
+    }
+  )");
+}
+
+TEST_P(UncheckedExpectedAccessTest, TransformErrorUnchecked) {
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    constexpr auto add_one = [](int v) { return v + 1; };
+
+    int target($ns::expected<int, int> e) {
+      return e.transform_error(add_one).error(); // [[unsafe:error]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    constexpr auto add_one = [](int v) { return v + 1; };
+
+    int target($ns::expected<int, int> e) {
+      if (!e)
+        return 0;
+      return e.transform_error(add_one).error(); // [[unsafe:error]]
+    }
+  )");
+}
+
+TEST_P(UncheckedExpectedAccessTest, Map) {
+  // `map` and `map_error` are only provided by `tl`.
+  if (GetParam().NamespaceName != "tl")
+    GTEST_SKIP();
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    constexpr auto add_one = [](int v) { return v + 1; };
+
+    int target($ns::expected<int, int> e) {
+      if (!e)
+        return 0;
+      return *e.map(add_one);
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    constexpr auto add_one = [](int v) { return v + 1; };
+
+    int target($ns::expected<int, int> e) {
+      if (e)
+        return 0;
+      return e.map_error(add_one).error();
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    int target($ns::expected<void, int> e) {
+      if (!e)
+        return 0;
+      return *e.map([] { return 1; });
+    }
+  )");
+}
+
+TEST_P(UncheckedExpectedAccessTest, MapUnchecked) {
+  // `map` and `map_error` are only provided by `tl`.
+  if (GetParam().NamespaceName != "tl")
+    GTEST_SKIP();
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    constexpr auto add_one = [](int v) { return v + 1; };
+
+    int target($ns::expected<int, int> e) {
+      return *e.map(add_one); // [[unsafe]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    constexpr auto add_one = [](int v) { return v + 1; };
+
+    int target($ns::expected<int, int> e) {
+      return e.map_error(add_one).error(); // [[unsafe:error]]
+    }
+  )");
+}
+
 } // namespace clang::dataflow::test
