@@ -437,3 +437,13 @@ void f(Alias<T> s) {
   // CHECK-TEMPLATE-ALIAS-NESTED: [#int#]b
 }
 }
+
+namespace dependent_auto_paren_init{
+  template <class T> struct V { T& operator[](int); };
+  template <class T> void f(V<V<T>> r) {
+    auto x(r[0]);
+    x.
+    // RUN: %clang_cc1 -fsyntax-only -code-completion-at=%s:445:7 %s -o - | FileCheck -check-prefix=CHECK-AUTO-PAREN-INIT --allow-empty %s
+    // CHECK-AUTO-PAREN-INIT-NOT: COMPLETION:
+  }
+}
