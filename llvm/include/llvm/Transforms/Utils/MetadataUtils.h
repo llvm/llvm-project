@@ -10,6 +10,7 @@
 #define LLVM_TRANSFORMS_UTILS_METADATAUTILS_H
 
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Support/Compiler.h"
 #include <utility>
@@ -19,6 +20,7 @@ class DataLayout;
 class LoadInst;
 class Instruction;
 class MDNode;
+struct TBAAStructField;
 class Value;
 
 /// Combine the metadata of two instructions so that K can replace J. This
@@ -81,6 +83,26 @@ LLVM_ABI void getMetadataForVectorization(
 /// Return \p I.
 LLVM_ABI Instruction *propagateMetadataForVectorization(Instruction *I,
                                                         ArrayRef<Value *> VL);
+
+/// Keeps the struct field disjointness of scalar loads or stores on the vector
+/// loads and stores that replace them. Each field gets an alias scope and the
+/// scopes of the fields of one struct type share a domain with disjoint scopes.
+class FieldAliasScopes {
+public:
+  /// Add the alias scopes of the struct fields accessed by \p VL to the vector
+  /// load or store \p Inst that accesses the same memory.
+  LLVM_ABI void propagate(Instruction *Inst, ArrayRef<Value *> VL);
+
+private:
+  MDNode *getScope(const TBAAStructField &Field);
+
+  /// Alias scope domains keyed by the struct type node and the root of the
+  /// type based alias tags.
+  SmallDenseMap<std::pair<const MDNode *, const MDNode *>, MDNode *> Domains;
+
+  /// Alias scopes of the struct fields keyed by the domain and the offset.
+  SmallDenseMap<std::pair<const MDNode *, uint64_t>, MDNode *> Scopes;
+};
 
 } // namespace llvm
 
