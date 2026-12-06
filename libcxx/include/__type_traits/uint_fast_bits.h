@@ -74,7 +74,7 @@ consteval auto __uint_fast_bits() {
 /// types are used (if available). If no such type exists, the alias template
 /// denotes void.
 template <size_t _Bits>
-using __uint_fast_bits_t = decltype(__uint_fast_bits<_Bits>());
+using __uint_fast_bits_t = decltype(std::__uint_fast_bits<_Bits>());
 
 _LIBCPP_END_NAMESPACE_STD
 
